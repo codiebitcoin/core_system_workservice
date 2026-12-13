@@ -100,7 +100,7 @@ test('#185 i18n en 齐：删除路径词形全部有英文', () => {
 
 test('#185 删除入口挂真实路由屏：renderEditor 注入按钮并绑定删除（旧 renderScreen 死代码不算）', () => {
   const src = readFileSync(new URL('../src/screens/objects.js', import.meta.url), 'utf8');
-  assert.match(src, /objEditScreenHtml\(ref, content, edit, session, related, briefPanelHtml\(ref, content\),\s*objDeleteBtnHtml\(ref, ctx\)\)/,
+  assert.match(src, /objEditScreenHtml\(ref, content, edit, session, related, briefPanelHtml\(ref, content\),\s*objDeleteBtnHtml\(ref, ctx\), back\)/,
     '真实编辑屏 HTML 必须收到删除按钮');
   assert.match(src, /querySelector\('\[data-obj-delete\]'\)[\s\S]{0,160}deleteCurrentObject\(el, ctx, ref\)/,
     '真实编辑屏必须绑定删除动作');
