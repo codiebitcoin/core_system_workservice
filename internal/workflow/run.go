@@ -727,6 +727,11 @@ func NewRunLog(opts *RunOptions) *RunLog {
 	r.approvalNotified = map[int64]bool{}
 	r.loadBlockedLedger() // #294-2 blocked 因由持久账装载（重启续账——缺席=空账诚实降级）
 	if r.opts.Store != nil {
+		if seq, ok := r.opts.Store.(interface{ RunHighWater() (int64, error) }); ok {
+			high, err := seq.RunHighWater()
+			persistAppend("run 清理序号读取", err)
+			r.seq = high
+		}
 		rows := loadRunRows(r.opts.Store)
 		if len(rows) > 0 {
 			runs := make([]RunRecord, len(rows))
@@ -737,7 +742,7 @@ func NewRunLog(opts *RunOptions) *RunLog {
 					maxSeq = row.Run
 				}
 			}
-			r.seq = maxSeq
+			r.seq = max(r.seq, maxSeq)
 			r.started = int64(len(rows))
 			if excess := len(runs) - r.opts.RingSize; excess > 0 {
 				runs = runs[excess:]
