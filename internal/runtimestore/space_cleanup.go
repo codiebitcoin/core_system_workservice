@@ -77,6 +77,47 @@ func (m *MemoryStore) DeleteEndedRuns(ids []int64) ([]int64, error) {
 	return removed, nil
 }
 
+// RemovedRuns returns the requested run IDs whose cleanup markers are still recorded.
+func (s *SQLiteStore) RemovedRuns(ids []int64) ([]int64, error) {
+	var removed []int64
+	for batch := range slices.Chunk(ids, 256) {
+		args := make([]any, len(batch))
+		for i, id := range batch {
+			args[i] = id
+		}
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(batch)), ",")
+		rows, err := s.db.Query("SELECT run FROM rt_removed_runs WHERE run IN ("+placeholders+")", args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			removed = append(removed, id)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	return removed, nil
+}
+
+func (m *MemoryStore) RemovedRuns(ids []int64) ([]int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var removed []int64
+	for _, id := range ids {
+		if m.removedRuns[id] {
+			removed = append(removed, id)
+		}
+	}
+	return removed, nil
+}
+
 // RunHighWater preserves the sequence after deleted runs leave no live rows.
 func (s *SQLiteStore) RunHighWater() (int64, error) {
 	var id int64
