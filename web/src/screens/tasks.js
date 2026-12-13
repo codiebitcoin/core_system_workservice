@@ -8,7 +8,7 @@
  *      栏目（sessionsOf/sessionRowHtml，读 GET /v1/sessions 活性投影）；run 行主标题
  *      取 run 任务名（r.title，runTitleOf——与 run-title.js 同一 #339 口径）。 */
 
-import { paintWhenReady } from '../core/paint.js';
+import { listPagerHtml, listQuery, listRoute, listStateOf } from '../core/paged-list.js';
 import { pendingCountOf } from '../core/pending-counts.js'; // #467 审批等待单源计数
 import { esc, relAge, trunc, timeHtml, safeHref } from '../core/format.js';
 import { groupEventRows } from './events.js';
@@ -469,7 +469,7 @@ export function depChips(deps, defaultKind = '') {
 /** 行主区=真链接（R-UX 链接语义：中键新标签/复制深链/键盘 Tab+Enter/读屏器可达）——
  *  href '#/task/<encoded id>' 与详情路由同词形；动作区（对话 chip/取消按钮）置于 <a> 外，
  *  避免交互元素嵌套。取消按钮仍由 data-task-cancel 局部监听接管。 */
-export function taskRow(t) {
+export function taskRow(t, returnTo = '') {
   const id = taskIdOf(t);
   const s = statusOf(t);
   const spec = specOf(t);
@@ -482,7 +482,7 @@ export function taskRow(t) {
   const isRun = String(t && t.source || '') === 'run' || String(t && t.source || '') === 'approval';
   const title = isRun && runTitleOf(t) ? runTitleOf(t) : taskTitle(t);
   return '<div class="task-row">' +
-    '<a class="task-main lk" href="#/' + taskHref(t) + '" title="' + esc(tr('进任务详情')) + '">' +
+    '<a class="task-main lk" href="#/' + esc(listRoute(taskHref(t), { from: returnTo })) + '" title="' + esc(tr('进任务详情')) + '">' +
     '<div class="task-title"><b>' + esc(title) + '</b>' + phaseChip(t) +
     chip(id, 'mute') +
     (depList.length ? depChips(depList.slice(0, 3), 'task') + (depList.length > 3 ? chip('+' + (depList.length - 3), 'mute') : '') : '') +
@@ -616,15 +616,42 @@ export function domainSummaryCardsHtml(ctx) {
 }
 
 /** 任务中心（分组固定词形——正在做/等人/卡住/完成/排队）。 */
-function tasksScreen(el, ctx) {
-  // 首帧 store 未注水会画成全 0（与总览 opt-43 同族）——统一走 paintWhenReady。
-  return paintWhenReady(el, ctx, () => (ctx.store.tasks() || []), () => tasksScreenPaint(el, ctx));
+async function tasksScreen(el, ctx) {
+  const { q = '', phase = '', cursor = '' } = listStateOf();
+  const filters = { q, phase, cursor };
+  const signal = ctx.signal;
+  const hash = globalThis.location?.hash;
+  if (typeof ctx.api?.request !== 'function') {
+    tasksScreenPaint(el, ctx, null, filters);
+    return;
+  }
+  el.innerHTML = '<div class="view-inner">' + screenHead(tr('任务中心'), '') +
+    '<p class="small faint" data-task-reading>' + esc(tr('正在读取任务…')) + '</p></div>';
+  const mount = el.querySelector('[data-task-reading]');
+  const result = await ctx.api.request(listQuery('v1/tasks', { source: 'task', ...filters }), { signal });
+  if (signal?.aborted || globalThis.location?.hash !== hash || !mount?.isConnected) return;
+  if (!result?.ok) {
+    mount.textContent = tr('任务暂不可读');
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'btn btn-chip sm';
+    retry.textContent = tr('重试');
+    retry.onclick = () => {
+      if (result?.status === 400 && cursor) ctx.go(listRoute('tasks', { q, phase }));
+      else void tasksScreen(el, ctx);
+    };
+    mount.after(retry);
+    return;
+  }
+  tasksScreenPaint(el, ctx, result.data, filters);
 }
 
-function tasksScreenPaint(el, ctx) {
+function tasksScreenPaint(el, ctx, page, filters = {}) {
   // opt-41：引擎为每个 run 起的记账任务（name 以 run 开头）不是用户任务，不进任务中心。
   const store = ctx.store;
-  const tasks = (store ? store.tasks() : []).filter((t) => t && !/^run/i.test(String(t.name || '')));
+  const fromServer = Array.isArray(page?.items) ? page.items : (Array.isArray(page?.tasks) ? page.tasks : null);
+  const tasks = (fromServer || (store ? store.tasks() : [])).filter((t) => t && (t.source ? t.source === 'task' : !/^run\d+/i.test(String(t.name || ''))));
+  const listBack = listRoute('tasks', filters);
   // #431 任务中心内容重整（用户裁决 #389/#431）：主体=任务/提案/审批待办三维度（与
   // 「常用→提案」「Agent 辅助」同源投影——零双源）；workflow 运行面与会话清单退为
   // 域摘要卡（计数+跳转），列表主体在各域页（#/workflows、#/chatlist）。
@@ -644,7 +671,8 @@ function tasksScreenPaint(el, ctx) {
       ? '<button type="button" class="btn btn-ghost sm" data-task-continue-all="' + esc(grp.id) + '">' + esc(tr('全部继续（') + rows.length + tr(' 条）')) + '</button> '
       : '';
     const isWaiting = grp.id === 'waiting';
-    const mergedRows = isWaiting ? (rows.map(taskRow).join('') + approvalWaitRow) : rows.map(taskRow).join('');
+    const taskRows = rows.map((row) => taskRow(row, listBack)).join('');
+    const mergedRows = isWaiting ? taskRows + approvalWaitRow : taskRows;
     return taskDimCardHtml({
       label: isWaiting ? tr('等人（任务+审批）') : grp.label,
       count: isWaiting ? rows.length + apPending : rows.length,
@@ -672,11 +700,22 @@ function tasksScreenPaint(el, ctx) {
     '</div>';
   el.innerHTML = '<div class="view-inner">' +
     screenHead(tr('任务中心'), tr('交给系统的活：在跑什么、跑完没有、结果在哪'), chipGo(tr('关注报告'), 'report', 'acc', false)) +
+    '<form class="row gap" data-task-list-search><input class="inp" name="q" aria-label="' + esc(tr('搜索任务')) +
+    '" placeholder="' + esc(tr('搜索任务')) + '" value="' + esc(filters.q || '') + '"><select class="inp" name="phase" aria-label="' +
+    esc(tr('任务状态')) + '"><option value="">' + esc(tr('全部状态')) + '</option>' +
+    Object.entries(PHASE_VIEW).map(([key, value]) => '<option value="' + key + '"' + (key === filters.phase ? ' selected' : '') + '>' + esc(value.label) + '</option>').join('') +
+    '</select><button class="btn btn-chip" type="submit">' + esc(tr('筛选')) + '</button></form>' +
     '<div class="grid cols-2">' + body + '</div>' +
+    listPagerHtml('tasks', filters, page) +
     dims +
     // #431：workflow/会话退为域摘要卡（计数+域页链接——列表主体不再挤进任务中心）。
     domainSummaryCardsHtml(ctx) +
     '</div>';
+  el.querySelector('[data-task-list-search]')?.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const form = new FormData(ev.currentTarget);
+    ctx.go(listRoute('tasks', { q: String(form.get('q') || '').trim(), phase: form.get('phase') }));
+  });
 
   // 行进详情=行主区真 <a href="#/task/...">（中键/复制深链/键盘/读屏原生可达）——
   // 无需 JS 行点击绑定；行内 data-go chip 由全仓委托接管，取消按钮由下方局部监听接管。
@@ -796,20 +835,36 @@ async function continueTask(ctx, id, btn) {
   }
 }
 
-function taskDetailScreen(el, ctx, id) {
+function taskDetailScreen(el, ctx, id, fetched) {
   const tasks = ctx.store.tasks();
-  const t = tasks.find((x) => taskIdOf(x) === String(id));
-  // 首绘早于快照就绪（直接打开深链/刷新）：此前会一次渲染成「任务不在册」且不再重绘——
-  // 真实数据在册却显示空白。等快照到齐再画一次，订阅只消费一帧（不常驻重渲染）。
-  if (!t && !ctx.store.isReady) {
+  const t = fetched === undefined ? tasks.find((x) => taskIdOf(x) === String(id)) : fetched;
+  const at = String(id).lastIndexOf('/');
+  if (fetched === undefined && at > 0 && typeof ctx.api?.request === 'function') {
+    const signal = ctx.signal;
     el.innerHTML = '<div class="view-inner">' +
       screenHead(tr('任务详情'), 'id=' + String(id)) +
-      '<div class="card"><div class="card-b"><div class="small faint">' +
-      esc(tr('正在读取任务（首次直链进入要等快照就绪）…')) + '</div></div></div></div>';
+      '<p class="small faint" data-task-detail-reading>' + esc(tr('正在读取任务…')) + '</p></div>';
+    const mount = el.querySelector('[data-task-detail-reading]');
+    const path = 'v1/tasks/' + encodeURIComponent(id.slice(0, at)) + '/' + encodeURIComponent(id.slice(at + 1));
+    void ctx.api.request(path, { signal }).then((result) => {
+      if (signal?.aborted || !mount?.isConnected) return;
+      if (!result?.ok && result?.status !== 404 && !t) {
+        mount.textContent = tr('任务暂不可读');
+        return;
+      }
+      taskDetailScreen(el, ctx, id, result?.ok ? result.data : (t || null));
+    });
+    return;
+  }
+  if (fetched === undefined && !t && !ctx.store.isReady && typeof ctx.store.subscribe === 'function') {
+    el.innerHTML = '<div class="view-inner">' + screenHead(tr('任务详情'), '') +
+      '<p class="small faint" data-task-detail-reading>' + esc(tr('正在读取任务…')) + '</p></div>';
+    const reading = el.querySelector('[data-task-detail-reading]');
     const unsub = ctx.store.subscribe(() => {
       unsub();
-      if (el.isConnected) taskDetailScreen(el, ctx, id);
+      if (reading?.isConnected && !ctx.signal?.aborted) taskDetailScreen(el, ctx, id);
     });
+    ctx.signal?.addEventListener('abort', unsub, { once: true });
     return;
   }
   // 2026-12-03 用户令「可以有按钮和cli能够继续。或者解决问题后继续」：
@@ -819,7 +874,9 @@ function taskDetailScreen(el, ctx, id) {
   const contBtn = canContinue
     ? '<button type="button" class="btn btn-primary sm" data-task-continue="' + esc(taskIdOf(t)) + '">' + esc(tr('继续（重投一次）')) + '</button> '
     : '';
-  const head = screenHead(tr('任务详情'), 'id=' + String(id), contBtn + chipGo(tr('← 任务中心'), 'tasks', 'mute', false));
+  const from = String(listStateOf().from || '');
+  const back = /^tasks(?:\?|$)/.test(from) ? from : 'tasks';
+  const head = screenHead(tr('任务详情'), 'id=' + String(id), contBtn + chipGo(tr('← 任务中心'), back, 'mute', false));
   if (!t) {
     el.innerHTML = '<div class="view-inner">' + head + emptyBox(tr('任务不在册'), tr('暂无此任务（可能已完成归档或 id 有误）。')) + '</div>';
     return;

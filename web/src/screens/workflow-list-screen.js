@@ -2,7 +2,7 @@
  * 2026-12-02 R-ENG-7 拆分：workflows.js 已 959 行（>800 红线）——列表屏原样搬出，
  * 语义零变化（同函数名同行为，导出 listScreen / deleteRunFlow 供 workflows.js 入口调用）。
  * 依赖单向：本模块只读 parts/runs-ui/manage 等叶子件，不被它们反引用。 */
-import { esc, trunc } from '../core/format.js';
+import { esc, fmtAbs, trunc } from '../core/format.js';
 import { humanWord } from '../core/human-words.js';
 import { chip, chipGo, screenHead } from '../render/chips.js';
 import { confirmModal, toast } from './modal.js';
@@ -14,6 +14,13 @@ import { wfEnabledOf } from './workflow-manage.js';
 import { wfHasEventTriggers, openManualRunPanel, runManualTrigger, wfManualRunBtnHtml } from './workflow-actions.js';
 
 const hashOf = () => (typeof location !== 'undefined' ? location.hash : '');
+const defaultWorkflowTitles = {
+  'core-system-developer-loop': '研发迭代',
+  'default-task': '通用任务',
+  'builtin-devops-core': '运维处理',
+  'runtime-artifact-cleanup': '历史记录清理',
+  'doc-insync-loop': '文档同步检查',
+};
 
 /** 列表三区（§19.3）：在册注册表（GET /v1/workflows 现读）∪ 运行记录（GET /v1/workflows/runs
  * 现读+快照 runs 聚合并显去重）∪ 模板三卡。快照不带 workflows 键=旧假空态根因——此处全部走活体面。 */
@@ -110,10 +117,10 @@ export function listScreen(el, ctx) {
     '<div class="wf-cleanup-tabs" role="tablist" style="display:flex;gap:8px;margin-bottom:10px">' +
       '<button type="button" class="btn btn-chip sm" role="tab" data-wf-ctab="list" aria-selected="true">' + esc(tr('工作流清单')) + '</button>' +
       '<button type="button" class="btn btn-chip sm" role="tab" data-wf-ctab="cleanup" aria-selected="false">' +
-        esc(tr('清理 job')) + ' <span data-wf-cleanup-badge></span></button>' +
+        esc(tr('历史记录清理')) + ' <span data-wf-cleanup-badge></span></button>' +
     '</div>' +
     '<div data-wf-reg><div class="card"><div class="card-h"><span class="h-title">' + esc(tr('工作流清单')) + '</span></div><div class="card-b"><div class="small faint">' + esc(tr('正在读取注册表…')) + '</div></div></div></div>' +
-    '<div data-wf-cleanup hidden><div class="card"><div class="card-h"><span class="h-title">' + esc(tr('清理 job')) + '</span></div><div class="card-b"><div class="small faint">' + esc(tr('正在读取注册表…')) + '</div></div></div></div>' +
+    '<div data-wf-cleanup hidden><div class="card"><div class="card-h"><span class="h-title">' + esc(tr('历史记录清理')) + '</span></div><div class="card-b"><div class="small faint">' + esc(tr('正在读取注册表…')) + '</div></div></div></div>' +
     // #288 P2：h2 与卡头不再相邻重复「运行记录」——区块标题只留卡头一处。
     '<div data-wf-runs><div class="card"><div class="card-h"><span class="h-title">' + esc(tr('运行记录')) + '</span></div><div class="card-b"><div class="small faint">' + esc(tr('正在读取运行记录…')) + '</div></div></div></div>' +
     '<h2 class="sec-title" style="margin-top:18px">' + esc(tr('模板')) + '</h2>' +
@@ -191,7 +198,7 @@ export function listScreen(el, ctx) {
         state.ledger.slice().reverse().map((l) => '<div class="small mono faint">' + esc(l.at + ' · ' + l.name +
           ' · run ' + l.purged + ' / service ' + l.spawns + ' / 派单 ' + l.dispatches) + '</div>').join('') + '</div>'
       : '<div class="small faint" style="margin-top:10px">' + esc(tr('清理动作留痕：本页执行的清理会记录在台账（何时/清了什么/多少条）。')) + '</div>';
-    slot.innerHTML = '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('清理 job')) + '</span>' +
+    slot.innerHTML = '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('历史记录清理')) + '</span>' +
       '<span class="h-right">' + (c.hist.length ? chip(c.hist.length + tr(' 个历史名'), 'warn') : chip(tr('无待清理'), 'ok')) + '</span></div>' +
       '<div class="card-b">' +
       '<div class="small faint" style="margin-bottom:8px">' + esc(tr('历史名=仅存在于运行记录、无在册定义的名字。清理=真删该名下运行时历史投影（run/service 拉起/派单记录），二次确认，不可恢复。')) + '</div>' +
@@ -264,27 +271,24 @@ export function listScreen(el, ctx) {
         ? chip(state.cleanup.hist.length + tr(' 个历史名'), 'mute') + ' ' +
           '<button type="button" class="btn btn-chip sm" data-wf-goto-cleanup>' + esc(tr('去清理 →')) + '</button>'
         : '') + ' ' +
-      '<table class="tbl" style="margin-top:8px"><thead><tr><th>' + esc(tr('名称')) + '</th><th>' + esc(tr('状态')) + '</th><th>' + esc(tr('连接')) + '</th><th>' + esc(tr('最近')) + '</th></tr></thead><tbody>' +
+      '<table class="tbl" style="margin-top:8px"><thead><tr><th>' + esc(tr('工作流')) + '</th><th>' +
+        esc(tr('启停')) + '</th><th>' + esc(tr('最近运行')) + '</th><th>' + esc(tr('运行结果')) +
+        '</th><th>' + esc(tr('待处理')) + '</th><th>' + esc(tr('连接状态')) + '</th></tr></thead><tbody>' +
       rows.map((w, i) => {
         const name = String((w && w.name) || '');
+        const title = String(w.title || '').trim() || tr(defaultWorkflowTitles[name] || name);
         const ex = (w && w.execution) || {};
         const exState = String(ex.state || '');
-        const connTxt = String(ex.connector || '') + (ex.connectorScope ? '/' + String(ex.connectorScope) : '');
-        const connCell = connTxt
-          ? chipGo(connTxt, 'connectors', 'mute', true, tr('连接层——查看绑定 connector'))
-          : '<span class="faint">—</span>';
-        const latest = w && w.latest;
-        // #288 P1：摘要/说明文字照常上屏；只有 status/state 这类机读词时不再把英文裸词
-        // 混进「最近」列（此前 latest.status 兜底=suspended 直出，与中文「从未运行」混排）。
-        // 改为出人话状态 chip（humanWord 未登记词形=回退原词，零编造）。
-        const latestObj = (latest && typeof latest === 'object') ? latest : null;
-        const latestTxt = typeof latest === 'string' ? latest : String((latestObj && (latestObj.summary || latestObj.note)) || '');
+        const connCell = exState ? chip(humanWord(exState), exState === 'unbound' ? 'warn' : 'mute') : '—';
+        const latestObj = w.latest && typeof w.latest === 'object' ? w.latest : null;
+        const startedAt = String(latestObj?.startedAt || '');
+        const runTime = startedAt && !startedAt.startsWith('0001-') && Number.isFinite(Date.parse(startedAt))
+          ? '<time datetime="' + esc(startedAt) + '">' + esc(fmtAbs(startedAt)) + '</time>'
+          : '<span class="faint">' + esc(latestObj ? tr('时间未知') : tr('暂无运行记录')) + '</span>';
+        const latestTxt = String(latestObj?.summary || latestObj?.note || (typeof w.latest === 'string' ? w.latest : ''));
         const latestState = latestObj ? String(latestObj.status || latestObj.state || '') : '';
-        const latestCell = latestTxt
-          ? esc(trunc(humanWord(latestTxt), 60))
-          : (latestState
-            ? chip(humanWord(latestState), REG_CLS[latestState.toLowerCase()] || 'mute')
-            : '<span class="faint">' + esc(tr('从未运行')) + '</span>');
+        const latestCell = latestState ? chip(humanWord(latestState), REG_CLS[latestState.toLowerCase()] || 'mute') :
+          (latestTxt ? esc(trunc(humanWord(latestTxt), 60)) : '—');
         // 2026-12-01 用户令「点应该是跳转详情页，不是过滤。过滤在下面进行过滤」：
         // 清单行整行=进 workflow 详情（data-go 统一委托）；过滤只由下方运行记录的 tab 承担。
         // opt-46①：停用状态必须可见——否则用户看到「正常在跑」的假象（实测：为了止住
@@ -292,17 +296,19 @@ export function listScreen(el, ctx) {
         // 详情页/引擎判定面同读 wfEnabledOf（effective → objects global 行 → spec → 缺省启用），
         // 不再各自 ad-hoc 解析（旧三段回退读不到聚合行的 objects[].enabled=enabled=false 显示成「启用」）。
         const disabled = wfEnabledOf(w) === false;
-        const enabledCell = disabled ? ' ' + chip(tr('已停用'), 'warn') : '';
+        const enabledCell = disabled ? chip(tr('已停用'), 'warn') : chip(tr('已启用'), 'ok');
+        const pending = Number(w.pendingApprovals);
         const detailRoute = name ? 'wf/' + encodeURIComponent(name) : '';
         return '<tr' + (detailRoute ? ' data-go="' + esc(detailRoute) + '" style="cursor:pointer' + (disabled ? ';opacity:.55' : '') + '"' : '') +
-          ' title="' + esc(tr('点整行进 workflow 详情（运行记录里按 tab 过滤）')) + '">' +
-          '<td class="mono small">' + (name ? '<span class="lk">' + esc(name) + '</span>' : '—') + enabledCell +
+          ' title="' + esc(tr('查看工作流详情')) + '">' +
+          '<td>' + (name ? '<span class="lk" title="' + esc(name) + '">' + esc(title) + '</span>' : '—') +
           /* 手动触发（行内就地——timer 型直触、事件型开面板；data-nogo+停冒泡防行跳转吞掉） */
           (name ? '<span data-wf-manual-idx="' + i + '" data-nogo="1" style="margin-left:8px">' + wfManualRunBtnHtml(w) + '</span>' : '') + '</td>' +
-          '<td>' + chip(exState || '—', REG_CLS[exState.toLowerCase()] || 'mute') + '</td>' +
-          '<td class="mono small">' + connCell + '</td>' +
-          // opt-46②：— 分不清「从未运行」和「读取失败」——没有记录就说没有记录。
+          '<td>' + enabledCell + '</td>' +
+          '<td class="small">' + runTime + '</td>' +
           '<td class="small">' + latestCell + '</td>' +
+          '<td>' + (pending > 0 ? chip(String(pending) + tr(' 条待审批'), 'warn') : '—') + '</td>' +
+          '<td>' + connCell + '</td>' +
           '</tr>';
       }).join('') + '</tbody></table></div></div>';
     /* 手动触发逐钮绑（rows[i] 语义就地取——event 型开面板，timer 型免确认直触） */

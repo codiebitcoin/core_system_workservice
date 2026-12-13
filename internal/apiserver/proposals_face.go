@@ -7,9 +7,14 @@ package apiserver
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"sort"
+	"strings"
 	"time"
 
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/pagination"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/proposal"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 )
@@ -24,6 +29,7 @@ type proposalRow struct {
 	Status          string         `json:"status"`
 	Priority        string         `json:"priority"`
 	Proposer        string         `json:"proposer"`
+	Impact          string         `json:"impact,omitempty"`
 	AcceptanceCount int            `json:"acceptanceCount"`
 	SubmittedAt     string         `json:"submittedAt,omitempty"`
 	ApprovedAt      string         `json:"approvedAt,omitempty"`
@@ -33,6 +39,112 @@ type proposalRow struct {
 
 // proposalKind 读面锚（scheme.yaml kind: Proposal——未注册=旧声明面，404）。
 const proposalKind = "Proposal"
+
+func registerProposalRoutes(d *deps, mux *http.ServeMux) {
+	objects := d.objects
+	proposalReady := func(w http.ResponseWriter) bool {
+		if objects == nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "对象存储未配置（cored 缺 --docs）"})
+			return false
+		}
+		if _, err := d.sch.Lookup(proposalKind); err != nil {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+			return false
+		}
+		return true
+	}
+
+	mux.HandleFunc("GET /v1/proposals", func(w http.ResponseWriter, r *http.Request) {
+		if !proposalReady(w) {
+			return
+		}
+		ctx := r.Context()
+		query := r.URL.Query()
+		opts, err := pagination.Parse(query, "proposals")
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		status, q := query.Get("status"), query.Get("q")
+		objs, err := objects.List(ctx, proposalKind, query.Get("scope"))
+		if err != nil {
+			writeObjErr(w, err)
+			return
+		}
+		rows := make([]proposalRow, 0, len(objs))
+		for _, o := range objs {
+			if ctx.Err() != nil {
+				return
+			}
+			row := proposalRowOf(o.Name, o.Scope, o.ResourceVersion, o.Content)
+			if status != "" && row.Status != status {
+				continue
+			}
+			if !pagination.Matches(q, row.Title, row.Name, row.Summary, row.Proposer, row.Scope) {
+				continue
+			}
+			rows = append(rows, row)
+		}
+		if !opts.Active {
+			sortProposals(rows)
+		}
+		total := len(rows)
+		page, next, more := pagination.Slice(rows, opts, func(row proposalRow) string {
+			return pagination.Desc(uint64(row.ResourceVersion)) + "\x00" + row.Name + "\x00" + row.Scope
+		})
+		if query.Get("history") == "true" {
+			enrichProposalHistory(ctx, objects, d.o.approval, page)
+		}
+		payload := map[string]any{"count": len(page), "proposals": page}
+		opts.Add(payload, page, next, more)
+		if opts.Active {
+			payload["total"] = total
+		}
+		writeJSON(w, http.StatusOK, payload)
+	})
+
+	mux.HandleFunc("GET /v1/proposals/{name}", func(w http.ResponseWriter, r *http.Request) {
+		if !proposalReady(w) {
+			return
+		}
+		ctx := r.Context()
+		name, scope := r.PathValue("name"), r.URL.Query().Get("scope")
+		o, err := getProposalObject(ctx, objects, name, scope)
+		if err != nil {
+			writeObjErr(w, err)
+			return
+		}
+		detail := proposalDetail(o)
+		if r.URL.Query().Get("history") == "true" {
+			rows := []proposalRow{proposalRowOf(o.Name, o.Scope, o.ResourceVersion, o.Content)}
+			enrichProposalHistory(ctx, objects, d.o.approval, rows)
+			detail["submittedAt"], detail["approvedAt"], detail["landedAt"] = rows[0].SubmittedAt, rows[0].ApprovedAt, rows[0].LandedAt
+		}
+		writeJSON(w, http.StatusOK, detail)
+	})
+}
+
+// getProposalObject defaults to a single global lookup. Legacy links with no
+// scope can also locate the matching object in another scope.
+func getProposalObject(ctx context.Context, objects ObjectSource, name, scope string) (*repository.Object, error) {
+	if scope != "" {
+		return objects.Get(ctx, proposalKind, scope, name)
+	}
+	o, err := objects.Get(ctx, proposalKind, "global", name)
+	if !errors.Is(err, repository.ErrNotFound) {
+		return o, err
+	}
+	refs, listErr := listMetaOrList(objects, ctx, proposalKind, "")
+	if listErr != nil {
+		return nil, listErr
+	}
+	for _, ref := range refs {
+		if ref.Name == name && ref.Scope != "global" {
+			return objects.Get(ctx, proposalKind, ref.Scope, name)
+		}
+	}
+	return nil, err
+}
 
 func landingRow(t, ref string) map[string]any {
 	m := map[string]any{"target": t}
@@ -48,7 +160,10 @@ func sortProposals(rows []proposalRow) {
 		if rows[i].ResourceVersion != rows[j].ResourceVersion {
 			return rows[i].ResourceVersion > rows[j].ResourceVersion
 		}
-		return rows[i].Name < rows[j].Name
+		if rows[i].Name != rows[j].Name {
+			return rows[i].Name < rows[j].Name
+		}
+		return rows[i].Scope < rows[j].Scope
 	})
 }
 
@@ -58,6 +173,7 @@ func proposalRowOf(name, scope string, rv int64, content []byte) proposalRow {
 	if spec, ok := proposal.Parse(content); ok {
 		r.Title, r.Summary, r.Status = spec.Title, spec.Summary, spec.Status
 		r.Priority, r.Proposer = spec.Priority, spec.Proposer
+		r.Impact = spec.Impact
 		r.SubmittedAt, r.ApprovedAt, r.LandedAt = spec.SubmittedAt, spec.ApprovedAt, spec.LandedAt
 		r.AcceptanceCount = len(spec.Acceptance)
 		if spec.LandingTarget != "" || spec.LandingRef != "" {
@@ -70,6 +186,44 @@ func proposalRowOf(name, scope string, rv int64, content []byte) proposalRow {
 type proposalHistorySource interface {
 	DocHistoryFace
 	RevContentFace
+}
+
+func enrichProposalHistory(ctx context.Context, objects ObjectSource, approval ApprovalLogFace, rows []proposalRow) {
+	needsApprovalFallback := false
+	for i := range rows {
+		if ctx.Err() != nil {
+			return
+		}
+		proposalHistory(ctx, objects, &rows[i])
+		needsApprovalFallback = needsApprovalFallback || proposalNeedsApprovalTime(rows[i])
+	}
+	if approval == nil || !needsApprovalFallback || ctx.Err() != nil {
+		return
+	}
+	grants, err := approval.QueryApprovals(opslog.ApprovalQuery{Decision: opslog.DecisionGranted, Limit: 200})
+	if err != nil {
+		return
+	}
+	approvedAt := make(map[string]time.Time, len(grants))
+	for _, grant := range grants {
+		key, ok := strings.CutPrefix(grant.ApprovalID, "proposal:")
+		if !ok {
+			key, ok = strings.CutPrefix(grant.Obj, proposalKind+"/")
+		}
+		if ok && grant.Ts.After(approvedAt[key]) {
+			approvedAt[key] = grant.Ts
+		}
+	}
+	for i := range rows {
+		at := approvedAt[rows[i].Scope+"/"+rows[i].Name]
+		if proposalNeedsApprovalTime(rows[i]) && !at.IsZero() {
+			rows[i].ApprovedAt = at.UTC().Format(time.RFC3339Nano)
+		}
+	}
+}
+
+func proposalNeedsApprovalTime(row proposalRow) bool {
+	return row.ApprovedAt == "" && (row.Status == proposal.StatusApproved || row.Status == proposal.StatusLanded)
 }
 
 // proposalHistory enriches only the explicit proposals read face, keeping history

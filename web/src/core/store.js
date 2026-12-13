@@ -69,6 +69,12 @@ export function createStore() {
       notify();
       return api;
     },
+    mergeSnapshot(snapshot) {
+      if (!snapshot || typeof snapshot !== 'object') return api;
+      state = { ...state, ...cloneSnapshot(snapshot) };
+      notify();
+      return api;
+    },
     /**
      * 增量应用 RFC6902 patch（validate:false 保守应用）。
      * 返回 true=已应用并通知；false=应用失败（状态保持原样——调用方整段 re-fetch）。

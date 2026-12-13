@@ -103,6 +103,10 @@ export function createApi(base = '', paths = {}) {
     const timeoutMs = opts.timeout != null ? Number(opts.timeout)
       : (opts.method && opts.method !== 'GET' ? 30000 : 15000);
     const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const signal = opts.signal;
+    const leave = () => ctl?.abort();
+    if (signal?.aborted) leave();
+    else signal?.addEventListener('abort', leave, { once: true });
     const timer = ctl && timeoutMs > 0 ? setTimeout(() => ctl.abort(), timeoutMs) : null;
     try {
       const headers = {};
@@ -122,7 +126,7 @@ export function createApi(base = '', paths = {}) {
         headers: Object.keys(headers).length ? headers : undefined,
         body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
         credentials: 'same-origin',
-        signal: ctl ? ctl.signal : undefined,
+        signal: ctl ? ctl.signal : signal,
       });
       const text = await res.text();
       let data = null;
@@ -148,17 +152,18 @@ export function createApi(base = '', paths = {}) {
     } catch (e) {
       const aborted = ctl && ctl.signal.aborted;
       return { ok: false, status: 0,
-        error: aborted ? '请求超时（后端未在 ' + timeoutMs + 'ms 内响应，恢复后重进即现读）'
+        error: signal?.aborted ? '请求已取消' : aborted ? '请求超时（后端未在 ' + timeoutMs + 'ms 内响应，恢复后重进即现读）'
                        : String((e && e.message) || e) };
     } finally {
       if (timer) clearTimeout(timer);
+      signal?.removeEventListener('abort', leave);
     }
   }
 
   return {
     request,
     /* ---------- 新契约端点 ---------- */
-    snapshot: () => request('v1/snapshot'),
+    snapshot: (query, opts) => request('v1/snapshot' + (query ? '?' + query : ''), opts),
     /* issue #394：产物消费面 adapter 层读面——能力矩阵与统一渲染出口。 */
     renderAdapters: () => request('v1/render/adapters'),
     renderObject: (kind, scope, name, params) => {
@@ -309,6 +314,18 @@ export function createApi(base = '', paths = {}) {
     authLogout: () => request('v1/auth/logout', { method: 'POST' }),
     inbox: () => request('v1/inbox'),
     proposals: (history = false) => request('v1/proposals' + (history ? '?history=true' : '')),
+    proposalsPage: ({ limit = 25, cursor = '', q = '', status = '', scope = '' } = {}, opts) => {
+      const params = new URLSearchParams({ limit: String(limit), history: 'true' });
+      for (const [key, value] of Object.entries({ cursor, q, status, scope })) {
+        if (value) params.set(key, value);
+      }
+      return request('v1/proposals?' + params, opts);
+    },
+    proposal: (name, scope = '', opts) => {
+      const params = new URLSearchParams({ history: 'true' });
+      if (scope) params.set('scope', scope);
+      return request('v1/proposals/' + enc(name) + '?' + params, opts);
+    },
     /* #180 已决记录读面：limit/offset 翻页 + decision 状态过滤（''=全部）。 */
     approvals: (limit = 20, params = {}) => {
       const q = new URLSearchParams({ limit: String(Number(limit) || 20) });

@@ -24,6 +24,7 @@ import { toast } from './modal.js';
 import { copyLinkBtn } from '../core/trace.js';
 import { faces, CHAT, LAST, isBuiltinSession } from './chat-state.js';
 import { hasHostFaces } from '../core/core-faces.js';
+import { listPagerHtml, listRoute, listStateOf } from '../core/paged-list.js';
 import {
   dockRailHtml, paintDock, ensureDock, ensureCtxBar, refreshCtxChunks, openResourceDrawer,
 } from './chat-dock.js';
@@ -116,7 +117,7 @@ export function sessionListRowHtml(s, cur) {
 
 /** list 全屏页骨架：顶部「会话」+「新会话」主按钮；正文=条目列表（空=诚实空态+主按钮在场）。
  * 纯函数 node 直测；不加侧栏、不加转录列——详情归详情页（#207 形态退场纪律）。 */
-export function chatListShellHtml(agent) {
+export function chatListShellHtml(agent, q = '') {
   const a = String(agent == null ? '' : agent).trim();
   /* #207 追补（用户 2026-12-02）：agent 词形入口（#/chatlist/core-headless）落 list 时，
    * 页头显式写清「这是谁的会话 + 回到全部」——不把 agent 名当会话名展示。 */
@@ -130,6 +131,9 @@ export function chatListShellHtml(agent) {
     '<div class="dh-sub">' + esc(sub) +
     (a ? ' <button type="button" class="btn btn-chip sm" data-go="chatlist">' + esc(tr('全部会话')) + '</button>' : '') +
     '</div></div>' +
+    '<form class="row gap" data-cc-list-search><input class="inp" name="q" value="' + esc(q) +
+    '" placeholder="' + esc(tr('搜索会话')) + '" aria-label="' + esc(tr('搜索会话')) + '">' +
+    '<button class="btn btn-chip sm" type="submit">' + esc(tr('搜索')) + '</button></form>' +
     '<div class="chat-top-actions">' +
     '<button class="btn btn-chip sm" data-cc-provider title="' + esc(tr('配置 OpenAIProvider（api-key 引用 / base 地址 / 模型分级）')) + '">Provider</button>' +
     '<button class="btn btn-primary sm" data-cc-new>' + esc(tr('新会话')) + '</button>' +
@@ -144,28 +148,40 @@ export function chatListShellHtml(agent) {
 export async function paintSessionList(el, f, opts) {
   const box = el.querySelector('[data-cc-list]');
   if (!box) return;
+  const hash = globalThis.location?.hash;
+  const state = listStateOf(hash);
+  const { q = '', cursor = '' } = state;
+  const { agent, signal } = opts || {};
+  const route = agent ? 'chatlist/' + encodeURIComponent(agent) : 'chatlist';
+  const onPage = () => el.isConnected !== false && box.isConnected !== false && !signal?.aborted && hash === globalThis.location?.hash;
   if (!f || typeof f.sessions !== 'function') {
     box.innerHTML = '<div class="chat-list-empty"><div class="chat-empty-sub">' +
       esc(tr('对话功能尚未就绪——暂时无法读取会话。')) + '</div></div>';
     return;
   }
-  const r = await loadRace(f.sessions()).catch((e) => {
+  const paged = typeof f.sessionsPage === 'function';
+  const request = paged ? loadRace(f.sessionsPage({ q, cursor, agent }, signal)) : loadRace(f.sessions());
+  const r = await request.catch((e) => {
     // #9 P0-2：读面挂死/异常=显式超时词 + 重试出口，不再永久卡「会话现读中…」。
+    if (!onPage()) return null;
     box.innerHTML = loadRetryHtml(tr('会话现读超时或失败——') +
       (isLoadTimeout(e) ? tr('读面 ') + LOAD_TIMEOUT_MS / 1000 + tr(' 秒无回执') : String((e && e.message) || e)), 'list');
     const btn = box.querySelector('[data-cc-retry="list"]');
     if (btn) btn.addEventListener('click', () => { btn.disabled = true; void paintSessionList(el, f, opts); });
-    return { status: 0, data: {} };
+    return null;
   });
-  if (!el.isConnected) return; // 路由已切走=丢弃注水
+  if (!r || !onPage()) return;
   if (r.status !== 200) {
     box.innerHTML = '<div class="chat-list-empty"><div class="chat-empty-sub">' +
       esc(tr('会话暂不可读（') + String(r.status) + tr('）。')) + '</div></div>';
     return;
   }
   const rawItems = (r.data && Array.isArray(r.data.items)) ? r.data.items : [];
-  const picked = filterByAgent(rawItems, opts && opts.agent); // #207 追补：agent 入口的过滤口径
-  const items = picked.items;
+  const picked = filterByAgent(rawItems, agent); // #207 追补：agent 入口的过滤口径
+  const candidates = paged || !q ? picked.items : picked.items.filter((s) =>
+    [s.title, s.name, s.lastMessage, s.sessionId].some((v) => String(v || '').toLowerCase().includes(q.toLowerCase())));
+  const offset = paged ? 0 : Number(/^local-(\d+)$/.exec(cursor)?.[1]) || 0;
+  const items = paged ? candidates : candidates.slice(offset, offset + 20);
   // #206：存量死条目（非运行中且超 24h）清理 + 无 id/agent 不可用/重复行与分组口径
   // 收在 pruneDeadSessions / sessionListRows 单点（运行中置顶）。
   const { active, archived } = sessionListRows(pruneDeadSessions(items, Date.now()));
@@ -173,20 +189,22 @@ export async function paintSessionList(el, f, opts) {
   if (active.length) {
     out.push(active.map((s) => sessionListRowHtml(s, '')).join(''));
   } else {
-    out.push('<div class="chat-list-empty"><div class="chat-empty-hi">' + esc(tr('还没有会话')) + '</div>' +
-      '<div class="chat-empty-sub">' + esc(tr('点右上「新会话」开始')) + '</div></div>');
+    if (!archived.length) out.push('<div class="chat-list-empty"><div class="chat-empty-hi">' +
+      esc(tr(q ? '没有匹配的会话' : '还没有会话')) + '</div>' +
+      '<div class="chat-empty-sub">' + esc(tr(q ? '可以试试其他关键词' : '点右上「新会话」开始')) + '</div></div>');
   }
   if (archived.length) {
     out.push('<details class="chat-history"><summary>' +
       esc(tr('已归档会话（{n}）').replace('{n}', String(archived.length))) + '</summary>' +
       archived.map((s) => sessionListRowHtml(s, '')).join('') + '</details>');
   }
-  box.innerHTML = out.join('');
+  const page = paged ? r.data : { hasMore: offset + 20 < candidates.length, nextCursor: 'local-' + (offset + 20) };
+  box.innerHTML = out.join('') + listPagerHtml(route, state, page);
   box.querySelectorAll('[data-cc-sess-open]').forEach((row) => {
     const openRow = () => {
       const ctx = CHAT.ctx;
-      const route = sessionOpenRoute(row.getAttribute('data-cc-sess-open'));
-      if (route && ctx && typeof ctx.go === 'function') ctx.go(route);
+      const detail = sessionOpenRoute(row.getAttribute('data-cc-sess-open'));
+      if (detail && ctx && typeof ctx.go === 'function') ctx.go(listRoute(detail, { from: listRoute(route, state) }));
     };
     row.addEventListener('click', openRow);
     // #234：行容器由 button 改 div（右上角复制图标不能嵌 button）——键盘 Enter/Space 保真。
@@ -205,10 +223,17 @@ function listScreen(el, ctx, agent) {
   CHAT.ctx = ctx;
   CHAT.sessionId = '';
   LIST_PAINT_AT = Date.now();
-  el.innerHTML = chatListShellHtml(agent);
+  const state = listStateOf();
+  const path = agent ? 'chatlist/' + encodeURIComponent(agent) : 'chatlist';
+  el.innerHTML = chatListShellHtml(agent, state.q || '');
+  el.querySelector('[data-cc-list-search]')?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const q = String(new FormData(event.currentTarget).get('q') || '').trim();
+    ctx.go(listRoute(path, { ...state, q, cursor: '' }));
+  });
   el.classList.add('route-chat', 'route-chat-list');
   wireListWorkspace(el, ctx);
-  void paintSessionList(el, faces(), { agent });
+  void paintSessionList(el, faces(), { agent, signal: ctx.signal });
   mountRawSessionList(el, ctx);
 }
 
@@ -526,7 +551,9 @@ function dialogScreen(el, ctx) {
   if (backList) backList.addEventListener('click', (ev) => {
     ev.preventDefault();
     const ctx2 = CHAT.ctx;
-    if (ctx2 && typeof ctx2.go === 'function') ctx2.go('chat');
+    const from = String(listStateOf().from || '');
+    const back = /^chatlist(?:\?|$|\/[^/?]+(?:\?|$))/.test(from) ? from : 'chat';
+    if (ctx2 && typeof ctx2.go === 'function') ctx2.go(back);
   });
   // R-UX-10 二次收紧（2026-11-28）：对话修改主通路预填——他屏（wf/obj）「对话修改」按钮置
   // __CC_CHAT_PREFILL__ 后跳转本屏，composer 预填一次即清（人审后发送——不自动发）。
@@ -682,14 +709,15 @@ export function render(el, ctx) {
   const routeName = String(ctx.route || '');
   const listAgent = listAgentOf(routeName, ctx.params);
   if (routeName === 'chatlist') {
-    if (LAST.paramKey !== 'chat/list' || LAST.locale !== getLocale() || LAST.agent !== listAgent) {
-      LAST.route = routeName; LAST.paramKey = 'chat/list'; LAST.locale = getLocale(); LAST.agent = listAgent;
+    const listKey = 'chat/list:' + (globalThis.location?.hash || '');
+    if (LAST.paramKey !== listKey || LAST.locale !== getLocale() || LAST.agent !== listAgent || !el.querySelector('[data-cc-list]')) {
+      LAST.route = routeName; LAST.paramKey = listKey; LAST.locale = getLocale(); LAST.agent = listAgent;
       listScreen(el, ctx, listAgent);
       return;
     }
     if (Date.now() - LIST_PAINT_AT >= 1500) {
       LIST_PAINT_AT = Date.now();
-      void paintSessionList(el, faces(), { agent: listAgent });
+      void paintSessionList(el, faces(), { agent: listAgent, signal: ctx.signal });
     }
     return;
   }
@@ -699,15 +727,16 @@ export function render(el, ctx) {
   const rawId = (id != null && id !== '') ? String(id) : (isUuid(chatParam) ? chatParam : '');
   if (!rawId) {
     /* 第一级：会话 list 全屏页（默认落点；agent 入口同落 list）。LAST 留键供切回详情时判 fresh。 */
-    if (LAST.paramKey !== 'chat/list' || LAST.locale !== getLocale()) {
-      LAST.route = String(ctx.route || ''); LAST.paramKey = 'chat/list'; LAST.locale = getLocale();
+    const listKey = 'chat/list:' + (globalThis.location?.hash || '');
+    if (LAST.paramKey !== listKey || LAST.locale !== getLocale() || !el.querySelector('[data-cc-list]')) {
+      LAST.route = String(ctx.route || ''); LAST.paramKey = listKey; LAST.locale = getLocale();
       listScreen(el, ctx);
       return;
     }
     // store 每帧重绘：清单拉取 1.5s 节流（运行徽标/时间仍随帧推进，不叠并发请求）。
     if (Date.now() - LIST_PAINT_AT >= 1500) {
       LIST_PAINT_AT = Date.now();
-      void paintSessionList(el, faces());
+      void paintSessionList(el, faces(), { signal: ctx.signal });
     }
     return;
   }

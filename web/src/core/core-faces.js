@@ -8,14 +8,17 @@
  * 诚实口径：core 面缺席（老部署 404）时照旧返回 status=404，由既有降级词形显示
  * 「会话暂不可读（404）」，不假装可用。 */
 
+import { listQuery } from './paged-list.js';
+
 /** 同源请求（console 与 cored 同源；宿主场景由 __CC.chatFaces 先命中，不会走这里）。 */
-async function request(path, method = 'GET', body) {
+async function request(path, method = 'GET', body, signal) {
   try {
     const res = await fetch(path, {
       method,
       headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
       body: body !== undefined ? JSON.stringify(body) : undefined,
       credentials: 'same-origin',
+      signal,
     });
     let data = null;
     try { data = await res.json(); } catch { data = null; }
@@ -73,6 +76,7 @@ export function docFixDeniedError(status) {
 export function coreFaces() {
   return {
     sessions: () => request('/v1/chat/sessions'),
+    sessionsPage: (filters, signal) => request(listQuery('/v1/chat/sessions', filters), 'GET', undefined, signal),
     /* 可选体 {agent, scope}：devops 工作台首页用它做「scheme 调用」（服务端按 Agent 声明注入知识内核）。 */
     create: (extra) => request('/v1/chat/sessions', 'POST', extra && typeof extra === 'object' ? extra : {}),
     send: (sid, text) => request('/v1/chat/sessions/' + enc(String(sid || '')) + '/messages', 'POST', { text: String(text || '') }),

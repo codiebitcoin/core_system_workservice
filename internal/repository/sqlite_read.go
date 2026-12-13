@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -120,6 +121,45 @@ func (r *SQLiteRepo) ListMeta(_ context.Context, kind, scope string) ([]*Object,
 		return out[i].Name < out[j].Name
 	})
 	return out, rows.Err()
+}
+
+// ListMetaPage bounds metadata reads with the primary key, independent of document size.
+func (r *SQLiteRepo) ListMetaPage(ctx context.Context, kind, scope, search, afterScope, afterName string, limit int) ([]*Object, int, error) {
+	if !r.sch.ReadAdmitted(kind) {
+		return nil, 0, fmt.Errorf("%w: scheme: kind %q not registered", ErrNotRegistered, kind)
+	}
+	where := ` FROM doc WHERE kind=?`
+	args := []any{kind}
+	if scope != "" {
+		where += ` AND scope=?`
+		args = append(args, scope)
+	}
+	if search = strings.ToLower(strings.TrimSpace(search)); search != "" {
+		where += ` AND (INSTR(LOWER(name), ?) > 0 OR INSTR(LOWER(scope), ?) > 0 OR INSTR(LOWER(kind), ?) > 0)`
+		args = append(args, search, search, search)
+	}
+	var total int
+	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*)`+where, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	if afterScope != "" || afterName != "" {
+		where += ` AND (scope>? OR (scope=? AND name>?))`
+		args = append(args, afterScope, afterScope, afterName)
+	}
+	rows, err := r.db.QueryContext(ctx, `SELECT scope,name,resource_version`+where+` ORDER BY scope,name LIMIT ?`, append(args, limit)...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	out := make([]*Object, 0, limit)
+	for rows.Next() {
+		o := &Object{Kind: kind}
+		if err := rows.Scan(&o.Scope, &o.Name, &o.ResourceVersion); err != nil {
+			return nil, 0, err
+		}
+		out = append(out, o)
+	}
+	return out, total, rows.Err()
 }
 
 // docObject 从存储原文投影 Object（身份以文档内 metadata 为权威；keyName 非空=读取请求键兜底）。

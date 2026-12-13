@@ -94,5 +94,5 @@ test('⑤ main.js 屏导入=dynamic import()（不把屏塞回 entry）', () => 
   assert.match(main, /approvals: \(\) => import\('\.\/screens\/approvals\.js'\)/, 'approvals 走 dynamic import');
   assert.doesNotMatch(main, /import \* as \w+ from '\.\/screens\//, '不得回退静态 namespace 导入');
   assert.match(main, /function lazyScreen\(name, exportName = 'render'\)/, '路由懒加载器在册');
-  assert.match(main, /if \(gen !== screenGen\) return;/, '换路由丢弃过期屏（竞态闸）');
+  assert.match(main, /if \(gen !== screenGen \|\| current\.signal\?\.aborted\) return;/, '换路由丢弃过期屏（竞态闸）');
 });

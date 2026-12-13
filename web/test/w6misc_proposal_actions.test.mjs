@@ -88,7 +88,7 @@ test('w6misc #89 ④：状态缺席/空串/空白诚实零按钮，仍保留「�
   noApprovalEntry(html);
   assert.equal((html.match(/状态未知，不提供审批入口/g) || []).length, 3, '三条各出诚实空态');
   assert.equal((html.match(/未声明/g) || []).length, 3, '状态 chip 仍显式未声明');
-  assert.doesNotMatch(html, /已批准|已驳回|已落地/, '未知态');
+  assert.doesNotMatch(html.slice(html.indexOf('data-prop=')), /已批准|已驳回|已落地/, '未知态卡片');
 });
 
 test('w6misc #89 ④-b：已知非待审态（draft）', () => {

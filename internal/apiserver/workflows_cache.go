@@ -10,12 +10,13 @@
 // 产线实证 >240s 零字节（http code 000），同机 /v1/scheme、/v1/objects 毫秒级 200。
 //
 // 修复词形（读面自治，零改引擎语义）：聚合投影移出请求路径——
-//   ① 路由注册即启动**单只**后台刷新 goroutine（先刷后歇）：阻塞发生在后台 goroutine 里，
-//      不随请求堆积（引擎锁被占住时最多挂起一只 goroutine，读面照常出旧快照）；
-//   ② handler 只读快照原子投递（RWMutex 快照替换，持锁纳秒级）——任何时刻 ≤100ms 出响应；
-//   ③ 冷启动兜底：快照未就绪时做一次 ≤100ms 预算的内联尝试（goroutine + select 超时），
-//      超预算=200 + stale:true + refreshing:true 诚实缺面词形（console 下拍轮询即得全量），
-//      绝不阻塞、绝不 5xx、绝不编造行。
+//
+//	① 路由注册即启动**单只**后台刷新 goroutine（先刷后歇）：阻塞发生在后台 goroutine 里，
+//	   不随请求堆积（引擎锁被占住时最多挂起一只 goroutine，读面照常出旧快照）；
+//	② handler 只读快照原子投递（RWMutex 快照替换，持锁纳秒级）——任何时刻 ≤100ms 出响应；
+//	③ 冷启动兜底：快照未就绪时做一次 ≤100ms 预算的内联尝试（goroutine + select 超时），
+//	   超预算=200 + stale:true + refreshing:true 诚实缺面词形（console 下拍轮询即得全量），
+//	   绝不阻塞、绝不 5xx、绝不编造行。
 //
 // 快照载荷=原 handler 全量词形原样搬入 buildWorkflowsPayload（单点构造零双源），另增
 // cachedAt / stale 两个代际判别键（新载荷键=代际判别器惯例）。
@@ -163,10 +164,11 @@ func buildWorkflowsPayload(ctx context.Context, sch *scheme.Scheme, objects Obje
 	for _, row := range rows {
 		specMap, rawYaml, primaryScope, primaryRV := primaryWfSpecAndRaw(row.Name, row.Objects)
 		items = append(items, map[string]any{
-			"name": row.Name, "specSource": row.SpecSource, "phases": row.Phases,
+			"name": row.Name, "title": row.Title, "specSource": row.SpecSource, "phases": row.Phases,
 			"objects": workflowObjectsJSON(row.Objects), "effective": row.Effective,
 			"latest": row.Latest, "runsTotal": row.RunsTotal, "runs24h": row.Runs24h,
-			"execution": row.Execution, // v0.49 R-7 执行模型绑定面（新载荷键=代际判别器）
+			"pendingApprovals": row.PendingApprovals,
+			"execution":        row.Execution, // v0.49 R-7 执行模型绑定面（新载荷键=代际判别器）
 			// v0.55 R-9 构建生效链判别面（console-adoption.md §1.29——骨架 rv ↔ 绑定 apply 行
 			// rv 对账+骨架节点接线投影；新载荷键=代际判别器）。
 			"reconcile":        row.Reconcile,

@@ -62,10 +62,11 @@ test('#262 ②老深链保留 + 归属切 devops 的数据源', () => {
 });
 
 test('#262 ③devops tab 条：SRE 与 LLM 指标同源、active/aria 正确', () => {
-  assert.deepEqual(DEVOPS_TABS.map((t) => t.route), ['devops-home', 'devops-sre', 'magpie-metric']);
+  assert.deepEqual(DEVOPS_TABS.map((t) => t.route), ['devops-home', 'metrics/workflows', 'devops-sre', 'magpie-metric']);
   const sreTabs = devopsTabsHtml('devops-sre');
   assert.match(sreTabs, /data-devops-tabs/);
   const tabTag = (html, route) => html.match(new RegExp('<button[^>]*data-devops-tab="' + route + '"[^>]*>'))[0];
+  assert.match(tabTag(devopsTabsHtml('metrics/workflows'), 'metrics/workflows'), /aria-selected="true"/);
   assert.match(tabTag(sreTabs, 'devops-sre'), /aria-selected="true"/);
   assert.match(tabTag(sreTabs, 'magpie-metric'), /aria-selected="false"/);
   assert.match(sreTabs, /data-go="magpie-metric"/);

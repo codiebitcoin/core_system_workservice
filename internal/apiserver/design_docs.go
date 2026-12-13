@@ -18,6 +18,7 @@ import (
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docrepo"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/draft"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/pagination"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/permission"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 )
@@ -325,9 +326,15 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 	// Go ServeMux 按最具体模式优先，不与 {repo}/{path...} 通配抢路）。
 	registerDesignInspectionRoutes(mux, designDocs, objects)
 	// 读面清单：{count, repos, docs}——面未装配=503；只读 GET 恒开（装配即可读）。
-	mux.HandleFunc("GET /v1/design-docs", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("GET /v1/design-docs", func(w http.ResponseWriter, r *http.Request) {
 		if designDocs == nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "设计文档面未装配（cored 缺 --design-repo）"})
+			return
+		}
+		query := r.URL.Query()
+		page, err := pagination.Parse(query, "design-docs")
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 			return
 		}
 		files, err := designDocs.List()
@@ -335,8 +342,22 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			return
 		}
+		search, repo := strings.TrimSpace(query.Get("q")), query.Get("repo")
+		if repo != "" || search != "" {
+			filtered := make([]docrepo.File, 0, len(files))
+			for _, file := range files {
+				if (repo == "" || file.Repo == repo) && pagination.Matches(search, file.Repo, file.Path) {
+					filtered = append(filtered, file)
+				}
+			}
+			files = filtered
+		}
+		count := len(files)
+		files, next, more := pagination.Slice(files, page, func(file docrepo.File) string { return file.Repo + "\x00" + file.Path })
 		repos, docs := designDocRepos(files)
-		writeJSON(w, http.StatusOK, map[string]any{"count": len(docs), "repos": repos, "docs": docs})
+		out := map[string]any{"count": count, "repos": repos, "docs": docs}
+		page.Add(out, docs, next, more)
+		writeJSON(w, http.StatusOK, out)
 	})
 	// 读面单文档：HEAD 正文+blob sha+最近提交；白名单外=403；未注册仓/HEAD 缺席=404。
 	mux.HandleFunc("GET /v1/design-docs/{repo}/{path...}", func(w http.ResponseWriter, r *http.Request) {

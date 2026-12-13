@@ -171,6 +171,18 @@ func TestProposalsFaceListDetailFilter(t *testing.T) {
 	if rows[0] = body["proposals"].([]any)[0]; rows[0].(map[string]any)["name"] != "prop-b" {
 		t.Fatalf("rv 降序期望 prop-b(rv=2) 在前: %v", body)
 	}
+	code, body = get(t, ts, "/v1/proposals?limit=1")
+	if code != http.StatusOK || body["hasMore"] != true || body["items"].([]any)[0].(map[string]any)["name"] != "prop-b" {
+		t.Fatalf("分页首条: %d %v", code, body)
+	}
+	code, body = get(t, ts, "/v1/proposals?limit=1&cursor="+body["nextCursor"].(string))
+	if code != http.StatusOK || body["hasMore"] != false || body["items"].([]any)[0].(map[string]any)["name"] != "prop-a" {
+		t.Fatalf("分页续条: %d %v", code, body)
+	}
+	code, body = get(t, ts, "/v1/proposals?limit=1&q=PROP-A&status=approved")
+	if code != http.StatusOK || body["total"] != float64(1) || body["items"].([]any)[0].(map[string]any)["name"] != "prop-a" {
+		t.Fatalf("搜索与状态过滤: %d %v", code, body)
+	}
 	// 详情（scope 缺省 global 命中）。
 	code, body = get(t, ts, "/v1/proposals/prop-a")
 	if code != http.StatusOK {

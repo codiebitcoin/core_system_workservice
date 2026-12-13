@@ -812,3 +812,63 @@
 .cc-app .ra-raw { margin-top: 16px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--rad); }
 .cc-app .ra-raw > summary { cursor: pointer; color: var(--accent); }
 .cc-app .ra-yaml-pre { white-space: pre-wrap; word-break: break-word; max-height: 460px; overflow: auto; margin: 8px 0 0; padding: 8px 10px; border-radius: 6px; background: rgba(0, 0, 0, .04); }
+
+/* Workflow metrics */
+.cc-app .workflow-metrics { max-width: 1440px; margin-inline: auto; }
+.cc-app .workflow-metrics-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-bottom: 16px; }
+.cc-app .workflow-metrics-controls label { display: grid; gap: 3px; color: var(--text-2); font-size: var(--fs-small); }
+.cc-app .workflow-metrics-controls :is(input, select) {
+  max-width: 100%; padding: 6px 8px; min-height: 34px; background: var(--panel);
+  color: var(--text); border: 1px solid var(--border); border-radius: 6px;
+}
+.cc-app .workflow-metrics-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin: 12px 0; }
+.cc-app .workflow-metrics-summary > div { padding: 10px 12px; }
+.cc-app .workflow-metrics-summary dt { color: var(--text-2); font-size: var(--fs-small); }
+.cc-app .workflow-metrics-summary dd { font-size: var(--fs-title); margin: 2px 0 0; font-variant-numeric: tabular-nums; }
+.cc-app .workflow-metrics-layout { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(0, 4fr); gap: 16px; align-items: start; }
+.cc-app .workflow-metrics-side ul, .cc-app .workflow-metrics-timeline { list-style: none; margin: 10px 0; padding: 0; }
+.cc-app .workflow-metrics-side button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: start; }
+.cc-app .workflow-metrics-table { max-width: 100%; overflow: auto; margin: 8px 0; }
+.cc-app .workflow-metrics-table table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.cc-app .workflow-metrics-table th, .cc-app .workflow-metrics-table td {
+  padding: 7px 8px; text-align: start; border-bottom: 1px solid var(--border); white-space: nowrap;
+}
+.cc-app .workflow-metrics-table thead th { color: var(--text-2); font-weight: 500; }
+.cc-app .workflow-metrics-charts, .cc-app .workflow-metrics-detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.cc-app .workflow-metrics-chart { padding: 12px; }
+.cc-app .workflow-metrics-chart h3 { margin: 0; }
+.cc-app .workflow-metrics-bars { display: flex; align-items: end; gap: 3px; min-height: 130px; overflow: auto; }
+.cc-app .workflow-metrics-bar {
+  display: grid; grid-template-rows: 102px auto; gap: 4px; flex: 1 0 45px;
+  padding: 3px; color: var(--text); cursor: pointer; background: transparent; border: 1px solid transparent;
+}
+.cc-app .workflow-metrics-bar[aria-pressed=true] { border-color: var(--acc); border-radius: 5px; }
+.cc-app .workflow-metrics-bar-stack { display: flex; flex-direction: column-reverse; width: 100%; height: 100%; }
+.cc-app .workflow-metrics-bar-stack.side-by-side { flex-direction: row; align-items: end; gap: 2px; }
+.cc-app .workflow-metrics-bar-stack i { min-width: 0; width: 100%; height: var(--height); background: var(--acc); }
+.cc-app .workflow-metrics-bar-stack i + i { background: var(--ok); }
+.cc-app .workflow-metrics-detail { margin-top: 18px; }
+.cc-app .workflow-metrics-timeline li { margin-bottom: 8px; }
+.cc-app .workflow-metrics-track { position: relative; height: 8px; background: var(--panel-2); border-radius: 4px; }
+.cc-app .workflow-metrics-track i {
+  position: absolute; inset-inline-start: var(--start); width: var(--width); min-width: 1px; height: 100%;
+  border-radius: inherit; background: var(--acc);
+}
+.cc-app .workflow-metrics-track i.active { background: repeating-linear-gradient(135deg, var(--acc) 0 4px, var(--panel) 4px 8px); }
+.cc-app .workflow-metrics-track i.missing { background: transparent; border: 1px dashed var(--border-2); }
+@media (max-width: 750px) {
+  .cc-app .workflow-metrics-layout, .cc-app .workflow-metrics-charts, .cc-app .workflow-metrics-detail-grid { grid-template-columns: minmax(0, 1fr); }
+  .cc-app .workflow-metrics-side ul { display: flex; overflow-x: auto; white-space: nowrap; }
+  .cc-app .workflow-metrics-side ul button { white-space: nowrap; }
+}
+@media (max-width: 600px) {
+  .cc-app .app:has(.workflow-metrics) { flex-direction: column; }
+  .cc-app .app:has(.workflow-metrics) .sidebar { width: 100%; overflow: visible; z-index: 2; }
+  .cc-app .app:has(.workflow-metrics) .side-logo { flex-direction: row; justify-content: start; padding-block: 8px; }
+  .cc-app .app:has(.workflow-metrics) .sidebar .side-nav { display: flex; overflow-x: auto; white-space: nowrap; }
+  .cc-app .app:has(.workflow-metrics) .sidebar .side-foot { display: none; }
+  .cc-app .app:has(.workflow-metrics) .main-wrap { min-height: 0; }
+  .cc-app .app:has(.workflow-metrics) .view { padding-inline: 12px; }
+  .cc-app .workflow-metrics-controls label { min-width: 0; }
+  .cc-app .workflow-metrics-detail .card-h { align-items: start; flex-wrap: wrap; overflow-wrap: anywhere; }
+}
