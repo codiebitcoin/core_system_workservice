@@ -627,7 +627,7 @@ export async function refreshTranscript(el, f) {
 }
 /* ---------- 发送与停止（C-01/C-02/C-05） ---------- */
 
-export async function doSend(el, f, textOverride) {
+export async function doSend(el, f, textOverride, retryUpload) {
   // issue #67 ③：已归档会话只读——发送通路硬闸（即便 composer 被强行启用也不落投）。
   if (CHAT.readOnly) {
     const n = el.querySelector('[data-cc-note]');
@@ -643,7 +643,9 @@ export async function doSend(el, f, textOverride) {
   const ta = el.querySelector('[data-cc-text]');
   const note = el.querySelector('[data-cc-note]');
   const text = String(textOverride != null ? textOverride : (ta ? ta.value : '')).trim();
-  const upload = typeof f.sendFiles === 'function' ? attachmentSubmission(el, text) : null;
+  const upload = typeof f.sendFiles === 'function'
+    ? (textOverride == null ? attachmentSubmission(el, text) : retryUpload)
+    : null;
   if (!text && !upload) {
     if (note) note.textContent = tr('请输入内容后再发送。');
     syncSendState(el);
@@ -686,7 +688,7 @@ export async function doSend(el, f, textOverride) {
     }
     const sid = CHAT.sessionId;
     const mode = modeForState(CHAT.state); // C-01：running→steer，否则 queue
-    CHAT.pending.push({ text, requestId, at: Date.now() });
+    CHAT.pending.push({ text, requestId, at: Date.now(), ...(upload ? { upload } : {}) });
     applyIncremental(el, []);
     let r;
     try {
@@ -720,7 +722,7 @@ export function failPending(requestId, errText) {
   const p = CHAT.pending.find((x) => x.requestId === requestId);
   if (p) CHAT.pending = CHAT.pending.filter((x) => x !== p);
   CHAT.failed = CHAT.failed || [];
-  CHAT.failed.push({ text: p ? p.text : '', requestId, error: errText || '0' });
+  CHAT.failed.push({ text: p ? p.text : '', requestId, error: errText || '0', ...(p?.upload ? { upload: p.upload } : {}) });
 }
 
 /** 重试绑定（事件委托——失败行 data-cc-retry）。 */
@@ -732,7 +734,7 @@ export function bindRetry(el, f) {
     const p = (CHAT.failed || []).find((x) => x.requestId === requestId);
     if (!p) return;
     CHAT.failed = (CHAT.failed || []).filter((x) => x !== p);
-    doSend(el, f, p.text);
+    doSend(el, f, p.text, p.upload);
   });
 }
 
