@@ -29,17 +29,18 @@ func runRowMatchesQ(r RunRow, qq string) bool {
 
 // MemoryStore 进程内切片存储（并发安全；dsn 忽略）。
 type MemoryStore struct {
-	mu        sync.Mutex
-	triggers  []TriggerRow
-	runs      []RunRow
-	deliver   []DeliveryRow
-	wakes     []WakeRow
-	spawns    []ServiceSpawnRow
-	cliSpawns []AgentCLISpawnRow // issue #324：agent-cli 拉起投影（同 seq upsert 演化面）
-	dispatch  []DispatchRow
-	sessions  map[string]IntakeSessionRow
-	sessOrder []int64 // 会话插入序（rowid 模拟——游标分页语义与 sqlite 对齐）
-	sessSeq   int64
+	mu          sync.Mutex
+	removedRuns map[int64]bool
+	triggers    []TriggerRow
+	runs        []RunRow
+	deliver     []DeliveryRow
+	wakes       []WakeRow
+	spawns      []ServiceSpawnRow
+	cliSpawns   []AgentCLISpawnRow // issue #324：agent-cli 拉起投影（同 seq upsert 演化面）
+	dispatch    []DispatchRow
+	sessions    map[string]IntakeSessionRow
+	sessOrder   []int64 // 会话插入序（rowid 模拟——游标分页语义与 sqlite 对齐）
+	sessSeq     int64
 
 	timerStates map[string]TimerStateRow
 	blocked     map[string]BlockedRow // issue #264：timer 调度条目状态（key=scope/name）
@@ -119,6 +120,9 @@ func (m *MemoryStore) AppendTrigger(r TriggerRow) error {
 func (m *MemoryStore) AppendRun(r RunRow) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.removedRuns[r.Run] {
+		return nil
+	}
 	for _, x := range m.runs {
 		if x.Run == r.Run {
 			return nil

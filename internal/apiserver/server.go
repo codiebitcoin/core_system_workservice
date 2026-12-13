@@ -624,6 +624,7 @@ func New(sch *scheme.Scheme, objects ObjectSource, applier Applier, drafts Draft
 	registerSkillRoutes(d, mux)          // #261 global Skill 面（清单/草稿/落盘/启停/dry-run）
 	registerSchemeTunableRoutes(d, mux)  // #290 scheme 可调字段面（GET 投影 + POST 白名单精改写闭环）
 	registerSystemRestartRoutes(d, mux)  // #432 配置保存+自动重启通路（GET 预读 + POST admin 重启；面缺席=405 代际判别器）
+	registerSpaceCleanupRoutes(d, mux)
 	if d.o != nil && d.o.chat != nil {
 		d.o.chat.Register(mux) // #236 内置会话（独立部署时首页/会话屏的真实通路）
 		registerSessionChatModeRoutes(d, mux)

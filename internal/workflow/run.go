@@ -767,6 +767,11 @@ func NewRunLog(opts *RunOptions) *RunLog {
 			// on=nodeExecute-run（Note=重启重派注记），回执仍走 NodeExecuteSignal 同一续行。
 			r.redispatchNodeExecuteOnBoot()
 		}
+		if seq, ok := r.opts.Store.(interface{ RunHighWater() (int64, error) }); ok {
+			high, err := seq.RunHighWater()
+			persistAppend("run 清理序号读取", err)
+			r.seq = max(r.seq, high)
+		}
 	}
 	return r
 }

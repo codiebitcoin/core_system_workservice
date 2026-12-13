@@ -18,6 +18,7 @@ import { t as tr } from '../core/i18n.js';
 import { chip, chipGo, screenHead } from '../render/chips.js';
 import { confirmModal, toast } from './modal.js';
 import { explicitSubjectJson, defaultSubjectJson } from '../core/api.js';
+import { bindSpaceCleanup, spaceCleanupHtml } from './space-cleanup.js';
 
 export const SYSTEM_ROUTE = 'system';
 
@@ -179,9 +180,11 @@ export function render(el, ctx) {
   el.innerHTML = '<div class="view-inner">' +
     screenHead(tr('系统'), tr('调度并发与 cored 重启——改值生效的一站式通路'),
       chipGo(tr('对象工作台'), 'obj', 'mute', false)) +
-    '<div style="margin-top:12px">' + concurrencyPanelHtml(null, { admin }) + '</div>' +
+    '<div data-sys-scheduler style="margin-top:12px">' + concurrencyPanelHtml(null, { admin }) + '</div>' +
+    (admin ? spaceCleanupHtml() : '') +
     '</div>';
   if (!admin) return; // admin-only：面板不可见即零装配（服务端同闸兜底）
+  bindSpaceCleanup(el.querySelector('[data-space-cleanup]'), ctx.api);
   void paint(el, ctx);
   if (SYS_WIRED.has(el)) return;
   SYS_WIRED.add(el);
@@ -197,24 +200,18 @@ export function render(el, ctx) {
 }
 
 async function paint(el, ctx, note) {
+  const scheduler = el.querySelector('[data-sys-scheduler]');
   const r = await ctx.api.request('v1/scheme/tunable');
-  if (!el.isConnected) return;
+  if (!scheduler?.isConnected) return;
   const admin = currentIsAdmin();
   if (!r.ok) {
-    const box = el.querySelector('[data-sys-note]');
-    el.innerHTML = '<div class="view-inner">' +
-      screenHead(tr('系统'), tr('调度并发与 cored 重启——改值生效的一站式通路')) +
-      '<div style="margin-top:12px">' + concurrencyPanelHtml(null, { admin, error: String(r.status || 0) + (r.error ? ' · ' + String(r.error) : '') }) + '</div>' +
-      '</div>';
+    scheduler.innerHTML = concurrencyPanelHtml(null, { admin, error: String(r.status || 0) + (r.error ? ' · ' + String(r.error) : '') });
+    const box = scheduler.querySelector('[data-sys-note]');
     if (box && note) { box.hidden = false; box.textContent = note; }
     return;
   }
   const data = r.data || {};
-  el.innerHTML = '<div class="view-inner">' +
-    screenHead(tr('系统'), tr('调度并发与 cored 重启——改值生效的一站式通路'),
-      chipGo(tr('对象工作台'), 'obj', 'mute', false)) +
-    '<div style="margin-top:12px">' + concurrencyPanelHtml(data, { admin }) + '</div>' +
-    '</div>';
+  scheduler.innerHTML = concurrencyPanelHtml(data, { admin });
   el.__sysBase = (data.values && data.values.taskScheduler) || {}; // diff 基准
   if (note) {
     const box = el.querySelector('[data-sys-note]');

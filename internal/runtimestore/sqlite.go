@@ -110,6 +110,9 @@ CREATE TABLE IF NOT EXISTS rt_run_records (
 	involved         TEXT NOT NULL DEFAULT '',
 	started_at       TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS rt_removed_runs (
+	run INTEGER PRIMARY KEY
+);
 CREATE TABLE IF NOT EXISTS rt_delivery_records (
 	delivery     INTEGER PRIMARY KEY,
 	channel      TEXT NOT NULL DEFAULT '',
@@ -334,10 +337,11 @@ VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
 func (s *SQLiteStore) AppendRun(r RunRow) error {
 	const q = `INSERT OR REPLACE INTO rt_run_records
 (run, workflow, spec_source, phases_json, transitions_json, phase, status, brakes_json, title, trigger_seq, event_id, type, dedup_key, route, owner, target, involved, started_at, session_id, verify_json, spec_json, history_json)
-VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
+WHERE NOT EXISTS (SELECT 1 FROM rt_removed_runs WHERE run = ?)`
 	_, err := s.db.Exec(q, r.Run, r.Workflow, r.SpecSource, r.PhasesJSON, r.TransitionsJSON,
 		r.Phase, r.Status, r.BrakesJSON, r.Title, r.TriggerSeq, r.EventID, r.Type, r.DedupKey,
-		r.Route, r.Owner, r.Target, r.Involved, r.StartedAt, r.SessionID, r.VerifyJSON, r.SpecJSON, historyCol(r.HistoryJSON))
+		r.Route, r.Owner, r.Target, r.Involved, r.StartedAt, r.SessionID, r.VerifyJSON, r.SpecJSON, historyCol(r.HistoryJSON), r.Run)
 	if err != nil {
 		return fmt.Errorf("runtimestore: rt_run_records 追加: %w", err)
 	}
