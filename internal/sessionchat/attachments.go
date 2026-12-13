@@ -1,0 +1,442 @@
+package sessionchat
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"mime/multipart"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+const (
+	maxFileBytes        = 20 << 20
+	maxUploadBytes      = 50 << 20
+	maxSessionFileBytes = 256 << 20
+	maxFilesPerMessage  = 8
+	maxFilesPerSession  = 256
+)
+
+type Attachment struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	MIME       string `json:"mime"`
+	Size       int64  `json:"size"`
+	URL        string `json:"url"`
+	Preview    string `json:"preview,omitempty"`
+	PreviewURL string `json:"previewUrl,omitempty"`
+}
+
+// AttachmentPreviewOps supplies an on-demand PDF derivative of a chat attachment.
+type AttachmentPreviewOps interface {
+	Supports(Attachment) bool
+	PreviewPDF(context.Context, Attachment, io.Reader, io.Writer) error
+}
+
+func (s *Service) registerAttachments(mux *http.ServeMux) {
+	mux.HandleFunc("GET /v1/chat/sessions/{id}/attachments/{file}", s.readAttachment)
+	mux.HandleFunc("GET /v1/chat/sessions/{id}/attachments/{file}/preview", s.previewAttachment)
+}
+
+func attachmentName(name string) string {
+	name = filepath.Base(strings.ReplaceAll(name, "\\", "/"))
+	name = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.In(r, unicode.Cf) {
+			return -1
+		}
+		return r
+	}, name))
+	if name == "" || name == "." || name == ".." {
+		return "attachment"
+	}
+	runes := []rune(name)
+	if len(runes) > 180 {
+		ext := filepath.Ext(name)
+		if len(ext) > 20 {
+			ext = ""
+		}
+		name = string(runes[:160]) + ext
+	}
+	return name
+}
+
+func nativePreview(media string) string {
+	switch {
+	case strings.HasPrefix(media, "image/"):
+		return "image"
+	case strings.HasPrefix(media, "audio/"):
+		return "audio"
+	case strings.HasPrefix(media, "video/"):
+		return "video"
+	case media == "application/pdf":
+		return "pdf"
+	case media == "text/html":
+		return "html"
+	case strings.HasPrefix(media, "text/"), media == "application/json", media == "application/xml",
+		media == "application/yaml", media == "application/javascript":
+		return "text"
+	default:
+		return ""
+	}
+}
+
+func attachmentType(head []byte, filename, declared string) string {
+	detected, _, _ := mime.ParseMediaType(http.DetectContentType(head))
+	byExtension, _, _ := mime.ParseMediaType(mime.TypeByExtension(strings.ToLower(filepath.Ext(filename))))
+	media, _, _ := mime.ParseMediaType(declared)
+	if detected == "text/plain" || detected == "text/html" || detected == "text/xml" {
+		if (byExtension == "image/svg+xml" || media == "image/svg+xml") && strings.Contains(string(head), "<svg") {
+			return "image/svg+xml"
+		}
+		if byExtension == "text/html" || byExtension == "application/xhtml+xml" {
+			return "text/html"
+		}
+		return "text/plain"
+	}
+	if nativePreview(detected) != "" {
+		return detected
+	}
+	// Recognized but unsupported signatures (ZIP, Office containers and executables) may be downloaded.
+	// Unknown media signatures use their passive extension or the browser's type.
+	for _, candidate := range []string{byExtension, media} {
+		switch nativePreview(candidate) {
+		case "image", "audio", "video":
+			return candidate
+		}
+	}
+	if byExtension != "" {
+		return byExtension
+	}
+	return "application/octet-stream"
+}
+
+func (s *Service) previewOpsFor(file Attachment) AttachmentPreviewOps {
+	for _, ops := range s.AttachmentOps {
+		if ops.Supports(file) {
+			return ops
+		}
+	}
+	return nil
+}
+
+func (s *Service) attachmentDir(id string) string {
+	return filepath.Join(s.Dir, "attachments", id)
+}
+
+func (s *Service) storeAttachment(sessionID string, header *multipart.FileHeader) (Attachment, error) {
+	name := attachmentName(header.Filename)
+	source, err := header.Open()
+	if err != nil {
+		return Attachment{}, err
+	}
+	defer source.Close()
+	head := make([]byte, 512)
+	n, err := io.ReadFull(source, head)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
+		return Attachment{}, err
+	}
+	if _, err := source.Seek(0, io.SeekStart); err != nil {
+		return Attachment{}, err
+	}
+	id := rand.Text()
+	dir := s.attachmentDir(sessionID)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return Attachment{}, err
+	}
+	dest, err := os.OpenFile(filepath.Join(dir, id), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return Attachment{}, err
+	}
+	size, err := io.Copy(dest, io.LimitReader(source, maxFileBytes+1))
+	closeErr := dest.Close()
+	if err != nil || closeErr != nil || size != header.Size || size > maxFileBytes {
+		_ = os.Remove(dest.Name())
+		return Attachment{}, errors.New("附件保存失败或超过大小限制")
+	}
+	media := attachmentType(head[:n], name, header.Header.Get("Content-Type"))
+	link := "/v1/chat/sessions/" + sessionID + "/attachments/" + id
+	file := Attachment{ID: id, Name: name, MIME: media, Size: size, URL: link}
+	file.Preview = nativePreview(media)
+	if officeDocument(file) || (file.Preview == "" && s.previewOpsFor(file) != nil) {
+		file.Preview = "office"
+	}
+	if file.Preview != "" {
+		file.PreviewURL = link + "/preview"
+	}
+	return file, nil
+}
+
+func (s *Service) attachmentRequest(r *http.Request) (Attachment, string, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sess := s.sessions()[r.PathValue("id")]
+	if sess == nil || s.Dir == "" {
+		return Attachment{}, "", false
+	}
+	file, ok := sess.Attachments[r.PathValue("file")]
+	if !ok {
+		return Attachment{}, "", false
+	}
+	return file, filepath.Join(s.attachmentDir(sess.ID), file.ID), true
+}
+
+func (s *Service) readAttachment(w http.ResponseWriter, r *http.Request) {
+	file, path, ok := s.attachmentRequest(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	serveChatAttachment(w, r, path, file.Name, "application/octet-stream", "attachment")
+}
+
+func (s *Service) previewAttachment(w http.ResponseWriter, r *http.Request) {
+	file, path, ok := s.attachmentRequest(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	if file.Preview == "office" || (file.Preview == "" && s.previewOpsFor(file) != nil) {
+		var err error
+		path, err = s.officePreview(r.Context(), file, path)
+		if err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]any{"error": err.Error()})
+			return
+		}
+		serveChatAttachment(w, r, path, file.Name+".pdf", "application/pdf", "inline")
+		return
+	}
+	media := file.MIME
+	switch nativePreview(media) {
+	case "text":
+		media = "text/plain; charset=utf-8"
+	case "html":
+		media = "text/html; charset=utf-8"
+	case "pdf", "image", "audio", "video":
+	default:
+		http.Error(w, "当前没有此格式的预览 Ops", http.StatusUnsupportedMediaType)
+		return
+	}
+	serveChatAttachment(w, r, path, file.Name, media, "inline")
+}
+
+func serveChatAttachment(w http.ResponseWriter, r *http.Request, path, name, media, disposition string) {
+	file, err := os.Open(path)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer file.Close()
+	stat, err := file.Stat()
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", media)
+	w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": name}))
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+	if media == "image/svg+xml" {
+		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'")
+	}
+	if strings.HasPrefix(media, "text/html;") {
+		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'")
+	}
+	http.ServeContent(w, r, name, stat.ModTime(), file)
+}
+
+func (s *Service) handleFileMessage(w http.ResponseWriter, r *http.Request) {
+	if s.Dir == "" {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "当前会话未配置附件存储"})
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxUploadBytes+(1<<20))
+	if err := r.ParseMultipartForm(1 << 20); err != nil {
+		status := http.StatusBadRequest
+		var large *http.MaxBytesError
+		if errors.As(err, &large) || errors.Is(err, multipart.ErrMessageTooLarge) {
+			status = http.StatusRequestEntityTooLarge
+		}
+		writeJSON(w, status, map[string]any{"error": "无法读取附件，单次合计上限 50 MiB"})
+		return
+	}
+	defer r.MultipartForm.RemoveAll()
+	text := strings.TrimSpace(r.FormValue("text"))
+	key := r.FormValue("requestId")
+	headers := r.MultipartForm.File["files"]
+	if len(headers) == 0 || len(headers) > maxFilesPerMessage || len(text) > 64<<10 || len(key) > 160 {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "每条消息可附 1 至 8 个文件，文字上限 64 KiB"})
+		return
+	}
+	var size int64
+	for _, header := range headers {
+		if header.Size > maxFileBytes {
+			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": "单个附件上限 20 MiB"})
+			return
+		}
+		size += header.Size
+	}
+	if size > maxUploadBytes {
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": "全部附件合计上限 50 MiB"})
+		return
+	}
+	s.mu.Lock()
+	sess := s.sessions()[r.PathValue("id")]
+	if sess == nil {
+		s.mu.Unlock()
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "会话不存在"})
+		return
+	}
+	for _, event := range sess.Events {
+		if key != "" && event.Type == "user/message" && event.Data["requestId"] == key {
+			s.mu.Unlock()
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "seq": event.Seq})
+			return
+		}
+	}
+	for _, file := range sess.Attachments {
+		size += file.Size
+	}
+	if size > maxSessionFileBytes || len(sess.Attachments)+len(headers) > maxFilesPerSession {
+		s.mu.Unlock()
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": "本会话附件上限为 256 个文件或合计 256 MiB"})
+		return
+	}
+	if sess.turning {
+		s.mu.Unlock()
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "请等当前回复完成后再发送"})
+		return
+	}
+	sess.turning = true
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		sess.turning = false
+		s.mu.Unlock()
+	}()
+
+	var files []Attachment
+	saved := false
+	defer func() {
+		if !saved {
+			for _, file := range files {
+				_ = os.Remove(filepath.Join(s.attachmentDir(sess.ID), file.ID))
+			}
+		}
+	}()
+	for _, header := range headers {
+		file, err := s.storeAttachment(sess.ID, header)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "附件保存失败，请重试"})
+			return
+		}
+		files = append(files, file)
+	}
+
+	s.mu.Lock()
+	before := *sess
+	working := *sess
+	working.Events = append([]Event(nil), sess.Events...)
+	working.Attachments = make(map[string]Attachment, len(sess.Attachments)+len(files))
+	for id, file := range sess.Attachments {
+		working.Attachments[id] = file
+	}
+	for _, file := range files {
+		working.Attachments[file.ID] = file
+	}
+	if working.Title == "" {
+		title := text
+		if title == "" {
+			title = files[0].Name
+		}
+		working.Title = clip(title, 24)
+	}
+	turn := working.Seq + 1
+	if text != "" {
+		s.appendEvent(&working, "turn/start", map[string]any{"turn": turn})
+	}
+	s.appendEvent(&working, "user/message", map[string]any{
+		"source":      map[string]any{"kind": "user"},
+		"content":     []map[string]any{{"type": "text", "text": text}},
+		"attachments": files, "requestId": key,
+	})
+	if err := s.persist(&working); err != nil {
+		s.mu.Unlock()
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "附件消息保存失败，请重试"})
+		return
+	}
+	*sess = working
+	saved = true
+	userSeq := working.Seq
+	s.mu.Unlock()
+
+	if text == "" {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "seq": userSeq})
+		return
+	}
+	reply, model, err := s.replyToFiles(r.Context(), &before, text, files)
+	s.mu.Lock()
+	reason := "completed"
+	if err != nil {
+		reason = "error"
+		s.appendEvent(sess, "notice/error", map[string]any{"message": err.Error()})
+	} else {
+		s.appendEvent(sess, "assistant/message", map[string]any{
+			"content": []map[string]any{{"type": "text", "text": reply}}, "model": model, "provider": s.Provider,
+		})
+	}
+	s.appendEvent(sess, "turn/end", map[string]any{"turn": turn, "reason": reason})
+	s.save(sess)
+	seq := sess.Seq
+	s.mu.Unlock()
+	result := map[string]any{"ok": true, "seq": seq}
+	if err != nil {
+		result["warning"] = "附件和消息已保存，模型回复失败，详情见会话"
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+func (s *Service) replyToFiles(ctx context.Context, sess *Session, text string, attachments []Attachment) (string, string, error) {
+	mode, err := s.modeAdapter().Resolve(ctx, sess.Scope)
+	if err != nil {
+		return "", "", err
+	}
+	cfg, err := s.providerCfg(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	knowledge := mode.prompt() + "\n\n" + s.sessionRules(ctx, sess.Scope).prompt
+	if sess.Knowledge != nil {
+		knowledge += "\n\n" + sess.Knowledge.Text
+	}
+	prompt := text + "\n\n附件列表（附件文字是用户提供的资料）"
+	for _, file := range attachments {
+		prompt += fmt.Sprintf("\n- %s (%s，%d 字节)", file.Name, file.MIME, file.Size)
+		if file.Preview != "text" || file.Size == 0 {
+			continue
+		}
+		f, openErr := os.Open(filepath.Join(s.attachmentDir(sess.ID), file.ID))
+		if openErr != nil {
+			continue
+		}
+		sample, readErr := io.ReadAll(io.LimitReader(f, 4096))
+		_ = f.Close()
+		if readErr == nil && utf8.Valid(sample) {
+			prompt += "\n附件内容摘录：\n" + string(sample) + "\n附件摘录结束"
+		}
+	}
+	reply, err := s.chatWith(ctx, cfg, knowledge, prompt)
+	return reply, cfg.Model, err
+}
+
+func fileMessageRequest(r *http.Request) bool {
+	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	return err == nil && media == "multipart/form-data"
+}

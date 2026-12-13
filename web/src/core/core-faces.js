@@ -13,10 +13,11 @@ import { listQuery } from './paged-list.js';
 /** 同源请求（console 与 cored 同源；宿主场景由 __CC.chatFaces 先命中，不会走这里）。 */
 async function request(path, method = 'GET', body, signal) {
   try {
+    const form = typeof FormData !== 'undefined' && body instanceof FormData;
     const res = await fetch(path, {
       method,
-      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      headers: body !== undefined && !form ? { 'Content-Type': 'application/json' } : undefined,
+      body: form ? body : (body !== undefined ? JSON.stringify(body) : undefined),
       credentials: 'same-origin',
       signal,
     });
@@ -80,6 +81,13 @@ export function coreFaces() {
     /* 可选体 {agent, scope}：devops 工作台首页用它做「scheme 调用」（服务端按 Agent 声明注入知识内核）。 */
     create: (extra) => request('/v1/chat/sessions', 'POST', extra && typeof extra === 'object' ? extra : {}),
     send: (sid, text) => request('/v1/chat/sessions/' + enc(String(sid || '')) + '/messages', 'POST', { text: String(text || '') }),
+    sendFiles: (sid, text, files, requestId) => {
+      const form = new FormData();
+      form.set('text', String(text || ''));
+      form.set('requestId', requestId);
+      for (const file of files) form.append('files', file);
+      return request('/v1/chat/sessions/' + enc(String(sid || '')) + '/messages', 'POST', form);
+    },
     transcript: (sid) => request('/v1/chat/sessions/' + enc(String(sid || ''))),
     transcriptSince: (sid, since) => request('/v1/chat/sessions/' + enc(String(sid || '')) + '?since=' + enc(since)),
     state: (sid) => request('/v1/chat/sessions/' + enc(String(sid || '')) + '/state'),

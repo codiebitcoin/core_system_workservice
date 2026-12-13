@@ -465,7 +465,8 @@ export function mapTranscript(events) {
         lastBoundaryTurnStart = false;
         continue;
       }
-      nodes.push({ kind: 'user', seq, time, text: b.text, injected: false });
+      nodes.push({ kind: 'user', seq, time, text: b.text, injected: false,
+        ...(Array.isArray(data.attachments) ? { attachments: data.attachments } : {}) });
       emittedSinceTurnStart += 1;
       lastBoundaryTurnStart = false;
     } else if (type === 'assistant/message') {

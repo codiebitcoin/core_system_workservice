@@ -901,3 +901,37 @@
 .cc-app .chat-crumb.link:hover { text-decoration: underline; }
 .cc-app .chat-crumb-sep { color: var(--fg-dim, #94a3b8); }
 .cc-app .chat-crumb.here { color: var(--fg-dim, #94a3b8); }
+
+/* Attachments share the chat composer and message column on desktop and mobile. */
+.cc-app .chat-files-composer { padding: 0.25rem 0.65rem; }
+.cc-app .chat-files-composer[hidden] { display: none; }
+.cc-app .chat-files-actions, .cc-app .chat-files-tray { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.cc-app .chat-files-tray:not(:empty) { padding-block: 0.35rem; }
+.cc-app .chat-file-chip, .cc-app .chat-message-files li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.2rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 0.55rem;
+}
+.cc-app .chat-file-chip > span, .cc-app .chat-file-name { overflow-wrap: anywhere; }
+.cc-app .chat-file-chip small, .cc-app .chat-message-files small { white-space: nowrap; }
+.cc-app .chat-message-files {
+  display: grid;
+  gap: 0.35rem;
+  list-style: none;
+  padding: 0;
+  margin: 0.35rem 0 0;
+}
+.cc-app .chat-message-files .chat-file-name { flex: 1 1 5rem; }
+.cc-app .chat-file-preview img, .cc-app .chat-file-preview video, .cc-app .chat-file-preview audio {
+  display: block;
+  max-width: 100%;
+  max-height: 57vh;
+}
+.cc-app .chat-file-preview iframe { width: 100%; height: 56vh; border: 1px solid var(--border); }
+.cc-app .chat-file-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; }

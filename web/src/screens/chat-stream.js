@@ -2,6 +2,7 @@
  * R-ENG-7 #84 零语义拆分）。依赖单向：state → stage/apply → dock → 本文件；不 import chat.js。
  * 所有函数体逐字保留 HEAD，仅补 export 关键字。 */
 
+import { attachmentSubmission, canSendFiles, lockAttachmentComposer } from './chat-files.js';
 import { esc, trunc, relAge } from '../core/format.js';
 import { chip } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
@@ -474,6 +475,8 @@ export const syncSendState = (el) => {
   const ready = btn.getAttribute('data-ready') !== '0';
   const running = btn.dataset.mode === 'steer';
   const text = String(ta ? ta.value : '').trim();
+  const hasMessage = !!text || canSendFiles(el);
+  lockAttachmentComposer(el, sending || readOnly || !ready);
   btn.classList.toggle('sending', sending);
   btn.setAttribute('aria-busy', sending ? 'true' : 'false');
   const spin = btn.querySelector('[data-cc-send-spin]');
@@ -489,8 +492,8 @@ export const syncSendState = (el) => {
     btn.title = sending ? tr('停止请求发送中…') : tr('停止');
     return;
   }
-  btn.disabled = sending || !text;
-  btn.title = sending ? tr('发送中…') : (!text ? tr('请输入内容后发送') : tr('发送'));
+  btn.disabled = sending || !hasMessage;
+  btn.title = sending ? tr('发送中…') : (!hasMessage ? tr('请输入内容后发送') : tr('发送'));
 };
 
 /** 状态面（顶条 chips + 活体行 + composer 词形随态换 C-01/C-03）。 */
@@ -624,7 +627,7 @@ export async function refreshTranscript(el, f) {
 }
 /* ---------- 发送与停止（C-01/C-02/C-05） ---------- */
 
-export async function doSend(el, f, textOverride) {
+export async function doSend(el, f, textOverride, retryUpload) {
   // issue #67 ③：已归档会话只读——发送通路硬闸（即便 composer 被强行启用也不落投）。
   if (CHAT.readOnly) {
     const n = el.querySelector('[data-cc-note]');
@@ -640,17 +643,20 @@ export async function doSend(el, f, textOverride) {
   const ta = el.querySelector('[data-cc-text]');
   const note = el.querySelector('[data-cc-note]');
   const text = String(textOverride != null ? textOverride : (ta ? ta.value : '')).trim();
-  if (!text) {
+  const upload = typeof f.sendFiles === 'function'
+    ? (textOverride == null ? attachmentSubmission(el, text) : retryUpload)
+    : null;
+  if (!text && !upload) {
     if (note) note.textContent = tr('请输入内容后再发送。');
     syncSendState(el);
     return;
   }
   const destination = CHAT.target;
   const afterSeq = (CHAT.lastNodes || []).reduce((max, node) => Math.max(max, Number(node.seq) || 0), 0);
-  const requestId = 'cc-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+  const requestId = upload?.key || ('cc-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8));
   /* #232：未绑定目标时按意图预绑（创建/修改 <Kind>）——只预绑不阻塞发送；auto 在首条
    * 助手回复后定稿成草稿。已有绑定=尊重用户选择，不覆盖。 */
-  const guessed = !CHAT.target ? targetFromText(text) : null;
+  const guessed = !upload && !CHAT.target ? targetFromText(text) : null;
   // #234：失败=会话内可见系统消息（原因含 HTTP 状态/错误词）+ toast；草稿不动。
   const fail = (reason) => {
     const errText = String(reason || tr('网络'));
@@ -682,13 +688,14 @@ export async function doSend(el, f, textOverride) {
     }
     const sid = CHAT.sessionId;
     const mode = modeForState(CHAT.state); // C-01：running→steer，否则 queue
-    CHAT.pending.push({ text, requestId, at: Date.now() });
+    CHAT.pending.push({ text, requestId, at: Date.now(), ...(upload ? { upload } : {}) });
     applyIncremental(el, []);
     let r;
     try {
-      r = await (mode === 'steer' && typeof f.send === 'function'
-        ? f.send(CHAT.sessionId, text, 'steer')
-        : f.send(CHAT.sessionId, text));
+      r = upload ? await f.sendFiles(sid, text, upload.files, upload.key)
+        : await (mode === 'steer' && typeof f.send === 'function'
+          ? f.send(CHAT.sessionId, text, 'steer')
+          : f.send(CHAT.sessionId, text));
     } catch (e) {
       r = { status: 0, data: { error: String((e && e.message) || e) } };
     }
@@ -697,10 +704,11 @@ export async function doSend(el, f, textOverride) {
       return;
     }
     if (CHAT.sessionId !== sid) return;
-    if (destination && destination === CHAT.target) CHAT.destinationTurn = { text, afterSeq };
+    if (upload) lockAttachmentComposer(el, true, upload);
+    if (!upload && destination && destination === CHAT.target) CHAT.destinationTurn = { text, afterSeq };
     // #234 成功才清空（失败保留草稿——旧实现先清后发，失败即丢稿）。
     if (ta && String(ta.value || '').trim() === text) { ta.value = ''; autoGrow(ta); }
-    if (note) note.textContent = tr('已发送。');
+    if (note) note.textContent = r.data?.warning || tr('已发送。');
     setTimeout(() => refreshTranscript(el, f), 900);
     setTimeout(() => refreshTranscript(el, f), 3000);
   } finally {
@@ -714,7 +722,7 @@ export function failPending(requestId, errText) {
   const p = CHAT.pending.find((x) => x.requestId === requestId);
   if (p) CHAT.pending = CHAT.pending.filter((x) => x !== p);
   CHAT.failed = CHAT.failed || [];
-  CHAT.failed.push({ text: p ? p.text : '', requestId, error: errText || '0' });
+  CHAT.failed.push({ text: p ? p.text : '', requestId, error: errText || '0', ...(p?.upload ? { upload: p.upload } : {}) });
 }
 
 /** 重试绑定（事件委托——失败行 data-cc-retry）。 */
@@ -726,12 +734,10 @@ export function bindRetry(el, f) {
     const p = (CHAT.failed || []).find((x) => x.requestId === requestId);
     if (!p) return;
     CHAT.failed = (CHAT.failed || []).filter((x) => x !== p);
-    doSend(el, f, p.text);
+    doSend(el, f, p.text, p.upload);
   });
 }
 
-/* #136：会话屏图片附加通路整段退役（与 #77 首页入口收敛同口径）——composer 只留文本+发送，
- * 选中/粘贴上传、预览、失败提示与 ![image](url) 注入全部清零；零上传面。 */
 
 export async function doStop(el, f) {
   if (CHAT.readOnly) return; // issue #67 ③：归档只读，停止亦无意义

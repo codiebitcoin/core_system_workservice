@@ -41,8 +41,8 @@ test('#452 B1 乐观回显：doSend 在请求返回前 push CHAT.pending 并立�
     src.indexOf('export async function doSend'),
     src.indexOf('export function failPending'),
   );
-  const pushAt = body.indexOf('CHAT.pending.push({ text, requestId, at: Date.now() })');
-  const sendAt = body.indexOf('r = await (mode ===');
+  const pushAt = body.indexOf('CHAT.pending.push({ text, requestId, at: Date.now()');
+  const sendAt = body.indexOf('r = upload ? await f.sendFiles');
   const repaintAt = body.indexOf('applyIncremental(el, [])', pushAt + 1);
   assert.ok(pushAt > 0, '乐观回显：先记 pending');
   assert.ok(sendAt > 0 && pushAt < sendAt, 'pending 入账发生在 await send 之前（不是等回包才显示）');

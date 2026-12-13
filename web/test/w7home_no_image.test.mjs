@@ -38,11 +38,12 @@ test('w7home：home.js 图片按钮 DOM/事件/绑定词形清零', () => {
   }
 })
 
-test('w7home：首页与 welcome 复用 composer 均无图片按钮（#107 composer 仅留在独立会话版型）', () => {
+test('w7home：首页与 welcome 共用文件入口，图片专用按钮保持退役', () => {
   const el = homeEl()
   render(el, {})
   for (const html of [el.innerHTML, heroComposerHtml()]) {
-    assert.doesNotMatch(html, /data-home-img|home-img|<input|图片/, '孤立图片按钮/隐藏 file input 已退役')
+    assert.doesNotMatch(html, /data-home-img|home-img|图片上传/, '图片专用上传入口已退役')
+    assert.match(html, /data-chat-file-input multiple/, '通用附件支持多文件')
   }
   // #107：首页主体=业务入口卡；大 composer 只作为独立版型由会话屏复用。
   const composer = heroComposerHtml()
