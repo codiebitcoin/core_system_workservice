@@ -10,6 +10,7 @@
  *   - 知识内核只显示「声明里有几个锚」；声明缺席=显式提示去声明，不假装已注入。
  *   - 体检结论与 SRE 页同源（同一个 buildHealthModel + THRESHOLDS），两页不各写一套判定。 */
 
+import { attachmentSubmission, fileComposerHtml, lockAttachmentComposer, mountFileComposer } from './chat-files.js';
 import { esc } from '../core/format.js';
 import { chip, screenHead, skeletonRows } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
@@ -236,7 +237,7 @@ export function composerHtml(tasks) {
     '<div class="home-bar"><div class="home-tools"><span class="home-samples" data-dv-samples>' +
     list.map(q).join('') + '</span></div>' +
     '<button type="button" class="home-send" data-dv-send aria-label="' + esc(tr('发送')) + '" title="' + esc(tr('发送')) + '">' +
-    '<span aria-hidden="true">↑</span></button></div></div>' +
+    '<span aria-hidden="true">↑</span></button></div>' + fileComposerHtml() + '</div>' +
     '<div class="home-note" data-dv-note aria-live="polite"></div>';
 }
 
@@ -250,40 +251,48 @@ export async function submitDevopsHome(el, ctx) {
   const ta = el.querySelector('[data-dv-text]');
   const btn = el.querySelector('[data-dv-send]');
   const text = String((ta && ta.value) || '').trim();
-  if (!text) return false;
   const f = chatFaces();
+  const upload = typeof f?.sendFiles === 'function' ? attachmentSubmission(el, text) : null;
+  if ((!text && !upload) || btn?.disabled) return false;
   if (!f || typeof f.create !== 'function' || typeof f.send !== 'function') {
     note(el, tr('对话通路未注入，消息未发送'));
     return false;
   }
   if (btn) btn.disabled = true;
+  lockAttachmentComposer(el, true);
   note(el, tr('正在创建 devops 会话…'));
-  let sid = '';
+  let sid = upload?.sessionId || '';
   let crStatus = 0;
-  try {
-    const cr = await f.create({ agent: DEVOPS_AGENT, scope: DEVOPS_SCOPE });
-    crStatus = Number((cr && cr.status) || 0);
-    if (crStatus === 200 && cr.data && cr.data.sessionId) sid = String(cr.data.sessionId);
-  } catch { /* 下方显式失败词形 */ }
+  if (!sid) {
+    try {
+      const cr = await f.create({ agent: DEVOPS_AGENT, scope: DEVOPS_SCOPE });
+      crStatus = Number((cr && cr.status) || 0);
+      if (crStatus === 200 && cr.data && cr.data.sessionId) sid = String(cr.data.sessionId);
+    } catch { /* 下方显式失败词形 */ }
+  }
   if (!sid) {
     if (btn) btn.disabled = false;
+    lockAttachmentComposer(el, false);
     note(el, tr('新会话创建失败') + '（' + (crStatus || '—') + '）');
     return false;
   }
+  if (upload) upload.sessionId = sid;
   note(el, tr('正在发送…'));
   let r;
   try {
-    r = await f.send(sid, text);
+    r = upload ? await f.sendFiles(sid, text, upload.files, upload.key) : await f.send(sid, text);
   } catch (e) {
     r = { status: 0, data: { error: String((e && e.message) || e) } };
   }
   if (r && r.status === 200) {
+    lockAttachmentComposer(el, false, upload);
     if (ta) ta.value = '';
     note(el, tr('已送达，正在打开会话…'));
     ctx.go(sessionRoute(sid));
     return true;
   }
   if (btn) btn.disabled = false;
+  lockAttachmentComposer(el, false);
   note(el, tr('发送失败') + '（' + String((r && r.status) || 0) +
     ((r && r.data && r.data.error) ? ' · ' + String(r.data.error) : '') + '）');
   return false;
@@ -294,6 +303,10 @@ export function bindComposer(el, ctx) {
   const ta = el.querySelector && el.querySelector('[data-dv-text]');
   const btn = el.querySelector && el.querySelector('[data-dv-send]');
   if (!ta || !btn) return;
+  mountFileComposer(el, ta, {
+    enabled: () => typeof chatFaces()?.sendFiles === 'function',
+    dropTarget: el.querySelector('[data-dv-box]'),
+  });
   ta.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); submitDevopsHome(el, ctx); }
   });

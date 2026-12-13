@@ -549,7 +549,16 @@ func assembleSessionChat(fl *coredFlags, objects apiserver.ObjectSource, secrets
 	if secrets != nil {
 		sec = secrets
 	}
-	return sessionchat.New(dir, objs, sec)
+	svc := sessionchat.New(dir, objs, sec)
+	if endpoint := strings.TrimSpace(os.Getenv("CORE_CHAT_OFFICE_PREVIEW_URL")); endpoint != "" {
+		preview, err := sessionchat.NewLibreOfficePreviewOps(endpoint)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "chat: %v\n", err)
+		} else {
+			svc.AttachmentOps = append(svc.AttachmentOps, preview)
+		}
+	}
+	return svc
 }
 
 // ───────────────────────── #254 用户系统 / SSO 装配 ─────────────────────────

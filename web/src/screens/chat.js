@@ -40,6 +40,7 @@ import {
 import { syncSendState } from './chat-stream.js';
 import { probeChatReady } from './chat-stream.js';
 import { mountRawSessionList } from './session-log-list.js';
+import { bindMessageFiles, fileComposerHtml, mountFileComposer } from './chat-files.js';
 
 /* ---- 原导出面原样保留（main.js / events.js / 既有测试仍从本文件 import） ---- */
 export { blocksOf, mapTranscript, nodeKey } from './chat-nodes.js';
@@ -290,7 +291,7 @@ function composerHtmlInner(can, running) {
     '<span class="chat-send-word" data-cc-send-word' + (running ? '' : ' hidden') + '>' + esc(tr('停止')) + '</span>' +
     '<span class="chat-send-spin" data-cc-send-spin hidden></span></button>' +
     '</div>' +
-    '<div class="chat-foot">' +
+    fileComposerHtml() + '<div class="chat-foot">' +
     esc(tr('Enter 发送 · Shift+Enter 换行')) +
     '</div></div>';
 }
@@ -596,6 +597,12 @@ function dialogScreen(el, ctx) {
 
   const sendBtn = el.querySelector('[data-cc-send]');
   const textTa = el.querySelector('[data-cc-text]');
+  mountFileComposer(el, textTa, {
+    enabled: () => typeof f?.sendFiles === 'function' && !CHAT.readOnly,
+    changed: () => syncSendState(el),
+    dropTarget: el.querySelector('[data-cc-composer]'),
+  });
+  bindMessageFiles(el);
   if (sendBtn && textTa) {
     sendBtn.addEventListener('click', () => {
       if (sendBtn.dataset.mode === 'steer' && CHAT.state && CHAT.state.running === true) {

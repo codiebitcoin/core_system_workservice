@@ -5,6 +5,7 @@
  * #385（用户裁决 2026-12-08）：首页版本行退役——版本唯一展示=侧栏底角 side-foot 版本钮
  * （同词形同读面），页内不再复读同一版本事实。
  * 组件复用：heroComposerHtml 仍是统一的对话输入版型，首页不再直接内嵌。 */
+import { attachmentSubmission, fileComposerHtml, lockAttachmentComposer, mountFileComposer } from './chat-files.js';
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
 import { FIO_HI, FIO_SUB, FIO_QUESTIONS, MORE_SAMPLES } from '../core/fio-intro.js';
@@ -97,7 +98,7 @@ export function heroComposerHtml(tasks) {
     '</div>' +
     '<button type="button" class="home-send" data-home-send aria-label="' + esc(tr('发送')) + '" title="' + esc(tr('发送')) + '">' +
     '<span aria-hidden="true">↑</span></button>' +
-    '</div></div>' +
+    '</div>' + fileComposerHtml() + '</div>' +
     homeInfoBarHtml() +
     '<div class="home-note" data-home-note aria-live="polite"></div>';
 }
@@ -135,59 +136,69 @@ export async function submitHome(el, ctx) {
   const ta = el.querySelector('[data-home-text]');
   const btn = el.querySelector('[data-home-send]');
   const text = String((ta && ta.value) || '').trim();
-  if (!text || btn?.disabled) return false;
   const f = chatFaces('create', 'send');
+  const upload = typeof f?.sendFiles === 'function' ? attachmentSubmission(el, text) : null;
+  if ((!text && !upload) || btn?.disabled) return false;
   if (!f || typeof f.send !== 'function' || typeof f.create !== 'function') {
     note(el, tr('对话通路未注入，消息未发送'));
     return false;
   }
   if (btn) btn.disabled = true;
+  lockAttachmentComposer(el, true);
   note(el, tr('正在创建会话…'));
-  let sid = '';
+  let sid = upload?.sessionId || '';
   let crStatus = 0;
   let createError = '';
-  try {
-    const cr = await f.create();
-    crStatus = Number(cr?.status) || 0;
-    createError = String(cr?.data?.error || '');
-    if (crStatus === 200 && cr.data?.sessionId) sid = String(cr.data.sessionId);
-  } catch (error) {
-    createError = String(error?.message || error);
+  if (!sid) {
+    try {
+      const cr = await f.create();
+      crStatus = Number(cr?.status) || 0;
+      createError = String(cr?.data?.error || '');
+      if (crStatus === 200 && cr.data?.sessionId) sid = String(cr.data.sessionId);
+    } catch (error) {
+      createError = String(error?.message || error);
+    }
   }
   if (!sid) {
     if (btn) btn.disabled = false;
+    lockAttachmentComposer(el, false);
     // #289：失败词形带原因（405=只读禁写等）——不再裸「新会话创建失败（405）」。
     const reason = sessionCreateErrorWordOf(crStatus);
     note(el, reason || (tr('新会话创建失败') + '（' + (crStatus || tr('网络')) +
       (createError ? ' · ' + createError : '') + '）'));
     return false;
   }
+  if (upload) upload.sessionId = sid;
   note(el, tr('正在发送…'));
   let r;
   try {
-    r = await f.send(sid, text);
+    r = upload ? await f.sendFiles(sid, text, upload.files, upload.key) : await f.send(sid, text);
   } catch (e) {
     r = { status: 0, data: { error: String((e && e.message) || e) } };
   }
   if (r && r.status === 200) {
+    lockAttachmentComposer(el, false, upload);
     if (ta && String(ta.value).trim() === text) ta.value = '';
     note(el, tr('已送达，正在打开会话…'));
     ctx.go(sessionRoute(sid));
     return true;
   }
   if (btn) btn.disabled = false;
+  lockAttachmentComposer(el, false);
   note(el, tr('发送失败') + '（' + String((r && r.status) || 0) +
     ((r && r.data && r.data.error) ? ' · ' + String(r.data.error) : '') + '）');
   return false;
 }
-
-/** 图片附加通路已随 #77 入口收敛退役（composer 只保留文本+示例 chips；会话内图片上传通路 chat 侧不变）。 */
 
 /** 绑定 composer 行为（home 与总览大屏共用）。 */
 export function bindHeroComposer(el, ctx) {
   const ta = el.querySelector('[data-home-text]');
   const btn = el.querySelector('[data-home-send]');
   if (!ta || !btn) return;
+  mountFileComposer(el, ta, {
+    enabled: () => typeof chatFaces('create', 'send')?.sendFiles === 'function',
+    dropTarget: el.querySelector('[data-home-box]'),
+  });
   ta.addEventListener('input', () => autoGrow(ta));
   ta.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); submitHome(el, ctx); }

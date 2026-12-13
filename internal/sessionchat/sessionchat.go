@@ -89,7 +89,8 @@ type Session struct {
 	Scope     string     `json:"scope,omitempty"`     // 知识内核 scope（如 devops）
 	Knowledge *Knowledge `json:"knowledge,omitempty"` // 注入口径（nil=未注入）
 	// #419 预装配词形（prefilledFirstMessage 目标预填 + ContextPack 候选——随会话持久化）。
-	Prefill *SessionPrefill `json:"prefill,omitempty"`
+	Prefill     *SessionPrefill       `json:"prefill,omitempty"`
+	Attachments map[string]Attachment `json:"attachments,omitempty"`
 	// #423 会话内对象草稿指针（确认词形据此落库——nil=无草稿；随会话持久化）。
 	Draft     *SessionDraft  `json:"draft,omitempty"`
 	Review    *SessionReview `json:"review,omitempty"`
@@ -130,13 +131,15 @@ type Service struct {
 
 	// ChatTasks ChatTaskSubmitted 发布面（#451 default-task v2 chat M2 直达——nil=通道
 	// 关断，任务句式回执诚实词形不派单；装配=eventpub.Publisher.PublishAs 桥）。
-	ChatTasks ChatTaskPublisher
+	ChatTasks     ChatTaskPublisher
+	AttachmentOps []AttachmentPreviewOps
+	previewSlots  chan struct{}
 }
 
 // New 构建会话服务（dir 为空=纯内存，重启即丢）。
 func New(dir string, objects ObjectGetter, secrets SecretGetter) *Service {
 	s := &Service{Dir: dir, Objects: objects, Secrets: secrets, Provider: "openai-default",
-		Client: &http.Client{Timeout: 120 * time.Second}, now: time.Now}
+		Client: &http.Client{Timeout: 120 * time.Second}, now: time.Now, previewSlots: make(chan struct{}, 2)}
 	s.load()
 	return s
 }
@@ -183,28 +186,33 @@ func (s *Service) sessions() map[string]*Session {
 }
 
 func (s *Service) save(sess *Session) {
+	_ = s.persist(sess)
+}
+
+func (s *Service) persist(sess *Session) error {
 	p := s.pathOf(sess.ID)
 	if p == "" {
-		return
+		return nil
 	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		return
+		return err
 	}
 	buf, err := json.Marshal(sess)
 	if err != nil {
-		return
+		return err
 	}
 	tmp := p + ".tmp"
-	if err := os.WriteFile(tmp, buf, 0o644); err != nil {
-		return
+	if err := os.WriteFile(tmp, buf, 0o600); err != nil {
+		return err
 	}
-	_ = os.Rename(tmp, p)
+	return os.Rename(tmp, p)
 }
 
 /* ---------------------------------------------------------------- HTTP */
 
 // Register 挂载 /v1/chat/* 路由。
 func (s *Service) Register(mux *http.ServeMux) {
+	s.registerAttachments(mux)
 	mux.HandleFunc("POST /v1/chat/sessions/{id}/review", s.reviewSession)
 	mux.HandleFunc("POST /v1/chat/sessions", func(w http.ResponseWriter, r *http.Request) {
 		/* 可选体 {agent, scope, prefilledFirstMessage, preassemble}：给了 agent 就走
@@ -397,6 +405,10 @@ func (s *Service) Register(mux *http.ServeMux) {
 	const suggestionRoute = "POST /v1/chat/sessions/{id}/document-suggestions"
 	handleMessage := func(w http.ResponseWriter, r *http.Request) {
 		suggestion := r.Pattern == suggestionRoute
+		if !suggestion && fileMessageRequest(r) {
+			s.handleFileMessage(w, r)
+			return
+		}
 		var req struct {
 			Text string `json:"text"`
 		}
