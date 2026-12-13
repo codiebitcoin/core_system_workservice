@@ -35,6 +35,7 @@ import (
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/brand"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/intake"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/pagination"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"gopkg.in/yaml.v3"
 )
@@ -241,23 +242,44 @@ func (s *Service) Register(mux *http.ServeMux) {
 	})
 
 	mux.HandleFunc("GET /v1/chat/sessions", func(w http.ResponseWriter, r *http.Request) {
+		query := r.URL.Query()
+		page, err := pagination.Parse(query, "chat-sessions")
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		search, agent := strings.TrimSpace(query.Get("q")), strings.TrimSpace(query.Get("agent"))
 		s.mu.Lock()
 		items := make([]map[string]any, 0, len(s.sessions()))
 		for _, sess := range s.sessions() {
+			if agent != "" && sess.Agent != agent {
+				continue
+			}
+			lastMessage := lastUserText(sess)
+			if !pagination.Matches(search, sess.ID, sess.Title, sess.Agent, lastMessage) {
+				continue
+			}
 			items = append(items, map[string]any{
 				"id": sess.ID, "sessionId": sess.ID, "title": sess.Title,
 				"createdAt": sess.CreatedAt, "updatedAt": sess.UpdatedAt,
 				"blank": len(sess.Events) == 0, "running": false, "agentAvailable": true,
-				"lastMessage": lastUserText(sess), "source": "core-sessionchat",
+				"lastMessage": lastMessage, "source": "core-sessionchat",
 				"target": sess.Target, "agent": sess.Agent, "scope": sess.Scope,
 				"knowledge": knowledgeSummary(sess.Knowledge),
 			})
 		}
 		s.mu.Unlock()
-		sort.Slice(items, func(i, j int) bool {
-			return asInt64(items[i]["updatedAt"]) > asInt64(items[j]["updatedAt"])
-		})
-		writeJSON(w, http.StatusOK, map[string]any{"items": items, "count": len(items)})
+		key := func(row map[string]any) string {
+			return pagination.Desc(uint64(max(0, asInt64(row["updatedAt"])))) + "\x00" + row["id"].(string)
+		}
+		if !page.Active {
+			sort.Slice(items, func(i, j int) bool { return key(items[i]) < key(items[j]) })
+		}
+		count := len(items)
+		items, next, more := pagination.Slice(items, page, key)
+		out := map[string]any{"items": items, "count": count}
+		page.Add(out, items, next, more)
+		writeJSON(w, http.StatusOK, out)
 	})
 
 	mux.HandleFunc("GET /v1/chat/sessions/{id}", func(w http.ResponseWriter, r *http.Request) {

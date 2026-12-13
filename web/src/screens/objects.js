@@ -7,6 +7,7 @@
  * 安全红线：一切动态文本 esc/或经 md 渲染管线；零原文直插。 */
 
 import { esc, trunc } from '../core/format.js';
+import { listPagerHtml, listQuery, listRoute, listStateOf } from '../core/paged-list.js';
 import { bindDesignFacet } from './design-facet.js';
 import { chip, chipGo, kv, emptyBox, screenHead, kindBadge, objRoute, docRoute, repoLinkChip, tagRoute, sessionTargetOf } from '../render/chips.js';
 export { sessionTargetOf }; // #16 会话词形路由共享入口（tasks.js 同口径，避免跨屏 import 偏序）
@@ -2086,13 +2087,14 @@ export function objlistScreenHtml(view, filters, secret) {
     // #123 R-UX-11 §4：徽章权重=信息价值——常态「可编辑」零噪音，只在受限/异常态出告警徽章。
     const editBadge = g && !g.editable ? chip(g.word || tr('不可编辑'), 'warn') : '';
     return '<div class="mini-row" data-objs-row="' + esc(r.key) + '"><span class="obj-no mono">' + esc('#' + r.no) + '</span>' +
-      '<span class="mr-main"><span class="lk" data-go="' + esc(objRoute(r.ref.kind, r.ref.scope || 'global', r.ref.name)) + '">' +
+      '<span class="mr-main"><span class="lk" data-go="' + esc(listRoute(objRoute(r.ref.kind, r.ref.scope || 'global', r.ref.name), { from: v.returnTo })) + '">' +
       esc(r.ref.kind + ' / ' + r.ref.name) + '</span> ' + kindBadge(r.ref.kind) + ' ' +
       chip(r.ref.scope || 'global', 'mute') + ' ' + editBadge +
       (r.tags.length ? '<div class="mr-sub small">' + r.tags.map((t) => chip('#' + t, 'mute')).join(' ') + '</div>' : '') +
       '</span><span class="w-ev-time">' + chip('r' + String(r.ref.rv || 0), 'mute') + ' ' +
       copyLinkBtn(objRoute(r.ref.kind, r.ref.scope || 'global', r.ref.name)) + '</span></div>';
-  }).join('') || '<div class="ob-empty" data-objs-empty>' + esc(tr('当前过滤无命中——放宽作用域、服务、类型或搜索词再试。')) + '</div>';
+  }).join('') || '<div class="ob-empty" data-objs-empty>' + esc(v.message || tr('当前过滤无命中')) +
+    (v.retry ? ' <button type="button" class="btn btn-chip sm" data-objs-retry>' + esc(tr('重试')) + '</button>' : '') + '</div>';
   // #156 二层 tab：service 归属（计数徽标由 view.services 现算，自身维度不计入）。
   const svcAll = (v.services || []).reduce((n, s) => n + (Number(s.count) || 0), 0);
   const svcItems = [{ value: '', count: svcAll }].concat(v.services || []).map((s) => {
@@ -2109,11 +2111,12 @@ export function objlistScreenHtml(view, filters, secret) {
   }).join('') || '<div class="small faint">' + esc(tr('当前过滤条件下没有可选类型')) + '</div>';
   const scopeVals = (f.scopeValues && f.scopeValues.length) ? f.scopeValues : (v.scopes || []);
   // #123：分页=上一页/下一页 + 计数词形；裸「1/16」清零；在册计数全屏只出这一处。
-  const pager = '<div class="obj-pager">' +
+  const pager = v.server ? (v.pager + '<p class="small faint">' + esc(tr('在册 ') + v.registered +
+    tr(' 个 · 匹配 ') + (v.total ?? '…') + tr(' · 本页 ') + v.rows.length + tr(' 条')) + '</p>') : ('<div class="obj-pager">' +
     '<button type="button" class="btn btn-chip sm" data-objs-page="prev"' + (v.page <= 1 ? ' disabled' : '') + '>' + esc(tr('上一页')) + '</button>' +
     '<button type="button" class="btn btn-chip sm" data-objs-page="next"' + (v.page >= v.pages ? ' disabled' : '') + '>' + esc(tr('下一页')) + '</button>' +
     '<span class="small faint">' + esc(tr('第 ') + v.page + tr(' 页 · 共 ') + v.pages + tr(' 页 · 在册 ') + v.registered +
-      tr(' 个 · 匹配 ') + v.total + tr(' · 本页 ') + v.rows.length + tr(' 条')) + '</span></div>';
+      tr(' 个 · 匹配 ') + v.total + tr(' · 本页 ') + v.rows.length + tr(' 条')) + '</span></div>');
   // #156 重排：一层 scope 胶囊下拉 + tag 位预留 + 右侧即时搜索；二层 service tab；
   // 下方左 kind 列表 / 右过滤结果。旧数据锚（分类/标签/应用过滤/分页）原样保留，零行为回退。
   return '<div class="ob-ctx obj-filter-bar" data-objs-bar>' +
@@ -2126,7 +2129,8 @@ export function objlistScreenHtml(view, filters, secret) {
     '<div class="objlist-tier objlist-tier-service" data-objs-tier="service"><span class="small faint">' + esc(tr('服务')) + '</span>' +
     svcItems + '</div>' +
     '<div class="objlist-advanced"><span class="small faint">' + esc(tr('分类')) + '</span>' + catBtns +
-    '<select class="inp obj-pill" data-objs-tag>' + opt((f.tagValues || []), f.tag, tr('全部标签')) + '</select>' +
+    (v.server ? '<input class="inp obj-pill" data-objs-tag value="' + esc(f.tag || '') + '" aria-label="' + esc(tr('标签过滤')) +
+      '" placeholder="' + esc(tr('标签')) + '">' : '<select class="inp obj-pill" data-objs-tag>' + opt((f.tagValues || []), f.tag, tr('全部标签')) + '</select>') +
     '<button type="button" class="btn btn-chip sm" data-objs-filter>' + esc(tr('应用过滤')) + '</button></div></div>' +
     '<div class="objlist-cols" data-objs-cols><aside class="objlist-kinds" data-objs-kinds>' +
     '<div class="obj-kind-title small faint">' + esc(tr('类型')) + '</div>' + kindItems + '</aside>' +
@@ -2193,7 +2197,7 @@ export function draftWithEnabledToggled(content) {
 /** session 编辑屏 HTML（纯函数）：左文档成品 / 右会话+草稿+Apply 吸底。
  * #185：删除入口挂真实路由屏（renderEditor）而非旧 renderScreen 死代码——delBtnHtml 由
  * renderEditor 以工作台当前 rv + 写面闸生成；缺席=不渲染按钮（纯函数零 DOM 依赖）。 */
-export function objEditScreenHtml(ref, content, edit, session, relatedHtml, briefHtml, delBtnHtml = '') {
+export function objEditScreenHtml(ref, content, edit, session, relatedHtml, briefHtml, delBtnHtml = '', returnTo = 'objlist') {
   const o = ref || {};
   // #190 enabled 物理开关：Workflow 等带 spec.enabled 的声明在头行出开关（点按=翻转草稿，走 Apply 生效）
   const tg = enabledToggleModelOf(content);
@@ -2205,7 +2209,7 @@ export function objEditScreenHtml(ref, content, edit, session, relatedHtml, brie
     kindBadge(o.kind) + ' ' + chip('r' + String(o.rv || 0), 'mute') + ' ' +
     (edit.editable ? '' : chip(edit.word || tr('不可编辑'), 'warn')) + enabledBtn + (delBtnHtml || '') + '</div>' +
     '<div data-obj-crud-msg>' + crudNoticeHtml() + '</div>' +
-    '<div class="doc-meta-row">' + chipGo(tr('回对象清单'), 'objlist', 'mute', true) +
+    '<div class="doc-meta-row">' + chipGo(tr('回对象清单'), returnTo, 'mute', true) +
     (edit.editable ? chip(tr('编辑模式：会话草稿累积，人工确认后生效'), 'acc') : chip(edit.reason, 'warn')) + '</div>' +
     '<div data-meta-header-slot></div>' + (briefHtml || '') + '<div class="doc-render-wrap">' + contentPanel(o.kind, o.name, content) + '</div>' +
     (relatedHtml || '') + '</div>';
@@ -2243,25 +2247,30 @@ export function renderList(el, ctx, opts) {
   const shared = sharedScopeOf();
   if (shared !== undefined && !(ctx && ctx.params && ctx.params.scope)) listUiState.scope = shared;
   const listState = objlistFilters(ctx && ctx.params, listUiState);
+  const qState = listStateOf();
+  for (const key of ['kind', 'scope', 'tag', 'q', 'service']) {
+    if (qState[key] !== undefined) listState[key] = qState[key];
+  }
+  if (qState.scope === '*') listState.scope = '';
   const objs = ctx && ctx.store ? ctx.store.objects() : [];
   // #156 默认 scope=scheme/快照投影自识别的 core 域；只播种一次，用户切到 all 后不再覆写。
   if (listUiState.scope === undefined) listUiState.scope = objlistScopeFacets(objs, ctx).defaultScope;
-  if (!(ctx && ctx.params && ctx.params.scope)) listState.scope = String(listUiState.scope || '');
+  if (qState.scope === undefined && !(ctx && ctx.params && ctx.params.scope)) listState.scope = String(listUiState.scope || '');
   // #75 分类勾选态独立于 objlistFilters 的旧形状（保持旧调用/单测契约不变）。
-  listState.categories = (listUiState.categories || ['design']).slice();
+  listState.categories = qState.category !== undefined ? qState.category.split(',').filter((s) => s === 'design' || s === 'runtime') : (listUiState.categories || ['design']).slice();
   const tagIndex = buildListIndex(ctx);
   listState.kindValues = Array.from(new Set(objs.map((o) => String(o.kind || '')))).filter(Boolean).sort();
   listState.scopeValues = Array.from(new Set(objs.map((o) => String(o.scope || 'global')))).filter(Boolean).sort();
   listState.tagValues = Array.from(new Set([].concat.apply([], Array.from(tagIndex.values()).map((v) => v.tags)))).sort();
   const rowCtx = schemeProjection ? Object.assign({}, ctx, { schemeProjection }) : ctx;
-  const view = objlistRows(objs, listState, rowCtx, tagIndex);
+  const view = typeof ctx.api?.request === 'function' ? objectCatalogView(el, rowCtx, listState, qState, objs.length) : objlistRows(objs, listState, rowCtx, tagIndex);
   el.innerHTML = '<div class="view-inner">' + screenHead(tr('对象清单'), tr('按类型、作用域、标签定位对象，点一行进入编辑'),
     '<button type="button" class="btn btn-primary sm" data-obj-create title="' +
     esc(tr('新建对象：描述需求 → AI 起草 → 确认 Apply（默认对话入口）')) + '">' + esc(tr('+ 新建')) + '</button>' +
     '<button type="button" class="btn btn-chip sm" data-obj-create-form title="' +
     esc(tr('表单手填新建（默认请用对话新建）')) + '">' + esc(tr('表单新建')) + '</button>') +
     objlistScreenHtml(view, listState, secretUiState) + '</div>';
-  bindList(el, rowCtx, listState, tagIndex);
+  bindList(el, rowCtx, listState, tagIndex, view.server);
   if (!(opts && opts.focusQ)) {
     hydrateKindRegs(el, ctx);
     hydrateSchemeCategories(el, ctx);
@@ -2284,6 +2293,55 @@ export function renderList(el, ctx, opts) {
 const listUiState = { kind: '', scope: undefined, tag: '', q: '', service: '', page: 1, categories: ['design'] };
 let secretUiState = { status: 'idle', rows: [], notice: '' };
 let objlistQTimer = null; // 搜索即时重绘防抖（逐字输入不甩焦点）
+
+const catalogByView = new WeakMap();
+function catalogFilters(f, cursor) {
+  return { kind: f.kind, scope: f.scope, tag: f.tag, q: f.q, service: f.service,
+    category: (f.categories || ['design']).join(',') || 'none', cursor };
+}
+
+function objectCatalogView(el, ctx, state, url, cachedCount) {
+  const signal = ctx.signal;
+  const filters = catalogFilters(state, url.cursor);
+  const path = listQuery('v1/object-refs', filters, PICKER_PAGE);
+  const stamp = globalThis.location?.hash;
+  let entry = catalogByView.get(el);
+  if (entry?.path !== path || entry?.signal !== signal) {
+    entry = { path, signal };
+    catalogByView.set(el, entry);
+    void ctx.api.request(path, { signal }).then((response) => {
+      if (signal?.aborted || catalogByView.get(el) !== entry || !el.isConnected || globalThis.location?.hash !== stamp) return;
+      entry.data = response?.ok ? response.data : null;
+      entry.error = !response?.ok;
+      const field = el.querySelector('[data-objs-q]');
+      const focus = field && field === globalThis.document?.activeElement;
+      renderList(el, ctx, focus ? { focusQ: true, caret: field.selectionStart } : undefined);
+    });
+  }
+  const d = entry.data || {};
+  const facets = (values, selected) => Object.entries({ ...(selected ? { [selected]: 0 } : {}), ...values })
+    .map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
+  const route = ctx.route === 'objlist' ? 'objlist' : (ctx.params?.kind ? 'obj/' + encodeURIComponent(ctx.params.kind) : 'obj');
+  const routeFilters = { ...filters, scope: filters.scope || '*' };
+  if (Array.isArray(d.scopes)) state.scopeValues = d.scopes;
+  return {
+    server: true,
+    returnTo: listRoute(route, routeFilters),
+    pager: listPagerHtml(route, routeFilters, d),
+    registered: d.registered ?? cachedCount,
+    total: d.count,
+    message: entry.error ? tr('对象清单暂不可读') : !entry.data ? tr('正在读取对象…') : '',
+    retry: entry.error,
+    scopes: d.scopes || [],
+    kinds: facets(d.kindCounts, state.kind),
+    services: facets(d.serviceCounts, state.service),
+    rows: (d.items || []).map((item, index) => {
+      const ref = { ...item, rv: Number(item.resourceVersion) || 0 };
+      return { ref, no: index + 1, key: pickerKey(ref), tags: item.tags || [],
+        editable: editabilityOf(ref, '', findKindReg(ctx, ref.kind)) };
+    }),
+  };
+}
 
 /** #75 scheme 分类投影现读（GET /v1/scheme，tags.js 同款 30s 缓存；两路失败=空投影，
  * 不编造名单）。首次取到后原位重绘一次（保真：只请求一次）。 */
@@ -2312,21 +2370,35 @@ function buildListIndex(ctx) {
   return m;
 }
 
-function bindList(el, ctx, f, tagIndex) {
+function bindList(el, ctx, f, tagIndex, server) {
   const panel = el.querySelector('[data-objs-bar]') ? el : null;
   if (!panel) return;
   const activeVal = (dim) => {
     const n = el.querySelector('[data-objs-' + dim + '].on');
     return n ? String(n.getAttribute('data-objs-' + dim) || '') : '';
   };
+  const refreshFilters = (opts) => {
+    if (server && typeof history !== 'undefined') {
+      const filters = catalogFilters({ ...f, ...listUiState });
+      if (!filters.scope) filters.scope = '*';
+      const next = listRoute(ctx.route === 'objlist' ? 'objlist' : 'obj', filters);
+      if (!opts?.focusQ && typeof ctx.go === 'function') {
+        ctx.go(next);
+        return;
+      }
+      history.replaceState(history.state, '', '#/' + next);
+    }
+    renderList(el, ctx, opts);
+  };
   const read = (opts, over) => {
     const g = (s) => { const n = el.querySelector('[data-objs-' + s + ']'); return n ? String(n.value || '') : ''; };
     listUiState.kind = over && over.kind !== undefined ? over.kind : activeVal('kind');
     listUiState.service = over && over.service !== undefined ? over.service : activeVal('service');
+    listUiState.categories = f.categories;
     listUiState.scope = g('scope'); listUiState.tag = g('tag'); listUiState.q = g('q');
     setSharedScope(listUiState.scope); // #161：与系统树 tab 行作用域同源联动
     listUiState.page = 1;
-    renderList(el, ctx, opts);
+    refreshFilters(opts);
   };
   const apply = el.querySelector('[data-objs-filter]');
   if (apply) apply.addEventListener('click', () => { clearTimeout(objlistQTimer); read(); });
@@ -2344,23 +2416,24 @@ function bindList(el, ctx, f, tagIndex) {
   el.querySelectorAll('[data-objs-kind]').forEach((b) => b.addEventListener('click', () => {
     clearTimeout(objlistQTimer);
     const k = String(b.getAttribute('data-objs-kind') || '');
-    read(undefined, { kind: listUiState.kind === k ? '' : k });
+    read(undefined, { kind: f.kind === k ? '' : k });
   }));
   // #156 右侧搜索：即时过滤（与 filterRunsOf 同族纯函数），防抖后重绘并归还光标。
   const q = el.querySelector('[data-objs-q]');
   if (q) q.addEventListener('input', () => {
     const caret = q.selectionStart;
     clearTimeout(objlistQTimer);
-    objlistQTimer = setTimeout(() => read({ focusQ: true, caret }), 140);
+    objlistQTimer = setTimeout(() => { if (q.isConnected) read({ focusQ: true, caret }); }, 140);
   });
   // #75 分类勾选：运行时默认不勾，勾上才出现在清单；切换即重绘（跨页状态归 1）。
   el.querySelectorAll('[data-objs-cat]').forEach((b) => b.addEventListener('click', () => {
     clearTimeout(objlistQTimer);
     const c = b.dataset.objsCat;
-    const cur = (listUiState.categories || ['design']).slice();
+    const cur = (f.categories || ['design']).slice();
+    Object.assign(listUiState, { kind: f.kind, scope: f.scope, q: f.q, tag: f.tag, service: f.service });
     listUiState.categories = cur.includes(c) ? cur.filter((x) => x !== c) : cur.concat([c]);
     listUiState.page = 1;
-    renderList(el, ctx);
+    refreshFilters();
   }));
   el.querySelectorAll('[data-objs-page]').forEach((b) => b.addEventListener('click', () => {
     clearTimeout(objlistQTimer);
@@ -2370,6 +2443,11 @@ function bindList(el, ctx, f, tagIndex) {
     renderList(el, ctx);
   }));
   el.querySelectorAll('[data-sec-del]').forEach((b) => b.addEventListener('click', () => deleteSecret(el, ctx, b.dataset.secDel)));
+  el.querySelector('[data-objs-retry]')?.addEventListener('click', () => {
+    catalogByView.delete(el);
+    if (listStateOf().cursor) refreshFilters();
+    else renderList(el, ctx);
+  });
   const save = el.querySelector('[data-sec-save]');
   if (save) save.addEventListener('click', () => saveSecret(el, ctx));
 }
@@ -2522,8 +2600,10 @@ async function renderEditor(el, ctx, ref) {
       '<div class="card-b"><div data-scheme-coverage><div class="small faint">' + esc(tr('覆盖盘点现读中…')) + '</div></div></div></section>'
     : '';
   const related = relatedDraftsPanel(ref, ctx) + '<div data-obj-trace></div>' + '<div data-obj-chain></div>' + tunableCard;
+  const from = listStateOf().from || '';
+  const back = /^(?:obj|objlist)(?:\/[^/?#]+)?(?:\?|$)/.test(from) ? from : 'objlist';
   el.innerHTML = objEditScreenHtml(ref, content, edit, session, related, briefPanelHtml(ref, content),
-    objDeleteBtnHtml(ref, ctx)); // #185：删除入口在真实路由屏（rv 乐观锁 + 写面闸）
+    objDeleteBtnHtml(ref, ctx), back); // #185：删除入口在真实路由屏（rv 乐观锁 + 写面闸）
   const delBtn = el.querySelector('[data-obj-delete]');
   if (delBtn) delBtn.addEventListener('click', () => deleteCurrentObject(el, ctx, ref));
   paintMetaHeader(el.querySelector('[data-meta-header-slot]'), ctx, ref, content);

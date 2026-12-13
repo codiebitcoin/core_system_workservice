@@ -86,7 +86,8 @@ func runToRow(run RunRecord) runtimestore.RunRow {
 		PhasesJSON: mustJSON(run.Phases), TransitionsJSON: mustJSON(run.Transitions),
 		Phase: run.Phase, Status: run.Status, BrakesJSON: mustJSON(run.Brakes),
 		SpecJSON: mustJSON(map[string]string{
-			"approvalMode": run.ApprovalMode, "suspendWhy": run.SuspendWhy,
+			"workflowScope": run.WorkflowScope,
+			"approvalMode":  run.ApprovalMode, "suspendWhy": run.SuspendWhy,
 			"autoCriteria": run.ApprovalPolicy.AutoCriteria, "maxRiskLevel": run.ApprovalPolicy.MaxRiskLevel,
 			"diffAgent": run.ApprovalPolicy.DiffAgent, "diffProvider": run.ApprovalPolicy.DiffProvider,
 			"parentRun": fmt.Sprint(run.ParentRun), "subRuns": mustJSON(run.SubRuns),
@@ -114,11 +115,11 @@ func runToRow(run RunRecord) runtimestore.RunRow {
 			"guidedState": mustJSON(run.Guided),
 			// #354 workflow metric 体系四族侧车（run 维度一行，随 run upsert 覆写；
 			// 纯投影自 LLMSnapshots + History——恢复侧按需重算兼容旧代侧车缺席）。
-			"metrics": mustJSON(BuildRunMetrics(run, time.Now())),
-			"verification":  mustJSON(run.Verification), "onFailed": mustJSON(run.OnFailed),
+			"metrics":      mustJSON(BuildRunMetrics(run, time.Now())),
+			"verification": mustJSON(run.Verification), "onFailed": mustJSON(run.OnFailed),
 			"onEscalate": mustJSON(run.OnEscalate), "rollback": mustJSON(run.Rollback),
 		}),
-		Title:       run.Title, // #339 任务名随行（读侧空=回退 workflow@target）
+		Title:       run.Title,             // #339 任务名随行（读侧空=回退 workflow@target）
 		HistoryJSON: mustJSON(run.History), // F-04 运行轨迹写穿透（空轨迹=null 词形）
 		TriggerSeq:  run.TriggerSeq, EventID: run.EventID, Type: run.Type,
 		DedupKey: run.DedupKey, Route: run.Route, Owner: run.Owner, Target: run.Target,
@@ -131,7 +132,7 @@ func runToRow(run RunRecord) runtimestore.RunRow {
 func runFromRow(r runtimestore.RunRow) RunRecord {
 	spec := specFromJSON(r.SpecJSON)
 	run := RunRecord{
-		Run: r.Run, Workflow: r.Workflow, SpecSource: r.SpecSource,
+		Run: r.Run, Workflow: r.Workflow, WorkflowScope: spec["workflowScope"], SpecSource: r.SpecSource,
 		Phase: r.Phase, Status: r.Status,
 		ApprovalMode: spec["approvalMode"],
 		SuspendWhy:   spec["suspendWhy"],
@@ -147,10 +148,10 @@ func runFromRow(r runtimestore.RunRow) RunRecord {
 		DeliveryStatus: spec["deliveryStatus"],
 		TitleSource:    spec["titleSource"],
 		ParentRun:      parentRunFromSpec(spec["parentRun"]), FanoutPlan: spec["fanoutPlan"],
-		Verification: parseJSONT[VerificationView](spec["verification"]),
-		OnFailed:     parseJSONT[OnFailedView](spec["onFailed"]),
-		OnEscalate:   parseJSONT[OnEscalateView](spec["onEscalate"]),
-		Rollback:     parseJSONT[RollbackView](spec["rollback"]),
+		Verification:  parseJSONT[VerificationView](spec["verification"]),
+		OnFailed:      parseJSONT[OnFailedView](spec["onFailed"]),
+		OnEscalate:    parseJSONT[OnEscalateView](spec["onEscalate"]),
+		Rollback:      parseJSONT[RollbackView](spec["rollback"]),
 		Retry:         retryStateFromSpec(spec["retry"]),
 		LLMSnapshots:  parseJSONT[[]LLMSnapshot](spec["llmSnapshots"]),
 		Interventions: parseJSONT[[]HumanIntervention](spec["interventions"]),

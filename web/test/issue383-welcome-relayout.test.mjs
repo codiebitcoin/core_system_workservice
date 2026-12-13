@@ -41,9 +41,10 @@ test('#383 版式优先级：窄条胶囊 → 审批置顶 → 在跑 Workflows/
   } finally { restore(); }
 });
 
-test('#383 metric 看板词形与注水锚不变（#354 同源）', () => {
+test('#383 总览保留指标入口，详细汇总在指标页读取', () => {
   const src = SRC('../src/screens/welcome.js');
-  assert.match(src, /运行指标按 Workflow 日汇总现读中/);
   assert.match(src, /data-wf-metrics-box/);
-  assert.match(src, /hydrateWorkflowMetrics/);
+  assert.match(src, /chipGo\(tr\('查看工作流耗时与用量'\), 'metrics\/workflows'/);
+  const wel = src.slice(src.indexOf('export function render('), src.indexOf('export function workflowMetricsCardHtml('));
+  assert.doesNotMatch(wel, /hydrateWorkflowMetrics\(el, ctx\)/);
 });

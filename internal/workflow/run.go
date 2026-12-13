@@ -214,6 +214,7 @@ const ReconcileWorkflow = "core-workflow"
 type RunRecord struct {
 	Run            int64           // run 序号（本 sink 进程内单调递增，1 起）
 	Workflow       string          // workflow 锚（对账锚解析=core-workflow；直接引用=按名）
+	WorkflowScope  string          `json:"workflowScope,omitempty"` // 执行时解析的声明作用域
 	SpecSource     string          // 锚的声明来源（builtin=内置注册表命中；object=平台对象引用；空=未解析）
 	Phases         []string        // 声明相位序列（builtin 命中或 object 源声明 spec.phases 时投影；未声明=空）
 	Transitions    []TransitionRow // 声明迁移表投影（v0.25 显式迁移表首段：builtin=物化相邻行+审批边；v0.27/v0.28 对象自声明 spec 解析：object 源=文档库 spec.transitions 投影）
@@ -827,6 +828,7 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 	approvalMode := "" // 空=human 缺省（审批策略声明走对象 spec）
 	var approvalPolicy ApprovalPolicy
 	var nodes []NodeView
+	var workflowScope string
 	agent := "" // #16 执行 agent 锚（对象 spec 解析；空=未声明——诚实缺席）
 	// #39/#42 + H1/H2/H3 四声明面：builtin 源零值（零翻转）；object 源随 spec 一次解析随行。
 	var verification VerificationView
@@ -835,6 +837,7 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 	var rollbackDecl RollbackView
 	if r.opts.Specs != nil {
 		view := r.opts.Specs.ResolveSpec(wf)
+		workflowScope = view.Scope
 		if source == SpecObject {
 			if len(view.Transitions) > 0 {
 				trans = view.Transitions
@@ -903,7 +906,7 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 	r.mu.Lock()
 	if rec.ReplayOf > 0 {
 		for _, existing := range r.ring {
-			if existing.Workflow == wf && existing.DedupKey == rec.DedupKey && !isTerminalRun(existing.Status) {
+			if existing.Workflow == wf && existing.DedupKey == rec.DedupKey && !IsTerminalRunStatus(existing.Status) {
 				r.mu.Unlock()
 				return StartOutcome{Accepted: false, Reason: StartReasonDedup, RunID: existing.Run}
 			}
@@ -1072,7 +1075,7 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 		trans = []TransitionRow{} // object 源不投影声明表：载荷形状归一同口径（新键可 len）
 	}
 	nr := RunRecord{
-		Run: r.seq, Workflow: wf, SpecSource: source, Phases: phases, Transitions: trans,
+		Run: r.seq, Workflow: wf, WorkflowScope: workflowScope, SpecSource: source, Phases: phases, Transitions: trans,
 		ApprovalMode: approvalMode, ApprovalPolicy: approvalPolicy, Nodes: nodes,
 		Phase: phase, Status: status, Brakes: brk, History: hist,
 		Verification: verification, OnFailed: onFailed, OnEscalate: onEscalate, Rollback: rollbackDecl,

@@ -297,6 +297,12 @@ func (m *MemoryStore) ListRunsQuery(q RunQuery) ([]RunRow, error) {
 		if q.Workflow != "" && r.Workflow != q.Workflow {
 			continue
 		}
+		if !q.StartedFrom.IsZero() && r.StartedAt != "" && r.StartedAt < q.StartedFrom.UTC().Format(runQuerySecond) {
+			continue
+		}
+		if !q.StartedTo.IsZero() && r.StartedAt >= q.StartedTo.UTC().Add(time.Second).Format(runQuerySecond) {
+			continue
+		}
 		if q.Run > 0 && r.Run != q.Run { // #338 按号过滤（与 SQLite 下推同语义）
 			continue
 		}

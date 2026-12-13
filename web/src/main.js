@@ -20,6 +20,7 @@ import { createRouter } from './core/router.js';
 import { shareUrl } from './core/trace.js';
 import { toast } from './screens/modal.js';
 import { connectStream, wsUrlOf } from './core/ws.js';
+import { snapshotQueryOf } from './core/page-data.js';
 
 import { isUuid } from './core/session-lifecycle.js';
 import { SRE_ROUTE, DEVOPS_HOME_ROUTE } from './screens/devops-sre-status.js';
@@ -74,6 +75,7 @@ const SCREEN_LOADERS = Object.freeze({
   devopsSre: () => import('./screens/devops-sre.js'),
   devopsUsage: () => import('./screens/devops-usage.js'),
   magpieMetric: () => import('./screens/magpie-metric.js'),
+  workflowMetrics: () => import('./screens/workflow-metrics.js'),
   devOverview: () => import('./screens/dev-overview.js'),
 });
 
@@ -194,6 +196,7 @@ const NAV_TREE = [
     items: [
       ['devops-home', '工作台首页', '⌂'],
       ['devops-sre', 'SRE 服务监控', '◉'],
+      ['metrics', '指标', '◔'],
       /* #262（2026-12-02 用户裁决）：magpie-metric 读的是 llm-metric-system /
        * magpie-metric-system-instance（安装、运行时、容器、指标端点）——属 devops
        * 「装/跑/看运行时」面，不再挂 sys 的「系统底层」。路由词保留，老深链
@@ -576,10 +579,10 @@ function showScreenError(el, msg, onRetry) {
 function screenOf(fn) {
   return (el, params) => {
     const gen = ++screenGen;
-    ctx.params = params;
-    ctx.route = router.current.route;
+    const { route, signal } = router.current;
+    const screenCtx = { ...ctx, params, route, signal };
     try {
-      fn(el, ctx);
+      fn(el, screenCtx);
     } catch (err) {
       showScreenError(el, (err && err.message) || err, () => {
         if (gen === screenGen) screenOf(fn)(el, params);
@@ -599,8 +602,7 @@ function lazyScreen(name, exportName = 'render') {
       return;
     }
     const gen = ++screenGen;
-    ctx.params = params;
-    ctx.route = router.current.route;
+    const current = router.current;
     paintNav(router.current.route);
     el.innerHTML = '<div class="view-inner"><div class="empty"><div class="small faint">' + esc(tr('正在加载…')) + '</div></div></div>';
     // opt-37：分块加载失败自动重试一次（300ms 后）——CDN/构建产物切换瞬间的 404 不该
@@ -623,13 +625,13 @@ function lazyScreen(name, exportName = 'render') {
       }
       return new Promise((res) => setTimeout(res, 300)).then(() => loadOnce(attempt + 1));
     });
-    loadOnce(0).then((mod) => {
-      if (gen !== screenGen) return; // 路由已变——丢弃过期屏
+    Promise.all([loadOnce(0), ctx.preparePage?.(current)]).then(([mod]) => {
+      if (gen !== screenGen || current.signal?.aborted) return;
       const fn = mod[exportName];
       if (typeof fn !== 'function') throw new Error('屏模块缺导出：' + name + '.' + exportName);
       screenOf(fn)(el, params);
     }).catch((err) => {
-      if (gen !== screenGen) return;
+      if (gen !== screenGen || current.signal?.aborted) return;
       showScreenError(el, '屏模块加载失败（' + name + '）：' + ((err && err.message) || err), () => {
         if (gen === screenGen) lazyScreen(name, exportName)(el, params);
       });
@@ -718,6 +720,49 @@ export function mount(root, opts = {}) {
   // 页面 title 首帧即品牌名（不只在 locale 切换后才写——#60 品牌面固化）。
   try { document.title = BRAND; } catch { /* 无 document 环境 */ }
   const view = root.querySelector('#view');
+  const pageReads = new WeakMap();
+  let eventStream;
+  const stream = {
+    close: () => eventStream?.close(),
+    get state() { return eventStream?.state || store.conn; },
+    send: (message) => eventStream?.send(message) ?? false,
+  };
+  ctx.preparePage = (current) => {
+    const { signal, route, params } = current;
+    const selection = snapshotQueryOf(route, params);
+    if (!selection || !signal || signal.aborted) return;
+    if (pageReads.has(signal)) return pageReads.get(signal);
+    const receive = (data) => {
+      if (!signal.aborted) store.mergeSnapshot(data);
+    };
+    const read = () => api.snapshot(selection, { signal }).then((r) => {
+      if (signal.aborted || !r.ok) return;
+      receive(r.data);
+      store.setConn('connected');
+      paintConn('connected');
+    });
+    const ready = read().then(() => {
+      if (signal.aborted) return;
+      if (route === 'tags') void hydrateDocs();
+      if (route !== 'events') return;
+      const url = BASES.ws || wsUrlOf(opts.location || (typeof location !== 'undefined' ? location : null));
+      const live = connectStream({
+        url: url + (url.includes('?') ? '&' : '?') + selection,
+        base: BASES.api || '',
+        snapshotQuery: selection,
+        onSnapshot: receive,
+        onPatch: (patch, msg) => { if (!signal.aborted && !store.applyPatch(patch, msg)) void read(); },
+        onState: (state) => { if (!signal.aborted) paintConn(state); },
+      });
+      eventStream = live;
+      signal.addEventListener('abort', () => {
+        live.close();
+        if (eventStream === live) eventStream = undefined;
+      }, { once: true });
+    });
+    pageReads.set(signal, ready);
+    return ready;
+  };
 
   /* store → 当前屏重绘（合帧已由 store 保证；编辑态焦点保真由 editor 屏自管）。
    * 2026-12-02 用户令「非实时数据不走 websocket，走 http；只有对话/需要实时的事件流走 ws」：
@@ -982,6 +1027,8 @@ export function mount(root, opts = {}) {
     /* 2026-12-04：devops 工作台首页（Chat + 能干啥；会话走 devops-core-agent 的 scheme 调用）。 */
     .route(DEVOPS_HOME_ROUTE, lazyScreen('devopsHome'))
     .route(SRE_ROUTE, lazyScreen('devopsSre'))
+    .route('metrics', () => router.go('metrics/workflows'))
+    .route('metrics/workflows', lazyScreen('workflowMetrics'))
     /* #202：devops usage 追踪 plugin（pages.devops-usage，defaultOn:false——缺省关：
      * usage 卡不渲染+零 magpie 出网；路由词与侧栏条目同源 'devops-usage'）。 */
     .route('devops-usage', lazyScreen('devopsUsage'))
@@ -1011,19 +1058,6 @@ export function mount(root, opts = {}) {
       if (h === '' || h === '#/' || h === '#/home') router.go('setup');
     } catch { /* 面缺席=普通部署，不报错 */ }
   })();
-
-  // WS 主通路（patch 失败=整段 re-fetch 回退）；onState 经 store 广播（同帧触发重绘）
-  const stream = connectStream({
-    url: BASES.ws || wsUrlOf(opts.location || (typeof location !== 'undefined' ? location : null)),
-    base: BASES.api || '',
-    onSnapshot: (s) => { store.setConn('connected'); store.init(s); hydrateDocs(); },
-    onPatch: (patch, msg) => {
-      if (!store.applyPatch(patch, msg)) {
-        api.snapshot().then((r) => { if (r.ok) { store.init(r.data); hydrateDocs(); } });
-      }
-    },
-    onState: (s) => { paintConn(s); },
-  });
 
   return { store, api, router, stream };
 }

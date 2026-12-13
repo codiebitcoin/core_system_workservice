@@ -69,7 +69,8 @@ function detailScreen(el, ctx, name) {
   const stamp = '#' + (++wfDetailSeq);
   el.setAttribute('data-wf-detail-stamp', stamp);
   el.innerHTML = '<div class="view-inner">' +
-    screenHead(tr('工作流'), String(name), chipGo(tr('← 工作流'), 'workflows', 'mute', false)) +
+    screenHead(tr('工作流'), String(name), chipGo(tr('← 工作流'), 'workflows', 'mute', false) +
+      chipGo(tr('查看指标'), 'metrics/workflows?wf=' + encodeURIComponent(name), 'acc', false)) +
     '<div data-wf-detail><div class="small faint">' + esc(tr('工作流现读中…（定义/运行/任务）')) + '</div></div></div>';
   (async () => {
     // #313 runs 读面下推：按本 workflow 名服务端过滤 + 瘦投影 + 反向分页（首屏 50 条，
@@ -469,7 +470,8 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
   el.innerHTML = '<div class="view-inner">' +
     /* hero */
     '<div class="run-hero">' +
-    '<div class="rh-top">' + chipGo(tr('← ' + String(name)), 'wf/' + encodeURIComponent(String(name)), 'mute', false) + '</div>' +
+    '<div class="rh-top">' + chipGo(tr('← ' + String(name)), 'wf/' + encodeURIComponent(String(name)), 'mute', false) +
+    chipGo(tr('查看耗时与用量'), 'metrics/workflows?wf=' + encodeURIComponent(String(name)) + '&run=' + encodeURIComponent(runNo), 'mute', false) + '</div>' +
     /* #339 详情主标题=任务名（title 在=任务名+「已手动重命名」注记；wf+#run 降级小字；
      * 右键重命名锚）。 */
     '<div class="rh-title"><span data-run-title="1" data-run="' + esc(String(run.run != null ? run.run : no)) + '" title="' + esc(tr('右键可重命名')) + '">' +

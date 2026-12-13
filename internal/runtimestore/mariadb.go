@@ -91,6 +91,7 @@ CREATE TABLE IF NOT EXISTS rt_run_records (
 CREATE TABLE IF NOT EXISTS rt_removed_runs (
 	run BIGINT PRIMARY KEY
 );
+CREATE INDEX IF NOT EXISTS rt_run_records_started_at ON rt_run_records(started_at);
 CREATE TABLE IF NOT EXISTS rt_delivery_records (
 	delivery     BIGINT NOT NULL PRIMARY KEY,
 	channel      VARCHAR(255) NOT NULL,

@@ -1,7 +1,6 @@
 /* misc.js —— 薄屏集合：系统树 / 文档库 / 设计文档 / 连接层 / 提案 / 系统详情。
  * 每屏职责单一但同族薄实现（合并一文件以少一份间接——总行数远低于 800 红线）。
- * 数据面：树/文档/连接/提案=快照聚合（store）；设计文档=GET /v1/design-docs 现读
- * （HEAD 权威零缓存——缺席=诚实降级）。展开态/过滤态=视图态（内存态，非业务状态）。 */
+ * 数据面：树和连接读快照，提案与设计文档按页面请求读取。展开态和过滤态只影响展示。 */
 
 import { esc, trunc, relAge, fmtAbs } from '../core/format.js';
 import { chip, chipGo, safeLink, kv, emptyBox, screenHead, kindBadge, objRoute, docRoute, involvedRoute, syncBadge, tagRoute } from '../render/chips.js';
@@ -18,6 +17,7 @@ import { seedSharedScope, setSharedScope, SCOPE_ALL } from '../core/scope-state.
 import { tagHeatOf, kindListHtml, docPaneHtml, docPaneLoadingHtml, bindDocPaneToc } from './docs-pane.js';
 import { docsViewTabsHtml, docsWorkflowRows, docsWorkflowListHtml } from './docs-workflows.js';
 import { isRawSessionLogObject } from './session-log-view.js';
+import { listPagerHtml, listQuery, listRoute, listStateOf } from '../core/paged-list.js';
 
 /* ---------- 视图态 ---------- */
 // #161 系统树重做：tab 行 scope（与 #156 objlist 同源共享态）+ 全树即时搜索 + kind 列表分页。
@@ -30,7 +30,6 @@ const docFilter = { kind: '', q: '', tag: '', routeTag: '', scope: undefined, sy
 /* #312 工作流维缓存：/v1/workflows 现读结果（模块级——切 tab 不重打 API；重读按钮可刷）。
  * undefined=未现读过；null=现读失败（诚实空态）；数组=行投影 docsWorkflowRows。 */
 let docsWfCache;
-const propOpen = new Set();      // 提案卡已展开集合（按 name 索引——内存视图态）
 const dd = { tree: null, sel: null, cache: new Map() }; // designdoc 工作台态（HEAD 现读——cache 仅防抖同屏重绘）
 /* 文档库右栏态：sel=「kind/scope/name」；content=正文缓存（选中即现读一次，切换不重复打接口）。 */
 const docPane = { sel: '', content: new Map() };
@@ -665,13 +664,68 @@ export function docsListHtml(rows, deps2) {
     rowsHtml(coreRows) + '</div></div>' + runtimeGroup;
 }
 
+const docsPageByView = new WeakMap();
+
+function docsRouteFilters(f, cursor) {
+  return { scope: f.scope || '*', category: f.category || 'all', kind: f.kind, q: f.q, tag: f.tag, system: f.system, cursor };
+}
+
+function docsListPage(el, ctx, rows, state) {
+  const filters = docsRouteFilters(docFilter, state.cursor);
+  const route = 'docs';
+  if (docFilter.tag || docFilter.system || typeof ctx.api?.request !== 'function') {
+    // 标签命中还依赖上下文索引，系统归属也可有多个显式引用。
+    const offset = Number(/^local-(\d+)$/.exec(state.cursor)?.[1]) || 0;
+    const page = { hasMore: offset + 20 < rows.length, nextCursor: 'local-' + (offset + 20) };
+    return { rows: rows.slice(offset, offset + 20), pager: listPagerHtml(route, filters, page) };
+  }
+  const path = listQuery('v1/object-refs', {
+    view: 'docs', scope: docFilter.scope, category: docFilter.category || 'design,runtime',
+    kind: docFilter.kind, q: docFilter.q, cursor: state.cursor,
+  });
+  const stamp = globalThis.location?.hash;
+  const signal = ctx.signal;
+  let page = docsPageByView.get(el);
+  if (page?.path !== path || page?.signal !== signal) {
+    page = { path, signal };
+    docsPageByView.set(el, page);
+    void ctx.api.request(path, { signal }).then((result) => {
+      if (signal?.aborted || docsPageByView.get(el) !== page || !el.isConnected || globalThis.location?.hash !== stamp || docFilter.view !== 'docs') return;
+      page.data = result?.ok && Array.isArray(result.data?.items) ? result.data : null;
+      page.error = !page.data;
+      const active = globalThis.document?.activeElement;
+      const caret = active?.selectionStart;
+      docsScreen(el, ctx);
+      if (active?.id === 'docs-q' || active?.id === 'docs-tag') {
+        const field = el.querySelector('#' + active.id);
+        field?.focus();
+        field?.setSelectionRange(caret, caret);
+      }
+    });
+  }
+  const items = (page.data?.items || []).map((item) => ({ ...item, rv: Number(item.resourceVersion) || 0 }));
+  return {
+    rows: items, pager: listPagerHtml(route, filters, page.data),
+    status: page.error ? tr('文档清单暂不可读') : !page.data ? tr('正在读取文档…') : '',
+    error: page.error,
+  };
+}
+
 function docsScreen(el, ctx) {
+  const state = listStateOf();
+  if (state.scope !== undefined) {
+    Object.assign(docFilter, {
+      scope: state.scope === '*' ? '' : state.scope,
+      category: state.category === 'all' ? '' : (state.category || 'design'),
+      kind: state.kind || '', q: state.q || '', tag: state.tag || '', system: state.system || '',
+    });
+  }
   // V-01：#/docs/tag/:tag 第三段=tag 过滤预填；切回裸 #/docs 时清除旧路由预填态
   const routeTag = String((ctx.params && ctx.params.tag) || '');
   if (routeTag) {
     if (docFilter.routeTag !== routeTag) { docFilter.tag = routeTag; docFilter.routeTag = routeTag; }
   } else if (docFilter.routeTag) {
-    docFilter.tag = '';
+    if (state.tag === undefined) docFilter.tag = '';
     docFilter.routeTag = '';
   }
 
@@ -690,7 +744,7 @@ function docsScreen(el, ctx) {
   };
   if (!docsSchemeProj && ctx.api && typeof loadSchemeProjection === 'function') {
     loadSchemeProjection(ctx.api).then((d) => {
-      if (!d || typeof document === 'undefined' || !el || !el.isConnected) return;
+      if (!d || typeof document === 'undefined' || !el || !el.isConnected || ctx.signal?.aborted) return;
       docsSchemeProj = d;
       docsScreen(el, ctx); // 投影到手=原位重绘（DocumentDiff 归组/计数同拍修正）
     }).catch(() => { /* 读失败=store 投影降级 */ });
@@ -699,7 +753,7 @@ function docsScreen(el, ctx) {
   facets.catCounts = categoryCounts(objs, deps.cats);
   facets.catCounts.all = objs.length; // #470：分类行「全部」chip 带池总数（与各分类相加对账）
   // 四维交叉过滤单一来源（纯函数 filterDocs）；kind 选项仍从全量在册对象派生（F-06 保留）。
-  const rows = filterDocs(objs, docFilter, deps);
+  const filtered = filterDocs(objs, docFilter, deps);
   // #393 类型计数接对象库真账：侧栏 kind 计数从全量在册池计（不受 scope/系统/分类交叉
   // 过滤收窄）——VerifyReport/ServiceInstance 等运行时 kind 在其它 scope 有账时不再显示
   // 「0 篇」假空态；计数与清单的差=交叉过滤在排除，点击类型自动放宽 scope（下方接线）。
@@ -708,11 +762,13 @@ function docsScreen(el, ctx) {
   // #311 默认视图=按更新时间倒序（updatedAt/at/ts 在场才排序——缺席保持声明序，零编造）。
   const timeOf = (o) => Date.parse(String((o && (o.updatedAt || o.at || o.ts)) || ''));
   if (objs.some((o) => Number.isFinite(timeOf(o)))) {
-    rows.sort((a, b) => (Number.isFinite(timeOf(b)) ? timeOf(b) : 0) - (Number.isFinite(timeOf(a)) ? timeOf(a) : 0));
+    filtered.sort((a, b) => (Number.isFinite(timeOf(b)) ? timeOf(b) : 0) - (Number.isFinite(timeOf(a)) ? timeOf(a) : 0));
   }
+  const listPage = docsListPage(el, ctx, filtered, state);
+  const rows = listPage.rows;
   // #311 逐维命中数：零命中时给出「放宽哪一维能看到几条」——不再只有一句建议。
   let dimHits = null;
-  if (!rows.length && objs.length) {
+  if (!rows.length && !listPage.status && objs.length) {
     const dims = [
       ['scope', tr('作用域')], ['system', tr('系统')], ['category', tr('分类')],
       ['kind', tr('类型')], ['q', tr('搜索')], ['tag', tr('tag')],
@@ -756,7 +812,7 @@ function docsScreen(el, ctx) {
     '<button type="button" class="btn btn-chip sm" data-docs-reload title="' + esc(tr('重读清单')) + '">' + esc(tr('重读')) + '</button>' +
     '</span>';
   // —— 右栏（2026-12-03）：左类型 list / 中清单 / 右正文；tag 热力框默认展示 ——
-  const heat = tagHeatOf(rows, (o) => objectTagsOf(ctx, o));
+  const heat = tagHeatOf(filtered, (o) => objectTagsOf(ctx, o));
   const kindCounts = poolKindCounts;
   const selRow = rows.find((o) => docRoute(o.kind, o.scope || 'global', o.name) === docPane.sel) || null;
   let paneHtml;
@@ -782,21 +838,45 @@ function docsScreen(el, ctx) {
     '<div style="flex:0 0 152px;min-width:132px" data-docs-kinds>' + kindListHtml(kindChips, kindCounts, docFilter.kind) + '</div>' +
     '<div style="flex:0 1 460px;min-width:320px" data-docs-list>' +
     docsFilterBarHtml(facets, docFilter, []) +
-    docsListHtml(rows, { ctx, deps, draftSet, dimHits, objs }) + '</div>' +
+    (listPage.status ? '<p class="small faint" role="status">' + esc(listPage.status) + '</p>' +
+      (listPage.error ? '<button type="button" class="btn btn-chip sm" data-docs-page-retry>' + esc(tr('重试')) + '</button>' : '')
+      : docsListHtml(rows, { ctx, deps, draftSet, dimHits, objs })) + listPage.pager + '</div>' +
     '<div style="flex:1 1 420px;min-width:320px" data-docs-pane>' + paneHtml + '</div></div>' +
     '<div class="small faint" style="margin-top:8px">' + esc(tr('标签来自文档索引、对象标签与已缓存文档；重要度取自文档正文。可按作用域、系统与分类筛选。')) + '</div>' +
     '</div>';
   bindDocsViewTabs(el, ctx);
   bindDocPaneToc(el.querySelector('[data-docs-pane]')); // #378 锚点目录跳转接线（缺席=安全 no-op）
+  const refresh = (input) => {
+    const next = listRoute('docs', docsRouteFilters(docFilter));
+    if (!input) { ctx.go(next); return; }
+    const caret = input.selectionStart;
+    history.replaceState(history.state, '', '#/' + next);
+    docsScreen(el, ctx);
+    const updated = el.querySelector('#' + input.id);
+    updated?.focus();
+    updated?.setSelectionRange(caret, caret);
+  };
+  const liveSearch = (input, key) => {
+    let timer;
+    input?.addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (!input.isConnected) return;
+        docFilter[key] = input.value;
+        if (key === 'tag') docFilter.routeTag = '';
+        refresh(input);
+      }, 160);
+    });
+  };
   const inp = el.querySelector('#docs-q');
-  if (inp) inp.addEventListener('input', () => { docFilter.q = inp.value; docsScreen(el, ctx); });
+  liveSearch(inp, 'q');
   const tagInp = el.querySelector('#docs-tag');
-  if (tagInp) tagInp.addEventListener('input', () => { docFilter.tag = tagInp.value; docFilter.routeTag = ''; docsScreen(el, ctx); });
+  liveSearch(tagInp, 'tag');
   const clr = el.querySelector('[data-clear-tag]');
   if (clr) clr.addEventListener('click', () => { docFilter.tag = ''; docFilter.routeTag = ''; ctx.go('docs'); });
   ['scope', 'system', 'category', 'kind'].forEach((dim) => {
     el.querySelectorAll('[data-docs-' + dim + ']').forEach((c) => {
-      c.addEventListener('click', () => { docFilter[dim] = c.getAttribute('data-docs-' + dim); docsScreen(el, ctx); });
+      c.addEventListener('click', () => { docFilter[dim] = c.getAttribute('data-docs-' + dim); refresh(); });
     });
   });
   el.querySelectorAll('[data-doc-kind]').forEach((n) => {
@@ -809,7 +889,7 @@ function docsScreen(el, ctx) {
         docFilter.system = '';
         docFilter.category = '';
       }
-      docsScreen(el, ctx);
+      refresh();
     });
   });
   el.querySelectorAll('.mini-row[data-doc-row]').forEach((row) => {
@@ -826,7 +906,12 @@ function docsScreen(el, ctx) {
   // #114 文档库 CRUD 绑定：新建=通用 scheme 骨架弹窗；删除=逐字二次确认+乐观锁（objects.js 同链）。
   const createBtn = el.querySelector('[data-docs-create]');
   if (createBtn) createBtn.addEventListener('click', () => {
-    openDocCreateModal(el, ctx, () => docsScreen(el, ctx));
+    openDocCreateModal(el, ctx, () => { docsPageByView.delete(el); docsScreen(el, ctx); });
+  });
+  el.querySelector('[data-docs-page-retry]')?.addEventListener('click', () => {
+    docsPageByView.delete(el);
+    if (state.cursor) refresh();
+    else docsScreen(el, ctx);
   });
   const reloadBtn = el.querySelector('[data-docs-reload]');
   if (reloadBtn) reloadBtn.addEventListener('click', async () => {
@@ -835,14 +920,19 @@ function docsScreen(el, ctx) {
       const r = await ctx.api.snapshot();
       if (r.ok && r.data) ctx.store.init(r.data);
     } catch { /* 现读失败=保留原清单，不装假 */ }
-    if (el.isConnected) docsScreen(el, ctx);
+    docsPageByView.delete(el);
+    if (el.isConnected && !ctx.signal?.aborted) docsScreen(el, ctx);
   });
   el.querySelectorAll('[data-docs-del]').forEach((b) => {
     b.addEventListener('click', () => {
       const parts = String(b.getAttribute('data-docs-del') || '').split('|');
       if (parts.length !== 3 || !parts[2]) return;
       openDocDeleteModal(el, ctx, { kind: parts[0], scope: parts[1], name: parts[2], rv: Number(b.getAttribute('data-docs-del-rv')) || 0 })
-        .then((ok) => { if (ok && el.isConnected) docsScreen(el, ctx); });
+        .then((ok) => {
+          if (!ok || !el.isConnected || ctx.signal?.aborted) return;
+          docsPageByView.delete(el);
+          docsScreen(el, ctx);
+        });
     });
   });
 }
@@ -926,14 +1016,15 @@ function bindDesignDocChat(el, ctx, sel) {
 
 async function hydrateDesignDoc(el, ctx, repo, path) {
   const stamp = typeof location !== 'undefined' ? location.hash : '';
+  const signal = ctx.signal;
+  const box = el.querySelector('[data-dd-body]');
   const cacheKey = repo + '|' + path;
   if (!dd.cache.has(cacheKey)) {
     const r = await ctx.api.designDoc(repo, path);
-    if (!el.isConnected || (typeof location !== 'undefined' ? location.hash : '') !== stamp) return;
+    if (signal?.aborted || !box?.isConnected || (typeof location !== 'undefined' ? location.hash : '') !== stamp) return;
     dd.cache.set(cacheKey, r);
   }
   const res = dd.cache.get(cacheKey);
-  const box = document.querySelector('[data-dd-body]');
   if (!box) return;
   if (!res || !res.ok) {
     box.innerHTML = tr('<div class="ob-empty">正文暂不可读（') + esc(String(res && res.error || res && res.status || tr('网络'))) + tr('）——内容稍后重试即可恢复。</div>');
@@ -989,18 +1080,31 @@ function loadDocPaneContent(ctx, el, o) {
 function designDocScreen(el, ctx) {
   const repo = ctx.params && ctx.params.repo;
   const path = ctx.params && ctx.params.path;
+  const { q = '', cursor = '' } = listStateOf();
+  const filters = { q, cursor };
+  const signal = ctx.signal;
   if (repo && path) { dd.sel = { repo, path }; }
   const sel = dd.sel;
+  const routeFor = (file) => file ? 'designdoc/' + encodeURIComponent(file.repo) + '/' + encodeURIComponent(file.path) : 'designdoc';
   el.innerHTML = '<div class="view-inner">' +
     screenHead(tr('设计文档'), tr('系统的设计图纸：怎么运作的、说了算的地方'), designDocActionsHtml(sel)) +
-    tr('<div class="dd-grid"><div data-dd-tree><div class="small faint">仓树现读中…</div></div>') +
+    '<div class="dd-grid"><div><form class="row gap" data-dd-search><input class="inp" name="q" value="' + esc(q) +
+    '" placeholder="' + esc(tr('搜索仓库或文件路径')) + '" aria-label="' + esc(tr('搜索设计文档')) + '">' +
+    '<button class="btn btn-chip sm" type="submit">' + esc(tr('搜索')) + '</button></form>' +
+    '<div data-dd-tree><p class="small faint">' + esc(tr('正在读取设计文档…')) + '</p></div></div>' +
     '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('正文')) + '</span></div><div class="card-b" data-dd-body>' + (sel ? tr('<div class="small faint">正在读取正文…</div>') : emptyBox(tr('未选档'), tr('左侧选择仓文件（默认首仓首文件）。'))) + '</div></div></div></div>';
   bindDesignDocChat(el, ctx, sel);
-
-  ctx.api.designDocs().then((r) => {
-    if (!el.isConnected) return;
-    const treeBox = el.querySelector('[data-dd-tree]');
-    if (!treeBox) return;
+  el.querySelector('[data-dd-search]')?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const query = String(new FormData(event.currentTarget).get('q') || '').trim();
+    ctx.go(listRoute(routeFor(sel), { q: query }));
+  });
+  const treeBox = el.querySelector('[data-dd-tree]');
+  const filePage = typeof ctx.api.request === 'function'
+    ? ctx.api.request(listQuery('v1/design-docs', filters), { signal })
+    : ctx.api.designDocs();
+  filePage.then((r) => {
+    if (signal?.aborted || !treeBox?.isConnected) return;
     if (!r.ok) {
       treeBox.innerHTML = tr('<div class="ob-empty">仓树暂不可读（') + esc(String(r.error || r.status)) + '）。</div>';
       return;
@@ -1008,29 +1112,22 @@ function designDocScreen(el, ctx) {
     dd.tree = r.data;
     // F-07：/v1/design-docs 载荷键=docs（数组行 {repo,path}；旧词形 files/裸数组兼容读——
     // 不再读不存在的 r.data.files 致 107 份真实文档全显「文档为空」）。
-    const files = Array.isArray(r.data) ? r.data : (Array.isArray(r.data && r.data.docs) ? r.data.docs : ((r.data && r.data.files) || []));
-    if (!files.length) { treeBox.innerHTML = tr('<div class="ob-empty">仓树为空。</div>'); return; }
+    const files = Array.isArray(r.data) ? r.data : (r.data?.items || r.data?.docs || r.data?.files || []);
     treeBox.innerHTML = files.map((f) => {
       const fr = f.repo || (r.data.repo || '');
       const fp = f.path || String(f);
-      const key = fr + '|' + fp;
-      return '<div class="mini-row' + (sel && sel.repo === fr && sel.path === fp ? ' sel' : '') + '" data-dd-file="' + esc(key) + '">' +
-        '<div class="mr-main"><div class="mono small">' + esc(trunc(fp, 40)) + '</div><div class="mr-sub tiny">' + esc(fr) + '</div></div></div>';
-    }).join('');
-    treeBox.querySelectorAll('[data-dd-file]').forEach((row) => {
-      row.addEventListener('click', () => {
-        const [fr, ...rest] = row.dataset.ddFile.split('|');
-        const fp = rest.join('|');
-        ctx.go('designdoc/' + encodeURIComponent(fr) + '/' + encodeURIComponent(fp));
-      });
-    });
+      const href = listRoute(routeFor({ repo: fr, path: fp }), filters);
+      return '<a class="mini-row' + (sel && sel.repo === fr && sel.path === fp ? ' sel' : '') + '" data-dd-file href="#/' + esc(href) + '">' +
+        '<div class="mr-main"><div class="mono small">' + esc(trunc(fp, 40)) + '</div><div class="mr-sub tiny">' + esc(fr) + '</div></div></a>';
+    }).join('') + (!files.length ? '<p class="ob-empty">' + esc(tr('没有匹配的设计文档')) + '</p>' : '') +
+    listPagerHtml(routeFor(sel), filters, r.data);
     if (!sel && files.length) {
       const f0 = files[0];
-      ctx.go('designdoc/' + encodeURIComponent(String(f0.repo || r.data.repo || '')) + '/' + encodeURIComponent(String(f0.path || f0)));
+      ctx.go(listRoute(routeFor({ repo: f0.repo || r.data.repo || '', path: f0.path || f0 }), filters));
       return;
     }
-    if (sel) hydrateDesignDoc(el, ctx, sel.repo, sel.path);
-  }).catch(() => { /* 降级词形在 then 分支之外——网络异常=树盒保持现读词形 */ });
+  }).catch(() => { if (treeBox?.isConnected) treeBox.textContent = tr('设计文档列表暂不可读'); });
+  if (sel) void hydrateDesignDoc(el, ctx, sel.repo, sel.path);
 }
 
 /** V-21：通知送达投影片渲染（纯函数——node 单测直测；数据=GET /v1/notifications/deliveries）。 */
@@ -1279,142 +1376,67 @@ export function proposalDraftHtml(ref, drafts) {
   return '<div class="mr-sub small" style="margin-top:4px">' + cards + '</div>';
 }
 
-/* 提案页读面回落（2026-12-03 opt-11/opt-17 实证）：快照聚合为空 ≠ 没有提案。
- * 对象枚举里明明有 24 条 Proposal，页面却显示「暂无提案」。这里按对象枚举兜底：
- * 先取 /v1/objects/Proposal?scope=global，再从正文 frontmatter 轻解析标题/摘要/状态/提出人。 */
-let proposalObjRows = null;   // null=未加载；[]=已加载但确实为空
-let proposalObjLoading = false;
+const proposalViews = new WeakMap();
+const proposalStatuses = ['draft', 'submitted', 'approved', 'rejected', 'landed'];
 
-/** 从对象正文的 frontmatter 里取几个关键字段（轻解析：只认 `key: value` 顶格行，够用不引 yaml 依赖）。 */
-function frontmatterFieldsOf(content) {
-  const out = {};
-  const text = String(content || '');
-  const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
-  const head = m ? m[1] : text.slice(0, 2000);
-  for (const line of head.split(/\r?\n/)) {
-    const kv = /^\s{2}(title|summary|status|proposer|priority|impact):\s*(.+)$/.exec(line);
-    if (!kv) continue;
-    let v = String(kv[2]).trim();
-    v = v.replace(/^["']|["']$/g, '').trim();
-    if (!out[kv[1]]) out[kv[1]] = v;
+function readProposalView(el, ctx, name, params, hash) {
+  const scope = params.get('scope') || '';
+  const list = !name && (ctx.api?.proposalsPage || ctx.api?.proposals);
+  const detail = name && (ctx.api?.proposal || ctx.api?.request);
+  if (!list && !detail) {
+    const rows = ctx.store?.proposals?.() || [];
+    return { rows: name ? rows.filter((row) => row.name === name && (!scope || row.scope === scope)) : rows };
   }
-  return out;
-}
+  const current = proposalViews.get(el);
+  if (current?.hash === hash && current.name === name && current.signal === ctx.signal) return current;
+  const entry = { hash, name, signal: ctx.signal, rows: [], loading: true };
+  proposalViews.set(el, entry);
+  const opts = ctx.signal ? { signal: ctx.signal } : undefined;
+  const request = name
+    ? (ctx.api.proposal
+      ? ctx.api.proposal(name, scope, opts)
+      : ctx.api.request('v1/proposals/' + encodeURIComponent(name) + '?' + new URLSearchParams({ history: 'true', scope }), opts))
+    : (ctx.api.proposalsPage
+      ? ctx.api.proposalsPage({ limit: 25, scope, q: params.get('q'), status: params.get('status'), cursor: params.get('cursor') }, opts)
+      : ctx.api.proposals(true));
 
-function loadProposalObjects(ctx, el) {
-  if (proposalObjLoading || !ctx || !ctx.api || typeof ctx.api.request !== 'function') return;
-  proposalObjLoading = true;
-  ctx.api.request('v1/objects/Proposal?scope=global').then((r) => {
-    proposalObjLoading = false;
-    const objs = (r && r.ok && r.data && (r.data.objects || r.data.items)) || [];
-    // 列表接口**只给元数据**（kind/name/scope/rv），不含 content——早先直接读 o.content
-    // 导致所有提案「未声明 / 状态未知」。必须逐条现读正文（并行，43 条可接受），再解析。
-    Promise.all(objs.map((o) => {
-      const sc = o.scope || 'global';
-      const fallback = { name: o.name, scope: sc, title: o.name, summary: '', status: '',
-        proposer: '', priority: '', impact: '', _source: 'objects' };
-      if (!ctx.api.object) return Promise.resolve(fallback);
-      return ctx.api.object('Proposal', sc, o.name).then((one) => {
-        const f = frontmatterFieldsOf((one && one.data && one.data.content) || '');
-        return { name: o.name, scope: sc, title: f.title || o.name,
-          summary: f.summary || '', status: f.status || '', proposer: f.proposer || '',
-          priority: f.priority || '', impact: f.impact || '', _source: 'objects' };
-      }).catch(() => fallback);
-    })).then((rows) => {
-      proposalObjRows = rows;
-      if (el && el.isConnected) proposalsScreen(el, ctx);
-    });
-  }).catch(() => { proposalObjLoading = false; proposalObjRows = []; });
-}
-
-/* #433 批准/驳回时刻投影：Proposal 对象本身不带时刻，判定权威=ops DB approval_log
- * （GET /v1/approvals，obj="Kind/scope/name" / approvalId="proposal:scope/name"）。
- * 现读一次建 key→最近判定时刻映射（granted/rejected 才算判定），渲染时注入 approvedAt；
- * 拿不到=不注入，走既有诚实「时间未知」（零编造口径不变）。 */
-let proposalDecisionTs = null; // null=未加载；{}=已加载但无判定行
-
-const decisionKeyOf = (s) => String(s || '').toLowerCase().replace(/^(draft|proposal):/, '').replace(/\s+/g, '').trim();
-
-function loadProposalDecisionTs(ctx, el) {
-  if (proposalDecisionTs || !ctx || !ctx.api || typeof ctx.api.approvals !== 'function') return;
-  ctx.api.approvals(200).then((r) => {
-    const items = (r && r.ok && r.data && Array.isArray(r.data.approvals)) ? r.data.approvals : [];
-    const map = {};
-    items.forEach((a) => {
-      if (!a || !hasText(a.ts) || a.decision !== 'granted') return;
-      const raw = decisionKeyOf(String(a.approvalId || '').startsWith('proposal:') ? a.approvalId : a.obj);
-      if (!raw) return;
-      const ts = String(a.ts);
-      [raw, raw.replace(/^[a-z0-9]+\//, '')].forEach((k) => {
-        if (!map[k] || ts > map[k]) map[k] = ts;
-      });
-    });
-    proposalDecisionTs = map;
-    if (el && el.isConnected) proposalsScreen(el, ctx);
-  }).catch(() => { proposalDecisionTs = {}; });
-}
-
-/** 提案行 → 注入判定时刻的渲染行（approvedAt 在场不覆盖——显式声明优先）。 */
-function proposalRowWithDecisionTs(p) {
-  if (!proposalDecisionTs || !p || typeof p !== 'object') return p;
-  if (hasText(p.approvedAt) || !['approved', 'landed'].includes(p.status)) return p;
-  const pk = decisionKeyOf(((p.kind || 'Proposal')) + '/' + (p.scope || 'global') + '/' + (p.name || ''));
-  const ts = proposalDecisionTs[pk] || proposalDecisionTs[pk.replace(/^[a-z0-9]+\//, '')];
-  return ts ? { ...p, approvedAt: ts } : p;
-}
-
-const proposalHistoryByView = new WeakMap();
-
-function proposalRowsWithHistory(el, ctx, rows) {
-  if (typeof ctx.api?.proposals !== 'function') return rows;
-  const signature = JSON.stringify(rows.map((p) => [p.scope, p.name, p.resourceVersion, p.status]));
-  let entry = proposalHistoryByView.get(el);
-  if (entry?.signature !== signature) {
-    entry = { signature, history: null };
-    proposalHistoryByView.set(el, entry);
-    const requested = entry;
-    const hash = globalThis.location?.hash;
-    Promise.resolve(ctx.api.proposals(true)).then((response) => {
-      if (!response?.ok || proposalHistoryByView.get(el) !== requested || !Array.isArray(response.data?.proposals)) return;
-      requested.history = new Map();
-      for (const row of response.data.proposals) {
-        requested.history.set(JSON.stringify([row.scope, row.name, row.resourceVersion]), row);
-      }
-      if (el.isConnected && globalThis.location?.hash === hash) {
-        proposalsScreen(el, ctx);
-      }
-    }).catch(() => {});
-  }
-  if (!entry.history) return rows;
-  if (!rows.length) return [...entry.history.values()];
-  return rows.map((row) => {
-    const history = entry.history.get(JSON.stringify([row.scope, row.name, row.resourceVersion]));
-    if (!history) return row;
-    return {
-      ...row,
-      submittedAt: row.submittedAt || history.submittedAt,
-      approvedAt: row.approvedAt || history.approvedAt,
-      landedAt: row.landedAt || history.landedAt,
-    };
+  const repaint = () => {
+    if (el.isConnected && proposalViews.get(el) === entry && !entry.signal?.aborted &&
+        (globalThis.location?.hash || '') === hash) proposalsScreen(el, ctx);
+  };
+  Promise.resolve(request).then((res) => {
+    entry.loading = false;
+    if (res?.ok && res.data) {
+      entry.rows = name ? [{ ...res.data.spec, ...res.data }] : (res.data.items || res.data.proposals || []);
+      entry.page = res.data;
+      entry.total = res.data.total;
+    } else {
+      entry.error = res?.status === 404 ? tr('找不到这份提案') : tr('读取提案失败，请重试');
+    }
+    repaint();
+  }, () => {
+    entry.loading = false;
+    entry.error = tr('读取提案失败，请重试');
+    repaint();
   });
+  return entry;
 }
 
 function proposalsScreen(el, ctx) {
-  const snapRows = ctx.store.proposals();
-  const liveOrSnapshot = proposalRowsWithHistory(el, ctx, snapRows);
-  if (!liveOrSnapshot.length && proposalObjRows === null) loadProposalObjects(ctx, el);
-  const rows = liveOrSnapshot.length ? liveOrSnapshot : (proposalObjRows || []);
-  if (rows.length) loadProposalDecisionTs(ctx, el);
-  const shown = rows.map(proposalRowWithDecisionTs);
-  const focusName = String((ctx.params && ctx.params.name) || '').trim();
-  if (focusName) propOpen.add(focusName);
+  const hash = globalThis.location?.hash || '';
+  const params = new URLSearchParams(hash.split('?')[1] || '');
+  const focusName = String(ctx.params?.name || '').trim();
+  const state = readProposalView(el, ctx, focusName, params, hash);
+  const shown = state.rows;
+  const back = listRoute('proposals', Object.fromEntries(new URLSearchParams(params.get('from') || '')));
   const cards = shown.map((p, i) => {
     const keys = p && typeof p === 'object' ? Object.keys(p) : [];
     const key = String((p && p.name) || '') || '#' + i;
-    const open = propOpen.has(key);
+    const open = !!focusName;
     const isFocus = !!focusName && key === focusName;
-    const known = ['title', 'summary', 'status', 'proposer', 'createdAt', 'scope', 'name'];
-    // R-ENG-9 数据零编造：空串/空白=真实缺席，不渲染标签、。
+    const known = ['title', 'summary', 'status', 'proposer', 'createdAt', 'scope', 'name', 'spec', 'content',
+      'resourceVersion', 'impact', 'priority', 'submittedAt', 'approvedAt', 'landedAt', 'acceptance', 'acceptanceCount'];
+    // R-ENG-9：空白字段不渲染标签。
     const has = (v) => v != null && String(v).trim() !== '';
     // #288 P1：列表正文不再是 `summary: … · status: …` 裸键值转储——
     // 摘要作为正文行直接可读；其余要素用中文标签出在元信息行（缺项不占位）。
@@ -1436,50 +1458,73 @@ function proposalsScreen(el, ctx) {
       .filter((x) => !x.endsWith('></span>')).join('');
     // V-14：「去审批」携带提案标识 approvals/:focus（#89 仅 submitted/pending 可点，
     // 终态/未知态由 proposalActionHtml 收口）；并附对象工作台与直达链接 prop/:name
-    const propLink = p && p.name ? 'prop/' + encodeURIComponent(String(p.name)) : '';
+    const detailParams = new URLSearchParams({ scope: p.scope || 'global' });
+    if (!focusName && params.size) detailParams.set('from', params.toString());
+    const propLink = p.name ? 'prop/' + encodeURIComponent(p.name) + '?' + detailParams : '';
+    const parts = splitFrontmatter(p.content);
+    const body = (parts.fm || !/^\s*(apiVersion|kind|metadata|spec):/.test(parts.body)) ? parts.body.trim() : '';
+    const acceptance = Array.isArray(p.acceptance) ? p.acceptance : [];
     return '<div class="mini-row" data-prop="' + esc(key) + '"' + (isFocus ? ' data-prop-focused="1" style="outline:2px solid var(--accent)"' : '') + '>' +
-      '<div class="mr-main"><div><b>' + esc(String(p.title || p.name || tr('未命名提案'))) + '</b> ' +
+      '<div class="mr-main"><div>' +
+      (propLink && !open
+        ? '<a class="lk" href="#/' + esc(propLink) + '">' + esc(p.title || p.name) + '</a>'
+        : '<b>' + esc(String(p.title || p.name || tr('未命名提案'))) + '</b>') + ' ' +
       // #288 P2：状态 chip 出人话（approved→已批准），不再与 action 区「已批准」徽章中英双写。
       chip(has(p.status) ? humanWord(String(p.status)) : tr('未声明'), 'mute') + '</div>' +
-      (summaryTxt ? '<div class="small" style="margin-top:2px">' + esc(summaryTxt) + '</div>' : '') +
+      (summaryTxt ? '<div class="small" style="margin-top:2px">' + esc(open ? p.summary : summaryTxt) + '</div>' :
+        (open ? '<div class="small faint">' + esc(tr('这份提案未提供摘要')) + '</div>' : '')) +
       '<div class="mr-sub small">' + (sub || '<span class="faint">' + esc(tr('要素字段缺席')) + '</span>') + '</div>' +
       proposalDraftHtml({ ...(p || {}), kind: (p && p.kind) || 'Proposal' },
         (ctx.store && typeof ctx.store.drafts === 'function') ? ctx.store.drafts() : []) +
       (open
-        ? '<div class="mr-sub" style="margin-top:6px;white-space:pre-wrap">' + esc(has(p.summary) ? trunc(String(p.summary), 2000) : tr('summary 缺席——详情见对象工作台')) + '</div>' +
+        ? (body ? '<div class="md-body">' + renderMarkdown(body) + '</div>' : '') +
+          (acceptance.length ? '<h2>' + esc(tr('验收标准')) + '</h2><ul>' +
+            acceptance.map((line) => '<li>' + esc(line) + '</li>').join('') + '</ul>' : '') +
           (extras ? '<div class="kv" style="margin-top:6px">' + extras + '</div>' : '') +
           proposalLandingLineHtml(p) +
           '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">' +
           (p && p.name ? chipGo(tr('对象工作台'), objRoute('Proposal', p.scope || 'global', p.name), 'mute', true) : '') +
-          (propLink ? chipGo(tr('直达链接'), propLink, 'mute', true) : '') +
-          '</div>' +
-          '<div class="small faint" style="margin-top:4px">' + esc(tr('再点一次卡片收起。')) + '</div>'
+          '</div>'
         : '') +
       '</div>' +
       proposalActionHtml(p) +
       '</div>';
   }).join('');
+  const search = '<form data-proposal-search class="row gap">' +
+    '<label>' + esc(tr('搜索提案')) + ' <input class="inp" type="search" name="q" value="' + esc(params.get('q') || '') + '"></label>' +
+    '<label>' + esc(tr('状态')) + ' <select class="inp" name="status">' +
+    '<option value="">' + esc(tr('所有状态')) + '</option>' +
+    proposalStatuses.map((status) => '<option value="' + status + '"' +
+      (status === params.get('status') ? ' selected' : '') + '>' + esc(humanWord(status)) + '</option>').join('') +
+    '</select></label> <button type="submit" class="btn btn-secondary">' + esc(tr('搜索')) + '</button></form>';
   el.innerHTML = '<div class="view-inner">' +
-    screenHead(tr('需求提案'), tr('改进建议集：谁提的、内容是什么、批没批'),
-      focusName ? chipGo(tr('全部提案'), 'proposals', 'mute', false) : '') +
-    (shown.length ? '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('提案清单')) + '</span>' +
-        chip(snapRows.length ? tr('数据源：快照') : liveOrSnapshot.length ? tr('数据源：提案现读') : tr('数据源：对象枚举'), 'mute') + '</div><div class="card-b">' + cards + '</div>'
-      : (proposalObjRows === null && !snapRows.length
-        ? emptyBox(tr('正在读取在册提案…'), tr('快照为空，正在按对象枚举兜底。'))
-        : emptyBox(tr('暂无提案'), tr('快照与对象枚举均为空（两路都查过才说没有）。')))) +
+    screenHead(focusName ? tr('提案详情') : tr('需求提案'), '',
+      focusName ? chipGo(tr('返回提案列表'), back, 'mute', false) : '') +
+    (focusName ? '' : search) +
+    (shown.length ? '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr(focusName ? '提案内容' : '提案清单')) + '</span>' +
+        (Number.isFinite(state.total) ? chip(state.total + tr(' 条提案'), 'mute') : '') + '</div><div class="card-b">' + cards + '</div></div>'
+      : state.loading ? emptyBox(tr('正在读取提案…'), '') :
+        state.error ? emptyBox(state.error, '', '<button type="button" class="btn btn-secondary" data-proposal-retry>' + esc(tr('重试')) + '</button>') :
+          emptyBox(tr('暂无匹配提案'), '')) +
+    (focusName ? '' : listPagerHtml('proposals', Object.fromEntries(params), state.page)) +
     '</div>';
-  el.querySelectorAll('[data-prop]').forEach((row) => {
-    row.addEventListener('click', (ev) => {
-      if (ev.target.closest('[data-go]')) return;
-      const key = row.dataset.prop;
-      if (propOpen.has(key)) propOpen.delete(key); else propOpen.add(key);
-      proposalsScreen(el, ctx);
-    });
+  const form = el.querySelector('[data-proposal-search]');
+  form?.querySelector('select')?.addEventListener('change', () => form.requestSubmit());
+  form?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const filters = new URLSearchParams();
+    for (const key of ['q', 'status']) {
+      const value = String(fields.get(key) || '').trim();
+      if (value) filters.set(key, value);
+    }
+    if (params.has('scope')) filters.set('scope', params.get('scope'));
+    ctx.router.go(listRoute('proposals', Object.fromEntries(filters)));
   });
-  if (focusName) {
-    const hit = el.querySelector('[data-prop-focused="1"]');
-    if (hit && hit.scrollIntoView) hit.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }
+  el.querySelector('[data-proposal-retry]')?.addEventListener('click', () => {
+    proposalViews.delete(el);
+    proposalsScreen(el, ctx);
+  });
 }
 
 /* ---------- V-11：系统详情补 tasks / drafts / runs 三区块 ---------- */

@@ -19,6 +19,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventpub"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/flowbind"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/pagination"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/permission"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
@@ -36,6 +37,7 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 	applyLog := o.applyLog
 	inbox := o.inbox
 	logApproval := d.logApproval
+	mux.HandleFunc("GET /v1/object-refs", func(w http.ResponseWriter, r *http.Request) { serveObjectCatalog(w, r, objects, sch) })
 	mux.HandleFunc("GET /v1/objects/{kind}", func(w http.ResponseWriter, r *http.Request) {
 		if objects == nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "对象存储未配置（cored 缺 --docs）"})
@@ -48,7 +50,17 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": fmt.Sprintf("scheme: kind %q not registered（读面准入=kind/docType 注册表）", kind)})
 			return
 		}
-		objs, err := listMetaOrList(objects, r.Context(), kind, scope) // G-15：清单投影只需键/rv——元数据直读优先
+		query := r.URL.Query()
+		page, err := pagination.Parse(query, "objects/"+kind)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		if page.Active && kind == "SessionLog" && query.Get("view") == "runs" {
+			serveRunSessionPage(w, r, objects, scope, page)
+			return
+		}
+		objs, total, next, more, err := objectMetaPage(r.Context(), objects, kind, scope, query.Get("q"), page)
 		if err != nil {
 			writeObjErr(w, err)
 			return
@@ -57,7 +69,9 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 		for _, o := range objs {
 			items = append(items, objRef(o))
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"count": len(items), "kind": kind, "scope": scope, "objects": items})
+		out := map[string]any{"count": total, "kind": kind, "scope": scope, "objects": items}
+		page.Add(out, items, next, more)
+		writeJSON(w, http.StatusOK, out)
 	})
 	// 单取双词形（#309）：查询形 /{kind}/{name}?scope=s 与锚词形 /{kind}/{scope}/{name}
 	// （trace/审批视图产物 chips 直出的锚=kind/scope/name 三段——此前无路由落 405 兜底，

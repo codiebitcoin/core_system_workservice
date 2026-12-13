@@ -786,7 +786,7 @@ export function itemHtml(ctx, it, idx, focused = false, selected = true) {
     // F-09 ②：待批 Proposal 行（批闸锚=Proposal/<scope>/<name>——批准/驳回=Apply
     // console:approve|console:reject 判定串通路（apiserver 落 approval_log+随行发布
     // ApprovalGranted/Rejected——ApprovalNeeded 按钮置灰死路收口）。
-    const p = Object.assign({}, it.proposal, proposalDetailCache.get(String(it.proposal && it.proposal.name || '')) || {});
+    const p = Object.assign({}, it.proposal, proposalDetailCache.get(proposalDetailKey(it.proposal)) || {});
     const anchor = 'Proposal/' + String(p.scope || 'global') + '/' + String(p.name);
     // 2026-12-03 用户实证：#/obj/Proposal/global/prop-e52-b → 404。
     // 待批 Proposal 本来**还不是对象**（批准=apply 才生效），所以「锚」不能恒渲染成对象深链。
@@ -1885,6 +1885,7 @@ let apSelectedKey = '';
  * #477：判定动作后审批徽标同源强刷（失效 30s 缓存现读 inbox）——侧栏徽标与页内计数
  * 不再「快照未刷新」劈叉。 */
 function apRerender(ctx) {
+  if (ctx?.signal?.aborted) return;
   try { invalidatePendingCounts(); void refreshPendingInbox(ctx && ctx.api); } catch { /* 无 api 环境 */ }
   const route = String((ctx && ctx.route) || '');
   if (route && route !== 'approvals' && route !== 'inbox') {
@@ -1923,15 +1924,16 @@ function probeFocusRun(ctx, focus, rawItems) {
 }
 
 /** 审批屏本体（#121 双栏：左紧凑清单 + 右判读面板；支持 approvals/:focus 定位）。
- * #210：页面升级为「Agent 辅助」——询问等待（agent ask-user 会话投影）与 Workflow 审批
+ * #210：「待处理」包含智能体提问（agent ask-user 会话投影）与工作流审批
  * 双 tab 合流；Workflow 审批面板保持既有待审/已决/收件箱三段不变。 */
 let apTab = '';       // ''=未手选（按计数挑默认 tab）；用户点 tab 后记住本次会话选择
 let apQSel = '';      // 询问等待当前选中行 key
 let apQRequested = false;
 
-/* 审批卡「审什么」注水（2026-12-04 用户实证：opt-40 卡上只有「summary 缺席」）。
- * 审批项来自事件投影，字段不全；正文在 Proposal 对象里。逐条现读后回填标题/摘要/验收/影响。 */
+/* 审批项列表以摘要呈现，右栏只补充当前选中提案的详情。 */
 const proposalDetailCache = new Map();
+const proposalDetailPending = new Map();
+const proposalDetailKey = (proposal) => JSON.stringify([proposal?.scope || 'global', proposal?.name, proposal?.resourceVersion ?? proposal?.rv]);
 
 /** frontmatter 轻解析（与提案页同口径：spec 段顶格缩进键）。 */
 function approvalFieldsOf(content) {
@@ -1958,25 +1960,27 @@ function approvalFieldsOf(content) {
   return out;
 }
 
-/** 缺字段的 Proposal 审批项 → 现读正文 → 回填缓存 → 重绘一次。 */
-function hydrateProposalDetails(ctx, el) {
-  // Node 单测里没有 document：异步注水会在测试结束后回写 DOM → unhandledRejection。
-  if (typeof document === 'undefined') return;
-  if (!ctx || !ctx.api || typeof ctx.api.object !== 'function') return;
-  const need = pendingItems(ctx).filter((it) => it && it.kind === 'proposal' && it.proposal &&
-    !proposalDetailCache.has(String(it.proposal.name || '')) &&
-    !(String(it.proposal.summary || '').trim()));
-  if (!need.length) return;
-  Promise.all(need.map((it) => {
-    const name = String(it.proposal.name || '');
-    const scope = String(it.proposal.scope || 'global');
-    return ctx.api.object('Proposal', scope, name).then((r) => {
-      if (r && r.ok && r.data) proposalDetailCache.set(name, approvalFieldsOf(r.data.content));
-    }).catch(() => {});
-  })).then(() => {
-    // 测试里 document 可能在异步窗口中被撤销——再判一次并吞掉，避免未处理拒绝。
-    if (typeof document === 'undefined' || !el || !el.isConnected) return;
-    try { approvalsScreen(el, ctx); } catch { /* 页面已卸载/测试结束 */ }
+function hydrateSelectedProposal(ctx, el, it) {
+  const p = it?.proposal;
+  if (typeof document === 'undefined' || it?.kind !== 'proposal' || !p?.name ||
+      String(p.summary || '').trim() || ctx.signal?.aborted || !(ctx.api?.proposal || ctx.api?.object)) return;
+  const key = proposalDetailKey(p);
+  const previous = proposalDetailPending.get(key);
+  if (proposalDetailCache.has(key) || (previous && !previous.signal?.aborted)) return;
+  const request = { signal: ctx.signal };
+  proposalDetailPending.set(key, request);
+  const hash = globalThis.location?.hash;
+  const load = ctx.api.proposal
+    ? ctx.api.proposal(p.name, p.scope || 'global', request)
+    : ctx.api.object('Proposal', p.scope || 'global', p.name);
+  Promise.resolve(load).then((res) => {
+    if (!res?.ok || !res.data || request.signal?.aborted) return;
+    if (proposalDetailCache.size >= 128) proposalDetailCache.delete(proposalDetailCache.keys().next().value);
+    const fields = res.data.spec || approvalFieldsOf(res.data.content);
+    proposalDetailCache.set(key, fields);
+    if (el.isConnected && globalThis.location?.hash === hash && apSelectedKey === it.key) approvalsScreen(el, ctx);
+  }).catch(() => {}).finally(() => {
+    if (proposalDetailPending.get(key) === request) proposalDetailPending.delete(key);
   });
 }
 
@@ -2003,11 +2007,9 @@ function approvalsScreen(el, ctx) {
 
   // 全局 banner：计数 + 一次性策略提示 + 定位——重复文案全页仅一处。
   const banner = '<div class="ap-banner" data-ap-banner>' +
-    '<div class="small" data-ap-count>' + esc(tr('待你处理')) + ' <b>' + items.length + '</b> ' +
-      esc(tr('件（Workflow 审批，与总览收件箱同源；侧栏徽标=同一投影，数字不同=快照未刷新）')) + '</div>' +
-    '<div class="small" data-aq-count>' + esc(tr('询问等待')) + ' <b>' + qN + '</b> ' + esc(tr('件（agent 会话里等你回答）')) + '</div>' +
-    '<div class="small faint">' + esc(tr('已决记录按时刻倒序，筛选计数与审批账全集同源')) +
-      ' · ' + esc(tr('非生产来源的草稿与判决已隔离，不作为审批依据')) + '</div>' +
+    '<div class="small" data-ap-count>' + esc(tr('待你处理')) + ' <b>' + items.length + '</b> ' + esc(tr('件审批')) + '</div>' +
+    '<div class="small" data-aq-count>' + esc(tr('智能体提问')) + ' <b>' + qN + '</b> ' + esc(tr('件')) + '</div>' +
+    '<div class="small faint">' + esc(tr('非生产来源的草稿与判决已隔离，不作为审批依据')) + '</div>' +
     // #283 只读会话：banner 一处明示（卡片按钮已替换为提示词形）。
     (sessionReadonly()
       ? '<div class="small" style="color:var(--warn)">' + esc(tr('只读会话无批准权') + '（' + (sessionWriteCap.reason || '写面拒绝') + '）——审批动作不可用，请登录或使用读写凭据。') + '</div>'
@@ -2021,13 +2023,13 @@ function approvalsScreen(el, ctx) {
       : '') +
     '</div>';
 
-  const tabs = '<div class="ap-tabs" role="tablist" aria-label="' + esc(tr('Agent 辅助分类')) + '">' +
+  const tabs = '<div class="ap-tabs" role="tablist" aria-label="' + esc(tr('待处理分类')) + '">' +
     '<button type="button" class="ap-tab' + (tab === 'questions' ? ' active' : '') + '" role="tab" data-ap-tab="questions"' +
       ' aria-selected="' + (tab === 'questions' ? 'true' : 'false') + '">' +
-      esc(tr('询问等待')) + '<span class="ap-tab-n' + (qN ? ' hot' : '') + '">' + qN + '</span></button>' +
+      esc(tr('智能体提问')) + '<span class="ap-tab-n' + (qN ? ' hot' : '') + '">' + qN + '</span></button>' +
     '<button type="button" class="ap-tab' + (tab === 'approvals' ? ' active' : '') + '" role="tab" data-ap-tab="approvals"' +
       ' aria-selected="' + (tab === 'approvals' ? 'true' : 'false') + '">' +
-      esc(tr('Workflow 审批')) + '<span class="ap-tab-n' + (items.length ? ' hot' : '') + '">' + items.length + '</span></button>' +
+      esc(tr('待我审批')) + '<span class="ap-tab-n' + (items.length ? ' hot' : '') + '">' + items.length + '</span></button>' +
     // #477：已决记录独立 tab——不再与待批混排单列滚动；徽标=审批账全集（hydrateLedger 现读回填）
     '<button type="button" class="ap-tab' + (tab === 'ledger' ? ' active' : '') + '" role="tab" data-ap-tab="ledger"' +
       ' aria-selected="' + (tab === 'ledger' ? 'true' : 'false') + '">' +
@@ -2056,10 +2058,11 @@ function approvalsScreen(el, ctx) {
     '</div>';
 
   // #477 已决 tab 面板（data-ap-ledger 槽移入本面板——待批 tab 不再混入已决行；现读仍在册）
-  const ledgerPanel = '<div data-ap-ledger style="padding-top:4px"><div class="small faint">已决记录现读中…</div></div>';
+  const ledgerPanel = '<p class="small faint">' + esc(tr('已决记录按时刻倒序')) + '</p>' +
+    '<div data-ap-ledger style="padding-top:4px"><div class="small faint">已决记录现读中…</div></div>';
 
   el.innerHTML = '<div class="view-inner">' +
-    screenHead(tr('Agent 辅助'), tr('Agent 问你的、Workflow 等你批的，都在这里处理')) +
+    screenHead(tr('待处理'), tr('回答智能体的提问，审批等待确认的事项')) +
     tabs +
     '<div class="ap-tab-panel" data-ap-panel="questions" role="tabpanel"' + (tab === 'questions' ? '' : ' hidden') + '>' +
       agentQuestionsPanelHtml(qs, qsel ? qsel.key : '') + '</div>' +
@@ -2071,6 +2074,7 @@ function approvalsScreen(el, ctx) {
 
   // 判据注水只针对当前判读对象（右栏唯一容器——不点开就能读到判决/差异）。
   hydrateApprovalDetail(ctx, selIt);
+  if (tab === 'approvals') hydrateSelectedProposal(ctx, el, selIt);
   // #379：提案项强制 diff 区注水（右栏判读对象+左栏主卡都补——多链各自 diff 可见；
   // 同类组收敛后左栏只出主卡，右栏判读对象即主卡，四链实证的「看不出区别」两面同补）。
   if (selIt && selIt.kind === 'proposal') hydrateProposalDiff(ctx, selIt, el);
@@ -2265,10 +2269,4 @@ export function bindApprovalActions(ctx, root) {
 
 export function render(el, ctx) {
   approvalsScreen(el, ctx);
-  hydrateProposalDetails(ctx, el);
-  // 审批项来自异步投影：首渲染时 pendingItems 可能还没到齐，延后一拍再补一次注水。
-  // 两个守卫（typeof document / isConnected）保证测试卸载后不会回写 DOM。
-  if (typeof document !== 'undefined') {
-    setTimeout(() => hydrateProposalDetails(ctx, el), 1200);
-  }
 }

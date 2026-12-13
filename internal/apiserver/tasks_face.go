@@ -9,6 +9,7 @@ package apiserver
 
 import (
 	"sort"
+	"strconv"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheduler"
@@ -64,25 +65,20 @@ type taskRow struct {
 // scope/name 字典序（跨 scope 枚举顺序不稳定面收敛，与 proposals 面 rv 降序同口径——
 // 任务面按现势排序更贴任务中心语义）。
 func sortTasks(rows []taskRow) {
-	rank := map[string]int{
-		scheduler.PhaseRunning: 0, scheduler.PhaseVerifying: 0,
-		scheduler.PhaseReady: 1, scheduler.PhaseQueued: 1, scheduler.PhaseBlocked: 1,
-		scheduler.PhaseDone: 2, scheduler.PhaseFailed: 2, scheduler.PhaseCanceled: 2,
-	}
-	sort.SliceStable(rows, func(i, j int) bool {
-		if rank[rows[i].Phase] != rank[rows[j].Phase] {
-			return rank[rows[i].Phase] < rank[rows[j].Phase]
-		}
-		pi, pj := rows[i].Priority, rows[j].Priority
-		order := map[string]int{"critical": 0, "high": 1, "normal": 2, "low": 3}
-		if order[pi] != order[pj] {
-			return order[pi] < order[pj]
-		}
-		if rows[i].Scope != rows[j].Scope {
-			return rows[i].Scope < rows[j].Scope
-		}
-		return rows[i].Name < rows[j].Name
-	})
+	sort.SliceStable(rows, func(i, j int) bool { return taskListKey(rows[i]) < taskListKey(rows[j]) })
+}
+
+var taskPhaseOrder = map[string]int{
+	scheduler.PhaseRunning: 0, scheduler.PhaseVerifying: 0,
+	scheduler.PhaseReady: 1, scheduler.PhaseQueued: 1, scheduler.PhaseBlocked: 1,
+	scheduler.PhaseDone: 2, scheduler.PhaseFailed: 2, scheduler.PhaseCanceled: 2,
+}
+
+var taskPriorityOrder = map[string]int{"critical": 0, "high": 1, "normal": 2, "low": 3}
+
+func taskListKey(row taskRow) string {
+	return strconv.Itoa(taskPhaseOrder[row.Phase]) + strconv.Itoa(taskPriorityOrder[row.Priority]) + "\x00" +
+		row.Scope + "\x00" + row.Name + "\x00" + row.Source
 }
 
 // taskRowOf 对象 → 瘦身行（解析失败=零值行照出——读面不放大声明形变；详情原文兜底可查）。

@@ -9,9 +9,9 @@ package runtimestore
 
 import (
 	"fmt"
-	"strconv"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -113,6 +113,7 @@ CREATE TABLE IF NOT EXISTS rt_run_records (
 CREATE TABLE IF NOT EXISTS rt_removed_runs (
 	run INTEGER PRIMARY KEY
 );
+CREATE INDEX IF NOT EXISTS rt_run_records_started_at ON rt_run_records(started_at);
 CREATE TABLE IF NOT EXISTS rt_delivery_records (
 	delivery     INTEGER PRIMARY KEY,
 	channel      TEXT NOT NULL DEFAULT '',
@@ -511,6 +512,14 @@ func (s *SQLiteStore) ListRunsQuery(q RunQuery) ([]RunRow, error) {
 	if q.Workflow != "" {
 		from += ` AND workflow = ?`
 		args = append(args, q.Workflow)
+	}
+	if !q.StartedFrom.IsZero() {
+		from += ` AND (started_at >= ? OR started_at = '')`
+		args = append(args, q.StartedFrom.UTC().Format(runQuerySecond))
+	}
+	if !q.StartedTo.IsZero() {
+		from += ` AND started_at < ?`
+		args = append(args, q.StartedTo.UTC().Add(time.Second).Format(runQuerySecond))
 	}
 	if q.Run > 0 { // #338 按号下推（详情按号现读不再全库窗口前端自滤）
 		from += ` AND run = ?`

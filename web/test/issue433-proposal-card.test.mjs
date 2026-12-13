@@ -124,28 +124,59 @@ test('#468：快照暂未到达时以提案 API 的记录渲染清单', async ()
   assert.match(el.innerHTML, /未落地/);
 });
 
-test('#468：对象枚举先完成时不会遮住正式提案 API 的落地链接', async () => {
+test('提案列表等分页摘要返回，期间不枚举对象或逐条读取正文', async () => {
   const el = {
     innerHTML: '', isConnected: true,
     querySelectorAll: () => [], querySelector: () => null,
   };
   let respond;
+  const calls = [];
   const live = new Promise((resolve) => { respond = resolve; });
   render(el, {
     route: 'proposals', store: { proposals: () => [] },
     api: {
-      request: async () => ({ ok: true, data: { objects: [{ name: 'linked-proposal' }] } }),
-      object: async () => ({ ok: true, data: { content: 'spec:\n  status: approved' } }),
-      proposals: () => live,
+      request: async () => { calls.push('request'); },
+      object: async () => { calls.push('object'); },
+      proposalsPage: () => { calls.push('proposals'); return live; },
     },
   });
   await new Promise((resolve) => setImmediate(resolve));
-  assert.match(el.innerHTML, /linked-proposal/);
-  respond({ ok: true, data: { proposals: [{
+  assert.match(el.innerHTML, /正在读取提案/);
+  assert.deepEqual(calls, ['proposals']);
+  respond({ ok: true, data: { items: [{
     name: 'linked-proposal', status: 'approved',
     landing: { ref: 'DocumentDiff/global/linked-output' },
   }] } });
   await new Promise((resolve) => setImmediate(resolve));
   assert.match(el.innerHTML, /data-go="obj\/DocumentDiff\/global\/linked-output"/);
   assert.doesNotMatch(el.innerHTML, /未落地/);
+  assert.deepEqual(calls, ['proposals']);
+});
+
+test('提案详情深链仅读单条，恢复验收项和三段时间', async () => {
+  const el = {
+    innerHTML: '', isConnected: true,
+    querySelectorAll: () => [], querySelector: () => null,
+  };
+  const calls = [];
+  render(el, {
+    route: 'prop', params: { name: 'direct' }, store: { proposals: () => [] },
+    api: {
+      proposalsPage: () => { calls.push('list'); },
+      proposal: async (name) => {
+        calls.push(name);
+        return { ok: true, data: {
+          name, title: '详情标题', submittedAt: '2026-12-10T10:00:00Z',
+          approvedAt: '2026-12-10T11:00:00Z', landedAt: '2026-12-10T12:00:00Z',
+          spec: { acceptance: ['直接读取'] },
+        } };
+      },
+    },
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(calls, ['direct']);
+  assert.match(el.innerHTML, /详情标题/);
+  assert.match(el.innerHTML, /直接读取/);
+  assert.match(el.innerHTML, /返回提案列表/);
+  assert.equal((el.innerHTML.match(/<time title=/g) || []).length, 3);
 });

@@ -99,7 +99,7 @@ test('#156 交互接线源码锚：scope 切换/即时搜索/左 kind/二层 ser
   const src = readFileSync(new URL('../src/screens/objects.js', import.meta.url), 'utf8');
   assert.match(src, /\['scope', 'tag'\]\.forEach/, '一层 scope 下拉切换即刷新');
   assert.match(src, /data-objs-q/, '右侧搜索框接线');
-  assert.match(src, /setTimeout\(\(\) => read\(\{ focusQ: true, caret \}\), 140\)/, '搜索防抖 + 光标归还');
+  assert.match(src, /setTimeout\(\(\) => \{ if \(q\.isConnected\) read\(\{ focusQ: true, caret \}\); \}, 140\)/, '搜索防抖 + 光标归还');
   assert.match(src, /data-objs-kind/, '左栏 kind 点击过滤');
   assert.match(src, /data-objs-service/, '二层 service tab 点击过滤');
   assert.match(src, /service: objlistServiceOf\(o, content\)/, '清单 service 索引与 ownerRefs 投影同源');

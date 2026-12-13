@@ -10,11 +10,13 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/hostmetrics"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/metricsinfo"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/pagination"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 )
 
@@ -231,8 +233,22 @@ func registerReadRoutes(d *deps, mux *http.ServeMux) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
 			return
 		}
-		phaseFilter, scopeQ := r.URL.Query().Get("phase"), r.URL.Query().Get("scope")
-		objs, err := objects.List(r.Context(), taskKind, scopeQ)
+		query := r.URL.Query()
+		page, err := pagination.Parse(query, "tasks")
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		phaseFilter, scopeQ, sourceFilter := query.Get("phase"), query.Get("scope"), query.Get("source")
+		search := strings.TrimSpace(query.Get("q"))
+		matches := func(row taskRow) bool {
+			return (phaseFilter == "" || row.Phase == phaseFilter) && (sourceFilter == "" || row.Source == sourceFilter) &&
+				(scopeQ == "" || row.Scope == scopeQ) && pagination.Matches(search, row.Name, row.Scope, row.Title, row.Spec.Summary, row.Agent)
+		}
+		var objs []*repository.Object
+		if sourceFilter == "" || sourceFilter == taskSourceTask {
+			objs, err = objects.List(r.Context(), taskKind, scopeQ)
+		}
 		if err != nil {
 			writeObjErr(w, err)
 			return
@@ -243,23 +259,29 @@ func registerReadRoutes(d *deps, mux *http.ServeMux) {
 			if row.Source == "" {
 				row.Source = taskSourceTask // 既有源 chip 显式化（#184 聚合扩源代际词形）
 			}
-			if phaseFilter != "" && row.Phase != phaseFilter {
+			if !matches(row) {
 				continue // phase 过滤
 			}
 			rows = append(rows, row)
 		}
 		// #184 聚合扩源：runs 非终态投影同面聚合（任务中心不再看不见正在跑的活——
 		// source=run|approval chip + run/workflowRef 深链；零写路径读侧投影）。
-		if d.runs != nil {
+		if d.runs != nil && sourceFilter != taskSourceTask {
 			for _, row := range runTaskRows(d.runs.State()) {
-				if phaseFilter != "" && row.Phase != phaseFilter {
+				if !matches(row) {
 					continue
 				}
 				rows = append(rows, row)
 			}
 		}
-		sortTasks(rows)
-		writeJSON(w, http.StatusOK, map[string]any{"count": len(rows), "tasks": rows})
+		if !page.Active {
+			sortTasks(rows)
+		}
+		out := map[string]any{"count": len(rows)}
+		rows, next, more := pagination.Slice(rows, page, taskListKey)
+		out["tasks"] = rows
+		page.Add(out, rows, next, more)
+		writeJSON(w, http.StatusOK, out)
 	})
 	mux.HandleFunc("GET /v1/tasks/{scope}/{name}", func(w http.ResponseWriter, r *http.Request) {
 		if objects == nil {
@@ -278,84 +300,7 @@ func registerReadRoutes(d *deps, mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, taskDetail(o))
 	})
-	// 需求提案读面（v0.51 能力 B——cored-bridge.md §2 `GET /v1/proposals`；concepts/proposal.md）：
-	// 数据源=文档库 Proposal 对象（零缓存现读）；列表=瘦身投影（?status= 闭合集过滤+?scope=
-	// 枚举收窄，rv 降序确定性投影）；详情=全 spec 投影+content 原文（scope 缺省=global 优先→其余
-	// 首个）。只读 GET 恒开（objects 缺席=503；kind 未注册=404——scheme 闸门语义）；旧构建（路由
-	// 未注册）经兜底 handler 405=代际判别器。写路径零新端点（Proposal 走 apply 管线——proposal.md 规则 1）。
-	mux.HandleFunc("GET /v1/proposals", func(w http.ResponseWriter, r *http.Request) {
-		if objects == nil {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "对象存储未配置（cored 缺 --docs）"})
-			return
-		}
-		if _, err := sch.Lookup(proposalKind); err != nil {
-			writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
-			return
-		}
-		query := r.URL.Query()
-		statusFilter, scopeQ := query.Get("status"), query.Get("scope")
-		objs, err := objects.List(r.Context(), proposalKind, scopeQ)
-		if err != nil {
-			writeObjErr(w, err)
-			return
-		}
-		rows := make([]proposalRow, 0, len(objs))
-		for _, o := range objs {
-			row := proposalRowOf(o.Name, o.Scope, o.ResourceVersion, o.Content)
-			if statusFilter != "" && row.Status != statusFilter {
-				continue // 状态过滤
-			}
-			if query.Get("history") == "true" {
-				proposalHistory(r.Context(), objects, &row)
-			}
-			rows = append(rows, row)
-		}
-		sortProposals(rows)
-		writeJSON(w, http.StatusOK, map[string]any{"count": len(rows), "proposals": rows})
-	})
-	mux.HandleFunc("GET /v1/proposals/{name}", func(w http.ResponseWriter, r *http.Request) {
-		if objects == nil {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "对象存储未配置（cored 缺 --docs）"})
-			return
-		}
-		name, scopeQ := r.PathValue("name"), r.URL.Query().Get("scope")
-		if _, err := sch.Lookup(proposalKind); err != nil {
-			writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
-			return
-		}
-		if scopeQ != "" { // 键全给定=直取（404 语义与 objects 面同口径）
-			o, err := objects.Get(r.Context(), proposalKind, scopeQ, name)
-			if err != nil {
-				writeObjErr(w, err)
-				return
-			}
-			writeJSON(w, http.StatusOK, proposalDetail(o))
-			return
-		}
-		objs, err := objects.List(r.Context(), proposalKind, "")
-		if err != nil {
-			writeObjErr(w, err)
-			return
-		}
-		var pick *repository.Object
-		for _, o := range objs {
-			if o.Name != name {
-				continue
-			}
-			if o.Scope == "global" {
-				pick = o
-				break // global 同名优先（确定性投影）
-			}
-			if pick == nil {
-				pick = o
-			}
-		}
-		if pick == nil {
-			writeJSON(w, http.StatusNotFound, map[string]any{"error": "proposal 未在册（对象键=(kind,scope,name)）"})
-			return
-		}
-		writeJSON(w, http.StatusOK, proposalDetail(pick))
-	})
+	registerProposalRoutes(d, mux)
 	// 设计文档面（v0.52 能力 A——console 屏幕 6 直接编辑设计文档 md → Apply → git commit）：
 	// 读/史/草稿/apply 路由注册（handler 体见 design_docs.go）。面未装配=503；写面随
 	// --allow-apply；白名单外 403 / lint 未过 400 携违规 / 基线 sha 不符 409——任务书判据三件。

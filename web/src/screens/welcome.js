@@ -574,8 +574,9 @@ function dashLayout(ctx, opts) {
     '<div class="dash-grid dash-grid-prio">' +
       '<div class="dash-zone">' + zoneHead(tr('正在跑的 Workflows'), 'workflows') +
       runningWorkflowsHtml(ctx, scope) + '</div>' +
-      '<div class="dash-zone" data-wf-metrics-box><div class="card" data-wf-metrics-card><div class="card-b small faint">' +
-        esc(tr('运行指标按 Workflow 日汇总现读中…')) + '</div></div></div>' +
+      '<div class="dash-zone" data-wf-metrics-box>' + zoneHead(tr('运行指标'), 'metrics/workflows') +
+        '<div class="card" data-wf-metrics-card><div class="card-b">' +
+        chipGo(tr('查看工作流耗时与用量'), 'metrics/workflows', 'acc', false) + '</div></div></div>' +
     '</div>' +
     '<div class="dash-zone">' + zoneHead(tr('核心 Agent'), 'tree') + agentsHtml(ctx, opts.coreAgents) + '</div>' +
     (opts.foot || '') +
@@ -604,7 +605,6 @@ export function render(el, ctx) {
     bindApprovalGates(el, ctx);
     hydrateAgentLive(el, ctx);
     refreshActionCounts(el, ctx);
-    hydrateWorkflowMetrics(el, ctx);
   });
 }
 
@@ -624,7 +624,6 @@ export function renderService(el, ctx) {
   bindApprovalGates(el, ctx);
   hydrateAgentLive(el, ctx);
   refreshActionCounts(el, ctx);
-  hydrateWorkflowMetrics(el, ctx);
   // ServiceDesc 正文现读（缓存命中=零请求；rv 缓存语义与对象工作台同源）。
   (async () => {
     const note = el.querySelector('[data-sd-note]');

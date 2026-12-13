@@ -157,6 +157,7 @@ type PlanSessionView struct {
 // +声明迁移表；2026-11-27 扩展富节点、多入口 entryPoints、agent/auto 审批、postActions 解释器声明；
 // 2026-11-27 service session 裁决再扩 Nodes 节点投影——新载荷键=代际判别器）。
 type SpecView struct {
+	Scope        string
 	Phases       []string         // 声明相位序列投影（spec.phases 原样顺序保留；空=未声明）
 	Transitions  []TransitionRow  // 声明迁移表投影（spec.transitions 原样顺序保留；空=未声明）
 	ApprovalMode string           // 审批策略投影（spec.approval.mode=auto|agent 时闸锚自动通过；空=human 缺省）
@@ -194,6 +195,9 @@ func (f SpecFunc) ResolveSpec(name string) SpecView { return f(name) }
 
 // docsSpecDecl 文档原文的对象 spec 声明形态（支持标量相位名或富节点声明 {name, phase, entryEvents, ...}）。
 type docsSpecDecl struct {
+	Metadata struct {
+		Scope string `yaml:"scope"`
+	} `yaml:"metadata"`
 	Spec struct {
 		Phases      []yaml.Node `yaml:"phases"`
 		EntryPoints []struct {
@@ -411,7 +415,7 @@ func (d DocsSpecs) ResolveSpec(name string) SpecView {
 	if err := yaml.Unmarshal(raw, &doc); err != nil {
 		return SpecView{} // 损坏文档不投影（防御性——scheme 校验是写路径权威闸门）
 	}
-	var view SpecView
+	view := SpecView{Scope: strings.TrimSpace(doc.Metadata.Scope)}
 	switch doc.Spec.Approval.Mode {
 	case "auto", "agent":
 		view.ApprovalMode = doc.Spec.Approval.Mode

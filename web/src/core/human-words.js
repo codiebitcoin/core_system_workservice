@@ -25,10 +25,10 @@ const EVENTS = {
 const PHASES = {
   AwaitingApproval: '等你批准', Suspended: '已挂起', Executing: '执行中', Feedback: '回读反馈',
   Converged: '已完成', Failed: '失败', Running: '运行中', Pending: '等待中', Unknown: '状态未知',
-  completed: '已完成', running: '运行中', failed: '失败', canceled: '已取消',
-  suspended: '已挂起', active: '运行中', idle: '空闲', ok: '正常', error: '失败',
-  submitted: '已提交', approved: '已批准', rejected: '已驳回',
-  bound: '已绑定', unbound: '未绑定',
+  completed: '已完成', converged: '已完成', running: '运行中', failed: '失败', canceled: '已取消', cancelled: '已取消',
+  suspended: '已挂起', triggered: '已触发', active: '运行中', idle: '空闲', ok: '正常', error: '失败',
+  draft: '草稿', submitted: '已提交', approved: '已批准', rejected: '已驳回', landed: '已落地',
+  bound: '已绑定', partial: '部分绑定', unbound: '未绑定',
   /* #292：session 消息正文机读枚举（大写下划线词形）——实证词先入表，未登记=原样回退（零编造）。 */
   DISPATCH_PACKAGE_READY: '分发包已就绪', BLOCKED_BY_EXECUTION_ACCESS: '被执行权限阻塞',
 };

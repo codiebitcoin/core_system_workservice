@@ -102,9 +102,9 @@ func (c *snapshotCache) snapshotNow() (map[string]any, time.Time, bool) {
 //   - 快照缺席（仅冷启动）→ 内联重采（goroutine+select ≤100ms；快面毫秒级完成=出全量，
 //     与旧实现「现读」语义等价；face 被引擎锁占住 → 预算内离场，出冷启动诚实缺面词形）。
 //     单飞闸：内联重采同时至多一只——阻塞 face 上多端首屏请求堆积时 goroutine 不发散。
-func (c *snapshotCache) serveSnapshotFace(w http.ResponseWriter, d *deps) {
+func (c *snapshotCache) serveSnapshotFace(w http.ResponseWriter, d *deps, selected snapshotSelection) {
 	if snap, at, have := c.snapshotNow(); have {
-		out := clonePayloadTop(snap)
+		out := clonePayloadTop(selected.project(snap))
 		out["cachedAt"] = at.UTC().Format(time.RFC3339Nano)
 		out["stale"] = false
 		writeJSON(w, http.StatusOK, out)
@@ -121,7 +121,7 @@ func (c *snapshotCache) serveSnapshotFace(w http.ResponseWriter, d *deps) {
 			c.mu.Lock()
 			c.snapshot, c.at = r.payload, now
 			c.mu.Unlock()
-			out := clonePayloadTop(r.payload)
+			out := clonePayloadTop(selected.project(r.payload))
 			out["cachedAt"] = now.UTC().Format(time.RFC3339Nano)
 			out["stale"] = false
 			writeJSON(w, http.StatusOK, out)

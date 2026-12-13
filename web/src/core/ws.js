@@ -28,6 +28,7 @@ export function connectStream(opts = {}) {
     onState,
     pollMs = 30000,
     maxFail = 5,
+    snapshotQuery = '',
   } = opts;
   const B = String(base || '').replace(/\/+$/, '');
   let ws = null;
@@ -52,7 +53,7 @@ export function connectStream(opts = {}) {
   /* ---------- 降级轮询（WS 不可用的兜底数据面） ---------- */
   function pollOnce() {
     if (closed || hidden()) return; // 页面隐藏=暂停轮询
-    fetch(B + '/v1/snapshot', { credentials: 'same-origin' })
+    fetch(B + '/v1/snapshot' + (snapshotQuery ? '?' + snapshotQuery : ''), { credentials: 'same-origin' })
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
         if (!j || closed) return;
@@ -90,6 +91,7 @@ export function connectStream(opts = {}) {
       setState('connected');
     };
     sock.onmessage = (ev) => {
+      if (closed || ws !== sock) return;
       let msg = null;
       try { msg = JSON.parse(String(ev.data)); } catch { return; }
       if (!msg || !msg.type) return;

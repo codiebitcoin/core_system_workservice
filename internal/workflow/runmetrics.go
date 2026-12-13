@@ -37,6 +37,44 @@ type TokenMetrics struct {
 	TotalTokens      int64             `json:"totalTokens"`
 	Nodes            []TokenNodeMetric `json:"nodes,omitempty"`
 	MissingCalls     int               `json:"missingCalls,omitempty"` // 有快照无 usage 的次数（缺口可见）
+	RetentionLimited bool              `json:"retentionLimited,omitempty"`
+}
+
+// MetricCallRow is the numeric view of one retained model call.
+type MetricCallRow struct {
+	Node     string    `json:"node"`
+	Phase    string    `json:"phase,omitempty"`
+	Op       string    `json:"op,omitempty"`
+	At       string    `json:"at,omitempty"`
+	Model    string    `json:"model,omitempty"`
+	Provider string    `json:"provider,omitempty"`
+	Ordinal  int       `json:"ordinal"`
+	Usage    *LLMUsage `json:"usage"`
+}
+
+func MetricCallRows(r RunRecord) []MetricCallRow {
+	rows := make([]MetricCallRow, 0, len(r.LLMSnapshots))
+	counts := map[[2]string]int{}
+	for _, snapshot := range r.LLMSnapshots {
+		usage, recorded := usageFromSnapshot(snapshot)
+		if !recorded && snapshot.Kind == "service-context" {
+			continue // Context assembly has no call receipt.
+		}
+		key := [2]string{snapshot.Node, snapshot.Op}
+		counts[key]++
+		row := MetricCallRow{
+			Node: snapshot.Node, Phase: snapshot.Phase, Op: snapshot.Op, At: snapshot.At,
+			Model: snapshot.Model, Provider: snapshot.Provider, Ordinal: counts[key],
+		}
+		if recorded {
+			row.Usage = &usage
+			if usage.Model != "" {
+				row.Model = usage.Model
+			}
+		}
+		rows = append(rows, row)
+	}
+	return rows
 }
 
 // PhaseDuration 族2：相位停留（history.from 计退出前停留，同名累计）。
@@ -55,17 +93,22 @@ type StationDuration struct {
 
 // DurationMetrics 族2：分层耗时。
 type DurationMetrics struct {
-	TotalMS    int64             `json:"totalMs,omitempty"`
-	Phases     []PhaseDuration   `json:"phases,omitempty"`
-	Stations   []StationDuration `json:"stations,omitempty"`
-	Retries    int               `json:"retries,omitempty"`    // service/inner/ops retry 行数
-	RetryMS    int64             `json:"retryMs,omitempty"`    // 重试行到下一迁移的间隔合计
-	SlowChains []string          `json:"slowChains,omitempty"` // 超 budget 相位词形
+	TotalMS     int64             `json:"totalMs,omitempty"`
+	ElapsedMS   *int64            `json:"elapsedMs"`
+	StartedAt   string            `json:"startedAt,omitempty"`
+	StartSource string            `json:"startSource,omitempty"`
+	EndedAt     string            `json:"endedAt,omitempty"`
+	EndSource   string            `json:"endSource,omitempty"`
+	Phases      []PhaseDuration   `json:"phases,omitempty"`
+	Stations    []StationDuration `json:"stations,omitempty"`
+	Retries     int               `json:"retries,omitempty"`    // service/inner/ops retry 行数
+	RetryMS     int64             `json:"retryMs,omitempty"`    // 重试行到下一迁移的间隔合计
+	SlowChains  []string          `json:"slowChains,omitempty"` // 超 budget 相位词形
 }
 
 // ContextMetrics 族3：预制上下文大小聚合。
 type ContextMetrics struct {
-	Packs       int                `json:"packs,omitempty"`       // 带大小采样的快照数
+	Packs       int                `json:"packs,omitempty"` // 带大小采样的快照数
 	TotalBytes  int                `json:"totalBytes,omitempty"`
 	EstTokens   int                `json:"estTokens,omitempty"`
 	OverBudget  int                `json:"overBudget,omitempty"`  // >sessionBackground.maxChars 次数
@@ -76,25 +119,25 @@ type ContextMetrics struct {
 
 // RelevanceMetrics 族4：相关性分布与复用率。
 type RelevanceMetrics struct {
-	Injected    int            `json:"injected,omitempty"`    // 注入块数（带分值）
-	Low         int            `json:"low,omitempty"`         // <50 分块数
-	LowShare    float64        `json:"lowShare,omitempty"`    // 低相关注入占比 0–1
-	Mean        float64        `json:"mean,omitempty"`
-	Buckets     map[string]int `json:"buckets,omitempty"`     // 20 分一档分布
-	RefsInjected int           `json:"refsInjected,omitempty"` // 注入的文档 ref 数（去重）
-	RefsReused   int           `json:"refsReused,omitempty"`   // 被产物实际引用的 ref 数
-	ReuseRate    float64        `json:"reuseRate,omitempty"`   // 0–1
-	Missing      int            `json:"missing,omitempty"`     // 无相关性采样的快照数
+	Injected     int            `json:"injected,omitempty"` // 注入块数（带分值）
+	Low          int            `json:"low,omitempty"`      // <50 分块数
+	LowShare     float64        `json:"lowShare,omitempty"` // 低相关注入占比 0–1
+	Mean         float64        `json:"mean,omitempty"`
+	Buckets      map[string]int `json:"buckets,omitempty"`      // 20 分一档分布
+	RefsInjected int            `json:"refsInjected,omitempty"` // 注入的文档 ref 数（去重）
+	RefsReused   int            `json:"refsReused,omitempty"`   // 被产物实际引用的 ref 数
+	ReuseRate    float64        `json:"reuseRate,omitempty"`    // 0–1
+	Missing      int            `json:"missing,omitempty"`      // 无相关性采样的快照数
 }
 
 // RunMetrics run 维度四族量（一行=一个 run；随 run upsert 写穿透 metrics 侧车）。
 type RunMetrics struct {
-	Tokens    TokenMetrics    `json:"tokens"`
-	Duration  DurationMetrics `json:"duration"`
-	Context   ContextMetrics  `json:"context"`
+	Tokens    TokenMetrics     `json:"tokens"`
+	Duration  DurationMetrics  `json:"duration"`
+	Context   ContextMetrics   `json:"context"`
 	Relevance RelevanceMetrics `json:"relevance"`
-	Gaps      []string        `json:"gaps,omitempty"`      // 采集失败显式缺口词形
-	UpdatedAt string          `json:"updatedAt,omitempty"` // 投影时刻（纯读投影=查询时刻）
+	Gaps      []string         `json:"gaps,omitempty"`      // 采集失败显式缺口词形
+	UpdatedAt string           `json:"updatedAt,omitempty"` // 投影时刻（纯读投影=查询时刻）
 }
 
 // usageFromSnapshot 兼容两代词形：优先 #354 usage 结构，退 #282 tokens 映射。
@@ -119,17 +162,17 @@ func usageFromSnapshot(s LLMSnapshot) (LLMUsage, bool) {
 		return 0
 	}
 	u := LLMUsage{
-		PromptTokens: num("promptTokens", "prompt_tokens", "inputTokens"),
+		PromptTokens:     num("promptTokens", "prompt_tokens", "inputTokens"),
 		CompletionTokens: num("completionTokens", "completion_tokens", "outputTokens"),
-		TotalTokens: num("totalTokens", "total_tokens"),
-		CacheReadTokens: num("cacheReadTokens", "cache_read_tokens"),
+		TotalTokens:      num("totalTokens", "total_tokens"),
+		CacheReadTokens:  num("cacheReadTokens", "cache_read_tokens"),
 		CacheWriteTokens: num("cacheWriteTokens", "cache_write_tokens"),
-		Model: s.Model, Tier: s.Tier(), Source: "legacy-tokens",
+		Model:            s.Model, Tier: s.Tier(), Source: "legacy-tokens",
 	}
 	if u.TotalTokens == 0 {
 		u.TotalTokens = u.PromptTokens + u.CompletionTokens
 	}
-	if u.PromptTokens == 0 && u.CompletionTokens == 0 && u.CacheReadTokens == 0 && u.CacheWriteTokens == 0 {
+	if u.PromptTokens == 0 && u.CompletionTokens == 0 && u.TotalTokens == 0 && u.CacheReadTokens == 0 && u.CacheWriteTokens == 0 {
 		return LLMUsage{}, false
 	}
 	return u, true
@@ -147,6 +190,7 @@ func (s LLMSnapshot) Tier() string {
 func BuildRunMetrics(r RunRecord, now time.Time) RunMetrics {
 	m := RunMetrics{UpdatedAt: now.UTC().Format(time.RFC3339Nano)}
 	m.Tokens.Nodes = []TokenNodeMetric{}
+	m.Tokens.RetentionLimited = len(r.LLMSnapshots) >= LLMSnapshotCap
 	m.Duration.Phases = []PhaseDuration{}
 	m.Duration.Stations = []StationDuration{}
 	m.Context.Blocks = []ContextBlockSize{}
@@ -178,7 +222,7 @@ func BuildRunMetrics(r RunRecord, now time.Time) RunMetrics {
 			row.PromptTokens += u.PromptTokens
 			row.CompletionTokens += u.CompletionTokens
 			row.TotalTokens += u.TotalTokens
-		} else {
+		} else if s.Kind != "service-context" {
 			m.Tokens.MissingCalls++
 		}
 		if cs := s.ContextSize; cs != nil {
@@ -273,18 +317,19 @@ func BuildRunMetrics(r RunRecord, now time.Time) RunMetrics {
 		}
 		rows = append(rows, timedRow{h, t})
 	}
+	started, startSource := EffectiveStartedAt(r)
+	r.StartedAt = started
+	m.Duration.StartedAt, m.Duration.StartSource = stampNano(started), startSource
+	asOf := now
+	if IsTerminalRunStatus(r.Status) {
+		asOf, m.Duration.EndSource = metricEndedAt(r)
+		m.Duration.EndedAt = stampNano(asOf)
+	}
+	if !started.IsZero() && !asOf.IsZero() && !asOf.Before(started) {
+		m.Duration.TotalMS = asOf.Sub(started).Milliseconds()
+		m.Duration.ElapsedMS = &m.Duration.TotalMS
+	}
 	if len(rows) > 0 {
-		last := rows[len(rows)-1].at
-		if r.StartedAt.IsZero() {
-			r.StartedAt = rows[0].at // 起始时刻缺席退化到首迁移（与 #246 读面同源）
-		}
-		asOf := last
-		if !isTerminalRun(r.Status) {
-			asOf = now
-		}
-		if !asOf.Before(r.StartedAt) {
-			m.Duration.TotalMS = asOf.Sub(r.StartedAt).Milliseconds()
-		}
 		// 领单等待：startedAt → 首迁移（含受理到首步）。
 		if !r.StartedAt.IsZero() && rows[0].at.After(r.StartedAt) {
 			addStation(&m.Duration, "领单等待", rows[0].at.Sub(r.StartedAt))
@@ -320,6 +365,9 @@ func BuildRunMetrics(r RunRecord, now time.Time) RunMetrics {
 		phaseOrder := []string{}
 		prev := r.StartedAt
 		for _, tr := range rows {
+			if !asOf.IsZero() && tr.at.After(asOf) {
+				continue
+			}
 			if !prev.IsZero() && tr.at.After(prev) {
 				ph := tr.row.From
 				if ph == "" {
@@ -359,19 +407,43 @@ func BuildRunMetrics(r RunRecord, now time.Time) RunMetrics {
 			m.Gaps = append(m.Gaps, "部分注入块无相关度分值——相关性缺样")
 		}
 	}
+	if m.Tokens.RetentionLimited {
+		m.Gaps = append(m.Gaps, "模型调用快照已达保留上限，Token 仅含留存记录")
+	}
 	if len(r.History) == 0 {
 		m.Gaps = append(m.Gaps, "无迁移轨迹——分段耗时无记录")
 	}
 	return m
 }
 
-// isTerminalRun 终态词形（与 apiserver.terminalRunStatus 同词表；本包不反向依赖读面）。
-func isTerminalRun(st string) bool {
-	switch st {
-	case RunFailed, RunConverged, "done", "ok", "success", "canceled":
-		return true
+// metricEndedAt prefers a terminal event over later delivery or notification notes.
+// Legacy records can supply a last phase transition without a terminal event.
+func metricEndedAt(r RunRecord) (time.Time, string) {
+	var lastTransition time.Time
+	for i := len(r.History) - 1; i >= 0; i-- {
+		h := r.History[i]
+		at, err := time.Parse(time.RFC3339Nano, h.At)
+		if err != nil || at.IsZero() {
+			continue
+		}
+		edge := strings.ToLower(h.On)
+		switch edge {
+		case "converged", "failed", "canceled", "cancelled", "run-terminated", "approvalrejected",
+			"delivery-gap", "zero-commit-gap", "trigger-timeout", "service-timeout", "approval-timeout",
+			"inner-timeout", "ops-timeout", "agent-cli-timeout", "agentcli-timeout", "phase-failed":
+			return at, "terminal"
+		}
+		if h.To == string(Failed) || h.To == "InSync" {
+			return at, "terminal"
+		}
+		if lastTransition.IsZero() && h.From != "" && h.To != "" && h.From != h.To {
+			lastTransition = at
+		}
 	}
-	return false
+	if !lastTransition.IsZero() {
+		return lastTransition, "transition"
+	}
+	return time.Time{}, ""
 }
 
 func addStation(m *DurationMetrics, name string, d time.Duration) {

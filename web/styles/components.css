@@ -687,7 +687,7 @@
   max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: var(--fs-small); font-weight: 600; color: var(--text);
 }
-.cc-app .topbar-logout { font-size: 14px; line-height: 1; }
+.cc-app .topbar-logout { font-size: 14px; line-height: 1; white-space: nowrap; flex-shrink: 0; }
 .cc-app .login-wrap { display: flex; justify-content: center; padding: 40px 16px; }
 .cc-app .login-card { width: min(460px, 100%); padding: 22px; }
 .cc-app .login-brand { display: flex; align-items: center; gap: 10px; }

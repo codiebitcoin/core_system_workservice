@@ -1,0 +1,236 @@
+package apiserver
+
+import (
+	"bytes"
+	"context"
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/pagination"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
+	"gopkg.in/yaml.v3"
+)
+
+func objectMetaKey(o *repository.Object) string { return o.Scope + "\x00" + o.Name }
+
+func objectMetaPage(ctx context.Context, source ObjectSource, kind, scope, search string, page pagination.Options) ([]*repository.Object, int, string, bool, error) {
+	if paged, ok := source.(interface {
+		ListMetaPage(context.Context, string, string, string, string, string, int) ([]*repository.Object, int, error)
+	}); page.Active && ok {
+		afterScope, afterName, _ := strings.Cut(page.After, "\x00")
+		rows, total, err := paged.ListMetaPage(ctx, kind, scope, search, afterScope, afterName, page.Limit+1)
+		if err != nil {
+			return nil, 0, "", false, err
+		}
+		rows, next, more := pagination.Finish(rows[:min(len(rows), page.Limit)], page, len(rows) > page.Limit, objectMetaKey)
+		return rows, total, next, more, nil
+	}
+	rows, err := listMetaOrList(source, ctx, kind, scope)
+	if err != nil {
+		return nil, 0, "", false, err
+	}
+	filtered := make([]*repository.Object, 0, len(rows))
+	for _, o := range rows {
+		if pagination.Matches(search, o.Name, o.Scope, o.Kind) {
+			filtered = append(filtered, o)
+		}
+	}
+	rows, next, more := pagination.Slice(filtered, page, objectMetaKey)
+	return rows, len(filtered), next, more, nil
+}
+
+type objectCatalogRow struct {
+	Kind     string   `json:"kind"`
+	Scope    string   `json:"scope"`
+	Name     string   `json:"name"`
+	Revision int64    `json:"resourceVersion"`
+	Category string   `json:"category"`
+	Service  string   `json:"service"`
+	Tags     []string `json:"tags,omitempty"`
+}
+
+func objectCatalogKey(o objectCatalogRow) string { return o.Kind + "\x00" + o.Scope + "\x00" + o.Name }
+
+func serveObjectCatalog(w http.ResponseWriter, r *http.Request, objects ObjectSource, sch *scheme.Scheme) {
+	if objects == nil || sch == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "对象存储未配置"})
+		return
+	}
+	q := r.URL.Query()
+	if !q.Has("limit") && !q.Has("cursor") {
+		q.Set("limit", "20")
+	}
+	page, err := pagination.Parse(q, "object-catalog")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	categories := []string{"design"}
+	if q.Has("category") {
+		categories = strings.Split(q.Get("category"), ",")
+	}
+	runtime := map[string]bool{}
+	kinds := map[string]bool{}
+	for _, typ := range sch.ListDocTypes() {
+		runtime[typ.Name] = typ.IsRuntimeDoc() || typ.Category == "audit"
+		kinds[typ.Name] = true
+	}
+	for _, kind := range sch.ListKinds() {
+		kinds[kind.Name] = true
+	}
+	scope, kind, service, tag, search := q.Get("scope"), q.Get("kind"), q.Get("service"), q.Get("tag"), strings.TrimSpace(q.Get("q"))
+	docs := q.Get("view") == "docs"
+	rows := []objectCatalogRow{}
+	kindCounts := map[string]int{}
+	serviceCounts := map[string]int{}
+	scopes := map[string]bool{}
+	var registered int
+	for name := range kinds {
+		if name == "SessionLog" {
+			continue // 原始对话归会话页。
+		}
+		category := "design"
+		if runtime[name] {
+			category = "runtime"
+		}
+		refs, err := listMetaOrList(objects, r.Context(), name, "")
+		if err != nil {
+			writeObjErr(w, err)
+			return
+		}
+		registered += len(refs)
+		for _, ref := range refs {
+			scopes[ref.Scope] = true
+		}
+		if !slices.Contains(categories, category) {
+			continue
+		}
+		advanced := !docs || tag != "" || service != ""
+		if advanced && len(refs) > 0 {
+			refs, err = objects.List(r.Context(), name, scope)
+			if err != nil {
+				writeObjErr(w, err)
+				return
+			}
+		}
+		for _, o := range refs {
+			if scope != "" && o.Scope != scope {
+				continue
+			}
+			meta := catalogMetadata(o.Content)
+			owner := meta.owner
+			if owner == "" {
+				owner, _, _ = strings.Cut(strings.TrimPrefix(o.Scope, "systems/"), "/")
+			}
+			searchHit := pagination.Matches(search, o.Name, o.Kind, o.Scope, owner, meta.title, meta.summary, strings.Join(meta.tags, " "))
+			if docs {
+				searchHit = pagination.Matches(search, o.Kind+"/"+o.Scope+"/"+o.Name)
+			}
+			if !searchHit || (tag != "" && !slices.ContainsFunc(meta.tags, func(t string) bool { return t == tag || strings.HasSuffix(t, ":"+tag) })) {
+				continue
+			}
+			if service == "" || service == owner {
+				kindCounts[name]++
+			}
+			if kind == "" || kind == name {
+				serviceCounts[owner]++
+				if service == "" || service == owner {
+					rows = append(rows, objectCatalogRow{name, o.Scope, o.Name, o.ResourceVersion, category, owner, meta.tags})
+				}
+			}
+		}
+	}
+	count := len(rows)
+	rows, next, more := pagination.Slice(rows, page, objectCatalogKey)
+	if docs && tag == "" && service == "" {
+		for i := range rows {
+			o, err := objects.Get(r.Context(), rows[i].Kind, rows[i].Scope, rows[i].Name)
+			if err == nil && o != nil {
+				rows[i].Tags = catalogMetadata(o.Content).tags
+			}
+		}
+	}
+	scopeList := make([]string, 0, len(scopes))
+	for s := range scopes {
+		scopeList = append(scopeList, s)
+	}
+	slices.Sort(scopeList)
+	out := map[string]any{"count": count, "registered": registered, "kindCounts": kindCounts, "serviceCounts": serviceCounts, "scopes": scopeList}
+	page.Add(out, rows, next, more)
+	writeJSON(w, http.StatusOK, out)
+}
+
+type catalogMeta struct {
+	title   string
+	summary string
+	owner   string
+	tags    []string
+}
+
+func catalogMetadata(content []byte) catalogMeta {
+	var m catalogMeta
+	if len(content) == 0 {
+		return m
+	}
+	opening, after, ok := bytes.Cut(content, []byte("\n"))
+	if ok && string(bytes.TrimSpace(opening)) == "---" {
+		if front, _, ok := bytes.Cut(after, []byte("\n---")); ok {
+			content = front
+		}
+	}
+	var root map[string]any
+	if yaml.Unmarshal(content, &root) != nil {
+		return m
+	}
+	spec, _ := root["spec"].(map[string]any)
+	metadata, _ := root["metadata"].(map[string]any)
+	specMeta, _ := spec["metadata"].(map[string]any)
+	m.title, _ = spec["title"].(string)
+	m.summary, _ = spec["summary"].(string)
+	for _, group := range []map[string]any{metadata, specMeta, spec, root} {
+		if tags, ok := group["tags"].([]any); ok {
+			for _, t := range tags {
+				switch v := t.(type) {
+				case string:
+					m.tags = append(m.tags, v)
+				case map[string]any:
+					name, _ := v["tag"].(string)
+					kind, _ := v["tag_type"].(string)
+					if kind == "" {
+						kind, _ = v["tagType"].(string)
+					}
+					if name != "" {
+						if kind != "" {
+							name = kind + ":" + name
+						}
+						m.tags = append(m.tags, name)
+					}
+				}
+			}
+			break
+		}
+	}
+	for _, group := range []map[string]any{root, metadata, spec} {
+		refs, _ := group["ownerRefs"].([]any)
+		for _, ref := range refs {
+			var kind, name string
+			switch value := ref.(type) {
+			case string:
+				parts := strings.Split(value, "/")
+				if len(parts) >= 2 {
+					kind, name = parts[0], parts[len(parts)-1]
+				}
+			case map[string]any:
+				kind, _ = value["kind"].(string)
+				name, _ = value["name"].(string)
+			}
+			if (kind == "ServiceDesc" || kind == "ServiceInstance") && name != "" {
+				m.owner = name
+				return m
+			}
+		}
+	}
+	return m
+}

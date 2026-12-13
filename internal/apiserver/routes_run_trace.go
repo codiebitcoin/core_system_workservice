@@ -185,7 +185,7 @@ func registerRunTraceRoutes(d *deps, mux *http.ServeMux) {
 			"nodeArtifacts":  artifacts,
 			"rawSessions":    rawSessions,
 			"relations":      relations,
-			"nodeParams":     rec.NodeParams, // #278 修改下一步入参覆盖（run 视图回显）
+			"nodeParams":     rec.NodeParams,   // #278 修改下一步入参覆盖（run 视图回显）
 			"nodeVerdicts":   rec.NodeVerdicts, // #353 节点终态判词（节点卡直接展示判词与因由）
 		}
 		projectFailure(runItem, rec)
@@ -380,6 +380,7 @@ func runRecordFromStoreRow(r runtimestore.RunRow) workflow.RunRecord {
 	}
 	var spec map[string]string
 	if json.Unmarshal([]byte(r.SpecJSON), &spec) == nil {
+		rec.WorkflowScope = spec["workflowScope"]
 		rec.ApprovalMode = spec["approvalMode"]
 		rec.SuspendWhy = spec["suspendWhy"]
 		rec.Agent = spec["agent"]

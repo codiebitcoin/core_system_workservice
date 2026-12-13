@@ -8,6 +8,7 @@
 import { esc, relAge } from '../core/format.js';
 import { docRoute } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
+import { listPagerHtml, listQuery, listRoute, listStateOf } from '../core/paged-list.js';
 import { isRawSessionLogObject, parseSessionLog, sessionLogStatusChipHtml } from './session-log-view.js';
 
 /** 从 store 对象列表 + runs.rawSessions 索引 + docCache 组装 raw SessionLog 清单行（纯函数）。 */
@@ -123,14 +124,16 @@ export function filterRawSessionRows(rows, filter) {
 }
 
 /** 渲染「会话」页内的 raw SessionLog 列表与 run/节点过滤栏（纯函数，#333 ⑤）。 */
-export function rawSessionListHtml(rows, filter, allNodes) {
+export function rawSessionListHtml(rows, filter, allNodes, page) {
   const f = filter || {};
   const list = Array.isArray(rows) ? rows : [];
   const nodes = Array.isArray(allNodes) ? allNodes : Array.from(new Set(list.map((r) => r.node).filter(Boolean))).sort();
   const nodeOpts = '<option value="">' + esc(tr('全部节点')) + '</option>' +
     nodes.map((n) => '<option value="' + esc(n) + '"' + (String(f.node || '') === n ? ' selected' : '') + '>' + esc(n) + '</option>').join('');
 
-  const body = list.length
+  const body = page?.message
+    ? '<div class="small faint" role="status">' + esc(page.message) + '</div>'
+    : list.length
     ? list.slice(0, 120).map((r) =>
       '<div class="chat-li sesslog-li" data-raw-sess-item="' + esc(r.name) + '" data-go="' + esc(r.route) + '" role="link" tabindex="0">' +
       '<span class="chat-li-main">' +
@@ -151,14 +154,16 @@ export function rawSessionListHtml(rows, filter, allNodes) {
   return '<section class="sesslog-list-sec" data-raw-sess-section>' +
     '<div class="sesslog-list-head">' +
     '<h2 class="sesslog-list-h">' + esc(tr('执行会话记录（SessionLog）')) + '</h2>' +
-    '<span class="chip mute tiny">' + list.length + '</span>' +
+    '<span class="chip mute tiny">' + (Number.isFinite(page?.count) ? page.count : list.length) + '</span>' +
     '</div>' +
-    '<div class="sesslog-filter-bar" data-raw-sess-filters>' +
+    (page ? '<form class="sesslog-filter-bar" data-raw-sess-filters>' : '<div class="sesslog-filter-bar" data-raw-sess-filters>') +
     '<input class="inp sesslog-filter-inp" data-raw-sess-filter-run value="' + esc(String(f.run || '')) + '" placeholder="' + esc(tr('按 run 号过滤（如 28477）')) + '" aria-label="' + esc(tr('按 run 号过滤')) + '">' +
-    '<select class="inp sesslog-filter-sel" data-raw-sess-filter-node aria-label="' + esc(tr('按节点过滤')) + '">' + nodeOpts + '</select>' +
-    '<input class="inp sesslog-filter-inp" data-raw-sess-filter-q value="' + esc(String(f.q || '')) + '" placeholder="' + esc(tr('关键词（工作流/名称/issue）')) + '" aria-label="' + esc(tr('关键词过滤')) + '">' +
-    '</div>' +
+    (page ? '<input class="inp sesslog-filter-inp" data-raw-sess-filter-node value="' + esc(String(f.node || '')) + '" placeholder="' + esc(tr('按节点过滤')) + '" aria-label="' + esc(tr('按节点过滤')) + '">'
+      : '<select class="inp sesslog-filter-sel" data-raw-sess-filter-node aria-label="' + esc(tr('按节点过滤')) + '">' + nodeOpts + '</select>') +
+    '<input class="inp sesslog-filter-inp" data-raw-sess-filter-q value="' + esc(String(f.q || '')) + '" placeholder="' + esc(tr(page ? '名称或节点关键词' : '关键词（工作流/名称/issue）')) + '" aria-label="' + esc(tr('关键词过滤')) + '">' +
+    (page ? '<button class="btn btn-chip sm" type="submit">' + esc(tr('搜索')) + '</button></form>' : '</div>') +
     '<div class="sesslog-list-rows" data-raw-sess-rows>' + body + '</div>' +
+    (page?.pager || '') +
     '</section>';
 }
 
@@ -168,6 +173,10 @@ const rawListFilter = { run: '', node: '', q: '' };
 export function mountRawSessionList(el, ctx) {
   const slot = el && el.querySelector ? el.querySelector('[data-cc-raw-sessions]') : null;
   if (!slot || !ctx || !ctx.store) return;
+  if (typeof ctx.api?.request === 'function') {
+    void mountRawSessionPage(slot, ctx);
+    return;
+  }
   const cachedOf = (o) => (typeof ctx.store.cachedDoc === 'function'
     ? ctx.store.cachedDoc(o.kind, o.scope || 'global', o.name, o.rv) : null);
   const allRows = rawSessionListModel(
@@ -200,4 +209,32 @@ export function mountRawSessionList(el, ctx) {
     });
   };
   renderInto();
+}
+
+async function mountRawSessionPage(slot, ctx) {
+  const hash = globalThis.location?.hash;
+  const state = listStateOf(hash);
+  const route = hash?.slice(2).split('?')[0] || 'chatlist';
+  const filters = { run: state.rawRun || '', node: state.rawNode || '', q: state.rawQ || '' };
+  const render = (items, page) => {
+    slot.innerHTML = rawSessionListHtml(items, filters, null, page);
+    slot.querySelector('[data-raw-sess-filters]')?.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const read = (key) => slot.querySelector('[data-raw-sess-filter-' + key + ']')?.value.trim();
+      ctx.go(listRoute(route, { ...state, rawRun: read('run'), rawNode: read('node'), rawQ: read('q'), rawCursor: '' }));
+    });
+  };
+  render([], { message: tr('正在读取执行会话记录…') });
+  const result = await ctx.api.request(listQuery('v1/objects/SessionLog', {
+    view: 'runs', ...filters, cursor: state.rawCursor,
+  }), { signal: ctx.signal });
+  if (!slot.isConnected || ctx.signal?.aborted || globalThis.location?.hash !== hash) return;
+  if (!result?.ok || !Array.isArray(result.data?.items)) {
+    render([], { message: tr('执行会话记录暂不可读') });
+    return;
+  }
+  const items = result.data.items.map((item) => ({
+    ...item, status: item.status || 'ended', route: docRoute('SessionLog', item.scope, item.name),
+  }));
+  render(items, { count: result.data.count, pager: listPagerHtml(route, state, result.data, 'rawCursor') });
 }
