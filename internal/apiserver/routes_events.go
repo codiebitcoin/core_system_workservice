@@ -740,101 +740,8 @@ func inboxPayload(objects ObjectSource, drafts DraftStaging, face InboxFace, eve
 		}
 		box.Classes[flowbind.InboxClassApprovalNeeded] += len(pendRows)
 	}
-	// #245 终态不清账（2026-12-02 用户令「run 落终态时级联把 pending 置 stale；inbox 读面按
-	// run 现态对账，终态 run 的 pending 不计数」）：ApprovalNeeded 行所属 run 已落终态 = 死账——
-	// 事件账本 append-only 改不了历史行，所以在读面按 run 现态对账：不进 items/计数，只报 stale
-	// 数（如实上报失效量，不静默吞掉；人要查历史仍可去事件管控按 type=ApprovalNeeded 翻）。
-	stale := 0
-	if runs != nil && len(box.Items) > 0 {
-		term := map[int64]bool{}
-		for _, rr := range runs.State().Runs {
-			if metricsinfo.TerminalRunStatus(rr.Status) {
-				term[rr.Run] = true
-			}
-		}
-		if len(term) > 0 {
-			runOfEvent := map[string]int64{}
-			for _, e := range evs {
-				runOfEvent[e.EventID] = e.Run
-			}
-			// run 号锚：事件行自带 Run（#168 起）；历史行没有 Run 字段→按 digest
-			// 「run 1026 待批 · …」词形兜底（旧账不编造、能认就认）。
-			runOfRow := func(it flowbind.InboxRow) int64 {
-				if rn, ok := runOfEvent[it.EventID]; ok && rn > 0 {
-					return rn
-				}
-				d := strings.TrimSpace(it.Digest)
-				if !strings.HasPrefix(d, "run ") {
-					return 0
-				}
-				seg := strings.SplitN(strings.TrimPrefix(d, "run "), " ", 2)[0]
-				if n, err := strconv.ParseInt(seg, 10, 64); err == nil {
-					return n
-				}
-				return 0
-			}
-			// 2026-12-05：环容量外 run（内存环只留新代，老 run 被回收/换代）的
-			// ApprovalNeeded 行此前恒挂待办——「不在投影」≠「未决」：持久投影
-			// rt_run_records 里已落终态的同样出队（fix「已 ok 还展示/批不了」死卡）。
-			if runStore != nil {
-				need := map[int64]bool{}
-				for _, it := range box.Items {
-					if it.Class == flowbind.InboxClassApprovalNeeded {
-						if rn := runOfRow(it); rn > 0 && !term[rn] {
-							need[rn] = true
-						}
-					}
-				}
-				// #313 环外终态判读改单遍扫：原实现每个待判 run 号各全表页扫（O(need×页数)
-				// ——store 数万行时单次 /v1/inbox 实测 1.7-2.4s 的主因）。改为一次顺序页扫
-				// （可用下推时连 history_json 都不读），集合成员判定 O(1)——语义不变（同
-				// 一张 rt_run_records 的终态投影），成本降一个数量级以上。
-				if len(need) > 0 {
-					runsQueryStore, hasPushdown := runStore.(RunQueryStore)
-					since := int64(0)
-					for page := 0; page < 64; page++ {
-						var rows []runtimestore.RunRow
-						var err error
-						if hasPushdown {
-							rows, err = runsQueryStore.ListRunsQuery(runtimestore.RunQuery{Since: since, Limit: runStoreMergePage, Slim: true})
-						} else {
-							rows, err = runStore.ListRuns(runStoreMergePage, since)
-						}
-						if err != nil || len(rows) == 0 {
-							break
-						}
-						for _, rr := range rows {
-							if need[rr.Run] && metricsinfo.TerminalRunStatus(rr.Status) {
-								term[rr.Run] = true
-							}
-						}
-						if len(rows) < runStoreMergePage {
-							break
-						}
-						since = rows[len(rows)-1].Cursor
-					}
-				}
-			}
-			keep := box.Items[:0]
-			for _, it := range box.Items {
-				if it.Class == flowbind.InboxClassApprovalNeeded {
-					if rn := runOfRow(it); rn > 0 && term[rn] {
-						stale++
-						continue
-					}
-				}
-				keep = append(keep, it)
-			}
-			box.Items = keep
-			if stale > 0 && box.Classes != nil {
-				if n := box.Classes[flowbind.InboxClassApprovalNeeded]; n >= stale {
-					box.Classes[flowbind.InboxClassApprovalNeeded] = n - stale
-				} else {
-					box.Classes[flowbind.InboxClassApprovalNeeded] = 0
-				}
-			}
-		}
-	}
+	// The inbox contains actionable requests. The event log retains terminal and removed runs.
+	stale := dropInactiveRunApprovals(box, evs, runs, runStore)
 	box.Count = len(box.Items) // 报告类剥离后重算（reports 不计入）
 	// 2026-12-01 用户令「我批啥了？待批申请我在批啥？」：审批行摘要必须自证内容——
 	// ApprovalNeeded 行带 run 号（从 dedupKey approval-needed:<run> 取）+ 计划摘要（WorkflowPlan 实体
@@ -944,6 +851,119 @@ func inboxPayload(objects ObjectSource, drafts DraftStaging, face InboxFace, eve
 		"watchdog": map[string]any{"approvals": len(st.Records), "pending": flowbind.InboxPendingCount(box.Items),
 			"approveIdle": face.ApproveIdle()},
 	}
+}
+
+func dropInactiveRunApprovals(box *flowbind.Inbox, events []opslog.EventLog, runs RunFace, store RunRecordStore) int {
+	if len(box.Items) == 0 || (runs == nil && store == nil) {
+		return 0
+	}
+	inactive := make(map[int64]bool)
+	phaseByRun := make(map[int64]string)
+	if runs != nil {
+		for _, run := range runs.State().Runs {
+			phaseByRun[run.Run] = run.Phase
+			if metricsinfo.TerminalRunStatus(run.Status) {
+				inactive[run.Run] = true
+			}
+		}
+	}
+	runByEvent := make(map[string]int64, len(events))
+	gateEvent := make(map[string]bool)
+	for _, event := range events {
+		run := event.Run
+		if event.Type == "ApprovalNeeded" {
+			if gateRun, ok := workflow.RunOfApprovalNeededDedup(event.DedupKey); ok {
+				if run <= 0 {
+					run = gateRun
+				}
+				gateEvent[event.EventID] = run == gateRun
+			}
+		}
+		runByEvent[event.EventID] = run
+	}
+	runOf := func(row flowbind.InboxRow) int64 {
+		if run := runByEvent[row.EventID]; run > 0 {
+			return run
+		}
+		if text, ok := strings.CutPrefix(strings.TrimSpace(row.Digest), "run "); ok {
+			id, _, _ := strings.Cut(text, " ")
+			run, _ := strconv.ParseInt(id, 10, 64)
+			return run
+		}
+		return 0
+	}
+	need := make(map[int64]bool)
+	for _, row := range box.Items {
+		if row.Class == flowbind.InboxClassApprovalNeeded {
+			if run := runOf(row); run > 0 && !inactive[run] {
+				need[run] = true
+			}
+		}
+	}
+	if retired, ok := store.(interface {
+		RemovedRuns([]int64) ([]int64, error)
+	}); ok && len(need) > 0 {
+		ids := make([]int64, 0, len(need))
+		for id := range need {
+			ids = append(ids, id)
+		}
+		if removed, err := retired.RemovedRuns(ids); err == nil {
+			for _, id := range removed {
+				inactive[id] = true
+				delete(need, id)
+			}
+		}
+	}
+	if len(need) > 0 && store != nil {
+		// Read terminal rows outside the in-memory run window in one pass.
+		queryable, hasPushdown := store.(RunQueryStore)
+		var since int64
+		for page := 0; page < 64; page++ {
+			var rows []runtimestore.RunRow
+			var err error
+			if hasPushdown {
+				rows, err = queryable.ListRunsQuery(runtimestore.RunQuery{Since: since, Limit: runStoreMergePage, Slim: true})
+			} else {
+				rows, err = store.ListRuns(runStoreMergePage, since)
+			}
+			if err != nil || len(rows) == 0 {
+				break
+			}
+			for _, row := range rows {
+				if need[row.Run] {
+					if metricsinfo.TerminalRunStatus(row.Status) {
+						inactive[row.Run] = true
+					}
+					if _, exists := phaseByRun[row.Run]; !exists {
+						phaseByRun[row.Run] = row.Phase
+					}
+				}
+			}
+			if len(rows) < runStoreMergePage {
+				break
+			}
+			since = rows[len(rows)-1].Cursor
+		}
+	}
+	stale := 0
+	kept := box.Items[:0]
+	for _, row := range box.Items {
+		if row.Class == flowbind.InboxClassApprovalNeeded {
+			run := runOf(row)
+			phase := phaseByRun[run]
+			pastGate := gateEvent[row.EventID] && phase != "" && phase != string(workflow.AwaitingApproval)
+			if inactive[run] || pastGate {
+				stale++
+				continue
+			}
+		}
+		kept = append(kept, row)
+	}
+	box.Items = kept
+	if stale > 0 && box.Classes != nil {
+		box.Classes[flowbind.InboxClassApprovalNeeded] = max(0, box.Classes[flowbind.InboxClassApprovalNeeded]-stale)
+	}
+	return stale
 }
 
 // inboxPayloadLocalized #36 收件箱 locale 钩子：原载荷构造器零改动（快照面继续走 zh 原形），
