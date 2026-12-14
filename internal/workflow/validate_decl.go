@@ -118,13 +118,18 @@ func ValidateDecl(raw []byte, sch *scheme.Scheme) error {
 			add("节点 %s unit=%q 不在词汇 [connectops|nodeExecute|agent|service|workflow|gate]（session 已退役）", nv.Name, nv.Unit)
 			continue
 		}
-		if nv.Unit != "service" && (nv.AgentRef != "" || nv.Prompt != "") {
-			add("节点 %s 的 agentRef/prompt 需要 unit=service", nv.Name)
+		cliAgent := nv.Unit == "agent" && nv.Provider == ProviderOpenAICLI && nv.Connector != ""
+		if nv.Unit != "service" && !cliAgent && (nv.AgentRef != "" || nv.Prompt != "") {
+			add("节点 %s 的 agentRef/prompt 需要 unit=service 或 ConnectorOps Agent", nv.Name)
 		}
 		if len(nv.Prompt) > 16<<10 {
 			add("节点 %s 的 prompt 超过 16 KiB", nv.Name)
 		}
 		switch nv.Unit {
+		case "agent":
+			if cliAgent && (nv.AgentRef == "" || nv.Prompt == "" || nv.Op == "" || nv.Executor == "inner" || (nv.Dispatch != "" && nv.Dispatch != "cli")) {
+				add("节点 %s 的 ConnectorOps Agent 需要 agentRef、prompt、op 和 CLI 通道", nv.Name)
+			}
 		case "connectops":
 			if nv.Connector == "" || nv.Op == "" {
 				add("节点 %s unit=connectops 缺 connector/op 声明（执行面按声明查注册表——缺席即显式失败空转）", nv.Name)

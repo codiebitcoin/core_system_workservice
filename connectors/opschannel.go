@@ -32,8 +32,9 @@ import (
 // OpsEnvelope 入站信封（CLI stdin / HTTP POST body，UTF-8 JSON）。
 type OpsEnvelope struct {
 	Op      string          `json:"op"`
-	Scheme  string          `json:"scheme,omitempty"` // ops_scheme_name（HTTP 签名绑定；CLI 可空）
-	Payload json.RawMessage `json:"payload"`          // op 参数（JSON 对象）
+	Scheme  string          `json:"scheme,omitempty"`  // ops_scheme_name（HTTP 签名绑定；CLI 可空）
+	Payload json.RawMessage `json:"payload"`           // op 参数（JSON 对象）
+	Runtime json.RawMessage `json:"runtime,omitempty"` // local CLI only, resolved by the runtime
 }
 
 // OpsResultEnvelope 出站信封（CLI stdout / HTTP response body）。
@@ -145,15 +146,20 @@ func (c *CLIChannel) Invoke(ctx context.Context, op string, payload []byte) ([]b
 	if c == nil {
 		return nil, fmt.Errorf("cli 通道缺 binary")
 	}
-	return c.invoke(ctx, op, payload, c.Env)
+	return c.invoke(ctx, op, payload, nil, c.Env)
 }
 
 // InvokeWithEnv reuses the executor while keeping resolved credentials per call.
 func (c *CLIChannel) InvokeWithEnv(ctx context.Context, op string, payload []byte, env []string) ([]byte, error) {
-	return c.invoke(ctx, op, payload, env)
+	return c.invoke(ctx, op, payload, nil, env)
 }
 
-func (c *CLIChannel) invoke(ctx context.Context, op string, payload []byte, environment []string) ([]byte, error) {
+// InvokeWithRuntime delivers private runtime configuration over the local stdin pipe.
+func (c *CLIChannel) InvokeWithRuntime(ctx context.Context, op string, payload, runtime json.RawMessage) ([]byte, error) {
+	return c.invoke(ctx, op, payload, runtime, nil)
+}
+
+func (c *CLIChannel) invoke(ctx context.Context, op string, payload, runtime json.RawMessage, environment []string) ([]byte, error) {
 	if c == nil || strings.TrimSpace(c.Binary) == "" {
 		return nil, fmt.Errorf("cli 通道缺 binary")
 	}
@@ -162,7 +168,7 @@ func (c *CLIChannel) invoke(ctx context.Context, op string, payload []byte, envi
 		ctx, cancel = context.WithTimeout(ctx, c.Timeout)
 		defer cancel()
 	}
-	env := OpsEnvelope{Op: op, Payload: payload}
+	env := OpsEnvelope{Op: op, Payload: payload, Runtime: runtime}
 	if len(env.Payload) == 0 {
 		env.Payload = json.RawMessage(`{}`)
 	}

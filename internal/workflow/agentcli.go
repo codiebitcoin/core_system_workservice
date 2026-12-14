@@ -120,6 +120,13 @@ func agentCLINodeOf(nodes []NodeView, phase string) (NodeView, bool) {
 	return NodeView{}, false
 }
 
+func (r *RunLog) agentCLISpawner(node NodeView) AgentCLISpawner {
+	if node.Connector != "" {
+		return r.opts.ConnectorAgentSpawns
+	}
+	return r.opts.OpenAICLISpawns
+}
+
 // AgentCLISpawner run 域 openai CLI agent 节点会话拉起面（可选能力——RunOptions.
 // OpenAICLISpawns 挂接；nil=零翻转）。实现须**非阻塞**（Advance/StartRun 锁内收集、
 // 锁外派发）且**不得回调 RunLog**（进程内投影面；会话锚回执与完成信号走独立入口）。
@@ -410,11 +417,8 @@ const SignalAgentCLIDone = "OpenAICLISessionCompleted"
 // 与 landAfterAdvanceLocked 落点、retry 回退落点均已留 To==本相位行——门零重复派发。调用方
 // 持 r.mu；OpenAICLISpawns 缺席=零翻转（返回 nil 既有行为面不变）。
 func (r *RunLog) agentCLIGateLocked(run *RunRecord) *spawnReq {
-	if r.opts.OpenAICLISpawns == nil {
-		return nil
-	}
 	node, ok := agentCLINodeOf(run.Nodes, run.Phase)
-	if !ok {
+	if !ok || r.agentCLISpawner(node) == nil {
 		return nil
 	}
 	for _, h := range run.History {

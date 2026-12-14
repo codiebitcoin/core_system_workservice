@@ -54,6 +54,13 @@ func TestCLIChannelEnvelope(t *testing.T) {
 	if !strings.Contains(string(res), `"op":"echo-op"`) || !strings.Contains(string(res), `"x":1`) {
 		t.Fatalf("cli 信封未透传: %s", res)
 	}
+	if strings.Contains(string(res), `"runtime"`) {
+		t.Fatal("regular CLI requests must not contain runtime configuration")
+	}
+	res, err = ch.(*CLIChannel).InvokeWithRuntime(context.Background(), "echo-op", []byte(`{"x":1}`), []byte(`{"fixture":"local-only"}`))
+	if err != nil || !strings.Contains(string(res), `"runtime":{"fixture":"local-only"}`) {
+		t.Fatalf("private CLI stdin configuration was not delivered: %s, %v", res, err)
+	}
 }
 
 func TestHTTPChannelSignedRoundTrip(t *testing.T) {

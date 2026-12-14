@@ -656,6 +656,16 @@ func run() error {
 			opsSpawnState = "on（run 落 connectops 节点挂起+三通道 Invoke；ConnectorScheme 契约对账；回执续行 connectops-resume/error）"
 		}
 	}
+	if opsBridge != nil {
+		if cliBridge == nil {
+			cliBridge = newAgentCLIBridge(cliSpawnLog, nil, "", nil)
+			cliSpawnState = "on（ConnectorOps CLI）"
+		}
+		runOpts.ConnectorAgentSpawns = cliBridge
+		cliBridge.local = &connectorAgentRuntime{
+			repo: repo, ops: opsBridge, events: &eventpub.Publisher{Sch: sch, Bus: bus},
+		}
+	}
 	// nodeExecute 节点执行面（core_design/concepts/node-execute.md v2——与 connectops 零复用的
 	// 独立执行单元）：CORE_SYSTEM_NODEEXECUTE_RUN=on 即挂接（三型 builtin/generated/script；
 	// 产物归档 storages/node-executes/<name>/<sha> 幂等复用，sha 入 run 上下文账）。

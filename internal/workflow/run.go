@@ -576,6 +576,8 @@ type RunOptions struct {
 	// 登录检测/登录 URL 透出（OpenAILoginRequired 事件）/轮询/超时闸与 CLI 子进程会话都在
 	// 实现侧；完成信号经 AgentCLISignal 续行（on=agentcli-resume，会话锚随行回填——G-08）。
 	OpenAICLISpawns AgentCLISpawner
+	// ConnectorAgentSpawns runs agent nodes that explicitly select a local ConnectorOps.
+	ConnectorAgentSpawns AgentCLISpawner
 	// AgentCLISuspendTimeout agent-cli 挂起超时阈值（issue #324——可选覆盖，零值=
 	// agentCLISuspendTimeout 缺省 20min，登录 OAuth device 流人工完成窗口含在内）。
 	// Advance 超时闸对 SuspendWhy=agent-cli 且无完成回执的 run 先自动重试一次拉起
@@ -1192,15 +1194,18 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 			judgeQ = append(judgeQ, spawnReq{kind: spawnKindService, run: nr, node: node})
 		}
 	}
-	// agent-cli 落点钩子（issue #324——与 service/ops 钩子同缺口同修法：受理首步直落
-	// provider=openai-cli 的 unit=agent 且 OpenAICLISpawns 已挂接 → 挂起+拉起派发；入口
-	// 节点机械越过不执行的既有缺口不在本词形重现）。
-	if nr.Status == RunRunning && r.opts.OpenAICLISpawns != nil && Phase(nr.Phase) != AwaitingApproval {
+	if nr.Status == RunRunning && Phase(nr.Phase) != AwaitingApproval {
 		if node, ok := agentCLINodeOf(nr.Nodes, nr.Phase); ok {
-			nr.History = append(nr.History, HistoryRow{From: nr.Phase, To: nr.Phase, On: EdgeAgentCLISpawn, At: stampNano(rec.ReceivedAt)})
-			nr.Status = RunSuspended
-			nr.SuspendWhy = SuspendAgentCLI
-			judgeQ = append(judgeQ, spawnReq{kind: spawnKindAgentCLI, run: nr, node: node})
+			if r.agentCLISpawner(node) != nil {
+				nr.History = append(nr.History, HistoryRow{From: nr.Phase, To: nr.Phase, On: EdgeAgentCLISpawn, At: stampNano(rec.ReceivedAt)})
+				nr.Status = RunSuspended
+				nr.SuspendWhy = SuspendAgentCLI
+				judgeQ = append(judgeQ, spawnReq{kind: spawnKindAgentCLI, run: nr, node: node})
+			} else if node.Connector != "" {
+				nr.History = append(nr.History, HistoryRow{From: nr.Phase, To: nr.Phase, On: EdgeAgentCLIError,
+					At: stampNano(rec.ReceivedAt), Note: "ConnectorOps Agent 执行器未启用"})
+				nr.Status = RunFailed
+			}
 		}
 	}
 	r.ring = append(r.ring, nr)

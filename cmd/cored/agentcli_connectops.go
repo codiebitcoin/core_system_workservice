@@ -1,0 +1,243 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventpub"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
+	"gopkg.in/yaml.v3"
+)
+
+type connectorAgentRuntime struct {
+	repo   repository.Repository
+	ops    *opsRunBridge
+	events *eventpub.Publisher
+}
+
+func (b *agentCLIBridge) spawnConnectorAgent(run workflow.RunRecord, node workflow.NodeView, req workflow.AgentCLISpawnRecord) {
+	rec := b.spawns.Dispatch(req)
+	if rec.Seq == 0 {
+		return
+	}
+	event := eventpub.Request{Type: workflow.SignalAgentCLIDone, Run: run.Run,
+		Involved: "Workflow/global/" + run.Workflow, DedupKey: fmt.Sprintf("agent-cli:%d:%s:%d", run.Run, node.Name, rec.Seq)}
+	if b.local == nil {
+		b.failConnectorAgent(run, node, event, "ConnectorOps Agent 执行器未启用")
+		return
+	}
+	session, decision, err := b.local.invoke(run, node)
+	if err != nil {
+		b.failConnectorAgent(run, node, event, err.Error())
+		return
+	}
+	b.spawns.AttachSession(rec.Seq, session, "")
+	b.runs.AttachAgentCLISessionID(run.Run, session)
+	event.SessionID, event.Decision = session, decision
+	if _, err := b.local.events.PublishAs(event, eventpub.SourceAgent); err != nil {
+		b.failConnectorAgent(run, node, event, "Agent CLI 完成事件无法归档")
+	}
+}
+
+func (b *agentCLIBridge) failConnectorAgent(run workflow.RunRecord, node workflow.NodeView, event eventpub.Request, note string) {
+	if b.runs == nil {
+		return
+	}
+	b.runs.AppendHistory(run.Run, "agentcli-receipt", truncateNote(note))
+	event.Level, event.Note = "error", truncateNote(note)
+	if b.local != nil {
+		if _, err := b.local.events.PublishAs(event, eventpub.SourceAgent); err == nil {
+			return
+		}
+	}
+	b.spawns.MarkCompleted(run.Run, node.Name, workflow.SpawnAgentCLIFailed)
+	b.runs.AgentCLISignal(workflow.TriggerRecord{Type: event.Type, TargetRun: run.Run,
+		Involved: event.Involved, Level: event.Level}, event.SessionID)
+}
+
+func (r *connectorAgentRuntime) invoke(run workflow.RunRecord, node workflow.NodeView) (string, string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	defer cancel()
+	provider, err := r.provider(ctx, node)
+	if err != nil {
+		return "", "", err
+	}
+	value, err := r.ops.secrets.Resolve(provider.Spec.Auth.Secret.Source)
+	if err != nil || !json.Valid([]byte(value)) {
+		return "", "", fmt.Errorf("Codex Provider 授权文件不可用")
+	}
+	files := map[string]string{}
+	for name, ref := range provider.Spec.Config.CredentialFiles {
+		if (name != "kubeconfig" && name != "gitCredentials") || !strings.HasPrefix(ref, "secret:") {
+			return "", "", fmt.Errorf("Codex Provider 工具凭据配置不可用")
+		}
+		file, err := r.ops.secrets.Resolve(ref)
+		if err != nil || file == "" {
+			return "", "", fmt.Errorf("Codex Provider 工具授权文件不可用")
+		}
+		files[name] = file
+	}
+	obj, err := r.repo.Get(ctx, "ConnectorOps", "global", node.Connector)
+	if err != nil {
+		return "", "", fmt.Errorf("Codex ConnectorOps 声明不可读")
+	}
+	config, err := parseConnectorAuthConfig(obj)
+	if err != nil || config.cli == nil || config.value("chrootImage") == "" {
+		return "", "", fmt.Errorf("Codex ConnectorOps 缺 CLI 或 chroot 镜像声明")
+	}
+	privateConfig, err := json.Marshal(map[string]any{
+		"image": config.value("chrootImage"), "auth": json.RawMessage(value),
+		"credentialFiles": files, "proxy": provider.proxy,
+	})
+	if err != nil {
+		return "", "", fmt.Errorf("Codex Provider 运行配置无法编码")
+	}
+	inputs := map[string]any{"run": run.Run, "workflow": run.Workflow, "node": node.Name}
+	for _, key := range node.ContextFields {
+		switch key {
+		case "planItem":
+			inputs[key] = nodeExecutePlanItem(run, r.ops.memo)
+		case "diff", "result":
+			if value := nodeExecutionOutput(run, key); len(value) > 0 {
+				inputs[key] = value
+			}
+		}
+	}
+	raw, err := json.Marshal(inputs)
+	if err != nil {
+		return "", "", fmt.Errorf("Agent 节点输入无法编码")
+	}
+	model := node.Model
+	if model == "" {
+		model = provider.Spec.Config.DefaultModel
+	}
+	params, err := json.Marshal(map[string]any{"prompt": node.Prompt + "\n\nWorkflow context (JSON):\n" + string(raw), "model": model})
+	if err != nil {
+		return "", "", fmt.Errorf("Codex Agent 请求无法编码")
+	}
+	reply, err := config.cli.InvokeWithRuntime(ctx, node.Op, params, privateConfig)
+	if err != nil {
+		return "", "", err
+	}
+	if contract := r.ops.schemeFor(ctx, node); contract != nil {
+		if err := contract.ValidateResponse(node.Op, reply, 0); err != nil {
+			return "", "", err
+		}
+	}
+	var result struct {
+		SessionID string `json:"sessionId"`
+		Status    string `json:"status"`
+		Decision  string `json:"decision"`
+	}
+	if json.Unmarshal(reply, &result) != nil || result.Status != "completed" || result.SessionID == "" {
+		return "", "", fmt.Errorf("Codex ConnectorOps 缺少完成会话锚")
+	}
+	if len(node.Outputs) > 0 {
+		output, err := json.Marshal(map[string]json.RawMessage{"result": reply})
+		if err != nil {
+			return "", "", fmt.Errorf("Agent 会话结果无法编码")
+		}
+		if err := recordExecutionOutputs(r.ops.runs, run, node, output); err != nil {
+			return "", "", err
+		}
+	}
+	return result.SessionID, result.Decision, nil
+}
+
+type agentCLIProvider struct {
+	proxy string
+	Spec  struct {
+		Connector string `yaml:"connector"`
+		Auth      struct {
+			Scheme string `yaml:"scheme"`
+			Secret struct {
+				Source string `yaml:"source"`
+			} `yaml:"secret"`
+		} `yaml:"auth"`
+		Config struct {
+			DefaultModel    string            `yaml:"defaultModel"`
+			CredentialFiles map[string]string `yaml:"credentialFiles"`
+		} `yaml:"config"`
+	} `yaml:"spec"`
+}
+
+func (r *connectorAgentRuntime) provider(ctx context.Context, node workflow.NodeView) (agentCLIProvider, error) {
+	var provider agentCLIProvider
+	scope, name := serviceAgentKey(node.AgentRef)
+	if scope == "" || name == "" || r.ops.secrets == nil || node.Prompt == "" {
+		return provider, fmt.Errorf("ConnectorOps Agent 缺有效 Agent 引用、prompt 或秘密库")
+	}
+	obj, err := r.repo.Get(ctx, "Agent", scope, name)
+	if err != nil {
+		return provider, fmt.Errorf("ConnectorOps Agent 引用不可读")
+	}
+	var agent struct {
+		Spec struct {
+			Provider      string `yaml:"defaultProvider"`
+			ProxyProvider string `yaml:"proxyProvider"`
+		} `yaml:"spec"`
+	}
+	if yaml.Unmarshal(obj.Content, &agent) != nil {
+		return provider, fmt.Errorf("ConnectorOps Agent 声明不可读")
+	}
+	ref := globalProviderName(agent.Spec.Provider)
+	if ref == "" {
+		return provider, fmt.Errorf("ConnectorOps Agent 缺全局 Provider 引用")
+	}
+	obj, err = r.repo.Get(ctx, "Provider", "global", ref)
+	if err != nil || yaml.Unmarshal(obj.Content, &provider) != nil {
+		return provider, fmt.Errorf("ConnectorOps Agent Provider 不可读")
+	}
+	connectorRef := strings.TrimPrefix(provider.Spec.Connector, "ConnectorOps/global/")
+	if connectorRef != node.Connector || provider.Spec.Auth.Scheme != "codex-auth-file" ||
+		!strings.HasPrefix(provider.Spec.Auth.Secret.Source, "secret:") {
+		return provider, fmt.Errorf("ConnectorOps Agent Provider 缺匹配的连接器及 Codex 授权文件引用")
+	}
+	if agent.Spec.ProxyProvider != "" {
+		proxy, err := r.proxy(ctx, agent.Spec.ProxyProvider)
+		if err != nil {
+			return provider, err
+		}
+		provider.proxy = proxy
+	}
+	return provider, nil
+}
+
+func globalProviderName(ref string) string {
+	ref = strings.TrimSpace(ref)
+	if prefix, rest, ok := strings.Cut(ref, "/"); ok && strings.EqualFold(prefix, "provider") {
+		ref = strings.TrimPrefix(rest, "global/")
+	}
+	if strings.Contains(ref, "/") {
+		return ""
+	}
+	return ref
+}
+
+func (r *connectorAgentRuntime) proxy(ctx context.Context, ref string) (string, error) {
+	name := globalProviderName(ref)
+	if name == "" {
+		return "", fmt.Errorf("Agent 的代理需要全局 Provider 引用")
+	}
+	obj, err := r.repo.Get(ctx, "Provider", "global", name)
+	var doc struct {
+		Spec map[string]any `yaml:"spec"`
+	}
+	if err != nil || yaml.Unmarshal(obj.Content, &doc) != nil {
+		return "", fmt.Errorf("Agent 的代理 Provider 不可读")
+	}
+	typ, err := scheme.ProviderSubtypeOf(doc.Spec)
+	if err != nil || typ != scheme.ProviderSubtypeProxy {
+		return "", fmt.Errorf("Agent 的代理 Provider 需要 type=proxy")
+	}
+	endpoint, _ := doc.Spec["endpoint"].(string)
+	if err := scheme.ValidateProxyEndpoint(endpoint); err != nil {
+		return "", err
+	}
+	return endpoint, nil
+}

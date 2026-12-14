@@ -35,6 +35,7 @@ import (
 const (
 	ProviderSubtypeMachine = "machine"
 	ProviderSubtypeDaemon  = "daemon"
+	ProviderSubtypeProxy   = "proxy"
 )
 
 // builtinProviderSubtypes 内置子类型注册表（#426 精化①：扩展点在 Provider.type 的
@@ -42,6 +43,7 @@ const (
 var builtinProviderSubtypes = map[string]bool{
 	ProviderSubtypeMachine: true,
 	ProviderSubtypeDaemon:  true,
+	ProviderSubtypeProxy:   true,
 	// 既有 Provider 子类型词（default_scheme Provider spec.kind 闭合集——存量词继续可解析，
 	// machine/daemon=既有词形扩展非另起炉灶，#426 精化①）。
 	"llm": true, "openai": true, "im": true, "email": true,
@@ -142,6 +144,10 @@ func ValidateProviderSubtypeSpec(spec map[string]any) error {
 	}
 	if !ProviderSubtypeKnown(sub) {
 		return fmt.Errorf("Provider 子类型 type=%q 不在注册表（内置 machine|daemon；自定义子类型须 RegisterProviderSubtype 注册后可解析——未知 type fail-closed，词形可见拒绝）", sub)
+	}
+	if sub == ProviderSubtypeProxy {
+		endpoint, _ := spec["endpoint"].(string)
+		return ValidateProxyEndpoint(endpoint)
 	}
 	if sub != ProviderSubtypeMachine {
 		return nil // daemon 型的 daemon 段接线在 P1b；声明词形此处已过注册表闸

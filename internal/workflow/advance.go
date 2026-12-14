@@ -278,7 +278,7 @@ func (r *RunLog) Advance() int {
 		// 如实计——notifyParentLocked）。登录等待超时由桥侧显式
 		// 经 AgentCLILoginTimeout 收口（因由更精确——「等待 openai 登录超时」），本闸兜底
 		// 其余无回执路径。OpenAICLISpawns 缺席=零翻转既有行为面（nil 闸不作用）。
-		if run.Status == RunSuspended && run.SuspendWhy == SuspendAgentCLI && r.opts.OpenAICLISpawns != nil && agentCLISuspendedTooLong(run.History, r.agentCLITimeoutOf()) {
+		if run.Status == RunSuspended && run.SuspendWhy == SuspendAgentCLI && agentCLISuspendedTooLong(run.History, r.agentCLITimeoutOf()) {
 			node, ok := agentCLINodeOf(run.Nodes, run.Phase)
 			if ok && agentCLIRetryCount(run.History) < agentCLIMaxRetries {
 				at := stampNano(time.Now())
@@ -855,14 +855,23 @@ func (r *RunLog) landAfterAdvanceLocked(run *RunRecord, next string) *spawnReq {
 	// 桥按节点声明拉起 openai CLI 子进程会话——登录检测/URL 透出/上下文注入都在桥侧）；完成
 	// 回执 AgentCLISignal 续行（on=agentcli-resume，会话锚随行回填）。nil=零翻转（既有
 	// agent 节点 DSH 通路零变化——provider 空/其它词形不命中本面）。
-	if r.opts.OpenAICLISpawns != nil {
-		if node, ok := agentCLINodeOf(run.Nodes, next); ok {
-			at := stampNano(time.Now())
+	if node, ok := agentCLINodeOf(run.Nodes, next); ok {
+		at := stampNano(time.Now())
+		if r.agentCLISpawner(node) != nil {
 			run.History = append(run.History, HistoryRow{From: run.Phase, To: next, On: EdgeAgentCLISpawn, At: at})
 			run.Phase = next
 			run.Status = RunSuspended
 			run.SuspendWhy = SuspendAgentCLI
 			return &spawnReq{kind: spawnKindAgentCLI, run: *run, node: node}
+		}
+		if node.Connector != "" {
+			run.History = append(run.History, HistoryRow{From: run.Phase, To: next, On: EdgeAgentCLIError,
+				At: at, Note: "ConnectorOps Agent 执行器未启用"})
+			run.Phase = next
+			run.Status = RunFailed
+			run.SuspendWhy = ""
+			r.notifyParentLocked(run)
+			return nil
 		}
 	}
 	r.applyAdvanceLocked(run, next)
@@ -1035,19 +1044,20 @@ func (r *RunLog) dispatchSpawnReq(sp spawnReq) {
 			r.opts.NodeExecuteRunner.RunNode(run, node)
 		}(sp.run, sp.node)
 	case spawnKindAgentCLI:
-		if r.opts.OpenAICLISpawns == nil {
+		spawner := r.agentCLISpawner(sp.node)
+		if spawner == nil {
 			return
 		}
 		// issue #324：超时重试前先收口旧死会话投影（翻 stale 解单飞锁——service 同款
 		// 防御），否则单飞幂等会吞掉新拉起只留 retry 轨迹。
 		if sp.retry {
-			if retirer, ok := r.opts.OpenAICLISpawns.(AgentCLISpawnRetirer); ok {
+			if retirer, ok := spawner.(AgentCLISpawnRetirer); ok {
 				retirer.RetireStaleAgentCLISpawn(sp.run.Run, sp.node.Name)
 			}
 		}
 		go func(run RunRecord, node NodeView) {
 			defer func() { _ = recover() }() // panic 不崩引擎（桥侧 trace 自记——回执失败态留挂起）
-			r.opts.OpenAICLISpawns.SpawnAgentCLI(run, node)
+			spawner.SpawnAgentCLI(run, node)
 		}(sp.run, sp.node)
 	default:
 		if r.opts.ServiceSpawns != nil {
