@@ -375,6 +375,25 @@ func (l *Ledger) Logout(token string) error {
 	return nil
 }
 
+// RevokeUserSessions invalidates every cored session for a canonical user.
+func (l *Ledger) RevokeUserSessions(user string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.persistence != nil {
+		store, ok := l.persistence.(interface{ RemoveUserLoginSessions(string) error })
+		if !ok || store.RemoveUserLoginSessions(user) != nil {
+			return ErrSessionUnavailable
+		}
+		return nil
+	}
+	for token, session := range l.sessions {
+		if session.User == user {
+			delete(l.sessions, token)
+		}
+	}
+	return nil
+}
+
 func (l *Ledger) reapLocked(now time.Time) {
 	for k, s := range l.sessions {
 		if now.After(s.ExpiresAt) {

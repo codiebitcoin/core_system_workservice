@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -148,6 +149,8 @@ type Scheme struct {
 	// dynamicScopes 运行期注册 scope（C3 安装翻译器：system.yaml domains/自带 scope——
 	// 声明面 spec.scopes 优先；Replace 热刷新后由翻译器重放）。
 	dynamicScopes map[string]ScopeDecl
+	generation    atomic.Uint64
+	userSystem    UserSystem
 }
 
 // Load 从字节流载入并校验 scheme 声明。
@@ -192,6 +195,9 @@ func (s *Scheme) validate() error {
 	}
 	if len(s.Spec.Kinds) == 0 {
 		return errors.New("scheme: spec.kinds 不能为空（至少自注册 Scheme）")
+	}
+	if err := s.loadUserSystem(); err != nil {
+		return err
 	}
 	seenKind := map[string]bool{}
 	for i := range s.Spec.Kinds {
@@ -275,9 +281,37 @@ func (s *Scheme) Replace(next *Scheme) {
 	s.KindName = next.KindName
 	s.Metadata = next.Metadata
 	s.Spec = next.Spec
+	s.userSystem = next.userSystem
 	for i := range s.Spec.Kinds {
 		s.Spec.Kinds[i].Widgets = DescribeKindWidgets(s.Spec.Kinds[i])
 	}
+	s.generation.Add(1)
+}
+
+// Generation identifies the in-memory publication of the active Scheme.
+func (s *Scheme) Generation() uint64 { return s.generation.Load() }
+
+// IsActiveObject distinguishes the active root from additional Scheme documents.
+func (s *Scheme) IsActiveObject(scope, name string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.Metadata.Name == name && (s.Metadata.Scope == "" || s.Metadata.Scope == scope)
+}
+
+func (s *Scheme) RootObjectKey() (scope, name string) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	scope, name = s.Metadata.Scope, s.Metadata.Name
+	if scope == "" {
+		scope = "builtin"
+	}
+	return scope, name
+}
+
+func (s *Scheme) RootYAML() ([]byte, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return yaml.Marshal(s)
 }
 
 // Lookup 查找对象类型；未注册返回错误（Scheme 闸门：野对象拒绝）。

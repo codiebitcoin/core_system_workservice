@@ -138,10 +138,27 @@ func (d *DB) QueryContext(ctx context.Context, query string, args ...any) (*sql.
 	return d.DB.QueryContext(ctx, SQL(d.Backend, query), args...)
 }
 
-func (d *DB) QueryRow(query string, args ...any) *sql.Row {
+type Row struct {
+	row    *sql.Row
+	cancel context.CancelFunc
+}
+
+func (r *Row) Scan(dest ...any) error {
+	defer r.cancel()
+	return r.row.Scan(dest...)
+}
+
+func (r *Row) Err() error {
+	err := r.row.Err()
+	if err != nil {
+		r.cancel()
+	}
+	return err
+}
+
+func (d *DB) QueryRow(query string, args ...any) *Row {
 	ctx, cancel := timeoutCtx()
-	defer cancel()
-	return d.DB.QueryRowContext(ctx, SQL(d.Backend, query), args...)
+	return &Row{row: d.DB.QueryRowContext(ctx, SQL(d.Backend, query), args...), cancel: cancel}
 }
 
 func (d *DB) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {

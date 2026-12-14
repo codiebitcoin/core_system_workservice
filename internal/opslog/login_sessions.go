@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sqlcompat"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/usersys"
 )
 
@@ -89,6 +90,15 @@ func scanLoginSession(row interface{ Scan(...any) error }) (*usersys.LoginSessio
 
 func (s *SQLiteStore) RemoveLoginSession(token string) error {
 	_, err := s.db.Exec("DELETE FROM user_login_session WHERE token_hash = ?", loginTokenHash(token))
+	return err
+}
+
+func (s *SQLiteStore) RemoveUserLoginSessions(user string) error {
+	expression := "json_extract(payload, '$.User')"
+	if s.backend == sqlcompat.MariaDB {
+		expression = "JSON_UNQUOTE(" + expression + ")"
+	}
+	_, err := s.db.Exec("DELETE FROM user_login_session WHERE "+expression+" = ?", user)
 	return err
 }
 

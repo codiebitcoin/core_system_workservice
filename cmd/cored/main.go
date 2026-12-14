@@ -97,15 +97,9 @@ func run() error {
 	// 单实例锁（2026-12-04 根治项；锁路径按 ops-db 派生——同库互斥、异库并存）：
 	// CORE_SYSTEM_SINGLE_INSTANCE=0 可关闭（仅排障用）；锁路径无 env 词形（R-ENG-24）。
 	if os.Getenv("CORE_SYSTEM_SINGLE_INSTANCE") != "0" {
-		lockPath := strings.TrimSpace(*fl.OpsDB)
-		if lockPath == "" {
-			home, herr := os.UserHomeDir()
-			if herr != nil {
-				return herr
-			}
-			lockPath = filepath.Join(home, ".dsh", "cored.lock")
-		} else {
-			lockPath += ".lock"
+		lockPath, err := singleInstancePath(*fl.OpsDB)
+		if err != nil {
+			return err
 		}
 		release, lerr := acquireSingleInstance(lockPath)
 		if lerr != nil {
@@ -131,6 +125,29 @@ func run() error {
 	_ = fl.RuntimeStoreDriver
 	_ = fl.RuntimeDB // 消费面在 stores.go
 	designRepos := fl.DesignRepos
+
+	// Open the repository before consuming the runtime declarations. The committed
+	// root Scheme supersedes the initial Scheme file when a root has been applied.
+	sts, err := openStores(fl, sch)
+	if err != nil {
+		return err
+	}
+	defer sts.closeFn()
+	store, store2, repo, rtStore, secrets, ctxIndex :=
+		sts.store, sts.store2, sts.repo, sts.rtStore, sts.secrets, sts.ctxIndex
+	if repo != nil {
+		scope, name := sch.RootObjectKey()
+		committed, err := repo.Get(ctx, "Scheme", scope, name)
+		if err == nil {
+			next, err := scheme.Load(committed.Content)
+			if err != nil {
+				return fmt.Errorf("加载仓库中的根 Scheme: %w", err)
+			}
+			sch.Replace(next)
+		} else if !errors.Is(err, repository.ErrNotFound) && !errors.Is(err, repository.ErrNotRegistered) {
+			return fmt.Errorf("读取仓库中的根 Scheme: %w", err)
+		}
+	}
 
 	// #270 B2：调度/巡逻与会话活性参数 scheme 声明覆盖（runtime.scheduler / runtime.sessionWatch
 	// 声明在册的叶子逐字段覆盖 flag 值——取值优先级单点 sch.SchedulerOver/SessionWatchOver，
@@ -177,14 +194,12 @@ func run() error {
 	*approvalTimeout, *proposalAutoApprove = b4Approval.Timeout, b4Approval.ProposalAutoApprove
 	approvaldiff.SetScheme(sch)
 
-	// 存储开装（ops DB/运行态投影/秘密库/文档库/上下文索引——stores.go 纯搬家段）：
-	sts, err := openStores(fl, sch)
-	if err != nil {
-		return err
+	if sts.managed != nil {
+		stopManaged := sts.managed.Start(ctx, repo, 2*time.Second, func(err error) {
+			fmt.Fprintf(os.Stderr, "cored: 运行对象对账失败: %v\n", err)
+		})
+		defer stopManaged()
 	}
-	defer sts.closeFn()
-	store, store2, repo, rtStore, secrets, ctxIndex :=
-		sts.store, sts.store2, sts.repo, sts.rtStore, sts.secrets, sts.ctxIndex
 	// #261 控制台 Skill 面：全局技能目录（--skills-dir；缺省随 ops DB 落同目录 skills/，
 	// 技能是部署侧人写/对话沉淀的文本，不随可丢弃的 ops DB 表走、也不进公开仓）。
 	skillDir := strings.TrimSpace(*fl.SkillsDir)
@@ -618,9 +633,7 @@ func run() error {
 				sort.Strings(names)
 				fmt.Fprintf(os.Stderr, "cored: repo-push dir 解析面=on（--code-repo %s——按 repo 名映射本地检出，缺失走显式缺口词形）\n", strings.Join(names, ","))
 			}
-			opsBridge.schemes = loadConnectorSchemes(repo, func(f string, a ...any) {
-				fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
-			})
+			opsBridge.managed = sts.managed
 			// 能力→Provider→Skill 缓存（provider.md 规则 8）：op 成功即把「这个能力在这里
 			// 怎么用成」沉淀为该 Provider 名下的缓存技能（幂等命名，按 connector→Provider 解析）。
 			opsBridge.skills = skillStore
@@ -1627,7 +1640,12 @@ func run() error {
 	// authentik 声明每次登录发起现读 User.spec.auth.idp（apply 即生效，group→role 表同处）。
 	// stand-user-system#3：connector: 词形实时认证桥随文档库装配（cli 通道；缺席=该词形
 	// 一律不命中 fail-closed，不影响 secret:/env: 既有词形）。
-	usersOptions := []usersys.Option{usersys.WithConnectorAuth(newConnectorAuthBridge(store2, secrets))}
+	connectorAuth := newConnectorAuthBridge(store2, secrets)
+	if connectorAuth != nil {
+		connectorAuth.managed = sts.managed
+		connectorAuth.scheme = sch
+	}
+	usersOptions := []usersys.Option{usersys.WithConnectorAuth(connectorAuth)}
 	if store != nil {
 		usersOptions = append(usersOptions, usersys.WithSessionPersistence(store))
 	}
@@ -1667,6 +1685,11 @@ func run() error {
 	var gracefulRestartExit func(reason string) error
 	apiserverOpts := func() []apiserver.Option {
 		opts := apiserverOpts(metricsFace, secrets, store, dispLog, approvalSync, designDocs)
+		opts = append(opts, apiserver.WithManagedObjects(sts.managed))
+		if sts.managed != nil {
+			opts = append(opts, apiserver.WithUserPortal(userPortalReader(sch), connectorAuth.ChangePassword))
+			opts = append(opts, apiserver.WithUserDirectory(connectorAuth.ReadDirectory))
+		}
 		// issue #432 配置保存+自动重启通路：优雅退出闭包在 http server 装配后回填
 		// （gracefulRestartExit 前置声明——重启请求到达时 server 已在听；未就绪=诚实报错不盲退）。
 		// supervisor 判定走 env（CORE_SYSTEM_RESTART_SUPERVISED——start-cored.sh 导出），
@@ -1687,11 +1710,15 @@ func run() error {
 		opts = append(opts, apiserver.WithAgentCLISpawnFace(cliSpawnLog))        // openai CLI 拉起投影面（issue #324——GET /v1/workflows/agent-cli-spawns，登录 URL 随投影可查）
 		// #254 用户系统三面 + 控制台 SSO（文档库挂载才装配；缺席=路由诚实 503）。
 		if store2 != nil {
+			var userDocs userObjectSource = store2
+			if sts.managed != nil {
+				userDocs = managedUserObjects{manager: sts.managed}
+			}
 			opts = append(opts, apiserver.WithUsers(
 				usersLedger,
 				apiserver.NewUsersStore(store2, applier, publisher, sch),
-				userTokenRefsFn(store2, usersResolver),
-				userAccountFn(store2),
+				userTokenRefsFn(userDocs, usersResolver),
+				userAccountFn(userDocs),
 			))
 			opts = append(opts, apiserver.WithAuthentik(authn, authnCfg))
 		}

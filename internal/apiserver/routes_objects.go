@@ -18,6 +18,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/draft"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventpub"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/flowbind"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/objectmanager"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/pagination"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/permission"
@@ -76,8 +77,8 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 	// 单取双词形（#309）：查询形 /{kind}/{name}?scope=s 与锚词形 /{kind}/{scope}/{name}
 	// （trace/审批视图产物 chips 直出的锚=kind/scope/name 三段——此前无路由落 405 兜底，
 	// 直读「失败」）；两词形同一读面（存库现读，见 handler 内 #309 注）。
-	mux.HandleFunc("GET /v1/objects/{kind}/{name}", readObjectHandler(objects, d.o.designDocs))
-	mux.HandleFunc("GET /v1/objects/{kind}/{scope}/{name}", readObjectHandler(objects, d.o.designDocs))
+	mux.HandleFunc("GET /v1/objects/{kind}/{name}", readObjectHandler(objects, d.o.designDocs, o.managedObjects))
+	mux.HandleFunc("GET /v1/objects/{kind}/{scope}/{name}", readObjectHandler(objects, d.o.designDocs, o.managedObjects))
 	// 删除面（2026-11-26 假数据清理批）：DELETE /v1/objects/{kind}/{name}?scope=s——
 	// 写面同门（--allow-apply 关=405）；能力面（后端未实现 ObjectDeleter=501 显式缺席，
 	// git 后端现况）；主体=X-Core-Subject 头（同 apply），权限=write×对象 scope（与 apply
@@ -209,6 +210,14 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 		resp := map[string]any{
 			"resource": fmt.Sprintf("%s/%s/%s", req.Kind, req.Scope, req.Name),
 			"rv":       res.RV, "action": res.Action, "dryRun": req.DryRun,
+		}
+		if o.managedObjects != nil && !req.DryRun {
+			if state, managed := o.managedObjects.Status(r.Context(), objectmanager.Key{Kind: req.Kind, Scope: req.Scope, Name: req.Name}); managed {
+				resp["runtime"] = state
+			}
+		}
+		if res.SchemeUpdated {
+			resp["schemeUpdated"] = true
 		}
 		// #144 非阻断写面警告（Task 关联锚全空）——照常落库，回执携带警告供 CLI/console 显示。
 		if res.Warning != "" {
@@ -528,7 +537,7 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 // #388：设计仓 Doc 词形（scope=design/<repo>，name=仓内路径；兼容 design:<repo> 冒号形）
 // 不在 docs DB——先按 repo/path 路由到 docrepo 读面（git HEAD 权威），读写同仓零第二副本；
 // 非设计词形/设计面缺席的路径仍走原对象读面（workservice 仓零翻转）。
-func readObjectHandler(objects ObjectSource, designDocs DesignDocs) http.HandlerFunc {
+func readObjectHandler(objects ObjectSource, designDocs DesignDocs, manager *objectmanager.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		kind, name := r.PathValue("kind"), r.PathValue("name")
 		scope := r.PathValue("scope")
@@ -548,10 +557,16 @@ func readObjectHandler(objects ObjectSource, designDocs DesignDocs) http.Handler
 			writeObjErr(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{
+		out := map[string]any{
 			"kind": o.Kind, "name": o.Name, "scope": o.Scope,
 			"resourceVersion": o.ResourceVersion, "content": string(o.Content),
-		})
+		}
+		if manager != nil {
+			if state, managed := manager.Status(r.Context(), objectmanager.Key{Kind: kind, Scope: scope, Name: name}); managed {
+				out["runtime"] = state
+			}
+		}
+		writeJSON(w, http.StatusOK, out)
 	}
 }
 

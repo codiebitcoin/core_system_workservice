@@ -81,6 +81,10 @@ func registerAuthRoutes(d *deps, mux *http.ServeMux) {
 		http.Redirect(w, r, "/#/login?error="+url.QueryEscape(err.Error()), http.StatusFound)
 	}
 	beginLogin := func(w http.ResponseWriter, r *http.Request) (string, bool) {
+		if !portalAllowsSSO(r, d.o) {
+			userWorkbenchError(w, http.StatusForbidden, "当前门户使用其他登录方式")
+			return "", false
+		}
 		a, err := authnFor(d)
 		if err != nil {
 			writeErr(w, authErrStatus(err), err)
@@ -148,6 +152,11 @@ func registerAuthRoutes(d *deps, mux *http.ServeMux) {
 			}
 		}
 		out["authGate"] = authGateActive(d.o)
+		if portal, err := portalOf(r, d.o); err != nil {
+			out["portalType"] = "unavailable"
+		} else if portal.Type != "" {
+			out["portalType"] = portal.Type
+		}
 		if d.o != nil && d.o.usersLedger != nil {
 			if sess, ok := d.o.usersLedger.Touch(usersSessionToken(r), time.Now()); ok {
 				out["authenticated"] = true
@@ -160,6 +169,10 @@ func registerAuthRoutes(d *deps, mux *http.ServeMux) {
 		writeJSON(w, http.StatusOK, out)
 	})
 	mux.HandleFunc("GET /v1/auth/callback", func(w http.ResponseWriter, r *http.Request) {
+		if !portalAllowsSSO(r, d.o) {
+			userWorkbenchError(w, http.StatusForbidden, "当前门户使用其他登录方式")
+			return
+		}
 		a, err := authnFor(d)
 		if err != nil {
 			callbackErr(w, r, err)

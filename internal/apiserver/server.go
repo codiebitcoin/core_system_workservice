@@ -27,6 +27,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventpub"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/flowbind"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/metricsinfo"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/objectmanager"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/permission"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/render"
@@ -234,6 +235,7 @@ type options struct {
 	cliSpawns          AgentCLISpawnFace // issue #324：openai CLI 拉起投影读面（nil=面缺席 503 防御面）
 	inbox              InboxFace
 	designDocs         DesignDocs
+	managedObjects     *objectmanager.Manager
 	sessionLiveness    SessionLivenessFace
 	agentScopes        flowbind.AgentEventScopes // Agent 事件 scope 声明解析（BUG-010 消费闸——GET /v1/events?agent=）
 	contextIdx         contextIdxFace
@@ -250,10 +252,13 @@ type options struct {
 	// #169 builtin-user-system 基础协议三面：Ledger=登录/绑定/偏好判定+会话账本；
 	// store=文档面落库（UserBinding/NotificationPreference/User.lastSeen + 事件发布）；
 	// refs=登录凭据期望集解析（User.auth.tokenRefs 现读）；me=主体投影（display/roles）。
-	usersLedger *usersys.Ledger
-	usersStore  UsersStore
-	usersRefs   func(user string) usersys.Expectation
-	usersMe     func(user string) *usersys.Account
+	usersLedger        *usersys.Ledger
+	usersStore         UsersStore
+	usersRefs          func(user string) usersys.Expectation
+	userPortal         func(context.Context) (usersys.Portal, error)
+	userDirectory      func(context.Context, string, string, string) ([]byte, error)
+	userPasswordChange func(context.Context, string, string, string, string) error
+	usersMe            func(user string) *usersys.Account
 	// #254 控制台 SSO：authentik 认证源 + 声明读取口面（User.spec.auth.idp 现读）。
 	authn    *usersys.Authentik
 	authnCfg func() (*usersys.AuthentikConfig, error)
@@ -414,6 +419,10 @@ func WithInboxFace(f InboxFace) Option {
 // docrepo.Set 满足。装配=--design-repo；写面随 --allow-apply 同开关）。
 func WithDesignDocs(d DesignDocs) Option {
 	return func(o *options) { o.designDocs = d }
+}
+
+func WithManagedObjects(m *objectmanager.Manager) Option {
+	return func(o *options) { o.managedObjects = m }
 }
 
 // WithAgentEventScopes 注入 Agent 事件 scope 声明解析面（BUG-010 消费闸——
@@ -632,9 +641,11 @@ func New(sch *scheme.Scheme, objects ObjectSource, applier Applier, drafts Draft
 	if d.o != nil && d.o.setup != nil {
 		d.o.setup.Register(mux) // #221 首启初始化向导（state/llm-test/guide/recommend/apply/install）
 	}
-	registerConsoleRoutes(d, mux)       // #181 控制台静态入口（/console + /static/console.{js,css}——dist 缺席=不注册诚实 404）
-	registerUsageRoutes(d, mux)         // #202 devops usage plugin（status/session/toggle；关态零 magpie 出网）
-	registerUsersRoutes(d, mux)         // #169 用户系统三面（login/logout/me + bindings + notify-prefs）
+	registerConsoleRoutes(d, mux) // #181 控制台静态入口（/console + /static/console.{js,css}——dist 缺席=不注册诚实 404）
+	registerUsageRoutes(d, mux)   // #202 devops usage plugin（status/session/toggle；关态零 magpie 出网）
+	registerUsersRoutes(d, mux)   // #169 用户系统三面（login/logout/me + bindings + notify-prefs）
+	registerUserWorkbench(d, mux)
+	registerUserRoleBindings(d, mux)
 	registerAuthRoutes(d, mux)          // #254 SSO 登录四端点（authentik 授权码 + PKCE）
 	registerAuthorizationRoutes(d, mux) // T-SEC-01 同 workflow 首次授权记忆（check/grant/revoke）
 	// 其余路径与方法一律 404/405，保持查询面最小。

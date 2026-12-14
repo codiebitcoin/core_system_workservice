@@ -242,6 +242,15 @@ func registerUsersRoutes(d *deps, mux *http.ServeMux) {
 		if !needFace(w) {
 			return
 		}
+		portal, err := portalOf(r, d.o)
+		if err != nil {
+			userWorkbenchError(w, http.StatusServiceUnavailable, "用户系统配置暂不可用")
+			return
+		}
+		if portal.Type == "sso" {
+			userWorkbenchError(w, http.StatusForbidden, "请使用 SSO 登录")
+			return
+		}
 		var req struct {
 			User string `json:"user"`
 			Cred string `json:"cred"` // 登录凭据（校验即弃——响应/日志/事件零回显零成分）
@@ -254,10 +263,19 @@ func registerUsersRoutes(d *deps, mux *http.ServeMux) {
 		if user == "" {
 			user = "user/global/" + usersys.LoginSubject
 		}
+		if portal.Type != "" {
+			name := strings.TrimPrefix(user, "user/global/")
+			if !usersys.AccountName.MatchString(name) {
+				userWorkbenchError(w, http.StatusBadRequest, "登录名无效")
+				return
+			}
+			user = "user/global/" + name
+		}
 		var expected usersys.Expectation
 		if d.o.usersRefs != nil {
 			expected = d.o.usersRefs(user)
 		}
+		expected = portal.Restrict(expected)
 		sess, err := ledger.LoginRefs(store, user, req.Cred, now(), expected.Values, expected.ConnectorRefs)
 		if err != nil && errorsIs(err, usersys.ErrNoCredentials) && expected.NoCredReason != "" {
 			// issue #436 缺口成因透传：主体不在册/声明未落库分立成词（errors.Is 判定
@@ -271,7 +289,8 @@ func registerUsersRoutes(d *deps, mux *http.ServeMux) {
 			// 内置 env-token 可作登录凭据直通（与写面鉴权闸同一 token、同一 cookie 通道）——
 			// 「token 登录」从此真的被服务端消费（#283 token 会话写权准入的登录半边收口）。
 			// token 鉴权关断的部署（authToken 空）不给假登录：原样回 503（前端词形提示免鉴权）。
-			if errorsIs(err, usersys.ErrNoCredentials) && d.o.authToken != "" && strings.TrimSpace(cred) == d.o.authToken {
+			if (portal.Type == "" || portal.Type == "builtin") && errorsIs(err, usersys.ErrNoCredentials) &&
+				d.o.authToken != "" && strings.TrimSpace(cred) == d.o.authToken {
 				setCoreTokenCookie(w, d.o.authToken)
 				writeJSON(w, http.StatusOK, map[string]any{
 					"user": EnvTokenSubject, "loginAt": now().UTC().Format(time.RFC3339),

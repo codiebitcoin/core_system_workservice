@@ -72,6 +72,7 @@ const SCREEN_LOADERS = Object.freeze({
   audit: () => import('./screens/audit.js'),
   deployStatus: () => import('./screens/deploy_status.js'),
   devopsHome: () => import('./screens/devops-home.js'),
+  userWorkbench: () => import('./screens/user-workbench.js'),
   devopsSre: () => import('./screens/devops-sre.js'),
   devopsUsage: () => import('./screens/devops-usage.js'),
   magpieMetric: () => import('./screens/magpie-metric.js'),
@@ -212,6 +213,15 @@ const NAV_TREE = [
     level: 'dev', label: 'dev 工作台', icon: '⌨', home: 'dev-overview',
     items: [
       [DEV_ROUTE, 'dev 工作台', '⌨'],
+    ],
+  },
+  {
+    level: 'user', label: '用户工作台', icon: '♙', home: 'user',
+    items: [
+      ['user', '用户系统', '⌂'],
+      ['user/directory', '用户与组', '♙'],
+      ['user/credentials', '个人凭据', '◇'],
+      ['user/feishu', '飞书通讯录', '▤'],
     ],
   },
   {
@@ -1026,6 +1036,10 @@ export function mount(root, opts = {}) {
     /* #116：devops-sre 路由接线（模块已交付，此前只留 notes 未注册 → 未知路径）。 */
     /* 2026-12-04：devops 工作台首页（Chat + 能干啥；会话走 devops-core-agent 的 scheme 调用）。 */
     .route(DEVOPS_HOME_ROUTE, lazyScreen('devopsHome'))
+    .route('user', lazyScreen('userWorkbench'))
+    .route('user/directory', lazyScreen('userWorkbench'))
+    .route('user/credentials', lazyScreen('userWorkbench'))
+    .route('user/feishu', lazyScreen('userWorkbench'))
     .route(SRE_ROUTE, lazyScreen('devopsSre'))
     .route('metrics', () => router.go('metrics/workflows'))
     .route('metrics/workflows', lazyScreen('workflowMetrics'))

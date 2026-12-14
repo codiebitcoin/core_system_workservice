@@ -2582,12 +2582,24 @@ async function renderEditor(el, ctx, ref) {
     await renderReportArchiveScreen(el, ctx, ref);
     return;
   }
-  const cached = ctx.store.cachedDoc ? ctx.store.cachedDoc(ref.kind, ref.scope, ref.name, ref.rv) : null;
-  const content = cached ? cached.content : '';
+  const stamp = typeof location !== 'undefined' ? location.hash : '';
+  const read = await ctx.api.object(ref.kind, ref.scope, ref.name);
+  if (!el.isConnected || (typeof location !== 'undefined' ? location.hash : '') !== stamp) return;
+  if (!read.ok) {
+    el.innerHTML = emptyBox(tr('对象读取失败'), String(read.error || read.status));
+    return;
+  }
+  const doc = read.data || {};
+  const content = String(doc.content ?? (typeof read.data === 'string' ? read.data : JSON.stringify(doc, null, 2)));
+  ref = { ...ref, rv: Number(doc.resourceVersion ?? ref.rv ?? 0) };
+  if (ctx.store.cacheDoc) ctx.store.cacheDoc(ref.kind, ref.scope, ref.name, ref.rv, content);
   const edit = editabilityOf(ref, content, findKindReg(ctx, ref.kind));
   const key = objSessionStateKey(ref);
   const st = objSessionState.get(key) || { sessionId: '', rows: [], drafts: [], active: 0, timer: null, cur: content };
-  st.cur = content;
+  if (!st.rows.length && !st.drafts.length) {
+    st.cur = content;
+    st.baseRV = ref.rv;
+  }
   objSessionState.set(key, st);
   const session = objSessionModelOf(st.rows, content, st.active);
   /* #304：Scheme 对象侧栏挂「可调字段元信息 + 设计覆盖盘点」——独立页 #/scheme-tunable
@@ -2599,7 +2611,8 @@ async function renderEditor(el, ctx, ref) {
       esc(tr('设计覆盖盘点（每 kind：设计文档 + template + 示例）')) + '</span></div>' +
       '<div class="card-b"><div data-scheme-coverage><div class="small faint">' + esc(tr('覆盖盘点现读中…')) + '</div></div></div></section>'
     : '';
-  const related = relatedDraftsPanel(ref, ctx) + '<div data-obj-trace></div>' + '<div data-obj-chain></div>' + tunableCard;
+  const related = managedObjectStatusHtml(doc.runtime) + relatedDraftsPanel(ref, ctx) +
+    '<div data-obj-trace></div>' + '<div data-obj-chain></div>' + tunableCard;
   const from = listStateOf().from || '';
   const back = /^(?:obj|objlist)(?:\/[^/?#]+)?(?:\?|$)/.test(from) ? from : 'objlist';
   el.innerHTML = objEditScreenHtml(ref, content, edit, session, related, briefPanelHtml(ref, content),
@@ -2616,11 +2629,6 @@ async function renderEditor(el, ctx, ref) {
   if (ref.kind === 'Scheme') {
     void hydrateTunableMeta(el, ctx); // #304：白名单键元信息注水（GET /v1/scheme/tunable）
     void bindSchemeCoverage(ctx, el); // #277 覆盖盘点回填（独立页迁入侧栏）
-  }
-  if (!cached) {
-    const c = await hydrateDoc(el, ctx, ref);
-    if (c != null && el.isConnected) renderEditor(el, ctx, ref);
-    return;
   }
   if (edit.editable) bindEditorSession(el, ctx, ref, st);
 }
@@ -2639,6 +2647,19 @@ async function hydrateTunableMeta(el, ctx) {
 }
 
 function objSessionStateKey(ref) { return String(ref.kind) + '|' + String(ref.scope || 'global') + '|' + String(ref.name); }
+
+export function managedObjectStatusHtml(runtime) {
+  const label = {
+    active: '运行对象已加载',
+    pending: '运行对象待加载',
+    invalid: '运行对象声明无效',
+    unavailable: '运行对象暂不可用',
+  }[runtime?.state];
+  if (!label) return '';
+  const rev = runtime.resourceVersion ? ' · r' + runtime.resourceVersion : '';
+  return '<div class="doc-meta-row" role="status">' +
+    chip(tr(label) + rev, runtime.state === 'active' ? 'ok' : 'warn') + '</div>';
+}
 
 function editFaces() {
   return (typeof window !== 'undefined' && window.__CC && window.__CC.chatFaces) || null;
@@ -2744,7 +2765,6 @@ async function applySessionDraft(el, ctx, ref, st) {
   if (!session.changed) return;
   /* #304/#316：design 先行闸 kind（Workflow/Scheme）同款确认词（applyAckBodyHtml 单源——
    * 词形/缺省锚统一在 objects-create-gate.js）。勾选框状态在 confirmModal 落 DOM 后读。 */
-  const isScheme = ref.kind === 'Scheme';
   const ackBody = applyAckBodyHtml(ref.kind);
   let designAck = false;
   const confirmP = confirmModal({
@@ -2757,8 +2777,7 @@ async function applySessionDraft(el, ctx, ref, st) {
   const yes = await confirmP;
   if (!yes) return;
   designAck = isDesignFirstKind(ref.kind) && readApplyAckOf(document);
-  const face = await ctx.api.object(ref.kind, ref.scope, ref.name);
-  const rv = (face.ok && face.data && face.data.resourceVersion != null) ? Number(face.data.resourceVersion) : (ref.rv || 0);
+  const rv = st.baseRV ?? ref.rv ?? 0;
   // 对象工作台改稿=同源多稿动线：落草稿(anchor=对象键)→supersede 同 anchor 其余未终态稿→
   // fromDraft apply；旧后端草稿写面缺席时回退直写（draft-apply.js 单点编排，零 DOM 可测）。
   const r = await applyWithDraftSupersede(ctx, ref, session.next, {
@@ -2781,16 +2800,13 @@ async function applySessionDraft(el, ctx, ref, st) {
     msg(m);
     return;
   }
-  /* #304：Scheme apply 落库=后端 sch.Replace 热刷新——热字段下一拍生效零重启，回执明示。 */
-  msg(tr('已 Apply（rv=') + String((r.data && r.data.rv) != null ? r.data.rv : '?') + tr('）——草稿已生效。') +
-    (isScheme ? tr('scheme 已热刷新（Replace 内存态）：热字段下一拍生效零重启；装配期字段需重启。') : ''));
+  const saved = tr('已保存版本 ') + String(r.data?.rv ?? '') +
+    (r.data?.schemeUpdated ? ' · ' + tr('scheme 已热刷新（Replace 内存态）') : '');
   invalidateBrief(ref.kind, ref.scope || 'global', ref.name); // #188：Apply 落库=doc 变更——简介缓存末步失效，重进按新 rv 重生成
   st.drafts = []; st.active = 0; st.rows = [];
-  const ok = await refreshSnapshot(ctx);
-  if (ok) {
-    const next = ctx.store.objects().find((o) => o.kind === ref.kind && o.name === ref.name && (o.scope || 'global') === (ref.scope || 'global'));
-    if (next && el.isConnected) renderEditor(el, ctx, next);
-  }
+  await renderEditor(el, ctx, ref);
+  msg(saved);
+  void refreshSnapshot(ctx);
 }
 
 /** 路由入口（兼容旧 #/obj）：#/objlist=清单；#/obj/:kind/:scope/:name=单对象编辑。 */
@@ -2799,7 +2815,8 @@ export function render(el, ctx) {
   if (ctx && ctx.route === 'objlist') return renderList(el, ctx);
   if (!p.kind || !p.name) return renderList(el, ctx); // 旧 #/obj /#/obj/:kind → 清单（不丢旧链接）
   const objs = ctx && ctx.store ? ctx.store.objects() : [];
-  const ref = objs.find((o) => o.kind === p.kind && o.name === p.name && (!p.scope || p.scope === 'global' || o.scope === p.scope)) || null;
+  const ref = objs.find((o) => o.kind === p.kind && o.name === p.name && (!p.scope || (o.scope || 'global') === p.scope)) ||
+    (p.scope ? { kind: p.kind, scope: p.scope, name: p.name } : null);
   if (!ref) {
     el.innerHTML = '<div class="view-inner">' + screenHead(tr('对象工作台'), tr('按类型、作用域、标签定位对象，点一行进入编辑')) +
       emptyBox(p.kind + '/' + p.name + tr(' 不在册'), tr('链接指向的对象不在当前快照——回清单重新定位。'),

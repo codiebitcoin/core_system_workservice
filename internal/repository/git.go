@@ -68,6 +68,14 @@ type Options struct {
 	WatchInterval time.Duration
 	// Ops ops DB 双写钩子（apply_log，concepts/revision.md 双轨审计）。nil=跳过（opslog sqlite 尚未落地）。
 	Ops opslog.Store
+	// OnCommit is a nonblocking invalidation callback for committed object changes.
+	OnCommit func(kind string)
+}
+
+func (o Options) committed(kind string) {
+	if o.OnCommit != nil {
+		o.OnCommit(kind)
+	}
 }
 
 // GitRepo 文档库 git 后端。一个实例对应一个文档库根目录；写路径全部经
@@ -454,6 +462,7 @@ func (r *GitRepo) applyDelete(req *writeReq) (int64, error) {
 			return 0, err
 		}
 	}
+	r.opts.committed(d.kind)
 	r.logApply(obj, meta.RV, "deleted", req)
 	return meta.RV, nil
 }
@@ -624,6 +633,7 @@ func (r *GitRepo) applyWrite(req *writeReq) (int64, string, error) {
 			return 0, "", err
 		}
 	}
+	r.opts.committed(o.Kind)
 	r.logApply(o, newRV, "ok", req)
 	return newRV, action, nil
 }

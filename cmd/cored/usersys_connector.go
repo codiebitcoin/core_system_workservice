@@ -15,7 +15,10 @@ import (
 	"time"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/connectors"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/objectmanager"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/usersys"
 	"gopkg.in/yaml.v3"
 )
 
@@ -23,7 +26,14 @@ import (
 type connectorAuthBridge struct {
 	repo    connectorOpsSource
 	secrets secretResolver // secret: 词形解析面（nil=env 声明含 secret: 引用时显式报错不外呼）
+	managed *objectmanager.Manager
+	scheme  *scheme.Scheme
+	cache   usersys.DirectoryCache
 }
+
+var directoryHTTPClient = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
+	return http.ErrUseLastResponse
+}}
 
 // secretResolver 部署侧秘密库解析面（*secretstore.Store 同形——避免叶子包依赖方向反转）。
 type secretResolver interface {
@@ -49,6 +59,7 @@ func newConnectorAuthBridge(repo connectorOpsSource, secrets secretResolver) *co
 const connectorAuthTimeout = 15 * time.Second
 
 type connectorAuthConfig struct {
+	cli    *connectors.CLIChannel
 	Config map[string]any `yaml:"config"`
 	Spec   struct {
 		Config map[string]any `yaml:"config"`
@@ -66,6 +77,13 @@ func (c connectorAuthConfig) value(key string) string {
 
 func (b *connectorAuthBridge) config(ctx context.Context, name string) (connectorAuthConfig, error) {
 	var config connectorAuthConfig
+	if b.managed != nil {
+		value, err := b.managed.Get(ctx, objectmanager.Key{Kind: "ConnectorOps", Name: name})
+		if err != nil {
+			return config, err
+		}
+		return value.(connectorAuthConfig), nil
+	}
 	objs, err := b.repo.List(ctx, "ConnectorOps", "")
 	if err != nil {
 		return config, fmt.Errorf("读取 ConnectorOps 声明失败: %w", err)
@@ -78,10 +96,22 @@ func (b *connectorAuthBridge) config(ctx context.Context, name string) (connecto
 		if found {
 			return config, fmt.Errorf("ConnectorOps %s 在多个作用域中同名", name)
 		}
-		if err := yaml.Unmarshal(obj.Content, &config); err != nil {
-			return config, fmt.Errorf("ConnectorOps %s 声明不可解析", name)
+		config, err = parseConnectorAuthConfig(obj)
+		if err != nil {
+			return config, err
 		}
 		found = true
+	}
+	return config, nil
+}
+
+func parseConnectorAuthConfig(obj *repository.Object) (connectorAuthConfig, error) {
+	var config connectorAuthConfig
+	if err := yaml.Unmarshal(obj.Content, &config); err != nil {
+		return config, fmt.Errorf("ConnectorOps %s 声明不可解析", obj.Name)
+	}
+	if binary := config.value("binary"); binary != "" {
+		config.cli = &connectors.CLIChannel{Binary: binary}
 	}
 	return config, nil
 }
@@ -92,6 +122,18 @@ func (b *connectorAuthBridge) Auth(ctx context.Context, connector, op, user, pas
 	}
 	ctx, cancel := context.WithTimeout(ctx, connectorAuthTimeout)
 	defer cancel()
+	if settings, _, active := b.ldapScheme(connector); active {
+		payload := map[string]any{"uid": user, "password": password}
+		data, err := b.invokeLDAP(ctx, settings.LDAP, "user-auth", payload)
+		var reply struct{ Authenticated bool }
+		if err != nil || json.Unmarshal(data, &reply) != nil || !reply.Authenticated {
+			return fmt.Errorf("LDAP 认证未通过")
+		}
+		return nil
+	}
+	if connector == "connectops-ldap" {
+		return fmt.Errorf("LDAP 门户须由根 Scheme 声明")
+	}
 	config, err := b.config(ctx, connector)
 	if err != nil {
 		return err
@@ -103,19 +145,18 @@ func (b *connectorAuthBridge) Auth(ctx context.Context, connector, op, user, pas
 		if op != "user-auth" {
 			return fmt.Errorf("用户目录 HTTP 认证只支持 user-auth")
 		}
-		result, err = b.authHTTP(ctx, config, user, password)
+		payload, _ := json.Marshal(map[string]string{"uid": user, "password": password})
+		result, err = b.callDirectory(ctx, config, "user-auth", payload)
 	case "", "cli":
-		binary := config.value("binary")
-		if binary == "" {
+		if config.cli == nil {
 			return fmt.Errorf("connector %s 的 cli 通道 binary 未声明", connector)
 		}
 		env, envErr := b.resolveEnv(config)
 		if envErr != nil {
 			return envErr
 		}
-		executor := &connectors.CLIChannel{Binary: binary, Env: env}
 		payload, _ := json.Marshal(map[string]string{"user": user, "uid": user, "password": password})
-		result, err = executor.Invoke(ctx, op, payload)
+		result, err = config.cli.InvokeWithEnv(ctx, op, payload, env)
 	default:
 		return fmt.Errorf("connector %s 认证通道未受支持", connector)
 	}
@@ -134,12 +175,123 @@ func (b *connectorAuthBridge) Auth(ctx context.Context, connector, op, user, pas
 	return nil
 }
 
-func (b *connectorAuthBridge) authHTTP(ctx context.Context, config connectorAuthConfig, user, password string) ([]byte, error) {
+func (b *connectorAuthBridge) ChangePassword(ctx context.Context, connector, user, current, next string) error {
+	ctx, cancel := context.WithTimeout(ctx, connectorAuthTimeout)
+	defer cancel()
+	settings, _, active := b.ldapScheme(connector)
+	if !active {
+		return fmt.Errorf("Scheme 未声明 LDAP 改密通道")
+	}
+	result, err := b.invokeLDAP(ctx, settings.LDAP, "password-change", map[string]any{
+		"uid": user, "password": current, "newPassword": next,
+	})
+	var reply struct{ Changed bool }
+	if err != nil || json.Unmarshal(result, &reply) != nil || !reply.Changed {
+		return fmt.Errorf("LDAP 目录未确认密码修改")
+	}
+	return nil
+}
+
+func (b *connectorAuthBridge) ReadDirectory(ctx context.Context, connector, op, name string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, connectorAuthTimeout)
+	defer cancel()
+	settings, generation, active := b.ldapScheme(connector)
+	if !active {
+		return nil, fmt.Errorf("Scheme 未声明 LDAP 查询通道")
+	}
+	var field string
+	switch op {
+	case "user-get":
+		field = "uid"
+	case "group-get":
+		field = "group"
+	default:
+		return nil, fmt.Errorf("未支持的用户目录操作")
+	}
+	return b.cache.Read(ctx, generation, settings.DirectoryCacheTTL, connector, op, name, func() ([]byte, error) {
+		return b.invokeLDAP(ctx, settings.LDAP, op, map[string]any{field: name})
+	})
+}
+
+func (b *connectorAuthBridge) ldapScheme(connector string) (scheme.UserSystem, uint64, bool) {
+	if b.scheme == nil {
+		return scheme.UserSystem{}, 0, false
+	}
+	settings, generation := b.scheme.UserSystem()
+	return settings, generation, settings.Portal.Type == "ldap" && settings.Portal.Connector == connector
+}
+
+var declaredLDAPCLI = &connectors.CLIChannel{Binary: "ldap-cli"}
+
+func (b *connectorAuthBridge) invokeLDAP(ctx context.Context, ldap scheme.UserSystemLDAP, op string,
+	fields map[string]any) ([]byte, error) {
+	if ldap.GatewayURL != "" {
+		raw, err := json.Marshal(fields)
+		if err != nil {
+			return nil, err
+		}
+		return b.callDirectory(ctx, connectorAuthConfig{Config: map[string]any{
+			"baseURL": ldap.GatewayURL, "tokenRef": ldap.GatewayTokenRef,
+		}}, op, raw)
+	}
+	address := ldap.Address
+	if ldap.AddressRef != "" {
+		resolved, err := b.ldapSecret(ldap.AddressRef)
+		if err != nil {
+			return nil, err
+		}
+		address = strings.TrimSpace(resolved)
+	}
+	endpoint, err := url.Parse(address)
+	if err != nil || endpoint.Hostname() == "" || endpoint.User != nil || endpoint.Path != "" ||
+		endpoint.RawQuery != "" || endpoint.Fragment != "" ||
+		(endpoint.Scheme != "ldap" && endpoint.Scheme != "ldaps") || ldap.StartTLS && endpoint.Scheme != "ldap" {
+		return nil, fmt.Errorf("LDAP 目录地址无效")
+	}
+	binding := map[string]any{
+		"address": address, "baseDN": ldap.BaseDN, "usersOU": ldap.UsersOU,
+		"groupsOU": ldap.GroupsOU, "startTLS": ldap.StartTLS,
+	}
+	if ldap.BindPasswordRef != "" && op != "user-auth" && op != "password-change" {
+		password, err := b.ldapSecret(ldap.BindPasswordRef)
+		if err != nil {
+			return nil, err
+		}
+		binding["bindDN"], binding["bindPassword"] = ldap.BindDN, password
+	}
+	if ldap.CARef != "" {
+		pem, err := b.ldapSecret(ldap.CARef)
+		if err != nil {
+			return nil, err
+		}
+		binding["caPEM"] = pem
+	}
+	fields["directory"] = binding
+	raw, err := json.Marshal(fields)
+	if err != nil {
+		return nil, err
+	}
+	return declaredLDAPCLI.Invoke(ctx, op, raw)
+}
+
+func (b *connectorAuthBridge) ldapSecret(ref string) (string, error) {
+	if b.secrets != nil {
+		if secret, err := b.secrets.Resolve(ref); err == nil && secret != "" {
+			return secret, nil
+		}
+	}
+	return "", fmt.Errorf("LDAP 的 Scheme 凭据引用无法解析")
+}
+
+func (b *connectorAuthBridge) callDirectory(ctx context.Context, config connectorAuthConfig, op string, payload []byte) ([]byte, error) {
 	endpoint, err := url.Parse(config.value("baseURL"))
 	if err != nil || endpoint.Hostname() == "" || endpoint.User != nil ||
 		endpoint.RawQuery != "" || endpoint.Fragment != "" ||
 		(endpoint.Scheme != "http" && endpoint.Scheme != "https") {
 		return nil, fmt.Errorf("用户目录 HTTP 网关地址无效")
+	}
+	if op == "password-change" && endpoint.Scheme != "https" {
+		return nil, fmt.Errorf("密码修改需要 HTTPS 网关")
 	}
 	var token string
 	tokenRef := config.value("tokenRef")
@@ -152,19 +304,15 @@ func (b *connectorAuthBridge) authHTTP(ctx context.Context, config connectorAuth
 	if err != nil || strings.TrimSpace(token) == "" {
 		return nil, fmt.Errorf("用户目录 HTTP 网关凭据无法解析")
 	}
-	endpoint.Path = strings.TrimRight(endpoint.Path, "/") + "/ops/user-auth"
+	endpoint.Path = strings.TrimRight(endpoint.Path, "/") + "/ops/" + op
 	endpoint.RawPath = ""
-	payload, _ := json.Marshal(map[string]string{"uid": user, "password": password})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint.String(), bytes.NewReader(payload))
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+token)
-	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
-		return http.ErrUseLastResponse
-	}}
-	response, err := client.Do(req)
+	response, err := directoryHTTPClient.Do(req)
 	if err != nil {
 		return nil, err
 	}

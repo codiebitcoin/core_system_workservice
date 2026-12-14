@@ -11,6 +11,7 @@ import (
 
 	apiserver "github.com/friddle-self-recursive-agent/core_system_workservice/internal/apiserver"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/contextidx"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/objectmanager"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/runtimestore"
@@ -46,6 +47,7 @@ type coredStores struct {
 	rtDriver string
 	secrets  *secretstore.Store
 	ctxIndex *contextidx.Index
+	managed  *objectmanager.Manager
 	closeFn  func() // 装配的 defer 链（LIFO——原 run() 内 defer 顺序等价迁移）
 }
 
@@ -135,9 +137,11 @@ func openStores(fl *coredFlags, sch *scheme.Scheme) (*coredStores, error) {
 	// --docs-backend 选择权威后端（缺省 sqlite=root 默认）：sqlite=docs DB 权威内容面
 	// （--docs 旧布局根作空库种子导入来源，保留 rv；非空库不导入=幂等）；git=兼容后端（显式选择）。
 	var repo repository.Repository
+	managed := newManagedObjects(sch)
+	repoOpts := &repository.Options{Ops: store, OnCommit: managed.Invalidate}
 	switch {
 	case *fl.DocsBackend == "sqlite":
-		repo, err = repository.OpenSQLite(*fl.DocsDB, sch, &repository.Options{Ops: store}, *fl.DocsRoot)
+		repo, err = repository.OpenSQLite(*fl.DocsDB, sch, repoOpts, *fl.DocsRoot)
 		if err != nil {
 			return nil, err
 		}
@@ -151,7 +155,7 @@ func openStores(fl *coredFlags, sch *scheme.Scheme) (*coredStores, error) {
 		if derr != nil {
 			return nil, derr
 		}
-		repo, err = repository.OpenMariaDB(docsDSN, sch, &repository.Options{Ops: store}, *fl.DocsRoot)
+		repo, err = repository.OpenMariaDB(docsDSN, sch, repoOpts, *fl.DocsRoot)
 		if err != nil {
 			return nil, err
 		}
@@ -160,7 +164,7 @@ func openStores(fl *coredFlags, sch *scheme.Scheme) (*coredStores, error) {
 		fmt.Fprintf(os.Stderr, "cored: 文档库已挂载 mariadb（database docs；串行写+乐观锁+InnoDB 行锁事务；种子导入来源=%q 空库一次性导入）\n",
 			*fl.DocsRoot)
 	case *fl.DocsRoot != "":
-		gr, err := repository.NewGit(*fl.DocsRoot, sch, &repository.Options{Ops: store})
+		gr, err := repository.NewGit(*fl.DocsRoot, sch, repoOpts)
 		if err != nil {
 			return nil, err
 		}
@@ -212,6 +216,9 @@ func openStores(fl *coredFlags, sch *scheme.Scheme) (*coredStores, error) {
 	st.rtStore = rtStore
 	st.secrets = secrets
 	st.ctxIndex = ctxIndex
+	if repo != nil {
+		st.managed = managed
+	}
 	closers = append(closers, func() { store.Close() }, func() { rtStore.Close() })
 	if secrets != nil {
 		c := secrets

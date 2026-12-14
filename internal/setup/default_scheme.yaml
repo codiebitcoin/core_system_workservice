@@ -513,6 +513,9 @@ spec:
   # category: design（设计/知识文档，默认导出）| runtime（运行期文档，如 BugDoc/DriftReport/PlanDoc/SessionLog，默认不导出）
   # exportDefault: 默认是否纳入文档导出（作为数据库导出配置 docs_export_config 的种子初值，独立配置项，绝不在导出器代码中硬编码）
   # ============================================================
+  scopes:
+    - {name: user, system: stand-user-system}
+
   docTypes:
     - {name: Goal,           mandatory: required, category: design,  exportDefault: true,  sections: [intent, acceptance],          writers: [human, "role:owner"], appliesTo: ServiceDesc, admission: normal}
     - {name: Desc,           mandatory: required, category: design,  exportDefault: true,  sections: [overview, boundaries],        writers: [human, "role:owner"], appliesTo: ServiceDesc, admission: normal}
@@ -557,6 +560,7 @@ spec:
   #   - 每条 Event 必带 metadata.scope（四层 Scope），且派发与消费强制校验 event.metadata.scope ∈ agent.spec.eventScopes。
   # ============================================================
   eventTypes:
+    - {type: UserCredentialChanged, source: core, defaultLevel: info, tier: domain, visibility: default-visible, route: dead-letter}
     # ExternalChanged（event.md 规则 12 v0.30 watch 桥首段）：装配层驱动 connectors.Watch 契约通道自产——source 服务侧判定恒 connector，dedupKey=驱动侧因由声明（<obj>:<change>:hash 投影），detail 不进总线；落 run 同拍即拍（workflow.md 规则 15 v0.30 段）。
     - {type: ExternalChanged,  source: connector, defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "<obj>:<change>:hash", route: owner-workflow}
     # MetricThreshold（event.md 规则 13 v0.31 阈值桥首段）：装配层阈值桥数据面样本通道服务侧判定自产——source 服务侧判定恒 metrics，dedupKey=<metric>:<window>（同指标同窗口越限聚合防风暴）；阈值判定是服务侧动作（数据面只产样本不带判定）；落 run 同拍即拍（workflow.md 规则 15）。
@@ -757,7 +761,8 @@ spec:
       agentJudgement: [agent, role, parent-agent]   # 灵活；跨系统 B 侧裁判
       hardRules: [deny delete agent/builtinRoot, deny disable scheme, deny delete role/global/admin]
     providerResolution: {defaultOrg: friddle-self-recursive-agent, prefixed: "github.com/<org>/<name>"}
-    userSystem: builtin             
+    userSystem:
+      directoryCacheTTL: 1m
     events:
       levels: [debug, info, warn, error, fatal]     
       debug: 只进内存队列不落盘

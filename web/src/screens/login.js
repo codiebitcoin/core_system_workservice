@@ -263,6 +263,15 @@ export function render(el, ctx) {
   (async () => {
     try {
       const st = await ctx.api.authStatus();
+      const type = st?.ok && st.data?.portalType;
+      if (type) {
+        const password = ['ldap', 'inner', 'other'].includes(type);
+        const ssoPanel = el.querySelector('.login-sso');
+        if (ssoPanel) ssoPanel.style.display = type === 'sso' ? '' : 'none';
+        if (form) form.style.display = type === 'builtin' ? '' : 'none';
+        if (pwForm) pwForm.style.display = password ? '' : 'none';
+        return;
+      }
       if (st && st.ok && st.data && st.data.configured === false) {
         const wrap = el.querySelector('.login-sso');
         if (wrap) wrap.style.display = 'none';

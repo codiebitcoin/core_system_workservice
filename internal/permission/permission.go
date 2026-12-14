@@ -98,6 +98,16 @@ func normalizeRef(ref string) string {
 	return ref
 }
 
+func lookupGlobalRef[T any](objects map[string]T, ref string) (T, bool) {
+	value, found := objects[ref]
+	if !found {
+		if name, global := strings.CutPrefix(ref, "global/"); global {
+			value, found = objects[name]
+		}
+	}
+	return value, found
+}
+
 // JudgedBy 判定方（灵活不限死，A45）。
 type JudgedBy int
 
@@ -160,12 +170,12 @@ const DefaultAdmin = "global/admin"
 func (s *System) Check(sub Subject, scope, action string, by JudgedBy) error {
 	if snap := s.snap.Load(); snap != nil {
 		for _, r := range sub.Roles {
-			if role, ok := snap.Roles[normalizeRef(r)]; ok && role.Holds(scope, action) {
+			if role, ok := lookupGlobalRef(snap.Roles, normalizeRef(r)); ok && role.Holds(scope, action) {
 				return nil
 			}
 		}
 		for _, name := range groupsRoles(snap, sub) {
-			if role, ok := snap.Roles[name]; ok && role.Holds(scope, action) {
+			if role, ok := lookupGlobalRef(snap.Roles, name); ok && role.Holds(scope, action) {
 				return nil
 			}
 		}
@@ -240,7 +250,7 @@ func scopeWithinFence(entryScope, fenceDomain string) bool {
 // 任一权限条目 scope 的子域命中围栏即 admitted——条目级判定（ ∩ workflow.scope ）。
 func (s *System) roleScopeAdmits(roleName, domain string) bool {
 	if snap := s.snap.Load(); snap != nil {
-		if role, ok := snap.Roles[roleName]; ok {
+		if role, ok := lookupGlobalRef(snap.Roles, roleName); ok {
 			for _, p := range role.Permissions {
 				if scopeWithinFence(p.Scope, domain) {
 					return true
@@ -263,7 +273,7 @@ func (s *System) RoleTouchesDomain(roleRef, domain string) bool {
 func groupsRoles(snap *Snapshot, sub Subject) []string {
 	var out []string
 	for _, g := range sub.Groups {
-		if grp, ok := snap.Groups[normalizeRef(g)]; ok {
+		if grp, ok := lookupGlobalRef(snap.Groups, normalizeRef(g)); ok {
 			out = append(out, grp.Roles...)
 		}
 	}
