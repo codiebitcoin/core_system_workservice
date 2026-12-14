@@ -128,7 +128,23 @@ function localRefName(kind, ref) {
   return name.includes('/') ? '' : name;
 }
 
-async function renderDirectory(el, ctx, canManage, ldap) {
+const directorySyncIssues = {
+  invalid_name: 'UID 无法用于本地账号', missing_identity: '目录未返回唯一身份标识',
+  reserved_name: '账号名由系统保留', ambiguous_identity: '目录返回了重复的账号或身份',
+  identity_has_other_name: '目录身份已绑定到另一账号', name_conflict: '同名本地账号已保留',
+  invalid_user: '本地用户对象无效', apply_failed: '写入失败或对象已更新',
+};
+
+function directorySyncReceipt(sync) {
+  if (!sync) return '';
+  const counts = [['新增', sync.created], ['更新', sync.updated], ['已同步', sync.unchanged], ['跳过', sync.skipped.length]];
+  return '<p role="status">' + counts.map(([label, n]) => esc(tr(label)) + ' ' + esc(String(n))).join(' · ') +
+    '</p>' + (sync.skipped.length ? '<ul>' + sync.skipped.map((issue) =>
+      '<li>' + (issue.user ? esc(issue.user) + ' · ' : '') +
+      esc(tr(directorySyncIssues[issue.reason] || '同步失败')) + '</li>').join('') + '</ul>' : '');
+}
+
+async function renderDirectory(el, ctx, canManage, ldap, sync) {
   const [users, groups, roles] = await Promise.all(
     ['User', 'Group', 'Role'].map((kind) => ctx.api.listObjects(kind, 'global')),
   );
@@ -155,10 +171,17 @@ async function renderDirectory(el, ctx, canManage, ldap) {
       '<label data-member-groups>' + esc(tr('用户组')) + '<select class="inp" name="groups" multiple>' + selectOptions(g) + '</select></label>' +
       '<button type="submit" disabled class="btn btn-primary">' + esc(tr('保存绑定')) + '</button></form></section>') +
     (ldap && canManage ? '<section class="card" style="padding:16px"><h3>LDAP ' + esc(tr('目录查询')) + '</h3>' +
+      '<form data-ldap-sync>' + button('同步 LDAP 用户') + '</form>' + directorySyncReceipt(sync) +
       '<form data-ldap-lookup class="form-grid"><label>' + esc(tr('对象类型')) +
       '<select class="inp" name="kind"><option value="users">' + esc(tr('用户')) +
       '</option><option value="groups">' + esc(tr('用户组')) + '</option></select></label>' +
       field('名称', 'name', { required: true }) + button('查询') + '</form><pre data-ldap-result></pre></section>' : '');
+
+  formAction(el, '[data-ldap-sync]', async () => {
+    const reply = await ctx.api.request(configPath + '/directory/sync', { method: 'POST' });
+    if (reply.ok) await renderDirectory(el, ctx, canManage, ldap, reply.data);
+    return reply;
+  });
 
   formAction(el, '[data-ldap-lookup]', async (values) => {
     const result = el.querySelector('[data-ldap-result]');

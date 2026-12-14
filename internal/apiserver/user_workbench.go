@@ -50,6 +50,7 @@ func userWorkbenchError(w http.ResponseWriter, status int, message string) {
 
 func registerUserWorkbench(d *deps, mux *http.ServeMux) {
 	o := d.o
+	registerDirectorySync(d, mux)
 	mux.HandleFunc("GET /v1/user-system/directory/{kind}/{name}", func(w http.ResponseWriter, r *http.Request) {
 		if !canManageUsers(o, r) {
 			userWorkbenchError(w, http.StatusForbidden, "需要用户管理权限")

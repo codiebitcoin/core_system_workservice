@@ -124,9 +124,20 @@ func (b *connectorAuthBridge) Auth(ctx context.Context, connector, op, user, pas
 	defer cancel()
 	if settings, _, active := b.ldapScheme(connector); active {
 		payload := map[string]any{"uid": user, "password": password}
+		source, err := b.directoryIdentity(ctx, user)
+		if err != nil || (source != nil && source.Connector != connector) {
+			return fmt.Errorf("LDAP 用户目录绑定无效")
+		}
+		if source != nil {
+			payload["expectedEntryUUID"] = source.EntryUUID
+		}
 		data, err := b.invokeLDAP(ctx, settings.LDAP, "user-auth", payload)
-		var reply struct{ Authenticated bool }
-		if err != nil || json.Unmarshal(data, &reply) != nil || !reply.Authenticated {
+		var reply struct {
+			Authenticated bool
+			EntryUUID     string
+		}
+		if err != nil || json.Unmarshal(data, &reply) != nil || !reply.Authenticated ||
+			(source != nil && usersys.NormalizeDirectoryID(reply.EntryUUID) != source.EntryUUID) {
 			return fmt.Errorf("LDAP 认证未通过")
 		}
 		return nil
@@ -175,6 +186,18 @@ func (b *connectorAuthBridge) Auth(ctx context.Context, connector, op, user, pas
 	return nil
 }
 
+func (b *connectorAuthBridge) directoryIdentity(ctx context.Context, user string) (*usersys.DirectoryIdentity, error) {
+	var source userObjectSource = b.repo
+	if b.managed != nil {
+		source = managedUserObjects{manager: b.managed}
+	}
+	doc, err := source.Get(ctx, "User", "global", user)
+	if err != nil {
+		return nil, err
+	}
+	return usersys.ReadDirectoryIdentity(doc.Content)
+}
+
 func (b *connectorAuthBridge) ChangePassword(ctx context.Context, connector, user, current, next string) error {
 	ctx, cancel := context.WithTimeout(ctx, connectorAuthTimeout)
 	defer cancel()
@@ -201,6 +224,12 @@ func (b *connectorAuthBridge) ReadDirectory(ctx context.Context, connector, op, 
 	}
 	var field string
 	switch op {
+	case "user-search":
+		filter := settings.LDAP.UserSyncFilter
+		if filter == "" {
+			filter = "(uid=*)"
+		}
+		return b.invokeLDAP(ctx, settings.LDAP, op, map[string]any{"filter": filter, "paged": true})
 	case "user-get":
 		field = "uid"
 	case "group-get":

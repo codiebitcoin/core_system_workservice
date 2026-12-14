@@ -53,6 +53,7 @@ type UserSystemLDAP struct {
 	BaseDN          string `yaml:"baseDN"`
 	UsersOU         string `yaml:"usersOU"`
 	GroupsOU        string `yaml:"groupsOU"`
+	UserSyncFilter  string `yaml:"userSyncFilter"`
 	StartTLS        bool   `yaml:"startTLS"`
 	BindDN          string `yaml:"bindDN"`
 	BindPasswordRef string `yaml:"bindPasswordRef"`
@@ -105,6 +106,10 @@ func (s *Scheme) loadUserSystem() error {
 		return fmt.Errorf("scheme: runtime.userSystem.directoryCacheTTL 必须在 0s 到 10m 内")
 	}
 	l := svc.LDAP
+	if filter := l.UserSyncFilter; filter != "" && (len(filter) > 4096 ||
+		!strings.HasPrefix(filter, "(") || !strings.HasSuffix(filter, ")") || strings.ContainsAny(filter, "\x00\r\n")) {
+		return fmt.Errorf("scheme: runtime.userSystem.ldap.userSyncFilter 需要有效的 LDAP 过滤器")
+	}
 	if l == (UserSystemLDAP{}) && svc.Portal.Type != "ldap" {
 		return nil
 	}
