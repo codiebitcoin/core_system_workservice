@@ -39,11 +39,14 @@ var (
 )
 
 // Options Apply 选项（concepts/apply.md §3）。
+var ErrDraftChanged = errors.New("apply: 草稿已变更，请重新读取")
+
 type Options struct {
-	DryRun       bool   // 零副作用 + 与真执行一致的准入判定（v1 计划=准入+现版本，语义 diff 归 LLM，A33）
-	Force        bool   // 预留：跳过待审区直达（跨系统提案场景；v1 未接线）
-	FieldManager string // 必填（rule 2）
-	ReasonRef    string // 指向 DriftReport/Event/工单（审计回链）
+	ExpectedDraftUpdatedAt string
+	DryRun                 bool   // 零副作用 + 与真执行一致的准入判定（v1 计划=准入+现版本，语义 diff 归 LLM，A33）
+	Force                  bool   // 预留：跳过待审区直达（跨系统提案场景；v1 未接线）
+	FieldManager           string // 必填（rule 2）
+	ReasonRef              string // 指向 DriftReport/Event/工单（审计回链）
 	// Subject 请求级主体（v0.9，permission.md §3）：HTTP 写面按请求解析携带（subject 字段/X-Core-Subject），
 	// 指针非 nil 即按请求判定——空主体照判（无 role 落点 → 拒绝，匿名请求不享受 fallback）；
 	// nil=引擎缺省 fallback（e.Subject 进程级本地信任：程序化调用如 bootstrap/工作流自写）。
@@ -253,6 +256,9 @@ func (e *Engine) ApplyDraft(ctx context.Context, kind, scope, name string, opt O
 	}
 	// 同源锚收敛硬约束（req-proposal-discuss-and-reapply）：已作废稿不可再 apply——防旧稿
 	// 覆盖新稿/同源重复落地；稿物理保留（审计可查），需重新编辑或显式 supersede 激活。
+	if opt.ExpectedDraftUpdatedAt != "" && d.UpdatedAt.UTC().Format(time.RFC3339Nano) != opt.ExpectedDraftUpdatedAt {
+		return nil, ErrDraftChanged
+	}
 	if d.Stale() {
 		return nil, fmt.Errorf("%w: 保留稿=%s", draft.ErrSuperseded, d.SupersededBy)
 	}

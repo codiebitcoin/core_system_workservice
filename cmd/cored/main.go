@@ -366,7 +366,18 @@ func run() error {
 	if repo != nil {
 		diffAgentState = "on（ops_core_inner_agent：人审挂起即读稿+现值调 LLM 生成 DocumentDiff）"
 	}
-	runOpts := &workflow.RunOptions{}
+	runOpts := &workflow.RunOptions{
+		ApprovalDefaults: func() workflow.ApprovalPolicy {
+			mode, risk, criteria := sch.ApprovalDefaults()
+			if mode == "auto" {
+				mode = "agent"
+			}
+			if mode != "human" && mode != "agent" {
+				mode = ""
+			}
+			return workflow.ApprovalPolicy{Mode: mode, MaxRiskLevel: risk, AutoCriteria: criteria}
+		},
+	}
 	// #360 deploy 证据可查面：GhDeployEvent 的 run 记账必须超出默认环存活——judge 处理状态
 	// 查询（#231 预算 45s）依赖 runs 投影读 deploy 事实，换装拍与 judge 拍之间隔一整批
 	// 运行（256 深度的环会被挤掉=证据查不到、needs-deploy 恒挂起）。512=双倍既有容量。
@@ -1127,6 +1138,13 @@ func run() error {
 	// 类型注册闸门前置；level=注册表缺省投影；dedupKey=驱动侧因由声明）。旗标关断（缺省）
 	// =零驱动零事件，缺省不改行为面；watch 事件落 run 同拍即拍（workflow.md 规则 15 v0.30
 	// 段——拍面驱动源集合扩展，零新开关）。
+	innerDevOpsCtx, stopInnerDevOps := context.WithCancel(ctx)
+	defer stopInnerDevOps()
+	if store != nil {
+		go runInnerDevOpsMonitor(innerDevOpsCtx, sch, bus, store)
+	} else {
+		go runInnerDevOpsMonitor(innerDevOpsCtx, sch, bus, nil)
+	}
 	watchState := startWatchSource(*watchSource, bus, sch)
 	fmt.Fprintf(os.Stderr, "cored: watch 源=%s（--watch-source；on=装配层 watch 桥驱动 Watch 契约通道自产 ExternalChanged source=connector dedupKey=驱动侧因由——event.md 规则 12；no-driver=已开启但注册表无 Watch 契约驱动；unregistered=Scheme 未注册该类型——注册表闸门前置；off=关断零事件缺省不改行为面）\n", watchState)
 	// metrics 阈值事件桥（v0.31 引擎内部源第四段，event.md 规则 13）+ MetricsInfo 数据面
@@ -1685,7 +1703,7 @@ func run() error {
 	var gracefulRestartExit func(reason string) error
 	apiserverOpts := func() []apiserver.Option {
 		opts := apiserverOpts(metricsFace, secrets, store, dispLog, approvalSync, designDocs)
-		opts = append(opts, apiserver.WithManagedObjects(sts.managed))
+		opts = append(opts, apiserver.WithManagedObjects(sts.managed), apiserver.WithInnerDevOpsOverview(innerDevOpsOverview(sch)))
 		if sts.managed != nil {
 			opts = append(opts, apiserver.WithUserPortal(userPortalReader(sch), connectorAuth.ChangePassword))
 			opts = append(opts, apiserver.WithUserDirectory(connectorAuth.ReadDirectory))

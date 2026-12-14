@@ -1,0 +1,234 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"time"
+
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventbus"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventpub"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
+)
+
+type innerDevOpsState struct {
+	StateDir string `json:"stateDir"`
+	Worker   string `json:"worker"`
+	Monitor  struct {
+		Enabled      bool   `json:"enabled"`
+		PollInterval string `json:"pollInterval"`
+		Involved     string `json:"involved"`
+	} `json:"monitor"`
+}
+
+type innerDevOpsCase struct {
+	Blocked    string `json:"blocked,omitempty"`
+	Repository struct {
+		Ref string
+		URL string
+	} `json:"repository"`
+	ID        string          `json:"id"`
+	Category  string          `json:"category"`
+	Workflow  string          `json:"workflow"`
+	EventType string          `json:"eventType"`
+	Group     json.RawMessage `json:"group"`
+}
+
+type innerDevOpsCheckpoint struct {
+	Latest  json.RawMessage   `json:"latest"`
+	Pending []innerDevOpsCase `json:"pending"`
+}
+
+func readInnerDevOpsState(sch *scheme.Scheme) (innerDevOpsState, map[string]any, error) {
+	raw := sch.InnerDevOpsRuntime()
+	var state innerDevOpsState
+	data, err := json.Marshal(raw)
+	if err == nil {
+		err = json.Unmarshal(data, &state)
+	}
+	if err == nil && raw != nil && !filepath.IsAbs(state.StateDir) {
+		err = fmt.Errorf("innerDevOps.stateDir needs an absolute path")
+	}
+	return state, raw, err
+}
+
+type innerDevOpsEventLog interface {
+	QueryEvents(opslog.EventQuery) ([]opslog.EventLog, error)
+}
+
+func runInnerDevOpsMonitor(ctx context.Context, sch *scheme.Scheme, bus *eventbus.Bus, eventLog innerDevOpsEventLog) {
+	pub := &eventpub.Publisher{Sch: sch, Bus: bus}
+	for {
+		wait := 30 * time.Second
+		state, raw, err := readInnerDevOpsState(sch)
+		if err == nil && state.Monitor.Enabled {
+			interval, parseErr := time.ParseDuration(state.Monitor.PollInterval)
+			if parseErr != nil || interval <= 0 || !filepath.IsAbs(state.Worker) || state.Monitor.Involved == "" {
+				err = fmt.Errorf("innerDevOps.monitor requires pollInterval, involved and worker")
+			} else {
+				wait = interval
+				err = sampleInnerDevOps(ctx, pub, state, raw, eventLog)
+			}
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "cored: inner devops monitor: %v\n", err)
+		}
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+	}
+}
+
+func sampleInnerDevOps(ctx context.Context, pub *eventpub.Publisher, state innerDevOpsState, runtime map[string]any, eventLog innerDevOpsEventLog) error {
+	input, err := json.Marshal(map[string]any{
+		"apiVersion": "core/v1", "kind": "Scheme",
+		"spec": map[string]any{"runtime": map[string]any{"innerDevOps": runtime}},
+	})
+	if err != nil {
+		return err
+	}
+	callCtx, cancel := context.WithTimeout(ctx, 35*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(callCtx, state.Worker, "internal-monitor", "--scheme", "-", "--once")
+	cmd.Stdin = bytes.NewReader(input)
+	sampleErr := cmd.Run()
+	var checkpoint innerDevOpsCheckpoint
+	if err := readInnerDevOpsJSON(filepath.Join(state.StateDir, "monitor", "checkpoint.json"), &checkpoint); err != nil {
+		return fmt.Errorf("read monitor checkpoint: %w", err)
+	}
+	dir := filepath.Join(state.StateDir, "monitor")
+	path := filepath.Join(dir, "published.json")
+	published := map[string]bool{}
+	if err := readInnerDevOpsJSON(path, &published); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	retained := map[string]bool{}
+	var dispatchErr error
+	for _, item := range checkpoint.Pending {
+		if item.Blocked != "" {
+			continue
+		}
+		dedup := "inner-devops:" + item.ID
+		if eventLog != nil && !published[item.ID] {
+			rows, err := eventLog.QueryEvents(opslog.EventQuery{DedupKey: dedup, Limit: 1, ShowInfra: true})
+			if err != nil {
+				dispatchErr = err
+				continue
+			}
+			published[item.ID] = len(rows) > 0
+		}
+		if published[item.ID] {
+			retained[item.ID] = true
+			continue
+		}
+		registered, err := pub.Sch.LookupEventType(item.EventType)
+		if err != nil || registered.Route != item.Workflow {
+			dispatchErr = fmt.Errorf("event %s does not route to %s in Scheme", item.EventType, item.Workflow)
+			continue
+		}
+		_, err = pub.PublishAs(eventpub.Request{
+			Type: item.EventType, Involved: state.Monitor.Involved, DedupKey: dedup,
+			Note: fmt.Sprintf("%s %s %s %s", item.Category, item.Group, item.Repository.Ref, item.Repository.URL),
+		}, eventpub.SourceConnector)
+		if err != nil {
+			dispatchErr = err
+			continue
+		}
+		retained[item.ID] = true
+	}
+	if err := writeInnerDevOpsPublished(dir, path, retained); err != nil {
+		return err
+	}
+	if dispatchErr != nil {
+		return dispatchErr
+	}
+	return sampleErr
+}
+
+func readInnerDevOpsJSON(path string, result any) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return json.NewDecoder(io.LimitReader(f, 8<<20)).Decode(result)
+}
+
+func writeInnerDevOpsPublished(dir, path string, published map[string]bool) error {
+	f, err := os.CreateTemp(dir, ".published-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	err = json.NewEncoder(f).Encode(published)
+	closeErr := f.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(f.Name(), path)
+}
+
+func innerDevOpsOverview(sch *scheme.Scheme) func(context.Context) (map[string]any, error) {
+	return func(ctx context.Context) (map[string]any, error) {
+		state, raw, err := readInnerDevOpsState(sch)
+		if err != nil || raw == nil {
+			return map[string]any{"configured": false}, err
+		}
+		var checkpoint innerDevOpsCheckpoint
+		err = readInnerDevOpsJSON(filepath.Join(state.StateDir, "monitor", "checkpoint.json"), &checkpoint)
+		if err != nil && !os.IsNotExist(err) {
+			return nil, err
+		}
+		dir := filepath.Join(state.StateDir, "delivery")
+		entries, err := os.ReadDir(dir)
+		if err != nil && !os.IsNotExist(err) {
+			return nil, err
+		}
+		var reports []map[string]any
+		for _, entry := range entries {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			if !entry.IsDir() {
+				continue
+			}
+			var report map[string]any
+			err := readInnerDevOpsJSON(filepath.Join(dir, entry.Name(), "receipt.json"), &report)
+			if os.IsNotExist(err) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			// The workbench uses the stage as failure context. Connector errors and
+			// addresses in diagnostic strings are local to the worker.
+			delete(report, "error")
+			reports = append(reports, report)
+		}
+		sort.Slice(reports, func(i, j int) bool {
+			first, _ := reports[i]["runId"].(string)
+			second, _ := reports[j]["runId"].(string)
+			return first > second
+		})
+		if len(reports) > 25 {
+			reports = reports[:25]
+		}
+		return map[string]any{
+			"configured": true, "monitor": checkpoint.Latest, "cases": checkpoint.Pending, "deliveries": reports,
+		}, nil
+	}
+}

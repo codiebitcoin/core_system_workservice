@@ -204,12 +204,18 @@ export function runGrantedInLedger(store, r) {
   // 审批族事件；旧的 Granted/Rejected 被后续 ApprovalNeeded（重挂）覆盖时不再挡新审批。
   // 同锚多 run（#484/#492）时，缺 run 号的老事件（原锚退化误杀根因）。
   const family = ['ApprovalGranted', 'ApprovalRejected', 'ApprovalNeeded'];
+  const escalated = r.phase === 'Paused' && r.suspendWhy === 'escalate';
+  const boundary = escalated ? Date.parse(r.lastSuspendedAt || r.suspendedSince || r.lastTransitionAt || '') : NaN;
   const enoOf = (e) => String((e && e.run != null) ? e.run : ((e && e.targetRun != null) ? e.targetRun : ''));
   const peers = (store && typeof store.runs === 'function') ? (store.runs() || []) : [];
   const activePeers = peers.filter((x) => x && String(x.workflow || '') === String(r.workflow || '') &&
     !isTerminalRunStatus(x.status || x.state || ''));
   for (const e of events) {
     if (!e || !family.includes(e.type)) continue;
+    if (escalated) {
+      const at = Date.parse(e.at || e.ts || '');
+      if (!Number.isFinite(boundary) || !Number.isFinite(at) || at < boundary) continue;
+    }
     const eno = enoOf(e);
     if (no && eno) {
       if (eno === no) return e.type === 'ApprovalGranted';
@@ -311,9 +317,23 @@ export function pendingItemScope(it) {
  * workflow 锚；event=involved 锚；draft=同源稿（anchor）。纯函数零 DOM——组批准动作由
  * approvals.js 复用单卡发布链逐成员发（dedupKey 逐成员稳定键，幂等不双发）。 */
 
+export function draftChangeSet(draft) {
+  const reason = String(draft?.reasonRef || '').trim();
+  if (draft?.stale || !/^changeset\/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/.test(reason)) return '';
+  return reason;
+}
+
+export function approvalDecisionKey(run, grant) {
+  const gate = run?.phase === 'Paused' && run?.suspendWhy === 'escalate'
+    ? '-' + String(run.lastSuspendedAt || run.suspendedSince || run.lastTransitionAt || 'escalate')
+    : '';
+  return 'console-' + (grant ? 'grant' : 'reject') + '-run' + run.run + gate;
+}
+
 /** 待审项分组键（组批准的合并域；空串=不进组——单件逐条批）。 */
 export function groupKeyOf(it) {
   if (!it) return '';
+  if (it.kind === 'draft') return draftChangeSet(it.draft);
   if (it.kind === 'run' && it.run) {
     const r = it.run;
     // 同批（同 parentRun）同 workflow 优先——批扇出子 run 一组一决；无 parentRun 退化同锚。
@@ -340,7 +360,12 @@ export function approvalGroupsOf(items) {
     if (!g) { g = { key: k, items: [] }; index.set(k, g); groups.push(g); }
     g.items.push(it);
   }
-  return groups.filter((g) => g.items.length >= 2);
+  return groups.filter((g) => {
+    if (g.items.length < 2) return false;
+    if (g.items[0].kind !== 'draft') return true;
+    const anchors = new Set(g.items.map(({draft}) => draft.anchor || [draft.kind, draft.scope || 'global', draft.name].join('/')));
+    return anchors.size === g.items.length;
+  });
 }
 
 /* ── #284 judge bind 项（needs-friddle 人工裁决）审批入口 ──

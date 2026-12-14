@@ -134,6 +134,14 @@ func (g *Generator) JudgeApproval(run workflow.RunRecord, policy workflow.Approv
 	if m, ok := g.ModelOverride("approval-judge"); ok {
 		model = m // taskModelMapping 真名优先（ops_core_inner_agent 通用兜底见 provider()）
 	}
+	if tier := schRef.ApprovalModelTier(); tier != "" {
+		m := strings.TrimSpace(cfg.Tiers[tier])
+		if m == "" {
+			return workflow.ApprovalVerdict{}, fmt.Errorf("approvaljudge: Provider 未声明 Scheme 审批模型档 %q", tier)
+		}
+		model = m
+	}
+
 	g.trace("inner stage=context-assembly run=" + fmt.Sprint(run.Run) + " model=" + model)
 	criteria := strings.TrimSpace(policy.AutoCriteria)
 	if criteria == "" {

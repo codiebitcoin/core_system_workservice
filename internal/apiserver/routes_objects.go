@@ -169,9 +169,10 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 		opt := apply.Options{
 			DryRun: req.DryRun, Force: req.Force,
 			FieldManager: req.FieldManager, ReasonRef: req.ReasonRef,
-			DesignAck:     req.DesignAck, // #277 三批②：design 先行闸确认词
-			Subject:       resolveSubject(r, &req),
-			TriggerLabels: req.triggerLabels(), // #336 结构化触发元数据 labels
+			ExpectedDraftUpdatedAt: req.ExpectedDraftUpdatedAt,
+			DesignAck:              req.DesignAck, // #277 三批②：design 先行闸确认词
+			Subject:                resolveSubject(r, &req),
+			TriggerLabels:          req.triggerLabels(), // #336 结构化触发元数据 labels
 		}
 		var res *apply.Result
 		if req.FromDraft {
@@ -572,16 +573,17 @@ func readObjectHandler(objects ObjectSource, designDocs DesignDocs, manager *obj
 
 // applyRequest POST /v1/apply 请求体（cored-bridge.md 契约；content=文档原文）。
 type applyRequest struct {
-	Kind            string `json:"kind"`
-	Scope           string `json:"scope"`
-	Name            string `json:"name"`
-	ResourceVersion int64  `json:"resourceVersion"`
-	Content         string `json:"content"`
-	FieldManager    string `json:"fieldManager"`
-	ReasonRef       string `json:"reasonRef"`
-	DryRun          bool   `json:"dryRun"`
-	Force           bool   `json:"force"`
-	FromDraft       bool   `json:"fromDraft"` // true=稿→面（§2.2）；content/resourceVersion 须缺省
+	Kind                   string `json:"kind"`
+	Scope                  string `json:"scope"`
+	Name                   string `json:"name"`
+	ResourceVersion        int64  `json:"resourceVersion"`
+	Content                string `json:"content"`
+	FieldManager           string `json:"fieldManager"`
+	ReasonRef              string `json:"reasonRef"`
+	DryRun                 bool   `json:"dryRun"`
+	Force                  bool   `json:"force"`
+	ExpectedDraftUpdatedAt string `json:"expectedDraftUpdatedAt,omitempty"`
+	FromDraft              bool   `json:"fromDraft"` // true=稿→面（§2.2）；content/resourceVersion 须缺省
 	// DesignAck design 先行闸确认词（issue #277 三批②——与 scheme_tunable.go 同词形）：
 	// kind∈{Workflow,Scheme} 写对象 spec.designRef 缺席时默认 409 design-first，
 	// 确认后随请求带 designAck=true 重放。
@@ -727,6 +729,10 @@ func draftOptionalStamp(t time.Time) string {
 
 // writeApplyErr Apply 管线错误 → HTTP 状态码映射（cored-bridge.md §2.1 错误表）。
 func writeApplyErr(w http.ResponseWriter, err error) {
+	if errors.Is(err, apply.ErrDraftChanged) {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
+		return
+	}
 	var conflict *repository.ConflictError
 	var designFirst *apply.DesignFirstError
 	switch {

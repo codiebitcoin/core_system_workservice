@@ -409,6 +409,7 @@ type ResumeSink interface {
 
 // RunOptions run 投影环可调项（零值可用）。
 type RunOptions struct {
+	ApprovalDefaults func() ApprovalPolicy
 	// RingSize run 环容量（缺省 256）：溢出丢最旧、dropped 计数可见。
 	RingSize int
 	// ParentDedupWindow 父 run 级去重窗口（issue #227——gh-issue-trigger 双入口叠加：
@@ -858,6 +859,20 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 			approvalMode = view.ApprovalMode // spec.approval.mode=auto|agent 投影（Agent 节点自动判断/自动级别）
 		}
 	}
+	if r.opts.ApprovalDefaults != nil {
+		defaults := r.opts.ApprovalDefaults()
+		if approvalMode == "" {
+			approvalMode = defaults.Mode
+			approvalPolicy.Mode = defaults.Mode
+		}
+		if approvalPolicy.AutoCriteria == "" {
+			approvalPolicy.AutoCriteria = defaults.AutoCriteria
+		}
+		if approvalPolicy.MaxRiskLevel == "" {
+			approvalPolicy.MaxRiskLevel = defaults.MaxRiskLevel
+		}
+	}
+
 	// 刹车首段（v0.32，workflows 规则 17）：每锚生效刹车值（表驱动——spec.brakes → 强制
 	// 默认钳定 → 生效值；声明→留痕面投影不依赖挂接态）。冷却门只在刹车闸挂接时生效（未挂
 	// 接=零刹车既有行为面零翻转——基线保护）：同锚同 involved 最新 run 受理时刻起 cooldown

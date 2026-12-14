@@ -28,7 +28,7 @@ import {
   draftKey, dequeueDeadDraft, probeEvidenceOf, probeMarkOf, isProbeDraft, probeHintOf,
   probeEvidenceTextOf, draftRunAnchorOf, draftRunAnchorInLedger, draftProdExcludeReason,
   draftPathWordFormBad, isProdDraft, verdictBodyOf, isTerminalRunStatus, runTerminalIn, eventRunTerminal,
-  runGrantedInLedger, pendingItems, pendingItemScope, groupKeyOf, approvalGroupsOf,
+  runGrantedInLedger, pendingItems, pendingItemScope, groupKeyOf, approvalGroupsOf, approvalDecisionKey,
   bindItemsOf, isBindItem, bindDecisionDedupKey,
   proposalFpOf, proposalDupGroupsOf, proposalDupPrimaryOf,
   ignored, deadDrafts, probeDrafts, deadEndCounts, needsHumanReported,
@@ -580,6 +580,14 @@ export function batchBarHtml(groups) {
     const members = batchMemberKeysOf(g.items);
     const head = String(g.key || '');
     const no = g.items.length;
+    if (g.items[0].kind === 'draft') {
+      const docs = g.items.map(({draft}) => '<li>' + esc([draft.kind, draft.scope || 'global', draft.name].join('/')) +
+        (draft.summary ? ' · ' + esc(stripHtml(draft.summary)) : '') + '</li>').join('');
+      const grant = sessionReadonly() ? '' : '<button class="btn btn-secondary sm" data-ap-doc-batch="' +
+        esc(members) + '">' + esc(tr('批准整组') + ' · ' + no) + '</button>';
+      return '<section class="ap-batch" data-ap-doc-group><details><summary>' + esc(head) +
+        ' · ' + no + ' ' + esc(tr('份文档')) + '</summary><ul>' + docs + '</ul></details>' + grant + '</section>';
+    }
     const grantBtn = sessionReadonly() ? '' :
       '<button class="btn btn-secondary sm" data-ap-batch-grant="' + esc(members) + '" title="' +
       esc(tr('组批准：对本批每件运行发布批准，已处理的自动跳过')) + '">' + esc(tr('按组批准 ') + no + tr(' 件')) + '</button> ';
@@ -618,7 +626,7 @@ export async function batchDecision(ctx, memberKeys, grant, note) {
     if (runTerminalIn(ctx.store, r) || runGrantedInLedger(ctx.store, r)) { out.skipped++; continue; }
     const payload = { type: grant ? 'ApprovalGranted' : 'ApprovalRejected', involved: anchor };
     if (note) payload.note = String(note); // #8 组判定批注同源入账
-    if (no > 0) { payload.run = no; payload.dedupKey = 'console-' + (grant ? 'grant' : 'reject') + '-run' + no; }
+    if (no > 0) { payload.run = no; payload.dedupKey = approvalDecisionKey(r, grant); }
     else { out.skipped++; continue; } // 无 run 号=（逐条批）
     try {
       const res = await ctx.api.eventPub(payload);
@@ -1233,6 +1241,51 @@ async function approve(ctx, d, btn) {
   if (savedNote) toast(esc(tr('已保存生效：') + savedNote), 'ok');
 }
 
+async function approveDocumentGroup(ctx, button) {
+  const members = batchMembersOf(button.getAttribute('data-ap-doc-batch'));
+  const pending = new Map(pendingItems(ctx).map((item) => [item.key, item]));
+  const group = approvalGroupsOf(members.map((key) => pending.get(key)).filter(Boolean))
+    .find((value) => value.items.length === members.length && value.items[0]?.kind === 'draft');
+  if (!group) { toast(esc(tr('文档组已变化，请刷新后重新确认')), 'error'); return; }
+  const drafts = group.items.map((item) => item.draft);
+  const applyDraft = (draft, dryRun, reasonRef) => ctx.api.apply({
+    kind: draft.kind, scope: draft.scope || 'global', name: draft.name, fromDraft: true,
+    expectedDraftUpdatedAt: draft.updatedAt, dryRun, fieldManager: 'console:approve', reasonRef,
+  });
+  button.disabled = true;
+  try {
+    for (const draft of drafts) {
+      const result = await applyDraft(draft, true, group.key);
+      if (!result.ok || Number(result.data?.rv) !== Number(draft.baseResourceVersion)) {
+        toast(esc(tr('文档组预检失败，尚未应用任何文档') + ' · ' + draft.name), 'error');
+        return;
+      }
+    }
+    const decision = await remarkConfirmModal({
+      title: tr('批准整组'), decision: 'approve',
+      contextText: drafts.map((draft) => draft.name).join('、'),
+      body: '<ul>' + drafts.map((draft) => '<li>' + esc(draft.name) + '</li>').join('') + '</ul>',
+      confirmText: tr('批准整组'),
+    });
+    if (!decision?.ok) return;
+    let applied = 0;
+    for (const draft of drafts) {
+      const result = await applyDraft(draft, false, approveReasonRefOf(group.key + ' ' + decision.note));
+      if (!result.ok) {
+        toast(esc(tr('文档组应用中断') + ' ' + applied + '/' + drafts.length + ' · ' + draft.name), 'error');
+        break;
+      }
+      applied++;
+      ignored.add(draftKey(draft));
+    }
+    if (applied === drafts.length) toast(esc(tr('整组已批准') + ' · ' + applied), 'ok');
+    const snapshot = await ctx.api.snapshot();
+    if (snapshot.ok) { ctx.store.init(snapshot.data); apRerender(ctx); }
+  } finally {
+    button.disabled = false;
+  }
+}
+
 /** #357 复议留痕回读词形（纯函数，node 直测）：草稿摘要缺席=空串（不编造）；
  * 摘要在=「摘要：…（fieldManager=xxx）」——批准回执/确认框与审批卡「上次修改」同源。 */
 export function draftLastSaveNoteOf(d) {
@@ -1371,8 +1424,9 @@ async function pubGateDecision(ctx, btn, grant) {
   const runNo = Number(btn.getAttribute('data-ap-run') || 0) || 0;
   // #168(4) 二次复核：已批准/已终态的 run 不再重复发事件（按钮禁用只是首层防御，
   // 快照滞后/外部直调仍被本闸拦住；重挂后最新判定=ApprovalNeeded 则放行新一轮）。
+  let rr;
   if (runNo > 0) {
-    const rr = ((ctx.store && typeof ctx.store.runs === 'function') ? (ctx.store.runs() || []) : [])
+    rr = ((ctx.store && typeof ctx.store.runs === 'function') ? (ctx.store.runs() || []) : [])
       .find((x) => x && String(x.run) === String(runNo));
     if (rr && (runGrantedInLedger(ctx.store, rr) || runTerminalIn(ctx.store, rr))) {
       toast(esc(tr('这条运行已处理（已批准或已终态）——不重复发布。')), 'accent');
@@ -1386,7 +1440,7 @@ async function pubGateDecision(ctx, btn, grant) {
   if (evId) payload.dedupKey = 'console-' + evId;
   // #168(4) 重复 approve 幂等：run 卡以 run 号+判定词为稳定键（已 granted/rejected 同窗口
   // 不重复发）；无 run 锚的行（proposal/草稿）仍用会话内唯一键。
-  else if (runNo > 0) payload.dedupKey = 'console-' + (grant ? 'grant' : 'reject') + '-run' + runNo;
+  else if (runNo > 0) payload.dedupKey = approvalDecisionKey(rr || { run: runNo }, grant);
   else payload.dedupKey = 'console-appr-' + key + '-' + Date.now(); // 无事件/run 锚——会话内唯一 dedup 键
   const r = await ctx.api.eventPub(payload);
   if (!r.ok) {
@@ -2045,7 +2099,10 @@ function approvalsScreen(el, ctx) {
   // #380 同内容提案合并：同指纹待审 Proposal ≥2 → 组条（badge 同类 N 条 + 点开明细 +
   // 同类批准/驳回一次）置顶；成员卡只在左栏出主卡（singlesHtml 指纹收敛）。
   const dupGroups = proposalDupGroupsOf(items);
-  const rows = batchBarHtml(batches) + proposalDupBarHtml(dupGroups) + aggGroupHtml(ctx, aggs, selIt) + singlesHtml(ctx, items, focus, selIt);
+  const groupedDocs = new Set(batches.filter((group) => group.items[0]?.kind === 'draft')
+    .flatMap((group) => group.items.map((item) => item.key)));
+  const individual = items.filter((item) => !groupedDocs.has(item.key) || item.key === focus);
+  const rows = batchBarHtml(batches) + proposalDupBarHtml(dupGroups) + aggGroupHtml(ctx, aggs, selIt) + singlesHtml(ctx, individual, focus, selIt);
   const detail = selIt
     ? itemHtml(ctx, selIt, 0, !!focus && matchesApprovalFocus(selIt, focus), true)
     : emptyBox(tr('暂无待审事项'), '', chipGo(tr('回 Welcome'), 'welcome', 'acc', false));
@@ -2212,6 +2269,9 @@ export function bindApprovalActions(ctx, root) {
   });
   // #380 同类提案判定按钮（同类批准/驳回一次——确认与 Apply 判定在 proposalDupDecision
   // 单点：首成员走 Apply 判定通路，其余同类收敛出队；取消=零动作不误出队）。
+  root.querySelectorAll('[data-ap-doc-batch]').forEach((button) => {
+    button.addEventListener('click', () => approveDocumentGroup(ctx, button));
+  });
   root.querySelectorAll('[data-ap-dup-approve], [data-ap-dup-reject]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       if (btn.disabled) return;

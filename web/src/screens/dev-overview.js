@@ -10,7 +10,7 @@
  * 数据取 scope=developer 的既有投影，缺样本=诚实空态（#138 口径），零实现纪律文案上屏。
  * 渲染函数均为纯字符串工厂——node 单测可机械直测，零 DOM 依赖。 */
 
-import { esc } from '../core/format.js';
+import { esc, safeHref } from '../core/format.js';
 import { chip, emptyBox, screenHead, skeletonRows } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
 import { bindDevopsRecovery, recoveryGroups, recoveryGroupsHtml } from './devops-recovery.js';
@@ -119,6 +119,75 @@ export function deliverZoneHtml(vm) {
   return zoneSectionHtml('deliver', '待审交付', body);
 }
 
+const DELIVERY_STATES = Object.freeze({ completed: '已完成', running: '运行中', failed: '失败' });
+const DELIVERY_STEPS = Object.freeze({
+  project: '准备项目', requirement: '创建需求', checkout: '检出', develop: '开发',
+  verify: '本地验证', commit: '提交', push: '推送', 'watch-cicd': '等待 CI',
+  cicd: 'CI 完成', report: '回写报告',
+});
+
+function evidenceLink(url, label) {
+  const href = safeHref(url);
+  return href ? '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' +
+    esc(label) + '</a>' : esc(label);
+}
+
+function deliveryDetails(run) {
+  const status = String(run.status || '');
+  const state = chip(tr(DELIVERY_STATES[status] || status || '未知'), status === 'completed' ? 'ok' : status === 'failed' ? 'esc' : 'acc');
+  const rows = [
+    [tr('工作流'), esc(run.workflow || '—')],
+    [tr('需求'), evidenceLink(run.issueUrl, run.issue?.number ? '#' + run.issue.number : '—')],
+    [tr('会话'), '<code>' + esc(run.session || '—') + '</code>'],
+    ['Commit', '<code>' + esc(run.commit || '—') + '</code>'],
+    ['CI', evidenceLink(run.buildUrl, run.build?.status || '—')],
+    [tr('回写报告'), run.reportId ? evidenceLink(run.issueUrl, '#' + run.reportId) : '—'],
+  ];
+  const stages = (run.steps || []).map((step) =>
+    '<li>' + esc(tr(DELIVERY_STEPS[step.name] || step.name)) +
+    ' <time datetime="' + esc(step.at) + '">' + esc(step.at) + '</time></li>').join('');
+  return '<details class="mini-row" data-inner-delivery="' + esc(run.runId || '') + '">' +
+    '<summary><b>' + esc(run.requirement || run.runId || '—') + '</b> ' + state + '</summary>' +
+    '<dl>' + rows.map(([label, value]) => '<dt>' + esc(label) + '</dt><dd>' + value + '</dd>').join('') +
+    '</dl>' + (stages ? '<ol>' + stages + '</ol>' : '') + '</details>';
+}
+
+export function innerDeliveryZoneHtml(result) {
+  if (!result || result.status === 404 || (result.ok && !result.data?.configured)) return '';
+  const empty = (title) => zoneSectionHtml('inner-delivery', '内部交付', emptyBox(tr(title), ''));
+  if (!result.ok) return empty('读取内部交付失败');
+  const data = result.data;
+  const monitor = data.monitor;
+  let body = '';
+  if (monitor) {
+    const sample = monitor.sample;
+    const healthy = sample && sample.logReadFailures === 0 &&
+      (sample.deployment ? sample.ready === sample.desired : sample.logReads > 0);
+    const status = monitor.error ? '采样失败' : healthy ? '采样正常' : '采样异常';
+    const target = sample?.deployment ? sample.namespace + '/' + sample.deployment : sample?.namespace;
+    const coverage = sample?.deployment ? String(sample.ready) + '/' + String(sample.desired)
+      : Object.keys(sample?.services || {}).length + ' Service · ' + (sample?.sampledPods || 0) + ' Pod';
+    const meaning = sample ? esc(target) + ' · ' + esc(coverage) + ' · ' +
+      esc(tr('日志读取失败')) + ' ' + esc(String(sample.logReadFailures)) : '';
+    body = '<div class="mini-row"><div><b>' + esc(tr('Kubernetes 监控')) + '</b> ' +
+      chip(tr(status), healthy && !monitor.error ? 'ok' : 'warn') +
+      '<div class="small faint">' + meaning + ' <time datetime="' + esc(monitor.at) + '">' +
+      esc(monitor.at) + '</time></div></div></div>';
+    const cases = data.cases || [];
+    for (const item of cases.slice(-5).reverse()) {
+      body += '<div class="mini-row"><div><b>' + esc(item.group?.fields?.reason || item.category) +
+        '</b> ×' + esc(String(item.group?.count || 0)) + ' <span class="small faint">' +
+        esc(item.group?.fields?.workload || '') + ' · ' + esc(item.workflow) +
+        (item.blocked ? ' · ' + esc(tr('仓库待确认')) : '') +
+        (item.repository?.url ? ' · ' + evidenceLink(item.repository.url, tr('代码仓库')) : '') +
+        '</span></div></div>';
+    }
+  }
+  const runs = data.deliveries || [];
+  body += runs.map(deliveryDetails).join('');
+  return body ? zoneSectionHtml('inner-delivery', '内部交付', body) : empty('暂无内部交付运行');
+}
+
 function trunc(s, n) {
   const t = String(s == null ? '' : s);
   return t.length > n ? t.slice(0, n - 1) + '…' : t;
@@ -129,6 +198,7 @@ function trunc(s, n) {
  * 此前壳+注水各渲染一遍「dev 工作台」页头=同名同副题堆叠两遍。 */
 export function renderDevHtml(vm) {
   return '<div class="sre-zones">' +
+    innerDeliveryZoneHtml(vm.innerDelivery) +
     pipelineZoneHtml(vm) + buildZoneHtml(vm) + versionZoneHtml(vm) + deliverZoneHtml(vm) +
     '</div>';
 }
@@ -169,20 +239,21 @@ export function render(el, ctx) {
     req(metricsListUrl()),
     ...DEV_METRICS.map((s) => req(metricsQueryUrl(s))),
     req('v1/version'),
+    req('v1/inner-devops/overview'),
   ]).then((results) => {
     if (typeof location !== 'undefined' && location.hash !== stamp) return;
     const body = el.querySelector && el.querySelector('[data-dev-body]');
     if (!body) return;
     const queryResults = {};
     DEV_METRICS.forEach((s, i) => { queryResults[s.id] = results[i + 1]; });
-    body.innerHTML = renderDevHtml(buildDevViewModel({
+    body.innerHTML = renderDevHtml({ ...buildDevViewModel({
       listRes: results[0],
       queryResults,
       versionRes: results[1 + DEV_METRICS.length],
       runs: snapshotOf('runs'),
       sessions: snapshotOf('sessions'),
       deliveries: snapshotOf('deliveries'),
-    }));
+    }), innerDelivery: results[2 + DEV_METRICS.length] });
     bindDevopsRecovery(body, ctx);
   }).catch(() => {
     if (typeof location !== 'undefined' && location.hash !== stamp) return;

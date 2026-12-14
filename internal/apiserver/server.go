@@ -222,33 +222,34 @@ type SecretFace interface {
 type Option func(*options)
 
 type options struct {
-	metrics            MetricsFace
-	secrets            SecretFace
-	eventLog           EventLogFace
-	applyLog           ApplyLogFace
-	approval           ApprovalLogFace
-	revContent         RevContentFace
-	docHistory         DocHistoryFace
-	dispatch           DispatchFace
-	serviceSpawns      ServiceSpawnFace
-	serviceSpawnHealth func() map[string]any
-	cliSpawns          AgentCLISpawnFace // issue #324：openai CLI 拉起投影读面（nil=面缺席 503 防御面）
-	inbox              InboxFace
-	designDocs         DesignDocs
-	managedObjects     *objectmanager.Manager
-	sessionLiveness    SessionLivenessFace
-	agentScopes        flowbind.AgentEventScopes // Agent 事件 scope 声明解析（BUG-010 消费闸——GET /v1/events?agent=）
-	contextIdx         contextIdxFace
-	perm               *permission.System             // 权限判定权威（G-03 connectops 权限门；nil=零值系统 fail-closed）
-	permMode           string                         // #456 agent 权限模式四态（auto|pass|deny|ask；空=未注入=既有 role 判定零翻转）
-	authLevel          int                            // #456 敏感度档 1..5（缺省 1；与 permMode 同款注入口）
-	fenceScopeResolver func(wf string) (string, bool) // #458 workflow 围栏 scope 解析面（nil=解析缺席=无围栏零翻转——手动 run/程序化通路不收窄）
-	bus                *eventbus.Bus                  // stream 面变更感知源（v0.66 WithEventBus；nil=仅 5s 兜底重算）
-	version            VersionInfo                    // #107 构建注入版本/commit 读面（零值=未注入，诚实缺席）
-	usage              *usageplugin.Plugin            // #202 devops usage plugin 运行期门（nil=缺省关实例，零网络）
-	runStore           RunRecordStore                 // #182 run 持久投影读面（rt_run_records 分页全量—nil=面缺席只回内存）
-	manualRun          ManualRunFace                  // 人工触发 run（POST /v1/workflows/{name}/runs；nil=路由不注册）
-	runMemo            *workflow.RunMemo              // #278 run 上下文账（计划项编辑后 planItems 同拍覆写；nil=只落文档库）
+	innerDevOpsOverview func(context.Context) (map[string]any, error)
+	metrics             MetricsFace
+	secrets             SecretFace
+	eventLog            EventLogFace
+	applyLog            ApplyLogFace
+	approval            ApprovalLogFace
+	revContent          RevContentFace
+	docHistory          DocHistoryFace
+	dispatch            DispatchFace
+	serviceSpawns       ServiceSpawnFace
+	serviceSpawnHealth  func() map[string]any
+	cliSpawns           AgentCLISpawnFace // issue #324：openai CLI 拉起投影读面（nil=面缺席 503 防御面）
+	inbox               InboxFace
+	designDocs          DesignDocs
+	managedObjects      *objectmanager.Manager
+	sessionLiveness     SessionLivenessFace
+	agentScopes         flowbind.AgentEventScopes // Agent 事件 scope 声明解析（BUG-010 消费闸——GET /v1/events?agent=）
+	contextIdx          contextIdxFace
+	perm                *permission.System             // 权限判定权威（G-03 connectops 权限门；nil=零值系统 fail-closed）
+	permMode            string                         // #456 agent 权限模式四态（auto|pass|deny|ask；空=未注入=既有 role 判定零翻转）
+	authLevel           int                            // #456 敏感度档 1..5（缺省 1；与 permMode 同款注入口）
+	fenceScopeResolver  func(wf string) (string, bool) // #458 workflow 围栏 scope 解析面（nil=解析缺席=无围栏零翻转——手动 run/程序化通路不收窄）
+	bus                 *eventbus.Bus                  // stream 面变更感知源（v0.66 WithEventBus；nil=仅 5s 兜底重算）
+	version             VersionInfo                    // #107 构建注入版本/commit 读面（零值=未注入，诚实缺席）
+	usage               *usageplugin.Plugin            // #202 devops usage plugin 运行期门（nil=缺省关实例，零网络）
+	runStore            RunRecordStore                 // #182 run 持久投影读面（rt_run_records 分页全量—nil=面缺席只回内存）
+	manualRun           ManualRunFace                  // 人工触发 run（POST /v1/workflows/{name}/runs；nil=路由不注册）
+	runMemo             *workflow.RunMemo              // #278 run 上下文账（计划项编辑后 planItems 同拍覆写；nil=只落文档库）
 	// #169 builtin-user-system 基础协议三面：Ledger=登录/绑定/偏好判定+会话账本；
 	// store=文档面落库（UserBinding/NotificationPreference/User.lastSeen + 事件发布）；
 	// refs=登录凭据期望集解析（User.auth.tokenRefs 现读）；me=主体投影（display/roles）。
@@ -613,8 +614,9 @@ func New(sch *scheme.Scheme, objects ObjectSource, applier Applier, drafts Draft
 	})
 	// 路由按域注册（R-ENG-7 拆分——handler 纯搬家至 routes_*.go，模式集与语义零变化；
 	// ServeMux 按模式特异性匹配与注册顺序无关）。
-	registerObjectRoutes(d, mux)         // objects / apply / secrets / drafts
-	registerEventRoutes(d, mux)          // events / attention / inbox / sessions
+	registerObjectRoutes(d, mux) // objects / apply / secrets / drafts
+	registerEventRoutes(d, mux)  // events / attention / inbox / sessions
+	registerInnerDevOpsRoutes(d, mux)
 	registerWorkflowRoutes(d, mux)       // triggers / runs / deliveries / wakes / dispatches / workflows
 	registerManualRunRoute(d, mux)       // 人工触发一条 workflow run（POST /v1/workflows/{name}/runs）
 	registerRunControlRoutes(d, mux)     // #278 人工介入控制（manual-resume / node-params / plan-items）
