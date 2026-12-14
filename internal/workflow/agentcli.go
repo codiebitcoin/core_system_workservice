@@ -85,7 +85,7 @@ const agentCLIMaxRetries = 1
 // 不判超时（保守防御，不误杀在途会话）。At=RFC3339Nano）。
 func agentCLISuspendedTooLong(hist []HistoryRow, limit time.Duration) bool {
 	for i := len(hist) - 1; i >= 0; i-- {
-		if hist[i].On == EdgeAgentCLISpawn || hist[i].On == EdgeAgentCLIRetry {
+		if hist[i].On == EdgeAgentCLISpawn || hist[i].On == EdgeAgentCLIRetry || hist[i].On == EdgePrerequisiteReady {
 			at, err := time.Parse(time.RFC3339Nano, hist[i].At)
 			if err != nil {
 				return false
@@ -490,6 +490,9 @@ func (r *RunLog) AgentCLISignal(rec TriggerRecord, session string) {
 		}
 		if run.Status != RunSuspended || run.SuspendWhy != SuspendAgentCLI {
 			continue // 非 agent-cli 挂起态（审批挂起/终态/在途）不作用——继续扫描更旧 run
+		}
+		if pendingPrerequisite(*run) != "" {
+			continue
 		}
 		if rec.Level == "error" || rec.Level == "fatal" {
 			// 失败退出：run 保持挂起。

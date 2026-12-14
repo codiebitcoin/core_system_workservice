@@ -208,7 +208,7 @@ spec:
         executorPerNode: "phases[].executor: ?dsh|inner (=dsh)"   # 执行通路逐节点声明（2026-11-28 用户裁定「doc-apply 的审批以及部分服务运行起来可以使用内置的 agent 来做润滑剂。即低智商要求的可以使用内置 agent」：inner=内置轻量 agent（ops_core_inner_agent 词形——引擎内直调 Provider 不拉 session，低智商环节零拉起开销）；dsh=重型通路缺省
         ingest: "{dedup: {window}, group: {by, max}, filterLevels}"
         connector: "?ref (=<同名 ConnectorOps>)"        # 默认绑定的 ConnectorOps（缺省同名；apply 时开始实现节点流转）
-        phases: "[]Phase"                              # 声明正向主线步序（支持字符串或富节点声明：{name, phase, title, unit, entryEvents, connector, op, provider, model, modelTier, refDocs, refRules, refTags, tagRules, tools, service, contextPassing, permissionRole, config}——unit 三型见 flow 注）；异常终态 Failed 与挂起态 Paused 属侧轨态，禁止放在线性 phases 末尾
+        phases: "[]Phase"                              # 声明正向主线步序（支持字符串或富节点声明：{name, phase, title, unit, entryEvents, connector, op, provider, model, modelTier, refDocs, refRules, refTags, tagRules, tools, service, contextPassing, permissionRole, prerequisiteRef, config}）；异常终态 Failed 与挂起态 Paused 属侧轨态，禁止放在线性 phases 末尾
         transitions: "?[]{from: Phase, on: string, to: Phase}"   # 显式迁移表（静态 FSM 规则表——严禁与运行期实际轨迹 run.history 混用）；支持条件分支（worth_fixing/ignore/retry-develop）与多入口切入
         onEscalate: "{action: pause|finish-tick|continue(默认 pause), notify: bind-role}"   # AUTO 处理不了的事件到达时的暂停策略（可配置）
         onFailed: "{backoff, maxAttempts, rollbackPolicy: ?never|auto|ask|by-step, escalate: {to: root, notify: role-holders}}"
@@ -473,7 +473,7 @@ spec:
         remote: "?{provider: string, worker: ?string}"
         container: "?{image: string}"
         requiresCommands: "?[]string"
-        implementation: "!{type: builtin|generated|script|cli, script: ?{runtime: ?string, entry: ?string, sandbox: ?worktree|tmpdir|host, body: ?string}, cli: ?{command: !string, args: ?[]string}, generated: ?{specRef: ?string, runtime: ?string, command: ?string, args: ?[]string, body: ?string}}"
+        implementation: "!{type: builtin|generated|script|cli|bootstrap, script: ?{runtime: ?string, entry: ?string, sandbox: ?worktree|tmpdir|host, body: ?string}, cli: ?{command: !string, args: ?[]string}, generated: ?{specRef: ?string, runtime: ?string, command: ?string, args: ?[]string, body: ?string}, bootstrap: ?{checks: []{name: string, command: ?string, image: ?string, install: ?string}, initializer: {agentRef: ref, connector: string, prompt: string}}}"
         ops: "?[]string"                                          # 该对象声明的动作集（空=不限）
     - kind: RenderAdapter             # 产物消费面 adapter 层（issue #394：renderer registry 声明面——console /v1/render/* 按 capability 分发，新增产物类型=注册一个 adapter，前端零散点改动）
       builtin: true
@@ -614,6 +614,7 @@ spec:
     # ServiceSessionCompleted（workflow.md §1.3·2026-11-27 session 裁决「builtin 的 service 的 agent 可以用 session 来解决。突破下限制」）：service 节点执行 session 完成信号——部署侧 session 退出后经事件注入面发布（involved=Workflow/<scope>/<name> 寻径；level=error|fatal=失败退出不续行）；run 域迁移事件不是新对账触发（dispatch 无目标；workservice serviceexec.go：service 挂起 run 沿表续行+会话锚随续行行回填）。
     - {type: ServiceSessionCompleted, source: "core|agent", defaultLevel: info, tier: domain, visibility: default-visible, dedup: "service-session:<workflow>:<run>:<node>", route: dead-letter}
     - {type: OpenAICLISessionCompleted, source: agent, defaultLevel: info, tier: domain, visibility: default-visible, route: dead-letter}
+    - {type: NodeInitializationSessionCompleted, source: agent, defaultLevel: info, tier: domain, visibility: default-visible, route: dead-letter}
     # RunBatchDone（2026-12-05 用户令「参考 daily-page-audit 创造一个 workflow-session-analysis……触发条件是 10 条 run 结束」）：每 10 条 run 落终态（终态词形 converged/failed——cancelled/rejected 语义落 failed 天然计入）批量上报一次——runbatch.go 扫描面锁内收集、锁外回调装配桥发布；dedup=run-batch:<n>（累计终态数倍数，事件账同批聚合防重发）；route 定向 workflows/workflow-session-analysis 分析链。
     - {type: RunBatchDone,     source: engine,    defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "run-batch:<n>",       route: workflows/workflow-session-analysis}
 

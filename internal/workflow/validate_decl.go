@@ -118,6 +118,13 @@ func ValidateDecl(raw []byte, sch *scheme.Scheme) error {
 			add("节点 %s unit=%q 不在词汇 [connectops|nodeExecute|agent|service|workflow|gate]（session 已退役）", nv.Name, nv.Unit)
 			continue
 		}
+		if nv.PrerequisiteRef != "" {
+			ref, qualified := strings.CutPrefix(nv.PrerequisiteRef, "NodeExecuteOps/")
+			slash := strings.LastIndexByte(ref, '/')
+			if nv.Unit == "gate" || !qualified || slash < 1 || slash == len(ref)-1 {
+				add("节点 %s 的 prerequisiteRef 需要执行节点及 NodeExecuteOps/<scope>/<name> 引用", nv.Name)
+			}
+		}
 		cliAgent := nv.Unit == "agent" && nv.Provider == ProviderOpenAICLI && nv.Connector != ""
 		if nv.Unit != "service" && !cliAgent && (nv.AgentRef != "" || nv.Prompt != "") {
 			add("节点 %s 的 agentRef/prompt 需要 unit=service 或 ConnectorOps Agent", nv.Name)

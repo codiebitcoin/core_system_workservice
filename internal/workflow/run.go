@@ -568,6 +568,7 @@ type RunOptions struct {
 	// （builtin/generated/script 三型），完成回执经 NodeExecuteSignal 续行；产物 sha 由
 	// 实现侧入 run 上下文账（storages/node-executes/<name>/<sha> 幂等复用）。
 	NodeExecuteRunner NodeExecuteRunner
+	NodePrerequisites NodePrerequisiteRunner
 	// DeferNodeExecuteRecovery lets the host finish wiring the runner's callback before redispatch.
 	DeferNodeExecuteRecovery bool
 	// OpenAICLISpawns openai CLI agent 节点会话拉起面（issue #324 feat(agent)——可选能力，
@@ -666,6 +667,8 @@ type DiffSummarizer interface {
 // RunLog run 投影的进程内落点（RunSink 缺省实现；并发安全）。
 type RunLog struct {
 	opts RunOptions
+
+	prerequisitesInFlight map[int64]bool // guarded by mu
 
 	// 产出闸（2026-12-04 事故根治）：所有 run 的必经入口 StartRunOutcome 做滑动窗口限速。
 	// 事故实测：循环在 90 秒内产出 496 个 run（≈8/秒），load 冲到 317、SSH/控制台全挂；
@@ -1201,11 +1204,16 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 				nr.Status = RunSuspended
 				nr.SuspendWhy = SuspendAgentCLI
 				judgeQ = append(judgeQ, spawnReq{kind: spawnKindAgentCLI, run: nr, node: node})
-			} else if node.Connector != "" {
+			} else if node.Connector != "" || node.PrerequisiteRef != "" {
 				nr.History = append(nr.History, HistoryRow{From: nr.Phase, To: nr.Phase, On: EdgeAgentCLIError,
 					At: stampNano(rec.ReceivedAt), Note: "ConnectorOps Agent 执行器未启用"})
 				nr.Status = RunFailed
 			}
+		}
+	}
+	if node, ok := nodeOfPhase(nr.Nodes, nr.Phase); ok && nr.Status == RunRunning && node.PrerequisiteRef != "" {
+		if sp := r.landAfterAdvanceLocked(&nr, nr.Phase); sp != nil {
+			judgeQ = append(judgeQ, *sp)
 		}
 	}
 	r.ring = append(r.ring, nr)

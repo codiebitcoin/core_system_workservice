@@ -344,6 +344,9 @@ func (r *RunLog) ServiceSignal(rec TriggerRecord, session string) {
 		if run.Status != RunSuspended || run.SuspendWhy != SuspendService {
 			continue // 非 service 挂起态（审批挂起/终态/在途）不作用——继续扫描更旧 run
 		}
+		if pendingPrerequisite(*run) != "" {
+			continue
+		}
 		histAppend(run, run.Phase, run.Phase, EdgeServiceSpawnResume)
 		if session != "" {
 			run.History[len(run.History)-1].SessionID = session
@@ -420,6 +423,9 @@ func (r *RunLog) OpsSignalEvidence(run int64, workflowName, note, evidence strin
 		}
 		if rg.Status != RunSuspended || rg.SuspendWhy != SuspendOps {
 			continue // 非 connectops 挂起态（审批挂起/终态/在途）不作用——继续扫描更旧 run
+		}
+		if pendingPrerequisite(*rg) != "" {
+			continue
 		}
 		edge := EdgeOpsResume
 		if !ok {

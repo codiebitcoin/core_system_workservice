@@ -208,6 +208,9 @@ func (b *nodeExecuteBridge) execute(ctx context.Context, node workflow.NodeView,
 		return nodeexecute.Result{Error: err.Error()}
 	}
 	if found {
+		if spec.Implementation.Type == nodeexecute.ImplBootstrap {
+			return nodeexecute.Result{Error: "bootstrap 只能通过节点前置引用运行"}
+		}
 		if spec.Remote != nil || spec.Container != nil {
 			return b.executeOnWorker(ctx, node.Op, spec, raw)
 		}

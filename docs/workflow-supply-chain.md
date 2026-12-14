@@ -95,3 +95,46 @@ spec:
 声明的命令在实际执行环境中检查。缺少命令时，节点返回 `dependency-missing` 和 `result.missingCommands`。Workflow 可以把该结果传给 Agent，再派发独立的检查节点。
 
 Codex 执行使用 Agent 的 `spec.remote.provider` 选择宿主，Agent 缺该声明时读取 `ConnectorOps.spec.remote.provider`。ConnectorOps 的 `spec.config.chrootImage` 指定在宿主启动的镜像。Agent、模型 Provider、代理 Provider 和 Secret 均从实例数据库读取。
+
+## 7. 节点前置要求
+
+执行节点可以通过 `prerequisiteRef` 引用数据库中的初始化声明。引擎在派发节点前读取声明和机器 Provider。探测与初始化发生在节点进入业务执行前，前置检查结果与 Agent 会话随原 run 归档。
+
+```yaml
+name: verify
+phase: Verifying
+unit: nodeExecute
+nodeExecute: NodeExecuteOps/global/verify-change
+op: check
+prerequisiteRef: NodeExecuteOps/global/verify-worker-prerequisites
+```
+
+初始化声明可以被多个节点引用。示例中的初始化 Agent 可以运行在已有 Codex 的独立执行环境，目标机器由此对象的 `remote.provider` 指定。
+
+```yaml
+apiVersion: core/v1
+kind: NodeExecuteOps
+metadata:
+  name: verify-worker-prerequisites
+  scope: global
+spec:
+  name: verify-worker-prerequisites
+  schemeMode: skip
+  remote: {provider: example-executor}
+  implementation:
+    type: bootstrap
+    bootstrap:
+      checks:
+        - name: node-worker
+          command: /usr/local/bin/nodeexecute-ops
+          install: /opt/approved-tools/install-nodeexecute-ops
+        - name: verify-image
+          image: example/verify:v1
+          install: /opt/approved-tools/load-verify-image
+      initializer:
+        agentRef: Agent/global/initialize-executor
+        connector: connectops-codex
+        prompt: 检查依赖报告，仅确认声明中可初始化的缺项。
+```
+
+引擎经固定主机密钥的 SSH 用 POSIX Shell 检查宿主命令、可执行文件和本地 Docker 镜像。检查通过时直接派发业务节点。缺项时，初始化 Agent 收到缺项清单，返回 `[decision:initialize]` 后引擎只执行当前缺项对应的 `install` 声明。安装命令应可重复执行。引擎独立复查全部要求，复查通过后派发业务节点。Agent 拒绝、缺少安装动作、安装失败或复查仍有缺项时，run 记录失败原因并停止。

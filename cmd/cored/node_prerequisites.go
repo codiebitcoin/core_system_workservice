@@ -1,0 +1,93 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventpub"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/nodeexecute"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
+)
+
+type nodePrerequisites struct {
+	repo    repository.Repository
+	secrets secretResolver
+	runs    *workflow.RunLog
+	agent   *connectorAgentRuntime
+	events  *eventpub.Publisher
+}
+
+func (r *nodePrerequisites) EnsureNodePrerequisites(ctx context.Context, run workflow.RunRecord, node workflow.NodeView) error {
+	spec, found, err := readNodeExecuteOps(ctx, r.repo, node.PrerequisiteRef)
+	if err != nil || !found || spec.Implementation.Type != nodeexecute.ImplBootstrap {
+		return fmt.Errorf("节点前置引用需要可读的 bootstrap 声明")
+	}
+	if err := spec.Validate(); err != nil {
+		return err
+	}
+	machine, err := machineRuntimeChannel(ctx, r.repo, r.secrets, spec.Remote.Provider, "")
+	if err != nil {
+		return err
+	}
+	bootstrap := *spec.Implementation.Bootstrap
+	report, err := nodeexecute.ProbeBootstrap(ctx, bootstrap, machine.RunPOSIX)
+	if err != nil {
+		return fmt.Errorf("节点前置探测失败: %w", err)
+	}
+	input, err := json.Marshal(map[string]any{"dependencies": report.Missing})
+	if err != nil {
+		return fmt.Errorf("节点前置检查结果不可编码")
+	}
+	art := workflow.NodeArtifact{Node: node.Name, Phase: node.Phase, Kind: "NodeResult",
+		Name: node.Name + ":prerequisite", Role: "prerequisite", Summary: string(input)}
+	if !r.runs.RecordArtifact(run.Run, art) {
+		return fmt.Errorf("节点前置检查结果无法归档")
+	}
+	if len(report.Missing) == 0 {
+		return nil
+	}
+	if r.agent == nil {
+		return fmt.Errorf("节点缺依赖，初始化 Agent 未接入")
+	}
+	// Give the initializer only the dependency report from this node.
+	art.Role = "result"
+	initRun := workflow.RunRecord{Run: run.Run, NodeArtifacts: []workflow.NodeArtifact{art}}
+	initNode := workflow.NodeView{Name: "initialize", Phase: node.Phase, Unit: "agent",
+		Provider: workflow.ProviderOpenAICLI, Connector: bootstrap.Initializer.Connector,
+		AgentRef: bootstrap.Initializer.AgentRef, Op: "codex-exec", ContextFields: []string{"result"},
+		Prompt: bootstrap.Initializer.Prompt + "\n只能选择声明中可初始化的依赖。确认执行已声明的初始化动作时，结尾另起一行输出 [decision:initialize]。"}
+	session, decision, err := r.agent.invokeContext(ctx, initRun, initNode)
+	if err != nil {
+		return fmt.Errorf("初始化 Agent 执行失败: %w", err)
+	}
+	if !r.runs.RecordArtifact(run.Run, workflow.NodeArtifact{Node: node.Name, Phase: node.Phase, Kind: "AgentSession",
+		Name: session, Role: "initialization", Summary: session}) {
+		return fmt.Errorf("初始化 Agent 会话无法归档")
+	}
+	if r.events != nil {
+		_, _ = r.events.PublishAs(eventpub.Request{Type: "NodeInitializationSessionCompleted", Run: run.Run,
+			Involved: "Workflow/global/" + run.Workflow, SessionID: session, Decision: decision,
+			DedupKey: fmt.Sprintf("node-init:%d:%s:%s", run.Run, node.Name, session)}, eventpub.SourceAgent)
+	}
+	if decision != "initialize" {
+		return fmt.Errorf("初始化 Agent 未选中已声明的初始化动作")
+	}
+	if !r.waitingOnNode(run.Run, node.Phase) {
+		return fmt.Errorf("节点已离开前置检查状态")
+	}
+	final, err := nodeexecute.InitializeBootstrap(ctx, bootstrap, machine.RunPOSIX)
+	if err != nil {
+		return err
+	}
+	if len(final.Missing) != 0 {
+		return fmt.Errorf("节点独立复查仍缺 %d 项依赖", len(final.Missing))
+	}
+	return nil
+}
+
+func (r *nodePrerequisites) waitingOnNode(id int64, phase string) bool {
+	run, ok := r.runs.RunOf(id)
+	return ok && run.Phase == phase && run.Status == workflow.RunSuspended
+}

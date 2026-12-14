@@ -32,6 +32,7 @@ const (
 	ImplGenerated = "generated"
 	ImplScript    = "script"
 	ImplCLI       = "cli"
+	ImplBootstrap = "bootstrap"
 )
 
 // schemeMode 词形（缺省 optional，由系统决定是否跳过 scheme）。
@@ -76,10 +77,11 @@ type GeneratedSpec struct {
 
 // Implementation 三型实现声明（type 必填；其余按型出现）。
 type Implementation struct {
-	Type      string        `json:"type" yaml:"type"`
-	Script    ScriptSpec    `json:"script,omitempty" yaml:"script,omitempty"`
-	CLI       CLISpec       `json:"cli,omitempty" yaml:"cli,omitempty"`
-	Generated GeneratedSpec `json:"generated,omitempty" yaml:"generated,omitempty"`
+	Type      string         `json:"type" yaml:"type"`
+	Script    ScriptSpec     `json:"script,omitempty" yaml:"script,omitempty"`
+	CLI       CLISpec        `json:"cli,omitempty" yaml:"cli,omitempty"`
+	Generated GeneratedSpec  `json:"generated,omitempty" yaml:"generated,omitempty"`
+	Bootstrap *BootstrapSpec `json:"bootstrap,omitempty" yaml:"bootstrap,omitempty"`
 }
 
 // NodeExecuteOps 节点执行对象 spec（kind=NodeExecuteOps，新增 scheme kind 的执行面投影）。
@@ -136,10 +138,17 @@ func (s *NodeExecuteOps) Validate() error {
 	if s.Container != nil && !validImageRef(s.Container.Image) {
 		add("container 缺有效镜像引用")
 	}
-	if (s.Remote != nil || s.Container != nil) && s.Implementation.Type != ImplScript && s.Implementation.Type != ImplCLI {
+	if (s.Remote != nil || s.Container != nil) && s.Implementation.Type != ImplScript && s.Implementation.Type != ImplCLI &&
+		s.Implementation.Type != ImplBootstrap {
 		add("machine/container 执行需要 script 或 cli 声明")
 	}
 	switch s.Implementation.Type {
+	case ImplBootstrap:
+		if s.Remote == nil || s.Container != nil || s.Implementation.Bootstrap == nil {
+			add("bootstrap 需要 machine Provider 和 bootstrap 配置")
+		} else if err := s.Implementation.Bootstrap.Validate(); err != nil {
+			add("%v", err)
+		}
 	case ImplBuiltin:
 		// 引擎内置动作——无需脚本/产物声明
 	case ImplScript:
@@ -158,7 +167,7 @@ func (s *NodeExecuteOps) Validate() error {
 			add("generated 型缺 specRef（developer-system 自实现任务锚）")
 		}
 	default:
-		add("implementation.type=%q 不在 builtin|generated|script|cli", s.Implementation.Type)
+		add("implementation.type=%q 不在 builtin|generated|script|cli|bootstrap", s.Implementation.Type)
 	}
 	if len(errs) > 0 {
 		return fmt.Errorf("NodeExecuteOps %q 声明不合规: %s", s.Name, strings.Join(errs, "；"))
@@ -282,6 +291,9 @@ func (r *Runner) Run(ctx context.Context, name, op string, input json.RawMessage
 func (r *Runner) RunDeclared(ctx context.Context, spec NodeExecuteOps, op string, input json.RawMessage) Result {
 	if err := spec.Validate(); err != nil {
 		return Result{Error: err.Error()}
+	}
+	if spec.Implementation.Type == ImplBootstrap {
+		return Result{Error: "bootstrap 只能通过节点前置引用运行"}
 	}
 	name := spec.Name
 	r.mu.RLock()

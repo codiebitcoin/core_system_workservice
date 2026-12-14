@@ -761,7 +761,21 @@ func run() error {
 		objSpecState = "on"
 		brakesResolverState = "docs"
 	}
+	var prerequisites *nodePrerequisites
+	if repo != nil {
+		prerequisites = &nodePrerequisites{repo: repo, events: &eventpub.Publisher{Sch: sch, Bus: bus}}
+		if secrets != nil {
+			prerequisites.secrets = secrets
+		}
+		if cliBridge != nil {
+			prerequisites.agent = cliBridge.local
+		}
+		runOpts.NodePrerequisites = prerequisites
+	}
 	runs := workflow.NewRunLog(runOpts)
+	if prerequisites != nil {
+		prerequisites.runs = runs
+	}
 	if svcBridge != nil {
 		svcBridge.runs = runs // 完成信号续行面注入（构造序：runOpts 需桥、桥需 runs——后注入解环）
 	}
@@ -860,7 +874,6 @@ func run() error {
 	triggers.BindRuns(runs)
 	if neBridge != nil {
 		neBridge.triggers.Store(triggers)
-		runs.RecoverNodeExecutions()
 	}
 	triggers.BindDeliveries(deliveries)
 	triggers.BindAgents(wakeSink)
@@ -953,6 +966,8 @@ func run() error {
 	}
 	stopTriggers := triggers.AttachDispatch(bus, dispatchRules)
 	defer stopTriggers()
+	runs.RecoverNodeExecutions()
+	runs.RecoverNodePrerequisites()
 	// issue #295：workflow 对象 apply 落库后 dispatch 表热刷新——隐式子订阅行随对象进表
 	//（DocApplied kind=Workflow 前缀过滤驱动；启动拍初值之上免重启续接，失败保旧表自愈）。
 	dispatchCtx, cancelDispatchRefresh := context.WithCancel(context.Background())

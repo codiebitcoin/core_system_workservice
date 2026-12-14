@@ -144,6 +144,8 @@ type NodeView struct {
 	// Rollback 节点级回滚四类声明（workflow.md 规则 19 / issue #42）：节点执行失败时按
 	// policy/type 走既有通路（connectops/inner/人审/直修）。零值=未声明（回落 workflow 级）。
 	Rollback RollbackView `json:"rollback,omitempty"`
+
+	PrerequisiteRef string `json:"prerequisiteRef,omitempty"`
 }
 
 // PlanSessionView plan session Scheme Adapter 声明投影（2026-11-29 用户裁决 workflow.md §9c：
@@ -367,6 +369,8 @@ func parsePhaseNode(n yaml.Node) (NodeView, bool) {
 				DocRef      string `yaml:"docRef"`
 				InverseOp   string `yaml:"inverseOp"`
 			} `yaml:"rollback"`
+
+			PrerequisiteRef string `yaml:"prerequisiteRef"`
 		}
 		if err := n.Decode(&m); err != nil {
 			return NodeView{}, false
@@ -386,7 +390,8 @@ func parsePhaseNode(n yaml.Node) (NodeView, bool) {
 			Dispatch: m.Dispatch, NodeExecute: m.NodeExecute, AgentRef: strings.TrimSpace(m.AgentRef), Prompt: strings.TrimSpace(m.Prompt),
 			Params: m.Params, Role: m.Role, Executor: m.Executor.Word(), ExecutorRef: m.Executor.Ref, Provider: strings.TrimSpace(m.Provider),
 			Model: strings.TrimSpace(m.Model), ModelTier: strings.TrimSpace(m.ModelTier),
-			RefDocs: m.RefDocs, RefRules: m.RefRules, RefTags: m.RefTags, TagRules: m.TagRules, Tools: m.Tools,
+			PrerequisiteRef: strings.TrimSpace(m.PrerequisiteRef),
+			RefDocs:         m.RefDocs, RefRules: m.RefRules, RefTags: m.RefTags, TagRules: m.TagRules, Tools: m.Tools,
 			ContextFields: m.ContextPassing.Fields,
 			EntryEvents:   m.EntryEvents, Outputs: m.Outputs, Fanout: fanout,
 			RuleRefs: m.RuleRefs, GlobalRuleRefs: m.GlobalRuleRefs,

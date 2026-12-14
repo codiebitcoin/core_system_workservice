@@ -20,6 +20,14 @@ func InvokeCommandRuntime(ctx context.Context, command string, args []string, op
 	if err != nil {
 		return nil, errors.New("invalid runtime CLI envelope")
 	}
+	raw, err := runRuntimeCommand(ctx, command, args, input)
+	if err != nil {
+		return nil, err
+	}
+	return decodeResultEnvelope(raw, command+" runtime launcher")
+}
+
+func runRuntimeCommand(ctx context.Context, command string, args []string, input []byte) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, command, args...)
 	cmd.Stdin = bytes.NewReader(input)
 	cmd.Stderr = io.Discard
@@ -41,5 +49,5 @@ func InvokeCommandRuntime(ctx context.Context, command string, args []string, op
 	if readErr != nil || len(raw) > channelBodyMax {
 		return nil, errors.New("invalid runtime CLI response size")
 	}
-	return decodeResultEnvelope(raw, command+" runtime launcher")
+	return raw, nil
 }

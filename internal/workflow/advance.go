@@ -86,6 +86,9 @@ func (r *RunLog) Advance() int {
 	}
 	for i := range r.ring {
 		run := &r.ring[i]
+		if r.prerequisitesInFlight[run.Run] {
+			continue
+		}
 		// inner 挂起超时闸（2026-11-28 E2E 活体缺口三 + #127 无回执批量超时）：
 		// SuspendWhy=inner-agent 挂起超限=实现侧调用已死（HTTP 无 deadline/网关黑洞）。
 		// #127：超阈值先落 inner-retry 行（指数退避重派一次，重新计时）——重派留痕；
@@ -864,7 +867,7 @@ func (r *RunLog) landAfterAdvanceLocked(run *RunRecord, next string) *spawnReq {
 			run.SuspendWhy = SuspendAgentCLI
 			return &spawnReq{kind: spawnKindAgentCLI, run: *run, node: node}
 		}
-		if node.Connector != "" {
+		if node.Connector != "" || node.PrerequisiteRef != "" {
 			run.History = append(run.History, HistoryRow{From: run.Phase, To: next, On: EdgeAgentCLIError,
 				At: at, Note: "ConnectorOps Agent 执行器未启用"})
 			run.Phase = next
@@ -873,6 +876,11 @@ func (r *RunLog) landAfterAdvanceLocked(run *RunRecord, next string) *spawnReq {
 			r.notifyParentLocked(run)
 			return nil
 		}
+	}
+	if node, ok := nodeOfPhase(run.Nodes, next); ok && node.PrerequisiteRef != "" {
+		failNodeWithoutPrerequisiteDispatch(run, next)
+		r.notifyParentLocked(run)
+		return nil
 	}
 	r.applyAdvanceLocked(run, next)
 	// 审批判决触发窗口：本拍刚落人审/自审挂起（挂起 run 后续拍被 Status!=RunRunning 跳过，
@@ -968,6 +976,16 @@ func (a *Advancer) Run(ctx context.Context) {
 // dispatchSpawnReq 落点请求出锁分派（service=拉起执行单元；diffdoc=审批判决文档生成——
 // goroutine 异步，引擎不等待；实现侧幂等/防重自管）。kind 空词形=既有 service 兼容。
 func (r *RunLog) dispatchSpawnReq(sp spawnReq) {
+	if sp.node.PrerequisiteRef != "" {
+		if r.beginNodePrerequisites(sp) {
+			go r.prepareNode(sp)
+		}
+		return
+	}
+	r.dispatchPreparedNode(sp)
+}
+
+func (r *RunLog) dispatchPreparedNode(sp spawnReq) {
 	switch sp.kind {
 	case spawnKindDiffDoc:
 		if r.opts.DiffSummarizer == nil {

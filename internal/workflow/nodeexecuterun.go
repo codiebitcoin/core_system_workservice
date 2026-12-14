@@ -46,7 +46,7 @@ func nodeExecuteNodeOf(nodes []NodeView, phase string) (NodeView, bool) {
 }
 
 func requiresNodeExecution(node NodeView) bool {
-	return strings.HasPrefix(node.NodeExecute, "NodeExecuteOps/")
+	return node.PrerequisiteRef != "" || strings.HasPrefix(node.NodeExecute, "NodeExecuteOps/")
 }
 
 // NodeExecuteSignal nodeExecute 完成回执续行（进程内直接调用，不走事件面）。
@@ -71,6 +71,9 @@ func (r *RunLog) NodeExecuteSignal(run int64, workflowName, note string, ok bool
 			continue
 		}
 		if rg.Status != RunSuspended || rg.SuspendWhy != SuspendNodeExecute {
+			continue
+		}
+		if pendingPrerequisite(*rg) != "" {
 			continue
 		}
 		if node, found := nodeExecuteNodeOf(rg.Nodes, rg.Phase); ok && found && (requiresNodeExecution(node) || decision == "dependency-missing") {
@@ -142,9 +145,6 @@ func (r *RunLog) RecoverNodeExecutions() {
 	}
 	r.mu.Unlock()
 	for _, rd := range redos {
-		go func(run RunRecord, node NodeView) {
-			defer func() { _ = recover() }() // panic 不崩引擎（回执失败态留挂起）
-			r.opts.NodeExecuteRunner.RunNode(run, node)
-		}(rd.run, rd.node)
+		r.dispatchSpawnReq(spawnReq{kind: spawnKindNodeExecute, run: rd.run, node: rd.node})
 	}
 }

@@ -272,6 +272,9 @@ func (r *RunLog) PlanSignal(rec TriggerRecord, session string, artifacts []PlanA
 		if run.Status != RunSuspended || run.SuspendWhy != SuspendPlan {
 			continue // 非 plan 挂起态（审批/service/终态/在途）不作用——继续扫描更旧 run
 		}
+		if pendingPrerequisite(*run) != "" {
+			continue
+		}
 		histAppend(run, run.Phase, run.Phase, EdgePlanResume)
 		if session != "" {
 			run.History[len(run.History)-1].SessionID = session

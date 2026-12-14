@@ -61,7 +61,11 @@ func (b *agentCLIBridge) failConnectorAgent(run workflow.RunRecord, node workflo
 }
 
 func (r *connectorAgentRuntime) invoke(run workflow.RunRecord, node workflow.NodeView) (string, string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	return r.invokeContext(context.Background(), run, node)
+}
+
+func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workflow.RunRecord, node workflow.NodeView) (string, string, error) {
+	ctx, cancel := context.WithTimeout(parent, 15*time.Minute)
 	defer cancel()
 	provider, err := r.provider(ctx, node)
 	if err != nil {
