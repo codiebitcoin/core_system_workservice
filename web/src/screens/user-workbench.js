@@ -323,7 +323,7 @@ function renderCredentials(el, ctx, data) {
 }
 
 export async function render(el, ctx) {
-  const route = ctx.route || 'user';
+  const route = ctx.pattern || ctx.route || 'user';
   const title = titles[route] || titles.user;
   el.innerHTML = '<div class="view-inner">' + screenHead(tr(title), '') +
     (route === 'user' ? '<a class="lk" href="#/designdoc/core_design/concepts%2FScopeDevelopment.md">' +

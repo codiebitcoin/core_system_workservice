@@ -551,6 +551,10 @@ function paintNav(route) {
   }
   document.querySelectorAll('[data-nav]').forEach((n) => {
     const r = String(n.dataset.nav || '');
+    if (r === 'user') {
+      n.classList.toggle('active', n.dataset.go === router.current.pattern);
+      return;
+    }
     const on = route === r ||
       (r === 'tasks' && route === 'task') ||
       (r === 'events' && route === 'event') || (r === 'workflows' && route === 'wf') ||
@@ -589,8 +593,8 @@ function showScreenError(el, msg, onRetry) {
 function screenOf(fn) {
   return (el, params) => {
     const gen = ++screenGen;
-    const { route, signal } = router.current;
-    const screenCtx = { ...ctx, params, route, signal };
+    const { route, pattern, signal } = router.current;
+    const screenCtx = { ...ctx, params, route, pattern, signal };
     try {
       fn(el, screenCtx);
     } catch (err) {
