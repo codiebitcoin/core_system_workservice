@@ -73,7 +73,7 @@ func (r *RunLog) NodeExecuteSignal(run int64, workflowName, note string, ok bool
 		if rg.Status != RunSuspended || rg.SuspendWhy != SuspendNodeExecute {
 			continue
 		}
-		if node, found := nodeExecuteNodeOf(rg.Nodes, rg.Phase); ok && found && requiresNodeExecution(node) {
+		if node, found := nodeExecuteNodeOf(rg.Nodes, rg.Phase); ok && found && (requiresNodeExecution(node) || decision == "dependency-missing") {
 			edge := decision
 			if edge == "" {
 				edge = "advance"

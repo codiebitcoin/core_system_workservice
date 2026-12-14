@@ -84,12 +84,24 @@ type Implementation struct {
 
 // NodeExecuteOps 节点执行对象 spec（kind=NodeExecuteOps，新增 scheme kind 的执行面投影）。
 type NodeExecuteOps struct {
-	Name           string         `json:"name" yaml:"name"`
-	Scope          string         `json:"scope,omitempty" yaml:"scope,omitempty"`
-	SchemeMode     string         `json:"schemeMode,omitempty" yaml:"schemeMode,omitempty"`
-	SchemeRef      string         `json:"schemeRef,omitempty" yaml:"schemeRef,omitempty"`
-	Implementation Implementation `json:"implementation" yaml:"implementation"`
-	Ops            []string       `json:"ops,omitempty" yaml:"ops,omitempty"`
+	Name             string              `json:"name" yaml:"name"`
+	Scope            string              `json:"scope,omitempty" yaml:"scope,omitempty"`
+	SchemeMode       string              `json:"schemeMode,omitempty" yaml:"schemeMode,omitempty"`
+	SchemeRef        string              `json:"schemeRef,omitempty" yaml:"schemeRef,omitempty"`
+	Implementation   Implementation      `json:"implementation" yaml:"implementation"`
+	Ops              []string            `json:"ops,omitempty" yaml:"ops,omitempty"`
+	Remote           *ExecutionMachine   `json:"remote,omitempty" yaml:"remote,omitempty"`
+	Container        *ExecutionContainer `json:"container,omitempty" yaml:"container,omitempty"`
+	RequiresCommands []string            `json:"requiresCommands,omitempty" yaml:"requiresCommands,omitempty"`
+}
+
+type ExecutionMachine struct {
+	Provider string `json:"provider" yaml:"provider"`
+	Worker   string `json:"worker,omitempty" yaml:"worker,omitempty"`
+}
+
+type ExecutionContainer struct {
+	Image string `json:"image" yaml:"image"`
 }
 
 // EffectiveSchemeMode schemeMode 缺省投影（empty=optional——系统决定，缺省 optional）。
@@ -117,6 +129,15 @@ func (s *NodeExecuteOps) Validate() error {
 	}
 	if s.EffectiveSchemeMode() == ModeRequired && strings.TrimSpace(s.SchemeRef) == "" {
 		add("schemeMode=required 但缺 schemeRef")
+	}
+	if s.Remote != nil && strings.TrimSpace(s.Remote.Provider) == "" {
+		add("remote 缺 machine Provider")
+	}
+	if s.Container != nil && !validImageRef(s.Container.Image) {
+		add("container 缺有效镜像引用")
+	}
+	if (s.Remote != nil || s.Container != nil) && s.Implementation.Type != ImplScript && s.Implementation.Type != ImplCLI {
+		add("machine/container 执行需要 script 或 cli 声明")
 	}
 	switch s.Implementation.Type {
 	case ImplBuiltin:
@@ -272,6 +293,12 @@ func (r *Runner) RunDeclared(ctx context.Context, spec NodeExecuteOps, op string
 	if !spec.HasOp(op) {
 		return Result{Error: fmt.Sprintf("op %q 不在 NodeExecuteOps %q 声明集", op, name)}
 	}
+	if missing := missingCommands(spec.RequiresCommands); len(missing) > 0 {
+		const decision = "dependency-missing"
+		out, _ := json.Marshal(map[string]any{"decision": decision,
+			"result": map[string]any{"missingCommands": missing}})
+		return Result{OK: true, Decision: decision, Output: out, SHA: descriptorSHA(string(out))}
+	}
 	switch spec.Implementation.Type {
 	case ImplBuiltin:
 		if !hasBuiltin || action == nil {
@@ -301,6 +328,16 @@ func (r *Runner) RunDeclared(ctx context.Context, spec NodeExecuteOps, op string
 	default:
 		return Result{Error: fmt.Sprintf("implementation.type=%q 不支持", spec.Implementation.Type)}
 	}
+}
+
+func missingCommands(commands []string) []string {
+	var missing []string
+	for _, command := range commands {
+		if _, err := exec.LookPath(command); err != nil {
+			missing = append(missing, command)
+		}
+	}
+	return missing
 }
 
 // runGenerated generated 型执行：按 specRef 索引查产物→命中即复用（sha 不变），

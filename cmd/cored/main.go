@@ -703,6 +703,9 @@ func run() error {
 		if store != nil {
 			neBridge.events = store
 		}
+		if secrets != nil {
+			neBridge.secrets = secrets
+		}
 		runOpts.NodeExecuteRunner = neBridge
 		runOpts.DeferNodeExecuteRecovery = true
 		nodeExecuteState = "on（run 落 nodeExecute 节点挂起+三型执行；产物 sha 归档复用）"

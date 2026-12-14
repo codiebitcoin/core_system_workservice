@@ -62,10 +62,11 @@ func verifyOutputDecls(sch *scheme.Scheme, run int64) *pageaudit.OutputDecls {
 
 // nodeExecuteBridge workflow.NodeExecuteRunner 实现（cored 装配层注入 RunOptions.NodeExecuteRunner）。
 type nodeExecuteBridge struct {
-	runs   *workflow.RunLog
-	repo   repository.Repository
-	memo   *workflow.RunMemo
-	events interface {
+	runs    *workflow.RunLog
+	repo    repository.Repository
+	secrets secretResolver
+	memo    *workflow.RunMemo
+	events  interface {
 		QueryEvents(opslog.EventQuery) ([]opslog.EventLog, error)
 	}
 	triggers atomic.Pointer[workflow.TriggerHub]
@@ -207,6 +208,9 @@ func (b *nodeExecuteBridge) execute(ctx context.Context, node workflow.NodeView,
 		return nodeexecute.Result{Error: err.Error()}
 	}
 	if found {
+		if spec.Remote != nil || spec.Container != nil {
+			return b.executeOnWorker(ctx, node.Op, spec, raw)
+		}
 		return b.runner.RunDeclared(ctx, spec, node.Op, raw)
 	}
 	if !strings.Contains(node.NodeExecute, "/") {
@@ -214,6 +218,47 @@ func (b *nodeExecuteBridge) execute(ctx context.Context, node workflow.NodeView,
 		return b.runner.Run(ctx, node.NodeExecute, node.Op, raw)
 	}
 	return nodeexecute.Result{Error: fmt.Sprintf("NodeExecuteOps %q 不在对象库", node.NodeExecute)}
+}
+
+func (b *nodeExecuteBridge) executeOnWorker(ctx context.Context, op string, spec nodeexecute.NodeExecuteOps, raw json.RawMessage) nodeexecute.Result {
+	if err := spec.Validate(); err != nil {
+		return nodeexecute.Result{Error: err.Error()}
+	}
+	request := nodeexecute.WorkerRequest{Op: op, Input: raw}
+	if deadline, ok := ctx.Deadline(); ok {
+		request.Deadline = &deadline
+	}
+	payload, err := json.Marshal(request)
+	if err != nil {
+		return nodeexecute.Result{Error: "NodeExecution 输入不可编码"}
+	}
+	machine := spec.Remote
+	spec.Remote = nil
+	private, err := json.Marshal(spec)
+	if err != nil {
+		return nodeexecute.Result{Error: "NodeExecution 声明不可编码"}
+	}
+	var worker interface {
+		InvokeWithRuntime(context.Context, string, json.RawMessage, json.RawMessage) ([]byte, error)
+	}
+	if machine == nil {
+		worker = &connectors.CLIChannel{Binary: "nodeexecute-ops"}
+	} else {
+		binary := machine.Worker
+		if binary == "" {
+			binary = "/usr/local/bin/nodeexecute-ops"
+		}
+		channel, err := machineRuntimeChannel(ctx, b.repo, b.secrets, machine.Provider, binary)
+		if err != nil {
+			return nodeexecute.Result{Error: err.Error()}
+		}
+		worker = channel
+	}
+	reply, err := worker.InvokeWithRuntime(ctx, nodeexecute.WorkerOp, payload, private)
+	if err != nil {
+		return nodeexecute.Result{Error: err.Error()}
+	}
+	return nodeexecute.DecodeWorkerResult(reply)
 }
 
 func readNodeExecuteOps(ctx context.Context, repo repository.Repository, ref string) (nodeexecute.NodeExecuteOps, bool, error) {

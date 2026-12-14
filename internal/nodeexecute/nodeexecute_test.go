@@ -75,6 +75,19 @@ func TestDeclaredShellAndCLI(t *testing.T) {
 	}
 }
 
+func TestDeclaredDependenciesPreventActionAndReturnDecision(t *testing.T) {
+	runner := NewRunner("")
+	spec := NodeExecuteOps{
+		Name: "dependency-check", Ops: []string{"check"},
+		RequiresCommands: []string{"core-test-command-that-does-not-exist"},
+		Implementation:   Implementation{Type: ImplScript, Script: ScriptSpec{Runtime: "shell", Body: "exit 1"}},
+	}
+	result := runner.RunDeclared(context.Background(), spec, "check", nil)
+	if !result.OK || result.Decision != "dependency-missing" || !strings.Contains(string(result.Output), spec.RequiresCommands[0]) {
+		t.Fatalf("unexpected dependency receipt: %+v", result)
+	}
+}
+
 func TestGeneratedArchiveReuse(t *testing.T) {
 	archive := t.TempDir()
 	r := NewRunner(archive)

@@ -63,6 +63,9 @@ type connectorAuthConfig struct {
 	Config map[string]any `yaml:"config"`
 	Spec   struct {
 		Config map[string]any `yaml:"config"`
+		Remote struct {
+			Provider string `yaml:"provider"`
+		} `yaml:"remote"`
 	} `yaml:"spec"`
 }
 

@@ -69,3 +69,29 @@ spec:
 | `executor: dsh\|inner`（旧） | workflow 节点 | 存量兼容，零翻转 |
 | `supplyChain: [{component, pin?}]` | workflow spec | 词形+在账 preflight |
 | `planItem: {doc, scheme}` | workflow spec | 成对校验（半对拒绝） |
+
+## 6. 运行时执行目标
+
+执行机器由数据库中的 `type: machine` Provider 指定。Provider 的 `endpoint` 声明 SSH 地址，`auth.secretRef` 和 `config.knownHostsSecretRef` 分别引用 SSH 身份和固定的主机公钥。CLI 信封通过 SSH stdin 送到执行宿主。
+
+`NodeExecuteOps.spec.remote.provider` 选择机器。声明 `container.image` 后，执行宿主在指定镜像中运行同一 Shell 或 CLI 声明。机器预装 `nodeexecute-ops` 后，运行时可以用下面的词形选择镜像。
+
+```yaml
+spec:
+  name: example-dependency-check
+  schemeMode: skip
+  remote: {provider: example-executor}
+  container: {image: "node:22-bookworm-slim"}
+  requiresCommands: [node]
+  implementation:
+    type: script
+    script:
+      runtime: shell
+      body: |
+        printf '%s\n' '{"decision":"ready","result":{"ready":true}}'
+  ops: [check]
+```
+
+声明的命令在实际执行环境中检查。缺少命令时，节点返回 `dependency-missing` 和 `result.missingCommands`。Workflow 可以把该结果传给 Agent，再派发独立的检查节点。
+
+Codex 执行使用 Agent 的 `spec.remote.provider` 选择宿主，Agent 缺该声明时读取 `ConnectorOps.spec.remote.provider`。ConnectorOps 的 `spec.config.chrootImage` 指定在宿主启动的镜像。Agent、模型 Provider、代理 Provider 和 Secret 均从实例数据库读取。

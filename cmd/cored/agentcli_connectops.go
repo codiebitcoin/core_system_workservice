@@ -90,6 +90,9 @@ func (r *connectorAgentRuntime) invoke(run workflow.RunRecord, node workflow.Nod
 	if err != nil || config.cli == nil || config.value("chrootImage") == "" {
 		return "", "", fmt.Errorf("Codex ConnectorOps 缺 CLI 或 chroot 镜像声明")
 	}
+	if provider.machine != "" {
+		config.Spec.Remote.Provider = provider.machine
+	}
 	privateConfig, err := json.Marshal(map[string]any{
 		"image": config.value("chrootImage"), "auth": json.RawMessage(value),
 		"credentialFiles": files, "proxy": provider.proxy,
@@ -120,7 +123,7 @@ func (r *connectorAgentRuntime) invoke(run workflow.RunRecord, node workflow.Nod
 	if err != nil {
 		return "", "", fmt.Errorf("Codex Agent 请求无法编码")
 	}
-	reply, err := config.cli.InvokeWithRuntime(ctx, node.Op, params, privateConfig)
+	reply, err := invokeConnectorRuntime(ctx, r.repo, r.ops.secrets, config, node.Op, params, privateConfig)
 	if err != nil {
 		return "", "", err
 	}
@@ -150,8 +153,9 @@ func (r *connectorAgentRuntime) invoke(run workflow.RunRecord, node workflow.Nod
 }
 
 type agentCLIProvider struct {
-	proxy string
-	Spec  struct {
+	proxy   string
+	machine string
+	Spec    struct {
 		Connector string `yaml:"connector"`
 		Auth      struct {
 			Scheme string `yaml:"scheme"`
@@ -180,6 +184,9 @@ func (r *connectorAgentRuntime) provider(ctx context.Context, node workflow.Node
 		Spec struct {
 			Provider      string `yaml:"defaultProvider"`
 			ProxyProvider string `yaml:"proxyProvider"`
+			Remote        struct {
+				Provider string `yaml:"provider"`
+			} `yaml:"remote"`
 		} `yaml:"spec"`
 	}
 	if yaml.Unmarshal(obj.Content, &agent) != nil {
@@ -205,6 +212,7 @@ func (r *connectorAgentRuntime) provider(ctx context.Context, node workflow.Node
 		}
 		provider.proxy = proxy
 	}
+	provider.machine = agent.Spec.Remote.Provider
 	return provider, nil
 }
 
