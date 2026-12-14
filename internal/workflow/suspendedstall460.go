@@ -33,6 +33,7 @@ const (
 	EdgeStallProbe         = "suspended-stall-probe"
 	EdgeStallTimeout       = "suspended-stall-timeout"
 	InterventionStallProbe = "stall-probe"
+	stallProbeActor        = "system:stall-probe"
 )
 
 // suspendedStallTimeoutOf 生效停滞阈值（RunOptions 显式值>0 覆盖缺省；零值/负值=缺省）。
@@ -157,12 +158,12 @@ func (r *RunLog) SuspendedStallSweepTick() []int64 {
 func (r *RunLog) stallMarkProbeLocked(run *RunRecord, note string) {
 	at := stampNano(time.Now())
 	appendInterventionLocked(run, HumanIntervention{
-		Kind: InterventionStallProbe, Phase: run.Phase, Actor: "system:stall-probe",
+		Kind: InterventionStallProbe, Phase: run.Phase, Actor: stallProbeActor,
 		At: at, Decision: "停滞探测纠正",
 		Content: note,
 	})
 	run.History = append(run.History, HistoryRow{From: run.Phase, To: run.Phase,
-		On: EdgeStallProbe, At: at, Actor: "system:stall-probe", Note: truncateRunNote(note)})
+		On: EdgeStallProbe, At: at, Actor: stallProbeActor, Note: truncateRunNote(note)})
 	r.manualPersistLocked(run)
 }
 
@@ -179,11 +180,11 @@ func (r *RunLog) stallProbeCorrect(runID int64) bool {
 		}
 		r.mu.Unlock()
 	}
-	resp := r.ManualResume(runID, "respawn", "system:stall-probe", "停滞探测自动纠正")
+	resp := r.ManualResume(runID, "respawn", stallProbeActor, "停滞探测自动纠正")
 	if resp.Applied || resp.Busy {
 		return true // Busy=锁滞留未受理也未拒绝——下拍再试，不误杀
 	}
-	skip := r.ManualResume(runID, "skip", "system:stall-probe", "停滞探测自动纠正（respawn 被拒——跳过等待续行）")
+	skip := r.ManualResume(runID, "skip", stallProbeActor, "停滞探测自动纠正（respawn 被拒——尝试跳过等待）")
 	return skip.Applied || skip.Busy
 }
 
@@ -206,9 +207,9 @@ func (r *RunLog) stallFailTerminal(runID int64) bool {
 	at := stampNano(time.Now())
 	note := fmt.Sprintf("suspended 停滞收口：超阈值无进度反馈且主动探测未能纠正（或纠正后仍停滞）——失败终态（缺口可见；阈值=%s）", r.suspendedStallTimeoutOf())
 	run.History = append(run.History, HistoryRow{From: run.Phase, To: run.Phase,
-		On: EdgeStallTimeout, At: at, Actor: "system:stall-probe", Note: truncateRunNote(note)})
+		On: EdgeStallTimeout, At: at, Actor: stallProbeActor, Note: truncateRunNote(note)})
 	appendInterventionLocked(run, HumanIntervention{
-		Kind: InterventionStallProbe, Phase: run.Phase, Actor: "system:stall-probe",
+		Kind: InterventionStallProbe, Phase: run.Phase, Actor: stallProbeActor,
 		At: at, Decision: "停滞失败终态", Content: note,
 	})
 	landNodeVerdict(run, run.PhaseNodeOf(""), "suspended-stall-timeout", note)

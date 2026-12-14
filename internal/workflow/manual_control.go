@@ -138,6 +138,12 @@ func (r *RunLog) ManualResume(runID int64, action, actor, note string) ManualOut
 	switch action {
 	case "skip":
 		if run.SuspendWhy == SuspendEscalate && Phase(run.Phase) == Paused {
+			if actor == stallProbeActor && len(run.SubRuns) == 0 {
+				if node, ok := nodeOfPhase(run.Nodes, run.Retry.PausedFrom); ok && node.Unit == "workflow" {
+					out.Reason = "必需的子工作流尚未启动，停滞探测不能跳过它"
+					break
+				}
+			}
 			// escalate-pause 挂起：走既有 EscalateResume 通路（前置态不符=拒绝并如实回执）。
 			if r.escalateResumeLocked(runID) {
 				r.manualResumeTrailLocked(run, "skip", actor, note, "escalate-pause 恢复（EscalateResume 通路）")
@@ -202,6 +208,16 @@ func (r *RunLog) ManualResume(runID int64, action, actor, note string) ManualOut
 // spawn（service/inner 走 retry 词形=实现侧先收口旧死会话投影防单飞 dedup；人工入参覆盖
 // 合入节点 Params 随载荷进重派）。返回派发请求；nil+因由=不重派（缺口可见）。
 func (r *RunLog) manualRespawnLocked(run *RunRecord, actor, note string) (*spawnReq, string) {
+	if run.SuspendWhy == SuspendEscalate && Phase(run.Phase) == Paused && len(run.SubRuns) == 0 {
+		phase := run.Retry.PausedFrom
+		if node, ok := nodeOfPhase(run.Nodes, phase); ok && r.subRunNode(node) {
+			histAppend(run, run.Phase, phase, "escalate-resume")
+			run.Phase = phase
+			run.SuspendWhy = SuspendFanout
+			run.Retry.PausedFrom = ""
+			run.Retry.EscalatePending = ""
+		}
+	}
 	override := run.nodeOverrideOf(run.Phase)
 	mk := func(kind string, node NodeView) *spawnReq {
 		histAppend(run, run.Phase, run.Phase, EdgeManualResume)
