@@ -45,6 +45,7 @@ type opsRunBridge struct {
 	memo    *workflow.RunMemo // run 上下文账（op 结果全文入账——下游 judge/summary 的输入实体；nil=只续行）
 	bus     *eventbus.Bus     // release 完成上报面（GhReleaseEvent 自产——2026-11-28 用户裁定「有Release最新版本[Report的Event]→触发更新」的产源半边；nil=只续行不发布）
 	managed *objectmanager.Manager
+	secrets secretResolver
 	// 能力→Provider→Skill 缓存（provider.md 规则 8）：op 成功即沉淀「这个能力在这里怎么用成」；
 	// skills=nil（--skills-dir 缺席）=不沉淀；providerOfConnector=nil=不解析归属（零翻转）。
 	skills              *skill.FileStore
@@ -79,6 +80,16 @@ func (b *opsRunBridge) RunOp(run workflow.RunRecord, node workflow.NodeView) {
 	params := map[string]any{}
 	for k, v := range node.Params {
 		params[k] = v
+	}
+	for _, field := range node.ContextFields {
+		switch field {
+		case "planItem":
+			params[field] = nodeExecutePlanItem(run, b.memo)
+		case "diff", "result":
+			params[field] = nodeExecutionOutput(run, field)
+		case "commits":
+			params[field] = run.Relations.Commits
+		}
 	}
 	if repo, num, hit := involvedRepoIssue(run.Involved); hit {
 		if _, has := params["repo"]; !has {
@@ -167,6 +178,10 @@ func (b *opsRunBridge) RunOp(run workflow.RunRecord, node workflow.NodeView) {
 	}
 
 	res := results[len(results)-1]
+	if err := recordExecutionOutputs(b.runs, run, node, res); err != nil {
+		b.done(run, err.Error(), false, "")
+		return
+	}
 	logf("ops 桥 %s/%s/%s 完成（workflow=%s run=%d 调用=%d bytes=%d）", dispatch, node.Connector, node.Op, run.Workflow, run.Run, len(results), len(res))
 	// op 结果全文入账（run 上下文账 op:<op> 键——下游 judge/merge 的输入实体；E3 context
 	// 实体传递的产源半边。上限 512KB 防异常大结果占账；失败只注记不翻转回执）。
@@ -241,6 +256,7 @@ func (b *opsRunBridge) invokeOp(ctx context.Context, dispatch string, node workf
 			KeyEnv:    stringParam(params, "keyEnv"),
 		}
 		var executor connectors.ChannelExecutor
+		var cliEnv []string
 		if b.managed != nil && node.Connector != "" {
 			value, loadErr := b.managed.Get(ctx, objectmanager.Key{Kind: "ConnectorOps", Name: node.Connector})
 			if loadErr != nil && !errors.Is(loadErr, repository.ErrNotFound) {
@@ -250,6 +266,11 @@ func (b *opsRunBridge) invokeOp(ctx context.Context, dispatch string, node workf
 				if dispatch == connectors.DispatchCLI && config.cli != nil &&
 					(spec.Binary == "" || spec.Binary == config.cli.Binary) {
 					executor = config.cli
+					env, err := (&connectorAuthBridge{secrets: b.secrets}).resolveEnv(config)
+					if err != nil {
+						return nil, fmt.Errorf("连接器 %s 环境声明无法解析: %w", node.Connector, err)
+					}
+					cliEnv = env
 				}
 				if dispatch == connectors.DispatchHTTP {
 					if spec.BaseURL == "" {
@@ -278,7 +299,11 @@ func (b *opsRunBridge) invokeOp(ctx context.Context, dispatch string, node workf
 				return nil, fmt.Errorf("%s 通道装配失败: %w", dispatch, xErr)
 			}
 		}
-		res, err = executor.Invoke(ctx, node.Op, clean)
+		if cli, ok := executor.(*connectors.CLIChannel); ok && len(cliEnv) > 0 {
+			res, err = cli.InvokeWithEnv(ctx, node.Op, clean, cliEnv)
+		} else {
+			res, err = executor.Invoke(ctx, node.Op, clean)
+		}
 	}
 	if err != nil {
 		return nil, err

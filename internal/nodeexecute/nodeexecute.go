@@ -31,6 +31,7 @@ const (
 	ImplBuiltin   = "builtin"
 	ImplGenerated = "generated"
 	ImplScript    = "script"
+	ImplCLI       = "cli"
 )
 
 // schemeMode 词形（缺省 optional，由系统决定是否跳过 scheme）。
@@ -58,6 +59,12 @@ type ScriptSpec struct {
 	Body    string `json:"body,omitempty" yaml:"body,omitempty"`
 }
 
+// CLISpec launches a command with literal arguments and passes the node input as JSON on stdin.
+type CLISpec struct {
+	Command string   `json:"command" yaml:"command"`
+	Args    []string `json:"args,omitempty" yaml:"args,omitempty"`
+}
+
 // GeneratedSpec generated 型声明（SpecRef 指 developer-system 的自实现任务锚）。
 type GeneratedSpec struct {
 	SpecRef string   `json:"specRef,omitempty" yaml:"specRef,omitempty"`
@@ -71,6 +78,7 @@ type GeneratedSpec struct {
 type Implementation struct {
 	Type      string        `json:"type" yaml:"type"`
 	Script    ScriptSpec    `json:"script,omitempty" yaml:"script,omitempty"`
+	CLI       CLISpec       `json:"cli,omitempty" yaml:"cli,omitempty"`
 	Generated GeneratedSpec `json:"generated,omitempty" yaml:"generated,omitempty"`
 }
 
@@ -120,12 +128,16 @@ func (s *NodeExecuteOps) Validate() error {
 		if sb := s.Implementation.Script.Sandbox; sb != "" && sb != SandboxWorktree && sb != SandboxTmpdir && sb != SandboxHost {
 			add("script sandbox=%q 不在 worktree|tmpdir|host", sb)
 		}
+	case ImplCLI:
+		if strings.TrimSpace(s.Implementation.CLI.Command) == "" {
+			add("cli 型缺 command")
+		}
 	case ImplGenerated:
 		if strings.TrimSpace(s.Implementation.Generated.SpecRef) == "" {
 			add("generated 型缺 specRef（developer-system 自实现任务锚）")
 		}
 	default:
-		add("implementation.type=%q 不在 builtin|generated|script", s.Implementation.Type)
+		add("implementation.type=%q 不在 builtin|generated|script|cli", s.Implementation.Type)
 	}
 	if len(errs) > 0 {
 		return fmt.Errorf("NodeExecuteOps %q 声明不合规: %s", s.Name, strings.Join(errs, "；"))
@@ -238,16 +250,25 @@ func (r *Runner) Run(ctx context.Context, name, op string, input json.RawMessage
 	if r == nil {
 		return Result{Error: "NodeExecuteRunner 缺席（nil）"}
 	}
+	spec, ok := r.Spec(name)
+	if !ok {
+		return Result{Error: fmt.Sprintf("NodeExecuteOps %q 未注册", name)}
+	}
+	return r.RunDeclared(ctx, spec, op, input)
+}
+
+// RunDeclared executes a declaration read from the object store without modifying the registry.
+func (r *Runner) RunDeclared(ctx context.Context, spec NodeExecuteOps, op string, input json.RawMessage) Result {
+	if err := spec.Validate(); err != nil {
+		return Result{Error: err.Error()}
+	}
+	name := spec.Name
 	r.mu.RLock()
-	spec, ok := r.specs[name]
 	action, hasBuiltin := r.builtin[name+"/"+op]
 	gen := r.generator
 	worktree := r.worktree
 	archive := r.archive
 	r.mu.RUnlock()
-	if !ok {
-		return Result{Error: fmt.Sprintf("NodeExecuteOps %q 未注册", name)}
-	}
 	if !spec.HasOp(op) {
 		return Result{Error: fmt.Sprintf("op %q 不在 NodeExecuteOps %q 声明集", op, name)}
 	}
@@ -269,6 +290,12 @@ func (r *Runner) Run(ctx context.Context, name, op string, input json.RawMessage
 			Error:    errText(err),
 			Decision: decisionOf(out),
 		}
+	case ImplCLI:
+		cli := spec.Implementation.CLI
+		out, err := runCommand(ctx, cli.Command, cli.Args, input)
+		descriptor, _ := json.Marshal(cli)
+		return Result{OK: err == nil, Output: out, SHA: descriptorSHA("cli:" + string(descriptor)),
+			Error: errText(err), Decision: decisionOf(out)}
 	case ImplGenerated:
 		return r.runGenerated(ctx, name, op, spec, gen, archive, worktree, input)
 	default:
@@ -375,6 +402,8 @@ func runScript(ctx context.Context, s ScriptSpec, input json.RawMessage, worktre
 	}
 	var args []string
 	switch runtime {
+	case "shell":
+		args = []string{"sh", entry}
 	case "bash", "sh":
 		args = []string{runtime, entry}
 	case "python", "python3":

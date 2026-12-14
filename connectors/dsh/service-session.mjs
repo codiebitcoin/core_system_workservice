@@ -35,6 +35,7 @@ const node = String(p.node || '')
 const svc = String(p.service || '')
 const op = String(p.op || '')
 const agent = String(p.agent || '')
+const agentProfile = String(p.agentProfile || 'core-headless')
 const involved = String(p.involved || '')
 const role = String(p.role || '')
 const ctx = Array.isArray(p.context) ? p.context : []
@@ -61,6 +62,8 @@ const cpLines = cp && String(cp.prompt || '').trim() ? [
 const briefLines = brief ? [
   '—— 输入实体（contextPassing 字段的真内容，按此执行勿再探索）——',
   brief.planItem ? `计划项：${JSON.stringify(brief.planItem)}` : '',
+  brief.diff ? `变更计划：${JSON.stringify(brief.diff)}` : '',
+  brief.result ? `上一步结果：${JSON.stringify(brief.result)}` : '',
   brief.judge ? `批次合判结论：${brief.judge}` : '',
   brief.issue ? `来源 issue 原文：\n${brief.issue}` : '',
   brief.merge ? `交叉汇总：${brief.merge}` : '',
@@ -137,7 +140,7 @@ let code = 1
 for (let attempt = 1; attempt <= 3; attempt++) {
   const promptFd = openSync(promptFile, 'r')
   code = await new Promise((resolve) => {
-    const child = spawn('dsh', ['--profile', 'core-headless', '--permission-mode', permMode, '--approval-policy', 'never', '-'], {
+    const child = spawn('dsh', ['--profile', agentProfile, '--permission-mode', permMode, '--approval-policy', 'never', '-'], {
       stdio: [promptFd, logFd, logFd],
     })
     child.on('exit', (c) => resolve(c == null ? 1 : c))

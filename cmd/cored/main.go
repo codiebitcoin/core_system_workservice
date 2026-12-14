@@ -632,6 +632,9 @@ func run() error {
 			opsBridge = &opsRunBridge{bus: bus, memo: runMemo, logf: func(f string, a ...any) {
 				fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
 			}}
+			if secrets != nil {
+				opsBridge.secrets = secrets
+			}
 			// #341 参数缺口：repo-push 的 dir 解析源=--code-repo name=path 本地检出映射
 			//（映射缺席=连接器显式缺口词形保留，不猜测检出位置）。#349 与跨仓 verify
 			// 共用上面解析出的同一份映射，零双份解析漂移。
@@ -679,18 +682,19 @@ func run() error {
 			Chrome:  sch.RuntimeString("chrome", "bin"), // scheme 直配；缺席=off（探测面自报缺口，无兜底）
 			Secrets: secStore,
 		})
-		loadNodeExecuteOps(repo, neRunner, func(f string, a ...any) {
-			fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
-		})
 		// #446 系统运维域工具集声明化注册（selfupgrade/hostmetrics/timersched/patrol 的
 		// 只读探活/读数面收拢为一张 builtin 表——既有派发/触发面零翻转，见 nodeexecute_ops_tools.go）。
 		registerOpsNodeExecuteTools(neRunner, opsToolDeps{Logf: func(f string, a ...any) {
 			fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
 		}})
-		neBridge = &nodeExecuteBridge{memo: runMemo, runner: neRunner, sch: sch, logf: func(f string, a ...any) {
+		neBridge = &nodeExecuteBridge{repo: repo, memo: runMemo, runner: neRunner, sch: sch, logf: func(f string, a ...any) {
 			fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
 		}}
+		if store != nil {
+			neBridge.events = store
+		}
 		runOpts.NodeExecuteRunner = neBridge
+		runOpts.DeferNodeExecuteRecovery = true
 		nodeExecuteState = "on（run 落 nodeExecute 节点挂起+三型执行；产物 sha 归档复用）"
 	}
 	// 批量 fan-out 执行桥（2026-11-28 用户令「issuse是一批的。judge判断哪些要下发…走多链条。
@@ -841,6 +845,10 @@ func run() error {
 			fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
 		})}) // 触发留痕写穿透+恢复（G-01）
 	triggers.BindRuns(runs)
+	if neBridge != nil {
+		neBridge.triggers.Store(triggers)
+		runs.RecoverNodeExecutions()
+	}
 	triggers.BindDeliveries(deliveries)
 	triggers.BindAgents(wakeSink)
 	if svcBridge != nil {

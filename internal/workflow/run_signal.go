@@ -403,7 +403,13 @@ func (r *RunLog) OpsSignal(run int64, workflowName, note string, ok bool, decisi
 // OpsSignal；evidence=history 行结构化证据（connector/op/params/原始错误），空=既有词形。
 func (r *RunLog) OpsSignalEvidence(run int64, workflowName, note, evidence string, ok bool, decision string) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	var spawn *spawnReq
+	defer func() {
+		r.mu.Unlock()
+		if spawn != nil {
+			r.dispatchSpawnReq(*spawn)
+		}
+	}()
 	for i := len(r.ring) - 1; i >= 0; i-- {
 		rg := &r.ring[i]
 		if run > 0 && rg.Run != run {
@@ -430,9 +436,7 @@ func (r *RunLog) OpsSignalEvidence(run int64, workflowName, note, evidence strin
 				if next, ok2 := stepByTable(rg.Transitions, rg.Phase, d); ok2 && next != rg.Phase {
 					rg.History = append(rg.History, HistoryRow{From: rg.Phase, To: next, On: d, At: stampNano(time.Now())})
 					rg.Phase = next
-					if sp := r.landAfterAdvanceLocked(rg, next); sp != nil {
-						r.dispatchSpawnReq(*sp) // OpsSignal 调用方=桥 goroutine（非锁路径）——同步派发安全
-					}
+					spawn = r.landAfterAdvanceLocked(rg, next)
 				}
 			}
 		}

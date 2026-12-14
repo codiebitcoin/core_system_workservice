@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventbus"
@@ -22,17 +23,22 @@ type innerDevOpsState struct {
 	StateDir string `json:"stateDir"`
 	Worker   string `json:"worker"`
 	Monitor  struct {
-		Enabled      bool   `json:"enabled"`
-		PollInterval string `json:"pollInterval"`
-		Involved     string `json:"involved"`
+		Enabled       bool   `json:"enabled"`
+		PollInterval  string `json:"pollInterval"`
+		Involved      string `json:"involved"`
+		KubeconfigRef string `json:"kubeconfigRef"`
+		Payload       struct {
+			Namespace string `json:"namespace"`
+		} `json:"payload"`
 	} `json:"monitor"`
 }
 
 type innerDevOpsCase struct {
 	Blocked    string `json:"blocked,omitempty"`
 	Repository struct {
-		Ref string
-		URL string
+		Ref    string `json:"ref,omitempty"`
+		URL    string `json:"url,omitempty"`
+		Source string `json:"source,omitempty"`
 	} `json:"repository"`
 	ID        string          `json:"id"`
 	Category  string          `json:"category"`
@@ -44,6 +50,10 @@ type innerDevOpsCase struct {
 type innerDevOpsCheckpoint struct {
 	Latest  json.RawMessage   `json:"latest"`
 	Pending []innerDevOpsCase `json:"pending"`
+}
+
+type innerDevOpsGroup struct {
+	Fields map[string]string `json:"fields"`
 }
 
 func readInnerDevOpsState(sch *scheme.Scheme) (innerDevOpsState, map[string]any, error) {
@@ -137,9 +147,22 @@ func sampleInnerDevOps(ctx context.Context, pub *eventpub.Publisher, state inner
 			dispatchErr = fmt.Errorf("event %s does not route to %s in Scheme", item.EventType, item.Workflow)
 			continue
 		}
+		var group innerDevOpsGroup
+		if err := json.Unmarshal(item.Group, &group); err != nil {
+			dispatchErr = err
+			continue
+		}
+		involved := state.Monitor.Involved
+		if kind, name, ok := strings.Cut(group.Fields["workload"], "/"); ok && state.Monitor.Payload.Namespace != "" {
+			involved = kind + "/" + state.Monitor.Payload.Namespace + "/" + name
+		}
+		note, err := json.Marshal(item)
+		if err != nil {
+			dispatchErr = err
+			continue
+		}
 		_, err = pub.PublishAs(eventpub.Request{
-			Type: item.EventType, Involved: state.Monitor.Involved, DedupKey: dedup,
-			Note: fmt.Sprintf("%s %s %s %s", item.Category, item.Group, item.Repository.Ref, item.Repository.URL),
+			Type: item.EventType, Involved: involved, DedupKey: dedup, Note: string(note),
 		}, eventpub.SourceConnector)
 		if err != nil {
 			dispatchErr = err

@@ -53,6 +53,28 @@ func TestBuiltinAndScript(t *testing.T) {
 	}
 }
 
+func TestDeclaredShellAndCLI(t *testing.T) {
+	runner := NewRunner("")
+	spec := NodeExecuteOps{Name: "runtime", Ops: []string{"run"}, Implementation: Implementation{
+		Type: ImplScript, Script: ScriptSpec{Runtime: "shell", Body: "cat"},
+	}}
+	input := json.RawMessage(`{"decision":"go","value":7}`)
+	shell := runner.RunDeclared(context.Background(), spec, "run", input)
+	if !shell.OK || shell.Decision != "go" || string(shell.Output) != string(input) {
+		t.Fatalf("Shell receipt = %+v", shell)
+	}
+	spec.Implementation = Implementation{Type: ImplCLI, CLI: CLISpec{
+		Command: "printf", Args: []string{"%s", `{"literal":"$(exit 1)"}`},
+	}}
+	cli := runner.RunDeclared(context.Background(), spec, "run", input)
+	if !cli.OK || string(cli.Output) != spec.Implementation.CLI.Args[1] || cli.SHA == shell.SHA {
+		t.Fatalf("CLI receipt = %+v", cli)
+	}
+	if res := runner.Run(context.Background(), spec.Name, "run", input); res.OK {
+		t.Fatal("running a database declaration changed the builtin registry")
+	}
+}
+
 func TestGeneratedArchiveReuse(t *testing.T) {
 	archive := t.TempDir()
 	r := NewRunner(archive)

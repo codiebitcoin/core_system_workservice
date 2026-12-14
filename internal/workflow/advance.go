@@ -415,7 +415,7 @@ func (r *RunLog) Advance() int {
 					r.notifyParentLocked(run)
 					continue
 				}
-				// #330 判据②：bug 类修复子链收束时零关联 commit → 
+				// #330 判据②：bug 类修复子链收束时零关联 commit →
 				// 显式 failed + [zero-commit-gap]（缺口词形随子链终态上行父 join 可见）。
 				// 与 #222 delivery-gap 同闸形同收敛点（先交付后 commit 佐证）。
 				if gap, note := zeroCommitGapLocked(run); gap {
@@ -831,14 +831,23 @@ func (r *RunLog) landAfterAdvanceLocked(run *RunRecord, next string) *spawnReq {
 	// nodeExecute 节点现场执行（node-execute.md v2——与 connectops 零复用的独立执行面）：
 	// 落 unit=nodeExecute 节点即挂起（suspendWhy=nodeExecute）+ 锁外派发 RunNode；完成回执
 	// NodeExecuteSignal 续行（on=nodeExecute-resume / error）。nil=零翻转。
-	if r.opts.NodeExecuteRunner != nil {
-		if node, ok := nodeExecuteNodeOf(run.Nodes, next); ok {
-			at := stampNano(time.Now())
+	if node, ok := nodeExecuteNodeOf(run.Nodes, next); ok {
+		at := stampNano(time.Now())
+		if r.opts.NodeExecuteRunner != nil {
 			run.History = append(run.History, HistoryRow{From: run.Phase, To: next, On: EdgeNodeExecuteRun, At: at})
 			run.Phase = next
 			run.Status = RunSuspended
 			run.SuspendWhy = SuspendNodeExecute
 			return &spawnReq{kind: spawnKindNodeExecute, run: *run, node: node}
+		}
+		if requiresNodeExecution(node) {
+			run.History = append(run.History, HistoryRow{From: run.Phase, To: next, On: EdgeNodeExecuteError,
+				At: at, Note: "NodeExecute 执行器未启用"})
+			run.Phase = next
+			run.Status = RunFailed
+			run.SuspendWhy = ""
+			r.notifyParentLocked(run)
+			return nil
 		}
 	}
 	// issue #324 openai CLI agent 执行单元：落 provider=openai-cli 的 unit=agent 节点即挂起

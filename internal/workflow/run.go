@@ -568,6 +568,8 @@ type RunOptions struct {
 	// （builtin/generated/script 三型），完成回执经 NodeExecuteSignal 续行；产物 sha 由
 	// 实现侧入 run 上下文账（storages/node-executes/<name>/<sha> 幂等复用）。
 	NodeExecuteRunner NodeExecuteRunner
+	// DeferNodeExecuteRecovery lets the host finish wiring the runner's callback before redispatch.
+	DeferNodeExecuteRecovery bool
 	// OpenAICLISpawns openai CLI agent 节点会话拉起面（issue #324 feat(agent)——可选能力，
 	// nil=零翻转：provider=openai-cli 的 unit=agent 节点照旧纯查表推进不挂起不拉起）。挂接后
 	// run 落该词形节点即挂起（suspendWhy=agent-cli）+ 拉起投影（锁内收集锁外派发）；桥侧
@@ -772,7 +774,9 @@ func NewRunLog(opts *RunOptions) *RunLog {
 			// 即永久悬挂（sweep.apply 缺省 false 只统计不收敛）。恢复装载后对命中 run
 			// 重发一次 RunNode（与 Advance 派发同款锁外 goroutine + panic 屏蔽）；留痕行
 			// on=nodeExecute-run（Note=重启重派注记），回执仍走 NodeExecuteSignal 同一续行。
-			r.redispatchNodeExecuteOnBoot()
+			if !r.opts.DeferNodeExecuteRecovery {
+				r.RecoverNodeExecutions()
+			}
 		}
 	}
 	return r
@@ -1163,12 +1167,18 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 	// nodeExecute 落点钩子（node-execute.md v2——与 connectops 零复用的独立执行面）：
 	// 受理首步直落 unit=nodeExecute 且 NodeExecuteRunner 已挂接 → 与 Advance 同一挂起-派发
 	// 落面（首步不走 landAfterAdvanceLocked 的既有缺口——入口节点机械越过不执行）。
-	if nr.Status == RunRunning && r.opts.NodeExecuteRunner != nil && Phase(nr.Phase) != AwaitingApproval {
+	if nr.Status == RunRunning && Phase(nr.Phase) != AwaitingApproval {
 		if node, ok := nodeExecuteNodeOf(nr.Nodes, nr.Phase); ok {
-			nr.History = append(nr.History, HistoryRow{From: nr.Phase, To: nr.Phase, On: EdgeNodeExecuteRun, At: stampNano(rec.ReceivedAt)})
-			nr.Status = RunSuspended
-			nr.SuspendWhy = SuspendNodeExecute
-			judgeQ = append(judgeQ, spawnReq{kind: spawnKindNodeExecute, run: nr, node: node})
+			if r.opts.NodeExecuteRunner != nil {
+				nr.History = append(nr.History, HistoryRow{From: nr.Phase, To: nr.Phase, On: EdgeNodeExecuteRun, At: stampNano(rec.ReceivedAt)})
+				nr.Status = RunSuspended
+				nr.SuspendWhy = SuspendNodeExecute
+				judgeQ = append(judgeQ, spawnReq{kind: spawnKindNodeExecute, run: nr, node: node})
+			} else if requiresNodeExecution(node) {
+				nr.History = append(nr.History, HistoryRow{From: nr.Phase, To: nr.Phase, On: EdgeNodeExecuteError,
+					At: stampNano(rec.ReceivedAt), Note: "NodeExecute 执行器未启用"})
+				nr.Status = RunFailed
+			}
 		}
 	}
 	// service 落点钩子（2026-11-28 sybran-release-update 用户自有 workflow 首条真派发——

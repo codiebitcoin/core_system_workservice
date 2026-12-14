@@ -118,6 +118,12 @@ func ValidateDecl(raw []byte, sch *scheme.Scheme) error {
 			add("节点 %s unit=%q 不在词汇 [connectops|nodeExecute|agent|service|workflow|gate]（session 已退役）", nv.Name, nv.Unit)
 			continue
 		}
+		if nv.Unit != "service" && (nv.AgentRef != "" || nv.Prompt != "") {
+			add("节点 %s 的 agentRef/prompt 需要 unit=service", nv.Name)
+		}
+		if len(nv.Prompt) > 16<<10 {
+			add("节点 %s 的 prompt 超过 16 KiB", nv.Name)
+		}
 		switch nv.Unit {
 		case "connectops":
 			if nv.Connector == "" || nv.Op == "" {
