@@ -161,6 +161,7 @@ if (hbTimer) clearInterval(hbTimer)
 // #331 追平：记录真实 dsh sessionId 与侧车路径，随 ServiceSessionCompleted 回执回传 cored
 // 落 SessionLog（只读会话/LLM 透明面板消费）。
 let dshSessionId = ''
+let transcriptPath
 try {
   const fresh = []
   for (const slug of readdirSync('/home/friddle/.dsh/sessions')) {
@@ -178,6 +179,7 @@ try {
     }
     const sidecar = '/home/friddle/logs/service-' + tag + '.session.jsonl.zstd'
     copyFileSync(fresh[0].f, sidecar)
+    transcriptPath = sidecar
     console.error(`[service-session] 会话侧车已拷贝 ${fresh[0].f} → ${sidecar}（session=${fresh[0].id}）`)
   } else {
     console.error('[service-session] transcript 未捕获（原因：窗口内无新增 dsh 会话目录——会话未持久化或 sessions 根缺席）')
@@ -200,7 +202,7 @@ const body = {
   decision: decision || undefined,
   modelFailure: modelFailure || undefined,
   sessionId: dshSessionId || undefined,
-  transcriptPath: dshSessionId ? '/home/friddle/logs/service-' + tag + '.session.jsonl.zstd' : undefined,
+  transcriptPath: transcriptPath,
   involved: `Workflow/global/${wf}`,
   run: Number(run) || 0,
   level,
