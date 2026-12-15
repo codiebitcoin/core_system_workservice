@@ -61,11 +61,13 @@ test('tagHeatHtml：默认展示 + 背景色随档位 + 因由里写明命中篇
   const heat = tagHeatOf(rows, (r) => tagsBy[r.kind + '/' + r.scope + '/' + r.name]);
   const html = tagHeatHtml(['console', 'ux'], heat);
   assert.ok(html.includes('#console') && html.includes('#ux'));
+  const linked = tagHeatHtml(['kind:DocumentDiff'], heat, { go: true });
+  assert.match(linked, /<a[^>]+href="#\/docs\/tag\/kind%3ADocumentDiff"/);
   assert.ok(html.includes('background:rgba(226,64,64,.60)'), '最热 tag 要有最红的背景');
   assert.ok(/命中|篇/.test(html), '必须给出「为什么红」的因由');
   assert.ok(html.includes('相关度'), '标题里带相关度百分比');
   // 无 tag 时给诚实提示，不渲染空壳
-  assert.ok(tagHeatHtml([], heat).includes('没有 tag'));
+  assert.ok(tagHeatHtml([], heat).includes('未标注标签'));
 });
 
 test('kindListHtml：全部类型 + 每类计数 + 选中态', () => {
