@@ -57,6 +57,7 @@ type LLMSnapshot struct {
 	ModelSource     string     `json:"modelSource,omitempty"`     // configured|codex-session
 	RequestedModel  string     `json:"requestedModel,omitempty"`  // 请求的模型覆盖项
 	ReasoningEffort string     `json:"reasoningEffort,omitempty"` // Codex 会话记录的推理档位
+	RequestedReasoningEffort string `json:"requestedReasoningEffort,omitempty"` // Provider 下发的推理档位
 	Provider    string         `json:"provider,omitempty"`        // Provider 账号锚
 	Tokens      map[string]any `json:"tokens,omitempty"`          // token 用量（可得才写，缺席=不编造）
 	// #354 metric 体系四族（随调用现采现存，旧代 run 字段缺席=读侧显式无记录）：

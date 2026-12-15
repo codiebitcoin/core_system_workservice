@@ -1,17 +1,38 @@
 package main
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
+	"gopkg.in/yaml.v3"
 )
 
+func TestConnectorAgentRequestCarriesProviderInferenceSettings(t *testing.T) {
+	var provider agentCLIProvider
+	if err := yaml.Unmarshal([]byte("spec:\n  config:\n    defaultModel: gpt-6.2-sol\n    reasoningEffort: xhigh\n"), &provider); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ model, want string }{
+		{"", "gpt-6.2-sol"}, {"workflow-model", "workflow-model"},
+	} {
+		req := provider.sessionRequest("verify", tc.model)
+		if req.Model != tc.want || req.ReasoningEffort != "xhigh" {
+			t.Fatalf("unexpected ConnectorOps request: %+v", req)
+		}
+	}
+	unset, err := json.Marshal((agentCLIProvider{}).sessionRequest("verify", ""))
+	if err != nil || strings.Contains(string(unset), "reasoningEffort") {
+		t.Fatalf("unset effort must preserve the connector default: %s, %v", unset, err)
+	}
+}
+
 func TestCodexReceiptKeepsRequestedAndObservedModel(t *testing.T) {
-	snapshot := workflow.LLMSnapshot{Model: "provider-alias", RequestedModel: "provider-alias", ModelSource: "configured"}
+	snapshot := workflow.LLMSnapshot{Model: "provider-alias", RequestedModel: "provider-alias", ModelSource: "configured", RequestedReasoningEffort: "xhigh"}
 	connectorAgentReceipt{SessionID: "session", Model: "gpt-example", ReasoningEffort: "high"}.applyRuntimeModel(&snapshot)
 	if snapshot.Model != "gpt-example" || snapshot.RequestedModel != "provider-alias" ||
-		snapshot.ModelSource != "codex-session" || snapshot.ReasoningEffort != "high" {
+		snapshot.ModelSource != "codex-session" || snapshot.ReasoningEffort != "high" || snapshot.RequestedReasoningEffort != "xhigh" {
 		t.Fatalf("invalid model snapshot: %+v", snapshot)
 	}
 	connectorAgentReceipt{SessionID: "session", Model: "sk-00000000000000000000"}.applyRuntimeModel(&snapshot)

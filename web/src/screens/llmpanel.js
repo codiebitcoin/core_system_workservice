@@ -61,6 +61,7 @@ export function normalizeLLMSnapshots(rows) {
       modelSource: String(r.modelSource || ''),
       requestedModel: String(r.requestedModel || ''),
       reasoningEffort: String(r.reasoningEffort || ''),
+      requestedReasoningEffort: String(r.requestedReasoningEffort || ''),
       provider: String(r.provider || ''),
       tokens: r.tokens && typeof r.tokens === 'object' ? r.tokens : null,
     };
@@ -174,6 +175,10 @@ export function llmModelSummary(s) {
     parts.push(tr('model') + ' ' + s.model);
   }
   if (s.reasoningEffort) parts.push(tr('推理级别') + ' ' + s.reasoningEffort);
+  if (s.requestedReasoningEffort && s.requestedReasoningEffort !== s.reasoningEffort) {
+    parts.push(tr('请求推理级别') + ' ' + s.requestedReasoningEffort);
+    if (!s.reasoningEffort) parts.push(tr('实际推理级别未归档'));
+  }
   return parts.filter(Boolean).join(' · ');
 }
 

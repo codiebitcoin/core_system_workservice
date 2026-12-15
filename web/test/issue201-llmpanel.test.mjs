@@ -38,6 +38,15 @@ test('Codex session shows the observed model and actual input', () => {
   assert.match(ctxTabHtml(session), /实际会话输入[\s\S]*observationType/);
 });
 
+test('Codex session distinguishes requested and effective reasoning', () => {
+  const [session] = normalizeLLMSnapshots([{
+    kind: 'connector-agent', model: 'gpt-6.2-sol', modelSource: 'codex-session', requestedReasoningEffort: 'xhigh',
+  }]);
+  assert.match(llmPanelHtml([session]), /请求推理级别 xhigh · 实际推理级别未归档/);
+  assert.match(llmPanelHtml([{ ...session, reasoningEffort: 'high' }]), /推理级别 high · 请求推理级别 xhigh/);
+  assert.doesNotMatch(llmPanelHtml([{ ...session, reasoningEffort: 'xhigh' }]), /请求推理级别/);
+});
+
 test('#201 缺席词形：零快照=显式「旧代 run 未留快照」注记，', () => {
   const html = llmPanelHtml([]);
   assert.match(html, /未留快照/, '缺席注记在场');

@@ -36,6 +36,24 @@ type connectorAgentReceipt struct {
 	MessagesOmitted int      `json:"messagesOmitted"`
 }
 
+type connectorAgentRequest struct {
+	Prompt          string `json:"prompt"`
+	Model           string `json:"model"`
+	ReasoningEffort string `json:"reasoningEffort,omitempty"`
+	IncludeMessages bool   `json:"includeMessages"`
+}
+
+func (p agentCLIProvider) sessionRequest(prompt, model string) connectorAgentRequest {
+	model = strings.TrimSpace(model)
+	if model == "" {
+		model = strings.TrimSpace(p.Spec.Config.DefaultModel)
+	}
+	return connectorAgentRequest{
+		Prompt: prompt, Model: model, IncludeMessages: true,
+		ReasoningEffort: strings.TrimSpace(p.Spec.Config.ReasoningEffort),
+	}
+}
+
 func (r connectorAgentReceipt) applyRuntimeModel(snapshot *workflow.LLMSnapshot) {
 	if r.SessionID == "" || !codexRuntimeModelLabel.MatchString(r.Model) || workflow.RedactSecrets(r.Model) != r.Model {
 		return
@@ -136,10 +154,6 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 	if err != nil {
 		return "", "", fmt.Errorf("Agent 节点输入无法编码")
 	}
-	model := node.Model
-	if model == "" {
-		model = provider.Spec.Config.DefaultModel
-	}
 	var pack map[string]any
 	if r.context != nil {
 		pack = r.context.Pack(run.Involved, node.Prompt+" "+string(raw))
@@ -150,15 +164,19 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 		pack["prompt"] = text
 		prompt += "\n\n" + text
 	}
-	params, err := json.Marshal(map[string]any{"prompt": prompt, "model": model, "includeMessages": true})
+	request := provider.sessionRequest(prompt, node.Model)
+	params, err := json.Marshal(request)
 	if err != nil {
 		return "", "", fmt.Errorf("Codex Agent 请求无法编码")
 	}
 	snapshot := workflow.NewLLMSnapshot(node.Name, node.Phase, node.Op, "connector-agent", node.Prompt, string(raw),
-		model, provider.ref, pack, append(append([]string{node.AgentRef, "ConnectorOps/global/" + node.Connector}, node.RefDocs...), node.RefRules...))
-	if model != "" {
+		request.Model, provider.ref, pack, append(append([]string{node.AgentRef, "ConnectorOps/global/" + node.Connector}, node.RefDocs...), node.RefRules...))
+	if request.Model != "" {
 		snapshot.ModelSource = "configured"
-		snapshot.RequestedModel = model
+		snapshot.RequestedModel = snapshot.Model
+	}
+	if workflow.RedactSecrets(request.ReasoningEffort) == request.ReasoningEffort {
+		snapshot.RequestedReasoningEffort = request.ReasoningEffort
 	}
 	reply, err := invokeConnectorRuntime(ctx, r.repo, r.ops.secrets, config, node.Op, params, privateConfig)
 	var result connectorAgentReceipt
@@ -270,6 +288,7 @@ type agentCLIProvider struct {
 		} `yaml:"auth"`
 		Config struct {
 			DefaultModel    string            `yaml:"defaultModel"`
+			ReasoningEffort string            `yaml:"reasoningEffort"`
 			CredentialFiles map[string]string `yaml:"credentialFiles"`
 		} `yaml:"config"`
 	} `yaml:"spec"`

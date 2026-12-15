@@ -1689,5 +1689,7 @@
   "系统消息": "System message",
   "会话来源": "Session source",
   "相关资料": "Related materials",
-  "会话输出": "Session output"
+  "会话输出": "Session output",
+  "请求推理级别": "Requested reasoning effort",
+  "实际推理级别未归档": "Effective reasoning effort not recorded"
 }
