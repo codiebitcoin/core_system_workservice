@@ -222,6 +222,10 @@ type SecretFace interface {
 type Option func(*options)
 
 type options struct {
+	builtinRootSecret   usersys.SecretResolver
+	builtinRootEnabled  func() bool
+	ldapRoles           func(context.Context, *usersys.LoginSession) []string
+	ldapAdminGroupOK    func(context.Context, scheme.UserSystemLDAP, string) bool
 	innerDevOpsOverview func(context.Context) (map[string]any, error)
 	metrics             MetricsFace
 	secrets             SecretFace
@@ -554,7 +558,7 @@ type deps struct {
 // metrics 未注入（数据面未装配）时 /v1/metrics 返回空投影（关断口径缺省可见——与 405
 // 代际判别器分立：本面恒注册，装配与否只见投影丰瘠）。
 func New(sch *scheme.Scheme, objects ObjectSource, applier Applier, drafts DraftStaging, triggers TriggerFace, runs RunFace, deliveries DeliveryFace, wakes WakeFace, publisher PublisherFace, opts ...Option) http.Handler {
-	o := &options{}
+	o := &options{builtinRootEnabled: func() bool { return currentBuiltinRoot(sch).Account != "" }}
 	for _, f := range opts {
 		f(o)
 	}
@@ -665,7 +669,8 @@ func New(sch *scheme.Scheme, objects ObjectSource, applier Applier, drafts Draft
 	// #269 客户端证书主体注入（innermost）：mTLS 验过的 client cert → CN/O/OU 映射为
 	// user/groups/roles 落 X-Core-Subject（映射留痕 certauth.AuditMap；吊销 serial=401）。
 	return withAuthGate(
-		certSubjectInject(withSessionSubject(mux, o.usersLedger, o.usersMe, o.authToken), o.clientCertCA, o.clientCertRevocations),
+		certSubjectInject(withSessionSubject(mux, o.usersLedger, o.usersMe, o.authToken, o.ldapRoles,
+			builtinRootRoles(sch)), o.clientCertCA, o.clientCertRevocations),
 		o.authToken, o.usersLedger,
 		func(r *http.Request) bool { return certAuthenticated(r, o.clientCertCA, o.clientCertRevocations) },
 		func() bool { return authGateActive(o) },

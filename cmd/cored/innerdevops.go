@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -73,7 +75,7 @@ type innerDevOpsEventLog interface {
 	QueryEvents(opslog.EventQuery) ([]opslog.EventLog, error)
 }
 
-func runInnerDevOpsMonitor(ctx context.Context, sch *scheme.Scheme, bus *eventbus.Bus, eventLog innerDevOpsEventLog) {
+func runInnerDevOpsMonitor(ctx context.Context, sch *scheme.Scheme, bus *eventbus.Bus, eventLog innerDevOpsEventLog, secrets secretResolver) {
 	pub := &eventpub.Publisher{Sch: sch, Bus: bus}
 	for {
 		wait := 30 * time.Second
@@ -84,7 +86,7 @@ func runInnerDevOpsMonitor(ctx context.Context, sch *scheme.Scheme, bus *eventbu
 				err = fmt.Errorf("innerDevOps.monitor requires pollInterval, involved and worker")
 			} else {
 				wait = interval
-				err = sampleInnerDevOps(ctx, pub, state, raw, eventLog)
+				err = sampleInnerDevOps(ctx, pub, state, innerDevOpsWorkerRuntime(raw, secrets), eventLog)
 			}
 		}
 		if err != nil {
@@ -98,6 +100,39 @@ func runInnerDevOpsMonitor(ctx context.Context, sch *scheme.Scheme, bus *eventbu
 		case <-timer.C:
 		}
 	}
+}
+
+// Repository URLs arrive over the worker's private stdin. Keep the runtime
+// Scheme's references intact so the deployment declaration contains no URLs.
+func innerDevOpsWorkerRuntime(runtime map[string]any, secrets secretResolver) map[string]any {
+	monitor, _ := runtime["monitor"].(map[string]any)
+	refs, _ := monitor["repositoryRefs"].(map[string]any)
+	if len(refs) == 0 || secrets == nil {
+		return runtime
+	}
+	privateRefs := maps.Clone(refs)
+	for key, value := range refs {
+		decl, _ := value.(map[string]any)
+		ref, _ := decl["urlRef"].(string)
+		if !strings.HasPrefix(ref, "secret:") {
+			continue
+		}
+		raw, err := secrets.Resolve(ref)
+		endpoint, parseErr := url.Parse(strings.TrimSpace(raw))
+		if err != nil || parseErr != nil || endpoint.Hostname() == "" || endpoint.User != nil ||
+			(endpoint.Scheme != "https" && endpoint.Scheme != "http") {
+			continue
+		}
+		privateRef := maps.Clone(decl)
+		privateRef["url"] = endpoint.String()
+		delete(privateRef, "urlRef")
+		privateRefs[key] = privateRef
+	}
+	privateMonitor := maps.Clone(monitor)
+	privateMonitor["repositoryRefs"] = privateRefs
+	privateRuntime := maps.Clone(runtime)
+	privateRuntime["monitor"] = privateMonitor
+	return privateRuntime
 }
 
 func sampleInnerDevOps(ctx context.Context, pub *eventpub.Publisher, state innerDevOpsState, runtime map[string]any, eventLog innerDevOpsEventLog) error {

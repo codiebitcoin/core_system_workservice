@@ -13,6 +13,9 @@ import (
 
 var UserSystemAccountName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
+const UserSystemRootAgent = "Agent/builtin/builtinRoot"
+const UserSystemRootRole = "role/global/admin"
+
 type UserSystemPortal struct {
 	Action    string `json:"action" yaml:"action"`
 	Type      string `json:"type" yaml:"type"`
@@ -48,6 +51,7 @@ func (p UserSystemPortal) Validate() error {
 }
 
 type UserSystemLDAP struct {
+	AdminGroup      string `yaml:"adminGroup"`
 	Address         string `yaml:"address"`
 	AddressRef      string `yaml:"addressRef"`
 	BaseDN          string `yaml:"baseDN"`
@@ -63,8 +67,9 @@ type UserSystemLDAP struct {
 }
 
 type UserSystem struct {
-	Portal      UserSystemPortal `yaml:"portal,omitempty"`
-	LDAP        UserSystemLDAP   `yaml:"ldap,omitempty"`
+	Portal      UserSystemPortal      `yaml:"portal,omitempty"`
+	BuiltinRoot UserSystemBuiltinRoot `yaml:"builtinRoot,omitempty"`
+	LDAP        UserSystemLDAP        `yaml:"ldap,omitempty"`
 	LDAPGateway struct {
 		Listen         string `yaml:"listen"`
 		TokenRef       string `yaml:"tokenRef"`
@@ -72,6 +77,22 @@ type UserSystem struct {
 		KeyRef         string `yaml:"keyRef"`
 	} `yaml:"ldapGateway,omitempty"`
 	DirectoryCacheTTL time.Duration `yaml:"directoryCacheTTL"`
+}
+
+type UserSystemBuiltinRoot struct {
+	Account     string `json:"account" yaml:"account"`
+	AgentRef    string `json:"agentRef" yaml:"agentRef"`
+	RoleRef     string `json:"roleRef" yaml:"roleRef"`
+	PasswordRef string `json:"-" yaml:"passwordRef"`
+}
+
+func (r UserSystemBuiltinRoot) Validate() error {
+	ref, ok := strings.CutPrefix(r.PasswordRef, "secret:")
+	if !UserSystemAccountName.MatchString(r.Account) || r.AgentRef != UserSystemRootAgent ||
+		r.RoleRef != UserSystemRootRole || !ok || ref == "" || strings.ContainsAny(ref, " \t\r\n") {
+		return fmt.Errorf("内置根账号需要账号、Root Agent、global/admin 和密码 Secret 引用")
+	}
+	return nil
 }
 
 func (s *Scheme) UserSystem() (UserSystem, uint64) {
@@ -102,10 +123,18 @@ func (s *Scheme) loadUserSystem() error {
 	if err := svc.Portal.Validate(); err != nil {
 		return fmt.Errorf("scheme: runtime.userSystem.portal: %w", err)
 	}
+	if svc.BuiltinRoot != (UserSystemBuiltinRoot{}) {
+		if err := svc.BuiltinRoot.Validate(); err != nil {
+			return fmt.Errorf("scheme: runtime.userSystem.builtinRoot: %w", err)
+		}
+	}
 	if svc.DirectoryCacheTTL < 0 || svc.DirectoryCacheTTL > 10*time.Minute {
 		return fmt.Errorf("scheme: runtime.userSystem.directoryCacheTTL 必须在 0s 到 10m 内")
 	}
 	l := svc.LDAP
+	if l.AdminGroup != "" && !UserSystemAccountName.MatchString(l.AdminGroup) {
+		return fmt.Errorf("scheme: runtime.userSystem.ldap.adminGroup 需要有效的 LDAP 组名")
+	}
 	if filter := l.UserSyncFilter; filter != "" && (len(filter) > 4096 ||
 		!strings.HasPrefix(filter, "(") || !strings.HasSuffix(filter, ")") || strings.ContainsAny(filter, "\x00\r\n")) {
 		return fmt.Errorf("scheme: runtime.userSystem.ldap.userSyncFilter 需要有效的 LDAP 过滤器")

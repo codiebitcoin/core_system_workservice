@@ -14,6 +14,7 @@
 package apiserver
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -152,6 +153,7 @@ func registerAuthRoutes(d *deps, mux *http.ServeMux) {
 			}
 		}
 		out["authGate"] = authGateActive(d.o)
+		out["builtinRootPassword"] = currentBuiltinRoot(d.sch).Account != ""
 		if portal, err := portalOf(r, d.o); err != nil {
 			out["portalType"] = "unavailable"
 		} else if portal.Type != "" {
@@ -252,7 +254,8 @@ func registerAuthRoutes(d *deps, mux *http.ServeMux) {
 // 主体并带 global/admin 角色；否则 env-token 请求过闸却拿不到角色投影，权限闸对
 // core/design-docs 与 global 写面全线拒判（审批落稿与 workflow 停用双双断裂）。
 // usersys 会话票在场时优先（更具体的会话语义）；两者皆缺=匿名。
-func withSessionSubject(next http.Handler, ledger *usersys.Ledger, me func(string) *usersys.Account, token string) http.Handler {
+func withSessionSubject(next http.Handler, ledger *usersys.Ledger, me func(string) *usersys.Account, token string,
+	projectRoles ...func(context.Context, *usersys.LoginSession) []string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !authenticatedSubject(r) {
 			injected := false
@@ -277,6 +280,11 @@ func withSessionSubject(next http.Handler, ledger *usersys.Ledger, me func(strin
 						// 用户身份保持会话原值（审计留痕不换人）。
 						if len(subj.Roles) == 0 && tokenAuthenticated(r, token) {
 							subj.Roles = append(subj.Roles, envTokenMeAccount().Roles...)
+						}
+						for _, project := range projectRoles {
+							if project != nil {
+								subj.Roles = append(subj.Roles, project(r.Context(), sess)...)
+							}
 						}
 						if raw, err := json.Marshal(subj); err == nil {
 							r.Header.Set(SubjectHeader, string(raw))

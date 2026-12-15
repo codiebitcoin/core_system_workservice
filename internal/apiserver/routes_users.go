@@ -251,6 +251,7 @@ func registerUsersRoutes(d *deps, mux *http.ServeMux) {
 			userWorkbenchError(w, http.StatusForbidden, "请使用 SSO 登录")
 			return
 		}
+		root := currentBuiltinRoot(d.sch)
 		var req struct {
 			User string `json:"user"`
 			Cred string `json:"cred"` // 登录凭据（校验即弃——响应/日志/事件零回显零成分）
@@ -263,7 +264,7 @@ func registerUsersRoutes(d *deps, mux *http.ServeMux) {
 		if user == "" {
 			user = "user/global/" + usersys.LoginSubject
 		}
-		if portal.Type != "" {
+		if portal.Type != "" || root.Account != "" {
 			name := strings.TrimPrefix(user, "user/global/")
 			if !usersys.AccountName.MatchString(name) {
 				userWorkbenchError(w, http.StatusBadRequest, "登录名无效")
@@ -276,7 +277,17 @@ func registerUsersRoutes(d *deps, mux *http.ServeMux) {
 			expected = d.o.usersRefs(user)
 		}
 		expected = portal.Restrict(expected)
-		sess, err := ledger.LoginRefs(store, user, req.Cred, now(), expected.Values, expected.ConnectorRefs)
+		var sess *usersys.LoginSession
+		if root.Account != "" && user == "user/global/"+root.Account {
+			password, passwordErr := builtinRootPassword(d.o, root)
+			if passwordErr != nil {
+				userWorkbenchError(w, http.StatusServiceUnavailable, "内置根账号的密码 Secret 暂不可用")
+				return
+			}
+			sess, err = ledger.LoginBuiltinRoot(store, user, req.Cred, password, builtinRootSource(root), now())
+		} else {
+			sess, err = ledger.LoginRefs(store, user, req.Cred, now(), expected.Values, expected.ConnectorRefs)
+		}
 		if err != nil && errorsIs(err, usersys.ErrNoCredentials) && expected.NoCredReason != "" {
 			// issue #436 缺口成因透传：主体不在册/声明未落库分立成词（errors.Is 判定
 			// 零翻转——下方 env-token 直通与 503 投影口径不变）。
@@ -289,7 +300,7 @@ func registerUsersRoutes(d *deps, mux *http.ServeMux) {
 			// 内置 env-token 可作登录凭据直通（与写面鉴权闸同一 token、同一 cookie 通道）——
 			// 「token 登录」从此真的被服务端消费（#283 token 会话写权准入的登录半边收口）。
 			// token 鉴权关断的部署（authToken 空）不给假登录：原样回 503（前端词形提示免鉴权）。
-			if (portal.Type == "" || portal.Type == "builtin") && errorsIs(err, usersys.ErrNoCredentials) &&
+			if root.Account == "" && (portal.Type == "" || portal.Type == "builtin") && errorsIs(err, usersys.ErrNoCredentials) &&
 				d.o.authToken != "" && strings.TrimSpace(cred) == d.o.authToken {
 				setCoreTokenCookie(w, d.o.authToken)
 				writeJSON(w, http.StatusOK, map[string]any{
@@ -342,7 +353,18 @@ func registerUsersRoutes(d *deps, mux *http.ServeMux) {
 			writeErr(w, http.StatusUnauthorized, fmt.Errorf("未登录（会话缺席或已过期——重新登录）"))
 			return
 		}
-		writeJSON(w, http.StatusOK, meAccount(d.o, sess))
+		account := meAccount(d.o, sess)
+		if d.o.ldapRoles != nil {
+			account.Roles = append(account.Roles, d.o.ldapRoles(r.Context(), sess)...)
+		}
+		account.Roles = append(account.Roles, builtinRootRoles(d.sch)(r.Context(), sess)...)
+		if strings.HasPrefix(account.AuthSource, usersys.LDAPSessionPrefix) {
+			account.AuthSource = "ldap"
+		}
+		if strings.HasPrefix(sess.AuthSource, builtinRootPrefix) {
+			account.AuthSource = "builtin-root"
+		}
+		writeJSON(w, http.StatusOK, account)
 	})
 	mux.HandleFunc("GET /v1/users/bindings", func(w http.ResponseWriter, _ *http.Request) {
 		if !needFace(w) {

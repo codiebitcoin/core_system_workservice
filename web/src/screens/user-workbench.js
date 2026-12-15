@@ -77,8 +77,12 @@ async function renderConfig(el, ctx, data) {
     form.querySelector('button[type="submit"]').textContent = tr(installer ? '启动安装流程' : '保存配置');
     fields.innerHTML = (connected ? field('认证连接器', 'connector', {
       value: p.connector || (type.value === 'ldap' ? 'connectops-ldap' : ''), required: true,
-    }) : '') + (!installer && !['sso', 'feishu'].includes(type.value)
-      ? field('已有可登录的管理员', 'admin', { required: true }) : '');
+    }) : '') + (type.value === 'ldap'
+      ? field('绑定 global/admin 的 LDAP 组', 'ldapAdminGroup', { value: data.ldapAdminGroup || '', required: true }) : '') +
+      (type.value === 'builtin'
+        ? field('根管理员账号', 'admin', { value: data.builtinRoot?.account || '', required: true }) +
+          field('根管理员密码', 'rootPassword', { type: 'password', required: !data.builtinRoot?.account, autocomplete: 'new-password' })
+        : !installer && !['sso', 'feishu'].includes(type.value) ? field('已有可登录的管理员', 'admin', { required: true }) : '');
   }
   function paintTypes(selected) {
     type.innerHTML = portalChoices(action.value, data.installers).map(([key, label, ready]) =>
@@ -94,7 +98,9 @@ async function renderConfig(el, ctx, data) {
   formAction(el, '[data-user-setup]', async (values) => {
     if (values.get('action') === 'create' && data.installers?.[values.get('type')]) {
       const workflow = data.installers[values.get('type')];
-      const reply = await ctx.api.triggerWorkflow(workflow);
+      const ldapAdminGroup = values.get('ldapAdminGroup');
+      const reply = await ctx.api.triggerWorkflow(workflow, ldapAdminGroup
+        ? { note: JSON.stringify({ ldapAdminGroup }) } : undefined);
       if (reply.ok && reply.data?.accepted) {
         status(el.parentElement, tr('安装流程已受理') + (reply.data.run ? ' · ' + reply.data.run : ''));
         return reply;
@@ -105,7 +111,8 @@ async function renderConfig(el, ctx, data) {
       method: 'PUT', body: { ...Object.fromEntries(values), designAck: readApplyAckOf(form) },
     });
     if (result.ok) {
-      await renderConfig(el, ctx, { ...data, portal: result.data.portal });
+      await renderConfig(el, ctx, { ...data, portal: result.data.portal,
+        ldapAdminGroup: result.data.ldapAdminGroup, builtinRoot: result.data.builtinRoot || data.builtinRoot });
       status(el.parentElement, tr('配置已保存'));
     }
     return result;

@@ -265,10 +265,11 @@ export function render(el, ctx) {
       const st = await ctx.api.authStatus();
       const type = st?.ok && st.data?.portalType;
       if (type) {
-        const password = ['ldap', 'inner', 'other'].includes(type);
+        const builtinPassword = type === 'builtin' && st.data.builtinRootPassword;
+        const password = builtinPassword || ['ldap', 'inner', 'other'].includes(type);
         const ssoPanel = el.querySelector('.login-sso');
         if (ssoPanel) ssoPanel.style.display = type === 'sso' ? '' : 'none';
-        if (form) form.style.display = type === 'builtin' ? '' : 'none';
+        if (form) form.style.display = type === 'builtin' && !builtinPassword ? '' : 'none';
         if (pwForm) pwForm.style.display = password ? '' : 'none';
         return;
       }

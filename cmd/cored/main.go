@@ -1176,10 +1176,14 @@ func run() error {
 	// 段——拍面驱动源集合扩展，零新开关）。
 	innerDevOpsCtx, stopInnerDevOps := context.WithCancel(ctx)
 	defer stopInnerDevOps()
+	var innerDevOpsSecrets secretResolver
+	if secrets != nil {
+		innerDevOpsSecrets = secrets
+	}
 	if store != nil {
-		go runInnerDevOpsMonitor(innerDevOpsCtx, sch, bus, store)
+		go runInnerDevOpsMonitor(innerDevOpsCtx, sch, bus, store, innerDevOpsSecrets)
 	} else {
-		go runInnerDevOpsMonitor(innerDevOpsCtx, sch, bus, nil)
+		go runInnerDevOpsMonitor(innerDevOpsCtx, sch, bus, nil, innerDevOpsSecrets)
 	}
 	watchState := startWatchSource(*watchSource, bus, sch)
 	fmt.Fprintf(os.Stderr, "cored: watch 源=%s（--watch-source；on=装配层 watch 桥驱动 Watch 契约通道自产 ExternalChanged source=connector dedupKey=驱动侧因由——event.md 规则 12；no-driver=已开启但注册表无 Watch 契约驱动；unregistered=Scheme 未注册该类型——注册表闸门前置；off=关断零事件缺省不改行为面）\n", watchState)
@@ -1739,10 +1743,14 @@ func run() error {
 	var gracefulRestartExit func(reason string) error
 	apiserverOpts := func() []apiserver.Option {
 		opts := apiserverOpts(metricsFace, secrets, store, dispLog, approvalSync, designDocs)
+		if secrets != nil {
+			opts = append(opts, apiserver.WithBuiltinRootSecretResolver(secrets))
+		}
 		opts = append(opts, apiserver.WithManagedObjects(sts.managed), apiserver.WithInnerDevOpsOverview(innerDevOpsOverview(sch)))
 		if sts.managed != nil {
 			opts = append(opts, apiserver.WithUserPortal(userPortalReader(sch), connectorAuth.ChangePassword))
 			opts = append(opts, apiserver.WithUserDirectory(connectorAuth.ReadDirectory))
+			opts = append(opts, apiserver.WithLDAPAdmin(connectorAuth.LDAPRoles, connectorAuth.LDAPAdminGroupExists))
 		}
 		// issue #432 配置保存+自动重启通路：优雅退出闭包在 http server 装配后回填
 		// （gracefulRestartExit 前置声明——重启请求到达时 server 已在听；未就绪=诚实报错不盲退）。

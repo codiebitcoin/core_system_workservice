@@ -32,6 +32,13 @@ func WithUserDirectory(read func(context.Context, string, string, string) ([]byt
 	return func(o *options) { o.userDirectory = read }
 }
 
+func WithLDAPAdmin(roles func(context.Context, *usersys.LoginSession) []string,
+	groupOK func(context.Context, scheme.UserSystemLDAP, string) bool) Option {
+	return func(o *options) {
+		o.ldapRoles, o.ldapAdminGroupOK = roles, groupOK
+	}
+}
+
 func portalOf(r *http.Request, o *options) (usersys.Portal, error) {
 	if o.userPortal == nil {
 		return usersys.Portal{}, nil
@@ -94,6 +101,9 @@ func registerUserWorkbench(d *deps, mux *http.ServeMux) {
 		out := map[string]any{"portal": p, "canConfigure": canConfigure}
 		if canConfigure && d.objects != nil {
 			out["installers"] = userInstallers(r.Context(), d.objects)
+			settings, _ := d.sch.UserSystem()
+			out["ldapAdminGroup"] = settings.LDAP.AdminGroup
+			out["builtinRoot"] = settings.BuiltinRoot
 		}
 		writeJSON(w, http.StatusOK, out)
 	})
@@ -109,8 +119,11 @@ func registerUserWorkbench(d *deps, mux *http.ServeMux) {
 		}
 		var req struct {
 			usersys.Portal
-			Admin     string `json:"admin"`
-			DesignAck bool   `json:"designAck"`
+			Admin           string `json:"admin"`
+			LDAPAdminGroup  string `json:"ldapAdminGroup"`
+			RootPassword    string `json:"rootPassword"`
+			RootPasswordRef string `json:"rootPasswordRef"`
+			DesignAck       bool   `json:"designAck"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
 			userWorkbenchError(w, http.StatusBadRequest, "用户系统配置格式无效")
@@ -128,6 +141,9 @@ func registerUserWorkbench(d *deps, mux *http.ServeMux) {
 		}
 		currentSettings, _ := rootScheme.UserSystem()
 		current := usersys.Portal(currentSettings.Portal)
+		adminGroup := ""
+		var builtinRoot *scheme.UserSystemBuiltinRoot
+		var newPasswordSecret string
 		if req.Action == "attach" && req.Type == "feishu" {
 			if !hasConnectorOp(r.Context(), d.objects, "connectops-feishu", "directory-user-get") {
 				userWorkbenchError(w, http.StatusConflict, "请先安装提供通讯录操作的 connectops-feishu")
@@ -145,24 +161,60 @@ func registerUserWorkbench(d *deps, mux *http.ServeMux) {
 				userWorkbenchError(w, http.StatusConflict, "认证连接器未唯一登记 user-auth")
 				return
 			}
-			if !portalAdminReady(d, req.Portal, req.Admin) {
+			if req.Type == "ldap" {
+				adminGroup = strings.TrimSpace(req.LDAPAdminGroup)
+				if !usersys.AccountName.MatchString(adminGroup) {
+					userWorkbenchError(w, http.StatusBadRequest, "请填写绑定 global/admin 的 LDAP 组")
+					return
+				}
+				if o.ldapAdminGroupOK == nil || !o.ldapAdminGroupOK(r.Context(), currentSettings.LDAP, adminGroup) {
+					userWorkbenchError(w, http.StatusConflict, "无法确认 LDAP 管理员组唯一存在")
+					return
+				}
+			}
+			if req.Type == "builtin" {
+				var prepareErr error
+				builtinRoot, newPasswordSecret, prepareErr = prepareBuiltinRoot(o, currentSettings.BuiltinRoot,
+					strings.TrimSpace(req.Admin), req.RootPassword, strings.TrimSpace(req.RootPasswordRef))
+				if prepareErr != nil {
+					userWorkbenchError(w, http.StatusBadRequest, prepareErr.Error())
+					return
+				}
+			} else if !portalAdminReady(d, req.Portal, req.Admin) {
 				userWorkbenchError(w, http.StatusConflict, "请先配置一个能通过所选方式登录的 cored 管理员")
 				return
 			}
 		}
-		obj.Content, err = updateUserPortalScheme(obj.Content, req.Portal)
+		obj.Content, err = updateUserPortalScheme(obj.Content, req.Portal, adminGroup, builtinRoot)
 		if err != nil {
 			userWorkbenchError(w, http.StatusConflict, err.Error())
 			return
 		}
-		result, err := d.applier.Apply(r.Context(), obj, apply.Options{
+		opt := apply.Options{
 			FieldManager: "console:user-system", Subject: subjectFrom(r, nil), DesignAck: req.DesignAck,
-		})
+		}
+		if newPasswordSecret != "" {
+			preflight := opt
+			preflight.DryRun = true
+			if _, err := d.applier.Apply(r.Context(), obj, preflight); err != nil {
+				writeApplyErr(w, err)
+				return
+			}
+			if err := o.secrets.Set(newPasswordSecret, req.RootPassword); err != nil {
+				userWorkbenchError(w, http.StatusServiceUnavailable, "无法保存根账号密码 Secret")
+				return
+			}
+		}
+		result, err := d.applier.Apply(r.Context(), obj, opt)
 		if err != nil {
+			if newPasswordSecret != "" {
+				discardUnusedBuiltinRootSecret(d, obj, newPasswordSecret)
+			}
 			writeApplyErr(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"portal": req.Portal, "rv": result.RV})
+		writeJSON(w, http.StatusOK, map[string]any{"portal": req.Portal, "ldapAdminGroup": adminGroup,
+			"builtinRoot": builtinRoot, "rv": result.RV})
 	})
 
 	mux.HandleFunc("POST /v1/users/password", func(w http.ResponseWriter, r *http.Request) {
@@ -224,7 +276,7 @@ func rootSchemeForUserPortal(ctx context.Context, d *deps) (*repository.Object, 
 	return &repository.Object{Kind: "Scheme", Scope: scope, Name: name, Content: raw}, nil
 }
 
-func updateUserPortalScheme(content []byte, portal usersys.Portal) ([]byte, error) {
+func updateUserPortalScheme(content []byte, portal usersys.Portal, adminGroup string, builtinRoot *scheme.UserSystemBuiltinRoot) ([]byte, error) {
 	var doc, encoded yaml.Node
 	if err := yaml.Unmarshal(content, &doc); err != nil || len(doc.Content) != 1 {
 		return nil, fmt.Errorf("根 Scheme 无法解析")
@@ -249,6 +301,25 @@ func updateUserPortalScheme(content []byte, portal usersys.Portal) ([]byte, erro
 	}
 	if !tunableSetMappingValue(system, "portal", &encoded) {
 		system.Content = append(system.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "portal"}, &encoded)
+	}
+	if adminGroup != "" {
+		ldap, err := tunableEnsureMapping(system, "ldap")
+		if err != nil {
+			return nil, err
+		}
+		value := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: adminGroup}
+		if !tunableSetMappingValue(ldap, "adminGroup", value) {
+			ldap.Content = append(ldap.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "adminGroup"}, value)
+		}
+	}
+	if builtinRoot != nil {
+		var value yaml.Node
+		if err := value.Encode(builtinRoot); err != nil {
+			return nil, err
+		}
+		if !tunableSetMappingValue(system, "builtinRoot", &value) {
+			system.Content = append(system.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "builtinRoot"}, &value)
+		}
 	}
 	raw, err := yaml.Marshal(&doc)
 	if err != nil {
