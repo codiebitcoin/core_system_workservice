@@ -17,6 +17,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -623,11 +624,21 @@ func (b *fanoutBridge) planItems(run workflow.RunRecord) []fanItem {
 	if b.repo == nil {
 		return nil
 	}
-	o, err := b.repo.Get(context.Background(), "WorkflowPlan", "global", fmt.Sprintf("plan-run%d", run.Run))
-	if err != nil || o == nil {
-		return nil
+	// A plan on the new run takes precedence, even if it intentionally has no items.
+	for {
+		o, err := b.repo.Get(context.Background(), "WorkflowPlan", "global", fmt.Sprintf("plan-run%d", run.Run))
+		if err == nil && o != nil {
+			return parsePlanItems(string(o.Content))
+		}
+		if !errors.Is(err, repository.ErrNotFound) || run.ReplayOf <= 0 || run.ReplayOf >= run.Run {
+			return nil
+		}
+		original, ok := b.runOf(run.ReplayOf)
+		if !ok {
+			original = workflow.RunRecord{Run: run.ReplayOf}
+		}
+		run = original
 	}
-	return parsePlanItems(string(o.Content))
 }
 
 // decodeItems 上下文账值 → 计划项（JSON 往返——approvaldiff.planItem 词形独立化）。

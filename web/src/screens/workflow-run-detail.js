@@ -8,7 +8,7 @@ import { wfNodeVerdictsHtml } from './workflow-node-verdicts.js';
 import { wfRunSpecNodes } from './workflow-parts.js';
 import { runConfigButton } from './run-config-preview.js';
 import {
-  fmtDurationWords, runBindVerdictsHtml, runInterventionsOf,
+  fmtDurationWords, runBindVerdictsHtml, runInterventionsOf, dispatchNoteOf,
   runNodeArtifactsOf, runVerifyEvidenceHtml, wfRunInterventionRowsHtml,
 } from './run-trace.js';
 
@@ -261,11 +261,18 @@ function eventPanel(event, key) {
   key, 'run-output');
 }
 
+const stepLabels = {
+  'fanout-spawn': '派发子任务',
+  'fanout-complete': '子任务已结束',
+  'fanout-zero': '没有可派发的子任务',
+  'manual-replay': '重新触发',
+};
+
 function stepList(rows) {
   return '<ol class="run-step-records">' + rows.map((row) =>
-    '<li><code>' + esc(row.on || row.to) + '</code>' + (row.at ? ' <time datetime="' + esc(row.at) +
+    '<li><code>' + esc(stepLabels[row.on] ? tr(stepLabels[row.on]) : row.on || row.to) + '</code>' + (row.at ? ' <time datetime="' + esc(row.at) +
       '">' + esc(String(row.at).slice(11, 19)) + '</time>' : '') +
-    (row.note ? info(trunc(row.note, 320)) : '') + '</li>').join('') + '</ol>';
+    (row.note ? info(trunc(row.on === 'manual-resume' ? dispatchNoteOf(row.note) : row.note, 320)) : '') + '</li>').join('') + '</ol>';
 }
 
 function hasReached(node, history, current, artifacts, rawSessions) {

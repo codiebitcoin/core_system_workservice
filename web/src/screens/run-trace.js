@@ -26,7 +26,7 @@ const INTERVENTION_META = {
   'escalation-answer':  { label: '人工答复', cls: 'acc' },
   // #278 人工介入控制词表（手动继续/重派/修改下一步——主体+时间+旧值→新值可溯）。
   'manual-resume':      { label: '手动继续', cls: 'acc' },
-  'manual-respawn':     { label: '手动重派节点', cls: 'acc' },
+  'manual-respawn':     { label: '重试当前节点', cls: 'acc' },
   'manual-plan-edit':   { label: '修改下一步', cls: 'warn' },
   // issue #324：openai CLI 登录 URL 透出（OpenAILoginRequired 事件——可点链接完成认证）。
   'agent-cli-login':    { label: 'openai 登录待完成', cls: 'warn' },
@@ -205,6 +205,13 @@ export function runTriggerTraceHtml(run, trace, tr0) {
     items.join('') + '</div>' + failHtml + '</div></div>';
 }
 
+export function dispatchNoteOf(text, t = tr) {
+  return String(text || '')
+    .replace(/重派扇出\/引用节点（零子行缺口(?:——同节点再发一次 spawn)?）/g,
+      t('上次未能创建子任务，已请求重新派发'))
+    .replace(/扇出 join 复核续行（全子 run 终态）/g, t('所有子任务均已结束，继续执行'));
+}
+
 /** 2. 归一化人工介入点列表（显式 interventions ∪ run.history ∪ store events，兼容老代历史 run）。 */
 export function runInterventionsOf(run, store, trace) {
   const r = (trace && trace.run) || run || {};
@@ -219,13 +226,13 @@ export function runInterventionsOf(run, store, trace) {
     list.push({
       id: String(iv.id || ('iv-' + (list.length + 1))),
       kind: String(iv.kind),
-      label: String(iv.decision || meta.label),
+      label: iv.decision === '手动重派扇出' ? '重新派发子任务' : String(iv.decision || meta.label),
       cls: meta.cls,
       phase: String(iv.phase || 'AwaitingApproval'),
       actor: String(iv.actor || 'human'),
       delegatedBy: String(iv.delegatedBy || ''),
       at: String(iv.at || ''),
-      content: String(iv.content || ''),
+      content: /^manual-/.test(iv.kind) ? dispatchNoteOf(iv.content) : String(iv.content || ''),
       docRef: String(iv.docRef || ''),
       eventId: String(iv.eventId || ''),
       // issue #324：登录 URL 可点链接投影（agent-cli-login 词形；非 http 词形=空串不编造）。

@@ -153,3 +153,11 @@ func TestHistoricalNodeOutlineSurvivesRestore(t *testing.T) {
 		t.Fatalf("a current declaration replaced the historical outline: %+v", again.TraceNodes)
 	}
 }
+
+func TestRunReplayOriginRoundTrip(t *testing.T) {
+	run := RunRecord{Run: 42, ReplayOf: 40, EventID: "evt-DocApplied-40"}
+	got := runFromRow(runToRow(run))
+	if got.ReplayOf != run.ReplayOf || got.EventID != run.EventID {
+		t.Fatalf("lost replay input after restore: replayOf=%d eventID=%q", got.ReplayOf, got.EventID)
+	}
+}

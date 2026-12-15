@@ -58,14 +58,15 @@ test('w6ident ②service 挂起无审批按钮：诊断片段无 approvals / 批
   assert.match(live, /data-go="session\/session-abc"/, '真会话锚可下钻核活性')
 })
 
-test('w6ident ②fanout 挂起显示「等待子链」而不是「已完成」', () => {
-  const run = SUSPENDED('fanout', { phase: 'Planning', suspendedFor: '2h' })
+test('w6ident ②区分正在派发和等待子任务', () => {
+  const run = SUSPENDED('fanout', { phase: 'Planning', suspendedFor: '2h', subRuns: [{ run: 2 }] })
+  assert.equal(suspendSummary({ ...run, subRuns: [] }).word, '正在派发子任务')
   const v = suspendSummary(run)
   assert.equal(v.kind, 'fanout')
-  assert.equal(v.word, '等待子链')
+  assert.equal(v.word, '等待子任务完成')
   assert.equal(v.canGate, false)
   assert.equal(v.hasApprovalAction, false)
-  assert.match(v.html, /等待子链回执/)
+  assert.match(v.html, /等待子任务完成/)
   assert.doesNotMatch(v.html, /已完成/)
   assert.doesNotMatch(v.html, /等审批|去处理这条审批/)
 })

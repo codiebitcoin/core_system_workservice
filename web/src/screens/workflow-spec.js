@@ -472,7 +472,7 @@ export function wfGraphHtml(phases, transitions, opts = {}) {
       : fwdPath(x1, y1, x2, y2, posArr.filter((p) => p !== a && p !== b), x2 < x1 - 10);
     const labelWord = kind === 'loop' ? '↻ ' + e.on + ' ×' + maxLoops
       : kind === 'judge' ? '⚖ ' + e.on
-      : kind === 'fanout' ? '≫ fanout'
+      : kind === 'fanout' ? tr('并行派发')
       : kind === 'join' ? '≪ ' + e.on
       : e.on;
     const lx = kind === 'loop' ? (a.x - 6 + b.x - 6) / 2
@@ -494,7 +494,7 @@ export function wfGraphHtml(phases, transitions, opts = {}) {
     legendItem(legendLine('advance'), tr('正向推进')) +
     legendItem(legendLine('judge'), tr('判断分支')) +
     legendItem(legendLine('loop'), tr('回退循环')) +
-    legendItem(legendLine('fanout'), tr('扇出并行')) +
+    legendItem(legendLine('fanout'), tr('并行派发')) +
     legendItem(legendLine('join'), tr('汇聚收束')) +
     legendItem('<span class="wf-legend-side" aria-hidden="true"></span>', tr('侧轨')) +
     legendItem('<span class="chip acc tiny" aria-hidden="true">' + esc(tr('入口')) + '1</span>', tr('入口节点')) +

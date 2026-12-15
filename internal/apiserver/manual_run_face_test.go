@@ -163,7 +163,7 @@ func TestManualRunReplayUsesStoredFailureInputs(t *testing.T) {
 	store := &runtimestore.MemoryStore{}
 	base := runtimestore.RunRow{
 		Run: 9, Workflow: "daily-page-audit", Status: workflow.RunFailed,
-		Type: "TimerTick", Involved: "Task/global/check", Owner: "global",
+		Type: "TimerTick", Involved: "Task/global/check", Owner: "global", EventID: "evt-timer-9",
 	}
 	if err := store.AppendRun(base); err != nil {
 		t.Fatal(err)
@@ -181,7 +181,7 @@ func TestManualRunReplayUsesStoredFailureInputs(t *testing.T) {
 	}
 	if face.rec.Type != "TimerTick" || face.rec.Involved != "Task/global/check" ||
 		face.rec.DedupKey != "replay:daily-page-audit:9" || face.rec.ReplayOf != 9 ||
-		face.rec.Source != "manual" {
+		face.rec.Source != "manual" || face.rec.EventID != "evt-timer-9" {
 		t.Fatalf("lost replay origin or trigger inputs: %+v", face.rec)
 	}
 	if code, _ := postManualRun(t, url, `{"replayRun":10}`); code != http.StatusConflict {

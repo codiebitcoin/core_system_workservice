@@ -224,6 +224,7 @@ type RunRecord struct {
 	Status         string          // run 状态（v0.24 词汇四值：triggered 受理/running 首步进行中/suspended 闸锚挂起/failed 驳回终态；相位未投影 run 恒 triggered）
 	Brakes         BrakeView       // 生效刹车值投影（v0.32 刹车首段：声明→留痕面——spec.brakes 钳定后的每锚生效值；新载荷键=代际判别器）
 	TriggerSeq     int64           // 来源触发留痕 seq（可回指 GET /v1/triggers records）
+	ReplayOf       int64           `json:"replayOf,omitempty"` // original failed run
 	EventID        string          // 与发布方回执同源（apply 响应 event.id / event_log.event_id）
 	Type           string          // 事件类型
 	DedupKey       string          // 与发布方回执同源
@@ -1136,7 +1137,7 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 		Verification: verification, OnFailed: onFailed, OnEscalate: onEscalate, Rollback: rollbackDecl,
 		TriggerSeq: rec.Seq, EventID: rec.EventID, Type: rec.Type, DedupKey: rec.DedupKey,
 		Route: rec.Route, Owner: rec.Owner, Target: b.Target, Involved: rec.Involved, Agent: agent, StartedAt: rec.ReceivedAt,
-		ParentRun: rec.ParentRun,
+		ParentRun: rec.ParentRun, ReplayOf: rec.ReplayOf,
 		Relations: seedRunRelationsFromInvolved(rec.Involved),
 		Title:     deriveRunTitle(rec, wf, r.opts.IssueTitle), // #339 任务名（确定性源缓存命中才落——未命中异步补名）
 	}

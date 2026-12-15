@@ -95,6 +95,7 @@ func runToRow(run RunRecord) runtimestore.RunRow {
 			"autoCriteria": run.ApprovalPolicy.AutoCriteria, "maxRiskLevel": run.ApprovalPolicy.MaxRiskLevel,
 			"diffAgent": run.ApprovalPolicy.DiffAgent, "diffProvider": run.ApprovalPolicy.DiffProvider,
 			"parentRun": fmt.Sprint(run.ParentRun), "subRuns": mustJSON(run.SubRuns),
+			"replayOf":   fmt.Sprint(run.ReplayOf),
 			"fanoutPlan": run.FanoutPlan, "agent": run.Agent,
 			// #227 批次指纹（issue 集合 hash——双父对账/同批观测）。
 			"batchFingerprint": run.BatchFingerprint,
@@ -170,6 +171,7 @@ func runFromRow(r runtimestore.RunRow) RunRecord {
 		DeliveryStatus: spec["deliveryStatus"],
 		TitleSource:    spec["titleSource"],
 		ParentRun:      parentRunFromSpec(spec["parentRun"]), FanoutPlan: spec["fanoutPlan"],
+		ReplayOf:      parentRunFromSpec(spec["replayOf"]),
 		Verification:  parseJSONT[VerificationView](spec["verification"]),
 		OnFailed:      parseJSONT[OnFailedView](spec["onFailed"]),
 		OnEscalate:    parseJSONT[OnEscalateView](spec["onEscalate"]),

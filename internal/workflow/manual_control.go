@@ -157,10 +157,10 @@ func (r *RunLog) ManualResume(runID int64, action, actor, note string) ManualOut
 			// 扇出 join 挂起：skip=按既有 join 补扫判据复核（全子 run 终态才续行）。
 			// 子链未终态=拒绝。
 			if r.fanoutJoinBackstopLocked(run) {
-				r.manualResumeTrailLocked(run, "skip", actor, note, "扇出 join 复核续行（全子 run 终态）")
+				r.manualResumeTrailLocked(run, "skip", actor, note, "所有子任务均已结束，继续执行")
 				out.Applied = true
 			} else {
-				out.Reason = "扇出子链未全终态——；请先处理子 run（可对子 run 重派/放行）后再试"
+				out.Reason = "仍有子任务没有结束，请先打开对应的子任务处理"
 			}
 			break
 		}
@@ -279,20 +279,20 @@ func (r *RunLog) manualRespawnLocked(run *RunRecord, actor, note string) (*spawn
 		// 扇出重派只对「fanout-spawn 已落而零子 run 落库」的缺口代次开放（#294 同窗口）——
 		// 子链已在册时重派会双跑（launcher 按 key 去重兜不住同拍新代），显式拒绝。
 		if len(run.SubRuns) > 0 {
-			return nil, fmt.Sprintf("扇出子链已在册（%d 条）——重派会双跑；如需放行走 skip（全子 run 终态才 join）", len(run.SubRuns))
+			return nil, fmt.Sprintf("已派发 %d 个子任务，请在各子任务中查看进度或重试", len(run.SubRuns))
 		}
 		node, ok := nodeOfPhase(run.Nodes, run.Phase)
 		if !ok || !r.subRunNode(node) {
-			return nil, fmt.Sprintf("相位 %q 非扇出/引用节点——重派无从落点", run.Phase)
+			return nil, fmt.Sprintf("当前阶段 %q 没有可重新派发的子任务", run.Phase)
 		}
 		histAppend(run, run.Phase, run.Phase, EdgeManualResume)
 		last := &run.History[len(run.History)-1]
 		last.Actor = actor
-		last.Note = truncateRunNote(manualResumeNote(actor, note, "重派扇出/引用节点（零子行缺口——同节点再发一次 spawn）"))
+		last.Note = truncateRunNote(manualResumeNote(actor, note, "上次未能创建子任务，已请求重新派发"))
 		appendInterventionLocked(run, HumanIntervention{
 			Kind: InterventionManualRespawn, Node: node.Name, Phase: run.Phase,
-			Actor: actor, At: last.At, Decision: "手动重派扇出",
-			Content: manualResumeNote(actor, note, "重派扇出/引用节点（零子行缺口）"),
+			Actor: actor, At: last.At, Decision: "重新派发子任务",
+			Content: manualResumeNote(actor, note, "上次未能创建子任务，已请求重新派发"),
 		})
 		r.manualPersistLocked(run)
 		return &spawnReq{kind: subRunKind(node), run: *run, node: node}, ""

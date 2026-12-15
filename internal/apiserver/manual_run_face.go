@@ -176,6 +176,7 @@ func registerManualRunRoute(d *deps, mux *http.ServeMux) {
 				return
 			}
 			rec.Type = defaultStr(original.Type, "ManualRun")
+			rec.EventID = original.EventID
 			rec.Involved = defaultStr(original.Involved, inv)
 			rec.Owner = original.Owner
 			rec.DedupKey = fmt.Sprintf("replay:%s:%d", name, original.Run)

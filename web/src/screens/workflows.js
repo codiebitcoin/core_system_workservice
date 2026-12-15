@@ -12,7 +12,7 @@ import { workflowStudioHtml, bindWorkflowStudio } from './workflow-config.js';
 import { openDocChat } from './doc-chat.js';
 import { w6RunRoute } from './router.js';
 import { runStatusWord, isApprovalGate } from './run-identity.js';
-import { manualControlCardHtml, planItemFromForm, planItemPreviewWords, planItemPreviewHtml, nodeParamsPreviewWords } from './run-control.js'; // #278 人工介入控制卡（#326 重构）
+import { manualControlCardHtml, runRespawnLabel, planItemFromForm, planItemPreviewWords, planItemPreviewHtml, nodeParamsPreviewWords } from './run-control.js'; // #278 人工介入控制卡（#326 重构）
 import { autoReleaseOf } from './run-status.js';
 import { runDurationOf } from './run-trace.js';
 import { parseSessionLog } from './session-log-view.js';
@@ -465,6 +465,7 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
       '<button type="button" class="btn btn-ghost btn-danger sm" data-gate-act="reject">' + esc(tr('驳回终止')) + '</button></div>';
   }
 
+  let replaying = false;
   function paint() {
     if (!current() || !run) return;
     const open = new Set([...shell.querySelectorAll('[data-run-section][open]')].map((row) => row.dataset.runSection));
@@ -484,6 +485,8 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
       '<div class="run-scheme-actions">' + runConfigEditorLink(schemeTarget, tr('编辑 Workflow Scheme'), true) +
       runConfigButton(tr('Scheme 预览'), { ...schemeTarget, tab: 'scheme' }) +
       runConfigButton(tr('设计文档'), { ...schemeTarget, tab: 'design' }) + '</div>' +
+      (run.status === 'failed' ? '<button type="button" class="btn btn-primary sm" data-run-replay' +
+        (replaying ? ' disabled' : '') + '>' + esc(tr(replaying ? '正在重新触发…' : '重新触发')) + '</button>' : '') +
       (run.metrics || run.llmSnapshots?.length ? chipGo(tr('耗时与用量'), 'metrics/workflows?wf=' +
         encodeURIComponent(wf) + '&run=' + runNo, 'mute') : '') + deleteMenu + '</div>' +
       '<header class="run-detail-heading"><div><h1><span data-run-title="1" data-run="' + runNo + '">' +
@@ -634,6 +637,25 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
       return;
     }
     if (e.target.closest('[data-run-refresh]')) void refreshFace();
+    if (e.target.closest('[data-run-replay]') && run?.status === 'failed' && !replaying) {
+      replaying = true;
+      paint();
+      try {
+        const wf = String(run.workflow || name);
+        const res = await ctx.api.triggerWorkflow(wf, { replayRun: Number(runNo) });
+        if (!current()) return;
+        const next = res?.data?.run;
+        if (res?.ok && next > 0) {
+          ctx.go('wf/' + encodeURIComponent(wf) + '/r/' + next);
+          return;
+        }
+        toast(esc(tr('重新触发失败') + ' · ' + (res?.error || res?.status || '')), 'error');
+      } finally {
+        replaying = false;
+        paint();
+      }
+      return;
+    }
     const more = e.target.closest('[data-run-more-events]');
     if (more) {
       more.disabled = true;
@@ -698,10 +720,10 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
         const action = btn.getAttribute('data-run-manual');
         const runNoC = Number(run.run != null ? run.run : no) || 0;
         if (!runNoC) return;
-        const word = action === 'skip' ? tr('手动继续（跳过等待）') : tr('重派本节点 session');
+        const word = action === 'skip' ? tr('手动继续（跳过等待）') : runRespawnLabel(run, tr);
         const confirmed = await confirmModal({
           title: word,
-          body: esc(word + tr('？——动作走引擎既有通路落痕（history on=manual-resume + 介入点），不旁路状态机。')),
+          body: esc(tr('操作会记录在运行历史中。')),
           confirmText: tr('确认'),
         });
         if (!confirmed) return;
@@ -712,7 +734,7 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
           toast(esc(tr('动作未受理（') + String(r.error || r.status) + tr('）——run 保持原态，因由见回执。')), 'error');
           return;
         }
-        toast(esc(tr('已受理——history 已落 manual-resume 留痕行。')), 'accent');
+        toast(esc(tr('已提交')), 'accent');
         void refreshFace();
 
       });

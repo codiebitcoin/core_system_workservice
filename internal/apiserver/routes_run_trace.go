@@ -196,7 +196,7 @@ func registerRunTraceRoutes(d *deps, mux *http.ServeMux) {
 			"title": rec.Title, "titleSource": rec.TitleSource,
 			"startedAt": formatRunStartedAt(started), "startedAtSource": startedSource,
 			"approvalMode": rec.ApprovalMode, "suspendWhy": rec.SuspendWhy,
-			"parentRun": rec.ParentRun, "subRuns": rec.SubRuns,
+			"parentRun": rec.ParentRun, "subRuns": rec.SubRuns, "replayOf": rec.ReplayOf,
 			"deliveryStatus": rec.DeliveryStatus,
 			"history":        historyRowsPayload(rec.History),
 			"llmSnapshots":   llmSnapshotsPayload(rec.LLMSnapshots),
@@ -448,6 +448,7 @@ func runRecordFromStoreRow(r runtimestore.RunRow) workflow.RunRecord {
 		rec.DeliveryStatus = spec["deliveryStatus"]
 		rec.TitleSource = spec["titleSource"]
 		rec.FanoutPlan = spec["fanoutPlan"]
+		rec.ReplayOf, _ = strconv.ParseInt(spec["replayOf"], 10, 64)
 		if n, err := strconv.ParseInt(spec["parentRun"], 10, 64); err == nil {
 			rec.ParentRun = n
 		}
