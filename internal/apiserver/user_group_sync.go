@@ -156,13 +156,18 @@ func readLDAPGroups(ctx context.Context, read func(context.Context, string, stri
 		}
 	}
 	groups := make([]usersys.DirectoryGroupSnapshot, 0, len(rows))
-	for _, row := range rows {
+	for i, row := range rows {
 		dn := strings.ToLower(singleDirectoryValue(row["dn"]))
 		group := usersys.DirectoryGroupSnapshot{Source: source, Name: singleDirectoryValue(row["cn"]),
 			ID:      usersys.NormalizeDirectoryID(singleDirectoryValue(row["entryuuid"])),
 			Members: make([]usersys.DirectoryGroupMember, 0)}
-		if dn == "" || group.ID == "" || group.Name == "" {
-			return nil, fmt.Errorf("LDAP 未返回组名、DN 或唯一标识 entryUUID，组同步未写入")
+		switch {
+		case dn == "":
+			return nil, fmt.Errorf("第 %d 条 LDAP 组记录缺少唯一 DN，组同步未写入", i+1)
+		case group.Name == "":
+			return nil, fmt.Errorf("第 %d 条 LDAP 组记录缺少唯一 cn，组同步未写入", i+1)
+		case group.ID == "":
+			return nil, fmt.Errorf("第 %d 条 LDAP 组记录缺少有效 entryUUID，组同步未写入", i+1)
 		}
 		members := map[string]usersys.DirectoryGroupMember{}
 		add := func(member usersys.DirectoryGroupMember) {
