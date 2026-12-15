@@ -59,13 +59,12 @@ test('#391 ①：结构零退化——三问和八条更多示例均可填入输
 
 /* ---------- ② R-UX-3：侧栏分组头零工程分面词/工程行话 ---------- */
 
-test('侧栏依次展示 Workflow、Chat、文档和设置', () => {
+test('侧栏依次展示 Workflow、Chat、文档、系统和设置', () => {
   const main = read('main.js');
   const tree = main.match(/const NAV_TREE = \[[\s\S]*?\n  \},\n/)[0];
-  assert.match(tree, /label: 'Workflow'[\s\S]*'workflows'[\s\S]*'workflow-design'[\s\S]*label: 'Chat'[\s\S]*'home'[\s\S]*'chat-design'[\s\S]*label: '文档'[\s\S]*'designdoc'[\s\S]*'obj'[\s\S]*\['system', '设置'/);
+  assert.deepEqual([...tree.matchAll(/\{ label: '([^']+)'/g)].map((match) => match[1]), ['Workflow', 'Chat', '文档', '系统']);
+  assert.match(tree, /label: '系统'[\s\S]*\['system', '设置'/);
   assert.doesNotMatch(tree, /\['(?:skills|providers|connectors)',/);
-  assert.match(tree, /'常用'/);
-  assert.match(main, /const foldState = \{ '更多': true \}/);
 });
 
 test('#391 ②：用户可见面零「收纳·」直出（src+styles 全量 grep 清零）', () => {

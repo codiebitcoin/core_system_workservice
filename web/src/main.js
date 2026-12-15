@@ -174,19 +174,12 @@ const NAV_TREE = [
         ['secrets', '秘密管理', '◆'],
         ['work-traces', '工作留痕', '◷'],
       ] },
-      ['events', '事件', '⚡'],
-      ['system', '设置', '⚙'],
-      /* L2 常用：次高频工作入口（#391 前=「工作面」——「X面」分面词不入界面，R-UX-3）。 */
-      { label: '常用', icon: '⊞', items: [
-        ['proposals', '提案', '✦'],
-        /* #207：会话 list（#/chatlist）。 */
-        ['chatlist', '会话', '▦'],
-      ] },
-      { label: '更多', icon: '☷', items: [
+      { label: '系统', icon: '☷', items: [
         ['tree', '系统树', '▦'],
+        ['events', '事件', '⚡'],
         ['tags', '标签', '#'],
-        ['report', '关注报告', '≈'],
       ] },
+      ['system', '设置', '⚙'],
     ],
   },
   {
@@ -341,11 +334,8 @@ function topbarRightInnerHtml() {
  * 运行态返回整个顶栏右区内层（绿点 + 两 icon），测试桩仍只回语言 span。 */
 function langToggleHtml() { return topbarRightInnerHtml(); }
 
-/* 折叠态（section/子组两级） */
-/* 折叠态（section/子组两级）。#280 三层重构：L3「资料」「系统」两组默认收起
- * （低频运维面不淹首屏）；词形 true=收起、false=展开（与既有「系统底层」同一套语义）。
- * #391：分组词形改人话（前形「收纳·资产」「收纳·系统」），折叠键=data-fold 同源更名。 */
-const foldState = { '更多': true };
+/* 子栏目默认展开，以 data-fold 为键记住本次操作的折叠状态。 */
+const foldState = {};
 
 /* 审批徽标数（人一眼看到欠账）。
  * T-UI-01（2026-12-04）：口径=GET /v1/inbox（pendingCountOf 单源，与首页胶囊/总览 KPI
