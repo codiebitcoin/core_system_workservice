@@ -263,12 +263,13 @@ func (ix *Index) RemoveDesignDoc(repo, path string) bool {
 	}
 	key := docKey("Doc", DesignDocScope(repo), DesignDocName(path))
 	ix.mu.Lock()
-	_, ok := ix.docs[key]
+	previous, ok := ix.docs[key]
 	delete(ix.docs, key)
 	if ok {
 		ix.version.Add(1)
 	}
 	ix.mu.Unlock()
+	ix.shards.invalidateTagChanges(previous, nil)
 	return ok
 }
 
@@ -291,9 +292,11 @@ func (ix *Index) DesignLen() int {
 // putDesignDoc 落单条设计文档 chunk 并推进版本（缓存键随版本自然失效）。
 func (ix *Index) putDesignDoc(d *Doc) {
 	ix.mu.Lock()
+	previous := ix.docs[d.Key()]
 	ix.docs[d.Key()] = d
 	ix.version.Add(1)
 	ix.mu.Unlock()
+	ix.shards.invalidateTagChanges(previous, d)
 }
 
 // docKey 与 Doc.Key 同词形（Remove 侧无 Doc 实例时用）。

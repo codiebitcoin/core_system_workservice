@@ -54,8 +54,15 @@ func TestCommittedTagLifecycle(t *testing.T) {
 	check(ix, "kind:Workflow")
 	write("domain:billing")
 	check(ix, "domain:billing")
+	ix.Shards().Get("domain", "billing")
+	ix.Shards().Get("domain", "delivery")
 	write("domain:delivery")
 	check(ix, "domain:delivery")
+	for _, tag := range []string{"billing", "delivery"} {
+		if shard, ok := ix.Shards().Peek("domain", tag); !ok || !shard.Stale {
+			t.Fatalf("tag shard %q was not invalidated", tag)
+		}
+	}
 	if err := repo.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -87,4 +94,35 @@ func TestIndexReadsMarkdownAndLegacyTags(t *testing.T) {
 	if d == nil || !slices.Equal(tagKeys(d.Tags), want) {
 		t.Fatalf("index document = %+v", d)
 	}
+}
+
+type designTagFixture struct {
+	*designFakeSource
+	tags []Tag
+}
+
+func (s *designTagFixture) ReadTags(_, _ string) []Tag { return s.tags }
+
+func TestDesignTagSidecarLifecycle(t *testing.T) {
+	const repo, name = "core_design", "concepts/context.md"
+	src := &designTagFixture{designFakeSource: designFixtureSource(), tags: []Tag{{Tag: "search", TagType: "domain"}}}
+	idx := New(nil, nil)
+	if err := idx.BuildDesignDocs(src); err != nil {
+		t.Fatal(err)
+	}
+	check := func(required, absent string) {
+		t.Helper()
+		doc, found := idx.Get("Doc", DesignDocScope(repo), name)
+		if !found {
+			t.Fatal("design doc missing from index")
+		}
+		tags := tagKeys(doc.Tags)
+		if !slices.Contains(tags, required) || slices.Contains(tags, absent) {
+			t.Fatalf("design tags = %v, want %s and no %s", tags, required, absent)
+		}
+	}
+	check("domain:search", "domain:context")
+	src.tags = []Tag{{Tag: "context", TagType: "domain"}}
+	idx.refreshDesignDoc(src, repo, name)
+	check("domain:context", "domain:search")
 }

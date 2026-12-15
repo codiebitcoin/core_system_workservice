@@ -544,19 +544,22 @@ export function tagDetailHtml(state, rows, opts = {}, meta = {}) {
   const sections = Array.from(groups.entries()).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([kind, list]) =>
     '<section class="card" style="margin-bottom:10px"><div class="card-h"><span class="h-title">' + esc(kind) + '</span>' +
     '<span class="h-right">' + chip(list.length + tr(' 项'), 'mute') + '</span></div><div class="card-b">' +
-    list.map((r) => '<div style="padding:5px 0;border-bottom:1px solid var(--line, #eee)">' +
-      chipGo((r.title || r.name), objRoute(r.kind, r.scope, r.name), 'lk', true, tr('看对象详情')) + ' ' +
-      kindBadge(r.kind) + chip(r.scope || 'global', 'mute') +
-      chip(categoryOfRef(r, cats) === RUNTIME ? tr('运行时') : tr('设计'), 'mute') +
-      (r.sources || []).map((s) => chip(sourceLabel[s] || s, 'mute')).join(' ') +
-      // #161 行规范：kind 徽标 + 名称 + 人话摘要（纯函数取词，零编造）
-      '<div class="small faint" data-tag-summary="1">' + esc(humanSummaryOf(r, state.tag, cats)) + '</div>' +
-      // #114 凡在册对象列表页都有新建+删除+编辑入口（复用 objects.js 同链——不各屏自造）
-      ' <span style="display:inline-flex;gap:4px;margin-left:6px">' +
-      chipGo(tr('编辑'), objRoute(r.kind, r.scope, r.name) + '/edit', 'mute', true, tr('打开对象编辑器')) + ' ' +
-      '<span class="chip esc tiny click" data-tags-del="' + esc(r.kind + '|' + (r.scope || 'global') + '|' + r.name) + '" data-tags-del-rv="' +
-      esc(String(r.rv != null ? r.rv : 0)) + '" title="' + esc(tr('删除（需输入对象名二次确认）')) + '">' + esc(tr('删除')) + '</span></span>' +
-      '</div>').join('') + '</div></section>').join('');
+    list.map((r) => {
+      const designRepo = r.kind === 'Doc' && r.scope?.startsWith('design/') ? r.scope.slice(7) : '';
+      const route = designRepo ? 'designdoc/' + encodeURIComponent(designRepo) + '/' + encodeURIComponent(r.name)
+        : objRoute(r.kind, r.scope, r.name);
+      const edit = chipGo(tr('编辑'), route + '/edit', 'mute', true, tr(designRepo ? '编辑文档' : '打开对象编辑器'));
+      const remove = designRepo ? '' :
+        '<span class="chip esc tiny click" data-tags-del="' + esc(r.kind + '|' + (r.scope || 'global') + '|' + r.name) + '" data-tags-del-rv="' +
+        esc(String(r.rv || 0)) + '" title="' + esc(tr('删除（需输入对象名二次确认）')) + '">' + esc(tr('删除')) + '</span>';
+      return '<div style="padding:5px 0;border-bottom:1px solid var(--line, #eee)">' +
+        chipGo(r.title || r.name, route, 'lk', true, tr(designRepo ? '打开文档' : '看对象详情')) + ' ' +
+        kindBadge(r.kind) + chip(r.scope || 'global', 'mute') +
+        chip(categoryOfRef(r, cats) === RUNTIME ? tr('运行时') : tr('设计'), 'mute') +
+        (r.sources || []).map((source) => chip(sourceLabel[source] || source, 'mute')).join(' ') +
+        '<div class="small faint" data-tag-summary="1">' + esc(humanSummaryOf(r, state.tag, cats)) + '</div>' +
+        '<span style="display:inline-flex;gap:4px;margin-left:6px">' + edit + remove + '</span></div>';
+    }).join('') + '</div></section>').join('');
   const total = Number(meta.total) || 0;
   const status = (meta.face && meta.face.status) || 'ok';
   const empty = status !== 'ok' ? tagEmptyHtml(status)
@@ -573,8 +576,8 @@ export function tagDetailHtml(state, rows, opts = {}, meta = {}) {
 let INDEX_CACHE = { docs: null, at: 0 };
 const INDEX_TTL_MS = 30000;
 
-export async function loadContextIndexDocs(api) {
-  if (INDEX_CACHE.docs && Date.now() - INDEX_CACHE.at < INDEX_TTL_MS) {
+export async function loadContextIndexDocs(api, { fresh = false } = {}) {
+  if (!fresh && INDEX_CACHE.docs && Date.now() - INDEX_CACHE.at < INDEX_TTL_MS) {
     return { ok: true, docs: INDEX_CACHE.docs };
   }
   const fn = api && (typeof api.contextIndex === 'function'
@@ -693,7 +696,8 @@ export function render(el, ctx) {
     const body = el.querySelector('[data-w4tags-body]');
     if (!body) return;
     const docs = (res && res.docs) || [];
-    const objs = store.objects();
+    const indexed = new Set(docs.map((doc) => docKeyOf(doc.kind, doc.scope, doc.name)));
+    const objs = store.objects().filter((obj) => !indexed.has(docKeyOf(obj.kind, obj.scope, obj.name)));
     const status = tagFaceStateOf(res);
     const face = { status, reason: tagFaceReasonOf(res), noteHtml: tagFaceNoteHtml(res, cats.size > 0, !!state.tag) };
     if (!state.tag) {
@@ -740,7 +744,7 @@ export function render(el, ctx) {
       : Promise.resolve(null);
     const schemeP = loadSchemeProjection(ctx.api);
 
-    Promise.all([loadContextIndexDocs(ctx.api), hydrateP, kindsP, schemeP]).then(([res, , kr, sr]) => {
+    Promise.all([loadContextIndexDocs(ctx.api, { fresh: true }), hydrateP, kindsP, schemeP]).then(([res, , kr, sr]) => {
       if (!el.isConnected || gen !== generation || (typeof location !== 'undefined' ? location.hash : '') !== stamp) return;
       if (kr && kr.ok && kr.data && Array.isArray(kr.data.kinds)) {
         vocab = tagVocabFromKinds(kr.data.kinds);

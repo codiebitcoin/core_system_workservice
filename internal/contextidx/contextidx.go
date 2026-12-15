@@ -328,10 +328,8 @@ func (ix *Index) UpdateObject(o *repository.Object) bool {
 		ix.shards.invalidate(removed, "DocRemoved")
 	} else {
 		ix.shards.Invalidate(d)
-		if previous != nil && !slices.Equal(previous.Tags, d.Tags) {
-			ix.shards.Invalidate(previous)
-		}
 	}
+	ix.shards.invalidateTagChanges(previous, d)
 	return true
 }
 
@@ -626,6 +624,7 @@ type DocView struct {
 	Scope          string   `json:"scope"`
 	Name           string   `json:"name"`
 	Title          string   `json:"title,omitempty"`
+	RV             int64    `json:"rv,omitempty"`
 	Importance     int      `json:"importance,omitempty"`
 	HumanScore     *int     `json:"humanScore,omitempty"`     // ？0–100 人工锚定分（nil=未评分，与 0 分区分）
 	EmpiricalDelta float64  `json:"empiricalDelta,omitempty"` // Δ_emp（w_div 折扣后的经验项；0=未挂载/无归因）
@@ -649,7 +648,7 @@ func (ix *Index) Project(scope, tagType string) []DocView {
 		}
 		view := DocView{
 			Kind: d.Kind, Scope: d.Scope, Name: d.Name, Title: d.Title, Importance: d.Importance,
-			HumanScore: d.HumanScore, Tags: tagKeys(d.Tags),
+			HumanScore: d.HumanScore, Tags: tagKeys(d.Tags), RV: d.RV,
 		}
 		if evo := ix.Evolution(); evo != nil {
 			view.EmpiricalDelta = Round1(evo.Delta(d.Key()))

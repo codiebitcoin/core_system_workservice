@@ -232,3 +232,12 @@ test('#76 词表缺席兜底：未分组恒殿后，', () => {
   assert.ok(html.includes('未分组'));
   assert.ok(!tagVocabFromKinds([]).hasOwnProperty('未分组'), '未分组是兜底词而非 scheme 词表项');
 });
+
+test('tagged design documents open in their repository and use its editor', () => {
+  const html = tagDetailHtml({ tag: 'domain:billing' }, [
+    { kind: 'Doc', scope: 'design/core', name: 'concepts/billing.md', sources: ['index'] },
+  ], {}, { total: 1 });
+  assert.match(html, /data-go="designdoc\/core\/concepts%2Fbilling.md"/);
+  assert.match(html, /data-go="designdoc\/core\/concepts%2Fbilling.md\/edit"/);
+  assert.doesNotMatch(html, /data-tags-del=/);
+});
