@@ -26,6 +26,7 @@ type coredFlags struct {
 	DocsDB               *string
 	SkillsDir            *string
 	AssetRoot            *string
+	MediaRoot            *string
 	Addr                 *string
 	AllowApply           *bool
 	ApprovalTimeout      *time.Duration
@@ -100,6 +101,7 @@ func parseCoredFlags() (*coredFlags, *scheme.Scheme, error) {
 			"mariadb=docs 库落 MariaDB database docs（issue #268——--docs-db 给 DSN 或 CORE_SYSTEM_DB_DSN，每 sqlite 库对应一个 database：docs/ops/secrets）")
 	// issue #394：受控文件服务白名单根（/v1/assets；逗号分隔多根；缺席=出厂根
 	// /home/friddle/core-ops/page-audit——daily-page-audit 截图落盘根）。
+	fl.MediaRoot = flag.String("media-root", os.Getenv("CORE_SYSTEM_MEDIA_ROOT"), "cored document media directory on a persistent volume")
 	fl.AssetRoot = flag.String("asset-root", "",
 		"受控文件服务白名单根（issue #394 GET /v1/assets；逗号分隔；相对路径拒绝；缺省 /home/friddle/core-ops/page-audit）")
 	fl.SkillsDir = flag.String("skills-dir", os.Getenv("CORE_SYSTEM_SKILLS"),

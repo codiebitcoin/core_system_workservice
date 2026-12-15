@@ -61,6 +61,16 @@ internal/workflow/ Workflow 引擎（v0.8 吸收 Loop：触发规则+态机+刹�
 
 设置 `CORE_CHAT_OFFICE_PREVIEW_URL` 为部署内的 Gotenberg 服务基址可启用 LibreOffice 预览。cored 通过 `POST /forms/libreoffice/convert` 将文件发给转换服务，再以会话地址提供 PDF。转换服务应仅供内网访问，并保持宏禁用、限制转换进程出网。其他 PDF 预览 Ops 可实现 `sessionchat.AttachmentPreviewOps` 并注册到会话服务。 [Gotenberg 转换接口](https://gotenberg.dev/docs/8.x/convert-with-libreoffice/convert-to-pdf/) [出网限制](https://gotenberg.dev/docs/8.x/outbound-url-filtering/)
 
+## Chat 导入运行时文档
+
+在使用 SQLite 或 MariaDB 文档库的 cored 上启用 `--allow-apply`，并用 `--media-root` 指定 cored 独占的持久目录。含凭据的附件还需要 `--secrets-db` 和通过部署秘密注入的 `CORE_SYSTEM_DOCUMENT_SECRET_KEY`，其值为 Base64 编码的 32 字节加密密钥。备份包括文档数据库、秘密数据库和 media 文件，排除 media 下的临时 `incoming` 目录。
+
+在正常 Chat 中粘贴或拖入 ZIP，再用对话说明目标，例如「将附件导入到 scope: operations」。会话已有授权 scope 时可直接说「导入附件」。正文和图稿使用现有 `Doc` 对象入口。图片文件存 media，文档版本存媒体引用。拥有目标 system 与 scope 的 `approve` 权限可通过文档的 media review 路由审查图片。
+
+文档发布由当前 Agent 生效的 root Scheme 的 `spec.runtime.publishBindings` 授权。每条绑定填写 `remote` 和精确的 `objects` 引用。创建 Release 的绑定另填 `releaseRepository`，格式为 `owner/repo`。绑定为空时发布连接器拒绝执行。
+
+只读 K8s 节点可在 `NodeExecuteOps.spec.credentialFiles.kubeconfig` 声明 `provider:Provider/<scope>/<name>`。集群 Provider 的 `spec.config.kubeconfigRef` 指向同 scope 的加密 Secret，`spec.remote` 声明上游 machine Provider。cored 在 `inspect` 和 `verify` 时校验 Workflow 执行 Agent 对集群及上游机器的 system 与 scope 权限。
+
 ## 命令行 corectl
 
 桌面（console）功能的同源 CLI：读面命令对应各屏，写命令只走既有 `POST /v1/apply` 与 `POST /v1/events`（同一权限/准入/事件链，无旁路）。

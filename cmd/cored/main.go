@@ -32,6 +32,8 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/apply"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/approvaldiff"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/certauth"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docimport"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docmedia"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docrepo"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docwatch"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/draft"
@@ -77,6 +79,13 @@ func main() {
 	// #269：客户端证书子命令族（ca/issue/revoke/list-revoked——一次性命令，不装配常驻服务）。
 	if maybeCertCommand(os.Args[1:]) {
 		if err := runCertCommand(os.Args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, "cored:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "documents" {
+		if err := runDocumentsCommand(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, "cored:", err)
 			os.Exit(1)
 		}
@@ -670,6 +679,13 @@ func run() error {
 	// 独立执行单元）：CORE_SYSTEM_NODEEXECUTE_RUN=on 即挂接（三型 builtin/generated/script；
 	// 产物归档 storages/node-executes/<name>/<sha> 幂等复用，sha 入 run 上下文账）。
 	// 缺席=零翻转口径（nodeExecute 节点照旧纯查表推进）。
+	var documentSecrets *secretstore.DocumentSecrets
+	if key := strings.TrimSpace(os.Getenv("CORE_SYSTEM_DOCUMENT_SECRET_KEY")); key != "" {
+		documentSecrets, err = secretstore.NewDocumentSecrets(secrets, key)
+		if err != nil {
+			return err
+		}
+	}
 	var neBridge *nodeExecuteBridge
 	var auditState *nodeExecuteAuditState
 	nodeExecuteState := "off（零翻转——nodeExecute 节点照旧纯查表推进；CORE_SYSTEM_NODEEXECUTE_RUN 缺席）"
@@ -697,7 +713,7 @@ func run() error {
 		registerOpsNodeExecuteTools(neRunner, opsToolDeps{Logf: func(f string, a ...any) {
 			fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
 		}})
-		neBridge = &nodeExecuteBridge{repo: repo, memo: runMemo, runner: neRunner, sch: sch, logf: func(f string, a ...any) {
+		neBridge = &nodeExecuteBridge{repo: repo, memo: runMemo, runner: neRunner, sch: sch, documentSecrets: documentSecrets, logf: func(f string, a ...any) {
 			fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
 		}}
 		if store != nil {
@@ -1340,6 +1356,9 @@ func run() error {
 		if err := perm.LoadObjects(objs); err != nil {
 			return fmt.Errorf("权限对象装载失败（授权面宁拒不降级）: %w", err)
 		}
+		if neBridge != nil {
+			neBridge.runtimePermission.Store(perm)
+		}
 		snap := perm.Snapshot()
 		fmt.Fprintf(os.Stderr, "cored: 权限对象装载 roles=%d groups=%d gen=%d（global/roles、global/groups）\n",
 			len(snap.Roles), len(snap.Groups), snap.Gen)
@@ -1738,6 +1757,25 @@ func run() error {
 	}
 	// issue #236 内置会话：独立部署（无 dsh 宿主）时首页对话框/会话屏的真实通路。
 	chatSvc := assembleSessionChat(fl, store2, secrets)
+	var mediaStore *docmedia.Store
+	if *fl.MediaRoot != "" {
+		mediaStore, err = docmedia.Open(*fl.MediaRoot)
+		if err != nil {
+			return fmt.Errorf("cored: open media store: %w", err)
+		}
+		defer mediaStore.Close()
+		if source, ok := repo.(docimport.Documents); ok && applier != nil {
+			staging := filepath.Join(*fl.MediaRoot, "incoming")
+			if err := os.MkdirAll(staging, 0o700); err != nil {
+				return fmt.Errorf("cored: open document upload staging: %w", err)
+			}
+			service := &docimport.Service{Documents: source, Media: mediaStore}
+			if documentSecrets != nil {
+				service.Secrets = documentSecrets
+			}
+			chatSvc.DocumentImport, chatSvc.DocumentStaging = service, staging
+		}
+	}
 	chatSvc.ModeScopeOwner = func(scope string) string {
 		if decl, ok := sch.LookupScope(scope); ok && decl.System != "" {
 			return decl.System
@@ -1852,6 +1890,9 @@ func run() error {
 		opts = append(opts, apiserver.WithEventBus(bus))
 		if setupSvc != nil {
 			opts = append(opts, apiserver.WithSetup(setupSvc)) // /v1/setup/*（issue #221）
+		}
+		if mediaStore != nil {
+			opts = append(opts, apiserver.WithDocumentMedia(mediaStore))
 		}
 		if chatSvc != nil {
 			opts = append(opts, apiserver.WithSessionChat(chatSvc)) // /v1/chat/*（issue #236）

@@ -158,7 +158,20 @@ func registerReadRoutes(d *deps, mux *http.ServeMux) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
 			return
 		}
-		rows, err := docHistory.History(kind, scope, name)
+		var rows []repository.DocHistoryRow
+		var err error
+		if repository.ScopedRuntimeObject(kind, scope) {
+			current, ok := docHistory.(interface {
+				DocumentHistory(context.Context, string, string, string) ([]repository.DocHistoryRow, error)
+			})
+			if !ok || !repository.DocumentAllowed(r.Context(), scope, "read") {
+				http.NotFound(w, r)
+				return
+			}
+			rows, err = current.DocumentHistory(r.Context(), kind, scope, name)
+		} else {
+			rows, err = docHistory.History(kind, scope, name)
+		}
 		if err != nil {
 			writeObjErr(w, err)
 			return

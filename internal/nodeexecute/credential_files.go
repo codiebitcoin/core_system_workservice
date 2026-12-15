@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 )
 
 var credentialName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,63}$`)
@@ -41,7 +42,11 @@ func MaterializeCredentials(raw json.RawMessage, declared, values map[string]str
 		}
 		files[name] = path
 	}
+	if ref := declared["kubeconfig"]; strings.HasPrefix(ref, "provider:Provider/") {
+		input["kubeconfigRef"], _ = json.Marshal("secret:file:" + files["kubeconfig"])
+	}
 	input["credentialFiles"], _ = json.Marshal(files)
+
 	encoded, err := json.Marshal(input)
 	if err != nil {
 		cleanup()

@@ -106,6 +106,10 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 			return
 		}
 		scope := r.URL.Query().Get("scope")
+		if repository.ScopedRuntimeObject(kind, scope) && !repository.DocumentAllowed(r.Context(), scope, "write") {
+			http.NotFound(w, r)
+			return
+		}
 		if scope == "" {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "repository: scope 与 storage 模板不相容: 写入/读取需显式 scope"})
 			return
@@ -436,6 +440,10 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": fmt.Sprintf("请求体不可解析: %v", err)})
 			return
 		}
+		if repository.ScopedRuntimeObject(req.Kind, req.Scope) {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "文档请使用文档写入入口"})
+			return
+		}
 		d := &draft.Draft{
 			Kind: req.Kind, Scope: req.Scope, Name: req.Name,
 			Content: []byte(req.Content), FieldManager: req.FieldManager,
@@ -544,6 +552,9 @@ func readObjectHandler(objects ObjectSource, designDocs DesignDocs, manager *obj
 		scope := r.PathValue("scope")
 		if scope == "" {
 			scope = r.URL.Query().Get("scope")
+		}
+		if repository.ScopedRuntimeObject(kind, scope) {
+			w.Header().Set("Cache-Control", "private, no-store")
 		}
 		if repo, p, ok := designObjKey(kind, scope, name); ok {
 			readDesignObject(w, designDocs, kind, scope, name, repo, p)

@@ -34,6 +34,7 @@ import (
 	"time"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/brand"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docimport"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/intake"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/pagination"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
@@ -78,16 +79,19 @@ type Knowledge struct {
 
 // Session 一个会话（id/title/时间/事件序列/目标对象/知识内核）。
 type Session struct {
-	ID        string     `json:"id"`
-	Title     string     `json:"title"`
-	CreatedAt int64      `json:"createdAt"`
-	UpdatedAt int64      `json:"updatedAt"`
-	Seq       int        `json:"seq"`
-	Events    []Event    `json:"events"`
-	Target    *Target    `json:"target,omitempty"`    // #232 目标对象（nil=自由会话）
-	Agent     string     `json:"agent,omitempty"`     // 绑定 Agent 名（空=普通会话）
-	Scope     string     `json:"scope,omitempty"`     // 知识内核 scope（如 devops）
-	Knowledge *Knowledge `json:"knowledge,omitempty"` // 注入口径（nil=未注入）
+	Creator       string         `json:"creator,omitempty"`
+	DocumentScope string         `json:"documentScope,omitempty"`
+	DocumentDraft *documentDraft `json:"documentDraft,omitempty"`
+	ID            string         `json:"id"`
+	Title         string         `json:"title"`
+	CreatedAt     int64          `json:"createdAt"`
+	UpdatedAt     int64          `json:"updatedAt"`
+	Seq           int            `json:"seq"`
+	Events        []Event        `json:"events"`
+	Target        *Target        `json:"target,omitempty"`    // #232 目标对象（nil=自由会话）
+	Agent         string         `json:"agent,omitempty"`     // 绑定 Agent 名（空=普通会话）
+	Scope         string         `json:"scope,omitempty"`     // 知识内核 scope（如 devops）
+	Knowledge     *Knowledge     `json:"knowledge,omitempty"` // 注入口径（nil=未注入）
 	// #419 预装配词形（prefilledFirstMessage 目标预填 + ContextPack 候选——随会话持久化）。
 	Prefill     *SessionPrefill       `json:"prefill,omitempty"`
 	Attachments map[string]Attachment `json:"attachments,omitempty"`
@@ -110,6 +114,9 @@ type SecretGetter interface {
 
 // Service 内置会话服务。
 type Service struct {
+	DocumentImport  *docimport.Service
+	DocumentStaging string
+
 	mu       sync.Mutex
 	Dir      string
 	Objects  ObjectGetter
@@ -227,7 +234,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 			Preassemble           bool   `json:"preassemble"`
 		}
 		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req)
-		sess := &Session{ID: s.newID(), CreatedAt: s.now().UnixMilli(), UpdatedAt: s.now().UnixMilli(), Scope: strings.TrimSpace(req.Scope)}
+		sess := &Session{ID: s.newID(), Creator: repository.DocumentActor(r.Context()), CreatedAt: s.now().UnixMilli(), UpdatedAt: s.now().UnixMilli(), Scope: strings.TrimSpace(req.Scope)}
 		if a := strings.TrimSpace(req.Agent); a != "" {
 			sess.Agent = a
 			sess.Knowledge = s.composeKnowledge(r.Context(), a, sess.Scope)
@@ -260,6 +267,9 @@ func (s *Service) Register(mux *http.ServeMux) {
 		s.mu.Lock()
 		items := make([]map[string]any, 0, len(s.sessions()))
 		for _, sess := range s.sessions() {
+			if !sessionVisible(r, sess) {
+				continue
+			}
 			if agent != "" && sess.Agent != agent {
 				continue
 			}
@@ -302,7 +312,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 			}
 		}
 		s.mu.Lock()
-		sess := s.sessions()[r.PathValue("id")]
+		sess := s.sessionForRequest(r)
 		var out Session
 		if sess != nil {
 			out = *sess
@@ -334,7 +344,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /v1/chat/sessions/{id}/state", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
-		sess := s.sessions()[r.PathValue("id")]
+		sess := s.sessionForRequest(r)
 		var id, scope string
 		var target *Target
 		if sess != nil {
@@ -358,7 +368,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 	// #232：会话目标对象绑定（POST 落绑定 / GET 现读；kind 为空=解除绑定回自由会话）。
 	mux.HandleFunc("GET /v1/chat/sessions/{id}/target", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
-		sess := s.sessions()[r.PathValue("id")]
+		sess := s.sessionForRequest(r)
 		var target *Target
 		if sess != nil {
 			target = sess.Target
@@ -383,7 +393,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 			scope = "global"
 		}
 		s.mu.Lock()
-		sess := s.sessions()[r.PathValue("id")]
+		sess := s.sessionForRequest(r)
 		if sess == nil {
 			s.mu.Unlock()
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "会话不存在"})
@@ -421,8 +431,11 @@ func (s *Service) Register(mux *http.ServeMux) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "消息不能为空"})
 			return
 		}
+		if !suggestion && s.handleDocumentTurn(w, r, text, "", nil) {
+			return
+		}
 		s.mu.Lock()
-		sess := s.sessions()[r.PathValue("id")]
+		sess := s.sessionForRequest(r)
 		if sess == nil {
 			s.mu.Unlock()
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "会话不存在"})

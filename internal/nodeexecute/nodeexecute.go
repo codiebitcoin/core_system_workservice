@@ -143,6 +143,9 @@ func (s *NodeExecuteOps) Validate() error {
 	}
 	for name, ref := range s.CredentialFiles {
 		source, qualified := strings.CutPrefix(ref, "secret:")
+		if name == "kubeconfig" && strings.HasPrefix(ref, "provider:Provider/") {
+			continue
+		}
 		if !credentialName.MatchString(name) || !qualified || strings.TrimSpace(source) == "" {
 			add("credentialFiles 需要有效文件名及 Secret 引用")
 			break

@@ -21,6 +21,7 @@ import (
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/apply"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/certauth"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docmedia"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docrepo"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/draft"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventbus"
@@ -222,6 +223,7 @@ type SecretFace interface {
 type Option func(*options)
 
 type options struct {
+	documentMedia       *docmedia.Store
 	builtinRootSecret   usersys.SecretResolver
 	builtinRootEnabled  func() bool
 	ldapRoles           func(context.Context, *usersys.LoginSession) []string
@@ -619,7 +621,8 @@ func New(sch *scheme.Scheme, objects ObjectSource, applier Applier, drafts Draft
 	// 路由按域注册（R-ENG-7 拆分——handler 纯搬家至 routes_*.go，模式集与语义零变化；
 	// ServeMux 按模式特异性匹配与注册顺序无关）。
 	registerObjectRoutes(d, mux) // objects / apply / secrets / drafts
-	registerEventRoutes(d, mux)  // events / attention / inbox / sessions
+	registerDocumentMediaRoutes(d, mux)
+	registerEventRoutes(d, mux) // events / attention / inbox / sessions
 	registerInnerDevOpsRoutes(d, mux)
 	registerWorkflowRoutes(d, mux)       // triggers / runs / deliveries / wakes / dispatches / workflows
 	registerManualRunRoute(d, mux)       // 人工触发一条 workflow run（POST /v1/workflows/{name}/runs）
@@ -680,7 +683,7 @@ func New(sch *scheme.Scheme, objects ObjectSource, applier Applier, drafts Draft
 	// #269 客户端证书主体注入（innermost）：mTLS 验过的 client cert → CN/O/OU 映射为
 	// user/groups/roles 落 X-Core-Subject（映射留痕 certauth.AuditMap；吊销 serial=401）。
 	return withAuthGate(
-		certSubjectInject(withSessionSubject(mux, o.usersLedger, o.usersMe, o.authToken, o.ldapRoles,
+		certSubjectInject(withSessionSubject(withDocumentAccess(d, mux), o.usersLedger, o.usersMe, o.authToken, o.ldapRoles,
 			builtinRootRoles(sch)), o.clientCertCA, o.clientCertRevocations),
 		o.authToken, o.usersLedger,
 		func(r *http.Request) bool { return certAuthenticated(r, o.clientCertCA, o.clientCertRevocations) },

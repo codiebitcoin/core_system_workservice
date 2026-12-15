@@ -139,6 +139,9 @@ func openStores(fl *coredFlags, sch *scheme.Scheme) (*coredStores, error) {
 	var repo repository.Repository
 	managed := newManagedObjects(sch)
 	repoOpts := &repository.Options{Ops: store, OnCommit: managed.Invalidate}
+	if *fl.DocsBackend == "sqlite" || *fl.DocsBackend == "mariadb" {
+		sch.EnableDocuments()
+	}
 	switch {
 	case *fl.DocsBackend == "sqlite":
 		repo, err = repository.OpenSQLite(*fl.DocsDB, sch, repoOpts, *fl.DocsRoot)

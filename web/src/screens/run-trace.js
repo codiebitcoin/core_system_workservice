@@ -60,6 +60,9 @@ function fmtBytes(n) {
 function docRouteOf(ref) {
   const s = String(ref || '').trim();
   const segs = s.split('/');
+  if (segs[0] === 'Doc' && segs.length >= 3 && segs.slice(1).every(Boolean)) {
+    return 'obj/Doc/' + encodeURIComponent(segs.slice(1, -1).join('/')) + '/' + encodeURIComponent(segs.at(-1));
+  }
   if (segs.length >= 3 && segs[0] && segs[2]) {
     return 'doc/' + encodeURIComponent(segs[0]) + '/' + encodeURIComponent(segs[1] || 'global') + '/' +
       encodeURIComponent(segs.slice(2).join('/'));
@@ -71,6 +74,8 @@ export function runEvidenceHtml(run, trace, t = tr) {
   const r = { ...run, ...(trace?.run || {}) };
   const history = r.history || [];
   const nodes = new Map((r.nodes || []).map((node) => [node.phase, node.name]));
+  const runbookRoutes = new Set([r.rollback?.docRef, ...(r.nodes || []).map((node) => node.rollback?.docRef)]
+    .map(docRouteOf).filter(Boolean));
   const steps = history.filter((step) => step.to && step.from !== step.to);
   const failureSteps = history.filter((step) => /(?:error|failed|timeout|blocked|rejected|unverified)/i.test(step.on || ''));
   const events = (trace?.events || []).filter((e) => /^(error|fatal|critical)$/i.test(e.level));
@@ -121,6 +126,7 @@ export function runEvidenceHtml(run, trace, t = tr) {
       ? '<ol>' + steps.map((step) => '<li>' + esc(nodes.get(step.to) || step.to) + ' <span class="small faint">' +
         esc(step.on || '') + '</span></li>').join('') + '</ol>'
       : empty('没有节点进入记录')) +
+    (runbookRoutes.size ? block('回滚手册', Array.from(runbookRoutes, (route) => chipGo(t('查看文档'), route, 'mute')).join(' ')) : '') +
     block('审批人与产物',
       ((isApprovalGate(r) ? text(t('等待审批')) : '') +
         approvals.map((item) => (item.eventId

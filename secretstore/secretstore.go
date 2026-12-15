@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sqlcompat"
@@ -108,6 +109,13 @@ func stamp() string { return time.Now().UTC().Format(time.RFC3339Nano) }
 // Set 落（或更新）一条秘密值（upsert）。name/value 非空校验；空值=拒绝（空值无凭据语义，
 // 拒绝可防误清）。
 func (s *Store) Set(name, value string) error {
+	if strings.HasPrefix(name, documentPrefix) {
+		return ErrNotFound
+	}
+	return s.set(name, value)
+}
+
+func (s *Store) set(name, value string) error {
 	if name == "" || value == "" {
 		return errors.New("secretstore: name 与 value 皆必填（空值拒绝——清空走 Delete）")
 	}
@@ -121,6 +129,10 @@ ON CONFLICT (name) DO UPDATE SET value=excluded.value, updated_at=excluded.updat
 
 // Delete 删一条秘密；键不存在=幂等成功。
 func (s *Store) Delete(name string) error {
+	if strings.HasPrefix(name, documentPrefix) {
+		return ErrNotFound
+	}
+
 	if name == "" {
 		return errors.New("secretstore: name 必填")
 	}
@@ -192,6 +204,9 @@ func (s *Store) Count() (int, error) {
 // 其余形态（含明文）=错误（引用式取值闸门——与 repository 写路径同前缀集合）。
 func (s *Store) Resolve(source string) (string, error) {
 	if name, ok := cutPrefix(source, "secret:"); ok {
+		if strings.HasPrefix(name, documentPrefix) {
+			return "", ErrNotFound
+		}
 		if name == "" {
 			return "", fmt.Errorf("secretstore: secret: 来源缺名称（%q）", source)
 		}

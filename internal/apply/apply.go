@@ -203,7 +203,7 @@ func (e *Engine) Apply(ctx context.Context, o *repository.Object, opt Options) (
 		return nil, err
 	}
 
-	if err := e.admit(objKey, o, opt); err != nil {
+	if err := e.admit(ctx, objKey, o, opt); err != nil {
 		return nil, err
 	}
 
@@ -278,7 +278,7 @@ func (e *Engine) ApplyDraft(ctx context.Context, kind, scope, name string, opt O
 		return nil, err
 	}
 
-	if err := e.admit(objKey, o, opt); err != nil {
+	if err := e.admit(ctx, objKey, o, opt); err != nil {
 		return nil, err // 拒绝路径不清稿：稿仍在，改正后再落
 	}
 	if opt.DryRun {
@@ -334,7 +334,10 @@ func (e *Engine) refreshScheme(ctx context.Context, o *repository.Object, action
 // Apply 与 ApplyDraft 共用同一条闸门——草稿不旁路 scheme/权限（apply.md：准入是写路径的一环）。
 // 主体解析：Options.Subject 非 nil=请求级主体（空主体照判，匿名不享受 fallback）；
 // nil=引擎缺省 fallback（e.Subject 进程级本地信任，程序化调用）。
-func (e *Engine) admit(objKey string, o *repository.Object, opt Options) error {
+func (e *Engine) admit(ctx context.Context, objKey string, o *repository.Object, opt Options) error {
+	if repository.ScopedRuntimeObject(o.Kind, o.Scope) && !repository.DocumentAllowed(ctx, o.Scope, "write") {
+		return ErrDenied
+	}
 	sub := e.Subject
 	if opt.Subject != nil {
 		sub = *opt.Subject // 请求级主体：非 nil 即按请求判定（空主体照判，匿名不享受 fallback）
@@ -397,7 +400,7 @@ func (e *Engine) admit(objKey string, o *repository.Object, opt Options) error {
 	}
 	// ③b' #430 machine 声明面准入：Provider 子类型词形（未知 type fail-closed）+
 	// spec.remote 引用闸（指向 Provider 在册且 type=machine——否则词形可见拒绝）。
-	if err := e.admitMachineDecl(o, specOfRaw(o.Content)); err != nil {
+	if err := e.admitMachineDecl(ctx, o, specOfRaw(o.Content)); err != nil {
 		e.audit(opt, objKey, 0, "denied", err.Error(), sub)
 		return fmt.Errorf("%w: %v", ErrSpecInvalid, err)
 	}
@@ -422,7 +425,12 @@ func (e *Engine) admit(objKey string, o *repository.Object, opt Options) error {
 // fieldManager 白名单豁免（Workflow 自写回执抑制）随 workflow 引擎接入（declared-deferred）。
 func (e *Engine) finish(objKey string, rv int64, action string, content []byte) (*Result, error) {
 	res := &Result{RV: rv, Action: action}
-	if action == "noop" {
+	kind, rest, _ := strings.Cut(objKey, "/")
+	scope, _, _ := strings.Cut(rest, "/")
+	if end := strings.LastIndexByte(rest, '/'); end >= 0 {
+		scope = rest[:end]
+	}
+	if action == "noop" || repository.ScopedRuntimeObject(kind, scope) {
 		return res, nil
 	}
 	dedupKey := fmt.Sprintf("apply:%s:%d", objKey, rv)

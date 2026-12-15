@@ -152,6 +152,13 @@ CREATE TABLE IF NOT EXISTS doc (
 	PRIMARY KEY (kind, scope, name)
 );
 CREATE INDEX IF NOT EXISTS doc_kind_scope ON doc(kind, scope);
+CREATE TABLE IF NOT EXISTS doc_media_review (
+	scope VARCHAR(255) NOT NULL,
+	media_id VARCHAR(64) NOT NULL,
+	reviewed_by VARCHAR(255) NOT NULL,
+	reviewed_at VARCHAR(64) NOT NULL,
+	PRIMARY KEY (scope, media_id)
+);
 CREATE TABLE IF NOT EXISTS doc_history (
 	id            INTEGER PRIMARY KEY AUTOINCREMENT,
 	kind          TEXT NOT NULL,
@@ -302,6 +309,9 @@ SELECT ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS
 // Write 提交写入（并发安全：单 goroutine 串行队列；语义与 GitRepo.Write 一致，
 // concepts/revision.md——fm 为空拒绝、乐观锁、幂等重入 noop、盲写拒绝）。
 func (r *SQLiteRepo) Write(ctx context.Context, o *Object, fieldManager, reasonRef string) (int64, string, error) {
+	if o != nil && ScopedRuntimeObject(o.Kind, o.Scope) && !DocumentAllowed(ctx, o.Scope, "write") {
+		return 0, "", ErrNotFound
+	}
 	if fieldManager == "" {
 		return 0, "", ErrNoFieldManager
 	}
@@ -483,7 +493,7 @@ ON CONFLICT (kind, scope, name) DO UPDATE SET
 
 // logApply ops DB 双写钩子（与 GitRepo.logApply 同契约：ok/noop/conflict 行，ops-log.md §2）。
 func (r *SQLiteRepo) logApply(o *Object, rv int64, result string, req *writeReq) {
-	if r.opts.Ops == nil {
+	if r.opts.Ops == nil || ScopedRuntimeObject(o.Kind, o.Scope) {
 		return
 	}
 	_ = r.opts.Ops.AppendApply(opslog.ApplyLog{

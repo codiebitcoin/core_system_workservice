@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 )
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -21,16 +23,19 @@ import (
 // #309 读面统一（存库现读兜底）：读路径只校验 scope 形——kind 注册闸属于写面（apply）；
 // 行在即可读（scheme 陈旧缺 DocumentDiff/Task 等词形时判决文档/运行时记录照读），行不在
 // 且词形未注册才给诚实 404（无此词形读面指引）。
-func (r *SQLiteRepo) Get(_ context.Context, kind, scope, name string) (*Object, error) {
+func (r *SQLiteRepo) Get(ctx context.Context, kind, scope, name string) (*Object, error) {
+	if !documentReadable(ctx, kind, scope) {
+		return nil, ErrNotFound
+	}
 	if scope == "" {
 		return nil, fmt.Errorf("%w: 写入/读取 %s 需显式 scope", ErrScope, kind)
 	}
 	if _, err := scopeDir(scope); err != nil {
 		return nil, err
 	}
-	var raw string
-	err := r.db.QueryRow(`SELECT content FROM doc WHERE kind=? AND scope=? AND name=?`,
-		kind, scope, name).Scan(&raw)
+	var raw, storedKind, storedScope string
+	err := r.db.QueryRow(`SELECT kind, scope, content FROM doc WHERE kind=? AND scope=? AND name=?`,
+		kind, scope, name).Scan(&storedKind, &storedScope, &raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		if _, lerr := r.sch.Lookup(kind); lerr != nil {
 			return nil, fmt.Errorf("%w: %s/%s/%s（kind %q 未注册且对象不在库——对象直读按存库现读，无此词形注册也无存库行）", ErrNotFound, kind, scope, name, kind)
@@ -39,6 +44,9 @@ func (r *SQLiteRepo) Get(_ context.Context, kind, scope, name string) (*Object, 
 	}
 	if err != nil {
 		return nil, fmt.Errorf("repository: docs DB 读取: %w", err)
+	}
+	if storedKind != kind || storedScope != scope || !documentReadable(ctx, storedKind, storedScope) {
+		return nil, ErrNotFound
 	}
 	return docObject(kind, []byte(raw), scope, name)
 }
@@ -49,7 +57,10 @@ func (r *SQLiteRepo) Get(_ context.Context, kind, scope, name string) (*Object, 
 // scope 与对象键强一致校验、resourceVersion 同拍反写正文；种子导入同闸），列直读与既有
 // docObject 投影逐字段等价。Content 仍随行（Repository 接口契约：调度器/索引/导出等消费方
 // 现读正文；列表瘦身面走 ListMeta——见下）。
-func (r *SQLiteRepo) List(_ context.Context, kind, scope string) ([]*Object, error) {
+func (r *SQLiteRepo) List(ctx context.Context, kind, scope string) ([]*Object, error) {
+	if kind == scheme.DocumentKind && ctx.Value(documentAccessKey{}) == nil || scope != "" && !documentReadable(ctx, kind, scope) {
+		return nil, nil
+	}
 	// #309 读面词形准入：kind 或 docType 注册命中皆可枚举（未注册=诚实 404）。
 	if !r.sch.ReadAdmitted(kind) {
 		return nil, fmt.Errorf("%w: scheme: kind %q not registered（读面准入=kind/docType 注册表）", ErrNotRegistered, kind)
@@ -72,6 +83,9 @@ func (r *SQLiteRepo) List(_ context.Context, kind, scope string) ([]*Object, err
 		if err := rows.Scan(&o.Scope, &o.Name, &o.ResourceVersion, &raw); err != nil {
 			return nil, fmt.Errorf("repository: docs DB 读行: %w", err)
 		}
+		if !documentReadable(ctx, kind, o.Scope) {
+			continue
+		}
 		o.Kind = kind
 		o.Content = []byte(raw)
 		out = append(out, &o)
@@ -89,7 +103,10 @@ func (r *SQLiteRepo) List(_ context.Context, kind, scope string) ([]*Object, err
 // 解析；正文仅单读路径 Get/RevContent 拉）。行集键/rv/排序与 List 同一（doc 表列权威投影，
 // 见 List 实现注记）；Object.Content=nil——消费方（console 对象索引/关注报告/snapshot
 // objects 桶等只需键与 rv 的读面）按需 Get 拉正文。
-func (r *SQLiteRepo) ListMeta(_ context.Context, kind, scope string) ([]*Object, error) {
+func (r *SQLiteRepo) ListMeta(ctx context.Context, kind, scope string) ([]*Object, error) {
+	if kind == scheme.DocumentKind && ctx.Value(documentAccessKey{}) == nil || scope != "" && !documentReadable(ctx, kind, scope) {
+		return nil, nil
+	}
 	// #309 读面词形准入：与 List 同口径（kind 或 docType 注册命中皆可枚举）。
 	if !r.sch.ReadAdmitted(kind) {
 		return nil, fmt.Errorf("%w: scheme: kind %q not registered（读面准入=kind/docType 注册表）", ErrNotRegistered, kind)
@@ -111,6 +128,9 @@ func (r *SQLiteRepo) ListMeta(_ context.Context, kind, scope string) ([]*Object,
 		if err := rows.Scan(&o.Scope, &o.Name, &o.ResourceVersion); err != nil {
 			return nil, fmt.Errorf("repository: docs DB 元数据读行: %w", err)
 		}
+		if !documentReadable(ctx, kind, o.Scope) {
+			continue
+		}
 		o.Kind = kind
 		out = append(out, &o)
 	}
@@ -125,6 +145,9 @@ func (r *SQLiteRepo) ListMeta(_ context.Context, kind, scope string) ([]*Object,
 
 // ListMetaPage bounds metadata reads with the primary key, independent of document size.
 func (r *SQLiteRepo) ListMetaPage(ctx context.Context, kind, scope, search, afterScope, afterName string, limit int) ([]*Object, int, error) {
+	if kind == scheme.DocumentKind || kind == "Provider" {
+		return r.documentMetaPage(ctx, kind, scope, search, afterScope, afterName, limit)
+	}
 	if !r.sch.ReadAdmitted(kind) {
 		return nil, 0, fmt.Errorf("%w: scheme: kind %q not registered", ErrNotRegistered, kind)
 	}
@@ -254,6 +277,13 @@ func (r *SQLiteRepo) History(kind, scope, name string) ([]DocHistoryRow, error) 
 // 双缺）→ ErrNotFound；issue #23 每版一行后新写对象恒有 rev1 起的行（含创建版），
 // 空行集仅见于修复前遗留的在册老对象（无逐次账）——零历史=合法词形。
 func (r *SQLiteRepo) DocHistory(kind, scope, name string) ([]DocHistoryRow, error) {
+	return r.DocumentHistory(context.Background(), kind, scope, name)
+}
+
+func (r *SQLiteRepo) DocumentHistory(ctx context.Context, kind, scope, name string) ([]DocHistoryRow, error) {
+	if !documentReadable(ctx, kind, scope) {
+		return nil, ErrNotFound
+	}
 	if _, err := objectKeyValidation(r.sch, kind, scope, name); err != nil {
 		return nil, err
 	}
@@ -298,7 +328,10 @@ WHERE kind=? AND scope=? AND name=? ORDER BY rev DESC`, kind, scope, name)
 // rv=现行 → doc 表现行正文（同 rv 的 history 行亦在册，现行命中优先读 doc 省一跳）；
 // rv<现行 → doc_history 同 rev 行正文（该版落库原文逐字节）；其余 → ErrRevNotFound
 // 读面零副作用零写路径。
-func (r *SQLiteRepo) RevContent(_ context.Context, kind, scope, name string, rv int64) (string, error) {
+func (r *SQLiteRepo) RevContent(ctx context.Context, kind, scope, name string, rv int64) (string, error) {
+	if !documentReadable(ctx, kind, scope) {
+		return "", ErrNotFound
+	}
 	if _, err := objectKeyValidation(r.sch, kind, scope, name); err != nil {
 		return "", err
 	}

@@ -71,7 +71,7 @@ func parseSessionReview(raw string, seq int) (SessionReview, bool) {
 
 func (s *Service) reviewSession(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
-	sess := s.sessions()[r.PathValue("id")]
+	sess := s.sessionForRequest(r)
 	if sess == nil {
 		s.mu.Unlock()
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "会话不存在"})

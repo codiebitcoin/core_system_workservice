@@ -22,10 +22,12 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/nodeexecute"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/pageaudit"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/permission"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/runtimestore"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/secretstore"
 	"gopkg.in/yaml.v3"
 )
 
@@ -62,11 +64,13 @@ func verifyOutputDecls(sch *scheme.Scheme, run int64) *pageaudit.OutputDecls {
 
 // nodeExecuteBridge workflow.NodeExecuteRunner 实现（cored 装配层注入 RunOptions.NodeExecuteRunner）。
 type nodeExecuteBridge struct {
-	runs    *workflow.RunLog
-	repo    repository.Repository
-	secrets secretResolver
-	memo    *workflow.RunMemo
-	events  interface {
+	runtimePermission atomic.Pointer[permission.System]
+	documentSecrets   *secretstore.DocumentSecrets
+	runs              *workflow.RunLog
+	repo              repository.Repository
+	secrets           secretResolver
+	memo              *workflow.RunMemo
+	events            interface {
 		QueryEvents(opslog.EventQuery) ([]opslog.EventLog, error)
 	}
 	triggers atomic.Pointer[workflow.TriggerHub]
@@ -243,10 +247,7 @@ func (b *nodeExecuteBridge) execute(ctx context.Context, run workflow.RunRecord,
 		recordNodeExecutionSource(b.runs, run, node, spec, "source")
 		values := make(map[string]string, len(spec.CredentialFiles))
 		for name, ref := range spec.CredentialFiles {
-			if b.secrets == nil {
-				return nodeexecute.Result{Error: "NodeExecution 秘密库不可用"}
-			}
-			value, err := b.secrets.Resolve(ref)
+			value, err := b.workflowCredential(ctx, run, node.Op, name, ref)
 			if err != nil || value == "" {
 				return nodeexecute.Result{Error: fmt.Sprintf("NodeExecution 凭据 %s 不可用", name)}
 			}

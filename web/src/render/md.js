@@ -160,11 +160,17 @@ export function minimalRender(src) {
 }
 
 /** markdown 渲染入口：浏览器=marked+DOMPurify；无 DOM 环境=minimalRender（同源降级）。 */
-export function renderMarkdown(src) {
+export function renderMarkdown(src, resolveRef) {
   const s = String(src == null ? '' : src);
   if (purifySupported()) {
     let raw = '';
-    try { raw = marked.parse(s); } catch { raw = ''; }
+    try {
+      raw = marked.parse(s, resolveRef ? { walkTokens(token) {
+        if (token.type === 'image' || token.type === 'link') {
+          token.href = resolveRef(token.href, token.type);
+        }
+      } } : undefined);
+    } catch { raw = ''; }
     const clean = sanitizeHtml(raw);
     return clean || minimalRender(s); // 全滤空=降级纯转义（词形不丢）
   }

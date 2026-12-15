@@ -152,6 +152,7 @@ type Scheme struct {
 	runtimeKinds  []Kind
 	generation    atomic.Uint64
 	userSystem    UserSystem
+	documents     bool
 }
 
 // Load 从字节流载入并校验 scheme 声明。
@@ -198,6 +199,9 @@ func (s *Scheme) validate() error {
 		return errors.New("scheme: spec.kinds 不能为空（至少自注册 Scheme）")
 	}
 	if err := s.loadUserSystem(); err != nil {
+		return err
+	}
+	if _, err := readPublishBindings(s.Spec.Runtime); err != nil {
 		return err
 	}
 	seenKind := map[string]bool{}
@@ -296,7 +300,11 @@ func (s *Scheme) Generation() uint64 { return s.generation.Load() }
 func (s *Scheme) IsActiveObject(scope, name string) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.Metadata.Name == name && (s.Metadata.Scope == "" || s.Metadata.Scope == scope)
+	root := s.Metadata.Scope
+	if root == "" {
+		root = "builtin"
+	}
+	return s.Metadata.Name == name && root == scope
 }
 
 func (s *Scheme) RootObjectKey() (scope, name string) {
@@ -323,6 +331,34 @@ func (s *Scheme) RegisterRuntimeKind(k Kind) {
 	s.runtimeKinds = append(s.runtimeKinds, k)
 }
 
+// DocumentKind is the normal runtime document type.
+const DocumentKind = "Doc"
+
+var documentKind = Kind{
+	Name: DocumentKind, Builtin: true,
+	Storage: "systems/<s>/documents/<name>.yaml | systems/<s>/instances/<i>/documents/<name>.yaml",
+}
+
+// EnableDocuments registers the document type on database-backed cored instances.
+func (s *Scheme) EnableDocuments() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.documents {
+		s.documents = true
+		k := documentKind
+		k.Widgets = DescribeKindWidgets(k)
+		s.runtimeKinds = append(s.runtimeKinds, k)
+	}
+}
+
+// runtimeKind adds database-backed Provider addresses without changing legacy global refs.
+func (s *Scheme) runtimeKind(k Kind) Kind {
+	if s.documents && k.Name == "Provider" {
+		k.Storage += " | systems/<s>/providers/<name>.yaml | systems/<s>/instances/<i>/providers/<name>.yaml"
+	}
+	return k
+}
+
 // Lookup 查找对象类型；未注册返回错误（Scheme 闸门：野对象拒绝）。
 func (s *Scheme) Lookup(kind string) (Kind, error) {
 	s.mu.RLock()
@@ -332,7 +368,7 @@ func (s *Scheme) Lookup(kind string) (Kind, error) {
 			if len(k.Widgets) == 0 {
 				k.Widgets = DescribeKindWidgets(k)
 			}
-			return k, nil
+			return s.runtimeKind(k), nil
 		}
 	}
 	for _, k := range s.runtimeKinds {
@@ -428,6 +464,7 @@ func (s *Scheme) ListKinds() []Kind {
 		}
 	}
 	for i := range out {
+		out[i] = s.runtimeKind(out[i])
 		if len(out[i].Widgets) == 0 {
 			out[i].Widgets = DescribeKindWidgets(out[i])
 		}

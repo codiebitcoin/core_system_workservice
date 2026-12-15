@@ -623,7 +623,7 @@ export function tagsOfDoc(content) {
  * F-08 ②：Proposal/Task 声明载体=markdown-frontmatter（scheme 2026-11-26 显式）——
  * `---` frontmatter + Markdown 正文双形态进 md 渲染管线（不再整篇当 yaml 致「空正文」）。 */
 export function isMarkdownDoc(kind, name) {
-  if (kind === 'Goal' || kind === 'Rule' || kind === 'Runbook' || kind === 'DriftReport' ||
+  if (kind === 'Doc' || kind === 'Goal' || kind === 'Rule' || kind === 'Runbook' || kind === 'DriftReport' ||
       kind === 'Proposal' || kind === 'Task' || kind === 'DesignDoc' || kind === 'DocReview' || kind === 'BugDoc') return true;
   return /(^|[-_])(README|design|report|notes)([-_.]|$)/i.test(String(name || ''));
 }
@@ -725,12 +725,27 @@ function bindSchemeModal(el, ctx, kind, content) {
   });
 }
 
-export function contentPanel(kind, name, content) {
+function documentRefRenderer(ref) {
+  if (!ref?.name || !ref?.scope) return undefined;
+  const query = new URLSearchParams({ scope: ref.scope });
+  if (Number(ref.rv) > 0) query.set('rv', String(ref.rv));
+  return (href, type) => {
+    const media = /^media:([a-f0-9]{64})$/.exec(href);
+    if (media) return '/v1/objects/Doc/' + encodeURIComponent(ref.name) + '/media/' + media[1] + '?' + query;
+    const doc = /^doc:(import-[a-f0-9]{24})$/.exec(href);
+    if (doc && type === 'link') return '#/' + objRoute('Doc', ref.scope, doc[1]);
+    const provider = /^provider:Provider\/([a-z0-9-]+(?:\/[a-z0-9-]+)?)\/(import-[a-f0-9]{24})$/.exec(href);
+    if (provider && type === 'link' && provider[1] === ref.scope) return '#/' + objRoute('Provider', provider[1], provider[2]);
+    return type === 'image' ? '' : href;
+  };
+}
+
+export function contentPanel(kind, name, content, ref) {
   if (!String(content || '').trim()) return tr('<div class="ob-empty">本文档暂无正文。</div>');
   if (isMarkdownDoc(kind, name)) {
     // R-UX-10：正文先行——frontmatter scheme chips 不再占首屏（scheme 经按钮弹窗按需看）。
     const { body } = splitFrontmatter(content);
-    return '<div data-md-render="1">' + renderMarkdown(body) + '</div>' + rawDisclosure(tr('原文'), content);
+    return '<div data-md-render="1">' + renderMarkdown(body, kind === 'Doc' ? documentRefRenderer(ref) : undefined) + '</div>' + rawDisclosure(tr('原文'), content);
   }
   // 2026-11-28 用户裁决：scheme 看优先=text-area 纯文本 YAML 全文（打开即全貌，滚动看全）。
   // #143：结构化视图降级为「详情」按钮——点开才见紧凑多列字段卡（默认首屏零卡片拆行）。
@@ -1266,7 +1281,7 @@ function renderScreen(el, ctx, ref) {
     '<div class="card-b"><div data-meta-header-slot style="margin-bottom:8px">' + (cached ? '' : '') + '</div>' +
     '<div data-panel="obj-brief" style="margin-bottom:8px">' + (cached ? briefPanelHtml(ref, content) : '') + '</div>' +
     '<div data-panel="content">' + (cached
-      ? (wfSpec ? wfObjectYamlNoticeHtml(ref.name) : contentPanel(ref.kind, ref.name, content))
+      ? (wfSpec ? wfObjectYamlNoticeHtml(ref.name) : contentPanel(ref.kind, ref.name, content, ref))
       : tr('<div class="small faint">正文现读中…</div>')) + '</div></div></section>' +
     '<div data-obj-design-facet style="margin-bottom:12px"></div>' +
     applyPanelWrapped +
@@ -2214,7 +2229,7 @@ export function objEditScreenHtml(ref, content, edit, session, relatedHtml, brie
     '<div data-obj-crud-msg>' + crudNoticeHtml() + '</div>' +
     '<div class="doc-meta-row">' + chipGo(tr('回对象清单'), returnTo, 'mute', true) +
     (edit.editable ? chip(tr('编辑模式：会话草稿累积，人工确认后生效'), 'acc') : chip(edit.reason, 'warn')) + '</div>' +
-    '<div data-meta-header-slot></div>' + (briefHtml || '') + '<div class="doc-render-wrap">' + contentPanel(o.kind, o.name, content) + '</div>' +
+    '<div data-meta-header-slot></div>' + (briefHtml || '') + '<div class="doc-render-wrap">' + contentPanel(o.kind, o.name, content, o) + '</div>' +
     (relatedHtml || '') + '</div>';
   if (!edit.editable) {
     return '<div class="view-inner"><div class="doc-layout">' + left + '</div></div>';
