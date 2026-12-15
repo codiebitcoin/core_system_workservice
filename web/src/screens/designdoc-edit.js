@@ -259,6 +259,10 @@ export function render(el, ctx) {
       return;
     }
     const data = (r && r.data && typeof r.data === 'object') ? r.data : {};
+    if (data.readOnly) {
+      ctx.go('designdoc/' + encodeURIComponent(data.repo || repo) + '/' + encodeURIComponent(path));
+      return;
+    }
     let content = String(data.content != null ? data.content : '');
     let baseSha = String(data.sha || '');
     paintSides(el, ctx, repo, path, data);

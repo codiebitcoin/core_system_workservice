@@ -4,21 +4,23 @@ import (
 	"context"
 	"crypto/sha256"
 	"embed"
+	"errors"
 	"fmt"
+	"io/fs"
 	"sort"
 	"strings"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docrepo"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/setup"
 )
 
 const builtinDesignRepo = "cored-builtin"
+const builtinSchemeDesignPath = "configuration/default-scheme.md"
 
-//go:embed builtin_workflows/workflows/*.md
-var builtinWorkflowDesignFiles embed.FS
+//go:embed builtin_docs
+var builtinDesignFiles embed.FS
 
-// bundledWorkflowDesigns adds release documentation to the design document read
-// API, including installations without a configured design repository.
-type bundledWorkflowDesigns struct {
+type bundledDesignDocs struct {
 	DesignDocs
 }
 
@@ -26,7 +28,7 @@ func builtinWorkflowDesignPath(name string) string {
 	return "workflows/" + name + "-design.md"
 }
 
-func (b bundledWorkflowDesigns) List() ([]docrepo.File, error) {
+func (b bundledDesignDocs) List() ([]docrepo.File, error) {
 	var out []docrepo.File
 	if b.DesignDocs != nil {
 		files, err := b.DesignDocs.List()
@@ -39,17 +41,20 @@ func (b bundledWorkflowDesigns) List() ([]docrepo.File, error) {
 			}
 		}
 	}
-	files, err := builtinWorkflowDesignFiles.ReadDir("builtin_workflows/workflows")
-	if err != nil {
-		return nil, err
-	}
-	for _, file := range files {
-		path := "workflows/" + file.Name()
+	err := fs.WalkDir(builtinDesignFiles, "builtin_docs", func(filePath string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		path := strings.TrimPrefix(filePath, "builtin_docs/")
 		doc, err := b.Read(builtinDesignRepo, path)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		out = append(out, docrepo.File{Repo: doc.Repo, Path: doc.Path, Sha: doc.Sha, Bytes: doc.Bytes})
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Repo != out[j].Repo {
@@ -60,25 +65,40 @@ func (b bundledWorkflowDesigns) List() ([]docrepo.File, error) {
 	return out, nil
 }
 
-func (b bundledWorkflowDesigns) Read(repo, path string) (*docrepo.Doc, error) {
+func (b bundledDesignDocs) Read(repo, path string) (*docrepo.Doc, error) {
 	if repo != builtinDesignRepo {
-		if b.DesignDocs == nil {
-			return nil, docrepo.ErrNoRepo
+		err := docrepo.ErrNoRepo
+		if b.DesignDocs != nil {
+			var doc *docrepo.Doc
+			doc, err = b.DesignDocs.Read(repo, path)
+			if err == nil {
+				return doc, nil
+			}
 		}
-		return b.DesignDocs.Read(repo, path)
+		if repo != "core_design" || !strings.HasPrefix(path, "concepts/") ||
+			!(errors.Is(err, docrepo.ErrNoRepo) || errors.Is(err, docrepo.ErrNotFound)) {
+			return nil, err
+		}
+		if doc, fallbackErr := b.Read(builtinDesignRepo, path); fallbackErr == nil {
+			return doc, nil
+		}
+		return nil, err
 	}
 	if err := docrepo.ValidateDocPath(path); err != nil {
 		return nil, err
 	}
-	content, err := builtinWorkflowDesignFiles.ReadFile("builtin_workflows/" + path)
+	content, err := builtinDesignFiles.ReadFile("builtin_docs/" + path)
 	if err != nil {
 		return nil, docrepo.ErrNotFound
+	}
+	if path == builtinSchemeDesignPath {
+		content = []byte(string(content) + "\n````yaml\n" + strings.TrimSuffix(string(setup.DefaultScheme()), "\n") + "\n````\n")
 	}
 	return &docrepo.Doc{Repo: repo, Path: path, Sha: fmt.Sprintf("%x", sha256.Sum256(content)),
 		Bytes: len(content), Content: content, ContentStr: string(content)}, nil
 }
 
-func (b bundledWorkflowDesigns) ReadSidecar(repo, path string) (*docrepo.Doc, error) {
+func (b bundledDesignDocs) ReadSidecar(repo, path string) (*docrepo.Doc, error) {
 	if repo == builtinDesignRepo {
 		return nil, docrepo.ErrNotFound
 	}
@@ -88,7 +108,7 @@ func (b bundledWorkflowDesigns) ReadSidecar(repo, path string) (*docrepo.Doc, er
 	return b.DesignDocs.ReadSidecar(repo, path)
 }
 
-func (b bundledWorkflowDesigns) Apply(ctx context.Context, req docrepo.ApplyRequest) (*docrepo.Result, error) {
+func (b bundledDesignDocs) Apply(ctx context.Context, req docrepo.ApplyRequest) (*docrepo.Result, error) {
 	if strings.TrimSpace(req.Repo) == builtinDesignRepo {
 		return nil, docrepo.ErrForbidden
 	}
@@ -98,11 +118,11 @@ func (b bundledWorkflowDesigns) Apply(ctx context.Context, req docrepo.ApplyRequ
 	return b.DesignDocs.Apply(ctx, req)
 }
 
-func (b bundledWorkflowDesigns) WriteEnabled() bool {
+func (b bundledDesignDocs) WriteEnabled() bool {
 	return b.DesignDocs != nil && b.DesignDocs.WriteEnabled()
 }
 
-func (b bundledWorkflowDesigns) ApplySidecar(ctx context.Context, req docrepo.ApplyRequest) (*docrepo.Result, error) {
+func (b bundledDesignDocs) ApplySidecar(ctx context.Context, req docrepo.ApplyRequest) (*docrepo.Result, error) {
 	if strings.TrimSpace(req.Repo) == builtinDesignRepo {
 		return nil, docrepo.ErrForbidden
 	}

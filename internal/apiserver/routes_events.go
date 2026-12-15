@@ -464,6 +464,10 @@ func registerSessionDocEditRoutes(d *deps, mux *http.ServeMux) {
 			return
 		}
 		repo := strings.TrimSpace(req.Repo)
+		if repo == builtinDesignRepo {
+			writeDesignDocErr(w, docrepo.ErrForbidden)
+			return
+		}
 		action := strings.TrimSpace(req.Action)
 		if action == "" {
 			action = "edit"

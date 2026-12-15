@@ -35,7 +35,7 @@ function mdBlock(content, label) {
 export function designFaceHtml(payload) {
   const d = (payload && payload.design) || {};
   const parts = [];
-  const dd = payload?.object?.designDoc || d.designDoc;
+  const dd = d.designDoc || payload?.object?.designDoc;
   if (dd && dd.content) {
     parts.push('<div class="small faint">' + esc(String(dd.repo || '') + '/' + String(dd.path || '')) + '</div>' +
       mdBlock(dd.content, tr('设计文档正文')));

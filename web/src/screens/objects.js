@@ -9,6 +9,7 @@
 import { esc, trunc } from '../core/format.js';
 import { listPagerHtml, listQuery, listRoute, listStateOf } from '../core/paged-list.js';
 import { bindDesignFacet } from './design-facet.js';
+import { openRunConfigPreview, runConfigButton } from './run-config-preview.js';
 import { chip, chipGo, kv, emptyBox, screenHead, kindBadge, objRoute, docRoute, repoLinkChip, tagRoute, sessionTargetOf } from '../render/chips.js';
 export { sessionTargetOf }; // #16 会话词形路由共享入口（tasks.js 同口径，避免跨屏 import 偏序）
 import { loadYaml, renderMarkdown, rawDisclosure, splitFrontmatter, yamlTextView, yamlToCards, dumpYaml } from '../render/md.js';
@@ -2222,6 +2223,12 @@ export function draftWithEnabledToggled(content) {
 export function objEditScreenHtml(ref, content, edit, session, relatedHtml, briefHtml, delBtnHtml = '', returnTo = 'objlist') {
   const o = ref || {};
   const agent = o.kind === "Agent";
+  const designButton = o.kind === 'Scheme' && o.scope === 'builtin' && o.name === 'default'
+    ? chipGo(tr('出厂 Scheme'), 'designdoc/cored-builtin/configuration%2Fdefault-scheme.md', 'acc', true)
+    : ['Workflow', 'NodeExecuteOps'].includes(o.kind)
+    ? ' ' + runConfigButton(tr('设计文档'),
+      { kind: o.kind, scope: o.scope || 'global', name: o.name, tab: 'design', editor: false })
+    : '';
   // #190 enabled 物理开关：Workflow 等带 spec.enabled 的声明在头行出开关（点按=翻转草稿，走 Apply 生效）
   const tg = enabledToggleModelOf(content);
   const enabledBtn = (edit.editable && tg.has)
@@ -2238,6 +2245,7 @@ export function objEditScreenHtml(ref, content, edit, session, relatedHtml, brie
     (edit.editable ? '' : chip(edit.word || tr('不可编辑'), 'warn')) + enabledBtn + (delBtnHtml || '') + '</div>' +
     '<div data-obj-crud-msg>' + crudNoticeHtml() + '</div>' +
     '<div class="doc-meta-row">' + chipGo(tr('回对象清单'), returnTo, 'mute', true) +
+    designButton +
     (edit.editable ? chip(tr('编辑模式：会话草稿累积，人工确认后生效'), 'acc') : chip(edit.reason, 'warn')) + '</div>' +
     '<div data-meta-header-slot></div>' + (briefHtml || '') + '<div class="doc-render-wrap">' + contentPanel(o.kind, o.name, content, o) + '</div>' +
     (relatedHtml || '') + '</div>';
@@ -2651,6 +2659,8 @@ async function renderEditor(el, ctx, ref) {
   const back = /^(?:obj|objlist)(?:\/[^/?#]+)?(?:\?|$)/.test(from) ? from : 'objlist';
   el.innerHTML = objEditScreenHtml(ref, content, edit, session, related, briefPanelHtml(ref, content),
     objDeleteBtnHtml(ref, ctx), back); // #185：删除入口在真实路由屏（rv 乐观锁 + 写面闸）
+  const designBtn = el.querySelector('[data-run-config]');
+  designBtn?.addEventListener('click', () => void openRunConfigPreview(ctx, designBtn));
   const delBtn = el.querySelector('[data-obj-delete]');
   if (delBtn) delBtn.addEventListener('click', () => deleteCurrentObject(el, ctx, ref));
   paintMetaHeader(el.querySelector('[data-meta-header-slot]'), ctx, ref, content);

@@ -469,14 +469,6 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "设计文档面未装配（cored 缺 --design-repo）"})
 			return
 		}
-		if !designDocs.WriteEnabled() {
-			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "设计文档写面未开启（引擎未装配——--design-repo 需随 --allow-apply）"})
-			return
-		}
-		if drafts == nil {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "草稿缓存未配置"})
-			return
-		}
 		var req struct {
 			Repo          string `json:"repo"`
 			Path          string `json:"path"`
@@ -497,6 +489,18 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 		}
 		if req.Repo == "" || req.Path == "" {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "repo 与 path 必填"})
+			return
+		}
+		if strings.TrimSpace(req.Repo) == builtinDesignRepo {
+			writeDesignDocErr(w, docrepo.ErrForbidden)
+			return
+		}
+		if !designDocs.WriteEnabled() {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "设计文档写面未开启（引擎未装配——--design-repo 需随 --allow-apply）"})
+			return
+		}
+		if drafts == nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "草稿缓存未配置"})
 			return
 		}
 		// 先答后改 + 中文小结 + 回答 ref 冲突判定闸（session.md §4/§4.1；仅会话产稿生效，console 直存零翻转）。
@@ -534,6 +538,10 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "设计文档面未装配（cored 缺 --design-repo）"})
 			return
 		}
+		if r.PathValue("repo") == builtinDesignRepo {
+			writeDesignDocErr(w, docrepo.ErrForbidden)
+			return
+		}
 		if !designDocs.WriteEnabled() {
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "设计文档写面未开启（引擎未装配——--design-repo 需随 --allow-apply）"})
 			return
@@ -558,13 +566,17 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "设计文档面未装配（cored 缺 --design-repo）"})
 			return
 		}
-		if !designDocs.WriteEnabled() {
-			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "设计文档写面未开启（引擎未装配——--design-repo 需随 --allow-apply）"})
-			return
-		}
 		var req designApplyRequest
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&req); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": fmt.Sprintf("请求体不可解析: %v", err)})
+			return
+		}
+		if strings.TrimSpace(req.Repo) == builtinDesignRepo {
+			writeDesignDocErr(w, docrepo.ErrForbidden)
+			return
+		}
+		if !designDocs.WriteEnabled() {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "设计文档写面未开启（引擎未装配——--design-repo 需随 --allow-apply）"})
 			return
 		}
 		if req.Repo == "" || req.Path == "" {

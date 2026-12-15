@@ -1,0 +1,7 @@
+# Workflow
+
+Workflow 声明触发条件、阶段、节点与状态转换。节点可以调用执行器、Agent 或子流程。分支由节点结果与 Workflow 的转换规则决定。审批条件在流程声明中配置，Run 记录审批决定及其来源。
+
+Workflow 是定义，Run 是一次执行。排查 Run 时，先看触发事件和分支决定，再查看节点输入、输出、会话和验证证据。配置层可在 Workflow 对象编辑器查看或更新。
+
+工作流可以通过 `spec.designRef` 关联自己的设计文档。现有工作流也可以通过 `workflow-design/<scope>/<name>.md` 关联说明。标准版内置工作流随 cored 携带只读说明。

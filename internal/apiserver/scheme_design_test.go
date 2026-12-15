@@ -15,6 +15,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docrepo"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/setup"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
@@ -214,7 +215,7 @@ func TestBuiltinWorkflowDesignsWithoutExternalRepo(t *testing.T) {
 	ts := httptest.NewServer(New(sch, nil, nil, nil, nil, nil, nil, nil, nil))
 	t.Cleanup(ts.Close)
 	names := append(workflow.StandardDistWorkflows(), workflow.OptionalDistWorkflows()...)
-	code, list := facetGet(t, ts, "/v1/design-docs?repo="+builtinDesignRepo)
+	code, list := facetGet(t, ts, "/v1/design-docs?repo="+builtinDesignRepo+"&q=workflows%2F")
 	if code != http.StatusOK || list["count"] != float64(len(names)) {
 		t.Fatalf("bundled design list: %d %v", code, list)
 	}
@@ -234,5 +235,36 @@ func TestBuiltinWorkflowDesignsWithoutExternalRepo(t *testing.T) {
 	_, facet := facetGet(t, ts, "/v1/scheme/design-facets/Workflow?scope=other&name=simple-shot")
 	if facet["object"] != nil {
 		t.Fatalf("shipped design must not resolve a different scoped object: %v", facet["object"])
+	}
+}
+
+func TestBuiltinDesignLibraryAndSchemeWithoutExternalRepo(t *testing.T) {
+	sch, err := scheme.Load(setup.DefaultScheme())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(New(sch, nil, nil, nil, nil, nil, nil, nil, nil))
+	t.Cleanup(ts.Close)
+	code, doc := facetGet(t, ts, "/v1/design-docs/core_design/concepts/workflow.md")
+	if code != http.StatusOK || doc["repo"] != builtinDesignRepo || doc["readOnly"] != true {
+		t.Fatalf("canonical concept fallback: %d %v", code, doc)
+	}
+	code, doc = facetGet(t, ts, "/v1/design-docs/"+builtinDesignRepo+"/"+builtinSchemeDesignPath)
+	_, yamlBody, found := strings.Cut(str(doc["content"]), "\n````yaml\n")
+	if code != http.StatusOK || doc["readOnly"] != true || !found ||
+		strings.TrimSuffix(yamlBody, "````\n") != string(setup.DefaultScheme()) {
+		t.Fatalf("published Scheme must match startup YAML, got code %d", code)
+	}
+	code, facet := facetGet(t, ts, "/v1/scheme/design-facets/Scheme?name=default&scope=builtin")
+	entry, _ := facet["object"].(map[string]any)
+	read, _ := entry["designDoc"].(map[string]any)
+	if code != http.StatusOK || read["sha"] != doc["sha"] || read["readOnly"] != true {
+		t.Fatalf("default Scheme facet did not resolve the release snapshot")
+	}
+	req := map[string]any{"repo": builtinDesignRepo, "path": builtinSchemeDesignPath, "content": "# Replacement\n", "fieldManager": "test"}
+	for _, route := range []string{"/v1/design-docs/draft", "/v1/design-docs/apply"} {
+		if code, _ := postDesignDoc(t, ts, route, req); code != http.StatusForbidden {
+			t.Fatalf("%s returned %d for a built-in document", route, code)
+		}
 	}
 }

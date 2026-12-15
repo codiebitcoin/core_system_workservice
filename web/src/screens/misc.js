@@ -18,6 +18,7 @@ import { tagHeatOf, kindListHtml, docPaneHtml, docPaneLoadingHtml, bindDocPaneTo
 import { docsViewTabsHtml, docsWorkflowRows, docsWorkflowListHtml } from './docs-workflows.js';
 import { isRawSessionLogObject } from './session-log-view.js';
 import { listPagerHtml, listQuery, listRoute, listStateOf } from '../core/paged-list.js';
+import { bindDesignPreview, designPreviewHtml } from './design-preview.js';
 
 /* ---------- 视图态 ---------- */
 // #161 系统树重做：tab 行 scope（与 #156 objlist 同源共享态）+ 全树即时搜索 + kind 列表分页。
@@ -1038,7 +1039,6 @@ async function hydrateDesignDoc(el, ctx, repo, path) {
   }
   const data = res.data && typeof res.data === 'object' ? res.data : {};
   const content = data.content != null ? String(data.content) : (typeof res.data === 'string' ? res.data : '');
-  const { body } = splitFrontmatter(content);
   // R-UX-10：正文先行——frontmatter 不再占首屏（原文折叠可查）。
   // 元数据 header（2026-11-28 用户裁决）：metadatainfo 侧车上屏公用组件（HEAD 文档账=sha 诚实）。
   box.innerHTML = '<div data-meta-header-slot style="margin-bottom:8px"></div><div data-dd-bodywrap></div>';
@@ -1054,13 +1054,15 @@ async function hydrateDesignDoc(el, ctx, repo, path) {
   const byKey = new Map(heatCorpus.map((x) => [x.key, x.tags]));
   const tagHeat = tagHeatOf(heatCorpus.map((x) => x.key), (k) => byKey.get(k) || []);
   paintMetaHeader(box.querySelector('[data-meta-header-slot]'), ctx,
-    { kind: 'DesignDoc', scope: repo, name: path }, content,
+    { kind: 'DesignDoc', scope: data.repo || repo, name: path }, content,
     { head: true, headSha: String(data.sha || ''), sidecar: (data.meta && typeof data.meta === 'object') ? data.meta : null,
       provenance: (data.provenance && typeof data.provenance === 'object') ? data.provenance : null, tagHeat });
-  box.querySelector('[data-dd-bodywrap]').innerHTML =
-    '<div data-md-render="1">' + renderMarkdown(body) + '</div>' + rawDisclosure(tr('原文（HEAD）'), content) +
+  const bodyWrap = box.querySelector('[data-dd-bodywrap]');
+  bodyWrap.innerHTML =
+    designPreviewHtml({ ...data, content }, { showPath: false }) + rawDisclosure(tr('原文'), content) +
     '<div class="small faint" style="margin-top:6px">' + (data.sha ? 'HEAD ' + esc(String(data.sha).slice(0, 8)) : 'HEAD') +
-    tr(' · 对话修改点头部「修改文档」，草稿/正式版也可经编辑器屏（doc/…）。</div>');
+    (data.readOnly ? '' : esc(tr(' · 点击「修改文档」打开编辑器。'))) + '</div>';
+  bindDesignPreview(bodyWrap);
 }
 
 /* 右栏正文现读（kind/scope/name → 对象正文）：一次一读、失败=诚实空态（空串），
@@ -1104,7 +1106,8 @@ function designDocScreen(el, ctx) {
   const routeFor = (file) => file ? 'designdoc/' + encodeURIComponent(file.repo) + '/' + encodeURIComponent(file.path) : 'designdoc';
   el.innerHTML = '<div class="view-inner">' +
     screenHead(tr('设计文档'), tr('查阅系统的设计与配置说明'),
-      sel ? chipGo(tr('返回设计文档'), 'designdoc', 'mute') + '<span data-dd-actions></span>' : '') +
+      sel ? chipGo(tr('返回设计文档'), 'designdoc', 'mute') + '<span data-dd-actions></span>' :
+        chipGo(tr('cored 内置文档'), routeFor({ repo: 'cored-builtin', path: 'README.md' }), 'acc')) +
     '<div class="dd-grid' + (sel ? '' : ' dd-list-only') + '"><div><form class="row gap" data-dd-search><input class="inp" name="q" value="' + esc(q) +
     '" placeholder="' + esc(tr('搜索仓库或文件路径')) + '" aria-label="' + esc(tr('搜索设计文档')) + '">' +
     '<button class="btn btn-chip sm" type="submit">' + esc(tr('搜索')) + '</button></form>' +
