@@ -51,8 +51,12 @@ func designDocRepos(files []docrepo.File) ([]map[string]any, []map[string]any) {
 			order = append(order, f.Repo)
 		}
 		row := map[string]any{"path": f.Path, "sha": f.Sha}
+		doc := map[string]any{"repo": f.Repo, "path": f.Path, "sha": f.Sha}
+		if f.Repo == builtinDesignRepo {
+			row["readOnly"], doc["readOnly"] = true, true
+		}
 		byRepo[f.Repo] = append(byRepo[f.Repo], row)
-		docs = append(docs, map[string]any{"repo": f.Repo, "path": f.Path, "sha": f.Sha})
+		docs = append(docs, doc)
 	}
 	repos := make([]map[string]any, 0, len(order))
 	for _, name := range order {
@@ -373,6 +377,9 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 		}
 		out := map[string]any{
 			"repo": d.Repo, "path": d.Path, "sha": d.Sha, "bytes": d.Bytes, "content": d.ContentStr,
+		}
+		if d.Repo == builtinDesignRepo {
+			out["readOnly"] = true
 		}
 		if d.Bytes == 0 { // #301 存量空文件检测词形：GET 显式标记，供清理
 			out["empty"] = "bytes:0 空文件——疑似 apply 落空稿，请补全 content 或删除清理"

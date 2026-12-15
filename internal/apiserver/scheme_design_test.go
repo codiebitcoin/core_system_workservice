@@ -15,6 +15,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docrepo"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
 const designFacetsScheme = `apiVersion: core/v1
@@ -205,17 +206,33 @@ func TestDesignFacetUnknownKind404(t *testing.T) {
 	}
 }
 
-// ⑤ 面未装配=503（与 /v1/design-docs 同口径）。
-func TestDesignFacetsNoRepo503(t *testing.T) {
+func TestBuiltinWorkflowDesignsWithoutExternalRepo(t *testing.T) {
 	sch, err := scheme.Load([]byte(designFacetsScheme))
 	if err != nil {
 		t.Fatal(err)
 	}
 	ts := httptest.NewServer(New(sch, nil, nil, nil, nil, nil, nil, nil, nil))
 	t.Cleanup(ts.Close)
-	for _, p := range []string{"/v1/scheme/design-facets", "/v1/scheme/design-facets/Workflow"} {
-		if code, m := facetGet(t, ts, p); code != http.StatusServiceUnavailable {
-			t.Fatalf("%s GET=%d 期望 503 body=%v", p, code, m)
+	names := append(workflow.StandardDistWorkflows(), workflow.OptionalDistWorkflows()...)
+	code, list := facetGet(t, ts, "/v1/design-docs?repo="+builtinDesignRepo)
+	if code != http.StatusOK || list["count"] != float64(len(names)) {
+		t.Fatalf("bundled design list: %d %v", code, list)
+	}
+	for _, name := range names {
+		path := builtinWorkflowDesignPath(name)
+		code, doc := facetGet(t, ts, "/v1/design-docs/"+builtinDesignRepo+"/"+path)
+		if code != http.StatusOK || !strings.Contains(str(doc["content"]), "# "+name) {
+			t.Fatalf("missing built-in document %s: %d %v", name, code, doc)
 		}
+		code, facet := facetGet(t, ts, "/v1/scheme/design-facets/Workflow?scope=global&name="+name)
+		obj, _ := facet["object"].(map[string]any)
+		body, _ := obj["designDoc"].(map[string]any)
+		if code != http.StatusOK || body["content"] != doc["content"] || body["source"] != "builtin" {
+			t.Fatalf("incorrect workflow design %s: %d %v", name, code, body)
+		}
+	}
+	_, facet := facetGet(t, ts, "/v1/scheme/design-facets/Workflow?scope=other&name=simple-shot")
+	if facet["object"] != nil {
+		t.Fatalf("shipped design must not resolve a different scoped object: %v", facet["object"])
 	}
 }

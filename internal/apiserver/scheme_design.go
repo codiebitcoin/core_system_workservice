@@ -172,6 +172,9 @@ func matchDesignDoc(kind string, files []docrepo.File) *docrepo.File {
 	}
 	// 回退：路径含 kind 且以 -design.md 收尾（systems/**/docs/<name>-design.md 族）。
 	for i := range files {
+		if files[i].Repo == builtinDesignRepo {
+			continue
+		}
 		p := strings.ToLower(files[i].Path)
 		if strings.Contains(p, lk) && strings.HasSuffix(p, "-design.md") {
 			return &files[i]
@@ -258,13 +261,15 @@ func designFacetPayload(ctx context.Context, k scheme.Kind, name, scope string, 
 		}
 	}
 	// 对象级 designRef（name 给定时）——workflow 详情页直显自己的设计文档（验收 1）。
-	if name != "" && objects != nil {
+	if name != "" {
 		var obj *repository.Object
 		var err error
-		if scope == "" {
-			obj, err = pickObject(ctx, objects, k.Name, name)
-		} else {
-			obj, err = objects.Get(ctx, k.Name, scope, name)
+		if objects != nil {
+			if scope == "" {
+				obj, err = pickObject(ctx, objects, k.Name, name)
+			} else {
+				obj, err = objects.Get(ctx, k.Name, scope, name)
+			}
 		}
 		if err != nil {
 			payload["object"] = map[string]any{"error": err.Error()}
@@ -278,6 +283,23 @@ func designFacetPayload(ctx context.Context, k scheme.Kind, name, scope string, 
 				}
 			}
 			payload["object"] = entry
+		}
+
+		entry, _ := payload["object"].(map[string]any)
+		objectScope := str(entry["scope"])
+		if objectScope == "" {
+			objectScope = scope
+		}
+		if k.Name == "Workflow" && (objectScope == "" || objectScope == "global") && entry["designDoc"] == nil {
+			path := builtinWorkflowDesignPath(name)
+			if doc, err := designDocs.Read(builtinDesignRepo, path); err == nil && doc != nil {
+				entry = map[string]any{
+					"name": name, "scope": "global", "designRef": str(entry["designRef"]),
+					"resolved":  map[string]any{"repo": doc.Repo, "path": doc.Path},
+					"designDoc": map[string]any{"repo": doc.Repo, "path": doc.Path, "sha": doc.Sha, "content": doc.ContentStr, "source": "builtin"},
+				}
+				payload["object"] = entry
+			}
 		}
 	}
 	// 运行时态：现势对象清点（count+最新 8 名——清点面，不倒正文）。

@@ -1881,7 +1881,8 @@ export function editabilityOf(obj, content, kindReg) {
   }
   // 系统固定对象：scheme kind 声明 builtin=true 且对象名在该 kind 的 builtinSet 内（声明驱动，零名单硬编码）。
   const builtinSet = Array.isArray(kindReg && kindReg.builtinSet) ? kindReg.builtinSet.map(String) : [];
-  if ((kindReg && kindReg.builtin === true) && builtinSet.includes(String(o.name || '')) && regName === String(o.kind || '')) {
+  const editableWorkflow = o.kind === 'Workflow' && spec.immutableNodes === false;
+  if (!editableWorkflow && (kindReg && kindReg.builtin === true) && builtinSet.includes(String(o.name || '')) && regName === String(o.kind || '')) {
     return { editable: false, code: 'builtin', word: tr('不可编辑'), reason: tr('系统固定对象——不提供编辑入口') };
   }
   return { editable: true, code: 'editable', word: tr('可编辑'), reason: '' };
@@ -2764,7 +2765,7 @@ function bindEditorSession(el, ctx, ref, st) {
   if (stopBtn && f && typeof f.stop === 'function') stopBtn.addEventListener('click', () => { if (st.sessionId) f.stop(st.sessionId); });
   el.querySelectorAll('[data-objs-draft]').forEach((b) => b.addEventListener('click', () => {
     st.active = Number(b.dataset.objsDraft) || 0;
-    paintEditorPanel(el, ref, st);
+    paintEditorPanel(el, ctx, ref, st);
   }));
   const applyBtn = el.querySelector('[data-objs-apply]');
   if (applyBtn) applyBtn.addEventListener('click', () => void applySessionDraft(el, ctx, ref, st));
@@ -2774,7 +2775,7 @@ function bindEditorSession(el, ctx, ref, st) {
     const draft = draftWithEnabledToggled(st.cur || '');
     if (!draft) { msg(tr('该声明不支持 enabled 开关')); return; }
     st.drafts = [draft]; st.active = 0;
-    paintEditorPanel(el, ref, st);
+    paintEditorPanel(el, ctx, ref, st);
     msg(tr('已生成 enabled 翻转草稿——确认 diff 后 Apply 生效'));
   });
   if (st.timer) clearInterval(st.timer);

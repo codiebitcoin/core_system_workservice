@@ -50,7 +50,7 @@ export function wfDesignDocAnchorOf(name, designRef, docs = []) {
   const needle = String(name == null ? '' : name).toLowerCase();
   const hit = needle && (Array.isArray(docs) ? docs : []).find((d) => {
     const p = String((d && d.path) || '').toLowerCase();
-    return p.includes(needle) && p.endsWith('-design.md');
+    return !d?.readOnly && p.includes(needle) && p.endsWith('-design.md');
   });
   if (hit) return { repo: String(hit.repo || 'core_design'), path: String(hit.path || '') };
   return { repo: WF_DESIGN_ANCHOR_DEFAULT.repo, path: WF_DESIGN_ANCHOR_DEFAULT.path };
@@ -94,7 +94,7 @@ export function wfDesignGateChipHtml(spec) {
 /** 对象页 YAML 全文卡收口为指针（正文不再重复铺 rawYaml——展示唯一在定义页 scheme 声明）。 */
 export function wfObjectYamlNoticeHtml(name) {
   return '<div class="small faint" data-wf-yaml-pointer>' +
-    esc(tr('Workflow 的 YAML 声明只在定义页「scheme 声明」只读折叠展示；编辑一律走「编辑设计」→ 设计文档 Apply → design-first 投影。')) +
+    esc(tr('在右侧会话里描述要改的 Workflow 配置。检查生成的草稿后再 Apply。')) +
     '</div>' + chipGo(tr('去定义页看 scheme 声明'), 'wf/' + encodeURIComponent(String(name || '')), 'mute', true,
       tr('打开 workflow 定义页的只读 scheme 声明'));
 }

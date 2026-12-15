@@ -6,11 +6,11 @@ package apiserver
 
 import (
 	"net/http"
-	"strings"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docrepo"
@@ -129,7 +129,7 @@ func postDesignDoc(t *testing.T, ts *httptest.Server, path string, payload any) 
 
 func TestDesignDocsReadFace(t *testing.T) {
 	ts, _, _ := designDocsServer(t)
-	code, body := get(t, ts, "/v1/design-docs")
+	code, body := get(t, ts, "/v1/design-docs?repo=core_design")
 	if code != http.StatusOK {
 		t.Fatalf("清单: %d %v", code, body)
 	}

@@ -979,3 +979,46 @@
   .cc-app .docs-workspace [data-docs-kinds] { overflow-x: auto; }
   .cc-app .docs-workspace .mini-row { flex-wrap: wrap; }
 }
+
+/* Workflow configuration previews */
+.cc-app .run-scheme-actions,
+.cc-app .run-config-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.cc-app .run-config-preview { min-width: 0; }
+.cc-app .run-config-heading { justify-content: space-between; margin-bottom: 14px; }
+.cc-app .run-config-heading > code,
+.cc-app .run-config-path { color: var(--text-3); font-size: var(--fs-small); overflow-wrap: anywhere; }
+.cc-app .run-config-sources { display: grid; gap: 8px; }
+.cc-app .run-config-source,
+.cc-app .run-config-model,
+.cc-app .run-config-design {
+  border: 1px solid var(--border);
+  border-radius: var(--rad-sm);
+  min-width: 0;
+}
+.cc-app .run-config-source > summary,
+.cc-app .run-config-design > summary { cursor: pointer; padding: 9px 12px; font-weight: 600; }
+.cc-app .run-config-source > summary > span:first-child { margin-inline-start: 5px; }
+.cc-app .run-config-lines { float: inline-end; font-weight: 400; color: var(--text-3); font-size: var(--fs-small); }
+.cc-app .run-config-source > pre {
+  margin: 0;
+  padding: 12px;
+  max-block-size: min(45vh, 410px);
+  overflow: auto;
+  border-block-start: 1px solid var(--border);
+  background: var(--bg-2, var(--glass));
+  color: inherit;
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre;
+}
+.cc-app .run-config-source > pre:focus-visible { outline-offset: -2px; }
+.cc-app .run-config-model { padding: 12px; margin-bottom: 10px; }
+.cc-app .run-config-model h3 { font-size: var(--fs-body); margin: 0 0 6px; }
+.cc-app .run-config-model p { margin: 4px 0; overflow-wrap: anywhere; }
+.cc-app .run-config-source-actions { padding: 0 12px 9px; }
+.cc-app .run-config-design { margin-top: 10px; }
+.cc-app .run-config-design .run-config-document { padding: 0 12px 9px; }
+.cc-app .run-config-document { min-width: 0; overflow-wrap: anywhere; }
+.cc-app .run-config-document > h1 { font-size: clamp(18px, 3vw, 23px); margin-block: 10px 14px; }
+.cc-app .run-config-document > h2 { font-size: 16px; margin-block: 16px 8px; }
+.cc-app .run-config-document > pre { overflow: auto; }

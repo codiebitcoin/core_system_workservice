@@ -37,7 +37,7 @@ import { listScreen, deleteRunFlow } from './workflow-list-screen.js';
 import { wfFlowVerticalHtml } from './workflow-flow-vertical.js';
 import { bindManualRun, wfDesignDocsHtml, wfManualRunBtnHtml } from './workflow-actions.js';
 import { bindDesignFacet } from './design-facet.js';
-import { runConfigButton, openRunConfigPreview } from './run-config-preview.js';
+import { runConfigButton, runConfigEditorLink, openRunConfigPreview } from './run-config-preview.js';
 /* #387：编辑设计按钮（approvalGate 鉴权）+ YAML 展示面收口（唯一 scheme 声明只读块）单源。 */
 import {
   wfDesignEditBtnHtml, wfDesignGateChipHtml, wfSchemeDeclHtml, bindWfDesignEdit,
@@ -152,6 +152,8 @@ function detailScreen(el, ctx, name) {
       esc(enabled ? tr('停用') : tr('启用')) + '</button>';
     const wfSpec = (wf.spec && typeof wf.spec === 'object') ? wf.spec : {};
     const wfDesignRef = String(wfSpec.designRef || '');
+    const scope = wf.primaryScope || wf.scope || 'global';
+    const schemeEdit = wf.rawYaml ? runConfigEditorLink({ kind: 'Workflow', scope, name: usedName }, tr('编辑 Workflow Scheme'), true) : '';
     const repoDocs = (ddRes && ddRes.ok && ddRes.data && Array.isArray(ddRes.data.docs)) ? ddRes.data.docs : [];
     // #387：编辑设计=设计文档编辑页（对话修改+diff+人审 Apply）；human 档 approvalGate 确认在绑定层。
     const designEditBtn = wfDesignEditBtnHtml(usedName, wfDesignRef, wfSpec) + ' ' + wfDesignGateChipHtml(wfSpec);
@@ -183,7 +185,7 @@ function detailScreen(el, ctx, name) {
       /* 手动触发（用户裁决功能）：timer 型免确认直触 / 事件型开选事件填参面板 */
       wfManualRunBtnHtml(wf) + '</div></div>' +
       '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('定义')) + '</span><span class="h-right">' +
-      esc(tr('编辑走设计文档')) + '</span></div><div class="card-b">' + kv(kvRows) +
+      schemeEdit + '</span></div><div class="card-b">' + kv(kvRows) +
       /* #387 YAML 展示唯一面：只读折叠 scheme 声明（管理员手改入口降级收起在块内）。 */
       wfSchemeDeclHtml(wf.rawYaml) + '</div></div>' +
       wfDesignDocsHtml(usedName, (wfdRes && wfdRes.ok && wfdRes.data && Array.isArray(wfdRes.data.objects)) ? wfdRes.data.objects : [], repoDocs) +
@@ -243,7 +245,7 @@ function detailScreen(el, ctx, name) {
       });
     };
     paintRunsMore();
-    void bindDesignFacet(ctx, el, 'Workflow', usedName); // #277：设计分面（设计态默认页/运行时态 tab）异步回填
+    void bindDesignFacet(ctx, el, 'Workflow', usedName, scope); // #277：设计分面（设计态默认页/运行时态 tab）异步回填
     const copyBtn = detail.querySelector('[data-wf-copy-link]');
     if (copyBtn) copyBtn.addEventListener('click', async () => {
       const base = (typeof location !== 'undefined' && location && location.origin) ? location.origin : '';
@@ -473,9 +475,11 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
         '" data-nogo="1">' + esc(tr('删除这条运行记录')) + '</button></div></div>'
       : '';
     const control = manualControlCardHtml(run, tr);
+    const schemeTarget = { kind: 'Workflow', scope: run.workflowScope || 'global', name: wf };
     shell.innerHTML = '<div class="run-detail-toolbar">' + back +
-      runConfigButton(tr('Scheme 预览'), { kind: 'Workflow', scope: run.workflowScope || 'global', name: wf, tab: 'scheme' }) +
-      runConfigButton(tr('Scheme 设计文档'), { kind: 'Workflow', scope: run.workflowScope || 'global', name: wf, tab: 'design' }) +
+      '<div class="run-scheme-actions">' + runConfigEditorLink(schemeTarget, tr('编辑 Workflow Scheme'), true) +
+      runConfigButton(tr('Scheme 预览'), { ...schemeTarget, tab: 'scheme' }) +
+      runConfigButton(tr('设计文档'), { ...schemeTarget, tab: 'design' }) + '</div>' +
       (run.metrics || run.llmSnapshots?.length ? chipGo(tr('耗时与用量'), 'metrics/workflows?wf=' +
         encodeURIComponent(wf) + '&run=' + runNo, 'mute') : '') + deleteMenu + '</div>' +
       '<header class="run-detail-heading"><div><h1><span data-run-title="1" data-run="' + runNo + '">' +
