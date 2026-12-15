@@ -38,8 +38,8 @@ import (
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventbus"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/permission"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 )
 
 // 拒绝哨兵（读面按此映射状态码；与 apply/repository 哨兵词汇对齐）。
@@ -368,6 +368,47 @@ func (s *Set) Read(repoName, path string) (*Doc, error) {
 	return s.read(r, path)
 }
 
+// ReadVersion resolves a recorded blob prefix in the named document's history.
+func (s *Set) ReadVersion(repoName, path, prefix string) (*Doc, error) {
+	if len(prefix) < 12 || len(prefix) > 64 || strings.Trim(prefix, "0123456789abcdef") != "" {
+		return nil, fmt.Errorf("%w: 无效的设计文档修订", ErrNotFound)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.repo(repoName)
+	if !ok {
+		return nil, ErrNoRepo
+	}
+	if err := validatePath(repoName, path); err != nil {
+		return nil, err
+	}
+	if doc, err := s.read(r, path); err == nil && strings.HasPrefix(doc.Sha, prefix) {
+		return doc, nil
+	}
+	history, err := r0git(r.Root, "rev-list", "--objects", "HEAD", "--", path)
+	if err != nil {
+		return nil, fmt.Errorf("%w: 读取设计文档历史失败 %s/%s", ErrGit, repoName, path)
+	}
+	sha := ""
+	for _, line := range strings.Split(history, "\n") {
+		id, file, found := strings.Cut(line, " ")
+		if found && file == path && strings.HasPrefix(id, prefix) {
+			if sha != "" && sha != id {
+				return nil, fmt.Errorf("%w: 设计文档修订不唯一 %s/%s", ErrNotFound, repoName, path)
+			}
+			sha = id
+		}
+	}
+	if sha == "" {
+		return nil, fmt.Errorf("%w: %s/%s @ %s", ErrNotFound, repoName, path, prefix)
+	}
+	out, err := r0gitBytes(r.Root, "cat-file", "blob", sha)
+	if err != nil {
+		return nil, fmt.Errorf("%w: 读历史设计正文失败 %s/%s", ErrGit, repoName, path)
+	}
+	return &Doc{Repo: repoName, Path: path, Sha: sha, Bytes: len(out), Content: out, ContentStr: string(out)}, nil
+}
+
 // ReadSidecar 侧车只读（R-DOC-6 `<md路径>.metadatainfo`——2026-11-28 用户裁决 metadatainfo
 // 上屏：console 元数据 header 组件数据源）。白名单面只收 .md，侧车走本口面：
 // 仅 `*.md.metadatainfo` 单一后缀放行（仓注册+路径穿越+.git 拒绝同 validatePath 口径），
@@ -451,15 +492,15 @@ func (s *Set) dirty(r *Repo, path string) (bool, error) {
 type ApplyRequest struct {
 	Repo         string
 	Path         string
-	BaseSha      string              // 打开时读到的 HEAD blob sha（""=预期创建）
-	Content      []byte              // 新正文（fromDraft 时由装配层从草稿取）
-	FieldManager string              // 必填（apply.md rule 2 同语义）
-	ReasonRef    string              // 审计回链（console:apply 等）
+	BaseSha      string // 打开时读到的 HEAD blob sha（""=预期创建）
+	Content      []byte // 新正文（fromDraft 时由装配层从草稿取）
+	FieldManager string // 必填（apply.md rule 2 同语义）
+	ReasonRef    string // 审计回链（console:apply 等）
 	// #335 缺口 2：触发源三元组（run/event/issue）——apply 请求携带，引擎写入时校验词形，
 	// 落 apply_log 留痕行（audit）；侧车 metadata.labels 落档在装配层（apiserver apply handler）。
-	Provenance   Provenance
-	DryRun       bool                // 零副作用预检（与真执行同闸门）
-	Subject      *permission.Subject // 请求级主体（nil=ErrNoEngine 侧兜底拒绝——HTTP 匿名不享受本地信任）
+	Provenance Provenance
+	DryRun     bool                // 零副作用预检（与真执行同闸门）
+	Subject    *permission.Subject // 请求级主体（nil=ErrNoEngine 侧兜底拒绝——HTTP 匿名不享受本地信任）
 }
 
 // Result 一次 Apply 的结果（commit 仅真实落库时在册；noop/dry-run=nil）。

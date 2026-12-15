@@ -456,7 +456,15 @@ func run() error {
 	// inneragent-* 落库，完成 InnerDone 续行；2026-11-28 op 化——judge-issues-batch 出
 	// WorkflowPlan 实体/apply-doc 读计划项/merge-results 汇总子链）。缺席=零翻转。
 	var runtimeDocPermission atomic.Pointer[permission.System]
+	var workflowDesignSource atomic.Pointer[workflowDesignReader]
+	unconfiguredWorkflowDesign := workflowDesignReader(func(run workflow.RunRecord) (string, error) {
+		return workflowDesignInput(sch, nil, run)
+	})
+	workflowDesignSource.Store(&unconfiguredWorkflowDesign)
 	innerRunner := &approvaldiff.Runner{G: diffGen, Memo: runMemo, WaveConcurrency: sch.GhIssueWatchWaveConcurrency()} // #461 波内并发（缺省 1=串行）
+	innerRunner.WorkflowDesign = func(run workflow.RunRecord) (string, error) {
+		return (*workflowDesignSource.Load())(run)
+	}
 	innerRunner.AgentDocumentAccess = func(ctx context.Context, agent *repository.Object) context.Context {
 		return agentDocumentContext(ctx, agent, sch, runtimeDocPermission.Load())
 	}
@@ -676,7 +684,7 @@ func run() error {
 		}
 		runOpts.ConnectorAgentSpawns = cliBridge
 		cliBridge.local = &connectorAgentRuntime{
-			repo: repo, ops: opsBridge, events: &eventpub.Publisher{Sch: sch, Bus: bus}, context: asm,
+			repo: repo, ops: opsBridge, events: &eventpub.Publisher{Sch: sch, Bus: bus}, context: asm, workflowDesign: &workflowDesignSource,
 		}
 	}
 	// nodeExecute 节点执行面（core_design/concepts/node-execute.md v2——与 connectops 零复用的
@@ -1313,6 +1321,10 @@ func run() error {
 		// #200 索引扩源：--design-repo 不只喂 /v1/design-docs 读面，rule/**、concepts/**、
 		// systems/**/docs/** markdown 同时并入 RAG 索引（kind=Doc，scope=design/<repo>）——
 		// rule_eng.md R-ENG-7「≤800 行」由此进 agent 上下文装配 Rules 段与关键词检索。
+		readWorkflowDesign := workflowDesignReader(func(run workflow.RunRecord) (string, error) {
+			return workflowDesignInput(sch, designDocs, run)
+		})
+		workflowDesignSource.Store(&readWorkflowDesign)
 		attachDesignIndex(ctxIndex, designDocs)
 		// #335 缺口 1 记忆降权对账面：读面就绪即挂接（不依赖 --allow-apply），合入规则文档的
 		// rule-gap lesson 在下一次上下文装配自动降权。
@@ -1916,7 +1928,7 @@ func run() error {
 			opts = append(opts, apiserver.WithDocumentMedia(mediaStore))
 		}
 		if chatSvc != nil {
-			opts = append(opts, apiserver.WithSessionChat(chatSvc)) // /v1/chat/*（issue #236）
+			opts = append(opts, apiserver.WithSessionChat(chatSvc), apiserver.WithWorkflowAuthoring()) // /v1/chat/*（issue #236）
 		}
 		if skillStore != nil {
 			opts = append(opts, apiserver.WithSkills(skillStore)) // #261 /v1/skills*

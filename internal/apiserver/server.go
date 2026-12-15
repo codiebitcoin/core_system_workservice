@@ -273,7 +273,8 @@ type options struct {
 	// setup 首启初始化向导（issue #221）：nil=未装配（/v1/setup/* 不注册，诚实 404）。
 	setup *setup.Service
 	// chat core 侧内置会话（issue #236）：nil=未装配（/v1/chat/* 不注册；console 回落宿主 chatFaces）。
-	chat *sessionchat.Service
+	workflowAuthoring bool
+	chat              *sessionchat.Service
 	// skills #261 控制台 global Skill 面（--skills-dir 装配；nil=面 503 诚实缺席）。
 	skills SkillFace
 	// T-SEC-01：builtin env-token 鉴权（空=鉴权关闭——内网裸奔模式，stderr 喊话一次）；
@@ -649,6 +650,9 @@ func New(sch *scheme.Scheme, objects ObjectSource, applier Applier, drafts Draft
 	registerSystemRestartRoutes(d, mux) // #432 配置保存+自动重启通路（GET 预读 + POST admin 重启；面缺席=405 代际判别器）
 	registerSpaceCleanupRoutes(d, mux)
 	if d.o != nil && d.o.chat != nil {
+		if d.o.workflowAuthoring && d.applier != nil && d.objects != nil && d.sch != nil {
+			d.o.chat.WorkflowAuthoring = d.workflowAuthoringService()
+		}
 		d.o.chat.Register(mux) // #236 内置会话（独立部署时首页/会话屏的真实通路）
 		registerSessionChatModeRoutes(d, mux)
 	}

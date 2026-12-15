@@ -605,6 +605,9 @@ export async function refreshTranscript(el, f) {
   }
   const { incoming, events, cache } = mergeTranscriptRead(sid, previous, r.data);
   CHAT.transcriptCache = cache;
+  if (r.data?.state?.workflowAuthoring !== undefined) {
+    CHAT.state = { ...CHAT.state, workflowAuthoring: r.data.state.workflowAuthoring };
+  }
   // C-05 销账：requestId 主匹配 + 同文兜底（重发同文不错销）
   if (CHAT.pending.length) {
     const byReq = new Set(incoming.map((e) => String((e && e.data && e.data.requestId) || '')));
@@ -655,7 +658,7 @@ export async function doSend(el, f, textOverride, retryUpload) {
   const requestId = upload?.key || ('cc-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8));
   /* #232：未绑定目标时按意图预绑（创建/修改 <Kind>）——只预绑不阻塞发送；auto 在首条
    * 助手回复后定稿成草稿。已有绑定=尊重用户选择，不覆盖。 */
-  const guessed = !upload && !CHAT.target ? targetFromText(text) : null;
+  const guessed = !upload && !CHAT.target && !CHAT.state?.workflowAuthoring ? targetFromText(text) : null;
   // #234：失败=会话内可见系统消息（原因含 HTTP 状态/错误词）+ toast；草稿不动。
   const fail = (reason) => {
     const errText = String(reason || tr('网络'));
@@ -704,7 +707,13 @@ export async function doSend(el, f, textOverride, retryUpload) {
     }
     if (CHAT.sessionId !== sid) return;
     if (upload) lockAttachmentComposer(el, true, upload);
-    if (!upload && destination && destination === CHAT.target) CHAT.destinationTurn = { text, afterSeq };
+    if (r.data?.channel === 'workflow-authoring') {
+      CHAT.destinationTurn = null;
+      if (CHAT.target?.auto) CHAT.target = null;
+      await refreshState(el, f);
+    } else if (!upload && destination && destination === CHAT.target) {
+      CHAT.destinationTurn = { text, afterSeq };
+    }
     // #234 成功才清空（失败保留草稿——旧实现先清后发，失败即丢稿）。
     if (ta && String(ta.value || '').trim() === text) { ta.value = ''; autoGrow(ta); }
     if (note) note.textContent = r.data?.warning || tr('已发送。');
