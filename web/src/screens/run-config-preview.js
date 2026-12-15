@@ -42,6 +42,29 @@ async function readProvider(api, agentRef) {
   };
 }
 
+async function copyCode(source) {
+  try {
+    await navigator.clipboard.writeText(source.textContent);
+    return true;
+  } catch {
+    const selection = window.getSelection();
+    if (!selection) return false;
+    const savedRanges = Array.from({ length: selection.rangeCount }, (_, i) => selection.getRangeAt(i));
+    const range = document.createRange();
+    range.selectNodeContents(source);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    try {
+      return document.execCommand('copy');
+    } catch {
+      return false;
+    } finally {
+      selection.removeAllRanges();
+      for (const saved of savedRanges) selection.addRange(saved);
+    }
+  }
+}
+
 export async function openRunConfigPreview(ctx, trigger, run) {
   const target = JSON.parse(trigger.dataset.runConfig);
   const { kind, scope, name, tab, node, agentRef } = target;
@@ -114,12 +137,7 @@ export async function openRunConfigPreview(ctx, trigger, run) {
     wrap.addEventListener('click', () => wrap.setAttribute('aria-pressed', String(block.classList.toggle('wrap'))));
     let reset;
     copy.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(source.textContent);
-        copy.textContent = tr('复制成功');
-      } catch {
-        copy.textContent = tr('复制失败');
-      }
+      copy.textContent = await copyCode(source) ? tr('复制成功') : tr('复制失败');
       clearTimeout(reset);
       reset = setTimeout(() => { copy.textContent = tr('复制'); }, 1250);
     });
