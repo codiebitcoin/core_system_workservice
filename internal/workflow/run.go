@@ -270,6 +270,8 @@ type RunRecord struct {
 	// 只对 object 源声明了富节点的 run 生效）。不落行（RunRow 无列——恢复重解析，声明面
 	// 是权威）。
 	Nodes []NodeView `json:"nodes,omitempty"`
+	// TraceNodes is the persisted declaration outline used for historical display.
+	TraceNodes []NodeView `json:"-"`
 	// SuspendWhy 挂起因由（2026-11-27 service session 裁决——新载荷键=代际判别器）：
 	// approval=闸锚挂起（缺省词形=既有口径不标注）；service=service 执行 session 进行中
 	// （ServiceSpawner 挂接时落点即挂起——serviceexec.go）。空=非挂起/未细分。

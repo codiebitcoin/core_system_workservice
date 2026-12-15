@@ -81,6 +81,10 @@ func triggerFromRow(r runtimestore.TriggerRow) TriggerRecord {
 // 随演化词形同行覆写——G-08/G-09 写穿透面）。spec 侧车列携 approvalMode+suspendWhy
 // （2026-11-27 service session 裁决——挂起因由随恢复词形保留）。
 func runToRow(run RunRecord) runtimestore.RunRow {
+	archivedNodes := run.TraceNodes
+	if len(archivedNodes) == 0 {
+		archivedNodes = traceNodes(run.Nodes)
+	}
 	return runtimestore.RunRow{
 		Run: run.Run, Workflow: run.Workflow, SpecSource: run.SpecSource,
 		PhasesJSON: mustJSON(run.Phases), TransitionsJSON: mustJSON(run.Transitions),
@@ -104,7 +108,7 @@ func runToRow(run RunRecord) runtimestore.RunRow {
 			"interventions": mustJSON(run.Interventions),
 			"nodeArtifacts": mustJSON(run.NodeArtifacts),
 			"planArtifacts": mustJSON(run.PlanArtifacts),
-			"traceNodes":    mustJSON(traceNodes(run.Nodes)),
+			"traceNodes":    mustJSON(archivedNodes),
 			"rawSessions":   mustJSON(run.RawSessions),
 			"relations":     mustJSON(run.Relations),
 			// #278 修改下一步入参覆盖（phase→JSON 原文）随 run upsert，恢复取最新词形。
@@ -175,6 +179,7 @@ func runFromRow(r runtimestore.RunRow) RunRecord {
 		Interventions: parseJSONT[[]HumanIntervention](spec["interventions"]),
 		NodeArtifacts: parseJSONT[[]NodeArtifact](spec["nodeArtifacts"]),
 		PlanArtifacts: parseJSONT[[]PlanArtifact](spec["planArtifacts"]),
+		TraceNodes:    parseJSONT[[]NodeView](spec["traceNodes"]),
 		RawSessions:   parseJSONT[[]RawSessionRef](spec["rawSessions"]),
 		Relations:     parseJSONT[RunRelations](spec["relations"]),
 		NodeVerdicts:  parseJSONT[[]NodeVerdict](spec["nodeVerdicts"]),

@@ -133,3 +133,23 @@ func TestLLMSnapshotWithResponseRedactsHashesAndRoundTrips(t *testing.T) {
 		t.Fatalf("response 落盘回读失败：%+v", back.LLMSnapshots)
 	}
 }
+
+func TestHistoricalNodeOutlineSurvivesRestore(t *testing.T) {
+	run := RunRecord{Run: 1, Workflow: "fixture", Nodes: []NodeView{{
+		Name: "inspect", Phase: "Inspecting", NodeExecute: "NodeExecuteOps/global/fixture",
+		Prompt: "private prompt", Params: map[string]any{"token": "private param"},
+	}}}
+	restored := runFromRow(runToRow(run))
+	if len(restored.Nodes) != 0 || len(restored.TraceNodes) != 1 {
+		t.Fatalf("expected display-only archived nodes: %+v", restored.TraceNodes)
+	}
+	node := restored.TraceNodes[0]
+	if node.Name != "inspect" || node.NodeExecute != "NodeExecuteOps/global/fixture" || node.Prompt != "" || node.Params != nil {
+		t.Fatalf("unexpected archived outline: %+v", node)
+	}
+	restored.Nodes = []NodeView{{Name: "new-definition"}}
+	again := runFromRow(runToRow(restored))
+	if len(again.TraceNodes) != 1 || again.TraceNodes[0].Name != "inspect" {
+		t.Fatalf("a current declaration replaced the historical outline: %+v", again.TraceNodes)
+	}
+}

@@ -158,6 +158,9 @@ func registerRunTraceRoutes(d *deps, mux *http.ServeMux) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": fmt.Sprintf("run #%d 不在册", runID)})
 			return
 		}
+		if len(rec.TraceNodes) > 0 {
+			rec.Nodes = rec.TraceNodes
+		}
 		triggerAt := triggerRecordAt(d.triggers)
 		started, startedSource := resolveRunStartedAt(rec, triggerAt)
 		if !started.IsZero() {
