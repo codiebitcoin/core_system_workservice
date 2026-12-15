@@ -14,6 +14,7 @@ export { sessionTargetOf }; // #16 会话词形路由共享入口（tasks.js 同
 import { loadYaml, renderMarkdown, rawDisclosure, splitFrontmatter, yamlTextView, yamlToCards, dumpYaml } from '../render/md.js';
 import { paintMetaHeader, isGitAddressedRef } from '../render/meta-header.js';
 import { htmlModal, confirmModal } from './modal.js';
+import { chatFaces } from '../core/core-faces.js';
 import { openDocChat, extractYamlBlock, buildEditPrompt, transcriptRows, rowsHtmlOf as chatRowsHtml } from './doc-chat.js';
 import { diffLines, renderDiff, hunksOf } from '../render/diff.js';
 import { t as tr } from '../core/i18n.js';
@@ -2685,10 +2686,6 @@ export function managedObjectStatusHtml(runtime) {
     chip(tr(label) + rev, runtime.state === 'active' ? 'ok' : 'warn') + '</div>';
 }
 
-function editFaces() {
-  return (typeof window !== 'undefined' && window.__CC && window.__CC.chatFaces) || null;
-}
-
 function paintEditorPanel(el, ctx, ref, st) {
   const content = st.cur || '';
   const session = objSessionModelOf(st.rows, content, st.active);
@@ -2718,22 +2715,25 @@ function paintEditorPanel(el, ctx, ref, st) {
 }
 
 function bindEditorSession(el, ctx, ref, st) {
-  const f = editFaces();
+  const f = chatFaces('create', 'send', 'transcript', 'state');
+  let sending = false;
+  const current = () => el.isConnected && !ctx.signal?.aborted;
   const msg = (t) => { const n = el.querySelector('[data-objs-msg]'); if (n) n.textContent = String(t || ''); };
   if (!f || typeof f.send !== 'function') {
     msg(tr('会话通路未注入——可在原文视图手编后走 Apply。'));
   }
   const refresh = async () => {
-    if (!st.sessionId || !f || typeof f.transcript !== 'function') return;
+    if (!current() || !st.sessionId || !f || typeof f.transcript !== 'function') return;
     const r = await f.transcript(st.sessionId, 40);
-    if (!el.isConnected || !r || r.status !== 200 || !Array.isArray(r.data && r.data.events)) return;
+    if (!current() || !r || r.status !== 200 || !Array.isArray(r.data && r.data.events)) return;
     st.rows = transcriptRows(r.data.events);
     const s2 = await f.state(st.sessionId);
+    if (!current()) return;
     const running = s2 && s2.status === 200 && s2.data && s2.data.running === true;
     const send = el.querySelector('[data-objs-send]');
     const stop = el.querySelector('[data-objs-stop]');
-    if (send) send.disabled = !!running;
-    if (stop) stop.hidden = !running;
+    if (send) send.disabled = sending || !!running;
+    if (stop) stop.hidden = !running || typeof f.stop !== 'function';
     paintEditorPanel(el, ctx, ref, st);
   };
   const send = async () => {
@@ -2741,6 +2741,10 @@ function bindEditorSession(el, ctx, ref, st) {
     const intent = String((ta && ta.value) || '').trim();
     if (!intent) { msg(tr('请先写修改意图')); return; }
     if (!f || typeof f.send !== 'function') { msg(tr('会话通路未注入——无法发送。')); return; }
+    if (sending || sendBtn?.disabled) return;
+    sending = true;
+    if (sendBtn) sendBtn.disabled = true;
+    let accepted = false;
     try {
       if (!st.sessionId) {
         const r = await f.create();
@@ -2749,11 +2753,19 @@ function bindEditorSession(el, ctx, ref, st) {
       }
       const first = !st.rows.length;
       const text = first ? buildEditPrompt(ref, st.cur, intent) : intent;
-      const r = await f.send(st.sessionId, text, 'queue');
+      const r = typeof f.suggestDocument === 'function'
+        ? await f.suggestDocument(st.sessionId, text)
+        : await f.send(st.sessionId, text, 'queue');
       if (!r || r.status !== 200) { msg(tr('发送失败：') + String((r && r.data && r.data.error) || (r && r.status) || tr('网络'))); return; }
       if (ta) ta.value = '';
-      await refresh();
+      accepted = true;
+      msg('');
     } catch (e) { msg(String((e && e.message) || e)); }
+    finally {
+      sending = false;
+      if (accepted) void refresh().catch(() => {});
+      else if (sendBtn) sendBtn.disabled = false;
+    }
   };
   const sendBtn = el.querySelector('[data-objs-send]');
   if (sendBtn) sendBtn.addEventListener('click', send);
@@ -2779,7 +2791,10 @@ function bindEditorSession(el, ctx, ref, st) {
     msg(tr('已生成 enabled 翻转草稿——确认 diff 后 Apply 生效'));
   });
   if (st.timer) clearInterval(st.timer);
-  st.timer = setInterval(() => { refresh().catch(() => {}); }, 1800);
+  st.timer = setInterval(() => {
+    if (!current()) { clearInterval(st.timer); return; }
+    refresh().catch(() => {});
+  }, 1800);
   refresh().catch(() => {});
 }
 
@@ -2800,7 +2815,7 @@ async function applySessionDraft(el, ctx, ref, st) {
   if (ackBox) ackBox.addEventListener('change', () => { designAck = !!ackBox.checked; });
   const yes = await confirmP;
   if (!yes) return;
-  designAck = isDesignFirstKind(ref.kind) && readApplyAckOf(document);
+  designAck = isDesignFirstKind(ref.kind) && (designAck || readApplyAckOf(document));
   const rv = st.baseRV ?? ref.rv ?? 0;
   // 对象工作台改稿=同源多稿动线：落草稿(anchor=对象键)→supersede 同 anchor 其余未终态稿→
   // fromDraft apply；旧后端草稿写面缺席时回退直写（draft-apply.js 单点编排，零 DOM 可测）。
