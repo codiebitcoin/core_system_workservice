@@ -8,7 +8,7 @@ spec:
   enabled: false
   triggers:
     events:
-      types: [FioRuntimeFault, MetricThreshold]
+      types: [FioRuntimeFault]
   phases:
     - {name: event, phase: Idle, unit: gate}
     - name: judge
@@ -43,3 +43,17 @@ spec:
   schemeMode: skip
   ops: [judge, issue]
   implementation: {type: builtin}
+---
+apiVersion: core/v1
+kind: WorkService
+metadata:
+  name: cored
+  scope: builtin
+spec:
+  category: tool
+  observation:
+    metrics:
+      - name: events.FioRuntimeFault
+        query: events.FioRuntimeFault
+        thresholds:
+          - {op: gte, limit: 1}
