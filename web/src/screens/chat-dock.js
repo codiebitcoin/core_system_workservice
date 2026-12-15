@@ -332,6 +332,11 @@ export function paintDock(el) {
     if (CHAT.builtin === true && n === 0) { count.textContent = ''; count.hidden = true; }
     else { count.hidden = false; count.textContent = '×' + String(n); } // #124 chip 计数同源
   }
+  const contextCount = el?.querySelector('[data-cc-context-count]');
+  if (contextCount) {
+    const candidates = CHAT.refs?.chunks?.length || 0;
+    contextCount.textContent = candidates ? '(' + candidates + ')' : '';
+  }
   const summary = el && el.querySelector ? el.querySelector('[data-cc-ctx-summary]') : null;
   if (summary) summary.innerHTML = ctxSummaryHtml(CHAT.ctxSummary); // #235 候选摘要卡
   const strip = el && el.querySelector ? el.querySelector('[data-cc-dock-tabs]') : null;

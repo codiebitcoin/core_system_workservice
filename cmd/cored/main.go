@@ -1758,6 +1758,9 @@ func run() error {
 	}
 	// issue #236 内置会话：独立部署（无 dsh 宿主）时首页对话框/会话屏的真实通路。
 	chatSvc := assembleSessionChat(fl, store2, secrets)
+	if designDocs != nil && store2 != nil {
+		chatSvc.ReferenceReply = jevReferenceReply(store2, designDocs)
+	}
 	var mediaStore *docmedia.Store
 	if *fl.MediaRoot != "" {
 		mediaStore, err = docmedia.Open(*fl.MediaRoot)

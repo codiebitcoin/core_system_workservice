@@ -280,19 +280,19 @@ function composerHtmlInner(can, running) {
   const mode = running ? 'steer' : 'queue';
   const title = running ? tr('停止') : (can ? tr('请输入内容后发送') : tr('对话功能未就绪——无法发送'));
   /* #234：空文本/未就绪=disabled（title 说明）；发送中=loading 圈（syncSendState 单点切态）。 */
-  return '<div data-cc-composer><div class="chat-comp">' +
-    '<textarea class="chat-text" data-cc-text rows="1" placeholder="' +
-    esc(tr('提交需求／找文档／更新文档……')) + '"></textarea>' +
-    '<button class="chat-send" data-cc-send data-ready="' + (can ? '1' : '0') + '" data-mode="' + mode + '"' +
+  return '<div class="chat-comp" data-cc-composer>' +
+    '<textarea class="chat-text" data-cc-text rows="2" aria-label="' + esc(tr('消息')) + '" placeholder="' +
+    esc(tr('输入消息，或询问文档和流程…')) + '"></textarea>' +
+    fileComposerHtml({ actions: false }) +
+    '<div class="chat-comp-actions"><div class="chat-target-bar" data-cc-target-bar></div>' +
+    '<span class="chat-foot">' + esc(tr('Enter 发送 · Shift+Enter 换行')) + '</span>' +
+    '<button type="button" class="chat-send" data-cc-send data-ready="' + (can ? '1' : '0') + '" data-mode="' + mode + '"' +
     ((can && running) ? '' : ' disabled') +
     ' title="' + esc(title) + '">' +
-    '<span class="chat-send-ico">' + (running ? '■' : '↑') + '</span>' +
+    '<span class="chat-send-ico" aria-hidden="true">' + (running ? '■' : '↑') + '</span>' +
     /* #9 P1-7：停止语义出可见文字（旧版只在 title 里——icon-only 停止按钮语义弱）。 */
     '<span class="chat-send-word" data-cc-send-word' + (running ? '' : ' hidden') + '>' + esc(tr('停止')) + '</span>' +
     '<span class="chat-send-spin" data-cc-send-spin hidden></span></button>' +
-    '</div>' +
-    fileComposerHtml() + '<div class="chat-foot">' +
-    esc(tr('Enter 发送 · Shift+Enter 换行')) +
     '</div></div>';
 }
 
@@ -324,7 +324,7 @@ function screenShell(can, readOnly, editTarget, sessionId) {
     '<span class="mono small faint" data-cc-docbody-name>' + esc(editTarget ? editTarget.label : '') + '</span></div>' +
     '<div class="chat-docbody-box" data-cc-docbody-box><div class="small faint">' + esc(tr('文档现读中…')) + '</div></div>' +
     '</section>';
-  return '<div class="chat-screen">' +
+  return '<div class="chat-screen chat-detail">' +
     '<div class="chat-top">' +
     '<div class="chat-top-title"><h1 class="chat-h1">' + esc(tr('会话')) + '</h1>' +
     /* #9 P1-8 深链面包屑槽：清单权威注水（applySessionLife→sessionCrumbsHtml）——
@@ -337,7 +337,9 @@ function screenShell(can, readOnly, editTarget, sessionId) {
     (sessionId ? copyLinkBtn('session/' + encodeURIComponent(sessionId)) : '') +
     (sessionId ? '<button class="btn btn-chip sm" type="button" data-cc-visual-check>' + esc(tr('页面自检')) + '</button>' : '') +
     '<button class="btn btn-chip sm" data-cc-provider>' + esc(tr('模型接入')) + '</button>' +
-    '</div></details><button class="btn btn-chip sm" data-cc-new>' + esc(tr('新会话')) + '</button>' +
+    '</div></details><button class="btn btn-secondary sm" data-cc-new>' + esc(tr('新会话')) + '</button>' +
+    '<button type="button" class="chat-context-toggle" data-cc-context-toggle aria-controls="chat-context-panel" aria-expanded="false">' +
+    esc(tr('上下文')) + ' <span data-cc-context-count></span><span class="chat-context-chevron" aria-hidden="true"></span></button>' +
     '</div></div><div class="chat-state-bar" data-cc-state></div>' +
     (can ? '' : '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('会话')) + '</span></div><div class="card-b"><div class="small faint">' +
       esc(tr('对话功能尚未就绪——暂时无法显示转录或发送消息。')) + '</div></div></div>') +
@@ -358,19 +360,43 @@ function screenShell(can, readOnly, editTarget, sessionId) {
     (readOnly ? '<div class="chat-archived" data-cc-archived>' +
       esc(tr('已归档（只读）——转录与产物可查，不可续聊')) + '</div>' : '') +
     composerHtmlInner(can && !readOnly, false) +
-    '<div class="chat-target-bar" data-cc-target-bar></div>' +
+    '<div class="chat-saved-draft" data-cc-saved-draft></div>' +
     '<div class="chat-note small faint" data-cc-composer-off hidden></div>' +
     '<div class="chat-note" data-cc-note></div>' +
     '</div></div>' +
     /* ② 资源栏：session 页与编辑页同族，常驻右列（ref 摘要 chip 点开细节弹窗）。
      * #136：引用条固定在本列顶部——composer 行不再被引用条挤占；零引用=槽空不占高。 */
-    '<aside class="chat-right chat-dockrail" data-cc-right data-sidebar-right-tab data-dockkit-tab>' +
+    '<div class="chat-context-scrim" data-cc-context-close></div>' +
+    '<aside id="chat-context-panel" class="chat-right chat-dockrail" data-cc-right data-sidebar-right-tab data-dockkit-tab aria-label="' + esc(tr('会话上下文')) + '">' +
+    '<div class="chat-context-mobile-head"><strong>' + esc(tr('会话上下文')) + '</strong>' +
+    '<button type="button" class="chat-context-toggle" data-cc-context-close aria-label="' + esc(tr('收起上下文')) + '">×</button></div>' +
     '<div class="chat-refs-slot" data-cc-refs></div>' +
     '<div data-stages-panel></div>' +
     dockRailHtml() + '<div data-provider-drawer></div></aside>' +
     /* ④ 确认视图：文档列+会话列由 .w4chat-view-apply 收起，本列接管中间。 */
     '<section class="w4chat-apply-slot" data-cc-apply-slot hidden></section>' +
     '</div></div>';
+}
+
+function mountContextRail(el) {
+  const toggle = el.querySelector('[data-cc-context-toggle]');
+  const detail = toggle.closest('.chat-detail');
+  const close = detail.querySelector('button[data-cc-context-close]');
+  const setExpanded = (expanded) => {
+    detail.classList.toggle('context-expanded', expanded);
+    toggle.setAttribute('aria-expanded', String(expanded));
+    (expanded ? close : toggle).focus();
+  };
+  toggle.addEventListener('click', () => setExpanded(toggle.getAttribute('aria-expanded') !== 'true'));
+  detail.querySelectorAll('[data-cc-context-close]').forEach((control) => {
+    control.addEventListener('click', () => setExpanded(false));
+  });
+  detail.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && toggle.getAttribute('aria-expanded') === 'true' && toggle.offsetWidth) {
+      event.preventDefault();
+      setExpanded(false);
+    }
+  });
 }
 /* ========== #68 挂载与交互（浏览器侧；事件委托常驻，innerHTML 重绘不丢接线） ========== */
 async function confirmApply(el, ctx) {
@@ -535,6 +561,7 @@ function dialogScreen(el, ctx) {
   // ③ 编辑会话目标只认宿主给的真 ref（多入口别名兼容）；缺席=普通 Agent 会话。
   CHAT.editTarget = editTargetFromWindow(typeof window !== 'undefined' ? window : null);
   el.innerHTML = screenShell(can, CHAT.readOnly, CHAT.editTarget, CHAT.sessionId);
+  mountContextRail(el);
   el.classList.add('route-chat');
   el.classList.remove('route-chat-list');
   CHAT.dockTabs = []; CHAT.dockActive = ''; CHAT.stageTab = 2; CHAT.stageWritebacks = [];
@@ -612,7 +639,7 @@ function dialogScreen(el, ctx) {
       }
     });
     textTa.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); doSend(el, f); }
+      if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); doSend(el, f); }
     });
     // #234：空文本/未就绪 disabled 与 title 说明随输入实时更新。
     textTa.addEventListener('input', () => { autoGrow(textTa); syncSendState(el); });

@@ -50,6 +50,44 @@ spec:
     defaultModel: probe-model
 `
 
+func TestReferenceReplyUsesConversationTranscript(t *testing.T) {
+	svc := New("", nil, nil)
+	svc.ReferenceReply = func(_ context.Context, text string) string {
+		if text == "JEV 文档链接" {
+			return "[JEV 设计文档](#/designdoc/core/connector-design%2Fjev-systemone.md)"
+		}
+		return ""
+	}
+	mux := http.NewServeMux()
+	svc.Register(mux)
+	created := httptest.NewRecorder()
+	mux.ServeHTTP(created, httptest.NewRequest(http.MethodPost, "/v1/chat/sessions", nil))
+	var body struct {
+		SessionID string `json:"sessionId"`
+	}
+	if err := json.Unmarshal(created.Body.Bytes(), &body); err != nil || body.SessionID == "" {
+		t.Fatalf("create session: %s", created.Body.String())
+	}
+	path := "/v1/chat/sessions/" + body.SessionID
+	sent := httptest.NewRecorder()
+	mux.ServeHTTP(sent, httptest.NewRequest(http.MethodPost, path+"/messages", strings.NewReader(`{"text":"JEV 文档链接"}`)))
+	if sent.Code != http.StatusOK {
+		t.Fatalf("send reference query without a model provider: %d %s", sent.Code, sent.Body.String())
+	}
+	transcript := httptest.NewRecorder()
+	mux.ServeHTTP(transcript, httptest.NewRequest(http.MethodGet, path, nil))
+	var session Session
+	if err := json.Unmarshal(transcript.Body.Bytes(), &session); err != nil {
+		t.Fatal(err)
+	}
+	if len(session.Events) != 4 || session.Events[2].Type != "assistant/message" ||
+		session.Events[2].Data["provider"] != "document-catalog" ||
+		session.Events[3].Type != "turn/end" || session.Events[3].Data["reason"] != "completed" ||
+		!strings.Contains(transcript.Body.String(), "#/designdoc/core/connector-design%2Fjev-systemone.md") {
+		t.Fatalf("unexpected transcript: %s", transcript.Body.String())
+	}
+}
+
 // 全链路：建档 → 发消息（真打一个假 OpenAI 端点）→ 转录两事件 → 清单可见。
 func TestCreateSendTranscript(t *testing.T) {
 	llm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

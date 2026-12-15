@@ -129,6 +129,8 @@ type Service struct {
 
 	// ModeScopeOwner resolves the system owning the chat mode template.
 	ModeScopeOwner func(scope string) string
+	// ReferenceReply resolves supported read-only questions against deployed documents.
+	ReferenceReply func(ctx context.Context, text string) string
 
 	// postChatHook 测试缝：非 nil 时替代真实 HTTP 补全（生产路径零影响）。
 	postChatHook func(ctx context.Context, cfg resolvedCfg, payload map[string]any) (string, error)
@@ -530,10 +532,19 @@ func (s *Service) Register(mux *http.ServeMux) {
 				"reply": "任务已受理（chat 直达通道——default-task chat-direct 序列执行中，无审批闸；安全兜底=刹车+写面闸）。"})
 			return
 		}
-		cfg, err := s.providerCfg(r.Context())
-		if err != nil {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
-			return
+		reply := ""
+		if !suggestion && mode.allowsDocumentSuggestion() && s.ReferenceReply != nil {
+			reply = s.ReferenceReply(r.Context(), text)
+		}
+		fromReferences := reply != ""
+		cfg, provider := resolvedCfg{Model: "core-document-references"}, "document-catalog"
+		if !fromReferences {
+			cfg, err = s.providerCfg(r.Context())
+			if err != nil {
+				writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
+				return
+			}
+			provider = s.Provider
 		}
 		// 先落用户消息（可见性优先：模型慢/失败也能看到自己发的），再补助手回复。
 		s.mu.Lock()
@@ -551,19 +562,22 @@ func (s *Service) Register(mux *http.ServeMux) {
 		s.save(sess)
 		userSeq := sess.Seq
 		s.mu.Unlock()
-		if provisional != "" {
+		if provisional != "" && !fromReferences {
 			go s.genTitle(sess.ID, cfg, text, provisional) // 起名不阻塞回复（失败=兜底名）
 		}
 
-		knowledge := mode.prompt()
-		if suggestion {
-			knowledge = "仅根据用户提供的文档内容给出修改建议。"
+		var llmErr error
+		if !fromReferences {
+			knowledge := mode.prompt()
+			if suggestion {
+				knowledge = "仅根据用户提供的文档内容给出修改建议。"
+			}
+			knowledge += "\n\n" + s.sessionRules(r.Context(), sess.Scope).prompt
+			if sess.Knowledge != nil {
+				knowledge += "\n\n" + sess.Knowledge.Text
+			}
+			reply, llmErr = s.chatWith(r.Context(), cfg, knowledge, text)
 		}
-		knowledge += "\n\n" + s.sessionRules(r.Context(), sess.Scope).prompt
-		if sess.Knowledge != nil {
-			knowledge += "\n\n" + sess.Knowledge.Text
-		}
-		reply, llmErr := s.chatWith(r.Context(), cfg, knowledge, text)
 		s.mu.Lock()
 		if llmErr != nil {
 			s.appendEvent(sess, "notice/error", map[string]any{"message": llmErr.Error()})
@@ -575,7 +589,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 		}
 		s.appendEvent(sess, "assistant/message", map[string]any{
 			"content": []map[string]any{{"type": "text", "text": reply}},
-			"model":   cfg.Model, "provider": s.Provider,
+			"model":   cfg.Model, "provider": provider,
 		})
 		s.appendEvent(sess, "turn/end", map[string]any{"turn": turn, "reason": "completed"})
 		s.save(sess)
