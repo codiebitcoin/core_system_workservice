@@ -467,14 +467,24 @@ func (h *TriggerHub) recordLocked(e eventbus.Event) (TriggerRecord, bool) {
 	landed := false
 	routed := map[string]bool{}
 	for _, dd := range all {
-		if dd.Exec.Executor != ExecWorkflow || routed[dd.Exec.Target] {
+		if dd.Exec.Executor != ExecWorkflow || h.runs == nil || !h.wired[ExecWorkflow] {
 			continue
 		}
-		if h.runs != nil && h.wired[ExecWorkflow] {
-			h.runs.StartRun(rec, dd.Exec)
-			routed[dd.Exec.Target] = true
-			landed = true
+		target := dd.Exec.Target
+		if sink, ok := h.runs.(interface{ workflowTarget(string) string }); ok {
+			if resolved := sink.workflowTarget(dd.Route); resolved != "" {
+				target = resolved
+			}
 		}
+		if routed[target] {
+			continue
+		}
+		dispatch := rec
+		dispatch.Route, dispatch.CC, dispatch.For, dispatch.Owner = dd.Route, dd.CC, dd.For, dd.Owner
+		dispatch.Exec, dispatch.CCExec = dd.Exec, dd.CCExec
+		h.runs.StartRun(dispatch, dd.Exec)
+		routed[target] = true
+		landed = true
 	}
 	// 事件驱动推进源首段（v0.29——巡检拍与推进拍合一，workflow.md 规则 15 v0.29 段）：引擎
 	// 内部源事件落 run 的同拍对该拍现势 run 全量执行一次单步推进（与定时拍同一查表落点——

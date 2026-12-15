@@ -15,6 +15,7 @@ package workflow
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -163,8 +164,9 @@ type PlanSessionView struct {
 // 2026-11-27 service session 裁决再扩 Nodes 节点投影——新载荷键=代际判别器）。
 type SpecView struct {
 	Scope        string
-	Phases       []string         // 声明相位序列投影（spec.phases 原样顺序保留；空=未声明）
-	Transitions  []TransitionRow  // 声明迁移表投影（spec.transitions 原样顺序保留；空=未声明）
+	Phases       []string        // 声明相位序列投影（spec.phases 原样顺序保留；空=未声明）
+	Transitions  []TransitionRow // 声明迁移表投影（spec.transitions 原样顺序保留；空=未声明）
+	entryPoints  []entryPoint
 	ApprovalMode string           // 审批策略投影（spec.approval.mode=auto|agent 时闸锚自动通过；空=human 缺省）
 	Approval     ApprovalPolicy   // 审批策略全投影（autoCriteria/maxRiskLevel/approvalDiff——自审批真判消费）
 	BugDocPolicy string           // 临时 BugDoc 收尾策略投影（invalidate|delete|keep）
@@ -180,6 +182,30 @@ type SpecView struct {
 	OnFailed     OnFailedView     // spec.onFailed（backoff/maxAttempts/escalate）
 	OnEscalate   OnEscalateView   // spec.onEscalate（pause|finish-tick|continue）
 	Rollback     RollbackView     // spec.rollback（workflow 级四类回滚细则；节点级优先）
+}
+
+type entryPoint struct {
+	phase    string
+	events   []string
+	docTypes []string
+}
+
+// documentEntry selects the first matching declared entry when the event has a document filter.
+func (v SpecView) documentEntry(rec TriggerRecord) (phase string, filtered bool) {
+	kind, _, valid := strings.Cut(rec.Involved, "/")
+	for _, entry := range v.entryPoints {
+		if !slices.Contains(entry.events, rec.Type) {
+			continue
+		}
+		filtered = filtered || len(entry.docTypes) != 0
+		if phase == "" && (len(entry.docTypes) == 0 || (valid && slices.Contains(entry.docTypes, kind))) {
+			phase = entry.phase
+		}
+	}
+	if !filtered {
+		return "", false
+	}
+	return phase, true
 }
 
 // SpecResolver 对象 spec 解析面（对象声明表解析 v0.27 首段+相位投影 v0.28，workflows
@@ -206,10 +232,11 @@ type docsSpecDecl struct {
 	Spec struct {
 		Phases      []yaml.Node `yaml:"phases"`
 		EntryPoints []struct {
-			Node    string   `yaml:"node"`
-			Phase   string   `yaml:"phase"`
-			Enabled *bool    `yaml:"enabled"`
-			Events  []string `yaml:"events"`
+			Node     string   `yaml:"node"`
+			Phase    string   `yaml:"phase"`
+			Enabled  *bool    `yaml:"enabled"`
+			Events   []string `yaml:"events"`
+			DocTypes []string `yaml:"docTypes"`
 		} `yaml:"entryPoints"`
 		Transitions []struct {
 			From string `yaml:"from"`
@@ -477,11 +504,7 @@ func (d DocsSpecs) ResolveSpec(name string) SpecView {
 		view.PlanSession = &PlanSessionView{Enabled: enabled, Agent: strings.TrimSpace(ps.Agent), Outputs: ps.Outputs}
 	}
 	nodeToPhase := map[string]string{}
-	type entryBinding struct {
-		phase  string
-		events []string
-	}
-	var entryBindings []entryBinding
+	var entryBindings []entryPoint
 	for i := range doc.Spec.Phases {
 		nv, ok := parsePhaseNode(doc.Spec.Phases[i])
 		if !ok {
@@ -493,7 +516,7 @@ func (d DocsSpecs) ResolveSpec(name string) SpecView {
 		}
 		view.Nodes = append(view.Nodes, nv)
 		if len(nv.EntryEvents) > 0 {
-			entryBindings = append(entryBindings, entryBinding{phase: nv.Phase, events: nv.EntryEvents})
+			entryBindings = append(entryBindings, entryPoint{phase: nv.Phase, events: nv.EntryEvents})
 		}
 	}
 	for _, ep := range doc.Spec.EntryPoints {
@@ -503,9 +526,14 @@ func (d DocsSpecs) ResolveSpec(name string) SpecView {
 		target := ep.Phase
 		if target == "" && ep.Node != "" {
 			target = nodeToPhase[ep.Node]
+			if target == "" && slices.Contains(view.Phases, ep.Node) {
+				target = ep.Node
+			}
 		}
 		if target != "" && len(ep.Events) > 0 {
-			entryBindings = append(entryBindings, entryBinding{phase: target, events: ep.Events})
+			entry := entryPoint{phase: target, events: ep.Events, docTypes: ep.DocTypes}
+			entryBindings = append(entryBindings, entry)
+			view.entryPoints = append(view.entryPoints, entry)
 		}
 	}
 	if rows := doc.Spec.Transitions; len(rows) > 0 {

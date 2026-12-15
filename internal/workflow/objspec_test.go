@@ -8,6 +8,52 @@ import (
 	"time"
 )
 
+func TestWorkflowDocumentEntryFiltersAdmissionAndSelectsPhase(t *testing.T) {
+	const raw = `apiVersion: core/v1
+kind: Workflow
+metadata: {name: document-review, scope: global}
+spec:
+  phases:
+    - {name: start, phase: Idle, unit: gate}
+    - {name: plan, phase: Planning, unit: gate, entryEvents: [DocApplied]}
+    - {name: report, phase: Reporting, unit: gate}
+  entryPoints:
+    - {node: plan, events: [DocApplied], docTypes: [WorkflowDesign]}
+    - {node: report, events: [DocApplied], docTypes: [VerifyDoc]}
+  transitions:
+    - {from: Idle, on: advance, to: Planning}
+`
+	resolver := DocsSpecs{Lookup: func(string) ([]byte, bool) { return []byte(raw), true }}
+	runs := NewRunLog(&RunOptions{Specs: resolver})
+	binding := ExecutorBinding{Executor: ExecWorkflow, Target: "document-review"}
+	for _, tc := range []struct {
+		involved, phase string
+	}{
+		{"Provider/global/sample", ""},
+		{"WorkflowDesign/global/sample", "Planning"},
+		{"VerifyDoc/global/sample", "Reporting"},
+	} {
+		out := runs.StartRunOutcome(TriggerRecord{Type: "DocApplied", Involved: tc.involved, Route: "workflows/document-review"}, binding)
+		if tc.phase == "" {
+			if out.Accepted || out.Reason != StartReasonEntryFiltered {
+				t.Fatalf("entry should filter %s before creating a run: %+v", tc.involved, out)
+			}
+			continue
+		}
+		if !out.Accepted {
+			t.Fatalf("entry did not admit %s: %+v", tc.involved, out)
+		}
+		state := runs.State()
+		run := state.Runs[len(state.Runs)-1]
+		if len(run.History) == 0 || run.History[0].On != "entry:DocApplied" || run.History[0].To != tc.phase {
+			t.Fatalf("entry phase for %s should be %s: %+v", tc.involved, tc.phase, run.History)
+		}
+	}
+	if state := runs.State(); state.EntryFiltered != 1 || len(state.Runs) != 2 {
+		t.Fatalf("unexpected entry counters: runs=%d filtered=%d", len(state.Runs), state.EntryFiltered)
+	}
+}
+
 const objSpecDoc = `apiVersion: core/v1
 kind: Workflow
 metadata: {name: obj-probe-wf, scope: global}

@@ -329,6 +329,7 @@ type RunState struct {
 	Braked           int64 // 累计冷却门拦阻触发数（v0.32 刹车首段——新载荷键=代际判别器）
 	Capped           int64 // 累计推进拍上限拦阻 run·步数（v0.32 刹车首段——新载荷键=代际判别器）
 	Disabled         int64 // 累计 enabled=false 锚拦阻触发数（v0.58b enabled honoring——新载荷键=代际判别器）
+	EntryFiltered    int64 // Events excluded by a workflow's configured entry document types.
 	Gated            int64 // 累计 Verify 硬 gate 卡 Verify 拦阻 run·步数（G-09/G-12——新载荷键=代际判别器）
 	SelfApproved     int64 // 累计自审批判决消费数（2026-11-28 #4——新载荷键=代际判别器）
 	ApprovalTimedOut int64 // 累计审批挂起超时终态数（issue #26——新载荷键=代际判别器）
@@ -391,6 +392,7 @@ const (
 	// StartReasonDisabledManual enabled=false 锚的**人工显式放行**词形（#473 裁定：manual=显式
 	// 主体意图不门拦；受理成功但 Reason 带本词形——人工触发口面响应体据此注明停用态放行）。
 	StartReasonDisabledManual = "disabled-rule-manual"
+	StartReasonEntryFiltered  = "entry-doc-type-mismatch"
 	StartReasonDedup          = "dedup-group"    // 同 dedupKey 批事件窗口去重
 	StartReasonBatchJoin      = "batch-join"     // 命中在途父 run（#227）
 	StartReasonTimerSkip      = "timer-skip"     // timer 拍撞在途孵化批（#263）
@@ -681,10 +683,11 @@ type RunLog struct {
 	ring                   []RunRecord
 	started                int64
 	dropped                int64
-	advances               int64                               // 累计异步推进 run·步数（v0.26 异步推进入口 Advance 累加；advance.go）
-	braked                 int64                               // 累计冷却门拦阻触发数（v0.32 刹车首段——新载荷键=代际判别器）
-	capped                 int64                               // 累计推进拍上限拦阻 run·步数（v0.32 刹车首段——新载荷键=代际判别器）
-	disabled               int64                               // 累计 enabled=false 锚拦阻触发数（v0.58b enabled honoring——新载荷键=代际判别器）
+	advances               int64 // 累计异步推进 run·步数（v0.26 异步推进入口 Advance 累加；advance.go）
+	braked                 int64 // 累计冷却门拦阻触发数（v0.32 刹车首段——新载荷键=代际判别器）
+	capped                 int64 // 累计推进拍上限拦阻 run·步数（v0.32 刹车首段——新载荷键=代际判别器）
+	disabled               int64 // 累计 enabled=false 锚拦阻触发数（v0.58b enabled honoring——新载荷键=代际判别器）
+	entryFiltered          int64
 	gated                  int64                               // 累计 Verify 硬 gate 卡 Verify 拦阻 run·步数（G-09/G-12——新载荷键=代际判别器）
 	selfApproved           int64                               // 累计自审批判决消费数（2026-11-28 #4——新载荷键=代际判别器）
 	approvalTimedOut       int64                               // 累计审批挂起超时终态数（issue #26——Advance 超时闸累加）
@@ -823,10 +826,8 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 	// core-workflow 指向 core-system-developer-loop（runtime.workflows.default 同词），按目标名
 	// 重新解析——entry:DocApplied 入口边与 enabled 判定锚均落到 developer-loop 本体。判定在锁外
 	// （别名闭包读 scheme 不持 r.mu），缺席/自映射=既有行为面零翻转。
-	if r.opts.RouteAlias != nil && wf != "" {
-		if target, ok := r.opts.RouteAlias(wf); ok && target != "" && target != wf {
-			wf, source, phases, trans = resolveRunAnchor("workflows/" + target)
-		}
+	if route := r.resolveStartRoute(rec.Route); route != rec.Route {
+		wf, source, phases, trans = resolveRunAnchor(route)
 	}
 	// 对象 spec 解析接线（v0.27 表投影首段+v0.28 相位投影，workflows 规则 16）：object
 	// 源且装配层注入了解析面 → 对象自声明 spec 一次解析两面投影（相位序列+声明表，声明→
@@ -839,6 +840,7 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 	var approvalPolicy ApprovalPolicy
 	var nodes []NodeView
 	var workflowScope string
+	var entryPhase string
 	agent := "" // #16 执行 agent 锚（对象 spec 解析；空=未声明——诚实缺席）
 	// #39/#42 + H1/H2/H3 四声明面：builtin 源零值（零翻转）；object 源随 spec 一次解析随行。
 	var verification VerificationView
@@ -855,6 +857,16 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 			if len(view.Phases) > 0 {
 				phases = view.Phases
 			}
+		}
+		if phase, filtered := view.documentEntry(rec); filtered {
+			if phase == "" || !containsPhase(phases, phase) {
+				r.mu.Lock()
+				r.entryFiltered++
+				r.mu.Unlock()
+				out.Reason = StartReasonEntryFiltered
+				return
+			}
+			entryPhase = phase
 		}
 		// 节点投影随 run 快照（2026-11-27 service session 裁决——service 落点判定纯内存，
 		// 运行期零文件 IO）。口径与 approvalMode 同款：docs 对象命中即投影（builtin 遮蔽下
@@ -1027,7 +1039,11 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 		// 多节点入口切入（2026-11-27 解释器多入口：如用户对话修改文档或临时 BugDoc 触发 DocApplied，
 		// 声明表含 on="entry:DocApplied" → 直接切入 Planning / doc-apply 节点，再顺沿 advance 进入 Executing）。
 		if rec.Type != "" {
-			if entryTo, ok := stepByTable(trans, phase, "entry:"+rec.Type); ok {
+			entryTo, ok := entryPhase, entryPhase != ""
+			if !ok {
+				entryTo, ok = stepByTable(trans, phase, "entry:"+rec.Type)
+			}
+			if ok {
 				hist = append(hist, HistoryRow{From: phase, To: entryTo, On: "entry:" + rec.Type, At: stampNano(rec.ReceivedAt)})
 				phase, status = entryTo, RunRunning
 			}
@@ -1680,7 +1696,7 @@ func (r *RunLog) stateLocked() RunState {
 	copy(runs, r.ring)
 	drops := make([]BatchDedupDrop, len(r.batchDrops))
 	copy(drops, r.batchDrops)
-	return RunState{Started: r.started, Dropped: r.dropped, Advances: r.advances, Braked: r.braked, Capped: r.capped, Disabled: r.disabled, Gated: r.gated, SelfApproved: r.selfApproved, ApprovalTimedOut: r.approvalTimedOut, ServiceTimedOut: r.serviceTimedOut, ServiceProbeRetried: r.serviceProbeRetried, ServiceProbeTimedOut: r.serviceProbeTimedOut, InnerRetried: r.innerRetried, InnerTimedOut: r.innerTimedOut, SuspendedStallTimedOut: r.suspendedStallTimedOut, FanoutZeroJoinTimedOut: r.fanoutZeroJoinTimedOut, SignalMissed: r.signalMissed, BatchJoined: r.batchJoined, BatchDeduped: r.batchDeduped, BatchDedups: drops, TimerSkipped: r.timerSkipped, CircuitBroken: r.circuitBroken, Runs: runs}
+	return RunState{Started: r.started, Dropped: r.dropped, Advances: r.advances, Braked: r.braked, Capped: r.capped, Disabled: r.disabled, EntryFiltered: r.entryFiltered, Gated: r.gated, SelfApproved: r.selfApproved, ApprovalTimedOut: r.approvalTimedOut, ServiceTimedOut: r.serviceTimedOut, ServiceProbeRetried: r.serviceProbeRetried, ServiceProbeTimedOut: r.serviceProbeTimedOut, InnerRetried: r.innerRetried, InnerTimedOut: r.innerTimedOut, SuspendedStallTimedOut: r.suspendedStallTimedOut, FanoutZeroJoinTimedOut: r.fanoutZeroJoinTimedOut, SignalMissed: r.signalMissed, BatchJoined: r.batchJoined, BatchDeduped: r.batchDeduped, BatchDedups: drops, TimerSkipped: r.timerSkipped, CircuitBroken: r.circuitBroken, Runs: runs}
 }
 
 // stepByTable 迁移判定（v0.25 显式迁移表首段，workflows 规则 14——纯查表）：声明表内命中
@@ -1710,19 +1726,40 @@ func RunAnchor(routeTarget string) (wf, source string) {
 // 口径见包注释；直接引用按 builtin 注册表解析，未命中=平台对象引用（SpecObject，锚保留、
 // 相位/表皆零投影——对象 spec 随文档面，投影由装配层注入的解析面承接，v0.27 表投影+v0.28
 // 相位投影）。
-func resolveRunAnchor(routeTarget string) (wf, source string, phases []string, trans []TransitionRow) {
+func runAnchorName(routeTarget string) string {
 	if name, ok := strings.CutPrefix(routeTarget, "workflows/"); ok && name != "" {
-		if IsBuiltin(name) {
-			spec := Builtin(name)
-			return spec.Name, SpecBuiltin, phaseNames(spec.Phases), transitionRows(spec.Transitions)
-		}
-		return name, SpecObject, nil, nil // 平台对象引用：锚可见，spec 随文档面
+		return name
 	}
 	if _, ok := strings.CutSuffix(routeTarget, "-workflow"); ok && routeTarget != "-workflow" {
-		spec := Builtin(ReconcileWorkflow) // 对账锚 → 对账循环锚 core-workflow（owner 维度在留痕）
+		return ReconcileWorkflow
+	}
+	return ""
+}
+
+func resolveRunAnchor(routeTarget string) (wf, source string, phases []string, trans []TransitionRow) {
+	name := runAnchorName(routeTarget)
+	if name == "" {
+		return "", "", nil, nil
+	}
+	if IsBuiltin(name) {
+		spec := Builtin(name)
 		return spec.Name, SpecBuiltin, phaseNames(spec.Phases), transitionRows(spec.Transitions)
 	}
-	return "", "", nil, nil // 防御性：非 workflow 家族原文原样可见（空锚）
+	return name, SpecObject, nil, nil
+}
+
+func (r *RunLog) resolveStartRoute(route string) string {
+	name := runAnchorName(route)
+	if r.opts.RouteAlias != nil && name != "" {
+		if alias, ok := r.opts.RouteAlias(name); ok && alias != "" && alias != name {
+			return "workflows/" + alias
+		}
+	}
+	return route
+}
+
+func (r *RunLog) workflowTarget(route string) string {
+	return runAnchorName(r.resolveStartRoute(route))
 }
 
 // phaseNames 相位序列投影为字符串切片（声明面 → 留痕面；顺序保留）。

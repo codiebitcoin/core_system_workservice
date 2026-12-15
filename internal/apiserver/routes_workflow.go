@@ -822,10 +822,11 @@ func runsPayloadWith(st workflow.RunState, triggerAt func(int64) (time.Time, boo
 	}
 	return map[string]any{
 		"count": len(items), "started": st.Started, "dropped": st.Dropped,
-		"advances":             st.Advances,             // v0.26 异步推进首段：累计推进 run·步计数（新载荷键=代际判别器）
-		"braked":               st.Braked,               // v0.32 刹车首段：累计冷却门拦阻触发数（新载荷键=代际判别器）
-		"capped":               st.Capped,               // v0.32 刹车首段：累计推进拍上限拦阻 run·步数（新载荷键=代际判别器）
-		"disabled":             st.Disabled,             // v0.58b enabled honoring：累计 enabled=false 锚拦阻触发数（新载荷键=代际判别器）
+		"advances":             st.Advances, // v0.26 异步推进首段：累计推进 run·步计数（新载荷键=代际判别器）
+		"braked":               st.Braked,   // v0.32 刹车首段：累计冷却门拦阻触发数（新载荷键=代际判别器）
+		"capped":               st.Capped,   // v0.32 刹车首段：累计推进拍上限拦阻 run·步数（新载荷键=代际判别器）
+		"disabled":             st.Disabled, // v0.58b enabled honoring：累计 enabled=false 锚拦阻触发数（新载荷键=代际判别器）
+		"entryFiltered":        st.EntryFiltered,
 		"selfApproved":         st.SelfApproved,         // 2026-11-28 #4：累计自审批真判消费数
 		"approvalTimedOut":     st.ApprovalTimedOut,     // issue #26：累计审批挂起超时终态数（TTL 回收闸）
 		"serviceTimedOut":      st.ServiceTimedOut,      // issue #79/#337：累计 service 挂起超时终态数（含探活提前终态）
