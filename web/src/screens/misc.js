@@ -996,6 +996,7 @@ function docsWorkflowsScreen(el, ctx) {
  * 纯函数无 DOM，供 node 单测直测。 */
 export function designDocActionsHtml(sel) {
   if (!sel || !sel.repo || !sel.path) return '';
+  if (sel.readOnly) return '<span class="small faint">' + esc(tr('随 cored 发布 · 只读')) + '</span>';
   /* #280：功能巡检落稿入口（异常/优化/失效分 scope 核对）。 */
   return '<button type="button" class="btn btn-primary sm" data-dd-chatfix title="' +
     esc(tr('打开三栏修改页：左原文件 / 中对话 / 右元信息与相关性')) + '">' + esc(tr('修改文档')) + '</button> ' +
@@ -1032,7 +1033,7 @@ async function hydrateDesignDoc(el, ctx, repo, path) {
   dd.cache.set(cacheKey, res);
   const actions = el.querySelector('[data-dd-actions]');
   if (actions) {
-    actions.innerHTML = designDocActionsHtml({ repo, path });
+    actions.innerHTML = designDocActionsHtml({ repo, path, readOnly: res.data?.readOnly });
     bindDesignDocChat(el, ctx, { repo, path });
   }
   const data = res.data && typeof res.data === 'object' ? res.data : {};

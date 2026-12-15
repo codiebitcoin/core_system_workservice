@@ -36,7 +36,7 @@ import { wfTabNames, wfTabsHtml, wfPagerHtml, wfPageSlice, wfRunsQuery, wfRunRow
 import { listScreen, deleteRunFlow } from './workflow-list-screen.js';
 import { wfFlowVerticalHtml } from './workflow-flow-vertical.js';
 import { bindManualRun, wfDesignDocsHtml, wfManualRunBtnHtml } from './workflow-actions.js';
-import { bindDesignFacet } from './design-facet.js';
+import { bindDesignFacet, designFacetCardHtml } from './design-facet.js';
 import { runConfigButton, runConfigEditorLink, openRunConfigPreview } from './run-config-preview.js';
 /* #387：编辑设计按钮（approvalGate 鉴权）+ YAML 展示面收口（唯一 scheme 声明只读块）单源。 */
 import {
@@ -190,7 +190,8 @@ function detailScreen(el, ctx, name) {
       wfSchemeDeclHtml(wf.rawYaml) + '</div></div>' +
       wfDesignDocsHtml(usedName, (wfdRes && wfdRes.ok && wfdRes.data && Array.isArray(wfdRes.data.objects)) ? wfdRes.data.objects : [], repoDocs) +
       /* #277 验收 1：workflow 详情页直显设计分面卡（设计文档正文内嵌，非仅 chip 链接）。 */
-      '<div data-wf-design-facet></div>' +
+      '<details class="wf-scheme-decl" data-wf-design-facet><summary>' + esc(tr('查看设计文档与字段模板')) +
+      '</summary>' + designFacetCardHtml('Workflow', usedName) + '</details>' +
       '<h2 class="sec-title">' + esc(tr('相位表')) + '</h2><div class="card"><div class="card-h"><span class="h-title">' + esc(tr('相位表')) + '</span></div><div class="card-b">' + wfPhaseTableHtml(wf) + '</div></div>' +
       '<h2 class="sec-title">' + esc(tr('流程步骤')) + '</h2><div class="card"><div class="card-h"><span class="h-title">' + esc(tr('流程步骤')) + '</span></div><div class="card-b">' + wfFlowVerticalHtml(wf) + '</div></div>' +
       '<h2 class="sec-title">' + esc(tr('执行用到的连接')) + '</h2><div class="card"><div class="card-h"><span class="h-title">' + esc(tr('执行用到的连接')) + '</span></div><div class="card-b">' + wfFlowNodesHtml(wf, execState) + '</div></div>' +
