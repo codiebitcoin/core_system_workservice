@@ -56,7 +56,11 @@ func (r *RunLog) ResumeSignal(rec TriggerRecord) {
 			r.dispatchSpawnReq(sp)
 		}
 		for _, g := range grantQ {
-			r.opts.Authorizations.Grant(g.wf, g.action, 0, "human") // rv 由实现侧现读（引擎不载 rv）
+			by := rec.Actor
+			if by == "" {
+				by = "human"
+			}
+			r.opts.Authorizations.Grant(g.wf, g.action, 0, by) // rv 由实现侧现读（引擎不载 rv）
 		}
 		r.notifyApprovalNeeded(needQ)
 		if !hit && missReason != "" {

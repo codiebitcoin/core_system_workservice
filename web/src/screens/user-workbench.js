@@ -3,6 +3,7 @@ import { t as tr } from '../core/i18n.js';
 import { objRoute, screenHead } from '../render/chips.js';
 import { dumpYaml } from '../render/md.js';
 import { applyAckBodyHtml, readApplyAckOf } from './objects-create-gate.js';
+import { renderUserHome } from './user-authorizations.js';
 
 const configPath = 'v1/user-system';
 const reference = (kind, name) => kind.toLowerCase() + '/global/' + name;
@@ -30,7 +31,7 @@ function button(label) {
 }
 
 function status(el, text) {
-  const node = el.querySelector('[data-user-status]') || el.parentElement?.querySelector('[data-user-status]');
+  const node = el.closest('.view-inner')?.querySelector('[data-user-status]');
   if (node) node.textContent = text || '';
 }
 
@@ -53,10 +54,10 @@ function formAction(el, selector, fn) {
   });
 }
 
-async function renderConfig(el, ctx, data) {
+async function renderConfig(el, ctx, data, embedded = false) {
   const p = data.portal || {};
-  el.innerHTML = '<section class="card" style="padding:16px">' +
-    (p.type ? '<p>' + esc(tr('当前登录方式')) + ' · ' + esc(p.type) + '</p>' : '') +
+  el.innerHTML = '<div class="user-access-config">' +
+    (!embedded && p.type ? '<p>' + esc(tr('当前登录方式')) + ' · ' + esc(p.type) + '</p>' : '') +
     (p.directory === 'feishu' ? '<p>' + esc(tr('已接入飞书通讯录')) + '</p>' : '') +
     (data.canConfigure ? '<form data-user-setup class="form-grid">' +
       '<label>' + esc(tr('初始化方式')) + '<select class="inp" name="action">' +
@@ -65,7 +66,7 @@ async function renderConfig(el, ctx, data) {
       '<label>' + esc(tr('类型')) + '<select class="inp" name="type"></select></label>' +
       '<div data-portal-fields></div>' + applyAckBodyHtml('Scheme') + button('保存配置') + '</form>' : '') +
     '<p><a class="lk" href="#/user/feishu">' + esc(tr('管理飞书通讯录')) + '</a></p>' +
-    '</section>';
+    '</div>';
   const form = el.querySelector('[data-user-setup]');
   if (!form) return;
   const action = form.elements.action;
@@ -112,7 +113,7 @@ async function renderConfig(el, ctx, data) {
     });
     if (result.ok) {
       await renderConfig(el, ctx, { ...data, portal: result.data.portal,
-        ldapAdminGroup: result.data.ldapAdminGroup, builtinRoot: result.data.builtinRoot || data.builtinRoot });
+        ldapAdminGroup: result.data.ldapAdminGroup, builtinRoot: result.data.builtinRoot || data.builtinRoot }, embedded);
       status(el.parentElement, tr('配置已保存'));
     }
     return result;
@@ -331,10 +332,9 @@ function renderCredentials(el, ctx, data) {
 
 export async function render(el, ctx) {
   const route = ctx.pattern || ctx.route || 'user';
+  if (route === 'user') return renderUserHome(el, ctx, renderConfig);
   const title = titles[route] || titles.user;
   el.innerHTML = '<div class="view-inner">' + screenHead(tr(title), '') +
-    (route === 'user' ? '<a class="lk" href="#/designdoc/core_design/concepts%2FScopeDevelopment.md">' +
-      esc(tr('Scope 开发指南')) + '</a>' : '') +
     '<p class="small" role="status" data-user-status></p><div data-user-content></div></div>';
   const panel = el.querySelector('[data-user-content]');
   const info = await ctx.api.request(configPath);
@@ -347,5 +347,4 @@ export async function render(el, ctx) {
   if (route === 'user/directory') await renderDirectory(panel, ctx, data.canConfigure, data.portal?.type === 'ldap');
   else if (route === 'user/credentials') renderCredentials(panel, ctx, data);
   else if (route === 'user/feishu') renderFeishu(panel, ctx);
-  else await renderConfig(panel, ctx, data);
 }

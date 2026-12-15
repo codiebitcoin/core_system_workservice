@@ -148,6 +148,23 @@ type System struct {
 // Snapshot 当前权威快照；未装载=nil（调用方按空授权面处理）。
 func (s *System) Snapshot() *Snapshot { return s.snap.Load() }
 
+// ResolvedRoles returns the roles a subject holds directly or through its groups.
+func (s *System) ResolvedRoles(sub Subject) []*Role {
+	snap := s.Snapshot()
+	if snap == nil {
+		return nil
+	}
+	var roles []*Role
+	seen := make(map[*Role]bool)
+	for _, ref := range append(append([]string{}, sub.Roles...), groupsRoles(snap, sub)...) {
+		if role, ok := lookupGlobalRef(snap.Roles, normalizeRef(ref)); ok && !seen[role] {
+			roles = append(roles, role)
+			seen[role] = true
+		}
+	}
+	return roles
+}
+
 // NewLoadedSystem 已装载系统构造点（#455）：装载=内置 admin seed 在册（LoadObjects 同语义）
 // ——测试/进程内装配用；零值 System 仍=空授权面 fail-closed（未装载窗全拒，宁拒不降级）。
 func NewLoadedSystem() *System {
