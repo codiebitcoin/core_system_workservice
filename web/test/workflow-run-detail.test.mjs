@@ -68,6 +68,14 @@ test('source includes the declared raw body or CLI command', () => {
   assert.equal(executionSourceText('spec:\n  implementation:\n    cli:\n      command: tool\n      args: ["a b"]\n'), '"tool" "a b"');
 });
 
+test('inspect retains the Event link and observation type when the event is missing from the timeline', () => {
+  const event = artifact('inspect', 'inspect:event', 'event', {
+    id: 'evt-fixture', type: 'DevOpsIncidentRequested', observationType: 'Error', reason: 'dependency-unavailable',
+  });
+  const html = workflowNodesHtml(run, { events: [], artifacts: [event] }, {}, new Map(), { events: () => [] }, '', '');
+  assert.match(html, /data-run-node="inspect"[\s\S]*DevOpsIncidentRequested · Error · dependency-unavailable[\s\S]*event\/evt-fixture/);
+});
+
 test('monitor excerpt is readable in both views and escaped as text', () => {
   const event = {
     eventId: 'evt-fixture', source: 'connector', type: 'DevOpsIncidentRequested', dedupKey: 'inner-devops:fixture',

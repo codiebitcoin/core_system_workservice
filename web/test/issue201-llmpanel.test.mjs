@@ -29,6 +29,15 @@ const SNAP = {
   model: 'magpie-medium', provider: 'openai-default',
 };
 
+test('Codex session shows the observed model and actual input', () => {
+  const [session] = normalizeLLMSnapshots([{
+    kind: 'connector-agent', user: '{"event":{"observationType":"Error"}}',
+    model: 'gpt-version', modelSource: 'codex-session', requestedModel: 'provider-alias', reasoningEffort: 'high',
+  }]);
+  assert.match(llmPanelHtml([session]), /执行模型 gpt-version · 请求模型 provider-alias · 推理级别 high/);
+  assert.match(ctxTabHtml(session), /实际会话输入[\s\S]*observationType/);
+});
+
 test('#201 缺席词形：零快照=显式「旧代 run 未留快照」注记，', () => {
   const html = llmPanelHtml([]);
   assert.match(html, /未留快照/, '缺席注记在场');

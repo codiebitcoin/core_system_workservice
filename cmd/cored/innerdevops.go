@@ -238,8 +238,18 @@ func innerDevOpsExecutionNote(event opslog.EventLog) string {
 	if json.Unmarshal(note["group"], &group) != nil {
 		return ""
 	}
-	if _, ok := group["evidence"]; !ok {
+	evidence, ok := group["evidence"]
+	if !ok {
 		return event.Note
+	}
+	var observation struct {
+		Type      string `json:"type,omitempty"`
+		Object    string `json:"object,omitempty"`
+		Container string `json:"container,omitempty"`
+		At        string `json:"at,omitempty"`
+	}
+	if json.Unmarshal(evidence, &observation) == nil && observation.Type != "" {
+		group["observation"], _ = json.Marshal(observation)
 	}
 	delete(group, "evidence")
 	note["group"], _ = json.Marshal(group)

@@ -10,7 +10,7 @@ import (
 func TestMonitorEvidenceStaysOutOfExecutionPayload(t *testing.T) {
 	event := opslog.EventLog{
 		Source: "connector", DedupKey: "inner-devops:test",
-		Note: `{"id":"test","group":{"fields":{"reason":"application-error"},"evidence":{"message":"fixture private log"}}}`,
+		Note: `{"id":"test","group":{"fields":{"reason":"application-error"},"evidence":{"type":"Error","object":"api-pod","container":"api","message":"fixture private log"}}}`,
 	}
 	var note struct {
 		ID    string                     `json:"id"`
@@ -21,6 +21,12 @@ func TestMonitorEvidenceStaysOutOfExecutionPayload(t *testing.T) {
 	}
 	if note.ID != "test" || note.Group["fields"] == nil || note.Group["evidence"] != nil {
 		t.Fatalf("unexpected workflow trigger context: %+v", note)
+	}
+	var observation map[string]string
+	if err := json.Unmarshal(note.Group["observation"], &observation); err != nil ||
+		observation["type"] != "Error" || observation["object"] != "api-pod" ||
+		observation["container"] != "api" || observation["message"] != "" {
+		t.Fatalf("invalid observation metadata: %+v, error: %v", observation, err)
 	}
 	event.DedupKey = "another-connector"
 	if innerDevOpsExecutionNote(event) != event.Note {

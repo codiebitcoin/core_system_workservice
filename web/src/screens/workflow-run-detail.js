@@ -208,7 +208,11 @@ function renderArtifact(a, key) {
   }
   if (a.kind === 'NodeResult') {
     const data = readJSON(a.summary);
-    if (a.role === 'event') return '';
+    if (a.role === 'event' && data?.id) {
+      return details([data.type || tr('事件'), data.observationType, data.reason].filter(Boolean).join(' · '),
+        chipGo(tr('打开事件详情'), 'event/' + encodeURIComponent(data.id), 'mute') +
+        rawText(JSON.stringify(data, null, 2)), key, 'run-output');
+    }
     const label = data && typeof data.verified === 'boolean' ? tr('验收回执') : tr(roleLabels[a.role] || a.role || '节点输出');
     const brief = data?.verified === true ? tr('验收通过')
       : data?.verified === false ? tr('验收未通过') : '';
@@ -328,6 +332,7 @@ export function workflowNodesHtml(run, trace, definition, children, store, contr
     const receipts = new Map();
     const oldSessions = arts.filter((a) => a.kind === 'AgentSession').map((a) => a.name);
     const nodeOutputs = arts.filter((a) => {
+      if (a.kind === 'NodeResult' && a.role === 'event' && triggerEvent) return false;
       const receipt = a.kind === 'AgentSessionReceipt' ? readJSON(a.summary) : resultOf(a);
       if (!receipt?.sessionId) return a.kind !== 'AgentSession';
       if (a.kind === 'AgentSessionReceipt' || !receipts.has(receipt.sessionId)) receipts.set(receipt.sessionId, receipt);

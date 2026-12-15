@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -18,6 +19,28 @@ type connectorAgentRuntime struct {
 	repo   repository.Repository
 	ops    *opsRunBridge
 	events *eventpub.Publisher
+}
+
+var codexRuntimeModelLabel = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$`)
+
+type connectorAgentReceipt struct {
+	SessionID       string `json:"sessionId"`
+	Status          string `json:"status"`
+	Decision        string `json:"decision"`
+	Summary         string `json:"summary"`
+	Model           string `json:"model"`
+	ReasoningEffort string `json:"reasoningEffort"`
+}
+
+func (r connectorAgentReceipt) applyRuntimeModel(snapshot *workflow.LLMSnapshot) {
+	if r.SessionID == "" || !codexRuntimeModelLabel.MatchString(r.Model) || workflow.RedactSecrets(r.Model) != r.Model {
+		return
+	}
+	snapshot.Model = r.Model
+	snapshot.ModelSource = "codex-session"
+	if codexRuntimeModelLabel.MatchString(r.ReasoningEffort) && workflow.RedactSecrets(r.ReasoningEffort) == r.ReasoningEffort {
+		snapshot.ReasoningEffort = r.ReasoningEffort
+	}
 }
 
 func (b *agentCLIBridge) spawnConnectorAgent(run workflow.RunRecord, node workflow.NodeView, req workflow.AgentCLISpawnRecord) {
@@ -131,9 +154,18 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 	}
 	snapshot := workflow.NewLLMSnapshot(node.Name, node.Phase, node.Op, "connector-agent", node.Prompt, string(raw),
 		model, provider.ref, nil, []string{node.AgentRef, "ConnectorOps/global/" + node.Connector})
+	if model != "" {
+		snapshot.ModelSource = "configured"
+		snapshot.RequestedModel = model
+	}
 	reply, err := invokeConnectorRuntime(ctx, r.repo, r.ops.secrets, config, node.Op, params, privateConfig)
+	var result connectorAgentReceipt
+	validReceipt := err == nil && len(reply) <= 16<<10 && json.Unmarshal(reply, &result) == nil && result.SessionID != ""
 	if r.ops.runs != nil {
 		if err == nil {
+			if validReceipt {
+				result.applyRuntimeModel(&snapshot)
+			}
 			r.ops.runs.AttachLLMSnapshot(run.Run, snapshot.WithResponse(string(reply)))
 		} else {
 			r.ops.runs.AttachLLMSnapshot(run.Run, snapshot.WithResponseAbsent("connector-call-failed"))
@@ -147,13 +179,7 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 			return "", "", err
 		}
 	}
-	var result struct {
-		SessionID string `json:"sessionId"`
-		Status    string `json:"status"`
-		Decision  string `json:"decision"`
-		Summary   string `json:"summary"`
-	}
-	if len(reply) > 16<<10 || json.Unmarshal(reply, &result) != nil || result.SessionID == "" {
+	if !validReceipt {
 		return "", "", fmt.Errorf("Codex ConnectorOps 缺少完成会话锚")
 	}
 	// Archive a session receipt independently of the node's downstream output contract.

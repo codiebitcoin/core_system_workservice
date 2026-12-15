@@ -3,6 +3,7 @@ import { t as tr } from '../core/i18n.js';
 import { docRoute, chipGo } from '../render/chips.js';
 import { dumpYaml, loadYaml, renderMarkdown } from '../render/md.js';
 import { htmlModal } from './modal.js';
+import { llmModelSummary } from './llmpanel.js';
 
 export function runConfigButton(label, anchor) {
   return '<button class="btn btn-chip sm" type="button" data-run-config="' +
@@ -62,7 +63,7 @@ export async function openRunConfigPreview(ctx, trigger, run) {
     ? chipGo(provider.name, docRoute('Provider', 'global', provider.name), 'mute') +
       (provider.model ? ' <code>' + esc(provider.model) + '</code>' : ' · ' + esc(tr('使用 Codex CLI 默认模型'))) : '';
   const modelHTML = model || current ? '<h3>' + esc(tr('LLM 配置')) + '</h3>' +
-    (model ? '<p>' + esc(tr('本次运行')) + ' · ' + esc([model.provider, model.model].filter(Boolean).join(' · ')) + '</p>' : '') +
+    (model ? '<p>' + esc(tr('本次运行')) + ' · ' + esc(llmModelSummary(model)) + '</p>' : '') +
     (current ? '<p>' + esc(tr('当前 Provider 默认值')) + ' · ' + current + '</p>' : '') : '';
   const monitoring = monitor?.data?.monitorScheme;
   const schemeHTML = modelHTML +
