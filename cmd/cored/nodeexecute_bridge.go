@@ -4,7 +4,7 @@
 // run 落 unit=nodeExecute 节点 → 引擎挂起 → 本桥 RunNode 按 node.NodeExecute 取三型声明 →
 // nodeexecute.Runner.Run（builtin/generated/script）→ 成功=产物 sha 入 run 上下文账
 // （nodeExecute:<name>）+ NodeExecuteSignal 续行；失败=显式错误留挂起（缺口可见）。
-// 与 ConnectOpsRunner 零复用：不查 connectors 注册表、不走三通道、不验签。
+// 执行桥直接调用 NodeExecute Runner，内置动作的连接器依赖在注册时注入。
 package main
 
 import (
@@ -432,13 +432,14 @@ func decodeNodeExecuteOps(obj *repository.Object) (nodeexecute.NodeExecuteOps, e
 
 // builtinDeps 内置动作的装配依赖（文档库=报告落库/汇总读面；judge=VLM 判定面；State=引擎状态注入面；均可不挂）。
 type builtinDeps struct {
-	Repo    repository.Repository
-	Judge   pageaudit.Judger
-	State   pageaudit.ServerStateProvider // #327 引擎侧量化状态查询面（run 挂起因由/放行事件/待审批数/节点到达数）
-	Logf    func(string, ...any)
-	Chrome  string
-	Secrets connectors.SecretStore // secret: 引用解析（authSecret → Cookie / 网关 key）
-	Sch     *scheme.Scheme         // #270 B5：runtime.pageAudit.evidenceDir 现读（nil=env 兜底/空）
+	Repo             repository.Repository
+	Judge            pageaudit.Judger
+	State            pageaudit.ServerStateProvider // #327 引擎侧量化状态查询面（run 挂起因由/放行事件/待审批数/节点到达数）
+	Logf             func(string, ...any)
+	Chrome           string
+	Secrets          connectors.SecretStore // secret: 引用解析（authSecret → Cookie / 网关 key）
+	Sch              *scheme.Scheme         // #270 B5：runtime.pageAudit.evidenceDir 现读（nil=env 兜底/空）
+	WorkflowDecision connectors.OpsConnector
 }
 
 // registerBuiltinNodeExecutes 引擎内置动作（builtin 三型之一——无对外通道/授权协议；
@@ -466,7 +467,7 @@ func registerBuiltinNodeExecutes(runner *nodeexecute.Runner, deps builtinDeps) {
 		}
 		return judgeInnerDevOps(ctx, op, input)
 	})
-	runner.RegisterBuiltin(developerLoopJudge, "judge", judgeDeveloperLoop(deps.Repo))
+	runner.RegisterBuiltin(developerLoopJudge, "judge", judgeDeveloperLoop(deps.Repo, deps.WorkflowDecision))
 	runner.RegisterBuiltin("cored-bug-report", "judge", judgeSelfBug)
 	runner.RegisterBuiltin("cored-bug-report", "issue", reportSelfBug())
 	logf := deps.Logf

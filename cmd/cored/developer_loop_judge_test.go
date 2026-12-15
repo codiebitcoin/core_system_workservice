@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/friddle-self-recursive-agent/core_system_workservice/connectors/aliyunsystemone"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 )
 
@@ -17,7 +18,19 @@ func TestDeveloperLoopRoutesOnlyConfirmedActions(t *testing.T) {
     - {"key":"fix","title":"Fix event reading","action":"fix","reason":"Verified repair target","involved":"` + involved + `","repo":"` + target + `"}
 `)},
 	}}
-	judge := judgeDeveloperLoop(repo)
+	judge := judgeDeveloperLoop(repo, developerJudgeConnector{invoke: func(input []byte) ([]byte, error) {
+		var req aliyunsystemone.Request
+		if err := json.Unmarshal(input, &req); err != nil {
+			return nil, err
+		}
+		for choice := range req.Choices {
+			if choice != "close" {
+				return json.Marshal(aliyunsystemone.Verdict{Decision: choice, Confidence: 0.97, Model: "decision-model"})
+			}
+		}
+		t.Fatal("judge request is missing the locally verified action")
+		return nil, nil
+	}})
 
 	run := func(t *testing.T, trigger map[string]any, replayOf int64, repoName, want string) {
 		t.Helper()

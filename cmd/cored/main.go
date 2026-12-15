@@ -24,6 +24,7 @@ import (
 
 	_ "github.com/friddle-self-recursive-agent/connectops-gh/gh" // connectops-gh 注册（init 自注册——2026-11-28 opsrun.go 执行面消费）
 	"github.com/friddle-self-recursive-agent/core_system_workservice/connectors"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/connectors/aliyunsystemone"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/connectors/docsdocs"
 	feishuconn "github.com/friddle-self-recursive-agent/core_system_workservice/connectors/feishu"
 	_ "github.com/friddle-self-recursive-agent/core_system_workservice/connectors/jev" // connectops-jev 注册（2026-11-28 用户裁定判定域缺省词形——judge 经 connectops 到 jev）
@@ -364,6 +365,8 @@ func run() error {
 	feishuDriver := feishuconn.New(feishuconn.Config{})
 	feishuDriver.SetSecretStore(secStore)
 	connectors.RegisterOpsConnector(feishuDriver)
+	systemOne := aliyunsystemone.New(secStore, nil)
+	connectors.RegisterOpsConnector(systemOne)
 	// #255：connectops-magpie install 的容器 env 凭据引用（secret:magpie-*）在安装时解析；
 	// 秘密库缺席=install 显式报缺口，绝不把 "secret:..." 字面量注进容器。
 	magpie.SetSecretStore(secStore)
@@ -696,13 +699,14 @@ func run() error {
 		// （diffGen 复用同一 Provider 解析/密钥/重试通路，taskModelMapping["page-audit"] 选模型），
 		// 引擎状态注入面=auditState（#327 盲区 3——runs 后注入解环）。
 		registerBuiltinNodeExecutes(neRunner, builtinDeps{
-			Sch:     sch,
-			Repo:    repo,
-			Judge:   visionJudge{g: diffGen},
-			State:   auditState,
-			Logf:    func(f string, a ...any) { fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...) },
-			Chrome:  sch.RuntimeString("chrome", "bin"), // scheme 直配；缺席=off（探测面自报缺口，无兜底）
-			Secrets: secStore,
+			Sch:              sch,
+			Repo:             repo,
+			Judge:            visionJudge{g: diffGen},
+			State:            auditState,
+			Logf:             func(f string, a ...any) { fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...) },
+			Chrome:           sch.RuntimeString("chrome", "bin"), // scheme 直配；缺席=off（探测面自报缺口，无兜底）
+			Secrets:          secStore,
+			WorkflowDecision: systemOne,
 		})
 		// #446 系统运维域工具集声明化注册（selfupgrade/hostmetrics/timersched/patrol 的
 		// 只读探活/读数面收拢为一张 builtin 表——既有派发/触发面零翻转，见 nodeexecute_ops_tools.go）。
