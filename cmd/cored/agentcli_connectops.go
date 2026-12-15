@@ -107,6 +107,8 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 	inputs := map[string]any{"run": run.Run, "workflow": run.Workflow, "node": node.Name}
 	for _, key := range node.ContextFields {
 		switch key {
+		case "trigger":
+			inputs[key] = map[string]string{"id": run.EventID, "type": run.Type, "involved": run.Involved}
 		case "planItem":
 			inputs[key] = nodeExecutePlanItem(run, r.ops.memo)
 		case "diff", "result":
@@ -140,12 +142,13 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 		SessionID string `json:"sessionId"`
 		Status    string `json:"status"`
 		Decision  string `json:"decision"`
+		Summary   string `json:"summary"`
 	}
 	if json.Unmarshal(reply, &result) != nil || result.Status != "completed" || result.SessionID == "" {
 		return "", "", fmt.Errorf("Codex ConnectorOps 缺少完成会话锚")
 	}
 	if len(node.Outputs) > 0 {
-		output, err := json.Marshal(map[string]json.RawMessage{"result": reply})
+		output, err := connectorAgentOutputs(node.Outputs, reply, result.Summary, result.Decision)
 		if err != nil {
 			return "", "", fmt.Errorf("Agent 会话结果无法编码")
 		}
@@ -154,6 +157,30 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 		}
 	}
 	return result.SessionID, result.Decision, nil
+}
+
+func connectorAgentOutputs(outputs []string, receipt json.RawMessage, summary, decision string) ([]byte, error) {
+	result := map[string]json.RawMessage{"result": receipt}
+	var structured map[string]json.RawMessage
+	for _, key := range outputs {
+		if key != "planItem" && key != "diff" {
+			continue
+		}
+		if structured == nil {
+			value := strings.TrimSpace(summary)
+			if decision != "" {
+				value = strings.TrimSpace(strings.TrimSuffix(value, "[decision:"+decision+"]"))
+			}
+			if strings.HasPrefix(value, "```json\n") && strings.HasSuffix(value, "```") {
+				value = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(value, "```json\n"), "```"))
+			}
+			if err := json.Unmarshal([]byte(value), &structured); err != nil || structured == nil {
+				return nil, fmt.Errorf("Codex Agent 未按节点声明返回结构化结果")
+			}
+		}
+		result[key] = structured[key]
+	}
+	return json.Marshal(result)
 }
 
 type agentCLIProvider struct {

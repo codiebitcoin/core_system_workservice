@@ -95,6 +95,7 @@ type NodeExecuteOps struct {
 	Remote           *ExecutionMachine   `json:"remote,omitempty" yaml:"remote,omitempty"`
 	Container        *ExecutionContainer `json:"container,omitempty" yaml:"container,omitempty"`
 	RequiresCommands []string            `json:"requiresCommands,omitempty" yaml:"requiresCommands,omitempty"`
+	CredentialFiles  map[string]string   `json:"credentialFiles,omitempty" yaml:"credentialFiles,omitempty"`
 }
 
 type ExecutionMachine struct {
@@ -137,6 +138,16 @@ func (s *NodeExecuteOps) Validate() error {
 	}
 	if s.Container != nil && !validImageRef(s.Container.Image) {
 		add("container 缺有效镜像引用")
+	}
+	for name, ref := range s.CredentialFiles {
+		source, qualified := strings.CutPrefix(ref, "secret:")
+		if !credentialName.MatchString(name) || !qualified || strings.TrimSpace(source) == "" {
+			add("credentialFiles 需要有效文件名及 Secret 引用")
+			break
+		}
+	}
+	if len(s.CredentialFiles) != 0 && s.Implementation.Type != ImplScript && s.Implementation.Type != ImplCLI {
+		add("credentialFiles 需要 script 或 cli 声明")
 	}
 	if (s.Remote != nil || s.Container != nil) && s.Implementation.Type != ImplScript && s.Implementation.Type != ImplCLI &&
 		s.Implementation.Type != ImplBootstrap {

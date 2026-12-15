@@ -18,9 +18,10 @@ const WorkerOp = "nodeexecute-run"
 
 // WorkerRequest carries an operation of the declaration already loaded by the engine.
 type WorkerRequest struct {
-	Op       string          `json:"op"`
-	Input    json.RawMessage `json:"input"`
-	Deadline *time.Time      `json:"deadline,omitempty"`
+	Op               string            `json:"op"`
+	Input            json.RawMessage   `json:"input"`
+	Deadline         *time.Time        `json:"deadline,omitempty"`
+	CredentialValues map[string]string `json:"credentialValues,omitempty"`
 }
 
 var imageRef = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/:@-]*$`)
@@ -41,7 +42,12 @@ func RunOnWorker(ctx context.Context, spec NodeExecuteOps, req WorkerRequest) Re
 		return Result{Error: "worker 只接受已选定机器的 script 或 cli 声明"}
 	}
 	if spec.Container == nil {
-		return NewRunner("").RunDeclared(ctx, spec, req.Op, req.Input)
+		raw, cleanup, err := MaterializeCredentials(req.Input, spec.CredentialFiles, req.CredentialValues)
+		if err != nil {
+			return Result{Error: err.Error()}
+		}
+		defer cleanup()
+		return NewRunner("").RunDeclared(ctx, spec, req.Op, raw)
 	}
 	return runInImage(ctx, spec, req)
 }

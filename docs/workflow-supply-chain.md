@@ -96,6 +96,10 @@ spec:
 
 Codex 执行使用 Agent 的 `spec.remote.provider` 选择宿主，Agent 缺该声明时读取 `ConnectorOps.spec.remote.provider`。ConnectorOps 的 `spec.config.chrootImage` 指定在宿主启动的镜像。Agent、模型 Provider、代理 Provider 和 Secret 均从实例数据库读取。
 
+需要凭据文件的 Shell 或 CLI 声明填写 `NodeExecuteOps.spec.credentialFiles`，键为节点输入名称，值为 Secret 引用。执行器在当前执行环境创建仅执行账号可读的临时文件，把路径放入输入的 `credentialFiles`，执行后清理。远程通道从私有 stdin 信封传递凭据。
+
+Codex 节点声明 `outputs: [planItem, diff, result]` 时，可在最终消息中返回包含 `planItem` 和 `diff` 的 JSON 对象。节点需要返回判断时，在 JSON 后另起一行输出判断标记。引擎按声明归档结构化产物和会话回执，下游通过 `contextPassing.fields` 读取。
+
 ## 7. 节点前置要求
 
 执行节点可以通过 `prerequisiteRef` 引用数据库中的初始化声明。引擎在派发节点前读取声明和机器 Provider。探测与初始化发生在节点进入业务执行前，前置检查结果与 Agent 会话随原 run 归档。

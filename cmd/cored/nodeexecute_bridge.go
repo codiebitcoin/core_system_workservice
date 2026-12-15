@@ -211,10 +211,29 @@ func (b *nodeExecuteBridge) execute(ctx context.Context, node workflow.NodeView,
 		if spec.Implementation.Type == nodeexecute.ImplBootstrap {
 			return nodeexecute.Result{Error: "bootstrap 只能通过节点前置引用运行"}
 		}
-		if spec.Remote != nil || spec.Container != nil {
-			return b.executeOnWorker(ctx, node.Op, spec, raw)
+		if err := spec.Validate(); err != nil {
+			return nodeexecute.Result{Error: err.Error()}
 		}
-		return b.runner.RunDeclared(ctx, spec, node.Op, raw)
+		values := make(map[string]string, len(spec.CredentialFiles))
+		for name, ref := range spec.CredentialFiles {
+			if b.secrets == nil {
+				return nodeexecute.Result{Error: "NodeExecution 秘密库不可用"}
+			}
+			value, err := b.secrets.Resolve(ref)
+			if err != nil || value == "" {
+				return nodeexecute.Result{Error: fmt.Sprintf("NodeExecution 凭据 %s 不可用", name)}
+			}
+			values[name] = value
+		}
+		if spec.Remote != nil || spec.Container != nil {
+			return b.executeOnWorker(ctx, node.Op, spec, raw, values)
+		}
+		payload, cleanup, err := nodeexecute.MaterializeCredentials(raw, spec.CredentialFiles, values)
+		if err != nil {
+			return nodeexecute.Result{Error: err.Error()}
+		}
+		defer cleanup()
+		return b.runner.RunDeclared(ctx, spec, node.Op, payload)
 	}
 	if !strings.Contains(node.NodeExecute, "/") {
 		// Compiled capabilities can register their own built-in declarations.
@@ -223,11 +242,8 @@ func (b *nodeExecuteBridge) execute(ctx context.Context, node workflow.NodeView,
 	return nodeexecute.Result{Error: fmt.Sprintf("NodeExecuteOps %q 不在对象库", node.NodeExecute)}
 }
 
-func (b *nodeExecuteBridge) executeOnWorker(ctx context.Context, op string, spec nodeexecute.NodeExecuteOps, raw json.RawMessage) nodeexecute.Result {
-	if err := spec.Validate(); err != nil {
-		return nodeexecute.Result{Error: err.Error()}
-	}
-	request := nodeexecute.WorkerRequest{Op: op, Input: raw}
+func (b *nodeExecuteBridge) executeOnWorker(ctx context.Context, op string, spec nodeexecute.NodeExecuteOps, raw json.RawMessage, values map[string]string) nodeexecute.Result {
+	request := nodeexecute.WorkerRequest{Op: op, Input: raw, CredentialValues: values}
 	if deadline, ok := ctx.Deadline(); ok {
 		request.Deadline = &deadline
 	}

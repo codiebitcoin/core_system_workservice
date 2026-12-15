@@ -473,6 +473,7 @@ spec:
         remote: "?{provider: string, worker: ?string}"
         container: "?{image: string}"
         requiresCommands: "?[]string"
+        credentialFiles: "?map"                                    # 本次执行中从 Secret 恢复文件，路径注入节点输入
         implementation: "!{type: builtin|generated|script|cli|bootstrap, script: ?{runtime: ?string, entry: ?string, sandbox: ?worktree|tmpdir|host, body: ?string}, cli: ?{command: !string, args: ?[]string}, generated: ?{specRef: ?string, runtime: ?string, command: ?string, args: ?[]string, body: ?string}, bootstrap: ?{checks: []{name: string, command: ?string, image: ?string, install: ?string}, initializer: {agentRef: ref, connector: string, prompt: string}}}"
         ops: "?[]string"                                          # 该对象声明的动作集（空=不限）
     - kind: RenderAdapter             # 产物消费面 adapter 层（issue #394：renderer registry 声明面——console /v1/render/* 按 capability 分发，新增产物类型=注册一个 adapter，前端零散点改动）
