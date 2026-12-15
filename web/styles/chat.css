@@ -982,3 +982,7 @@
 }
 .cc-app .chat-file-preview iframe { width: 100%; height: 56vh; border: 1px solid var(--border); }
 .cc-app .chat-file-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.cc-app .chat-mode-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+.cc-app .chat-mode-tabs [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.cc-app .chat-mode-detail h3 { margin: 14px 0 6px; font-size: var(--fs-body); }

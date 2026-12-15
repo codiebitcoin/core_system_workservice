@@ -73,11 +73,24 @@ func canWriteChatSecrets(d *deps, r *http.Request, run workflow.RunRecord) bool 
 }
 
 func registerSessionChatModeRoutes(d *deps, mux *http.ServeMux) {
+	mux.HandleFunc("GET /v1/chat/modes/design", func(w http.ResponseWriter, r *http.Request) {
+		route, err := d.o.chat.ResolveMode(r.Context(), "", "")
+		if err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
+			return
+		}
+		writeChatModeDesign(w, r, d, route)
+	})
+
 	mux.HandleFunc("GET /v1/sessions/{sessionId}/chat-mode", func(w http.ResponseWriter, r *http.Request) {
 		sessionID := r.PathValue("sessionId")
 		route, err := resolveSessionChatMode(d, r, sessionID, "")
 		if err != nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
+			return
+		}
+		if r.URL.Query().Get("view") == "design" {
+			writeChatModeDesign(w, r, d, route)
 			return
 		}
 		var choices []pendingChatSecret

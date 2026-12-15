@@ -24,6 +24,7 @@ const (
 
 type Mode struct {
 	Name         string          `json:"name" yaml:"mode"`
+	Title        string          `json:"title,omitempty" yaml:"title"`
 	Enabled      bool            `json:"enabled" yaml:"enable"`
 	Capabilities map[string]bool `json:"capabilities" yaml:"capabilities"`
 	Level        string          `json:"level,omitempty" yaml:"-"`
@@ -135,6 +136,9 @@ func (a ModeAdapter) Resolve(ctx context.Context, scope string) (ModeRoute, erro
 					base.Capabilities[capability] = enabled
 				}
 				base.Enabled = spec.Enabled
+				if spec.Title != "" {
+					base.Title = spec.Title
+				}
 				route.Modes[i] = base
 				if route.Fixed == spec.Name {
 					route.Fixed = ""

@@ -21,6 +21,7 @@ import {
 export { sessBacklinksHtml } from './chat-links.js';
 import { mountRefs, refTarget } from './chat-refs.js';
 import { toast } from './modal.js';
+import { chatModeDesignButtonHtml, openChatModeDesign } from './chat-mode-design.js';
 import { copyLinkBtn } from '../core/trace.js';
 import { faces, CHAT, LAST, isBuiltinSession } from './chat-state.js';
 import { hasHostFaces } from '../core/core-faces.js';
@@ -285,7 +286,7 @@ function composerHtmlInner(can, running) {
     esc(tr('输入消息，或询问文档和流程…')) + '"></textarea>' +
     fileComposerHtml({ actions: false }) +
     '<div class="chat-comp-actions"><div class="chat-target-bar" data-cc-target-bar></div>' +
-    '<span class="chat-foot">' + esc(tr('Enter 发送 · Shift+Enter 换行')) + '</span>' +
+    chatModeDesignButtonHtml() + '<span class="chat-foot">' + esc(tr('Enter 发送 · Shift+Enter 换行')) + '</span>' +
     '<button type="button" class="chat-send" data-cc-send data-ready="' + (can ? '1' : '0') + '" data-mode="' + mode + '"' +
     ((can && running) ? '' : ' disabled') +
     ' title="' + esc(title) + '">' +
@@ -621,6 +622,10 @@ function dialogScreen(el, ctx) {
     }
   });
 
+  const modeDesign = el.querySelector('[data-cc-mode-design]');
+  modeDesign?.addEventListener('click', () => void openChatModeDesign(ctx, modeDesign, {
+    sessionId: CHAT.sessionId, initialMode: CHAT.state?.modeDecision?.mode,
+  }));
   const sendBtn = el.querySelector('[data-cc-send]');
   const textTa = el.querySelector('[data-cc-text]');
   mountFileComposer(el, textTa, {

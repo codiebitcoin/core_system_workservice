@@ -2,6 +2,7 @@ package apiserver
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionchat"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/setup"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/secretstore"
 )
@@ -76,7 +78,7 @@ func (f hostModeFixture) List(_ context.Context, kind, scope string) ([]*reposit
 	if kind != "ChatMode" || scope != f.scope {
 		return nil, nil
 	}
-	return []*repository.Object{{Name: "sales-chat", Content: []byte("spec: {mode: talk, enable: true, route: fixed}")}}, nil
+	return []*repository.Object{{Name: "sales-chat", Content: []byte("spec: {mode: talk, enable: true, route: fixed, title: Sales Q&A}")}}, nil
 }
 
 func TestHostChatModeUsesTrustedRunScope(t *testing.T) {
@@ -84,7 +86,7 @@ func TestHostChatModeUsesTrustedRunScope(t *testing.T) {
 	svc.Lister = hostModeFixture{scope: "sales"}
 	d := &deps{o: &options{chat: svc}, runs: &relRuns{st: workflow.RunState{Runs: []workflow.RunRecord{
 		{Run: 42, SessionID: "sales-session", Owner: "sales"},
-	}}}}
+	}}}, objects: guideDesignFixture{}}
 	mux := http.NewServeMux()
 	registerSessionChatModeRoutes(d, mux)
 	req := httptest.NewRequest(http.MethodGet, "/v1/sessions/sales-session/chat-mode?scope=global", nil)
@@ -94,4 +96,69 @@ func TestHostChatModeUsesTrustedRunScope(t *testing.T) {
 		!strings.Contains(rec.Body.String(), `"fixed":"talk"`) {
 		t.Fatalf("mode route ignored trusted run scope: %d %s", rec.Code, rec.Body)
 	}
+	if strings.Contains(rec.Body.String(), `"designDocs"`) {
+		t.Fatal("polled session response should not carry design document bodies")
+	}
+
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/sessions/sales-session/chat-mode?view=design", nil))
+	var response struct {
+		ChatMode    sessionchat.ModeRoute     `json:"chatMode"`
+		DesignDocs  map[string]string         `json:"designDocs"`
+		GuideDesign *setup.ProjectGuideDesign `json:"guideDesign"`
+	}
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &response) != nil {
+		t.Fatalf("unable to read mode designs: %d %s", rec.Code, rec.Body)
+	}
+	if response.ChatMode.Scope != "sales" || response.ChatMode.Fixed != sessionchat.ModeTalk || response.ChatMode.Modes[0].Title != "Sales Q&A" {
+		t.Fatalf("designs lost the session's scoped mode configuration: %+v", response.ChatMode)
+	}
+	for _, mode := range response.ChatMode.Modes {
+		if strings.TrimSpace(response.DesignDocs[mode.Name]) == "" {
+			t.Errorf("missing design document for %s", mode.Name)
+		}
+	}
+	if guide := response.GuideDesign; guide == nil || !strings.Contains(guide.Scheme, "kind: Scheme") ||
+		guide.Document != "# Guide design" || guide.Rules != "# Guide rules" {
+		t.Fatalf("project guide did not return its stored design: %+v", guide)
+	}
+}
+
+func TestGuideModeDesignAvailableBeforeSetup(t *testing.T) {
+	svc := sessionchat.New("", nil, nil)
+	d := &deps{o: &options{chat: svc, setup: &setup.Service{ProjectGuide: &setup.ProjectGuide{}}}}
+	mux := http.NewServeMux()
+	registerSessionChatModeRoutes(d, mux)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/chat/modes/design", nil))
+	var response struct {
+		GuideDesign *setup.ProjectGuideDesign `json:"guideDesign"`
+	}
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &response) != nil || response.GuideDesign == nil {
+		t.Fatalf("the design must be readable before a project exists: %d %s", rec.Code, rec.Body)
+	}
+	if guide := response.GuideDesign; !strings.Contains(guide.Scheme, "name: project-guide") || guide.Document == "" || guide.Rules == "" {
+		t.Fatalf("the bundled scheme and both documents must be present: %+v", guide)
+	}
+}
+
+type guideDesignFixture struct{ hostModeFixture }
+
+func (guideDesignFixture) Get(_ context.Context, kind, scope, name string) (*repository.Object, error) {
+	if scope == "global" {
+		var content string
+		switch kind + "/" + name {
+		case "Scheme/project-guide":
+			content = "spec: {aspect: guide}"
+		case "GuideDocument/project-guide":
+			content = "spec: {markdown: '# Guide design'}"
+		case "GuideDocument/project-guide-rules":
+			content = "spec: {markdown: '# Guide rules'}"
+		}
+		if content != "" {
+			raw := "apiVersion: core/v1\nkind: " + kind + "\nmetadata: {name: " + name + ", scope: global}\n" + content
+			return &repository.Object{Content: []byte(raw)}, nil
+		}
+	}
+	return nil, repository.ErrNotFound
 }
