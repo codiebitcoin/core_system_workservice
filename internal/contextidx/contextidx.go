@@ -13,6 +13,7 @@ package contextidx
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -500,6 +501,14 @@ func (ix *Index) Find(q FindQuery) []Hit {
 	}
 	qd := &Doc{Title: q.Q, Tags: parseTagList(q.Tags), Keywords: Tokenize(q.Q + " " + strings.Join(q.Tags, " "))}
 	topic := &Doc{Keywords: Tokenize(q.Q)}
+	var identifiers []string
+	if q.RequireContentMatch {
+		for _, word := range topic.Keywords {
+			if len(word) >= 3 && word[0] >= 'a' && word[0] <= 'z' {
+				identifiers = append(identifiers, word)
+			}
+		}
+	}
 	// #177 语义因子：查询嵌入（Embedder 缺席=诚实降级——S_sem 零贡献四因子原样）。
 	ix.embMu.RLock()
 	emb, vec := ix.embedder, ix.vectors
@@ -526,7 +535,7 @@ func (ix *Index) Find(q FindQuery) []Hit {
 			d.Embedding = vec.Get(d.Key())
 		}
 		score, bd := Relevance(qd, d)
-		if score <= 0 || q.RequireContentMatch && bd.Sem < 60 && scoreKw(topic, d) == 0 {
+		if score <= 0 || q.RequireContentMatch && !hasTopicMatch(topic, d, bd, identifiers) {
 			continue // 零相关不入榜（context.md ② RankScore θ_min 同旨——毫不相关不混入）
 		}
 		hits = append(hits, Hit{Doc: *d, Score: Round1(score), Relevance: bd, Why: whyOf(qd, d, bd)})
@@ -541,6 +550,21 @@ func (ix *Index) Find(q FindQuery) []Hit {
 		hits = hits[:q.K]
 	}
 	return hits
+}
+
+// Match the user's terms independently of derived category tags and scope.
+func hasTopicMatch(topic, doc *Doc, relevance Breakdown, identifiers []string) bool {
+	if relevance.Sem >= 60 {
+		return true
+	}
+	if len(identifiers) == 0 {
+		return scoreKw(topic, doc) >= 8
+	}
+	// Preserve names such as JEV or Scheme when they occur within a longer question.
+	identity := Tokenize(doc.Kind + " " + doc.Title + " " + doc.Name)
+	return slices.ContainsFunc(identifiers, func(word string) bool {
+		return slices.Contains(identity, word) || slices.Contains(doc.Keywords, word)
+	})
 }
 
 // whyOf 确定性归因。

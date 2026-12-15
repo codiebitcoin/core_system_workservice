@@ -80,6 +80,7 @@ func ParseDesignDoc(repo, path string, content []byte) *Doc {
 		d.Tags = append(d.Tags, Tag{Tag: dt, TagType: "doc"})
 	}
 	// 正文要点关键词（## 小节标题 + 紧随首行）——「800 行」在 R-ENG-7 小节内可检索。
+	d.Keywords = append(d.Keywords, Tokenize(d.Title+" "+name)...)
 	d.Keywords = dedupTokens(append(d.Keywords, salientKeywords(content)...))
 	return d
 }
