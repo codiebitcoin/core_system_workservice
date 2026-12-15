@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/contextidx"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docrepo"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/draft"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/pagination"
@@ -336,14 +337,18 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 			return
 		}
 		query := r.URL.Query()
-		page, err := pagination.Parse(query, "design-docs")
-		if err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
-			return
-		}
 		files, err := designDocs.List()
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+			return
+		}
+		if query.Get("view") == "catalog" {
+			serveDesignCatalogue(w, r, designDocs, files)
+			return
+		}
+		page, err := pagination.Parse(query, "design-docs")
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 			return
 		}
 		search, repo := strings.TrimSpace(query.Get("q")), query.Get("repo")
@@ -375,8 +380,10 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 			writeDesignDocErr(w, err)
 			return
 		}
+		desc := contextidx.DescribeDesignDoc(d.Path, catalogDocBytes(d))
 		out := map[string]any{
 			"repo": d.Repo, "path": d.Path, "sha": d.Sha, "bytes": d.Bytes, "content": d.ContentStr,
+			"title": desc.Title,
 		}
 		if d.Repo == builtinDesignRepo {
 			out["readOnly"] = true

@@ -146,6 +146,8 @@ type File struct {
 	Path  string `json:"path"`
 	Sha   string `json:"sha"`
 	Bytes int    `json:"bytes"`
+
+	sidecarSHA string
 }
 
 // Commit 最近一次提交投影（任务书读面判据「打开显示正文与最近提交」）。
@@ -327,19 +329,26 @@ func (s *Set) List() ([]File, error) {
 		if err != nil {
 			continue // 空仓（无 HEAD）=零文件合法
 		}
+		first := len(out)
+		sidecars := make(map[string]string)
 		for _, rec := range strings.Split(tree, "\x00") {
 			if rec == "" {
 				continue
 			}
 			meta, p, ok := strings.Cut(rec, "\t")
-			if !ok || !strings.HasSuffix(p, ".md") {
-				continue
-			}
 			fields := strings.Fields(meta) // mode type sha
-			if len(fields) < 3 {
+			if !ok || len(fields) < 3 {
 				continue
 			}
-			out = append(out, File{Repo: r.Name, Path: p, Sha: fields[2]})
+			switch {
+			case strings.HasSuffix(p, ".md"):
+				out = append(out, File{Repo: r.Name, Path: p, Sha: fields[2]})
+			case strings.HasSuffix(p, ".md.metadatainfo") && fields[1] == "blob":
+				sidecars[strings.TrimSuffix(p, ".metadatainfo")] = fields[2]
+			}
+		}
+		for i := first; i < len(out); i++ {
+			out[i].sidecarSHA = sidecars[out[i].Path]
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
