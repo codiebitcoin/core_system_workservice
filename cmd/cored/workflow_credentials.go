@@ -44,21 +44,28 @@ func (b *nodeExecuteBridge) workflowResourceContext(ctx context.Context, run wor
 			agent = candidate
 		}
 	}
+	withAccess := agentDocumentContext(ctx, agent, b.sch, perm)
+	return withAccess, repository.DocumentAllowed(withAccess, run.WorkflowScope, "call")
+}
+
+func agentDocumentContext(ctx context.Context, agent *repository.Object, sch *scheme.Scheme, perm *permission.System) context.Context {
+	if agent == nil || sch == nil || perm == nil {
+		return repository.WithDocumentAccess(ctx, "", nil)
+	}
 	var declaration struct {
 		Spec struct {
 			Roles []string `yaml:"roles"`
 		} `yaml:"spec"`
 	}
-	if agent == nil || yaml.Unmarshal(agent.Content, &declaration) != nil || len(declaration.Spec.Roles) == 0 {
-		return ctx, false
+	if yaml.Unmarshal(agent.Content, &declaration) != nil || len(declaration.Spec.Roles) == 0 {
+		return repository.WithDocumentAccess(ctx, "", nil)
 	}
 	subject := permission.Subject{User: "Agent/" + agent.Scope + "/" + agent.Name, Roles: declaration.Spec.Roles}
-	withAccess := repository.WithDocumentAccess(ctx, subject.ID(), func(scope, action string) bool {
-		system, ok := b.sch.ScopeSystem(scope)
+	return repository.WithDocumentAccess(ctx, subject.ID(), func(scope, action string) bool {
+		system, ok := sch.ScopeSystem(scope)
 		return ok && perm.Check(subject, "systems/"+system, action, permission.ByRole) == nil &&
 			perm.Check(subject, scope, action, permission.ByRole) == nil
 	})
-	return withAccess, repository.DocumentAllowed(withAccess, run.WorkflowScope, "call")
 }
 
 func (b *nodeExecuteBridge) workflowCredential(ctx context.Context, run workflow.RunRecord, op, name, ref string) (string, error) {

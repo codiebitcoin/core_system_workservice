@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -446,7 +447,11 @@ func run() error {
 	// agent/service 节点挂接 Runner（引擎内直调 Provider——不拉 session；产物 DocumentDiff
 	// inneragent-* 落库，完成 InnerDone 续行；2026-11-28 op 化——judge-issues-batch 出
 	// WorkflowPlan 实体/apply-doc 读计划项/merge-results 汇总子链）。缺席=零翻转。
+	var runtimeDocPermission atomic.Pointer[permission.System]
 	innerRunner := &approvaldiff.Runner{G: diffGen, Memo: runMemo, WaveConcurrency: sch.GhIssueWatchWaveConcurrency()} // #461 波内并发（缺省 1=串行）
+	innerRunner.AgentDocumentAccess = func(ctx context.Context, agent *repository.Object) context.Context {
+		return agentDocumentContext(ctx, agent, sch, runtimeDocPermission.Load())
+	}
 	// #349 跨仓口径收口：--code-repo name=path 声明映射先装进 approvaldiff 单点，
 	// handled 落地校验与外部修复 commit 实证共用同一「仓→检出目录」解析——core_system
 	// 这类仓名与本地目录不同名的检出不因裸名拼路径被误判「不可查」。
@@ -1356,6 +1361,7 @@ func run() error {
 		if err := perm.LoadObjects(objs); err != nil {
 			return fmt.Errorf("权限对象装载失败（授权面宁拒不降级）: %w", err)
 		}
+		runtimeDocPermission.Store(perm)
 		if neBridge != nil {
 			neBridge.runtimePermission.Store(perm)
 		}
