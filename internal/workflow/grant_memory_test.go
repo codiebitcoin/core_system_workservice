@@ -13,9 +13,10 @@ type stubGrants struct {
 	grants    map[string]int64
 	rvDrift   map[string]bool // wf → rv 已漂移（stale）
 	by        []string        // Grant 调用账（wf|action）
-	conFails  map[string]int  // 键 → 连败计数
-	seenRun   map[int64]bool  // run 幂等去重（跨键简化：同 run 只记一败/一成）
-	escalated []string        // RecordOutcome invalidated=true 时的失效键账（wf|action）
+	actors    []string
+	conFails  map[string]int // 键 → 连败计数
+	seenRun   map[int64]bool // run 幂等去重（跨键简化：同 run 只记一败/一成）
+	escalated []string       // RecordOutcome invalidated=true 时的失效键账（wf|action）
 }
 
 func newStubGrants() *stubGrants {
@@ -38,9 +39,10 @@ func (s *stubGrants) Check(wf, action string, _ int64) (bool, bool, error) {
 	return true, false, nil
 }
 
-func (s *stubGrants) Grant(wf, action string, _ int64, _ string) {
+func (s *stubGrants) Grant(wf, action string, _ int64, by string) {
 	s.grants[wf+"|"+action] = 1
 	s.by = append(s.by, wf+"|"+action)
+	s.actors = append(s.actors, by)
 }
 
 func (s *stubGrants) RecordOutcome(wf, action string, runID int64, ok bool) bool {
@@ -131,9 +133,12 @@ func TestGrantMemoryRememberedPasses(t *testing.T) {
 		t.Fatal("首触未记住应挂起询问")
 	}
 	// 人工批准：ResumeSignal resume 路径出锁 Grant 记账（引擎接线全链验证）。
-	r.ResumeSignal(TriggerRecord{Seq: 11, Type: SignalResume, TargetRun: first.RunID, ReceivedAt: time.Now()})
+	r.ResumeSignal(TriggerRecord{Seq: 11, Type: SignalResume, TargetRun: first.RunID, Actor: "approver", ReceivedAt: time.Now()})
 	if len(g.by) != 1 || g.by[0] != "grant-wf|workflow.trigger:ghissueevent" {
 		t.Fatalf("人批应落授权记账：by=%v", g.by)
+	}
+	if g.actors[0] != "approver" {
+		t.Fatalf("grant actor = %q, want approver", g.actors[0])
 	}
 
 	// 同键再触发：remembered → 放行不挂起 + grant-remembered 行。

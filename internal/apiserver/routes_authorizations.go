@@ -39,6 +39,7 @@ func registerAuthorizationRoutes(d *deps, mux *http.ServeMux) {
 		}
 		return true
 	}
+	mux.HandleFunc("GET /v1/authorizations", d.listAuthorizations)
 	mux.HandleFunc("POST /v1/authorizations/check", func(w http.ResponseWriter, r *http.Request) {
 		s := store()
 		if s == nil {
@@ -90,7 +91,7 @@ func registerAuthorizationRoutes(d *deps, mux *http.ServeMux) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "workflow 与 action 必填"})
 			return
 		}
-		if req.GrantedBy == "" {
+		if authenticatedSubject(r) || req.GrantedBy == "" {
 			req.GrantedBy = subjectUserOf(r) // 主体头/会话注入者兜底
 		}
 		ttl := s.defaultTtl

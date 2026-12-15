@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import {
   currentSubject, adjudicatorHtml, applicantSubjectOf, applicantSourceOf,
   applicantJustificationOf, applicantTextOf, applicantRowOf, applicantLineHtml,
-  justificationLineHtml, grantKeyParts, grantConfirmHtml, grantMemoryNote,
+  justificationLineHtml, grantKeyParts, runApprovalTargetHtml,
   grantExpiryText, grantExpiryHtml,
 } from '../src/screens/approval-parties.js';
 import { itemHtml } from '../src/screens/approvals.js';
@@ -155,43 +155,27 @@ test('授权键拆词：scope/action 复合键按尾斜杠分半', () => {
   assert.deepEqual(grantKeyParts(''), { scope: '', action: '' });
 });
 
-test('授权确认分面：申请方/permissionScope/action/记忆键/rv/justification 逐项可见——批的是能力不是内容', () => {
-  const h = grantConfirmHtml({
-    applicant: 'agent/dev-1 (sandbox:escalate)',
-    workflow: 'Workflow/global/wf-a',
-    action: 'Workflow/global/wf-a/approve',
-    rv: 7,
-    justification: '要继续跑必须越过审批闸',
+test('运行审批确认展示工作流、运行编号、System、Scope 和申请方', () => {
+  const h = runApprovalTargetHtml('Workflow/systems/core/instances/inner/wf-a', 7, true, {
+    subject: 'agent/dev-1', source: 'agent', justification: '执行暂停待处理',
   });
-  assert.match(h, /data-ap-grant-facet/);
-  assert.match(h, /授权（能力放行），不是内容审批/, '规则 7 分面词形');
-  assert.match(h, /agent\/dev-1 \(sandbox:escalate\)/, '申请方在弹窗');
-  assert.match(h, /permissionScope/, '授权键 scope 半边');
-  assert.match(h, /Workflow\/global\/wf-a/, 'scope 词形');
-  assert.match(h, /approve/, 'action 词形');
-  assert.match(h, /记忆键 workflow/, '记忆键随弹窗可见');
-  assert.match(h, /Workflow rv/);
-  assert.match(h, /要继续跑必须越过审批闸/, 'justification 原文');
-  assert.match(h, /rv 变更或人工吊销即失效/, '记忆失效口径');
-  const hNoKey = grantConfirmHtml({});
-  assert.match(hNoKey, /未声明/, '数据缺席=未声明词形，不编造授权键');
+  assert.match(h, /data-run-approval-target/);
+  assert.match(h, /agent\/dev-1/);
+  assert.match(h, /wf-a/);
+  assert.match(h, /#7/);
+  assert.match(h, /System.+core/);
+  assert.match(h, /Scope.+systems\/core\/instances\/inner/);
+  assert.match(h, /升级暂停点恢复/);
+  assert.doesNotMatch(h, /授权记忆|免弹窗/);
 });
 
-test('授权记忆注记：落账/未落账两词形分立', () => {
-  assert.match(grantMemoryNote(true, 'k'), /已记授权记忆/);
-  assert.match(grantMemoryNote(true, 'k'), /免弹窗/);
-  assert.match(grantMemoryNote(false, 'k'), /未落账/);
-  assert.match(grantMemoryNote(false, 'k'), /再次弹窗/);
-  assert.equal(grantMemoryNote(true, ''), '');
-});
-
-/* ── ④ 接线与后端投影 ── */
-
-test('接线：pubGateDecision 批准通路带授权分面 + 授权记忆落账调用', () => {
-  const ap = src('src/screens/approvals.js');
-  assert.match(ap, /grantConfirmHtml\(/, '批准确认弹窗走独立授权分面');
-  assert.match(ap, /grantMemoryRecord\(/, '批准成功后落授权记忆');
-  assert.match(ap, /approve-resume/, 'escalate 与闸锚 action 二分');
+test('运行批准只提交本次判定，不从浏览器写授权记忆', () => {
+  const source = src('src/screens/approvals.js');
+  const body = source.slice(source.indexOf('async function pubGateDecision'), source.indexOf('async function proposalDecisionApply'));
+  assert.match(body, /runApprovalTargetHtml\(/);
+  assert.match(body, /await ctx.api.eventPub/);
+  assert.match(body, /已提交本次恢复批准/);
+  assert.doesNotMatch(body, /authGrant|grantMemory|免弹窗/);
 });
 
 test('接线：详情页带申请方深捞（apply_log subject 列回捞）', () => {

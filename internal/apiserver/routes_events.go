@@ -67,13 +67,17 @@ func registerEventRoutes(d *deps, mux *http.ServeMux) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": fmt.Sprintf("载荷声明的 source=%q 不采纳：来源标注由服务侧判定（注入通道恒 %s）", req.Source, eventpub.SourceHuman)})
 			return
 		}
+		subject := subjectFrom(r, req.Subject)
+		if authenticatedSubject(r) && req.Type == workflow.SignalResume {
+			req.Actor = subject.ID()
+		}
 		ev, err := publisher.Publish(eventpub.Request{
 			Type: req.Type, Involved: req.Involved, Level: req.Level, DedupKey: req.DedupKey,
 			Scope: req.Scope, Run: req.Run, Decision: req.Decision,
 			FilesTouched: req.FilesTouched, Verdict: req.Verdict, Lessons: req.Lessons, // #217 改动账透传
 			Actor: req.Actor, Note: req.Note, DelegatedBy: req.DelegatedBy, // #276 人工介入主体/理由/代批透传
 			SessionID: req.SessionID, TranscriptPath: req.TranscriptPath, Transcript: req.Transcript, // #331 会话 transcript 引用/正文透传
-		}, subjectFrom(r, req.Subject))
+		}, subject)
 		if err != nil {
 			writePublishErr(w, err)
 			return

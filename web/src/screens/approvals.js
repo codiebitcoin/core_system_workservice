@@ -41,9 +41,9 @@ import { remarkConfirmModal, approveReasonRefOf } from './approval-remark.js'; /
 import { proposalDiffHtml, hydrateProposalDiff, proposalFullDiffModal } from './approval-diff379.js';
 /* #454 申请方/裁决方/授权分面（permission.md 规则 9——申请方标注 + 规则 7 授权独立弹窗）。 */
 import {
-  adjudicatorHtml, applicantRowOf, applicantTextOf, applicantJustificationOf, resolveApprovalApplicant,
+  adjudicatorHtml, applicantRowOf, applicantTextOf, resolveApprovalApplicant,
   applicantLineHtml, justificationLineHtml,
-  grantConfirmHtml, grantMemoryRecord, grantMemoryNote,
+  runApprovalTargetHtml,
 } from './approval-parties.js';
 
 export {
@@ -1375,30 +1375,8 @@ async function pubGateDecision(ctx, btn, grant) {
     const rr = (ctx.store.runs() || []).find((x) => x && String(x.run) === String(runNo0));
     return !!rr && String(rr.phase || '') === 'Paused' && String(rr.suspendWhy || '') === 'escalate';
   })();
-  // #454 规则 7/9：授权确认=独立分面（不复用审批文案）——申请方/授权键/justification/
-  // 记忆键(workflow, action)/rv 随弹窗可见。键形=锚派生 permissionScope（Workflow/<scope>/<wf>）
-  // × action（approve 恢复/继续）；rv 从在册 workflow 对象现读（缺席=0——rv 缺席只影响
-  // 记忆行 stale 判据，不影响本次放行）。
-  const grantFacet = (() => {
-    if (!grant) return '';
-    const runNo0 = Number(btn.getAttribute('data-ap-run') || 0) || 0;
-    let rv = 0;
-    try {
-      const objs = (ctx.store && typeof ctx.store.objects === 'function') ? (ctx.store.objects() || []) : [];
-      const wfObj = objs.find((o) => o && o.kind === 'Workflow' &&
-        String(o.name || '') === String(anchor.split('/')[2] || ''));
-      rv = Number(wfObj && (wfObj.resourceVersion != null ? wfObj.resourceVersion : wfObj.rv)) || 0;
-    } catch { rv = 0; }
-    const srcItem = (Array.isArray(pendingItems(ctx)) ? pendingItems(ctx) : []).find((x) => x && x.key === key) || null;
-    const row = {
-      applicant: applicantTextOf(applicantRowOf(srcItem)),
-      workflow: anchor,
-      action: anchor + (isEscRun ? '/approve-resume' : '/approve'),
-      rv,
-      justification: applicantJustificationOf(applicantRowOf(srcItem)),
-    };
-    return grantConfirmHtml(row);
-  })();
+  const runNo = Number(btn.getAttribute('data-ap-run') || 0) || 0;
+  const item = grant ? pendingItems(ctx).find((entry) => entry?.key === key) : null;
   // #8 批注必填：判定确认弹窗带批注块（驳回恒必填、批准默认必填）+「LLM 生成」；
   // 空批注确认不关闭（内联提示），批注随判定载荷 note 上行落审批账。
   const confirmed = await remarkConfirmModal({
@@ -1406,10 +1384,7 @@ async function pubGateDecision(ctx, btn, grant) {
     decision: grant ? 'approve' : 'reject',
     contextText: anchor,
     body: (grant
-      ? grantFacet + '<div class="small" style="margin-top:6px"><b class="mono">' + esc(anchor) + '</b>' +
-        esc(isEscRun
-          ? tr('：批准后这条运行从升级暂停点恢复，回到暂停前的相位继续执行。')
-          : tr('：批准后这条运行会从当前等待点继续往下执行。')) + '</div>'
+      ? runApprovalTargetHtml(anchor, runNo, isEscRun, applicantRowOf(item))
       : esc(tr('确认驳回终止？')) + ' <b class="mono">' + esc(anchor) + '</b>' +
         esc(tr('：驳回后这条运行会立即终止并标记为失败，不能恢复。'))),
     confirmText: grant ? tr('批准') : tr('驳回'),
@@ -1417,7 +1392,6 @@ async function pubGateDecision(ctx, btn, grant) {
   });
   if (!confirmed || !confirmed.ok) return;
   const decisionNote = String(confirmed.note || '');
-  const runNo = Number(btn.getAttribute('data-ap-run') || 0) || 0;
   // #168(4) 二次复核：已批准/已终态的 run 不再重复发事件（按钮禁用只是首层防御，
   // 快照滞后/外部直调仍被本闸拦住；重挂后最新判定=ApprovalNeeded 则放行新一轮）。
   let rr;
@@ -1446,14 +1420,7 @@ async function pubGateDecision(ctx, btn, grant) {
     return;
   }
   ignored.add(key);
-  // #454 规则 9：授权放行成功即落授权记忆（(workflow, permissionScope/action) 键）——
-  // 记忆账非权威，失败只注记不翻转已发生的判定（重批即重建）。
-  let grantNote = '';
-  if (grant) {
-    const recorded = await grantMemoryRecord(ctx.api, { workflow: anchor, action: anchor + (isEscRun ? '/approve-resume' : '/approve') });
-    grantNote = grantMemoryNote(recorded, anchor + (isEscRun ? '/approve-resume' : '/approve'));
-    if (grantNote) toast(esc(grantNote.replace(/<[^>]+>/g, '')), 'accent');
-  }
+  if (grant) toast(esc(tr(isEscRun ? '已提交本次恢复批准' : '已提交本次继续批准')), 'accent');
   const card = btn.closest('.ap-item');
   if (card) card.remove();
   ctx.api.snapshot().then((s) => { if (s.ok) ctx.store.init(s.data); apRerender(ctx); });
