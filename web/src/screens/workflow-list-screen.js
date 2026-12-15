@@ -374,8 +374,9 @@ export function deleteRunFlow(runNo, ctx) {
       title: tr('删除运行记录（不可恢复）'),
       body: esc(tr('将真删运行记录 ')) + '<b class="mono">#' + esc(runNo) + '</b>' +
         esc(tr('（运行时投影 + 该 run 的 service 拉起行）。事件账本不动；在途 run 不能删。')) +
-        '<div style="line-height:1.7;margin-top:8px">' + esc(tr('请输入 run 号 ') + '<b class="mono">' + esc(runNo) + '</b>' + esc(tr(' 确认：'))) + '</div>' +
-        '<input class="inp mono" data-run-del-input style="width:100%;margin-top:8px" placeholder="' + esc(runNo) + '" />',
+        '<div style="margin-top:8px"><label for="run-delete-confirmation">' + esc(tr('输入运行编号')) +
+        ' <b class="mono">' + esc(runNo) + '</b></label></div>' +
+        '<input class="inp mono" id="run-delete-confirmation" data-run-del-input style="width:100%;margin-top:8px" />',
       confirmText: tr('确认删除'),
       danger: true,
     });
