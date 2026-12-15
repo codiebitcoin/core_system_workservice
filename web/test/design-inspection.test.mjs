@@ -74,17 +74,18 @@ test('#280 ④：接线源码锚——路由/屏/loader/工作台入口/读面',
   assert.match(scr, /v1\/design-docs\/inspection\//, '巡检读面词位在册');
 });
 
-test('#280 ④：三层导航不回退 #288 人话化词形（无黑话/豆腐块），保留在用栏目', () => {
+test('侧栏保留文档与会话入口，关注报告可通过深链访问', () => {
   const main = read('src/main.js');
   const treeSrc = main.match(/const NAV_TREE = \[[\s\S]*?\n  \},\n/);
   assert.ok(treeSrc, 'NAV_TREE 应可定位');
   assert.ok(!/💬|⑃|⧉/.test(treeSrc[0]), '零豆腐块');
   for (const w of ['（降级）', '（规则 1）']) assert.ok(!treeSrc[0].includes(w), '零黑话：' + w);
   /* #304：scheme 可调字段独立页退役——导航零入口，路由词从 NAV_TREE 移除（深链重定向到 Scheme 对象编辑器）。 */
-  for (const r of ['designdoc', 'chatlist', 'report']) {
+  for (const r of ['designdoc', 'chatlist']) {
     assert.match(treeSrc[0], new RegExp("\\['" + r + "', "), '路由词保留：' + r);
   }
-  for (const r of ['issues', 'audit', 'devops-usage']) {
+  assert.match(main, /\.route\('report', lazyScreen\('tasks', 'renderReport'\)\)/);
+  for (const r of ['report', 'issues', 'audit', 'devops-usage']) {
     assert.ok(!treeSrc[0].includes("['" + r + "',"), '移除侧栏入口：' + r);
   }
   assert.ok(!treeSrc[0].includes("['scheme-tunable',"), '#304 退役：导航零 scheme-tunable 入口');
