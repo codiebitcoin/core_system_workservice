@@ -17,7 +17,7 @@ test('#303 ①：删除运行记录收进「…」菜单 + run 号逐字确认�
   const body = runFn()
   assert.match(body, /data-wf-run-menu/, '「…」操作菜单锚在场')
   assert.match(body, /data-wf-run-menu-pop/, '菜单浮层锚在场（默认收起）')
-  assert.match(body, /style="display:none;position:absolute/, '浮层默认隐藏——不与 converged run 同屏裸露红钮')
+  assert.match(body, /data-wf-run-menu-pop hidden/, '浮层默认隐藏——不与 converged run 同屏裸露红钮')
   assert.match(body, /aria-haspopup="true"/, '菜单按钮无障碍标注')
   // 删除项仍在菜单内（终态才渲染的同一委托词形）
   assert.match(body, /data-wf-run-del=/, '删除项词形保留（走全局 deleteRunFlow 委托）')
@@ -27,21 +27,20 @@ test('#303 ①：删除运行记录收进「…」菜单 + run 号逐字确认�
   assert.match(del, /typed !== String\(runNo\)/, 'run 号未逐字匹配=删除未执行')
 })
 
-test('#303 ②：归档 run 深链回源读档（内存环未命中 → trace 读面整页重绘 + 归档徽标）', () => {
-  const body = runFn()
-  assert.match(body, /回源运行留痕库读档/, '空态词形注明回源读档进行中')
-  assert.match(body, /ctx\.api\.workflowRunTrace\(runNo0\)/, '未命中环时回源单 run 全留痕读面')
-  assert.match(body, /runScreen\(el, ctx, String\(rec\.workflow \|\| name\), String\(runNo0\), archived, true\)/, '读档命中=整页重绘为归档 run')
-  assert.match(body, /归档读档/, 'hero 显「归档读档」徽标')
-})
 
-test('#303 ③：父 run 聚合子链产物摘要（逐子 run trace 懒取 + 深链 + 产物 chips）', () => {
-  const body = runFn()
-  assert.match(body, /data-run-sub-arts/, '子链产物摘要挂载锚')
-  assert.match(body, /子链产物摘要/, '区块标题（人话）')
-  assert.match(body, /hydrateSubRunArts\(\)/, 'trace 注水后触发聚合')
-  assert.match(body, /run\.subRuns/, '子 run 集来自 run.subRuns（trace 投影）')
-  assert.match(body, /subs\.slice\(0, 8\)/, '子 run 数上限 8（聚合不无限拉取）')
-  assert.match(body, /'wf\/' \+ encodeURIComponent\(row\.wf\) \+ '\/r\/'/, '每子 run 带深链 chip')
-  assert.match(body, /doc\/' \+ encodeURIComponent\(String\(d\.kind/, '产物 chip 直连文档读面')
-})
+test('#303 ②：离开内存窗口后仍可使用运行深链读档', () => {
+  const router = readFileSync(new URL('../src/screens/router.js', import.meta.url), 'utf8');
+  assert.match(router, /api\.workflowRunTrace\?\.\(Number\(p\.no\)\)/);
+  assert.match(router, /renderFn\(el, ctx, p\.name, p\.no, hit\.run, true\)/);
+  assert.match(runFn(), /fromArchive \|\| run\.archived/);
+});
+
+
+
+test('#303 ③：子运行按父节点关联并可打开其独立产物', () => {
+  const detail = readFileSync(new URL('../src/screens/workflow-run-detail.js', import.meta.url), 'utf8');
+  assert.match(runFn(), /ctx\.api\.workflowRunTrace\(id\)/);
+  assert.match(detail, /item\.itemKey === 'ref-' \+ node\.name/);
+  assert.match(detail, /runLink\(item\.run, wf/);
+  assert.match(detail, /docRoute\(a\.kind, a\.scope \|\| 'global', a\.name\)/);
+});

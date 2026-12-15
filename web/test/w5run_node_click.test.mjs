@@ -81,14 +81,15 @@ test('#113 wfNodeDrawerHtml 注入快照后只渲染在册锚，缺席显示诚�
   assert.match(withReal, /doc\/PlanDoc\/global\/plandoc-gh-issue-trigger-r284/, '在册锚可点开看原文')
 })
 
-test('#113 源码锚：runScreen click 接线走 wfDrawerClick + 抽屉注入在册快照', () => {
-  const src = readFileSync(new URL('../src/screens/workflows.js', import.meta.url), 'utf8')
-  const body = src.slice(src.indexOf('function runScreen'), src.indexOf('export function render'))
-  assert.match(body, /wfDrawerPick\(sel, sel\.nodes, run\)/, 'paintLine 走选中推进单点')
-  assert.match(body, /wfDrawerClick\(sel, n\.getAttribute\('data-rn-node'\)\)/, 'click 固定选中被点节点')
-  assert.match(body, /wfNodeDrawerHtml\(run,[\s\S]*?\{ events: ctx\.store\.events\(\) \}/, '抽屉注入在册校验 + 类型化报告事件账')
-  assert.doesNotMatch(body, /if \(curNode\) sel\.key = curNode\.key/, '旧「每次重绘强制跟随当前相位」已移除')
-})
+
+test('#113 刷新保留已展开的节点内容', () => {
+  const src = readFileSync(new URL('../src/screens/workflows.js', import.meta.url), 'utf8');
+  const body = src.slice(src.indexOf('function runScreen'), src.indexOf('export function render'));
+  assert.match(body, /querySelectorAll\('\[data-run-section\]\[open\]'\)/);
+  assert.match(body, /open\.has\(section\.dataset\.runSection\)/);
+  assert.match(body, /section\.open = true/);
+});
+
 
 test('#146 doc-apply/report 相位卡锚回产物：plan-run<N> / inneragent-<node>-run<N> 在册可点', () => {
   const objects = [

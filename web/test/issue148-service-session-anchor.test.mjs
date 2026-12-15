@@ -42,14 +42,13 @@ test('#148 run/node 不匹配或面缺席=空锚', () => {
   assert.deepEqual(wfServiceSpawnAnchor({ ok: false }, 412, 'developer-system'), { sid: '', logPath: '', status: '' })
 })
 
-test('#148 源码锚：注水器查询 serviceSpawns、以锚 sid 读转录、日志路径兜底词形在场', () => {
-  const src = readFileSync(new URL('../src/screens/workflows.js', import.meta.url), 'utf8')
-  const body = src.slice(src.indexOf('function runScreen'), src.indexOf('export function render'))
-  assert.match(body, /ctx\.api\.serviceSpawns\(\)/, '抽屉注水现读 service-spawns 面')
-  assert.match(body, /wfServiceSpawnAnchor\(await ctx\.api\.serviceSpawns\(\), run\.run, node\.key\)/, '按 run+node 取锚')
-  assert.match(body, /spawnAnchor\.sid \|\| links\.sessionOf/, '锚 sid 优先作转录源')
-  assert.match(body, /会话锚缺席（宿主日志 /, '锚缺席兜底词形携宿主日志路径')
-  assert.match(body, /执行中 · 实时转录/, '执行中显示实时词形')
-  const api = readFileSync(new URL('../src/core/api.js', import.meta.url), 'utf8')
-  assert.match(api, /serviceSpawns: \(\) => request\('v1\/workflows\/service-spawns'\)/, 'api 暴露 service-spawns 面')
-})
+
+test('#148 展开节点会话按运行和节点找在途会话，读取转录或宿主日志锚', () => {
+  const body = readFileSync(new URL('../src/screens/workflows.js', import.meta.url), 'utf8');
+  assert.match(body, /wfServiceSpawnAnchor\(await ctx\.api\.serviceSpawns\(\), runNo, anchor\.node\)/);
+  assert.match(body, /spawn\.sid \|\| anchor\.session/);
+  assert.match(body, /faces\.transcript\(sid, 60\)/);
+  assert.match(body, /spawn\.logPath/);
+  const api = readFileSync(new URL('../src/core/api.js', import.meta.url), 'utf8');
+  assert.match(api, /serviceSpawns: \(\) => request\('v1\/workflows\/service-spawns'\)/);
+});

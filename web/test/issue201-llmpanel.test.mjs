@@ -115,11 +115,12 @@ test('#201 nodeSnapshotsOf：key 精确命中；同名 name 回退一次；声�
   assert.deepEqual(wfNodeDeclaredRefs({}), []);
 });
 
-test('#201 源码锚：runScreen 注水器接 data-rn-llm + llmSnapshots 随 runs 载荷注水', () => {
+
+test('#201 模型快照随运行轨迹读取，按对应节点展开', () => {
   const wfSrc = readFileSync(new URL('../src/screens/workflows.js', import.meta.url), 'utf8');
-  assert.match(wfSrc, /data-rn-llm=/, '注水器按面板锚回填');
-  assert.match(wfSrc, /llmPanelHtml\(/, '面板体接线在场');
-  assert.match(wfSrc, /run\.llmSnapshots = Array\.isArray\(full\.llmSnapshots\)/, 'runs 现读注水带快照');
-  const partsSrc = readFileSync(new URL('../src/screens/workflow-parts.js', import.meta.url), 'utf8');
-  assert.match(partsSrc, /wfNodeLLMPanelHtml\(run, node/, '抽屉骨架接线（四层第四块）');
+  const detailSrc = readFileSync(new URL('../src/screens/workflow-run-detail.js', import.meta.url), 'utf8');
+  assert.match(detailSrc, /data-run-llm=/);
+  assert.match(wfSrc, /llmPanelHtml\(snaps\)/);
+  assert.match(wfSrc, /run\.llmSnapshots\.filter\(\(s\) => s\.node === panel\.dataset\.runLlm\)/);
+  assert.match(wfSrc, /run = \{ \.\.\.run, \.\.\.runTrace\.run \}/);
 });

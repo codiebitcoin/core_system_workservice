@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventbus"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventpub"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/permission"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/runtimestore"
@@ -73,7 +75,7 @@ func TestRunTraceEndpointFullLinkageAndHistoryNote(t *testing.T) {
 		Actor: "console-operator", Note: "同意执行 #276",
 	})
 	// 写一份 SessionLog 到 docs DB。
-	sessYAML := "apiVersion: core/v1\nkind: SessionLog\nmetadata:\n  name: session-raw-run1-developer-system\n  scope: global\nspec:\n  run: 1\n  node: developer-system\n  format: raw\n  raw: |\n    line1\n    line2\n"
+	sessYAML := "apiVersion: core/v1\nkind: SessionLog\nmetadata:\n  name: session-raw-run1-developer-system\n  scope: global\nspec:\n  run: 1\n  node: developer-system\n  phase: Executing\n  sessionId: fixture-session\n  format: raw\n  raw: |\n    line1\n    line2\n"
 	if _, _, err := repo.Write(context.Background(), &repository.Object{
 		Kind: "SessionLog", Scope: "global", Name: "session-raw-run1-developer-system",
 		Content: []byte(sessYAML),
@@ -120,6 +122,10 @@ func TestRunTraceEndpointFullLinkageAndHistoryNote(t *testing.T) {
 	raws, _ := body["rawSessions"].([]any)
 	if len(raws) != 1 {
 		t.Fatalf("期望发现 1 条 SessionLog rawSessions，得 %+v", raws)
+	}
+	session, _ := raws[0].(map[string]any)
+	if session["node"] != "developer-system" || session["sessionId"] != "fixture-session" {
+		t.Fatalf("archived session linkage was lost: %+v", session)
 	}
 	rels, _ := body["relations"].(map[string]any)
 	commits, _ := rels["commits"].([]any)
@@ -172,5 +178,39 @@ func TestRunTraceEndpointFullLinkageAndHistoryNote(t *testing.T) {
 	}
 	if !foundCleanup {
 		t.Fatal("GET /v1/workflows 缺少内置清理工作流 runtime-artifact-cleanup")
+	}
+}
+
+func TestRunTraceEventsRetainTriggerAndPageByRun(t *testing.T) {
+	log, err := opslog.OpenSQLite(filepath.Join(t.TempDir(), "events.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = log.Close() })
+	at := time.Now().UTC()
+	seed := func(e opslog.EventLog) {
+		t.Helper()
+		if err := log.AppendEvent(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seed(opslog.EventLog{Ts: at, EventID: "trigger", Type: "DocApplied"})
+	seed(opslog.EventLog{Ts: at.Add(time.Second), EventID: "different-run", Run: 99, Type: "DocApplied"})
+	for i := range opslog.MaxEventLimit + 1 {
+		seed(opslog.EventLog{Ts: at.Add(time.Duration(i+2) * time.Second), EventID: fmt.Sprintf("signal-%d", i),
+			Run: 42, Type: workflow.SignalAgentCLIDone, DedupKey: fmt.Sprintf("agent-cli:42:execute:%d", i)})
+	}
+	rec := workflow.RunRecord{Run: 42, EventID: "trigger"}
+	rows, next := runTraceEvents(&scheme.Scheme{}, log, rec, time.Time{})
+	if len(rows) != opslog.MaxEventLimit+1 || rows[0]["eventId"] != "trigger" || rows[1]["node"] != "execute" {
+		t.Fatalf("unexpected first-page linkage: rows=%d", len(rows))
+	}
+	until, err := time.Parse(time.RFC3339Nano, next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, next = runTraceEvents(&scheme.Scheme{}, log, rec, until)
+	if len(rows) != 2 || rows[1]["eventId"] != "signal-0" || next != "" {
+		t.Fatalf("unexpected final page: rows=%v next=%q", rows, next)
 	}
 }
