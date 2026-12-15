@@ -182,10 +182,29 @@ func intIn(c1, c2 *yaml.Node, key string) (int, bool) {
 // 分组归并由读侧词表/前端兜，R-CTX-3 读侧兼容旧 spec.metadata.* 同口径）。
 func tagsOf(container *yaml.Node) []Tag {
 	n := mapGet(container, "tags")
-	if n == nil || n.Kind != yaml.SequenceNode {
+	if n == nil {
 		return nil
 	}
 	var out []Tag
+	if n.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			typ, value := n.Content[i].Value, n.Content[i+1]
+			switch value.Kind {
+			case yaml.ScalarNode:
+				out = append(out, Tag{Tag: strings.TrimSpace(value.Value), TagType: typ})
+			case yaml.SequenceNode:
+				for _, item := range value.Content {
+					if item.Kind == yaml.ScalarNode {
+						out = append(out, Tag{Tag: strings.TrimSpace(item.Value), TagType: typ})
+					}
+				}
+			}
+		}
+		return out
+	}
+	if n.Kind != yaml.SequenceNode {
+		return nil
+	}
 	for _, item := range n.Content {
 		if item.Kind != yaml.MappingNode {
 			if item.Kind == yaml.ScalarNode {
@@ -224,7 +243,7 @@ func ObjectTagKeys(kind string, content []byte) []string {
 func objectTags(kind string, root, container *yaml.Node) []Tag {
 	spec := mapGet(root, "spec")
 	var declared []Tag
-	for _, node := range []*yaml.Node{container, root, mapGet(spec, "metadata"), spec} {
+	for _, node := range []*yaml.Node{container, root, mapGet(root, "metadata"), mapGet(spec, "metadata"), spec} {
 		declared = append(declared, tagsOf(node)...)
 	}
 	if kind == "DocumentDiff" {
@@ -235,10 +254,20 @@ func objectTags(kind string, root, container *yaml.Node) []Tag {
 		if agent := scalarOf(spec, "agent"); agent != "" && len(agent) <= 100 && !strings.ContainsAny(agent, "\r\n") {
 			declared = append(declared, Tag{Tag: agent[strings.LastIndex(agent, "/")+1:], TagType: "agent"})
 		}
+	} else if len(declared) == 0 {
+		switch kind {
+		case "Workflow", "WorkflowPlan", "Agent", "ServiceDesc", "ConnectorOps", "Provider",
+			"WorkService", "ChatMode", "NodeExecuteOps", "Task", "PlanDoc", "VerifyReport":
+			declared = append(declared, Tag{Tag: kind, TagType: "kind"})
+		}
 	}
-	seen := make(map[string]bool, len(declared))
+	return uniqueTags(declared)
+}
+
+func uniqueTags(tags []Tag) []Tag {
+	seen := make(map[string]bool, len(tags))
 	var result []Tag
-	for _, tag := range declared {
+	for _, tag := range tags {
 		if tag.Tag != "" && !seen[tag.Key()] {
 			seen[tag.Key()] = true
 			result = append(result, tag)

@@ -68,13 +68,19 @@ type Options struct {
 	WatchInterval time.Duration
 	// Ops ops DB 双写钩子（apply_log，concepts/revision.md 双轨审计）。nil=跳过（opslog sqlite 尚未落地）。
 	Ops opslog.Store
-	// OnCommit is a nonblocking invalidation callback for committed object changes.
+	// OnCommit invalidates metadata caches after a successful commit.
 	OnCommit func(kind string)
+	// OnObjectCommit observes the committed revision in write order. An empty
+	// Content identifies deletion. The callback must not write to the repository.
+	OnObjectCommit func(Object)
 }
 
-func (o Options) committed(kind string) {
+func (o Options) committed(obj Object) {
 	if o.OnCommit != nil {
-		o.OnCommit(kind)
+		o.OnCommit(obj.Kind)
+	}
+	if o.OnObjectCommit != nil {
+		o.OnObjectCommit(obj)
 	}
 }
 
@@ -462,7 +468,7 @@ func (r *GitRepo) applyDelete(req *writeReq) (int64, error) {
 			return 0, err
 		}
 	}
-	r.opts.committed(d.kind)
+	r.opts.committed(Object{Kind: d.kind, Scope: d.scope, Name: d.name})
 	r.logApply(obj, meta.RV, "deleted", req)
 	return meta.RV, nil
 }
@@ -633,7 +639,7 @@ func (r *GitRepo) applyWrite(req *writeReq) (int64, string, error) {
 			return 0, "", err
 		}
 	}
-	r.opts.committed(o.Kind)
+	r.opts.committed(Object{Kind: o.Kind, Scope: o.Scope, Name: o.Name, ResourceVersion: newRV, Content: out})
 	r.logApply(o, newRV, "ok", req)
 	return newRV, action, nil
 }

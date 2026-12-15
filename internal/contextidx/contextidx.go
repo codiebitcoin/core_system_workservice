@@ -308,6 +308,7 @@ func (ix *Index) UpdateObject(o *repository.Object) bool {
 	evo := ix.evo
 	ix.mu.RUnlock()
 	ix.mu.Lock()
+	previous := ix.docs[key]
 	var removed *Doc
 	if d == nil {
 		old, ok := ix.docs[key]
@@ -324,7 +325,12 @@ func (ix *Index) UpdateObject(o *repository.Object) bool {
 	ix.version.Add(1)
 	ix.mu.Unlock()
 	if removed != nil {
-		ix.shards.invalidate(removed, "DocRemoved") // 删除面分片失效（阈值同口径）
+		ix.shards.invalidate(removed, "DocRemoved")
+	} else {
+		ix.shards.Invalidate(d)
+		if previous != nil && !slices.Equal(previous.Tags, d.Tags) {
+			ix.shards.Invalidate(previous)
+		}
 	}
 	return true
 }
@@ -406,6 +412,16 @@ func (ix *Index) Len() int {
 // Start DocApplied 订阅热路径（flowbind.Materializer 同款范式——事件→单对象 Get→
 // chunk 增量，零全量枚举）。阻塞调用，装配层 go 例程承载。
 func (ix *Index) Start(ctx context.Context, bus *eventbus.Bus) {
+	ix.start(ctx, bus, true)
+}
+
+// StartDesignUpdates follows persisted design documents when database object commits
+// already update the index synchronously.
+func (ix *Index) StartDesignUpdates(ctx context.Context, bus *eventbus.Bus) {
+	ix.start(ctx, bus, false)
+}
+
+func (ix *Index) start(ctx context.Context, bus *eventbus.Bus, includeObjects bool) {
 	if ix == nil || bus == nil {
 		return
 	}
@@ -419,24 +435,15 @@ func (ix *Index) Start(ctx context.Context, bus *eventbus.Bus) {
 			// #200 索引扩源：DesignDoc/<repo>/<path> 事件走设计文档增量路（path 含多级 /，
 			// 不能用 splitInvolved 尾段当 name）——读源缺席/删除=摘除 chunk。
 			if repo, path, isDesign := splitDesignInvolved(ev.Involved); isDesign {
-				src := ix.designSource()
-				if src == nil || !designIndexedPath(path) {
-					ix.RemoveDesignDoc(repo, path)
-					continue
-				}
-				content, err := src.Read(repo, path)
-				if err != nil {
-					ix.RemoveDesignDoc(repo, path)
-					continue
-				}
-				ix.UpsertDesignDoc(repo, path, content)
+				path = strings.TrimSuffix(path, ".metadatainfo")
+				ix.refreshDesignDoc(ix.designSource(), repo, path)
+				continue
+			}
+			if !includeObjects || ix.src == nil {
 				continue
 			}
 			kind, scope, name, ok := splitInvolved(ev.Involved)
 			if !ok {
-				continue
-			}
-			if ix.src == nil {
 				continue
 			}
 			// 单对象读回 + 自身 chunk 重切（读失败=对象已删——删除词形与坏对象同路：
@@ -447,11 +454,6 @@ func (ix *Index) Start(ctx context.Context, bus *eventbus.Bus) {
 				continue
 			}
 			ix.UpdateObject(o)
-			// 分片失效（B5）：只对 Relevance(更新文档, 分片) ≥ rebuildThreshold 的分片标 stale，
-			// 下次访问重建——抑制写放大（不逐分片立刻重建）。
-			if d, ok := ix.Get(kind, scope, name); ok {
-				ix.shards.Invalidate(d)
-			}
 		}
 	}
 }

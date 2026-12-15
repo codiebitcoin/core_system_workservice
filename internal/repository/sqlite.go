@@ -300,7 +300,7 @@ SELECT ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS
 		return 0, fmt.Errorf("repository: docs DB 提交: %w", err)
 	}
 	obj := &Object{Kind: d.kind, Scope: d.scope, Name: d.name}
-	r.opts.committed(d.kind)
+	r.opts.committed(Object{Kind: d.kind, Scope: d.scope, Name: d.name})
 	r.logApply(obj, storedRV, "deleted", req)
 	r.broadcast(fmt.Sprintf("%d", storedRV))
 	return storedRV, nil
@@ -485,7 +485,7 @@ ON CONFLICT (kind, scope, name) DO UPDATE SET
 	if err := tx.Commit(); err != nil {
 		return 0, "", fmt.Errorf("repository: docs DB 提交: %w", err)
 	}
-	r.opts.committed(o.Kind)
+	r.opts.committed(Object{Kind: o.Kind, Scope: o.Scope, Name: o.Name, ResourceVersion: newRV, Content: out})
 	r.logApply(o, newRV, "ok", req)
 	r.broadcast(fmt.Sprintf("%d", newRV))
 	return newRV, action, nil

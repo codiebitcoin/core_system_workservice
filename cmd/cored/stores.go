@@ -3,7 +3,6 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -138,9 +137,15 @@ func openStores(fl *coredFlags, sch *scheme.Scheme) (*coredStores, error) {
 	// （--docs 旧布局根作空库种子导入来源，保留 rv；非空库不导入=幂等）；git=兼容后端（显式选择）。
 	var repo repository.Repository
 	managed := newManagedObjects(sch)
+	var ctxIndex *contextidx.Index
 	repoOpts := &repository.Options{Ops: store, OnCommit: managed.Invalidate}
 	if *fl.DocsBackend == "sqlite" || *fl.DocsBackend == "mariadb" {
 		sch.EnableDocuments()
+		repoOpts.OnObjectCommit = func(obj repository.Object) {
+			if ctxIndex != nil && !repository.ScopedRuntimeObject(obj.Kind, obj.Scope) {
+				ctxIndex.UpdateObject(&obj)
+			}
+		}
 	}
 	switch {
 	case *fl.DocsBackend == "sqlite":
@@ -177,24 +182,23 @@ func openStores(fl *coredFlags, sch *scheme.Scheme) (*coredStores, error) {
 		fmt.Fprintf(os.Stderr, "cored: 文档库已挂载 %s（git 后端，串行写+乐观锁）\n", gr.Root())
 	}
 
-	// 上下文索引（v0.65 context P0）：启动全量构建 + repository Watch 增量更新（BUG-005
-	// 仅增量更新自身 chunk；分片按 Relevance≥rebuildThreshold 标 stale）。读侧派生不落库。
-	// #86 修复：原判 `store2 != nil` 恒假（局部 store2 从未赋值，仅 st.store2 在分支回填），
-	// 导致注入 apiserver 的是带类型 nil 的 (*contextidx.Index)——接口非 nil 但解引用即 panic，
-	// GET /v1/context/index 断连→#/tags 假空态。改判已赋值的 repo（sqlite/git 两分支均回填）。
-	var ctxIndex *contextidx.Index
+	// Build after the persisted Scheme is loaded in run().
 	if repo != nil {
 		ctxIndex = contextidx.New(repo, func() []string {
-			kinds := sch.ListKinds()
-			out := make([]string, 0, len(kinds))
+			kinds, docTypes := sch.ListKinds(), sch.ListDocTypes()
+			seen := make(map[string]bool, len(kinds))
+			out := make([]string, 0, len(kinds)+len(docTypes))
 			for _, k := range kinds {
+				seen[k.Name] = true
 				out = append(out, k.Name)
+			}
+			for _, t := range docTypes {
+				if !seen[t.Name] {
+					out = append(out, t.Name)
+				}
 			}
 			return out
 		})
-		if err := ctxIndex.Build(context.Background()); err != nil {
-			fmt.Fprintf(os.Stderr, "cored: 上下文索引构建失败（读面降级不崩——只读派生）: %v\n", err)
-		}
 		fmt.Fprintf(os.Stderr, "cored: 上下文索引=on（/v1/context/index|find|relevance 与 /v1/trace 读面——读侧派生零落库；分片 stale 阈值 env CORE_SYSTEM_CTX_REBUILD_THRESHOLD 缺省 75）\n")
 
 		// #189 空态可操作化：trace 三族全空时 Declared 带据可查设计锚（tracebasis 基线投影装配
