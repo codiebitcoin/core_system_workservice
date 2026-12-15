@@ -119,8 +119,13 @@ func isZstdPayload(path string, data []byte) bool {
 //
 // 返回 (来源路径, transcript 正文, 未捕获原因)。transcript 空=未捕获，原因必非空。
 func findSessionTranscriptWithReceipt(spawnRec workflow.ServiceSpawnRecord, sessionID string, rec workflow.TriggerRecord) (string, string, string) {
+	path, text, note, _ := dshTranscriptAndReply(spawnRec, sessionID, rec)
+	return path, text, note
+}
+
+func dshTranscriptAndReply(spawnRec workflow.ServiceSpawnRecord, sessionID string, rec workflow.TriggerRecord) (string, string, string, string) {
 	if inline := strings.TrimSpace(rec.Transcript); inline != "" {
-		return strings.TrimSpace(rec.TranscriptPath), inline, ""
+		return strings.TrimSpace(rec.TranscriptPath), inline, "", ""
 	}
 	explicitPath := strings.TrimSpace(rec.TranscriptPath)
 	rawCandidates := make([]string, 0, 6)
@@ -151,16 +156,16 @@ func findSessionTranscriptWithReceipt(spawnRec workflow.ServiceSpawnRecord, sess
 				"（旧版宿主命令未落侧车或会话未持久化））"
 			continue
 		}
-		var tr string
+		var tr, reply string
 		if isZstdPayload(p, data) {
 			jsonl, err := zstdDecodeBounded(data)
 			if err != nil {
 				lastNote = sessionTranscriptUncapturedPrefix + "侧车 zstd 解码失败 " + p + "（" + err.Error() + "））"
 				continue
 			}
-			tr = extractDshSessionTranscript(jsonl)
+			tr, reply = extractDshConversation(jsonl)
 		} else {
-			tr = extractDshSessionTranscript(data)
+			tr, reply = extractDshConversation(data)
 			if strings.TrimSpace(tr) == "" && p == explicitPath {
 				tr = strings.TrimSpace(string(data))
 			}
@@ -169,12 +174,12 @@ func findSessionTranscriptWithReceipt(spawnRec workflow.ServiceSpawnRecord, sess
 			lastNote = sessionTranscriptUncapturedPrefix + "侧车 jsonl 无 user/assistant 消息词形 " + p + "）"
 			continue
 		}
-		return p, tr, ""
+		return p, tr, "", reply
 	}
 	if lastPath == "" {
-		return "", "", sessionTranscriptUncapturedPrefix + "HOME 缺席，侧车路径无从拼起）"
+		return "", "", sessionTranscriptUncapturedPrefix + "HOME 缺席，侧车路径无从拼起）", ""
 	}
-	return lastPath, "", lastNote
+	return lastPath, "", lastNote, ""
 }
 
 // sessionDshStoreCandidates 真实 session-* 锚在 dsh 会话存储里的直读候选（#331 兜底）。
@@ -240,9 +245,15 @@ type dshEventLine struct {
 // extractDshSessionTranscript 从 dsh 会话导出 jsonl 抽 prompt/response 对（原文直取，不摘要）：
 // user/message→【user】；assistant/message 的 reasoning/text/tool-call 分词形落行。
 func extractDshSessionTranscript(jsonl []byte) string {
+	transcript, _ := extractDshConversation(jsonl)
+	return transcript
+}
+
+func extractDshConversation(jsonl []byte) (string, string) {
 	sc := bufio.NewScanner(bytes.NewReader(jsonl))
 	sc.Buffer(make([]byte, 1<<20), 1<<22)
 	var b strings.Builder
+	var reply string
 	for sc.Scan() {
 		ln := bytes.TrimSpace(sc.Bytes())
 		if len(ln) == 0 {
@@ -265,7 +276,7 @@ func extractDshSessionTranscript(jsonl []byte) string {
 			if ev.Data.Message == nil {
 				continue
 			}
-			var segs []string
+			var segs, visible []string
 			for _, c := range ev.Data.Message.Content {
 				switch c.Type {
 				case "reasoning":
@@ -275,6 +286,7 @@ func extractDshSessionTranscript(jsonl []byte) string {
 				case "text":
 					if strings.TrimSpace(c.Text) != "" {
 						segs = append(segs, c.Text)
+						visible = append(visible, c.Text)
 					}
 				case "tool-call":
 					args := c.Arguments
@@ -284,13 +296,16 @@ func extractDshSessionTranscript(jsonl []byte) string {
 					segs = append(segs, "⚙ "+c.Name+" "+args)
 				}
 			}
+			if len(visible) > 0 {
+				reply = strings.Join(visible, "\n")
+			}
 			if len(segs) == 0 {
 				continue
 			}
 			b.WriteString("【assistant】\n" + strings.Join(segs, "\n") + "\n\n")
 		}
 	}
-	return b.String()
+	return b.String(), reply
 }
 
 // dshContentTexts 拼 content[].text（跳过系统注入快照外的空文本项）。
@@ -588,6 +603,66 @@ func buildSessionLogYAML(docName string, run workflow.RunRecord, spawnRec workfl
 	return yaml.Marshal(&doc)
 }
 
+// archiveAgentSession writes the common SessionLog and its run reference from
+// either a connector receipt or a host session store.
+func archiveAgentSession(ctx context.Context, repo repository.Repository, runs *workflow.RunLog,
+	run workflow.RunRecord, spawn workflow.ServiceSpawnRecord, name, owner string, session workflow.AgentSession) (workflow.RawSessionRef, workflow.AgentConversation, error) {
+	var ref workflow.RawSessionRef
+	conversation, err := session.Conversation()
+	if err != nil {
+		return ref, conversation, err
+	}
+	capturedAt := time.Now().UTC().Format(time.RFC3339Nano)
+	refs := buildSessionLogRefs(name, run, spawn, run.Relations.Commits, owner)
+	content, err := buildSessionLogYAML(name, run, spawn, conversation.SessionID, conversation.SourcePath,
+		conversation.PromptPath, conversation.Prompt, conversation.TranscriptPath, conversation.Transcript,
+		conversation.TranscriptNote, capturedAt, conversation.Raw, refs)
+	if err != nil {
+		return ref, conversation, err
+	}
+	obj := &repository.Object{Kind: "SessionLog", Scope: "global", Name: name, Content: content}
+	if old, err := repo.Get(ctx, obj.Kind, obj.Scope, obj.Name); err == nil && old != nil {
+		obj.ResourceVersion = old.ResourceVersion
+	}
+	if _, _, err := repo.Write(ctx, obj, "workflow-engine", fmt.Sprintf("session-raw:run:%d:%s", run.Run, spawn.Node)); err != nil {
+		return ref, conversation, err
+	}
+	source := conversation.SourcePath
+	if source == "" {
+		source = conversation.TranscriptPath
+	}
+	ref = workflow.RawSessionRef{Node: spawn.Node, Phase: spawn.Phase, SessionID: conversation.SessionID,
+		DocKind: obj.Kind, DocScope: obj.Scope, DocName: obj.Name, SourcePath: source, CapturedAt: capturedAt,
+		Bytes: len(conversation.Raw) + len(conversation.Transcript) + len(conversation.Prompt)}
+	if runs != nil && !runs.RecordRawSession(run.Run, ref) {
+		return ref, conversation, fmt.Errorf("workflow session reference could not be recorded")
+	}
+	return ref, conversation, nil
+}
+
+type dshAgentSession struct {
+	spawn      workflow.ServiceSpawnRecord
+	id         string
+	completion workflow.TriggerRecord
+}
+
+var _ workflow.AgentSession = dshAgentSession{}
+
+func (s dshAgentSession) Conversation() (workflow.AgentConversation, error) {
+	sourcePath, raw := findRawSessionSource(s.spawn, s.id)
+	prompt := readSessionPromptText(s.spawn)
+	path, transcript, note, reply := dshTranscriptAndReply(s.spawn, s.id, s.completion)
+	promptPath := ""
+	if prompt != "" {
+		promptPath = sessionPromptPath(s.spawn)
+	}
+	if transcript == "" && note == "" && len(raw) == 0 {
+		note = sessionTranscriptUncapturedPrefix + "宿主日志与会话文件均缺席（会话锚=" + s.id + "））"
+	}
+	return workflow.AgentConversation{SessionID: s.id, SourcePath: sourcePath, PromptPath: promptPath, Prompt: prompt,
+		TranscriptPath: path, Transcript: transcript, Reply: reply, TranscriptNote: note, Raw: string(raw)}, nil
+}
+
 // archiveServiceSessionRaw 把 service 会话原始对话落稿为 SessionLog 并回写 run.rawSessions（无回执附带字段的兼容入口）。
 // #312：pid 锚（宿主未回 sessionId）也必须有正文——transcript（dsh 会话侧车解码）/prompt/宿主
 // 日志任一在场即落 raw；全缺仍落稿并带显式「transcript 未捕获（原因）」词形，不再静默缺席。
@@ -605,23 +680,7 @@ func (b *serviceSpawnBridge) archiveServiceSessionRawWithReceipt(run workflow.Ru
 	if b == nil || b.repo == nil || run.Run <= 0 {
 		return
 	}
-	srcPath, rawBytes := findRawSessionSource(spawnRec, sessionID)
-	promptText := readSessionPromptText(spawnRec)
-	trPath, transcript, trNote := findSessionTranscriptWithReceipt(spawnRec, sessionID, rec)
-	if len(rawBytes) == 0 && strings.TrimSpace(transcript) == "" && strings.TrimSpace(promptText) == "" {
-		b.logf("service 桥 raw session 全源缺席（run=%d node=%s session=%s）——落显式未捕获词形（#312/#331）: %s",
-			run.Run, spawnRec.Node, sessionID, trNote)
-	}
-	var promptPath string
-	if promptText != "" {
-		promptPath = sessionPromptPath(spawnRec)
-	}
-	if transcript == "" && trNote == "" && len(rawBytes) == 0 {
-		// 非 pid 锚（真实会话锚）但 raw 也缺席——同样给显式因由，不留无正文元信息头。
-		trNote = sessionTranscriptUncapturedPrefix + "宿主日志与会话文件均缺席（会话锚=" + sessionID + "））"
-	}
 	docName := sessionRawDocName(run.Run, spawnRec.Node)
-	capturedAt := time.Now().UTC().Format(time.RFC3339Nano)
 	// 从 runs 读最新关联（若调用方已先 RecordCommits / RecordArtifact，补全 commits 与 docs）。
 	latestRun := run
 	if b.runs != nil {
@@ -632,65 +691,32 @@ func (b *serviceSpawnBridge) archiveServiceSessionRawWithReceipt(run workflow.Ru
 			}
 		}
 	}
-	refs := buildSessionLogRefs(docName, latestRun, spawnRec, run.Relations.Commits, ghOwnerOf(b.repo))
-	content, err := buildSessionLogYAML(docName, latestRun, spawnRec, sessionID, srcPath, promptPath, promptText,
-		trPath, transcript, trNote, capturedAt, string(rawBytes), refs)
-	if err != nil {
-		b.logf("service 桥 raw session 序列化失败（run=%d node=%s）: %v", run.Run, spawnRec.Node, err)
-		return
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	obj := &repository.Object{
-		Kind:    "SessionLog",
-		Scope:   "global",
-		Name:    docName,
-		Content: content,
-	}
-	// 同 run 同节点重入时带旧 RV 覆写，避免 ErrAlreadyExists 丢最新完整对话。
-	if old, gerr := b.repo.Get(ctx, "SessionLog", "global", docName); gerr == nil && old != nil {
-		obj.ResourceVersion = old.ResourceVersion
-	}
-	if _, _, err := b.repo.Write(ctx, obj, "workflow-engine", fmt.Sprintf("session-raw:run:%d:%s", run.Run, spawnRec.Node)); err != nil {
-		b.logf("service 桥 raw session 落稿失败（run=%d node=%s doc=%s）: %v", run.Run, spawnRec.Node, docName, err)
+	ref, conversation, err := archiveAgentSession(ctx, b.repo, b.runs, latestRun, spawnRec, docName,
+		ghOwnerOf(b.repo), dshAgentSession{spawn: spawnRec, id: sessionID, completion: rec})
+	if err != nil {
+		b.logf("service 会话归档失败（run=%d node=%s doc=%s）: %v", run.Run, spawnRec.Node, docName, err)
 		return
 	}
+	if conversation.Raw == "" && strings.TrimSpace(conversation.Transcript) == "" && strings.TrimSpace(conversation.Prompt) == "" {
+		b.logf("service 会话正文未捕获（run=%d node=%s）: %s", run.Run, spawnRec.Node, conversation.TranscriptNote)
+	}
 	if b.runs != nil {
-		refSource := srcPath
-		if refSource == "" {
-			refSource = trPath
+		reply := strings.TrimSpace(conversation.Transcript)
+		if reply == "" {
+			reply = strings.TrimSpace(conversation.Raw)
 		}
-		b.runs.RecordRawSession(run.Run, workflow.RawSessionRef{
-			Node:       spawnRec.Node,
-			Phase:      spawnRec.Phase,
-			SessionID:  sessionID,
-			DocKind:    "SessionLog",
-			DocScope:   "global",
-			DocName:    docName,
-			SourcePath: refSource,
-			Bytes:      len(rawBytes) + len(transcript) + len(promptText),
-			CapturedAt: capturedAt,
-		})
-		// #331 透明面板同步落账：service 会话的 prompt 与回复/transcript 快照（有正文落正文，
-		// 无正文落显式未捕获词形，并附 SessionLog 引用锚——run 详情 LLM 透明面板不再「未留快照」）。
-		if sink, ok := any(b.runs).(workflow.LLMSnapshotSink); ok {
-			reply := strings.TrimSpace(transcript)
-			if reply == "" {
-				reply = strings.TrimSpace(string(rawBytes))
-			}
-			if reply == "" {
-				reply = trNote
-			}
-			refs := []string{"SessionLog/global/" + docName}
-			if sid := strings.TrimSpace(sessionID); sid != "" {
-				refs = append(refs, sid)
-			}
-			snap := workflow.NewLLMSnapshot(
-				spawnRec.Node, spawnRec.Phase, spawnRec.Op, "service-session",
-				promptText, "", "", "", nil, refs,
-			).WithResponse(reply)
-			sink.AttachLLMSnapshot(run.Run, snap)
+		if reply == "" {
+			reply = conversation.TranscriptNote
 		}
+		refs := []string{ref.DocKind + "/" + ref.DocScope + "/" + ref.DocName}
+		if sid := strings.TrimSpace(ref.SessionID); sid != "" {
+			refs = append(refs, sid)
+		}
+		snap := workflow.NewLLMSnapshot(spawnRec.Node, spawnRec.Phase, spawnRec.Op, "service-session",
+			conversation.Prompt, "", "", "", nil, refs).WithResponse(reply).WithAgentReply(conversation.Reply)
+		b.runs.AttachLLMSnapshot(run.Run, snap)
 	}
 }
 

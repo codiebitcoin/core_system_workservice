@@ -5,9 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"time"
 
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
@@ -53,8 +51,12 @@ func workflowAgentInputs(run workflow.RunRecord, node workflow.NodeView, memo *w
 	if node.ContextPreviousRound {
 		for i := len(run.LLMSnapshots) - 1; i >= 0; i-- {
 			last := run.LLMSnapshots[i]
-			if (last.Kind == "connector-agent" || last.Kind == "service-session") && last.Response != "" {
-				inputs["previousRound"] = map[string]any{"node": last.Node, "reply": last.Response, "truncated": last.ResponseTrunc}
+			reply, truncated := last.AgentReply, last.AgentReplyTrunc
+			if reply == "" && last.Kind == "connector-agent" {
+				reply, truncated = last.Response, last.ResponseTrunc
+			}
+			if reply != "" {
+				inputs["previousRound"] = map[string]any{"node": last.Node, "reply": reply, "truncated": truncated}
 				break
 			}
 		}
@@ -65,18 +67,19 @@ func workflowAgentInputs(run workflow.RunRecord, node workflow.NodeView, memo *w
 	return inputs
 }
 
-func (r *connectorAgentRuntime) archiveConnectorConversation(ctx context.Context, run workflow.RunRecord,
-	node workflow.NodeView, prompt string, result connectorAgentReceipt) error {
+type codexAgentSession struct {
+	prompt  string
+	receipt connectorAgentReceipt
+}
+
+var _ workflow.AgentSession = codexAgentSession{}
+
+func (s codexAgentSession) Conversation() (workflow.AgentConversation, error) {
+	result := s.receipt
 	if !codexRuntimeModelLabel.MatchString(result.SessionID) || strings.ContainsAny(result.SessionID, ":/") {
-		return fmt.Errorf("Codex session ID is not an archive key")
+		return workflow.AgentConversation{}, fmt.Errorf("Codex session ID is not an archive key")
 	}
-	name := sessionRawDocName(run.Run, node.Name) + "-" + strings.ToLower(result.SessionID)
-	captured := time.Now().UTC().Format(time.RFC3339Nano)
-	spawn := workflow.ServiceSpawnRecord{Node: node.Name, Phase: node.Phase, Status: workflow.SpawnCompleted}
-	if result.Status != "completed" {
-		spawn.Status = workflow.SpawnFailed
-	}
-	prompt = workflow.RedactSecrets(prompt)
+	prompt := workflow.RedactSecrets(s.prompt)
 	var transcript strings.Builder
 	transcript.WriteString("User\n")
 	transcript.WriteString(prompt)
@@ -89,24 +92,21 @@ func (r *connectorAgentRuntime) archiveConnectorConversation(ctx context.Context
 		transcript.WriteString("\n\nAssistant\n")
 		transcript.WriteString(workflow.RedactSecrets(message))
 	}
-	content, err := buildSessionLogYAML(name, run, spawn, result.SessionID,
-		"", "", prompt, "", transcript.String(), note, captured, "",
-		buildSessionLogRefs(name, run, spawn, nil, ""))
-	if err != nil {
-		return err
+	reply := ""
+	if len(result.Messages) > 0 {
+		reply = workflow.RedactSecrets(result.Messages[len(result.Messages)-1])
 	}
-	obj := &repository.Object{Kind: "SessionLog", Scope: "global", Name: name, Content: content}
-	if old, err := r.repo.Get(ctx, obj.Kind, obj.Scope, obj.Name); err == nil {
-		obj.ResourceVersion = old.ResourceVersion
+	return workflow.AgentConversation{SessionID: result.SessionID, Prompt: prompt, Reply: reply,
+		Transcript: transcript.String(), TranscriptNote: note}, nil
+}
+
+func (r *connectorAgentRuntime) archiveConnectorConversation(ctx context.Context, run workflow.RunRecord,
+	node workflow.NodeView, prompt string, result connectorAgentReceipt) (workflow.RawSessionRef, error) {
+	name := sessionRawDocName(run.Run, node.Name) + "-" + strings.ToLower(result.SessionID)
+	spawn := workflow.ServiceSpawnRecord{Node: node.Name, Phase: node.Phase, Status: workflow.SpawnCompleted}
+	if result.Status != "completed" {
+		spawn.Status = workflow.SpawnFailed
 	}
-	if _, _, err := r.repo.Write(ctx, obj, "workflow-engine", "codex-conversation:run:"+fmt.Sprint(run.Run)); err != nil {
-		return err
-	}
-	if !r.ops.runs.RecordRawSession(run.Run, workflow.RawSessionRef{
-		Node: node.Name, Phase: node.Phase, SessionID: result.SessionID, DocKind: obj.Kind, DocScope: obj.Scope,
-		DocName: obj.Name, Bytes: len(content), CapturedAt: captured,
-	}) {
-		return fmt.Errorf("Codex session reference could not be recorded")
-	}
-	return nil
+	ref, _, err := archiveAgentSession(ctx, r.repo, r.ops.runs, run, spawn, name, "", codexAgentSession{prompt: prompt, receipt: result})
+	return ref, err
 }

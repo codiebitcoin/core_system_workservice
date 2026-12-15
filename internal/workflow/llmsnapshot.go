@@ -45,6 +45,8 @@ type LLMSnapshot struct {
 	Response      string         `json:"response,omitempty"`          // #331 回复/对话正文（脱敏后，可截断）
 	ResponseHash  string         `json:"responseHash,omitempty"`      // 脱敏后全文 sha256
 	ResponseTrunc bool           `json:"responseTruncated,omitempty"` // true=展示段已截断
+	AgentReply    string         `json:"agentReply,omitempty"`
+	AgentReplyTrunc bool         `json:"agentReplyTruncated,omitempty"`
 	// #353 判据「产物应能还原流程」：响应面缺席必须有因由词形——「有 prompt 无下文」不再是无记录
 	// 哑面（judge 为什么这么判/developer 为什么这么决策，从快照即可复盘）。
 	ResponseAbsent string `json:"responseAbsent,omitempty"` // 显式无响应因由（调用失败/超时/解析失败；空=响应已在案）
@@ -144,6 +146,12 @@ func (s LLMSnapshot) WithResponse(raw string) LLMSnapshot {
 	}
 	r, rh, rt := snapshotText(raw)
 	s.Response, s.ResponseHash, s.ResponseTrunc = r, rh, rt
+	return s
+}
+
+// WithAgentReply records the runtime's visible reply for a later Agent step.
+func (s LLMSnapshot) WithAgentReply(raw string) LLMSnapshot {
+	s.AgentReply, _, s.AgentReplyTrunc = snapshotText(raw)
 	return s
 }
 

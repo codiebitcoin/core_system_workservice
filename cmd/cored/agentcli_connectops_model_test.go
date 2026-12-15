@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
@@ -35,5 +36,20 @@ func TestWorkflowAgentInputsCarriesContent(t *testing.T) {
 		got["previousRound"].(map[string]any)["reply"] != "verify dependency" ||
 		got["missingContextFields"].([]string)[0] != "verification" {
 		t.Fatalf("unexpected context: %#v", got)
+	}
+}
+
+func TestAgentAdaptersExposeVisibleReply(t *testing.T) {
+	codex := codexAgentSession{prompt: "Inspect the dependency", receipt: connectorAgentReceipt{
+		SessionID: "019a8790-3551-70ff-9ca9-4c321feb750d", Messages: []string{"Starting inspection", "The dependency timed out"},
+	}}
+	conversation, err := codex.Conversation()
+	if err != nil || conversation.Reply != "The dependency timed out" || !strings.Contains(conversation.Transcript, "Starting inspection") {
+		t.Fatalf("invalid Codex conversation: %+v, error %v", conversation, err)
+	}
+	raw := []byte(`{"type":"assistant/message","data":{"message":{"content":[{"type":"reasoning","text":"debug internal"},{"type":"text","text":"The probe failed"},{"type":"tool-call","name":"probe","arguments":"fixture"}]}}}`)
+	transcript, reply := extractDshConversation(raw)
+	if reply != "The probe failed" || !strings.Contains(transcript, "The probe failed") {
+		t.Fatalf("invalid dsh visible reply %q", reply)
 	}
 }

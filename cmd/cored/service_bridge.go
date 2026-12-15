@@ -82,7 +82,7 @@ type serviceSpawnBridge struct {
 	registerSession sessionRegistrar
 	// #198 上下文装配器（构造后 SetContextAssembler 注入；nil=缺席零翻转——payload 不带
 	// contextPack 键）。派发前装配 ContextPack（面判别 tagSig→TopK+docType 概念+规则+记忆）。
-	ctxPack func(involved, contextText string) map[string]any
+	ctxPack workflow.AgentContextAssembler
 	// #458 service 资格围栏面（构造后 SetFenceCheck 注入；nil=缺席零翻转——围栏只收窄
 	// 「本 workflow 调该 service op」的 operator 类资格，service 内部 agent 权限仍随
 	// ServiceDesc.permissionRole 不外溢）。判定=connectops 网关同款收敛过滤（P7 条目形
@@ -462,7 +462,7 @@ func (b *serviceSpawnBridge) SetContextAssembler(a func(involved, contextText st
 	if a == nil {
 		return
 	}
-	b.ctxPack = a
+	b.ctxPack = workflow.AgentContextFunc(a)
 }
 
 // SetFenceCheck 注入 #458 service 资格围栏面（nil=缺席零翻转）。返回 (admitted, note)：
@@ -800,7 +800,7 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 	// 面判别 tagSig→TopK 检索+docType 概念+规则文档+session 记忆召回——nil=缺席零翻转。
 	var briefCp map[string]any
 	if b.ctxPack != nil {
-		if cp := b.ctxPack(run.Involved, b.contextText(run, req.Context)); cp != nil {
+		if cp := b.ctxPack.Pack(run.Involved, b.contextText(run, req.Context)); cp != nil {
 			payload["contextPack"] = cp
 			briefCp = cp
 			b.logf("contextPack 装配随载荷（run=%d node=%s cacheKey=%s cacheWhy=%s degraded=%v）", run.Run, req.Node, cp["cacheKey"], cp["cacheWhy"], cp["degraded"])

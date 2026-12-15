@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -19,7 +20,7 @@ type connectorAgentRuntime struct {
 	repo    repository.Repository
 	ops     *opsRunBridge
 	events  *eventpub.Publisher
-	context *agentCtxAssembler
+	context workflow.AgentContextAssembler
 }
 
 var codexRuntimeModelLabel = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$`)
@@ -139,7 +140,10 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 	if model == "" {
 		model = provider.Spec.Config.DefaultModel
 	}
-	pack := r.context.Pack(run.Involved, node.Prompt+" "+string(raw))
+	var pack map[string]any
+	if r.context != nil {
+		pack = r.context.Pack(run.Involved, node.Prompt+" "+string(raw))
+	}
 	prompt := node.Prompt + "\n\nWorkflow context (JSON):\n" + string(raw)
 	if text, _ := pack["prompt"].(string); strings.TrimSpace(text) != "" {
 		text = workflow.RedactSecrets(text)
@@ -170,13 +174,23 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 		}
 	}
 
+	if validReceipt && len(result.Messages) > 0 && r.ops.runs != nil {
+		ref, err := r.archiveConnectorConversation(ctx, run, node, prompt, result)
+		if err != nil {
+			r.ops.runs.AppendHistory(run.Run, "agentcli-transcript", "Codex 会话正文归档失败")
+			fmt.Fprintf(os.Stderr, "cored: Agent 会话归档失败（run=%d node=%s）: %v\n", run.Run, node.Name, err)
+		} else {
+			snapshot.Refs = append(snapshot.Refs, ref.DocKind+"/"+ref.DocScope+"/"+ref.DocName)
+		}
+	}
+
 	if r.ops.runs != nil {
 		if err == nil {
 			if validReceipt {
 				result.applyRuntimeModel(&snapshot)
 			}
 			if validReceipt && response != "" {
-				r.ops.runs.AttachLLMSnapshot(run.Run, snapshot.WithResponse(response))
+				r.ops.runs.AttachLLMSnapshot(run.Run, snapshot.WithResponse(response).WithAgentReply(response))
 			} else {
 				r.ops.runs.AttachLLMSnapshot(run.Run, snapshot.WithResponseAbsent("connector-conversation-unavailable"))
 			}
@@ -195,11 +209,7 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 	if !validReceipt {
 		return "", "", fmt.Errorf("Codex ConnectorOps 缺少完成会话锚")
 	}
-	if len(result.Messages) > 0 && r.ops.runs != nil {
-		if err := r.archiveConnectorConversation(ctx, run, node, prompt, result); err != nil {
-			r.ops.runs.AppendHistory(run.Run, "agentcli-transcript", "Codex 会话正文归档失败")
-		}
-	}
+
 	// Archive a session receipt independently of the node's downstream output contract.
 	if r.ops.runs != nil && !r.ops.runs.RecordArtifact(run.Run, workflow.NodeArtifact{
 		Node: node.Name, Phase: node.Phase, Kind: "AgentSessionReceipt",
