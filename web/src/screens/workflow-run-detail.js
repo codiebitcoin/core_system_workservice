@@ -1,5 +1,5 @@
 import { esc, trunc } from '../core/format.js';
-import { chip, chipGo, docRoute, involvedRoute } from '../render/chips.js';
+import { chip, chipGo, docRoute, involvedRoute, safeLink } from '../render/chips.js';
 import { loadYaml, renderMarkdown } from '../render/md.js';
 import { t as tr } from '../core/i18n.js';
 import { incidentEvidenceOf, workloadRoute } from './incident-evidence.js';
@@ -64,21 +64,26 @@ function releaseEvidence(result) {
   const test = result?.releases?.test;
   const stage = production ? tr('正式发布') : tr('测试发布');
   const receipt = production || test;
-  if (receipt) {
-    const checks = [[tr('CI'), result?.build], [tr('测试发布'), test?.build], [tr('正式发布'), production?.build]];
-    const builds = checks.filter(([, build]) => Number.isSafeInteger(build?.number) && build.number > 0)
-      .map(([label, build]) => label + ' #' + build.number);
-    return [stage + tr(receipt.verified ? '通过' : '尚未验证'), ...builds].join(' · ');
-  }
+  if (receipt) return stage + tr(buildOutcome(receipt, '尚未验证'));
   return result?.deliveryStatus === 'release-unconfigured' ? tr('验收通过，未配置发布') : '';
 }
 
-function repairFollowups(trace) {
+function buildOutcome(receipt, fallback) {
+  if (receipt.verified === true) return '通过';
+  switch (receipt.build?.status) {
+    case 'FAILED': return '失败';
+    case 'CANCELLED': return '已取消';
+    case 'TIMED_OUT': return '超时';
+    default: return fallback;
+  }
+}
+
+export function repairFollowups(trace, currentRun) {
   const links = new Map();
   for (const event of trace?.events || []) {
     if (event.type !== 'IncidentRepairLinked') continue;
     const followup = readJSON(event.note)?.repair;
-    if (Number.isSafeInteger(followup?.run) && followup.run > 0 &&
+    if (Number.isSafeInteger(followup?.run) && followup.run > 0 && followup.run !== currentRun &&
         typeof followup.workflow === 'string' && /^[a-zA-Z0-9._-]+$/.test(followup.workflow)) {
       links.set(followup.run, followup);
     }
@@ -114,7 +119,57 @@ function operationEvidence(run, trace) {
   return { action, plan, verification };
 }
 
-export function runSummaryOf(run, trace, children) {
+function verifiedCommit(evidence) {
+  const { verification } = evidence;
+  const commit = verification?.commit;
+  return verification?.verified === true && typeof commit === 'string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(commit)
+    ? commit : '';
+}
+
+export function relatedRelease(run, trace, candidate) {
+  const next = candidate?.run;
+  if (!next || !repairFollowups(trace, run.run).some((ref) => ref.run === next.run && ref.workflow === next.workflow)) return null;
+  const event = trace?.trigger?.eventId || run.eventId;
+  if (!event || event !== (candidate.trigger?.eventId || next.eventId)) return null;
+  const commit = verifiedCommit(operationEvidence(run, trace));
+  const delivery = operationEvidence(next, candidate);
+  const production = delivery.verification?.releases?.production;
+  if (!commit || commit !== verifiedCommit(delivery) || production?.verified !== true ||
+      production.build?.status !== 'SUCCESSFUL' || production.build.commitHash !== commit) return null;
+  return { run: next, delivery };
+}
+
+function repositoryUrl(raw) {
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) return '';
+    return url.origin + url.pathname.replace(/\/+$/, '');
+  } catch { return ''; }
+}
+
+function deliveryHtml({ plan, verification }) {
+  if (!verification) return '';
+  const repo = repositoryUrl(plan?.repository);
+  const steps = [[tr('构建验收'), verification], [tr('测试发布'), verification.releases?.test],
+    [tr('正式发布'), verification.releases?.production]];
+  const rows = steps.flatMap(([title, receipt]) => {
+    const number = receipt?.build?.number;
+    if (!Number.isSafeInteger(number) || number <= 0) return [];
+    const label = title + ' #' + number;
+    const url = repo && repo + '/~builds/' + number;
+    return ['<li>' + safeLink(label, url) + chip(tr(buildOutcome(receipt, '尚未验证')),
+      receipt.verified ? 'ok' : receipt.build.status === 'FAILED' ? 'danger' : 'mute') + '</li>'];
+  });
+  const issue = verification.issueNumber ?? plan?.issueNumber;
+  if (Number.isSafeInteger(issue) && issue > 0) {
+    const url = repo && repo + '/~issues/' + issue;
+    rows.push('<li>' + safeLink(tr('工单反馈') + ' #' + issue, url) +
+      chip(tr(verification.reported === true ? '已回写' : '待回写'), verification.reported === true ? 'ok' : 'mute') + '</li>');
+  }
+  return rows.length ? '<ul class="run-delivery-receipts">' + rows.join('') + '</ul>' : '';
+}
+
+export function runSummaryOf(run, trace, children, followup) {
   const event = (trace?.events || []).find((e) => e.eventId === (trace?.trigger?.eventId || run.eventId));
   const payload = readJSON(event?.note);
   const incident = incidentEvidenceOf(event, payload);
@@ -145,11 +200,12 @@ export function runSummaryOf(run, trace, children) {
   const action = evidence.action || (run.subRuns?.length
     ? tr('已派发子流程，等待执行回执')
     : run.history?.length ? tr('已记录节点运行轨迹') : tr('尚未进入执行节点'));
-  return { event, incident, problem, action, verdict, origin, followups: repairFollowups(trace) };
+  return { event, incident, problem, action, verdict, origin, delivery: deliveryHtml(evidence),
+    followups: repairFollowups(trace, run.run), release: relatedRelease(run, trace, followup) };
 }
 
-export function runSummaryHtml(run, trace, children) {
-  const s = runSummaryOf(run, trace, children);
+export function runSummaryHtml(run, trace, children, followup) {
+  const s = runSummaryOf(run, trace, children, followup);
   const triggerId = s.event?.eventId;
   const parentRun = trace?.relations?.parentRun || run.parentRun;
   const parentWorkflow = trace?.relations?.parentWorkflow || '';
@@ -162,15 +218,21 @@ export function runSummaryHtml(run, trace, children) {
   const workload = s.incident?.workload;
   const target = workload ? chipGo(tr('查看工作负载'), workloadRoute(workload), 'mute')
     : involved ? '<div class="small faint">' + esc(involved) + '</div>' : '';
-  const followups = s.followups.map((repair) => runLink(repair.run, repair.workflow, tr('后续修复 #') + repair.run)).join('');
+  const monitoringParent = s.delivery && parentWorkflow === 'kube-inner-log-monitor' && parentRun
+    ? runLink(parentRun, parentWorkflow, tr('kube-inner 监控触发 #') + parentRun) : '';
+  const release = s.release ? '<div class="run-delivery-followup" data-run-release-followup>' +
+    runLink(s.release.run.run, s.release.run.workflow, tr('同一提交后续发布 #') + s.release.run.run) +
+    deliveryHtml(s.release.delivery) + '</div>' : '';
+  const followups = s.followups.filter((repair) => repair.run !== s.release?.run.run)
+    .map((repair) => runLink(repair.run, repair.workflow, tr('后续修复 #') + repair.run)).join('');
   const rows = [
     [tr('问题'), s.problem || tr('触发记录未附问题摘要'), excerpt + target + trigger],
-    [tr('执行'), trunc(s.action, 260), (s.origin ? runLink(s.origin.run, s.origin.workflow, tr('查看执行子流程')) : '') + followups],
-    [tr('结果'), s.verdict, ''],
+    [tr('执行'), trunc(s.action, 260), s.origin ? runLink(s.origin.run, s.origin.workflow, tr('查看执行子流程')) : ''],
+    [tr('结果'), s.verdict, monitoringParent + s.delivery + release + followups],
   ];
   return '<div class="card run-summary" data-run-summary>' + rows.map(([label, value, extra]) =>
     '<section><h2>' + esc(label) + '</h2><p>' + esc(value) + '</p>' + extra + '</section>').join('') + '</div>' +
-    (parentRun && parentWorkflow ? '<div class="run-parent-link">' +
+    (parentRun && parentWorkflow && !monitoringParent ? '<div class="run-parent-link">' +
       runLink(parentRun, parentWorkflow, tr('父运行 #') + parentRun) + '</div>' : '');
 }
 

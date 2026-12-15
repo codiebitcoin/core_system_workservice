@@ -44,13 +44,49 @@ test('repair summaries link follow-up runs and distinguish CI from release recei
   const summary = (result) => runSummaryHtml(run, {
     events: [...events, followup], artifacts: [artifact('verify', 'verify:result', 'result', result)],
   }, new Map());
-  assert.match(summary(result), /测试发布通过 · CI #1 · 测试发布 #2/);
+  assert.match(summary(result), /测试发布通过[\s\S]*构建验收 #1[\s\S]*测试发布 #2/);
   assert.match(summary(result), /wf\/inner-bug-repair\/r\/15/);
   result.releases.production = { verified: false, build: { number: 3 } };
   assert.match(summary(result), /正式发布尚未验证/);
   result.releases.production.verified = true;
-  assert.match(summary(result), /正式发布通过 · CI #1 · 测试发布 #2 · 正式发布 #3/);
+  assert.match(summary(result), /正式发布通过[\s\S]*构建验收 #1[\s\S]*测试发布 #2[\s\S]*正式发布 #3/);
   assert.match(summary({ verified: true, deliveryStatus: 'release-unconfigured' }), /验收通过，未配置发布/);
+});
+
+test('failed repair shows the original build and later verified release for the same event and commit', () => {
+  const repair = { ...run, workflow: 'inner-bug-repair', status: 'failed' };
+  const repository = 'https://ci.example.test/team/service';
+  const commit = 'a'.repeat(40);
+  const receipt = (number, status, commitHash = commit) => ({
+    verified: status === 'SUCCESSFUL', build: { number, status, commitHash },
+  });
+  const plan = artifact('prepare', 'prepare:planItem', 'planItem', { repository, issueNumber: 2 });
+  const followup = (id) => ({
+    type: 'IncidentRepairLinked', note: JSON.stringify({ repair: { run: id, workflow: repair.workflow } }),
+  });
+  const trace = {
+    events: [...events, followup(12), followup(15)],
+    relations: { parentRun: 11, parentWorkflow: 'kube-inner-log-monitor' },
+    artifacts: [plan, artifact('verify', 'verify:result', 'result', {
+      ...receipt(21, 'SUCCESSFUL'), commit, releases: { test: receipt(20, 'FAILED') },
+    })],
+  };
+  const replayResult = (sha, releaseCommit = sha) => artifact('report', 'report:result', 'result', {
+    ...receipt(22, 'SUCCESSFUL', sha), commit: sha, reported: true, issueNumber: 2,
+    releases: { test: receipt(20, 'SUCCESSFUL', sha), production: receipt(23, 'SUCCESSFUL', releaseCommit) },
+  });
+  const replay = { run: { ...repair, run: 15, status: 'converged' }, artifacts: [plan, replayResult(commit)] };
+  const resultHtml = (candidate) => runSummaryHtml(repair, trace, new Map(), candidate).split('<h2>结果</h2>')[1];
+  const html = resultHtml(replay);
+  const [original, published] = html.split('data-run-release-followup');
+  assert.match(original, /测试发布失败[\s\S]*kube-inner 监控触发 #11/);
+  assert.match(original, /~builds\/21[\s\S]*~builds\/20[\s\S]*失败/);
+  assert.match(published, /同一提交后续发布 #15[\s\S]*~builds\/22[\s\S]*~builds\/20[\s\S]*~builds\/23/);
+  assert.match(published, /~issues\/2[\s\S]*已回写/);
+  assert.doesNotMatch(html, /wf\/inner-bug-repair\/r\/12/);
+  assert.doesNotMatch(resultHtml({ ...replay, run: { ...replay.run, eventId: 'evt-other' } }), /data-run-release-followup/);
+  assert.doesNotMatch(resultHtml({ ...replay, artifacts: [plan, replayResult('b'.repeat(40))] }), /data-run-release-followup/);
+  assert.doesNotMatch(resultHtml({ ...replay, artifacts: [plan, replayResult(commit, 'b'.repeat(40))] }), /data-run-release-followup/);
 });
 
 test('node view groups a plan doc, event, script revision and exact session at their origin', () => {

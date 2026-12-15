@@ -20,7 +20,7 @@ import { parseSessionTurns, sessionLogTurnsHtml } from './session-transcript.js'
 import { bindSessionTranscript } from './session-transcript-interactions.js';
 import { llmPanelHtml, bindLLMPanel } from './llmpanel.js';
 import { wfServiceSpawnAnchor } from './workflow-drawer.js';
-import { executionSourceText, runSummaryHtml, workflowNodesHtml } from './workflow-run-detail.js';
+import { executionSourceText, relatedRelease, repairFollowups, runSummaryHtml, workflowNodesHtml } from './workflow-run-detail.js';
 import {
   wfAnchorOfRoute, wfClock, wfElapsed, wfAttention, phaseGraphHtml, templatesSectionHtml,
   RUN_CLS, REG_CLS, PH_CLS, isTerminalRun, runChip, phChip, wfDesignRoute,
@@ -437,6 +437,8 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
   let runTrace = null;
   let wfDecl = null;
   let refreshing = false;
+  let releaseFollowup = null;
+  let readingFollowups = false;
   const children = new Map();
   const fetchingChildren = new Set();
   const lazy = new Map();
@@ -494,7 +496,7 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
       esc(wf + ' #' + runNo) + (run.startedAt ? ' · ' + esc(relAge(run.startedAt) || run.startedAt) : '') + '</div></div>' +
       '<div class="run-node-badges">' + chip(runStatusWord(run), run.status === 'failed' ? 'danger' : isTerminalRun(run.status) ? 'ok' : 'acc') +
       chip(duration.word, 'mute') + (fromArchive || run.archived ? chip(tr('归档'), 'mute') : '') + '</div></header>' +
-      runSummaryHtml(run, runTrace, children) +
+      runSummaryHtml(run, runTrace, children, releaseFollowup) +
       workflowNodesHtml(run, runTrace && { ...runTrace,
         events: [...new Map([...(runTrace.events || []).map((e) => [e.eventId, e]), ...earlierEvents]).values()],
         eventNextUntil: nextEventPage ?? runTrace.eventNextUntil,
@@ -599,6 +601,25 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
     }
   }
 
+  async function readReleaseFollowup() {
+    if (run.status !== 'failed' || releaseFollowup || readingFollowups) return;
+    const refs = repairFollowups(runTrace, run.run).sort((a, b) => b.run - a.run);
+    readingFollowups = true;
+    try {
+      for (const ref of refs) {
+        const response = await ctx.api.workflowRunTrace(ref.run).catch(() => null);
+        if (!current()) return;
+        if (response?.ok && relatedRelease(run, runTrace, response.data)) {
+          releaseFollowup = response.data;
+          paint();
+          return;
+        }
+      }
+    } finally {
+      readingFollowups = false;
+    }
+  }
+
   async function refreshFace() {
     if (!current() || refreshing) return;
     refreshing = true;
@@ -613,6 +634,7 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
       run = { ...run, ...runTrace.run };
       paint();
       readChildren();
+      void readReleaseFollowup();
       if (!wfDecl && (!run.nodes?.length || run.nodes.some((node) => node.op && !node.title))) {
         wfDecl = {};
         const response = await ctx.api.object('Workflow', run.workflowScope || 'global', run.workflow);
