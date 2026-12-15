@@ -92,7 +92,7 @@ test('#202 产物片投影：程序名/run/会话/状态；缺记录=空态', ()
   assert.equal(rows.length, 1)
   assert.equal(rows[0].run, 7)
   assert.equal(rows[0].sessionId, 'session-a')
-  assert.match(artifactsHtml([]), /暂无 developer 产物/)
+  assert.match(artifactsHtml([]), /暂无开发产物/)
 })
 
 test('#202 开关按钮词形与取值', () => {

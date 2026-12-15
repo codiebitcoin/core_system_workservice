@@ -1670,5 +1670,16 @@
   "请重试读取设计文档。": "Try loading the design documents again.",
   "查阅系统的设计与配置说明": "Browse system design and configuration documents",
   "返回设计文档": "Back to design documents",
-  "耗时未记录": "Duration unavailable"
+  "耗时未记录": "Duration unavailable",
+  "指标服务暂不可用，请稍后重试。": "The metrics service is temporarily unavailable. Try again later.",
+  "安装 Magpie": "Install Magpie",
+  "安装会拉取镜像、启动容器并检查健康和指标。检查失败时会回滚。": "Installation pulls the image, starts the container and checks health and metrics. Failed checks trigger a rollback.",
+  "确认安装": "Confirm installation",
+  "正在安装 Magpie…": "Installing Magpie…",
+  "暂无开发产物": "No development artifacts",
+  "开发产物": "Development artifacts",
+  "工作流节点会话": "Workflow step sessions",
+  "暂无节点会话": "No step sessions",
+  "正在读取用量…": "Loading usage…",
+  "查看会话的模型用量、耗时与工作流产物": "View session model usage, duration and workflow artifacts"
 }

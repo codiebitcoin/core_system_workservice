@@ -1068,7 +1068,7 @@ export function evidenceOfEvent(e) {
     const m = /^Workflow\/[^/]+\/(.+)$/.exec(inv);
     return m ? m[1] : '';
   })();
-  if (ev.run != null && String(ev.run) !== '') {
+  if (Number(ev.run) > 0) {
     const route = wfName
       ? 'wf/' + encodeURIComponent(wfName) + '/r/' + encodeURIComponent(String(ev.run))
       : 'workflows';
