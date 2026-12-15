@@ -125,6 +125,15 @@ export function runIssueAnchorOf(run, trace) {
   return null;
 }
 
+export function issueExternalURL(repo, number, url) {
+  if (/^https:\/\//i.test(url || '')) return url;
+  if (!/^[1-9]\d*$/.test(String(number || ''))) return '';
+  const name = String(repo || '').trim();
+  const full = /^[\w.-]+\/[\w.-]+$/.test(name) ? name
+    : /^[\w.-]+$/.test(name) ? 'friddle-self-recursive-agent/' + name : '';
+  return full ? 'https://github.com/' + full.split('/').map(encodeURIComponent).join('/') + '/issues/' + number : '';
+}
+
 /** 节点**外部产物**（2026-12-01 用户令「点任何节点看产物」）：issue 回评节点的产物在 GitHub
  * 上——仓名经 #374 runIssueAnchorOf 单点解析（子链锚优先，禁 involved 末段当仓名）；
  * 无可靠锚=空（不编造外链——timer 父 run 词形末段是 workflow 名，拼了必 404）。 */
@@ -135,5 +144,5 @@ export function wfNodeExternalArtifacts(run, node) {
   const anchor = runIssueAnchorOf(run);
   if (!anchor) return [];
   return [{ kind: 'GitHub', label: 'issue #' + anchor.number + ' 回评（外链）',
-    url: 'https://github.com/friddle-self-recursive-agent/' + anchor.repo + '/issues/' + anchor.number }];
+    url: issueExternalURL(anchor.repo, anchor.number) }].filter((item) => item.url);
 }

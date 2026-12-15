@@ -75,10 +75,15 @@ export function tagsOfRef(o) {
   if (!o || typeof o !== 'object') return [];
   const raw = (o.raw && typeof o.raw === 'object') ? o.raw : o;
   const spec = (raw.spec && typeof raw.spec === 'object') ? raw.spec : {};
-  const meta = (spec.metadata && typeof spec.metadata === 'object') ? spec.metadata
-    : ((raw.metadata && typeof raw.metadata === 'object') ? raw.metadata : {});
-  const list = meta.tags || spec.tags || raw.tags || o.tags;
-  return Array.isArray(list) ? list.map((x) => String(x || '').trim()).filter(Boolean) : [];
+  const lists = [o.tags, raw.metadata?.tags, raw.tags, spec.metadata?.tags, spec.tags];
+  const tags = lists.filter(Array.isArray).flat().map((tag) => {
+    if (typeof tag === 'string') return tag.trim();
+    if (!tag?.tag || typeof tag.tag !== 'string') return '';
+    const type = String(tag.tag_type || tag.tagType || '').trim();
+    const value = tag.tag.trim();
+    return type && value ? type + ':' + value : value;
+  });
+  return [...new Set(tags.filter(Boolean))];
 }
 
 /** 三源真实 tag 聚合（严格按 kind|scope|name 对象键去重——同对象多源命中只计 1 次）。

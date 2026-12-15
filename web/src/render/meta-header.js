@@ -10,6 +10,7 @@ import { chip, chipGo, kindBadge, tagRoute, objRoute } from './chips.js';
 import { splitFrontmatter, loadYaml } from './md.js';
 import { t as tr } from '../core/i18n.js';
 /* 2026-12-03 用户令「设计文档也有 tag 和 tag 相关性」：可选热力渲染（背景色=相关度）。 */
+import { issueExternalURL } from '../screens/wf-artifacts.js';
 import { tagHeatHtml } from '../screens/docs-pane.js';
 
 /** frontmatter → 元数据（纯函数；tags/importance/ownerRefs 三词形兼容——对象 {tag,tag_type} 对、
@@ -73,18 +74,17 @@ export function frontMetaOf(content, kindHint, scopeHint, nameHint) {
   };
 }
 
-/* #335 provenance 三元组 chip 路由：issue→议题详情；run→devops 工作流 run 详情；
- * event→事件清单（无按 id 深链时诚实落清单，比死链好）。纯函数零副作用。 */
-function provenanceRoute(kind, value) {
-  const v = String(value || '').trim();
+function provenanceLink(kind, value, label) {
+  const v = String(value).trim();
   if (kind === 'core/trigger-issue') {
-    const m = /^(?:Repository\/)?[^/]*\/([^/#]+)#(\d+)$/.exec(v);
-    if (m) return 'issues/' + encodeURIComponent(m[1]) + '/' + m[2];
-    return 'issues';
+    const repoRef = /^Repository\/[^/]+\/([^#]+)#(\d+)$/.exec(v) || /^([^#]+)#(\d+)$/.exec(v);
+    const url = issueExternalURL(repoRef?.[1], repoRef?.[2], /^https:\/\//i.test(v) ? v : '');
+    return url ? '<a class="chip mute tiny" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' +
+      esc(label) + '</a>' : chip(label, 'mute', true);
   }
-  if (kind === 'core/trigger-run') return 'wf/builtin-devops-core/r/' + encodeURIComponent(v);
-  if (kind === 'core/trigger-event') return 'events';
-  return '';
+  const route = kind === 'core/trigger-run' ? 'wf/builtin-devops-core/r/' + encodeURIComponent(v)
+    : kind === 'core/trigger-event' ? 'event/' + encodeURIComponent(v) : '';
+  return route ? chipGo(label, route, 'mute', true, tr('触发源 ') + kind) : chip(label, 'mute', true);
 }
 
 /** 元数据 header HTML（纯函数）。history={createdAt,lastAt,lastBy,head,headSha,rv,sidecar,provenance} 缺席成员整项不渲染。
@@ -147,7 +147,7 @@ export function metaHeaderHtml(meta, history) {
       const v = prov[k];
       if (v == null || String(v).trim() === '') return '';
       const label = String(k).replace(/^core\/trigger-/, '') + ': ' + String(v);
-      return chipGo(label, provenanceRoute(k, v), 'mute', true, tr('触发源 ') + k);
+      return provenanceLink(k, v, label);
     }).filter(Boolean);
     if (chips.length) parts.push('<div class="mh-prov small faint">' +
       '<span class="faint">' + esc(tr('触发源：')) + '</span> ' + chips.join(' ') + '</div>');

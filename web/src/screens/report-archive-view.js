@@ -15,6 +15,7 @@
 import { esc, trunc, relAge } from '../core/format.js';
 import { chip, chipGo, emptyBox, docRoute } from '../render/chips.js';
 import { renderMarkdown, loadYaml } from '../render/md.js';
+import { issueExternalURL } from './wf-artifacts.js';
 import { chatFaces } from '../core/core-faces.js';
 import { t as tr } from '../core/i18n.js';
 
@@ -202,8 +203,9 @@ export function reportArchiveViewHtml(model, rawYaml, opts) {
     const repo = String(x.repo || '').trim();
     const num = String(x.number || x.key || '').trim();
     const label = repo + '#' + num;
-    const route = repo && num ? 'issues/' + encodeURIComponent(repo) + '/' + encodeURIComponent(num) : '';
-    return route ? chipGo(label, route, 'mute', true, String(x.title || '')) : chip(label, 'mute');
+    const url = issueExternalURL(repo, num, x.url);
+    return url ? '<a class="chip mute tiny" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer" title="' +
+      esc(x.title || '') + '">' + esc(label) + '</a>' : chip(label, 'mute');
   });
   const issueCard = '<div class="ra-jump"><div class="ra-jump-h">' + esc(tr('④ 关联议题')) + '</div>' +
     '<div class="ra-jump-items">' + (issueItems.length

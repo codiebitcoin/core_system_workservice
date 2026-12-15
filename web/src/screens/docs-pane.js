@@ -100,22 +100,22 @@ export function kindListHtml(kinds, counts, selected) {
   if (!list.length) {
     return '<div class="small faint" data-doc-kinds-empty>' + esc(tr('这批过滤下没有类型可筛。')) + '</div>';
   }
-  const html = list.map((k) => {
-    const n = (counts && counts[k]) || 0;
+  const row = (k, label, n) => {
     const on = String(selected || '') === k;
-    return '<div class="mini-row" data-doc-kind="' + esc(k) + '"' + (on ? ' data-selected="1"' : '') +
-      ' style="cursor:pointer' + (on ? ';font-weight:600' : '') + '">' +
-      '<span class="mr-main"><span>' + esc(k) + '</span>' +
-      '<div class="mr-sub small faint">' + esc(String(n)) + tr(' 篇') + '</div></span></div>';
-  }).join('');
+    return '<button type="button" class="docs-kind-row" data-doc-kind="' + esc(k) + '" aria-pressed="' + String(on) +
+      '"' + (on ? ' data-selected="1"' : '') + (k && label !== k ? ' title="' + esc(k) + '"' : '') + '>' +
+      '<span>' + esc(label) + '</span><span class="docs-kind-count">' + esc(String(n)) + '</span></button>';
+  };
   // #470（优化 04）：「全部类型」行带池总数（各类型计数相加=总数，机械对账）。
   const total = list.reduce((a, k) => a + ((counts && counts[k]) || 0), 0);
-  const anyOn = String(selected || '') !== '';
-  return '<div data-doc-kinds>' +
-    '<div class="mini-row" data-doc-kind="" style="cursor:pointer' + (anyOn ? '' : ';font-weight:600') + '">' +
-    '<span class="mr-main"><span>' + esc(tr('全部类型')) + '</span>' +
-    '<div class="mr-sub small faint">' + esc(String(total)) + tr(' 篇') + '</div></span></div>' +
-    html + '</div>';
+  return '<div class="docs-kind-list" data-doc-kinds>' + row('', tr('全部类型'), total) +
+    list.map((k) => row(k, k === 'DocumentDiff' ? tr('变更记录') : k, (counts && counts[k]) || 0)).join('') + '</div>';
+}
+
+export function docDisplayTitle(row) {
+  if (row.title && row.title !== row.name) return row.title;
+  if (row.kind === 'DocumentDiff' && row.run > 0) return tr('变更记录') + ' · #' + row.run;
+  return row.name;
 }
 
 /** 右栏：一篇文档（标题行 + tag 热力框 + markdown 正文）。content 缺席=诚实空态。 */
@@ -136,7 +136,7 @@ export function docPaneHtml(row, content, heat, opts) {
   const meta = frontMetaOf(raw, kind, scope, name);
   const head = '<div data-doc-pane="' + esc(kind + '/' + scope + '/' + name) + '">' +
     '<div class="card-h" style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap">' +
-    '<span class="h-title">' + esc(name) + '</span>' +
+    '<span class="h-title">' + esc(docDisplayTitle(row)) + '</span>' +
     '<span class="small faint mono">' + esc(kind + '/' + scope) + ' · rv ' + esc(String(row.rv != null ? row.rv : '—')) + '</span>' +
     (imp != null ? '<span class="chip ' + (Number(imp) >= 80 ? 'acc' : 'mute') + ' tiny">I:' + esc(String(imp)) + '</span>' : '') +
     '</div>' +

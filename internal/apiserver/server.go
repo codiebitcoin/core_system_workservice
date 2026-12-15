@@ -606,6 +606,9 @@ func New(sch *scheme.Scheme, objects ObjectSource, applier Applier, drafts Draft
 	mux.HandleFunc("GET /v1/scheme", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, sch.Summary())
 	})
+	mux.HandleFunc("GET /v1/scheme/docTypes", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{"docTypes": sch.ListDocTypes()})
+	})
 	mux.HandleFunc("GET /v1/scheme/kinds", func(w http.ResponseWriter, _ *http.Request) {
 		kinds := sch.ListKinds()
 		writeJSON(w, http.StatusOK, map[string]any{"count": len(kinds), "kinds": kinds})

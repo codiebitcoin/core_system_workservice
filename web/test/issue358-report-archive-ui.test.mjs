@@ -100,7 +100,7 @@ test('#358 ④ 四类跳转齐备 + 发散按钮', () => {
   assert.equal((html.match(/data-go="doc\/DocumentDiff\/global\/inneragent-approval-run29283"/g) || []).length, 1, '关联产物 chip 去重');
   assert.ok(!html.includes('acceptance-builtin-devops-core-run29283'), '非 DocumentDiff 不上关联产物清单');
   // ④ 议题
-  assert.match(html, /issues\/core_system_workservice\/358/, '议题跳转');
+  assert.match(html, /github.com\/friddle-self-recursive-agent\/core_system_workservice\/issues\/358/, '议题跳转');
   // 发散按钮
   assert.match(html, /data-ra-diverge/, '发散入口按钮');
   assert.match(html, /以此报告为上下文发起新会话/);

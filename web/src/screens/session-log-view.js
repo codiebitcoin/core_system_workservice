@@ -20,6 +20,7 @@ import { parseSessionTurns, sessionLogTurnsHtml } from './session-transcript.js'
 import { bindSessionTranscript } from './session-transcript-interactions.js';
 export { parseSessionTurns, sessionLogTurnsHtml } from './session-transcript.js';
 import { t as tr } from '../core/i18n.js';
+import { issueExternalURL } from './wf-artifacts.js';
 import { htmlModal } from './modal.js';
 import { agentTerminalRoute } from '../core/agent-terminal-route.js';
 /* #359 装配上下文折叠与锚词形链接化原语（R-ENG-7 拆分——依赖单向：本模块 ← session-log-ctxpack）。 */
@@ -191,17 +192,10 @@ export function sessionLogRefsHtml(model) {
   let issueHtml = '<div class="small faint">' + esc(tr('无关联 issue')) + '</div>';
   if (issue) {
     const label = (issue.repo ? issue.repo + '#' : '#') + String(issue.number || issue.key || '');
-    const parts = [];
-    if (issue.repo && issue.number > 0) {
-      parts.push(chipGo(label, 'issues/' + encodeURIComponent(issue.repo) + '/' + issue.number, 'acc', true, tr('打开议题详情')));
-    } else {
-      parts.push(chip(label, 'acc'));
-    }
-    const href = safeHref(issue.url);
-    if (href) {
-      parts.push('<a class="chip mute tiny" href="' + esc(href) + '" target="_blank" rel="noopener">GitHub ↗</a>');
-    }
-    issueHtml = '<div class="sesslog-ref-chips">' + parts.join(' ') + '</div>';
+    const href = issueExternalURL(issue.repo, issue.number, issue.url);
+    const link = href ? '<a class="chip acc tiny" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' +
+      esc(label) + '</a>' : chip(label, 'acc');
+    issueHtml = '<div class="sesslog-ref-chips">' + link + '</div>';
   } else if (refs.involved) {
     // #359：involved 词形行链接化（结构化锚→对象工作台），纯文本降级兜底不编造。
     const invGo = objRouteFromInvolved(refs.involved);

@@ -24,9 +24,9 @@ export const CORE_DOCS_WORKFLOWS = Object.freeze([
 /** 维 tab 词形：文档=默认（#311 四维过滤原样）；workflows=工作流维。 */
 export function docsViewTabsHtml(view) {
   const cur = view === 'workflows' ? 'workflows' : 'docs';
-  const tab = (v, label) => '<span class="fchip' + (cur === v ? ' on' : '') + '" data-docs-view="' + v + '">' + esc(label) + '</span>';
-  return '<div class="docs-filter-row" data-docs-view-row>' +
-    '<span class="small faint docs-filter-label">' + esc(tr('维度')) + '</span>' +
+  const tab = (v, label) => '<button type="button" class="docs-view-tab' + (cur === v ? ' on' : '') +
+    '" data-docs-view="' + v + '" aria-pressed="' + String(cur === v) + '">' + esc(label) + '</button>';
+  return '<div class="docs-view-tabs" data-docs-view-row aria-label="' + esc(tr('资料视图')) + '">' +
     tab('docs', tr('文档')) + tab('workflows', tr('工作流')) + '</div>';
 }
 
