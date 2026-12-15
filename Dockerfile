@@ -13,7 +13,9 @@ WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
-RUN npm run build && test -f dist/console.js
+ARG BUILD_COMMIT=""
+ARG BUILD_TIME=""
+RUN CC_BUILD_COMMIT="$BUILD_COMMIT" CC_BUILD_TIME="$BUILD_TIME" npm run build && test -f dist/console.js
 
 FROM docker.io/library/golang:1.26-bookworm AS build
 WORKDIR /src

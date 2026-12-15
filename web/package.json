@@ -1,6 +1,6 @@
 {
   "name": "agent-console-web",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "description": "Fio（friddle-self-recursive-agent）console 前端（esbuild ESM + 按屏分块 + CoreConsoleWeb 全局；WS patch 增量 + 快照聚合 + 对象级 rv 缓存）",
