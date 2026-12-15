@@ -30,10 +30,14 @@ ADAPTER_VIEWS.set('default', (payload) => {
     return '<pre class="mono small" style="white-space:pre-wrap">' + esc(pretty) + '</pre>';
   }
   if (mime.indexOf('html') >= 0) {
-    return '<div class="ra-md">' + renderMarkdown('```html\n（html 输出请用「原始输出」打开）\n```') + '</div>';
+    return reportMarkdown('```html\n（html 输出请用「原始输出」打开）\n```');
   }
-  return '<div class="ra-md">' + renderMarkdown(body) + '</div>';
+  return reportMarkdown(body);
 });
+
+function reportMarkdown(body) {
+  return '<div class="table-responsive" data-md-render="1">' + renderMarkdown(body) + '</div>';
+}
 
 /** file:// asset URI → 受控服务路径（/v1/assets/<rel>；非 file:// 词形原样缺席不猜）。 */
 export function assetSrc(uri) {
@@ -70,7 +74,7 @@ function pageAuditHtml(payload, opts) {
       ' · ' + esc(changed ? (changed + tr(' 页有变化')) : tr('逐页无变化')) +
       (p0 ? ' · P0 ' + esc(String(p0[0])) + '→' + esc(String(p0[1])) : '') + '</div>';
   }
-  return diffHtml + '<div class="ra-md">' + renderMarkdown(String((payload && payload.body) || '')) + '</div>' +
+  return diffHtml + reportMarkdown(String((payload && payload.body) || '')) +
     assetGalleryHtml(payload && payload.assets);
 }
 
@@ -101,6 +105,7 @@ export async function renderObjectReportView(el, ctx, ref, fallback) {
   const scope = String(ref && ref.scope || 'global');
   const name = String(ref && ref.name || '');
   const caps = await loadAdapters(ctx);
+  if (ctx.signal?.aborted) return;
   const adapter = caps ? pickAdapter(caps.adapters, kind) : null;
   if (!adapter) {
     if (typeof fallback === 'function') return fallback();
@@ -108,41 +113,41 @@ export async function renderObjectReportView(el, ctx, ref, fallback) {
     return;
   }
   const state = { diff: '' };
+  const canCompare = adapter.diff === 'verdict';
   const paint = (payload, errWord) => {
-    let html = '<div class="view-inner"><div class="card"><div class="card-h"><span class="h-title">' +
-      esc(adapter.entry + ' · ' + kind + '/' + scope + '/' + name) + '</span><span class="h-right">' +
-      '<button type="button" class="btn btn-chip sm" data-orv-diff>' + esc(tr('对比上一版')) + '</button>' +
-      '</span></div><div class="card-b" data-orv-body>';
+    const heading = kind === 'DocumentDiff' ? tr('文档差异') : tr('验证报告');
+    let html = '<div class="view-inner"><article class="card report-archive-screen" aria-labelledby="object-report-title">' +
+      '<header class="card-header ra-head-top"><div class="md-prose"><h1 class="ra-title" id="object-report-title">' +
+      esc(heading) + '</h1><div class="small faint mono">' + esc(name) + '</div></div>' +
+      (canCompare ? '<button type="button" class="btn btn-secondary btn-sm" data-orv-diff aria-pressed="' +
+        String(state.diff === 'prev') + '">' + esc(tr(state.diff ? '退出对比' : '对比上一版')) + '</button>' : '') +
+      '</header><div class="card-body" data-orv-body>';
     if (errWord) html += '<div class="small faint">' + esc(errWord) + '</div>';
     else {
       const view = ADAPTER_VIEWS.get(adapter.entry) || ADAPTER_VIEWS.get('default');
       html += view(payload, state);
     }
-    html += '</div></div></div>';
+    html += '</div></article></div>';
     el.innerHTML = html;
     const btn = el.querySelector('[data-orv-diff]');
     if (btn) btn.addEventListener('click', async () => {
       state.diff = state.diff === 'prev' ? '' : 'prev';
-      btn.textContent = state.diff === 'prev' ? tr('退出对比') : tr('对比上一版');
+      btn.disabled = true;
       await load();
     });
   };
   const load = async () => {
     const slot = el.querySelector('[data-orv-body]');
-    if (slot && !slot.dataset.loaded) slot.innerHTML = '<div class="small faint">' + esc(tr('渲染中…')) + '</div>';
+    if (slot) slot.innerHTML = '<div class="small faint" role="status">' + esc(tr('正在加载报告…')) + '</div>';
     const params = { format: (adapter.formats && adapter.formats[0]) || 'markdown' };
     if (state.diff) params.diff = state.diff;
     const r = await ctx.api.renderObject(kind, scope, name, params);
-    if (!r.ok) { paint(null, tr('渲染缺席（') + String(r.error || r.status || '') + tr('）——后端诚实缺席。')); return; }
+    if (ctx.signal?.aborted) return;
+    if (!r.ok) { paint(null, tr('报告暂时无法读取') + ' · ' + String(r.error || r.status || '')); return; }
     paint(r.data, '');
   };
-  paint(null, tr('渲染中…'));
+  paint(null, tr('正在加载报告…'));
   await load();
-}
-
-function slotDatasetMark(el) {
-  const slot = el.querySelector('[data-orv-body]');
-  if (slot) slot.dataset.loaded = '1';
 }
 
 function emptyBoxHtml(title, note) {
