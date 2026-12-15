@@ -78,7 +78,7 @@ export async function openRunConfigPreview(ctx, trigger, run) {
     ? '<div class="run-config-document"><div class="run-config-path">' +
       esc([design.source === 'builtin' ? tr('随 cored 发布') : '',
         [design.repo, design.path].filter(Boolean).join('/')].filter(Boolean).join(' · ')) +
-      '</div>' + renderMarkdown(design.content) + '</div>'
+      '</div>' + renderMarkdown(design.content, undefined, { codeBlocks: true }) + '</div>'
     : '<p class="small faint">' + esc(tr('设计文档暂不可读')) + '</p>';
   const body = object?.data?.content;
   const archivedModels = (run.llmSnapshots || []).filter((entry) => entry.node === node && (entry.model || entry.provider));
@@ -105,6 +105,25 @@ export async function openRunConfigPreview(ctx, trigger, run) {
   content.removeAttribute('role');
   content.innerHTML = designOnly ? designHTML : tab === 'scheme' ? schemeHTML
     : schemeHTML + '<details class="run-config-design"><summary>' + esc(tr('设计文档')) + '</summary>' + designHTML + '</details>';
+  content.querySelectorAll('.run-config-document .md-code-block').forEach((block) => {
+    const wrap = block.querySelector('.md-code-wrap');
+    const copy = block.querySelector('.md-code-copy');
+    const source = block.querySelector('pre code');
+    if (!wrap || !copy || !source) return;
+    wrap.setAttribute('aria-pressed', String(block.classList.contains('wrap')));
+    wrap.addEventListener('click', () => wrap.setAttribute('aria-pressed', String(block.classList.toggle('wrap'))));
+    let reset;
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(source.textContent);
+        copy.textContent = tr('复制成功');
+      } catch {
+        copy.textContent = tr('复制失败');
+      }
+      clearTimeout(reset);
+      reset = setTimeout(() => { copy.textContent = tr('复制'); }, 1250);
+    });
+  });
   await closed;
   if (trigger.isConnected) trigger.focus();
 }

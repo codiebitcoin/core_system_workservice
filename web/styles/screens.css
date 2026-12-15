@@ -1022,3 +1022,179 @@
 .cc-app .run-config-document > h1 { font-size: clamp(18px, 3vw, 23px); margin-block: 10px 14px; }
 .cc-app .run-config-document > h2 { font-size: 16px; margin-block: 16px 8px; }
 .cc-app .run-config-document > pre { overflow: auto; }
+
+.cc-app .run-config-document {
+  --preview-paper: #fffdf8;
+  --preview-code: #fff6dc;
+  --preview-bar: #f9ecc6;
+  --preview-edge: #e9d6a8;
+  --preview-ink: #503817;
+  --preview-muted: #6c542f;
+  margin-inline: auto;
+  max-inline-size: 78ch;
+  padding: clamp(12px, 2.5vw, 24px);
+  border: 1px solid var(--preview-edge);
+  border-radius: var(--rad-sm);
+  background: var(--preview-paper);
+  line-height: 1.75;
+}
+.cc-app[data-theme="dark"] .run-config-document {
+  --preview-paper: #25211a;
+  --preview-code: #312719;
+  --preview-bar: #3d2f1c;
+  --preview-edge: #56442b;
+  --preview-ink: #f1dfb8;
+  --preview-muted: #dfc59b;
+}
+.cc-app .run-config-design .run-config-document { margin: 0 10px 10px; padding: clamp(12px, 2.5vw, 24px); }
+.cc-app .run-config-document .run-config-path {
+  padding-block-end: 9px;
+  margin-block-end: 12px;
+  border-block-end: 1px solid var(--preview-edge);
+  color: var(--preview-muted);
+}
+.cc-app .run-config-document > p { margin-block: 0 12px; }
+.cc-app .run-config-document > :last-child { margin-block-end: 0; }
+.cc-app .run-config-document :not(pre) > code {
+  padding: .1em .32em;
+  border-radius: 4px;
+  background: var(--preview-code);
+  color: var(--preview-ink);
+  font-size: .88em;
+}
+.cc-app .run-config-document .md-code-block {
+  min-width: 0;
+  margin-block: 16px;
+  overflow: hidden;
+  border: 1px solid var(--preview-edge);
+  border-radius: var(--rad-sm);
+  color: var(--preview-ink);
+  background: var(--preview-code);
+}
+.cc-app .run-config-document .md-code-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--preview-edge);
+  background: var(--preview-bar);
+}
+.cc-app .run-config-document .md-code-lang { font: 600 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+.cc-app .run-config-document .md-code-acts { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.cc-app .run-config-document .md-code-btn {
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--preview-ink);
+  font: inherit;
+  font-size: var(--fs-small);
+}
+.cc-app .run-config-document .md-code-btn:hover,
+.cc-app .run-config-document .md-code-btn[aria-pressed="true"] {
+  border-color: var(--preview-edge);
+  background: var(--preview-paper);
+}
+.cc-app .run-config-document .md-code-block pre {
+  margin: 0;
+  padding: 12px;
+  border: 0;
+  overflow: auto;
+  background: transparent;
+  color: inherit;
+  font: 13px/1.55 var(--mono);
+}
+.cc-app .run-config-document .md-code-block pre code { color: inherit; white-space: pre; }
+.cc-app .run-config-document .md-code-block.wrap pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.cc-app .run-config-document table { width: 100%; margin-block: 12px; border-collapse: collapse; font-size: var(--fs-small); }
+.cc-app .run-config-document :is(th, td) { padding: 5px 9px; border: 1px solid var(--preview-edge); text-align: start; }
+.cc-app .run-config-document th { background: var(--preview-bar); }
+
+/* Agent overview */
+.cc-app .agent-object-screen {
+  --agent-paper: #fffbef;
+  --agent-edge: #e9d8b1;
+  --agent-rule-paper: #fff7e2;
+  --agent-rule-ink: #584018;
+  --agent-connection-paper: #f4f7fa;
+  --agent-connection-edge: #dce5ec;
+}
+.cc-app[data-theme="dark"] .agent-object-screen {
+  --agent-paper: #2b251a;
+  --agent-edge: #53422d;
+  --agent-rule-paper: #302719;
+  --agent-rule-ink: #ecd8ac;
+  --agent-connection-paper: #252d35;
+  --agent-connection-edge: #384552;
+}
+.cc-app .agent-overview { display: grid; gap: 12px; min-width: 0; margin-bottom: 12px; }
+.cc-app .agent-object-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: clamp(14px, 3vw, 24px);
+  border: 1px solid var(--agent-edge);
+  border-radius: var(--ds-rad-panel);
+  background: var(--agent-paper);
+}
+.cc-app .agent-object-header > div { min-width: 0; }
+.cc-app .agent-back { display: inline-block; color: var(--text-2); font-size: var(--fs-small); }
+.cc-app .agent-object-header h1 { margin: 8px 0 10px; font-size: clamp(20px, 3.6vw, 30px); line-height: 1.15; overflow-wrap: anywhere; }
+.cc-app .agent-object-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cc-app .agent-object-meta > * { padding: 2px 8px; border: 1px solid var(--agent-edge); border-radius: 5px; font-size: var(--fs-small); }
+.cc-app .agent-topology { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.cc-app .agent-info-card {
+  min-width: 0;
+  padding: 12px 15px;
+  border: 1px solid var(--agent-connection-edge);
+  border-radius: var(--ds-rad-panel);
+  background: var(--agent-connection-paper);
+}
+.cc-app .agent-info-card h2, .cc-app .agent-workspace-heading h2 { margin: 0; font-size: var(--fs-body); line-height: 1.45; }
+.cc-app .agent-info-card p, .cc-app .agent-workspace-heading p { margin: 6px 0 0; color: var(--text-2); font-size: var(--fs-small); }
+.cc-app .agent-callers, .cc-app .agent-dependencies { margin: 8px 0 0; padding: 0; }
+.cc-app .agent-callers { list-style: none; }
+.cc-app .agent-callers > li + li, .cc-app .agent-dependencies > div + div { margin-top: 7px; }
+.cc-app .agent-reference { font-weight: 600; overflow-wrap: anywhere; text-underline-offset: .18em; }
+.cc-app .agent-caller-meta { display: block; margin-top: 2px; color: var(--text-2); font-size: var(--fs-small); overflow-wrap: anywhere; }
+.cc-app .agent-dependencies > div {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, 1.8fr);
+  gap: 4px 10px;
+  align-items: baseline;
+}
+.cc-app .agent-dependencies dd { margin: 0; min-width: 0; }
+.cc-app .agent-dependencies dt, .cc-app .agent-rule-row > span { color: var(--text-2); font-weight: 500; font-size: var(--fs-small); }
+.cc-app .agent-rules-card { border-color: var(--agent-edge); background: var(--agent-rule-paper); }
+.cc-app .agent-rules-card > header { display: flex; align-items: center; justify-content: space-between; gap: 6px 10px; flex-wrap: wrap; }
+.cc-app .agent-card-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.cc-app .agent-rule-row {
+  display: grid;
+  grid-template-columns: minmax(max-content, 130px) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 4px 10px;
+  padding-top: 9px;
+  overflow-wrap: anywhere;
+}
+.cc-app .agent-rule-row:empty { display: none; }
+.cc-app .agent-rule-row > div { color: var(--agent-rule-ink); }
+.cc-app .agent-rule-row code { padding: 1px 5px; border: 1px solid var(--agent-edge); border-radius: 4px; color: inherit; }
+.cc-app .agent-inherited-rule { display: contents; }
+.cc-app .agent-declaration, .cc-app .agent-object-history {
+  border: 1px solid var(--border);
+  border-radius: var(--rad-sm);
+  padding: 8px 12px;
+  background: var(--panel);
+}
+.cc-app .agent-declaration > summary, .cc-app .agent-object-history > summary { cursor: pointer; color: var(--text-2); font-size: var(--fs-small); font-weight: 600; }
+.cc-app .agent-declaration .doc-linecount { margin-block: 6px; }
+.cc-app .agent-workspace-heading { padding: 13px 14px 10px; border-block-end: 1px solid var(--border); }
+.cc-app .agent-object-screen .dc-composer { padding: 10px 12px !important; }
+.cc-app .agent-object-screen .dc-composer textarea { margin-block-end: 8px; }
+@media (max-width: 640px) {
+  .cc-app .agent-topology { grid-template-columns: minmax(0, 1fr); }
+  .cc-app .agent-rule-row { grid-template-columns: minmax(max-content, 100px) minmax(0, 1fr); }
+}

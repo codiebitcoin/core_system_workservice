@@ -38,6 +38,7 @@ import { renderWorkloadHistory } from './workload-history.js';
 import { renderArchivedWorkflow } from './archived-workflow.js';
 /* #456 agent 权限模式四态展示卡（Agent 对象详情页——surface=ui，permission.md 规则 6）。 */
 import { permissionCardHtml } from './agent-permission.js';
+import { agentOverviewHtml, bindAgentOverview } from './agent-overview.js';
 /* #316：通用新建/确认闸单点在 objects-create-gate.js（R-ENG-7 拆分——新建分类/骨架/
  * apply 载荷/确认词/错误词形全部单源；本文件消费并 re-export 既有测试契约词形）。 */
 import {
@@ -2220,13 +2221,19 @@ export function draftWithEnabledToggled(content) {
  * renderEditor 以工作台当前 rv + 写面闸生成；缺席=不渲染按钮（纯函数零 DOM 依赖）。 */
 export function objEditScreenHtml(ref, content, edit, session, relatedHtml, briefHtml, delBtnHtml = '', returnTo = 'objlist') {
   const o = ref || {};
+  const agent = o.kind === "Agent";
   // #190 enabled 物理开关：Workflow 等带 spec.enabled 的声明在头行出开关（点按=翻转草稿，走 Apply 生效）
   const tg = enabledToggleModelOf(content);
   const enabledBtn = (edit.editable && tg.has)
     ? '<button type="button" class="btn btn-chip sm" data-objs-enabled="' + tg.value + '" title="' +
       esc(tr('点按翻转 enabled——生成草稿，确认 Apply 后生效')) + '">' + esc(tr('Enabled ') + (tg.value ? tr('开') : tr('关'))) + '</button>'
     : '';
-  const left = '<div class="doc-main"><div class="doc-headbar"><span class="doc-path mono">' + esc((o.scope || 'global') + '/' + o.name) + '</span>' +
+  const left = agent
+    ? '<div class="doc-main"><div data-obj-crud-msg>' + crudNoticeHtml() + '</div>' +
+      agentOverviewHtml(o, content, edit, delBtnHtml, returnTo) +
+      '<details class="agent-object-history"><summary>' + esc(tr('草稿与设计追踪')) + '</summary>' +
+      (relatedHtml || '') + '</details></div>'
+    : '<div class="doc-main"><div class="doc-headbar"><span class="doc-path mono">' + esc((o.scope || 'global') + '/' + o.name) + '</span>' +
     kindBadge(o.kind) + ' ' + chip('r' + String(o.rv || 0), 'mute') + ' ' +
     (edit.editable ? '' : chip(edit.word || tr('不可编辑'), 'warn')) + enabledBtn + (delBtnHtml || '') + '</div>' +
     '<div data-obj-crud-msg>' + crudNoticeHtml() + '</div>' +
@@ -2235,7 +2242,7 @@ export function objEditScreenHtml(ref, content, edit, session, relatedHtml, brie
     '<div data-meta-header-slot></div>' + (briefHtml || '') + '<div class="doc-render-wrap">' + contentPanel(o.kind, o.name, content, o) + '</div>' +
     (relatedHtml || '') + '</div>';
   if (!edit.editable) {
-    return '<div class="view-inner"><div class="doc-layout">' + left + '</div></div>';
+    return '<div class="view-inner' + (agent ? ' agent-object-screen' : '') + '"><div class="doc-layout">' + left + '</div></div>';
   }
   const s = session || { rows: [], drafts: [], changed: false, hunks: 0 };
   const transcript = chatRowsHtml(s.rows);
@@ -2245,6 +2252,8 @@ export function objEditScreenHtml(ref, content, edit, session, relatedHtml, brie
   // 输入全宽、发送/停止同排等高右对齐、草稿计数带词形（0 条不占位）、
   // disabled Apply 通栏灰条退役——无变更时 dock 收成一行细字条，有变更才展开主行动条。
   const right = '<div class="doc-collab">' +
+    (agent ? '<div class="agent-workspace-heading"><h2>' + esc(tr('对话编辑')) + '</h2><p>' +
+      esc(tr('描述修改意图，核对草稿后 Apply。')) + '</p></div>' : '') +
     '<div class="collab-body" data-objs-transcript>' + transcript + '</div>' +
     '<div class="dc-composer" style="padding:8px"><textarea class="inp" data-objs-text rows="3" style="width:100%" placeholder="' +
     esc(tr('修改意图')) + '"></textarea>' +
@@ -2257,7 +2266,7 @@ export function objEditScreenHtml(ref, content, edit, session, relatedHtml, brie
     '<div class="apply-dock">' + (s.changed
       ? '<button type="button" class="btn btn-primary block" data-objs-apply>' + esc(tr('Apply') + ' · ' + s.hunks) + '</button>'
       : '<div class="small faint" data-objs-apply-empty>' + esc(tr('无变更——编辑后 Apply')) + '</div>') + '</div></div>';
-  return '<div class="view-inner"><div class="doc-layout">' + left + right + '</div></div>';
+  return '<div class="view-inner' + (agent ? ' agent-object-screen' : '') + '"><div class="doc-layout">' + left + right + '</div></div>';
 }
 
 /** 路由入口：#/objlist（别名命中 ctx.route=objlist）= 清单屏；#/obj/:kind/:scope/:name = 单对象编辑。
@@ -2655,6 +2664,7 @@ async function renderEditor(el, ctx, ref) {
     void hydrateTunableMeta(el, ctx); // #304：白名单键元信息注水（GET /v1/scheme/tunable）
     void bindSchemeCoverage(ctx, el); // #277 覆盖盘点回填（独立页迁入侧栏）
   }
+  if (ref.kind === 'Agent') void bindAgentOverview(el, ctx, ref, content);
   if (edit.editable) bindEditorSession(el, ctx, ref, st);
 }
 
