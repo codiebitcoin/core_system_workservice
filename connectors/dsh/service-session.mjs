@@ -59,14 +59,20 @@ const cpLines = cp && String(cp.prompt || '').trim() ? [
   '—— 装配上下文（RAG 检索·开工先读，相关以锚为准）——',
   String(cp.prompt),
 ].join('\n') : ''
+const briefLabels = {
+  planItem: '计划项', diff: '变更计划', result: '上一步结果', judge: '批次合判结论',
+  issue: '来源 issue 原文', merge: '交叉汇总', trigger: '触发事件', event: '事件详情',
+  previousRound: '上一轮会话回复',
+}
 const briefLines = brief ? [
   '—— 输入实体（contextPassing 字段的真内容，按此执行勿再探索）——',
-  brief.planItem ? `计划项：${JSON.stringify(brief.planItem)}` : '',
-  brief.diff ? `变更计划：${JSON.stringify(brief.diff)}` : '',
-  brief.result ? `上一步结果：${JSON.stringify(brief.result)}` : '',
-  brief.judge ? `批次合判结论：${brief.judge}` : '',
-  brief.issue ? `来源 issue 原文：\n${brief.issue}` : '',
-  brief.merge ? `交叉汇总：${brief.merge}` : '',
+  ...[...new Set(['planItem', 'diff', 'result', 'judge', 'issue', 'merge', 'previousRound', ...ctx])].flatMap(key => {
+    const value = brief[key]
+    if (value == null || value === '') return []
+    const text = typeof value === 'string' ? value : JSON.stringify(value)
+    return [`${briefLabels[key] || key}：
+${text}`]
+  }),
 ].filter(Boolean).join('\n') : ''
 const prompt = [
   cpLines,

@@ -505,7 +505,18 @@ func run() error {
 	// 拉起投影落点恒构建（ServiceSpawnLog 写穿透+恢复——桥缺席时面在账零行为翻转）。
 	spawnLog := workflow.NewServiceSpawnLog(&workflow.ServiceSpawnOptions{Store: rtStore})
 	var svcBridge *serviceSpawnBridge
-	var asm *agentCtxAssembler
+	asm := newAgentCtxAssembler(ctxIndex, repo, sch)
+	asm.SetProviderTemplates(providerTemplateLookup(repo))
+	if skillStore != nil {
+		asm.skills = func() []skill.Entry {
+			rows, err := skillStore.List()
+			if err != nil {
+				return nil
+			}
+			return rows
+		}
+	}
+	innerRunner.ContextPack = asm.Pack
 	svcSpawnState := "off（零翻转——service 节点照旧纯查表推进；CORE_SYSTEM_SERVICE_SPAWN_ADDR 缺席）"
 	// 2026-12-10 用户裁定：spawn 桥地址走 scheme 直配（runtime.serviceSpawn.addr/addrFile），
 	// env 退居末位兜底（新部署零 env）——scheme/spawnaddr.go 解析序单点。
@@ -534,32 +545,12 @@ func run() error {
 			})
 		}
 		svcSpawnState = "on(" + addr + ")（run 落 service 节点挂起+session 拉起；完成信号 ServiceSessionCompleted 续行；#337 pid 探活先行探针+死会话 transcript 落稿=on）"
-		// #198 上下文装配器注入（2026-11-30 用户令「每一次 agent 执行都用 RAG 做上下文缓存
-		// 装配」）：ctxIndex 就绪后 glue 接线——payload.contextPack=面判别 tagSig→TopK+
-		// docType 概念+规则文档+session 记忆召回（缓存键含索引 version）。nil-safe：索引缺席
-		// 时 Pack 返回 nil=零翻转。
-		asm = newAgentCtxAssembler(ctxIndex, repo, sch)
 		// #317 部署面指纹对账：~/bin 宿主会话执行件 vs 仓内 connectors/dsh 逐文件 sha256
 		// （单一权威源=仓内；漂移=告警日志不阻断启动零翻转——对账词形 [deploy-fingerprint]）。
 		checkDeployFingerprint317(func(f string, a ...any) {
 			fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
 		})
-		// T-ENG-01 Provider.promptTemplates（provider.md §1）：模板命中即优先于 legacy
-		// skills 注入段；未挂文档库=nil=legacy 兜底零翻转。
-		asm.SetProviderTemplates(providerTemplateLookup(repo))
-		if skillStore != nil {
-			asm.skills = func() []skill.Entry {
-				rows, err := skillStore.List()
-				if err != nil {
-					return nil
-				}
-				return rows
-			}
-		}
 		svcBridge.SetContextAssembler(asm.Pack)
-		// #294-4 item4：inner LLM 快照同源装配（此前 inner 快照 contextPack 恒 nil——
-		// llmSnapshots.contextPack 全 null 无读面的写侧根因半边；nil-safe=索引缺席零翻转）。
-		innerRunner.ContextPack = asm.Pack
 		// #247 桥不可达立即升级：投递前 1s 活性探测失败即发 Escalate（不等 20min
 		// service-timeout 才可见）；bus/sch 缺席=nil 零翻转，spawn-error 投影照落。
 		svcBridge.SetEscalator(serviceSpawnEscalator(bus, sch, func(f string, a ...any) {
