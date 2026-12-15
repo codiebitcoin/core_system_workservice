@@ -26,6 +26,7 @@ package flowbind
 import (
 	"context"
 	"errors"
+	"reflect"
 	"sort"
 	"strings"
 	"time"
@@ -68,10 +69,11 @@ type Node struct {
 
 // Binding 绑定解析结果（Resolve 输出）。
 type Binding struct {
-	Workflow string // workflow 锚名
-	Scope    string // workflow 对象 scope（骨架落点 scope）
-	Connecto string // 绑定 ConnectorOps 名（spec.connector 归一化/缺省同名）
-	Nodes    []Node // 节点流转骨架（生效相位投影）
+	Workflow  string // workflow 锚名
+	Scope     string // workflow 对象 scope（骨架落点 scope）
+	DesignRef string
+	Connecto  string // 绑定 ConnectorOps 名（spec.connector 归一化/缺省同名）
+	Nodes     []Node // 节点流转骨架（生效相位投影）
 }
 
 // wfDecl workflow 对象声明投影（宽松解析：读面不放大声明形变——写路径 scheme 校验是形态权威）。
@@ -83,6 +85,7 @@ type wfDecl struct {
 	} `yaml:"metadata"`
 	Spec struct {
 		Connector string      `yaml:"connector"`
+		DesignRef string      `yaml:"designRef"`
 		Phases    []yaml.Node `yaml:"phases"`
 	} `yaml:"spec"`
 }
@@ -170,7 +173,7 @@ func Resolve(scope, name string, content []byte) (Binding, bool) {
 	if err := yaml.Unmarshal(content, &d); err != nil {
 		return Binding{}, false
 	}
-	b := Binding{Workflow: name, Scope: scope}
+	b := Binding{Workflow: name, Scope: scope, DesignRef: strings.TrimSpace(d.Spec.DesignRef)}
 	if c := normalizeConnector(d.Spec.Connector); c != "" {
 		b.Connecto = c
 	} else {
@@ -196,6 +199,7 @@ type flowDecl struct {
 type connSpec struct {
 	Workservice string   `yaml:"workservice"`
 	Workflow    string   `yaml:"workflow"`
+	DesignRef   string   `yaml:"designRef,omitempty"`
 	Ops         []string `yaml:"ops"`
 	Flow        flowDecl `yaml:"flow"`
 }
@@ -227,6 +231,7 @@ func Skeleton(b Binding) []byte {
 		Spec: connSpec{
 			Workservice: FlowWorkservice,
 			Workflow:    b.Workflow,
+			DesignRef:   b.DesignRef,
 			Ops:         []string{FlowOp},
 			Flow:        flowDecl{Nodes: b.Nodes},
 		},
@@ -297,7 +302,9 @@ func (m *Materializer) Ensure(ctx context.Context, scope, name string, wfContent
 		if res.Action == "noop" {
 			return "noop", nil
 		}
-		m.dispatch(res, "updated", b)
+		if !sameConnectorExecution(existing.Content, desired) {
+			m.dispatch(res, "updated", b)
+		}
 		return "updated", nil
 	case errors.Is(err, repository.ErrNotFound):
 		doc := &repository.Object{Kind: "ConnectorOps", Name: b.Connecto, Scope: b.Scope,
@@ -312,6 +319,17 @@ func (m *Materializer) Ensure(ctx context.Context, scope, name string, wfContent
 	default:
 		return "", err
 	}
+}
+
+// A design-link change updates the stored projection without ordering new implementation work.
+func sameConnectorExecution(existing, desired []byte) bool {
+	var old, next struct{ Spec map[string]any }
+	if yaml.Unmarshal(existing, &old) != nil || yaml.Unmarshal(desired, &next) != nil {
+		return false
+	}
+	delete(old.Spec, "designRef")
+	delete(next.Spec, "designRef")
+	return reflect.DeepEqual(old.Spec, next.Spec)
 }
 
 // dispatch 记一条派单受理投影（物化成功后调用；sink 缺席=静默）。eventID 取 DocApplied

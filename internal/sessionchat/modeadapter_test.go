@@ -100,3 +100,19 @@ func TestTalkPackageTracksObjectLifecycle(t *testing.T) {
 		t.Fatalf("uninstalled=%+v err=%v", mode, err)
 	}
 }
+
+func TestModeContextOverlayRespectsExplicitEmptyTools(t *testing.T) {
+	objects := modeObjects{
+		"global": {modeObject("doc-edit", "mode: doc-edit\nenable: true\ntools: [workflow-authoring]\nrefDocs: [DesignDoc/core/help.md]\nprompt: read first")},
+		"demo":   {modeObject("doc-edit", "mode: doc-edit\nenable: true\ntools: []\nworkflows: []")},
+	}
+	route, err := (ModeAdapter{Objects: objects}).Resolve(context.Background(), "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mode, ok := route.Active(ModeDocEdit)
+	if !ok || len(mode.RefDocs) != 1 || mode.Prompt != "read first" ||
+		route.AllowsTool(ModeDocEdit, ToolWorkflowAuthoring) || mode.Tools == nil || mode.Workflows == nil {
+		t.Fatalf("unexpected effective configuration: %+v", mode)
+	}
+}

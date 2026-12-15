@@ -358,8 +358,12 @@ func registerUsersRoutes(d *deps, mux *http.ServeMux) {
 			account.Roles = append(account.Roles, d.o.ldapRoles(r.Context(), sess)...)
 		}
 		account.Roles = append(account.Roles, builtinRootRoles(d.sch)(r.Context(), sess)...)
+		account.Roles = append(account.Roles, d.directoryGroupRoles(r.Context(), sess)...)
 		if strings.HasPrefix(account.AuthSource, usersys.LDAPSessionPrefix) {
 			account.AuthSource = "ldap"
+		}
+		if strings.HasPrefix(account.AuthSource, usersys.SSODirectoryPrefix) {
+			account.AuthSource = "authentik"
 		}
 		if strings.HasPrefix(sess.AuthSource, builtinRootPrefix) {
 			account.AuthSource = "builtin-root"

@@ -588,13 +588,10 @@ func (s *Scheme) workflowNameSet(field string) (map[string]bool, bool) {
 
 func (s *Scheme) WorkflowInstalled(name string, nested bool) bool {
 	names, declared := s.InstalledWorkflows()
-	if !declared {
-		return true
-	}
 	if s.InternalWorkflows()[name] {
 		return nested
 	}
-	return names[name]
+	return !declared || names[name]
 }
 
 func (s *Scheme) DispatchRules() []DispatchRule {

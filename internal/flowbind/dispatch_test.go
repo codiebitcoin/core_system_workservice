@@ -6,6 +6,7 @@ package flowbind
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -66,6 +67,29 @@ func TestDispatchOnMaterialized(t *testing.T) {
 	}
 	if st2 := dl.State(); st2.Accepted != 2 {
 		t.Fatalf("skipped 不派单: accepted=%d", st2.Accepted)
+	}
+}
+
+func TestRefreshConnectorDesignReferenceWithoutDispatch(t *testing.T) {
+	w := newWorld(t)
+	dl := NewDispatchLog(nil)
+	m := &Materializer{Repo: w.repo, Apply: w.engine, Dispatch: dl}
+	ctx := context.Background()
+	const name = "flow-probe"
+	original := wfYAML(name, "global", "", twoPhases)
+	if _, err := m.Ensure(ctx, "global", name, original); err != nil {
+		t.Fatal(err)
+	}
+	updated := strings.Replace(string(original), "spec:\n", "spec:\n  designRef: core/workflow-design/flow-probe.md\n", 1)
+	if action, err := m.Ensure(ctx, "global", name, []byte(updated)); err != nil || action != "updated" {
+		t.Fatalf("design link update returned %q: %v", action, err)
+	}
+	obj, err := w.repo.Get(ctx, "ConnectorOps", "global", name)
+	if err != nil || !strings.Contains(string(obj.Content), "designRef: core/workflow-design/flow-probe.md") {
+		t.Fatalf("design reference was not carried into ConnectorOps: %v", err)
+	}
+	if got := dl.State().Accepted; got != 1 {
+		t.Fatalf("design link update unexpectedly dispatched an implementation: %d", got)
 	}
 }
 

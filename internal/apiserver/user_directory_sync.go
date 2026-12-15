@@ -15,6 +15,7 @@ import (
 
 type directorySyncIssue struct {
 	User   string `json:"user,omitempty"`
+	Group  string `json:"group,omitempty"`
 	Reason string `json:"reason"`
 }
 

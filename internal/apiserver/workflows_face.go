@@ -347,10 +347,11 @@ func collectWorkflowRowsWithScheme(ctx context.Context, sch *scheme.Scheme, obje
 		names[n] = true
 	}
 	installed, restricted := sch.InstalledWorkflows()
+	internal := sch.InternalWorkflows()
 	rows = make([]wfRow, 0, len(names))
 	for name := range names {
 		objs := objsByName[name]
-		if restricted && !installed[name] {
+		if !installed[name] && (restricted || internal[name]) {
 			lr, hasHistory := latest[name]
 			if !hasHistory {
 				continue

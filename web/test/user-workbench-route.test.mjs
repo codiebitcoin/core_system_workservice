@@ -92,3 +92,27 @@ test('Feishu submits only declared operations to the selected ConnectOps', async
   assert.deepEqual(calls[1][1].body, { userId: 'ou_account', idType: 'open_id' });
   assert.match(screen.textContent, /Found Account/);
 });
+
+test('group management syncs the active identity source and displays its members', async (t) => {
+  const { screen } = mount(t);
+  for (const [type, label] of [['ldap', 'LDAP'], ['sso', 'SSO']]) {
+    const imported = { name: 'operators', source: type, directory: true, members: ['alice'] };
+    const requests = [];
+    const api = { request: async (path, options) => {
+      requests.push([path, options?.method]);
+      if (path.endsWith('/groups/sync')) return ok({ created: 1 });
+      if (path.endsWith('/directory')) return ok({ ...directory, groups: [imported] });
+      return ok({ canConfigure: true, portal: { type }, ldapGroupSync: type === 'ldap', ssoGroupSync: type === 'sso' });
+    } };
+    await render(screen, { api, pattern: 'user/groups' });
+    assert.match(screen.querySelector('[data-group-sync]').textContent, new RegExp(label));
+    screen.querySelector('[data-group-sync]').requestSubmit();
+    await new Promise(setImmediate);
+    assert.ok(requests.some(([path, method]) => path.endsWith('/groups/sync') && method === 'POST'));
+    assert.match(screen.querySelector('[data-sync-receipt]').textContent, /新增 1/);
+
+    await render(screen, { api, pattern: 'user/groups/:name', params: { name: 'operators' } });
+    assert.match(screen.querySelector('[data-group-members-list]').textContent, /alice/);
+    assert.equal(screen.querySelector('[data-user-members]'), null);
+  }
+});

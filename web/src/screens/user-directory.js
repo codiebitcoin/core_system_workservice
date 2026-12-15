@@ -12,7 +12,7 @@ const routes = {
   Group: ['user/groups', '用户组', '组名称'],
   Role: ['user/roles', '角色', '角色名称'],
 };
-const sources = { ldap: 'LDAP', token: '内置 Token', idp: '外部认证' };
+const sources = { ldap: 'LDAP', sso: 'SSO', local: '本地', token: '内置 Token', idp: '外部认证' };
 const sourceText = (row) => sources[row.source] || t('来源未登记');
 const sorted = (rows) => rows.slice().sort((a, b) => a.name.localeCompare(b.name));
 const refName = (kind, ref) => {
@@ -21,7 +21,7 @@ const refName = (kind, ref) => {
 };
 const names = (kind, refs) => [...new Set((refs || []).map((ref) => refName(kind, ref)))];
 const detailPath = (kind, name) => routes[kind][0] + '/' + encodeURIComponent(name);
-const namedLink = (kind, name) => '<a class="user-name-link" href="#/' + esc(detailPath(kind, name)) + '">' + esc(name) + '</a>';
+const namedLink = (kind, name, label = name) => '<a class="user-name-link" href="#/' + esc(detailPath(kind, name)) + '">' + esc(label) + '</a>';
 
 function referenceList(kind, refs, rows) {
   return refs.length ? '<ul class="user-ref-list">' + refs.map((name) => '<li>' +
@@ -31,7 +31,7 @@ function referenceList(kind, refs, rows) {
 
 function inheritedRoles(user, groups) {
   const memberships = names('Group', user.groups);
-  return groups.filter((g) => memberships.includes(g.name)).flatMap((g) =>
+  return groups.filter((g) => !g.directory && memberships.includes(g.name)).flatMap((g) =>
     names('Role', g.roles).map((role) => ({ role, group: g.name })));
 }
 
@@ -53,6 +53,10 @@ export async function renderDirectory(el, ctx, config, kind, selected = '') {
     const { users, groups, roles } = directory;
     const rows = kind === 'User' ? users : kind === 'Group' ? groups : roles;
     const row = rows.find((item) => item.name === selected);
+    const refreshed = async (result) => {
+      receipt = syncReceipt(result);
+      if (await load()) paint();
+    };
     el.innerHTML = '<div class="user-directory-nav"><nav aria-label="' + tx('目录分类') + '">' +
       Object.entries(routes).map(([key, [path, label]]) => '<a href="#/' + path + '"' +
         (key === kind ? ' aria-current="page"' : '') + '>' + tx(label) + '<span>' +
@@ -74,16 +78,19 @@ export async function renderDirectory(el, ctx, config, kind, selected = '') {
     const create = canEdit && kind !== 'Role';
     body.innerHTML = '<section class="user-access-panel user-directory-list"><div class="user-directory-tools">' +
       '<div class="user-directory-filters">' + field(kind === 'User' ? '搜索账号或姓名' : '搜索名称', 'q', { type: 'search' }) +
-      (kind === 'User' ? select('来源', 'source', [['', t('全部来源')], ...[...new Set(rows.map((item) => item.source || 'unknown'))]
+      (kind !== 'Role' ? select('来源', 'source', [['', t('全部来源')], ...[...new Set(rows.map((item) => item.source || 'unknown'))]
         .map((source) => [source, sources[source] || t('来源未登记')])]) : '') + '</div>' +
       (create ? '<a class="btn btn-primary" href="#/' + routes[kind][0] + '/actions/new">' + tx(kind === 'User' ? '创建内置用户' : '创建本地组') + '</a>' : '') +
       '</div><div data-directory-results></div><footer data-directory-pages class="user-directory-pages"></footer></section>' +
       (canEdit && kind === 'User' && config.ldapOps?.some((op) => ['user-get', 'group-get', 'user-search'].includes(op))
-        ? ldapPanel(config, receipt) : '');
+        ? ldapPanel(config, receipt) : '') +
+      (canEdit && kind === 'Group' ? groupSyncPanel(config, receipt) : '');
     renderList(body, kind, rows, users, groups);
-    wireLdap(body, ctx, async (result) => {
-      receipt = syncReceipt(result);
-      if (await load()) paint();
+    wireLdap(body, ctx, refreshed);
+    formAction(body.querySelector('[data-group-sync]'), async () => {
+      const reply = await ctx.api.request(dirPath + '/groups/sync', { method: 'POST', timeout: 120000 });
+      if (reply.ok && body.isConnected) await refreshed(reply.data);
+      return reply;
     });
   }
   if (ctx.pattern?.endsWith('/actions/new')) {
@@ -108,7 +115,7 @@ function renderList(el, kind, rows, users, groups) {
   }
   const labels = {
     User: ['账号', '来源', '所属组', '直接角色', '最近登录'],
-    Group: ['组名称', '成员', '直接角色'],
+    Group: ['组名称', '来源', '成员', '直接角色'],
     Role: ['角色名称', '授权范围', '涉及用户'],
   }[kind];
   function draw() {
@@ -117,13 +124,18 @@ function renderList(el, kind, rows, users, groups) {
       [row.name, row.display, row.connector].some((value) => value?.toLowerCase().includes(q)));
     const visible = matches.slice(page * pageSize, (page + 1) * pageSize);
     results.innerHTML = visible.length ? table(labels, visible.map((row) => {
-      const title = '<div>' + namedLink(kind, row.name) +
-        (row.display && row.display !== row.name ? '<small>' + esc(row.display) + '</small>' : '') + '</div>';
+      const directoryGroup = kind === 'Group' && row.directory;
+      const title = '<div>' + namedLink(kind, row.name, directoryGroup ? row.display || row.name : row.name) +
+        (!directoryGroup && row.display && row.display !== row.name ? '<small>' + esc(row.display) + '</small>' : '') + '</div>';
       const columns = kind === 'User' ? [
         '<span class="user-access-status">' + esc(sourceText(row)) + '</span>' +
           (row.connector ? '<small>' + esc(row.connector) + '</small>' : ''),
         String(names('Group', row.groups).length), String(names('Role', row.roles).length), esc(dateText(row.lastSeen)),
-      ] : kind === 'Group' ? [String(groupCount.get(row.name) || 0), String(names('Role', row.roles).length)]
+      ] : kind === 'Group' ? [
+          esc(sourceText(row)) + (row.missing ? '<small>' + tx('目录已移除') + '</small>' : ''),
+          String(row.directory ? (row.members || []).length : (groupCount.get(row.name) || 0)),
+          String(names('Role', row.roles).length),
+        ]
         : [esc([...new Set(row.permissions.map((p) => p.scope === '*' ? t('所有范围') : p.scope))].join(' · ') || '—'),
           String(userRoles.get(row.name) || 0)];
       return '<tr>' + cell(labels[0], title) + columns.map((html, i) => cell(labels[i + 1], html)).join('') + '</tr>';
@@ -183,7 +195,7 @@ function renderDetail(el, ctx, config, kind, row, data, refresh, receipt) {
   const roleRefs = names('Role', row.roles);
   const groupRefs = names('Group', row.groups);
   const via = isUser ? inheritedRoles(row, groups) : [];
-  const members = kind === 'Group' ? users.filter((user) => names('Group', user.groups).includes(row.name)) : [];
+  const members = kind === 'Group' && !row.directory ? users.filter((user) => names('Group', user.groups).includes(row.name)) : [];
   const roleUsers = isRole ? users.filter((user) => names('Role', user.roles).includes(row.name)) : [];
   const roleGroups = isRole ? groups.filter((g) => names('Role', g.roles).includes(row.name)) : [];
   const roleVia = isRole ? users.filter((user) => inheritedRoles(user, groups).some(({ role }) => role === row.name)) : [];
@@ -200,8 +212,10 @@ function renderDetail(el, ctx, config, kind, row, data, refresh, receipt) {
     isRole ? panel('角色权限', '', row.permissions.length ? table(['范围', '允许动作'], row.permissions.map((p) =>
       '<tr>' + cell('范围', esc(p.scope === '*' ? t('所有范围') : p.scope)) +
       cell('允许动作', esc(p.actions.map((action) => action === '*' ? t('全部动作') : action).join(' · '))) + '</tr>')) :
-      state('暂无权限条目')) : panel('组成员', '', '<div data-group-members-list>' + referenceList('User', members.map((u) => u.name), users) + '</div>' +
-      (config.canConfigure ? membershipForm(users, members) : ''));
+      state('暂无权限条目')) : panel('组成员', '', '<div data-group-members-list>' +
+      (row.directory ? '<p>' + esc(sourceText(row)) + ' · ' + tx(row.missing ? '目录已移除' : '成员由身份源同步') + '</p>' +
+        referenceList('User', row.members || [], []) : referenceList('User', members.map((u) => u.name), users)) + '</div>' +
+      (config.canConfigure && !row.directory ? membershipForm(users, members) : ''));
   el.innerHTML = heading + '<div class="user-detail-grid">' + summary +
     (isRole ? panel('角色绑定', '', '<div class="user-detail-list"><h3>' + tx('直接授权的用户') + '</h3>' +
       referenceList('User', roleUsers.map((u) => u.name), users) + '<h3>' + tx('绑定到的组') + '</h3>' +
@@ -265,11 +279,11 @@ async function bindEditor(el, ctx, kind, name, directory, refresh) {
   }
   const current = reply.data;
   el.innerHTML = '<form class="user-form">' + choices('roles', 'Role', directory.roles, current.roles) +
-    (kind === 'User' ? choices('groups', 'Group', directory.groups, current.groups) : '') +
+    (kind === 'User' ? choices('groups', 'Group', directory.groups.filter((g) => !g.directory), current.groups) : '') +
     '<div class="user-actions">' + button('保存绑定') + '</div>' + feedback() + '</form>';
   formAction(el.querySelector('form'), async (values, form) => {
     const body = { rv: current.rv, roles: updatedRefs(values.getAll('roles'), 'Role', current.roles, directory.roles) };
-    if (kind === 'User') body.groups = updatedRefs(values.getAll('groups'), 'Group', current.groups, directory.groups);
+    if (kind === 'User') body.groups = updatedRefs(values.getAll('groups'), 'Group', current.groups, directory.groups.filter((g) => !g.directory));
     const saved = await ctx.api.request(path, { method: 'PUT', body });
     if (saved.ok && el.isConnected) await refresh('绑定已保存');
     if (saved.status === 409) {
@@ -326,7 +340,7 @@ const syncIssues = {
   invalid_name: 'UID 无法用于本地账号', missing_identity: '目录未返回唯一身份标识',
   reserved_name: '账号名由系统保留', ambiguous_identity: '目录返回了重复的账号或身份',
   identity_has_other_name: '目录身份已绑定到另一账号', name_conflict: '同名本地账号已保留',
-  invalid_user: '本地用户对象无效', apply_failed: '写入失败或对象已更新',
+  invalid_user: '本地用户对象无效', group_name_conflict: '已有同名组', apply_failed: '写入失败或对象已更新',
 };
 
 function syncReceipt(result) {
@@ -335,8 +349,19 @@ function syncReceipt(result) {
   return '<div class="user-receipt" data-sync-receipt role="status">' + counts.map(([label, count]) =>
     '<span>' + tx(label) + ' <strong>' + esc(count ?? 0) + '</strong></span>').join('') +
     (skipped.length ? '<details><summary>' + tx('查看跳过的条目') + '</summary><ul>' +
-      skipped.map((issue) => '<li>' + (issue.user ? esc(issue.user) + ' · ' : '') +
+      skipped.map((issue) => '<li>' + (issue.user || issue.group ? esc(issue.user || issue.group) + ' · ' : '') +
         tx(syncIssues[issue.reason] || '同步失败') + '</li>').join('') + '</ul></details>' : '') + '</div>';
+}
+
+function groupSyncPanel(config, receipt) {
+  const type = config.portal?.type;
+  if (type !== 'ldap' && type !== 'sso') return '';
+  const ready = type === 'ldap' ? config.ldapGroupSync : config.ssoGroupSync;
+  const title = type === 'ldap' ? '同步 LDAP 组' : '同步 SSO 组';
+  return panel('目录同步', '', (ready ? '<form data-group-sync class="user-form"><div class="user-actions">' +
+    button(title) + '</div>' + feedback() + '</form>' :
+    state(type === 'ldap' ? 'LDAP 目录未接入' : '请在 Scheme 的 runtime.userSystem.ssoGroupTokenRef 配置 Authentik API Token Secret 引用。')) +
+    receipt);
 }
 
 function ldapPanel(config, receipt) {

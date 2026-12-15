@@ -60,6 +60,7 @@ func userWorkbenchError(w http.ResponseWriter, status int, message string) {
 func registerUserWorkbench(d *deps, mux *http.ServeMux) {
 	o := d.o
 	registerDirectorySync(d, mux)
+	d.registerGroupSync(mux)
 	mux.HandleFunc("GET /v1/user-system/directory", d.userDirectoryView)
 	mux.HandleFunc("GET /v1/user-system/directory/{kind}/{name}", func(w http.ResponseWriter, r *http.Request) {
 		if !canManageUsers(o, r) {
@@ -124,6 +125,8 @@ func registerUserWorkbench(d *deps, mux *http.ServeMux) {
 			out["installers"] = userInstallers(r.Context(), d.objects)
 			settings, _ := d.sch.UserSystem()
 			out["ldapAdminGroup"] = settings.LDAP.AdminGroup
+			out["ldapGroupSync"] = p.Type == "ldap" && o.userDirectory != nil
+			out["ssoGroupSync"] = settings.SSOGroupTokenRef != "" && o.authn != nil && o.authnCfg != nil
 			out["builtinRoot"] = settings.BuiltinRoot
 		}
 		writeJSON(w, http.StatusOK, out)
@@ -414,7 +417,7 @@ func userConnectorOptions(ctx context.Context, src ObjectSource) map[string][]st
 			continue
 		}
 		for _, op := range doc.Spec.Ops {
-			if op == "user-auth" || op == "user-get" || op == "group-get" || op == "user-search" || strings.HasPrefix(op, "directory-") {
+			if op == "user-auth" || op == "user-get" || op == "group-get" || op == "group-search" || op == "user-search" || strings.HasPrefix(op, "directory-") {
 				options[row.Name] = append(options[row.Name], op)
 			}
 		}

@@ -7,6 +7,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventpub"
@@ -17,10 +18,11 @@ import (
 )
 
 type connectorAgentRuntime struct {
-	repo    repository.Repository
-	ops     *opsRunBridge
-	events  *eventpub.Publisher
-	context workflow.AgentContextAssembler
+	repo           repository.Repository
+	ops            *opsRunBridge
+	events         *eventpub.Publisher
+	context        workflow.AgentContextAssembler
+	workflowDesign *atomic.Pointer[workflowDesignReader]
 }
 
 var codexRuntimeModelLabel = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$`)
@@ -132,6 +134,15 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 		return "", "", err
 	}
 	inputs := workflowAgentInputs(run, node, r.ops.memo)
+	if r.workflowDesign != nil {
+		design, err := (*r.workflowDesign.Load())(run)
+		if err != nil {
+			return "", "", err
+		}
+		if design != "" {
+			inputs["workflowDesign"] = design
+		}
+	}
 	var checkout *codexCheckout
 	if repo, _ := node.Params["checkoutRepository"].(string); repo != "" {
 		base, _ := node.Params["checkoutBase"].(string)

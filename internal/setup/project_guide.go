@@ -31,6 +31,17 @@ var projectGuideDoc string
 //go:embed project_guide_rules.md
 var projectGuideRules string
 
+type ProjectGuideDesign struct {
+	Scheme   string `json:"scheme"`
+	Document string `json:"document,omitempty"`
+	Rules    string `json:"rules,omitempty"`
+}
+
+// Design exposes the guide's declaration and context even before the first run saves them.
+func (*ProjectGuide) Design() *ProjectGuideDesign {
+	return &ProjectGuideDesign{Scheme: string(projectGuideScheme), Document: projectGuideDoc, Rules: projectGuideRules}
+}
+
 const guideDocumentKind = "GuideDocument"
 
 type ProjectGuide struct {

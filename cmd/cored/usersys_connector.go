@@ -120,31 +120,52 @@ func parseConnectorAuthConfig(obj *repository.Object) (connectorAuthConfig, erro
 }
 
 func (b *connectorAuthBridge) Auth(ctx context.Context, connector, op, user, password string) error {
+	_, err := b.AuthSource(ctx, connector, op, user, password)
+	return err
+}
+
+func (b *connectorAuthBridge) AuthSource(ctx context.Context, connector, op, user, password string) (string, error) {
 	if b == nil || b.repo == nil {
-		return fmt.Errorf("connector 认证桥未装配")
+		return "", fmt.Errorf("connector 认证桥未装配")
 	}
 	ctx, cancel := context.WithTimeout(ctx, connectorAuthTimeout)
 	defer cancel()
-	if settings, _, active := b.ldapScheme(connector); active {
-		payload := map[string]any{"uid": user, "password": password}
-		source, err := b.directoryIdentity(ctx, user)
-		if err != nil || (source != nil && source.Connector != connector) {
-			return fmt.Errorf("LDAP 用户目录绑定无效")
-		}
-		if source != nil {
-			payload["expectedEntryUUID"] = source.EntryUUID
-		}
-		data, err := b.invokeLDAP(ctx, settings.LDAP, "user-auth", payload)
-		var reply struct {
-			Authenticated bool
-			EntryUUID     string
-		}
-		if err != nil || json.Unmarshal(data, &reply) != nil || !reply.Authenticated ||
-			(source != nil && usersys.NormalizeDirectoryID(reply.EntryUUID) != source.EntryUUID) {
-			return fmt.Errorf("LDAP 认证未通过")
-		}
-		return nil
+	settings, _, active := b.ldapScheme(connector)
+	if !active {
+		return "", b.authConnector(ctx, connector, op, user, password)
 	}
+	payload := map[string]any{"uid": user, "password": password}
+	identity, err := b.directoryIdentity(ctx, user)
+	if err != nil || (identity != nil && identity.Connector != connector) {
+		return "", fmt.Errorf("LDAP 用户目录绑定无效")
+	}
+	if identity != nil {
+		payload["expectedEntryUUID"] = identity.EntryUUID
+	}
+	data, err := b.invokeLDAP(ctx, settings.LDAP, "user-auth", payload)
+	var reply struct {
+		Authenticated bool
+		EntryUUID     string
+	}
+	if err != nil || json.Unmarshal(data, &reply) != nil || !reply.Authenticated ||
+		(identity != nil && usersys.NormalizeDirectoryID(reply.EntryUUID) != identity.EntryUUID) {
+		return "", fmt.Errorf("LDAP 认证未通过")
+	}
+	current, _, active := b.ldapScheme(connector)
+	source := usersys.LDAPDirectorySource(settings)
+	if !active || usersys.LDAPDirectorySource(current) != source {
+		return "", fmt.Errorf("LDAP 目录已切换，请重新登录")
+	}
+	if op != "user-auth" {
+		return "", nil
+	}
+	if identity != nil {
+		source += "/" + identity.EntryUUID
+	}
+	return source, nil
+}
+
+func (b *connectorAuthBridge) authConnector(ctx context.Context, connector, op, user, password string) error {
 	if connector == "connectops-ldap" {
 		return fmt.Errorf("LDAP 门户须由根 Scheme 声明")
 	}
@@ -227,6 +248,8 @@ func (b *connectorAuthBridge) ReadDirectory(ctx context.Context, connector, op, 
 	}
 	var field string
 	switch op {
+	case "group-search":
+		return b.invokeLDAP(ctx, settings.LDAP, op, map[string]any{})
 	case "user-search":
 		filter := settings.LDAP.UserSyncFilter
 		if filter == "" {
@@ -352,8 +375,11 @@ func (b *connectorAuthBridge) callDirectory(ctx context.Context, config connecto
 	if response.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("用户目录 HTTP 网关返回 %d", response.StatusCode)
 	}
-	const responseLimit = 1 << 20
-	data, err := io.ReadAll(io.LimitReader(response.Body, responseLimit+1))
+	responseLimit := 1 << 20
+	if op == "group-search" || op == "user-search" {
+		responseLimit = 16 << 20
+	}
+	data, err := io.ReadAll(io.LimitReader(response.Body, int64(responseLimit)+1))
 	if err != nil || len(data) > responseLimit {
 		return nil, fmt.Errorf("用户目录 HTTP 网关响应不可读")
 	}

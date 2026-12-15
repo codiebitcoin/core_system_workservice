@@ -494,7 +494,7 @@ export function autoLandReady(nodes) {
 
 /** 意图预绑后的自动定稿（本轮正常结束后落一次；失败停 auto，不刷写面）。 */
 export function maybeAutoLand(el) {
-  if (CHAT.landing || CHAT.readOnly || !canEditChatDocs(CHAT.state?.chatMode)) return;
+  if (CHAT.landing || CHAT.readOnly || CHAT.state?.workflowAuthoring || !canEditChatDocs(CHAT.state?.chatMode)) return;
   const turn = CHAT.destinationTurn;
   if (turn) {
     const rows = CHAT.lastNodes || [];

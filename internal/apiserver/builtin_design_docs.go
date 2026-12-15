@@ -24,6 +24,11 @@ type bundledDesignDocs struct {
 	DesignDocs
 }
 
+// WithBundledDesignDocs makes the files served by the console visible to Apply's design gate.
+func WithBundledDesignDocs(d DesignDocs) DesignDocs {
+	return bundledDesignDocs{DesignDocs: d}
+}
+
 func builtinWorkflowDesignPath(name string) string {
 	return "workflows/" + name + "-design.md"
 }

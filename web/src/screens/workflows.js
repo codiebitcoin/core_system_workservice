@@ -3,7 +3,6 @@ import { esc, trunc, relAge } from '../core/format.js';
 import { runDisplayTitle, runManualBadge } from './run-title.js';
 import { chip, chipGo, kv, emptyBox, screenHead, involvedRoute } from '../render/chips.js';
 import { confirmModal, toast, htmlModal } from './modal.js';
-import { createDialog, showDialog } from '../library/dialog.js';
 import { t as tr } from '../core/i18n.js';
 import { humanWord } from '../core/human-words.js';
 import { loadYaml, dumpYaml } from '../render/md.js';
@@ -861,67 +860,15 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
   }, 3000);
 }
 
-/** 新建 workflow（2026-12-02 用户令「能删除能创建；页面上不能创建也是 bug」）：
- * 弹窗给 name + YAML 模板，提交走 POST /v1/apply（kind=Workflow；主体头由 api 层带），
- * 成功后重载。模板只给最小骨架（相位/迁移留空=未声明，enabled=false 先停用）。 */
-function wfCreateTemplate(name) {
-  return 'apiVersion: core/v1\nkind: Workflow\nmetadata:\n  name: ' + (name || 'my-workflow') + '\n' +
-    '  scope: global\nspec:\n  enabled: false\n  undeletable: false\n' +
-    '  # 触发：事件 / 定时（声明式，engine 按 scheme.dispatch 路由）\n' +
-    '  triggers:\n    events: {types: []}\n' +
-    '  # 相位与迁移留空=未声明（先建对象，再用「编辑定义」补全）\n  phases: []\n  transitions: []\n';
-}
-
-async function openWfCreateModal(ctx, onDone) {
-  const modal = createDialog({
-    title: tr('新建 workflow'),
-    wide: true,
-    body: '<div class="form-field"><label class="form-label" for="wfc-name">' + esc(tr('对象名（字母/数字/-/_；创建后不可改名）')) + '</label>' +
-      '<input id="wfc-name" class="form-control" data-wfc-name placeholder="my-workflow" />' +
-      '<div class="small faint" data-wfc-roles></div></div>' +
-      '<div class="form-field"><label class="form-label" for="wfc-yaml">' + esc(tr('YAML 定义（Apply 前可改；enabled=false=先停用）')) + '</label>' +
-      '<textarea id="wfc-yaml" class="form-control mono" data-wfc-yaml rows="12"></textarea>' +
-      '<div class="small" role="status" data-wfc-err></div></div>',
-    footer: '<button type="button" class="btn btn-secondary" data-wfc="cancel">' + esc(tr('取消')) + '</button>' +
-      '<button type="button" class="btn btn-primary" data-wfc="ok">' + esc(tr('创建（Apply）')) + '</button>',
-  });
-  const nameInp = modal.querySelector('[data-wfc-name]');
-  const yamlTa = modal.querySelector('[data-wfc-yaml]');
-  const errEl = modal.querySelector('[data-wfc-err]');
-  const rolesEl = modal.querySelector('[data-wfc-roles]');
-  yamlTa.value = wfCreateTemplate('');
-  nameInp.addEventListener('input', () => {
-    const n = String(nameInp.value || '').trim();
-    if (n) yamlTa.value = wfCreateTemplate(n);
-  });
-  const close = await showDialog(modal, { initialFocus: '[data-wfc-name]' });
-  if (!close) return;
-  modal.querySelector('[data-wfc="cancel"]').addEventListener('click', close);
-  // #458 语法糖半边：登录态 me 的 roles → 候选提示行（只读展示不注入 YAML——候选作用=
-  // 提醒创建人自己的授权边界；声明照写，超面 apply 人审拦）。me 缺席/未登录=行隐藏。
-  if (rolesEl && ctx && ctx.api && ctx.api.usersMe) {
-    ctx.api.usersMe().then((r) => {
-      const roles = r && r.ok && r.data && Array.isArray(r.data.roles) ? r.data.roles : [];
-      if (roles.length) rolesEl.textContent = tr('你的 role 候选：') + roles.join('、') + tr('（预填提示——落库走标准 apply，超面被人审拦）');
-    }).catch(() => { /* 未登录=不提示（诚实缺席） */ });
+async function startWorkflowAuthoring(ctx) {
+  const reply = await ctx.api.request('v1/chat/sessions', { method: 'POST', body: { workflowCreation: true } });
+  const id = reply?.data?.sessionId;
+  if (!reply?.ok || !id) {
+    toast(esc(reply?.data?.error || tr('无法启动工作流创建会话')), 'error');
+    return;
   }
-  modal.querySelector('[data-wfc="ok"]').addEventListener('click', async () => {
-    const name = String(nameInp.value || '').trim();
-    const content = String(yamlTa.value || '');
-    if (!/^[a-z0-9][a-z0-9._-]{1,62}$/i.test(name)) { errEl.textContent = tr('对象名不合法'); return; }
-    if (!content.trim()) { errEl.textContent = tr('YAML 不能为空'); return; }
-    errEl.textContent = '';
-    const r = await ctx.api.apply({ kind: 'Workflow', scope: 'global', name, content, fieldManager: 'console:create' });
-    if (!r || !r.ok) {
-      errEl.textContent = tr('创建失败：') + String((r && (r.error || r.status)) || '?');
-      return;
-    }
-    close();
-    if (typeof onDone === 'function') onDone(name);
-  });
+  location.hash = '#/session/' + encodeURIComponent(id);
 }
-
-
 
 export function render(el, ctx) {
   // 新建 workflow：document 级一次性委托（弹窗跨屏存活；重绘不重复挂）
@@ -964,7 +911,11 @@ export function render(el, ctx) {
       const btn = ev.target && ev.target.closest ? ev.target.closest('[data-wf-create]') : null;
       if (!btn) return;
       ev.preventDefault();
-      openWfCreateModal(ctx, () => { if (typeof location !== 'undefined') location.reload(); });
+      if (btn.disabled) return;
+      btn.disabled = true;
+      void startWorkflowAuthoring(ctx)
+        .catch((err) => toast(esc(String(err?.message || err)), 'error'))
+        .finally(() => { btn.disabled = false; });
     });
   }
   const p = ctx.params || {};
