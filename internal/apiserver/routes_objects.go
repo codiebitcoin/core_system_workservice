@@ -115,8 +115,11 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 			return
 		}
 		if _, err := sch.Lookup(kind); err != nil {
-			writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
-			return
+			docType, ok := sch.LookupDocType(kind)
+			if !ok || !docType.IsWorkTrace() {
+				writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+				return
+			}
 		}
 		sub := subjectFrom(r, nil)
 		if o.perm != nil {

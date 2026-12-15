@@ -58,6 +58,8 @@ const SCREEN_LOADERS = Object.freeze({
   events: () => import('./screens/events.js'),
   workloadHistory: () => import('./screens/workload-history.js'),
   objects: () => import('./screens/objects.js'),
+  secrets: () => import('./screens/secrets.js'),
+  workTraces: () => import('./screens/work-traces.js'),
   schemeDesign: () => import('./screens/scheme-design.js'),
   network: () => import('./screens/network.js'),
   skills: () => import('./screens/skills.js'),
@@ -169,13 +171,14 @@ const NAV_TREE = [
       { label: '文档', icon: '▤', items: [
         ['designdoc', '文档', '✎'],
         ['obj', '对象工作台', '▭'],
+        ['secrets', '秘密管理', '◆'],
+        ['work-traces', '工作留痕', '◷'],
       ] },
+      ['events', '事件', '⚡'],
       ['system', '设置', '⚙'],
       /* L2 常用：次高频工作入口（#391 前=「工作面」——「X面」分面词不入界面，R-UX-3）。 */
       { label: '常用', icon: '⊞', items: [
         ['proposals', '提案', '✦'],
-        /* #209（2026-12-01 用户裁决）：事件注入/提 event 独立页「事件管控」。 */
-        ['events', '事件管控', '⚡'],
         /* #207：会话 list（#/chatlist）。 */
         ['chatlist', '会话', '▦'],
       ] },
@@ -1025,6 +1028,8 @@ export function mount(root, opts = {}) {
     .route('obj/:kind', lazyScreen('objects'))
     .route('obj/:kind/:scope/:name', lazyScreen('objects'))
     .route('obj/:kind/:scope/:name/edit', lazyScreen('objects', 'renderEdit'))
+    .route('secrets', lazyScreen('secrets'))
+    .route('work-traces', lazyScreen('workTraces'))
     .route('chat-design', lazyScreen('schemeDesign'))
     .route('workflow-design', lazyScreen('schemeDesign'))
     /* #261：Skill 面（global skill 清单/对话式创建/启停/dry-run）。 */

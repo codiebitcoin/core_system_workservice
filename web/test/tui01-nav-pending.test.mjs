@@ -44,13 +44,14 @@ test('T-UI-01 侧栏重组：sys ~8 组、路由词零变化、子组折叠词�
   const main = read('web/src/main.js');
   const treeSrc = main.match(/const NAV_TREE = \[[\s\S]*?\n  \},\n/);
   assert.ok(treeSrc, 'NAV_TREE sys 段应可定位');
-  for (const route of ['home', 'approvals', 'tasks', 'workflows', 'workflow-design', 'chat-design', 'designdoc', 'obj', 'system']) {
+  for (const route of ['home', 'approvals', 'tasks', 'workflows', 'workflow-design', 'chat-design', 'designdoc', 'obj', 'secrets', 'work-traces', 'events', 'system']) {
     assert.match(treeSrc[0], new RegExp("\\['" + route + "', "));
   }
   for (const route of ['welcome', 'skills', 'providers', 'connectors']) {
     assert.doesNotMatch(treeSrc[0], new RegExp("\\['" + route + "', "));
   }
   assert.match(treeSrc[0].split('{ label:')[0], /\['approvals', '人机协同', '✓'\]/);
+  assert.match(treeSrc[0], /label: '文档'[\s\S]*?\['designdoc'[^\n]*\n\s*\['obj'[^\n]*\n\s*\['secrets'[^\n]*\n\s*\['work-traces'/);
   assert.match(main, /const foldState = \{ '更多': true \}/);
   /* 豆腐块字形清零（💬⑃⧉ 在无 emoji 字体的环境渲染为 ▯）。 */
   assert.ok(!/💬|⑃|⧉/.test(treeSrc[0]), 'NAV 内零豆腐块字形');

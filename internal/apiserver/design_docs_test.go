@@ -7,11 +7,13 @@ package apiserver
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docrepo"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/draft"
@@ -335,6 +337,40 @@ func TestDesignDocsDraftDiscard(t *testing.T) {
 	defer resp2.Body.Close()
 	if resp2.StatusCode != http.StatusNotFound {
 		t.Fatalf("弃稿幂等应 404（实得 %d）", resp2.StatusCode)
+	}
+}
+
+func TestDesignDocCleanupRejectsChangedDraft(t *testing.T) {
+	ts, _, _ := designDocsServer(t)
+	path := "/v1/design-docs/draft/core_design/a.md"
+	code, _ := postDesignDoc(t, ts, "/v1/design-docs/draft", map[string]any{
+		"repo": "core_design", "path": "a.md", "content": "# 草稿\n", "fieldManager": "fixture",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("stage fixture: %d", code)
+	}
+	code, current := get(t, ts, path)
+	if code != http.StatusOK {
+		t.Fatalf("read draft: %d", code)
+	}
+	remove := func(revision string) int {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodDelete, ts.URL+path+"?expectedUpdatedAt="+url.QueryEscape(revision), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		return resp.StatusCode
+	}
+	if code := remove(time.Unix(1, 0).UTC().Format(time.RFC3339Nano)); code != http.StatusConflict {
+		t.Fatalf("stale cleanup = %d, want conflict", code)
+	}
+	if code := remove(current["updatedAt"].(string)); code != http.StatusOK {
+		t.Fatalf("cleanup current draft = %d", code)
 	}
 }
 

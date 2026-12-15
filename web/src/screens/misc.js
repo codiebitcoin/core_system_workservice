@@ -530,7 +530,7 @@ export function filterDocs(rows, filter, deps) {
   const cats = d.cats;
   const systemOf = typeof d.systemOf === 'function' ? d.systemOf : () => [];
   const tagsOf = typeof d.tagsOf === 'function' ? d.tagsOf : () => [];
-  let out = (Array.isArray(rows) ? rows : []).slice();
+  let out = (Array.isArray(rows) ? rows : []).filter((o) => !['Event', 'Secret'].includes(o?.kind));
   // #333 ⑤：SessionLog raw 从文档库分离（统一归「会话」维度），文档库默认过滤掉 raw SessionLog。
   if (!f.includeRawSessionLog) {
     out = out.filter((o) => !isRawSessionLogObject(o));

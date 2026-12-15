@@ -2,7 +2,7 @@
  * 编辑=覆盖式写入，无查看动作，POST 吞值回执零值。 */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { secretRowsOf, secretNoticeOf, secretPanelHtml } from '../src/screens/objects.js'
+import { secretRowsOf, secretNoticeOf, secretPanelHtml } from '../src/screens/secrets.js'
 
 test('secretRowsOf：GET 只投 name + updatedAt；value/key 字段一律零投影', () => {
   const rows = secretRowsOf({ count: 2, secrets: [

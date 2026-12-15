@@ -71,7 +71,7 @@
 .cc-app .ob-seccomp { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
 
 .cc-app .obj-filter-bar[data-objs-bar] { display: grid; gap: 8px; margin-bottom: 16px; }
-.cc-app .objlist-tier, .cc-app .objlist-advanced, .cc-app .objlist-categories { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cc-app .objlist-tier, .cc-app .objlist-advanced { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .cc-app .objlist-search { flex: 1 1 230px; min-width: 0; }
 .cc-app .objlist-advanced .inp { max-width: 220px; }
 .cc-app .objlist-results { min-width: 0; margin-bottom: 16px; overflow: hidden; }

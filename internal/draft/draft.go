@@ -19,6 +19,7 @@ var (
 	ErrAlreadyStaged = errors.New("draft: 已有草稿，请先审阅已有草稿")
 	// ErrNoDraft 草稿不存在（读/弃/apply 一个没有落过稿的对象键）。
 	ErrNoDraft = errors.New("draft: 草稿不存在")
+	ErrChanged = errors.New("draft: 草稿已更新，请刷新后重试")
 	// ErrInvalid 草稿不合法：对象键不全 / 无主（fieldManager 空）/ 空内容。
 	ErrInvalid = errors.New("draft: 草稿不合法（需 kind、scope、name、fieldManager、非空 content）")
 	// ErrNoStore 草稿缓存未配置（引擎/读面未接线）。
@@ -203,14 +204,23 @@ func (s *Store) List() []*Draft {
 
 // Delete 弃稿（人裁不通过=弃；apply 成功后也走本方法清空——apply.md rule 6）。无稿 → ErrNoDraft。
 func (s *Store) Delete(kind, scope, name string) error {
+	return s.DeleteAt(kind, scope, name, time.Time{})
+}
+
+// DeleteAt removes the selected revision of a draft. A zero timestamp preserves unconditional deletion.
+func (s *Store) DeleteAt(kind, scope, name string, expectedUpdatedAt time.Time) error {
 	if s == nil {
 		return ErrNoStore
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	k := objKey(kind, scope, name)
-	if _, ok := s.m[k]; !ok {
+	d, ok := s.m[k]
+	if !ok {
 		return ErrNoDraft
+	}
+	if !expectedUpdatedAt.IsZero() && !d.UpdatedAt.Equal(expectedUpdatedAt) {
+		return ErrChanged
 	}
 	if s.p != nil {
 		if err := s.p.DeleteDraft(kind, scope, name); err != nil {

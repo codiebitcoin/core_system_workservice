@@ -252,7 +252,16 @@ func (r *SQLiteRepo) Delete(kind, scope, name string, expectRV int64, fieldManag
 func (r *SQLiteRepo) applyDelete(req *writeReq) (int64, error) {
 	d := req.del
 	if _, err := objectKeyValidation(r.sch, d.kind, d.scope, d.name); err != nil {
-		return 0, err
+		docType, ok := r.sch.LookupDocType(d.kind)
+		if !errors.Is(err, ErrNotRegistered) || !ok || !docType.IsWorkTrace() {
+			return 0, err
+		}
+		if _, scopeErr := scopeDir(d.scope); scopeErr != nil {
+			return 0, scopeErr
+		}
+		if !nameSeg.MatchString(d.name) {
+			return 0, fmt.Errorf("%w: 对象名 %q 不合命名规则（小写中划线）", ErrScope, d.name)
+		}
 	}
 	var storedRV int64
 	var storedCanon string

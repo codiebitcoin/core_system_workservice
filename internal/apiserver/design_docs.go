@@ -552,7 +552,29 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 		}
 		repo, path := r.PathValue("repo"), r.PathValue("path")
 		kind, scope, name := draftDocKey(repo, path)
-		if err := drafts.Delete(kind, scope, name); err != nil {
+		var err error
+		if expected := r.URL.Query().Get("expectedUpdatedAt"); expected != "" {
+			revision, parseErr := time.Parse(time.RFC3339Nano, expected)
+			if parseErr != nil || revision.IsZero() {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"error": "草稿版本无效"})
+				return
+			}
+			store, ok := drafts.(interface {
+				DeleteAt(kind, scope, name string, expectedUpdatedAt time.Time) error
+			})
+			if !ok {
+				writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "草稿缓存不支持按版本清理"})
+				return
+			}
+			err = store.DeleteAt(kind, scope, name, revision)
+		} else {
+			err = drafts.Delete(kind, scope, name)
+		}
+		if errors.Is(err, draft.ErrChanged) {
+			writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
+			return
+		}
+		if err != nil {
 			writeDraftErr(w, err)
 			return
 		}

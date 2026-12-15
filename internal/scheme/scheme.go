@@ -66,6 +66,11 @@ func (d DocType) IsRuntimeDoc() bool {
 	return false
 }
 
+// IsWorkTrace identifies stored records shown in the work history.
+func (d DocType) IsWorkTrace() bool {
+	return d.IsRuntimeDoc() || d.Category == "audit" || d.Name == "DesignDoc"
+}
+
 // EventType 事件类型注册项（v0.5x 事件分诊 + BUG-010 分层/展示词形：tier/visibility
 // 行可选字段——concepts/event.md 规则 18；core/scheme.yaml eventTypes 行同构）。
 type EventType struct {

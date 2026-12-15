@@ -77,15 +77,23 @@ func serveObjectCatalog(w http.ResponseWriter, r *http.Request, objects ObjectSo
 	}
 	runtime := map[string]bool{}
 	kinds := map[string]bool{}
+	engineOnly := map[string]bool{}
 	for _, typ := range sch.ListDocTypes() {
 		runtime[typ.Name] = typ.IsRuntimeDoc() || typ.Category == "audit"
 		kinds[typ.Name] = true
+		engineOnly[typ.Name] = len(typ.Writers) > 0 && !slices.ContainsFunc(typ.Writers, func(writer string) bool {
+			return writer != "workflow-engine"
+		})
 	}
+	kindRegs := map[string]scheme.Kind{}
 	for _, kind := range sch.ListKinds() {
 		kinds[kind.Name] = true
+		kindRegs[kind.Name] = kind
 	}
 	scope, kind, service, tag, search := q.Get("scope"), q.Get("kind"), q.Get("service"), q.Get("tag"), strings.TrimSpace(q.Get("q"))
 	docs := q.Get("view") == "docs"
+	editable := q.Get("view") == "editable"
+	traces := q.Get("view") == "traces"
 	rows := []objectCatalogRow{}
 	kindCounts := map[string]int{}
 	serviceCounts := map[string]int{}
@@ -94,6 +102,19 @@ func serveObjectCatalog(w http.ResponseWriter, r *http.Request, objects ObjectSo
 	for name := range kinds {
 		if name == "SessionLog" {
 			continue // 原始对话归会话页。
+		}
+		if (docs || editable || traces) && (name == "Event" || name == "Secret") {
+			continue
+		}
+		if traces && name != "DesignDoc" {
+			typ, ok := sch.LookupDocType(name)
+			if !ok || !typ.IsWorkTrace() {
+				continue
+			}
+		}
+		reg := kindRegs[name]
+		if editable && (engineOnly[name] || catalogTrue(reg.Spec["immutable"]) || catalogTrue(reg.Spec["immutableNodes"])) {
+			continue
 		}
 		category := "design"
 		if runtime[name] {
@@ -104,7 +125,9 @@ func serveObjectCatalog(w http.ResponseWriter, r *http.Request, objects ObjectSo
 			writeObjErr(w, err)
 			return
 		}
-		registered += len(refs)
+		if !editable {
+			registered += len(refs)
+		}
 		for _, ref := range refs {
 			scopes[ref.Scope] = true
 		}
@@ -124,6 +147,14 @@ func serveObjectCatalog(w http.ResponseWriter, r *http.Request, objects ObjectSo
 				continue
 			}
 			meta := catalogMetadata(name, o.Content)
+			if editable {
+				fixed := reg.Builtin && slices.Contains(reg.BuiltinSet, o.Name)
+				if meta.locked || (fixed && !meta.editableWorkflow) ||
+					(name == "DocumentDiff" && (o.Name == "inneragent-report-archive" || strings.HasPrefix(o.Name, "inneragent-report-archive-"))) {
+					continue
+				}
+				registered++
+			}
 			owner := meta.owner
 			if owner == "" {
 				owner, _, _ = strings.Cut(strings.TrimPrefix(o.Scope, "systems/"), "/")
@@ -170,12 +201,42 @@ func serveObjectCatalog(w http.ResponseWriter, r *http.Request, objects ObjectSo
 }
 
 type catalogMeta struct {
-	title   string
-	summary string
-	owner   string
-	target  string
-	run     int
-	tags    []string
+	title            string
+	summary          string
+	owner            string
+	target           string
+	run              int
+	tags             []string
+	locked           bool
+	editableWorkflow bool
+}
+
+func catalogTrue(value any) bool {
+	flag, ok := value.(bool)
+	if ok {
+		return flag
+	}
+	text, _ := value.(string)
+	return strings.EqualFold(text, "true")
+}
+
+func catalogLocked(root, spec, metadata, status map[string]any) bool {
+	for _, value := range []any{spec["immutable"], metadata["immutable"], root["immutable"], spec["locked"],
+		metadata["locked"], spec["immutableNodes"], metadata["archived"], root["archived"], status["archived"]} {
+		if catalogTrue(value) {
+			return true
+		}
+	}
+	for _, value := range []any{spec["lifecycle"], spec["phase"], metadata["lifecycle"], status["phase"], status["lifecycle"], root["lifecycle"]} {
+		word, _ := value.(string)
+		switch strings.ToLower(strings.TrimSpace(word)) {
+		case "archived", "archive", "ended", "end", "done", "finished", "completed", "complete", "closed", "close",
+			"timeout", "timed-out", "stalled", "aborted", "terminated", "terminal", "retired", "frozen", "locked",
+			"readonly", "read-only", "immutable", "landed", "rejected", "failed", "canceled", "cancelled", "succeeded", "success", "invalidated":
+			return true
+		}
+	}
+	return false
 }
 
 func catalogMetadata(kind string, content []byte) catalogMeta {
@@ -196,6 +257,10 @@ func catalogMetadata(kind string, content []byte) catalogMeta {
 	}
 	spec, _ := root["spec"].(map[string]any)
 	metadata, _ := root["metadata"].(map[string]any)
+	status, _ := root["status"].(map[string]any)
+	m.locked = catalogLocked(root, spec, metadata, status)
+	immutableNodes, declared := spec["immutableNodes"].(bool)
+	m.editableWorkflow = kind == "Workflow" && declared && !immutableNodes
 	specMeta, _ := spec["metadata"].(map[string]any)
 	m.title, _ = spec["title"].(string)
 	if m.title == "" {
