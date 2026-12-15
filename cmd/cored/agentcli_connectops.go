@@ -26,6 +26,7 @@ type connectorAgentRuntime struct {
 var codexRuntimeModelLabel = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$`)
 
 type connectorAgentReceipt struct {
+	ResumeKey       string   `json:"resumeKey,omitempty"`
 	SessionID       string   `json:"sessionId"`
 	Status          string   `json:"status"`
 	Decision        string   `json:"decision"`
@@ -123,42 +124,12 @@ func (r *connectorAgentRuntime) invoke(run workflow.RunRecord, node workflow.Nod
 func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workflow.RunRecord, node workflow.NodeView) (string, string, error) {
 	ctx, cancel := context.WithTimeout(parent, 15*time.Minute)
 	defer cancel()
-	provider, err := r.provider(ctx, node)
+	if strings.TrimSpace(node.Prompt) == "" {
+		return "", "", fmt.Errorf("ConnectorOps Agent 缺有效 prompt")
+	}
+	provider, config, privateConfig, files, err := r.prepareRuntime(ctx, node)
 	if err != nil {
 		return "", "", err
-	}
-	value, err := r.ops.secrets.Resolve(provider.Spec.Auth.Secret.Source)
-	if err != nil || !json.Valid([]byte(value)) {
-		return "", "", fmt.Errorf("Codex Provider 授权文件不可用")
-	}
-	files := map[string]string{}
-	for name, ref := range provider.Spec.Config.CredentialFiles {
-		if (name != "kubeconfig" && name != "gitCredentials") || !strings.HasPrefix(ref, "secret:") {
-			return "", "", fmt.Errorf("Codex Provider 工具凭据配置不可用")
-		}
-		file, err := r.ops.secrets.Resolve(ref)
-		if err != nil || file == "" {
-			return "", "", fmt.Errorf("Codex Provider 工具授权文件不可用")
-		}
-		files[name] = file
-	}
-	obj, err := r.repo.Get(ctx, "ConnectorOps", "global", node.Connector)
-	if err != nil {
-		return "", "", fmt.Errorf("Codex ConnectorOps 声明不可读")
-	}
-	config, err := parseConnectorAuthConfig(obj)
-	if err != nil || config.cli == nil || config.value("chrootImage") == "" {
-		return "", "", fmt.Errorf("Codex ConnectorOps 缺 CLI 或 chroot 镜像声明")
-	}
-	if provider.machine != "" {
-		config.Spec.Remote.Provider = provider.machine
-	}
-	privateConfig, err := json.Marshal(map[string]any{
-		"image": config.value("chrootImage"), "auth": json.RawMessage(value),
-		"credentialFiles": files, "proxy": provider.proxy,
-	})
-	if err != nil {
-		return "", "", fmt.Errorf("Codex Provider 运行配置无法编码")
 	}
 	inputs := workflowAgentInputs(run, node, r.ops.memo)
 	var checkout *codexCheckout
@@ -225,8 +196,9 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 		}
 	}
 
-	if validReceipt && len(result.Messages) > 0 && r.ops.runs != nil {
-		ref, err := r.archiveConnectorConversation(ctx, run, node, prompt, result)
+	if validReceipt && (len(result.Messages) > 0 || result.ResumeKey != "") && r.ops.runs != nil {
+		resume := agentResumeReference(node, provider.ref, config, result)
+		ref, err := r.archiveConnectorConversation(ctx, run, node, prompt, result, resume)
 		if err != nil {
 			r.ops.runs.AppendHistory(run.Run, "agentcli-transcript", "Codex 会话正文归档失败")
 			fmt.Fprintf(os.Stderr, "cored: Agent 会话归档失败（run=%d node=%s）: %v\n", run.Run, node.Name, err)
@@ -324,6 +296,7 @@ type agentCLIProvider struct {
 			} `yaml:"secret"`
 		} `yaml:"auth"`
 		Config struct {
+			BaseURL         string            `yaml:"baseUrl"`
 			DefaultModel    string            `yaml:"defaultModel"`
 			ReasoningEffort string            `yaml:"reasoningEffort"`
 			CredentialFiles map[string]string `yaml:"credentialFiles"`
@@ -331,11 +304,77 @@ type agentCLIProvider struct {
 	} `yaml:"spec"`
 }
 
-func (r *connectorAgentRuntime) provider(ctx context.Context, node workflow.NodeView) (agentCLIProvider, error) {
+func (r *connectorAgentRuntime) prepareRuntime(ctx context.Context, node workflow.NodeView) (provider agentCLIProvider,
+	config connectorAuthConfig, private json.RawMessage, files map[string]string, err error) {
+	obj, err := r.repo.Get(ctx, "ConnectorOps", "global", node.Connector)
+	if err != nil {
+		return provider, config, nil, nil, fmt.Errorf("Agent ConnectorOps 声明不可读")
+	}
+	config, err = parseConnectorAuthConfig(obj)
+	if err != nil || config.cli == nil || config.value("chrootImage") == "" {
+		return provider, config, nil, nil, fmt.Errorf("Agent ConnectorOps 缺 CLI 或 chroot 镜像声明")
+	}
+	authScheme := config.value("agentAuthScheme")
+	if authScheme == "" {
+		authScheme = "codex-auth-file"
+	}
+	provider, err = r.provider(ctx, node, authScheme)
+	if err != nil {
+		return provider, config, nil, nil, err
+	}
+	value, err := r.ops.secrets.Resolve(provider.Spec.Auth.Secret.Source)
+	if err != nil || strings.TrimSpace(value) == "" {
+		return provider, config, nil, nil, fmt.Errorf("Agent Provider 授权不可用")
+	}
+	auth, err := agentRuntimeAuth(authScheme, provider.Spec.Config.BaseURL, value)
+	if err != nil {
+		return provider, config, nil, nil, err
+	}
+	files = map[string]string{}
+	for name, ref := range provider.Spec.Config.CredentialFiles {
+		if (name != "kubeconfig" && name != "gitCredentials") || !strings.HasPrefix(ref, "secret:") {
+			return provider, config, nil, nil, fmt.Errorf("Agent Provider 工具凭据配置不可用")
+		}
+		file, err := r.ops.secrets.Resolve(ref)
+		if err != nil || file == "" {
+			return provider, config, nil, nil, fmt.Errorf("Agent Provider 工具授权文件不可用")
+		}
+		files[name] = file
+	}
+	if provider.machine != "" {
+		config.Spec.Remote.Provider = provider.machine
+	}
+	privateConfig, err := json.Marshal(map[string]any{
+		"image": config.value("chrootImage"), "auth": auth,
+		"credentialFiles": files, "proxy": provider.proxy,
+		"enableResume": config.value("terminalOp") != "",
+	})
+	if err != nil {
+		return provider, config, nil, nil, fmt.Errorf("Agent Provider 运行配置无法编码")
+	}
+	return provider, config, privateConfig, files, nil
+}
+
+func agentRuntimeAuth(scheme, baseURL, value string) (json.RawMessage, error) {
+	switch scheme {
+	case "bearer":
+		return json.Marshal(struct {
+			APIKey  string `json:"apiKey"`
+			BaseURL string `json:"baseUrl"`
+		}{strings.TrimSpace(value), strings.TrimSpace(baseURL)})
+	case "codex-auth-file", "opencode-auth-file", "pi-auth-file":
+		if json.Valid([]byte(value)) {
+			return json.RawMessage(value), nil
+		}
+	}
+	return nil, fmt.Errorf("Agent Provider 授权格式不可用")
+}
+
+func (r *connectorAgentRuntime) provider(ctx context.Context, node workflow.NodeView, authScheme string) (agentCLIProvider, error) {
 	var provider agentCLIProvider
 	scope, name := serviceAgentKey(node.AgentRef)
-	if scope == "" || name == "" || r.ops.secrets == nil || node.Prompt == "" {
-		return provider, fmt.Errorf("ConnectorOps Agent 缺有效 Agent 引用、prompt 或秘密库")
+	if scope == "" || name == "" || r.ops.secrets == nil {
+		return provider, fmt.Errorf("ConnectorOps Agent 缺有效 Agent 引用或秘密库")
 	}
 	obj, err := r.repo.Get(ctx, "Agent", scope, name)
 	if err != nil {
@@ -362,9 +401,9 @@ func (r *connectorAgentRuntime) provider(ctx context.Context, node workflow.Node
 		return provider, fmt.Errorf("ConnectorOps Agent Provider 不可读")
 	}
 	connectorRef := strings.TrimPrefix(provider.Spec.Connector, "ConnectorOps/global/")
-	if connectorRef != node.Connector || provider.Spec.Auth.Scheme != "codex-auth-file" ||
+	if connectorRef != node.Connector || provider.Spec.Auth.Scheme != authScheme ||
 		!strings.HasPrefix(provider.Spec.Auth.Secret.Source, "secret:") {
-		return provider, fmt.Errorf("ConnectorOps Agent Provider 缺匹配的连接器及 Codex 授权文件引用")
+		return provider, fmt.Errorf("ConnectorOps Agent Provider 缺匹配的连接器及授权 Secret 引用")
 	}
 	if agent.Spec.ProxyProvider != "" {
 		proxy, err := r.proxy(ctx, agent.Spec.ProxyProvider)

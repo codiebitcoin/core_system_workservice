@@ -1,0 +1,27 @@
+apiVersion: core/v1
+kind: ConnectorOps
+metadata:
+  name: connectops-agent-pi
+  scope: global
+spec:
+  workservice: pi
+  mode: cli
+  trustLevel: external
+  faces: [ConnectOps]
+  ops: [pi-prompt, pi-exec]
+  config:
+    binary: connectops-agent
+    chrootImage: connectops-agent-runtime:opencode-1.19.6-pi-1.10.0
+    agentAuthScheme: bearer
+    terminalOp: pi-resume
+---
+apiVersion: core/v1
+kind: ConnectorScheme
+metadata:
+  name: connectops-agent-pi
+  scope: global
+channel: interface
+interface:
+  ops:
+    - {op: pi-prompt, in: {prompt: string, model: string}, out: {sessionId: string, status: string}}
+    - {op: pi-exec, in: {prompt: string, model: string}, out: {sessionId: string, status: string}}

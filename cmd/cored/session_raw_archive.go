@@ -633,7 +633,8 @@ func archiveAgentSession(ctx context.Context, repo repository.Repository, runs *
 	}
 	ref = workflow.RawSessionRef{Node: spawn.Node, Phase: spawn.Phase, SessionID: conversation.SessionID,
 		DocKind: obj.Kind, DocScope: obj.Scope, DocName: obj.Name, SourcePath: source, CapturedAt: capturedAt,
-		Bytes: len(conversation.Raw) + len(conversation.Transcript) + len(conversation.Prompt)}
+		Resume: conversation.Resume,
+		Bytes:  len(conversation.Raw) + len(conversation.Transcript) + len(conversation.Prompt)}
 	if runs != nil && !runs.RecordRawSession(run.Run, ref) {
 		return ref, conversation, fmt.Errorf("workflow session reference could not be recorded")
 	}

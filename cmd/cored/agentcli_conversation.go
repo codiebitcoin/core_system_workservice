@@ -70,6 +70,7 @@ func workflowAgentInputs(run workflow.RunRecord, node workflow.NodeView, memo *w
 type codexAgentSession struct {
 	prompt  string
 	receipt connectorAgentReceipt
+	resume  *workflow.AgentResumeRef
 }
 
 var _ workflow.AgentSession = codexAgentSession{}
@@ -97,16 +98,17 @@ func (s codexAgentSession) Conversation() (workflow.AgentConversation, error) {
 		reply = workflow.RedactSecrets(result.Messages[len(result.Messages)-1])
 	}
 	return workflow.AgentConversation{SessionID: result.SessionID, Prompt: prompt, Reply: reply,
-		Transcript: transcript.String(), TranscriptNote: note}, nil
+		Transcript: transcript.String(), TranscriptNote: note, Resume: s.resume}, nil
 }
 
 func (r *connectorAgentRuntime) archiveConnectorConversation(ctx context.Context, run workflow.RunRecord,
-	node workflow.NodeView, prompt string, result connectorAgentReceipt) (workflow.RawSessionRef, error) {
+	node workflow.NodeView, prompt string, result connectorAgentReceipt, resume *workflow.AgentResumeRef) (workflow.RawSessionRef, error) {
 	name := sessionRawDocName(run.Run, node.Name) + "-" + strings.ToLower(result.SessionID)
 	spawn := workflow.ServiceSpawnRecord{Node: node.Name, Phase: node.Phase, Status: workflow.SpawnCompleted}
 	if result.Status != "completed" {
 		spawn.Status = workflow.SpawnFailed
 	}
-	ref, _, err := archiveAgentSession(ctx, r.repo, r.ops.runs, run, spawn, name, "", codexAgentSession{prompt: prompt, receipt: result})
+	ref, _, err := archiveAgentSession(ctx, r.repo, r.ops.runs, run, spawn, name, "",
+		codexAgentSession{prompt: prompt, receipt: result, resume: resume})
 	return ref, err
 }

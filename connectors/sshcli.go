@@ -4,14 +4,54 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 )
+
+// Terminal opens the configured worker's native resume operation. The first
+// stdin line is private configuration, followed by the terminal input stream.
+func (c SSHCLIChannel) Terminal(ctx context.Context, op string, payload, runtime json.RawMessage, stream io.ReadWriter) error {
+	if !sshCLIBin.MatchString(c.Binary) || path.Clean(c.Binary) != c.Binary ||
+		!sshCLIOp.MatchString(op) || !strings.HasSuffix(op, "-resume") {
+		return errors.New("invalid SSH ConnectorOps terminal invocation")
+	}
+	args, closeIdentity, err := c.sessionArgs()
+	if err != nil {
+		return err
+	}
+	defer closeIdentity()
+	request, err := json.Marshal(struct {
+		Op      string          `json:"op"`
+		Payload json.RawMessage `json:"payload"`
+		Runtime json.RawMessage `json:"runtime"`
+	}{op, payload, runtime})
+	if err != nil {
+		return err
+	}
+	cmd := exec.CommandContext(ctx, "ssh", append(args, c.Binary, op, "--payload-file", "-")...)
+	cmd.Stdout = stream
+	input, err := cmd.StdinPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() {
+		defer input.Close()
+		if _, err := input.Write(append(request, '\n')); err == nil {
+			_, _ = io.Copy(input, stream)
+		}
+	}()
+	return cmd.Wait()
+}
 
 // SSHCLIChannel invokes the standard ConnectorOps CLI on a trusted machine.
 // The machine starts its own isolated executor and receives credentials only on stdin.

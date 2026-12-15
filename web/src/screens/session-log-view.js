@@ -334,6 +334,7 @@ export function sessionLogViewHtml(model, rawYaml, opts) {
     '<div class="sesslog-actions">' +
     chipGo('← ' + tr('会话列表'), 'chatlist', 'mute', false, tr('回到会话入口')) +
     lockControls +
+    (m.run > 0 && m.ref?.scope === 'global' ? '<button type="button" class="btn btn-secondary sm" data-sesslog-resume hidden>' + esc(tr('续接 Agent 会话')) + '</button>' : '') +
     '</div></div>' +
     '<div class="sesslog-meta-badges" data-sesslog-badges>' + badges.join(' ') + '</div>' +
     '</header>' +
@@ -407,6 +408,18 @@ export async function renderSessionLogScreen(el, ctx, ref) {
       runTitle,
     });
     bindSessionTranscript(el, ctx);
+    const resume = el.querySelector('[data-sesslog-resume]');
+    if (resume && ctx?.api?.request) {
+      const path = 'v1/agent-terminal/' + model.run + '/' + encodeURIComponent(name);
+      void ctx.api.request(path).then((response) => {
+        if (!response?.ok || !resume.isConnected) return;
+        resume.hidden = false;
+        resume.onclick = async () => {
+          const terminal = await import('./agent-terminal.js');
+          if (resume.isConnected) void terminal.openAgentTerminal(path);
+        };
+      }).catch(() => {});
+    }
     el.querySelector('[data-sesslog-unlock]')?.addEventListener('click', () => {
       openUnlockAuditModal(keyStr, () => paint(rawYaml, rv, tr('已显式解锁只读态（审计原因已登记）；AI 修改仍禁用。')));
     });

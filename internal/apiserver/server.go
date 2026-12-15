@@ -223,6 +223,7 @@ type SecretFace interface {
 type Option func(*options)
 
 type options struct {
+	agentTerminal       AgentTerminal
 	documentMedia       *docmedia.Store
 	builtinRootSecret   usersys.SecretResolver
 	builtinRootEnabled  func() bool
@@ -637,11 +638,12 @@ func New(sch *scheme.Scheme, objects ObjectSource, applier Applier, drafts Draft
 	registerStreamRoutes(d, mux)         // snapshot 聚合快照 + /v1/stream WebSocket（v0.66）
 	registerRenderRoutes(d, mux)         // #394 渲染面（/v1/render/adapters、/v1/render/{kind}/…、/v1/assets）
 	registerServiceHealthRoutes(d, mux)  // #392 服务实例现实面健康读面（GET /v1/service/health）
-	registerSessionCtxRoutes(d, mux)     // 会话上下文契约面（G-14——routes_sessions.go：GET/PUT/revert）
-	registerSessionToolRoutes(mux)       // 会话工具面机械闸（#51——GET 清单/POST gate；chat 档零执行 ops）
-	registerSkillRoutes(d, mux)          // #261 global Skill 面（清单/草稿/落盘/启停/dry-run）
-	registerSchemeTunableRoutes(d, mux)  // #290 scheme 可调字段面（GET 投影 + POST 白名单精改写闭环）
-	registerSystemRestartRoutes(d, mux)  // #432 配置保存+自动重启通路（GET 预读 + POST admin 重启；面缺席=405 代际判别器）
+	registerAgentTerminal(d, mux)
+	registerSessionCtxRoutes(d, mux)    // 会话上下文契约面（G-14——routes_sessions.go：GET/PUT/revert）
+	registerSessionToolRoutes(mux)      // 会话工具面机械闸（#51——GET 清单/POST gate；chat 档零执行 ops）
+	registerSkillRoutes(d, mux)         // #261 global Skill 面（清单/草稿/落盘/启停/dry-run）
+	registerSchemeTunableRoutes(d, mux) // #290 scheme 可调字段面（GET 投影 + POST 白名单精改写闭环）
+	registerSystemRestartRoutes(d, mux) // #432 配置保存+自动重启通路（GET 预读 + POST admin 重启；面缺席=405 代际判别器）
 	registerSpaceCleanupRoutes(d, mux)
 	if d.o != nil && d.o.chat != nil {
 		d.o.chat.Register(mux) // #236 内置会话（独立部署时首页/会话屏的真实通路）

@@ -18,6 +18,18 @@ type AgentConversation struct {
 	SourcePath     string
 	PromptPath     string
 	TranscriptPath string
+	Resume         *AgentResumeRef
+}
+
+// AgentResumeRef binds an archived session to its original connector and
+// worker. The key locates native history and never grants access by itself.
+type AgentResumeRef struct {
+	Key       string `json:"key"`
+	Connector string `json:"connector"`
+	Agent     string `json:"agent"`
+	Provider  string `json:"provider"`
+	Machine   string `json:"machine"`
+	Op        string `json:"op"`
 }
 
 // AgentContextAssembler supplies the same retrieval contract to each runtime.

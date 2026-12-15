@@ -11,6 +11,7 @@ import './library/theme.css';
 import '../styles/components.css';
 import '../styles/screens.css';
 import '../styles/chat.css';
+import '@xterm/xterm/css/xterm.css';
 import '../styles/home.css';
 import '../styles/theme-dsh.css';
 

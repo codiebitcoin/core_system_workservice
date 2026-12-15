@@ -1828,6 +1828,9 @@ func run() error {
 		opts = append(opts, apiserver.WithAuthorizationGrants(authGrantsShared)) // T-SEC-01b 同实例（闸门判定零双源）
 		opts = append(opts, apiserver.WithServiceSpawnFace(spawnLog))            // service 拉起投影面（GET /v1/workflows/service-spawns）
 		opts = append(opts, apiserver.WithAgentCLISpawnFace(cliSpawnLog))        // openai CLI 拉起投影面（issue #324——GET /v1/workflows/agent-cli-spawns，登录 URL 随投影可查）
+		if cliBridge != nil && cliBridge.local != nil {
+			opts = append(opts, apiserver.WithAgentTerminal(cliBridge.local.openTerminal))
+		}
 		// #254 用户系统三面 + 控制台 SSO（文档库挂载才装配；缺席=路由诚实 503）。
 		if store2 != nil {
 			var userDocs userObjectSource = store2
@@ -1924,6 +1927,7 @@ func run() error {
 	}
 	serveErr := make(chan error, 2)
 	go func() { serveErr <- srv.Serve(ln) }()
+
 	if tlsLn != nil {
 		// #297：HTTPS mTLS 面与 HTTP 面并存同 handler（cert 通路按 r.TLS 判定面）。
 		tlsSrv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}
