@@ -157,15 +157,16 @@ func readLDAPGroups(ctx context.Context, read func(context.Context, string, stri
 	}
 	groups := make([]usersys.DirectoryGroupSnapshot, 0, len(rows))
 	for i, row := range rows {
-		dn := strings.ToLower(singleDirectoryValue(row["dn"]))
-		group := usersys.DirectoryGroupSnapshot{Source: source, Name: singleDirectoryValue(row["cn"]),
+		rawDN := singleDirectoryValue(row["dn"])
+		dn := strings.ToLower(rawDN)
+		group := usersys.DirectoryGroupSnapshot{Source: source, Name: ldapGroupDisplayName(rawDN, row["cn"]),
 			ID:      usersys.NormalizeDirectoryID(singleDirectoryValue(row["entryuuid"])),
 			Members: make([]usersys.DirectoryGroupMember, 0)}
 		switch {
 		case dn == "":
 			return nil, fmt.Errorf("第 %d 条 LDAP 组记录缺少唯一 DN，组同步未写入", i+1)
 		case group.Name == "":
-			return nil, fmt.Errorf("第 %d 条 LDAP 组记录缺少唯一 cn，组同步未写入", i+1)
+			return nil, fmt.Errorf("第 %d 条 LDAP 组记录缺少 cn，组同步未写入", i+1)
 		case group.ID == "":
 			return nil, fmt.Errorf("第 %d 条 LDAP 组记录缺少有效 entryUUID，组同步未写入", i+1)
 		}
@@ -193,6 +194,28 @@ func readLDAPGroups(ctx context.Context, read func(context.Context, string, stri
 		groups = append(groups, group)
 	}
 	return groups, nil
+}
+
+// LDAP permits aliases in cn. Prefer the name in the entry's RDN and use a
+// deterministic alias when the DN uses a different naming attribute.
+func ldapGroupDisplayName(dn string, values []string) string {
+	escapedRDN := strings.NewReplacer(`\`, `\\`, ",", `\,`, "+", `\+`, "=", `\=`, `"`, `\"`)
+	var first string
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			continue
+		}
+		prefix := "cn=" + escapedRDN.Replace(value)
+		if len(dn) >= len(prefix) && strings.EqualFold(dn[:len(prefix)], prefix) &&
+			(len(dn) == len(prefix) || strings.ContainsRune(",+", rune(dn[len(prefix)]))) {
+			return value
+		}
+		if first == "" || value < first {
+			first = value
+		}
+	}
+	return first
 }
 
 func singleDirectoryValue(values []string) string {

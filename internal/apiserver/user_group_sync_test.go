@@ -72,7 +72,7 @@ func TestDirectoryGroupsReconcileMembershipWithoutTakingLocalBindings(t *testing
 func TestLDAPGroupSearchUsesDirectoryIdentities(t *testing.T) {
 	read := func(_ context.Context, _, op, _ string) ([]byte, error) {
 		if op == "group-search" {
-			return []byte(`{"entries":[{"cn":["ops"],"dn":["cn=ops,ou=groups,dc=test"],
+			return []byte(`{"entries":[{"cn":["Alias for operators","ops"],"dn":["cn=ops,ou=groups,dc=test"],
 				"entryuuid":["710af6b9-4106-4854-b10f-3858a872c331"],"member":["uid=a,ou=users,dc=test"],
 				"uniquemember":["uid=c,ou=users,dc=test"],"memberuid":["d","not-in-directory"]}]}`), nil
 		}
@@ -85,6 +85,9 @@ func TestLDAPGroupSearchUsesDirectoryIdentities(t *testing.T) {
 	groups, err := readLDAPGroups(context.Background(), read, "connectops-ldap", "ldap:directory")
 	if err != nil || len(groups) != 1 {
 		t.Fatalf("group search failed: %v, %v", groups, err)
+	}
+	if groups[0].Name != "ops" {
+		t.Fatalf("CN aliases displaced the RDN name: %q", groups[0].Name)
 	}
 	if members := groups[0].Members; len(members) != 4 || members[0].Name != "a" || members[0].ID == "" ||
 		members[1].Name != "b" || members[2].Name != "c" || members[3].Name != "d" {

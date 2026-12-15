@@ -2,7 +2,7 @@ import yaml from 'js-yaml';
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
 import { renderMarkdown, splitFrontmatter } from '../render/md.js';
-import { htmlModal } from './modal.js';
+import { createDialog, showDialog } from '../library/dialog.js';
 
 const modeLabels = new Map([
   ['talk', '问答'], ['direct', '直接交互'], ['task', '任务委派'],
@@ -76,29 +76,29 @@ export async function openChatModeDesign(ctx, trigger, { sessionId, initialMode 
   const status = document.createElement('p');
   status.setAttribute('role', 'status');
   panel.append(status);
-  const closed = htmlModal({ title: tr('模式设计'), node: panel, wide: true });
-  if (!panel.isConnected) return;
-
-  const dialog = panel.closest('[role="dialog"]');
-  const closeButton = dialog.querySelector('[data-cc-modal-x]');
-  const close = () => closeButton.click();
+  const dialog = createDialog({
+    title: tr('模式设计'),
+    wide: true,
+    headerActions: '<button type="button" class="btn btn-ghost sm" data-chat-design-close>' + esc(tr('关闭')) + '</button>',
+  });
+  dialog.querySelector('.modal-body').replaceChildren(panel);
+  const closeButton = dialog.querySelector('[data-chat-design-close]');
   const controller = new AbortController();
-  closeButton.focus();
-  dialog.addEventListener('keydown', (event) => {
-    if (event.key !== 'Tab') return;
-    const items = dialog.querySelectorAll('button:not([disabled]), a[href]');
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (document.activeElement !== (event.shiftKey ? first : last)) return;
-    event.preventDefault();
-    (event.shiftKey ? last : first).focus();
+  const close = await showDialog(dialog, {
+    initialFocus: '[data-chat-design-close]',
+    onClose: () => {
+      controller.abort();
+      ctx.signal?.removeEventListener('abort', close);
+      if (trigger?.isConnected) trigger.focus();
+    },
   });
+  if (!close) return;
+  closeButton.addEventListener('click', close);
+  if (ctx.signal?.aborted) {
+    close();
+    return;
+  }
   ctx.signal?.addEventListener('abort', close, { once: true });
-  void closed.then(() => {
-    controller.abort();
-    ctx.signal?.removeEventListener('abort', close);
-    trigger?.focus();
-  });
 
   const load = async () => {
     status.textContent = tr('正在读取模式配置…');
