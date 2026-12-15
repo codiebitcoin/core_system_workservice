@@ -34,13 +34,23 @@ type connectorAgentReceipt struct {
 	ReasoningEffort string   `json:"reasoningEffort"`
 	Messages        []string `json:"messages"`
 	MessagesOmitted int      `json:"messagesOmitted"`
+	Delivery        *struct {
+		Branch, Commit, Bundle string
+	} `json:"delivery,omitempty"`
+}
+
+type codexCheckout struct {
+	Repository string `json:"repository"`
+	Base       string `json:"base"`
+	Branch     string `json:"branch"`
 }
 
 type connectorAgentRequest struct {
-	Prompt          string `json:"prompt"`
-	Model           string `json:"model"`
-	ReasoningEffort string `json:"reasoningEffort,omitempty"`
-	IncludeMessages bool   `json:"includeMessages"`
+	Prompt          string         `json:"prompt"`
+	Model           string         `json:"model"`
+	ReasoningEffort string         `json:"reasoningEffort,omitempty"`
+	IncludeMessages bool           `json:"includeMessages"`
+	Checkout        *codexCheckout `json:"checkout,omitempty"`
 }
 
 func (p agentCLIProvider) sessionRequest(prompt, model string) connectorAgentRequest {
@@ -150,6 +160,26 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 		return "", "", fmt.Errorf("Codex Provider 运行配置无法编码")
 	}
 	inputs := workflowAgentInputs(run, node, r.ops.memo)
+	var checkout *codexCheckout
+	if repo, _ := node.Params["checkoutRepository"].(string); repo != "" {
+		base, _ := node.Params["checkoutBase"].(string)
+		if r.ops.runs == nil || run.ParentRun == 0 || base == "" || len(files) != 0 {
+			return "", "", fmt.Errorf("Codex 开发检出需要已判断的父运行、基础分支和独立开发 Provider")
+		}
+		parent, ok := r.ops.runs.RunOf(run.ParentRun)
+		var judgment struct {
+			Route    string
+			PlanItem map[string]any
+		}
+		err := json.Unmarshal(nodeExecutionOutput(parent, "result"), &judgment)
+		plan := judgment.PlanItem
+		if !ok || err != nil || judgment.Route != "development" || plan["repo"] != repo || plan["action"] != "fix" {
+			return "", "", fmt.Errorf("Codex 开发检出未匹配父流程确认的仓库和执行计划")
+		}
+		checkout = &codexCheckout{Repository: repo, Base: base, Branch: fmt.Sprintf("agent/run-%d", run.Run)}
+		inputs["planItem"] = plan
+		inputs["checkout"] = checkout
+	}
 	raw, err := json.Marshal(inputs)
 	if err != nil {
 		return "", "", fmt.Errorf("Agent 节点输入无法编码")
@@ -165,6 +195,7 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 		prompt += "\n\n" + text
 	}
 	request := provider.sessionRequest(prompt, node.Model)
+	request.Checkout = checkout
 	params, err := json.Marshal(request)
 	if err != nil {
 		return "", "", fmt.Errorf("Codex Agent 请求无法编码")
@@ -234,6 +265,10 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 		Name: node.Name + ":" + result.SessionID, Role: "session", Summary: workflow.RedactSecrets(string(compact)),
 	}) {
 		return "", "", fmt.Errorf("Agent 会话回执无法归档")
+	}
+	if checkout != nil && result.Decision == "advance" &&
+		(result.Delivery == nil || result.Delivery.Branch != checkout.Branch || result.Delivery.Commit == "" || result.Delivery.Bundle == "") {
+		return "", "", fmt.Errorf("Codex 开发未交付已核验的分支提交")
 	}
 	if result.Status != "completed" {
 		return "", "", fmt.Errorf("Codex 会话执行失败，详见节点会话回执")

@@ -107,12 +107,19 @@ func (b *nodeExecuteBridge) RunNode(run workflow.RunRecord, node workflow.NodeVi
 	// 引擎侧上下文注入（builtin 动作拿不到 run 对象，只能从 params 读）：run/workflow/node
 	// 供动作做幂等命名（如 VerifyReport 的 verify-report-run<run>）与留痕。
 	params["run"] = run.Run
+	if node.NodeExecute == "NodeExecuteOps/global/"+developerLoopJudge {
+		params["replayOf"] = run.ReplayOf
+	}
 	params["workflow"] = run.Workflow
 	params["node"] = node.Name
 	for _, field := range node.ContextFields {
 		switch field {
 		case "trigger":
 			e, ok := b.nodeTrigger(run.EventID)
+			if !ok && run.EventID == "" && node.NodeExecute == "NodeExecuteOps/global/"+developerLoopJudge {
+				e.Type, e.Involved = run.Type, run.Involved
+				ok = true
+			}
 			if !ok {
 				b.done(run, "nodeExecute 触发事件不可读", false, "")
 				return
@@ -459,6 +466,7 @@ func registerBuiltinNodeExecutes(runner *nodeexecute.Runner, deps builtinDeps) {
 		}
 		return judgeInnerDevOps(ctx, op, input)
 	})
+	runner.RegisterBuiltin(developerLoopJudge, "judge", judgeDeveloperLoop(deps.Repo))
 	runner.RegisterBuiltin("cored-bug-report", "judge", judgeSelfBug)
 	runner.RegisterBuiltin("cored-bug-report", "issue", reportSelfBug())
 	logf := deps.Logf
