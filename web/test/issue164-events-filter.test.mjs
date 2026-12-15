@@ -1,29 +1,44 @@
 /* issue164-events-filter.test.mjs —— #164 三改验收：
- * ① 去「用过滤收窄」教条文案，截断事实行保留；
+ * ① 事件归档按 15 条分页；
  * ② type/scope/level 组合过滤 + 三态排序，过滤态进 URL query 可深链回放；
  * ③ 事件详情「触发了」区按 eventId/dedupKey/involved+history 反查 runs，零命中不编造。 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  parseEventQuery, eventListRoute, filterEventRows, sortEventGroups,
+  parseEventQuery, eventListRoute, eventPageQuery, eventPageResultsHtml, filterEventRows, sortEventGroups,
   eventTypeOptions, eventScopeOptions, triggeredRunsOf, triggeredHtml, detailBodyHtml,
 } from '../src/screens/events.js';
 
 const SRC = readFileSync(new URL('../src/screens/events.js', import.meta.url), 'utf8');
 
-test('#164 ①：删除「用过滤收窄」教条文案，截断事实行保留', () => {
-  assert.ok(!SRC.includes('用过滤收窄'), 'events.js 零教条 tips');
-  const list = SRC.slice(SRC.indexOf('function listScreen'), SRC.indexOf('/* 详情字段分层'));
-  assert.match(list, /groups\.length > 300/, '仍按 300 组截断');
-  assert.match(list, /esc\(tr\(' 组）'\)\)/, '截断事实行（行数+组数）仍在');
+test('事件列表每页请求 15 条归档，并保留条件及上页、下页链接', () => {
+  const first = parseEventQuery('#/events?level=error&scope=global');
+  const path = new URL(eventPageQuery(first), 'http://test.invalid/');
+  assert.equal(path.pathname, '/v1/events');
+  assert.equal(path.searchParams.get('limit'), '15');
+  assert.equal(path.searchParams.get('view'), 'catalog');
+  assert.equal(path.searchParams.get('level'), 'error');
+  const rows = Array.from({ length: 15 }, (_, index) => ({
+    eventId: 'evt-' + index, type: 'DocApplied', level: 'error', involved: 'Rule/global/r',
+  }));
+  const html = eventPageResultsHtml({ ok: true, data: { events: rows, hasMore: true, nextCursor: 'next' } }, first);
+  assert.match(html, /data-ev-page-count="15"/);
+  assert.match(html, /scope=global&amp;level=error&amp;sort=level&amp;cursor=next" data-list-next/);
+  const next = parseEventQuery('#/events?scope=global&level=error&sort=level&cursor=next');
+  assert.equal(new URL(eventPageQuery(next), path).searchParams.get('cursor'), 'next');
+  const last = eventPageResultsHtml({ ok: true, data: { events: rows.slice(0, 2) } }, next);
+  assert.match(last, /data-ev-page-count="2"/);
+  assert.match(last, /scope=global&amp;level=error&amp;sort=level" data-list-previous/);
+  assert.doesNotMatch(last, /data-list-next/);
+  assert.doesNotMatch(SRC, /events\(500\)/);
 });
 
 test('#164 ②：URL query 状态往返（深链回放，默认 sort 不落串）', () => {
   const state = parseEventQuery('#/events?type=Escalate&scope=global&level=error&sort=time-asc&q=hang&object=Workflow%2Fglobal%2Fw');
   assert.deepEqual(state, {
     type: 'Escalate', scope: 'global', level: 'error', source: '', q: 'hang',
-    object: 'Workflow/global/w', sort: 'time-asc',
+    object: 'Workflow/global/w', sort: 'time-asc', cursor: '',
   });
   assert.equal(eventListRoute(state),
     'events?type=Escalate&scope=global&level=error&q=hang&object=Workflow%2Fglobal%2Fw&sort=time-asc');

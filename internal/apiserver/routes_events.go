@@ -218,6 +218,14 @@ func registerEventRoutes(d *deps, mux *http.ServeMux) {
 			}
 			consumer = raw
 		}
+		if r.URL.Query().Get("view") == "catalog" {
+			if consumer != "" {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"error": "Agent 订阅查询请使用事件窗口"})
+				return
+			}
+			serveEventCatalogue(w, r, eventLog, sch, q)
+			return
+		}
 		rows, err := eventLog.QueryEvents(q)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
