@@ -11,7 +11,7 @@ import { diffLines, renderDiff } from '../render/diff.js';
 import { wfAnchorOfRoute } from './workflows.js';
 import { t as tr } from '../core/i18n.js';
 import { copyLinkBtn } from '../core/trace.js';
-import { incidentEvidenceOf } from './incident-evidence.js';
+import { incidentEvidenceOf, workloadRoute } from './incident-evidence.js';
 
 /* ---------- #164 过滤/排序态：URL 查询串唯一权威 ---------- */
 
@@ -73,12 +73,17 @@ function levelChip(e) {
 }
 
 /** involved → 可点 chip 串（Kind/scope/name 与 '#/' 词形可点，其余纯文本）。 */
-function involvedHtml(e) {
+function involvedHtml(e, incident) {
   const s = clean(e && e.involved);
   if (!s) return chip('involved：—', 'mute');
   return s.split(/[,;]\s*/).filter(Boolean).map((part) => {
     const p = part.trim();
-    const route = involvedRoute(p);
+    const runtime = incident?.workload;
+    const runRef = e.runRef;
+    const route = runtime && p === s ? workloadRoute(runtime)
+      : runRef?.workflow && /^Workflow\//.test(p) && p.endsWith('/' + runRef.workflow)
+        ? 'wf/' + encodeURIComponent(runRef.workflow)
+        : involvedRoute(p);
     return route ? chipGo(p, route, 'mute', true, tr('查看 ') + p) : chip(p, 'mute');
   }).join(' ');
 }
@@ -115,10 +120,11 @@ function linksHtml(e, approvalRoute) {
   const out = [];
   const apRoute = String(approvalRoute || '');
   if (apRoute) out.push(chipGo(tr('去 Agent 辅助 · 审批详情'), apRoute, 'acc', true, tr('打开该 Approval 的详情页')));
-  const route = String(e && e.route || '');
-  const wf = wfAnchorOfRoute(route);
-  if (wf) out.push(chipGo(tr('workflow 锚 ') + wf, 'wf/' + encodeURIComponent(wf), 'acc', true, 'route ' + route + tr(' → 工作流')));
-  if (e && e.run) out.push(chipGo('run #' + e.run, route && wf ? 'wf/' + encodeURIComponent(wf) + '/r/' + encodeURIComponent(String(e.run)) : 'workflows', 'mute', true, tr('关联运行')));
+  const route = String(e?.route || '');
+  const wf = e?.runRef?.workflow || wfAnchorOfRoute(route);
+  if (wf) out.push(chipGo(wf, 'wf/' + encodeURIComponent(wf), 'acc', true, tr('查看工作流')));
+  if (e?.runRef?.run && wf) out.push(chipGo('run #' + e.runRef.run,
+    'wf/' + encodeURIComponent(wf) + '/r/' + encodeURIComponent(String(e.runRef.run)), 'mute', true, tr('关联运行')));
   const sess = clean(e && (e.agentSession || e.session));
   if (sess) out.push(chipGo(tr('会话 ') + trunc(sess, 18), 'session/' + encodeURIComponent(sess), 'mute', true, tr('会话详情')));
   const wake = e && (e.wake != null ? e.wake : (e.loopId != null ? e.loopId : null));
@@ -530,7 +536,7 @@ export function triggeredRunsOf(e, runs) {
 /** 「触发了」区：run# 直达 wf/<name>/r/<n> 深链 + 当前 status；零命中显式说明。 */
 export function triggeredHtml(e, runs) {
   const hits = triggeredRunsOf(e, runs);
-  const head = '<div class="card ev-triggered"><div class="card-h"><span class="h-title">' + esc(tr('触发了')) + '</span></div><div class="card-b">';
+  const head = '<div class="card ev-triggered"><div class="card-h"><span class="h-title">' + esc(tr(e?.runRef?.relation === 'target' ? '关联运行' : '触发了')) + '</span></div><div class="card-b">';
   if (!hits.length) return head + '<div class="small faint">' + esc(tr('未触发任何 run')) + '</div></div></div>';
   const body = hits.map(({ run }) => {
     const no = run.run != null ? String(run.run) : '';
@@ -712,7 +718,7 @@ export function detailBodyHtml(e, runs, approvalRoute) {
     evidence + cards +
     (ev.type === 'DocApplied' ? '<div data-ev-doc-change></div>' : '') +
     (rows.length ? kv(rows) : '') +
-    (ev.involved ? '<div class="ev-involved">' + involvedHtml(ev) + '</div>' : '') +
+    (ev.involved ? '<div class="ev-involved">' + involvedHtml(ev, incident) + '</div>' : '') +
     triggeredHtml(ev, runs) +
     tr('<details class="md-raw"><summary>原始载荷（JSON）</summary><pre class="mono md-raw-pre">') + esc(JSON.stringify(ev, null, 2)) + '</pre></details>';
 }

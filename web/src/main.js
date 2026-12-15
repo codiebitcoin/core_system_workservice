@@ -46,6 +46,7 @@ const SCREEN_LOADERS = Object.freeze({
   setup: () => import('./screens/setup.js'),
   welcome: () => import('./screens/welcome.js'),
   events: () => import('./screens/events.js'),
+  workloadHistory: () => import('./screens/workload-history.js'),
   objects: () => import('./screens/objects.js'),
   network: () => import('./screens/network.js'),
   skills: () => import('./screens/skills.js'),
@@ -978,6 +979,7 @@ export function mount(root, opts = {}) {
     .route('network', lazyScreen('network'))
     .route('events', lazyScreen('events'))
     .route('event/:id', lazyScreen('events'))
+    .route('workload/:kind/:namespace/:name', lazyScreen('workloadHistory'))
     .route('tasks', lazyScreen('tasks'))
     /* #432：系统页（调度并发 + 保存并重启）。 */
     .route('system', lazyScreen('system'))

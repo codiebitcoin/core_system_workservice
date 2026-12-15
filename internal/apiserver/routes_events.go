@@ -287,29 +287,43 @@ func registerEventRoutes(d *deps, mux *http.ServeMux) {
 		for k, v := range evRow {
 			out[k] = v
 		}
-		// 关联链①：同 eventId 的 run（runs face 环内过滤；face 缺席=null）+ 顶层便利词。
-		out["runs"] = faceOrNil(runs != nil, func() any {
-			matched := []map[string]any{}
-			for _, rr := range runs.State().Runs {
-				if rr.EventID == e.EventID {
-					matched = append(matched, map[string]any{
-						"run": rr.Run, "workflow": rr.Workflow, "phase": rr.Phase, "status": rr.Status,
-						"startedAt": rr.StartedAt.UTC().Format(time.RFC3339Nano),
-					})
-				}
+		// A completion signal targets an existing run. A trigger can start several.
+		projection := func(rr workflow.RunRecord, relation string) map[string]any {
+			return map[string]any{
+				"run": rr.Run, "workflow": rr.Workflow, "workflowScope": rr.WorkflowScope,
+				"phase": rr.Phase, "status": rr.Status, "relation": relation,
+				"startedAt": rr.StartedAt.UTC().Format(time.RFC3339Nano),
 			}
-			return matched
-		})
+		}
+		var runRef map[string]any
+		var matched []map[string]any
 		if runs != nil {
-			st := runs.State()
-			for i := len(st.Runs) - 1; i >= 0; i-- {
-				if st.Runs[i].EventID == e.EventID {
-					out["run"] = st.Runs[i].Run
-					out["runPhase"] = st.Runs[i].Phase
-					out["runStatus"] = st.Runs[i].Status
-					break
+			matched = []map[string]any{}
+			for _, rr := range runs.State().Runs {
+				if e.Run > 0 && e.Run == rr.Run {
+					runRef = projection(rr, "target")
+					matched = append(matched, runRef)
+				} else if rr.EventID == e.EventID {
+					ref := projection(rr, "trigger")
+					matched = append(matched, ref)
+					if e.Run <= 0 {
+						runRef = ref
+					}
 				}
 			}
+		}
+		if e.Run > 0 && runRef == nil {
+			if rr, ok := findRunForTrace(nil, o.runStore, e.Run); ok {
+				runRef = projection(rr, "target")
+				matched = append(matched, runRef)
+			}
+		}
+		out["runs"] = matched
+		if runRef != nil {
+			out["runRef"] = runRef
+			out["run"] = runRef["run"]
+			out["runPhase"] = runRef["phase"]
+			out["runStatus"] = runRef["status"]
 		}
 		// 关联链②：同 dedupKey 后续事件（本行剔除；空 dedupKey=无聚合键=null）。
 		out["followUps"] = faceOrNil(e.DedupKey != "", func() any {

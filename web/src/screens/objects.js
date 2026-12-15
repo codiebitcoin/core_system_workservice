@@ -32,6 +32,8 @@ import { networkProviderYaml, listOf as netListOf } from './network-config.js';
 import { outRefsOf, inRefsOf, providerRefsHtml } from './provider-refs.js';
 import { openRefDetail } from './ref-detail.js';
 import { applyWithDraftSupersede } from '../core/draft-apply.js';
+import { workloadRef } from './incident-evidence.js';
+import { renderWorkloadHistory } from './workload-history.js';
 import { renderArchivedWorkflow } from './archived-workflow.js';
 /* #456 agent 权限模式四态展示卡（Agent 对象详情页——surface=ui，permission.md 规则 6）。 */
 import { permissionCardHtml } from './agent-permission.js';
@@ -2588,6 +2590,8 @@ async function renderEditor(el, ctx, ref) {
   if (!el.isConnected || (typeof location !== 'undefined' ? location.hash : '') !== stamp) return;
   if (!read.ok) {
     if (ref.kind === 'Workflow' && read.status === 404) return renderArchivedWorkflow(el, ctx, ref);
+    const workload = read.status === 404 && workloadRef([ref.kind, ref.scope, ref.name].join('/'));
+    if (workload) return renderWorkloadHistory(el, ctx, workload);
     el.innerHTML = emptyBox(tr('对象读取失败'), String(read.error || read.status));
     return;
   }

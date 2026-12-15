@@ -902,7 +902,7 @@
 .cc-app .run-doc-artifact { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .cc-app .run-detail-toolbar { margin-bottom: 14px; }
 .cc-app .run-detail-heading,
-.cc-app .run-node > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
+.cc-app .run-node-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
 .cc-app .run-detail-heading { margin-bottom: 16px; }
 .cc-app .run-detail-heading h1,
 .cc-app .run-node h3 { margin: 0 0 4px; overflow-wrap: anywhere; }
@@ -940,3 +940,13 @@
   .cc-app .run-summary { grid-template-columns: minmax(0, 1fr); }
   .cc-app .run-summary > section + section { border-inline-start: 0; border-block-start: 1px solid var(--border); }
 }
+
+.cc-app .workload-incident { padding-block: 8px; overflow-wrap: anywhere; }
+.cc-app .workload-incident + .workload-incident { border-block-start: 1px solid var(--border); }
+.cc-app .workload-incident p { margin-block: 6px; }
+
+.cc-app .run-node-heading { cursor: pointer; align-items: center; }
+.cc-app .run-node-heading::-webkit-details-marker { display: none; }
+.cc-app .run-node-heading > div:first-child { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.cc-app .run-node-heading > div:first-child::before { content: "▸"; color: var(--text-3); }
+.cc-app [data-run-node-toggle][open] > .run-node-heading > div:first-child::before { content: "▾"; }

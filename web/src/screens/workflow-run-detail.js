@@ -2,7 +2,7 @@ import { esc, trunc } from '../core/format.js';
 import { chip, chipGo, docRoute } from '../render/chips.js';
 import { loadYaml } from '../render/md.js';
 import { t as tr } from '../core/i18n.js';
-import { incidentEvidenceOf } from './incident-evidence.js';
+import { incidentEvidenceOf, workloadRoute } from './incident-evidence.js';
 import { isApprovalGate, runStatusWord } from './run-identity.js';
 import { wfNodeVerdictsHtml } from './workflow-node-verdicts.js';
 import { wfRunSpecNodes } from './workflow-parts.js';
@@ -118,7 +118,7 @@ export function runSummaryOf(run, trace, children) {
 
 export function runSummaryHtml(run, trace, children) {
   const s = runSummaryOf(run, trace, children);
-  const triggerId = s.event?.eventId || trace?.trigger?.eventId || run.eventId;
+  const triggerId = s.event?.eventId;
   const parentRun = trace?.relations?.parentRun || run.parentRun;
   const parentWorkflow = trace?.relations?.parentWorkflow || '';
   const trigger = triggerId
@@ -127,9 +127,11 @@ export function runSummaryHtml(run, trace, children) {
   const involved = trace?.trigger?.involved || run.involved;
   const excerpt = s.incident?.message ? '<div class="run-incident-message" data-incident-evidence>' +
     esc(s.incident.message) + '</div>' : '';
+  const workload = s.incident?.workload;
+  const target = workload ? chipGo(tr('查看工作负载'), workloadRoute(workload), 'mute')
+    : involved ? '<div class="small faint">' + esc(involved) + '</div>' : '';
   const rows = [
-    [tr('问题'), s.problem || tr('触发记录未附问题摘要'), excerpt +
-      (involved ? '<div class="small faint">' + esc(involved) + '</div>' : '') + trigger],
+    [tr('问题'), s.problem || tr('触发记录未附问题摘要'), excerpt + target + trigger],
     [tr('执行'), trunc(s.action, 260), s.origin ? runLink(s.origin.run, s.origin.workflow, tr('查看执行子流程')) : ''],
     [tr('结果'), s.verdict, ''],
   ];
@@ -142,8 +144,9 @@ export function runSummaryHtml(run, trace, children) {
 function mergeNodes(run, trace, definition) {
   const nodes = wfRunSpecNodes(run, definition);
   const artifacts = relatedArtifacts(run, trace);
-  for (const row of run.history || []) {
-    const phase = String(row.to || '');
+  const historyPhases = new Set((run.history || []).flatMap((row) => [row.from, row.to]));
+  for (const value of historyPhases) {
+    const phase = String(value || '');
     if (!phase || phase === 'Failed' || nodes.some((n) => n.phase === phase)) continue;
     const artifact = artifacts.find((a) => a.phase === phase && a.node);
     const name = artifact?.node || phase;
@@ -245,7 +248,7 @@ function stepList(rows) {
 }
 
 function hasReached(node, history, current, artifacts, rawSessions) {
-  return node.phase === current || history.some((h) => h.to === node.phase) ||
+  return node.phase === current || history.some((h) => h.from === node.phase || h.to === node.phase) ||
     artifacts.length > 0 || rawSessions.length > 0;
 }
 
@@ -253,6 +256,8 @@ function forNode(items, node, nodes) {
   return items.filter((item) => item.node ? item.node === node.name || item.node === node.key
     : item.phase === node.phase && nodes.filter((n) => n.phase === node.phase).length === 1);
 }
+
+const sessionEdges = /^(?:agentcli-(?:spawn|resume|error)|plan-session-(?:spawn|resume)|service-(?:spawn|resume))$/;
 
 export function workflowNodesHtml(run, trace, definition, children, store, controls, approvalActions) {
   const nodes = mergeNodes(run, trace, definition);
@@ -265,6 +270,9 @@ export function workflowNodesHtml(run, trace, definition, children, store, contr
   const subRuns = run.subRuns || [];
   const events = trace?.events || [];
   const triggerId = trace?.trigger?.eventId || run.eventId;
+  const triggerEvent = events.find((e) => e.eventId === triggerId);
+  const entryPhase = histories[0]?.from || histories[0]?.to;
+  const entryNode = nodes.find((node) => node.phase === entryPhase);
   const unresolved = new Set(subRuns);
   const leftoverEvents = new Set(events);
   const visible = [];
@@ -285,7 +293,7 @@ export function workflowNodesHtml(run, trace, definition, children, store, contr
   for (const node of nodes) {
     const arts = located.ofNode.get(String(node.key)) || [];
     const raw = forNode(rawSessions, node, nodes);
-    const rows = histories.filter((h) => h.from === node.phase && (h.to === node.phase || failedEdge.test(h.on || '')));
+    const rows = histories.filter((h) => h.from === node.phase);
     const ec = forNode(events.filter((e) => e.eventId !== triggerId), node, nodes);
     if (!hasReached(node, histories, active, arts, raw) && !ec.length && !rows.length) {
       unvisited.push(node);
@@ -309,6 +317,10 @@ export function workflowNodesHtml(run, trace, definition, children, store, contr
       return false;
     });
     let output = nodeOutputs.map((a, index) => renderArtifact(a, nKey + '-out-' + index)).join('');
+    if (node === entryNode && triggerEvent) {
+      output += eventPanel(triggerEvent, nKey + '-trigger');
+      leftoverEvents.delete(triggerEvent);
+    }
     if (!arts.some((a) => a.kind === 'NodeExecutionSource' && a.role === 'source') && node.nodeExecute) {
       const source = sourceFromRef(node.nodeExecute);
       if (source) output = sourcePanel(source, nKey + '-current-source') + output;
@@ -323,7 +335,7 @@ export function workflowNodesHtml(run, trace, definition, children, store, contr
       attached.forEach((item) => unresolved.delete(item));
       output += childRows(attached);
     }
-    const ids = new Set([...rows.map((h) => h.sessionId), ...oldSessions, ...receipts.keys(),
+    const ids = new Set([...rows.filter((h) => sessionEdges.test(h.on || '')).map((h) => h.sessionId), ...oldSessions, ...receipts.keys(),
       active === node.phase && /^(agent|service)$/.test(node.unit) ? run.sessionId : ''].filter(Boolean));
     raw.forEach((item, index) => {
       const sid = item.sessionId;
@@ -360,12 +372,13 @@ export function workflowNodesHtml(run, trace, definition, children, store, contr
       output += controls;
       placedControls = true;
     }
-    visible.push('<li class="run-node" data-run-node="' + esc(node.key) + '"><header><div>' +
+    visible.push('<li class="run-node" data-run-node="' + esc(node.key) + '"><details data-run-node-toggle="' +
+      esc(node.key) + '" open><summary class="run-node-heading"><div>' +
       '<h3>' + esc(node.title || node.name) + '</h3>' +
       (node.op ? '<span class="small faint">' + esc([node.connector || node.nodeExecute || node.service, node.op].filter(Boolean).join(' · ')) + '</span>' : '') +
       '</div><div class="run-node-badges">' + chip(status, failed ? 'danger' : running ? 'warn' : 'ok') +
-      (duration ? chip(duration, 'mute') : '') + '</div></header>' +
-      (output ? '<div class="run-node-outputs">' + output + '</div>' : '') + '</li>');
+      (duration ? chip(duration, 'mute') : '') + '</div></summary>' +
+      '<div class="run-node-outputs">' + (output || info(tr('该节点未归档执行明细'))) + '</div></details></li>');
   }
 
   const leftoverRaw = rawSessions.filter((raw) => !nodes.some((node) => forNode([raw], node, nodes).length));
@@ -393,7 +406,7 @@ export function workflowNodesHtml(run, trace, definition, children, store, contr
       ? '<a href="' + esc(item.url) + '" rel="noopener noreferrer">' + esc(label) + '</a>' : esc(label)) + '</div>';
   }
   if (run.sessionId && !rawSessions.some((raw) => raw.sessionId === run.sessionId) &&
-    !histories.some((h) => h.sessionId === run.sessionId && nodes.some((n) => n.phase === h.from)) &&
+    !histories.some((h) => sessionEdges.test(h.on || '') && h.sessionId === run.sessionId && nodes.some((n) => n.phase === h.from)) &&
     !artifacts.some((a) => (a.node || a.phase) && (resultOf(a) || readJSON(a.summary))?.sessionId === run.sessionId) &&
     !nodes.some((n) => n.phase === active && /^(agent|service)$/.test(n.unit))) {
     other += sessionPanel(null, 'unlocated-session', run.sessionId);

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { executionSourceText, runSummaryHtml, runSummaryOf, workflowNodesHtml } from '../src/screens/workflow-run-detail.js';
 import { detailBodyHtml } from '../src/screens/events.js';
+import { workloadHistoryHtml } from '../src/screens/workload-history.js';
 
 const artifact = (node, name, role, summary, kind = 'NodeResult') =>
   ({ node, name, role, kind, summary: JSON.stringify(summary) });
@@ -78,4 +79,58 @@ test('monitor excerpt is readable in both views and escaped as text', () => {
   assert.match(summary, /fixture queue refused &lt;request&gt;/);
   const detail = detailBodyHtml(event, []);
   assert.match(detail, /data-incident-evidence[\s\S]*fixture queue refused &lt;request&gt;/);
+});
+
+test('the entry gate is reachable and an inherited session stays off the verification node', () => {
+  const session = 'fixture-session';
+  const historical = {
+    run: 772, eventId: 'archive-trigger', phase: 'Reporting', status: 'converged', sessionId: session,
+    nodes: [
+      { name: 'event', phase: 'Idle', unit: 'gate' },
+      { name: 'remediate', phase: 'Executing', unit: 'agent' },
+      { name: 'verify', phase: 'Watching', unit: 'nodeExecute' },
+      { name: 'report', phase: 'Reporting', unit: 'gate' },
+    ],
+    history: [
+      { from: 'Idle', to: 'Executing', on: 'advance' },
+      { from: 'Executing', to: 'Executing', on: 'agentcli-resume', sessionId: session },
+      { from: 'Executing', to: 'Watching', on: 'advance' },
+      { from: 'Watching', to: 'Watching', on: 'nodeExecute-resume', sessionId: session },
+      { from: 'Watching', to: 'Reporting', on: 'verified' },
+      { from: 'Reporting', to: 'Reporting', on: 'converged' },
+    ],
+  };
+  const html = workflowNodesHtml(historical, {
+    events: [{ eventId: historical.eventId, type: 'DevOpsIncidentRequested' }],
+    artifacts: [artifact('remediate', 'remediate:receipt', 'session', { sessionId: session }, 'AgentSessionReceipt')],
+  }, {}, new Map(), { events: () => [] }, '', '');
+  assert.match(html, /data-run-node-toggle="event"[\s\S]*event\/archive-trigger/);
+  assert.match(html, /data-run-node-toggle="report"/);
+  assert.doesNotMatch(html, /未到达的节点/);
+  assert.equal(html.match(/>Agent 会话<\/summary>/g)?.length, 1);
+});
+
+test('workload events link to the monitoring archive even when the live object has disappeared', () => {
+  const ref = { kind: 'Deployment', namespace: 'example', name: 'gone' };
+  const record = {
+    eventId: 'fixture-incident', involved: 'Deployment/example/gone', type: 'DevOpsIncidentRequested',
+    source: 'connector', dedupKey: 'inner-devops:fixture',
+    note: JSON.stringify({ group: { fields: { workload: 'Deployment/gone', reason: 'application-error' },
+      evidence: { source: 'pod-log', message: 'queue stopped' } } }),
+  };
+  const detail = detailBodyHtml(record, []);
+  assert.match(detail, /data-go="workload\/Deployment\/example\/gone"/);
+  assert.doesNotMatch(detail, /data-go="obj\/Deployment/);
+  const archive = workloadHistoryHtml(ref, [record], { sample: { namespace: 'example', availability: [] } });
+  assert.match(archive, /最近采样未找到该工作负载/);
+  assert.match(archive, /event\/fixture-incident[\s\S]*queue stopped/);
+});
+
+test('a completion event links to its recorded run and the actual workflow', () => {
+  const body = detailBodyHtml({
+    type: 'OpenAICLISessionCompleted', involved: 'Workflow/global/fixture', run: 772,
+    runRef: { run: 772, workflow: 'fixture', workflowScope: 'system', relation: 'target' },
+  }, []);
+  assert.match(body, /data-go="wf\/fixture\/r\/772"/);
+  assert.doesNotMatch(body, /data-go="obj\/Workflow\/global\/fixture"/);
 });

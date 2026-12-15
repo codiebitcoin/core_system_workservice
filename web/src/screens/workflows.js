@@ -463,6 +463,7 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
   function paint() {
     if (!current() || !run) return;
     const open = new Set([...shell.querySelectorAll('[data-run-section][open]')].map((row) => row.dataset.runSection));
+    const closedNodes = new Set([...shell.querySelectorAll('[data-run-node-toggle]:not([open])')].map((row) => row.dataset.runNodeToggle));
     if (shell.querySelector('[data-wf-run-menu]')?.getAttribute('aria-expanded') === 'true') return;
     const wf = String(run.workflow || name);
     const duration = runDurationOf(run);
@@ -487,6 +488,9 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
         eventNextUntil: nextEventPage ?? runTrace.eventNextUntil,
       }, wfDecl, children, ctx.store, control ? '<div data-run-control>' + control + '</div>' : '', approvalActions());
     shell.querySelector('[data-run-nav]')?.setAttribute('aria-expanded', String(shell.hasAttribute('data-nav-open')));
+    for (const node of shell.querySelectorAll('[data-run-node-toggle]')) {
+      if (closedNodes.has(node.dataset.runNodeToggle)) node.open = false;
+    }
     for (const section of shell.querySelectorAll('[data-run-section]')) {
       if (open.has(section.dataset.runSection)) {
         section.open = true;
