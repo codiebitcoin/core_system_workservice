@@ -42,16 +42,27 @@ export async function mountQuickSettings(host, ctx, section, writable) {
       host.textContent = tr(models ? '暂无模型 Provider' : '暂无 Agent');
       return;
     }
-    host.innerHTML = '<label class="settings-field">' + esc(tr(models ? '模型 Provider' : 'Agent')) +
-      '<select class="inp" data-quick-object>' + options(rows.map((row, index) => ({
-        value: String(index), label: models ? row.name : row.name + ' · ' + row.scope,
-      }))) + '</select></label><div data-quick-config></div>';
+    const selector = models
+      ? '<label class="settings-field">' + esc(tr('模型 Provider')) + '<select class="inp" data-quick-object>' +
+        options(rows.map((row, index) => ({ value: String(index), label: row.name }))) + '</select></label>'
+      : '<div class="settings-tabs settings-subtabs" role="tablist" aria-label="' + esc(tr('选择 Agent')) + '">' +
+        rows.map((row, index) => '<button type="button" class="btn btn-chip sm" role="tab" id="settings-agent-' + index +
+          '" aria-controls="settings-agent-config" title="' + esc(row.scope + '/' + row.name) + '">' + esc(row.name) + '</button>').join('') + '</div>';
+    host.innerHTML = '<div class="settings-quick-selector">' + selector + '</div><div class="settings-quick-config" id="settings-agent-config"' +
+      (models ? '' : ' role="tabpanel"') + ' data-quick-config></div>';
     const picker = host.querySelector('[data-quick-object]');
     const config = host.querySelector('[data-quick-config]');
+    const tabs = Array.from(host.querySelectorAll('[role="tab"]'));
     let revision = 0;
-    async function paint() {
+    async function paint(index) {
       const selection = ++revision;
-      const row = rows[Number(picker.value)];
+      const row = rows[index];
+      tabs.forEach((tab, i) => {
+        tab.classList.toggle('active', i === index);
+        tab.setAttribute('aria-selected', String(i === index));
+        tab.tabIndex = i === index ? 0 : -1;
+      });
+      if (!models) config.setAttribute('aria-labelledby', tabs[index].id);
       config.textContent = tr('读取中…');
       try {
         const read = row.response || await ctx.api.object(kind, row.scope, row.name);
@@ -67,7 +78,8 @@ export async function mountQuickSettings(host, ctx, section, writable) {
           ? '<input class="inp" required data-quick-value list="settings-model-options" value="' + esc(initial) + '">' +
             '<datalist id="settings-model-options">' + options(allowedModels.map((model) => ({ value: model, label: model }))) + '</datalist>'
           : '<select class="inp" required data-quick-value>' + options([{ value: '', label: tr('选择模型 Provider') }, ...candidates], initial) + '</select>';
-        config.innerHTML = '<form data-quick-form><label class="settings-field">' + esc(tr(models ? '默认模型' : '默认模型 Provider')) + control +
+        config.innerHTML = (models ? '' : '<div class="settings-object-heading"><h2>' + esc(row.name) +
+          '</h2><span class="small faint">' + esc(row.scope) + '</span></div>') + '<form data-quick-form><label class="settings-field">' + esc(tr(models ? '默认模型' : '默认模型 Provider')) + control +
           '</label><div class="settings-actions">' +
           (writable ? '<button type="submit" class="btn btn-primary sm" data-quick-save disabled>' + esc(tr('保存')) + '</button>' : '') +
           '<a class="btn btn-chip sm" href="#/' + esc(listRoute(identity, { from: 'system/' + section })) + '">' + esc(tr('查看完整 Scheme')) + '</a>' +
@@ -115,8 +127,19 @@ export async function mountQuickSettings(host, ctx, section, writable) {
         if (current() && selection === revision) config.textContent = tr('Scheme 暂不可读');
       }
     }
-    picker.addEventListener('change', () => void paint());
-    await paint();
+    picker?.addEventListener('change', () => void paint(Number(picker.value)));
+    tabs.forEach((tab, index) => {
+      tab.addEventListener('click', () => void paint(index));
+      tab.addEventListener('keydown', (event) => {
+        const next = { ArrowRight: (index + 1) % tabs.length, ArrowLeft: (index + tabs.length - 1) % tabs.length,
+          Home: 0, End: tabs.length - 1 }[event.key];
+        if (next == null) return;
+        event.preventDefault();
+        tabs[next].focus();
+        void paint(next);
+      });
+    });
+    await paint(0);
   } catch {
     if (current()) host.textContent = tr('设置暂不可读');
   }

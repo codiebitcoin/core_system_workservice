@@ -332,7 +332,7 @@ export function sessionLogViewHtml(model, rawYaml, opts) {
     kindBadge('SessionLog') + sessionLogStatusChipHtml(m.status) +
     '</div>' +
     '<div class="sesslog-actions">' +
-    chipGo('← ' + tr('会话列表'), 'chatlist', 'mute', false, tr('回到会话入口')) +
+    chipGo('← ' + tr('会话列表'), 'chatlist?tab=workflow', 'mute', false, tr('回到会话入口')) +
     lockControls +
     resume +
     '</div></div>' +
@@ -499,7 +499,7 @@ export async function renderSessionLogScreen(el, ctx, ref) {
     el.innerHTML = '<div class="view-inner">' +
       emptyBox(tr('会话记录读取失败（') + String((r && (r.error || r.status)) || tr('网络')) + '）',
         tr('请稍后重试或返回会话列表。'),
-        chipGo('← ' + tr('会话列表'), 'chatlist', 'primary', false)) + '</div>';
+        chipGo('← ' + tr('会话列表'), 'chatlist?tab=workflow', 'primary', false)) + '</div>';
     return;
   }
   const data = r.data && typeof r.data === 'object' ? r.data : {};

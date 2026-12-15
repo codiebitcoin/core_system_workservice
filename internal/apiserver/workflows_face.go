@@ -526,7 +526,7 @@ func workflowObjectsJSON(objs []wfObjectRow) []map[string]any {
 	for _, o := range objs {
 		out = append(out, map[string]any{
 			"scope": o.Scope, "resourceVersion": o.ResourceVersion, "origin": o.Origin,
-			"enabled": o.Enabled, "involved": nonNil(o.Involved), "mode": o.Mode,
+			"enabled": o.Enabled, "title": o.Title, "involved": nonNil(o.Involved), "mode": o.Mode,
 			"dataflowInputs": nonNilIO(o.DataflowInputs), "dataflowOutputs": nonNilOut(o.DataflowOutputs),
 			"phases": nonNil(o.Phases),
 		})

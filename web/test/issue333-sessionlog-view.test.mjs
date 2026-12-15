@@ -235,7 +235,7 @@ test('#333 ⑤ 验收3：文档库（filterDocs）与对象列表（objlistRows�
   assert.ok(!objBoth.rows.some((r) => r.ref.kind === 'SessionLog'), '对象工作台默认过滤 raw SessionLog');
 
   // 会话入口（#/chatlist）统一挂载槽 + 按 run / 节点过滤
-  const shell = chatListShellHtml();
+  const shell = chatListShellHtml('', '', { tab: 'workflow' });
   assert.match(shell, /data-cc-raw-sessions/, '会话 list 页含 raw SessionLog 挂载槽');
 
   const runs = [

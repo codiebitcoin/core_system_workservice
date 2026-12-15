@@ -57,9 +57,10 @@ const SCREEN_LOADERS = Object.freeze({
   welcome: () => import('./screens/welcome.js'),
   events: () => import('./screens/events.js'),
   workloadHistory: () => import('./screens/workload-history.js'),
-  objects: () => import('./screens/objects.js'),
+  objects: () => loadStyledScreen(import('./screens/objects.js'), import('./screens/console-workspace-styles.js')),
   secrets: () => import('./screens/secrets.js'),
   workTraces: () => import('./screens/work-traces.js'),
+  workflowManagement: () => loadStyledScreen(import('./screens/workflow-management.js'), import('./screens/console-workspace-styles.js')),
   schemeDesign: () => import('./screens/scheme-design.js'),
   network: () => import('./screens/network.js'),
   skills: () => import('./screens/skills.js'),
@@ -70,7 +71,7 @@ const SCREEN_LOADERS = Object.freeze({
   tasks: () => import('./screens/tasks.js'),
   /* #432 系统页：调度并发面板 + 保存并重启 cored 一体按钮（admin-only）。 */
   system: () => loadStyledScreen(import('./screens/system.js'), import('./screens/console-workspace-styles.js')),
-  editor: () => import('./screens/editor.js'),
+  editor: () => loadStyledScreen(import('./screens/editor.js'), import('./screens/console-workspace-styles.js')),
   designdocEdit: () => import('./screens/designdoc-edit.js'),
   /* #280 设计文档功能巡检落稿屏（异常/优化/失效分 scope 核对 → 草稿）。 */
   designInspection: () => import('./screens/design-inspection.js'),
@@ -97,7 +98,7 @@ const SCREEN_LOADERS = Object.freeze({
 const BASES = (typeof window !== 'undefined' && window.__CORE_CONSOLE_BASES__) || {};
 const store = createStore();
 const api = createApi(BASES.api || '', { apply: BASES.apply, drafts: BASES.drafts });
-const router = createRouter({ defaultRoute: 'home' });
+const router = createRouter({ defaultRoute: 'welcome' });
 const ctx = { store, api, router, go: (p) => router.go(p), params: {}, route: '' };
 /* #120 剪贴板退化路径：非安全上下文 navigator.clipboard 缺席时用临时 textarea 兜底。 */
 function copyTextFallback(text) {
@@ -152,9 +153,10 @@ if (typeof window !== 'undefined') window.__CC_CONSOLE_CTX__ = ctx;
  * 视觉规格沿用 #377 三级导航体系（一级=分组头可折叠，二级=条目）。 */
 const NAV_TREE = [
   {
-    level: 'sys', label: BRAND, icon: '▣',
+    level: 'sys', label: BRAND, icon: '▣', home: 'welcome',
     items: [
       /* L1 人最常用（≤5）：首屏一眼可见。 */
+      ['home', '对话', '⌂'],
       ['approvals', '人机协同', '✓'],
       /* #389：更名「工作与流程」→「任务中心」。 */
       ['tasks', '任务中心', '⊞'],
@@ -162,15 +164,16 @@ const NAV_TREE = [
        * job + run 视图入口，均在 #/workflows 页内）。 */
       { label: 'Workflow', icon: '⤳', items: [
         ['workflows', 'Workflow 运行', '⟳'],
-        ['workflow-design', 'Workflow 设计', '✎'],
+        ['workflow-design', 'Workflow 管理', '✎'],
       ] },
       { label: 'Chat', icon: '◇', items: [
-        ['home', '对话', '✧'],
         ['chat-design', 'Chat 设计', '✎'],
+        ['chatlist', 'Agent 会话', '✧'],
       ] },
       { label: '文档', icon: '▤', items: [
         ['designdoc', '文档', '✎'],
         ['obj', '对象工作台', '▭'],
+        ['proposals', '提案', '✦'],
         ['secrets', '秘密管理', '◆'],
         ['work-traces', '工作留痕', '◷'],
       ] },
@@ -564,10 +567,10 @@ function paintNav(route) {
       else n.removeAttribute('aria-current');
       return;
     }
-    const on = route === r ||
+    const on = route === r || (r === 'home' && route === 'welcome') ||
       (r === 'tasks' && route === 'task') ||
       (r === 'events' && route === 'event') || (r === 'workflows' && route === 'wf') ||
-      (r === 'proposals' && route === 'prop') ||
+      (r === 'proposals' && (route === 'prop' || (route === 'doc' && router.current.params?.kind === 'Proposal'))) ||
       (r === 'approvals' && (route === 'approval' || route === 'inbox')) ||
       (r === 'docs' && route === 'doc') ||
       (r === 'obj' && route === 'objlist') ||
@@ -1010,7 +1013,7 @@ export function mount(root, opts = {}) {
     .route('home', lazyScreen('home'))
     /* #254：登录页（SSO 回跳错误词 #/login?error=…；登录后回 #/home）。 */
     .route('login', lazyScreen('login'))
-    .route('welcome', () => router.go('home'))
+    .route('welcome', lazyScreen('home'))
     .route('overview', () => router.go('home'))
     .route('dev-home', () => router.go(DEV_ROUTE))
     .route('deploy-view', () => router.go('deploy-status'))
@@ -1021,7 +1024,8 @@ export function mount(root, opts = {}) {
     .route('secrets', lazyScreen('secrets'))
     .route('work-traces', lazyScreen('workTraces'))
     .route('chat-design', lazyScreen('schemeDesign'))
-    .route('workflow-design', lazyScreen('schemeDesign'))
+    .route('workflow-design', lazyScreen('workflowManagement'))
+    .route('workflow-design/:scope/:name', lazyScreen('workflowManagement'))
     /* #261：Skill 面（global skill 清单/对话式创建/启停/dry-run）。 */
     .route('skills', lazyScreen('skills'))
     /* #304：scheme 可调字段独立页退役——#/scheme-tunable 深链重定向到对应 Scheme 对象编辑器

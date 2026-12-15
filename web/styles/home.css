@@ -217,3 +217,15 @@
   margin: 0 auto 12px; padding: 8px 12px; width: fit-content; max-width: 100%;
   color: var(--text); background: var(--warn-dim); border-radius: var(--rad-sm);
 }
+
+.cc-app .home-welcome { background: var(--bg); }
+.cc-app .home-welcome::before { display: none; }
+.cc-app .home-welcome .home-hero { justify-content: center; max-width: 1088px; }
+.cc-app .home-welcome .home-title { font-size: clamp(27px, 4vw, 38px); font-weight: 670; }
+.cc-app .home-welcome .home-box {
+  background: var(--panel); border: 1px solid color-mix(in srgb, var(--text) 11%, transparent);
+  border-radius: var(--ds-rad-card); box-shadow: 0 8px 32px color-mix(in srgb, var(--text) 6%, transparent);
+}
+.cc-app .home-welcome .home-box:focus-within { border-color: var(--accent); }
+.cc-app .home-welcome .home-text { min-height: 108px; }
+.cc-app .home-welcome .home-tool { white-space: normal; overflow-wrap: anywhere; }

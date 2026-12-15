@@ -81,10 +81,10 @@ test('defaultTasksOf：rootAgent.defaultTasks scheme 投影，缺席/空=内置�
   assert.deepEqual(defaultTasksOf(null), FIO_QUESTIONS, '对象缺席=内置兜底')
 })
 
-test('heroComposerHtml：默认三问是 scheme 投影入参，更多示例折叠保留', () => {
+test('heroComposerHtml：显示选定的三个示例', () => {
   const html = heroComposerHtml(['甲？', '乙？', '丙？'])
   assert.match(html, /data-home-sample="甲？"/)
   assert.match(html, /data-home-sample="丙？"/)
-  assert.equal((html.match(/data-home-sample=/g) || []).length, 11, '三问 + 更多示例八项')
+  assert.equal((html.match(/data-home-sample=/g) || []).length, 3, '三条示例')
   assert.match(html, /class="home-samples"/, 'scheme 注水容器在册')
 })

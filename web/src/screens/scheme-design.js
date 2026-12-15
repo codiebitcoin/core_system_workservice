@@ -5,7 +5,6 @@ import { objRoute, screenHead } from '../render/chips.js';
 
 const pages = {
   'chat-design': { kind: 'ChatMode', title: 'Chat 设计', usage: 'home', usageLabel: '打开对话' },
-  'workflow-design': { kind: 'Workflow', title: 'Workflow 设计', usage: 'workflows', usageLabel: '查看运行' },
 };
 
 function link(route, label, primary = false) {

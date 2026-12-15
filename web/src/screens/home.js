@@ -1,19 +1,12 @@
-/* home.js —— console 自有首页（#107 用户裁决 2026-11-29）：首屏=品牌问候 + 主线入口 +
- * 会话（dsh）入口 + 部署视图入口。DeepSeek 式大 composer 退居
- * #/chat/<agent> 会话屏，不再占据默认首页主体；本屏只把会话作为一个可点入口。
- * heroComposerHtml / bindHeroComposer / submitHome 原样保留（既有复用与机械验收不变）。
- * #385（用户裁决 2026-12-08）：首页版本行退役——版本唯一展示=侧栏底角 side-foot 版本钮
- * （同词形同读面），页内不再复读同一版本事实。
- * 组件复用：heroComposerHtml 仍是统一的对话输入版型，首页不再直接内嵌。 */
 import { attachmentSubmission, fileComposerHtml, lockAttachmentComposer, mountFileComposer } from './chat-files.js';
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
-import { FIO_HI, FIO_SUB, FIO_QUESTIONS, MORE_SAMPLES } from '../core/fio-intro.js';
+import { FIO_HI, FIO_QUESTIONS } from '../core/fio-intro.js';
 import { loadYaml } from '../render/md.js';
 import { chatFaces } from '../core/core-faces.js';
 import { isTerminalRun } from './workflow-parts.js';
 /* T-UI-01：待审数=GET /v1/inbox 单源（与侧栏徽标/总览 KPI 同一响应同一函数）。 */
-import { pendingCountOf, refreshPendingInbox, cachedPendingInbox } from '../core/pending-counts.js';
+import { pendingCountOf } from '../core/pending-counts.js';
 
 /** #125 开始页信息条：三条真实计数（待审/进行中/关注报告），缺省/缺席一律 0，不编造。
  * T-UI-01：待审口径改读 GET /v1/inbox（可选第二参 inbox——模块 30s 缓存内的同一响应）；
@@ -45,22 +38,6 @@ export function homeInfoBarHtml(counts) {
     item(tr('关注报告'), c.reports, 'report') + '</div>';
 }
 
-/** T-UI-01：信息条注水——用 /v1/inbox 单源待审数回填 [data-home-info]（首帧缓存值先上屏，
- * 拉取完成且路由未切走=原地重绘，不再永远是「待审 0」）。 */
-async function hydrateHomeInfo(el, ctx) {
-  const counts = homeInfoCountsOf(ctx && ctx.store, cachedPendingInbox());
-  const paint = (inbox) => {
-    if (!el.isConnected) return;
-    const bar = el.querySelector('[data-home-info]');
-    if (bar) bar.outerHTML = homeInfoBarHtml(homeInfoCountsOf(ctx && ctx.store, inbox));
-  };
-  paint(cachedPendingInbox());
-  try {
-    const ib = await refreshPendingInbox(ctx && ctx.api);
-    if (ib) paint(ib);
-  } catch { /* 读面缺席=保留首帧值 */ }
-}
-
 /** rootAgent.defaultTasks scheme 投影（issue #67 ④）：Agent 对象 content(YAML) → 默认问题列表；
  * 对象缺席 / 非字符串数组 / 解析失败=内置缺省三问兜底。 */
 export function defaultTasksOf(content) {
@@ -76,19 +53,14 @@ export function defaultTasksOf(content) {
   return FIO_QUESTIONS.slice();
 }
 
-/** 示例 chips（issue #61/#67）：默认态放默认三问（scheme 投影或内置兜底）；旧功能示例折叠收起。
- * #391（页面审计 #/home P2 溢出判决）：chips 行可换行（nowrap→wrap；行宽=容器宽），
- * 「更多示例」展开行随流下移——1280 视口零横向溢出（R-UX-11）；示例四项仍真实可发（不丢）。 */
 function samplesHtml(tasks) {
-  const q = (s) => '<button type="button" class="home-tool" data-home-sample="' + esc(s) + '">' + esc(tr(s)) + '</button>';
-  const list = (Array.isArray(tasks) && tasks.length) ? tasks : FIO_QUESTIONS;
-  return list.map(q).join('') +
-    '<details class="home-more"><summary>' + esc(tr('更多示例')) + ' <span>(' + MORE_SAMPLES.length + ')</span></summary>' +
-    MORE_SAMPLES.map(q).join('') + '</details>';
+  const items = Array.isArray(tasks) && tasks.length ? tasks : FIO_QUESTIONS;
+  return items.slice(0, 3).map((text) => '<button type="button" class="home-tool" data-home-sample="' +
+    esc(text) + '">' + esc(tr(text)) + '</button>').join('');
 }
 
 /** DeepSeek 式大 composer（home 与总览大屏共用；不含标题）。 */
-export function heroComposerHtml(tasks) {
+export function heroComposerHtml(tasks, { info = true } = {}) {
   return '<div class="home-box" data-home-box>' +
     '<textarea class="home-text" data-home-text rows="2" placeholder="' +
     esc(tr('提交需求、找文档、更新文档……')) + '" aria-label="' + esc(tr('对话输入')) + '"></textarea>' +
@@ -99,7 +71,7 @@ export function heroComposerHtml(tasks) {
     '<button type="button" class="home-send" data-home-send aria-label="' + esc(tr('发送')) + '" title="' + esc(tr('发送')) + '">' +
     '<span aria-hidden="true">↑</span></button>' +
     '</div>' + fileComposerHtml() + '</div>' +
-    homeInfoBarHtml() +
+    (info ? homeInfoBarHtml() : '') +
     '<div class="home-note" data-home-note aria-live="polite"></div>';
 }
 
@@ -217,44 +189,14 @@ export function bindHeroComposer(el, ctx) {
   autoGrow(ta);
 }
 
-/** 首页入口（#107）：四主线 + 会话（dsh）+ 部署视图。全部指向已注册路由，零臆造页面。 */
-const HOME_ENTRIES = [
-  ['workflows', '流程运行', '工作流运行记录与下钻', '⟳'],
-  ['docs', '文档与资产', '文档、对象与设计说明', '▤'],
-  ['deploy-status', '部署视图', '安装/重启声明、健康探针与版本可见', '⇧'],
-];
-
-/** #385（用户裁决 2026-12-08）：首页版本行退役——版本唯一展示=侧栏底角 side-foot 版本钮
- * （main.js sideFootHtml/hydrateBuildVersion：同词形同读面、点击可复制完整版本串）。
- * 本屏不再复读同一版本事实；hydrateBuild 保留空壳导出（既有引用兼容），零 DOM 零请求。 */
-async function hydrateBuild() { /* 版本行已退役：展示面收敛到侧栏底角（#385） */ }
-
-/** #/home —— console 自有业务首页（默认落地；非 dsh chat 外壳）。
- * 2026-12-02 用户裁决（#221 同批）：首页保留对话框且要好看看，对话一开始就进会话详情
- * （create→send→#/session/<id>，与旧 submitHome 同一条通路，零第二套实现）。 */
 export function render(el, ctx) {
-  const entries = HOME_ENTRIES.map(([route, label, desc, icon]) =>
-    '<div class="home-entry" data-go="' + esc(route) + '" role="link" tabindex="0">' +
-    '<span class="home-entry-ico" aria-hidden="true">' + icon + '</span>' +
-    '<span class="home-entry-main"><b>' + esc(tr(label)) + '</b>' +
-    '<span class="small faint">' + esc(tr(desc)) + '</span></span>' +
-    '<span class="home-entry-arrow" aria-hidden="true">→</span></div>').join('');
-  el.innerHTML = '<div class="home home-console">' +
-    '<div class="home-hero">' +
-    '<div class="home-glow" aria-hidden="true"></div>' +
+  el.innerHTML = '<div class="home home-console home-welcome"><section class="home-hero">' +
     '<h1 class="home-title">' + esc(tr(FIO_HI)) + '</h1>' +
-    '<div class="home-sub">' + esc(tr(FIO_SUB)) + '</div>' +
     '<div class="home-setup-status" data-home-setup hidden></div>' +
-    heroComposerHtml() +
+    heroComposerHtml(undefined, { info: false }) +
     '<div class="home-chat-links"><a class="lk" href="#/chatlist">' + esc(tr('会话历史')) + '</a>' +
-    '<a class="lk" href="#/chat-design">' + esc(tr('Chat 设计')) + '</a></div>' +
-    '</div>' +
-    '<div class="home-lower">' +
-    '<div class="home-lower-head"><span>' + esc(tr('常用入口')) + '</span></div>' +
-    '<div class="home-entries" data-home-entries>' + entries + '</div>' +
-    '</div></div>';
+    '<a class="lk" href="#/chat-design">' + esc(tr('Chat 设计')) + '</a></div></section></div>';
   bindHeroComposer(el, ctx);
-  hydrateHomeInfo(el, ctx);
 
   const setup = el.querySelector?.('[data-home-setup]');
   if (!setup || typeof ctx?.api?.request !== 'function') return;

@@ -157,7 +157,7 @@ export function rawSessionListHtml(rows, filter, allNodes, page) {
     '<span class="chip mute tiny">' + (Number.isFinite(page?.count) ? page.count : list.length) + '</span>' +
     '</div>' +
     (page ? '<form class="sesslog-filter-bar" data-raw-sess-filters>' : '<div class="sesslog-filter-bar" data-raw-sess-filters>') +
-    '<input class="inp sesslog-filter-inp" data-raw-sess-filter-run value="' + esc(String(f.run || '')) + '" placeholder="' + esc(tr('按 run 号过滤（如 28477）')) + '" aria-label="' + esc(tr('按 run 号过滤')) + '">' +
+    '<input class="inp sesslog-filter-inp" data-raw-sess-filter-run value="' + esc(String(f.run || '')) + '" placeholder="' + esc(tr('按 run 号过滤')) + '" aria-label="' + esc(tr('按 run 号过滤')) + '">' +
     (page ? '<input class="inp sesslog-filter-inp" data-raw-sess-filter-node value="' + esc(String(f.node || '')) + '" placeholder="' + esc(tr('按节点过滤')) + '" aria-label="' + esc(tr('按节点过滤')) + '">'
       : '<select class="inp sesslog-filter-sel" data-raw-sess-filter-node aria-label="' + esc(tr('按节点过滤')) + '">' + nodeOpts + '</select>') +
     '<input class="inp sesslog-filter-inp" data-raw-sess-filter-q value="' + esc(String(f.q || '')) + '" placeholder="' + esc(tr(page ? '名称或节点关键词' : '关键词（工作流/名称/issue）')) + '" aria-label="' + esc(tr('关键词过滤')) + '">' +

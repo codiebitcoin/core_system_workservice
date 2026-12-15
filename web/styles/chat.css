@@ -982,3 +982,16 @@
 }
 .cc-app .chat-file-preview iframe { width: 100%; height: 56vh; border: 1px solid var(--border); }
 .cc-app .chat-file-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.cc-app .chat-list-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-block: 0 12px;
+}
+.cc-app .chat-list-tabs .active {
+  background: var(--accent-dim);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.cc-app .chat-list .chat-raw-sessions-slot .sesslog-list-sec { margin-top: 0; }

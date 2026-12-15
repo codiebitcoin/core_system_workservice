@@ -15,7 +15,8 @@
 
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
-import { screenHead } from '../render/chips.js';
+import { workspaceHeading } from './workspace-heading.js';
+import { mountCoreScheme } from './core-scheme-settings.js';
 import { confirmModal, toast } from './modal.js';
 import { explicitSubjectJson, defaultSubjectJson } from '../core/api.js';
 import { bindSpaceCleanup, spaceCleanupHtml } from './space-cleanup.js';
@@ -175,15 +176,21 @@ const SYS_WIRED = new WeakSet();
 
 export function render(el, ctx) {
   const admin = currentIsAdmin();
-  const sections = { models: '模型', agents: 'Agent', concurrency: '并发' };
+  const sections = { models: '模型', agents: 'Agent', concurrency: '并发', scheme: '核心 Scheme' };
   const requested = ctx.params?.section;
   const section = Object.hasOwn(sections, requested) ? requested : 'models';
   const tabs = Object.entries(sections).map(([id, label]) => '<a class="btn btn-chip sm' + (id === section ? ' active' : '') +
     '" href="#/system/' + id + '"' + (id === section ? ' aria-current="page"' : '') + '>' + esc(tr(label)) + '</a>').join('');
-  el.innerHTML = '<div class="view-inner sys-settings settings-screen">' + screenHead(tr('设置')) +
+  const guide = admin ? '<button type="button" class="btn btn-chip sm" data-settings-guide>' + esc(tr('重新开启引导')) + '</button>' : '';
+  el.innerHTML = '<div class="view-inner workspace-page sys-settings settings-screen">' + workspaceHeading(tr('设置'), guide) +
     '<nav class="settings-tabs" aria-label="' + esc(tr('设置栏目')) + '">' + tabs + '</nav>' +
     (section === 'concurrency' ? '<div data-sys-scheduler>' + concurrencyPanelHtml(null, { admin }) + '</div>' +
-      (admin ? spaceCleanupHtml() : '') : '<section class="card settings-quick" data-settings-quick></section>') + '</div>';
+      (admin ? spaceCleanupHtml() : '') : '<section class="workspace-surface settings-quick" data-settings-quick></section>') + '</div>';
+  el.querySelector('[data-settings-guide]')?.addEventListener('click', (event) => void openGuide(event.currentTarget, ctx));
+  if (section === 'scheme') {
+    void mountCoreScheme(el.querySelector('[data-settings-quick]'), ctx, admin);
+    return;
+  }
   if (section !== 'concurrency') {
     void mountQuickSettings(el.querySelector('[data-settings-quick]'), ctx, section, admin);
     return;
@@ -202,6 +209,29 @@ export function render(el, ctx) {
     if (hit.hasAttribute('data-sys-save')) { void saveOnly(el, ctx); return; }
     void saveAndRestart(el, ctx);
   });
+}
+
+async function openGuide(button, ctx) {
+  button.disabled = true;
+  try {
+    const response = await ctx.api.request('v1/chat/guide');
+    if (!button.isConnected || ctx.signal?.aborted) return;
+    if (!response.ok) throw new Error(response.error || tr('引导暂不可读'));
+    if (response.data.stage === 'done') {
+      const confirmed = await confirmModal({
+        title: tr('重新开启引导'), confirmText: tr('开启'),
+        body: '<p>' + esc(tr('从填写项目目标重新开始引导。')) + '</p>',
+      });
+      if (!confirmed || ctx.signal?.aborted) return;
+      const restart = await ctx.api.request('v1/chat/guide', { method: 'POST', body: { action: 'restart' } });
+      if (!restart.ok) throw new Error(restart.error || tr('无法开启引导'));
+    }
+    if (button.isConnected && !ctx.signal?.aborted) ctx.go('chat/guide');
+  } catch (error) {
+    if (button.isConnected) toast(esc(error.message || tr('引导暂不可读')), 'error');
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function paint(el, ctx, note) {

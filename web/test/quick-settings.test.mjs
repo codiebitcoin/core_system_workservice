@@ -38,3 +38,30 @@ test('model settings save the selected Provider revision with only the default m
     await window.happyDOM.close();
   }
 });
+
+test('Agent tabs switch the selected declaration and preserve keyboard navigation', async () => {
+  const window = new Window();
+  const host = window.document.createElement('main');
+  window.document.body.append(host);
+  const agents = [{ scope: 'global', name: 'alpha' }, { scope: 'other', name: 'beta' }];
+  const api = {
+    listObjects: async () => ({ ok: true, data: { objects: [] } }),
+    request: async () => ({ ok: true, data: { objects: agents } }),
+    object: async (kind, scope, name) => ({ ok: true, data: {
+      content: 'kind: Agent\nspec:\n  defaultProvider: Provider/global/' + name + '\n',
+      resourceVersion: 4,
+    } }),
+  };
+  try {
+    await mountQuickSettings(host, { api }, 'agents', true);
+    const tabs = host.querySelectorAll('[role=tab]');
+    assert.equal(tabs.length, 2);
+    tabs[0].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    await Promise.resolve();
+    assert.equal(tabs[1].getAttribute('aria-selected'), 'true');
+    assert.equal(host.querySelector('[data-quick-value]').value, 'Provider/global/beta');
+    assert.match(host.querySelector('[role=tabpanel] a').getAttribute('href'), /Agent\/other\/beta/);
+  } finally {
+    await window.happyDOM.close();
+  }
+});

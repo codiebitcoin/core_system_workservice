@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { heroComposerHtml } from '../src/screens/home.js';
-import { MORE_SAMPLES, FIO_QUESTIONS } from '../src/core/fio-intro.js';
+import { FIO_QUESTIONS } from '../src/core/fio-intro.js';
 
 const SRC = fileURLToPath(new URL('../src/', import.meta.url));
 const STYLES = fileURLToPath(new URL('../styles/', import.meta.url));
@@ -47,14 +47,11 @@ test('#391 ①：换行链路完整——home-bar/home-tools/home-more 三级 wr
   assert.ok(tool && /white-space:\s*nowrap/.test(tool[0]), '.home-tool 仍 nowrap（chip 不拆字）');
 });
 
-test('#391 ①：结构零退化——三问和八条更多示例均可填入输入框', () => {
-  const html = heroComposerHtml();
-  const beforeMore = html.split('<details class="home-more"')[0];
-  assert.equal((beforeMore.match(/data-home-sample=/g) || []).length, 3, '默认三问三枚');
-  assert.equal((html.match(/data-home-sample=/g) || []).length, 11, '含更多示例共十一枚');
-  assert.match(html, /<details class="home-more"><summary>[^<]*更多示例/, '「更多示例」折叠结构在册');
-  assert.equal(MORE_SAMPLES.length, 8, '保留原有示例并补充对话模式示例');
-  assert.equal(FIO_QUESTIONS.length, 3, '默认三问仍在词典');
+test('欢迎页示例最多三条，每条可填入输入框', () => {
+  const html = heroComposerHtml(['甲', '乙', '丙', '丁']);
+  assert.equal((html.match(/data-home-sample=/g) || []).length, 3);
+  assert.doesNotMatch(html, /更多示例|data-home-sample="丁"/);
+  assert.equal(FIO_QUESTIONS.length, 3);
 });
 
 /* ---------- ② R-UX-3：侧栏分组头零工程分面词/工程行话 ---------- */

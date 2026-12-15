@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Window } from 'happy-dom';
+import { render, workflowManagementRows } from '../src/screens/workflow-management.js';
+
+const workflow = {
+  name: 'test-monitor', title: '监控', specSource: 'object', primaryScope: 'global',
+  spec: { enabled: true },
+  objects: [
+    { scope: 'global', title: '监控', resourceVersion: 7, enabled: true, phases: ['observe'] },
+    { scope: 'systems/test', title: '局部监控', resourceVersion: 9, enabled: false },
+  ],
+};
+const data = { workflows: [workflow, { name: 'past', specSource: '', objects: [] },
+  { name: 'registered', title: '内置', specSource: 'builtin', undeletable: true }] };
+
+test('management lists separate declarations by scope, including read-only built-ins', () => {
+  assert.deepEqual(workflowManagementRows(data).map(({ name, scope, enabled, stored }) => [name, scope, enabled, stored]), [
+    ['test-monitor', 'global', true, true],
+    ['test-monitor', 'systems/test', false, true],
+    ['registered', 'global', true, false],
+  ]);
+});
+
+test('management loads the design introduction and links declarations to the shared editor', async () => {
+  const window = new Window();
+  const el = window.document.createElement('main');
+  window.document.body.append(el);
+  const facet = { object: { designDoc: { content: '# 监控规则\n\n总结归档事件。', repo: 'docs', path: 'test.md' } } };
+  const ctx = { api: {
+    workflows: async () => ({ ok: true, data }),
+    object: async () => ({ ok: true, data: { content: 'kind: Workflow\nspec:\n  enabled: false\n', resourceVersion: 9 } }),
+    schemeDesignFacet: async () => ({ ok: true, data: facet }),
+  } };
+  try {
+    await render(el, ctx);
+    const rows = el.querySelectorAll('[data-wfm-row]');
+    assert.equal(rows.length, 3);
+    assert.equal(rows[0].querySelector('[data-wfm-summary]').textContent, '总结归档事件。');
+    assert.match(rows[1].querySelector('.workspace-row-title').getAttribute('href'), /systems%2Ftest/);
+    assert.equal(rows[2].querySelectorAll('[data-wfm-action]').length, 0);
+    await render(el, { ...ctx, params: { scope: 'systems/test', name: 'test-monitor' } });
+    const [doc, scheme] = el.querySelectorAll('[data-wfm-body] > section');
+    assert.ok(doc.hasAttribute('data-wfm-document'));
+    assert.ok(scheme.hasAttribute('data-wfm-scheme'));
+    assert.match(scheme.querySelector('a').getAttribute('href'), /obj\/Workflow\/systems%2Ftest\/test-monitor\/edit/);
+    assert.equal(scheme.querySelector('[data-wfm-action="toggle"]').textContent, '启用');
+    assert.equal(scheme.querySelector('details.md-raw').open, false);
+  } finally {
+    await window.happyDOM.close();
+  }
+});

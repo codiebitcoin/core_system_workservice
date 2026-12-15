@@ -65,6 +65,22 @@ export function sessionLogTranscriptOf(yamlText) {
 
 /** 详情：真实三源现读 → 定义卡 + 节点图 + 骨架节点 + 任务 + 运行/节点会话。 */
 let wfDetailSeq = 0;
+async function recoverWorkflowDefinition(ctx, name) {
+  const refs = (ctx.store.objects?.() || []).filter((row) => row.kind === 'Workflow' && row.name === name);
+  const scope = refs.find((row) => row.scope === 'global')?.scope || refs[0]?.scope || 'global';
+  try {
+    const response = await ctx.api.object('Workflow', scope, name);
+    if (!response?.ok || !response.data?.content) return null;
+    const doc = loadYaml(response.data.content);
+    if (doc?.kind !== 'Workflow' || !doc.spec) return null;
+    return {
+      name, title: doc.spec.title || doc.metadata?.title, spec: doc.spec, rawYaml: response.data.content,
+      primaryScope: scope, primaryRv: response.data.resourceVersion, specSource: 'object', objects: [],
+      phases: Array.isArray(doc.spec.phases) ? doc.spec.phases.map((phase) => typeof phase === 'string' ? phase : phase?.name || phase?.title).filter(Boolean) : [],
+    };
+  } catch { return null; }
+}
+
 function detailScreen(el, ctx, name) {
   const stamp = '#' + (++wfDetailSeq);
   el.setAttribute('data-wf-detail-stamp', stamp);
@@ -79,14 +95,14 @@ function detailScreen(el, ctx, name) {
     const fetchRunsPage = (wfName, before) => (ctx.api.workflowRunsPage
       ? ctx.api.workflowRunsPage({ workflow: String(wfName || name), limit: 50, before })
       : ctx.api.workflowRuns());
-    const [wfsRes, runsRes, tasksRes, wfdRes, ddRes] = await Promise.all([
-      ctx.api.workflows(), fetchRunsPage(name), ctx.api.tasks(),
+    const [wfsRes, runsRes, tasksRes, wfdRes, ddRes] = (await Promise.allSettled([
+      ctx.api.workflows(), fetchRunsPage(name), ctx.api.tasks?.(),
       ctx.api.listObjects ? ctx.api.listObjects('WorkflowDesign', '') : Promise.resolve({ ok: false, status: 0 }),
       ctx.api.designDocs ? ctx.api.designDocs() : Promise.resolve({ ok: false, status: 0 }),
-    ]);
+    ])).map((response) => response.value);
     if (!el.isConnected || el.getAttribute('data-wf-detail-stamp') !== stamp) return;
     const rows = wfApiRows(wfsRes);
-    let runsAll = wfApiRuns(runsRes);
+    let runsAll = runsRes?.ok ? wfApiRuns(runsRes) : (ctx.store.runs?.() || []);
     let runsNext = Number(runsRes && runsRes.data && runsRes.data.next) || 0;
     // hasMore 判别器：before 页显式带 hasMore；尾窗升序页无该键→按「满页≈可能还有」判。
     const runsHasMoreOf = (res) => !!(res && res.data && (res.data.hasMore === true ||
@@ -100,9 +116,10 @@ function detailScreen(el, ctx, name) {
     const alias = serverAliases[String(name)] || WF_ALIASES[String(name)];
     let wf = rows.find((x) => String(x && x.name) === String(name));
     if (!wf && alias) wf = rows.find((x) => String(x && x.name) === String(alias));
+    if (!wf) wf = await recoverWorkflowDefinition(ctx, String(alias || name));
     const usedName = wf ? String(wf.name) : String(alias || name);
     // #313 别名补拉：URL 名 ≠ store 行 workflow 名（历史别名）且首屏过滤空 → 按生效名再读一次。
-    if (usedName !== String(name) && !runsAll.length && runsRes && runsRes.ok) {
+    if (usedName !== String(name) && !runsAll.some((run) => run.workflow === usedName || run.workflow === String(name))) {
       try {
         const r2 = await fetchRunsPage(usedName);
         if (el.isConnected && r2 && r2.ok) {
@@ -126,12 +143,13 @@ function detailScreen(el, ctx, name) {
     if (!el.isConnected || el.getAttribute('data-wf-detail-stamp') !== stamp) return;
     const detail = el.querySelector('[data-wf-detail]');
     if (!detail) return;
-    if (!rows.length && !runs.length) {
-      detail.innerHTML = emptyBox(tr('工作流面暂不可读'),
-        tr('工作流程和执行记录都读不到——') + ' ' +
-        chipGo(tr('重试'), 'wf/' + encodeURIComponent(String(name)), 'acc', true));
+    if (!wf && !runs.length && (!wfsRes?.ok || wfsRes.data?.refreshing || !runsRes?.ok)) {
+      detail.innerHTML = emptyBox(tr('暂时无法读取工作流'), tr('请重新读取工作流和运行记录。'),
+        '<button type="button" class="btn btn-chip sm" data-wf-detail-retry>' + esc(tr('重试')) + '</button>');
+      detail.querySelector('[data-wf-detail-retry]')?.addEventListener('click', () => detailScreen(el, ctx, name));
       return;
     }
+    if (!wf && runs.length) wf = { name, specSource: '', phases: [], objects: [] };
     if (!wf) {
       const similar = rows.filter((x) => String(x.name || '').toLowerCase().includes(String(name).toLowerCase().split('-')[0]))
         .slice(0, 8);
