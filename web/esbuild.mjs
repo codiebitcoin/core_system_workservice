@@ -11,6 +11,7 @@
  * CSS 经 JS 入口 import 七件样式，esbuild 自动抽取为同名 .css 产物；所有产物平铺 dist/。
  */
 import { build } from 'esbuild';
+import { compile } from 'sass';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -24,10 +25,10 @@ mkdirSync(dist, { recursive: true });
 
 /* #158：编译期版本注入（「Fio 版本未注入」缺口收口）。真值三源：
  *   version  = web/package.json 的 version（不另造版本号）；
- *   commit   = git HEAD 短 sha；describe = git describe --tags --always --dirty（构建可追溯）；
+ *   commit   = CI 注入的提交或 git HEAD 短 sha；describe = git describe --tags --always --dirty；
  *   buildTime= 构建时刻 RFC3339（CC_BUILD_TIME 可覆写——可复现构建/哈希隔离回归用）。
  * 经 esbuild define 写入 bundle（浏览器常量），并同步生成 dist/version.json 静态读面。
- * git 缺席/非仓库（源码包构建）时 commit 为空——前端诚实显示「dev 未注入」，不编造。 */
+ * CI 可用 CC_BUILD_COMMIT 在无 .git 的 Docker 构建阶段保留提交信息。 */
 function gitText(args) {
   try {
     return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
@@ -35,7 +36,10 @@ function gitText(args) {
 }
 const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
 const buildVersion = String(pkg.version || '').trim();
-const buildCommit = gitText(['rev-parse', '--short=7', 'HEAD']);
+const ciCommit = String(process.env.CC_BUILD_COMMIT || '').trim();
+const buildCommit = /^[0-9a-f]{40}$/i.test(ciCommit)
+  ? ciCommit.slice(0, 7).toLowerCase()
+  : gitText(['rev-parse', '--short=7', 'HEAD']);
 const buildDescribe = gitText(['describe', '--tags', '--always', '--dirty']);
 const buildBranch = gitText(['rev-parse', '--abbrev-ref', 'HEAD']);
 const buildRepo = process.env.GITHUB_REPOSITORY || gitText(['config', '--get', 'remote.origin.url']);
@@ -79,6 +83,19 @@ const res = await build({
   entryPoints: { console: path.join(root, 'src/main.js') },
   outdir: dist,
   bundle: true,
+  plugins: [{
+    name: 'bootstrap-theme',
+    setup(builder) {
+      builder.onLoad({ filter: /[\\/]library[\\/]bootstrap\.scss$/ }, ({ path: filename }) => ({
+        contents: compile(filename, {
+          loadPaths: [path.join(root, 'node_modules')],
+          silenceDeprecations: ['import', 'global-builtin', 'color-functions', 'if-function'],
+          quietDeps: true,
+        }).css,
+        loader: 'css',
+      }));
+    },
+  }],
   format: 'esm',
   splitting: true,
   entryNames: '[name].[hash]',
@@ -92,7 +109,10 @@ const res = await build({
   logLevel: 'info',
   /* #258：`__BUILD__ = {commit, time}` 写在 IIFE 之前（全局可读）——产物自带版本，
    * 不再靠 mtime（1970）猜线上是哪一版。 */
-  banner: { js: buildBanner },
+  banner: {
+    js: buildBanner,
+    css: '/*\n' + readFileSync(path.join(root, 'node_modules/bootstrap/LICENSE'), 'utf8') + '*/',
+  },
   define: {
     __FIO_VERSION__: JSON.stringify(buildVersion),
     __FIO_COMMIT__: JSON.stringify(buildCommit),

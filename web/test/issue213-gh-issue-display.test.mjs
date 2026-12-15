@@ -71,8 +71,8 @@ test('#213 列表卡：计数/空态/错误态诚实', () => {
     ],
   }, 'acme/widgets');
   assert.ok(html.includes('connectops-gh/issue-display'), '数据源必须显式');
-  assert.ok(html.includes('open 1'));
-  assert.ok(html.includes('closed 1'));
+  assert.ok(html.includes('开启 1'));
+  assert.ok(html.includes('已关闭 1'));
 
   const empty = issuesListHtml({ issues: [] }, 'acme/widgets');
   assert.ok(empty.includes('没有议题'), '空=诚实空态，不编造条目');

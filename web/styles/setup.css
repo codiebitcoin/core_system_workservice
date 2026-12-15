@@ -66,15 +66,6 @@
 .setup-bar-item.done { color: var(--ok, #16a34a); border-color: var(--ok, #16a34a); }
 .setup-bar-item.done b { background: var(--ok, #16a34a); color: #fff; }
 
-/* 卡片 */
-.setup-card {
-  background: var(--panel, #fff);
-  border: 1px solid var(--border-2, #e5e7eb);
-  border-radius: 16px;
-  padding: 24px;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-}
-
 .setup-card h2 {
   font-size: 18px;
   margin: 0 0 16px;
@@ -85,55 +76,9 @@
 
 .setup-field { display: block; margin-bottom: 14px; }
 .setup-field span { display: block; font-size: 12px; color: var(--text-3, #6b7280); margin-bottom: 6px; }
-.setup-field input, .setup-field select {
-  width: 100%;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--border-2, #d1d5db);
-  background: var(--bg, #f9f8f8);
-  color: var(--text, #111);
-  font-size: 14px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-}
-.setup-field input:focus, .setup-field select:focus { outline: 2px solid rgba(35, 71, 146, 0.35); border-color: var(--ds-link, #234792); }
-
 .setup-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-3, #6b7280); margin: 4px 0 16px; }
 
 .setup-actions { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
-
-.btn {
-  border-radius: 10px;
-  border: 1px solid var(--border-2, #d1d5db);
-  background: var(--panel, #fff);
-  color: var(--text, #111);
-  padding: 9px 16px;
-  font-size: 14px;
-  cursor: pointer;
-}
-.btn.primary { background: var(--ds-link, #234792); border-color: var(--ds-link, #234792); color: #fff; }
-.btn[disabled] { opacity: 0.45; cursor: not-allowed; }
-
-.setup-err {
-  margin-top: 14px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: rgba(220, 38, 38, 0.08);
-  border: 1px solid rgba(220, 38, 38, 0.35);
-  color: #b91c1c;
-  font-size: 13px;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.setup-ok {
-  margin-top: 14px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: rgba(22, 163, 74, 0.08);
-  border: 1px solid rgba(22, 163, 74, 0.3);
-  color: var(--ok, #16a34a);
-  font-size: 13px;
-}
 
 /* 执行模式条（#241：mock/docker 一眼可辨；不可用时提交前摊开原因） */
 .setup-exec {
@@ -216,18 +161,6 @@
 .setup-run-mcp { font-size: 12px; color: var(--text-3, #6b7280); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .setup-run-mcp code { font-size: 11px; background: var(--panel-2, #f8fafc); padding: 2px 6px; border-radius: 6px; }
 .setup-run-phase { white-space: nowrap; }
-
-/* ---- token 对齐补丁（2026-12-02 实证：页面无 --accent/--line 变量，按钮白字白底不可见） ---- */
-.cc-app .setup .btn {
-  border-radius: 10px; border: 1px solid var(--border-2); background: var(--panel);
-  color: var(--text); padding: 9px 16px; font-size: 14px; cursor: pointer;
-}
-.cc-app .setup .btn.primary {
-  background: var(--ds-link, #234792); border-color: transparent; color: #fff; font-weight: 550;
-  box-shadow: 0 6px 16px rgba(35, 71, 146, .18);
-}
-.cc-app .setup .btn.primary:hover { filter: brightness(1.06); }
-.cc-app .setup .btn[disabled] { opacity: .45; cursor: not-allowed; box-shadow: none; }
 
 /* #242 失败回滚与重试：rolled-back 行一眼可辨；失败卡保留 lastError 原文与补偿计数。 */
 .setup-run.rolled-back .setup-run-dot { background: #d97706; }

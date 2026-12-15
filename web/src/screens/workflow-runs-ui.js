@@ -90,7 +90,7 @@ export function wfFailureHtml(r) {
 }
 
 /** #154 运行行 HTML（纯函数）：attention 行内语义色标注 + 行尾原因人话一句（不独立横幅）。 */
-export function wfRunRowHtml(r) {
+export function wfRunRowHtml(r, workflowLabel) {
   const wf = String((r && (r.workflow || r.name)) || '');
   const no = r && (r.run != null ? r.run : (r.no != null ? r.no : ''));
   if (!wf && (no == null || no === '')) return '';
@@ -106,14 +106,14 @@ export function wfRunRowHtml(r) {
   const titleCell = r && String(r.title || '').trim()
     ? '<div data-run-title="1" data-run="' + esc(String(no)) + '" title="' + esc(tr('右键可重命名')) + '">' + esc(trunc(String(r.title), 24)) + '</div>' +
       '<div class="small faint mono">' + esc(trunc(wf + ' #' + String(no), 30)) + '</div>'
-    : '<div>' + esc(runDisplayTitle(r) || wf || '—') + '</div>';
+    : '<div title="' + esc(runDisplayTitle(r) || wf) + '">' + esc(workflowLabel || runDisplayTitle(r) || wf || '—') + '</div>';
   return '<tr' + (attn ? ' class="wf-attn" title="' + esc(attn) + '"' : '') + (go ? ' data-go="' + esc(go) + '" style="cursor:pointer"' : '') + '>' +
     '<td class="mono small">#' + esc(String(no != null && no !== '' ? no : '—')) + '</td>' +
     '<td class="small">' + titleCell + '</td>' +
-    '<td>' + phChip(r && r.phase) + '</td>' +
     '<td>' + runChip(r) + '</td>' +
-    '<td class="small mono">' + esc(relAge(started) || (started ? String(started).slice(0, 16) : '—')) + '</td>' +
     '<td class="small mono' + (wfAttention(r) ? ' wf-attn-txt' : '') + '">' + esc(humanDurationOf(r && (r.totalElapsed || r.elapsed)) || wfElapsed(r)) + '</td>' +
+    '<td>' + phChip(r && r.phase) + '</td>' +
+    '<td class="small mono">' + esc(relAge(started) || (started ? String(started).slice(0, 16) : '—')) + '</td>' +
     '<td class="small">' + (invChips || '<span class="faint">—</span>') + ' ' +
     (go ? copyLinkBtn(go) : '') +
     /* 2026-12-02 用户令「运行时也可以删除」：单条删除入口收在「涉及」列尾（不新增列——

@@ -6,9 +6,10 @@
 /* ---------- 三段式骨架（全高：view 内不再页面滚动） ---------- */
 .cc-app .chat-screen {
   display: flex; flex-direction: column;
-  height: calc(100vh - 48px - 1px); /* 顶栏高 48 + 底边线 1 */
+  height: 100%;
   min-height: 0; max-width: 1460px; margin: 0 auto;
 }
+.cc-app .chat-screen.chat-list { height: auto; }
 .cc-app .chat-top {
   display: flex; align-items: center; gap: 10px;
   padding: 10px 4px 8px; flex: none; flex-wrap: wrap;
@@ -30,7 +31,19 @@
 }
 .cc-app .chat-backlinks { flex: none; padding: 0 4px; }
 .cc-app .chat-backlinks:empty { display: none; }
-.cc-app .chat-top-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex: none; }
+.cc-app .chat-top-actions {
+  margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; max-width: 100%;
+}
+.cc-app .chat-more { position: relative; }
+.cc-app .chat-more-actions {
+  position: absolute; inset-inline-end: 0; z-index: 4; display: grid; gap: 6px;
+  min-width: max-content; padding: 8px; border: 1px solid var(--border-2);
+  border-radius: var(--rad); background: var(--panel); box-shadow: var(--shadow);
+}
+.cc-app .chat-more summary { cursor: pointer; }
+.cc-app .chat-state-bar { display: flex; gap: 6px; flex-wrap: wrap; min-width: 0; padding: 0 4px 8px; }
+.cc-app .chat-state-bar:empty { display: none; }
+.cc-app .chat-state-bar > * { max-width: 100%; }
 .cc-app .chat-main { display: flex; flex: 1; min-height: 0; gap: 14px; align-items: stretch; position: relative; }
 
 /* ---------- 右栏（2026-11-27：三段卡+完整缓存上下文+Provider 抽屉常驻） ---------- */
@@ -72,6 +85,7 @@
   flex: 1; min-height: 0; overflow-y: auto; width: 100%; max-width: 1060px;
   margin: 0 auto; padding: 4px 4px 28px; display: flex; flex-direction: column; gap: 6px;
 }
+.cc-app .chat-list .chat-list-body { flex: none; overflow: visible; }
 .cc-app .chat-list-loading { padding: 22px 8px; }
 .cc-app .chat-list-empty { padding: 56px 16px; text-align: center; }
 .cc-app .chat-li {
@@ -470,23 +484,6 @@
 }
 .cc-app .chat-ref:hover .chat-ref-open { border-color: var(--accent); color: var(--accent); }
 
-/* B 批：详情弹窗 */
-.cc-app .chat-modal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; }
-.cc-app .chat-modal[hidden] { display: none; }
-.cc-app .chat-modal-mask { position: absolute; inset: 0; background: rgba(0,0,0,.45); }
-.cc-app .chat-modal-panel {
-  position: relative; z-index: 1; width: min(760px, calc(100vw - 48px)); max-height: min(78vh, 720px);
-  display: flex; flex-direction: column;
-  background: var(--panel); border: 1px solid var(--border-2); border-radius: var(--ds-rad-card);
-  box-shadow: var(--shadow); overflow: hidden;
-}
-.cc-app .chat-modal-head {
-  display: flex; align-items: center; gap: 10px; padding: 10px 14px;
-  border-bottom: 1px solid var(--border); flex: none;
-}
-.cc-app .chat-modal-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-small); color: var(--text); }
-.cc-app .chat-modal-acts { display: inline-flex; gap: 6px; flex: none; }
-.cc-app .chat-modal-body { padding: 14px 16px; overflow-y: auto; min-height: 0; }
 .cc-app .chat-modal-miss { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; }
 
 /* B 批：内联 code 文件提及（上游 fileMention 词形——可点 chip） */
@@ -534,18 +531,6 @@
 .cc-app .wf-graph-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 8px auto 0; padding: 2px 4px; width: fit-content; color: var(--text-3); font-size: var(--fs-tiny, 11px); }
 .cc-app .wf-legend-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .cc-app .wf-legend-side { display: inline-block; width: 22px; height: 10px; border: 1.4px dashed var(--border-2); border-radius: 3px; background: var(--panel); }
-
-/* toast 非阻断提示（2026-11-28 弹窗裁决——style.md §3.3：原生 alert 禁用，结果/错误=右上浮层，
- * DeepSeek token 体系：panel 底+shadow+语义色左条，3.5s 自动消散）。 */
-.cc-app .chat-toast-wrap { position: fixed; top: 18px; right: 18px; z-index: 70; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
-.cc-app .chat-toast {
-  min-width: 220px; max-width: 380px; padding: 10px 14px; font-size: var(--fs-small); color: var(--text);
-  background: var(--panel); border: 1px solid var(--border); border-left: 3px solid var(--danger, #d64545);
-  border-radius: var(--rad, 10px); box-shadow: var(--shadow, 0 6px 24px rgba(0,0,0,.12));
-  opacity: 1; transition: opacity .24s ease, transform .24s ease;
-}
-.cc-app .chat-toast.is-accent { border-left-color: var(--accent); }
-.cc-app .chat-toast.is-leaving { opacity: 0; transform: translateY(-6px); }
 
 /* #207：左清单开合把手整段退役（清单在 list 页，详情页无侧栏）。 */
 

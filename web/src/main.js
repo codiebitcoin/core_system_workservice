@@ -6,6 +6,8 @@
  * 自动挂载：页面存在 [data-core-console] 或 #app 容器即引导；否则由宿主调 CoreConsoleWeb.mount。 */
 
 import '../styles/base.css';
+import './library/bootstrap.scss';
+import './library/theme.css';
 import '../styles/components.css';
 import '../styles/screens.css';
 import '../styles/chat.css';
@@ -247,8 +249,11 @@ function paintWorkbenchLabel() {
 
 /* #116 左栏整栏收起：窄条 icon-only，状态 localStorage 记忆；
  * 收起时 nav 项保留 title（原生 hover 浮出词形），点侧栏箭头即展开。 */
-let sideCollapsed = false;
-try { sideCollapsed = (typeof localStorage !== 'undefined' && localStorage.getItem('cc.sideCollapsed') === '1'); } catch { /* ignore */ }
+let sideCollapsed = typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 700px)').matches;
+try {
+  const savedSide = typeof localStorage !== 'undefined' ? localStorage.getItem('cc.sideCollapsed') : null;
+  if (savedSide !== null) sideCollapsed = savedSide === '1';
+} catch { /* ignore */ }
 function paintSideCollapsed(root) {
   const scope = root || (typeof document !== 'undefined' ? document : null);
   if (!scope || !scope.querySelector) return;
@@ -376,9 +381,9 @@ function navItemHtml(route, label, icon, cls) {
   const title = route === 'approvals'
     ? esc(tr('徽标数=inbox 待批投影（挂起 run 闸/派单/提案/草稿/escalate 停等）——进页清单与徽标同一投影；数字不同=快照未刷新'))
     : text;
-  return '<div class="nav-item ' + cls + '" title="' + title + '" data-nav="' + esc(route.split('/')[0]) +
-    '" data-go="' + esc(route) + '"><span class="nav-ico">' + icon + '</span>' +
-    '<span class="nav-text">' + text + '</span>' + badge + '</div>';
+  return '<a class="nav-item ' + cls + '" href="#/' + esc(route) + '" aria-label="' + text + '" title="' + title +
+    '" data-nav="' + esc(route.split('/')[0]) + '" data-go="' + esc(route) + '"><span class="nav-ico" aria-hidden="true">' +
+    icon + '</span><span class="nav-text">' + text + '</span>' + badge + '</a>';
 }
 
 /* T-UI-01 侧栏组：entry=路由条目 [route,label,icon] 或组 {label,icon,items:[…]}。
@@ -408,8 +413,7 @@ function sidebarHtml() {
   const sub = sec.sub
     ? '<div class="nav-sub-h" title="' + esc(tr(sec.sub.label)) + '" data-fold="' + esc(sec.sub.label) + '"><span class="nav-ico fold-chev">' + (foldState[sec.sub.label] ? '▸' : '▾') + '</span><span class="nav-text">' + esc(tr(sec.sub.label)) + '</span></div>' +
       (foldState[sec.sub.label] ? '' : '<nav class="side-nav l3">' + sec.sub.items.map(([r, label, icon]) =>
-        '<div class="nav-item l3" title="' + esc(tr(label)) + '" data-nav="' + esc(r.split('/')[0]) + '" data-go="' + esc(r) + '">' +
-        '<span class="nav-ico">' + icon + '</span><span class="nav-text">' + esc(tr(label)) + '</span></div>').join('') + '</nav>')
+        navItemHtml(r, label, icon, 'l3')).join('') + '</nav>')
     : '';
   return '<nav class="side-nav l2">' + items + '</nav>' + sub;
 }
@@ -484,23 +488,22 @@ function paintVerifyGateWarning(root, gate) {
   if (!off) { if (old) old.remove(); return; }
   let el = old;
   if (!el) {
-    el = document.createElement('div');
+    el = document.createElement('details');
     el.className = 'ver-drift';
     el.setAttribute('data-verify-gate', '');
-    el.setAttribute('role', 'status');
-    el.style.background = 'rgba(255,196,0,.12)';
     const topbar = wrap.querySelector('.topbar');
     const anchor = wrap.querySelector('[data-ver-drift]') || topbar;
     if (anchor && anchor.parentNode === wrap) wrap.insertBefore(el, anchor.nextSibling);
     else wrap.insertBefore(el, wrap.firstChild);
   }
-  el.textContent = tr('Verification 未启用（cored 无 --verify-target）——任务「跑完」不等于「验证通过」，改动的正确性未被机械检查。');
+  el.innerHTML = '<summary>' + esc(tr('自动验证未启用')) + '</summary><p>' +
+    esc(tr('运行仍会执行，完成的结果需要人工核对。管理员可配置 cored --verify-target。')) + '</p>';
 }
 
 /* #157/#142：顶栏零 tab——当前页名由内容区 screenHead 出一份，工作台切换收进品牌行下拉。 */
 function shellHtml() {
   return '<div class="app">' +
-    '<aside class="sidebar">' +
+    '<aside class="sidebar" id="cc-sidebar">' +
     '<div class="side-logo"><span class="logo-mark">' + BRAND.charAt(0) + '</span>' +
     '<span class="logo-text"><span class="logo-name">' + BRAND + '</span><br>' +
     '<span class="wb-switch">' +
@@ -510,11 +513,16 @@ function shellHtml() {
     '</span></span>' +
     '<button class="side-collapse-btn" data-side-collapse title="' + esc(tr(sideCollapsed ? '展开左栏' : '收起左栏')) +
     '" aria-label="' + esc(tr(sideCollapsed ? '展开左栏' : '收起左栏')) + '">' + (sideCollapsed ? '»' : '«') + '</button>' +
+    '<button type="button" class="topbar-icon mobile-nav-close" data-mobile-nav-close aria-label="' +
+    esc(tr('关闭菜单')) + '">×</button>' +
     '</div>' +
     '<div data-nav-tree>' + sidebarHtml() + '</div>' +
     sideFootHtml() +
     '</aside>' +
+    '<div class="mobile-nav-backdrop" data-mobile-nav-close aria-hidden="true"></div>' +
     '<div class="main-wrap"><header class="topbar">' +
+    '<button type="button" class="btn mobile-nav-toggle" data-mobile-nav-toggle aria-expanded="false" aria-controls="cc-sidebar">' +
+    esc(tr('菜单')) + '</button>' +
     '<span class="topbar-right">' + langToggleHtml() + '</span>' +
     '</header>' +
     '<main class="main"><div class="view" id="view"></div></main></div></div>';
@@ -550,6 +558,8 @@ function paintNav(route) {
       (r === 'welcome' && (route === 'service')) ||
       (r === 'chatlist' && (route === 'session' || route.startsWith('chat')));
     n.classList.toggle('active', on);
+    if (on) n.setAttribute('aria-current', 'page');
+    else n.removeAttribute('aria-current');
   });
 }
 
@@ -714,6 +724,20 @@ export function mount(root, opts = {}) {
     root.querySelectorAll('[data-menu-panel]').forEach((p) => { p.hidden = true; });
     root.querySelectorAll('[data-menu-toggle]').forEach((b) => b.setAttribute('aria-expanded', 'false'));
   };
+  const mobileMenu = root.querySelector('[data-mobile-nav-toggle]');
+  const setMobileNav = (open, restoreFocus = false) => {
+    if (!mobileMenu) return;
+    const app = mobileMenu.closest('.app');
+    if (app.classList.contains('mobile-nav-open') === open) return;
+    app.classList.toggle('mobile-nav-open', open);
+    mobileMenu.setAttribute('aria-expanded', String(open));
+    app.querySelector('.main-wrap').inert = open;
+    if (open) app.querySelector('.mobile-nav-close').focus();
+    else if (restoreFocus) mobileMenu.focus();
+  };
+  const shellWindow = opts.window || root.ownerDocument?.defaultView;
+  shellWindow?.addEventListener?.('hashchange', () => setMobileNav(false));
+  shellWindow?.matchMedia?.('(max-width: 900px)')?.addEventListener?.('change', () => setMobileNav(false));
   paintSideCollapsed(root); // #116：首帧套用记忆的左栏收起态（刷新不回弹）
   void bootstrapAuth(root, ctx); // #254：SSO 配置 + 登录态注水（401=未登录词形）
   void hydrateBuildVersion(root); // #158：底角版本先构建注入、再运行期回读
@@ -815,6 +839,15 @@ export function mount(root, opts = {}) {
 
   // 点击路由委托（data-go 全仓统一入口——chip/行/按钮共用）
   root.addEventListener('click', (ev) => {
+    if (ev.target.closest('[data-mobile-nav-toggle]')) {
+      closeTopMenus();
+      setMobileNav(true);
+      return;
+    }
+    if (ev.target.closest('[data-mobile-nav-close]')) {
+      setMobileNav(false, true);
+      return;
+    }
     /* #157 品牌行下拉菜单项：list all NAV_TREE 工作台，点选即切换并联动侧栏树。
      * 选择器限定在菜单内——其它屏的 data-level 状态点不再误触工作台切换。 */
     const lv = ev.target.closest('[data-workbench-menu] [data-level]');
@@ -826,6 +859,7 @@ export function mount(root, opts = {}) {
         const tree = root.querySelector('[data-nav-tree]'); if (tree) tree.innerHTML = sidebarHtml();
         paintWorkbenchLabel();
         closeWorkbenchMenu(root);
+        setMobileNav(false, true);
         const sec = navTree().find((s) => s.level === curLevel);
         router.go((sec && sec.home) || 'home');
       }
@@ -898,7 +932,11 @@ export function mount(root, opts = {}) {
     /* 行内自有动作（删除/复制等带 [data-nogo] 的按钮）不触发行跳转：事件从 target 冒泡到
      * root 时本委托先于 document 级动作委托执行，没有这一跳会把「点删除」变成「点行」。
      * 2026-12-02 运行记录行尾删除按钮首用；复制链接图标同标签（此前误跳行）。 */
-    if (t && !ev.target.closest('[data-nogo]')) { ev.preventDefault(); router.go(t.dataset.go); }
+    if (t && !ev.target.closest('[data-nogo]')) {
+      ev.preventDefault();
+      setMobileNav(false, true);
+      router.go(t.dataset.go);
+    }
     /* #157 点空白处收起下拉（toggle/menu item 分支已 return，不误伤）。 */
     closeWorkbenchMenu(root);
   });
@@ -906,6 +944,10 @@ export function mount(root, opts = {}) {
   // #159 Esc 收起顶栏弹层并把焦点还给触发 icon（键盘闭环）。
   root.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Escape') return;
+    if (ev.target.closest('.mobile-nav-open .sidebar')) {
+      setMobileNav(false, true);
+      return;
+    }
     const open = root.querySelector('[data-menu-panel]:not([hidden])');
     if (!open) return;
     const which = open.dataset.menuPanel;
@@ -920,6 +962,8 @@ export function mount(root, opts = {}) {
     if (tree) tree.innerHTML = sidebarHtml();
     paintWorkbenchLabel();
     paintSideCollapsed(root);
+    if (mobileMenu) mobileMenu.textContent = tr('菜单');
+    root.querySelector('.mobile-nav-close')?.setAttribute('aria-label', tr('关闭菜单'));
     const topRight = root.querySelector('.topbar-right');
     if (topRight) { topRight.innerHTML = topbarRightInnerHtml(); paintConn(lastConnState); void paintLogin(root); }
     if (view.isConnected) router.render();
@@ -936,8 +980,7 @@ export function mount(root, opts = {}) {
     opts.window || (typeof window !== 'undefined' ? window : null));
 
   router
-    /* issue #221：首启初始化向导（#/setup）。默认路由落 home，由 mount 末尾的首启探测
-     * 自动跳转——不把五步向导塞进侧栏当日常入口。 */
+    /* 安装向导由首页的配置状态提示打开。 */
     .route('setup', lazyScreen('setup'))
     .route('home', lazyScreen('home'))
     /* #254：登录页（SSO 回跳错误词 #/login?error=…；登录后回 #/home）。 */
@@ -1044,20 +1087,6 @@ export function mount(root, opts = {}) {
 
   /* issue #339 追加 UE 规则 2：run 任务名右键重命名（全局一次绑定——事件委托免逐屏挂）。 */
   import('./screens/run-title.js').then((m) => m.bindRunTitleRename({ api, store, router }));
-
-  /* issue #221：首启未初始化（无 scheme/无 Provider）→ 自动落 #/setup 向导。
-   * 只接管裸 hash 与 #/home（有深链/正常部署不打断）；/v1/setup/state 缺席=普通模式。 */
-  void (async () => {
-    try {
-      const r = await fetch((BASES.api || '') + '/v1/setup/state');
-      if (!r.ok) return;
-      const st = await r.json();
-      if (!st || !st.needsSetup) return;
-      const loc = opts.location || (typeof location !== 'undefined' ? location : null);
-      const h = String((loc && loc.hash) || '');
-      if (h === '' || h === '#/' || h === '#/home') router.go('setup');
-    } catch { /* 面缺席=普通部署，不报错 */ }
-  })();
 
   return { store, api, router, stream };
 }

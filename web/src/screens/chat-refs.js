@@ -7,12 +7,12 @@
  * B4：chunks 与引用条同源合流（「上下文」组）。
  * 纯函数零 DOM 可 node 直测；mount* 系浏览器侧（事件委托+异步注水）。 */
 
+import { createDialog, showDialog } from '../library/dialog.js';
 import { esc, trunc } from '../core/format.js';
 import { REF_KINDS, refRoute } from '../render/refs.js';
 import { renderMarkdown, splitFrontmatter, rawDisclosure } from '../render/md.js';
 import { metaHeaderHtml, frontMetaOf } from '../render/meta-header.js';
 import { t as tr } from '../core/i18n.js';
-import { modalBlocked } from './modal.js';
 import { looksLikeCodePath, codeRefHintHtml } from './ref-detail.js';
 
 /* ---------- B1：引用抽取（纯函数） ---------- */
@@ -202,17 +202,6 @@ export function refTarget(refs, g, i) {
 
 /* ---------- B3：详情弹窗（浏览器挂载） ---------- */
 
-/** 弹窗骨架（零 inline style——词形类挂 chat.css）。 */
-function modalShell() {
-  return '<div class="chat-modal" data-cc-modal hidden>' +
-    '<div class="chat-modal-mask" data-cc-modal-close></div>' +
-    '<div class="chat-modal-panel" role="dialog" aria-modal="true">' +
-    '<div class="chat-modal-head"><span class="chat-modal-title mono" data-cc-modal-title></span>' +
-    '<span class="chat-modal-acts"><button class="btn btn-ghost sm" data-cc-modal-go hidden>' + esc(tr('在文档库中打开')) + '</button>' +
-    '<button class="btn btn-ghost sm" data-cc-modal-close>' + esc(tr('关闭')) + '</button></span></div>' +
-    '<div class="chat-modal-body" data-cc-modal-body></div></div></div>';
-}
-
 async function fetchObjContent(ctxc, ref) {
   const r = await ctxc.api.object(ref.kind, ref.scope, ref.name);
   if (!r || (!r.ok && r.status !== 200)) return { ok: false, note: tr('对象面暂不可读（') + String((r && (r.error || r.status)) || tr('网络')) + tr('）') };
@@ -255,28 +244,33 @@ function renderDocBody(content, metaRef) {
 export function mountRefs(el, ctxc) {
   const slot = el.querySelector('[data-cc-refs]');
   if (!slot || !ctxc) return () => {};
-  if (!el.querySelector('[data-cc-modal]')) slot.insertAdjacentHTML('afterend', modalShell());
-  const modal = el.querySelector('[data-cc-modal]');
-  const body = modal.querySelector('[data-cc-modal-body]');
-  const title = modal.querySelector('[data-cc-modal-title]');
-  const goBtn = modal.querySelector('[data-cc-modal-go]');
   let tree = null;
   let treeTried = false;
-  const closeModal = () => { modal.hidden = true; body.innerHTML = ''; };
-  modal.querySelector('[data-cc-modal-close].btn').addEventListener('click', closeModal);
-  modal.querySelector('.chat-modal-mask').addEventListener('click', closeModal);
-  el.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !modal.hidden) closeModal(); });
   const openTarget = async (ref) => {
-    if (!ref || (modal.hidden && modalBlocked())) return;
-    modal.hidden = false;
-    title.textContent = ref.label || (ref.type === 'file' ? ref.path : '');
-    goBtn.hidden = true;
-    body.innerHTML = '<div class="small faint">' + esc(tr('现读中…')) + '</div>';
+    if (!ref) return;
+    const modal = createDialog({
+      title: ref.label || (ref.type === 'file' ? ref.path : ''),
+      wide: true,
+      headerActions: '<span class="chat-modal-acts"><button type="button" class="btn btn-ghost sm" data-cc-modal-go hidden>' +
+        esc(tr('在文档库中打开')) + '</button><button type="button" class="btn btn-ghost sm" data-cc-modal-close>' +
+        esc(tr('关闭')) + '</button></span>',
+      body: '<div class="small faint">' + esc(tr('现读中…')) + '</div>',
+    });
+    const body = modal.querySelector('.modal-body');
+    const goBtn = modal.querySelector('[data-cc-modal-go]');
+    const close = await showDialog(modal);
+    if (!close) return;
+    modal.querySelector('[data-cc-modal-close]').addEventListener('click', close);
+    goBtn.addEventListener('click', () => {
+      if (!goBtn.dataset.ccGo || !ctxc.go) return;
+      close();
+      ctxc.go(goBtn.dataset.ccGo);
+    });
     try {
       const res = ref.type === 'file'
         ? await fetchFileContent(ctxc, ref, tree)
         : await fetchObjContent(ctxc, ref);
-      if (modal.hidden) return; // 已关=丢弃过期注水
+      if (!modal.isConnected) return;
       if (res.ok) {
         body.innerHTML = renderDocBody(res.content, ref.type === 'obj' ? { kind: ref.kind, scope: ref.scope, name: ref.name } : null);
         if (res.repo && res.path) goBtn.dataset.ccGo = 'designdoc/' + encodeURIComponent(res.repo) + '/' + encodeURIComponent(res.path);
@@ -318,8 +312,6 @@ export function mountRefs(el, ctxc) {
       openTarget({ type: 'file', path: String(mention.getAttribute('data-cc-mention') || ''), label: String(mention.getAttribute('data-cc-mention') || '') });
       return;
     }
-    const go = ev.target.closest('[data-cc-modal-go]');
-    if (go && go.dataset.ccGo && ctxc.go) ctxc.go(go.dataset.ccGo);
   });
   // paint(refs)：每轮转录刷新调用——条重绘+模型存根；chunks 首次懒拉（B4 同源）
   const paint = (refs) => {
