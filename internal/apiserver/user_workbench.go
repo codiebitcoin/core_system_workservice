@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
+	"github.com/friddle-self-recursive-agent/core_system_workservice/connectors"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/apply"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/permission"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
@@ -58,6 +60,7 @@ func userWorkbenchError(w http.ResponseWriter, status int, message string) {
 func registerUserWorkbench(d *deps, mux *http.ServeMux) {
 	o := d.o
 	registerDirectorySync(d, mux)
+	mux.HandleFunc("GET /v1/user-system/directory", d.userDirectoryView)
 	mux.HandleFunc("GET /v1/user-system/directory/{kind}/{name}", func(w http.ResponseWriter, r *http.Request) {
 		if !canManageUsers(o, r) {
 			userWorkbenchError(w, http.StatusForbidden, "需要用户管理权限")
@@ -97,9 +100,27 @@ func registerUserWorkbench(d *deps, mux *http.ServeMux) {
 			userWorkbenchError(w, http.StatusServiceUnavailable, "用户系统配置暂不可用")
 			return
 		}
-		canConfigure := canManageUsers(o, r)
-		out := map[string]any{"portal": p, "canConfigure": canConfigure}
+		canConfigure := d.applier != nil && canManageUsers(o, r)
+		choices := userConnectorOptions(r.Context(), d.objects)
+		for name, ops := range choices {
+			choices[name] = supportedUserConnectorOps(name, ops)
+		}
+		selectedDirectory := p.DirectoryConnector
+		if p.Directory == "feishu" && selectedDirectory == "" {
+			selectedDirectory = "connectops-feishu"
+		}
+		ldapOps := []string{}
+		if p.Type == "ldap" && o.userDirectory != nil {
+			ldapOps = choices[p.Connector]
+		}
+		out := map[string]any{
+			"portal": p, "canConfigure": canConfigure, "ldapOps": ldapOps,
+			"directoryConnector": selectedDirectory, "directoryOps": choices[selectedDirectory],
+			"canCallDirectory": selectedDirectory != "" && o.perm != nil &&
+				o.perm.Check(*subjectFrom(r, nil), "ops/"+selectedDirectory, "call", permission.ByRole) == nil,
+		}
 		if canConfigure && d.objects != nil {
+			out["connectors"] = choices
 			out["installers"] = userInstallers(r.Context(), d.objects)
 			settings, _ := d.sch.UserSystem()
 			out["ldapAdminGroup"] = settings.LDAP.AdminGroup
@@ -145,14 +166,21 @@ func registerUserWorkbench(d *deps, mux *http.ServeMux) {
 		var builtinRoot *scheme.UserSystemBuiltinRoot
 		var newPasswordSecret string
 		if req.Action == "attach" && req.Type == "feishu" {
-			if !hasConnectorOp(r.Context(), d.objects, "connectops-feishu", "directory-user-get") {
-				userWorkbenchError(w, http.StatusConflict, "请先安装提供通讯录操作的 connectops-feishu")
+			connector := req.Connector
+			if connector == "" {
+				connector = current.DirectoryConnector
+				if connector == "" {
+					connector = "connectops-feishu"
+				}
+			}
+			if !usersys.AccountName.MatchString(connector) || !hasDirectoryConnectorOp(r.Context(), d.objects, connector) {
+				userWorkbenchError(w, http.StatusConflict, "请选择已登记飞书通讯录读取能力的 ConnectOps")
 				return
 			}
 			req.Portal = current
-			req.Directory = "feishu"
+			req.Directory, req.DirectoryConnector = "feishu", connector
 		} else {
-			req.Directory = current.Directory
+			req.Directory, req.DirectoryConnector = current.Directory, current.DirectoryConnector
 			if err := req.Portal.Validate(); err != nil {
 				userWorkbenchError(w, http.StatusBadRequest, err.Error())
 				return
@@ -217,6 +245,7 @@ func registerUserWorkbench(d *deps, mux *http.ServeMux) {
 			"builtinRoot": builtinRoot, "rv": result.RV})
 	})
 
+	mux.HandleFunc("GET /v1/user-system/credentials", d.userCredentialCapabilities)
 	mux.HandleFunc("POST /v1/users/password", func(w http.ResponseWriter, r *http.Request) {
 		sess, ok := browserUser(o, r)
 		if !ok {
@@ -332,28 +361,66 @@ func updateUserPortalScheme(content []byte, portal usersys.Portal, adminGroup st
 }
 
 func hasConnectorOp(ctx context.Context, src ObjectSource, name, operation string) bool {
+	for _, op := range userConnectorOptions(ctx, src)[name] {
+		if op == operation {
+			return true
+		}
+	}
+	return false
+}
+
+// The generic ConnectOps endpoint requires an operation to be present on the runtime driver.
+func supportedUserConnectorOps(name string, declared []string) []string {
+	driver, registered := connectors.LookupOpsConnector(name)
+	var out []string
+	for _, op := range declared {
+		if !strings.HasPrefix(op, "directory-") || registered && connectors.HasOp(driver, op) {
+			out = append(out, op)
+		}
+	}
+	return out
+}
+
+func hasDirectoryConnectorOp(ctx context.Context, src ObjectSource, name string) bool {
+	for _, op := range supportedUserConnectorOps(name, userConnectorOptions(ctx, src)[name]) {
+		if op == "directory-user-get" {
+			return true
+		}
+	}
+	return false
+}
+
+func userConnectorOptions(ctx context.Context, src ObjectSource) map[string][]string {
+	options := make(map[string][]string)
+	if src == nil {
+		return options
+	}
 	rows, err := src.List(ctx, "ConnectorOps", "")
 	if err != nil {
-		return false
+		return options
 	}
-	matches, capable := 0, false
+	names := make(map[string]int)
 	for _, row := range rows {
-		if row == nil || row.Name != name {
+		if row == nil || !usersys.AccountName.MatchString(row.Name) {
 			continue
 		}
-		matches++
+		names[row.Name]++
+		if names[row.Name] > 1 {
+			delete(options, row.Name)
+			continue
+		}
 		var doc struct{ Spec struct{ Ops []string } }
 		if yaml.Unmarshal(row.Content, &doc) != nil {
-			return false
+			continue
 		}
 		for _, op := range doc.Spec.Ops {
-			if op == operation {
-				capable = true
-				break
+			if op == "user-auth" || op == "user-get" || op == "group-get" || op == "user-search" || strings.HasPrefix(op, "directory-") {
+				options[row.Name] = append(options[row.Name], op)
 			}
 		}
+		sort.Strings(options[row.Name])
 	}
-	return matches == 1 && capable
+	return options
 }
 
 func userInstallers(ctx context.Context, src ObjectSource) map[string]string {
@@ -453,23 +520,12 @@ func rotateUserToken(d *deps, w http.ResponseWriter, r *http.Request) {
 		userWorkbenchError(w, http.StatusBadRequest, "用户名无效")
 		return
 	}
-	obj, err := d.objects.Get(r.Context(), "User", "global", req.User)
+	key, err := d.managedTokenKey(r.Context(), req.User)
 	if err != nil {
 		writeObjErr(w, err)
 		return
 	}
-	var doc struct {
-		Spec struct {
-			Auth struct {
-				Mode      string
-				TokenRefs []string `yaml:"tokenRefs"`
-			}
-		}
-	}
-	key := "user-system/token/" + req.User
-	auth := &doc.Spec.Auth
-	if err := yaml.Unmarshal(obj.Content, &doc); err != nil || auth.Mode != "token" ||
-		len(auth.TokenRefs) != 1 || auth.TokenRefs[0] != "secret:"+key {
+	if key == "" {
 		userWorkbenchError(w, http.StatusConflict, "该用户的 token 由其他来源管理")
 		return
 	}
@@ -491,6 +547,67 @@ func rotateUserToken(d *deps, w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]any{"token": token, "sessionsRevoked": revoked})
+}
+
+func (d *deps) managedTokenKey(ctx context.Context, user string) (string, error) {
+	obj, err := d.objects.Get(ctx, "User", "global", user)
+	if err != nil {
+		return "", err
+	}
+	var doc struct {
+		Spec struct {
+			Auth struct {
+				Mode      string
+				TokenRefs []string `yaml:"tokenRefs"`
+			}
+		}
+	}
+	key := "user-system/token/" + user
+	auth := &doc.Spec.Auth
+	if err := yaml.Unmarshal(obj.Content, &doc); err != nil || auth.Mode != "token" ||
+		len(auth.TokenRefs) != 1 || auth.TokenRefs[0] != "secret:"+key {
+		return "", nil
+	}
+	return key, nil
+}
+
+func (d *deps) userCredentialCapabilities(w http.ResponseWriter, r *http.Request) {
+	o := d.o
+	sess, loggedIn := browserUser(o, r)
+	current := ""
+	if loggedIn {
+		current = accountName(sess.User)
+	}
+	target := r.URL.Query().Get("user")
+	if target == "" {
+		target = current
+	}
+	manage := authenticatedSubject(r) && canManageUsers(o, r)
+	if target != current && !manage {
+		userWorkbenchError(w, http.StatusForbidden, "只能管理本人凭据")
+		return
+	}
+	if target != "" && !usersys.AccountName.MatchString(target) {
+		userWorkbenchError(w, http.StatusBadRequest, "用户名无效")
+		return
+	}
+	portal, err := portalOf(r, o)
+	password := loggedIn && err == nil && portal.Type == "ldap" && o.userPasswordChange != nil &&
+		o.usersRefs != nil && len(portal.Restrict(o.usersRefs(sess.User)).ConnectorRefs) == 1
+	token := false
+	if target != "" && d.objects != nil && d.applier != nil && o.secrets != nil {
+		key, err := d.managedTokenKey(r.Context(), target)
+		if err != nil && (target != current || !errors.Is(err, repository.ErrNotFound)) {
+			writeObjErr(w, err)
+			return
+		}
+		token = key != ""
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]any{
+		"account": current, "target": target, "canManageOthers": manage,
+		"canChangePassword": password, "canRotateToken": token,
+	})
 }
 
 func auditCredentialChange(o *options, user, kind string) {

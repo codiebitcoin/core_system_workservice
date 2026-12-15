@@ -17,15 +17,19 @@ const UserSystemRootAgent = "Agent/builtin/builtinRoot"
 const UserSystemRootRole = "role/global/admin"
 
 type UserSystemPortal struct {
-	Action    string `json:"action" yaml:"action"`
-	Type      string `json:"type" yaml:"type"`
-	Connector string `json:"connector,omitempty" yaml:"connector,omitempty"`
-	Directory string `json:"directory,omitempty" yaml:"directory,omitempty"`
+	Action             string `json:"action" yaml:"action"`
+	Type               string `json:"type" yaml:"type"`
+	Connector          string `json:"connector,omitempty" yaml:"connector,omitempty"`
+	Directory          string `json:"directory,omitempty" yaml:"directory,omitempty"`
+	DirectoryConnector string `json:"directoryConnector,omitempty" yaml:"directoryConnector,omitempty"`
 }
 
 func (p UserSystemPortal) Validate() error {
 	if p.Directory != "" && p.Directory != "feishu" {
 		return fmt.Errorf("无效的用户目录类型")
+	}
+	if p.DirectoryConnector != "" && (p.Directory != "feishu" || !UserSystemAccountName.MatchString(p.DirectoryConnector)) {
+		return fmt.Errorf("无效的用户目录连接器")
 	}
 	if p.Type == "" && p.Action == "" && p.Connector == "" {
 		return nil

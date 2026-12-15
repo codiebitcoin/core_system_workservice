@@ -36,8 +36,8 @@ import { getTheme, resolveTheme, systemPrefersDark, applyTheme, setTheme, onThem
 import { BRAND } from './core/brand.js';
 import { versionInfo, normalizeVersionPayload, mergeVersion, versionDrift, versionLabel, fullVersionString } from './core/build-version.js';
 
-async function loadSetupScreen(screen) {
-  const [module] = await Promise.all([screen, import('./screens/setup-styles.js').then((styles) => styles.load())]);
+async function loadStyledScreen(screen, stylesheet) {
+  const [module] = await Promise.all([screen, stylesheet.then((styles) => styles.load())]);
   return module;
 }
 
@@ -49,8 +49,8 @@ async function loadSetupScreen(screen) {
 const SCREEN_LOADERS = Object.freeze({
   home: () => import('./screens/home.js'),
   login: () => import('./screens/login.js'),
-  setup: () => loadSetupScreen(import('./screens/setup.js')),
-  projectGuide: () => loadSetupScreen(import('./screens/project-guide.js')),
+  setup: () => loadStyledScreen(import('./screens/setup.js'), import('./screens/setup-styles.js')),
+  projectGuide: () => loadStyledScreen(import('./screens/project-guide.js'), import('./screens/setup-styles.js')),
   welcome: () => import('./screens/welcome.js'),
   events: () => import('./screens/events.js'),
   workloadHistory: () => import('./screens/workload-history.js'),
@@ -80,7 +80,7 @@ const SCREEN_LOADERS = Object.freeze({
   audit: () => import('./screens/audit.js'),
   deployStatus: () => import('./screens/deploy_status.js'),
   devopsHome: () => import('./screens/devops-home.js'),
-  userWorkbench: () => import('./screens/user-workbench.js'),
+  userWorkbench: () => loadStyledScreen(import('./screens/user-workbench.js'), import('./screens/user-workbench-styles.js')),
   devopsSre: () => import('./screens/devops-sre.js'),
   devopsUsage: () => import('./screens/devops-usage.js'),
   magpieMetric: () => import('./screens/magpie-metric.js'),
@@ -226,9 +226,12 @@ const NAV_TREE = [
   {
     level: 'user', label: '用户工作台', icon: '♙', home: 'user',
     items: [
-      ['user', '用户系统', '⌂'],
-      ['user/directory', '用户与组', '♙'],
-      ['user/credentials', '个人凭据', '◇'],
+      ['user/directory', '用户管理', '♙'],
+      ['user/groups', '组管理', '◫'],
+      ['user/roles', '角色管理', '◈'],
+      ['user/sources', '身份来源', '⇄'],
+      ['user/access', '我的权限', '◇'],
+      ['user/credentials', '个人凭据', '⌑'],
       ['user/feishu', '飞书通讯录', '▤'],
     ],
   },
@@ -566,7 +569,12 @@ function paintNav(route) {
   document.querySelectorAll('[data-nav]').forEach((n) => {
     const r = String(n.dataset.nav || '');
     if (r === 'user') {
-      n.classList.toggle('active', n.dataset.go === router.current.pattern);
+      const pattern = router.current.pattern;
+      const current = pattern === 'user' ? 'user/directory' : pattern.split('/').slice(0, 2).join('/');
+      const on = n.dataset.go === current;
+      n.classList.toggle('active', on);
+      if (on) n.setAttribute('aria-current', 'page');
+      else n.removeAttribute('aria-current');
       return;
     }
     const on = route === r ||
@@ -1095,7 +1103,17 @@ export function mount(root, opts = {}) {
     .route(DEVOPS_HOME_ROUTE, lazyScreen('devopsHome'))
     .route('user', lazyScreen('userWorkbench'))
     .route('user/directory', lazyScreen('userWorkbench'))
+    .route('user/directory/actions/new', lazyScreen('userWorkbench'))
+    .route('user/directory/:name', lazyScreen('userWorkbench'))
+    .route('user/groups', lazyScreen('userWorkbench'))
+    .route('user/groups/actions/new', lazyScreen('userWorkbench'))
+    .route('user/groups/:name', lazyScreen('userWorkbench'))
+    .route('user/roles', lazyScreen('userWorkbench'))
+    .route('user/roles/:name', lazyScreen('userWorkbench'))
+    .route('user/sources', lazyScreen('userWorkbench'))
+    .route('user/access', lazyScreen('userWorkbench'))
     .route('user/credentials', lazyScreen('userWorkbench'))
+    .route('user/credentials/:name', lazyScreen('userWorkbench'))
     .route('user/feishu', lazyScreen('userWorkbench'))
     .route(SRE_ROUTE, lazyScreen('devopsSre'))
     .route('metrics', () => router.go('metrics/workflows'))

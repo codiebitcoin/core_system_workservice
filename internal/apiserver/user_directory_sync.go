@@ -32,7 +32,7 @@ type directoryProfile struct {
 
 func registerDirectorySync(d *deps, mux *http.ServeMux) {
 	var activeSync sync.Mutex
-	mux.HandleFunc("POST /v1/user-system/directory/sync", func(w http.ResponseWriter, r *http.Request) {
+	sync := func(w http.ResponseWriter, r *http.Request) {
 		if !authenticatedSubject(r) || !canManageUsers(d.o, r) {
 			userWorkbenchError(w, http.StatusForbidden, "需要已登录的用户管理员")
 			return
@@ -52,12 +52,25 @@ func registerDirectorySync(d *deps, mux *http.ServeMux) {
 		}
 		defer activeSync.Unlock()
 		generation := d.sch.Generation()
-		data, err := d.o.userDirectory(r.Context(), portal.Connector, "user-search", "")
+		name := r.PathValue("name")
+		op := "user-search"
+		if name != "" {
+			if !usersys.AccountName.MatchString(name) {
+				userWorkbenchError(w, http.StatusBadRequest, "目录名称无效")
+				return
+			}
+			op = "user-get"
+		}
+		data, err := d.o.userDirectory(r.Context(), portal.Connector, op, name)
 		var rows struct {
 			Entries []map[string][]string `json:"entries"`
 		}
 		if err != nil || json.Unmarshal(data, &rows) != nil || rows.Entries == nil {
 			userWorkbenchError(w, http.StatusBadGateway, "LDAP 用户目录读取失败，同步未写入")
+			return
+		}
+		if name != "" && (len(rows.Entries) != 1 || firstLDAPValue(rows.Entries[0]["uid"]) != name) {
+			userWorkbenchError(w, http.StatusConflict, "目录未返回唯一匹配的账号")
 			return
 		}
 		if generation != d.sch.Generation() {
@@ -82,7 +95,9 @@ func registerDirectorySync(d *deps, mux *http.ServeMux) {
 		})
 		w.Header().Set("Cache-Control", "no-store")
 		writeJSON(w, http.StatusOK, result)
-	})
+	}
+	mux.HandleFunc("POST /v1/user-system/directory/sync", sync)
+	mux.HandleFunc("POST /v1/user-system/directory/sync/{name}", sync)
 }
 
 func syncDirectoryUsers(entries []map[string][]string, local []*repository.Object, connector string,

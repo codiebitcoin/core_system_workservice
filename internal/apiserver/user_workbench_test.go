@@ -68,6 +68,15 @@ func TestLDAPPortalOnlyAcceptsConfiguredDirectory(t *testing.T) {
 		t.Fatalf("LDAP status=%d, connector calls=%d", rec.Code, directory.calls)
 	}
 	cookie := rec.Result().Cookies()[0]
+	rec = request("GET", "/v1/user-system/credentials", "", cookie)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"canChangePassword":true`) ||
+		!strings.Contains(rec.Body.String(), `"canRotateToken":false`) {
+		t.Fatalf("unexpected capabilities status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	rec = request("GET", "/v1/user-system/credentials?user=other", "", cookie)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("another user's credential inspection got %d", rec.Code)
+	}
 	rec = request("POST", "/v1/users/password", `{"current":"directory-test","new":"next-test"}`, cookie)
 	if rec.Code != http.StatusOK || changeCalls != 1 || !strings.Contains(rec.Body.String(), `"sessionsRevoked":true`) {
 		t.Fatalf("self-service change status=%d calls=%d body=%s", rec.Code, changeCalls, rec.Body.String())
