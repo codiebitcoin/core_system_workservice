@@ -95,7 +95,7 @@ test('#432 源码锚：api 两端点 + 路由/导航在位；原生 confirm 零�
   assert.match(API_SRC, /systemRestartPreview/, 'GET /v1/system/restart 预读端点在位');
   assert.match(API_SRC, /systemRestart/, 'POST /v1/system/restart 端点在位');
   assert.match(MAIN_SRC, /'system', lazyScreen\('system'\)/, '#/system 路由在位');
-  assert.match(MAIN_SRC, /\['system', '系统', '☷'\]/, '系统组导航入口在位');
+  assert.match(MAIN_SRC, /\['system', '设置', '⚙'\]/, '设置导航入口在位');
   assert.ok(!/window\.confirm|[^.]confirm\(/.test(SYS_SRC), '确认交互走 confirmModal（原生框禁用纪律）');
   assert.match(SYS_SRC, /no-supervisor|需手动拉起/, '无 supervisor 诚实词形在前端前置拦截');
 });

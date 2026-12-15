@@ -143,7 +143,7 @@ test('#210 ②：双 tab + 计数徽标 + 两面板独立（默认 0 询问落 W
     const el = fakeEl();
     approvalsRender(el, ctxOf());
     const html = el.innerHTML;
-    assert.match(html, /<h1>待处理<\/h1>/);
+    assert.match(html, /<h1>人机协同<\/h1>/);
     assert.match(html, /data-ap-tab="questions"/);
     assert.match(html, /data-ap-tab="approvals"/);
     assert.match(html, /data-ap-panel="questions"[^>]*hidden/);

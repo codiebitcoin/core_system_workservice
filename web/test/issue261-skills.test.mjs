@@ -79,9 +79,9 @@ test('#261 对话式草稿：需求 → SKILL.md 预览 diff → 确认落盘', 
   assert.doesNotMatch(skillDiffHtml('同一份', '同一份'), /data-skill-diff-lines/, '无变化不画假 diff');
 });
 
-test('#261 入口接线：侧栏 Skill（network 退场）、路由与 API 方法在册', () => {
+test('#261 入口接线：独立 Skill 和网络导航隐藏，路由和 API 保留', () => {
   const main = SRC('../src/main.js');
-  assert.match(main, /\['skills', 'Skill'/);
+  assert.doesNotMatch(main, /\['skills', 'Skill'/);
   assert.doesNotMatch(main, /\['network', '镜像源 \/ 网络代理'/);
   assert.match(main, /\.route\('skills', lazyScreen\('skills'\)\)/);
   assert.match(main, /\.route\('network', lazyScreen\('network'\)\)/, '网络配置路由保留给 Provider 面/深链');

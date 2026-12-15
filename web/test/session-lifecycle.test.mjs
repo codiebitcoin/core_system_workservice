@@ -85,6 +85,6 @@ test('heroComposerHtml：默认三问是 scheme 投影入参，更多示例折�
   const html = heroComposerHtml(['甲？', '乙？', '丙？'])
   assert.match(html, /data-home-sample="甲？"/)
   assert.match(html, /data-home-sample="丙？"/)
-  assert.equal((html.match(/data-home-sample=/g) || []).length, 7, '三问 + 更多示例四项')
+  assert.equal((html.match(/data-home-sample=/g) || []).length, 11, '三问 + 更多示例八项')
   assert.match(html, /class="home-samples"/, 'scheme 注水容器在册')
 })

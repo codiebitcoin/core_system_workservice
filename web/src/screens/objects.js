@@ -2134,7 +2134,7 @@ export function objlistScreenHtml(view, filters, secret) {
     '" aria-label="' + esc(tr('搜索对象')) + '" placeholder="' + esc(tr('搜索对象')) + '">' +
     '<select class="inp" data-objs-kind aria-label="' + esc(tr('类型')) + '">' + opt(kinds, f.kind, tr('全部类型')) + '</select>' +
     '<select class="inp" data-objs-scope aria-label="' + esc(tr('作用域')) + '">' + opt(scopeVals, f.scope, tr('全部作用域')) + '</select></div>' +
-    '<div class="objlist-advanced" data-objs-tier="service">' + catBtns +
+    '<div class="objlist-advanced" data-objs-tier="service"><div class="objlist-categories" role="group" aria-label="' + esc(tr('分类')) + '">' + catBtns + '</div>' +
     '<select class="inp" data-objs-service aria-label="' + esc(tr('服务')) + '">' + opt(services, f.service, tr('全部服务')) + '</select>' +
     (v.server ? '<input class="inp" data-objs-tag value="' + esc(f.tag || '') + '" aria-label="' + esc(tr('标签过滤')) +
       '" placeholder="' + esc(tr('标签')) + '">' : '<select class="inp" data-objs-tag>' + opt((f.tagValues || []), f.tag, tr('全部标签')) + '</select>') +

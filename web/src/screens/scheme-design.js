@@ -16,7 +16,7 @@ export async function render(el, ctx) {
   const route = ctx.route;
   const { kind, title, usage, usageLabel } = pages[route];
   const filters = { cursor: listStateOf().cursor };
-  el.innerHTML = '<div class="view-inner scheme-design">' + screenHead(tr(title), '', link(usage, usageLabel)) +
+  el.innerHTML = '<div class="view-inner">' + screenHead(tr(title), '', link(usage, usageLabel)) +
     '<div data-scheme-design-content role="status">' + esc(tr('读取中…')) + '</div></div>';
   const body = el.querySelector('[data-scheme-design-content]');
   const [facet, listing] = await Promise.allSettled([
