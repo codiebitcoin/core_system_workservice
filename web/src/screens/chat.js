@@ -1,11 +1,4 @@
-/* chat.js —— 会话屏门面（#207 两级路由：list 全屏页 + 详情页；R-ENG-7 #84 零语义拆分）。
- *
- * 两屏同门面（同一份 faces 数据源、同一屏事件语言）：
- *   #/chat（默认）/ #/chat/<agent 词形> = 会话 list 全屏页（listScreen，条目点击=路由跳详情）；
- *   #/session/<id> / #/chat/<会话 uuid>   = 详情页（对话转录 + composer 全宽）。
- * 用户裁决（2026-12-01）：旧「侧栏清单 + 右侧详情同屏」形态退场——详情页左侧清单栏删除，
- * 清单一律回 list 页（浏览器回退=回 list）。拆分面（chat-state/stage/dock/apply/stream）
- * 与 #84 一致；依赖单向：本门面 → 各模块，任何模块都不 import 本文件（无环）。 */
+/* Chat Session and Workflow Agent Session lists share a route. Session details use /session/:id. */
 
 import { esc, trunc, relAge } from '../core/format.js';
 import { chip } from '../render/chips.js';
@@ -54,13 +47,6 @@ export {
   detectApplyIntent,
 } from './chat-apply.js';
 export { liveRowHtml, emptyStateHtml, sessionRowHtml, sessionsHtml, applyIncremental } from './chat-stream.js';
-
-/* ---------- #207 两级路由·第一级：会话 list 全屏页（#/chat 默认落点） ----------
- * list 是主界面（2026-12-01 用户裁决：点进条目才进会话详情页——旧「侧栏清单+右侧详情
- * 同屏」形态退场）。条目=name+时间+运行徽标+最后一条摘要（沿用 #206 命名/清理/置顶
- * 规则的同一份清单数据源）；点击=路由跳详情页；「新会话」=本页主按钮（建档后进详情）。
- * core-headless 产出的运行会话同样进 list（运行中徽标）——同一套两级形态，点击进
- * 详情页看实时转录，不再单开 headless 形态的第三栏。 */
 
 /** listAgentOf：list 路由的 agent 过滤词（#/chatlist/:agent → agent；其它路由/缺参=空串）。
  * 纯函数——route 真源是 router 给 ctx.route（不是 hash 硬解析），node 直测。 */
@@ -117,8 +103,6 @@ export function sessionListRowHtml(s, cur) {
     '</div>';
 }
 
-/** list 全屏页骨架：顶部「会话」+「新会话」主按钮；正文=条目列表（空=诚实空态+主按钮在场）。
- * 纯函数 node 直测；不加侧栏、不加转录列——详情归详情页（#207 形态退场纪律）。 */
 function sessionListTab(state) {
   if (state.tab === 'chat') return 'chat';
   return state.tab === 'workflow' || state.rawRun || state.rawNode || state.rawQ || state.rawCursor ? 'workflow' : 'chat';
@@ -133,8 +117,6 @@ export function chatListShellHtml(agent, q = '', state = {}) {
     '<a class="btn btn-chip sm' + (tab === selected ? ' active' : '') + '" href="#/' +
     esc(listRoute(path, { ...state, tab })) + '"' + (tab === selected ? ' aria-current="page"' : '') + '>' +
     esc(tr(label)) + '</a>').join('');
-  /* #207 追补（用户 2026-12-02）：agent 词形入口（#/chatlist/core-headless）落 list 时，
-   * 页头显式写清「这是谁的会话 + 回到全部」——不把 agent 名当会话名展示。 */
   const sub = a
     ? tr('{a} 的会话（点条目进详情）').replace('{a}', a)
     : tr('选择一个会话继续，或开一个新会话');
