@@ -1792,5 +1792,6 @@
   "每个仓库": "Per repository",
   "个任务": "tasks",
   "依赖连接失败": "Dependency unavailable",
-  "依赖调用超时": "Dependency timed out"
+  "依赖调用超时": "Dependency timed out",
+  "未标注标签": "No tags"
 }

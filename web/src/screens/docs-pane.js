@@ -17,6 +17,7 @@
 
 import { esc, trunc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
+import { tagRoute } from '../render/chips.js';
 import { renderMarkdown, splitFrontmatter } from '../render/md.js';
 import { metaHeaderHtml, frontMetaOf } from '../render/meta-header.js';
 
@@ -74,7 +75,7 @@ export function tagHeatHtml(tags, heat, opts) {
   const list = Array.isArray(tags) ? tags : [];
   const map = heat instanceof Map ? heat : new Map();
   if (!list.length) {
-    return '<span class="small faint" data-doc-tags-empty>' + esc(tr('（这篇文档没有 tag——相关度无从着色）')) + '</span>';
+    return '<span class="small faint" data-doc-tags-empty>' + esc(tr('未标注标签')) + '</span>';
   }
   const go = !!(opts && opts.go);
   return '<div class="doc-heat" data-doc-tags style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' +
@@ -89,8 +90,10 @@ export function tagHeatHtml(tags, heat, opts) {
       const title = h.count > 0
         ? tr('相关度 ') + Math.round((h.share || 0) * 100) + tr('%（这批文档里 ') + h.count + tr(' 篇带这个 tag）')
         : tr('这批文档里只此一篇带这个 tag');
-      const attr = go ? ' class="click" data-doc-tag="' + esc(tg) + '"' : '';
-      return '<span' + attr + ' style="' + style + '" title="' + esc(title) + '">#' + esc(tg) + '</span>';
+      const label = '#' + esc(tg);
+      const attrs = ' style="' + style + '" title="' + esc(title) + '"';
+      return go ? '<a class="click" data-doc-tag="' + esc(tg) + '" href="#/' + esc(tagRoute(tg)) + '"' + attrs + '>' + label + '</a>'
+        : '<span' + attrs + '>' + label + '</span>';
     }).join('') + '</div>';
 }
 
