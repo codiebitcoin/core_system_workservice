@@ -219,12 +219,8 @@ export function bindHeroComposer(el, ctx) {
 
 /** 首页入口（#107）：四主线 + 会话（dsh）+ 部署视图。全部指向已注册路由，零臆造页面。 */
 const HOME_ENTRIES = [
-  ['welcome', '总览', '正在跑的任务、待办审批与服务状态', '⌂'],
-  ['tasks', '任务中心', '任务与需求提案集中处理', '⊞'],
   ['workflows', '流程运行', '工作流运行记录与下钻', '⟳'],
-  ['approvals', 'Agent 辅助', '询问等待与 Workflow 审批', '✓'],
   ['docs', '文档与资产', '文档、对象与设计说明', '▤'],
-  ['chat', '会话', '和 Fio 对话', '▦'],
   ['deploy-status', '部署视图', '安装/重启声明、健康探针与版本可见', '⇧'],
 ];
 
@@ -248,6 +244,7 @@ export function render(el, ctx) {
     '<div class="home-glow" aria-hidden="true"></div>' +
     '<h1 class="home-title">' + esc(tr(FIO_HI)) + '</h1>' +
     '<div class="home-sub">' + esc(tr(FIO_SUB)) + '</div>' +
+    '<div class="home-setup-status" data-home-setup hidden></div>' +
     heroComposerHtml() +
     '</div>' +
     '<div class="home-lower">' +
@@ -256,4 +253,17 @@ export function render(el, ctx) {
     '</div></div>';
   bindHeroComposer(el, ctx);
   hydrateHomeInfo(el, ctx);
+
+  const setup = el.querySelector?.('[data-home-setup]');
+  if (!setup || typeof ctx?.api?.request !== 'function') return;
+  const { signal } = ctx;
+  void ctx.api.request('v1/setup/state', { signal }).then((res) => {
+    const state = res?.data;
+    if (!res?.ok || !(state?.needsGuide ?? state?.needsSetup) || signal?.aborted || !setup.isConnected) return;
+    const reason = state.why === 'scheme-missing' ? '系统配置尚未就绪'
+      : state.why === 'provider-missing' ? '模型接入尚未就绪' : '系统还有配置待完成';
+    setup.innerHTML = '<span>' + esc(tr(reason)) + '</span> <a class="lk" href="#/setup">' +
+      esc(tr('继续配置')) + '</a>';
+    setup.hidden = false;
+  }).catch(() => {});
 }

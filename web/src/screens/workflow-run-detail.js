@@ -108,7 +108,7 @@ export function runSummaryOf(run, trace, children) {
     verdict = [detail, readiness && tr('就绪副本 ') + readiness, verdict].filter(Boolean).join(' · ');
   }
   if (!verdict) {
-    verdict = run.status === 'converged' ? tr('运行已完成') : runStatusWord(run);
+    verdict = runStatusWord(run);
   }
   const action = evidence.action || (run.subRuns?.length
     ? tr('已派发子流程，等待执行回执')

@@ -664,7 +664,7 @@ function tasksScreenPaint(el, ctx, page, filters = {}) {
   const approvalWaitRow = apPending > 0
     ? '<div class="task-row">' + chipGo(tr('审批等待 ') + apPending + tr(' 件——去审批中心处理'), 'approvals', 'warn', true) + '</div>'
     : '';
-  const body = GROUPS.map((grp) => {
+  const body = GROUPS.filter((grp) => g[grp.id]?.length || (grp.id === 'waiting' && apPending > 0)).map((grp) => {
     const rows = g[grp.id] || [];
     // opt-35：卡住组一次拉起（失败任务批量重投）——单条要点 N 次，批量一个按钮。
     const bulk = (grp.id === 'stuck' && rows.length > 1)
@@ -705,7 +705,9 @@ function tasksScreenPaint(el, ctx, page, filters = {}) {
     esc(tr('任务状态')) + '"><option value="">' + esc(tr('全部状态')) + '</option>' +
     Object.entries(PHASE_VIEW).map(([key, value]) => '<option value="' + key + '"' + (key === filters.phase ? ' selected' : '') + '>' + esc(value.label) + '</option>').join('') +
     '</select><button class="btn btn-chip" type="submit">' + esc(tr('筛选')) + '</button></form>' +
-    '<div class="grid cols-2">' + body + '</div>' +
+    (body ? '<div class="grid cols-2">' + body + '</div>' : (filters.q || filters.phase
+      ? emptyBox(tr('没有匹配的任务'), '', chipGo(tr('清除筛选'), 'tasks', 'mute'))
+      : emptyBox(tr('暂无任务'), ''))) +
     listPagerHtml('tasks', filters, page) +
     dims +
     // #431：workflow/会话退为域摘要卡（计数+域页链接——列表主体不再挤进任务中心）。

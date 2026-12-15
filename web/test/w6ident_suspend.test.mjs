@@ -58,7 +58,7 @@ test('w6ident ②service 挂起无审批按钮：诊断片段无 approvals / 批
   assert.match(live, /data-go="session\/session-abc"/, '真会话锚可下钻核活性')
 })
 
-test('w6ident ②fanout 挂起显示「等待子链」而不是「已收束」', () => {
+test('w6ident ②fanout 挂起显示「等待子链」而不是「已完成」', () => {
   const run = SUSPENDED('fanout', { phase: 'Planning', suspendedFor: '2h' })
   const v = suspendSummary(run)
   assert.equal(v.kind, 'fanout')
@@ -66,7 +66,7 @@ test('w6ident ②fanout 挂起显示「等待子链」而不是「已收束」',
   assert.equal(v.canGate, false)
   assert.equal(v.hasApprovalAction, false)
   assert.match(v.html, /等待子链回执/)
-  assert.doesNotMatch(v.html, /已收束/)
+  assert.doesNotMatch(v.html, /已完成/)
   assert.doesNotMatch(v.html, /等审批|去处理这条审批/)
 })
 
@@ -80,10 +80,10 @@ test('w6ident ③AwaitingApproval 才有审批入口；终态与运行中不给'
 
   const converged = suspendSummary({ status: 'converged', phase: 'Feedback', run: 255 })
   assert.equal(converged.canGate, false)
-  assert.equal(converged.word, '已收束')
+  assert.equal(converged.word, '已完成')
   assert.equal(converged.html, '', '非挂起不渲染挂起诊断')
-  assert.equal(runStatusWord({ status: 'converged', phase: 'Feedback' }), '已收束')
-  assert.doesNotMatch(runStatusWord({ status: 'running', phase: 'Executing' }), /已收束/)
+  assert.equal(runStatusWord({ status: 'converged', phase: 'Feedback' }), '已完成')
+  assert.doesNotMatch(runStatusWord({ status: 'running', phase: 'Executing' }), /已完成/)
 })
 
 test('w6ident ③其它非审批族：连接器/内部 agent/节点执行/unknown 均无审批动作', () => {

@@ -174,8 +174,8 @@ export function healthChecks(model) {
   }
   if (model.meta.verifyGateOn === false) {
     checks.push({
-      key: 'verify-gate', level: 'warn', label: 'verify gate 关着',
-      detail: '跑完≠被验证过：任何改动都能标完成',
+      key: 'verify-gate', level: 'warn', label: '自动验证未启用',
+      detail: '请在采用结果前人工核对运行证据。',
     });
   }
   return checks;

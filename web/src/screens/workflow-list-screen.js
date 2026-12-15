@@ -26,10 +26,16 @@ const defaultWorkflowTitles = {
  * 现读+快照 runs 聚合并显去重）∪ 模板三卡。快照不带 workflows 键=旧假空态根因——此处全部走活体面。 */
 export function listScreen(el, ctx) {
   const qp = new URLSearchParams((hashOf().split('?')[1]) || '');
-  const state = { rows: [], attention: [], filter: qp.get('wf') || '', q: '', err: '', page: Math.max(1, Number(qp.get('page')) || 1), size: Number(qp.get('size')) === 50 ? 50 : 25,
+  const state = { rows: [], attention: [], filter: qp.get('wf') || '', q: '', err: '', loading: true, page: Math.max(1, Number(qp.get('page')) || 1), size: Number(qp.get('size')) === 50 ? 50 : 25,
     // #376 清理 job tab：tab 位 + 历史名/截断元数据 + 清理台账（本页会话留痕）。
-    tab: qp.get('tab') === 'cleanup' ? 'cleanup' : 'list', cleanup: { hist: [], scanCapped: false, scanned: null }, ledger: [] };
+    tab: ['list', 'cleanup'].includes(qp.get('tab')) ? qp.get('tab') : 'runs', cleanup: { hist: [], scanCapped: false, scanned: null }, ledger: [] };
   const snapRuns = ctx.store.runs().slice(0, 8); // 快照聚合 recent（并显去重——缺键=空数组不装假）
+  const syncUrl = () => {
+    if (typeof history === 'undefined' || !history.replaceState) return;
+    const query = new URLSearchParams(wfRunsQuery(state.filter, state.page, state.size));
+    if (state.tab !== 'runs') query.set('tab', state.tab);
+    history.replaceState(null, '', hashOf().split('?')[0] + (query.size ? '?' + query : ''));
+  };
   const paintRuns = () => {
     const slot = el.querySelector('[data-wf-runs]');
     if (!slot) return;
@@ -48,31 +54,33 @@ export function listScreen(el, ctx) {
     state.page = sliced.page;
     const pages = sliced.pages;
     const shown = sliced.rows;
-    const syncUrl = () => {
-      if (typeof history === 'undefined' || !history.replaceState) return;
-      history.replaceState(null, '', hashOf().split('?')[0] + wfRunsQuery(state.filter, state.page, state.size));
-    };
+    if (state.loading && !all.length) return;
     const pager = wfPagerHtml(state.page, pages, all.length, state.size, state.filter);
     // 2026-12-01 用户令「运行记录中左右：左是 workflow，右是 run」——左 rail + 右表（R-UX-11 主轴双栏）。
     const countOf = (n) => (n ? all.filter((r) => String((r && (r.workflow || r.name)) || '') === String(n)).length : all.length);
-    slot.innerHTML = '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('运行记录')) + '</span><span class="h-right">' +
+    slot.innerHTML = '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('最近运行')) + '</span><span class="h-right">' +
       '<button type="button" class="btn btn-chip sm" data-wf-refresh title="' + esc(tr('重新读取清单与运行记录（HTTP，非实时）')) + '">↻ ' + esc(tr('刷新')) + '</button></span></div><div class="card-b">' +
-      '<div class="wf-runs-split" style="display:flex;gap:12px;align-items:flex-start">' +
-      '<div class="wf-runs-side" style="flex:0 0 210px;min-width:170px">' + wfTabsHtml(wfNames, state.filter, runningOf, countOf) + '</div>' +
-      '<div class="wf-runs-main" style="flex:1 1 auto;min-width:0;overflow-x:auto">' +
+      '<div class="wf-runs-split">' +
+      '<div class="wf-runs-side">' + wfTabsHtml(wfNames, state.filter, runningOf, countOf) + '</div>' +
+      '<div class="wf-runs-main">' +
       '<div style="margin:0 0 6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
       // opt-46③：读失败时不能显示「0 条」——那会让用户以为数据没了。读失败就说读失败。
       (state.err
         ? chip(tr('运行记录读取失败'), 'warn')
         : chip(all.length + tr(' 条运行记录') + (state.filter ? tr('（已过滤）') : ''), 'mute')) +
-      '<input class="inp" data-wf-q value="' + esc(state.q) + '" placeholder="' + esc(tr('搜索运行：工作流 / 对象 / 状态')) +
+      '<input class="inp wf-run-search" data-wf-q value="' + esc(state.q) + '" placeholder="' + esc(tr('搜索运行：工作流 / 对象 / 状态')) +
       '" aria-label="' + esc(tr('搜索运行')) + '" style="max-width:260px;height:28px" />' +
       (state.filter ? chipGo(tr('清除过滤：') + state.filter, 'workflows', 'warn', true, tr('清除过滤并回全表')) : '') +
       '</div>' +
       (state.err ? '<div class="small faint" style="margin-bottom:6px">' + esc(tr('运行记录暂不可读（')) + esc(state.err) + esc(tr('）——下表仅概览行。')) + '</div>' : '') +
       (shown.length
-        ? '<table class="tbl"><thead><tr><th>#</th><th>' + esc(tr('工作流')) + '</th><th>' + esc(tr('相位')) + '</th><th>' + esc(tr('状态')) + '</th><th>' + esc(tr('开始')) + '</th><th>' + esc(tr('耗时')) + '</th><th>' + esc(tr('涉及')) + '</th></tr></thead><tbody>' +
-          shown.map(wfRunRowHtml).join('') + '</tbody></table>'
+        ? '<p class="wf-scroll-hint small faint">' + esc(tr('左右滑动查看完整运行记录')) + '</p>' +
+          '<div class="wf-table-scroll" role="region" tabindex="0" aria-label="' + esc(tr('运行记录')) + '">' +
+          '<table class="tbl"><thead><tr><th>#</th><th>' + esc(tr('工作流')) + '</th><th>' +
+            esc(tr('状态')) + '</th><th>' + esc(tr('耗时')) + '</th><th>' + esc(tr('相位')) +
+            '</th><th>' + esc(tr('开始')) + '</th><th>' + esc(tr('涉及')) + '</th></tr></thead><tbody>' +
+          shown.map((row) => wfRunRowHtml(row, tr(defaultWorkflowTitles[row.workflow || row.name] || ''))).join('') +
+          '</tbody></table></div>'
         : '<div class="small faint">' + esc(state.err
             ? tr('运行记录读取失败（') + state.err + tr('）——不是没有数据，是这一屏没读到；点右上「刷新」重试。')
             : (state.filter ? tr('该 workflow 窗口内暂无运行行。') : tr('暂无运行记录。')))) +
@@ -107,24 +115,22 @@ export function listScreen(el, ctx) {
     });
   };
   el.innerHTML = '<div class="view-inner">' +
-    screenHead(tr('工作流'), tr('系统怎么干活：可复用的工作流程、每次执行记录、常用模板'),
-      chipGo(tr('设计文档'), wfDesignRoute(), 'mute', true, tr('查看工作流设计说明'))) +
-    '<h2 class="sec-title">' + esc(tr('在册工作流')) + ' ' +
-      '<button class="btn btn-primary sm" data-wf-create style="margin-left:8px">' + esc(tr('新建工作流')) + '</button>' +
-      '</h2>' +
-    // #376 用户裁决：清理动作全部收进独立「清理 job」tab（与在册/新建工作流并列）——
-    // 清单头部不再挂行内 ✕ 删除按钮（丑且误触风险高）。
-    '<div class="wf-cleanup-tabs" role="tablist" style="display:flex;gap:8px;margin-bottom:10px">' +
-      '<button type="button" class="btn btn-chip sm" role="tab" data-wf-ctab="list" aria-selected="true">' + esc(tr('工作流清单')) + '</button>' +
-      '<button type="button" class="btn btn-chip sm" role="tab" data-wf-ctab="cleanup" aria-selected="false">' +
+    screenHead(tr('流程运行'), tr('查看执行记录、管理工作流定义'),
+      chipGo(tr('设计文档'), wfDesignRoute(), 'mute', true, tr('查看工作流设计说明')) + ' ' +
+      '<button class="btn btn-primary sm" data-wf-create>' + esc(tr('新建工作流')) + '</button>') +
+    '<div class="wf-cleanup-tabs" role="tablist" aria-label="' + esc(tr('工作流视图')) + '">' +
+      '<button type="button" class="btn btn-chip sm" role="tab" data-wf-ctab="runs">' + esc(tr('运行记录')) + '</button>' +
+      '<button type="button" class="btn btn-chip sm" role="tab" data-wf-ctab="list">' + esc(tr('工作流定义')) + '</button>' +
+      '<button type="button" class="btn btn-chip sm" role="tab" data-wf-ctab="cleanup">' +
         esc(tr('历史记录清理')) + ' <span data-wf-cleanup-badge></span></button>' +
     '</div>' +
-    '<div data-wf-reg><div class="card"><div class="card-h"><span class="h-title">' + esc(tr('工作流清单')) + '</span></div><div class="card-b"><div class="small faint">' + esc(tr('正在读取注册表…')) + '</div></div></div></div>' +
-    '<div data-wf-cleanup hidden><div class="card"><div class="card-h"><span class="h-title">' + esc(tr('历史记录清理')) + '</span></div><div class="card-b"><div class="small faint">' + esc(tr('正在读取注册表…')) + '</div></div></div></div>' +
-    // #288 P2：h2 与卡头不再相邻重复「运行记录」——区块标题只留卡头一处。
-    '<div data-wf-runs><div class="card"><div class="card-h"><span class="h-title">' + esc(tr('运行记录')) + '</span></div><div class="card-b"><div class="small faint">' + esc(tr('正在读取运行记录…')) + '</div></div></div></div>' +
-    '<h2 class="sec-title" style="margin-top:18px">' + esc(tr('模板')) + '</h2>' +
-    templatesSectionHtml(ctx) +
+    '<div data-wf-runs role="tabpanel"><div class="card"><div class="card-b"><p class="small faint">' +
+      esc(tr('正在读取运行记录…')) + '</p></div></div></div>' +
+    '<div data-wf-definition role="tabpanel" hidden><div data-wf-reg><div class="card"><div class="card-b"><p class="small faint">' +
+      esc(tr('正在读取注册表…')) + '</p></div></div></div>' +
+      '<h2 class="sec-title">' + esc(tr('模板')) + '</h2>' + templatesSectionHtml(ctx) + '</div>' +
+    '<div data-wf-cleanup role="tabpanel" hidden><div class="card"><div class="card-b"><p class="small faint">' +
+      esc(tr('正在读取注册表…')) + '</p></div></div></div>' +
     '</div>';
   // 运行搜索（委托：重绘后输入控件仍在——保持焦点与光标位置，不打断连续输入）。
   el.addEventListener('input', (ev) => {
@@ -150,15 +156,16 @@ export function listScreen(el, ctx) {
       b.setAttribute('aria-selected', on ? 'true' : 'false');
       b.style.fontWeight = on ? '700' : '400';
     });
-    const reg = el.querySelector('[data-wf-reg]');
-    const cl = el.querySelector('[data-wf-cleanup]');
-    if (reg) reg.hidden = state.tab !== 'list';
-    if (cl) cl.hidden = state.tab !== 'cleanup';
+    el.querySelector('[data-wf-runs]').hidden = state.tab !== 'runs';
+    el.querySelector('[data-wf-definition]').hidden = state.tab !== 'list';
+    el.querySelector('[data-wf-cleanup]').hidden = state.tab !== 'cleanup';
+    syncUrl();
   };
   el.querySelectorAll('[data-wf-ctab]').forEach((b) => b.addEventListener('click', () => {
     state.tab = String(b.getAttribute('data-wf-ctab')) || 'list';
     paintTabs();
   }));
+  paintTabs();
   /* #376 清理 job tab 体：历史名清单（名称/关联 run 数/最近出现）逐项+批量清理（复用
    * data-wf-hist-del 委托——confirmModal 二次确认在 workflows.js 单点）、扫描截断统计、
    * 清理台账（本页会话留痕：何时/清了什么/多少条）。 */
@@ -234,10 +241,9 @@ export function listScreen(el, ctx) {
   };
   /* 注册表现读（活体面——不再读快照 workflows 键；2026-12-02 起 HTTP 按需——不随 WS 帧重绘） */
   const loadReg = async () => {
-    const stamp = typeof location !== 'undefined' ? location.hash : '';
     const slot = el.querySelector('[data-wf-reg]');
     const r = await ctx.api.workflows();
-    if (!slot || !slot.isConnected || (typeof location !== 'undefined' ? location.hash : '') !== stamp) return;
+    if (!slot?.isConnected || ctx.signal?.aborted) return;
     if (!r.ok) {
       slot.innerHTML = '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('工作流清单')) + '</span></div><div class="card-b"><div class="small faint">' + esc(tr('工作流清单暂不可读（')) + esc(String(r.error || r.status)) + esc(tr('），请刷新重试。')) + '</div></div></div>';
       return;
@@ -335,15 +341,17 @@ export function listScreen(el, ctx) {
    * 搜索不再受 100 条窗口限制，run 29768/daily-page-audit 窗口外仍命中）。 */
   let qTimer = null;
   const loadRuns = async () => {
-    const stamp = typeof location !== 'undefined' ? location.hash : '';
+    const mount = el.querySelector('[data-wf-runs]');
     const q = String(state.q || '').trim();
     const r = await (ctx.api.workflowRunsPage
       ? ctx.api.workflowRunsPage({ limit: 100, q: q || undefined })
       : ctx.api.workflowRuns());
-    if (!el.isConnected || (typeof location !== 'undefined' ? location.hash : '') !== stamp) return;
+    if (!mount?.isConnected || ctx.signal?.aborted || q !== String(state.q || '').trim()) return;
+    state.loading = false;
     if (!r.ok) {
       state.err = String(r.error || r.status);
     } else {
+      state.err = '';
       const data = r.data && typeof r.data === 'object' ? r.data : {};
       state.rows = Array.isArray(data.runs) ? data.runs : [];
       state.attention = Array.isArray(data.attention) ? data.attention : [];

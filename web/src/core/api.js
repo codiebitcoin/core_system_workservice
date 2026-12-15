@@ -72,7 +72,7 @@ export function handleUnauthorized(path) {
   if (typeof location === 'undefined') return;
   if (String(location.hash || '').startsWith('#/login')) return; // 已在登录页=不重复跳
   if (explicitSubjectJson()) return; // #307 凭据在账的 401=权限不足——不弹登录页（词形自证）
-  const here = String(location.hash || '#/home').replace(/^#/, '/');
+  const here = String(location.hash || '#/home').replace(/^#!?\/?/, '/');
   location.hash = '#/login?next=' + encodeURIComponent(here);
 }
 

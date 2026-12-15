@@ -13,13 +13,13 @@
  * 诚实空态：连接器/op 缺席=显式缺口文案（不显示假议题、不把失败渲染成空列表）；
  * 字段缺席=零值/「—」，不编造作者、时间、链接。 */
 
-import { esc, trunc, relAge, safeHref } from '../core/format.js';
+import { esc, trunc, relAge, fmtAbs, safeHref } from '../core/format.js';
 import { chip, chipGo, emptyBox, screenHead, skeletonRows } from '../render/chips.js';
 import { renderMarkdown } from '../render/md.js';
 import { t as tr } from '../core/i18n.js';
 
 /** 缺省议题仓（用户视角默认看工作服务仓自身；可在屏内切换 owner/repo）。 */
-export const DEFAULT_ISSUE_REPO = 'core_system_workservice';
+export const DEFAULT_ISSUE_REPO = 'friddle-self-recursive-agent/core_system_workservice';
 
 /** repo 词形归一（去空白；空=缺省仓——路由层不把空段当合法仓名）。 */
 export function issueRepoOf(raw) {
@@ -51,6 +51,12 @@ export function issueStateClass(state) {
   return 'warn';
 }
 
+function issueStatusLabel(state) {
+  if (state === 'open') return tr('开启');
+  if (state === 'closed') return tr('已关闭');
+  return state || tr('状态未知');
+}
+
 /** 议题路由（repo 整段编码——含 owner/repo 的斜杠不拆路由段）。 */
 export function issueRoute(repo, number) {
   const r = issueRepoOf(repo);
@@ -74,7 +80,7 @@ export function issueRowHtml(issue, repo) {
     '<div class="mr-main"><div>' +
     '<span class="mono faint">#' + esc(String(it.number || '—')) + '</span> ' +
     '<b>' + esc(trunc(title, 120)) + '</b> ' +
-    chip(it.state || tr('状态未知'), issueStateClass(it.state)) +
+    chip(issueStatusLabel(it.state), issueStateClass(it.state)) +
     '</div>' +
     '<div class="mr-sub small">' + labels + ' · ' + author + '</div></div>' +
     updated + '</div>';
@@ -95,8 +101,8 @@ export function issuesListHtml(payload, repo) {
   const closed = rows.filter((it) => String(it.state).toLowerCase() === 'closed').length;
   const other = rows.length - open - closed;
   const summary = chip(tr('共 ') + rows.length + tr(' 条'), 'acc') + ' ' +
-    chip('open ' + open, open ? 'ok' : 'mute') + ' ' +
-    chip('closed ' + closed, 'mute') +
+    chip(tr('开启') + ' ' + open, open ? 'ok' : 'mute') + ' ' +
+    chip(tr('已关闭') + ' ' + closed, 'mute') +
     (other ? ' ' + chip(tr('其他 ') + other, 'warn') : '');
   return '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('议题列表')) + '</span>' +
     '<span class="h-right">' + summary + '</span></div><div class="card-b" data-gh-list>' +
@@ -122,11 +128,13 @@ export function issueDetailHtml(issue, repo) {
   const body = it.body.trim()
     ? renderMarkdown(it.body)
     : '<div class="small faint">' + esc(tr('正文为空')) + '</div>';
-  const updated = it.updatedAt ? esc(it.updatedAt) : tr('更新时间未知');
+  const updated = it.updatedAt && Number.isFinite(Date.parse(it.updatedAt))
+    ? '<time datetime="' + esc(it.updatedAt) + '">' + esc(fmtAbs(it.updatedAt)) + '</time>'
+    : esc(tr('更新时间未知'));
   return '<div class="card" data-gh-detail="' + esc(String(it.number || '')) + '">' +
     '<div class="card-h"><span class="h-title">' + chip('#' + String(it.number || '—'), 'mute') + ' ' +
-    esc(trunc(title, 160)) + '</span><span class="h-right">' +
-    chip(it.state || tr('状态未知'), issueStateClass(it.state)) + '</span></div>' +
+    esc(title) + '</span><span class="h-right">' +
+    chip(issueStatusLabel(it.state), issueStateClass(it.state)) + '</span></div>' +
     '<div class="card-b"><div class="small faint" style="margin-bottom:8px">' +
     esc(tr('作者 ')) + (it.author ? esc(it.author) : esc(tr('未知'))) + ' · ' +
     esc(tr('更新 ')) + updated + ' · ' + labels + ' · ' + link +
@@ -134,13 +142,14 @@ export function issueDetailHtml(issue, repo) {
 }
 
 /** 读失败卡。 */
-export function issueErrorHtml(res, repo) {
+export function issueErrorHtml(res, repo, number) {
   const r = issueRepoOf(repo);
   const msg = String((res && (res.error || res.status)) || '');
-  return '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('议题数据暂不可读')) + '</span></div>' +
-    '<div class="card-b">' + emptyBox(tr('读取失败'),
-      tr('仓库 ') + r + tr('：') + (msg || tr('未知错误')) + tr('。需要 gh 连接器支持议题展示。')) +
-    '</div></div>';
+  const description = tr('请检查仓库名称，或稍后重试。') + ' ' + r;
+  return '<div class="card"><div class="card-b">' +
+    emptyBox(tr('议题数据暂不可读'), description, chipGo(tr('重试'), issueRoute(r, number), 'acc')) +
+    (msg ? '<details class="read-error-details"><summary>' + esc(tr('技术详情')) +
+      '</summary><p>' + esc(msg) + '</p></details>' : '') + '</div></div>';
 }
 
 /** 屏壳（首屏骨架；repo 切换与刷新入口在屏头）。 */
@@ -148,12 +157,11 @@ export function issuesShellHtml(repo) {
   const r = issueRepoOf(repo);
   return '<div class="view-inner">' +
     screenHead(tr('议题'), tr('查看 GitHub 议题：标题、状态、标签、作者与更新时间；可进入详情回评'),
-      chip(r, 'mute') + ' ' + chipGo(tr('刷新'), issueRoute(r), 'mute', true, tr('重新读取议题'))) +
-    '<form class="card" data-gh-repo-form style="margin-bottom:12px"><div class="card-b" style="display:flex;gap:8px;align-items:center">' +
-    '<span class="small faint">' + esc(tr('仓库')) + '</span>' +
-    '<input class="input" name="repo" value="' + esc(r) + '" placeholder="owner/repo" style="max-width:320px">' +
+      chipGo(tr('刷新'), issueRoute(r), 'mute', true, tr('重新读取议题'))) +
+    '<form class="card" data-gh-repo-form><div class="card-b row gap">' +
+    '<label class="small" for="issue-repo">' + esc(tr('仓库')) + '</label>' +
+    '<input class="inp" id="issue-repo" name="repo" value="' + esc(r) + '" placeholder="owner/repo">' +
     '<button class="btn btn-secondary sm" type="submit">' + esc(tr('加载')) + '</button>' +
-    '<span class="small faint">' + esc(tr('只填仓名时使用连接器默认账号')) + '</span>' +
     '</div></form>' +
     '<div data-gh-body>' + skeletonRows(4) + '</div></div>';
 }
@@ -165,9 +173,9 @@ export function issueDetailShellHtml(repo, number) {
     screenHead(tr('议题详情'), tr('查看议题正文并回评，评论会发到 GitHub'),
       chipGo(tr('全部议题'), issueRoute(r), 'mute', false) + ' ' + chip(r, 'mute')) +
     '<div data-gh-body>' + skeletonRows(3) + '</div>' +
-    '<div class="card" style="margin-top:12px"><div class="card-h"><span class="h-title">' + esc(tr('发表评论')) + '</span></div>' +
+    '<div class="card" data-gh-comment-card hidden><div class="card-h"><span class="h-title">' + esc(tr('评论')) + '</span></div>' +
     '<div class="card-b"><form data-gh-comment>' +
-    '<textarea class="input" name="body" rows="3" placeholder="' + esc(tr('写下评论（会发到 GitHub，发送后可在 GitHub 查看）')) + '" style="width:100%"></textarea>' +
+    '<textarea class="inp" name="body" rows="3" placeholder="' + esc(tr('写下评论（会发到 GitHub，发送后可在 GitHub 查看）')) + '" style="width:100%"></textarea>' +
     '<div style="margin-top:8px;display:flex;gap:8px;align-items:center">' +
     '<button class="btn btn-primary sm" type="submit">' + esc(tr('发表评论')) + '</button>' +
     '<span class="small faint" data-gh-comment-status></span></div>' +
@@ -225,10 +233,13 @@ export function render(el, ctx) {
     return;
   }
 
+  const commentCard = el.querySelector?.('[data-gh-comment-card]');
   api.ghIssue(repo, number).then((res) => {
-    if (res && res.ok && res.data && res.data.issue) paint(issueDetailHtml(res.data.issue, repo));
-    else paint(issueErrorHtml(res, repo));
-  }).catch((e) => paint(issueErrorHtml({ error: String((e && e.message) || e) }, repo)));
+    if (res?.ok && res.data?.issue) {
+      paint(issueDetailHtml(res.data.issue, repo));
+      if (commentCard) commentCard.hidden = false;
+    } else paint(issueErrorHtml(res, repo, number));
+  }).catch((e) => paint(issueErrorHtml({ error: String((e && e.message) || e) }, repo, number)));
 
   // 评论回写。
   const form = el.querySelector ? el.querySelector('[data-gh-comment]') : null;
