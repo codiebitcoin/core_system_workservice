@@ -6,7 +6,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+import { createStore } from '../src/core/store.js';
 import { wfTabNames, wfTabsHtml, wfPagerHtml, wfPageSlice, wfRunsQuery, wfRunRowHtml, wfRunningCount } from '../src/screens/workflow-runs-ui.js';
+import { listScreen } from '../src/screens/workflow-list-screen.js';
+import { consoleDom } from './helpers/console-dom.mjs';
 
 const read = (p) => readFileSync(fileURLToPath(new URL('../src/' + p, import.meta.url)), 'utf8');
 const merged = [
@@ -24,6 +27,34 @@ test('#154 workflow tab：去重名单+「全部」首项+运行中徽标', () =
   assert.match(html, /运行中 1/, '运行中计数徽标在场');
   assert.match(html, /wf-rail-count/, '右栏计数（该 workflow run 数）在场');
   assert.equal(wfRunningCount(merged, 'wf-a'), 1);
+});
+
+test('切换工作流时，最近运行侧栏保留各工作流和全部的计数', async (t) => {
+  const { app } = consoleDom(t);
+  listScreen(app, {
+    store: createStore(),
+    api: {
+      workflows: async () => ({ ok: true, data: { workflows: [] } }),
+      workflowRunsPage: async () => ({ ok: true, data: { runs: merged } }),
+    },
+  });
+  await new Promise(setImmediate);
+
+  const counts = () => Array.from(app.querySelectorAll('[data-wf-tab]'), (button) => [
+    button.dataset.wfTab, button.querySelector('.wf-rail-count').textContent,
+  ]);
+  const expected = [['', '3'], ['wf-a', '2'], ['wf-b', '1']];
+  const rowCount = () => app.querySelectorAll('[data-wf-runs] tbody tr').length;
+  assert.deepEqual(counts(), expected);
+  assert.equal(rowCount(), 3);
+
+  app.querySelector('[data-wf-tab="wf-a"]').click();
+  assert.deepEqual(counts(), expected);
+  assert.equal(rowCount(), 2);
+
+  app.querySelector('[data-wf-tab="wf-b"]').click();
+  assert.deepEqual(counts(), expected);
+  assert.equal(rowCount(), 1);
 });
 
 test('#154 真分页：切片/越界收敛/页大小/URL 词形', () => {

@@ -49,7 +49,8 @@ export function listScreen(el, ctx) {
     }
     const wfNames = wfTabNames(merged);
     const runningOf = (name) => wfRunningCount(merged, name);
-    const all = sortRunsDesc(filterRunsOf(merged, state.filter, state.q));
+    const matches = filterRunsOf(merged, '', state.q);
+    const all = sortRunsDesc(filterRunsOf(matches, state.filter));
     const sliced = wfPageSlice(all, state.page, state.size);
     state.page = sliced.page;
     const pages = sliced.pages;
@@ -57,7 +58,7 @@ export function listScreen(el, ctx) {
     if (state.loading && !all.length) return;
     const pager = wfPagerHtml(state.page, pages, all.length, state.size, state.filter);
     // 2026-12-01 用户令「运行记录中左右：左是 workflow，右是 run」——左 rail + 右表（R-UX-11 主轴双栏）。
-    const countOf = (n) => (n ? all.filter((r) => String((r && (r.workflow || r.name)) || '') === String(n)).length : all.length);
+    const countOf = (name) => filterRunsOf(matches, name).length;
     slot.innerHTML = '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('最近运行')) + '</span><span class="h-right">' +
       '<button type="button" class="btn btn-chip sm" data-wf-refresh title="' + esc(tr('重新读取清单与运行记录（HTTP，非实时）')) + '">↻ ' + esc(tr('刷新')) + '</button></span></div><div class="card-b">' +
       '<div class="wf-runs-split">' +
