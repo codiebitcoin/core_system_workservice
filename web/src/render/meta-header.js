@@ -5,12 +5,11 @@
  * 最近提交=最新 rev 行 fieldManager/at——issue #23 修正取反导致的时间线倒挂）；git 文档无
  * author 词形=HEAD sha 诚实。纯函数 node 直测；一切动态文本 esc——零原文直插；缺席
  * 字段整行不渲染（零编造）。 */
-import { esc, trunc, relAge } from '../core/format.js';
+import { esc, trunc, relAge, issueExternalURL } from '../core/format.js';
 import { chip, chipGo, kindBadge, tagRoute, objRoute } from './chips.js';
 import { splitFrontmatter, loadYaml } from './md.js';
 import { t as tr } from '../core/i18n.js';
 /* 2026-12-03 用户令「设计文档也有 tag 和 tag 相关性」：可选热力渲染（背景色=相关度）。 */
-import { issueExternalURL } from '../screens/wf-artifacts.js';
 import { tagHeatHtml } from '../screens/docs-pane.js';
 
 /** frontmatter → 元数据（纯函数；tags/importance/ownerRefs 三词形兼容——对象 {tag,tag_type} 对、

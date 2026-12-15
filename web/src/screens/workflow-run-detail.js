@@ -1,4 +1,4 @@
-import { esc, trunc } from '../core/format.js';
+import { esc, trunc, issueExternalURL } from '../core/format.js';
 import { chip, chipGo, docRoute, involvedRoute, safeLink } from '../render/chips.js';
 import { loadYaml, renderMarkdown } from '../render/md.js';
 import { t as tr } from '../core/i18n.js';
@@ -7,7 +7,7 @@ import { isApprovalGate, runStatusWord } from './run-identity.js';
 import { wfNodeVerdictsHtml } from './workflow-node-verdicts.js';
 import { wfRunSpecNodes } from './workflow-parts.js';
 import { runConfigButton } from './run-config-preview.js';
-import { issueExternalURL, runIssueAnchorOf } from './wf-artifacts.js';
+import { runIssueAnchorOf } from './wf-artifacts.js';
 import {
   fmtDurationWords, runBindVerdictsHtml, runInterventionsOf, dispatchNoteOf,
   runNodeArtifactsOf, runVerifyEvidenceHtml, wfRunInterventionRowsHtml,

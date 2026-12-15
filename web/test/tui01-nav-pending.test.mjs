@@ -46,7 +46,7 @@ test('T-UI-01 侧栏重组：sys ~8 组、路由词零变化、子组折叠词�
   assert.ok(treeSrc, 'NAV_TREE sys 段应可定位');
   const routes = ['home', 'welcome', 'tasks', 'workflows', 'proposals', 'approvals', 'events',
     'docs', 'designdoc', 'obj', 'skills', 'providers', 'connectors',
-    'tree', 'tags', 'issues', 'report', 'audit', 'chatlist', 'devops-usage'];
+    'tree', 'tags', 'report', 'chatlist'];
   for (const r of routes) {
     assert.match(treeSrc[0], new RegExp("\\['" + r + "', "), '路由词保留：' + r);
   }

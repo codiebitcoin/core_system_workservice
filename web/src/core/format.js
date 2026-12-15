@@ -35,6 +35,16 @@ export function safeHref(u) {
   return '';
 }
 
+export function issueExternalURL(repo, number, url) {
+  const href = String(url || '').trim();
+  if (/^https:\/\//i.test(href)) return href;
+  if (!/^[1-9]\d*$/.test(String(number || ''))) return '';
+  const name = String(repo || '').trim();
+  const full = /^[\w.-]+\/[\w.-]+$/.test(name) ? name
+    : /^[\w.-]+$/.test(name) ? 'friddle-self-recursive-agent/' + name : '';
+  return full ? 'https://github.com/' + full.split('/').map(encodeURIComponent).join('/') + '/issues/' + number : '';
+}
+
 function pad(n) { return n < 10 ? '0' + n : '' + n; }
 
 function toDate(v) {

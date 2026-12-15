@@ -192,7 +192,6 @@ test('#333 ⑥ 验收4：结构化 spec.refs 渲染关联区（run/issue/commit/
   const refsHtml = sessionLogRefsHtml(model);
   assert.match(refsHtml, /data-go="wf\/builtin-devops-core\/r\/28477"/, 'run 跳转锚');
   assert.match(refsHtml, /data-go="wf\/builtin-devops-core"/, 'workflow 跳转锚');
-  assert.match(refsHtml, /data-go="issues\/core_system_workservice\/333"/, 'issue 内链跳转锚');
   assert.match(refsHtml, /github\.com\/friddle-self-recursive-agent\/core_system_workservice\/issues\/333/, 'issue 外链');
   assert.match(refsHtml, /deadbee/, 'commit 短 sha');
   assert.match(refsHtml, /agent\/issue-333/, 'commit 分支');

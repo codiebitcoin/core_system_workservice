@@ -13,14 +13,13 @@
  *
  * 纯函数零 DOM（node --test 直测）；所有动态文本经 esc 或 renderMarkdown 消毒。 */
 
-import { esc, trunc, relAge, safeHref } from '../core/format.js';
+import { esc, trunc, relAge, safeHref, issueExternalURL } from '../core/format.js';
 import { chip, chipGo, emptyBox, kindBadge, docRoute, objRoute } from '../render/chips.js';
 import { loadYaml } from '../render/md.js';
 import { parseSessionTurns, sessionLogTurnsHtml } from './session-transcript.js';
 import { bindSessionTranscript } from './session-transcript-interactions.js';
 export { parseSessionTurns, sessionLogTurnsHtml } from './session-transcript.js';
 import { t as tr } from '../core/i18n.js';
-import { issueExternalURL } from './wf-artifacts.js';
 import { htmlModal } from './modal.js';
 import { agentTerminalRoute } from '../core/agent-terminal-route.js';
 /* #359 装配上下文折叠与锚词形链接化原语（R-ENG-7 拆分——依赖单向：本模块 ← session-log-ctxpack）。 */

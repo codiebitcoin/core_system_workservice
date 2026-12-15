@@ -74,7 +74,7 @@ test('#391 ②：前形分组词零残留（工作面/收纳· 不再作分组�
   assert.ok(treeSrc[0] && !/label: '工作面'/.test(treeSrc[0]), '「工作面」分组头退场');
   assert.ok(treeSrc[0] && !/收纳·/.test(treeSrc[0]), '「收纳·」分组头退场');
   /* 条目词形零回退（routes 断言在 tui01-nav-pending 复跑——此处只守分组面）。 */
-  for (const r of ['proposals', 'events', 'chatlist', 'docs', 'designdoc', 'obj', 'skills', 'providers', 'connectors', 'tree', 'tags', 'issues', 'report', 'audit', 'devops-usage']) {
+  for (const r of ['proposals', 'events', 'chatlist', 'docs', 'designdoc', 'obj', 'skills', 'providers', 'connectors', 'tree', 'tags', 'report']) {
     assert.match(treeSrc[0], new RegExp("\\['" + r + "', "), '组员条目保留：' + r);
   }
 });

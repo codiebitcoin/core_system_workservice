@@ -7,6 +7,7 @@
 import {
   engineWorkflowPlanName, engineInnerDocName, innerAgentAnchorDocName, acceptanceDocName, verdictDocBaseName,
 } from './workflow-parts.js';
+import { issueExternalURL } from '../core/format.js';
 import { chip } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
 
@@ -123,15 +124,6 @@ export function runIssueAnchorOf(run, trace) {
     if (trust(it.repo)) return { repo: String(it.repo), number: Number(it.number || it.key) || (m ? Number(m[2]) : 0), source: 'relations' };
   }
   return null;
-}
-
-export function issueExternalURL(repo, number, url) {
-  if (/^https:\/\//i.test(url || '')) return url;
-  if (!/^[1-9]\d*$/.test(String(number || ''))) return '';
-  const name = String(repo || '').trim();
-  const full = /^[\w.-]+\/[\w.-]+$/.test(name) ? name
-    : /^[\w.-]+$/.test(name) ? 'friddle-self-recursive-agent/' + name : '';
-  return full ? 'https://github.com/' + full.split('/').map(encodeURIComponent).join('/') + '/issues/' + number : '';
 }
 
 /** 节点**外部产物**（2026-12-01 用户令「点任何节点看产物」）：issue 回评节点的产物在 GitHub

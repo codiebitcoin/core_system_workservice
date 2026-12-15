@@ -87,8 +87,8 @@ test('metaHeaderHtml：provenance 触发源三 chip 可跳转，缺席不渲染'
   assert.match(html, /触发源：/, 'provenance 行在场')
   assert.match(html, /run: 28477/, 'run chip 在场')
   assert.match(html, /data-go="wf\/builtin-devops-core\/r\/28477"/, 'run 可跳工作流详情')
-  assert.match(html, /data-go="issues\/core_system_workservice\/335"/, 'issue 可跳议题详情')
-  assert.match(html, /data-go="events"/, 'event 可跳事件清单')
+  assert.match(html, /href="https:\/\/github\.com\/friddle-self-recursive-agent\/core_system_workservice\/issues\/335"/, 'issue 可跳议题详情')
+  assert.match(html, /data-go="event\/evt-28477"/, 'event 可跳原始事件')
   const bare = metaHeaderHtml(m, {})
   assert.ok(!bare.includes('触发源：'), '无 provenance 时整行不渲染（零编造）')
   // YAML frontmatter metadata.labels 兜底上屏（DB 文档/对象通用）
@@ -99,5 +99,5 @@ test('metaHeaderHtml：provenance 触发源三 chip 可跳转，缺席不渲染'
   const fmHtml = metaHeaderHtml(fmProv, {})
   assert.match(fmHtml, /触发源：/, 'frontmatter metadata.labels provenance 应上屏')
   assert.match(fmHtml, /data-go="wf\/builtin-devops-core\/r\/28759"/, 'frontmatter run 可跳工作流详情')
-  assert.match(fmHtml, /data-go="issues\/core_system_workservice\/335"/, 'frontmatter issue 可跳议题详情')
+  assert.match(fmHtml, /href="https:\/\/github\.com\/friddle-self-recursive-agent\/core_system_workservice\/issues\/335"/, 'frontmatter issue 可跳议题详情')
 })

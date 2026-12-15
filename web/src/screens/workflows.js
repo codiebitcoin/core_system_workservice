@@ -480,8 +480,8 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
     const deleteAction = isTerminalRun(run.status)
       ? '<button type="button" class="btn btn-ghost btn-danger sm" data-wf-run-del="' + esc(no) +
         '" data-nogo="1">' + esc(tr('删除这条运行记录')) + '</button>' : '';
-    const menu = '<div class="run-menu"><button type="button" class="btn btn-ghost sm" data-wf-run-menu aria-expanded="false">' +
-      esc(tr('更多操作')) + '</button><div data-wf-run-menu-pop hidden>' +
+    const menu = '<div class="run-menu"><button type="button" class="btn btn-ghost sm" data-wf-run-menu aria-expanded="false" aria-controls="run-actions">' +
+      esc(tr('更多操作')) + '</button><div data-wf-run-menu-pop hidden id="run-actions">' +
       runConfigButton(tr('查看工作流配置'), { ...schemeTarget, tab: 'scheme' }) +
       runConfigButton(tr('设计文档'), { ...schemeTarget, tab: 'design' }) +
       runConfigEditorLink(schemeTarget, tr('编辑工作流配置')) + deleteAction + '</div></div>';

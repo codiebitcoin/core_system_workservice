@@ -66,7 +66,7 @@ const SCREEN_LOADERS = Object.freeze({
   providers: () => import('./screens/providers.js'),
   tasks: () => import('./screens/tasks.js'),
   /* #432 系统页：调度并发面板 + 保存并重启 cored 一体按钮（admin-only）。 */
-  system: () => import('./screens/system.js'),
+  system: () => loadStyledScreen(import('./screens/system.js'), import('./screens/console-workspace-styles.js')),
   editor: () => import('./screens/editor.js'),
   designdocEdit: () => import('./screens/designdoc-edit.js'),
   /* #280 设计文档功能巡检落稿屏（异常/优化/失效分 scope 核对 → 草稿）。 */
@@ -77,8 +77,8 @@ const SCREEN_LOADERS = Object.freeze({
   approvalDetail: () => import('./screens/approval-detail.js'),
   /* #357 复议屏（审批卡「复议」——文档 + LLM 编辑界面，对提案内容协商修改后再批）。 */
   approvalRevise: () => import('./screens/approval-revise.js'),
-  workflows: () => import('./screens/workflows.js'),
-  misc: () => import('./screens/misc.js'),
+  workflows: () => loadStyledScreen(import('./screens/workflows.js'), import('./screens/console-workspace-styles.js')),
+  misc: () => loadStyledScreen(import('./screens/misc.js'), import('./screens/console-workspace-styles.js')),
   tags: () => import('./screens/tags.js'),
   deployStatus: () => import('./screens/deploy_status.js'),
   devopsHome: () => import('./screens/devops-home.js'),

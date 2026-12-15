@@ -12,10 +12,9 @@
  * 纯函数零 DOM（node --test 直测）；所有动态文本经 esc / renderMarkdown 消毒。
  * 依赖单向：本模块 ← editor.js（editor 只做分流）；不反向依赖 editor。 */
 
-import { esc, trunc, relAge } from '../core/format.js';
+import { esc, trunc, relAge, issueExternalURL } from '../core/format.js';
 import { chip, chipGo, emptyBox, docRoute } from '../render/chips.js';
 import { renderMarkdown, loadYaml } from '../render/md.js';
-import { issueExternalURL } from './wf-artifacts.js';
 import { chatFaces } from '../core/core-faces.js';
 import { t as tr } from '../core/i18n.js';
 
