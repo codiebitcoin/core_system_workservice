@@ -12,6 +12,28 @@ import (
 	"time"
 )
 
+func TestNestedWorkflowInheritsArchivedTrigger(t *testing.T) {
+	parent := RunRecord{Run: 99, Workflow: "intake", EventID: "event-source", Involved: "Deployment/global/demo"}
+	runs := NewRunLog(&RunOptions{
+		Installed: func(name string, nested bool) bool { return name == "simple-shot" && nested },
+	})
+	manual := runs.StartRunOutcome(TriggerRecord{Route: "workflows/simple-shot", Source: "manual"}, ExecutorBinding{})
+	if manual.Accepted || manual.Reason != "workflow-not-installed" {
+		t.Fatalf("nested-only workflow accepted manual start: %+v", manual)
+	}
+	id, ok, why := runs.StartChildRunOutcome(parent, ChildRunSpec{
+		Key: "ref-repair", Workflow: "simple-shot", UseParentEvent: true,
+	})
+	if !ok {
+		t.Fatalf("nested repair was rejected: %s", why)
+	}
+	child, found := runs.RunOf(id)
+	if !found || child.ParentRun != parent.Run || child.EventID != parent.EventID ||
+		child.Involved != parent.Involved || child.DedupKey == parent.DedupKey {
+		t.Fatalf("nested repair lost provenance or its own identity: %+v", child)
+	}
+}
+
 // TestDeveloperLoopReleaseFork 内置默认对齐 gh-issue-trigger：Verifying 判断分叉边查表命中。
 func TestDeveloperLoopReleaseFork(t *testing.T) {
 	spec := Builtin("core-system-developer-loop")
