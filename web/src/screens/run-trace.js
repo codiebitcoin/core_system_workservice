@@ -72,10 +72,11 @@ export function runEvidenceHtml(run, trace, t = tr) {
   const history = r.history || [];
   const nodes = new Map((r.nodes || []).map((node) => [node.phase, node.name]));
   const steps = history.filter((step) => step.to && step.from !== step.to);
-  const failureSteps = history.filter((step) => /(?:error|failed|timeout|blocked|rejected)/i.test(step.on || ''));
+  const failureSteps = history.filter((step) => /(?:error|failed|timeout|blocked|rejected|unverified)/i.test(step.on || ''));
   const events = (trace?.events || []).filter((e) => /^(error|fatal|critical)$/i.test(e.level));
   const approvals = (trace?.interventions || r.interventions || []).filter((item) => /^(approval-|grant-remembered)/.test(item.kind));
-  const artifacts = (trace?.artifacts || r.nodeArtifacts || []).filter((item) =>
+  const allArtifacts = trace?.artifacts || r.nodeArtifacts || [];
+  const artifacts = allArtifacts.filter((item) =>
     item.phase === 'AwaitingApproval' || /^(plan|decision|verdict|diff)$/.test(item.role) || item.kind === 'DocumentDiff');
   const sessionRefs = new Map();
   const addSession = (sid, label, route) => {
@@ -95,7 +96,19 @@ export function runEvidenceHtml(run, trace, t = tr) {
     : r.status === 'failed' ? t('执行失败')
       : r.status === 'converged' ? t('执行已完成') : runStatusWord(r);
   const lastVerdict = (r.nodeVerdicts || []).at(-1);
-  const conclusion = r.failureReason || r.verify?.note || lastVerdict?.note;
+  let verification = '';
+  for (const item of allArtifacts) {
+    if (item.kind !== 'NodeResult' || item.role !== 'result') continue;
+    try {
+      const result = JSON.parse(item.summary || '{}');
+      if (result.verified === false) {
+        const { ready, desired } = result.observed || {};
+        verification = t('验收未通过') + (Number.isFinite(ready) && Number.isFinite(desired)
+          ? ' · ' + t('就绪副本') + ' ' + ready + '/' + desired : '');
+      }
+    } catch { /* Older node output may only contain a text summary. */ }
+  }
+  const conclusion = r.failureReason || r.verify?.note || lastVerdict?.note || verification;
   return '<div class="card run-evidence"><div class="card-h"><span class="h-title">' + esc(t('运行概览')) + '</span></div>' +
     '<div class="card-b run-evidence-grid">' +
     block('结论', '<strong>' + esc(title) + '</strong>' + (conclusion ? text(conclusion) : '')) +

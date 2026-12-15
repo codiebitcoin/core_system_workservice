@@ -508,7 +508,19 @@ func (s *Scheme) workflowNameSet(field string) (map[string]bool, bool) {
 
 func (s *Scheme) WorkflowInstalled(name string, nested bool) bool {
 	names, declared := s.InstalledWorkflows()
-	return !declared || names[name] || (nested && s.InternalWorkflows()[name])
+	if !declared {
+		return true
+	}
+	if s.InternalWorkflows()[name] {
+		return nested
+	}
+	return names[name]
+}
+
+func (s *Scheme) DispatchRules() []DispatchRule {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return append([]DispatchRule(nil), s.Spec.Dispatch...)
 }
 
 // WorkflowAliases 从 spec.runtime.workflows.aliases 读取历史 workflow 别名到标准名的映射。

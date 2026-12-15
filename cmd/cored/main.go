@@ -950,7 +950,7 @@ func run() error {
 	// 声明式子订阅（issue #173）：workflow 文档 spec.triggers.events.types → 隐式 dispatch 行
 	// 追加在显式表**之后**（显式表=覆盖/优先级在前；多目标路由+同目标去重在 hub.record——
 	// owner 谓词分流行与 any 兜底行/隐式行各路由各目标，同目标同事件只拉起一次）。
-	dispatchRules := sch.Spec.Dispatch
+	dispatchRules := sch.DispatchRules()
 	if repo != nil {
 		if objs, err := repo.List(context.Background(), "Workflow", ""); err == nil {
 			docs := make([]workflow.WorkflowDoc, 0, len(objs))
@@ -958,7 +958,7 @@ func run() error {
 				docs = append(docs, workflow.WorkflowDoc{Scope: o.Scope, Name: o.Name, Raw: o.Content})
 			}
 			if implicit := workflow.ImplicitDispatchRules(docs); len(implicit) > 0 {
-				dispatchRules = append(append([]scheme.DispatchRule{}, sch.Spec.Dispatch...), implicit...)
+				dispatchRules = append(dispatchRules, implicit...)
 				fmt.Fprintf(os.Stderr, "cored: dispatch 隐式子订阅行=%d（workflow triggers.events.types 声明推导，追加显式表后——显式表仍做覆盖/优先级）\n", len(implicit))
 			}
 		} else {
@@ -973,7 +973,7 @@ func run() error {
 	//（DocApplied kind=Workflow 前缀过滤驱动；启动拍初值之上免重启续接，失败保旧表自愈）。
 	dispatchCtx, cancelDispatchRefresh := context.WithCancel(context.Background())
 	defer cancelDispatchRefresh()
-	startDispatchHotRefresh(dispatchCtx, bus, triggers, sch.Spec.Dispatch, workflowDocsFromRepo(repo),
+	startDispatchHotRefresh(dispatchCtx, bus, triggers, sch, workflowDocsFromRepo(repo),
 		func(f string, a ...any) { fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...) })
 	// #228 启动自检：connectops=off 且 workflow 声明里有交付类节点 → Escalate 可见事件
 	// （可见性靠事件，不靠人读日志；落点 fail-closed 由引擎侧保证）。发布时机=dispatch
