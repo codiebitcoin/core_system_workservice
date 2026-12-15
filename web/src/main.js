@@ -12,7 +12,6 @@ import '../styles/components.css';
 import '../styles/screens.css';
 import '../styles/chat.css';
 import '../styles/home.css';
-import '../styles/setup.css';
 import '../styles/theme-dsh.css';
 
 import { esc } from './core/format.js';
@@ -37,6 +36,11 @@ import { getTheme, resolveTheme, systemPrefersDark, applyTheme, setTheme, onThem
 import { BRAND } from './core/brand.js';
 import { versionInfo, normalizeVersionPayload, mergeVersion, versionDrift, versionLabel, fullVersionString } from './core/build-version.js';
 
+async function loadSetupScreen(screen) {
+  const [module] = await Promise.all([screen, import('./screens/setup-styles.js').then((styles) => styles.load())]);
+  return module;
+}
+
 /* #260 分块加载：screens/* 一律走动态 import()——esbuild splitting 为每个屏产独立
  * `chunk-<name>.<hash8>.js`，路由命中时才拉（首屏只下载入口壳 + 当前屏）。
  * 壳层仍同步依赖的只有：审批徽标计数（approvals-model.js，零 DOM 判定）与
@@ -45,8 +49,8 @@ import { versionInfo, normalizeVersionPayload, mergeVersion, versionDrift, versi
 const SCREEN_LOADERS = Object.freeze({
   home: () => import('./screens/home.js'),
   login: () => import('./screens/login.js'),
-  setup: () => import('./screens/setup.js'),
-  projectGuide: () => import('./screens/project-guide.js'),
+  setup: () => loadSetupScreen(import('./screens/setup.js')),
+  projectGuide: () => loadSetupScreen(import('./screens/project-guide.js')),
   welcome: () => import('./screens/welcome.js'),
   events: () => import('./screens/events.js'),
   workloadHistory: () => import('./screens/workload-history.js'),

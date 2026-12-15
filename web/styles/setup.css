@@ -226,16 +226,6 @@
 }
 .project-guide form { gap: 12px; }
 .project-guide form > .btn { justify-self: start; }
-.project-guide label .input {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 8px 10px;
-  border: 1px solid var(--line, #7778);
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-}
 .project-guide-plugin {
   display: flex;
   align-items: start;

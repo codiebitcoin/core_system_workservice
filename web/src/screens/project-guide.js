@@ -22,19 +22,19 @@ const steps = new Map([
   ['done', '项目和系统已导入。'],
 ]);
 
-const input = (name, title, props = '') => `<label>${title}<input class="input" name="${name}" ${props}></label>`;
-const textarea = (name, title, value = '', props = '') => `<label>${title}<textarea class="input" name="${name}" ${props}>${esc(value)}</textarea></label>`;
+const input = (name, title, props = '') => `<label>${title}<input class="form-control" name="${name}" ${props}></label>`;
+const textarea = (name, title, value = '', props = '') => `<label>${title}<textarea class="form-control" name="${name}" ${props}>${esc(value)}</textarea></label>`;
 const form = (action, content, label) => `<form data-guide-action="${action}">${content}<button class="btn btn-primary" type="submit">${label}</button></form>`;
 const linkObject = (ref) => '#/doc/' + ref.split('/').map(encodeURIComponent).join('/');
 const pluginRows = (plugins, selectable) => (plugins || []).filter((p) => selectable || p.selected).map((p) =>
-  `<div class="project-guide-plugin">${selectable ? `<input type="checkbox" name="plugin" value="${esc(p.name)}" ${p.recommended ? 'checked' : ''} aria-label="${esc(p.name)}">` : ''}
+  `<div class="project-guide-plugin">${selectable ? `<input class="form-check-input" type="checkbox" name="plugin" value="${esc(p.name)}" ${p.recommended ? 'checked' : ''} aria-label="${esc(p.name)}">` : ''}
     <div><strong>${esc(p.name)}</strong> ${p.status ? `<span>${esc(({installed:'已安装',failed:'失败'})[p.status] || p.status)}</span>` : ''}
     <p>${esc(p.error || p.description || p.package)}</p></div></div>`).join('');
 
 function controls(s) {
   switch (s.stage) {
     case 'channel':
-      return form('configure', `<label>模型渠道<select class="input" name="channel">${Object.entries(channels).map(([id, v]) => `<option value="${id}">${v[0]}</option>`).join('')}</select></label>` +
+      return form('configure', `<label>模型渠道<select class="form-select" name="channel">${Object.entries(channels).map(([id, v]) => `<option value="${id}">${v[0]}</option>`).join('')}</select></label>` +
         `<div data-guide-endpoint hidden>${input('baseUrl', 'HTTPS API 地址', 'type="url"')}</div>` +
         input('model', '模型', `value="${channels.deepseek[1]}" required`) +
         input('apiKey', 'API Key', 'type="password" autocomplete="off" required'), '验证并保存');
@@ -79,9 +79,9 @@ export function render(el, ctx) {
     current = s;
     el.innerHTML = `<section class="screen project-guide" data-project-guide>
       <header class="screen-head"><h1>项目导入 · Chat</h1><a class="btn btn-chip" href="#/tasks">任务</a></header>
-      ${s.goal ? `<article class="project-guide-user"><strong>你</strong><p>/goal ${esc(s.goal)}</p></article>` : ''}
-      ${s.resources ? `<article class="project-guide-user"><strong>现有资源</strong><p>${esc(s.resources)}</p></article>` : ''}
-      <article class="project-guide-message"><strong>Fio</strong>
+      ${s.goal ? `<article class="card project-guide-user"><strong>你</strong><p>/goal ${esc(s.goal)}</p></article>` : ''}
+      ${s.resources ? `<article class="card project-guide-user"><strong>现有资源</strong><p>${esc(s.resources)}</p></article>` : ''}
+      <article class="card project-guide-message"><strong>Fio</strong>
       <p>${esc(steps.get(s.stage) || '')}</p>${s.plan ? `<p>${esc(s.plan)}</p>` : ''}
       ${s.run ? `<a href="#/wf/simple-shot/r/${encodeURIComponent(s.run)}">工作流 Run #${esc(s.run)}</a>` : ''}</article>
       <p data-guide-error role="alert" ${s.error ? '' : 'hidden'}>${esc(s.error || '')}</p>
