@@ -87,6 +87,7 @@ spec:
 kind: Workflow
 metadata: {name: report-timer, scope: global}
 spec:
+  designRef: DesignDoc/core/workflow-design/report-timer.md
   enabled: true
   triggers:
     timer: {enabled: true, interval: %s}
@@ -148,6 +149,7 @@ spec:
 	}
 	obj, err := repo.Get(context.Background(), "Workflow", "global", "report-timer")
 	if err != nil || !strings.Contains(string(obj.Content), "interval: 10m") ||
+		!strings.Contains(string(obj.Content), "designRef: "+design) ||
 		strings.Contains(string(obj.Content), "GhIssueEvent") || !sch.WorkflowInstalled("report-timer", false) {
 		t.Fatalf("stored definition or registration wrong: %+v %v", obj, err)
 	}

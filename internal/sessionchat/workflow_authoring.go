@@ -263,9 +263,8 @@ func (d *WorkflowDraft) normalize(scope string) error {
 	if !workflowName.MatchString(d.Name) || !workflowScope.MatchString(d.Scope) {
 		return fmt.Errorf("Workflow 名称或作用域无效")
 	}
-	if decl, ok := doc.Spec["designRef"].(string); ok && decl != "" && decl != d.DesignRef {
-		return fmt.Errorf("请在会话中明确提供需要引用的设计文档路径")
-	}
+	// Bind the saved definition to the source the host read and verified.
+	delete(doc.Spec, "designRef")
 	if d.DesignRef != "" {
 		doc.Spec["designRef"] = d.DesignRef
 	}
