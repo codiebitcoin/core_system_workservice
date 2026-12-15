@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { yamlTextView, dumpYaml } from '../src/render/md.js'
-import { contentPanel } from '../src/screens/objects.js'
+import { contentPanel, documentRefRenderer } from '../src/screens/objects.js'
 import { defaultEditorView } from '../src/screens/editor.js'
 
 test('yamlTextView：只读 textarea 全文，esc 注入，行数有界', () => {
@@ -42,4 +42,14 @@ test('defaultEditorView：YAML/结构化对象默认 raw 原文优先（覆盖 1
   assert.equal(defaultEditorView('DocumentDiff', 'docdiff-task-bugdoc-502-mock-probe-20261128-run96'), 'raw', 'DocumentDiff 首屏=YAML 原文')
   assert.equal(defaultEditorView('Rule', 'r-x.md'), 'render', 'md 保持渲染默认')
   assert.equal(defaultEditorView('Proposal', 'p-1'), 'render', 'md 保持渲染默认')
+})
+
+test('runtime document links resolve named and imported objects in the current scope', () => {
+  const resolve = documentRefRenderer({ name: 'resource-catalog', scope: 'company/dev' })
+  assert.equal(resolve('doc:dependency-guide', 'link'), '#/obj/Doc/company%2Fdev/dependency-guide')
+  assert.equal(resolve('doc:import-02e3204f317931de7958ef8b', 'link'), '#/obj/Doc/company%2Fdev/import-02e3204f317931de7958ef8b')
+  assert.equal(resolve('provider:Provider/company/dev/primary.cluster', 'link'), '#/obj/Provider/company%2Fdev/primary.cluster')
+  assert.equal(resolve('provider:Provider/company/prod/primary.cluster', 'link'), 'provider:Provider/company/prod/primary.cluster')
+  assert.equal(resolve('doc:../dependency-guide', 'link'), 'doc:../dependency-guide')
+  assert.equal(resolve('doc:dependency-guide', 'image'), '')
 })
