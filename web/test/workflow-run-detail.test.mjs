@@ -142,3 +142,19 @@ test('a completion event links to its recorded run and the actual workflow', () 
   assert.match(body, /data-go="wf\/fixture\/r\/772"/);
   assert.doesNotMatch(body, /data-go="obj\/Workflow\/global\/fixture"/);
 });
+
+
+test('子任务派发和失败记录使用可读文案', () => {
+  const dispatch = {
+    run: 797, status: 'failed', phase: 'Failed',
+    nodes: [{ name: 'dev-flow', phase: 'Executing', unit: 'workflow' }],
+    history: [
+      { from: 'Executing', to: 'Executing', on: 'fanout-spawn', note: 'nested:main-codex-development' },
+      { from: 'Executing', to: 'Failed', on: 'fanout-failed', note: '子 run 798 失败' },
+    ],
+  };
+  const html = workflowNodesHtml(dispatch, { events: [], artifacts: [] }, {}, new Map(), { events: () => [] }, '', '');
+  assert.match(html, /派发子任务/);
+  assert.match(html, /子任务 #798 执行失败/);
+  assert.doesNotMatch(html, /fanout-(?:spawn|failed)|nested:main-codex-development/);
+});

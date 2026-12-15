@@ -264,15 +264,24 @@ function eventPanel(event, key) {
 const stepLabels = {
   'fanout-spawn': '派发子任务',
   'fanout-complete': '子任务已结束',
-  'fanout-zero': '没有可派发的子任务',
+  'fanout-failed': '子任务执行失败',
+  'fanout-budget': '达到子任务派发上限',
   'manual-replay': '重新触发',
 };
 
 function stepList(rows) {
-  return '<ol class="run-step-records">' + rows.map((row) =>
-    '<li><code>' + esc(stepLabels[row.on] ? tr(stepLabels[row.on]) : row.on || row.to) + '</code>' + (row.at ? ' <time datetime="' + esc(row.at) +
+  return '<ol class="run-step-records">' + rows.map((row) => {
+    const noTasks = row.on === 'fanout-complete' && row.note === 'zero-items';
+    const label = noTasks ? '没有可派发的子任务' : stepLabels[row.on];
+    let note = row.note;
+    if (noTasks) note = '';
+    else if (row.on === 'manual-resume') note = dispatchNoteOf(note);
+    else if (row.on === 'fanout-failed') note = note?.replace(/子 run (\d+) 失败/, '子任务 #$1 执行失败');
+    else if (row.on === 'fanout-spawn') note = note?.replace(/^nested:/, '');
+    return '<li><span>' + esc(label ? tr(label) : row.on || row.to) + '</span>' + (row.at ? ' <time datetime="' + esc(row.at) +
       '">' + esc(String(row.at).slice(11, 19)) + '</time>' : '') +
-    (row.note ? info(trunc(row.on === 'manual-resume' ? dispatchNoteOf(row.note) : row.note, 320)) : '') + '</li>').join('') + '</ol>';
+      (note ? info(trunc(note, 320)) : '') + '</li>';
+  }).join('') + '</ol>';
 }
 
 function hasReached(node, history, current, artifacts, rawSessions) {

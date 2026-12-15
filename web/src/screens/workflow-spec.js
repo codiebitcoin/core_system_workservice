@@ -473,7 +473,7 @@ export function wfGraphHtml(phases, transitions, opts = {}) {
     const labelWord = kind === 'loop' ? '↻ ' + e.on + ' ×' + maxLoops
       : kind === 'judge' ? '⚖ ' + e.on
       : kind === 'fanout' ? tr('并行派发')
-      : kind === 'join' ? '≪ ' + e.on
+      : kind === 'join' ? tr('等待子任务完成')
       : e.on;
     const lx = kind === 'loop' ? (a.x - 6 + b.x - 6) / 2
       : kind === 'join' ? x2 - CH - 12 - slot * 12

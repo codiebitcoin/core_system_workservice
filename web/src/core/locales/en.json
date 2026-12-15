@@ -860,6 +860,8 @@
   "重新派发子任务": "Redispatch subtasks",
   "派发子任务": "Dispatch subtasks",
   "子任务已结束": "Subtasks finished",
+  "子任务执行失败": "Subtask failed",
+  "达到子任务派发上限": "Subtask dispatch limit reached",
   "没有可派发的子任务": "No subtasks to dispatch",
   "上次未能创建子任务，已请求重新派发": "Subtask creation failed. Dispatch requested again.",
   "所有子任务均已结束，继续执行": "All subtasks finished. Execution resumed.",
