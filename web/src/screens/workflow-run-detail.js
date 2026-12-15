@@ -2,6 +2,7 @@ import { esc, trunc } from '../core/format.js';
 import { chip, chipGo, docRoute } from '../render/chips.js';
 import { loadYaml } from '../render/md.js';
 import { t as tr } from '../core/i18n.js';
+import { incidentEvidenceOf } from './incident-evidence.js';
 import { isApprovalGate, runStatusWord } from './run-identity.js';
 import { wfNodeVerdictsHtml } from './workflow-node-verdicts.js';
 import { wfRunSpecNodes } from './workflow-parts.js';
@@ -67,7 +68,7 @@ function operationEvidence(run, trace) {
   const results = artifacts.map(resultOf).filter(Boolean);
   const verification = results.findLast((r) => typeof r.verified === 'boolean');
   const agent = results.findLast((r) => r.sessionId || typeof r.summary === 'string');
-  if (verification?.rolloutConfirmed === true) {
+  if (verification?.rolloutConfirmed === true && Array.isArray(patch) && patch.length > 0) {
     return { action: tr('已应用事件关联补丁并验证滚动更新'), plan, verification };
   }
   if (plan && Array.isArray(patch) && !patch.length && agent) {
@@ -85,6 +86,7 @@ function operationEvidence(run, trace) {
 export function runSummaryOf(run, trace, children) {
   const event = (trace?.events || []).find((e) => e.eventId === (trace?.trigger?.eventId || run.eventId));
   const payload = readJSON(event?.note);
+  const incident = incidentEvidenceOf(event, payload);
   const reason = payload?.group?.fields?.reason || payload?.reason || payload?.message ||
     (typeof event?.note === 'string' && !payload ? event.note : '');
   const problem = reason ? (incidentLabels[reason] || String(reason)) : (event?.type || run.type || '');
@@ -111,7 +113,7 @@ export function runSummaryOf(run, trace, children) {
   const action = evidence.action || (run.subRuns?.length
     ? tr('已派发子流程，等待执行回执')
     : run.history?.length ? tr('已记录节点运行轨迹') : tr('尚未进入执行节点'));
-  return { event, problem, action, verdict, origin };
+  return { event, incident, problem, action, verdict, origin };
 }
 
 export function runSummaryHtml(run, trace, children) {
@@ -123,8 +125,11 @@ export function runSummaryHtml(run, trace, children) {
     ? chipGo(tr('触发事件'), 'event/' + encodeURIComponent(triggerId), 'mute')
     : '';
   const involved = trace?.trigger?.involved || run.involved;
+  const excerpt = s.incident?.message ? '<div class="run-incident-message" data-incident-evidence>' +
+    esc(s.incident.message) + '</div>' : '';
   const rows = [
-    [tr('问题'), s.problem || tr('触发记录未附问题摘要'), (involved ? '<div class="small faint">' + esc(involved) + '</div>' : '') + trigger],
+    [tr('问题'), s.problem || tr('触发记录未附问题摘要'), excerpt +
+      (involved ? '<div class="small faint">' + esc(involved) + '</div>' : '') + trigger],
     [tr('执行'), trunc(s.action, 260), s.origin ? runLink(s.origin.run, s.origin.workflow, tr('查看执行子流程')) : ''],
     [tr('结果'), s.verdict, ''],
   ];
@@ -159,7 +164,8 @@ function sourceFromRef(ref) {
 
 function sourcePanel(source, key, label) {
   if (!source?.name) return '';
-  return details(label || tr('Raw script / 命令'),
+  const title = label || tr('Raw script / 命令');
+  return details(title + (source.revision ? '' : ' · ' + tr('当前声明')),
     '<div class="run-source" data-run-source="' + esc(JSON.stringify(source)) + '">' +
       info(source.revision ? tr('已归档执行声明的版本，展开读取正文') : tr('该次执行未归档版本，展开查看当前声明')) +
     '</div>', key, 'run-output');

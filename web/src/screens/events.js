@@ -11,6 +11,7 @@ import { diffLines, renderDiff } from '../render/diff.js';
 import { wfAnchorOfRoute } from './workflows.js';
 import { t as tr } from '../core/i18n.js';
 import { copyLinkBtn } from '../core/trace.js';
+import { incidentEvidenceOf } from './incident-evidence.js';
 
 /* ---------- #164 过滤/排序态：URL 查询串唯一权威 ---------- */
 
@@ -691,7 +692,14 @@ const SHORT_FIELDS = ['type', 'level', 'ts', 'at', 'time', 'involved', 'dedupKey
 /** 事件详情正文（纯函数，node 可直测）：长文先行渲染卡 → 标识符 kv → involved → 触发了 → 原始 JSON 折叠。 */
 export function detailBodyHtml(e, runs, approvalRoute) {
   const ev = e && typeof e === 'object' ? e : {};
-  const cards = LONG_FIELDS.filter((k) => ev[k] != null && String(ev[k]).trim() !== '').map((k) =>
+  const incident = incidentEvidenceOf(ev);
+  const evidence = incident ? '<div class="card ev-md" data-incident-evidence><div class="card-h"><span class="h-title">' +
+    esc(tr('触发证据')) + '</span></div><div class="card-b">' +
+    (incident.message ? '<pre class="mono run-raw-text">' + esc(incident.message) + '</pre>' :
+      '<p class="small faint">' + esc(tr('该事件只留存了故障分类')) + '</p>') +
+    (incident.context ? '<div class="small faint">' + esc(incident.context) + '</div>' : '') +
+    '</div></div>' : '';
+  const cards = LONG_FIELDS.filter((k) => (!incident || k !== 'note') && ev[k] != null && String(ev[k]).trim() !== '').map((k) =>
     '<div class="card ev-md" data-md-render="1"><div class="card-h"><span class="h-title">' +
     esc(tr(k === 'summary' ? '摘要' : k === 'note' ? '事件说明' : '消息')) + '</span></div>' +
     '<div class="card-b">' + renderMarkdown(clean(ev[k])) + '</div></div>'
@@ -701,7 +709,7 @@ export function detailBodyHtml(e, runs, approvalRoute) {
     return [k, k === 'ts' || k === 'at' || k === 'time' ? timeHtml(ev[k]) : esc(trunc(v, 200))];
   });
   return '<div class="ev-head">' + esc(String(ev.type || tr('未命名事件'))) + ' ' + levelChip(ev) + ' ' + linksHtml(ev, approvalRoute) + '</div>' +
-    cards +
+    evidence + cards +
     (ev.type === 'DocApplied' ? '<div data-ev-doc-change></div>' : '') +
     (rows.length ? kv(rows) : '') +
     (ev.involved ? '<div class="ev-involved">' + involvedHtml(ev) + '</div>' : '') +

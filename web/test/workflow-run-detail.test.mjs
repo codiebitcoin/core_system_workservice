@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { executionSourceText, runSummaryOf, workflowNodesHtml } from '../src/screens/workflow-run-detail.js';
+import { executionSourceText, runSummaryHtml, runSummaryOf, workflowNodesHtml } from '../src/screens/workflow-run-detail.js';
+import { detailBodyHtml } from '../src/screens/events.js';
 
 const artifact = (node, name, role, summary, kind = 'NodeResult') =>
   ({ node, name, role, kind, summary: JSON.stringify(summary) });
@@ -64,4 +65,17 @@ test('node view groups a plan doc, event, script revision and exact session at t
 test('source includes the declared raw body or CLI command', () => {
   assert.equal(executionSourceText('spec:\n  implementation:\n    script:\n      body: |\n        printf hello\n'), 'printf hello\n');
   assert.equal(executionSourceText('spec:\n  implementation:\n    cli:\n      command: tool\n      args: ["a b"]\n'), '"tool" "a b"');
+});
+
+test('monitor excerpt is readable in both views and escaped as text', () => {
+  const event = {
+    eventId: 'evt-fixture', source: 'connector', type: 'DevOpsIncidentRequested', dedupKey: 'inner-devops:fixture',
+    note: JSON.stringify({ group: { fields: { reason: 'application-error' },
+      evidence: { source: 'pod-log', message: 'fixture queue refused <request>' } } }),
+  };
+  const summary = runSummaryHtml({ ...run, eventId: event.eventId }, { events: [event], artifacts }, new Map());
+  assert.match(summary, /应用报错/);
+  assert.match(summary, /fixture queue refused &lt;request&gt;/);
+  const detail = detailBodyHtml(event, []);
+  assert.match(detail, /data-incident-evidence[\s\S]*fixture queue refused &lt;request&gt;/);
 });

@@ -219,6 +219,29 @@ func sampleInnerDevOps(ctx context.Context, pub *eventpub.Publisher, state inner
 	return sampleErr
 }
 
+// The console can read the incident excerpt from its archive. Execution only
+// consumes the case metadata, including on paths that call external connectors.
+func innerDevOpsExecutionNote(event opslog.EventLog) string {
+	if event.Source != eventpub.SourceConnector || !strings.HasPrefix(event.DedupKey, "inner-devops:") {
+		return event.Note
+	}
+	var note map[string]json.RawMessage
+	if json.Unmarshal([]byte(event.Note), &note) != nil {
+		return ""
+	}
+	var group map[string]json.RawMessage
+	if json.Unmarshal(note["group"], &group) != nil {
+		return ""
+	}
+	if _, ok := group["evidence"]; !ok {
+		return event.Note
+	}
+	delete(group, "evidence")
+	note["group"], _ = json.Marshal(group)
+	encoded, _ := json.Marshal(note)
+	return string(encoded)
+}
+
 func judgeInnerDevOps(_ context.Context, _ string, input json.RawMessage) (json.RawMessage, error) {
 	var args struct {
 		Trigger struct {

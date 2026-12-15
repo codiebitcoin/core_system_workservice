@@ -113,7 +113,7 @@ func (b *nodeExecuteBridge) RunNode(run workflow.RunRecord, node workflow.NodeVi
 				b.done(run, "nodeExecute 触发事件不可读", false, "")
 				return
 			}
-			params[field] = map[string]any{"id": e.EventID, "type": e.Type, "source": e.Source, "involved": e.Involved, "dedupKey": e.DedupKey, "note": e.Note}
+			params[field] = map[string]any{"id": e.EventID, "type": e.Type, "source": e.Source, "involved": e.Involved, "dedupKey": e.DedupKey, "note": innerDevOpsExecutionNote(e)}
 		case "planItem":
 			params[field] = nodeExecutePlanItem(run, b.memo)
 		case "commits":
