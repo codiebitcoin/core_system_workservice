@@ -184,7 +184,7 @@ export async function loadPendingQuestions(faces, opts = {}) {
   const src = faces || (typeof window !== 'undefined' && window.__CC && window.__CC.chatFaces) || null;
   if (!src || typeof src.sessions !== 'function' || typeof src.transcript !== 'function') {
     Q.status = 'unavailable';
-    Q.reason = tr('宿主未提供会话询问投影（chatFaces 未接线）');
+    Q.reason = tr('当前部署还无法读取会话中的提问。');
     Q.rows = [];
     Q.at = Date.now();
     return { ok: false, rows: [], reason: Q.reason, scanned: 0 };
@@ -412,7 +412,7 @@ export function agentQuestionsPanelHtml(state, selectedKey) {
     return '<div class="ap-grid"><div class="ap-list">' + emptyBox(tr('正在读取 agent 会话询问…'), tr('只读宿主会话投影；读完才出数。')) + '</div><div class="ap-read">' + emptyBox(tr('询问等待值'), '') + '</div></div>';
   }
   if (state && (state.status === 'unavailable' || state.status === 'error')) {
-    return emptyBox(tr('询问等待暂不可读'), String((state && state.reason) || '') || tr('宿主未提供会话询问投影。'),
+    return emptyBox(tr('询问等待暂不可读'), String((state && state.reason) || '') || tr('当前部署还无法读取会话中的提问。'),
       '<button type="button" class="btn btn-secondary sm" data-aq-retry="1">' + esc(tr('重试')) + '</button> ' +
       chipGo(tr('打开会话'), 'chat/core-headless', 'acc', true));
   }

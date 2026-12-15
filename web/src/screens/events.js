@@ -143,10 +143,10 @@ function eventRow(e) {
     '<div class="mr-main"><div>' + esc(String(e && e.type || tr('未命名事件'))) + ' ' + levelChip(e) + '</div>' +
     '<div class="mr-sub mono">' + invHtml + '</div></div>' +
     '<span class="w-ev-time mono">' + esc(relAge(e && (e.ts || e.at || e.time)) || '—') + '</span>' +
-    '<button type="button" class="btn btn-ghost sm" data-event-detail="' + esc(String(id)) + '">' + esc(tr('详情')) + '</button>' +
+    '<div class="ev-row-actions"><button type="button" class="btn btn-ghost sm" data-event-detail="' + esc(String(id)) + '">' + esc(tr('详情')) + '</button>' +
     copyLinkBtn(eventRoute) +
     '<button class="btn btn-ghost sm" data-copy-id="' + esc(String(id)) + '"' +
-    (hasClipboard ? '' : ' disabled title="' + esc(tr('剪贴板不可用')) + '"') + '>' + esc(tr('复制 id')) + '</button>' +
+    (hasClipboard ? '' : ' disabled title="' + esc(tr('剪贴板不可用')) + '"') + '>' + esc(tr('复制 id')) + '</button></div>' +
     '</div>';
 }
 
@@ -283,14 +283,17 @@ export function eventTypeRailModel(rows, registered = [], activeType = '') {
 /** 左栏类型清单 HTML（纯函数）：首项「全部」+ 类型项（计数 chip）；on=当前选中。 */
 export function eventTypeRailHtml(model) {
   const m = model || { items: [], total: 0 };
-  const item = (t, label, count, on) =>
-    '<div class="ev-rail-item' + (on ? ' on' : '') + '" data-act="ev-type" data-type="' + esc(t) + '" role="button" tabindex="0">' +
-    '<span class="mr-main">' + esc(label) + '</span>' +
-    '<span class="ev-rail-count mono">' + count + '</span></div>';
-  return '<div class="ev-rail" data-ev-rail>' +
-    item('', tr('全部'), m.total || 0, !m.items.some((x) => x.on)) +
-    (m.items || []).map((x) => item(x.type, x.type, x.count, x.on)).join('') +
-    '</div>';
+  const item = (type, label, count, on) =>
+    '<button type="button" class="ev-rail-item' + (on ? ' on' : '') + '" data-act="ev-type" data-type="' +
+    esc(type) + '" aria-pressed="' + on + '"><span class="mr-main">' + esc(label) + '</span>' +
+    '<span class="ev-rail-count mono">' + count + '</span></button>';
+  const active = m.items.filter((x) => x.count > 0 || x.on);
+  const idle = m.items.filter((x) => !x.count && !x.on);
+  const rows = (items) => items.map((x) => item(x.type, x.type, x.count, x.on)).join('');
+  return '<div data-ev-rail><div class="ev-rail">' +
+    item('', tr('全部'), m.total || 0, !active.some((x) => x.on)) + rows(active) + '</div>' +
+    (idle.length ? '<details class="ev-more-types"><summary>' + esc(tr('其他事件类型')) + ' · ' + idle.length +
+      '</summary><div class="ev-rail">' + rows(idle) + '</div></details>' : '') + '</div>';
 }
 
 /* ---------- #209 事件管控：来源/级别 tab + 公用水位行 + 发事件表单（纯函数，node 直测） ---------- */
@@ -599,13 +602,12 @@ function listScreen(el, ctx) {
   const twoCol = '<div class="ev-layout">' +
     '<div class="ev-side">' + rail + '</div>' +
     '<div class="ev-main">' +
-    eventPublishFormHtml(registered.length ? registered : typeOptions) +
     (rows.length
       ? '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('事件')) + '</span></div>' +
         '<div class="card-b">' + eventRowsHtml(groups.slice(0, 300)) + (groups.length > 300
           ? '<div class="small faint" style="padding:8px 14px">' + esc(tr('…共 ')) + rows.length + esc(tr(' 行（')) + groups.length + esc(tr(' 组）')) + '</div>' : '') + '</div>'
-      : emptyBox(tr('暂无事件'), hasFilter ? tr('当前过滤零命中。') : tr('暂无事件。'))) +
-    '</div></div>';
+      : emptyBox(tr('暂无事件'), hasFilter ? tr('当前过滤零命中。') : '')) +
+    eventPublishFormHtml(registered.length ? registered : typeOptions) + '</div></div>';
 
   /* R-UX-11 §2 高优声明+最大版面：默认级别优先时 error/critical 组置顶（同计数内原序稳定），
    * 屏头下第一行=公用水位行（搜索/排序/作用域/过滤回执唯一位置）。 */

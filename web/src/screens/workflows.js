@@ -440,12 +440,8 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
   const shell = el.querySelector('[data-run-detail]');
   const current = () => shell.isConnected && hashOf() === stamp;
   const back = chipGo(tr('返回工作流'), 'wf/' + encodeURIComponent(name), 'mute');
-  const nav = '<button type="button" class="btn btn-chip run-mobile-nav" data-run-nav aria-expanded="false">' +
-    esc(tr('菜单')) + '</button><button type="button" class="run-nav-scrim" data-run-nav-close aria-label="' +
-    esc(tr('关闭菜单')) + '"></button>';
-
   function showUnavailable(error) {
-    shell.innerHTML = '<div class="run-detail-toolbar">' + nav + back + '</div>' +
+    shell.innerHTML = '<div class="run-detail-toolbar">' + back + '</div>' +
       emptyBox(tr('运行详情'), error) +
       '<button type="button" class="btn" data-run-refresh>' + esc(tr('重试')) + '</button>';
   }
@@ -475,7 +471,7 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
         '" data-nogo="1">' + esc(tr('删除这条运行记录')) + '</button></div></div>'
       : '';
     const control = manualControlCardHtml(run, tr);
-    shell.innerHTML = '<div class="run-detail-toolbar">' + nav + back +
+    shell.innerHTML = '<div class="run-detail-toolbar">' + back +
       runConfigButton(tr('Scheme 预览'), { kind: 'Workflow', scope: run.workflowScope || 'global', name: wf, tab: 'scheme' }) +
       runConfigButton(tr('Scheme 设计文档'), { kind: 'Workflow', scope: run.workflowScope || 'global', name: wf, tab: 'design' }) +
       (run.metrics || run.llmSnapshots?.length ? chipGo(tr('耗时与用量'), 'metrics/workflows?wf=' +
@@ -490,7 +486,6 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
         events: [...new Map([...(runTrace.events || []).map((e) => [e.eventId, e]), ...earlierEvents]).values()],
         eventNextUntil: nextEventPage ?? runTrace.eventNextUntil,
       }, wfDecl, children, ctx.store, control ? '<div data-run-control>' + control + '</div>' : '', approvalActions());
-    shell.querySelector('[data-run-nav]')?.setAttribute('aria-expanded', String(shell.hasAttribute('data-nav-open')));
     for (const node of shell.querySelectorAll('[data-run-node-toggle]')) {
       if (closedNodes.has(node.dataset.runNodeToggle)) node.open = false;
     }
@@ -606,13 +601,6 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
     }
   }
 
-  const toggleNav = (open) => {
-    shell.toggleAttribute('data-nav-open', open);
-    const trigger = shell.querySelector('[data-run-nav]');
-    trigger?.setAttribute('aria-expanded', String(open));
-    if (open) shell.closest('.app')?.querySelector('.sidebar .side-nav a, .sidebar .side-nav button')?.focus();
-    else trigger?.focus();
-  };
   shell.addEventListener('toggle', (e) => {
     if (e.target.open && e.target.matches('[data-run-section]')) void hydrateSection(e.target);
   }, true);
@@ -622,8 +610,6 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
       void openRunConfigPreview(ctx, config, run);
       return;
     }
-    if (e.target.closest('[data-run-nav]')) toggleNav(!shell.hasAttribute('data-nav-open'));
-    if (e.target.closest('[data-run-nav-close]')) toggleNav(false);
     if (e.target.closest('[data-run-refresh]')) void refreshFace();
     const more = e.target.closest('[data-run-more-events]');
     if (more) {
@@ -675,7 +661,6 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
   window.addEventListener('hashchange', () => controller.abort(), { once: true });
   document.addEventListener('keydown', (e) => {
     if (!current()) return;
-    if (e.key === 'Escape' && shell.hasAttribute('data-nav-open')) toggleNav(false);
     if (e.key === 'Escape' && shell.querySelector('[data-wf-run-menu][aria-expanded=true]')) {
       shell.querySelector('[data-wf-run-menu]').setAttribute('aria-expanded', 'false');
       shell.querySelector('[data-wf-run-menu-pop]').hidden = true;

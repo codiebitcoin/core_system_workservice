@@ -61,11 +61,11 @@
 /* scheme 三问注水容器（issue #67 ④）：display:contents 让 chips 继续参与 .home-tools flex 布局。 */
 .cc-app .home-samples { display: contents; }
 .cc-app .home-tool {
-  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px;
+  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; max-width: 100%; padding: 4px 14px;
   border: 1px solid rgba(77, 107, 254, .18); border-radius: var(--rad-pill);
   background: rgba(77, 107, 254, .07); color: var(--ds-accent-text);
   font-family: var(--sans); font-size: var(--fs-small); font-weight: 500;
-  cursor: pointer; white-space: nowrap; transition: background .12s, border-color .12s, color .12s;
+  cursor: pointer; white-space: nowrap; text-align: start; transition: background .12s, border-color .12s, color .12s;
 }
 .cc-app .home-tool:hover {
   border-color: var(--ds-accent-border); color: var(--accent); background: var(--accent-dim);
@@ -75,6 +75,7 @@
  * 「summary+首枚示例并排挤在 chips 行末」的固定宽排布，展开示例行整体另起一行，
  * 行宽=容器宽、随视口收纳；1280 视口 chips 行零横向溢出（R-UX-11 收纳让位）。 */
 .cc-app .home-more { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1 1 100%; min-width: 0; }
+.cc-app .home-more:not([open]) > button { display: none; }
 .cc-app .home-more > summary {
   list-style: none; display: inline-flex; align-items: center; height: 32px; padding: 0 12px;
   border: 1px dashed var(--border-2); border-radius: var(--rad-pill);
@@ -134,7 +135,7 @@
   .cc-app .home-hero { padding: 36px 16px 28px; }
   .cc-app .home-title { font-size: 24px; }
   .cc-app .home-box { margin-top: 22px; border-radius: 22px; padding: 14px 14px 12px; }
-  .cc-app .home-tool { padding: 0 10px; }
+  .cc-app .home-tool { padding-inline: 10px; white-space: normal; overflow-wrap: anywhere; }
 }
 
 /* ---------- #107 console 自有首页：入口卡 + 左下角版本行 ---------- */
@@ -204,4 +205,10 @@
   display: inline-flex; align-items: center; justify-content: center;
   background: var(--ds-accent-ring-soft, rgba(77, 107, 254, .10));
   color: var(--ds-accent, #4d6bfe); font-size: 16px;
+}
+
+.cc-app .home-setup-status:not([hidden]) {
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 4px 12px;
+  margin: 0 auto 12px; padding: 8px 12px; width: fit-content; max-width: 100%;
+  color: var(--text); background: var(--warn-dim); border-radius: var(--rad-sm);
 }

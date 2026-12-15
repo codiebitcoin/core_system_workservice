@@ -689,7 +689,13 @@
 }
 .cc-app .topbar-logout { font-size: 14px; line-height: 1; white-space: nowrap; flex-shrink: 0; }
 .cc-app .login-wrap { display: flex; justify-content: center; padding: 40px 16px; }
-.cc-app .login-card { width: min(460px, 100%); padding: 22px; }
+.cc-app .login-card { width: min(440px, 100%); min-width: 0; padding: clamp(16px, 5vw, 24px); }
+.cc-app .login-card [hidden] { display: none; }
+.cc-app .login-card label { display: block; margin-top: 10px; }
+.cc-app .login-card .inp { width: 100%; max-width: 100%; }
+@media (max-width: 600px) {
+  .cc-app .login-wrap { padding: 24px 4px; }
+}
 .cc-app .login-brand { display: flex; align-items: center; gap: 10px; }
 .cc-app .login-title { font-size: var(--fs-title); font-weight: 600; }
 .cc-app .login-sub { margin-top: 6px; }

@@ -10,6 +10,7 @@
 import { esc } from '../core/format.js';
 import { chip, emptyBox, kv, screenHead } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
+import { confirmModal } from './modal.js';
 import { devopsTabsHtml } from './devops-tabs.js';
 import {
   METRIC_ROUTE, WINDOWS, GROUP_BYS, WRITE_DISABLED_REASON,
@@ -62,7 +63,9 @@ export function metricHtml(metric, state, reason) {
   if (state === 'error') {
     return '<section class="card" data-mm-metric="error"><div class="card-h"><span class="h-title">' +
       esc(tr('指标查询')) + '</span></div><div class="card-b"><div class="usage-card err">' +
-      chip(tr('读取失败'), 'esc') + ' ' + esc(reason || '') + '</div></div></section>';
+      chip(tr('读取失败'), 'esc') + ' ' + esc(tr('指标服务暂不可用，请稍后重试。')) + '</div>' +
+      (reason ? '<details class="read-error-details"><summary>' + esc(tr('技术详情')) +
+        '</summary><p>' + esc(reason) + '</p></details>' : '') + '</div></section>';
   }
   if (!metric) {
     return '<section class="card" data-mm-metric="idle"><div class="card-h"><span class="h-title">' +
@@ -214,17 +217,26 @@ export function render(el, ctx) {
       }
     });
 
-    q('[data-mm-install]')?.addEventListener('click', async () => {
-      const ask = (typeof window !== 'undefined' && typeof window.confirm === 'function')
-        ? window.confirm(tr('将真执行 docker 拉镜像/起容器/健康探查/指标自检，失败会回滚。继续？')) : true;
-      if (!ask) return;
-      msg(tr('正在安装 magpie（步骤会在结果卡逐步出现）…'));
-      const r = await ctx.api.magpieInstall({ window: windowOf() });
-      if (!alive()) return;
-      const norm = normalizeInstall(r);
-      showInstall(body, norm);
-      msg(norm.state === 'ok' ? tr('安装完成') : (norm.state === 'write-disabled' ? tr(WRITE_DISABLED_REASON) : tr('安装失败：') + norm.reason));
-      if (norm.state === 'ok') await query();
+    q('[data-mm-install]')?.addEventListener('click', async (event) => {
+      const button = event.currentTarget;
+      const ask = await confirmModal({
+        title: tr('安装 Magpie'),
+        body: esc(tr('安装会拉取镜像、启动容器并检查健康和指标。检查失败时会回滚。')),
+        confirmText: tr('确认安装'),
+      });
+      if (!ask || !alive() || !button.isConnected) return;
+      button.disabled = true;
+      msg(tr('正在安装 Magpie…'));
+      try {
+        const r = await ctx.api.magpieInstall({ window: windowOf() });
+        if (!alive() || !button.isConnected) return;
+        const norm = normalizeInstall(r);
+        showInstall(body, norm);
+        msg(norm.state === 'ok' ? tr('安装完成') : (norm.state === 'write-disabled' ? tr(WRITE_DISABLED_REASON) : tr('安装失败：') + norm.reason));
+        if (norm.state === 'ok') await query();
+      } finally {
+        if (button.isConnected) button.disabled = false;
+      }
     });
 
     query();

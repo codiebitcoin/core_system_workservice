@@ -115,7 +115,7 @@ export function isApprovalGate(run) {
 export function runStatusWord(run) {
   const st = String((run && run.status) || '');
   if (st === 'suspended') return suspendWordOf(run);
-  if (st === 'converged' || st === 'done' || st === 'ok' || st === 'success') return tr('已收束');
+  if (st === 'converged' || st === 'done' || st === 'ok' || st === 'success') return tr('已完成');
   if (st === 'failed' || st === 'error') {
     return tr(run.history?.some((row) => row.on === 'ApprovalRejected') ? '已驳回' : '执行失败');
   }
