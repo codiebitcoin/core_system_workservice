@@ -1682,5 +1682,12 @@
   "暂无节点会话": "No step sessions",
   "正在读取用量…": "Loading usage…",
   "查看会话的模型用量、耗时与工作流产物": "View session model usage, duration and workflow artifacts",
-  "输入运行编号": "Enter the run number"
+  "输入运行编号": "Enter the run number",
+  "工作流指令": "Workflow instructions",
+  "工作流上下文": "Workflow context",
+  "工具输出": "Tool output",
+  "系统消息": "System message",
+  "会话来源": "Session source",
+  "相关资料": "Related materials",
+  "会话输出": "Session output"
 }

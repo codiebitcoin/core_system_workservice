@@ -15,14 +15,14 @@
 
 import { esc, trunc, relAge, safeHref } from '../core/format.js';
 import { chip, chipGo, emptyBox, kindBadge, docRoute, objRoute } from '../render/chips.js';
-import { renderMarkdown, loadYaml } from '../render/md.js';
+import { loadYaml } from '../render/md.js';
+import { parseSessionTurns, sessionLogTurnsHtml } from './session-transcript.js';
+import { bindSessionTranscript } from './session-transcript-interactions.js';
+export { parseSessionTurns, sessionLogTurnsHtml } from './session-transcript.js';
 import { t as tr } from '../core/i18n.js';
 import { htmlModal } from './modal.js';
 /* #359 装配上下文折叠与锚词形链接化原语（R-ENG-7 拆分——依赖单向：本模块 ← session-log-ctxpack）。 */
 import {
-  firstUserTurnOf,
-  ctxPackBannerHtml,
-  anchorRowHtml,
   objRouteFromInvolved,
   primeDesignDocIndex,
   designDocIndexReady,
@@ -147,162 +147,10 @@ export function parseSessionLog(yamlText, ref) {
     transcript: String(spec.transcript || ''),
     raw: String(spec.raw || ''),
     transcriptNote: String(spec.transcriptNote || '').trim(),
+    attachments: Array.isArray(spec.attachments) ? spec.attachments : [],
     hasStructuredRefs: !!rawRefs,
     runTitle,
     refs: { run: runNum, workflow, node, phase, involved, issue, commits, docs, title: runTitle },
-  };
-}
-
-/** 拆解单段 assistant 正文中的（思考）/⚙ 工具调用/回复文本。 */
-function parseAssistantBody(body) {
-  const lines = String(body || '').split('\n');
-  const reasoning = [];
-  const tools = [];
-  const text = [];
-  for (const ln of lines) {
-    const trimmed = ln.trim();
-    if (trimmed.startsWith('（思考）')) {
-      reasoning.push(trimmed.slice('（思考）'.length).trim());
-    } else if (trimmed.startsWith('⚙ ')) {
-      const rest = trimmed.slice(2).trim();
-      const sp = rest.indexOf(' ');
-      if (sp > 0) tools.push({ name: rest.slice(0, sp), args: rest.slice(sp + 1).trim() });
-      else tools.push({ name: rest || 'tool', args: '' });
-    } else {
-      text.push(ln);
-    }
-  }
-  return {
-    reasoning: reasoning.join('\n').trim(),
-    tools,
-    text: text.join('\n').trim(),
-  };
-}
-
-/** 按【user】/【assistant】标记拆出轮次（#312 extractDshSessionTranscript 同词形）。 */
-function parseBracketedTranscript(src) {
-  const text = String(src || '');
-  let sessionMeta = '';
-  const metaMatch = /^<!--\s*dsh session ([^->]+?)\s*-->\s*/.exec(text.trim());
-  const cleaned = metaMatch ? text.trim().slice(metaMatch[0].length) : text;
-  if (metaMatch) sessionMeta = metaMatch[1].trim();
-
-  const re = /(?:^|\n)【(user|assistant|system|tool)】\s*\n/g;
-  const hits = [];
-  let m;
-  while ((m = re.exec(cleaned)) !== null) {
-    hits.push({ role: m[1], start: m.index, bodyStart: m.index + m[0].length });
-  }
-  if (!hits.length) return { turns: [], sessionMeta };
-
-  const turns = [];
-  for (let i = 0; i < hits.length; i++) {
-    const end = i + 1 < hits.length ? hits[i + 1].start : cleaned.length;
-    const body = cleaned.slice(hits[i].bodyStart, end).trim();
-    if (!body) continue;
-    const role = hits[i].role;
-    if (role === 'assistant') {
-      const parts = parseAssistantBody(body);
-      turns.push({ role: 'assistant', text: parts.text, reasoning: parts.reasoning, tools: parts.tools });
-    } else {
-      turns.push({ role, text: body });
-    }
-  }
-  return { turns, sessionMeta };
-}
-
-/** 按行首 user:/assistant:/tool:/result: 拆出轮次（文本日志常见词形）。 */
-function parsePrefixedRaw(src) {
-  const lines = String(src || '').split('\n');
-  const turns = [];
-  let cur = null;
-  const push = () => {
-    if (cur && cur.lines.join('\n').trim()) {
-      const joined = cur.lines.join('\n').trim();
-      if (cur.role === 'assistant') {
-        const parts = parseAssistantBody(joined);
-        turns.push({ role: 'assistant', text: parts.text, reasoning: parts.reasoning, tools: parts.tools });
-      } else {
-        turns.push({ role: cur.role, text: joined });
-      }
-    }
-    cur = null;
-  };
-  const roleRe = /^(user|assistant|tool|result|system)\s*:\s*(.*)$/i;
-  let matchedRoles = 0;
-  for (const ln of lines) {
-    const m = roleRe.exec(ln);
-    if (m) {
-      matchedRoles++;
-      push();
-      const rawRole = m[1].toLowerCase();
-      const role = rawRole === 'result' ? 'tool' : rawRole;
-      cur = { role, lines: m[2] ? [m[2]] : [] };
-    } else if (cur) {
-      cur.lines.push(ln);
-    }
-  }
-  push();
-  return matchedRoles > 0 ? turns : [];
-}
-
-/** 从解析后的 SessionLog 模型抽取对话轮次，或显式未捕获态（纯函数，#333 ①）。 */
-export function parseSessionTurns(model) {
-  const m = model && typeof model === 'object' ? model : {};
-  const prompt = String(m.prompt || '').trim();
-  const transcript = String(m.transcript || '').trim();
-  const raw = String(m.raw || '').trim();
-
-  let turns = [];
-  let sessionMeta = '';
-
-  if (transcript) {
-    const br = parseBracketedTranscript(transcript);
-    sessionMeta = br.sessionMeta;
-    turns = br.turns.length ? br.turns : parsePrefixedRaw(transcript);
-    if (!turns.length) {
-      turns = [{ role: 'assistant', text: transcript, reasoning: '', tools: [] }];
-    }
-  } else if (raw) {
-    const br = parseBracketedTranscript(raw);
-    sessionMeta = br.sessionMeta;
-    if (br.turns.length) {
-      turns = br.turns;
-    } else {
-      const pref = parsePrefixedRaw(raw);
-      turns = pref.length ? pref : [{ role: 'output', label: tr('会话输出'), text: raw }];
-    }
-  }
-
-  // 首轮 prompt 若未在首条 user 轮中重复出现，前置为首轮指令卡（#359：装配上下文词形
-  // 命中=折叠为上下文包条，不再整包直出淹没对话；真实用户输入原样保留）。
-  if (prompt) {
-    const head = firstUserTurnOf(prompt);
-    if (head) {
-      const firstUser = turns.find((x) => x.role === 'user');
-      const dup = firstUser && (firstUser.text === prompt || firstUser.text.includes(prompt.slice(0, 80)));
-      if (!dup) turns = [head].concat(turns);
-    }
-  }
-
-  if (!turns.length) {
-    const sid = String(m.sessionId || '').trim();
-    const defaultReason = sid.startsWith('pid:')
-      ? tr('transcript 未捕获（原因：会话锚 ') + sid + tr(' 仅记录进程元数据，未捕获对话正文）')
-      : tr('transcript 未捕获（原因：未记录会话正文内容）');
-    return {
-      turns: [],
-      uncaptured: true,
-      uncapturedReason: m.transcriptNote || defaultReason,
-      sessionMeta,
-    };
-  }
-
-  return {
-    turns,
-    uncaptured: false,
-    uncapturedReason: '',
-    sessionMeta,
   };
 }
 
@@ -312,66 +160,6 @@ export function sessionLogStatusChipHtml(status) {
   if (s === 'failed' || s === 'error') return chip(tr('失败'), 'esc');
   if (s === 'running' || s === 'active') return chip(tr('运行中'), 'acc');
   return chip(tr('已结束'), 'mute');
-}
-
-/** 渲染格式化会话轮次区（或显式未捕获态，绝不渲染 YAML 首屏，#333 ①④）。 */
-export function sessionLogTurnsHtml(parsed, model) {
-  const p = parsed || { turns: [], uncaptured: true, uncapturedReason: '' };
-  const m = model || {};
-  if (p.uncaptured) {
-    return '<div class="sesslog-uncaptured" data-sesslog-uncaptured>' +
-      '<div class="sesslog-uncap-title">' + esc(tr('未捕获正文')) + '</div>' +
-      '<div class="sesslog-uncap-reason">' + esc(p.uncapturedReason || tr('transcript 未捕获')) + '</div>' +
-      (m.sessionId ? '<div class="small faint mono" style="margin-top:6px">' + esc(tr('会话锚：') + m.sessionId) + '</div>' : '') +
-      (m.sourcePath ? '<div class="small faint mono">' + esc(tr('来源路径：') + m.sourcePath) + '</div>' : '') +
-      '</div>';
-  }
-
-  const cards = p.turns.map((turn, idx) => {
-    const role = String(turn.role || 'assistant');
-    const roleLabel = turn.label || (role === 'user' ? tr('用户')
-      : role === 'assistant' ? tr('助手')
-      : role === 'tool' ? tr('工具')
-      : role === 'system' ? tr('系统') : tr('输出'));
-    const tone = role === 'user' ? 'acc' : role === 'assistant' ? 'ok' : 'mute';
-
-    let bodyHtml = '';
-    if (turn.reasoning) {
-      bodyHtml += '<details class="sesslog-thinking"><summary class="small faint">' + esc(tr('思考过程')) + '</summary>' +
-        '<div class="sesslog-thinking-body small">' + renderMarkdown(turn.reasoning) + '</div></details>';
-    }
-    if (turn.ctxPack) {
-      // #359：装配上下文块折叠为「上下文包」条（锚词形可点），不再整包直出淹没对话。
-      bodyHtml += ctxPackBannerHtml(turn);
-    } else if (turn.text) {
-      bodyHtml += role === 'output' || role === 'tool'
-        ? '<pre class="sesslog-pre mono small">' + esc(turn.text) + '</pre>'
-        : '<div class="sesslog-md">' + renderMarkdown(turn.text) + '</div>';
-    }
-    if (Array.isArray(turn.tools) && turn.tools.length) {
-      bodyHtml += '<details class="sesslog-tools"><summary class="small faint">' +
-        esc(tr('工具调用（') + turn.tools.length + tr('）')) + '</summary>' +
-        '<div class="sesslog-tool-list">' + turn.tools.map((tl) =>
-          '<div class="sesslog-tool-row mono small"><span class="chip mute tiny">⚙ ' + esc(tl.name) + '</span>' +
-          (tl.args ? ' <span class="faint">' + esc(trunc(tl.args, 320)) + '</span>' : '') + '</div>'
-        ).join('') + '</div></details>';
-    }
-
-    return '<article class="sesslog-turn sesslog-role-' + esc(role) + '" data-sesslog-turn="' + idx + '" data-role="' + esc(role) + '">' +
-      '<header class="sesslog-turn-h"><span class="chip ' + tone + ' tiny">' + esc(roleLabel) + '</span>' +
-      '<span class="small faint mono">#' + (idx + 1) + '</span></header>' +
-      '<div class="sesslog-turn-b">' + (bodyHtml || '<div class="small faint">（空）</div>') + '</div>' +
-      '</article>';
-  }).join('');
-
-  // 若仅有首轮 prompt 但回复未捕获，给出显式提示（对齐 #331/#312）。
-  const partialNote = (!String(m.transcript || '').trim() && !String(m.raw || '').trim() && m.transcriptNote)
-    ? '<div class="sesslog-partial-note small" data-sesslog-partial-note>' + esc(m.transcriptNote) + '</div>'
-    : '';
-
-  return '<div class="sesslog-turns" data-sesslog-turns>' +
-    (p.sessionMeta ? '<div class="small faint mono" style="margin-bottom:8px">' + esc(p.sessionMeta) + '</div>' : '') +
-    cards + partialNote + '</div>';
 }
 
 /** 渲染结构化 ref 关联区（点击跳 run/workflow/issue/commit/doc，#333 ⑥）。
@@ -439,12 +227,14 @@ export function sessionLogRefsHtml(model) {
     : '<div class="small faint">' + esc(tr('暂无关联 commit')) + '</div>';
 
   const docsHtml = docs.length
-    ? '<div class="sesslog-ref-chips">' + docs.map((d) => {
+    ? '<div class="sesslog-docs">' + docs.map((d) => {
       const label = d.kind + '/' + d.name;
       const route = docRoute(d.kind, d.scope || 'global', d.name);
       // #359：截断只影响显示词形——title 恒出全名，点击路由带全名直达。
-      return chipGo(trunc(label, 34), route, 'acc', true, label);
-    }).join(' ') + '</div>'
+      return '<div class="sesslog-doc">' + chipGo(trunc(label, 34), route, 'acc', true, label) +
+        '<button type="button" class="btn btn-ghost sm" data-session-doc="' + esc(JSON.stringify(d)) +
+        '" aria-label="' + esc(tr('预览') + ' ' + label) + '">' + esc(tr('预览')) + '</button></div>';
+    }).join('') + '</div>'
     : '<div class="small faint">' + esc(tr('暂无关联文档')) + '</div>';
 
   const legacyNote = m.hasStructuredRefs
@@ -452,7 +242,7 @@ export function sessionLogRefsHtml(model) {
     : '<div class="small faint" style="margin-top:8px">' + esc(tr('旧版落稿未写入 spec.refs——当前仅展示结构化元数据字段。')) + '</div>';
 
   return '<section class="card sesslog-refs-card" data-sesslog-refs>' +
-    '<div class="card-h"><span class="h-title">' + esc(tr('关联锚（Refs）')) + '</span></div>' +
+    '<div class="card-h"><span class="h-title">' + esc(tr('相关资料')) + '</span></div>' +
     '<div class="card-b">' +
     '<div class="sesslog-ref-sec"><div class="panel-h">' + esc(tr('运行与节点')) + '</div>' +
     (runItems.length ? '<div class="sesslog-ref-chips">' + runItems.join(' ') + '</div>' : '<div class="small faint">—</div>') + '</div>' +
@@ -616,6 +406,7 @@ export async function renderSessionLogScreen(el, ctx, ref) {
       notice: noticeText || '',
       runTitle,
     });
+    bindSessionTranscript(el, ctx);
     el.querySelector('[data-sesslog-unlock]')?.addEventListener('click', () => {
       openUnlockAuditModal(keyStr, () => paint(rawYaml, rv, tr('已显式解锁只读态（审计原因已登记）；AI 修改仍禁用。')));
     });

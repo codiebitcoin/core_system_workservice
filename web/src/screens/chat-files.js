@@ -180,7 +180,7 @@ export function lockAttachmentComposer(el, locked, submission) {
   }
 }
 
-const attachmentPath = value => /^\/v1\/chat\/sessions\/[a-zA-Z0-9-]+\/attachments\/[A-Z2-7]+$/.test(value || '');
+export const attachmentPath = value => /^\/v1\/chat\/sessions\/[a-zA-Z0-9-]+\/attachments\/[A-Z2-7]+$/.test(value || '');
 
 export function messageFilesHtml(files) {
   if (!Array.isArray(files) || files.length === 0) return '';

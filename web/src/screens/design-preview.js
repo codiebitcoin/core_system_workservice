@@ -35,8 +35,8 @@ async function copyCode(source) {
   }
 }
 
-export function bindDesignPreview(host) {
-  host.querySelectorAll('.run-config-document .md-code-block').forEach((block) => {
+export function bindDesignPreview(host, selector = '.run-config-document .md-code-block') {
+  host.querySelectorAll(selector).forEach((block) => {
     const wrap = block.querySelector('.md-code-wrap');
     const copy = block.querySelector('.md-code-copy');
     const source = block.querySelector('pre code');

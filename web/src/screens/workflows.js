@@ -14,7 +14,10 @@ import { w6RunRoute } from './router.js';
 import { runStatusWord, isApprovalGate } from './run-identity.js';
 import { manualControlCardHtml, planItemFromForm, planItemPreviewWords, planItemPreviewHtml, nodeParamsPreviewWords } from './run-control.js'; // #278 人工介入控制卡（#326 重构）
 import { autoReleaseOf } from './run-status.js';
-import { extractSessionLogRaw, runDurationOf } from './run-trace.js';
+import { runDurationOf } from './run-trace.js';
+import { parseSessionLog } from './session-log-view.js';
+import { parseSessionTurns, sessionLogTurnsHtml } from './session-transcript.js';
+import { bindSessionTranscript } from './session-transcript-interactions.js';
 import { llmPanelHtml, bindLLMPanel } from './llmpanel.js';
 import { wfServiceSpawnAnchor } from './workflow-drawer.js';
 import { executionSourceText, runSummaryHtml, workflowNodesHtml } from './workflow-run-detail.js';
@@ -525,10 +528,18 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
           const response = await faces.transcript(sid, 60);
           if (!live.isConnected || !current()) return;
           if (response?.data?.events?.length) {
-            const pre = document.createElement('pre');
-            pre.className = 'mono run-raw-text';
-            pre.textContent = response.data.events.map((e) => e.text || e.message || e.involved || e.type).join('\n');
-            live.replaceChildren(pre);
+            const { renderHeadlessTranscript } = await import('./headless_chat.js');
+            if (!live.isConnected || !current()) return;
+            const events = response.data.events;
+            const { html } = renderHeadlessTranscript(events);
+            if (html) {
+              live.innerHTML = '<div class="sesslog-turns">' + html + '</div>';
+              bindSessionTranscript(live, ctx);
+            } else {
+              const raw = events.map((e) => e.text || e.message || e.involved || e.type).join('\n');
+              const model = { raw };
+              live.innerHTML = sessionLogTurnsHtml(parseSessionTurns(model), model);
+            }
           }
         } else if (spawn.logPath) {
           live.textContent = tr('宿主日志') + ' · ' + spawn.logPath;
@@ -547,7 +558,7 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
           : await ctx.api.object(source ? 'NodeExecuteOps' : target.kind, target.scope, target.name);
         if (!response?.ok) return null;
         const content = response.data?.content || '';
-        return source ? executionSourceText(content) : sessionLogTranscriptOf(content) || extractSessionLogRaw(content);
+        return source ? executionSourceText(content) : parseSessionLog(content, target);
       })().catch(() => null));
     }
     own.dataset.loaded = 'pending';
@@ -561,6 +572,11 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
       return;
     }
     own.dataset.loaded = 'true';
+    if (!source) {
+      own.innerHTML = sessionLogTurnsHtml(parseSessionTurns(body), body);
+      bindSessionTranscript(own, ctx);
+      return;
+    }
     const pre = document.createElement('pre');
     pre.className = 'mono run-raw-text';
     pre.textContent = body || tr('暂无已归档的正文');
