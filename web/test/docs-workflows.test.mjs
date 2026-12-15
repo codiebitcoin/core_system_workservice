@@ -104,9 +104,9 @@ test('docsViewTabsHtml：文档默认面 + 工作流两面可切（data-docs-vie
   const def = docsViewTabsHtml('docs');
   assert.ok(def.includes('data-docs-view="docs"') && def.includes('data-docs-view="workflows"'));
   assert.ok(/data-docs-view="docs"[^>]*>/.test(def));
-  assert.ok(!/class="fchip on" data-docs-view="workflows"/.test(def), '默认面工作流 tab 不得标 on');
+  assert.ok(!/data-docs-view="workflows" aria-pressed="true"/.test(def), '默认面工作流 tab 不得标 on');
   const wf = docsViewTabsHtml('workflows');
-  assert.ok(/class="fchip on" data-docs-view="workflows"/.test(wf), '工作流面工作流 tab 必须标 on');
+  assert.ok(/data-docs-view="workflows" aria-pressed="true"/.test(wf), '工作流面工作流 tab 必须标 on');
   assert.ok(def.includes('data-docs-view-row'), 'tab 行缺容器锚');
 });
 

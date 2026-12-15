@@ -54,7 +54,7 @@ test('#470 清单分组：缺省=设计平铺+运行期折叠组；搜索=全量
   const ctx = { store: { cachedDoc: () => null, runs: () => [] } };
   const html = docsListHtml(rows, { ctx, deps: { cats }, draftSet: new Set(), objs: rows });
   assert.match(html, /data-docs-runtime-group/, '运行期产物独立折叠组在册');
-  assert.match(html, /运行期产物（2 篇/, '折叠组带计数');
+  assert.match(html, /运行记录<span>2</, '折叠组带计数');
   assert.ok(!/diff-1/.test(html.split('data-docs-runtime-group')[0]), '缺省视图设计区零 DocumentDiff 混入');
   const filtering = docsListHtml(rows, { ctx, deps: { cats }, draftSet: new Set(), objs: rows, f: null });
   // 搜索态走 docsScreen 内 docFilter 判定——源码锚覆盖
@@ -64,7 +64,7 @@ test('#470 清单分组：缺省=设计平铺+运行期折叠组；搜索=全量
 
 test('#470 左栏「全部类型」带池总数（相加=总数）', () => {
   const html = kindListHtml(['Goal', 'DocumentDiff'], { Goal: 3, DocumentDiff: 5 }, '');
-  const m = html.match(/全部类型[\s\S]*?(\d+) 篇/);
+  const m = html.match(/全部类型<\/span><span class="docs-kind-count">(\d+)</);
   assert.ok(m, '全部行带计数');
   assert.equal(m[1], '8', '全部=3+5');
 });

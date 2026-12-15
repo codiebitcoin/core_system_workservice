@@ -442,6 +442,7 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
   const children = new Map();
   const fetchingChildren = new Set();
   const lazy = new Map();
+  const nodeChoices = new Map();
   const earlierEvents = new Map();
   let nextEventPage;
   const runNo = Number(no);
@@ -471,38 +472,43 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
   function paint() {
     if (!current() || !run) return;
     const open = new Set([...shell.querySelectorAll('[data-run-section][open]')].map((row) => row.dataset.runSection));
-    const closedNodes = new Set([...shell.querySelectorAll('[data-run-node-toggle]:not([open])')].map((row) => row.dataset.runNodeToggle));
     if (shell.querySelector('[data-wf-run-menu]')?.getAttribute('aria-expanded') === 'true') return;
     const wf = String(run.workflow || name);
     const duration = runDurationOf(run);
-    const deleteMenu = isTerminalRun(run.status)
-      ? '<div class="run-menu"><button type="button" class="btn btn-ghost sm" data-wf-run-menu aria-haspopup="true" aria-expanded="false" aria-label="' +
-        esc(tr('运行操作')) + '">…</button><div data-wf-run-menu-pop hidden>' +
-        '<button type="button" class="btn btn-ghost btn-danger sm" data-wf-run-del="' + esc(no) +
-        '" data-nogo="1">' + esc(tr('删除这条运行记录')) + '</button></div></div>'
-      : '';
     const control = manualControlCardHtml(run, tr);
     const schemeTarget = { kind: 'Workflow', scope: run.workflowScope || 'global', name: wf };
-    shell.innerHTML = '<div class="run-detail-toolbar">' + back +
-      '<div class="run-scheme-actions">' + runConfigEditorLink(schemeTarget, tr('编辑 Workflow Scheme'), true) +
-      runConfigButton(tr('Scheme 预览'), { ...schemeTarget, tab: 'scheme' }) +
-      runConfigButton(tr('设计文档'), { ...schemeTarget, tab: 'design' }) + '</div>' +
+    const deleteAction = isTerminalRun(run.status)
+      ? '<button type="button" class="btn btn-ghost btn-danger sm" data-wf-run-del="' + esc(no) +
+        '" data-nogo="1">' + esc(tr('删除这条运行记录')) + '</button>' : '';
+    const menu = '<div class="run-menu"><button type="button" class="btn btn-ghost sm" data-wf-run-menu aria-expanded="false" aria-controls="run-actions">' +
+      esc(tr('更多操作')) + '</button><div data-wf-run-menu-pop hidden id="run-actions">' +
+      runConfigButton(tr('查看工作流配置'), { ...schemeTarget, tab: 'scheme' }) +
+      runConfigButton(tr('设计文档'), { ...schemeTarget, tab: 'design' }) +
+      runConfigEditorLink(schemeTarget, tr('编辑工作流配置')) + deleteAction + '</div></div>';
+    const rawTitle = runDisplayTitle(run);
+    const autoTitle = run.titleSource !== 'manual' && (rawTitle === wf || rawTitle.startsWith(wf + '@'));
+    const heading = autoTitle ? wfDecl?.spec?.title || wfDecl?.title || tr('工作流运行') : rawTitle || tr('工作流运行');
+    shell.innerHTML = '<div class="run-detail-toolbar">' + back + '<div class="run-detail-actions">' +
+      (run.metrics || run.llmSnapshots?.length ? chipGo(tr('耗时与用量'), 'metrics/workflows?wf=' +
+        encodeURIComponent(wf) + '&run=' + runNo, 'mute') : '') + menu +
       (run.status === 'failed' ? '<button type="button" class="btn btn-primary sm" data-run-replay' +
         (replaying ? ' disabled' : '') + '>' + esc(tr(replaying ? '正在重新触发…' : '重新触发')) + '</button>' : '') +
-      (run.metrics || run.llmSnapshots?.length ? chipGo(tr('耗时与用量'), 'metrics/workflows?wf=' +
-        encodeURIComponent(wf) + '&run=' + runNo, 'mute') : '') + deleteMenu + '</div>' +
+      '</div></div>' +
       '<header class="run-detail-heading"><div><h1><span data-run-title="1" data-run="' + runNo + '">' +
-      esc(trunc(runDisplayTitle(run), 110)) + '</span></h1><div class="small faint">' +
-      esc(wf + ' #' + runNo) + (run.startedAt ? ' · ' + esc(relAge(run.startedAt) || run.startedAt) : '') + '</div></div>' +
-      '<div class="run-node-badges">' + chip(runStatusWord(run), run.status === 'failed' ? 'danger' : isTerminalRun(run.status) ? 'ok' : 'acc') +
-      chip(duration.word, 'mute') + (fromArchive || run.archived ? chip(tr('归档'), 'mute') : '') + '</div></header>' +
+      esc(trunc(heading, 110)) + '</span></h1><div class="run-detail-meta"><span class="mono">#' + runNo +
+      '</span><span title="' + esc(rawTitle) + '">' + esc(wf) + '</span>' +
+      (run.startedAt ? '<time datetime="' + esc(run.startedAt) + '" title="' + esc(run.startedAt) + '">' +
+        esc(relAge(run.startedAt) || run.startedAt) + '</time>' : '') +
+      '<span>' + esc(duration.word) + '</span></div></div>' +
+      '<div class="run-detail-status">' + chip(runStatusWord(run), run.status === 'failed' ? 'danger' : isTerminalRun(run.status) ? 'ok' : 'acc') +
+      (fromArchive || run.archived ? chip(tr('归档'), 'mute') : '') + '</div></header>' +
       runSummaryHtml(run, runTrace, children, releaseFollowup) +
       workflowNodesHtml(run, runTrace && { ...runTrace,
         events: [...new Map([...(runTrace.events || []).map((e) => [e.eventId, e]), ...earlierEvents]).values()],
         eventNextUntil: nextEventPage ?? runTrace.eventNextUntil,
       }, wfDecl, children, ctx.store, control ? '<div data-run-control>' + control + '</div>' : '', approvalActions());
     for (const node of shell.querySelectorAll('[data-run-node-toggle]')) {
-      if (closedNodes.has(node.dataset.runNodeToggle)) node.open = false;
+      if (nodeChoices.has(node.dataset.runNodeToggle)) node.open = nodeChoices.get(node.dataset.runNodeToggle);
     }
     for (const section of shell.querySelectorAll('[data-run-section]')) {
       if (open.has(section.dataset.runSection)) {
@@ -635,15 +641,16 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
       paint();
       readChildren();
       void readReleaseFollowup();
-      if (!wfDecl && (!run.nodes?.length || run.nodes.some((node) => node.op && !node.title))) {
+      if (!wfDecl) {
         wfDecl = {};
         const response = await ctx.api.object('Workflow', run.workflowScope || 'global', run.workflow);
         if (!current()) return;
         if (response?.ok) wfDecl = loadYaml(response.data?.content) || {};
-        if (!run.nodes?.length && !wfDecl.spec?.phases?.length) {
+        if (!(wfDecl.spec?.title || wfDecl.title) || (!run.nodes?.length && !wfDecl.spec?.phases?.length)) {
           const listed = await ctx.api.workflows();
           if (!current()) return;
-          wfDecl = wfApiRows(listed).find((item) => item.name === run.workflow) || {};
+          const fromList = wfApiRows(listed).find((item) => item.name === run.workflow);
+          if (fromList) wfDecl = { ...fromList, ...wfDecl };
         }
         paint();
       }
@@ -658,8 +665,13 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
     if (e.target.open && e.target.matches('[data-run-section]')) void hydrateSection(e.target);
   }, true);
   shell.addEventListener('click', async (e) => {
+    const summary = e.target.closest('.run-node-heading');
+    if (summary) nodeChoices.set(summary.parentElement.dataset.runNodeToggle, !summary.parentElement.open);
     const config = e.target.closest('[data-run-config]');
     if (config) {
+      shell.querySelector('[data-wf-run-menu]')?.setAttribute('aria-expanded', 'false');
+      const pop = shell.querySelector('[data-wf-run-menu-pop]');
+      if (pop) pop.hidden = true;
       void openRunConfigPreview(ctx, config, run);
       return;
     }

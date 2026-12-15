@@ -35,9 +35,9 @@ test('#311 ②③ 计数同源：分类 chip 池计数与 categoryCounts 一致'
   const facets = docsFacets(objs, ctx);
   facets.catCounts = Object.assign({ all: objs.length }, counts);
   const html = docsFilterBarHtml(facets, docsFilterDefaults(), ['Goal', 'DriftReport', 'Workflow']);
-  assert.match(html, /data-docs-category="">全部 3</, '全部 chip 带池计数');
-  assert.match(html, /设计\(核心\) 1</, '设计 chip 带计数');
-  assert.match(html, /运行时 2</, '运行时 chip 带计数');
+  assert.match(html, /data-docs-category="" aria-pressed="true">全部<span>3</, '全部 chip 带池计数');
+  assert.match(html, /设计<span>1</, '设计 chip 带计数');
+  assert.match(html, /运行记录<span>2</, '运行时 chip 带计数');
 });
 
 test('#311 ④ 零命中空态给逐维命中数', () => {
@@ -48,9 +48,9 @@ test('#311 ④ 零命中空态给逐维命中数', () => {
   ]);
   assert.match(html, /当前过滤条件下无命中/);
   assert.match(html, /data-docs-dim-hits/, '逐维命中数结构化词形在位');
-  assert.match(html, /作用域：放宽后可见 <b>3<\/b>/, '逐维命中数上屏');
-  assert.ok(!html.includes('分类：放宽后可见 <b>0'), '零放宽维不上屏（不是排除源）');
-  assert.match(html, /类型：放宽后可见 <b>2<\/b>/);
+  assert.match(html, /data-docs-clear-dim="scope">清除作用域 <span>3</, '逐维命中数上屏');
+  assert.ok(!html.includes('data-docs-clear-dim="category"'), '零放宽维不上屏（不是排除源）');
+  assert.match(html, /data-docs-clear-dim="kind">清除类型 <span>2</);
   // 池空/未注入=旧词形
   assert.match(docsEmptyHtml(true), /暂无文档/);
   assert.match(docsEmptyHtml(false), /把维度切回 all \/ 全部试试/);

@@ -977,62 +977,10 @@
 .run-metric-row > span:first-child { overflow-wrap: anywhere; }
 .run-metric-track { background: #80808020; border-radius: 4px; height: 8px; overflow: hidden; }
 
-/* Workflow run evidence */
-.cc-app .run-detail { max-width: 1100px; }
-.cc-app .run-detail-toolbar,
-.cc-app .run-node-badges,
-.cc-app .run-node-actions,
-.cc-app .run-child-result,
-.cc-app .run-doc-artifact { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.cc-app .run-detail-toolbar { margin-bottom: 14px; }
-.cc-app .run-detail-heading,
-.cc-app .run-node-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
-.cc-app .run-detail-heading { margin-bottom: 16px; }
-.cc-app .run-detail-heading h1,
-.cc-app .run-node h3 { margin: 0 0 4px; overflow-wrap: anywhere; }
-.cc-app .run-detail-heading h1 { font-size: clamp(20px, 4vw, 28px); }
-.cc-app .run-node h3 { font-size: var(--fs-body); }
-.cc-app .run-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 16px; }
-.cc-app .run-summary > section { padding: 14px 16px; overflow-wrap: anywhere; }
-.cc-app .run-summary > section + section { border-inline-start: 1px solid var(--border); }
-.cc-app .run-summary h2 { margin: 0; font-size: var(--fs-small); color: var(--text-3); }
-.cc-app .run-summary p { margin: 5px 0; font-weight: 600; }
-.cc-app .run-summary .small { margin-bottom: 6px; }
-.cc-app .run-delivery-receipts { display: grid; gap: 5px; margin: 8px 0 0; padding: 0; list-style: none; }
-.cc-app .run-delivery-receipts > li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-.cc-app .run-delivery-followup { margin-block: 10px 4px; padding-block-start: 8px; border-block-start: 1px solid var(--border); }
-.cc-app .run-incident-message { margin-block: 6px; white-space: pre-wrap; }
-.cc-app .run-parent-link { margin-bottom: 12px; }
-.cc-app .run-node-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.cc-app .run-node { border: 1px solid var(--border); border-radius: var(--rad-sm); padding: 12px; min-width: 0; overflow-wrap: anywhere; }
-.cc-app .run-node-outputs { margin-top: 9px; display: grid; gap: 6px; }
-.cc-app .run-node-conclusion { padding: 10px 12px; border-inline-start: 2px solid var(--accent); }
-.cc-app .run-node-conclusion .chat-md p { margin: 6px 0 0; }
-.cc-app .run-output { padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--rad-sm); min-width: 0; }
-.cc-app .run-output > summary { cursor: pointer; font-weight: 500; }
-.cc-app .run-output[open] > summary { margin-bottom: 6px; }
-.cc-app .run-output > p, .cc-app .run-output p.small, .cc-app .run-step-records { margin-block: 4px; }
-.cc-app .run-flow .card-b > .run-output { margin-top: 10px; }
-.cc-app .run-raw-text { max-height: 360px; background: var(--bg-2, var(--glass)); margin: 6px 0; padding: 8px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-.cc-app .run-step-records { padding-inline-start: 20px; }
-.cc-app .run-step-records time { color: var(--text-3); }
-.cc-app .run-doc-artifact p { margin: 0; }
-.cc-app .run-menu { position: relative; margin-inline-start: auto; }
-.cc-app .run-menu [data-wf-run-menu-pop] { position: absolute; right: 0; z-index: 3; min-width: max-content; padding: 6px; background: var(--glass); border: 1px solid var(--border); border-radius: var(--rad-sm); }
-@media (max-width: 760px) {
-  .cc-app .run-summary { grid-template-columns: minmax(0, 1fr); }
-  .cc-app .run-summary > section + section { border-inline-start: 0; border-block-start: 1px solid var(--border); }
-}
-
 .cc-app .workload-incident { padding-block: 8px; overflow-wrap: anywhere; }
 .cc-app .workload-incident + .workload-incident { border-block-start: 1px solid var(--border); }
 .cc-app .workload-incident p { margin-block: 6px; }
 
-.cc-app .run-node-heading { cursor: pointer; align-items: center; }
-.cc-app .run-node-heading::-webkit-details-marker { display: none; }
-.cc-app .run-node-heading > div:first-child { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
-.cc-app .run-node-heading > div:first-child::before { content: "▸"; color: var(--text-3); }
-.cc-app [data-run-node-toggle][open] > .run-node-heading > div:first-child::before { content: "▾"; }
 
 
 /* 运行记录的列表筛选与表格各自使用可用宽度。 */
@@ -1059,29 +1007,6 @@
   .cc-app .wf-scroll-hint { display: block; margin: 4px 0; }
 }
 
-
-.cc-app .docs-workspace {
-  display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 1fr); gap: 16px; align-items: start;
-}
-.cc-app .docs-workspace.has-preview { grid-template-columns: minmax(0, 150px) minmax(0, 1fr) minmax(0, 1.05fr); }
-.cc-app .docs-row-actions summary { color: var(--text-2); cursor: pointer; font-size: var(--fs-small); }
-.cc-app .dd-grid.dd-list-only { grid-template-columns: minmax(0, 1fr); }
-.cc-app [data-dd-search] { margin-bottom: 12px; }
-.cc-app [data-dd-search] .inp { width: min(100%, 360px); }
-.cc-app [data-dd-tree] > .empty { padding: 24px 16px; }
-.cc-app [data-dd-tree] > .read-error-details { padding-inline: 12px; }
-.cc-app .read-error-details { margin-top: 8px; color: var(--text-2); overflow-wrap: anywhere; }
-.cc-app .read-error-details summary { cursor: pointer; }
-@media (max-width: 1100px) {
-  .cc-app .docs-workspace.has-preview { grid-template-columns: minmax(0, 150px) minmax(0, 1fr); }
-  .cc-app .docs-workspace [data-docs-pane] { grid-column: 2; }
-}
-@media (max-width: 900px) {
-  .cc-app .docs-workspace, .cc-app .docs-workspace.has-preview { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .cc-app .docs-workspace [data-docs-pane] { grid-column: auto; }
-  .cc-app .docs-workspace [data-docs-kinds] { overflow-x: auto; }
-  .cc-app .docs-workspace .mini-row { flex-wrap: wrap; }
-}
 
 /* Workflow configuration previews */
 .cc-app .run-scheme-actions,

@@ -20,7 +20,7 @@ test('#/docs 屏头 CRUD 入口：新建+重读；行级 打开+编辑+删除', 
   assert.match(miscSrc, /data-docs-reload/, '屏头 重读');
   assert.match(miscSrc, /data-docs-del="/, '行级删除词位');
   assert.match(miscSrc, /data-docs-del-rv="/, '行级删除携带 rv（乐观锁期望）');
-  assert.match(miscSrc, /chipGo\(tr\('编辑'\), objRoute\(/, '行级编辑入口（对象工作台可达）');
+  assert.match(miscSrc, /chipGo\(tr\('编辑对象'\), objRoute\(/, '行级编辑入口（对象工作台可达）');
   assert.match(miscSrc, /openDocCreateModal\(el, ctx,/, '新建=objects.js 同链（零自造）');
   assert.match(miscSrc, /openDocDeleteModal\(el, ctx,/, '删除=objects.js 同链（零自造）');
 });

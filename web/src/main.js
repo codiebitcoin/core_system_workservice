@@ -67,26 +67,24 @@ const SCREEN_LOADERS = Object.freeze({
   providers: () => import('./screens/providers.js'),
   tasks: () => import('./screens/tasks.js'),
   /* #432 系统页：调度并发面板 + 保存并重启 cored 一体按钮（admin-only）。 */
-  system: () => import('./screens/system.js'),
+  system: () => loadStyledScreen(import('./screens/system.js'), import('./screens/console-workspace-styles.js')),
   editor: () => import('./screens/editor.js'),
   designdocEdit: () => import('./screens/designdoc-edit.js'),
   /* #280 设计文档功能巡检落稿屏（异常/优化/失效分 scope 核对 → 草稿）。 */
   designInspection: () => import('./screens/design-inspection.js'),
   chat: () => import('./screens/chat.js'),
   headlessChat: () => import('./screens/headless_chat.js'),
-  approvals: () => import('./screens/approvals.js'),  issues: () => import('./screens/issues.js'),
+  approvals: () => import('./screens/approvals.js'),
   approvalDetail: () => import('./screens/approval-detail.js'),
   /* #357 复议屏（审批卡「复议」——文档 + LLM 编辑界面，对提案内容协商修改后再批）。 */
   approvalRevise: () => import('./screens/approval-revise.js'),
-  workflows: () => import('./screens/workflows.js'),
-  misc: () => import('./screens/misc.js'),
+  workflows: () => loadStyledScreen(import('./screens/workflows.js'), import('./screens/console-workspace-styles.js')),
+  misc: () => loadStyledScreen(import('./screens/misc.js'), import('./screens/console-workspace-styles.js')),
   tags: () => import('./screens/tags.js'),
-  audit: () => import('./screens/audit.js'),
   deployStatus: () => import('./screens/deploy_status.js'),
   devopsHome: () => import('./screens/devops-home.js'),
   userWorkbench: () => loadStyledScreen(import('./screens/user-workbench.js'), import('./screens/user-workbench-styles.js')),
   devopsSre: () => import('./screens/devops-sre.js'),
-  devopsUsage: () => import('./screens/devops-usage.js'),
   magpieMetric: () => import('./screens/magpie-metric.js'),
   workflowMetrics: () => import('./screens/workflow-metrics.js'),
   devOverview: () => import('./screens/dev-overview.js'),
@@ -184,11 +182,7 @@ const NAV_TREE = [
       { label: '更多', icon: '☷', items: [
         ['tree', '系统树', '▦'],
         ['tags', '标签', '#'],
-        ['issues', '议题', '☷'],
         ['report', '关注报告', '≈'],
-        ['audit', '代码审核', '✓'],
-        /* T-UI-01：usage 追踪（低频钻取面——收进折叠组，深链与工作台切换照常可达）。 */
-        ['devops-usage', 'usage 追踪', '◔'],
       ] },
     ],
   },
@@ -1081,10 +1075,6 @@ export function mount(root, opts = {}) {
      * 带 id 的深链语义就是「看这一条」——改投详情页（未命中时详情页自己有诚实空态 +
      * 收件箱反查 + 回清单入口，不比空清单差）。 */
     .route('approvals/:id', lazyScreen('approvalDetail'))
-    /* #213：gh 议题展示（issue-display 规范化词形消费；repo 整段单次编码）。 */
-    .route('issues', () => { void SCREEN_LOADERS.issues().then((m) => router.go(m.issueRoute(m.DEFAULT_ISSUE_REPO))).catch(() => router.go('home')); })
-    .route('issues/:repo', lazyScreen('issues'))
-    .route('issues/:repo/:number', lazyScreen('issues'))
     /* #160：待批项整页详情（深链 #/approval/<item.key>——welcome/审批中心直达；run 类仍去 wf 详情）。 */
     .route('approval/:id', lazyScreen('approvalDetail'))
     /* #357：复议屏（#/approval-revise/<item.key>——审批卡「复议」直达；文档 + LLM 编辑）。 */
@@ -1105,7 +1095,6 @@ export function mount(root, opts = {}) {
     .route('designdoc/:repo/:path/edit', lazyScreen('designdocEdit'))
     .route('designdoc/:repo/:path', lazyScreen('misc'))
     .route('connectors', lazyScreen('misc'))
-    .route('audit', lazyScreen('audit'))
     .route('deploy-status', lazyScreen('deployStatus'))
     /* #116：devops-sre 路由接线（模块已交付，此前只留 notes 未注册 → 未知路径）。 */
     /* 2026-12-04：devops 工作台首页（Chat + 能干啥；会话走 devops-core-agent 的 scheme 调用）。 */
@@ -1127,9 +1116,6 @@ export function mount(root, opts = {}) {
     .route(SRE_ROUTE, lazyScreen('devopsSre'))
     .route('metrics', () => router.go('metrics/workflows'))
     .route('metrics/workflows', lazyScreen('workflowMetrics'))
-    /* #202：devops usage 追踪 plugin（pages.devops-usage，defaultOn:false——缺省关：
-     * usage 卡不渲染+零 magpie 出网；路由词与侧栏条目同源 'devops-usage'）。 */
-    .route('devops-usage', lazyScreen('devopsUsage'))
     /* #255：LLM 指标页（声明读面 + 建实例 + 一键安装 + metric-query）。 */
     .route('magpie-metric', lazyScreen('magpieMetric'))
     /* #139：dev 工作台路由接线（developer 域首屏——builtin-developer-system 的

@@ -1,4 +1,4 @@
-import { esc, trunc } from '../core/format.js';
+import { esc, trunc, issueExternalURL } from '../core/format.js';
 import { chip, chipGo, docRoute, involvedRoute, safeLink } from '../render/chips.js';
 import { loadYaml, renderMarkdown } from '../render/md.js';
 import { t as tr } from '../core/i18n.js';
@@ -7,6 +7,7 @@ import { isApprovalGate, runStatusWord } from './run-identity.js';
 import { wfNodeVerdictsHtml } from './workflow-node-verdicts.js';
 import { wfRunSpecNodes } from './workflow-parts.js';
 import { runConfigButton } from './run-config-preview.js';
+import { runIssueAnchorOf } from './wf-artifacts.js';
 import {
   fmtDurationWords, runBindVerdictsHtml, runInterventionsOf, dispatchNoteOf,
   runNodeArtifactsOf, runVerifyEvidenceHtml, wfRunInterventionRowsHtml,
@@ -25,6 +26,40 @@ const incidentLabels = {
   'dependency-timeout': '依赖调用超时', 'http-handler-panic': 'HTTP 请求处理发生 panic',
 };
 const failedEdge = /error|failed|timeout|blocked|rejected|unverified/i;
+const eventLabels = {
+  BugRepairRequested: '缺陷修复请求', DevOpsIncidentRequested: '运维处置请求', ManualRun: '手动触发',
+  IncidentRepairLinked: '已关联后续修复', DocApplied: '文档已更新', FeedbackBuildPassed: '反馈构建通过',
+  GhIssueOpened: 'GitHub Issue', GitHubIssueOpened: 'GitHub Issue',
+};
+const nodeLabels = {
+  event: '接收触发事件', prepare: '核对仓库与工单', develop: 'Agent 修复与验证',
+  verify: '核验 OneDev 构建', 'test-release': '发布到测试环境', 'production-release': '发布到正式环境',
+  report: '回写工单结果', complete: '结束运行',
+};
+const longNodeLabels = {
+  '核对仓库与登记 OneDev 工单': '核对仓库与工单',
+  '开发 Agent 修复': 'Agent 修复与验证',
+  '核对同一提交的 OneDev 验证构建': '核验 OneDev 构建',
+  '发布已验收提交到测试环境并核对滚动更新': '发布到测试环境',
+  '发布已验收提交到正式环境并核对滚动更新': '发布到正式环境',
+};
+
+function nodeDisplayTitle(node) {
+  const title = node.title || '';
+  return tr(longNodeLabels[title] || title || nodeLabels[node.name] || node.name);
+}
+
+function eventDisplayTitle(type, reason) {
+  return [eventLabels[type] || type || '事件', incidentLabels[reason] || reason].filter(Boolean).map(tr).join(' · ');
+}
+
+function actionPreview(action) {
+  const end = action.search(/\s+(?:filesTouched:|\[decision:)/i);
+  const text = end > 0 ? action.slice(0, end).trimEnd() : action;
+  const short = trunc(text, 220);
+  return '<div class="chat-md">' + renderMarkdown(short) + '</div>' +
+    (short === action ? '' : details(tr('查看完整执行摘要'), rawText(action), 'summary-action', 'run-output'));
+}
 
 function readJSON(raw) {
   if (typeof raw !== 'string') return raw || null;
@@ -175,7 +210,7 @@ export function runSummaryOf(run, trace, children, followup) {
   const incident = incidentEvidenceOf(event, payload);
   const reason = payload?.group?.fields?.reason || payload?.reason || payload?.message ||
     (typeof event?.note === 'string' && !payload ? event.note : '');
-  const problem = reason ? (incidentLabels[reason] || String(reason)) : (event?.type || run.type || '');
+  const problem = reason ? tr(incidentLabels[reason] || String(reason)) : tr(eventLabels[event?.type || run.type] || event?.type || run.type || '');
   let evidence = operationEvidence(run, trace);
   let origin = null;
   for (const detail of children.values()) {
@@ -206,12 +241,27 @@ export function runSummaryOf(run, trace, children, followup) {
 
 export function runSummaryHtml(run, trace, children, followup) {
   const s = runSummaryOf(run, trace, children, followup);
-  const triggerId = s.event?.eventId;
+  const triggerId = trace?.trigger?.eventId || run.eventId || s.event?.eventId;
   const parentRun = trace?.relations?.parentRun || run.parentRun;
   const parentWorkflow = trace?.relations?.parentWorkflow || '';
   const trigger = triggerId
-    ? chipGo(tr('触发事件'), 'event/' + encodeURIComponent(triggerId), 'mute')
+    ? chipGo(tr('查看触发事件'), 'event/' + encodeURIComponent(triggerId), 'mute')
     : '';
+  const cause = readJSON(s.event?.note || trace?.trigger?.note);
+  const issueTrigger = /(?:github|gh)?issue/i.test(s.event?.type || trace?.trigger?.type || run.type || '');
+  const explicit = cause?.issue || cause;
+  const anchor = runIssueAnchorOf(run, trace);
+  const issueSource = issueTrigger || anchor?.source === 'self';
+  const number = explicit?.number || explicit?.issueNumber || anchor?.number;
+  const repo = explicit?.repository?.full_name || explicit?.repo || cause?.repository?.full_name || anchor?.repo;
+  const linkedIssue = (trace?.relations?.issues || []).find((item) => item && number &&
+    String(item.number || item.key) === String(number) &&
+    (!item.repo || !repo || String(item.repo).split('/').at(-1) === String(repo).split('/').at(-1)));
+  const sourceURL = explicit?.html_url || explicit?.issueURL || explicit?.issueUrl ||
+    (issueTrigger ? trace?.trigger?.url || explicit?.url : '') || linkedIssue?.url;
+  const issueURL = issueSource ? issueExternalURL(repo, number, sourceURL) : '';
+  const issue = issueURL ? '<a class="chip mute click" href="' + esc(issueURL) +
+    '" target="_blank" rel="noopener noreferrer">' + esc(tr('查看来源 Issue') + (number ? ' #' + number : '')) + '</a>' : '';
   const involved = trace?.trigger?.involved || run.involved;
   const excerpt = s.incident?.message ? '<div class="run-incident-message" data-incident-evidence>' +
     esc(s.incident.message) + '</div>' : '';
@@ -225,15 +275,18 @@ export function runSummaryHtml(run, trace, children, followup) {
     deliveryHtml(s.release.delivery) + '</div>' : '';
   const followups = s.followups.filter((repair) => repair.run !== s.release?.run.run)
     .map((repair) => runLink(repair.run, repair.workflow, tr('后续修复 #') + repair.run)).join('');
-  const rows = [
-    [tr('问题'), s.problem || tr('触发记录未附问题摘要'), excerpt + target + trigger],
-    [tr('执行'), trunc(s.action, 260), s.origin ? runLink(s.origin.run, s.origin.workflow, tr('查看执行子流程')) : ''],
-    [tr('结果'), s.verdict, monitoringParent + s.delivery + release + followups],
-  ];
-  return '<div class="card run-summary" data-run-summary>' + rows.map(([label, value, extra]) =>
-    '<section><h2>' + esc(label) + '</h2><p>' + esc(value) + '</p>' + extra + '</section>').join('') + '</div>' +
-    (parentRun && parentWorkflow && !monitoringParent ? '<div class="run-parent-link">' +
-      runLink(parentRun, parentWorkflow, tr('父运行 #') + parentRun) + '</div>' : '');
+  const parentLabel = parentWorkflow === 'kube-inner-log-monitor' ? 'kube-inner 监控触发 #' : '上游运行 #';
+  const parent = parentRun && parentWorkflow ? runLink(parentRun, parentWorkflow, tr(parentLabel) + parentRun) : '';
+  const child = s.origin ? runLink(s.origin.run, s.origin.workflow, tr('查看执行子流程')) : '';
+  return '<div class="run-summary" data-run-summary>' +
+    '<section class="run-summary-problem"><h2>' + esc(tr('触发问题')) + '</h2><p>' +
+    esc(s.problem || tr('触发记录未附问题摘要')) + '</p>' + excerpt +
+    '<div class="run-summary-links">' + target + issue + trigger + (monitoringParent ? '' : parent) + '</div></section>' +
+    '<section class="run-summary-action"><h2>' + esc(tr('已做的事')) + '</h2>' + actionPreview(s.action) +
+    '<div class="run-summary-links">' + child + '</div></section>' +
+    '<section class="run-summary-result" data-run-result="' + esc(run.status || '') + '"><h2>' +
+    esc(tr('验收结果')) + '</h2><p>' + esc(s.verdict) + '</p>' + '<div class="run-summary-links">' + monitoringParent + '</div>' +
+    s.delivery + release + '<div class="run-summary-links">' + followups + '</div></section></div>';
 }
 
 function mergeNodes(run, trace, definition) {
@@ -267,7 +320,7 @@ function sourceFromRef(ref) {
 
 function sourcePanel(source, key, label) {
   if (!source?.name) return '';
-  const title = label || tr('Raw script / 命令');
+  const title = label || tr('执行脚本');
   return details(title + (source.revision ? '' : ' · ' + tr('当前声明')),
     '<div class="run-source" data-run-source="' + esc(JSON.stringify(source)) + '">' +
       info(source.revision ? tr('已归档执行声明的版本，展开读取正文') : tr('该次执行未归档版本，展开查看当前声明')) +
@@ -301,13 +354,13 @@ function renderArtifact(a, key) {
   }
   if (a.kind === 'NodeExecutionSource') {
     const source = readJSON(a.summary);
-    const word = a.role === 'prerequisite-source' ? '节点前置脚本' : 'Raw script / 命令';
+    const word = a.role === 'prerequisite-source' ? '节点前置脚本' : '执行脚本';
     return sourcePanel(source, key, tr(word) + (source?.revision ? ' · r' + source.revision : ''));
   }
   if (a.kind === 'NodeResult') {
     const data = readJSON(a.summary);
     if (a.role === 'event' && data?.id) {
-      return details([data.type || tr('事件'), data.observationType, data.reason].filter(Boolean).join(' · '),
+      return details(eventDisplayTitle(data.type, data.reason),
         chipGo(tr('打开事件详情'), 'event/' + encodeURIComponent(data.id), 'mute') +
         rawText(JSON.stringify(data, null, 2)), key, 'run-output');
     }
@@ -352,11 +405,12 @@ function sessionPanel(raw, key, sid, receipt, node) {
 function eventPanel(event, key) {
   const issue = readJSON(event.note);
   const incident = incidentEvidenceOf(event, issue);
-  const summary = [event.type, issue?.group?.fields?.type || issue?.group?.evidence?.type,
+  const summary = eventDisplayTitle(event.type, issue?.group?.fields?.reason || issue?.reason);
+  const identifiers = [event.type, issue?.group?.fields?.type || issue?.group?.evidence?.type,
     issue?.group?.fields?.reason, event.level].filter(Boolean).join(' · ');
   const link = event.eventId ? chipGo(tr('打开事件详情'), 'event/' + encodeURIComponent(event.eventId), 'mute') : '';
   const at = event.ts ? info(event.ts) : '';
-  return details(summary, at + link + (incident?.context ? info(incident.context) : '') +
+  return details(summary, info(identifiers) + at + link + (incident?.context ? info(incident.context) : '') +
     (incident?.message ? rawText(incident.message) : event.note ? rawText(issue ? JSON.stringify(issue, null, 2) : event.note) : ''),
   key, 'run-output');
 }
@@ -391,7 +445,7 @@ function nodeOutcome(receipts, rows, sourceNode, nodes) {
   const decision = receipt.decision;
   const transition = rows.findLast((row) => row.on === decision && row.to && row.to !== sourceNode.phase);
   const next = nodes.filter((node) => node.phase === transition?.to);
-  const destination = next.length === 1 ? (next[0].title || next[0].name) : transition?.to;
+  const destination = next.length === 1 ? nodeDisplayTitle(next[0]) : transition?.to;
   const action = decision === 'advance'
     ? (destination ? tr('继续到') + '「' + destination + '」' : tr('继续流程'))
     : decision === 'blocked' ? tr('无法继续') : '';
@@ -464,6 +518,7 @@ export function workflowNodesHtml(run, trace, definition, children, store, contr
     const status = failed ? tr('执行异常') : running ? tr(run.status === 'suspended' ? '等待回执' : '执行中')
       : tr(completed ? '已完成' : '已到达');
     const nKey = 'node-' + node.key;
+    const tone = failed ? 'failed' : running ? 'running' : completed ? 'done' : 'reached';
     const duration = fmtDurationWords(elapsed.get(node.phase));
     const receipts = new Map();
     const oldSessions = arts.filter((a) => a.kind === 'AgentSession').map((a) => a.name);
@@ -486,10 +541,9 @@ export function workflowNodesHtml(run, trace, definition, children, store, contr
       output = runConfigButton('connector-k8s / logs-watch',
         { kind: 'ConnectorOps', scope: 'stand-deploy-system', name: 'connector-k8s', monitor: true }) + output;
     }
-    if (node.nodeExecute) {
-      const source = sourceFromRef(node.nodeExecute);
-      if (source) output = runConfigButton(tr('节点 Scheme 与设计'), { kind: 'NodeExecuteOps', ...source }) + output;
-    }
+    const source = node.nodeExecute && sourceFromRef(node.nodeExecute);
+    const settings = source
+      ? '<div class="run-node-settings">' + runConfigButton(tr('节点配置'), { kind: 'NodeExecuteOps', ...source }) + '</div>' : '';
     if (node.unit === 'agent') {
       const agent = involvedRoute(node.agentRef);
       const connector = node.connector && runConfigButton(node.connector,
@@ -537,7 +591,7 @@ export function workflowNodesHtml(run, trace, definition, children, store, contr
     }
     const verdicts = wfNodeVerdictsHtml(run, node);
     if (verdicts) output += details(tr('节点结论'), verdicts, nKey + '-verdict', 'run-output');
-    if (rows.length) output += details(tr('执行记录') + ' · ' + rows.length, stepList(rows), nKey + '-history', 'run-output');
+    if (rows.length) output += details(tr('执行日志') + ' · ' + rows.length, stepList(rows), nKey + '-history', 'run-output');
     const notes = forNode(interventions, node, nodes);
     if (notes.length) output += wfRunInterventionRowsHtml(notes, tr);
     if (node.phase === 'AwaitingApproval' && approvalActions) {
@@ -552,13 +606,16 @@ export function workflowNodesHtml(run, trace, definition, children, store, contr
       output += controls;
       placedControls = true;
     }
-    visible.push('<li class="run-node" data-run-node="' + esc(node.key) + '"><details data-run-node-toggle="' +
-      esc(node.key) + '" open><summary class="run-node-heading"><div>' +
-      '<h3>' + esc(node.title || node.name) + '</h3>' +
-      (node.op ? '<span class="small faint">' + esc([node.connector || node.nodeExecute || node.service, node.op].filter(Boolean).join(' · ')) + '</span>' : '') +
-      '</div><div class="run-node-badges">' + chip(status, failed ? 'danger' : running ? 'warn' : 'ok') +
-      (duration ? chip(duration, 'mute') : '') + '</div></summary>' +
-      '<div class="run-node-outputs">' + (conclusion + output || info(tr('该节点未归档执行明细'))) + '</div></details></li>');
+    const technical = [node.title && tr(node.title) !== nodeDisplayTitle(node) ? node.title : '',
+      node.connector || node.nodeExecute || node.service, node.op].filter(Boolean).join(' · ');
+    visible.push('<li class="run-node' + (settings ? ' has-settings' : '') + '" data-node-tone="' + tone +
+      '" data-run-node="' + esc(node.key) + '"><details data-run-node-toggle="' + esc(node.key) +
+      '"' + (failed || running || !!conclusion ? ' open' : '') +
+      '><summary class="run-node-heading"><span class="run-node-name">' + esc(nodeDisplayTitle(node)) + '</span>' +
+      '<span class="run-node-badges"><span class="run-node-status">' + esc(status) + '</span>' +
+      (duration ? '<span class="run-node-duration">' + esc(duration) + '</span>' : '') + '</span></summary>' +
+      '<div class="run-node-outputs">' + (technical ? '<p class="run-node-technical">' + esc(technical) + '</p>' : '') +
+      (conclusion + output || info(tr('该节点未归档执行明细'))) + '</div></details>' + settings + '</li>');
   }
 
   const leftoverRaw = rawSessions.filter((raw) => !nodes.some((node) => forNode([raw], node, nodes).length));
@@ -591,11 +648,12 @@ export function workflowNodesHtml(run, trace, definition, children, store, contr
     !nodes.some((n) => n.phase === active && /^(agent|service)$/.test(n.unit))) {
     other += sessionPanel(null, 'unlocated-session', run.sessionId);
   }
-  return '<section class="card run-flow"><div class="card-h"><h2 class="h-title">' + esc(tr('节点与产物')) + '</h2></div>' +
-    '<div class="card-b">' + (visible.length ? '<ol class="run-node-list">' + visible.join('') + '</ol>'
+  return '<section class="run-flow"><header class="run-flow-heading"><h2>' + esc(tr('执行过程')) + '</h2>' +
+    (visible.length ? '<span>' + esc(tr('已到达') + ' ' + visible.length + ' / ' + nodes.length + ' ' + tr('个步骤')) + '</span>' : '') +
+    '</header><div class="run-flow-body">' + (visible.length ? '<ol class="run-node-list">' + visible.join('') + '</ol>'
       : info(tr('尚无节点执行记录'))) +
-    (unvisited.length ? details(tr('未到达的节点') + ' · ' + unvisited.length,
-      '<ul>' + unvisited.map((n) => '<li>' + esc(n.title || n.name) + '</li>').join('') + '</ul>', 'unvisited', 'run-output') : '') +
-    (other ? details(tr('运行级证据'), other, 'run-level', 'run-output') : '') +
+    (unvisited.length ? details(tr('未执行的步骤') + ' · ' + unvisited.length,
+      '<ul>' + unvisited.map((n) => '<li>' + esc(nodeDisplayTitle(n)) + '</li>').join('') + '</ul>', 'unvisited', 'run-output') : '') +
+    (other ? details(tr('本次运行的其他记录'), other, 'run-level', 'run-output') : '') +
     '</div></section>';
 }

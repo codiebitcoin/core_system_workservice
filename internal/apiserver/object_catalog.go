@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/contextidx"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/pagination"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
@@ -49,6 +50,9 @@ type objectCatalogRow struct {
 	Category string   `json:"category"`
 	Service  string   `json:"service"`
 	Tags     []string `json:"tags,omitempty"`
+	Title    string   `json:"title,omitempty"`
+	Target   string   `json:"target,omitempty"`
+	Run      int      `json:"run,omitempty"`
 }
 
 func objectCatalogKey(o objectCatalogRow) string { return o.Kind + "\x00" + o.Scope + "\x00" + o.Name }
@@ -119,7 +123,7 @@ func serveObjectCatalog(w http.ResponseWriter, r *http.Request, objects ObjectSo
 			if scope != "" && o.Scope != scope {
 				continue
 			}
-			meta := catalogMetadata(o.Content)
+			meta := catalogMetadata(name, o.Content)
 			owner := meta.owner
 			if owner == "" {
 				owner, _, _ = strings.Cut(strings.TrimPrefix(o.Scope, "systems/"), "/")
@@ -137,7 +141,8 @@ func serveObjectCatalog(w http.ResponseWriter, r *http.Request, objects ObjectSo
 			if kind == "" || kind == name {
 				serviceCounts[owner]++
 				if service == "" || service == owner {
-					rows = append(rows, objectCatalogRow{name, o.Scope, o.Name, o.ResourceVersion, category, owner, meta.tags})
+					rows = append(rows, objectCatalogRow{Kind: name, Scope: o.Scope, Name: o.Name, Revision: o.ResourceVersion,
+						Category: category, Service: owner, Tags: meta.tags, Title: meta.title, Target: meta.target, Run: meta.run})
 				}
 			}
 		}
@@ -148,7 +153,9 @@ func serveObjectCatalog(w http.ResponseWriter, r *http.Request, objects ObjectSo
 		for i := range rows {
 			o, err := objects.Get(r.Context(), rows[i].Kind, rows[i].Scope, rows[i].Name)
 			if err == nil && o != nil {
-				rows[i].Tags = catalogMetadata(o.Content).tags
+				meta := catalogMetadata(rows[i].Kind, o.Content)
+				rows[i].Tags, rows[i].Title, rows[i].Target = meta.tags, meta.title, meta.target
+				rows[i].Run = meta.run
 			}
 		}
 	}
@@ -166,14 +173,17 @@ type catalogMeta struct {
 	title   string
 	summary string
 	owner   string
+	target  string
+	run     int
 	tags    []string
 }
 
-func catalogMetadata(content []byte) catalogMeta {
+func catalogMetadata(kind string, content []byte) catalogMeta {
 	var m catalogMeta
 	if len(content) == 0 {
 		return m
 	}
+	m.tags = contextidx.ObjectTagKeys(kind, content)
 	opening, after, ok := bytes.Cut(content, []byte("\n"))
 	if ok && string(bytes.TrimSpace(opening)) == "---" {
 		if front, _, ok := bytes.Cut(after, []byte("\n---")); ok {
@@ -188,31 +198,18 @@ func catalogMetadata(content []byte) catalogMeta {
 	metadata, _ := root["metadata"].(map[string]any)
 	specMeta, _ := spec["metadata"].(map[string]any)
 	m.title, _ = spec["title"].(string)
-	m.summary, _ = spec["summary"].(string)
-	for _, group := range []map[string]any{metadata, specMeta, spec, root} {
-		if tags, ok := group["tags"].([]any); ok {
-			for _, t := range tags {
-				switch v := t.(type) {
-				case string:
-					m.tags = append(m.tags, v)
-				case map[string]any:
-					name, _ := v["tag"].(string)
-					kind, _ := v["tag_type"].(string)
-					if kind == "" {
-						kind, _ = v["tagType"].(string)
-					}
-					if name != "" {
-						if kind != "" {
-							name = kind + ":" + name
-						}
-						m.tags = append(m.tags, name)
-					}
-				}
-			}
-			break
-		}
+	if m.title == "" {
+		m.title, _ = metadata["title"].(string)
 	}
-	for _, group := range []map[string]any{root, metadata, spec} {
+	if m.title == "" {
+		m.title, _ = root["title"].(string)
+	}
+	m.summary, _ = spec["summary"].(string)
+	if kind == "DocumentDiff" {
+		m.target, _ = spec["target"].(string)
+		m.run, _ = spec["run"].(int)
+	}
+	for _, group := range []map[string]any{root, metadata, specMeta, spec} {
 		refs, _ := group["ownerRefs"].([]any)
 		for _, ref := range refs {
 			var kind, name string

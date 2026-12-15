@@ -14,7 +14,7 @@ import { humanWord } from '../core/human-words.js';
 import { landingAnchorOf } from '../core/trace.js';
 import { seedSharedScope, setSharedScope, SCOPE_ALL } from '../core/scope-state.js';
 /* 2026-12-03 用户裁决：文档库=左类型 list / 中清单 / 右正文；节 tag 热力框（越红越相关）。 */
-import { tagHeatOf, kindListHtml, docPaneHtml, docPaneLoadingHtml, bindDocPaneToc } from './docs-pane.js';
+import { tagHeatOf, kindListHtml, docDisplayTitle, docPaneHtml, docPaneLoadingHtml, bindDocPaneToc } from './docs-pane.js';
 import { docsViewTabsHtml, docsWorkflowRows, docsWorkflowListHtml } from './docs-workflows.js';
 import { isRawSessionLogObject } from './session-log-view.js';
 import { listPagerHtml, listQuery, listRoute, listStateOf } from '../core/paged-list.js';
@@ -26,7 +26,7 @@ const treeView = { scope: undefined, q: '', kind: '', page: 1 };
 let treeSchemeFetched = false;      // GET /v1/scheme 投影现读一次（失败=仅快照投影）
 let treeSchemeProjection = null;    // 现读到的 scheme 投影（分类口径 #109）
 // scope=undefined 未播种（首渲染取当前 core scope）；''=该维度 all；category 默认 design（运行时默认不展示，#75 口径）
-const docFilter = { kind: '', q: '', tag: '', routeTag: '', scope: undefined, system: '', category: 'design', view: 'docs' };
+const docFilter = { kind: '', q: '', tag: '', routeTag: '', scope: undefined, system: '', category: '', view: 'docs' };
 
 /* #312 工作流维缓存：/v1/workflows 现读结果（模块级——切 tab 不重打 API；重读按钮可刷）。
  * undefined=未现读过；null=现读失败（诚实空态）；数组=行投影 docsWorkflowRows。 */
@@ -552,37 +552,35 @@ export function filterDocs(rows, filter, deps) {
   return out;
 }
 
-/** 四排过滤器 HTML（纯函数，顺序 scope → system → 运行时/核心 → kind，搜索行殿后）。
- * all 选项值=''；缺省投影（systems 空）只渲染 all 一个 chip，不伪造选项。 */
+/** 文档清单的搜索、筛选与分类页签。 */
 export function docsFilterBarHtml(facets, filter, kindChips) {
   const fc = facets || {};
   const f = filter || {};
   const row = (dim, options, current, label, allLabel) => {
     const list = Array.isArray(options) ? options : [];
-    const one = (v, text) => '<span class="fchip' + (String(current || '') === String(v) ? ' on' : '') +
-      '" data-docs-' + dim + '="' + esc(String(v)) + '">' + esc(text) + '</span>';
-    return '<div class="docs-filter-row" data-docs-filter-row="' + dim + '">' +
-      '<span class="small faint docs-filter-label">' + esc(label) + '</span>' +
-      one('', allLabel) + list.map((x) => one(x, x)).join('') + '</div>';
+    if (!list.length && !current) return '';
+    const one = (v, text) => '<option value="' + esc(String(v)) + '"' +
+      (String(current || '') === String(v) ? ' selected' : '') + '>' + esc(text) + '</option>';
+    return '<label class="docs-field" data-docs-filter-row="' + dim + '"><span>' + esc(label) + '</span>' +
+      '<select data-docs-select="' + dim + '">' + one('', allLabel) + list.map((x) => one(x, x)).join('') +
+      '</select></label>';
   };
-  const scopeRow = row('scope', fc.scopes || [], f.scope, tr('作用域'), tr('all'));
-  const systemRow = row('system', fc.systems || [], f.system, tr('系统'), tr('all'));
-  // #311：分类行加「全部」chip；两分类 chip 带池计数（与对象实况同源——计数与主区命中不再自相矛盾）。
+  const scopeRow = row('scope', fc.scopes || [], f.scope, tr('作用域'), tr('全部作用域'));
+  const systemRow = row('system', fc.systems || [], f.system, tr('系统'), tr('全部系统'));
   const cat = f.category === 'runtime' ? 'runtime' : (f.category === 'design' ? 'design' : '');
   const cc = (fc.catCounts && typeof fc.catCounts === 'object') ? fc.catCounts : {};
-  const catRow = '<div class="docs-filter-row" data-docs-filter-row="category">' +
-    '<span class="small faint docs-filter-label">' + esc(tr('分类')) + '</span>' +
-    '<span class="fchip' + (cat === '' ? ' on' : '') + '" data-docs-category="">' + esc(tr('全部')) +
-      (cc.all != null ? ' ' + Number(cc.all) : '') + '</span>' +
-    '<span class="fchip' + (cat === 'design' ? ' on' : '') + '" data-docs-category="design">' + esc(tr('设计(核心)')) +
-      (cc.design != null ? ' ' + Number(cc.design) : '') + '</span>' +
-    '<span class="fchip' + (cat === 'runtime' ? ' on' : '') + '" data-docs-category="runtime">' + esc(tr('运行时')) +
-      (cc.runtime != null ? ' ' + Number(cc.runtime) : '') + '</span></div>';
-  const kindRow = row('kind', kindChips || [], f.kind, tr('类型'), tr('全部'));
-  const searchRow = '<div class="docs-filter-row docs-search-row">' +
-    '<input class="inp" id="docs-q" placeholder="' + esc(tr('按 kind/scope/name 过滤…')) + '" value="' + esc(f.q || '') + '">' +
-    '<input class="inp" id="docs-tag" placeholder="' + esc(tr('tag 过滤（三源聚合现匹配）…')) + '" value="' + esc(f.tag || '') + '" style="max-width:220px"></div>';
-  return '<div class="filter-bar docs-filter-bar">' + searchRow + scopeRow + systemRow + catRow + kindRow + '</div>';
+  const tab = (value, label, count) => '<button type="button" class="docs-category-tab" data-docs-category="' + value +
+    '" aria-pressed="' + String(cat === value) + '">' + esc(tr(label)) +
+    (count != null ? '<span>' + esc(String(count)) + '</span>' : '') + '</button>';
+  const catRow = '<div class="docs-category-tabs" data-docs-filter-row="category" aria-label="' + esc(tr('分类')) + '">' +
+    tab('', '全部', cc.all) + tab('design', '设计', cc.design) + tab('runtime', '运行记录', cc.runtime) + '</div>';
+  const kindRow = kindChips?.length ? row('kind', kindChips, f.kind, tr('类型'), tr('全部')) : '';
+  return '<div class="docs-controls"><div class="docs-filter-fields">' +
+    '<label class="docs-field docs-query"><span>' + esc(tr('搜索')) + '</span>' +
+    '<input class="inp" type="search" id="docs-q" placeholder="' + esc(tr('文档名、类型或作用域')) + '" value="' + esc(f.q || '') + '"></label>' +
+    '<label class="docs-field docs-tag-query"><span>' + esc(tr('标签')) + '</span>' +
+    '<input class="inp" type="search" id="docs-tag" placeholder="' + esc(tr('按标签筛选')) + '" value="' + esc(f.tag || '') + '"></label>' +
+    scopeRow + systemRow + kindRow + '</div>' + catRow + '</div>';
 }
 
 /** 空态（纯函数）：快照空=「暂无文档」；四维交叉零命中=「当前过滤条件下无命中」+ 逐维命中数
@@ -591,13 +589,13 @@ export function docsFilterBarHtml(facets, filter, kindChips) {
 export function docsEmptyHtml(poolEmpty, dimHits) {
   if (poolEmpty) return emptyBox(tr('暂无文档'), tr('快照为空——在会话页提出需求即可起草文档。'));
   const rows = (Array.isArray(dimHits) ? dimHits : []).filter((x) => x && x.count > 0)
-    .map((x) => '<div class="small" style="margin-top:2px">' + esc(x.label) + '：' + esc(tr('放宽后可见 ')) +
-      '<b>' + Number(x.count) + '</b>' + esc(tr(' 条——切回该维即可看到')) + '</div>');
+    .map((x) => '<button type="button" class="btn btn-secondary sm" data-docs-clear-dim="' + esc(x.dim) + '">' +
+      esc(tr('清除') + x.label) + ' <span>' + Number(x.count) + '</span></button>');
   if (!rows.length) return emptyBox(tr('当前过滤条件下无命中'), tr('已有文档对象，但四维交叉过滤未命中——把维度切回 all / 全部试试。'));
   // #311 逐维命中数走结构化词形（emptyBox 会对 body 转义——这里自建盒体保 raw 结构）。
   return '<div class="empty" data-docs-dim-hits><div class="e-title">' + esc(tr('当前过滤条件下无命中')) + '</div>' +
-    '<div class="small faint">' + esc(tr('已有文档对象，但当前四维组合未命中——放宽下述任一维即可看到：')) + '</div>' +
-    '<div style="margin-top:6px">' + rows.join('') + '</div></div>';
+    '<div class="small faint">' + esc(tr('可以移除一项筛选再试。')) + '</div>' +
+    '<div class="docs-empty-actions">' + rows.join('') + '</div></div>';
 }
 
 let docsIdxLoading = false;
@@ -626,8 +624,8 @@ export function docsListHtml(rows, deps2) {
     const c = ctx.store.cachedDoc(o.kind, o.scope || 'global', o.name, o.rv);
     const meta = c ? fmMeta(c.content) : null;
     const allTags = objectTagsOf(ctx, o);
-    const tagChips = allTags.slice(0, 4).map((x) => chipGo('#' + x, tagRoute(x), 'mute', true, tr('看同 tag 文档'))).join(' ');
-    const imp = meta && meta.importance != null ? chip('I:' + meta.importance, meta.importance >= 80 ? 'acc' : 'mute') : chip(tr('重要度—'), 'mute');
+    const tagChips = allTags.map((x) => chipGo('#' + x, tagRoute(x), 'mute', true, tr('查看同标签的文档'))).join(' ');
+    const imp = meta && meta.importance != null ? chip('I:' + meta.importance, meta.importance >= 80 ? 'acc' : 'mute') : '';
     const sync = syncBadge(ctx.store.runs(), o.name);
     const scope = o.scope || 'global';
     const hasDraft = d.draftSet && d.draftSet.has(o.kind + '|' + scope + '|' + o.name);
@@ -635,15 +633,18 @@ export function docsListHtml(rows, deps2) {
       ? ' <span class="draft-dot click" data-go="approvals/' + encodeURIComponent(o.kind + '/' + scope + '/' + o.name) +
         '" title="' + esc(tr('有未保存的草稿——点进审批卡')) + '">● ' + esc(tr('草稿待审')) + '</span>'
       : '';
-    return '<div class="mini-row" data-doc-row="' + esc(docRoute(o.kind, scope, o.name)) + '">' +
-      '<div class="mr-main"><div><b>' + esc(o.name) + '</b>' + draftDot + '</div>' +
-      '<div class="mr-sub small mono">' + esc(o.kind + '/' + scope) + ' · rv ' + esc(String(o.rv != null ? o.rv : '—')) + '</div>' +
-      '<div class="mr-sub" style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">' + tagChips + ' ' + imp + ' ' + sync + '</div></div>' +
-      '<div class="ws-chip">' + chipGo(tr('打开'), docRoute(o.kind, scope, o.name), 'acc', true, tr('渲染视图')) + ' ' +
-      chipGo(tr('编辑'), objRoute(o.kind, scope, o.name) + '/edit', 'mute', true, tr('打开对象编辑器')) + ' ' +
-      '<details class="docs-row-actions"><summary>' + esc(tr('更多')) + '</summary>' +
+    const title = docDisplayTitle(o);
+    const anchor = o.target || (title !== o.name ? o.name : '');
+    return '<div class="mini-row docs-item" data-doc-row="' + esc(docRoute(o.kind, scope, o.name)) + '">' +
+      '<div class="docs-item-main"><button type="button" class="docs-item-select" title="' + esc(o.name) + '">' +
+      esc(title) + '</button>' + draftDot +
+      '<div class="docs-item-meta" title="' + esc(o.name) + '">' + esc([o.kind + '/' + scope, anchor, 'r' + String(o.rv || '—')].filter(Boolean).join(' · ')) + '</div>' +
+      '<div class="docs-item-tags">' + tagChips + imp + sync + '</div></div>' +
+      '<details class="docs-row-actions"><summary>' + esc(tr('管理')) + '</summary><div class="docs-action-menu">' +
+      chipGo(tr('打开文档'), docRoute(o.kind, scope, o.name), 'mute', true) +
+      chipGo(tr('编辑对象'), objRoute(o.kind, scope, o.name) + '/edit', 'mute', true) +
       '<button type="button" class="btn btn-ghost btn-danger sm" data-docs-del="' + esc(o.kind + '|' + scope + '|' + o.name) +
-      '" data-docs-del-rv="' + esc(String(o.rv || 0)) + '">' + esc(tr('删除')) + '</button></details></div></div>';
+      '" data-docs-del-rv="' + esc(String(o.rv || 0)) + '">' + esc(tr('删除')) + '</button></div></details></div>';
   };
   const rowsHtml = (arr) => arr.slice(0, 300).map(rowHtml).join('') +
     (arr.length > 300 ? tr('<div class="small faint" style="padding:8px 14px">…共 ') + arr.length + tr(' 行——用过滤收窄。</div>') : '');
@@ -651,19 +652,15 @@ export function docsListHtml(rows, deps2) {
   const f = docFilter;
   const cats = d.deps && d.deps.cats;
   const filtering = !!(f.q || f.tag || f.kind || f.category === 'runtime');
-  if (filtering || !cats) {
-    return '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('文档清单')) + '</span></div><div class="card-b">' + rowsHtml(list) + '</div></div>';
-  }
+  const listing = (contents) => '<section class="docs-list-panel"><header><h2>' + esc(tr('文档清单')) + '</h2></header>' + contents + '</section>';
+  if (filtering || !cats) return listing(rowsHtml(list));
   const runtimeRows = list.filter((o) => categoryOfRef(o, cats) === 'runtime');
   const coreRows = list.filter((o) => categoryOfRef(o, cats) !== 'runtime');
   const runtimeGroup = runtimeRows.length
-    ? '<details class="docs-runtime-group" data-docs-runtime-group style="margin-top:10px">' +
-      '<summary class="small faint" style="cursor:pointer">' + esc(tr('运行期产物（') + runtimeRows.length +
-        tr(' 篇——审批 diff/会话日志/校验报告等，默认折叠，不进设计文档计数）')) + '</summary>' +
-      '<div class="card" style="margin-top:6px"><div class="card-b">' + rowsHtml(runtimeRows) + '</div></div></details>'
+    ? '<details class="docs-runtime-group" data-docs-runtime-group><summary>' + esc(tr('运行记录')) +
+      '<span>' + runtimeRows.length + '</span></summary>' + rowsHtml(runtimeRows) + '</details>'
     : '';
-  return '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('文档清单')) + '</span></div><div class="card-b">' +
-    rowsHtml(coreRows) + '</div></div>' + runtimeGroup;
+  return listing(rowsHtml(coreRows) + runtimeGroup);
 }
 
 const docsPageByView = new WeakMap();
@@ -714,11 +711,11 @@ function docsListPage(el, ctx, rows, state) {
 }
 
 function docsScreen(el, ctx) {
-  const state = listStateOf();
+  let state = listStateOf();
   if (state.scope !== undefined) {
     Object.assign(docFilter, {
       scope: state.scope === '*' ? '' : state.scope,
-      category: state.category === 'all' ? '' : (state.category || 'design'),
+      category: state.category === 'all' ? '' : (state.category || ''),
       kind: state.kind || '', q: state.q || '', tag: state.tag || '', system: state.system || '',
     });
   }
@@ -744,6 +741,12 @@ function docsScreen(el, ctx) {
     systemOf: (o) => docsSystemOf(o, ctx),
     tagsOf: (o) => objectTagsOf(ctx, o),
   };
+  const kindCategory = deps.cats.get(String(docFilter.kind).toLowerCase());
+  if (docFilter.category && kindCategory && kindCategory !== docFilter.category) {
+    docFilter.category = kindCategory;
+    state = { ...state, cursor: '' };
+    history.replaceState(history.state, '', '#/' + listRoute('docs', docsRouteFilters(docFilter)));
+  }
   if (!docsSchemeProj && ctx.api && typeof loadSchemeProjection === 'function') {
     loadSchemeProjection(ctx.api).then((d) => {
       if (!d || typeof document === 'undefined' || !el || !el.isConnected || ctx.signal?.aborted) return;
@@ -791,7 +794,7 @@ function docsScreen(el, ctx) {
     return (ia < 0 ? DOC_FIRST.length + 1 : ia) - (ib < 0 ? DOC_FIRST.length + 1 : ib) || (a < b ? -1 : 1);
   });
   // tag 命中需三源索引（未缓存=异步现读后重绘）——保留原预取链路，不并入纯过滤函数。
-  if (docFilter.tag && !hasCachedIndex() && !docsIdxLoading && ctx.api) {
+  if (!hasCachedIndex() && !docsIdxLoading && ctx.api) {
     docsIdxLoading = true;
     const stamp = typeof location !== 'undefined' ? location.hash : '';
     loadContextIndexDocs(ctx.api).then((res) => {
@@ -808,14 +811,17 @@ function docsScreen(el, ctx) {
       esc(tr('清除标签') + ' · ' + docFilter.tag) + ' ×</button>'
     : '';
   const crudBar = '<span style="display:inline-flex;gap:6px;vertical-align:middle">' +
-    '<button type="button" class="btn btn-chip sm" data-docs-create title="' + esc(tr('新建任意分类的文档（scheme 骨架 → 保存生效）')) + '">+ ' + esc(tr('新建')) + '</button>' +
-    '<button type="button" class="btn btn-chip sm" data-docs-reload title="' + esc(tr('重读清单')) + '">' + esc(tr('重读')) + '</button>' +
+    '<button type="button" class="btn btn-ghost sm" data-docs-reload>' + esc(tr('刷新清单')) + '</button>' +
+    '<button type="button" class="btn btn-primary sm" data-docs-create>+ ' + esc(tr('新建文档')) + '</button>' +
     '</span>';
   // —— 右栏（2026-12-03）：左类型 list / 中清单 / 右正文；tag 热力框默认展示 ——
-  const heat = tagHeatOf(filtered, (o) => objectTagsOf(ctx, o));
+  const heat = tagHeatOf(filtered.length ? filtered : rows, (o) => objectTagsOf(ctx, o));
   const kindCounts = poolKindCounts;
-  const selRow = rows.find((o) => docRoute(o.kind, o.scope || 'global', o.name) === docPane.sel) || null;
-  let paneHtml = '';
+  const wide = el.ownerDocument?.defaultView?.matchMedia('(min-width: 1160px)').matches;
+  const selected = rows.find((o) => docRoute(o.kind, o.scope || 'global', o.name) === docPane.sel);
+  const selRow = selected || (wide ? rows[0] : null);
+  if (selRow) docPane.sel = docRoute(selRow.kind, selRow.scope || 'global', selRow.name);
+  let paneHtml = '<div class="docs-reader-empty">' + esc(tr('选中文档后在这里预览')) + '</div>';
   if (selRow && !docPane.content.has(docPane.sel)) {
     paneHtml = docPaneLoadingHtml(selRow.name);
     loadDocPaneContent(ctx, el, selRow);
@@ -826,20 +832,20 @@ function docsScreen(el, ctx) {
     const body = docPane.content.get(docPane.sel) || (cRow ? cRow.content : '');
     paneHtml = docPaneHtml(sr, body, heat, { tags: objectTagsOf(ctx, sr), importance: m ? m.importance : null, go: true });
   }
-  el.innerHTML = '<div class="view-inner">' +
-    screenHead(tr('文档库'), tr('系统的全部文档：按标签或类型查找，点开即可阅读'),
-      chipGo(tr('标签聚合'), 'tags', 'mute', false) + ' ' + crudBar) +
+  el.innerHTML = '<div class="view-inner docs-library">' +
+    screenHead(tr('文档库'), '', chipGo(tr('标签库'), 'tags', 'mute', false) + ' ' + crudBar) +
     '<div data-doc-crud-msg></div>' +
     docsViewTabsHtml(docFilter.view) +
     tagHint +
-    '<div class="docs-workspace' + (paneHtml ? ' has-preview' : '') + '">' +
-    '<div data-docs-kinds>' + kindListHtml(kindChips, kindCounts, docFilter.kind) + '</div>' +
+    '<div class="docs-workspace has-preview">' +
+    '<aside class="docs-kind-panel" data-docs-kinds><h2>' + esc(tr('文档类型')) + '</h2>' +
+    kindListHtml(kindChips, kindCounts, docFilter.kind) + '</aside>' +
     '<div data-docs-list>' +
     docsFilterBarHtml(facets, docFilter, []) +
     (listPage.status ? '<p class="small faint" role="status">' + esc(listPage.status) + '</p>' +
       (listPage.error ? '<button type="button" class="btn btn-chip sm" data-docs-page-retry>' + esc(tr('重试')) + '</button>' : '')
       : docsListHtml(rows, { ctx, deps, draftSet, dimHits, objs })) + listPage.pager + '</div>' +
-    (paneHtml ? '<div data-docs-pane>' + paneHtml + '</div>' : '') + '</div>' +
+    '<aside class="docs-reader" data-docs-pane>' + paneHtml + '</aside></div>' +
     '</div>';
   bindDocsViewTabs(el, ctx);
   bindDocPaneToc(el.querySelector('[data-docs-pane]')); // #378 锚点目录跳转接线（缺席=安全 no-op）
@@ -871,9 +877,21 @@ function docsScreen(el, ctx) {
   liveSearch(tagInp, 'tag');
   const clr = el.querySelector('[data-clear-tag]');
   if (clr) clr.addEventListener('click', () => { docFilter.tag = ''; docFilter.routeTag = ''; ctx.go('docs'); });
+  el.querySelectorAll('[data-docs-select]').forEach((select) => select.addEventListener('change', () => {
+    docFilter[select.dataset.docsSelect] = select.value;
+    refresh();
+  }));
+  el.querySelectorAll('[data-docs-clear-dim]').forEach((btn) => btn.addEventListener('click', () => {
+    docFilter[btn.dataset.docsClearDim] = '';
+    refresh();
+  }));
   ['scope', 'system', 'category', 'kind'].forEach((dim) => {
     el.querySelectorAll('[data-docs-' + dim + ']').forEach((c) => {
-      c.addEventListener('click', () => { docFilter[dim] = c.getAttribute('data-docs-' + dim); refresh(); });
+      c.addEventListener('click', () => {
+        docFilter[dim] = c.getAttribute('data-docs-' + dim);
+        if (dim === 'category' && docFilter.category && kindCategory && kindCategory !== docFilter.category) docFilter.kind = '';
+        refresh();
+      });
     });
   });
   el.querySelectorAll('[data-doc-kind]').forEach((n) => {
@@ -1353,7 +1371,7 @@ export function proposalActionHtml(p) {
      * 改完再回来重新 apply。此处只给入口，不在这里改内容——
      * 「按 anchor 作废同源草稿」需要后端支持（见 req-proposal-discuss-and-reapply）。 */
     const talk = hasText(o.name)
-      ? ' ' + chipGo(tr('对话修改'), objRoute('Proposal', o.scope || 'global', o.name), 'mute', true, tr('用修改意图对话改这份提案，改完再重新提交'))
+      ? ' ' + chipGo(tr('对话修改'), objRoute('Proposal', o.scope || 'global', o.name) + '/edit', 'mute', true, tr('用修改意图对话改这份提案，改完再重新提交'))
       : '';
     return '<span class="ws-chip">' + chipGo(tr('去审批'), route, 'acc', true, tr('定位至审批页该提案')) + talk + '</span>';
   }

@@ -72,7 +72,7 @@ test('kindListHtml：全部类型 + 每类计数 + 选中态', () => {
   const html = kindListHtml(['Rule', 'Goal'], { Rule: 2, Goal: 1 }, 'Rule');
   assert.ok(html.includes('全部类型'));
   assert.ok(html.includes('data-doc-kind="Rule"'));
-  assert.ok(html.includes('2 篇') && html.includes('1 篇'), '左侧要显示每类在册篇数');
+  assert.ok(/docs-kind-count">2<\/span>/.test(html) && /docs-kind-count">1<\/span>/.test(html), '左侧要显示每类在册篇数');
   assert.ok(html.includes('data-selected="1"'), '当前类型要有选中态');
 });
 

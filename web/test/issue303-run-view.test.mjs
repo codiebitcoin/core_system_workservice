@@ -18,7 +18,7 @@ test('#303 ①：删除运行记录收进「…」菜单 + run 号逐字确认�
   assert.match(body, /data-wf-run-menu/, '「…」操作菜单锚在场')
   assert.match(body, /data-wf-run-menu-pop/, '菜单浮层锚在场（默认收起）')
   assert.match(body, /data-wf-run-menu-pop hidden/, '浮层默认隐藏——不与 converged run 同屏裸露红钮')
-  assert.match(body, /aria-haspopup="true"/, '菜单按钮无障碍标注')
+  assert.match(body, /aria-controls="run-actions"/, '菜单按钮无障碍标注')
   // 删除项仍在菜单内（终态才渲染的同一委托词形）
   assert.match(body, /data-wf-run-del=/, '删除项词形保留（走全局 deleteRunFlow 委托）')
   const del = delFn()

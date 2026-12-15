@@ -12,7 +12,7 @@
  * 纯函数零 DOM（node --test 直测）；所有动态文本经 esc / renderMarkdown 消毒。
  * 依赖单向：本模块 ← editor.js（editor 只做分流）；不反向依赖 editor。 */
 
-import { esc, trunc, relAge } from '../core/format.js';
+import { esc, trunc, relAge, issueExternalURL } from '../core/format.js';
 import { chip, chipGo, emptyBox, docRoute } from '../render/chips.js';
 import { renderMarkdown, loadYaml } from '../render/md.js';
 import { chatFaces } from '../core/core-faces.js';
@@ -202,8 +202,9 @@ export function reportArchiveViewHtml(model, rawYaml, opts) {
     const repo = String(x.repo || '').trim();
     const num = String(x.number || x.key || '').trim();
     const label = repo + '#' + num;
-    const route = repo && num ? 'issues/' + encodeURIComponent(repo) + '/' + encodeURIComponent(num) : '';
-    return route ? chipGo(label, route, 'mute', true, String(x.title || '')) : chip(label, 'mute');
+    const url = issueExternalURL(repo, num, x.url);
+    return url ? '<a class="chip mute tiny" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer" title="' +
+      esc(x.title || '') + '">' + esc(label) + '</a>' : chip(label, 'mute');
   });
   const issueCard = '<div class="ra-jump"><div class="ra-jump-h">' + esc(tr('④ 关联议题')) + '</div>' +
     '<div class="ra-jump-items">' + (issueItems.length

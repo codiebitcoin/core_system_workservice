@@ -76,7 +76,7 @@ test('failed repair shows the original build and later verified release for the 
     releases: { test: receipt(20, 'SUCCESSFUL', sha), production: receipt(23, 'SUCCESSFUL', releaseCommit) },
   });
   const replay = { run: { ...repair, run: 15, status: 'converged' }, artifacts: [plan, replayResult(commit)] };
-  const resultHtml = (candidate) => runSummaryHtml(repair, trace, new Map(), candidate).split('<h2>结果</h2>')[1];
+  const resultHtml = (candidate) => runSummaryHtml(repair, trace, new Map(), candidate).split('<h2>验收结果</h2>')[1];
   const html = resultHtml(replay);
   const [original, published] = html.split('data-run-release-followup');
   assert.match(original, /测试发布失败[\s\S]*kube-inner 监控触发 #11/);
@@ -106,8 +106,9 @@ test('node view groups a plan doc, event, script revision and exact session at t
   const inspect = html.slice(html.indexOf('data-run-node="inspect"'), html.indexOf('data-run-node="plan"'));
   const plan = html.slice(html.indexOf('data-run-node="plan"'), html.indexOf('data-run-node="execute"'));
   const execute = html.slice(html.indexOf('data-run-node="execute"'));
-  assert.match(inspect, /Raw script \/ 命令 · r7/);
+  assert.match(inspect, /执行脚本 · r7/);
   assert.match(inspect, /变更补丁/);
+  assert.match(inspect, /<\/details><div class="run-node-settings"><button[^>]+>节点配置/);
   assert.match(plan, /plan-fixture/);
   assert.match(execute, /session-fixture/);
   assert.match(execute, /&quot;status&quot;: &quot;failed&quot;/);
@@ -126,7 +127,8 @@ test('inspect retains the Event link and observation type when the event is miss
     id: 'evt-fixture', type: 'DevOpsIncidentRequested', observationType: 'Error', reason: 'dependency-unavailable',
   });
   const html = workflowNodesHtml(run, { events: [], artifacts: [event] }, {}, new Map(), { events: () => [] }, '', '');
-  assert.match(html, /data-run-node="inspect"[\s\S]*DevOpsIncidentRequested · Error · dependency-unavailable[\s\S]*event\/evt-fixture/);
+  assert.match(html, /data-run-node="inspect"[\s\S]*运维处置请求 · 依赖连接失败[\s\S]*event\/evt-fixture/);
+  assert.match(html, /&quot;observationType&quot;: &quot;Error&quot;/);
 });
 
 test('monitor excerpt is readable in both views and escaped as text', () => {
@@ -240,4 +242,18 @@ test('只读诊断的结果和流转在归档节点上直接展示', () => {
   assert.doesNotMatch(summary.verdict, /验收通过/);
   const html = workflowNodesHtml(archived, trace, scheme, new Map(), { events: () => [] }, '', '');
   assert.match(html, /data-run-node-conclusion[\s\S]*继续到「检查目标工作负载」[\s\S]*下游同步仍未确认恢复/);
+});
+
+test('workflow sources link to the original Issue and exact Event', () => {
+  const event = { eventId: 'issue-event', type: 'GitHubIssue', note: JSON.stringify({
+    issue: { number: 42, html_url: 'https://github.com/acme/widgets/issues/42' },
+  }) };
+  const fromIssue = runSummaryHtml({ ...run, eventId: event.eventId }, { events: [event] }, new Map());
+  assert.match(fromIssue, /href="https:\/\/github.com\/acme\/widgets\/issues\/42"/);
+  assert.match(fromIssue, /data-go="event\/issue-event"/);
+  const fromEvent = runSummaryHtml(run, { trigger: { eventId: 'evt-fixture' }, relations: {
+    issues: [{ repo: 'acme/widgets', number: 42 }],
+  } }, new Map());
+  assert.match(fromEvent, /data-go="event\/evt-fixture"/);
+  assert.doesNotMatch(fromEvent, /查看来源 Issue/);
 });

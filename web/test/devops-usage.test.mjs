@@ -101,16 +101,16 @@ test('#202 开关按钮词形与取值', () => {
   assert.match(toggleButtonHtml(false), /data-usage-toggle="1"/)
 })
 
-test('#202 源码锚：api 暴露 usage 面；路由注册缺省关；usageOf 缺席=error 态', () => {
+test('#202 源码锚：保留 usage API；控制台停用独立栏目', () => {
   const api = readFileSync(new URL('../src/core/api.js', import.meta.url), 'utf8')
   assert.match(api, /usageStatus: \(\) => request\('v1\/usage\/status'\)/)
   assert.match(api, /usageSession: \(ref\) => request\('v1\/usage\/session\?ref=/)
   assert.match(api, /usageSummary: \(window, scope\) => request\('v1\/usage\/summary\?window='/)
   assert.match(api, /usageToggle: \(enabled\) => request\('v1\/usage\/toggle'/)
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8')
-  assert.match(main, /\.route\('devops-usage', lazyScreen\('devopsUsage'\)\)/)
-  /* T-UI-01（2026-12-04）：usage 追踪收进 sys「系统底层」折叠组；icon ⧉→◔（豆腐块清理）。 */
-  assert.match(main, /\['devops-usage', 'usage 追踪', '◔'\]/)
+  assert.doesNotMatch(main, /\.route\('devops-usage'/)
+  assert.doesNotMatch(main, /\['devops-usage',/)
+  assert.doesNotMatch(main, /import\('\.\/screens\/devops-usage\.js'\)/)
   assert.equal(usageOf({}, 'nope').state, 'error')
 })
 

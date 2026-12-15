@@ -61,8 +61,8 @@ export function concurrencyPanelHtml(data, opts = {}) {
       esc(tr('需 admin 角色（当前主体无 global/admin）——面板不可见，服务端同闸兜底。')) +
       '</div></div>';
   }
-  const head = '<div class="card-h"><span class="h-title">' + esc(tr('调度并发')) + '</span>' +
-    '<span class="small faint">' + esc(tr('spec.runtime.taskScheduler 三值——保存后调度器每拍热读生效')) + '</span></div>';
+  const head = '<header class="sys-panel-heading"><h2>' + esc(tr('调度并发')) + '</h2>' +
+    '<p>' + esc(tr('控制同时执行的任务数量，保存后在下一轮调度生效。')) + '</p></header>';
   if (opts.error) {
     return '<div class="card">' + head + '<div class="card-b"><div class="note error" data-sys-error>' +
       esc(tr('scheme 可调字段读取失败：') + opts.error) + '</div></div></div>';
@@ -73,39 +73,36 @@ export function concurrencyPanelHtml(data, opts = {}) {
   const writable = data.writable !== false;
   const values = (data.values && data.values.taskScheduler) || {};
   const descs = {
-    maxConcurrent: tr('全局并发上限——6 个核心开发的并发总闸'),
-    perService: tr('同服务并发上限（键=scopeRef 归一）'),
-    perRepo: tr('同仓并发上限（键=touches.repos；缺省 1=串行）'),
+    maxConcurrent: ['全局上限', '所有服务可同时执行的任务数。'],
+    perService: ['每个服务', '同一服务可同时执行的任务数。'],
+    perRepo: ['每个仓库', '同一仓库可同时执行的任务数，设为 1 时依次执行。'],
   };
   const rows = CONCURRENCY_LEAVES.map((leaf) => {
     const v = values[leaf];
-    return '<div class="row gap" data-sys-row="' + esc(leaf) + '" style="align-items:center;margin-bottom:6px">' +
-      '<label style="min-width:130px" for="sys-' + esc(leaf) + '">' + esc(tr('taskScheduler.') + leaf) + '</label>' +
-      '<input class="input" type="number" min="1" step="1" id="sys-' + esc(leaf) + '"' +
+    return '<div class="sys-limit" data-sys-row="' + esc(leaf) + '">' +
+      '<label for="sys-' + esc(leaf) + '">' + esc(tr(descs[leaf][0])) + '</label>' +
+      '<div class="sys-limit-input"><input class="inp" type="number" min="1" step="1" id="sys-' + esc(leaf) + '"' +
+      ' aria-describedby="sys-help-' + esc(leaf) + '"' +
       ' data-sys-leaf="' + esc(leaf) + '" value="' + (v == null ? '' : esc(String(v))) + '"' +
-      (writable ? '' : ' disabled') + ' />' +
-      '<span class="small faint">' + esc(descs[leaf] || '') + '</span>' +
-      '</div>';
+      (writable ? '' : ' disabled') + ' /><span>' + esc(tr('个任务')) + '</span></div>' +
+      '<p id="sys-help-' + esc(leaf) + '">' + esc(tr(descs[leaf][1])) + '</p></div>';
   }).join('');
   const readOnlyNote = writable ? '' :
     '<div class="note error" data-sys-readonly>' + esc(data.readOnlyReason || tr('只读部署：写面未开启')) + '</div>';
-  return '<div class="card">' + head +
-    '<div class="card-b">' +
-    '<div class="small faint" data-sys-source style="margin-bottom:6px">' + esc(tr('来源：') + (data.source || tr('（内存态，无落盘来源）'))) + '</div>' +
+  return '<div class="card sys-settings-panel">' + head +
+    '<div class="sys-panel-body">' +
     readOnlyNote +
     '<div class="note" data-sys-note hidden></div>' +
-    rows +
-    '<label class="small" style="display:block;margin:8px 0" data-sys-designack-row>' +
-    '<input type="checkbox" data-sys-designack /> ' +
-    esc(tr('design 先行：我已先改/确认设计文档（concepts/scheme.md）——不勾选保存将被 409 design-first 拒绝')) +
-    '</label>' +
-    '<div class="row gap">' +
-    '<button type="button" class="btn btn-secondary" data-sys-save' + (writable ? '' : ' disabled') + '>' + esc(tr('保存')) + '</button>' +
-    '<button type="button" class="btn btn-primary" data-sys-restart' + (writable ? '' : ' disabled') + '>' + esc(tr('保存并重启')) + '</button>' +
-    '<button type="button" class="btn btn-ghost sm" data-sys-reload>' + esc(tr('重新现读')) + '</button>' +
+    '<div class="sys-limits">' + rows + '</div>' +
+    '<label class="sys-designack" data-sys-designack-row><input type="checkbox" data-sys-designack />' +
+    '<span>' + esc(tr('我已确认设计文档中的配置')) + ' <code>concepts/scheme.md</code></span></label>' +
+    '<div class="sys-panel-actions"><button type="button" class="btn btn-ghost sm" data-sys-reload>' + esc(tr('刷新配置')) + '</button>' +
+    '<button type="button" class="btn btn-secondary sm" data-sys-restart' + (writable ? '' : ' disabled') + '>' + esc(tr('保存并重启')) + '</button>' +
+    '<button type="button" class="btn btn-primary sm" data-sys-save' + (writable ? '' : ' disabled') + '>' + esc(tr('保存')) + '</button>' +
     '</div>' +
-    '<div class="small faint" data-sys-restart-state style="margin-top:8px"></div>' +
-    '</div></div>';
+    '<div class="small faint" data-sys-restart-state></div>' +
+    '<div class="sys-source" data-sys-source><span>' + esc(tr('配置来源')) + '</span><code>' +
+    esc(data.source || tr('（内存态，无落盘来源）')) + '</code></div></div></div>';
 }
 
 /** 表单现值收集（DOM → {leaf: Number}；空串=未填不参与 diff）。 */
@@ -183,7 +180,7 @@ export function render(el, ctx) {
   const section = Object.hasOwn(sections, requested) ? requested : 'models';
   const tabs = Object.entries(sections).map(([id, label]) => '<a class="btn btn-chip sm' + (id === section ? ' active' : '') +
     '" href="#/system/' + id + '"' + (id === section ? ' aria-current="page"' : '') + '>' + esc(tr(label)) + '</a>').join('');
-  el.innerHTML = '<div class="view-inner settings-screen">' + screenHead(tr('设置')) +
+  el.innerHTML = '<div class="view-inner sys-settings settings-screen">' + screenHead(tr('设置')) +
     '<nav class="settings-tabs" aria-label="' + esc(tr('设置栏目')) + '">' + tabs + '</nav>' +
     (section === 'concurrency' ? '<div data-sys-scheduler>' + concurrencyPanelHtml(null, { admin }) + '</div>' +
       (admin ? spaceCleanupHtml() : '') : '<section class="card settings-quick" data-settings-quick></section>') + '</div>';

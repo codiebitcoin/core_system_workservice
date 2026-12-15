@@ -73,8 +73,7 @@ test('#109 缺省降级：system 无投影只显示 all；投影缺席不伪造�
   const f = docsFacets(plain, ctx);
   assert.deepEqual(f.systems, [], '无 ownerRefs/spec.services/scheme systems → 零系统选项');
   const html = docsFilterBarHtml(f, docsFilterDefaults(), ['Goal']);
-  const sysRow = html.match(/data-docs-filter-row="system"[^]*?(?=data-docs-filter-row="category")/)[0];
-  assert.equal((sysRow.match(/data-docs-system=/g) || []).length, 1, 'system 排只有 all 一个 chip');
+  assert.doesNotMatch(html, /data-docs-filter-row="system"/, '没有在册系统时隐藏选择器');
   assert.deepEqual(names(filterDocs(plain, { system: 'ghost' }, deps)), [], '选取不存在的系统=诚实零命中');
 });
 
@@ -97,12 +96,12 @@ test('#109 四排渲染顺序 + 默认选中态（scope→system→运行时/核
   const filter = { ...docsFilterDefaults(), scope: f.defaultScope }; // 模拟首渲染播种（默认=all）
   const html = docsFilterBarHtml(f, filter, ['Goal', 'DriftReport']);
   const order = [...html.matchAll(/data-docs-filter-row="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(order, ['scope', 'system', 'category', 'kind'], '四排顺序固定');
-  assert.match(html, /class="fchip on" data-docs-scope=""/, '默认 scope=all 选中（T-UI-01）');
-  assert.match(html, /class="fchip on" data-docs-system=""/, '默认 system=all 选中');
-  assert.match(html, /class="fchip on" data-docs-category=""/, '默认分类=全部选中（#311 默认视图）');
-  assert.match(html, /class="fchip on" data-docs-kind=""/, '默认全部 kind 选中');
-  assert.ok(html.indexOf('运行时') > html.indexOf('设计(核心)'), '运行时在设计之后（切换排）');
+  assert.deepEqual(order, ['scope', 'system', 'kind', 'category'], '选择器与分类页签顺序固定');
+  assert.match(html, /data-docs-select="scope"><option value="" selected/, '默认 scope=all 选中（T-UI-01）');
+  assert.match(html, /data-docs-select="system"><option value="" selected/, '默认 system=all 选中');
+  assert.match(html, /data-docs-category="" aria-pressed="true"/, '默认分类=全部选中（#311 默认视图）');
+  assert.match(html, /data-docs-select="kind"><option value="" selected/, '默认全部 kind 选中');
+  assert.ok(html.indexOf('运行记录') > html.indexOf('设计'), '运行时在设计之后（切换排）');
 });
 
 test('#109 空态诚实：交叉零命中 ≠ 快照暂无文档', () => {
