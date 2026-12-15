@@ -1,5 +1,4 @@
-/* events.js —— 事件管控（#209 一级 tab：发事件 + 事件流）+ 事件详情。列表=快照 events 聚合
- * （patch 增量实时推进， Wider 窗补热门轴）；
+/* events.js —— 事件管控（#209 一级 tab：发事件 + 事件流）+ 事件详情。列表按归档游标分页，过滤候选补读已有快照；
  * 详情=GET /v1/events/{id} 全文现读 + involved 可点链路 + 关联 run/session/loop 链路条
  * + 「触发了」反查区（eventId/dedupKey/route/involved+history 命中才列，零命中不编造）。
  * 过滤/排序态=#/events 查询串（深链回放，#154 同法；内存零留存）。 */
@@ -11,9 +10,13 @@ import { diffLines, renderDiff } from '../render/diff.js';
 import { wfAnchorOfRoute } from './workflows.js';
 import { t as tr } from '../core/i18n.js';
 import { copyLinkBtn } from '../core/trace.js';
+import { listPagerHtml, listQuery } from '../core/paged-list.js';
 import { incidentEvidenceOf, workloadRoute } from './incident-evidence.js';
 
 /* ---------- #164 过滤/排序态：URL 查询串唯一权威 ---------- */
+
+const EVENT_PAGE_SIZE = 15;
+let lastListRoute = '';
 
 export const EVENT_SORTS = ['level', 'time-desc', 'time-asc'];
 const SORT_LABELS = { level: () => tr('级别优先'), 'time-desc': () => tr('时间倒序'), 'time-asc': () => tr('时间正序') };
@@ -34,6 +37,7 @@ export function parseEventQuery(hash) {
     source: p.get('source') || '',
     q: p.get('q') || '',
     object: p.get('object') || '',
+    cursor: p.get('cursor') || '',
     sort: EVENT_SORTS.indexOf(sort) >= 0 ? sort : 'level',
   };
 }
@@ -41,7 +45,7 @@ export function parseEventQuery(hash) {
 /** 状态 → data-go 词形（去 '#'；默认 sort=level 不落串，深链可回放）。 */
 export function eventListRoute(state = {}) {
   const p = new URLSearchParams();
-  ['type', 'scope', 'level', 'source', 'q', 'object'].forEach((k) => {
+  ['type', 'scope', 'level', 'source', 'q', 'object', 'cursor'].forEach((k) => {
     const v = state[k];
     if (v != null && String(v) !== '') p.set(k, String(v));
   });
@@ -51,7 +55,7 @@ export function eventListRoute(state = {}) {
 }
 
 function applyState(ctx, patch) {
-  const route = eventListRoute({ ...parseEventQuery(hashOf()), ...patch });
+  const route = eventListRoute({ ...parseEventQuery(hashOf()), ...patch, cursor: '' });
   if (ctx && typeof ctx.go === 'function') ctx.go(route);
   else if (typeof location !== 'undefined') location.hash = '#/' + route;
 }
@@ -235,19 +239,6 @@ export function eventRowsHtml(groups, nowMs) {
 
 /* ---------- #164 轴选项 / 过滤 / 排序（纯函数，node 可直测） ---------- */
 
-function eventIdOf(e) {
-  return String((e && e.eventId != null ? e.eventId : (e && e.id != null ? e.id : '')) || '');
-}
-
-function dedupeRows(rows) {
-  const m = new Map();
-  (Array.isArray(rows) ? rows : []).forEach((e) => {
-    if (!e || typeof e !== 'object') return;
-    m.set(eventIdOf(e) || JSON.stringify(e), e); // 后者（实时窗）覆盖前者（宽窗）
-  });
-  return Array.from(m.values());
-}
-
 function registeredEventTypes(ctx) {
   const c = ctx && ctx.store && typeof ctx.store.get === 'function' ? ctx.store : null;
   const raw = c ? (c.get('eventTypes') || c.get('scheme.eventTypes')) : null;
@@ -286,12 +277,12 @@ export function eventTypeRailHtml(model) {
   const item = (type, label, count, on) =>
     '<button type="button" class="ev-rail-item' + (on ? ' on' : '') + '" data-act="ev-type" data-type="' +
     esc(type) + '" aria-pressed="' + on + '"><span class="mr-main">' + esc(label) + '</span>' +
-    '<span class="ev-rail-count mono">' + count + '</span></button>';
+    (count == null ? '' : '<span class="ev-rail-count mono">' + count + '</span>') + '</button>';
   const active = m.items.filter((x) => x.count > 0 || x.on);
   const idle = m.items.filter((x) => !x.count && !x.on);
-  const rows = (items) => items.map((x) => item(x.type, x.type, x.count, x.on)).join('');
+  const rows = (items) => items.map((x) => item(x.type, x.type, x.showCount === false ? null : x.count, x.on)).join('');
   return '<div data-ev-rail><div class="ev-rail">' +
-    item('', tr('全部'), m.total || 0, !active.some((x) => x.on)) + rows(active) + '</div>' +
+    item('', tr('全部'), m.total, !active.some((x) => x.on)) + rows(active) + '</div>' +
     (idle.length ? '<details class="ev-more-types"><summary>' + esc(tr('其他事件类型')) + ' · ' + idle.length +
       '</summary><div class="ev-rail">' + rows(idle) + '</div></details>' : '') + '</div>';
 }
@@ -367,7 +358,7 @@ export function eventWaterRowHtml(state = {}, counts = {}, scopeOptions = []) {
     '<label class="small faint ev-water-sort">' + esc(tr('排序')) + '<select class="inp" data-evsel="sort">' +
     EVENT_SORTS.map((v) => '<option value="' + v + '"' + (st.sort === v ? ' selected' : '') + '>' + esc(SORT_LABELS[v]()) + '</option>').join('') +
     '</select></label>' +
-    '<span class="small faint mono">' + esc(tr('显示 ') + n + tr(' / 共 ') + total) + '</span>' +
+    (counts.showCount === false ? '' : '<span class="small faint mono">' + esc(tr('显示 ') + n + tr(' / 共 ') + total) + '</span>') +
     (chips.length ? '<span class="ev-water-chips">' + chips.join(' ') + '</span>' : '') +
     (dirty ? '<span class="chip acc tiny click" data-act="ev-clear" title="' + esc(tr('清空过滤')) + '">' + esc(tr('清空过滤')) + ' ×</span>' : '') +
     '</div>';
@@ -402,7 +393,7 @@ async function publishEvent(ctx, payload) {
 
 /** 发事件动作接线（直连 v1/events / 宿主 event-pub 双通路——source=human 恒服务端判定）。
  * 成功=回执 chip（id/来源）+ 清宽窗缓存让下一拍现读；失败=显式词形可重试；前端不伪造事件行。 */
-function bindPublish(el, ctx) {
+function bindPublish(el, ctx, refresh) {
   const btn = el.querySelector('[data-pub-submit]');
   if (!btn || btn.disabled) return;
   const note = el.querySelector('[data-pub-note]');
@@ -430,8 +421,7 @@ function bindPublish(el, ctx) {
       const d = (r.data && typeof r.data === 'object') ? r.data : {};
       if (note) note.innerHTML = chip(tr('已发事件 ') + String(d.type || type) +
         (d.id != null ? '（id=' + String(d.id) + tr('，来源 ') + String(d.source || 'human') + '）' : ''), 'ok');
-      widerRows = null;
-      widerPending = false;
+      if (btn.isConnected) void refresh();
     } else if (note) {
       note.innerHTML = chip(tr('发事件失败（') + String((r && r.status) || '—') +
         ((r && r.error) ? ' ' + String(r.error) : '') + tr('）——可重试'), 'danger');
@@ -557,63 +547,50 @@ export function triggeredHtml(e, runs) {
   return head + '<div class="triggered-runs">' + body + '</div></div></div>';
 }
 
-/* 宽窗补轴：snapshot events 只有 50 行，27 类频次轴需要更宽的事件窗（读失败=保持原窗）。 */
-let widerRows = null;
-let widerPending = false;
-let lastList = null;
-
-function ensureWider(ctx) {
-  if (widerRows || widerPending || !ctx || !ctx.api || typeof ctx.api.events !== 'function') return;
-  widerPending = true;
-  try {
-    Promise.resolve(ctx.api.events(500)).then((r) => {
-      widerPending = false;
-      if (!r || !r.ok) return;
-      const arr = Array.isArray(r.data && r.data.events) ? r.data.events : (Array.isArray(r.data) ? r.data : []);
-      if (!arr.length) return;
-      widerRows = arr;
-      if (lastList && lastList.el && lastList.el.isConnected && /^#!?\/?events/.test(hashOf())) listScreen(lastList.el, lastList.ctx);
-    }).catch(() => { widerPending = false; });
-  } catch { widerPending = false; }
+export function eventPageQuery(state) {
+  return listQuery('v1/events', { ...state, view: 'catalog' }, EVENT_PAGE_SIZE);
 }
 
-/** 事件管控列表（#209 一级 tab：R-UX-11 标准页面——标题下公用水位行；左=类型 rail，
- * 右=发事件表单+事件流；左右 ≈1:4，窄屏左栏折叠为顶部条；
- * #382 来源/级别 tab 上提为作用域下的结构化多层 tab 块，不再挤左栏）。 */
+export function eventPageResultsHtml(result, state) {
+  if (!result?.ok) {
+    return emptyBox(tr('事件暂不可读'), result?.status === 400 ? tr('请重新打开事件列表。') : '',
+      result?.status === 400 && state.cursor
+        ? chipGo(tr('回到第一页'), eventListRoute({ ...state, cursor: '' }), 'acc')
+        : '<button type="button" class="btn btn-chip sm" data-ev-retry>' + esc(tr('重试')) + '</button>');
+  }
+  const rows = Array.isArray(result.data?.events) ? result.data.events : [];
+  const hasFilter = !!(state.type || state.source || state.scope || state.level || state.q || state.object);
+  const groups = sortEventGroups(groupEventRows(rows), state.sort);
+  const pager = listPagerHtml('events', state, result.data);
+  const summary = '<span class="small faint">' + esc(tr('本页') + ' ' + rows.length + ' / ' + tr('每页') + ' ' + EVENT_PAGE_SIZE) + '</span>';
+  return '<div class="card" data-ev-page-count="' + rows.length + '"><div class="card-h"><span class="h-title">' +
+    esc(tr('事件')) + '</span>' + summary + '</div><div class="card-b">' +
+    (groups.length ? eventRowsHtml(groups) : emptyBox(tr(hasFilter ? '没有符合筛选条件的事件' : '暂无事件'))) + pager + '</div></div>';
+}
+
 function listScreen(el, ctx) {
   const state = parseEventQuery(hashOf());
-  lastList = { el, ctx, route: eventListRoute(state) };
-  ensureWider(ctx);
-  const allRows = dedupeRows((widerRows || []).concat((ctx.store && ctx.store.events ? ctx.store.events() : [])));
-  const rows = filterEventRows(allRows, state);
+  lastListRoute = eventListRoute(state);
+  const recentRows = ctx.store?.events?.() || [];
   const registered = registeredEventTypes(ctx);
-  const typeOptions = eventTypeOptions(allRows, registered);
-  const objects = ctx.store && ctx.store.objects ? ctx.store.objects() : [];
-  const scopeOptions = eventScopeOptions(allRows, objects);
-  const sourceOptions = eventSourceOptions(allRows);
-  const groups = sortEventGroups(groupEventRows(rows), state.sort);
-  const hasFilter = !!(state.type || state.source || state.scope || state.level || state.q || state.object);
-  /* #382 左栏=主过滤轴（类型 rail）；来源/级别 tab 上提为作用域下的结构化多层 tab 块。 */
-  const rail = eventTypeRailHtml(eventTypeRailModel(allRows, registered, state.type));
-  const water = eventWaterRowHtml(state, { count: rows.length, total: allRows.length }, scopeOptions);
-  /* #382 作用域下拉下第二/三层：来源 tab + 级别 tab，同高同圆角、计数徽标同位、选中互斥。 */
+  const knownTypes = state.type && !registered.includes(state.type) ? [state.type, ...registered] : registered;
+  const typeOptions = eventTypeOptions(recentRows, registered);
+  const objects = ctx.store?.objects?.() || [];
+  const scopeOptions = [...new Set(eventScopeOptions(recentRows, objects).concat(state.scope || []))];
+  const sourceOptions = [...new Set([...EVENT_SOURCES, ...eventSourceOptions(recentRows).map(({ value }) => value), state.source])]
+    .filter(Boolean).map((value) => ({ value }));
+  const railModel = eventTypeRailModel(recentRows, knownTypes, state.type);
+  const rail = eventTypeRailHtml({ ...railModel, total: null, items: railModel.items.map((item) => ({ ...item, showCount: false })) });
+  const water = eventWaterRowHtml(state, { showCount: false }, scopeOptions);
   const filterTabs = '<div class="ev-filter-tabs" data-ev-filter-tabs>' +
     eventSourceTabsHtml(state.source, sourceOptions) + eventLevelTabsHtml(state.level) + '</div>';
-  const twoCol = '<div class="ev-layout">' +
-    '<div class="ev-side">' + rail + '</div>' +
-    '<div class="ev-main">' +
-    (rows.length
-      ? '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('事件')) + '</span></div>' +
-        '<div class="card-b">' + eventRowsHtml(groups.slice(0, 300)) + (groups.length > 300
-          ? '<div class="small faint" style="padding:8px 14px">' + esc(tr('…共 ')) + rows.length + esc(tr(' 行（')) + groups.length + esc(tr(' 组）')) + '</div>' : '') + '</div>'
-      : emptyBox(tr('暂无事件'), hasFilter ? tr('当前过滤零命中。') : '')) +
+  const twoCol = '<div class="ev-layout"><div class="ev-side">' + rail + '</div>' +
+    '<div class="ev-main"><div data-ev-results></div>' +
     eventPublishFormHtml(registered.length ? registered : typeOptions) + '</div></div>';
 
-  /* R-UX-11 §2 高优声明+最大版面：默认级别优先时 error/critical 组置顶（同计数内原序稳定），
-   * 屏头下第一行=公用水位行（搜索/排序/作用域/过滤回执唯一位置）。 */
   const wasQFocused = typeof document !== 'undefined' && el.querySelector('#ev-q') && el.querySelector('#ev-q') === document.activeElement;
   el.innerHTML = '<div class="view-inner">' +
-    screenHead(tr('事件管控'), tr('发事件与事件流：按类型/来源/级别过滤，点开看来龙去脉')) +
+    screenHead(tr('事件')) +
     water + filterTabs + twoCol + '</div>';
 
   if (wasQFocused) {
@@ -626,7 +603,9 @@ function listScreen(el, ctx) {
     inp.addEventListener('input', () => {
       const v = inp.value;
       if (qTimer) clearTimeout(qTimer);
-      qTimer = setTimeout(() => applyState(ctx, { q: v }), 250);
+      qTimer = setTimeout(() => {
+        if (inp.isConnected && !ctx.signal?.aborted) applyState(ctx, { q: v });
+      }, 250);
     });
     inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') ev.preventDefault(); });
   }
@@ -655,41 +634,41 @@ function listScreen(el, ctx) {
   el.querySelectorAll('[data-act="ev-clear"]').forEach((c) => {
     c.addEventListener('click', () => applyState(ctx, { type: '', scope: '', level: '', source: '', q: '', object: '', sort: 'level' }));
   });
-  // #120 对象 chip=按对象过滤（行内 stopPropagation——不触发行深链）；再点过滤条上的 chip 清除。
-  el.querySelectorAll('[data-ev-filter]').forEach((c) => {
-    c.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      applyState(ctx, { object: c.dataset.evFilter || '' });
-    });
-  });
   el.querySelectorAll('[data-act="ev-object-clear"]').forEach((c) => {
     c.addEventListener('click', (ev) => { ev.stopPropagation(); applyState(ctx, { object: '' }); });
   });
-  bindPublish(el, ctx);
-  // #120 显式「详情」入口（行本身也可点，按钮给读屏/键盘明确去处）。
-  el.querySelectorAll('[data-event-detail]').forEach((b) => {
-    b.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      const route = 'event/' + encodeURIComponent(String(b.dataset.eventDetail || ''));
+  const results = el.querySelector('[data-ev-results]');
+  let sequence = 0;
+  async function loadResults() {
+    const request = ++sequence;
+    results.innerHTML = '<p class="small faint" role="status">' + esc(tr('正在读取事件…')) + '</p>';
+    const response = await ctx.api.request(eventPageQuery(state), { signal: ctx.signal }).catch(() => null);
+    if (!results.isConnected || ctx.signal?.aborted || request !== sequence) return;
+    results.innerHTML = eventPageResultsHtml(response, state);
+  }
+  results.addEventListener('click', (ev) => {
+    const button = ev.target.closest('[data-event-detail], [data-copy-id], [data-ev-filter], [data-ev-retry]');
+    if (!button) return;
+    ev.stopPropagation();
+    if (button.hasAttribute('data-event-detail')) {
+      const route = 'event/' + encodeURIComponent(String(button.dataset.eventDetail || ''));
       if (ctx.go) ctx.go(route);
       else if (typeof location !== 'undefined') location.hash = '#/' + route;
-    });
-  });
-  // copy-id：行内按钮 stopPropagation——不触发行深链；clipboard 缺席（非安全上下文）=按钮置灰（title 注记）
-  el.querySelectorAll('[data-copy-id]').forEach((btn) => {
-    if (btn.disabled) return;
-    btn.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      const raw = String(btn.dataset.copyId || '');
-      navigator.clipboard.writeText(raw).then(() => {
-        btn.textContent = tr('已复制');
-        setTimeout(() => { btn.textContent = tr('复制 id'); }, 1200);
+    } else if (button.hasAttribute('data-ev-filter')) {
+      applyState(ctx, { object: button.dataset.evFilter || '' });
+    } else if (button.hasAttribute('data-ev-retry')) {
+      void loadResults();
+    } else if (!button.disabled) {
+      navigator.clipboard.writeText(String(button.dataset.copyId || '')).then(() => {
+        button.textContent = tr('已复制');
+        setTimeout(() => { button.textContent = tr('复制 id'); }, 1200);
       }).catch(() => {
-        btn.textContent = tr('复制失败');
-        setTimeout(() => { btn.textContent = tr('复制 id'); }, 1200);
+        button.textContent = tr('复制失败');
       });
-    });
+    }
   });
+  bindPublish(el, ctx, loadResults);
+  void loadResults();
 }
 
 /* 详情字段分层（R-UX-4/10 内容优先）：summary/message=长文 markdown 全文卡（不截断）；
@@ -757,7 +736,7 @@ async function paintAppliedChange(box, ctx, e) {
 async function detailScreen(el, ctx, id) {
   const stamp = hashOf();
   /* 回事件流带上离开时的 query（#164 深链回放：详情不丢 type/scope/level/sort 过滤态）。 */
-  const backRoute = (lastList && lastList.route) || eventListRoute(parseEventQuery(stamp));
+  const backRoute = lastListRoute || eventListRoute(parseEventQuery(stamp));
   el.innerHTML = '<div class="view-inner">' + screenHead(tr('事件详情'), 'id=' + id) +
     '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('事件详情')) + '</span></div><div class="card-b">' + kv([[tr('状态'), chip(tr('现读中…'), 'mute')]]) + '</div></div>' +
     '<div class="dh-actions" style="margin-top:10px">' + chipGo(tr('← 回事件管控'), backRoute, 'mute', false) + '</div></div>';
