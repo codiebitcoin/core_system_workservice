@@ -2,129 +2,24 @@
  * filter-bar / md / composer / stepper（全量走 base.css DeepSeek token——零裸色值、
  * 零裸 radius、零越阶字号、零渐变底）。 */
 
-/* ---------- chip / kind 徽 / tag ---------- */
-.cc-app .chip {
-  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px;
-  border-radius: var(--rad-pill); font-size: var(--fs-micro); font-weight: 500;
-  border: 1px solid var(--border); color: var(--text-2); background: var(--panel-2);
-  white-space: nowrap; line-height: 18px;
-}
-.cc-app .chip.tiny { font-size: var(--fs-micro); padding: 2px 8px; line-height: 18px; }
-.cc-app .chip.small { font-size: var(--fs-small); padding: 2px 12px; line-height: 20px; }
-.cc-app .chip.ok { color: var(--text); border-color: var(--ok-border); background: var(--ok-dim); }
-.cc-app .chip.warn { color: var(--text); border-color: var(--warn-border); background: var(--warn-dim); }
-.cc-app .chip.danger { color: var(--text); border-color: var(--danger-border); background: var(--danger-dim); }
-.cc-app .chip.esc { color: var(--text); border-color: var(--esc-border); background: var(--esc-dim); }
-.cc-app .chip.acc { color: var(--accent); border-color: var(--ds-accent-border); background: var(--accent-dim); }
-.cc-app .chip.llm { color: var(--text); border-color: var(--llm-border); background: var(--llm-dim); }
-.cc-app .chip.mute { color: var(--text-2); background: var(--panel-2); border-color: var(--border); }
-.cc-app .chip.kind {
-  font-family: var(--mono); font-size: var(--fs-micro); color: var(--text);
-  background: var(--panel-2); border-color: var(--border);
-}
-.cc-app .chip.click { cursor: pointer; }
-.cc-app .chip.click:hover { border-color: var(--accent); color: var(--accent); }
-.cc-app .tag {
-  display: inline-block; font-size: var(--fs-micro); font-family: var(--mono);
-  padding: 2px 8px; line-height: 18px; border-radius: var(--rad-sm);
-  background: var(--panel-2); color: var(--text-2); border: 1px solid var(--border);
-}
-.cc-app .tag.click { cursor: pointer; }
-.cc-app .tag.click:hover { border-color: var(--accent); color: var(--accent); }
 .cc-app .draft-dot { color: var(--warn); font-size: var(--fs-small); margin-left: 4px; }
 
-/* ---------- 按钮四变体（style.md §3.1 一次定死） ---------- */
-.cc-app .btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  height: 36px; padding: 0 16px; border-radius: var(--rad);
-  border: 1px solid var(--border-2); background: var(--panel); color: var(--text);
-  font-family: var(--sans); font-size: var(--fs-body); font-weight: 500;
-  cursor: pointer; user-select: none; white-space: nowrap;
-  transition: background .15s, border-color .15s, color .15s, transform .12s;
-}
-.cc-app .btn:hover:not(:disabled) { background: var(--panel-2); border-color: var(--ds-border-strong); }
-.cc-app .btn:active:not(:disabled) { transform: translateY(1px); }
-.cc-app .btn.sm { height: 28px; padding: 0 12px; font-size: var(--fs-small); }
-.cc-app .btn.block { width: 100%; }
-.cc-app .btn:disabled { opacity: .45; cursor: not-allowed; }
-.cc-app .btn:disabled:active { transform: none; }
-
-/* 主操作：暖近黑 --ds-btn-bg，hover 提亮 --ds-btn-hover（每屏 ≤1） */
-.cc-app .btn-primary {
-  background: var(--ds-btn-bg); border-color: var(--ds-btn-bg);
-  color: var(--ds-btn-text); border-radius: var(--rad);
-}
-.cc-app .btn-primary:hover:not(:disabled) {
-  background: var(--ds-btn-hover); border-color: var(--ds-btn-hover);
-  color: var(--ds-btn-text);
-}
-
-/* 次操作：玻璃白底 + navy 边框 + pill 999 */
-.cc-app .btn-secondary {
-  background: var(--ds-btn-sec-bg); border-color: var(--ds-border-navy);
-  color: var(--text); border-radius: var(--rad-pill);
-}
-.cc-app .btn-secondary:hover:not(:disabled) {
-  background: var(--panel); border-color: var(--ds-border-navy-hover);
-}
-
-/* 幽灵：透明底，hover 微灰；danger=ghost + --danger 字色 */
-.cc-app .btn-ghost {
-  background: transparent; border-color: transparent;
-  color: var(--text); border-radius: var(--rad);
-}
-.cc-app .btn-ghost:hover:not(:disabled) {
-  background: var(--ds-btn-ghost-hover); border-color: transparent;
-}
-.cc-app .btn-ghost.active {
-  color: var(--accent); background: var(--accent-dim); border-color: var(--ds-accent-border);
-}
-.cc-app .btn-ghost.btn-danger { color: var(--danger); }
-.cc-app .btn-ghost.btn-danger:hover:not(:disabled) { background: var(--danger-dim); }
-
-/* #125 标签类型选中态：accent 浅蓝描边（黑实底=主按钮色系，不用在筛选位） */
-.cc-app .btn-ghost.tag-type-on {
-  color: var(--ds-accent-text); background: var(--accent-dim); border-color: var(--ds-accent-border); font-weight: 600;
-}
 .cc-app .tag-unused { border-top: 1px dashed var(--border); padding-top: 8px; }
 .cc-app .tag-unused > summary {
   cursor: pointer; color: var(--text-3); font-size: var(--fs-small); padding: 2px 0;
 }
 .cc-app .tag-unused-list { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
 
-/* 品牌帽：品牌蓝洗底 + 细框 + pill，高 34px */
-.cc-app .btn-chip {
-  height: 34px; padding: 0 12px;
-  background: var(--accent-dim); border-color: var(--ds-accent-border);
-  color: var(--ds-accent-text); border-radius: var(--rad-pill);
-  font-size: var(--fs-small);
-}
-.cc-app .btn-chip.sm { height: 28px; padding: 0 12px; font-size: var(--fs-small); }
-.cc-app .btn-chip:hover:not(:disabled) {
-  background: var(--ds-accent-hover); border-color: var(--ds-accent-border);
-  transform: translateY(-1px);
-}
-
 /* ---------- 卡片/网格 ---------- */
 .cc-app .panel {
   background: var(--panel); border: 1px solid var(--border);
   border-radius: var(--ds-rad-panel);
-}
-.cc-app .card {
-  background: var(--panel); border: 1px solid var(--border);
-  border-radius: var(--ds-rad-card); box-shadow: var(--shadow); margin-bottom: 16px;
-  min-width: 0;
-}
-.cc-app .card-h {
-  display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4);
-  border-bottom: 1px solid var(--border); flex-wrap: wrap;
 }
 .cc-app .card-h .h-title {
   font-weight: 600; font-size: var(--fs-body); min-width: 0;
   overflow: hidden; text-overflow: ellipsis;
 }
 .cc-app .card-h .h-right { margin-left: auto; display: flex; gap: var(--sp-2); align-items: center; flex: none; flex-wrap: wrap; }
-.cc-app .card-b { padding: var(--sp-4); }
 .cc-app .grid { display: grid; gap: 16px; }
 .cc-app .grid.cols-2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 @media (max-width: 1100px) { .cc-app .grid.cols-2 { grid-template-columns: 1fr; } }
@@ -140,16 +35,6 @@
 .cc-app .kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 16px; font-size: var(--fs-small); }
 .cc-app .kv .k { color: var(--text-3); white-space: nowrap; }
 .cc-app .kv .v { color: var(--text); min-width: 0; overflow-wrap: anywhere; }
-.cc-app .tbl { width: 100%; border-collapse: collapse; font-size: var(--fs-small); }
-.cc-app .tbl th {
-  text-align: left; font-size: var(--fs-micro); color: var(--text-3); font-weight: 600;
-  padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--panel-3); white-space: nowrap;
-}
-.cc-app .tbl td {
-  padding: 8px 12px; height: 40px; border-bottom: 1px solid var(--border);
-  vertical-align: middle; overflow-wrap: anywhere;
-}
-.cc-app .tbl tbody tr:hover { background: var(--panel-2); }
 .cc-app .mini-row {
   display: flex; align-items: center; gap: 12px; padding: 12px 16px; cursor: pointer;
   font-size: var(--fs-small); border-bottom: 1px solid var(--border);
@@ -172,31 +57,10 @@
 .cc-app .mini-row:hover .conn-ghost, .cc-app .mini-row:focus-within .conn-ghost { opacity: 1; }
 
 /* ---------- 空态 / 骨架 / 过滤条 ---------- */
-.cc-app .empty { text-align: center; padding: 40px 24px; color: var(--text-3); }
 .cc-app .empty .e-title { color: var(--text-2); font-size: var(--fs-body); font-weight: 600; margin-bottom: 4px; }
 .cc-app .empty .e-act { margin-top: 16px; }
 .cc-app .skel-row { display: flex; align-items: center; gap: 12px; padding: 8px 12px; }
-.cc-app .skel {
-  position: relative; overflow: hidden; background: var(--panel-3);
-  border-radius: var(--rad-sm); height: 16px; flex: 1;
-  animation: cc-shimmer 1.4s ease-in-out infinite;
-}
-@keyframes cc-shimmer { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
 .cc-app .filter-bar { display: flex; gap: 8px; margin-bottom: 12px; align-items: center; flex-wrap: wrap; }
-.cc-app .inp {
-  flex: 1; min-width: 180px; max-width: 420px; height: 36px; padding: 0 12px;
-  background: var(--panel); border: 1px solid var(--border-2); border-radius: var(--rad);
-  color: var(--text); font-family: var(--sans); font-size: var(--fs-body); outline: none;
-}
-.cc-app textarea.inp { height: auto; padding: 8px 12px; max-width: none; }
-.cc-app .inp::placeholder { color: var(--text-3); }
-.cc-app .inp:focus { border-color: var(--accent); }
-.cc-app .fchip {
-  padding: 4px 12px; border-radius: var(--rad-pill); font-size: var(--fs-small); font-weight: 500;
-  border: 1px solid var(--border-2); color: var(--text-2); cursor: pointer; background: var(--panel);
-}
-.cc-app .fchip:hover { color: var(--text); background: var(--panel-2); }
-.cc-app .fchip.on { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
 /* #164 事件详情「触发了」：run# 深链 chip 横排，零命中显式空行 */
 .cc-app .triggered-runs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .cc-app .triggered-run { display: inline-flex; align-items: center; gap: 4px; }

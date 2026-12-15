@@ -11,6 +11,7 @@
  * CSS 经 JS 入口 import 七件样式，esbuild 自动抽取为同名 .css 产物；所有产物平铺 dist/。
  */
 import { build } from 'esbuild';
+import { compile } from 'sass';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -79,6 +80,19 @@ const res = await build({
   entryPoints: { console: path.join(root, 'src/main.js') },
   outdir: dist,
   bundle: true,
+  plugins: [{
+    name: 'bootstrap-theme',
+    setup(builder) {
+      builder.onLoad({ filter: /[\\/]library[\\/]bootstrap\.scss$/ }, ({ path: filename }) => ({
+        contents: compile(filename, {
+          loadPaths: [path.join(root, 'node_modules')],
+          silenceDeprecations: ['import', 'global-builtin', 'color-functions', 'if-function'],
+          quietDeps: true,
+        }).css,
+        loader: 'css',
+      }));
+    },
+  }],
   format: 'esm',
   splitting: true,
   entryNames: '[name].[hash]',

@@ -6,6 +6,8 @@
  * 自动挂载：页面存在 [data-core-console] 或 #app 容器即引导；否则由宿主调 CoreConsoleWeb.mount。 */
 
 import '../styles/base.css';
+import './library/bootstrap.scss';
+import './library/theme.css';
 import '../styles/components.css';
 import '../styles/screens.css';
 import '../styles/chat.css';

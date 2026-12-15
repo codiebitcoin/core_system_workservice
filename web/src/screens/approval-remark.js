@@ -9,7 +9,7 @@
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
 import { chatFaces as resolveChatFaces } from '../core/core-faces.js';
-import { modalHost, modalBlocked } from './modal.js'; // #478 弹窗挂载点/互斥（挂 body=裸奔无遮罩）
+import { createConfirmDialog, showDialog } from '../library/dialog.js';
 
 /** 批准豁免配置键（localStorage——默认必填，配置后批准可免批注；驳回不受豁免影响）。 */
 export const APPROVE_EXEMPT_KEY = 'ap-approve-remark-exempt';
@@ -104,64 +104,50 @@ export async function llmGenerateRemark(decision, contextText, opts = {}) {
 
 /** 带批注的判定确认弹窗：confirmModal 扩展——正文 + 批注块；空批注（必填档）确认不关闭、
  * 内联提示。resolve {ok, note}（ok=false=取消/关闭）。 */
-export function remarkConfirmModal(opts) {
-  const o = opts || {};
-  const decision = String(o.decision || 'approve');
-  return new Promise((resolve) => {
-    if (modalBlocked()) { resolve({ ok: false, note: '', blocked: true }); return; } // #478 模态互斥
-    const modal = document.createElement('div');
-    modal.className = 'chat-modal';
-    modal.setAttribute('data-cc-modal', '1');
-    const confirmCls = o.danger ? 'btn btn-ghost btn-danger' : 'btn btn-primary';
-    modal.innerHTML = '<div class="chat-modal-mask" data-cc-modal-mask></div>' +
-      '<div class="chat-modal-panel" style="width:520px;max-width:calc(100vw - 48px)">' +
-      '<div class="chat-modal-head"><div class="chat-modal-title">' + esc(tr(o.title || tr('确认操作'))) + '</div></div>' +
-      '<div class="chat-modal-body"><div class="small" style="line-height:1.6;white-space:pre-line">' + (o.body || '') + '</div>' +
-      remarkBlockHtml(decision, o.contextText || '') + '</div>' +
-      '<div style="display:flex;justify-content:flex-end;gap:8px;padding:12px 16px 16px">' +
-      '<button type="button" class="btn btn-secondary sm" data-cc-modal-cancel>' + esc(tr(o.cancelText || '取消')) + '</button>' +
-      '<button type="button" class="' + confirmCls + ' sm" data-cc-modal-ok>' + esc(tr(o.confirmText || '确定')) + '</button>' +
-      '</div></div>';
-    const done = (v) => {
-      modal.remove();
-      document.removeEventListener('keydown', onKey, true); // #478 ESC 关闭（confirmModal 同纪律）
-      resolve(v);
-    };
-    const onKey = (e) => { if (e.key === 'Escape') done({ ok: false, note: '' }); };
-    document.addEventListener('keydown', onKey, true);
-    const ta = modal.querySelector('[data-ap-remark]');
-    const hint = modal.querySelector('[data-ap-remark-hint]');
-    const okBtn = modal.querySelector('[data-cc-modal-ok]');
-    modal.querySelector('[data-cc-modal-cancel]').addEventListener('click', () => done({ ok: false, note: '' }));
-    modal.querySelector('[data-cc-modal-mask]').addEventListener('click', () => done({ ok: false, note: '' }));
-    const llmBtn = modal.querySelector('[data-ap-remark-llm]');
-    if (llmBtn) llmBtn.addEventListener('click', async () => {
-      llmBtn.disabled = true;
-      llmBtn.textContent = tr('生成中…');
-      try {
-        const text = await llmGenerateRemark(decision, (ta && ta.getAttribute('data-ap-remark-ctx')) || '');
-        if (ta) ta.value = text;
-        if (hint) hint.textContent = tr('已生成草稿——可修改后提交');
-      } catch (e) {
-        if (hint) hint.textContent = String((e && e.message) || e);
-      } finally {
-        llmBtn.disabled = false;
-        llmBtn.textContent = tr('LLM 生成');
-      }
-    });
-    okBtn.addEventListener('click', () => {
-      const note = remarkOfText(ta && ta.value);
-      if (remarkRequired(decision, approveExemptRead()) && !remarkValid(note)) {
-        if (hint) hint.textContent = tr('批注必填——请填写判定理由后再提交。');
-        if (ta) ta.focus();
-        return; // 不关闭弹窗（空批注禁止提交）
-      }
-      done({ ok: true, note });
-    });
-    modalHost().appendChild(modal); // #478：挂 .cc-app 样式树（挂 body=零样式命中裸奔）
-    if (ta) ta.focus(); // 入文档树后再聚焦（先聚焦后挂载=焦点落空，首次输入不进框）
-    else okBtn.focus();
+export async function remarkConfirmModal(options = {}) {
+  const decision = String(options.decision || 'approve');
+  const modal = createConfirmDialog(options, {
+    bodySuffix: remarkBlockHtml(decision, options.contextText || ''),
+    wide: true,
   });
+  let outcome = { ok: false, note: '' };
+  let finish;
+  const result = new Promise((resolve) => { finish = resolve; });
+  const close = await showDialog(modal, {
+    initialFocus: '[data-ap-remark]',
+    onClose: () => finish(outcome),
+  });
+  if (!close) return { ...outcome, blocked: true };
+  const ta = modal.querySelector('[data-ap-remark]');
+  const hint = modal.querySelector('[data-ap-remark-hint]');
+  const okBtn = modal.querySelector('[data-cc-modal-ok]');
+  modal.querySelector('[data-cc-modal-cancel]').addEventListener('click', close);
+  const llmBtn = modal.querySelector('[data-ap-remark-llm]');
+  if (llmBtn) llmBtn.addEventListener('click', async () => {
+    llmBtn.disabled = true;
+    llmBtn.textContent = tr('生成中…');
+    try {
+      const text = await llmGenerateRemark(decision, (ta && ta.getAttribute('data-ap-remark-ctx')) || '');
+      if (ta) ta.value = text;
+      if (hint) hint.textContent = tr('已生成草稿——可修改后提交');
+    } catch (e) {
+      if (hint) hint.textContent = String((e && e.message) || e);
+    } finally {
+      llmBtn.disabled = false;
+      llmBtn.textContent = tr('LLM 生成');
+    }
+  });
+  okBtn.addEventListener('click', () => {
+    const note = remarkOfText(ta && ta.value);
+    if (remarkRequired(decision, approveExemptRead()) && !remarkValid(note)) {
+      if (hint) hint.textContent = tr('批注必填——请填写判定理由后再提交。');
+      if (ta) ta.focus();
+      return; // 不关闭弹窗（空批注禁止提交）
+    }
+    outcome = { ok: true, note };
+    close();
+  });
+  return result;
 }
 
 /** 草稿 Apply 的 reasonRef 批注携带（纯函数）：批注在场=「console:approve · 批注：<note>」；

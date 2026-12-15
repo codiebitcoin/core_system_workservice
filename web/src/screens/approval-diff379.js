@@ -188,10 +188,9 @@ export function proposalFullDiffModal(ctx, it) {
   window.__ccPropDiffModalFor = key;
   const close = () => { if (window.__ccPropDiffModalFor === key) window.__ccPropDiffModalFor = ''; };
   const title = String(p.title || '').trim() || String(p.name || '');
-  const pModal = htmlModal({ title: trunc(title, 40) || tr('提案'),
-    html: '<div class="small faint" style="margin-bottom:8px">' + esc(tr('全文+diff 注水中…')) + '</div>',
-    wide: true }).then(close);
-  void pModal;
+  const box = document.createElement('div');
+  box.innerHTML = '<div class="small faint">' + esc(tr('全文+diff 注水中…')) + '</div>';
+  htmlModal({ title: trunc(title, 40) || tr('提案'), node: box, wide: true }).then(close);
   (async () => {
     const drafts = proposalDraftTargetsOf(ctx, it);
     const blocks = [];
@@ -213,8 +212,6 @@ export function proposalFullDiffModal(ctx, it) {
       ? blocks.map((x) => '<div style="margin-bottom:10px">' + x + '</div>').join('')
       : '<div class="small faint" style="margin-bottom:8px">' + esc(tr('目标文档草稿暂不可读——以下为提案正文预览：')) + '</div>') +
       (body ? '<div class="ap-doc-body" style="max-height:40vh;overflow:auto;border:1px solid var(--border);border-radius:6px;padding:8px">' + renderMarkdown(body) + '</div>' : '');
-    if (window.__ccPropDiffModalFor !== key) return; // 弹窗已关——不回写
-    const box = document.querySelector('[data-cc-modal]:last-of-type .chat-modal-body');
-    if (box) box.innerHTML = inner;
+    if (box.isConnected) box.innerHTML = inner;
   })().catch(() => {});
 }

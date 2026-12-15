@@ -362,6 +362,7 @@ export function deleteRunFlow(runNo, ctx) {
     /* #303 P1-1 二次收口：除确认弹层外，须逐字输入 run 号才放行（红色破坏性动作不再一键直达）。 */
     let typed = '';
     const confirmP = confirmModal({
+      initialFocus: '[data-run-del-input]',
       title: tr('删除运行记录（不可恢复）'),
       body: esc(tr('将真删运行记录 ')) + '<b class="mono">#' + esc(runNo) + '</b>' +
         esc(tr('（运行时投影 + 该 run 的 service 拉起行）。事件账本不动；在途 run 不能删。')) +

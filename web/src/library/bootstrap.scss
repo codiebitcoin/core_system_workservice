@@ -1,0 +1,71 @@
+// Compile the Bootstrap components used by the console without Reboot or global utilities.
+@import "bootstrap/scss/functions";
+
+$btn-font-size: var(--fs-body);
+$btn-font-weight: 500;
+$btn-white-space: nowrap;
+$input-padding-x: 12px;
+$input-padding-y: 7px;
+$input-font-size: var(--fs-body);
+$input-line-height: 20px;
+$input-height: 36px;
+$input-border-color: var(--border-2);
+$input-border-radius: var(--rad);
+$input-bg: var(--panel);
+$input-color: var(--text);
+$input-placeholder-color: var(--text-3);
+$input-disabled-bg: var(--panel-3);
+$input-disabled-color: var(--text-2);
+$input-focus-border-color: var(--accent);
+$input-focus-box-shadow: 0 0 0 2px var(--ds-accent-ring);
+$input-btn-focus-color: var(--ds-accent-ring);
+$form-check-input-checked-bg-color: var(--accent);
+$form-check-input-checked-border-color: var(--accent);
+$form-select-indicator-padding: 36px;
+$enable-dark-mode: false;
+
+@import "bootstrap/scss/variables";
+@import "bootstrap/scss/variables-dark";
+@import "bootstrap/scss/maps";
+@import "bootstrap/scss/mixins";
+
+.cc-app {
+  @import "bootstrap/scss/buttons";
+  @import "bootstrap/scss/forms/form-control";
+  @import "bootstrap/scss/forms/form-select";
+  @import "bootstrap/scss/forms/form-check";
+  @import "bootstrap/scss/card";
+  @import "bootstrap/scss/tables";
+  @import "bootstrap/scss/badge";
+  @import "bootstrap/scss/nav";
+  @import "bootstrap/scss/alert";
+  @import "bootstrap/scss/modal";
+  @import "bootstrap/scss/toasts";
+  @import "bootstrap/scss/placeholders";
+
+  // Existing template classes are aliases of the upstream components.
+  .card-h { @extend .card-header; }
+  .card-b { @extend .card-body; }
+  .setup-card, .login-card { @extend .card; }
+  .chip, .tag, .ap-tab-n, .nav-badge { @extend .badge; }
+  .tbl, .md-tbl { @extend .table; }
+  .tbl, .md-tbl { @extend .table-hover; }
+  .nav-item, .ap-tab { @extend .nav-link; }
+  .ap-tabs { @extend .nav; }
+  .ap-tabs { @extend .nav-tabs; }
+  .fchip, .home-tool, .home-send, .chat-send { @extend .btn; }
+  .setup-err, .setup-ok { @extend .alert; }
+  .skel { @extend .placeholder; }
+  .skel-row { @extend .placeholder-glow; }
+  .empty { @extend .card-body; }
+
+  :is(input, textarea).inp { @extend .form-control; }
+  select.inp { @extend .form-select; }
+  .setup-field input { @extend .form-control; }
+  .setup-field select { @extend .form-select; }
+  .setup-check input[type="checkbox"] { @extend .form-check-input; }
+
+  &[data-theme="dark"] :is(.form-select, select.inp, .setup-field select) {
+    --bs-form-select-bg-img: #{escape-svg($form-select-indicator-dark)};
+  }
+}
