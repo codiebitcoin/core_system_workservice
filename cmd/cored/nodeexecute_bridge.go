@@ -202,6 +202,24 @@ func nodeExecutionOutput(run workflow.RunRecord, key string) json.RawMessage {
 	return nil
 }
 
+// Keep the revision read by the executor without persisting materialized credentials.
+func recordNodeExecutionSource(runs *workflow.RunLog, run workflow.RunRecord, node workflow.NodeView, spec nodeexecute.NodeExecuteOps, role string) {
+	if runs == nil || spec.ResourceVersion <= 0 {
+		return
+	}
+	source, err := json.Marshal(map[string]any{
+		"name": spec.ObjectName, "scope": spec.Scope, "revision": spec.ResourceVersion,
+		"type": spec.Implementation.Type, "op": node.Op,
+	})
+	if err == nil {
+		runs.RecordArtifact(run.Run, workflow.NodeArtifact{
+			Node: node.Name, Phase: node.Phase, Kind: "NodeExecutionSource", Scope: spec.Scope,
+			Name: fmt.Sprintf("%s:%s:%s:%s:r%d", node.Name, role, spec.ObjectName, node.Op, spec.ResourceVersion),
+			Role: role, Summary: string(source),
+		})
+	}
+}
+
 func (b *nodeExecuteBridge) execute(ctx context.Context, run workflow.RunRecord, node workflow.NodeView, raw json.RawMessage) nodeexecute.Result {
 	spec, found, err := readNodeExecuteOps(ctx, b.repo, node.NodeExecute)
 	if err != nil {
@@ -214,21 +232,7 @@ func (b *nodeExecuteBridge) execute(ctx context.Context, run workflow.RunRecord,
 		if err := spec.Validate(); err != nil {
 			return nodeexecute.Result{Error: err.Error()}
 		}
-		if b.runs != nil && spec.ResourceVersion > 0 {
-			// Keep an immutable reference to the definition loaded for this execution.
-			// Credentials and the materialized input are outside the trace.
-			source, err := json.Marshal(map[string]any{
-				"name": spec.ObjectName, "scope": spec.Scope, "revision": spec.ResourceVersion,
-				"type": spec.Implementation.Type, "op": node.Op,
-			})
-			if err == nil {
-				b.runs.RecordArtifact(run.Run, workflow.NodeArtifact{
-					Node: node.Name, Phase: node.Phase, Kind: "NodeExecutionSource", Scope: spec.Scope,
-					Name: fmt.Sprintf("%s:%s:%s:r%d", node.Name, spec.ObjectName, node.Op, spec.ResourceVersion),
-					Role: "source", Summary: string(source),
-				})
-			}
-		}
+		recordNodeExecutionSource(b.runs, run, node, spec, "source")
 		values := make(map[string]string, len(spec.CredentialFiles))
 		for name, ref := range spec.CredentialFiles {
 			if b.secrets == nil {

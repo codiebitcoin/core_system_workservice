@@ -3,6 +3,7 @@ import { chip, chipGo, docRoute } from '../render/chips.js';
 import { loadYaml } from '../render/md.js';
 import { t as tr } from '../core/i18n.js';
 import { isApprovalGate, runStatusWord } from './run-identity.js';
+import { wfNodeVerdictsHtml } from './workflow-node-verdicts.js';
 import { wfRunSpecNodes } from './workflow-parts.js';
 import {
   fmtDurationWords, runBindVerdictsHtml, runInterventionsOf,
@@ -11,7 +12,7 @@ import {
 
 const roleLabels = {
   planItem: '执行计划', diff: '变更补丁', result: '执行回执',
-  plan: '方案', verdict: '审批判决', acceptance: '验收产物', 'raw-session': '原始会话',
+  plan: '方案', prerequisite: '前置检查回执', verdict: '审批判决', acceptance: '验收产物', 'raw-session': '原始会话',
 };
 const incidentLabels = {
   Unhealthy: '健康探针失败', BackOff: '容器反复启动失败', FailedScheduling: 'Pod 调度失败',
@@ -168,6 +169,10 @@ export function executionSourceText(yaml) {
   const parsed = loadYaml(yaml);
   const impl = (parsed?.spec || parsed)?.implementation;
   if (!impl) return '';
+  if (impl.type === 'bootstrap') {
+    return (impl.bootstrap?.checks || []).map((step) =>
+      [step.name, step.command, step.install].filter(Boolean).join('\n')).join('\n\n');
+  }
   const script = impl.script || impl.generated || {};
   const command = impl.cli || impl.generated || {};
   if (typeof script.body === 'string' && script.body.length) return script.body;
@@ -180,9 +185,15 @@ export function executionSourceText(yaml) {
 }
 
 function renderArtifact(a, key) {
+  if (a.kind === 'AgentSession') return sessionPanel(null, key, a.name);
+  if (a.kind === 'AgentSessionReceipt') {
+    const receipt = readJSON(a.summary);
+    return sessionPanel(null, key, receipt?.sessionId, receipt);
+  }
   if (a.kind === 'NodeExecutionSource') {
     const source = readJSON(a.summary);
-    return sourcePanel(source, key, source?.revision ? tr('Raw script / 命令') + ' · r' + source.revision : '');
+    const word = a.role === 'prerequisite-source' ? '节点前置脚本' : 'Raw script / 命令';
+    return sourcePanel(source, key, tr(word) + (source?.revision ? ' · r' + source.revision : ''));
   }
   if (a.kind === 'NodeResult') {
     const data = readJSON(a.summary);
@@ -208,7 +219,8 @@ function sessionPanel(raw, key, sid, receipt, node) {
       : '<div data-run-live-session="' + esc(JSON.stringify({ session: sid, node })) + '">' +
         info(tr('原始会话正文未归档')) + '</div>') +
     (receipt ? rawText(JSON.stringify(receipt, null, 2)) : '');
-  return details(tr('Agent 会话'), body, key, 'run-output');
+  const label = /-briefing$/.test(raw?.docName || '') ? tr('会话输入') : tr('Agent 会话');
+  return details(label, body, key, 'run-output');
 }
 
 function eventPanel(event, key) {
@@ -283,18 +295,19 @@ export function workflowNodesHtml(run, trace, definition, children, store, contr
     const nKey = 'node-' + node.key;
     const duration = fmtDurationWords(elapsed.get(node.phase));
     const receipts = new Map();
+    const oldSessions = arts.filter((a) => a.kind === 'AgentSession').map((a) => a.name);
     const nodeOutputs = arts.filter((a) => {
       const receipt = a.kind === 'AgentSessionReceipt' ? readJSON(a.summary) : resultOf(a);
-      if (!receipt?.sessionId) return true;
+      if (!receipt?.sessionId) return a.kind !== 'AgentSession';
       if (a.kind === 'AgentSessionReceipt' || !receipts.has(receipt.sessionId)) receipts.set(receipt.sessionId, receipt);
       return false;
     });
     let output = nodeOutputs.map((a, index) => renderArtifact(a, nKey + '-out-' + index)).join('');
-    if (!arts.some((a) => a.kind === 'NodeExecutionSource') && node.nodeExecute) {
+    if (!arts.some((a) => a.kind === 'NodeExecutionSource' && a.role === 'source') && node.nodeExecute) {
       const source = sourceFromRef(node.nodeExecute);
       if (source) output = sourcePanel(source, nKey + '-current-source') + output;
     }
-    if (node.prerequisiteRef) {
+    if (node.prerequisiteRef && !arts.some((a) => a.role === 'prerequisite-source')) {
       output = sourcePanel(sourceFromRef(node.prerequisiteRef), nKey + '-prerequisite', tr('节点前置脚本')) + output;
     }
     if (node.unit === 'workflow' && node.workflow) {
@@ -304,7 +317,7 @@ export function workflowNodesHtml(run, trace, definition, children, store, contr
       attached.forEach((item) => unresolved.delete(item));
       output += childRows(attached);
     }
-    const ids = new Set([...rows.map((h) => h.sessionId), ...receipts.keys(),
+    const ids = new Set([...rows.map((h) => h.sessionId), ...oldSessions, ...receipts.keys(),
       active === node.phase && /^(agent|service)$/.test(node.unit) ? run.sessionId : ''].filter(Boolean));
     raw.forEach((item, index) => {
       const sid = item.sessionId;
@@ -324,6 +337,8 @@ export function workflowNodesHtml(run, trace, definition, children, store, contr
       output += details(tr('关联事件') + ' · ' + ec.length, ec.map((e, i) =>
         eventPanel(e, nKey + '-event-' + i)).join(''), nKey + '-events', 'run-output');
     }
+    const verdicts = wfNodeVerdictsHtml(run, node);
+    if (verdicts) output += details(tr('节点结论'), verdicts, nKey + '-verdict', 'run-output');
     if (rows.length) output += details(tr('执行记录') + ' · ' + rows.length, stepList(rows), nKey + '-history', 'run-output');
     const notes = forNode(interventions, node, nodes);
     if (notes.length) output += wfRunInterventionRowsHtml(notes, tr);
@@ -358,6 +373,10 @@ export function workflowNodesHtml(run, trace, definition, children, store, contr
   if (!placedVerification) other += runVerifyEvidenceHtml(run);
   if (!placedControls) other += controls;
   if (!placedApproval) other += approvalActions;
+  if (trace?.eventNextUntil) {
+    other += '<button class="btn btn-chip" type="button" data-run-more-events="' +
+      esc(trace.eventNextUntil) + '">' + esc(tr('加载更早事件')) + '</button>';
+  }
   if (leftoverEvents.size) {
     other += details(tr('运行事件') + ' · ' + leftoverEvents.size, [...leftoverEvents].map((e, i) =>
       eventPanel(e, 'run-event-' + i)).join(''), 'run-events', 'run-output');

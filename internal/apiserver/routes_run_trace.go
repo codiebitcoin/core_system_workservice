@@ -24,6 +24,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/runtimestore"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
+	"gopkg.in/yaml.v3"
 )
 
 // bindVerdictRe #285 bind 判决词形：plan 项 reason 命中 judge: bind / needs-friddle = 人工裁决项
@@ -166,7 +167,16 @@ func registerRunTraceRoutes(d *deps, mux *http.ServeMux) {
 		interventions := collectRunInterventions(rec, d.o.approval, d.o.eventLog)
 		artifacts, rawSessions := collectRunDocsAndRawSessions(r.Context(), rec, d.objects)
 		relations := collectRunRelations(r.Context(), rec, artifacts, d.objects, ghOwner)
-		events := runTraceEvents(d.sch, d.o.eventLog, rec)
+		var until time.Time
+		if raw := r.URL.Query().Get("eventUntil"); raw != "" {
+			var err error
+			until, err = time.Parse(time.RFC3339Nano, raw)
+			if err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"error": "eventUntil 需要 RFC3339 时间戳"})
+				return
+			}
+		}
+		events, nextEventPage := runTraceEvents(d.sch, d.o.eventLog, rec, until)
 		if rec.ParentRun > 0 {
 			if parent, ok := findRunForTrace(d.runs, d.o.runStore, rec.ParentRun); ok {
 				relations["parentWorkflow"] = parent.Workflow
@@ -207,14 +217,15 @@ func registerRunTraceRoutes(d *deps, mux *http.ServeMux) {
 			"startedAt": formatRunStartedAt(started), "startedAtSource": startedSource,
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"run":           runItem,
-			"trigger":       trigger,
-			"interventions": interventions,
-			"artifacts":     artifacts,
-			"rawSessions":   rawSessions,
-			"relations":     relations,
-			"cleanupPolicy": d.sch.ArtifactCleanup(),
-			"events":        events,
+			"run":            runItem,
+			"trigger":        trigger,
+			"interventions":  interventions,
+			"artifacts":      artifacts,
+			"rawSessions":    rawSessions,
+			"relations":      relations,
+			"cleanupPolicy":  d.sch.ArtifactCleanup(),
+			"events":         events,
+			"eventNextUntil": nextEventPage,
 		})
 	})
 
@@ -334,13 +345,17 @@ func registerRunTraceRoutes(d *deps, mux *http.ServeMux) {
 	})
 }
 
-func runTraceEvents(sch *scheme.Scheme, log EventLogFace, rec workflow.RunRecord) []map[string]any {
+func runTraceEvents(sch *scheme.Scheme, log EventLogFace, rec workflow.RunRecord, until time.Time) ([]map[string]any, string) {
 	if log == nil {
-		return nil
+		return nil, ""
 	}
-	targeted, err := log.QueryEvents(opslog.EventQuery{Run: rec.Run, Limit: opslog.MaxEventLimit, ShowInfra: true})
+	targeted, err := log.QueryEvents(opslog.EventQuery{Run: rec.Run, Until: until, Limit: opslog.MaxEventLimit, ShowInfra: true})
 	if err != nil {
 		targeted = nil
+	}
+	next := ""
+	if len(targeted) == opslog.MaxEventLimit {
+		next = targeted[len(targeted)-1].Ts.UTC().Format(time.RFC3339Nano)
 	}
 	out := make([]map[string]any, 0, len(targeted)+1)
 	if rec.EventID != "" {
@@ -352,9 +367,9 @@ func runTraceEvents(sch *scheme.Scheme, log EventLogFace, rec workflow.RunRecord
 	for _, event := range targeted {
 		if event.Run == rec.Run && event.EventID != rec.EventID {
 			row := eventRowOf(sch, event)
-			if event.Type == workflow.SignalAgentCLIDone {
+			if event.Type == workflow.SignalAgentCLIDone || event.Type == "NodeInitializationSessionCompleted" {
 				parts := strings.Split(event.DedupKey, ":")
-				if len(parts) == 4 && parts[0] == "agent-cli" && parts[1] == strconv.FormatInt(rec.Run, 10) {
+				if len(parts) == 4 && (parts[0] == "agent-cli" || parts[0] == "node-init") && parts[1] == strconv.FormatInt(rec.Run, 10) {
 					row["node"] = parts[2]
 				}
 			}
@@ -364,7 +379,7 @@ func runTraceEvents(sch *scheme.Scheme, log EventLogFace, rec workflow.RunRecord
 			out = append(out, row)
 		}
 	}
-	return out
+	return out, next
 }
 
 func defaultStr(s, fallback string) string {
@@ -653,8 +668,24 @@ func collectRunDocsAndRawSessions(ctx context.Context, rec workflow.RunRecord, o
 				role := "artifact"
 				if kind == "SessionLog" {
 					role = "raw-session"
+					if seenRaw[kind+"/"+defaultStr(o.Scope, "global")+"/"+o.Name] {
+						continue
+					}
+					var archive struct {
+						Spec struct {
+							Run       int64  `yaml:"run"`
+							Node      string `yaml:"node"`
+							Phase     string `yaml:"phase"`
+							SessionID string `yaml:"sessionId"`
+						} `yaml:"spec"`
+					}
+					_ = yaml.Unmarshal(o.Content, &archive)
+					if archive.Spec.Run != 0 && archive.Spec.Run != rec.Run {
+						continue
+					}
 					pushRaw(workflow.RawSessionRef{
 						DocKind: kind, DocScope: defaultStr(o.Scope, "global"), DocName: o.Name,
+						Node: archive.Spec.Node, Phase: archive.Spec.Phase, SessionID: archive.Spec.SessionID,
 						Bytes: len(o.Content),
 					})
 				} else if kind == "WorkflowPlan" || kind == "PlanDoc" || kind == "ImplDoc" {
@@ -810,7 +841,7 @@ func collectRunRelations(ctx context.Context, rec workflow.RunRecord, arts []wor
 	docs := make([]workflow.NodeArtifact, 0, len(arts))
 	for _, a := range arts {
 		switch a.Kind {
-		case "NodeResult", "NodeExecutionSource", "AgentSessionReceipt":
+		case "NodeResult", "NodeExecutionSource", "AgentSessionReceipt", "AgentSession":
 		default:
 			docs = append(docs, a)
 		}

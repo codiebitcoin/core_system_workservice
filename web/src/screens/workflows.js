@@ -431,6 +431,8 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
   const children = new Map();
   const fetchingChildren = new Set();
   const lazy = new Map();
+  const earlierEvents = new Map();
+  let nextEventPage;
   const runNo = Number(no);
   const stamp = hashOf();
   el.innerHTML = '<div class="view-inner run-detail" data-run-detail></div>';
@@ -480,8 +482,10 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
       '<div class="run-node-badges">' + chip(runStatusWord(run), run.status === 'failed' ? 'danger' : isTerminalRun(run.status) ? 'ok' : 'acc') +
       chip(duration.word, 'mute') + (fromArchive || run.archived ? chip(tr('归档'), 'mute') : '') + '</div></header>' +
       runSummaryHtml(run, runTrace, children) +
-      workflowNodesHtml(run, runTrace, wfDecl, children, ctx.store,
-        control ? '<div data-run-control>' + control + '</div>' : '', approvalActions());
+      workflowNodesHtml(run, runTrace && { ...runTrace,
+        events: [...new Map([...(runTrace.events || []).map((e) => [e.eventId, e]), ...earlierEvents]).values()],
+        eventNextUntil: nextEventPage ?? runTrace.eventNextUntil,
+      }, wfDecl, children, ctx.store, control ? '<div data-run-control>' + control + '</div>' : '', approvalActions());
     shell.querySelector('[data-run-nav]')?.setAttribute('aria-expanded', String(shell.hasAttribute('data-nav-open')));
     for (const section of shell.querySelectorAll('[data-run-section]')) {
       if (open.has(section.dataset.runSection)) {
@@ -609,6 +613,22 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
     if (e.target.closest('[data-run-nav]')) toggleNav(!shell.hasAttribute('data-nav-open'));
     if (e.target.closest('[data-run-nav-close]')) toggleNav(false);
     if (e.target.closest('[data-run-refresh]')) void refreshFace();
+    const more = e.target.closest('[data-run-more-events]');
+    if (more) {
+      more.disabled = true;
+      try {
+        const result = await ctx.api.workflowRunTrace(runNo, more.dataset.runMoreEvents);
+        if (current() && result?.ok) {
+          for (const event of result.data.events || []) earlierEvents.set(event.eventId, event);
+          nextEventPage = result.data.eventNextUntil || '';
+          paint();
+        } else if (current()) {
+          toast(esc(tr('早期事件暂不可读')), 'error');
+        }
+      } finally {
+        more.disabled = false;
+      }
+    }
     const menu = e.target.closest('[data-wf-run-menu]');
     if (menu) {
       const open = menu.getAttribute('aria-expanded') !== 'true';

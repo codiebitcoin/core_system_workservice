@@ -27,6 +27,7 @@ func (r *nodePrerequisites) EnsureNodePrerequisites(ctx context.Context, run wor
 	if err := spec.Validate(); err != nil {
 		return err
 	}
+	recordNodeExecutionSource(r.runs, run, node, spec, "prerequisite-source")
 	machine, err := machineRuntimeChannel(ctx, r.repo, r.secrets, spec.Remote.Provider, "")
 	if err != nil {
 		return err
@@ -54,7 +55,7 @@ func (r *nodePrerequisites) EnsureNodePrerequisites(ctx context.Context, run wor
 	// Give the initializer only the dependency report from this node.
 	art.Role = "result"
 	initRun := workflow.RunRecord{Run: run.Run, NodeArtifacts: []workflow.NodeArtifact{art}}
-	initNode := workflow.NodeView{Name: "initialize", Phase: node.Phase, Unit: "agent",
+	initNode := workflow.NodeView{Name: node.Name, Phase: node.Phase, Unit: "agent",
 		Provider: workflow.ProviderOpenAICLI, Connector: bootstrap.Initializer.Connector,
 		AgentRef: bootstrap.Initializer.AgentRef, Op: "codex-exec", ContextFields: []string{"result"},
 		Prompt: bootstrap.Initializer.Prompt + "\n只能选择声明中可初始化的依赖。确认执行已声明的初始化动作时，结尾另起一行输出 [decision:initialize]。"}
