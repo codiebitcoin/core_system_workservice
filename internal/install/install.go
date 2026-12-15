@@ -34,6 +34,9 @@ import (
 
 // Options 安装器装配参数（缺省=干跑：只出计划不落动作）。
 type Options struct {
+	// ApplyObject connects an in-process installer to the normal object admission path.
+	ApplyObject  func(context.Context, string, string, string, []byte) error
+	MarketItem   *MarketItem
 	Execute      bool          // 真执行（缺省 false=只列命令）
 	SkipRuntime  bool          // 不拉起 docker 容器
 	SkipObjects  bool          // 不 apply 声明对象
@@ -477,6 +480,9 @@ func (in *Installer) applyObjects(ctx context.Context, rep *Report, dir string, 
 type objectKey struct{ Kind, Scope, Name string }
 
 func (in *Installer) apply(ctx context.Context, key objectKey, raw []byte) error {
+	if in.opt.ApplyObject != nil {
+		return in.opt.ApplyObject(ctx, key.Kind, key.Scope, key.Name, raw)
+	}
 	if strings.TrimSpace(in.opt.CoredURL) == "" {
 		return fmt.Errorf("cored 地址缺席（--cored / CORED_ADDR）")
 	}

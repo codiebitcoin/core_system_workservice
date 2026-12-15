@@ -44,6 +44,7 @@ const SCREEN_LOADERS = Object.freeze({
   home: () => import('./screens/home.js'),
   login: () => import('./screens/login.js'),
   setup: () => import('./screens/setup.js'),
+  projectGuide: () => import('./screens/project-guide.js'),
   welcome: () => import('./screens/welcome.js'),
   events: () => import('./screens/events.js'),
   workloadHistory: () => import('./screens/workload-history.js'),
@@ -953,7 +954,8 @@ export function mount(root, opts = {}) {
   router
     /* issue #221：首启初始化向导（#/setup）。默认路由落 home，由 mount 末尾的首启探测
      * 自动跳转——不把五步向导塞进侧栏当日常入口。 */
-    .route('setup', lazyScreen('setup'))
+    .route('setup', lazyScreen('projectGuide'))
+    .route('setup/components', lazyScreen('setup'))
     .route('home', lazyScreen('home'))
     /* #254：登录页（SSO 回跳错误词 #/login?error=…；登录后回 #/home）。 */
     .route('login', lazyScreen('login'))
@@ -998,6 +1000,7 @@ export function mount(root, opts = {}) {
     .route('chatlist', lazyScreen('chat'))
     .route('chatlist/:agent', lazyScreen('chat'))
     .route('chat', () => router.go('chatlist'))
+    .route('chat/guide', lazyScreen('projectGuide'))
     .route('chat/:agent', (el, params) => {
       const a = String((params && params.agent) || '');
       if (isUuid(a)) return lazyScreen('chat')(el, params); // 旧深链 #/chat/<uuid> 仍进详情
@@ -1072,7 +1075,7 @@ export function mount(root, opts = {}) {
       const r = await fetch((BASES.api || '') + '/v1/setup/state');
       if (!r.ok) return;
       const st = await r.json();
-      if (!st || !st.needsSetup) return;
+      if (!st || !(st.needsGuide ?? st.needsSetup)) return;
       const loc = opts.location || (typeof location !== 'undefined' ? location : null);
       const h = String((loc && loc.hash) || '');
       if (h === '' || h === '#/' || h === '#/home') router.go('setup');

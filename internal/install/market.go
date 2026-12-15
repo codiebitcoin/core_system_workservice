@@ -12,10 +12,10 @@
 //     查无本地仓=clone、已有=.git fetch+pull --ff-only（幂等，ensureClone 同面）。
 //  3. 落位：
 //     - scheme/声明对象：组件仓 service.yaml spec.objects 逐份经 cored POST /v1/apply
-//       进 scheme 装配面（复用 connectOps install 的 applyObjects 词形）；
+//     进 scheme 装配面（复用 connectOps install 的 applyObjects 词形）；
 //     - CLI 依赖树：组件 scheme requires 里的 cli/auth 依赖树逐项安装——复用 #406
-//       install-cli 词形（Installer.Run 递归），树形展开逐项回执（connectops-codex 的
-//       codex→gotty→tmux 树是首个实弹样例）。
+//     install-cli 词形（Installer.Run 递归），树形展开逐项回执（connectops-codex 的
+//     codex→gotty→tmux 树是首个实弹样例）。
 //  4. 落账：安装台账（LedgerRecord：何时/装了什么/哪来的）追加写 JSONL
 //     （缺省 ~/.dsh/install-ledger.jsonl）——幂等审计面，装配层 HasComponent 探活消费。
 package install
@@ -56,8 +56,8 @@ type MarketItem struct {
 
 // MarketIndex index.json 全量投影。
 type MarketIndex struct {
-	SchemaVersion int         `json:"schemaVersion" yaml:"schemaVersion"`
-	UpdatedAt     string      `json:"updatedAt" yaml:"updatedAt"`
+	SchemaVersion int          `json:"schemaVersion" yaml:"schemaVersion"`
+	UpdatedAt     string       `json:"updatedAt" yaml:"updatedAt"`
 	Items         []MarketItem `json:"items" yaml:"items"`
 }
 
@@ -122,14 +122,14 @@ func (in *Installer) componentOpts() OptionsComponent {
 // Provider/Machine 字段——remote 型安装/探活留痕时记下目标 machine Provider 名与端点
 // （缺席=非 machine 维度安装，零翻转）。
 type MarketLedgerRecord struct {
-	At       string   `json:"at"`                // RFC3339
-	Key      string   `json:"key"`               // market 条目名
-	Kind     string   `json:"kind"`              // component-install（执行面词形）
-	Package  string   `json:"package"`           // 来源仓（github.<owner>/<repo>）
-	Version  string   `json:"version"`           // 条目版本
-	Digest   string   `json:"digest,omitempty"`  // 条目 digest（在账即存）
-	Source   string   `json:"source"`            // market 索引地址
-	Steps    []string `json:"steps"`             // 步回执词（kind:target:status 序列——回执可追溯）
+	At       string   `json:"at"`                 // RFC3339
+	Key      string   `json:"key"`                // market 条目名
+	Kind     string   `json:"kind"`               // component-install（执行面词形）
+	Package  string   `json:"package"`            // 来源仓（github.<owner>/<repo>）
+	Version  string   `json:"version"`            // 条目版本
+	Digest   string   `json:"digest,omitempty"`   // 条目 digest（在账即存）
+	Source   string   `json:"source"`             // market 索引地址
+	Steps    []string `json:"steps"`              // 步回执词（kind:target:status 序列——回执可追溯）
 	Provider string   `json:"provider,omitempty"` // #430：目标 machine Provider 名（machine 维度）
 	Machine  string   `json:"machine,omitempty"`  // #430：machine 端点（ssh://…——对账探活面）
 }
@@ -209,7 +209,11 @@ func (in *Installer) installComponent(ctx context.Context, rep *Report, r scheme
 		rep.Steps = append(rep.Steps, lookup)
 		return
 	}
-	item, err := in.lookupMarket(ctx, indexURL, key)
+	item := in.opt.MarketItem
+	var err error
+	if item == nil || item.Name != key {
+		item, err = in.lookupMarket(ctx, indexURL, key)
+	}
 	if err != nil || item == nil {
 		lookup.Status = "failed"
 		if err != nil {
@@ -246,7 +250,26 @@ func (in *Installer) installComponent(ctx context.Context, rep *Report, r scheme
 
 	// ③a 落位：scheme/声明对象 → 装配面（cored apply——复用 connectOps install 词形）
 	if mf, mfErr := ReadServiceManifest(filepath.Join(dir, "service.yaml")); mfErr == nil {
+		if in.opt.MarketItem != nil {
+			in.build(ctx, rep, dir, mf)
+			if !in.opt.SkipRuntime {
+				in.runtime(ctx, rep, dir, mf)
+			}
+		}
 		in.applyObjects(ctx, rep, dir, mf)
+	} else if in.opt.MarketItem != nil {
+		var manifest ServiceManifest
+		entries, _ := os.ReadDir(filepath.Join(dir, "objects"))
+		for _, entry := range entries {
+			if entry.Type().IsRegular() && strings.HasSuffix(entry.Name(), ".yaml") {
+				manifest.Spec.Objects = append(manifest.Spec.Objects, filepath.Join("objects", entry.Name()))
+			}
+		}
+		if len(manifest.Spec.Objects) == 0 {
+			rep.Steps = append(rep.Steps, Step{Kind: "objects", Target: key, Status: "failed", Detail: "plugin has no installable object declarations"})
+			return
+		}
+		in.applyObjects(ctx, rep, dir, manifest)
 	} else {
 		rep.Steps = append(rep.Steps, Step{Kind: "objects", Target: "service.yaml", Status: "skipped",
 			Detail: "组件仓无 service.yaml（" + mfErr.Error() + "）——对象落位跳过"})

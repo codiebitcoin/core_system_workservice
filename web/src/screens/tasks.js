@@ -699,7 +699,7 @@ function tasksScreenPaint(el, ctx, page, filters = {}) {
     }) +
     '</div>';
   el.innerHTML = '<div class="view-inner">' +
-    screenHead(tr('任务中心'), tr('交给系统的活：在跑什么、跑完没有、结果在哪'), chipGo(tr('关注报告'), 'report', 'acc', false)) +
+    screenHead(tr('任务中心'), tr('交给系统的活：在跑什么、跑完没有、结果在哪'), chipGo('Chat 导入项目', 'chat/guide', 'acc', true) + chipGo(tr('关注报告'), 'report', 'mute', false)) +
     '<form class="row gap" data-task-list-search><input class="inp" name="q" aria-label="' + esc(tr('搜索任务')) +
     '" placeholder="' + esc(tr('搜索任务')) + '" value="' + esc(filters.q || '') + '"><select class="inp" name="phase" aria-label="' +
     esc(tr('任务状态')) + '"><option value="">' + esc(tr('全部状态')) + '</option>' +

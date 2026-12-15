@@ -833,7 +833,12 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 	if route := r.resolveStartRoute(rec.Route); route != rec.Route {
 		wf, source, phases, trans = resolveRunAnchor(route)
 	}
-	if r.opts.Installed != nil && !r.opts.Installed(wf, rec.ParentRun > 0) {
+	guide := rec.Type == ProjectGuideEvent && rec.Source == "manual" && wf == "simple-shot"
+	if guide {
+		spec := builtinSpec(wf, []Phase{Idle, Analyzing, AwaitingApproval, Executing, Reporting})
+		phases, trans = phaseNames(spec.Phases), transitionRows(spec.Transitions)
+	}
+	if r.opts.Installed != nil && !r.opts.Installed(wf, rec.ParentRun > 0) && !guide {
 		r.mu.Lock()
 		r.disabled++
 		r.mu.Unlock()

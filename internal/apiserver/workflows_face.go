@@ -329,15 +329,15 @@ func collectWorkflowRowsWithScheme(ctx context.Context, sch *scheme.Scheme, obje
 	if len(builtins) == 0 {
 		builtins = workflow.BuiltinNames()
 	}
-	for _, n := range workflow.BuiltinNames() {
-		names[n] = true
+	if !sch.FactoryWorkflowCatalog() {
+		for _, n := range workflow.BuiltinNames() {
+			names[n] = true
+		}
+		for _, n := range workflow.DefaultWorkflows() {
+			names[n] = true
+		}
 	}
 	for _, n := range builtins {
-		names[n] = true
-	}
-	// issue #166：scope-service defaultWorkflows 声明名对账入行集（system.yaml 声明→
-	// 运行时可见投影；scheme.builtin 优先不覆盖，无文档对象也照出，specSource=builtin）。
-	for _, n := range workflow.DefaultWorkflows() {
 		names[n] = true
 	}
 	for n := range objsByName {
@@ -378,7 +378,7 @@ func collectWorkflowRowsWithScheme(ctx context.Context, sch *scheme.Scheme, obje
 			if eff.Title != "" {
 				row.Title = eff.Title
 			}
-		} else if len(objs) == 0 && workflow.BuiltinDefaultDisabled(name) {
+		} else if len(objs) == 0 && (workflow.BuiltinDefaultDisabled(name) || sch.FactoryWorkflowCatalog()) {
 			// #276：默认关闭的内置 workflow（如 runtime-artifact-cleanup）在无文档覆盖时显式投影 enabled=false。
 			f := false
 			row.Effective = &wfEffective{Scope: "builtin", Enabled: &f}

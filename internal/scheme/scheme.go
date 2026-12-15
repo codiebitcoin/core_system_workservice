@@ -149,6 +149,7 @@ type Scheme struct {
 	// dynamicScopes 运行期注册 scope（C3 安装翻译器：system.yaml domains/自带 scope——
 	// 声明面 spec.scopes 优先；Replace 热刷新后由翻译器重放）。
 	dynamicScopes map[string]ScopeDecl
+	runtimeKinds  []Kind
 	generation    atomic.Uint64
 	userSystem    UserSystem
 }
@@ -314,6 +315,14 @@ func (s *Scheme) RootYAML() ([]byte, error) {
 	return yaml.Marshal(s)
 }
 
+// RegisterRuntimeKind adds an implementation-owned kind to this runtime, including after a root Scheme reload.
+func (s *Scheme) RegisterRuntimeKind(k Kind) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	k.Widgets = DescribeKindWidgets(k)
+	s.runtimeKinds = append(s.runtimeKinds, k)
+}
+
 // Lookup 查找对象类型；未注册返回错误（Scheme 闸门：野对象拒绝）。
 func (s *Scheme) Lookup(kind string) (Kind, error) {
 	s.mu.RLock()
@@ -323,6 +332,11 @@ func (s *Scheme) Lookup(kind string) (Kind, error) {
 			if len(k.Widgets) == 0 {
 				k.Widgets = DescribeKindWidgets(k)
 			}
+			return k, nil
+		}
+	}
+	for _, k := range s.runtimeKinds {
+		if k.Name == kind {
 			return k, nil
 		}
 	}
@@ -401,6 +415,18 @@ func (s *Scheme) ListKinds() []Kind {
 	defer s.mu.RUnlock()
 	out := make([]Kind, len(s.Spec.Kinds))
 	copy(out, s.Spec.Kinds)
+	for _, k := range s.runtimeKinds {
+		declared := false
+		for _, d := range out {
+			if d.Name == k.Name {
+				declared = true
+				break
+			}
+		}
+		if !declared {
+			out = append(out, k)
+		}
+	}
 	for i := range out {
 		if len(out[i].Widgets) == 0 {
 			out[i].Widgets = DescribeKindWidgets(out[i])
@@ -472,6 +498,18 @@ func (s *Scheme) BuiltinWorkflows() []string {
 		}
 	}
 	return out
+}
+
+// FactoryWorkflowCatalog enables the small catalog shipped with a fresh cored.
+func (s *Scheme) FactoryWorkflowCatalog() bool {
+	if s == nil {
+		return false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	m, _ := s.Spec.Runtime["workflows"].(map[string]any)
+	enabled, _ := m["factoryCatalog"].(bool)
+	return enabled
 }
 
 // InstalledWorkflows is the optional closed set of executable workflow names

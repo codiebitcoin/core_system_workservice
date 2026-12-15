@@ -762,6 +762,21 @@ func run() error {
 		brakesResolverState = "docs"
 	}
 	runOpts.Installed = sch.WorkflowInstalled
+	if sch.FactoryWorkflowCatalog() {
+		enabled := runOpts.EnabledRules
+		runOpts.EnabledRules = workflow.EnabledFunc(func(name string) (bool, bool) {
+			if enabled != nil {
+				if on, ok := enabled.Enabled(name); ok {
+					return on, true
+				}
+			}
+			// The legacy task engine remains available to ordinary chat/task entry points.
+			if name == "default-task" {
+				return true, true
+			}
+			return false, true
+		})
+	}
 	var prerequisites *nodePrerequisites
 	if repo != nil {
 		prerequisites = &nodePrerequisites{repo: repo, events: &eventpub.Publisher{Sch: sch, Bus: bus}}
@@ -1718,6 +1733,9 @@ func run() error {
 	// issue #221 首启向导：scheme 缺席/不存在时 cored 以内置默认 scheme 起服务，
 	// 控制台落 #/setup——key/指南/目标/规模/组件/安装全部在页面上完成。
 	setupSvc := assembleSetup(fl, secrets, applier, store2, &installRuns{rl: runs})
+	if setupSvc != nil {
+		setupSvc.ProjectGuide = assembleProjectGuide(fl, sch, setupSvc, runs)
+	}
 	// issue #236 内置会话：独立部署（无 dsh 宿主）时首页对话框/会话屏的真实通路。
 	chatSvc := assembleSessionChat(fl, store2, secrets)
 	chatSvc.ModeScopeOwner = func(scope string) string {

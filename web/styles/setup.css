@@ -266,3 +266,48 @@
 .setup-upgrade p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--text-2, #374151); }
 .setup-upgrade.confirm { border-color: rgba(217, 119, 6, .45); background: rgba(217, 119, 6, .07); }
 .setup-upgrade-warn { color: #92400e !important; }
+
+.project-guide {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 24px;
+  display: grid;
+  gap: 16px;
+}
+.project-guide .screen-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+.project-guide article {
+  padding: 14px 18px;
+  border: 1px solid var(--line, #7775);
+  border-radius: 12px;
+  white-space: pre-wrap;
+}
+.project-guide-user { margin-inline-start: min(8%, 44px); }
+.project-guide form, .project-guide label {
+  display: grid;
+  gap: 8px;
+}
+.project-guide form { gap: 12px; }
+.project-guide form > .btn { justify-self: start; }
+.project-guide label .input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line, #7778);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.project-guide-plugin {
+  display: flex;
+  align-items: start;
+  gap: 12px;
+  padding: 10px;
+  border-bottom: 1px solid var(--line, #7775);
+}
+.project-guide-plugin p { margin: 4px 0 0; }

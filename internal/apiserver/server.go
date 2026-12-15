@@ -645,7 +645,18 @@ func New(sch *scheme.Scheme, objects ObjectSource, applier Applier, drafts Draft
 		registerSessionChatModeRoutes(d, mux)
 	}
 	if d.o != nil && d.o.setup != nil {
-		d.o.setup.Register(mux) // #221 首启初始化向导（state/llm-test/guide/recommend/apply/install）
+		d.o.setup.Register(mux)
+		if guide := d.o.setup.ProjectGuide; guide != nil {
+			handler := func(w http.ResponseWriter, r *http.Request) {
+				if err := restartAdminAllowed(d, subjectFrom(r, nil)); err != nil && !tokenAuthenticated(r, d.o.authToken) {
+					writeJSON(w, http.StatusForbidden, map[string]string{"error": "项目导入需要全局写权限"})
+					return
+				}
+				guide.ServeHTTP(w, r)
+			}
+			mux.HandleFunc("GET /v1/chat/guide", handler)
+			mux.HandleFunc("POST /v1/chat/guide", handler)
+		}
 	}
 	registerConsoleRoutes(d, mux) // #181 控制台静态入口（/console + /static/console.{js,css}——dist 缺席=不注册诚实 404）
 	registerUsageRoutes(d, mux)   // #202 devops usage plugin（status/session/toggle；关态零 magpie 出网）
