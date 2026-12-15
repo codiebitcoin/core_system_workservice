@@ -866,6 +866,9 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 	if r.opts.Specs != nil {
 		view := r.opts.Specs.ResolveSpec(wf)
 		workflowScope = view.Scope
+		if rec.ReplayWorkflowScope != "" && rec.ReplayWorkflowScope != workflowScope {
+			return StartOutcome{Accepted: false, Reason: "workflow-scope-changed"}
+		}
 		if wf == "core-system-developer-loop" && view.MutableTopology &&
 			len(view.Phases) > 0 && len(view.Transitions) > 0 {
 			source = SpecObject
@@ -1417,7 +1420,13 @@ func (r *RunLog) SweepStaleSuspended(threshold time.Duration, now time.Time, dry
 			continue // 已收敛（幂等）
 		}
 		eff := sweepThresholdForBudget(threshold, run.SuspendWhy, r.governance(), r.serviceTimeoutForRun(*run))
-		if !run.StartedAt.IsZero() && now.Sub(run.StartedAt) < eff {
+		started := run.StartedAt
+		if run.SuspendWhy == SuspendNodeExecute {
+			if dispatched, err := time.Parse(time.RFC3339Nano, lastNodeExecuteDispatch(*run)); err == nil {
+				started = dispatched
+			}
+		}
+		if !started.IsZero() && now.Sub(started) < eff {
 			continue
 		}
 		candidates++

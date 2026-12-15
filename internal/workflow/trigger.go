@@ -109,12 +109,13 @@ type TriggerRecord struct {
 	Owner string // owner 解析值（命中谓词的匹配依据：involved scope 根 systems/<s>→<s>，
 	//         global/builtin 同名=scope 根本身；决策依据可查——v0.13）
 
-	Exec      ExecutorBinding // route 目标执行绑定投影（收到时刻的执行计划快照——v0.14）
-	CCExec    ExecutorBinding // cc 目标执行绑定投影（空 cc=零值绑定）
-	Scope     string          // metadata.scope 四层词（BUG-010，event.md 规则 19——总线侧强制回填的派发闸判据）
-	TargetRun int64           // 审批信号目标 run 序号（0=按锚最新挂起 run；>0=定向 run——console 批闸行携带）
-	ParentRun int64           // 子 run 的父 run 序号（0=非子 run；2026-11-28 #6 fanout 接线）
-	ReplayOf  int64           // 人工重放的失败 run 序号
+	Exec                ExecutorBinding // route 目标执行绑定投影（收到时刻的执行计划快照——v0.14）
+	CCExec              ExecutorBinding // cc 目标执行绑定投影（空 cc=零值绑定）
+	Scope               string          // metadata.scope 四层词（BUG-010，event.md 规则 19——总线侧强制回填的派发闸判据）
+	TargetRun           int64           // 审批信号目标 run 序号（0=按锚最新挂起 run；>0=定向 run——console 批闸行携带）
+	ParentRun           int64           // 子 run 的父 run 序号（0=非子 run；2026-11-28 #6 fanout 接线）
+	ReplayOf            int64           // 人工重放的失败 run 序号
+	ReplayWorkflowScope string          // 原运行的实际声明作用域（防同名定义变化）
 	// #352 嵌套子 run 任务名继承锚：父 run 的确定性任务名（"#345 <issue 标题>"）。
 	// 嵌套 ref 链的 briefing 带 issue 锚但 run.Involved 可能是 Workflow 词形——issue 标题缓存
 	// 冷 + 异步补名缺席时，子 run 取不到人读名、hero 回退 workflow@target 技术词形。继承父名

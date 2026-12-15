@@ -114,17 +114,40 @@ func registerManualRunRoute(d *deps, mux *http.ServeMux) {
 				return
 			}
 		}
+		if req.ReplayRun != 0 && (req.ReplayRun < 0 || req.Involved != "" || req.DedupKey != "") {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "重放需要原运行编号，不能覆盖涉及对象或去重键"})
+			return
+		}
+		scope := "global"
+		var original workflow.RunRecord
+		if req.ReplayRun > 0 {
+			var store RunRecordStore
+			if d.o != nil {
+				store = d.o.runStore
+			}
+			var found bool
+			original, found = findRunForTrace(d.runs, store, req.ReplayRun)
+			if !found || original.Workflow != name {
+				writeJSON(w, http.StatusNotFound, map[string]any{"error": "找不到此工作流的原运行"})
+				return
+			}
+			if original.Status != workflow.RunFailed {
+				writeJSON(w, http.StatusConflict, map[string]any{"error": "只允许重放失败运行"})
+				return
+			}
+			scope = defaultStr(original.WorkflowScope, scope)
+		}
 		// 存在性校验：只对文档库里在册的 Workflow 开放（避免拼错名字造出一条空相位 run）。
 		// 读失败与不存在分立：ErrNotFound=404；其余 IO/存储故障=503（不把故障冒充不存在）。
 		if d.objects == nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "文档库未挂载——无法校验 workflow 是否存在"})
 			return
 		}
-		if _, err := d.objects.Get(r.Context(), "Workflow", "global", name); err != nil {
-			if errors.Is(err, repository.ErrNotFound) && req.ReplayRun > 0 && workflow.IsBuiltin(name) {
+		if _, err := d.objects.Get(r.Context(), "Workflow", scope, name); err != nil {
+			if errors.Is(err, repository.ErrNotFound) && req.ReplayRun > 0 && scope == "global" && workflow.IsBuiltin(name) {
 				// Built-in workflows can be replayed without a stored override.
 			} else if errors.Is(err, repository.ErrNotFound) {
-				writeJSON(w, http.StatusNotFound, map[string]any{"error": fmt.Sprintf("Workflow/global/%s 不存在", name)})
+				writeJSON(w, http.StatusNotFound, map[string]any{"error": fmt.Sprintf("Workflow/%s/%s 不存在", scope, name)})
 				return
 			} else {
 				writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "读 Workflow 失败（存储面故障，不是「不存在」）: " + err.Error()})
@@ -150,10 +173,6 @@ func registerManualRunRoute(d *deps, mux *http.ServeMux) {
 		if note == "" {
 			note = strings.TrimSpace(req.Note)
 		}
-		if req.ReplayRun != 0 && (req.ReplayRun < 0 || req.Involved != "" || req.DedupKey != "") {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "重放需要原运行编号，不能覆盖涉及对象或去重键"})
-			return
-		}
 		rec := workflow.TriggerRecord{
 			Type: "ManualRun", DedupKey: dedup, Source: "manual",
 			Involved: inv, Level: "info",
@@ -162,19 +181,6 @@ func registerManualRunRoute(d *deps, mux *http.ServeMux) {
 			Note: note,
 		}
 		if req.ReplayRun > 0 {
-			var store RunRecordStore
-			if d.o != nil {
-				store = d.o.runStore
-			}
-			original, found := findRunForTrace(d.runs, store, req.ReplayRun)
-			if !found || original.Workflow != name {
-				writeJSON(w, http.StatusNotFound, map[string]any{"error": "找不到此工作流的原运行"})
-				return
-			}
-			if original.Status != workflow.RunFailed {
-				writeJSON(w, http.StatusConflict, map[string]any{"error": "只允许重放失败运行"})
-				return
-			}
 			rec.Type = defaultStr(original.Type, "ManualRun")
 			rec.EventID = original.EventID
 			rec.Involved = defaultStr(original.Involved, inv)
@@ -182,6 +188,7 @@ func registerManualRunRoute(d *deps, mux *http.ServeMux) {
 			rec.DedupKey = fmt.Sprintf("replay:%s:%d", name, original.Run)
 			rec.Note = fmt.Sprintf("人工重放运行 #%d。%s", original.Run, note)
 			rec.ReplayOf = original.Run
+			rec.ReplayWorkflowScope = original.WorkflowScope
 			rec.Actor = controlActor(subjectFrom(r, nil), "")
 		}
 		out := face.StartRunOutcome(rec, workflow.ExecutorBinding{Executor: workflow.ExecWorkflow, Target: name})

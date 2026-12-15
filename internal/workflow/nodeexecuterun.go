@@ -54,6 +54,29 @@ func requiresNodeExecution(node NodeView) bool {
 // ok=false → 保持挂起（on=nodeExecute-error，Note=显式错误——缺口可见）。
 // decision 判断词语义同 OpsSignal（输出 decision 字段驱动声明分叉边）。
 func (r *RunLog) NodeExecuteSignal(run int64, workflowName, note string, ok bool, decision string) {
+	r.nodeExecuteSignal(run, workflowName, nil, note, ok, decision, nil)
+}
+
+// CompleteNodeExecution archives outputs and advances only the dispatch that produced them.
+func (r *RunLog) CompleteNodeExecution(attempt RunRecord, note string, ok bool, decision string, artifacts []NodeArtifact) {
+	r.nodeExecuteSignal(attempt.Run, attempt.Workflow, &attempt, note, ok, decision, artifacts)
+}
+
+func lastNodeExecuteDispatch(run RunRecord) string {
+	for i := len(run.History) - 1; i >= 0; i-- {
+		h := run.History[i]
+		if h.To != run.Phase {
+			continue
+		}
+		switch h.On {
+		case EdgeNodeExecuteRun, EdgeServiceRetry, EdgeManualResume:
+			return h.At
+		}
+	}
+	return ""
+}
+
+func (r *RunLog) nodeExecuteSignal(run int64, workflowName string, attempt *RunRecord, note string, ok bool, decision string, artifacts []NodeArtifact) {
 	r.mu.Lock()
 	var spawn *spawnReq
 	defer func() {
@@ -73,8 +96,14 @@ func (r *RunLog) NodeExecuteSignal(run int64, workflowName, note string, ok bool
 		if rg.Status != RunSuspended || rg.SuspendWhy != SuspendNodeExecute {
 			continue
 		}
+		if attempt != nil && (rg.Phase != attempt.Phase || lastNodeExecuteDispatch(*rg) != lastNodeExecuteDispatch(*attempt)) {
+			return
+		}
 		if pendingPrerequisite(*rg) != "" {
 			continue
+		}
+		for _, artifact := range artifacts {
+			recordArtifactOnRun(rg, artifact)
 		}
 		if node, found := nodeExecuteNodeOf(rg.Nodes, rg.Phase); ok && found && (requiresNodeExecution(node) || decision == "dependency-missing") {
 			edge := decision

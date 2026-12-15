@@ -157,17 +157,31 @@ func (b *nodeExecuteBridge) RunNode(run workflow.RunRecord, node workflow.NodeVi
 		b.done(run, truncateNote(res.Error), false, "")
 		return
 	}
-	if err := recordExecutionOutputs(b.runs, run, node, res.Output); err != nil {
+	artifacts, err := executionOutputArtifacts(run, node, res.Output)
+	if err != nil {
 		b.done(run, err.Error(), false, "")
 		return
 	}
 	note := strings.TrimSpace(res.SHA + " " + truncateNote(string(res.Output)))
 	logf("nodeExecute %s/%s 完成（workflow=%s run=%d sha=%s reused=%v）", node.NodeExecute, node.Op, run.Workflow, run.Run, res.SHA, res.Reused)
-	b.done(run, note, true, res.Decision)
+	b.done(run, note, true, res.Decision, artifacts...)
 }
 
 // recordExecutionOutputs persists the JSON values explicitly published for downstream nodes.
 func recordExecutionOutputs(runs *workflow.RunLog, run workflow.RunRecord, node workflow.NodeView, raw []byte) error {
+	artifacts, err := executionOutputArtifacts(run, node, raw)
+	if err != nil {
+		return err
+	}
+	for _, artifact := range artifacts {
+		if !runs.RecordArtifact(run.Run, artifact) {
+			return fmt.Errorf("节点输出 %s 无法归档", artifact.Role)
+		}
+	}
+	return nil
+}
+
+func executionOutputArtifacts(run workflow.RunRecord, node workflow.NodeView, raw []byte) ([]workflow.NodeArtifact, error) {
 	var results map[string]json.RawMessage
 	var artifacts []workflow.NodeArtifact
 	for _, key := range node.Outputs {
@@ -178,37 +192,32 @@ func recordExecutionOutputs(runs *workflow.RunLog, run workflow.RunRecord, node 
 		}
 		if results == nil {
 			if err := json.Unmarshal(raw, &results); err != nil {
-				return fmt.Errorf("节点输出必须为 JSON 对象")
+				return nil, fmt.Errorf("节点输出必须为 JSON 对象")
 			}
 		}
 		data := results[key]
 		if len(data) == 0 || string(data) == "null" || len(data) > 16<<10 {
-			return fmt.Errorf("节点未返回可归档的 %s", key)
+			return nil, fmt.Errorf("节点未返回可归档的 %s", key)
 		}
 		if key == "event" {
 			var event struct {
 				ID string `json:"id"`
 			}
 			if json.Unmarshal(data, &event) != nil || event.ID != run.EventID || event.ID == "" {
-				return fmt.Errorf("节点事件产物必须引用本次触发事件")
+				return nil, fmt.Errorf("节点事件产物必须引用本次触发事件")
 			}
 		}
 		if key == "planItem" {
 			var item map[string]any
 			if json.Unmarshal(data, &item) != nil || len(item) == 0 {
-				return fmt.Errorf("planItem 必须是非空 JSON 对象")
+				return nil, fmt.Errorf("planItem 必须是非空 JSON 对象")
 			}
 		}
 		name := node.Name + ":" + key
 		artifacts = append(artifacts, workflow.NodeArtifact{Node: node.Name, Phase: node.Phase,
 			Kind: "NodeResult", Name: name, Role: key, Summary: string(data)})
 	}
-	for _, artifact := range artifacts {
-		if !runs.RecordArtifact(run.Run, artifact) {
-			return fmt.Errorf("节点输出 %s 无法归档", artifact.Role)
-		}
-	}
-	return nil
+	return artifacts, nil
 }
 
 func nodeExecutionOutput(run workflow.RunRecord, key string) json.RawMessage {
@@ -397,12 +406,12 @@ func nodeExecutePlanItem(run workflow.RunRecord, memo *workflow.RunMemo) map[str
 }
 
 // done 回执续行（runs 缺席=装配序缺口——留挂起显式注记，不静默不崩溃）。
-func (b *nodeExecuteBridge) done(run workflow.RunRecord, note string, ok bool, decision string) {
+func (b *nodeExecuteBridge) done(run workflow.RunRecord, note string, ok bool, decision string, artifacts ...workflow.NodeArtifact) {
 	if b.runs == nil {
 		fmt.Fprintf(os.Stderr, "cored: nodeExecute 桥回执缺席 runs（装配序缺口——run=%d 留挂起）: %s\n", run.Run, note)
 		return
 	}
-	b.runs.NodeExecuteSignal(run.Run, run.Workflow, note, ok, decision)
+	b.runs.CompleteNodeExecution(run, note, ok, decision, artifacts)
 }
 
 // loadNodeExecuteOps 从文档库读 NodeExecuteOps 对象→注册进执行器（声明面权威；损坏/未注册

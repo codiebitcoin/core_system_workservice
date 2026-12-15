@@ -245,12 +245,6 @@ func (r *RunLog) RecordArtifact(runID int64, art NodeArtifact) bool {
 	if r == nil || runID <= 0 || strings.TrimSpace(art.Kind) == "" || strings.TrimSpace(art.Name) == "" {
 		return false
 	}
-	if strings.TrimSpace(art.Scope) == "" {
-		art.Scope = "global"
-	}
-	if art.At == "" {
-		art.At = stampNano(time.Now())
-	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	idx := r.indexOfRunLocked(runID)
@@ -258,6 +252,20 @@ func (r *RunLog) RecordArtifact(runID int64, art NodeArtifact) bool {
 		return false
 	}
 	run := &r.ring[idx]
+	recordArtifactOnRun(run, art)
+	if r.opts.Store != nil {
+		persistAppend("run 节点产物登记", r.opts.Store.AppendRun(runToRow(*run)))
+	}
+	return true
+}
+
+func recordArtifactOnRun(run *RunRecord, art NodeArtifact) {
+	if strings.TrimSpace(art.Scope) == "" {
+		art.Scope = "global"
+	}
+	if art.At == "" {
+		art.At = stampNano(time.Now())
+	}
 	if art.Phase == "" {
 		art.Phase = run.Phase
 	}
@@ -276,17 +284,10 @@ func (r *RunLog) RecordArtifact(runID int64, art NodeArtifact) bool {
 			if art.Summary != "" {
 				cur.Summary = art.Summary
 			}
-			if r.opts.Store != nil {
-				persistAppend("run 节点产物更新", r.opts.Store.AppendRun(runToRow(*run)))
-			}
-			return true
+			return
 		}
 	}
 	run.NodeArtifacts = append(run.NodeArtifacts, art)
-	if r.opts.Store != nil {
-		persistAppend("run 节点产物登记", r.opts.Store.AppendRun(runToRow(*run)))
-	}
-	return true
 }
 
 // RecordRawSession 向指定 run 登记一条原始会话对话落稿（按 docName 幂等去重）并写穿透。
