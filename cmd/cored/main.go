@@ -1755,9 +1755,15 @@ func run() error {
 	setupSvc := assembleSetup(fl, secrets, applier, store2, &installRuns{rl: runs})
 	if setupSvc != nil {
 		setupSvc.ProjectGuide = assembleProjectGuide(fl, sch, setupSvc, runs)
+		if secrets != nil {
+			setupSvc.ProjectGuide.ConfigureSystemOne = func(ctx context.Context, address, key string) error {
+				return configureChatSystemOne(ctx, secrets, address, key)
+			}
+		}
 	}
 	// issue #236 内置会话：独立部署（无 dsh 宿主）时首页对话框/会话屏的真实通路。
 	chatSvc := assembleSessionChat(fl, store2, secrets)
+	chatSvc.JudgeMode = chatModeSystemOne(systemOne, secrets)
 	if designDocs != nil && store2 != nil {
 		chatSvc.ReferenceReply = jevReferenceReply(store2, designDocs)
 	}

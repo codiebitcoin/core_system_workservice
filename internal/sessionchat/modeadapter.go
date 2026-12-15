@@ -36,6 +36,45 @@ type ModeRoute struct {
 	Modes []Mode `json:"modes"`
 }
 
+type ModeDecision struct {
+	Mode       string   `json:"mode,omitempty"`
+	Source     string   `json:"source"`
+	Model      string   `json:"model,omitempty"`
+	Confidence *float64 `json:"confidence,omitempty"`
+}
+
+func (s *Service) routeMessage(ctx context.Context, route ModeRoute, text string) (ModeRoute, *ModeDecision) {
+	if route.Fixed != "" {
+		return route, &ModeDecision{Mode: route.Fixed, Source: "fixed"}
+	}
+	if s.JudgeMode == nil {
+		return route, nil
+	}
+	var enabled []string
+	for _, mode := range route.Modes {
+		if mode.Enabled {
+			enabled = append(enabled, mode.Name)
+		}
+	}
+	if len(enabled) == 1 {
+		route.Fixed = enabled[0]
+		return route, &ModeDecision{Mode: route.Fixed, Source: "fixed"}
+	}
+	if len(enabled) == 0 {
+		return route, nil
+	}
+	decision, err := s.JudgeMode(ctx, enabled, text)
+	if err == nil {
+		for _, name := range enabled {
+			if decision.Mode == name {
+				route.Fixed = name
+				return route, &decision
+			}
+		}
+	}
+	return route, &ModeDecision{Source: "fallback"}
+}
+
 // ModeAdapter resolves declarations from the live object store for each request.
 type ModeAdapter struct {
 	Objects     ObjectLister

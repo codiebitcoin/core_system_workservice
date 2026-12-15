@@ -40,14 +40,14 @@ func DesignDocScope(repo string) string { return "design/" + strings.TrimSpace(r
 // DesignDocName 索引 name=仓内相对路径（与 docrepo ObjectKey 尾段同词形，含多级目录）。
 func DesignDocName(path string) string { return strings.ReplaceAll(strings.TrimSpace(path), "\\", "/") }
 
-// designIndexedPath 索引扩源白名单（issue #200 声明：rule/**、concepts/**、systems/**/docs/**）。
+// designIndexedPath 收录规则、概念、连接器设计与系统文档。
 // README/architecture 等仓根文档与 .metadatainfo 侧车不入索引（读面仍由 /v1/design-docs 承载）。
 func designIndexedPath(path string) bool {
 	p := DesignDocName(path)
 	if p == "" || !strings.HasSuffix(p, ".md") {
 		return false
 	}
-	if strings.HasPrefix(p, "rule/") || strings.HasPrefix(p, "concepts/") {
+	if strings.HasPrefix(p, "rule/") || strings.HasPrefix(p, "concepts/") || strings.HasPrefix(p, "connector-design/") {
 		return true
 	}
 	return strings.HasPrefix(p, "systems/") && strings.Contains(p, "/docs/")

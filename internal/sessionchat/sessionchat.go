@@ -96,10 +96,11 @@ type Session struct {
 	Prefill     *SessionPrefill       `json:"prefill,omitempty"`
 	Attachments map[string]Attachment `json:"attachments,omitempty"`
 	// #423 会话内对象草稿指针（确认词形据此落库——nil=无草稿；随会话持久化）。
-	Draft     *SessionDraft  `json:"draft,omitempty"`
-	Review    *SessionReview `json:"review,omitempty"`
-	reviewing bool
-	turning   bool
+	Draft        *SessionDraft  `json:"draft,omitempty"`
+	Review       *SessionReview `json:"review,omitempty"`
+	ModeDecision *ModeDecision  `json:"modeDecision,omitempty"`
+	reviewing    bool
+	turning      bool
 }
 
 // ObjectGetter 文档对象读面（repository.ObjectSource 满足）。
@@ -131,6 +132,7 @@ type Service struct {
 	ModeScopeOwner func(scope string) string
 	// ReferenceReply resolves supported read-only questions against deployed documents.
 	ReferenceReply func(ctx context.Context, text string) string
+	JudgeMode      func(ctx context.Context, modes []string, text string) (ModeDecision, error)
 
 	// postChatHook 测试缝：非 nil 时替代真实 HTTP 补全（生产路径零影响）。
 	postChatHook func(ctx context.Context, cfg resolvedCfg, payload map[string]any) (string, error)
@@ -349,8 +351,10 @@ func (s *Service) Register(mux *http.ServeMux) {
 		sess := s.sessionForRequest(r)
 		var id, scope string
 		var target *Target
+		var decision *ModeDecision
 		if sess != nil {
 			id, scope, target = sess.ID, sess.Scope, sess.Target
+			decision = sess.ModeDecision
 		}
 		s.mu.Unlock()
 		if sess == nil {
@@ -363,7 +367,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"sessionId": id, "running": false, "archived": false,
-			"source": "core-sessionchat", "target": target, "chatMode": mode,
+			"source": "core-sessionchat", "target": target, "chatMode": mode, "modeDecision": decision,
 			"chatRules": s.sessionRules(r.Context(), scope)})
 	})
 
@@ -464,6 +468,10 @@ func (s *Service) Register(mux *http.ServeMux) {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "当前对话模式不允许文档建议"})
 			return
 		}
+		var decision *ModeDecision
+		if !suggestion {
+			mode, decision = s.routeMessage(r.Context(), mode, text)
+		}
 		// #423 对象通路拦截（先于模型账号解析——对象通路零 LLM 依赖）：创建句式建草稿 /
 		// 确认词形落库（命中=本轮不调 LLM——词形即口径；未命中照旧纯聊天）。
 		s.mu.Lock()
@@ -474,6 +482,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 			acted, objReply, objEv = s.objectTurn(r.Context(), sess, text)
 		}
 		if acted {
+			sess.ModeDecision = decision
 			s.appendEvent(sess, "user/message", map[string]any{
 				"source":  map[string]any{"kind": "user"},
 				"content": []map[string]any{{"type": "text", "text": text}},
@@ -512,6 +521,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 				})
 				return
 			}
+			sess.ModeDecision = decision
 			s.appendEvent(sess, "user/message", map[string]any{
 				"source":  map[string]any{"kind": "user"},
 				"content": []map[string]any{{"type": "text", "text": text}},
@@ -549,7 +559,12 @@ func (s *Service) Register(mux *http.ServeMux) {
 		// 先落用户消息（可见性优先：模型慢/失败也能看到自己发的），再补助手回复。
 		s.mu.Lock()
 		turn := sess.Seq + 1
-		s.appendEvent(sess, "turn/start", map[string]any{"turn": turn})
+		start := map[string]any{"turn": turn}
+		if decision != nil {
+			sess.ModeDecision = decision
+			start["modeDecision"] = decision
+		}
+		s.appendEvent(sess, "turn/start", start)
 		s.appendEvent(sess, "user/message", map[string]any{
 			"source":  map[string]any{"kind": "user"},
 			"content": []map[string]any{{"type": "text", "text": text}},

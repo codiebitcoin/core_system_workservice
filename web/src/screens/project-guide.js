@@ -25,6 +25,14 @@ const steps = new Map([
 const input = (name, title, props = '') => `<label>${title}<input class="form-control" name="${name}" ${props}></label>`;
 const textarea = (name, title, value = '', props = '') => `<label>${title}<textarea class="form-control" name="${name}" ${props}>${esc(value)}</textarea></label>`;
 const form = (action, content, label) => `<form data-guide-action="${action}">${content}<button class="btn btn-primary" type="submit">${label}</button></form>`;
+const systemOneForm = (s) => ['channel', 'goal', 'done'].includes(s.stage)
+  ? `<details class="project-guide-systemone"><summary>${s.systemOneConfigured ? 'System One 已配置' : 'System One（可选）'}</summary>
+      <p class="small faint">用于自动选择会话模式。可以跳过这项，继续项目引导。</p>
+      ${form('configure-systemone', input('baseUrl', 'System One API 地址',
+        'type="url" required placeholder="https://工作空间.地域.maas.aliyuncs.com/compatible-mode/v1/systemone"') +
+        input('apiKey', 'System One API Key', 'type="password" autocomplete="off" required'), '验证并保存')}
+    </details>`
+  : '';
 const linkObject = (ref) => '#/doc/' + ref.split('/').map(encodeURIComponent).join('/');
 const pluginRows = (plugins, selectable) => (plugins || []).filter((p) => selectable || p.selected).map((p) =>
   `<div class="project-guide-plugin">${selectable ? `<input class="form-check-input" type="checkbox" name="plugin" value="${esc(p.name)}" ${p.recommended ? 'checked' : ''} aria-label="${esc(p.name)}">` : ''}
@@ -85,7 +93,7 @@ export function render(el, ctx) {
       <p>${esc(steps.get(s.stage) || '')}</p>${s.plan ? `<p>${esc(s.plan)}</p>` : ''}
       ${s.run ? `<a href="#/wf/simple-shot/r/${encodeURIComponent(s.run)}">工作流 Run #${esc(s.run)}</a>` : ''}</article>
       <p data-guide-error role="alert" ${s.error ? '' : 'hidden'}>${esc(s.error || '')}</p>
-      ${controls(s)}</section>`;
+      ${controls(s)}${systemOneForm(s)}</section>`;
     if (s.busy) {
       timer = setTimeout(load, 1200);
       return;
@@ -97,7 +105,7 @@ export function render(el, ctx) {
       root.querySelector('[data-guide-endpoint]').hidden = id !== 'compatible';
       root.elements.baseUrl.required = id === 'compatible';
     });
-    el.querySelector('[data-guide-action]')?.addEventListener('submit', submit);
+    el.querySelectorAll('[data-guide-action]').forEach((form) => form.addEventListener('submit', submit));
   }
 
   async function load() {

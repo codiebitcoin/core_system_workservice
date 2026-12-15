@@ -52,6 +52,13 @@ spec:
 
 func TestReferenceReplyUsesConversationTranscript(t *testing.T) {
 	svc := New("", nil, nil)
+	confidence := 0.93
+	svc.JudgeMode = func(_ context.Context, modes []string, text string) (ModeDecision, error) {
+		if len(modes) != 4 || text != "JEV 文档链接" {
+			t.Fatalf("mode classification got %q for %q", modes, text)
+		}
+		return ModeDecision{Mode: ModeTalk, Source: "systemone", Confidence: &confidence}, nil
+	}
 	svc.ReferenceReply = func(_ context.Context, text string) string {
 		if text == "JEV 文档链接" {
 			return "[JEV 设计文档](#/designdoc/core/connector-design%2Fjev-systemone.md)"
@@ -85,6 +92,10 @@ func TestReferenceReplyUsesConversationTranscript(t *testing.T) {
 		session.Events[3].Type != "turn/end" || session.Events[3].Data["reason"] != "completed" ||
 		!strings.Contains(transcript.Body.String(), "#/designdoc/core/connector-design%2Fjev-systemone.md") {
 		t.Fatalf("unexpected transcript: %s", transcript.Body.String())
+	}
+	decision, _ := session.Events[0].Data["modeDecision"].(map[string]any)
+	if decision["mode"] != ModeTalk || decision["source"] != "systemone" {
+		t.Fatalf("mode decision missing from the saved turn: %#v", decision)
 	}
 }
 

@@ -474,9 +474,11 @@ func splitInvolved(involved string) (kind, scope, name string, ok bool) {
 
 // FindQuery find 输入（query-doc 虚构输入：q=关键词词形、tags=tagType:tag 或 tag）。
 type FindQuery struct {
-	Q    string
-	Tags []string
-	K    int
+	Q                   string
+	Tags                []string
+	K                   int
+	RequireContentMatch bool
+	ExcludeKind         string
 }
 
 // Hit find 单命中行。
@@ -497,6 +499,7 @@ func (ix *Index) Find(q FindQuery) []Hit {
 		q.K = 50
 	}
 	qd := &Doc{Title: q.Q, Tags: parseTagList(q.Tags), Keywords: Tokenize(q.Q + " " + strings.Join(q.Tags, " "))}
+	topic := &Doc{Keywords: Tokenize(q.Q)}
 	// #177 语义因子：查询嵌入（Embedder 缺席=诚实降级——S_sem 零贡献四因子原样）。
 	ix.embMu.RLock()
 	emb, vec := ix.embedder, ix.vectors
@@ -515,12 +518,15 @@ func (ix *Index) Find(q FindQuery) []Hit {
 
 	hits := make([]Hit, 0, len(all))
 	for _, d := range all {
+		if q.ExcludeKind != "" && d.Kind == q.ExcludeKind {
+			continue
+		}
 		// #177 语义注入：索引文档嵌入查表（缺席=nil——Relevance 内零贡献诚实降级）。
 		if vec != nil && len(d.Embedding) == 0 {
 			d.Embedding = vec.Get(d.Key())
 		}
 		score, bd := Relevance(qd, d)
-		if score <= 0 {
+		if score <= 0 || q.RequireContentMatch && bd.Sem < 60 && scoreKw(topic, d) == 0 {
 			continue // 零相关不入榜（context.md ② RankScore θ_min 同旨——毫不相关不混入）
 		}
 		hits = append(hits, Hit{Doc: *d, Score: Round1(score), Relevance: bd, Why: whyOf(qd, d, bd)})

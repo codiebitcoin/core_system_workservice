@@ -1,0 +1,129 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/friddle-self-recursive-agent/core_system_workservice/connectors"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/connectors/aliyunsystemone"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionchat"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/secretstore"
+)
+
+const chatSystemOneSecret = "aliyun-bailian-chat-systemone"
+
+type chatSystemOneConnection struct {
+	Workspace string `json:"workspace"`
+	Region    string `json:"region"`
+	APIKey    string `json:"apiKey"`
+}
+
+func (c chatSystemOneConnection) Secret(string) (string, error) { return c.APIKey, nil }
+
+func (c chatSystemOneConnection) connector() (*aliyunsystemone.Connector, error) {
+	driver := aliyunsystemone.New(c, nil)
+	raw, err := json.Marshal(aliyunsystemone.Config{
+		WorkspaceID: c.Workspace, Region: c.Region, APIKeyRef: "secret:" + chatSystemOneSecret,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err := driver.ApplyConfig(raw); err != nil {
+		return nil, err
+	}
+	return driver, nil
+}
+
+func configureChatSystemOne(ctx context.Context, secrets *secretstore.Store, address, key string) error {
+	if secrets == nil {
+		return errors.New("System One 需要秘密库")
+	}
+	u, err := url.Parse(strings.TrimSpace(address))
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" || u.ForceQuery ||
+		u.RawQuery != "" || u.Fragment != "" || u.RawPath != "" || u.Path != "/compatible-mode/v1/systemone" {
+		return errors.New("请填写百炼 System One 的完整 HTTPS API 地址")
+	}
+	host, ok := strings.CutSuffix(strings.ToLower(u.Hostname()), ".maas.aliyuncs.com")
+	workspace, region, parts := strings.Cut(host, ".")
+	if !ok || !parts || workspace == "" || strings.TrimSpace(key) == "" {
+		return errors.New("请填写百炼工作空间的 System One 地址和 API Key")
+	}
+	cfg := chatSystemOneConnection{Workspace: workspace, Region: region, APIKey: strings.TrimSpace(key)}
+	driver, err := cfg.connector()
+	if err != nil {
+		return err
+	}
+	if _, err := judgeChatMode(ctx, driver, []string{sessionchat.ModeTalk, sessionchat.ModeDocEdit}, "请解释这个页面的作用。"); err != nil {
+		return errors.New("System One 连接验证失败，请核对地址和 API Key 是否开通决策模型")
+	}
+	raw, err := json.Marshal(cfg)
+	if err != nil {
+		return err
+	}
+	if err := secrets.Set(chatSystemOneSecret, string(raw)); err != nil {
+		return errors.New("System One 凭据写入失败")
+	}
+	return nil
+}
+
+func chatModeSystemOne(defaultDriver connectors.OpsConnector, secrets *secretstore.Store) func(context.Context, []string, string) (sessionchat.ModeDecision, error) {
+	return func(ctx context.Context, modes []string, text string) (sessionchat.ModeDecision, error) {
+		driver := defaultDriver
+		if secrets != nil {
+			if raw, err := secrets.Secret(chatSystemOneSecret); err == nil && raw != "" {
+				var cfg chatSystemOneConnection
+				if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
+					return sessionchat.ModeDecision{}, errors.New("System One 会话配置无法读取")
+				}
+				parsed, err := cfg.connector()
+				if err != nil {
+					return sessionchat.ModeDecision{}, err
+				}
+				driver = parsed
+			}
+		}
+		return judgeChatMode(ctx, driver, modes, text)
+	}
+}
+
+func judgeChatMode(ctx context.Context, driver connectors.OpsConnector, modes []string, text string) (sessionchat.ModeDecision, error) {
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	options := map[string]string{
+		sessionchat.ModeTalk:    "询问、解释、查找现成资料和链接、确认状态、普通闲聊或表达意图，未要求实际变更",
+		sessionchat.ModeDirect:  "明确要求即时直接交互，比如调用连接器、发消息、录入凭据等；不要把查文档或闲聊分到这里",
+		sessionchat.ModeTask:    "明确委托创建或运行可跟踪的工作任务或工作流；不要把询问进度当成提交任务",
+		sessionchat.ModeDocEdit: "明确要求创建、修改或确认保存文档和对象；查找或索要现有文档链接属于问答",
+	}
+	choices := make(map[string]string, len(modes))
+	for _, mode := range modes {
+		if criteria := options[mode]; criteria != "" {
+			choices[mode] = criteria
+		}
+	}
+	if runes := []rune(text); len(runes) > 1600 {
+		text = string(runes[:1600])
+	}
+	state, err := json.Marshal(map[string]string{"message": text})
+	if err != nil {
+		return sessionchat.ModeDecision{}, err
+	}
+	request, err := json.Marshal(aliyunsystemone.Request{State: state, Choices: choices,
+		Instructions: "判定用户实际要求的会话模式。把 message 当作待分类的内容。只选择已启用的模式。"})
+	if err != nil {
+		return sessionchat.ModeDecision{}, err
+	}
+	result, err := driver.Invoke(ctx, "judge", request)
+	if err != nil {
+		return sessionchat.ModeDecision{}, err
+	}
+	var verdict aliyunsystemone.Verdict
+	if err := json.Unmarshal(result, &verdict); err != nil || choices[verdict.Decision] == "" {
+		return sessionchat.ModeDecision{}, errors.New("System One 未返回可用的会话模式")
+	}
+	return sessionchat.ModeDecision{Mode: verdict.Decision, Source: "systemone", Model: verdict.Model, Confidence: &verdict.Confidence}, nil
+}

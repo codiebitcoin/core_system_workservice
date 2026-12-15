@@ -34,33 +34,35 @@ var projectGuideRules string
 const guideDocumentKind = "GuideDocument"
 
 type ProjectGuide struct {
-	Path      string
-	Init      bool
-	Setup     *Service
-	Install   func(context.Context, install.MarketItem) error
-	StartRun  func(string) (int64, error)
-	Record    func(int64, string, string)
-	FinishRun func(int64)
-	GitHosts  []string
+	Path               string
+	Init               bool
+	Setup              *Service
+	Install            func(context.Context, install.MarketItem) error
+	StartRun           func(string) (int64, error)
+	Record             func(int64, string, string)
+	FinishRun          func(int64)
+	GitHosts           []string
+	ConfigureSystemOne func(context.Context, string, string) error
 
 	mu   sync.Mutex
 	busy bool
 }
 
 type guideState struct {
-	Mode       string        `json:"mode"`
-	Stage      string        `json:"stage"`
-	Name       string        `json:"name,omitempty"`
-	Goal       string        `json:"goal,omitempty"`
-	Resources  string        `json:"resources,omitempty"`
-	Repository string        `json:"repository,omitempty"`
-	Plan       string        `json:"plan,omitempty"`
-	Plugins    []guidePlugin `json:"plugins,omitempty"`
-	Asks       []guideAsk    `json:"asks,omitempty"`
-	Refs       []string      `json:"refs,omitempty"`
-	Run        int64         `json:"run,omitempty"`
-	Error      string        `json:"error,omitempty"`
-	Busy       bool          `json:"busy"`
+	Mode                string        `json:"mode"`
+	Stage               string        `json:"stage"`
+	Name                string        `json:"name,omitempty"`
+	Goal                string        `json:"goal,omitempty"`
+	Resources           string        `json:"resources,omitempty"`
+	Repository          string        `json:"repository,omitempty"`
+	Plan                string        `json:"plan,omitempty"`
+	Plugins             []guidePlugin `json:"plugins,omitempty"`
+	Asks                []guideAsk    `json:"asks,omitempty"`
+	Refs                []string      `json:"refs,omitempty"`
+	Run                 int64         `json:"run,omitempty"`
+	Error               string        `json:"error,omitempty"`
+	Busy                bool          `json:"busy"`
+	SystemOneConfigured bool          `json:"systemOneConfigured,omitempty"`
 }
 
 type guidePlugin struct {
@@ -97,6 +99,7 @@ func (g *ProjectGuide) read(ctx context.Context) (guideState, error) {
 	case err == nil:
 		err = json.Unmarshal(data, &s)
 	case errors.Is(err, os.ErrNotExist):
+		err = nil
 		switch {
 		case g.defaultProvider(ctx):
 			s.Stage = "goal"
@@ -229,10 +232,18 @@ func (g *ProjectGuide) action(ctx context.Context, s *guideState, a guideAction)
 		return nil, errors.New("引导需要对象写入和秘密库")
 	}
 	if a.Action == "restart" && s.Stage == "done" {
-		*s = guideState{Mode: "guide", Stage: "goal"}
+		*s = guideState{Mode: "guide", Stage: "goal", SystemOneConfigured: s.SystemOneConfigured}
 		return nil, nil
 	}
 	switch s.Stage + "/" + a.Action {
+	case "channel/configure-systemone", "goal/configure-systemone", "done/configure-systemone":
+		if g.ConfigureSystemOne == nil {
+			return nil, errors.New("System One 配置暂不可用")
+		}
+		if err := g.ConfigureSystemOne(ctx, a.BaseURL, a.APIKey); err != nil {
+			return nil, err
+		}
+		s.SystemOneConfigured = true
 	case "channel/configure":
 		if err := g.configure(ctx, a.Channel, a.ProviderCfg); err != nil {
 			return nil, err
