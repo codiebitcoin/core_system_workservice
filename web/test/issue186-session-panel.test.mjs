@@ -40,3 +40,15 @@ test('#186 草稿计数带词形；0 草稿整行不渲染（裸 0 退役）', (
   assert.match(noDraft, /data-objs-apply-empty/, '无变更=dock 收敛为提示细条');
   assert.match(noDraft, /无变更——编辑后 Apply/, '提示词形在场');
 });
+
+test('对象详情只展示编辑入口，独立编辑页才显示对话输入', () => {
+  const ref = { kind: 'ChatMode', scope: 'global', name: 'example' };
+  const edit = { editable: true };
+  const detail = objEditScreenHtml(ref, '', edit, null, '', '', '', 'chat-design', true);
+  assert.match(detail, /data-object-edit href="#\/obj\/ChatMode\/global\/example\/edit\?from=chat-design"/);
+  assert.doesNotMatch(detail, /data-objs-text|data-objs-send/);
+  const editing = objEditScreenHtml(ref, '', edit);
+  assert.match(editing, /data-objs-text/);
+  assert.match(editing, /data-objs-session/);
+  assert.doesNotMatch(editing, /data-object-edit/);
+});

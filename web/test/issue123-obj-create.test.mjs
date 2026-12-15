@@ -65,7 +65,7 @@ test('#123 ①对话新建与表单新建共用同一 apply 载荷（rv=0 + 同�
 });
 
 test('#123 ②主按钮=暖近黑（.btn-primary 唯一），其余入口非主按钮', () => {
-  const head = OBJ_SRC.slice(OBJ_SRC.indexOf("screenHead(tr('对象清单')"), OBJ_SRC.indexOf("objlistScreenHtml(view, listState"));
+  const head = OBJ_SRC.slice(OBJ_SRC.indexOf("screenHead(tr('对象工作台')"), OBJ_SRC.indexOf("objlistScreenHtml(view, listState"));
   assert.match(head, /class="btn btn-primary sm" data-obj-create/, '新建主按钮暖近黑');
   assert.equal((head.match(/btn-primary/g) || []).length, 1, '页头主按钮唯一');
   assert.match(head, /class="btn btn-chip sm" data-obj-create-form/, '降级入口=品牌帽次操作');
@@ -80,7 +80,7 @@ test('#123 ③过滤收一行工具条 / 标题与在册计数去重 / 裸 1/16 
   const ctx = { store: { kinds: () => [] } };
   const view = objlistRows(objs, { page: 1 }, ctx, new Map());
   const html = objlistScreenHtml(view, { kindValues: ['Goal'], scopeValues: ['global'], tagValues: [], q: '' }, null);
-  assert.match(html, /class="ob-ctx obj-filter-bar"/, '过滤=一行工具条');
+  assert.match(html, /class="obj-filter-bar"/, '过滤=一行工具条');
   assert.ok(!html.includes('>过滤<'), '独立「过滤」卡标题已收');
   assert.ok(!html.includes('>对象清单<'), '清单卡标题不与页头重复');
   assert.equal((html.match(/在册 1/g) || []).length, 1, '在册计数全屏只出这一处');

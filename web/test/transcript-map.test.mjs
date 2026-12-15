@@ -268,7 +268,7 @@ test('sessionsHtml：today/earlier 分组头 ∧ 空清单诚实词形', () => {
 test('emptyStateHtml：问候 + 示例 chips（三问 + 更多示例，data-cc-sample 真实可发词形）', () => {
   const html = emptyStateHtml()
   const hits = html.match(/data-cc-sample/g) || []
-  assert.equal(hits.length, 7, '示例 chips=三问 3 + 更多示例 4')
+  assert.equal(hits.length, 11, '示例 chips=三问 3 + 更多示例 8')
   assert.ok(html.includes('chat-empty-hi'), '问候词形')
 })
 

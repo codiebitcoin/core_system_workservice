@@ -77,11 +77,16 @@
 .cc-app .home-more { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1 1 100%; min-width: 0; }
 .cc-app .home-more:not([open]) > button { display: none; }
 .cc-app .home-more > summary {
-  list-style: none; display: inline-flex; align-items: center; height: 32px; padding: 0 12px;
-  border: 1px dashed var(--border-2); border-radius: var(--rad-pill);
-  color: var(--text-3); font-family: var(--sans); font-size: var(--fs-small); cursor: pointer;
+  list-style: none; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px;
+  border: 1px solid var(--border-2); border-radius: var(--rad-pill);
+  color: var(--text-2); font-family: var(--sans); font-size: var(--fs-small); font-weight: 600; cursor: pointer;
 }
 .cc-app .home-more > summary::-webkit-details-marker { display: none; }
+.cc-app .home-more > summary::before { content: '▸'; }
+.cc-app .home-more[open] > summary::before { transform: rotate(90deg); }
+.cc-app .home-more > summary span { color: var(--text-3); font-weight: 400; }
+.cc-app .home-more[open] > button { white-space: normal; overflow-wrap: anywhere; }
+.cc-app .home-chat-links { display: flex; flex-wrap: wrap; gap: 12px; font-size: var(--fs-small); }
 /* R-UX-11 §5：主按钮唯一性——品牌蓝只做强调；发送=暖近黑（chat-send 同源动作色）。 */
 .cc-app .home-send {
   margin-left: auto; flex: none;

@@ -58,6 +58,7 @@ const SCREEN_LOADERS = Object.freeze({
   events: () => import('./screens/events.js'),
   workloadHistory: () => import('./screens/workload-history.js'),
   objects: () => import('./screens/objects.js'),
+  schemeDesign: () => import('./screens/scheme-design.js'),
   network: () => import('./screens/network.js'),
   skills: () => import('./screens/skills.js'),
   /* #304：schemeTunable 独立屏退役——路由重定向到 Scheme 对象编辑器，不再作为懒加载屏；
@@ -154,18 +155,25 @@ const NAV_TREE = [
     level: 'sys', label: BRAND, icon: '▣',
     items: [
       /* L1 人最常用（≤5）：首屏一眼可见。 */
-      ['home', '开始', '✧'],
       ['welcome', '总览', '⌂'],
       ['approvals', '待处理', '✓'],
       /* #389：更名「工作与流程」→「任务中心」。 */
       ['tasks', '任务中心', '⊞'],
-      /* #389：设计文档入口移入 tab1 改名「文档」（#/designdoc 深链零变化）。 */
-      ['designdoc', '文档', '✎'],
       /* #389：新增一级 tab「Workflow」——workflow 相关页签聚合（在册清单/新建/清理
        * job + run 视图入口，均在 #/workflows 页内）。 */
       { label: 'Workflow', icon: '⤳', items: [
-        ['workflows', '流程运行', '⟳'],
+        ['workflows', 'Workflow 运行', '⟳'],
+        ['workflow-design', 'Workflow 设计', '✎'],
       ] },
+      { label: 'Chat', icon: '◇', items: [
+        ['home', '对话', '✧'],
+        ['chat-design', 'Chat 设计', '✎'],
+      ] },
+      { label: '文档', icon: '▤', items: [
+        ['designdoc', '文档', '✎'],
+        ['obj', '对象工作台', '▭'],
+      ] },
+      ['system', '设置', '⚙'],
       /* L2 常用：次高频工作入口（#391 前=「工作面」——「X面」分面词不入界面，R-UX-3）。 */
       { label: '常用', icon: '⊞', items: [
         ['proposals', '提案', '✦'],
@@ -174,22 +182,7 @@ const NAV_TREE = [
         /* #207：会话 list（#/chatlist）。 */
         ['chatlist', '会话', '▦'],
       ] },
-      /* L3 资料/系统（默认折叠）：低频资产/运维面不淹首屏（#391：分组头去工程行话，
-       * 按用户心智改「资料/系统」，R-UX-3）。 */
-      { label: '资料', icon: '▤', items: [
-        ['docs', '文档与资产', '▤'],
-        /* #389：设计文档入口移至 tab1（L1「文档」），此处不再重复挂。 */
-        ['obj', '对象工作台', '▭'],
-        /* #261（2026-12-02 用户裁决）：Skill 面——对话式沉淀 + global skill 清单/启停。 */
-        ['skills', 'Skill', '⚒'],
-        /* #304（2026-12-06 用户令「能编辑就行，不需要单独出来」）：scheme 可调字段独立页退役——
-         * 编辑能力并入对象工作台 Scheme 对象编辑器（#/obj/Scheme/builtin/default），导航零入口。 */
-        ['providers', 'Provider', '⛁'],
-        ['connectors', '连接', '⌁'],
-      ] },
-      { label: '系统', icon: '☷', items: [
-        /* #432：系统页一等入口（调度并发 + 保存并重启——admin-only 面板）。 */
-        ['system', '系统', '☷'],
+      { label: '更多', icon: '☷', items: [
         ['tree', '系统树', '▦'],
         ['tags', '标签', '#'],
         ['issues', '议题', '☷'],
@@ -356,7 +349,7 @@ function langToggleHtml() { return topbarRightInnerHtml(); }
 /* 折叠态（section/子组两级）。#280 三层重构：L3「资料」「系统」两组默认收起
  * （低频运维面不淹首屏）；词形 true=收起、false=展开（与既有「系统底层」同一套语义）。
  * #391：分组词形改人话（前形「收纳·资产」「收纳·系统」），折叠键=data-fold 同源更名。 */
-const foldState = { '资料': true, '系统': true };
+const foldState = { '更多': true };
 
 /* 审批徽标数（人一眼看到欠账）。
  * T-UI-01（2026-12-04）：口径=GET /v1/inbox（pendingCountOf 单源，与首页胶囊/总览 KPI
@@ -591,8 +584,9 @@ function paintNav(route) {
       (r === 'proposals' && route === 'prop') ||
       (r === 'approvals' && (route === 'approval' || route === 'inbox')) ||
       (r === 'docs' && route === 'doc') ||
+      (r === 'obj' && route === 'objlist') ||
       (r === 'welcome' && (route === 'service')) ||
-      (r === 'chatlist' && (route === 'session' || route.startsWith('chat')));
+      (r === 'chatlist' && (route === 'session' || route === 'chat'));
     n.classList.toggle('active', on);
     if (on) n.setAttribute('aria-current', 'page');
     else n.removeAttribute('aria-current');
@@ -1041,6 +1035,9 @@ export function mount(root, opts = {}) {
     .route('obj', lazyScreen('objects'))
     .route('obj/:kind', lazyScreen('objects'))
     .route('obj/:kind/:scope/:name', lazyScreen('objects'))
+    .route('obj/:kind/:scope/:name/edit', lazyScreen('objects', 'renderEdit'))
+    .route('chat-design', lazyScreen('schemeDesign'))
+    .route('workflow-design', lazyScreen('schemeDesign'))
     /* #261：Skill 面（global skill 清单/对话式创建/启停/dry-run）。 */
     .route('skills', lazyScreen('skills'))
     /* #304：scheme 可调字段独立页退役——#/scheme-tunable 深链重定向到对应 Scheme 对象编辑器
@@ -1057,6 +1054,7 @@ export function mount(root, opts = {}) {
     .route('tasks', lazyScreen('tasks'))
     /* #432：系统页（调度并发 + 保存并重启）。 */
     .route('system', lazyScreen('system'))
+    .route('system/:section', lazyScreen('system'))
     .route('task/:id', lazyScreen('tasks'))
     .route('report', lazyScreen('tasks', 'renderReport'))
     .route('doc/:name', lazyScreen('editor'))

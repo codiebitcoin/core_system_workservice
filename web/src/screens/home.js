@@ -83,7 +83,7 @@ function samplesHtml(tasks) {
   const q = (s) => '<button type="button" class="home-tool" data-home-sample="' + esc(s) + '">' + esc(tr(s)) + '</button>';
   const list = (Array.isArray(tasks) && tasks.length) ? tasks : FIO_QUESTIONS;
   return list.map(q).join('') +
-    '<details class="home-more"><summary>' + esc(tr('更多示例')) + '</summary>' +
+    '<details class="home-more"><summary>' + esc(tr('更多示例')) + ' <span>(' + MORE_SAMPLES.length + ')</span></summary>' +
     MORE_SAMPLES.map(q).join('') + '</details>';
 }
 
@@ -246,6 +246,8 @@ export function render(el, ctx) {
     '<div class="home-sub">' + esc(tr(FIO_SUB)) + '</div>' +
     '<div class="home-setup-status" data-home-setup hidden></div>' +
     heroComposerHtml() +
+    '<div class="home-chat-links"><a class="lk" href="#/chatlist">' + esc(tr('会话历史')) + '</a>' +
+    '<a class="lk" href="#/chat-design">' + esc(tr('Chat 设计')) + '</a></div>' +
     '</div>' +
     '<div class="home-lower">' +
     '<div class="home-lower-head"><span>' + esc(tr('常用入口')) + '</span></div>' +

@@ -15,10 +15,11 @@
 
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
-import { chip, chipGo, screenHead } from '../render/chips.js';
+import { screenHead } from '../render/chips.js';
 import { confirmModal, toast } from './modal.js';
 import { explicitSubjectJson, defaultSubjectJson } from '../core/api.js';
 import { bindSpaceCleanup, spaceCleanupHtml } from './space-cleanup.js';
+import { mountQuickSettings } from './quick-settings.js';
 
 export const SYSTEM_ROUTE = 'system';
 
@@ -177,12 +178,19 @@ const SYS_WIRED = new WeakSet();
 
 export function render(el, ctx) {
   const admin = currentIsAdmin();
-  el.innerHTML = '<div class="view-inner">' +
-    screenHead(tr('系统'), tr('调度并发与 cored 重启——改值生效的一站式通路'),
-      chipGo(tr('对象工作台'), 'obj', 'mute', false)) +
-    '<div data-sys-scheduler style="margin-top:12px">' + concurrencyPanelHtml(null, { admin }) + '</div>' +
-    (admin ? spaceCleanupHtml() : '') +
-    '</div>';
+  const sections = { models: '模型', agents: 'Agent', concurrency: '并发' };
+  const requested = ctx.params?.section;
+  const section = Object.hasOwn(sections, requested) ? requested : 'models';
+  const tabs = Object.entries(sections).map(([id, label]) => '<a class="btn btn-chip sm' + (id === section ? ' active' : '') +
+    '" href="#/system/' + id + '"' + (id === section ? ' aria-current="page"' : '') + '>' + esc(tr(label)) + '</a>').join('');
+  el.innerHTML = '<div class="view-inner settings-screen">' + screenHead(tr('设置')) +
+    '<nav class="settings-tabs" aria-label="' + esc(tr('设置栏目')) + '">' + tabs + '</nav>' +
+    (section === 'concurrency' ? '<div data-sys-scheduler>' + concurrencyPanelHtml(null, { admin }) + '</div>' +
+      (admin ? spaceCleanupHtml() : '') : '<section class="card settings-quick" data-settings-quick></section>') + '</div>';
+  if (section !== 'concurrency') {
+    void mountQuickSettings(el.querySelector('[data-settings-quick]'), ctx, section, admin);
+    return;
+  }
   if (!admin) return; // admin-only：面板不可见即零装配（服务端同闸兜底）
   bindSpaceCleanup(el.querySelector('[data-space-cleanup]'), ctx.api);
   void paint(el, ctx);

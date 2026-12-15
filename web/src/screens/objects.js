@@ -2109,29 +2109,18 @@ export function objlistScreenHtml(view, filters, secret) {
     const g = r.editable;
     // #123 R-UX-11 §4：徽章权重=信息价值——常态「可编辑」零噪音，只在受限/异常态出告警徽章。
     const editBadge = g && !g.editable ? chip(g.word || tr('不可编辑'), 'warn') : '';
-    return '<div class="mini-row" data-objs-row="' + esc(r.key) + '"><span class="obj-no mono">' + esc('#' + r.no) + '</span>' +
-      '<span class="mr-main"><span class="lk" data-go="' + esc(listRoute(objRoute(r.ref.kind, r.ref.scope || 'global', r.ref.name), { from: v.returnTo })) + '">' +
-      esc(r.ref.kind + ' / ' + r.ref.name) + '</span> ' + kindBadge(r.ref.kind) + ' ' +
-      chip(r.ref.scope || 'global', 'mute') + ' ' + editBadge +
+    const target = listRoute(objRoute(r.ref.kind, r.ref.scope || 'global', r.ref.name), { from: v.returnTo });
+    return '<div class="objlist-result" data-objs-row="' + esc(r.key) + '">' +
+      '<div class="objlist-result-name"><a class="lk" href="#/' + esc(target) + '" data-go="' + esc(target) + '">' +
+      esc(r.ref.name) + '</a> ' + editBadge +
       (r.tags.length ? '<div class="mr-sub small">' + r.tags.map((t) => chip('#' + t, 'mute')).join(' ') + '</div>' : '') +
+      '</div><code>' + esc(r.ref.kind) + '</code><span class="small faint">' + esc(r.ref.scope || 'global') +
       '</span><span class="w-ev-time">' + chip('r' + String(r.ref.rv || 0), 'mute') + ' ' +
       copyLinkBtn(objRoute(r.ref.kind, r.ref.scope || 'global', r.ref.name)) + '</span></div>';
   }).join('') || '<div class="ob-empty" data-objs-empty>' + esc(v.message || tr('当前过滤无命中')) +
     (v.retry ? ' <button type="button" class="btn btn-chip sm" data-objs-retry>' + esc(tr('重试')) + '</button>' : '') + '</div>';
-  // #156 二层 tab：service 归属（计数徽标由 view.services 现算，自身维度不计入）。
-  const svcAll = (v.services || []).reduce((n, s) => n + (Number(s.count) || 0), 0);
-  const svcItems = [{ value: '', count: svcAll }].concat(v.services || []).map((s) => {
-    const on = String(f.service || '') === String(s.value);
-    return '<span class="fchip' + (on ? ' on' : '') + '" data-objs-service="' + esc(String(s.value)) + '">' +
-      esc(String(s.value || tr('全部服务'))) + ' <span class="obj-kind-count">' + esc(String(s.count)) + '</span></span>';
-  }).join('');
-  // #156 左栏 kind 列表（点击过滤；计数随 scope/service/tag/q 联动刷新）。
-  const kindItems = (v.kinds || []).map((k) => {
-    const on = String(f.kind || '') === String(k.value);
-    return '<button type="button" class="obj-kind-item' + (on ? ' on' : '') + '" data-objs-kind="' + esc(String(k.value)) +
-      '" aria-pressed="' + on + '" title="' + esc(tr('只看这个类型')) + '"><span class="obj-kind-name">' + esc(String(k.value)) +
-      '</span><span class="obj-kind-count">' + esc(String(k.count)) + '</span></button>';
-  }).join('') || '<div class="small faint">' + esc(tr('当前过滤条件下没有可选类型')) + '</div>';
+  const kinds = [...new Set([f.kind, ...(v.kinds || []).map((row) => row.value)].filter(Boolean))];
+  const services = [...new Set([f.service, ...(v.services || []).map((row) => row.value)].filter(Boolean))];
   const scopeVals = (f.scopeValues && f.scopeValues.length) ? f.scopeValues : (v.scopes || []);
   // #123：分页=上一页/下一页 + 计数词形；裸「1/16」清零；在册计数全屏只出这一处。
   const pager = v.server ? (v.pager + '<p class="small faint">' + esc(tr('在册 ') + v.registered +
@@ -2140,25 +2129,19 @@ export function objlistScreenHtml(view, filters, secret) {
     '<button type="button" class="btn btn-chip sm" data-objs-page="next"' + (v.page >= v.pages ? ' disabled' : '') + '>' + esc(tr('下一页')) + '</button>' +
     '<span class="small faint">' + esc(tr('第 ') + v.page + tr(' 页 · 共 ') + v.pages + tr(' 页 · 在册 ') + v.registered +
       tr(' 个 · 匹配 ') + v.total + tr(' · 本页 ') + v.rows.length + tr(' 条')) + '</span></div>');
-  // #156 重排：一层 scope 胶囊下拉 + tag 位预留 + 右侧即时搜索；二层 service tab；
-  // 下方左 kind 列表 / 右过滤结果。旧数据锚（分类/标签/应用过滤/分页）原样保留，零行为回退。
-  return '<div class="ob-ctx obj-filter-bar" data-objs-bar>' +
-    '<div class="objlist-tier objlist-tier-scope" data-objs-tier="scope"><span class="small faint">' + esc(tr('作用域')) + '</span>' +
-    '<select class="inp obj-pill" data-objs-scope>' + opt(scopeVals, f.scope, tr('全部作用域')) + '</select>' +
-    '<button type="button" class="btn btn-chip sm obj-pill" data-objs-tag-pad disabled title="' +
-    esc(tr('标签选择器后续接入；当前标签仍可用下面的过滤项')) + '">' + esc(tr('标签过滤（即将接入）')) + '</button>' +
-    '<span class="objlist-search"><input class="inp" data-objs-q value="' + esc(f.q || '') + '" placeholder="' +
-    esc(tr('搜名称 / 关键词，即时过滤')) + '" /></span></div>' +
-    '<div class="objlist-tier objlist-tier-service" data-objs-tier="service"><span class="small faint">' + esc(tr('服务')) + '</span>' +
-    svcItems + '</div>' +
-    '<div class="objlist-advanced"><span class="small faint">' + esc(tr('分类')) + '</span>' + catBtns +
-    (v.server ? '<input class="inp obj-pill" data-objs-tag value="' + esc(f.tag || '') + '" aria-label="' + esc(tr('标签过滤')) +
-      '" placeholder="' + esc(tr('标签')) + '">' : '<select class="inp obj-pill" data-objs-tag>' + opt((f.tagValues || []), f.tag, tr('全部标签')) + '</select>') +
+  return '<div class="obj-filter-bar" data-objs-bar>' +
+    '<div class="objlist-tier" data-objs-tier="scope"><input type="search" class="inp objlist-search" data-objs-q value="' + esc(f.q || '') +
+    '" aria-label="' + esc(tr('搜索对象')) + '" placeholder="' + esc(tr('搜索对象')) + '">' +
+    '<select class="inp" data-objs-kind aria-label="' + esc(tr('类型')) + '">' + opt(kinds, f.kind, tr('全部类型')) + '</select>' +
+    '<select class="inp" data-objs-scope aria-label="' + esc(tr('作用域')) + '">' + opt(scopeVals, f.scope, tr('全部作用域')) + '</select></div>' +
+    '<div class="objlist-advanced" data-objs-tier="service">' + catBtns +
+    '<select class="inp" data-objs-service aria-label="' + esc(tr('服务')) + '">' + opt(services, f.service, tr('全部服务')) + '</select>' +
+    (v.server ? '<input class="inp" data-objs-tag value="' + esc(f.tag || '') + '" aria-label="' + esc(tr('标签过滤')) +
+      '" placeholder="' + esc(tr('标签')) + '">' : '<select class="inp" data-objs-tag>' + opt((f.tagValues || []), f.tag, tr('全部标签')) + '</select>') +
     '<button type="button" class="btn btn-chip sm" data-objs-filter>' + esc(tr('应用过滤')) + '</button></div></div>' +
-    '<div class="objlist-cols" data-objs-cols><aside class="objlist-kinds" data-objs-kinds>' +
-    '<div class="obj-kind-title small faint">' + esc(tr('类型')) + '</div>' + kindItems + '</aside>' +
-    '<section class="objlist-results" data-objs-results><div class="card" style="margin-bottom:12px"><div class="card-b">' +
-    body + pager + '</div></div></section></div>' + secretPanelHtml(secret);
+    '<section class="card objlist-results" data-objs-results><div class="objlist-result objlist-result-head" aria-hidden="true">' +
+    ['名称', '类型', '作用域', '版本'].map((label) => '<span>' + esc(tr(label)) + '</span>').join('') + '</div>' +
+    body + '<div class="objlist-page">' + pager + '</div></section>' + secretPanelHtml(secret);
 }
 
 /** 秘密管理面 HTML（纯函数）：只见名称/更新时间；零值回显、零查看动作。 */
@@ -2220,37 +2203,41 @@ export function draftWithEnabledToggled(content) {
 /** session 编辑屏 HTML（纯函数）：左文档成品 / 右会话+草稿+Apply 吸底。
  * #185：删除入口挂真实路由屏（renderEditor）而非旧 renderScreen 死代码——delBtnHtml 由
  * renderEditor 以工作台当前 rv + 写面闸生成；缺席=不渲染按钮（纯函数零 DOM 依赖）。 */
-export function objEditScreenHtml(ref, content, edit, session, relatedHtml, briefHtml, delBtnHtml = '', returnTo = 'objlist') {
+export function objEditScreenHtml(ref, content, edit, session, relatedHtml, briefHtml, delBtnHtml = '', returnTo = 'objlist', viewing = false) {
   const o = ref || {};
   const agent = o.kind === "Agent";
+  const editing = edit.editable && !viewing;
+  const editLink = viewing && edit.editable ? '<a class="btn btn-primary sm" data-object-edit href="#/' +
+    esc(listRoute(objRoute(o.kind, o.scope, o.name) + '/edit', { from: returnTo })) + '">' + esc(tr('编辑')) + '</a>' : '';
+  const backLabel = viewing ? '返回清单' : '返回';
   const designButton = o.kind === 'Scheme' && o.scope === 'builtin' && o.name === 'default'
     ? chipGo(tr('出厂 Scheme'), 'designdoc/cored-builtin/configuration%2Fdefault-scheme.md', 'acc', true)
-    : ['Workflow', 'NodeExecuteOps'].includes(o.kind)
+    : ['Workflow', 'ChatMode', 'NodeExecuteOps'].includes(o.kind)
     ? ' ' + runConfigButton(tr('设计文档'),
       { kind: o.kind, scope: o.scope || 'global', name: o.name, tab: 'design', editor: false })
     : '';
   // #190 enabled 物理开关：Workflow 等带 spec.enabled 的声明在头行出开关（点按=翻转草稿，走 Apply 生效）
   const tg = enabledToggleModelOf(content);
-  const enabledBtn = (edit.editable && tg.has)
+  const enabledBtn = (editing && tg.has)
     ? '<button type="button" class="btn btn-chip sm" data-objs-enabled="' + tg.value + '" title="' +
       esc(tr('点按翻转 enabled——生成草稿，确认 Apply 后生效')) + '">' + esc(tr('Enabled ') + (tg.value ? tr('开') : tr('关'))) + '</button>'
     : '';
   const left = agent
     ? '<div class="doc-main"><div data-obj-crud-msg>' + crudNoticeHtml() + '</div>' +
-      agentOverviewHtml(o, content, edit, delBtnHtml, returnTo) +
+      agentOverviewHtml(o, content, { ...edit, editable: editing }, editLink || delBtnHtml, returnTo) +
       '<details class="agent-object-history"><summary>' + esc(tr('草稿与设计追踪')) + '</summary>' +
       (relatedHtml || '') + '</details></div>'
     : '<div class="doc-main"><div class="doc-headbar"><span class="doc-path mono">' + esc((o.scope || 'global') + '/' + o.name) + '</span>' +
     kindBadge(o.kind) + ' ' + chip('r' + String(o.rv || 0), 'mute') + ' ' +
-    (edit.editable ? '' : chip(edit.word || tr('不可编辑'), 'warn')) + enabledBtn + (delBtnHtml || '') + '</div>' +
+    (edit.editable ? '' : chip(edit.word || tr('不可编辑'), 'warn')) + enabledBtn + editLink + (delBtnHtml || '') + '</div>' +
     '<div data-obj-crud-msg>' + crudNoticeHtml() + '</div>' +
-    '<div class="doc-meta-row">' + chipGo(tr('回对象清单'), returnTo, 'mute', true) +
+    '<div class="doc-meta-row">' + chipGo(tr(backLabel), returnTo, 'mute', true) +
     designButton +
-    (edit.editable ? chip(tr('编辑模式：会话草稿累积，人工确认后生效'), 'acc') : chip(edit.reason, 'warn')) + '</div>' +
+    (!edit.editable ? chip(edit.reason, 'warn') : '') + '</div>' +
     '<div data-meta-header-slot></div>' + (briefHtml || '') + '<div class="doc-render-wrap">' + contentPanel(o.kind, o.name, content, o) + '</div>' +
     (relatedHtml || '') + '</div>';
-  if (!edit.editable) {
-    return '<div class="view-inner' + (agent ? ' agent-object-screen' : '') + '"><div class="doc-layout">' + left + '</div></div>';
+  if (!editing) {
+    return '<div class="view-inner object-read-screen' + (agent ? ' agent-object-screen' : '') + '"><div class="doc-layout">' + left + '</div></div>';
   }
   const s = session || { rows: [], drafts: [], changed: false, hunks: 0 };
   const transcript = chatRowsHtml(s.rows);
@@ -2260,8 +2247,8 @@ export function objEditScreenHtml(ref, content, edit, session, relatedHtml, brie
   // 输入全宽、发送/停止同排等高右对齐、草稿计数带词形（0 条不占位）、
   // disabled Apply 通栏灰条退役——无变更时 dock 收成一行细字条，有变更才展开主行动条。
   const right = '<div class="doc-collab">' +
-    (agent ? '<div class="agent-workspace-heading"><h2>' + esc(tr('对话编辑')) + '</h2><p>' +
-      esc(tr('描述修改意图，核对草稿后 Apply。')) + '</p></div>' : '') +
+    '<div class="agent-workspace-heading"><h2>' + esc(tr('对话编辑')) + '</h2>' +
+    '<a class="lk small" data-objs-session hidden>' + esc(tr('打开会话')) + '</a></div>' +
     '<div class="collab-body" data-objs-transcript>' + transcript + '</div>' +
     '<div class="dc-composer" style="padding:8px"><textarea class="inp" data-objs-text rows="3" style="width:100%" placeholder="' +
     esc(tr('修改意图')) + '"></textarea>' +
@@ -2302,7 +2289,7 @@ export function renderList(el, ctx, opts) {
   listState.tagValues = Array.from(new Set([].concat.apply([], Array.from(tagIndex.values()).map((v) => v.tags)))).sort();
   const rowCtx = schemeProjection ? Object.assign({}, ctx, { schemeProjection }) : ctx;
   const view = typeof ctx.api?.request === 'function' ? objectCatalogView(el, rowCtx, listState, qState, objs.length) : objlistRows(objs, listState, rowCtx, tagIndex);
-  el.innerHTML = '<div class="view-inner">' + screenHead(tr('对象清单'), tr('按类型、作用域、标签定位对象，点一行进入编辑'),
+  el.innerHTML = '<div class="view-inner">' + screenHead(tr('对象工作台'), '',
     '<button type="button" class="btn btn-primary sm" data-obj-create title="' +
     esc(tr('新建对象：描述需求 → AI 起草 → 确认 Apply（默认对话入口）')) + '">' + esc(tr('+ 新建')) + '</button>' +
     '<button type="button" class="btn btn-chip sm" data-obj-create-form title="' +
@@ -2411,10 +2398,6 @@ function buildListIndex(ctx) {
 function bindList(el, ctx, f, tagIndex, server) {
   const panel = el.querySelector('[data-objs-bar]') ? el : null;
   if (!panel) return;
-  const activeVal = (dim) => {
-    const n = el.querySelector('[data-objs-' + dim + '].on');
-    return n ? String(n.getAttribute('data-objs-' + dim) || '') : '';
-  };
   const refreshFilters = (opts) => {
     if (server && typeof history !== 'undefined') {
       const filters = catalogFilters({ ...f, ...listUiState });
@@ -2428,10 +2411,10 @@ function bindList(el, ctx, f, tagIndex, server) {
     }
     renderList(el, ctx, opts);
   };
-  const read = (opts, over) => {
+  const read = (opts) => {
     const g = (s) => { const n = el.querySelector('[data-objs-' + s + ']'); return n ? String(n.value || '') : ''; };
-    listUiState.kind = over && over.kind !== undefined ? over.kind : activeVal('kind');
-    listUiState.service = over && over.service !== undefined ? over.service : activeVal('service');
+    listUiState.kind = g('kind');
+    listUiState.service = g('service');
     listUiState.categories = f.categories;
     listUiState.scope = g('scope'); listUiState.tag = g('tag'); listUiState.q = g('q');
     setSharedScope(listUiState.scope); // #161：与系统树 tab 行作用域同源联动
@@ -2441,21 +2424,10 @@ function bindList(el, ctx, f, tagIndex, server) {
   const apply = el.querySelector('[data-objs-filter]');
   if (apply) apply.addEventListener('click', () => { clearTimeout(objlistQTimer); read(); });
   // #156 一层 scope 下拉 + 标签下拉：切换即左右联动刷新（不等「应用过滤」）。
-  ['scope', 'tag'].forEach((dim) => {
+  ['scope', 'tag', 'kind', 'service'].forEach((dim) => {
     const n = el.querySelector('[data-objs-' + dim + ']');
     if (n) n.addEventListener('change', () => { clearTimeout(objlistQTimer); read(); });
   });
-  // #156 二层 service tab：点击切换服务归属过滤（同状态叠加，不重置其它维度）。
-  el.querySelectorAll('[data-objs-service]').forEach((b) => b.addEventListener('click', () => {
-    clearTimeout(objlistQTimer);
-    read(undefined, { service: String(b.getAttribute('data-objs-service') || '') });
-  }));
-  // #156 左栏 kind：点击过滤 / 再点取消（计数徽标来自当前其它维度的命中数）。
-  el.querySelectorAll('[data-objs-kind]').forEach((b) => b.addEventListener('click', () => {
-    clearTimeout(objlistQTimer);
-    const k = String(b.getAttribute('data-objs-kind') || '');
-    read(undefined, { kind: f.kind === k ? '' : k });
-  }));
   // #156 右侧搜索：即时过滤（与 filterRunsOf 同族纯函数），防抖后重绘并归还光标。
   const q = el.querySelector('[data-objs-q]');
   if (q) q.addEventListener('input', () => {
@@ -2656,9 +2628,13 @@ async function renderEditor(el, ctx, ref) {
   const related = managedObjectStatusHtml(doc.runtime) + relatedDraftsPanel(ref, ctx) +
     '<div data-obj-trace></div>' + '<div data-obj-chain></div>' + tunableCard;
   const from = listStateOf().from || '';
-  const back = /^(?:obj|objlist)(?:\/[^/?#]+)?(?:\?|$)/.test(from) ? from : 'objlist';
-  el.innerHTML = objEditScreenHtml(ref, content, edit, session, related, briefPanelHtml(ref, content),
-    objDeleteBtnHtml(ref, ctx), back); // #185：删除入口在真实路由屏（rv 乐观锁 + 写面闸）
+  const validFrom = /^(?:(?:obj|objlist)(?:\/[^/?#]+)?|chat-design|workflow-design|system\/(?:models|agents))(?:\?|$)/.test(from);
+  const back = validFrom ? from : 'objlist';
+  const viewing = !ctx.objectEditing;
+  el.innerHTML = viewing
+    ? objEditScreenHtml(ref, content, edit, session, related, briefPanelHtml(ref, content), '', back, true)
+    : objEditScreenHtml(ref, content, edit, session, related, briefPanelHtml(ref, content),
+      objDeleteBtnHtml(ref, ctx), listRoute(objRoute(ref.kind, ref.scope, ref.name), { from: back }));
   const designBtn = el.querySelector('[data-run-config]');
   designBtn?.addEventListener('click', () => void openRunConfigPreview(ctx, designBtn));
   const delBtn = el.querySelector('[data-obj-delete]');
@@ -2675,7 +2651,7 @@ async function renderEditor(el, ctx, ref) {
     void bindSchemeCoverage(ctx, el); // #277 覆盖盘点回填（独立页迁入侧栏）
   }
   if (ref.kind === 'Agent') void bindAgentOverview(el, ctx, ref, content);
-  if (edit.editable) bindEditorSession(el, ctx, ref, st);
+  if (edit.editable && !viewing) bindEditorSession(el, ctx, ref, st);
 }
 
 /** #304：Scheme 编辑器侧栏「可调字段元信息」注水（GET /v1/scheme/tunable——独立页退役后
@@ -2738,6 +2714,13 @@ function bindEditorSession(el, ctx, ref, st) {
   const f = chatFaces('create', 'send', 'transcript', 'state');
   let sending = false;
   const current = () => el.isConnected && !ctx.signal?.aborted;
+  const sessionLink = el.querySelector('[data-objs-session]');
+  const showSession = () => {
+    if (!sessionLink || !st.sessionId) return;
+    sessionLink.href = '#/session/' + encodeURIComponent(st.sessionId);
+    sessionLink.hidden = false;
+  };
+  showSession();
   const msg = (t) => { const n = el.querySelector('[data-objs-msg]'); if (n) n.textContent = String(t || ''); };
   if (!f || typeof f.send !== 'function') {
     msg(tr('会话通路未注入——可在原文视图手编后走 Apply。'));
@@ -2770,6 +2753,7 @@ function bindEditorSession(el, ctx, ref, st) {
         const r = await f.create();
         if (!r || r.status !== 200 || !r.data || !r.data.sessionId) throw new Error(tr('新会话失败'));
         st.sessionId = String(r.data.sessionId);
+        showSession();
       }
       const first = !st.rows.length;
       const text = first ? buildEditPrompt(ref, st.cur, intent) : intent;
@@ -2883,6 +2867,10 @@ export function render(el, ctx) {
     return;
   }
   return renderEditor(el, ctx, ref);
+}
+
+export function renderEdit(el, ctx) {
+  return render(el, { ...ctx, objectEditing: true });
 }
 
 /** 添加 Provider 表单（2026-11-27 用户指令；R-UX-10 二次收紧：表单=手填降级通路——点击弹窗，不占页面）——
