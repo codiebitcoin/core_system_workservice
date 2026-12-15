@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { consoleDom, modalShown } from './helpers/console-dom.mjs';
 import { setLocale } from '../src/core/i18n.js';
 
 setLocale('zh');
@@ -37,105 +38,44 @@ test('#478 draftLastSaveNoteOf 摘要经 stripHtml——弹窗/回执不再字�
   assert.match(note, /^摘要：/, '前缀词形保留');
 });
 
-test('#478 批注 textarea 规格化：全宽 + min-height≥3行 + 挂载后自动聚焦', async () => {
-  const { remarkBlockHtml } = await import('../src/screens/approval-remark.js');
-  const html = remarkBlockHtml('approve', 'ctx');
-  assert.match(html, /width:100%/, 'textarea 全宽');
-  assert.match(html, /min-height:5\.5em/, 'min-height ≥3 行（5.5em≈3 行行高）');
-  const rm = src('src/screens/approval-remark.js');
-  assert.match(rm, /appendChild\(modal\)[\s\S]{0,200}ta\.focus\(\)/, '自动聚焦在挂载后（先聚焦=落空，首次输入不进框）');
-});
+test('#478 审批弹窗聚焦批注、禁止叠开、允许遮罩取消与 Esc 退出', async (t) => {
+  const { window, app } = consoleDom(t);
+  const { remarkConfirmModal } = await import('../src/screens/approval-remark.js');
+  const { confirmModal, htmlModal, modalActive } = await import('../src/screens/modal.js');
 
-test('#478 模态互斥：三入口 modalBlocked 守卫在册', () => {
-  const modal = src('src/screens/modal.js');
-  assert.match(modal, /export function modalBlocked/, '守卫导出在册');
-  const rm = src('src/screens/approval-remark.js');
-  assert.match(modal, /if \(modalBlocked\(\)\) \{ resolve\(false\); return; \}/, 'confirmModal 互斥');
-  assert.match(modal, /if \(modalBlocked\(\)\) \{ resolve\(\); return; \}/, 'htmlModal 互斥');
-  assert.match(rm, /if \(modalBlocked\(\)\)/, 'remarkConfirmModal 互斥');
-});
+  const remark = remarkConfirmModal({ title: '审批', decision: 'reject' });
+  const dialog = app.querySelector('.modal');
+  await modalShown(dialog);
+  const textarea = dialog.querySelector('[data-ap-remark]');
+  assert.equal(textarea.getAttribute('rows'), '3');
+  assert.equal(window.document.activeElement, textarea);
+  assert.equal(dialog.getAttribute('aria-modal'), 'true');
+  assert.equal(modalActive(), true);
+  assert.equal(await confirmModal({ title: '重复确认' }), false);
+  await htmlModal({ title: '重复详情' });
+  assert.equal(app.querySelectorAll('.modal').length, 1);
 
-test('#478 remarkConfirmModal：挂 modalHost（.cc-app 样式树）+ ESC 关闭', () => {
-  const rm = src('src/screens/approval-remark.js');
-  assert.match(rm, /modalHost\(\)\.appendChild\(modal\)/, '挂 .cc-app 样式树（挂 body=裸奔无遮罩）');
-  assert.ok(!/document\.body\.appendChild\(modal\)/.test(rm), '零 body 直挂');
-  assert.match(rm, /key === 'Escape'/, 'ESC 关闭在册');
-});
+  dialog.querySelector('[data-cc-modal-ok]').click();
+  assert.match(dialog.querySelector('[data-ap-remark-hint]').textContent, /批注必填/);
+  assert.equal(modalActive(), true);
+  textarea.value = '缺少回归验证';
+  dialog.querySelector('[data-cc-modal-ok]').click();
+  assert.deepEqual(await remark, { ok: true, note: '缺少回归验证' });
 
-/* #478 弹窗运行时断言用 FakeEl 扁平 DOM（doc-chat.test.mjs 同族——不引 jsdom 依赖）。 */
-class FakeEl {
-  constructor(tag) {
-    this.tagName = String(tag || 'div').toUpperCase();
-    this.children = []; this.parentElement = null; this.className = '';
-    this.attrs = {}; this.listeners = {}; this.hidden = false; this._html = ''; this._lookup = [];
-  }
-  setAttribute(k, v) { this.attrs[k] = v; }
-  set innerHTML(v) {
-    this._html = String(v == null ? '' : v); this._lookup = [];
-    for (const m of this._html.matchAll(/<([a-zA-Z]+)([^>]*)>/g)) {
-      const el = new FakeEl(m[1]);
-      const attr = m[2] || '';
-      const cls = /class\s*=\s*"([^"]*)"/.exec(attr);
-      if (cls) el.className = cls[1];
-      for (const a of attr.matchAll(/(data-[\w-]+)(?:=\s*"([^"]*)")?/g)) el.attrs[a[1]] = a[2] ?? '';
-      this._lookup.push(el);
-    }
-  }
-  get innerHTML() { return this._html; }
-  querySelector(sel) {
-    if (sel.startsWith('.')) return this._lookup.find((el) => el.className.split(/\s+/).includes(sel.slice(1))) || null;
-    const m = /^\[(data-[\w-]+)\]$/.exec(sel);
-    return m ? (this._lookup.find((el) => Object.hasOwn(el.attrs, m[1])) || null) : null;
-  }
-  addEventListener(t, fn) { (this.listeners[t] ||= []).push(fn); }
-  dispatch(t, ev) { (this.listeners[t] || []).forEach((fn) => fn(ev || {})); }
-  appendChild(c) { c.parentElement = this; this.children.push(c); return c; }
-  remove() {
-    if (this.parentElement) {
-      const i = this.parentElement.children.indexOf(this);
-      if (i >= 0) this.parentElement.children.splice(i, 1);
-      this.parentElement = null;
-    }
-    this.children = [];
-  }
-  focus() {}
-}
+  const confirm = confirmModal({ title: '确认操作' });
+  const overlay = app.querySelector('.modal');
+  await modalShown(overlay);
+  overlay.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true }));
+  overlay.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  assert.equal(await confirm, false);
+  assert.equal(modalActive(), false);
 
-test('#478 弹窗运行时：遮罩+居中容器+点外关闭+互斥可观测（FakeEl）', async () => {
-  const prevDoc = globalThis.document;
-  const prevWin = globalThis.window;
-  const app = new FakeEl('div'); app.className = 'cc-app';
-  globalThis.document = {
-    createElement: (tag) => new FakeEl(tag),
-    querySelector: (sel) => sel === '.cc-app' ? app
-      : sel === '[data-cc-modal]:not([hidden])' ? (app.children.find((c) => c.attrs['data-cc-modal'] && !c.hidden) || null)
-      : null,
-    addEventListener: () => {}, removeEventListener: () => {},
-    body: new FakeEl('body'),
-  };
-  globalThis.window = {};
-  try {
-    const { confirmModal, modalActive } = await import('../src/screens/modal.js');
-    const hiddenReference = new FakeEl('div');
-    hiddenReference.setAttribute('data-cc-modal', '1');
-    hiddenReference.hidden = true;
-    app.appendChild(hiddenReference);
-    assert.equal(modalActive(), false, '隐藏引用弹窗不占位');
-    const p1 = confirmModal({ title: '一', body: 'x' });
-    await Promise.resolve();
-    const modal = app.children.find((c) => c.attrs['data-cc-modal'] && !c.hidden);
-    assert.ok(modal, '第一个弹窗挂进 .cc-app');
-    assert.ok(modal.querySelector('[data-cc-modal-mask]'), '遮罩在册');
-    assert.ok(modalActive(), '互斥位=占用');
-    assert.equal(await confirmModal({ title: '二', body: 'y' }), false, '第二个弹窗被拒（取消语义）');
-    assert.equal(app.children.filter((c) => c.attrs['data-cc-modal'] && !c.hidden).length, 1, '弹窗仍只有一个');
-    modal.querySelector('[data-cc-modal-mask]').dispatch('click');
-    assert.equal(await p1, false, '点遮罩=取消');
-    assert.equal(app.children.filter((c) => c.attrs['data-cc-modal'] && !c.hidden).length, 0, '关闭后清场（互斥位释放）');
-  } finally {
-    globalThis.document = prevDoc;
-    globalThis.window = prevWin;
-  }
+  const detail = htmlModal({ title: '详情' });
+  const content = app.querySelector('.modal');
+  await modalShown(content);
+  content.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await detail;
+  assert.equal(modalActive(), false);
 });
 
 test('#478 人话：批注/按组弹窗「已处理的自动跳过」——零「已决成员」黑话', () => {

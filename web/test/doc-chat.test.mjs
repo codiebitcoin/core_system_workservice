@@ -1,3 +1,4 @@
+import { consoleDom, modalShown } from './helpers/console-dom.mjs'
 // doc-chat.test.mjs —— 原地对话修改面板纯函数（2026-11-28 用户裁决：对象工作台「对话修改」
 // 不跳转——直接嵌入相应流程进行修改；提取 yaml 块→diff→人审 Apply）。
 import { test } from 'node:test'
@@ -37,103 +38,35 @@ test('transcriptRows/rowsHtmlOf：user 气泡右、assistant 文本+思考折叠
 })
 
 /* #8 降级分支弹窗：holder 必须是独立 park div，不能挂 document.body（样式裸奔+关后残留）。 */
-class FakeEl {
-  constructor(tag) {
-    this.tagName = String(tag || 'div').toUpperCase()
-    this.children = []
-    this.parentElement = null
-    this.className = ''
-    this.attrs = {}
-    this.listeners = {}
-    this.hidden = false
-    this._html = ''
-    this._lookup = []
-  }
-  setAttribute(k, v) { this.attrs[k] = v }
-  // modal.js 只按 class / data-* 查直接子元素——扁平索引足够，不引入 jsdom 依赖
-  set innerHTML(v) {
-    this._html = String(v == null ? '' : v)
-    this._lookup = []
-    for (const m of this._html.matchAll(/<([a-zA-Z]+)([^>]*)>/g)) {
-      const el = new FakeEl(m[1])
-      const attr = m[2] || ''
-      const cls = /class\s*=\s*"([^"]*)"/.exec(attr)
-      if (cls) el.className = cls[1]
-      for (const a of attr.matchAll(/(data-[\w-]+)(?:=\s*"([^"]*)")?/g)) el.attrs[a[1]] = a[2] ?? ''
-      this._lookup.push(el)
-    }
-  }
-  get innerHTML() { return this._html }
-  querySelector(sel) {
-    if (sel.startsWith('.')) return this._lookup.find((el) => el.className.split(/\s+/).includes(sel.slice(1))) || null
-    const m = /^\[(data-[\w-]+)\]$/.exec(sel)
-    return m ? (this._lookup.find((el) => Object.hasOwn(el.attrs, m[1])) || null) : null
-  }
-  addEventListener(t, fn) { (this.listeners[t] ||= []).push(fn) }
-  dispatch(t, ev) { (this.listeners[t] || []).forEach((fn) => fn(ev || {})) }
-  appendChild(c) {
-    if (c.parentElement) {
-      const i = c.parentElement.children.indexOf(c)
-      if (i >= 0) c.parentElement.children.splice(i, 1)
-    }
-    c.parentElement = this
-    this.children.push(c)
-    return c
-  }
-  remove() {
-    if (this.parentElement) {
-      const i = this.parentElement.children.indexOf(this)
-      if (i >= 0) this.parentElement.children.splice(i, 1)
-      this.parentElement = null
-    }
-    this.children.forEach((c) => { c.parentElement = null })
-    this.children = []
-  }
-  focus() {}
-}
-
-test('#8 弹窗分支：弹窗挂 .cc-app，关闭后 node 归位独立 park（body 零残留）+ 轮询停', async () => {
+test('#8 弹窗分支：弹窗挂 .cc-app，关闭后 node 归位独立 park（body 零残留）+ 轮询停', async (t) => {
   const { openDocChat } = await import('../src/screens/doc-chat.js')
-  const prevDoc = globalThis.document
-  const prevWin = globalThis.window
-  const body = new FakeEl('body')
-  const app = new FakeEl('div')
-  app.className = 'cc-app'
-  globalThis.document = {
-    createElement: (tag) => new FakeEl(tag),
-    querySelector: (sel) => sel === '.cc-app' ? app : null,
-    addEventListener: () => {}, removeEventListener: () => {},
-    body,
-  }
+  const { window, app } = consoleDom(t)
+  const { body } = window.document
   let polls = 0
   // #279 后：宿主面缺席回落 core 内置面（通路恒可用）——「通路未注入」降级分支只剩双面
   // 全缺席的不可达兜底。本测改测常态弹窗分支（同一 #8 生命周期契约：park 非 body、关后拆走）。
-  globalThis.window = { __CC: { chatFaces: {
+  window.__CC = { chatFaces: {
     create: async () => ({ status: 200, data: { sessionId: 's-modal' } }),
     send: async () => ({ status: 200 }),
     transcript: async () => { polls++; return { status: 200, data: { events: [] } } },
     state: async () => ({ status: 200, data: { running: false } }),
-  } } }
-  try {
-    openDocChat({ title: '对话修改' })
-    assert.equal(body.children.length, 0, 'node 不得挂 document.body')
-    assert.equal(app.children.length, 1, '弹窗走 .cc-app 样式树')
-    const modal = app.children[0]
-    const modalBody = modal.querySelector('.chat-modal-body')
-    const node = modalBody && modalBody.children[0]
-    assert.ok(node && node.className === 'doc-chat', '面板在弹窗体内')
+  } }
+  openDocChat({ title: '对话修改' })
+  assert.equal(body.querySelector(':scope > .doc-chat'), null, 'node 不得挂 document.body')
+  assert.equal(app.children.length, 1, '弹窗走 .cc-app 样式树')
+  const modal = app.children[0]
+  const modalBody = modal.querySelector('.chat-modal-body')
+  const node = modalBody && modalBody.children[0]
+  assert.ok(node && node.className === 'doc-chat', '面板在弹窗体内')
 
-    modal.querySelector('[data-cc-modal-x]').dispatch('click')
-    await new Promise((r) => setTimeout(r, 0))
-    assert.equal(app.children.length, 0, '关闭后弹窗拆走')
-    assert.ok(node.parentElement, 'node 归位到 holder')
-    assert.notEqual(node.parentElement, body, 'holder 不是 body')
-    assert.notEqual(node.parentElement, app, 'holder 不是 .cc-app')
-    assert.equal(node.parentElement.parentElement, null, 'holder 自身不入 DOM 树')
-  } finally {
-    globalThis.document = prevDoc
-    globalThis.window = prevWin
-  }
+  await modalShown(modal)
+  modal.querySelector('[data-cc-modal-x]').click()
+  await new Promise((r) => setTimeout(r, 0))
+  assert.equal(app.children.length, 0, '关闭后弹窗拆走')
+  assert.ok(node.parentElement, 'node 归位到 holder')
+  assert.notEqual(node.parentElement, body, 'holder 不是 body')
+  assert.notEqual(node.parentElement, app, 'holder 不是 .cc-app')
+  assert.equal(node.parentElement.parentElement, null, 'holder 自身不入 DOM 树')
 })
 
 /* #279 会话级可观测：结构性失败回执（notice/error / turn/error）显式上屏——不再静默转圈。 */
@@ -162,21 +95,10 @@ test('#279 turn/error 同族映射 + 空原因诚实兜底', () => {
 
 /* #279 send→turn 执行链回归（core 兜底通路）：宿主面缺席时 openDocChat 走 core 内置
  * /v1/chat/*（sessionchat 同步调 LLM）——send 200 后消息必须被消费出助手回复，失败有回执。 */
-test('#279 core 兜底通路 E2E：create→send→transcript 出助手回复；LLM 失败=显式失败行', async () => {
+test('#279 core 兜底通路 E2E：create→send→transcript 出助手回复；LLM 失败=显式失败行', async (t) => {
   const { openDocChat } = await import('../src/screens/doc-chat.js')
-  const prevDoc = globalThis.document
-  const prevWin = globalThis.window
+  const { app } = consoleDom(t)
   const prevFetch = globalThis.fetch
-  const body = new FakeEl('body')
-  const app = new FakeEl('div')
-  app.className = 'cc-app'
-  globalThis.document = {
-    createElement: (tag) => new FakeEl(tag),
-    querySelector: (sel) => sel === '.cc-app' ? app : null,
-    addEventListener: () => {}, removeEventListener: () => {},
-    body,
-  }
-  delete globalThis.window // 宿主面缺席 → 必须回落 core 面（病根回归位：旧直读恒 null=永不回复）
   let posted = null
   let llmFail = false
   const events = []
@@ -206,8 +128,9 @@ test('#279 core 兜底通路 E2E：create→send→transcript 出助手回复；
   try {
     const ctrl = openDocChat({ title: '对话修改', ref: { kind: 'DesignDoc', scope: 'r', name: 'a.md' }, current: '# 旧\n' })
     const node = ctrl.node
+    await modalShown(app.querySelector('.modal'))
     node.querySelector('[data-dc-text]').value = '改标题'
-    node.querySelector('[data-dc-send]').dispatch('click')
+    node.querySelector('[data-dc-send]').click()
     await flushAll()
     assert.match(posted, /DesignDoc\/r\/a\.md[\s\S]*修改意图：改标题/, '首条消息已 POST（自带全文+意图）到 core /v1/chat 面——不再「通路未注入」')
     const box = node.querySelector('[data-dc-transcript]')
@@ -218,13 +141,12 @@ test('#279 core 兜底通路 E2E：create→send→transcript 出助手回复；
 
     llmFail = true
     node.querySelector('[data-dc-text]').value = '再改'
-    node.querySelector('[data-dc-send]').dispatch('click')
+    node.querySelector('[data-dc-send]').click()
     await flushAll()
     const box2 = node.querySelector('[data-dc-transcript]')
     assert.match(box2 ? box2.innerHTML : '', /dc-error[\s\S]*?模型账号未配置/, 'LLM 失败=结构性失败回执显式上屏')
   } finally {
-    globalThis.document = prevDoc
-    globalThis.window = prevWin
+    app.querySelector('[data-cc-modal-x]')?.click()
     globalThis.fetch = prevFetch
   }
 })

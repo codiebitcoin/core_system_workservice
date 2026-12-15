@@ -3,6 +3,7 @@ import { esc, trunc, relAge } from '../core/format.js';
 import { runDisplayTitle, runManualBadge } from './run-title.js';
 import { chip, chipGo, kv, emptyBox, screenHead, involvedRoute } from '../render/chips.js';
 import { confirmModal, toast, htmlModal } from './modal.js';
+import { createDialog, showDialog } from '../library/dialog.js';
 import { t as tr } from '../core/i18n.js';
 import { humanWord } from '../core/human-words.js';
 import { loadYaml, dumpYaml } from '../render/md.js';
@@ -341,6 +342,7 @@ function detailScreen(el, ctx, name) {
       const rv = Number(wf.primaryRv != null ? wf.primaryRv : (wf.resourceVersion || 0)) || 0;
       let typed = '';
       const confirmP = confirmModal({
+        initialFocus: '[data-wf-del-input]',
         title: tr('删除 workflow'),
         confirmText: tr('删除'),
         danger: true,
@@ -770,40 +772,30 @@ function wfCreateTemplate(name) {
     '  # 相位与迁移留空=未声明（先建对象，再用「编辑定义」补全）\n  phases: []\n  transitions: []\n';
 }
 
-function openWfCreateModal(ctx, onDone) {
-  const modal = document.createElement('div');
-  modal.className = 'chat-modal';
-  modal.setAttribute('data-cc-modal', '1');
-  modal.innerHTML = '<div class="chat-modal-mask" data-wfc-mask></div>' +
-    '<div class="chat-modal-panel" style="width:760px;max-width:calc(100vw - 48px)">' +
-    '<div class="chat-modal-head"><div class="chat-modal-title">' + esc(tr('新建 workflow')) + '</div></div>' +
-    '<div class="chat-modal-body" style="max-height:70vh;overflow:auto;display:flex;flex-direction:column;gap:8px">' +
-    '<div class="small faint">' + esc(tr('对象名（字母/数字/-/_；创建后不可改名）')) + '</div>' +
-    '<input class="inp" data-wfc-name placeholder="my-workflow" />' +
-    // #458 语法糖：按创建人 role 预填候选（纯 UI——机制层无创建人概念，落库走标准 apply
-    // 超面被人审拦；预填只收敛敲错面，不放大任何授权）。
-    '<div class="small faint" data-wfc-roles></div>' +
-    '<div class="small faint">' + esc(tr('YAML 定义（Apply 前可改；enabled=false=先停用）')) + '</div>' +
-    '<textarea data-wfc-yaml style="width:100%;min-height:260px;font-family:ui-monospace,monospace;font-size:12px;line-height:1.5"></textarea>' +
-    '<div class="small" data-wfc-err style="color:var(--danger)"></div>' +
-    '</div>' +
-    '<div style="display:flex;justify-content:flex-end;gap:8px;padding:12px 16px 16px">' +
-    '<button type="button" class="btn btn-secondary sm" data-wfc="cancel">' + esc(tr('取消')) + '</button>' +
-    '<button type="button" class="btn btn-primary sm" data-wfc="ok">' + esc(tr('创建（Apply）')) + '</button>' +
-    '</div></div>';
-  const host = (typeof document !== 'undefined' && document.querySelector('.cc-app')) || document.body;
-  host.appendChild(modal);
+async function openWfCreateModal(ctx, onDone) {
+  const modal = createDialog({
+    title: tr('新建 workflow'),
+    wide: true,
+    body: '<div class="form-field"><label class="form-label" for="wfc-name">' + esc(tr('对象名（字母/数字/-/_；创建后不可改名）')) + '</label>' +
+      '<input id="wfc-name" class="form-control" data-wfc-name placeholder="my-workflow" />' +
+      '<div class="small faint" data-wfc-roles></div></div>' +
+      '<div class="form-field"><label class="form-label" for="wfc-yaml">' + esc(tr('YAML 定义（Apply 前可改；enabled=false=先停用）')) + '</label>' +
+      '<textarea id="wfc-yaml" class="form-control mono" data-wfc-yaml rows="12"></textarea>' +
+      '<div class="small" role="status" data-wfc-err></div></div>',
+    footer: '<button type="button" class="btn btn-secondary" data-wfc="cancel">' + esc(tr('取消')) + '</button>' +
+      '<button type="button" class="btn btn-primary" data-wfc="ok">' + esc(tr('创建（Apply）')) + '</button>',
+  });
   const nameInp = modal.querySelector('[data-wfc-name]');
   const yamlTa = modal.querySelector('[data-wfc-yaml]');
   const errEl = modal.querySelector('[data-wfc-err]');
   const rolesEl = modal.querySelector('[data-wfc-roles]');
-  const close = () => modal.remove();
   yamlTa.value = wfCreateTemplate('');
   nameInp.addEventListener('input', () => {
     const n = String(nameInp.value || '').trim();
     if (n) yamlTa.value = wfCreateTemplate(n);
   });
-  modal.querySelector('[data-wfc-mask]').addEventListener('click', close);
+  const close = await showDialog(modal, { initialFocus: '[data-wfc-name]' });
+  if (!close) return;
   modal.querySelector('[data-wfc="cancel"]').addEventListener('click', close);
   // #458 语法糖半边：登录态 me 的 roles → 候选提示行（只读展示不注入 YAML——候选作用=
   // 提醒创建人自己的授权边界；声明照写，超面 apply 人审拦）。me 缺席/未登录=行隐藏。

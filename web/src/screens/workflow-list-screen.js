@@ -75,7 +75,7 @@ export function listScreen(el, ctx) {
       (state.err ? '<div class="small faint" style="margin-bottom:6px">' + esc(tr('运行记录暂不可读（')) + esc(state.err) + esc(tr('）——下表仅概览行。')) + '</div>' : '') +
       (shown.length
         ? '<p class="wf-scroll-hint small faint">' + esc(tr('左右滑动查看完整运行记录')) + '</p>' +
-          '<div class="wf-table-scroll" role="region" tabindex="0" aria-label="' + esc(tr('运行记录')) + '">' +
+          '<div class="table-responsive wf-table-scroll" role="region" tabindex="0" aria-label="' + esc(tr('运行记录')) + '">' +
           '<table class="tbl"><thead><tr><th>#</th><th>' + esc(tr('工作流')) + '</th><th>' +
             esc(tr('状态')) + '</th><th>' + esc(tr('耗时')) + '</th><th>' + esc(tr('相位')) +
             '</th><th>' + esc(tr('开始')) + '</th><th>' + esc(tr('涉及')) + '</th></tr></thead><tbody>' +
@@ -209,8 +209,8 @@ export function listScreen(el, ctx) {
       '<span class="h-right">' + (c.hist.length ? chip(c.hist.length + tr(' 个历史名'), 'warn') : chip(tr('无待清理'), 'ok')) + '</span></div>' +
       '<div class="card-b">' +
       '<div class="small faint" style="margin-bottom:8px">' + esc(tr('历史名=仅存在于运行记录、无在册定义的名字。清理=真删该名下运行时历史投影（run/service 拉起/派单记录），二次确认，不可恢复。')) + '</div>' +
-      '<table class="tbl"><thead><tr><th>' + esc(tr('名称')) + '</th><th>' + esc(tr('关联 run 数')) + '</th><th>' + esc(tr('最近出现')) + '</th><th></th></tr></thead><tbody>' +
-      histRows + '</tbody></table>' +
+      '<div class="table-responsive"><table class="tbl"><thead><tr><th>' + esc(tr('名称')) + '</th><th>' + esc(tr('关联 run 数')) + '</th><th>' + esc(tr('最近出现')) + '</th><th></th></tr></thead><tbody>' +
+      histRows + '</tbody></table></div>' +
       (c.hist.length ? '<div style="margin-top:8px"><button type="button" class="btn btn-ghost btn-danger sm" data-wf-cleanup-batch>' + esc(tr('批量清理全部历史名（') + c.hist.length + tr(' 个）')) + '</button></div>' : '') +
       capHtml + ledgerHtml +
       '</div></div>';
@@ -370,6 +370,7 @@ export function deleteRunFlow(runNo, ctx) {
     /* #303 P1-1 二次收口：除确认弹层外，须逐字输入 run 号才放行（红色破坏性动作不再一键直达）。 */
     let typed = '';
     const confirmP = confirmModal({
+      initialFocus: '[data-run-del-input]',
       title: tr('删除运行记录（不可恢复）'),
       body: esc(tr('将真删运行记录 ')) + '<b class="mono">#' + esc(runNo) + '</b>' +
         esc(tr('（运行时投影 + 该 run 的 service 拉起行）。事件账本不动；在途 run 不能删。')) +

@@ -38,7 +38,8 @@ test('#116 左栏整栏收起：toggle + localStorage 记忆 + 窄条 CSS + hove
   assert.match(main, /localStorage\.setItem\('cc\.sideCollapsed'/);
   assert.match(main, /data-side-collapse/);
   assert.match(main, /classList\.toggle\('side-collapsed', sideCollapsed\)/);
-  assert.match(main, /class="nav-item ' \+ cls \+ '" title="/); // 收起态 hover 浮出词形（T-UI-01 重组后 navItemHtml 统一出条目行）
+  assert.match(main, /<a class="nav-item [^\n]+href="#\/[^\n]+title="/); // 收起态保留可聚焦的原生导航链接
+  assert.match(main, /setAttribute\('aria-current', 'page'\)/);
   const css = read('web/styles/base.css');
   assert.match(css, /--side-w-collapsed:/);
   assert.match(css, /\.side-collapsed \.sidebar \{ width: var\(--side-w-collapsed\)/);

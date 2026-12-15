@@ -3,6 +3,7 @@
  * 单向依赖：本模块 → workflow-spec.js（defaultLoopSpec/buildWorkflowYaml/wfGraphHtml/UNIT_CHIP/
  * NODE_UNITS）；workflow-config.js 仅 re-export 本模块，绝不反向 import（禁止循环）。 */
 
+import { createDialog, showDialog } from '../library/dialog.js';
 import { esc } from '../core/format.js';
 import { chip, chipGo, docRoute } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
@@ -485,49 +486,49 @@ export function bindWorkflowStudio(el, ctx, wf, usedName, onSaved) {
     if (graph) graph.innerHTML = wfGraphHtml(cfg.phases, cfg.transitions);
     bindRowClicks();
   };
-  const closeModal = () => { el.querySelectorAll('.chat-modal[data-nm-modal]').forEach((m) => m.remove()); };
-  const openNodeModal = (nameOrIdx) => {
+  const openNodeModal = async (nameOrIdx) => {
     readFormIntoCfg();
     const idx = typeof nameOrIdx === 'number'
       ? nameOrIdx
       : cfg.phases.findIndex((n) => n.name === nameOrIdx);
     if (idx < 0 || !cfg.phases[idx]) return;
-    closeModal();
-    const modal = document.createElement('div');
-    modal.className = 'chat-modal';
-    modal.setAttribute('data-nm-modal', '1');
-    const paint = (node) => {
-      modal.innerHTML = '<div class="chat-modal-mask"></div><div class="chat-modal-panel">' +
-        '<div class="chat-modal-head"><div class="chat-modal-title"><span class="chip ' + (UNIT_CHIP[node.unit] || 'mute') + ' tiny">' +
-        esc(node.unit === 'gate' ? tr('控制节点') : (node.unit || 'connectops')) + '</span> <b class="mono">' + esc(node.name || '') + '</b> · ' + esc(tr('节点细节配置')) + '</div>' +
-        '<div class="chat-modal-acts"><button type="button" class="btn tiny mute" data-nm-cancel>' + esc(tr('取消')) + '</button></div></div>' +
-        '<div class="chat-modal-body"><div data-nm-fields>' + nodeFieldsHtml(node, cfg.provider) + '</div>' +
-        '<div style="margin-top:14px;display:flex;gap:8px;align-items:center">' +
-        '<button type="button" class="btn acc sm" data-nm-save>' + esc(tr('保存节点')) + '</button>' +
+    const modal = createDialog({
+      wide: true,
+      headerActions: '<button type="button" class="btn btn-secondary sm" data-nm-cancel>' + esc(tr('取消')) + '</button>',
+      footer: '<span class="small faint">' + esc(tr('改动随「保存并 Apply 工作流配置」以 Workflow 文档对象落账')) + '</span>' +
         '<button type="button" class="btn btn-ghost btn-danger sm" data-nm-del>' + esc(tr('删除节点')) + '</button>' +
-        '<span class="small faint">' + esc(tr('改动随「保存并 Apply 工作流配置」以 Workflow 文档对象落账')) + '</span></div></div></div>';
-      modal.querySelector('[data-nm-cancel]').addEventListener('click', closeModal);
-      modal.querySelector('.chat-modal-mask').addEventListener('click', closeModal);
+        '<button type="button" class="btn btn-primary sm" data-nm-save>' + esc(tr('保存节点')) + '</button>',
+    });
+    modal.setAttribute('data-nm-modal', '1');
+    const title = modal.querySelector('.modal-title');
+    const body = modal.querySelector('.modal-body');
+    const paint = (node) => {
+      title.innerHTML = '<span class="chip ' + (UNIT_CHIP[node.unit] || 'mute') + ' tiny">' +
+        esc(node.unit === 'gate' ? tr('控制节点') : (node.unit || 'connectops')) + '</span> <b class="mono">' +
+        esc(node.name || '') + '</b> · ' + esc(tr('节点细节配置'));
+      body.innerHTML = '<div data-nm-fields>' + nodeFieldsHtml(node, cfg.provider) + '</div>';
       modal.querySelector('[data-nm="unit"]').addEventListener('change', () => {
         const draft = readNodeFields(modal, cfg.phases[idx]);
         cfg.phases[idx] = draft;
         paint(cfg.phases[idx]);
       });
-      modal.querySelector('[data-nm-save]').addEventListener('click', () => {
-        cfg.phases[idx] = readNodeFields(modal, cfg.phases[idx]);
-        closeModal();
-        repaintNodeSurfaces();
-        syncYamlBox();
-      });
-      modal.querySelector('[data-nm-del]').addEventListener('click', () => {
-        cfg.phases.splice(idx, 1);
-        closeModal();
-        repaintNodeSurfaces();
-        syncYamlBox();
-      });
     };
     paint(cfg.phases[idx]);
-    el.appendChild(modal);
+    const close = await showDialog(modal);
+    if (!close) return;
+    modal.querySelector('[data-nm-cancel]').addEventListener('click', close);
+    modal.querySelector('[data-nm-save]').addEventListener('click', () => {
+      cfg.phases[idx] = readNodeFields(modal, cfg.phases[idx]);
+      close();
+      repaintNodeSurfaces();
+      syncYamlBox();
+    });
+    modal.querySelector('[data-nm-del]').addEventListener('click', () => {
+      cfg.phases.splice(idx, 1);
+      close();
+      repaintNodeSurfaces();
+      syncYamlBox();
+    });
   };
   const bindRowClicks = () => {
     el.querySelectorAll('[data-node-edit]').forEach((row) => {

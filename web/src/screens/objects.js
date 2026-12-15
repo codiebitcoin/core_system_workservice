@@ -1390,6 +1390,7 @@ async function deleteCurrentObject(el, ctx, ref) {
   let reason = '';
   const impact = ref.kind === 'Workflow' ? await workflowDeleteImpactNow(ref, ctx) : null;
   const confirmP = confirmModal({
+    initialFocus: '[data-obj-del-input]',
     title: tr('删除对象'),
     confirmText: tr('删除'),
     danger: true,
@@ -2525,6 +2526,7 @@ async function saveSecret(el, ctx) {
 async function deleteSecret(el, ctx, name) {
   let typed = '';
   const confirmP = confirmModal({
+    initialFocus: '[data-sec-confirm]',
     title: tr('删除秘密'), confirmText: tr('删除'), danger: true,
     body: esc(tr('将删除秘密 ')) + '<b>' + esc(name) + '</b>' + esc(tr('。请输入名字确认：')) +
       '<input class="inp mono" data-sec-confirm style="width:100%;margin-top:10px" />',

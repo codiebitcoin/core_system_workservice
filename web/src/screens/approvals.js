@@ -14,6 +14,7 @@ import { invalidatePendingCounts, refreshPendingInbox } from '../core/pending-co
 import { explicitSubjectJson } from '../core/api.js';
 import { renderMarkdown } from '../render/md.js';
 import { confirmModal, toast, htmlModal } from './modal.js';
+import { createDialog, showDialog } from '../library/dialog.js';
 import { chip, chipGo, kv, emptyBox, screenHead, kindBadge, docRoute, involvedRoute, objRoute, sessionTargetOf } from '../render/chips.js';
 import { diffLines, renderDiff, diffStats } from '../render/diff.js';
 import { t as tr } from '../core/i18n.js';
@@ -351,8 +352,9 @@ export async function openDraftFullModal(ctx, d) {
   const name = String((d && d.name) || '');
   const kind = String((d && d.kind) || '');
   const label = kind + '/' + scope + '/' + name;
-  let html = '<div class="small faint">' + esc(tr('草稿正文读取中…')) + '</div>';
-  const modal = htmlModal({ title: tr('草稿全文 · ') + label, html, wide: true });
+  const host = document.createElement('div');
+  host.innerHTML = '<div class="small faint">' + esc(tr('草稿正文读取中…')) + '</div>';
+  const modal = htmlModal({ title: tr('草稿全文 · ') + label, node: host, wide: true });
   let bodyHtml = '';
   try {
     const r = ctx && ctx.api && typeof ctx.api.draft === 'function' ? await ctx.api.draft(kind, name, scope) : null;
@@ -368,9 +370,7 @@ export async function openDraftFullModal(ctx, d) {
   } catch {
     bodyHtml = '<div class="small faint">' + esc(tr('草稿正文读取失败——不作审批依据。')) + '</div>';
   }
-  /* 弹窗已关=不再回写（modal Promise 无 DOM 句柄——重开即可，注入竞态可接受）。 */
-  const host = (typeof document !== 'undefined') ? document.querySelector('[data-cc-modal] .chat-modal-body') : null;
-  if (host) host.innerHTML = bodyHtml;
+  if (host.isConnected) host.innerHTML = bodyHtml;
   return modal;
 }
 
@@ -1302,47 +1302,44 @@ export function draftLastSaveNoteOf(d) {
  * （2026-11-28 弹窗裁决——style.md §3.3）。 */
 /** rejectWithEdit 驳回前编辑具体内容（2026-12-02 用户令「拒绝前端要可以编辑具体内容」）：
  * 摊开被批对象正文为可编辑 textarea——可「存草稿并驳回」（改动落草稿，后续仍能 Apply）或
- * 原样驳回。自建 DeepSeek 风格弹窗（.chat-modal 族，与 confirmModal 同源 token），
- * 返回 'cancel' | 'reject' | 'save'。anchor 词形=Kind/scope/name。 */
+ * 原样驳回。返回所选动作及编辑内容。anchor 词形=Kind/scope/name。 */
 async function rejectWithEdit(ctx, anchor, runNo) {
   const parts = String(anchor || '').split('/');
-  if (parts.length < 3) return 'reject'; // 锚不完整=没有可编辑对象，交回原驳回路径
+  if (parts.length < 3) return { action: 'reject' }; // 锚不完整=没有可编辑对象，交回原驳回路径
   const [kind, scope, name] = parts;
   let content = '';
   try {
     const r = await ctx.api.object(kind, scope, name);
     if (r && r.ok && r.data) content = String(r.data.content || '');
   } catch { /* 读失败=只给原样驳回 */ }
-  return new Promise((resolve) => {
-    const modal = document.createElement('div');
-    modal.className = 'chat-modal';
-    modal.setAttribute('data-cc-modal', '1');
-    modal.innerHTML = '<div class="chat-modal-mask" data-rje-mask></div>' +
-      '<div class="chat-modal-panel" style="width:680px;max-width:calc(100vw - 48px)">' +
-      '<div class="chat-modal-head"><div class="chat-modal-title">' + esc(tr('驳回前编辑内容')) + '</div></div>' +
-      '<div class="chat-modal-body" style="max-height:70vh;overflow:auto">' +
-      '<div class="small faint" style="margin-bottom:6px">' + esc(tr('被批对象：')) +
+  const modal = createDialog({
+    title: tr('驳回前编辑内容'),
+    wide: true,
+    body: '<div class="small faint">' + esc(tr('被批对象：')) +
       '<b class="mono">' + esc(kind + '/' + scope + '/' + name) + '</b>' +
       (runNo ? ' · run <b class="mono">' + esc(String(runNo)) + '</b>' : '') + '</div>' +
       (content
-        ? '<textarea data-rje-text style="width:100%;min-height:300px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.5"></textarea>'
-        : '<div class="small" style="color:var(--warn)">' + esc(tr('对象正文读取失败（或为空）——只能原样驳回。')) + '</div>') +
-      '</div>' +
-      '<div style="display:flex;justify-content:flex-end;gap:8px;padding:12px 16px 16px">' +
-      '<button type="button" class="btn btn-secondary sm" data-rje="cancel">' + esc(tr('取消')) + '</button>' +
-      '<button type="button" class="btn btn-ghost btn-danger sm" data-rje="reject">' + esc(tr('原样驳回')) + '</button>' +
-      (content ? '<button type="button" class="btn btn-ghost btn-danger sm" data-rje="save">' + esc(tr('存草稿并驳回')) + '</button>' : '') +
-      '</div></div>';
-    const host = (typeof document !== 'undefined' && document.querySelector('.cc-app')) || document.body;
-    const done = (v) => { modal.remove(); document.removeEventListener('keydown', onKey, true); resolve(v); };
-    const onKey = (e) => { if (e.key === 'Escape') done('cancel'); };
-    document.addEventListener('keydown', onKey, true);
-    modal.querySelector('[data-rje-mask]').addEventListener('click', () => done('cancel'));
-    modal.querySelectorAll('[data-rje]').forEach((b) => b.addEventListener('click', () => done(b.getAttribute('data-rje'))));
-    const ta = modal.querySelector('[data-rje-text]');
-    if (ta) ta.value = content; // 用 value 注入避免 HTML 转义丢失原文
-    host.appendChild(modal);
+        ? '<textarea class="form-control mono" data-rje-text rows="14" aria-label="' + esc(tr('被批对象')) + '"></textarea>'
+        : '<div class="small" style="color:var(--warn)">' + esc(tr('对象正文读取失败（或为空）——只能原样驳回。')) + '</div>'),
+    footer: '<button type="button" class="btn btn-secondary" data-rje="cancel">' + esc(tr('取消')) + '</button>' +
+      '<button type="button" class="btn btn-ghost btn-danger" data-rje="reject">' + esc(tr('原样驳回')) + '</button>' +
+      (content ? '<button type="button" class="btn btn-ghost btn-danger" data-rje="save">' + esc(tr('存草稿并驳回')) + '</button>' : ''),
   });
+  const textarea = modal.querySelector('[data-rje-text]');
+  if (textarea) textarea.value = content;
+  let action = 'cancel';
+  let finish;
+  const result = new Promise((resolve) => { finish = resolve; });
+  const close = await showDialog(modal, {
+    initialFocus: textarea ? '[data-rje-text]' : '[data-rje="cancel"]',
+    onClose: () => finish({ action, content: textarea?.value || '' }),
+  });
+  if (!close) return { action: 'cancel' };
+  modal.querySelectorAll('[data-rje]').forEach((button) => button.addEventListener('click', () => {
+    action = button.dataset.rje;
+    close();
+  }));
+  return result;
 }
 
 async function pubGateDecision(ctx, btn, grant) {
@@ -1353,14 +1350,13 @@ async function pubGateDecision(ctx, btn, grant) {
   if (!grant) {
     // 用户令（2026-12-02）：拒绝前可编辑具体内容——编辑面里选「原样驳回」= 直接走下面的
     // 发布逻辑；选「存草稿并驳回」= 先落草稿再发布。
-    const pick = await rejectWithEdit(ctx, anchor, Number(btn.getAttribute('data-ap-run') || 0) || 0);
-    if (pick === 'cancel') return;
-    if (pick === 'save') {
-      const ta = document.querySelector('[data-rje-text]');
+    const edit = await rejectWithEdit(ctx, anchor, Number(btn.getAttribute('data-ap-run') || 0) || 0);
+    if (edit.action === 'cancel') return;
+    if (edit.action === 'save') {
       const parts = String(anchor || '').split('/');
       const sr = await ctx.api.saveDraft({
         kind: parts[0], scope: parts[1], name: parts[2],
-        content: ta ? String(ta.value || '') : '',
+        content: edit.content,
         fieldManager: 'console:approve', summary: tr('驳回前人工编辑'),
       });
       if (!sr || !sr.ok) {
@@ -1853,7 +1849,7 @@ async function hydrateLedger(ctx) {
     '<div style="margin-bottom:8px">' + chips + pager + '</div>' +
     '<div style="margin-bottom:8px">' + wordChips + '</div>' +
     '<div style="margin-bottom:8px">' + whoChips + '</div>' +
-    '<div style="overflow-x:auto"><table class="tbl"><thead><tr>' +
+    '<div class="table-responsive"><table class="tbl"><thead><tr>' +
     tr('<th>时刻</th><th>主题 · 判断什么 · 结果</th><th>判定主体</th><th>rv</th><th></th></tr></thead><tbody>') +
     pageRows.map((x) => {
       const key = String(x.approvalId || (x.obj + ':' + x.ts));

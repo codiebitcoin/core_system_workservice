@@ -259,10 +259,11 @@ export function render(el, ctx) {
   const { signal } = ctx;
   void ctx.api.request('v1/setup/state', { signal }).then((res) => {
     const state = res?.data;
-    if (!res?.ok || !(state?.needsGuide ?? state?.needsSetup) || signal?.aborted || !setup.isConnected) return;
+    if (!res?.ok || !(state?.needsGuide || state?.needsSetup) || signal?.aborted || !setup.isConnected) return;
     const reason = state.why === 'scheme-missing' ? '系统配置尚未就绪'
       : state.why === 'provider-missing' ? '模型接入尚未就绪' : '系统还有配置待完成';
-    setup.innerHTML = '<span>' + esc(tr(reason)) + '</span> <a class="lk" href="#/setup">' +
+    const setupRoute = state.needsGuide ? 'setup' : 'setup/components';
+    setup.innerHTML = '<span>' + esc(tr(reason)) + '</span> <a class="lk" href="#/' + setupRoute + '">' +
       esc(tr('继续配置')) + '</a>';
     setup.hidden = false;
   }).catch(() => {});
