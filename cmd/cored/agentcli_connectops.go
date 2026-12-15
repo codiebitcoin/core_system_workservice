@@ -43,6 +43,7 @@ type codexCheckout struct {
 	Repository string `json:"repository"`
 	Base       string `json:"base"`
 	Branch     string `json:"branch"`
+	Companion  string `json:"companion,omitempty"`
 }
 
 type connectorAgentRequest struct {
@@ -176,7 +177,8 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 		if !ok || err != nil || judgment.Route != "development" || plan["repo"] != repo || plan["action"] != "fix" {
 			return "", "", fmt.Errorf("Codex 开发检出未匹配父流程确认的仓库和执行计划")
 		}
-		checkout = &codexCheckout{Repository: repo, Base: base, Branch: fmt.Sprintf("agent/run-%d", run.Run)}
+		companion, _ := node.Params["checkoutCompanion"].(string)
+		checkout = &codexCheckout{Repository: repo, Base: base, Branch: fmt.Sprintf("agent/run-%d", run.Run), Companion: companion}
 		inputs["planItem"] = plan
 		inputs["checkout"] = checkout
 	}
