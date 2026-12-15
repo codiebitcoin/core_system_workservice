@@ -27,14 +27,14 @@ const PARAM_EXITS = {
   doc: { go: 'docs', label: '回文档与资产' },
   wf: { go: 'workflows', label: '回流程运行' },
   prop: { go: 'proposals', label: '回提案' },
-  approval: { go: 'approvals', label: '回待处理' },
+  approval: { go: 'approvals', label: '回人机协同' },
   s: { go: 'home', label: '回首页' },
-  service: { go: 'welcome', label: '回总览' },
+  service: { go: 'home', label: '回对话' },
 };
 
 /* 未知路径候选的可读落点名（#120：拼错路径给「你是不是想找」而不是死胡同）。 */
 const ROUTE_LABELS = {
-  home: '首页', welcome: '总览', overview: '总览', events: '事件管控', tasks: '任务中心', approvals: '待处理', metrics: '指标',
+  home: '对话', welcome: '对话', overview: '对话', events: '事件管控', tasks: '任务中心', approvals: '人机协同', metrics: '指标',
   approval: '审批详情',
   proposals: '提案', workflows: '流程运行', docs: '文档与资产', tags: '标签', audit: '审计报告',
   connectors: '连接层', tree: '对象树', deploy: '部署状态',

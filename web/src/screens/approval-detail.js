@@ -293,7 +293,7 @@ export function render(el, ctx) {
         screenHead(tr('审批详情'), tr('深链定位')) +
         emptyBox(tr('待批项不在册（可能已处理或尚未提交）'),
           tr('地址：') + '#/approval/' + esc(id),
-          chipGo(tr('回 Agent 辅助'), 'approvals', 'acc', true) + ' ' + chipGo(tr('回总览'), 'welcome', 'mute', true)) +
+          chipGo(tr('回人机协同'), 'approvals', 'acc', true)) +
         '</div>';
       el.querySelectorAll('[data-go]').forEach((x) => x.addEventListener('click', () => ctx.go(x.dataset.go)));
       return;
@@ -306,7 +306,7 @@ export function render(el, ctx) {
       if (row) {
         el.innerHTML = '<div class="view-inner approval-detail">' +
           screenHead(tr('审批详情'), String(row.kind || '') + ' · ' + String(row.name || ''),
-            chipGo(tr('回 Agent 辅助'), 'approvals', 'mute', true) + ' ' + chipGo(tr('回总览'), 'welcome', 'mute', true)) +
+            chipGo(tr('回人机协同'), 'approvals', 'mute', true)) +
           inboxDetailHtml(row) + '</div>';
         el.querySelectorAll('[data-go]').forEach((x) => x.addEventListener('click', () => ctx.go(x.dataset.go)));
         return;
@@ -317,11 +317,11 @@ export function render(el, ctx) {
       if (!el.isConnected) return;
       el.innerHTML = '<div class="view-inner approval-detail">' +
         screenHead(tr('审批详情'), run ? (tr('run #') + String(id) + ' · ' + String(run.workflow || '')) : tr('深链定位'),
-          chipGo(tr('回 Agent 辅助'), 'approvals', 'mute', true) + ' ' + chipGo(tr('回总览'), 'welcome', 'mute', true)) +
+          chipGo(tr('回人机协同'), 'approvals', 'mute', true)) +
         (run ? runFallbackHtml(run, id)
              : emptyBox(tr('待批项不在册（可能已处理或尚未提交）'),
                  tr('地址：') + '#/approval/' + esc(id),
-                 chipGo(tr('回 Agent 辅助'), 'approvals', 'acc', true) + ' ' + chipGo(tr('回总览'), 'welcome', 'mute', true))) +
+                 chipGo(tr('回人机协同'), 'approvals', 'acc', true))) +
         '</div>';
       el.querySelectorAll('[data-go]').forEach((x) => x.addEventListener('click', () => ctx.go(x.dataset.go)));
     }).catch(() => { if (el.isConnected) el.innerHTML = ''; });
@@ -331,7 +331,7 @@ export function render(el, ctx) {
   const age = apAgeOf(it);
   el.innerHTML = '<div class="view-inner approval-detail">' +
     screenHead(tr('审批详情'), apHumanTitleOf(it),
-      chipGo(tr('回 Agent 辅助'), 'approvals', 'mute', true) + ' ' + chipGo(tr('回总览'), 'welcome', 'mute', true)) +
+      chipGo(tr('回人机协同'), 'approvals', 'mute', true)) +
     '<div class="card"><div class="card-h"><span class="h-title">' + esc(apKindLabelOf(it)) + '</span>' +
     // #221 用户令「复制 icon 放组件右上角，不要写什么复制详情链接」：详情页头卡与审批卡同形。
     '<span class="h-right">' + copyLinkBtn(route, '') + '</span></div><div class="card-b">' +
@@ -350,7 +350,7 @@ export function render(el, ctx) {
   // 不把双栏清单误画进详情屏（apRerender 在 route='approval' 下改走回审批中心）。
   hydrateApprovalDetail(ctx, it, el, () => {
     const note = el.querySelector('[data-ap-detail-note]');
-    if (note) note.textContent = tr('待批项已失效（草稿不存在或来源核验未过）——返回 Agent 辅助查看最新清单。');
+    if (note) note.textContent = tr('待批项已失效（草稿不存在或来源核验未过）——返回人机协同查看最新清单。');
   });
   // #379：提案详情页同源 diff 区注水 + 弹窗入口（审批中心卡片同链——详情页逐项 diff 不缺席）。
   if (it.kind === 'proposal') {

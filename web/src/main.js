@@ -155,8 +155,7 @@ const NAV_TREE = [
     level: 'sys', label: BRAND, icon: '▣',
     items: [
       /* L1 人最常用（≤5）：首屏一眼可见。 */
-      ['welcome', '总览', '⌂'],
-      ['approvals', '待处理', '✓'],
+      ['approvals', '人机协同', '✓'],
       /* #389：更名「工作与流程」→「任务中心」。 */
       ['tasks', '任务中心', '⊞'],
       /* #389：新增一级 tab「Workflow」——workflow 相关页签聚合（在册清单/新建/清理
@@ -585,7 +584,6 @@ function paintNav(route) {
       (r === 'approvals' && (route === 'approval' || route === 'inbox')) ||
       (r === 'docs' && route === 'doc') ||
       (r === 'obj' && route === 'objlist') ||
-      (r === 'welcome' && (route === 'service')) ||
       (r === 'chatlist' && (route === 'session' || route === 'chat'));
     n.classList.toggle('active', on);
     if (on) n.setAttribute('aria-current', 'page');
@@ -604,7 +602,7 @@ function screenErrorHtml(msg) {
     '<div class="dh-sub">该屏渲染失败——错误已显式呈现（不静默卡加载；返回或换屏即恢复）。</div></div></div>' +
     '<div class="card"><div class="card-b"><div class="small faint mono" style="white-space:pre-wrap">' +
     esc(String(msg || 'unknown')) +
-    '</div><div style="margin-top:10px"><button class="btn btn-secondary sm" data-go="welcome">回总览</button> ' +
+    '</div><div style="margin-top:10px"><button class="btn btn-secondary sm" data-go="home">回对话</button> ' +
     '<button class="btn btn-ghost sm" data-retry-screen="1">重试本屏</button></div></div></div></div>';
 }
 
@@ -1025,11 +1023,8 @@ export function mount(root, opts = {}) {
     .route('home', lazyScreen('home'))
     /* #254：登录页（SSO 回跳错误词 #/login?error=…；登录后回 #/home）。 */
     .route('login', lazyScreen('login'))
-    .route('welcome', lazyScreen('welcome'))
-    /* #466 路由词形收敛：总览唯一词形可直链 #/overview（alias 重定向到 canonical welcome）；
-     * 旧词形 dev-home→dev-overview、deploy-view→deploy-status 同款 alias——外部深链
-     * （chat-first 三件套 session URL）手输即可达，不再 404。 */
-    .route('overview', () => router.go('welcome'))
+    .route('welcome', () => router.go('home'))
+    .route('overview', () => router.go('home'))
     .route('dev-home', () => router.go(DEV_ROUTE))
     .route('deploy-view', () => router.go('deploy-status'))
     .route('obj', lazyScreen('objects'))

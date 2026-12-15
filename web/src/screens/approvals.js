@@ -2053,7 +2053,7 @@ function approvalsScreen(el, ctx) {
       : '') +
     '</div>' : '';
 
-  const tabs = '<div class="ap-tabs" role="tablist" aria-label="' + esc(tr('待处理分类')) + '">' +
+  const tabs = '<div class="ap-tabs" role="tablist" aria-label="' + esc(tr('人机协同分类')) + '">' +
     '<button type="button" class="ap-tab' + (tab === 'questions' ? ' active' : '') + '" role="tab" data-ap-tab="questions"' +
       ' aria-selected="' + (tab === 'questions' ? 'true' : 'false') + '">' +
       esc(tr('智能体提问')) + (qs.status === 'ready' ? '<span class="ap-tab-n' +
@@ -2082,7 +2082,7 @@ function approvalsScreen(el, ctx) {
   const rows = batchBarHtml(batches) + proposalDupBarHtml(dupGroups) + aggGroupHtml(ctx, aggs, selIt) + singlesHtml(ctx, individual, focus, selIt);
   const detail = selIt
     ? itemHtml(ctx, selIt, 0, !!focus && matchesApprovalFocus(selIt, focus), true)
-    : emptyBox(tr('暂无待审事项'), '', chipGo(tr('回总览'), 'welcome', 'mute'));
+    : emptyBox(tr('暂无待审事项'));
 
   const approvalPanel = banner + (selIt ?
     priorityNoteHtml('approvals') +
@@ -2096,7 +2096,7 @@ function approvalsScreen(el, ctx) {
     '<div data-ap-ledger style="padding-top:4px"><div class="small faint">已决记录现读中…</div></div>';
 
   el.innerHTML = '<div class="view-inner">' +
-    screenHead(tr('待处理'), tr('回答智能体的提问，审批等待确认的事项')) +
+    screenHead(tr('人机协同'), tr('回答智能体的提问，审批等待确认的事项')) +
     tabs +
     '<div class="ap-tab-panel" data-ap-panel="questions" role="tabpanel"' + (tab === 'questions' ? '' : ' hidden') + '>' +
       agentQuestionsPanelHtml(qs, qsel ? qsel.key : '') + '</div>' +

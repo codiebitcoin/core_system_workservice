@@ -49,8 +49,7 @@ export function render(el, ctx) {
   el.innerHTML = '<div class="view-inner approval-revise">' +
     screenHead(tr('复议'), it ? apSubjectOf(it) : tr('深链定位'),
       chipGo(tr('回审批详情'), 'approval/' + encodeURIComponent(id), 'mute', true) + ' ' +
-      chipGo(tr('回 Agent 辅助'), 'approvals', 'mute', true) + ' ' +
-      chipGo(tr('回总览'), 'welcome', 'mute', true)) +
+      chipGo(tr('回人机协同'), 'approvals', 'mute', true)) +
     (it ? revisePaneHtml(it) : '<div class="empty"><div class="small faint">' +
       esc(tr('待批项不在册（可能已批准/驳回或已修改重提）——回审批清单看最新清单。')) + '</div></div>') +
     '</div>';
