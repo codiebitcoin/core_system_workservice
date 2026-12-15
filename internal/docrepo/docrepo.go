@@ -38,8 +38,8 @@ import (
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventbus"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/permission"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 )
 
 // 拒绝哨兵（读面按此映射状态码；与 apply/repository 哨兵词汇对齐）。
@@ -146,6 +146,8 @@ type File struct {
 	Path  string `json:"path"`
 	Sha   string `json:"sha"`
 	Bytes int    `json:"bytes"`
+
+	sidecarSHA string
 }
 
 // Commit 最近一次提交投影（任务书读面判据「打开显示正文与最近提交」）。
@@ -327,19 +329,26 @@ func (s *Set) List() ([]File, error) {
 		if err != nil {
 			continue // 空仓（无 HEAD）=零文件合法
 		}
+		first := len(out)
+		sidecars := make(map[string]string)
 		for _, rec := range strings.Split(tree, "\x00") {
 			if rec == "" {
 				continue
 			}
 			meta, p, ok := strings.Cut(rec, "\t")
-			if !ok || !strings.HasSuffix(p, ".md") {
-				continue
-			}
 			fields := strings.Fields(meta) // mode type sha
-			if len(fields) < 3 {
+			if !ok || len(fields) < 3 {
 				continue
 			}
-			out = append(out, File{Repo: r.Name, Path: p, Sha: fields[2]})
+			switch {
+			case strings.HasSuffix(p, ".md"):
+				out = append(out, File{Repo: r.Name, Path: p, Sha: fields[2]})
+			case strings.HasSuffix(p, ".md.metadatainfo") && fields[1] == "blob":
+				sidecars[strings.TrimSuffix(p, ".metadatainfo")] = fields[2]
+			}
+		}
+		for i := first; i < len(out); i++ {
+			out[i].sidecarSHA = sidecars[out[i].Path]
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -451,15 +460,15 @@ func (s *Set) dirty(r *Repo, path string) (bool, error) {
 type ApplyRequest struct {
 	Repo         string
 	Path         string
-	BaseSha      string              // 打开时读到的 HEAD blob sha（""=预期创建）
-	Content      []byte              // 新正文（fromDraft 时由装配层从草稿取）
-	FieldManager string              // 必填（apply.md rule 2 同语义）
-	ReasonRef    string              // 审计回链（console:apply 等）
+	BaseSha      string // 打开时读到的 HEAD blob sha（""=预期创建）
+	Content      []byte // 新正文（fromDraft 时由装配层从草稿取）
+	FieldManager string // 必填（apply.md rule 2 同语义）
+	ReasonRef    string // 审计回链（console:apply 等）
 	// #335 缺口 2：触发源三元组（run/event/issue）——apply 请求携带，引擎写入时校验词形，
 	// 落 apply_log 留痕行（audit）；侧车 metadata.labels 落档在装配层（apiserver apply handler）。
-	Provenance   Provenance
-	DryRun       bool                // 零副作用预检（与真执行同闸门）
-	Subject      *permission.Subject // 请求级主体（nil=ErrNoEngine 侧兜底拒绝——HTTP 匿名不享受本地信任）
+	Provenance Provenance
+	DryRun     bool                // 零副作用预检（与真执行同闸门）
+	Subject    *permission.Subject // 请求级主体（nil=ErrNoEngine 侧兜底拒绝——HTTP 匿名不享受本地信任）
 }
 
 // Result 一次 Apply 的结果（commit 仅真实落库时在册；noop/dry-run=nil）。

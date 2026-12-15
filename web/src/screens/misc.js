@@ -1,3 +1,4 @@
+import { workspaceHeading } from './workspace-heading.js';
 /* misc.js —— 薄屏集合：系统树 / 文档库 / 设计文档 / 连接层 / 提案 / 系统详情。
  * 每屏职责单一但同族薄实现（合并一文件以少一份间接——总行数远低于 800 红线）。
  * 数据面：树和连接读快照，提案与设计文档按页面请求读取。展开态和过滤态只影响展示。 */
@@ -1039,7 +1040,7 @@ async function hydrateDesignDoc(el, ctx, repo, path) {
   const box = el.querySelector('[data-dd-body]');
   const cacheKey = repo + '|' + path;
   if (!box) return;
-  const res = dd.cache.get(cacheKey) || await ctx.api.designDoc(repo, path).catch(() => null);
+  const res = await ctx.api.designDoc(repo, path).catch(() => null);
   if (signal?.aborted || !box.isConnected || (typeof location !== 'undefined' && location.hash !== stamp)) return;
   if (!res?.ok) {
     box.innerHTML = designDocErrorHtml(tr('正文暂不可读'), res,
@@ -1049,6 +1050,8 @@ async function hydrateDesignDoc(el, ctx, repo, path) {
     }, { once: true });
     return;
   }
+  dd.cache.delete(cacheKey);
+  if (dd.cache.size >= 50) dd.cache.delete(dd.cache.keys().next().value);
   dd.cache.set(cacheKey, res);
   const actions = el.querySelector('[data-dd-actions]');
   if (actions) {
@@ -1056,9 +1059,12 @@ async function hydrateDesignDoc(el, ctx, repo, path) {
     bindDesignDocChat(el, ctx, { repo, path });
   }
   const data = res.data && typeof res.data === 'object' ? res.data : {};
+  const heading = el.querySelector('[data-dd-heading] h1');
+  if (heading && data.title) heading.textContent = data.title;
   const content = data.content != null ? String(data.content) : (typeof res.data === 'string' ? res.data : '');
   // R-UX-10：正文先行——frontmatter 不再占首屏（原文折叠可查）。
   // 元数据 header（2026-11-28 用户裁决）：metadatainfo 侧车上屏公用组件（HEAD 文档账=sha 诚实）。
+  box.removeAttribute('role');
   box.innerHTML = '<div data-meta-header-slot style="margin-bottom:8px"></div><div data-dd-bodywrap></div>';
   // 设计文档 tag 相关性（2026-12-03 用户令）：相关度=本屏已加载设计文档里该 tag 的命中占比
   // （与文档库同一口径）；只加载 1 份时着不出差别——不硬造梯度，交给 tagHeatHtml 的因由说明。
@@ -1114,55 +1120,106 @@ function designDocErrorHtml(title, result, action) {
   return emptyBox(title, reason, action) + detail;
 }
 
+function designDocRoute(file) {
+  return 'designdoc/' + [file.repo, file.path].map(encodeURIComponent).join('/');
+}
+
+function designScopeLabel(scope) {
+  if (scope === 'global') return tr('全局');
+  if (scope === 'builtin') return tr('内置');
+  return scope?.replace(/^systems\//, '').replace('/instances/', ' / ') || '';
+}
+
+function docFilterTabs(label, key, counts, filters) {
+  const selected = filters[key] || '';
+  const word = key === 'scope' ? designScopeLabel : (value) => value;
+  const values = Object.keys(counts || {}).sort((a, b) =>
+    counts[b] - counts[a] || word(a).localeCompare(word(b)));
+  const shown = [...new Set([...values.slice(0, 6), selected].filter(Boolean))];
+  const overflow = values.filter((value) => !shown.includes(value));
+  const hrefOf = (value) => listRoute('designdoc', { ...filters, [key]: value, cursor: '' });
+  const tab = (value, text) => '<a class="fchip' + (value === selected ? ' on' : '') + '" href="#/' +
+    esc(hrefOf(value)) + '"' + (value === selected ? ' aria-current="page"' : '') + '>' + esc(text) + '</a>';
+  return '<nav class="design-filter-tabs" aria-label="' + esc(tr(label)) + '"><span>' + esc(tr(label)) + '</span>' +
+    tab('', tr('全部')) + shown.map((value) => tab(value, word(value))).join('') +
+    (overflow.length ? '<select class="inp sm" data-dd-axis="' + esc(key) + '" aria-label="' + esc(tr(label)) +
+      '"><option value="">' + esc(tr('其他')) + '</option>' + overflow.map((value) =>
+        '<option value="' + esc(value) + '">' + esc(word(value)) + '</option>').join('') + '</select>' : '') + '</nav>';
+}
+
+export function designCatalogueHtml(data, filters) {
+  const tagRouteFor = (tag) => listRoute('designdoc', { ...filters, tag, cursor: '' });
+  const tags = new Map(Object.entries(data.tagCounts || {}));
+  if (filters.tag && !tags.has(filters.tag)) tags.set(filters.tag, 0);
+  const labelFor = (tag) => tag.includes(':') ? tag.slice(tag.indexOf(':') + 1) : tag;
+  const railRows = [...tags].sort(([a, ac], [b, bc]) => bc - ac || a.localeCompare(b));
+  const tagLink = (tag, text, count) => '<a class="design-tag-filter' + ((filters.tag || '') === tag ? ' on' : '') +
+    '" href="#/' + esc(tagRouteFor(tag)) + '" title="' + esc(tag || text) + '"' + ((filters.tag || '') === tag ? ' aria-current="page"' : '') +
+    '><span>' + esc(text) + '</span>' + (count == null ? '' : '<small>' + esc(count) + '</small>') + '</a>';
+  const rail = '<aside class="workspace-surface design-tag-rail"><h2>' + esc(tr('标签')) + '</h2><div class="design-tag-links">' +
+    tagLink('', tr('全部标签'), null) + railRows.map(([tag, count]) => tagLink(tag, labelFor(tag), count)).join('') + '</div></aside>';
+  const files = data.items || data.docs || [];
+  const list = files.map((file) => {
+    const title = file.title || file.path.split('/').at(-1).replace(/\.md$/i, '');
+    const ref = listRoute(designDocRoute(file), filters);
+    const scope = designScopeLabel(file.scope);
+    const meta = [...new Set([file.system, scope].filter(Boolean))].join(' · ');
+    return '<li class="workspace-list-row" data-dd-file><div class="workspace-list-copy">' +
+      '<a class="workspace-row-title" title="' + esc(file.path) + '" href="#/' + esc(ref) + '">' + esc(title) + '</a>' +
+      (file.summary ? '<p>' + esc(file.summary) + '</p>' : '') +
+      (meta ? '<span class="small faint">' + esc(meta) + '</span>' : '') +
+      '</div>' + (file.tags?.length ? '<div class="workspace-row-tags">' + file.tags.slice(0, 4).map((tag) =>
+        '<a class="chip mute tiny" title="' + esc(tag) + '" href="#/' + esc(tagRouteFor(tag)) + '">' + esc(labelFor(tag)) + '</a>').join('') +
+        '</div>' : '') + '</li>';
+  }).join('');
+  return '<div class="workspace-surface design-filters">' + docFilterTabs('作用域', 'scope', data.scopeCounts, filters) +
+    docFilterTabs('系统', 'system', data.systemCounts, filters) + '</div>' +
+    '<div class="design-catalogue-grid">' + rail + '<section class="workspace-surface"><div class="workspace-section-heading"><h2>' + esc(tr('文档')) +
+    '</h2><span class="small faint">' + esc(String(data.count ?? files.length)) + '</span></div>' +
+    (list ? '<ul class="workspace-list">' + list + '</ul>' : emptyBox(tr('没有匹配的设计文档'))) +
+    listPagerHtml('designdoc', filters, data) + '</section></div>';
+}
+
 function designDocScreen(el, ctx) {
-  const repo = ctx.params && ctx.params.repo;
-  const path = ctx.params && ctx.params.path;
-  const { q = '', cursor = '' } = listStateOf();
-  const filters = { q, cursor };
+  const { repo, path } = ctx.params || {};
+  const { q = '', cursor = '', scope = '', system = '', tag = '' } = listStateOf();
+  const filters = { q, cursor, scope, system, tag };
   const signal = ctx.signal;
-  const sel = repo && path ? { repo, path } : null;
-  const routeFor = (file) => file ? 'designdoc/' + encodeURIComponent(file.repo) + '/' + encodeURIComponent(file.path) : 'designdoc';
-  el.innerHTML = '<div class="view-inner">' +
-    screenHead(tr('设计文档'), tr('查阅系统的设计与配置说明'),
-      sel ? chipGo(tr('返回设计文档'), 'designdoc', 'mute') + '<span data-dd-actions></span>' :
-        chipGo(tr('cored 内置文档'), routeFor({ repo: 'cored-builtin', path: 'README.md' }), 'acc')) +
-    '<div class="dd-grid' + (sel ? '' : ' dd-list-only') + '"><div><form class="row gap" data-dd-search><input class="inp" name="q" value="' + esc(q) +
-    '" placeholder="' + esc(tr('搜索仓库或文件路径')) + '" aria-label="' + esc(tr('搜索设计文档')) + '">' +
-    '<button class="btn btn-chip sm" type="submit">' + esc(tr('搜索')) + '</button></form>' +
-    '<div data-dd-tree><p class="small faint">' + esc(tr('正在读取设计文档…')) + '</p></div></div>' +
-    (sel ? '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('正文')) +
-      '</span></div><div class="card-b" data-dd-body><p class="small faint">' + esc(tr('正在读取正文…')) +
-      '</p></div></div>' : '') + '</div></div>';
+  if (repo && path) {
+    el.innerHTML = '<div class="view-inner workspace-page"><div data-dd-heading>' +
+      workspaceHeading(path.split('/').at(-1).replace(/\.md$/i, ''),
+        chipGo(tr('返回设计文档'), listRoute('designdoc', filters), 'mute') + '<span data-dd-actions></span>') +
+      '</div><section class="workspace-surface workspace-document" data-dd-body role="status">' + esc(tr('正在读取正文…')) + '</section></div>';
+    void hydrateDesignDoc(el, ctx, repo, path);
+    return;
+  }
+  el.innerHTML = '<div class="view-inner workspace-page">' + workspaceHeading(tr('设计文档'),
+    chipGo(tr('cored 内置文档'), designDocRoute({ repo: 'cored-builtin', path: 'README.md' }), 'mute')) +
+    '<form class="workspace-search" data-dd-search><input class="inp" name="q" type="search" value="' + esc(q) +
+    '" placeholder="' + esc(tr('搜索名称、简述或标签')) + '" aria-label="' + esc(tr('搜索设计文档')) + '">' +
+    '<button class="btn btn-secondary sm" type="submit">' + esc(tr('搜索')) + '</button></form>' +
+    '<div data-dd-tree><p class="small faint" role="status">' + esc(tr('正在读取设计文档…')) + '</p></div></div>';
   el.querySelector('[data-dd-search]')?.addEventListener('submit', (event) => {
     event.preventDefault();
     const query = String(new FormData(event.currentTarget).get('q') || '').trim();
-    ctx.go(listRoute(routeFor(sel), { q: query }));
+    ctx.go(listRoute('designdoc', { ...filters, q: query, cursor: '' }));
   });
   const treeBox = el.querySelector('[data-dd-tree]');
-  const filePage = typeof ctx.api.request === 'function'
-    ? ctx.api.request(listQuery('v1/design-docs', filters), { signal })
-    : ctx.api.designDocs();
+  const pathQuery = listQuery('v1/design-docs', { ...filters, view: 'catalog' });
   const showListError = (result) => {
     if (signal?.aborted || !treeBox?.isConnected) return;
     treeBox.innerHTML = designDocErrorHtml(tr('设计文档列表暂不可读'), result,
-      chipGo(tr('重试'), listRoute(routeFor(sel), filters), 'acc'));
+      '<button type="button" class="btn btn-chip sm" data-dd-list-retry>' + esc(tr('重试')) + '</button>');
+    treeBox.querySelector('[data-dd-list-retry]')?.addEventListener('click', () => designDocScreen(el, ctx));
   };
-  filePage.then((r) => {
+  ctx.api.request(pathQuery, { signal }).then((response) => {
     if (signal?.aborted || !treeBox?.isConnected) return;
-    if (!r.ok) { showListError(r); return; }
-    // F-07：/v1/design-docs 载荷键=docs（数组行 {repo,path}；旧词形 files/裸数组兼容读——
-    // 不再读不存在的 r.data.files 致 107 份真实文档全显「文档为空」）。
-    const files = Array.isArray(r.data) ? r.data : (r.data?.items || r.data?.docs || r.data?.files || []);
-    treeBox.innerHTML = files.map((f) => {
-      const fr = f.repo || (r.data.repo || '');
-      const fp = f.path || String(f);
-      const href = listRoute(routeFor({ repo: fr, path: fp }), filters);
-      return '<a class="mini-row' + (sel && sel.repo === fr && sel.path === fp ? ' sel' : '') + '" data-dd-file href="#/' + esc(href) + '">' +
-        '<div class="mr-main"><div class="mono small">' + esc(trunc(fp, 40)) + '</div><div class="mr-sub tiny">' + esc(fr) + '</div></div></a>';
-    }).join('') + (!files.length ? '<p class="ob-empty">' + esc(tr('没有匹配的设计文档')) + '</p>' : '') +
-    listPagerHtml(routeFor(sel), filters, r.data);
+    if (!response?.ok) { showListError(response); return; }
+    treeBox.innerHTML = designCatalogueHtml(response.data || {}, filters);
+    treeBox.querySelectorAll('[data-dd-axis]').forEach((select) => select.addEventListener('change', () => {
+      ctx.go(listRoute('designdoc', { ...filters, [select.dataset.ddAxis]: select.value, cursor: '' }));
+    }));
   }).catch(() => showListError(null));
-  if (sel) void hydrateDesignDoc(el, ctx, sel.repo, sel.path);
 }
 
 /** V-21：通知送达投影片渲染（纯函数——node 单测直测；数据=GET /v1/notifications/deliveries）。 */

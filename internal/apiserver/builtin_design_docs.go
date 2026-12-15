@@ -24,6 +24,18 @@ type bundledDesignDocs struct {
 	DesignDocs
 }
 
+func (b bundledDesignDocs) CatalogContents(ctx context.Context, files []docrepo.File) map[docrepo.File]docrepo.CatalogContent {
+	content := readDesignCatalogContents(ctx, b.DesignDocs, files)
+	for _, file := range files {
+		if file.Repo == builtinDesignRepo {
+			if doc, err := b.Read(file.Repo, file.Path); err == nil {
+				content[file] = docrepo.CatalogContent{Body: doc.Content}
+			}
+		}
+	}
+	return content
+}
+
 func builtinWorkflowDesignPath(name string) string {
 	return "workflows/" + name + "-design.md"
 }
