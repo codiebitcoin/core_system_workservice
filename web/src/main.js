@@ -394,14 +394,21 @@ function closeWorkbenchMenu(root) {
  * #318 口径 tooltip：待处理徽标数=GET /v1/inbox approvals.pending（含挂起 run 闸/派单待批/
  * 待批提案/草稿待审+escalate 停等 run）；进页看到的「待你处理 N 件」清单与徽标同一投影
  * （inbox 行集逐行归类计数）——差异只可能来自快照与读面的时间差，不另立口径。 */
+function currentUserNavRoute() {
+  const pattern = router.current.pattern;
+  return pattern === 'user' ? 'user/directory' : pattern.split('/').slice(0, 2).join('/');
+}
+
 function navItemHtml(route, label, icon, cls) {
   const badge = route === 'approvals' ? approvalBadge() : '';
   const text = esc(tr(label));
   const title = route === 'approvals'
     ? esc(tr('徽标数=inbox 待批投影（挂起 run 闸/派单/提案/草稿/escalate 停等）——进页清单与徽标同一投影；数字不同=快照未刷新'))
     : text;
-  return '<a class="nav-item ' + cls + '" href="#/' + esc(route) + '" aria-label="' + text + '" title="' + title +
-    '" data-nav="' + esc(route.split('/')[0]) + '" data-go="' + esc(route) + '"><span class="nav-ico" aria-hidden="true">' +
+  const current = route.startsWith('user/') && route === currentUserNavRoute();
+  return '<a class="nav-item ' + cls + (current ? ' active' : '') + '" href="#/' + esc(route) + '" aria-label="' + text + '" title="' + title +
+    '" data-nav="' + esc(route.split('/')[0]) + '" data-go="' + esc(route) + '"' + (current ? ' aria-current="page"' : '') +
+    '><span class="nav-ico" aria-hidden="true">' +
     icon + '</span><span class="nav-text">' + text + '</span>' + badge + '</a>';
 }
 
@@ -569,9 +576,7 @@ function paintNav(route) {
   document.querySelectorAll('[data-nav]').forEach((n) => {
     const r = String(n.dataset.nav || '');
     if (r === 'user') {
-      const pattern = router.current.pattern;
-      const current = pattern === 'user' ? 'user/directory' : pattern.split('/').slice(0, 2).join('/');
-      const on = n.dataset.go === current;
+      const on = n.dataset.go === currentUserNavRoute();
       n.classList.toggle('active', on);
       if (on) n.setAttribute('aria-current', 'page');
       else n.removeAttribute('aria-current');
