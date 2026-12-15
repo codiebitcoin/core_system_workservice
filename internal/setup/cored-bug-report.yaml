@@ -28,10 +28,10 @@ spec:
       outputs: [result]
     - {name: report, phase: Reporting, unit: gate}
   transitions:
-    - {from: Idle, on: advance, to: Analyzing}
-    - {from: Analyzing, on: report, to: Executing}
-    - {from: Analyzing, on: ignore, to: Reporting}
-    - {from: Executing, on: advance, to: Reporting}
+    - {from: Idle, 'on': advance, to: Analyzing}
+    - {from: Analyzing, 'on': report, to: Executing}
+    - {from: Analyzing, 'on': ignore, to: Reporting}
+    - {from: Executing, 'on': advance, to: Reporting}
 ---
 apiVersion: core/v1
 kind: NodeExecuteOps
