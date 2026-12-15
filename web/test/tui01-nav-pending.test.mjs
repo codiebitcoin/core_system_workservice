@@ -70,6 +70,6 @@ test('T-UI-01 全站源码零豆腐块字形 / 零黑话上屏', () => {
 
 test('T-UI-01 Provider 只读页带「编辑」入口（复用对象工作台路由）', () => {
   const s = read('web/src/screens/providers-model.js');
-  assert.match(s, /chipGo\(tr\('编辑'\), 'obj\/Provider\/'/, '清单行带编辑 chip');
+  assert.match(s, /chipGo\(tr\('编辑'\), objRoute\('Provider','/, '清单行带编辑 chip');
   assert.match(s, /tr\('在对象工作台打开该 Provider'\)/);
 });

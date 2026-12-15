@@ -548,7 +548,7 @@ export function tagDetailHtml(state, rows, opts = {}, meta = {}) {
       '<div class="small faint" data-tag-summary="1">' + esc(humanSummaryOf(r, state.tag, cats)) + '</div>' +
       // #114 凡在册对象列表页都有新建+删除+编辑入口（复用 objects.js 同链——不各屏自造）
       ' <span style="display:inline-flex;gap:4px;margin-left:6px">' +
-      chipGo(tr('编辑'), objRoute(r.kind, r.scope, r.name), 'mute', true, tr('对象工作台：页上改或对话修改')) + ' ' +
+      chipGo(tr('编辑'), objRoute(r.kind, r.scope, r.name) + '/edit', 'mute', true, tr('打开对象编辑器')) + ' ' +
       '<span class="chip esc tiny click" data-tags-del="' + esc(r.kind + '|' + (r.scope || 'global') + '|' + r.name) + '" data-tags-del-rv="' +
       esc(String(r.rv != null ? r.rv : 0)) + '" title="' + esc(tr('删除（需输入对象名二次确认）')) + '">' + esc(tr('删除')) + '</span></span>' +
       '</div>').join('') + '</div></section>').join('');

@@ -1,6 +1,6 @@
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
-import { involvedRoute, chipGo } from '../render/chips.js';
+import { involvedRoute, chipGo, objRoute } from '../render/chips.js';
 import { dumpYaml, loadYaml } from '../render/md.js';
 import { htmlModal } from './modal.js';
 import { llmModelSummary } from './llmpanel.js';
@@ -17,7 +17,7 @@ function readSpec(result) {
 
 export function runConfigEditorLink(target, label = tr('在对象编辑器打开'), primary = false) {
   if (!target.kind || !target.name) return '';
-  const route = 'obj/' + [target.kind, target.scope || 'global', target.name].map(encodeURIComponent).join('/');
+  const route = objRoute(target.kind, target.scope, target.name) + '/edit';
   return '<a class="btn ' + (primary ? 'btn-primary' : 'btn-secondary') +
     ' sm" data-run-config-editor href="#/' + esc(route) + '">' + esc(label) + '</a>';
 }

@@ -15,7 +15,7 @@
 
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
-import { chip, chipGo } from '../render/chips.js';
+import { chip, chipGo, objRoute } from '../render/chips.js';
 import { loadYaml } from '../render/md.js';
 
 export const PROVIDERS_ROUTE = 'providers';
@@ -149,7 +149,7 @@ export function providerListHtml(rows, selected) {
     const on = String(selected || '') === r.name;
     /* T-UI-01（2026-12-04）：只读页也给每个 Provider 一个「编辑」入口——复用对象工作台
      * 的既有路由（#/obj/Provider/global/<name>，chipGo 同一条 data-go 委托），零新通路。 */
-    const edit = chipGo(tr('编辑'), 'obj/Provider/' + esc(r.scope || 'global') + '/' + esc(r.name),
+    const edit = chipGo(tr('编辑'), objRoute('Provider', r.scope, r.name) + '/edit',
       'mute', true, tr('在对象工作台打开该 Provider'));
     return '<div class="mini-row" data-provider-row="' + esc(r.name) + '"' + (on ? ' data-selected="1"' : '') + '>' +
       '<span class="mr-main"><span class="lk" data-provider-open="' + esc(r.name) + '">' + esc(r.name) + '</span> ' +
@@ -175,7 +175,7 @@ export function providerDetailHtml(provider, cap, cacheRows) {
   html += '<div class="small faint" style="margin-bottom:8px">' +
     esc(tr('能力面（只读）') + ' · ' + p.scope + '/' + p.name + ' · r' + (c.rv || p.rv) +
       ' · ' + tr('Provider 变更走人审')) + ' ' +
-    chipGo(tr('编辑'), 'obj/Provider/' + esc(p.scope || 'global') + '/' + esc(p.name),
+    chipGo(tr('编辑'), objRoute('Provider', p.scope, p.name) + '/edit',
       'mute', true, tr('在对象工作台打开该 Provider')) + '</div>';
 
   html += '<div data-provider-caps>' + caps.map(rowHtml).join('') + '</div>';

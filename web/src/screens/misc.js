@@ -640,7 +640,7 @@ export function docsListHtml(rows, deps2) {
       '<div class="mr-sub small mono">' + esc(o.kind + '/' + scope) + ' · rv ' + esc(String(o.rv != null ? o.rv : '—')) + '</div>' +
       '<div class="mr-sub" style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">' + tagChips + ' ' + imp + ' ' + sync + '</div></div>' +
       '<div class="ws-chip">' + chipGo(tr('打开'), docRoute(o.kind, scope, o.name), 'acc', true, tr('渲染视图')) + ' ' +
-      chipGo(tr('编辑'), objRoute(o.kind, scope, o.name), 'mute', true, tr('对象工作台：页上改或对话修改')) + ' ' +
+      chipGo(tr('编辑'), objRoute(o.kind, scope, o.name) + '/edit', 'mute', true, tr('打开对象编辑器')) + ' ' +
       '<details class="docs-row-actions"><summary>' + esc(tr('更多')) + '</summary>' +
       '<button type="button" class="btn btn-ghost btn-danger sm" data-docs-del="' + esc(o.kind + '|' + scope + '|' + o.name) +
       '" data-docs-del-rv="' + esc(String(o.rv || 0)) + '">' + esc(tr('删除')) + '</button></details></div></div>';
