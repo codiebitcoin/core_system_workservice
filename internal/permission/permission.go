@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/usersys"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
@@ -37,8 +38,9 @@ func (r *Role) HoldsOn(obj string) bool {
 
 // Group 组（只绑 role，不绑权限）。
 type Group struct {
-	Name  string
-	Roles []string
+	Name      string
+	Roles     []string
+	Directory *usersys.DirectoryGroupSnapshot
 }
 
 // Subject 判定主体（v0.9 请求级主体：HTTP 写面按请求解析携带；进程级本地信任=引擎缺省 fallback）。
@@ -294,7 +296,7 @@ func (s *System) RoleTouchesDomain(roleRef, domain string) bool {
 func groupsRoles(snap *Snapshot, sub Subject) []string {
 	var out []string
 	for _, g := range sub.Groups {
-		if grp, ok := lookupGlobalRef(snap.Groups, normalizeRef(g)); ok {
+		if grp, ok := lookupGlobalRef(snap.Groups, normalizeRef(g)); ok && grp.Directory == nil {
 			out = append(out, grp.Roles...)
 		}
 	}

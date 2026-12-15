@@ -351,7 +351,9 @@ spec:
     - kind: Group                    # 组只绑 role
       builtin: true
       storage: global/groups/<name>.yaml
-      spec: {roles: "[]ref"}                         # 禁权限字段
+      spec:
+        roles: "[]ref"
+        directory: "?{source: !string, id: !string, name: !string, missing: ?bool, members: ![]{name: !string, id: ?string}}"
 
     - kind: Role                     # 权限 + 对象挂载
       builtin: true

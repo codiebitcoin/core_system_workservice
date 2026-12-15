@@ -35,7 +35,7 @@ function sourceCard(el, ctx, initial) {
       (p.connector ? '<div><dt>ConnectOps</dt><dd>' + esc(p.connector) + '</dd></div>' : '') +
       (config.ldapAdminGroup ? '<div><dt>' + tx('LDAP 管理员组') + '</dt><dd>' + esc(config.ldapAdminGroup) + '</dd></div>' : '') + '</dl>';
     const ldap = p.type === 'ldap' ? '<div class="user-source-capabilities"><h3>' + tx('LDAP 目录能力') + '</h3>' +
-      capabilityList(config.ldapOps, { 'user-get': '查询用户', 'group-get': '查询用户组', 'user-search': '同步用户' }) +
+      capabilityList(config.ldapOps, { 'user-get': '查询用户', 'group-get': '查询用户组', 'user-search': '同步用户', 'group-search': '同步用户组' }) +
       '</div>' : '';
     const canEdit = config.canConfigure;
     el.innerHTML = '<div class="user-detail-grid">' +

@@ -20,6 +20,8 @@ type directoryAccountView struct {
 	Roles      []string `json:"roles,omitempty"`
 	Groups     []string `json:"groups,omitempty"`
 	Unreadable bool     `json:"unreadable,omitempty"`
+	Members    []string `json:"members,omitempty"`
+	Missing    bool     `json:"missing,omitempty"`
 }
 
 type directoryRoleView struct {
@@ -62,6 +64,7 @@ func (d *deps) userDirectoryView(w http.ResponseWriter, r *http.Request) {
 					Roles      []string
 					Groups     []string
 					SyncedFrom *usersys.DirectoryIdentity `yaml:"syncedFrom"`
+					Directory  *usersys.DirectoryGroupSnapshot
 					Auth       struct {
 						Mode      string
 						TokenRefs []string `yaml:"tokenRefs"`
@@ -99,6 +102,20 @@ func (d *deps) userDirectoryView(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			if kind == "Group" {
+				if binding := doc.Spec.Directory; !row.Unreadable && binding != nil {
+					row.Source, row.Directory = "ldap", true
+					if strings.HasPrefix(binding.Source, usersys.SSODirectoryPrefix) {
+						row.Source = "sso"
+					}
+					row.Display, row.Missing = binding.Name, binding.Missing
+					if !binding.Missing {
+						for _, member := range binding.Members {
+							row.Members = append(row.Members, member.Name)
+						}
+					}
+				} else {
+					row.Source = "local"
+				}
 				groups = append(groups, row)
 			} else {
 				users = append(users, row)

@@ -80,6 +80,7 @@ type UserSystem struct {
 		CertificateRef string `yaml:"certificateRef"`
 		KeyRef         string `yaml:"keyRef"`
 	} `yaml:"ldapGateway,omitempty"`
+	SSOGroupTokenRef  string        `yaml:"ssoGroupTokenRef,omitempty"`
 	DirectoryCacheTTL time.Duration `yaml:"directoryCacheTTL"`
 }
 
@@ -134,6 +135,12 @@ func (s *Scheme) loadUserSystem() error {
 	}
 	if svc.DirectoryCacheTTL < 0 || svc.DirectoryCacheTTL > 10*time.Minute {
 		return fmt.Errorf("scheme: runtime.userSystem.directoryCacheTTL 必须在 0s 到 10m 内")
+	}
+	if svc.SSOGroupTokenRef != "" {
+		key, ok := strings.CutPrefix(svc.SSOGroupTokenRef, "secret:")
+		if !ok || key == "" || strings.ContainsAny(key, " \t\r\n") {
+			return fmt.Errorf("scheme: runtime.userSystem.ssoGroupTokenRef 需要 Secret 引用")
+		}
 	}
 	l := svc.LDAP
 	if l.AdminGroup != "" && !UserSystemAccountName.MatchString(l.AdminGroup) {

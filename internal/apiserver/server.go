@@ -693,7 +693,7 @@ func New(sch *scheme.Scheme, objects ObjectSource, applier Applier, drafts Draft
 	// user/groups/roles 落 X-Core-Subject（映射留痕 certauth.AuditMap；吊销 serial=401）。
 	return withAuthGate(
 		certSubjectInject(withSessionSubject(withDocumentAccess(d, mux), o.usersLedger, o.usersMe, o.authToken, o.ldapRoles,
-			builtinRootRoles(sch)), o.clientCertCA, o.clientCertRevocations),
+			builtinRootRoles(sch), d.directoryGroupRoles), o.clientCertCA, o.clientCertRevocations),
 		o.authToken, o.usersLedger,
 		func(r *http.Request) bool { return certAuthenticated(r, o.clientCertCA, o.clientCertRevocations) },
 		func() bool { return authGateActive(o) },

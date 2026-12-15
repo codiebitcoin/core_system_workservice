@@ -11,6 +11,13 @@
 - [docs/architecture.md](docs/architecture.md) —— 架构设计：intent/agent/scheme/code 分层、
   GhIssueEvent → run 投影 → console 数据流、R-ENG-7/9/11 不变量、模块依赖方向与禁反向依赖。
 
+## 组目录同步
+
+管理员可在控制台的「组管理」页同步当前登录来源的组和直接成员。同步以目录中的稳定 ID 识别组。目录移除成员后，下次同步会撤销该成员通过此组获得的角色。本地角色绑定与目录组的同步可以分别管理。
+
+- LDAP 使用 `stand-user-system` 的 `group-search` 和 `user-search`。网关或 CLI 需要包含这两个操作。成员匹配使用 `UsersOU` 下由 `runtime.userSystem.ldap.userSyncFilter` 选出的账号，组使用目录返回的 `entryUUID`。
+- SSO 使用 Authentik 组列表 API。将有权读取组和成员的服务账号 API Token 存入 Secret，再在根 Scheme 设置 `spec.runtime.userSystem.ssoGroupTokenRef`，值为 `secret:<name>`。角色授予要求登录返回组声明和稳定成员标识。使用默认哈希 `sub`，或通过 OIDC 属性映射提供 `uid`。[Authentik 组列表 API](https://api.goauthentik.io/reference/core-groups-list/)
+
 ## 骨架（当前状态：可编译的骨架，不含实现）
 
 ```
