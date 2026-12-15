@@ -150,7 +150,11 @@ func (s *System) Snapshot() *Snapshot { return s.snap.Load() }
 
 // ResolvedRoles returns the roles a subject holds directly or through its groups.
 func (s *System) ResolvedRoles(sub Subject) []*Role {
-	snap := s.Snapshot()
+	return s.Snapshot().ResolvedRoles(sub)
+}
+
+// ResolvedRoles expands membership against this snapshot's Role and Group objects.
+func (snap *Snapshot) ResolvedRoles(sub Subject) []*Role {
 	if snap == nil {
 		return nil
 	}

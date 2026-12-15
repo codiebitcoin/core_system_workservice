@@ -19,7 +19,6 @@ import (
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/flowbind"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 	"gopkg.in/yaml.v3"
 )
 
@@ -63,14 +62,6 @@ func dispatchAssignee(repo repository.Repository) func(flowbind.DispatchRecord) 
 			return user, flowbind.AssigneeBasisProposalProposer
 		}
 		return resolve(flowbind.ApprovalKeyOf(rec))
-	}
-}
-
-// deliveryAssignee 送达投影 → 绑定用户（通知寻址与审批绑定同源解析面）。
-func deliveryAssignee(repo repository.Repository) func(workflow.TriggerRecord) (string, string) {
-	resolve := approvalAssigneeResolver(repo)
-	return func(rec workflow.TriggerRecord) (string, string) {
-		return resolve(rec.Involved)
 	}
 }
 
@@ -160,6 +151,7 @@ type userDecl struct {
 		} `yaml:"contact"`
 		FeishuNotify *bool    `yaml:"feishuNotify"`
 		Roles        []string `yaml:"roles"`
+		Groups       []string `yaml:"groups"`
 	} `yaml:"spec"`
 }
 

@@ -295,10 +295,7 @@ func run() error {
 	// agent 会话已拉起（真实拉起=agent-session 域，declared-deferred）。
 	// 相位态机→刹车→冷却→minLevel 仍 declared-deferred（cored-bridge.md §2.3）。
 	dlOpts := &workflow.DeliveryOptions{Store: rtStore} // 送达投影写穿透+恢复（G-01）
-	// 通知寻址绑定（req-approval-bind-user-feishu）：按 involved 解析到具体用户（提案提出人/
-	// role holder）随送达投影/出站信封下发；解析缺席=空（发送面显式失败，不猜默认人）。
 	if repo != nil {
-		dlOpts.ResolveAssignee = deliveryAssignee(repo)
 		// 通道投影真值（issue #286 ①）：通配 notification/* 落到具体用户 → 通道投影
 		// approvalChannel（im/feishu）真值，im 路由与飞书 open_id 解析据此落账可查；
 		// 未绑定保留 "*" 诚实词形。
@@ -846,6 +843,9 @@ func run() error {
 	dlOpts.PhaseGate = workflow.NotifyPhaseGate(runs)
 	dlOpts.DedupWindow = *notifyDedupWindow
 	dlOpts.MinLevel = *notifyMinLevel
+	if repo != nil {
+		dlOpts.ResolveAssignees = notificationAssignees(repo, runtimeDocPermission.Load, runs.RunOf)
+	}
 	deliveries := workflow.NewDeliveryLog(dlOpts)
 	wakes := workflow.NewWakeLog(&workflow.WakeOptions{Store: rtStore}) // 唤醒投影写穿透+恢复（G-01）
 	wakeSink := workflow.WakeSink(wakes)
