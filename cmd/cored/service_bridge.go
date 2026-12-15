@@ -725,12 +725,16 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 	} else {
 		brief = map[string]any{}
 	}
+	declared := workflowAgentInputs(run, node, b.memo)
 	for _, key := range node.ContextFields {
-		if key == "diff" || key == "result" {
-			if data := nodeExecutionOutput(run, key); len(data) > 0 {
-				brief[key] = data
+		if value, ok := declared[key]; ok {
+			if _, exists := brief[key]; !exists || key == "diff" || key == "result" {
+				brief[key] = value
 			}
 		}
+	}
+	if round, ok := declared["previousRound"]; ok {
+		brief["previousRound"] = round
 	}
 	if len(brief) > 0 {
 		payload["briefing"] = brief

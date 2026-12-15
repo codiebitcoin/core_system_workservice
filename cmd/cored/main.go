@@ -677,7 +677,7 @@ func run() error {
 		}
 		runOpts.ConnectorAgentSpawns = cliBridge
 		cliBridge.local = &connectorAgentRuntime{
-			repo: repo, ops: opsBridge, events: &eventpub.Publisher{Sch: sch, Bus: bus},
+			repo: repo, ops: opsBridge, events: &eventpub.Publisher{Sch: sch, Bus: bus}, context: asm,
 		}
 	}
 	// nodeExecute 节点执行面（core_design/concepts/node-execute.md v2——与 connectops 零复用的

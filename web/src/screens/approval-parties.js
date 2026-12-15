@@ -17,6 +17,7 @@
 
 import { esc, relAge, trunc } from '../core/format.js';
 import { t as tr, getLocale } from '../core/i18n.js';
+import { chipGo, involvedRoute } from '../render/chips.js';
 
 /* ── 裁决方（谁在批）── */
 
@@ -94,19 +95,19 @@ export function applicantRowOf(it) {
   if (!it || !it.kind) return null;
   if (it.kind === 'draft') {
     const d = it.draft || {};
-    return { subject: '', fieldManager: d.fieldManager || d.writer || '', source: '', summary: d.summary || '', reasonRef: d.reasonRef || '' };
+    return { subject: d.subject || '', fieldManager: d.fieldManager || d.writer || '', source: d.source || '', summary: d.summary || '', reasonRef: d.reasonRef || '' };
   }
   if (it.kind === 'run') {
     const r = it.run || {};
-    return { subject: '', fieldManager: '', source: '', involved: r.involved || r.route || '', summary: r.suspendWhy || '' };
+    return { subject: r.triggerActor || '', source: r.triggerSource || '', involved: r.involved || '', eventId: r.eventId || '', summary: r.suspendWhy || '' };
   }
   if (it.kind === 'proposal') {
     const p = it.proposal || {};
-    return { subject: '', fieldManager: p.fieldManager || p.writer || '', source: '', summary: p.summary || '' };
+    return { subject: p.subject || '', fieldManager: p.fieldManager || p.writer || '', source: p.source || '', summary: p.summary || '' };
   }
   if (it.kind === 'event') {
     const e = it.ev || {};
-    return { subject: '', fieldManager: '', source: e.source || '', involved: e.involved || '', summary: e.summary || e.digest || '' };
+    return { subject: e.actor || e.subject || '', source: e.source || '', involved: e.involved || '', eventId: e.eventId || '', summary: e.summary || e.digest || '' };
   }
   if (it.kind === 'bind') {
     const b = it.bind || {};
@@ -118,12 +119,12 @@ export function applicantRowOf(it) {
 /** 申请方一行 HTML（在册字段投影——主体/来源全缺=「未见账」不编造）。 */
 export function applicantLineHtml(row) {
   const text = applicantTextOf(row);
-  if (!text) {
-    return '<div class="small" data-ap-applicant style="margin-top:4px"><span class="faint">' +
-      esc(tr('申请方')) + '</span> <span class="faint">' + esc(tr('未见账（对象键与来源缺席——从对象应用史回捞中）')) + '</span></div>';
-  }
+  const event = row?.eventId;
+  const target = row?.involved;
+  const route = event ? 'event/' + encodeURIComponent(event) : involvedRoute(target);
+  const link = route ? ' ' + chipGo(event ? tr('来源事件') : target, route, 'mute') : '';
   return '<div class="small" data-ap-applicant style="margin-top:4px"><span class="faint">' +
-    esc(tr('申请方')) + '</span> <b class="mono">' + esc(text) + '</b></div>';
+    esc(tr('申请方')) + '</span> <b class="mono">' + esc(text || tr('未见账（申请主体未记录）')) + '</b>' + link + '</div>';
 }
 
 /** 理由原文一行（justification/reasonRef/summary——缺席=零行，不占版面）。 */
@@ -146,10 +147,48 @@ export async function fetchApplicantFromHistory(api, kind, scope, name) {
     const rows = (r.data && Array.isArray(r.data.entries)) ? r.data.entries : [];
     for (const row of rows) {
       const sub = applicantSubjectOf(row);
-      if (sub) return { subject: sub, fieldManager: applicantSourceOf(row), source: '', summary: '', reasonRef: String(row.reasonRef || '') };
+      if (sub || applicantSourceOf(row)) return { subject: sub, fieldManager: applicantSourceOf(row), source: '', summary: '', reasonRef: String(row.reasonRef || '') };
     }
     return null;
   } catch { return null; }
+}
+
+/** Resolve the event that actually opened this approval, or the history of its exact object. */
+export async function resolveApprovalApplicant(api, item) {
+  const recorded = applicantRowOf(item);
+  if (!recorded || !api) return recorded;
+  const fromEvent = (event) => ({
+    subject: event.actor || event.subject || recorded.subject || '',
+    source: event.source || recorded.source || '',
+    involved: event.involved || recorded.involved || '',
+    eventId: event.eventId || recorded.eventId || '',
+    summary: recorded.summary || event.summary || '',
+  });
+  if (item.kind === 'run' || item.kind === 'event') {
+    let id = recorded.eventId;
+    let trace;
+    if (!id && item.kind === 'run' && item.run?.run && api.workflowRunTrace) {
+      const result = await api.workflowRunTrace(item.run.run);
+      trace = result?.data;
+      id = trace?.trigger?.eventId;
+    }
+    if (id) {
+      const linked = (trace?.events || []).find((event) => event.eventId === id);
+      if (linked?.source) return fromEvent(linked);
+      const event = (await api.event?.(id))?.data?.event;
+      if (event) return fromEvent(event);
+      return { ...recorded, eventId: id };
+    }
+    const dedup = item.run?.dedupKey || trace?.trigger?.dedupKey || '';
+    if (dedup.startsWith('manual:')) return { ...recorded, source: 'manual' };
+    if (dedup.startsWith('timer:')) return { ...recorded, source: 'timer' };
+    return recorded;
+  }
+  if (applicantSourceOf(recorded)) return recorded;
+  const obj = item.kind === 'draft' ? item.draft : item.proposal;
+  if (!obj?.name) return recorded;
+  const history = await fetchApplicantFromHistory(api, item.kind === 'proposal' ? 'Proposal' : obj.kind, obj.scope, obj.name);
+  return history ? { ...recorded, ...history, summary: recorded.summary } : recorded;
 }
 
 /* ── 授权分面（规则 7：授权弹窗独立——批的是能力不是内容）── */

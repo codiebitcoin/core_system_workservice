@@ -45,6 +45,7 @@ export function normalizeLLMSnapshots(rows) {
       finishReason: String(r.finishReason || ''),
       usage: r.usage && typeof r.usage === 'object' ? r.usage : null,
       cacheKey: pack ? String(pack.cacheKey || '') : '',
+      injectedContext: pack && r.kind === 'connector-agent' ? String(pack.prompt || '') : '',
       degraded: pack ? !!pack.degraded : false,
       tags: (Array.isArray(pack && pack.tags) ? pack.tags : []).map(String).filter(Boolean),
       docTypes: (Array.isArray(pack && pack.docTypes) ? pack.docTypes : []).map(String).filter(Boolean),
@@ -119,8 +120,9 @@ function fmtTok(n) {
 
 /** ② 上下文 tab：contextPack 可视化（cacheKey/degraded 徽标 + tagSig chips + chunks 锚+score）。 */
 export function ctxTabHtml(s) {
-  const actualInput = s.kind === 'connector-agent' && s.user
-    ? '<div data-llm-block>' + promptBlockHtml(tr('实际会话输入'), s.user, s.userHash, s.userTruncated) + '</div>' : '';
+  const actualInput = (s.kind === 'connector-agent' && s.user
+    ? '<div data-llm-block>' + promptBlockHtml(tr('实际会话输入'), s.user, s.userHash, s.userTruncated) + '</div>' : '') +
+    (s.injectedContext ? '<div data-llm-block>' + promptBlockHtml(tr('注入的检索与记忆正文'), s.injectedContext, '', false) + '</div>' : '');
   if (!s.cacheKey && !s.chunks.length && !s.tags.length && !s.rules.length && !s.concepts.length && !s.memories.length) {
     return actualInput || '<div class="small faint">' + esc(tr('本次调用未携带 contextPack（装配器缺席或旧代 run）。')) + '</div>';
   }

@@ -41,7 +41,7 @@ import { remarkConfirmModal, approveReasonRefOf } from './approval-remark.js'; /
 import { proposalDiffHtml, hydrateProposalDiff, proposalFullDiffModal } from './approval-diff379.js';
 /* #454 申请方/裁决方/授权分面（permission.md 规则 9——申请方标注 + 规则 7 授权独立弹窗）。 */
 import {
-  adjudicatorHtml, applicantRowOf, applicantTextOf, applicantJustificationOf,
+  adjudicatorHtml, applicantRowOf, applicantTextOf, applicantJustificationOf, resolveApprovalApplicant,
   applicantLineHtml, justificationLineHtml,
   grantConfirmHtml, grantMemoryRecord, grantMemoryNote,
 } from './approval-parties.js';
@@ -1161,6 +1161,7 @@ async function hydrateVerdict(ctx, d, root = document) {
  * onGone=详情屏的失效注记回呼（不重绘双栏）；审批中心沿用默认整屏重绘。 */
 export function hydrateApprovalDetail(ctx, it, root = document, onGone = null) {
   if (!it || !root) return;
+  hydrateApprovalApplicant(ctx, root, it);
   if (it.kind === 'draft') { hydrateDiff(ctx, it.draft, root, onGone); return; }
   if (it.kind === 'run') {
     // #318 escalate 停等 run：判决文档/待批文稿注水不适用（升级不是稿审）——跳过，避免
@@ -2012,6 +2013,19 @@ function approvalFieldsOf(content) {
   return out;
 }
 
+function hydrateApprovalApplicant(ctx, el, item) {
+  if (!item) return;
+  const banners = [...el.querySelectorAll('[data-ap-parties]')];
+  const applicants = [...el.querySelectorAll('[data-ap-applicant]')];
+  if (!banners.length) return;
+  const hash = globalThis.location?.hash;
+  void resolveApprovalApplicant(ctx.api, item).then((row) => {
+    if (!row || ctx.signal?.aborted || globalThis.location?.hash !== hash) return;
+    for (const slot of applicants) if (slot.isConnected) slot.outerHTML = applicantLineHtml(row);
+    for (const slot of banners) if (slot.isConnected) slot.outerHTML = adjudicatorHtml(applicantTextOf(row));
+  }).catch(() => {});
+}
+
 function hydrateSelectedProposal(ctx, el, it) {
   const p = it?.proposal;
   if (typeof document === 'undefined' || it?.kind !== 'proposal' || !p?.name ||
@@ -2126,7 +2140,7 @@ function approvalsScreen(el, ctx) {
     '</div>';
 
   // 判据注水只针对当前判读对象（右栏唯一容器——不点开就能读到判决/差异）。
-  hydrateApprovalDetail(ctx, selIt);
+  hydrateApprovalDetail(ctx, selIt, el);
   if (tab === 'approvals') hydrateSelectedProposal(ctx, el, selIt);
   // #379：提案项强制 diff 区注水（右栏判读对象+左栏主卡都补——多链各自 diff 可见；
   // 同类组收敛后左栏只出主卡，右栏判读对象即主卡，四链实证的「看不出区别」两面同补）。

@@ -16,20 +16,23 @@ import (
 )
 
 type connectorAgentRuntime struct {
-	repo   repository.Repository
-	ops    *opsRunBridge
-	events *eventpub.Publisher
+	repo    repository.Repository
+	ops     *opsRunBridge
+	events  *eventpub.Publisher
+	context *agentCtxAssembler
 }
 
 var codexRuntimeModelLabel = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$`)
 
 type connectorAgentReceipt struct {
-	SessionID       string `json:"sessionId"`
-	Status          string `json:"status"`
-	Decision        string `json:"decision"`
-	Summary         string `json:"summary"`
-	Model           string `json:"model"`
-	ReasoningEffort string `json:"reasoningEffort"`
+	SessionID       string   `json:"sessionId"`
+	Status          string   `json:"status"`
+	Decision        string   `json:"decision"`
+	Summary         string   `json:"summary"`
+	Model           string   `json:"model"`
+	ReasoningEffort string   `json:"reasoningEffort"`
+	Messages        []string `json:"messages"`
+	MessagesOmitted int      `json:"messagesOmitted"`
 }
 
 func (r connectorAgentReceipt) applyRuntimeModel(snapshot *workflow.LLMSnapshot) {
@@ -127,19 +130,7 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 	if err != nil {
 		return "", "", fmt.Errorf("Codex Provider 运行配置无法编码")
 	}
-	inputs := map[string]any{"run": run.Run, "workflow": run.Workflow, "node": node.Name}
-	for _, key := range node.ContextFields {
-		switch key {
-		case "trigger":
-			inputs[key] = map[string]string{"id": run.EventID, "type": run.Type, "involved": run.Involved}
-		case "planItem":
-			inputs[key] = nodeExecutePlanItem(run, r.ops.memo)
-		case "diff", "result", "event":
-			if value := nodeExecutionOutput(run, key); len(value) > 0 {
-				inputs[key] = value
-			}
-		}
-	}
+	inputs := workflowAgentInputs(run, node, r.ops.memo)
 	raw, err := json.Marshal(inputs)
 	if err != nil {
 		return "", "", fmt.Errorf("Agent 节点输入无法编码")
@@ -148,25 +139,47 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 	if model == "" {
 		model = provider.Spec.Config.DefaultModel
 	}
-	params, err := json.Marshal(map[string]any{"prompt": node.Prompt + "\n\nWorkflow context (JSON):\n" + string(raw), "model": model})
+	pack := r.context.Pack(run.Involved, node.Prompt+" "+string(raw))
+	prompt := node.Prompt + "\n\nWorkflow context (JSON):\n" + string(raw)
+	if text, _ := pack["prompt"].(string); strings.TrimSpace(text) != "" {
+		text = workflow.RedactSecrets(text)
+		pack["prompt"] = text
+		prompt += "\n\n" + text
+	}
+	params, err := json.Marshal(map[string]any{"prompt": prompt, "model": model, "includeMessages": true})
 	if err != nil {
 		return "", "", fmt.Errorf("Codex Agent 请求无法编码")
 	}
 	snapshot := workflow.NewLLMSnapshot(node.Name, node.Phase, node.Op, "connector-agent", node.Prompt, string(raw),
-		model, provider.ref, nil, []string{node.AgentRef, "ConnectorOps/global/" + node.Connector})
+		model, provider.ref, pack, append(append([]string{node.AgentRef, "ConnectorOps/global/" + node.Connector}, node.RefDocs...), node.RefRules...))
 	if model != "" {
 		snapshot.ModelSource = "configured"
 		snapshot.RequestedModel = model
 	}
 	reply, err := invokeConnectorRuntime(ctx, r.repo, r.ops.secrets, config, node.Op, params, privateConfig)
 	var result connectorAgentReceipt
-	validReceipt := err == nil && len(reply) <= 16<<10 && json.Unmarshal(reply, &result) == nil && result.SessionID != ""
+	validReceipt := err == nil && len(reply) <= 512<<10 && json.Unmarshal(reply, &result) == nil && result.SessionID != ""
+	compact := reply
+	response := result.Summary
+	if validReceipt && len(result.Messages) > 0 {
+		response = result.Messages[len(result.Messages)-1]
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(reply, &fields) == nil {
+			delete(fields, "messages")
+			compact, _ = json.Marshal(fields)
+		}
+	}
+
 	if r.ops.runs != nil {
 		if err == nil {
 			if validReceipt {
 				result.applyRuntimeModel(&snapshot)
 			}
-			r.ops.runs.AttachLLMSnapshot(run.Run, snapshot.WithResponse(string(reply)))
+			if validReceipt && response != "" {
+				r.ops.runs.AttachLLMSnapshot(run.Run, snapshot.WithResponse(response))
+			} else {
+				r.ops.runs.AttachLLMSnapshot(run.Run, snapshot.WithResponseAbsent("connector-conversation-unavailable"))
+			}
 		} else {
 			r.ops.runs.AttachLLMSnapshot(run.Run, snapshot.WithResponseAbsent("connector-call-failed"))
 		}
@@ -182,10 +195,15 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 	if !validReceipt {
 		return "", "", fmt.Errorf("Codex ConnectorOps 缺少完成会话锚")
 	}
+	if len(result.Messages) > 0 && r.ops.runs != nil {
+		if err := r.archiveConnectorConversation(ctx, run, node, prompt, result); err != nil {
+			r.ops.runs.AppendHistory(run.Run, "agentcli-transcript", "Codex 会话正文归档失败")
+		}
+	}
 	// Archive a session receipt independently of the node's downstream output contract.
 	if r.ops.runs != nil && !r.ops.runs.RecordArtifact(run.Run, workflow.NodeArtifact{
 		Node: node.Name, Phase: node.Phase, Kind: "AgentSessionReceipt",
-		Name: node.Name + ":" + result.SessionID, Role: "session", Summary: string(reply),
+		Name: node.Name + ":" + result.SessionID, Role: "session", Summary: workflow.RedactSecrets(string(compact)),
 	}) {
 		return "", "", fmt.Errorf("Agent 会话回执无法归档")
 	}
@@ -193,7 +211,7 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 		return "", "", fmt.Errorf("Codex 会话执行失败，详见节点会话回执")
 	}
 	if len(node.Outputs) > 0 {
-		output, err := connectorAgentOutputs(node.Outputs, reply, result.Summary, result.Decision)
+		output, err := connectorAgentOutputs(node.Outputs, compact, response, result.Decision)
 		if err != nil {
 			return "", "", fmt.Errorf("Agent 会话结果无法编码")
 		}

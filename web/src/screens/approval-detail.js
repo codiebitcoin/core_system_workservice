@@ -20,7 +20,6 @@ import {
 import { hydrateProposalDiff, proposalFullDiffModal } from './approval-diff379.js';
 import {
   adjudicatorHtml, applicantRowOf, applicantTextOf, applicantLineHtml, justificationLineHtml,
-  fetchApplicantFromHistory,
 } from './approval-parties.js';
 
 /** 待批项定位（id=item.key 整段编码，router 解码后原样比对——不猜近似项）。
@@ -360,25 +359,5 @@ export function render(el, ctx) {
       x.addEventListener('click', () => proposalFullDiffModal(ctx, it));
     });
   }
-  // #454 申请方深捞（规则 9）：在册字段全缺时从对象应用史（apply_log subject 列）回捞
-  // 最近一次判定主体/来源——「申请方」不因页面在册字段缺席而缺席。
-  const apRow = applicantRowOf(it);
-  if (apRow && !applicantTextOf(apRow)) {
-    const target = it.kind === 'draft' ? (it.draft || {}) : (it.kind === 'proposal' ? (it.proposal || {}) : null);
-    if (target && target.kind && target.name) {
-      fetchApplicantFromHistory(ctx.api, target.kind, target.scope || 'global', target.name).then((hit) => {
-        if (!el.isConnected || !hit) return;
-        const slot = el.querySelector('[data-ap-parties]');
-        if (slot) {
-          slot.outerHTML = adjudicatorHtml(hit.subject + (hit.fieldManager ? ' (' + hit.fieldManager + ')' : ''));
-        }
-        const line = el.querySelector('[data-ap-applicant]');
-        if (line) line.outerHTML = applicantLineHtml(hit);
-        const jf = el.querySelector('[data-ap-justification]');
-        if (!jf && hit.reasonRef) {
-          line && line.insertAdjacentHTML('afterend', justificationLineHtml(hit));
-        }
-      }).catch(() => { /* 回捞失败=保留「未见账」诚实词形 */ });
-    }
-  }
+
 }

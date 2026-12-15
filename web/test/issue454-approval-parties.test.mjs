@@ -196,8 +196,8 @@ test('接线：pubGateDecision 批准通路带授权分面 + 授权记忆落账�
 
 test('接线：详情页带申请方深捞（apply_log subject 列回捞）', () => {
   const det = src('src/screens/approval-detail.js');
-  assert.match(det, /fetchApplicantFromHistory/);
-  assert.match(det, /data-ap-applicant/);
+  assert.match(det, /hydrateApprovalDetail/);
+  assert.match(src('src/screens/approvals.js'), /resolveApprovalApplicant/);
 });
 
 test('后端投影：GET /v1/history 行带 subject/fieldManager/reasonRef/policyDecisions/provenance（#454 申请方回捞数据面）', () => {
@@ -222,4 +222,17 @@ test('授权有效期三态：永久/一批一效/时长窗还剩多久/已过�
   assert.equal(grantExpiryText({}, now), '', '授权行无 grantTtl 字段=不编造有效期');
   assert.equal(grantExpiryHtml({}, now), '');
   assert.match(grantExpiryHtml({ grantTtl: -1 }, now), /data-ap-grant-expiry/);
+});
+
+test('resolves the exact trigger for a run approval outside the current event window', async () => {
+  const { resolveApprovalApplicant, applicantLineHtml } = await import('../src/screens/approval-parties.js');
+  const row = await resolveApprovalApplicant({
+    workflowRunTrace: async () => ({ data: { trigger: { eventId: 'evt-source' }, events: [
+      { eventId: 'evt-later', source: 'agent' },
+    ] } }),
+    event: async (id) => ({ data: { event: { eventId: id, actor: 'submitter', source: 'apply' } } }),
+  }, { kind: 'run', run: { run: 12 } });
+  assert.equal(row.subject, 'submitter');
+  assert.equal(row.source, 'apply');
+  assert.match(applicantLineHtml(row), /event\/evt-source/);
 });
