@@ -761,6 +761,7 @@ func run() error {
 		objSpecState = "on"
 		brakesResolverState = "docs"
 	}
+	runOpts.Installed = sch.WorkflowInstalled
 	var prerequisites *nodePrerequisites
 	if repo != nil {
 		prerequisites = &nodePrerequisites{repo: repo, events: &eventpub.Publisher{Sch: sch, Bus: bus}}
@@ -1847,7 +1848,8 @@ func run() error {
 		opts = append(opts, apiserver.WithRunMemo(runMemo)) // #278 计划项编辑→planItems 同拍覆写（重派会话 briefing 读源）
 		return opts
 	}
-	handler := apiserver.New(sch, store2, applier, drafts, triggers, runs, deliveries, wakes, publisher, apiserverOpts()...)
+	handler := observeHTTPPanics(apiserver.New(sch, store2, applier, drafts, triggers, runs, deliveries, wakes, publisher, apiserverOpts()...),
+		&eventpub.Publisher{Sch: sch, Bus: bus})
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 	// issue #432 优雅退出通路回填：Shutdown 收尾后进程内 self-exit（os.Exit(0)）——
 	// 由外部 start-cored.sh 循环拉起新进程（env CORE_SYSTEM_RESTART_SUPERVISED 在场才受理）。

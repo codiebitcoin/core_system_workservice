@@ -16,7 +16,7 @@ import { manualControlCardHtml, planItemFromForm, planItemPreviewWords, planItem
 import { runStatusChipHtml, autoReleaseOf, runNodeOverviewHtml } from './run-status.js'; // #326 状态一致+时间线
 import {
   runTriggerTraceHtml, runRelationsGraphHtml, runRawSessionsHtml, extractSessionLogRaw,
-  runStatsCardHtml,
+  runStatsCardHtml, runEvidenceHtml,
 } from './run-trace.js';
 import {
   wfAnchorOfRoute, wfClock, wfElapsed, wfAttention, phaseGraphHtml, templatesSectionHtml,
@@ -503,6 +503,7 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
       : '') +
     '</div>' +
     /* 2026-12-05 #276 触发溯源（为什么触发） */
+    '<div data-run-evidence></div>' +
     '<div data-run-trigger-trace></div>' +
     /* #282 run 运行统计卡（时长 + token 消耗——缺席=「无记录」不是 0） */
     '<div data-run-stats></div>' +
@@ -593,6 +594,8 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
   let wfDecl = null;       // 详情面 wf 行懒取（spec.phases/transitions 富声明兜底源）
   let runTrace = null;     // #276 单 run 全留痕读面（GET /v1/workflows/runs/{run}/trace）
   const paintTraceCards = () => {
+    const evidence = el.querySelector('[data-run-evidence]');
+    if (evidence) evidence.innerHTML = runEvidenceHtml(run, runTrace, tr);
     const tEl = el.querySelector('[data-run-trigger-trace]');
     if (tEl) tEl.innerHTML = runTriggerTraceHtml(run, runTrace, tr);
     // #282 统计卡随 trace 现读重绘（llmSnapshots 全量在 run 载荷即出首绘）。

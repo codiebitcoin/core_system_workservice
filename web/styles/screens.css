@@ -872,3 +872,23 @@
   .cc-app .workflow-metrics-controls label { min-width: 0; }
   .cc-app .workflow-metrics-detail .card-h { align-items: start; flex-wrap: wrap; overflow-wrap: anywhere; }
 }
+
+.run-evidence { margin-bottom: 14px; }
+.run-evidence-grid, .run-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.run-evidence-grid h3 { font-size: 13px; margin: 0 0 6px; }
+.run-evidence-grid ol { margin: 0; padding-inline-start: 20px; }
+.run-evidence-grid .chip { margin: 0 4px 4px 0; }
+.run-metric-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(32px, 2fr) auto;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.run-metric-row > span:first-child { overflow-wrap: anywhere; }
+.run-metric-track { background: #80808020; border-radius: 4px; height: 8px; overflow: hidden; }

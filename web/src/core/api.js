@@ -360,6 +360,8 @@ export function createApi(base = '', paths = {}) {
     contextFind: (q, limit = 6) => request('v1/context/find?q=' + enc(String(q || '')) + '&k=' + Number(limit || 6)),
     docHistory: (kind, scope, name) =>
       request('v1/doc-history/' + enc(kind) + '/' + enc(name) + '?scope=' + enc(scope || 'global')),
+    applyHistory: (kind, scope, name) =>
+      request('v1/history/' + enc(kind) + '/' + enc(name) + '?scope=' + enc(scope || 'global') + '&limit=100'),
     revContent: (kind, scope, name, rv) =>
       request('v1/rev-content/' + enc(kind) + '/' + enc(name) + '?scope=' + enc(scope || 'global') + '&rv=' + enc(String(rv))),
     deliveries: () => request('v1/notifications/deliveries'),

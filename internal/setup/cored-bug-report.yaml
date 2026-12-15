@@ -1,0 +1,45 @@
+apiVersion: core/v1
+kind: Workflow
+metadata:
+  name: cored-bug-report
+  scope: global
+spec:
+  title: Fio 自身缺陷上报
+  enabled: false
+  triggers:
+    events:
+      types: [FioRuntimeFault, MetricThreshold]
+  phases:
+    - {name: event, phase: Idle, unit: gate}
+    - name: judge
+      phase: Analyzing
+      unit: nodeExecute
+      nodeExecute: NodeExecuteOps/global/cored-bug-report
+      op: judge
+      contextPassing: {fields: [trigger]}
+      outputs: [result]
+    - name: github-issue
+      phase: Executing
+      unit: nodeExecute
+      nodeExecute: NodeExecuteOps/global/cored-bug-report
+      op: issue
+      params: {}
+      contextPassing: {fields: [result]}
+      outputs: [result]
+    - {name: report, phase: Reporting, unit: gate}
+  transitions:
+    - {from: Idle, on: advance, to: Analyzing}
+    - {from: Analyzing, on: report, to: Executing}
+    - {from: Analyzing, on: ignore, to: Reporting}
+    - {from: Executing, on: advance, to: Reporting}
+---
+apiVersion: core/v1
+kind: NodeExecuteOps
+metadata:
+  name: cored-bug-report
+  scope: global
+spec:
+  name: cored-bug-report
+  schemeMode: skip
+  ops: [judge, issue]
+  implementation: {type: builtin}

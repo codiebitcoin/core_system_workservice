@@ -60,11 +60,12 @@ func subRunKind(node NodeView) string {
 
 // ChildRunSpec 子 run 声明（实现侧从执行计划解析；引擎只消费机器词形，零文档库依赖）。
 type ChildRunSpec struct {
-	Key      string         // 计划项键（同父 run 内幂等 dedup 锚）
-	Workflow string         // 子 run 目标 workflow（空=父 workflow）
-	Type     string         // 入口事件（空=sub:plan-item，命中子 spec 的 entry: 迁移行）
-	Involved string         // 子 run involved 锚（空=继承父 run）
-	Payload  map[string]any // 计划项载荷（issues/scope/risk——透传留痕，不改引擎语义）
+	Key            string         // 计划项键（同父 run 内幂等 dedup 锚）
+	Workflow       string         // 子 run 目标 workflow（空=父 workflow）
+	Type           string         // 入口事件（空=sub:plan-item，命中子 spec 的 entry: 迁移行）
+	Involved       string         // 子 run involved 锚（空=继承父 run）
+	Payload        map[string]any // 计划项载荷（issues/scope/risk——透传留痕，不改引擎语义）
+	UseParentEvent bool           // The referenced node explicitly accepts the parent's archived trigger.
 }
 
 // FanoutLauncher 扇出执行面（实现侧读执行计划+解析项；非阻塞契约——Advance 锁外派发）。
@@ -219,6 +220,11 @@ func (r *RunLog) dispatchNested(sp spawnReq) {
 		// 导致派生分支名 agent/issue-ref:dev-flow 非法（git check-ref-format 拒绝）——
 		// RefSafeKey 单点清洗为合法 ref 词形（ref-dev-flow）。
 		item := ChildRunSpec{Key: RefSafeKey("ref:" + node.Name), Workflow: strings.TrimSpace(node.Workflow), Involved: run.Involved}
+		for _, field := range node.ContextFields {
+			if field == "trigger" && run.EventID != "" {
+				item.UseParentEvent = true
+			}
+		}
 		typ := ""
 		if r.opts.Specs != nil && item.Workflow != "" {
 			view := r.opts.Specs.ResolveSpec(item.Workflow)
@@ -317,6 +323,9 @@ func (r *RunLog) StartChildRunOutcome(parent RunRecord, item ChildRunSpec) (int6
 	}
 	if rec.Involved == "" {
 		rec.Involved = parent.Involved
+	}
+	if item.UseParentEvent {
+		rec.EventID = parent.EventID
 	}
 	out := r.StartRunOutcome(rec, ExecutorBinding{Executor: ExecWorkflow, Target: wf})
 	if !out.Accepted {

@@ -474,6 +474,43 @@ func (s *Scheme) BuiltinWorkflows() []string {
 	return out
 }
 
+// InstalledWorkflows is the optional closed set of executable workflow names
+// for an installation. An empty declaration explicitly installs none.
+func (s *Scheme) InstalledWorkflows() (map[string]bool, bool) {
+	return s.workflowNameSet("installed")
+}
+
+func (s *Scheme) InternalWorkflows() map[string]bool {
+	names, _ := s.workflowNameSet("internal")
+	return names
+}
+
+func (s *Scheme) workflowNameSet(field string) (map[string]bool, bool) {
+	if s == nil {
+		return nil, false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	workflows, _ := s.Spec.Runtime["workflows"].(map[string]any)
+	raw, declared := workflows[field]
+	if !declared {
+		return nil, false
+	}
+	names, _ := raw.([]any)
+	out := make(map[string]bool, len(names))
+	for _, value := range names {
+		if name, ok := value.(string); ok && strings.TrimSpace(name) != "" {
+			out[strings.TrimSpace(name)] = true
+		}
+	}
+	return out, true
+}
+
+func (s *Scheme) WorkflowInstalled(name string, nested bool) bool {
+	names, declared := s.InstalledWorkflows()
+	return !declared || names[name] || (nested && s.InternalWorkflows()[name])
+}
+
 // WorkflowAliases 从 spec.runtime.workflows.aliases 读取历史 workflow 别名到标准名的映射。
 func (s *Scheme) WorkflowAliases() map[string]string {
 	if s == nil {

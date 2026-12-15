@@ -29,6 +29,7 @@ type innerDevOpsState struct {
 		PollInterval  string `json:"pollInterval"`
 		Involved      string `json:"involved"`
 		KubeconfigRef string `json:"kubeconfigRef"`
+		Workflow      string `json:"workflow"`
 		Payload       struct {
 			Namespace string `json:"namespace"`
 		} `json:"payload"`
@@ -177,9 +178,13 @@ func sampleInnerDevOps(ctx context.Context, pub *eventpub.Publisher, state inner
 			retained[item.ID] = true
 			continue
 		}
+		target := item.Workflow
+		if state.Monitor.Workflow != "" {
+			target = state.Monitor.Workflow
+		}
 		registered, err := pub.Sch.LookupEventType(item.EventType)
-		if err != nil || registered.Route != item.Workflow {
-			dispatchErr = fmt.Errorf("event %s does not route to %s in Scheme", item.EventType, item.Workflow)
+		if err != nil || registered.Route != target {
+			dispatchErr = fmt.Errorf("event %s does not route to %s in Scheme", item.EventType, target)
 			continue
 		}
 		var group innerDevOpsGroup
@@ -212,6 +217,31 @@ func sampleInnerDevOps(ctx context.Context, pub *eventpub.Publisher, state inner
 		return dispatchErr
 	}
 	return sampleErr
+}
+
+func judgeInnerDevOps(_ context.Context, _ string, input json.RawMessage) (json.RawMessage, error) {
+	var args struct {
+		Trigger struct {
+			Type, Source, DedupKey, Note string
+		}
+	}
+	var item innerDevOpsCase
+	if err := json.Unmarshal(input, &args); err != nil {
+		return nil, fmt.Errorf("监控判定缺少触发事件")
+	}
+	tr := args.Trigger
+	if json.Unmarshal([]byte(tr.Note), &item) != nil || tr.Source != eventpub.SourceConnector ||
+		item.ID == "" || tr.DedupKey != "inner-devops:"+item.ID || tr.Type != item.EventType || item.Blocked != "" || len(item.Group) == 0 {
+		return nil, fmt.Errorf("监控事件缺少可验证的采集证据")
+	}
+	switch {
+	case item.Category == "bug" && tr.Type == "BugRepairRequested" && item.Repository.Ref != "":
+		return json.RawMessage(`{"decision":"development","result":{"route":"development","reason":"classified application defect with a repository binding"}}`), nil
+	case item.Category == "ops" && tr.Type == "DevOpsIncidentRequested":
+		return json.RawMessage(`{"decision":"operations","result":{"route":"operations","reason":"classified operational incident"}}`), nil
+	default:
+		return nil, fmt.Errorf("监控分类与已注册的修复入口不一致")
+	}
 }
 
 func readInnerDevOpsJSON(path string, result any) error {

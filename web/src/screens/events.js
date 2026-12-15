@@ -7,6 +7,7 @@
 import { esc, relAge, timeHtml, trunc } from '../core/format.js';
 import { chip, chipGo, kv, emptyBox, screenHead, involvedRoute } from '../render/chips.js';
 import { renderMarkdown } from '../render/md.js';
+import { diffLines, renderDiff } from '../render/diff.js';
 import { wfAnchorOfRoute } from './workflows.js';
 import { t as tr } from '../core/i18n.js';
 import { copyLinkBtn } from '../core/trace.js';
@@ -507,6 +508,7 @@ export function triggeredRunsOf(e, runs) {
     let why = '';
     if (id && String(run.eventId || '') === id) why = 'eventId';
     else if (Array.isArray(ev.runs) && ev.runs.some((x) => String(x && x.run) === String(run.run))) why = 'detail';
+    else if (id && run.eventId) return;
     else if (dedup && String(run.dedupKey || '') === dedup) why = 'dedupKey';
     else if (route && String(run.route || '') === route) why = 'route';
     else {
@@ -538,7 +540,7 @@ export function triggeredHtml(e, runs) {
     return '<span class="triggered-run">' +
       chipGo(tr('run #') + (no || '—'), route, 'acc', true, tr('查看运行详情')) +
       (wf ? chip(wf, 'mute') : '') +
-      (status ? chip(status, RUN_STATUS_CLS[status] || 'mute') : '') +
+      (status ? chip(status === 'triggered' && !run.phase ? tr('只收到触发') : status, RUN_STATUS_CLS[status] || 'mute') : '') +
       (run.phase ? ' <span class="small faint">' + esc(String(run.phase)) + '</span>' : '') +
       '</span>';
   }).join(' ');
@@ -683,7 +685,7 @@ function listScreen(el, ctx) {
 
 /* 详情字段分层（R-UX-4/10 内容优先）：summary/message=长文 markdown 全文卡（不截断）；
  * 其余标识符/时间戳/链路字段=kv（esc 后有界）；原始载荷恒折叠兜底。 */
-const LONG_FIELDS = ['summary', 'message'];
+const LONG_FIELDS = ['summary', 'message', 'note'];
 const SHORT_FIELDS = ['type', 'level', 'ts', 'at', 'time', 'involved', 'dedupKey', 'routedTo', 'route', 'run', 'agentSession', 'session', 'wake'];
 
 /** 事件详情正文（纯函数，node 可直测）：长文先行渲染卡 → 标识符 kv → involved → 触发了 → 原始 JSON 折叠。 */
@@ -691,7 +693,7 @@ export function detailBodyHtml(e, runs, approvalRoute) {
   const ev = e && typeof e === 'object' ? e : {};
   const cards = LONG_FIELDS.filter((k) => ev[k] != null && String(ev[k]).trim() !== '').map((k) =>
     '<div class="card ev-md" data-md-render="1"><div class="card-h"><span class="h-title">' +
-    esc(tr(k === 'summary' ? '摘要' : '消息')) + '</span></div>' +
+    esc(tr(k === 'summary' ? '摘要' : k === 'note' ? '事件说明' : '消息')) + '</span></div>' +
     '<div class="card-b">' + renderMarkdown(clean(ev[k])) + '</div></div>'
   ).join('');
   const rows = SHORT_FIELDS.filter((k) => ev[k] != null && ev[k] !== '').map((k) => {
@@ -700,10 +702,39 @@ export function detailBodyHtml(e, runs, approvalRoute) {
   });
   return '<div class="ev-head">' + esc(String(ev.type || tr('未命名事件'))) + ' ' + levelChip(ev) + ' ' + linksHtml(ev, approvalRoute) + '</div>' +
     cards +
+    (ev.type === 'DocApplied' ? '<div data-ev-doc-change></div>' : '') +
     (rows.length ? kv(rows) : '') +
     (ev.involved ? '<div class="ev-involved">' + involvedHtml(ev) + '</div>' : '') +
     triggeredHtml(ev, runs) +
     tr('<details class="md-raw"><summary>原始载荷（JSON）</summary><pre class="mono md-raw-pre">') + esc(JSON.stringify(ev, null, 2)) + '</pre></details>';
+}
+
+async function paintAppliedChange(box, ctx, e) {
+  const ref = e.involvedRef;
+  const prefix = 'apply:' + e.involved + ':';
+  const key = String(e.dedupKey || '');
+  const rv = key.startsWith(prefix) ? Number(key.slice(prefix.length)) : 0;
+  if (!ref || !Number.isSafeInteger(rv) || rv < 1 || !box) return;
+  box.innerHTML = '<section class="card"><div class="card-h"><span class="h-title">' +
+    esc(tr('文档变更')) + ' · r' + rv + '</span></div><div class="card-b" data-change-body>' + esc(tr('读取版本和审批记录…')) + '</div></section>';
+  const body = box.querySelector('[data-change-body]');
+  const before = rv > 1 ? ctx.api.revContent(ref.kind, ref.scope, ref.name, rv - 1) : Promise.resolve({ ok: true, data: { content: '' } });
+  const [previous, current, ledger, audit] = await Promise.all([
+    before, ctx.api.revContent(ref.kind, ref.scope, ref.name, rv),
+    ctx.api.approvals(100, { obj: e.involved }), ctx.api.applyHistory(ref.kind, ref.scope, ref.name),
+  ]);
+  if (!box.isConnected) return;
+  const decision = ledger.data?.approvals?.find((a) => Number(a.rv) === rv && a.decision === 'granted');
+  const apply = audit.data?.entries?.find((row) => Number(row.rv) === rv && row.result === 'ok');
+  const rows = [
+    [tr('操作'), esc(tr(rv === 1 ? '创建文档并发布变更事件' : '保存新版本并发布变更事件'))],
+    [tr('审批'), esc(decision ? (decision.judgedBy || tr('审批人未记录')) : tr(ledger.ok ? '该版本没有审批记录' : '审批记录暂不可读'))],
+  ];
+  if (apply?.subject || apply?.fieldManager) rows.push([tr('提交方'), esc(apply.subject || apply.fieldManager)]);
+  if (apply?.reasonRef) rows.push([tr('原因'), esc(apply.reasonRef)]);
+  body.innerHTML = kv(rows) + (previous.ok && current.ok
+    ? renderDiff(diffLines(previous.data.content, current.data.content))
+    : '<div class="small faint">' + esc(tr('历史版本不足，无法比较完整变更')) + '</div>');
 }
 
 /** 事件详情（全文现读——GET /v1/events/{id}）。 */
@@ -728,6 +759,7 @@ async function detailScreen(el, ctx, id) {
   const inboxRows = (ctx.store.inbox && ctx.store.inbox() && ctx.store.inbox().items) || [];
   const approvalRoute = approvalDetailRouteOf(e, inboxRows);
   box.innerHTML = detailBodyHtml(e, detailRuns, approvalRoute);
+  void paintAppliedChange(box.querySelector('[data-ev-doc-change]'), ctx, e);
 
   /* 反查全量 runs 投影（详情面 eventId 命中可能缺席——dedupKey/involved+history 才看得出触发链；
    * 读失败=保留现读明细，不编造空账）。 */
@@ -740,7 +772,8 @@ async function detailScreen(el, ctx, id) {
       const byKey = new Map();
       arr.forEach((x) => { const k = runKeyOf(x); if (k) byKey.set(k, x); });
       detailRuns.forEach((x) => { const k = runKeyOf(x); if (k && !byKey.has(k)) byKey.set(k, x); });
-      box.innerHTML = detailBodyHtml(e, Array.from(byKey.values()), approvalRoute);
+      const slot = box.querySelector('.ev-triggered');
+      if (slot) slot.outerHTML = triggeredHtml(e, Array.from(byKey.values()));
     } catch { /* runs 面读失败不挡事件全文 */ }
   }
 }

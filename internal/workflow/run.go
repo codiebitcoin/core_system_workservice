@@ -437,6 +437,8 @@ type RunOptions struct {
 	// 可选能力，缺省 nil=零闸既有行为面零翻转）。注入后 enabled=false 的锚触发留痕仍在、
 	// run 不落（disabled 计数可见）；判定缺席（未命中/解析失败）=放行（缺口可见不静默拦）。
 	EnabledRules EnabledResolver
+	// Installed rejects events and manual starts outside an explicitly installed workflow set.
+	Installed func(name string, nested bool) bool
 	// Authorizations 授权记忆面（T-SEC-01b——可选能力，nil=零授权记忆：闸锚每次询问，既有
 	// 行为面零翻转）。注入后：闸锚人审判断前先 Check(workflow, action, rv)——remembered=
 	// 已授权放行（history 行 grant-remembered）；未记住/已失效/出错=既有询问流；人工批准
@@ -828,6 +830,12 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 	// （别名闭包读 scheme 不持 r.mu），缺席/自映射=既有行为面零翻转。
 	if route := r.resolveStartRoute(rec.Route); route != rec.Route {
 		wf, source, phases, trans = resolveRunAnchor(route)
+	}
+	if r.opts.Installed != nil && !r.opts.Installed(wf, rec.ParentRun > 0) {
+		r.mu.Lock()
+		r.disabled++
+		r.mu.Unlock()
+		return StartOutcome{Accepted: false, Reason: "workflow-not-installed"}
 	}
 	// 对象 spec 解析接线（v0.27 表投影首段+v0.28 相位投影，workflows 规则 16）：object
 	// 源且装配层注入了解析面 → 对象自声明 spec 一次解析两面投影（相位序列+声明表，声明→

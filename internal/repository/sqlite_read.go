@@ -310,16 +310,18 @@ func (r *SQLiteRepo) RevContent(_ context.Context, kind, scope, name string, rv 
 	switch {
 	case err == nil && curRV == rv:
 		return curRaw, nil
-	case errors.Is(err, sql.ErrNoRows):
-		return "", fmt.Errorf("%w: %s/%s/%s", ErrNotFound, kind, scope, name)
-	case err != nil:
+	case err != nil && !errors.Is(err, sql.ErrNoRows):
 		return "", fmt.Errorf("repository: docs DB 读取: %w", err)
 	}
+	missingCurrent := errors.Is(err, sql.ErrNoRows)
 	var raw string
 	var got int64
 	err = r.db.QueryRow(`SELECT content, rev FROM doc_history WHERE kind=? AND scope=? AND name=? AND rev=?`,
 		kind, scope, name, rv).Scan(&raw, &got)
 	if errors.Is(err, sql.ErrNoRows) {
+		if missingCurrent {
+			return "", fmt.Errorf("%w: %s/%s/%s", ErrNotFound, kind, scope, name)
+		}
 		return "", fmt.Errorf("%w: %s/%s/%s r%d",
 			ErrRevNotFound, kind, scope, name, rv)
 	}

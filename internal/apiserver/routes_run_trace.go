@@ -165,6 +165,7 @@ func registerRunTraceRoutes(d *deps, mux *http.ServeMux) {
 		interventions := collectRunInterventions(rec, d.o.approval, d.o.eventLog)
 		artifacts, rawSessions := collectRunDocsAndRawSessions(r.Context(), rec, d.objects)
 		relations := collectRunRelations(r.Context(), rec, artifacts, d.objects, ghOwner)
+		events := runTraceEvents(d.sch, d.o.eventLog, rec)
 
 		runItem := map[string]any{
 			"run": rec.Run, "workflow": rec.Workflow, "specSource": rec.SpecSource,
@@ -181,6 +182,8 @@ func registerRunTraceRoutes(d *deps, mux *http.ServeMux) {
 			"history":        historyRowsPayload(rec.History),
 			"llmSnapshots":   llmSnapshotsPayload(rec.LLMSnapshots),
 			"metrics":        metricsPayload(rec, time.Now().UTC()), // #354 四族起步（详情统计卡实数源）
+			"nodes":          rec.Nodes,
+			"verify":         rec.Verify,
 			"interventions":  interventions,
 			"nodeArtifacts":  artifacts,
 			"rawSessions":    rawSessions,
@@ -205,6 +208,7 @@ func registerRunTraceRoutes(d *deps, mux *http.ServeMux) {
 			"rawSessions":   rawSessions,
 			"relations":     relations,
 			"cleanupPolicy": d.sch.ArtifactCleanup(),
+			"events":        events,
 		})
 	})
 
@@ -322,6 +326,29 @@ func registerRunTraceRoutes(d *deps, mux *http.ServeMux) {
 			"eventId": ev.ID, "at": ev.At.UTC().Format(time.RFC3339Nano),
 		})
 	})
+}
+
+func runTraceEvents(sch *scheme.Scheme, log EventLogFace, rec workflow.RunRecord) []map[string]any {
+	if log == nil {
+		return nil
+	}
+	targeted, err := log.QueryEvents(opslog.EventQuery{Run: rec.Run, Limit: 100, ShowInfra: true})
+	if err != nil {
+		return nil
+	}
+	out := make([]map[string]any, 0, len(targeted)+1)
+	if rec.EventID != "" {
+		trigger, err := log.QueryEvents(opslog.EventQuery{EventID: rec.EventID, Limit: 1, ShowInfra: true})
+		if err == nil && len(trigger) > 0 {
+			out = append(out, eventRowOf(sch, trigger[0]))
+		}
+	}
+	for _, event := range targeted {
+		if event.Run == rec.Run && event.EventID != rec.EventID {
+			out = append(out, eventRowOf(sch, event))
+		}
+	}
+	return out
 }
 
 func defaultStr(s, fallback string) string {

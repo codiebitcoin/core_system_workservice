@@ -8,7 +8,7 @@
 import { esc, trunc, relAge } from '../core/format.js';
 import { chip, chipGo } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
-import { runStatusWord, RUN_TERMINAL } from './run-identity.js';
+import { isApprovalGate, runStatusWord, RUN_TERMINAL } from './run-identity.js';
 import { runIssueAnchorOf } from './wf-artifacts.js'; // #374 外链仓名单点解析
 
 // #285/#398 run 终态闭合集单点（run-identity.RUN_TERMINAL 引用——不再本地手抄）。
@@ -65,6 +65,67 @@ function docRouteOf(ref) {
       encodeURIComponent(segs.slice(2).join('/'));
   }
   return '';
+}
+
+export function runEvidenceHtml(run, trace, t = tr) {
+  const r = { ...run, ...(trace?.run || {}) };
+  const history = r.history || [];
+  const nodes = new Map((r.nodes || []).map((node) => [node.phase, node.name]));
+  const steps = history.filter((step) => step.to && step.from !== step.to);
+  const failureSteps = history.filter((step) => /(?:error|failed|timeout|blocked|rejected)/i.test(step.on || ''));
+  const events = (trace?.events || []).filter((e) => /^(error|fatal|critical)$/i.test(e.level));
+  const approvals = (trace?.interventions || r.interventions || []).filter((item) => /^(approval-|grant-remembered)/.test(item.kind));
+  const artifacts = (trace?.artifacts || r.nodeArtifacts || []).filter((item) =>
+    item.phase === 'AwaitingApproval' || /^(plan|decision|verdict|diff)$/.test(item.role) || item.kind === 'DocumentDiff');
+  const sessionRefs = new Map();
+  const addSession = (sid, label, route) => {
+    if (sid && !sessionRefs.has(sid)) sessionRefs.set(sid, { label, route });
+  };
+  for (const raw of trace?.rawSessions || r.rawSessions || []) {
+    const ref = raw.docName && docRouteOf([raw.docKind || 'SessionLog', raw.docScope || 'global', raw.docName].join('/'));
+    addSession(raw.sessionId, raw.node || raw.phase, ref);
+  }
+  for (const step of history) addSession(step.sessionId, nodes.get(step.to) || step.to);
+  for (const verdict of r.nodeVerdicts || []) addSession(verdict.session, verdict.node || verdict.phase);
+  addSession(r.sessionId, r.agent);
+  const text = (value) => '<div class="small">' + esc(value) + '</div>';
+  const empty = (value) => '<div class="small faint">' + esc(t(value)) + '</div>';
+  const block = (label, body) => '<section><h3>' + esc(t(label)) + '</h3>' + body + '</section>';
+  const title = r.status === 'triggered' && !r.phase ? t('已收到触发，尚未进入节点')
+    : r.status === 'failed' ? t('执行失败')
+      : r.status === 'converged' ? t('执行已完成') : runStatusWord(r);
+  const lastVerdict = (r.nodeVerdicts || []).at(-1);
+  const conclusion = r.failureReason || r.verify?.note || lastVerdict?.note;
+  return '<div class="card run-evidence"><div class="card-h"><span class="h-title">' + esc(t('运行概览')) + '</span></div>' +
+    '<div class="card-b run-evidence-grid">' +
+    block('结论', '<strong>' + esc(title) + '</strong>' + (conclusion ? text(conclusion) : '')) +
+    block('错误事件与执行错误',
+      (events.map((e) => chipGo(e.type, 'event/' + encodeURIComponent(e.eventId), 'danger') +
+        (e.note ? text(trunc(e.note, 320)) : '')).join('') +
+       failureSteps.map((step) => text([step.on, step.note].filter(Boolean).join(' · '))).join('')) ||
+      empty(trace && Array.isArray(trace.events) ? '暂无关联错误事件或执行错误' : '错误事件归档暂不可用')) +
+    block('实际进入的节点', steps.length
+      ? '<ol>' + steps.map((step) => '<li>' + esc(nodes.get(step.to) || step.to) + ' <span class="small faint">' +
+        esc(step.on || '') + '</span></li>').join('') + '</ol>'
+      : empty('没有节点进入记录')) +
+    block('审批人与产物',
+      ((isApprovalGate(r) ? text(t('等待审批')) : '') +
+        approvals.map((item) => (item.eventId
+          ? chipGo(item.decision || item.kind, 'event/' + encodeURIComponent(item.eventId), 'mute')
+          : text(item.decision || item.kind)) + text(item.actor || t('审批人未记录')) +
+          (item.content ? text(item.content) : '') +
+          (docRouteOf(item.docRef) ? chipGo(t('审批文档'), docRouteOf(item.docRef), 'mute') : '')).join('') +
+        artifacts.map((item) => {
+          const ref = item.kind === 'NodeResult' ? '' : docRouteOf([item.kind, item.scope || 'global', item.name].join('/'));
+          return (ref ? chipGo(item.name, ref, 'mute') : text(item.name || item.role)) +
+            (item.summary ? text(trunc(item.summary, 320)) : '');
+        }).join('')) || empty('暂无审批记录或审批产物')) +
+    block('Agent 会话', Array.from(sessionRefs, ([sid, { label, route }]) =>
+      '<div>' + (route || /^session[-_]/i.test(sid)
+        ? chipGo(sid, route || 'headless/' + encodeURIComponent(sid), 'llm')
+        : esc(sid)) + (label ? ' <span class="small faint">' + esc(label) + '</span>' : '') + '</div>'
+    ).join('') || empty('没有已归档的 Agent 会话')) +
+    '</div></div>';
 }
 
 /** 1. 触发溯源卡（为什么触发 + 失败因由 + 父 run 链）。 */
@@ -709,6 +770,9 @@ export function runDurationOf(run, nowMs) {
   const started = Date.parse(String((run && (run.startedAt || run.at || run.ts)) || ''));
   if (!Number.isFinite(started)) return { word: '无记录', hanging: false, missing: true };
   const st = String((run && run.status) || '');
+  if (st === 'triggered' && !run.phase && !run.history?.length) {
+    return { word: '尚未开始', hanging: false, missing: true };
+  }
   if (String(st) === 'suspended') {
     const w = fmtDurationWords(now - started);
     return { word: (w ? '已挂起 ' + w : '已挂起'), hanging: true, missing: false };
@@ -717,8 +781,10 @@ export function runDurationOf(run, nowMs) {
   if (isTerminalRunLocal(st)) {
     const hist = (Array.isArray(run && run.history) ? run.history : []).filter((h) => h && h.at);
     const last = hist.length ? Date.parse(String(hist[hist.length - 1].at)) : NaN;
-    endMs = Number.isFinite(last) && last > started ? last : started; // 无 history 终态=零时长（真实）
+    if (!Number.isFinite(last) || last < started) return { word: '无记录', hanging: false, missing: true };
+    endMs = last;
   }
+  if (endMs - started >= 0 && endMs - started < 500) return { word: '<1s', hanging: false, missing: false };
   return { word: fmtDurationWords(endMs - started) || '无记录', hanging: false, missing: endMs - started <= 0 };
 }
 
@@ -738,7 +804,7 @@ export function runStatsCardHtml(run, tr0) {
   return '<div class="card" data-run-stats-card style="margin-bottom:14px">' +
     '<div class="card-h"><span class="h-title">' + esc(t('运行统计')) + '</span>' +
     '<span class="h-right">' + (dur.hanging ? chip(dur.word, 'warn') : chip(t('时长 ') + dur.word, dur.missing ? 'mute' : 'acc')) + '</span></div>' +
-    '<div class="card-b" style="display:flex;flex-wrap:wrap;gap:14px;align-items:center">' +
+    '<div class="card-b"><div class="run-stat-grid">' +
     '<span><span class="faint">' + esc(t('运行时长')) + '：</span><b class="mono">' + esc(dur.word) + '</b>' +
     (dur.hanging ? ' <span class="small faint">' + esc(t('（挂起等待中——卡死一眼可见）')) + '</span>' : '') + '</span>' +
     '<span><span class="faint">' + esc(t('token 消耗')) + '：</span>' +
@@ -748,7 +814,7 @@ export function runStatsCardHtml(run, tr0) {
       '</span> <span class="small faint">' + esc(t('（') + tok.calls + esc(t(' 次 LLM 调用）'))) + '</span>' + detail
       : '<span class="small faint mono" title="' + esc((runMetricsNoRecordOf(r, t) || { word: t('该运行未记录 token 用量') }).word) + '">' + esc('—') + '</span>') +
     '</span>' +
-    '</div>' + runMetricBarsHtml(r, t) +
+    '</div>' + runMetricBarsHtml(r, t) + '</div>' +
     '</div>';
 }
 
@@ -804,12 +870,12 @@ export function runMetricsNoRecordOf(run, tr0) {
  * 数据源=run.metrics（服务端同源 BuildRunMetrics：LLMSnapshots+history 纯投影）；
  * 旧代 run 无 metrics=「早于采集启用」词形（#369），不拿 0 冒充已采。条形宽度按同组最大值归一。 */
 function metricBarRow(label, value, max, suffix, t) {
-  const pct = max > 0 ? Math.max(2, Math.round((Number(value) || 0) / max * 100)) : 0;
-  return '<div style="display:flex;align-items:center;gap:6px;margin-top:3px">' +
-    '<span class="small faint" style="flex:0 0 96px">' + esc(t(label)) + '</span>' +
-    '<span style="flex:1;background:rgba(128,128,128,.12);border-radius:4px;height:8px;overflow:hidden">' +
+  const pct = max > 0 && Number(value) > 0 ? Math.max(2, Math.round(Number(value) / max * 100)) : 0;
+  return '<div class="run-metric-row">' +
+    '<span class="small faint">' + esc(t(label)) + '</span>' +
+    '<span class="run-metric-track">' +
       '<span style="display:block;height:100%;width:' + pct + '%;background:var(--ds-acc,#4a8)"></span></span>' +
-    '<span class="small mono" style="flex:0 0 84px;text-align:right">' + esc(String(value == null ? '—' : value) + (suffix || '')) + '</span>' +
+    '<span class="small mono">' + esc(String(value == null ? '—' : value) + (suffix || '')) + '</span>' +
     '</div>';
 }
 

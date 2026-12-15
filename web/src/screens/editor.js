@@ -13,6 +13,7 @@ import { chip, chipGo, kv, emptyBox, screenHead, kindBadge, docRoute } from '../
 import { renderMarkdown, yamlToCards, rawDisclosure, splitFrontmatter } from '../render/md.js';
 import { paintMetaHeader, isGitAddressedRef } from '../render/meta-header.js';
 import { diffLines, renderDiff, diffStats, hunksOf } from '../render/diff.js';
+import { renderArchivedWorkflow } from './archived-workflow.js';
 
 /* AI 修文档通道契约（2026-11-26 用户裁决：文档不再手编——对话框经 LLM 修文档然后 Apply）：
  * window.__CC.chatFaces.docFix(prompt, ref) => Promise<string>|string——返回建议全文；
@@ -80,6 +81,11 @@ async function hydrate(ctx, key) {
   const draftP = row ? ctx.api.draft(kind, name, scope) : Promise.resolve({ ok: false, status: 404, error: tr('无草稿') });
   const [faceR, draftR] = await Promise.all([faceP, draftP]);
   if ((typeof location !== 'undefined' ? location.hash : '') !== stamp) return; // 路由已变=丢弃
+  if (kind === 'Workflow' && faceR.status === 404 && !draftR.ok) {
+    const host = document.querySelector('[data-ed-body]')?.closest('.view-inner')?.parentElement;
+    if (host) await renderArchivedWorkflow(host, ctx, key.ref);
+    return;
+  }
   const prev = ED.get(key.key);
   let base = '';
   let faceRV = 0;

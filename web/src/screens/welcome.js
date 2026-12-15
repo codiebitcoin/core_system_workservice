@@ -198,7 +198,7 @@ export function runningWorkflowsHtml(ctx, scope) {
       if (!hay.includes(scope)) return false;
     }
     const st = statusOf(r);
-    return st && !isTerminalRun(st); // #94：非终态闭合集（converged/failed/done/ok/success/canceled 全排除）
+    return st && !isTerminalRun(st) && (st !== 'triggered' || !!r.phase);
   });
   // opt-44：总览只展示前 8 条，其余用「另有 N 条」交代——避免一屏被历史挂起占满。
   const inflight = runs.sort((a, b) => prioOf(a) - prioOf(b) ||

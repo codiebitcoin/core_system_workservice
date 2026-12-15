@@ -410,6 +410,9 @@ func registerBuiltinNodeExecutes(runner *nodeexecute.Runner, deps builtinDeps) {
 	if runner == nil {
 		return
 	}
+	runner.RegisterBuiltin("kube-inner-monitor-judge", "judge", judgeInnerDevOps)
+	runner.RegisterBuiltin("cored-bug-report", "judge", judgeSelfBug)
+	runner.RegisterBuiltin("cored-bug-report", "issue", reportSelfBug())
 	logf := deps.Logf
 	if logf == nil {
 		logf = func(string, ...any) {}

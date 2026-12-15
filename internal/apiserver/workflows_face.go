@@ -346,9 +346,20 @@ func collectWorkflowRowsWithScheme(ctx context.Context, sch *scheme.Scheme, obje
 	for n := range latest {
 		names[n] = true
 	}
+	installed, restricted := sch.InstalledWorkflows()
 	rows = make([]wfRow, 0, len(names))
 	for name := range names {
 		objs := objsByName[name]
+		if restricted && !installed[name] {
+			lr, hasHistory := latest[name]
+			if !hasHistory {
+				continue
+			}
+			// Keep historical deep links without offering the old definition as installed.
+			rows = append(rows, wfRow{Name: name, RunsTotal: total[name], Runs24h: recent[name],
+				Latest: &wfLatest{Run: lr.Run, Phase: lr.Phase, Status: lr.Status, EventID: lr.EventID}})
+			continue
+		}
 		row := wfRow{
 			Name:             name,
 			SpecSource:       specSourceOf(name, objs),

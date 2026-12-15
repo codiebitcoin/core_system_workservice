@@ -268,13 +268,13 @@ export function runApprovalInfoOf(store, wf, scope, run, startedAt) {
   // 自产、involved=Workflow 锚、run=<N>），缺席才退化为 Workflow 锚匹配（兼容老事件）——
   // 不再因同锚旧 run（如 #484）先入而把判断摘要错配到当前 run（#492）。
   const no = String(run == null ? '' : run);
-  const ev = (no && events.find((e) => e && e.type === 'ApprovalNeeded' &&
-    String(e.run != null ? e.run : '') === no)) ||
-    events.find((e) => e && e.type === 'ApprovalNeeded' &&
-      String(e.involved || '').indexOf(anchor) >= 0);
+  const peers = typeof store.runs === 'function' ? store.runs().filter((r) => r.workflow === wf) : [];
+  const ev = (no && events.find((e) => e && e.type === 'ApprovalNeeded' && String(e.run || '') === no)) ||
+    (peers.length === 1 && events.find((e) => e && e.type === 'ApprovalNeeded' &&
+      !Number(e.run) && e.involved === anchor && (!startedAt || String(e.ts || e.at || '') >= String(startedAt))));
   const docs = events
     .filter((e) => e && e.type === 'DocApplied')
-    .filter((e) => !startedAt || String(e.ts || e.at || '') >= String(startedAt))
+    .filter((e) => no && String(e.run || '') === no)
     .slice(0, 5)
     .map((e) => String(e.involved || '').split(',')[0].trim())
     .filter(Boolean);
@@ -285,14 +285,13 @@ export function runApprovalInfoOf(store, wf, scope, run, startedAt) {
   const drObjs = drAll
     .filter((d) => {
       const a = draftRunAnchorOf(d);
-      if (!a) return true; // 无锚=沿用既有口径
-      if (no && String(a.run || '') !== '' && String(a.run) !== no) return false;
+      if (!a || !no || String(a.run || '') !== no) return false;
       if (a.workflow && wf && String(a.workflow) !== String(wf)) return false;
       return true;
     })
     .slice(0, 5);
-  const drs = drAll.slice(0, 5).map((d) => d.kind + '/' + (d.scope || 'global') + '/' + d.name);
-  return { judge: ev ? String(ev.summary || '') : '', docs, drafts: drs, draftObjs: drObjs };
+  const drs = drObjs.map((d) => d.kind + '/' + (d.scope || 'global') + '/' + d.name);
+  return { judge: ev ? String(ev.summary || ev.note || '') : '', docs, drafts: drs, draftObjs: drObjs };
 }
 
 /** 紧凑信息面词形（welcome 总览卡共用——只出 chips/判断摘要，不带内联文稿区）。 */
@@ -309,7 +308,7 @@ export function runApprovalInfoHtml(info) {
   if (info.judge) {
     parts.push('<span class="small">' + esc(tr('判断：')) + esc(trunc(info.judge, 110)) + '</span>');
   }
-  if (!parts.length) return '<span class="small faint">' + esc(tr('窗口内暂无文档更新（暂无待审草稿）——批准前详情请看「运行详情」。')) + '</span>';
+  if (!parts.length) return '<span class="small faint">' + esc(tr('本次运行暂无已归档的审批依据，详情请看运行记录。')) + '</span>';
   return parts.join(' <span class="faint">·</span> ');
 }
 
