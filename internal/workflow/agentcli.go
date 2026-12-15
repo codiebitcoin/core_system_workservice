@@ -108,6 +108,22 @@ func agentCLIRetryCount(hist []HistoryRow) int {
 	return n
 }
 
+func agentCLIAttemptFailed(history []HistoryRow, phase string) bool {
+	for i := len(history) - 1; i >= 0; i-- {
+		row := history[i]
+		if row.To != phase {
+			continue
+		}
+		switch row.On {
+		case EdgeAgentCLIError:
+			return true
+		case EdgeAgentCLISpawn, EdgeAgentCLIRetry, EdgeAgentCLIResume:
+			return false
+		}
+	}
+	return false
+}
+
 // agentCLINodeOf 相位 → openai CLI provider 的 agent 执行单元节点（纯查投影）：判据=
 // unit=agent ∧ executor≠inner（inner 归轻量面）∧ provider=openai-cli。provider 缺省
 // （空）=DSH 既有通路不命中本面——旧词形零翻转。

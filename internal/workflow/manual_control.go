@@ -266,6 +266,17 @@ func (r *RunLog) manualRespawnLocked(run *RunRecord, actor, note string) (*spawn
 		}
 		node, _ = mergeNodeOverride(node, override)
 		return mk(spawnKindNodeExecute, node), ""
+	case SuspendAgentCLI:
+		node, ok := agentCLINodeOf(run.Nodes, run.Phase)
+		if !ok || r.agentCLISpawner(node) == nil {
+			return nil, "当前阶段没有可重新派发的 CLI Agent"
+		}
+		if !agentCLIAttemptFailed(run.History, run.Phase) {
+			return nil, "当前 CLI Agent 会话尚未返回失败回执"
+		}
+		node, _ = mergeNodeOverride(node, override)
+		histAppend(run, run.Phase, run.Phase, EdgeAgentCLISpawn)
+		return mk(spawnKindAgentCLI, node), ""
 	case SuspendPlan:
 		if r.opts.PlanSessions == nil {
 			return nil, "plan session 面未挂接（PlanSessions 缺席）——重派无从落点"
@@ -297,7 +308,7 @@ func (r *RunLog) manualRespawnLocked(run *RunRecord, actor, note string) (*spawn
 		r.manualPersistLocked(run)
 		return &spawnReq{kind: subRunKind(node), run: *run, node: node}, ""
 	}
-	return nil, fmt.Sprintf("挂起因由 %q 不支持重派（service/inner-agent/connectops/nodeExecute/plan-session/fanout 之外无从落点）", why)
+	return nil, fmt.Sprintf("挂起因由 %q 不支持重派", why)
 }
 
 // manualResumeNote 留痕注记词形（主体+时间+说明——issue 验收：note=操作主体+时间可溯）。
