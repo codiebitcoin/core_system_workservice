@@ -249,8 +249,11 @@ function paintWorkbenchLabel() {
 
 /* #116 左栏整栏收起：窄条 icon-only，状态 localStorage 记忆；
  * 收起时 nav 项保留 title（原生 hover 浮出词形），点侧栏箭头即展开。 */
-let sideCollapsed = false;
-try { sideCollapsed = (typeof localStorage !== 'undefined' && localStorage.getItem('cc.sideCollapsed') === '1'); } catch { /* ignore */ }
+let sideCollapsed = typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 700px)').matches;
+try {
+  const savedSide = typeof localStorage !== 'undefined' ? localStorage.getItem('cc.sideCollapsed') : null;
+  if (savedSide !== null) sideCollapsed = savedSide === '1';
+} catch { /* ignore */ }
 function paintSideCollapsed(root) {
   const scope = root || (typeof document !== 'undefined' ? document : null);
   if (!scope || !scope.querySelector) return;
@@ -378,9 +381,9 @@ function navItemHtml(route, label, icon, cls) {
   const title = route === 'approvals'
     ? esc(tr('徽标数=inbox 待批投影（挂起 run 闸/派单/提案/草稿/escalate 停等）——进页清单与徽标同一投影；数字不同=快照未刷新'))
     : text;
-  return '<div class="nav-item ' + cls + '" title="' + title + '" data-nav="' + esc(route.split('/')[0]) +
-    '" data-go="' + esc(route) + '"><span class="nav-ico">' + icon + '</span>' +
-    '<span class="nav-text">' + text + '</span>' + badge + '</div>';
+  return '<a class="nav-item ' + cls + '" href="#/' + esc(route) + '" aria-label="' + text + '" title="' + title +
+    '" data-nav="' + esc(route.split('/')[0]) + '" data-go="' + esc(route) + '"><span class="nav-ico" aria-hidden="true">' +
+    icon + '</span><span class="nav-text">' + text + '</span>' + badge + '</a>';
 }
 
 /* T-UI-01 侧栏组：entry=路由条目 [route,label,icon] 或组 {label,icon,items:[…]}。
@@ -410,8 +413,7 @@ function sidebarHtml() {
   const sub = sec.sub
     ? '<div class="nav-sub-h" title="' + esc(tr(sec.sub.label)) + '" data-fold="' + esc(sec.sub.label) + '"><span class="nav-ico fold-chev">' + (foldState[sec.sub.label] ? '▸' : '▾') + '</span><span class="nav-text">' + esc(tr(sec.sub.label)) + '</span></div>' +
       (foldState[sec.sub.label] ? '' : '<nav class="side-nav l3">' + sec.sub.items.map(([r, label, icon]) =>
-        '<div class="nav-item l3" title="' + esc(tr(label)) + '" data-nav="' + esc(r.split('/')[0]) + '" data-go="' + esc(r) + '">' +
-        '<span class="nav-ico">' + icon + '</span><span class="nav-text">' + esc(tr(label)) + '</span></div>').join('') + '</nav>')
+        navItemHtml(r, label, icon, 'l3')).join('') + '</nav>')
     : '';
   return '<nav class="side-nav l2">' + items + '</nav>' + sub;
 }
@@ -552,6 +554,8 @@ function paintNav(route) {
       (r === 'welcome' && (route === 'service')) ||
       (r === 'chatlist' && (route === 'session' || route.startsWith('chat')));
     n.classList.toggle('active', on);
+    if (on) n.setAttribute('aria-current', 'page');
+    else n.removeAttribute('aria-current');
   });
 }
 

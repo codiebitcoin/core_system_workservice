@@ -1793,7 +1793,7 @@ async function hydrateLedger(ctx) {
     '<div style="margin-bottom:8px">' + chips + pager + '</div>' +
     '<div style="margin-bottom:8px">' + wordChips + '</div>' +
     '<div style="margin-bottom:8px">' + whoChips + '</div>' +
-    '<div style="overflow-x:auto"><table class="tbl"><thead><tr>' +
+    '<div class="table-responsive"><table class="tbl"><thead><tr>' +
     tr('<th>时刻</th><th>主题 · 判断什么 · 结果</th><th>判定主体</th><th>rv</th><th></th></tr></thead><tbody>') +
     pageRows.map((x) => {
       const key = String(x.approvalId || (x.obj + ':' + x.ts));

@@ -811,12 +811,7 @@
 .cc-app .workflow-metrics-layout { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(0, 4fr); gap: 16px; align-items: start; }
 .cc-app .workflow-metrics-side ul, .cc-app .workflow-metrics-timeline { list-style: none; margin: 10px 0; padding: 0; }
 .cc-app .workflow-metrics-side button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: start; }
-.cc-app .workflow-metrics-table { max-width: 100%; overflow: auto; margin: 8px 0; }
-.cc-app .workflow-metrics-table table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.cc-app .workflow-metrics-table th, .cc-app .workflow-metrics-table td {
-  padding: 7px 8px; text-align: start; border-bottom: 1px solid var(--border); white-space: nowrap;
-}
-.cc-app .workflow-metrics-table thead th { color: var(--text-2); font-weight: 500; }
+.cc-app .workflow-metrics-table { margin: var(--sp-2) 0; font-variant-numeric: tabular-nums; }
 .cc-app .workflow-metrics-charts, .cc-app .workflow-metrics-detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .cc-app .workflow-metrics-chart { padding: 12px; }
 .cc-app .workflow-metrics-chart h3 { margin: 0; }
