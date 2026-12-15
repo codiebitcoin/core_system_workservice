@@ -34,7 +34,7 @@ test('#/docs 屏：机制腔描述卡退役；标签直链保留清除筛选', (
 test('#/tags 详情行 CRUD 同口径 + 两栏屏头新建', () => {
   assert.match(tagsSrc, /data-tags-del="/, 'tag 详情行删除词位');
   assert.match(tagsSrc, /data-tags-del-rv="/, 'tag 详情行 rv 随行');
-  assert.match(tagsSrc, /chipGo\(tr\('编辑'\), objRoute\(/, 'tag 详情行编辑入口');
+  assert.match(tagsSrc, /chipGo\(tr\('编辑'\), route \+ '\/edit'/, 'tag 详情行编辑入口');
   assert.match(tagsSrc, /data-tags-create/, '标签屏头 + 新建');
   assert.match(tagsSrc, /openDocCreateModal/, '新建复用 objects.js');
   assert.match(tagsSrc, /openDocDeleteModal/, '删除复用 objects.js');

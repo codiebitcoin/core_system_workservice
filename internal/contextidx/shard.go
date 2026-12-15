@@ -8,6 +8,7 @@ package contextidx
 
 import (
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -93,6 +94,35 @@ func (c *ShardCache) invalidate(updated *Doc, cause string) {
 		if score >= float64(c.threshold) {
 			sh.Stale = true
 			sh.Reason = cause + " " + updated.Key() + " relevance=" + strconv.FormatFloat(Round1(score), 'f', -1, 64)
+		}
+	}
+}
+
+// invalidateTagChanges expires the exact tag shards affected by a membership change.
+func (c *ShardCache) invalidateTagChanges(before, after *Doc) {
+	var oldTags, newTags []Tag
+	if before != nil {
+		oldTags = before.Tags
+	}
+	if after != nil {
+		newTags = after.Tags
+	}
+	if slices.Equal(oldTags, newTags) {
+		return
+	}
+	changed := make(map[Tag]bool, len(oldTags)+len(newTags))
+	for _, tag := range oldTags {
+		changed[tag] = true
+	}
+	for _, tag := range newTags {
+		changed[tag] = !changed[tag]
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for tag, different := range changed {
+		if shard := c.shards[tag.TagType+":"+tag.Tag]; different && shard != nil && !shard.Stale {
+			shard.Stale = true
+			shard.Reason = "TagMembershipChanged " + tag.Key()
 		}
 	}
 }

@@ -13,6 +13,8 @@
 package contextidx
 
 import (
+	"errors"
+	"io/fs"
 	"regexp"
 	"strings"
 
@@ -215,18 +217,24 @@ func (ix *Index) BuildDesignDocs(src DesignSource) error {
 	}
 	ix.bindDesignSource(src)
 	for _, f := range files {
-		if !designIndexedPath(f.Path) {
-			continue
-		}
-		content, err := src.Read(f.Repo, f.Path)
-		if err != nil || len(content) == 0 {
-			continue // 单份不可读=缺席（诚实降级，不编造）
-		}
-		if d := ParseDesignDoc(f.Repo, f.Path, content); d != nil {
-			ix.putDesignDoc(d)
-		}
+		ix.refreshDesignDoc(src, f.Repo, f.Path)
 	}
 	return nil
+}
+
+// refreshDesignDoc uses both the document and its metadata sidecar when available.
+func (ix *Index) refreshDesignDoc(src DesignSource, repo, path string) {
+	if src == nil || !designIndexedPath(path) {
+		return
+	}
+	content, err := src.Read(repo, path)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			ix.RemoveDesignDoc(repo, path)
+		}
+		return
+	}
+	ix.UpsertDesignDoc(repo, path, content)
 }
 
 // UpsertDesignDoc 单份设计文档增量落索引（DocApplied 事件跟随路；不可解析=摘除）。
@@ -237,6 +245,12 @@ func (ix *Index) UpsertDesignDoc(repo, path string, content []byte) bool {
 	d := ParseDesignDoc(repo, path, content)
 	if d == nil {
 		return ix.RemoveDesignDoc(repo, path)
+	}
+	if source, ok := ix.designSource().(interface {
+		ReadTags(repo, path string) []Tag
+	}); ok {
+		d.Tags = uniqueTags(append(d.Tags, source.ReadTags(repo, path)...))
+		d.Keywords = dedupTokens(append(d.Keywords, Tokenize(strings.Join(tagNames(d.Tags), " "))...))
 	}
 	ix.putDesignDoc(d)
 	return true
@@ -249,12 +263,13 @@ func (ix *Index) RemoveDesignDoc(repo, path string) bool {
 	}
 	key := docKey("Doc", DesignDocScope(repo), DesignDocName(path))
 	ix.mu.Lock()
-	_, ok := ix.docs[key]
+	previous, ok := ix.docs[key]
 	delete(ix.docs, key)
 	if ok {
 		ix.version.Add(1)
 	}
 	ix.mu.Unlock()
+	ix.shards.invalidateTagChanges(previous, nil)
 	return ok
 }
 
@@ -277,9 +292,11 @@ func (ix *Index) DesignLen() int {
 // putDesignDoc 落单条设计文档 chunk 并推进版本（缓存键随版本自然失效）。
 func (ix *Index) putDesignDoc(d *Doc) {
 	ix.mu.Lock()
+	previous := ix.docs[d.Key()]
 	ix.docs[d.Key()] = d
 	ix.version.Add(1)
 	ix.mu.Unlock()
+	ix.shards.invalidateTagChanges(previous, d)
 }
 
 // docKey 与 Doc.Key 同词形（Remove 侧无 Doc 实例时用）。

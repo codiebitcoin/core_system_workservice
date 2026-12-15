@@ -160,6 +160,12 @@ func run() error {
 		}
 	}
 
+	if ctxIndex != nil {
+		if err := ctxIndex.Build(ctx); err != nil {
+			fmt.Fprintf(os.Stderr, "cored: context index build: %v\n", err)
+		}
+	}
+
 	// #270 B2：调度/巡逻与会话活性参数 scheme 声明覆盖（runtime.scheduler / runtime.sessionWatch
 	// 声明在册的叶子逐字段覆盖 flag 值——取值优先级单点 sch.SchedulerOver/SessionWatchOver，
 	// 此处即覆盖后唯一装配基线；全部消费点为装配期读一次，改声明需重启；flag 词形兼容窗口
@@ -246,10 +252,12 @@ func run() error {
 		semanticBus = eventbus.NewSemanticBus(bus, *notifyDedupWindow)
 		fmt.Fprintf(os.Stderr, "cored: Escalate 语义 dedup=on（#88 稳定键同因合并，窗口 %s）\n", *notifyDedupWindow)
 	}
-	// 上下文索引事件跟随（BUG-005：DocApplied→单对象 chunk 增量重切 + 分片按 Relevance≥
-	// rebuildThreshold 标 stale，不全量重建——写放大抑制的机械落点）。
 	if ctxIndex != nil {
-		go ctxIndex.Start(ctx, bus)
+		if *fl.DocsBackend == "sqlite" || *fl.DocsBackend == "mariadb" {
+			go ctxIndex.StartDesignUpdates(ctx, bus)
+		} else {
+			go ctxIndex.Start(ctx, bus)
+		}
 	}
 	// #449（2026-12-09 用户裁决）：Provider 自动缓存先 disable——启动时一次性把现存
 	// origin=provider-cache 条目标 stale（reason=disabled-by-decree-2026-12-09，不删文件、
