@@ -1,21 +1,31 @@
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { t as tr } from '../core/i18n.js';
-import { htmlModal } from './modal.js';
 
-export async function openAgentTerminal(path) {
-  const body = document.createElement('div');
-  const status = document.createElement('p');
+export function mountAgentTerminal(root, route) {
+  const doc = root.ownerDocument;
+  const win = doc.defaultView;
+  doc.title = tr('Agent 终端');
+  const page = doc.createElement('main');
+  page.className = 'agent-terminal-tab';
+  page.dataset.agentTerminal = '';
+  const header = doc.createElement('header');
+  const title = doc.createElement('h1');
+  title.textContent = tr('Agent 终端');
+  const status = doc.createElement('span');
   status.setAttribute('role', 'status');
   status.textContent = tr('正在连接 Agent 终端…');
-  const screen = document.createElement('div');
-  screen.style.cssText = 'height:min(64vh,560px);padding:8px;background:#15191f';
-  body.append(status, screen);
-  const closed = htmlModal({ title: tr('续接 Agent 会话'), node: body, wide: true });
-  const dialog = screen.closest('[data-cc-dialog]');
-  if (!dialog) return;
-  const shown = new Promise((resolve) => dialog.addEventListener('shown.bs.modal', () => resolve(true), { once: true }));
-  if (!(await Promise.race([shown, closed.then(() => false)]))) return;
+  const session = doc.createElement('a');
+  const details = new URL(win.location.href);
+  details.searchParams.delete('agent-terminal');
+  details.hash = route.sessionHref;
+  session.href = details.href;
+  session.textContent = tr('查看会话详情');
+  const screen = doc.createElement('div');
+  screen.className = 'agent-terminal-tab-screen';
+  header.append(title, status, session);
+  page.append(header, screen);
+  root.replaceChildren(page);
 
   const term = new Terminal({ cursorBlink: true, scrollback: 5000, fontSize: 13 });
   const fit = new FitAddon();
@@ -23,15 +33,19 @@ export async function openAgentTerminal(path) {
   term.open(screen);
   fit.fit();
 
-  const url = new URL('/' + path, window.location.origin);
+  const url = new URL('/' + route.path, win.location.origin);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-  url.searchParams.set('cols', term.cols);
-  url.searchParams.set('rows', term.rows);
-  const socket = new WebSocket(url);
+  const cols = Math.max(40, Math.min(240, term.cols));
+  const rows = Math.max(12, Math.min(80, term.rows));
+  if (cols !== term.cols || rows !== term.rows) term.resize(cols, rows);
+  url.searchParams.set('cols', cols);
+  url.searchParams.set('rows', rows);
+
+  const socket = new win.WebSocket(url);
   socket.binaryType = 'arraybuffer';
   const encoder = new TextEncoder();
   term.onData((data) => {
-    if (socket.readyState === WebSocket.OPEN) socket.send(encoder.encode(data));
+    if (socket.readyState === win.WebSocket.OPEN) socket.send(encoder.encode(data));
   });
   socket.onopen = () => {
     status.textContent = tr('已连接 Agent 终端');
@@ -41,7 +55,11 @@ export async function openAgentTerminal(path) {
   socket.onclose = (event) => {
     status.textContent = event.code === 1000 ? tr('终端已关闭') : tr('Agent 终端连接已中断');
   };
-  await closed;
-  socket.close();
-  term.dispose();
+  win.addEventListener('pagehide', () => {
+    socket.close();
+    term.dispose();
+  }, { once: true });
+  win.addEventListener('pageshow', (event) => {
+    if (event.persisted) win.location.reload();
+  });
 }

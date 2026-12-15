@@ -21,6 +21,7 @@ import { bindSessionTranscript } from './session-transcript-interactions.js';
 export { parseSessionTurns, sessionLogTurnsHtml } from './session-transcript.js';
 import { t as tr } from '../core/i18n.js';
 import { htmlModal } from './modal.js';
+import { agentTerminalRoute } from '../core/agent-terminal-route.js';
 /* #359 装配上下文折叠与锚词形链接化原语（R-ENG-7 拆分——依赖单向：本模块 ← session-log-ctxpack）。 */
 import {
   objRouteFromInvolved,
@@ -324,6 +325,12 @@ export function sessionLogViewHtml(model, rawYaml, opts) {
 
   const noticeHtml = o.notice ? '<div class="sesslog-notice small" data-sesslog-notice>' + esc(o.notice) + '</div>' : '';
 
+  const terminal = m.ref?.scope === 'global' ? agentTerminalRoute(m.run, m.ref.name) : null;
+  const resume = terminal
+    ? '<a class="btn btn-secondary sm" data-sesslog-resume hidden target="_blank" rel="noopener noreferrer" href="' +
+      esc(terminal.href) + '">' + esc(tr('续接 Agent 会话')) + '</a>'
+    : '';
+
   return '<div class="view-inner sesslog-screen" data-sesslog-screen>' +
     '<header class="sesslog-head" data-sesslog-head>' +
     '<div class="sesslog-head-top">' +
@@ -334,7 +341,7 @@ export function sessionLogViewHtml(model, rawYaml, opts) {
     '<div class="sesslog-actions">' +
     chipGo('← ' + tr('会话列表'), 'chatlist', 'mute', false, tr('回到会话入口')) +
     lockControls +
-    (m.run > 0 && m.ref?.scope === 'global' ? '<button type="button" class="btn btn-secondary sm" data-sesslog-resume hidden>' + esc(tr('续接 Agent 会话')) + '</button>' : '') +
+    resume +
     '</div></div>' +
     '<div class="sesslog-meta-badges" data-sesslog-badges>' + badges.join(' ') + '</div>' +
     '</header>' +
@@ -410,14 +417,9 @@ export async function renderSessionLogScreen(el, ctx, ref) {
     bindSessionTranscript(el, ctx);
     const resume = el.querySelector('[data-sesslog-resume]');
     if (resume && ctx?.api?.request) {
-      const path = 'v1/agent-terminal/' + model.run + '/' + encodeURIComponent(name);
-      void ctx.api.request(path).then((response) => {
-        if (!response?.ok || !resume.isConnected) return;
-        resume.hidden = false;
-        resume.onclick = async () => {
-          const terminal = await import('./agent-terminal.js');
-          if (resume.isConnected) void terminal.openAgentTerminal(path);
-        };
+      const terminal = agentTerminalRoute(model.run, name);
+      void ctx.api.request(terminal.path).then((response) => {
+        if (response?.ok && resume.isConnected) resume.hidden = false;
       }).catch(() => {});
     }
     el.querySelector('[data-sesslog-unlock]')?.addEventListener('click', () => {

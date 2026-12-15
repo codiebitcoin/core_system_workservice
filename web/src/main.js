@@ -12,6 +12,7 @@ import '../styles/components.css';
 import '../styles/screens.css';
 import '../styles/chat.css';
 import '@xterm/xterm/css/xterm.css';
+import '../styles/agent-terminal.css';
 import '../styles/home.css';
 import '../styles/theme-dsh.css';
 
@@ -35,6 +36,7 @@ import { pendingCountOf, refreshPendingInbox, cachedPendingInbox } from './core/
 import { ensureLocale, getLocale, onLocaleChange, setLocale, t as tr } from './core/i18n.js';
 import { getTheme, resolveTheme, systemPrefersDark, applyTheme, setTheme, onThemeChange, watchSystemTheme } from './core/theme.js';
 import { BRAND } from './core/brand.js';
+import { parseAgentTerminalLocation } from './core/agent-terminal-route.js';
 import { versionInfo, normalizeVersionPayload, mergeVersion, versionDrift, versionLabel, fullVersionString } from './core/build-version.js';
 
 async function loadStyledScreen(screen, stylesheet) {
@@ -750,6 +752,14 @@ async function hydrateDocs() {
 export function mount(root, opts = {}) {
   if (!root) return null;
   root.classList.add('cc-app');
+  const terminalRoute = parseAgentTerminalLocation((opts.location || root.ownerDocument.defaultView?.location)?.search);
+  if (terminalRoute) {
+    root.textContent = tr('正在连接 Agent 终端…');
+    void import('./screens/agent-terminal.js')
+      .then(({ mountAgentTerminal }) => mountAgentTerminal(root, terminalRoute))
+      .catch(() => { root.textContent = tr('Agent 终端加载失败'); });
+    return null;
+  }
   root.innerHTML = shellHtml();
   const paintTheme = () => applyTheme(root, resolveTheme(getTheme(), systemPrefersDark(opts.window || (typeof window !== 'undefined' ? window : null))));
   paintTheme(); // #159：首帧套用记忆的主题（含跟随系统），不闪白
