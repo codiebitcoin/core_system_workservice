@@ -209,6 +209,17 @@ func (r *GitRepo) concretePath(k scheme.Kind, scope, name string) (string, error
 	if err != nil {
 		return "", err
 	}
+	if len(pats) > 1 && k.Name == "Scheme" {
+		// The active root and imported aspects share a builtin scope but have
+		// different storage branches.
+		root := r.sch.IsActiveObject(scope, name)
+		for _, path := range pats {
+			if (path == "core/scheme.yaml") == root {
+				pats = []string{path}
+				break
+			}
+		}
+	}
 	if len(pats) != 1 {
 		return "", fmt.Errorf("%w: kind %q scope=%q 解析出 %d 条路径（要恰一条）", ErrScope, k.Name, scope, len(pats))
 	}

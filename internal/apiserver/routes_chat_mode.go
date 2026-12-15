@@ -94,7 +94,7 @@ func registerSessionChatModeRoutes(d *deps, mux *http.ServeMux) {
 			return
 		}
 		var choices []pendingChatSecret
-		if d.runs != nil && route.Gate("", sessionchat.CapabilityCredentialInput) {
+		if d.runs != nil && route.Gate("", sessionchat.CapabilityCredentialInput) && route.AllowsTool("", sessionchat.ToolCredentialInput) {
 			for _, run := range d.runs.State().Runs {
 				if run.SessionID == sessionID && canWriteChatSecrets(d, r, run) {
 					choices = append(choices, chatSecretChoices(run)...)
@@ -139,7 +139,7 @@ func registerSessionChatModeRoutes(d *deps, mux *http.ServeMux) {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
 			return
 		}
-		if !route.Gate("", sessionchat.CapabilityCredentialInput) {
+		if !route.Gate("", sessionchat.CapabilityCredentialInput) || !route.AllowsTool("", sessionchat.ToolCredentialInput) {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "当前 chat 模式未启用凭据输入"})
 			return
 		}

@@ -1322,7 +1322,7 @@ func run() error {
 		// systems/**/docs/** markdown 同时并入 RAG 索引（kind=Doc，scope=design/<repo>）——
 		// rule_eng.md R-ENG-7「≤800 行」由此进 agent 上下文装配 Rules 段与关键词检索。
 		readWorkflowDesign := workflowDesignReader(func(run workflow.RunRecord) (string, error) {
-			return workflowDesignInput(sch, designDocs, run)
+			return workflowDesignInput(sch, designDocs, workflowDesignParent(run, runs.RunOf))
 		})
 		workflowDesignSource.Store(&readWorkflowDesign)
 		attachDesignIndex(ctxIndex, designDocs)
@@ -1459,7 +1459,7 @@ func run() error {
 			SecretResolve: secretResolveOf(secrets),
 			// design 先行闸读面（issue #277 三批②）：--design-repo 装配的 Set 即清单源；
 			// 缺席（未注册设计仓）=闸缺席零翻转。
-			DesignDocs: designDocs,
+			DesignDocs: apiserver.WithBundledDesignDocs(designDocs),
 		}
 		applier = engine
 		// #104：rv=0 出厂对象 Apply 准入（builtin/default scheme 库 rv=0 可更新，

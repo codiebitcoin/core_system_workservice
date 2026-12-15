@@ -652,6 +652,10 @@ func New(sch *scheme.Scheme, objects ObjectSource, applier Applier, drafts Draft
 	if d.o != nil && d.o.chat != nil {
 		if d.o.workflowAuthoring && d.applier != nil && d.objects != nil && d.sch != nil {
 			d.o.chat.WorkflowAuthoring = d.workflowAuthoringService()
+			d.o.chat.ModeSources = d.chatModeSources
+			if engine, ok := d.applier.(*apply.Engine); ok {
+				engine.SetSpecSemantics("ChatMode", d.validateChatMode)
+			}
 		}
 		d.o.chat.Register(mux) // #236 内置会话（独立部署时首页/会话屏的真实通路）
 		registerSessionChatModeRoutes(d, mux)

@@ -49,3 +49,23 @@ func workflowDesignInput(sch *scheme.Scheme, docs *docrepo.Set, run workflow.Run
 }
 
 type workflowDesignReader func(workflow.RunRecord) (string, error)
+
+// A child may carry a new dispatch key while retaining the original involved document.
+func workflowDesignParent(run workflow.RunRecord, lookup func(int64) (workflow.RunRecord, bool)) workflow.RunRecord {
+	if !strings.HasPrefix(run.Involved, "DesignDoc/") {
+		return run
+	}
+	prefix := "apply:" + run.Involved + ":"
+	parentID := run.ParentRun
+	for depth := 0; depth < 32 && parentID > 0 && !strings.HasPrefix(run.DedupKey, prefix); depth++ {
+		parent, ok := lookup(parentID)
+		if !ok || parent.Involved != run.Involved {
+			break
+		}
+		if strings.HasPrefix(parent.DedupKey, prefix) {
+			run.DedupKey = parent.DedupKey
+		}
+		parentID = parent.ParentRun
+	}
+	return run
+}

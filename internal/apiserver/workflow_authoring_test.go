@@ -27,6 +27,9 @@ func TestWorkflowAuthoringCarriesDesignAndCorrectionsThroughRegistration(t *test
 	const design = "core/workflow-design/report-timer.md"
 	docs, err := docrepo.NewSet("core=" + designDocRepo(t, map[string]string{
 		"workflow-design/report-timer.md": "# 报表巡检\n\n验收口径为已归档的告警数量。",
+		"chat-modes/report-edit.md":       "# 模式独立正文",
+		"rules/report-edit.md":            "# 报表规则 R-42",
+		"context/records.md":              "# 数据口径与来源",
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -40,6 +43,23 @@ func TestWorkflowAuthoringCarriesDesignAndCorrectionsThroughRegistration(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
+	mode := &repository.Object{Kind: "ChatMode", Scope: "global", Name: "chat-mode-doc-edit",
+		Content: []byte(`apiVersion: core/v1
+kind: ChatMode
+metadata: {name: chat-mode-doc-edit, scope: global}
+spec:
+  mode: doc-edit
+  enable: true
+  designRef: DesignDoc/core/chat-modes/report-edit.md
+  refRules: [DesignDoc/core/rules/report-edit.md]
+  refDocs: [DesignDoc/core/context/records.md]
+  tools: [workflow-authoring]
+  workflows: []
+  prompt: 审核报表流程后再写草稿
+`)}
+	if _, _, err := repo.Write(context.Background(), mode, "authoring-test", ""); err != nil {
+		t.Fatal(err)
+	}
 	var turns atomic.Int32
 	fakeModel := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var request struct{ Messages []map[string]string }
@@ -50,7 +70,7 @@ func TestWorkflowAuthoringCarriesDesignAndCorrectionsThroughRegistration(t *test
 		}
 		turn := turns.Add(1)
 		system, user := request.Messages[0]["content"], request.Messages[len(request.Messages)-1]["content"]
-		for _, required := range []string{"Workflow 创建规则", "Scheme/Workflow", design, "验收口径为已归档的告警数量"} {
+		for _, required := range []string{"Workflow 创建规则", "Scheme/Workflow", design, "验收口径为已归档的告警数量", "模式独立正文", "报表规则 R-42", "数据口径与来源", "审核报表流程后再写草稿"} {
 			if !strings.Contains(system, required) {
 				t.Errorf("turn %d missing source %q", turn, required)
 			}
@@ -58,7 +78,7 @@ func TestWorkflowAuthoringCarriesDesignAndCorrectionsThroughRegistration(t *test
 		interval := "30m"
 		if turn == 2 {
 			if !strings.Contains(user, "改成每 10 分钟") || !strings.Contains(user, "30m") ||
-				!strings.Contains(request.Messages[1]["content"], "只定时") {
+				!strings.Contains(fmt.Sprint(request.Messages[1:len(request.Messages)-1]), "只定时") {
 				t.Errorf("second turn did not receive the earlier request and draft: %+v", request.Messages[1:])
 			}
 			interval = "10m"
@@ -72,7 +92,7 @@ spec:
     timer: {enabled: true, interval: %s}
   phases:
     - {name: start, phase: Idle, unit: gate}
-    - {name: report, phase: Reporting, unit: agent, connector: connectops-codex, dispatch: cli, op: codex-exec, agentRef: Agent/global/reporter}
+    - {name: report, phase: Reporting, unit: agent, connector: connectops-codex, provider: openai-cli, dispatch: cli, op: codex-exec, agentRef: Agent/global/reporter, prompt: 汇总已归档告警}
   transitions:
     - {from: Idle, "on": advance, to: Reporting}
 `, interval)
@@ -91,7 +111,7 @@ spec:
 	if _, _, err := repo.Write(context.Background(), provider, "authoring-test", ""); err != nil {
 		t.Fatal(err)
 	}
-	engine := &apply.Engine{Sch: sch, Repo: repo, Bus: eventbus.NewBus(nil), Perm: fixturePerm(t), DesignDocs: docs}
+	engine := &apply.Engine{Sch: sch, Repo: repo, Bus: eventbus.NewBus(nil), Perm: fixturePerm(t), DesignDocs: WithBundledDesignDocs(docs)}
 	handler := New(sch, repo, engine, nil, nil, nil, nil, nil, nil,
 		WithSessionChat(sessionchat.New("", repo, authoringTestSecret{})), WithWorkflowAuthoring(), WithDesignDocs(docs),
 		WithAuthToken("authoring-test"))
@@ -123,10 +143,7 @@ spec:
 	if _, err := repo.Get(context.Background(), "Workflow", "global", "report-timer"); err == nil {
 		t.Fatal("model turn wrote an executable Workflow")
 	}
-	if reply := turn("确认创建"); !strings.Contains(reply, "豁免设计文档") {
-		t.Fatalf("root Scheme acknowledgment missing: %s", reply)
-	}
-	if reply := turn("确认创建并豁免设计文档"); !strings.Contains(reply, "登记到工作流列表") {
+	if reply := turn("确认创建"); !strings.Contains(reply, "登记到工作流列表") {
 		t.Fatalf("creation receipt: %s", reply)
 	}
 	obj, err := repo.Get(context.Background(), "Workflow", "global", "report-timer")

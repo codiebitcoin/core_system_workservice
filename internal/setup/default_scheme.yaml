@@ -253,6 +253,12 @@ spec:
         capabilities: "{doc-edit: ?bool, task-create: ?bool, credential-input: ?bool}"
         route: "?prompt|fixed (=prompt)"
         title: "?string"
+        designRef: "ref"                                  # 每份模式声明有自己独立的设计文档
+        workflows: "?[]ref"                               # 允许的 Workflow 定义
+        tools: "?[]string"                                # 宿主已接线的工具名
+        refRules: "?[]ref"                                # 注入正文的 Rule 或规则文档
+        refDocs: "?[]ref"                                 # 注入正文的默认资料
+        prompt: "?string"                                 # 当前模式的角色指令
 
     - kind: Proposal                 # 内部变更提案对象（concepts/proposal.md——系统/Agent 跨系统提案与审计归档载体；人类日常入口统一为 rootAgent 对话，不在控制台前置独立「需求提案」一级菜单）
       builtin: true

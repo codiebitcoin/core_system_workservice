@@ -89,7 +89,9 @@ type Engine struct {
 	// SpecSemantics kind→声明语义校验器（2026-11-28 用户令「apply 文档的时候 validate scheme
 	// 了吗？没有就实现下」——准入闸 ③b：结构准入过≠声明可用，跨字段一致性在此闸）。注册制
 	// （装配层 SetSpecSemantics 注入；缺席 kind=既有行为面零翻转——纯结构口径不变）。
-	SpecSemantics map[string]func(raw []byte) error
+	SpecSemantics   map[string]func(raw []byte) error
+	specSemanticsMu sync.RWMutex
+	chatModeWrites  sync.Mutex
 	// RequiresResolver connectOps 依赖在册解析（装配层注入；nil=未知→只提示不阻塞）。
 	// 返回 (满足, 缺口说明)：name 已归一为 github.com/<owner>/<repo>，op 可为空（整个连接器）。
 	RequiresResolver func(name, op string) (bool, string)
@@ -128,6 +130,8 @@ func (e *Engine) lockDraftAnchor(anchor string) func() {
 // SetSpecSemantics 注册 kind 域语义校验器（幂等覆盖；fn=nil=注销该 kind——装配序解耦，
 // 与 SetVerifyGate 同款后注入范式）。
 func (e *Engine) SetSpecSemantics(kind string, fn func(raw []byte) error) {
+	e.specSemanticsMu.Lock()
+	defer e.specSemanticsMu.Unlock()
 	if e.SpecSemantics == nil {
 		e.SpecSemantics = map[string]func([]byte) error{}
 	}
@@ -196,6 +200,10 @@ func (e *Engine) Apply(ctx context.Context, o *repository.Object, opt Options) (
 	if o == nil || o.Kind == "" || o.Name == "" || o.Scope == "" {
 		return nil, ErrObject
 	}
+	if o.Kind == "ChatMode" && !opt.DryRun {
+		e.chatModeWrites.Lock()
+		defer e.chatModeWrites.Unlock()
+	}
 	objKey := fmt.Sprintf("%s/%s/%s", o.Kind, o.Scope, o.Name)
 
 	o, opt, trigLabels, err := prepareTriggerMetadata(o, opt)
@@ -241,6 +249,10 @@ func (e *Engine) ApplyDraft(ctx context.Context, kind, scope, name string, opt O
 	}
 	if e.Drafts == nil {
 		return nil, draft.ErrNoStore
+	}
+	if kind == "ChatMode" && !opt.DryRun {
+		e.chatModeWrites.Lock()
+		defer e.chatModeWrites.Unlock()
 	}
 	d, err := e.Drafts.Get(kind, scope, name)
 	if err != nil {
@@ -378,7 +390,10 @@ func (e *Engine) admit(ctx context.Context, objKey string, o *repository.Object,
 	// ③b 声明语义准入（2026-11-28 用户令——结构过≠声明可用：Workflow phases/transitions/
 	// nodes/entryPoints/triggers 五面一致性；run#127 卡 triggered 实证缺口）。校验器注册制
 	// （装配层注入——apply 不感知域语义）；拒绝词形与 ③ 同类 ErrSpecInvalid（400 直达作者）。
-	if vf := e.SpecSemantics[o.Kind]; vf != nil {
+	e.specSemanticsMu.RLock()
+	vf := e.SpecSemantics[o.Kind]
+	e.specSemanticsMu.RUnlock()
+	if vf != nil {
 		if err := vf(o.Content); err != nil {
 			e.audit(opt, objKey, 0, "denied", err.Error(), sub)
 			return fmt.Errorf("%w: %v", ErrSpecInvalid, err)

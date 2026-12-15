@@ -214,6 +214,30 @@ func ValidateDecl(raw []byte, sch *scheme.Scheme) error {
 	return fmt.Errorf("workflow 声明未过语义准入（%d 项）：%s", len(errs), strings.Join(errs, "；"))
 }
 
+// DeclaredWorkflowRefs lists the explicit child targets in a validated declaration.
+func DeclaredWorkflowRefs(raw []byte) []string {
+	var doc declSemantics
+	if yaml.Unmarshal(raw, &doc) != nil {
+		return nil
+	}
+	var refs []string
+	for _, phase := range doc.Spec.Phases {
+		node, ok := parsePhaseNode(phase)
+		if !ok || node.Unit != "workflow" {
+			continue
+		}
+		if ref := strings.TrimSpace(node.Workflow); ref != "" {
+			refs = append(refs, ref)
+		}
+		if node.Fanout != nil {
+			if ref := strings.TrimSpace(node.Fanout.Workflow); ref != "" {
+				refs = append(refs, ref)
+			}
+		}
+	}
+	return refs
+}
+
 // ValidateRefCycle 引用循环静态准入（2026-11-29 §1.4「引用循环 A 引 B、B 引 A=Apply 拒绝
 // （scheme 准入静态检查）」）：从被 Apply 的 workflow（raw 的 metadata.name）出发，沿节点
 // workflow: 引用递归下探（resolve=装配层注入的文档库按名读原文，未命中/目标为 builtin 即

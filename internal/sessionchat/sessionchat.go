@@ -141,6 +141,7 @@ type Service struct {
 	// Intake 对话录入引擎（#423 会话确认→对象落库通路——nil=提交通道缺席，纯聊天照旧）。
 	Intake            *intake.Engine
 	WorkflowAuthoring *WorkflowAuthoring
+	ModeSources       func(context.Context, Mode) ([]WorkflowSource, error)
 
 	// ChatTasks ChatTaskSubmitted 发布面（#451 default-task v2 chat M2 直达——nil=通道
 	// 关断，任务句式回执诚实词形不派单；装配=eventpub.Publisher.PublishAs 桥）。
@@ -482,11 +483,12 @@ func (s *Service) Register(mux *http.ServeMux) {
 			return
 		}
 		if !suggestion && s.isWorkflowAuthoring(sess, text) {
-			if !mode.Gate("", CapabilityDocEdit) {
-				writeJSON(w, http.StatusForbidden, map[string]any{"error": "当前会话未启用文档编辑"})
+			docMode, enabled := mode.Active(ModeDocEdit)
+			if !enabled || !mode.Gate(ModeDocEdit, CapabilityDocEdit) || !mode.AllowsTool(ModeDocEdit, ToolWorkflowAuthoring) {
+				writeJSON(w, http.StatusForbidden, map[string]any{"error": "当前 ChatMode 未启用工作流创建工具"})
 				return
 			}
-			s.workflowAuthoringTurn(w, r, sess, text)
+			s.workflowAuthoringTurn(w, r, sess, docMode, text)
 			return
 		}
 		if suggestion && !mode.allowsDocumentSuggestion() {
@@ -503,7 +505,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 		var acted bool
 		var objReply string
 		var objEv map[string]any
-		if !suggestion && mode.Gate("", CapabilityDocEdit) {
+		if !suggestion && mode.Gate("", CapabilityDocEdit) && mode.AllowsTool("", ToolDocumentEdit) {
 			acted, objReply, objEv = s.objectTurn(r.Context(), sess, text)
 		}
 		if acted {
@@ -535,7 +537,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 		// 依赖）：任务提交句式 × 发布面在挂 → ChatTaskSubmitted 进总线（route=
 		// workflows/default-task，chat-direct 相位序列无审批闸直达执行）。事件发布失败=
 		// 通道关断词形回执（不假装派单、不降级纯聊天——缺口可见）。
-		if !suggestion && mode.Gate("", CapabilityTaskCreate) && IsTaskSubmission(text) {
+		if !suggestion && mode.AllowsTask() && IsTaskSubmission(text) {
 			s.mu.Lock()
 			eventId, ok := s.publishChatTask(sess, text)
 			if !ok {
@@ -568,7 +570,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 			return
 		}
 		reply := ""
-		if !suggestion && mode.allowsDocumentSuggestion() && s.ReferenceReply != nil {
+		if !suggestion && mode.allowsDocumentSuggestion() && mode.AllowsTool("", ToolContextFind) && s.ReferenceReply != nil {
 			reply = s.ReferenceReply(r.Context(), text)
 		}
 		fromReferences := reply != ""
@@ -581,6 +583,20 @@ func (s *Service) Register(mux *http.ServeMux) {
 			}
 			provider = s.Provider
 		}
+		var selectedSources []WorkflowSource
+		if !suggestion && !fromReferences && s.ModeSources != nil {
+			selected, ok := mode.Active(mode.Fixed)
+			if !ok {
+				selected, ok = mode.Active(ModeTalk)
+			}
+			if ok {
+				selectedSources, err = s.ModeSources(r.Context(), selected)
+				if err != nil {
+					writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
+					return
+				}
+			}
+		}
 		// 先落用户消息（可见性优先：模型慢/失败也能看到自己发的），再补助手回复。
 		s.mu.Lock()
 		turn := sess.Seq + 1
@@ -588,6 +604,13 @@ func (s *Service) Register(mux *http.ServeMux) {
 		if decision != nil {
 			sess.ModeDecision = decision
 			start["modeDecision"] = decision
+		}
+		if len(selectedSources) > 0 {
+			refs := make([]WorkflowSource, 0, len(selectedSources))
+			for _, source := range selectedSources {
+				refs = append(refs, WorkflowSource{Ref: source.Ref, Revision: source.Revision})
+			}
+			start["sources"] = refs
 		}
 		s.appendEvent(sess, "turn/start", start)
 		s.appendEvent(sess, "user/message", map[string]any{
@@ -612,7 +635,12 @@ func (s *Service) Register(mux *http.ServeMux) {
 			if suggestion {
 				knowledge = "仅根据用户提供的文档内容给出修改建议。"
 			}
-			knowledge += "\n\n" + s.sessionRules(r.Context(), sess.Scope).prompt
+			if len(selectedSources) == 0 {
+				knowledge += "\n\n" + s.sessionRules(r.Context(), sess.Scope).prompt
+			}
+			for _, source := range selectedSources {
+				knowledge += fmt.Sprintf("\n\n[%s @ %s]\n%s", source.Ref, source.Revision, source.Text)
+			}
 			if sess.Knowledge != nil {
 				knowledge += "\n\n" + sess.Knowledge.Text
 			}

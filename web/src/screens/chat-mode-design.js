@@ -21,6 +21,12 @@ function modeDetailHtml(route, mode, body, guide) {
     enable: mode.enabled,
     route: fixed ? 'fixed' : 'prompt',
     capabilities: mode.capabilities || {},
+    designRef: mode.designRef,
+    workflows: mode.workflows || [],
+    tools: mode.tools || [],
+    refRules: mode.refRules || [],
+    refDocs: mode.refDocs || [],
+    prompt: mode.prompt || '',
   };
   if (mode.title) spec.title = mode.title;
   const scheme = guide?.scheme || yaml.dump({ apiVersion: 'core/v1', kind: 'ChatMode', spec });
@@ -34,7 +40,7 @@ function modeDetailHtml(route, mode, body, guide) {
     (document ? renderMarkdown(document) : '<p class="small faint">' + esc(tr('此模式暂无可读的设计文档。')) + '</p>') + '</div>' + rules;
 }
 
-function renderModes(panel, { chatMode: route, designDocs, guideDesign }, initialMode) {
+function renderModes(panel, { chatMode: route, designDocs, designErrors, guideDesign }, initialMode) {
   const modes = guideDesign?.scheme && !route.modes.some((mode) => mode.name === 'guide')
     ? [...route.modes, { name: 'guide' }] : route.modes;
   if (!modes.length) {
@@ -53,6 +59,12 @@ function renderModes(panel, { chatMode: route, designDocs, guideDesign }, initia
     buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
     const body = Object.hasOwn(designDocs || {}, mode.name) ? designDocs[mode.name] : '';
     detail.innerHTML = modeDetailHtml(route, mode, body, mode.name === 'guide' ? guideDesign : null);
+    if (designErrors?.[mode.name]) {
+      const warning = document.createElement('p');
+      warning.setAttribute('role', 'alert');
+      warning.textContent = designErrors[mode.name];
+      detail.append(warning);
+    }
   };
   buttons.forEach((button, i) => button.addEventListener('click', () => select(i)));
   select(Math.max(0, modes.findIndex((mode) => mode.name === (initialMode || route.fixed))));

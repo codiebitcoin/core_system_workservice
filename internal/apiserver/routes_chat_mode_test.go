@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docrepo"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionchat"
@@ -78,13 +79,17 @@ func (f hostModeFixture) List(_ context.Context, kind, scope string) ([]*reposit
 	if kind != "ChatMode" || scope != f.scope {
 		return nil, nil
 	}
-	return []*repository.Object{{Name: "sales-chat", Content: []byte("spec: {mode: talk, enable: true, route: fixed, title: Sales Q&A}")}}, nil
+	return []*repository.Object{{Name: "sales-chat", Content: []byte("spec: {mode: talk, enable: true, route: fixed, title: Sales Q&A, designRef: DesignDoc/core/chat-modes/sales-talk.md}")}}, nil
 }
 
 func TestHostChatModeUsesTrustedRunScope(t *testing.T) {
 	svc := sessionchat.New("", nil, nil)
 	svc.Lister = hostModeFixture{scope: "sales"}
-	d := &deps{o: &options{chat: svc}, runs: &relRuns{st: workflow.RunState{Runs: []workflow.RunRecord{
+	docs, err := docrepo.NewSet("core=" + designDocRepo(t, map[string]string{"chat-modes/sales-talk.md": "# Sales Q&A 独立设计"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &deps{o: &options{chat: svc, designDocs: docs}, runs: &relRuns{st: workflow.RunState{Runs: []workflow.RunRecord{
 		{Run: 42, SessionID: "sales-session", Owner: "sales"},
 	}}}, objects: guideDesignFixture{}}
 	mux := http.NewServeMux()
@@ -117,6 +122,9 @@ func TestHostChatModeUsesTrustedRunScope(t *testing.T) {
 		if strings.TrimSpace(response.DesignDocs[mode.Name]) == "" {
 			t.Errorf("missing design document for %s", mode.Name)
 		}
+	}
+	if response.DesignDocs["talk"] != "# Sales Q&A 独立设计" {
+		t.Fatalf("scoped mode did not use its own design: %q", response.DesignDocs["talk"])
 	}
 	if guide := response.GuideDesign; guide == nil || !strings.Contains(guide.Scheme, "kind: Scheme") ||
 		guide.Document != "# Guide design" || guide.Rules != "# Guide rules" {

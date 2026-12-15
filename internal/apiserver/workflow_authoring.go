@@ -3,7 +3,6 @@ package apiserver
 import (
 	"context"
 	"crypto/sha256"
-	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -27,17 +26,17 @@ func (d *deps) workflowAuthoringService() *sessionchat.WorkflowAuthoring {
 	var applyLock sync.Mutex
 	return &sessionchat.WorkflowAuthoring{
 		Sources: d.workflowAuthoringSources,
-		Save: func(r *http.Request, id string, draft sessionchat.WorkflowDraft, commit bool) (bool, error) {
+		Save: func(r *http.Request, id string, mode sessionchat.Mode, draft sessionchat.WorkflowDraft, commit bool) error {
 			if commit {
 				applyLock.Lock()
 				defer applyLock.Unlock()
 			}
-			return d.saveAuthoredWorkflow(r, id, draft, commit)
+			return d.saveAuthoredWorkflow(r, id, mode, draft, commit)
 		},
 	}
 }
 
-func (d *deps) workflowAuthoringSources(r *http.Request, ref string) ([]sessionchat.WorkflowSource, error) {
+func (d *deps) workflowAuthoringSources(r *http.Request, mode sessionchat.Mode, ref string) ([]sessionchat.WorkflowSource, error) {
 	kind, err := d.sch.Lookup("Workflow")
 	if err != nil {
 		return nil, err
@@ -48,6 +47,11 @@ func (d *deps) workflowAuthoringSources(r *http.Request, ref string) ([]sessionc
 	}
 	sources := []sessionchat.WorkflowSource{{Ref: "Scheme/Workflow",
 		Revision: fmt.Sprintf("%x", sha256.Sum256(schema)), Text: string(schema)}}
+	modeSources, err := d.chatModeSources(r.Context(), mode)
+	if err != nil {
+		return nil, err
+	}
+	sources = append(sources, modeSources...)
 	docs := bundledDesignDocs{DesignDocs: d.o.designDocs}
 	files, err := docs.List()
 	if err != nil {
@@ -63,7 +67,7 @@ func (d *deps) workflowAuthoringSources(r *http.Request, ref string) ([]sessionc
 	}
 	refs := []docrepo.File{concept}
 	if ref != "" {
-		repo, path := parseDesignRefWord(ref, files)
+		repo, path := parseDesignRefWord(strings.TrimPrefix(ref, "DesignDoc/"), files)
 		found := slices.IndexFunc(files, func(f docrepo.File) bool { return f.Repo == repo && f.Path == path })
 		if found < 0 && strings.HasPrefix(ref, "workflow-design/") {
 			for _, f := range files {
@@ -94,84 +98,88 @@ func (d *deps) workflowAuthoringSources(r *http.Request, ref string) ([]sessionc
 	return sources, nil
 }
 
-func (d *deps) saveAuthoredWorkflow(r *http.Request, id string, draft sessionchat.WorkflowDraft, commit bool) (bool, error) {
+func (d *deps) saveAuthoredWorkflow(r *http.Request, id string, mode sessionchat.Mode, draft sessionchat.WorkflowDraft, commit bool) error {
 	ctx := r.Context()
 	if d.applier == nil || d.objects == nil {
-		return false, fmt.Errorf("当前实例的 Workflow 写入服务未启用")
+		return fmt.Errorf("当前实例的 Workflow 写入服务未启用")
+	}
+	if draft.DesignRef == "" {
+		return fmt.Errorf("请提供此工作流的设计文档引用，例如 DesignDoc/<仓库>/workflow-design/<名称>.md")
 	}
 	if commit {
-		current, err := d.workflowAuthoringSources(r, draft.DesignRef)
+		current, err := d.workflowAuthoringSources(r, mode, draft.DesignRef)
 		if err != nil || len(draft.Sources) != len(current)+1 ||
 			!slices.EqualFunc(draft.Sources[1:], current, func(a, b sessionchat.WorkflowSource) bool {
 				return a.Ref == b.Ref && a.Revision == b.Revision
 			}) {
-			return false, fmt.Errorf("Scheme 或设计文档已更新，请先重新生成草稿并确认")
+			return fmt.Errorf("Scheme 或设计文档已更新，请先重新生成草稿并确认")
 		}
 	}
-	obj, err := d.authoredWorkflowObject(ctx, id, draft)
+	obj, err := d.authoredWorkflowObject(ctx, id, mode, draft)
 	if err != nil {
-		return false, err
+		return err
 	}
 	registry, err := d.authoredWorkflowRegistry(ctx, draft)
 	if err != nil {
-		return false, err
+		return err
 	}
 
 	sub := subjectFrom(r, nil)
 	opts := apply.Options{FieldManager: "console:workflow-authoring", Subject: sub, ReasonRef: "chat:" + id, DryRun: true}
-	needsAck := false
 	check := func(object *repository.Object) error {
 		_, err := d.applier.Apply(ctx, object, opts)
-		var first *apply.DesignFirstError
-		if errors.As(err, &first) && first.Why == "对象 spec.designRef 缺席" {
-			needsAck = true
-			override := opts
-			override.DesignAck = true
-			_, err = d.applier.Apply(ctx, object, override)
-		}
 		return err
 	}
 	if err := check(obj); err != nil {
-		return needsAck, err
+		return err
 	}
 	if registry != nil {
 		if err := check(registry); err != nil {
-			return needsAck, fmt.Errorf("登记预检失败: %w", err)
+			return fmt.Errorf("登记预检失败: %w", err)
 		}
 	}
 	if !commit {
-		return needsAck, nil
+		return nil
 	}
-	if needsAck && !draft.DesignAck {
-		return true, fmt.Errorf("设计登记条件已变化，请先重新生成草稿")
-	}
-	opts.DryRun, opts.DesignAck = false, draft.DesignAck
+	opts.DryRun = false
 	if _, err := d.applier.Apply(ctx, obj, opts); err != nil {
-		return needsAck, err
+		return err
 	}
 	if registry != nil {
 		if _, err := d.applier.Apply(ctx, registry, opts); err != nil {
-			return needsAck, fmt.Errorf("对象已保存，登记失败。可确认同一份草稿以重试登记: %w", err)
+			return fmt.Errorf("对象已保存，登记失败。可确认同一份草稿以重试登记: %w", err)
 		}
 	}
 	installed, _ := d.sch.InstalledWorkflows()
 	visible := d.sch.WorkflowInstalled(draft.Name, false) || installed[draft.Name]
 	child := d.sch.WorkflowInstalled(draft.Name, true) && !visible
 	if (draft.Placement == "standalone" && !visible) || (draft.Placement == "child" && !child) {
-		return needsAck, fmt.Errorf("对象已保存，当前运行的 Scheme 尚未确认登记。请核对登记并重试")
+		return fmt.Errorf("对象已保存，当前运行的 Scheme 尚未确认登记。请核对登记并重试")
 	}
-	return needsAck, nil
+	return nil
 }
 
 const authoringSessionLabel = "core/workflow-authoring-session"
 
-func (d *deps) authoredWorkflowObject(ctx context.Context, id string, draft sessionchat.WorkflowDraft) (*repository.Object, error) {
+func (d *deps) authoredWorkflowObject(ctx context.Context, id string, mode sessionchat.Mode, draft sessionchat.WorkflowDraft) (*repository.Object, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte(draft.YAML), &doc); err != nil || len(doc.Content) != 1 {
 		return nil, fmt.Errorf("Workflow YAML 无法解析")
 	}
 	if err := workflow.ValidateDecl([]byte(draft.YAML), d.sch); err != nil {
 		return nil, err
+	}
+	allowed := make(map[string]bool, len(mode.Workflows))
+	for _, ref := range mode.Workflows {
+		_, _, name, valid := chatModeObjectRef(ref, "Workflow")
+		if valid {
+			allowed[name] = true
+		}
+	}
+	for _, name := range workflow.DeclaredWorkflowRefs([]byte(draft.YAML)) {
+		if !allowed[name] {
+			return nil, fmt.Errorf("当前 ChatMode 未允许引用流程 %q", name)
+		}
 	}
 	var intent struct {
 		Spec struct {
@@ -279,8 +287,16 @@ func (d *deps) authoredWorkflowRegistry(ctx context.Context, draft sessionchat.W
 	if yaml.Unmarshal(obj.Content, &doc) != nil || len(doc.Content) != 1 {
 		return nil, fmt.Errorf("根 Scheme 无法解析")
 	}
-	m := doc.Content[0]
-	for _, key := range []string{"spec", "runtime", "workflows"} {
+	spec, err := tunableEnsureMapping(doc.Content[0], "spec")
+	if err != nil {
+		return nil, err
+	}
+	if ref := tunableMappingChild(spec, "designRef"); ref == nil || strings.TrimSpace(ref.Value) == "" {
+		setAuthoringField(spec, "designRef", &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str",
+			Value: builtinDesignRepo + "/" + builtinSchemeDesignPath})
+	}
+	m := spec
+	for _, key := range []string{"runtime", "workflows"} {
 		m, err = tunableEnsureMapping(m, key)
 		if err != nil {
 			return nil, err

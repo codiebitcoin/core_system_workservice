@@ -14,8 +14,18 @@ func writeChatModeDesign(w http.ResponseWriter, r *http.Request, d *deps, route 
 	if guide == nil && d.o.setup != nil && d.o.setup.ProjectGuide != nil {
 		guide = d.o.setup.ProjectGuide.Design()
 	}
+	bodies := make(map[string]string, len(route.Modes))
+	readErrors := make(map[string]string)
+	for _, mode := range route.Modes {
+		source, err := d.chatModeDesign(mode.DesignRef)
+		if err != nil {
+			readErrors[mode.Name] = err.Error()
+			continue
+		}
+		bodies[mode.Name] = source.Text
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"chatMode": route, "designDocs": route.DesignDocs(), "guideDesign": guide,
+		"chatMode": route, "designDocs": bodies, "designErrors": readErrors, "guideDesign": guide,
 	})
 }
 

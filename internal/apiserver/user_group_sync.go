@@ -33,6 +33,7 @@ func (d *deps) registerGroupSync(mux *http.ServeMux) {
 			return
 		}
 		defer syncLock.Unlock()
+		dryRun := r.URL.Query().Get("dryRun") == "true"
 		ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 		defer cancel()
 
@@ -91,10 +92,16 @@ func (d *deps) registerGroupSync(mux *http.ServeMux) {
 				return "", fmt.Errorf("身份来源已更新")
 			}
 			applied, err := d.applier.Apply(ctx, obj, apply.Options{
-				FieldManager: "user-system:group-sync", Subject: subjectFrom(r, nil),
+				FieldManager: "user-system:group-sync", Subject: subjectFrom(r, nil), DryRun: dryRun,
 			})
 			if err != nil {
 				return "", err
+			}
+			if dryRun {
+				if applied.RV == 0 {
+					return "create", nil
+				}
+				return "update", nil
 			}
 			return applied.Action, nil
 		})
