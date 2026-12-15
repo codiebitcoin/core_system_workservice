@@ -767,6 +767,13 @@
 .cc-app .sesslog-title { font-size: var(--fs-title); font-weight: 650; margin: 0; overflow-wrap: anywhere; }
 .cc-app .sesslog-meta-badges, .cc-app .sesslog-ref-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .cc-app .sesslog-meta-badges { margin-top: 8px; }
+.cc-app .sesslog-meta-badges .chip, .cc-app .sesslog-ref-chips .chip {
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
 .cc-app .sesslog-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(235px, 260px); gap: 24px; align-items: start; }
 .cc-app .sesslog-main, .cc-app .sesslog-aside { min-width: 0; }
 .cc-app .sesslog-turns {
@@ -851,7 +858,7 @@
 .cc-app .sesslog-link-preview { margin-inline-start: 4px; }
 .cc-app .sesslog-doc { display: flex; gap: 6px; align-items: center; justify-content: space-between; }
 .cc-app .sesslog-doc + .sesslog-doc { margin-top: 6px; }
-.cc-app .sesslog-doc .chip { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+.cc-app .sesslog-doc .chip { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .cc-app .sesslog-anchor-row { padding: 2px 0; overflow-wrap: anywhere; }
 @media (max-width: 960px) {
   .cc-app .sesslog-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
