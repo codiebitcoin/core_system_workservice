@@ -20,6 +20,7 @@ const incidentLabels = {
   Unhealthy: '健康探针失败', BackOff: '容器反复启动失败', FailedScheduling: 'Pod 调度失败',
   FailedMount: '存储挂载失败', FailedAttachVolume: '存储卷挂接失败', WorkloadUnavailable: '工作负载就绪不足',
   'application-error': '应用报错', 'uncaught-exception': '应用未捕获异常',
+  'database-field-overflow': '数据库字段写入超长',
   'dependency-unavailable': '依赖连接失败', 'http-5xx': 'HTTP 5xx',
   'dependency-timeout': '依赖调用超时', 'http-handler-panic': 'HTTP 请求处理发生 panic',
 };
@@ -56,6 +57,33 @@ function relatedArtifacts(run, trace) {
 function resultOf(artifact) {
   if (artifact.kind !== 'NodeResult' || artifact.role !== 'result') return null;
   return readJSON(artifact.summary);
+}
+
+function releaseEvidence(result) {
+  const production = result?.releases?.production;
+  const test = result?.releases?.test;
+  const stage = production ? tr('正式发布') : tr('测试发布');
+  const receipt = production || test;
+  if (receipt) {
+    const checks = [[tr('CI'), result?.build], [tr('测试发布'), test?.build], [tr('正式发布'), production?.build]];
+    const builds = checks.filter(([, build]) => Number.isSafeInteger(build?.number) && build.number > 0)
+      .map(([label, build]) => label + ' #' + build.number);
+    return [stage + tr(receipt.verified ? '通过' : '尚未验证'), ...builds].join(' · ');
+  }
+  return result?.deliveryStatus === 'release-unconfigured' ? tr('验收通过，未配置发布') : '';
+}
+
+function repairFollowups(trace) {
+  const links = new Map();
+  for (const event of trace?.events || []) {
+    if (event.type !== 'IncidentRepairLinked') continue;
+    const followup = readJSON(event.note)?.repair;
+    if (Number.isSafeInteger(followup?.run) && followup.run > 0 &&
+        typeof followup.workflow === 'string' && /^[a-zA-Z0-9._-]+$/.test(followup.workflow)) {
+      links.set(followup.run, followup);
+    }
+  }
+  return [...links.values()];
 }
 
 function countOf(observed) {
@@ -106,8 +134,8 @@ export function runSummaryOf(run, trace, children) {
   const after = countOf(evidence.verification?.observed);
   let verdict = run.failureReason || run.verify?.note || '';
   if (evidence.verification) {
-    const detail = evidence.diagnostic && evidence.verification.verified ? tr('已核对目标工作负载')
-      : tr(evidence.verification.verified ? '验收通过' : '验收未通过');
+    const detail = releaseEvidence(evidence.verification) || (evidence.diagnostic && evidence.verification.verified
+      ? tr('已核对目标工作负载') : tr(evidence.verification.verified ? '验收通过' : '验收未通过'));
     const readiness = before && after ? before + ' → ' + after : (after || before);
     verdict = [detail, readiness && tr('就绪副本 ') + readiness, verdict].filter(Boolean).join(' · ');
   }
@@ -117,7 +145,7 @@ export function runSummaryOf(run, trace, children) {
   const action = evidence.action || (run.subRuns?.length
     ? tr('已派发子流程，等待执行回执')
     : run.history?.length ? tr('已记录节点运行轨迹') : tr('尚未进入执行节点'));
-  return { event, incident, problem, action, verdict, origin };
+  return { event, incident, problem, action, verdict, origin, followups: repairFollowups(trace) };
 }
 
 export function runSummaryHtml(run, trace, children) {
@@ -134,9 +162,10 @@ export function runSummaryHtml(run, trace, children) {
   const workload = s.incident?.workload;
   const target = workload ? chipGo(tr('查看工作负载'), workloadRoute(workload), 'mute')
     : involved ? '<div class="small faint">' + esc(involved) + '</div>' : '';
+  const followups = s.followups.map((repair) => runLink(repair.run, repair.workflow, tr('后续修复 #') + repair.run)).join('');
   const rows = [
     [tr('问题'), s.problem || tr('触发记录未附问题摘要'), excerpt + target + trigger],
-    [tr('执行'), trunc(s.action, 260), s.origin ? runLink(s.origin.run, s.origin.workflow, tr('查看执行子流程')) : ''],
+    [tr('执行'), trunc(s.action, 260), (s.origin ? runLink(s.origin.run, s.origin.workflow, tr('查看执行子流程')) : '') + followups],
     [tr('结果'), s.verdict, ''],
   ];
   return '<div class="card run-summary" data-run-summary>' + rows.map(([label, value, extra]) =>
@@ -220,9 +249,11 @@ function renderArtifact(a, key) {
         chipGo(tr('打开事件详情'), 'event/' + encodeURIComponent(data.id), 'mute') +
         rawText(JSON.stringify(data, null, 2)), key, 'run-output');
     }
-    const label = data && typeof data.verified === 'boolean' ? tr('验收回执') : tr(roleLabels[a.role] || a.role || '节点输出');
-    const brief = data?.verified === true ? tr('验收通过')
-      : data?.verified === false ? tr('验收未通过') : '';
+    const release = releaseEvidence(data);
+    const label = release && data?.releases ? tr('发布回执') : data && typeof data.verified === 'boolean'
+      ? tr('验收回执') : tr(roleLabels[a.role] || a.role || '节点输出');
+    const brief = release || (data?.verified === true ? tr('验收通过')
+      : data?.verified === false ? tr('验收未通过') : '');
     return details(label + (brief ? ' · ' + brief : ''), rawText(data == null ? a.summary : JSON.stringify(data, null, 2)), key, 'run-output');
   }
   return '<div class="run-doc-artifact">' +

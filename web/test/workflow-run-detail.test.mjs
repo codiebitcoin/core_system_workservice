@@ -36,6 +36,23 @@ test('summary separates a proposed change from a verified rollout', () => {
   assert.match(concluded.verdict, /0\/1 → 1\/1/);
 });
 
+test('repair summaries link follow-up runs and distinguish CI from release receipts', () => {
+  const followup = {
+    type: 'IncidentRepairLinked', note: JSON.stringify({ repair: { run: 15, workflow: 'inner-bug-repair' } }),
+  };
+  const result = { verified: true, build: { number: 1 }, releases: { test: { verified: true, build: { number: 2 } } } };
+  const summary = (result) => runSummaryHtml(run, {
+    events: [...events, followup], artifacts: [artifact('verify', 'verify:result', 'result', result)],
+  }, new Map());
+  assert.match(summary(result), /测试发布通过 · CI #1 · 测试发布 #2/);
+  assert.match(summary(result), /wf\/inner-bug-repair\/r\/15/);
+  result.releases.production = { verified: false, build: { number: 3 } };
+  assert.match(summary(result), /正式发布尚未验证/);
+  result.releases.production.verified = true;
+  assert.match(summary(result), /正式发布通过 · CI #1 · 测试发布 #2 · 正式发布 #3/);
+  assert.match(summary({ verified: true, deliveryStatus: 'release-unconfigured' }), /验收通过，未配置发布/);
+});
+
 test('node view groups a plan doc, event, script revision and exact session at their origin', () => {
   const definitions = [
     ...artifacts,
