@@ -487,3 +487,40 @@ func TestWorkflowNodeTitleSurvivesArchive(t *testing.T) {
 		t.Fatalf("node title missing from archived run: %+v", saved.TraceNodes)
 	}
 }
+
+func TestMutableCoreWorkflowUsesDeclaredJudge(t *testing.T) {
+	const raw = `apiVersion: core/v1
+kind: Workflow
+metadata: {name: core-system-developer-loop, scope: global}
+spec:
+  immutableNodes: false
+  phases:
+    - {name: event, phase: Idle, unit: gate}
+    - {name: judge, phase: Analyzing, unit: nodeExecute, nodeExecute: core-development-judge}
+    - {name: close, phase: Reporting, unit: gate}
+  entryPoints:
+    - {node: judge, events: [DocApplied], docTypes: [DesignDoc]}
+  transitions:
+    - {from: Idle, on: advance, to: Analyzing}
+    - {from: Analyzing, on: close, to: Reporting}
+`
+	dispatched := make(prerequisiteDispatch, 1)
+	resolver := DocsSpecs{Lookup: func(string) ([]byte, bool) { return []byte(raw), true }}
+	runs := NewRunLog(&RunOptions{Specs: resolver, NodeExecuteRunner: dispatched})
+	name := "core-system-developer-loop"
+	result := runs.StartRunOutcome(TriggerRecord{
+		Type: "DocApplied", Source: "manual", Route: "workflows/" + name, Involved: "DesignDoc/core/workflow/doc.md",
+	}, ExecutorBinding{Executor: ExecWorkflow, Target: name})
+	run, found := runs.RunOf(result.RunID)
+	if !result.Accepted || !found || run.Phase != "Analyzing" || run.SpecSource != SpecObject {
+		t.Fatalf("document trigger must reach the configured judge: accepted=%v found=%v phase=%s source=%s", result.Accepted, found, run.Phase, run.SpecSource)
+	}
+	select {
+	case node := <-dispatched:
+		if node.Name != "judge" {
+			t.Fatalf("unexpected node %s", node.Name)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("judge was not dispatched")
+	}
+}

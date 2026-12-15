@@ -866,6 +866,10 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 	if r.opts.Specs != nil {
 		view := r.opts.Specs.ResolveSpec(wf)
 		workflowScope = view.Scope
+		if wf == "core-system-developer-loop" && view.MutableTopology &&
+			len(view.Phases) > 0 && len(view.Transitions) > 0 {
+			source = SpecObject
+		}
 		if source == SpecObject {
 			if len(view.Transitions) > 0 {
 				trans = view.Transitions

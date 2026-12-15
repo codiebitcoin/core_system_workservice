@@ -165,16 +165,17 @@ type PlanSessionView struct {
 // +声明迁移表；2026-11-27 扩展富节点、多入口 entryPoints、agent/auto 审批、postActions 解释器声明；
 // 2026-11-27 service session 裁决再扩 Nodes 节点投影——新载荷键=代际判别器）。
 type SpecView struct {
-	Scope        string
-	Phases       []string        // 声明相位序列投影（spec.phases 原样顺序保留；空=未声明）
-	Transitions  []TransitionRow // 声明迁移表投影（spec.transitions 原样顺序保留；空=未声明）
-	entryPoints  []entryPoint
-	ApprovalMode string           // 审批策略投影（spec.approval.mode=auto|agent 时闸锚自动通过；空=human 缺省）
-	Approval     ApprovalPolicy   // 审批策略全投影（autoCriteria/maxRiskLevel/approvalDiff——自审批真判消费）
-	BugDocPolicy string           // 临时 BugDoc 收尾策略投影（invalidate|delete|keep）
-	PostActions  []PostActionView // 解释器通用收尾动作清单
-	Nodes        []NodeView       // 节点声明投影（富节点 unit/service/op/role——service session 拉起面消费）
-	Agent        string           // #16 执行 agent 锚（spec.agent / spec.services.agent / spec.services.involved 归一——对象页 run 反查；空=未声明）
+	MutableTopology bool
+	Scope           string
+	Phases          []string        // 声明相位序列投影（spec.phases 原样顺序保留；空=未声明）
+	Transitions     []TransitionRow // 声明迁移表投影（spec.transitions 原样顺序保留；空=未声明）
+	entryPoints     []entryPoint
+	ApprovalMode    string           // 审批策略投影（spec.approval.mode=auto|agent 时闸锚自动通过；空=human 缺省）
+	Approval        ApprovalPolicy   // 审批策略全投影（autoCriteria/maxRiskLevel/approvalDiff——自审批真判消费）
+	BugDocPolicy    string           // 临时 BugDoc 收尾策略投影（invalidate|delete|keep）
+	PostActions     []PostActionView // 解释器通用收尾动作清单
+	Nodes           []NodeView       // 节点声明投影（富节点 unit/service/op/role——service session 拉起面消费）
+	Agent           string           // #16 执行 agent 锚（spec.agent / spec.services.agent / spec.services.involved 归一——对象页 run 反查；空=未声明）
 	// PlanSession plan session adapter 投影（workflow.md §9c——spec.planSession；零值=未声明，
 	// plan-design 节点不拉起 session，执行链零翻转）。
 	PlanSession *PlanSessionView
@@ -232,8 +233,9 @@ type docsSpecDecl struct {
 		Scope string `yaml:"scope"`
 	} `yaml:"metadata"`
 	Spec struct {
-		Phases      []yaml.Node `yaml:"phases"`
-		EntryPoints []struct {
+		ImmutableNodes *bool       `yaml:"immutableNodes"`
+		Phases         []yaml.Node `yaml:"phases"`
+		EntryPoints    []struct {
 			Node     string   `yaml:"node"`
 			Phase    string   `yaml:"phase"`
 			Enabled  *bool    `yaml:"enabled"`
@@ -456,7 +458,8 @@ func (d DocsSpecs) ResolveSpec(name string) SpecView {
 	if err := yaml.Unmarshal(raw, &doc); err != nil {
 		return SpecView{} // 损坏文档不投影（防御性——scheme 校验是写路径权威闸门）
 	}
-	view := SpecView{Scope: strings.TrimSpace(doc.Metadata.Scope)}
+	view := SpecView{Scope: strings.TrimSpace(doc.Metadata.Scope),
+		MutableTopology: doc.Spec.ImmutableNodes != nil && !*doc.Spec.ImmutableNodes}
 	switch doc.Spec.Approval.Mode {
 	case "auto", "agent":
 		view.ApprovalMode = doc.Spec.Approval.Mode
