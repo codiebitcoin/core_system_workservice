@@ -118,7 +118,7 @@ func (b *nodeExecuteBridge) RunNode(run workflow.RunRecord, node workflow.NodeVi
 			params[field] = nodeExecutePlanItem(run, b.memo)
 		case "commits":
 			params[field] = run.Relations.Commits
-		case "diff", "result":
+		case "diff", "result", "event":
 			params[field] = nodeExecutionOutput(run, field)
 		}
 	}
@@ -161,7 +161,7 @@ func recordExecutionOutputs(runs *workflow.RunLog, run workflow.RunRecord, node 
 	var artifacts []workflow.NodeArtifact
 	for _, key := range node.Outputs {
 		switch key {
-		case "planItem", "diff", "result":
+		case "planItem", "diff", "result", "event":
 		default:
 			continue // Other output kinds are handled by their respective executors.
 		}
@@ -173,6 +173,14 @@ func recordExecutionOutputs(runs *workflow.RunLog, run workflow.RunRecord, node 
 		data := results[key]
 		if len(data) == 0 || string(data) == "null" || len(data) > 16<<10 {
 			return fmt.Errorf("节点未返回可归档的 %s", key)
+		}
+		if key == "event" {
+			var event struct {
+				ID string `json:"id"`
+			}
+			if json.Unmarshal(data, &event) != nil || event.ID != run.EventID || event.ID == "" {
+				return fmt.Errorf("节点事件产物必须引用本次触发事件")
+			}
 		}
 		if key == "planItem" {
 			var item map[string]any
@@ -431,7 +439,25 @@ func registerBuiltinNodeExecutes(runner *nodeexecute.Runner, deps builtinDeps) {
 	if runner == nil {
 		return
 	}
-	runner.RegisterBuiltin("workload-incident-judge", "judge", judgeInnerDevOps)
+	runner.RegisterBuiltin("workload-incident-judge", "judge", func(ctx context.Context, op string, input json.RawMessage) (json.RawMessage, error) {
+		if deps.Sch != nil {
+			monitor, _ := deps.Sch.InnerDevOpsRuntime()["monitor"].(map[string]any)
+			policy, configured := monitor["judge"]
+			if configured {
+				var params map[string]any
+				if err := json.Unmarshal(input, &params); err != nil || params == nil {
+					return nil, fmt.Errorf("监控判定缺少输入对象")
+				}
+				params["judgePolicy"] = policy
+				var err error
+				input, err = json.Marshal(params)
+				if err != nil {
+					return nil, fmt.Errorf("监控判定无法读取 Scheme 规则: %w", err)
+				}
+			}
+		}
+		return judgeInnerDevOps(ctx, op, input)
+	})
 	runner.RegisterBuiltin("cored-bug-report", "judge", judgeSelfBug)
 	runner.RegisterBuiltin("cored-bug-report", "issue", reportSelfBug())
 	logf := deps.Logf

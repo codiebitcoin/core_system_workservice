@@ -1,24 +1,26 @@
 import { esc, trunc } from '../core/format.js';
-import { chip, chipGo, docRoute } from '../render/chips.js';
+import { chip, chipGo, docRoute, involvedRoute } from '../render/chips.js';
 import { loadYaml } from '../render/md.js';
 import { t as tr } from '../core/i18n.js';
 import { incidentEvidenceOf, workloadRoute } from './incident-evidence.js';
 import { isApprovalGate, runStatusWord } from './run-identity.js';
 import { wfNodeVerdictsHtml } from './workflow-node-verdicts.js';
 import { wfRunSpecNodes } from './workflow-parts.js';
+import { runConfigButton } from './run-config-preview.js';
 import {
   fmtDurationWords, runBindVerdictsHtml, runInterventionsOf,
   runNodeArtifactsOf, runVerifyEvidenceHtml, wfRunInterventionRowsHtml,
 } from './run-trace.js';
 
 const roleLabels = {
-  planItem: '执行计划', diff: '变更补丁', result: '执行回执',
+  event: '触发事件', planItem: '执行计划', diff: '变更补丁', result: '执行回执',
   plan: '方案', prerequisite: '前置检查回执', verdict: '审批判决', acceptance: '验收产物', 'raw-session': '原始会话',
 };
 const incidentLabels = {
   Unhealthy: '健康探针失败', BackOff: '容器反复启动失败', FailedScheduling: 'Pod 调度失败',
   FailedMount: '存储挂载失败', FailedAttachVolume: '存储卷挂接失败', WorkloadUnavailable: '工作负载就绪不足',
   'application-error': '应用报错', 'uncaught-exception': '应用未捕获异常',
+  'dependency-unavailable': '依赖连接失败', 'http-5xx': 'HTTP 5xx',
   'dependency-timeout': '依赖调用超时', 'http-handler-panic': 'HTTP 请求处理发生 panic',
 };
 const failedEdge = /error|failed|timeout|blocked|rejected|unverified/i;
@@ -206,6 +208,7 @@ function renderArtifact(a, key) {
   }
   if (a.kind === 'NodeResult') {
     const data = readJSON(a.summary);
+    if (a.role === 'event') return '';
     const label = data && typeof data.verified === 'boolean' ? tr('验收回执') : tr(roleLabels[a.role] || a.role || '节点输出');
     const brief = data?.verified === true ? tr('验收通过')
       : data?.verified === false ? tr('验收未通过') : '';
@@ -221,23 +224,37 @@ function sessionPanel(raw, key, sid, receipt, node) {
   if (!raw && !sid && !receipt && !node) return '';
   const route = sid && /^session[-_]/i.test(sid) ? 'headless/' + encodeURIComponent(sid) : '';
   const target = raw && JSON.stringify({ kind: raw.docKind || 'SessionLog', scope: raw.docScope || 'global', name: raw.docName });
+  const summary = typeof receipt?.summary === 'string' && receipt.summary
+    ? rawText(receipt.summary) : '';
+  const commands = Array.isArray(receipt?.successfulCommands) && receipt.successfulCommands.length
+    ? '<details><summary>' + esc(tr('已执行命令')) + '</summary>' +
+      rawText(receipt.successfulCommands.join('\n')) + '</details>' : '';
+  const steps = Array.isArray(receipt?.steps) && receipt.steps.length
+    ? '<details><summary>' + esc(tr('会话步骤')) + '</summary>' +
+      rawText(receipt.steps.map((step) => [step.type, step.exitCode].filter((value) => value != null).join(' · ')).join('\n')) +
+      '</details>' : '';
   const body = (sid ? (route ? chipGo(sid, route, 'llm') : '<code>' + esc(sid) + '</code>') : '') +
+    summary + steps + commands +
     (raw?.docName ?
       '<div class="run-source" data-run-transcript="' + esc(target) + '">' + info(tr('展开读取原始会话')) + '</div>' +
       chipGo(tr('打开归档'), docRoute(raw.docKind || 'SessionLog', raw.docScope || 'global', raw.docName), 'acc')
       : '<div data-run-live-session="' + esc(JSON.stringify({ session: sid, node })) + '">' +
         info(tr('原始会话正文未归档')) + '</div>') +
-    (receipt ? rawText(JSON.stringify(receipt, null, 2)) : '');
+    (receipt ? '<details><summary>' + esc(tr('原始回执')) + '</summary>' + rawText(JSON.stringify(receipt, null, 2)) + '</details>' : '');
   const label = /-briefing$/.test(raw?.docName || '') ? tr('会话输入') : tr('Agent 会话');
   return details(label, body, key, 'run-output');
 }
 
 function eventPanel(event, key) {
   const issue = readJSON(event.note);
-  const summary = [event.type, event.level].filter(Boolean).join(' · ');
+  const incident = incidentEvidenceOf(event, issue);
+  const summary = [event.type, issue?.group?.fields?.type || issue?.group?.evidence?.type,
+    issue?.group?.fields?.reason, event.level].filter(Boolean).join(' · ');
   const link = event.eventId ? chipGo(tr('打开事件详情'), 'event/' + encodeURIComponent(event.eventId), 'mute') : '';
   const at = event.ts ? info(event.ts) : '';
-  return details(summary, at + link + (event.note ? rawText(issue ? JSON.stringify(issue, null, 2) : event.note) : ''), key, 'run-output');
+  return details(summary, at + link + (incident?.context ? info(incident.context) : '') +
+    (incident?.message ? rawText(incident.message) : event.note ? rawText(issue ? JSON.stringify(issue, null, 2) : event.note) : ''),
+  key, 'run-output');
 }
 
 function stepList(rows) {
@@ -317,9 +334,30 @@ export function workflowNodesHtml(run, trace, definition, children, store, contr
       return false;
     });
     let output = nodeOutputs.map((a, index) => renderArtifact(a, nKey + '-out-' + index)).join('');
-    if (node === entryNode && triggerEvent) {
-      output += eventPanel(triggerEvent, nKey + '-trigger');
+    const observedEvent = arts.some((a) => a.kind === 'NodeResult' && a.role === 'event');
+    const legacyInspect = node.op === 'inspect' && sourceFromRef(node.nodeExecute)?.name === 'kubernetes-observation';
+    if (triggerEvent && (node === entryNode || observedEvent || legacyInspect)) {
+      output = eventPanel(triggerEvent, nKey + '-trigger') + output;
       leftoverEvents.delete(triggerEvent);
+    }
+    if (legacyInspect) {
+      output = runConfigButton('connector-k8s / logs-watch',
+        { kind: 'ConnectorOps', scope: 'stand-deploy-system', name: 'connector-k8s', monitor: true }) + output;
+    }
+    if (node.nodeExecute) {
+      const source = sourceFromRef(node.nodeExecute);
+      if (source) output = runConfigButton(tr('节点 Scheme 与设计'), { kind: 'NodeExecuteOps', ...source }) + output;
+    }
+    if (node.unit === 'agent') {
+      const agent = involvedRoute(node.agentRef);
+      const connector = node.connector && runConfigButton(node.connector,
+        { kind: 'ConnectorOps', scope: 'global', name: node.connector, node: node.name, agentRef: node.agentRef });
+      const links = (agent ? '<a class="chip llm tiny click" href="#/' + esc(agent) + '">' + esc(node.agentRef.split('/').at(-1)) + '</a>' : '') +
+        (connector || '');
+      if (links) output = '<div class="run-node-actions">' + links + '</div>' + output;
+      if (!run.llmSnapshots?.some((s) => s.node === node.name) && node.contextFields?.length) {
+        output += details(tr('会话上下文声明'), rawText(node.contextFields.join(', ')), nKey + '-context-declaration', 'run-output');
+      }
     }
     if (!arts.some((a) => a.kind === 'NodeExecutionSource' && a.role === 'source') && node.nodeExecute) {
       const source = sourceFromRef(node.nodeExecute);
@@ -349,7 +387,7 @@ export function workflowNodesHtml(run, trace, definition, children, store, contr
       output += sessionPanel(null, nKey + '-live-session', '', null, node.name);
     }
     if (run.llmSnapshots?.some((s) => s.node === node.name)) {
-      output += details(tr('模型调用'), '<div data-run-llm="' + esc(node.name) + '"></div>', nKey + '-model', 'run-output');
+      output += details(tr('模型与会话上下文'), '<div data-run-llm="' + esc(node.name) + '"></div>', nKey + '-model', 'run-output');
     }
     if (ec.length) {
       output += details(tr('关联事件') + ' · ' + ec.length, ec.map((e, i) =>

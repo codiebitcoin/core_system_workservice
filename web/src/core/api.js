@@ -179,6 +179,7 @@ export function createApi(base = '', paths = {}) {
     systemRestart: (reasonRef) =>
       request('v1/system/restart', { method: 'POST', body: { reasonRef: String(reasonRef || 'console:system-page') } }),
     // #392 服务实例现实面健康读面（声明×实例对账 + 桥活性 + 心跳新鲜窗口——deploy 视图健康探针）。
+    innerDevOpsOverview: () => request('v1/inner-devops/overview'),
     serviceHealth: () => request('v1/service/health'),
     event: (id) => request('v1/events/' + enc(String(id == null ? '' : id))),
     loopCurrent: () => request('v1/loop/current'),
@@ -353,8 +354,12 @@ export function createApi(base = '', paths = {}) {
     designDoc: (repo, path) => request('v1/design-docs/' + enc(repo) + '/' + enc(path)),
     /* scheme 设计分面（issue #277——覆盖盘点缺哪补哪 + 单 kind 设计态/运行时态分面）。 */
     schemeDesignFacets: () => request('v1/scheme/design-facets'),
-    schemeDesignFacet: (kind, name) =>
-      request('v1/scheme/design-facets/' + enc(String(kind || '')) + (name ? '?name=' + enc(String(name)) : '')),
+    schemeDesignFacet: (kind, name, scope) => {
+      const query = new URLSearchParams();
+      if (name) query.set('name', name);
+      if (scope) query.set('scope', scope);
+      return request('v1/scheme/design-facets/' + enc(String(kind || '')) + (query.size ? '?' + query : ''));
+    },
     /* V-16/V-17/V-18/V-21（2026-11-26 概念可见性批）：上下文索引 / 逐次正文史 / 历史快照 / 送达投影 / 代码审核只读面 */
     contextIndex: () => request('v1/context/index'),
     /* 上下文检索面（按 q 找相关文档块，score/why 由服务端给出——设计文档修改页右栏「相关性」）。 */

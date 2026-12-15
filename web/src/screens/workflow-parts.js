@@ -84,6 +84,7 @@ export function wfRunSpecNodes(run, wf) {
       workflow: String(n.workflow || ''), agentRef: String(n.agentRef || ''),
       executor: String(n.executor || ''), entry: Array.isArray(n.entryEvents) && n.entryEvents.length > 0,
       outputs: Array.isArray(n.outputs) ? n.outputs.map(String) : [],
+      contextFields: n.contextFields || n.contextPassing?.fields || [],
       refDocs: Array.isArray(n.refDocs) ? n.refDocs.map(String) : [],
       refRules: Array.isArray(n.refRules) ? n.refRules.map(String) : [],
       refTags: Array.isArray(n.refTags) ? n.refTags.map(String) : [],

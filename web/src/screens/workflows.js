@@ -36,6 +36,7 @@ import { listScreen, deleteRunFlow } from './workflow-list-screen.js';
 import { wfFlowVerticalHtml } from './workflow-flow-vertical.js';
 import { bindManualRun, wfDesignDocsHtml, wfManualRunBtnHtml } from './workflow-actions.js';
 import { bindDesignFacet } from './design-facet.js';
+import { runConfigButton, openRunConfigPreview } from './run-config-preview.js';
 /* #387：编辑设计按钮（approvalGate 鉴权）+ YAML 展示面收口（唯一 scheme 声明只读块）单源。 */
 import {
   wfDesignEditBtnHtml, wfDesignGateChipHtml, wfSchemeDeclHtml, bindWfDesignEdit,
@@ -475,6 +476,8 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
       : '';
     const control = manualControlCardHtml(run, tr);
     shell.innerHTML = '<div class="run-detail-toolbar">' + nav + back +
+      runConfigButton(tr('Scheme 预览'), { kind: 'Workflow', scope: run.workflowScope || 'global', name: wf, tab: 'scheme' }) +
+      runConfigButton(tr('Scheme 设计文档'), { kind: 'Workflow', scope: run.workflowScope || 'global', name: wf, tab: 'design' }) +
       (run.metrics || run.llmSnapshots?.length ? chipGo(tr('耗时与用量'), 'metrics/workflows?wf=' +
         encodeURIComponent(wf) + '&run=' + runNo, 'mute') : '') + deleteMenu + '</div>' +
       '<header class="run-detail-heading"><div><h1><span data-run-title="1" data-run="' + runNo + '">' +
@@ -614,6 +617,11 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
     if (e.target.open && e.target.matches('[data-run-section]')) void hydrateSection(e.target);
   }, true);
   shell.addEventListener('click', async (e) => {
+    const config = e.target.closest('[data-run-config]');
+    if (config) {
+      void openRunConfigPreview(ctx, config, run);
+      return;
+    }
     if (e.target.closest('[data-run-nav]')) toggleNav(!shell.hasAttribute('data-nav-open'));
     if (e.target.closest('[data-run-nav-close]')) toggleNav(false);
     if (e.target.closest('[data-run-refresh]')) void refreshFace();

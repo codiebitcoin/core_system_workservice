@@ -161,18 +161,23 @@ export function innerDeliveryZoneHtml(result) {
   let body = '';
   if (monitor) {
     const sample = monitor.sample;
-    const healthy = sample && sample.logReadFailures === 0 &&
-      (sample.deployment ? sample.ready === sample.desired : sample.logReads > 0);
+    const watches = monitor.watches || [];
+    const healthy = sample ? sample.logReadFailures === 0 &&
+      (sample.deployment ? sample.ready === sample.desired : sample.logReads > 0)
+      : watches.length > 0 && watches.every((watch) => watch.sample?.logReadFailures === 0 && watch.sample.logReads > 0);
     const status = monitor.error ? '采样失败' : healthy ? '采样正常' : '采样异常';
     const target = sample?.deployment ? sample.namespace + '/' + sample.deployment : sample?.namespace;
     const coverage = sample?.deployment ? String(sample.ready) + '/' + String(sample.desired)
       : Object.keys(sample?.services || {}).length + ' Service · ' + (sample?.sampledPods || 0) + ' Pod';
     const meaning = sample ? esc(target) + ' · ' + esc(coverage) + ' · ' +
       esc(tr('日志读取失败')) + ' ' + esc(String(sample.logReadFailures)) : '';
+    const watchRows = watches.map((watch) => '<div class="small faint">' +
+      esc([watch.name, watch.namespace, watch.error || (watch.sample?.sampledPods || 0) + ' Pod · ' +
+        tr('日志读取失败') + ' ' + (watch.sample?.logReadFailures || 0)].join(' · ')) + '</div>').join('');
     body = '<div class="mini-row"><div><b>' + esc(tr('Kubernetes 监控')) + '</b> ' +
       chip(tr(status), healthy && !monitor.error ? 'ok' : 'warn') +
       '<div class="small faint">' + meaning + ' <time datetime="' + esc(monitor.at) + '">' +
-      esc(monitor.at) + '</time></div></div></div>';
+      esc(monitor.at) + '</time></div>' + watchRows + '</div></div>';
     const cases = data.cases || [];
     for (const item of cases.slice(-5).reverse()) {
       body += '<div class="mini-row"><div><b>' + esc(item.group?.fields?.reason || item.category) +

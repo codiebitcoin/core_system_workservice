@@ -182,7 +182,7 @@ func TestDesignFacetObjectDesignRef(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := designFacetPayload(context.Background(), k, "night-audit", files, set, objs)
+	m := designFacetPayload(context.Background(), k, "night-audit", "", files, set, objs)
 	obj, _ := m["object"].(map[string]any)
 	if obj == nil || obj["designRef"] != "core_design/systems/devops/docs/night-audit-design.md" {
 		t.Fatalf("object.designRef 词形未透出: %v", m["object"])

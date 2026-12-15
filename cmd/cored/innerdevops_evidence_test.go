@@ -27,3 +27,38 @@ func TestMonitorEvidenceStaysOutOfExecutionPayload(t *testing.T) {
 		t.Fatal("unrelated event was changed")
 	}
 }
+
+func TestMonitorJudgeRoutesAffectedCases(t *testing.T) {
+	for _, row := range []struct {
+		name, kind, category, reason, repository, blocked, policy, want string
+	}{
+		{"generic error", "DevOpsIncidentRequested", "ops", "application-error", "", "", "", "observe-only"},
+		{"dependency down", "DevOpsIncidentRequested", "ops", "dependency-unavailable", "", "", "", "operations"},
+		{"missing repo", "BugRepairRequested", "bug", "uncaught-exception", "", "repository-unresolved", "", "observe-only"},
+		{"mapped defect", "BugRepairRequested", "bug", "uncaught-exception", "Ref/global/app", "", "", "development"},
+		{"scope-specific policy", "DevOpsIncidentRequested", "ops", "Unhealthy", "", "", `,"judgePolicy":{"operationsReasons":[]}`, "observe-only"},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			note, err := json.Marshal(map[string]any{
+				"id": "test", "eventType": row.kind, "category": row.category, "blocked": row.blocked,
+				"group":      map[string]any{"fields": map[string]string{"reason": row.reason}},
+				"repository": map[string]string{"ref": row.repository},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			trigger, err := json.Marshal(map[string]string{"type": row.kind, "source": "connector", "dedupKey": "inner-devops:test", "note": string(note)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := judgeInnerDevOps(t.Context(), "judge", json.RawMessage(`{"trigger":`+string(trigger)+row.policy+`}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var receipt struct{ Decision string }
+			if err := json.Unmarshal(out, &receipt); err != nil || receipt.Decision != row.want {
+				t.Fatalf("decision %q, want %q (err=%v)", receipt.Decision, row.want, err)
+			}
+		})
+	}
+}

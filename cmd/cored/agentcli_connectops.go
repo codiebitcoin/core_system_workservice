@@ -111,7 +111,7 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 			inputs[key] = map[string]string{"id": run.EventID, "type": run.Type, "involved": run.Involved}
 		case "planItem":
 			inputs[key] = nodeExecutePlanItem(run, r.ops.memo)
-		case "diff", "result":
+		case "diff", "result", "event":
 			if value := nodeExecutionOutput(run, key); len(value) > 0 {
 				inputs[key] = value
 			}
@@ -129,7 +129,16 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 	if err != nil {
 		return "", "", fmt.Errorf("Codex Agent 请求无法编码")
 	}
+	snapshot := workflow.NewLLMSnapshot(node.Name, node.Phase, node.Op, "connector-agent", node.Prompt, string(raw),
+		model, provider.ref, nil, []string{node.AgentRef, "ConnectorOps/global/" + node.Connector})
 	reply, err := invokeConnectorRuntime(ctx, r.repo, r.ops.secrets, config, node.Op, params, privateConfig)
+	if r.ops.runs != nil {
+		if err == nil {
+			r.ops.runs.AttachLLMSnapshot(run.Run, snapshot.WithResponse(string(reply)))
+		} else {
+			r.ops.runs.AttachLLMSnapshot(run.Run, snapshot.WithResponseAbsent("connector-call-failed"))
+		}
+	}
 	if err != nil {
 		return "", "", err
 	}
@@ -194,6 +203,7 @@ func connectorAgentOutputs(outputs []string, receipt json.RawMessage, summary, d
 }
 
 type agentCLIProvider struct {
+	ref     string
 	proxy   string
 	machine string
 	Spec    struct {
@@ -254,6 +264,7 @@ func (r *connectorAgentRuntime) provider(ctx context.Context, node workflow.Node
 		provider.proxy = proxy
 	}
 	provider.machine = agent.Spec.Remote.Provider
+	provider.ref = "Provider/global/" + ref
 	return provider, nil
 }
 

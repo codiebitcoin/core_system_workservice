@@ -94,7 +94,7 @@ func registerSchemeDesignRoutes(mux *http.ServeMux, sch designFacetScheme, desig
 			return
 		}
 		name := strings.TrimSpace(r.URL.Query().Get("name"))
-		payload := designFacetPayload(r.Context(), k, name, files, designDocs, objects)
+		payload := designFacetPayload(r.Context(), k, name, strings.TrimSpace(r.URL.Query().Get("scope")), files, designDocs, objects)
 		writeJSON(w, http.StatusOK, payload)
 	})
 }
@@ -237,7 +237,7 @@ func findFile(p string, files []docrepo.File) *docrepo.File {
 }
 
 // designFacetPayload 单 kind 设计分面载荷（设计态三子面 + 运行时态清点，分立不混装）。
-func designFacetPayload(ctx context.Context, k scheme.Kind, name string, files []docrepo.File, designDocs DesignDocs, objects ObjectSource) map[string]any {
+func designFacetPayload(ctx context.Context, k scheme.Kind, name, scope string, files []docrepo.File, designDocs DesignDocs, objects ObjectSource) map[string]any {
 	row := designCoverageRow(k, files)
 	payload := map[string]any{"kind": k.Name, "missing": row["missing"], "ok": row["ok"]}
 	// 设计态。
@@ -259,7 +259,13 @@ func designFacetPayload(ctx context.Context, k scheme.Kind, name string, files [
 	}
 	// 对象级 designRef（name 给定时）——workflow 详情页直显自己的设计文档（验收 1）。
 	if name != "" && objects != nil {
-		obj, err := pickObject(ctx, objects, k.Name, name)
+		var obj *repository.Object
+		var err error
+		if scope == "" {
+			obj, err = pickObject(ctx, objects, k.Name, name)
+		} else {
+			obj, err = objects.Get(ctx, k.Name, scope, name)
+		}
 		if err != nil {
 			payload["object"] = map[string]any{"error": err.Error()}
 		} else if obj != nil {

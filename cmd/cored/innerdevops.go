@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -162,7 +163,7 @@ func sampleInnerDevOps(ctx context.Context, pub *eventpub.Publisher, state inner
 	retained := map[string]bool{}
 	var dispatchErr error
 	for _, item := range checkpoint.Pending {
-		if item.Blocked != "" {
+		if item.Blocked != "" && (state.Monitor.Workflow == "" || state.Monitor.Workflow == item.Workflow) {
 			continue
 		}
 		dedup := "inner-devops:" + item.ID
@@ -193,8 +194,12 @@ func sampleInnerDevOps(ctx context.Context, pub *eventpub.Publisher, state inner
 			continue
 		}
 		involved := state.Monitor.Involved
-		if kind, name, ok := strings.Cut(group.Fields["workload"], "/"); ok && state.Monitor.Payload.Namespace != "" {
-			involved = kind + "/" + state.Monitor.Payload.Namespace + "/" + name
+		namespace := group.Fields["namespace"]
+		if namespace == "" {
+			namespace = state.Monitor.Payload.Namespace
+		}
+		if kind, name, ok := strings.Cut(group.Fields["workload"], "/"); ok && namespace != "" {
+			involved = kind + "/" + namespace + "/" + name
 		}
 		note, err := json.Marshal(item)
 		if err != nil {
@@ -247,24 +252,46 @@ func judgeInnerDevOps(_ context.Context, _ string, input json.RawMessage) (json.
 		Trigger struct {
 			Type, Source, DedupKey, Note string
 		}
+		Policy struct {
+			OperationsReasons  []string `json:"operationsReasons"`
+			DevelopmentReasons []string `json:"developmentReasons"`
+		} `json:"judgePolicy"`
 	}
 	var item innerDevOpsCase
 	if err := json.Unmarshal(input, &args); err != nil {
 		return nil, fmt.Errorf("监控判定缺少触发事件")
 	}
 	tr := args.Trigger
+	var group innerDevOpsGroup
 	if json.Unmarshal([]byte(tr.Note), &item) != nil || tr.Source != eventpub.SourceConnector ||
-		item.ID == "" || tr.DedupKey != "inner-devops:"+item.ID || tr.Type != item.EventType || item.Blocked != "" || len(item.Group) == 0 {
+		item.ID == "" || tr.DedupKey != "inner-devops:"+item.ID || tr.Type != item.EventType ||
+		json.Unmarshal(item.Group, &group) != nil || group.Fields["reason"] == "" {
 		return nil, fmt.Errorf("监控事件缺少可验证的采集证据")
 	}
-	switch {
-	case item.Category == "bug" && tr.Type == "BugRepairRequested" && item.Repository.Ref != "":
-		return json.RawMessage(`{"decision":"development","result":{"route":"development","reason":"classified application defect with a repository binding"}}`), nil
-	case item.Category == "ops" && tr.Type == "DevOpsIncidentRequested":
-		return json.RawMessage(`{"decision":"operations","result":{"route":"operations","reason":"classified operational incident"}}`), nil
-	default:
-		return nil, fmt.Errorf("监控分类与已注册的修复入口不一致")
+	reason := group.Fields["reason"]
+	operations := args.Policy.OperationsReasons
+	if operations == nil {
+		operations = []string{"BackOff", "Failed", "FailedScheduling", "FailedMount", "FailedAttachVolume",
+			"FailedCreate", "Unhealthy", "OOMKilling", "Evicted", "PresentError", "WorkloadUnavailable",
+			"dependency-timeout", "dependency-unavailable", "http-5xx"}
 	}
+	development := args.Policy.DevelopmentReasons
+	if development == nil {
+		development = []string{"uncaught-exception", "http-handler-panic"}
+	}
+
+	decision, basis := "observe-only", "采样未命中需要处置的影响规则"
+	switch {
+	case item.Blocked != "":
+		basis = "事件待人工确认：" + item.Blocked
+	case item.Category == "bug" && tr.Type == "BugRepairRequested" && slices.Contains(development, reason) && item.Repository.Ref != "":
+		decision, basis = "development", "缺陷信号已匹配且具有仓库绑定"
+	case item.Category == "ops" && tr.Type == "DevOpsIncidentRequested" && slices.Contains(operations, reason):
+		decision, basis = "operations", "影响信号已匹配运维规则"
+	}
+	return json.Marshal(map[string]any{"decision": decision, "result": map[string]string{
+		"route": decision, "reason": reason, "basis": basis,
+	}})
 }
 
 func readInnerDevOpsJSON(path string, result any) error {
@@ -338,8 +365,24 @@ func innerDevOpsOverview(sch *scheme.Scheme) func(context.Context) (map[string]a
 		if len(reports) > 25 {
 			reports = reports[:25]
 		}
+		monitor, _ := raw["monitor"].(map[string]any)
+		payload, _ := monitor["payload"].(map[string]any)
+		sampleConfig := map[string]any{}
+		for _, key := range []string{"namespace", "name", "pods", "podSelector", "observeNamespace", "observedKinds",
+			"logPhases", "logSince", "logTail", "logPrevious", "logBytes", "filter"} {
+			if value, ok := payload[key]; ok {
+				sampleConfig[key] = value
+			}
+		}
+		config := map[string]any{"payload": sampleConfig}
+		for _, key := range []string{"connector", "op", "pollInterval", "watches", "groupBy", "judge", "routes"} {
+			if value, ok := monitor[key]; ok {
+				config[key] = value
+			}
+		}
 		return map[string]any{
 			"configured": true, "monitor": checkpoint.Latest, "cases": checkpoint.Pending, "deliveries": reports,
+			"monitorScheme": config,
 		}, nil
 	}
 }

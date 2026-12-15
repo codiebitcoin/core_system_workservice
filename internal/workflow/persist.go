@@ -144,7 +144,7 @@ func traceNodes(nodes []NodeView) []NodeView {
 			Name: node.Name, Phase: node.Phase, Unit: node.Unit, Op: node.Op,
 			Connector: node.Connector, Service: node.Service, AgentRef: node.AgentRef,
 			NodeExecute: node.NodeExecute, PrerequisiteRef: node.PrerequisiteRef,
-			Workflow: node.Workflow, Outputs: node.Outputs, Fanout: node.Fanout,
+			Workflow: node.Workflow, Outputs: node.Outputs, Fanout: node.Fanout, ContextFields: node.ContextFields,
 		})
 	}
 	return archived
