@@ -129,7 +129,7 @@ func (b *nodeExecuteBridge) RunNode(run workflow.RunRecord, node workflow.NodeVi
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), nodeExecuteInvokeTimeout(b.sch))
 	defer cancel()
-	res := b.execute(ctx, node, raw)
+	res := b.execute(ctx, run, node, raw)
 	if res.SHA != "" && b.memo != nil {
 		b.memo.Set(run.Run, "nodeExecute:"+node.NodeExecute, res.SHA)
 	}
@@ -202,7 +202,7 @@ func nodeExecutionOutput(run workflow.RunRecord, key string) json.RawMessage {
 	return nil
 }
 
-func (b *nodeExecuteBridge) execute(ctx context.Context, node workflow.NodeView, raw json.RawMessage) nodeexecute.Result {
+func (b *nodeExecuteBridge) execute(ctx context.Context, run workflow.RunRecord, node workflow.NodeView, raw json.RawMessage) nodeexecute.Result {
 	spec, found, err := readNodeExecuteOps(ctx, b.repo, node.NodeExecute)
 	if err != nil {
 		return nodeexecute.Result{Error: err.Error()}
@@ -213,6 +213,21 @@ func (b *nodeExecuteBridge) execute(ctx context.Context, node workflow.NodeView,
 		}
 		if err := spec.Validate(); err != nil {
 			return nodeexecute.Result{Error: err.Error()}
+		}
+		if b.runs != nil && spec.ResourceVersion > 0 {
+			// Keep an immutable reference to the definition loaded for this execution.
+			// Credentials and the materialized input are outside the trace.
+			source, err := json.Marshal(map[string]any{
+				"name": spec.ObjectName, "scope": spec.Scope, "revision": spec.ResourceVersion,
+				"type": spec.Implementation.Type, "op": node.Op,
+			})
+			if err == nil {
+				b.runs.RecordArtifact(run.Run, workflow.NodeArtifact{
+					Node: node.Name, Phase: node.Phase, Kind: "NodeExecutionSource", Scope: spec.Scope,
+					Name: fmt.Sprintf("%s:%s:%s:r%d", node.Name, spec.ObjectName, node.Op, spec.ResourceVersion),
+					Role: "source", Summary: string(source),
+				})
+			}
 		}
 		values := make(map[string]string, len(spec.CredentialFiles))
 		for name, ref := range spec.CredentialFiles {
@@ -390,6 +405,8 @@ func decodeNodeExecuteOps(obj *repository.Object) (nodeexecute.NodeExecuteOps, e
 		spec.Name = obj.Name
 	}
 	spec.Scope = obj.Scope
+	spec.ObjectName = obj.Name
+	spec.ResourceVersion = obj.ResourceVersion
 	return spec, nil
 }
 

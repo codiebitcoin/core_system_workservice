@@ -86,6 +86,8 @@ type Implementation struct {
 
 // NodeExecuteOps 节点执行对象 spec（kind=NodeExecuteOps，新增 scheme kind 的执行面投影）。
 type NodeExecuteOps struct {
+	ObjectName       string              `json:"-" yaml:"-"`
+	ResourceVersion  int64               `json:"-" yaml:"-"`
 	Name             string              `json:"name" yaml:"name"`
 	Scope            string              `json:"scope,omitempty" yaml:"scope,omitempty"`
 	SchemeMode       string              `json:"schemeMode,omitempty" yaml:"schemeMode,omitempty"`

@@ -50,8 +50,11 @@ const (
 // PlanArtifact 一条 plan 产物深链投影（plan session 完成的产物原文链接——run 视图据此下钻
 // PlanDoc/ImplDoc 原文；Name=文档对象名，URL=可选深链，空=由前端按 Name 拼对象链接）。
 type PlanArtifact struct {
-	DocType string `json:"docType"`       // 文档类型（PlanDoc|ImplDoc）
-	Name    string `json:"name"`          // 文档对象名（文档面可检索锚）
+	DocType string `json:"docType"` // 文档类型（PlanDoc|ImplDoc）
+	Name    string `json:"name"`    // 文档对象名（文档面可检索锚）
+	Scope   string `json:"scope,omitempty"`
+	Node    string `json:"node,omitempty"`
+	Phase   string `json:"phase,omitempty"`
 	URL     string `json:"url,omitempty"` // 深链（装配层回执提供；空=按 Name 拼）
 }
 
@@ -281,7 +284,11 @@ func (r *RunLog) PlanSignal(rec TriggerRecord, session string, artifacts []PlanA
 			run.SessionID = session
 		}
 		if len(artifacts) > 0 {
-			run.PlanArtifacts = append(run.PlanArtifacts, artifacts...)
+			node, _ := planNodeOf(run.Nodes, run.Phase)
+			for _, art := range artifacts {
+				art.Node, art.Phase = node.Name, run.Phase
+				run.PlanArtifacts = append(run.PlanArtifacts, art)
+			}
 		}
 		run.Status = RunRunning
 		run.SuspendWhy = ""

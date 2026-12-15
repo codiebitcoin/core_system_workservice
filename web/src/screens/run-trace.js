@@ -534,10 +534,10 @@ export function runNodeArtifactsOf(run, nodes, trace) {
     if (key) {
       const k = String(key);
       const dedup = seenNode.get(k) || new Set();
-      const sig = doc.kind + '/' + doc.name;
+      const sig = doc.kind + '/' + doc.scope + '/' + doc.name;
       if (!dedup.has(sig)) { dedup.add(sig); seenNode.set(k, dedup); if (!ofNode.has(k)) ofNode.set(k, []); ofNode.get(k).push(doc); }
     } else {
-      const sig = doc.kind + '/' + doc.name;
+      const sig = doc.kind + '/' + doc.scope + '/' + doc.name;
       if (!seenUn.has(sig)) { seenUn.add(sig); unlocated.push(doc); }
     }
   };

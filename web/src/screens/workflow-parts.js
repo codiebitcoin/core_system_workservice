@@ -80,6 +80,8 @@ export function wfRunSpecNodes(run, wf) {
       key, name: name || phase, phase, title: String(n.title || ''),
       unit: String(n.unit || ''), op: String(n.op || ''), service: String(n.service || ''),
       connector: String(n.connector || ''), provider: String(n.provider || ''),
+      nodeExecute: String(n.nodeExecute || ''), prerequisiteRef: String(n.prerequisiteRef || ''),
+      workflow: String(n.workflow || ''), agentRef: String(n.agentRef || ''),
       executor: String(n.executor || ''), entry: Array.isArray(n.entryEvents) && n.entryEvents.length > 0,
       outputs: Array.isArray(n.outputs) ? n.outputs.map(String) : [],
       refDocs: Array.isArray(n.refDocs) ? n.refDocs.map(String) : [],

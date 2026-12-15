@@ -103,6 +103,8 @@ func runToRow(run RunRecord) runtimestore.RunRow {
 			// issue #276：全留痕四面（人工介入点/显式节点产物/原始会话落稿/关联图）随 run upsert 写穿透。
 			"interventions": mustJSON(run.Interventions),
 			"nodeArtifacts": mustJSON(run.NodeArtifacts),
+			"planArtifacts": mustJSON(run.PlanArtifacts),
+			"traceNodes":    mustJSON(traceNodes(run.Nodes)),
 			"rawSessions":   mustJSON(run.RawSessions),
 			"relations":     mustJSON(run.Relations),
 			// #278 修改下一步入参覆盖（phase→JSON 原文）随 run upsert，恢复取最新词形。
@@ -126,6 +128,22 @@ func runToRow(run RunRecord) runtimestore.RunRow {
 		Involved: run.Involved, StartedAt: stampNano(run.StartedAt),
 		SessionID: run.SessionID, VerifyJSON: verifyToJSON(run.Verify),
 	}
+}
+
+func traceNodes(nodes []NodeView) []NodeView {
+	if len(nodes) == 0 {
+		return nil
+	}
+	archived := make([]NodeView, 0, len(nodes))
+	for _, node := range nodes {
+		archived = append(archived, NodeView{
+			Name: node.Name, Phase: node.Phase, Unit: node.Unit, Op: node.Op,
+			Connector: node.Connector, Service: node.Service, AgentRef: node.AgentRef,
+			NodeExecute: node.NodeExecute, PrerequisiteRef: node.PrerequisiteRef,
+			Workflow: node.Workflow, Outputs: node.Outputs, Fanout: node.Fanout,
+		})
+	}
+	return archived
 }
 
 // runFromRow 行 → 对账 run（恢复装载；Verify 列空=未审 nil——诚实降级不编造判定）。
@@ -156,6 +174,7 @@ func runFromRow(r runtimestore.RunRow) RunRecord {
 		LLMSnapshots:  parseJSONT[[]LLMSnapshot](spec["llmSnapshots"]),
 		Interventions: parseJSONT[[]HumanIntervention](spec["interventions"]),
 		NodeArtifacts: parseJSONT[[]NodeArtifact](spec["nodeArtifacts"]),
+		PlanArtifacts: parseJSONT[[]PlanArtifact](spec["planArtifacts"]),
 		RawSessions:   parseJSONT[[]RawSessionRef](spec["rawSessions"]),
 		Relations:     parseJSONT[RunRelations](spec["relations"]),
 		NodeVerdicts:  parseJSONT[[]NodeVerdict](spec["nodeVerdicts"]),

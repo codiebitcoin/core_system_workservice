@@ -20,6 +20,7 @@ import (
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventpub"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/runtimestore"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
@@ -166,9 +167,14 @@ func registerRunTraceRoutes(d *deps, mux *http.ServeMux) {
 		artifacts, rawSessions := collectRunDocsAndRawSessions(r.Context(), rec, d.objects)
 		relations := collectRunRelations(r.Context(), rec, artifacts, d.objects, ghOwner)
 		events := runTraceEvents(d.sch, d.o.eventLog, rec)
+		if rec.ParentRun > 0 {
+			if parent, ok := findRunForTrace(d.runs, d.o.runStore, rec.ParentRun); ok {
+				relations["parentWorkflow"] = parent.Workflow
+			}
+		}
 
 		runItem := map[string]any{
-			"run": rec.Run, "workflow": rec.Workflow, "specSource": rec.SpecSource,
+			"run": rec.Run, "workflow": rec.Workflow, "workflowScope": rec.WorkflowScope, "specSource": rec.SpecSource,
 			"phases": rec.Phases, "transitions": rec.Transitions, "phase": rec.Phase, "status": rec.Status,
 			"triggerSeq": rec.TriggerSeq, "eventId": rec.EventID, "type": rec.Type,
 			"dedupKey": rec.DedupKey, "route": rec.Route, "owner": rec.Owner, "target": rec.Target,
@@ -332,9 +338,9 @@ func runTraceEvents(sch *scheme.Scheme, log EventLogFace, rec workflow.RunRecord
 	if log == nil {
 		return nil
 	}
-	targeted, err := log.QueryEvents(opslog.EventQuery{Run: rec.Run, Limit: 100, ShowInfra: true})
+	targeted, err := log.QueryEvents(opslog.EventQuery{Run: rec.Run, Limit: opslog.MaxEventLimit, ShowInfra: true})
 	if err != nil {
-		return nil
+		targeted = nil
 	}
 	out := make([]map[string]any, 0, len(targeted)+1)
 	if rec.EventID != "" {
@@ -345,7 +351,17 @@ func runTraceEvents(sch *scheme.Scheme, log EventLogFace, rec workflow.RunRecord
 	}
 	for _, event := range targeted {
 		if event.Run == rec.Run && event.EventID != rec.EventID {
-			out = append(out, eventRowOf(sch, event))
+			row := eventRowOf(sch, event)
+			if event.Type == workflow.SignalAgentCLIDone {
+				parts := strings.Split(event.DedupKey, ":")
+				if len(parts) == 4 && parts[0] == "agent-cli" && parts[1] == strconv.FormatInt(rec.Run, 10) {
+					row["node"] = parts[2]
+				}
+			}
+			if event.Type == "ApprovalNeeded" || event.Type == "ApprovalGranted" || event.Type == "ApprovalRejected" {
+				row["phase"] = "AwaitingApproval"
+			}
+			out = append(out, row)
 		}
 	}
 	return out
@@ -421,10 +437,14 @@ func runRecordFromStoreRow(r runtimestore.RunRow) workflow.RunRecord {
 		_ = json.Unmarshal([]byte(spec["llmSnapshots"]), &rec.LLMSnapshots)
 		_ = json.Unmarshal([]byte(spec["interventions"]), &rec.Interventions)
 		_ = json.Unmarshal([]byte(spec["nodeArtifacts"]), &rec.NodeArtifacts)
+		_ = json.Unmarshal([]byte(spec["planArtifacts"]), &rec.PlanArtifacts)
+		_ = json.Unmarshal([]byte(spec["traceNodes"]), &rec.Nodes)
+		_ = json.Unmarshal([]byte(spec["nodeVerdicts"]), &rec.NodeVerdicts)
 		_ = json.Unmarshal([]byte(spec["rawSessions"]), &rec.RawSessions)
 		_ = json.Unmarshal([]byte(spec["relations"]), &rec.Relations)
 		_ = json.Unmarshal([]byte(spec["nodeParams"]), &rec.NodeParams) // #278 入参覆盖随恢复词形
 	}
+	_ = json.Unmarshal([]byte(r.VerifyJSON), &rec.Verify)
 	return rec
 }
 
@@ -556,6 +576,9 @@ func collectRunDocsAndRawSessions(ctx context.Context, rec workflow.RunRecord, o
 			a.Scope = "global"
 		}
 		k := a.Kind + "/" + a.Scope + "/" + a.Name
+		if a.Kind == "NodeExecutionSource" || a.Kind == "AgentSessionReceipt" {
+			k += "/" + a.Node
+		}
 		if seenArt[k] {
 			return
 		}
@@ -564,6 +587,30 @@ func collectRunDocsAndRawSessions(ctx context.Context, rec workflow.RunRecord, o
 	}
 	for _, a := range rec.NodeArtifacts {
 		pushArt(a)
+	}
+	for _, a := range rec.PlanArtifacts {
+		art := workflow.NodeArtifact{Kind: a.DocType, Name: a.Name, Scope: a.Scope, Node: a.Node, Phase: a.Phase, Role: "plan"}
+		if art.Scope == "" && objects != nil && rec.WorkflowScope != "" && rec.WorkflowScope != "global" {
+			if _, err := objects.Get(ctx, art.Kind, rec.WorkflowScope, art.Name); err == nil {
+				art.Scope = rec.WorkflowScope
+			}
+		}
+		if art.Phase == "" {
+			for _, h := range rec.History {
+				if h.On == workflow.EdgePlanResume {
+					art.Phase = h.To
+				}
+			}
+		}
+		if art.Node == "" {
+			for _, node := range rec.Nodes {
+				if node.Op == "plan-design" && (art.Phase == "" || node.Phase == art.Phase) {
+					art.Node, art.Phase = node.Name, node.Phase
+					break
+				}
+			}
+		}
+		pushArt(art)
 	}
 	raws := make([]workflow.RawSessionRef, 0, len(rec.RawSessions)+2)
 	seenRaw := map[string]bool{}
@@ -574,22 +621,30 @@ func collectRunDocsAndRawSessions(ctx context.Context, rec workflow.RunRecord, o
 		if rs.DocScope == "" {
 			rs.DocScope = "global"
 		}
-		if seenRaw[rs.DocName] {
+		key := rs.DocKind + "/" + rs.DocScope + "/" + rs.DocName
+		if seenRaw[key] {
 			return
 		}
-		seenRaw[rs.DocName] = true
+		seenRaw[key] = true
 		raws = append(raws, rs)
 	}
 	for _, rs := range rec.RawSessions {
 		pushRaw(rs)
 	}
 	if objects != nil && rec.Run > 0 {
-		re := regexp.MustCompile(fmt.Sprintf(`(?:-run|-r)%d(?:$|[^0-9])`, rec.Run))
-		scanKinds := []string{"WorkflowPlan", "DocumentDiff", "SessionLog", "AcceptanceDoc", "VerifyReport", "DriftReport"}
+		re := regexp.MustCompile(fmt.Sprintf(`(?:^|[-_])r(?:un)?%d(?:$|[^0-9])`, rec.Run))
+		scanKinds := []string{"WorkflowPlan", "PlanDoc", "ImplDoc", "DocumentDiff", "SessionLog", "AcceptanceDoc", "VerifyReport", "DriftReport"}
+		scopes := []string{"global"}
+		if rec.WorkflowScope != "" && rec.WorkflowScope != "global" {
+			scopes = append(scopes, rec.WorkflowScope)
+		}
 		for _, kind := range scanKinds {
-			list, err := objects.List(ctx, kind, "global")
-			if err != nil {
-				continue
+			var list []*repository.Object
+			for _, scope := range scopes {
+				rows, err := objects.List(ctx, kind, scope)
+				if err == nil {
+					list = append(list, rows...)
+				}
 			}
 			for _, o := range list {
 				if o == nil || !re.MatchString(o.Name) {
@@ -602,7 +657,7 @@ func collectRunDocsAndRawSessions(ctx context.Context, rec workflow.RunRecord, o
 						DocKind: kind, DocScope: defaultStr(o.Scope, "global"), DocName: o.Name,
 						Bytes: len(o.Content),
 					})
-				} else if kind == "WorkflowPlan" {
+				} else if kind == "WorkflowPlan" || kind == "PlanDoc" || kind == "ImplDoc" {
 					role = "plan"
 				} else if strings.Contains(o.Name, "approval") {
 					role = "verdict"
@@ -752,10 +807,18 @@ func collectRunRelations(ctx context.Context, rec workflow.RunRecord, arts []wor
 			}
 		}
 	}
+	docs := make([]workflow.NodeArtifact, 0, len(arts))
+	for _, a := range arts {
+		switch a.Kind {
+		case "NodeResult", "NodeExecutionSource", "AgentSessionReceipt":
+		default:
+			docs = append(docs, a)
+		}
+	}
 	return map[string]any{
 		"commits":   commits,
 		"issues":    issues,
-		"docs":      arts,
+		"docs":      docs,
 		"parentRun": rec.ParentRun,
 		"subRuns":   rec.SubRuns,
 	}

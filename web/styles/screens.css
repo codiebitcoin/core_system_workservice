@@ -892,3 +892,50 @@
 }
 .run-metric-row > span:first-child { overflow-wrap: anywhere; }
 .run-metric-track { background: #80808020; border-radius: 4px; height: 8px; overflow: hidden; }
+
+/* Workflow run evidence */
+.cc-app .run-detail { max-width: 1100px; }
+.cc-app .run-detail-toolbar,
+.cc-app .run-node-badges,
+.cc-app .run-node-actions,
+.cc-app .run-child-result,
+.cc-app .run-doc-artifact { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.cc-app .run-detail-toolbar { margin-bottom: 14px; }
+.cc-app .run-detail-heading,
+.cc-app .run-node > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
+.cc-app .run-detail-heading { margin-bottom: 16px; }
+.cc-app .run-detail-heading h1,
+.cc-app .run-node h3 { margin: 0 0 4px; overflow-wrap: anywhere; }
+.cc-app .run-detail-heading h1 { font-size: clamp(20px, 4vw, 28px); }
+.cc-app .run-node h3 { font-size: var(--fs-body); }
+.cc-app .run-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 16px; }
+.cc-app .run-summary > section { padding: 14px 16px; overflow-wrap: anywhere; }
+.cc-app .run-summary > section + section { border-inline-start: 1px solid var(--border); }
+.cc-app .run-summary h2 { margin: 0; font-size: var(--fs-small); color: var(--text-3); }
+.cc-app .run-summary p { margin: 5px 0; font-weight: 600; }
+.cc-app .run-summary .small { margin-bottom: 6px; }
+.cc-app .run-parent-link { margin-bottom: 12px; }
+.cc-app .run-node-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.cc-app .run-node { border: 1px solid var(--border); border-radius: var(--rad-sm); padding: 12px; min-width: 0; overflow-wrap: anywhere; }
+.cc-app .run-node-outputs { margin-top: 9px; display: grid; gap: 6px; }
+.cc-app .run-output { padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--rad-sm); min-width: 0; }
+.cc-app .run-output > summary { cursor: pointer; font-weight: 500; }
+.cc-app .run-output[open] > summary { margin-bottom: 6px; }
+.cc-app .run-output > p, .cc-app .run-output p.small, .cc-app .run-step-records { margin-block: 4px; }
+.cc-app .run-flow .card-b > .run-output { margin-top: 10px; }
+.cc-app .run-raw-text { max-height: 360px; background: var(--bg-2, var(--glass)); margin: 6px 0; padding: 8px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cc-app .run-step-records { padding-inline-start: 20px; }
+.cc-app .run-step-records time { color: var(--text-3); }
+.cc-app .run-doc-artifact p { margin: 0; }
+.cc-app .run-menu { position: relative; margin-inline-start: auto; }
+.cc-app .run-menu [data-wf-run-menu-pop] { position: absolute; right: 0; z-index: 3; min-width: max-content; padding: 6px; background: var(--glass); border: 1px solid var(--border); border-radius: var(--rad-sm); }
+.cc-app .run-mobile-nav, .cc-app .run-nav-scrim { display: none; }
+@media (max-width: 760px) {
+  .cc-app .app:has(.run-detail) .sidebar { display: none; position: fixed; inset: 0 auto 0 0; width: min(300px, 85vw); z-index: 22; }
+  .cc-app .app:has(.run-detail[data-nav-open]) .sidebar { display: flex; }
+  .cc-app .app:has(.run-detail) .view { padding: 12px 12px 44px; }
+  .cc-app .run-mobile-nav { display: inline-flex; }
+  .cc-app .run-detail[data-nav-open] .run-nav-scrim { display: block; position: fixed; inset: 0; z-index: 21; border: 0; background: rgb(0 0 0 / 38%); }
+  .cc-app .run-summary { grid-template-columns: minmax(0, 1fr); }
+  .cc-app .run-summary > section + section { border-inline-start: 0; border-block-start: 1px solid var(--border); }
+}

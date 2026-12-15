@@ -144,8 +144,18 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 		Decision  string `json:"decision"`
 		Summary   string `json:"summary"`
 	}
-	if json.Unmarshal(reply, &result) != nil || result.Status != "completed" || result.SessionID == "" {
+	if len(reply) > 16<<10 || json.Unmarshal(reply, &result) != nil || result.SessionID == "" {
 		return "", "", fmt.Errorf("Codex ConnectorOps 缺少完成会话锚")
+	}
+	// Archive a session receipt independently of the node's downstream output contract.
+	if r.ops.runs != nil && !r.ops.runs.RecordArtifact(run.Run, workflow.NodeArtifact{
+		Node: node.Name, Phase: node.Phase, Kind: "AgentSessionReceipt",
+		Name: node.Name + ":" + result.SessionID, Role: "session", Summary: string(reply),
+	}) {
+		return "", "", fmt.Errorf("Agent 会话回执无法归档")
+	}
+	if result.Status != "completed" {
+		return "", "", fmt.Errorf("Codex 会话执行失败，详见节点会话回执")
 	}
 	if len(node.Outputs) > 0 {
 		output, err := connectorAgentOutputs(node.Outputs, reply, result.Summary, result.Decision)
