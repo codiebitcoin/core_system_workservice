@@ -106,7 +106,10 @@ const res = await build({
   logLevel: 'info',
   /* #258：`__BUILD__ = {commit, time}` 写在 IIFE 之前（全局可读）——产物自带版本，
    * 不再靠 mtime（1970）猜线上是哪一版。 */
-  banner: { js: buildBanner },
+  banner: {
+    js: buildBanner,
+    css: '/*\n' + readFileSync(path.join(root, 'node_modules/bootstrap/LICENSE'), 'utf8') + '*/',
+  },
   define: {
     __FIO_VERSION__: JSON.stringify(buildVersion),
     __FIO_COMMIT__: JSON.stringify(buildCommit),

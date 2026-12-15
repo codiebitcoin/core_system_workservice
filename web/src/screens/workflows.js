@@ -1098,12 +1098,12 @@ async function openWfCreateModal(ctx, onDone) {
   const modal = createDialog({
     title: tr('新建 workflow'),
     wide: true,
-    body: '<label class="small faint" for="wfc-name">' + esc(tr('对象名（字母/数字/-/_；创建后不可改名）')) + '</label>' +
+    body: '<div class="form-field"><label class="form-label" for="wfc-name">' + esc(tr('对象名（字母/数字/-/_；创建后不可改名）')) + '</label>' +
       '<input id="wfc-name" class="form-control" data-wfc-name placeholder="my-workflow" />' +
-      '<label class="small faint" for="wfc-yaml">' + esc(tr('YAML 定义（Apply 前可改；enabled=false=先停用）')) + '</label>' +
+      '<div class="small faint" data-wfc-roles></div></div>' +
+      '<div class="form-field"><label class="form-label" for="wfc-yaml">' + esc(tr('YAML 定义（Apply 前可改；enabled=false=先停用）')) + '</label>' +
       '<textarea id="wfc-yaml" class="form-control mono" data-wfc-yaml rows="12"></textarea>' +
-      '<div class="small faint" data-wfc-roles hidden></div>' +
-      '<div class="small" role="status" data-wfc-err style="color:var(--danger)"></div>',
+      '<div class="small" role="status" data-wfc-err></div></div>',
     footer: '<button type="button" class="btn btn-secondary" data-wfc="cancel">' + esc(tr('取消')) + '</button>' +
       '<button type="button" class="btn btn-primary" data-wfc="ok">' + esc(tr('创建（Apply）')) + '</button>',
   });

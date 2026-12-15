@@ -71,8 +71,8 @@ export function listScreen(el, ctx) {
       '</div>' +
       (state.err ? '<div class="small faint" style="margin-bottom:6px">' + esc(tr('运行记录暂不可读（')) + esc(state.err) + esc(tr('）——下表仅概览行。')) + '</div>' : '') +
       (shown.length
-        ? '<table class="tbl"><thead><tr><th>#</th><th>' + esc(tr('工作流')) + '</th><th>' + esc(tr('相位')) + '</th><th>' + esc(tr('状态')) + '</th><th>' + esc(tr('开始')) + '</th><th>' + esc(tr('耗时')) + '</th><th>' + esc(tr('涉及')) + '</th></tr></thead><tbody>' +
-          shown.map(wfRunRowHtml).join('') + '</tbody></table>'
+        ? '<div class="table-responsive"><table class="tbl"><thead><tr><th>#</th><th>' + esc(tr('工作流')) + '</th><th>' + esc(tr('相位')) + '</th><th>' + esc(tr('状态')) + '</th><th>' + esc(tr('开始')) + '</th><th>' + esc(tr('耗时')) + '</th><th>' + esc(tr('涉及')) + '</th></tr></thead><tbody>' +
+          shown.map(wfRunRowHtml).join('') + '</tbody></table></div>'
         : '<div class="small faint">' + esc(state.err
             ? tr('运行记录读取失败（') + state.err + tr('）——不是没有数据，是这一屏没读到；点右上「刷新」重试。')
             : (state.filter ? tr('该 workflow 窗口内暂无运行行。') : tr('暂无运行记录。')))) +
@@ -202,8 +202,8 @@ export function listScreen(el, ctx) {
       '<span class="h-right">' + (c.hist.length ? chip(c.hist.length + tr(' 个历史名'), 'warn') : chip(tr('无待清理'), 'ok')) + '</span></div>' +
       '<div class="card-b">' +
       '<div class="small faint" style="margin-bottom:8px">' + esc(tr('历史名=仅存在于运行记录、无在册定义的名字。清理=真删该名下运行时历史投影（run/service 拉起/派单记录），二次确认，不可恢复。')) + '</div>' +
-      '<table class="tbl"><thead><tr><th>' + esc(tr('名称')) + '</th><th>' + esc(tr('关联 run 数')) + '</th><th>' + esc(tr('最近出现')) + '</th><th></th></tr></thead><tbody>' +
-      histRows + '</tbody></table>' +
+      '<div class="table-responsive"><table class="tbl"><thead><tr><th>' + esc(tr('名称')) + '</th><th>' + esc(tr('关联 run 数')) + '</th><th>' + esc(tr('最近出现')) + '</th><th></th></tr></thead><tbody>' +
+      histRows + '</tbody></table></div>' +
       (c.hist.length ? '<div style="margin-top:8px"><button type="button" class="btn btn-ghost btn-danger sm" data-wf-cleanup-batch>' + esc(tr('批量清理全部历史名（') + c.hist.length + tr(' 个）')) + '</button></div>' : '') +
       capHtml + ledgerHtml +
       '</div></div>';

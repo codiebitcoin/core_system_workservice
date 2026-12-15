@@ -172,7 +172,7 @@ function overviewTable(rows, options) {
     '<td>' + timeCell(row, 'p50') + '</td><td>' + timeCell(row, 'p95') + '</td>' +
     '<td>' + (row.recordedCalls > 0 ? number(row.totalTokens) : '—') + '</td>' +
     '<td title="' + esc(t('已回执调用 / 已识别调用')) + '">' + esc(coverageText(row)) + '</td></tr>').join('');
-  return '<div class="workflow-metrics-table"><table><thead><tr>' +
+  return '<div class="workflow-metrics-table table-responsive"><table class="table table-hover"><thead><tr>' +
     ['工作流', '运行次数', '等待中', 'P50 耗时', 'P95 耗时', '已记录 Token', '用量覆盖'].map(label =>
       '<th scope="col">' + esc(t(label)) + '</th>').join('') +
     '</tr></thead><tbody>' + table + '</tbody></table></div>';
@@ -213,7 +213,7 @@ function detailedMetrics(row, selectedDay, days) {
           ' · ' + t('快照保留受限') + ' ' + number(row.limitedUsageRuns || 0)) + '</p>' : '') +
     '<div class="workflow-metrics-charts">' + metricChart(days, 'time', selectedDay) + metricChart(days, 'token', selectedDay) + '</div>' +
     '<details><summary>' + esc(t('按日数据')) + '</summary>' +
-      '<div class="workflow-metrics-table"><table><thead><tr>' +
+      '<div class="workflow-metrics-table table-responsive"><table class="table table-hover"><thead><tr>' +
         ['日期', '运行', '耗时样本', 'P50 耗时', 'P95 耗时', '输入 Token', '输出 Token', '用量覆盖'].map(label =>
           '<th scope="col">' + esc(t(label)) + '</th>').join('') +
       '</tr></thead><tbody>' +
@@ -249,7 +249,7 @@ function usageText(run) {
 }
 
 function runsTable(items, options) {
-  return '<div class="workflow-metrics-table"><table><thead><tr>' +
+  return '<div class="workflow-metrics-table table-responsive"><table class="table table-hover"><thead><tr>' +
     ['任务', '开始', '结果', '总经过时间', '最长阶段', 'Token'].map(label => '<th scope="col">' + esc(t(label)) + '</th>').join('') +
     '</tr></thead><tbody>' +
     items.map(run => '<tr><th scope="row"><button type="button" class="btn btn-ghost sm" data-wm-run="' + esc(run.run) + '">' +
@@ -339,7 +339,7 @@ function refinedDetail(data, options) {
       ' · ' + t('输出') + ' ' + (run.recordedCalls ? number(run.completionTokens) : '—') +
       ' · ' + t('已回执调用 / 已识别调用') + ' ' + number(run.recordedCalls) + ' / ' + number(run.eligibleCalls)) + '</p>' +
     (calls ? '<button type="button" class="btn btn-ghost sm" data-wm-phase="">' + esc(t('全部调用')) + '</button>' +
-      '<div class="workflow-metrics-table"><table><thead><tr>' + ['节点', '序号', '模型', '输入', '输出', '合计', '回执'].map(label =>
+      '<div class="workflow-metrics-table table-responsive"><table class="table table-hover"><thead><tr>' + ['节点', '序号', '模型', '输入', '输出', '合计', '回执'].map(label =>
         '<th scope="col">' + esc(t(label)) + '</th>').join('') +
       '</tr></thead><tbody>' + calls + '</tbody></table></div>' : '') + '</section></div></div></article>';
 }

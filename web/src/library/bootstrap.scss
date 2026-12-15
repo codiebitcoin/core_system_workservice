@@ -1,7 +1,14 @@
 // Compile the Bootstrap components used by the console without Reboot or global utilities.
 @import "bootstrap/scss/functions";
 
+// Console variants inherit one shared theme instead of compiling the default variants.
+$theme-colors: ();
+$table-variants: ();
+
 $btn-font-size: var(--fs-body);
+$form-label-margin-bottom: var(--sp-1);
+$form-label-font-size: var(--fs-small);
+$form-label-color: var(--text-2);
 $btn-font-weight: 500;
 $btn-white-space: nowrap;
 $input-padding-x: 12px;
@@ -31,6 +38,7 @@ $enable-dark-mode: false;
 
 .cc-app {
   @import "bootstrap/scss/buttons";
+  @import "bootstrap/scss/forms/labels";
   @import "bootstrap/scss/forms/form-control";
   @import "bootstrap/scss/forms/form-select";
   @import "bootstrap/scss/forms/form-check";
@@ -63,7 +71,7 @@ $enable-dark-mode: false;
   select.inp { @extend .form-select; }
   .setup-field input { @extend .form-control; }
   .setup-field select { @extend .form-select; }
-  .setup-check input[type="checkbox"] { @extend .form-check-input; }
+  input:is([type="checkbox"], [type="radio"]) { @extend .form-check-input; }
 
   &[data-theme="dark"] :is(.form-select, select.inp, .setup-field select) {
     --bs-form-select-bg-img: #{escape-svg($form-select-indicator-dark)};
