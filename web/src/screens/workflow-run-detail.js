@@ -1,6 +1,6 @@
 import { esc, trunc } from '../core/format.js';
 import { chip, chipGo, docRoute, involvedRoute } from '../render/chips.js';
-import { loadYaml } from '../render/md.js';
+import { loadYaml, renderMarkdown } from '../render/md.js';
 import { t as tr } from '../core/i18n.js';
 import { incidentEvidenceOf, workloadRoute } from './incident-evidence.js';
 import { isApprovalGate, runStatusWord } from './run-identity.js';
@@ -74,7 +74,8 @@ function operationEvidence(run, trace) {
     return { action: tr('已应用事件关联补丁并验证滚动更新'), plan, verification };
   }
   if (plan && Array.isArray(patch) && !patch.length && agent) {
-    return { action: tr('Agent 完成现场诊断'), plan, verification };
+    const diagnostic = plan.restartRequested === false && verification?.rolloutConfirmed === false;
+    return { action: tr(diagnostic ? '只读诊断，未应用变更' : 'Agent 完成现场诊断'), plan, verification, diagnostic };
   }
   const delivery = trace?.relations?.commits ?? run.relations?.commits ?? [];
   const sessionReceipts = artifacts.filter((a) => a.kind === 'AgentSessionReceipt');
@@ -105,7 +106,8 @@ export function runSummaryOf(run, trace, children) {
   const after = countOf(evidence.verification?.observed);
   let verdict = run.failureReason || run.verify?.note || '';
   if (evidence.verification) {
-    const detail = evidence.verification.verified ? tr('验收通过') : tr('验收未通过');
+    const detail = evidence.diagnostic && evidence.verification.verified ? tr('已核对目标工作负载')
+      : tr(evidence.verification.verified ? '验收通过' : '验收未通过');
     const readiness = before && after ? before + ' → ' + after : (after || before);
     verdict = [detail, readiness && tr('就绪副本 ') + readiness, verdict].filter(Boolean).join(' · ');
   }
@@ -145,6 +147,11 @@ export function runSummaryHtml(run, trace, children) {
 
 function mergeNodes(run, trace, definition) {
   const nodes = wfRunSpecNodes(run, definition);
+  const declared = definition?.spec?.phases ?? definition?.phases ?? [];
+  for (const node of nodes) {
+    if (!node.title) node.title = declared.find((item) =>
+      item?.name === node.name && item?.phase === node.phase)?.title || '';
+  }
   const artifacts = relatedArtifacts(run, trace);
   const historyPhases = new Set((run.history || []).flatMap((row) => [row.from, row.to]));
   for (const value of historyPhases) {
@@ -229,7 +236,7 @@ function sessionPanel(raw, key, sid, receipt, node) {
   const route = sid && /^session[-_]/i.test(sid) ? 'headless/' + encodeURIComponent(sid) : '';
   const target = raw && JSON.stringify({ kind: raw.docKind || 'SessionLog', scope: raw.docScope || 'global', name: raw.docName });
   const summary = typeof receipt?.summary === 'string' && receipt.summary
-    ? rawText(receipt.summary) : '';
+    ? '<div class="chat-md">' + renderMarkdown(receipt.summary) + '</div>' : '';
   const commands = Array.isArray(receipt?.successfulCommands) && receipt.successfulCommands.length
     ? '<details><summary>' + esc(tr('已执行命令')) + '</summary>' +
       rawText(receipt.successfulCommands.join('\n')) + '</details>' : '';
@@ -267,6 +274,7 @@ const stepLabels = {
   'fanout-failed': '子任务执行失败',
   'fanout-budget': '达到子任务派发上限',
   'manual-replay': '重新触发',
+  'advance': '继续流程',
 };
 
 function stepList(rows) {
@@ -282,6 +290,25 @@ function stepList(rows) {
       '">' + esc(String(row.at).slice(11, 19)) + '</time>' : '') +
       (note ? info(trunc(note, 320)) : '') + '</li>';
   }).join('') + '</ol>';
+}
+
+function nodeOutcome(receipts, rows, sourceNode, nodes) {
+  const receipt = [...receipts.values()].at(-1);
+  if (!receipt) return '';
+  const decision = receipt.decision;
+  const transition = rows.findLast((row) => row.on === decision && row.to && row.to !== sourceNode.phase);
+  const next = nodes.filter((node) => node.phase === transition?.to);
+  const destination = next.length === 1 ? (next[0].title || next[0].name) : transition?.to;
+  const action = decision === 'advance'
+    ? (destination ? tr('继续到') + '「' + destination + '」' : tr('继续流程'))
+    : decision === 'blocked' ? tr('无法继续') : '';
+  const firstParagraph = typeof receipt.summary === 'string'
+    ? receipt.summary.trim().split(/\n\s*\n/, 1)[0] : '';
+  const excerpt = trunc(firstParagraph, 360);
+  if (!action && !excerpt) return '';
+  return '<div class="run-node-conclusion" data-run-node-conclusion>' +
+    (action ? chip(action, decision === 'blocked' ? 'danger' : 'acc') : '') +
+    (excerpt ? '<div class="chat-md">' + renderMarkdown(excerpt) + '</div>' : '') + '</div>';
 }
 
 function hasReached(node, history, current, artifacts, rawSessions) {
@@ -355,6 +382,7 @@ export function workflowNodesHtml(run, trace, definition, children, store, contr
       return false;
     });
     let output = nodeOutputs.map((a, index) => renderArtifact(a, nKey + '-out-' + index)).join('');
+    const conclusion = nodeOutcome(receipts, rows, node, nodes);
     const observedEvent = arts.some((a) => a.kind === 'NodeResult' && a.role === 'event');
     const legacyInspect = node.op === 'inspect' && sourceFromRef(node.nodeExecute)?.name === 'kubernetes-observation';
     if (triggerEvent && (node === entryNode || observedEvent || legacyInspect)) {
@@ -437,7 +465,7 @@ export function workflowNodesHtml(run, trace, definition, children, store, contr
       (node.op ? '<span class="small faint">' + esc([node.connector || node.nodeExecute || node.service, node.op].filter(Boolean).join(' · ')) + '</span>' : '') +
       '</div><div class="run-node-badges">' + chip(status, failed ? 'danger' : running ? 'warn' : 'ok') +
       (duration ? chip(duration, 'mute') : '') + '</div></summary>' +
-      '<div class="run-node-outputs">' + (output || info(tr('该节点未归档执行明细'))) + '</div></details></li>');
+      '<div class="run-node-outputs">' + (conclusion + output || info(tr('该节点未归档执行明细'))) + '</div></details></li>');
   }
 
   const leftoverRaw = rawSessions.filter((raw) => !nodes.some((node) => forNode([raw], node, nodes).length));

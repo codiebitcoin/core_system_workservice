@@ -158,3 +158,33 @@ test('子任务派发和失败记录使用可读文案', () => {
   assert.match(html, /子任务 #798 执行失败/);
   assert.doesNotMatch(html, /fanout-(?:spawn|failed)|nested:main-codex-development/);
 });
+
+test('只读诊断的结果和流转在归档节点上直接展示', () => {
+  const observed = { desired: 1, ready: 1 };
+  const archived = {
+    run: 796, phase: 'Watching', status: 'converged',
+    nodes: [
+      { name: 'remediate', phase: 'Executing', unit: 'agent' },
+      { name: 'verify', phase: 'Watching', unit: 'nodeExecute' },
+    ],
+    history: [
+      { from: 'Executing', to: 'Executing', on: 'agentcli-resume', note: 'decision:advance' },
+      { from: 'Executing', to: 'Watching', on: 'advance' },
+    ],
+  };
+  const trace = { artifacts: [
+    artifact('inspect', 'inspect:planItem', 'planItem', { restartRequested: false, observed }),
+    artifact('inspect', 'inspect:diff', 'diff', { patch: [] }),
+    artifact('remediate', 'remediate:result', 'result', {
+      sessionId: 'fixture', decision: 'advance', summary: '目标服务就绪，下游同步仍未确认恢复。\n\n诊断详情',
+    }),
+    artifact('verify', 'verify:result', 'result', { verified: true, rolloutConfirmed: false, observed }),
+  ] };
+  const scheme = { spec: { phases: [{ name: 'verify', phase: 'Watching', title: '检查目标工作负载' }] } };
+  const summary = runSummaryOf(archived, trace, new Map());
+  assert.match(summary.action, /只读诊断，未应用变更/);
+  assert.match(summary.verdict, /已核对目标工作负载.*1\/1/);
+  assert.doesNotMatch(summary.verdict, /验收通过/);
+  const html = workflowNodesHtml(archived, trace, scheme, new Map(), { events: () => [] }, '', '');
+  assert.match(html, /data-run-node-conclusion[\s\S]*继续到「检查目标工作负载」[\s\S]*下游同步仍未确认恢复/);
+});

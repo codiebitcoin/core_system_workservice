@@ -613,11 +613,16 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
       run = { ...run, ...runTrace.run };
       paint();
       readChildren();
-      if (!run.nodes?.length && !wfDecl) {
+      if (!wfDecl && (!run.nodes?.length || run.nodes.some((node) => node.op && !node.title))) {
         wfDecl = {};
-        const response = await ctx.api.workflows();
+        const response = await ctx.api.object('Workflow', run.workflowScope || 'global', run.workflow);
         if (!current()) return;
-        wfDecl = wfApiRows(response).find((item) => item.name === run.workflow) || {};
+        if (response?.ok) wfDecl = loadYaml(response.data?.content) || {};
+        if (!run.nodes?.length && !wfDecl.spec?.phases?.length) {
+          const listed = await ctx.api.workflows();
+          if (!current()) return;
+          wfDecl = wfApiRows(listed).find((item) => item.name === run.workflow) || {};
+        }
         paint();
       }
     } catch {

@@ -474,3 +474,16 @@ spec:
 		t.Fatalf("provider 空的 DSH agent 节点不应命中 openai-cli 面")
 	}
 }
+
+func TestWorkflowNodeTitleSurvivesArchive(t *testing.T) {
+	const spec = `spec:
+  phases:
+    - {name: inspect, title: Read workload, phase: Analyzing, unit: nodeExecute}
+`
+	resolver := DocsSpecs{Lookup: func(string) ([]byte, bool) { return []byte(spec), true }}
+	resolved := resolver.ResolveSpec("node-titles")
+	saved := runFromRow(runToRow(RunRecord{Nodes: resolved.Nodes}))
+	if len(saved.TraceNodes) != 1 || saved.TraceNodes[0].Title != "Read workload" {
+		t.Fatalf("node title missing from archived run: %+v", saved.TraceNodes)
+	}
+}

@@ -1000,6 +1000,8 @@
 .cc-app .run-node-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .cc-app .run-node { border: 1px solid var(--border); border-radius: var(--rad-sm); padding: 12px; min-width: 0; overflow-wrap: anywhere; }
 .cc-app .run-node-outputs { margin-top: 9px; display: grid; gap: 6px; }
+.cc-app .run-node-conclusion { padding: 10px 12px; border-inline-start: 2px solid var(--accent); }
+.cc-app .run-node-conclusion .chat-md p { margin: 6px 0 0; }
 .cc-app .run-output { padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--rad-sm); min-width: 0; }
 .cc-app .run-output > summary { cursor: pointer; font-weight: 500; }
 .cc-app .run-output[open] > summary { margin-bottom: 6px; }

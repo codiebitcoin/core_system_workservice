@@ -142,7 +142,7 @@ func traceNodes(nodes []NodeView) []NodeView {
 	archived := make([]NodeView, 0, len(nodes))
 	for _, node := range nodes {
 		archived = append(archived, NodeView{
-			Name: node.Name, Phase: node.Phase, Unit: node.Unit, Op: node.Op,
+			Name: node.Name, Title: node.Title, Phase: node.Phase, Unit: node.Unit, Op: node.Op,
 			Connector: node.Connector, Service: node.Service, AgentRef: node.AgentRef,
 			NodeExecute: node.NodeExecute, PrerequisiteRef: node.PrerequisiteRef,
 			Workflow: node.Workflow, Outputs: node.Outputs, Fanout: node.Fanout, ContextFields: node.ContextFields, ContextPreviousRound: node.ContextPreviousRound,
