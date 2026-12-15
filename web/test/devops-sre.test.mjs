@@ -126,7 +126,8 @@ test('读数全缺=unknown（不显示一切正常）；非 Linux 显式不可�
 test('反例：verify gate 关着必须上体检（跑完≠被验证过）', () => {
   const m = modelOf({ version: { ok: true, data: { commit: 'x', verifyGate: { on: false } } } });
   assert.ok(m.checks.some((c) => c.key === 'verify-gate' && c.level === 'warn'));
-  assert.match(verdictBarHtml(m), /verify gate 关/);
+  assert.match(verdictBarHtml(m), /自动验证未启用/);
+  assert.doesNotMatch(verdictBarHtml(m), /&lt;span/);
 });
 
 /* ---------- 各块 ---------- */

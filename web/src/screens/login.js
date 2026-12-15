@@ -73,30 +73,30 @@ export function forgetSubject() {
 export function loginScreenHtml(errorText = '') {
   return '<div class="view-inner" data-cc-login="1">' +
     '<div class="login-wrap"><section class="card login-card">' +
-    '<div class="login-brand"><span class="logo-mark">F</span><span class="login-title">' + esc(tr('登录')) + '</span></div>' +
+    '<div class="login-brand"><span class="logo-mark">F</span><h1 class="login-title">' + esc(tr('登录')) + '</h1></div>' +
     '<div class="small faint login-sub">' + esc(tr('全站需登录后访问；选择任一方式登录。')) + '</div>' +
     (errorText ? '<div class="login-err" data-login-error="1">' + esc(errorText) + '</div>' : '') +
     '<div class="login-sso"><button type="button" class="btn acc" data-sso-login="1">' +
     esc(tr('使用 authentik 账号密码登录')) + '</button>' +
     '<div class="small faint" data-login-sso-msg></div></div>' +
-    '<div class="login-sep"><span>' + esc(tr('或使用内置 token')) + '</span></div>' +
     '<form data-login-token="1">' +
-    '<div class="small faint">' + esc(tr('账号')) + '</div>' +
-    '<input class="inp mono" data-login-user value="user/global/builtin-user" style="width:100%" />' +
-    '<div class="small faint" style="margin-top:6px">' + esc(tr('token（只用于本次校验，不落盘不回显）')) + '</div>' +
-    '<input class="inp mono" type="password" data-login-cred autocomplete="current-password" style="width:100%" />' +
-    '<div style="margin-top:10px;display:flex;gap:8px;align-items:center">' +
-    '<button type="submit" class="btn">' + esc(tr('用 token 登录')) + '</button>' +
-    '<span class="small faint" data-login-token-msg></span></div></form>' +
-    '<div class="login-sep"><span>' + esc(tr('或使用账号密码')) + '</span></div>' +
+    '<div class="login-sep"><span>' + esc(tr('使用访问令牌')) + '</span></div>' +
+    '<label class="small" for="login-token-user">' + esc(tr('账号')) + '</label>' +
+    '<input class="inp mono" id="login-token-user" data-login-user value="user/global/builtin-user" autocomplete="username" />' +
+    '<label class="small" for="login-token-value">' + esc(tr('token（只用于本次校验，不落盘不回显）')) + '</label>' +
+    '<input class="inp mono" id="login-token-value" type="password" data-login-cred autocomplete="current-password" />' +
+    '<div class="row gap" style="margin-top:10px">' +
+    '<button type="submit" class="btn acc">' + esc(tr('用 token 登录')) + '</button>' +
+    '<span class="small faint" data-login-token-msg role="status"></span></div></form>' +
     '<form data-login-password="1">' +
-    '<div class="small faint">' + esc(tr('账号（user/global/&lt;名&gt; 或尾名）')) + '</div>' +
-    '<input class="inp mono" data-login-pw-user placeholder="alice" style="width:100%" />' +
-    '<div class="small faint" style="margin-top:6px">' + esc(tr('密码（只用于本次校验，不落盘不回显）')) + '</div>' +
-    '<input class="inp mono" type="password" data-login-pw autocomplete="current-password" style="width:100%" />' +
-    '<div style="margin-top:10px;display:flex;gap:8px;align-items:center">' +
-    '<button type="submit" class="btn">' + esc(tr('用账号密码登录')) + '</button>' +
-    '<span class="small faint" data-login-pw-msg></span></div></form>' +
+    '<div class="login-sep"><span>' + esc(tr('使用账号密码')) + '</span></div>' +
+    '<label class="small" for="login-password-user">' + esc(tr('账号')) + '</label>' +
+    '<input class="inp mono" id="login-password-user" data-login-pw-user autocomplete="username" />' +
+    '<label class="small" for="login-password-value">' + esc(tr('密码（只用于本次校验，不落盘不回显）')) + '</label>' +
+    '<input class="inp mono" id="login-password-value" type="password" data-login-pw autocomplete="current-password" />' +
+    '<div class="row gap" style="margin-top:10px">' +
+    '<button type="submit" class="btn acc">' + esc(tr('用账号密码登录')) + '</button>' +
+    '<span class="small faint" data-login-pw-msg role="status"></span></div></form>' +
     '</section></div></div>';
 }
 
@@ -263,9 +263,19 @@ export function render(el, ctx) {
   (async () => {
     try {
       const st = await ctx.api.authStatus();
+      const type = st?.ok && st.data?.portalType;
+      if (type) {
+        const builtinPassword = type === 'builtin' && st.data.builtinRootPassword;
+        const password = builtinPassword || ['ldap', 'inner', 'other'].includes(type);
+        const ssoPanel = el.querySelector('.login-sso');
+        if (ssoPanel) ssoPanel.hidden = type !== 'sso';
+        if (form) form.hidden = type !== 'builtin' || Boolean(builtinPassword);
+        if (pwForm) pwForm.hidden = !password;
+        return;
+      }
       if (st && st.ok && st.data && st.data.configured === false) {
         const wrap = el.querySelector('.login-sso');
-        if (wrap) wrap.style.display = 'none';
+        if (wrap) wrap.hidden = true;
       }
     } catch { /* 探测失败=按钮照显（点了给显式错误词） */ }
   })();

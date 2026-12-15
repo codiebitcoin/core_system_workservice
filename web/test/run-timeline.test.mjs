@@ -10,9 +10,9 @@ test('wfClock：RFC3339Nano 截纳秒到毫秒后可格式化为 HH:MM:SS', () =
   assert.equal(wfClock(''), '—')
 })
 
-test('wfElapsed：投影 totalElapsed 优先，缺席用 startedAt 相对时间兜底', () => {
+test('wfElapsed：投影 totalElapsed 优先，旧运行无结束时间时不把开始时间当成耗时', () => {
   assert.equal(wfElapsed({ totalElapsed: '9m0s', startedAt: '2026-11-28T11:00:00Z' }), '9m0s')
-  assert.equal(wfElapsed({ startedAt: new Date(Date.now() - 60000).toISOString() }).includes('前'), true)
+  assert.equal(wfElapsed({ status: 'done', startedAt: new Date(Date.now() - 60000).toISOString() }), '—')
   assert.equal(wfElapsed({}), '—')
 })
 

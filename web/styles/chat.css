@@ -6,9 +6,10 @@
 /* ---------- 三段式骨架（全高：view 内不再页面滚动） ---------- */
 .cc-app .chat-screen {
   display: flex; flex-direction: column;
-  height: calc(100vh - 48px - 1px); /* 顶栏高 48 + 底边线 1 */
+  height: 100%;
   min-height: 0; max-width: 1460px; margin: 0 auto;
 }
+.cc-app .chat-screen.chat-list { height: auto; }
 .cc-app .chat-top {
   display: flex; align-items: center; gap: 10px;
   padding: 10px 4px 8px; flex: none; flex-wrap: wrap;
@@ -30,7 +31,19 @@
 }
 .cc-app .chat-backlinks { flex: none; padding: 0 4px; }
 .cc-app .chat-backlinks:empty { display: none; }
-.cc-app .chat-top-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex: none; }
+.cc-app .chat-top-actions {
+  margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; max-width: 100%;
+}
+.cc-app .chat-more { position: relative; }
+.cc-app .chat-more-actions {
+  position: absolute; inset-inline-end: 0; z-index: 4; display: grid; gap: 6px;
+  min-width: max-content; padding: 8px; border: 1px solid var(--border-2);
+  border-radius: var(--rad); background: var(--panel); box-shadow: var(--shadow);
+}
+.cc-app .chat-more summary { cursor: pointer; }
+.cc-app .chat-state-bar { display: flex; gap: 6px; flex-wrap: wrap; min-width: 0; padding: 0 4px 8px; }
+.cc-app .chat-state-bar:empty { display: none; }
+.cc-app .chat-state-bar > * { max-width: 100%; }
 .cc-app .chat-main { display: flex; flex: 1; min-height: 0; gap: 14px; align-items: stretch; position: relative; }
 
 /* ---------- 右栏（2026-11-27：三段卡+完整缓存上下文+Provider 抽屉常驻） ---------- */
@@ -72,6 +85,7 @@
   flex: 1; min-height: 0; overflow-y: auto; width: 100%; max-width: 1060px;
   margin: 0 auto; padding: 4px 4px 28px; display: flex; flex-direction: column; gap: 6px;
 }
+.cc-app .chat-list .chat-list-body { flex: none; overflow: visible; }
 .cc-app .chat-list-loading { padding: 22px 8px; }
 .cc-app .chat-list-empty { padding: 56px 16px; text-align: center; }
 .cc-app .chat-li {

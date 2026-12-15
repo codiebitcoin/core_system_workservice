@@ -329,17 +329,16 @@ function screenShell(can, readOnly, editTarget, sessionId) {
     '<div class="chat-top-title"><h1 class="chat-h1">' + esc(tr('会话')) + '</h1>' +
     /* #9 P1-8 深链面包屑槽：清单权威注水（applySessionLife→sessionCrumbsHtml）——
      * 飞书/通知直进详情页知道自己在哪个 agent/系统下。 */
-    '<div class="chat-crumbs" data-cc-crumbs></div>' +
+    '<div class="chat-crumbs" data-cc-crumbs>' +
+    '<button type="button" class="chat-crumb link" data-cc-back-list>← ' + esc(tr('会话列表')) + '</button></div>' +
     '<div class="chat-meta" data-cc-meta></div></div>' +
     '<div class="chat-top-actions">' +
-    /* #207 两级路由 + #206 命名单一化：详情页顶栏「← 会话」——浏览器回退同落点（hash 真回退）。 */
-    '<button class="btn btn-chip sm" data-cc-back-list title="' + esc(tr('返回会话列表')) + '">← ' + esc(tr('会话列表')) + '</button>' +
+    '<details class="chat-more"><summary class="btn btn-chip sm">' + esc(tr('更多')) + '</summary><div class="chat-more-actions">' +
     (sessionId ? copyLinkBtn('session/' + encodeURIComponent(sessionId)) : '') +
     (sessionId ? '<button class="btn btn-chip sm" type="button" data-cc-visual-check>' + esc(tr('页面自检')) + '</button>' : '') +
-    '<button class="btn btn-chip sm" data-cc-provider title="' + esc(tr('配置 OpenAIProvider（api-key 引用 / base 地址 / 模型分级）')) + '">Provider</button>' +
-    '<span data-cc-state></span>' +
-    '<button class="btn btn-chip sm" data-cc-new>' + esc(tr('新会话')) + '</button>' +
-    '</div></div>' +
+    '<button class="btn btn-chip sm" data-cc-provider>' + esc(tr('模型接入')) + '</button>' +
+    '</div></details><button class="btn btn-chip sm" data-cc-new>' + esc(tr('新会话')) + '</button>' +
+    '</div></div><div class="chat-state-bar" data-cc-state></div>' +
     (can ? '' : '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('会话')) + '</span></div><div class="card-b"><div class="small faint">' +
       esc(tr('对话功能尚未就绪——暂时无法显示转录或发送消息。')) + '</div></div></div>') +
     '<div data-sess-backlinks-slot class="chat-backlinks"></div>' +
@@ -548,8 +547,8 @@ function dialogScreen(el, ctx) {
   applyComposerPolicy(el);
   void hydrateTarget(el, f);
   if (CHAT.editTarget) void loadEditDoc(el, ctx, CHAT.editTarget);
-  const backList = el.querySelector('[data-cc-back-list]');
-  if (backList) backList.addEventListener('click', (ev) => {
+  el.querySelector('[data-cc-crumbs]')?.addEventListener('click', (ev) => {
+    if (!ev.target.closest('[data-cc-back-list]')) return;
     ev.preventDefault();
     const ctx2 = CHAT.ctx;
     const from = String(listStateOf().from || '');
