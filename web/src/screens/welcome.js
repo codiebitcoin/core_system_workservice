@@ -34,7 +34,7 @@ import { esc, relAge, fmtNum, trunc } from '../core/format.js';
 import { runTitleHtml, runDisplayTitle } from './run-title.js';
 import { confirmModal, toast } from './modal.js';
 import { runApprovalInfoOf, runApprovalInfoHtml, approvalDetailRouteOf } from './approvals.js';
-import { pendingItems as approvalLedgerItems, pendingItemScope, runTerminalIn, runGrantedInLedger, draftKey } from './approvals-model.js';
+import { pendingItems as approvalLedgerItems, pendingItemScope, draftKey } from './approvals-model.js';
 import { chip, chipGo, emptyBox, objRoute } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
 import { BRAND } from '../core/brand.js';
@@ -256,17 +256,6 @@ function runOwnerScope(r) {
   return String((r && (r.scope || r.ownerScope)) || '') || 'global';
 }
 
-function pendingRunsOf(ctx) {
-  /* #146：fanout/service/self-approve 等非闸挂起不是审批对象（批准事件对它们零作用），
-   * 不再冒充「待审批」；已批（ApprovalGranted 在册）同拍出队，与审批账一致。 */
-  return ctx.store.runs().filter((r) => r && (
-    String(r.status || r.state || '') === 'suspended' ||
-    String(r.phase || '') === 'AwaitingApproval'))
-    .filter((r) => !['fanout', 'service', 'self-approve'].includes(String(r.suspendWhy || '')))
-    /* #94：终态 run 不挂不可能决策（#57 案 B 同口径——快照滞后时 join 现势） */
-    .filter((r) => !runTerminalIn(ctx.store, r) && !runGrantedInLedger(ctx.store, r));
-}
-
 function pendingRunRowHtml(x, infoHtml = '') {
   const btnAttrs = (t) =>
     ' data-appr-' + t + '="1" data-appr-wf="' + esc(x.wf) + '" data-appr-scope="' + esc(x.scope) +
@@ -394,7 +383,9 @@ function approvalInfoInLedger(ctx, wf, scope, run, startedAt) {
 
 /* #94 导出仅供 w6wel_ 单测直测。 */
 export function pendingApprovalsHtml(ctx, scope) {
-  const runRows = pendingRunsOf(ctx).slice(0, 8).map((r) => {
+  const ledger = approvalLedgerItems(ctx);
+  const runRows = ledger.filter((it) => it.kind === 'run').map((it) => it.run)
+    .filter((r) => !scope || runOwnerScope(r) === scope).slice(0, 8).map((r) => {
     const wf = String(r.workflow || r.wf || '');
     if (!wf) return '';
     if (scope) {
@@ -414,7 +405,6 @@ export function pendingApprovalsHtml(ctx, scope) {
   // L-03 修复随行：pendingRunRowHtml 原模板尾部多余 '</div></div>' 已在行内闭合——无残留标签。
   /* #20：审批区草稿行同读 pendingItems（与收件箱计数、审批中心清单同一过滤单点）——
    * 已忽略/已 apply/正文不存在的死稿不再在总览露出「草稿不存在」行。 */
-  const ledger = approvalLedgerItems(ctx);
   const drafts = ledger
     .filter((it) => it.kind === 'draft')
     .map((it) => it.draft)

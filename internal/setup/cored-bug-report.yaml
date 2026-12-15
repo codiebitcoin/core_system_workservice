@@ -48,7 +48,7 @@ apiVersion: core/v1
 kind: WorkService
 metadata:
   name: cored
-  scope: builtin
+  scope: global
 spec:
   category: tool
   observation:

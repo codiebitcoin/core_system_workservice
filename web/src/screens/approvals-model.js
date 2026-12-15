@@ -6,6 +6,7 @@
 import { trunc } from '../core/format.js';
 import { loadYaml } from '../render/md.js';
 import { proposalFingerprintOf } from '../core/fingerprint.js';
+import { isApprovalGate } from './run-identity.js';
 
 export const ignored = new Set();    // 本地忽略（内存态——刷新复位；非服务端驳回）
 export const deadDrafts = new Set(); // 草稿不存在（apply/弃稿后快照残留的死稿——现读 404 即出队）
@@ -239,30 +240,11 @@ export function pendingItems(ctx) {
     .filter((d) => !draftProdExcludeReason(d, ctx.store)) // #85 探针/误挂 run 稿不进生产待审
     .map((d) => ({ kind: 'draft', key: draftKey(d), draft: d }))
     .filter((x) => !ignored.has(x.key) && !deadDrafts.has(x.key));
-  // #146：fanout/service/self-approve 等非闸挂起不是审批对象（批准事件对它们零作用），
-  // 不再冒充「待审批」；已批（ApprovalGranted 在册）同拍出队，与审批账一致。
-  /* 2026-12-02：执行期挂起（connectops 回执等待 / inner-agent 执行）也不是审批对象——
-   * 此前只排除 fanout/service/self-approve，1097/1102/1107 这类被误记成「待你处理」，
-   * 页面显示 3 条待批却一条都不可批。gate 型仍按「suspended ∨ AwaitingApproval」判（#183）。 */
-  const NON_APPROVABLE_SUSPEND = ['fanout', 'service', 'self-approve', 'connectops', 'inner-agent'];
   const runs = ctx.store.runs()
-    .filter((r) => r && (String(r.status || r.state || '') === 'suspended' || String(r.phase || '') === 'AwaitingApproval'))
-    .filter((r) => !NON_APPROVABLE_SUSPEND.includes(String(r.suspendWhy || '')))
+    .filter((r) => r && r.suspendWhy !== 'self-approve' && isApprovalGate({ ...r, status: r.status || r.state }))
     .filter((r) => !runTerminalIn(ctx.store, r)) // #57 案 B：终态 run 不进待批
     .filter((r) => !runGrantedInLedger(ctx.store, r)) // #146：已批不再待审（与事件账同拍）
     .map((r) => ({ kind: 'run', key: 'run|' + String(r.workflow || '') + '#' + String(r.run != null ? r.run : ''), run: r }));
-  /* #318 escalate-pause 停等（phase=Paused ∧ suspendWhy=escalate）：升级挂起不是闸锚挂起
-   * （上面「suspended ∨ AwaitingApproval」滤词对 Paused 行不命中），此前审批页零卡片零动作
-   * 入口。本段出同名 run 卡（kind='run'、suspendWhy=escalate）——批准=对 Workflow 锚发布
-   * ApprovalGranted（引擎 EscalateResume 还原 PausedFrom 相位续行，run_signal.go 既有通路）；
-   * 驳回=ApprovalRejected 落失败终态。已批/已终态同拍出队（与闸锚 run 同一判据，不重复挂卡）。 */
-  const escRuns = ctx.store.runs()
-    .filter((r) => r && String(r.status || r.state || '') === 'suspended' &&
-      String(r.phase || '') === 'Paused' && String(r.suspendWhy || '') === 'escalate')
-    .filter((r) => !runTerminalIn(ctx.store, r)) // 已终态出队（#57 案 B 同口径）
-    .filter((r) => !runGrantedInLedger(ctx.store, r)) // 已批出队（ApprovalGranted 在账=已续行）
-    .map((r) => ({ kind: 'run', key: 'run|' + String(r.workflow || '') + '#' + String(r.run != null ? r.run : ''), run: r }))
-    .filter((x) => !runs.some((y) => y.key === x.key)); // 同键不重复挂卡（防御——Paused 行不会进 runs，本行为恒真）
   const props = ctx.store.proposals()
     .filter((p) => p && p.name && String(p.status || 'submitted') === 'submitted')
     .map((p) => ({ kind: 'proposal', key: 'proposal|' + String(p.scope || 'global') + '|' + String(p.name), proposal: p }));
@@ -293,7 +275,7 @@ export function pendingItems(ctx) {
   const binds = (typeof ctx.store.objects === 'function')
     ? bindItemsOf(ctx.store.objects(), ctx.store.events(), ignored)
     : []; // 旧夹具/降级快照无对象清单=零 bind 卡（诚实缺席，不抛错拖垮整清单）
-  return drafts.concat(runs, escRuns, props, evs, binds); // #318：escalate 停等 run 同清单同计数
+  return drafts.concat(runs, props, evs, binds);
 }
 
 /** 待审项 scope（Service 视角大屏按 scope 收窄——与清单同形，计数口径不另立）。 */

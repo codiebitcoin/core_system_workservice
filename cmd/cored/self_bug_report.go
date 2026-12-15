@@ -15,7 +15,7 @@ import (
 
 const (
 	fioRuntimeFault = "FioRuntimeFault"
-	fioFaultSubject = "WorkService/builtin/cored"
+	fioFaultSubject = "WorkService/global/cored"
 	fioHTTPPanic    = "http-handler-panic"
 )
 

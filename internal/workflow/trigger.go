@@ -824,6 +824,8 @@ func forMatch(pred, involved string) bool {
 		return false // 畸形谓词不命中（顺延后行）
 	}
 	switch sel {
+	case "involved":
+		return pat != "" && involved == pat
 	case "owner":
 		return ownerOf(involved) == pat // owner 字面量解析（引擎主体第一段 v0.13）
 	case "scope":
