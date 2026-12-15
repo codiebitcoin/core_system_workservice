@@ -73,6 +73,46 @@ func nestedSpecs() DocsSpecs {
 	}}
 }
 
+func TestNestedWorkflowRequiresChildSuccess(t *testing.T) {
+	doc := strings.Replace(nestedParentDoc, "entryNode: doc-apply}", "entryNode: doc-apply, requireChildSuccess: true}", 1)
+	if err := ValidateDecl([]byte(doc), nil); err != nil {
+		t.Fatal(err)
+	}
+	specs := DocsSpecs{Lookup: func(string) ([]byte, bool) { return []byte(doc), true }}
+	view := specs.ResolveSpec("parent")
+	for _, tc := range []struct {
+		name        string
+		childStatus string
+		require     bool
+		wantPhase   string
+		wantStatus  string
+		wantEdge    string
+	}{
+		{"required child fails", SubRunFailed, true, "Failed", RunFailed, EdgeFanoutFailed},
+		{"required child succeeds", SubRunConverged, true, "Reporting", RunRunning, EdgeFanoutComplete},
+		{"legacy join reports failed child", SubRunFailed, false, "Reporting", RunRunning, EdgeFanoutComplete},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runs := NewRunLog(nil)
+			nodes := append([]NodeView(nil), view.Nodes...)
+			if !nodes[1].RequireChildSuccess {
+				t.Fatal("the Workflow spec did not project requireChildSuccess")
+			}
+			nodes[1].RequireChildSuccess = tc.require
+			runs.ring = []RunRecord{{Run: 1, Phase: "Planning", Nodes: nodes, Transitions: view.Transitions,
+				Status: RunSuspended, SuspendWhy: SuspendFanout,
+				SubRuns: []SubRunRef{{Run: 2, ItemKey: RefSafeKey("ref:subdev"), Status: SubRunSpawned}}}}
+			if !runs.FanoutSignal(1, 2, tc.childStatus) {
+				t.Fatal("the parent did not join its child")
+			}
+			parent := runs.ring[0]
+			if parent.Phase != tc.wantPhase || parent.Status != tc.wantStatus || parent.History[0].On != tc.wantEdge {
+				t.Fatalf("join reached %s/%s via %s", parent.Phase, parent.Status, parent.History[0].On)
+			}
+		})
+	}
+}
+
 // TestNestedWorkflowRunParentRunJoin 落 unit=workflow 内联引用节点→单实例嵌套 run（buildin 目标）
 // →parentRun 锚回填→子 run 终态 join→父 run 沿 fanout-complete 续行 Reporting。
 func TestNestedWorkflowRunParentRunJoin(t *testing.T) {

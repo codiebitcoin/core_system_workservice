@@ -118,6 +118,9 @@ func ValidateDecl(raw []byte, sch *scheme.Scheme) error {
 			add("节点 %s unit=%q 不在词汇 [connectops|nodeExecute|agent|service|workflow|gate]（session 已退役）", nv.Name, nv.Unit)
 			continue
 		}
+		if nv.RequireChildSuccess && (nv.Unit != "workflow" || nv.Workflow == "" || nv.Fanout != nil) {
+			add("节点 %s 的 requireChildSuccess 需要 unit=workflow 和单个 workflow 引用", nv.Name)
+		}
 		if nv.PrerequisiteRef != "" {
 			ref, qualified := strings.CutPrefix(nv.PrerequisiteRef, "NodeExecuteOps/")
 			slash := strings.LastIndexByte(ref, '/')

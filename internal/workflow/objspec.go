@@ -139,8 +139,9 @@ type NodeView struct {
 	Outputs []string `json:"outputs,omitempty"`
 	// Workflow unit=workflow 内联引用目标 workflow（第四词形引用面，2026-11-29 §1.4——含
 	// builtin；非 fanout 单实例嵌套 run）。
-	Workflow  string `json:"workflow,omitempty"`
-	EntryNode string `json:"entryNode,omitempty"` // 引用目标入口节点名（解析为子 workflow 该节点 entryEvents → entry:<事件> 切入锚）
+	Workflow            string `json:"workflow,omitempty"`
+	EntryNode           string `json:"entryNode,omitempty"` // 引用目标入口节点名（解析为子 workflow 该节点 entryEvents → entry:<事件> 切入锚）
+	RequireChildSuccess bool   `json:"requireChildSuccess,omitempty"`
 	// Rollback 节点级回滚四类声明（workflow.md 规则 19 / issue #42）：节点执行失败时按
 	// policy/type 走既有通路（connectops/inner/人审/直修）。零值=未声明（回落 workflow 级）。
 	Rollback RollbackView `json:"rollback,omitempty"`
@@ -350,13 +351,14 @@ func parsePhaseNode(n yaml.Node) (NodeView, bool) {
 				PreviousRound bool     `yaml:"previousRound"`
 				Fields        []string `yaml:"fields"`
 			} `yaml:"contextPassing"`
-			EntryEvents    []string `yaml:"entryEvents"`
-			RuleRefs       []string `yaml:"ruleRefs"`
-			GlobalRuleRefs []string `yaml:"globalRuleRefs"`
-			Outputs        []string `yaml:"outputs"`
-			Workflow       string   `yaml:"workflow"`  // unit=workflow 内联引用目标（非 fanout——2026-11-29 §1.4）
-			EntryNode      string   `yaml:"entryNode"` // 引用目标入口节点（doc-apply 等）
-			Fanout         struct {
+			EntryEvents         []string `yaml:"entryEvents"`
+			RuleRefs            []string `yaml:"ruleRefs"`
+			GlobalRuleRefs      []string `yaml:"globalRuleRefs"`
+			Outputs             []string `yaml:"outputs"`
+			Workflow            string   `yaml:"workflow"`  // unit=workflow 内联引用目标（非 fanout——2026-11-29 §1.4）
+			EntryNode           string   `yaml:"entryNode"` // 引用目标入口节点（doc-apply 等）
+			RequireChildSuccess bool     `yaml:"requireChildSuccess"`
+			Fanout              struct {
 				From     string `yaml:"from"`
 				Key      string `yaml:"key"`
 				Entry    string `yaml:"entry"`
@@ -396,6 +398,7 @@ func parsePhaseNode(n yaml.Node) (NodeView, bool) {
 			EntryEvents:   m.EntryEvents, Outputs: m.Outputs, Fanout: fanout,
 			RuleRefs: m.RuleRefs, GlobalRuleRefs: m.GlobalRuleRefs,
 			Workflow: strings.TrimSpace(m.Workflow), EntryNode: strings.TrimSpace(m.EntryNode),
+			RequireChildSuccess: m.RequireChildSuccess,
 			Rollback: RollbackView{Policy: m.Rollback.Policy, Type: m.Rollback.Type,
 				Description: m.Rollback.Description, DocRef: m.Rollback.DocRef, InverseOp: m.Rollback.InverseOp}}, p != ""
 	}

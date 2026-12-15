@@ -23,6 +23,7 @@ const (
 	EdgeFanoutSpawn = "fanout-spawn"
 	// EdgeFanoutComplete 全子 run 终态后的汇聚迁移轨迹行（声明边 on=fanout-complete）。
 	EdgeFanoutComplete = "fanout-complete"
+	EdgeFanoutFailed   = "fanout-failed"
 	// EdgeChildConverged 子 run 终态通知父 run 的轨迹行（子 run 侧留痕）。
 	EdgeChildConverged = "child-done"
 	// SubRunSpawned / SubRunTerminal 子 run 行状态词形。
@@ -520,7 +521,8 @@ func (r *RunLog) fanoutCompleteLocked(run *RunRecord) bool {
 	// fanout 挂起即零动作，不重复续行）。
 	terminalByIssue := map[string]bool{}
 	pendingIssue := map[string]bool{}
-	for _, ref := range run.SubRuns {
+	for i := range run.SubRuns {
+		ref := &run.SubRuns[i]
 		iss := run.Involved
 		stuck := false
 		if idx := r.indexOfRunLocked(ref.Run); idx >= 0 {
@@ -552,6 +554,18 @@ func (r *RunLog) fanoutCompleteLocked(run *RunRecord) bool {
 	for iss := range pendingIssue {
 		if !terminalByIssue[iss] {
 			return false
+		}
+	}
+	if node, ok := nodeOfPhase(run.Nodes, run.Phase); ok && node.RequireChildSuccess {
+		key := RefSafeKey("ref:" + node.Name)
+		for _, child := range run.SubRuns {
+			if child.ItemKey == key && child.Status == SubRunFailed {
+				histAppend(run, run.Phase, string(Failed), EdgeFanoutFailed)
+				run.History[len(run.History)-1].Note = fmt.Sprintf("子 run %d 失败", child.Run)
+				run.Phase, run.Status, run.SuspendWhy = string(Failed), RunFailed, ""
+				r.notifyParentLocked(run)
+				return true
+			}
 		}
 	}
 	next, ok := stepByTable(run.Transitions, run.Phase, EdgeFanoutComplete)
