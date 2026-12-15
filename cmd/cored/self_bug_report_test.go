@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/friddle-self-recursive-agent/core_system_workservice/connectors"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventbus"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventpub"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
@@ -40,6 +41,51 @@ func TestSelfBugReportKeepsPanicPayloadPrivate(t *testing.T) {
 		}
 	default:
 		t.Fatal("fault event was not published")
+	}
+}
+
+type selfBugTestConnector struct {
+	created int
+	payload map[string]any
+}
+
+func (*selfBugTestConnector) Type() string                { return "connectops-gh" }
+func (*selfBugTestConnector) Version() string             { return "test" }
+func (*selfBugTestConnector) Ops() []string               { return []string{"issue-create", "issue-list"} }
+func (*selfBugTestConnector) Probe(context.Context) error { return nil }
+func (c *selfBugTestConnector) Invoke(_ context.Context, op string, input []byte) ([]byte, error) {
+	if op == "issue-list" {
+		if c.created > 0 {
+			return json.Marshal([]map[string]any{{"number": 42, "title": c.payload["title"]}})
+		}
+		return []byte("[]"), nil
+	}
+	c.created++
+	if err := json.Unmarshal(input, &c.payload); err != nil {
+		return nil, err
+	}
+	return []byte(`{"number":42}`), nil
+}
+
+func TestSelfBugReportUsesSafeContentAndReusesOpenIssue(t *testing.T) {
+	original, found := connectors.LookupOpsConnector("connectops-gh")
+	if !found {
+		t.Fatal("default GitHub connector was not registered")
+	}
+	defer connectors.RegisterOpsConnector(original)
+	fake := &selfBugTestConnector{}
+	connectors.RegisterOpsConnector(fake)
+	report := reportSelfBug()
+	for i := 0; i < 2; i++ {
+		out, err := report(context.Background(), "issue", json.RawMessage(`{
+		  "owner":"example","repo":"fio","result":{"class":"http-handler-panic","log":"PRIVATE CONTENT"}
+		}`))
+		if err != nil || !strings.Contains(string(out), `"issue":42`) {
+			t.Fatalf("issue execution returned %s: %v", out, err)
+		}
+	}
+	if fake.created != 1 || strings.Contains(fake.payload["body"].(string), "PRIVATE CONTENT") {
+		t.Fatalf("published %d issues or copied private evidence", fake.created)
 	}
 }
 
