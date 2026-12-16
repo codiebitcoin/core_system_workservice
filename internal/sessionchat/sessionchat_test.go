@@ -50,8 +50,49 @@ spec:
     defaultModel: probe-model
 `
 
-func TestQuestionCandidatesRespectSessionVisibility(t *testing.T) {
+// 智能体提问作答回灌：user-question-reply + tool/result 入账、投影销账、错配拒绝。
+func TestAnswerQuestionClosesLoop(t *testing.T) {
 	svc := New("", nil, nil)
+	call := Event{Type: "tool/call", Data: map[string]any{
+		"name": "ask_user_question", "callId": "call-1",
+		"arguments": `{"questions":[{"id":"q1","question":"选哪个？","options":[{"label":"A"}]}]}`,
+	}}
+	svc.sessions()["s1"] = &Session{ID: "s1", Events: []Event{call}}
+	mux := http.NewServeMux()
+	svc.Register(mux)
+
+	post := func(body string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/chat/sessions/s1/answers", strings.NewReader(body)))
+		return rec
+	}
+	// 错配题号=拒绝，不写事件。
+	if rec := post(`{"callId":"call-1","answers":[{"id":"other","selected":["A"]}]}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("mismatched answer should 400, got %d %s", rec.Code, rec.Body)
+	}
+	if got := len(svc.sessions()["s1"].Events); got != 1 {
+		t.Fatalf("rejected answer must not append events, got %d", got)
+	}
+	// 正答=两条事件（user-question-reply + tool/result），投影随之销账。
+	rec := post(`{"callId":"call-1","answers":[{"id":"q1","selected":["A"]}]}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("answer failed: %d %s", rec.Code, rec.Body)
+	}
+	events := svc.sessions()["s1"].Events
+	if len(events) != 3 || events[1].Data["source"].(map[string]any)["kind"] != "user-question-reply" ||
+		events[2].Type != "tool/result" {
+		t.Fatalf("unexpected events after answer: %+v", events)
+	}
+	if questionIdsOf(events, "call-1") != nil {
+		t.Fatal("question still open after answer")
+	}
+	// 重复作答=404（已闭环，不冒充成功）。
+	if rec := post(`{"callId":"call-1","answers":[{"id":"q1","selected":["A"]}]}`); rec.Code != http.StatusNotFound {
+		t.Fatalf("duplicate answer should 404, got %d", rec.Code)
+	}
+}
+
+func TestQuestionCandidatesRespectSessionVisibility(t *testing.T) {	svc := New("", nil, nil)
 	question := Event{Type: "tool/call", Data: map[string]any{"name": "ask_user_question"}}
 	svc.sessions()["visible"] = &Session{ID: "visible", Events: []Event{question}}
 	svc.sessions()["other"] = &Session{ID: "other", Creator: "someone-else", Events: []Event{question}, UpdatedAt: 3}

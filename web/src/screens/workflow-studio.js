@@ -42,7 +42,7 @@ function nodeFieldsHtml(n, defProvider) {
       inp(tr('导入规则与记忆 (imports)'), 'imports', (n.imports || []).join(', ')) +
       inp(tr('工作输入 (contextPassing.fields)'), 'inputs', (n.contextPassing?.fields || []).join(', '))
     ));
-    rows.push('<p class="small faint">' + esc(tr('填写工作方案后，运行环境和工作内容由双引用提供。')) + ' <a class="lk" href="#/agent-design?tab=work">AgentWorkScheme</a></p>');
+    rows.push('<p class="small faint">' + esc(tr('填写工作方案后，运行环境和工作内容由双引用提供。')) + ' <a class="lk" href="#/agent-design?tab=work">AgentWork规则</a></p>');
     rows.push(grid(
       inp('Provider', 'provider', n.provider || defProvider || 'openai-default') +
       inp('模型档位 (modelTier low/standard/high)', 'modelTier', n.modelTier || 'standard') +

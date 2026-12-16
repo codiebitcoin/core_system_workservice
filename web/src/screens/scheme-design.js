@@ -15,14 +15,17 @@ function importControls(doc, choices) {
   if (!['ChatScheme', 'WorkScheme'].includes(doc.kind)) return '';
   const refs = doc.spec.imports || [];
   const memory = refs.find(r => r.startsWith('MemoryScheme/')) || '';
-  const options = (kind) => [...new Set([kind + '/global/default', ...choices.filter(o =>
+  const managed = (kind) => [...new Set([kind + '/global/default', ...choices.filter(o =>
     o.kind === kind && (o.scope === 'global' || o.scope === doc.metadata.scope)
   ).map(o => [kind, o.scope, o.name].join('/')), ...refs.filter(r => r.startsWith(kind + '/'))])];
+  const memoryChoices = managed('MemoryScheme');
+  const ruleChoices = managed('RuleScheme');
+  const options = (kind) => kind === 'MemoryScheme' ? memoryChoices : ruleChoices;
   return '<label>' + t('导入记忆方案') + '<select class="inp" data-memory-ref><option value="">' +
     t('未导入') + '</option>' + options('MemoryScheme').map(r => '<option' + (r===memory?' selected':'')+'>'+esc(r)+'</option>').join('') +
     '</select></label><div><b>' + t('导入规则方案') + '</b>' + options('RuleScheme').map(r =>
     '<label><input type="checkbox" data-rule-ref value="'+esc(r)+'"'+(refs.includes(r)?' checked':'')+'> '+esc(r)+'</label>').join('') +
-    '</div>';
+    '</div><script type="application/json" data-managed-imports>' + JSON.stringify([...memoryChoices, ...ruleChoices]) + '</script>';
 }
 function editor(doc,content,choices) {
   const controls=importControls(doc,choices);
@@ -76,7 +79,7 @@ export async function render(el,ctx) {
         link(listRoute(detail,{from}),'查看 Scheme')+link(listRoute(detail+'/edit',{from}),'编辑')+start+'</div></li>';
     }).join('');
     host.innerHTML='<section class="workspace-surface scheme-design-section"><div class="scheme-toolbar"><b>' +
-      (tab==='agent'?'AgentScheme':tab==='work'?'AgentWorkScheme':scheme)+'</b>'+selector+tools+policyLink(docRef,tr('设计文档'))+'</div>'+preview+
+      (tab==='agent'?'AgentScheme':tab==='work'?'AgentWork规则':scheme)+'</b>'+selector+tools+policyLink(docRef,tr('设计文档'))+'</div>'+preview+
       (doc&&read?.data?.editable!==false?editor(doc,content,[...(memories?.data?.items||[]),...(rules?.data?.items||[])]):'')+'</section>' +
       '<section class="workspace-surface scheme-design-section"><h2>'+esc(kind)+'</h2>' +
       (response.ok ? items ? '<ul class="workspace-list">'+items+'</ul>'+listPagerHtml(route,filters,response.data)
@@ -92,7 +95,12 @@ export async function render(el,ctx) {
           const value=yaml.load(area.value);
           const memory=imports.querySelector('[data-memory-ref]').value;
           const rules=Array.from(imports.querySelectorAll('[data-rule-ref]:checked'),input=>input.value);
-          value.spec.imports=[memory,...rules].filter(Boolean);
+          // 保留手工写入且不在选项里的引用（对照 data-managed-imports 归并，零静默丢失）。
+          const managedEl=imports.querySelector('[data-managed-imports]');
+          const managed=new Set(JSON.parse(managedEl?managedEl.textContent:'[]'));
+          const known=[memory,...rules].filter(Boolean);
+          const kept=(doc.spec.imports||[]).filter(r=>!managed.has(r));
+          value.spec.imports=[...new Set([...kept,...known])];
           area.value=yaml.dump(value,{lineWidth:-1});
           note.textContent='';
         }catch(error){note.textContent=error.message;}

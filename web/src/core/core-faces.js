@@ -96,6 +96,10 @@ export function coreFaces() {
     transcript: (sid) => request('/v1/chat/sessions/' + enc(String(sid || ''))),
     transcriptSince: (sid, since) => request('/v1/chat/sessions/' + enc(String(sid || '')) + '?since=' + enc(since)),
     state: (sid) => request('/v1/chat/sessions/' + enc(String(sid || '')) + '/state'),
+    /* 人机协同·智能体提问作答（core 兜底）：POST /v1/chat/sessions/{id}/answers
+     * 与宿主 chatFaces.answerQuestion 同签名；宿主缺席时由 agent-questions 走本面。 */
+    answerQuestion: (sid, callId, answers) => request('/v1/chat/sessions/' + enc(String(sid || '')) + '/answers',
+      'POST', { callId: String(callId || ''), answers: Array.isArray(answers) ? answers : [] }),
     /* #232：会话目标对象绑定（宿主面缺席时 chat-target 回退 localStorage）。 */
     sessionTarget: (sid) => request('/v1/chat/sessions/' + enc(String(sid || '')) + '/target'),
     bindSessionTarget: (sid, target) => request('/v1/chat/sessions/' + enc(String(sid || '')) + '/target',

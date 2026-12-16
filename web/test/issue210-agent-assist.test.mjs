@@ -139,6 +139,50 @@ test('#210 ③：作答优先走宿主 answerQuestion(sessionId,callId,answers)�
   }
 });
 
+test('#210 ③（core 兜底）：宿主面缺席时走 coreFaces.answerQuestion → POST /v1/chat/sessions/{id}/answers', async () => {
+  const orig = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (path, opts = {}) => {
+    calls.push(path + ' ' + (opts.method || 'GET'));
+    if (path === '/v1/chat/sessions/s-9/answers' && opts.method === 'POST') {
+      return { status: 200, json: async () => ({ ok: true, callId: 'call-7', seq: 5 }) };
+    }
+    throw new Error('unexpected fetch ' + path);
+  };
+  try {
+    const { coreFaces } = await import('../src/core/core-faces.js');
+    const row = { sessionId: 's-9', callId: 'call-7' };
+    const answers = [{ id: 'q1', selected: ['A'] }];
+    const viaFaces = await submitQuestionAnswer(coreFaces(), row, answers);
+    assert.equal(viaFaces.ok, true);
+    assert.deepEqual(calls, ['/v1/chat/sessions/s-9/answers POST']);
+  } finally {
+    globalThis.fetch = orig;
+  }
+});
+
+test('#210 ③（旧宿主降级）：无 answerQuestion 时 POST /core-console/chat-answer 兜底', async () => {
+  const prev = globalThis.window;
+  globalThis.window = {};
+  const orig = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (path, opts = {}) => {
+    calls.push(path + ' ' + (opts.method || 'GET'));
+    if (path === '/core-console/chat-answer' && opts.method === 'POST') {
+      return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, callId: 'call-7' }) };
+    }
+    throw new Error('unexpected fetch ' + path);
+  };
+  try {
+    const res = await submitQuestionAnswer(null, { sessionId: 's-9', callId: 'call-7' }, [{ id: 'q1', selected: ['A'] }]);
+    assert.equal(res.ok, true, 'legacy /core-console/chat-answer fallback must submit');
+    assert.deepEqual(calls, ['/core-console/chat-answer POST']);
+  } finally {
+    globalThis.fetch = orig;
+    if (prev === undefined) delete globalThis.window; else globalThis.window = prev;
+  }
+});
+
 test('#210 ②：双 tab + 计数徽标 + 两面板独立（默认 0 询问落 Workflow 审批）', async () => {
   await withDom(async () => {
     const el = fakeEl();

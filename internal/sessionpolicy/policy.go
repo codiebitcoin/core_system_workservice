@@ -73,7 +73,7 @@ func Register(s *scheme.Scheme) {
 		"MemoryScheme": {"enabled": "!bool", "sources": "[]string", "maxChars": "!int", "ttlMinutes": "!int", "maxLessons": "!int", "historyTurns": "!int", "writeback": "!bool"},
 		"RuleScheme":   {"requiredInputs": "?[]string", "requiredOutputs": "?[]string", "deniedTools": "?[]string", "refRules": "?[]ref"},
 		"ChatScheme":   {"imports": "?[]ref", "modes": "[]string", "designApply": "!confirm|direct", "stages": "!object"},
-		"WorkScheme":   {"type": "!agent", "imports": "?[]ref", "refDocs": "?[]ref", "refRules": "?[]ref", "refTags": "?[]string", "tagRules": "?[]string", "prompt": "!string", "tools": "?[]string", "stages": "!object"},
+		"WorkScheme":   {"type": "!agentwork|agent", "imports": "?[]ref", "refDocs": "?[]ref", "refRules": "?[]ref", "refTags": "?[]string", "tagRules": "?[]string", "prompt": "!string", "tools": "?[]string", "stages": "!object"},
 	} {
 		if _, err := s.Lookup(kind); err != nil {
 			dir := strings.ToLower(kind) + "s/<name>.yaml"
@@ -135,8 +135,9 @@ func CheckMemory(m Memory) error {
 func validatePlan(k string, p Plan) error {
 	acts := []string{"assemble", "draft", "reconcile"}
 	if k == "WorkScheme" {
-		if p.Type != "agent" || strings.TrimSpace(p.Prompt) == "" {
-			return errors.New("需要 agent 类型与工作指令")
+		// agentwork=现行 type（人话标题「AgentWork规则」）；agent=旧值兼容存量对象。
+		if p.Type != "agentwork" && p.Type != "agent" || strings.TrimSpace(p.Prompt) == "" {
+			return errors.New("需要 agentwork 类型与工作指令")
 		}
 		acts = []string{"assemble", "execute", "record"}
 	} else if k == "ChatScheme" {

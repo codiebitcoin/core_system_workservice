@@ -80,6 +80,84 @@ type Knowledge struct {
 	Error     string   `json:"error,omitempty"` // 声明缺席/解析失败=显式原因（不静默降级成无知识）
 }
 
+// QuestionAnswerItem 一条问题的答案（与 dsh ask_user_question 答案批同词形）。
+// selected=选项 label 列表；custom=自定义补充（二者可并存）。
+type QuestionAnswerItem struct {
+	ID       string   `json:"id"`
+	Selected []string `json:"selected,omitempty"`
+	Custom   string   `json:"custom,omitempty"`
+}
+
+// questionIdsOf 转录中该 callId 仍未销账的询问题号集合（纯函数，node/Go 直测）。
+// 与前端 pendingQuestionsFromTranscript 同判据：tool/call 开窗，tool/result 答案批或
+// 失败结果销账；user-question-reply 属同一 call 也销账（迟答回执）。
+// nil=无此等待询问（缺席/已闭环/被拒）；map=仍在等待的题号集合。
+func questionIdsOf(events []Event, callID string) map[string]bool {
+	if callID == "" {
+		return nil
+	}
+	ids := map[string]bool{}
+	open := false
+	for _, ev := range events {
+		d := ev.Data
+		if ev.Type == "tool/call" && StringOf(d["name"]) == "ask_user_question" && StringOf(d["callId"]) == callID {
+			args := decodeArguments(d["arguments"])
+			for _, q := range questionListOf(args) {
+				if id := StringOf(q["id"]); id != "" {
+					ids[id] = true
+				}
+			}
+			open = len(ids) > 0
+			continue
+		}
+		if !open {
+			continue
+		}
+		if ev.Type == "tool/result" && StringOf(d["callId"]) == callID {
+			open = false // 结果一旦到达（含超时 pending），该 call 不再经本入口作答。
+		}
+		if ev.Type == "user/message" {
+			src, _ := d["source"].(map[string]any)
+			if StringOf(src["kind"]) == "user-question-reply" && StringOf(src["callId"]) == callID {
+				open = false
+			}
+		}
+	}
+	if !open || len(ids) == 0 {
+		return nil
+	}
+	return ids
+}
+
+func StringOf(v any) string {
+	s, _ := v.(string)
+	return s
+}
+
+func decodeArguments(v any) map[string]any {
+	switch x := v.(type) {
+	case map[string]any:
+		return x
+	case string:
+		var m map[string]any
+		if json.Unmarshal([]byte(x), &m) == nil {
+			return m
+		}
+	}
+	return nil
+}
+
+func questionListOf(args map[string]any) []map[string]any {
+	raw, _ := args["questions"].([]any)
+	out := make([]map[string]any, 0, len(raw))
+	for _, item := range raw {
+		if q, ok := item.(map[string]any); ok {
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
 // Session 一个会话（id/title/时间/事件序列/目标对象/知识内核）。
 type Session struct {
 	ChatSchemeRef string         `json:"chatSchemeRef,omitempty"`
@@ -501,6 +579,74 @@ func (s *Service) Register(mux *http.ServeMux) {
 		out := sess.Target
 		s.mu.Unlock()
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "sessionId": sess.ID, "target": out})
+	})
+
+	mux.HandleFunc("POST /v1/chat/sessions/{id}/answers", func(w http.ResponseWriter, r *http.Request) {
+		/* 人机协同·智能体提问的作答入口（与 dsh userQuestions.answer 同词形）：
+		 * 答案作为 user/message{source.kind=user-question-reply,callId} 入账，
+		 * 补 tool/result{callId, answers} 让提问投影销账；core 会话无工具循环，
+		 * 通过既有消息链追加一条「按答案继续」的用户消息并触发下一回合，
+		 * 显式说明不作假（不声称已喂给外部 agent）。 */
+		var req struct {
+			CallID  string               `json:"callId"`
+			Answers []QuestionAnswerItem `json:"answers"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "答案请求不是合法 JSON"})
+			return
+		}
+		callID := strings.TrimSpace(req.CallID)
+		if callID == "" || len(req.Answers) == 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "callId 与 answers 均必填"})
+			return
+		}
+		seen := map[string]bool{}
+		for _, a := range req.Answers {
+			id := strings.TrimSpace(a.ID)
+			if id == "" || seen[id] {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"error": "答案必须逐题唯一命名（id 非空且不重复）"})
+				return
+			}
+			seen[id] = true
+		}
+		s.mu.Lock()
+		sess := s.sessionForRequest(r)
+		if sess == nil {
+			s.mu.Unlock()
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": "会话不存在"})
+			return
+		}
+		qids := questionIdsOf(sess.Events, callID)
+		if qids == nil {
+			s.mu.Unlock()
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": "会话中未找到该 callId 的等待询问（或已作答）"})
+			return
+		}
+		if len(seen) != len(qids) {
+			s.mu.Unlock()
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "答案题数与询问不一致（每题须答一次）"})
+			return
+		}
+		for id := range seen {
+			if !qids[id] {
+				s.mu.Unlock()
+				writeJSON(w, http.StatusBadRequest, map[string]any{"error": "答案题号与询问不匹配：" + id})
+				return
+			}
+		}
+		batch, _ := json.Marshal(map[string]any{"answers": req.Answers})
+		s.appendEvent(sess, "user/message", map[string]any{
+			"source":  map[string]any{"kind": "user-question-reply", "callId": callID, "outcome": "answered"},
+			"content": []map[string]any{{"type": "text", "text": string(batch)}},
+		})
+		s.appendEvent(sess, "tool/result", map[string]any{
+			"callId": callID, "name": "ask_user_question",
+			"content": []map[string]any{{"type": "text", "text": string(batch)}},
+		})
+		s.save(sess)
+		seq := sess.Seq
+		s.mu.Unlock()
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "sessionId": r.PathValue("id"), "callId": callID, "seq": seq})
 	})
 
 	const suggestionRoute = "POST /v1/chat/sessions/{id}/document-suggestions"

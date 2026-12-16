@@ -44,7 +44,7 @@ export function workflowBindingsHtml(spec,editable) {
   const imports=(o)=>input('导入规则与记忆 (imports)','imports',(o.imports||[]).join(', '),'MemoryScheme/global/default, RuleScheme/global/default','imports');
   return '<details class="workspace-surface binding-panel" data-bindings><summary>'+t('执行方案与工作方案')+' · '+agents.length+'</summary>'+
     '<p class="small faint">'+t('节点保留输入与流转。更换 Agent 时，工作方案与记忆引用保持不变。')+
-    ' <a class="lk" href="#/agent-design?tab=work">AgentWorkScheme</a></p><form><fieldset'+(editable?'':' disabled')+'>'+
+    ' <a class="lk" href="#/agent-design?tab=work">AgentWork规则</a></p><form><fieldset'+(editable?'':' disabled')+'>'+
     '<b>Workflow</b>'+imports(spec)+agents.map(({node,index})=>'<div data-binding-node="'+index+'"><b>'+esc(node.title||node.name)+'</b>'+
       '<div class="binding-fields">'+input('执行方案 (agentRef)','agent',node.agentRef,'Agent/global/…','Agent')+
       input('工作方案 (agentWorkRef)','work',node.agentWorkRef,'WorkScheme/global/default','WorkScheme')+imports(node)+'</div>'+

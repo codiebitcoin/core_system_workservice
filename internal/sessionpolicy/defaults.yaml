@@ -20,7 +20,7 @@ RuleScheme:
   requiredOutputs: []
   deniedTools: []
 WorkScheme:
-  type: agent
+  type: agentwork
   imports: [MemoryScheme/global/default, RuleScheme/global/default]
   refDocs: [DesignDoc/cored-builtin/concepts/workflow.md]
   prompt: 依据规则复核输入，列出发现与证据。

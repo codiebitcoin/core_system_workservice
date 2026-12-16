@@ -1,12 +1,12 @@
-# AgentWorkScheme · 可复用工作
+# AgentWork规则 · 可复用工作
 
-[工作设计](#/agent-design?tab=work) 使用通用对象 WorkScheme。当前支持 type 为 agent。scope 表示工作归属，同一个作用域可以定义多种工作。
+[工作设计](#/agent-design?tab=work) 使用通用对象 WorkScheme（人话标题「AgentWork规则」）。当前支持 type 为 agentwork；旧对象 type=agent 仍按同一语义受理。scope 表示工作归属，同一个作用域可以定义多种工作。
 
 | 层 | 负责 | 切换执行器时 |
 | --- | --- | --- |
 | Workflow NodeScheme | 相位、入口、依赖、输入传递及双引用 | 更换 agentRef，保留 agentWorkRef |
 | AgentScheme | Agent 对象中的 runtime、Provider、接口和 CLI 导入、代理与机器 | 校验新执行器是否能满足工作所需能力 |
-| AgentWorkScheme | 工作指令、文档、规则、工具、产物、经验策略 | 在多个工作流间共享，同一仓库可复用经验 |
+| AgentWork规则 | 工作指令、文档、规则、工具、产物、经验策略（对象 kind=WorkScheme） | 在多个工作流间共享，同一仓库可复用经验 |
 
 ## 先定义工作
 
@@ -17,7 +17,7 @@ apiVersion: core/v1
 kind: WorkScheme
 metadata: {scope: cored, name: review}
 spec:
-  type: agent
+  type: agentwork
   imports: [MemoryScheme/global/default, RuleScheme/cored/review]
   prompt: 依据规则复核触发信息，返回包含 findings 数组的 JSON。
   refDocs: [DesignDoc/cored-builtin/concepts/workflow.md]
