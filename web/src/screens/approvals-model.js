@@ -245,7 +245,8 @@ export function pendingItems(ctx) {
     .filter((r) => !runTerminalIn(ctx.store, r)) // #57 案 B：终态 run 不进待批
     .filter((r) => !runGrantedInLedger(ctx.store, r)) // #146：已批不再待审（与事件账同拍）
     .map((r) => ({ kind: 'run', key: 'run|' + String(r.workflow || '') + '#' + String(r.run != null ? r.run : ''), run: r }));
-  const props = ctx.store.proposals()
+  const proposals = ctx.store.proposals();
+  const props = proposals
     .filter((p) => p && p.name && String(p.status || 'submitted') === 'submitted')
     .map((p) => ({ kind: 'proposal', key: 'proposal|' + String(p.scope || 'global') + '|' + String(p.name), proposal: p }));
   /* #245：后端 inbox 已按 run 现态对账（终态 run 的 ApprovalNeeded 行只报 stale 不进 items）。
@@ -257,16 +258,14 @@ export function pendingItems(ctx) {
   const aliveEventIds = inboxNow && typeof inboxNow.stale === 'number' && Array.isArray(inboxNow.items)
     ? new Set(inboxNow.items.filter((x) => x && x.class === 'ApprovalNeeded').map((x) => String(x.eventId || '')))
     : null;
-  // 2026-12-04：已决提案的事件投影要自我收敛——Provosal 已 approved/rejected 后，
-  // 对应的 ApprovalNeeded 事件不应再出现在「待办」（否则批准完仍挂 7 条）。
-  const terminalProposalAnchors = new Set(
-    ctx.store.proposals()
-      .filter((p) => p && p.name && String(p.status || 'submitted') !== 'submitted')
+  // A submitted proposal already has a card. A decided one has no outstanding action.
+  const proposalAnchors = new Set(
+    proposals.filter((p) => p && p.name)
       .map((p) => 'Proposal/' + String(p.scope || 'global') + '/' + String(p.name)),
   );
   const evs = ctx.store.events()
     .filter((e) => e && e.type === 'ApprovalNeeded' && !(ignored.has('ev|' + String(e.id ?? ''))))
-    .filter((e) => !terminalProposalAnchors.has(String(e.involved || '')))
+    .filter((e) => !proposalAnchors.has(String(e.involved || '')))
     .filter((e) => !eventRunTerminal(ctx.store, e)) // #57 案 B：归档行关联 run 已终态→出队
     .filter((e) => !aliveEventIds || aliveEventIds.has(String(e.id ?? ''))) // #245：跟后端对账后的活行集对齐
     .map((e) => ({ kind: 'event', key: 'ev|' + String(e.id ?? ''), ev: e }));

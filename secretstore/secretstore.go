@@ -165,7 +165,7 @@ type SecretInfo struct {
 	UpdatedAt time.Time
 }
 
-// List 秘密元数据清单（名称+更新时刻，按名排序；永不携带值）。
+// List 列出可由凭据管理页维护的名称和更新时间。文档引用仅按所属范围解析。
 func (s *Store) List() ([]SecretInfo, error) {
 	rows, err := s.db.Query(`SELECT name, updated_at FROM secret ORDER BY name`)
 	if err != nil {
@@ -177,6 +177,9 @@ func (s *Store) List() ([]SecretInfo, error) {
 		var name, ts string
 		if err := rows.Scan(&name, &ts); err != nil {
 			return nil, fmt.Errorf("secretstore: 读行: %w", err)
+		}
+		if strings.HasPrefix(name, documentPrefix) {
+			continue
 		}
 		t, err := time.Parse(time.RFC3339Nano, ts)
 		if err != nil {

@@ -50,6 +50,26 @@ spec:
     defaultModel: probe-model
 `
 
+func TestQuestionCandidatesRespectSessionVisibility(t *testing.T) {
+	svc := New("", nil, nil)
+	question := Event{Type: "tool/call", Data: map[string]any{"name": "ask_user_question"}}
+	svc.sessions()["visible"] = &Session{ID: "visible", Events: []Event{question}}
+	svc.sessions()["other"] = &Session{ID: "other", Creator: "someone-else", Events: []Event{question}, UpdatedAt: 3}
+	svc.sessions()["ordinary"] = &Session{ID: "ordinary", Events: []Event{{Type: "user/message"}}, UpdatedAt: 2}
+	mux := http.NewServeMux()
+	svc.Register(mux)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/chat/sessions?questionCandidates=1&limit=1", nil))
+	var page struct {
+		Count int
+		Items []map[string]any
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil || page.Count != 1 || len(page.Items) != 1 ||
+		page.Items[0]["sessionId"] != "visible" || len(page.Items[0]) != 3 {
+		t.Fatalf("unexpected candidates: %s", rec.Body)
+	}
+}
+
 func TestReferenceReplyUsesConversationTranscript(t *testing.T) {
 	svc := New("", nil, nil)
 	confidence := 0.93

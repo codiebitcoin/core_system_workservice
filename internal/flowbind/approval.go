@@ -488,7 +488,7 @@ const InboxClassApprovalNeeded = inboxApprovalNeeded
 // InboxClassProposal / InboxClassDocReview 待批提案与草稿待审类导出常量（issue #283——
 // 审批待办计数与审批屏同源：计数消费方不再各自硬编码类词，判定词形单点同源）。
 const (
-	InboxClassProposal = inboxProposal
+	InboxClassProposal  = inboxProposal
 	InboxClassDocReview = inboxDocReview
 )
 
@@ -525,6 +525,14 @@ func inboxDigestOf(eventType, involved string) string {
 // 同类内按 At 降序。
 func BuildInbox(events []opslog.EventLog, drafts []InboxDraftRow, proposals []InboxProposalRow, watchdog map[string]any) *Inbox {
 	rows := make([]InboxRow, 0, len(events)+len(drafts)+len(proposals))
+	// A proposal's current state owns its inbox row. The original notification
+	// remains in the event log even after the proposal has been decided.
+	knownProposals := make(map[string]bool, len(proposals))
+	for _, p := range proposals {
+		if p.Status != "" {
+			knownProposals["Proposal/"+p.Scope+"/"+p.Name] = true
+		}
+	}
 	for _, e := range events {
 		switch e.Type {
 		case "NeedsHuman", "Escalate":
@@ -532,6 +540,9 @@ func BuildInbox(events []opslog.EventLog, drafts []InboxDraftRow, proposals []In
 				EventID: e.EventID, At: e.Ts.UTC().Format(time.RFC3339Nano),
 				Link: "#/event/" + e.EventID})
 		case "ApprovalNeeded":
+			if knownProposals[e.Involved] {
+				continue
+			}
 			rows = append(rows, InboxRow{Class: inboxApprovalNeeded, Kind: involvedKind(e.Involved),
 				Name: involvedName(e.Involved), Scope: involvedScope(e.Involved),
 				Digest: inboxDigestOf(e.Type, e.Involved), EventID: e.EventID,

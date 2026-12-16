@@ -654,9 +654,11 @@ func inboxPayload(objects ObjectSource, drafts DraftStaging, face InboxFace, eve
 		}
 	}
 	var propRows []flowbind.InboxProposalRow
+	registered := make(map[string]bool)
 	if objects != nil {
 		if props, err := objects.List(context.Background(), proposalKind, ""); err == nil {
 			for _, po := range props {
+				registered[po.Scope+"/"+po.Name] = true
 				if spec, ok := proposal.Parse(po.Content); ok {
 					propRows = append(propRows, flowbind.InboxProposalRow{Name: po.Name, Scope: po.Scope,
 						Title: spec.Title, Status: spec.Status, UpdatedAt: ""})
@@ -822,15 +824,9 @@ func inboxPayload(objects ObjectSource, drafts DraftStaging, face InboxFace, eve
 	// 时不再造对象深链——行集显式翻「提案对象不在册」词形 + 链接降级事件
 	// 详情，（实测 prop-e52-b 死链课题的投影面根因）。
 	if objects != nil {
-		registered := map[string]bool{}
-		if props, err := objects.List(context.Background(), proposalKind, ""); err == nil {
-			for _, po := range props {
-				registered[po.Name] = true
-			}
-		}
 		for i := range box.Items {
 			r := box.Items[i]
-			if r.Class == flowbind.InboxClassApprovalNeeded && r.Kind == "Proposal" && !registered[r.Name] {
+			if r.Class == flowbind.InboxClassApprovalNeeded && r.Kind == "Proposal" && !registered[r.Scope+"/"+r.Name] {
 				r.Digest = "提案对象不在册：" + r.Digest
 				if r.EventID != "" {
 					r.Link = "#/event/" + r.EventID

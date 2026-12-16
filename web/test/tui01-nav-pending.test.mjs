@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 
 import {
   pendingCountOf, inboxTotalOf, pendingCountsOf, fetchPendingInbox, invalidatePendingCounts,
+  rememberPendingInbox, cachedPendingInbox,
 } from '../src/core/pending-counts.js';
 
 const root = new URL('../../', import.meta.url);
@@ -38,6 +39,28 @@ test('T-UI-01 fetchPendingInbox：读 api.inbox，30s 缓存共享（第二次�
   const bad = { inbox: async () => { throw new Error('boom'); } };
   const c = await fetchPendingInbox(bad);
   assert.deepEqual(pendingCountsOf(c), { pending: 6, total: 6 }, '拉取失败=保留旧缓存，');
+});
+
+test('审批后到达的旧请求不会恢复已处理的提醒，缓存过期后可再次读取', async () => {
+  invalidatePendingCounts();
+  let finish;
+  const request = fetchPendingInbox({ inbox: () => new Promise(resolve => { finish = resolve; }) });
+  rememberPendingInbox({ approvals: { pending: 0 } });
+  finish({ ok: true, data: { approvals: { pending: 1 } } });
+  assert.equal(pendingCountOf(await request), 0);
+  assert.equal(pendingCountOf(cachedPendingInbox()), 0);
+  const now = Date.now;
+  try {
+    let calls = 0;
+    const api = { inbox: async () => ({ ok: true, data: { approvals: { pending: ++calls } } }) };
+    Date.now = () => now() + 31000;
+    assert.equal(pendingCountOf(await fetchPendingInbox(api)), 1);
+    Date.now = () => now() + 62000;
+    assert.equal(pendingCountOf(await fetchPendingInbox(api)), 2);
+  } finally {
+    Date.now = now;
+    invalidatePendingCounts();
+  }
 });
 
 test('侧栏系统组仅包含系统树、事件和标签', () => {

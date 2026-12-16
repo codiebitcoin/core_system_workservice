@@ -31,7 +31,7 @@ import { DEV_ROUTE } from './screens/dev-status.js';
 
 /* T-UI-01：待处理计数单一事实源——侧栏徽标读 GET /v1/inbox（模块内 30s 缓存），
  * 与首页胶囊/总览 KPI 同一响应同一函数（pendingCountOf）；不再各页自算口径。 */
-import { pendingCountOf, refreshPendingInbox, cachedPendingInbox } from './core/pending-counts.js';
+import { pendingCountOf, refreshPendingInbox, cachedPendingInbox, rememberPendingInbox } from './core/pending-counts.js';
 
 import { ensureLocale, getLocale, onLocaleChange, setLocale, t as tr } from './core/i18n.js';
 import { getTheme, resolveTheme, systemPrefersDark, applyTheme, setTheme, onThemeChange, watchSystemTheme } from './core/theme.js';
@@ -406,7 +406,7 @@ function navItemHtml(route, label, icon, cls) {
   const badge = route === 'approvals' ? approvalBadge() : '';
   const text = esc(tr(label));
   const title = route === 'approvals'
-    ? esc(tr('徽标数=inbox 待批投影（挂起 run 闸/派单/提案/草稿/escalate 停等）——进页清单与徽标同一投影；数字不同=快照未刷新'))
+    ? esc(tr('数字表示待我审批的事项数'))
     : text;
   const current = activeNavRoute(route);
   return '<a class="nav-item ' + cls + (current ? ' active' : '') + '" href="#/' + esc(route) + '" aria-label="' + text + '" title="' + title +
@@ -770,7 +770,9 @@ export function mount(root, opts = {}) {
     if (!selection || !signal || signal.aborted) return;
     if (pageReads.has(signal)) return pageReads.get(signal);
     const receive = (data) => {
-      if (!signal.aborted) store.mergeSnapshot(data);
+      if (signal.aborted) return;
+      rememberPendingInbox(data?.inbox);
+      store.mergeSnapshot(data);
     };
     const read = () => api.snapshot(selection, { signal }).then((r) => {
       if (signal.aborted || !r.ok) return;

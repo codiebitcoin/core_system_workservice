@@ -1,4 +1,6 @@
 {
+  "数字表示待我审批的事项数": "The badge shows the number of items awaiting my approval",
+  "此名称前缀由文档导入保留，请换一个名称。": "This prefix is reserved for imported documents. Choose a different name.",
   "导入记忆方案": "Import memory scheme",
   "导入规则方案": "Import rule schemes",
   "请检查 imports": "Check the imports list",

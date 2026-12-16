@@ -65,7 +65,7 @@ spec:
 	perm := permission.NewLoadedSystem()
 	engine := &apply.Engine{Perm: perm, Repo: repo, Sch: root}
 	api := New(root, repo, engine, nil, nil, nil, nil, nil, nil,
-		WithPerm(perm), WithAuthToken("test-login"), WithSessionChat(chat), WithDocumentMedia(media),
+		WithPerm(perm), WithSecrets(secrets), WithAuthToken("test-login"), WithSessionChat(chat), WithDocumentMedia(media),
 		WithRevContent(repo), WithDocHistory(repo), WithAssetRoots([]string{filepath.Dir(chat.DocumentStaging)}))
 	call := func(method, target, contentType string, body io.Reader, authorized bool, code int) *httptest.ResponseRecorder {
 		t.Helper()
@@ -137,12 +137,27 @@ spec:
 		transcript := call("GET", "/v1/chat/sessions/"+chatResult.SessionID, "", nil, true, http.StatusOK)
 		t.Fatalf("want three stable documents, including the catalog: %s, transcript: %s", list.Body, transcript.Body)
 	}
-	var mediaURL string
+	if err := secrets.Set("integration/key", "fixture-value"); err != nil {
+		t.Fatal(err)
+	}
+	credentials := call("GET", "/v1/secrets", "", nil, true, http.StatusOK)
+	var visible struct {
+		Count   int
+		Secrets []struct{ Name string }
+	}
+	if err := json.Unmarshal(credentials.Body.Bytes(), &visible); err != nil || visible.Count != 1 ||
+		len(visible.Secrets) != 1 || visible.Secrets[0].Name != "integration/key" {
+		t.Errorf("expected only the managed credential, count=%d, err=%v", visible.Count, err)
+	}
+	var mediaURL, secretRef string
 	for _, entry := range index.Objects {
 		documentURL := "/v1/objects/Doc/" + entry.Name + "?scope=docs"
 		body := call("GET", documentURL, "", nil, true, http.StatusOK).Body.String()
 		if strings.Contains(body, "fixture-secret") {
 			t.Fatal("raw credential leaked into the document")
+		}
+		if start := strings.Index(body, "secret:document/"); start >= 0 {
+			secretRef = body[start : start+len("secret:document/")+64]
 		}
 		if start := strings.Index(body, "(media:"); start >= 0 {
 			id := body[start+len("(media:") : start+len("(media:")+64]
@@ -153,6 +168,9 @@ spec:
 		if !strings.Contains(history.Body.String(), `"count":1`) {
 			t.Fatalf("retry created a second version: %s", history.Body)
 		}
+	}
+	if value, err := sealed.Resolve(secretRef, "docs", true); err != nil || value != "password=fixture-secret" {
+		t.Fatal("the imported document must retain a working, scoped credential reference")
 	}
 	providers := call("GET", "/v1/objects/Provider?scope=docs", "", nil, true, http.StatusOK)
 	var assets struct{ Objects []struct{ Name string } }

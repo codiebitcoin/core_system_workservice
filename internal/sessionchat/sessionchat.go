@@ -27,6 +27,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -337,6 +338,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 			return
 		}
 		search, agent := strings.TrimSpace(query.Get("q")), strings.TrimSpace(query.Get("agent"))
+		questionsOnly := query.Get("questionCandidates") == "1"
 		s.mu.Lock()
 		items := make([]map[string]any, 0, len(s.sessions()))
 		for _, sess := range s.sessions() {
@@ -346,8 +348,19 @@ func (s *Service) Register(mux *http.ServeMux) {
 			if agent != "" && sess.Agent != agent {
 				continue
 			}
+			// Only fetch transcripts that can contain a question. The console
+			// matches replies and results by call ID, just as for hosted sessions.
+			if questionsOnly && !slices.ContainsFunc(sess.Events, func(e Event) bool {
+				return e.Type == "tool/call" && e.Data["name"] == "ask_user_question"
+			}) {
+				continue
+			}
 			lastMessage := lastUserText(sess)
 			if !pagination.Matches(search, sess.ID, sess.Title, sess.Agent, lastMessage) {
+				continue
+			}
+			if questionsOnly {
+				items = append(items, map[string]any{"sessionId": sess.ID, "id": sess.ID, "updatedAt": sess.UpdatedAt})
 				continue
 			}
 			items = append(items, map[string]any{
