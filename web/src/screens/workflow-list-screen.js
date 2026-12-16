@@ -193,6 +193,19 @@ export function listScreen(el, ctx) {
         '<td><button type="button" class="btn btn-ghost btn-danger sm" data-wf-hist-del="' + esc(h.name) +
           '" title="' + esc(tr('清理该名下运行时历史（二次确认，不可恢复）')) + '">' + esc(tr('清理')) + '</button></td></tr>').join('')
       : '<tr><td colspan="4" class="small faint">' + esc(tr('无历史名——所有清单名都有在册定义。')) + '</td></tr>';
+    /* 2026-12-17 用户裁定：在册 workflow 的运行历史也要能从清理 tab 清（此前只列历史名——
+     * pool-demo 这类在册对象有 run 但无清理入口，「点击失败接口没调」实证）。同一 DELETE
+     * history 面：对在册对象只删运行投影，定义保留。 */
+    const regRows = state.rows.map((w) => {
+      const name = String(w.name || '');
+      const n = runCountOf(name);
+      return '<tr data-wf-reg-row="' + esc(name) + '">' +
+        '<td class="mono small">' + esc(name) + (w.undeletable ? ' <span class="chip tiny mute">' + esc(tr('内置')) + '</span>' : '') + '</td>' +
+        '<td class="small">' + esc(n ? tr('窗口内 ') + n + tr(' 条') : tr('窗口内无运行')) + '</td>' +
+        '<td class="small mono">' + esc(w.latest?.startedAt ? String(w.latest.startedAt).replace('T', ' ').slice(0, 16) : '—') + '</td>' +
+        '<td><button type="button" class="btn btn-ghost btn-danger sm" data-wf-hist-del="' + esc(name) +
+          '" title="' + esc(tr('清理该 workflow 名下的运行历史（定义保留；二次确认，不可恢复）')) + '">' + esc(tr('清运行')) + '</button></td></tr>';
+    }).join('');
     const capHtml = c.scanCapped
       ? '<div data-wf-scan-cap style="margin:10px 0;padding:8px;border:1px dashed rgba(217,119,6,.5);border-radius:8px">' +
         '<b class="small">' + esc(tr('扫描截断')) + '</b> <span class="small faint">' +
@@ -213,6 +226,10 @@ export function listScreen(el, ctx) {
       '<div class="table-responsive"><table class="tbl"><thead><tr><th>' + esc(tr('名称')) + '</th><th>' + esc(tr('关联 run 数')) + '</th><th>' + esc(tr('最近出现')) + '</th><th></th></tr></thead><tbody>' +
       histRows + '</tbody></table></div>' +
       (c.hist.length ? '<div style="margin-top:8px"><button type="button" class="btn btn-ghost btn-danger sm" data-wf-cleanup-batch>' + esc(tr('批量清理全部历史名（') + c.hist.length + tr(' 个）')) + '</button></div>' : '') +
+      '<div class="workspace-section-heading" style="margin-top:14px"><h3 style="margin:0">' + esc(tr('在册 workflow 运行历史')) + '</h3>' +
+      '<span class="small faint">' + esc(tr('定义保留，只清运行投影（run/service/派单）。')) + '</span></div>' +
+      '<div class="table-responsive"><table class="tbl"><thead><tr><th>' + esc(tr('名称')) + '</th><th>' + esc(tr('关联 run 数')) + '</th><th>' + esc(tr('最近运行')) + '</th><th></th></tr></thead><tbody>' +
+      (regRows || '<tr><td colspan="4" class="small faint">' + esc(tr('清单暂不可读。')) + '</td></tr>') + '</tbody></table></div>' +
       capHtml + ledgerHtml +
       '</div></div>';
     const batchBtn = slot.querySelector('[data-wf-cleanup-batch]');
