@@ -62,7 +62,7 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 	// 直读「失败」）；两词形同一读面（存库现读，见 handler 内 #309 注）。
 	mux.HandleFunc("GET /v1/objects/{kind}/{name}", readObjectHandler(objects, d.o.designDocs))
 	mux.HandleFunc("GET /v1/objects/{kind}/{scope}/{name}", readObjectHandler(objects, d.o.designDocs))
-// 删除面（2026-11-26 假数据清理批）：DELETE /v1/objects/{kind}/{name}?scope=s——
+	// 删除面（2026-11-26 假数据清理批）：DELETE /v1/objects/{kind}/{name}?scope=s——
 	// 写面同门（--allow-apply 关=405）；能力面（后端未实现 ObjectDeleter=501 显式缺席，
 	// git 后端现况）；主体=X-Core-Subject 头（同 apply），权限=write×对象 scope（与 apply
 	// 同域判定）；expectRV 查询参数=乐观锁期望（0=不设防）。删除落三账：doc_history 终态行
@@ -244,7 +244,12 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 			}
 			inbox.Sync([]opslog.ApplyLog{row}) // 同步翻转（观测投影——失败仅丢本轮，下一拍重扫自愈）
 		}
-		if approval != nil && req.FromDraft && !req.DryRun && decision != "" {
+		// 审批判定落账（三账同源：apply_log 承落库流水、approval_log 承判定、事件族承通知）。
+		// 2026-12-16 修复：判定行不因 fromDraft 缺席而丢账——草稿缺席时审批屏降级为现势直写
+		// （fromDraft=false + decisionFallback=true），此前 approval_log/ApprovalGranted 被
+		// `req.FromDraft` 门挡掉，导致「批准 ok 了仍显示待批」+ 已决记录零行；裸写仍不判定。
+		// fromDraft/dry-run 差异只在稿消费与审计时机，不影响判定事实。
+		if approval != nil && !req.DryRun && decision != "" && (req.FromDraft || req.DecisionFallback) {
 			judged := "anonymous"
 			if opt.Subject != nil {
 				judged = opt.Subject.ID()
@@ -529,19 +534,21 @@ func readObjectHandler(objects ObjectSource, designDocs DesignDocs) http.Handler
 	}
 }
 
-
 // applyRequest POST /v1/apply 请求体（cored-bridge.md 契约；content=文档原文）。
 type applyRequest struct {
-	Kind            string          `json:"kind"`
-	Scope           string          `json:"scope"`
-	Name            string          `json:"name"`
-	ResourceVersion int64           `json:"resourceVersion"`
-	Content         string          `json:"content"`
-	FieldManager    string          `json:"fieldManager"`
-	ReasonRef       string          `json:"reasonRef"`
-	DryRun          bool            `json:"dryRun"`
-	Force           bool            `json:"force"`
-	FromDraft       bool            `json:"fromDraft"` // true=稿→面（§2.2）；content/resourceVersion 须缺省
+	Kind            string `json:"kind"`
+	Scope           string `json:"scope"`
+	Name            string `json:"name"`
+	ResourceVersion int64  `json:"resourceVersion"`
+	Content         string `json:"content"`
+	FieldManager    string `json:"fieldManager"`
+	ReasonRef       string `json:"reasonRef"`
+	DryRun          bool   `json:"dryRun"`
+	Force           bool   `json:"force"`
+	FromDraft       bool   `json:"fromDraft"` // true=稿→面（§2.2）；content/resourceVersion 须缺省
+	// DecisionFallback 判定降级直写标记（2026-12-16）：草稿缺席时审批屏现势直写——与裸
+	// fieldManager=console:approve 的普通写区分，只有显式判定通路才落 approval_log/事件。
+	DecisionFallback bool `json:"decisionFallback,omitempty"`
 	// DesignAck design 先行闸确认词（issue #277 三批②——与 scheme_tunable.go 同词形）：
 	// kind∈{Workflow,Scheme} 写对象 spec.designRef 缺席时默认 409 design-first，
 	// 确认后随请求带 designAck=true 重放。

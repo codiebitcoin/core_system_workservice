@@ -1268,6 +1268,11 @@ func run() error {
 		approvalLog := flowbind.NewApprovalLog(nil)
 		approvalSync = &flowbind.SyncApprovals{Log: approvalLog, Channel: approvalChannel,
 			Assignee: dispatchAssignee(repo), Resolve: approvalAssigneeResolver(repo)}
+		if store != nil {
+			// 判定先于派单受理的异步窗口重扫（2026-12-16）：apply_log 权威行集——
+			// 新挂起投影当场收敛，杜绝「已批准仍显示待批」幽灵行。
+			approvalSync.JudgmentSource = store
+		}
 		dispLog.Approvals = approvalSync
 		fmt.Fprintf(os.Stderr, "cored: 派单批准动作面=on（autoLevel=ask 派单默认挂批准投影——ApprovalNeeded→人批=Apply workflow:approve→approved；审批绑定用户=proposal-proposer→role-holder，通道=%s；spawn 接线=agent-session 域 declared-deferred，真实执行仍 observe）\n", approvalChannel)
 		fbCtx, cancelFlowBind := context.WithCancel(context.Background())

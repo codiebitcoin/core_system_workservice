@@ -246,7 +246,10 @@ export function pendingItems(ctx) {
     .filter((x) => !runs.some((y) => y.key === x.key)); // 同键不重复挂卡（防御——Paused 行不会进 runs，本行为恒真）
   const props = ctx.store.proposals()
     .filter((p) => p && p.name && String(p.status || 'submitted') === 'submitted')
-    .map((p) => ({ kind: 'proposal', key: 'proposal|' + String(p.scope || 'global') + '|' + String(p.name), proposal: p }));
+    .map((p) => ({ kind: 'proposal', key: 'proposal|' + String(p.scope || 'global') + '|' + String(p.name), proposal: p }))
+    // 已决提案本地出队（2026-12-16）：判定成功后 ignored.add(key) 必须立即摘卡——
+    // 快照刷新滞后/失败时不再留「批准 ok 了还显示待批」的幽灵卡（与草稿/事件同口径）。
+    .filter((x) => !ignored.has(x.key));
   /* #245：后端 inbox 已按 run 现态对账（终态 run 的 ApprovalNeeded 行只报 stale 不进 items）。
    * 前端归档行集直接跟这份权威行集对齐——store 的 runs 只有近期窗口，靠它判「run 是否终态」
    * 对旧 run 必然判不出来（1026/1034/1035 就是这么漏在页面上的）。inbox 不可用时退回旧判据。 */

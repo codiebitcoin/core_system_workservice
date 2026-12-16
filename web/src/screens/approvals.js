@@ -863,11 +863,25 @@ export function flipProposalStatus(content, from, to) {
   return out === content ? null : out;
 }
 
+/** Proposal 正文 spec.status 现读（行锚定=与 flipProposalStatus 同源；零命中=空串诚实缺席，
+ * 不把散文/注释里的 status: 冒充提案状态）。 */
+export function proposalStatusOf(content) {
+  if (!content) return '';
+  const m = /^[ \t]+status:[ \t]*([A-Za-z][A-Za-z0-9_-]*)[ \t]*$/m.exec(String(content));
+  return m ? String(m[1]) : '';
+}
+
+/** Proposal 判定终态（闭合集的子集——submitted/draft 不是已决；status 缺席=非已决）。 */
+const PROPOSAL_TERMINAL = ['approved', 'rejected', 'landed'];
+
 /** 案 A 降级（#57）：fromDraft 草稿缺席→对象现势直写——GET 现读 content+rv，机械翻转
  * spec.status，带 console:approve|reject 直写 apply（本例人工通路）。现读失败/形态漂移
- * =诚实失败，不盲写、不冒充成功。 */
+ * =诚实失败，不盲写、不冒充成功。
+ * 已决幂等（2026-12-16）：对象已是目标终态→noop 成功（零写入、零新判定账）；已是别的
+ * 终态→显式冲突（禁止反向翻转）；只有非终态且形态吻合才机械翻转落写。 */
 export async function applyDecisionDirect(ctx, target, decision) {
   const fm = decision === 'approve' ? 'console:approve' : 'console:reject';
+  const want = decision === 'approve' ? 'approved' : 'rejected';
   const scope = String((target && target.scope) || 'global');
   const name = String((target && target.name) || '');
   const kind = String((target && target.kind) || 'Proposal');
@@ -879,13 +893,23 @@ export async function applyDecisionDirect(ctx, target, decision) {
   const data = cur.data;
   const content = String(data.content || '');
   const rv = Number(data.resourceVersion != null ? data.resourceVersion : (data.rv != null ? data.rv : 0)) || 0;
-  const flipped = flipProposalStatus(content, 'submitted', decision === 'approve' ? 'approved' : 'rejected');
+  const status = proposalStatusOf(content);
+  if (status === want) {
+    return { ok: true, noop: true, rv, status,
+      note: tr('提案已判定为 ') + want + tr('（在账）——幂等跳过，未重复写入') };
+  }
+  if (PROPOSAL_TERMINAL.includes(status)) {
+    return { ok: false, terminal: true, rv, status,
+      error: tr('提案已判定为 ') + status + tr('（终态）——不能反向判定为 ') + want + tr('，拒绝盲写') };
+  }
+  const flipped = flipProposalStatus(content, 'submitted', want);
   if (flipped == null) {
     return { ok: false, error: tr('对象现值 spec.status 非 submitted（或形态漂移）——拒绝盲写') };
   }
   return ctx.api.apply({
     kind, scope, name, content: flipped, resourceVersion: rv,
     fieldManager: fm, reasonRef: 'console:' + decision + ':' + name + ':fallback',
+    decisionFallback: true, // 显式判定降级标记——服务端据此落 approval_log + 判定事件
   });
 }
 
@@ -1283,12 +1307,15 @@ export async function proposalDecisionApply(ctx, p, decision) {
   }
   if (!r || !r.ok) {
     const err = String((r && (r.error || r.status)) || tr('网络'));
-    noteDecisionDeadEnd(ctx, anchor, err); // #57：同错超 2 次转 NeedsHuman（不静默 toast）
-    toast(esc(tr('提案判定失败（') + err + tr('）——提案状态未翻转，可重试。')), 'error');
+    // 已决异词=终态冲突（不可重试）——不喂死路计数，避免误转 NeedsHuman 风暴。
+    if (!(r && r.terminal)) noteDecisionDeadEnd(ctx, anchor, err);
+    toast(esc(tr('提案判定失败（') + err + tr('）——') +
+      ((r && r.terminal) ? tr('终态不翻转。') : tr('提案状态未翻转，可重试。'))), 'error');
     return false;
   }
-  clearDecisionDeadEnd(anchor); // 判定落账即清同错计数
+  clearDecisionDeadEnd(anchor); // 判定落账（含幂等 noop）即清同错计数
   ignored.add(key);
+  if (r && r.noop) toast(esc(String(r.note || tr('提案已判定——幂等跳过，未重复写入'))), 'accent');
   ctx.api.snapshot().then((s) => { if (s.ok) ctx.store.init(s.data); apRerender(ctx); });
   return true;
 }
