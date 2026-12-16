@@ -2190,6 +2190,12 @@ export function objEditScreenHtml(ref, content, edit, session, relatedHtml, brie
   const editing = edit.editable && !viewing;
   const editLink = viewing && edit.editable ? '<a class="btn btn-primary sm" data-object-edit href="#/' +
     esc(listRoute(objRoute(o.kind, o.scope, o.name) + '/edit', { from: editFrom || returnTo })) + '">' + esc(tr('编辑')) + '</a>' : '';
+  /* 2026-12-17 用户裁决：详情页「在会话中编辑」——跳 chat edit-doc 模式（sessionStorage 一次性投递）。 */
+  const chatEditBtn = viewing && edit.editable && o.kind && o.name
+    ? '<button type="button" class="btn btn-secondary sm" data-obj-chat-edit=\'' +
+      esc(JSON.stringify({ kind: o.kind, scope: o.scope || 'global', name: o.name, path: o.name, label: [o.kind, o.scope || 'global', o.name].join('/') })) +
+      '\'>' + esc(tr('在会话中编辑')) + '</button>'
+    : '';
   const backLabel = viewing ? '返回清单' : '返回';
   const doc = objectDocumentOf(content, o.presentation || isMarkdownDoc(o.kind, o.name));
   const title = objectTitleOf(doc, o.name);
@@ -2207,7 +2213,7 @@ export function objEditScreenHtml(ref, content, edit, session, relatedHtml, brie
     : '';
   const body = '<section class="workspace-surface object-document" data-object-document>' +
     '<header class="workspace-section-heading"><h2>' + esc(tr('正文')) + '</h2>' +
-    '<div class="workspace-row-actions">' + designButton + editLink + '</div></header>' +
+    '<div class="workspace-row-actions">' + designButton + editLink + chatEditBtn + '</div></header>' +
     '<div class="workspace-document"><div data-meta-header-slot></div>' + (briefHtml || '') +
     '<div data-object-presentation="' + esc(o.presentation || 'fields') + '">' +
     objectDocumentHtml(doc, o.kind === 'Doc' ? documentRefRenderer(o) : undefined) + '</div></div></section>';
@@ -2586,6 +2592,17 @@ export async function renderEditor(el, ctx, ref) {
   designBtn?.addEventListener('click', () => void openRunConfigPreview(ctx, designBtn));
   const delBtn = el.querySelector('[data-obj-delete]');
   if (delBtn) delBtn.addEventListener('click', () => deleteCurrentObject(el, ctx, ref));
+  /* 「在会话中编辑」：sessionStorage 一次性投递目标 → #/chat（chat.js stagedEditTargetOf 读）。 */
+  const chatEditBtn2 = el.querySelector('[data-obj-chat-edit]');
+  if (chatEditBtn2) chatEditBtn2.addEventListener('click', () => {
+    try {
+      const target = JSON.parse(chatEditBtn2.getAttribute('data-obj-chat-edit') || 'null');
+      if (target && typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem('__CC_CHAT_EDIT_TARGET__', JSON.stringify(target));
+        if (typeof location !== 'undefined') location.hash = '#/chat';
+      }
+    } catch { /* 目标损坏=不动 */ }
+  });
   paintMetaHeader(el.querySelector('[data-meta-header-slot]'), ctx, ref, content);
   hydrateKindRegs(el, ctx);
   hydrateTrace(el, ctx, ref);
