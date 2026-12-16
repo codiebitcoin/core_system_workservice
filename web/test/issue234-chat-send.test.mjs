@@ -110,7 +110,7 @@ test('#234 发送中 loading + 失败草稿保留 + 原因写进会话（可不�
   } finally {
     globalThis.setTimeout = origST;
   }
-  assert.equal(ta.value, '创建一个 workflow：每日一次触发', '失败草稿保留（旧实现先清后发=丢稿）');
+  assert.equal(ta.value, '创建一个 workflow：每日一次触发', '失败草稿回填（#509：乐观清空后 fail 恢复，等价 dsh restore）');
   assert.match(note.textContent, /发送失败（500 · backend boom）/, 'note 含 HTTP 状态/错误词');
   assert.equal(CHAT.sending, false, '失败后退出 loading');
   assert.equal(btn.classList.contains('sending'), false, '按钮 loading 已收');
@@ -119,6 +119,25 @@ test('#234 发送中 loading + 失败草稿保留 + 原因写进会话（可不�
   assert.match(col.html, /chat-sendfail/, '会话内出现可见失败系统消息');
   assert.match(col.html, /发送失败（500 · backend boom）/, '系统消息带原因');
   assert.match(col.html, /data-cc-retry=/, '系统消息带重试');
+});
+
+test('#509 点发送即乐观清空（不等 HTTP 返回）——pending 行即时上屏', async () => {
+  resetChat();
+  const { el, ta } = fakeEl('  把这段整理成文档  ');
+  let resolveSend;
+  const origST = globalThis.setTimeout;
+  globalThis.setTimeout = () => 0;
+  const gate = new Promise((res) => { resolveSend = res; });
+  try {
+    const p = doSend(el, { send: async () => { await gate; return { status: 200, data: {} }; } });
+    assert.equal(ta.value, '', '#509：send 尚未返回，composer 已乐观清空（同步段完成）');
+    assert.equal(CHAT.pending.length, 1, 'pending 行已入账（即时上屏源）');
+    resolveSend();
+    await p;
+  } finally {
+    globalThis.setTimeout = origST;
+  }
+  assert.equal(ta.value, '', '成功后仍为空');
 });
 
 test('#234 成功才清空输入框', async () => {
