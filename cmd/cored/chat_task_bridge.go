@@ -74,6 +74,37 @@ func (b *chatTaskBridge) PublishChatTask(sessionID, text string) (string, bool) 
 	return ev.ID, true
 }
 
+// PublishBugReport sessionchat.BugReportPublisher 实现：chat 缺陷反馈句式发布 BugReport 事件
+// （source=agent 进程内可信发布；cored-bug-report 声明 triggers.events.types 含 BugReport，
+// 经 ImplicitDispatchRules 受理，末节点 nodeExecute op=issue 提交 GitHub issue）。
+func (b *chatTaskBridge) PublishBugReport(sessionID, text string) (string, bool) {
+	if b == nil || b.pub == nil || b.sch == nil {
+		return "", false
+	}
+	if _, err := b.sch.LookupEventType("BugReport"); err != nil {
+		if b.logf != nil {
+			b.logf("cored: chat 缺陷反馈通道=off（BugReport 未注册——scheme eventTypes 缺行）")
+		}
+		return "", false
+	}
+	dedup := "bug:" + sessionID + ":" + sessionchat.ChatTaskDedupKey(sessionID, text)
+	ev, err := b.pub.PublishAs(eventpub.Request{
+		Type:      "BugReport",
+		Involved:  sessionchat.ChatTaskInvolved(sessionID),
+		DedupKey:  dedup,
+		Scope:     "global",
+		Note:      text,
+		SessionID: sessionID,
+	}, eventpub.SourceAgent)
+	if err != nil {
+		if b.logf != nil {
+			b.logf("cored: chat 缺陷反馈发布失败 session=%s: %v", sessionID, err)
+		}
+		return "", false
+	}
+	return ev.ID, true
+}
+
 // firstLineOf 首行截断（本地小函数——不引 sessionchat 内部 clip，桥面只依赖导出面）。
 func firstLineOf(s string) string {
 	for i := 0; i < len(s); i++ {

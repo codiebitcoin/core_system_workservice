@@ -50,6 +50,19 @@ func judgeSelfBug(_ context.Context, _ string, input json.RawMessage) (json.RawM
 		t.Involved == fioFaultSubject && t.Note == fioHTTPPanic
 	verifiedMetric := t.Type == "MetricThreshold" && t.Source == "metrics" &&
 		t.Involved == fioFaultSubject && strings.HasPrefix(t.DedupKey, "events."+fioRuntimeFault+":")
+	// chat 缺陷反馈入口（2026-12-17 用户裁定「chat 可以触发提交 bug」）：BugReport 事件
+	// （task 模式派单/人工显式词形）——note 携带用户描述的缺陷摘要，直接 report。
+	verifiedChat := t.Type == "BugReport" && (t.Source == "human" || t.Source == "agent" || t.Source == eventpub.SourceSystem)
+	if verifiedChat {
+		payload, err := json.Marshal(map[string]any{
+			"decision": "report",
+			"result":   map[string]string{"class": "chat-bug-report", "summary": strings.TrimSpace(t.Note)},
+		})
+		if err != nil {
+			return nil, err
+		}
+		return json.RawMessage(payload), nil
+	}
 	if !verifiedPanic && !verifiedMetric {
 		return json.RawMessage(`{"decision":"ignore","result":{"reason":"no Fio defect in the allowlisted evidence"}}`), nil
 	}
@@ -61,9 +74,9 @@ func reportSelfBug() func(context.Context, string, json.RawMessage) (json.RawMes
 	return func(ctx context.Context, _ string, input json.RawMessage) (json.RawMessage, error) {
 		var params struct {
 			Owner, Repo string
-			Result      struct{ Class string }
+			Result      struct{ Class, Summary string }
 		}
-		if json.Unmarshal(input, &params) != nil || params.Result.Class != fioHTTPPanic {
+		if json.Unmarshal(input, &params) != nil || (params.Result.Class != fioHTTPPanic && params.Result.Class != "chat-bug-report") {
 			return nil, fmt.Errorf("Fio issue publication requires a confirmed fault class")
 		}
 		if params.Owner == "" || params.Repo == "" {
@@ -73,7 +86,18 @@ func reportSelfBug() func(context.Context, string, json.RawMessage) (json.RawMes
 		if !ok || !connectors.HasOp(conn, "issue-list") || !connectors.HasOp(conn, "issue-create") {
 			return nil, fmt.Errorf("Fio GitHub connector is missing issue-list or issue-create")
 		}
-		const title = "[Fio runtime] HTTP handler panic"
+		chatReport := params.Result.Class == "chat-bug-report"
+		title := "[Fio runtime] HTTP handler panic"
+		if chatReport {
+			summary := strings.TrimSpace(params.Result.Summary)
+			if len(summary) > 80 {
+				summary = summary[:80] + "…"
+			}
+			title = "[Fio bug] " + summary
+			if title == "[Fio bug] " {
+				title = "[Fio bug] user-reported defect"
+			}
+		}
 		lock.Lock()
 		defer lock.Unlock()
 		query, err := json.Marshal(map[string]string{"owner": params.Owner, "repo": params.Repo, "state": "open"})
@@ -102,9 +126,13 @@ func reportSelfBug() func(context.Context, string, json.RawMessage) (json.RawMes
 			}
 		}
 		sink := patrol.OpsIssueSink{Connector: conn}
+		body := "Fio's HTTP server recovered a panic in a request handler. Investigate the handler and add a regression test. This report contains only the fault class."
+		if chatReport {
+			body = "User-reported defect via chat bug-report workflow.\n\nSummary:\n" + strings.TrimSpace(params.Result.Summary) + "\n\n---\nReported by chat task dispatch (cored-bug-report)."
+		}
 		ref, err := sink.CreateIssue(ctx, patrol.IssueDraft{
 			Owner: params.Owner, Repo: params.Repo, Title: title,
-			Body:   "Fio's HTTP server recovered a panic in a request handler. Investigate the handler and add a regression test. This report contains only the fault class.",
+			Body:   body,
 			Labels: []string{},
 		})
 		if err != nil {

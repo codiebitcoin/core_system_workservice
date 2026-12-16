@@ -2,18 +2,18 @@ package workflow
 
 import "testing"
 
-// TestDistTiers #405 发行分包分级单点（标准版 3 默认开 / 2 默认关 / 项目专用不输出）。
+// TestDistTiers #405 发行分包分级单点（标准版 3 核心 / 3 默认关模板 / 项目专用不输出）。
 func TestDistTiers(t *testing.T) {
 	def := StandardDistWorkflows()
 	if len(def) != 3 {
-		t.Fatalf("标准版默认开启应仅三，得 %v", def)
+		t.Fatalf("标准版核心内置应仅三，得 %v", def)
 	}
-	for _, n := range []string{"default-task", "builtin-devops-core", "core-system-developer-loop"} {
-		if !StandardDistEnabled(n) || DistTier(n) != DistBuiltinDefault {
-			t.Fatalf("%s 应 builtin-default 默认开启", n)
+	for _, n := range []string{"simple-shot", "builtin-devops-core", "core-system-developer-loop"} {
+		if DistTier(n) != DistBuiltinDefault || !InStandardDist(n) {
+			t.Fatalf("%s 应 builtin-default 在标准发行面", n)
 		}
 	}
-	for _, n := range []string{"cored-bug-report", "cored-self-update"} {
+	for _, n := range []string{"cored-bug-report", "cored-self-update", "doc-insync-loop"} {
 		if StandardDistEnabled(n) || DistTier(n) != DistBuiltinOptional {
 			t.Fatalf("%s 应 builtin-optional 默认关闭", n)
 		}

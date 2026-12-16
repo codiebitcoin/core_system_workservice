@@ -231,7 +231,10 @@ type Service struct {
 
 	// ChatTasks ChatTaskSubmitted 发布面（#451 default-task v2 chat M2 直达——nil=通道
 	// 关断，任务句式回执诚实词形不派单；装配=eventpub.Publisher.PublishAs 桥）。
-	ChatTasks     ChatTaskPublisher
+	ChatTasks ChatTaskPublisher
+	// BugReports BugReport 事件发布面（2026-12-17「chat 可以触发提交 bug」——nil=通道
+	// 关断；装配=eventpub.Publisher.PublishAs 桥，dispatch=workflows/cored-bug-report）。
+	BugReports     BugReportPublisher
 	AttachmentOps []AttachmentPreviewOps
 	previewSlots  chan struct{}
 }
@@ -746,6 +749,42 @@ func (s *Service) Register(mux *http.ServeMux) {
 			return
 		}
 		s.mu.Unlock()
+		// 2026-12-17 用户裁定「chat 可以触发提交 bug（workflow 最后是提交 issue）」：
+		// 缺陷反馈句式优先于普通任务句式，经 BugReport 事件直达 cored-bug-report（末节点
+		// nodeExecute op=issue 提交 GitHub issue）。发布器缺席=显式 503 不装成功。
+		if !suggestion && mode.AllowsBugReport() && IsBugReportSubmission(text) {
+			s.mu.Lock()
+			eventId, ok := s.publishChatBugReport(sess, text)
+			if !ok {
+				s.mu.Unlock()
+				writeJSON(w, http.StatusServiceUnavailable, map[string]any{
+					"error": "缺陷反馈通道未接线（BugReport 发布面缺席——cored-bug-report 装配面缺口）",
+					"hint":  "缺陷反馈句式已判定；判错可一句话纠正（「这就是聊天」回纯聊天）",
+				})
+				return
+			}
+			sess.ModeDecision = decision
+			s.appendEvent(sess, "user/message", map[string]any{
+				"source":  map[string]any{"kind": "user"},
+				"content": []map[string]any{{"type": "text", "text": text}},
+			})
+			if sess.Title == "" {
+				sess.Title = clip(text, 24)
+			}
+			replyText := "缺陷反馈已受理（已触发 cored-bug-report 工作流：judge 判定后将自动提交 GitHub issue）。判错可一句话纠正（「这就是聊天」）。"
+			s.appendEvent(sess, "assistant/task", map[string]any{
+				"content": []map[string]any{{"type": "text", "text": replyText}},
+				"model":   "core-bug-report-channel", "provider": "intake",
+				"eventId": eventId,
+			})
+			s.save(sess)
+			seq := sess.Seq
+			s.mu.Unlock()
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "seq": seq,
+				"channel": "bug-report", "eventId": eventId,
+				"reply": replyText})
+			return
+		}
 		// #451 default-task v2 chat M2 直达（第二拦截段，先于模型账号解析——任务通路零 LLM
 		// 依赖）：任务提交句式 × 发布面在挂 → ChatTaskSubmitted 进总线（route=
 		// workflows/default-task，chat-direct 相位序列无审批闸直达执行）。事件发布失败=

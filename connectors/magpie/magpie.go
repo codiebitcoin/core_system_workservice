@@ -84,7 +84,8 @@ type Config struct {
 	Mode string `json:"mode"` // http | docker（install 的执行形态；读面恒 HTTP）
 	// BaseURL magpie 网关基址（读面 + 健康面）。
 	BaseURL  string `json:"baseUrl"`
-	TokenEnv string `json:"tokenEnv"` // 引用式凭据键名（网关 API key）
+	SecretRef string `json:"secretRef"` // 声明面凭据引用（secret:cored-magpie-key；R-ENG-15 主通路=secret 库）
+	TokenEnv string `json:"tokenEnv"` // 兼容降级：引用式凭据键名（网关 API key）——secretRef 缺席才回退
 	// WebKeyEnv magpie daemon web key 的引用式键名（指标面 cookie/bearer；缺省 MAGPIE_WEB_KEY）。
 	WebKeyEnv string `json:"webKeyEnv"`
 	Timeout   int    `json:"timeout"` // 秒
@@ -355,15 +356,26 @@ func clipText(s string, n int) string {
 	return s[:n] + "…"
 }
 
-// gatewayToken 网关 API key（引用式）；缺席=空串（调用方决定是否必需）。
+// gatewayToken 网关 API key（声明面 secretRef 优先，tokenEnv 兼容降级）；缺席=空串（调用方决定是否必需）。
 func (c *Connector) gatewayToken() string {
 	cfg := c.snapshot()
+	if strings.TrimSpace(cfg.SecretRef) != "" {
+		if got, err := connectors.ResolveSecret(cfg.SecretRef, lookupSecretStore(), nil); err == nil {
+			return strings.TrimSpace(got)
+		}
+		return "" // secret 引用解析失败=缺口显式（调用方报缺，不静默回 env）
+	}
 	return strings.TrimSpace(os.Getenv(cfg.TokenEnv))
 }
 
-// metricsToken 指标面凭据（webKeyEnv 优先，回退 tokenEnv；均缺席=空串）。
+// metricsToken 指标面凭据（secretRef > webKeyEnv > tokenEnv；均缺席=空串）。
 func (c *Connector) metricsToken() string {
 	cfg := c.snapshot()
+	if strings.TrimSpace(cfg.SecretRef) != "" {
+		if got, err := connectors.ResolveSecret(cfg.SecretRef, lookupSecretStore(), nil); err == nil && strings.TrimSpace(got) != "" {
+			return strings.TrimSpace(got)
+		}
+	}
 	if v := strings.TrimSpace(os.Getenv(cfg.WebKeyEnv)); v != "" {
 		return v
 	}

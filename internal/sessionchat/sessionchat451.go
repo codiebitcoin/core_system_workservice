@@ -39,6 +39,11 @@ const ChatTaskSessionScopePrefix = "Session/cored/"
 // modeCorrectionWords[IntakeModeSubmitTask] 同族词表单点扩展，避免第二份手抄漂移）。
 var taskWords = []string{"提个任务", "提交任务", "建个任务", "帮我提", "开个任务", "帮我做个", "执行任务", "跑个任务"}
 
+// bugWords 缺陷反馈句式词形（2026-12-17 用户裁定「chat 可以触发提交 bug」——命中即
+// BugReport 事件直达 cored-bug-report：judge 判定→GitHub issue 提交；优先于任务句式判定）。
+var bugWords = []string{"提交bug", "提个bug", "报个bug", "反馈bug", "提交 bug", "提个 bug", "报个 bug",
+	"反馈 bug", "报个问题", "提个缺陷", "反馈缺陷", "report a bug", "submit a bug"}
+
 // ChatTaskPublisher ChatTaskSubmitted 发布面（sessionchat 不感知总线/权限——经注入面收敛；
 // 生产装配=eventpub.Publisher.PublishAs，测试=替身）。
 type ChatTaskPublisher interface {
@@ -71,7 +76,30 @@ func IsTaskSubmission(msg string) bool {
 			return false // 纠正优先：判错一句话纠正（「这就是聊天」=纯聊天）
 		}
 	}
+	if IsBugReportSubmission(m) {
+		return false // bug 反馈句式走 BugReport 通路（IsBugReportSubmission 单点），不进 default-task
+	}
 	for _, w := range taskWords {
+		if strings.Contains(m, strings.ToLower(w)) {
+			return true
+		}
+	}
+	return false
+}
+
+// IsBugReportSubmission 缺陷反馈句式判定（2026-12-17「chat 可以触发提交 bug」）——
+// 命中=BugReport 事件直达 cored-bug-report（末节点 nodeExecute op=issue 提交 GitHub issue）。
+func IsBugReportSubmission(msg string) bool {
+	m := strings.ToLower(strings.TrimSpace(msg))
+	if m == "" {
+		return false
+	}
+	for _, w := range chatDirectWords {
+		if strings.Contains(m, strings.ToLower(w)) {
+			return false
+		}
+	}
+	for _, w := range bugWords {
 		if strings.Contains(m, strings.ToLower(w)) {
 			return true
 		}
@@ -147,4 +175,29 @@ func (s *Service) publishChatTask(sess *Session, text string) (string, bool) {
 		return "", false
 	}
 	return s.ChatTasks.PublishChatTask(sess.ID, text)
+}
+
+// publishChatBugReport 缺陷反馈提交出口（2026-12-17「chat 可以触发提交 bug」通路半边；
+// 调用方持 s.mu 锁）。p 缺席/类型未注册=通道关断（返回 false，调用方回执「bug 反馈通路
+// 未接线」诚实词形）。事件=BugReport（scheme eventTypes 已注册，dispatch=cored-bug-report
+// ——工作流末节点 nodeExecute op=issue 提交 GitHub issue）；involved=WorkService/global/cored
+// （与 FioRuntimeFault 同锚）；note 携用户缺陷描述全文（judge 自由文本）。
+func (s *Service) publishChatBugReport(sess *Session, text string) (string, bool) {
+	if s.BugReports == nil || sess == nil {
+		return "", false
+	}
+	return s.BugReports.PublishBugReport(sess.ID, text)
+}
+
+// BugReportPublisher BugReport 事件发布面（cored 装配=eventpub.Publisher.PublishAs 桥）。
+type BugReportPublisher interface {
+	// PublishBugReport 发布一条 chat 缺陷反馈事件；返回 (eventId, ok)——ok=false=通道关断。
+	PublishBugReport(sessionID, text string) (string, bool)
+}
+
+// AttachBugReportPublisher 挂 BugReport 发布面（cored 装配层调用；nil=通道缺席）。
+func (s *Service) AttachBugReportPublisher(p BugReportPublisher) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.BugReports = p
 }

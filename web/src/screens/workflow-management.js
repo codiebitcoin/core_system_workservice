@@ -1,9 +1,10 @@
 import { wireWorkflowBindings, workflowBindingsHtml } from './workflow-bindings.js';
+import { chatFaces } from '../core/core-faces.js';
 import { esc, trunc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
 import { listRoute } from '../core/paged-list.js';
 import { chip, emptyBox, objRoute } from '../render/chips.js';
-import { dumpYaml, loadYaml, rawDisclosure, splitFrontmatter, yamlToCards } from '../render/md.js';
+import { dumpYaml, loadYaml, rawDisclosure, splitFrontmatter, yamlLayeredHtml } from '../render/md.js';
 import { bindDesignPreview, designPreviewHtml } from './design-preview.js';
 import { confirmModal, toast } from './modal.js';
 import { wfApplyPayloadOf, wfDeleteGuardOf } from './workflow-manage.js';
@@ -47,7 +48,10 @@ function stateChip(row) {
 }
 
 function actions(row, from, index) {
-  if (!row.stored) return '';
+  if (!row.stored) {
+    // 内置声明未落对象库时仍保留 Scheme 编辑入口（只读的是文档/代码，Scheme 可编辑设置动态性）。
+    return link(listRoute(objRoute('Workflow', row.scope, row.name) + '/edit', { from }), '编辑 Scheme');
+  }
   const canDelete = wfDeleteGuardOf(row).deletable;
   return link(listRoute(objRoute('Workflow', row.scope, row.name) + '/edit', { from }), '编辑') +
     '<button type="button" class="btn btn-chip sm" data-wfm-action="toggle" data-wfm-index="' + index + '">' +
@@ -165,6 +169,52 @@ async function renderList(host, ctx) {
   }
 }
 
+/** gh 绑定检测：调 connectops-gh 只读 op（issue-list 1 条）——凭据在位=绿色在册词形；
+ * 缺席/401/502=「连接 GitHub」按钮 → 打开 install 模式 chat 会话（connectops-gh install 流程引导）。 */
+async function bindGhCheck(host, ctx) {
+  const slot = host.querySelector('[data-wfm-gh-check]');
+  if (!slot || !host.isConnected) return;
+  let ok = false, detail = '';
+  try {
+    const r = await ctx.api.request('v1/connectops/connectops-gh/issue-list', { method: 'POST',
+      body: { params: { repo: 'friddle-self-recursive-agent/core_system_workservice', state: 'open', perPage: 1 } } });
+    ok = r.ok || r.status === 200;
+    detail = ok ? '' : ((r.data && r.data.error) || ('HTTP ' + (r.status || '')));
+  } catch (e) { detail = String(e.message || e); }
+  if (!host.isConnected) return;
+  if (ok) {
+    slot.innerHTML = '<span class="chip tiny ok">' + esc(tr('GitHub 凭据已绑定（secretRef）')) + '</span>';
+    return;
+  }
+  slot.innerHTML = '<span class="chip tiny warn">' + esc(tr('GitHub 凭据未绑定')) + '</span> ' +
+    '<span class="small faint">' + esc(detail || '') + '</span> ' +
+    '<button type="button" class="btn btn-primary sm" data-wfm-gh-install style="margin-left:8px">' + esc(tr('连接 GitHub')) + '</button>' +
+    '<span class="small faint" style="margin-left:8px">' + esc(tr('进入安装引导会话（install 模式），走 connectops-gh install 流程')) + '</span>';
+  slot.querySelector('[data-wfm-gh-install]')?.addEventListener('click', async (ev) => {
+    const btn = ev.currentTarget;
+    const prompt = '请引导我完成 connectops-gh 的安装与凭据绑定（install 流程）：\n' +
+      '1. 核对 Provider/global/gh 与 ConnectorOps/global/connectops-gh 的声明（secretRef=secret:cored-gh-token，禁 env 直读）；\n' +
+      '2. 请我提供 GitHub token，经凭据输入框提交（credential.input，不落明文）；\n' +
+      '3. 用 issue-list 探针验证凭据可用，回执绑定结果；\n' +
+      '4. 完成后提示我回到 workflow 详情页刷新检测。';
+    if (btn) btn.disabled = true;
+    try {
+      const f = chatFaces('create');
+      const r = f && typeof f.create === 'function' ? await f.create({ mode: 'install' }) : null;
+      if (r && r.status === 200 && r.data && r.data.sessionId) {
+        ctx.go('session/' + encodeURIComponent(String(r.data.sessionId)) + '?mode=install&prompt=' + encodeURIComponent(prompt));
+        return;
+      }
+      toast(esc(tr('创建安装引导会话失败，已跳转会话列表')), 'warn');
+      ctx.go('chatlist');
+    } catch (e) {
+      toast(esc(e?.message || tr('创建安装引导会话失败')), 'error');
+    } finally {
+      if (btn && btn.isConnected) btn.disabled = false;
+    }
+  });
+}
+
 async function renderDetail(el, host, ctx, scope, name) {
   const [object, facet, workflows] = (await Promise.allSettled([
     ctx.api.object('Workflow', scope, name), ctx.api.schemeDesignFacet('Workflow', name, scope), ctx.api.workflows(),
@@ -179,23 +229,33 @@ async function renderDetail(el, host, ctx, scope, name) {
   const declaration = loadYaml(raw);
   const row = { ...registered, scope, name, title: declaration?.spec?.title || declaration?.metadata?.title || registered?.title || name,
     resourceVersion: object?.data?.resourceVersion, stored: !!object?.ok, enabled: declaration?.spec?.enabled ?? registered?.enabled ?? true };
+  // 内置判定：labels.core/origin=builtin（发行面 distTiers 五件——simple-shot/开发环两件/self-update/bug-report）。
+  const builtin = (declaration?.metadata?.labels?.['core/origin'] ?? declaration?.spec?.labels?.['core/origin']) === 'builtin'
+    || registered?.specSource === 'builtin';
   const doc = facet?.data?.object?.designDoc || facet?.data?.design?.designDoc;
   const docRoute = doc?.repo && doc?.path ? 'designdoc/' + [doc.repo, doc.path].map(encodeURIComponent).join('/') : '';
   const pageHeading = el.querySelector('[data-wfm-heading]');
+  // gh 绑定检测：gh-issue-trigger / cored-bug-report 依赖 connectops-gh——凭据缺席时出
+  // 「连接 GitHub」按钮 → 打开 install 模式 chat 会话走 connectops-gh install 流程。
+  const needsGh = name === 'gh-issue-trigger' || name === 'cored-bug-report';
   const draw = () => {
     pageHeading.innerHTML = workspaceHeading(row.title, link(route, '返回管理') + link(runRoute(row), '查看运行', true),
-      [scope === 'global' ? tr('全局') : scope, row.title !== name ? name : ''].filter(Boolean).join(' · '));
-    host.innerHTML = workflowBindingsHtml(declaration?.spec,row.stored && object.data.editable!==false) + '<section class="workspace-surface" data-wfm-document><div class="workspace-section-heading"><h2>' +
+      [scope === 'global' ? tr('全局') : scope, row.title !== name ? name : '', builtin ? tr('内置') : ''].filter(Boolean).join(' · '));
+    host.innerHTML = workflowBindingsHtml(declaration?.spec,row.stored && object.data.editable!==false) +
+      (needsGh ? '<div data-wfm-gh-check class="workspace-surface" style="padding:10px 14px"><span class="small faint">' + esc(tr('GitHub 凭据检测中…')) + '</span></div>' : '') +
+      '<section class="workspace-surface" data-wfm-document><div class="workspace-section-heading"><h2>' +
       esc(tr('设计文档')) + '</h2><div class="workspace-row-actions">' +
-      (docRoute ? link(docRoute, '打开文档') + (!doc.readOnly ? link(docRoute + '/edit', '编辑文档') : '') : '') +
+      (builtin ? '<span class="chip tiny mute">' + esc(tr('内置 · 只读')) + '</span>' : '') +
+      (docRoute ? link(docRoute, '打开文档') + (!doc.readOnly && !builtin ? link(docRoute + '/edit', '编辑文档') : '') : '') +
       '</div></div><div class="workspace-document">' + designPreviewHtml(doc) + '</div></section>' +
       '<section class="workspace-surface" data-wfm-scheme><div class="workspace-section-heading"><div class="workspace-row-line"><h2>Scheme</h2>' +
       stateChip(row) + '</div><div class="workspace-row-actions">' + actions(row, detailRoute(row), 0) +
       '</div></div><div class="workspace-document">' + (raw
-        ? yamlToCards(raw, { dropKeys: ['apiVersion', 'kind', 'metadata', 'status'] }) + rawDisclosure(tr('查看原文'), raw)
+        ? yamlLayeredHtml(raw, { dropKeys: ['apiVersion', 'kind', 'metadata', 'status'] })
         : '<p class="small faint">' + esc(tr('内置声明随 cored 发布')) + '</p>') + '</div></section>';
     wireWorkflowBindings(host,ctx,declaration,raw,row.resourceVersion,()=>renderDetail(el,host,ctx,scope,name));
     bindDesignPreview(host);
+    if (needsGh) void bindGhCheck(host, ctx);
     bindActions(host, ctx, [row], (_, change) => {
       if (change.deleted) ctx.go(route);
       else void renderDetail(el, host, ctx, scope, name);

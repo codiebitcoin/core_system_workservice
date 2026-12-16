@@ -28,7 +28,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/connectors/aliyunsystemone"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/connectors/docsdocs"
 	feishuconn "github.com/friddle-self-recursive-agent/core_system_workservice/connectors/feishu"
-	_ "github.com/friddle-self-recursive-agent/core_system_workservice/connectors/jev" // connectops-jev 注册（2026-11-28 用户裁定判定域缺省词形——judge 经 connectops 到 jev）
+	"github.com/friddle-self-recursive-agent/core_system_workservice/connectors/jev" // connectops-jev 注册（2026-11-28 用户裁定判定域缺省词形——judge 经 connectops 到 jev）
 	"github.com/friddle-self-recursive-agent/core_system_workservice/connectors/magpie"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/connectors/usersysso" // #254 connectops-user-system-sso（四 op：login-url/exchange/whoami/logout）
 	apiserver "github.com/friddle-self-recursive-agent/core_system_workservice/internal/apiserver"
@@ -373,6 +373,9 @@ func run() error {
 	connectors.RegisterOpsConnector(feishuDriver)
 	systemOne := aliyunsystemone.New(secStore, nil)
 	connectors.RegisterOpsConnector(systemOne)
+	// connectops-jev（判定域 http 通道）：secretRef 声明面凭据解析需要秘密库（R-ENG-15 禁 env 直读——
+	// tokenEnv 仅存量声明兼容降级）。
+	jev.SetSecretStore(secStore)
 	// #255：connectops-magpie install 的容器 env 凭据引用（secret:magpie-*）在安装时解析；
 	// 秘密库缺席=install 显式报缺口，绝不把 "secret:..." 字面量注进容器。
 	magpie.SetSecretStore(secStore)
@@ -1844,9 +1847,11 @@ func run() error {
 	// 事件→workflows/default-task chat-direct 序列无审批闸执行；publisher/scheme 缺席=
 	// 通道关断诚实词形——装配锚 stderr 可见）。
 	if ep, okPub := publisher.(*eventpub.Publisher); okPub && ep != nil {
-		chatSvc.AttachChatTaskPublisher(newChatTaskBridge(ep, sch, func(f string, a ...any) {
+		chatBridge := newChatTaskBridge(ep, sch, func(f string, a ...any) {
 			fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
-		}))
+		})
+		chatSvc.AttachChatTaskPublisher(chatBridge)
+		chatSvc.AttachBugReportPublisher(chatBridge)
 	}
 	// gracefulRestartExit issue #432 重启退出闭包（http server 装配后回填——见下方赋值点）。
 	var gracefulRestartExit func(reason string) error

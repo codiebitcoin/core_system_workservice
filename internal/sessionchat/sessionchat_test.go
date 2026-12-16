@@ -115,7 +115,8 @@ func TestReferenceReplyUsesConversationTranscript(t *testing.T) {
 	svc := New("", nil, nil)
 	confidence := 0.93
 	svc.JudgeMode = func(_ context.Context, modes []string, text string) (ModeDecision, error) {
-		if len(modes) != 4 || text != "JEV 文档链接" {
+		// install 模式（2026-12-17）加入内置五件——分类面全量词形。
+		if len(modes) != 5 || text != "JEV 文档链接" {
 			t.Fatalf("mode classification got %q for %q", modes, text)
 		}
 		return ModeDecision{Mode: ModeTalk, Source: "systemone", Confidence: &confidence}, nil

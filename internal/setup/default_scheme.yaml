@@ -219,7 +219,7 @@ spec:
         circuitBreaker: "?{maxConsecutiveFailures: int (=3), action: pause|escalate (=escalate), cooldown: ?duration}"   # 熔断闸（workflow.md §9f）：同 workflow 连续失败达 maxConsecutiveFailures 时自动暂停 timer 触发并升级上报（escalate 走 onEscalate 通知链）；cooldown 冷却窗过后半开试探自动恢复——连续成功即复位计数；熔断态在关注报告亮灯不静默
         approval: "{mode: human|auto|agent, autoCriteria: ?string, maxRiskLevel: ?low|medium|high, firstGrantMemory: ?bool (=true)}   # [runtime-only] 部署侧首次授权记忆（权威声明面不含）"   # 节点 3 审批策略（2026-11-27 扩展：human=人工审批挂起；auto=全自动放行；agent=Agent 按 autoCriteria/maxRiskLevel 自动判断审批，不满足转人工；前端可直接编辑。T-SEC-01b：firstGrantMemory=同 (workflow,action) 首次人工批准后记住——rv 变更/revoke 自动失效，false=每次询问）
         regression: "{statusWriteback: bool, bugDocPolicy: ?invalidate|delete|keep, cleanTempBugDoc: ?bool, targetPhaseOnConverge: ?string (=InSync), postActions: ?[]{id: ?string, kind: ?string, targetDocType: ?string, action: ?string, enabled: ?bool, title: ?string}, reports: [DriftReport, SessionLog]}"   # 总结最后一步（Reporting）：通用解释器按 postActions/bugDocPolicy 声明对临时 BugDoc 执行标记失效(invalidate)/删除(delete)/保留不删(keep)（可自由添加/删除该动作项）并将 ServiceInstance 状态回写为 InSync
-      builtinSet: [simple-shot, core-system-developer-loop, builtin-devops-core, cored-bug-report]   # 2026-11-27 用户裁决：内置 workflow 为 core-system-developer-loop（研发迭代主干，出厂默认不启动）+ default-task（内置任务相位机，Session Agent 可 ref globalRule）；其余旧名由 runtime.workflows.aliases 在 Scheme Adapter 层兼容映射
+      builtinSet: [simple-shot, core-system-developer-loop, builtin-devops-core, doc-insync-loop, cored-self-update, cored-bug-report]   # 2026-11-27 用户裁决：内置 workflow 为 core-system-developer-loop（研发迭代主干，出厂默认不启动）+ default-task（内置任务相位机，Session Agent 可 ref globalRule）；其余旧名由 runtime.workflows.aliases 在 Scheme Adapter 层兼容映射
 
     - kind: Task                     # 多任务并发调度单位（concepts/task-scheduler.md；2026-11-26 用户裁决：无关任务并发 agent，可调）
       presentation: markdown
@@ -669,6 +669,7 @@ spec:
     - {on: SessionHealed,    for: "any",            dispatch: dead-letter}   # 恢复=活性事实非处置触发（自愈动作在 watchdog 侧已执行）——dead-letter 观测兜底可见
     - {on: LongTaskRunning,  for: "any",            dispatch: dead-letter}   # 长任务显式汇报=进展事实（有进展心跳=不判停滞）；dead-letter 观测兜底可见
     - {on: FioRuntimeFault, for: "any", dispatch: workflows/cored-bug-report}
+    - {on: BugReport,        for: "any",            dispatch: workflows/cored-bug-report}   # chat 缺陷反馈直达 cored-bug-report（末节点提 GitHub issue；默认关模板按需开启）
     - {on: BugReport,        for: "any",            dispatch: workflows/core-system-developer-loop, cc: root-agent}   # 运行期异常统一进 core-system-developer-loop
     # 业务实例-stand-user-install 派发行已删（2026-11-30 用户裁决：业务实例* workflow 属另一系统，非本系统——对象已 DELETE，owner 谓词分流随之退役）
     - {on: GhIssueEvent,     for: "any",            dispatch: workflows/gh-issue-trigger, cc: root-agent}   # GitHub Issue 事件进 gh-issue-trigger（workflow.md §9c——定时整理+事件即时双入口）
@@ -743,7 +744,8 @@ spec:
         grantTtl: 0                 # 覆写 dshAgent.approval.grantTtl；Workflow/Task spec 仍为最高优先级
     workflows:
       default: core-system-developer-loop
-      builtin: [simple-shot, core-system-developer-loop, builtin-devops-core, cored-bug-report]
+      builtin: [simple-shot, core-system-developer-loop, builtin-devops-core, doc-insync-loop, cored-self-update, cored-bug-report]
+      builtinOptional: [doc-insync-loop, cored-self-update, cored-bug-report]
       factoryCatalog: true
       factoryEnabledDefault: false
       immutableNodes: true          # 内置 core-system-developer-loop 主干节点拓扑锁定（不可删除、不可增删/重排节点，但全节点参数/Adapter 在 Scheme 与文档层可配置）

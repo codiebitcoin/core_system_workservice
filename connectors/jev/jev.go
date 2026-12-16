@@ -40,22 +40,54 @@ const Version = "0.1.0"
 // defaultTimeout Invoke 上限缺省（判定端点常规秒级——judge LLM 稍长，30s 起步）。
 const defaultTimeout = 30 * time.Second
 
-// Config 连接配置（ConnectorOps spec.config 声明值，零明文——token 只留 env 键名）。
+// Config 连接配置（ConnectorOps spec.config 声明值，零明文——凭据只留引用）。
 type Config struct {
-	BaseURL  string `json:"baseUrl"`  // 判定端点入口（必填才可执行——显式缺口不猜测）
-	TokenEnv string `json:"tokenEnv"` // bearer token env 键名（缺省 JEVD_TOKEN）
-	Timeout  int    `json:"timeout"`  // 秒（缺省 30）
+	BaseURL   string `json:"baseUrl"`   // 判定端点入口（必填才可执行——显式缺口不猜测）
+	SecretRef string `json:"secretRef"` // 声明面凭据引用（secret:cored-jev-token / env:<VAR>；R-ENG-15 主通路=secret 库）
+	TokenEnv  string `json:"tokenEnv"`  // 兼容降级：bearer token env 键名（缺省 JEVD_TOKEN）——secretRef 缺席才回退
+	Timeout   int    `json:"timeout"`   // 秒（缺省 30）
 }
 
 // Connector 判定域 OpsConnector 实现（一个实例=一份判定端点绑定）。
 type Connector struct {
-	mu  sync.Mutex
-	cfg Config
-	hc  *http.Client
+	mu      sync.Mutex
+	cfg     Config
+	hc      *http.Client
+	secrets connectors.SecretStore
+}
+
+// SetSecretStore 注入部署侧秘密库（cored 装配调用一次；nil=secret: 引用缺口可见）。
+func (c *Connector) SetSecretStore(s connectors.SecretStore) {
+	c.mu.Lock()
+	c.secrets = s
+	c.mu.Unlock()
+}
+
+// token 凭据解析单点：secretRef 声明面引用优先（ResolveSecret 前缀闸），缺席才回退
+// tokenEnv 兼容降级（R-ENG-15 禁 env 直读配置——env 词形保留仅为存量声明兼容，缺口显式）。
+func (c *Connector) token() (string, error) {
+	c.mu.Lock()
+	cfg := c.cfg
+	store := c.secrets
+	c.mu.Unlock()
+	if strings.TrimSpace(cfg.SecretRef) != "" {
+		return connectors.ResolveSecret(cfg.SecretRef, store, nil)
+	}
+	if strings.TrimSpace(cfg.TokenEnv) != "" {
+		return os.Getenv(cfg.TokenEnv), nil
+	}
+	return "", nil
 }
 
 // init 契约层自注册（codeaudit 同款——缺省实例 baseUrl 缺席=Invoke 时显式失败不静默）。
-func init() { connectors.RegisterOpsConnector(New()) }
+// registry=包级缺省实例（var 初始化先于 init 执行）：注册面与 SetSecretStore 注入面同实例，
+// cored 装配调 SetSecretStore 即注入生效实例（两个 New 实例的凭据库不一致口已闭合）。
+var registry = New()
+
+func init() { connectors.RegisterOpsConnector(registry) }
+
+// SetSecretStore 注入部署侧秘密库到缺省注册实例（cored 装配调用；nil=清空）。
+func SetSecretStore(s connectors.SecretStore) { registry.SetSecretStore(s) }
 
 // normalize 缺省填平（New/ApplyConfig 共用单点——声明缺席不产生零值字段）。
 func normalize(cfg *Config) {
@@ -107,13 +139,15 @@ func (c *Connector) Invoke(ctx context.Context, op string, params []byte) ([]byt
 	}
 	c.mu.Lock()
 	baseURL := c.cfg.BaseURL
-	tokenEnv := c.cfg.TokenEnv
 	hc := c.hc
 	c.mu.Unlock()
 	if strings.TrimSpace(baseURL) == "" {
 		return nil, fmt.Errorf("connectops-jev: 判定端点未声明（ConnectorOps spec.config.baseUrl 缺席——诚实缺口不猜测）")
 	}
-	token := os.Getenv(tokenEnv)
+	token, terr := c.token()
+	if terr != nil {
+		return nil, fmt.Errorf("connectops-jev: 凭据解析失败：%w", terr)
+	}
 	url := strings.TrimRight(baseURL, "/") + "/judge"
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(params))
 	if err != nil {

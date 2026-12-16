@@ -106,3 +106,36 @@ func TestSelfBugJudgeUsesOnlyFioEvidence(t *testing.T) {
 		}
 	}
 }
+
+func TestSelfBugJudgeAndReportFromChat(t *testing.T) {
+	raw, _ := json.Marshal(map[string]any{"trigger": map[string]string{
+		"type": "BugReport", "note": "提交bug：工作流详情页按钮无响应\n附复现步骤", "source": "agent", "involved": "Session/cored/s1",
+	}})
+	judged, err := judgeSelfBug(context.Background(), "judge", raw)
+	if err != nil {
+		t.Fatalf("judge failed: %v", err)
+	}
+	var verdict struct {
+		Decision string
+		Result   struct{ Class, Summary string }
+	}
+	if err := json.Unmarshal(judged, &verdict); err != nil || verdict.Decision != "report" || verdict.Result.Class != "chat-bug-report" {
+		t.Fatalf("unexpected verdict: %s (%v)", judged, err)
+	}
+	original, found := connectors.LookupOpsConnector("connectops-gh")
+	if !found {
+		t.Fatal("default GitHub connector was not registered")
+	}
+	defer connectors.RegisterOpsConnector(original)
+	fake := &selfBugTestConnector{}
+	connectors.RegisterOpsConnector(fake)
+	report := reportSelfBug()
+	issueIn, _ := json.Marshal(map[string]any{"owner": "example", "repo": "fio", "result": verdict.Result})
+	out, err := report(context.Background(), "issue", issueIn)
+	if err != nil || !strings.Contains(string(out), `"issue":42`) || fake.created != 1 {
+		t.Fatalf("chat bug issue creation failed: %s (%v) created=%d", out, err, fake.created)
+	}
+	if !strings.Contains(fake.payload["title"].(string), "[Fio bug]") || !strings.Contains(fake.payload["body"].(string), "复现步骤") {
+		t.Fatalf("unexpected issue payload: %+v", fake.payload)
+	}
+}

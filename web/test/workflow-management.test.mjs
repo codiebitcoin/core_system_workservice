@@ -45,7 +45,10 @@ test('management loads the design introduction and links declarations to the sha
     assert.ok(scheme.hasAttribute('data-wfm-scheme'));
     assert.match(scheme.querySelector('a').getAttribute('href'), /obj\/Workflow\/systems%2Ftest\/test-monitor\/edit/);
     assert.equal(scheme.querySelector('[data-wfm-action="toggle"]').textContent, '启用');
-    assert.equal(scheme.querySelector('details.md-raw').open, false);
+    assert.ok(scheme.querySelector('.md-layered textarea[readonly]'));
+    assert.ok(scheme.querySelector('details.md-layers'));
+    assert.equal(scheme.querySelector('details.md-layers').open, false);
+    assert.ok(scheme.querySelector('.md-layer-row'));
   } finally {
     await window.happyDOM.close();
   }

@@ -311,6 +311,61 @@ export function yamlToCards(src, opts) {
   return '<div class="md-cards">' + Object.keys(src2).map((k) => cardHtml(k, src2[k], 0)).join('') + '</div>';
 }
 
+/** 单节点分层渲染（递归，最大深度 5 防环）：标量=紧凑单行；对象/数组=折叠 <details>，summary 带项数/键值预览。 */
+function layerNodeHtml(key, v, depth) {
+  if (v == null || typeof v !== 'object') {
+    return '<div class="md-layer-row"><span class="md-layer-k">' + esc(key) +
+      '</span><span class="md-layer-v mono">' + esc(trunc(v == null ? 'null' : String(v), 120)) + '</span></div>';
+  }
+  if (Array.isArray(v)) {
+    const preview = v.length === 0 ? '[]'
+      : v.every((x) => x == null || typeof x !== 'object') ? trunc(v.map(String).join(', '), 80)
+      : v.map((x) => (x && typeof x === 'object' ? (x.name || x.id || x.type || x.from || '') : '')).filter(Boolean).slice(0, 4).join(', ');
+    const body = v.length === 0
+      ? '<div class="small faint">[]</div>'
+      : depth >= 4 || v.every((x) => x == null || typeof x !== 'object')
+        ? '<pre class="mono md-layer-pre"><code>' + esc(yaml.dump(v, { lineWidth: 200, noRefs: true })) + '</code></pre>'
+        : '<div class="md-layer-children">' + v.map((item, i) => {
+            const label = (item && typeof item === 'object' && (item.name || item.title || item.id || item.from))
+              ? '[' + i + '] ' + String(item.name || item.title || item.id || item.from)
+              : '[' + i + ']';
+            return layerNodeHtml(label, item, depth + 1);
+          }).join('') + '</div>';
+    return '<details class="md-layer" data-depth="' + depth + '"><summary><span class="md-layer-k">' + esc(key) +
+      '</span> <span class="small faint">[' + v.length + ']' + (preview ? ' · ' + esc(trunc(preview, 72)) : '') +
+      '</span></summary>' + body + '</details>';
+  }
+  const subKeys = Object.keys(v);
+  const preview = subKeys.slice(0, 5).join(', ') + (subKeys.length > 5 ? ' …' : '');
+  const body = subKeys.length === 0
+    ? '<div class="small faint">{}</div>'
+    : depth >= 4
+      ? '<pre class="mono md-layer-pre"><code>' + esc(yaml.dump(v, { lineWidth: 200, noRefs: true })) + '</code></pre>'
+      : '<div class="md-layer-children">' + subKeys.map((sk) => layerNodeHtml(sk, v[sk], depth + 1)).join('') + '</div>';
+  return '<details class="md-layer" data-depth="' + depth + '"><summary><span class="md-layer-k">' + esc(key) +
+    '</span> <span class="small faint">{' + subKeys.length + '}' + (preview ? ' · ' + esc(trunc(preview, 72)) : '') +
+    '</span></summary>' + body + '</details>';
+}
+
+/** YAML → 分层展开视图（文字版全文默认置顶 + 一层层可展开压缩树）。
+ * 信息密度优先：先给人读全文，再按需逐层 expand 钻取字段；替代低信息密度扁平卡片墙。 */
+export function yamlLayeredHtml(src, opts) {
+  const text = String(src == null ? '' : src);
+  const tree = loadYaml(text);
+  if (!tree || !Object.keys(tree).length) return '';
+  const drop = opts && Array.isArray(opts.dropKeys) ? new Set(opts.dropKeys) : null;
+  const topKeys = Object.keys(tree).filter((k) => !drop || !drop.has(k));
+  const root = topKeys.length === 1 && tree[topKeys[0]] && typeof tree[topKeys[0]] === 'object' && !Array.isArray(tree[topKeys[0]])
+    ? tree[topKeys[0]]
+    : Object.fromEntries(topKeys.map((k) => [k, tree[k]]));
+  const rootKeys = Object.keys(root);
+  const layers = rootKeys.map((k) => layerNodeHtml(k, root[k], 0)).join('');
+  return '<div class="md-layered">' + yamlTextView(text, tr('Scheme 文字版')) +
+    (layers ? '<details class="md-layers"><summary>' + esc(tr('分层结构展开')) +
+      ' <span class="small faint">(' + rootKeys.length + ' ' + esc(tr('项')) + ')</span></summary>' +
+      '<div class="md-layer-tree">' + layers + '</div></details>' : '') + '</div>';
+}
+
 /** 折叠次级（裸原文恒折叠——首屏禁裸转储；内容 esc）。 */
 export function rawDisclosure(title, content) {
   return '<details class="md-raw"><summary>' + esc(title || tr('原文')) + '</summary>' +

@@ -138,6 +138,29 @@
 .cc-app .md-raw summary { cursor: pointer; color: var(--text-2); font-size: var(--fs-small); }
 .cc-app .md-raw summary:hover { color: var(--text); }
 .cc-app .md-cards { display: grid; gap: 8px; }
+/* workflow/scheme 分层视图：全文置顶 + 一层层压缩展开（低信息密度修正）。 */
+.cc-app .md-layered { display: grid; gap: 10px; }
+.cc-app .md-layers > summary {
+  cursor: pointer; padding: 6px 0; font-weight: 620; font-size: var(--fs-small);
+  border-block-start: 1px solid var(--border);
+}
+.cc-app .md-layer-tree { display: grid; gap: 2px; padding-top: 4px; }
+.cc-app .md-layer { border-left: 2px solid var(--border); padding-left: 10px; margin: 2px 0; }
+.cc-app .md-layer > summary {
+  cursor: pointer; padding: 4px 0; font-size: var(--fs-small); line-height: 1.4;
+}
+.cc-app .md-layer-children { display: grid; gap: 2px; padding: 2px 0 4px 8px; }
+.cc-app .md-layer-row {
+  display: flex; gap: 10px; align-items: baseline; padding: 3px 0;
+  font-size: var(--fs-small); line-height: 1.4; border-bottom: 1px dashed var(--border);
+}
+.cc-app .md-layer-k { font-weight: 600; color: var(--text); white-space: nowrap; }
+.cc-app .md-layer-v { color: var(--text-2); overflow-wrap: anywhere; }
+.cc-app .md-layer-pre {
+  margin: 6px 0; padding: 8px 10px; background: var(--panel-2);
+  border-radius: var(--rad-sm); overflow: auto; max-block-size: 32vh;
+  font-size: var(--fs-small); line-height: 1.45; white-space: pre;
+}
 .cc-app .md-card {
   background: var(--panel-2); border: 1px solid var(--border);
   border-radius: var(--ds-rad-panel); padding: 12px 16px;

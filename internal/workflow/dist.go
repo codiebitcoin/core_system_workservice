@@ -10,10 +10,15 @@ const (
 )
 
 // distTiers 发行面分级表（#405 单点——新增模板/专用 workflow 只改本表）。
+// 2026-12-17 用户裁定：内置=核心三件（simple-shot 反馈/单次任务、builtin-devops-core 文档状态
+// 监视触发开发、core-system-developer-loop 研发主干）+ 三件默认关模板（cored-bug-report 提交
+// GitHub issue、cored-self-update 定期判断自动升级、doc-insync-loop #476 文档消化环）。
 var distTiers = map[string]string{
 	"simple-shot":                DistBuiltinDefault,
 	"builtin-devops-core":        DistBuiltinDefault,
 	"core-system-developer-loop": DistBuiltinDefault,
+	"doc-insync-loop":            DistBuiltinOptional,
+	"cored-self-update":          DistBuiltinOptional,
 	"cored-bug-report":           DistBuiltinOptional,
 }
 

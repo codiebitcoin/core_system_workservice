@@ -2,7 +2,11 @@ import { headingsOf, injectHeadingAnchors, tocHtml } from './docs-pane.js';
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
 import { involvedRoute } from '../render/chips.js';
-import { dumpYaml, loadYaml, rawDisclosure, renderMarkdown, splitFrontmatter, yamlToCards } from '../render/md.js';
+import { dumpYaml, loadYaml, rawDisclosure, renderMarkdown, splitFrontmatter, yamlLayeredHtml, yamlToCards } from '../render/md.js';
+
+const layeredKinds = new Set([
+  'Workflow', 'Scheme', 'ChatScheme', 'WorkScheme', 'MemoryScheme', 'RuleScheme', 'ChatMode', 'ConnectorOps', 'NodeExecuteOps',
+]);
 
 const proseKeys = new Map([
   ['summary', '摘要'], ['description', '说明'], ['body', '内容'], ['acceptance', '验收条件'], ['impact', '影响'],
@@ -55,6 +59,11 @@ export function objectDocumentHtml(document, resolveRef) {
   const { tree, markdown, raw, presentation } = document;
   let html;
   if (tree) {
+    if (layeredKinds.has(String(tree.kind || ''))) {
+      const layered = yamlLayeredHtml(raw, { dropKeys: ['apiVersion', 'kind', 'metadata', 'status'] });
+      return (layered ? '<div class="run-config-document object-document-content">' + layered + '</div>' : '') +
+        rawDisclosure(tr('查看原文'), raw);
+    }
     const { apiVersion, kind, metadata, spec, ...values } = tree;
     const prose = [];
     const remaining = spec && typeof spec === 'object' && !Array.isArray(spec) ? { ...spec } : null;

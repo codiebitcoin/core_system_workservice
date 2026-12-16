@@ -7,7 +7,7 @@ import { createDialog, showDialog } from '../library/dialog.js';
 
 const modeLabels = new Map([
   ['talk', '问答'], ['direct', '直接交互'], ['task', '任务委派'],
-  ['doc-edit', '文档编辑'], ['guide', '首启引导'],
+  ['doc-edit', '文档编辑'], ['install', '安装引导'], ['guide', '首启引导'],
 ]);
 
 export function chatModeDesignButtonHtml() {
