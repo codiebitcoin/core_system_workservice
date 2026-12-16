@@ -4,6 +4,7 @@ import { t as tr } from '../core/i18n.js';
 import { objRoute } from '../render/chips.js';
 import { confirmModal } from './modal.js';
 import { diffLines, renderDiff } from '../render/diff.js';
+import { schemeButton, showSettingsScheme } from './settings-scheme-view.js';
 
 const t = (key) => esc(tr(key));
 export function policyLink(ref, label = ref) {
@@ -67,19 +68,44 @@ export async function mountMemorySettings(host, ctx, writable, saved = false) {
     if (!host.isConnected || ctx.signal?.aborted) return;
     const doc = read.ok ? yaml.load(read.data.content) : { apiVersion:'core/v1',kind:'MemoryScheme',metadata:{scope:'global',name:'default'},spec:config.data.defaults.MemoryScheme };
     const m = doc.spec;
-    const fields = [['historyTurns','历史轮数',0,50],['maxChars','记忆预算（字）',1,50000],['maxLessons','经验上限',0,20],['ttlMinutes','有效期（分钟）',1,525600]];
+    const fields = [
+      ['historyTurns', '历史对话轮数', 0, 50, '最多带入多少轮近期对话。0 表示不带入历史。'],
+      ['maxChars', '记忆字数上限', 1, 50000, '每次交给模型的全部记忆最多包含多少字符。'],
+      ['maxLessons', '跨任务经验条数', 0, 20, '每次最多读取多少条经验。0 表示不读取。'],
+      ['ttlMinutes', '记忆有效期（分钟）', 1, 525600, '读取时跳过超过这个时间的记忆。'],
+    ];
+    const sources = [['history', '近期对话'], ['CtxCache', '已缓存的相关资料'], ['session_writeback', '跨任务经验']];
+    const canSave = writable && read.data?.editable !== false;
+    const ref = 'MemoryScheme/global/default';
     const check = (key,label,selected) => '<label><input type="checkbox" name="' + key + '"' + (selected ? ' checked' : '') + '> ' + t(label) + '</label>';
-    host.innerHTML = '<section class="scheme-overview settings-quick-config"><header><h2>' + t('基础记忆系统') + '</h2><code>MemoryScheme/global/default</code></header>' +
-      '<p class="small faint">' + t(read.ok ? '已保存' : '内置默认') + ' · ' + t('导入此方案的会话与工作节点共用这些设置。') + '</p>' +
-      '<form data-memory-form><fieldset class="memory-fields"' + (writable && read.data?.editable !== false ? '' : ' disabled') + '>' +
-      '<div class="scheme-switches">' + check('enabled','启用记忆',m.enabled) + check('writeback','允许经验写回',m.writeback) + '</div>' +
-      '<strong>' + t('记忆来源') + '</strong><div class="scheme-switches">' + [['history','会话历史'],['CtxCache','热上下文缓存'],['session_writeback','跨任务经验']].map(([key,label]) => check(key,label,m.sources?.includes(key))).join('') + '</div>' +
-      '<div class="memory-grid">' + fields.map(([key,label,min,max]) => '<label>' + t(label) + '<input required class="inp" type="number" name="' + key + '" min="' + min + '" max="' + max + '" value="' + esc(m[key]) + '"></label>').join('') +
-      '</div><button class="btn btn-primary sm" type="submit" disabled>' + t('保存') + '</button></fieldset>' +
-      '<p role="status">' + (saved ? t('Scheme 已保存') : '') + '</p></form>' +
-      '<details><summary>' + t('查看完整 Scheme') + '</summary><pre>' + esc(read.data?.content || yaml.dump(doc)) + '</pre></details></section>';
+    host.innerHTML = '<section class="settings-quick-config memory-settings"><div class="settings-object-heading"><div><h2>' +
+      t('默认记忆') + '</h2><code class="settings-ref small faint">' + esc(ref) + '</code></div>' + schemeButton() + '</div>' +
+      '<p class="settings-help">' + t(read.ok ? '已保存的配置' : '正在使用内置默认值') + '</p>' +
+      '<form data-memory-form><fieldset class="memory-fields"' + (canSave ? '' : ' disabled') + '>' +
+      '<div class="memory-settings-group"><h3>' + t('记忆开关') + '</h3><div class="scheme-switches">' +
+      check('enabled','启用记忆',m.enabled) + check('writeback','允许保存工作经验',m.writeback) + '</div></div>' +
+      '<div class="memory-settings-group"><h3>' + t('读取来源') + '</h3><div class="scheme-switches">' +
+      sources.map(([key,label]) => check(key,label,m.sources?.includes(key))).join('') + '</div></div>' +
+      '<div class="memory-settings-group"><h3>' + t('读取限制') + '</h3><div class="memory-grid">' +
+      fields.map(([key,label,min,max,help]) => '<label>' + t(label) + '<input required class="inp" type="number" name="' +
+        key + '" min="' + min + '" max="' + max + '" value="' + esc(m[key]) + '"><small>' + t(help) + '</small></label>').join('') +
+      '</div></div></fieldset><div class="settings-actions"><span class="small faint" role="status">' + (saved ? t('Scheme 已保存') : '') +
+      '</span>' + (canSave ? '<button class="btn btn-primary sm" type="submit" disabled>' + t('保存') + '</button>' : '') + '</div></form></section>';
+    host.querySelector('[data-settings-scheme]').addEventListener('click', () => void showSettingsScheme({
+      ref, title: '记忆 Scheme', description: tr('引用这个 Scheme 的会话和工作节点共享这些规则。'),
+      fields: [
+        { path: 'spec.enabled', label: '启用记忆', value: m.enabled },
+        { path: 'spec.writeback', label: '允许保存工作经验', value: m.writeback },
+        { path: 'spec.sources', label: '读取来源', value: sources.filter(([key]) => m.sources?.includes(key)).map(([, label]) => tr(label)) },
+        ...fields.map(([key, label, , , help]) => ({ path: 'spec.' + key, label, help, value: m[key] })),
+      ],
+      document: { spec: { enabled: m.enabled, writeback: m.writeback, sources: m.sources,
+        ...Object.fromEntries(fields.map(([key]) => [key, m[key]])) } },
+      route: read.ok ? objRoute('MemoryScheme', 'global', 'default') + '?from=system%2Fmemory' : '',
+    }));
     const form = host.querySelector('form');
     const button = form.querySelector('button');
+    if (!button) return;
     form.oninput = () => { button.disabled=false; };
     form.onsubmit = async (event) => {
       event.preventDefault();

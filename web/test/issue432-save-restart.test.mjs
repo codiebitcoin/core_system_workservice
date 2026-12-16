@@ -52,8 +52,9 @@ test('#432 调度并发面板：三值表单+注释行+保存/保存并重启按
     assert.match(html, new RegExp('data-sys-leaf="' + leaf + '"'), leaf + ' 输入在位');
     assert.match(html, new RegExp('value="' + (leaf === 'maxConcurrent' ? 14 : leaf === 'perService' ? 10 : 10) + '"'));
   }
-  assert.match(html, /所有服务可同时执行的任务数/, '注释行（字段说明）在位');
-  assert.match(html, /同一仓库可同时执行的任务数/, 'perRepo 注释行在位');
+  assert.match(html, /整个系统可同时运行的任务数/, '注释行（字段说明）在位');
+  assert.match(html, /同一代码仓库可同时运行的任务数/, 'perRepo 注释行在位');
+  assert.match(html, /data-settings-scheme/, '可查看对应 Scheme 字段');
   assert.match(html, /data-sys-save/, '保存按钮在位');
   assert.match(html, /保存并重启/, '#432 一体按钮在位');
   assert.match(html, /data-sys-restart/, '');

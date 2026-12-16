@@ -4,12 +4,13 @@ import { listRoute } from '../core/paged-list.js';
 import { objRoute } from '../render/chips.js';
 import { loadYaml } from '../render/md.js';
 import { schemeApplyEdits } from './editor-detail.js';
+import { schemeButton, showSettingsScheme } from './settings-scheme-view.js';
 
-async function modelProviders(api) {
+async function modelProviders(api, signal) {
   const catalog = await api.listObjects('Provider', 'global');
-  if (!catalog?.ok) return [];
+  if (!catalog?.ok) throw new Error('provider catalogue');
   const reads = await Promise.allSettled((catalog.data?.objects || []).map(async ({ name, scope }) => {
-    const response = await api.object('Provider', scope, name);
+    const response = await api.object('Provider', scope, name, { editor: true, signal });
     const spec = response?.ok ? loadYaml(response.data.content)?.spec : null;
     return ['llm', 'openai'].includes(spec?.kind) ? { name, scope, response, spec } : null;
   }));
@@ -25,6 +26,8 @@ export async function mountQuickSettings(host, ctx, section, writable) {
   const models = section === 'models';
   const kind = models ? 'Provider' : 'Agent';
   const path = models ? 'spec.config.defaultModel' : 'spec.defaultProvider';
+  const label = models ? '默认模型' : '默认模型服务';
+  const help = models ? '未在任务或会话中指定模型时，使用这个模型名。' : '这个 Agent 默认从所选模型服务发起模型调用。';
   const current = () => host.isConnected && !ctx.signal?.aborted;
   const status = (message) => {
     host.innerHTML = '<p class="workspace-document small faint" role="status">' + esc(tr(message)) + '</p>';
@@ -32,7 +35,7 @@ export async function mountQuickSettings(host, ctx, section, writable) {
   status('读取中…');
   try {
     const [providers, agents] = await Promise.all([
-      modelProviders(ctx.api),
+      modelProviders(ctx.api, ctx.signal),
       !models && ctx.api.request('v1/objects/Agent?scope=', { signal: ctx.signal }),
     ]);
     if (!current()) return;
@@ -46,7 +49,7 @@ export async function mountQuickSettings(host, ctx, section, writable) {
       return;
     }
     const selector = models
-      ? '<label class="settings-field">' + esc(tr('模型 Provider')) + '<select class="inp" data-quick-object>' +
+      ? '<label class="settings-field">' + esc(tr('模型服务')) + '<select class="inp" data-quick-object>' +
         options(rows.map((row, index) => ({ value: String(index), label: row.name }))) + '</select></label>'
       : '<div class="settings-tabs settings-subtabs" role="tablist" aria-label="' + esc(tr('选择 Agent')) + '">' +
         rows.map((row, index) => '<button type="button" class="btn btn-chip sm" role="tab" id="settings-agent-' + index +
@@ -69,7 +72,7 @@ export async function mountQuickSettings(host, ctx, section, writable) {
       if (!models) config.setAttribute('aria-labelledby', tabs[index].id);
       config.textContent = tr('读取中…');
       try {
-        const read = row.response || await ctx.api.object(kind, row.scope, row.name);
+        const read = row.response || await ctx.api.object(kind, row.scope, row.name, { editor: true, signal: ctx.signal });
         if (!current() || selection !== revision) return;
         if (!read?.ok) throw new Error('read');
         const spec = row.spec || loadYaml(read.data.content)?.spec || {};
@@ -77,24 +80,31 @@ export async function mountQuickSettings(host, ctx, section, writable) {
         const identity = objRoute(kind, row.scope, row.name);
         const candidates = providers.map((provider) => ({ value: 'Provider/' + provider.scope + '/' + provider.name, label: provider.name }));
         if (initial && !candidates.some((candidate) => candidate.value === initial)) candidates.unshift({ value: initial, label: initial });
-        const allowedModels = Array.isArray(spec.config?.models) ? spec.config.models : [];
+        const allowedModels = Array.isArray(spec.config?.models) ? spec.config.models.filter((model) => typeof model === 'string') : [];
         const control = models
           ? '<input class="inp" required data-quick-value list="settings-model-options" value="' + esc(initial) + '">' +
             '<datalist id="settings-model-options">' + options(allowedModels.map((model) => ({ value: model, label: model }))) + '</datalist>'
-          : '<select class="inp" required data-quick-value>' + options([{ value: '', label: tr('选择模型 Provider') }, ...candidates], initial) + '</select>';
+          : '<select class="inp" required data-quick-value>' + options([{ value: '', label: tr('选择模型服务') }, ...candidates], initial) + '</select>';
+        const ref = [kind, row.scope || 'global', row.name].join('/');
+        const canSave = writable && read.data.editable !== false;
         config.innerHTML = '<div class="settings-object-heading"><div><h2>' + esc(row.name) +
-          '</h2><span class="small faint">' + esc(row.scope === 'global' ? tr('全局') : row.scope) + '</span></div>' +
-          '<a class="btn btn-secondary sm" href="#/' +
-          esc(listRoute(identity, { from: 'system/' + section })) + '">' + esc(tr('查看完整 Scheme')) + '</a></div>' +
-          '<form data-quick-form><label class="settings-field">' + esc(tr(models ? '默认模型' : '默认模型 Provider')) + control +
-          '</label>' + (writable ? '<div class="settings-actions"><span class="small faint" data-quick-note role="status"></span>' +
+          '</h2><code class="settings-ref small faint">' + esc(ref) + '</code></div>' + schemeButton() + '</div>' +
+          '<form data-quick-form><label class="settings-field">' + esc(tr(label)) + control +
+          '</label><p class="settings-help">' + esc(tr(help)) + '</p>' +
+          (canSave ? '<div class="settings-actions"><span class="small faint" data-quick-note role="status"></span>' +
             '<button type="submit" class="btn btn-primary sm" data-quick-save disabled>' + esc(tr('保存')) + '</button></div>' : '') + '</form>';
         const field = config.querySelector('[data-quick-value]');
         const save = config.querySelector('[data-quick-save]');
-        field.disabled = !writable;
+        field.disabled = !canSave;
+        let baseline = initial;
+        config.querySelector('[data-settings-scheme]').addEventListener('click', () => void showSettingsScheme({
+          title: models ? '模型服务 Scheme' : 'Agent Scheme', ref, description: tr(help),
+          fields: [{ path, label, value: baseline || undefined }],
+          document: { spec: models ? { config: { defaultModel: baseline } } : { defaultProvider: baseline } },
+          route: listRoute(identity, { from: 'system/' + section }),
+        }));
         if (!save) return;
         let editing = false;
-        let baseline = initial;
         let currentDoc = read.data;
         const update = () => { save.disabled = editing || !field.value.trim() || field.value.trim() === baseline; };
         field.addEventListener('input', update);

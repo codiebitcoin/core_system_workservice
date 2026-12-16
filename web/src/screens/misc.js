@@ -366,7 +366,7 @@ function treeScreen(el, ctx) {
  * 纯函数无 DOM，供 node 单测直测。 */
 export function designDocActionsHtml(sel) {
   if (!sel || !sel.repo || !sel.path) return '';
-  if (sel.readOnly) return '<span class="small faint">' + esc(tr('随 cored 发布 · 只读')) + '</span>';
+  if (sel.readOnly) return '';
   /* #280：功能巡检落稿入口（异常/优化/失效分 scope 核对）。 */
   return '<button type="button" class="btn btn-primary sm" data-dd-chatfix title="' +
     esc(tr('打开三栏修改页：左原文件 / 中对话 / 右元信息与相关性')) + '">' + esc(tr('修改文档')) + '</button> ' +
@@ -410,12 +410,27 @@ async function hydrateDesignDoc(el, ctx, repo, path) {
   }
   const data = res.data && typeof res.data === 'object' ? res.data : {};
   const heading = el.querySelector('[data-dd-heading] h1');
-  if (heading && data.title) heading.textContent = data.title;
+  const detail = el.querySelector('[data-dd-ref]');
+  if (detail && data.readOnly) {
+    detail.insertAdjacentHTML('beforeend', '<span class="chip tiny mute">' + esc(tr(data.source === 'builtin' || repo === 'cored-builtin' ? '内置文档 · 只读' : '只读')) + '</span>');
+  }
   const content = data.content != null ? String(data.content) : (typeof res.data === 'string' ? res.data : '');
   // R-UX-10：正文先行——frontmatter 不再占首屏（原文折叠可查）。
   // 元数据 header（2026-11-28 用户裁决）：metadatainfo 侧车上屏公用组件（HEAD 文档账=sha 诚实）。
   box.removeAttribute('role');
-  box.innerHTML = '<div data-meta-header-slot style="margin-bottom:8px"></div><div data-dd-bodywrap></div>';
+  box.innerHTML = '<div data-dd-bodywrap>' + designPreviewHtml({ ...data, content }, { showPath: false, reader: true }) +
+    '<footer class="design-doc-footer"><details><summary>' + esc(tr('文档信息')) +
+    '</summary><div data-meta-header-slot></div></details>' + rawDisclosure(tr('查看 Markdown 原文'), content) + '</footer></div>';
+  const article = box.querySelector('.design-doc-prose');
+  const leading = article?.firstElementChild?.matches('h1') ? article.firstElementChild : null;
+  const title = data.title || leading?.textContent.trim();
+  if (heading && title) heading.textContent = title;
+  if (leading && leading.textContent.trim() === title) leading.remove();
+  article?.querySelectorAll(':scope > h1').forEach((section) => {
+    const h2 = document.createElement('h2');
+    h2.append(...section.childNodes);
+    section.replaceWith(h2);
+  });
   // 设计文档 tag 相关性（2026-12-03 用户令）：相关度=本屏已加载设计文档里该 tag 的命中占比
   // （与文档库同一口径）；只加载 1 份时着不出差别——不硬造梯度，交给 tagHeatHtml 的因由说明。
   const heatCorpus = [];
@@ -431,12 +446,7 @@ async function hydrateDesignDoc(el, ctx, repo, path) {
     { kind: 'DesignDoc', scope: data.repo || repo, name: path }, content,
     { head: true, headSha: String(data.sha || ''), sidecar: (data.meta && typeof data.meta === 'object') ? data.meta : null,
       provenance: (data.provenance && typeof data.provenance === 'object') ? data.provenance : null, tagHeat });
-  const bodyWrap = box.querySelector('[data-dd-bodywrap]');
-  bodyWrap.innerHTML =
-    designPreviewHtml({ ...data, content }, { showPath: false }) + rawDisclosure(tr('原文'), content) +
-    '<div class="small faint" style="margin-top:6px">' + (data.sha ? 'HEAD ' + esc(String(data.sha).slice(0, 8)) : 'HEAD') +
-    (data.readOnly ? '' : esc(tr(' · 点击「修改文档」打开编辑器。'))) + '</div>';
-  bindDesignPreview(bodyWrap);
+  bindDesignPreview(box);
 }
 
 function designDocErrorHtml(title, result, action) {
@@ -512,10 +522,12 @@ function designDocScreen(el, ctx) {
   const filters = { q, cursor, scope, system, tag };
   const signal = ctx.signal;
   if (repo && path) {
-    el.innerHTML = '<div class="view-inner workspace-page"><div data-dd-heading>' +
-      workspaceHeading(path.split('/').at(-1).replace(/\.md$/i, ''),
-        chipGo(tr('返回设计文档'), listRoute('designdoc', filters), 'mute') + '<span data-dd-actions></span>') +
-      '</div><section class="workspace-surface workspace-document" data-dd-body role="status">' + esc(tr('正在读取正文…')) + '</section></div>';
+    el.innerHTML = '<div class="view-inner workspace-page design-doc-reader"><div class="design-doc-toolbar">' +
+      '<a class="btn btn-ghost sm" href="#/' + esc(listRoute('designdoc', filters)) + '">' + esc(tr('← 设计文档')) +
+      '</a><span data-dd-actions></span></div><div data-dd-heading>' +
+      workspaceHeading(path.split('/').at(-1).replace(/\.md$/i, '')) + '</div>' +
+      '<div class="design-doc-ref small faint" data-dd-ref><code>' + esc(repo + '/' + path) + '</code></div>' +
+      '<section class="workspace-surface workspace-document" data-dd-body role="status">' + esc(tr('正在读取正文…')) + '</section></div>';
     void hydrateDesignDoc(el, ctx, repo, path);
     return;
   }

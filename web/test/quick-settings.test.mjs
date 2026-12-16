@@ -60,7 +60,8 @@ test('Agent tabs switch the selected declaration and preserve keyboard navigatio
     await Promise.resolve();
     assert.equal(tabs[1].getAttribute('aria-selected'), 'true');
     assert.equal(host.querySelector('[data-quick-value]').value, 'Provider/global/beta');
-    assert.match(host.querySelector('[role=tabpanel] a').getAttribute('href'), /Agent\/other\/beta/);
+    assert.match(host.querySelector('[role=tabpanel] .settings-ref').textContent, /Agent\/other\/beta/);
+    assert.ok(host.querySelector('[role=tabpanel] button[data-settings-scheme]'));
   } finally {
     await window.happyDOM.close();
   }
