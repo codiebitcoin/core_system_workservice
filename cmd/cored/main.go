@@ -697,6 +697,9 @@ func run() error {
 	if repo != nil {
 		docsSpecs := workflow.DocsSpecs{Lookup: workflowDocLookup(repo)}
 		runOpts.Specs = docsSpecs
+		runOpts.PoolAgent = newPoolAgentBridge(repo, func(f string, a ...any) { // R17 节点池选（concepts/pool.md——unit=agent 节点 {pool, selector}）
+			fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
+		})
 		runOpts.Brakes.Resolver = docsSpecs         // spec.brakes 声明收紧（未命中=强制默认兜底）
 		runOpts.CircuitBreaker.Resolver = docsSpecs // spec.circuitBreaker 声明（T-ENG-01 §9f——未命中=强制默认）
 		runOpts.OnCircuitBroken = circuitBrokenHook(bus, sch, func(f string, a ...any) {
@@ -724,6 +727,9 @@ func run() error {
 	if svcBridge != nil {
 		svcBridge.runs = runs // 完成信号续行面注入（构造序：runOpts 需桥、桥需 runs——后注入解环）
 	}
+	// R17 chat 直触发桥晚绑定（chatSvc 装配段挂接同一变量；声明须早于 runOpts 构建段——
+	// runOpts.PoolAgent 与本桥同段装配）。
+	chatWfBridge := &chatWorkflowBridge{runs: runs, repo: repo}
 	if planBridge != nil {
 		planBridge.runs = runs // plan 完成信号续行面注入（同上解环）
 	}
@@ -1663,6 +1669,9 @@ func run() error {
 			fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
 		}))
 	}
+	// R17 chat 直触发 workflow：点名命令「跑个workflow <名>」→ manual 同源 StartRunOutcome
+	// （桥变量在 runs 构建前声明；此处挂接，runs 构建后回填 .runs——构造序解环）。
+	chatSvc.AttachChatWorkflowRunner(chatWfBridge)
 	// gracefulRestartExit issue #432 重启退出闭包（http server 装配后回填——见下方赋值点）。
 	var gracefulRestartExit func(reason string) error
 	apiserverOpts := func() []apiserver.Option {

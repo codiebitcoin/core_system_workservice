@@ -110,6 +110,8 @@ type NodeView struct {
 	Executor      string         `json:"executor,omitempty"`      // dsh（缺省，重型通路）| inner（2026-11-28 用户裁定——引擎内置轻量 LLM 通路 ops_core_inner_agent，不拉 session 零拉起开销）；#418 起推荐 ref 词形（ExecutorRef——executor: {ref: "provider-ops/global/<组件>"}，供给端可替换）
 	ExecutorRef   string         `json:"executorRef,omitempty"`   // #418 executor ref 词形投影（executor: {ref: "provider-ops/<scope>/<组件>"}——指到供给端组件对象；查无对象 fail-closed；与 Executor 互斥，ref 词形优先）
 	Provider      string         `json:"provider,omitempty"`      // issue #324：unit=agent 的 provider 词形（openai-cli=本机 CLI 子进程通路 agentcli.go；空=DSH 既有通路——scheme.yaml workflow phases/ConnectorOps flow 既有字段，本投影为 agent-cli 拉起面消费新增）
+	Pool          string         `json:"pool,omitempty"`          // R17 池选：unit=agent 节点挂 Pool（pool/<name>）——与直挂 agent 正交；解析结果落 run.Agent（装配层注入 PoolAgentResolver，缺席=诚实空）
+	Selector      string         `json:"selector,omitempty"`      // R17 池选：选择规则（selector/<name>，缺省 selector/default）——filter→strategy→fallback 纯规则
 	Model         string         `json:"model,omitempty"`         // issue #324：provider=openai-cli 的模型词形（随载荷注入 CLI 会话——scheme flow 节点既有字段）
 	ModelTier     string         `json:"modelTier,omitempty"`     // issue #324：provider=openai-cli 的模型档（low|standard|high——scheme flow 节点既有字段）
 	RefDocs       []string       `json:"refDocs,omitempty"`       // issue #324：文档引用注入（system 附件/文件挂载——语义与 DSH agent 同）
@@ -332,6 +334,8 @@ func parsePhaseNode(n yaml.Node) (NodeView, bool) {
 			Params         map[string]any `yaml:"params"`
 			Executor       ExecutorDecl   `yaml:"executor"`
 			Provider       string         `yaml:"provider"`  // issue #324：unit=agent 的 provider 词形（openai-cli——scheme flow 节点既有字段，本解析为引擎消费新增投影）
+			Pool           string         `yaml:"pool"`      // R17：节点挂 Pool（如 pool/agent-pool）——装配层 pool 解析器消费
+			Selector       string         `yaml:"selector"`  // R17：选择规则（如 selector/default；缺省 default）
 			Model          string         `yaml:"model"`     // issue #324：模型词形
 			ModelTier      string         `yaml:"modelTier"` // issue #324：模型档（low|standard|high）
 			RefDocs        []string       `yaml:"refDocs"`
@@ -381,6 +385,7 @@ func parsePhaseNode(n yaml.Node) (NodeView, bool) {
 		return NodeView{Name: m.Name, Phase: p, Unit: m.Unit, Service: m.Service, Op: m.Op, Connector: m.Connector,
 			Dispatch: m.Dispatch, NodeExecute: m.NodeExecute,
 			Params: m.Params, Role: m.Role, Executor: m.Executor.Word(), ExecutorRef: m.Executor.Ref, Provider: strings.TrimSpace(m.Provider),
+			Pool: strings.TrimSpace(m.Pool), Selector: strings.TrimSpace(m.Selector),
 			Model: strings.TrimSpace(m.Model), ModelTier: strings.TrimSpace(m.ModelTier),
 			RefDocs: m.RefDocs, RefRules: m.RefRules, RefTags: m.RefTags, TagRules: m.TagRules, Tools: m.Tools,
 			ContextFields: m.ContextPassing.Fields,
