@@ -66,6 +66,7 @@ export function wireWorkflowBindings(host,ctx,doc,raw,version,reload) {
     if(!panel.isConnected)return;
     for(const [name,refs] of Object.entries(options))panel.insertAdjacentHTML('beforeend','<datalist id="scheme-options-'+name+'">'+Array.from(new Set(refs),ref=>'<option value="'+esc(ref)+'"></option>').join('')+'</datalist>');
   });
+  form.oninput=()=>{form.querySelector('[role=status]').textContent='';};
   form.onsubmit=async ev=>{
     ev.preventDefault();
     const button=form.querySelector('button');

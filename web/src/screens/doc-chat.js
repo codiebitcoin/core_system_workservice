@@ -323,7 +323,7 @@ export function openDocChat(opts) {
       try {
         r = await api.request('v1/design-docs/draft', { method: 'POST', body: {
           repo: body.repo, path: body.path, content: body.content,
-          fieldManager: 'console:doc-chat', reasonRef: 'doc-chat:' + body.repo + '/' + body.path,
+          fieldManager: 'console:doc-chat', sessionId, reasonRef: 'doc-chat:' + body.repo + '/' + body.path,
           summary: body.summary,
         } });
       } catch { r = { ok: false, status: 0 }; }

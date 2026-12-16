@@ -386,7 +386,8 @@
 .cc-app .binding-panel label input.inp { display:block; margin-top:6px; width:100%; }
 .cc-app .binding-fields { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr)); }
 @media(max-width:600px) {
- .cc-app .scheme-toolbar select { width:100%; min-width:0; }
+ .cc-app .agent-design .scheme-toolbar > :is(select,label) { flex: 1 0 100%; min-width: 0; width: 100%; }
+ .cc-app .agent-design .scheme-toolbar label select { display:block; margin-top:6px; width:100%; }
  .cc-app .policy-refs b { flex:0 0 100%; }
  .cc-app .policy-refs { gap:5px 10px; }
  .cc-app .builtin-policy { overflow-wrap:anywhere; max-height:38vh; overflow:auto; }

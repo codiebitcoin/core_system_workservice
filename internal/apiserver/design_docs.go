@@ -516,7 +516,10 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 			return
 		}
 		// 先答后改 + 中文小结 + 回答 ref 冲突判定闸（session.md §4/§4.1；仅会话产稿生效，console 直存零翻转）。
-		if code, msg := sessionDraftGate(req.SessionID, req.Summary, req.PlanConfirmed, req.FromAnswer, req.RefCheck); code != 0 {
+		// Scheme-backed chats review design changes at final Apply. Keep the
+		// legacy PLAN gate for clients that do not use session schemes.
+		reviewAtApply := len(chats) > 0 && chats[0] != nil && chats[0].Schemes && (req.FieldManager == "console:doc-chat" || req.FieldManager == "console:chat")
+		if code, msg := sessionDraftGate(req.SessionID, req.Summary, reviewAtApply || req.PlanConfirmed, req.FromAnswer, req.RefCheck); code != 0 {
 			body := map[string]any{"error": msg, "sessionId": req.SessionID}
 			if len(req.RefCheck.Conflicts) > 0 {
 				body["refConflicts"] = req.RefCheck.Conflicts // 机读冲突条款（UI/CLI 直接展示给人裁决）

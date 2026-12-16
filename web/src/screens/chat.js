@@ -30,7 +30,7 @@ import {
 import {
   refreshSessions, refreshTranscript, bindRetry, doSend, doStop,
 } from './chat-stream.js';
-import { syncSendState } from './chat-stream.js';
+import { autoGrow, syncSendState } from './chat-stream.js';
 import { probeChatReady } from './chat-stream.js';
 import { mountRawSessionList } from './session-log-list.js';
 import { bindMessageFiles, fileComposerHtml, mountFileComposer } from './chat-files.js';
