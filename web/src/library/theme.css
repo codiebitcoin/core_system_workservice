@@ -1,0 +1,230 @@
+/* Console tokens for the Bootstrap components, shared by all screens and themes. */
+.cc-app {
+  --bs-body-color: var(--text);
+  --bs-body-bg: var(--panel);
+  --bs-secondary-color: var(--text-2);
+  --bs-secondary-bg: var(--panel-3);
+  --bs-tertiary-bg: var(--panel-2);
+  --bs-emphasis-color: var(--text);
+  --bs-border-color: var(--border);
+  --bs-border-width: 1px;
+  --bs-border-radius: var(--rad);
+  --bs-border-radius-sm: var(--rad-sm);
+  --bs-border-radius-lg: var(--ds-rad-card);
+  --bs-link-color: var(--ds-link);
+  --bs-link-hover-color: var(--accent);
+  --bs-box-shadow: var(--shadow);
+}
+
+.cc-app :is(.btn, .fchip, .home-tool, .home-send, .chat-send) {
+  --bs-btn-color: var(--text);
+  --bs-btn-bg: var(--panel);
+  --bs-btn-border-color: var(--border-2);
+  --bs-btn-hover-color: var(--text);
+  --bs-btn-hover-bg: var(--panel-2);
+  --bs-btn-hover-border-color: var(--ds-border-strong);
+  --bs-btn-active-color: var(--bs-btn-hover-color);
+  --bs-btn-active-bg: var(--bs-btn-hover-bg);
+  --bs-btn-active-border-color: var(--bs-btn-hover-border-color);
+  --bs-btn-disabled-color: var(--bs-btn-color);
+  --bs-btn-disabled-bg: var(--bs-btn-bg);
+  --bs-btn-disabled-border-color: var(--bs-btn-border-color);
+  --bs-btn-focus-box-shadow: 0 0 0 2px var(--accent);
+  --bs-btn-padding-x: 16px;
+  --bs-btn-padding-y: 0;
+  --bs-btn-disabled-opacity: .45;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-height: 36px;
+}
+.cc-app a.btn { color: var(--bs-btn-color); }
+.cc-app a.btn:hover { color: var(--bs-btn-hover-color); text-decoration: none; }
+.cc-app :is(.btn-primary, .btn.primary, .btn.acc) {
+  --bs-btn-color: var(--ds-btn-text);
+  --bs-btn-bg: var(--ds-btn-bg);
+  --bs-btn-border-color: var(--ds-btn-bg);
+  --bs-btn-hover-color: var(--ds-btn-text);
+  --bs-btn-hover-bg: var(--ds-btn-hover);
+  --bs-btn-hover-border-color: var(--ds-btn-hover);
+}
+.cc-app .btn-secondary {
+  --bs-btn-bg: var(--ds-btn-sec-bg);
+  --bs-btn-border-color: var(--ds-border-navy);
+  --bs-btn-border-radius: var(--rad-pill);
+  --bs-btn-hover-bg: var(--panel);
+  --bs-btn-hover-border-color: var(--ds-border-navy-hover);
+}
+.cc-app .btn-ghost {
+  --bs-btn-bg: transparent;
+  --bs-btn-border-color: transparent;
+  --bs-btn-hover-bg: var(--ds-btn-ghost-hover);
+  --bs-btn-hover-border-color: transparent;
+}
+.cc-app .btn.btn-danger {
+  --bs-btn-color: var(--danger);
+  --bs-btn-bg: transparent;
+  --bs-btn-border-color: transparent;
+  --bs-btn-hover-color: var(--danger);
+  --bs-btn-hover-bg: var(--danger-dim);
+  --bs-btn-hover-border-color: transparent;
+}
+.cc-app :is(.btn-chip, .btn-ghost.active, .btn-ghost.tag-type-on, .fchip.on) {
+  --bs-btn-color: var(--ds-accent-text);
+  --bs-btn-bg: var(--accent-dim);
+  --bs-btn-border-color: var(--ds-accent-border);
+  --bs-btn-hover-color: var(--ds-accent-text);
+  --bs-btn-hover-bg: var(--ds-accent-hover);
+  --bs-btn-hover-border-color: var(--ds-accent-border);
+}
+.cc-app :is(.btn-chip, .fchip) {
+  --bs-btn-border-radius: var(--rad-pill);
+  --bs-btn-font-size: var(--fs-small);
+  --bs-btn-padding-x: var(--sp-3);
+  min-height: 34px;
+}
+.cc-app .fchip { min-height: 28px; }
+.cc-app .btn:is(.sm, .tiny, .btn-sm) {
+  --bs-btn-padding-x: var(--sp-3);
+  --bs-btn-font-size: var(--fs-small);
+  min-height: 28px;
+}
+.cc-app .btn.block { width: 100%; }
+
+.cc-app :is(.badge, .chip, .tag, .ap-tab-n, .nav-badge) {
+  --bs-badge-color: var(--text-2);
+  --bs-badge-font-size: var(--fs-micro);
+  --bs-badge-font-weight: 500;
+  --bs-badge-padding-x: var(--sp-2);
+  --bs-badge-padding-y: 2px;
+  --bs-badge-border-radius: var(--rad-pill);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  line-height: 18px;
+}
+.cc-app .chip { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.cc-app .chip.small { --bs-badge-font-size: var(--fs-small); --bs-badge-padding-x: var(--sp-3); }
+.cc-app .chip.kind, .cc-app .tag { font-family: var(--mono); }
+.cc-app .tag { --bs-badge-border-radius: var(--rad-sm); }
+.cc-app :is(.chip, .tag).click { cursor: pointer; }
+.cc-app :is(.chip, .tag).click:hover { border-color: var(--accent); color: var(--accent); }
+.cc-app .chip.ok { background: var(--ok-dim); border-color: var(--ok-border); }
+.cc-app .chip.warn { background: var(--warn-dim); border-color: var(--warn-border); }
+.cc-app .chip.danger, .cc-app .nav-badge { background: var(--danger-dim); border-color: var(--danger-border); }
+.cc-app .chip.esc { background: var(--esc-dim); border-color: var(--esc-border); }
+.cc-app .chip.llm { background: var(--llm-dim); border-color: var(--llm-border); }
+.cc-app .chip.acc { background: var(--accent-dim); border-color: var(--ds-accent-border); --bs-badge-color: var(--ds-accent-text); }
+
+.cc-app :is(.card, .setup-card) {
+  --bs-card-spacer-x: var(--sp-4);
+  --bs-card-spacer-y: var(--sp-4);
+  --bs-card-cap-padding-x: var(--sp-4);
+  --bs-card-cap-padding-y: var(--sp-3);
+  --bs-card-cap-bg: transparent;
+  box-shadow: var(--shadow);
+  margin-bottom: var(--sp-4);
+}
+.cc-app .card-h { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.cc-app .setup-card { padding: 24px; }
+
+.cc-app :is(.tbl, .table, .md-tbl) {
+  --bs-table-bg: transparent;
+  --bs-table-hover-bg: var(--panel-2);
+  --bs-table-hover-color: var(--text);
+  width: 100%;
+  border-collapse: collapse;
+  vertical-align: middle;
+  font-size: var(--fs-small);
+}
+.cc-app :is(.tbl, .table, .md-tbl) > :not(caption) > * > * { padding: var(--sp-2) var(--sp-3); }
+.cc-app :is(.tbl, .table, .md-tbl) th {
+  text-align: start;
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  color: var(--text-2);
+  background: var(--panel-3);
+}
+.cc-app :is(.tbl, .table) td { height: 40px; overflow-wrap: anywhere; }
+
+.cc-app .inp { flex: 1; min-width: min(100%, 180px); max-width: 420px; }
+.cc-app textarea.inp { max-width: none; }
+.cc-app .setup-field :is(input, select), .cc-app .mono:is(.form-control, .inp) { font-family: var(--mono); }
+.cc-app .form-field + .form-field { margin-top: var(--sp-4); }
+.cc-app .form-field [role="status"]:not(:empty) { margin-top: var(--sp-2); color: var(--danger); }
+
+.cc-app .ap-tabs {
+  --bs-nav-tabs-border-width: 1px;
+  --bs-nav-tabs-link-active-bg: var(--panel);
+  --bs-nav-tabs-link-active-border-color: var(--border) var(--border) var(--panel);
+  gap: var(--sp-1);
+  margin: var(--sp-1) 0 var(--sp-3);
+}
+.cc-app :is(.ap-tab, .nav-item) {
+  --bs-nav-link-color: var(--text-2);
+  --bs-nav-link-hover-color: var(--text);
+}
+.cc-app .ap-tab { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.cc-app .ap-tab.active { font-weight: 600; }
+.cc-app a.nav-item {
+  --bs-nav-link-padding-x: var(--sp-3);
+  --bs-nav-link-padding-y: var(--sp-2);
+  --bs-nav-link-font-size: var(--fs-small);
+  display: flex;
+}
+.cc-app a.nav-item:hover { text-decoration: none; }
+.cc-app .table-responsive { max-width: 100%; }
+.cc-app .empty {
+  --bs-card-spacer-x: 24px;
+  --bs-card-spacer-y: 40px;
+  --bs-card-color: var(--text-2);
+  text-align: center;
+}
+.cc-app .skel { border-radius: var(--rad-sm); height: 16px; flex: 1; color: var(--text-3); }
+.cc-app .setup-err, .cc-app .setup-ok { margin-top: var(--sp-3); white-space: pre-wrap; overflow-wrap: anywhere; }
+.cc-app .setup-err { --bs-alert-bg: var(--danger-dim); --bs-alert-border-color: var(--danger-border); --bs-alert-color: var(--danger); }
+.cc-app .setup-ok { --bs-alert-bg: var(--ok-dim); --bs-alert-border-color: var(--ok-border); --bs-alert-color: var(--text); }
+
+.cc-app .modal[data-cc-dialog] {
+  --bs-modal-width: 420px;
+  --bs-modal-margin: var(--sp-4);
+  --bs-modal-padding: var(--sp-4);
+  --bs-modal-border-radius: var(--ds-rad-card);
+  --bs-modal-box-shadow: var(--shadow);
+  background-color: var(--ds-overlay);
+}
+.cc-app .modal[data-cc-dialog="wide"] { --bs-modal-width: 760px; }
+.cc-app .modal[data-cc-dialog] .modal-dialog { max-width: min(var(--bs-modal-width), calc(100% - 2 * var(--bs-modal-margin))); }
+.cc-app .modal[data-cc-dialog] .modal-content { box-shadow: var(--bs-modal-box-shadow); }
+.cc-app .modal[data-cc-dialog] .modal-title { min-width: 0; font-size: var(--fs-h2); font-weight: 600; overflow-wrap: anywhere; }
+.cc-app .modal[data-cc-dialog] .modal-header { justify-content: space-between; gap: var(--sp-2); }
+.cc-app .modal[data-cc-dialog] .modal-body { overflow-wrap: anywhere; }
+.cc-app .modal[data-cc-dialog] .confirm-body { line-height: 1.6; white-space: pre-line; }
+.cc-app .cc-toasts {
+  position: fixed;
+  top: var(--sp-4);
+  right: var(--sp-4);
+  z-index: 1090;
+  display: grid;
+  gap: var(--sp-2);
+}
+.cc-app .toast {
+  --bs-toast-max-width: min(380px, calc(100vw - 2 * var(--sp-4)));
+  --bs-toast-bg: var(--panel);
+  --bs-toast-color: var(--text);
+  --bs-toast-font-size: var(--fs-small);
+  --bs-toast-border-radius: var(--rad);
+  border-inline-start: 3px solid var(--danger);
+  overflow-wrap: anywhere;
+}
+.cc-app .toast.is-accent { border-inline-start-color: var(--accent); }
+
+.cc-app :is(.btn, .fchip, .inp, .form-control, .form-select, .form-check-input, .setup-field input, .setup-field select):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cc-app .placeholder-glow .placeholder, .cc-app .skel-row .skel { animation: none; }
+}
+.cc-app .chat-modal-acts { display: flex; gap: var(--sp-1); flex: none; }
+.cc-app :is(button, input, select, textarea)[hidden] { display: none; }

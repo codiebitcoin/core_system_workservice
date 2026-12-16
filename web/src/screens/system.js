@@ -15,10 +15,15 @@
 
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
-import { chip, chipGo, screenHead } from '../render/chips.js';
+import { workspaceHeading } from './workspace-heading.js';
+import { SETTINGS_SECTIONS, settingsSectionOf } from '../core/settings-sections.js';
+import { mountCoreScheme } from './core-scheme-settings.js';
 import { confirmModal, toast } from './modal.js';
 import { explicitSubjectJson, defaultSubjectJson } from '../core/api.js';
 import { bindSpaceCleanup, spaceCleanupHtml } from './space-cleanup.js';
+import { mountMemorySettings } from './session-policy.js';
+import { mountQuickSettings } from './quick-settings.js';
+import { CORE_SCHEME_REF, schemeButton, schemePreviewButton, settingsNotes, showSettingsScheme } from './settings-scheme-view.js';
 
 export const SYSTEM_ROUTE = 'system';
 
@@ -50,6 +55,11 @@ export function currentIsAdmin() {
 /* ---------- 调度并发面板（三值表单+注释行） ---------- */
 
 export const CONCURRENCY_LEAVES = ['maxConcurrent', 'perService', 'perRepo'];
+const concurrencyFields = {
+  maxConcurrent: ['全局上限', '整个系统可同时运行的任务数。'],
+  perService: ['每个服务', '同一服务可同时运行的任务数。设为 1 时，该服务内的任务逐个运行。'],
+  perRepo: ['每个仓库', '同一代码仓库可同时运行的任务数。设为 1 时，该仓库内的任务逐个运行。'],
+};
 
 /** 面板 HTML（纯函数，node 直测）。data=GET /v1/scheme/tunable 载荷；opts.error=读取失败词形；
  *  opts.admin=false=非 admin 词形（面板整体不可见——admin-only 纪律）。 */
@@ -57,54 +67,51 @@ export function concurrencyPanelHtml(data, opts = {}) {
   if (opts.admin === false) {
     return '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('调度并发')) + '</span></div>' +
       '<div class="card-b small faint" data-sys-nonadmin>' +
-      esc(tr('需 admin 角色（当前主体无 global/admin）——面板不可见，服务端同闸兜底。')) +
+      esc(tr('调度并发需要全局管理员权限。')) +
       '</div></div>';
   }
-  const head = '<div class="card-h"><span class="h-title">' + esc(tr('调度并发')) + '</span>' +
-    '<span class="small faint">' + esc(tr('spec.runtime.taskScheduler 三值——保存后调度器每拍热读生效')) + '</span></div>';
+  const head = '<header class="sys-panel-heading settings-object-heading"><div><h2>' + esc(tr('调度并发')) + '</h2>' +
+    '<p>' + esc(tr('保存后在下一轮调度生效，无需重启。')) + '</p></div>' + (data ? schemeButton() : '') + '</header>';
   if (opts.error) {
     return '<div class="card">' + head + '<div class="card-b"><div class="note error" data-sys-error>' +
       esc(tr('scheme 可调字段读取失败：') + opts.error) + '</div></div></div>';
   }
   if (!data) {
-    return '<div class="card">' + head + '<div class="card-b small faint" data-sys-loading>' + esc(tr('现读中…')) + '</div></div>';
+    return '<div class="card">' + head + '<div class="card-b small faint" data-sys-loading>' + esc(tr('正在读取配置…')) + '</div></div>';
   }
   const writable = data.writable !== false;
   const values = (data.values && data.values.taskScheduler) || {};
-  const descs = {
-    maxConcurrent: tr('全局并发上限——6 个核心开发的并发总闸'),
-    perService: tr('同服务并发上限（键=scopeRef 归一）'),
-    perRepo: tr('同仓并发上限（键=touches.repos；缺省 1=串行）'),
-  };
   const rows = CONCURRENCY_LEAVES.map((leaf) => {
     const v = values[leaf];
-    return '<div class="row gap" data-sys-row="' + esc(leaf) + '" style="align-items:center;margin-bottom:6px">' +
-      '<label style="min-width:130px" for="sys-' + esc(leaf) + '">' + esc(tr('taskScheduler.') + leaf) + '</label>' +
-      '<input class="input" type="number" min="1" step="1" id="sys-' + esc(leaf) + '"' +
+    return '<div class="sys-limit" data-sys-row="' + esc(leaf) + '">' +
+      '<label for="sys-' + esc(leaf) + '">' + esc(tr(concurrencyFields[leaf][0])) + '</label>' +
+      '<div class="sys-limit-input"><input class="inp" type="number" min="1" step="1" id="sys-' + esc(leaf) + '"' +
+      ' aria-describedby="sys-help-' + esc(leaf) + '"' +
       ' data-sys-leaf="' + esc(leaf) + '" value="' + (v == null ? '' : esc(String(v))) + '"' +
-      (writable ? '' : ' disabled') + ' />' +
-      '<span class="small faint">' + esc(descs[leaf] || '') + '</span>' +
-      '</div>';
+      (writable ? '' : ' disabled') + ' /><span>' + esc(tr('个任务')) + '</span></div>' +
+      '<p id="sys-help-' + esc(leaf) + '">' + esc(tr(concurrencyFields[leaf][1])) + '</p></div>';
   }).join('');
   const readOnlyNote = writable ? '' :
     '<div class="note error" data-sys-readonly>' + esc(data.readOnlyReason || tr('只读部署：写面未开启')) + '</div>';
-  return '<div class="card">' + head +
-    '<div class="card-b">' +
-    '<div class="small faint" data-sys-source style="margin-bottom:6px">' + esc(tr('来源：') + (data.source || tr('（内存态，无落盘来源）'))) + '</div>' +
+  return '<div class="workspace-surface sys-settings-panel">' + head +
+    '<div class="sys-panel-body">' +
     readOnlyNote +
     '<div class="note" data-sys-note hidden></div>' +
-    rows +
-    '<label class="small" style="display:block;margin:8px 0" data-sys-designack-row>' +
-    '<input type="checkbox" data-sys-designack /> ' +
-    esc(tr('design 先行：我已先改/确认设计文档（concepts/scheme.md）——不勾选保存将被 409 design-first 拒绝')) +
-    '</label>' +
-    '<div class="row gap">' +
-    '<button type="button" class="btn btn-secondary" data-sys-save' + (writable ? '' : ' disabled') + '>' + esc(tr('保存')) + '</button>' +
-    '<button type="button" class="btn btn-primary" data-sys-restart' + (writable ? '' : ' disabled') + '>' + esc(tr('保存并重启')) + '</button>' +
-    '<button type="button" class="btn btn-ghost sm" data-sys-reload>' + esc(tr('重新现读')) + '</button>' +
+    '<div class="sys-limits">' + rows + '</div>' +
+    '<label class="sys-designack" data-sys-designack-row><input type="checkbox" data-sys-designack />' +
+    '<span>' + esc(tr('我已确认这些值与设计文档一致')) + ' <code>concepts/scheme.md</code></span></label>' +
+    '<div class="sys-panel-actions"><button type="button" class="btn btn-ghost sm" data-sys-reload>' + esc(tr('刷新配置')) + '</button>' +
+    '<button type="button" class="btn btn-secondary sm" data-sys-restart' + (writable ? '' : ' disabled') + '>' + esc(tr('保存并重启')) + '</button>' +
+    (writable ? schemePreviewButton() : '') +
+    '<button type="button" class="btn btn-primary sm" data-sys-save' + (writable ? '' : ' disabled') + '>' + esc(tr('保存')) + '</button>' +
     '</div>' +
-    '<div class="small faint" data-sys-restart-state style="margin-top:8px"></div>' +
-    '</div></div>';
+    '<div class="small faint" data-sys-restart-state></div>' +
+    '<div class="sys-source" data-sys-source><span>' + esc(tr('配置来源')) + '</span><code>' +
+    esc(data.source || tr('（内存态，无落盘来源）')) + '</code></div>' + settingsNotes([
+      ['叠加规则', '任务须同时满足全部适用的限额。任一限额用完，后续任务继续排队。'],
+      ['示例', '同一仓库上限设为 1 时，该仓库的任务逐个启动，仍受服务和全局上限约束。'],
+      ['生效方式', '保存这三项后，下一轮调度读取新值。'],
+    ]) + '</div></div>';
 }
 
 /** 表单现值收集（DOM → {leaf: Number}；空串=未填不参与 diff）。 */
@@ -115,6 +122,10 @@ export function collectConcurrencyForm(root) {
     if (v !== '') now[inp.getAttribute('data-sys-leaf')] = Number(v);
   });
   return now;
+}
+
+function concurrencyValid(root) {
+  return Array.from(root.querySelectorAll('[data-sys-leaf]')).every((input) => input.reportValidity());
 }
 
 /** diff（纯函数）：只收与 base 不同的三值叶子（save 只 POST 变更字段——#290 同口径）。 */
@@ -173,36 +184,70 @@ export async function pollVersionCommit(versionFn, prevCommit, opts = {}) {
 
 /* ---------- render 装配 ---------- */
 
-const SYS_WIRED = new WeakSet();
-
 export function render(el, ctx) {
   const admin = currentIsAdmin();
-  el.innerHTML = '<div class="view-inner">' +
-    screenHead(tr('系统'), tr('调度并发与 cored 重启——改值生效的一站式通路'),
-      chipGo(tr('对象工作台'), 'obj', 'mute', false)) +
-    '<div data-sys-scheduler style="margin-top:12px">' + concurrencyPanelHtml(null, { admin }) + '</div>' +
-    (admin ? spaceCleanupHtml() : '') +
-    '</div>';
+  const section = settingsSectionOf(ctx.params?.section);
+  const title = tr(SETTINGS_SECTIONS[section].label);
+  const guide = admin ? '<button type="button" class="btn btn-secondary sm" data-settings-guide>' + esc(tr('重新开启引导')) + '</button>' : '';
+  el.innerHTML = '<div class="view-inner workspace-page sys-settings settings-screen">' +
+    workspaceHeading(title, guide, tr(SETTINGS_SECTIONS[section].description)) +
+    (section === 'concurrency' ? '<div class="workspace-stack"><div data-sys-scheduler>' + concurrencyPanelHtml(null, { admin }) + '</div>' +
+      (admin ? spaceCleanupHtml() : '') + '</div>' : '<section class="workspace-surface settings-quick" data-settings-quick></section>') + '</div>';
+  el.querySelector('[data-settings-guide]')?.addEventListener('click', (event) => void openGuide(event.currentTarget, ctx));
+  if (section === 'memory') {
+    void mountMemorySettings(el.querySelector('[data-settings-quick]'), ctx, admin);
+    return;
+  }
+  if (section === 'scheme') {
+    void mountCoreScheme(el.querySelector('[data-settings-quick]'), ctx, admin);
+    return;
+  }
+  if (section !== 'concurrency') {
+    void mountQuickSettings(el.querySelector('[data-settings-quick]'), ctx, section, admin);
+    return;
+  }
   if (!admin) return; // admin-only：面板不可见即零装配（服务端同闸兜底）
   bindSpaceCleanup(el.querySelector('[data-space-cleanup]'), ctx.api);
   void paint(el, ctx);
-  if (SYS_WIRED.has(el)) return;
-  SYS_WIRED.add(el);
-  el.addEventListener('click', (ev) => {
+  el.querySelector('[data-sys-scheduler]').addEventListener('click', (ev) => {
     const hit = ev.target && ev.target.closest
       ? ev.target.closest('[data-sys-save],[data-sys-restart],[data-sys-reload]') : null;
     if (!hit || !el.contains(hit)) return;
     ev.preventDefault();
     if (hit.hasAttribute('data-sys-reload')) { void paint(el, ctx); return; }
+    if (!concurrencyValid(el)) return;
     if (hit.hasAttribute('data-sys-save')) { void saveOnly(el, ctx); return; }
     void saveAndRestart(el, ctx);
   });
 }
 
+async function openGuide(button, ctx) {
+  button.disabled = true;
+  try {
+    const response = await ctx.api.request('v1/chat/guide');
+    if (!button.isConnected || ctx.signal?.aborted) return;
+    if (!response.ok) throw new Error(response.error || tr('引导暂不可读'));
+    if (response.data.stage === 'done') {
+      const confirmed = await confirmModal({
+        title: tr('重新开启引导'), confirmText: tr('开启'),
+        body: '<p>' + esc(tr('从填写项目目标重新开始引导。')) + '</p>',
+      });
+      if (!confirmed || ctx.signal?.aborted) return;
+      const restart = await ctx.api.request('v1/chat/guide', { method: 'POST', body: { action: 'restart' } });
+      if (!restart.ok) throw new Error(restart.error || tr('无法开启引导'));
+    }
+    if (button.isConnected && !ctx.signal?.aborted) ctx.go('chat/guide');
+  } catch (error) {
+    if (button.isConnected) toast(esc(error.message || tr('引导暂不可读')), 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function paint(el, ctx, note) {
   const scheduler = el.querySelector('[data-sys-scheduler]');
-  const r = await ctx.api.request('v1/scheme/tunable');
-  if (!scheduler?.isConnected) return;
+  const r = await ctx.api.request('v1/scheme/tunable', { signal: ctx.signal });
+  if (!scheduler?.isConnected || ctx.signal?.aborted) return;
   const admin = currentIsAdmin();
   if (!r.ok) {
     scheduler.innerHTML = concurrencyPanelHtml(null, { admin, error: String(r.status || 0) + (r.error ? ' · ' + String(r.error) : '') });
@@ -213,6 +258,32 @@ async function paint(el, ctx, note) {
   const data = r.data || {};
   scheduler.innerHTML = concurrencyPanelHtml(data, { admin });
   el.__sysBase = (data.values && data.values.taskScheduler) || {}; // diff 基准
+  const schemeView = (changes) => {
+    const values = Object.fromEntries(CONCURRENCY_LEAVES.map((key) => [key, el.__sysBase[key]]));
+    const options = {
+      ref: CORE_SCHEME_REF, description: tr('全局、服务和仓库限额共同决定任务何时可以启动。'),
+      fields: CONCURRENCY_LEAVES.map((key) => ({
+        label: concurrencyFields[key][0], help: concurrencyFields[key][1], path: 'spec.runtime.taskScheduler.' + key,
+        value: values[key], next: changes && (changes[key] ?? values[key]), hotReload: true,
+      })),
+      document: { spec: { runtime: { taskScheduler: { ...values, ...changes } } } },
+    };
+    return changes ? { ...options, compare: true } : {
+      ...options, title: '调度并发 Scheme', route: 'system/scheme?group=taskScheduler', routeLabel: '查看核心 Scheme',
+    };
+  };
+  scheduler.querySelector('[data-settings-scheme]')?.addEventListener('click', () => {
+    void showSettingsScheme(schemeView());
+  });
+  const preview = scheduler.querySelector('[data-settings-preview]');
+  if (preview) {
+    scheduler.querySelector('.sys-limits').addEventListener('input', () => {
+      preview.disabled = !Object.keys(collectChanges(el)).length;
+    });
+    preview.addEventListener('click', () => {
+      if (!preview.disabled && concurrencyValid(el)) void showSettingsScheme(schemeView(collectChanges(el)));
+    });
+  }
   if (note) {
     const box = el.querySelector('[data-sys-note]');
     if (box) { box.hidden = false; box.textContent = note; }

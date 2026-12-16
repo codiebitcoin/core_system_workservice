@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -73,7 +74,7 @@ func issue309Server(t *testing.T) (*scheme.Scheme, *httptest.Server) {
 
 func TestIssue309DocTypeAnchorDirectRead(t *testing.T) {
 	sch, ts := issue309Server(t)
-	defer ts.Close()	// 陈旧化：kinds 缺 DocumentDiff/Task（模拟生产 scheme 装载缺词形）。
+	defer ts.Close() // 陈旧化：kinds 缺 DocumentDiff/Task（模拟生产 scheme 装载缺词形）。
 	stale, err := scheme.Load([]byte(issue309StaleScheme))
 	if err != nil {
 		t.Fatal(err)
@@ -126,5 +127,26 @@ func TestIssue309DocTypeAnchorDirectRead(t *testing.T) {
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusMethodNotAllowed {
 		t.Errorf("apply 写面 = %d（要 405——写闸未放宽）", resp.StatusCode)
+	}
+}
+
+func TestDocumentDiffCatalogTags(t *testing.T) {
+	_, ts := issue309Server(t)
+	defer ts.Close()
+
+	status, body := get(t, ts, "/v1/scheme/docTypes")
+	if status != http.StatusOK || len(body["docTypes"].([]any)) != 1 {
+		t.Fatalf("docTypes = %d %v", status, body)
+	}
+	status, body = get(t, ts, "/v1/object-refs?view=docs&kind=DocumentDiff&category=runtime&tag=target%3AProposal")
+	if status != http.StatusOK || body["count"] != float64(1) {
+		t.Fatalf("catalog tag query = %d %v", status, body)
+	}
+	for _, raw := range body["items"].([]any) {
+		row := raw.(map[string]any)
+		tags, _ := row["tags"].([]any)
+		if !slices.Contains(tags, any("kind:DocumentDiff")) || !slices.Contains(tags, any("target:Proposal")) {
+			t.Fatalf("catalog tags = %v", tags)
+		}
 	}
 }

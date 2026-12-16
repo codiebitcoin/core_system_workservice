@@ -21,12 +21,14 @@ import (
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/apply"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/certauth"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docmedia"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docrepo"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/draft"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventbus"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventpub"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/flowbind"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/metricsinfo"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/objectmanager"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/permission"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/render"
@@ -221,46 +223,58 @@ type SecretFace interface {
 type Option func(*options)
 
 type options struct {
-	metrics            MetricsFace
-	secrets            SecretFace
-	eventLog           EventLogFace
-	applyLog           ApplyLogFace
-	approval           ApprovalLogFace
-	revContent         RevContentFace
-	docHistory         DocHistoryFace
-	dispatch           DispatchFace
-	serviceSpawns      ServiceSpawnFace
-	serviceSpawnHealth func() map[string]any
-	cliSpawns          AgentCLISpawnFace // issue #324：openai CLI 拉起投影读面（nil=面缺席 503 防御面）
-	inbox              InboxFace
-	designDocs         DesignDocs
-	sessionLiveness    SessionLivenessFace
-	agentScopes        flowbind.AgentEventScopes // Agent 事件 scope 声明解析（BUG-010 消费闸——GET /v1/events?agent=）
-	contextIdx         contextIdxFace
-	perm               *permission.System             // 权限判定权威（G-03 connectops 权限门；nil=零值系统 fail-closed）
-	permMode           string                         // #456 agent 权限模式四态（auto|pass|deny|ask；空=未注入=既有 role 判定零翻转）
-	authLevel          int                            // #456 敏感度档 1..5（缺省 1；与 permMode 同款注入口）
-	fenceScopeResolver func(wf string) (string, bool) // #458 workflow 围栏 scope 解析面（nil=解析缺席=无围栏零翻转——手动 run/程序化通路不收窄）
-	bus                *eventbus.Bus                  // stream 面变更感知源（v0.66 WithEventBus；nil=仅 5s 兜底重算）
-	version            VersionInfo                    // #107 构建注入版本/commit 读面（零值=未注入，诚实缺席）
-	usage              *usageplugin.Plugin            // #202 devops usage plugin 运行期门（nil=缺省关实例，零网络）
-	runStore           RunRecordStore                 // #182 run 持久投影读面（rt_run_records 分页全量—nil=面缺席只回内存）
-	manualRun          ManualRunFace                  // 人工触发 run（POST /v1/workflows/{name}/runs；nil=路由不注册）
-	runMemo            *workflow.RunMemo              // #278 run 上下文账（计划项编辑后 planItems 同拍覆写；nil=只落文档库）
+	agentTerminal       AgentTerminal
+	documentMedia       *docmedia.Store
+	builtinRootSecret   usersys.SecretResolver
+	builtinRootEnabled  func() bool
+	ldapRoles           func(context.Context, *usersys.LoginSession) []string
+	ldapAdminGroupOK    func(context.Context, scheme.UserSystemLDAP, string) bool
+	innerDevOpsOverview func(context.Context) (map[string]any, error)
+	metrics             MetricsFace
+	secrets             SecretFace
+	eventLog            EventLogFace
+	applyLog            ApplyLogFace
+	approval            ApprovalLogFace
+	revContent          RevContentFace
+	docHistory          DocHistoryFace
+	dispatch            DispatchFace
+	serviceSpawns       ServiceSpawnFace
+	serviceSpawnHealth  func() map[string]any
+	cliSpawns           AgentCLISpawnFace // issue #324：openai CLI 拉起投影读面（nil=面缺席 503 防御面）
+	inbox               InboxFace
+	designDocs          DesignDocs
+	managedObjects      *objectmanager.Manager
+	sessionLiveness     SessionLivenessFace
+	agentScopes         flowbind.AgentEventScopes // Agent 事件 scope 声明解析（BUG-010 消费闸——GET /v1/events?agent=）
+	contextIdx          contextIdxFace
+	perm                *permission.System             // 权限判定权威（G-03 connectops 权限门；nil=零值系统 fail-closed）
+	permMode            string                         // #456 agent 权限模式四态（auto|pass|deny|ask；空=未注入=既有 role 判定零翻转）
+	authLevel           int                            // #456 敏感度档 1..5（缺省 1；与 permMode 同款注入口）
+	fenceScopeResolver  func(wf string) (string, bool) // #458 workflow 围栏 scope 解析面（nil=解析缺席=无围栏零翻转——手动 run/程序化通路不收窄）
+	bus                 *eventbus.Bus                  // stream 面变更感知源（v0.66 WithEventBus；nil=仅 5s 兜底重算）
+	version             VersionInfo                    // #107 构建注入版本/commit 读面（零值=未注入，诚实缺席）
+	usage               *usageplugin.Plugin            // #202 devops usage plugin 运行期门（nil=缺省关实例，零网络）
+	runStore            RunRecordStore                 // #182 run 持久投影读面（rt_run_records 分页全量—nil=面缺席只回内存）
+	manualRun           ManualRunFace                  // 人工触发 run（POST /v1/workflows/{name}/runs；nil=路由不注册）
+	runMemo             *workflow.RunMemo              // #278 run 上下文账（计划项编辑后 planItems 同拍覆写；nil=只落文档库）
 	// #169 builtin-user-system 基础协议三面：Ledger=登录/绑定/偏好判定+会话账本；
 	// store=文档面落库（UserBinding/NotificationPreference/User.lastSeen + 事件发布）；
 	// refs=登录凭据期望集解析（User.auth.tokenRefs 现读）；me=主体投影（display/roles）。
-	usersLedger *usersys.Ledger
-	usersStore  UsersStore
-	usersRefs   func(user string) usersys.Expectation
-	usersMe     func(user string) *usersys.Account
+	usersLedger        *usersys.Ledger
+	usersStore         UsersStore
+	usersRefs          func(user string) usersys.Expectation
+	userPortal         func(context.Context) (usersys.Portal, error)
+	userDirectory      func(context.Context, string, string, string) ([]byte, error)
+	userPasswordChange func(context.Context, string, string, string, string) error
+	usersMe            func(user string) *usersys.Account
 	// #254 控制台 SSO：authentik 认证源 + 声明读取口面（User.spec.auth.idp 现读）。
 	authn    *usersys.Authentik
 	authnCfg func() (*usersys.AuthentikConfig, error)
 	// setup 首启初始化向导（issue #221）：nil=未装配（/v1/setup/* 不注册，诚实 404）。
 	setup *setup.Service
 	// chat core 侧内置会话（issue #236）：nil=未装配（/v1/chat/* 不注册；console 回落宿主 chatFaces）。
-	chat *sessionchat.Service
+	workflowAuthoring bool
+	chat              *sessionchat.Service
 	// skills #261 控制台 global Skill 面（--skills-dir 装配；nil=面 503 诚实缺席）。
 	skills SkillFace
 	// T-SEC-01：builtin env-token 鉴权（空=鉴权关闭——内网裸奔模式，stderr 喊话一次）；
@@ -416,6 +430,10 @@ func WithDesignDocs(d DesignDocs) Option {
 	return func(o *options) { o.designDocs = d }
 }
 
+func WithManagedObjects(m *objectmanager.Manager) Option {
+	return func(o *options) { o.managedObjects = m }
+}
+
 // WithAgentEventScopes 注入 Agent 事件 scope 声明解析面（BUG-010 消费闸——
 // `GET /v1/events?agent=<锚>` 逐行过 flowbind.AgentScopeGate 同一判定；flowbind 派发闸
 // 与本面共用同一 Resolver 实例零双源）。nil=消费闸缺席：agent 参数 503（面注册但能力
@@ -544,7 +562,7 @@ type deps struct {
 // metrics 未注入（数据面未装配）时 /v1/metrics 返回空投影（关断口径缺省可见——与 405
 // 代际判别器分立：本面恒注册，装配与否只见投影丰瘠）。
 func New(sch *scheme.Scheme, objects ObjectSource, applier Applier, drafts DraftStaging, triggers TriggerFace, runs RunFace, deliveries DeliveryFace, wakes WakeFace, publisher PublisherFace, opts ...Option) http.Handler {
-	o := &options{}
+	o := &options{builtinRootEnabled: func() bool { return currentBuiltinRoot(sch).Account != "" }}
 	for _, f := range opts {
 		f(o)
 	}
@@ -589,6 +607,9 @@ func New(sch *scheme.Scheme, objects ObjectSource, applier Applier, drafts Draft
 	mux.HandleFunc("GET /v1/scheme", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, sch.Summary())
 	})
+	mux.HandleFunc("GET /v1/scheme/docTypes", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{"docTypes": sch.ListDocTypes()})
+	})
 	mux.HandleFunc("GET /v1/scheme/kinds", func(w http.ResponseWriter, _ *http.Request) {
 		kinds := sch.ListKinds()
 		writeJSON(w, http.StatusOK, map[string]any{"count": len(kinds), "kinds": kinds})
@@ -604,8 +625,10 @@ func New(sch *scheme.Scheme, objects ObjectSource, applier Applier, drafts Draft
 	})
 	// 路由按域注册（R-ENG-7 拆分——handler 纯搬家至 routes_*.go，模式集与语义零变化；
 	// ServeMux 按模式特异性匹配与注册顺序无关）。
-	registerObjectRoutes(d, mux)         // objects / apply / secrets / drafts
-	registerEventRoutes(d, mux)          // events / attention / inbox / sessions
+	registerObjectRoutes(d, mux) // objects / apply / secrets / drafts
+	registerDocumentMediaRoutes(d, mux)
+	registerEventRoutes(d, mux) // events / attention / inbox / sessions
+	registerInnerDevOpsRoutes(d, mux)
 	registerWorkflowRoutes(d, mux)       // triggers / runs / deliveries / wakes / dispatches / workflows
 	registerManualRunRoute(d, mux)       // 人工触发一条 workflow run（POST /v1/workflows/{name}/runs）
 	registerRunControlRoutes(d, mux)     // #278 人工介入控制（manual-resume / node-params / plan-items）
@@ -619,22 +642,44 @@ func New(sch *scheme.Scheme, objects ObjectSource, applier Applier, drafts Draft
 	registerStreamRoutes(d, mux)         // snapshot 聚合快照 + /v1/stream WebSocket（v0.66）
 	registerRenderRoutes(d, mux)         // #394 渲染面（/v1/render/adapters、/v1/render/{kind}/…、/v1/assets）
 	registerServiceHealthRoutes(d, mux)  // #392 服务实例现实面健康读面（GET /v1/service/health）
-	registerSessionCtxRoutes(d, mux)     // 会话上下文契约面（G-14——routes_sessions.go：GET/PUT/revert）
-	registerSessionToolRoutes(mux)       // 会话工具面机械闸（#51——GET 清单/POST gate；chat 档零执行 ops）
-	registerSkillRoutes(d, mux)          // #261 global Skill 面（清单/草稿/落盘/启停/dry-run）
-	registerSchemeTunableRoutes(d, mux)  // #290 scheme 可调字段面（GET 投影 + POST 白名单精改写闭环）
-	registerSystemRestartRoutes(d, mux)  // #432 配置保存+自动重启通路（GET 预读 + POST admin 重启；面缺席=405 代际判别器）
+	registerAgentTerminal(d, mux)
+	registerSessionCtxRoutes(d, mux)    // 会话上下文契约面（G-14——routes_sessions.go：GET/PUT/revert）
+	registerSessionToolRoutes(mux)      // 会话工具面机械闸（#51——GET 清单/POST gate；chat 档零执行 ops）
+	registerSkillRoutes(d, mux)         // #261 global Skill 面（清单/草稿/落盘/启停/dry-run）
+	registerSchemeTunableRoutes(d, mux) // #290 scheme 可调字段面（GET 投影 + POST 白名单精改写闭环）
+	registerSystemRestartRoutes(d, mux) // #432 配置保存+自动重启通路（GET 预读 + POST admin 重启；面缺席=405 代际判别器）
 	registerSpaceCleanupRoutes(d, mux)
+	registerSessionPolicies(d, mux)
 	if d.o != nil && d.o.chat != nil {
+		if d.o.workflowAuthoring && d.applier != nil && d.objects != nil && d.sch != nil {
+			d.o.chat.WorkflowAuthoring = d.workflowAuthoringService()
+			d.o.chat.ModeSources = d.chatModeSources
+			if engine, ok := d.applier.(*apply.Engine); ok {
+				engine.SetSpecSemantics("ChatMode", d.validateChatMode)
+			}
+		}
 		d.o.chat.Register(mux) // #236 内置会话（独立部署时首页/会话屏的真实通路）
 		registerSessionChatModeRoutes(d, mux)
 	}
 	if d.o != nil && d.o.setup != nil {
-		d.o.setup.Register(mux) // #221 首启初始化向导（state/llm-test/guide/recommend/apply/install）
+		d.o.setup.Register(mux)
+		if guide := d.o.setup.ProjectGuide; guide != nil {
+			handler := func(w http.ResponseWriter, r *http.Request) {
+				if err := restartAdminAllowed(d, subjectFrom(r, nil)); err != nil && !tokenAuthenticated(r, d.o.authToken) {
+					writeJSON(w, http.StatusForbidden, map[string]string{"error": "项目导入需要全局写权限"})
+					return
+				}
+				guide.ServeHTTP(w, r)
+			}
+			mux.HandleFunc("GET /v1/chat/guide", handler)
+			mux.HandleFunc("POST /v1/chat/guide", handler)
+		}
 	}
-	registerConsoleRoutes(d, mux)       // #181 控制台静态入口（/console + /static/console.{js,css}——dist 缺席=不注册诚实 404）
-	registerUsageRoutes(d, mux)         // #202 devops usage plugin（status/session/toggle；关态零 magpie 出网）
-	registerUsersRoutes(d, mux)         // #169 用户系统三面（login/logout/me + bindings + notify-prefs）
+	registerConsoleRoutes(d, mux) // #181 控制台静态入口（/console + /static/console.{js,css}——dist 缺席=不注册诚实 404）
+	registerUsageRoutes(d, mux)   // #202 devops usage plugin（status/session/toggle；关态零 magpie 出网）
+	registerUsersRoutes(d, mux)   // #169 用户系统三面（login/logout/me + bindings + notify-prefs）
+	registerUserWorkbench(d, mux)
+	registerUserRoleBindings(d, mux)
 	registerAuthRoutes(d, mux)          // #254 SSO 登录四端点（authentik 授权码 + PKCE）
 	registerAuthorizationRoutes(d, mux) // T-SEC-01 同 workflow 首次授权记忆（check/grant/revoke）
 	// 其余路径与方法一律 404/405，保持查询面最小。
@@ -652,7 +697,8 @@ func New(sch *scheme.Scheme, objects ObjectSource, applier Applier, drafts Draft
 	// #269 客户端证书主体注入（innermost）：mTLS 验过的 client cert → CN/O/OU 映射为
 	// user/groups/roles 落 X-Core-Subject（映射留痕 certauth.AuditMap；吊销 serial=401）。
 	return withAuthGate(
-		certSubjectInject(withSessionSubject(mux, o.usersLedger, o.usersMe, o.authToken), o.clientCertCA, o.clientCertRevocations),
+		certSubjectInject(withSessionSubject(withDocumentAccess(d, mux), o.usersLedger, o.usersMe, o.authToken, o.ldapRoles,
+			builtinRootRoles(sch), d.directoryGroupRoles), o.clientCertCA, o.clientCertRevocations),
 		o.authToken, o.usersLedger,
 		func(r *http.Request) bool { return certAuthenticated(r, o.clientCertCA, o.clientCertRevocations) },
 		func() bool { return authGateActive(o) },
@@ -704,7 +750,10 @@ func draftRef(d *draft.Draft) map[string]any {
 
 // writeObjErr 仓储哨兵错误 → HTTP 状态码映射（#347：500 内部存储细节落日志不透出）。
 func writeObjErr(w http.ResponseWriter, err error) {
+	var conflict *repository.ConflictError
 	switch {
+	case errors.As(err, &conflict):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "expected": conflict.Expected, "current": conflict.Current})
 	case errors.Is(err, repository.ErrNotRegistered), errors.Is(err, repository.ErrNotFound):
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
 	case errors.Is(err, repository.ErrScope):

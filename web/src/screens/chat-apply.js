@@ -295,6 +295,7 @@ export async function fileDiffOf(api, f) {
       out.error = tr('草稿面暂不可读（') + String((draft && (draft.error || draft.status)) || tr('网络')) + tr('）。');
       return out;
     }
+    out.updatedAt = draft.data?.updatedAt;
     out.head = head.data || null;
     out.old = head.data && head.data.content != null ? String(head.data.content) : '';
     out.next = draft.data && draft.data.content != null ? String(draft.data.content) : '';
@@ -376,4 +377,26 @@ export function openSchemeModal(el) {
     const x = modal && modal.querySelector('[data-cc-modal-x]');
     if (x) x.click();
   });
+}
+
+export async function applyCommand(el, state, ta, note) {
+  const id = state.sessionId;
+  if (!id || !state.ctx?.api?.request) return false;
+  state.sending = true;
+  try {
+    const r = await state.ctx.api.request('v1/sessions/' + encodeURIComponent(id) + '/doc-edits');
+    if (id !== state.sessionId || el !== state.el) return true;
+    if (!r.ok || !applyModelOf(r.data, id).files.some((file) => file.draftPresent)) return false;
+    await openApplyView(el, state.ctx, r.data);
+    if (id === state.sessionId && el === state.el) {
+      if (ta) ta.value = '';
+      el.querySelector('[data-cc-apply-ok]')?.click();
+    }
+    return true;
+  } catch {
+    if (note) note.textContent = tr('草稿暂不可读');
+    return true;
+  } finally {
+    state.sending = false;
+  }
 }

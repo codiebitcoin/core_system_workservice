@@ -1,8 +1,8 @@
 /* workflow-parts.js —— R-ENG-7 零语义变化拆分：workflows 四屏共享 helper 单点（从 workflows.js
  * 原样搬移，函数体零改动）；单向依赖：workflows.js → 本模块；detailScreen 因源码锚测试留屏幕入口。 */
 import { esc, trunc, relAge, fmtTimeS } from '../core/format.js';
-import { isTerminalRunStatus } from './run-identity.js';
-import { chip, chipGo, objRoute, docRoute } from '../render/chips.js';
+import { isTerminalRunStatus, runStatusWord } from './run-identity.js';
+import { chip, chipGo, objRoute, docRoute, tagRoute } from '../render/chips.js';
 import { humanDurationOf, attnHumanOf } from './issue125-ui.js';
 import { t as tr, getLocale } from '../core/i18n.js';
 import { htmlModal } from './modal.js';
@@ -34,11 +34,13 @@ export function wfAnchorOfRoute(route) {
 export function wfClock(at) {
   return fmtTimeS(String(at || '').replace(/\.(\d{3})\d+(Z|[+-]\d\d:\d\d)$/, '.$1$2'));
 }
-/** 单 run 耗时：后端聚合词形优先；老快照无投影时以 startedAt 相对时间兜底（不编造）。 */
+/** 优先显示后端耗时。旧运行只在能计算实际起止时间时显示时长。 */
 export function wfElapsed(run) {
   const e = run && (run.totalElapsed || run.elapsed);
   if (e) return String(e);
-  return relAge(run && (run.startedAt || run.at || run.ts)) || '—';
+  if (!run?.status) return '—';
+  const duration = runDurationOf(run);
+  return duration.missing ? '—' : duration.word;
 }
 /** 关注报告命中（超阈值悬挂/单相位停留）——列表行与运行抽屉警示色。 */
 export function wfAttention(run) {
@@ -80,8 +82,11 @@ export function wfRunSpecNodes(run, wf) {
       key, name: name || phase, phase, title: String(n.title || ''),
       unit: String(n.unit || ''), op: String(n.op || ''), service: String(n.service || ''),
       connector: String(n.connector || ''), provider: String(n.provider || ''),
+      nodeExecute: String(n.nodeExecute || ''), prerequisiteRef: String(n.prerequisiteRef || ''),
+      workflow: String(n.workflow || ''), agentRef: String(n.agentRef || ''),
       executor: String(n.executor || ''), entry: Array.isArray(n.entryEvents) && n.entryEvents.length > 0,
       outputs: Array.isArray(n.outputs) ? n.outputs.map(String) : [],
+      contextFields: n.contextFields || n.contextPassing?.fields || [],
       refDocs: Array.isArray(n.refDocs) ? n.refDocs.map(String) : [],
       refRules: Array.isArray(n.refRules) ? n.refRules.map(String) : [],
       refTags: Array.isArray(n.refTags) ? n.refTags.map(String) : [],
@@ -380,7 +385,7 @@ export function wfTriggerPanelHtml(wf) {
       tr('看这一类触发的完整事件清单'))).join(' ')
     : '';
   const docTags = (s.docTypes || []).slice(0, 6)
-    .map((d) => chipGo(String(d), 'docs/tag/' + encodeURIComponent(String(d)), 'mute', true, tr('按 tag 过滤文档'))).join(' ');
+    .map((d) => chipGo(String(d), tagRoute(String(d)), 'mute', true, tr('按 tag 过滤文档'))).join(' ');
   const entries = (s.entryPoints || []).map((e) => {
     const ph = String(e.phase || e.node || '');
     const evs = (Array.isArray(e.events) ? e.events : []).slice(0, 3).map((x) => wfTriggerLabel(x)).join('、');
@@ -542,7 +547,7 @@ export const PH_CLS = { awaitingapproval: 'warn', failed: 'esc', done: 'ok', exe
 
 export function runChip(r) {
   const st = String((r && (r.status || r.state || r.phase)) || tr('未知'));
-  return chip(st, RUN_CLS[st] || 'mute');
+  return chip(runStatusWord({ ...r, status: st }), RUN_CLS[st] || 'mute');
 }
 
 export function phChip(ph) {
@@ -848,7 +853,7 @@ export function wfRunsHtml(runs, taskIdx, sessionRows = []) {
       : '<span class="chip tiny mute mono" title="' + esc(tr('该运行未记录 token 用量')) + '">—</span>';
     return '<details class="ex-block wf-run' + (attn ? ' wf-attn' : '') + '"><summary class="ex-sum wf-run-sum">' +
       '<span class="ex-chev">▶</span><b class="mono">run #' + esc(String(no)) + '</b> ' + runChip(r) +
-      chip(tr('耗时 ') + elapsed, attn ? 'warn' : 'mute') +
+      chip(elapsed === '—' ? tr('耗时未记录') : tr('耗时 ') + elapsed, attn ? 'warn' : 'mute') +
       tokChip +
       (sus ? chip(tr('悬挂 ') + sus, 'warn') : (susWord && susWord !== '无记录' ? chip(susWord, 'warn') : '')) +
       '<span class="small wf-run-title">' + esc(task ? String(task.title || task.name || '') : String(r.involved || '—')) + '</span>' +

@@ -100,6 +100,10 @@ export function nodeParamsPreviewWords(phase, params) {
 
 /* ---------- 控制卡 ---------- */
 
+export function runRespawnLabel(run, t = tr) {
+  return t(run?.suspendWhy === 'fanout' ? '重新派发子任务' : '重试当前节点');
+}
+
 /** #326 人工介入控制卡：常规等待态=一行说明（无急救刀）；卡死/超时态=说明+急救按钮+结构化编辑面。
  * 自动放行 run / 非挂起 run / 审批闸挂起=空串不装卡。 */
 export function manualControlCardHtml(run, tr0) {
@@ -117,7 +121,7 @@ export function manualControlCardHtml(run, tr0) {
     ? '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0">' +
       acts.map((a) => a === 'skip'
         ? '<button type="button" class="btn btn-primary sm" data-run-manual="skip">' + esc(t('手动继续（跳过等待）')) + '</button>'
-        : '<button type="button" class="btn btn-ghost sm" data-run-manual="respawn">' + esc(t('重派本节点会话')) + '</button>'
+        : '<button type="button" class="btn btn-ghost sm" data-run-manual="respawn">' + esc(runRespawnLabel(r, t)) + '</button>'
       ).join(' ') +
       '<span class="small faint">' + esc(t('急救操作会作废在途等待并留下操作记录——动作前会再弹确认。')) + '</span></div>'
     : '';

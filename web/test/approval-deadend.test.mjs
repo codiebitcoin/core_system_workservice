@@ -6,9 +6,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   pendingItems, isTerminalRunStatus, runTerminalIn, eventRunTerminal,
-  flipProposalStatus, applyDecisionDirect, noteDecisionDeadEnd, clearDecisionDeadEnd,
+  flipProposalStatus, applyDecisionDirect, proposalStatusOf, noteDecisionDeadEnd, clearDecisionDeadEnd,
 } from '../src/screens/approvals.js';
 import { setLocale } from '../src/core/i18n.js';
+import { ignored } from '../src/screens/approvals-model.js';
 
 setLocale('zh');
 
@@ -69,6 +70,18 @@ test('pendingItems：终态 run 卡与关联归档行出队，活体待批恒在
   assert.deepEqual(keys.sort(), ['ev|ev-live', 'run|wf-live#7'], '终态 run/归档行不再挂待批');
 });
 
+test('pendingItems：已决提案 ignored 出队——快照滞后不再复现待批幽灵卡', () => {
+  const store = {
+    drafts: () => [], runs: () => [], events: () => [],
+    proposals: () => [{ name: 'p-ghost', scope: 'global', status: 'submitted' }],
+  };
+  const key = 'proposal|global|p-ghost';
+  assert.ok(pendingItems({ store }).some((x) => x.key === key), '判定前在账');
+  ignored.add(key);
+  assert.ok(!pendingItems({ store }).some((x) => x.key === key), '判定后立即出队（不等快照）');
+  ignored.delete(key);
+});
+
 test('flipProposalStatus：仅翻 spec.status 行，散文/注释不动；零命中诚实失败', () => {
   const out = flipProposalStatus(PROPOSAL_YAML, 'submitted', 'approved');
   assert.match(out, /status: approved/);
@@ -103,6 +116,38 @@ test('applyDecisionDirect：现读失败/形态漂移=诚实失败，不盲写',
   const r2 = await applyDecisionDirect(drift, { kind: 'Proposal', scope: 'global', name: 'p' }, 'reject');
   assert.equal(r2.ok, false);
   assert.match(r2.error, /拒绝盲写/);
+});
+
+test('已决提案重复批准=幂等 no-op：不再触发「非 submitted 拒绝盲写」误报', async () => {
+  const APPROVED = PROPOSAL_YAML.replace('status: submitted', 'status: approved');
+  assert.equal(proposalStatusOf(APPROVED), 'approved');
+  assert.equal(proposalStatusOf(PROPOSAL_YAML), 'submitted');
+  let applied = 0;
+  const ctx = { api: {
+    object: async () => ({ ok: true, data: { content: APPROVED, resourceVersion: 2 } }),
+    apply: async () => { applied++; return { ok: true }; },
+  } };
+  const r1 = await applyDecisionDirect(ctx, { kind: 'Proposal', scope: 'global', name: 'p' }, 'approve');
+  assert.equal(r1.ok, true, '首次已决=幂等成功（非失败）');
+  assert.equal(r1.noop, true);
+  assert.equal(r1.rv, 2);
+  assert.match(r1.note, /幂等跳过/);
+  assert.equal(applied, 0, '幂等零写面');
+  const r2 = await applyDecisionDirect(ctx, { kind: 'Proposal', scope: 'global', name: 'p' }, 'approve');
+  assert.equal(r2.ok, true, '重复点击仍幂等');
+});
+
+test('已决提案反向判定=终态冲突（诚实拒绝，不冒充可重试）', async () => {
+  const APPROVED = PROPOSAL_YAML.replace('status: submitted', 'status: approved');
+  const ctx = { api: {
+    object: async () => ({ ok: true, data: { content: APPROVED, resourceVersion: 2 } }),
+    apply: async () => { throw new Error('不应落库'); },
+  } };
+  const r = await applyDecisionDirect(ctx, { kind: 'Proposal', scope: 'global', name: 'p' }, 'reject');
+  assert.equal(r.ok, false);
+  assert.equal(r.terminal, true);
+  assert.match(r.error, /终态/);
+  assert.match(r.error, /拒绝盲写/);
 });
 
 test('noteDecisionDeadEnd：同锚同错超 2 次才上报 NeedsHuman，且同错只上报一次', () => {

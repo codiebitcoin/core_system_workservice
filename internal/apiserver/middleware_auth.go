@@ -72,7 +72,8 @@ func authGateActive(o *options) bool {
 	if o == nil {
 		return false
 	}
-	if o.authToken != "" || o.clientCertCA != nil || o.authRequired {
+	if o.authToken != "" || o.clientCertCA != nil || o.authRequired ||
+		(o.builtinRootEnabled != nil && o.builtinRootEnabled()) {
 		return true
 	}
 	if o.authn != nil && o.authnCfg != nil {
@@ -140,12 +141,12 @@ func tokenAuthenticated(r *http.Request, token string) bool {
 // 前缀必须补进本清单并被 Test325ExemptionListLocked 锁定。
 // 词形语义：带尾 / 的条目按前缀匹配，其余按路径全等匹配。
 var authPublicExemptions = []string{
-	"/healthz",         // 存活探针（负载均衡/k8s probe——零凭据可达）
-	"/static/",         // 静态产物（css/js/字体/图片 chunk）——被闸拦截=白屏
-	"/",                // 域名根=控制台壳页（GET /{$} 同 /console）——登录页 HTML 本体的宿主文档
-	"/console",         // 控制台壳页（/#/login 等 hash 路由的载体；fragment 不回服务端）
-	"/v1/auth/status",  // 登录页/顶栏登录态探测（tokenAuth/tokenAuthed 出账——未登录也要能读）
-	"/v1/auth/login",   // SSO 跳转入口（302 → IdP）
+	"/healthz",           // 存活探针（负载均衡/k8s probe——零凭据可达）
+	"/static/",           // 静态产物（css/js/字体/图片 chunk）——被闸拦截=白屏
+	"/",                  // 域名根=控制台壳页（GET /{$} 同 /console）——登录页 HTML 本体的宿主文档
+	"/console",           // 控制台壳页（/#/login 等 hash 路由的载体；fragment 不回服务端）
+	"/v1/auth/status",    // 登录页/顶栏登录态探测（tokenAuth/tokenAuthed 出账——未登录也要能读）
+	"/v1/auth/login",     // SSO 跳转入口（302 → IdP）
 	"/v1/auth/login-url", // SSO 跳转地址读面（登录页取 authorize URL）
 	"/v1/auth/callback",  // SSO 回调（授权码兑换→换会话——回调请求天然无票）
 }

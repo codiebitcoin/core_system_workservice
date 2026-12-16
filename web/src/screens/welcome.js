@@ -34,7 +34,7 @@ import { esc, relAge, fmtNum, trunc } from '../core/format.js';
 import { runTitleHtml, runDisplayTitle } from './run-title.js';
 import { confirmModal, toast } from './modal.js';
 import { runApprovalInfoOf, runApprovalInfoHtml, approvalDetailRouteOf } from './approvals.js';
-import { pendingItems as approvalLedgerItems, pendingItemScope, runTerminalIn, runGrantedInLedger, draftKey } from './approvals-model.js';
+import { pendingItems as approvalLedgerItems, pendingItemScope, draftKey } from './approvals-model.js';
 import { chip, chipGo, emptyBox, objRoute } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
 import { BRAND } from '../core/brand.js';
@@ -198,7 +198,7 @@ export function runningWorkflowsHtml(ctx, scope) {
       if (!hay.includes(scope)) return false;
     }
     const st = statusOf(r);
-    return st && !isTerminalRun(st); // #94：非终态闭合集（converged/failed/done/ok/success/canceled 全排除）
+    return st && !isTerminalRun(st) && (st !== 'triggered' || !!r.phase);
   });
   // opt-44：总览只展示前 8 条，其余用「另有 N 条」交代——避免一屏被历史挂起占满。
   const inflight = runs.sort((a, b) => prioOf(a) - prioOf(b) ||
@@ -254,17 +254,6 @@ function runOwnerScope(r) {
   const m = /^Workflow\/([^/\s]+)\//.exec(inv);
   if (m) return m[1];
   return String((r && (r.scope || r.ownerScope)) || '') || 'global';
-}
-
-function pendingRunsOf(ctx) {
-  /* #146：fanout/service/self-approve 等非闸挂起不是审批对象（批准事件对它们零作用），
-   * 不再冒充「待审批」；已批（ApprovalGranted 在册）同拍出队，与审批账一致。 */
-  return ctx.store.runs().filter((r) => r && (
-    String(r.status || r.state || '') === 'suspended' ||
-    String(r.phase || '') === 'AwaitingApproval'))
-    .filter((r) => !['fanout', 'service', 'self-approve'].includes(String(r.suspendWhy || '')))
-    /* #94：终态 run 不挂不可能决策（#57 案 B 同口径——快照滞后时 join 现势） */
-    .filter((r) => !runTerminalIn(ctx.store, r) && !runGrantedInLedger(ctx.store, r));
 }
 
 function pendingRunRowHtml(x, infoHtml = '') {
@@ -394,7 +383,9 @@ function approvalInfoInLedger(ctx, wf, scope, run, startedAt) {
 
 /* #94 导出仅供 w6wel_ 单测直测。 */
 export function pendingApprovalsHtml(ctx, scope) {
-  const runRows = pendingRunsOf(ctx).slice(0, 8).map((r) => {
+  const ledger = approvalLedgerItems(ctx);
+  const runRows = ledger.filter((it) => it.kind === 'run').map((it) => it.run)
+    .filter((r) => !scope || runOwnerScope(r) === scope).slice(0, 8).map((r) => {
     const wf = String(r.workflow || r.wf || '');
     if (!wf) return '';
     if (scope) {
@@ -414,7 +405,6 @@ export function pendingApprovalsHtml(ctx, scope) {
   // L-03 修复随行：pendingRunRowHtml 原模板尾部多余 '</div></div>' 已在行内闭合——无残留标签。
   /* #20：审批区草稿行同读 pendingItems（与收件箱计数、审批中心清单同一过滤单点）——
    * 已忽略/已 apply/正文不存在的死稿不再在总览露出「草稿不存在」行。 */
-  const ledger = approvalLedgerItems(ctx);
   const drafts = ledger
     .filter((it) => it.kind === 'draft')
     .map((it) => it.draft)
@@ -564,7 +554,7 @@ function dashLayout(ctx, opts) {
    * ① 审批区置顶放大（第一屏主体——最近需要的审批，含待批草稿行内简介）；
    * ②/③ 左右两栏=在跑 Workflows（任务名+相位+耗时）与 workflow metric 统计看板；
    * ④ 旧三卡降级为顶部窄条计数胶囊（actionStripHtml——重复大数字卡退役）。 */
-  return '<div class="view-inner dash-view">' + (opts.head || '') +
+  return '<div class="view-inner workspace-page dash-view">' + (opts.head || '') +
     actionStripHtml(ctx, scope) +
     /* 循环状态窄卡保留（行动面附属——不与审批区争首屏）。 */
     '<div class="dash-top-grid">' +
@@ -613,8 +603,8 @@ export function renderService(el, ctx) {
   const sd = ctx.store.objects().find((o) => o.kind === 'ServiceDesc' && o.name === name);
   el.innerHTML = dashLayout(ctx, {
     scope: name,
-    head: '<div class="dash-head"><h2 class="page-title">' + esc(BRAND + ' · ' + tr('Service')) + ' · ' + esc(name) + '</h2>' +
-      '<span class="small faint">' + esc('scope=' + name) + '</span></div>',
+    head: '<div class="dh"><div class="dh-l"><h1>' + esc(name) + '</h1>' +
+      '<div class="faint small">' + esc(tr('服务')) + '</div></div></div>',
     coreAgents: null,
     foot: '<div class="card"><div class="card-b"><div class="small faint" data-sd-note>' +
       esc(tr('ServiceDesc 正文加载中…（声明 agents=agent://<name> 格式解析）')) +

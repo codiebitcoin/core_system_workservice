@@ -58,6 +58,68 @@ func TestStallSweepFailsUnprobeableStalledRun(t *testing.T) {
 	}
 }
 
+func blockedInlineWorkflow(t *testing.T, enabled bool, onEscalate func(RunRecord, string, string, string)) *RunLog {
+	t.Helper()
+	const child = "example-child"
+	runs := NewRunLog(&RunOptions{
+		EnabledRules: EnabledFunc(func(name string) (bool, bool) { return enabled, name == child }),
+		OnEscalate:   onEscalate,
+	})
+	old := time.Now().Add(-2 * DefaultSuspendedStallTimeout)
+	runs.ring = []RunRecord{{
+		Run: 501, Workflow: "example-parent", Status: RunSuspended, Phase: string(Paused),
+		SuspendWhy: SuspendEscalate, StartedAt: old,
+		Nodes:   []NodeView{{Name: "develop", Phase: string(Executing), Unit: "workflow", Workflow: child}},
+		History: []HistoryRow{{From: string(Executing), To: string(Paused), On: "escalate-pause", At: nowRFC(old)}},
+	}}
+	runs.ring[0].Retry.PausedFrom = string(Executing)
+	runs.seq = 501
+	return runs
+}
+
+func TestStallProbeDoesNotSkipBlockedChild(t *testing.T) {
+	retried := make(chan string, 1)
+	runs := blockedInlineWorkflow(t, false, func(_ RunRecord, reason, _, _ string) { retried <- reason })
+	if got := runs.ManualResume(501, "skip", stallProbeActor, "test"); got.Applied {
+		t.Fatal("automated skip must not bypass a required child workflow")
+	}
+	if failed := runs.SuspendedStallSweepTick(); len(failed) != 0 {
+		t.Fatalf("the first probe should retry child dispatch: %v", failed)
+	}
+	select {
+	case reason := <-retried:
+		if !strings.Contains(reason, StartReasonDisabled) {
+			t.Fatalf("retry must still respect the child enable switch: %q", reason)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the child was not retried")
+	}
+	parent, _ := runs.RunOf(501)
+	if parent.Status != RunSuspended || parent.SuspendWhy != SuspendEscalate || len(parent.SubRuns) != 0 {
+		t.Fatalf("parent reported progress without a child: %+v", parent)
+	}
+}
+
+func TestRespawnStartsBlockedChildAfterEnablement(t *testing.T) {
+	runs := blockedInlineWorkflow(t, true, nil)
+	if got := runs.ManualResume(501, "respawn", "operator", "retry after enablement"); !got.Applied {
+		t.Fatalf("retry not accepted: %+v", got)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		parent, _ := runs.RunOf(501)
+		if len(parent.SubRuns) == 1 {
+			child, ok := runs.RunOf(parent.SubRuns[0].Run)
+			if !ok || child.ParentRun != parent.Run || child.Workflow != "example-child" {
+				t.Fatalf("incorrect child run: %+v", child)
+			}
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("retry did not attach a real child run")
+}
+
 func TestStallSweepSkipsFreshAndApproval(t *testing.T) {
 	old := time.Now().Add(-2 * DefaultSuspendedStallTimeout)
 	r := NewRunLog(&RunOptions{RingSize: 8})

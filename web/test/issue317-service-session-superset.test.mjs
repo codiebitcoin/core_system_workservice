@@ -29,7 +29,8 @@ test('#317 ①超集·部署版词形全保留（contextPack/心跳/模型重试
 
 test('#317 ①超集·仓内增量全保留（回执 sessionId/transcriptPath + 完成信号重试链）', () => {
   assert.match(mjs, /sessionId: dshSessionId \|\| undefined/, '#331 回执 sessionId 词形');
-  assert.match(mjs, /transcriptPath: dshSessionId \? /, '#331 回执 transcriptPath 词形');
+  assert.match(mjs, /copyFileSync\(fresh\[0\]\.f, sidecar\)\s+transcriptPath = sidecar/, '#331 回执路径来自已拷贝的侧车');
+  assert.match(mjs, /transcriptPath: transcriptPath,/, '#331 完成回执携带侧车路径');
   assert.match(mjs, /retryBackoffsMs = \[0, 2000, 5000, 10000\]/, '#337 完成信号 4 次指数退避词形');
   assert.match(mjs, /cored\.addr/, 'addr 逐次重读词形（端口轮换防丢）');
   assert.match(mjs, /AbortSignal\.timeout\(10000\)/, '发布超时词形');

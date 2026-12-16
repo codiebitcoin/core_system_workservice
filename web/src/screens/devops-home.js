@@ -34,7 +34,7 @@ export const DEVOPS_ENTRIES = Object.freeze([
   Object.freeze({ route: 'devops-sre', title: '这台机器', sub: 'CPU/内存/磁盘/网络 + 运行面 + 需处置', icon: '◉' }),
   Object.freeze({ route: 'workflows', title: '工作流运行', sub: 'devops 域工作流与运行记录（就地查看）', icon: '⤳', inline: true }),
   Object.freeze({ route: 'magpie-metric', title: 'LLM 指标', sub: '模型调用量/延迟/花费（magpie）', icon: '◎' }),
-  Object.freeze({ route: 'devops-usage', title: 'usage 追踪', sub: 'developer 产物与 session 用量', icon: '◔' }),
+  Object.freeze({ route: 'dev-overview', title: '内部交付', sub: '查看需求、开发会话、提交和 CI', icon: '⤳' }),
 ]);
 
 /** 默认三问（agent 声明缺省时的诚实兜底；声明里有 defaultTasks 时页面会覆盖）。 */
@@ -321,7 +321,7 @@ export function bindComposer(el, ctx) {
 
 /** 屏壳。 */
 export function shellHtml() {
-  return '<div class="view-inner">' +
+  return '<div class="view-inner workspace-page">' +
     screenHead(tr('devops 工作台'), tr('问一句，或者直接点一个面'), chip(DEVOPS_SCOPE, 'mute')) +
     devopsTabsHtml(DEVOPS_HOME_ROUTE) +
     /* 结论先说：体检条在输入框之上（个人打开这一页第一件事是「有没有事」，不是打字）。 */

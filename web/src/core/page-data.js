@@ -30,7 +30,6 @@ const fieldsByRoute = {
   chatlist: ['objects'],
   chat: ['drafts', 'events', 'objects', 'runs', 'tasks'],
   headless: ['events', 'objects', 'runs'],
-  'devops-usage': ['usagePlugin'],
 };
 
 const approvalKinds = ['Agent', 'ServiceDesc', 'Workflow', 'DocumentDiff', 'Proposal', 'Task', 'VerifyReport'];

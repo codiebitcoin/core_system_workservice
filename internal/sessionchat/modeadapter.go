@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -20,20 +21,75 @@ const (
 	CapabilityDocEdit         = "doc-edit"
 	CapabilityTaskCreate      = "task-create"
 	CapabilityCredentialInput = "credential-input"
+
+	ToolWorkflowAuthoring = "workflow-authoring"
+	ToolContextFind       = "context.find"
+	ToolTaskSubmit        = "task.submit"
+	ToolDocumentEdit      = "document.edit"
+	ToolCredentialInput   = "credential.input"
+
+	DefaultTaskWorkflow = "Workflow/global/default-task"
 )
 
 type Mode struct {
 	Name         string          `json:"name" yaml:"mode"`
+	Title        string          `json:"title,omitempty" yaml:"title"`
 	Enabled      bool            `json:"enabled" yaml:"enable"`
 	Capabilities map[string]bool `json:"capabilities" yaml:"capabilities"`
 	Level        string          `json:"level,omitempty" yaml:"-"`
 	Route        string          `json:"-" yaml:"route"`
+	Ref          string          `json:"ref,omitempty" yaml:"-"`
+	DesignRef    string          `json:"designRef" yaml:"designRef"`
+	RefRules     []string        `json:"refRules" yaml:"refRules"`
+	RefDocs      []string        `json:"refDocs" yaml:"refDocs"`
+	Workflows    []string        `json:"workflows" yaml:"workflows"`
+	Tools        []string        `json:"tools" yaml:"tools"`
+	Prompt       string          `json:"prompt" yaml:"prompt"`
 }
 
 type ModeRoute struct {
 	Scope string `json:"scope"`
 	Fixed string `json:"fixed,omitempty"`
 	Modes []Mode `json:"modes"`
+}
+
+type ModeDecision struct {
+	Mode       string   `json:"mode,omitempty"`
+	Source     string   `json:"source"`
+	Model      string   `json:"model,omitempty"`
+	Confidence *float64 `json:"confidence,omitempty"`
+}
+
+func (s *Service) routeMessage(ctx context.Context, route ModeRoute, text string) (ModeRoute, *ModeDecision) {
+	if route.Fixed != "" {
+		return route, &ModeDecision{Mode: route.Fixed, Source: "fixed"}
+	}
+	if s.JudgeMode == nil {
+		return route, nil
+	}
+	var enabled []string
+	for _, mode := range route.Modes {
+		if mode.Enabled {
+			enabled = append(enabled, mode.Name)
+		}
+	}
+	if len(enabled) == 1 {
+		route.Fixed = enabled[0]
+		return route, &ModeDecision{Mode: route.Fixed, Source: "fixed"}
+	}
+	if len(enabled) == 0 {
+		return route, nil
+	}
+	decision, err := s.JudgeMode(ctx, enabled, text)
+	if err == nil {
+		for _, name := range enabled {
+			if decision.Mode == name {
+				route.Fixed = name
+				return route, &decision
+			}
+		}
+	}
+	return route, &ModeDecision{Source: "fallback"}
 }
 
 // ModeAdapter resolves declarations from the live object store for each request.
@@ -47,12 +103,7 @@ func (a ModeAdapter) Resolve(ctx context.Context, scope string) (ModeRoute, erro
 	if scope == "" {
 		scope = "global"
 	}
-	route := ModeRoute{Scope: scope, Modes: []Mode{
-		{Name: ModeTalk, Enabled: true, Capabilities: map[string]bool{}},
-		{Name: ModeDirect, Enabled: true, Capabilities: map[string]bool{CapabilityCredentialInput: true}},
-		{Name: ModeTask, Enabled: true, Capabilities: map[string]bool{CapabilityTaskCreate: true}},
-		{Name: ModeDocEdit, Enabled: true, Capabilities: map[string]bool{CapabilityDocEdit: true}},
-	}}
+	route := ModeRoute{Scope: scope, Modes: defaultModes()}
 	if a.Objects == nil {
 		return route, nil
 	}
@@ -96,6 +147,28 @@ func (a ModeAdapter) Resolve(ctx context.Context, scope string) (ModeRoute, erro
 					base.Capabilities[capability] = enabled
 				}
 				base.Enabled = spec.Enabled
+				base.Ref = "ChatMode/" + key + "/" + object.Name
+				if spec.Title != "" {
+					base.Title = spec.Title
+				}
+				if spec.Prompt != "" {
+					base.Prompt = spec.Prompt
+				}
+				if spec.DesignRef != "" || key != "global" || object.Name != "chat-mode-"+spec.Name {
+					base.DesignRef = spec.DesignRef
+				}
+				if spec.Workflows != nil {
+					base.Workflows = spec.Workflows
+				}
+				if spec.Tools != nil {
+					base.Tools = spec.Tools
+				}
+				if spec.RefDocs != nil {
+					base.RefDocs = spec.RefDocs
+				}
+				if spec.RefRules != nil {
+					base.RefRules = spec.RefRules
+				}
 				route.Modes[i] = base
 				if route.Fixed == spec.Name {
 					route.Fixed = ""
@@ -117,6 +190,54 @@ func (a ModeAdapter) Resolve(ctx context.Context, scope string) (ModeRoute, erro
 		return ModeRoute{}, err
 	}
 	return route, nil
+}
+
+func defaultModes() []Mode {
+	modes := []Mode{
+		{Name: ModeTalk, Capabilities: map[string]bool{}, Tools: []string{ToolContextFind}, RefDocs: []string{"DesignDoc/cored-builtin/concepts/scheme.md"},
+			Prompt: "围绕用户的问题回答，先核对可读的资料，必要时询问缺失的信息。"},
+		{Name: ModeDirect, Capabilities: map[string]bool{CapabilityCredentialInput: true}, Tools: []string{ToolContextFind, ToolCredentialInput}, RefDocs: []string{"DesignDoc/cored-builtin/concepts/event.md"},
+			Prompt: "协助用户完成当前交互。凭据只通过专用输入框提交。"},
+		{Name: ModeTask, Capabilities: map[string]bool{CapabilityTaskCreate: true}, Tools: []string{ToolTaskSubmit, ToolContextFind},
+			Workflows: []string{DefaultTaskWorkflow}, RefDocs: []string{"DesignDoc/cored-builtin/concepts/workflow.md"}, Prompt: "核对任务目标、范围与验收条件。仅在用户明确要求派发时提交任务。"},
+		{Name: ModeDocEdit, Capabilities: map[string]bool{CapabilityDocEdit: true}, Tools: []string{ToolDocumentEdit, ToolWorkflowAuthoring, ToolContextFind}, RefDocs: []string{"DesignDoc/cored-builtin/concepts/workflow.md"},
+			Prompt: "先读取资料和对象规则，保留既有对象约束。新增工作流先给出可验证的草稿，等用户确认后保存。"},
+	}
+	for i := range modes {
+		m := &modes[i]
+		m.Enabled = true
+		m.DesignRef = "DesignDoc/cored-builtin/chat-modes/" + m.Name + ".md"
+		m.RefRules = []string{"DesignDoc/cored-builtin/concepts/rule.md"}
+		if m.Workflows == nil {
+			m.Workflows = []string{}
+		}
+	}
+	return modes
+}
+
+func (r ModeRoute) Active(name string) (Mode, bool) {
+	for _, mode := range r.Modes {
+		if mode.Name == name && mode.Enabled && (r.Fixed == "" || r.Fixed == name) {
+			return mode, true
+		}
+	}
+	return Mode{}, false
+}
+
+func (r ModeRoute) AllowsTool(name, tool string) bool {
+	for _, mode := range r.Modes {
+		if (name == "" || name == mode.Name) && mode.Enabled &&
+			(r.Fixed == "" || r.Fixed == mode.Name) && slices.Contains(mode.Tools, tool) {
+			return true
+		}
+	}
+	return false
+}
+
+func (r ModeRoute) AllowsTask() bool {
+	mode, ok := r.Active(ModeTask)
+	return ok && mode.Capabilities[CapabilityTaskCreate] && slices.Contains(mode.Tools, ToolTaskSubmit) &&
+		slices.Contains(mode.Workflows, DefaultTaskWorkflow)
 }
 
 func (s *Service) modeAdapter() ModeAdapter {
@@ -188,10 +309,13 @@ func (r ModeRoute) prompt() string {
 func (s *Service) ResolveMode(ctx context.Context, id, hostScope string) (ModeRoute, error) {
 	s.mu.Lock()
 	sess := s.sessions()[id]
+	var ref string
 	scope := hostScope
 	if sess != nil {
 		scope = sess.Scope
+		ref = sess.ChatSchemeRef
 	}
 	s.mu.Unlock()
-	return s.modeAdapter().Resolve(ctx, scope)
+	route, _, err := s.resolveChat(ctx, scope, ref)
+	return route, err
 }

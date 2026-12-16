@@ -67,13 +67,17 @@ func registerEventRoutes(d *deps, mux *http.ServeMux) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": fmt.Sprintf("载荷声明的 source=%q 不采纳：来源标注由服务侧判定（注入通道恒 %s）", req.Source, eventpub.SourceHuman)})
 			return
 		}
+		subject := subjectFrom(r, req.Subject)
+		if authenticatedSubject(r) && req.Type == workflow.SignalResume {
+			req.Actor = subject.ID()
+		}
 		ev, err := publisher.Publish(eventpub.Request{
 			Type: req.Type, Involved: req.Involved, Level: req.Level, DedupKey: req.DedupKey,
 			Scope: req.Scope, Run: req.Run, Decision: req.Decision,
 			FilesTouched: req.FilesTouched, Verdict: req.Verdict, Lessons: req.Lessons, // #217 改动账透传
 			Actor: req.Actor, Note: req.Note, DelegatedBy: req.DelegatedBy, // #276 人工介入主体/理由/代批透传
 			SessionID: req.SessionID, TranscriptPath: req.TranscriptPath, Transcript: req.Transcript, // #331 会话 transcript 引用/正文透传
-		}, subjectFrom(r, req.Subject))
+		}, subject)
 		if err != nil {
 			writePublishErr(w, err)
 			return
@@ -214,6 +218,14 @@ func registerEventRoutes(d *deps, mux *http.ServeMux) {
 			}
 			consumer = raw
 		}
+		if r.URL.Query().Get("view") == "catalog" {
+			if consumer != "" {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"error": "Agent 订阅查询请使用事件窗口"})
+				return
+			}
+			serveEventCatalogue(w, r, eventLog, sch, q)
+			return
+		}
 		rows, err := eventLog.QueryEvents(q)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
@@ -287,29 +299,43 @@ func registerEventRoutes(d *deps, mux *http.ServeMux) {
 		for k, v := range evRow {
 			out[k] = v
 		}
-		// 关联链①：同 eventId 的 run（runs face 环内过滤；face 缺席=null）+ 顶层便利词。
-		out["runs"] = faceOrNil(runs != nil, func() any {
-			matched := []map[string]any{}
-			for _, rr := range runs.State().Runs {
-				if rr.EventID == e.EventID {
-					matched = append(matched, map[string]any{
-						"run": rr.Run, "workflow": rr.Workflow, "phase": rr.Phase, "status": rr.Status,
-						"startedAt": rr.StartedAt.UTC().Format(time.RFC3339Nano),
-					})
-				}
+		// A completion signal targets an existing run. A trigger can start several.
+		projection := func(rr workflow.RunRecord, relation string) map[string]any {
+			return map[string]any{
+				"run": rr.Run, "workflow": rr.Workflow, "workflowScope": rr.WorkflowScope,
+				"phase": rr.Phase, "status": rr.Status, "relation": relation,
+				"startedAt": rr.StartedAt.UTC().Format(time.RFC3339Nano),
 			}
-			return matched
-		})
+		}
+		var runRef map[string]any
+		var matched []map[string]any
 		if runs != nil {
-			st := runs.State()
-			for i := len(st.Runs) - 1; i >= 0; i-- {
-				if st.Runs[i].EventID == e.EventID {
-					out["run"] = st.Runs[i].Run
-					out["runPhase"] = st.Runs[i].Phase
-					out["runStatus"] = st.Runs[i].Status
-					break
+			matched = []map[string]any{}
+			for _, rr := range runs.State().Runs {
+				if e.Run > 0 && e.Run == rr.Run {
+					runRef = projection(rr, "target")
+					matched = append(matched, runRef)
+				} else if rr.EventID == e.EventID {
+					ref := projection(rr, "trigger")
+					matched = append(matched, ref)
+					if e.Run <= 0 {
+						runRef = ref
+					}
 				}
 			}
+		}
+		if e.Run > 0 && runRef == nil {
+			if rr, ok := findRunForTrace(nil, o.runStore, e.Run); ok {
+				runRef = projection(rr, "target")
+				matched = append(matched, runRef)
+			}
+		}
+		out["runs"] = matched
+		if runRef != nil {
+			out["runRef"] = runRef
+			out["run"] = runRef["run"]
+			out["runPhase"] = runRef["phase"]
+			out["runStatus"] = runRef["status"]
 		}
 		// 关联链②：同 dedupKey 后续事件（本行剔除；空 dedupKey=无聚合键=null）。
 		out["followUps"] = faceOrNil(e.DedupKey != "", func() any {
@@ -446,6 +472,10 @@ func registerSessionDocEditRoutes(d *deps, mux *http.ServeMux) {
 			return
 		}
 		repo := strings.TrimSpace(req.Repo)
+		if repo == builtinDesignRepo {
+			writeDesignDocErr(w, docrepo.ErrForbidden)
+			return
+		}
 		action := strings.TrimSpace(req.Action)
 		if action == "" {
 			action = "edit"
@@ -624,9 +654,11 @@ func inboxPayload(objects ObjectSource, drafts DraftStaging, face InboxFace, eve
 		}
 	}
 	var propRows []flowbind.InboxProposalRow
+	registered := make(map[string]bool)
 	if objects != nil {
 		if props, err := objects.List(context.Background(), proposalKind, ""); err == nil {
 			for _, po := range props {
+				registered[po.Scope+"/"+po.Name] = true
 				if spec, ok := proposal.Parse(po.Content); ok {
 					propRows = append(propRows, flowbind.InboxProposalRow{Name: po.Name, Scope: po.Scope,
 						Title: spec.Title, Status: spec.Status, UpdatedAt: ""})
@@ -792,15 +824,9 @@ func inboxPayload(objects ObjectSource, drafts DraftStaging, face InboxFace, eve
 	// 时不再造对象深链——行集显式翻「提案对象不在册」词形 + 链接降级事件
 	// 详情，（实测 prop-e52-b 死链课题的投影面根因）。
 	if objects != nil {
-		registered := map[string]bool{}
-		if props, err := objects.List(context.Background(), proposalKind, ""); err == nil {
-			for _, po := range props {
-				registered[po.Name] = true
-			}
-		}
 		for i := range box.Items {
 			r := box.Items[i]
-			if r.Class == flowbind.InboxClassApprovalNeeded && r.Kind == "Proposal" && !registered[r.Name] {
+			if r.Class == flowbind.InboxClassApprovalNeeded && r.Kind == "Proposal" && !registered[r.Scope+"/"+r.Name] {
 				r.Digest = "提案对象不在册：" + r.Digest
 				if r.EventID != "" {
 					r.Link = "#/event/" + r.EventID

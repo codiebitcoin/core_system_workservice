@@ -68,6 +68,20 @@ type Options struct {
 	WatchInterval time.Duration
 	// Ops ops DB 双写钩子（apply_log，concepts/revision.md 双轨审计）。nil=跳过（opslog sqlite 尚未落地）。
 	Ops opslog.Store
+	// OnCommit invalidates metadata caches after a successful commit.
+	OnCommit func(kind string)
+	// OnObjectCommit observes the committed revision in write order. An empty
+	// Content identifies deletion. The callback must not write to the repository.
+	OnObjectCommit func(Object)
+}
+
+func (o Options) committed(obj Object) {
+	if o.OnCommit != nil {
+		o.OnCommit(obj.Kind)
+	}
+	if o.OnObjectCommit != nil {
+		o.OnObjectCommit(obj)
+	}
 }
 
 // GitRepo 文档库 git 后端。一个实例对应一个文档库根目录；写路径全部经
@@ -194,6 +208,17 @@ func (r *GitRepo) concretePath(k scheme.Kind, scope, name string) (string, error
 	pats, err := storagePatterns(k, scope, name, true)
 	if err != nil {
 		return "", err
+	}
+	if len(pats) > 1 && k.Name == "Scheme" {
+		// The active root and imported aspects share a builtin scope but have
+		// different storage branches.
+		root := r.sch.IsActiveObject(scope, name)
+		for _, path := range pats {
+			if (path == "core/scheme.yaml") == root {
+				pats = []string{path}
+				break
+			}
+		}
 	}
 	if len(pats) != 1 {
 		return "", fmt.Errorf("%w: kind %q scope=%q 解析出 %d 条路径（要恰一条）", ErrScope, k.Name, scope, len(pats))
@@ -454,6 +479,7 @@ func (r *GitRepo) applyDelete(req *writeReq) (int64, error) {
 			return 0, err
 		}
 	}
+	r.opts.committed(Object{Kind: d.kind, Scope: d.scope, Name: d.name})
 	r.logApply(obj, meta.RV, "deleted", req)
 	return meta.RV, nil
 }
@@ -624,6 +650,7 @@ func (r *GitRepo) applyWrite(req *writeReq) (int64, string, error) {
 			return 0, "", err
 		}
 	}
+	r.opts.committed(Object{Kind: o.Kind, Scope: o.Scope, Name: o.Name, ResourceVersion: newRV, Content: out})
 	r.logApply(o, newRV, "ok", req)
 	return newRV, action, nil
 }

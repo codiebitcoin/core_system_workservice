@@ -48,7 +48,7 @@ test('#12 出稿自动落草稿：refresh 后调 stageDraft；通路=POST doc-ed
 
 test('#12 designdoc-edit：注入 draftDoc 锚；applyModified 改走 fromDraft（不携 content）', () => {
   assert.match(ddEditSrc, /draftDoc: \{ repo, path \}/, '草稿锚随面板注入');
-  const mm = ddEditSrc.match(/applyModified: \(\) => ctx\.api\.request\('v1\/design-docs\/apply'[\s\S]*?\}\),/);
+  const mm = ddEditSrc.match(/applyModified: \(modified, confirmation\) => ctx\.api\.request\('v1\/design-docs\/apply'[\s\S]*?\}\),/);
   assert.ok(mm, 'applyModified 在场');
   assert.match(mm[0], /fromDraft: true/, 'Apply=fromDraft（草稿缓存为准）');
   assert.ok(!/content: modified/.test(mm[0]), 'fromDraft 不得携 content（后端 400 拒绝）');

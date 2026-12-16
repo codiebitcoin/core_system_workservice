@@ -109,12 +109,13 @@ type TriggerRecord struct {
 	Owner string // owner 解析值（命中谓词的匹配依据：involved scope 根 systems/<s>→<s>，
 	//         global/builtin 同名=scope 根本身；决策依据可查——v0.13）
 
-	Exec      ExecutorBinding // route 目标执行绑定投影（收到时刻的执行计划快照——v0.14）
-	CCExec    ExecutorBinding // cc 目标执行绑定投影（空 cc=零值绑定）
-	Scope     string          // metadata.scope 四层词（BUG-010，event.md 规则 19——总线侧强制回填的派发闸判据）
-	TargetRun int64           // 审批信号目标 run 序号（0=按锚最新挂起 run；>0=定向 run——console 批闸行携带）
-	ParentRun int64           // 子 run 的父 run 序号（0=非子 run；2026-11-28 #6 fanout 接线）
-	ReplayOf  int64           // 人工重放的失败 run 序号
+	Exec                ExecutorBinding // route 目标执行绑定投影（收到时刻的执行计划快照——v0.14）
+	CCExec              ExecutorBinding // cc 目标执行绑定投影（空 cc=零值绑定）
+	Scope               string          // metadata.scope 四层词（BUG-010，event.md 规则 19——总线侧强制回填的派发闸判据）
+	TargetRun           int64           // 审批信号目标 run 序号（0=按锚最新挂起 run；>0=定向 run——console 批闸行携带）
+	ParentRun           int64           // 子 run 的父 run 序号（0=非子 run；2026-11-28 #6 fanout 接线）
+	ReplayOf            int64           // 人工重放的失败 run 序号
+	ReplayWorkflowScope string          // 原运行的实际声明作用域（防同名定义变化）
 	// #352 嵌套子 run 任务名继承锚：父 run 的确定性任务名（"#345 <issue 标题>"）。
 	// 嵌套 ref 链的 briefing 带 issue 锚但 run.Involved 可能是 Workflow 词形——issue 标题缓存
 	// 冷 + 异步补名缺席时，子 run 取不到人读名、hero 回退 workflow@target 技术词形。继承父名
@@ -467,14 +468,24 @@ func (h *TriggerHub) recordLocked(e eventbus.Event) (TriggerRecord, bool) {
 	landed := false
 	routed := map[string]bool{}
 	for _, dd := range all {
-		if dd.Exec.Executor != ExecWorkflow || routed[dd.Exec.Target] {
+		if dd.Exec.Executor != ExecWorkflow || h.runs == nil || !h.wired[ExecWorkflow] {
 			continue
 		}
-		if h.runs != nil && h.wired[ExecWorkflow] {
-			h.runs.StartRun(rec, dd.Exec)
-			routed[dd.Exec.Target] = true
-			landed = true
+		target := dd.Exec.Target
+		if sink, ok := h.runs.(interface{ workflowTarget(string) string }); ok {
+			if resolved := sink.workflowTarget(dd.Route); resolved != "" {
+				target = resolved
+			}
 		}
+		if routed[target] {
+			continue
+		}
+		dispatch := rec
+		dispatch.Route, dispatch.CC, dispatch.For, dispatch.Owner = dd.Route, dd.CC, dd.For, dd.Owner
+		dispatch.Exec, dispatch.CCExec = dd.Exec, dd.CCExec
+		h.runs.StartRun(dispatch, dd.Exec)
+		routed[target] = true
+		landed = true
 	}
 	// 事件驱动推进源首段（v0.29——巡检拍与推进拍合一，workflow.md 规则 15 v0.29 段）：引擎
 	// 内部源事件落 run 的同拍对该拍现势 run 全量执行一次单步推进（与定时拍同一查表落点——
@@ -814,6 +825,8 @@ func forMatch(pred, involved string) bool {
 		return false // 畸形谓词不命中（顺延后行）
 	}
 	switch sel {
+	case "involved":
+		return pat != "" && involved == pat
 	case "owner":
 		return ownerOf(involved) == pat // owner 字面量解析（引擎主体第一段 v0.13）
 	case "scope":

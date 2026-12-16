@@ -165,13 +165,13 @@ export function targetArtifactHtml(artifact) {
     '</div>';
 }
 
-/** Composer 下方的落点入口与已保存草稿。 */
-export function targetSelectorHtml(target, artifact) {
+export function targetSelectorHtml(target) {
   const t = normalizeTarget(target);
   const label = t ? tr('落到：') + targetDisplayLabel(t) : tr('选择落点');
-  return '<button type="button" class="btn btn-chip sm" data-cc-target-open title="' +
-    esc(tr('不选可直接对话。选择落点后，本轮回复会保存为草稿。')) + '">' +
-    esc(label) + '</button>' + targetArtifactHtml(artifact);
+  return '<button type="button" class="chat-target-control' + (t ? ' is-bound' : '') + '" data-cc-target-open aria-haspopup="dialog" title="' +
+    esc(t ? label : tr('选择落点后，本轮回复会保存为草稿。')) + '">' +
+    '<span class="chat-target-icon" aria-hidden="true">◎</span><span class="chat-target-label">' + esc(label) +
+    '</span><span class="chat-target-chevron" aria-hidden="true"></span></button>';
 }
 
 export function canEditChatDocs(route) {
@@ -183,11 +183,14 @@ export function canEditChatDocs(route) {
 export function paintTarget(el) {
   if (!el || typeof el.querySelector !== 'function') return;
   const bar = el.querySelector('[data-cc-target-bar]');
+  const draft = el.querySelector('[data-cc-saved-draft]');
+  if (draft) draft.innerHTML = targetArtifactHtml(CHAT.artifact);
   if (!bar) return;
-  if (CHAT.readOnly) bar.innerHTML = targetArtifactHtml(CHAT.artifact);
-  else if (canEditChatDocs(CHAT.state?.chatMode)) bar.innerHTML = targetSelectorHtml(CHAT.target, CHAT.artifact);
-  else bar.innerHTML = '<span class="small faint">' + esc(tr('当前模式未启用文档编辑')) + '</span>' +
-    targetArtifactHtml(CHAT.artifact);
+  const control = !CHAT.readOnly && canEditChatDocs(CHAT.state?.chatMode) ? targetSelectorHtml(CHAT.target) : '';
+  if (bar.__targetControl !== control) {
+    bar.__targetControl = control;
+    bar.innerHTML = control;
+  }
 }
 
 export function openTargetPicker(el, ctx) {
@@ -195,20 +198,22 @@ export function openTargetPicker(el, ctx) {
   const current = normalizeTarget(CHAT.target);
   const sid = CHAT.sessionId;
   const form = document.createElement('form');
-  form.innerHTML = '<label>' + esc(tr('类型')) + ' <select class="inp" name="kind">' +
+  form.className = 'chat-target-form';
+  form.innerHTML = '<label><span>' + esc(tr('回复保存位置')) + '</span><select class="inp" name="kind">' +
     '<option value="">' + esc(tr('直接对话')) + '</option>' +
     TARGET_KINDS.map((kind) => '<option value="' + esc(kind) + '">' +
       esc(humanWord(kind)) + '</option>').join('') +
-    '</select></label> <label>' + esc(tr('名称')) +
-    ' <input class="inp" name="name" list="cc-target-names"></label>' +
-    '<datalist id="cc-target-names"></datalist> ' +
-    '<button class="btn btn-primary sm" type="submit">' + esc(tr('保存')) + '</button>';
+    '</select></label><label data-cc-target-name><span>' + esc(tr('草稿名称')) + '</span>' +
+    '<input class="inp" name="name" list="cc-target-names" placeholder="' + esc(tr('留空时自动命名')) + '"></label>' +
+    '<datalist id="cc-target-names"></datalist>' +
+    '<div class="chat-target-form-actions"><button class="btn btn-primary" type="submit">' + esc(tr('确认落点')) + '</button></div>';
   const kind = form.elements.namedItem('kind');
   const name = form.elements.namedItem('name');
   kind.value = current?.kind || '';
   name.value = current?.name || '';
   const updateNames = () => {
     name.disabled = !kind.value;
+    form.querySelector('[data-cc-target-name]').hidden = name.disabled;
     form.querySelector('datalist').innerHTML = [...new Set(targetNamesOf(ctx.store, kind.value))]
       .slice(0, 200).map((value) => '<option value="' + esc(value) + '"></option>').join('');
   };
@@ -489,7 +494,7 @@ export function autoLandReady(nodes) {
 
 /** 意图预绑后的自动定稿（本轮正常结束后落一次；失败停 auto，不刷写面）。 */
 export function maybeAutoLand(el) {
-  if (CHAT.landing || CHAT.readOnly || !canEditChatDocs(CHAT.state?.chatMode)) return;
+  if (CHAT.landing || CHAT.readOnly || CHAT.state?.workflowAuthoring || !canEditChatDocs(CHAT.state?.chatMode)) return;
   const turn = CHAT.destinationTurn;
   if (turn) {
     const rows = CHAT.lastNodes || [];

@@ -190,7 +190,7 @@ func opsNodeOf(nodes []NodeView, phase string) (NodeView, bool) {
 // 行 At=RFC3339Nano。
 func opsSuspendedTooLong(hist []HistoryRow, limit time.Duration) bool {
 	for i := len(hist) - 1; i >= 0; i-- {
-		if hist[i].On == EdgeOpsRun || hist[i].On == EdgeOpsRetry {
+		if hist[i].On == EdgeOpsRun || hist[i].On == EdgeOpsRetry || hist[i].On == EdgePrerequisiteReady {
 			at, err := time.Parse(time.RFC3339Nano, hist[i].At)
 			if err != nil {
 				return false

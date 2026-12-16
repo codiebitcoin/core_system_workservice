@@ -10,6 +10,8 @@ package permission
 import (
 	"fmt"
 
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/usersys"
+
 	"gopkg.in/yaml.v3"
 )
 
@@ -28,9 +30,10 @@ type objectDoc struct {
 		Scope string `yaml:"scope"`
 	} `yaml:"metadata"`
 	Spec struct {
-		On          []string     `yaml:"on"` // Role 对象挂载（A49）
-		Permissions []Permission `yaml:"permissions"`
-		Roles       []string     `yaml:"roles"` // Group 只绑 role
+		On          []string                        `yaml:"on"` // Role 对象挂载（A49）
+		Permissions []Permission                    `yaml:"permissions"`
+		Roles       []string                        `yaml:"roles"` // Group 只绑 role
+		Directory   *usersys.DirectoryGroupSnapshot `yaml:"directory"`
 	} `yaml:"spec"`
 }
 
@@ -136,7 +139,7 @@ func (s *System) LoadObjects(docs []ObjectDoc) error {
 				}
 				bound = append(bound, n)
 			}
-			groups[name] = &Group{Name: name, Roles: bound}
+			groups[name] = &Group{Name: name, Roles: bound, Directory: doc.Spec.Directory}
 		}
 	}
 	// 内置 seed（#455）：显式缺席时补 seed（dedup 时 seed 函数返回空批）。空文档批次≠零装载

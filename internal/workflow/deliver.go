@@ -55,8 +55,8 @@ const (
 	// 实测 ~2.5 分钟、风暴积压放大；4 并发把单条 P95 拉回秒级。保序需求=显式置 1 回退串行）。
 	DefaultOutboundWorkers = 4
 	// 失败重试缺省（issue #286 ②：指数退避收敛——failed 不再终局，缺省至多 3 次尝试）。
-	DefaultRetryAttempts = 3               // 单条送达总尝试次数上限（含首次）
-	DefaultRetryBackoff  = 2 * time.Second // 首次重试前等待（×2 指数增长）
+	DefaultRetryAttempts = 3                // 单条送达总尝试次数上限（含首次）
+	DefaultRetryBackoff  = 2 * time.Second  // 首次重试前等待（×2 指数增长）
 	DefaultRetryMaxWait  = 30 * time.Second // 单次退避等待封顶
 )
 
@@ -148,6 +148,8 @@ type DeliveryOptions struct {
 	// 翻转）：事件 involved → 绑定用户 + 依据。返回空用户=未绑定（出站信封不带人锚，
 	// 发送面显式失败不猜默认人）。纯只读判定，在受理锁外调用。
 	ResolveAssignee func(rec TriggerRecord) (user, basis string)
+	// ResolveAssignees returns the recipients of a single event. Each recipient has an independent delivery record.
+	ResolveAssignees func(rec TriggerRecord) []DeliveryAssignee
 	// AssigneeChannel 通配绑定落人后的通道投影真值（issue #286 ①：notification/* 落到
 	// 具体用户时通道不再是诚实但不可路由的 "*"，而投影为装配声明的真值——cored 装配
 	// approvalChannel="im/feishu"；空=不投影=既有行为面零翻转。未绑定/具体通道绑定
@@ -160,6 +162,12 @@ type DeliveryOptions struct {
 	RetryBackoff time.Duration
 	// RetryMaxWait 单次退避等待封顶（<=0 → DefaultRetryMaxWait=30s——风暴下退避不发散）。
 	RetryMaxWait time.Duration
+}
+
+// DeliveryAssignee is a notification recipient and the reason they were selected.
+type DeliveryAssignee struct {
+	User  string
+	Basis string
 }
 
 // DeliveryLog 送达投影的进程内落点（DeliverySink 缺省实现；并发安全；与 RunLog 同构）。
@@ -271,17 +279,16 @@ func NewDeliveryLog(opts *DeliveryOptions) *DeliveryLog {
 // 三闸都只作用于用户通知面：事件本体照常留痕/归档/推进 run（触发主干零旁路）；
 // 同一事件 route+cc 双路同窗聚合为一封（同因同窗至多一封口径——key=dedupKey）。
 func (d *DeliveryLog) Deliver(rec TriggerRecord, b ExecutorBinding, origin string) {
-	// 通知寻址先于取锁（req-approval-bind-user-feishu：解析只读对象面，不持锁做 IO；
-	// 空=未绑定——出站信封不带人锚，发送面显式失败不猜）。
-	assignee, basis := "", ""
-	if d.opts.ResolveAssignee != nil {
-		assignee, basis = d.opts.ResolveAssignee(rec)
-		assignee, basis = strings.TrimSpace(assignee), strings.TrimSpace(basis)
-		if assignee == "" {
-			basis = ""
-		} else if basis == "" {
-			basis = "explicit"
-		}
+	// Resolve before taking the delivery lock. Some installations read users from the document store.
+	var assignees []DeliveryAssignee
+	if d.opts.ResolveAssignees != nil {
+		assignees = d.opts.ResolveAssignees(rec)
+	} else if d.opts.ResolveAssignee != nil {
+		user, basis := d.opts.ResolveAssignee(rec)
+		assignees = []DeliveryAssignee{{User: user, Basis: basis}}
+	}
+	if len(assignees) == 0 {
+		assignees = []DeliveryAssignee{{}}
 	}
 	d.mu.Lock()
 	// 闸一：等级下限。
@@ -306,23 +313,47 @@ func (d *DeliveryLog) Deliver(rec TriggerRecord, b ExecutorBinding, origin strin
 		}
 		d.lastDup[rec.DedupKey] = now
 	}
+	projections := make([]DeliveryRecord, 0, len(assignees))
+	for _, assignee := range assignees {
+		projections = append(projections, d.acceptDeliveryLocked(rec, b, origin, assignee))
+	}
+	d.mu.Unlock()
+
+	if d.opts.Outbound != nil {
+		for _, proj := range projections {
+			select {
+			case d.outCh <- proj:
+			default:
+				d.finish(proj.Delivery, fmt.Errorf("出站队列满（容量=%d，受理路径不阻塞）", d.opts.OutboundQueue))
+			}
+		}
+	}
+}
+
+func (d *DeliveryLog) acceptDeliveryLocked(rec TriggerRecord, b ExecutorBinding, origin string, assignee DeliveryAssignee) DeliveryRecord {
 	d.seq++
 	d.accepted++
 	if excess := len(d.ring) + 1 - d.opts.RingSize; excess > 0 {
 		d.ring = d.ring[excess:]
 		d.dropped += int64(excess)
 	}
+	user, basis := strings.TrimSpace(assignee.User), strings.TrimSpace(assignee.Basis)
+	if user == "" {
+		basis = ""
+	} else if basis == "" {
+		basis = "explicit"
+	}
 	proj := DeliveryRecord{
 		Delivery: d.seq, Origin: origin, Status: DeliverAccepted,
 		TriggerSeq: rec.Seq, EventID: rec.EventID, Type: rec.Type, DedupKey: rec.DedupKey,
 		Level: rec.Level, Route: rec.Route, Owner: rec.Owner, At: rec.ReceivedAt,
-		Assignee: assignee, AssigneeBasis: basis,
+		Assignee: user, AssigneeBasis: basis,
 	}
 	// 通道投影真值（issue #286 ①）：通配绑定（notification/* 词形；Wildcard 既有词形 "*"）
 	// 落到具体用户 → 投影装配声明的真通道（im/feishu 可路由）；未绑定/具体通道绑定保留
 	// 原词形（"*"=未绑定的诚实词形）。
 	proj.Channel = b.Target
-	if assignee != "" && d.opts.AssigneeChannel != "" &&
+	if user != "" && d.opts.AssigneeChannel != "" &&
 		(proj.Channel == Wildcard || strings.HasSuffix(proj.Channel, "/*")) {
 		proj.Channel = d.opts.AssigneeChannel
 	}
@@ -331,16 +362,7 @@ func (d *DeliveryLog) Deliver(rec TriggerRecord, b ExecutorBinding, origin strin
 	if d.opts.Store != nil {
 		persistAppend("送达受理", d.opts.Store.AppendDelivery(deliveryToRow(proj)))
 	}
-	d.mu.Unlock()
-
-	if d.opts.Outbound == nil {
-		return
-	}
-	select {
-	case d.outCh <- proj:
-	default:
-		d.finish(proj.Delivery, fmt.Errorf("出站队列满（容量=%d，受理路径不阻塞）", d.opts.OutboundQueue))
-	}
+	return proj
 }
 
 // outboundLoop 出站协程：逐条消费队列；Close 取消生存期后退出（队列残留任务留 accepted）。

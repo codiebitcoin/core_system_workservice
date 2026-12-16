@@ -152,7 +152,7 @@ export function shellHtml(repo, path, focus) {
     return '<button type="button" class="btn btn-ghost sm ddedit-expand" data-dde-expand="' + side +
       '" aria-label="' + esc(tip) + '" title="' + esc(tip) + '" aria-pressed="' + (on ? 'true' : 'false') + '">⤢</button>';
   };
-  return '<div class="view-inner ddedit-screen">' +
+  return '<div class="view-inner workspace-page ddedit-screen">' +
     screenHead(tr('修改文档'), repo + '/' + path,
       chipGo(tr('← 返回设计文档'), back, 'mute', false)) +
     '<div class="ddedit-bleed"><div class="ddedit-grid ' + esc(focusClass(focus)) + '" data-dde-grid>' +
@@ -223,7 +223,7 @@ export function render(el, ctx) {
   const p = ctx.params || {};
   const repo = String(p.repo || ''), path = String(p.path || '');
   if (!repo || !path) {
-    el.innerHTML = '<div class="view-inner">' + screenHead(tr('修改文档'), tr('缺参数')) +
+    el.innerHTML = '<div class="view-inner workspace-page">' + screenHead(tr('修改文档'), tr('缺参数')) +
       emptyBox(tr('未指定文档'), tr('请从设计文档工作台选中文件后点「修改文档」。')) + '</div>';
     return;
   }
@@ -259,6 +259,10 @@ export function render(el, ctx) {
       return;
     }
     const data = (r && r.data && typeof r.data === 'object') ? r.data : {};
+    if (data.readOnly) {
+      ctx.go('designdoc/' + encodeURIComponent(data.repo || repo) + '/' + encodeURIComponent(path));
+      return;
+    }
     let content = String(data.content != null ? data.content : '');
     let baseSha = String(data.sha || '');
     paintSides(el, ctx, repo, path, data);
@@ -282,10 +286,10 @@ export function render(el, ctx) {
       samples: [tr('把某节改成分步说明'), tr('补失败处理'), tr('统一术语')],
       placeholder: tr('说明要改什么…'),
       // #12 Apply=fromDraft（草稿缓存为准，不携 content；baseSha 乐观锁保留）。
-      applyModified: () => ctx.api.request('v1/design-docs/apply', {
+      applyModified: (modified, confirmation) => ctx.api.request('v1/design-docs/apply', {
         method: 'POST',
         body: {
-          repo, path, baseSha, fromDraft: true, fieldManager: 'console:doc-chat',
+          repo, path, baseSha, fromDraft: true, ...confirmation, expectedDraft:modified, fieldManager: 'console:doc-chat',
           reasonRef: 'doc-chat:' + repo + '/' + path,
         },
       }),

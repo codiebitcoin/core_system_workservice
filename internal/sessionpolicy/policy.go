@@ -1,0 +1,307 @@
+// Package sessionpolicy resolves versioned session imports shared by Chat and Workflow.
+package sessionpolicy
+
+import (
+	"context"
+	_ "embed"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
+	"gopkg.in/yaml.v3"
+)
+
+//go:embed defaults.yaml
+var defaults []byte
+
+type Reader interface {
+	Get(context.Context, string, string, string) (*repository.Object, error)
+}
+type Stage struct {
+	Action  string   `json:"action" yaml:"action"`
+	Label   string   `json:"label" yaml:"label"`
+	Outputs []string `json:"outputs" yaml:"outputs"`
+}
+type Memory struct {
+	Enabled      bool     `json:"enabled" yaml:"enabled"`
+	Sources      []string `json:"sources" yaml:"sources"`
+	HistoryTurns int      `json:"historyTurns" yaml:"historyTurns"`
+	MaxChars     int      `json:"maxChars" yaml:"maxChars"`
+	TTLMinutes   int      `json:"ttlMinutes" yaml:"ttlMinutes"`
+	MaxLessons   int      `json:"maxLessons" yaml:"maxLessons"`
+	Writeback    bool     `json:"writeback" yaml:"writeback"`
+}
+
+func (m Memory) Uses(name string) bool { return m.Enabled && slices.Contains(m.Sources, name) }
+
+type Rule struct {
+	RefRules        []string `json:"refRules,omitempty" yaml:"refRules"`
+	RequiredInputs  []string `json:"requiredInputs,omitempty" yaml:"requiredInputs"`
+	RequiredOutputs []string `json:"requiredOutputs,omitempty" yaml:"requiredOutputs"`
+	DeniedTools     []string `json:"deniedTools,omitempty" yaml:"deniedTools"`
+}
+type Plan struct {
+	Type        string           `json:"type,omitempty" yaml:"type"`
+	Imports     []string         `json:"imports" yaml:"imports"`
+	Modes       []string         `json:"modes,omitempty" yaml:"modes"`
+	DesignApply string           `json:"designApply,omitempty" yaml:"designApply"`
+	Stages      map[string]Stage `json:"stages" yaml:"stages"`
+	Prompt      string           `json:"prompt,omitempty" yaml:"prompt"`
+	Tools       []string         `json:"tools,omitempty" yaml:"tools"`
+	RefDocs     []string         `json:"refDocs,omitempty" yaml:"refDocs"`
+	RefRules    []string         `json:"refRules,omitempty" yaml:"refRules"`
+	RefTags     []string         `json:"refTags,omitempty" yaml:"refTags"`
+	TagRules    []string         `json:"tagRules,omitempty" yaml:"tagRules"`
+}
+type Effective struct {
+	Ref       string           `json:"ref"`
+	Plan      Plan             `json:"plan"`
+	MemoryRef string           `json:"memoryRef,omitempty"`
+	Memory    Memory           `json:"memory"`
+	Rules     Rule             `json:"rules"`
+	Versions  map[string]int64 `json:"versions"`
+}
+
+const DefaultChat = "ChatScheme/global/default"
+const DefaultMemory = "MemoryScheme/global/default"
+
+func Register(s *scheme.Scheme) {
+	for kind, fields := range map[string]map[string]any{
+		"MemoryScheme": {"enabled": "!bool", "sources": "[]string", "maxChars": "!int", "ttlMinutes": "!int", "maxLessons": "!int", "historyTurns": "!int", "writeback": "!bool"},
+		"RuleScheme":   {"requiredInputs": "?[]string", "requiredOutputs": "?[]string", "deniedTools": "?[]string", "refRules": "?[]ref"},
+		"ChatScheme":   {"imports": "?[]ref", "modes": "[]string", "designApply": "!confirm|direct", "stages": "!object"},
+		"WorkScheme":   {"type": "!agentwork|agent", "imports": "?[]ref", "refDocs": "?[]ref", "refRules": "?[]ref", "refTags": "?[]string", "tagRules": "?[]string", "prompt": "!string", "tools": "?[]string", "stages": "!object"},
+	} {
+		if _, err := s.Lookup(kind); err != nil {
+			dir := strings.ToLower(kind) + "s/<name>.yaml"
+			s.RegisterRuntimeKind(scheme.Kind{Name: kind, Builtin: true, Storage: "global/" + dir + " | systems/<s>/" + dir + " | systems/<s>/instances/<i>/" + dir, Spec: fields, DesignRef: "concepts/" + strings.ToLower(kind) + ".md"})
+		}
+	}
+}
+
+func Split(ref string) (kind, scope, name string, err error) {
+	kind, rest, ok := strings.Cut(ref, "/")
+	i := strings.LastIndex(rest, "/")
+	if !ok || i < 1 || i >= len(rest)-1 || strings.ContainsAny(ref, " \t\n?#\\") || strings.Contains(ref, "..") || strings.Contains(ref, "//") {
+		err = fmt.Errorf("无效引用 %q", ref)
+		return
+	}
+	return kind, rest[:i], rest[i+1:], nil
+}
+
+func DefaultSpec(kind string) map[string]any {
+	var all map[string]map[string]any
+	if err := yaml.Unmarshal(defaults, &all); err != nil {
+		panic(err)
+	}
+	return all[kind]
+}
+func Read(ctx context.Context, src Reader, ref string, target any) (int64, error) {
+	k, s, n, err := Split(ref)
+	if err != nil {
+		return 0, err
+	}
+	var obj *repository.Object
+	if src != nil {
+		obj, err = src.Get(ctx, k, s, n)
+	} else {
+		err = repository.ErrNotFound
+	}
+	if err == nil && obj != nil {
+		return obj.ResourceVersion, repository.DecodeObjectSpec(obj.Content, target)
+	}
+	if (src == nil || errors.Is(err, repository.ErrNotFound) || errors.Is(err, repository.ErrNotRegistered)) && s == "global" && n == "default" {
+		if spec := DefaultSpec(k); spec != nil {
+			b, _ := yaml.Marshal(spec)
+			return 0, yaml.Unmarshal(b, target)
+		}
+	}
+	return 0, fmt.Errorf("无法读取 %s", ref)
+}
+func CheckMemory(m Memory) error {
+	if m.MaxChars < 1 || m.MaxChars > 50000 || m.TTLMinutes < 1 || m.TTLMinutes > 525600 || m.HistoryTurns < 0 || m.HistoryTurns > 50 || m.MaxLessons < 0 || m.MaxLessons > 20 {
+		return errors.New("记忆参数超出范围")
+	}
+	for _, s := range m.Sources {
+		if s != "history" && s != "CtxCache" && s != "session_writeback" {
+			return fmt.Errorf("未知记忆源 %s", s)
+		}
+	}
+	return nil
+}
+func validatePlan(k string, p Plan) error {
+	acts := []string{"assemble", "draft", "reconcile"}
+	if k == "WorkScheme" {
+		// agentwork=现行 type（人话标题「AgentWork规则」）；agent=旧值兼容存量对象。
+		if p.Type != "agentwork" && p.Type != "agent" || strings.TrimSpace(p.Prompt) == "" {
+			return errors.New("需要 agentwork 类型与工作指令")
+		}
+		acts = []string{"assemble", "execute", "record"}
+	} else if k == "ChatScheme" {
+		if p.DesignApply != "confirm" && p.DesignApply != "direct" {
+			return errors.New("designApply 只支持 confirm 或 direct")
+		}
+		if len(p.Modes) == 0 {
+			return errors.New("需要至少一种对话模式")
+		}
+		for _, m := range p.Modes {
+			if !slices.Contains([]string{"talk", "direct", "doc-edit", "task"}, m) {
+				return fmt.Errorf("未知模式 %q", m)
+			}
+		}
+	} else {
+		return errors.New("需要 ChatScheme 或 WorkScheme")
+	}
+	if k == "ChatScheme" && (p.Type != "" || p.Prompt != "" || len(p.RefDocs)+len(p.RefRules)+len(p.Tools)+len(p.RefTags)+len(p.TagRules) > 0) {
+		return errors.New("对话资料与工具请在 ChatMode 中声明")
+	}
+	if k == "WorkScheme" && (p.DesignApply != "" || len(p.Modes) > 0) {
+		return errors.New("对话策略只适用于 ChatScheme")
+	}
+	if len(p.Stages) != 3 {
+		return errors.New("需要 s1、s2、s3 三段")
+	}
+	for i, act := range acts {
+		st := p.Stages[fmt.Sprintf("s%d", i+1)]
+		if st.Action != act || strings.TrimSpace(st.Label) == "" || len(st.Outputs) == 0 {
+			return fmt.Errorf("s%d 需要 %s、名称和产物", i+1, act)
+		}
+	}
+	return nil
+}
+func Resolve(ctx context.Context, src Reader, scope, ref string, extra []string) (Effective, error) {
+	var e Effective
+	if scope == "" {
+		scope = "global"
+	}
+	if ref == "" {
+		ref = DefaultChat
+		if scope != "global" && src != nil {
+			if _, err := src.Get(ctx, "ChatScheme", scope, "default"); err == nil {
+				ref = "ChatScheme/" + scope + "/default"
+			} else if !errors.Is(err, repository.ErrNotFound) && !errors.Is(err, repository.ErrScope) && !errors.Is(err, repository.ErrNotRegistered) {
+				return e, err
+			}
+		}
+	}
+	k, s, _, err := Split(ref)
+	if err != nil || s != "global" && s != scope {
+		return e, fmt.Errorf("方案不适用于 %s", scope)
+	}
+	rv, err := Read(ctx, src, ref, &e.Plan)
+	if err != nil {
+		return e, err
+	}
+	if err = validatePlan(k, e.Plan); err != nil {
+		return e, err
+	}
+	e.Ref = ref
+	e.Versions = map[string]int64{ref: rv}
+	err = e.resolveImports(ctx, src, scope, append(slices.Clone(e.Plan.Imports), extra...))
+	return e, err
+}
+func Imports(ctx context.Context, src Reader, scope string, refs []string) (Effective, error) {
+	e := Effective{Versions: map[string]int64{}}
+	err := e.resolveImports(ctx, src, scope, refs)
+	return e, err
+}
+func (e *Effective) resolveImports(ctx context.Context, src Reader, scope string, refs []string) error {
+	for _, ref := range refs {
+		if _, seen := e.Versions[ref]; seen && ref != e.Ref {
+			continue
+		}
+		k, s, _, err := Split(ref)
+		if err != nil || s != "global" && s != scope {
+			return fmt.Errorf("不可导入 %q", ref)
+		}
+		var rv int64
+		switch k {
+		case "MemoryScheme":
+			if e.MemoryRef != "" {
+				return errors.New("多个记忆方案冲突，请指定唯一的 MemoryScheme")
+			}
+			e.MemoryRef = ref
+			rv, err = Read(ctx, src, ref, &e.Memory)
+			if err == nil {
+				err = CheckMemory(e.Memory)
+			}
+		case "RuleScheme":
+			var r Rule
+			rv, err = Read(ctx, src, ref, &r)
+			e.Rules.RefRules = append(e.Rules.RefRules, r.RefRules...)
+			e.Rules.RequiredInputs = append(e.Rules.RequiredInputs, r.RequiredInputs...)
+			e.Rules.RequiredOutputs = append(e.Rules.RequiredOutputs, r.RequiredOutputs...)
+			e.Rules.DeniedTools = append(e.Rules.DeniedTools, r.DeniedTools...)
+		default:
+			return fmt.Errorf("不支持的导入 %q", ref)
+		}
+		if err != nil {
+			return err
+		}
+		e.Versions[ref] = rv
+	}
+	for _, tool := range e.Plan.Tools {
+		if slices.Contains(e.Rules.DeniedTools, tool) {
+			return fmt.Errorf("规则禁止工具 %s", tool)
+		}
+	}
+	return nil
+}
+
+func Validator(src Reader, kind string) func([]byte) error {
+	return func(raw []byte) error {
+		var doc struct {
+			Metadata struct{ Scope string }
+			Spec     yaml.Node
+		}
+		if err := yaml.Unmarshal(raw, &doc); err != nil {
+			return err
+		}
+		var dst any
+		switch kind {
+		case "MemoryScheme":
+			dst = &Memory{}
+		case "RuleScheme":
+			dst = &Rule{}
+		default:
+			dst = &Plan{}
+		}
+		b, err := yaml.Marshal(&doc.Spec)
+		if err != nil {
+			return err
+		}
+		dec := yaml.NewDecoder(strings.NewReader(string(b)))
+		dec.KnownFields(true)
+		if err = dec.Decode(dst); err != nil {
+			return err
+		}
+		switch v := dst.(type) {
+		case *Memory:
+			return CheckMemory(*v)
+		case *Rule:
+			for _, ref := range v.RefRules {
+				if !strings.HasPrefix(ref, "DesignDoc/") && !strings.HasPrefix(ref, "Rule/") {
+					return fmt.Errorf("不支持的规则文档引用 %q", ref)
+				}
+			}
+			if len(v.RefRules)+len(v.DeniedTools)+len(v.RequiredInputs)+len(v.RequiredOutputs) == 0 {
+				return errors.New("规则不能为空")
+			}
+		case *Plan:
+			if err = validatePlan(kind, *v); err != nil {
+				return err
+			}
+			e := Effective{Plan: *v, Versions: map[string]int64{}}
+			if err := e.resolveImports(context.Background(), src, doc.Metadata.Scope, v.Imports); err != nil {
+				return err
+			}
+			if kind == "ChatScheme" && len(e.Rules.RequiredInputs)+len(e.Rules.RequiredOutputs) > 0 {
+				return fmt.Errorf("对话无法满足 Worker 输入输出规则")
+			}
+		}
+		return nil
+	}
+}

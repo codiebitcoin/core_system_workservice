@@ -7,6 +7,7 @@
 import {
   engineWorkflowPlanName, engineInnerDocName, innerAgentAnchorDocName, acceptanceDocName, verdictDocBaseName,
 } from './workflow-parts.js';
+import { issueExternalURL } from '../core/format.js';
 import { chip } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
 
@@ -135,5 +136,5 @@ export function wfNodeExternalArtifacts(run, node) {
   const anchor = runIssueAnchorOf(run);
   if (!anchor) return [];
   return [{ kind: 'GitHub', label: 'issue #' + anchor.number + ' 回评（外链）',
-    url: 'https://github.com/friddle-self-recursive-agent/' + anchor.repo + '/issues/' + anchor.number }];
+    url: issueExternalURL(anchor.repo, anchor.number) }].filter((item) => item.url);
 }

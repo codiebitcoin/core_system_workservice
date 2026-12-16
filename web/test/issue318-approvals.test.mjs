@@ -71,7 +71,19 @@ test('#318 ③ 升级停等卡词形：原因随卡 + 批准恢复/驳回终止�
   assert.match(src, /驳回终止/, '驳回=终态词形');
   assert.match(src, /轨迹行未见升级原因/, '原因缺席=诚实注记不编造');
   const mainSrc = read('main.js');
-  assert.match(mainSrc, /数字不同=快照未刷新/, '侧栏徽标 tooltip 带口径词形');
+  assert.match(mainSrc, /数字表示待我审批的事项数/, '侧栏徽标说明计数范围');
+  assert.doesNotMatch(mainSrc, /数字不同=快照未刷新/);
+});
+
+test('提案仅在待审时显示一次，同名的其他范围通知不受影响', () => {
+  const store = storeOf([], ['a', 'b'].map(scope => ({
+    id: scope, type: 'ApprovalNeeded', involved: 'Proposal/' + scope + '/example',
+  })));
+  const proposal = { scope: 'a', name: 'example', status: 'submitted' };
+  store.proposals = () => [proposal];
+  assert.deepEqual(pendingItems({ store }).map(it => it.key), ['proposal|a|example', 'ev|b']);
+  proposal.status = 'approved';
+  assert.deepEqual(pendingItems({ store }).map(it => it.key), ['ev|b']);
 });
 
 test('#318 ④ batchBarHtml：≥2 件出按组按钮；readonly 不出按钮；单件不出条', () => {

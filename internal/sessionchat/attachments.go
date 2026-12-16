@@ -176,7 +176,7 @@ func (s *Service) storeAttachment(sessionID string, header *multipart.FileHeader
 func (s *Service) attachmentRequest(r *http.Request) (Attachment, string, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	sess := s.sessions()[r.PathValue("id")]
+	sess := s.sessionForRequest(r)
 	if sess == nil || s.Dir == "" {
 		return Attachment{}, "", false
 	}
@@ -253,10 +253,6 @@ func serveChatAttachment(w http.ResponseWriter, r *http.Request, path, name, med
 }
 
 func (s *Service) handleFileMessage(w http.ResponseWriter, r *http.Request) {
-	if s.Dir == "" {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "当前会话未配置附件存储"})
-		return
-	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxUploadBytes+(1<<20))
 	if err := r.ParseMultipartForm(1 << 20); err != nil {
 		status := http.StatusBadRequest
@@ -287,8 +283,15 @@ func (s *Service) handleFileMessage(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": "全部附件合计上限 50 MiB"})
 		return
 	}
+	if s.handleDocumentTurn(w, r, text, key, headers) {
+		return
+	}
+	if s.Dir == "" {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "当前会话未配置附件存储"})
+		return
+	}
 	s.mu.Lock()
-	sess := s.sessions()[r.PathValue("id")]
+	sess := s.sessionForRequest(r)
 	if sess == nil {
 		s.mu.Unlock()
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "会话不存在"})

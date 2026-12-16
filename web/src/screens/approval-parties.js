@@ -8,8 +8,7 @@
  * 本模块只做三件事（纯函数零 DOM——node 机械直测）：
  * ① applicantOf：从待批项/apply_log 行回捞申请方（subject + 来源 + 理由）——不按缺席编造；
  * ② adjudicatorHtml：裁决方信息条（当前登录主体 + 岗位提示）；
- * ③ grantConfirmHtml/grantMemoryNote：独立授权弹窗分面（不复用审批视图——规则 7），
- *   批准成功后按 (workflow, permissionScope/action) 键 POST /v1/authorizations/grant 记忆。
+ * ③ runApprovalTargetHtml：运行审批的工作流、System、Scope 和申请来源。
  *
  * 数据可得性：subject 来源=apply_log 行（denial 行必带 subject，opslog §2 契约）——
  * GET /v1/history/{kind}/{name} 现捞；理由=reasonRef/summary/digest 原文直投；裁决方=
@@ -17,6 +16,7 @@
 
 import { esc, relAge, trunc } from '../core/format.js';
 import { t as tr, getLocale } from '../core/i18n.js';
+import { chipGo, involvedRoute } from '../render/chips.js';
 
 /* ── 裁决方（谁在批）── */
 
@@ -94,19 +94,19 @@ export function applicantRowOf(it) {
   if (!it || !it.kind) return null;
   if (it.kind === 'draft') {
     const d = it.draft || {};
-    return { subject: '', fieldManager: d.fieldManager || d.writer || '', source: '', summary: d.summary || '', reasonRef: d.reasonRef || '' };
+    return { subject: d.subject || '', fieldManager: d.fieldManager || d.writer || '', source: d.source || '', summary: d.summary || '', reasonRef: d.reasonRef || '' };
   }
   if (it.kind === 'run') {
     const r = it.run || {};
-    return { subject: '', fieldManager: '', source: '', involved: r.involved || r.route || '', summary: r.suspendWhy || '' };
+    return { subject: r.triggerActor || '', source: r.triggerSource || '', involved: r.involved || '', eventId: r.eventId || '', summary: r.suspendWhy || '' };
   }
   if (it.kind === 'proposal') {
     const p = it.proposal || {};
-    return { subject: '', fieldManager: p.fieldManager || p.writer || '', source: '', summary: p.summary || '' };
+    return { subject: p.subject || '', fieldManager: p.fieldManager || p.writer || '', source: p.source || '', summary: p.summary || '' };
   }
   if (it.kind === 'event') {
     const e = it.ev || {};
-    return { subject: '', fieldManager: '', source: e.source || '', involved: e.involved || '', summary: e.summary || e.digest || '' };
+    return { subject: e.actor || e.subject || '', source: e.source || '', involved: e.involved || '', eventId: e.eventId || '', summary: e.summary || e.digest || '' };
   }
   if (it.kind === 'bind') {
     const b = it.bind || {};
@@ -118,12 +118,12 @@ export function applicantRowOf(it) {
 /** 申请方一行 HTML（在册字段投影——主体/来源全缺=「未见账」不编造）。 */
 export function applicantLineHtml(row) {
   const text = applicantTextOf(row);
-  if (!text) {
-    return '<div class="small" data-ap-applicant style="margin-top:4px"><span class="faint">' +
-      esc(tr('申请方')) + '</span> <span class="faint">' + esc(tr('未见账（对象键与来源缺席——从对象应用史回捞中）')) + '</span></div>';
-  }
+  const event = row?.eventId;
+  const target = row?.involved;
+  const route = event ? 'event/' + encodeURIComponent(event) : involvedRoute(target);
+  const link = route ? ' ' + chipGo(event ? tr('来源事件') : target, route, 'mute') : '';
   return '<div class="small" data-ap-applicant style="margin-top:4px"><span class="faint">' +
-    esc(tr('申请方')) + '</span> <b class="mono">' + esc(text) + '</b></div>';
+    esc(tr('申请方')) + '</span> <b class="mono">' + esc(text || tr('未见账（申请主体未记录）')) + '</b>' + link + '</div>';
 }
 
 /** 理由原文一行（justification/reasonRef/summary——缺席=零行，不占版面）。 */
@@ -146,10 +146,48 @@ export async function fetchApplicantFromHistory(api, kind, scope, name) {
     const rows = (r.data && Array.isArray(r.data.entries)) ? r.data.entries : [];
     for (const row of rows) {
       const sub = applicantSubjectOf(row);
-      if (sub) return { subject: sub, fieldManager: applicantSourceOf(row), source: '', summary: '', reasonRef: String(row.reasonRef || '') };
+      if (sub || applicantSourceOf(row)) return { subject: sub, fieldManager: applicantSourceOf(row), source: '', summary: '', reasonRef: String(row.reasonRef || '') };
     }
     return null;
   } catch { return null; }
+}
+
+/** Resolve the event that actually opened this approval, or the history of its exact object. */
+export async function resolveApprovalApplicant(api, item) {
+  const recorded = applicantRowOf(item);
+  if (!recorded || !api) return recorded;
+  const fromEvent = (event) => ({
+    subject: event.actor || event.subject || recorded.subject || '',
+    source: event.source || recorded.source || '',
+    involved: event.involved || recorded.involved || '',
+    eventId: event.eventId || recorded.eventId || '',
+    summary: recorded.summary || event.summary || '',
+  });
+  if (item.kind === 'run' || item.kind === 'event') {
+    let id = recorded.eventId;
+    let trace;
+    if (!id && item.kind === 'run' && item.run?.run && api.workflowRunTrace) {
+      const result = await api.workflowRunTrace(item.run.run);
+      trace = result?.data;
+      id = trace?.trigger?.eventId;
+    }
+    if (id) {
+      const linked = (trace?.events || []).find((event) => event.eventId === id);
+      if (linked?.source) return fromEvent(linked);
+      const event = (await api.event?.(id))?.data?.event;
+      if (event) return fromEvent(event);
+      return { ...recorded, eventId: id };
+    }
+    const dedup = item.run?.dedupKey || trace?.trigger?.dedupKey || '';
+    if (dedup.startsWith('manual:')) return { ...recorded, source: 'manual' };
+    if (dedup.startsWith('timer:')) return { ...recorded, source: 'timer' };
+    return recorded;
+  }
+  if (applicantSourceOf(recorded)) return recorded;
+  const obj = item.kind === 'draft' ? item.draft : item.proposal;
+  if (!obj?.name) return recorded;
+  const history = await fetchApplicantFromHistory(api, item.kind === 'proposal' ? 'Proposal' : obj.kind, obj.scope, obj.name);
+  return history ? { ...recorded, ...history, summary: recorded.summary } : recorded;
 }
 
 /* ── 授权分面（规则 7：授权弹窗独立——批的是能力不是内容）── */
@@ -163,51 +201,23 @@ export function grantKeyParts(action) {
   return { scope: raw.slice(0, i), action: raw.slice(i + 1) };
 }
 
-/** 授权确认弹窗正文（独立分面——不复用审批 confirmModal 文案）：
- * 展示 申请方 / permissionScope / action / justification / 记忆键(workflow, action) / rv。
- * 数据缺席就写「未声明」，不编造授权键。 */
-export function grantConfirmHtml(g) {
-  const x = g && typeof g === 'object' ? g : {};
-  const key = grantKeyParts(x.action);
-  const line = (k, v, mono) => '<div class="small" style="margin-top:4px"><span class="faint">' + esc(k) +
-    '</span> ' + (mono ? '<span class="mono">' : '') + esc(String(v == null ? '' : v)) + (mono ? '</span>' : '') + '</div>';
-  return '<div data-ap-grant-facet>' +
-    '<div class="small faint">' + esc(tr('这是授权（能力放行），不是内容审批——批的是权限升级，不是某份文档改动。')) + '</div>' +
-    line(tr('申请方'), x.applicant || tr('未声明'), true) +
-    line(tr('授权键 permissionScope'), key.scope || tr('未声明'), true) +
-    line(tr('授权键 action'), key.action || tr('未声明'), true) +
-    (x.workflow ? line(tr('记忆键 workflow'), x.workflow, true) : '') +
-    (x.rv ? line(tr('Workflow rv'), x.rv, true) : '') +
-    (x.justification
-      ? '<div class="small" style="margin-top:4px"><span class="faint">' + esc(tr('justification')) + '</span>' +
-        '<div style="white-space:pre-line;line-height:1.55;margin-top:2px">' + esc(trunc(String(x.justification), 400)) + '</div></div>'
-      : line(tr('justification'), tr('未声明——无理由的越权声明不该批'))) +
-    '<div class="small faint" style="margin-top:6px;border-top:1px dashed var(--border);padding-top:6px">' +
-    esc(tr('批准=记录 (workflow, permissionScope/action) 授权记忆：同 workflow 同键后续升级请求免弹窗直接放行；rv 变更或人工吊销即失效。')) +
-    '</div></div>';
-}
-
-/** 授权记忆落账（批准成功后调用）：POST /v1/authorizations/grant——失败只注记返回 false，
- * 不翻转已发生的判定（记忆账非权威，重批即重建）。 */
-export async function grantMemoryRecord(api, g) {
-  const x = g && typeof g === 'object' ? g : {};
-  if (!api || typeof api.authGrant !== 'function' || !x.workflow || !x.action) return false;
-  try {
-    const r = await api.authGrant({
-      workflow: String(x.workflow), action: String(x.action),
-      workflowRv: Number(x.rv) || 0, grantedBy: currentSubject(),
-    });
-    return !!(r && r.ok);
-  } catch { return false; }
-}
-
-/** 授权记忆一行注记（run 卡批准后提示——同键下次免弹窗；缺席=零行）。 */
-export function grantMemoryNote(recorded, keyText) {
-  if (!keyText) return '';
-  return '<div class="small faint" data-ap-grant-memory style="margin-top:6px">' +
-    esc(recorded
-      ? tr('已记授权记忆（') + esc(keyText) + tr('）——同 workflow 同键后续升级请求免弹窗。')
-      : tr('授权记忆未落账（') + esc(keyText) + tr('）——下次同键升级请求将再次弹窗。')) +
+/** 运行审批按这次运行展示。普通审批闸的记忆由运行引擎按流程配置处理。 */
+export function runApprovalTargetHtml(anchor, run, resume, applicant) {
+  const target = grantKeyParts(String(anchor || '').replace(/^Workflow\//, ''));
+  const scope = target.scope;
+  const system = scope && !['global', 'builtin'].includes(scope)
+    ? scope.replace(/^systems\//, '').split('/')[0] : '';
+  const line = (label, value) => '<div class="small" style="margin-top:4px"><span class="faint">' +
+    esc(tr(label)) + '</span> <span class="mono">' + esc(value || tr('未记录')) + '</span></div>';
+  return '<div data-run-approval-target>' +
+    line('工作流', target.action) +
+    line('运行', run > 0 ? '#' + run : '') +
+    line('System', system || (scope ? tr('全局') : '')) +
+    line('Scope', scope) +
+    applicantLineHtml(applicant) + justificationLineHtml(applicant) +
+    '<p class="small" style="margin-top:8px">' + esc(tr(resume
+      ? '本次批准后，这条运行从升级暂停点恢复。'
+      : '本次批准后，这条运行从当前等待点继续。')) + '</p>' +
     '</div>';
 }
 

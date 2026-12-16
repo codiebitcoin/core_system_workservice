@@ -44,3 +44,14 @@ test('#207 chatListShellHtml：agent 入口写明是谁的会话 + 回「全部�
   assert.match(scoped, /data-cc-list/, '仍是 list 骨架')
   assert.doesNotMatch(scoped, /data-cc-tr|data-cc-text|data-cc-sessions/, 'list 页无转录/composer/侧栏')
 })
+
+test('Chat Session and Workflow Agent Session occupy separate panels with shareable tab URLs', () => {
+  const chat = chatListShellHtml();
+  const workflow = chatListShellHtml('', '', { tab: 'workflow' });
+  assert.match(chat, /tab=workflow[^>]*>Workflow Agent Session/);
+  assert.match(chat, /data-cc-list[ >]/);
+  assert.doesNotMatch(chat, /data-cc-raw-sessions/);
+  assert.match(workflow, /tab=workflow" aria-current="page">Workflow Agent Session/);
+  assert.match(workflow, /data-cc-raw-sessions/);
+  assert.doesNotMatch(workflow, /data-cc-list(?:[ >]|-search)|data-cc-new/);
+});

@@ -384,3 +384,20 @@ func ValidateEventScopes(s *Scheme, patterns []string) error {
 func BuiltinScopeDomains() []string {
 	return append([]string{}, builtinScopeDomains...)
 }
+
+// ScopeSystem returns the registered owner of a scope or its instance namespace.
+func (s *Scheme) ScopeSystem(scope string) (string, bool) {
+	decl, ok := s.LookupScope(scope)
+	if !ok {
+		parent, _, nested := strings.Cut(scope, "/")
+		if nested {
+			decl, ok = s.LookupScope(parent)
+		}
+	}
+	system := decl.System
+	if strings.HasPrefix(system, "System/") {
+		_, system, _ = strings.Cut(system, "System/")
+		system = system[strings.LastIndexByte(system, '/')+1:]
+	}
+	return system, ok && system != ""
+}

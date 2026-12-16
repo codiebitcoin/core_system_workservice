@@ -234,18 +234,19 @@ type Applier interface {
 
 // Service 向导服务（HTTP 面 + 安装执行体）。
 type Service struct {
-	mu        sync.Mutex
-	Path      string // 状态落盘路径（<ops>/setup.json）
-	SchemeDst string // 初始化落盘目标（--scheme 路径）
-	Secrets   SecretWriter
-	Applier   Applier
-	Objects   ObjectReader // 全局 Provider(kind=network)/MirrorSource 读面（#250；nil=不消费）
-	Runs      RunDriver
-	Exec      Executor // 真执行面（nil=模拟执行，mock=true 诚实标注）
-	ExecMode  string   // 执行面模式（mock|docker；空=按 Exec 推断——#241 读面用）
-	Client    *http.Client
-	State     State
-	now       func() time.Time
+	ProjectGuide *ProjectGuide
+	mu           sync.Mutex
+	Path         string // 状态落盘路径（<ops>/setup.json）
+	SchemeDst    string // 初始化落盘目标（--scheme 路径）
+	Secrets      SecretWriter
+	Applier      Applier
+	Objects      ObjectReader // 全局 Provider(kind=network)/MirrorSource 读面（#250；nil=不消费）
+	Runs         RunDriver
+	Exec         Executor // 真执行面（nil=模拟执行，mock=true 诚实标注）
+	ExecMode     string   // 执行面模式（mock|docker；空=按 Exec 推断——#241 读面用）
+	Client       *http.Client
+	State        State
+	now          func() time.Time
 
 	installing bool // 执行中并发闸（Apply 起跑/Retry 起跑；失败补偿与重试互斥）
 }
@@ -393,6 +394,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 			"secretMask":     st.SecretMasked,
 			"lastError":      st.LastError,
 			"needsSetup":     !verdict.Initialized,
+			"needsGuide":     s.ProjectGuide != nil && s.ProjectGuide.Pending(r.Context()),
 			"why":            verdict.Why,
 			"rollbackPolicy": st.RollbackPolicy,
 			"rollback":       st.Rollback,
@@ -719,12 +721,12 @@ spec:
       rotation: manual
   config:
     baseUrl: %q
-    defaultModel: %s
-    models: [%s]
+    defaultModel: %q
+    models: [%q]
     modelTiers:
-      low: %s
-      standard: %s
-      high: %s
+      low: %q
+      standard: %q
+      high: %q
 `, ProviderName, SecretName, cfg.BaseURL, cfg.Model, cfg.Model, cfg.Model, cfg.Model, cfg.Model)
 	_, err := s.Applier.Apply(ctx, &repository.Object{Kind: "Provider", Scope: "global", Name: ProviderName,
 		Content: []byte(yaml)}, apply.Options{FieldManager: "setup", ReasonRef: "setup/apply"})

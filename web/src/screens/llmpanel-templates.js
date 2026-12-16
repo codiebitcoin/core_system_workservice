@@ -4,7 +4,7 @@
  * 若在册 Workflow 含 bug-lifecycle 同步附真运行入口。 */
 
 import { esc, } from '../core/format.js';
-import { chip, chipGo, objRoute, docRoute } from '../render/chips.js';
+import { chip, chipGo, objRoute, docRoute, objectBrowseRoute } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
 
 /** Template 真对象卡（零在册=诚实空态）。 */
@@ -30,7 +30,7 @@ export function templatesSectionHtmlOf(ctx, helpers) {
       '<span class="h-right">' + chip('Workflow', 'acc') + ' ' +
       chip(bugRuns.length + tr(' 次运行'), bugRuns.length ? 'acc' : 'mute') + '</span></div>' +
       '<div class="card-b"><div class="dh-actions">' + chipGo(tr('工作流详情'), 'wf/bug-lifecycle', 'acc', true) + ' ' +
-      chipGo(tr('文档库 BugDoc'), 'docs', 'mute', true) + '</div></div></div>'
+      chipGo(tr('BugDoc 对象'), objectBrowseRoute({ kind: 'BugDoc' }), 'mute', true) + '</div></div></div>'
     : '';
   const tplBlock = tpls.length
     ? '<div class="grid cols-2">' + tpls.map(realTplCardHtml).join('') + '</div>'

@@ -1,0 +1,31 @@
+MemoryScheme:
+  enabled: true
+  sources: [history, CtxCache, session_writeback]
+  historyTurns: 6
+  maxChars: 5000
+  ttlMinutes: 10080
+  maxLessons: 5
+  writeback: true
+ChatScheme:
+  imports: [MemoryScheme/global/default]
+  modes: [talk, direct, task, doc-edit]
+  designApply: confirm
+  stages:
+    s1: {action: assemble, label: 背景装配, outputs: [ContextPack]}
+    s2: {action: draft, label: 预更新草稿, outputs: [Answer, DocDraft, TaskReceipt]}
+    s3: {action: reconcile, label: 属性回整, outputs: [DocDiff, SessionWriteback]}
+RuleScheme:
+  refRules: [DesignDoc/cored-builtin/concepts/rule.md]
+  requiredInputs: []
+  requiredOutputs: []
+  deniedTools: []
+WorkScheme:
+  type: agentwork
+  imports: [MemoryScheme/global/default, RuleScheme/global/default]
+  refDocs: [DesignDoc/cored-builtin/concepts/workflow.md]
+  prompt: 依据规则复核输入，列出发现与证据。
+  tools: []
+  stages:
+    s1: {action: assemble, label: 背景装配, outputs: [ContextPack]}
+    s2: {action: execute, label: 工作执行, outputs: [result]}
+    s3: {action: record, label: 经验写回, outputs: [SessionWriteback]}

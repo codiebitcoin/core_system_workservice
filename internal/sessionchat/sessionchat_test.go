@@ -50,6 +50,116 @@ spec:
     defaultModel: probe-model
 `
 
+// 智能体提问作答回灌：user-question-reply + tool/result 入账、投影销账、错配拒绝。
+func TestAnswerQuestionClosesLoop(t *testing.T) {
+	svc := New("", nil, nil)
+	call := Event{Type: "tool/call", Data: map[string]any{
+		"name": "ask_user_question", "callId": "call-1",
+		"arguments": `{"questions":[{"id":"q1","question":"选哪个？","options":[{"label":"A"}]}]}`,
+	}}
+	svc.sessions()["s1"] = &Session{ID: "s1", Events: []Event{call}}
+	mux := http.NewServeMux()
+	svc.Register(mux)
+
+	post := func(body string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/chat/sessions/s1/answers", strings.NewReader(body)))
+		return rec
+	}
+	// 错配题号=拒绝，不写事件。
+	if rec := post(`{"callId":"call-1","answers":[{"id":"other","selected":["A"]}]}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("mismatched answer should 400, got %d %s", rec.Code, rec.Body)
+	}
+	if got := len(svc.sessions()["s1"].Events); got != 1 {
+		t.Fatalf("rejected answer must not append events, got %d", got)
+	}
+	// 正答=两条事件（user-question-reply + tool/result），投影随之销账。
+	rec := post(`{"callId":"call-1","answers":[{"id":"q1","selected":["A"]}]}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("answer failed: %d %s", rec.Code, rec.Body)
+	}
+	events := svc.sessions()["s1"].Events
+	if len(events) != 3 || events[1].Data["source"].(map[string]any)["kind"] != "user-question-reply" ||
+		events[2].Type != "tool/result" {
+		t.Fatalf("unexpected events after answer: %+v", events)
+	}
+	if questionIdsOf(events, "call-1") != nil {
+		t.Fatal("question still open after answer")
+	}
+	// 重复作答=404（已闭环，不冒充成功）。
+	if rec := post(`{"callId":"call-1","answers":[{"id":"q1","selected":["A"]}]}`); rec.Code != http.StatusNotFound {
+		t.Fatalf("duplicate answer should 404, got %d", rec.Code)
+	}
+}
+
+func TestQuestionCandidatesRespectSessionVisibility(t *testing.T) {	svc := New("", nil, nil)
+	question := Event{Type: "tool/call", Data: map[string]any{"name": "ask_user_question"}}
+	svc.sessions()["visible"] = &Session{ID: "visible", Events: []Event{question}}
+	svc.sessions()["other"] = &Session{ID: "other", Creator: "someone-else", Events: []Event{question}, UpdatedAt: 3}
+	svc.sessions()["ordinary"] = &Session{ID: "ordinary", Events: []Event{{Type: "user/message"}}, UpdatedAt: 2}
+	mux := http.NewServeMux()
+	svc.Register(mux)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/chat/sessions?questionCandidates=1&limit=1", nil))
+	var page struct {
+		Count int
+		Items []map[string]any
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil || page.Count != 1 || len(page.Items) != 1 ||
+		page.Items[0]["sessionId"] != "visible" || len(page.Items[0]) != 3 {
+		t.Fatalf("unexpected candidates: %s", rec.Body)
+	}
+}
+
+func TestReferenceReplyUsesConversationTranscript(t *testing.T) {
+	svc := New("", nil, nil)
+	confidence := 0.93
+	svc.JudgeMode = func(_ context.Context, modes []string, text string) (ModeDecision, error) {
+		if len(modes) != 4 || text != "JEV 文档链接" {
+			t.Fatalf("mode classification got %q for %q", modes, text)
+		}
+		return ModeDecision{Mode: ModeTalk, Source: "systemone", Confidence: &confidence}, nil
+	}
+	svc.ReferenceReply = func(_ context.Context, text string) string {
+		if text == "JEV 文档链接" {
+			return "[JEV 设计文档](#/designdoc/core/connector-design%2Fjev-systemone.md)"
+		}
+		return ""
+	}
+	mux := http.NewServeMux()
+	svc.Register(mux)
+	created := httptest.NewRecorder()
+	mux.ServeHTTP(created, httptest.NewRequest(http.MethodPost, "/v1/chat/sessions", nil))
+	var body struct {
+		SessionID string `json:"sessionId"`
+	}
+	if err := json.Unmarshal(created.Body.Bytes(), &body); err != nil || body.SessionID == "" {
+		t.Fatalf("create session: %s", created.Body.String())
+	}
+	path := "/v1/chat/sessions/" + body.SessionID
+	sent := httptest.NewRecorder()
+	mux.ServeHTTP(sent, httptest.NewRequest(http.MethodPost, path+"/messages", strings.NewReader(`{"text":"JEV 文档链接"}`)))
+	if sent.Code != http.StatusOK {
+		t.Fatalf("send reference query without a model provider: %d %s", sent.Code, sent.Body.String())
+	}
+	transcript := httptest.NewRecorder()
+	mux.ServeHTTP(transcript, httptest.NewRequest(http.MethodGet, path, nil))
+	var session Session
+	if err := json.Unmarshal(transcript.Body.Bytes(), &session); err != nil {
+		t.Fatal(err)
+	}
+	if len(session.Events) != 4 || session.Events[2].Type != "assistant/message" ||
+		session.Events[2].Data["provider"] != "document-catalog" ||
+		session.Events[3].Type != "turn/end" || session.Events[3].Data["reason"] != "completed" ||
+		!strings.Contains(transcript.Body.String(), "#/designdoc/core/connector-design%2Fjev-systemone.md") {
+		t.Fatalf("unexpected transcript: %s", transcript.Body.String())
+	}
+	decision, _ := session.Events[0].Data["modeDecision"].(map[string]any)
+	if decision["mode"] != ModeTalk || decision["source"] != "systemone" {
+		t.Fatalf("mode decision missing from the saved turn: %#v", decision)
+	}
+}
+
 // 全链路：建档 → 发消息（真打一个假 OpenAI 端点）→ 转录两事件 → 清单可见。
 func TestCreateSendTranscript(t *testing.T) {
 	llm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

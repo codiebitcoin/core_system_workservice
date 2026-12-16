@@ -51,7 +51,8 @@ test('#307 审批文稿区：chip 可点（toggle 锚）+ 内联容器 + 无稿�
 test('#307 runApprovalInfoOf 携带稿对象（draftObjs）供全文内联', () => {
   const store = {
     events: () => [],
-    drafts: () => [{ kind: 'Proposal', scope: 'global', name: 'p1', content: 'x' }],
+    drafts: () => [{ kind: 'Proposal', scope: 'global', name: 'p1', content: 'x', run: 27531, workflow: 'core-workflow' }],
+    runs: () => [{ run: 27531, workflow: 'core-workflow', status: 'suspended' }],
   };
   const info = runApprovalInfoOf(store, 'core-workflow', 'global', '27531', '');
   assert.ok(Array.isArray(info.draftObjs) && info.draftObjs.length === 1);

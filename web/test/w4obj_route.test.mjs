@@ -55,7 +55,7 @@ test('render 分派：ctx.route=objlist→清单，无参数→清单，三段�
   const el = { innerHTML: '', isConnected: true, querySelector: () => null, querySelectorAll: () => [],
     addEventListener: () => {} }
   render(el, ctx)
-  assert.match(el.innerHTML, /对象清单/)
+  assert.match(el.innerHTML, /对象工作台/)
   assert.match(el.innerHTML, /data-objs-kind/)
   assert.match(el.innerHTML, /在册 1/)
   assert.doesNotMatch(el.innerHTML, /data-objs-send/, '清单屏不渲染编辑会话')

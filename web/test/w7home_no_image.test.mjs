@@ -45,12 +45,12 @@ test('w7home：首页与 welcome 共用文件入口，图片专用按钮保持�
     assert.doesNotMatch(html, /data-home-img|home-img|图片上传/, '图片专用上传入口已退役')
     assert.match(html, /data-chat-file-input multiple/, '通用附件支持多文件')
   }
-  // #107：首页主体=业务入口卡；大 composer 只作为独立版型由会话屏复用。
-  const composer = heroComposerHtml()
-  assert.match(composer, /class="home-box"/, 'hero composer 在册')
-  assert.match(composer, /data-home-sample=/, '示例 chips 在册')
-  assert.match(composer, /data-home-send/, '发送按钮在册')
-  assert.match(el.innerHTML, /data-home-entries/, '首页业务入口卡在册')
+  const main = srcOf('../src/main.js')
+  assert.match(main, /\.route\('welcome', lazyScreen\('home'\)\)/)
+  assert.match(el.innerHTML, /data-home-box/, '首页展示对话框')
+  assert.match(el.innerHTML, /data-home-send/, '发送按钮在册')
+  assert.equal((el.innerHTML.match(/data-home-sample=/g) || []).length, 3)
+  assert.doesNotMatch(el.innerHTML, /data-home-entries|更多示例/)
 })
 
 test('w7home：home.css 清 .home-img 死样式，保留仍被示例 chips 使用的 .home-tool', () => {

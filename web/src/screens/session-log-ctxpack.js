@@ -25,19 +25,6 @@ import { t as tr } from '../core/i18n.js';
 export const CTXPACK_HEADER_RE = /【装配上下文[^\n】]*】/;
 export const SESSION_RAW_PROMPT_RE = /^session-raw:/;
 
-/** 从 prompt 派生首条 user 轮（#359 装配上下文块折叠口径）：
- * 命中 ContextPack 词形 → 折叠为「上下文包（N 行 / 约 X tokens）」可展开条 + 块内文档/对象锚可点；
- * 真实用户输入 → 原 user 轮不折叠。 */
-export function firstUserTurnOf(prompt) {
-  const text = String(prompt || '');
-  const trimmed = text.trim();
-  if (!trimmed) return null;
-  if (CTXPACK_HEADER_RE.test(trimmed) || SESSION_RAW_PROMPT_RE.test(trimmed)) {
-    return { role: 'user', label: tr('装配上下文'), ctxPack: true, text: trimmed };
-  }
-  return { role: 'user', text: trimmed };
-}
-
 /** 估算 token 规模（粗估口径：中文≈1 字 1 token，其余≈4 字符 1 token——只用于折叠条上的
  * 数量级提示）。 */
 export function estimateTokens(text) {

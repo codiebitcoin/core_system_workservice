@@ -22,7 +22,7 @@ func (f *fakeSpec291Repo) Get(ctx context.Context, kind, scope, name string) (*r
 	if o, ok := f.objs[kind+"/"+scope+"/"+name]; ok {
 		return o, nil
 	}
-	return nil, errors.New("不在册")
+	return nil, repository.ErrNotFound
 }
 
 func (f *fakeSpec291Repo) Close() error { return nil }

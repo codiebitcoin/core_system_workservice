@@ -30,10 +30,14 @@ ADAPTER_VIEWS.set('default', (payload) => {
     return '<pre class="mono small" style="white-space:pre-wrap">' + esc(pretty) + '</pre>';
   }
   if (mime.indexOf('html') >= 0) {
-    return '<div class="ra-md">' + renderMarkdown('```html\n（html 输出请用「原始输出」打开）\n```') + '</div>';
+    return reportMarkdown('```html\n（html 输出请用「原始输出」打开）\n```');
   }
-  return '<div class="ra-md">' + renderMarkdown(body) + '</div>';
+  return reportMarkdown(body);
 });
+
+function reportMarkdown(body) {
+  return '<div class="table-responsive" data-md-render="1">' + renderMarkdown(body) + '</div>';
+}
 
 /** file:// asset URI → 受控服务路径（/v1/assets/<rel>；非 file:// 词形原样缺席不猜）。 */
 export function assetSrc(uri) {
@@ -70,7 +74,7 @@ function pageAuditHtml(payload, opts) {
       ' · ' + esc(changed ? (changed + tr(' 页有变化')) : tr('逐页无变化')) +
       (p0 ? ' · P0 ' + esc(String(p0[0])) + '→' + esc(String(p0[1])) : '') + '</div>';
   }
-  return diffHtml + '<div class="ra-md">' + renderMarkdown(String((payload && payload.body) || '')) + '</div>' +
+  return diffHtml + reportMarkdown(String((payload && payload.body) || '')) +
     assetGalleryHtml(payload && payload.assets);
 }
 
@@ -92,59 +96,42 @@ export function pickAdapter(adapters, kind) {
   return list.find((a) => Array.isArray(a && a.kinds) && a.kinds.some((k) => k === String(kind || ''))) || null;
 }
 
-/**
- * ObjectReportView 主入口：按 /v1/render/adapters 能力分发渲染一个对象。
- * 无适配器/能力面缺席 → fallback()（宿主旧视图兜底，诚实降级）。
- */
-export async function renderObjectReportView(el, ctx, ref, fallback) {
-  const kind = String(ref && ref.kind || '');
-  const scope = String(ref && ref.scope || 'global');
-  const name = String(ref && ref.name || '');
-  const caps = await loadAdapters(ctx);
-  const adapter = caps ? pickAdapter(caps.adapters, kind) : null;
-  if (!adapter) {
-    if (typeof fallback === 'function') return fallback();
-    el.innerHTML = '<div class="view-inner">' + emptyBoxHtml(tr('无报告适配器'), tr('该对象类型暂无 renderer——以后端 /v1/render/adapters 能力矩阵为准。')) + '</div>';
-    return;
-  }
-  const state = { diff: '' };
-  const paint = (payload, errWord) => {
-    let html = '<div class="view-inner"><div class="card"><div class="card-h"><span class="h-title">' +
-      esc(adapter.entry + ' · ' + kind + '/' + scope + '/' + name) + '</span><span class="h-right">' +
-      '<button type="button" class="btn btn-chip sm" data-orv-diff>' + esc(tr('对比上一版')) + '</button>' +
-      '</span></div><div class="card-b" data-orv-body>';
-    if (errWord) html += '<div class="small faint">' + esc(errWord) + '</div>';
-    else {
-      const view = ADAPTER_VIEWS.get(adapter.entry) || ADAPTER_VIEWS.get('default');
-      html += view(payload, state);
+// Embed rendered reports in the common object document. The structured object
+// already on screen remains the fallback when a deployed adapter is absent.
+export async function mountObjectReport(host, ctx, { kind, scope, name }) {
+  if (!host || typeof ctx.api.renderAdapters !== 'function' || typeof ctx.api.renderObject !== 'function') return;
+  const current = () => host.isConnected && !ctx.signal?.aborted;
+  try {
+    const caps = await loadAdapters(ctx);
+    const adapter = pickAdapter(caps?.adapters, kind);
+    if (!adapter || !current()) return;
+    const state = { diff: '' };
+    const original = host.querySelector('details.md-raw');
+    const view = ADAPTER_VIEWS.get(adapter.entry) || ADAPTER_VIEWS.get('default');
+    const canCompare = adapter.diff === 'verdict';
+    async function load() {
+      const params = { format: adapter.formats?.[0] || 'markdown' };
+      if (state.diff) params.diff = state.diff;
+      const response = await ctx.api.renderObject(kind, scope, name, params).catch(() => null);
+      if (!current() || !response?.ok) return false;
+      host.innerHTML = '<section class="object-rendered-report">' +
+        (canCompare ? '<div class="workspace-row-actions"><button type="button" class="btn btn-secondary sm" data-orv-diff aria-pressed="' +
+          String(state.diff === 'prev') + '">' + esc(tr(state.diff ? '退出对比' : '对比上一版')) + '</button></div>' : '') +
+        view(response.data, state) + '</section>';
+      if (original) host.append(original);
+      host.querySelector('[data-orv-diff]')?.addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        const before = state.diff;
+        state.diff = before ? '' : 'prev';
+        if (await load()) return;
+        state.diff = before;
+        button.disabled = false;
+      });
+      return true;
     }
-    html += '</div></div></div>';
-    el.innerHTML = html;
-    const btn = el.querySelector('[data-orv-diff]');
-    if (btn) btn.addEventListener('click', async () => {
-      state.diff = state.diff === 'prev' ? '' : 'prev';
-      btn.textContent = state.diff === 'prev' ? tr('退出对比') : tr('对比上一版');
-      await load();
-    });
-  };
-  const load = async () => {
-    const slot = el.querySelector('[data-orv-body]');
-    if (slot && !slot.dataset.loaded) slot.innerHTML = '<div class="small faint">' + esc(tr('渲染中…')) + '</div>';
-    const params = { format: (adapter.formats && adapter.formats[0]) || 'markdown' };
-    if (state.diff) params.diff = state.diff;
-    const r = await ctx.api.renderObject(kind, scope, name, params);
-    if (!r.ok) { paint(null, tr('渲染缺席（') + String(r.error || r.status || '') + tr('）——后端诚实缺席。')); return; }
-    paint(r.data, '');
-  };
-  paint(null, tr('渲染中…'));
-  await load();
-}
-
-function slotDatasetMark(el) {
-  const slot = el.querySelector('[data-orv-body]');
-  if (slot) slot.dataset.loaded = '1';
-}
-
-function emptyBoxHtml(title, note) {
-  return '<div class="card"><div class="card-b"><div class="small faint">' + esc(title) + '——' + esc(note) + '</div></div></div>';
+    await load();
+  } catch {
+    // Keep the object document visible if the adapter cannot be read.
+  }
 }

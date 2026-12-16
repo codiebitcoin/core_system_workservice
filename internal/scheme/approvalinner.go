@@ -15,8 +15,8 @@ import "time"
 
 // ApprovalConfig 审批/内判生效配置（runtime.approval + runtime.innerJudge 投影）。
 type ApprovalConfig struct {
-	Timeout              time.Duration // 审批挂起超时全局缺省（<=0=引擎缺省）
-	ProposalAutoApprove  string        // Proposal 低危自动批准分流 priority 逗号清单（空=全人审）
+	Timeout             time.Duration // 审批挂起超时全局缺省（<=0=引擎缺省）
+	ProposalAutoApprove string        // Proposal 低危自动批准分流 priority 逗号清单（空=全人审）
 }
 
 // ApprovalOver 以 flag 解析基线为底，runtime.approval 声明在册叶子逐字段覆盖
@@ -61,4 +61,30 @@ func (s *Scheme) InnerJudgeTimeout() (time.Duration, bool) {
 		return 0, false
 	}
 	return durationLeaf(rt, "timeout")
+}
+
+// ApprovalDefaults is the default workflow policy. "auto" requests a real
+// judge with human fallback. Older explicit workflow policies retain their mode.
+func (s *Scheme) ApprovalDefaults() (mode, maxRisk, criteria string) {
+	if s == nil {
+		return
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	approval, _ := s.Spec.Runtime["approval"].(map[string]any)
+	mode, _ = stringLeaf(approval, "defaultMode")
+	maxRisk, _ = stringLeaf(approval, "maxRiskLevel")
+	criteria, _ = stringLeaf(approval, "autoCriteria")
+	return
+}
+
+func (s *Scheme) ApprovalModelTier() string {
+	if s == nil {
+		return ""
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	j, _ := s.Spec.Runtime["innerJudge"].(map[string]any)
+	tier, _ := stringLeaf(j, "approvalModelTier")
+	return tier
 }

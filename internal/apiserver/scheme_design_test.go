@@ -15,6 +15,8 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docrepo"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/setup"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
 const designFacetsScheme = `apiVersion: core/v1
@@ -182,7 +184,7 @@ func TestDesignFacetObjectDesignRef(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := designFacetPayload(context.Background(), k, "night-audit", files, set, objs)
+	m := designFacetPayload(context.Background(), k, "night-audit", "", files, set, objs)
 	obj, _ := m["object"].(map[string]any)
 	if obj == nil || obj["designRef"] != "core_design/systems/devops/docs/night-audit-design.md" {
 		t.Fatalf("object.designRef 词形未透出: %v", m["object"])
@@ -205,17 +207,64 @@ func TestDesignFacetUnknownKind404(t *testing.T) {
 	}
 }
 
-// ⑤ 面未装配=503（与 /v1/design-docs 同口径）。
-func TestDesignFacetsNoRepo503(t *testing.T) {
+func TestBuiltinWorkflowDesignsWithoutExternalRepo(t *testing.T) {
 	sch, err := scheme.Load([]byte(designFacetsScheme))
 	if err != nil {
 		t.Fatal(err)
 	}
 	ts := httptest.NewServer(New(sch, nil, nil, nil, nil, nil, nil, nil, nil))
 	t.Cleanup(ts.Close)
-	for _, p := range []string{"/v1/scheme/design-facets", "/v1/scheme/design-facets/Workflow"} {
-		if code, m := facetGet(t, ts, p); code != http.StatusServiceUnavailable {
-			t.Fatalf("%s GET=%d 期望 503 body=%v", p, code, m)
+	names := append(workflow.StandardDistWorkflows(), workflow.OptionalDistWorkflows()...)
+	code, list := facetGet(t, ts, "/v1/design-docs?repo="+builtinDesignRepo+"&q=workflows%2F")
+	if code != http.StatusOK || list["count"] != float64(len(names)) {
+		t.Fatalf("bundled design list: %d %v", code, list)
+	}
+	for _, name := range names {
+		path := builtinWorkflowDesignPath(name)
+		code, doc := facetGet(t, ts, "/v1/design-docs/"+builtinDesignRepo+"/"+path)
+		if code != http.StatusOK || !strings.Contains(str(doc["content"]), "# "+name) {
+			t.Fatalf("missing built-in document %s: %d %v", name, code, doc)
+		}
+		code, facet := facetGet(t, ts, "/v1/scheme/design-facets/Workflow?scope=global&name="+name)
+		obj, _ := facet["object"].(map[string]any)
+		body, _ := obj["designDoc"].(map[string]any)
+		if code != http.StatusOK || body["content"] != doc["content"] || body["source"] != "builtin" {
+			t.Fatalf("incorrect workflow design %s: %d %v", name, code, body)
+		}
+	}
+	_, facet := facetGet(t, ts, "/v1/scheme/design-facets/Workflow?scope=other&name=simple-shot")
+	if facet["object"] != nil {
+		t.Fatalf("shipped design must not resolve a different scoped object: %v", facet["object"])
+	}
+}
+
+func TestBuiltinDesignLibraryAndSchemeWithoutExternalRepo(t *testing.T) {
+	sch, err := scheme.Load(setup.DefaultScheme())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(New(sch, nil, nil, nil, nil, nil, nil, nil, nil))
+	t.Cleanup(ts.Close)
+	code, doc := facetGet(t, ts, "/v1/design-docs/core_design/concepts/workflow.md")
+	if code != http.StatusOK || doc["repo"] != builtinDesignRepo || doc["readOnly"] != true {
+		t.Fatalf("canonical concept fallback: %d %v", code, doc)
+	}
+	code, doc = facetGet(t, ts, "/v1/design-docs/"+builtinDesignRepo+"/"+builtinSchemeDesignPath)
+	_, yamlBody, found := strings.Cut(str(doc["content"]), "\n````yaml\n")
+	if code != http.StatusOK || doc["readOnly"] != true || !found ||
+		strings.TrimSuffix(yamlBody, "````\n") != string(setup.DefaultScheme()) {
+		t.Fatalf("published Scheme must match startup YAML, got code %d", code)
+	}
+	code, facet := facetGet(t, ts, "/v1/scheme/design-facets/Scheme?name=default&scope=builtin")
+	entry, _ := facet["object"].(map[string]any)
+	read, _ := entry["designDoc"].(map[string]any)
+	if code != http.StatusOK || read["sha"] != doc["sha"] || read["readOnly"] != true {
+		t.Fatalf("default Scheme facet did not resolve the release snapshot")
+	}
+	req := map[string]any{"repo": builtinDesignRepo, "path": builtinSchemeDesignPath, "content": "# Replacement\n", "fieldManager": "test"}
+	for _, route := range []string{"/v1/design-docs/draft", "/v1/design-docs/apply"} {
+		if code, _ := postDesignDoc(t, ts, route, req); code != http.StatusForbidden {
+			t.Fatalf("%s returned %d for a built-in document", route, code)
 		}
 	}
 }

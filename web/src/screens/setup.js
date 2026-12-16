@@ -641,7 +641,7 @@ function paint(el, ctx) {
   if (ae && el.contains(ae) && /^(INPUT|TEXTAREA)$/.test(ae.tagName)) return;
   const m = ctx.model || setupModelOf(null);
   if (m.initialized && WIZ.step < 5) WIZ.step = 5;
-  el.innerHTML = '<div class="setup">' +
+  el.innerHTML = '<div class="setup workspace-page">' +
     '<header class="setup-head"><h1>' + esc(tr('初始化这套系统')) + '</h1>' +
     '<p class="setup-sub">' + esc(tr('五步：配 key → 读安装指南 → 说目标与规模 → 挑组件 → 提交安装。全程在页面上，不用命令行。')) + '</p>' +
     execModeHtml(m) +

@@ -7,13 +7,13 @@ const fileLimit = 20 * 1024 * 1024;
 const totalLimit = 50 * 1024 * 1024;
 const mediaKinds = new Set(['image', 'audio', 'video', 'pdf', 'text', 'html', 'office']);
 
-export const fileComposerHtml = () =>
+export const fileComposerHtml = ({ actions = true } = {}) =>
   '<div class="chat-files-composer" data-chat-files hidden>' +
-    '<input type="file" data-chat-file-input multiple hidden>' +
+    (actions ? '<input type="file" data-chat-file-input multiple hidden>' +
     '<div class="chat-files-actions">' +
       '<button type="button" class="btn btn-ghost sm" data-chat-file-add>' + esc(tr('添加文件')) + '</button>' +
       '<button type="button" class="btn btn-ghost sm" data-chat-file-link>' + esc(tr('从链接添加')) + '</button>' +
-    '</div><div class="chat-files-tray" data-chat-file-tray></div>' +
+    '</div>' : '') + '<div class="chat-files-tray" data-chat-file-tray></div>' +
     '<div class="small faint" data-chat-file-status role="status"></div></div>';
 
 const sizeWord = (bytes) => {
@@ -126,11 +126,11 @@ export function mountFileComposer(el, text, { enabled, changed, dropTarget } = {
   composerFiles.set(el, state);
   box.hidden = !state.enabled();
   const picker = box.querySelector('[data-chat-file-input]');
-  box.querySelector('[data-chat-file-add]').addEventListener('click', () => {
+  box.querySelector('[data-chat-file-add]')?.addEventListener('click', () => {
     if (!state.locked && state.enabled()) picker.click();
   });
-  box.querySelector('[data-chat-file-link]').addEventListener('click', () => void importFile(state));
-  picker.addEventListener('change', () => { addFiles(state, picker.files); picker.value = ''; });
+  box.querySelector('[data-chat-file-link]')?.addEventListener('click', () => void importFile(state));
+  picker?.addEventListener('change', () => { addFiles(state, picker.files); picker.value = ''; });
   box.addEventListener('click', event => {
     const button = event.target.closest('[data-chat-file-remove]');
     if (state.locked || !button) return;
@@ -180,7 +180,7 @@ export function lockAttachmentComposer(el, locked, submission) {
   }
 }
 
-const attachmentPath = value => /^\/v1\/chat\/sessions\/[a-zA-Z0-9-]+\/attachments\/[A-Z2-7]+$/.test(value || '');
+export const attachmentPath = value => /^\/v1\/chat\/sessions\/[a-zA-Z0-9-]+\/attachments\/[A-Z2-7]+$/.test(value || '');
 
 export function messageFilesHtml(files) {
   if (!Array.isArray(files) || files.length === 0) return '';

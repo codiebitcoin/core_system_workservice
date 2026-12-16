@@ -3,6 +3,7 @@
  * 单向依赖：本模块 → workflow-spec.js（defaultLoopSpec/buildWorkflowYaml/wfGraphHtml/UNIT_CHIP/
  * NODE_UNITS）；workflow-config.js 仅 re-export 本模块，绝不反向 import（禁止循环）。 */
 
+import { createDialog, showDialog } from '../library/dialog.js';
 import { esc } from '../core/format.js';
 import { chip, chipGo, docRoute } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
@@ -35,6 +36,13 @@ function nodeFieldsHtml(n, defProvider) {
   );
   const rows = [base];
   if (u === 'agent') {
+    rows.push(grid(
+      inp(tr('执行方案 (agentRef)'), 'agentRef', n.agentRef || '') +
+      inp(tr('工作方案 (agentWorkRef)'), 'agentWorkRef', n.agentWorkRef || '') +
+      inp(tr('导入规则与记忆 (imports)'), 'imports', (n.imports || []).join(', ')) +
+      inp(tr('工作输入 (contextPassing.fields)'), 'inputs', (n.contextPassing?.fields || []).join(', '))
+    ));
+    rows.push('<p class="small faint">' + esc(tr('填写工作方案后，运行环境和工作内容由双引用提供。')) + ' <a class="lk" href="#/agent-design?tab=work">AgentWork规则</a></p>');
     rows.push(grid(
       inp('Provider', 'provider', n.provider || defProvider || 'openai-default') +
       inp('模型档位 (modelTier low/standard/high)', 'modelTier', n.modelTier || 'standard') +
@@ -80,11 +88,23 @@ function readNodeFields(root, base) {
     title: get('title') ? get('title').value : (base.title || ''),
     unit: u,
   };
+  if (u !== 'agent') {
+    delete n.agentWorkRef;
+    delete n.imports;
+    if (base.unit === 'agent') delete n.agentRef;
+  }
   if (u === 'agent') {
+    n.agentRef = get('agentRef')?.value.trim() || '';
+    n.agentWorkRef = get('agentWorkRef')?.value.trim() || '';
+    n.imports = lst('imports');
+    if (get('inputs')) n.contextPassing = { previousRound: false, ...n.contextPassing, fields: lst('inputs') };
     n.provider = get('provider') ? get('provider').value.trim() : '';
     n.modelTier = get('modelTier') ? get('modelTier').value.trim() : 'standard';
     ['refDocs', 'refRules', 'refTags', 'tagRules', 'tools', 'entryEvents'].forEach((k) => { n[k] = lst(k); });
-    delete n.service; delete n.contextPassing; delete n.permissionRole;
+    delete n.service;
+    if (n.agentWorkRef) {
+      for (const key of ['op','connector','provider','model','modelTier','executor','dispatch','prompt','refDocs','refRules','refTags','tagRules','tools','outputs']) delete n[key];
+    }
   } else if (u === 'service') {
     n.service = get('service') ? get('service').value.trim() : '';
     n.op = get('op') ? get('op').value.trim() : '';
@@ -200,6 +220,8 @@ export function workflowStudioHtml(wf, usedName) {
           <div style="margin-top:8px">
             <div class="small faint">${esc(tr('Session/Agent 默认引用全局规则 (globalRuleRefs)'))}</div>
             <input class="inp mono" data-cfg="globalRuleRefs" value="${esc(cfg.globalRuleRefs)}" style="width:100%" />
+            <label class="small faint">${esc(tr('导入规则与记忆 (imports)'))}
+            <input class="inp mono" data-cfg="imports" value="${esc(cfg.imports || '')}" placeholder="MemoryScheme/global/default" style="width:100%" /></label>
           </div>
         </div></div>
 
@@ -485,49 +507,49 @@ export function bindWorkflowStudio(el, ctx, wf, usedName, onSaved) {
     if (graph) graph.innerHTML = wfGraphHtml(cfg.phases, cfg.transitions);
     bindRowClicks();
   };
-  const closeModal = () => { el.querySelectorAll('.chat-modal[data-nm-modal]').forEach((m) => m.remove()); };
-  const openNodeModal = (nameOrIdx) => {
+  const openNodeModal = async (nameOrIdx) => {
     readFormIntoCfg();
     const idx = typeof nameOrIdx === 'number'
       ? nameOrIdx
       : cfg.phases.findIndex((n) => n.name === nameOrIdx);
     if (idx < 0 || !cfg.phases[idx]) return;
-    closeModal();
-    const modal = document.createElement('div');
-    modal.className = 'chat-modal';
-    modal.setAttribute('data-nm-modal', '1');
-    const paint = (node) => {
-      modal.innerHTML = '<div class="chat-modal-mask"></div><div class="chat-modal-panel">' +
-        '<div class="chat-modal-head"><div class="chat-modal-title"><span class="chip ' + (UNIT_CHIP[node.unit] || 'mute') + ' tiny">' +
-        esc(node.unit === 'gate' ? tr('控制节点') : (node.unit || 'connectops')) + '</span> <b class="mono">' + esc(node.name || '') + '</b> · ' + esc(tr('节点细节配置')) + '</div>' +
-        '<div class="chat-modal-acts"><button type="button" class="btn tiny mute" data-nm-cancel>' + esc(tr('取消')) + '</button></div></div>' +
-        '<div class="chat-modal-body"><div data-nm-fields>' + nodeFieldsHtml(node, cfg.provider) + '</div>' +
-        '<div style="margin-top:14px;display:flex;gap:8px;align-items:center">' +
-        '<button type="button" class="btn acc sm" data-nm-save>' + esc(tr('保存节点')) + '</button>' +
+    const modal = createDialog({
+      wide: true,
+      headerActions: '<button type="button" class="btn btn-secondary sm" data-nm-cancel>' + esc(tr('取消')) + '</button>',
+      footer: '<span class="small faint">' + esc(tr('改动随「保存并 Apply 工作流配置」以 Workflow 文档对象落账')) + '</span>' +
         '<button type="button" class="btn btn-ghost btn-danger sm" data-nm-del>' + esc(tr('删除节点')) + '</button>' +
-        '<span class="small faint">' + esc(tr('改动随「保存并 Apply 工作流配置」以 Workflow 文档对象落账')) + '</span></div></div></div>';
-      modal.querySelector('[data-nm-cancel]').addEventListener('click', closeModal);
-      modal.querySelector('.chat-modal-mask').addEventListener('click', closeModal);
+        '<button type="button" class="btn btn-primary sm" data-nm-save>' + esc(tr('保存节点')) + '</button>',
+    });
+    modal.setAttribute('data-nm-modal', '1');
+    const title = modal.querySelector('.modal-title');
+    const body = modal.querySelector('.modal-body');
+    const paint = (node) => {
+      title.innerHTML = '<span class="chip ' + (UNIT_CHIP[node.unit] || 'mute') + ' tiny">' +
+        esc(node.unit === 'gate' ? tr('控制节点') : (node.unit || 'connectops')) + '</span> <b class="mono">' +
+        esc(node.name || '') + '</b> · ' + esc(tr('节点细节配置'));
+      body.innerHTML = '<div data-nm-fields>' + nodeFieldsHtml(node, cfg.provider) + '</div>';
       modal.querySelector('[data-nm="unit"]').addEventListener('change', () => {
         const draft = readNodeFields(modal, cfg.phases[idx]);
         cfg.phases[idx] = draft;
         paint(cfg.phases[idx]);
       });
-      modal.querySelector('[data-nm-save]').addEventListener('click', () => {
-        cfg.phases[idx] = readNodeFields(modal, cfg.phases[idx]);
-        closeModal();
-        repaintNodeSurfaces();
-        syncYamlBox();
-      });
-      modal.querySelector('[data-nm-del]').addEventListener('click', () => {
-        cfg.phases.splice(idx, 1);
-        closeModal();
-        repaintNodeSurfaces();
-        syncYamlBox();
-      });
     };
     paint(cfg.phases[idx]);
-    el.appendChild(modal);
+    const close = await showDialog(modal);
+    if (!close) return;
+    modal.querySelector('[data-nm-cancel]').addEventListener('click', close);
+    modal.querySelector('[data-nm-save]').addEventListener('click', () => {
+      cfg.phases[idx] = readNodeFields(modal, cfg.phases[idx]);
+      close();
+      repaintNodeSurfaces();
+      syncYamlBox();
+    });
+    modal.querySelector('[data-nm-del]').addEventListener('click', () => {
+      cfg.phases.splice(idx, 1);
+      close();
+      repaintNodeSurfaces();
+      syncYamlBox();
+    });
   };
   const bindRowClicks = () => {
     el.querySelectorAll('[data-node-edit]').forEach((row) => {

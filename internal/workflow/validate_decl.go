@@ -118,7 +118,38 @@ func ValidateDecl(raw []byte, sch *scheme.Scheme) error {
 			add("节点 %s unit=%q 不在词汇 [connectops|nodeExecute|agent|service|workflow|gate]（session 已退役）", nv.Name, nv.Unit)
 			continue
 		}
+		if nv.RequireChildSuccess && (nv.Unit != "workflow" || nv.Workflow == "" || nv.Fanout != nil) {
+			add("节点 %s 的 requireChildSuccess 需要 unit=workflow 和单个 workflow 引用", nv.Name)
+		}
+		if nv.PrerequisiteRef != "" {
+			ref, qualified := strings.CutPrefix(nv.PrerequisiteRef, "NodeExecuteOps/")
+			slash := strings.LastIndexByte(ref, '/')
+			if nv.Unit == "gate" || !qualified || slash < 1 || slash == len(ref)-1 {
+				add("节点 %s 的 prerequisiteRef 需要执行节点及 NodeExecuteOps/<scope>/<name> 引用", nv.Name)
+			}
+		}
+		cliAgent := nv.Unit == "agent" && nv.Provider == ProviderOpenAICLI && nv.Connector != ""
+		if nv.AgentWorkRef != "" {
+			if nv.Unit != "agent" || !strings.HasPrefix(nv.AgentRef, "Agent/") || !strings.HasPrefix(nv.AgentWorkRef, "WorkScheme/") {
+				add("节点 %s 需要 unit=agent 和 Agent、WorkScheme 双引用", nv.Name)
+			}
+			if nv.Prompt != "" || nv.Op != "" || nv.Provider != "" || nv.Connector != "" || nv.Executor != "" || nv.ExecutorRef != "" || nv.Dispatch != "" || nv.Model != "" || nv.ModelTier != "" || len(nv.Tools)+len(nv.RefDocs)+len(nv.RefRules)+len(nv.TagRules)+len(nv.RefTags)+len(nv.Outputs) > 0 {
+				add("节点 %s 请将执行配置移入 Agent，工作指令、引用、工具与产物移入 WorkScheme", nv.Name)
+			}
+		} else if len(nv.Imports) > 0 && !cliAgent {
+			add("节点 %s 的 imports 需要 ConnectorOps Agent 或双引用", nv.Name)
+		}
+		if nv.Unit != "service" && nv.AgentWorkRef == "" && !cliAgent && (nv.AgentRef != "" || nv.Prompt != "") {
+			add("节点 %s 的 agentRef/prompt 需要 unit=service 或 ConnectorOps Agent", nv.Name)
+		}
+		if len(nv.Prompt) > 16<<10 {
+			add("节点 %s 的 prompt 超过 16 KiB", nv.Name)
+		}
 		switch nv.Unit {
+		case "agent":
+			if cliAgent && (nv.AgentRef == "" || nv.Prompt == "" || nv.Op == "" || nv.Executor == "inner" || (nv.Dispatch != "" && nv.Dispatch != "cli")) {
+				add("节点 %s 的 ConnectorOps Agent 需要 agentRef、prompt、op 和 CLI 通道", nv.Name)
+			}
 		case "connectops":
 			if nv.Connector == "" || nv.Op == "" {
 				add("节点 %s unit=connectops 缺 connector/op 声明（执行面按声明查注册表——缺席即显式失败空转）", nv.Name)
@@ -191,6 +222,30 @@ func ValidateDecl(raw []byte, sch *scheme.Scheme) error {
 		return nil
 	}
 	return fmt.Errorf("workflow 声明未过语义准入（%d 项）：%s", len(errs), strings.Join(errs, "；"))
+}
+
+// DeclaredWorkflowRefs lists the explicit child targets in a validated declaration.
+func DeclaredWorkflowRefs(raw []byte) []string {
+	var doc declSemantics
+	if yaml.Unmarshal(raw, &doc) != nil {
+		return nil
+	}
+	var refs []string
+	for _, phase := range doc.Spec.Phases {
+		node, ok := parsePhaseNode(phase)
+		if !ok || node.Unit != "workflow" {
+			continue
+		}
+		if ref := strings.TrimSpace(node.Workflow); ref != "" {
+			refs = append(refs, ref)
+		}
+		if node.Fanout != nil {
+			if ref := strings.TrimSpace(node.Fanout.Workflow); ref != "" {
+				refs = append(refs, ref)
+			}
+		}
+	}
+	return refs
 }
 
 // ValidateRefCycle 引用循环静态准入（2026-11-29 §1.4「引用循环 A 引 B、B 引 A=Apply 拒绝

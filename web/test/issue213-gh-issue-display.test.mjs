@@ -71,8 +71,8 @@ test('#213 列表卡：计数/空态/错误态诚实', () => {
     ],
   }, 'acme/widgets');
   assert.ok(html.includes('connectops-gh/issue-display'), '数据源必须显式');
-  assert.ok(html.includes('open 1'));
-  assert.ok(html.includes('closed 1'));
+  assert.ok(html.includes('开启 1'));
+  assert.ok(html.includes('已关闭 1'));
 
   const empty = issuesListHtml({ issues: [] }, 'acme/widgets');
   assert.ok(empty.includes('没有议题'), '空=诚实空态，不编造条目');
@@ -98,12 +98,11 @@ test('#213 单条详情：正文 markdown + GitHub 链接 + 空正文诚实', ()
   assert.ok(blank.includes('暂无 GitHub 链接'), '无 url 不编造链接');
 });
 
-test('#213 前端源：路由/侧栏/API 接线，且不读 gh 私有字段', () => {
+test('控制台移除独立议题栏目并保留 GitHub API', () => {
   const main = read('web/src/main.js');
-  assert.match(main, /\[['"]issues['"],\s*['"]议题['"]/, '侧栏议题入口在场');
-  assert.match(main, /route\(['"]issues['"]/, 'issues 路由在场');
-  assert.match(main, /route\(['"]issues\/:repo['"]/, '列表路由在场');
-  assert.match(main, /route\(['"]issues\/:repo\/:number['"]/, '详情路由在场');
+  assert.doesNotMatch(main, /\[['"]issues['"],\s*['"]议题['"]/);
+  assert.doesNotMatch(main, /route\(['"]issues(?:\/[^'"]*)?['"]/);
+  assert.doesNotMatch(main, /import\('\.\/screens\/issues\.js'\)/);
 
   const api = read('web/src/core/api.js');
   assert.match(api, /ghIssues:/);

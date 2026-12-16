@@ -180,6 +180,16 @@ func (s *GrantStore) Check(workflow, action string, workflowRv int64) (bool, *Gr
 	return r.WorkflowRv == workflowRv && !grantExpired(r, time.Now().UTC()), &rc
 }
 
+func (s *GrantStore) records() []GrantRecord {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rows := make([]GrantRecord, 0, len(s.grants))
+	for _, row := range s.grants {
+		rows = append(rows, row)
+	}
+	return rows
+}
+
 // FenceDomainOf workflow scope → 收敛面域（路径形）——#458 ②段③档（单 workflow 收敛）
 // 的域派生单点；同词形转译（与 workflow.FenceDomain 同词汇表）。
 func FenceDomainOf(scope string) string { return workflow.FenceDomain(scope) }

@@ -16,6 +16,7 @@
 import { esc, trunc, relAge } from '../core/format.js';
 import { chip, chipGo, emptyBox } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
+import { coreFaces } from '../core/core-faces.js';
 
 const ASK_TOOL = 'ask_user_question';
 const MAX_SESSIONS = 40;   // 最近更新的 40 个会话（有界；更老的询问不回填假装在册）
@@ -161,7 +162,7 @@ function responseValue(res) {
 }
 function responseOk(res) {
   if (!res || typeof res !== 'object') return true;
-  if (res.status != null && Number(res.status) >= 400) return false;
+  if (res.status != null && (Number(res.status) === 0 || Number(res.status) >= 400)) return false;
   return res.ok !== false;
 }
 
@@ -181,10 +182,12 @@ async function pool(list, limit, fn) {
 /** 拉取宿主会话询问投影（有界、并发 4、30s 缓存）。
  * 返回 {ok, rows, reason, scanned}；宿主面缺席=ok:false+具体原因（页面显式降级）。 */
 export async function loadPendingQuestions(faces, opts = {}) {
-  const src = faces || (typeof window !== 'undefined' && window.__CC && window.__CC.chatFaces) || null;
+  const host = faces || (typeof window !== 'undefined' && window.__CC?.chatFaces);
+  const native = !host && typeof window !== 'undefined' && typeof fetch === 'function';
+  const src = native ? coreFaces() : host;
   if (!src || typeof src.sessions !== 'function' || typeof src.transcript !== 'function') {
     Q.status = 'unavailable';
-    Q.reason = tr('宿主未提供会话询问投影（chatFaces 未接线）');
+    Q.reason = tr('当前部署还无法读取会话中的提问。');
     Q.rows = [];
     Q.at = Date.now();
     return { ok: false, rows: [], reason: Q.reason, scanned: 0 };
@@ -198,9 +201,12 @@ export async function loadPendingQuestions(faces, opts = {}) {
     Q.reason = '';
     let sessions = [];
     try {
-      const sr = await src.sessions();
+      const sr = native
+        ? await src.sessionsPage({ questionCandidates: 1, limit: MAX_SESSIONS })
+        : await src.sessions();
       if (!responseOk(sr)) throw new Error(String((sr && (sr.error || (sr.data && sr.data.error))) || '会话读取失败'));
       const v = responseValue(sr);
+      if (native && !Array.isArray(v?.items)) throw new Error(tr('会话读取失败'));
       sessions = Array.isArray(v) ? v : (Array.isArray(v && v.items) ? v.items : []);
     } catch (e) {
       Q.status = 'error';
@@ -220,7 +226,7 @@ export async function loadPendingQuestions(faces, opts = {}) {
       const sid = String(s.sessionId || '');
       if (!sid) return;
       // pendingInput 是精确闸：明确无 question 的会话不再读转录（省 N 次读）。
-      if (typeof src.state === 'function') {
+      if (!native && typeof src.state === 'function') {
         try {
           const st = responseValue(await src.state(sid));
           const has = pendingInputHasQuestion(st);
@@ -412,7 +418,7 @@ export function agentQuestionsPanelHtml(state, selectedKey) {
     return '<div class="ap-grid"><div class="ap-list">' + emptyBox(tr('正在读取 agent 会话询问…'), tr('只读宿主会话投影；读完才出数。')) + '</div><div class="ap-read">' + emptyBox(tr('询问等待值'), '') + '</div></div>';
   }
   if (state && (state.status === 'unavailable' || state.status === 'error')) {
-    return emptyBox(tr('询问等待暂不可读'), String((state && state.reason) || '') || tr('宿主未提供会话询问投影。'),
+    return emptyBox(tr('询问等待暂不可读'), String((state && state.reason) || '') || tr('当前部署还无法读取会话中的提问。'),
       '<button type="button" class="btn btn-secondary sm" data-aq-retry="1">' + esc(tr('重试')) + '</button> ' +
       chipGo(tr('打开会话'), 'chat/core-headless', 'acc', true));
   }

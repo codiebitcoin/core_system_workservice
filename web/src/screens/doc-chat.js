@@ -7,6 +7,7 @@
  * #279：通路改走 core-faces「宿主优先、core 兜底」——独立部署宿主面缺席不再恒「通路未注入」
  * （病根：旧直读 window.__CC.chatFaces 恒 null，设计文档编辑页 send 永不达会话面）；失败回执
  * （notice/error / turn/error）显式上屏，不再静默无限转圈。 */
+import { approveDesign,isApplyCommand } from './design-apply-policy.js';
 import { esc, trunc, relAge } from '../core/format.js';
 import { chip } from '../render/chips.js';
 import { diffLines, renderDiff, hunksOf } from '../render/diff.js';
@@ -275,6 +276,9 @@ export function openDocChat(opts) {
     if (!intent) { if (msg) msg.textContent = tr('请先写修改意图'); return; }
     if (running) { if (msg) msg.textContent = tr('上一轮仍在运行——可点停止'); return; }
     try {
+      if(o.draftDoc && isApplyCommand(intent) && !node.querySelector('[data-dc-preview]').disabled){
+        ta.value='';showDiff();node.querySelector('[data-dc-apply]:not(:disabled)')?.click();return;
+      }
       const sid = await ensureSession();
       const first = !state.rows.length;
       const text = first ? (o.buildPrompt || buildEditPrompt)(o.ref, current, intent) : intent;
@@ -319,7 +323,7 @@ export function openDocChat(opts) {
       try {
         r = await api.request('v1/design-docs/draft', { method: 'POST', body: {
           repo: body.repo, path: body.path, content: body.content,
-          fieldManager: 'console:doc-chat', reasonRef: 'doc-chat:' + body.repo + '/' + body.path,
+          fieldManager: 'console:doc-chat', sessionId, reasonRef: 'doc-chat:' + body.repo + '/' + body.path,
           summary: body.summary,
         } });
       } catch { r = { ok: false, status: 0 }; }
@@ -358,7 +362,9 @@ export function openDocChat(opts) {
       '<button type="button" class="btn btn-secondary sm" data-dc-dismiss>' + esc(tr('放弃')) + '</button>' +
       '</span></div><div class="card-b" style="max-height:300px;overflow:auto">' + (applyDisabled ? '' : renderDiff(diffLines(current, modified))) + '</div></div>';
     diffBox.querySelector('[data-dc-dismiss]').addEventListener('click', () => { diffBox.innerHTML = ''; });
-    diffBox.querySelector('[data-dc-apply]').addEventListener('click', async () => {
+    diffBox.querySelector('[data-dc-apply]').addEventListener('click', async (event) => {
+      const button=event.currentTarget;
+      button.disabled=true;
       const msg = node.querySelector('[data-dc-msg]');
       if (msg) msg.textContent = tr('正在 Apply…');
       try {
@@ -369,7 +375,10 @@ export function openDocChat(opts) {
         // 写面 /v1/design-docs/apply——DocApplied 由后端 apply 管线必发）。两屏同一 diff→人审→Apply 语言。
         let r;
         if (typeof o.applyModified === 'function') {
-          r = await o.applyModified(modified);
+          const state = o.draftDoc && sessionId && f?.state ? await f.state(sessionId).catch(()=>null) : null;
+          const confirmation=o.draftDoc?await approveDesign(o.ctx,[{path:o.draftDoc.repo+'/'+o.draftDoc.path,old:current,next:modified}],state?.data?.policy):{};
+          if(!confirmation){if(msg)msg.textContent=tr('草稿已保留');return;}
+          r = await o.applyModified(modified,{...confirmation,sessionId});
         } else {
           const face = await o.ctx.api.object(o.ref.kind, o.ref.scope, o.ref.name);
           const rv = (face.ok && face.data && face.data.resourceVersion != null) ? Number(face.data.resourceVersion) : (o.ref.rv || 0);
@@ -397,7 +406,7 @@ export function openDocChat(opts) {
           if (msg) msg.textContent = tr('Apply 失败：') + String((r && r.error) || (r && r.status) || tr('网络')) + (String(r && r.status) === '409' ? tr('（版本已变——重试将取新版本）') : '');
           toast(tr('Apply 失败（') + String((r && r.error) || (r && r.status)) + '）', 'error');
         }
-      } catch (e) { if (msg) msg.textContent = String((e && e.message) || e); }
+      } catch (e) { if (msg) msg.textContent = String((e && e.message) || e); } finally {button.disabled=false;}
     });
   };
 

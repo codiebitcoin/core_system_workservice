@@ -148,6 +148,40 @@ func TestApprovalGrantedHookLedger(t *testing.T) {
 	if n, err := ops.CountApprovals(opslog.DecisionGranted); err != nil || n != 2 {
 		t.Fatalf("直接落库后 granted 行=%d err=%v, 要 2（非审批屏动作零判定行）", n, err)
 	}
+	// 降级直写（decisionFallback=true）=显式判定：裸写无标记不判定，带标记落 granted 行。
+	code, _ = postAuth(t, ts, "/v1/apply", map[string]any{
+		"kind": "Agent", "scope": "global", "name": "fallback",
+		"content":      agentDraftBody("fallback", 0)["content"],
+		"fieldManager": ApproveFieldManager, "decisionFallback": true,
+		"reasonRef": "console:approve:fallback:fallback",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("降级直写 = %d", code)
+	}
+	if n, err := ops.CountApprovals(opslog.DecisionGranted); err != nil || n != 3 {
+		t.Fatalf("降级直写后 granted 行=%d err=%v, 要 3（判定账同源）", n, err)
+	}
+}
+
+// TestApprovalFallbackDirectWriteLedger 已决提案重复批准走 fromDraft→404→现势直写降级，
+// 判定账必须随行落 granted（此前只在 fromDraft 通路落账——「批准 ok 仍显示待批」根因）。
+func TestApprovalFallbackDirectWriteLedger(t *testing.T) {
+	ts, ops := approvalServer(t)
+	code, _ := postAuth(t, ts, "/v1/apply", map[string]any{
+		"kind": "Agent", "scope": "global", "name": "prop-fallback",
+		"content":      agentDraftBody("prop-fallback", 0)["content"],
+		"fieldManager": ApproveFieldManager, "decisionFallback": true,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("降级直写 = %d", code)
+	}
+	rows, err := ops.QueryApplies("Agent/global/prop-fallback", 5)
+	if err != nil || len(rows) != 1 || rows[0].FieldManager != ApproveFieldManager {
+		t.Fatalf("apply_log 行=%v err=%v", rows, err)
+	}
+	if n, err := ops.CountApprovals(opslog.DecisionGranted); err != nil || n != 1 {
+		t.Fatalf("granted 行=%d err=%v, 要 1", n, err)
+	}
 }
 
 // TestApprovalRejectedHookLedger 驳回=DELETE 弃稿成功 → rejected 行（rv=0）；文档面零变化；

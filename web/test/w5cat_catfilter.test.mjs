@@ -74,15 +74,11 @@ test('#75 分类投影来源：快照 docTypes / scheme / kinds 行内 / 现读 
   assert.deepEqual(schemeCatsOfCtx({ store: { kinds: () => [] } }).size, 0, '缺席=空投影，不编造名单');
 });
 
-test('#75 对象清单 HTML：设计默认勾选、运行时默认不勾，可一键切换', () => {
-  const html = objlistScreenHtml(objlistRows(objs, { page: 1 }, ctx, new Map()),
-    { categories: ['design'], kindValues: ['Goal'], scopeValues: [], tagValues: [], q: '' }, null);
-  assert.match(html, /data-objs-cat="design" aria-pressed="true"/);
-  assert.match(html, /data-objs-cat="runtime" aria-pressed="false"/);
-  assert.match(html, /分类/);
-  const both = objlistScreenHtml(objlistRows(objs, { page: 1, categories: ['design', 'runtime'] }, ctx, new Map()),
-    { categories: ['design', 'runtime'] }, null);
-  assert.match(both, /data-objs-cat="runtime" aria-pressed="true"/);
+test('对象工作台不提供运行时切换与秘密管理面板', () => {
+  const visible = objlistRows(objs, { page: 1, categories: ['design'], editableOnly: true }, ctx, new Map());
+  const html = objlistScreenHtml(visible, { q: '' });
+  assert.doesNotMatch(html, /data-objs-cat|data-obj-secret|DocumentDiff|WorkflowPlan/);
+  assert.match(html, /data-objs-kind/);
 });
 
 test('#75 系统树：默认不显 DocumentDiff/WorkflowPlan，勾选后出现（按 scheme 投影）', () => {
@@ -137,7 +133,7 @@ test('#76 复核：两栏标签 + 详情资源全集 + scope/service/分类过�
 
   const list = tagListHtml(aggregateTags(docs, taggedObjs, () => null, { domain: '领域' }),
     { domain: '领域', empty: '空类型' }, { type: '领域' });
-  assert.match(list, /grid-template-columns/, '左类型/右 tag 两栏');
+  assert.match(list, /workspace-filter-layout/, '左类型/右 tag 两栏');
   assert.match(list, /data-go="tags\?tag=domain%3Acore/, '点 tag 进详情');
   const detail = tagDetailHtml(st, rows, {}, { total: all.length, cats });
   assert.match(detail, /data-w4tags-filter="scope"/);

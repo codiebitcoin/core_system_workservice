@@ -86,6 +86,9 @@ func (r *RunLog) Advance() int {
 	}
 	for i := range r.ring {
 		run := &r.ring[i]
+		if r.prerequisitesInFlight[run.Run] {
+			continue
+		}
 		// inner 挂起超时闸（2026-11-28 E2E 活体缺口三 + #127 无回执批量超时）：
 		// SuspendWhy=inner-agent 挂起超限=实现侧调用已死（HTTP 无 deadline/网关黑洞）。
 		// #127：超阈值先落 inner-retry 行（指数退避重派一次，重新计时）——重派留痕；
@@ -278,7 +281,7 @@ func (r *RunLog) Advance() int {
 		// 如实计——notifyParentLocked）。登录等待超时由桥侧显式
 		// 经 AgentCLILoginTimeout 收口（因由更精确——「等待 openai 登录超时」），本闸兜底
 		// 其余无回执路径。OpenAICLISpawns 缺席=零翻转既有行为面（nil 闸不作用）。
-		if run.Status == RunSuspended && run.SuspendWhy == SuspendAgentCLI && r.opts.OpenAICLISpawns != nil && agentCLISuspendedTooLong(run.History, r.agentCLITimeoutOf()) {
+		if run.Status == RunSuspended && run.SuspendWhy == SuspendAgentCLI && agentCLISuspendedTooLong(run.History, r.agentCLITimeoutOf()) {
 			node, ok := agentCLINodeOf(run.Nodes, run.Phase)
 			if ok && agentCLIRetryCount(run.History) < agentCLIMaxRetries {
 				at := stampNano(time.Now())
@@ -415,7 +418,7 @@ func (r *RunLog) Advance() int {
 					r.notifyParentLocked(run)
 					continue
 				}
-				// #330 判据②：bug 类修复子链收束时零关联 commit → 
+				// #330 判据②：bug 类修复子链收束时零关联 commit →
 				// 显式 failed + [zero-commit-gap]（缺口词形随子链终态上行父 join 可见）。
 				// 与 #222 delivery-gap 同闸形同收敛点（先交付后 commit 佐证）。
 				if gap, note := zeroCommitGapLocked(run); gap {
@@ -831,14 +834,23 @@ func (r *RunLog) landAfterAdvanceLocked(run *RunRecord, next string) *spawnReq {
 	// nodeExecute 节点现场执行（node-execute.md v2——与 connectops 零复用的独立执行面）：
 	// 落 unit=nodeExecute 节点即挂起（suspendWhy=nodeExecute）+ 锁外派发 RunNode；完成回执
 	// NodeExecuteSignal 续行（on=nodeExecute-resume / error）。nil=零翻转。
-	if r.opts.NodeExecuteRunner != nil {
-		if node, ok := nodeExecuteNodeOf(run.Nodes, next); ok {
-			at := stampNano(time.Now())
+	if node, ok := nodeExecuteNodeOf(run.Nodes, next); ok {
+		at := stampNano(time.Now())
+		if r.opts.NodeExecuteRunner != nil {
 			run.History = append(run.History, HistoryRow{From: run.Phase, To: next, On: EdgeNodeExecuteRun, At: at})
 			run.Phase = next
 			run.Status = RunSuspended
 			run.SuspendWhy = SuspendNodeExecute
 			return &spawnReq{kind: spawnKindNodeExecute, run: *run, node: node}
+		}
+		if requiresNodeExecution(node) {
+			run.History = append(run.History, HistoryRow{From: run.Phase, To: next, On: EdgeNodeExecuteError,
+				At: at, Note: "NodeExecute 执行器未启用"})
+			run.Phase = next
+			run.Status = RunFailed
+			run.SuspendWhy = ""
+			r.notifyParentLocked(run)
+			return nil
 		}
 	}
 	// issue #324 openai CLI agent 执行单元：落 provider=openai-cli 的 unit=agent 节点即挂起
@@ -846,15 +858,29 @@ func (r *RunLog) landAfterAdvanceLocked(run *RunRecord, next string) *spawnReq {
 	// 桥按节点声明拉起 openai CLI 子进程会话——登录检测/URL 透出/上下文注入都在桥侧）；完成
 	// 回执 AgentCLISignal 续行（on=agentcli-resume，会话锚随行回填）。nil=零翻转（既有
 	// agent 节点 DSH 通路零变化——provider 空/其它词形不命中本面）。
-	if r.opts.OpenAICLISpawns != nil {
-		if node, ok := agentCLINodeOf(run.Nodes, next); ok {
-			at := stampNano(time.Now())
+	if node, ok := agentCLINodeOf(run.Nodes, next); ok {
+		at := stampNano(time.Now())
+		if r.agentCLISpawner(node) != nil {
 			run.History = append(run.History, HistoryRow{From: run.Phase, To: next, On: EdgeAgentCLISpawn, At: at})
 			run.Phase = next
 			run.Status = RunSuspended
 			run.SuspendWhy = SuspendAgentCLI
 			return &spawnReq{kind: spawnKindAgentCLI, run: *run, node: node}
 		}
+		if node.Connector != "" || node.PrerequisiteRef != "" {
+			run.History = append(run.History, HistoryRow{From: run.Phase, To: next, On: EdgeAgentCLIError,
+				At: at, Note: "ConnectorOps Agent 执行器未启用"})
+			run.Phase = next
+			run.Status = RunFailed
+			run.SuspendWhy = ""
+			r.notifyParentLocked(run)
+			return nil
+		}
+	}
+	if node, ok := nodeOfPhase(run.Nodes, next); ok && node.PrerequisiteRef != "" {
+		failNodeWithoutPrerequisiteDispatch(run, next)
+		r.notifyParentLocked(run)
+		return nil
 	}
 	r.applyAdvanceLocked(run, next)
 	// 审批判决触发窗口：本拍刚落人审/自审挂起（挂起 run 后续拍被 Status!=RunRunning 跳过，
@@ -950,6 +976,16 @@ func (a *Advancer) Run(ctx context.Context) {
 // dispatchSpawnReq 落点请求出锁分派（service=拉起执行单元；diffdoc=审批判决文档生成——
 // goroutine 异步，引擎不等待；实现侧幂等/防重自管）。kind 空词形=既有 service 兼容。
 func (r *RunLog) dispatchSpawnReq(sp spawnReq) {
+	if sp.node.PrerequisiteRef != "" {
+		if r.beginNodePrerequisites(sp) {
+			go r.prepareNode(sp)
+		}
+		return
+	}
+	r.dispatchPreparedNode(sp)
+}
+
+func (r *RunLog) dispatchPreparedNode(sp spawnReq) {
 	switch sp.kind {
 	case spawnKindDiffDoc:
 		if r.opts.DiffSummarizer == nil {
@@ -1026,19 +1062,20 @@ func (r *RunLog) dispatchSpawnReq(sp spawnReq) {
 			r.opts.NodeExecuteRunner.RunNode(run, node)
 		}(sp.run, sp.node)
 	case spawnKindAgentCLI:
-		if r.opts.OpenAICLISpawns == nil {
+		spawner := r.agentCLISpawner(sp.node)
+		if spawner == nil {
 			return
 		}
 		// issue #324：超时重试前先收口旧死会话投影（翻 stale 解单飞锁——service 同款
 		// 防御），否则单飞幂等会吞掉新拉起只留 retry 轨迹。
 		if sp.retry {
-			if retirer, ok := r.opts.OpenAICLISpawns.(AgentCLISpawnRetirer); ok {
+			if retirer, ok := spawner.(AgentCLISpawnRetirer); ok {
 				retirer.RetireStaleAgentCLISpawn(sp.run.Run, sp.node.Name)
 			}
 		}
 		go func(run RunRecord, node NodeView) {
 			defer func() { _ = recover() }() // panic 不崩引擎（桥侧 trace 自记——回执失败态留挂起）
-			r.opts.OpenAICLISpawns.SpawnAgentCLI(run, node)
+			spawner.SpawnAgentCLI(run, node)
 		}(sp.run, sp.node)
 	default:
 		if r.opts.ServiceSpawns != nil {

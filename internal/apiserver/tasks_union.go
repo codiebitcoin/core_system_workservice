@@ -11,7 +11,7 @@ package apiserver
 //	             status=suspended ∧ phase=AwaitingApproval → blocked（等人，可深链审批）；
 //	             status=suspended 其它（service/inner/fanout 在途）→ running + suspendWhy chip；
 //	             status=queued|triggered|accepted → queued（排队）；
-//	             status=failed → failed（卡住）；终态 converged|canceled → 不投影（零噪音）。
+//	             终态及未经初始化的触发记录只保留在运行历史中。
 //
 // 排序沿用 sortTasks（phase 活动态优先）；Task 对象行新增 source=task chip（缺省词形
 // 显式化，前端新旧词形兼容——新载荷键=代际判别器口径）。写面不在此：run→Task 对象
@@ -50,9 +50,10 @@ func runTaskRows(st workflow.RunState) []taskRow {
 				phase = scheduler.PhaseRunning // service/inner/fanout 在途=正在做
 			}
 		case workflow.RunTriggered:
+			if r.Phase == "" {
+				continue
+			}
 			phase = scheduler.PhaseQueued
-		case workflow.RunFailed:
-			phase = scheduler.PhaseFailed
 		default:
 			continue // 终态（converged/canceled 等）不占任务中心
 		}
@@ -68,7 +69,7 @@ func runTaskRows(st workflow.RunState) []taskRow {
 			Source:   taskSourceRun,
 			Run:      r.Run,
 			// 深链锚（run 抽屉/workflow 页跳转——前端点击进详情的真实来源，不编造）。
-			WorkflowRef: "Workflow/global/" + r.Workflow,
+			WorkflowRef: "Workflow/" + defaultStr(r.WorkflowScope, "global") + "/" + r.Workflow,
 			SuspendWhy:  r.SuspendWhy,
 		}
 		if needApproval {

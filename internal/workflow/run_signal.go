@@ -56,7 +56,11 @@ func (r *RunLog) ResumeSignal(rec TriggerRecord) {
 			r.dispatchSpawnReq(sp)
 		}
 		for _, g := range grantQ {
-			r.opts.Authorizations.Grant(g.wf, g.action, 0, "human") // rv 由实现侧现读（引擎不载 rv）
+			by := rec.Actor
+			if by == "" {
+				by = "human"
+			}
+			r.opts.Authorizations.Grant(g.wf, g.action, 0, by) // rv 由实现侧现读（引擎不载 rv）
 		}
 		r.notifyApprovalNeeded(needQ)
 		if !hit && missReason != "" {
@@ -344,6 +348,9 @@ func (r *RunLog) ServiceSignal(rec TriggerRecord, session string) {
 		if run.Status != RunSuspended || run.SuspendWhy != SuspendService {
 			continue // 非 service 挂起态（审批挂起/终态/在途）不作用——继续扫描更旧 run
 		}
+		if pendingPrerequisite(*run) != "" {
+			continue
+		}
 		histAppend(run, run.Phase, run.Phase, EdgeServiceSpawnResume)
 		if session != "" {
 			run.History[len(run.History)-1].SessionID = session
@@ -403,7 +410,13 @@ func (r *RunLog) OpsSignal(run int64, workflowName, note string, ok bool, decisi
 // OpsSignal；evidence=history 行结构化证据（connector/op/params/原始错误），空=既有词形。
 func (r *RunLog) OpsSignalEvidence(run int64, workflowName, note, evidence string, ok bool, decision string) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	var spawn *spawnReq
+	defer func() {
+		r.mu.Unlock()
+		if spawn != nil {
+			r.dispatchSpawnReq(*spawn)
+		}
+	}()
 	for i := len(r.ring) - 1; i >= 0; i-- {
 		rg := &r.ring[i]
 		if run > 0 && rg.Run != run {
@@ -414,6 +427,9 @@ func (r *RunLog) OpsSignalEvidence(run int64, workflowName, note, evidence strin
 		}
 		if rg.Status != RunSuspended || rg.SuspendWhy != SuspendOps {
 			continue // 非 connectops 挂起态（审批挂起/终态/在途）不作用——继续扫描更旧 run
+		}
+		if pendingPrerequisite(*rg) != "" {
+			continue
 		}
 		edge := EdgeOpsResume
 		if !ok {
@@ -430,9 +446,7 @@ func (r *RunLog) OpsSignalEvidence(run int64, workflowName, note, evidence strin
 				if next, ok2 := stepByTable(rg.Transitions, rg.Phase, d); ok2 && next != rg.Phase {
 					rg.History = append(rg.History, HistoryRow{From: rg.Phase, To: next, On: d, At: stampNano(time.Now())})
 					rg.Phase = next
-					if sp := r.landAfterAdvanceLocked(rg, next); sp != nil {
-						r.dispatchSpawnReq(*sp) // OpsSignal 调用方=桥 goroutine（非锁路径）——同步派发安全
-					}
+					spawn = r.landAfterAdvanceLocked(rg, next)
 				}
 			}
 		}

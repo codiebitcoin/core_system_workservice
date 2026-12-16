@@ -163,7 +163,7 @@ func TestManualRunReplayUsesStoredFailureInputs(t *testing.T) {
 	store := &runtimestore.MemoryStore{}
 	base := runtimestore.RunRow{
 		Run: 9, Workflow: "daily-page-audit", Status: workflow.RunFailed,
-		Type: "TimerTick", Involved: "Task/global/check", Owner: "global",
+		Type: "TimerTick", Involved: "Task/global/check", Owner: "global", EventID: "evt-timer-9",
 	}
 	if err := store.AppendRun(base); err != nil {
 		t.Fatal(err)
@@ -181,7 +181,7 @@ func TestManualRunReplayUsesStoredFailureInputs(t *testing.T) {
 	}
 	if face.rec.Type != "TimerTick" || face.rec.Involved != "Task/global/check" ||
 		face.rec.DedupKey != "replay:daily-page-audit:9" || face.rec.ReplayOf != 9 ||
-		face.rec.Source != "manual" {
+		face.rec.Source != "manual" || face.rec.EventID != "evt-timer-9" {
 		t.Fatalf("lost replay origin or trigger inputs: %+v", face.rec)
 	}
 	if code, _ := postManualRun(t, url, `{"replayRun":10}`); code != http.StatusConflict {
@@ -192,6 +192,35 @@ func TestManualRunReplayUsesStoredFailureInputs(t *testing.T) {
 	}
 	if face.calls != 1 {
 		t.Fatalf("unexpected calls after invalid replays: %d", face.calls)
+	}
+}
+
+func TestManualReplayFindsRecordedWorkflowScope(t *testing.T) {
+	sch := testSchemeRaw(t, wfFaceFixture)
+	repo, err := repository.NewGit(t.TempDir(), sch, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = repo.Close() })
+	const name, scope = "monitor-replay", "stand-developer-system"
+	obj := repository.Object{Kind: "Workflow", Name: name, Scope: scope,
+		Content: []byte(wfObjectYaml(name, scope, nil, []string{"Idle", "Reporting"}, ""))}
+	if _, _, err := repo.Write(t.Context(), &obj, "seed", ""); err != nil {
+		t.Fatal(err)
+	}
+	store := &runtimestore.MemoryStore{}
+	err = store.AppendRun(runtimestore.RunRow{Run: 9, Workflow: name, SpecJSON: `{"workflowScope":"stand-developer-system"}`,
+		Status: workflow.RunFailed, Type: "BugRepairRequested", EventID: "evt-defect-9", Involved: "Deployment/example/app"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	face := &fakeManualRun{out: workflow.StartOutcome{Accepted: true, RunID: 10}}
+	server := httptest.NewServer(New(sch, repo, fakeWriteApplier{}, nil, fakeTriggers{}, nil, nil, nil, nil,
+		WithManualRun(face), WithRunRecordStore(store)))
+	defer server.Close()
+	code, body := postManualRun(t, server.URL+"/v1/workflows/"+name+"/runs", `{"replayRun":9}`)
+	if code != http.StatusAccepted || face.rec.EventID != "evt-defect-9" || face.rec.ReplayWorkflowScope != scope {
+		t.Fatalf("scoped replay did not preserve the original trigger: %d %v %+v", code, body, face.rec)
 	}
 }
 

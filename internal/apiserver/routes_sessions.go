@@ -258,7 +258,19 @@ func sessionCtxPayload(d *deps, store *sessionCtxStore, id, q string) map[string
 	// 本代无三段式装配器，degraded 恒 true 诚实标注——context.md 规则 1/13 降级词形）。
 	chunks := []map[string]any{}
 	if q != "" || len(tags) > 0 {
-		for _, h := range d.o.contextIdx.Find(contextidx.FindQuery{Q: q, Tags: tags, K: CtxChunkK}) {
+		query := contextidx.FindQuery{Q: q, Tags: tags, K: CtxChunkK}
+		if ov == nil && q != "" {
+			query.RequireContentMatch = true
+			query.ExcludeKind = "DocumentDiff"
+			lower := strings.ToLower(q)
+			for _, term := range []string{"裁决", "审批", "差异", "改动记录", "diff"} {
+				if strings.Contains(lower, term) {
+					query.ExcludeKind = ""
+					break
+				}
+			}
+		}
+		for _, h := range d.o.contextIdx.Find(query) {
 			chunks = append(chunks, map[string]any{
 				"kind": h.Doc.Kind, "scope": h.Doc.Scope, "name": h.Doc.Name,
 				"title": h.Doc.Title, "score": h.Score, "why": h.Why,

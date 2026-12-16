@@ -329,15 +329,15 @@ func collectWorkflowRowsWithScheme(ctx context.Context, sch *scheme.Scheme, obje
 	if len(builtins) == 0 {
 		builtins = workflow.BuiltinNames()
 	}
-	for _, n := range workflow.BuiltinNames() {
-		names[n] = true
+	if !sch.FactoryWorkflowCatalog() {
+		for _, n := range workflow.BuiltinNames() {
+			names[n] = true
+		}
+		for _, n := range workflow.DefaultWorkflows() {
+			names[n] = true
+		}
 	}
 	for _, n := range builtins {
-		names[n] = true
-	}
-	// issue #166：scope-service defaultWorkflows 声明名对账入行集（system.yaml 声明→
-	// 运行时可见投影；scheme.builtin 优先不覆盖，无文档对象也照出，specSource=builtin）。
-	for _, n := range workflow.DefaultWorkflows() {
 		names[n] = true
 	}
 	for n := range objsByName {
@@ -346,9 +346,21 @@ func collectWorkflowRowsWithScheme(ctx context.Context, sch *scheme.Scheme, obje
 	for n := range latest {
 		names[n] = true
 	}
+	installed, restricted := sch.InstalledWorkflows()
+	internal := sch.InternalWorkflows()
 	rows = make([]wfRow, 0, len(names))
 	for name := range names {
 		objs := objsByName[name]
+		if !installed[name] && (restricted || internal[name]) {
+			lr, hasHistory := latest[name]
+			if !hasHistory {
+				continue
+			}
+			// Keep historical deep links without offering the old definition as installed.
+			rows = append(rows, wfRow{Name: name, RunsTotal: total[name], Runs24h: recent[name],
+				Latest: &wfLatest{Run: lr.Run, Phase: lr.Phase, Status: lr.Status, EventID: lr.EventID}})
+			continue
+		}
 		row := wfRow{
 			Name:             name,
 			SpecSource:       specSourceOf(name, objs),
@@ -367,7 +379,7 @@ func collectWorkflowRowsWithScheme(ctx context.Context, sch *scheme.Scheme, obje
 			if eff.Title != "" {
 				row.Title = eff.Title
 			}
-		} else if len(objs) == 0 && workflow.BuiltinDefaultDisabled(name) {
+		} else if len(objs) == 0 && (workflow.BuiltinDefaultDisabled(name) || sch.FactoryWorkflowCatalog()) {
 			// #276：默认关闭的内置 workflow（如 runtime-artifact-cleanup）在无文档覆盖时显式投影 enabled=false。
 			f := false
 			row.Effective = &wfEffective{Scope: "builtin", Enabled: &f}
@@ -515,7 +527,7 @@ func workflowObjectsJSON(objs []wfObjectRow) []map[string]any {
 	for _, o := range objs {
 		out = append(out, map[string]any{
 			"scope": o.Scope, "resourceVersion": o.ResourceVersion, "origin": o.Origin,
-			"enabled": o.Enabled, "involved": nonNil(o.Involved), "mode": o.Mode,
+			"enabled": o.Enabled, "title": o.Title, "involved": nonNil(o.Involved), "mode": o.Mode,
 			"dataflowInputs": nonNilIO(o.DataflowInputs), "dataflowOutputs": nonNilOut(o.DataflowOutputs),
 			"phases": nonNil(o.Phases),
 		})

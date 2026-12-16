@@ -81,7 +81,7 @@ export async function render(el, ctx) {
   const parts = (ctx.route || '').split('/');
   const repo = decodeURIComponent(parts[1] || '');
   const path = decodeURIComponent(parts.slice(2).join('/'));
-  el.innerHTML = '<div class="screen">' + inspectionScreenHeadHtml(repo, path) + '</div>';
+  el.innerHTML = '<div class="screen workspace-page">' + inspectionScreenHeadHtml(repo, path) + '</div>';
   const body = el.querySelector('[data-insp-body]');
   const stamp = typeof location !== 'undefined' ? location.hash : '';
   let r = null;

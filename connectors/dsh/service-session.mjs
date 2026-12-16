@@ -35,6 +35,7 @@ const node = String(p.node || '')
 const svc = String(p.service || '')
 const op = String(p.op || '')
 const agent = String(p.agent || '')
+const agentProfile = String(p.agentProfile || 'core-headless')
 const involved = String(p.involved || '')
 const role = String(p.role || '')
 const ctx = Array.isArray(p.context) ? p.context : []
@@ -58,12 +59,20 @@ const cpLines = cp && String(cp.prompt || '').trim() ? [
   '—— 装配上下文（RAG 检索·开工先读，相关以锚为准）——',
   String(cp.prompt),
 ].join('\n') : ''
+const briefLabels = {
+  planItem: '计划项', diff: '变更计划', result: '上一步结果', judge: '批次合判结论',
+  issue: '来源 issue 原文', merge: '交叉汇总', trigger: '触发事件', event: '事件详情',
+  previousRound: '上一轮会话回复',
+}
 const briefLines = brief ? [
   '—— 输入实体（contextPassing 字段的真内容，按此执行勿再探索）——',
-  brief.planItem ? `计划项：${JSON.stringify(brief.planItem)}` : '',
-  brief.judge ? `批次合判结论：${brief.judge}` : '',
-  brief.issue ? `来源 issue 原文：\n${brief.issue}` : '',
-  brief.merge ? `交叉汇总：${brief.merge}` : '',
+  ...[...new Set(['planItem', 'diff', 'result', 'judge', 'issue', 'merge', 'previousRound', ...ctx])].flatMap(key => {
+    const value = brief[key]
+    if (value == null || value === '') return []
+    const text = typeof value === 'string' ? value : JSON.stringify(value)
+    return [`${briefLabels[key] || key}：
+${text}`]
+  }),
 ].filter(Boolean).join('\n') : ''
 const prompt = [
   cpLines,
@@ -137,7 +146,7 @@ let code = 1
 for (let attempt = 1; attempt <= 3; attempt++) {
   const promptFd = openSync(promptFile, 'r')
   code = await new Promise((resolve) => {
-    const child = spawn('dsh', ['--profile', 'core-headless', '--permission-mode', permMode, '--approval-policy', 'never', '-'], {
+    const child = spawn('dsh', ['--profile', agentProfile, '--permission-mode', permMode, '--approval-policy', 'never', '-'], {
       stdio: [promptFd, logFd, logFd],
     })
     child.on('exit', (c) => resolve(c == null ? 1 : c))
@@ -158,6 +167,7 @@ if (hbTimer) clearInterval(hbTimer)
 // #331 追平：记录真实 dsh sessionId 与侧车路径，随 ServiceSessionCompleted 回执回传 cored
 // 落 SessionLog（只读会话/LLM 透明面板消费）。
 let dshSessionId = ''
+let transcriptPath
 try {
   const fresh = []
   for (const slug of readdirSync('/home/friddle/.dsh/sessions')) {
@@ -175,6 +185,7 @@ try {
     }
     const sidecar = '/home/friddle/logs/service-' + tag + '.session.jsonl.zstd'
     copyFileSync(fresh[0].f, sidecar)
+    transcriptPath = sidecar
     console.error(`[service-session] 会话侧车已拷贝 ${fresh[0].f} → ${sidecar}（session=${fresh[0].id}）`)
   } else {
     console.error('[service-session] transcript 未捕获（原因：窗口内无新增 dsh 会话目录——会话未持久化或 sessions 根缺席）')
@@ -197,7 +208,7 @@ const body = {
   decision: decision || undefined,
   modelFailure: modelFailure || undefined,
   sessionId: dshSessionId || undefined,
-  transcriptPath: dshSessionId ? '/home/friddle/logs/service-' + tag + '.session.jsonl.zstd' : undefined,
+  transcriptPath: transcriptPath,
   involved: `Workflow/global/${wf}`,
   run: Number(run) || 0,
   level,

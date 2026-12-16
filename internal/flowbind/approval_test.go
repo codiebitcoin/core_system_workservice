@@ -37,6 +37,44 @@ func TestDispatchAttachesApproval(t *testing.T) {
 	}
 }
 
+// 2026-12-16 异步窗口回归：判定落账先于派单受理（DocApplied→派单 11ms 差），
+// Attach 当场按 apply_log 重扫收敛——不再留下「已批准仍显示待批」幽灵投影。
+func TestDispatchAttachRescansJudgment(t *testing.T) {
+	log := NewApprovalLog(nil)
+	rows := []opslog.ApplyLog{
+		{Ts: time.Now(), FieldManager: ProposalApprovalManager, Subject: "friddle",
+			Obj: "Proposal/global/p-late", ResourceVersion: 2, Result: "ok"},
+	}
+	syncA := &SyncApprovals{Log: log, JudgmentSource: queryAppliesFn(rows)}
+	d := NewDispatchLog(nil)
+	d.Approvals = syncA
+	d.Dispatch(DispatchRecord{Kind: DispatchKindProposal, Scope: "global", Proposal: "p-late",
+		AutoLevel: "ask", RV: 2, At: time.Now()})
+	st := log.State()
+	if len(st.Records) != 1 {
+		t.Fatalf("投影行数=%d，要 1", len(st.Records))
+	}
+	if st.Records[0].State != ApprovalApproved {
+		t.Fatalf("挂起投影词形=%s，期望 approved（判定早于受理——当场收敛）", st.Records[0].State)
+	}
+	if !syncA.ApproveIdle() {
+		t.Fatal("收敛后 ApproveIdle 应为 true")
+	}
+}
+
+// queryAppliesFn 测试用判定账本查询源（精确 Obj 过滤，与 opslog.QueryApplies 同口径）。
+type queryAppliesFn []opslog.ApplyLog
+
+func (f queryAppliesFn) QueryApplies(obj string, limit int) ([]opslog.ApplyLog, error) {
+	out := []opslog.ApplyLog{}
+	for _, r := range f {
+		if r.Obj == obj {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
 // L58-06 人批=Apply 判定翻转（红线 1 机械落点）：workflow:approve ok 行→approved
 // （judgedBy/ts 随行）；驳回=workflow:reject 行→rejected；无关 fieldManager 零翻转；
 // denied 行不判定。

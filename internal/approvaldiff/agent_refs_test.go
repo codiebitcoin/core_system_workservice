@@ -25,7 +25,9 @@ func refsTestRepo(t *testing.T) *repository.SQLiteRepo {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = r.Close() })
-	ctx := context.Background()
+	ctx := repository.WithDocumentAccess(context.Background(), "fixture", func(scope, action string) bool {
+		return scope == "global" && action == "write"
+	})
 	agent := "apiVersion: core/v1\nkind: Agent\nmetadata:\n  name: ops-core-inner-agent\n  scope: global\nspec:\n  globalRuleRefs: [rule/issue-judge]\n  refs:\n    - rule/issue-judge\n    - doc/rule-eng\n    - rule/missing-doc\n    - Workflow/batch-incubator\n"
 	if _, _, err := r.Write(ctx, &repository.Object{Kind: "Agent", Scope: "global", Name: "ops-core-inner-agent", Content: []byte(agent)}, "fm", ""); err != nil {
 		t.Fatal(err)
@@ -39,10 +41,16 @@ func refsTestRepo(t *testing.T) *repository.SQLiteRepo {
 
 func TestAgentRefsSectionInjectsAndDedups(t *testing.T) {
 	repo := refsTestRepo(t)
+	ctx := context.Background()
 	var warns []string
-	section := AgentRefsSection(repo, innerAgentName,
+	section := AgentRefsSection(ctx, repo, innerAgentName,
 		[]string{"rule/issue-judge"}, // 节点 globalRuleRefs 已含 issue-judge（重叠锚——Agent refs 重复声明同 ref 应去重）
-		func(f string, a ...any) { warns = append(warns, fmt.Sprintf(f, a...)) })
+		func(f string, a ...any) { warns = append(warns, fmt.Sprintf(f, a...)) },
+		func(ctx context.Context, agent *repository.Object) context.Context {
+			return repository.WithDocumentAccess(ctx, agent.Name, func(scope, action string) bool {
+				return scope == "global" && action == "read"
+			})
+		})
 	if !strings.Contains(section, "必守规则正文") {
 		t.Fatalf("doc/rule-eng 正文应注入：%s", section)
 	}
@@ -56,10 +64,13 @@ func TestAgentRefsSectionInjectsAndDedups(t *testing.T) {
 		t.Fatalf("缺席文档应 warn+skip（不 fail）：warns=%v", warns)
 	}
 	// Agent 声明缺席=零注入零 warn（装配常态）。
-	if s := AgentRefsSection(repo, "no-such-agent", nil, nil); s != "" {
+	if s := AgentRefsSection(ctx, repo, innerAgentName, nil, func(string, ...any) {}, nil); s != "" {
+		t.Fatal("an Agent without document access must not receive the document body")
+	}
+	if s := AgentRefsSection(ctx, repo, "no-such-agent", nil, nil, nil); s != "" {
 		t.Fatalf("缺席 agent 应零注入：%s", s)
 	}
-	if s := AgentRefsSection(nil, innerAgentName, nil, nil); s != "" {
+	if s := AgentRefsSection(ctx, nil, innerAgentName, nil, nil, nil); s != "" {
 		t.Fatal("repo 缺席应零注入")
 	}
 }

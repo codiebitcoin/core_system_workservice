@@ -25,10 +25,9 @@ import { tagGroups, tagVocabFromKinds, tagsOfDoc } from '../src/screens/objects.
 import { frontmatterTags, tagsOfRef, aggregateTags, groupByType } from '../src/screens/tags.js';
 import { sessBacklinksHtml } from '../src/screens/chat.js';
 import { matchesApprovalFocus, verdictDocNames, verdictAnchorOf, apVerdictKeyOf } from '../src/screens/approvals.js';
-import { docHistoryRowsHtml } from '../src/screens/editor.js';
+import { docHistoryRowsHtml } from '../src/screens/object-history.js';
 import { renderAuditPayload } from '../src/screens/audit.js';
 import { templatesSectionHtml } from '../src/screens/workflows.js';
-import { DOC_KINDS, deliveriesPanelHtml } from '../src/screens/misc.js';
 
 /* #260：EN 词典改为按需装载——测试先显式预载，再跑原有断言。 */
 await ensureLocale('en');
@@ -56,7 +55,7 @@ test('V-01/14/16/18 路由词形：docs/tag/:tag、tags、prop/:name、approvals
   const h5 = router.resolve(parseHash('#/audit'));
   assert.equal(h5.r.pattern, 'audit');
 
-  assert.equal(tagRoute('domain:core'), 'docs/tag/domain%3Acore');
+  assert.equal(tagRoute('domain:core'), 'obj?view=browse&scope=*&category=design%2Cruntime&tag=domain%3Acore');
 });
 
 test('R-UX 任务行链接语义：行主区真 <a href="#/task/:id">，中键/复制深链/键盘/读屏可达，动作区不嵌套', () => {
@@ -232,8 +231,7 @@ test('V-18 audit.js：renderAuditPayload 真实 findings/unbound/skipped + XSS �
   assert.ok(!html.includes('<script>x</script>'), '动态字段必须转义');
 });
 
-test('V-19/V-20 BugDoc 入 DOC_KINDS + Template 静态假卡退役为真对象列表', () => {
-  assert.ok(DOC_KINDS.includes('BugDoc'));
+test('V-20 Template 由在册对象构成', () => {
   const emptyCtx = { store: { refs: () => [], runs: () => [] } };
   const emptyHtml = templatesSectionHtml(emptyCtx);
   assert.ok(emptyHtml.includes('暂无流程模板')); // R-UX-3 黑话清零：假卡退役词形改人话
@@ -251,17 +249,6 @@ test('V-19/V-20 BugDoc 入 DOC_KINDS + Template 静态假卡退役为真对象�
   assert.ok(realHtml.includes('dev-tpl'));
   assert.ok(realHtml.includes('data-go="obj/Template/global/dev-tpl"'));
   assert.ok(realHtml.includes('data-go="wf/bug-lifecycle"'));
-});
-
-test('V-21 deliveriesPanelHtml：accepted/sent/failed/attempts 与 event 深链', () => {
-  assert.ok(deliveriesPanelHtml(null).includes('未就绪'));
-  const html = deliveriesPanelHtml({
-    count: 1, accepted: 1, sent: 0, failed: 0,
-    deliveries: [{ status: 'accepted', type: 'ApprovalNeeded', channel: '*', attempts: 1, eventId: 'evt-1', dedupKey: 'k1' }],
-  });
-  assert.ok(html.includes('accepted'));
-  assert.ok(html.includes('attempts: 1'));
-  assert.ok(html.includes('data-go="event/evt-1"'));
 });
 
 test('V-22 i18n：幽灵词条「补标」已销，「未分组/代码审核」在册', () => {

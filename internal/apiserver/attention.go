@@ -1,7 +1,7 @@
 // attention.go —— GET /v1/attention 关注报告（读侧派生，R-UX-6 / concepts/attention.md）。
 //
 // v1 = 规则版：确定性候选收集 + facts + 证据链 + generatedBy=rules。LLM 叙述/缓存/权限指纹
-// 后续段接入；当前不新增 DocType、不落 git、无写路径。
+// 后续段接入。对象工作台通过只读视图访问同一份实时聚合。
 package apiserver
 
 import (
@@ -18,6 +18,23 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 	"gopkg.in/yaml.v3"
 )
+
+const (
+	attentionObjectKind  = "AttentionReport"
+	attentionObjectName  = "current"
+	attentionObjectScope = "global"
+	attentionObjectTitle = "关注报告"
+)
+
+func (d *deps) attentionObjectContent(ctx context.Context) ([]byte, error) {
+	report := attentionReport(ctx, d.objects, d.runs, d.o, d.sch.HiddenEventTypes())
+	spec := map[string]any{"title": attentionObjectTitle, "summary": report["summary"], "findings": report["attention"],
+		"dataQuality": report["dataQuality"], "facts": report["facts"], "window": report["window"],
+		"generatedBy": report["generatedBy"], "clear": report["clear"]}
+	return yaml.Marshal(map[string]any{
+		"kind": attentionObjectKind, "metadata": map[string]string{"name": attentionObjectName, "scope": attentionObjectScope}, "spec": spec,
+	})
+}
 
 // attentionRunEvidence run 证据行（#246 时间源与 runs 读面同源）：startedAt 按
 // record→history→unknown 退化并标 startedAtSource；unknown 不投影 at，绝不把零值

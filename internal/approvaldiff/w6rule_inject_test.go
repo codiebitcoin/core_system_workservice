@@ -72,7 +72,7 @@ func TestJudgePromptCarriesBugFirstDocRule(t *testing.T) {
 	ruleSrc := w6RuleDir(t)
 	t.Setenv("CORE_DOCS_ROOT", ruleSrc)
 	node := workflow.NodeView{Name: "batch-judge", GlobalRuleRefs: []string{"rule/rule_eng", "rule/issue-judge"}}
-	sys, err := r.judgePromptWithRules("你是批量合判 judge。", node)
+	sys, err := r.judgePromptWithRules(context.Background(), "你是批量合判 judge。", node)
 	if err != nil {
 		t.Fatalf("规则注入不应失败: %v", err)
 	}

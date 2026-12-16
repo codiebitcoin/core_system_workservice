@@ -15,7 +15,7 @@ const enc = encodeURIComponent;
 export function designFacetCardHtml(kind, name) {
   const sub = name ? ' · ' + name : '';
   return '<section class="card" style="margin-bottom:12px" data-design-facet="1">' +
-    '<div class="card-h"><span class="h-title">' + kind + tr(' 设计分面') + sub + '</span><span class="h-right">' +
+    '<div class="card-h"><span class="h-title">' + esc(kind + tr(' 设计分面') + sub) + '</span><span class="h-right">' +
     '<button type="button" class="btn btn-chip sm" data-df-tab="design">' + esc(tr('设计态')) + '</button> ' +
     '<button type="button" class="btn btn-chip sm" data-df-tab="runtime">' + esc(tr('运行时态')) + '</button>' +
     '</span></div>' +
@@ -35,7 +35,7 @@ function mdBlock(content, label) {
 export function designFaceHtml(payload) {
   const d = (payload && payload.design) || {};
   const parts = [];
-  const dd = d.designDoc;
+  const dd = d.designDoc || payload?.object?.designDoc;
   if (dd && dd.content) {
     parts.push('<div class="small faint">' + esc(String(dd.repo || '') + '/' + String(dd.path || '')) + '</div>' +
       mdBlock(dd.content, tr('设计文档正文')));
@@ -106,13 +106,13 @@ export function coverageTableHtml(data) {
 /* ---------- bind（页挂载后异步回填） ---------- */
 
 /** 对象/workflow 详情页分面卡：fetch 单 kind 分面 → 默认设计态上屏；tab 就地切（零重复请求）。 */
-export async function bindDesignFacet(ctx, el, kind, name) {
+export async function bindDesignFacet(ctx, el, kind, name, scope) {
   const host = el.querySelector('[data-design-facet]');
   if (!host) return null;
   const body = host.querySelector('[data-df-body]');
   const stamp = typeof location !== 'undefined' ? location.hash : '';
   let r = null;
-  try { r = await ctx.api.schemeDesignFacet(kind, name); } catch { r = null; }
+  try { r = await ctx.api.schemeDesignFacet(kind, name, scope); } catch { r = null; }
   if (!el.isConnected || (typeof location !== 'undefined' ? location.hash : '') !== stamp) return null;
   if (!r || !r.ok) {
     if (body) body.innerHTML = '<div class="small faint">' + esc(tr('设计分面现读失败（设计文档面未装配或服务端缺席）——。')) + '</div>';

@@ -78,3 +78,27 @@ func TestAllowNestedSpawn291ObjectAnchor(t *testing.T) {
 		t.Fatalf("cause 应注明锚缺席: %q", cause)
 	}
 }
+
+func TestNestedDispatchUsesReplayPlan(t *testing.T) {
+	const involved = "DesignDoc/core/workflow-design/devops-respond.md"
+	objects := map[string]*repository.Object{
+		"WorkflowPlan/global/plan-run40": {Content: []byte(`spec:
+  items:
+    - {"key":"fix-doc-trigger","action":"fix","involved":"DesignDoc/core/workflow-design/devops-respond.md"}
+`)},
+	}
+	bridge := &fanoutBridge{memo: workflow.NewRunMemo(), repo: &fakeSpec291Repo{objs: objects}}
+	replay := workflow.RunRecord{Run: 42, ReplayOf: 40, Involved: involved}
+	child := workflow.ChildRunSpec{Key: "ref:dev-flow"}
+	if ok, reason := bridge.AllowNestedSpawn(replay, child); !ok {
+		t.Fatal(reason)
+	}
+	bridge.NestedChildStarted(replay, 43, child)
+	if item := bridge.memo.GetMap(43, "planItem"); item["key"] != "fix-doc-trigger" || item["involved"] != involved {
+		t.Fatalf("replay plan was not passed to the child: %v", item)
+	}
+	objects["WorkflowPlan/global/plan-run42"] = &repository.Object{Content: []byte("spec:\n  items: []\n")}
+	if items := bridge.planItems(replay); len(items) != 0 {
+		t.Fatalf("current plan must take precedence over the replay plan: %v", items)
+	}
+}

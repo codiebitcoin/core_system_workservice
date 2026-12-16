@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/usersys"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
@@ -37,8 +38,9 @@ func (r *Role) HoldsOn(obj string) bool {
 
 // Group 组（只绑 role，不绑权限）。
 type Group struct {
-	Name  string
-	Roles []string
+	Name      string
+	Roles     []string
+	Directory *usersys.DirectoryGroupSnapshot
 }
 
 // Subject 判定主体（v0.9 请求级主体：HTTP 写面按请求解析携带；进程级本地信任=引擎缺省 fallback）。
@@ -98,6 +100,16 @@ func normalizeRef(ref string) string {
 	return ref
 }
 
+func lookupGlobalRef[T any](objects map[string]T, ref string) (T, bool) {
+	value, found := objects[ref]
+	if !found {
+		if name, global := strings.CutPrefix(ref, "global/"); global {
+			value, found = objects[name]
+		}
+	}
+	return value, found
+}
+
 // JudgedBy 判定方（灵活不限死，A45）。
 type JudgedBy int
 
@@ -138,6 +150,27 @@ type System struct {
 // Snapshot 当前权威快照；未装载=nil（调用方按空授权面处理）。
 func (s *System) Snapshot() *Snapshot { return s.snap.Load() }
 
+// ResolvedRoles returns the roles a subject holds directly or through its groups.
+func (s *System) ResolvedRoles(sub Subject) []*Role {
+	return s.Snapshot().ResolvedRoles(sub)
+}
+
+// ResolvedRoles expands membership against this snapshot's Role and Group objects.
+func (snap *Snapshot) ResolvedRoles(sub Subject) []*Role {
+	if snap == nil {
+		return nil
+	}
+	var roles []*Role
+	seen := make(map[*Role]bool)
+	for _, ref := range append(append([]string{}, sub.Roles...), groupsRoles(snap, sub)...) {
+		if role, ok := lookupGlobalRef(snap.Roles, normalizeRef(ref)); ok && !seen[role] {
+			roles = append(roles, role)
+			seen[role] = true
+		}
+	}
+	return roles
+}
+
 // NewLoadedSystem 已装载系统构造点（#455）：装载=内置 admin seed 在册（LoadObjects 同语义）
 // ——测试/进程内装配用；零值 System 仍=空授权面 fail-closed（未装载窗全拒，宁拒不降级）。
 func NewLoadedSystem() *System {
@@ -160,12 +193,12 @@ const DefaultAdmin = "global/admin"
 func (s *System) Check(sub Subject, scope, action string, by JudgedBy) error {
 	if snap := s.snap.Load(); snap != nil {
 		for _, r := range sub.Roles {
-			if role, ok := snap.Roles[normalizeRef(r)]; ok && role.Holds(scope, action) {
+			if role, ok := lookupGlobalRef(snap.Roles, normalizeRef(r)); ok && role.Holds(scope, action) {
 				return nil
 			}
 		}
 		for _, name := range groupsRoles(snap, sub) {
-			if role, ok := snap.Roles[name]; ok && role.Holds(scope, action) {
+			if role, ok := lookupGlobalRef(snap.Roles, name); ok && role.Holds(scope, action) {
 				return nil
 			}
 		}
@@ -240,7 +273,7 @@ func scopeWithinFence(entryScope, fenceDomain string) bool {
 // 任一权限条目 scope 的子域命中围栏即 admitted——条目级判定（ ∩ workflow.scope ）。
 func (s *System) roleScopeAdmits(roleName, domain string) bool {
 	if snap := s.snap.Load(); snap != nil {
-		if role, ok := snap.Roles[roleName]; ok {
+		if role, ok := lookupGlobalRef(snap.Roles, roleName); ok {
 			for _, p := range role.Permissions {
 				if scopeWithinFence(p.Scope, domain) {
 					return true
@@ -263,7 +296,7 @@ func (s *System) RoleTouchesDomain(roleRef, domain string) bool {
 func groupsRoles(snap *Snapshot, sub Subject) []string {
 	var out []string
 	for _, g := range sub.Groups {
-		if grp, ok := snap.Groups[normalizeRef(g)]; ok {
+		if grp, ok := lookupGlobalRef(snap.Groups, normalizeRef(g)); ok && grp.Directory == nil {
 			out = append(out, grp.Roles...)
 		}
 	}

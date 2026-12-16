@@ -247,6 +247,14 @@ type SyncApprovals struct {
 	Log *ApprovalLog
 	mu  sync.Mutex
 
+	// JudgmentSource 既有判定账本查询（可选；nil=纯既有行为）。Append 新挂起行时按 matchingKeyOf
+	// 重扫：派单受理（DocApplied→派单）晚于判定落账的异步窗口里，apply_log 已有 console:approve
+	// ok 行，而当时 pending 投影还不存在——单拍 Sync 零命中，之后无重扫即永久幽灵待批。
+	// 注入后 Attach 当场按账本翻转，零新写路径（Sync 唯一落点）。
+	JudgmentSource interface {
+		QueryApplies(obj string, limit int) ([]opslog.ApplyLog, error)
+	}
+
 	// Channel 通知通道投影（如 im/feishu；随行到每条挂起/判定投影——审批详情页可见）。
 	// 空=未声明通道（既有装配零翻转）。
 	Channel string
@@ -278,6 +286,13 @@ func (s *SyncApprovals) Attach(rec DispatchRecord) {
 		ApprovalID: approvalIDOf(rec), At: time.Now(),
 		Assignee: user, AssigneeBasis: basis, Channel: s.Channel,
 	})
+	// 异步窗口自愈（2026-12-16）：判定落账先于派单受理时，单拍 Sync 零命中；新挂起行
+	// 当场按 apply_log 既有判定行收敛（零发明——只认判定族 ok/noop 行，错配/denied 不翻转）。
+	if s.JudgmentSource != nil {
+		if rows, err := s.JudgmentSource.QueryApplies(matchingKeyOf(rec), 5); err == nil && len(rows) > 0 {
+			s.Sync(rows)
+		}
+	}
 }
 
 // bindOf 解析一条派单的绑定用户（Assignee 优先，Resolve 兜底；空=未绑定）。
@@ -488,7 +503,7 @@ const InboxClassApprovalNeeded = inboxApprovalNeeded
 // InboxClassProposal / InboxClassDocReview 待批提案与草稿待审类导出常量（issue #283——
 // 审批待办计数与审批屏同源：计数消费方不再各自硬编码类词，判定词形单点同源）。
 const (
-	InboxClassProposal = inboxProposal
+	InboxClassProposal  = inboxProposal
 	InboxClassDocReview = inboxDocReview
 )
 
@@ -525,6 +540,14 @@ func inboxDigestOf(eventType, involved string) string {
 // 同类内按 At 降序。
 func BuildInbox(events []opslog.EventLog, drafts []InboxDraftRow, proposals []InboxProposalRow, watchdog map[string]any) *Inbox {
 	rows := make([]InboxRow, 0, len(events)+len(drafts)+len(proposals))
+	// A proposal's current state owns its inbox row. The original notification
+	// remains in the event log even after the proposal has been decided.
+	knownProposals := make(map[string]bool, len(proposals))
+	for _, p := range proposals {
+		if p.Status != "" {
+			knownProposals["Proposal/"+p.Scope+"/"+p.Name] = true
+		}
+	}
 	for _, e := range events {
 		switch e.Type {
 		case "NeedsHuman", "Escalate":
@@ -532,6 +555,9 @@ func BuildInbox(events []opslog.EventLog, drafts []InboxDraftRow, proposals []In
 				EventID: e.EventID, At: e.Ts.UTC().Format(time.RFC3339Nano),
 				Link: "#/event/" + e.EventID})
 		case "ApprovalNeeded":
+			if knownProposals[e.Involved] {
+				continue
+			}
 			rows = append(rows, InboxRow{Class: inboxApprovalNeeded, Kind: involvedKind(e.Involved),
 				Name: involvedName(e.Involved), Scope: involvedScope(e.Involved),
 				Digest: inboxDigestOf(e.Type, e.Involved), EventID: e.EventID,

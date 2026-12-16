@@ -13,6 +13,7 @@ package contextidx
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -307,6 +308,7 @@ func (ix *Index) UpdateObject(o *repository.Object) bool {
 	evo := ix.evo
 	ix.mu.RUnlock()
 	ix.mu.Lock()
+	previous := ix.docs[key]
 	var removed *Doc
 	if d == nil {
 		old, ok := ix.docs[key]
@@ -323,8 +325,11 @@ func (ix *Index) UpdateObject(o *repository.Object) bool {
 	ix.version.Add(1)
 	ix.mu.Unlock()
 	if removed != nil {
-		ix.shards.invalidate(removed, "DocRemoved") // 删除面分片失效（阈值同口径）
+		ix.shards.invalidate(removed, "DocRemoved")
+	} else {
+		ix.shards.Invalidate(d)
 	}
+	ix.shards.invalidateTagChanges(previous, d)
 	return true
 }
 
@@ -405,6 +410,16 @@ func (ix *Index) Len() int {
 // Start DocApplied 订阅热路径（flowbind.Materializer 同款范式——事件→单对象 Get→
 // chunk 增量，零全量枚举）。阻塞调用，装配层 go 例程承载。
 func (ix *Index) Start(ctx context.Context, bus *eventbus.Bus) {
+	ix.start(ctx, bus, true)
+}
+
+// StartDesignUpdates follows persisted design documents when database object commits
+// already update the index synchronously.
+func (ix *Index) StartDesignUpdates(ctx context.Context, bus *eventbus.Bus) {
+	ix.start(ctx, bus, false)
+}
+
+func (ix *Index) start(ctx context.Context, bus *eventbus.Bus, includeObjects bool) {
 	if ix == nil || bus == nil {
 		return
 	}
@@ -418,24 +433,15 @@ func (ix *Index) Start(ctx context.Context, bus *eventbus.Bus) {
 			// #200 索引扩源：DesignDoc/<repo>/<path> 事件走设计文档增量路（path 含多级 /，
 			// 不能用 splitInvolved 尾段当 name）——读源缺席/删除=摘除 chunk。
 			if repo, path, isDesign := splitDesignInvolved(ev.Involved); isDesign {
-				src := ix.designSource()
-				if src == nil || !designIndexedPath(path) {
-					ix.RemoveDesignDoc(repo, path)
-					continue
-				}
-				content, err := src.Read(repo, path)
-				if err != nil {
-					ix.RemoveDesignDoc(repo, path)
-					continue
-				}
-				ix.UpsertDesignDoc(repo, path, content)
+				path = strings.TrimSuffix(path, ".metadatainfo")
+				ix.refreshDesignDoc(ix.designSource(), repo, path)
+				continue
+			}
+			if !includeObjects || ix.src == nil {
 				continue
 			}
 			kind, scope, name, ok := splitInvolved(ev.Involved)
 			if !ok {
-				continue
-			}
-			if ix.src == nil {
 				continue
 			}
 			// 单对象读回 + 自身 chunk 重切（读失败=对象已删——删除词形与坏对象同路：
@@ -446,11 +452,6 @@ func (ix *Index) Start(ctx context.Context, bus *eventbus.Bus) {
 				continue
 			}
 			ix.UpdateObject(o)
-			// 分片失效（B5）：只对 Relevance(更新文档, 分片) ≥ rebuildThreshold 的分片标 stale，
-			// 下次访问重建——抑制写放大（不逐分片立刻重建）。
-			if d, ok := ix.Get(kind, scope, name); ok {
-				ix.shards.Invalidate(d)
-			}
 		}
 	}
 }
@@ -474,9 +475,11 @@ func splitInvolved(involved string) (kind, scope, name string, ok bool) {
 
 // FindQuery find 输入（query-doc 虚构输入：q=关键词词形、tags=tagType:tag 或 tag）。
 type FindQuery struct {
-	Q    string
-	Tags []string
-	K    int
+	Q                   string
+	Tags                []string
+	K                   int
+	RequireContentMatch bool
+	ExcludeKind         string
 }
 
 // Hit find 单命中行。
@@ -497,6 +500,15 @@ func (ix *Index) Find(q FindQuery) []Hit {
 		q.K = 50
 	}
 	qd := &Doc{Title: q.Q, Tags: parseTagList(q.Tags), Keywords: Tokenize(q.Q + " " + strings.Join(q.Tags, " "))}
+	topic := &Doc{Keywords: Tokenize(q.Q)}
+	var identifiers []string
+	if q.RequireContentMatch {
+		for _, word := range topic.Keywords {
+			if len(word) >= 3 && word[0] >= 'a' && word[0] <= 'z' {
+				identifiers = append(identifiers, word)
+			}
+		}
+	}
 	// #177 语义因子：查询嵌入（Embedder 缺席=诚实降级——S_sem 零贡献四因子原样）。
 	ix.embMu.RLock()
 	emb, vec := ix.embedder, ix.vectors
@@ -515,12 +527,15 @@ func (ix *Index) Find(q FindQuery) []Hit {
 
 	hits := make([]Hit, 0, len(all))
 	for _, d := range all {
+		if q.ExcludeKind != "" && d.Kind == q.ExcludeKind {
+			continue
+		}
 		// #177 语义注入：索引文档嵌入查表（缺席=nil——Relevance 内零贡献诚实降级）。
 		if vec != nil && len(d.Embedding) == 0 {
 			d.Embedding = vec.Get(d.Key())
 		}
 		score, bd := Relevance(qd, d)
-		if score <= 0 {
+		if score <= 0 || q.RequireContentMatch && !hasTopicMatch(topic, d, bd, identifiers) {
 			continue // 零相关不入榜（context.md ② RankScore θ_min 同旨——毫不相关不混入）
 		}
 		hits = append(hits, Hit{Doc: *d, Score: Round1(score), Relevance: bd, Why: whyOf(qd, d, bd)})
@@ -535,6 +550,21 @@ func (ix *Index) Find(q FindQuery) []Hit {
 		hits = hits[:q.K]
 	}
 	return hits
+}
+
+// Match the user's terms independently of derived category tags and scope.
+func hasTopicMatch(topic, doc *Doc, relevance Breakdown, identifiers []string) bool {
+	if relevance.Sem >= 60 {
+		return true
+	}
+	if len(identifiers) == 0 {
+		return scoreKw(topic, doc) >= 8
+	}
+	// Preserve names such as JEV or Scheme when they occur within a longer question.
+	identity := Tokenize(doc.Kind + " " + doc.Title + " " + doc.Name)
+	return slices.ContainsFunc(identifiers, func(word string) bool {
+		return slices.Contains(identity, word) || slices.Contains(doc.Keywords, word)
+	})
 }
 
 // whyOf 确定性归因。
@@ -594,6 +624,7 @@ type DocView struct {
 	Scope          string   `json:"scope"`
 	Name           string   `json:"name"`
 	Title          string   `json:"title,omitempty"`
+	RV             int64    `json:"rv,omitempty"`
 	Importance     int      `json:"importance,omitempty"`
 	HumanScore     *int     `json:"humanScore,omitempty"`     // ？0–100 人工锚定分（nil=未评分，与 0 分区分）
 	EmpiricalDelta float64  `json:"empiricalDelta,omitempty"` // Δ_emp（w_div 折扣后的经验项；0=未挂载/无归因）
@@ -617,7 +648,7 @@ func (ix *Index) Project(scope, tagType string) []DocView {
 		}
 		view := DocView{
 			Kind: d.Kind, Scope: d.Scope, Name: d.Name, Title: d.Title, Importance: d.Importance,
-			HumanScore: d.HumanScore, Tags: tagKeys(d.Tags),
+			HumanScore: d.HumanScore, Tags: tagKeys(d.Tags), RV: d.RV,
 		}
 		if evo := ix.Evolution(); evo != nil {
 			view.EmpiricalDelta = Round1(evo.Delta(d.Key()))

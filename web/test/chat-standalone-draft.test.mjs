@@ -1,3 +1,4 @@
+import { consoleDom, shownToast } from './helpers/console-dom.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mapTranscript } from '../src/screens/chat-nodes.js';
@@ -7,24 +8,9 @@ import { maybeAutoLand } from '../src/screens/chat-target.js';
 
 test('a completed standalone turn stages one bound draft', async (t) => {
   const previousChat = { ...CHAT };
-  const previousWindow = globalThis.window;
-  const previousDocument = globalThis.document;
-  const timeout = globalThis.setTimeout;
-  t.after(() => {
-    Object.assign(CHAT, previousChat);
-    globalThis.window = previousWindow;
-    globalThis.document = previousDocument;
-    globalThis.setTimeout = timeout;
-  });
-
-  globalThis.window = {
-    __CC: { chatFaces: { sessions() {}, bindSessionTarget: async () => ({ status: 200 }) } },
-  };
-  globalThis.document = {
-    querySelector: () => ({ appendChild() {} }),
-    createElement: () => ({ classList: { add() {} }, remove() {} }),
-  };
-  globalThis.setTimeout = (...args) => timeout(...args).unref();
+  const { window, app } = consoleDom(t);
+  t.after(() => Object.assign(CHAT, previousChat));
+  window.__CC = { chatFaces: { sessions() {}, bindSessionTarget: async () => ({ status: 200 }) } };
 
   const saved = [];
   const target = { kind: 'Proposal', scope: 'global', name: 'bound-draft' };
@@ -52,6 +38,8 @@ test('a completed standalone turn stages one bound draft', async (t) => {
   assert.equal(CHAT.artifact?.name, 'bound-draft');
   maybeAutoLand(root);
   assert.equal(saved.length, 1, 'repeat transcript polls must not stage twice');
+  const notice = await shownToast(app);
+  assert.equal(notice?.getAttribute('role'), 'status');
 });
 
 test('core transcript cursor appends only the suffix and handles reset and older services', () => {

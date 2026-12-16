@@ -20,9 +20,11 @@ import (
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventpub"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/runtimestore"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
+	"gopkg.in/yaml.v3"
 )
 
 // bindVerdictRe #285 bind 判决词形：plan 项 reason 命中 judge: bind / needs-friddle = 人工裁决项
@@ -156,6 +158,9 @@ func registerRunTraceRoutes(d *deps, mux *http.ServeMux) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": fmt.Sprintf("run #%d 不在册", runID)})
 			return
 		}
+		if len(rec.TraceNodes) > 0 {
+			rec.Nodes = rec.TraceNodes
+		}
 		triggerAt := triggerRecordAt(d.triggers)
 		started, startedSource := resolveRunStartedAt(rec, triggerAt)
 		if !started.IsZero() {
@@ -165,9 +170,24 @@ func registerRunTraceRoutes(d *deps, mux *http.ServeMux) {
 		interventions := collectRunInterventions(rec, d.o.approval, d.o.eventLog)
 		artifacts, rawSessions := collectRunDocsAndRawSessions(r.Context(), rec, d.objects)
 		relations := collectRunRelations(r.Context(), rec, artifacts, d.objects, ghOwner)
+		var until time.Time
+		if raw := r.URL.Query().Get("eventUntil"); raw != "" {
+			var err error
+			until, err = time.Parse(time.RFC3339Nano, raw)
+			if err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"error": "eventUntil 需要 RFC3339 时间戳"})
+				return
+			}
+		}
+		events, nextEventPage := runTraceEvents(d.sch, d.o.eventLog, rec, until)
+		if rec.ParentRun > 0 {
+			if parent, ok := findRunForTrace(d.runs, d.o.runStore, rec.ParentRun); ok {
+				relations["parentWorkflow"] = parent.Workflow
+			}
+		}
 
 		runItem := map[string]any{
-			"run": rec.Run, "workflow": rec.Workflow, "specSource": rec.SpecSource,
+			"run": rec.Run, "workflow": rec.Workflow, "workflowScope": rec.WorkflowScope, "specSource": rec.SpecSource,
 			"phases": rec.Phases, "transitions": rec.Transitions, "phase": rec.Phase, "status": rec.Status,
 			"triggerSeq": rec.TriggerSeq, "eventId": rec.EventID, "type": rec.Type,
 			"dedupKey": rec.DedupKey, "route": rec.Route, "owner": rec.Owner, "target": rec.Target,
@@ -176,11 +196,13 @@ func registerRunTraceRoutes(d *deps, mux *http.ServeMux) {
 			"title": rec.Title, "titleSource": rec.TitleSource,
 			"startedAt": formatRunStartedAt(started), "startedAtSource": startedSource,
 			"approvalMode": rec.ApprovalMode, "suspendWhy": rec.SuspendWhy,
-			"parentRun": rec.ParentRun, "subRuns": rec.SubRuns,
+			"parentRun": rec.ParentRun, "subRuns": rec.SubRuns, "replayOf": rec.ReplayOf,
 			"deliveryStatus": rec.DeliveryStatus,
 			"history":        historyRowsPayload(rec.History),
 			"llmSnapshots":   llmSnapshotsPayload(rec.LLMSnapshots),
 			"metrics":        metricsPayload(rec, time.Now().UTC()), // #354 四族起步（详情统计卡实数源）
+			"nodes":          rec.Nodes,
+			"verify":         rec.Verify,
 			"interventions":  interventions,
 			"nodeArtifacts":  artifacts,
 			"rawSessions":    rawSessions,
@@ -198,13 +220,15 @@ func registerRunTraceRoutes(d *deps, mux *http.ServeMux) {
 			"startedAt": formatRunStartedAt(started), "startedAtSource": startedSource,
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"run":           runItem,
-			"trigger":       trigger,
-			"interventions": interventions,
-			"artifacts":     artifacts,
-			"rawSessions":   rawSessions,
-			"relations":     relations,
-			"cleanupPolicy": d.sch.ArtifactCleanup(),
+			"run":            runItem,
+			"trigger":        trigger,
+			"interventions":  interventions,
+			"artifacts":      artifacts,
+			"rawSessions":    rawSessions,
+			"relations":      relations,
+			"cleanupPolicy":  d.sch.ArtifactCleanup(),
+			"events":         events,
+			"eventNextUntil": nextEventPage,
 		})
 	})
 
@@ -324,6 +348,43 @@ func registerRunTraceRoutes(d *deps, mux *http.ServeMux) {
 	})
 }
 
+func runTraceEvents(sch *scheme.Scheme, log EventLogFace, rec workflow.RunRecord, until time.Time) ([]map[string]any, string) {
+	if log == nil {
+		return nil, ""
+	}
+	targeted, err := log.QueryEvents(opslog.EventQuery{Run: rec.Run, Until: until, Limit: opslog.MaxEventLimit, ShowInfra: true})
+	if err != nil {
+		targeted = nil
+	}
+	next := ""
+	if len(targeted) == opslog.MaxEventLimit {
+		next = targeted[len(targeted)-1].Ts.UTC().Format(time.RFC3339Nano)
+	}
+	out := make([]map[string]any, 0, len(targeted)+1)
+	if rec.EventID != "" {
+		trigger, err := log.QueryEvents(opslog.EventQuery{EventID: rec.EventID, Limit: 1, ShowInfra: true})
+		if err == nil && len(trigger) > 0 {
+			out = append(out, eventRowOf(sch, trigger[0]))
+		}
+	}
+	for _, event := range targeted {
+		if event.Run == rec.Run && event.EventID != rec.EventID {
+			row := eventRowOf(sch, event)
+			if event.Type == workflow.SignalAgentCLIDone || event.Type == "NodeInitializationSessionCompleted" {
+				parts := strings.Split(event.DedupKey, ":")
+				if len(parts) == 4 && (parts[0] == "agent-cli" || parts[0] == "node-init") && parts[1] == strconv.FormatInt(rec.Run, 10) {
+					row["node"] = parts[2]
+				}
+			}
+			if event.Type == "ApprovalNeeded" || event.Type == "ApprovalGranted" || event.Type == "ApprovalRejected" {
+				row["phase"] = "AwaitingApproval"
+			}
+			out = append(out, row)
+		}
+	}
+	return out, next
+}
+
 func defaultStr(s, fallback string) string {
 	if strings.TrimSpace(s) == "" {
 		return fallback
@@ -387,6 +448,7 @@ func runRecordFromStoreRow(r runtimestore.RunRow) workflow.RunRecord {
 		rec.DeliveryStatus = spec["deliveryStatus"]
 		rec.TitleSource = spec["titleSource"]
 		rec.FanoutPlan = spec["fanoutPlan"]
+		rec.ReplayOf, _ = strconv.ParseInt(spec["replayOf"], 10, 64)
 		if n, err := strconv.ParseInt(spec["parentRun"], 10, 64); err == nil {
 			rec.ParentRun = n
 		}
@@ -394,10 +456,14 @@ func runRecordFromStoreRow(r runtimestore.RunRow) workflow.RunRecord {
 		_ = json.Unmarshal([]byte(spec["llmSnapshots"]), &rec.LLMSnapshots)
 		_ = json.Unmarshal([]byte(spec["interventions"]), &rec.Interventions)
 		_ = json.Unmarshal([]byte(spec["nodeArtifacts"]), &rec.NodeArtifacts)
+		_ = json.Unmarshal([]byte(spec["planArtifacts"]), &rec.PlanArtifacts)
+		_ = json.Unmarshal([]byte(spec["traceNodes"]), &rec.Nodes)
+		_ = json.Unmarshal([]byte(spec["nodeVerdicts"]), &rec.NodeVerdicts)
 		_ = json.Unmarshal([]byte(spec["rawSessions"]), &rec.RawSessions)
 		_ = json.Unmarshal([]byte(spec["relations"]), &rec.Relations)
 		_ = json.Unmarshal([]byte(spec["nodeParams"]), &rec.NodeParams) // #278 入参覆盖随恢复词形
 	}
+	_ = json.Unmarshal([]byte(r.VerifyJSON), &rec.Verify)
 	return rec
 }
 
@@ -529,6 +595,9 @@ func collectRunDocsAndRawSessions(ctx context.Context, rec workflow.RunRecord, o
 			a.Scope = "global"
 		}
 		k := a.Kind + "/" + a.Scope + "/" + a.Name
+		if a.Kind == "NodeExecutionSource" || a.Kind == "AgentSessionReceipt" {
+			k += "/" + a.Node
+		}
 		if seenArt[k] {
 			return
 		}
@@ -537,6 +606,30 @@ func collectRunDocsAndRawSessions(ctx context.Context, rec workflow.RunRecord, o
 	}
 	for _, a := range rec.NodeArtifacts {
 		pushArt(a)
+	}
+	for _, a := range rec.PlanArtifacts {
+		art := workflow.NodeArtifact{Kind: a.DocType, Name: a.Name, Scope: a.Scope, Node: a.Node, Phase: a.Phase, Role: "plan"}
+		if art.Scope == "" && objects != nil && rec.WorkflowScope != "" && rec.WorkflowScope != "global" {
+			if _, err := objects.Get(ctx, art.Kind, rec.WorkflowScope, art.Name); err == nil {
+				art.Scope = rec.WorkflowScope
+			}
+		}
+		if art.Phase == "" {
+			for _, h := range rec.History {
+				if h.On == workflow.EdgePlanResume {
+					art.Phase = h.To
+				}
+			}
+		}
+		if art.Node == "" {
+			for _, node := range rec.Nodes {
+				if node.Op == "plan-design" && (art.Phase == "" || node.Phase == art.Phase) {
+					art.Node, art.Phase = node.Name, node.Phase
+					break
+				}
+			}
+		}
+		pushArt(art)
 	}
 	raws := make([]workflow.RawSessionRef, 0, len(rec.RawSessions)+2)
 	seenRaw := map[string]bool{}
@@ -547,22 +640,30 @@ func collectRunDocsAndRawSessions(ctx context.Context, rec workflow.RunRecord, o
 		if rs.DocScope == "" {
 			rs.DocScope = "global"
 		}
-		if seenRaw[rs.DocName] {
+		key := rs.DocKind + "/" + rs.DocScope + "/" + rs.DocName
+		if seenRaw[key] {
 			return
 		}
-		seenRaw[rs.DocName] = true
+		seenRaw[key] = true
 		raws = append(raws, rs)
 	}
 	for _, rs := range rec.RawSessions {
 		pushRaw(rs)
 	}
 	if objects != nil && rec.Run > 0 {
-		re := regexp.MustCompile(fmt.Sprintf(`(?:-run|-r)%d(?:$|[^0-9])`, rec.Run))
-		scanKinds := []string{"WorkflowPlan", "DocumentDiff", "SessionLog", "AcceptanceDoc", "VerifyReport", "DriftReport"}
+		re := regexp.MustCompile(fmt.Sprintf(`(?:^|[-_])r(?:un)?%d(?:$|[^0-9])`, rec.Run))
+		scanKinds := []string{"WorkflowPlan", "PlanDoc", "ImplDoc", "DocumentDiff", "SessionLog", "AcceptanceDoc", "VerifyReport", "DriftReport"}
+		scopes := []string{"global"}
+		if rec.WorkflowScope != "" && rec.WorkflowScope != "global" {
+			scopes = append(scopes, rec.WorkflowScope)
+		}
 		for _, kind := range scanKinds {
-			list, err := objects.List(ctx, kind, "global")
-			if err != nil {
-				continue
+			var list []*repository.Object
+			for _, scope := range scopes {
+				rows, err := objects.List(ctx, kind, scope)
+				if err == nil {
+					list = append(list, rows...)
+				}
 			}
 			for _, o := range list {
 				if o == nil || !re.MatchString(o.Name) {
@@ -571,11 +672,27 @@ func collectRunDocsAndRawSessions(ctx context.Context, rec workflow.RunRecord, o
 				role := "artifact"
 				if kind == "SessionLog" {
 					role = "raw-session"
+					if seenRaw[kind+"/"+defaultStr(o.Scope, "global")+"/"+o.Name] {
+						continue
+					}
+					var archive struct {
+						Spec struct {
+							Run       int64  `yaml:"run"`
+							Node      string `yaml:"node"`
+							Phase     string `yaml:"phase"`
+							SessionID string `yaml:"sessionId"`
+						} `yaml:"spec"`
+					}
+					_ = yaml.Unmarshal(o.Content, &archive)
+					if archive.Spec.Run != 0 && archive.Spec.Run != rec.Run {
+						continue
+					}
 					pushRaw(workflow.RawSessionRef{
 						DocKind: kind, DocScope: defaultStr(o.Scope, "global"), DocName: o.Name,
+						Node: archive.Spec.Node, Phase: archive.Spec.Phase, SessionID: archive.Spec.SessionID,
 						Bytes: len(o.Content),
 					})
-				} else if kind == "WorkflowPlan" {
+				} else if kind == "WorkflowPlan" || kind == "PlanDoc" || kind == "ImplDoc" {
 					role = "plan"
 				} else if strings.Contains(o.Name, "approval") {
 					role = "verdict"
@@ -725,10 +842,18 @@ func collectRunRelations(ctx context.Context, rec workflow.RunRecord, arts []wor
 			}
 		}
 	}
+	docs := make([]workflow.NodeArtifact, 0, len(arts))
+	for _, a := range arts {
+		switch a.Kind {
+		case "NodeResult", "NodeExecutionSource", "AgentSessionReceipt", "AgentSession":
+		default:
+			docs = append(docs, a)
+		}
+	}
 	return map[string]any{
 		"commits":   commits,
 		"issues":    issues,
-		"docs":      arts,
+		"docs":      docs,
 		"parentRun": rec.ParentRun,
 		"subRuns":   rec.SubRuns,
 	}

@@ -51,15 +51,14 @@ export function verdictBarHtml(model) {
   bits.push('<span class="sv-verdict ' + LEVEL_CLS[v.level] + '">' +
     '<b>' + esc(tr(v.text)) + '</b></span>');
   for (const c of v.items.slice(0, 3)) {
-    bits.push('<span class="small faint">' + esc(c.label) + '</span>');
+    bits.push('<span class="small faint">' + esc(tr(c.label)) + '</span>');
   }
   const meta = [];
-  if (model.meta.commit) meta.push('cored ' + model.meta.commit);
-  if (model.meta.verifyGateOn === true) meta.push(tr('verify gate 开'));
-  if (model.meta.verifyGateOn === false) meta.push(chip(tr('verify gate 关'), 'warn'));
+  if (model.meta.commit) meta.push('<span>cored ' + esc(model.meta.commit) + '</span>');
+  if (model.meta.verifyGateOn === true) meta.push(chip(tr('自动验证已启用'), 'ok'));
   return '<div class="sre-verdict" data-sre-verdict="' + esc(v.level) + '">' +
     '<div class="sv-left">' + bits.join('') + '</div>' +
-    '<div class="sv-right small faint">' + esc(meta.join(' · ')) + '</div></div>';
+    '<div class="sv-right small faint">' + meta.join('') + '</div></div>';
 }
 
 /** ② 这台机器：本机读数（模块自持块，本页只给容器与标题）。 */
@@ -152,7 +151,7 @@ export function renderSreHtml(model) {
 
 /** 首屏骨架。 */
 export function sreShellHtml() {
-  return '<div class="view-inner">' +
+  return '<div class="view-inner workspace-page">' +
     screenHead(
       tr(PAGE_DECL.title),
       tr('这台机器和它跑的服务，现在有没有事'),
