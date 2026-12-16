@@ -2,6 +2,7 @@
  * R-ENG-7 #84 零语义拆分）。依赖单向：state → stage/apply → dock → 本文件；不 import chat.js。
  * 所有函数体逐字保留 HEAD，仅补 export 关键字。 */
 
+import { attachmentSubmission, canSendFiles, lockAttachmentComposer } from './chat-files.js';
 import { esc, trunc, relAge } from '../core/format.js';
 import { chip } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
@@ -12,13 +13,15 @@ import { mapTranscript, nodeKey } from './chat-nodes.js';
 import { nodeHtml, renderTranscriptBody } from './chat-views.js';
 import { classifyMentions } from './chat-refs.js';
 import { repaintSessionStages } from './session-stages.js';
-import { detectApplyIntent, openApplyView, setChatView, mountDocEdits } from './chat-apply.js';
+import { isApplyCommand } from './design-apply-policy.js';
+import { applyCommand, detectApplyIntent, openApplyView, setChatView, mountDocEdits } from './chat-apply.js';
 import { paintRefs, paintDock, ensureDock, ensureCtxBar, refreshCtxChunks } from './chat-dock.js';
 import { paintStageTabs, refreshStageTabs } from './chat-stage.js';
 import { toast } from './modal.js';
 import { CHAT, isBuiltinSession } from './chat-state.js';
 import { hasHostFaces } from '../core/core-faces.js';
-import { targetFromText, bindTarget, hydrateTarget, maybeAutoLand } from './chat-target.js';
+import { loadRace, loadRetryHtml, isLoadTimeout, LOAD_TIMEOUT_MS } from '../core/load-guard.js';
+import { targetFromText, bindTarget, hydrateTarget, maybeAutoLand, paintTarget } from './chat-target.js';
 
 /* ---------- 纯函数（chat-nodes.js v5 权威——顶部 import+export 已兼容旧测试锚） ---------- */
 
@@ -90,13 +93,39 @@ export function emptyStateHtml() {
     '</div>';
 }
 
+/** 会话运行状态徽章（#9 P1-7 状态语义）：彩色状态徽章（span 非按钮——不冒充可点动作），
+ * 语义词人话：运行中（accent 绿点）/空闲（灰点）/排队 N。替换旧「空闲 mute chip」
+ * （像按钮又像状态的弱语义词形）。 */
 export function stateChipsHtml(st) {
   if (!st) return '';
   const running = st.running === true;
-  const chips = [running ? chip(tr('运行中'), 'acc') : chip(tr('空闲'), 'mute')];
+  const badge = '<span class="chat-status-badge ' + (running ? 'run' : 'idle') +
+    '" data-cc-run-state="' + (running ? 'running' : 'idle') + '" role="status">' +
+    '<span class="chat-status-dot"></span>' + esc(running ? tr('运行中') : tr('空闲')) + '</span>';
   const qd = Number(st.queueDepth) || 0;
-  if (qd) chips.push(chip(tr('排队 {n}').replace('{n}', String(qd)), 'llm'));
-  return chips.join(' ');
+  const qdBadge = qd ? '<span class="chat-status-badge queue"><span class="chat-status-dot"></span>' +
+    esc(tr('排队 {n}').replace('{n}', String(qd))) + '</span>' : '';
+  const route = st.chatMode;
+  if (!Array.isArray(route?.modes)) return badge + qdBadge;
+  const names = { talk: '问答', direct: '直接交互', task: '提交任务', 'doc-edit': '改文档' };
+  const decision = st.modeDecision;
+  const chosen = route.fixed || decision?.mode;
+  const allowed = route.modes.filter(mode => mode.enabled).map(mode => tr(names[mode.name] || mode.name));
+  const provenance = route.fixed || decision?.source === 'fixed' ? tr('固定模式')
+    : decision?.source === 'systemone' ? 'System One' : '';
+  const modeLabel = chosen ? [tr(names[chosen] || chosen), provenance].filter(Boolean).join(' · ')
+    : decision?.source === 'fallback' ? tr('自动选择模式 · 规则回退') : tr('自动选择模式');
+  const modeBadge = '<span class="chat-status-badge" data-cc-chat-mode title="' + esc(allowed.join('、')) + '">' + esc(modeLabel) + '</span>';
+  const rules = st.chatRules;
+  const ruleCount = Array.isArray(rules?.active) ? rules.active.length : 0;
+  const rulesBadge = ruleCount ? '<button type="button" class="btn btn-chip sm" data-cc-active-rules>' +
+    esc(tr('当前规则') + ' · ' + ruleCount) + '</button>' : '';
+  const inputSecrets = Array.isArray(st.inputSecrets) ? st.inputSecrets : [];
+  const inputButton = inputSecrets.length > 0
+    ? '<button type="button" class="btn btn-chip sm" data-cc-input-secret>' + esc(tr('录入凭据')) + '</button>' : '';
+  const reviewButton = st.source === 'core-sessionchat' && !running
+    ? '<button type="button" class="btn btn-chip sm" data-cc-review>' + esc(tr('需求复盘')) + '</button>' : '';
+  return badge + qdBadge + modeBadge + rulesBadge + inputButton + reviewButton;
 }
 
 /** 会话行（C-06：未读点 + 相对时间 + today/earlier 分组；issue #67 ①③：LLM 名、uuid 不裸示、归档只读行；
@@ -269,14 +298,36 @@ export function applyIncremental(el, nodes) {
   return { appended: fresh.length, jumpVisible: !!(jump && !jump.hidden) };
 }
 /** 详情元数据 + 生命周期两态注水（issue #67 ①③）：uuid 仅在此处现（带复制锚）；
- * 当前会话若在册且终态 → composer 切只读禁用态。清单读失败=保持现状，不冒充归档。 */
+ * 当前会话若在册且终态 → composer 切只读禁用态。清单读失败=保持现状。 */
 export function applySessionLife(el, items) {
   const list = Array.isArray(items) ? items : [];
   const cur = list.find((s) => String(s && s.sessionId) === CHAT.sessionId) || null;
   if (cur) applySessionSource(el, cur.source);
+  // #9 P1-8 深链上下文：面包屑随清单权威注水（飞书/通知直进详情页知道自己在哪）。
+  const crumbs = el.querySelector('[data-cc-crumbs]');
+  if (crumbs) crumbs.innerHTML = sessionCrumbsHtml(cur, CHAT.builtin === true);
   const meta = el.querySelector('[data-cc-meta]');
   if (meta) meta.innerHTML = sessionMetaHtml(cur);
   setReadOnly(el, isArchived(cur));
+}
+
+/** #9 P1-8 会话面包屑（纯函数 node 直测）：「会话列表 / 归属」两级——归属取会话行的
+ * agent 词形（agent/agentName/rootAgent 三字段兜底）；行缺席=宿主面判别词（系统会话/
+ * Agent 会话），不编造 agent 名。零新数据面（复用清单行既有字段）。 */
+export function sessionCrumbsHtml(row, builtin) {
+  const agentFields = ['agent', 'agentName', 'rootAgent'];
+  const r = row && typeof row === 'object' ? row : {};
+  let agent = '';
+  for (const k of agentFields) {
+    const v = String(r[k] == null ? '' : r[k]).trim();
+    if (v) { agent = v; break; }
+  }
+  const owner = agent || tr(builtin ? '系统会话' : 'Agent 会话');
+  return '<nav class="chat-crumbs-in" data-cc-crumbs-in aria-label="' + esc(tr('位置')) + '">' +
+    '<button type="button" class="chat-crumb link" data-cc-back-list>← ' + esc(tr('会话列表')) + '</button>' +
+    '<span class="chat-crumb-sep">/</span>' +
+    '<span class="chat-crumb here" title="' + esc(tr('当前会话归属')) + '">' + esc(owner) + '</span>' +
+    '</nav>';
 }
 
 /** #239：清单/state 的 source 权威落值——source=core-sessionchat 的内置会话隐藏 dsh
@@ -339,7 +390,7 @@ export async function refreshSessions(el, f) {
       pickSession(el, f, String(row.getAttribute('data-sess-pick') || ''), row.getAttribute('data-archived') === '1');
     });
   });
-  // #124：行尾「深链」复制锚——得不阻断选会话（stopPropagation）；剪贴板缺席=静默，不冒充成功。
+  // #124：行尾「深链」复制锚——得不阻断选会话（stopPropagation）；剪贴板缺席=静默。
   box.querySelectorAll('[data-cc-sess-copy]').forEach((btn) => {
     btn.addEventListener('click', (ev) => {
       ev.preventDefault(); ev.stopPropagation();
@@ -370,7 +421,7 @@ export function pickSession(el, f, id, archived) {
   CHAT.state = null;
   // #68：换会话=资源 tab 与确认视图归零（不把上一场的引用带进新会话）
   CHAT.dockTabs = []; CHAT.dockActive = ''; CHAT.stageTab = 1; CHAT.stageWritebacks = [];
-  CHAT.apply = null; CHAT.applySeq = 0; CHAT.target = null; CHAT.artifact = null; CHAT.landing = false;
+  CHAT.apply = null; CHAT.applySeq = 0; CHAT.target = null; CHAT.destinationTurn = null; CHAT.artifact = null; CHAT.landing = false;
   setChatView(el, 'chat');
   setReadOnly(el, CHAT.readOnly);
   ensureDock(el, true);
@@ -424,6 +475,8 @@ export const syncSendState = (el) => {
   const ready = btn.getAttribute('data-ready') !== '0';
   const running = btn.dataset.mode === 'steer';
   const text = String(ta ? ta.value : '').trim();
+  const hasMessage = !!text || canSendFiles(el);
+  lockAttachmentComposer(el, sending || readOnly || !ready);
   btn.classList.toggle('sending', sending);
   btn.setAttribute('aria-busy', sending ? 'true' : 'false');
   const spin = btn.querySelector('[data-cc-send-spin]');
@@ -439,8 +492,8 @@ export const syncSendState = (el) => {
     btn.title = sending ? tr('停止请求发送中…') : tr('停止');
     return;
   }
-  btn.disabled = sending || !text;
-  btn.title = sending ? tr('发送中…') : (!text ? tr('请输入内容后发送') : tr('发送'));
+  btn.disabled = sending || !hasMessage;
+  btn.title = sending ? tr('发送中…') : (!hasMessage ? tr('请输入内容后发送') : tr('发送'));
 };
 
 /** 状态面（顶条 chips + 活体行 + composer 词形随态换 C-01/C-03）。 */
@@ -470,6 +523,9 @@ export function paintState(el) {
     btn.title = running ? tr('停止') : tr('发送');
     const ico = btn.querySelector('.chat-send-ico');
     if (ico) ico.textContent = running ? '■' : '↑';
+    // #9 P1-7：停止词形随态切（可见文字，不只 title）。
+    const word = btn.querySelector('[data-cc-send-word]');
+    if (word) { word.textContent = tr('停止'); word.hidden = !running; }
     btn.classList.toggle('stop', running);
   }
   // issue #67 ③：只读态覆盖发送按钮（禁用 + 已归档注记），进行中保持原词形。
@@ -479,9 +535,16 @@ export function paintState(el) {
 
 export async function refreshState(el, f) {
   if (!CHAT.sessionId) { CHAT.state = null; paintState(el); return; }
-  const r = await f.state(CHAT.sessionId);
-  if (r.status !== 200 || !r.data || typeof r.data !== 'object') { return; }
-  CHAT.state = r.data;
+  const sid = CHAT.sessionId;
+  const api = CHAT.ctx?.api;
+  const [r, mode] = await Promise.all([
+    f.state(sid),
+    typeof api?.request === 'function'
+      ? Promise.resolve().then(() => api.request('v1/sessions/' + encodeURIComponent(sid) + '/chat-mode')).catch(() => null)
+      : null,
+  ]);
+  if (CHAT.sessionId !== sid || r.status !== 200 || !r.data || typeof r.data !== 'object') return;
+  CHAT.state = { ...r.data, ...(mode?.ok ? mode.data : {}) };
   if (r.data.source) applySessionSource(el, r.data.source);
   // 归档态双源：清单终态行（applySessionLife）之外，state 面显式终态亦切只读
   // （只置真不置假——清单已在册的归档态不被 state 面缺失覆盖）。
@@ -493,6 +556,20 @@ export async function refreshState(el, f) {
     if (CHAT.sessionId) void mountDocEdits(el, null, CHAT.sessionId); // 新留痕随转录刷新现读
   } catch { /* 右栏缺席不阻塞主链路 */ }
   paintState(el);
+  paintTarget(el);
+}
+
+export function mergeTranscriptRead(sessionId, previous, response) {
+  const incoming = Array.isArray(response?.events) ? response.events : [];
+  const since = response?.transcriptSince;
+  const seq = response?.sessionSeq;
+  if (!Number.isSafeInteger(since) || !Number.isSafeInteger(seq) || since < 0 || seq < since) {
+    return { incoming, events: incoming, cache: null };
+  }
+  const append = since > 0 && previous?.sessionId === sessionId && since === previous.seq;
+  if (append && incoming.length === 0) return { incoming, events: previous.events, cache: previous };
+  const events = append ? previous.events.concat(incoming) : incoming;
+  return { incoming, events, cache: { sessionId, seq, events } };
 }
 
 export async function refreshTranscript(el, f) {
@@ -502,7 +579,24 @@ export async function refreshTranscript(el, f) {
     box.innerHTML = '<div class="chat-col" data-cc-col>' + emptyStateHtml() + '</div>';
     return;
   }
-  const r = await f.transcript(CHAT.sessionId, 80);
+  const sid = CHAT.sessionId;
+  const previous = CHAT.transcriptCache?.sessionId === sid ? CHAT.transcriptCache : null;
+  const request = ++CHAT.transcriptRequest;
+  const read = typeof f.transcriptSince === 'function'
+    ? loadRace(f.transcriptSince(sid, previous?.seq || 0))
+    : loadRace(f.transcript(CHAT.sessionId, 80));
+  const r = await read.catch((e) => {
+    if (CHAT.sessionId !== sid || request !== CHAT.transcriptRequest) return { status: 0 };
+    // #9 P0-2：转录读面挂死=显式超时词 + 重试出口，不再永久卡「转录现读中…」。
+    box.innerHTML = '<div class="chat-col" data-cc-col><div class="chat-empty">' +
+      loadRetryHtml(tr('转录现读超时或失败——') +
+        (isLoadTimeout(e) ? tr('读面 ') + LOAD_TIMEOUT_MS / 1000 + tr(' 秒无回执') : String((e && e.message) || e)), 'transcript') +
+      '</div></div>';
+    const btn = box.querySelector('[data-cc-retry="transcript"]');
+    if (btn) btn.addEventListener('click', () => { btn.disabled = true; void refreshTranscript(el, f); });
+    return { status: 0, data: {} };
+  });
+  if (CHAT.sessionId !== sid || request !== CHAT.transcriptRequest) return;
   if (r.status !== 200) {
     box.innerHTML = '<div class="chat-col" data-cc-col><div class="chat-empty"><div class="chat-empty-sub">' +
       esc(tr('转录暂不可读（') + String(r.status) + (r.data && r.data.error ? ' · ' + String(r.data.error) : '') + tr('）。')) +
@@ -510,11 +604,15 @@ export async function refreshTranscript(el, f) {
     CHAT.lastSeq = 0; CHAT.painted = new Set();
     return;
   }
-  const events = (r.data && Array.isArray(r.data.events)) ? r.data.events : [];
+  const { incoming, events, cache } = mergeTranscriptRead(sid, previous, r.data);
+  CHAT.transcriptCache = cache;
+  if (r.data?.state?.workflowAuthoring !== undefined) {
+    CHAT.state = { ...CHAT.state, workflowAuthoring: r.data.state.workflowAuthoring };
+  }
   // C-05 销账：requestId 主匹配 + 同文兜底（重发同文不错销）
   if (CHAT.pending.length) {
-    const byReq = new Set(events.map((e) => String((e && e.data && e.data.requestId) || '')));
-    const texts = new Set(events.filter((e) => e && e.type === 'user/message').map((e) => String(((e.data && e.data.content) || []).filter((b) => b && b.type === 'text').map((b) => b.text).join('\n'))));
+    const byReq = new Set(incoming.map((e) => String((e && e.data && e.data.requestId) || '')));
+    const texts = new Set(incoming.filter((e) => e && e.type === 'user/message').map((e) => String(((e.data && e.data.content) || []).filter((b) => b && b.type === 'text').map((b) => b.text).join('\n'))));
     CHAT.pending = CHAT.pending.filter((p) => !(p.requestId && byReq.has(p.requestId)) && !texts.has(p.text));
   }
   const nodes = mapTranscript(events);
@@ -532,7 +630,7 @@ export async function refreshTranscript(el, f) {
 }
 /* ---------- 发送与停止（C-01/C-02/C-05） ---------- */
 
-export async function doSend(el, f, textOverride) {
+export async function doSend(el, f, textOverride, retryUpload) {
   // issue #67 ③：已归档会话只读——发送通路硬闸（即便 composer 被强行启用也不落投）。
   if (CHAT.readOnly) {
     const n = el.querySelector('[data-cc-note]');
@@ -548,15 +646,24 @@ export async function doSend(el, f, textOverride) {
   const ta = el.querySelector('[data-cc-text]');
   const note = el.querySelector('[data-cc-note]');
   const text = String(textOverride != null ? textOverride : (ta ? ta.value : '')).trim();
-  if (!text) {
+  const upload = typeof f.sendFiles === 'function'
+    ? (textOverride == null ? attachmentSubmission(el, text) : retryUpload)
+    : null;
+  if (!text && !upload) {
     if (note) note.textContent = tr('请输入内容后再发送。');
     syncSendState(el);
     return;
   }
-  const requestId = 'cc-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+  if (!upload && isApplyCommand(text) && await applyCommand(el, CHAT, ta, note)) {
+    syncSendState(el);
+    return;
+  }
+  const destination = CHAT.target;
+  const afterSeq = (CHAT.lastNodes || []).reduce((max, node) => Math.max(max, Number(node.seq) || 0), 0);
+  const requestId = upload?.key || ('cc-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8));
   /* #232：未绑定目标时按意图预绑（创建/修改 <Kind>）——只预绑不阻塞发送；auto 在首条
    * 助手回复后定稿成草稿。已有绑定=尊重用户选择，不覆盖。 */
-  const guessed = !CHAT.target ? targetFromText(text) : null;
+  const guessed = !upload && !CHAT.target && !CHAT.state?.workflowAuthoring ? targetFromText(text) : null;
   // #234：失败=会话内可见系统消息（原因含 HTTP 状态/错误词）+ toast；草稿不动。
   const fail = (reason) => {
     const errText = String(reason || tr('网络'));
@@ -586,14 +693,16 @@ export async function doSend(el, f, textOverride) {
     } else if (guessed) {
       void bindTarget(el, f, guessed);
     }
+    const sid = CHAT.sessionId;
     const mode = modeForState(CHAT.state); // C-01：running→steer，否则 queue
-    CHAT.pending.push({ text, requestId, at: Date.now() });
+    CHAT.pending.push({ text, requestId, at: Date.now(), ...(upload ? { upload } : {}) });
     applyIncremental(el, []);
     let r;
     try {
-      r = await (mode === 'steer' && typeof f.send === 'function'
-        ? f.send(CHAT.sessionId, text, 'steer')
-        : f.send(CHAT.sessionId, text));
+      r = upload ? await f.sendFiles(sid, text, upload.files, upload.key)
+        : await (mode === 'steer' && typeof f.send === 'function'
+          ? f.send(CHAT.sessionId, text, 'steer')
+          : f.send(CHAT.sessionId, text));
     } catch (e) {
       r = { status: 0, data: { error: String((e && e.message) || e) } };
     }
@@ -601,9 +710,18 @@ export async function doSend(el, f, textOverride) {
       fail(String((r && r.status) || '') + (r && r.data && r.data.error ? ' · ' + String(r.data.error) : ''));
       return;
     }
+    if (CHAT.sessionId !== sid) return;
+    if (upload) lockAttachmentComposer(el, true, upload);
+    if (r.data?.channel === 'workflow-authoring') {
+      CHAT.destinationTurn = null;
+      if (CHAT.target?.auto) CHAT.target = null;
+      await refreshState(el, f);
+    } else if (!upload && destination && destination === CHAT.target) {
+      CHAT.destinationTurn = { text, afterSeq };
+    }
     // #234 成功才清空（失败保留草稿——旧实现先清后发，失败即丢稿）。
     if (ta && String(ta.value || '').trim() === text) { ta.value = ''; autoGrow(ta); }
-    if (note) note.textContent = tr('已发送。');
+    if (note) note.textContent = r.data?.warning || tr('已发送。');
     setTimeout(() => refreshTranscript(el, f), 900);
     setTimeout(() => refreshTranscript(el, f), 3000);
   } finally {
@@ -617,7 +735,7 @@ export function failPending(requestId, errText) {
   const p = CHAT.pending.find((x) => x.requestId === requestId);
   if (p) CHAT.pending = CHAT.pending.filter((x) => x !== p);
   CHAT.failed = CHAT.failed || [];
-  CHAT.failed.push({ text: p ? p.text : '', requestId, error: errText || '0' });
+  CHAT.failed.push({ text: p ? p.text : '', requestId, error: errText || '0', ...(p?.upload ? { upload: p.upload } : {}) });
 }
 
 /** 重试绑定（事件委托——失败行 data-cc-retry）。 */
@@ -629,12 +747,10 @@ export function bindRetry(el, f) {
     const p = (CHAT.failed || []).find((x) => x.requestId === requestId);
     if (!p) return;
     CHAT.failed = (CHAT.failed || []).filter((x) => x !== p);
-    doSend(el, f, p.text);
+    doSend(el, f, p.text, p.upload);
   });
 }
 
-/* #136：会话屏图片附加通路整段退役（与 #77 首页入口收敛同口径）——composer 只留文本+发送，
- * 选中/粘贴上传、预览、失败提示与 ![image](url) 注入全部清零；零上传面不冒充通路可用。 */
 
 export async function doStop(el, f) {
   if (CHAT.readOnly) return; // issue #67 ③：归档只读，停止亦无意义

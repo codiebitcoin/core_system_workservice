@@ -13,6 +13,7 @@ package contextidx
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventbus"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 )
 
 // ───────────────────────── 索引条目模型 ─────────────────────────
@@ -55,21 +57,26 @@ type Trace struct {
 
 // Doc 索引条目（对象 frontmatter 的投影——只用索引字段，正文不进索引）。
 type Doc struct {
-	Kind           string    `json:"kind"`
-	Scope          string    `json:"scope"`
-	Name           string    `json:"name"`
-	RV             int64     `json:"resourceVersion,omitempty"`
-	Title          string    `json:"title,omitempty"`
-	Importance     int       `json:"importance,omitempty"` // 合成后的全局重要度（humanScore/Δ_emp 派生）
-	baseImportance int       `json:"-"`                    // 声明分（合成前基准——经验项重投影用，不写回正文）
-	Level          string    `json:"-"`                    // L0..L4 层级声明（L0 宪法保底 95）
-	HumanScore     *int      `json:"-"`                    // ？0–100 界面人工评分；nil=未评分（不冒充 0 分）
-	Tags           []Tag     `json:"tags,omitempty"`
-	Keywords       []string  `json:"-"` // 标题/摘要关键词（切好的索引字段；S_kw 用，不外投）
-	Digest         string    `json:"digest,omitempty"`
-	Trace          Trace     `json:"-"`
-	Embedding      []float32 `json:"-"` // #177 语义嵌入（读侧派生——缺席=四因子诚实降级）
-	AppliedAt      time.Time `json:"-"` // 最近一次增量落索引时刻（观测用）
+	Kind           string   `json:"kind"`
+	Scope          string   `json:"scope"`
+	Name           string   `json:"name"`
+	RV             int64    `json:"resourceVersion,omitempty"`
+	Title          string   `json:"title,omitempty"`
+	Importance     int      `json:"importance,omitempty"` // 合成后的全局重要度（humanScore/Δ_emp 派生）
+	baseImportance int      `json:"-"`                    // 声明分（合成前基准——经验项重投影用，不写回正文）
+	Level          string   `json:"-"`                    // L0..L4 层级声明（L0 宪法保底 95）
+	HumanScore     *int     `json:"-"`                    // ？0–100 界面人工评分；nil=未评分
+	Tags           []Tag    `json:"tags,omitempty"`
+	Keywords       []string `json:"-"` // 标题/摘要关键词（切好的索引字段；S_kw 用，不外投）
+	Digest         string   `json:"digest,omitempty"`
+	Trace          Trace    `json:"-"`
+	// bundle 上游链（R-TYPE-4 / scheme v2.1 P1）：仅 kind=Scheme 条目携带——五指针 role→
+	// 声明原文（core://|self:// 词形，判定归 scheme.DocChain）+ spec.kinds[].kind 名清单
+	// （DocChain(kind) 定位声明该 kind 的 bundle）。缺席=零值=链未声明（≠断裂）。
+	ChainRefs   map[string]string `json:"-"`
+	BundleKinds []string          `json:"-"`
+	Embedding   []float32         `json:"-"` // #177 语义嵌入（读侧派生——缺席=四因子诚实降级）
+	AppliedAt   time.Time         `json:"-"` // 最近一次增量落索引时刻（观测用）
 }
 
 // Key 对象键 kind/scope/name。
@@ -92,7 +99,7 @@ type Index struct {
 	src      ObjectSource
 	kinds    func() []string // kind 枚举（scheme.ListKinds 适配；nil=单 kind 注入测试）
 	shards   *ShardCache
-	evo      *EvolutionState // 打分演化派生面（nil=未挂载；BUG-006 w_div/Δ_emp 不冒充）
+	evo      *EvolutionState // 打分演化派生面
 	version  atomic.Int64    // 索引版本（每次增量推进——分片缓存键词形 cacheKey 用）
 
 	// #177 向量语义检索：Embedder 装配面 + 内存向量索引（embMu 独立锁——与 docs 写分离）。
@@ -104,6 +111,10 @@ type Index struct {
 	// 先于 --design-repo 装配启动，绑定与事件跟随零数据竞争；与 ix.mu（docs 写）分离。
 	designMu  sync.RWMutex
 	designSrc DesignSource
+
+	// bundle 上游链词形映射根（R-TYPE-4：core://=core_system 仓根、self://=docsRoot；
+	// 装配层 SetChainRoots 注入。零值=该词形判不了——诚实降级，不误报断裂）。
+	chainRoots scheme.ChainRoots
 }
 
 // New 构建空索引。src=对象读取源；kinds=注册 kind 枚举（可为 nil——增量路径仍可用）。
@@ -135,7 +146,7 @@ func (ix *Index) SetEvolution(e *EvolutionState) {
 	ix.version.Add(1)
 }
 
-// Evolution 当前演化面（nil=未挂载——调用方据此判定是否可归因，不冒充已接线）。
+// Evolution 当前演化面。
 func (ix *Index) Evolution() *EvolutionState {
 	ix.mu.RLock()
 	defer ix.mu.RUnlock()
@@ -152,7 +163,7 @@ func (ix *Index) resynthesizeLocked(d *Doc, evo *EvolutionState) {
 }
 
 // ApplyAttribution 第三段归因落演化面 + 受影响 chunk 增量重投影（O(受影响文档数)，
-// 零全量重建——BUG-005 增量纪律）。演化面未挂载时只做结构化投影，不冒充落分。
+// 零全量重建——BUG-005 增量纪律）。演化面未挂载时只做结构化投影。
 func (ix *Index) ApplyAttribution(in []Attribution) AttributionReport {
 	ix.mu.RLock()
 	evo := ix.evo
@@ -297,6 +308,7 @@ func (ix *Index) UpdateObject(o *repository.Object) bool {
 	evo := ix.evo
 	ix.mu.RUnlock()
 	ix.mu.Lock()
+	previous := ix.docs[key]
 	var removed *Doc
 	if d == nil {
 		old, ok := ix.docs[key]
@@ -313,8 +325,32 @@ func (ix *Index) UpdateObject(o *repository.Object) bool {
 	ix.version.Add(1)
 	ix.mu.Unlock()
 	if removed != nil {
-		ix.shards.invalidate(removed, "DocRemoved") // 删除面分片失效（阈值同口径）
+		ix.shards.invalidate(removed, "DocRemoved")
+	} else {
+		ix.shards.Invalidate(d)
 	}
+	ix.shards.invalidateTagChanges(previous, d)
+	return true
+}
+
+// PutDoc 直接插入一条索引条目（docwatch 观察面对账锚——d nil=摘除；分片失效同口径不旁路）。
+// 与 UpdateObject 同锁路径：条目键=d.Key()，演化重投影/版本号/删除面分片失效同款。
+func (ix *Index) PutDoc(d *Doc) bool {
+	if ix == nil {
+		return false
+	}
+	if d == nil || d.Kind == "" {
+		return false
+	}
+	ix.mu.RLock()
+	evo := ix.evo
+	ix.mu.RUnlock()
+	ix.mu.Lock()
+	ix.resynthesizeLocked(d, evo)
+	ix.docs[d.Key()] = d
+	ix.version.Add(1)
+	ix.mu.Unlock()
+	ix.shards.invalidate(d, "DocApplied")
 	return true
 }
 
@@ -339,6 +375,31 @@ func (ix *Index) Get(kind, scope, name string) (*Doc, bool) {
 	return &cp, true
 }
 
+// GetByKey involved 锚词形（Kind/scope/name 三段）→ 索引条目快照（docwatch 观察面消费；
+// DesignDoc/<repo>/<path> 多段词形=不支持——索引条目键恒三段）。缺席=false。
+func (ix *Index) GetByKey(involved string) (*Doc, bool) {
+	segs := strings.Split(involved, "/")
+	if len(segs) < 3 {
+		return nil, false
+	}
+	return ix.Get(segs[0], strings.Join(segs[1:len(segs)-1], "/"), segs[len(segs)-1])
+}
+
+// CodeDocs 代码索引条目快照（scope=code/<repo> 词形——docwatch 文档↔代码影响面打分源；
+// 零代码条目=空切片诚实缺席）。
+func (ix *Index) CodeDocs() []*Doc {
+	ix.mu.RLock()
+	defer ix.mu.RUnlock()
+	out := make([]*Doc, 0, len(ix.docs))
+	for _, d := range ix.docs {
+		if strings.HasPrefix(d.Scope, "code/") {
+			cp := *d
+			out = append(out, &cp)
+		}
+	}
+	return out
+}
+
 // Len 索引条目数。
 func (ix *Index) Len() int {
 	ix.mu.RLock()
@@ -349,6 +410,16 @@ func (ix *Index) Len() int {
 // Start DocApplied 订阅热路径（flowbind.Materializer 同款范式——事件→单对象 Get→
 // chunk 增量，零全量枚举）。阻塞调用，装配层 go 例程承载。
 func (ix *Index) Start(ctx context.Context, bus *eventbus.Bus) {
+	ix.start(ctx, bus, true)
+}
+
+// StartDesignUpdates follows persisted design documents when database object commits
+// already update the index synchronously.
+func (ix *Index) StartDesignUpdates(ctx context.Context, bus *eventbus.Bus) {
+	ix.start(ctx, bus, false)
+}
+
+func (ix *Index) start(ctx context.Context, bus *eventbus.Bus, includeObjects bool) {
 	if ix == nil || bus == nil {
 		return
 	}
@@ -362,24 +433,15 @@ func (ix *Index) Start(ctx context.Context, bus *eventbus.Bus) {
 			// #200 索引扩源：DesignDoc/<repo>/<path> 事件走设计文档增量路（path 含多级 /，
 			// 不能用 splitInvolved 尾段当 name）——读源缺席/删除=摘除 chunk。
 			if repo, path, isDesign := splitDesignInvolved(ev.Involved); isDesign {
-				src := ix.designSource()
-				if src == nil || !designIndexedPath(path) {
-					ix.RemoveDesignDoc(repo, path)
-					continue
-				}
-				content, err := src.Read(repo, path)
-				if err != nil {
-					ix.RemoveDesignDoc(repo, path)
-					continue
-				}
-				ix.UpsertDesignDoc(repo, path, content)
+				path = strings.TrimSuffix(path, ".metadatainfo")
+				ix.refreshDesignDoc(ix.designSource(), repo, path)
+				continue
+			}
+			if !includeObjects || ix.src == nil {
 				continue
 			}
 			kind, scope, name, ok := splitInvolved(ev.Involved)
 			if !ok {
-				continue
-			}
-			if ix.src == nil {
 				continue
 			}
 			// 单对象读回 + 自身 chunk 重切（读失败=对象已删——删除词形与坏对象同路：
@@ -390,11 +452,6 @@ func (ix *Index) Start(ctx context.Context, bus *eventbus.Bus) {
 				continue
 			}
 			ix.UpdateObject(o)
-			// 分片失效（B5）：只对 Relevance(更新文档, 分片) ≥ rebuildThreshold 的分片标 stale，
-			// 下次访问重建——抑制写放大（不逐分片立刻重建）。
-			if d, ok := ix.Get(kind, scope, name); ok {
-				ix.shards.Invalidate(d)
-			}
 		}
 	}
 }
@@ -418,9 +475,11 @@ func splitInvolved(involved string) (kind, scope, name string, ok bool) {
 
 // FindQuery find 输入（query-doc 虚构输入：q=关键词词形、tags=tagType:tag 或 tag）。
 type FindQuery struct {
-	Q    string
-	Tags []string
-	K    int
+	Q                   string
+	Tags                []string
+	K                   int
+	RequireContentMatch bool
+	ExcludeKind         string
 }
 
 // Hit find 单命中行。
@@ -441,6 +500,15 @@ func (ix *Index) Find(q FindQuery) []Hit {
 		q.K = 50
 	}
 	qd := &Doc{Title: q.Q, Tags: parseTagList(q.Tags), Keywords: Tokenize(q.Q + " " + strings.Join(q.Tags, " "))}
+	topic := &Doc{Keywords: Tokenize(q.Q)}
+	var identifiers []string
+	if q.RequireContentMatch {
+		for _, word := range topic.Keywords {
+			if len(word) >= 3 && word[0] >= 'a' && word[0] <= 'z' {
+				identifiers = append(identifiers, word)
+			}
+		}
+	}
 	// #177 语义因子：查询嵌入（Embedder 缺席=诚实降级——S_sem 零贡献四因子原样）。
 	ix.embMu.RLock()
 	emb, vec := ix.embedder, ix.vectors
@@ -459,12 +527,15 @@ func (ix *Index) Find(q FindQuery) []Hit {
 
 	hits := make([]Hit, 0, len(all))
 	for _, d := range all {
+		if q.ExcludeKind != "" && d.Kind == q.ExcludeKind {
+			continue
+		}
 		// #177 语义注入：索引文档嵌入查表（缺席=nil——Relevance 内零贡献诚实降级）。
 		if vec != nil && len(d.Embedding) == 0 {
 			d.Embedding = vec.Get(d.Key())
 		}
 		score, bd := Relevance(qd, d)
-		if score <= 0 {
+		if score <= 0 || q.RequireContentMatch && !hasTopicMatch(topic, d, bd, identifiers) {
 			continue // 零相关不入榜（context.md ② RankScore θ_min 同旨——毫不相关不混入）
 		}
 		hits = append(hits, Hit{Doc: *d, Score: Round1(score), Relevance: bd, Why: whyOf(qd, d, bd)})
@@ -481,7 +552,22 @@ func (ix *Index) Find(q FindQuery) []Hit {
 	return hits
 }
 
-// whyOf 确定性归因（人读 why——命中来源显式，不冒充）。
+// Match the user's terms independently of derived category tags and scope.
+func hasTopicMatch(topic, doc *Doc, relevance Breakdown, identifiers []string) bool {
+	if relevance.Sem >= 60 {
+		return true
+	}
+	if len(identifiers) == 0 {
+		return scoreKw(topic, doc) >= 8
+	}
+	// Preserve names such as JEV or Scheme when they occur within a longer question.
+	identity := Tokenize(doc.Kind + " " + doc.Title + " " + doc.Name)
+	return slices.ContainsFunc(identifiers, func(word string) bool {
+		return slices.Contains(identity, word) || slices.Contains(doc.Keywords, word)
+	})
+}
+
+// whyOf 确定性归因。
 func whyOf(q, d *Doc, bd Breakdown) string {
 	var parts []string
 	shared := sharedTags(q, d)
@@ -538,6 +624,7 @@ type DocView struct {
 	Scope          string   `json:"scope"`
 	Name           string   `json:"name"`
 	Title          string   `json:"title,omitempty"`
+	RV             int64    `json:"rv,omitempty"`
 	Importance     int      `json:"importance,omitempty"`
 	HumanScore     *int     `json:"humanScore,omitempty"`     // ？0–100 人工锚定分（nil=未评分，与 0 分区分）
 	EmpiricalDelta float64  `json:"empiricalDelta,omitempty"` // Δ_emp（w_div 折扣后的经验项；0=未挂载/无归因）
@@ -561,7 +648,7 @@ func (ix *Index) Project(scope, tagType string) []DocView {
 		}
 		view := DocView{
 			Kind: d.Kind, Scope: d.Scope, Name: d.Name, Title: d.Title, Importance: d.Importance,
-			HumanScore: d.HumanScore, Tags: tagKeys(d.Tags),
+			HumanScore: d.HumanScore, Tags: tagKeys(d.Tags), RV: d.RV,
 		}
 		if evo := ix.Evolution(); evo != nil {
 			view.EmpiricalDelta = Round1(evo.Delta(d.Key()))

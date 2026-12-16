@@ -28,6 +28,7 @@ import (
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventbus"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/permission"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/promptrule"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
@@ -74,7 +75,7 @@ type Options struct {
 	Tick      time.Duration // 拍间隔（缺省 DefaultTick；env CORE_SYSTEM_SCHEDULER_TICK_MS 装配层可覆写）
 	SpawnAddr string        // 宿主 spawn 桥地址（host:port 或 http://host:port；空=关断）
 	Sessions  SessionSource // 会话终结信号读口面（G-08 done 判定——nil=判定关断既有行为面）
-	Verify    VerifySource  // Verify 通过回写证据（规则12 done 前置闸——nil=缺证据诚实降级，不冒充完成）
+	Verify    VerifySource  // Verify 通过回写证据
 	Now       func() time.Time
 	Logf      func(format string, args ...any)
 }
@@ -223,7 +224,7 @@ func (s *Scheduler) Tick(ctx context.Context) {
 	s.applyCancels(ctx, byObj, byPhase)
 	s.recoverLeases(ctx, byObj, byView, cfg, now)
 	// 会话终结→done 观察（G-08/H4——先于冲突链/dispatch）：SessionEnded 只是触发信号，
-	// 迁移 done 另需 Verify 通过回写证据；缺证据留缺口不冒充完成（规则12）。
+	// 迁移 done 另需 Verify 通过回写证据；缺证据留缺口（规则12）。
 	s.observeSessionEnds(ctx, byObj, byPhase, bySession)
 	// Apply 关口冲突链（BUG-013）：扫描 409 冲突行 → 实质冲突判定 → 上抛/挂起；裁决事件两路
 	// 落面；让位复位。在 Plan 之前——挂起任务不参选不重试（恢复仍由本拍裁决/复位承担）。
@@ -272,7 +273,7 @@ func (s *Scheduler) scanCancels() {
 		}
 		s.cancelSeen[r.EventID] = true
 		id := strings.TrimPrefix(strings.TrimSpace(r.Involved), TaskKind+"/")
-		if id == "" || id == r.Involved { // involved 非本域词形——忽略（不冒充全量处置）
+		if id == "" || id == r.Involved { // involved 非本域词形——忽略
 			continue
 		}
 		s.cancelPending[id] = true
@@ -386,7 +387,7 @@ func (s *Scheduler) recoverLeases(ctx context.Context, byObj map[string]*reposit
 // resourceVersion 推进=活性心跳（执行体/runner 任何 status 写面都推 rv），租约随之续期；
 // rv 停更超 leaseTtl=悬挂（不管哪个 core 拉起的——loop-87 跨域 running 盲区由此收口：
 // orphan_lease 的「跨域不认领」在 rv 面下不再存在，authority 照常回收他 core 拉起的死任务）。
-// 首见 running 无租约条目=认领（起点=now，给满一个 TTL 观察窗——不冒充知道历史起点）。
+// 首见 running 无租约条目=认领。
 func (s *Scheduler) watchLeases(views []TaskView, now time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -527,7 +528,20 @@ func (s *Scheduler) spawn(ctx context.Context, o *repository.Object, id string, 
 			}
 		}
 	}
-	taskPath, err := writeTaskFile(id, spec)
+	// #456 spawn 契约对齐（permission.md 规则 6）：四态为权威词表，宿主沙箱档只是落地
+	// 参数。scheme runtime.permission.mode 显式声明非 auto 档时，按 ModeToSandbox 覆写
+	// 任务文件权限档——pass/auto→danger-full-access（默认直给零摩擦）、ask→workspace-write、
+	// deny→plan。缺省/非法档位一律不动既有档（零翻转、fail-closed 不放大权限）。
+	if modeRaw, _, declared := s.sch.PermissionModeAndAuthLevel(); declared && modeRaw != "" && modeRaw != string(permission.ModeAuto) {
+		spec.PermissionMode = permission.ModeToSandbox(permission.Mode(modeRaw))
+	}
+	// 审批有效期三态（permission.md 规则 6/7，#457）：Task.spec.grantTtl 覆写 > scheme
+	// 缺省（与 permissionMode 同款优先级）；解析在 scheme.ParseGrantTtl 单点承担（秒数）。
+	grantTtl := s.sch.GrantTtlDefault()
+	if v, ok := scheme.ParseGrantTtl(spec.GrantTtl); ok {
+		grantTtl = v
+	}
+	taskPath, err := writeTaskFile(id, spec, grantTtl)
 	if err != nil {
 		s.spawnFail(ctx, o, id, "任务文件生成失败: "+err.Error(), now)
 		return
@@ -662,7 +676,7 @@ func (s *Scheduler) publishStalled(id string, now time.Time) {
 
 // writeTaskFile 生成任务文件（Task.spec 摘要 + touches + workspace + 验证要求 + acceptance
 // 提示）落部署侧临时目录（os.TempDir()；不进公开仓——runtime/task-scheduler.md §4）。
-func writeTaskFile(id string, spec Spec) (string, error) {
+func writeTaskFile(id string, spec Spec, grantTtl int64) (string, error) {
 	doc := map[string]any{
 		"taskId":    id,
 		"title":     spec.Title,
@@ -677,12 +691,15 @@ func writeTaskFile(id string, spec Spec) (string, error) {
 			"mode": spec.Workspace.Mode, "base": spec.Workspace.Base, "branch": spec.Workspace.Branch,
 		},
 		"permissionMode": spec.PermissionMode, // default-dsh-agent/v1 契约 spawn-agent 参数覆写口（空=宿主按契约缺省 danger-full-access）
+		"grantTtl":       grantTtl,            // 审批有效期三态（秒：-1 永久 / 0 一批一效 / >0 时长窗；permission.md 规则 6/7）
 		"agent":          spec.Agent,
 		"priority":       spec.Priority,
 		// 行为规则随任务文件下发（执行体 prompt=任务文件；req-ask-answer-ref-conflict-gate：
 		// 回答≠直接落库，规则必须进提示词，不能只靠代码硬编码——与 chat prefix/执行体
-		// ContextPack 同一真相源 internal/promptrule）。
-		"answerRefRule": promptrule.AnswerRefConflictRule(),
+		// ContextPack 同一真相源 internal/promptrule）。bugDocFirstRule：bug 处置文档先行
+		// （R-DOC-12，#448）——领单第一步核对文档，核对注记先于代码 commit。
+		"answerRefRule":   promptrule.AnswerRefConflictRule(),
+		"bugDocFirstRule": promptrule.BugFirstDocRule(),
 		"verify": "验证要求（R-TYPE-3）：完成前必须过 Verify——code 规则→connectops-code-audit；" +
 			"agent 规则→规则原文+diff 丢给 agent（verdict+证据）；human 规则→审批。验证失败不得 done。",
 		"landing": "产物落地唯一路径=Apply/合并队列；Apply 须携 fieldManager=task:" + id +

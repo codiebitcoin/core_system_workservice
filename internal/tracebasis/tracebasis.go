@@ -18,6 +18,7 @@ package tracebasis
 import (
 	"context"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -52,9 +53,29 @@ const (
 // trace.sections 与规则条目对账）。
 var VLMChecklistSections = []string{"R-UX-3", "R-UX-4", "R-UX-11", "R-UX-12"}
 
-// BuiltinWorkflows 声明面设计锚已登记的 builtin 名（wfRow trace 基线白名单——
-// 据可查红线：不在册名=不投影，不编造设计关联）。
-var BuiltinWorkflows = []string{"agent-release", "gh-issue-trigger", "core-system-developer-loop", "default-task"}
+// builtinDecl builtin workflow 单源声明表（#397 律一/律二收敛：清单判定面与设计锚
+// 同一张表——加名即同时进白名单与锚投影，杜绝「三份清单互不一致」复发。声明权威面
+// 仍是 scheme spec.runtime.workflows.builtin（workflows_face 以其为唯一权威，本表仅
+// 代码回退基线）；不在册名=零声明不投影不编造——声明无实体（律一反向违规）由
+// workflows_face 对账行如实暴露，此处不发明条目）。
+var builtinDecl = map[string]TraceRefDecl{
+	"agent-release":             {Doc: BuiltinDoc, Rev: strconv.Itoa(BuiltinIssue), Sections: []string{"§9c"}}, // §9c 平台级声明 workflow 章
+	"gh-issue-trigger":          {Doc: BuiltinDoc, Rev: strconv.Itoa(BuiltinIssue), Sections: []string{"§9c"}},
+	"core-system-developer-loop": {Doc: BuiltinDoc, Rev: strconv.Itoa(BuiltinIssue), Sections: []string{"§1"}}, // §1 双内置基座章
+	"doc-insync-loop":            {Doc: BuiltinDoc, Rev: strconv.Itoa(BuiltinIssue), Sections: []string{"§2"}}, // #476：契约 7 loop 分类学（doc 环）设计锚
+	"default-task":               {Doc: BuiltinDoc, Rev: strconv.Itoa(BuiltinIssue), Sections: []string{"§1"}},
+}
+
+// BuiltinWorkflows 代码回退基线清单（#397：由 builtinDecl 单表派生——不再是第二份
+// 硬编码判定面；运行时权威=scheme 声明，本函数仅供测试 fixture 与无 scheme 面）。
+func BuiltinWorkflows() []string {
+	out := make([]string, 0, len(builtinDecl))
+	for n := range builtinDecl {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out
+}
 
 // TraceRefDecl trace 声明条目（contextidx.TraceRef 投影同构；Sections/Rev 同槽）。
 type TraceRefDecl struct {
@@ -70,7 +91,7 @@ type Declared struct {
 	Implements []TraceRefDecl
 }
 
-// Empty 零声明（写面据此不落 trace 段——不冒充设计关联）。
+// Empty 零声明。
 func (d Declared) Empty() bool { return len(d.Verifies) == 0 && len(d.Implements) == 0 }
 
 // RuleDocKey 设计文档路径 → Rule 对象键尾段（rule/rule_ux.md → rule-ux；
@@ -83,7 +104,7 @@ func RuleDocKey(path string) string {
 	return strings.ReplaceAll(strings.TrimPrefix(p, "rule/"), "_", "-")
 }
 
-// RuleDocRev Rule 对象现 rv（RuleDocKey 未命中/读源缺席=""——对齐 rv 不冒充）。
+// RuleDocRev Rule 对象现 rv。
 // scope 试探序与 approvaldiff.loadIssueJudgeBody 对象兜底同口径。
 func RuleDocRev(repo repository.Repository, designRef string) string {
 	name := RuleDocKey(designRef)
@@ -99,29 +120,20 @@ func RuleDocRev(repo repository.Repository, designRef string) string {
 	return ""
 }
 
-// issueRe involved/来源锚尾段 issue 号词形（…#<n>；不命中=零声明不冒充）。
+// issueRe involved/来源锚尾段 issue 号词形。
 var issueRe = regexp.MustCompile(`#(\d+)\s*$`)
 
-// BuiltinWorkflowDeclared builtin workflow 的设计锚声明（读侧基线投影——声明权威面
-// 仍是声明文件 #trace 段；本表=据可查同源常量。不在册名=零声明不编造）。
+// BuiltinWorkflowDeclared builtin workflow 的设计锚声明（读侧基线投影——#397 单源
+// builtinDecl 表；不在册名=零声明不编造）。
 func BuiltinWorkflowDeclared(name string) Declared {
-	switch name {
-	case "agent-release", "gh-issue-trigger":
-		return Declared{Verifies: []TraceRefDecl{{
-			Doc: BuiltinDoc, Rev: strconv.Itoa(BuiltinIssue), // §9c 平台级声明 workflow 章
-			Sections: []string{"§9c"},
-		}}}
-	case "core-system-developer-loop", "default-task":
-		return Declared{Verifies: []TraceRefDecl{{
-			Doc: BuiltinDoc, Rev: strconv.Itoa(BuiltinIssue), // §1 双内置基座章
-			Sections: []string{"§1"},
-		}}}
+	if d, ok := builtinDecl[name]; ok {
+		return Declared{Verifies: []TraceRefDecl{d}}
 	}
 	return Declared{}
 }
 
 // VerifyDocDeclared VLM 验收报告的 N 端声明（verifies=<原 issue> + 检查单锚@rv；
-// rev=检查单对象现 rv，缺席=不写对齐 rv——不冒充 stale 判据）。issueRef 空或非
+// rev=检查单对象现 rv，缺席=不写对齐 rv——）。issueRef 空或非
 // issue 词形=零声明（不伪造 trace，surfaceverify 非 VLM 分支同口径）。
 func VerifyDocDeclared(issueRef, rev string) Declared {
 	m := issueRe.FindStringSubmatch(strings.TrimSpace(issueRef))
@@ -147,7 +159,7 @@ func VerifyDocDeclared(issueRef, rev string) Declared {
 // md frontmatter=根级扁平 trace: 键（metadata 区优先只对 yaml scheme 词形生效，
 // md 词形 container=root，嵌 metadata.trace 解析不到——ctxFixture 同词形实证）；
 // trace.implements/verifies[].{doc,designRev,sections}；对齐 rv 缺席=不写 designRev，
-// 不冒充 stale 判据）。零声明=空串（写面不落 trace 段）。
+// 零声明=空串（写面不落 trace 段）。
 func TraceDeclYAML(d Declared) string {
 	if d.Empty() {
 		return ""
@@ -194,7 +206,7 @@ func VerifyDocKey(run int64) (scope, name string) {
 // AnchorSink 设计锚声明投影面（contextidx.DeclareSink 适配器）——按对象键给出「可派生的
 // 设计锚」清单（据可查词形：verifies/implements + 设计源路径@issue；不在册=零锚不编造）。
 // 空态数据源：/v1/trace 三族全空时 Declared 锚清单随行，前端据此画「未声明设计关联——
-// [去声明]」预填入口；有声明对象零命中（不冒充未声明态）。
+// [去声明]」预填入口；有声明对象零命中。
 type AnchorSink struct{}
 
 // DeclaredTraceAnchors 对象键 → 可派生设计锚词形清单（contextidx.DeclareSink 口面）。

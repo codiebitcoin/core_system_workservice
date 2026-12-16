@@ -36,7 +36,7 @@ func Test111InFlightIssueAnchors(t *testing.T) {
 	if len(got["24"]) != 0 || len(got["284"]) != 0 {
 		t.Fatalf("终态/整仓波不应拦: %v", got)
 	}
-	// 读面缺席=空集（不冒充已查）。
+	// 读面缺席=空集。
 	var nilRuns ChildRunReader
 	if len(inFlightIssueAnchors(nilRuns)) != 0 {
 		t.Fatal("nil 读面应无在途锚")
@@ -125,5 +125,25 @@ func Test111JudgeApprovalWaveMergeRejectsOldWave(t *testing.T) {
 	// 最新波无更新兄弟波 → 不拦（本桩仅验证判据，判决走正常 provider 面）。
 	if _, merged := supersedingWave(g.Runs, g.Runs.State().Runs[1], 15*time.Minute); merged {
 		t.Fatal("最新波不应被波次合并拦")
+	}
+}
+
+// Test459StaleSuspendedNotInFlight 超龄 suspended 不再算在途——僵尸 suspended 扇出子链
+// 曾把 issue 永久锚成 handled，judge 每波 defer 永不重下发（#439-#442 收敛死锁实证）。
+// 新鲜 suspended / StartedAt 缺席（旧代 run）仍拦，零翻转。
+func Test459StaleSuspendedNotInFlight(t *testing.T) {
+	stale := time.Now().Add(-suspendedStaleAfter - time.Hour)
+	fresh := time.Now().Add(-time.Minute)
+	r := &Runner{Runs: &stubRuns40{runs: []workflow.RunRecord{
+		{Run: 301, Involved: "Repository/global/repo#39", Status: "suspended", StartedAt: stale},  // 超龄 → 放行
+		{Run: 302, Involved: "Repository/global/repo#40", Status: "suspended", StartedAt: fresh},  // 新鲜 → 仍拦
+		{Run: 303, Involved: "Repository/global/repo#41", Status: "suspended"},                    // 无 StartedAt（旧代）→ 仍拦
+	}}}
+	got := inFlightIssueAnchors(r.Runs)
+	if len(got["39"]) != 0 {
+		t.Fatalf("超龄 suspended 不应在途: %v", got["39"])
+	}
+	if len(got["40"]) == 0 || len(got["41"]) == 0 {
+		t.Fatalf("新鲜/旧代 suspended 应仍在途: %v", got)
 	}
 }

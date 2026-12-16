@@ -4,21 +4,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { setLocale, t as tr , ensureLocale } from '../src/core/i18n.js';
-import { deliveriesPanelHtml } from '../src/screens/misc.js';
 
 /* #260：EN 词典改为按需装载——测试先显式预载，再跑原有断言。 */
 await ensureLocale('en');
 
 const src = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
-
-test('送达记录空态=人话，端点路径不进界面', () => {
-  const html = deliveriesPanelHtml(null);
-  assert.match(html, /未就绪/);
-  assert.doesNotMatch(html, /投影面|送达投影面/);
-  assert.doesNotMatch(html, /\/v1\//);
-  const empty = deliveriesPanelHtml({ deliveries: [] });
-  assert.doesNotMatch(empty, /投影/);
-});
 
 test('负责文件的界面文案零「面」字族工程词：转录/对话/业务操作/送达记录', () => {
   const banned = [

@@ -13,7 +13,10 @@
 // 面仍是权威（Store 是运行态投影的持久化面，不是账本；账本=event_log/apply_log 归档）。
 package runtimestore
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // TriggerRow 触发留痕行（直投 workflow.TriggerRecord；Exec/CCExec 执行绑定投影=JSON 文本列）。
 type TriggerRow struct {
@@ -77,15 +80,21 @@ type RunRow struct {
 	Cursor int64 // 不透明游标（=Run）
 }
 
+// Prefix without fractional part or Z compares both stored RFC3339Nano forms.
+const runQuerySecond = "2006-01-02T15:04:05"
+
 // RunQuery #313 runs 下推查询参数（ListRunsQuery 用）。零值=与 ListRuns(limit,since) 同语义。
 type RunQuery struct {
-	Workflow string // workflow 维过滤（空=不过滤——全量口径不变）
-	Run      int64  // run 号精确过滤（>0=仅取该 run——#338 按号现读下推，不再全库拉回前端自滤）
-	Status   string // status 维过滤（空=不过滤；#338 列表页状态筛下推）
-	Since    int64  // 游标（run > since，升序页——Since/Before 二选一）
-	Before   int64  // 反向游标（run < before，**降序**页——#313 真分页「加载更早」；输出降序，Cursor=页尾最小 run）
-	Limit    int    // ≤0=缺省 500（listLimit 词形）
-	Slim     bool   // true=不读 history_json（列表瘦投影——轨迹重载荷走单 run trace 面）
+	Workflow    string    // workflow 维过滤（空=不过滤——全量口径不变）
+	StartedFrom time.Time // UTC 秒级下推预筛，调用端按精确时刻收窄
+	StartedTo   time.Time // 同上，缺起始时刻的历史行留给轨迹回退
+	Run         int64     // run 号精确过滤（>0=仅取该 run——#338 按号现读下推，不再全库拉回前端自滤）
+	Status      string    // status 维过滤（空=不过滤；#338 列表页状态筛下推）
+	Q           string    // #393 搜索词下推：全数字=run 号 OR 词；否则对 workflow/title/involved/event_id/dedup_key 做 LIKE 包含匹配（空=不过滤）
+	Since       int64     // 游标（run > since，升序页——Since/Before 二选一）
+	Before      int64     // 反向游标（run < before，**降序**页——#313 真分页「加载更早」；输出降序，Cursor=页尾最小 run）
+	Limit       int       // ≤0=缺省 500（listLimit 词形）
+	Slim        bool      // true=不读 history_json（列表瘦投影——轨迹重载荷走单 run trace 面）
 }
 
 // DeliveryRow 送达投影行（直投 workflow.DeliveryRecord）。
@@ -308,4 +317,10 @@ func listLimit(limit int) int {
 		return 500
 	}
 	return limit
+}
+
+// likeEscape LIKE 通配转义（#393 搜索词下推——%/_/\ 字面化，ESCAPE '\' 配对）。
+func likeEscape(s string) string {
+	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return r.Replace(s)
 }

@@ -69,6 +69,7 @@ export function defaultLoopSpec(name = 'core-system-developer-loop', existing = 
     servicesMode: (s.services && s.services.mode) || 'act',
     provider: llm.provider || 'openai-default',
     defaultModel: llm.model || 'reasoning-tier',
+    imports: (s.imports || []).join(', '),
     globalRuleRefs: Array.isArray(s.globalRuleRefs) ? s.globalRuleRefs.join(', ') : 'rule/rule_eng, rule/rule_doc, rule/rule_ux, rule/rule_ctx, rule/rule_pub',
     logEvents: Array.isArray(logSrc.events) ? logSrc.events.join(', ') : 'BugReport, MetricThreshold, ExternalChanged, ReconcileTick, LoopRequested',
     logMinLevel: logSrc.minLevel || 'warn',
@@ -135,6 +136,9 @@ export function buildWorkflowYaml(cfg, scope = 'global') {
    * 节点表可加删——phases 从节点表实时生成，YAML=解释器权威源）。 */
   const nodeLine = (n) => {
     const p = [`name: ${n.name || 'node'}`, `phase: ${n.phase || 'Idle'}`, `title: ${q(n.title || n.name || '')}`, `unit: ${n.unit || 'connectops'}`];
+    if (n.agentRef) p.push('agentRef: ' + q(n.agentRef));
+    if (n.agentWorkRef) p.push('agentWorkRef: ' + q(n.agentWorkRef));
+    if (n.prompt) p.push('prompt: ' + q(n.prompt));
     if (n.connector) p.push(`connector: ${n.connector}`);
     if (n.op) p.push(`op: ${n.op}`);
     if (n.service) p.push(`service: ${n.service}`);
@@ -142,7 +146,7 @@ export function buildWorkflowYaml(cfg, scope = 'global') {
     if (n.model) p.push(`model: ${q(n.model)}`);
     if (n.modelTier) p.push(`modelTier: ${n.modelTier}`);
     if (n.permissionRole) p.push(`permissionRole: ${n.permissionRole}`);
-    ['refDocs', 'refRules', 'refTags', 'tagRules', 'tools', 'entryEvents'].forEach((k) => {
+    ['imports', 'outputs', 'refDocs', 'refRules', 'refTags', 'tagRules', 'tools', 'entryEvents'].forEach((k) => {
       if (Array.isArray(n[k]) && n[k].length) p.push(`${k}: [${n[k].map(q).join(', ')}]`);
     });
     if (n.contextPassing && (n.contextPassing.previousRound || (Array.isArray(n.contextPassing.fields) && n.contextPassing.fields.length))) {
@@ -179,7 +183,7 @@ spec:
     tier: high
     nodeMapping:
 ${nodeMappingLines}
-  globalRuleRefs: [${rules.map(q).join(', ')}]
+  ${cfg.imports ? 'imports: [' + splitList(cfg.imports).map(q).join(', ') + ']\n  ' : ''}globalRuleRefs: [${rules.map(q).join(', ')}]
   logSource:
     events: [${logEvs.map(q).join(', ')}]
     minLevel: ${cfg.logMinLevel || 'warn'}
@@ -472,8 +476,8 @@ export function wfGraphHtml(phases, transitions, opts = {}) {
       : fwdPath(x1, y1, x2, y2, posArr.filter((p) => p !== a && p !== b), x2 < x1 - 10);
     const labelWord = kind === 'loop' ? '↻ ' + e.on + ' ×' + maxLoops
       : kind === 'judge' ? '⚖ ' + e.on
-      : kind === 'fanout' ? '≫ fanout'
-      : kind === 'join' ? '≪ ' + e.on
+      : kind === 'fanout' ? tr('并行派发')
+      : kind === 'join' ? tr('等待子任务完成')
       : e.on;
     const lx = kind === 'loop' ? (a.x - 6 + b.x - 6) / 2
       : kind === 'join' ? x2 - CH - 12 - slot * 12
@@ -494,7 +498,7 @@ export function wfGraphHtml(phases, transitions, opts = {}) {
     legendItem(legendLine('advance'), tr('正向推进')) +
     legendItem(legendLine('judge'), tr('判断分支')) +
     legendItem(legendLine('loop'), tr('回退循环')) +
-    legendItem(legendLine('fanout'), tr('扇出并行')) +
+    legendItem(legendLine('fanout'), tr('并行派发')) +
     legendItem(legendLine('join'), tr('汇聚收束')) +
     legendItem('<span class="wf-legend-side" aria-hidden="true"></span>', tr('侧轨')) +
     legendItem('<span class="chip acc tiny" aria-hidden="true">' + esc(tr('入口')) + '1</span>', tr('入口节点')) +

@@ -81,7 +81,7 @@ export async function render(el, ctx) {
   const parts = (ctx.route || '').split('/');
   const repo = decodeURIComponent(parts[1] || '');
   const path = decodeURIComponent(parts.slice(2).join('/'));
-  el.innerHTML = '<div class="screen">' + inspectionScreenHeadHtml(repo, path) + '</div>';
+  el.innerHTML = '<div class="screen workspace-page">' + inspectionScreenHeadHtml(repo, path) + '</div>';
   const body = el.querySelector('[data-insp-body]');
   const stamp = typeof location !== 'undefined' ? location.hash : '';
   let r = null;
@@ -90,7 +90,7 @@ export async function render(el, ctx) {
   } catch { r = null; }
   if (!el.isConnected || (typeof location !== 'undefined' ? location.hash : '') !== stamp) return;
   if (!r || !r.ok) {
-    body.innerHTML = emptyBox(tr('巡检核对读面缺席或文档未在册（设计文档面未装配=503）——不冒充核对结论。'));
+    body.innerHTML = emptyBox(tr('巡检核对读面缺席或文档未在册（设计文档面未装配=503）——。'));
     return;
   }
   body.innerHTML = inspectionBodyHtml(r.data);

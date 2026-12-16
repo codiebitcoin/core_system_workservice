@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import {
   questionsOfToolCall, questionResultOf, questionReplyCallId,
   pendingQuestionsFromTranscript, questionCount, pendingInputHasQuestion, answerPayloadOf, submitQuestionAnswer,
+  invalidateQuestions, loadPendingQuestions,
 } from '../src/screens/agent-questions.js';
 import { render as approvalsRender } from '../src/screens/approvals.js';
 import { setLocale } from '../src/core/i18n.js';
@@ -143,12 +144,12 @@ test('#210 ②：双 tab + 计数徽标 + 两面板独立（默认 0 询问落 W
     const el = fakeEl();
     approvalsRender(el, ctxOf());
     const html = el.innerHTML;
-    assert.match(html, /Agent 辅助/);
+    assert.match(html, /<h1>人机协同<\/h1>/);
     assert.match(html, /data-ap-tab="questions"/);
     assert.match(html, /data-ap-tab="approvals"/);
     assert.match(html, /data-ap-panel="questions"[^>]*hidden/);
     assert.match(html, /data-ap-panel="approvals"/);
-    assert.match(html, /data-aq-count[^>]*>.*?<b>0<\/b>/s, '询问计数 0 不冒充有待答');
+    assert.match(html, /智能体提问<\/button>/, '询问读取完成前不显示零值');
     assert.match(html, /data-ap-count[^>]*>.*?<b>1<\/b>/s, 'Workflow 审批计数=既有 pendingItems 口径');
   });
 });
@@ -171,5 +172,34 @@ test('#210 ②③：宿主会话投影有待答问题→默认询问 tab，题�
     assert.match(html, /补测试/);
     assert.match(html, /提交回答/);
     assert.match(html, /去会话/);
+  });
+});
+
+test('独立控制台只取含提问的会话，已回复问题排除，读取失败不能显示零条', async () => {
+  await withDom(async () => {
+    globalThis.window = {};
+    const previous = globalThis.fetch;
+    const paths = [];
+    try {
+      const result = data => ({ status: 200, json: async () => data });
+      globalThis.fetch = async path => {
+        paths.push(path);
+        return paths.length === 1
+          ? result({ items: [{ sessionId: 'example' }] })
+          : result({ events: [call('old'), answerResult('old'), call('open')] });
+      };
+      const pending = await loadPendingQuestions(null, { force: true });
+      assert.deepEqual(paths, ['/v1/chat/sessions?limit=40&questionCandidates=1', '/v1/chat/sessions/example']);
+      assert.deepEqual(pending.rows.map(r => r.callId), ['open']);
+      assert.equal(questionCount(pending.rows), 2);
+      globalThis.fetch = async () => result({ items: [] });
+      const empty = await loadPendingQuestions(null, { force: true });
+      assert.ok(empty.ok && empty.rows.length === 0);
+      globalThis.fetch = async () => { throw new Error('offline'); };
+      assert.equal((await loadPendingQuestions(null, { force: true })).ok, false);
+    } finally {
+      globalThis.fetch = previous;
+      invalidateQuestions();
+    }
   });
 });

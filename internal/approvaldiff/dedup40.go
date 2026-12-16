@@ -30,7 +30,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"reflect"
 	"strings"
 	"time"
@@ -64,11 +63,12 @@ var reFixWords = []string{"re-fix", "refix", "重开", "reopened", "重修", "�
 // inFlightStatuses 在途 run 状态词（终态 converged/failed/done//archived 之外的都算在途——
 // triggered/running/suspended 均拦重复扇出）。
 func inFlightStatus(status string) bool {
-	switch status {
-	case "converged", "failed", "done", "", "archived", "canceled":
+	// #398/#400 终态闭合集单点声明（workflow.IsTerminalRunStatus——含 cancelled/error 补齐；
+	// 本函数额外把 "" 与 archived 计作非在途——重复扇出闸的既有口径）。
+	if status == "" || status == "archived" {
 		return false
 	}
-	return true
+	return !workflow.IsTerminalRunStatus(status)
 }
 
 // issueKeys issue 批键提取（briefing JSON 行的 key 字段——状态判定的对齐锚）。
@@ -156,7 +156,7 @@ func (r *Runner) handlingStatuses(ctx context.Context, run workflow.RunRecord, k
 			st.InFlight = anchors
 		}
 		// ① 回评记录（REST；Generator/Repo 缺席或网络失败=skip——不把查不到当已处理）。
-		// r.G 缺席（单测纯投影桩/装配未注入）时只走在途扇出判据，不冒充 REST 已查。
+		// r.G 缺席（单测纯投影桩/装配未注入）时只走在途扇出判据。
 		// #129：失败链回评（终态 failed/零提交）不算 handled——它反而曾把 issue 锁死
 		// （每波 defer、零修复下发）；只有带 commit=sha 落地词形的回评才是处理证据。
 		if repo != "" && r.G != nil {
@@ -235,7 +235,7 @@ func (r *Runner) handlingStatuses(ctx context.Context, run workflow.RunRecord, k
 					}
 				}
 			}
-			// 挂起中不关（本拍转待办）；放行/纯仓内产物/触碰面不可判定（checked=false 不冒充
+			// 挂起中不关（本拍转待办）；放行/纯仓内产物/触碰面不可判定（checked=false
 			// 结论）=原 #259 行为面零翻转。
 			if !st.NeedsDeploy {
 				if err := r.IssueClose(ctx, repo, k); err != nil {
@@ -296,7 +296,7 @@ func runsReadable(runs ChildRunReader) bool {
 func annotateIssueBatch(issues []byte, states map[string]*issueHandlingState) []byte {
 	var rows []map[string]any
 	if err := json.Unmarshal(issues, &rows); err != nil || len(rows) == 0 {
-		return issues // 批词形不可解析=原样透传（不冒充状态）
+		return issues // 批词形不可解析=原样透传
 	}
 	var lines []string
 	for _, row := range rows {
@@ -489,7 +489,13 @@ func (g *Generator) ghIssueFixState(ctx context.Context, repo, num string) (time
 		if err != nil {
 			return nil
 		}
-		if tok := strings.TrimSpace(os.Getenv("GH_TOKEN")); tok != "" {
+		// #329 GH 凭据面统一经 secretRef → secrets-db（env 仅降级后备）；声明 ref 解析失败=显式缺口。
+		tok, _, tokErr := g.ghToken()
+		if tokErr != nil {
+			g.trace("gh 凭据解析失败（修复链回评扫描）: " + tokErr.Error())
+			return nil
+		}
+		if tok != "" {
 			req.Header.Set("Authorization", "Bearer "+tok)
 		}
 		return req

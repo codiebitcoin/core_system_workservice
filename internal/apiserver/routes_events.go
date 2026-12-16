@@ -29,6 +29,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/proposal"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionchat"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionliveness"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
@@ -66,13 +67,17 @@ func registerEventRoutes(d *deps, mux *http.ServeMux) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": fmt.Sprintf("载荷声明的 source=%q 不采纳：来源标注由服务侧判定（注入通道恒 %s）", req.Source, eventpub.SourceHuman)})
 			return
 		}
+		subject := subjectFrom(r, req.Subject)
+		if authenticatedSubject(r) && req.Type == workflow.SignalResume {
+			req.Actor = subject.ID()
+		}
 		ev, err := publisher.Publish(eventpub.Request{
 			Type: req.Type, Involved: req.Involved, Level: req.Level, DedupKey: req.DedupKey,
 			Scope: req.Scope, Run: req.Run, Decision: req.Decision,
 			FilesTouched: req.FilesTouched, Verdict: req.Verdict, Lessons: req.Lessons, // #217 改动账透传
 			Actor: req.Actor, Note: req.Note, DelegatedBy: req.DelegatedBy, // #276 人工介入主体/理由/代批透传
 			SessionID: req.SessionID, TranscriptPath: req.TranscriptPath, Transcript: req.Transcript, // #331 会话 transcript 引用/正文透传
-		}, subjectFrom(r, req.Subject))
+		}, subject)
 		if err != nil {
 			writePublishErr(w, err)
 			return
@@ -213,6 +218,14 @@ func registerEventRoutes(d *deps, mux *http.ServeMux) {
 			}
 			consumer = raw
 		}
+		if r.URL.Query().Get("view") == "catalog" {
+			if consumer != "" {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"error": "Agent 订阅查询请使用事件窗口"})
+				return
+			}
+			serveEventCatalogue(w, r, eventLog, sch, q)
+			return
+		}
 		rows, err := eventLog.QueryEvents(q)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
@@ -242,7 +255,7 @@ func registerEventRoutes(d *deps, mux *http.ServeMux) {
 	})
 	// 单事件详情读面（v0.66 R-ENG §3——`GET /v1/events/{eventId}`；G-08 补强：事件详情↔
 	// 最近 loop↔session 链）：归档行直投（EventQuery.EventID 精确直取，404=不在归档——
-	// 不冒充空对象）+ **顶层词形平铺**（console 详情屏读顶层 type/level/ts/involved/run/
+	// + **顶层词形平铺**（console 详情屏读顶层 type/level/ts/involved/run/
 	// agentSession/session/wake——归档行键同源直投零新源；结构化 event 键保持不动零迁移；
 	// involvedRef=involved 三段对象键解析，畸形/非对象引用=null 不编造）。关联链：
 	// ① 同 eventId 的 run（runs face 环内过滤——face 缺席=null）+ 顶层便利词 run/runPhase/
@@ -286,35 +299,49 @@ func registerEventRoutes(d *deps, mux *http.ServeMux) {
 		for k, v := range evRow {
 			out[k] = v
 		}
-		// 关联链①：同 eventId 的 run（runs face 环内过滤；face 缺席=null）+ 顶层便利词。
-		out["runs"] = faceOrNil(runs != nil, func() any {
-			matched := []map[string]any{}
-			for _, rr := range runs.State().Runs {
-				if rr.EventID == e.EventID {
-					matched = append(matched, map[string]any{
-						"run": rr.Run, "workflow": rr.Workflow, "phase": rr.Phase, "status": rr.Status,
-						"startedAt": rr.StartedAt.UTC().Format(time.RFC3339Nano),
-					})
-				}
+		// A completion signal targets an existing run. A trigger can start several.
+		projection := func(rr workflow.RunRecord, relation string) map[string]any {
+			return map[string]any{
+				"run": rr.Run, "workflow": rr.Workflow, "workflowScope": rr.WorkflowScope,
+				"phase": rr.Phase, "status": rr.Status, "relation": relation,
+				"startedAt": rr.StartedAt.UTC().Format(time.RFC3339Nano),
 			}
-			return matched
-		})
+		}
+		var runRef map[string]any
+		var matched []map[string]any
 		if runs != nil {
-			st := runs.State()
-			for i := len(st.Runs) - 1; i >= 0; i-- {
-				if st.Runs[i].EventID == e.EventID {
-					out["run"] = st.Runs[i].Run
-					out["runPhase"] = st.Runs[i].Phase
-					out["runStatus"] = st.Runs[i].Status
-					break
+			matched = []map[string]any{}
+			for _, rr := range runs.State().Runs {
+				if e.Run > 0 && e.Run == rr.Run {
+					runRef = projection(rr, "target")
+					matched = append(matched, runRef)
+				} else if rr.EventID == e.EventID {
+					ref := projection(rr, "trigger")
+					matched = append(matched, ref)
+					if e.Run <= 0 {
+						runRef = ref
+					}
 				}
 			}
+		}
+		if e.Run > 0 && runRef == nil {
+			if rr, ok := findRunForTrace(nil, o.runStore, e.Run); ok {
+				runRef = projection(rr, "target")
+				matched = append(matched, runRef)
+			}
+		}
+		out["runs"] = matched
+		if runRef != nil {
+			out["runRef"] = runRef
+			out["run"] = runRef["run"]
+			out["runPhase"] = runRef["phase"]
+			out["runStatus"] = runRef["status"]
 		}
 		// 关联链②：同 dedupKey 后续事件（本行剔除；空 dedupKey=无聚合键=null）。
 		out["followUps"] = faceOrNil(e.DedupKey != "", func() any {
 			dups, err := eventLog.QueryEvents(opslog.EventQuery{DedupKey: e.DedupKey, Limit: 20, ShowInfra: true})
 			if err != nil {
-				return nil // 读失败=null 不冒充空链（诚实投影）
+				return nil // 读失败=null （诚实投影）
 			}
 			follows := []map[string]any{}
 			for _, d := range dups {
@@ -423,6 +450,17 @@ func registerSessionDocEditRoutes(d *deps, mux *http.ServeMux) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "sessionId 不合法"})
 			return
 		}
+		if d.o != nil && d.o.chat != nil {
+			mode, err := resolveSessionChatMode(d, r, sessionID, "")
+			if err != nil {
+				writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
+				return
+			}
+			if !mode.Gate("", sessionchat.CapabilityDocEdit) {
+				writeJSON(w, http.StatusForbidden, map[string]any{"error": "当前 chat 模式未启用文档编辑"})
+				return
+			}
+		}
 		var req sessionDocEditRequest
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&req); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": fmt.Sprintf("请求体不可解析: %v", err)})
@@ -434,6 +472,10 @@ func registerSessionDocEditRoutes(d *deps, mux *http.ServeMux) {
 			return
 		}
 		repo := strings.TrimSpace(req.Repo)
+		if repo == builtinDesignRepo {
+			writeDesignDocErr(w, docrepo.ErrForbidden)
+			return
+		}
 		action := strings.TrimSpace(req.Action)
 		if action == "" {
 			action = "edit"
@@ -563,7 +605,7 @@ func registerSessionDocEditRoutes(d *deps, mux *http.ServeMux) {
 	})
 }
 
-// draftSummaryOf 草稿摘要投影（无草稿=空串；nilIfEmpty 转 null 不冒充空串事实）。
+// draftSummaryOf 草稿摘要投影。
 func draftSummaryOf(row map[string]any) string {
 	if row == nil {
 		return ""
@@ -612,9 +654,11 @@ func inboxPayload(objects ObjectSource, drafts DraftStaging, face InboxFace, eve
 		}
 	}
 	var propRows []flowbind.InboxProposalRow
+	registered := make(map[string]bool)
 	if objects != nil {
 		if props, err := objects.List(context.Background(), proposalKind, ""); err == nil {
 			for _, po := range props {
+				registered[po.Scope+"/"+po.Name] = true
 				if spec, ok := proposal.Parse(po.Content); ok {
 					propRows = append(propRows, flowbind.InboxProposalRow{Name: po.Name, Scope: po.Scope,
 						Title: spec.Title, Status: spec.Status, UpdatedAt: ""})
@@ -728,106 +772,13 @@ func inboxPayload(objects ObjectSource, drafts DraftStaging, face InboxFace, eve
 		}
 		box.Classes[flowbind.InboxClassApprovalNeeded] += len(pendRows)
 	}
-	// #245 终态不清账（2026-12-02 用户令「run 落终态时级联把 pending 置 stale；inbox 读面按
-	// run 现态对账，终态 run 的 pending 不计数」）：ApprovalNeeded 行所属 run 已落终态 = 死账——
-	// 事件账本 append-only 改不了历史行，所以在读面按 run 现态对账：不进 items/计数，只报 stale
-	// 数（如实上报失效量，不静默吞掉；人要查历史仍可去事件管控按 type=ApprovalNeeded 翻）。
-	stale := 0
-	if runs != nil && len(box.Items) > 0 {
-		term := map[int64]bool{}
-		for _, rr := range runs.State().Runs {
-			if metricsinfo.TerminalRunStatus(rr.Status) {
-				term[rr.Run] = true
-			}
-		}
-		if len(term) > 0 {
-			runOfEvent := map[string]int64{}
-			for _, e := range evs {
-				runOfEvent[e.EventID] = e.Run
-			}
-			// run 号锚：事件行自带 Run（#168 起）；历史行没有 Run 字段→按 digest
-			// 「run 1026 待批 · …」词形兜底（旧账不编造、能认就认）。
-			runOfRow := func(it flowbind.InboxRow) int64 {
-				if rn, ok := runOfEvent[it.EventID]; ok && rn > 0 {
-					return rn
-				}
-				d := strings.TrimSpace(it.Digest)
-				if !strings.HasPrefix(d, "run ") {
-					return 0
-				}
-				seg := strings.SplitN(strings.TrimPrefix(d, "run "), " ", 2)[0]
-				if n, err := strconv.ParseInt(seg, 10, 64); err == nil {
-					return n
-				}
-				return 0
-			}
-			// 2026-12-05：环容量外 run（内存环只留新代，老 run 被回收/换代）的
-			// ApprovalNeeded 行此前恒挂待办——「不在投影」≠「未决」：持久投影
-			// rt_run_records 里已落终态的同样出队（fix「已 ok 还展示/批不了」死卡）。
-			if runStore != nil {
-				need := map[int64]bool{}
-				for _, it := range box.Items {
-					if it.Class == flowbind.InboxClassApprovalNeeded {
-						if rn := runOfRow(it); rn > 0 && !term[rn] {
-							need[rn] = true
-						}
-					}
-				}
-				// #313 环外终态判读改单遍扫：原实现每个待判 run 号各全表页扫（O(need×页数)
-				// ——store 数万行时单次 /v1/inbox 实测 1.7-2.4s 的主因）。改为一次顺序页扫
-				// （可用下推时连 history_json 都不读），集合成员判定 O(1)——语义不变（同
-				// 一张 rt_run_records 的终态投影），成本降一个数量级以上。
-				if len(need) > 0 {
-					runsQueryStore, hasPushdown := runStore.(RunQueryStore)
-					since := int64(0)
-					for page := 0; page < 64; page++ {
-						var rows []runtimestore.RunRow
-						var err error
-						if hasPushdown {
-							rows, err = runsQueryStore.ListRunsQuery(runtimestore.RunQuery{Since: since, Limit: runStoreMergePage, Slim: true})
-						} else {
-							rows, err = runStore.ListRuns(runStoreMergePage, since)
-						}
-						if err != nil || len(rows) == 0 {
-							break
-						}
-						for _, rr := range rows {
-							if need[rr.Run] && metricsinfo.TerminalRunStatus(rr.Status) {
-								term[rr.Run] = true
-							}
-						}
-						if len(rows) < runStoreMergePage {
-							break
-						}
-						since = rows[len(rows)-1].Cursor
-					}
-				}
-			}
-			keep := box.Items[:0]
-			for _, it := range box.Items {
-				if it.Class == flowbind.InboxClassApprovalNeeded {
-					if rn := runOfRow(it); rn > 0 && term[rn] {
-						stale++
-						continue
-					}
-				}
-				keep = append(keep, it)
-			}
-			box.Items = keep
-			if stale > 0 && box.Classes != nil {
-				if n := box.Classes[flowbind.InboxClassApprovalNeeded]; n >= stale {
-					box.Classes[flowbind.InboxClassApprovalNeeded] = n - stale
-				} else {
-					box.Classes[flowbind.InboxClassApprovalNeeded] = 0
-				}
-			}
-		}
-	}
+	// The inbox contains actionable requests. The event log retains terminal and removed runs.
+	stale := dropInactiveRunApprovals(box, evs, runs, runStore)
 	box.Count = len(box.Items) // 报告类剥离后重算（reports 不计入）
 	// 2026-12-01 用户令「我批啥了？待批申请我在批啥？」：审批行摘要必须自证内容——
 	// ApprovalNeeded 行带 run 号（从 dedupKey approval-needed:<run> 取）+ 计划摘要（WorkflowPlan 实体
 	// summary 首句）+ 风险（判决 DocumentDiff risk）+ 深链（#/approvals/<run>）。缺证据=诚实缺席词形，
-	// 不编造（不冒充「批一个 workflow 名」这种无内容卡）。
+	// 不编造。
 	if runs != nil {
 		evByID := map[string]opslog.EventLog{}
 		for _, e := range evs {
@@ -846,10 +797,8 @@ func inboxPayload(objects ObjectSource, drafts DraftStaging, face InboxFace, eve
 			if !ok {
 				continue
 			}
-			var runNo int64
-			if k := strings.TrimSpace(e.DedupKey); strings.HasPrefix(k, "approval-needed:") {
-				runNo, _ = strconv.ParseInt(strings.TrimPrefix(k, "approval-needed:"), 10, 64)
-			}
+			// #400 键解析单点（workflow.RunOfApprovalNeededDedup——构造/解析同源）。
+			runNo, _ := workflow.RunOfApprovalNeededDedup(e.DedupKey)
 			if runNo == 0 {
 				row.Digest += "（审批锚缺席——dedupKey 无 run 号，诚实缺口）"
 				box.Items[i] = row
@@ -873,18 +822,12 @@ func inboxPayload(objects ObjectSource, drafts DraftStaging, face InboxFace, eve
 	// #155 链接先验证在册（#142/#146 同族纪律）：ApprovalNeeded 类 Proposal 行
 	// 指向的对象未落库（intake prop-<hash> 孤儿——草稿未提交或被隔离闸拦截）
 	// 时不再造对象深链——行集显式翻「提案对象不在册」词形 + 链接降级事件
-	// 详情，不冒充可跳对象（实测 prop-e52-b 死链课题的投影面根因）。
+	// 详情，（实测 prop-e52-b 死链课题的投影面根因）。
 	if objects != nil {
-		registered := map[string]bool{}
-		if props, err := objects.List(context.Background(), proposalKind, ""); err == nil {
-			for _, po := range props {
-				registered[po.Name] = true
-			}
-		}
 		for i := range box.Items {
 			r := box.Items[i]
-			if r.Class == flowbind.InboxClassApprovalNeeded && r.Kind == "Proposal" && !registered[r.Name] {
-				r.Digest = "提案对象不在册（intake 草稿未提交/被隔离闸拦截——孤儿条目，不冒充可跳对象）：" + r.Digest
+			if r.Class == flowbind.InboxClassApprovalNeeded && r.Kind == "Proposal" && !registered[r.Scope+"/"+r.Name] {
+				r.Digest = "提案对象不在册：" + r.Digest
 				if r.EventID != "" {
 					r.Link = "#/event/" + r.EventID
 				} else {
@@ -934,6 +877,119 @@ func inboxPayload(objects ObjectSource, drafts DraftStaging, face InboxFace, eve
 		"watchdog": map[string]any{"approvals": len(st.Records), "pending": flowbind.InboxPendingCount(box.Items),
 			"approveIdle": face.ApproveIdle()},
 	}
+}
+
+func dropInactiveRunApprovals(box *flowbind.Inbox, events []opslog.EventLog, runs RunFace, store RunRecordStore) int {
+	if len(box.Items) == 0 || (runs == nil && store == nil) {
+		return 0
+	}
+	inactive := make(map[int64]bool)
+	phaseByRun := make(map[int64]string)
+	if runs != nil {
+		for _, run := range runs.State().Runs {
+			phaseByRun[run.Run] = run.Phase
+			if metricsinfo.TerminalRunStatus(run.Status) {
+				inactive[run.Run] = true
+			}
+		}
+	}
+	runByEvent := make(map[string]int64, len(events))
+	gateEvent := make(map[string]bool)
+	for _, event := range events {
+		run := event.Run
+		if event.Type == "ApprovalNeeded" {
+			if gateRun, ok := workflow.RunOfApprovalNeededDedup(event.DedupKey); ok {
+				if run <= 0 {
+					run = gateRun
+				}
+				gateEvent[event.EventID] = run == gateRun
+			}
+		}
+		runByEvent[event.EventID] = run
+	}
+	runOf := func(row flowbind.InboxRow) int64 {
+		if run := runByEvent[row.EventID]; run > 0 {
+			return run
+		}
+		if text, ok := strings.CutPrefix(strings.TrimSpace(row.Digest), "run "); ok {
+			id, _, _ := strings.Cut(text, " ")
+			run, _ := strconv.ParseInt(id, 10, 64)
+			return run
+		}
+		return 0
+	}
+	need := make(map[int64]bool)
+	for _, row := range box.Items {
+		if row.Class == flowbind.InboxClassApprovalNeeded {
+			if run := runOf(row); run > 0 && !inactive[run] {
+				need[run] = true
+			}
+		}
+	}
+	if retired, ok := store.(interface {
+		RemovedRuns([]int64) ([]int64, error)
+	}); ok && len(need) > 0 {
+		ids := make([]int64, 0, len(need))
+		for id := range need {
+			ids = append(ids, id)
+		}
+		if removed, err := retired.RemovedRuns(ids); err == nil {
+			for _, id := range removed {
+				inactive[id] = true
+				delete(need, id)
+			}
+		}
+	}
+	if len(need) > 0 && store != nil {
+		// Read terminal rows outside the in-memory run window in one pass.
+		queryable, hasPushdown := store.(RunQueryStore)
+		var since int64
+		for page := 0; page < 64; page++ {
+			var rows []runtimestore.RunRow
+			var err error
+			if hasPushdown {
+				rows, err = queryable.ListRunsQuery(runtimestore.RunQuery{Since: since, Limit: runStoreMergePage, Slim: true})
+			} else {
+				rows, err = store.ListRuns(runStoreMergePage, since)
+			}
+			if err != nil || len(rows) == 0 {
+				break
+			}
+			for _, row := range rows {
+				if need[row.Run] {
+					if metricsinfo.TerminalRunStatus(row.Status) {
+						inactive[row.Run] = true
+					}
+					if _, exists := phaseByRun[row.Run]; !exists {
+						phaseByRun[row.Run] = row.Phase
+					}
+				}
+			}
+			if len(rows) < runStoreMergePage {
+				break
+			}
+			since = rows[len(rows)-1].Cursor
+		}
+	}
+	stale := 0
+	kept := box.Items[:0]
+	for _, row := range box.Items {
+		if row.Class == flowbind.InboxClassApprovalNeeded {
+			run := runOf(row)
+			phase := phaseByRun[run]
+			pastGate := gateEvent[row.EventID] && phase != "" && phase != string(workflow.AwaitingApproval)
+			if inactive[run] || pastGate {
+				stale++
+				continue
+			}
+		}
+		kept = append(kept, row)
+	}
+	box.Items = kept
+	if stale > 0 && box.Classes != nil {
+		box.Classes[flowbind.InboxClassApprovalNeeded] = max(0, box.Classes[flowbind.InboxClassApprovalNeeded]-stale)
+	}
+	return stale
 }
 
 // inboxPayloadLocalized #36 收件箱 locale 钩子：原载荷构造器零改动（快照面继续走 zh 原形），
@@ -1033,7 +1089,7 @@ func eventRowOf(sch *scheme.Scheme, e opslog.EventLog) map[string]any {
 		// 不再退化到同 Workflow 锚误杀同锚其它挂起 run。
 		"run": e.Run,
 		// issue #324 载荷注记（openai CLI 登录 URL 透出等）：归档行原样回投——console
-		// 事件流/审批卡据此渲染可点 URL；空=未携带不冒充。
+		// 事件流/审批卡据此渲染可点 URL；空=未携带。
 		"note": e.Note,
 	}
 }

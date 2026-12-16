@@ -8,7 +8,7 @@
 //	                                               /home/friddle/core-ops/page-audit）
 //
 // auth 口径：纯 GET 读面——与既有 middleware 同口径（读开写锁/全站登录闸自动覆盖，零端点白名单）。
-// 渲染注册表缺席装配（objects=nil 或显式注入 nil）时 /v1/render/* 诚实 503，不冒充空矩阵。
+// 渲染注册表缺席装配（objects=nil 或显式注入 nil）时 /v1/render/* 诚实 503。
 package apiserver
 
 import (
@@ -146,6 +146,10 @@ func registerRenderRoutes(d *deps, mux *http.ServeMux) {
 		abs, err := render.ResolveAssetPath(roots, raw)
 		if err != nil {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+			return
+		}
+		if d.o.documentMedia != nil && d.o.documentMedia.Contains(abs) {
+			http.NotFound(w, r)
 			return
 		}
 		if st, serr := os.Stat(abs); serr != nil || st.IsDir() {

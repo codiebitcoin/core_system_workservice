@@ -216,7 +216,7 @@ CREATE TABLE IF NOT EXISTS session_heartbeat (
 );
 CREATE INDEX IF NOT EXISTS session_heartbeat_updated ON session_heartbeat(updated_at);
 `
-	if _, err := s.db.Exec(ddl); err != nil {
+	if _, err := s.db.Exec(ddl + loginSessionDDL); err != nil {
 		return fmt.Errorf("opslog: 建表: %w", err)
 	}
 	// 既有 DB 升级：apply_log 补 subject 列（DB 非权威可重建，但原库无损升列更省一次重建）。
@@ -249,7 +249,7 @@ CREATE INDEX IF NOT EXISTS session_heartbeat_updated ON session_heartbeat(update
 		return fmt.Errorf("opslog: event_log 升列 run: %w", err)
 	}
 	// 既有 DB 升级：event_log 补 note 列（issue #324——openai CLI 登录 URL 透出等载荷注记
-	// 随事件归档（Event.Note 透传）；幂等升列同款口径；旧行缺省空=未携带不冒充）。
+	// 随事件归档（Event.Note 透传）；幂等升列同款口径；旧行缺省空=未携带）。
 	if _, err := s.db.Exec(`ALTER TABLE event_log ADD COLUMN note TEXT NOT NULL DEFAULT ''`); err != nil &&
 		!strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
 		return fmt.Errorf("opslog: event_log 升列 note: %w", err)
@@ -417,7 +417,7 @@ type EventGroup struct {
 }
 
 // MaxGroupScanRows 分组查询的归档扫描行数上限（防拖库同口径；超出=结果带 capped 标记，
-// 调用方按「扫描有界」如实投影——聚合计数不冒充全量）。
+// 调用方按「扫描有界」如实投影——聚合计数）。
 const MaxGroupScanRows = 20000
 
 // GroupEvents event_log 分组计数（v0.37 console 读面第二段；不属于冻结 Store 接口，扩展走
@@ -491,6 +491,7 @@ func (s *SQLiteStore) GroupEvents(q EventQuery) (groups []EventGroup, scanned in
 type EventQuery struct {
 	Type     string    // 精确匹配（空=不过滤）
 	EventID  string    // 精确匹配（空=不过滤；v0.66 单事件详情读面——/v1/events/{eventId} 归档直取）
+	Run      int64     // Target run, or zero for all runs.
 	DedupKey string    // 精确匹配（空=不过滤；v0.66 关联链读面——单事件详情的同 dedupKey 后续事件）
 	Level    string    // 精确匹配（空=不过滤）
 	Involved string    // 精确匹配（空=不过滤）
@@ -523,8 +524,17 @@ const (
 // 视窗剔除（event.md 规则 18——tier=infra 缺省 default-hidden 不混入默认事件流）。不属于
 // 冻结 Store 接口，扩展走新方法（ops-log.md §2：具体实现方法不占冻结签名）。
 func (s *SQLiteStore) QueryEvents(q EventQuery) ([]EventLog, error) {
-	const q0 = `SELECT ts, event_id, type, source, involved, dedup_key, severity, routed_to, scope, run, note FROM event_log`
-	rows, err := s.db.Query(q0)
+	query := `SELECT ts, event_id, type, source, involved, dedup_key, severity, routed_to, scope, run, note FROM event_log WHERE 1=1`
+	var args []any
+	if q.EventID != "" {
+		query += " AND event_id=?"
+		args = append(args, q.EventID)
+	}
+	if q.Run > 0 {
+		query += " AND run=?"
+		args = append(args, q.Run)
+	}
+	rows, err := s.db.Query(query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("opslog: 查询 event_log: %w", err)
 	}
@@ -553,9 +563,6 @@ func (s *SQLiteStore) QueryEvents(q EventQuery) ([]EventLog, error) {
 		}
 		if q.Type != "" && l.Type != q.Type {
 			continue
-		}
-		if q.EventID != "" && l.EventID != q.EventID {
-			continue // v0.66 单事件直取（详情读面——eventId 与发布回执同源）
 		}
 		if q.DedupKey != "" && l.DedupKey != q.DedupKey {
 			continue // v0.66 关联链（同 dedupKey 后续事件）

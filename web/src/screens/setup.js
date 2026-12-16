@@ -8,7 +8,7 @@
  * GET /v1/setup/install。五步一张状态机（step 1..5），每步都可用浏览器后退/刷新复原：
  * 进度真值在服务端（setup.json），页面只渲染，不在本地编造「已完成」。
  * 诚实红线：key 只报尾四位；联网搜索不可用=来源标 llm 并注明；安装步骤 MCP 调用
- * 标 mock=true（模拟调用，不冒充真跑 docker）。 */
+ * 标 mock=true。 */
 
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
@@ -17,7 +17,7 @@ const API = ''; // 同源
 
 /* ---------- 纯函数（node 单测机械直测：无 DOM 依赖） ---------- */
 
-/** 后端 state → 视图模型（缺席一律显式空值，不冒充已配置）。 */
+/** 后端 state → 视图模型。 */
 export function setupModelOf(st) {
   const s = (st && typeof st === 'object') ? st : {};
   return {
@@ -42,7 +42,7 @@ export function setupModelOf(st) {
   };
 }
 
-/** 回滚投影 → 视图模型（计数/错误/待确认；缺席=null 不冒充已回滚）。 */
+/** 回滚投影 → 视图模型。 */
 export function rollbackModelOf(rb) {
   if (!rb || typeof rb !== 'object') return null;
   return {
@@ -417,8 +417,8 @@ async function post(path, body) {
   return { ok: r.ok, status: r.status, data: data || {} };
 }
 
-async function getJSON(path) {
-  const r = await fetch(API + path);
+async function getJSON(path, signal) {
+  const r = await fetch(API + path, { signal });
   let data = null;
   try { data = await r.json(); } catch { data = null; }
   return { ok: r.ok, status: r.status, data: data || {} };
@@ -633,6 +633,7 @@ function readProvider(el) {
 }
 
 function paint(el, ctx) {
+  if (ctx.signal?.aborted || el.isConnected === false) return;
   /* 输入中不重绘：console 每帧重渲染（store 变化触发），重绘会清空未提交的表单值
    * （用户实测：填完地址再填模型，地址被清空）。输入值同步进 WIZ.provider 后，
    * 即使重绘也读得到；焦点在输入框内则直接跳过本次绘制。 */
@@ -640,7 +641,7 @@ function paint(el, ctx) {
   if (ae && el.contains(ae) && /^(INPUT|TEXTAREA)$/.test(ae.tagName)) return;
   const m = ctx.model || setupModelOf(null);
   if (m.initialized && WIZ.step < 5) WIZ.step = 5;
-  el.innerHTML = '<div class="setup">' +
+  el.innerHTML = '<div class="setup workspace-page">' +
     '<header class="setup-head"><h1>' + esc(tr('初始化这套系统')) + '</h1>' +
     '<p class="setup-sub">' + esc(tr('五步：配 key → 读安装指南 → 说目标与规模 → 挑组件 → 提交安装。全程在页面上，不用命令行。')) + '</p>' +
     execModeHtml(m) +
@@ -653,15 +654,20 @@ function paint(el, ctx) {
 /* ---------- 渲染入口 ---------- */
 
 export function render(el, ctx) {
-  if (WIZ.poll) { clearInterval(WIZ.poll); WIZ.poll = 0; }
   const load = async () => {
-    const r = await getJSON('/v1/setup/state');
+    const r = await getJSON('/v1/setup/state', ctx.signal);
+    if (ctx.signal?.aborted || el.isConnected === false) return;
     ctx.model = setupModelOf(r.data);
     if (ctx.model.rollbackPolicy) WIZ.rollbackPolicy = ctx.model.rollbackPolicy;
     if (ctx.model.initialized) { WIZ.step = 5; startPoll(el, ctx); }
     paint(el, ctx);
   };
-  void load();
+  void load().catch(() => {
+    if (!ctx.signal?.aborted) {
+      WIZ.err = tr('读取安装状态失败，请重试。');
+      paint(el, ctx);
+    }
+  });
 
   /* 输入即记账（provider 草稿）——重绘/切步不丢，且 password 不回显到 HTML。 */
   el.oninput = (ev) => {
@@ -673,6 +679,7 @@ export function render(el, ctx) {
   };
 
   el.onclick = async (ev) => {
+    if (ctx.signal?.aborted) return;
     const btn = ev.target.closest('[data-act]');
     if (!btn) return;
     const act = btn.getAttribute('data-act');
@@ -819,14 +826,28 @@ export function render(el, ctx) {
 }
 
 function startPoll(el, ctx) {
-  if (WIZ.poll) return;
-  const tick = async () => {
-    const r = await getJSON('/v1/setup/install');
-    const st = setupModelOf(Object.assign({}, r.data, { initialized: true }));
-    ctx.model = st;
-    paint(el, ctx);
-    if (st.phase === 'Done' || st.phase === 'Failed') { clearInterval(WIZ.poll); WIZ.poll = 0; }
+  if (WIZ.poll || ctx.signal?.aborted || el.isConnected === false) return;
+  let timer;
+  const stop = () => {
+    clearTimeout(timer);
+    if (WIZ.poll === stop) WIZ.poll = 0;
+    ctx.signal?.removeEventListener('abort', stop);
   };
-  WIZ.poll = setInterval(tick, 1200);
+  const tick = async () => {
+    try {
+      const r = await getJSON('/v1/setup/install', ctx.signal);
+      if (ctx.signal?.aborted || el.isConnected === false) { stop(); return; }
+      if (r.ok) {
+        const st = setupModelOf({ ...r.data, initialized: true });
+        ctx.model = st;
+        paint(el, ctx);
+        if (st.phase === 'Done' || st.phase === 'Failed') { stop(); return; }
+      }
+    } catch { /* temporary failure retries while the installation page remains open */ }
+    if (ctx.signal?.aborted || el.isConnected === false) { stop(); return; }
+    timer = setTimeout(tick, 1200);
+  };
+  WIZ.poll = stop;
+  ctx.signal?.addEventListener('abort', stop, { once: true });
   void tick();
 }

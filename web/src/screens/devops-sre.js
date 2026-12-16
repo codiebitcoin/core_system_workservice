@@ -26,11 +26,12 @@ import {
   DEV_SCOPE, SRE_ROUTE, PAGE_DECL, SRE_METRICS,
   metricsListUrl, metricsQueryUrl, normalizeQueryResult,
 } from './devops-sre-status.js';
-import { buildHealthModel, durationText } from './devops-sre-health.js';
+import { buildHealthModel, durationText, workflowRunRoute } from './devops-sre-health.js';
+import { bindDevopsRecovery, recoveryGroupsHtml, workflowPauseHtml } from './devops-recovery.js';
 
 /** 读地址（本页自持，全在模块内）：运行面与告警面。 */
 export const RUNS_SUMMARY_URL = 'v1/workflows/runs/summary';
-export const RUNS_WINDOW_URL = 'v1/workflows/runs?source=store&limit=200';
+export const RUNS_WINDOW_URL = 'v1/workflows/runs?source=store&limit=200&before=9223372036854775807&recovery=1';
 export const ERROR_EVENTS_URL = 'v1/events?level=error&limit=20';
 
 const LEVEL_CLS = Object.freeze({ ok: 'ok', warn: 'warn', bad: 'esc', unknown: 'mute' });
@@ -50,15 +51,14 @@ export function verdictBarHtml(model) {
   bits.push('<span class="sv-verdict ' + LEVEL_CLS[v.level] + '">' +
     '<b>' + esc(tr(v.text)) + '</b></span>');
   for (const c of v.items.slice(0, 3)) {
-    bits.push('<span class="small faint">' + esc(c.label) + '</span>');
+    bits.push('<span class="small faint">' + esc(tr(c.label)) + '</span>');
   }
   const meta = [];
-  if (model.meta.commit) meta.push('cored ' + model.meta.commit);
-  if (model.meta.verifyGateOn === true) meta.push(tr('verify gate 开'));
-  if (model.meta.verifyGateOn === false) meta.push(chip(tr('verify gate 关'), 'warn'));
+  if (model.meta.commit) meta.push('<span>cored ' + esc(model.meta.commit) + '</span>');
+  if (model.meta.verifyGateOn === true) meta.push(chip(tr('自动验证已启用'), 'ok'));
   return '<div class="sre-verdict" data-sre-verdict="' + esc(v.level) + '">' +
     '<div class="sv-left">' + bits.join('') + '</div>' +
-    '<div class="sv-right small faint">' + esc(meta.join(' · ')) + '</div></div>';
+    '<div class="sv-right small faint">' + meta.join('') + '</div></div>';
 }
 
 /** ② 这台机器：本机读数（模块自持块，本页只给容器与标题）。 */
@@ -74,17 +74,24 @@ export function fleetZoneHtml(model) {
   }
   const stat = (label, value, cls) => '<div class="sre-stat"><div class="ss-num ' + (cls || '') + '">' +
     esc(String(value)) + '</div><div class="small faint">' + esc(tr(label)) + '</div></div>';
-  const rows = f.recentFailed.map((x) =>
-    '<div class="mini-row"><div class="mr-main"><div><b>' + esc(x.workflow) + '</b> ' +
-    chip('×' + x.count, 'warn') + '</div></div></div>').join('');
+  const rows = (workflows, status) => workflows.map((x) =>
+    '<details class="mini-row"><summary><b>' + esc(x.workflow) + '</b> ' +
+    chip('×' + x.count, 'warn') + '</summary>' + workflowPauseHtml(x.declaration) +
+    recoveryGroupsHtml(x.workflow, x.groups, status) +
+    '<a class="lk" href="#/' + esc(workflowRunRoute(x.workflow)) + '">' + esc(tr('查看工作流')) +
+    '</a></details>').join('');
   const failedBlock = f.recentFailed.length
-    ? '<div class="small faint" style="margin-top:10px">' + esc(tr('近期失败（窗口内 ' + f.window + ' 条运行记录）')) + '</div>' + rows
+    ? '<details><summary>' + esc(tr('近期失败（窗口内 ' + f.window + ' 条运行记录）')) + '</summary>' +
+      rows(f.recentFailed, 'failed') + '</details>'
     : '<div class="small faint" style="margin-top:10px">' + esc(tr('窗口内没有失败运行记录（空 ≠ 从来没有失败）')) + '</div>';
+  const suspendedBlock = f.recentSuspended?.length
+    ? '<details><summary>' + esc(tr('窗口内挂起运行')) + '</summary>' +
+      rows(f.recentSuspended, 'suspended') + '</details>' : '';
   return zoneCard('运行面', '',
     '<div class="sre-stat-row">' +
       stat('在跑', f.running, 'ok') + stat('挂起（等审批/超时）', f.suspended, f.suspended > 400 ? 'warn' : '') +
       stat('失败', f.failed, f.failed > 0 ? 'warn' : '') + stat('在册 total', f.total, '') +
-    '</div>' + failedBlock);
+    '</div>' + failedBlock + suspendedBlock);
 }
 
 /** ④ 需处置：error 级事件（本地时刻；原始 ISO 进 title）。 */
@@ -97,11 +104,16 @@ export function alertsZoneHtml(model) {
     return zoneCard('需要处置', 'error 级事件',
       '<div class="small faint">' + esc(tr('最近没有 error/fatal 级事件；warn 级与审批流水不在此列（去「事件管控」看全量）。')) + '</div>');
   }
-  const rows = a.rows.map((r) => '<div class="mini-row"><div class="mr-main"><div>' +
-    '<span class="mono small faint" title="' + esc(r.ts) + '">' + esc(eventTime(r.ts)) + '</span> ' +
-    chip(r.level, r.level === 'fatal' ? 'esc' : 'warn') + ' <b>' + esc(r.type) + '</b> ' +
-    (r.involved ? '<span class="small faint">' + esc(r.involved) + '</span>' : '') +
-    '</div></div></div>').join('');
+  const rows = a.rows.map((r) => {
+    const workflow = r.workflow || /^Workflow\/.+\/([^/]+)$/.exec(r.involved)?.[1];
+    const href = workflowRunRoute(workflow, r.run) || (r.eventId ? 'event/' + encodeURIComponent(r.eventId) : '');
+    return '<div class="mini-row"><div class="mr-main"><div>' +
+      '<span class="mono small faint" title="' + esc(r.ts) + '">' + esc(eventTime(r.ts)) + '</span> ' +
+      chip(r.level, r.level === 'fatal' ? 'esc' : 'warn') + ' <b>' + esc(r.type) + '</b> ' +
+      (r.involved ? '<span class="small faint">' + esc(r.involved) + '</span> ' : '') +
+      (href ? '<a class="lk" href="#/' + esc(href) + '">' + esc(tr('查看详情')) + '</a>' : '') +
+      '</div></div></div>';
+  }).join('');
   return zoneCard('需要处置', 'error 级事件 · 最近 ' + a.rows.length + ' 条', rows);
 }
 
@@ -137,9 +149,9 @@ export function renderSreHtml(model) {
     '</div>';
 }
 
-/** 首屏骨架（读数未回不冒充内容；标题在此唯一渲染）。 */
+/** 首屏骨架。 */
 export function sreShellHtml() {
-  return '<div class="view-inner">' +
+  return '<div class="view-inner workspace-page">' +
     screenHead(
       tr(PAGE_DECL.title),
       tr('这台机器和它跑的服务，现在有没有事'),
@@ -177,7 +189,7 @@ export function render(el, ctx) {
     metricsListUrl(),
     ...SRE_METRICS.map((s) => metricsQueryUrl(s)),
     RUNS_SUMMARY_URL, RUNS_WINDOW_URL, ERROR_EVENTS_URL,
-    'v1/host-metrics', 'v1/version',
+    'v1/host-metrics', 'v1/version', 'v1/workflows',
   ];
   Promise.all(paths.map(req))
     .then((results) => {
@@ -194,8 +206,10 @@ export function render(el, ctx) {
         events: results[n + 3],
         host: results[n + 4],
         version: results[n + 5],
+        workflows: results[n + 6],
       });
       body.innerHTML = renderSreHtml(model);
+      bindDevopsRecovery(body, ctx);
       hydrateHostMetric(el, ctx);
     })
     .catch(() => {

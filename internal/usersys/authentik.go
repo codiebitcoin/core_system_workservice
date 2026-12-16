@@ -45,7 +45,7 @@ var (
 )
 
 // DefaultAuthScopes authentik 最小 scope 集（issue #254 §二；groups 供 group→role 映射，
-// authentik 需在 Provider 侧把 groups 放进 userinfo——缺席=roles 空，不冒充已映射）。
+// authentik 需在 Provider 侧把 groups 放进 userinfo——缺席=roles 空）。
 var DefaultAuthScopes = []string{"openid", "profile", "email", "groups"}
 
 // AuthentikConfig 认证源声明（User.spec.auth.idp 或 ConnectorOps spec.config 同形）。
@@ -136,11 +136,12 @@ type authFlow struct {
 
 // ExternalIdentity 外部 IdP 证明的主体（groups→roles 已按声明映射）。
 type ExternalIdentity struct {
-	Subject  string   `json:"subject"`
-	Username string   `json:"username"`
-	Email    string   `json:"email"`
-	Groups   []string `json:"groups"`
-	Roles    []string `json:"roles"`
+	groupSource string
+	Subject     string   `json:"subject"`
+	Username    string   `json:"username"`
+	Email       string   `json:"email"`
+	Groups      []string `json:"groups"`
+	Roles       []string `json:"roles"`
 }
 
 // NewAuthentik 构建认证源（无凭证安全：client secret 只在发起/兑换时解析）。
@@ -391,7 +392,7 @@ func (a *Authentik) userinfo(ctx context.Context, hc *http.Client, base, accessT
 	if err := json.Unmarshal(body, &info); err != nil {
 		return nil, fmt.Errorf("%w: userinfo 响应不可解析", ErrAuthExchange)
 	}
-	// nonce 回声校验（userinfo 若带 nonce 字段——authentik 默认不带，缺席不冒充通过）。
+	// nonce 回声校验。
 	if nonce != "" {
 		if got, _ := info["nonce"].(string); got != "" && got != nonce {
 			return nil, ErrAuthState
@@ -405,6 +406,9 @@ func (a *Authentik) userinfo(ctx context.Context, hc *http.Client, base, accessT
 	}
 	if ident.Subject == "" && ident.Username == "" {
 		return nil, fmt.Errorf("%w: userinfo 缺 sub/preferred_username（无法确定主体）", ErrAuthExchange)
+	}
+	if uid := authentikDirectoryUID(firstClaim(info, "uid", "sub")); uid != "" && ident.Username == strClaim(info, "preferred_username") {
+		ident.groupSource = cfg.DirectorySource() + "/" + uid
 	}
 	ident.Roles = RolesForGroups(cfg.GroupRoles, ident.Groups)
 	return ident, nil
@@ -535,18 +539,24 @@ func (l *Ledger) LoginExternal(st Store, ident ExternalIdentity, now time.Time) 
 	if d := strings.TrimSpace(ident.Email); display == "" {
 		display = d
 	}
+	source := ident.groupSource
+	if source == "" {
+		source = "authentik"
+	}
 	groups := append([]string{}, ident.Groups...)
 	roles := append([]string{}, ident.Roles...)
 	l.mu.Lock()
-	l.reapLocked(now)
 	tok := newSessionToken()
 	sess := &LoginSession{
 		Token: tok, User: user, Display: display, Email: ident.Email,
-		Groups: groups, Roles: roles, AuthSource: "authentik",
+		Groups: groups, Roles: roles, AuthSource: source,
 		LoginAt: now, ExpiresAt: now.Add(l.idleTTL),
 	}
-	l.sessions[tok] = sess
+	err := l.recordSession(sess)
 	l.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
 	publishNoBlock(st, "UserLogin", user, fmt.Sprintf("user-login:%s", user), "info")
 	if st != nil {
 		_ = st.TouchLastSeen(user, now) // 非权威：SSO 主体可能不在文档面，失败只丢投影
@@ -556,6 +566,10 @@ func (l *Ledger) LoginExternal(st Store, ident ExternalIdentity, now time.Time) 
 
 // SessionOf 按票取会话（只读诊断；不续期——续期走 Touch）。
 func (l *Ledger) SessionOf(token string) (*LoginSession, bool) {
+	if l.persistence != nil {
+		session, err := l.persistence.ReadLoginSession(token, time.Now(), 0)
+		return session, err == nil && session != nil
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	s, ok := l.sessions[token]

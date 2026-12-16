@@ -81,15 +81,21 @@ func triggerFromRow(r runtimestore.TriggerRow) TriggerRecord {
 // 随演化词形同行覆写——G-08/G-09 写穿透面）。spec 侧车列携 approvalMode+suspendWhy
 // （2026-11-27 service session 裁决——挂起因由随恢复词形保留）。
 func runToRow(run RunRecord) runtimestore.RunRow {
+	archivedNodes := run.TraceNodes
+	if len(archivedNodes) == 0 {
+		archivedNodes = traceNodes(run.Nodes)
+	}
 	return runtimestore.RunRow{
 		Run: run.Run, Workflow: run.Workflow, SpecSource: run.SpecSource,
 		PhasesJSON: mustJSON(run.Phases), TransitionsJSON: mustJSON(run.Transitions),
 		Phase: run.Phase, Status: run.Status, BrakesJSON: mustJSON(run.Brakes),
 		SpecJSON: mustJSON(map[string]string{
-			"approvalMode": run.ApprovalMode, "suspendWhy": run.SuspendWhy,
+			"workflowScope": run.WorkflowScope,
+			"approvalMode":  run.ApprovalMode, "suspendWhy": run.SuspendWhy,
 			"autoCriteria": run.ApprovalPolicy.AutoCriteria, "maxRiskLevel": run.ApprovalPolicy.MaxRiskLevel,
 			"diffAgent": run.ApprovalPolicy.DiffAgent, "diffProvider": run.ApprovalPolicy.DiffProvider,
 			"parentRun": fmt.Sprint(run.ParentRun), "subRuns": mustJSON(run.SubRuns),
+			"replayOf":   fmt.Sprint(run.ReplayOf),
 			"fanoutPlan": run.FanoutPlan, "agent": run.Agent,
 			// #227 批次指纹（issue 集合 hash——双父对账/同批观测）。
 			"batchFingerprint": run.BatchFingerprint,
@@ -102,6 +108,8 @@ func runToRow(run RunRecord) runtimestore.RunRow {
 			// issue #276：全留痕四面（人工介入点/显式节点产物/原始会话落稿/关联图）随 run upsert 写穿透。
 			"interventions": mustJSON(run.Interventions),
 			"nodeArtifacts": mustJSON(run.NodeArtifacts),
+			"planArtifacts": mustJSON(run.PlanArtifacts),
+			"traceNodes":    mustJSON(archivedNodes),
 			"rawSessions":   mustJSON(run.RawSessions),
 			"relations":     mustJSON(run.Relations),
 			// #278 修改下一步入参覆盖（phase→JSON 原文）随 run upsert，恢复取最新词形。
@@ -110,13 +118,15 @@ func runToRow(run RunRecord) runtimestore.RunRow {
 			"titleSource": run.TitleSource,
 			// #353 节点终态判词（结构化入稿——随 run upsert 覆写，恢复取最新词形）。
 			"nodeVerdicts": mustJSON(run.NodeVerdicts),
+			// #417 引导态（guided-wait/auth-terminal 投递——随 run upsert 覆写）。
+			"guidedState": mustJSON(run.Guided),
 			// #354 workflow metric 体系四族侧车（run 维度一行，随 run upsert 覆写；
 			// 纯投影自 LLMSnapshots + History——恢复侧按需重算兼容旧代侧车缺席）。
-			"metrics": mustJSON(BuildRunMetrics(run, time.Now())),
-			"verification":  mustJSON(run.Verification), "onFailed": mustJSON(run.OnFailed),
+			"metrics":      mustJSON(BuildRunMetrics(run, time.Now())),
+			"verification": mustJSON(run.Verification), "onFailed": mustJSON(run.OnFailed),
 			"onEscalate": mustJSON(run.OnEscalate), "rollback": mustJSON(run.Rollback),
 		}),
-		Title:       run.Title, // #339 任务名随行（读侧空=回退 workflow@target）
+		Title:       run.Title,             // #339 任务名随行（读侧空=回退 workflow@target）
 		HistoryJSON: mustJSON(run.History), // F-04 运行轨迹写穿透（空轨迹=null 词形）
 		TriggerSeq:  run.TriggerSeq, EventID: run.EventID, Type: run.Type,
 		DedupKey: run.DedupKey, Route: run.Route, Owner: run.Owner, Target: run.Target,
@@ -125,11 +135,27 @@ func runToRow(run RunRecord) runtimestore.RunRow {
 	}
 }
 
+func traceNodes(nodes []NodeView) []NodeView {
+	if len(nodes) == 0 {
+		return nil
+	}
+	archived := make([]NodeView, 0, len(nodes))
+	for _, node := range nodes {
+		archived = append(archived, NodeView{
+			Name: node.Name, Title: node.Title, Phase: node.Phase, Unit: node.Unit, Op: node.Op,
+			Connector: node.Connector, Service: node.Service, AgentRef: node.AgentRef,
+			NodeExecute: node.NodeExecute, PrerequisiteRef: node.PrerequisiteRef,
+			Workflow: node.Workflow, Outputs: node.Outputs, Fanout: node.Fanout, ContextFields: node.ContextFields, ContextPreviousRound: node.ContextPreviousRound,
+		})
+	}
+	return archived
+}
+
 // runFromRow 行 → 对账 run（恢复装载；Verify 列空=未审 nil——诚实降级不编造判定）。
 func runFromRow(r runtimestore.RunRow) RunRecord {
 	spec := specFromJSON(r.SpecJSON)
 	run := RunRecord{
-		Run: r.Run, Workflow: r.Workflow, SpecSource: r.SpecSource,
+		Run: r.Run, Workflow: r.Workflow, WorkflowScope: spec["workflowScope"], SpecSource: r.SpecSource,
 		Phase: r.Phase, Status: r.Status,
 		ApprovalMode: spec["approvalMode"],
 		SuspendWhy:   spec["suspendWhy"],
@@ -145,17 +171,21 @@ func runFromRow(r runtimestore.RunRow) RunRecord {
 		DeliveryStatus: spec["deliveryStatus"],
 		TitleSource:    spec["titleSource"],
 		ParentRun:      parentRunFromSpec(spec["parentRun"]), FanoutPlan: spec["fanoutPlan"],
-		Verification: parseJSONT[VerificationView](spec["verification"]),
-		OnFailed:     parseJSONT[OnFailedView](spec["onFailed"]),
-		OnEscalate:   parseJSONT[OnEscalateView](spec["onEscalate"]),
-		Rollback:     parseJSONT[RollbackView](spec["rollback"]),
+		ReplayOf:      parentRunFromSpec(spec["replayOf"]),
+		Verification:  parseJSONT[VerificationView](spec["verification"]),
+		OnFailed:      parseJSONT[OnFailedView](spec["onFailed"]),
+		OnEscalate:    parseJSONT[OnEscalateView](spec["onEscalate"]),
+		Rollback:      parseJSONT[RollbackView](spec["rollback"]),
 		Retry:         retryStateFromSpec(spec["retry"]),
 		LLMSnapshots:  parseJSONT[[]LLMSnapshot](spec["llmSnapshots"]),
 		Interventions: parseJSONT[[]HumanIntervention](spec["interventions"]),
 		NodeArtifacts: parseJSONT[[]NodeArtifact](spec["nodeArtifacts"]),
+		PlanArtifacts: parseJSONT[[]PlanArtifact](spec["planArtifacts"]),
+		TraceNodes:    parseJSONT[[]NodeView](spec["traceNodes"]),
 		RawSessions:   parseJSONT[[]RawSessionRef](spec["rawSessions"]),
 		Relations:     parseJSONT[RunRelations](spec["relations"]),
 		NodeVerdicts:  parseJSONT[[]NodeVerdict](spec["nodeVerdicts"]),
+		Guided:        parseJSONT[*GuidedState](spec["guidedState"]),
 	}
 	_ = json.Unmarshal([]byte(spec["nodeParams"]), &run.NodeParams) // #278 入参覆盖随恢复词形
 	_ = json.Unmarshal([]byte(spec["subRuns"]), &run.SubRuns)
@@ -175,7 +205,7 @@ func parentRunFromSpec(s string) int64 {
 	return n
 }
 
-// specFromJSON spec 侧车 JSON 列 → map（空列/损坏=空 map——诚实降级不冒充声明）。
+// specFromJSON spec 侧车 JSON 列 → map。
 func specFromJSON(s string) map[string]string {
 	var m map[string]string
 	if s == "" || json.Unmarshal([]byte(s), &m) != nil {
@@ -184,7 +214,7 @@ func specFromJSON(s string) map[string]string {
 	return m
 }
 
-// parseJSONT 侧车 JSON → 声明投影（空/损坏=零值——诚实降级，不冒充声明）。
+// parseJSONT 侧车 JSON → 声明投影。
 func parseJSONT[T any](s string) T {
 	var v T
 	if s == "" || json.Unmarshal([]byte(s), &v) != nil {

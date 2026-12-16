@@ -5,7 +5,7 @@
 // 根映射兜底——声明面对象 tags 直住根的导出词形兼容）。
 // 采集字段（索引字段口径=gen-metadatainfo.mjs / R-DOC-6 / R-DOC-9）：
 //   - tags: [{tag, tag_type}] 对清单（tagType 别名 tag_type/tagType 双收）；
-//   - importance: 0–100 整数（缺省 0——不冒充缺省重要度）；
+//   - importance: 0–100 整数
 //   - title: frontmatter title，缺席取正文首个 `# ` 标题，再缺席=name；
 //   - digest/summary: 摘要词形（S_kw 关键词第二来源）；
 //   - trace: metadata.trace（yaml 嵌套）或 frontmatter 扁平 trace（md 导出词形）——R-DOC-9。
@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 	"gopkg.in/yaml.v3"
 )
 
@@ -54,12 +55,17 @@ func ParseDoc(o *repository.Object) *Doc {
 		d.HumanScore = &v
 	}
 	d.Importance = SynthesizeImportance(d.Importance, d.Level, d.HumanScore)
-	d.Tags = tagsIn(container, root)
+	d.Tags = objectTags(o.Kind, root, container)
 	d.Digest = scalarIn(container, root, "digest")
 	if d.Digest == "" {
 		d.Digest = scalarIn(container, root, "summary")
 	}
 	d.Trace = traceIn(container, root)
+	// bundle 入口五上游指针（R-TYPE-4 / concepts/scheme.md §5 规则 9）：仅 Scheme 对象解析
+	// spec.conceptRef/defineRef/docRef/validateRef/templateRef（core://|self:// 词形）与
+	// spec.kinds[].kind 名清单——definedBy trace 与 DocChain(kind) 的索引面数据源；缺席=零值。
+	d.ChainRefs = chainRefsIn(root)
+	d.BundleKinds = bundleKindsIn(root)
 	// 关键词=标题+摘要+name（索引期一次切好——find 零正文扫描红线）。
 	kwText := d.Title + " " + d.Digest + " " + d.Name + " " + strings.Join(tagNames(d.Tags), " ")
 	d.Keywords = Tokenize(kwText)
@@ -176,10 +182,29 @@ func intIn(c1, c2 *yaml.Node, key string) (int, bool) {
 // 分组归并由读侧词表/前端兜，R-CTX-3 读侧兼容旧 spec.metadata.* 同口径）。
 func tagsOf(container *yaml.Node) []Tag {
 	n := mapGet(container, "tags")
-	if n == nil || n.Kind != yaml.SequenceNode {
+	if n == nil {
 		return nil
 	}
 	var out []Tag
+	if n.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			typ, value := n.Content[i].Value, n.Content[i+1]
+			switch value.Kind {
+			case yaml.ScalarNode:
+				out = append(out, Tag{Tag: strings.TrimSpace(value.Value), TagType: typ})
+			case yaml.SequenceNode:
+				for _, item := range value.Content {
+					if item.Kind == yaml.ScalarNode {
+						out = append(out, Tag{Tag: strings.TrimSpace(item.Value), TagType: typ})
+					}
+				}
+			}
+		}
+		return out
+	}
+	if n.Kind != yaml.SequenceNode {
+		return nil
+	}
 	for _, item := range n.Content {
 		if item.Kind != yaml.MappingNode {
 			if item.Kind == yaml.ScalarNode {
@@ -206,12 +231,49 @@ func tagsOf(container *yaml.Node) []Tag {
 	return out
 }
 
-// tagsIn tags 清单（metadata 区优先 root 兜底）。
-func tagsIn(c1, c2 *yaml.Node) []Tag {
-	if t := tagsOf(c1); len(t) > 0 {
-		return t
+// ObjectTagKeys exposes the same tags as the index for catalogue rows and tag filters.
+func ObjectTagKeys(kind string, content []byte) []string {
+	root, container, _, ok := splitFront(content)
+	if !ok {
+		return nil
 	}
-	return tagsOf(c2)
+	return tagKeys(objectTags(kind, root, container))
+}
+
+func objectTags(kind string, root, container *yaml.Node) []Tag {
+	spec := mapGet(root, "spec")
+	var declared []Tag
+	for _, node := range []*yaml.Node{container, root, mapGet(root, "metadata"), mapGet(spec, "metadata"), spec} {
+		declared = append(declared, tagsOf(node)...)
+	}
+	if kind == "DocumentDiff" {
+		declared = append(declared, Tag{Tag: "DocumentDiff", TagType: "kind"})
+		if target := strings.Split(scalarOf(spec, "target"), "/"); len(target) >= 3 && target[0] != "" {
+			declared = append(declared, Tag{Tag: target[0], TagType: "target"})
+		}
+		if agent := scalarOf(spec, "agent"); agent != "" && len(agent) <= 100 && !strings.ContainsAny(agent, "\r\n") {
+			declared = append(declared, Tag{Tag: agent[strings.LastIndex(agent, "/")+1:], TagType: "agent"})
+		}
+	} else if len(declared) == 0 {
+		switch kind {
+		case "Workflow", "WorkflowPlan", "Agent", "ServiceDesc", "ConnectorOps", "Provider",
+			"WorkService", "ChatMode", "NodeExecuteOps", "Task", "PlanDoc", "VerifyReport":
+			declared = append(declared, Tag{Tag: kind, TagType: "kind"})
+		}
+	}
+	return uniqueTags(declared)
+}
+
+func uniqueTags(tags []Tag) []Tag {
+	seen := make(map[string]bool, len(tags))
+	var result []Tag
+	for _, tag := range tags {
+		if tag.Tag != "" && !seen[tag.Key()] {
+			seen[tag.Key()] = true
+			result = append(result, tag)
+		}
+	}
+	return result
 }
 
 // traceIn metadata.trace 段（metadata 区优先 root 兜底——md 扁平与 yaml 嵌套双词形）。
@@ -227,6 +289,58 @@ func traceIn(c1, c2 *yaml.Node) Trace {
 	raw, _ := yaml.Marshal(node)
 	_ = yaml.Unmarshal(raw, &t) // 结构不符=零值（trace 段畸形不阻断索引——诚实零投影）
 	return t
+}
+
+// chainRefsIn Scheme 对象 spec 的五上游指针（role→声明原文；缺席/空白=不入表——缺席≠断裂）。
+// 仅 kind=Scheme 的对象携带（其他 kind 零开销）；词形判定归 scheme.DocChain（单一真相）。
+func chainRefsIn(root *yaml.Node) map[string]string {
+	if root == nil {
+		return nil
+	}
+	// Scheme 对象无 frontmatter：root=整文 yaml 根；兼容 md 词形时经 metadata 区兜底取 spec。
+	spec := mapGet(root, "spec")
+	if spec == nil {
+		return nil
+	}
+	if spec.Kind != yaml.MappingNode {
+		return nil
+	}
+	roles := []struct{ role, field string }{
+		{scheme.ChainRoleConcept, "conceptRef"},
+		{scheme.ChainRoleDefine, "defineRef"},
+		{scheme.ChainRoleSchemeDc, "docRef"},
+		{scheme.ChainRoleValidate, "validateRef"},
+		{scheme.ChainRoleTemplate, "templateRef"},
+	}
+	var out map[string]string
+	for _, r := range roles {
+		if v := scalarOf(spec, r.field); v != "" {
+			if out == nil {
+				out = map[string]string{}
+			}
+			out[r.role] = v
+		}
+	}
+	return out
+}
+
+// bundleKindsIn Scheme 对象 spec.kinds[].kind 名清单（DocChain(kind) 定位声明该 kind 的 bundle）。
+func bundleKindsIn(root *yaml.Node) []string {
+	spec := mapGet(root, "spec")
+	seq := mapGet(spec, "kinds")
+	if seq == nil || seq.Kind != yaml.SequenceNode {
+		return nil
+	}
+	var out []string
+	for _, item := range seq.Content {
+		if item.Kind != yaml.MappingNode {
+			continue
+		}
+		if v := scalarOf(item, "kind"); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // firstHeading 正文首个 `# ` 一级标题（title 缺席词形）。

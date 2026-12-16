@@ -1,5 +1,5 @@
 /* issue201-llmpanel.test.mjs —— #201 run 节点透明面板机械锚：
- * ① 快照缺席=显式「旧代 run」注记（不冒充已记录）；
+ * ① 快照缺席=显式「旧代 run」注记
  * ② 三 tab（Prompt/上下文/Refs）渲染词形：prompt 全文 mono+复制、截断徽标+hash、
  *    contextPack 可视化（cacheKey/degraded/tagSig/chunks+score）、refs chips+声明未注入对照；
  * ③ 节点过滤：nodeSnapshotsOf 按 key 精确命中、同名 name 回退一次；
@@ -29,7 +29,25 @@ const SNAP = {
   model: 'magpie-medium', provider: 'openai-default',
 };
 
-test('#201 缺席词形：零快照=显式「旧代 run 未留快照」注记，不冒充已记录', () => {
+test('Codex session shows the observed model and actual input', () => {
+  const [session] = normalizeLLMSnapshots([{
+    kind: 'connector-agent', user: '{"event":{"observationType":"Error"}}',
+    model: 'gpt-version', modelSource: 'codex-session', requestedModel: 'provider-alias', reasoningEffort: 'high',
+  }]);
+  assert.match(llmPanelHtml([session]), /执行模型 gpt-version · 请求模型 provider-alias · 推理级别 high/);
+  assert.match(ctxTabHtml(session), /实际会话输入[\s\S]*observationType/);
+});
+
+test('Codex session distinguishes requested and effective reasoning', () => {
+  const [session] = normalizeLLMSnapshots([{
+    kind: 'connector-agent', model: 'gpt-6.2-sol', modelSource: 'codex-session', requestedReasoningEffort: 'xhigh',
+  }]);
+  assert.match(llmPanelHtml([session]), /请求推理级别 xhigh · 实际推理级别未归档/);
+  assert.match(llmPanelHtml([{ ...session, reasoningEffort: 'high' }]), /推理级别 high · 请求推理级别 xhigh/);
+  assert.doesNotMatch(llmPanelHtml([{ ...session, reasoningEffort: 'xhigh' }]), /请求推理级别/);
+});
+
+test('#201 缺席词形：零快照=显式「旧代 run 未留快照」注记，', () => {
   const html = llmPanelHtml([]);
   assert.match(html, /未留快照/, '缺席注记在场');
   assert.match(html, /旧代 run/, '旧代词形在场');
@@ -38,7 +56,7 @@ test('#201 缺席词形：零快照=显式「旧代 run 未留快照」注记，
   assert.deepEqual(norm, [], 'undefined=空集不炸');
 });
 
-test('#201 normalizeLLMSnapshots：字段逐项归一，缺席=空串/false 不冒充', () => {
+test('#201 normalizeLLMSnapshots：字段逐项归一，缺席=空串/false ', () => {
   const [s] = normalizeLLMSnapshots([SNAP]);
   assert.equal(s.node, 'batch-judge');
   assert.equal(s.promptHash, 'abc123def456');
@@ -80,7 +98,7 @@ test('#201 Refs tab：引用 chips 可深链 + 声明但未注入=显式缺口�
   assert.match(html, /never-injected/, '缺口 ref 在场');
   const chipHtml = refChipHtml('Rule/global/ux-rules');
   assert.match(chipHtml, /data-go/, 'kind/name 词形可点对象工作台');
-  assert.equal(refChipHtml('Repository/global/x#201').includes('data-go'), false, '# 锚=纯文本不冒充可点');
+  assert.equal(refChipHtml('Repository/global/x#201').includes('data-go'), false, '# 锚=纯文本');
 });
 
 test('#201 面板体：多次调用=行选择器 + 默认 Prompt tab；抽屉骨架带 data-rn-llm 锚', () => {
@@ -100,7 +118,7 @@ test('#201 面板体：多次调用=行选择器 + 默认 Prompt tab；抽屉骨
   const drawer = wfNodeDrawerHtml(run, judgeNode, null, undefined);
   assert.match(drawer, new RegExp('data-rn-llm="' + judgeNode.key + '"'), '面板锚=节点 key');
   assert.match(drawer, /LLM 透明面板/, '面板标题在场');
-  assert.match(drawer, /快照现读中/, '骨架=注水前词形（不冒充已渲染）');
+  assert.match(drawer, /快照现读中/, '骨架=注水前词形');
 });
 
 test('#201 nodeSnapshotsOf：key 精确命中；同名 name 回退一次；声明 ref 归一', () => {
@@ -115,11 +133,12 @@ test('#201 nodeSnapshotsOf：key 精确命中；同名 name 回退一次；声�
   assert.deepEqual(wfNodeDeclaredRefs({}), []);
 });
 
-test('#201 源码锚：runScreen 注水器接 data-rn-llm + llmSnapshots 随 runs 载荷注水', () => {
+
+test('#201 模型快照随运行轨迹读取，按对应节点展开', () => {
   const wfSrc = readFileSync(new URL('../src/screens/workflows.js', import.meta.url), 'utf8');
-  assert.match(wfSrc, /data-rn-llm=/, '注水器按面板锚回填');
-  assert.match(wfSrc, /llmPanelHtml\(/, '面板体接线在场');
-  assert.match(wfSrc, /run\.llmSnapshots = Array\.isArray\(full\.llmSnapshots\)/, 'runs 现读注水带快照');
-  const partsSrc = readFileSync(new URL('../src/screens/workflow-parts.js', import.meta.url), 'utf8');
-  assert.match(partsSrc, /wfNodeLLMPanelHtml\(run, node/, '抽屉骨架接线（四层第四块）');
+  const detailSrc = readFileSync(new URL('../src/screens/workflow-run-detail.js', import.meta.url), 'utf8');
+  assert.match(detailSrc, /data-run-llm=/);
+  assert.match(wfSrc, /llmPanelHtml\(snaps\)/);
+  assert.match(wfSrc, /run\.llmSnapshots\.filter\(\(s\) => s\.node === panel\.dataset\.runLlm\)/);
+  assert.match(wfSrc, /run = \{ \.\.\.run, \.\.\.runTrace\.run \}/);
 });

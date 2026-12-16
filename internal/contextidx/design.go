@@ -13,6 +13,8 @@
 package contextidx
 
 import (
+	"errors"
+	"io/fs"
 	"regexp"
 	"strings"
 
@@ -40,14 +42,14 @@ func DesignDocScope(repo string) string { return "design/" + strings.TrimSpace(r
 // DesignDocName 索引 name=仓内相对路径（与 docrepo ObjectKey 尾段同词形，含多级目录）。
 func DesignDocName(path string) string { return strings.ReplaceAll(strings.TrimSpace(path), "\\", "/") }
 
-// designIndexedPath 索引扩源白名单（issue #200 声明：rule/**、concepts/**、systems/**/docs/**）。
+// designIndexedPath 收录规则、概念、连接器设计与系统文档。
 // README/architecture 等仓根文档与 .metadatainfo 侧车不入索引（读面仍由 /v1/design-docs 承载）。
 func designIndexedPath(path string) bool {
 	p := DesignDocName(path)
 	if p == "" || !strings.HasSuffix(p, ".md") {
 		return false
 	}
-	if strings.HasPrefix(p, "rule/") || strings.HasPrefix(p, "concepts/") {
+	if strings.HasPrefix(p, "rule/") || strings.HasPrefix(p, "concepts/") || strings.HasPrefix(p, "connector-design/") {
 		return true
 	}
 	return strings.HasPrefix(p, "systems/") && strings.Contains(p, "/docs/")
@@ -65,7 +67,7 @@ func ParseDesignDoc(repo, path string, content []byte) *Doc {
 	o := &repository.Object{Kind: "Doc", Scope: scope, Name: name, Content: content}
 	d := ParseDoc(o)
 	if d == nil {
-		// 无 frontmatter 的纯 markdown：标题取首个 # 或文件名兜底（不冒充 frontmatter）。
+		// 无 frontmatter 的纯 markdown：标题取首个 # 或文件名兜底。
 		d = &Doc{Kind: "Doc", Scope: scope, Name: name}
 		d.Title = firstHeading(content)
 	}
@@ -80,6 +82,7 @@ func ParseDesignDoc(repo, path string, content []byte) *Doc {
 		d.Tags = append(d.Tags, Tag{Tag: dt, TagType: "doc"})
 	}
 	// 正文要点关键词（## 小节标题 + 紧随首行）——「800 行」在 R-ENG-7 小节内可检索。
+	d.Keywords = append(d.Keywords, Tokenize(d.Title+" "+name)...)
 	d.Keywords = dedupTokens(append(d.Keywords, salientKeywords(content)...))
 	return d
 }
@@ -214,18 +217,24 @@ func (ix *Index) BuildDesignDocs(src DesignSource) error {
 	}
 	ix.bindDesignSource(src)
 	for _, f := range files {
-		if !designIndexedPath(f.Path) {
-			continue
-		}
-		content, err := src.Read(f.Repo, f.Path)
-		if err != nil || len(content) == 0 {
-			continue // 单份不可读=缺席（诚实降级，不编造）
-		}
-		if d := ParseDesignDoc(f.Repo, f.Path, content); d != nil {
-			ix.putDesignDoc(d)
-		}
+		ix.refreshDesignDoc(src, f.Repo, f.Path)
 	}
 	return nil
+}
+
+// refreshDesignDoc uses both the document and its metadata sidecar when available.
+func (ix *Index) refreshDesignDoc(src DesignSource, repo, path string) {
+	if src == nil || !designIndexedPath(path) {
+		return
+	}
+	content, err := src.Read(repo, path)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			ix.RemoveDesignDoc(repo, path)
+		}
+		return
+	}
+	ix.UpsertDesignDoc(repo, path, content)
 }
 
 // UpsertDesignDoc 单份设计文档增量落索引（DocApplied 事件跟随路；不可解析=摘除）。
@@ -236,6 +245,12 @@ func (ix *Index) UpsertDesignDoc(repo, path string, content []byte) bool {
 	d := ParseDesignDoc(repo, path, content)
 	if d == nil {
 		return ix.RemoveDesignDoc(repo, path)
+	}
+	if source, ok := ix.designSource().(interface {
+		ReadTags(repo, path string) []Tag
+	}); ok {
+		d.Tags = uniqueTags(append(d.Tags, source.ReadTags(repo, path)...))
+		d.Keywords = dedupTokens(append(d.Keywords, Tokenize(strings.Join(tagNames(d.Tags), " "))...))
 	}
 	ix.putDesignDoc(d)
 	return true
@@ -248,12 +263,13 @@ func (ix *Index) RemoveDesignDoc(repo, path string) bool {
 	}
 	key := docKey("Doc", DesignDocScope(repo), DesignDocName(path))
 	ix.mu.Lock()
-	_, ok := ix.docs[key]
+	previous, ok := ix.docs[key]
 	delete(ix.docs, key)
 	if ok {
 		ix.version.Add(1)
 	}
 	ix.mu.Unlock()
+	ix.shards.invalidateTagChanges(previous, nil)
 	return ok
 }
 
@@ -276,9 +292,11 @@ func (ix *Index) DesignLen() int {
 // putDesignDoc 落单条设计文档 chunk 并推进版本（缓存键随版本自然失效）。
 func (ix *Index) putDesignDoc(d *Doc) {
 	ix.mu.Lock()
+	previous := ix.docs[d.Key()]
 	ix.docs[d.Key()] = d
 	ix.version.Add(1)
 	ix.mu.Unlock()
+	ix.shards.invalidateTagChanges(previous, d)
 }
 
 // docKey 与 Doc.Key 同词形（Remove 侧无 Doc 实例时用）。

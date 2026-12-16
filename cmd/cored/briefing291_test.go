@@ -22,7 +22,7 @@ func (f *fakeSpec291Repo) Get(ctx context.Context, kind, scope, name string) (*r
 	if o, ok := f.objs[kind+"/"+scope+"/"+name]; ok {
 		return o, nil
 	}
-	return nil, errors.New("不在册")
+	return nil, repository.ErrNotFound
 }
 
 func (f *fakeSpec291Repo) Close() error { return nil }
@@ -74,14 +74,14 @@ func TestBriefingIssueObjectMissing(t *testing.T) {
 	}
 }
 
-// TestObjectSpecBriefWordForms 词形门：非 Proposal/Workflow 词形不读不冒充；spec 全空=空串。
+// TestObjectSpecBriefWordForms 词形门：非 Proposal/Workflow 词形不读；spec 全空=空串。
 func TestObjectSpecBriefWordForms(t *testing.T) {
 	f := &fakeSpec291Repo{objs: map[string]*repository.Object{
 		"Repository/global/foo": {Kind: "Repository", Name: "foo", Content: []byte("spec:\n  title: t\n")},
 		"Proposal/global/empty": {Kind: "Proposal", Name: "empty", Content: []byte("spec:\n  proposer: console:friddle\n")},
 	}}
 	if out := objectSpecBrief(f, "Repository/global/foo"); out != "" {
-		t.Fatalf("Repository 词形不冒充 issue 原文: %q", out)
+		t.Fatalf("Repository 词形: %q", out)
 	}
 	if out := objectSpecBrief(f, "Proposal/global/empty"); out != "" {
 		t.Fatalf("spec 字段全空=诚实缺席: %q", out)

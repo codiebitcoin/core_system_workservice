@@ -7,9 +7,12 @@ package scheme
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -21,16 +24,17 @@ import (
 // Widgets 由 Spec/Fields 实时机读派生（R-UX-2 scheme→widget 单一真相）；
 // 未识别的顶层字段收敛进 Extra，避免声明演进时载入端先行失配。
 type Kind struct {
-	Name       string            `yaml:"kind" json:"name"`
-	Builtin    bool              `yaml:"builtin" json:"builtin,omitempty"`
-	Storage    string            `yaml:"storage" json:"storage"`
-	Spec       map[string]any    `yaml:"spec,omitempty" json:"spec,omitempty"`
-	Fields     map[string]any    `yaml:"fields,omitempty" json:"fields,omitempty"`
-	Status     map[string]any    `yaml:"status,omitempty" json:"status,omitempty"`
-	Relations  map[string]any    `yaml:"relations,omitempty" json:"relations,omitempty"`
-	BuiltinSet []string          `yaml:"builtinSet,omitempty" json:"builtinSet,omitempty"`
-	Rules      []string          `yaml:"rules,omitempty" json:"rules,omitempty"`
-	Widgets    []FieldDescriptor `yaml:"-" json:"widgets,omitempty"`
+	Name         string            `yaml:"kind" json:"name"`
+	Builtin      bool              `yaml:"builtin" json:"builtin,omitempty"`
+	Storage      string            `yaml:"storage" json:"storage"`
+	Presentation string            `yaml:"presentation,omitempty" json:"presentation,omitempty"`
+	Spec         map[string]any    `yaml:"spec,omitempty" json:"spec,omitempty"`
+	Fields       map[string]any    `yaml:"fields,omitempty" json:"fields,omitempty"`
+	Status       map[string]any    `yaml:"status,omitempty" json:"status,omitempty"`
+	Relations    map[string]any    `yaml:"relations,omitempty" json:"relations,omitempty"`
+	BuiltinSet   []string          `yaml:"builtinSet,omitempty" json:"builtinSet,omitempty"`
+	Rules        []string          `yaml:"rules,omitempty" json:"rules,omitempty"`
+	Widgets      []FieldDescriptor `yaml:"-" json:"widgets,omitempty"`
 	// DesignRef 显式 kind→设计文档指针（issue #277 A/B：scheme 改动 design 先行——
 	// 缺省走词形约定（concepts/<kind>.md 或 <kind>-design.md），声明即精确覆盖约定，
 	// 词形 core_design/<path>#<锚> 或裸 <path>；/v1/scheme/design-facets 面现读）。
@@ -44,6 +48,7 @@ type Kind struct {
 // 作为数据库导出配置 docs_export_config 的种子初值，绝不在导出器代码中硬编码过滤）。
 type DocType struct {
 	Name          string   `yaml:"name" json:"name"`
+	Presentation  string   `yaml:"presentation,omitempty" json:"presentation,omitempty"`
 	Mandatory     string   `yaml:"mandatory" json:"mandatory"`
 	Category      string   `yaml:"category,omitempty" json:"category,omitempty"`
 	ExportDefault *bool    `yaml:"exportDefault,omitempty" json:"exportDefault,omitempty"`
@@ -62,6 +67,11 @@ func (d DocType) IsRuntimeDoc() bool {
 		return true
 	}
 	return false
+}
+
+// IsWorkTrace identifies stored records shown in the work history.
+func (d DocType) IsWorkTrace() bool {
+	return d.IsRuntimeDoc() || d.Category == "audit" || d.Name == "DesignDoc"
 }
 
 // EventType 事件类型注册项（v0.5x 事件分诊 + BUG-010 分层/展示词形：tier/visibility
@@ -147,6 +157,10 @@ type Scheme struct {
 	// dynamicScopes 运行期注册 scope（C3 安装翻译器：system.yaml domains/自带 scope——
 	// 声明面 spec.scopes 优先；Replace 热刷新后由翻译器重放）。
 	dynamicScopes map[string]ScopeDecl
+	runtimeKinds  []Kind
+	generation    atomic.Uint64
+	userSystem    UserSystem
+	documents     bool
 }
 
 // Load 从字节流载入并校验 scheme 声明。
@@ -191,6 +205,12 @@ func (s *Scheme) validate() error {
 	}
 	if len(s.Spec.Kinds) == 0 {
 		return errors.New("scheme: spec.kinds 不能为空（至少自注册 Scheme）")
+	}
+	if err := s.loadUserSystem(); err != nil {
+		return err
+	}
+	if _, err := readPublishBindings(s.Spec.Runtime); err != nil {
+		return err
 	}
 	seenKind := map[string]bool{}
 	for i := range s.Spec.Kinds {
@@ -274,9 +294,87 @@ func (s *Scheme) Replace(next *Scheme) {
 	s.KindName = next.KindName
 	s.Metadata = next.Metadata
 	s.Spec = next.Spec
+	s.userSystem = next.userSystem
 	for i := range s.Spec.Kinds {
 		s.Spec.Kinds[i].Widgets = DescribeKindWidgets(s.Spec.Kinds[i])
 	}
+	s.generation.Add(1)
+}
+
+// Generation identifies the in-memory publication of the active Scheme.
+func (s *Scheme) Generation() uint64 { return s.generation.Load() }
+
+// IsActiveObject distinguishes the active root from additional Scheme documents.
+func (s *Scheme) IsActiveObject(scope, name string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	root := s.Metadata.Scope
+	if root == "" {
+		root = "builtin"
+	}
+	return s.Metadata.Name == name && root == scope
+}
+
+func (s *Scheme) RootObjectKey() (scope, name string) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	scope, name = s.Metadata.Scope, s.Metadata.Name
+	if scope == "" {
+		scope = "builtin"
+	}
+	return scope, name
+}
+
+func (s *Scheme) RootYAML() ([]byte, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return yaml.Marshal(s)
+}
+
+// RegisterRuntimeKind adds an implementation-owned kind to this runtime, including after a root Scheme reload.
+func (s *Scheme) RegisterRuntimeKind(k Kind) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	k.Widgets = DescribeKindWidgets(k)
+	s.runtimeKinds = append(s.runtimeKinds, k)
+}
+
+// DocumentKind is the normal runtime document type.
+const DocumentKind = "Doc"
+
+var documentKind = Kind{
+	Name: DocumentKind, Builtin: true,
+	Storage: "systems/<s>/documents/<name>.yaml | systems/<s>/instances/<i>/documents/<name>.yaml",
+}
+
+// EnableDocuments registers the document type on database-backed cored instances.
+func (s *Scheme) EnableDocuments() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.documents {
+		s.documents = true
+		k := documentKind
+		k.Widgets = DescribeKindWidgets(k)
+		s.runtimeKinds = append(s.runtimeKinds, k)
+	}
+}
+
+// runtimeKind adds database-backed Provider addresses without changing legacy global refs.
+func (s *Scheme) runtimeKind(k Kind) Kind {
+	// Project optional session fields without mutating the persisted root scheme.
+	if s.documents && (k.Name == "Agent" || k.Name == "Workflow") {
+		fields := map[string]any{"imports": "?[]ref"}
+		if k.Name == "Agent" {
+			fields = map[string]any{"startup": "?object", "chatProvider": "?ref"}
+		}
+		maps.Copy(fields, k.Spec)
+		k.Spec = fields
+		k.Widgets = DescribeKindWidgets(k)
+	}
+	if s.documents && k.Name == "Provider" {
+		k.Storage += " | systems/<s>/providers/<name>.yaml | systems/<s>/instances/<i>/providers/<name>.yaml"
+	}
+	return k
 }
 
 // Lookup 查找对象类型；未注册返回错误（Scheme 闸门：野对象拒绝）。
@@ -288,6 +386,11 @@ func (s *Scheme) Lookup(kind string) (Kind, error) {
 			if len(k.Widgets) == 0 {
 				k.Widgets = DescribeKindWidgets(k)
 			}
+			return s.runtimeKind(k), nil
+		}
+	}
+	for _, k := range s.runtimeKinds {
+		if k.Name == kind {
 			return k, nil
 		}
 	}
@@ -366,7 +469,20 @@ func (s *Scheme) ListKinds() []Kind {
 	defer s.mu.RUnlock()
 	out := make([]Kind, len(s.Spec.Kinds))
 	copy(out, s.Spec.Kinds)
+	for _, k := range s.runtimeKinds {
+		declared := false
+		for _, d := range out {
+			if d.Name == k.Name {
+				declared = true
+				break
+			}
+		}
+		if !declared {
+			out = append(out, k)
+		}
+	}
 	for i := range out {
+		out[i] = s.runtimeKind(out[i])
 		if len(out[i].Widgets) == 0 {
 			out[i].Widgets = DescribeKindWidgets(out[i])
 		}
@@ -437,6 +553,64 @@ func (s *Scheme) BuiltinWorkflows() []string {
 		}
 	}
 	return out
+}
+
+// FactoryWorkflowCatalog enables the small catalog shipped with a fresh cored.
+func (s *Scheme) FactoryWorkflowCatalog() bool {
+	if s == nil {
+		return false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	m, _ := s.Spec.Runtime["workflows"].(map[string]any)
+	enabled, _ := m["factoryCatalog"].(bool)
+	return enabled
+}
+
+// InstalledWorkflows is the optional closed set of executable workflow names
+// for an installation. An empty declaration explicitly installs none.
+func (s *Scheme) InstalledWorkflows() (map[string]bool, bool) {
+	return s.workflowNameSet("installed")
+}
+
+func (s *Scheme) InternalWorkflows() map[string]bool {
+	names, _ := s.workflowNameSet("internal")
+	return names
+}
+
+func (s *Scheme) workflowNameSet(field string) (map[string]bool, bool) {
+	if s == nil {
+		return nil, false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	workflows, _ := s.Spec.Runtime["workflows"].(map[string]any)
+	raw, declared := workflows[field]
+	if !declared {
+		return nil, false
+	}
+	names, _ := raw.([]any)
+	out := make(map[string]bool, len(names))
+	for _, value := range names {
+		if name, ok := value.(string); ok && strings.TrimSpace(name) != "" {
+			out[strings.TrimSpace(name)] = true
+		}
+	}
+	return out, true
+}
+
+func (s *Scheme) WorkflowInstalled(name string, nested bool) bool {
+	names, declared := s.InstalledWorkflows()
+	if s.InternalWorkflows()[name] {
+		return nested
+	}
+	return !declared || names[name]
+}
+
+func (s *Scheme) DispatchRules() []DispatchRule {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return append([]DispatchRule(nil), s.Spec.Dispatch...)
 }
 
 // WorkflowAliases 从 spec.runtime.workflows.aliases 读取历史 workflow 别名到标准名的映射。
@@ -620,4 +794,124 @@ func (s *Scheme) VerifyTarget() string {
 	}
 	t, _ := v["target"].(string)
 	return strings.TrimSpace(t)
+}
+
+// ── 审批有效期 grantTtl 三态（permission.md 规则 6/7，2026-12-10 用户裁定）──
+
+// ParseGrantTtl 把配置值解析成 TTL 秒数三态：-1=永久（permanent/forever/-1）、
+// 0=一批一效（always/0）、>0=时长窗口（"24h"/"30m"/"90s" 或整数秒）。
+// ok=false=未声明/无法解析（调用方回落到缺省 0，fail-closed 到最严的一批一效）。
+func ParseGrantTtl(v any) (ttl int64, ok bool) {
+	switch x := v.(type) {
+	case nil:
+		return 0, false
+	case int:
+		return int64(x), true
+	case int64:
+		return x, true
+	case float64:
+		return int64(x), true
+	case string:
+		s := strings.ToLower(strings.TrimSpace(x))
+		if s == "" {
+			return 0, false
+		}
+		if s == "-1" || s == "permanent" || s == "forever" {
+			return -1, true
+		}
+		if s == "0" || s == "always" {
+			return 0, true
+		}
+		if d, err := time.ParseDuration(s); err == nil && d > 0 {
+			return int64(d / time.Second), true
+		}
+		if n, err := strconv.ParseInt(s, 10, 64); err == nil {
+			return n, true
+		}
+	}
+	return 0, false
+}
+
+// GrantTtlDefault scheme 缺省审批有效期（秒，三态同 ParseGrantTtl）。
+// 优先级：runtime.permission.approval.grantTtl > runtime.dshAgent.approval.grantTtl
+// > builtin 0（一批一效缺省——2026-12-10 裁定）。两者皆缺席/非法=0（fail-closed）。
+func (s *Scheme) GrantTtlDefault() int64 {
+	if s == nil || s.Spec.Runtime == nil {
+		return 0
+	}
+	for _, section := range []string{"permission", "dshAgent"} {
+		sec, ok := s.Spec.Runtime[section].(map[string]any)
+		if !ok {
+			continue
+		}
+		approval, ok := sec["approval"].(map[string]any)
+		if !ok {
+			continue
+		}
+		if ttl, ok := ParseGrantTtl(approval["grantTtl"]); ok {
+			return ttl
+		}
+	}
+	return 0
+}
+
+// ── 权限模式四态 agent scheme 声明面（permission.md 规则 6，2026-12-10 用户裁定）──
+
+// PermissionModeAndAuthLevel 从 spec.runtime.permission 读取四态配置：
+//
+//	mode: auto|pass|deny|ask（缺省 auto）
+//	authLevel: 1..5（缺省 1）
+//
+// 枚举/值域在此校验（与 permission.ParseMode/ParseAuthLevel 同口径，scheme 包不反向
+// 依赖 permission 以避免 scheme→permission→workflow→scheme 环）。非法值 fail-closed
+// 回落 auto/1 并由 ok=false 告知调用方（不静默放大权限）。
+func (s *Scheme) PermissionModeAndAuthLevel() (mode string, authLevel int, ok bool) {
+	mode, authLevel, ok = "auto", 1, false
+	if s == nil || s.Spec.Runtime == nil {
+		return
+	}
+	sec, has := s.Spec.Runtime["permission"].(map[string]any)
+	if !has {
+		return
+	}
+	ok = true // 段在册=配置已声明（具体字段非法各自回落并由值体现）
+	if raw, exists := sec["mode"]; exists {
+		if m, isStr := raw.(string); isStr {
+			m = strings.ToLower(strings.TrimSpace(m))
+			switch m {
+			case "auto", "pass", "deny", "ask":
+				mode = m
+			default:
+				ok = false
+			}
+		} else {
+			ok = false
+		}
+	}
+	if raw, exists := sec["authLevel"]; exists {
+		var n int
+		switch x := raw.(type) {
+		case int:
+			n = x
+		case int64:
+			n = int(x)
+		case float64:
+			n = int(x)
+		case string:
+			parsed, err := strconv.Atoi(strings.TrimSpace(x))
+			if err != nil {
+				ok = false
+				break
+			}
+			n = parsed
+		default:
+			ok = false
+		}
+		if n >= 1 && n <= 5 {
+			authLevel = n
+		} else if n != 0 {
+			ok = false
+		}
+	}
+	return
 }

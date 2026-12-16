@@ -43,8 +43,10 @@ test('#326 审批闸挂起/在途/终态/未知挂起因由=空集（不装卡�
 test('#326 fanout 零子行才给 respawn（子链在册不出重派——不双跑）', () => {
   const zero = { status: 'suspended', phase: 'Executing', suspendWhy: 'fanout', subRuns: [], suspendedFor: '3h' };
   assert.deepEqual(runRescueActionsOf(zero), ['skip', 'respawn']);
+  assert.match(manualControlCardHtml(zero), /重新派发子任务/);
   const hasKids = { ...zero, subRuns: [{ run: 2 }] };
   assert.deepEqual(runRescueActionsOf(hasKids), ['skip']);
+  assert.doesNotMatch(manualControlCardHtml(hasKids), /重新派发子任务/);
 });
 
 test('#326 常规等待态控制卡=一行说明（此刻发生了什么/无需操作），零急救按钮零 JSON textarea', () => {

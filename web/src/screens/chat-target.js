@@ -12,7 +12,7 @@
 import { esc, trunc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
 import { humanWord, humanScope } from '../core/human-words.js';
-import { toast } from './modal.js';
+import { htmlModal, toast } from './modal.js';
 import { CHAT, faces } from './chat-state.js';
 
 /** 可选目标 Kind（与 scheme 对象族同词形；用户也可手填名称）。 */
@@ -138,72 +138,110 @@ export function targetHeaderHtml(target) {
     '</div>';
 }
 
+/** #452 B2 去审批断链修复：草稿产物的「去审批」必须携带草稿锚直达审批详情，
+ *  不再裸跳 `approvals` 清单（该页快照未刷新 + 草稿脱节 → 新草稿在列表里找不到）。
+ *  锚词形与 approvals-model.draftKey 同形（`draft|Kind|scope|name`，单段整体编码）：
+ *  `approvals/:id` 投到 approvalDetail，findApprovalItem 以 it.key 精确命中该草稿。
+ *  保持本模块零新依赖（不 import 审批面），仅复刻键词形；纯函数、缺席=空串。 */
+export function targetApprovalRouteOf(artifact) {
+  const a = artifact && typeof artifact === 'object' ? artifact : null;
+  if (!a || !a.kind || !a.name) return '';
+  const key = 'draft|' + a.kind + '|' + (a.scope || 'global') + '|' + a.name;
+  return 'approvals/' + encSeg(key);
+}
+
 /** 草稿产物深链：去审批 + 去 docApply（编辑器=草稿→Apply 闸；不旁路写）。 */
 export function targetArtifactHtml(artifact) {
   const a = artifact && typeof artifact === 'object' ? artifact : null;
   if (!a || !a.kind) return '';
   const label = targetDisplayLabel(a);
   const docRoute = 'doc/' + [a.kind, a.scope || 'global', a.name || ''].map(encSeg).join('/');
+  const approvalRoute = targetApprovalRouteOf(a);
   return '<div class="chat-target-artifact" data-cc-target-artifact="' + esc(label) + '">' +
     '<span class="small faint">' + esc(tr('已生成草稿：')) + '</span>' +
     '<span class="chip ok tiny">' + esc(label) + '</span> ' +
-    '<button type="button" class="chip acc tiny click" data-go="approvals">' + esc(tr('去审批')) + '</button> ' +
+    '<button type="button" class="chip acc tiny click" data-go="' + esc(approvalRoute || 'approvals') + '">' + esc(tr('去审批')) + '</button> ' +
     '<button type="button" class="chip llm tiny click" data-go="' + esc(docRoute) + '">' + esc(tr('去 docApply')) + '</button>' +
     '</div>';
 }
 
-/** composer 上方目标条（本次会话可操作；留空=自由会话）。 */
-export function targetSelectorHtml(target, artifact, names) {
+export function targetSelectorHtml(target) {
   const t = normalizeTarget(target);
-  const kind = t ? t.kind : 'Proposal';
-  const opts = TARGET_KINDS.map((k) =>
-    '<option value="' + esc(k) + '"' + (k === kind ? ' selected' : '') + '>' + esc(k) + '</option>').join('');
-  const seen = new Set();
-  const list = (Array.isArray(names) ? names : []).map((n) => String(n || '').trim())
-    .filter((n) => n && !seen.has(n) && seen.add(n)).slice(0, 200)
-    .map((n) => '<option value="' + esc(n) + '"></option>').join('');
-  return '<div class="chat-target-bar-in" data-cc-target-bar-in>' +
-    '<div class="chat-target-row">' +
-    '<span class="chat-target-k">' + esc(tr('目标对象')) + '</span>' +
-    '<select class="inp chat-target-kind" data-cc-target-kind aria-label="' + esc(tr('目标 Kind')) + '">' + opts + '</select>' +
-    '<input class="inp chat-target-name" data-cc-target-name list="cc-target-names" value="' + esc(t ? t.name : '') +
-    '" placeholder="' + esc(tr('对象名（留空=自由会话/待命名）')) + '" aria-label="' + esc(tr('目标对象名')) + '">' +
-    '<datalist id="cc-target-names">' + list + '</datalist>' +
-    '<button type="button" class="btn btn-secondary sm" data-cc-target-bind>' + esc(t ? tr('更新绑定') : tr('绑定')) + '</button>' +
-    (t ? '<button type="button" class="btn btn-ghost sm" data-cc-target-clear>' + esc(tr('自由会话')) + '</button>' : '') +
-    '<button type="button" class="btn btn-primary sm" data-cc-target-finalize' + (CHAT.landing ? ' disabled' : '') + '>' +
-    esc(CHAT.landing ? tr('生成中…') : tr('生成草稿')) + '</button>' +
-    '</div>' +
-    '<div class="chat-target-hint small faint">' +
-    esc(t ? tr('已绑定目标：对话产出可生成草稿，再走审批/Apply。') : tr('未绑定=自由会话；选中目标后产出可落到对象草稿。')) +
-    '</div>' + targetArtifactHtml(artifact) + '</div>';
+  const label = t ? tr('落到：') + targetDisplayLabel(t) : tr('选择落点');
+  return '<button type="button" class="chat-target-control' + (t ? ' is-bound' : '') + '" data-cc-target-open aria-haspopup="dialog" title="' +
+    esc(t ? label : tr('选择落点后，本轮回复会保存为草稿。')) + '">' +
+    '<span class="chat-target-icon" aria-hidden="true">◎</span><span class="chat-target-label">' + esc(label) +
+    '</span><span class="chat-target-chevron" aria-hidden="true"></span></button>';
 }
 
-/** 填目标条/头部（DOM 唯一写点；调用方传屏根）。 */
+export function canEditChatDocs(route) {
+  if (!Array.isArray(route?.modes)) return true;
+  return route.modes.some((mode) => mode.enabled &&
+    (!route.fixed || route.fixed === mode.name) && mode.capabilities?.['doc-edit'] === true);
+}
+
 export function paintTarget(el) {
   if (!el || typeof el.querySelector !== 'function') return;
-  const head = el.querySelector('[data-cc-target-head]');
-  if (head) head.innerHTML = targetHeaderHtml(CHAT.target);
   const bar = el.querySelector('[data-cc-target-bar]');
-  if (bar) bar.innerHTML = targetSelectorHtml(CHAT.target, CHAT.artifact, CHAT.targetNames || []);
+  const draft = el.querySelector('[data-cc-saved-draft]');
+  if (draft) draft.innerHTML = targetArtifactHtml(CHAT.artifact);
+  if (!bar) return;
+  const control = !CHAT.readOnly && canEditChatDocs(CHAT.state?.chatMode) ? targetSelectorHtml(CHAT.target) : '';
+  if (bar.__targetControl !== control) {
+    bar.__targetControl = control;
+    bar.innerHTML = control;
+  }
 }
 
-/** 从屏内读目标选择（空白名=模板绑定；kind 空=自由会话）。 */
-export function targetFromForm(el) {
-  const q = (sel) => (el && el.querySelector ? el.querySelector(sel) : null);
-  const kindEl = q('[data-cc-target-kind]');
-  const nameEl = q('[data-cc-target-name]');
-  return normalizeTarget({ kind: kindEl ? kindEl.value : '', name: nameEl ? nameEl.value : '', scope: 'global' });
+export function openTargetPicker(el, ctx) {
+  if (CHAT.readOnly || !canEditChatDocs(CHAT.state?.chatMode)) return;
+  const current = normalizeTarget(CHAT.target);
+  const sid = CHAT.sessionId;
+  const form = document.createElement('form');
+  form.className = 'chat-target-form';
+  form.innerHTML = '<label><span>' + esc(tr('回复保存位置')) + '</span><select class="inp" name="kind">' +
+    '<option value="">' + esc(tr('直接对话')) + '</option>' +
+    TARGET_KINDS.map((kind) => '<option value="' + esc(kind) + '">' +
+      esc(humanWord(kind)) + '</option>').join('') +
+    '</select></label><label data-cc-target-name><span>' + esc(tr('草稿名称')) + '</span>' +
+    '<input class="inp" name="name" list="cc-target-names" placeholder="' + esc(tr('留空时自动命名')) + '"></label>' +
+    '<datalist id="cc-target-names"></datalist>' +
+    '<div class="chat-target-form-actions"><button class="btn btn-primary" type="submit">' + esc(tr('确认落点')) + '</button></div>';
+  const kind = form.elements.namedItem('kind');
+  const name = form.elements.namedItem('name');
+  kind.value = current?.kind || '';
+  name.value = current?.name || '';
+  const updateNames = () => {
+    name.disabled = !kind.value;
+    form.querySelector('[data-cc-target-name]').hidden = name.disabled;
+    form.querySelector('datalist').innerHTML = [...new Set(targetNamesOf(ctx.store, kind.value))]
+      .slice(0, 200).map((value) => '<option value="' + esc(value) + '"></option>').join('');
+  };
+  updateNames();
+  kind.addEventListener('change', updateNames);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (CHAT.sessionId !== sid || CHAT.readOnly) return;
+    const target = normalizeTarget({
+      kind: kind.value, name: name.value,
+      scope: current?.kind === kind.value ? current.scope : 'global',
+    });
+    void bindTarget(el, faces(), target);
+    form.closest('.chat-modal')?.querySelector('[data-cc-modal-x]')?.click();
+  });
+  void htmlModal({ title: tr('选择落点'), node: form });
+  if (form.isConnected) kind.focus();
 }
 
 /** 绑定落库：本机先写（交互不等待网络）→ 服务端目标面（宿主/core）成功即权威。
- * 返回服务端结果（面缺席=null，不冒充已持久化）。 */
+ * 返回服务端结果。 */
 export async function bindTarget(el, faces, target) {
   const sid = CHAT.sessionId;
   if (!sid) { toast(esc(tr('会话尚未建档——先发一条消息再绑定目标。')), 'error'); return null; }
   const t = normalizeTarget(target);
   TARGET_SEQ += 1;
   CHAT.target = t;
+  CHAT.destinationTurn = null;
   saveStoredTarget(sid, t);
   paintTarget(el);
   const f = faces || (CHAT.ctx && CHAT.ctx.faces) || null;
@@ -241,7 +279,7 @@ export async function hydrateTarget(el, faces) {
       saveStoredTarget(sid, CHAT.target);
       paintTarget(el);
     }
-  } catch { /* 面不可达=保留本机绑定，不冒充服务端权威 */ }
+  } catch { /* 面不可达=保留本机绑定 */ }
 }
 
 /** 目标 Kind 名称候选（本屏已加载对象名；缺席=空集，用户仍可手填）。 */
@@ -272,6 +310,30 @@ function yamlBlock(text, indent) {
   return String(text || '').split('\n').map((l) => pad + l).join('\n') || pad;
 }
 
+/* ── #370 草稿正文分行结构：多条需求逐条独立成行，段落间空行 ──
+ * 会话里「1) …2) …3) …」常连排成一段——读的人要自己断句。这里把编号项切到独立行；
+ * 多条用户消息各占一段（空行分隔），渲染面 pre-line 保留换行。 */
+export function splitNumberedItems(text) {
+  const t = String(text || '').trim();
+  if (!t) return '';
+  // 含「1) … 2) …」编号连排（至少 1) 与 2) 两项）才切行——日期/零散括号不误切
+  if (!/\b1\)[\s\S]*\b2\)/.test(t)) return t;
+  return t.split(/(?=\b\d+\)\s)/).map((s) => s.trim()).filter(Boolean).join('\n');
+}
+
+export function requirementLinesOf(users) {
+  const rows = (Array.isArray(users) ? users : [])
+    .map((u) => splitNumberedItems(String(u || '')))
+    .filter((s) => s && s.trim());
+  return rows.join('\n\n');
+}
+
+/** #370 设计段非空校验：设计产出=助手正文（不拿占位文案冒充设计说明）。 */
+export function designTextOf(assistants) {
+  return (Array.isArray(assistants) ? assistants : [])
+    .map((a) => String(a || '').trim()).filter(Boolean).join('\n\n');
+}
+
 /** 默认草稿名（目标未命名时）：kind 前缀 + 会话 id 末 8 位，稳定可复现。 */
 export function defaultDraftName(kind, sessionId) {
   const k = String(kind || 'Proposal');
@@ -288,8 +350,9 @@ export function targetDraftContent(kind, target, nodes, sessionId) {
   const k = String(t.kind || kind || 'Proposal');
   const sid = String(sessionId || '');
   const { users, assistants } = conversationOf(nodes);
-  const requirement = users.length ? users[users.length - 1] : '';
-  const reply = assistants.length ? assistants[assistants.length - 1] : '';
+  const requirement = requirementLinesOf(users); // #370 编号项分行、多条分段
+  const design = designTextOf(assistants);       // #370 设计段=助手正文，无则空串（不落空稿）
+  const reply = design;
   const title = t.label || t.name || (requirement ? trunc(requirement.split('\n')[0], 40) : k + ' 草稿');
   if (k === 'WorkflowDesign') {
     return 'apiVersion: core/v1\n' +
@@ -348,8 +411,22 @@ export function targetDraftPayload(target, nodes, sessionId) {
   };
 }
 
+/** #370 设计段非空校验（纯函数）：对话尚无助手正文=拒绝落稿（不落空稿，同 #301 纪律）。
+ * 返回 null=可落稿；否则返回拒绝原因词。 */
+export function draftLandingBlockReasonOf(nodes) {
+  const rows = Array.isArray(nodes) ? nodes : [];
+  const hasDesign = rows.some((n) => n && n.kind === 'assistant' && String(n.text || '').trim());
+  if (!hasDesign) return tr('对话尚无设计产出——请先在对话中获得方案说明再定稿（不落空稿）。');
+  return null;
+}
+
 /** 定稿落草稿（可测单点：交给既有草稿写面，边界异常收敛为 {ok:false}）。 */
 export async function saveFinalizedDraft(api, target, nodes, sessionId) {
+  /* #370 落稿前校验：设计/对话产出段不得是占位——无设计说明=拒绝落稿并提示补设计。 */
+  const blocked = draftLandingBlockReasonOf(nodes);
+  if (blocked) {
+    return { ok: false, status: 0, error: blocked, payload: null };
+  }
   if (!api || typeof api.saveDraft !== 'function') {
     return { ok: false, status: 0, error: tr('草稿写面未注入——无法保存草稿。'), payload: null };
   }
@@ -371,11 +448,14 @@ export async function finalizeTarget(el) {
     return null;
   }
   const sid = String(CHAT.sessionId || '');
-  const target = normalizeTarget(CHAT.target) || { kind: 'Proposal', scope: 'global', name: '' };
+  const boundTarget = CHAT.target;
+  const target = normalizeTarget(boundTarget) || { kind: 'Proposal', scope: 'global', name: '' };
   CHAT.landing = true;
   paintTarget(el);
   const r = await saveFinalizedDraft(api, target, CHAT.lastNodes, sid);
+  if (String(CHAT.sessionId || '') !== sid) return r;
   CHAT.landing = false;
+  if (CHAT.target !== boundTarget) return r;
   const payload = r && r.payload;
   if (!r || !r.ok || !payload) {
     /* auto 意图失败一次即停（不让轮询每拍重试打写面）；用户仍可手点生成草稿。 */
@@ -414,7 +494,22 @@ export function autoLandReady(nodes) {
 
 /** 意图预绑后的自动定稿（本轮正常结束后落一次；失败停 auto，不刷写面）。 */
 export function maybeAutoLand(el) {
-  if (CHAT.landing || CHAT.artifact) return;
+  if (CHAT.landing || CHAT.readOnly || CHAT.state?.workflowAuthoring || !canEditChatDocs(CHAT.state?.chatMode)) return;
+  const turn = CHAT.destinationTurn;
+  if (turn) {
+    const rows = CHAT.lastNodes || [];
+    const index = rows.findIndex((node) => Number(node.seq) > turn.afterSeq &&
+      node.kind === 'user' && String(node.text || '').trim() === turn.text);
+    if (index < 0) return;
+    const nextUser = rows.findIndex((node, i) => i > index && node.kind === 'user');
+    const response = rows.slice(index + 1, nextUser < 0 ? rows.length : nextUser);
+    const end = response.findIndex((node) => node.kind === 'turntail');
+    if (end < 0) return;
+    CHAT.destinationTurn = null;
+    if (autoLandReady(response.slice(0, end + 1))) void finalizeTarget(el);
+    return;
+  }
+  if (CHAT.artifact) return;
   const t = normalizeTarget(CHAT.target);
   if (!t || t.auto !== true) return;
   if (!autoLandReady(CHAT.lastNodes)) return;

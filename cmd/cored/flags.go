@@ -26,6 +26,7 @@ type coredFlags struct {
 	DocsDB               *string
 	SkillsDir            *string
 	AssetRoot            *string
+	MediaRoot            *string
 	Addr                 *string
 	AllowApply           *bool
 	ApprovalTimeout      *time.Duration
@@ -72,7 +73,10 @@ type coredFlags struct {
 	CertServerHosts *string
 	// SetupMode 首启未初始化（--scheme 缺席或文件不存在）：用内置默认 scheme 起服务，
 	// 控制台落 #/setup 向导（issue #221）。初始化提交后写盘，下次启动即普通模式。
-	SetupMode bool
+	SetupMode     bool
+	InitGuide     *bool
+	GuideState    *string
+	GuideGitHosts *string
 	// issue #103：issuescan 范围 / fanout 并发旋钮（缺省 50 / 0 = 既有行为零翻转）。
 	IssueScanPerPage  *int
 	FanoutConcurrency *int
@@ -81,6 +85,9 @@ type coredFlags struct {
 // parseCoredFlags 旗标解析+校验+scheme 自检（原 run() 段原词搬家——返回值即自检产物）。
 func parseCoredFlags() (*coredFlags, *scheme.Scheme, error) {
 	fl := &coredFlags{}
+	fl.InitGuide = flag.Bool("init", false, "打开首次项目导入对话")
+	fl.GuideState = flag.String("guide-state", "", "项目导入对话状态路径")
+	fl.GuideGitHosts = flag.String("guide-git-hosts", "", "允许导入文档的附加 HTTPS Git 主机（逗号分隔）")
 
 	fl.SchemePath = flag.String("scheme", os.Getenv("CORE_SYSTEM_SCHEME"),
 		"core/scheme.yaml 路径（缺省读 CORE_SYSTEM_SCHEME 环境变量）")
@@ -94,6 +101,7 @@ func parseCoredFlags() (*coredFlags, *scheme.Scheme, error) {
 			"mariadb=docs 库落 MariaDB database docs（issue #268——--docs-db 给 DSN 或 CORE_SYSTEM_DB_DSN，每 sqlite 库对应一个 database：docs/ops/secrets）")
 	// issue #394：受控文件服务白名单根（/v1/assets；逗号分隔多根；缺席=出厂根
 	// /home/friddle/core-ops/page-audit——daily-page-audit 截图落盘根）。
+	fl.MediaRoot = flag.String("media-root", os.Getenv("CORE_SYSTEM_MEDIA_ROOT"), "cored document media directory on a persistent volume")
 	fl.AssetRoot = flag.String("asset-root", "",
 		"受控文件服务白名单根（issue #394 GET /v1/assets；逗号分隔；相对路径拒绝；缺省 /home/friddle/core-ops/page-audit）")
 	fl.SkillsDir = flag.String("skills-dir", os.Getenv("CORE_SYSTEM_SKILLS"),
@@ -195,9 +203,9 @@ func parseCoredFlags() (*coredFlags, *scheme.Scheme, error) {
 			"priority 逗号清单如 low——命中清单的提案提交即自动批准（引擎自写 fieldManager=proposal:auto，"+
 			"approval_log granted 行 judgedBy=引擎主体）+派单照常；未命中=人审（提交自产 ApprovalNeeded——"+
 			"event.md 规则 15 source=core）。批准只产派单受理投影，不 enable 任何 workflow 不自动执行代码）[deprecated #270 B4] 参数已迁 scheme runtime.approval（旗标保留解析；scheme 声明在册的叶子以 scheme 为准，改声明需重启）")
-	fl.SessionWatchInterval = flag.Duration("session-watch-interval", 0,
+	fl.SessionWatchInterval = flag.Duration("session-watch-interval", 10*time.Minute,
 		"会话活性 watchdog 扫描拍间隔（KI-003，event.md 规则 14 引擎内部源第六段；0=关断零事件零扫描，"+
-			"缺省不改行为面。开启需 Scheme 注册 SessionStalled——注册表是引擎内部源唯一开关。停滞判定→自愈固定顺序"+
+			"缺省 10m=产线实证值升为出厂缺省（2026-12-10 用户裁定「默认值搞定的默认值搞定」）。开启需 Scheme 注册 SessionStalled——注册表是引擎内部源唯一开关。停滞判定→自愈固定顺序"+
 			"（第一动作=注入固定 prompt「继续」→SessionHealed）→诊断分诊（权限类 ApprovalNeeded 向上提交/人工类按 "+
 			"bind 通道上报未配置=零通知零外发/长任务 LongTaskRunning 显式汇报）→连续无效达 --heal-retry-limit 升级 Escalate）[deprecated #270 B2] 参数已迁 scheme runtime.sessionWatch（旗标保留解析；scheme 声明在册的叶子以 scheme 为准，改声明需重启）")
 	fl.HeartbeatInterval = flag.Duration("heartbeat-interval", envDuration("CORE_SYSTEM_HEARTBEAT_INTERVAL", 0),
@@ -223,7 +231,7 @@ func parseCoredFlags() (*coredFlags, *scheme.Scheme, error) {
 	fl.VerifyTarget = flag.String("verify-target", "",
 		"Verify 硬 gate 被审目录（G-09/G-12，R-TYPE-3——workflow Verifying 相位出行先跑 "+
 			"connectops-code-audit 真实审核，findings 非空/unbound=卡 Verify 不放行+Escalate；"+
-			"缺席=gate 不装配（stderr 缺口可见），不冒充零发现）")
+			"缺席=gate 不装配（stderr 缺口可见））")
 	fl.DesignRepos = repoSpecs{}
 	flag.Var(&fl.DesignRepos, "design-repo",
 		"设计文档仓 name=path（可重复——/v1/design-docs 读面+RAG 索引扩源，#200）")
@@ -259,6 +267,12 @@ func parseCoredFlags() (*coredFlags, *scheme.Scheme, error) {
 	fl.CertServerHosts = flag.String("cert-server-hosts", envOr("CORE_SYSTEM_CERT_SERVER_HOSTS", "localhost"),
 		"自举 server cert 的 DNS/IP SAN（逗号分隔；--tls-cert 缺席且 --cert-dir 给定时用）")
 	flag.Parse()
+
+	// 约定缺省推导（2026-12-10 用户裁定「默认值搞定的默认值搞定，启动项越少越好」）：
+	// 显式旗标/env 永不被覆盖，只补空值；推导逐条 stderr 可见（缺口可审计）。
+	for _, note := range fl.applyConventionalDefaults() {
+		fmt.Fprintf(os.Stderr, "cored: 约定缺省 %s\n", note)
+	}
 
 	if *fl.SchemePath == "" {
 		// issue #221：首启不再「缺少 scheme」退出——用镜像约定路径作落盘目标，

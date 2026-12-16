@@ -83,7 +83,7 @@ const SUBAGENT_TITLES = {
   refusal: () => tr('子智能体拒绝执行'),
 };
 
-/** 触发/注入行标题（D1/D2；缺词族=通用注入行不冒充身份）。 */
+/** 触发/注入行标题。 */
 export function noticeTitle(tg) {
   if (tg.id === 'subagent') return (SUBAGENT_TITLES[tg.stopReason] || (() => tr('子任务状态更新')))();
   return (TRIGGER_TITLES[tg.id] || TRIGGER_TITLES.inject)();
@@ -222,7 +222,7 @@ export function toolStateOf(hasResult, errorObj, meta, name) {
   return 'ok';
 }
 
-/** meta 计数摘要（D7 分级：search/read/diff/web 四族——字段缺席=空串不冒充）。 */
+/** meta 计数摘要。 */
 export function metaSummary(name, meta) {
   if (!meta || typeof meta !== 'object') return '';
   const nm = String(name || '').toLowerCase();
@@ -275,7 +275,7 @@ export function usageDetail(usage) {
 }
 
 /** #124 运行命令折叠组：转录里 bash/pwsh 工具节点 → 人话一行摘要（「执行了 3 条命令，均已停止」），
- * 终端原文藏展开态（零 DOM 纯函数——HTML 片供阶段条内嵌；命令缺席=空串不冒充）。 */
+ * 终端原文藏展开态。 */
 export function commandRunSummary(nodes) {
   const rows = (Array.isArray(nodes) ? nodes : []).filter((n) => {
     const nm = String((n && n.name) || '').toLowerCase();
@@ -299,10 +299,10 @@ export function commandRunSummary(nodes) {
   return { count: rows.length, stopped, running, failed, text, rawHtml };
 }
 
-/* ---------- #233：三段式步骤骨架（背景装配 / 任务执行 / 整理复盘） ----------
+/* ---------- #233：三段式步骤骨架（背景装配 / 预更新草稿 / 属性回整） ----------
  * 用户诉求（2026-12-02）：一屏 78 条「运行命令」平铺，看不出这轮几步/每步产出/当前状态。
  * 本组纯函数把转录节点切成 step：S1=会话开头的注入/通知，S2=每条用户消息一轮（含工具/助手），
- * S3=末轮结束后的整理复盘系统行。step 头只报真实计数（命令/文件/commit），缺席不编造。 */
+ * S3=末轮结束后的属性回整系统行。step 头只报真实计数（命令/文件/commit），缺席不编造。 */
 
 const CMD_TOOLS = new Set(['bash', 'pwsh']);
 const WRITE_TOOLS = new Set(['write', 'edit', 'apply_patch']);
@@ -381,14 +381,14 @@ function stepModelOf(stage, idx, nodes) {
     key: 's' + stage + '-' + idx,
     stage, idx,
     label: 'S' + stage,
-    title: stage === 1 ? tr('背景装配') : stage === 2 ? tr('任务执行') : tr('整理复盘'),
+    title: stage === 1 ? tr('背景装配') : stage === 2 ? tr('预更新草稿') : tr('属性回整'),
     nodes: rows,
     tools, commands, files, commits,
     status: stepStatusOf(rows),
   };
 }
 
-/** 转录节点 → step 组。S1=首条对话前的注入/通知；S2 按用户消息分轮；S3=末轮后的整理复盘系统行。 */
+/** 转录节点 → step 组。S1=首条对话前的注入/通知；S2 按用户消息分轮；S3=末轮后的属性回整系统行。 */
 export function stepGroupsOf(nodes) {
   const rows = (Array.isArray(nodes) ? nodes : []).filter(Boolean);
   const out = [];
@@ -465,7 +465,8 @@ export function mapTranscript(events) {
         lastBoundaryTurnStart = false;
         continue;
       }
-      nodes.push({ kind: 'user', seq, time, text: b.text, injected: false });
+      nodes.push({ kind: 'user', seq, time, text: b.text, injected: false,
+        ...(Array.isArray(data.attachments) ? { attachments: data.attachments } : {}) });
       emittedSinceTurnStart += 1;
       lastBoundaryTurnStart = false;
     } else if (type === 'assistant/message') {
@@ -525,7 +526,7 @@ export function mapTranscript(events) {
     seenToolIds.add(id);
     const t = tools.get(id);
     if (!t) continue;
-    // 中断合成（上游 tool.ts 同族）：turn/end 已过而调用未闭合=本轮中断遗留——已停止，不冒充运行中
+    // 中断合成（上游 tool.ts 同族）：turn/end 已过而调用未闭合=本轮中断遗留——已停止
     const interrupted = !t.result && lastTurnEndSeq > 0 && t.seq < lastTurnEndSeq;
     const state = interrupted ? 'stopped' : toolStateOf(!!t.result, t.error, t.meta, t.name);
     nodes.push({

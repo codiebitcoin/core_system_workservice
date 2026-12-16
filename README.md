@@ -11,6 +11,13 @@
 - [docs/architecture.md](docs/architecture.md) —— 架构设计：intent/agent/scheme/code 分层、
   GhIssueEvent → run 投影 → console 数据流、R-ENG-7/9/11 不变量、模块依赖方向与禁反向依赖。
 
+## 组目录同步
+
+管理员可在控制台的「组管理」页同步当前登录来源的组和直接成员。同步以目录中的稳定 ID 识别组。目录移除成员后，下次同步会撤销该成员通过此组获得的角色。本地角色绑定与目录组的同步可以分别管理。
+
+- LDAP 使用 `stand-user-system` 的 `group-search` 和 `user-search`。网关或 CLI 需要包含这两个操作。成员匹配使用 `UsersOU` 下由 `runtime.userSystem.ldap.userSyncFilter` 选出的账号，组使用目录返回的 `entryUUID`。
+- SSO 使用 Authentik 组列表 API。将有权读取组和成员的服务账号 API Token 存入 Secret，再在根 Scheme 设置 `spec.runtime.userSystem.ssoGroupTokenRef`，值为 `secret:<name>`。角色授予要求登录返回组声明和稳定成员标识。使用默认哈希 `sub`，或通过 OIDC 属性映射提供 `uid`。[Authentik 组列表 API](https://api.goauthentik.io/reference/core-groups-list/)
+
 ## 骨架（当前状态：可编译的骨架，不含实现）
 
 ```
@@ -52,6 +59,24 @@ internal/workflow/ Workflow 引擎（v0.8 吸收 Loop：触发规则+态机+刹�
 **单一真相**：迁移后上表三行源码只改独立仓；主仓对应路径为 git submodule（只 pin commit，禁改源码）。漂移对账=`git submodule status` 三 pin 干净 + 各仓 `MIGRATION.sha256` 全 OK。
 
 **clone 后初始化**：`git submodule update --init --recursive`（CI/build 同此步，随后 `go build ./... && go vet ./... && go test ./...`；非 Mac 开发机跑测试需带 `CORE_SYSTEM_SCHEME=<本机>/core_design/core/scheme.yaml`——测试缺省词形是 Mac 布局绝对路径，env 覆盖为既有契约）。三条 submodule 均为**不带 go.mod 的 Go 源码镜像**，纳入主仓同一 Go module 编译；自带 go.mod 会让主仓 `./...` 跳过该包、破坏编译，不要加。
+
+## 会话附件与 Office 预览
+
+内置会话在 `--ops-db` 对应目录的 `chat/attachments` 下保存原文件，转录只返回元数据和会话内地址。每条消息最多 8 个附件，单个 20 MiB，单条合计 50 MiB。反向代理的上传上限需要覆盖整个 multipart 请求。
+
+图片、音频、视频、PDF 和文本可按浏览器能力直接预览。浏览器从链接导入时受源站的跨域读取权限约束。其他格式始终保留原文件下载。
+
+设置 `CORE_CHAT_OFFICE_PREVIEW_URL` 为部署内的 Gotenberg 服务基址可启用 LibreOffice 预览。cored 通过 `POST /forms/libreoffice/convert` 将文件发给转换服务，再以会话地址提供 PDF。转换服务应仅供内网访问，并保持宏禁用、限制转换进程出网。其他 PDF 预览 Ops 可实现 `sessionchat.AttachmentPreviewOps` 并注册到会话服务。 [Gotenberg 转换接口](https://gotenberg.dev/docs/8.x/convert-with-libreoffice/convert-to-pdf/) [出网限制](https://gotenberg.dev/docs/8.x/outbound-url-filtering/)
+
+## Chat 导入运行时文档
+
+在使用 SQLite 或 MariaDB 文档库的 cored 上启用 `--allow-apply`，并用 `--media-root` 指定 cored 独占的持久目录。含凭据的附件还需要 `--secrets-db` 和通过部署秘密注入的 `CORE_SYSTEM_DOCUMENT_SECRET_KEY`，其值为 Base64 编码的 32 字节加密密钥。备份包括文档数据库、秘密数据库和 media 文件，排除 media 下的临时 `incoming` 目录。
+
+在正常 Chat 中粘贴或拖入 ZIP，再用对话说明目标，例如「将附件导入到 scope: operations」。会话已有授权 scope 时可直接说「导入附件」。正文和图稿使用现有 `Doc` 对象入口。图片文件存 media，文档版本存媒体引用。拥有目标 system 与 scope 的 `approve` 权限可通过文档的 media review 路由审查图片。
+
+文档发布由当前 Agent 生效的 root Scheme 的 `spec.runtime.publishBindings` 授权。每条绑定填写 `remote` 和精确的 `objects` 引用。创建 Release 的绑定另填 `releaseRepository`，格式为 `owner/repo`。绑定为空时发布连接器拒绝执行。
+
+只读 K8s 节点可在 `NodeExecuteOps.spec.credentialFiles.kubeconfig` 声明 `provider:Provider/<scope>/<name>`。集群 Provider 的 `spec.config.kubeconfigRef` 指向同 scope 的加密 Secret，`spec.remote` 声明上游 machine Provider。cored 在 `inspect` 和 `verify` 时校验 Workflow 执行 Agent 对集群及上游机器的 system 与 scope 权限。
 
 ## 命令行 corectl
 

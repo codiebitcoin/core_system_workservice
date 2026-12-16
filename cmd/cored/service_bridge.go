@@ -37,6 +37,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/brand"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/contextidx"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docrepo"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/ghcred"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/lessongap"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
@@ -60,6 +61,8 @@ type serviceSpawnBridge struct {
 	url     string
 	hc      *http.Client
 	agent   func(service string) (string, bool) // ServiceDesc.instances.agentRefs 解析（装配层注入）
+	// maxInflight 在途会话并发上限（2026-12-10 用户裁定并发收敛；<=0=不设限）。
+	maxInflight int
 	// #247 端口漂移活性校验：addr 每拍可刷新（文件即真相），投递前 1s TCP 探测。
 	// envAddr=CORE_SYSTEM_SERVICE_SPAWN_ADDR 原值；addrFile=桥 addr 文件路径
 	// （CORE_SYSTEM_SERVICE_SPAWN_ADDR_FILE / 缺省 $HOME/.dsh/service-spawn.addr）。
@@ -79,8 +82,16 @@ type serviceSpawnBridge struct {
 	registerSession sessionRegistrar
 	// #198 上下文装配器（构造后 SetContextAssembler 注入；nil=缺席零翻转——payload 不带
 	// contextPack 键）。派发前装配 ContextPack（面判别 tagSig→TopK+docType 概念+规则+记忆）。
-	ctxPack func(involved, contextText string) map[string]any
-	logf    func(string, ...any)
+	ctxPack workflow.AgentContextAssembler
+	// #458 service 资格围栏面（构造后 SetFenceCheck 注入；nil=缺席零翻转——围栏只收窄
+	// 「本 workflow 调该 service op」的 operator 类资格，service 内部 agent 权限仍随
+	// ServiceDesc.permissionRole 不外溢）。判定=connectops 网关同款收敛过滤（P7 条目形
+	// 逐条 ∩ workflow.scope）；拒绝=0（投影显式 failed——缺口可查注记随 reason）。
+	fenceCheck func(run workflow.RunRecord, node workflow.NodeView) (bool, string)
+	// #392 ServiceInstance 现实面登记（构造后 SetInstanceRegistrar 注入；nil=缺席零翻转
+	// ——受理回执/完成信号不登记实例，旧行为）。
+	instanceReg instanceRegistrar
+	logf        func(string, ...any)
 }
 
 // serviceReceiptStats #337 回执链监控计数（区分「回执未到/进程死亡」vs「回执已到但锚/run/投影失配丢弃」）。
@@ -451,7 +462,36 @@ func (b *serviceSpawnBridge) SetContextAssembler(a func(involved, contextText st
 	if a == nil {
 		return
 	}
-	b.ctxPack = a
+	b.ctxPack = workflow.AgentContextFunc(a)
+}
+
+// SetFenceCheck 注入 #458 service 资格围栏面（nil=缺席零翻转）。返回 (admitted, note)：
+// admitted=false 时拉起投影显式 failed（note 随 reason——围栏可查注记不静默），不派发会话。
+func (b *serviceSpawnBridge) SetFenceCheck(f func(run workflow.RunRecord, node workflow.NodeView) (bool, string)) {
+	if f == nil {
+		return
+	}
+	b.fenceCheck = f
+}
+
+// SetInstanceRegistrar 注入 #392 ServiceInstance 现实面登记（装配层在 docs DB 就绪后调用；
+// nil=不动作零翻转——受理/完成不登记实例）。登记失败只 stderr 注记，不翻转 spawn/续行
+// （附带动作非闸门——wbRecordSessionWriteback 同口径）。
+func (b *serviceSpawnBridge) SetInstanceRegistrar(r instanceRegistrar) {
+	if r == nil {
+		return
+	}
+	b.instanceReg = r
+}
+
+// noteInstance 服务实例登记/续命单点（#392：受理回执与完成信号两路共用；失败只注记）。
+func (b *serviceSpawnBridge) noteInstance(rec workflow.ServiceSpawnRecord, session string) {
+	if b.instanceReg == nil {
+		return
+	}
+	if err := b.instanceReg(rec, session); err != nil {
+		b.logf("service 实例登记失败（service=%s run=%d——登记是附带动作不翻转派发）: %v", rec.Service, rec.Run, err)
+	}
 }
 
 // SetWritebackStore 注入 #217 结构化改动账回写源（装配层在 docs DB 就绪后调用；
@@ -487,7 +527,7 @@ func (b *serviceSpawnBridge) wbRecordSessionWriteback(rec workflow.TriggerRecord
 	rawLessons := nonEmptyTrimmed(rec.Lessons)
 	verdict := strings.TrimSpace(rec.Verdict)
 	if len(files) == 0 && len(rawLessons) == 0 && verdict == "" {
-		return // 无改动账词=无账可落（不冒充）
+		return // 无改动账词=无账可落
 	}
 	// #335 缺口 1：judge lessons 分类——rule-gap 触发文档补全提案（携带 run/event/issue），
 	// task-lesson 进记忆面；未合入的 rule-gap 保留单前缀（合入后自动降权剔除）。
@@ -572,7 +612,7 @@ func nonEmptyTrimmed(in []string) []string {
 
 // serviceLogPath 宿主日志路径兜底（#148：宿主回执 logPath 优先，缺席=按
 // service-<wf>_<run>_<node>.log 确定性词形拼 home/logs——与部署侧宿主落盘同词形）。
-// 锚登记失败时此路径随投影落账，前端抽屉显式示缺口不冒充「未拉起」。
+// 锚登记失败时此路径随投影落账，前端抽屉显式示缺口。
 func serviceLogPath(rec workflow.ServiceSpawnRecord, ackPath string) string {
 	if p := strings.TrimSpace(ackPath); p != "" {
 		return p
@@ -588,7 +628,21 @@ func serviceLogPath(rec workflow.ServiceSpawnRecord, ackPath string) string {
 // SpawnFromRun 实现 workflow.ServiceSpawner（非阻塞：投递在异步 goroutine，投影在探测
 // 通过后才落 spawned——#247 不再先写「spawned 空壳」再翻词）。
 func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.NodeView) {
+	// 在途并发上限（2026-12-10 用户裁定「并发降低」——50 个验收会话同飞打爆内存/load
+	// 实证）：在途 spawned 会话数达上限即不派发本轮——run 保持挂起，下一推进拍重试
+	// （既有 suspend/resume 语义即天然排队队列）；上限 scheme 直配
+	// runtime.spawnBridges.serviceSpawn.maxInflight（缺省 2），<=0=不设限（零翻转）。
+	if max := b.maxInflight; max > 0 && b.inflightSpawned() >= max {
+		b.logf("service 派发限流（在途=%d >= 上限=%d）——run=%d 保持挂起，下拍重试（排队不丢弃）", b.inflightSpawned(), max, run.Run)
+		return
+	}
 	agent, ok := b.agent(node.Service)
+	profile := ""
+	var agentErr error
+	if node.AgentRef != "" {
+		agent, profile, agentErr = resolveServiceNodeAgent(b.repo, node)
+		ok = agentErr == nil
+	}
 	if !ok {
 		b.logf("service 桥 agent 解析缺席（service=%s——ServiceDesc.instances.agentRefs 未命中，投影照落诚实缺席）", node.Service)
 	}
@@ -597,11 +651,23 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 		Service: node.Service, Op: node.Op, Agent: agent, Role: node.Role,
 		Context: node.ContextFields, Status: workflow.SpawnSpawned, At: time.Now(),
 	}
+	if agentErr != nil {
+		if rec := b.spawns.Dispatch(req); rec.Seq != 0 {
+			b.spawns.MarkCompleted(rec.Run, rec.Node, workflow.SpawnFailed)
+			if b.runs != nil {
+				b.runs.FailServiceSpawn(rec.Run, rec.Phase, rec.Node, agentErr.Error(), "failureEdge=agent-ref")
+			}
+		}
+		return
+	}
 	payload := map[string]any{
 		"workflow": req.Workflow, "run": req.Run,
 		"node": req.Node, "phase": req.Phase, "service": req.Service, "op": req.Op,
 		"agent": req.Agent, "role": req.Role, "context": req.Context,
 		"involved": run.Involved, // 溯源锚随载荷（2026-11-28 sybran-release-update——派发会话须知道「什么到了货」：GhReleaseEvent involved=Repository/<repo>）
+	}
+	if profile != "" {
+		payload["agentProfile"] = profile
 	}
 	// 作业定义随载荷（2026-11-28 用户裁决「都做到 developer/deploy-system 的 agent」：
 	// develop/deploy 作业文本=ServiceDesc spec.ops[].job 声明面——宿主会话 prompt 组装源）。
@@ -610,6 +676,9 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 	// 载荷显式留痕，绝不把缺闸文本冒充「已验作业」派发；不可机读=不注入 job 并记缺口。
 	jobMissing := false
 	if job, gaps, ok := serviceJobLookupWithGates(b.repo, req.Service, req.Op); ok {
+		if node.Prompt != "" {
+			job += "\n\n" + node.Prompt
+		}
 		payload["job"] = job
 		if len(gaps) > 0 {
 			payload["devGateGaps"] = gaps
@@ -620,7 +689,7 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 	} else {
 		jobMissing = true
 		if isDeveloperService(req.Service) {
-			b.logf("developer 作业声明不可机读（service=%s op=%s）——三闸文本未随载荷派发，不冒充已验", req.Service, req.Op)
+			b.logf("developer 作业声明不可机读（service=%s op=%s）——三闸文本未随载荷派发，", req.Service, req.Op)
 			if len(gaps) > 0 {
 				payload["devGateGaps"] = gaps
 			}
@@ -656,10 +725,44 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 	} else {
 		brief = map[string]any{}
 	}
+	declared := workflowAgentInputs(run, node, b.memo)
+	for _, key := range node.ContextFields {
+		if value, ok := declared[key]; ok {
+			if _, exists := brief[key]; !exists || key == "diff" || key == "result" {
+				brief[key] = value
+			}
+		}
+	}
+	if round, ok := declared["previousRound"]; ok {
+		brief["previousRound"] = round
+	}
+	if len(brief) > 0 {
+		payload["briefing"] = brief
+	}
+	// #458 service 资格围栏（先于 issue/作业闸——资格缺口是更前置的确定性缺席）：
+	// workflow scope 只收窄「本 workflow 调该 service op」的 operator 类资格；service 内部
+	// agent 权限仍随 ServiceDesc.permissionRole（围栏不外溢进 service）。拒绝=拉起投影显式
+	// failed（围栏可查注记随 reason），不派发会话（#299 同款——拦截后无回执可达不留给超时
+	// 闸兜底，立即失败终态父 join 按失败如实计）。nil=缺席零翻转。
+	if b.fenceCheck != nil {
+		if admitted, note := b.fenceCheck(run, node); !admitted {
+			rec := b.spawns.Dispatch(req)
+			if rec.Seq == 0 {
+				return // 单飞命中（在途拉起已在账——不重复出站）
+			}
+			b.spawns.MarkCompleted(rec.Run, rec.Node, workflow.SpawnFailed)
+			reason := "service 资格被 workflow 围栏拒绝（agent.role ∩ workflow.scope 收敛后无命中条目）——" + note
+			if b.runs != nil && b.runs.FailServiceSpawn(rec.Run, rec.Phase, rec.Node, reason, "failureEdge=fence-denied workflow="+run.Workflow) {
+				b.logf("围栏资格闸→run 失败终态（run=%d node=%s workflow=%s）——父 join 按失败计（#458 规则 24）", rec.Run, rec.Node, run.Workflow)
+			}
+			b.logf("service 资格围栏拒绝（service=%s op=%s workflow=%s）：%s——不派发会话，拉起投影显式 failed", req.Service, req.Op, run.Workflow, note)
+			return
+		}
+	}
 	// #281 根因①：issue 词形 involved 的原文三路（gh 直读/planItem 回补/对象 spec 内联）
 	// 全空=developer 会话拿不到「修什么」只会落占位稿——不再派发（#174 同语义，缺口可见）：
 	// 拉起投影显式 failed、run 保持挂起，等 issue 可读（gh 连通/token/对象库回填）后重开。
-	// repo 缺席=零翻转口径（读不出可读性不冒充「不可读」，照常投递）。
+	// repo 缺席=零翻转口径。
 	issueUnreadable, issueUnreadableRepo, issueUnreadableNum := false, "", int64(0)
 	issueUnreadableWhys := []string{} // #321 三路逐路因由（日志+失败终态理由随行）
 	if isDeveloperService(req.Service) && b.repo != nil {
@@ -687,7 +790,7 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 	}
 	// #197 verify 相位面判别：VLM 分支（ui 类）= verify-vlm-frontend 实例指令 + rule_ux.md
 	// 检查单 + AcceptanceDoc trace 词形随载荷（宿主据此执行截图→VLM→落报告）；code 分支=
-	// 零键（既有验收通路零翻转，不冒充 VLM 词形）。
+	// 零键。
 	if vb := b.verifyBranch(run); vb != nil {
 		payload["verifyBranch"] = vb
 		b.logf("verify 面判别随载荷（run=%d surface=%s kind=%s workflowRef=%s checklist=%s）",
@@ -697,12 +800,12 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 	// 面判别 tagSig→TopK 检索+docType 概念+规则文档+session 记忆召回——nil=缺席零翻转。
 	var briefCp map[string]any
 	if b.ctxPack != nil {
-		if cp := b.ctxPack(run.Involved, b.contextText(run, req.Context)); cp != nil {
+		if cp := b.ctxPack.Pack(run.Involved, b.contextText(run, req.Context)); cp != nil {
 			payload["contextPack"] = cp
 			briefCp = cp
 			b.logf("contextPack 装配随载荷（run=%d node=%s cacheKey=%s cacheWhy=%s degraded=%v）", run.Run, req.Node, cp["cacheKey"], cp["cacheWhy"], cp["degraded"])
 			// issue #201 透明面板：service 派发也留快照（contextPack/refs 可审计——
-			// 派发缺席/未命中=不落，读侧显式注记旧代 run，不冒充）。
+			// 派发缺席/未命中=不落，读侧显式注记旧代 run）。
 			b.landContextSnapshot(run, node, cp)
 		}
 	}
@@ -725,7 +828,6 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 	// #174 no-op 显式化：作业定义整体缺席（ServiceDesc 不可读 / spec.ops 无该 op 的 job
 	// 声明）时不再派发空作业会话静默跑完冒充 converged——拉起投影显式翻 failed（缺口
 	// 可见），run 保持挂起等待作业声明补齐或人工终止，零无作业会话出站。
-	// （repo 缺席=零翻转口径：读不到声明不冒充「无作业」，照常投递。）
 	// #281 根因①：issue 原文不可读=不派发占位稿会话（先于作业缺席闸——缺口因由更前置）。
 	// #299：闸后不派会话=完成回执永不到达——run 挂在 service 相位只剩 sweep 超时兜底
 	// （27310/27322/27333 三连实证：拦截→无回执→20min stale 重试也拦截→30min 挂起超时）。
@@ -737,12 +839,12 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 			return // 单飞命中（在途拉起已在账——不重复出站）
 		}
 		b.spawns.MarkCompleted(rec.Run, rec.Node, workflow.SpawnFailed)
-		reason := fmt.Sprintf("service 无可读 issue 原文（%s#%d 三路全空：%s）——不派发占位稿会话，失败终态（#281 根因①不冒充修复完成；#321 因由上报；#299 不空等超时闸）",
+		reason := fmt.Sprintf("service 无可读 issue 原文（%s#%d 三路全空：%s）——不派发占位稿会话，失败终态",
 			issueUnreadableRepo, issueUnreadableNum, strings.Join(issueUnreadableWhys, "；"))
 		if b.runs != nil && b.runs.FailServiceSpawn(rec.Run, rec.Phase, rec.Node, reason, "failureEdge=issue-unreadable involved="+run.Involved) {
 			b.logf("issue 不可读闸→run 失败终态（run=%d node=%s）——父 join 按失败计，不空等 30min 超时（#299）", rec.Run, rec.Node)
 		}
-		b.logf("service 无可读 issue 原文（service=%s op=%s involved=%s）——不派发占位稿会话，拉起投影显式 failed（issue #281 根因①不冒充修复完成）", rec.Service, rec.Op, run.Involved)
+		b.logf("service 无可读 issue 原文（service=%s op=%s involved=%s）——不派发占位稿会话，拉起投影显式 failed", rec.Service, rec.Op, run.Involved)
 		return
 	}
 	if jobMissing && b.repo != nil {
@@ -751,11 +853,11 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 			return // 单飞命中（在途拉起已在账——不重复出站）
 		}
 		b.spawns.MarkCompleted(rec.Run, rec.Node, workflow.SpawnFailed)
-		reason := fmt.Sprintf("service 无作业定义（service=%s op=%s）——不派发空作业会话，失败终态（#174 不冒充 converged；#299 不空等超时闸）", rec.Service, rec.Op)
+		reason := fmt.Sprintf("service 无作业定义（service=%s op=%s）——不派发空作业会话，失败终态", rec.Service, rec.Op)
 		if b.runs != nil && b.runs.FailServiceSpawn(rec.Run, rec.Phase, rec.Node, reason, "failureEdge=job-missing service="+rec.Service+" op="+rec.Op) {
 			b.logf("作业缺席闸→run 失败终态（run=%d node=%s）——父 join 按失败计，不空等 30min 超时（#299）", rec.Run, rec.Node)
 		}
-		b.logf("service 无作业定义（service=%s op=%s）——不派发空作业会话，拉起投影显式 failed（#174 不冒充 converged）", rec.Service, rec.Op)
+		b.logf("service 无作业定义（service=%s op=%s）——不派发空作业会话，拉起投影显式 failed", rec.Service, rec.Op)
 		return
 	}
 	go func() {
@@ -851,7 +953,7 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 		// #148 spawn 即登记：回执锚向活性账登记一次心跳——执行期 corectl sessions 可见、
 		// watchdog/resume 与前端抽屉读同一锚。真实会话锚（session-*）按原词登记；pid 降级
 		// 锚（pid:<n>）亦登记（降级词形显式带「pid 锚降级」——执行中 service 会话全程可见
-		// 口径优先，锚词形即诚实降级自证，不冒充真实会话 id）；登记失败只 stderr 注记，
+		// 口径优先，锚词形即诚实降级自证）；登记失败只 stderr 注记
 		// 锚缺口由日志路径兜底。
 		if b.registerSession != nil && sess != "" {
 			low := strings.ToLower(sess)
@@ -875,6 +977,10 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 				}
 			}
 		}
+		// #392 spawn 即登记：受理回执即向文档库 upsert ServiceInstance（scope=ServiceDesc
+		// 声明 scope，fieldManager=spawn-bridge，lastHeartbeat 续命）——声明系统有真实运行面
+		// 时实例自动出现，attention「还没有实例」不再靠手工 backfill。
+		b.noteInstance(rec, sess)
 		b.logf("service 桥已受理（workflow=%s run=%d node=%s service=%s op=%s agent=%s status=%s session=%s log=%s）",
 			rec.Workflow, rec.Run, rec.Node, rec.Service, rec.Op, rec.Agent, ack.Status, sess, logPath)
 	}()
@@ -883,12 +989,35 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 // RetireStaleServiceSpawn 实现 workflow.ServiceSpawnRetirer（#126）：service 挂起超时重试
 // 派发前引擎调本面把旧死会话投影翻 stale 收口，解除单飞锁——随后的 SpawnFromRun 才真正
 // 落新投影（新 seq/新 pid 锚），杜绝「retry 只留痕不重拉起」的中间态。委托 ServiceSpawnLog。
+// SetMaxInflight 装配层注入在途上限（scheme runtime.spawnBridges.serviceSpawn.maxInflight）。
+func (b *serviceSpawnBridge) SetMaxInflight(n int) { b.maxInflight = n }
+
+// inflightSpawnCurrentWindow 在途计数的时间窗（超窗的 spawned 记录=幽灵账——会话已死
+// 但收口通路没跑到（人工 kill/外路失败）；30min=service 挂起超时同窗，超窗必已被
+// 阈值闸收口/重试，不该再占并发额度）。
+const inflightSpawnWindow = 30 * time.Minute
+
+// inflightSpawned 当前在途 spawned 会话数（拉起投影活账——完成/失败即出账；
+// 只数窗口内的活账——幽灵记录不计入，否则限流被死账顶死、队列永不放行
+// 2026-12-10 产线实证：28 条幽灵 spawned 把上限 4 顶满，仅 1 会话真跑）。
+func (b *serviceSpawnBridge) inflightSpawned() int {
+	n := 0
+	cutoff := time.Now().Add(-inflightSpawnWindow)
+	for i := range b.spawns.State().Records {
+		r := b.spawns.State().Records[i]
+		if r.Status == workflow.SpawnSpawned && r.At.After(cutoff) {
+			n++
+		}
+	}
+	return n
+}
+
 func (b *serviceSpawnBridge) RetireStaleServiceSpawn(run int64, node string) bool {
 	return b.spawns.RetireStaleServiceSpawn(run, node)
 }
 
 // landContextSnapshot issue #201 透明面板：service 派发的上下文快照落 run（零翻转——
-// runs 缺席/快照 sink 未注入/环未命中=不落账，读侧显式注记旧代 run 不冒充）。
+// runs 缺席/快照 sink 未注入/环未命中=不落账，读侧显式注记旧代 run ）。
 func (b *serviceSpawnBridge) landContextSnapshot(run workflow.RunRecord, node workflow.NodeView, cp map[string]any) {
 	if b.runs == nil || cp == nil {
 		return
@@ -975,7 +1104,7 @@ func (b *serviceSpawnBridge) ServiceSignal(rec workflow.TriggerRecord) {
 	}
 	status := workflow.SpawnCompleted
 	if rec.Level == "error" || rec.Level == "fatal" {
-		status = workflow.SpawnFailed // 失败退出：run 保持挂起（缺口可见，不冒充可续行）
+		status = workflow.SpawnFailed // 失败退出：run 保持挂起
 	}
 	spawnRec, sess, ok := b.spawns.MarkCompleted(runN, node, status)
 	if !ok {
@@ -988,6 +1117,9 @@ func (b *serviceSpawnBridge) ServiceSignal(rec workflow.TriggerRecord) {
 	b.mu.Lock()
 	b.receipts.Matched++
 	b.mu.Unlock()
+	// #392 完成信号命中亦续一拍实例心跳（会话完成=服务现实面仍有活动——lastHeartbeat/
+	// lastRun 随行；失败/重复信号两路不喂，诚实反映活性）。
+	b.noteInstance(spawnRec, sess)
 	_ = spawnRec // 拉起投影终态词形已在账（写穿透随 MarkCompleted）——续行锚=sess
 	// #331：完成回执若带真实 dsh session-* 锚，升级降级 pid 锚（或补齐空锚），
 	// 使 SessionLog、run.rawSessions 与 run.history 均锚定真实会话 id。
@@ -1096,7 +1228,7 @@ func serviceJobLookupWithGates(repo repository.Repository, service, op string) (
 }
 
 // contextText 装配器检索文本（#216：contextPassing 字段名之外补 planItem 面词形/标题/
-// 聚类标签——同面簇只检索一次同面规则文档；标签缺失=如实空词，不冒充 ui/docs）。
+// 聚类标签——同面簇只检索一次同面规则文档；标签缺失=如实空词）。
 func (b *serviceSpawnBridge) contextText(run workflow.RunRecord, fields []string) string {
 	var parts []string
 	parts = append(parts, fields...)
@@ -1119,6 +1251,9 @@ func (b *serviceSpawnBridge) contextText(run workflow.RunRecord, fields []string
 // （title+body——会话知道要修什么，不编造）。identity 恒在场；业务字段全空=只带 identity。
 func (b *serviceSpawnBridge) briefing(run workflow.RunRecord) map[string]any {
 	brief := map[string]any{"identity": brand.Self}
+	if item := nodeExecutePlanItem(run, b.memo); len(item) > 0 {
+		brief["planItem"] = item
+	}
 	defer func() {
 		keys := make([]string, 0, len(brief))
 		for k := range brief {
@@ -1131,9 +1266,6 @@ func (b *serviceSpawnBridge) briefing(run workflow.RunRecord) map[string]any {
 		}
 	}()
 	if b.memo != nil {
-		if m := b.memo.GetMap(run.Run, "planItem"); m != nil {
-			brief["planItem"] = m
-		}
 		if run.ParentRun > 0 {
 			if s := b.memo.GetString(run.ParentRun, "planSummary"); s != "" {
 				brief["judge"] = s
@@ -1304,7 +1436,7 @@ func clipRunes(s string, n int) string {
 // verifyBranch #197 verify 相位面判别投影（载荷词形——verify/acceptance 节点拉起时随载荷）：
 // surface=ui → VLM 分支（executor=dsh / workflow ref=verify-vlm-frontend / 检查单=rule_ux.md
 // R-UX-3/4/11/12 + 本次 issue 验收条款 / acceptanceDoc trace 声明 verifies=<原 issue>）；
-// 其余面→nil（code 分支零翻转——既有 verify 通路原样，不冒充 VLM 词形）。
+// 其余面→nil。
 func (b *serviceSpawnBridge) verifyBranch(run workflow.RunRecord) map[string]any {
 	node, ok := workflow.ServiceNodeOf(run.Nodes, run.Phase)
 	if !ok {
@@ -1357,6 +1489,13 @@ func (b *serviceSpawnBridge) verifyBranch(run workflow.RunRecord) map[string]any
 
 // ghAPIBase GitHub REST 基址（测试可覆写指向 httptest——生产恒官方端点）。
 var ghAPIBase = "https://api.github.com"
+
+// ghTokenResolver #329 GH 凭据面（装配层经 SetGHTokenResolver 注入 secretRef → secrets-db
+// 解析；零注入=env 降级兼容期——旧测试/裸跑零改造）。token 值内存持有，不落日志/信封。
+var ghTokenResolver = ghcred.Resolver{}
+
+// SetGHTokenResolver 装配层注入 GH 凭据解析器（main.go 构建 secStore 后调用一次）。
+func SetGHTokenResolver(r ghcred.Resolver) { ghTokenResolver = r }
 
 // ghIssueText GitHub REST 拉 issue 原文（title+body——approvaldiff.judge.go readSubject 的
 // cored 侧同源形；org 前缀由 ConnectorOps/global/connectops-gh config.owner 补全，零硬编码；
@@ -1411,7 +1550,11 @@ func ghIssueTextOnce(src repository.Repository, repo string, number int64) (text
 	if err != nil {
 		return "", "请求构建失败: " + err.Error()
 	}
-	tok := strings.TrimSpace(os.Getenv("GH_TOKEN"))
+	// #329：凭据面统一走 secretRef → secrets-db 解析（env 仅降级后备）；token 内存持有不落日志。
+	tok, credNote, credErr := ghTokenResolver.Token()
+	if credErr != nil {
+		return "", "GH 凭据解析失败（" + credErr.Error() + "——显式失败不静默）"
+	}
 	if tok != "" {
 		req.Header.Set("Authorization", "Bearer "+tok)
 	}
@@ -1426,11 +1569,7 @@ func ghIssueTextOnce(src repository.Repository, repo string, number int64) (text
 		case resp.StatusCode == http.StatusNotFound:
 			note = "（repo/issue 号在 GitHub 不存在——锚 repo 词疑似 workflow 名，#321 词形）"
 		case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-			if tok == "" {
-				note = "（env GH_TOKEN 缺席——未认证限频面）"
-			} else {
-				note = "（GH_TOKEN 在场仍被拒——token 失效/越权/限频）"
-			}
+			note = "（" + credNote + "——token 失效/越权/限频）"
 		}
 		return "", fmt.Sprintf("HTTP %d%s", resp.StatusCode, note)
 	}
@@ -1511,7 +1650,7 @@ func issueUnreadableReasons(src repository.Repository, run workflow.RunRecord, m
 // 只认 `<repo>#<int>` 词形，Proposal/<scope>/<name> 与 Workflow/<scope>/<name> 锚的 run 在
 // briefing.issue 上恒缺席（会话诚实 blocked 空转，111/114 会话根因之一）。本函数从 repository
 // 读对象 spec 的 title/summary/goal/background/acceptance 字段拼人话原文；只认这两类词形
-// （其余 kind 的 spec 词形不冒充 issue 原文）。对象缺席/不可机读/字段全空=空串（诚实缺席，
+// 对象缺席/不可机读/字段全空=空串（诚实缺席
 // 不编造——#174 同语义）。
 func objectSpecBrief(repo repository.Repository, involved string) string {
 	if repo == nil {
@@ -1519,7 +1658,7 @@ func objectSpecBrief(repo repository.Repository, involved string) string {
 	}
 	kind, scope, name, ok := splitObjectKey(involved)
 	if !ok || (kind != "Proposal" && kind != "Workflow") {
-		return "" // 非 Proposal/Workflow 词形=不读不冒充
+		return "" // 非 Proposal/Workflow 词形=不读
 	}
 	o, err := repo.Get(context.Background(), kind, scope, name)
 	if err != nil || o == nil {
@@ -1603,44 +1742,91 @@ func ghOwnerOf(src repository.Repository) string {
 // workflowDocLookup 同款口径；首个 instance 的首个 agentRef=service 的执行 agent 投影）。
 // 未挂库/未命中=ok=false（诚实缺席——投影照落 agent 空，不编造）。
 func serviceAgentLookup(repo repository.Repository) func(string) (string, bool) {
-	if repo == nil {
-		return func(string) (string, bool) { return "", false }
-	}
 	return func(service string) (string, bool) {
-		if service == "" {
+		refs := serviceAgentRefs(context.Background(), repo, service)
+		if len(refs) == 0 {
 			return "", false
 		}
-		objs, err := repo.List(context.Background(), "ServiceDesc", "")
-		if err != nil {
-			return "", false
-		}
-		var raw []byte
-		for _, o := range objs {
-			if o.Name == service {
-				raw = o.Content
-				if o.Scope == "global" {
-					break // global 同名优先（workflowDocLookup 同款确定性投影）
-				}
+		return refs[0], true
+	}
+}
+
+func serviceAgentRefs(ctx context.Context, repo repository.Repository, service string) []string {
+	if repo == nil || service == "" {
+		return nil
+	}
+	objs, err := repo.List(ctx, "ServiceDesc", "")
+	if err != nil {
+		return nil
+	}
+	var raw []byte
+	for _, obj := range objs {
+		if obj.Name == service {
+			raw = obj.Content
+			if obj.Scope == "global" {
+				break
 			}
 		}
-		if raw == nil {
-			return "", false
+	}
+	type instance struct {
+		AgentRefs []string `yaml:"agentRefs"`
+	}
+	var doc struct {
+		Instances []instance `yaml:"instances"`
+		Spec      struct {
+			Instances []instance `yaml:"instances"`
+		} `yaml:"spec"`
+	}
+	if len(raw) == 0 || yaml.Unmarshal(raw, &doc) != nil {
+		return nil
+	}
+	var refs []string
+	for _, inst := range append(doc.Spec.Instances, doc.Instances...) {
+		for _, ref := range inst.AgentRefs {
+			if ref = strings.TrimSpace(ref); ref != "" {
+				refs = append(refs, ref)
+			}
+		}
+	}
+	return refs
+}
+
+func serviceAgentKey(ref string) (scope, name string) {
+	prefix, rest, ok := strings.Cut(ref, "/")
+	if !ok || !strings.EqualFold(prefix, "agent") {
+		return "", ""
+	}
+	if i := strings.LastIndexByte(rest, '/'); i >= 0 {
+		return rest[:i], rest[i+1:]
+	}
+	return "global", rest
+}
+
+func resolveServiceNodeAgent(repo repository.Repository, node workflow.NodeView) (ref, profile string, err error) {
+	scope, name := serviceAgentKey(node.AgentRef)
+	if scope == "" || name == "" {
+		return "", "", fmt.Errorf("service 节点的 agentRef 应为 Agent/<scope>/<name>")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for _, allowed := range serviceAgentRefs(ctx, repo, node.Service) {
+		allowedScope, allowedName := serviceAgentKey(allowed)
+		if allowedScope != scope || allowedName != name {
+			continue
+		}
+		obj, err := repo.Get(ctx, "Agent", scope, name)
+		if err != nil {
+			return "", "", fmt.Errorf("service 节点引用的 Agent 不可读")
 		}
 		var doc struct {
-			Instances []struct {
-				AgentRefs []string `yaml:"agentRefs"`
-			} `yaml:"instances"`
+			Spec struct {
+				SessionProfile string `yaml:"sessionProfile"`
+			} `yaml:"spec"`
 		}
-		if yaml.Unmarshal(raw, &doc) != nil {
-			return "", false
+		if err := yaml.Unmarshal(obj.Content, &doc); err != nil {
+			return "", "", fmt.Errorf("service 节点引用的 Agent 声明不可读")
 		}
-		for _, inst := range doc.Instances {
-			for _, a := range inst.AgentRefs {
-				if a = strings.TrimSpace(a); a != "" {
-					return a, true
-				}
-			}
-		}
-		return "", false
+		return allowed, strings.TrimSpace(doc.Spec.SessionProfile), nil
 	}
+	return "", "", fmt.Errorf("service 节点引用的 Agent 未列在 ServiceDesc 实例中")
 }

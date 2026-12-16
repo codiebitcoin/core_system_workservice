@@ -22,22 +22,24 @@ const PARAM_EXITS = {
   chat: { go: 'chat', label: '进入会话' },
   session: { go: 'chat', label: '回会话' },
   headless: { go: 'workflows', label: '回流程运行' },
-  task: { go: 'tasks', label: '回工作与流程' },
+  task: { go: 'tasks', label: '回任务中心' },
   event: { go: 'events', label: '回事件管控' },
-  doc: { go: 'docs', label: '回文档与资产' },
+  doc: { go: 'obj', label: '回对象工作台' },
   wf: { go: 'workflows', label: '回流程运行' },
   prop: { go: 'proposals', label: '回提案' },
-  approval: { go: 'approvals', label: '回 Agent 辅助' },
+  approval: { go: 'approvals', label: '回人机协同' },
   s: { go: 'home', label: '回首页' },
-  service: { go: 'welcome', label: '回总览' },
+  service: { go: 'home', label: '回对话' },
 };
 
 /* 未知路径候选的可读落点名（#120：拼错路径给「你是不是想找」而不是死胡同）。 */
 const ROUTE_LABELS = {
-  home: '首页', welcome: '总览', events: '事件管控', tasks: '任务中心', approvals: 'Agent 辅助',
+  home: 'Welcome', welcome: 'Welcome', overview: 'Welcome', events: '事件管控', tasks: '任务中心', approvals: '人机协同', metrics: '指标',
   approval: '审批详情',
   proposals: '提案', workflows: '流程运行', docs: '文档与资产', tags: '标签', audit: '审计报告',
   connectors: '连接层', tree: '对象树', deploy: '部署状态',
+  /* #466：alias 词形（canonical 落点人话名——建议项与路由表同源） */
+  'dev-home': 'dev 工作台', 'deploy-view': '部署视图',
 };
 
 /** 解析 hash → 已解码段数组（空 hash=[]；查询串剥除；非法编码段原样保留不抛）。
@@ -70,6 +72,37 @@ export function createRouter(opts = {}) {
   const routes = [];
   let viewEl = null;
   let current = { route: '', pattern: '', segs: [], params: {} };
+  let renderedHash;
+  let routeLifetime;
+  const listScroll = new Map();
+
+  function rememberListScroll(hash) {
+    const path = parseHash(hash);
+    if (!['proposals', 'tasks', 'docs', 'designdoc', 'obj', 'objlist', 'chatlist'].includes(path[0]) ||
+        path.length > (['obj', 'objlist', 'chatlist'].includes(path[0]) ? 2 : 1)) return;
+    if (listScroll.size >= 64) listScroll.delete(listScroll.keys().next().value);
+    listScroll.set(hash, viewEl.scrollTop || 0);
+  }
+
+  function restoreListScroll(sought, signal) {
+    if (!sought || typeof MutationObserver === 'undefined') return;
+    let timer;
+    const finish = () => {
+      observer.disconnect();
+      clearTimeout(timer);
+      signal.removeEventListener('abort', finish);
+    };
+    const restore = () => {
+      if (viewEl.scrollHeight - viewEl.clientHeight < sought) return;
+      finish();
+      viewEl.scrollTop = sought;
+    };
+    const observer = new MutationObserver(restore);
+    observer.observe(viewEl, { childList: true, subtree: true });
+    signal.addEventListener('abort', finish, { once: true });
+    timer = setTimeout(finish, 8000);
+    restore();
+  }
 
   function resolve(segs) {
     for (const r of routes) {
@@ -90,7 +123,7 @@ export function createRouter(opts = {}) {
   }
 
   /** 裸路径「缺参数」诊断：segs 是某已注册模式的前缀且下一段为 :param → 报缺失参数名；
-   * 完全不相干的词形仍走未知路径（不冒充）。 */
+   * 完全不相干的词形仍走未知路径。 */
   function missingParamOf(segs) {
     for (const r of routes) {
       const ps = r.pattern.split('/');
@@ -151,22 +184,35 @@ export function createRouter(opts = {}) {
       api.render();
       return api;
     },
-    /** 解析当前 hash → 匹配屏执行（未命中=404 词形，不冒充内容）。 */
+    /** 解析当前 hash → 匹配屏执行。 */
     render() {
       if (!viewEl || typeof location === 'undefined') return null;
-      const segs = parseHash(location.hash);
+      const hash = location.hash;
+      const moved = renderedHash !== hash;
+      if (moved) {
+        if (renderedHash !== undefined) rememberListScroll(renderedHash);
+        routeLifetime?.abort();
+        routeLifetime = new AbortController();
+        renderedHash = hash;
+        viewEl.onclick = null;
+        viewEl.oninput = null;
+        viewEl.scrollTop = 0;
+      }
+      const signal = routeLifetime.signal;
+      const segs = parseHash(hash);
       if (!segs.length) segs.push(opts.defaultRoute || 'home');
       const hit = resolve(segs);
       if (!hit) {
-        current = { route: '404', pattern: '', segs, params: {} };
+        current = { route: '404', pattern: '', segs, params: {}, signal };
         viewEl.innerHTML = notFoundHtml(segs, missingParamOf(segs));
         return null;
       }
       /* #74：别名命中（objlist）保留清单 route 名——objects.js 据此分派清单屏；
        * 显式注册的 objlist 路由按 pattern 首段自然得 objlist，两条路同归。 */
       current = { route: hit.alias ? 'objlist' : hit.r.pattern.split('/')[0],
-        pattern: hit.alias ? 'objlist' : hit.r.pattern, segs, params: hit.params };
+        pattern: hit.alias ? 'objlist' : hit.r.pattern, segs, params: hit.params, signal };
       hit.r.fn(viewEl, hit.params);
+      if (moved) restoreListScroll(listScroll.get(hash), signal);
       return hit.r;
     },
   };

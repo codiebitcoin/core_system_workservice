@@ -11,7 +11,7 @@
  *   · 核心 Agent 行下注会话活性（GET /v1/sessions，60s 模块级缓存——本文件自持）。
  *   · 收件箱统计卡在快照缺席（null/undefined）时整卡不渲染（不是显示「—」）。
  * 零自建状态——一切来自 store（/v1/snapshot 基线 + patch 增量）；循环卡=GET /v1/loop/current
- * 现读（缺席/失败=诚实降级词形，不冒充无循环）。
+ * 现读。
  * #94（2026-11-29）：
  *   · 区一在跑判定改非终态闭合集 isTerminalRun（workflow-parts 导出，与后端
  *     terminalRunStatus 同源）——此前裸排 done/failed/canceled 漏 converged，8 条里 7 条
@@ -34,10 +34,10 @@ import { esc, relAge, fmtNum, trunc } from '../core/format.js';
 import { runTitleHtml, runDisplayTitle } from './run-title.js';
 import { confirmModal, toast } from './modal.js';
 import { runApprovalInfoOf, runApprovalInfoHtml, approvalDetailRouteOf } from './approvals.js';
-import { pendingItems as approvalLedgerItems, pendingItemScope, runTerminalIn, runGrantedInLedger, draftKey } from './approvals-model.js';
+import { pendingItems as approvalLedgerItems, pendingItemScope, draftKey } from './approvals-model.js';
 import { chip, chipGo, emptyBox, objRoute } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
-import { BRAND, BRAND_FULL } from '../core/brand.js';
+import { BRAND } from '../core/brand.js';
 import { isTerminalRun, RUN_CLS } from './workflow-parts.js';
 /* T-UI-01：待处理计数单一事实源——GET /v1/inbox（模块 30s 缓存共享）；
  * 与首页胶囊/侧栏徽标同一响应同一函数（pendingCountOf），不再本页自算另一口径。 */
@@ -50,34 +50,10 @@ function taskPhaseOf(x) {
 }
 
 /* ── #195 指标分层：ⓘ 口径提示（hover 可见，正文不复读） ── */
-function infoTip(text) {
-  return text
-    ? '<span class="stat-info" title="' + esc(text) + '" aria-label="' + esc(text) + '">ⓘ</span>'
-    : '';
-}
-
-/* ── 摘要统计卡（非零主指标：大数字 + 可点深链 + ⓘ；零值降灰） ── */
-function statCard(label, num, sub, route, cls, tip) {
-  const zero = Number(num) === 0;
-  return '<div class="stat ' + esc(cls || '') + (zero ? ' zero' : '') + '" data-go="' + esc(route) + '" role="link">' +
-    '<div class="st-num">' + esc(fmtNum(num)) + '</div>' +
-    '<div class="st-label">' + esc(label) + infoTip(tip) + '<span class="small faint">' + esc(sub || '') + '</span></div>' +
-    '</div>';
-}
 
 /* 空态单行灰字注记（不占独立巨卡）。 */
 function dashEmpty(text) {
   return '<div class="dash-empty">' + esc(text) + '</div>';
-}
-
-/* 总量指标收成一行小字；零值降灰，有值仍可点深链。 */
-function totalsLine(items) {
-  return '<div class="dash-totals">' + (items || []).map(([label, num, route]) => {
-    const zero = Number(num) === 0;
-    return '<span class="tot-item' + (zero ? ' zero' : '') + '"' +
-      (route ? ' data-go="' + esc(route) + '" role="link"' : '') + '>' +
-      esc(label) + ' <b>' + esc(fmtNum(num)) + '</b></span>';
-  }).join('<span class="tot-sep"> · </span>') + '</div>';
 }
 
 /* #194 卡结构单一词形：全站 card 标准头=card-h + h-title（头高/基线/padding 同源）。
@@ -186,24 +162,20 @@ function runningTaskCountOf(store, scope) {
     (!scope || String((x && (x.scope || (x.raw && x.raw.scope))) || '') === scope)).length;
 }
 
-/* #194 同款卡结构：等宽入口卡（主词 + 计数角标），基线对齐。 */
-function entryCard(label, count, route, cls) {
-  const n = Number(count) || 0;
-  return '<div class="dash-entry ' + esc(cls || '') + '" data-go="' + esc(route) + '" role="link">' +
-    '<span class="ent-title">' + esc(label) + '</span>' +
-    '<span class="ent-badge' + (n > 0 ? '' : ' zero') + '">' + esc(fmtNum(n)) + '</span>' +
-    '<span class="ent-arrow" aria-hidden="true">›</span></div>';
-}
-
-function actionZoneHtml(ctx, scope) {
-  /* T-UI-01：入口卡计数=GET /v1/inbox 单源（refreshAfterPaint 负责拉取后原位重绘）。 */
-  return '<div class="dash-action-zone" data-dash-action-zone data-scope="' + esc(scope) + '">' +
-    '<div class="zone-h"><span class="zone-t">' + esc(tr('先处理这些')) + '</span></div>' +
-    '<div class="dash-entry-row">' +
-    entryCard(tr('Agent 辅助'), pendingCountOf(ctx, scope), 'approvals', 'warn') +
-    entryCard(tr('收件箱'), inboxCountOf(ctx, scope), 'inbox', 'mute') +
-    entryCard(tr('任务中心'), runningTaskCountOf(ctx.store, scope), 'tasks', 'mute') +
-    '</div></div>';
+/* #383（2026-12-08 用户裁决）旧三卡（Agent 辅助/收件箱/任务中心）降级为顶部窄条入口：
+ * 计数胶囊一行（点击即入对应页）——不再占大卡，计数与下方审批区不重复出大数字卡。 */
+function actionStripHtml(ctx, scope) {
+  const pill = (label, count, route, warn) => {
+    const n = Number(count) || 0;
+    return '<span class="dash-pill' + (warn && n > 0 ? ' warn' : '') + '" data-go="' + esc(route) + '" role="link" title="' +
+      esc(label + '：' + n) + '">' + esc(label) +
+      ' <b class="mono">' + esc(fmtNum(n)) + '</b></span>';
+  };
+  return '<div class="dash-action-strip" data-dash-action-zone data-scope="' + esc(scope) + '">' +
+    pill(tr('Agent 辅助'), pendingCountOf(ctx, scope), 'approvals', true) +
+    pill(tr('收件箱'), inboxCountOf(ctx, scope), 'inbox') +
+    pill(tr('任务中心'), runningTaskCountOf(ctx.store, scope), 'tasks') +
+    '</div>';
 }
 
 /* ── 区块标题 ── */
@@ -226,7 +198,7 @@ export function runningWorkflowsHtml(ctx, scope) {
       if (!hay.includes(scope)) return false;
     }
     const st = statusOf(r);
-    return st && !isTerminalRun(st); // #94：非终态闭合集（converged/failed/done/ok/success/canceled 全排除）
+    return st && !isTerminalRun(st) && (st !== 'triggered' || !!r.phase);
   });
   // opt-44：总览只展示前 8 条，其余用「另有 N 条」交代——避免一屏被历史挂起占满。
   const inflight = runs.sort((a, b) => prioOf(a) - prioOf(b) ||
@@ -284,17 +256,6 @@ function runOwnerScope(r) {
   return String((r && (r.scope || r.ownerScope)) || '') || 'global';
 }
 
-function pendingRunsOf(ctx) {
-  /* #146：fanout/service/self-approve 等非闸挂起不是审批对象（批准事件对它们零作用），
-   * 不再冒充「待审批」；已批（ApprovalGranted 在册）同拍出队，与审批账一致。 */
-  return ctx.store.runs().filter((r) => r && (
-    String(r.status || r.state || '') === 'suspended' ||
-    String(r.phase || '') === 'AwaitingApproval'))
-    .filter((r) => !['fanout', 'service', 'self-approve'].includes(String(r.suspendWhy || '')))
-    /* #94：终态 run 不挂不可能决策（#57 案 B 同口径——快照滞后时 join 现势） */
-    .filter((r) => !runTerminalIn(ctx.store, r) && !runGrantedInLedger(ctx.store, r));
-}
-
 function pendingRunRowHtml(x, infoHtml = '') {
   const btnAttrs = (t) =>
     ' data-appr-' + t + '="1" data-appr-wf="' + esc(x.wf) + '" data-appr-scope="' + esc(x.scope) +
@@ -339,12 +300,40 @@ function bindApprovalGates(el, ctx) {
     const run = btn.getAttribute('data-appr-run') || '';
     const key = btn.getAttribute('data-appr-key') || run;
     const grant = type === 'ApprovalGranted';
+    /* 审批项具名弹窗：批准/驳回前在 modal 里列明本 run 的具体内容——挂起原因、
+     * 已更新文档、待审草稿（全名）、闸前判断摘要——不再只有「确认继续？」盲批词形。 */
+    const r0 = (ctx.store.runs() || []).find((x) => x && String(x.run) === String(run) &&
+      String(x.workflow || x.wf || '') === String(wf));
+    const info = approvalInfoInLedger(ctx, wf, scope, run,
+      String((r0 && r0.startedAt) || ''));
+    const detail = [];
+    if (r0) {
+      const why = String(r0.suspendWhy || '');
+      const nv = (Array.isArray(r0.nodeVerdicts) ? r0.nodeVerdicts : [])
+        .map((v) => String((v && (v.note || v.word)) || '')).filter(Boolean).join('；');
+      if (why || nv) detail.push('<div class="small" style="margin-top:6px"><b>' + esc(tr('挂起原因')) + '：</b>' +
+        esc(trunc((why ? why + (nv ? ' — ' : '') : '') + nv, 200)) + '</div>');
+    }
+    if (info.docs && info.docs.length) {
+      detail.push('<div class="small" style="margin-top:6px"><b>' + esc(tr('已更新文档') + ' ' + info.docs.length + tr(' 篇')) + '：</b><span class="mono">' +
+        esc(info.docs.map((d) => trunc(d, 60)).join('、')) + '</span></div>');
+    }
+    if (info.drafts && info.drafts.length) {
+      detail.push('<div class="small" style="margin-top:6px"><b>' + esc(tr('待审草稿') + ' ' + info.drafts.length + tr(' 份')) + '：</b><span class="mono">' +
+        esc(info.drafts.map((d) => trunc(d, 60)).join('、')) + '</span></div>');
+    }
+    if (info.judge) {
+      detail.push('<div class="small" style="margin-top:6px"><b>' + esc(tr('判断：')) + '</b>' + esc(trunc(info.judge, 220)) + '</div>');
+    }
     const ok = await confirmModal({
       title: grant ? tr('批准继续') : tr('驳回终止'),
       body: esc(grant
         ? tr('确认批准继续？这条运行会从当前等待点继续往下执行：')
         : tr('确认驳回终止？这条运行会立即终止并标记为失败，不能恢复：')) +
-        ' <b class="mono">' + esc(wf) + ' #' + esc(run) + '</b>',
+        ' <b class="mono">' + esc(wf) + ' #' + esc(run) + '</b>' +
+        (detail.length ? '<div style="margin-top:8px;border-top:1px solid var(--line,#ddd);padding-top:6px">' +
+          '<div class="small faint">' + esc(tr('本 run 待批内容：')) + '</div>' + detail.join('') + '</div>'
+          : '<div class="small faint" style="margin-top:6px">' + esc(tr('窗口内暂无关联文档/草稿——详情请看「运行详情」。')) + '</div>'),
       confirmText: grant ? tr('批准') : tr('驳回'),
       danger: !grant,
     });
@@ -394,7 +383,9 @@ function approvalInfoInLedger(ctx, wf, scope, run, startedAt) {
 
 /* #94 导出仅供 w6wel_ 单测直测。 */
 export function pendingApprovalsHtml(ctx, scope) {
-  const runRows = pendingRunsOf(ctx).slice(0, 8).map((r) => {
+  const ledger = approvalLedgerItems(ctx);
+  const runRows = ledger.filter((it) => it.kind === 'run').map((it) => it.run)
+    .filter((r) => !scope || runOwnerScope(r) === scope).slice(0, 8).map((r) => {
     const wf = String(r.workflow || r.wf || '');
     if (!wf) return '';
     if (scope) {
@@ -414,7 +405,6 @@ export function pendingApprovalsHtml(ctx, scope) {
   // L-03 修复随行：pendingRunRowHtml 原模板尾部多余 '</div></div>' 已在行内闭合——无残留标签。
   /* #20：审批区草稿行同读 pendingItems（与收件箱计数、审批中心清单同一过滤单点）——
    * 已忽略/已 apply/正文不存在的死稿不再在总览露出「草稿不存在」行。 */
-  const ledger = approvalLedgerItems(ctx);
   const drafts = ledger
     .filter((it) => it.kind === 'draft')
     .map((it) => it.draft)
@@ -555,51 +545,30 @@ export function inboxCountOf(ctx, scope = '') {
 function dashLayout(ctx, opts) {
   const store = ctx.store;
   const scope = opts.scope || ''; // F-10：Service 视角 scope 收窄（空=系统视角全量）
-  const inScope = (o) => !scope || String((o && (o.scope || (o.raw && o.raw.scope))) || '') === scope;
-  /* #195 统计分两层：主指标（有行动含义）非零才占大数字深链卡；总量收成一行小字；
-   * 零值降灰退到小字行，不占主行。数字与入口角标同源（pendingCountOf / inboxCountOf）。 */
-  const inbox = store.inbox();
-  const pendingN = pendingCountOf(ctx, scope);
-  const inboxN = inbox ? inboxCountOf(ctx, scope) : 0;
-  const taskN = runningTaskCountOf(store, scope);
-  const objN = (store.objects() || []).filter(inScope).length;
-  const evtN = (store.events() || []).filter((e) => !scope || String(e.involved || '').includes(scope)).length;
-
-  const primary = [];
-  if (pendingN > 0) primary.push(statCard(tr('待审'), pendingN, tr('待你处理'), 'approvals', 'warn',
-    tr('待你处理的审批项（含挂起的工作流、草稿、提案与审批事件）。')));
-  if (inbox && inboxN > 0) primary.push(statCard(tr('收件箱'), inboxN, tr('待你处理'), 'inbox', '',
-    tr('与 Agent 辅助清单同源——点开可逐条处理。')));
-  if (taskN > 0) primary.push(statCard(tr('进行中任务'), taskN, tr('任务中心'), 'tasks', '',
-    tr('只统计正在执行与核验阶段的任务；挂起=已暂停，等待批准或续行，不计入进行中。')));
-
-  const totals = [[tr('在册对象'), objN, 'obj'], [tr('事件归档'), evtN, 'events']];
-  if (pendingN === 0) totals.push([tr('待审'), 0, 'approvals']);
-  if (inbox && inboxN === 0) totals.push([tr('收件箱'), 0, 'inbox']);
-  if (taskN === 0) totals.push([tr('进行中任务'), 0, 'tasks']);
+  /* #383：重复大数字统计卡退役——计数只出顶部窄条胶囊（actionStripHtml 单源）。 */
 
   /* 本机资源不在总览：它属 builtin-deploy-metric，挂在 devops 工作台的 #/devops-sre
    * 「资源占用」区（2026-12-04 用户令）。总览只留行动面（待审/在跑/Agent）。 */
 
-  /* R-UX-11 §2 各屏高优声明：总览行动区（最近需要的审批）前置到首行，正在跑的 Workflows 次之。 */
-  return '<div class="view-inner dash-view">' + (opts.head || '') +
-    actionZoneHtml(ctx, scope) +
+  /* R-UX-11 §2 + #383 用户裁决版式（优先级序）：
+   * ① 审批区置顶放大（第一屏主体——最近需要的审批，含待批草稿行内简介）；
+   * ②/③ 左右两栏=在跑 Workflows（任务名+相位+耗时）与 workflow metric 统计看板；
+   * ④ 旧三卡降级为顶部窄条计数胶囊（actionStripHtml——重复大数字卡退役）。 */
+  return '<div class="view-inner workspace-page dash-view">' + (opts.head || '') +
+    actionStripHtml(ctx, scope) +
+    /* 循环状态窄卡保留（行动面附属——不与审批区争首屏）。 */
     '<div class="dash-top-grid">' +
-      '<div class="dash-top-stats">' +
-        '<div class="dash-stats compact">' + (primary.length ? primary.join('') : dashEmpty(tr('暂无待处理事项'))) + '</div>' +
-        totalsLine(totals) +
-        '<div class="dash-status-note">' + esc(tr('挂起的工作流等你处理后才继续。')) + '</div>' +
-      '</div>' +
       '<div class="dash-loop-col" data-loop-box>' + dashEmpty(tr('循环状态现读中…')) + '</div>' +
     '</div>' +
+    '<div class="dash-zone prio-first">' + zoneHead(tr('最近需要的审批'), 'approvals') + pendingApprovalsHtml(ctx, scope) + '</div>' +
     '<div class="dash-grid dash-grid-prio">' +
-      '<div class="dash-zone prio-first">' + zoneHead(tr('最近需要的审批'), 'approvals') + pendingApprovalsHtml(ctx, scope) + '</div>' +
       '<div class="dash-zone">' + zoneHead(tr('正在跑的 Workflows'), 'workflows') +
       runningWorkflowsHtml(ctx, scope) + '</div>' +
-      '<div class="dash-zone">' + zoneHead(tr('核心 Agent'), 'tree') + agentsHtml(ctx, opts.coreAgents) + '</div>' +
+      '<div class="dash-zone" data-wf-metrics-box>' + zoneHead(tr('运行指标'), 'metrics/workflows') +
+        '<div class="card" data-wf-metrics-card><div class="card-b">' +
+        chipGo(tr('查看工作流耗时与用量'), 'metrics/workflows', 'acc', false) + '</div></div></div>' +
     '</div>' +
-    '<div data-wf-metrics-box><div class="card" data-wf-metrics-card><div class="card-b small faint">' +
-      esc(tr('运行指标按 Workflow 日汇总现读中…')) + '</div></div></div>' +
+    '<div class="dash-zone">' + zoneHead(tr('核心 Agent'), 'tree') + agentsHtml(ctx, opts.coreAgents) + '</div>' +
     (opts.foot || '') +
     '</div>';
 }
@@ -611,7 +580,7 @@ function refreshActionCounts(el, ctx) {
   void refreshPendingInbox(ctx && ctx.api).then((ib) => {
     if (!ib || !el.isConnected) return;
     const zone = el.querySelector('[data-dash-action-zone]');
-    if (zone) zone.outerHTML = actionZoneHtml(ctx, zone.getAttribute('data-scope') || '');
+    if (zone) zone.outerHTML = actionStripHtml(ctx, zone.getAttribute('data-scope') || '');
   });
 }
 
@@ -620,14 +589,12 @@ export function render(el, ctx) {
   // 在数据未到时订阅一次变更并重绘，展示与服务端真实一致的数字。
   paintWhenReady(el, ctx, () => (ctx.store.objects() || []), () => {
     el.innerHTML = dashLayout(ctx, {
-    head: '<div class="dash-head"><h2 class="page-title">' + esc(BRAND + ' · ' + tr('总览')) + '</h2>' +
-      '<span class="small faint">' + esc(BRAND_FULL + ' · ' + tr('系统视角大屏——正在跑的任务、最近需要的审批、核心 Agent 一眼可读')) + '</span></div>',
+    head: '<div class="dash-head"><h2 class="page-title">' + esc(BRAND + ' · ' + tr('总览')) + '</h2></div>',
     });
     hydrateLoop(el, ctx);
     bindApprovalGates(el, ctx);
     hydrateAgentLive(el, ctx);
     refreshActionCounts(el, ctx);
-    hydrateWorkflowMetrics(el, ctx);
   });
 }
 
@@ -636,8 +603,8 @@ export function renderService(el, ctx) {
   const sd = ctx.store.objects().find((o) => o.kind === 'ServiceDesc' && o.name === name);
   el.innerHTML = dashLayout(ctx, {
     scope: name,
-    head: '<div class="dash-head"><h2 class="page-title">' + esc(BRAND + ' · ' + tr('Service')) + ' · ' + esc(name) + '</h2>' +
-      '<span class="small faint">' + esc(tr('Service 视角大屏（scope=' + name + ' 收窄投影——与系统大屏同构布局）')) + '</span></div>',
+    head: '<div class="dh"><div class="dh-l"><h1>' + esc(name) + '</h1>' +
+      '<div class="faint small">' + esc(tr('服务')) + '</div></div></div>',
     coreAgents: null,
     foot: '<div class="card"><div class="card-b"><div class="small faint" data-sd-note>' +
       esc(tr('ServiceDesc 正文加载中…（声明 agents=agent://<name> 格式解析）')) +
@@ -647,7 +614,6 @@ export function renderService(el, ctx) {
   bindApprovalGates(el, ctx);
   hydrateAgentLive(el, ctx);
   refreshActionCounts(el, ctx);
-  hydrateWorkflowMetrics(el, ctx);
   // ServiceDesc 正文现读（缓存命中=零请求；rv 缓存语义与对象工作台同源）。
   (async () => {
     const note = el.querySelector('[data-sd-note]');
@@ -671,7 +637,7 @@ export function renderService(el, ctx) {
         ? tr('ServiceDesc 在册——agents=') + (agents.join(', ') || '—')
         : tr('ServiceDesc 在册——正文暂不可读（agents 解析缺席）'))
       : tr('ServiceDesc 不在快照中');
-  })().catch(() => { /* 注记词形保持现读中——失败不装成功 */ });
+  })().catch(() => { /* 注记词形保持现读中 */ });
 }
 
 /* ── #354 per-workflow 日汇总卡（GET /v1/metrics/workflows 现读；失败=显式降级词形）── */
@@ -706,7 +672,7 @@ export function workflowMetricsCardHtml(payload, tr0) {
   return head + body + '</div></div>';
 }
 
-/** 现读注水：api.workflowMetrics() → 原位替换；无 api/失败=显式降级不装成功。 */
+/** 现读注水：api.workflowMetrics() → 原位替换；无 api/失败=显式降级。 */
 export function hydrateWorkflowMetrics(el, ctx) {
   const box = el && el.querySelector && el.querySelector('[data-wf-metrics-box]');
   if (!box || !ctx || !ctx.api || typeof ctx.api.workflowMetrics !== 'function') return;
@@ -716,9 +682,9 @@ export function hydrateWorkflowMetrics(el, ctx) {
     box.innerHTML = res && res.ok
       ? workflowMetricsCardHtml(res.data)
       : '<div class="card" data-wf-metrics-card><div class="card-b small faint">' +
-        esc(tr('运行指标现读失败——不冒充零值')) + '</div></div>';
+        esc(tr('运行指标现读失败——')) + '</div></div>';
   }).catch(() => {
     if (el.isConnected) box.innerHTML = '<div class="card" data-wf-metrics-card><div class="card-b small faint">' +
-      esc(tr('运行指标现读失败——不冒充零值')) + '</div></div>';
+      esc(tr('运行指标现读失败——')) + '</div></div>';
   });
 }

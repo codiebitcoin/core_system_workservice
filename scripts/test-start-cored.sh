@@ -9,9 +9,16 @@ PORT=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print
 PAT="python3 -m http.server $PORT"
 export START_CORED_LOCK="$TMP/cored.lock" START_CORED_LOG="$TMP/start-cored.log" \
        START_CORED_BIN="$TMP/fake-cored" START_CORED_GATE_ADDR="127.0.0.1:$PORT" \
-       START_CORED_GATE_SECONDS=10 FAKE_PORT="$PORT"
+       START_CORED_GATE_SECONDS=10 FAKE_PORT="$PORT" \
+       START_CORED_VERSION_GATE=skip # #460：桩无真实 commit，显式跳版本闸（否则重建换掉桩）
 cat > "$TMP/fake-cored" <<'STUB'
 #!/bin/bash
+# #434：start-cored.sh 对齐闸会调 `cored version` 读 commit——桩按只读面处理，
+# 不写锁不占端口（否则对齐探测被误当启动，词形/计数全乱）。
+if [ "${1:-}" = version ]; then
+  printf 'cored version=stub commit=%s built=stub\n' "${FAKE_CORED_SHA:-}"
+  exit 0
+fi
 printf '%s\n' "$$" > "$START_CORED_LOCK"
 case "${FAKE_CORED_MODE:-ready}" in
   hang) exec sleep 300 ;;

@@ -14,11 +14,49 @@
 package workflow
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 	"gopkg.in/yaml.v3"
 )
+
+// ExecutorDecl 节点 executor 词形（#418 ref 化）：标量（旧词形 dsh|inner，兼容存量）或
+// 映射 {ref: "provider-ops/<scope>/<组件>"}（ref 词形——指到供给端组件对象，swap 零改动口径）。
+// 其他词形=解码错误（写路径拒绝，fail-closed）。
+type ExecutorDecl struct {
+	Scalar string // dsh | inner（旧词形）
+	Ref    string // provider-ops/<scope>/<组件>（ref 词形）
+}
+
+// UnmarshalYAML 双词形解码（标量/映射；其余=显式错误不静默吞）。
+func (e *ExecutorDecl) UnmarshalYAML(value *yaml.Node) error {
+	switch value.Kind {
+	case yaml.ScalarNode:
+		e.Scalar = strings.TrimSpace(value.Value)
+		return nil
+	case yaml.MappingNode:
+		var m struct {
+			Ref string `yaml:"ref"`
+		}
+		if err := value.Decode(&m); err != nil {
+			return fmt.Errorf("executor 映射词形不可解析: %w", err)
+		}
+		e.Ref = strings.TrimSpace(m.Ref)
+		return nil
+	}
+	return fmt.Errorf("executor 词形应为标量（dsh|inner）或 {ref: provider-ops/<scope>/<组件>}") //nolint:stylecheck
+}
+
+// Word 投影词：ref 词形优先（#418），旧标量透传；空=未声明。
+func (e ExecutorDecl) Word() string {
+	if e.Ref != "" {
+		return e.Ref
+	}
+	return e.Scalar
+}
 
 // PostActionView 收尾归档动作声明投影（Reporting 相位通用解释器动作：如临时 BugDoc 标记失效 invalidate /
 // 删除 delete / 保留不删除 keep，或回写 ServiceInstance.status.phase=InSync；用户可自由添加/删除条目）。
@@ -42,10 +80,14 @@ type ApprovalPolicy struct {
 	// FirstGrantMemory 授权记忆开关（T-SEC-01b——spec.approval.firstGrantMemory）：同
 	// (workflow, action) 首次人工批准后记住，rv 变更/revoke 自动失效；nil=缺省 true（记忆
 	// 是安全便利不是安全降级）；显式 false=该 workflow 每次询问。
-	FirstGrantMemory *bool  `json:"firstGrantMemory,omitempty"`
-	DiffEnabled      bool   `json:"diffEnabled,omitempty"`  // spec.approvalDiff.enabled（缺省 true）
-	DiffAgent        string `json:"diffAgent,omitempty"`    // spec.approvalDiff.agent（缺省 ops_core_inner_agent）
-	DiffProvider     string `json:"diffProvider,omitempty"` // spec.approvalDiff.provider（缺省 openai-default）
+	FirstGrantMemory *bool `json:"firstGrantMemory,omitempty"`
+	// GrantTtl 审批有效期覆写（permission.md 规则 6/7，2026-12-10 裁定）：秒三态
+	// 0=一批一效 / -1=永久 / >0=时长窗；nil=未声明（回落 scheme 缺省）。仅 Workflow spec
+	// 声明位——Task 覆写在装配面与 scheme 缺省合成后落到 GrantStore。
+	GrantTtl     *int64 `json:"grantTtl,omitempty"`
+	DiffEnabled  bool   `json:"diffEnabled,omitempty"`  // spec.approvalDiff.enabled（缺省 true）
+	DiffAgent    string `json:"diffAgent,omitempty"`    // spec.approvalDiff.agent（缺省 ops_core_inner_agent）
+	DiffProvider string `json:"diffProvider,omitempty"` // spec.approvalDiff.provider（缺省 openai-default）
 }
 
 // FanoutView 扇出声明投影（2026-11-28 用户裁定第四词形 unit=workflow——节点按
@@ -63,27 +105,36 @@ type FanoutView struct {
 // ServiceSpawn session 拉起面（serviceexec.go）；其余声明字段（refDocs/contextPassing/…）
 // 对象 spec 透传不在本投影（消费方=文档面/前端节点表）。
 type NodeView struct {
-	Name          string         `json:"name"`                    // 节点名（富声明 name；标量相位=相位名同词）
-	Phase         string         `json:"phase"`                   // 相位锚（run.Phase 同词域）
-	Unit          string         `json:"unit,omitempty"`          // connectops|nodeExecute|agent|service|workflow|gate（空=未声明——旧词形透传）
-	Executor      string         `json:"executor,omitempty"`      // dsh（缺省，重型通路）| inner（2026-11-28 用户裁定「低智商要求的可以使用内置 agent」——引擎内置轻量 LLM 通路 ops_core_inner_agent，不拉 session 零拉起开销）
-	Provider      string         `json:"provider,omitempty"`      // issue #324：unit=agent 的 provider 词形（openai-cli=本机 CLI 子进程通路 agentcli.go；空=DSH 既有通路——scheme.yaml workflow phases/ConnectorOps flow 既有字段，本投影为 agent-cli 拉起面消费新增）
-	Model         string         `json:"model,omitempty"`         // issue #324：provider=openai-cli 的模型词形（随载荷注入 CLI 会话——scheme flow 节点既有字段）
-	ModelTier     string         `json:"modelTier,omitempty"`     // issue #324：provider=openai-cli 的模型档（low|standard|high——scheme flow 节点既有字段）
-	RefDocs       []string       `json:"refDocs,omitempty"`       // issue #324：文档引用注入（system 附件/文件挂载——语义与 DSH agent 同）
-	RefRules      []string       `json:"refRules,omitempty"`      // issue #324：规则引用注入（system 附件——语义与 DSH agent 同）
-	RefTags       []string       `json:"refTags,omitempty"`       // issue #324：默认 ref tag 注入
-	TagRules      []string       `json:"tagRules,omitempty"`      // issue #324：tag 规则注入
-	Tools         []string       `json:"tools,omitempty"`         // issue #324：随身工具授权（CLI 会话工具白名单注入）
-	Service       string         `json:"service,omitempty"`       // unit=service：目标系统名（developer-system…）
-	Op            string         `json:"op,omitempty"`            // 调用 op（develop|acceptance|release…）
-	Connector     string         `json:"connector,omitempty"`     // unit=connectops：ops 连接器名（connectops-gh/connectops-docs…——2026-11-28 opsrun.go 执行面消费，新载荷键=代际判别器）
-	Dispatch      string         `json:"dispatch,omitempty"`      // unit=connectops：三通道 interface|cli|http（空=interface——builtin 默认）
-	NodeExecute   string         `json:"nodeExecute,omitempty"`   // unit=nodeExecute：NodeExecuteOps 名（执行面按名查三型声明）
-	Params        map[string]any `json:"params,omitempty"`        // unit=connectops/nodeExecute：op 静态参数
-	Role          string         `json:"role,omitempty"`          // permissionRole（P7 权限随文档——随载荷透传给执行通路）
-	ContextFields []string       `json:"contextFields,omitempty"` // contextPassing.fields（上一轮上下文声明字段——首轮注入载荷）
-	EntryEvents   []string       `json:"entryEvents,omitempty"`   // 入口事件（多入口投影，与 entry: 迁移行同源）
+	AgentWorkRef         string            `json:"agentWorkRef,omitempty"`
+	Imports              []string          `json:"imports,omitempty"`
+	SchemeVersions       map[string]int64  `json:"schemeVersions,omitempty"`
+	Startup              []AgentCapability `json:"startup,omitempty"`
+	Title                string            `json:"title,omitempty"`
+	Name                 string            `json:"name"`                  // 节点名（富声明 name；标量相位=相位名同词）
+	Phase                string            `json:"phase"`                 // 相位锚（run.Phase 同词域）
+	Unit                 string            `json:"unit,omitempty"`        // connectops|nodeExecute|agent|service|workflow|gate（空=未声明——旧词形透传）
+	Executor             string            `json:"executor,omitempty"`    // dsh（缺省，重型通路）| inner（2026-11-28 用户裁定——引擎内置轻量 LLM 通路 ops_core_inner_agent，不拉 session 零拉起开销）；#418 起推荐 ref 词形（ExecutorRef——executor: {ref: "provider-ops/global/<组件>"}，供给端可替换）
+	ExecutorRef          string            `json:"executorRef,omitempty"` // #418 executor ref 词形投影（executor: {ref: "provider-ops/<scope>/<组件>"}——指到供给端组件对象；查无对象 fail-closed；与 Executor 互斥，ref 词形优先）
+	Provider             string            `json:"provider,omitempty"`    // issue #324：unit=agent 的 provider 词形（openai-cli=本机 CLI 子进程通路 agentcli.go；空=DSH 既有通路——scheme.yaml workflow phases/ConnectorOps flow 既有字段，本投影为 agent-cli 拉起面消费新增）
+	Model                string            `json:"model,omitempty"`       // issue #324：provider=openai-cli 的模型词形（随载荷注入 CLI 会话——scheme flow 节点既有字段）
+	ModelTier            string            `json:"modelTier,omitempty"`   // issue #324：provider=openai-cli 的模型档（low|standard|high——scheme flow 节点既有字段）
+	RefDocs              []string          `json:"refDocs,omitempty"`     // issue #324：文档引用注入（system 附件/文件挂载——语义与 DSH agent 同）
+	RefRules             []string          `json:"refRules,omitempty"`    // issue #324：规则引用注入（system 附件——语义与 DSH agent 同）
+	RefTags              []string          `json:"refTags,omitempty"`     // issue #324：默认 ref tag 注入
+	TagRules             []string          `json:"tagRules,omitempty"`    // issue #324：tag 规则注入
+	Tools                []string          `json:"tools,omitempty"`       // issue #324：随身工具授权（CLI 会话工具白名单注入）
+	Service              string            `json:"service,omitempty"`     // unit=service：目标系统名（developer-system…）
+	AgentRef             string            `json:"agentRef,omitempty"`
+	Prompt               string            `json:"prompt,omitempty"`
+	Op                   string            `json:"op,omitempty"`            // 调用 op（develop|acceptance|release…）
+	Connector            string            `json:"connector,omitempty"`     // unit=connectops：ops 连接器名（connectops-gh/connectops-docs…——2026-11-28 opsrun.go 执行面消费，新载荷键=代际判别器）
+	Dispatch             string            `json:"dispatch,omitempty"`      // unit=connectops：三通道 interface|cli|http（空=interface——builtin 默认）
+	NodeExecute          string            `json:"nodeExecute,omitempty"`   // unit=nodeExecute：NodeExecuteOps 名（执行面按名查三型声明）
+	Params               map[string]any    `json:"params,omitempty"`        // unit=connectops/nodeExecute：op 静态参数
+	Role                 string            `json:"role,omitempty"`          // permissionRole（P7 权限随文档——随载荷透传给执行通路）
+	ContextFields        []string          `json:"contextFields,omitempty"` // contextPassing.fields（上一轮上下文声明字段——首轮注入载荷）
+	ContextPreviousRound bool              `json:"contextPreviousRound,omitempty"`
+	EntryEvents          []string          `json:"entryEvents,omitempty"` // 入口事件（多入口投影，与 entry: 迁移行同源）
 	// RuleRefs / GlobalRuleRefs 规则引用投影（issue #93）：节点级 ruleRefs/globalRuleRefs
 	// 声明原样随 NodeView 前进，approvaldiff 据此按 ref 读规则正文注入 judge prompt；空=未声明。
 	RuleRefs       []string    `json:"ruleRefs,omitempty"`
@@ -95,11 +146,14 @@ type NodeView struct {
 	Outputs []string `json:"outputs,omitempty"`
 	// Workflow unit=workflow 内联引用目标 workflow（第四词形引用面，2026-11-29 §1.4——含
 	// builtin；非 fanout 单实例嵌套 run）。
-	Workflow  string `json:"workflow,omitempty"`
-	EntryNode string `json:"entryNode,omitempty"` // 引用目标入口节点名（解析为子 workflow 该节点 entryEvents → entry:<事件> 切入锚）
+	Workflow            string `json:"workflow,omitempty"`
+	EntryNode           string `json:"entryNode,omitempty"` // 引用目标入口节点名（解析为子 workflow 该节点 entryEvents → entry:<事件> 切入锚）
+	RequireChildSuccess bool   `json:"requireChildSuccess,omitempty"`
 	// Rollback 节点级回滚四类声明（workflow.md 规则 19 / issue #42）：节点执行失败时按
 	// policy/type 走既有通路（connectops/inner/人审/直修）。零值=未声明（回落 workflow 级）。
 	Rollback RollbackView `json:"rollback,omitempty"`
+
+	PrerequisiteRef string `json:"prerequisiteRef,omitempty"`
 }
 
 // PlanSessionView plan session Scheme Adapter 声明投影（2026-11-29 用户裁决 workflow.md §9c：
@@ -115,14 +169,19 @@ type PlanSessionView struct {
 // +声明迁移表；2026-11-27 扩展富节点、多入口 entryPoints、agent/auto 审批、postActions 解释器声明；
 // 2026-11-27 service session 裁决再扩 Nodes 节点投影——新载荷键=代际判别器）。
 type SpecView struct {
-	Phases       []string         // 声明相位序列投影（spec.phases 原样顺序保留；空=未声明）
-	Transitions  []TransitionRow  // 声明迁移表投影（spec.transitions 原样顺序保留；空=未声明）
-	ApprovalMode string           // 审批策略投影（spec.approval.mode=auto|agent 时闸锚自动通过；空=human 缺省）
-	Approval     ApprovalPolicy   // 审批策略全投影（autoCriteria/maxRiskLevel/approvalDiff——自审批真判消费）
-	BugDocPolicy string           // 临时 BugDoc 收尾策略投影（invalidate|delete|keep）
-	PostActions  []PostActionView // 解释器通用收尾动作清单
-	Nodes        []NodeView       // 节点声明投影（富节点 unit/service/op/role——service session 拉起面消费）
-	Agent        string           // #16 执行 agent 锚（spec.agent / spec.services.agent / spec.services.involved 归一——对象页 run 反查；空=未声明）
+	BindingError    string
+	Imports         []string
+	MutableTopology bool
+	Scope           string
+	Phases          []string        // 声明相位序列投影（spec.phases 原样顺序保留；空=未声明）
+	Transitions     []TransitionRow // 声明迁移表投影（spec.transitions 原样顺序保留；空=未声明）
+	entryPoints     []entryPoint
+	ApprovalMode    string           // 审批策略投影（spec.approval.mode=auto|agent 时闸锚自动通过；空=human 缺省）
+	Approval        ApprovalPolicy   // 审批策略全投影（autoCriteria/maxRiskLevel/approvalDiff——自审批真判消费）
+	BugDocPolicy    string           // 临时 BugDoc 收尾策略投影（invalidate|delete|keep）
+	PostActions     []PostActionView // 解释器通用收尾动作清单
+	Nodes           []NodeView       // 节点声明投影（富节点 unit/service/op/role——service session 拉起面消费）
+	Agent           string           // #16 执行 agent 锚（spec.agent / spec.services.agent / spec.services.involved 归一——对象页 run 反查；空=未声明）
 	// PlanSession plan session adapter 投影（workflow.md §9c——spec.planSession；零值=未声明，
 	// plan-design 节点不拉起 session，执行链零翻转）。
 	PlanSession *PlanSessionView
@@ -134,13 +193,37 @@ type SpecView struct {
 	Rollback     RollbackView     // spec.rollback（workflow 级四类回滚细则；节点级优先）
 }
 
+type entryPoint struct {
+	phase    string
+	events   []string
+	docTypes []string
+}
+
+// documentEntry selects the first matching declared entry when the event has a document filter.
+func (v SpecView) documentEntry(rec TriggerRecord) (phase string, filtered bool) {
+	kind, _, valid := strings.Cut(rec.Involved, "/")
+	for _, entry := range v.entryPoints {
+		if !slices.Contains(entry.events, rec.Type) {
+			continue
+		}
+		filtered = filtered || len(entry.docTypes) != 0
+		if phase == "" && (len(entry.docTypes) == 0 || (valid && slices.Contains(entry.docTypes, kind))) {
+			phase = entry.phase
+		}
+	}
+	if !filtered {
+		return "", false
+	}
+	return phase, true
+}
+
 // SpecResolver 对象 spec 解析面（对象声明表解析 v0.27 首段+相位投影 v0.28，workflows
 // 规则 16）：按 workflow 锚名解析平台 Workflow 对象的自声明 spec。可选能力（挂起-恢复
 // ResumeSink 同款可选能力范式）：装配层未注入=能力缺席，object 源零投影（相位/表皆空
 // ——缺口可见口径保持，既有行为面不变）。
 type SpecResolver interface {
 	// ResolveSpec 返回对象 spec 投影（零缓存：每次现读现投——文档库 git 后端权威，apply
-	// 落库即生效热装载跟随）。零值 SpecView=未命中/损坏文档/未声明（零投影，不冒充空声明）。
+	// 落库即生效热装载跟随）。零值 SpecView=未命中/损坏文档/未声明。
 	ResolveSpec(name string) SpecView
 }
 
@@ -151,14 +234,25 @@ type SpecFunc func(name string) SpecView
 func (f SpecFunc) ResolveSpec(name string) SpecView { return f(name) }
 
 // docsSpecDecl 文档原文的对象 spec 声明形态（支持标量相位名或富节点声明 {name, phase, entryEvents, ...}）。
+type AgentCapability struct {
+	Ref        string   `json:"ref"`
+	Invocation string   `json:"invocation"`
+	Ops        []string `json:"ops"`
+}
 type docsSpecDecl struct {
+	Metadata struct {
+		Scope string `yaml:"scope"`
+	} `yaml:"metadata"`
 	Spec struct {
-		Phases      []yaml.Node `yaml:"phases"`
-		EntryPoints []struct {
-			Node    string   `yaml:"node"`
-			Phase   string   `yaml:"phase"`
-			Enabled *bool    `yaml:"enabled"`
-			Events  []string `yaml:"events"`
+		Imports        []string    `yaml:"imports"`
+		ImmutableNodes *bool       `yaml:"immutableNodes"`
+		Phases         []yaml.Node `yaml:"phases"`
+		EntryPoints    []struct {
+			Node     string   `yaml:"node"`
+			Phase    string   `yaml:"phase"`
+			Enabled  *bool    `yaml:"enabled"`
+			Events   []string `yaml:"events"`
+			DocTypes []string `yaml:"docTypes"`
 		} `yaml:"entryPoints"`
 		Transitions []struct {
 			From string `yaml:"from"`
@@ -170,6 +264,7 @@ type docsSpecDecl struct {
 			AutoCriteria     string `yaml:"autoCriteria"`
 			MaxRiskLevel     string `yaml:"maxRiskLevel"`
 			FirstGrantMemory *bool  `yaml:"firstGrantMemory"` // T-SEC-01b 授权记忆开关（nil=缺省 true）
+			GrantTtl         any    `yaml:"grantTtl"`         // 审批有效期三态（0/时长/-1；nil=未声明回落 scheme 缺省）
 		} `yaml:"approval"`
 		ApprovalDiff struct {
 			Enabled  *bool  `yaml:"enabled"`
@@ -242,7 +337,13 @@ func agentRefName(v any) string {
 	if !ok {
 		return ""
 	}
-	s = strings.TrimSpace(s)
+	return AgentRefName(s)
+}
+
+// AgentRefName agent 引用词形归一导出面（#458 围栏③档装配层消费——workflow spec.agent →
+// Agent 对象名，主体断言 role 现读用；与 run.agent 反查同一归一单点零双源）。
+func AgentRefName(v string) string {
+	s := strings.TrimSpace(v)
 	if s == "" {
 		return ""
 	}
@@ -272,12 +373,16 @@ func parsePhaseNode(n yaml.Node) (NodeView, bool) {
 			Title          string         `yaml:"title"`
 			Unit           string         `yaml:"unit"`
 			Service        string         `yaml:"service"`
+			AgentRef       string         `yaml:"agentRef"`
+			AgentWorkRef   string         `yaml:"agentWorkRef"`
+			Imports        []string       `yaml:"imports"`
+			Prompt         string         `yaml:"prompt"`
 			Op             string         `yaml:"op"`
 			Connector      string         `yaml:"connector"`
 			Dispatch       string         `yaml:"dispatch"`
 			NodeExecute    string         `yaml:"nodeExecute"`
 			Params         map[string]any `yaml:"params"`
-			Executor       string         `yaml:"executor"`
+			Executor       ExecutorDecl   `yaml:"executor"`
 			Provider       string         `yaml:"provider"`  // issue #324：unit=agent 的 provider 词形（openai-cli——scheme flow 节点既有字段，本解析为引擎消费新增投影）
 			Model          string         `yaml:"model"`     // issue #324：模型词形
 			ModelTier      string         `yaml:"modelTier"` // issue #324：模型档（low|standard|high）
@@ -291,13 +396,14 @@ func parsePhaseNode(n yaml.Node) (NodeView, bool) {
 				PreviousRound bool     `yaml:"previousRound"`
 				Fields        []string `yaml:"fields"`
 			} `yaml:"contextPassing"`
-			EntryEvents    []string `yaml:"entryEvents"`
-			RuleRefs       []string `yaml:"ruleRefs"`
-			GlobalRuleRefs []string `yaml:"globalRuleRefs"`
-			Outputs        []string `yaml:"outputs"`
-			Workflow       string   `yaml:"workflow"`  // unit=workflow 内联引用目标（非 fanout——2026-11-29 §1.4）
-			EntryNode      string   `yaml:"entryNode"` // 引用目标入口节点（doc-apply 等）
-			Fanout         struct {
+			EntryEvents         []string `yaml:"entryEvents"`
+			RuleRefs            []string `yaml:"ruleRefs"`
+			GlobalRuleRefs      []string `yaml:"globalRuleRefs"`
+			Outputs             []string `yaml:"outputs"`
+			Workflow            string   `yaml:"workflow"`  // unit=workflow 内联引用目标（非 fanout——2026-11-29 §1.4）
+			EntryNode           string   `yaml:"entryNode"` // 引用目标入口节点（doc-apply 等）
+			RequireChildSuccess bool     `yaml:"requireChildSuccess"`
+			Fanout              struct {
 				From     string `yaml:"from"`
 				Key      string `yaml:"key"`
 				Entry    string `yaml:"entry"`
@@ -310,6 +416,8 @@ func parsePhaseNode(n yaml.Node) (NodeView, bool) {
 				DocRef      string `yaml:"docRef"`
 				InverseOp   string `yaml:"inverseOp"`
 			} `yaml:"rollback"`
+
+			PrerequisiteRef string `yaml:"prerequisiteRef"`
 		}
 		if err := n.Decode(&m); err != nil {
 			return NodeView{}, false
@@ -325,15 +433,17 @@ func parsePhaseNode(n yaml.Node) (NodeView, bool) {
 		if m.Fanout.From != "" || m.Fanout.Key != "" || m.Fanout.Entry != "" || m.Fanout.Workflow != "" {
 			fanout = &FanoutView{From: m.Fanout.From, Key: m.Fanout.Key, Entry: m.Fanout.Entry, Workflow: m.Fanout.Workflow}
 		}
-		return NodeView{Name: m.Name, Phase: p, Unit: m.Unit, Service: m.Service, Op: m.Op, Connector: m.Connector,
-			Dispatch: m.Dispatch, NodeExecute: m.NodeExecute,
-			Params: m.Params, Role: m.Role, Executor: m.Executor, Provider: strings.TrimSpace(m.Provider),
+		return NodeView{Name: m.Name, Title: m.Title, Phase: p, Unit: m.Unit, Service: m.Service, Op: m.Op, Connector: m.Connector,
+			Dispatch: m.Dispatch, NodeExecute: m.NodeExecute, AgentRef: strings.TrimSpace(m.AgentRef), AgentWorkRef: strings.TrimSpace(m.AgentWorkRef), Imports: m.Imports, Prompt: strings.TrimSpace(m.Prompt),
+			Params: m.Params, Role: m.Role, Executor: m.Executor.Word(), ExecutorRef: m.Executor.Ref, Provider: strings.TrimSpace(m.Provider),
 			Model: strings.TrimSpace(m.Model), ModelTier: strings.TrimSpace(m.ModelTier),
-			RefDocs: m.RefDocs, RefRules: m.RefRules, RefTags: m.RefTags, TagRules: m.TagRules, Tools: m.Tools,
-			ContextFields: m.ContextPassing.Fields,
+			PrerequisiteRef: strings.TrimSpace(m.PrerequisiteRef),
+			RefDocs:         m.RefDocs, RefRules: m.RefRules, RefTags: m.RefTags, TagRules: m.TagRules, Tools: m.Tools,
+			ContextFields: m.ContextPassing.Fields, ContextPreviousRound: m.ContextPassing.PreviousRound,
 			EntryEvents: m.EntryEvents, Outputs: m.Outputs, Fanout: fanout,
 			RuleRefs: m.RuleRefs, GlobalRuleRefs: m.GlobalRuleRefs,
 			Workflow: strings.TrimSpace(m.Workflow), EntryNode: strings.TrimSpace(m.EntryNode),
+			RequireChildSuccess: m.RequireChildSuccess,
 			Rollback: RollbackView{Policy: m.Rollback.Policy, Type: m.Rollback.Type,
 				Description: m.Rollback.Description, DocRef: m.Rollback.DocRef, InverseOp: m.Rollback.InverseOp}}, p != ""
 	}
@@ -362,7 +472,8 @@ func (d DocsSpecs) ResolveSpec(name string) SpecView {
 	if err := yaml.Unmarshal(raw, &doc); err != nil {
 		return SpecView{} // 损坏文档不投影（防御性——scheme 校验是写路径权威闸门）
 	}
-	var view SpecView
+	view := SpecView{Imports: doc.Spec.Imports, Scope: strings.TrimSpace(doc.Metadata.Scope),
+		MutableTopology: doc.Spec.ImmutableNodes != nil && !*doc.Spec.ImmutableNodes}
 	switch doc.Spec.Approval.Mode {
 	case "auto", "agent":
 		view.ApprovalMode = doc.Spec.Approval.Mode
@@ -372,6 +483,10 @@ func (d DocsSpecs) ResolveSpec(name string) SpecView {
 		MaxRiskLevel: doc.Spec.Approval.MaxRiskLevel, DiffEnabled: true,
 		FirstGrantMemory: doc.Spec.Approval.FirstGrantMemory,
 		DiffAgent:        "ops_core_inner_agent", DiffProvider: "openai-default",
+	}
+	if ttl, ok := scheme.ParseGrantTtl(doc.Spec.Approval.GrantTtl); ok {
+		t := ttl
+		view.Approval.GrantTtl = &t // Workflow spec 显式声明=覆写 scheme 缺省
 	}
 	if view.Approval.MaxRiskLevel == "" && view.Approval.Mode == "agent" {
 		view.Approval.MaxRiskLevel = "low" // scheme approvalGate 缺省：low 超险回退人审
@@ -408,11 +523,7 @@ func (d DocsSpecs) ResolveSpec(name string) SpecView {
 		view.PlanSession = &PlanSessionView{Enabled: enabled, Agent: strings.TrimSpace(ps.Agent), Outputs: ps.Outputs}
 	}
 	nodeToPhase := map[string]string{}
-	type entryBinding struct {
-		phase  string
-		events []string
-	}
-	var entryBindings []entryBinding
+	var entryBindings []entryPoint
 	for i := range doc.Spec.Phases {
 		nv, ok := parsePhaseNode(doc.Spec.Phases[i])
 		if !ok {
@@ -424,7 +535,7 @@ func (d DocsSpecs) ResolveSpec(name string) SpecView {
 		}
 		view.Nodes = append(view.Nodes, nv)
 		if len(nv.EntryEvents) > 0 {
-			entryBindings = append(entryBindings, entryBinding{phase: nv.Phase, events: nv.EntryEvents})
+			entryBindings = append(entryBindings, entryPoint{phase: nv.Phase, events: nv.EntryEvents})
 		}
 	}
 	for _, ep := range doc.Spec.EntryPoints {
@@ -434,9 +545,14 @@ func (d DocsSpecs) ResolveSpec(name string) SpecView {
 		target := ep.Phase
 		if target == "" && ep.Node != "" {
 			target = nodeToPhase[ep.Node]
+			if target == "" && slices.Contains(view.Phases, ep.Node) {
+				target = ep.Node
+			}
 		}
 		if target != "" && len(ep.Events) > 0 {
-			entryBindings = append(entryBindings, entryBinding{phase: target, events: ep.Events})
+			entry := entryPoint{phase: target, events: ep.Events, docTypes: ep.DocTypes}
+			entryBindings = append(entryBindings, entry)
+			view.entryPoints = append(view.entryPoints, entry)
 		}
 	}
 	if rows := doc.Spec.Transitions; len(rows) > 0 {
@@ -528,7 +644,7 @@ type docsBrakesDecl struct {
 
 // ResolveBrakes 实现 BrakesResolver（v0.32 刹车首段——spec.brakes 声明收紧值的解析面；
 // 零缓存口径同 ResolveSpec：每次现读现投）。未挂 Lookup/未命中/损坏文档/未声明=ok=false
-// （强制默认兜底——不冒充空声明）。宽松方向钳定在 clampBrakes（生效值侧），解析面只透传
+// 宽松方向钳定在 clampBrakes（生效值侧），解析面只透传
 // 声明值原样。
 func (d DocsSpecs) ResolveBrakes(name string) (Brakes, bool) {
 	if d.Lookup == nil || name == "" {
@@ -544,7 +660,7 @@ func (d DocsSpecs) ResolveBrakes(name string) (Brakes, bool) {
 	}
 	decl := doc.Spec.Brakes
 	if decl.Cooldown == "" && decl.MaxMutationsPerTick == 0 {
-		return Brakes{}, false // 未声明 brakes=强制默认兜底（不冒充空声明）
+		return Brakes{}, false // 未声明 brakes=强制默认兜底
 	}
 	var b Brakes
 	if decl.Cooldown != "" {
@@ -588,7 +704,7 @@ func (d DocsSpecs) ResolveCircuitBreaker(name string) (CircuitBreakerSpec, bool)
 	}
 	decl := doc.Spec.CircuitBreaker
 	if decl.MaxConsecutiveFailures == 0 && decl.Action == "" && decl.Cooldown == "" {
-		return CircuitBreakerSpec{}, false // 未声明 circuitBreaker=强制默认兜底（不冒充空声明）
+		return CircuitBreakerSpec{}, false // 未声明 circuitBreaker=强制默认兜底
 	}
 	var c CircuitBreakerSpec
 	c.MaxConsecutiveFailures = decl.MaxConsecutiveFailures

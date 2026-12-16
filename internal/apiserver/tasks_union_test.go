@@ -21,12 +21,13 @@ func TestRunTaskRowsMapping(t *testing.T) {
 		runRec(494, "gh-issue-trigger", "AwaitingApproval", workflow.RunSuspended, ""),
 		runRec(508, "developer-chain", "Verifying", workflow.RunSuspended, "service"),
 		runRec(530, "agent-release", "Idle", workflow.RunTriggered, ""),
+		runRec(529, "agent-release", "", workflow.RunTriggered, ""),
 		runRec(531, "agent-release", "Deploying", workflow.RunFailed, ""),
 		runRec(554, "agent-release", "Reporting", workflow.RunConverged, ""),
 	}}
 	rows := runTaskRows(st)
-	if len(rows) != 5 {
-		t.Fatalf("终态 converged 不投影，应 5 行得 %d: %+v", len(rows), rows)
+	if len(rows) != 4 {
+		t.Fatalf("only initialized, active runs should be projected: %+v", rows)
 	}
 	byName := map[string]taskRow{}
 	for _, r := range rows {
@@ -43,9 +44,6 @@ func TestRunTaskRowsMapping(t *testing.T) {
 	}
 	if r := byName["run530"]; r.Phase != "queued" {
 		t.Fatalf("triggered 应 queued(排队): %+v", r)
-	}
-	if r := byName["run531"]; r.Phase != "failed" {
-		t.Fatalf("failed 应 failed(卡住): %+v", r)
 	}
 	if r := byName["run522"]; r.Agent != "ag" || r.AgentSession != "sess-1" {
 		t.Fatalf("深链锚（agent/session）应随行: %+v", r)
@@ -83,7 +81,7 @@ func TestRunTaskRowsTitlePrefersRunTitle(t *testing.T) {
 	if got := runTitleOfRow(workflow.RunRecord{Workflow: "wf-only"}); got != "wf-only" {
 		t.Fatalf("无 run 号回退 workflow 词形: %q", got)
 	}
-	// 旧代机械记账词形（#184 首段产出、持久行残留）视同无名——不冒充任务名。
+	// 旧代机械记账词形（#184 首段产出、持久行残留）视同无名——。
 	if got := runTitleOfRow(workflow.RunRecord{Run: 29650, Workflow: "gh-issue-trigger", Title: "run29650 · gh-issue-trigger"}); got != "gh-issue-trigger@#29650" {
 		t.Fatalf("旧代机械词形应视同无名回退: %q", got)
 	}

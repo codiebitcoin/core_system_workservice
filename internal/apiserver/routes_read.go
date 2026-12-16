@@ -10,13 +10,15 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/hostmetrics"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/metricsinfo"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/pagination"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
-) 
+)
 
 // registerReadRoutes 读面路由注册（纯搬家；子 face 的整段注册器在此统一收口）。
 func registerReadRoutes(d *deps, mux *http.ServeMux) {
@@ -30,7 +32,7 @@ func registerReadRoutes(d *deps, mux *http.ServeMux) {
 	approval := o.approval
 	// 数据面查询面（v0.33 MetricsInfo 数据面首段——store/queries 投影读面）：指标清单
 	// （样本保留数，排序确定性投影）与窗口聚合查询（queries 最小集投影）。数据面未装配
-	// =空投影（关断口径可见）；查询未命中/声明面外聚合=404（不冒充零值）。数据面零信号
+	// =空投影（关断口径可见）；查询未命中/声明面外聚合=404。数据面零信号
 	// 面依赖同口径——本面只读样本库，零总线零判定。
 	mux.HandleFunc("GET /v1/metrics", func(w http.ResponseWriter, _ *http.Request) {
 		items := []map[string]any{}
@@ -88,18 +90,24 @@ func registerReadRoutes(d *deps, mux *http.ServeMux) {
 				"ts": a.Ts.UTC().Format(time.RFC3339Nano), "rv": a.ResourceVersion,
 				"result": a.Result, "fieldManager": a.FieldManager, "subject": a.Subject,
 				"reasonRef": a.ReasonRef,
+				// #454 申请方投影三键：subject（判定主体——申请方来源）/fieldManager（来源
+				// permission/core/human/proposal:auto… 词形）/reasonRef（理由原文指向）。
+				// denial 行必带 subject（opslog §2 契约）——审批页申请方标注从这行回捞，
+				// 不按字段缺席编造申请方。
+				"policyDecisions": a.PolicyDecisions,
+				"provenance":      a.Provenance,
 			})
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"count": len(items), "obj": obj, "entries": items})
 	})
 	// 历史 rv 正文投影面（v0.63 rev-content diff 面，§1.40——历史 tab「点行 diff 上一版」余量
 	// 收口的读半边）：`GET /v1/rev-content/{kind}/{name}?scope=s&rv=N` 按对象键+目标 rv 取该
-	// 次时点权威正文快照。双后端分立词形（source 字段据实标注，不冒充同源）：git 后端=裸库
+	// 次时点权威正文快照。双后端分立词形：git 后端=裸库
 	// 提交考古（concepts/revision.md §3 git=内容版本权威）；sqlite 后端=doc_history 逐次账
 	// （R-DOC-7 规则 4——周期 git 导出快照不得冒充逐次历史）。只读 GET 零副作用；
 	// face 缺席=503 防御面（旧装配——诚实降级非 200 假面）；旧构建 405=代际判别器；
 	// 对象键不可解析/缺席 → 400/404 分立；rv 缺席或不可解析 → 400；该 rv 无落库快照 → 404
-	// ErrRevNotFound 分立词形（与对象缺席分立——审计不冒充）。
+	// ErrRevNotFound 分立词形。
 	mux.HandleFunc("GET /v1/rev-content/{kind}/{name}", func(w http.ResponseWriter, r *http.Request) {
 		if revContent == nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "历史 rv 正文读面未接线（face 缺席——旧装配诚实降级）"})
@@ -137,11 +145,11 @@ func registerReadRoutes(d *deps, mux *http.ServeMux) {
 	// 不含正文，正文经 GET /v1/rev-content?rv=N 点取）。与 GET /v1/history（apply_log 审计
 	// 流水——谁/何时/rv/结果，ops-log.md §2 双轨分工）词形分立：审计面管操作流水，本面管
 	// 逐次正文翻页账。只读 GET 零副作用；face 缺席=503（git 后端不装配：git 历史=周期导出
-	// 快照非逐次账——不冒充）；kind 未注册=404；scope 不合模板=400；对象缺席=404（与在册
+	// 快照非逐次账——）；kind 未注册=404；scope 不合模板=400；对象缺席=404（与在册
 	// 无翻页史=空清单 200 分立）；旧构建（路由未注册）经兜底 handler 405=代际判别器。
 	mux.HandleFunc("GET /v1/doc-history/{kind}/{name}", func(w http.ResponseWriter, r *http.Request) {
 		if docHistory == nil {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "逐次正文历史清单面未接线（doc_history 仅 sqlite 后端装配；git 后端历史=周期导出快照非逐次账——不冒充）"})
+			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "逐次正文历史清单面未接线"})
 			return
 		}
 		kind, name := r.PathValue("kind"), r.PathValue("name")
@@ -150,7 +158,20 @@ func registerReadRoutes(d *deps, mux *http.ServeMux) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
 			return
 		}
-		rows, err := docHistory.History(kind, scope, name)
+		var rows []repository.DocHistoryRow
+		var err error
+		if repository.ScopedRuntimeObject(kind, scope) {
+			current, ok := docHistory.(interface {
+				DocumentHistory(context.Context, string, string, string) ([]repository.DocHistoryRow, error)
+			})
+			if !ok || !repository.DocumentAllowed(r.Context(), scope, "read") {
+				http.NotFound(w, r)
+				return
+			}
+			rows, err = current.DocumentHistory(r.Context(), kind, scope, name)
+		} else {
+			rows, err = docHistory.History(kind, scope, name)
+		}
 		if err != nil {
 			writeObjErr(w, err)
 			return
@@ -225,8 +246,22 @@ func registerReadRoutes(d *deps, mux *http.ServeMux) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
 			return
 		}
-		phaseFilter, scopeQ := r.URL.Query().Get("phase"), r.URL.Query().Get("scope")
-		objs, err := objects.List(r.Context(), taskKind, scopeQ)
+		query := r.URL.Query()
+		page, err := pagination.Parse(query, "tasks")
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		phaseFilter, scopeQ, sourceFilter := query.Get("phase"), query.Get("scope"), query.Get("source")
+		search := strings.TrimSpace(query.Get("q"))
+		matches := func(row taskRow) bool {
+			return (phaseFilter == "" || row.Phase == phaseFilter) && (sourceFilter == "" || row.Source == sourceFilter) &&
+				(scopeQ == "" || row.Scope == scopeQ) && pagination.Matches(search, row.Name, row.Scope, row.Title, row.Spec.Summary, row.Agent)
+		}
+		var objs []*repository.Object
+		if sourceFilter == "" || sourceFilter == taskSourceTask {
+			objs, err = objects.List(r.Context(), taskKind, scopeQ)
+		}
 		if err != nil {
 			writeObjErr(w, err)
 			return
@@ -237,23 +272,29 @@ func registerReadRoutes(d *deps, mux *http.ServeMux) {
 			if row.Source == "" {
 				row.Source = taskSourceTask // 既有源 chip 显式化（#184 聚合扩源代际词形）
 			}
-			if phaseFilter != "" && row.Phase != phaseFilter {
-				continue // phase 过滤（闭合集词形——词外值=恒空结果不冒充全量）
+			if !matches(row) {
+				continue // phase 过滤
 			}
 			rows = append(rows, row)
 		}
 		// #184 聚合扩源：runs 非终态投影同面聚合（任务中心不再看不见正在跑的活——
 		// source=run|approval chip + run/workflowRef 深链；零写路径读侧投影）。
-		if d.runs != nil {
+		if d.runs != nil && sourceFilter != taskSourceTask {
 			for _, row := range runTaskRows(d.runs.State()) {
-				if phaseFilter != "" && row.Phase != phaseFilter {
+				if !matches(row) {
 					continue
 				}
 				rows = append(rows, row)
 			}
 		}
-		sortTasks(rows)
-		writeJSON(w, http.StatusOK, map[string]any{"count": len(rows), "tasks": rows})
+		if !page.Active {
+			sortTasks(rows)
+		}
+		out := map[string]any{"count": len(rows)}
+		rows, next, more := pagination.Slice(rows, page, taskListKey)
+		out["tasks"] = rows
+		page.Add(out, rows, next, more)
+		writeJSON(w, http.StatusOK, out)
 	})
 	mux.HandleFunc("GET /v1/tasks/{scope}/{name}", func(w http.ResponseWriter, r *http.Request) {
 		if objects == nil {
@@ -272,89 +313,17 @@ func registerReadRoutes(d *deps, mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, taskDetail(o))
 	})
-	// 需求提案读面（v0.51 能力 B——cored-bridge.md §2 `GET /v1/proposals`；concepts/proposal.md）：
-	// 数据源=文档库 Proposal 对象（零缓存现读）；列表=瘦身投影（?status= 闭合集过滤+?scope=
-	// 枚举收窄，rv 降序确定性投影）；详情=全 spec 投影+content 原文（scope 缺省=global 优先→其余
-	// 首个）。只读 GET 恒开（objects 缺席=503；kind 未注册=404——scheme 闸门语义）；旧构建（路由
-	// 未注册）经兜底 handler 405=代际判别器。写路径零新端点（Proposal 走 apply 管线——proposal.md 规则 1）。
-	mux.HandleFunc("GET /v1/proposals", func(w http.ResponseWriter, r *http.Request) {
-		if objects == nil {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "对象存储未配置（cored 缺 --docs）"})
-			return
-		}
-		if _, err := sch.Lookup(proposalKind); err != nil {
-			writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
-			return
-		}
-		statusFilter, scopeQ := r.URL.Query().Get("status"), r.URL.Query().Get("scope")
-		objs, err := objects.List(r.Context(), proposalKind, scopeQ)
-		if err != nil {
-			writeObjErr(w, err)
-			return
-		}
-		rows := make([]proposalRow, 0, len(objs))
-		for _, o := range objs {
-			row := proposalRowOf(o.Name, o.Scope, o.ResourceVersion, o.Content)
-			if statusFilter != "" && row.Status != statusFilter {
-				continue // 状态过滤（闭合集词形——词外值=恒空结果不冒充全量）
-			}
-			rows = append(rows, row)
-		}
-		sortProposals(rows)
-		writeJSON(w, http.StatusOK, map[string]any{"count": len(rows), "proposals": rows})
-	})
-	mux.HandleFunc("GET /v1/proposals/{name}", func(w http.ResponseWriter, r *http.Request) {
-		if objects == nil {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "对象存储未配置（cored 缺 --docs）"})
-			return
-		}
-		name, scopeQ := r.PathValue("name"), r.URL.Query().Get("scope")
-		if _, err := sch.Lookup(proposalKind); err != nil {
-			writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
-			return
-		}
-		if scopeQ != "" { // 键全给定=直取（404 语义与 objects 面同口径）
-			o, err := objects.Get(r.Context(), proposalKind, scopeQ, name)
-			if err != nil {
-				writeObjErr(w, err)
-				return
-			}
-			writeJSON(w, http.StatusOK, proposalDetail(o))
-			return
-		}
-		objs, err := objects.List(r.Context(), proposalKind, "")
-		if err != nil {
-			writeObjErr(w, err)
-			return
-		}
-		var pick *repository.Object
-		for _, o := range objs {
-			if o.Name != name {
-				continue
-			}
-			if o.Scope == "global" {
-				pick = o
-				break // global 同名优先（确定性投影）
-			}
-			if pick == nil {
-				pick = o
-			}
-		}
-		if pick == nil {
-			writeJSON(w, http.StatusNotFound, map[string]any{"error": "proposal 未在册（对象键=(kind,scope,name)）"})
-			return
-		}
-		writeJSON(w, http.StatusOK, proposalDetail(pick))
-	})
+	registerProposalRoutes(d, mux)
 	// 设计文档面（v0.52 能力 A——console 屏幕 6 直接编辑设计文档 md → Apply → git commit）：
 	// 读/史/草稿/apply 路由注册（handler 体见 design_docs.go）。面未装配=503；写面随
 	// --allow-apply；白名单外 403 / lint 未过 400 携违规 / 基线 sha 不符 409——任务书判据三件。
-	registerDesignDocRoutes(mux, o.designDocs, d.drafts, applyLog, objects)
+	designDocs := bundledDesignDocs{DesignDocs: o.designDocs}
+	registerDesignDocRoutes(mux, designDocs, d.drafts, applyLog, objects, d.o.chat)
 	// scheme 设计分面读面（issue #277——覆盖盘点（缺哪补哪）+ 单 kind 设计态/运行时态分面）：
 	// GET 恒开（设计文档面装配即可读；面缺席=503——与 /v1/design-docs 同口径）。handler 体见 scheme_design.go。
-	registerSchemeDesignRoutes(mux, sch, o.designDocs, objects)
+	registerSchemeDesignRoutes(mux, sch, designDocs, objects)
 	// Agent Flow 控制面（session.md——GET/PUT /v1/session-config + 第三段回整账只读）：
-	// GET 恒开（存储缺席=scheme 缺省不冒充持久化）；PUT 随 --allow-apply 门控（与 docs-export 同开关）。
+	// GET 恒开；PUT 随 --allow-apply 门控（与 docs-export 同开关）。
 	registerSessionConfigRoutes(mux, objects, d.applier)
 	// 对话式录入与三重 dry-run 预检面（v0.53 能力 D + R-UX-1/R-UX-2——cored-bridge.md §2.5）：
 	// GET /v1/intake/sessions* 恒开（旧构建 405=代际判别器）；POST /v1/intake/turn 与 /generate 随 --allow-apply 门控。
@@ -364,10 +333,10 @@ func registerReadRoutes(d *deps, mux *http.ServeMux) {
 	// connectops-code-audit audit/findings），待 workflow 侧接入；本路由=通路建成前的最小
 	// 调试暴露面（JSON body，subject 过权限门 fail-closed 后才 Invoke——域=ops/<name> ×
 	// call，无效/无权 subject=403；handler 体见 connectops_face.go）。
-	registerConnectOpsRoutes(mux, o.perm)
+	registerConnectOpsRoutes(mux, o.perm, o) // #458 起 o 携 fenceScopeResolver——ops call 判定挂 workflow 围栏收敛
 	// gh 议题展示读面（issue #213——console 消费 connectops-gh/issue-display 规范化词形；
 	// GET 只读投影恒开，POST 回评与 ops 调试面同权限门 fail-closed；handler 体见 ghissues_face.go）。
-	registerGHIssueRoutes(mux, o.perm)
+	registerGHIssueRoutes(mux, o.perm, o) // 同上——gh 回评 call 判定同围栏口径（零双源）
 	// 上下文读面（v0.65 context P0 数据面 + trace 1:N 追踪——context_face.go）：四路由全 GET
 	// 恒开（/v1/context/index|find|relevance + /v1/trace/{kind}/{scope}/{name}）；face 缺席=503
 	// 防御面；旧构建（路由未注册）经兜底 handler 405=代际判别器。

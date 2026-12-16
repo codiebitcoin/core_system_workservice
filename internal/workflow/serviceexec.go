@@ -48,7 +48,7 @@ const (
 	// SuspendService 挂起因由词（RunRecord.SuspendWhy——「相位机等待外部信号」的细分投影：
 	// service=session 执行中，与审批闸锚挂起区分）。
 	SuspendService = "service"
-	// SpawnSpawned 拉起已受理（桥回执前/桥缺席的稳态——投影在位不冒充已拉起）。
+	// SpawnSpawned 拉起已受理。
 	SpawnSpawned = "spawned"
 	// SpawnCompleted session 完成（部署侧完成信号回填——run 已可续行）。
 	SpawnCompleted = "completed"
@@ -68,6 +68,8 @@ const (
 	EdgeServiceSpawnResume = "service-resume"
 	// EdgeServiceRetry service 挂起超时自动重试行词形（issue #79——history on——Note=重试
 	// 因由；run 保持挂起，同节点再派发一次拉起；兼作下一次超时判定的计时锚）。
+	// #413 第 3 项：该动作即 spawn 超时无回执的**自动 respawn**——介入点词形
+	// InterventionAutoRespawn 沿用 manual-respawn（manual_control.go）的 respawn 词形。
 	EdgeServiceRetry = "service-retry"
 	// EdgeServiceSpawnError service 桥不可达的失败终态行词形（#247——history on——Note=
 	// 因由（含 addr/端口），Evidence=结构化证据（env/file/active addr/failureEdge））；
@@ -76,11 +78,15 @@ const (
 	// EdgeServiceTimeout service 挂起超时的失败终态行词形（issue #79——history on——会话在
 	// 无完成回执的情况下 dispose/失联（run253/254/262 活体「flush on a closed handle」实证
 	// ——ServiceSignal 纯被动续行，会话异常终止不发信号），缺口可见，父 join 按失败如实计，
-	// 不冒充完成不永久卡 join）。
 	EdgeServiceTimeout = "service-timeout"
-	// serviceSuspendTimeout service 挂起缺省阈值（issue #79/#82/#90——20min 巡逻挂死阈值
-	// 之上留一档；对齐 inner/ops 闸 15min 语义，宽于合法 developer 会话重启窗口）。
-	serviceSuspendTimeout = 20 * time.Minute
+	// serviceSuspendTimeout service 挂起（spawn 无完成回执）缺省阈值（issue #413 第 3 项：
+	// 30min 缺省——可配面见 serviceTimeoutOf（RunOptions.ServiceSuspendTimeout / scheme
+	// runGovernance.service.suspendTimeout / env 兜底均可覆盖）；spawn 受理即等确认回执
+	// （AttachSession 会话锚回执），超时无回执 → 自动 respawn 一次（service-retry 行+
+	// auto-respawn 介入点，词形沿用 manual-respawn），再超时 → service-timeout 失败终态
+	// 留痕。原 #79/#82/#90 缺省 20min——2026-12-07 诊断（run 28540/28541）长 developer
+	// 会话被短阈值误收尸，#413 统一放宽到 30min）。
+	serviceSuspendTimeout = 30 * time.Minute
 	// serviceProbeDefaultInterval service 挂起 pid 探活先行间隔缺省（issue #337 验收 2：
 	// 5m 级 pid 探活先行——死会话重试从阈值等满压到 <10m；活会话零影响走既有阈值路径）。
 	serviceProbeDefaultInterval = 5 * time.Minute
@@ -97,7 +103,7 @@ const serviceMaxRetries = 1
 // 时间戳不可解析=不判超时（保守防御，不误杀在途会话）。At=RFC3339Nano。
 func serviceSuspendedTooLong(hist []HistoryRow, limit time.Duration) bool {
 	for i := len(hist) - 1; i >= 0; i-- {
-		if hist[i].On == EdgeServiceSpawn || hist[i].On == EdgeServiceRetry || hist[i].On == EdgeRetryDevelop {
+		if hist[i].On == EdgeServiceSpawn || hist[i].On == EdgeServiceRetry || hist[i].On == EdgeRetryDevelop || hist[i].On == EdgePrerequisiteReady {
 			at, err := time.Parse(time.RFC3339Nano, hist[i].At)
 			if err != nil {
 				return false
@@ -121,7 +127,7 @@ func serviceRetryCount(hist []HistoryRow) int {
 }
 
 // serviceDeadProbeLocked service 挂起的 pid 探活先行判定（issue #337；调用方持 r.mu）。
-// 判据链（全与才探，任一不满足=零作用——不冒充判定）：
+// 判据链：
 //  1. 挂起起跑锚龄 ≥ serviceProbeInterval（#337 验收 2 的 5m 级先行——早于阈值闸）；
 //  2. opts.ServiceSpawnRecords 读面在场（进程内 ServiceSpawnLog 装配侧注入；缺席=零作用）；
 //  3. 该 run+落点节点存在 spawned 在途投影（终态投影是收口史不是在途会话）；
@@ -334,12 +340,12 @@ type ServiceSpawnRecord struct {
 	Status   string   // spawned|completed|failed|stale|spawn-error（完成/失败由部署侧信号回填）
 	Session  string   // 会话锚回执（dsh sessionId 优先，缺席=pid:<n> 降级锚；空=未回填）
 	// #247 失败证据：FailureEdge=spawn-unreachable|spawn-http-error 等机读边词；
-	// Error=脱敏后的因由（含 addr/端口——原始错误是审计主证据，不冒充已拉起）。
+	// Error=脱敏后的因由。
 	FailureEdge string `json:"failureEdge,omitempty"`
 	Error       string `json:"error,omitempty"`
 	// #148 宿主日志路径（spawn 回执随载荷带回——会话锚缺席时前端抽屉显式示
-	// 「会话锚缺席（宿主日志 <path>）」诚实缺口，不冒充「未拉起」。进程内观测面，
-	// 不写穿透持久行——重启即失，只作临时提示，不冒充账本事实）。
+	// 「会话锚缺席（宿主日志 <path>）」诚实缺口。进程内观测面
+	// 不写穿透持久行——重启即失，只作临时提示）。
 	LogPath string
 	At      time.Time // 拉起受理时刻
 }
@@ -508,7 +514,7 @@ func (s *ServiceSpawnLog) AttachSession(seq int64, sess string) bool {
 
 // AttachSessionMeta 会话锚 + 宿主日志路径回填（#148）。sess/logPath 各自独立：任一非空
 // 即更新对应字段并写穿透（同 seq 覆写）；都空=noop。锚缺席但日志路径在场时仍落账——
-// 前端按 run+node 查锚可见「会话锚缺席（宿主日志 <path>）」诚实缺口，不冒充「未拉起」。
+// 前端按 run+node 查锚可见「会话锚缺席（宿主日志 <path>）」诚实缺口。
 func (s *ServiceSpawnLog) AttachSessionMeta(seq int64, sess, logPath string) bool {
 	sess = strings.TrimSpace(sess)
 	logPath = strings.TrimSpace(logPath)
@@ -633,7 +639,7 @@ func ServiceSpawnEvidenceText(envAddr, fileAddr, activeAddr, failureEdge, errTex
 // FailServiceSpawn service 桥不可达的失败终态（#247——桥 goroutine 在连续 2 次 spawn-error
 // 后调用）：定位 run 的 service 挂起态 → history 落 spawn-error 行（Note 人话因由+Evidence
 // 端口证据）→ status=failed、SuspendWhy 清空 → 写穿透 + 通知父 run join（不永久卡父链）。
-// 非 service 挂起/run 已终态=false（不重复翻转、不冒充）。
+// 非 service 挂起/run 已终态=false。
 func (r *RunLog) FailServiceSpawn(run int64, phase, node, reason, evidence string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()

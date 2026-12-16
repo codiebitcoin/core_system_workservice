@@ -1,8 +1,9 @@
 // trace276.go —— #276 workflow run 全留痕数据模型与写穿透原语：
-//   ① 每个节点产出物（NodeArtifact：含 defer 决策文档、身份命名 DocumentDiff、WorkflowPlan、SessionLog）；
-//   ② 人工介入点一等节点（HumanIntervention：审批通过/驳回/代批/授权记忆放行/自审批/转人工/超时/escalation 答复）；
-//   ③ 原始会话对话落稿引用（RawSessionRef：SessionLog 原文存 docs DB，不摘要不加工）；
-//   ④ run 关联图（RunRelations：commits + issues，随 run upsert 持久化到 SpecJSON 侧车）。
+//
+//	① 每个节点产出物（NodeArtifact：含 defer 决策文档、身份命名 DocumentDiff、WorkflowPlan、SessionLog）；
+//	② 人工介入点一等节点（HumanIntervention：审批通过/驳回/代批/授权记忆放行/自审批/转人工/超时/escalation 答复）；
+//	③ 原始会话对话落稿引用（RawSessionRef：SessionLog 原文存 docs DB，不摘要不加工）；
+//	④ run 关联图（RunRelations：commits + issues，随 run upsert 持久化到 SpecJSON 侧车）。
 package workflow
 
 import (
@@ -23,6 +24,10 @@ const (
 	InterventionApprovalTimeout   = "approval-timeout"
 	InterventionEscalateAnswer    = "escalation-answer"
 
+	// #417 auth-terminal 干预投递词形（connectops-codex Intervention/input-auth-terminal
+	// 同源词形——console 收到即弹 gotty 终端 iframe 子页）。
+	InterventionAuthTerminal = "auth-terminal"
+
 	// SignalEscalateAnswered 人工回答 escalation 的事件类型名（scheme.eventTypes 注册）。
 	SignalEscalateAnswered = "EscalateAnswered"
 	// EdgeEscalateAnswered 人工答复在 run.history 中的边词。
@@ -42,6 +47,11 @@ type HumanIntervention struct {
 	Content     string `json:"content,omitempty"`     // 批了什么/答了什么（原文保留）
 	EventID     string `json:"eventId,omitempty"`     // 关联事件 ID（可深链 #/event/<id>）
 	DocRef      string `json:"docRef,omitempty"`      // 关联判决/答复文档锚（如 DocumentDiff/global/...）
+	// #417 auth-terminal 投递词形（仅 kind=auth-terminal 携带）：gotty URL 只走会话/页面
+	// 投递——公开读面（run trace/issue/日志）必须经 SanitizeInterventions 脱敏
+	// （R-PUB 运行时分离：URL 不进公开 issue/日志面，留痕只留「已投递终端」事实）。
+	URL  string `json:"url,omitempty"`  // gotty 终端 URL（带凭据/token——脱敏面见 SanitizeInterventions）
+	Hint string `json:"hint,omitempty"` // 引导提示（如「codex login SSO 授权——完成后自动续跑」）
 }
 
 // NodeArtifact 节点显式产出物锚（解决身份命名文档/defer 决策文档/raw session 关联盲区）。
@@ -58,15 +68,16 @@ type NodeArtifact struct {
 
 // RawSessionRef service/agent 原始会话对话落稿锚（正文存 docs DB 的 SessionLog 对象）。
 type RawSessionRef struct {
-	Node       string `json:"node,omitempty"`
-	Phase      string `json:"phase,omitempty"`
-	SessionID  string `json:"sessionId,omitempty"`
-	DocKind    string `json:"docKind"`  // SessionLog
-	DocScope   string `json:"docScope"` // global
-	DocName    string `json:"docName"`  // session-raw-run<N>-<node>
-	SourcePath string `json:"sourcePath,omitempty"`
-	Bytes      int    `json:"bytes,omitempty"`
-	CapturedAt string `json:"capturedAt,omitempty"`
+	Resume     *AgentResumeRef `json:"resume,omitempty"`
+	Node       string          `json:"node,omitempty"`
+	Phase      string          `json:"phase,omitempty"`
+	SessionID  string          `json:"sessionId,omitempty"`
+	DocKind    string          `json:"docKind"`  // SessionLog
+	DocScope   string          `json:"docScope"` // global
+	DocName    string          `json:"docName"`  // session-raw-run<N>-<node>
+	SourcePath string          `json:"sourcePath,omitempty"`
+	Bytes      int             `json:"bytes,omitempty"`
+	CapturedAt string          `json:"capturedAt,omitempty"`
 }
 
 // RunCommitRef run 关联的 git commit 节点（sha + 分支 + 改动文件 + 链接）。
@@ -82,15 +93,15 @@ type RunCommitRef struct {
 
 // RunIssueRef run 关联的 issue 节点（编号 + 仓库 + 动作 + 链接）。
 type RunIssueRef struct {
-	Repo     string `json:"repo,omitempty"`
-	Number   int64  `json:"number,omitempty"`
-	Key      string `json:"key,omitempty"`
-	Title    string `json:"title,omitempty"`
-	Action   string `json:"action,omitempty"` // fix | defer
+	Repo   string `json:"repo,omitempty"`
+	Number int64  `json:"number,omitempty"`
+	Key    string `json:"key,omitempty"`
+	Title  string `json:"title,omitempty"`
+	Action string `json:"action,omitempty"` // fix | defer
 	// #285 bind 判决可见：plan 项判断理由（含 judge: bind / needs-friddle 词形）随行，
 	// 前端 runBindVerdictsHtml 据此出「bind 需人工裁决」行 + approvals 裁决入口（联动 #284）。
-	Reason string `json:"reason,omitempty"`
-	Bind   bool   `json:"bind,omitempty"` // true=judge:bind→needs-friddle 人工裁决项
+	Reason   string `json:"reason,omitempty"`
+	Bind     bool   `json:"bind,omitempty"` // true=judge:bind→needs-friddle 人工裁决项
 	Involved string `json:"involved,omitempty"`
 	URL      string `json:"url,omitempty"`
 }
@@ -234,12 +245,6 @@ func (r *RunLog) RecordArtifact(runID int64, art NodeArtifact) bool {
 	if r == nil || runID <= 0 || strings.TrimSpace(art.Kind) == "" || strings.TrimSpace(art.Name) == "" {
 		return false
 	}
-	if strings.TrimSpace(art.Scope) == "" {
-		art.Scope = "global"
-	}
-	if art.At == "" {
-		art.At = stampNano(time.Now())
-	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	idx := r.indexOfRunLocked(runID)
@@ -247,6 +252,20 @@ func (r *RunLog) RecordArtifact(runID int64, art NodeArtifact) bool {
 		return false
 	}
 	run := &r.ring[idx]
+	recordArtifactOnRun(run, art)
+	if r.opts.Store != nil {
+		persistAppend("run 节点产物登记", r.opts.Store.AppendRun(runToRow(*run)))
+	}
+	return true
+}
+
+func recordArtifactOnRun(run *RunRecord, art NodeArtifact) {
+	if strings.TrimSpace(art.Scope) == "" {
+		art.Scope = "global"
+	}
+	if art.At == "" {
+		art.At = stampNano(time.Now())
+	}
 	if art.Phase == "" {
 		art.Phase = run.Phase
 	}
@@ -265,17 +284,10 @@ func (r *RunLog) RecordArtifact(runID int64, art NodeArtifact) bool {
 			if art.Summary != "" {
 				cur.Summary = art.Summary
 			}
-			if r.opts.Store != nil {
-				persistAppend("run 节点产物更新", r.opts.Store.AppendRun(runToRow(*run)))
-			}
-			return true
+			return
 		}
 	}
 	run.NodeArtifacts = append(run.NodeArtifacts, art)
-	if r.opts.Store != nil {
-		persistAppend("run 节点产物登记", r.opts.Store.AppendRun(runToRow(*run)))
-	}
-	return true
 }
 
 // RecordRawSession 向指定 run 登记一条原始会话对话落稿（按 docName 幂等去重）并写穿透。
@@ -333,7 +345,7 @@ func (r *RunLog) RecordRawSession(runID int64, ref RawSessionRef) bool {
 }
 
 // HasCommits 指定 run 是否已登记关联 commit（issue #281 发版判据读面：merge-results
-// 发版前验证子链有真实 commit；run 不在册=false=证据缺席，不冒充已验证）。
+// 发版前验证子链有真实 commit；run 不在册=false=证据缺席）。
 func (r *RunLog) HasCommits(runID int64) bool {
 	if r == nil || runID <= 0 {
 		return false

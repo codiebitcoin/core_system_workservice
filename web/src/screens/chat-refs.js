@@ -1,12 +1,13 @@
 /* chat-refs.js —— 对话引用条 + 详情弹窗（2026-11-27 B 批，chat-ds.md §二：用户点名词形）。
  * B1 引用抽取（纯函数）：转录节点收集①ref 三段词 Kind/scope/name②工具 args 与消息文本中的
  * 文件路径③ContextPack chunks（索引候选）——去重保序封顶。
- * B2 引用条：图2 词形 chip=路径名+[打开] pill；空=整条不渲染（不冒充）。
+ * B2 引用条：图2 词形 chip=路径名+[打开] pill；空=整条不渲染。
  * B3 详情弹窗：obj→api.object 直读 content（markdown 渲染+frontmatter chips+深链）；file→
- * design-docs 仓树按 path 匹配直读，未命中=诚实降级（不冒充文档）。
+ * design-docs 仓树按 path 匹配直读，未命中=诚实降级。
  * B4：chunks 与引用条同源合流（「上下文」组）。
  * 纯函数零 DOM 可 node 直测；mount* 系浏览器侧（事件委托+异步注水）。 */
 
+import { createDialog, showDialog } from '../library/dialog.js';
 import { esc, trunc } from '../core/format.js';
 import { REF_KINDS, refRoute } from '../render/refs.js';
 import { renderMarkdown, splitFrontmatter, rawDisclosure } from '../render/md.js';
@@ -126,7 +127,7 @@ export function chunkRefs(chunks) {
 import { humanWord } from '../core/human-words.js';
 
 const refChipHtml = (r, i, group) => {
-  /* #257：文件 ref 在 chip 上区分文/码（不冒充文档）；对象 ref 无此徽。 */
+  /* #257：文件 ref 在 chip 上区分文/码；对象 ref 无此徽。 */
   const file = !!(r && (r.type === 'file' || r.path));
   const code = file && looksLikeCodePath(r.path || r.label);
   /* #292：对象 chip=类型 chip（人话 kind）+ 名称——kind/scope 内部路径不再占版面（title 保留全路径）。 */
@@ -184,7 +185,7 @@ export function refsStripHtml(refs) {
   return '<div class="chat-refs">' + groups.join('') + '</div>';
 }
 
-/** 引用条模型 → 弹窗目标解析（g/i → 引用描述符；越界=null 不冒充）。 */
+/** 引用条模型 → 弹窗目标解析。 */
 export function refTarget(refs, g, i) {
   const r = refs && typeof refs === 'object' ? refs : {};
   const gi = Number(i);
@@ -200,17 +201,6 @@ export function refTarget(refs, g, i) {
 }
 
 /* ---------- B3：详情弹窗（浏览器挂载） ---------- */
-
-/** 弹窗骨架（零 inline style——词形类挂 chat.css）。 */
-function modalShell() {
-  return '<div class="chat-modal" data-cc-modal hidden>' +
-    '<div class="chat-modal-mask" data-cc-modal-close></div>' +
-    '<div class="chat-modal-panel" role="dialog" aria-modal="true">' +
-    '<div class="chat-modal-head"><span class="chat-modal-title mono" data-cc-modal-title></span>' +
-    '<span class="chat-modal-acts"><button class="btn btn-ghost sm" data-cc-modal-go hidden>' + esc(tr('在文档库中打开')) + '</button>' +
-    '<button class="btn btn-ghost sm" data-cc-modal-close>' + esc(tr('关闭')) + '</button></span></div>' +
-    '<div class="chat-modal-body" data-cc-modal-body></div></div></div>';
-}
 
 async function fetchObjContent(ctxc, ref) {
   const r = await ctxc.api.object(ref.kind, ref.scope, ref.name);
@@ -254,28 +244,33 @@ function renderDocBody(content, metaRef) {
 export function mountRefs(el, ctxc) {
   const slot = el.querySelector('[data-cc-refs]');
   if (!slot || !ctxc) return () => {};
-  if (!el.querySelector('[data-cc-modal]')) slot.insertAdjacentHTML('afterend', modalShell());
-  const modal = el.querySelector('[data-cc-modal]');
-  const body = modal.querySelector('[data-cc-modal-body]');
-  const title = modal.querySelector('[data-cc-modal-title]');
-  const goBtn = modal.querySelector('[data-cc-modal-go]');
   let tree = null;
   let treeTried = false;
-  const closeModal = () => { modal.hidden = true; body.innerHTML = ''; };
-  modal.querySelector('[data-cc-modal-close].btn').addEventListener('click', closeModal);
-  modal.querySelector('.chat-modal-mask').addEventListener('click', closeModal);
-  el.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !modal.hidden) closeModal(); });
   const openTarget = async (ref) => {
     if (!ref) return;
-    modal.hidden = false;
-    title.textContent = ref.label || (ref.type === 'file' ? ref.path : '');
-    goBtn.hidden = true;
-    body.innerHTML = '<div class="small faint">' + esc(tr('现读中…')) + '</div>';
+    const modal = createDialog({
+      title: ref.label || (ref.type === 'file' ? ref.path : ''),
+      wide: true,
+      headerActions: '<span class="chat-modal-acts"><button type="button" class="btn btn-ghost sm" data-cc-modal-go hidden>' +
+        esc(tr('在文档库中打开')) + '</button><button type="button" class="btn btn-ghost sm" data-cc-modal-close>' +
+        esc(tr('关闭')) + '</button></span>',
+      body: '<div class="small faint">' + esc(tr('现读中…')) + '</div>',
+    });
+    const body = modal.querySelector('.modal-body');
+    const goBtn = modal.querySelector('[data-cc-modal-go]');
+    const close = await showDialog(modal);
+    if (!close) return;
+    modal.querySelector('[data-cc-modal-close]').addEventListener('click', close);
+    goBtn.addEventListener('click', () => {
+      if (!goBtn.dataset.ccGo || !ctxc.go) return;
+      close();
+      ctxc.go(goBtn.dataset.ccGo);
+    });
     try {
       const res = ref.type === 'file'
         ? await fetchFileContent(ctxc, ref, tree)
         : await fetchObjContent(ctxc, ref);
-      if (modal.hidden) return; // 已关=丢弃过期注水
+      if (!modal.isConnected) return;
       if (res.ok) {
         body.innerHTML = renderDocBody(res.content, ref.type === 'obj' ? { kind: ref.kind, scope: ref.scope, name: ref.name } : null);
         if (res.repo && res.path) goBtn.dataset.ccGo = 'designdoc/' + encodeURIComponent(res.repo) + '/' + encodeURIComponent(res.path);
@@ -317,8 +312,6 @@ export function mountRefs(el, ctxc) {
       openTarget({ type: 'file', path: String(mention.getAttribute('data-cc-mention') || ''), label: String(mention.getAttribute('data-cc-mention') || '') });
       return;
     }
-    const go = ev.target.closest('[data-cc-modal-go]');
-    if (go && go.dataset.ccGo && ctxc.go) ctxc.go(go.dataset.ccGo);
   });
   // paint(refs)：每轮转录刷新调用——条重绘+模型存根；chunks 首次懒拉（B4 同源）
   const paint = (refs) => {

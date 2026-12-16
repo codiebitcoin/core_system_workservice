@@ -1,22 +1,17 @@
-/* home.js —— console 自有首页（#107 用户裁决 2026-11-29）：首屏=品牌问候 + 主线入口 +
- * 会话（dsh）入口 + 部署视图入口。DeepSeek 式大 composer 退居
- * #/chat/<agent> 会话屏，不再占据默认首页主体；本屏只把会话作为一个可点入口。
- * heroComposerHtml / bindHeroComposer / submitHome 原样保留（既有复用与机械验收不变）。
- * #385（用户裁决 2026-12-08）：首页版本行退役——版本唯一展示=侧栏底角 side-foot 版本钮
- * （同词形同读面），页内不再复读同一版本事实。
- * 组件复用：heroComposerHtml 仍是统一的对话输入版型，首页不再直接内嵌。 */
+import { attachmentSubmission, fileComposerHtml, lockAttachmentComposer, mountFileComposer } from './chat-files.js';
+import { ATTENTION_OBJECT_ROUTE } from '../core/object-browse-route.js';
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
-import { FIO_HI, FIO_SUB, FIO_QUESTIONS, MORE_SAMPLES } from '../core/fio-intro.js';
+import { FIO_HI, FIO_QUESTIONS } from '../core/fio-intro.js';
 import { loadYaml } from '../render/md.js';
 import { chatFaces } from '../core/core-faces.js';
 import { isTerminalRun } from './workflow-parts.js';
 /* T-UI-01：待审数=GET /v1/inbox 单源（与侧栏徽标/总览 KPI 同一响应同一函数）。 */
-import { pendingCountOf, refreshPendingInbox, cachedPendingInbox } from '../core/pending-counts.js';
+import { pendingCountOf } from '../core/pending-counts.js';
 
 /** #125 开始页信息条：三条真实计数（待审/进行中/关注报告），缺省/缺席一律 0，不编造。
  * T-UI-01：待审口径改读 GET /v1/inbox（可选第二参 inbox——模块 30s 缓存内的同一响应）；
- * inbox 缺席时保留旧 store 口径兜底（读面缺席=诚实降级，不冒充）。 */
+ * inbox 缺席时保留旧 store 口径兜底。 */
 export function homeInfoCountsOf(store, inbox) {
   const arr = (x) => Array.isArray(x) ? x : [];
   const get = (k) => (store && typeof store[k] === 'function' ? store[k]() : []);
@@ -41,32 +36,11 @@ export function homeInfoBarHtml(counts) {
   return '<div class="home-info-bar" data-home-info>' +
     item(tr('待审'), c.pending, 'approvals') + '<span class="home-info-sep">·</span>' +
     item(tr('进行中'), c.running, 'tasks') + '<span class="home-info-sep">·</span>' +
-    item(tr('关注报告'), c.reports, 'report') + '</div>';
-}
-
-/** T-UI-01：信息条注水——用 /v1/inbox 单源待审数回填 [data-home-info]（首帧缓存值先上屏，
- * 拉取完成且路由未切走=原地重绘，不再永远是「待审 0」）。 */
-async function hydrateHomeInfo(el, ctx) {
-  const counts = homeInfoCountsOf(ctx && ctx.store, cachedPendingInbox());
-  const paint = (inbox) => {
-    if (!el.isConnected) return;
-    const bar = el.querySelector('[data-home-info]');
-    if (bar) bar.outerHTML = homeInfoBarHtml(homeInfoCountsOf(ctx && ctx.store, inbox));
-  };
-  paint(cachedPendingInbox());
-  try {
-    const ib = await refreshPendingInbox(ctx && ctx.api);
-    if (ib) paint(ib);
-  } catch { /* 读面缺席=保留首帧值 */ }
-}
-
-function faces() {
-  /* issue #236：宿主面缺席时回落 core 内置会话（同一套 create/send 词形）。 */
-  return chatFaces();
+    item(tr('关注报告'), c.reports, ATTENTION_OBJECT_ROUTE) + '</div>';
 }
 
 /** rootAgent.defaultTasks scheme 投影（issue #67 ④）：Agent 对象 content(YAML) → 默认问题列表；
- * 对象缺席 / 非字符串数组 / 解析失败=内置缺省三问兜底（诚实降级，不冒充 scheme 命中）。 */
+ * 对象缺席 / 非字符串数组 / 解析失败=内置缺省三问兜底。 */
 export function defaultTasksOf(content) {
   try {
     const doc = loadYaml(content);
@@ -80,19 +54,14 @@ export function defaultTasksOf(content) {
   return FIO_QUESTIONS.slice();
 }
 
-/** 示例 chips（issue #61/#67）：默认态放默认三问（scheme 投影或内置兜底）；旧功能示例折叠收起。
- * #391（页面审计 #/home P2 溢出判决）：chips 行可换行（nowrap→wrap；行宽=容器宽），
- * 「更多示例」展开行随流下移——1280 视口零横向溢出（R-UX-11）；示例四项仍真实可发（不丢）。 */
 function samplesHtml(tasks) {
-  const q = (s) => '<button type="button" class="home-tool" data-home-sample="' + esc(s) + '">' + esc(tr(s)) + '</button>';
-  const list = (Array.isArray(tasks) && tasks.length) ? tasks : FIO_QUESTIONS;
-  return list.map(q).join('') +
-    '<details class="home-more"><summary>' + esc(tr('更多示例')) + '</summary>' +
-    MORE_SAMPLES.map(q).join('') + '</details>';
+  const items = Array.isArray(tasks) && tasks.length ? tasks : FIO_QUESTIONS;
+  return items.slice(0, 3).map((text) => '<button type="button" class="home-tool" data-home-sample="' +
+    esc(text) + '">' + esc(tr(text)) + '</button>').join('');
 }
 
 /** DeepSeek 式大 composer（home 与总览大屏共用；不含标题）。 */
-export function heroComposerHtml(tasks) {
+export function heroComposerHtml(tasks, { info = true } = {}) {
   return '<div class="home-box" data-home-box>' +
     '<textarea class="home-text" data-home-text rows="2" placeholder="' +
     esc(tr('提交需求、找文档、更新文档……')) + '" aria-label="' + esc(tr('对话输入')) + '"></textarea>' +
@@ -102,8 +71,8 @@ export function heroComposerHtml(tasks) {
     '</div>' +
     '<button type="button" class="home-send" data-home-send aria-label="' + esc(tr('发送')) + '" title="' + esc(tr('发送')) + '">' +
     '<span aria-hidden="true">↑</span></button>' +
-    '</div></div>' +
-    homeInfoBarHtml() +
+    '</div>' + fileComposerHtml() + '</div>' +
+    (info ? homeInfoBarHtml() : '') +
     '<div class="home-note" data-home-note aria-live="polite"></div>';
 }
 
@@ -140,54 +109,69 @@ export async function submitHome(el, ctx) {
   const ta = el.querySelector('[data-home-text]');
   const btn = el.querySelector('[data-home-send]');
   const text = String((ta && ta.value) || '').trim();
-  if (!text) return false;
-  const f = faces();
+  const f = chatFaces('create', 'send');
+  const upload = typeof f?.sendFiles === 'function' ? attachmentSubmission(el, text) : null;
+  if ((!text && !upload) || btn?.disabled) return false;
   if (!f || typeof f.send !== 'function' || typeof f.create !== 'function') {
     note(el, tr('对话通路未注入，消息未发送'));
     return false;
   }
   if (btn) btn.disabled = true;
+  lockAttachmentComposer(el, true);
   note(el, tr('正在创建会话…'));
-  let sid = '';
+  let sid = upload?.sessionId || '';
   let crStatus = 0;
-  try {
-    const cr = await f.create();
-    crStatus = Number((cr && cr.status) || 0);
-    if (crStatus === 200 && cr.data && cr.data.sessionId) sid = String(cr.data.sessionId);
-  } catch { /* 下方显式失败词形 */ }
+  let createError = '';
+  if (!sid) {
+    try {
+      const cr = await f.create();
+      crStatus = Number(cr?.status) || 0;
+      createError = String(cr?.data?.error || '');
+      if (crStatus === 200 && cr.data?.sessionId) sid = String(cr.data.sessionId);
+    } catch (error) {
+      createError = String(error?.message || error);
+    }
+  }
   if (!sid) {
     if (btn) btn.disabled = false;
+    lockAttachmentComposer(el, false);
     // #289：失败词形带原因（405=只读禁写等）——不再裸「新会话创建失败（405）」。
     const reason = sessionCreateErrorWordOf(crStatus);
-    note(el, reason || (tr('新会话创建失败') + '（' + (crStatus || '—') + '）'));
+    note(el, reason || (tr('新会话创建失败') + '（' + (crStatus || tr('网络')) +
+      (createError ? ' · ' + createError : '') + '）'));
     return false;
   }
+  if (upload) upload.sessionId = sid;
   note(el, tr('正在发送…'));
   let r;
   try {
-    r = await f.send(sid, text);
+    r = upload ? await f.sendFiles(sid, text, upload.files, upload.key) : await f.send(sid, text);
   } catch (e) {
     r = { status: 0, data: { error: String((e && e.message) || e) } };
   }
   if (r && r.status === 200) {
-    if (ta) ta.value = '';
+    lockAttachmentComposer(el, false, upload);
+    if (ta && String(ta.value).trim() === text) ta.value = '';
     note(el, tr('已送达，正在打开会话…'));
     ctx.go(sessionRoute(sid));
     return true;
   }
   if (btn) btn.disabled = false;
+  lockAttachmentComposer(el, false);
   note(el, tr('发送失败') + '（' + String((r && r.status) || 0) +
     ((r && r.data && r.data.error) ? ' · ' + String(r.data.error) : '') + '）');
   return false;
 }
-
-/** 图片附加通路已随 #77 入口收敛退役（composer 只保留文本+示例 chips；会话内图片上传通路 chat 侧不变）。 */
 
 /** 绑定 composer 行为（home 与总览大屏共用）。 */
 export function bindHeroComposer(el, ctx) {
   const ta = el.querySelector('[data-home-text]');
   const btn = el.querySelector('[data-home-send]');
   if (!ta || !btn) return;
+  mountFileComposer(el, ta, {
+    enabled: () => typeof chatFaces('create', 'send')?.sendFiles === 'function',
+    dropTarget: el.querySelector('[data-home-box]'),
+  });
   ta.addEventListener('input', () => autoGrow(ta));
   ta.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); submitHome(el, ctx); }
@@ -206,43 +190,26 @@ export function bindHeroComposer(el, ctx) {
   autoGrow(ta);
 }
 
-/** 首页入口（#107）：四主线 + 会话（dsh）+ 部署视图。全部指向已注册路由，零臆造页面。 */
-const HOME_ENTRIES = [
-  ['welcome', '总览', '正在跑的任务、待办审批与服务状态一眼可读', '⌂'],
-  ['tasks', '工作与流程', '任务与需求提案集中处理', '⊞'],
-  ['workflows', '流程运行', '工作流运行记录与下钻', '⟳'],
-  ['approvals', 'Agent 辅助', '询问等待与 Workflow 审批', '✓'],
-  ['docs', '文档与资产', '文档、对象与设计说明', '▤'],
-  ['chat', '会话', '和 Fio 对话', '▦'],
-  ['deploy-status', '部署视图', '安装/重启声明、健康探针与版本可见', '⇧'],
-];
-
-/** #385（用户裁决 2026-12-08）：首页版本行退役——版本唯一展示=侧栏底角 side-foot 版本钮
- * （main.js sideFootHtml/hydrateBuildVersion：同词形同读面、点击可复制完整版本串）。
- * 本屏不再复读同一版本事实；hydrateBuild 保留空壳导出（既有引用兼容），零 DOM 零请求。 */
-async function hydrateBuild() { /* 版本行已退役：展示面收敛到侧栏底角（#385） */ }
-
-/** #/home —— console 自有业务首页（默认落地；非 dsh chat 外壳）。
- * 2026-12-02 用户裁决（#221 同批）：首页保留对话框且要好看看，对话一开始就进会话详情
- * （create→send→#/session/<id>，与旧 submitHome 同一条通路，零第二套实现）。 */
 export function render(el, ctx) {
-  const entries = HOME_ENTRIES.map(([route, label, desc, icon]) =>
-    '<div class="home-entry" data-go="' + esc(route) + '" role="link" tabindex="0">' +
-    '<span class="home-entry-ico" aria-hidden="true">' + icon + '</span>' +
-    '<span class="home-entry-main"><b>' + esc(tr(label)) + '</b>' +
-    '<span class="small faint">' + esc(tr(desc)) + '</span></span>' +
-    '<span class="home-entry-arrow" aria-hidden="true">→</span></div>').join('');
-  el.innerHTML = '<div class="home home-console">' +
-    '<div class="home-hero">' +
-    '<div class="home-glow" aria-hidden="true"></div>' +
+  el.innerHTML = '<div class="home home-console home-welcome"><section class="home-hero">' +
     '<h1 class="home-title">' + esc(tr(FIO_HI)) + '</h1>' +
-    '<div class="home-sub">' + esc(tr(FIO_SUB)) + '</div>' +
-    heroComposerHtml() +
-    '</div>' +
-    '<div class="home-lower">' +
-    '<div class="home-lower-head"><span>' + esc(tr('常用入口')) + '</span></div>' +
-    '<div class="home-entries" data-home-entries>' + entries + '</div>' +
-    '</div></div>';
+    '<div class="home-setup-status" data-home-setup hidden></div>' +
+    heroComposerHtml(undefined, { info: false }) +
+    '<div class="home-chat-links"><a class="lk" href="#/chatlist">' + esc(tr('会话历史')) + '</a>' +
+    '<a class="lk" href="#/agent-design">' + esc(tr('Agent 设计')) + '</a></div></section></div>';
   bindHeroComposer(el, ctx);
-  hydrateHomeInfo(el, ctx);
+
+  const setup = el.querySelector?.('[data-home-setup]');
+  if (!setup || typeof ctx?.api?.request !== 'function') return;
+  const { signal } = ctx;
+  void ctx.api.request('v1/setup/state', { signal }).then((res) => {
+    const state = res?.data;
+    if (!res?.ok || !(state?.needsGuide || state?.needsSetup) || signal?.aborted || !setup.isConnected) return;
+    const reason = state.why === 'scheme-missing' ? '系统配置尚未就绪'
+      : state.why === 'provider-missing' ? '模型接入尚未就绪' : '系统还有配置待完成';
+    const setupRoute = state.needsGuide ? 'setup' : 'setup/components';
+    setup.innerHTML = '<span>' + esc(tr(reason)) + '</span> <a class="lk" href="#/' + setupRoute + '">' +
+      esc(tr('继续配置')) + '</a>';
+    setup.hidden = false;
+  }).catch(() => {});
 }

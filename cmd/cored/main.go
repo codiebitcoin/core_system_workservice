@@ -11,6 +11,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionpolicy"
 	"net"
 	"net/http"
 	"os"
@@ -18,11 +19,13 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	_ "github.com/friddle-self-recursive-agent/connectops-gh/gh" // connectops-gh 注册（init 自注册——2026-11-28 opsrun.go 执行面消费）
 	"github.com/friddle-self-recursive-agent/core_system_workservice/connectors"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/connectors/aliyunsystemone"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/connectors/docsdocs"
 	feishuconn "github.com/friddle-self-recursive-agent/core_system_workservice/connectors/feishu"
 	_ "github.com/friddle-self-recursive-agent/core_system_workservice/connectors/jev" // connectops-jev 注册（2026-11-28 用户裁定判定域缺省词形——judge 经 connectops 到 jev）
@@ -32,11 +35,15 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/apply"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/approvaldiff"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/certauth"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docimport"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docmedia"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docrepo"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docwatch"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/draft"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventbus"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventpub"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/flowbind"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/ghcred"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/ghwatch"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/heartbeat"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/hostprog"
@@ -55,19 +62,13 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/timersched"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/usersys"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/secretstore"
 )
 
 func main() {
-	// 单实例锁（2026-12-04 根治项）：抢不到就退出——防止被反复拉起后多实例共用一个库。
-	// CORE_SYSTEM_SINGLE_INSTANCE=0 可关闭（仅排障用）。
-	if os.Getenv("CORE_SYSTEM_SINGLE_INSTANCE") != "0" {
-		release, lerr := acquireSingleInstance(os.Getenv("CORE_SYSTEM_SINGLE_LOCK"))
-		if lerr != nil {
-			fmt.Fprintf(os.Stderr, "cored: 单实例锁拒绝启动：%v（CORE_SYSTEM_SINGLE_INSTANCE=0 可绕过）\n", lerr)
-			os.Exit(0)
-		}
-		defer release()
-	}
+	// 单实例锁已移至 run() 旗标解析后（R-ENG-24：锁文件按 ops-db 派生——headless 会话
+	// 实例（core-headless.db）与产线实例（core-system.db）各持各锁，headless 不再抢
+	// 产线锁把主服务顶死（2026-12-10 产线实证：headless 持 ~/.dsh/cored.lock → :36711 起不来）。
 
 	// workservice #29：`cored version` 子命令只回内建 commit 行，不装配常驻服务
 	// （watchdog 换装判据读面——线上版本 vs main HEAD 自收敛）。非该子命令零翻转。
@@ -86,6 +87,13 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "documents" {
+		if err := runDocumentsCommand(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "cored:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "cored:", err)
 		os.Exit(1)
@@ -97,6 +105,21 @@ func run() error {
 	fl, sch, err := parseCoredFlags()
 	if err != nil {
 		return err
+	}
+	// 单实例锁（2026-12-04 根治项；锁路径按 ops-db 派生——同库互斥、异库并存）：
+	// CORE_SYSTEM_SINGLE_INSTANCE=0 可关闭（仅排障用）；锁路径无 env 词形（R-ENG-24）。
+	if os.Getenv("CORE_SYSTEM_SINGLE_INSTANCE") != "0" {
+		lockPath, err := singleInstancePath(*fl.OpsDB)
+		if err != nil {
+			return err
+		}
+		release, lerr := acquireSingleInstance(lockPath)
+		if lerr != nil {
+			// 既有口径：被守护重复拉起时的正常拒绝以 0 退出（非错误）。
+			fmt.Fprintf(os.Stderr, "cored: 单实例锁拒绝启动：%v（CORE_SYSTEM_SINGLE_INSTANCE=0 可绕过）\n", lerr)
+			os.Exit(0)
+		}
+		defer release()
 	}
 	addr := fl.Addr
 	_ = fl.DocsRoot
@@ -114,6 +137,35 @@ func run() error {
 	_ = fl.RuntimeStoreDriver
 	_ = fl.RuntimeDB // 消费面在 stores.go
 	designRepos := fl.DesignRepos
+
+	// Open the repository before consuming the runtime declarations. The committed
+	// root Scheme supersedes the initial Scheme file when a root has been applied.
+	sts, err := openStores(fl, sch)
+	if err != nil {
+		return err
+	}
+	defer sts.closeFn()
+	store, store2, repo, rtStore, secrets, ctxIndex :=
+		sts.store, sts.store2, sts.repo, sts.rtStore, sts.secrets, sts.ctxIndex
+	if repo != nil {
+		scope, name := sch.RootObjectKey()
+		committed, err := repo.Get(ctx, "Scheme", scope, name)
+		if err == nil {
+			next, err := scheme.Load(committed.Content)
+			if err != nil {
+				return fmt.Errorf("加载仓库中的根 Scheme: %w", err)
+			}
+			sch.Replace(next)
+		} else if !errors.Is(err, repository.ErrNotFound) && !errors.Is(err, repository.ErrNotRegistered) {
+			return fmt.Errorf("读取仓库中的根 Scheme: %w", err)
+		}
+	}
+
+	if ctxIndex != nil {
+		if err := ctxIndex.Build(ctx); err != nil {
+			fmt.Fprintf(os.Stderr, "cored: context index build: %v\n", err)
+		}
+	}
 
 	// #270 B2：调度/巡逻与会话活性参数 scheme 声明覆盖（runtime.scheduler / runtime.sessionWatch
 	// 声明在册的叶子逐字段覆盖 flag 值——取值优先级单点 sch.SchedulerOver/SessionWatchOver，
@@ -160,14 +212,12 @@ func run() error {
 	*approvalTimeout, *proposalAutoApprove = b4Approval.Timeout, b4Approval.ProposalAutoApprove
 	approvaldiff.SetScheme(sch)
 
-	// 存储开装（ops DB/运行态投影/秘密库/文档库/上下文索引——stores.go 纯搬家段）：
-	sts, err := openStores(fl, sch)
-	if err != nil {
-		return err
+	if sts.managed != nil {
+		stopManaged := sts.managed.Start(ctx, repo, 2*time.Second, func(err error) {
+			fmt.Fprintf(os.Stderr, "cored: 运行对象对账失败: %v\n", err)
+		})
+		defer stopManaged()
 	}
-	defer sts.closeFn()
-	store, store2, repo, rtStore, secrets, ctxIndex :=
-		sts.store, sts.store2, sts.repo, sts.rtStore, sts.secrets, sts.ctxIndex
 	// #261 控制台 Skill 面：全局技能目录（--skills-dir；缺省随 ops DB 落同目录 skills/，
 	// 技能是部署侧人写/对话沉淀的文本，不随可丢弃的 ops DB 表走、也不进公开仓）。
 	skillDir := strings.TrimSpace(*fl.SkillsDir)
@@ -203,13 +253,27 @@ func run() error {
 		semanticBus = eventbus.NewSemanticBus(bus, *notifyDedupWindow)
 		fmt.Fprintf(os.Stderr, "cored: Escalate 语义 dedup=on（#88 稳定键同因合并，窗口 %s）\n", *notifyDedupWindow)
 	}
-	// 上下文索引事件跟随（BUG-005：DocApplied→单对象 chunk 增量重切 + 分片按 Relevance≥
-	// rebuildThreshold 标 stale，不全量重建——写放大抑制的机械落点）。
 	if ctxIndex != nil {
-		go ctxIndex.Start(ctx, bus)
+		if *fl.DocsBackend == "sqlite" || *fl.DocsBackend == "mariadb" {
+			go ctxIndex.StartDesignUpdates(ctx, bus)
+		} else {
+			go ctxIndex.Start(ctx, bus)
+		}
+	}
+	// #449（2026-12-09 用户裁决）：Provider 自动缓存先 disable——启动时一次性把现存
+	// origin=provider-cache 条目标 stale（reason=disabled-by-decree-2026-12-09，不删文件、
+	// 证据留存），PromptSection 随即停注；手写/对话沉淀不受影响。自动沉淀入口已在装配面断开，
+	// 服务能力回归 Provider 直供。重做缓存需按 provider.md 规则 8 新设计文档再议。
+	if skillStore != nil && skillStore.Configured() {
+		if n, err := skillStore.DisableProviderCache(); err != nil {
+			fmt.Fprintf(os.Stderr, "cored: #449 Provider 缓存退役标 stale 失败: %v\n", err)
+		} else if n > 0 {
+			fmt.Fprintf(os.Stderr, "cored: #449 Provider 自动缓存已停用（%d 条旧缓存标 stale，证据留存，改由 Provider 直供）\n", n)
+		}
 	}
 	// Provider 契约变更 → 该 Provider 沉淀的 Skill 缓存默认作废（provider.md 规则 8；
 	// 缓存目录未接线=零动作）。失效=标 stale 不删文件（证据留存），PromptSection 立即停注。
+	// #449 后缓存已退役：本订阅仅对遗留条目兜底（不会与退役 reason 冲突——已 stale 不覆盖）。
 	startSkillCacheInvalidation(ctx, bus, skillStore)
 	// 触发骨架（dispatch 接线：第二段 v0.12 订阅面动态化 → 第三段 v0.13 引擎主体第一段
 	// → 第四段 v0.14 引擎主体第二段：派发执行投影 → 第五段 v0.15 引擎主体第三段
@@ -240,13 +304,10 @@ func run() error {
 	// agent 会话已拉起（真实拉起=agent-session 域，declared-deferred）。
 	// 相位态机→刹车→冷却→minLevel 仍 declared-deferred（cored-bridge.md §2.3）。
 	dlOpts := &workflow.DeliveryOptions{Store: rtStore} // 送达投影写穿透+恢复（G-01）
-	// 通知寻址绑定（req-approval-bind-user-feishu）：按 involved 解析到具体用户（提案提出人/
-	// role holder）随送达投影/出站信封下发；解析缺席=空（发送面显式失败，不猜默认人）。
 	if repo != nil {
-		dlOpts.ResolveAssignee = deliveryAssignee(repo)
 		// 通道投影真值（issue #286 ①）：通配 notification/* 落到具体用户 → 通道投影
 		// approvalChannel（im/feishu）真值，im 路由与飞书 open_id 解析据此落账可查；
-		// 未绑定保留 "*" 诚实词形（不冒充已路由）。
+		// 未绑定保留 "*" 诚实词形。
 		dlOpts.AssigneeChannel = approvalChannel
 	}
 	if *outboundExec != "" {
@@ -288,23 +349,54 @@ func run() error {
 	if secrets != nil {
 		secStore = secrets // 真 nil 接口——typed-nil 指针会让 ResolveSecret 误入 store.Secret panic
 	}
+	// #329 GH 凭据面统一解析：scheme runtime.ghIssueWatch.secretRef（缺席时回查 Provider/global/gh）
+	// → provider/secrets-db 解析 → 内存持有；声明缺席=env 降级兼容期（显式注记）。一处构建，
+	// connectops-gh（全 op 含读/评/关+mode=cli 无 gh CLI REST 直连+owner/repo 推导）/ghwatch/
+	// ghIssueText/approvaldiff 全消费点共享同一 Resolver（零散落 os.Getenv("GH_TOKEN")）。
+	ghSecretRef := ghcred.SecretRefFromRuntime(sch.Spec.Runtime)
+	if ghSecretRef == "" && repo != nil {
+		if provObj, perr := repo.Get(ctx, "Provider", "global", "gh"); perr == nil && provObj != nil {
+			ghSecretRef = ghcred.SecretRefFromProviderYAML(provObj.Content)
+		}
+	}
+	ghResolver := ghcred.Resolver{SecretRef: ghSecretRef, Secrets: secStore}
+	SetGHTokenResolver(ghResolver)
+	if baseGH, ok := connectors.LookupOpsConnector("connectops-gh"); ok {
+		ghDefaultOwner, ghDefaultRepo := ghcred.DefaultRepoFromRuntime(sch.Spec.Runtime)
+		connectors.RegisterOpsConnector(ghcred.WrapOpsConnector(baseGH, ghResolver, ghDefaultOwner, ghDefaultRepo))
+	}
 	// connectops-feishu（飞书通知/通讯录）：注册实例注入秘密库（secret:feishu/app-id|app-secret
 	// 的 http 通道解析；cli 通道由 lark-cli 子进程按同一引用口径解析）。对象 spec.config 经
 	// applyConnectorConfigs 后续注入 mode/binary/defaultTo 等声明值。
 	feishuDriver := feishuconn.New(feishuconn.Config{})
 	feishuDriver.SetSecretStore(secStore)
 	connectors.RegisterOpsConnector(feishuDriver)
+	systemOne := aliyunsystemone.New(secStore, nil)
+	connectors.RegisterOpsConnector(systemOne)
 	// #255：connectops-magpie install 的容器 env 凭据引用（secret:magpie-*）在安装时解析；
 	// 秘密库缺席=install 显式报缺口，绝不把 "secret:..." 字面量注进容器。
 	magpie.SetSecretStore(secStore)
-	diffGen := &approvaldiff.Generator{Repo: nil, Drafts: drafts, Secrets: secStore, Timeout: 240 * time.Second, Events: bus, Logf: func(f string, a ...any) { // #198 判决 LLM 大 prompt（120 traces）+ reasoning 模型 >30s 缺省超时——batch-judge 无回复反复 inner-retry 的根因；Events=issue #231 inner judge 超时 Escalate 可见面
+	// issue #402 律五残留收口：usage plugin 凭据单源对账——secret: 引用命中 + env 裸键残留告警。
+	reconcileUsageSecret(secStore)
+	diffGen := &approvaldiff.Generator{Repo: nil, Drafts: drafts, Secrets: secStore, GhSecretRef: ghSecretRef, Timeout: 240 * time.Second, Events: bus, Logf: func(f string, a ...any) { // #198 判决 LLM 大 prompt（120 traces）+ reasoning 模型 >30s 缺省超时——batch-judge 无回复反复 inner-retry 的根因；Events=issue #231 inner judge 超时 Escalate 可见面
 		fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
 	}}
 	diffAgentState := "off（未挂文档库——人审挂起不生成判决文档）"
 	if repo != nil {
 		diffAgentState = "on（ops_core_inner_agent：人审挂起即读稿+现值调 LLM 生成 DocumentDiff）"
 	}
-	runOpts := &workflow.RunOptions{}
+	runOpts := &workflow.RunOptions{
+		ApprovalDefaults: func() workflow.ApprovalPolicy {
+			mode, risk, criteria := sch.ApprovalDefaults()
+			if mode == "auto" {
+				mode = "agent"
+			}
+			if mode != "human" && mode != "agent" {
+				mode = ""
+			}
+			return workflow.ApprovalPolicy{Mode: mode, MaxRiskLevel: risk, AutoCriteria: criteria}
+		},
+	}
 	// #360 deploy 证据可查面：GhDeployEvent 的 run 记账必须超出默认环存活——judge 处理状态
 	// 查询（#231 预算 45s）依赖 runs 投影读 deploy 事实，换装拍与 judge 拍之间隔一整批
 	// 运行（256 深度的环会被挤掉=证据查不到、needs-deploy 恒挂起）。512=双倍既有容量。
@@ -364,7 +456,22 @@ func run() error {
 	// agent/service 节点挂接 Runner（引擎内直调 Provider——不拉 session；产物 DocumentDiff
 	// inneragent-* 落库，完成 InnerDone 续行；2026-11-28 op 化——judge-issues-batch 出
 	// WorkflowPlan 实体/apply-doc 读计划项/merge-results 汇总子链）。缺席=零翻转。
-	innerRunner := &approvaldiff.Runner{G: diffGen, Memo: runMemo}
+	var runtimeDocPermission atomic.Pointer[permission.System]
+	var workDocSource atomic.Pointer[apiserver.DesignDocs]
+	bundled := apiserver.WithBundledDesignDocs(nil)
+	workDocSource.Store(&bundled)
+	var workflowDesignSource atomic.Pointer[workflowDesignReader]
+	unconfiguredWorkflowDesign := workflowDesignReader(func(run workflow.RunRecord) (string, error) {
+		return workflowDesignInput(sch, nil, run)
+	})
+	workflowDesignSource.Store(&unconfiguredWorkflowDesign)
+	innerRunner := &approvaldiff.Runner{G: diffGen, Memo: runMemo, WaveConcurrency: sch.GhIssueWatchWaveConcurrency()} // #461 波内并发（缺省 1=串行）
+	innerRunner.WorkflowDesign = func(run workflow.RunRecord) (string, error) {
+		return (*workflowDesignSource.Load())(run)
+	}
+	innerRunner.AgentDocumentAccess = func(ctx context.Context, agent *repository.Object) context.Context {
+		return agentDocumentContext(ctx, agent, sch, runtimeDocPermission.Load())
+	}
 	// #349 跨仓口径收口：--code-repo name=path 声明映射先装进 approvaldiff 单点，
 	// handled 落地校验与外部修复 commit 实证共用同一「仓→检出目录」解析——core_system
 	// 这类仓名与本地目录不同名的检出不因裸名拼路径被误判「不可查」。
@@ -418,13 +525,29 @@ func run() error {
 	// 拉起投影落点恒构建（ServiceSpawnLog 写穿透+恢复——桥缺席时面在账零行为翻转）。
 	spawnLog := workflow.NewServiceSpawnLog(&workflow.ServiceSpawnOptions{Store: rtStore})
 	var svcBridge *serviceSpawnBridge
-	var asm *agentCtxAssembler
+	asm := newAgentCtxAssembler(ctxIndex, repo, sch)
+	asm.SetProviderTemplates(providerTemplateLookup(repo))
+	if skillStore != nil {
+		asm.skills = func() []skill.Entry {
+			rows, err := skillStore.List()
+			if err != nil {
+				return nil
+			}
+			return rows
+		}
+	}
+	innerRunner.ContextPack = asm.Pack
 	svcSpawnState := "off（零翻转——service 节点照旧纯查表推进；CORE_SYSTEM_SERVICE_SPAWN_ADDR 缺席）"
-	if addr := strings.TrimSpace(os.Getenv("CORE_SYSTEM_SERVICE_SPAWN_ADDR")); addr != "" {
+	// 2026-12-10 用户裁定：spawn 桥地址走 scheme 直配（runtime.serviceSpawn.addr/addrFile），
+	// env 退居末位兜底（新部署零 env）——scheme/spawnaddr.go 解析序单点。
+	if addr := sch.SpawnAddr("service"); addr != "" {
 		svcBridge = newServiceSpawnBridge(spawnLog, addr, serviceAgentLookup(repo), repo, runMemo, func(f string, a ...any) {
 			fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
 		})
 		runOpts.ServiceSpawns = svcBridge
+		// 在途并发上限（scheme 直配——runtime.spawnBridges.serviceSpawn.maxInflight；
+		// 2026-12-10 用户裁定并发收敛：50 验收会话同飞打爆内存/load 实证）。
+		svcBridge.SetMaxInflight(scheme.SchemeMaxInt(sch, "spawnBridges", "serviceSpawn", "maxInflight", 2))
 		// #337 pid 探活先行探针数据源：在途拉起投影读面挂接（ServiceSpawnLog.State 词形）——
 		// 引擎 service 挂起超 probeInterval（缺省 5m）时对 pid:<n> 锚探活，死会话早于阈值
 		// 收口（死会话回执永不到达，等满阈值纯属烧时间）；读面缺席=探针零作用零翻转。
@@ -442,32 +565,12 @@ func run() error {
 			})
 		}
 		svcSpawnState = "on(" + addr + ")（run 落 service 节点挂起+session 拉起；完成信号 ServiceSessionCompleted 续行；#337 pid 探活先行探针+死会话 transcript 落稿=on）"
-		// #198 上下文装配器注入（2026-11-30 用户令「每一次 agent 执行都用 RAG 做上下文缓存
-		// 装配」）：ctxIndex 就绪后 glue 接线——payload.contextPack=面判别 tagSig→TopK+
-		// docType 概念+规则文档+session 记忆召回（缓存键含索引 version）。nil-safe：索引缺席
-		// 时 Pack 返回 nil=零翻转。
-		asm = newAgentCtxAssembler(ctxIndex, repo, sch)
 		// #317 部署面指纹对账：~/bin 宿主会话执行件 vs 仓内 connectors/dsh 逐文件 sha256
 		// （单一权威源=仓内；漂移=告警日志不阻断启动零翻转——对账词形 [deploy-fingerprint]）。
 		checkDeployFingerprint317(func(f string, a ...any) {
 			fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
 		})
-		// T-ENG-01 Provider.promptTemplates（provider.md §1）：模板命中即优先于 legacy
-		// skills 注入段；未挂文档库=nil=legacy 兜底零翻转。
-		asm.SetProviderTemplates(providerTemplateLookup(repo))
-		if skillStore != nil {
-			asm.skills = func() []skill.Entry {
-				rows, err := skillStore.List()
-				if err != nil {
-					return nil
-				}
-				return rows
-			}
-		}
 		svcBridge.SetContextAssembler(asm.Pack)
-		// #294-4 item4：inner LLM 快照同源装配（此前 inner 快照 contextPack 恒 nil——
-		// llmSnapshots.contextPack 全 null 无读面的写侧根因半边；nil-safe=索引缺席零翻转）。
-		innerRunner.ContextPack = asm.Pack
 		// #247 桥不可达立即升级：投递前 1s 活性探测失败即发 Escalate（不等 20min
 		// service-timeout 才可见）；bus/sch 缺席=nil 零翻转，spawn-error 投影照落。
 		svcBridge.SetEscalator(serviceSpawnEscalator(bus, sch, func(f string, a ...any) {
@@ -478,6 +581,11 @@ func run() error {
 		if s, ok := repo.(repository.SessionConfigStore); ok && s != nil {
 			svcBridge.SetWritebackStore(s)
 		}
+		// #392 ServiceInstance 现实面接线（docs DB 就绪即可注入——spawn 受理/完成信号
+		// upsert ServiceInstance + lastHeartbeat 续命；repo 缺席=零翻转）。
+		bindServiceInstanceWiring(svcBridge, repo, func(f string, a ...any) {
+			fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
+		})
 	}
 	// plan session 拉起面（2026-11-29 用户裁决 workflow.md §9c：apply 后第一个环节=plan session，
 	// unit=agent/op=plan-design/executor=dsh，产出 PlanDoc/ImplDoc 可见）——Scheme adapter
@@ -493,7 +601,7 @@ func run() error {
 		adapter, found := sch.PlanSessionAdapter()
 		return adapter.Agent, found && adapter.Enabled
 	}(); ok {
-		planBridge = newPlanSpawnBridge(planLog, os.Getenv("CORE_SYSTEM_PLAN_SPAWN_ADDR"), pa, func(f string, a ...any) {
+		planBridge = newPlanSpawnBridge(planLog, sch.SpawnAddr("plan"), pa, func(f string, a ...any) {
 			fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
 		})
 		runOpts.PlanSessions = planBridge
@@ -507,14 +615,10 @@ func run() error {
 	// 桥缺席时面在账零行为翻转）。
 	cliSpawnLog := workflow.NewAgentCLISpawnLog(&workflow.AgentCLISpawnOptions{Store: rtStore})
 	var cliBridge *agentCLIBridge
-	cliAddr := cliSpawnAddrOf() // CORE_SYSTEM_AGENTCLI_SPAWN_ADDR 优先，缺席回退 service 桥地址（宿主同址挂多面）
-	cliSpawnState := "off（零翻转——openai-cli 词形节点照旧纯查表推进；CORE_SYSTEM_AGENTCLI_SPAWN_ADDR 缺席）"
+	cliAddr := sch.SpawnAddr("agentcli") // scheme 直配；缺席=off（无兜底——缺口显式可见）
+	cliSpawnState := "off（零翻转——openai-cli 词形节点照旧纯查表推进；runtime.spawnBridges.agentcliSpawn 全缺席）"
 	if cliAddr != "" {
-		if strings.TrimSpace(os.Getenv("CORE_SYSTEM_AGENTCLI_SPAWN_ADDR")) == "" {
-			cliSpawnState = "on(" + cliAddr + " 回退 service 桥地址——宿主须在该址挂 /agent-cli/spawn 面)（run 落 provider=openai-cli 节点挂起+openai CLI 会话拉起；完成信号 OpenAICLISessionCompleted 续行）"
-		} else {
-			cliSpawnState = "on(" + cliAddr + ")（run 落 provider=openai-cli 节点挂起+openai CLI 会话拉起；完成信号 OpenAICLISessionCompleted 续行）"
-		}
+		cliSpawnState = "on(" + cliAddr + ")（run 落 provider=openai-cli 节点挂起+openai CLI 会话拉起；完成信号 OpenAICLISessionCompleted 续行）"
 		cliBridge = newAgentCLIBridge(cliSpawnLog, nil, cliAddr, func(f string, a ...any) {
 			fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
 		})
@@ -553,6 +657,9 @@ func run() error {
 			opsBridge = &opsRunBridge{bus: bus, memo: runMemo, logf: func(f string, a ...any) {
 				fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
 			}}
+			if secrets != nil {
+				opsBridge.secrets = secrets
+			}
 			// #341 参数缺口：repo-push 的 dir 解析源=--code-repo name=path 本地检出映射
 			//（映射缺席=连接器显式缺口词形保留，不猜测检出位置）。#349 与跨仓 verify
 			// 共用上面解析出的同一份映射，零双份解析漂移。
@@ -565,9 +672,7 @@ func run() error {
 				sort.Strings(names)
 				fmt.Fprintf(os.Stderr, "cored: repo-push dir 解析面=on（--code-repo %s——按 repo 名映射本地检出，缺失走显式缺口词形）\n", strings.Join(names, ","))
 			}
-			opsBridge.schemes = loadConnectorSchemes(repo, func(f string, a ...any) {
-				fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
-			})
+			opsBridge.managed = sts.managed
 			// 能力→Provider→Skill 缓存（provider.md 规则 8）：op 成功即把「这个能力在这里
 			// 怎么用成」沉淀为该 Provider 名下的缓存技能（幂等命名，按 connector→Provider 解析）。
 			opsBridge.skills = skillStore
@@ -576,15 +681,32 @@ func run() error {
 			opsSpawnState = "on（run 落 connectops 节点挂起+三通道 Invoke；ConnectorScheme 契约对账；回执续行 connectops-resume/error）"
 		}
 	}
+	if opsBridge != nil {
+		if cliBridge == nil {
+			cliBridge = newAgentCLIBridge(cliSpawnLog, nil, "", nil)
+			cliSpawnState = "on（ConnectorOps CLI）"
+		}
+		runOpts.ConnectorAgentSpawns = cliBridge
+		cliBridge.local = &connectorAgentRuntime{
+			repo: repo, ops: opsBridge, events: &eventpub.Publisher{Sch: sch, Bus: bus}, context: asm, workflowDesign: &workflowDesignSource, workDocs: &workDocSource, access: innerRunner.AgentDocumentAccess,
+		}
+	}
 	// nodeExecute 节点执行面（core_design/concepts/node-execute.md v2——与 connectops 零复用的
 	// 独立执行单元）：CORE_SYSTEM_NODEEXECUTE_RUN=on 即挂接（三型 builtin/generated/script；
 	// 产物归档 storages/node-executes/<name>/<sha> 幂等复用，sha 入 run 上下文账）。
 	// 缺席=零翻转口径（nodeExecute 节点照旧纯查表推进）。
+	var documentSecrets *secretstore.DocumentSecrets
+	if key := strings.TrimSpace(os.Getenv("CORE_SYSTEM_DOCUMENT_SECRET_KEY")); key != "" {
+		documentSecrets, err = secretstore.NewDocumentSecrets(secrets, key)
+		if err != nil {
+			return err
+		}
+	}
 	var neBridge *nodeExecuteBridge
 	var auditState *nodeExecuteAuditState
 	nodeExecuteState := "off（零翻转——nodeExecute 节点照旧纯查表推进；CORE_SYSTEM_NODEEXECUTE_RUN 缺席）"
 	if repo != nil && nodeExecuteRun == "on" { // #270 B5：runtime.nodeExecute.run
-		archive := strings.TrimSpace(os.Getenv("CORE_SYSTEM_NODEEXECUTE_ARCHIVE"))
+		archive := sch.RuntimeString("nodeExecute", "archive") // scheme 直配；缺席=缺省常量（单通路无兜底）
 		if archive == "" {
 			archive = "storages/node-executes"
 		}
@@ -594,21 +716,31 @@ func run() error {
 		// （diffGen 复用同一 Provider 解析/密钥/重试通路，taskModelMapping["page-audit"] 选模型），
 		// 引擎状态注入面=auditState（#327 盲区 3——runs 后注入解环）。
 		registerBuiltinNodeExecutes(neRunner, builtinDeps{
-			Sch:     sch,
-			Repo:    repo,
-			Judge:   visionJudge{g: diffGen},
-			State:   auditState,
-			Logf:    func(f string, a ...any) { fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...) },
-			Chrome:  strings.TrimSpace(os.Getenv("CORE_SYSTEM_CHROME")),
-			Secrets: secStore,
+			Sch:              sch,
+			Repo:             repo,
+			Judge:            visionJudge{g: diffGen},
+			State:            auditState,
+			Logf:             func(f string, a ...any) { fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...) },
+			Chrome:           sch.RuntimeString("chrome", "bin"), // scheme 直配；缺席=off（探测面自报缺口，无兜底）
+			Secrets:          secStore,
+			WorkflowDecision: systemOne,
 		})
-		loadNodeExecuteOps(repo, neRunner, func(f string, a ...any) {
+		// #446 系统运维域工具集声明化注册（selfupgrade/hostmetrics/timersched/patrol 的
+		// 只读探活/读数面收拢为一张 builtin 表——既有派发/触发面零翻转，见 nodeexecute_ops_tools.go）。
+		registerOpsNodeExecuteTools(neRunner, opsToolDeps{Logf: func(f string, a ...any) {
 			fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
-		})
-		neBridge = &nodeExecuteBridge{memo: runMemo, runner: neRunner, sch: sch, logf: func(f string, a ...any) {
+		}})
+		neBridge = &nodeExecuteBridge{repo: repo, memo: runMemo, runner: neRunner, sch: sch, documentSecrets: documentSecrets, logf: func(f string, a ...any) {
 			fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
 		}}
+		if store != nil {
+			neBridge.events = store
+		}
+		if secrets != nil {
+			neBridge.secrets = secrets
+		}
 		runOpts.NodeExecuteRunner = neBridge
+		runOpts.DeferNodeExecuteRecovery = true
 		nodeExecuteState = "on（run 落 nodeExecute 节点挂起+三型执行；产物 sha 归档复用）"
 	}
 	// 批量 fan-out 执行桥（2026-11-28 用户令「issuse是一批的。judge判断哪些要下发…走多链条。
@@ -628,12 +760,19 @@ func run() error {
 	brakesResolverState := "defaults"
 	// T-SEC-01b 授权记忆单实例：闸门判定（runOpts.Authorizations）与 /v1/authorizations/*
 	// API（WithAuthorizationGrants）共用同一 GrantStore——零双源。缺席=零授权记忆零翻转。
-	authGrants := apiserver.NewGrantStore(strings.TrimSpace(os.Getenv("CORE_SYSTEM_AUTH_GRANTS_FILE")))
-	authChecker, authGrantsShared := grantMemoryCheckerFor(repo, authGrants)
+	grantTtlDefault := sch.GrantTtlDefault()                                                               // 审批有效期三态缺省（permission.md 规则 6/7——0 缺省）
+	authGrants := apiserver.NewGrantStoreWithTtl(sch.RuntimeString("authGrants", "file"), grantTtlDefault) // scheme 直配；缺席=零授权记忆面（既有零翻转口径）
+	// #458 围栏③档：workflow 对象 scope 解析面（workflowDocObjects 同 precedence——系统层
+	// override 优先→global 本体→首个）注入授权记忆判定，agent.role ∩ workflow.scope 收敛
+	// 后才放行 remembered；nil（未挂库）=无围栏面=①段既有行为零翻转。
+	wfFenceLookup := workflowFenceScopeLookup(repo)
+	authChecker, authGrantsShared := grantMemoryCheckerForFenced(repo, authGrants, grantTtlDefault, wfFenceLookup)
 	runOpts.Authorizations = authChecker
 	if repo != nil {
 		docsSpecs := workflow.DocsSpecs{Lookup: workflowDocLookup(repo)}
-		runOpts.Specs = docsSpecs
+		runOpts.Specs = workflow.SpecFunc(func(name string) workflow.SpecView {
+			return bindWorkflow(context.Background(), repo, docsSpecs.ResolveSpec(name))
+		})
 		runOpts.Brakes.Resolver = docsSpecs         // spec.brakes 声明收紧（未命中=强制默认兜底）
 		runOpts.CircuitBreaker.Resolver = docsSpecs // spec.circuitBreaker 声明（T-ENG-01 §9f——未命中=强制默认）
 		runOpts.OnCircuitBroken = circuitBrokenHook(bus, sch, func(f string, a ...any) {
@@ -657,7 +796,37 @@ func run() error {
 		objSpecState = "on"
 		brakesResolverState = "docs"
 	}
+	runOpts.Installed = sch.WorkflowInstalled
+	if sch.FactoryWorkflowCatalog() {
+		enabled := runOpts.EnabledRules
+		runOpts.EnabledRules = workflow.EnabledFunc(func(name string) (bool, bool) {
+			if enabled != nil {
+				if on, ok := enabled.Enabled(name); ok {
+					return on, true
+				}
+			}
+			// The legacy task engine remains available to ordinary chat/task entry points.
+			if name == "default-task" {
+				return true, true
+			}
+			return false, true
+		})
+	}
+	var prerequisites *nodePrerequisites
+	if repo != nil {
+		prerequisites = &nodePrerequisites{repo: repo, events: &eventpub.Publisher{Sch: sch, Bus: bus}}
+		if secrets != nil {
+			prerequisites.secrets = secrets
+		}
+		if cliBridge != nil {
+			prerequisites.agent = cliBridge.local
+		}
+		runOpts.NodePrerequisites = prerequisites
+	}
 	runs := workflow.NewRunLog(runOpts)
+	if prerequisites != nil {
+		prerequisites.runs = runs
+	}
 	if svcBridge != nil {
 		svcBridge.runs = runs // 完成信号续行面注入（构造序：runOpts 需桥、桥需 runs——后注入解环）
 	}
@@ -696,14 +865,17 @@ func run() error {
 	dlOpts.PhaseGate = workflow.NotifyPhaseGate(runs)
 	dlOpts.DedupWindow = *notifyDedupWindow
 	dlOpts.MinLevel = *notifyMinLevel
+	if repo != nil {
+		dlOpts.ResolveAssignees = notificationAssignees(repo, runtimeDocPermission.Load, runs.RunOf)
+	}
 	deliveries := workflow.NewDeliveryLog(dlOpts)
 	wakes := workflow.NewWakeLog(&workflow.WakeOptions{Store: rtStore}) // 唤醒投影写穿透+恢复（G-01）
 	wakeSink := workflow.WakeSink(wakes)
-	if addr := strings.TrimSpace(os.Getenv("CORE_SYSTEM_WAKE_ADDR")); addr != "" {
+	if addr := sch.SpawnAddr("wake"); addr != "" { // scheme 直配（2026-12-10 env 退役面）
 		wakeSink = newWakeNotifier(wakes, runs, wakes, addr, bus, sch)
 		fmt.Fprintf(os.Stderr, "cored: wake 桥=on(%s)（白名单事件→宿主 /wake/spawn，显式事件拉起自循环）\n", addr)
 	} else {
-		fmt.Fprintln(os.Stderr, "cored: wake 桥=off（纯投影；CORE_SYSTEM_WAKE_ADDR 缺席）")
+		fmt.Fprintln(os.Stderr, "cored: wake 桥=off（纯投影；scheme runtime.spawnBridges.wakeSpawn/addrFile/env 全缺席——2026-12-10 env 退役面）")
 	}
 	fmt.Fprintf(os.Stderr, "cored: service 桥=%s（2026-11-27 session 裁决——builtin service 的 agent 用 session 执行；投影面恒在 GET /v1/workflows/service-spawns）\n", svcSpawnState)
 	fmt.Fprintf(os.Stderr, "cored: plan session 桥=%s（2026-11-29 workflow.md §9c——apply 后 plan-design 节点重型 dsh session；产出 PlanDoc/ImplDoc 可见）\n", planSpawnState)
@@ -739,7 +911,7 @@ func run() error {
 		}))
 		apiserver.SetVerifyGateState(true, verifyTargetResolved)
 		// #323 验收分支接线：外部修复声明 commit 的实证面=面向该 commit 检出态跑既有
-		// verify gate（本机检出/commit 可查才判；缺席=checked=false 不冒充结论）。
+		// verify gate。
 		if innerRunner != nil {
 			innerRunner.VerifyCommit = extFixVerifyCommit(vg)
 		}
@@ -754,6 +926,9 @@ func run() error {
 			fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
 		})}) // 触发留痕写穿透+恢复（G-01）
 	triggers.BindRuns(runs)
+	if neBridge != nil {
+		neBridge.triggers.Store(triggers)
+	}
 	triggers.BindDeliveries(deliveries)
 	triggers.BindAgents(wakeSink)
 	if svcBridge != nil {
@@ -765,7 +940,7 @@ func run() error {
 	if cliBridge != nil {
 		triggers.BindAgentCLISignals(cliBridge) // openai CLI 完成信号面（issue #324——OpenAICLISessionCompleted→翻终态+续行）
 		// 登录等待超时扫描（issue 需求 1④/#299 不空等——宿主 loginRequired 回执后超阈值无
-		// 完成信号即显式失败终态「等待 openai 登录超时」，不冒充在途不永久挂起）。
+		// 完成信号即显式失败终态「等待 openai 登录超时」）。
 		go func() {
 			defer func() { _ = recover() }()
 			t := time.NewTicker(30 * time.Second)
@@ -828,7 +1003,7 @@ func run() error {
 	// 声明式子订阅（issue #173）：workflow 文档 spec.triggers.events.types → 隐式 dispatch 行
 	// 追加在显式表**之后**（显式表=覆盖/优先级在前；多目标路由+同目标去重在 hub.record——
 	// owner 谓词分流行与 any 兜底行/隐式行各路由各目标，同目标同事件只拉起一次）。
-	dispatchRules := sch.Spec.Dispatch
+	dispatchRules := sch.DispatchRules()
 	if repo != nil {
 		if objs, err := repo.List(context.Background(), "Workflow", ""); err == nil {
 			docs := make([]workflow.WorkflowDoc, 0, len(objs))
@@ -836,7 +1011,7 @@ func run() error {
 				docs = append(docs, workflow.WorkflowDoc{Scope: o.Scope, Name: o.Name, Raw: o.Content})
 			}
 			if implicit := workflow.ImplicitDispatchRules(docs); len(implicit) > 0 {
-				dispatchRules = append(append([]scheme.DispatchRule{}, sch.Spec.Dispatch...), implicit...)
+				dispatchRules = append(dispatchRules, implicit...)
 				fmt.Fprintf(os.Stderr, "cored: dispatch 隐式子订阅行=%d（workflow triggers.events.types 声明推导，追加显式表后——显式表仍做覆盖/优先级）\n", len(implicit))
 			}
 		} else {
@@ -845,11 +1020,13 @@ func run() error {
 	}
 	stopTriggers := triggers.AttachDispatch(bus, dispatchRules)
 	defer stopTriggers()
+	runs.RecoverNodeExecutions()
+	runs.RecoverNodePrerequisites()
 	// issue #295：workflow 对象 apply 落库后 dispatch 表热刷新——隐式子订阅行随对象进表
 	//（DocApplied kind=Workflow 前缀过滤驱动；启动拍初值之上免重启续接，失败保旧表自愈）。
 	dispatchCtx, cancelDispatchRefresh := context.WithCancel(context.Background())
 	defer cancelDispatchRefresh()
-	startDispatchHotRefresh(dispatchCtx, bus, triggers, sch.Spec.Dispatch, workflowDocsFromRepo(repo),
+	startDispatchHotRefresh(dispatchCtx, bus, triggers, sch, workflowDocsFromRepo(repo),
 		func(f string, a ...any) { fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...) })
 	// #228 启动自检：connectops=off 且 workflow 声明里有交付类节点 → Escalate 可见事件
 	// （可见性靠事件，不靠人读日志；落点 fail-closed 由引擎侧保证）。发布时机=dispatch
@@ -887,6 +1064,7 @@ func run() error {
 		} else if w, werr := ghwatch.New(bus, sch, list, cfg, seenPath); werr != nil {
 			ghWatchState = "state-error(" + werr.Error() + ")"
 		} else {
+			w.SetCredential(ghResolver) // #329 secretRef → secrets-db 凭据面注入
 			ghWatchState = "on(" + w.Interval().String() + " repos=" + strings.Join(cfg.Repos, ",") +
 				" label=" + cfg.Label + " seen=" + seenPath + " pollTimeout=" + w.PollBudget().String() + ")"
 			ghCtx, cancelGhWatch := context.WithCancel(context.Background())
@@ -910,8 +1088,17 @@ func run() error {
 		tsched.SetTriggerSink(triggers)
 		tsched.SetEscalator(bus)
 		tsched.SetRunStore(rtStore) // #263 定时拍×在途批互斥（同 workflow 非终态 run / 在途批父在场=本拍让路，info 事件可见跳过）
+		// #413 第 7 项：冲刺模式拍间隔（scheme runGovernance.sprint——sprint:true 时
+		// gh-issue-trigger 拍间隔 30m→5m；结束翻回 enabled=false 恢复既有声明节律）。
+		tsched.SetSprintLookup(func() (time.Duration, bool) {
+			g := sch.RunGovernance()
+			return g.SprintTickInterval, g.SprintEnabled
+		})
 		n := tsched.Scan()
 		tsched.LogNext()
+		// #446：timersched 探活读面注入运维域 nodeExecute 工具集（probe 只读——entries 为
+		// 启动扫描快照，state 沿用装配状态词；不触发扫描不拉起）。
+		setOpsTimersProbe(func() (int, string) { return n, timerState })
 		// 扫描失败/启动瞬间零声明也照常启动循环：下一拍重扫可恢复，不能因为首扫返回 0
 		// 就把 timer 入口永久判 off（issue #264 的静默停摆正是这个形状）。
 		timerCtx, cancelTimer := context.WithCancel(context.Background())
@@ -930,6 +1117,8 @@ func run() error {
 	fmt.Fprintf(os.Stderr, "cored: 文档清理=%s\n", docCleanupState)
 	patrolState := "off"
 	patrolTicker := patrol.New(bus, sch, *reconcileInterval)
+	// #446：patrol 探活读面注入运维域 nodeExecute 工具集（闭包现读——enabled/interval 惰性取值）。
+	setOpsPatrolProbe(func() (bool, time.Duration) { return patrolTicker.Enabled(), patrolTicker.Interval() })
 	if patrolTicker.Enabled() {
 		patrolState = "on(" + patrolTicker.Interval().String() + ")"
 		patrolCtx, cancelPatrol := context.WithCancel(context.Background())
@@ -1039,6 +1228,17 @@ func run() error {
 	// 类型注册闸门前置；level=注册表缺省投影；dedupKey=驱动侧因由声明）。旗标关断（缺省）
 	// =零驱动零事件，缺省不改行为面；watch 事件落 run 同拍即拍（workflow.md 规则 15 v0.30
 	// 段——拍面驱动源集合扩展，零新开关）。
+	innerDevOpsCtx, stopInnerDevOps := context.WithCancel(ctx)
+	defer stopInnerDevOps()
+	var innerDevOpsSecrets secretResolver
+	if secrets != nil {
+		innerDevOpsSecrets = secrets
+	}
+	if store != nil {
+		go runInnerDevOpsMonitor(innerDevOpsCtx, sch, bus, store, innerDevOpsSecrets)
+	} else {
+		go runInnerDevOpsMonitor(innerDevOpsCtx, sch, bus, nil, innerDevOpsSecrets)
+	}
 	watchState := startWatchSource(*watchSource, bus, sch)
 	fmt.Fprintf(os.Stderr, "cored: watch 源=%s（--watch-source；on=装配层 watch 桥驱动 Watch 契约通道自产 ExternalChanged source=connector dedupKey=驱动侧因由——event.md 规则 12；no-driver=已开启但注册表无 Watch 契约驱动；unregistered=Scheme 未注册该类型——注册表闸门前置；off=关断零事件缺省不改行为面）\n", watchState)
 	// metrics 阈值事件桥（v0.31 引擎内部源第四段，event.md 规则 13）+ MetricsInfo 数据面
@@ -1064,6 +1264,21 @@ func run() error {
 		defer cancelAdvance()
 		go advancer.Run(advCtx)
 	}
+	// 挂起停滞主动探测拍（2026-12-09 用户裁定兜底闸——suspendedstall460.go）：每 5min 扫
+	// 环内停滞 suspended（无进度反馈超阈值，缺省 30m）→ 留 stall-probe 介入点 + ManualResume
+	// 自动纠正（respawn→skip）→ 纠正不了或纠正后仍停滞=失败终态+父 join。分型闸之外的
+	// 无主 suspended 统一收口（僵尸靠人工 DB 手术的时代到此为止）。
+	go func() {
+		defer func() { _ = recover() }()
+		t := time.NewTicker(5 * time.Minute)
+		defer t.Stop()
+		for range t.C {
+			if failed := runs.SuspendedStallSweepTick(); len(failed) > 0 {
+				fmt.Fprintf(os.Stderr, "cored: 挂起停滞收口拍=%v（探测纠正不了/纠正后仍停滞——失败终态+父 join）\n", failed)
+			}
+		}
+	}()
+	fmt.Fprintf(os.Stderr, "cored: 挂起停滞探测闸=on（suspended 停滞超阈值无进度反馈→stall-probe 主动纠正 respawn→skip→纠正不了=fail；阈值缺省 30m——2026-12-09 用户裁定）\n")
 	fmt.Fprintf(os.Stderr, "cored: run 推进器=%s（--advance-interval；on=每拍单步查表推进——落闸锚挂起/落终点锚终态/序列尾零动作停；off=关断缺省不改行为面，受理首步同步推进不受影响；事件拍=v0.29 引擎内部源落 run 同拍全量推进（巡检拍与推进拍合一——总闸同闸不旁路，source=core 三重闸））\n", advanceState)
 	brakesState := "off"
 	if *brakesFlag {
@@ -1112,6 +1327,12 @@ func run() error {
 		// #200 索引扩源：--design-repo 不只喂 /v1/design-docs 读面，rule/**、concepts/**、
 		// systems/**/docs/** markdown 同时并入 RAG 索引（kind=Doc，scope=design/<repo>）——
 		// rule_eng.md R-ENG-7「≤800 行」由此进 agent 上下文装配 Rules 段与关键词检索。
+		readWorkflowDesign := workflowDesignReader(func(run workflow.RunRecord) (string, error) {
+			return workflowDesignInput(sch, designDocs, workflowDesignParent(run, runs.RunOf))
+		})
+		workflowDesignSource.Store(&readWorkflowDesign)
+		withBundled := apiserver.WithBundledDesignDocs(designDocs)
+		workDocSource.Store(&withBundled)
 		attachDesignIndex(ctxIndex, designDocs)
 		// #335 缺口 1 记忆降权对账面：读面就绪即挂接（不依赖 --allow-apply），合入规则文档的
 		// rule-gap lesson 在下一次上下文装配自动降权。
@@ -1163,6 +1384,10 @@ func run() error {
 		if err := perm.LoadObjects(objs); err != nil {
 			return fmt.Errorf("权限对象装载失败（授权面宁拒不降级）: %w", err)
 		}
+		runtimeDocPermission.Store(perm)
+		if neBridge != nil {
+			neBridge.runtimePermission.Store(perm)
+		}
 		snap := perm.Snapshot()
 		fmt.Fprintf(os.Stderr, "cored: 权限对象装载 roles=%d groups=%d gen=%d（global/roles、global/groups）\n",
 			len(snap.Roles), len(snap.Groups), snap.Gen)
@@ -1204,6 +1429,32 @@ func run() error {
 			}
 		}()
 
+		// #458 service 资格围栏（规则 24 作业口径 2）：workflow scope 只收窄「本 workflow
+		// 调该 service op」的 operator 类资格——P7 条目形（role/系统层词形）逐条 ∩ 收敛域，
+		// 全不触达=拒绝（围栏注记可查）；service 内部 agent 权限仍随 ServiceDesc.permissionRole
+		// （围栏不外溢进 service）。svcBridge 已建才挂接（spawn 通路缺席=围栏零落点零翻转）。
+		if svcBridge != nil && repo != nil {
+			permSnap := perm
+			svcBridge.SetFenceCheck(func(run workflow.RunRecord, node workflow.NodeView) (bool, string) {
+				scope, ok := workflowFenceScopeLookup(repo)(run.Workflow)
+				if !ok || workflow.FenceDomain(scope) == "global" {
+					return true, "" // 无围栏面（对象缺席/global——上限缺席=不收窄）
+				}
+				domain := workflow.FenceDomain(scope)
+				roles := serviceFenceRoles(repo, run.Workflow)
+				if len(roles) == 0 {
+					return true, "" // 无主体断言=程序化通路（无围栏面语义）
+				}
+				for _, r := range roles {
+					if permSnap.RoleTouchesDomain(r, domain) {
+						return true, ""
+					}
+				}
+				return false, workflow.FenceNote(run.Workflow, scope) + "；roles=" + strings.Join(roles, ",")
+			})
+			fmt.Fprintf(os.Stderr, "cored: #458 service 资格围栏=on（workflow.scope 收窄 operator 类资格——agent.role∩workflow.scope；围栏不外溢进 service）\n")
+		}
+
 		// 主体（v0.9 请求级）：HTTP 写面按请求解析（subject 字段/X-Core-Subject 头，匿名=照判拒绝）；
 		// 进程级本地信任退化为引擎缺省 fallback（程序化调用，如 bootstrap/工作流自写）。
 		engine := &apply.Engine{
@@ -1211,9 +1462,12 @@ func run() error {
 			Perm:             perm,
 			Subject:          permission.Subject{User: "cored:local", Roles: []string{permission.DefaultAdmin}},
 			RequiresResolver: connectOpsRequireResolver(repo),
+			// #406 auth 型依赖探活（enable preflight）——部署侧秘密库解析面注入；缺席=auth
+			// 依赖提示不阻塞（缺口可见）。
+			SecretResolve: secretResolveOf(secrets),
 			// design 先行闸读面（issue #277 三批②）：--design-repo 装配的 Set 即清单源；
 			// 缺席（未注册设计仓）=闸缺席零翻转。
-			DesignDocs: designDocs,
+			DesignDocs: apiserver.WithBundledDesignDocs(designDocs),
 		}
 		applier = engine
 		// #104：rv=0 出厂对象 Apply 准入（builtin/default scheme 库 rv=0 可更新，
@@ -1227,6 +1481,9 @@ func run() error {
 		// ConnectorOps implements 完备闸 + ServiceDesc requires must 满足闸 + Workflow
 		// service/connectops 节点引用的 service 依赖闸（判定核心复用
 		// repository.ConnectorOpsShapeGaps/RequiresGaps/ListIfaceSatisfiers 单点——Lint 与准入零双实现漂移）。
+		for _, kind := range []string{"ChatScheme", "WorkScheme", "RuleScheme", "MemoryScheme"} {
+			engine.SetSpecSemantics(kind, sessionpolicy.Validator(repo, kind))
+		}
 		engine.SetSpecSemantics("ConnectorOps", opsIfaceConnectorAdmit(repo))
 		engine.SetSpecSemantics("ServiceDesc", opsIfaceServiceAdmit(repo))
 		engine.SetSpecSemantics("Workflow", func(raw []byte) error {
@@ -1235,6 +1492,10 @@ func run() error {
 			}
 			if err := workflow.ValidateRefCycle(raw, workflowDocLookup(repo)); err != nil {
 				return err
+			}
+			specs := workflow.DocsSpecs{Lookup: func(string) ([]byte, bool) { return raw, true }}
+			if v := bindWorkflow(context.Background(), repo, specs.ResolveSpec("preview")); v.BindingError != "" {
+				return fmt.Errorf("%s", v.BindingError)
 			}
 			return opsIfaceWorkflowAdmit(repo)(raw)
 		})
@@ -1333,6 +1594,22 @@ func run() error {
 		// 发布权限域与 apply 写权限域分立（publish × events 资源域）；注入走与引擎内部事件
 		// 同一条总线主干（去重/订阅派发/event_log 归档零旁路）；source 服务侧判定恒 human。
 		publisher = &eventpub.Publisher{Sch: sch, Bus: bus, Perm: perm, Semantic: semanticBus}
+		// issue #451 经典文档更新链观察闸（default-task-design.md §6）：DocApplied→
+		// Relevance(更新文档, 代码索引条目)≥阈值标 dirty 账→CodeDiffReport 触发事件→
+		// doc-update-loop workflow（agent 判断 needs-code-update/no-code-impact，需要则
+		// 内联 builtin-devops-core）。enabled≠on=不启动（规则 10 保险丝；scheme
+		// runtime.docUpdateWatch 声明面；索引/发布面缺席=不启动 off 词形可见）。
+		if cfgDW, on := docwatch.Enabled(ghwatch.RuntimeMap(sch), sch, ctxIndex, bus); on {
+			if ep, okPub := publisher.(*eventpub.Publisher); okPub && ep != nil {
+				dw := docwatch.New(bus, ctxIndex, ep, cfgDW, func(f string, a ...any) {
+					fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
+				})
+				go dw.Start(ctx)
+				fmt.Fprintf(os.Stderr, "cored: docwatch=on（threshold=%d——DocApplied→dirty→CodeDiffReport→doc-update-loop）\n", dw.Threshold())
+			}
+		} else {
+			fmt.Fprintf(os.Stderr, "cored: docwatch=off（runtime.docUpdateWatch.enabled≠on 或索引缺席——文档更新链观察闸关断）\n")
+		}
 		// 设计文档写面引擎（v0.52 能力 A）：写设计文档=permission.md 机读判定（core/design-docs
 		// 资源域——scheme.yaml Role 声明词汇 core/*），审计=apply_log 行+DocApplied 事件。
 		if designDocs != nil { // 防御：--design-repo 未注册（Set 为 nil）时零盲调——2026-11-26 活体实证 nil 接收器 panic
@@ -1475,15 +1752,15 @@ func run() error {
 	schedState := "off（scheme runtime.taskScheduler.enabled=false、未挂文档库、或进程无 --allow-apply）"
 	if schedCfg.Enabled && repo != nil && *allowApply {
 		sched := scheduler.New(repo, bus, sch, store, store, scheduler.Options{
-			SpawnAddr: strings.TrimSpace(os.Getenv(scheduler.EnvSpawnAddr)),
-			Sessions:  store, // 会话终结信号（G-08 done 判定——SessionEnded 词形→done+agentSession 回填）
+			SpawnAddr: sch.SpawnAddr("task"), // scheme 直配（runtime.taskSpawn），env 末位兜底
+			Sessions:  store,                 // 会话终结信号（G-08 done 判定——SessionEnded 词形→done+agentSession 回填）
 		})
 		schedCtx, cancelSched := context.WithCancel(context.Background())
 		defer cancelSched()
 		go sched.Run(schedCtx)
 		spawnWord := "off（CORE_SYSTEM_TASK_SPAWN_ADDR 缺席——保持 ready，lastError 可见退避重试）"
 		if sched.SpawnEnabled() {
-			spawnWord = "on(" + strings.TrimSpace(os.Getenv(scheduler.EnvSpawnAddr)) + "/task/spawn)"
+			spawnWord = "on(" + sch.SpawnAddr("task") + "/task/spawn)"
 		}
 		schedState = fmt.Sprintf("on(tick=%s maxConcurrent=%d perService=%d perRepo=%d leaseTtl=%s maxAttempts=%d spawn=%s conflictGate=%s)",
 			sched.Interval(), schedCfg.MaxConcurrent, schedCfg.PerService, schedCfg.PerRepo,
@@ -1497,7 +1774,16 @@ func run() error {
 	// authentik 声明每次登录发起现读 User.spec.auth.idp（apply 即生效，group→role 表同处）。
 	// stand-user-system#3：connector: 词形实时认证桥随文档库装配（cli 通道；缺席=该词形
 	// 一律不命中 fail-closed，不影响 secret:/env: 既有词形）。
-	usersLedger := usersys.New(usersys.WithConnectorAuth(newConnectorAuthBridge(store2, secrets)))
+	connectorAuth := newConnectorAuthBridge(store2, secrets)
+	if connectorAuth != nil {
+		connectorAuth.managed = sts.managed
+		connectorAuth.scheme = sch
+	}
+	usersOptions := []usersys.Option{usersys.WithConnectorAuth(connectorAuth)}
+	if store != nil {
+		usersOptions = append(usersOptions, usersys.WithSessionPersistence(store))
+	}
+	usersLedger := usersys.New(usersOptions...)
 	var usersResolver usersys.SecretResolver
 	if secrets != nil {
 		usersResolver = secrets // 真 nil 接口——typed-nil 会让 secret: 引用解析 panic
@@ -1507,10 +1793,84 @@ func run() error {
 	// issue #221 首启向导：scheme 缺席/不存在时 cored 以内置默认 scheme 起服务，
 	// 控制台落 #/setup——key/指南/目标/规模/组件/安装全部在页面上完成。
 	setupSvc := assembleSetup(fl, secrets, applier, store2, &installRuns{rl: runs})
+	if setupSvc != nil {
+		setupSvc.ProjectGuide = assembleProjectGuide(fl, sch, setupSvc, runs)
+		if secrets != nil {
+			setupSvc.ProjectGuide.ConfigureSystemOne = func(ctx context.Context, address, key string) error {
+				return configureChatSystemOne(ctx, secrets, address, key)
+			}
+		}
+	}
 	// issue #236 内置会话：独立部署（无 dsh 宿主）时首页对话框/会话屏的真实通路。
 	chatSvc := assembleSessionChat(fl, store2, secrets)
+	chatSvc.Schemes = true
+	chatSvc.Index = ctxIndex
+	chatSvc.JudgeMode = chatModeSystemOne(systemOne, secrets)
+	if designDocs != nil && store2 != nil {
+		chatSvc.ReferenceReply = jevReferenceReply(store2, designDocs)
+	}
+	var mediaStore *docmedia.Store
+	if *fl.MediaRoot != "" {
+		mediaStore, err = docmedia.Open(*fl.MediaRoot)
+		if err != nil {
+			return fmt.Errorf("cored: open media store: %w", err)
+		}
+		defer mediaStore.Close()
+		if source, ok := repo.(docimport.Documents); ok && applier != nil {
+			staging := filepath.Join(*fl.MediaRoot, "incoming")
+			if err := os.MkdirAll(staging, 0o700); err != nil {
+				return fmt.Errorf("cored: open document upload staging: %w", err)
+			}
+			service := &docimport.Service{Documents: source, Media: mediaStore}
+			if documentSecrets != nil {
+				service.Secrets = documentSecrets
+			}
+			chatSvc.DocumentImport, chatSvc.DocumentStaging = service, staging
+		}
+	}
+	chatSvc.ModeScopeOwner = func(scope string) string {
+		if decl, ok := sch.LookupScope(scope); ok && decl.System != "" {
+			return decl.System
+		}
+		return scope
+	}
+	// issue #423 会话确认→对象落库通路：--allow-apply（Apply 引擎已装）时挂对话录入
+	// 引擎——创建句式建草稿、确认词形 Generate+Apply 落库；缺席=通道关断（纯聊天照旧，
+	// 回话如实说明）。
+	if applier != nil && sch != nil {
+		chatSvc.AttachIntake(intake.NewEngine(sch, store2, applier, nil))
+	}
+	// issue #451 default-task v2 chat M2 直达：ChatTaskSubmitted 发布桥挂接（任务句式→
+	// 事件→workflows/default-task chat-direct 序列无审批闸执行；publisher/scheme 缺席=
+	// 通道关断诚实词形——装配锚 stderr 可见）。
+	if ep, okPub := publisher.(*eventpub.Publisher); okPub && ep != nil {
+		chatSvc.AttachChatTaskPublisher(newChatTaskBridge(ep, sch, func(f string, a ...any) {
+			fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
+		}))
+	}
+	// gracefulRestartExit issue #432 重启退出闭包（http server 装配后回填——见下方赋值点）。
+	var gracefulRestartExit func(reason string) error
 	apiserverOpts := func() []apiserver.Option {
 		opts := apiserverOpts(metricsFace, secrets, store, dispLog, approvalSync, designDocs)
+		if secrets != nil {
+			opts = append(opts, apiserver.WithBuiltinRootSecretResolver(secrets))
+		}
+		opts = append(opts, apiserver.WithManagedObjects(sts.managed), apiserver.WithInnerDevOpsOverview(innerDevOpsOverview(sch)))
+		if sts.managed != nil {
+			opts = append(opts, apiserver.WithUserPortal(userPortalReader(sch), connectorAuth.ChangePassword))
+			opts = append(opts, apiserver.WithUserDirectory(connectorAuth.ReadDirectory))
+			opts = append(opts, apiserver.WithLDAPAdmin(connectorAuth.LDAPRoles, connectorAuth.LDAPAdminGroupExists))
+		}
+		// issue #432 配置保存+自动重启通路：优雅退出闭包在 http server 装配后回填
+		// （gracefulRestartExit 前置声明——重启请求到达时 server 已在听；未就绪=诚实报错不盲退）。
+		// supervisor 判定走 env（CORE_SYSTEM_RESTART_SUPERVISED——start-cored.sh 导出），
+		// 显式探测面缺席=nil。
+		opts = append(opts, apiserver.WithSystemRestart(func(reason string) error {
+			if gracefulRestartExit == nil {
+				return fmt.Errorf("重启通路未就绪（http server 尚未装配）——进程未退，请重试或手动重启")
+			}
+			return gracefulRestartExit(reason)
+		}, nil))
 		// issue #394：受控文件服务白名单根（--asset-root 逗号分隔；缺席=apiserver 出厂根）。
 		if roots := parseAssetRoots(*fl.AssetRoot); len(roots) > 0 {
 			opts = append(opts, apiserver.WithAssetRoots(roots))
@@ -1519,13 +1879,20 @@ func run() error {
 		opts = append(opts, apiserver.WithAuthorizationGrants(authGrantsShared)) // T-SEC-01b 同实例（闸门判定零双源）
 		opts = append(opts, apiserver.WithServiceSpawnFace(spawnLog))            // service 拉起投影面（GET /v1/workflows/service-spawns）
 		opts = append(opts, apiserver.WithAgentCLISpawnFace(cliSpawnLog))        // openai CLI 拉起投影面（issue #324——GET /v1/workflows/agent-cli-spawns，登录 URL 随投影可查）
+		if cliBridge != nil && cliBridge.local != nil {
+			opts = append(opts, apiserver.WithAgentTerminal(cliBridge.local.openTerminal))
+		}
 		// #254 用户系统三面 + 控制台 SSO（文档库挂载才装配；缺席=路由诚实 503）。
 		if store2 != nil {
+			var userDocs userObjectSource = store2
+			if sts.managed != nil {
+				userDocs = managedUserObjects{manager: sts.managed}
+			}
 			opts = append(opts, apiserver.WithUsers(
 				usersLedger,
 				apiserver.NewUsersStore(store2, applier, publisher, sch),
-				userTokenRefsFn(store2, usersResolver),
-				userAccountFn(store2),
+				userTokenRefsFn(userDocs, usersResolver),
+				userAccountFn(userDocs),
 			))
 			opts = append(opts, apiserver.WithAuthentik(authn, authnCfg))
 		}
@@ -1544,7 +1911,7 @@ func run() error {
 		// 历史 rv 正文读面（v0.63 rev-content diff 面，§1.40——历史 tab 点行 diff 上一版读半边）
 		// 与逐次正文历史清单面（R-DOC-7 规则 4 doc_history 落地面，GET /v1/doc-history）按后端
 		// 分立装配：git 后端=rev-content 恒装配（裸库考古，source=git-backend）、doc-history
-		// 缺席 503（git 历史=导出快照非逐次账——不冒充）；sqlite 后端=两 face 恒装配
+		// 缺席 503；sqlite 后端=两 face 恒装配
 		// （rev-content 数据源=doc_history 逐次账，source=sqlite-doc-history——503 升级为可用）。
 		switch src := store2.(type) {
 		case *repository.GitRepo:
@@ -1562,13 +1929,28 @@ func run() error {
 		if permSys != nil {
 			opts = append(opts, apiserver.WithPerm(permSys))
 		}
+		// #456 权限模式四态注入（permission.md 规则 6）：scheme runtime.permission.mode/
+		// authLevel 为权威声明面——注入 ops 调用点按 CheckMode 判定并落审计行。缺省 auto+1
+		// 时 auto 低敏仍走既有 role 判定零翻转（不放大不翻转），高敏且档>=3 升级 ask。
+		if permMode, permAuthLevel, declared := sch.PermissionModeAndAuthLevel(); declared {
+			opts = append(opts, apiserver.WithPermissionMode(permMode, permAuthLevel))
+		}
+		// #458 围栏①段：connectops/ghissues call 判定挂 workflow scope 收敛解析面
+		// （X-Core-Workflow/subject.workflow 词形声明所在 workflow 时 agent.role ∩
+		// workflow.scope；nil=解析缺席=无围栏零翻转——手动 run/无上下文面不收窄）。
+		if wfFenceLookup != nil {
+			opts = append(opts, apiserver.WithFenceScope(wfFenceLookup))
+		}
 		// stream 变更感知（G-02）：注入事件总线=变更即推 patch；缺席=仅 5s 兜底重算（延迟可见）。
 		opts = append(opts, apiserver.WithEventBus(bus))
 		if setupSvc != nil {
 			opts = append(opts, apiserver.WithSetup(setupSvc)) // /v1/setup/*（issue #221）
 		}
+		if mediaStore != nil {
+			opts = append(opts, apiserver.WithDocumentMedia(mediaStore))
+		}
 		if chatSvc != nil {
-			opts = append(opts, apiserver.WithSessionChat(chatSvc)) // /v1/chat/*（issue #236）
+			opts = append(opts, apiserver.WithSessionChat(chatSvc), apiserver.WithWorkflowAuthoring()) // /v1/chat/*（issue #236）
 		}
 		if skillStore != nil {
 			opts = append(opts, apiserver.WithSkills(skillStore)) // #261 /v1/skills*
@@ -1580,10 +1962,23 @@ func run() error {
 		opts = append(opts, apiserver.WithRunMemo(runMemo)) // #278 计划项编辑→planItems 同拍覆写（重派会话 briefing 读源）
 		return opts
 	}
-	handler := apiserver.New(sch, store2, applier, drafts, triggers, runs, deliveries, wakes, publisher, apiserverOpts()...)
+	handler := observeHTTPPanics(apiserver.New(sch, store2, applier, drafts, triggers, runs, deliveries, wakes, publisher, apiserverOpts()...),
+		&eventpub.Publisher{Sch: sch, Bus: bus})
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}
+	// issue #432 优雅退出通路回填：Shutdown 收尾后进程内 self-exit（os.Exit(0)）——
+	// 由外部 start-cored.sh 循环拉起新进程（env CORE_SYSTEM_RESTART_SUPERVISED 在场才受理）。
+	gracefulRestartExit = func(reason string) error {
+		fmt.Fprintf(os.Stderr, "cored: config-restart 优雅退出（因由=%s）——退出后由 start-cored.sh 拉起新进程\n", reason)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(ctx) // 退出码 0 与信号退场同段；锁清理由既有 SIGTERM 收尾词形对齐（锁内容清空=start-cored.sh stale-lock 闸免重复清）
+		fmt.Println("CORED_EXIT reason=config-restart")
+		os.Exit(0)
+		return nil
+	}
 	serveErr := make(chan error, 2)
 	go func() { serveErr <- srv.Serve(ln) }()
+
 	if tlsLn != nil {
 		// #297：HTTPS mTLS 面与 HTTP 面并存同 handler（cert 通路按 r.TLS 判定面）。
 		tlsSrv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}
@@ -1663,4 +2058,13 @@ func connectorMode(c connectors.OpsConnector) string {
 		}
 	}
 	return ""
+}
+
+// secretResolveOf 部署侧秘密库解析面（#406 auth 依赖探活——secretstore.Resolve 直通；
+// nil 库=nil 面=auth 提示不阻塞，缺口可见不误杀）。
+func secretResolveOf(s *secretstore.Store) func(string) (string, error) {
+	if s == nil {
+		return nil
+	}
+	return s.Resolve
 }

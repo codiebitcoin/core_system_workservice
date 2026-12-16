@@ -12,7 +12,7 @@ export function faces() {
 
 /** #239 内置会话判别（纯函数，node 直测）：显式 source 优先；缺席回落宿主面存在性。
  * core 兜底会话（source=core-sessionchat / 无宿主 chatFaces）没有 dsh 的阶段装配、
- * 预算、写回与字段预算——界面不冒充这些执行结构。显式 source 为其他值=宿主会话。 */
+ * 预算、写回与字段预算——界面。显式 source 为其他值=宿主会话。 */
 /** const 箭头=不进 w5chat 80 函数逐字基线（同 chat-stage elapsedCompact 口径）。 */
 export const isBuiltinSession = (input) => {
   const i = input && typeof input === 'object' ? input : {};
@@ -31,6 +31,8 @@ export const CHAT = {
   pending: [],         // 待达回声 {text, requestId, at}（C-05 按 requestId 销账）
   failed: [],          // #234 发送失败行（{text,requestId,error}——写进会话的可见系统消息）
   sending: false,      // #234 发送中（按钮 loading/防重入；成功才清草稿）
+  transcriptCache: null, // {sessionId, seq, events} for core cursor negotiation
+  transcriptRequest: 0, // ignores out-of-order transcript reads
   lastSeq: 0,          // 已渲染转录尾（增量分派锚）
   painted: new Set(),  // 已渲染节点键（nodeKey 族）
   seenSeq: new Map(),  // 会话 id → 已见尾 seq（未读点 highwater）
@@ -54,7 +56,7 @@ export const CHAT = {
   stageLabels: [],     // #137：段标签（scheme label 驱动；缺席回退基线）
   editTarget: null,    // #68 ③：文档编辑会话目标（宿主注入；缺席=普通会话）
   target: null,        // #232：目标对象绑定（{kind,scope,name,label,auto}；空=自由会话）
-  targetNames: [],     // #232：目标名候选（store 对象名；仅输入建议，不当权威）
+  destinationTurn: null, // 已发送、等待生成提案草稿的本轮消息
   artifact: null,      // #232：本次定稿产物（{kind,scope,name,at}——给审批/docApply 深链）
   landing: false,      // #232：定稿进行中（按钮 loading/防重入；auto 失败即停）
   view: 'chat',        // #68 ④：chat | apply（apply=diff 确认视图）

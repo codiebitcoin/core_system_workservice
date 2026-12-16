@@ -2,7 +2,7 @@
 //  1. 超时→service-retry 自动重试一次（新会话）→再挂→service-timeout 失败终态+notifyParent；
 //  2. 未超时零边 / 阈值可配（<=0 走缺省 20min）/ ServiceSpawns 缺席零翻转；
 //  3. 幂等（终态后 advance 不再加行不重复派发不重复计数）；
-//  4. 父 join 按失败如实计（不冒充完成不永久卡）；
+//  4. 父 join 按失败如实计
 //  5. 与 #39 retry-develop 回退不冲突（回退落 service 节点的改写行计起跑锚，互不误伤）；
 //  6. 判断分叉（decision 边）回执续行后新相位独立计时，旧锚残余不误杀；
 //  7. 完成回执先到=续行生效（超时闸与 ServiceSignal 竞态不误杀在途回执）；
@@ -83,10 +83,11 @@ func w5svcCountRows(r RunRecord, word string) int {
 	return n
 }
 
-// TestW5SvcSuspendTimeoutDefault20Min 缺省阈值=20min（与巡逻挂死阈值对齐+一档）、重试一次。
+// TestW5SvcSuspendTimeoutDefault20Min 缺省阈值=30min（issue #413 第 3 项：spawn 无回执
+// 超时可配缺省 30min）、自动 respawn 一次（serviceMaxRetries=1）。
 func TestW5SvcSuspendTimeoutDefault20Min(t *testing.T) {
-	if serviceSuspendTimeout != 20*time.Minute {
-		t.Fatalf("service 缺省超时阈值应 20min，得 %s", serviceSuspendTimeout)
+	if serviceSuspendTimeout != 30*time.Minute {
+		t.Fatalf("service 缺省超时阈值应 30min（#413），得 %s", serviceSuspendTimeout)
 	}
 	if serviceMaxRetries != 1 {
 		t.Fatalf("service 超时自动重试次数应 1，得 %d", serviceMaxRetries)
@@ -107,7 +108,7 @@ func TestW5SvcSuspendTimeoutRetryThenFail(t *testing.T) {
 		t.Fatalf("首次拉起应派发 1 次，得 %d", len(spawner.seen))
 	}
 
-	// 未超时（锚龄 1min < 缺省 20min）→ 零边（不重试不终态不添行）。
+	// 未超时（锚龄 1min < 缺省 30min）→ 零边（不重试不终态不添行）。
 	w5svcAgeAnchor(t, runs, 0, time.Minute)
 	runs.Advance()
 	last = runAt(runs, 0)
@@ -131,11 +132,21 @@ func TestW5SvcSuspendTimeoutRetryThenFail(t *testing.T) {
 	if last.Status != RunSuspended || last.SuspendWhy != SuspendService {
 		t.Fatalf("重试后应保持 service 挂起，得 %s/%s", last.Status, last.SuspendWhy)
 	}
-	if h, ok := w5svcHistRow(last, EdgeServiceRetry); !ok || !strings.Contains(h.Note, "重试") {
+	if h, ok := w5svcHistRow(last, EdgeServiceRetry); !ok || !strings.Contains(h.Note, "respawn") {
 		t.Fatalf("超时应落 service-retry 行（Note=因由），得 %+v", h)
 	}
 	if len(spawner.seen) != 2 {
 		t.Fatalf("重试应再派发拉起（共 2 次），得 %d", len(spawner.seen))
+	}
+	// #413 第 3 项：自动 respawn 一等介入点留痕（auto-respawn，词形沿用 manual-respawn）。
+	sawAuto := false
+	for _, iv := range last.Interventions {
+		if iv.Kind == InterventionAutoRespawn && iv.Actor == "workflow-engine" {
+			sawAuto = true
+		}
+	}
+	if !sawAuto {
+		t.Fatalf("超时 respawn 应落 auto-respawn 介入点: %+v", last.Interventions)
 	}
 
 	// 重试后仍挂死超阈值 → service-timeout 失败终态（不再派发；SuspendWhy 清空）。
@@ -243,7 +254,7 @@ spec:
 `
 
 // TestW5SvcTimeoutParentJoinNotStuck 子 run service 挂起超时→失败终态→notifyParent：父 run
-// 沿 fanout-complete 续行（SubRuns 行如实翻 failed——不冒充完成不永久卡 join，run253/254/262
+// 沿 fanout-complete 续行（SubRuns 行如实翻 failed——，run253/254/262
 // 父链活体口径）。
 func TestW5SvcTimeoutParentJoinNotStuck(t *testing.T) {
 	docs := map[string]string{"w5svc-parent": w5svcParentDoc, "w5svc-sub": w5svcSubDoc}
@@ -289,7 +300,7 @@ func TestW5SvcTimeoutParentJoinNotStuck(t *testing.T) {
 		t.Fatal("子 run 终态应落 service-timeout 行")
 	}
 
-	// 父 join：SubRuns 行如实翻 failed + fanout-complete 续行（不冒充完成不永久卡）。
+	// 父 join：SubRuns 行如实翻 failed + fanout-complete 续行。
 	pr := runs.State().Runs[0]
 	if pr.Status != RunRunning || pr.Phase != "Reporting" {
 		t.Fatalf("父 run 应 join 后续行 Reporting/running，得 %s/%s", pr.Phase, pr.Status)

@@ -59,7 +59,7 @@ export function schemePathOf(path) {
   return /(^|\/)schemes?(\/|$)|scheme\.ya?ml$/.test(p);
 }
 
-/** ④ 会话文档修改清单 → 确认视图模型（面缺席=present=false，不冒充空清单）。 */
+/** ④ 会话文档修改清单 → 确认视图模型。 */
 export function applyModelOf(data, sessionId) {
   const base = normalizeDocEdits(data, sessionId);
   return {
@@ -140,7 +140,7 @@ export function applyViewHtml(model, diffs, activeKey) {
 }
 /* ---------- 会话文档修改清单（issue #35；纯函数零 DOM 直测） ---------- */
 
-/** GET /v1/sessions/{sessionId}/doc-edits 载荷 → 视图模型（面缺席=present=false，不冒充空清单）。 */
+/** GET /v1/sessions/{sessionId}/doc-edits 载荷 → 视图模型。 */
 export function normalizeDocEdits(data, sessionId) {
   const d = data && typeof data === 'object' ? data : {};
   const rows = Array.isArray(d.items) ? d.items : [];
@@ -213,7 +213,27 @@ export async function mountDocEdits(el, ctx, sessionId) {
     box.innerHTML = '<div class="card">' + docEditsHtml({ present: false, count: 0, items: [] }) + '</div>';
     return;
   }
-  box.innerHTML = '<div class="card">' + docEditsHtml(normalizeDocEdits(r.data, sessionId)) + '</div>';
+  box.innerHTML = '<div class="card">' + docEditsHtml(normalizeDocEdits(r.data, sessionId)) + '</div>' +
+    '<div data-chat-m3-chain></div>';
+  void mountChainAnchor(box, api, sessionId, stamp);
+}
+
+/** #451 chat M3 下游链进展锚（CodeDiffReport→builtin-devops-core）——现读 /v1/events 与
+ * /v1/runs，只投影已发生事实；读失败=卡槽空（不冒充结论）。与 doc-edits 同挂载点，不新增
+ * 右栏槽位。hash 变化即放弃过期回执（与 mountDocEdits 同 stamp 口径）。 */
+export async function mountChainAnchor(box, api, sessionId, stamp) {
+  const slot = box && box.querySelector ? box.querySelector('[data-chat-m3-chain]') : null;
+  if (!slot || !api || typeof api.request !== 'function') return;
+  const [evRes, runRes] = await Promise.all([
+    api.request('v1/events?limit=100').catch(() => ({ ok: false })),
+    api.request('v1/workflows/runs?limit=100').catch(() => ({ ok: false })),
+  ]);
+  if ((typeof location !== 'undefined' ? location.hash : '') !== stamp) return;
+  const events = evRes && evRes.ok && evRes.data ? (evRes.data.events || evRes.data.items || []) : [];
+  const runs = runRes && runRes.ok && runRes.data ? (runRes.data.runs || runRes.data.items || []) : [];
+  if (!events.length && !runs.length) { slot.innerHTML = ''; return; }
+  const { normalizeChainAnchor, chainAnchorHtml } = await import('./chat-m3-chain.js');
+  slot.innerHTML = chainAnchorHtml(normalizeChainAnchor(events, runs, ''));
 }
 /** ④ 用户明确说「确认修改」→ 切确认视图（按 seq 销账，轮询不重复触发）。 */
 export function detectApplyIntent(nodes) {
@@ -275,6 +295,7 @@ export async function fileDiffOf(api, f) {
       out.error = tr('草稿面暂不可读（') + String((draft && (draft.error || draft.status)) || tr('网络')) + tr('）。');
       return out;
     }
+    out.updatedAt = draft.data?.updatedAt;
     out.head = head.data || null;
     out.old = head.data && head.data.content != null ? String(head.data.content) : '';
     out.next = draft.data && draft.data.content != null ? String(draft.data.content) : '';
@@ -314,7 +335,7 @@ export async function openApplyView(el, ctx, payload) {
     try {
       const r = await api.request('v1/sessions/' + encodeURIComponent(CHAT.sessionId) + '/doc-edits');
       if (r && r.ok) data = r.data;
-    } catch { /* 读失败=面缺席词形，不冒充空清单 */ }
+    } catch { /* 读失败=面缺席词形 */ }
   }
   const model = applyModelOf(data, CHAT.sessionId);
   CHAT.apply = { model, diffs: {}, activeKey: model.files[0] ? model.files[0].key : '', edits: {} };
@@ -356,4 +377,26 @@ export function openSchemeModal(el) {
     const x = modal && modal.querySelector('[data-cc-modal-x]');
     if (x) x.click();
   });
+}
+
+export async function applyCommand(el, state, ta, note) {
+  const id = state.sessionId;
+  if (!id || !state.ctx?.api?.request) return false;
+  state.sending = true;
+  try {
+    const r = await state.ctx.api.request('v1/sessions/' + encodeURIComponent(id) + '/doc-edits');
+    if (id !== state.sessionId || el !== state.el) return true;
+    if (!r.ok || !applyModelOf(r.data, id).files.some((file) => file.draftPresent)) return false;
+    await openApplyView(el, state.ctx, r.data);
+    if (id === state.sessionId && el === state.el) {
+      if (ta) ta.value = '';
+      el.querySelector('[data-cc-apply-ok]')?.click();
+    }
+    return true;
+  } catch {
+    if (note) note.textContent = tr('草稿暂不可读');
+    return true;
+  } finally {
+    state.sending = false;
+  }
 }

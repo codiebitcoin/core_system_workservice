@@ -137,7 +137,7 @@ func ApprovalKeyOf(rec DispatchRecord) string { return matchingKeyOf(rec) }
 //   - task-owner：任务 owner（Task 驱动 run 的责任人）
 //   - role-holder：角色持有者（Role 面解析出的用户）
 //   - explicit：装配层显式指定
-//   - none：未解析出用户（诚实未绑定——不冒充、不猜）
+//   - none：未解析出用户
 const (
 	AssigneeBasisNone             = ""                  // 未绑定（零值——不匿名冒充）
 	AssigneeBasisProposalProposer = "proposal-proposer" // 提案提出人
@@ -390,7 +390,7 @@ func (s *SyncApprovals) SyncOnce(rows []opslog.ApplyLog) int {
 	return s.Sync(rows)
 }
 
-// ApproveIdle 批准投影是否无挂起待决（真实词形——零挂起≠停摆不冒充；/v1/inbox watchdog
+// ApproveIdle 批准投影是否无挂起待决（真实词形——零挂起≠停摆；/v1/inbox watchdog
 // 投影用）。nil 接收器=空闲（无投影面即无挂起）。
 func (s *SyncApprovals) ApproveIdle() bool {
 	if s == nil || s.Log == nil {
@@ -536,10 +536,18 @@ func inboxDigestOf(eventType, involved string) string {
 }
 
 // BuildInbox 收件箱投影组装（纯函数——装配层喂行集+watchdog 投影；读面缺席类=零行，
-// 缺口=空态显式不冒充）。行序：NeedsHuman→ApprovalNeeded→Proposal→DocReview（人注意优先），
+// 缺口=空态显式）。行序：NeedsHuman→ApprovalNeeded→Proposal→DocReview（人注意优先）
 // 同类内按 At 降序。
 func BuildInbox(events []opslog.EventLog, drafts []InboxDraftRow, proposals []InboxProposalRow, watchdog map[string]any) *Inbox {
 	rows := make([]InboxRow, 0, len(events)+len(drafts)+len(proposals))
+	// A proposal's current state owns its inbox row. The original notification
+	// remains in the event log even after the proposal has been decided.
+	knownProposals := make(map[string]bool, len(proposals))
+	for _, p := range proposals {
+		if p.Status != "" {
+			knownProposals["Proposal/"+p.Scope+"/"+p.Name] = true
+		}
+	}
 	for _, e := range events {
 		switch e.Type {
 		case "NeedsHuman", "Escalate":
@@ -547,6 +555,9 @@ func BuildInbox(events []opslog.EventLog, drafts []InboxDraftRow, proposals []In
 				EventID: e.EventID, At: e.Ts.UTC().Format(time.RFC3339Nano),
 				Link: "#/event/" + e.EventID})
 		case "ApprovalNeeded":
+			if knownProposals[e.Involved] {
+				continue
+			}
 			rows = append(rows, InboxRow{Class: inboxApprovalNeeded, Kind: involvedKind(e.Involved),
 				Name: involvedName(e.Involved), Scope: involvedScope(e.Involved),
 				Digest: inboxDigestOf(e.Type, e.Involved), EventID: e.EventID,

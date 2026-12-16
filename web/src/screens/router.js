@@ -57,26 +57,33 @@ export function w6RunRoute(el, ctx, params, renderFn) {
   }
   /* store 窗口缺号——按号现读全量 runs 面；不命中即诚实空态，绝不用窗口首条顶替。 */
   const api = ctx && ctx.api;
-  if (!api || typeof api.workflowRuns !== 'function') {
+  if (!api || !(api.workflowRunsPage || api.workflowRuns || api.workflowRunTrace)) {
     paint(runMissingHtml({ name: p.name, no: p.no, reason: exact.reason }));
     return true;
   }
   paint(runMissingHtml({ name: p.name, no: p.no, reason: exact.reason }));
   /* 同步发起现读（迟到命中仍由下方 isConnected 闸拦）——读失败保留诚实空态。
    * #338：按号下推现读（run=<n> 行级瘦词面），不再全量窗口拉回。 */
-  let pending;
-  try {
-    pending = Promise.resolve(typeof api.workflowRunsPage === 'function'
-      ? api.workflowRunsPage({ run: Number(p.no) || 0, limit: 5 })
-      : api.workflowRuns());
-  } catch (e) { pending = Promise.reject(e); }
-  pending
-    .then((res) => {
-      const rows = wfApiRuns(res);
-      const hit = runIdentityOf(rows, p.name, p.no);
-      if (!hit.ok || !el || el.isConnected === false) return; // 路由已切走=丢弃迟到注水
-      renderFn(el, ctx, p.name, p.no, hit.run);
-    })
-    .catch(() => { /* 现读失败保留诚实空态，不装成功 */ });
+  const stamp = typeof location === 'undefined' ? '' : location.hash;
+  const current = () => el && el.isConnected !== false &&
+    (typeof location === 'undefined' || location.hash === stamp);
+  void (async () => {
+    try {
+      const res = await (api.workflowRunsPage
+        ? api.workflowRunsPage({ run: Number(p.no) || 0, limit: 5 })
+        : api.workflowRuns?.());
+      const hit = runIdentityOf(wfApiRuns(res), p.name, p.no);
+      if (!current()) return;
+      if (hit.ok) {
+        renderFn(el, ctx, p.name, p.no, hit.run);
+        return;
+      }
+    } catch { /* A trace can still exist outside the list window. */ }
+    try {
+      const trace = await api.workflowRunTrace?.(Number(p.no));
+      const hit = runIdentityOf(trace?.ok && trace.data?.run ? [trace.data.run] : [], p.name, p.no);
+      if (hit.ok && current()) renderFn(el, ctx, p.name, p.no, hit.run, true);
+    } catch { /* Keep the empty state when neither runtime read succeeds. */ }
+  })();
   return true;
 }

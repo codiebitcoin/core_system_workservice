@@ -51,7 +51,8 @@ test('#307 审批文稿区：chip 可点（toggle 锚）+ 内联容器 + 无稿�
 test('#307 runApprovalInfoOf 携带稿对象（draftObjs）供全文内联', () => {
   const store = {
     events: () => [],
-    drafts: () => [{ kind: 'Proposal', scope: 'global', name: 'p1', content: 'x' }],
+    drafts: () => [{ kind: 'Proposal', scope: 'global', name: 'p1', content: 'x', run: 27531, workflow: 'core-workflow' }],
+    runs: () => [{ run: 27531, workflow: 'core-workflow', status: 'suspended' }],
   };
   const info = runApprovalInfoOf(store, 'core-workflow', 'global', '27531', '');
   assert.ok(Array.isArray(info.draftObjs) && info.draftObjs.length === 1);
@@ -120,7 +121,7 @@ test('#307 顶栏登录态：token 鉴权在开而会话无效=真未登录（�
   assert.match(slot.innerHTML, /data-go="login"/);
 });
 
-test('#307 凭据来源：localStorage 不可用=空串（显式主体缺席不冒充）', () => {
+test('#307 凭据来源：localStorage 不可用=空串', () => {
   // Node 环境无 cc.subject 写入即空串——词形保持（有 window.__CORE_SUBJECT 注入的宿主例外）。
   const v = explicitSubjectJson();
   assert.ok(v === '' || typeof v === 'string');

@@ -19,14 +19,15 @@ const SIX = '【结论】提议批准\n\n【改什么】补条款\n\n【为什�
 const ANCHORS = ['【结论】', '【改什么】', '【为什么】', '【证据】', '【技术附注】', '【待你操作】'];
 
 test('#384 confirmModal body 容器恒 white-space:pre-line——多段文案按行分段不折叠', () => {
-  const m = src('src/screens/modal.js');
-  assert.match(m, /chat-modal-body"><div class="small" style="line-height:1\.6;white-space:pre-line">/,
-    'confirmModal body 容器须 pre-line（esc 后换行仍是文本节点，由 CSS 还原为分行）');
+  const modal = src('src/library/dialog.js');
+  const theme = src('src/library/theme.css');
+  assert.match(modal, /<div class="confirm-body">/, '确认弹窗保留独立正文容器');
+  assert.match(theme, /\.confirm-body\s*\{[^}]*white-space:\s*pre-line/, '由共用主题保留分行');
 });
 
 test('#384 批准（= Apply）确认弹窗：五段摘要整块进弹窗+段间 \\n\\n+附注段明示可忽略', () => {
   const ap = src('src/screens/approvals.js');
-  const i0 = ap.indexOf('const approved = await confirmModal({');
+  const i0 = ap.indexOf('const remarkRes = await remarkConfirmModal({');
   assert.ok(i0 > 0, '批准确认弹窗调用点在册');
   const body = ap.slice(i0, ap.indexOf('});', i0));
   assert.match(body, /lastSave/, '弹窗正文须携带五段人读摘要（lastSave）');

@@ -8,6 +8,52 @@ import (
 	"time"
 )
 
+func TestWorkflowDocumentEntryFiltersAdmissionAndSelectsPhase(t *testing.T) {
+	const raw = `apiVersion: core/v1
+kind: Workflow
+metadata: {name: document-review, scope: global}
+spec:
+  phases:
+    - {name: start, phase: Idle, unit: gate}
+    - {name: plan, phase: Planning, unit: gate, entryEvents: [DocApplied]}
+    - {name: report, phase: Reporting, unit: gate}
+  entryPoints:
+    - {node: plan, events: [DocApplied], docTypes: [WorkflowDesign]}
+    - {node: report, events: [DocApplied], docTypes: [VerifyDoc]}
+  transitions:
+    - {from: Idle, on: advance, to: Planning}
+`
+	resolver := DocsSpecs{Lookup: func(string) ([]byte, bool) { return []byte(raw), true }}
+	runs := NewRunLog(&RunOptions{Specs: resolver})
+	binding := ExecutorBinding{Executor: ExecWorkflow, Target: "document-review"}
+	for _, tc := range []struct {
+		involved, phase string
+	}{
+		{"Provider/global/sample", ""},
+		{"WorkflowDesign/global/sample", "Planning"},
+		{"VerifyDoc/global/sample", "Reporting"},
+	} {
+		out := runs.StartRunOutcome(TriggerRecord{Type: "DocApplied", Involved: tc.involved, Route: "workflows/document-review"}, binding)
+		if tc.phase == "" {
+			if out.Accepted || out.Reason != StartReasonEntryFiltered {
+				t.Fatalf("entry should filter %s before creating a run: %+v", tc.involved, out)
+			}
+			continue
+		}
+		if !out.Accepted {
+			t.Fatalf("entry did not admit %s: %+v", tc.involved, out)
+		}
+		state := runs.State()
+		run := state.Runs[len(state.Runs)-1]
+		if len(run.History) == 0 || run.History[0].On != "entry:DocApplied" || run.History[0].To != tc.phase {
+			t.Fatalf("entry phase for %s should be %s: %+v", tc.involved, tc.phase, run.History)
+		}
+	}
+	if state := runs.State(); state.EntryFiltered != 1 || len(state.Runs) != 2 {
+		t.Fatalf("unexpected entry counters: runs=%d filtered=%d", len(state.Runs), state.EntryFiltered)
+	}
+}
+
 const objSpecDoc = `apiVersion: core/v1
 kind: Workflow
 metadata: {name: obj-probe-wf, scope: global}
@@ -59,10 +105,10 @@ func TestDocsSpecsParse(t *testing.T) {
 		}
 	}
 	if len(view.Phases) != 0 {
-		t.Fatalf("未声明 phases=零相位投影（不冒充空声明）: %v", view.Phases)
+		t.Fatalf("未声明 phases=零相位投影: %v", view.Phases)
 	}
 	if v := ds.ResolveSpec("no-table"); v.Phases != nil || v.Transitions != nil {
-		t.Fatalf("未声明=零投影（不冒充空表声明）: %+v", v)
+		t.Fatalf("未声明=零投影: %+v", v)
 	}
 	if v := ds.ResolveSpec("broken"); v.Phases != nil || v.Transitions != nil {
 		t.Fatalf("损坏文档=零投影（防御面）: %+v", v)
@@ -247,7 +293,7 @@ func TestObjectRunJudgmentWired(t *testing.T) {
 		t.Fatalf("批准应沿声明表续行到 Executing: %+v", r)
 	}
 	// 序列尾（Executing 无 advance 行命中）=落 converged（F-04 正向末步收束——
-	// object 源声明表与 builtin 同一判定器：advance 边止于末步即收束，不冒充仍在执行）。
+	// object 源声明表与 builtin 同一判定器：advance 边止于末步即收束）。
 	if n := runs.Advance(); n != 0 {
 		t.Fatalf("序列尾收束拍应零迁移计数: %d", n)
 	}
@@ -282,7 +328,7 @@ func TestObjectRunJudgmentWired(t *testing.T) {
 }
 
 // TestObjectRunPhasesNoTable 只声明 phases 未声明表：相位投影（声明首相位起步）但无从
-// advance（表零投影）→ status 恒 triggered（诚实投影：无迁移行=零迁移，不冒充推进）。
+// advance（表零投影）→ status 恒 triggered。
 func TestObjectRunPhasesNoTable(t *testing.T) {
 	ds := DocsSpecs{Lookup: func(name string) ([]byte, bool) {
 		if name == "phases-only" {
@@ -426,5 +472,55 @@ spec:
 	}
 	if _, ok := agentCLINodeOf(r.Nodes, "Reporting"); ok {
 		t.Fatalf("provider 空的 DSH agent 节点不应命中 openai-cli 面")
+	}
+}
+
+func TestWorkflowNodeTitleSurvivesArchive(t *testing.T) {
+	const spec = `spec:
+  phases:
+    - {name: inspect, title: Read workload, phase: Analyzing, unit: nodeExecute}
+`
+	resolver := DocsSpecs{Lookup: func(string) ([]byte, bool) { return []byte(spec), true }}
+	resolved := resolver.ResolveSpec("node-titles")
+	saved := runFromRow(runToRow(RunRecord{Nodes: resolved.Nodes}))
+	if len(saved.TraceNodes) != 1 || saved.TraceNodes[0].Title != "Read workload" {
+		t.Fatalf("node title missing from archived run: %+v", saved.TraceNodes)
+	}
+}
+
+func TestMutableCoreWorkflowUsesDeclaredJudge(t *testing.T) {
+	const raw = `apiVersion: core/v1
+kind: Workflow
+metadata: {name: core-system-developer-loop, scope: global}
+spec:
+  immutableNodes: false
+  phases:
+    - {name: event, phase: Idle, unit: gate}
+    - {name: judge, phase: Analyzing, unit: nodeExecute, nodeExecute: core-development-judge}
+    - {name: close, phase: Reporting, unit: gate}
+  entryPoints:
+    - {node: judge, events: [DocApplied], docTypes: [DesignDoc]}
+  transitions:
+    - {from: Idle, on: advance, to: Analyzing}
+    - {from: Analyzing, on: close, to: Reporting}
+`
+	dispatched := make(prerequisiteDispatch, 1)
+	resolver := DocsSpecs{Lookup: func(string) ([]byte, bool) { return []byte(raw), true }}
+	runs := NewRunLog(&RunOptions{Specs: resolver, NodeExecuteRunner: dispatched})
+	name := "core-system-developer-loop"
+	result := runs.StartRunOutcome(TriggerRecord{
+		Type: "DocApplied", Source: "manual", Route: "workflows/" + name, Involved: "DesignDoc/core/workflow/doc.md",
+	}, ExecutorBinding{Executor: ExecWorkflow, Target: name})
+	run, found := runs.RunOf(result.RunID)
+	if !result.Accepted || !found || run.Phase != "Analyzing" || run.SpecSource != SpecObject {
+		t.Fatalf("document trigger must reach the configured judge: accepted=%v found=%v phase=%s source=%s", result.Accepted, found, run.Phase, run.SpecSource)
+	}
+	select {
+	case node := <-dispatched:
+		if node.Name != "judge" {
+			t.Fatalf("unexpected node %s", node.Name)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("judge was not dispatched")
 	}
 }

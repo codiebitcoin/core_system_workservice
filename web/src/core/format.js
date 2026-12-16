@@ -11,6 +11,21 @@ export function esc(s) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+/** #478 HTML 剥离（纯文本化）：上游摘要等字段可能携带富文本 HTML——入纯文本面（弹窗正文、
+ * 回执 toast）前剥标签 + 解常见实体 + 折叠块级标签留下的连续空行；纯文本输入原样通过。 */
+export function stripHtml(s) {
+  const src = String(s == null ? '' : s);
+  if (!/[<>]|&[a-z#0-9]+;/i.test(src)) return src;
+  return src
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li|tr|h[1-6])>/gi, '\n')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>').replace(/&quot;/gi, '"').replace(/&#39;/gi, "'")
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 /** 链接白名单：http(s) 或相对路径（#/…、/…、./…）。不过=空串（调用方降级纯文本）。 */
 export function safeHref(u) {
   const s = String(u || '').trim();
@@ -18,6 +33,16 @@ export function safeHref(u) {
   if (/^https?:\/\//i.test(s)) return s;
   if (/^(#|\/|\.\.?\/)/.test(s)) return s;
   return '';
+}
+
+export function issueExternalURL(repo, number, url) {
+  const href = String(url || '').trim();
+  if (/^https:\/\//i.test(href)) return href;
+  if (!/^[1-9]\d*$/.test(String(number || ''))) return '';
+  const name = String(repo || '').trim();
+  const full = /^[\w.-]+\/[\w.-]+$/.test(name) ? name
+    : /^[\w.-]+$/.test(name) ? 'friddle-self-recursive-agent/' + name : '';
+  return full ? 'https://github.com/' + full.split('/').map(encodeURIComponent).join('/') + '/issues/' + number : '';
 }
 
 function pad(n) { return n < 10 ? '0' + n : '' + n; }
@@ -46,7 +71,7 @@ export function fmtAbs(v) {
   return fmtDate(d) + ' ' + fmtTimeS(d) + (zone ? ' ' + zone : '');
 }
 
-/** 相对时间（N 秒/分/小时/天前——不可解析=空串，不冒充）。 */
+/** 相对时间。 */
 /** 相对时间（L-07 i18n：locale=en 时单位词形随语言——'2h ago' 而非 '2h 前'）。 */
 export function relAge(ts, nowMs) {
   const t = toDate(ts).getTime();

@@ -4,25 +4,30 @@
 // run 落 unit=nodeExecute 节点 → 引擎挂起 → 本桥 RunNode 按 node.NodeExecute 取三型声明 →
 // nodeexecute.Runner.Run（builtin/generated/script）→ 成功=产物 sha 入 run 上下文账
 // （nodeExecute:<name>）+ NodeExecuteSignal 续行；失败=显式错误留挂起（缺口可见）。
-// 与 ConnectOpsRunner 零复用：不查 connectors 注册表、不走三通道、不验签。
+// 执行桥直接调用 NodeExecute Runner，内置动作的连接器依赖在注册时注入。
 package main
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/connectors"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/approvaldiff"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/nodeexecute"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/pageaudit"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/permission"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/runtimestore"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/secretstore"
 	"gopkg.in/yaml.v3"
 )
 
@@ -59,11 +64,19 @@ func verifyOutputDecls(sch *scheme.Scheme, run int64) *pageaudit.OutputDecls {
 
 // nodeExecuteBridge workflow.NodeExecuteRunner 实现（cored 装配层注入 RunOptions.NodeExecuteRunner）。
 type nodeExecuteBridge struct {
-	runs   *workflow.RunLog
-	memo   *workflow.RunMemo
-	runner *nodeexecute.Runner
-	logf   func(string, ...any)
-	sch    *scheme.Scheme // runGovernance.nodeExecute.timeout 现读（#270 B1——nil=缺省兜底）
+	runtimePermission atomic.Pointer[permission.System]
+	documentSecrets   *secretstore.DocumentSecrets
+	runs              *workflow.RunLog
+	repo              repository.Repository
+	secrets           secretResolver
+	memo              *workflow.RunMemo
+	events            interface {
+		QueryEvents(opslog.EventQuery) ([]opslog.EventLog, error)
+	}
+	triggers atomic.Pointer[workflow.TriggerHub]
+	runner   *nodeexecute.Runner
+	logf     func(string, ...any)
+	sch      *scheme.Scheme // runGovernance.nodeExecute.timeout 现读（#270 B1——nil=缺省兜底）
 }
 
 // RunNode 实现 workflow.NodeExecuteRunner（本函数即 goroutine 体内——advance 已包裹）。
@@ -94,8 +107,32 @@ func (b *nodeExecuteBridge) RunNode(run workflow.RunRecord, node workflow.NodeVi
 	// 引擎侧上下文注入（builtin 动作拿不到 run 对象，只能从 params 读）：run/workflow/node
 	// 供动作做幂等命名（如 VerifyReport 的 verify-report-run<run>）与留痕。
 	params["run"] = run.Run
+	if node.NodeExecute == "NodeExecuteOps/global/"+developerLoopJudge {
+		params["replayOf"] = run.ReplayOf
+	}
 	params["workflow"] = run.Workflow
 	params["node"] = node.Name
+	for _, field := range node.ContextFields {
+		switch field {
+		case "trigger":
+			e, ok := b.nodeTrigger(run.EventID)
+			if !ok && run.EventID == "" && node.NodeExecute == "NodeExecuteOps/global/"+developerLoopJudge {
+				e.Type, e.Involved = run.Type, run.Involved
+				ok = true
+			}
+			if !ok {
+				b.done(run, "nodeExecute 触发事件不可读", false, "")
+				return
+			}
+			params[field] = map[string]any{"id": e.EventID, "type": e.Type, "source": e.Source, "involved": e.Involved, "dedupKey": e.DedupKey, "note": innerDevOpsExecutionNote(e)}
+		case "planItem":
+			params[field] = nodeExecutePlanItem(run, b.memo)
+		case "commits":
+			params[field] = run.Relations.Commits
+		case "diff", "result", "event":
+			params[field] = nodeExecutionOutput(run, field)
+		}
+	}
 	raw, err := json.Marshal(params)
 	if err != nil {
 		b.done(run, "nodeExecute params 编码失败: "+err.Error(), false, "")
@@ -103,7 +140,7 @@ func (b *nodeExecuteBridge) RunNode(run workflow.RunRecord, node workflow.NodeVi
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), nodeExecuteInvokeTimeout(b.sch))
 	defer cancel()
-	res := b.runner.Run(ctx, node.NodeExecute, node.Op, raw)
+	res := b.execute(ctx, run, node, raw)
 	if res.SHA != "" && b.memo != nil {
 		b.memo.Set(run.Run, "nodeExecute:"+node.NodeExecute, res.SHA)
 	}
@@ -120,63 +157,298 @@ func (b *nodeExecuteBridge) RunNode(run workflow.RunRecord, node workflow.NodeVi
 		b.done(run, truncateNote(res.Error), false, "")
 		return
 	}
+	artifacts, err := executionOutputArtifacts(run, node, res.Output)
+	if err != nil {
+		b.done(run, err.Error(), false, "")
+		return
+	}
 	note := strings.TrimSpace(res.SHA + " " + truncateNote(string(res.Output)))
 	logf("nodeExecute %s/%s 完成（workflow=%s run=%d sha=%s reused=%v）", node.NodeExecute, node.Op, run.Workflow, run.Run, res.SHA, res.Reused)
-	b.done(run, note, true, res.Decision)
+	b.done(run, note, true, res.Decision, artifacts...)
+}
+
+// recordExecutionOutputs persists the JSON values explicitly published for downstream nodes.
+func recordExecutionOutputs(runs *workflow.RunLog, run workflow.RunRecord, node workflow.NodeView, raw []byte) error {
+	artifacts, err := executionOutputArtifacts(run, node, raw)
+	if err != nil {
+		return err
+	}
+	for _, artifact := range artifacts {
+		if !runs.RecordArtifact(run.Run, artifact) {
+			return fmt.Errorf("节点输出 %s 无法归档", artifact.Role)
+		}
+	}
+	return nil
+}
+
+func executionOutputArtifacts(run workflow.RunRecord, node workflow.NodeView, raw []byte) ([]workflow.NodeArtifact, error) {
+	var results map[string]json.RawMessage
+	var artifacts []workflow.NodeArtifact
+	for _, key := range node.Outputs {
+		switch key {
+		case "planItem", "diff", "result", "event":
+		default:
+			continue // Other output kinds are handled by their respective executors.
+		}
+		if results == nil {
+			if err := json.Unmarshal(raw, &results); err != nil {
+				return nil, fmt.Errorf("节点输出必须为 JSON 对象")
+			}
+		}
+		data := results[key]
+		if len(data) == 0 || string(data) == "null" || len(data) > 16<<10 {
+			return nil, fmt.Errorf("节点未返回可归档的 %s", key)
+		}
+		if key == "event" {
+			var event struct {
+				ID string `json:"id"`
+			}
+			if json.Unmarshal(data, &event) != nil || event.ID != run.EventID || event.ID == "" {
+				return nil, fmt.Errorf("节点事件产物必须引用本次触发事件")
+			}
+		}
+		if key == "planItem" {
+			var item map[string]any
+			if json.Unmarshal(data, &item) != nil || len(item) == 0 {
+				return nil, fmt.Errorf("planItem 必须是非空 JSON 对象")
+			}
+		}
+		name := node.Name + ":" + key
+		artifacts = append(artifacts, workflow.NodeArtifact{Node: node.Name, Phase: node.Phase,
+			Kind: "NodeResult", Name: name, Role: key, Summary: string(data)})
+	}
+	return artifacts, nil
+}
+
+func nodeExecutionOutput(run workflow.RunRecord, key string) json.RawMessage {
+	for i := len(run.NodeArtifacts) - 1; i >= 0; i-- {
+		artifact := run.NodeArtifacts[i]
+		if artifact.Kind == "NodeResult" && artifact.Role == key {
+			return json.RawMessage(artifact.Summary)
+		}
+	}
+	return nil
+}
+
+// Keep the revision read by the executor without persisting materialized credentials.
+func recordNodeExecutionSource(runs *workflow.RunLog, run workflow.RunRecord, node workflow.NodeView, spec nodeexecute.NodeExecuteOps, role string) {
+	if runs == nil || spec.ResourceVersion <= 0 {
+		return
+	}
+	source, err := json.Marshal(map[string]any{
+		"name": spec.ObjectName, "scope": spec.Scope, "revision": spec.ResourceVersion,
+		"type": spec.Implementation.Type, "op": node.Op,
+	})
+	if err == nil {
+		runs.RecordArtifact(run.Run, workflow.NodeArtifact{
+			Node: node.Name, Phase: node.Phase, Kind: "NodeExecutionSource", Scope: spec.Scope,
+			Name: fmt.Sprintf("%s:%s:%s:%s:r%d", node.Name, role, spec.ObjectName, node.Op, spec.ResourceVersion),
+			Role: role, Summary: string(source),
+		})
+	}
+}
+
+func (b *nodeExecuteBridge) execute(ctx context.Context, run workflow.RunRecord, node workflow.NodeView, raw json.RawMessage) nodeexecute.Result {
+	spec, found, err := readNodeExecuteOps(ctx, b.repo, node.NodeExecute)
+	if err != nil {
+		return nodeexecute.Result{Error: err.Error()}
+	}
+	if found {
+		if spec.Implementation.Type == nodeexecute.ImplBootstrap {
+			return nodeexecute.Result{Error: "bootstrap 只能通过节点前置引用运行"}
+		}
+		if err := spec.Validate(); err != nil {
+			return nodeexecute.Result{Error: err.Error()}
+		}
+		recordNodeExecutionSource(b.runs, run, node, spec, "source")
+		values := make(map[string]string, len(spec.CredentialFiles))
+		for name, ref := range spec.CredentialFiles {
+			value, err := b.workflowCredential(ctx, run, node.Op, name, ref)
+			if err != nil || value == "" {
+				return nodeexecute.Result{Error: fmt.Sprintf("NodeExecution 凭据 %s 不可用", name)}
+			}
+			values[name] = value
+		}
+		if spec.Remote != nil || spec.Container != nil {
+			return b.executeOnWorker(ctx, node.Op, spec, raw, values)
+		}
+		payload, cleanup, err := nodeexecute.MaterializeCredentials(raw, spec.CredentialFiles, values)
+		if err != nil {
+			return nodeexecute.Result{Error: err.Error()}
+		}
+		defer cleanup()
+		return b.runner.RunDeclared(ctx, spec, node.Op, payload)
+	}
+	if !strings.Contains(node.NodeExecute, "/") {
+		// Compiled capabilities can register their own built-in declarations.
+		return b.runner.Run(ctx, node.NodeExecute, node.Op, raw)
+	}
+	return nodeexecute.Result{Error: fmt.Sprintf("NodeExecuteOps %q 不在对象库", node.NodeExecute)}
+}
+
+func (b *nodeExecuteBridge) executeOnWorker(ctx context.Context, op string, spec nodeexecute.NodeExecuteOps, raw json.RawMessage, values map[string]string) nodeexecute.Result {
+	request := nodeexecute.WorkerRequest{Op: op, Input: raw, CredentialValues: values}
+	if deadline, ok := ctx.Deadline(); ok {
+		request.Deadline = &deadline
+	}
+	payload, err := json.Marshal(request)
+	if err != nil {
+		return nodeexecute.Result{Error: "NodeExecution 输入不可编码"}
+	}
+	machine := spec.Remote
+	spec.Remote = nil
+	private, err := json.Marshal(spec)
+	if err != nil {
+		return nodeexecute.Result{Error: "NodeExecution 声明不可编码"}
+	}
+	var worker interface {
+		InvokeWithRuntime(context.Context, string, json.RawMessage, json.RawMessage) ([]byte, error)
+	}
+	if machine == nil {
+		worker = &connectors.CLIChannel{Binary: "nodeexecute-ops"}
+	} else {
+		binary := machine.Worker
+		if binary == "" {
+			binary = "/usr/local/bin/nodeexecute-ops"
+		}
+		channel, err := machineRuntimeChannel(ctx, b.repo, b.secrets, machine.Provider, binary)
+		if err != nil {
+			return nodeexecute.Result{Error: err.Error()}
+		}
+		worker = channel
+	}
+	reply, err := worker.InvokeWithRuntime(ctx, nodeexecute.WorkerOp, payload, private)
+	if err != nil {
+		return nodeexecute.Result{Error: err.Error()}
+	}
+	return nodeexecute.DecodeWorkerResult(reply)
+}
+
+func readNodeExecuteOps(ctx context.Context, repo repository.Repository, ref string) (nodeexecute.NodeExecuteOps, bool, error) {
+	if repo == nil {
+		return nodeexecute.NodeExecuteOps{}, false, nil
+	}
+	scope, name := "global", ref
+	qualified := strings.Contains(ref, "/")
+	if qualified {
+		path, ok := strings.CutPrefix(ref, "NodeExecuteOps/")
+		i := strings.LastIndexByte(path, '/')
+		if !ok || i < 1 || i == len(path)-1 {
+			return nodeexecute.NodeExecuteOps{}, false, fmt.Errorf("NodeExecuteOps 引用应为 NodeExecuteOps/<scope>/<name>")
+		}
+		scope, name = path[:i], path[i+1:]
+	}
+	obj, err := repo.Get(ctx, "NodeExecuteOps", scope, name)
+	if err == nil {
+		spec, decodeErr := decodeNodeExecuteOps(obj)
+		return spec, true, decodeErr
+	}
+	if !errors.Is(err, repository.ErrNotFound) || qualified {
+		return nodeexecute.NodeExecuteOps{}, false, err
+	}
+	// Existing unqualified references may identify a scoped object by spec.name.
+	objs, err := repo.List(ctx, "NodeExecuteOps", "")
+	if errors.Is(err, repository.ErrNotRegistered) {
+		return nodeexecute.NodeExecuteOps{}, false, nil
+	}
+	if err != nil {
+		return nodeexecute.NodeExecuteOps{}, false, err
+	}
+	var match nodeexecute.NodeExecuteOps
+	for _, obj := range objs {
+		spec, decodeErr := decodeNodeExecuteOps(obj)
+		if obj.Name != name && spec.Name != name {
+			continue
+		}
+		if decodeErr != nil {
+			return nodeexecute.NodeExecuteOps{}, false, decodeErr
+		}
+		if match.Name != "" {
+			return nodeexecute.NodeExecuteOps{}, false, fmt.Errorf("NodeExecuteOps %q 有多个匹配，请指定 scope", name)
+		}
+		match = spec
+	}
+	return match, match.Name != "", nil
+}
+
+func (b *nodeExecuteBridge) nodeTrigger(id string) (opslog.EventLog, bool) {
+	if id != "" && b.events != nil {
+		rows, err := b.events.QueryEvents(opslog.EventQuery{EventID: id, Limit: 1, ShowInfra: true})
+		if err == nil && len(rows) == 1 {
+			return rows[0], true
+		}
+	}
+	// Event bus delivery can reach the first workflow node before archival completes.
+	if hub := b.triggers.Load(); id != "" && hub != nil {
+		records := hub.State().Records
+		for i := len(records) - 1; i >= 0; i-- {
+			rec := records[i]
+			if rec.EventID == id {
+				return opslog.EventLog{EventID: rec.EventID, Type: rec.Type, Source: rec.Source,
+					Involved: rec.Involved, DedupKey: rec.DedupKey, Note: rec.Note}, true
+			}
+		}
+	}
+	return opslog.EventLog{}, false
+}
+
+func nodeExecutePlanItem(run workflow.RunRecord, memo *workflow.RunMemo) map[string]any {
+	var item map[string]any
+	if json.Unmarshal(nodeExecutionOutput(run, "planItem"), &item) == nil && len(item) > 0 {
+		return item
+	}
+	if memo != nil {
+		if item := memo.GetMap(run.Run, "planItem"); len(item) > 0 {
+			return item
+		}
+	}
+	return nil
 }
 
 // done 回执续行（runs 缺席=装配序缺口——留挂起显式注记，不静默不崩溃）。
-func (b *nodeExecuteBridge) done(run workflow.RunRecord, note string, ok bool, decision string) {
+func (b *nodeExecuteBridge) done(run workflow.RunRecord, note string, ok bool, decision string, artifacts ...workflow.NodeArtifact) {
 	if b.runs == nil {
 		fmt.Fprintf(os.Stderr, "cored: nodeExecute 桥回执缺席 runs（装配序缺口——run=%d 留挂起）: %s\n", run.Run, note)
 		return
 	}
-	b.runs.NodeExecuteSignal(run.Run, run.Workflow, note, ok, decision)
+	b.runs.CompleteNodeExecution(run, note, ok, decision, artifacts)
 }
 
 // loadNodeExecuteOps 从文档库读 NodeExecuteOps 对象→注册进执行器（声明面权威；损坏/未注册
-// kind=跳过并 stderr 显式注记，不冒充已注册）。builtin 动作由代码侧 RegisterBuiltin 提供。
-func loadNodeExecuteOps(repo repository.Repository, runner *nodeexecute.Runner, logf func(string, ...any)) {
-	if repo == nil || runner == nil {
-		return
+// kind=跳过并 stderr 显式注记）。builtin 动作由代码侧 RegisterBuiltin 提供。
+func decodeNodeExecuteOps(obj *repository.Object) (nodeexecute.NodeExecuteOps, error) {
+	var wrapped struct {
+		Spec *nodeexecute.NodeExecuteOps `yaml:"spec"`
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	objs, err := repo.List(ctx, "NodeExecuteOps", "")
-	if err != nil {
-		logf("NodeExecuteOps 声明枚举失败（执行面缺席——声明跳过）: %v", err)
-		return
+	if err := yaml.Unmarshal(obj.Content, &wrapped); err != nil {
+		return nodeexecute.NodeExecuteOps{}, fmt.Errorf("NodeExecuteOps 声明不可读")
 	}
-	for _, o := range objs {
-		if o == nil {
-			continue
-		}
-		var wrapped struct {
-			Spec nodeexecute.NodeExecuteOps `yaml:"spec"`
-		}
-		_ = yaml.Unmarshal(o.Content, &wrapped)
-		spec := wrapped.Spec
-		if spec.Name == "" {
-			_ = yaml.Unmarshal(o.Content, &spec) // 顶层形态（name 与字段同层）
-		}
-		if spec.Name == "" {
-			spec.Name = o.Name
-		}
-		if err := runner.Register(spec); err != nil {
-			logf("NodeExecuteOps %s/%s 声明不合规（跳过注册）: %v", o.Scope, o.Name, err)
+	if wrapped.Spec == nil {
+		wrapped.Spec = &nodeexecute.NodeExecuteOps{}
+		if err := yaml.Unmarshal(obj.Content, wrapped.Spec); err != nil {
+			return nodeexecute.NodeExecuteOps{}, fmt.Errorf("NodeExecuteOps 声明不可读")
 		}
 	}
+	spec := *wrapped.Spec
+	if spec.Name == "" {
+		spec.Name = obj.Name
+	}
+	spec.Scope = obj.Scope
+	spec.ObjectName = obj.Name
+	spec.ResourceVersion = obj.ResourceVersion
+	return spec, nil
 }
 
 // builtinDeps 内置动作的装配依赖（文档库=报告落库/汇总读面；judge=VLM 判定面；State=引擎状态注入面；均可不挂）。
 type builtinDeps struct {
-	Repo    repository.Repository
-	Judge   pageaudit.Judger
-	State   pageaudit.ServerStateProvider // #327 引擎侧量化状态查询面（run 挂起因由/放行事件/待审批数/节点到达数）
-	Logf    func(string, ...any)
-	Chrome  string
-	Secrets connectors.SecretStore // secret: 引用解析（authSecret → Cookie / 网关 key）
-	Sch     *scheme.Scheme         // #270 B5：runtime.pageAudit.evidenceDir 现读（nil=env 兜底/空）
+	Repo             repository.Repository
+	Judge            pageaudit.Judger
+	State            pageaudit.ServerStateProvider // #327 引擎侧量化状态查询面（run 挂起因由/放行事件/待审批数/节点到达数）
+	Logf             func(string, ...any)
+	Chrome           string
+	Secrets          connectors.SecretStore // secret: 引用解析（authSecret → Cookie / 网关 key）
+	Sch              *scheme.Scheme         // #270 B5：runtime.pageAudit.evidenceDir 现读（nil=env 兜底/空）
+	WorkflowDecision connectors.OpsConnector
 }
 
 // registerBuiltinNodeExecutes 引擎内置动作（builtin 三型之一——无对外通道/授权协议；
@@ -185,6 +457,28 @@ func registerBuiltinNodeExecutes(runner *nodeexecute.Runner, deps builtinDeps) {
 	if runner == nil {
 		return
 	}
+	runner.RegisterBuiltin("workload-incident-judge", "judge", func(ctx context.Context, op string, input json.RawMessage) (json.RawMessage, error) {
+		if deps.Sch != nil {
+			monitor, _ := deps.Sch.InnerDevOpsRuntime()["monitor"].(map[string]any)
+			policy, configured := monitor["judge"]
+			if configured {
+				var params map[string]any
+				if err := json.Unmarshal(input, &params); err != nil || params == nil {
+					return nil, fmt.Errorf("监控判定缺少输入对象")
+				}
+				params["judgePolicy"] = policy
+				var err error
+				input, err = json.Marshal(params)
+				if err != nil {
+					return nil, fmt.Errorf("监控判定无法读取 Scheme 规则: %w", err)
+				}
+			}
+		}
+		return judgeInnerDevOps(ctx, op, input)
+	})
+	runner.RegisterBuiltin(developerLoopJudge, "judge", judgeDeveloperLoop(deps.Repo, deps.WorkflowDecision))
+	runner.RegisterBuiltin("cored-bug-report", "judge", judgeSelfBug)
+	runner.RegisterBuiltin("cored-bug-report", "issue", reportSelfBug())
 	logf := deps.Logf
 	if logf == nil {
 		logf = func(string, ...any) {}

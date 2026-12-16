@@ -106,6 +106,7 @@ spec:
       spec:
         runtime: "?string (=dsh 外部运行时)"
         autoLevel: "?ask|auto|all"                
+        permission: "?{mode: ?auto|pass|deny|ask (=auto), authLevel: ?int (=1)}"  # #456 agent 权限模式四态 + 敏感度档（permission.md 规则 6，2026-12-10 裁定；缺省 auto/1）
         defaultProvider: "?ref (=openai-default)" # Session Agent 默认大模型 Provider（点击 Provider 可配置 OpenAIProvider 账号/baseUrl/模型映射）
         globalRuleRefs: "?[]ref"                  # Session Agent 引用的全局规则（如 [rule/rule_eng, rule/rule_doc, rule/rule_ux, rule/rule_ctx, rule/rule_pub]）
         connectorOps: "[]{ops: ref, as: string}"  
@@ -218,6 +219,7 @@ spec:
         agent: "?ref"                                     # 可选：指定执行 agent
         workspace: "?{mode: worktree|inplace, base: ?string, branch: ?string}"  # 代码任务隔离
         permissionMode: "?string"                         # 调用 dsh agent 权限档覆写口（default-dsh-agent/v1 契约 spawn-agent 参数，systems/builtin/connector/interfaces/；2026-11-27 裁定：显式配置非隐式全权；空=契约缺省 danger-full-access）
+        grantTtl: "?string|int"                           # 审批有效期三态覆写（permission.md 规则 6/7，#457）：0=一批一效 / >0=时长窗（24h）/ -1=永久；缺席回落 scheme 缺省
         limits: "?{maxConcurrent: ?int, timeout: ?duration}"  # 单任务覆写（只收紧）
       status:
         phase: "queued|ready|blocked|running|verifying|done|failed|canceled"
@@ -439,6 +441,7 @@ spec:
     - {name: StateModel,     mandatory: default,  category: design,  exportDefault: true,  sections: [objects, transitions],        writers: [human, "role:owner"], appliesTo: ServiceDesc, admission: normal}   # 业务对象状态词表+迁移表（闭合集+主体纪律；R-BIZ-1）——common-business-system 约束层（concepts/business-system.md §4.1）
     - {name: Finance,        mandatory: default,  category: design,  exportDefault: true,  sections: [budget, gates],               writers: [human, "role:owner"], appliesTo: ServiceDesc, admission: normal}   # 预算科目+闸门规则（现状数字禁手填，只许从流水推导——R-BIZ-2）——common-business-system 约束层
     - {name: BugDoc,         mandatory: optional, category: runtime, exportDefault: false, sections: [repro, impact, fix],          writers: [agent, human],         appliesTo: ServiceInstance, admission: normal}   # 运行期临时 bug 文档（发现 bug 不改设计时也可触发 BugDoc 走流程；总结最后一步 Reporting 删除 BugDoc 并回写 InSync；默认不导出，由数据库导出配置项控制）
+    - {name: CodeDiffReport, mandatory: optional, category: runtime, exportDefault: false, sections: [changes, verdict],            writers: [workflow-engine],      appliesTo: Workflow, admission: normal}   # 文档↔代码影响面报告（#451）——needs-code-update|no-code-impact 结论落账
     # mandatory=注册级；Service 可加严；Builtin 无特殊档
 
   # ============================================================
@@ -465,6 +468,7 @@ spec:
     # （同内容重入聚合、实质变更各成一行）；design-repo 文件同拍进草稿缓存待审（DocReview 行），
     # Apply 前不触 docsRoot——「会话直改=草稿进审、经 Apply 才生效」双轨口径。
     - {type: SessionDocEdited, source: agent,     defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "sessiondoc:<session>:<repo>/<path>:<hash>", route: dead-letter}
+    - {type: CodeDiffReport,   source: engine,    defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "codediff:<anchor>:<rv>", route: workflows/doc-update-loop}   # 经典文档更新链判断面（#451）：needs-code-update|no-code-impact 结论落账
     - {type: DocDeleted,       source: human,     defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "doc-deleted:<obj>",   route: dead-letter}   # 对象删除（DELETE /v1/objects 面——2026-11-26 假数据清理批；involved=被删对象锚；删除已成事实事件 best-effort，账面=doc_history 终态行+apply_log deleted）；bug 生命周期 §9a「修复后删临时 BugDoc」即走此词
     - {type: DriftFixed,       source: engine,    defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "<workflow>:<tick>",       route: observation-bus}
     - {type: ApprovalNeeded,   source: "permission|core",defaultLevel: warn, tier: attention, visibility: default-visible, dedup: "<rule>:<obj>",    route: notification/*}   # 双产源：permission=人审档拒绝路径（v0.21）；core=Proposal 提交高危分流自产（v0.51，dedup=proposal:<obj>——concepts/proposal.md 规则 5）
@@ -481,6 +485,7 @@ spec:
     - {type: ServiceAbnormal,  source: metrics,   defaultLevel: warn,  tier: attention, visibility: default-visible, dedup: "<service>:<window>",  route: owner-workflow}
     - {type: SrePageRequested, source: human,     defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "sre-page:<at>",       route: owner-workflow}   # 定时巡检到点（底层节拍 tier=infra，默认不展示 default-hidden；event.md 规则 18）
     - {type: LoopRequested,    source: human,     defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "<loop>:<round>",       route: root-agent, wake: true}   # CLI/API 请求跑一轮自循环（corectl loop；R-UX-8）：事件→wake 桥→宿主拉起 core-headless 会话；source 服务侧恒 human
+    - {type: ChatTaskSubmitted, source: core,      defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "chattask:<session>:<hash8>", route: workflows/default-task}   # default-task v2 chat M2 直达（#451）：chat 任务模式提交的临时任务（routeRecord 随 note）
     - {type: TaskStateChanged, source: core,      defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "task:<id>:<phase>",   route: observation-bus}   # 多任务调度状态变迁（concepts/task-scheduler.md）：queued/ready/running/verifying/done/failed/blocked；任务中心实时刷新
     - {type: TaskCancelRequested, source: human,  defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "task-cancel:<id>", route: scheduler}   # 任务取消请求（concepts/task-scheduler.md；involved=Task/<scope>/<name>）：调度器每拍扫归档→非 running 直接 canceled；running 注记等自然结束
     - {type: TaskConflictResolved, source: human, defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "task-conflict:<id>:<choice>", route: scheduler}   # Apply 关口冲突裁决（BUG-013：detail=abort-current|pause-first）：调度器据裁决放弃当前任务或让位在先任务
@@ -574,10 +579,12 @@ spec:
       permissionMode: danger-full-access   # 权限档全局缺省（与权限双态默认直给态一致；Task.spec.permissionMode 为 per-task 覆写口）
       approvalPolicy: never         # headless 无人值守缺省
       allowedModes: [danger-full-access, accept-edits, workspace-write, plan]   # 权限档白名单（宿主 spawn 桥校验同源；白名单外回落缺省）
-    permission:                     # 权限双态（2026-11-27 用户裁决，concepts/permission.md 规则 6）
-      defaultPosture: allow-all     # 默认直给：所有权限直接给（日常动作零审批摩擦）
-      escalationGate: popup         # 唯一强制闸：显式越权请求默认弹窗授权（内建默认不依赖配置）
-      escalationRequest: "{sandbox_permissions: string, justification: string}"   # 升级声明格式（danger-full-access 等）；justification 随审计账留存
+    permission:                     # 权限模式四态（2026-12-10 用户裁定，concepts/permission.md 规则 6）
+      mode: auto                    # auto|pass|deny|ask——缺省 auto（agent 自评，高敏且档>=3 升级 ask）
+      authLevel: 1                  # 敏感档 1..5——1=绝大部分操作不敏感（默认直给零摩擦）；5=几乎每个动作升级问人
+      defaultPosture: allow-all     # 兼容旧词形（默认直给：所有权限直接给——日常动作零审批摩擦）
+      escalationGate: popup         # 兼容旧词形（唯一强制闸：显式越权请求默认弹窗授权，内建默认不依赖配置）
+      escalationRequest: "{sandbox_permissions: string, justification: string}"   # 兼容旧词形（danger-full-access 等）；justification 随审计账留存
     workflows:
       default: core-system-developer-loop
       builtin: [core-system-developer-loop, default-task]

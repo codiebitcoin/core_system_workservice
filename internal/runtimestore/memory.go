@@ -6,23 +6,41 @@ package runtimestore
 
 import (
 	"sort"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
 
+// runRowMatchesQ #393 搜索词匹配（内存实现，与 SQLite LIKE 下推同词形）：全数字=run 号
+// 精确 OR；否则 workflow/title/involved/event_id/dedup_key 包含匹配（大小写不敏感）。
+func runRowMatchesQ(r RunRow, qq string) bool {
+	if n, err := strconv.ParseInt(qq, 10, 64); err == nil && n > 0 && r.Run == n {
+		return true
+	}
+	low := strings.ToLower(qq)
+	for _, v := range []string{r.Workflow, r.Title, r.Involved, r.EventID, r.DedupKey} {
+		if strings.Contains(strings.ToLower(v), low) {
+			return true
+		}
+	}
+	return false
+}
+
 // MemoryStore 进程内切片存储（并发安全；dsn 忽略）。
 type MemoryStore struct {
-	mu        sync.Mutex
-	triggers  []TriggerRow
-	runs      []RunRow
-	deliver   []DeliveryRow
-	wakes     []WakeRow
-	spawns    []ServiceSpawnRow
-	cliSpawns []AgentCLISpawnRow // issue #324：agent-cli 拉起投影（同 seq upsert 演化面）
-	dispatch  []DispatchRow
-	sessions  map[string]IntakeSessionRow
-	sessOrder []int64 // 会话插入序（rowid 模拟——游标分页语义与 sqlite 对齐）
-	sessSeq   int64
+	mu          sync.Mutex
+	removedRuns map[int64]bool
+	triggers    []TriggerRow
+	runs        []RunRow
+	deliver     []DeliveryRow
+	wakes       []WakeRow
+	spawns      []ServiceSpawnRow
+	cliSpawns   []AgentCLISpawnRow // issue #324：agent-cli 拉起投影（同 seq upsert 演化面）
+	dispatch    []DispatchRow
+	sessions    map[string]IntakeSessionRow
+	sessOrder   []int64 // 会话插入序（rowid 模拟——游标分页语义与 sqlite 对齐）
+	sessSeq     int64
 
 	timerStates map[string]TimerStateRow
 	blocked     map[string]BlockedRow // issue #264：timer 调度条目状态（key=scope/name）
@@ -102,6 +120,9 @@ func (m *MemoryStore) AppendTrigger(r TriggerRow) error {
 func (m *MemoryStore) AppendRun(r RunRow) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.removedRuns[r.Run] {
+		return nil
+	}
 	for _, x := range m.runs {
 		if x.Run == r.Run {
 			return nil
@@ -276,10 +297,19 @@ func (m *MemoryStore) ListRunsQuery(q RunQuery) ([]RunRow, error) {
 		if q.Workflow != "" && r.Workflow != q.Workflow {
 			continue
 		}
+		if !q.StartedFrom.IsZero() && r.StartedAt != "" && r.StartedAt < q.StartedFrom.UTC().Format(runQuerySecond) {
+			continue
+		}
+		if !q.StartedTo.IsZero() && r.StartedAt >= q.StartedTo.UTC().Add(time.Second).Format(runQuerySecond) {
+			continue
+		}
 		if q.Run > 0 && r.Run != q.Run { // #338 按号过滤（与 SQLite 下推同语义）
 			continue
 		}
 		if q.Status != "" && r.Status != q.Status { // #338 状态维过滤
+			continue
+		}
+		if qq := strings.TrimSpace(q.Q); qq != "" && !runRowMatchesQ(r, qq) { // #393 搜索词下推（与 SQL 实现同词形）
 			continue
 		}
 		if q.Slim {

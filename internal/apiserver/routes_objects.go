@@ -14,12 +14,16 @@ import (
 	"time"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/apply"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docrepo"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/draft"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventpub"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/flowbind"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/objectmanager"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/pagination"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/permission"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
 // registerObjectRoutes 对象域路由注册（objects / apply / secrets / drafts——纯搬家）。
@@ -34,6 +38,7 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 	applyLog := o.applyLog
 	inbox := o.inbox
 	logApproval := d.logApproval
+	mux.HandleFunc("GET /v1/object-refs", func(w http.ResponseWriter, r *http.Request) { serveObjectCatalog(w, r, objects, sch) })
 	mux.HandleFunc("GET /v1/objects/{kind}", func(w http.ResponseWriter, r *http.Request) {
 		if objects == nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "对象存储未配置（cored 缺 --docs）"})
@@ -46,7 +51,17 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": fmt.Sprintf("scheme: kind %q not registered（读面准入=kind/docType 注册表）", kind)})
 			return
 		}
-		objs, err := listMetaOrList(objects, r.Context(), kind, scope) // G-15：清单投影只需键/rv——元数据直读优先
+		query := r.URL.Query()
+		page, err := pagination.Parse(query, "objects/"+kind)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		if page.Active && kind == "SessionLog" && query.Get("view") == "runs" {
+			serveRunSessionPage(w, r, objects, scope, page)
+			return
+		}
+		objs, total, next, more, err := objectMetaPage(r.Context(), objects, kind, scope, query.Get("q"), page)
 		if err != nil {
 			writeObjErr(w, err)
 			return
@@ -55,13 +70,15 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 		for _, o := range objs {
 			items = append(items, objRef(o))
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"count": len(items), "kind": kind, "scope": scope, "objects": items})
+		out := map[string]any{"count": total, "kind": kind, "scope": scope, "objects": items}
+		page.Add(out, items, next, more)
+		writeJSON(w, http.StatusOK, out)
 	})
 	// 单取双词形（#309）：查询形 /{kind}/{name}?scope=s 与锚词形 /{kind}/{scope}/{name}
 	// （trace/审批视图产物 chips 直出的锚=kind/scope/name 三段——此前无路由落 405 兜底，
 	// 直读「失败」）；两词形同一读面（存库现读，见 handler 内 #309 注）。
-	mux.HandleFunc("GET /v1/objects/{kind}/{name}", readObjectHandler(objects, d.o.designDocs))
-	mux.HandleFunc("GET /v1/objects/{kind}/{scope}/{name}", readObjectHandler(objects, d.o.designDocs))
+	mux.HandleFunc("GET /v1/objects/{kind}/{name}", readObjectHandler(d))
+	mux.HandleFunc("GET /v1/objects/{kind}/{scope}/{name}", readObjectHandler(d))
 	// 删除面（2026-11-26 假数据清理批）：DELETE /v1/objects/{kind}/{name}?scope=s——
 	// 写面同门（--allow-apply 关=405）；能力面（后端未实现 ObjectDeleter=501 显式缺席，
 	// git 后端现况）；主体=X-Core-Subject 头（同 apply），权限=write×对象 scope（与 apply
@@ -83,18 +100,26 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 			return
 		}
 		kind, name := r.PathValue("kind"), r.PathValue("name")
-		if kind == "Workflow" && sch != nil && sch.IsUndeletableWorkflow(name) {
+		// #476：builtin 注册表在册 Workflow（含 optional 级 doc-insync-loop）同受不可删除保护。
+		if kind == "Workflow" && (workflow.IsBuiltin(name) || (sch != nil && sch.IsUndeletableWorkflow(name))) {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "内置核心工作流禁止删除 (undeletable: " + name + ")"})
 			return
 		}
 		scope := r.URL.Query().Get("scope")
+		if repository.ScopedRuntimeObject(kind, scope) && !repository.DocumentAllowed(r.Context(), scope, "write") {
+			http.NotFound(w, r)
+			return
+		}
 		if scope == "" {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "repository: scope 与 storage 模板不相容: 写入/读取需显式 scope"})
 			return
 		}
 		if _, err := sch.Lookup(kind); err != nil {
-			writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
-			return
+			docType, ok := sch.LookupDocType(kind)
+			if !ok || !docType.IsWorkTrace() {
+				writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+				return
+			}
 		}
 		sub := subjectFrom(r, nil)
 		if o.perm != nil {
@@ -151,9 +176,10 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 		opt := apply.Options{
 			DryRun: req.DryRun, Force: req.Force,
 			FieldManager: req.FieldManager, ReasonRef: req.ReasonRef,
-			DesignAck:     req.DesignAck, // #277 三批②：design 先行闸确认词
-			Subject:       resolveSubject(r, &req),
-			TriggerLabels: req.triggerLabels(), // #336 结构化触发元数据 labels
+			ExpectedDraftUpdatedAt: req.ExpectedDraftUpdatedAt,
+			DesignAck:              req.DesignAck, // #277 三批②：design 先行闸确认词
+			Subject:                resolveSubject(r, &req),
+			TriggerLabels:          req.triggerLabels(), // #336 结构化触发元数据 labels
 		}
 		var res *apply.Result
 		if req.FromDraft {
@@ -193,6 +219,14 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 			"resource": fmt.Sprintf("%s/%s/%s", req.Kind, req.Scope, req.Name),
 			"rv":       res.RV, "action": res.Action, "dryRun": req.DryRun,
 		}
+		if o.managedObjects != nil && !req.DryRun {
+			if state, managed := o.managedObjects.Status(r.Context(), objectmanager.Key{Kind: req.Kind, Scope: req.Scope, Name: req.Name}); managed {
+				resp["runtime"] = state
+			}
+		}
+		if res.SchemeUpdated {
+			resp["schemeUpdated"] = true
+		}
 		// #144 非阻断写面警告（Task 关联锚全空）——照常落库，回执携带警告供 CLI/console 显示。
 		if res.Warning != "" {
 			resp["warning"] = res.Warning
@@ -231,7 +265,7 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 			row := opslog.ApplyLog{
 				Ts: time.Now(), FieldManager: req.FieldManager, Subject: func() string {
 					if opt.Subject != nil {
-						return opt.Subject.ID()
+						return opt.Subject.SourceID()
 					}
 					return "anonymous"
 				}(), Obj: fmt.Sprintf("%s/%s/%s", req.Kind, req.Scope, req.Name),
@@ -252,7 +286,7 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 		if approval != nil && !req.DryRun && decision != "" && (req.FromDraft || req.DecisionFallback) {
 			judged := "anonymous"
 			if opt.Subject != nil {
-				judged = opt.Subject.ID()
+				judged = opt.Subject.SourceID()
 			}
 			objKey := fmt.Sprintf("%s/%s/%s", req.Kind, req.Scope, req.Name)
 			logApproval(opslog.ApprovalLog{
@@ -379,26 +413,33 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 		}
 		kind, name := r.PathValue("kind"), r.PathValue("name")
 		scope := r.URL.Query().Get("scope")
-		d, err := drafts.Get(kind, scope, name)
+		staged, err := drafts.Get(kind, scope, name)
 		if err != nil {
 			writeDraftErr(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{
-			"kind": d.Kind, "name": d.Name, "scope": d.Scope,
-			"fieldManager": d.FieldManager, "reasonRef": d.ReasonRef,
-			"summary":             d.Summary,
-			"anchor":              d.AnchorKey(),
-			"stale":               d.Stale(),
-			"supersededBy":        d.SupersededBy,
-			"supersededAt":        draftOptionalStamp(d.SupersededAt),
-			"supersedeReason":     d.SupersedeReason,
-			"supersedeBy":         d.SupersedeBy,
-			"baseResourceVersion": d.BaseRV,
-			"createdAt":           d.CreatedAt.UTC().Format(time.RFC3339Nano),
-			"updatedAt":           d.UpdatedAt.UTC().Format(time.RFC3339Nano),
-			"content":             string(d.Content),
-		})
+		response := map[string]any{
+			"kind": staged.Kind, "name": staged.Name, "scope": staged.Scope,
+			"fieldManager": staged.FieldManager, "reasonRef": staged.ReasonRef,
+			"summary":             staged.Summary,
+			"anchor":              staged.AnchorKey(),
+			"stale":               staged.Stale(),
+			"supersededBy":        staged.SupersededBy,
+			"supersededAt":        draftOptionalStamp(staged.SupersededAt),
+			"supersedeReason":     staged.SupersedeReason,
+			"supersedeBy":         staged.SupersedeBy,
+			"baseResourceVersion": staged.BaseRV,
+			"createdAt":           staged.CreatedAt.UTC().Format(time.RFC3339Nano),
+			"updatedAt":           staged.UpdatedAt.UTC().Format(time.RFC3339Nano),
+			"content":             string(staged.Content),
+		}
+		if r.URL.Query().Get("view") == "editor" {
+			w.Header().Set("Cache-Control", "private, no-store")
+			response["editable"] = objectEditable(d, r, &repository.Object{
+				Kind: staged.Kind, Scope: staged.Scope, Name: staged.Name, Content: staged.Content,
+			})
+		}
+		writeJSON(w, http.StatusOK, response)
 	})
 	mux.HandleFunc("POST /v1/drafts", func(w http.ResponseWriter, r *http.Request) {
 		if applier == nil {
@@ -414,14 +455,27 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": fmt.Sprintf("请求体不可解析: %v", err)})
 			return
 		}
+		if repository.ScopedRuntimeObject(req.Kind, req.Scope) {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "文档请使用文档写入入口"})
+			return
+		}
 		d := &draft.Draft{
 			Kind: req.Kind, Scope: req.Scope, Name: req.Name,
 			Content: []byte(req.Content), FieldManager: req.FieldManager,
 			ReasonRef: req.ReasonRef, Summary: req.Summary, BaseRV: req.BaseResourceVersion,
 			Anchor: req.Anchor,
 		}
-		if err := drafts.Put(d); err != nil {
-			writeDraftErr(w, err) // ErrInvalid → 400（键不全/无主/空稿）
+		stage := drafts.Put
+		if req.CreateOnly {
+			store, ok := drafts.(interface{ PutIfAbsent(*draft.Draft) error })
+			if !ok {
+				writeJSON(w, http.StatusNotImplemented, map[string]any{"error": "当前草稿存储不支持防覆盖落稿"})
+				return
+			}
+			stage = store.PutIfAbsent
+		}
+		if err := stage(d); err != nil {
+			writeDraftErr(w, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -490,7 +544,7 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 			logApproval(opslog.ApprovalLog{
 				Ts: time.Now(), ApprovalID: "draft:" + fmt.Sprintf("%s/%s/%s", kind, scope, name),
 				Obj: fmt.Sprintf("%s/%s/%s", kind, scope, name), Decision: opslog.DecisionRejected,
-				JudgedBy: subjectFrom(r, nil).ID(), FieldManager: "draft:delete",
+				JudgedBy: subjectFrom(r, nil).SourceID(), FieldManager: "draft:delete",
 				ReasonRef: "draft-delete",
 			})
 		}
@@ -507,15 +561,32 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 // #388：设计仓 Doc 词形（scope=design/<repo>，name=仓内路径；兼容 design:<repo> 冒号形）
 // 不在 docs DB——先按 repo/path 路由到 docrepo 读面（git HEAD 权威），读写同仓零第二副本；
 // 非设计词形/设计面缺席的路径仍走原对象读面（workservice 仓零翻转）。
-func readObjectHandler(objects ObjectSource, designDocs DesignDocs) http.HandlerFunc {
+func readObjectHandler(d *deps) http.HandlerFunc {
+	objects, designDocs, manager := d.objects, d.o.designDocs, d.o.managedObjects
 	return func(w http.ResponseWriter, r *http.Request) {
 		kind, name := r.PathValue("kind"), r.PathValue("name")
 		scope := r.PathValue("scope")
 		if scope == "" {
 			scope = r.URL.Query().Get("scope")
 		}
+		editor := r.URL.Query().Get("view") == "editor"
+		if editor || repository.ScopedRuntimeObject(kind, scope) {
+			w.Header().Set("Cache-Control", "private, no-store")
+		}
 		if repo, p, ok := designObjKey(kind, scope, name); ok {
 			readDesignObject(w, designDocs, kind, scope, name, repo, p)
+			return
+		}
+		if kind == attentionObjectKind && name == attentionObjectName && (scope == "" || scope == attentionObjectScope) {
+			w.Header().Set("Cache-Control", "private, no-store")
+			content, err := d.attentionObjectContent(r.Context())
+			if err != nil {
+				writeObjErr(w, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"kind": kind, "name": name, "scope": attentionObjectScope,
+				"resourceVersion": 0, "content": string(content), "editable": false, "draftable": false,
+				"presentation": d.sch.ObjectPresentation(kind)})
 			return
 		}
 		if objects == nil {
@@ -527,25 +598,51 @@ func readObjectHandler(objects ObjectSource, designDocs DesignDocs) http.Handler
 			writeObjErr(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{
+		out := map[string]any{
 			"kind": o.Kind, "name": o.Name, "scope": o.Scope,
 			"resourceVersion": o.ResourceVersion, "content": string(o.Content),
-		})
+		}
+		if editor {
+			out["editable"] = objectEditable(d, r, o)
+			out["draftable"] = !repository.ScopedRuntimeObject(o.Kind, o.Scope)
+			out["presentation"] = d.sch.ObjectPresentation(o.Kind)
+		}
+		if manager != nil {
+			if state, managed := manager.Status(r.Context(), objectmanager.Key{Kind: kind, Scope: scope, Name: name}); managed {
+				out["runtime"] = state
+			}
+		}
+		writeJSON(w, http.StatusOK, out)
 	}
+}
+
+// objectEditable projects the existing write permission for the console's read view.
+func objectEditable(d *deps, r *http.Request, o *repository.Object) bool {
+	if d.applier == nil || d.o.perm == nil || (repository.ScopedRuntimeObject(o.Kind, o.Scope) &&
+		!repository.DocumentAllowed(r.Context(), o.Scope, "write")) {
+		return false
+	}
+	reg, err := d.sch.Lookup(o.Kind)
+	if err != nil || !catalogEditorKind(d.sch, reg, o.Kind) {
+		return false
+	}
+	return catalogEditorObject(reg, o, catalogMetadata(o.Kind, o.Content)) &&
+		d.o.perm.Check(*subjectFrom(r, nil), o.Scope, "write", permission.ByRole) == nil
 }
 
 // applyRequest POST /v1/apply 请求体（cored-bridge.md 契约；content=文档原文）。
 type applyRequest struct {
-	Kind            string `json:"kind"`
-	Scope           string `json:"scope"`
-	Name            string `json:"name"`
-	ResourceVersion int64  `json:"resourceVersion"`
-	Content         string `json:"content"`
-	FieldManager    string `json:"fieldManager"`
-	ReasonRef       string `json:"reasonRef"`
-	DryRun          bool   `json:"dryRun"`
-	Force           bool   `json:"force"`
-	FromDraft       bool   `json:"fromDraft"` // true=稿→面（§2.2）；content/resourceVersion 须缺省
+	Kind                   string `json:"kind"`
+	Scope                  string `json:"scope"`
+	Name                   string `json:"name"`
+	ResourceVersion        int64  `json:"resourceVersion"`
+	Content                string `json:"content"`
+	FieldManager           string `json:"fieldManager"`
+	ReasonRef              string `json:"reasonRef"`
+	DryRun                 bool   `json:"dryRun"`
+	Force                  bool   `json:"force"`
+	ExpectedDraftUpdatedAt string `json:"expectedDraftUpdatedAt,omitempty"`
+	FromDraft              bool   `json:"fromDraft"` // true=稿→面（§2.2）；content/resourceVersion 须缺省
 	// DecisionFallback 判定降级直写标记（2026-12-16）：草稿缺席时审批屏现势直写——与裸
 	// fieldManager=console:approve 的普通写区分，只有显式判定通路才落 approval_log/事件。
 	DecisionFallback bool `json:"decisionFallback,omitempty"`
@@ -590,9 +687,10 @@ func (r *applyRequest) triggerLabels() map[string]string {
 // user=主体标识（user-system 目录侧未接前由调用方断言，审计留痕）；
 // roles/groups=主体断言的持有关系——权限只由文档面 Role/Group 对象授予，断言名须能对上装载的对象。
 type subjectRequest struct {
-	User   string   `json:"user"`
-	Roles  []string `json:"roles"`
-	Groups []string `json:"groups"`
+	User     string   `json:"user"`
+	Roles    []string `json:"roles"`
+	Groups   []string `json:"groups"`
+	Workflow string   `json:"workflow"` // #458 围栏解析锚（执行链声明——只作收敛面解析，零授权）
 }
 
 // SubjectHeader 主体头名（与请求体 subject 字段同形 JSON；桥接方不便改体时用头）。
@@ -608,21 +706,35 @@ const ApproveFieldManager = "console:approve"
 // 事件）；与弃稿 DELETE（rv=0 零文档面动作）两分——两种「不采纳」的判定都在账）。
 const RejectFieldManager = "console:reject"
 
-// subjectFrom 请求级主体解析（apply/events 写面共用）：subject 字段优先，缺席回退
-// X-Core-Subject 头；两者皆缺 → 匿名主体（非 nil 指针=强制请求级判定，进程级本地信任
-// 不兜底 HTTP 匿名请求）。
+// subjectFrom 请求级主体解析（apply/events 写面共用）。
+// 认证层在场（cert/session，来源随请求上下文下传）→ 只认认证结论注入的 X-Core-Subject，
+// 请求体 subject 与客户端显式头一律忽略（permission.md 规则 8）；头缺席/不可解析=匿名
+// （不降级本地信任，防零成本提权）。无认证装配（local-trust）→ 请求体 subject 优先、缺席
+// 回退显式 X-Core-Subject；两者皆缺=匿名——来源词随主体落审计列。
 func subjectFrom(r *http.Request, sr *subjectRequest) *permission.Subject {
+	if authenticatedSubject(r) {
+		src := subjectSourceOf(r)
+		if h := r.Header.Get(SubjectHeader); h != "" {
+			var s subjectRequest
+			if err := json.Unmarshal([]byte(h), &s); err == nil {
+				return &permission.Subject{User: s.User, Roles: s.Roles, Groups: s.Groups, Source: src}
+			}
+		}
+		return &permission.Subject{Source: src} // 认证在场但头异常=匿名（不静默降级成本地信任）
+	}
 	if sr != nil {
-		return &permission.Subject{User: sr.User, Roles: sr.Roles, Groups: sr.Groups}
+		return &permission.Subject{User: sr.User, Roles: sr.Roles, Groups: sr.Groups, Workflow: sr.Workflow, Source: SubjectSourceLocalTrust}
 	}
 	if h := r.Header.Get(SubjectHeader); h != "" {
 		var s subjectRequest
 		if err := json.Unmarshal([]byte(h), &s); err == nil {
-			return &permission.Subject{User: s.User, Roles: s.Roles, Groups: s.Groups}
+			return &permission.Subject{User: s.User, Roles: s.Roles, Groups: s.Groups, Workflow: s.Workflow, Source: SubjectSourceLocalTrust}
 		}
 		// 头不可解析=视为未携带（匿名照判拒绝；不静默降级成本地信任）。
 	}
-	return &permission.Subject{}
+	// #458 围栏解析锚直传头（X-Core-Workflow——桥接方不便改 subject 体时的轻词形；
+	// 只作收敛面解析锚，零授权语义）。
+	return &permission.Subject{Workflow: strings.TrimSpace(r.Header.Get("X-Core-Workflow")), Source: SubjectSourceLocalTrust}
 }
 
 // resolveSubject POST /v1/apply 请求级主体解析（subjectFrom 的 apply 侧入口）。
@@ -638,7 +750,8 @@ type draftRequest struct {
 	Content             string `json:"content"`
 	FieldManager        string `json:"fieldManager"`
 	ReasonRef           string `json:"reasonRef"`
-	Summary             string `json:"summary,omitempty"`   // LLM 中文小结（#51）
+	Summary             string `json:"summary,omitempty"` // LLM 中文小结（#51）
+	CreateOnly          bool   `json:"createOnly,omitempty"`
 	BaseResourceVersion int64  `json:"baseResourceVersion"` // 落稿所基于的文档面 rv（0=预期创建）
 	// Anchor 同源锚（req-proposal-discuss-and-reapply）：空=按对象键退化（旧客户端零改）。
 	Anchor string `json:"anchor,omitempty"`
@@ -678,6 +791,10 @@ func draftOptionalStamp(t time.Time) string {
 
 // writeApplyErr Apply 管线错误 → HTTP 状态码映射（cored-bridge.md §2.1 错误表）。
 func writeApplyErr(w http.ResponseWriter, err error) {
+	if errors.Is(err, apply.ErrDraftChanged) {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
+		return
+	}
 	var conflict *repository.ConflictError
 	var designFirst *apply.DesignFirstError
 	switch {
@@ -700,6 +817,13 @@ func writeApplyErr(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
 	case errors.Is(err, apply.ErrDenied):
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": err.Error()})
+	case errors.Is(err, docrepo.ErrForbidden):
+		// #462：docrepo 路径白名单拒绝（标题误落 name / 非 .md / 越权路径）是用户可诊断的
+		// 请求错误——403 + reason=path-not-whitelisted。不落 default 500：脱敏会把真实原因
+		// 截成裸 {"error":"docrepo"}，审批中心只见无名失败。
+		writeJSON(w, http.StatusForbidden, map[string]any{
+			"error": err.Error(), "reason": "path-not-whitelisted",
+		})
 	case errors.Is(err, apply.ErrNoFieldManager), errors.Is(err, apply.ErrObject),
 		errors.Is(err, apply.ErrSpecInvalid), errors.Is(err, apply.ErrTriggerLabelInvalid),
 		errors.Is(err, repository.ErrScope), errors.Is(err, repository.ErrIdentity),
@@ -720,6 +844,8 @@ func writeDraftErr(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
 	case errors.Is(err, draft.ErrAnchor):
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+	case errors.Is(err, draft.ErrAlreadyStaged):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "alreadyStaged": true})
 	case errors.Is(err, draft.ErrSuperseded):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "superseded": true})
 	case errors.Is(err, draft.ErrInvalid):

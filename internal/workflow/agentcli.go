@@ -61,7 +61,7 @@ const (
 	EdgeAgentCLITimeout = "agentcli-timeout"
 	EdgeAgentCLIError   = "agentcli-error"
 
-	// SpawnAgentCLIStarted 拉起已受理（桥回执前稳态——投影在位不冒充已拉起）；
+	// SpawnAgentCLIStarted 拉起已受理
 	// SpawnAgentCLICompleted CLI 会话完成（宿主完成信号回填——run 已可续行）；
 	// SpawnAgentCLIFailed 会话失败退出（run 保持挂起——缺口可见）；
 	// SpawnAgentCLIStale 在途拉起投影已被超时重试收口（死会话——解除单飞锁）。
@@ -85,7 +85,7 @@ const agentCLIMaxRetries = 1
 // 不判超时（保守防御，不误杀在途会话）。At=RFC3339Nano）。
 func agentCLISuspendedTooLong(hist []HistoryRow, limit time.Duration) bool {
 	for i := len(hist) - 1; i >= 0; i-- {
-		if hist[i].On == EdgeAgentCLISpawn || hist[i].On == EdgeAgentCLIRetry {
+		if hist[i].On == EdgeAgentCLISpawn || hist[i].On == EdgeAgentCLIRetry || hist[i].On == EdgePrerequisiteReady {
 			at, err := time.Parse(time.RFC3339Nano, hist[i].At)
 			if err != nil {
 				return false
@@ -108,6 +108,22 @@ func agentCLIRetryCount(hist []HistoryRow) int {
 	return n
 }
 
+func agentCLIAttemptFailed(history []HistoryRow, phase string) bool {
+	for i := len(history) - 1; i >= 0; i-- {
+		row := history[i]
+		if row.To != phase {
+			continue
+		}
+		switch row.On {
+		case EdgeAgentCLIError:
+			return true
+		case EdgeAgentCLISpawn, EdgeAgentCLIRetry, EdgeAgentCLIResume:
+			return false
+		}
+	}
+	return false
+}
+
 // agentCLINodeOf 相位 → openai CLI provider 的 agent 执行单元节点（纯查投影）：判据=
 // unit=agent ∧ executor≠inner（inner 归轻量面）∧ provider=openai-cli。provider 缺省
 // （空）=DSH 既有通路不命中本面——旧词形零翻转。
@@ -118,6 +134,13 @@ func agentCLINodeOf(nodes []NodeView, phase string) (NodeView, bool) {
 		}
 	}
 	return NodeView{}, false
+}
+
+func (r *RunLog) agentCLISpawner(node NodeView) AgentCLISpawner {
+	if node.Connector != "" {
+		return r.opts.ConnectorAgentSpawns
+	}
+	return r.opts.OpenAICLISpawns
 }
 
 // AgentCLISpawner run 域 openai CLI agent 节点会话拉起面（可选能力——RunOptions.
@@ -159,7 +182,7 @@ type AgentCLISpawnRecord struct {
 	Session  string   // 会话锚回执（CLI sessionId 优先，缺席=pid:<n> 降级锚；空=未回填）
 	LoginURL string   // 登录 URL（未登录触发登录时回填——可点完成认证；空=未触发/已登录）
 	// FailureEdge 失败机读边词（login-timeout|cli-absent|spawn-error|session-exit——三种
-	// 失败显式因由的对账锚）；Error=脱敏后的因由。原始错误是审计主证据，不冒充已拉起。
+	// 失败显式因由的对账锚）；Error=脱敏后的因由。原始错误是审计主证据。
 	FailureEdge string `json:"failureEdge,omitempty"`
 	Error       string `json:"error,omitempty"`
 	At          time.Time
@@ -410,11 +433,8 @@ const SignalAgentCLIDone = "OpenAICLISessionCompleted"
 // 与 landAfterAdvanceLocked 落点、retry 回退落点均已留 To==本相位行——门零重复派发。调用方
 // 持 r.mu；OpenAICLISpawns 缺席=零翻转（返回 nil 既有行为面不变）。
 func (r *RunLog) agentCLIGateLocked(run *RunRecord) *spawnReq {
-	if r.opts.OpenAICLISpawns == nil {
-		return nil
-	}
 	node, ok := agentCLINodeOf(run.Nodes, run.Phase)
-	if !ok {
+	if !ok || r.agentCLISpawner(node) == nil {
 		return nil
 	}
 	for _, h := range run.History {
@@ -450,7 +470,7 @@ func (r *RunLog) agentCLITimeoutOf() time.Duration {
 // 续行。decision 判断词（2026-11-28 分叉裁决——CLI 会话结论末行 [decision:词] 标记随完成
 // 信号回传，语义同 OpsSignal/ServiceSignal：命中判断边立即走+落点钩子派发；未命中/未携带=
 // 机械 advance 兜底）。level=error|fatal=失败退出：落 agentcli-error 行后 run 保持挂起缺口
-// 可见（不冒充完成——service 失败同口径）。session 参数=拉起投影回执的会话锚（空=诚实缺席，
+// 可见。session 参数=拉起投影回执的会话锚（空=诚实缺席
 // 续行行不带会话锚不编造）；involved 无 Workflow 锚但带 TargetRun 的（子链 CLI 会话完成事件
 // involved 常为 Repository/<repo>#<N>——spawn 载荷 involved 原样回传）按定向 run 序号匹配，
 // 防子 run 因锚词形不符永久挂起。
@@ -487,8 +507,11 @@ func (r *RunLog) AgentCLISignal(rec TriggerRecord, session string) {
 		if run.Status != RunSuspended || run.SuspendWhy != SuspendAgentCLI {
 			continue // 非 agent-cli 挂起态（审批挂起/终态/在途）不作用——继续扫描更旧 run
 		}
+		if pendingPrerequisite(*run) != "" {
+			continue
+		}
 		if rec.Level == "error" || rec.Level == "fatal" {
-			// 失败退出：run 保持挂起（缺口可见，不冒充可续行——service 失败同口径）。
+			// 失败退出：run 保持挂起。
 			run.History = append(run.History, HistoryRow{From: run.Phase, To: run.Phase, On: EdgeAgentCLIError,
 				At: stampNano(time.Now()), SessionID: session,
 				Note: truncateRunNote("openai CLI 会话失败退出（level=" + rec.Level + "）——run 保持挂起缺口可见")})
@@ -530,7 +553,7 @@ func (r *RunLog) AgentCLISignal(rec TriggerRecord, session string) {
 // 轮询超阈值时调用）：定位 run 的 agent-cli 挂起态 → history 落 agentcli-timeout 行
 // （Note=「等待 openai 登录超时」显式因由——R-ENG-15 不静默/#299 不空等）→ status=failed、
 // SuspendWhy 清空 → 写穿透 + 通知父 run join（不永久卡父链）。非 agent-cli 挂起/run 已终态
-// =false（不重复翻转、不冒充）。
+// =false。
 func (r *RunLog) AgentCLILoginTimeout(runID int64, node, reason string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()

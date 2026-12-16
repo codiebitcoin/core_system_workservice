@@ -22,6 +22,7 @@ package scheme
 import (
 	"context"
 	"fmt"
+	"net"
 	"os/exec"
 	"regexp"
 	"runtime"
@@ -35,6 +36,25 @@ const (
 	RequireTypeCLI        = "cli"
 	RequireTypeConnectOps = "connectOps"
 	RequireTypeInterface  = "interface"
+	RequireTypeAuth       = "auth" // #406：auth 型——凭据在账探活（secretRef 经 secretstore 解析命中）
+	// RequireTypeComponent #416：component 型——市场（fio_market）组件依赖。词形：
+	//
+	//	requires:
+	//	  - {type: component, from: market, key: connectops-codex}
+	//
+	// from 缺省=market（现期唯一供给端）；key=market index.json 条目名。preflight 遇到→
+	// 在账探活（HostProbe.HasComponent）→未在账=结构化 gap（action=component-install，
+	// 安装器走 market-lookup→下载→落位→落账全链，install 包 component-install 执行面）。
+	RequireTypeComponent = "component"
+	// RequireTypeRemote #430：remote 型——machine Provider ssh 连通探活。词形：
+	//
+	//	requires:
+	//	  - {type: remote, name: <machine provider 名>, endpoint: ssh://user@host}
+	//
+	// name=machine Provider 名（必填）；endpoint 可选声明（缺席→探活面按 Provider 读面
+	// 解析，MachineEndpoint 注入）。首版探活=TCP 22 可达即 healthy（ProbeSSH）；auth 命中
+	// 在后续。
+	RequireTypeRemote = "remote"
 )
 
 // 依赖级别词形（缺省 must）。
@@ -46,13 +66,17 @@ const (
 
 // RequireDecl 一条依赖声明（type 决定 name 的语义）。
 type RequireDecl struct {
-	Type      string // cli | connectOps | interface
-	Name      string // cli=可执行名；connectOps=github.<owner>/<repo>；interface=接口引用放在 Interface
+	Type      string // cli | connectOps | interface | auth | component | remote
+	Name      string // cli=可执行名；connectOps=github.<owner>/<repo>；interface=接口引用放在 Interface；auth=凭据名（如 gh）；remote=machine Provider 名
 	Interface string // 旧词形兼容（type=interface 时使用）
 	Version   string
 	Op        string // 仅依赖某几个 op（可选）
 	Scope     string // host | cluster（可选；探活层）
 	Level     string // must | optional | disable
+	SecretRef string // #406 仅 type=auth：凭据引用式取值（secret:/env:/vault:/keychain: 前缀——明文拒绝，provider.md 规则 2 同口径）
+	From      string // #416 仅 type=component：供给端（缺省 market——现期唯一供给端）
+	Key       string // #416 仅 type=component：market index.json 条目名
+	Endpoint  string // #430 仅 type=remote：ssh://[user@]host[:port]（可选；缺席→MachineEndpoint 注入解析）
 }
 
 // RequiresOfSpec 从 spec map 解析 requires（缺省/类型不符=空集，不报错——格式问题由 ValidateRequires 负责）。
@@ -76,7 +100,8 @@ func RequiresOfSpec(spec map[string]any) []RequireDecl {
 			return strings.TrimSpace(v)
 		}
 		r := RequireDecl{Type: str("type"), Name: str("name"), Interface: str("interface"),
-			Version: str("version"), Op: str("op"), Scope: str("scope"), Level: str("level")}
+			Version: str("version"), Op: str("op"), Scope: str("scope"), Level: str("level"),
+			SecretRef: str("secretRef"), From: str("from"), Key: str("key"), Endpoint: str("endpoint")}
 		if r.Type == "" {
 			r.Type = RequireTypeInterface
 		}
@@ -142,7 +167,7 @@ func ValidateRequires(rs []RequireDecl) error {
 	var errs []string
 	seen := map[string]bool{}
 	for i, r := range rs {
-		key := r.Type + "|" + r.Name + "|" + r.Op
+		key := r.Type + "|" + r.Name + "|" + r.Op + "|" + r.Key
 		if seen[key] {
 			errs = append(errs, fmt.Sprintf("requires[%d] 重复声明（%s %s）", i, r.Type, r.Name))
 		}
@@ -163,12 +188,39 @@ func ValidateRequires(rs []RequireDecl) error {
 			} else if NormalizeGithubRepo(r.Name) == "" {
 				errs = append(errs, fmt.Sprintf("requires[%d] type=connectOps 的 name=%q 不是 github.<owner>/<repo> 词形", i, r.Name))
 			}
+		case RequireTypeAuth:
+			if r.Name == "" {
+				errs = append(errs, fmt.Sprintf("requires[%d] type=auth 缺 name（凭据名，如 gh）", i))
+			}
+			if !isReferenceFormSource(r.SecretRef) {
+				errs = append(errs, fmt.Sprintf("requires[%d] type=auth 的 secretRef=%q 须为引用式取值（secret:/env:/vault:/keychain: 前缀）——明文凭据拒绝落库（provider.md 规则 2）", i, r.SecretRef))
+			}
+		case RequireTypeComponent:
+			// #416 component 型词形准入：from 只认 market（现期唯一供给端——其他词=拒绝
+			// 不猜来源）；key=market 条目名（非空）。Name/Interface 面不消费。
+			if from := componentFromOf(r); from != "market" {
+				errs = append(errs, fmt.Sprintf("requires[%d] type=component 的 from=%q 不在词形 [market]（现期唯一供给端=fio_market）", i, from))
+			}
+			if r.Key == "" {
+				errs = append(errs, fmt.Sprintf("requires[%d] type=component 缺 key（market index.json 条目名，如 connectops-codex）", i))
+			}
+		case RequireTypeRemote:
+			// #430 remote 型词形准入：name=machine Provider 名（必填）；endpoint 若声明
+			// 必须是 ssh:// 词形（探活面用）。
+			if r.Name == "" {
+				errs = append(errs, fmt.Sprintf("requires[%d] type=remote 缺 name（machine Provider 名）", i))
+			}
+			if r.Endpoint != "" {
+				if _, err := ParseSSHEndpoint(r.Endpoint); err != nil {
+					errs = append(errs, fmt.Sprintf("requires[%d] type=remote endpoint=%q 不合法: %v（词形 ssh://[user@]host[:port]）", i, r.Endpoint, err))
+				}
+			}
 		case RequireTypeInterface:
 			if r.Interface == "" && r.Name == "" {
 				errs = append(errs, fmt.Sprintf("requires[%d] type=interface 缺 interface/name", i))
 			}
 		default:
-			errs = append(errs, fmt.Sprintf("requires[%d] type=%q 不在词形 [cli|connectOps|interface]", i, r.Type))
+			errs = append(errs, fmt.Sprintf("requires[%d] type=%q 不在词形 [cli|connectOps|interface|auth|component|remote]", i, r.Type))
 		}
 		switch levelOf(r) {
 		case RequireLevelMust, RequireLevelOptional, RequireLevelDisable:
@@ -286,11 +338,20 @@ func compareNums(a, b []int) int {
 
 // HostProbe 宿主探活实现（装配层可注入；缺省=真 which/--version）。
 type HostProbe struct {
-	LookPath func(string) (string, error)         // 缺省 exec.LookPath
-	Version  func(string) (string, error)         // 缺省 <path> --version（5s 上限）
-	HasOps   func(name, op string) (bool, string) // connectOps 在册判定；nil=未知→提示不阻塞
-	GOOS     string                               // 安装指引平台（缺省 runtime.GOOS）
-	Now      func() time.Time                     // 预留（测试确定化；nil=time.Now）
+	LookPath      func(string) (string, error)         // 缺省 exec.LookPath
+	Version       func(string) (string, error)         // 缺省 <path> --version（5s 上限）
+	HasOps        func(name, op string) (bool, string) // connectOps 在册判定；nil=未知→提示不阻塞
+	ResolveSecret func(source string) (string, error)  // #406 auth 型探活（secretstore.Resolve 同形）；nil=未知→提示不阻塞
+	// HasComponent #416 component 型在账探活（key=market 条目名→安装台账/装配面在册判定）；
+	// nil=未知→提示不阻塞（不误杀）。
+	HasComponent func(key string) (bool, string)
+	// MachineEndpoint #430 remote 型端点解析（name=machine Provider 名→ssh:// 端点）；
+	// nil/未命中=未知→提示不阻塞（声明里带 endpoint 词形的探活不受影响）。
+	MachineEndpoint func(name string) (string, bool)
+	// DialSSH #430 remote 型探活注入（ProbeSSH 的 dial 面——测试/装配可换）；nil=net.DialTimeout。
+	DialSSH func(network, addr string, t time.Duration) (net.Conn, error)
+	GOOS    string           // 安装指引平台（缺省 runtime.GOOS）
+	Now     func() time.Time // 预留（测试确定化；nil=time.Now）
 }
 
 // ProbeRequires 未满足的依赖（只对 level=must 判定阻塞；其余返回为提示）。
@@ -344,6 +405,18 @@ func ProbeRequires(rs []RequireDecl, p HostProbe) (blocking []string, advisory [
 				blocking = append(blocking, fmt.Sprintf(
 					"require cli %q 版本不满足：宿主 %s，要求 %s——%s", r.Name, v.raw, cons.Raw, InstallHint(r.Name, goos, look)))
 			}
+		case RequireTypeAuth:
+			// #406 auth 型探活：secretRef 经部署侧秘密库解析命中=满足；未命中=凭据不在账
+			// （未登录词形，#321 错误二分同口径）；解析器缺席=提示不阻塞（不误杀）。
+			if p.ResolveSecret == nil {
+				advisory = append(advisory, fmt.Sprintf("require auth %q 未接秘密库解析器（不阻塞——装配层注入后按声明判定）", r.Name))
+				continue
+			}
+			if _, err := p.ResolveSecret(r.SecretRef); err != nil {
+				blocking = append(blocking, fmt.Sprintf(
+					"require auth %q 未满足：凭据不在账（secretRef=%s 解析失败：%v）——解决动作 input-secret（对话逐字录入落秘密库，零明文回显）", r.Name, r.SecretRef, err))
+				continue
+			}
 		case RequireTypeConnectOps:
 			repo := NormalizeGithubRepo(r.Name)
 			if repo == "" {
@@ -362,9 +435,54 @@ func ProbeRequires(rs []RequireDecl, p HostProbe) (blocking []string, advisory [
 					"require connectOps %q 未满足：%s——安装器执行 connector-install 从 %s clone 并按 service.yaml 注册后再 apply",
 					repo, detail, repo))
 			}
+		case RequireTypeRemote:
+			// #430 remote 型探活：machine Provider ssh 连通（TCP 可达即 healthy 首版）。
+			// 端点=声明 endpoint 优先，缺席→MachineEndpoint 注入解析；解析缺席=提示不阻塞。
+			endpoint := r.Endpoint
+			if endpoint == "" {
+				if p.MachineEndpoint == nil {
+					advisory = append(advisory, fmt.Sprintf("require remote %q 未接端点解析器（不阻塞——装配层注入 Provider 读面后按声明判定）", r.Name))
+					continue
+				}
+				ep, ok := p.MachineEndpoint(r.Name)
+				if !ok || strings.TrimSpace(ep) == "" {
+					blocking = append(blocking, fmt.Sprintf(
+						"require remote %q 未满足：machine Provider 不在册或缺 endpoint（Provider spec.endpoint 词形 ssh://[user@]host[:port]）", r.Name))
+					continue
+				}
+				endpoint = ep
+			}
+			if err := ProbeSSH(endpoint, 5*time.Second, p.DialSSH); err != nil {
+				blocking = append(blocking, fmt.Sprintf(
+					"require remote %q 未满足：%v——失败域词形 %s（机器失联=其上 run 标 offline 终态，无自动续跑）", r.Name, err, FailureMachineOffline))
+			}
+		case RequireTypeComponent:
+			// #416 component 型探活：在账判定由装配层注入（安装台账/market 索引缓存）；
+			// 未在账=阻塞并给 market 安装指引（component-install 执行面词形）。
+			if p.HasComponent == nil {
+				advisory = append(advisory, fmt.Sprintf("require component %q 未接在账解析器（不阻塞——装配层注入后按声明判定）", r.Key))
+				continue
+			}
+			ok, detail := p.HasComponent(r.Key)
+			if !ok {
+				if detail == "" {
+					detail = "market 无此条目或组件未安装"
+				}
+				blocking = append(blocking, fmt.Sprintf(
+					"require component %q 未满足：%s——安装器执行 component-install（market-lookup→下载→落位→落账，依赖树 install-cli 逐项回执）后再 apply",
+					r.Key, detail))
+			}
 		}
 	}
 	return blocking, advisory
+}
+
+// componentFromOf component 型供给端词（#416：缺省=market——现期唯一供给端）。
+func componentFromOf(r RequireDecl) string {
+	if strings.TrimSpace(r.From) == "" {
+		return "market"
+	}
+	return strings.TrimSpace(r.From)
 }
 
 // lookExecutable 可执行名查找（包名/命令名差异的兼容：docker.io ↔ docker）。
@@ -401,42 +519,78 @@ func versionOutput(path string, fn func(string) (string, error)) (string, error)
 	return string(out), nil
 }
 
-// InstallHint 平台安装命令（cli 缺时的可执行指引；不猜包管理器——探测本机有哪个）。
-func InstallHint(name, goos string, look func(string) (string, error)) string {
+// installArgvEntry 安装命令表行（#399 律五收敛：argv 数组对象化——零 shell 内联，
+// 执行面 Runner(ctx, "", argv[0], argv[1:]...) 直跑；note=人读指引尾注）。
+type installArgvEntry struct {
+	bin  string   // 探测本机包管理器在册判据
+	argv []string // 安装命令 argv（元素零拼接零引号语义）
+}
+
+// installCommandTable 平台安装命令单点声明表（#399：requires.go 安装命令表此前内联
+// 在 InstallHint 的 switch 里、install.go sh -c 直跑字符串——两处漂移面收敛为本表单一
+// 声明；新增平台/工具/包名只改本表。docker 行=按发行版包名差异逐行列出）。
+var installCommandTable = []installArgvEntry{
+	{"apt-get", []string{"sudo", "apt-get", "install", "-y", "docker.io"}},
+	{"dnf", []string{"sudo", "dnf", "install", "-y", "docker-ce"}},
+	{"yum", []string{"sudo", "yum", "install", "-y", "docker-ce"}},
+	{"apk", []string{"sudo", "apk", "add", "docker"}},
+	{"pacman", []string{"sudo", "pacman", "-S", "docker"}},
+	{"zypper", []string{"sudo", "zypper", "install", "-y", "docker"}},
+}
+
+// InstallArgv 平台安装命令 argv（#399 律五：对象化出参——调用方 argv 直跑不经 shell；
+// nil=本机无可声明命令，走人读指引兜底）。
+func InstallArgv(name, goos string, look func(string) (string, error)) []string {
 	if look == nil {
 		look = exec.LookPath
 	}
 	command := strings.TrimSpace(name)
-	if command == "docker.io" || command == "docker" {
-		switch goos {
-		case "darwin":
-			return "brew install --cask docker"
-		case "windows":
-			return "winget install -e --id Docker.DockerDesktop"
-		default:
-			for _, pm := range []struct{ bin, cmd string }{
-				{"apt-get", "sudo apt-get install -y docker.io"},
-				{"dnf", "sudo dnf install -y docker-ce"},
-				{"yum", "sudo yum install -y docker-ce"},
-				{"apk", "sudo apk add docker"},
-				{"pacman", "sudo pacman -S docker"},
-				{"zypper", "sudo zypper install -y docker"},
-			} {
-				if _, err := look(pm.bin); err == nil {
-					return pm.cmd
-				}
+	isDocker := command == "docker.io" || command == "docker"
+	switch {
+	case isDocker && goos == "darwin":
+		return []string{"brew", "install", "--cask", "docker"}
+	case isDocker && goos == "windows":
+		return []string{"winget", "install", "-e", "--id", "Docker.DockerDesktop"}
+	case isDocker && goos == "linux":
+		for _, row := range installCommandTable {
+			if _, err := look(row.bin); err == nil {
+				return row.argv
 			}
-			return "安装 docker（发行版包名 docker.io/docker-ce）并启动 daemon"
 		}
+		return nil
+	case goos == "darwin":
+		return []string{"brew", "install", command}
+	case goos == "windows":
+		return []string{"winget", "install", command}
 	}
-	switch goos {
-	case "darwin":
+	return nil // linux 非 docker 工具：无通用包名声明——人读指引（不猜包管理器）
+}
+
+// installHintNote argv 缺席时的平台人读指引（与 InstallArgv 同一判别面——零第二份平台表）。
+func installHintNote(name, goos string) string {
+	command := strings.TrimSpace(name)
+	switch {
+	case goos == "darwin":
 		return "brew install " + command + "（或按项目 README 安装后确保在 PATH）"
-	case "windows":
+	case goos == "windows":
 		return "winget install " + command + "（或按项目 README 安装后确保在 PATH）"
-	default:
-		return "按 " + command + " 官方文档安装并确保在 PATH"
 	}
+	return "按 " + command + " 官方文档安装并确保在 PATH"
+}
+
+// InstallHint 平台安装命令（人读词形——显示面；执行面走 InstallArgv argv 直跑不经
+// shell，#399 律五）。docker 行按包管理器探测给出具体命令；不猜包管理器。
+func InstallHint(name, goos string, look func(string) (string, error)) string {
+	if look == nil {
+		look = exec.LookPath
+	}
+	if argv := InstallArgv(name, goos, look); argv != nil {
+		return strings.Join(argv, " ")
+	}
+	if strings.TrimSpace(name) == "docker" || strings.TrimSpace(name) == "docker.io" {
+		return "安装 docker（发行版包名 docker.io/docker-ce）并启动 daemon"
+	}
+	return installHintNote(name, goos)
 }
 
 func truncateText(s string, n int) string {
@@ -445,4 +599,90 @@ func truncateText(s string, n int) string {
 		return s
 	}
 	return s[:n] + "…"
+}
+
+// isReferenceFormSource 引用式取值前缀闸（provider.md 规则 2——与 repository/credential.go
+// 同一前缀集合：secret:/env:/vault:/keychain:；明文/其余词形=false）。
+func isReferenceFormSource(src string) bool {
+	for _, p := range []string{"secret:", "env:", "vault:", "keychain:"} {
+		if strings.HasPrefix(src, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// RequireGap 一条未满足依赖的结构化缺口（#406 开启前置检查——每项 gap 携带可执行解决
+// 动作词；对话引导态逐项消费）。
+type RequireGap struct {
+	Type      string `json:"type"`                // cli | connectOps | interface | auth
+	Name      string `json:"name"`                // 依赖名
+	SecretRef string `json:"secretRef,omitempty"` // auth 型凭据引用
+	Version   string `json:"version,omitempty"`   // cli 型版本约束
+	Op        string `json:"op,omitempty"`        // connectOps 型 op
+	Reason    string `json:"reason"`              // 未满足因由（词形即因由，不编造）
+	Action    string `json:"action"`              // 解决动作：input-secret | install-cli | bind-connectOps
+	Install   string `json:"install,omitempty"`   // cli 型安装命令（argv 空格拼接——对象面 InstallArgv 同源）
+}
+
+// RequireGapActions 解决动作词形（对话引导态消费单点）。
+const (
+	GapActionInputSecret    = "input-secret"    // 对话框逐字录入 → secretstore（零明文回显）
+	GapActionInstallCLI     = "install-cli"     // 附平台安装命令
+	GapActionBindConnectOps = "bind-connectOps" // 跳转 connector 绑定
+	// GapActionProbeMachine #430：machine ssh 连通复探（探活面 ProbeSSH——TCP 可达即
+	// healthy；不通=失败域词形 machine-offline，终态标注无自动续跑）。
+	GapActionProbeMachine = "probe-machine"
+	// GapActionInstallComponent #416：market 组件安装（component-install 执行面——
+	// market-lookup→下载→落位→落账；依赖树 install-cli 逐项回执）。
+	GapActionInstallComponent = "component-install"
+)
+
+// RequireGaps 全量结构化探活（#406 enable preflight 消费面）：仅 level=must 出 gap；
+// action 按 type 判别（auth→input-secret / cli→install-cli / connectOps→bind-connectOps /
+// interface→bind-connectOps 兜底）。探活函数注入与 ProbeRequires 同一 HostProbe 面。
+func RequireGaps(rs []RequireDecl, p HostProbe) []RequireGap {
+	look := p.LookPath
+	if look == nil {
+		look = exec.LookPath
+	}
+	goos := p.GOOS
+	if goos == "" {
+		goos = runtime.GOOS
+	}
+	blocking, _ := ProbeRequires(rs, p)
+	if len(blocking) == 0 {
+		return nil
+	}
+	// 逐声明独立复探（gap 行=单声明因由，与 blocking 汇总词一一对应——不拼接不编造）。
+	gaps := make([]RequireGap, 0, len(rs))
+	for _, r := range rs {
+		if levelOf(r) != RequireLevelMust {
+			continue
+		}
+		subBlocking, _ := ProbeRequires([]RequireDecl{r}, p)
+		if len(subBlocking) == 0 {
+			continue
+		}
+		gap := RequireGap{Type: r.Type, Name: r.Name, SecretRef: r.SecretRef,
+			Version: r.Version, Op: r.Op, Reason: strings.Join(subBlocking, "；")}
+		if r.Type == RequireTypeComponent {
+			gap.Name = r.Key // component 型依赖名=market 条目 key（Name 面不消费）
+		}
+		switch r.Type {
+		case RequireTypeAuth:
+			gap.Action = GapActionInputSecret
+		case RequireTypeCLI:
+			gap.Action = GapActionInstallCLI
+			gap.Install = InstallHint(r.Name, goos, look)
+		case RequireTypeComponent:
+			gap.Action = GapActionInstallComponent // #416：component-install 执行面（install 包）
+		case RequireTypeRemote:
+			gap.Action = GapActionProbeMachine // #430：probe-machine（ssh 连通复探）
+		default:
+			gap.Action = GapActionBindConnectOps
+		}
+		gaps = append(gaps, gap)
+	}
+	return gaps
 }

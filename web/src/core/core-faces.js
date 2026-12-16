@@ -8,14 +8,18 @@
  * 诚实口径：core 面缺席（老部署 404）时照旧返回 status=404，由既有降级词形显示
  * 「会话暂不可读（404）」，不假装可用。 */
 
+import { listQuery } from './paged-list.js';
+
 /** 同源请求（console 与 cored 同源；宿主场景由 __CC.chatFaces 先命中，不会走这里）。 */
-async function request(path, method = 'GET', body) {
+async function request(path, method = 'GET', body, signal) {
   try {
+    const form = typeof FormData !== 'undefined' && body instanceof FormData;
     const res = await fetch(path, {
       method,
-      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      headers: body !== undefined && !form ? { 'Content-Type': 'application/json' } : undefined,
+      body: form ? body : (body !== undefined ? JSON.stringify(body) : undefined),
       credentials: 'same-origin',
+      signal,
     });
     let data = null;
     try { data = await res.json(); } catch { data = null; }
@@ -26,6 +30,10 @@ async function request(path, method = 'GET', body) {
 }
 
 const enc = encodeURIComponent;
+
+function suggestDocument(sid, text) {
+  return request('/v1/chat/sessions/' + enc(String(sid || '')) + '/document-suggestions', 'POST', { text: String(text || '') });
+}
 
 /* ── #289 文档页「AI 修文档」通道（docFix）core 兜底 ──
  * 病根（2026-12-06 实测 token 会话 #/doc/VerifyReport/...）：docFix 契约只有宿主注入词形
@@ -39,20 +47,23 @@ export function docFixPromptOf(intent, ref) {
   const r = ref && typeof ref === 'object' ? ref : {};
   const anchor = [r.kind, r.scope || 'global', r.name].filter(Boolean).join('/');
   return '你是文档修订助手。对象=' + anchor + '。修改意图=' + String(intent || '') +
-    '\n请只输出修订后的全文（不要解释、不要 diff、不要代码围栏包裹）。\n当前正文基线：\n' +
+    '\n这是纯聊天中的文档建议，仅提供文本建议。请只输出修订后的全文（不要解释、不要 diff、不要代码围栏包裹）。\n当前正文基线：\n' +
     String(r.base || '');
 }
 
 /** 转录 → 最后一条助手文本（纯函数，node 直测）：events[] 里取末条 assistant/text 词形；
- * 结构不认识=空串（诚实失败，不冒充建议）。 */
+ * 结构不认识=空串。 */
 export function docFixTextOf(data) {
   const evs = (data && Array.isArray(data.events)) ? data.events : [];
   for (let i = evs.length - 1; i >= 0; i--) {
     const e = evs[i] || {};
-    const src = (e.source && typeof e.source === 'object' ? e.source.kind : e.role) || '';
-    if (!/assistant|agent/i.test(String(src))) continue;
-    const content = Array.isArray(e.content) ? e.content : [];
-    const text = content.map((c) => String((c && c.text) || '')).join('').trim();
+    const src = e.source?.kind || e.role;
+    // Core emits named events with a payload. Accept older flattened assistant replies as well.
+    if (e.type !== 'assistant/message' && !/^(assistant|agent)$/i.test(String(src || ''))) continue;
+    const content = e.data?.content || e.data?.message?.content || e.content;
+    if (!Array.isArray(content)) continue;
+    const text = content.filter((c) => c && (!c.type || c.type === 'text'))
+      .map((c) => typeof c.text === 'string' ? c.text : '').join('').trim();
     if (text) return text;
   }
   return '';
@@ -70,10 +81,20 @@ export function docFixDeniedError(status) {
 export function coreFaces() {
   return {
     sessions: () => request('/v1/chat/sessions'),
+    sessionsPage: (filters, signal) => request(listQuery('/v1/chat/sessions', filters), 'GET', undefined, signal),
     /* 可选体 {agent, scope}：devops 工作台首页用它做「scheme 调用」（服务端按 Agent 声明注入知识内核）。 */
     create: (extra) => request('/v1/chat/sessions', 'POST', extra && typeof extra === 'object' ? extra : {}),
     send: (sid, text) => request('/v1/chat/sessions/' + enc(String(sid || '')) + '/messages', 'POST', { text: String(text || '') }),
+    suggestDocument,
+    sendFiles: (sid, text, files, requestId) => {
+      const form = new FormData();
+      form.set('text', String(text || ''));
+      form.set('requestId', requestId);
+      for (const file of files) form.append('files', file);
+      return request('/v1/chat/sessions/' + enc(String(sid || '')) + '/messages', 'POST', form);
+    },
     transcript: (sid) => request('/v1/chat/sessions/' + enc(String(sid || ''))),
+    transcriptSince: (sid, since) => request('/v1/chat/sessions/' + enc(String(sid || '')) + '?since=' + enc(since)),
     state: (sid) => request('/v1/chat/sessions/' + enc(String(sid || '')) + '/state'),
     /* #232：会话目标对象绑定（宿主面缺席时 chat-target 回退 localStorage）。 */
     sessionTarget: (sid) => request('/v1/chat/sessions/' + enc(String(sid || '')) + '/target'),
@@ -86,27 +107,28 @@ export function coreFaces() {
       const cr = await request('/v1/chat/sessions', 'POST', {});
       if (cr.status !== 200 || !cr.data || !cr.data.sessionId) throw docFixDeniedError(cr.status);
       const sid = String(cr.data.sessionId);
-      const sr = await request('/v1/chat/sessions/' + enc(sid) + '/messages', 'POST',
-        { text: docFixPromptOf(intent, ref) });
+      const sr = await suggestDocument(sid, docFixPromptOf(intent, ref));
       if (sr.status !== 200) throw docFixDeniedError(sr.status);
       for (let i = 0; i < 20; i++) {
-        await new Promise((res) => setTimeout(res, 1500));
         const tr = await request('/v1/chat/sessions/' + enc(sid));
         if (tr.status === 200) {
           const text = docFixTextOf(tr.data);
           if (text) return text;
         }
+        if (i < 19) await new Promise((res) => setTimeout(res, 1500));
       }
       throw new Error('AI 建议超时（助手回复未到——会话稍后可在 #/session/' + sid + ' 查看）');
     },
   };
 }
 
-/** 会话通路：宿主注入优先，缺席回落 core 内置面（非 null——兜底恒可用，失败由 status 表达）。 */
-export function chatFaces() {
-  const host = (typeof window !== 'undefined' && window.__CC && window.__CC.chatFaces) || null;
-  if (host && typeof host.sessions === 'function') return host;
-  return coreFaces();
+/** 会话通路：调用者声明需要的方法，宿主能力不足时回落浏览器同源通路。 */
+export function chatFaces(...methods) {
+  const host = typeof window !== 'undefined' ? window.__CC?.chatFaces : null;
+  const required = methods.length ? methods : ['sessions'];
+  if (host && required.every((name) => typeof host[name] === 'function')) return host;
+  const browser = typeof window !== 'undefined' || typeof document !== 'undefined';
+  return browser && typeof fetch === 'function' ? coreFaces() : null;
 }
 
 /** 是否宿主注入面（用于「来源」标注：core 兜底时页面可提示这是内置会话）。 */

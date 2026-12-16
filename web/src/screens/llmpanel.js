@@ -3,7 +3,7 @@
  * ② 上下文：contextPack 可视化（cacheKey/degraded 徽标+tagSig chips+chunks 锚列表+score——
  *    复用 sessionctx 渲染词形）；
  * ③ Refs：本次引用的规则/文档/会话锚 chips，可深链对象工作台。
- * 透明红线：快照缺席=显式「本次调用未留快照（旧代 run）」不冒充；每次调用一行选择器。
+ * 透明红线：快照缺席=显式「本次调用未留快照（旧代 run）」；每次调用一行选择器。
  * 纯函数（normalizeLLMSnapshots/promptTabHtml/ctxTabHtml/refsTabHtml/llmPanelHtml）零 DOM
  * 依赖——node 单测机械直测口径；一切动态文本过 esc（UI 红线）。 */
 
@@ -14,7 +14,7 @@ import { t as tr } from '../core/i18n.js';
 /** 快照 kind 词形徽标（judge=批量合判 / inner=内置轻量 agent / service-context=service 派发装配 / service-session=service 会话实录）。 */
 const KIND_CHIP = { judge: 'acc', inner: 'ok', 'service-context': 'warn', 'service-session': 'ok' };
 
-/** runs 载荷 llmSnapshots → 视图模型（逐项归一缺省——缺席=空串/空集/false，不冒充）。 */
+/** runs 载荷 llmSnapshots → 视图模型。 */
 export function normalizeLLMSnapshots(rows) {
   return (Array.isArray(rows) ? rows : []).map((s, i) => {
     const r = s && typeof s === 'object' ? s : {};
@@ -45,6 +45,7 @@ export function normalizeLLMSnapshots(rows) {
       finishReason: String(r.finishReason || ''),
       usage: r.usage && typeof r.usage === 'object' ? r.usage : null,
       cacheKey: pack ? String(pack.cacheKey || '') : '',
+      injectedContext: pack && r.kind === 'connector-agent' ? String(pack.prompt || '') : '',
       degraded: pack ? !!pack.degraded : false,
       tags: (Array.isArray(pack && pack.tags) ? pack.tags : []).map(String).filter(Boolean),
       docTypes: (Array.isArray(pack && pack.docTypes) ? pack.docTypes : []).map(String).filter(Boolean),
@@ -57,13 +58,17 @@ export function normalizeLLMSnapshots(rows) {
       }),
       refs: (Array.isArray(r.refs) ? r.refs : []).map(String).filter(Boolean),
       model: String(r.model || ''),
+      modelSource: String(r.modelSource || ''),
+      requestedModel: String(r.requestedModel || ''),
+      reasoningEffort: String(r.reasoningEffort || ''),
+      requestedReasoningEffort: String(r.requestedReasoningEffort || ''),
       provider: String(r.provider || ''),
       tokens: r.tokens && typeof r.tokens === 'object' ? r.tokens : null,
     };
   });
 }
 
-/** prompt 全文块（mono pre + 复制按钮；截断=显式徽标+注记，不冒充全文）。 */
+/** prompt 全文块。 */
 export function promptBlockHtml(label, text, hash, truncated) {
   const lab = label || tr('Prompt');
   const head = '<div style="display:flex;gap:6px;align-items:center;margin-bottom:4px">' +
@@ -116,8 +121,11 @@ function fmtTok(n) {
 
 /** ② 上下文 tab：contextPack 可视化（cacheKey/degraded 徽标 + tagSig chips + chunks 锚+score）。 */
 export function ctxTabHtml(s) {
+  const actualInput = (s.kind === 'connector-agent' && s.user
+    ? '<div data-llm-block>' + promptBlockHtml(tr('实际会话输入'), s.user, s.userHash, s.userTruncated) + '</div>' : '') +
+    (s.injectedContext ? '<div data-llm-block>' + promptBlockHtml(tr('注入的检索与记忆正文'), s.injectedContext, '', false) + '</div>' : '');
   if (!s.cacheKey && !s.chunks.length && !s.tags.length && !s.rules.length && !s.concepts.length && !s.memories.length) {
-    return '<div class="small faint">' + esc(tr('本次调用未携带 contextPack（装配器缺席或旧代 run）。')) + '</div>';
+    return actualInput || '<div class="small faint">' + esc(tr('本次调用未携带 contextPack（装配器缺席或旧代 run）。')) + '</div>';
   }
   const tagChips = s.tags.map((tg) => chip(String(tg), 'mute')).join(' ');
   const dtChips = s.docTypes.map((d) => chip('docType:' + d, 'acc')).join(' ');
@@ -139,7 +147,7 @@ export function ctxTabHtml(s) {
       (m.note ? '<div class="mr-sub small">' + esc(trunc(m.note, 110)) + '</div>' : '') + '</div>' +
       '<span class="small faint mono">' + esc(relAge(m.at) || '') + '</span></div>').join('')
     : '<div class="small faint">' + esc(tr('无记忆召回行。')) + '</div>';
-  return '<div class="small" style="margin-bottom:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+  return actualInput + '<div class="small" style="margin-bottom:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
     (s.cacheKey ? '<span class="small faint mono">' + esc(tr('cacheKey')) + '：' + esc(trunc(s.cacheKey, 42)) + '</span>' : '') +
     (s.degraded ? chip(tr('degraded 降级'), 'warn') : chip(tr('装配完整'), 'ok')) + '</div>' +
     (tagChips || dtChips
@@ -156,8 +164,26 @@ export function ctxTabHtml(s) {
     '<div class="panel-h" style="margin-top:8px">' + esc(tr('记忆召回')) + '</div>' + memRows;
 }
 
+export function llmModelSummary(s) {
+  const parts = [s.provider];
+  if (s.modelSource === 'codex-session') {
+    parts.push(tr('执行模型') + ' ' + s.model);
+    if (s.requestedModel && s.requestedModel !== s.model) parts.push(tr('请求模型') + ' ' + s.requestedModel);
+  } else if (s.kind === 'connector-agent') {
+    parts.push(s.model ? tr('请求模型') + ' ' + s.model : tr('实际模型未归档'));
+  } else if (s.model) {
+    parts.push(tr('model') + ' ' + s.model);
+  }
+  if (s.reasoningEffort) parts.push(tr('推理级别') + ' ' + s.reasoningEffort);
+  if (s.requestedReasoningEffort && s.requestedReasoningEffort !== s.reasoningEffort) {
+    parts.push(tr('请求推理级别') + ' ' + s.requestedReasoningEffort);
+    if (!s.reasoningEffort) parts.push(tr('实际推理级别未归档'));
+  }
+  return parts.filter(Boolean).join(' · ');
+}
+
 /** ref 锚 → 深链 chip（kind/name 词形可点对象工作台；rule/<name> 词形点文档工作台；
- * 不可解析=纯文本 chip 不冒充可点）。 */
+ * 不可解析=纯文本 chip ）。 */
 export function refChipHtml(ref) {
   const s = String(ref || '').trim();
   if (!s) return '';
@@ -211,9 +237,7 @@ export function llmPanelHtml(snapshots, opts = {}) {
       (s.user ? '<div data-llm-block style="margin-top:10px">' + promptBlockHtml(tr('User'), s.user, s.userHash, s.userTruncated) + '</div>' : '') +
       (s.response ? '<div data-llm-block style="margin-top:10px">' + promptBlockHtml(tr('回复'), s.response, s.responseHash, s.responseTruncated) + '</div>' : '') +
       responseFaceHtml(s) +
-      (s.model || s.provider ? '<div class="small faint" style="margin-top:6px">' +
-        (s.model ? esc(tr('model')) + '：' + esc(s.model) + ' ' : '') +
-        (s.provider ? esc(tr('provider')) + '：' + esc(s.provider) : '') + '</div>' : '') },
+      (s.model || s.provider ? '<div class="small faint" style="margin-top:6px">' + esc(llmModelSummary(s)) + '</div>' : '') },
     { key: 'ctx', label: tr('上下文'), html: ctxTabHtml(s) },
     { key: 'refs', label: tr('Refs'), html: refsTabHtml(s, declared) },
   ];
@@ -243,9 +267,7 @@ export function bindLLMPanel(scopeEl, snapshots, opts = {}) {
       (s.user ? '<div data-llm-block style="margin-top:10px">' + promptBlockHtml(tr('User'), s.user, s.userHash, s.userTruncated) + '</div>' : '') +
       (s.response ? '<div data-llm-block style="margin-top:10px">' + promptBlockHtml(tr('回复'), s.response, s.responseHash, s.responseTruncated) + '</div>' : '') +
       responseFaceHtml(s) +
-      (s.model || s.provider ? '<div class="small faint" style="margin-top:6px">' +
-        (s.model ? esc(tr('model')) + '：' + esc(s.model) + ' ' : '') +
-        (s.provider ? esc(tr('provider')) + '：' + esc(s.provider) : '') + '</div>' : '');
+      (s.model || s.provider ? '<div class="small faint" style="margin-top:6px">' + esc(llmModelSummary(s)) + '</div>' : '');
   };
   const paint = () => {
     panel.setAttribute('data-llm-cur', state.cur);
@@ -281,7 +303,7 @@ export function bindLLMPanel(scopeEl, snapshots, opts = {}) {
         }
         copy.textContent = tr('已复制');
         setTimeout(() => { copy.textContent = tr('复制'); }, 1500);
-      } catch { /* 复制失败=按钮原样，不装成功 */ }
+      } catch { /* 复制失败=按钮原样 */ }
     }
   });
 }

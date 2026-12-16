@@ -25,7 +25,7 @@ func TestValidateDeclarationGreen(t *testing.T) {
 	if err != nil {
 		t.Fatalf("声明终稿应过 scheme 准入: %v", err)
 	}
-	if d.Spec.Config.TokenEnv != TokenEnv || d.Spec.Provider != ProviderName {
+	if d.Spec.Config.TokenRef != TokenRef || d.Spec.Provider != ProviderName {
 		t.Fatalf("引用式凭据/provider 归一失配: %+v", d.Spec)
 	}
 	for i, op := range Ops {
@@ -132,7 +132,7 @@ func TestReadSummaryOffZeroMagpieOutbound(t *testing.T) {
 	}
 }
 
-// optional 缺席不报错：连接器未装配=诚实空态，不冒充 ok/error。
+// optional 缺席不报错：连接器未装配=诚实空态。
 func TestReadSummaryNoConnectorHonestEmpty(t *testing.T) {
 	p := New(nil)
 	p.SetEnabled(true)
@@ -167,7 +167,7 @@ func TestReadSummaryOKProtocolShape(t *testing.T) {
 	}
 }
 
-// 网关错误信封 {error:string} → 显式 error，不冒充空。
+// 网关错误信封 {error:string} → 显式 error。
 func TestReadSummaryErrorEnvelope(t *testing.T) {
 	p := New(&fakeInvoker{raw: []byte(`{"error":"429 rate limited"}`)})
 	p.SetEnabled(true)

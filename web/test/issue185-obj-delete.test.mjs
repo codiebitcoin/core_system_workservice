@@ -38,7 +38,7 @@ test('#185 影响面：run 全量/在途计数 + scheme dispatch 路由引用（
   assert.equal(im.schemeKnown, true);
 
   const noScheme = workflowDeleteImpactOf(ref, { store: { runs: () => runs, get: () => null } });
-  assert.equal(noScheme.schemeKnown, false, '投影缺席=不冒充已核对');
+  assert.equal(noScheme.schemeKnown, false, '投影缺席=');
   assert.deepEqual(noScheme.dispatchRefs, []);
 
   const other = workflowDeleteImpactOf({ ...ref, name: 'other-workflow' }, { store: { runs: () => runs, get: () => null }, schemeProjection: scheme });
@@ -82,7 +82,7 @@ test('#185 源码锚：danger 删除钮/逐字确认/reasonRef/objlist 保留 sc
   assert.equal(deleteNameMatches('gh-issue-trigger', 'gh-issue-trigger'), true);
 });
 
-test('#185 i18n en 齐：删除路径词形全部有英文（缺译会回退中文，不冒充已译）', () => {
+test('#185 i18n en 齐：删除路径词形全部有英文', () => {
   const en = JSON.parse(readFileSync(new URL('../src/core/locales/en.json', import.meta.url), 'utf8'));
   const keys = [
     '删除', '删除对象', '删除本对象（需输入对象名二次确认）', '将永久删除 ',
@@ -100,7 +100,7 @@ test('#185 i18n en 齐：删除路径词形全部有英文（缺译会回退中�
 
 test('#185 删除入口挂真实路由屏：renderEditor 注入按钮并绑定删除（旧 renderScreen 死代码不算）', () => {
   const src = readFileSync(new URL('../src/screens/objects.js', import.meta.url), 'utf8');
-  assert.match(src, /objEditScreenHtml\(ref, content, edit, session, related, briefPanelHtml\(ref, content\),\s*objDeleteBtnHtml\(ref, ctx\)\)/,
+  assert.match(src, /objEditScreenHtml\(ref, display, edit, session, related, brief,\s*read.ok && edit.editable \? objDeleteBtnHtml\(ref, ctx\)/,
     '真实编辑屏 HTML 必须收到删除按钮');
   assert.match(src, /querySelector\('\[data-obj-delete\]'\)[\s\S]{0,160}deleteCurrentObject\(el, ctx, ref\)/,
     '真实编辑屏必须绑定删除动作');

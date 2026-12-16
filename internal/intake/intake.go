@@ -117,9 +117,10 @@ type TurnResponse struct {
 	Turns          int                      `json:"turns"`
 	Ready          bool                     `json:"ready"`
 	AskingField    string                   `json:"askingField"`
-	Mode           string                   `json:"mode"`            // #407 本轮生效模式（chat-direct|submit-task|edit-doc）
-	Routed         string                   `json:"routed,omitempty"` // #407 路由去向（direct=本面直答 / task=run·issue 通路 / doc=Apply 通路）
+	Mode           string                   `json:"mode"`             // #407 本轮生效模式（chat-direct|submit-task|edit-doc|supply-chain-change）
+	Routed         string                   `json:"routed,omitempty"` // #407/#415 路由去向（direct=本面直答 / task=run·issue 通路 / doc=Apply 通路 / supply-chain=供给端变更 plan 模板）
 	Reply          string                   `json:"reply"`
+	Plan           any                      `json:"plan,omitempty"` // 子型专用 plan 模板（#415 SupplyChangePlan / #422 WorkflowCreationPlan——不建普通 Proposal）
 	Extracted      map[string]any           `json:"extracted"`
 	Fields         map[string]any           `json:"fields"`
 	FieldStates    []FieldState             `json:"fieldStates"`
@@ -162,6 +163,9 @@ type Engine struct {
 	Objects     ObjectReader
 	Applier     DryRunApplier
 	AutoApprove []string // Proposal 自动批准优先级清单（用于预览审批分流）
+	// MarketFetch fio_market index.json 拉取面（#415 market-lookup——nil=默认 HTTP 拉取；
+	// 测试/部署面注入覆盖）。
+	MarketFetch func(ctx context.Context) (*MarketIndex, error)
 
 	mu       sync.RWMutex
 	seq      atomic.Uint64
@@ -251,6 +255,23 @@ func (e *Engine) Turn(ctx context.Context, req TurnRequest) (*TurnResponse, erro
 	}
 	mode, routed := RouteMode(req.Mode, req.Message, judgeKind)
 	switch mode {
+	case IntakeModeSupplyChainChange:
+		// #415 供给端变更子型：句式路由专用 plan 模板（不建普通 Proposal、零会话挂载）。
+		if intent, ok := MatchSupplyChainChange(req.Message); ok {
+			return e.supplyChainTurn(ctx, req, intent), nil
+		}
+		// declared 声明但句式不完整：退回子型询问（不建会话——判错一句话纠正口径）。
+		return &TurnResponse{Mode: mode, Routed: routed,
+			Reply: "供给端变更子型（#415）需要完整句式：把 workflow X 的 agent/executor 改成 Y（不带 workflow 名=默认当前）"}, nil
+	case IntakeModeWorkflowCreation:
+		// #422 对话创建 workflow 子型：句式路由对象化草稿通路（建 WorkflowDesign/
+		// Proposal 草稿会话——目标诉求进 spec/goal 字段，plan+对象指针出对话）。
+		if intent, ok := MatchWorkflowCreation(req.Message); ok {
+			return e.workflowCreationTurn(ctx, req, intent), nil
+		}
+		// declared 声明但句式不完整：退回子型询问（判错一句话纠正口径，零副作用）。
+		return &TurnResponse{Mode: mode, Routed: routed,
+			Reply: "workflow 创建子型（#422）需要完整句式：我想创建一个工作流（专门处理 X）"}, nil
 	case IntakeModeChatDirect, IntakeModeSubmitTask:
 		// 直接对话/提交任务：零文档会话挂载（既有会话原样保留——纠正不丢单不丢稿）。
 		resp := &TurnResponse{

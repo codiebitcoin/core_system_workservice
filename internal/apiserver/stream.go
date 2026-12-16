@@ -11,7 +11,7 @@
 //     seq≤快照 seq 的迟到 patch）。
 //
 // 鉴权：继承 apiserver 现状（本面只读；--allow-apply 关断时照常可连，载荷与 GET 面同
-// 口径——快照构造器即 GET /v1/snapshot 同一函数）。face 缺席=载荷字段 null（不冒充），
+// 口径——快照构造器即 GET /v1/snapshot 同一函数）。face 缺席=载荷字段 null
 // 端点恒注册不 503（快照是聚合投影不是能力面）。
 package apiserver
 
@@ -47,6 +47,8 @@ type streamHub struct {
 	d   *deps
 	bus *eventbus.Bus
 
+	cache *snapshotCache // #427：GET /v1/snapshot 快照缓存——joinSnapshot 基线同源取缓存
+
 	mu      sync.Mutex
 	conns   map[*streamConn]chan struct{}
 	last    map[string]any // 基线快照（不含 generatedAt 参与项；与客户端持有态同基线）
@@ -57,20 +59,24 @@ type streamHub struct {
 
 // streamConn 单连接（写互斥——coder/websocket 同连接写非并发安全；读循环+心跳在 serve 内管理）。
 type streamConn struct {
-	ws  *websocket.Conn
-	wmu sync.Mutex
+	ws       *websocket.Conn
+	wmu      sync.Mutex
+	selected snapshotSelection
 }
 
 // registerStreamRoutes stream 面路由注册（snapshot=一次 GET；stream=WS 升级）。
 func registerStreamRoutes(d *deps, mux *http.ServeMux) {
+	// #427：快照缓存（路由注册即后台首刷+预热；GET 面与 WS 基线同源同缓存零双算）。
+	cache := newSnapshotCache(d)
 	hub := &streamHub{
 		d:      d,
 		bus:    d.o.bus,
 		conns:  map[*streamConn]chan struct{}{},
 		notify: make(chan struct{}, 1),
+		cache:  cache,
 	}
-	mux.HandleFunc("GET /v1/snapshot", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, snapshotPayload(d))
+	mux.HandleFunc("GET /v1/snapshot", func(w http.ResponseWriter, r *http.Request) {
+		cache.serveSnapshotFace(w, d, selectionFromQuery(r.URL.Query()))
 	})
 	mux.HandleFunc("GET /v1/stream", hub.serve)
 }
@@ -81,13 +87,17 @@ func (h *streamHub) serve(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return // 升级失败：Accept 已按 HTTP 语义回执（非 WS 握手=400）
 	}
-	sc := &streamConn{ws: ws}
+	sc := &streamConn{ws: ws, selected: selectionFromQuery(r.URL.Query())}
 	stop := make(chan struct{})
-	h.addConn(sc, stop)
+	sc.wmu.Lock()
+	seq, snap := h.join(sc, stop)
 	defer h.removeConn(sc)
-	// 连接即推基线快照（seq 随帧——消费方据此丢弃迟到 patch）。
-	seq, snap := h.joinSnapshot()
-	if err := sc.writeFrame(map[string]any{"type": "snapshot", "data": snap, "seq": seq}); err != nil {
+	b, err := json.Marshal(map[string]any{"type": "snapshot", "data": sc.selected.project(snap), "seq": seq})
+	if err == nil {
+		err = sc.write(b)
+	}
+	sc.wmu.Unlock()
+	if err != nil {
 		return // 基线下发失败=连接不可用（读循环侧亦将退出）
 	}
 	go sc.pingLoop(stop)
@@ -97,17 +107,6 @@ func (h *streamHub) serve(w http.ResponseWriter, r *http.Request) {
 		if _, _, err := ws.Read(r.Context()); err != nil {
 			break
 		}
-	}
-}
-
-// addConn 登记连接（首连启动泵与总线订阅——惰性装配，无连接零后台开销）。
-func (h *streamHub) addConn(sc *streamConn, stop chan struct{}) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.conns[sc] = stop
-	if !h.started {
-		h.started = true
-		go h.pump()
 	}
 }
 
@@ -121,13 +120,24 @@ func (h *streamHub) removeConn(sc *streamConn) {
 	}
 }
 
-// joinSnapshot 取基线快照（基线缺席=现建并登记——与后续 patch 同基线零错位）。
-// 返回 (当前 seq, 快照)。
-func (h *streamHub) joinSnapshot() (int64, map[string]any) {
+// join records the subscription and its baseline under the same lock.
+func (h *streamHub) join(sc *streamConn, stop chan struct{}) (int64, map[string]any) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.last == nil {
-		h.last = stripGeneratedAt(snapshotPayload(h.d))
+	if h.last == nil || len(h.conns) == 0 {
+		if h.cache != nil {
+			if snap, _, ok := h.cache.snapshotNow(); ok {
+				h.last = stripGeneratedAt(snap)
+			}
+		}
+		if h.last == nil {
+			h.last = stripGeneratedAt(snapshotPayload(h.d))
+		}
+	}
+	h.conns[sc] = stop
+	if !h.started {
+		h.started = true
+		go h.pump()
 	}
 	return h.seq, h.last
 }
@@ -177,7 +187,7 @@ func (h *streamHub) recompute() {
 		h.seq++
 	}
 	h.last = fresh
-	frame := map[string]any{"type": "patch", "patch": ops, "seq": h.seq}
+	seq := h.seq
 	targets := make([]*streamConn, 0, len(h.conns))
 	for sc := range h.conns {
 		targets = append(targets, sc)
@@ -186,32 +196,37 @@ func (h *streamHub) recompute() {
 	if len(ops) == 0 {
 		return // 零差异零帧（兜底拍不打扰）
 	}
-	b, err := json.Marshal(frame)
-	if err != nil {
-		return // 构造面载荷恒可 marshal（防御性——失败=本轮丢弃不崩泵）
-	}
+	frames := map[string][]byte{}
 	for _, sc := range targets {
-		sc.writeRaw(b) // 写失败=该连接读循环侧感知退出（广播不逐连接重试）
+		selected := sc.selected
+		b, cached := frames[selected.key]
+		if !cached {
+			patch := ops
+			if selected.fields != nil || selected.kinds != nil {
+				patch = DiffJSON(selected.project(prev), selected.project(fresh))
+			}
+			if len(patch) > 0 {
+				b, _ = json.Marshal(map[string]any{"type": "patch", "patch": patch, "seq": seq})
+			}
+			frames[selected.key] = b
+		}
+		if len(b) > 0 {
+			sc.writeRaw(b)
+		}
 	}
-}
-
-// writeFrame marshal+写一帧（互斥写）。
-func (c *streamConn) writeFrame(v any) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-	c.writeRaw(b)
-	return nil
 }
 
 // writeRaw 原始帧写（互斥+短超时；慢消费方不拖住泵——写错误由读循环侧感知清场）。
 func (c *streamConn) writeRaw(b []byte) {
-	ctx, cancel := context.WithTimeout(context.Background(), streamWriteTimeout)
-	defer cancel()
 	c.wmu.Lock()
 	defer c.wmu.Unlock()
-	_ = c.ws.Write(ctx, websocket.MessageText, b)
+	_ = c.write(b)
+}
+
+func (c *streamConn) write(b []byte) error {
+	ctx, cancel := context.WithTimeout(context.Background(), streamWriteTimeout)
+	defer cancel()
+	return c.ws.Write(ctx, websocket.MessageText, b)
 }
 
 // pingLoop 30s 服务侧心跳（ping 失败=连接坏——读循环侧感知退出；stop=断连信号）。

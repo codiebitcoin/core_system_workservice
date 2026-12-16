@@ -2,6 +2,7 @@
  * 依赖单向：chat-state.js + 既有公用模块；不 import chat.js / chat-dock.js / chat-apply.js。
  * 所有函数体逐字保留 HEAD，仅补 export 关键字。 */
 
+import { policyStages } from './session-policy.js';
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
 import { deriveStageState, renderStageChunks, renderStageDocs, renderContextDoc, renderDocDiff } from './session-stages.js';
@@ -10,7 +11,7 @@ import { CHAT } from './chat-state.js';
 
 /* ========== #68 会话工作台：纯函数层（零 DOM——node 直测） ========== */
 
-export const STAGE_LABELS = ['背景装配', '任务执行', '整理复盘'];
+export const STAGE_LABELS = ['背景装配', '预更新草稿', '属性回整'];
 /** ① 三阶段 tab 模型：完成/进行中/待触发三态，阶段推进即点亮，已完成可回看。
  * 数据源=deriveStageState（#64 闭环纯函数）——缺席一律显式，不编造阶段产物。 */
 export function stageTabModel(input) {
@@ -30,7 +31,7 @@ export function stageTabModel(input) {
       detail: String(s.detail || ''),
       chunks: s.chunks || [],
       artifacts: s.artifacts || [],
-      /* #137：独立段会话锚（scheme 声明；空=宿主未派生，界面诚实标注——不冒充三条 session）。 */
+      /* #137：独立段会话锚。 */
       sessionId: String(row.sessionId || ''),
       canEditDoc: row.canEditDoc === true,
     };
@@ -40,10 +41,10 @@ export function stageTabModel(input) {
 export function stageBodyHtml(tab) {
   if (!tab) return '<div class="small faint">' + esc(tr('本阶段暂无可展开的过程或产物。')) + '</div>';
   const head = '<div class="chat-stage-detail">' + esc(tab.detail || tr('本阶段暂无记录。')) + '</div>';
-  /* #137：独立会话锚诚实上屏——scheme 未声明/宿主未派生=显式「未派生」，不冒充三条 session。 */
+  /* #137：独立会话锚诚实上屏——scheme 未声明/宿主未派生=显式「未派生」。 */
   const sess = tab.sessionId
     ? '<div class="small faint mono" data-cc-stage-session>本段会话：' + esc(tab.sessionId) + '</div>'
-    : '<div class="small faint" data-cc-stage-session-off>本段未派生独立会话（scheme.sessionId 为空——宿主插件面残余，不冒充）</div>';
+    : '<div class="small faint" data-cc-stage-session-off>本段未派生独立会话</div>';
   if (tab.n === 1) {
     /* S1 允许改文档：结构化上下文文档的每一块都是来源对象——打开来源文档工作台
      * 走既有草稿→Apply 写闸（不旁路写）。优先 ContextPack 自身，其次任一可点来源块。 */
@@ -137,8 +138,11 @@ export function paintStageTabs(el) {
    * （不是渲染后隐藏：不留可被读屏/测试抓到的编造执行结构）。 */
   slot.hidden = false;
   if (CHAT.builtin === true) {
-    slot.innerHTML = '';
-    slot.hidden = true;
+    const policy=CHAT.state?.policy;
+    if (policy?.plan) {
+      const open=slot.querySelector('details')?.open;
+      slot.innerHTML='<details class="builtin-policy"'+(open?' open':'')+'><summary>'+['s1','s2','s3'].map((id)=>esc(tr(policy.plan.stages[id].label))).join(' → ')+'</summary><p class="small faint">'+[CHAT.state.agentRef,CHAT.state.agentProvider,policy.ref,policy.memoryRef].filter(Boolean).map(esc).join(' · ')+'</p>'+policyStages(policy.plan)+'</details>';
+    } else { slot.innerHTML = ''; slot.hidden = true; }
     /* 用户可见同步闸锚：内置会话详情页显式标记（不是渲染后靠文案猜）。 */
     if (el && typeof el.setAttribute === 'function') el.setAttribute('data-cc-builtin', '1');
     return;
@@ -187,7 +191,7 @@ export async function refreshStageTabs(el, ctx) {
     try {
       const r = await api.sessionWritebacks(5);
       if (r && r.ok && r.data && Array.isArray(r.data.items)) CHAT.stageWritebacks = r.data.items;
-    } catch { /* 读失败保留上一拍，不冒充空账 */ }
+    } catch { /* 读失败保留上一拍 */ }
   }
   paintStageTabs(el);
 }

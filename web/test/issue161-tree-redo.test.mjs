@@ -144,13 +144,13 @@ test('#161 行点击直达既有详情：data-go 深链 + hover scope/rv + #73 �
 test('#161 密度：屏内无重复标题/功能描述、双栏组件语言', () => {
   const m = treeModel(objs, treeStateDefaults(), cats);
   const html = treeViewHtml(m, treeStateDefaults(), {});
-  assert.match(html, /class="view-inner tree-redo"/);
+  assert.match(html, /class="view-inner workspace-page tree-redo"/);
   assert.match(html, /class="tree-two"/);
-  assert.ok(!html.includes('<h1>'), '去重复标题');
+  assert.equal((html.match(/<h1>/g) || []).length, 1, '仅一处系统树标题');
   assert.ok(!html.includes('系统里有什么'), '去功能描述文案');
   assert.ok(html.indexOf('data-tree-kinds') < html.indexOf('data-tree-rows'), '左 kind / 右对象行');
   const src = readFileSync(new URL('../src/screens/misc.js', import.meta.url), 'utf8');
-  assert.ok(!src.includes("screenHead(tr('系统树')"), '树屏不再输出屏头');
+  assert.ok(src.includes("workspaceHeading(tr('系统树')"), '树屏使用统一屏头');
   assert.match(src, /treeLandingRoute\(o, docMap\)/, '#73 映射仍在行渲染链路');
   const objSrc = readFileSync(new URL('../src/screens/objects.js', import.meta.url), 'utf8');
   assert.match(objSrc, /setSharedScope\(listUiState\.scope\)/, '#156 objlist 与 tree 同源状态');

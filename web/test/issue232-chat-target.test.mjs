@@ -48,16 +48,10 @@ test('#232 头部/目标条：未绑定=可操作入口；已绑定=对象链接
   assert.match(bound, /data-go="obj\/Proposal\/global\/daily"/);
   assert.match(bound, /data-cc-target-open/);
 
-  const bar = targetSelectorHtml(null, null, ['a', 'b']);
-  assert.match(bar, /data-cc-target-kind/);
-  assert.match(bar, /data-cc-target-name/);
-  assert.match(bar, /data-cc-target-bind/);
-  assert.match(bar, /data-cc-target-finalize/);
-  assert.doesNotMatch(bar, /data-cc-target-clear/, '未绑定不显示解除');
-
-  const boundBar = targetSelectorHtml({ kind: 'Rule', scope: 'global', name: 'r1' }, null, []);
-  assert.match(boundBar, /value="r1"/);
-  assert.match(boundBar, /data-cc-target-clear/);
+  const bar = targetSelectorHtml(null);
+  assert.match(bar, /选择落点/);
+  assert.doesNotMatch(bar, /<select|<input|生成草稿/);
+  assert.match(targetSelectorHtml({ kind: 'Rule', scope: 'global', name: 'r1' }), /落到：.*r1/);
 });
 
 test('#232 会话页不再出现「无在册关联」死文案（头部由目标入口接管），其他调用面保持原空态', () => {
@@ -104,7 +98,8 @@ test('#232 自动定稿时机：本轮 turn/end 正常完成才落草稿（不�
 test('#232 定稿写面：走既有 saveDraft（POST /v1/drafts），端口异常收敛为 ok=false', async () => {
   const seen = [];
   const api = { saveDraft: async (p) => { seen.push(p); return { ok: true, data: { action: 'staged' } }; } };
-  const r = await saveFinalizedDraft(api, { kind: 'Proposal', name: 'daily' }, [{ kind: 'user', text: '需求' }], 'sc-1');
+  const r = await saveFinalizedDraft(api, { kind: 'Proposal', name: 'daily' },
+    [{ kind: 'user', text: '需求' }, { kind: 'assistant', text: '设计说明（#370 设计段非空）' }], 'sc-1');
   assert.equal(r.ok, true);
   assert.equal(seen.length, 1);
   assert.equal(seen[0].kind, 'Proposal');
@@ -114,30 +109,31 @@ test('#232 定稿写面：走既有 saveDraft（POST /v1/drafts），端口异�
 
   const bad = await saveFinalizedDraft(null, { kind: 'Proposal' }, [], 'sc-1');
   assert.equal(bad.ok, false, '写面缺席=显式失败（不假装已保存）');
-  const boom = await saveFinalizedDraft({ saveDraft: async () => { throw new Error('net'); } }, { kind: 'Proposal' }, [], 'sc-1');
+  const boom = await saveFinalizedDraft({ saveDraft: async () => { throw new Error('net'); } }, { kind: 'Proposal' },
+    [{ kind: 'assistant', text: '设计说明' }], 'sc-1');
   assert.equal(boom.ok, false);
   assert.equal(boom.error, 'net');
 });
 
-test('#232 生成草稿产物：去审批 + 去 docApply 深链（不旁路 Apply）', () => {
+test('#232 生成草稿产物：去审批（携带草稿锚直达详情）+ 去 docApply 深链（不旁路 Apply）', () => {
   const html = targetArtifactHtml({ kind: 'Proposal', scope: 'global', name: 'daily' });
   assert.match(html, /已生成草稿/);
-  assert.match(html, /data-go="approvals"/);
+  // #452 B2：去审批不再裸跳 approvals 清单，而是携带 draftKey 直达 approvalDetail。
+  assert.match(html, /data-go="approvals\/draft%7CProposal%7Cglobal%7Cdaily"/);
+  assert.doesNotMatch(html, /data-go="approvals"/);
   assert.match(html, /data-go="doc\/Proposal\/global\/daily"/);
   assert.equal(targetArtifactHtml(null), '');
 });
 
-test('#232 paintTarget：头部与 composer 目标条同源重绘', () => {
-  const head = { innerHTML: '' };
+test('#475 paintTarget：composer 下方只有一行落点控件', () => {
   const bar = { innerHTML: '' };
-  const el = { querySelector: (sel) => (sel === '[data-cc-target-head]' ? head : (sel === '[data-cc-target-bar]' ? bar : null)) };
-  CHAT.target = { kind: 'Proposal', scope: 'global', name: 'daily', label: '' };
+  const el = { querySelector: (sel) => sel === '[data-cc-target-bar]' ? bar : null };
+  CHAT.target = { kind: 'Proposal', scope: 'global', name: 'daily' };
   CHAT.artifact = null;
-  CHAT.targetNames = ['daily'];
   paintTarget(el);
-  assert.match(head.innerHTML, /Proposal\/global\/daily/);
-  assert.match(bar.innerHTML, /data-cc-target-finalize/);
+  assert.match(bar.innerHTML, /落到：.*daily/);
+  assert.equal(Array.from(bar.innerHTML.matchAll(/data-cc-target-open/g)).length, 1);
   CHAT.target = null;
   paintTarget(el);
-  assert.match(head.innerHTML, /未绑定 · 点此选择目标对象/);
+  assert.match(bar.innerHTML, /选择落点/);
 });

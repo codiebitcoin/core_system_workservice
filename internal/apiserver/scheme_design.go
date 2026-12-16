@@ -94,7 +94,7 @@ func registerSchemeDesignRoutes(mux *http.ServeMux, sch designFacetScheme, desig
 			return
 		}
 		name := strings.TrimSpace(r.URL.Query().Get("name"))
-		payload := designFacetPayload(r.Context(), k, name, files, designDocs, objects)
+		payload := designFacetPayload(r.Context(), k, name, strings.TrimSpace(r.URL.Query().Get("scope")), files, designDocs, objects)
 		writeJSON(w, http.StatusOK, payload)
 	})
 }
@@ -164,20 +164,27 @@ func parseDesignRefWord(ref string, files []docrepo.File) (string, string) {
 func matchDesignDoc(kind string, files []docrepo.File) *docrepo.File {
 	lk := strings.ToLower(kind)
 	prim := map[string]bool{lk + ".md": true, lk + "-design.md": true}
+	var fallback *docrepo.File
 	for i := range files {
 		base := strings.ToLower(path.Base(files[i].Path))
 		if prim[base] {
-			return &files[i]
+			if files[i].Repo != builtinDesignRepo {
+				return &files[i]
+			}
+			fallback = &files[i]
 		}
 	}
 	// 回退：路径含 kind 且以 -design.md 收尾（systems/**/docs/<name>-design.md 族）。
 	for i := range files {
+		if files[i].Repo == builtinDesignRepo {
+			continue
+		}
 		p := strings.ToLower(files[i].Path)
 		if strings.Contains(p, lk) && strings.HasSuffix(p, "-design.md") {
 			return &files[i]
 		}
 	}
-	return nil
+	return fallback
 }
 
 // matchExampleDoc kind 示例实例词形匹配（examples/ 目录优先，basename 双词形兜底）。
@@ -201,8 +208,8 @@ func matchExampleDoc(kind string, files []docrepo.File) *docrepo.File {
 func designCoverageRow(k scheme.Kind, files []docrepo.File) map[string]any {
 	row := map[string]any{"kind": k.Name, "template": len(k.Spec) > 0 || len(k.Fields) > 0}
 	var design, example *docrepo.File
-	if _, p := designRefOfKind(k, files); p != "" {
-		design = findFile(p, files)
+	if repo, p := designRefOfKind(k, files); p != "" {
+		design = findFile(repo, p, files)
 	}
 	if design == nil {
 		design = matchDesignDoc(k.Name, files)
@@ -227,17 +234,45 @@ func designCoverageRow(k scheme.Kind, files []docrepo.File) map[string]any {
 }
 
 // findFile 精确 path 命中（designRef 显式词形直查）。
-func findFile(p string, files []docrepo.File) *docrepo.File {
+func findFile(repo, p string, files []docrepo.File) *docrepo.File {
 	for i := range files {
-		if files[i].Path == p {
+		if files[i].Repo == repo && files[i].Path == p {
 			return &files[i]
 		}
 	}
 	return nil
 }
 
+// A deployment can document an existing workflow without changing its declaration.
+func scopedWorkflowDesign(scope, name string, files []docrepo.File) *docrepo.File {
+	p := "workflow-design/" + scope + "/" + name + ".md"
+	var match *docrepo.File
+	for i := range files {
+		if files[i].Repo != builtinDesignRepo && files[i].Path == p {
+			if match != nil {
+				return nil
+			}
+			match = &files[i]
+		}
+	}
+	return match
+}
+
+func setObjectDesign(entry map[string]any, doc *docrepo.Doc) {
+	entry["resolved"] = map[string]any{"repo": doc.Repo, "path": doc.Path}
+	entry["designDoc"] = designFacetDocument(doc)
+}
+
+func designFacetDocument(doc *docrepo.Doc) map[string]any {
+	payload := map[string]any{"repo": doc.Repo, "path": doc.Path, "sha": doc.Sha, "content": doc.ContentStr}
+	if doc.Repo == builtinDesignRepo {
+		payload["source"], payload["readOnly"] = "builtin", true
+	}
+	return payload
+}
+
 // designFacetPayload 单 kind 设计分面载荷（设计态三子面 + 运行时态清点，分立不混装）。
-func designFacetPayload(ctx context.Context, k scheme.Kind, name string, files []docrepo.File, designDocs DesignDocs, objects ObjectSource) map[string]any {
+func designFacetPayload(ctx context.Context, k scheme.Kind, name, scope string, files []docrepo.File, designDocs DesignDocs, objects ObjectSource) map[string]any {
 	row := designCoverageRow(k, files)
 	payload := map[string]any{"kind": k.Name, "missing": row["missing"], "ok": row["ok"]}
 	// 设计态。
@@ -245,9 +280,7 @@ func designFacetPayload(ctx context.Context, k scheme.Kind, name string, files [
 	payload["design"] = map[string]any{"template": template}
 	if dd, _ := row["designDoc"].(map[string]any); dd != nil {
 		if doc, err := designDocs.Read(str(dd["repo"]), str(dd["path"])); err == nil && doc != nil {
-			payload["design"].(map[string]any)["designDoc"] = map[string]any{
-				"repo": doc.Repo, "path": doc.Path, "sha": doc.Sha, "content": doc.ContentStr,
-			}
+			payload["design"].(map[string]any)["designDoc"] = designFacetDocument(doc)
 		}
 	}
 	if ex, _ := row["example"].(map[string]any); ex != nil {
@@ -258,8 +291,16 @@ func designFacetPayload(ctx context.Context, k scheme.Kind, name string, files [
 		}
 	}
 	// 对象级 designRef（name 给定时）——workflow 详情页直显自己的设计文档（验收 1）。
-	if name != "" && objects != nil {
-		obj, err := pickObject(ctx, objects, k.Name, name)
+	if name != "" {
+		var obj *repository.Object
+		var err error
+		if objects != nil {
+			if scope == "" {
+				obj, err = pickObject(ctx, objects, k.Name, name)
+			} else {
+				obj, err = objects.Get(ctx, k.Name, scope, name)
+			}
+		}
 		if err != nil {
 			payload["object"] = map[string]any{"error": err.Error()}
 		} else if obj != nil {
@@ -268,10 +309,38 @@ func designFacetPayload(ctx context.Context, k scheme.Kind, name string, files [
 			if repo != "" && p != "" {
 				entry["resolved"] = map[string]any{"repo": repo, "path": p}
 				if doc, err := designDocs.Read(repo, p); err == nil && doc != nil {
-					entry["designDoc"] = map[string]any{"repo": doc.Repo, "path": doc.Path, "sha": doc.Sha, "content": doc.ContentStr}
+					setObjectDesign(entry, doc)
+				}
+			}
+			if k.Name == "Workflow" && entry["designDoc"] == nil {
+				if file := scopedWorkflowDesign(obj.Scope, obj.Name, files); file != nil {
+					if doc, err := designDocs.Read(file.Repo, file.Path); err == nil && doc != nil {
+						setObjectDesign(entry, doc)
+					}
 				}
 			}
 			payload["object"] = entry
+		}
+
+		entry, _ := payload["object"].(map[string]any)
+		objectScope := str(entry["scope"])
+		if objectScope == "" {
+			objectScope = scope
+		}
+		if k.Name == "Scheme" && objectScope == "builtin" && name == "default" && entry["designDoc"] == nil {
+			if doc, err := designDocs.Read(builtinDesignRepo, builtinSchemeDesignPath); err == nil {
+				entry = map[string]any{"name": name, "scope": objectScope}
+				setObjectDesign(entry, doc)
+				payload["object"] = entry
+			}
+		}
+		if k.Name == "Workflow" && (objectScope == "" || objectScope == "global") && entry["designDoc"] == nil {
+			path := builtinWorkflowDesignPath(name)
+			if doc, err := designDocs.Read(builtinDesignRepo, path); err == nil && doc != nil {
+				entry = map[string]any{"name": name, "scope": "global", "designRef": str(entry["designRef"])}
+				setObjectDesign(entry, doc)
+				payload["object"] = entry
+			}
 		}
 	}
 	// 运行时态：现势对象清点（count+最新 8 名——清点面，不倒正文）。

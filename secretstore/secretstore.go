@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sqlcompat"
@@ -108,6 +109,13 @@ func stamp() string { return time.Now().UTC().Format(time.RFC3339Nano) }
 // Set 落（或更新）一条秘密值（upsert）。name/value 非空校验；空值=拒绝（空值无凭据语义，
 // 拒绝可防误清）。
 func (s *Store) Set(name, value string) error {
+	if strings.HasPrefix(name, documentPrefix) {
+		return ErrNotFound
+	}
+	return s.set(name, value)
+}
+
+func (s *Store) set(name, value string) error {
 	if name == "" || value == "" {
 		return errors.New("secretstore: name 与 value 皆必填（空值拒绝——清空走 Delete）")
 	}
@@ -121,6 +129,10 @@ ON CONFLICT (name) DO UPDATE SET value=excluded.value, updated_at=excluded.updat
 
 // Delete 删一条秘密；键不存在=幂等成功。
 func (s *Store) Delete(name string) error {
+	if strings.HasPrefix(name, documentPrefix) {
+		return ErrNotFound
+	}
+
 	if name == "" {
 		return errors.New("secretstore: name 必填")
 	}
@@ -153,7 +165,7 @@ type SecretInfo struct {
 	UpdatedAt time.Time
 }
 
-// List 秘密元数据清单（名称+更新时刻，按名排序；永不携带值）。
+// List 列出可由凭据管理页维护的名称和更新时间。文档引用仅按所属范围解析。
 func (s *Store) List() ([]SecretInfo, error) {
 	rows, err := s.db.Query(`SELECT name, updated_at FROM secret ORDER BY name`)
 	if err != nil {
@@ -165,6 +177,9 @@ func (s *Store) List() ([]SecretInfo, error) {
 		var name, ts string
 		if err := rows.Scan(&name, &ts); err != nil {
 			return nil, fmt.Errorf("secretstore: 读行: %w", err)
+		}
+		if strings.HasPrefix(name, documentPrefix) {
+			continue
 		}
 		t, err := time.Parse(time.RFC3339Nano, ts)
 		if err != nil {
@@ -192,6 +207,9 @@ func (s *Store) Count() (int, error) {
 // 其余形态（含明文）=错误（引用式取值闸门——与 repository 写路径同前缀集合）。
 func (s *Store) Resolve(source string) (string, error) {
 	if name, ok := cutPrefix(source, "secret:"); ok {
+		if strings.HasPrefix(name, documentPrefix) {
+			return "", ErrNotFound
+		}
 		if name == "" {
 			return "", fmt.Errorf("secretstore: secret: 来源缺名称（%q）", source)
 		}

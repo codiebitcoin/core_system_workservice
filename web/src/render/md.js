@@ -159,13 +159,34 @@ export function minimalRender(src) {
   return out.join('');
 }
 
+// Preview documents use the generated code toolbar after sanitizing Markdown.
+// Preserve only its fixed classes, so source Markdown cannot apply console UI classes.
+const CODE_BLOCK_CLASSES = new Set(['md-code-block', 'wrap', 'md-code-head', 'md-code-lang',
+  'md-code-acts', 'md-code-btn', 'md-code-wrap', 'md-code-copy', 'md-pre']);
+
+function sanitizeWithCodeBlocks(raw) {
+  const body = DOMPurify.sanitize(raw, { ...PURIFY_CFG, ADD_TAGS: ['div'], ADD_ATTR: ['class'], RETURN_DOM: true });
+  for (const el of body.querySelectorAll('[class]')) {
+    const allowed = [...el.classList].filter((name) => CODE_BLOCK_CLASSES.has(name));
+    if (allowed.length) el.className = allowed.join(' ');
+    else el.removeAttribute('class');
+  }
+  return body.innerHTML;
+}
+
 /** markdown 渲染入口：浏览器=marked+DOMPurify；无 DOM 环境=minimalRender（同源降级）。 */
-export function renderMarkdown(src) {
+export function renderMarkdown(src, resolveRef, { codeBlocks = false } = {}) {
   const s = String(src == null ? '' : src);
   if (purifySupported()) {
     let raw = '';
-    try { raw = marked.parse(s); } catch { raw = ''; }
-    const clean = sanitizeHtml(raw);
+    try {
+      raw = marked.parse(s, resolveRef ? { walkTokens(token) {
+        if (token.type === 'image' || token.type === 'link') {
+          token.href = resolveRef(token.href, token.type);
+        }
+      } } : undefined);
+    } catch { raw = ''; }
+    const clean = codeBlocks ? sanitizeWithCodeBlocks(raw) : sanitizeHtml(raw);
     return clean || minimalRender(s); // 全滤空=降级纯转义（词形不丢）
   }
   return minimalRender(s);
@@ -183,7 +204,7 @@ export function loadYaml(src) {
   }
 }
 
-/** 常用字段人话释义（缺省=无释义行不冒充）。 */
+/** 常用字段人话释义。 */
 const FIELD_GLOSS = {
   name: tr('名称'), scope: tr('作用域'), resourceVersion: tr('版本号'), goalRef: tr('目标文档'), descRef: tr('说明文档'),
   docs: tr('相关文档'), externalRefs: tr('外部依赖'), instances: tr('服务实例'), builtinServices: tr('内置服务'),

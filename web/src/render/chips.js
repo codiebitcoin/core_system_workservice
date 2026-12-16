@@ -48,7 +48,7 @@ export function emptyBox(title, sub = '', actionHtml = '') {
     (actionHtml ? '<div class="e-act">' + actionHtml + '</div>' : '') + '</div>';
 }
 
-/** 骨架行（装载中词形——不冒充内容）。 */
+/** 骨架行。 */
 export function skeletonRows(n = 3) {
   let html = '';
   for (let i = 0; i < (Number(n) || 3); i++) html += '<div class="skel-row"><div class="skel" style="width:' + (30 + (i * 17) % 50) + '%"></div></div>';
@@ -81,10 +81,7 @@ export function sessionTargetOf(sess) {
   return 'session/' + encSeg(s); // 裸 id=既有词形兜底
 }
 
-/** tag 深链（V-01）：docs/tag/:tag——docs 屏第三段=tag 过滤预填。 */
-export function tagRoute(tag) {
-  return 'docs/tag/' + encSeg(tag);
-}
+export { objectBrowseRoute, tagRoute } from '../core/object-browse-route.js';
 
 /** 编辑器深链：doc/:kind/:scope/:name。 */
 export function docRoute(kind, scope, name) {
@@ -169,7 +166,7 @@ function truncTxt(s, n) { return s.length > n ? s.slice(0, n) + '…' : s; }
 /* 文档状态徽（2026-11-26 二次裁决：所属 workflow 动了=Running→「同步中」，否则「已同步」——
  * 单一语义：同步中=该文档关联的工作流正在运行。
  * runs=snapshot.runs 聚合；匹配面=involved/target/route/workflow 词形包含对象名（窗口内可见事实）。
- * V-07：Running 徽可点——命中 run 可解析=运行详情深链 wf/:name/r/:n（不可解析=纯文本不冒充）。 */
+ * V-07：Running 徽可点——命中 run 可解析=运行详情深链 wf/:name/r/:n。 */
 export function syncBadge(runs, name) {
   const active = (runs || []).filter((r) => {
     const st = String((r && (r.status || r.state)) || '');

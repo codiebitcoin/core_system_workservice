@@ -5,11 +5,11 @@
 //
 //	POST /v1/users/login                  token 登录（凭据零明文回显——回执只出主体与会话元数据）
 //	POST /v1/users/logout                 注销（幂等）
-//	GET  /v1/users/me                     现登录主体投影（user/roles/lastSeen——无票=401 不冒充）
+//	GET  /v1/users/me                     现登录主体投影
 //	GET  /v1/users/bindings               绑定清单（UserBinding 账投影）
 //	POST /v1/users/bindings               创建绑定（一个渠道一种绑定——冲突 409）
 //	DELETE /v1/users/bindings/{kind}      撤销绑定（在册才撤；不在册=404）
-//	GET  /v1/users/notify-prefs           本人通知偏好（缺席=诚实缺席词形不冒充已配置）
+//	GET  /v1/users/notify-prefs           本人通知偏好
 //	PUT  /v1/users/notify-prefs           编辑本人偏好（词形闸 400；写面门控同 apply）
 package apiserver
 
@@ -164,7 +164,7 @@ func (u *userDocStore) GetPrefs(user string) (usersys.Prefs, bool, error) {
 	o, err := u.objects.Get(u.ctx(), "NotificationPreference", "global", prefsObjName(user))
 	if err != nil {
 		if errorsIsNotFound(err) {
-			return usersys.Prefs{}, false, nil // 缺席=未配置（诚实缺席，不冒充）
+			return usersys.Prefs{}, false, nil // 缺席=未配置
 		}
 		return usersys.Prefs{}, false, err
 	}
@@ -242,6 +242,16 @@ func registerUsersRoutes(d *deps, mux *http.ServeMux) {
 		if !needFace(w) {
 			return
 		}
+		portal, err := portalOf(r, d.o)
+		if err != nil {
+			userWorkbenchError(w, http.StatusServiceUnavailable, "用户系统配置暂不可用")
+			return
+		}
+		if portal.Type == "sso" {
+			userWorkbenchError(w, http.StatusForbidden, "请使用 SSO 登录")
+			return
+		}
+		root := currentBuiltinRoot(d.sch)
 		var req struct {
 			User string `json:"user"`
 			Cred string `json:"cred"` // 登录凭据（校验即弃——响应/日志/事件零回显零成分）
@@ -254,11 +264,35 @@ func registerUsersRoutes(d *deps, mux *http.ServeMux) {
 		if user == "" {
 			user = "user/global/" + usersys.LoginSubject
 		}
+		if portal.Type != "" || root.Account != "" {
+			name := strings.TrimPrefix(user, "user/global/")
+			if !usersys.AccountName.MatchString(name) {
+				userWorkbenchError(w, http.StatusBadRequest, "登录名无效")
+				return
+			}
+			user = "user/global/" + name
+		}
 		var expected usersys.Expectation
 		if d.o.usersRefs != nil {
 			expected = d.o.usersRefs(user)
 		}
-		sess, err := ledger.LoginRefs(store, user, req.Cred, now(), expected.Values, expected.ConnectorRefs)
+		expected = portal.Restrict(expected)
+		var sess *usersys.LoginSession
+		if root.Account != "" && user == "user/global/"+root.Account {
+			password, passwordErr := builtinRootPassword(d.o, root)
+			if passwordErr != nil {
+				userWorkbenchError(w, http.StatusServiceUnavailable, "内置根账号的密码 Secret 暂不可用")
+				return
+			}
+			sess, err = ledger.LoginBuiltinRoot(store, user, req.Cred, password, builtinRootSource(root), now())
+		} else {
+			sess, err = ledger.LoginRefs(store, user, req.Cred, now(), expected.Values, expected.ConnectorRefs)
+		}
+		if err != nil && errorsIs(err, usersys.ErrNoCredentials) && expected.NoCredReason != "" {
+			// issue #436 缺口成因透传：主体不在册/声明未落库分立成词（errors.Is 判定
+			// 零翻转——下方 env-token 直通与 503 投影口径不变）。
+			err = fmt.Errorf("%w: %s", err, expected.NoCredReason)
+		}
 		cred := req.Cred // #307：原文留副本供 env-token 直通比对（req.Cred 随即清零零残留）
 		req.Cred = ""    // 受理即弃（后续路径零凭据残留）
 		if err != nil {
@@ -266,7 +300,8 @@ func registerUsersRoutes(d *deps, mux *http.ServeMux) {
 			// 内置 env-token 可作登录凭据直通（与写面鉴权闸同一 token、同一 cookie 通道）——
 			// 「token 登录」从此真的被服务端消费（#283 token 会话写权准入的登录半边收口）。
 			// token 鉴权关断的部署（authToken 空）不给假登录：原样回 503（前端词形提示免鉴权）。
-			if errorsIs(err, usersys.ErrNoCredentials) && d.o.authToken != "" && strings.TrimSpace(cred) == d.o.authToken {
+			if root.Account == "" && (portal.Type == "" || portal.Type == "builtin") && errorsIs(err, usersys.ErrNoCredentials) &&
+				d.o.authToken != "" && strings.TrimSpace(cred) == d.o.authToken {
 				setCoreTokenCookie(w, d.o.authToken)
 				writeJSON(w, http.StatusOK, map[string]any{
 					"user": EnvTokenSubject, "loginAt": now().UTC().Format(time.RFC3339),
@@ -276,7 +311,7 @@ func registerUsersRoutes(d *deps, mux *http.ServeMux) {
 				return
 			}
 			switch {
-			case errorsIs(err, usersys.ErrNoCredentials):
+			case errorsIs(err, usersys.ErrNoCredentials), errorsIs(err, usersys.ErrSessionUnavailable):
 				writeErr(w, http.StatusServiceUnavailable, err)
 			case errorsIs(err, usersys.ErrUnauthorized):
 				writeErr(w, http.StatusUnauthorized, err)
@@ -296,7 +331,10 @@ func registerUsersRoutes(d *deps, mux *http.ServeMux) {
 			writeErr(w, http.StatusServiceUnavailable, fmt.Errorf("用户面未配置（usersys 面缺席）"))
 			return
 		}
-		ledger.Logout(getCookie(r))
+		if err := ledger.Logout(getCookie(r)); err != nil {
+			writeErr(w, http.StatusServiceUnavailable, err)
+			return
+		}
 		clearUsersSessionCookie(w)
 		writeJSON(w, http.StatusOK, map[string]any{"loggedOut": true})
 	})
@@ -315,7 +353,22 @@ func registerUsersRoutes(d *deps, mux *http.ServeMux) {
 			writeErr(w, http.StatusUnauthorized, fmt.Errorf("未登录（会话缺席或已过期——重新登录）"))
 			return
 		}
-		writeJSON(w, http.StatusOK, meAccount(d.o, sess))
+		account := meAccount(d.o, sess)
+		if d.o.ldapRoles != nil {
+			account.Roles = append(account.Roles, d.o.ldapRoles(r.Context(), sess)...)
+		}
+		account.Roles = append(account.Roles, builtinRootRoles(d.sch)(r.Context(), sess)...)
+		account.Roles = append(account.Roles, d.directoryGroupRoles(r.Context(), sess)...)
+		if strings.HasPrefix(account.AuthSource, usersys.LDAPSessionPrefix) {
+			account.AuthSource = "ldap"
+		}
+		if strings.HasPrefix(account.AuthSource, usersys.SSODirectoryPrefix) {
+			account.AuthSource = "authentik"
+		}
+		if strings.HasPrefix(sess.AuthSource, builtinRootPrefix) {
+			account.AuthSource = "builtin-root"
+		}
+		writeJSON(w, http.StatusOK, account)
 	})
 	mux.HandleFunc("GET /v1/users/bindings", func(w http.ResponseWriter, _ *http.Request) {
 		if !needFace(w) {
@@ -409,7 +462,7 @@ func registerUsersRoutes(d *deps, mux *http.ServeMux) {
 		if !ok {
 			writeJSON(w, http.StatusOK, map[string]any{
 				"configured": false,
-				"note":       "偏好未配置（缺省=全渠道放行、等级下限 info——不冒充已配置）",
+				"note":       "偏好未配置",
 			})
 			return
 		}
@@ -483,7 +536,7 @@ func clearUsersSessionCookie(w http.ResponseWriter) {
 }
 
 // meAccount 主体投影（会话账是登录态权威；usersMe 注入=文档面补充 display/roles/groups——
-// 文档面缺席（SSO 用户未建 User 对象）时保留会话主体，不冒充已映射角色）。
+// 文档面缺席（SSO 用户未建 User 对象）时保留会话主体）。
 func meAccount(o *options, sess *usersys.LoginSession) usersys.Account {
 	acct := usersys.Account{
 		User: sess.User, Display: sess.Display, Roles: append([]string{}, sess.Roles...),

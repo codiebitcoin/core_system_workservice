@@ -11,6 +11,7 @@ import { t as tr } from '../core/i18n.js';
 import { nodeKey, turnTailOf, todoModel, usageTotal, usageDetail, formatClock, stepGroupsOf, commandLineOf, isCommandNode } from './chat-nodes.js';
 import { extractRefs } from './chat-refs.js';
 import { humanWord } from '../core/human-words.js';
+import { messageFilesHtml } from './chat-files.js';
 
 /* ---------- #292：消息正文裸键值枚举行 → 人话要素行 ---------- */
 
@@ -290,6 +291,7 @@ export function renderTranscriptBody(nodes, opts) {
 /** 节点 → HTML（chat.js nodeHtml v5 权威）。 */
 export function nodeHtml(n, names) {
   if (n.kind === 'user') {
+    const files = messageFilesHtml(n.attachments);
     const pending = n.pending
       ? '<div class="chat-pending">' + esc(tr('送达中…')) + '</div>'
       : (n.injected ? '<div class="chat-pending">' + esc(tr('注入上下文')) + '</div>' : '');
@@ -298,7 +300,7 @@ export function nodeHtml(n, names) {
         '<button class="btn btn-ghost sm" data-cc-retry="' + esc(String(n.requestId || '')) + '">' + esc(tr('重试')) + '</button></div>'
       : '';
     return '<div class="chat-msg-user" data-node="' + esc(nodeKey(n)) + '"' + clockAttr(n) + '>' +
-      '<div class="chat-bubble">' + (n.text ? renderMarkdown(n.text) : '<span class="faint">…</span>') + '</div>' +
+      '<div class="chat-bubble">' + (n.text ? renderMarkdown(n.text) : (files ? '' : '<span class="faint">…</span>')) + files + '</div>' +
       (pending || err ? '<div>' + pending + err + '</div>' : '') +
       '</div>';
   }

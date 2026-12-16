@@ -12,6 +12,9 @@ package repository
 import (
 	"context"
 	"fmt"
+	"strings"
+
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 )
 
 // SearchContent 正文子串检索（limit<=0 时缺省 200；scanned=全库对象数，matched=命中总数）。
@@ -23,19 +26,24 @@ func (r *SQLiteRepo) SearchContent(ctx context.Context, needle string, limit int
 	if limit <= 0 {
 		limit = 200
 	}
+	where, params, err := r.documentVisibility(ctx)
+	if err != nil {
+		return nil, 0, 0, nil, err
+	}
 	var scanned int
-	if err := r.db.QueryRowContext(ctx, `SELECT count(*) FROM doc`).Scan(&scanned); err != nil {
+	if err := r.db.QueryRowContext(ctx, `SELECT count(*) FROM doc WHERE `+where, params...).Scan(&scanned); err != nil {
 		return nil, 0, 0, nil, fmt.Errorf("repository: 正文检索规模账: %w", err)
 	}
 	var matched int
+	params = append(params, needle)
 	if err := r.db.QueryRowContext(ctx,
-		`SELECT count(*) FROM doc WHERE instr(content, ?) > 0`, needle).Scan(&matched); err != nil {
+		`SELECT count(*) FROM doc WHERE `+where+` AND instr(content, ?) > 0`, params...).Scan(&matched); err != nil {
 		return nil, 0, 0, nil, fmt.Errorf("repository: 正文命中计数: %w", err)
 	}
 	// 按类型计数取全量命中（不随明细 limit 截断——「按类型：X 579」不能写成 200）。
 	byKind := map[string]int{}
 	kindRows, err := r.db.QueryContext(ctx,
-		`SELECT kind, count(*) FROM doc WHERE instr(content, ?) > 0 GROUP BY kind`, needle)
+		`SELECT kind, count(*) FROM doc WHERE `+where+` AND instr(content, ?) > 0 GROUP BY kind`, params...)
 	if err != nil {
 		return nil, 0, 0, nil, fmt.Errorf("repository: 正文命中分类: %w", err)
 	}
@@ -51,8 +59,8 @@ func (r *SQLiteRepo) SearchContent(ctx context.Context, needle string, limit int
 	kindRows.Close()
 
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT kind, scope, name, resource_version, content FROM doc
-		 WHERE instr(content, ?) > 0 ORDER BY kind, scope, name LIMIT ?`, needle, limit)
+		`SELECT kind, scope, name, resource_version, content FROM doc WHERE `+where+
+			` AND instr(content, ?) > 0 ORDER BY kind, scope, name LIMIT ?`, append(params, limit)...)
 	if err != nil {
 		return nil, 0, 0, nil, fmt.Errorf("repository: 正文检索: %w", err)
 	}
@@ -71,4 +79,33 @@ func (r *SQLiteRepo) SearchContent(ctx context.Context, needle string, limit int
 		return nil, 0, 0, nil, fmt.Errorf("repository: 正文检索遍历: %w", err)
 	}
 	return out, scanned, matched, byKind, nil
+}
+
+func (r *SQLiteRepo) documentVisibility(ctx context.Context) (string, []any, error) {
+	ordinary := "(kind<>? AND (kind<>? OR scope IN ('global','builtin')))"
+	args := []any{scheme.DocumentKind, "Provider"}
+	if DocumentActor(ctx) == "" {
+		return ordinary, args, nil
+	}
+	rows, err := r.db.QueryContext(ctx, "SELECT DISTINCT scope FROM doc WHERE kind IN (?,?)", scheme.DocumentKind, "Provider")
+	if err != nil {
+		return "", nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var scope string
+		if err := rows.Scan(&scope); err != nil {
+			return "", nil, err
+		}
+		if DocumentAllowed(ctx, scope, "read") {
+			args = append(args, scope)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return "", nil, err
+	}
+	if len(args) == 2 {
+		return ordinary, args, nil
+	}
+	return "(" + ordinary + " OR scope IN (" + strings.TrimSuffix(strings.Repeat("?,", len(args)-2), ",") + "))", args, nil
 }

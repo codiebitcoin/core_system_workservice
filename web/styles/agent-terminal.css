@@ -1,0 +1,38 @@
+.agent-terminal-tab {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: #15191f;
+  color: #eef0f2;
+}
+
+.agent-terminal-tab > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 14px;
+  border-bottom: 1px solid #3a414b;
+}
+
+.agent-terminal-tab h1 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.agent-terminal-tab [role="status"] {
+  color: #bcc4d0;
+}
+
+.agent-terminal-tab a {
+  margin-left: auto;
+  color: #b5d6ff;
+}
+
+.agent-terminal-tab-screen {
+  min-width: 0;
+  min-height: 0;
+  padding: 6px 8px;
+  overflow: auto;
+}

@@ -39,6 +39,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventbus"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/permission"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 )
 
 // 拒绝哨兵（读面按此映射状态码；与 apply/repository 哨兵词汇对齐）。
@@ -98,7 +99,7 @@ type Violation struct {
 var (
 	lintIPRe     = regexp.MustCompile(`([0-9]{1,3}\.){3}[0-9]{1,3}`)
 	lintIPAllow  = regexp.MustCompile(`127\.0\.0\.1|0\.0\.0\.0|255\.255\.255\.255|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.`)
-	lintPathRe   = regexp.MustCompile(`(?:^|[\s（(「【"'[])(?:/root/|/home/[a-zA-Z0-9._-]+/)`) // #267：路径词形须以词边界起始——『owner-workflow/root/通知』这类列举分隔斜杠不是部署路径
+	lintPathRe   = regexp.MustCompile(`(?:^|[\s（(「【"'[])(?:` + repository.SanitizePathPattern + `)`) // #400 单点声明 // #267：路径词形须以词边界起始——『owner-workflow/root/通知』这类列举分隔斜杠不是部署路径
 	lintIdentRe  = regexp.MustCompile(`code27\.cn|bigmodel|GLM_CODING|DEEPSEEK_API_KEY|DASHSCOPE_API_KEY|MOONSHOT_API_KEY|glm-[0-9]`)
 	lintTruncate = 80
 )
@@ -145,6 +146,8 @@ type File struct {
 	Path  string `json:"path"`
 	Sha   string `json:"sha"`
 	Bytes int    `json:"bytes"`
+
+	sidecarSHA string
 }
 
 // Commit 最近一次提交投影（任务书读面判据「打开显示正文与最近提交」）。
@@ -272,10 +275,11 @@ func ObjectKey(repo, path string) string { return "DesignDoc/" + repo + "/" + pa
 // 白名单校验（读/写共用同一闸）
 // ─────────────────────────────────────────────────────────────────────────────
 
-// validatePath 白名单闸：注册仓 ∧ 相对干净路径 ∧ .md 设计文档 ∧ 不落 .git/。
-// 越权路径=ErrForbidden（任务书判据「非白名单路径 → 403」）。
-func validatePath(repo, path string) error {
-	if repo == "" || path == "" {
+// ValidateDocPath 设计文档路径词形预检（对外——生成端提案前自检用；#462）。
+// 与读写共用同一把白名单尺：只校验路径词形（相对干净/.md/不落 .git），
+// 仓注册由 validatePath（Set.repo）负责；坏词形=ErrForbidden，生成端据此不产提案。
+func ValidateDocPath(path string) error {
+	if path == "" {
 		return ErrInvalid
 	}
 	if strings.ContainsAny(path, "\\\x00") || strings.Contains(path, "\n") {
@@ -302,6 +306,15 @@ func validatePath(repo, path string) error {
 	return nil
 }
 
+// validatePath 白名单闸：注册仓 ∧ 相对干净路径 ∧ .md 设计文档 ∧ 不落 .git/。
+// 越权路径=ErrForbidden（任务书判据「非白名单路径 → 403」）。
+func validatePath(repo, path string) error {
+	if repo == "" || path == "" {
+		return ErrInvalid
+	}
+	return ValidateDocPath(path)
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // 读面（权威=git HEAD）
 // ─────────────────────────────────────────────────────────────────────────────
@@ -316,19 +329,26 @@ func (s *Set) List() ([]File, error) {
 		if err != nil {
 			continue // 空仓（无 HEAD）=零文件合法
 		}
+		first := len(out)
+		sidecars := make(map[string]string)
 		for _, rec := range strings.Split(tree, "\x00") {
 			if rec == "" {
 				continue
 			}
 			meta, p, ok := strings.Cut(rec, "\t")
-			if !ok || !strings.HasSuffix(p, ".md") {
-				continue
-			}
 			fields := strings.Fields(meta) // mode type sha
-			if len(fields) < 3 {
+			if !ok || len(fields) < 3 {
 				continue
 			}
-			out = append(out, File{Repo: r.Name, Path: p, Sha: fields[2]})
+			switch {
+			case strings.HasSuffix(p, ".md"):
+				out = append(out, File{Repo: r.Name, Path: p, Sha: fields[2]})
+			case strings.HasSuffix(p, ".md.metadatainfo") && fields[1] == "blob":
+				sidecars[strings.TrimSuffix(p, ".metadatainfo")] = fields[2]
+			}
+		}
+		for i := first; i < len(out); i++ {
+			out[i].sidecarSHA = sidecars[out[i].Path]
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -355,6 +375,47 @@ func (s *Set) Read(repoName, path string) (*Doc, error) {
 		return nil, err
 	}
 	return s.read(r, path)
+}
+
+// ReadVersion resolves a recorded blob prefix in the named document's history.
+func (s *Set) ReadVersion(repoName, path, prefix string) (*Doc, error) {
+	if len(prefix) < 12 || len(prefix) > 64 || strings.Trim(prefix, "0123456789abcdef") != "" {
+		return nil, fmt.Errorf("%w: 无效的设计文档修订", ErrNotFound)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.repo(repoName)
+	if !ok {
+		return nil, ErrNoRepo
+	}
+	if err := validatePath(repoName, path); err != nil {
+		return nil, err
+	}
+	if doc, err := s.read(r, path); err == nil && strings.HasPrefix(doc.Sha, prefix) {
+		return doc, nil
+	}
+	history, err := r0git(r.Root, "rev-list", "--objects", "HEAD", "--", path)
+	if err != nil {
+		return nil, fmt.Errorf("%w: 读取设计文档历史失败 %s/%s", ErrGit, repoName, path)
+	}
+	sha := ""
+	for _, line := range strings.Split(history, "\n") {
+		id, file, found := strings.Cut(line, " ")
+		if found && file == path && strings.HasPrefix(id, prefix) {
+			if sha != "" && sha != id {
+				return nil, fmt.Errorf("%w: 设计文档修订不唯一 %s/%s", ErrNotFound, repoName, path)
+			}
+			sha = id
+		}
+	}
+	if sha == "" {
+		return nil, fmt.Errorf("%w: %s/%s @ %s", ErrNotFound, repoName, path, prefix)
+	}
+	out, err := r0gitBytes(r.Root, "cat-file", "blob", sha)
+	if err != nil {
+		return nil, fmt.Errorf("%w: 读历史设计正文失败 %s/%s", ErrGit, repoName, path)
+	}
+	return &Doc{Repo: repoName, Path: path, Sha: sha, Bytes: len(out), Content: out, ContentStr: string(out)}, nil
 }
 
 // ReadSidecar 侧车只读（R-DOC-6 `<md路径>.metadatainfo`——2026-11-28 用户裁决 metadatainfo
@@ -440,15 +501,15 @@ func (s *Set) dirty(r *Repo, path string) (bool, error) {
 type ApplyRequest struct {
 	Repo         string
 	Path         string
-	BaseSha      string              // 打开时读到的 HEAD blob sha（""=预期创建）
-	Content      []byte              // 新正文（fromDraft 时由装配层从草稿取）
-	FieldManager string              // 必填（apply.md rule 2 同语义）
-	ReasonRef    string              // 审计回链（console:apply 等）
+	BaseSha      string // 打开时读到的 HEAD blob sha（""=预期创建）
+	Content      []byte // 新正文（fromDraft 时由装配层从草稿取）
+	FieldManager string // 必填（apply.md rule 2 同语义）
+	ReasonRef    string // 审计回链（console:apply 等）
 	// #335 缺口 2：触发源三元组（run/event/issue）——apply 请求携带，引擎写入时校验词形，
 	// 落 apply_log 留痕行（audit）；侧车 metadata.labels 落档在装配层（apiserver apply handler）。
-	Provenance   Provenance
-	DryRun       bool                // 零副作用预检（与真执行同闸门）
-	Subject      *permission.Subject // 请求级主体（nil=ErrNoEngine 侧兜底拒绝——HTTP 匿名不享受本地信任）
+	Provenance Provenance
+	DryRun     bool                // 零副作用预检（与真执行同闸门）
+	Subject    *permission.Subject // 请求级主体（nil=ErrNoEngine 侧兜底拒绝——HTTP 匿名不享受本地信任）
 }
 
 // Result 一次 Apply 的结果（commit 仅真实落库时在册；noop/dry-run=nil）。

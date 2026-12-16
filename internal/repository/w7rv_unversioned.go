@@ -19,7 +19,10 @@ var _ rvReader = (*SQLiteRepo)(nil)
 
 // GetRV 从 doc 表权威列直读 resourceVersion（而非从正文 metadata 解析——
 // Scheme 正文为保注释/镜像逐字节不含 rv 行，Get() 投影恒 0）。供 rv 准入包装判库内现值。
-func (r *SQLiteRepo) GetRV(_ context.Context, kind, scope, name string) (int64, error) {
+func (r *SQLiteRepo) GetRV(ctx context.Context, kind, scope, name string) (int64, error) {
+	if !documentReadable(ctx, kind, scope) {
+		return 0, ErrNotFound
+	}
 	if _, err := objectKeyValidation(r.sch, kind, scope, name); err != nil {
 		return 0, err
 	}
@@ -95,7 +98,7 @@ func (r *SQLiteRepo) WriteUnversioned(ctx context.Context, o *Object, fieldManag
 	}
 	if storedRV != 0 {
 		_ = tx.Rollback()
-		r.logApply(o, storedRV, "conflict", req) // 不冒充成功：已版本化对象不走首次写入
+		r.logApply(o, storedRV, "conflict", req) //
 		return 0, "", &ConflictError{Kind: o.Kind, Scope: o.Scope, Name: o.Name,
 			Expected: 0, Current: storedRV}
 	}

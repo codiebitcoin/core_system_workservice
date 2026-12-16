@@ -83,16 +83,16 @@ func readDesignObject(w http.ResponseWriter, dd DesignDocs, kind, scope, name, r
 		"kind": kind, "name": name, "scope": scope, "resourceVersion": 0,
 		"content": d.ContentStr,
 		"repo":    d.Repo, "path": d.Path, "sha": d.Sha, "bytes": d.Bytes,
-		"source": "design-repo",
+		"source": "design-repo", "presentation": "markdown",
 	})
 }
 
-// designObjNotFound 显式 404 + 环节归因（哪个环节缺席）——不裸 502、不冒充 docs DB 行。
+// designObjNotFound 显式 404 + 环节归因（哪个环节缺席）——不裸 502、。
 func designObjNotFound(w http.ResponseWriter, kind, scope, name, repo, path, stage string) {
 	writeJSON(w, http.StatusNotFound, map[string]any{
 		"error": fmt.Sprintf("Doc/%s/%s：设计仓文档读取失败（环节：%s）——repo=%s path=%s；设计文档不在 docs DB 主表，只走 --design-repo 读面",
 			scope, name, stage, repo, path),
 		"kind": kind, "scope": scope, "name": name, "repo": repo, "path": path,
-		"stage": stage, "source": "design-repo",
+		"stage": stage, "source": "design-repo", "presentation": "markdown",
 	})
 }

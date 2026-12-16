@@ -12,6 +12,28 @@ import (
 	"time"
 )
 
+func TestNestedWorkflowInheritsArchivedTrigger(t *testing.T) {
+	parent := RunRecord{Run: 99, Workflow: "intake", EventID: "event-source", Involved: "Deployment/global/demo"}
+	runs := NewRunLog(&RunOptions{
+		Installed: func(name string, nested bool) bool { return name == "simple-shot" && nested },
+	})
+	manual := runs.StartRunOutcome(TriggerRecord{Route: "workflows/simple-shot", Source: "manual"}, ExecutorBinding{})
+	if manual.Accepted || manual.Reason != "workflow-not-installed" {
+		t.Fatalf("nested-only workflow accepted manual start: %+v", manual)
+	}
+	id, ok, why := runs.StartChildRunOutcome(parent, ChildRunSpec{
+		Key: "ref-repair", Workflow: "simple-shot", UseParentEvent: true,
+	})
+	if !ok {
+		t.Fatalf("nested repair was rejected: %s", why)
+	}
+	child, found := runs.RunOf(id)
+	if !found || child.ParentRun != parent.Run || child.EventID != parent.EventID ||
+		child.Involved != parent.Involved || child.DedupKey == parent.DedupKey {
+		t.Fatalf("nested repair lost provenance or its own identity: %+v", child)
+	}
+}
+
 // TestDeveloperLoopReleaseFork 内置默认对齐 gh-issue-trigger：Verifying 判断分叉边查表命中。
 func TestDeveloperLoopReleaseFork(t *testing.T) {
 	spec := Builtin("core-system-developer-loop")
@@ -71,6 +93,46 @@ func nestedSpecs() DocsSpecs {
 		raw, ok := docs[name]
 		return []byte(raw), ok
 	}}
+}
+
+func TestNestedWorkflowRequiresChildSuccess(t *testing.T) {
+	doc := strings.Replace(nestedParentDoc, "entryNode: doc-apply}", "entryNode: doc-apply, requireChildSuccess: true}", 1)
+	if err := ValidateDecl([]byte(doc), nil); err != nil {
+		t.Fatal(err)
+	}
+	specs := DocsSpecs{Lookup: func(string) ([]byte, bool) { return []byte(doc), true }}
+	view := specs.ResolveSpec("parent")
+	for _, tc := range []struct {
+		name        string
+		childStatus string
+		require     bool
+		wantPhase   string
+		wantStatus  string
+		wantEdge    string
+	}{
+		{"required child fails", SubRunFailed, true, "Failed", RunFailed, EdgeFanoutFailed},
+		{"required child succeeds", SubRunConverged, true, "Reporting", RunRunning, EdgeFanoutComplete},
+		{"legacy join reports failed child", SubRunFailed, false, "Reporting", RunRunning, EdgeFanoutComplete},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runs := NewRunLog(nil)
+			nodes := append([]NodeView(nil), view.Nodes...)
+			if !nodes[1].RequireChildSuccess {
+				t.Fatal("the Workflow spec did not project requireChildSuccess")
+			}
+			nodes[1].RequireChildSuccess = tc.require
+			runs.ring = []RunRecord{{Run: 1, Phase: "Planning", Nodes: nodes, Transitions: view.Transitions,
+				Status: RunSuspended, SuspendWhy: SuspendFanout,
+				SubRuns: []SubRunRef{{Run: 2, ItemKey: RefSafeKey("ref:subdev"), Status: SubRunSpawned}}}}
+			if !runs.FanoutSignal(1, 2, tc.childStatus) {
+				t.Fatal("the parent did not join its child")
+			}
+			parent := runs.ring[0]
+			if parent.Phase != tc.wantPhase || parent.Status != tc.wantStatus || parent.History[0].On != tc.wantEdge {
+				t.Fatalf("join reached %s/%s via %s", parent.Phase, parent.Status, parent.History[0].On)
+			}
+		})
+	}
 }
 
 // TestNestedWorkflowRunParentRunJoin 落 unit=workflow 内联引用节点→单实例嵌套 run（buildin 目标）

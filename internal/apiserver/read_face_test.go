@@ -13,6 +13,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventbus"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/runtimestore"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
@@ -106,6 +107,38 @@ func TestEventDetailFace(t *testing.T) {
 	code, body = get(t, ts, "/v1/events/evt-missing")
 	if code != http.StatusNotFound {
 		t.Fatalf("不在归档应 404，得 %d: %v", code, body)
+	}
+}
+
+func TestEventDetailFindsArchivedTargetRun(t *testing.T) {
+	events, err := opslog.OpenSQLite(filepath.Join(t.TempDir(), "events.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer events.Close()
+	at := time.Now()
+	err = events.AppendEvent(opslog.EventLog{EventID: "fixture-completed", Run: 772, Ts: at,
+		Type: workflow.SignalAgentCLIDone, Involved: "Workflow/global/fixture"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := runtimestore.Open("sqlite", filepath.Join(t.TempDir(), "runtime.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if err := store.AppendRun(runtimestore.RunRow{Run: 772, Workflow: "fixture", Phase: "Reporting", Status: "converged",
+		SpecJSON: `{"workflowScope":"fixture-system"}`, EventID: "fixture-trigger", StartedAt: at.Format(time.RFC3339Nano)}); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(New(testScheme(t), nil, nil, nil, nil, nil, nil, nil, nil, WithEventLog(events), WithRunRecordStore(store)))
+	defer ts.Close()
+	code, detail := get(t, ts, "/v1/events/fixture-completed")
+	ref, _ := detail["runRef"].(map[string]any)
+	rows, _ := detail["runs"].([]any)
+	if code != http.StatusOK || len(rows) != 1 || ref["run"] != float64(772) ||
+		ref["workflow"] != "fixture" || ref["workflowScope"] != "fixture-system" || ref["relation"] != "target" {
+		t.Fatalf("unexpected targeted run: status=%d ref=%v runs=%v", code, ref, rows)
 	}
 }
 
@@ -237,11 +270,11 @@ spec:
 	if body["agentSession"] != "dsh-loop-7" {
 		t.Fatalf("agentSession 应自 involved Task 对象回填，得 %v", body["agentSession"])
 	}
-	// session=dsh 会话 id 恒 null（真实拉起 deferred 不冒充）。
+	// session=dsh 会话 id 恒 null。
 	if body["session"] != nil {
-		t.Fatalf("dsh 会话 id 恒 null（真实拉起 deferred 不冒充），得 %v", body["session"])
+		t.Fatalf("dsh 会话 id 恒 null，得 %v", body["session"])
 	}
-	// issue #49 投递回执投影：无回执=null/空（accepted≠spawned 不冒充）；回填后两处同词。
+	// issue #49 投递回执投影：无回执=null/空；回填后两处同词。
 	if body["spawnStatus"] != nil {
 		t.Fatalf("无宿主回执 spawnStatus 应 null，得 %v", body["spawnStatus"])
 	}

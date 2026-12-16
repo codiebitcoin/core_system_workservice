@@ -9,7 +9,7 @@ import { esc } from '../core/format.js';
 import { chip, chipGo, emptyBox, screenHead, skeletonRows } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
 import {
-  PAGE_DECL, MAGPIE_CONNECTOR, USAGE_OPS, OFF_REASON, SUMMARY_WINDOW_DEFAULT,
+  PAGE_DECL, OFF_REASON, SUMMARY_WINDOW_DEFAULT,
   sessionRoute, wfRoute, normalizeStatus, normalizeUsage, normalizeSummary, usageOf, summaryRows, artifactsOf, nodeRowsOf,
 } from './devops-usage-status.js';
 
@@ -112,7 +112,7 @@ export function nodeSessionHtml(node, enabled, result) {
 /** developer 产物片行（程序名 / run 锚 / 会话 / 状态；机器账词形原样）。 */
 export function artifactsHtml(rows) {
   const list = Array.isArray(rows) ? rows : artifactsOf(rows);
-  if (!list.length) return emptyBox(tr('暂无 developer 产物'), tr('作业会话锚缺席时诚实空态'));
+  if (!list.length) return emptyBox(tr('暂无开发产物'), '');
   return list.map((a) => '<div class="usage-artifact" data-artifact>' +
     '<b>' + esc(a.node || tr('未命名程序')) + '</b> ' +
     chip(a.status || '—', a.status === 'completed' ? 'ok' : 'mute') +
@@ -127,17 +127,16 @@ function draw(body, st, arts, nodes, results, sum, ctx) {
   const enabled = st.enabled;
   const actions = toggleButtonHtml(enabled) +
     '<span class="small faint">' + chip(enabled ? tr('已开启') : tr('缺省关'), enabled ? 'ok' : 'mute') + '</span>';
-  const sub = tr('developer 产物 · 工作流节点 session · magpie usage 深链') +
-    ' · ' + esc(MAGPIE_CONNECTOR) + ' · ' + esc(USAGE_OPS.join(' / '));
+  const sub = tr('查看会话的模型用量、耗时与工作流产物');
   let html = screenHead(tr(PAGE_DECL.title), sub, actions);
   // #214：会话统计窗口汇总（session-summary）；关=不渲染（零调用零展示）。
   html += summaryCardHtml(sum, SUMMARY_WINDOW_DEFAULT);
   html += '<section class="card"><div class="card-h"><span class="h-title">' +
-    esc(tr('developer 产物')) + '</span></div><div class="card-b">' + artifactsHtml(arts) + '</div></section>';
+    esc(tr('开发产物')) + '</span></div><div class="card-b">' + artifactsHtml(arts) + '</div></section>';
   html += '<section class="card"><div class="card-h"><span class="h-title">' +
-    esc(tr('工作流节点 session')) + '</span></div><div class="card-b">';
+    esc(tr('工作流节点会话')) + '</span></div><div class="card-b">';
   if (!nodes.length) {
-    html += emptyBox(tr('暂无带会话锚的节点'), tr('history 未回填 sessionId 时诚实空态'));
+    html += emptyBox(tr('暂无节点会话'), '');
   } else {
     html += nodes.map((n) => nodeSessionHtml(n, enabled, usageOf(results, n.sessionId))).join('');
   }
@@ -155,8 +154,8 @@ function draw(body, st, arts, nodes, results, sum, ctx) {
 /** 页面入口（screenOf 包装调用）：先读开关 + 自有数据；仅开启时才取 magpie usage。 */
 export function render(el, ctx) {
   ctx.el = el;
-  el.innerHTML = screenHead(tr(PAGE_DECL.title), tr('注水中…'), '') +
-    '<div data-usage-body>' + skeletonRows(3) + '</div>';
+  el.innerHTML = '<div class="view-inner" data-usage-body>' +
+    screenHead(tr(PAGE_DECL.title), tr('正在读取用量…'), '') + skeletonRows(3) + '</div>';
   const body = el.querySelector('[data-usage-body]');
   const stamp = ctx.router.current ? ctx.router.current.route : '';
   const alive = () => !ctx.router.current || ctx.router.current.route === stamp;

@@ -12,7 +12,10 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 )
 
-type fakeObjects struct{ content string; err error }
+type fakeObjects struct {
+	content string
+	err     error
+}
 
 func (f fakeObjects) Get(_ context.Context, kind, scope, name string) (*repository.Object, error) {
 	if f.err != nil {
@@ -24,7 +27,10 @@ func (f fakeObjects) Get(_ context.Context, kind, scope, name string) (*reposito
 	return &repository.Object{Kind: kind, Scope: scope, Name: name, Content: []byte(f.content)}, nil
 }
 
-type fakeSecrets struct{ val string; err error }
+type fakeSecrets struct {
+	val string
+	err error
+}
 
 func (f fakeSecrets) Secret(string) (string, error) { return f.val, f.err }
 
@@ -43,6 +49,75 @@ spec:
     baseUrl: %s
     defaultModel: probe-model
 `
+
+func TestQuestionCandidatesRespectSessionVisibility(t *testing.T) {
+	svc := New("", nil, nil)
+	question := Event{Type: "tool/call", Data: map[string]any{"name": "ask_user_question"}}
+	svc.sessions()["visible"] = &Session{ID: "visible", Events: []Event{question}}
+	svc.sessions()["other"] = &Session{ID: "other", Creator: "someone-else", Events: []Event{question}, UpdatedAt: 3}
+	svc.sessions()["ordinary"] = &Session{ID: "ordinary", Events: []Event{{Type: "user/message"}}, UpdatedAt: 2}
+	mux := http.NewServeMux()
+	svc.Register(mux)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/chat/sessions?questionCandidates=1&limit=1", nil))
+	var page struct {
+		Count int
+		Items []map[string]any
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil || page.Count != 1 || len(page.Items) != 1 ||
+		page.Items[0]["sessionId"] != "visible" || len(page.Items[0]) != 3 {
+		t.Fatalf("unexpected candidates: %s", rec.Body)
+	}
+}
+
+func TestReferenceReplyUsesConversationTranscript(t *testing.T) {
+	svc := New("", nil, nil)
+	confidence := 0.93
+	svc.JudgeMode = func(_ context.Context, modes []string, text string) (ModeDecision, error) {
+		if len(modes) != 4 || text != "JEV 文档链接" {
+			t.Fatalf("mode classification got %q for %q", modes, text)
+		}
+		return ModeDecision{Mode: ModeTalk, Source: "systemone", Confidence: &confidence}, nil
+	}
+	svc.ReferenceReply = func(_ context.Context, text string) string {
+		if text == "JEV 文档链接" {
+			return "[JEV 设计文档](#/designdoc/core/connector-design%2Fjev-systemone.md)"
+		}
+		return ""
+	}
+	mux := http.NewServeMux()
+	svc.Register(mux)
+	created := httptest.NewRecorder()
+	mux.ServeHTTP(created, httptest.NewRequest(http.MethodPost, "/v1/chat/sessions", nil))
+	var body struct {
+		SessionID string `json:"sessionId"`
+	}
+	if err := json.Unmarshal(created.Body.Bytes(), &body); err != nil || body.SessionID == "" {
+		t.Fatalf("create session: %s", created.Body.String())
+	}
+	path := "/v1/chat/sessions/" + body.SessionID
+	sent := httptest.NewRecorder()
+	mux.ServeHTTP(sent, httptest.NewRequest(http.MethodPost, path+"/messages", strings.NewReader(`{"text":"JEV 文档链接"}`)))
+	if sent.Code != http.StatusOK {
+		t.Fatalf("send reference query without a model provider: %d %s", sent.Code, sent.Body.String())
+	}
+	transcript := httptest.NewRecorder()
+	mux.ServeHTTP(transcript, httptest.NewRequest(http.MethodGet, path, nil))
+	var session Session
+	if err := json.Unmarshal(transcript.Body.Bytes(), &session); err != nil {
+		t.Fatal(err)
+	}
+	if len(session.Events) != 4 || session.Events[2].Type != "assistant/message" ||
+		session.Events[2].Data["provider"] != "document-catalog" ||
+		session.Events[3].Type != "turn/end" || session.Events[3].Data["reason"] != "completed" ||
+		!strings.Contains(transcript.Body.String(), "#/designdoc/core/connector-design%2Fjev-systemone.md") {
+		t.Fatalf("unexpected transcript: %s", transcript.Body.String())
+	}
+	decision, _ := session.Events[0].Data["modeDecision"].(map[string]any)
+	if decision["mode"] != ModeTalk || decision["source"] != "systemone" {
+		t.Fatalf("mode decision missing from the saved turn: %#v", decision)
+	}
+}
 
 // 全链路：建档 → 发消息（真打一个假 OpenAI 端点）→ 转录两事件 → 清单可见。
 func TestCreateSendTranscript(t *testing.T) {
@@ -89,13 +164,42 @@ func TestCreateSendTranscript(t *testing.T) {
 		Events []Event `json:"events"`
 	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &tr)
-	if len(tr.Events) != 2 {
-		t.Fatalf("应有两事件（user+assistant），实得 %d：%s", len(tr.Events), rec.Body.String())
+	if len(tr.Events) != 4 {
+		t.Fatalf("expected a complete four-event turn, got %d: %s", len(tr.Events), rec.Body.String())
 	}
-	if tr.Events[0].Type != "user/message" || tr.Events[1].Type != "assistant/message" {
-		t.Fatalf("事件类型不符：%s / %s", tr.Events[0].Type, tr.Events[1].Type)
+	want := []string{"turn/start", "user/message", "assistant/message", "turn/end"}
+	for i, typ := range want {
+		if tr.Events[i].Type != typ {
+			t.Fatalf("event %d = %s, want %s", i, tr.Events[i].Type, typ)
+		}
+	}
+	if end := tr.Events[3].Data; end["reason"] != "completed" || end["turn"] != tr.Events[0].Data["turn"] {
+		t.Fatalf("invalid completion marker: %+v", end)
 	}
 
+	for _, tc := range []struct {
+		query string
+		since int
+		count int
+	}{
+		{"?since=2", 2, 2},
+		{"?since=4", 4, 0},
+		{"?since=10", 0, 4},
+	} {
+		rec = httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/chat/sessions/"+created.SessionID+tc.query, nil))
+		var page struct {
+			Since  int     `json:"transcriptSince"`
+			Seq    int     `json:"sessionSeq"`
+			Events []Event `json:"events"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil {
+			t.Fatal(err)
+		}
+		if rec.Code != http.StatusOK || page.Since != tc.since || page.Seq != 4 || len(page.Events) != tc.count {
+			t.Fatalf("cursor %s: %d %s", tc.query, rec.Code, rec.Body.String())
+		}
+	}
 	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/chat/sessions", nil))
 	var list struct {

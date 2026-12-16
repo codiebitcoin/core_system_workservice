@@ -32,17 +32,16 @@ test('w5home：home.js 会话清单死代码清零（导出/注水/容器/无用
   }
 })
 
-test('w5home：render() DOM 零 recent 节点 / 零「最近会话·全部会话」字样（#107 composer 退为会话入口）', () => {
+test('w5home：render() DOM 零 recent 节点 / 零「最近会话·全部会话」字样，直接展示对话框', () => {
   const el = homeEl()
   render(el, {})
   assert.equal(el.innerHTML.includes('home-recent'), false, 'DOM 无 .home-recent 容器/子节点')
   assert.equal(/最近会话|全部会话|打开会话/.test(el.innerHTML), false, 'DOM 无会话清单字样')
   assert.doesNotMatch(el.innerHTML, /data-go="session\//, '无最近会话 chips 路由')
-  // #107 用户裁决：首页主体=业务入口卡；DeepSeek composer 移到会话屏，不再占据首屏。
   assert.match(el.innerHTML, /class="home-title"/)
-  assert.match(el.innerHTML, /data-home-entries/, '业务入口在册')
-  assert.match(el.innerHTML, /data-go="chat"/, '会话=dsh 入口之一（#207 落 list 页），不是首屏主体')
-  assert.doesNotMatch(el.innerHTML, /data-home-text|data-home-send|data-home-samples/, 'composer 不在首页')
+  assert.match(el.innerHTML, /data-home-text[\s\S]*data-home-send/)
+  assert.match(el.innerHTML, /href="#\/chatlist"/)
+  assert.doesNotMatch(el.innerHTML, /data-home-entries/)
   assert.doesNotMatch(el.innerHTML, /data-home-img/, '首页无孤立图片按钮（#77 入口收敛到 session composer）')
   const composer = heroComposerHtml()
   assert.match(composer, /data-home-text|data-home-send|data-home-sample=/, 'hero composer 作为独立会话版型仍在')

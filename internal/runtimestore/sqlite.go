@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -109,6 +110,10 @@ CREATE TABLE IF NOT EXISTS rt_run_records (
 	involved         TEXT NOT NULL DEFAULT '',
 	started_at       TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS rt_removed_runs (
+	run INTEGER PRIMARY KEY
+);
+CREATE INDEX IF NOT EXISTS rt_run_records_started_at ON rt_run_records(started_at);
 CREATE TABLE IF NOT EXISTS rt_delivery_records (
 	delivery     INTEGER PRIMARY KEY,
 	channel      TEXT NOT NULL DEFAULT '',
@@ -333,10 +338,11 @@ VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
 func (s *SQLiteStore) AppendRun(r RunRow) error {
 	const q = `INSERT OR REPLACE INTO rt_run_records
 (run, workflow, spec_source, phases_json, transitions_json, phase, status, brakes_json, title, trigger_seq, event_id, type, dedup_key, route, owner, target, involved, started_at, session_id, verify_json, spec_json, history_json)
-VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
+WHERE NOT EXISTS (SELECT 1 FROM rt_removed_runs WHERE run = ?)`
 	_, err := s.db.Exec(q, r.Run, r.Workflow, r.SpecSource, r.PhasesJSON, r.TransitionsJSON,
 		r.Phase, r.Status, r.BrakesJSON, r.Title, r.TriggerSeq, r.EventID, r.Type, r.DedupKey,
-		r.Route, r.Owner, r.Target, r.Involved, r.StartedAt, r.SessionID, r.VerifyJSON, r.SpecJSON, historyCol(r.HistoryJSON))
+		r.Route, r.Owner, r.Target, r.Involved, r.StartedAt, r.SessionID, r.VerifyJSON, r.SpecJSON, historyCol(r.HistoryJSON), r.Run)
 	if err != nil {
 		return fmt.Errorf("runtimestore: rt_run_records 追加: %w", err)
 	}
@@ -507,6 +513,14 @@ func (s *SQLiteStore) ListRunsQuery(q RunQuery) ([]RunRow, error) {
 		from += ` AND workflow = ?`
 		args = append(args, q.Workflow)
 	}
+	if !q.StartedFrom.IsZero() {
+		from += ` AND (started_at >= ? OR started_at = '')`
+		args = append(args, q.StartedFrom.UTC().Format(runQuerySecond))
+	}
+	if !q.StartedTo.IsZero() {
+		from += ` AND started_at < ?`
+		args = append(args, q.StartedTo.UTC().Add(time.Second).Format(runQuerySecond))
+	}
 	if q.Run > 0 { // #338 按号下推（详情按号现读不再全库窗口前端自滤）
 		from += ` AND run = ?`
 		args = append(args, q.Run)
@@ -514,6 +528,20 @@ func (s *SQLiteStore) ListRunsQuery(q RunQuery) ([]RunRow, error) {
 	if q.Status != "" { // #338 状态维下推
 		from += ` AND status = ?`
 		args = append(args, q.Status)
+	}
+	if qq := strings.TrimSpace(q.Q); qq != "" { // #393 搜索词下推：全数字=run 号 OR 词形（29768 直接命中）；
+		// 否则对 workflow/title/involved/event_id/dedup_key 做包含匹配（daily-page-audit 按
+		// workflow 名命中——窗口外 run 不再因前端只拉 100 条而「搜索恒 0 条」）。
+		like := "%" + likeEscape(qq) + "%"
+		from += ` AND (`
+		if n, err := strconv.ParseInt(qq, 10, 64); err == nil && n > 0 {
+			from += `run = ? OR `
+			args = append(args, n)
+		}
+		from += `workflow LIKE ? ESCAPE '\' OR title LIKE ? ESCAPE '\' OR involved LIKE ? ESCAPE '\' OR event_id LIKE ? ESCAPE '\' OR dedup_key LIKE ? ESCAPE '\')`
+		for i := 0; i < 5; i++ {
+			args = append(args, like)
+		}
 	}
 	from += order
 	args = append(args, listLimit(q.Limit))
@@ -716,7 +744,7 @@ func (s *SQLiteStore) DeleteRun(run int64) (HistoryPurge, error) {
 // PurgeTerminalRuns 删除终态且 started_at 早于 cutoff 的 run 行（opt-44 归档）。
 func (s *SQLiteStore) PurgeTerminalRuns(cutoff time.Time) (int, error) {
 	cut := cutoff.UTC().Format(time.RFC3339Nano)
-	res, err := s.db.Exec(`DELETE FROM rt_run_records WHERE status IN ('converged','failed','done','ok','success','canceled','cancelled') AND started_at < ?`, cut)
+	res, err := s.db.Exec(`DELETE FROM rt_run_records WHERE status IN (`+TerminalStatusSQLList()+`) AND started_at < ?`, cut)
 	if err != nil {
 		return 0, fmt.Errorf("runtimestore: 归档终态 run: %w", err)
 	}

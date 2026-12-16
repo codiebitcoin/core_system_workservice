@@ -54,11 +54,11 @@ test('身份三处同名同源：路由词 / agent / scope', () => {
   assert.equal(DEVOPS_SCOPE, 'devops');
 });
 
-test('能干啥=devops 域四个面；工作流运行卡就地内嵌不跳转（2026-12-04 用户裁决）', () => {
+test('能干啥含内部交付入口；工作流运行卡就地内嵌不跳转（2026-12-04 用户裁决）', () => {
   const html = entriesHtml();
   const routes = [...html.matchAll(/data-go="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(routes, DEVOPS_ENTRIES.filter((e) => !e.inline).map((e) => e.route));
-  assert.deepEqual(routes, ['devops-sre', 'magpie-metric', 'devops-usage'], '工作流运行卡不再 data-go 跳 #/workflows');
+  assert.deepEqual(routes, ['devops-sre', 'magpie-metric', 'dev-overview'], '工作流运行卡不再 data-go 跳 #/workflows');
   assert.match(html, /data-dv-wf-entry/, '工作流运行卡=就地内嵌入口');
   assert.match(html, /这台机器/);
   assert.match(html, /工作流运行/);

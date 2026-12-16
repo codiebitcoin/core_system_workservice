@@ -41,7 +41,7 @@ test('#156 搜索=filterRunsOf 同族纯函数：大小写不敏感 + 名称/关
   assert.deepEqual(objlistSearchOf(rows, 'root').map((r) => r.name), ['Root Plan']);
   assert.deepEqual(objlistSearchOf(rows, 'global').map((r) => r.name), ['build']);
   assert.equal(objlistSearchOf(rows, '').length, 2, '空关键词=原表（不改源数组）');
-  assert.equal(objlistSearchOf(rows, 'nope').length, 0, '零命中不冒充全量');
+  assert.equal(objlistSearchOf(rows, 'nope').length, 0, '零命中');
 });
 
 test('#156 左 kind 列表 / 二层 service tab 计数：自身维度不计入，其余维度联动', () => {
@@ -58,25 +58,22 @@ test('#156 左 kind 列表 / 二层 service tab 计数：自身维度不计入�
   assert.deepEqual(stacked.rows.map((r) => r.ref.name), ['build'], '各维过滤同状态叠加');
 });
 
-test('#156 清单 HTML：一层 scope 胶囊 + tag 位 + 二层 service tab + 左右布局 + 空态', () => {
+test('对象清单用搜索栏与下拉过滤展示名称、类型和作用域', () => {
   const view = objlistRows(objs, { scope: 'core', page: 1 }, ctx, idx);
   const html = objlistScreenHtml(view, {
     scope: 'core', scopeValues: ['core', 'global', 'systems/alpha'], tagValues: ['domain:core'],
     q: '', service: 'core-svc', categories: ['design'],
   }, null);
-  assert.match(html, /class="ob-ctx obj-filter-bar" data-objs-bar/, '旧工具条锚保留');
-  assert.match(html, /data-objs-tier="scope"/);
-  assert.match(html, /data-objs-scope[^>]*class="inp obj-pill"|class="inp obj-pill" data-objs-scope/, 'scope=圆角胶囊下拉');
-  assert.match(html, /data-objs-tag-pad/, 'tag 选择按钮位预留可见（禁用态）');
-  assert.match(html, /data-objs-tier="service"/);
-  assert.match(html, /data-objs-service="core-svc"/);
-  assert.match(html, /data-objs-cols/);
-  assert.match(html, /data-objs-kinds[\s\S]*data-objs-kind="Goal"[\s\S]*obj-kind-count">1/, '左 kind 列表带计数徽标');
-  assert.match(html, /data-objs-results[\s\S]*data-go="obj\/Goal\/core\/root"/, '右栏=过滤后对象表');
-  assert.match(html, /data-objs-q/, '右侧搜索框在场');
+  assert.match(html, /data-objs-bar/);
+  assert.match(html, /data-objs-q/);
+  assert.match(html, /<select[^>]*data-objs-scope[^>]*>[\s\S]*value="core" selected/);
+  assert.match(html, /<select[^>]*data-objs-kind[^>]*>[\s\S]*value="Goal"/);
+  assert.match(html, /<select[^>]*data-objs-service[^>]*>[\s\S]*value="core-svc" selected/);
   assert.match(html, /data-objs-tag/);
+  assert.doesNotMatch(html, /data-objs-tag-pad/);
+  assert.match(html, /data-objs-results[\s\S]*href="#\/obj\/Goal\/core\/root"/);
   const empty = objlistScreenHtml(objlistRows(objs, { q: 'nope', page: 1 }, ctx, idx), { q: 'nope' }, null);
-  assert.match(empty, /当前过滤无命中/, '空结果显式词形，不冒充快照为空');
+  assert.match(empty, /当前过滤无命中/);
 });
 
 test('#156 关键词含对象自带 tag（ref/行投影携带时）=tag 维度可搜，不额外请求', () => {
@@ -97,11 +94,10 @@ test('#156 二层 service 归属：正文 ownerRefs 的 ServiceDesc 优先，缺
 
 test('#156 交互接线源码锚：scope 切换/即时搜索/左 kind/二层 service 均走同一状态重绘', () => {
   const src = readFileSync(new URL('../src/screens/objects.js', import.meta.url), 'utf8');
-  assert.match(src, /\['scope', 'tag'\]\.forEach/, '一层 scope 下拉切换即刷新');
+  assert.match(src, /\['scope', 'tag', 'kind', 'service'\]\.forEach/, '一层 scope 下拉切换即刷新');
   assert.match(src, /data-objs-q/, '右侧搜索框接线');
-  assert.match(src, /setTimeout\(\(\) => read\(\{ focusQ: true, caret \}\), 140\)/, '搜索防抖 + 光标归还');
+  assert.match(src, /setTimeout\(\(\) => \{ if \(q\.isConnected\) read\(\{ focusQ: true, caret \}\); \}, 140\)/, '搜索防抖 + 光标归还');
   assert.match(src, /data-objs-kind/, '左栏 kind 点击过滤');
   assert.match(src, /data-objs-service/, '二层 service tab 点击过滤');
   assert.match(src, /service: objlistServiceOf\(o, content\)/, '清单 service 索引与 ownerRefs 投影同源');
-  assert.match(src, /data-objs-tag-pad disabled/, 'tag 按钮位预留可见（禁用态）');
 });

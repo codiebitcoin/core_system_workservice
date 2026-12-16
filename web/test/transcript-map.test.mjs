@@ -62,7 +62,7 @@ test('D1 词族映射：schedule/subagent-settled(终态变体)/goal/webhook(git
   assert.equal(t({ kind: 'schedule' }), '自动化任务')
   assert.equal(t({ kind: 'subagent-settled', stopReason: 'completed' }), '子智能体已完成任务')
   assert.equal(t({ kind: 'subagent-settled', stopReason: 'max-tokens' }), '子智能体已达 token 上限')
-  assert.equal(t({ kind: 'subagent-settled' }), '子任务状态更新', '未知终态=通用词不冒充')
+  assert.equal(t({ kind: 'subagent-settled' }), '子任务状态更新', '未知终态=通用词')
   assert.equal(t({ kind: 'goal' }), '继续执行目标')
   assert.equal(t({ kind: 'webhook', provider: 'github' }), '收到 GitHub 事件')
   assert.equal(t({ kind: 'webhook' }), '收到外部事件')
@@ -268,7 +268,7 @@ test('sessionsHtml：today/earlier 分组头 ∧ 空清单诚实词形', () => {
 test('emptyStateHtml：问候 + 示例 chips（三问 + 更多示例，data-cc-sample 真实可发词形）', () => {
   const html = emptyStateHtml()
   const hits = html.match(/data-cc-sample/g) || []
-  assert.equal(hits.length, 7, '示例 chips=三问 3 + 更多示例 4')
+  assert.equal(hits.length, 11, '示例 chips=三问 3 + 更多示例 8')
   assert.ok(html.includes('chat-empty-hi'), '问候词形')
 })
 

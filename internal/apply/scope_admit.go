@@ -14,6 +14,8 @@
 package apply
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -21,6 +23,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 )
 
@@ -116,12 +119,123 @@ func (e *Engine) admitRequires(spec map[string]any) error {
 	if err := scheme.ValidateRequires(rs); err != nil {
 		return err
 	}
-	blocking, _ := scheme.ProbeRequires(rs, scheme.HostProbe{HasOps: e.RequiresResolver})
-	if len(blocking) > 0 {
-		return fmt.Errorf("requires 未满足（%d 项）：%s", len(blocking), strings.Join(blocking, "；"))
+	if gaps := scheme.RequireGaps(rs, e.hostProbe()); len(gaps) > 0 {
+		return preflichtGapsError(gaps)
 	}
 	return nil
 }
+
+// hostProbe 探活函数装配（RequiresResolver/SecretResolve 注入面透传——#406 auth 型同面）。
+func (e *Engine) hostProbe() scheme.HostProbe {
+	return scheme.HostProbe{HasOps: e.RequiresResolver, ResolveSecret: e.SecretResolve}
+}
+
+// preflichtGapsError 结构化 gap 清单错误词（#406 引导态：每项 gap 携带可执行解决动作
+// input-secret/install-cli/bind-connectOps——JSON 段随错误词返回，对话引导态逐项消费；
+// 不开启（apply 拒绝），全过才放行）。
+func preflichtGapsError(gaps []scheme.RequireGap) error {
+	raw, _ := json.Marshal(gaps)
+	return fmt.Errorf("requires 未满足（enable preflight %d 项 gap——进入引导态不开启，逐项解决后自动重探）：%s；gaps=%s",
+		len(gaps), func() string {
+			parts := make([]string, 0, len(gaps))
+			for _, g := range gaps {
+				parts = append(parts, g.Name+"→"+g.Action)
+			}
+			return strings.Join(parts, "、")
+		}(), string(raw))
+}
+
+// preflightEnable #406 开启前置检查：Workflow 对象 enabled 翻转（现值≠true → 声明 true）
+// 先跑 requires 全量探活——有未满足=结构化 gap 清单拒绝（进对话引导态），全过=放行开启。
+// 现值不可读（新对象/读面缺席）按「未开启」判（保守——首装即探活）。
+func (e *Engine) preflightEnable(o *repository.Object, spec map[string]any) error {
+	if o == nil || o.Kind != "Workflow" || e.Sch == nil || spec == nil {
+		return nil
+	}
+	en, ok := spec["enabled"].(bool)
+	if !ok || !en {
+		return nil // 非开启动作（声明 false/缺省）零翻转——关闭不设闸
+	}
+	if e.Repo != nil {
+		if prev, err := e.Repo.Get(context.Background(), o.Kind, o.Scope, o.Name); err == nil && prev != nil {
+			if was := specEnabledOfRaw(prev.Content); was {
+				return nil // 已是 true→true 恒等写：不设闸（避免覆盖参数被闸误伤）
+			}
+		}
+	}
+	rs := scheme.RequiresOfSpec(spec)
+	if len(rs) == 0 {
+		return nil
+	}
+	if gaps := scheme.RequireGaps(rs, e.hostProbe()); len(gaps) > 0 {
+		return preflichtGapsError(gaps)
+	}
+	return nil
+}
+
+// specEnabledOfRaw 现值对象 spec.enabled 布尔读取（不可判=false 保守——同上首装语义）。
+func specEnabledOfRaw(raw []byte) bool {
+	var doc map[string]any
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		return false
+	}
+	spec, _ := doc["spec"].(map[string]any)
+	if spec == nil {
+		return false
+	}
+	en, _ := spec["enabled"].(bool)
+	return en
+}
+
+// admitWorkflowSupply #418 workflow 供给链闸（Apply 前把守）：
+//   - spec.supplyChain 词形准入 + 在账判定（resolver 注入缺席=提示不误杀）；
+//   - 节点 executor ref 词形 fail-closed 解析（lookup 注入缺席=按词形放行，判定留给装配面）；
+//   - plan-item 成对词形（半对=拒绝——R-ENG-22 律一）。
+func (e *Engine) admitWorkflowSupply(raw []byte) error {
+	if len(raw) == 0 {
+		return nil
+	}
+	spec := specOfRaw(raw)
+	if spec == nil {
+		return nil
+	}
+	// ① supplyChain
+	items := workflow.SupplyChainOfSpec(spec)
+	if err := workflow.ValidateSupplyChain(items); err != nil {
+		return err
+	}
+	if len(items) > 0 {
+		var resolve workflow.SupplyChainResolver
+		if e.SupplyChainResolver != nil {
+			resolve = e.SupplyChainResolver
+		}
+		gaps, advisory := workflow.SupplyChainGaps(items, resolve)
+		for _, a := range advisory {
+			e.adoptAdvisory(a) // 提示词入注记面（不阻塞）
+		}
+		if len(gaps) > 0 {
+			return fmt.Errorf("supplyChain 未满足（依赖满足才放行 Apply）：%s", strings.Join(gaps, "；"))
+		}
+	}
+	// ② executor ref fail-closed
+	var lookup workflow.ExecutorLookup
+	if e.ExecutorRefLookup != nil {
+		lookup = e.ExecutorRefLookup
+	}
+	for _, ref := range workflow.ExecutorRefOfSpec(raw) {
+		if err := workflow.ResolveExecutorRef(ref, lookup); err != nil {
+			return err
+		}
+	}
+	// ③ plan-item 成对词形
+	if err := workflow.VerifyPlanPair(workflow.PlanPairOf(spec), nil); err != nil {
+		return err
+	}
+	return nil
+}
+
+// adoptAdvisory 提示词注记（Engine 无日志面时零动作——保守不阻塞）。
+func (e *Engine) adoptAdvisory(string) {}
 
 // admitScope 声明语义准入（③b 的一支；调用方已过 kind 注册与 spec 结构校验）。
 // 解析失败直接放行（存储层 splitDoc 统一报 ErrContent——不在准入段重复造词）。
@@ -136,6 +250,10 @@ func (e *Engine) admitScope(o *repository.Object) error {
 	// 依赖声明准入（2026-12-03）：词形 + 宿主探活——require 未满足在 apply 阶段就拒绝，
 	// 不给「跑到节点才 500」的机会（chrome-driverless-ops 要 docker 就是这一条）。
 	if err := e.admitRequires(specOfRaw(o.Content)); err != nil {
+		return err
+	}
+	// #406 开启前置检查：enabled 翻转先跑 preflight（未满足=结构化 gap 清单进引导态不开启）。
+	if err := e.preflightEnable(o, specOfRaw(o.Content)); err != nil {
 		return err
 	}
 	body, frontmatter := scopeDocBody(o.Content)
@@ -159,6 +277,13 @@ func (e *Engine) admitScope(o *repository.Object) error {
 			if err := scheme.ValidateScopeRegistered(e.Sch, d); err != nil {
 				return err
 			}
+		}
+	case "Workflow":
+		// #418 workflow 供给链闸：supplyChain 词形+在账校验、节点 executor ref 词形
+		// fail-closed 解析、plan-item 成对词形（doc+scheme 同批）。均在 Apply 前把守——
+		// 依赖满足才放行；词形错误直达作者。
+		if err := e.admitWorkflowSupply(o.Content); err != nil {
+			return err
 		}
 	}
 	if err := scheme.ValidateBinding(e.Sch, o.Scope, o.Kind, doc); err != nil {

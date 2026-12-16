@@ -14,6 +14,7 @@
 package apiserver
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -54,7 +55,7 @@ func authnFor(d *deps) (*usersys.Authentik, error) {
 // authErrStatus SSO 错误 → HTTP 状态码（词形可见；不把 IdP 失败伪装成本地拒绝）。
 func authErrStatus(err error) int {
 	switch {
-	case errorsIs(err, usersys.ErrAuthConfig):
+	case errorsIs(err, usersys.ErrAuthConfig), errorsIs(err, usersys.ErrSessionUnavailable):
 		return http.StatusServiceUnavailable
 	case errorsIs(err, usersys.ErrAuthState):
 		return http.StatusBadRequest
@@ -81,6 +82,10 @@ func registerAuthRoutes(d *deps, mux *http.ServeMux) {
 		http.Redirect(w, r, "/#/login?error="+url.QueryEscape(err.Error()), http.StatusFound)
 	}
 	beginLogin := func(w http.ResponseWriter, r *http.Request) (string, bool) {
+		if !portalAllowsSSO(r, d.o) {
+			userWorkbenchError(w, http.StatusForbidden, "当前门户使用其他登录方式")
+			return "", false
+		}
 		a, err := authnFor(d)
 		if err != nil {
 			writeErr(w, authErrStatus(err), err)
@@ -131,6 +136,11 @@ func registerAuthRoutes(d *deps, mux *http.ServeMux) {
 			out["tokenAuth"] = true
 			if tokenAuthenticated(r, d.o.authToken) {
 				out["tokenAuthed"] = true
+				// #472：env-token 会话=已认证会话（口径与写闸一致——tokenAuthed=true 而
+				// authenticated=false 的自相矛盾词形不再出账；控制台写面能力判定据此放行）。
+				out["authenticated"] = true
+				out["user"] = EnvTokenSubject
+				out["authSource"] = "env-token"
 			}
 		} else {
 			out["tokenAuth"] = false
@@ -143,6 +153,12 @@ func registerAuthRoutes(d *deps, mux *http.ServeMux) {
 			}
 		}
 		out["authGate"] = authGateActive(d.o)
+		out["builtinRootPassword"] = currentBuiltinRoot(d.sch).Account != ""
+		if portal, err := portalOf(r, d.o); err != nil {
+			out["portalType"] = "unavailable"
+		} else if portal.Type != "" {
+			out["portalType"] = portal.Type
+		}
 		if d.o != nil && d.o.usersLedger != nil {
 			if sess, ok := d.o.usersLedger.Touch(usersSessionToken(r), time.Now()); ok {
 				out["authenticated"] = true
@@ -155,6 +171,10 @@ func registerAuthRoutes(d *deps, mux *http.ServeMux) {
 		writeJSON(w, http.StatusOK, out)
 	})
 	mux.HandleFunc("GET /v1/auth/callback", func(w http.ResponseWriter, r *http.Request) {
+		if !portalAllowsSSO(r, d.o) {
+			userWorkbenchError(w, http.StatusForbidden, "当前门户使用其他登录方式")
+			return
+		}
 		a, err := authnFor(d)
 		if err != nil {
 			callbackErr(w, r, err)
@@ -202,7 +222,10 @@ func registerAuthRoutes(d *deps, mux *http.ServeMux) {
 	}
 	mux.HandleFunc("GET /v1/auth/logout", func(w http.ResponseWriter, r *http.Request) {
 		if d.o != nil && d.o.usersLedger != nil {
-			d.o.usersLedger.Logout(usersSessionToken(r))
+			if err := d.o.usersLedger.Logout(usersSessionToken(r)); err != nil {
+				writeErr(w, http.StatusServiceUnavailable, err)
+				return
+			}
 		}
 		clearUsersSessionCookie(w)
 		if u := logoutURL(); u != "" {
@@ -213,35 +236,72 @@ func registerAuthRoutes(d *deps, mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST /v1/auth/logout", func(w http.ResponseWriter, r *http.Request) {
 		if d.o != nil && d.o.usersLedger != nil {
-			d.o.usersLedger.Logout(usersSessionToken(r))
+			if err := d.o.usersLedger.Logout(usersSessionToken(r)); err != nil {
+				writeErr(w, http.StatusServiceUnavailable, err)
+				return
+			}
 		}
 		clearUsersSessionCookie(w)
 		writeJSON(w, http.StatusOK, map[string]any{"loggedOut": true, "logoutUrl": logoutURL()})
 	})
 }
 
-// withSessionSubject 登录态 → X-Core-Subject：带票请求且未显式携带主体头时，把会话主体
-// （user/groups/roles）注入请求头——写面权限闸与既有请求级主体解析零改动复用。
-// 显式头优先（宿主/脚本可覆盖）；无票/过期=原样匿名（照判拒绝，不静默放行）。
-func withSessionSubject(next http.Handler, ledger *usersys.Ledger, me func(string) *usersys.Account) http.Handler {
+// withSessionSubject 登录态 → X-Core-Subject：带票请求把会话主体（user/groups/roles）注入
+// 请求头，覆盖客户端显式头（permission.md 规则 8：注入权归认证层，显式头不得覆盖已认证主体）。
+// 证书已在场（source=cert）时不改写——证书强于会话；无票/过期=原样匿名（照判拒绝，不静默放行）。
+// #463：env-token 通道同样在认证层投影主体——token 在账（Bearer/core_token cookie/?token=）
+// 即全权会话（与 envTokenMeAccount 的 /v1/users/me 口径同源），合成 user/global/env-token
+// 主体并带 global/admin 角色；否则 env-token 请求过闸却拿不到角色投影，权限闸对
+// core/design-docs 与 global 写面全线拒判（审批落稿与 workflow 停用双双断裂）。
+// usersys 会话票在场时优先（更具体的会话语义）；两者皆缺=匿名。
+func withSessionSubject(next http.Handler, ledger *usersys.Ledger, me func(string) *usersys.Account, token string,
+	projectRoles ...func(context.Context, *usersys.LoginSession) []string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if ledger != nil && r.Header.Get(SubjectHeader) == "" {
-			if tok := usersSessionToken(r); tok != "" {
-				if sess, ok := ledger.Touch(tok, time.Now()); ok {
-					subj := subjectRequest{User: sess.User, Groups: append([]string{}, sess.Groups...), Roles: append([]string{}, sess.Roles...)}
-					if me != nil {
-						if a := me(sess.User); a != nil {
-							if len(a.Roles) > 0 {
-								subj.Roles = a.Roles
-							}
-							if len(a.Groups) > 0 {
-								subj.Groups = a.Groups
+		if !authenticatedSubject(r) {
+			injected := false
+			if ledger != nil {
+				if tok := usersSessionToken(r); tok != "" {
+					if sess, ok := ledger.Touch(tok, time.Now()); ok {
+						subj := subjectRequest{User: sess.User, Groups: append([]string{}, sess.Groups...), Roles: append([]string{}, sess.Roles...)}
+						if me != nil {
+							if a := me(sess.User); a != nil {
+								if len(a.Roles) > 0 {
+									subj.Roles = a.Roles
+								}
+								if len(a.Groups) > 0 {
+									subj.Groups = a.Groups
+								}
 							}
 						}
+						// #472：会话主体角色缺位时按 env-token 口径补投影——会话在账即已过统一
+						// 认证闸（与写面同权），若 User 文档面 spec.roles 缺席/投影失败致 roles
+						// 空，写面判定将拿到「有 ID 无角色」主体（denied write，#472 生产词形）。
+						// token 同样在账=全权会话（#463 口径同源）——roles 按内置投影补齐，
+						// 用户身份保持会话原值（审计留痕不换人）。
+						if len(subj.Roles) == 0 && tokenAuthenticated(r, token) {
+							subj.Roles = append(subj.Roles, envTokenMeAccount().Roles...)
+						}
+						for _, project := range projectRoles {
+							if project != nil {
+								subj.Roles = append(subj.Roles, project(r.Context(), sess)...)
+							}
+						}
+						if raw, err := json.Marshal(subj); err == nil {
+							r.Header.Set(SubjectHeader, string(raw))
+							r = withSubjectSource(r, SubjectSourceSession) // 认证结论：来源 session 下传审计列
+							injected = true
+						}
 					}
-					if raw, err := json.Marshal(subj); err == nil {
-						r.Header.Set(SubjectHeader, string(raw))
-					}
+				}
+			}
+			// #463：usersys 会话票缺席时认 env-token 会话——主体投影与 /v1/users/me
+			// env-token 直通同源（routes_users.go envTokenMeAccount），避免两闸不一致。
+			if !injected && tokenAuthenticated(r, token) {
+				a := envTokenMeAccount()
+				subj := subjectRequest{User: a.User, Roles: append([]string{}, a.Roles...), Groups: append([]string{}, a.Groups...)}
+				if raw, err := json.Marshal(subj); err == nil {
+					r.Header.Set(SubjectHeader, string(raw))
+					r = withSubjectSource(r, SubjectSourceSession) // 同 session 来源词形下传审计列
 				}
 			}
 		}

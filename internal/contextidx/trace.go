@@ -6,17 +6,19 @@
 //
 // stale=Suspect Link 派生值（零写路径）：ImplDoc.designRev < 上游设计文档现 rv → stale
 // （B11「设计更新自动标下游 stale」——设计 rv 推进即读面派生过期，不落任何状态）。
-// designRev 缺席/非数值=无法判定 → 不标 stale（诚实：判不了不冒充）。
+// designRev 缺席/非数值=无法判定 → 不标 stale。
 package contextidx
 
 import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 )
 
 // TraceEntry trace 聚合行（implements/implemented_by/verified_by 共用词形；stale/resolved
-// 键恒在=代际判别器——false 显式投影不冒充缺席）。
+// 键恒在=代际判别器——false 显式投影）。
 type TraceEntry struct {
 	Doc       string   `json:"doc"`                 // 对端文档 kind/scope/name（可解析时）或声明原文
 	Sections  []string `json:"sections,omitempty"`  // 章节/条款锚点透传
@@ -28,14 +30,15 @@ type TraceEntry struct {
 // TraceReport 单文档双向 trace 聚合（B11 判据词形）。Declared=#189 空态可操作化投影：
 // 在册但零声明（Implements/ImplementedBy/VerifiedBy 三族全空）时携带「可派生的设计锚」
 // 清单（据可查的声明来源，如 builtin workflow 的权威设计章）——前端据此画「未声明设计
-// 关联——[去声明]」可操作空态而非 0 条假空；有声明=零值（投影缺席不冒充）。
+// 关联——[去声明]」可操作空态而非 0 条假空；有声明=零值。
 type TraceReport struct {
 	Kind          string       `json:"kind"`
 	Scope         string       `json:"scope"`
 	Name          string       `json:"name"`
-	Implements    []TraceEntry `json:"implements"`     // 我（N 端）声明实现了谁
-	ImplementedBy []TraceEntry `json:"implemented_by"` // 谁（N 端）声明实现了我（1 端反向聚合——1 对 N）
-	VerifiedBy    []TraceEntry `json:"verified_by"`    // 谁声明验证了我
+	Implements    []TraceEntry `json:"implements"`           // 我（N 端）声明实现了谁
+	ImplementedBy []TraceEntry `json:"implemented_by"`       // 谁（N 端）声明实现了我（1 端反向聚合——1 对 N）
+	VerifiedBy    []TraceEntry `json:"verified_by"`          // 谁声明验证了我
+	DefinedBy     []TraceEntry `json:"defined_by,omitempty"` // bundle 五上游指针（R-TYPE-4：concept/define/scheme_doc/validate/template——仅 kind=Scheme 条目投影）
 	Declared      []string     `json:"declared,omitempty"`
 }
 
@@ -68,6 +71,11 @@ func (ix *Index) Trace(kind, scope, name string) (TraceReport, bool) {
 	for _, ref := range d.Trace.Verifies {
 		rep.VerifiedBy = append(rep.VerifiedBy, ix.resolveEntry(ref)) // verifies 词形与 implements 同构（对端=上游）
 	}
+	// definedBy（R-TYPE-4）：Scheme bundle 五上游指针与 implements/verifies 同构入词族——
+	// 逐条解析对端、复用 designRev stale 派生（指针无 designRev 槽=stale 恒 false，机制同源）。
+	for _, ptr := range orderedChainPointers(d.ChainRefs) {
+		rep.DefinedBy = append(rep.DefinedBy, ix.resolveEntry(TraceRef{Doc: ptr}))
+	}
 	// 反向：全索引扫描——谁的 implements/verifies 指向我（1 对 N 聚合；O(N) 键比对，零正文扫描）。
 	keys := []string{d.Key()}
 	if alt := nameAliases(d); len(alt) > 0 {
@@ -98,7 +106,7 @@ func (ix *Index) Trace(kind, scope, name string) (TraceReport, bool) {
 		}
 	}
 	// #189 空态可操作化：三族全空=结构化空态投影（declared 锚清单；声明面缺席=零投影
-	// 不冒充）。有任一声明=不投影（有 ref 就不是「未声明」态）。
+	// 有任一声明=不投影（有 ref 就不是「未声明」态）。
 	if len(rep.Implements) == 0 && len(rep.ImplementedBy) == 0 && len(rep.VerifiedBy) == 0 {
 		ix.mu.RLock()
 		sink := ix.declSink
@@ -110,10 +118,13 @@ func (ix *Index) Trace(kind, scope, name string) (TraceReport, bool) {
 	return rep, true
 }
 
-// deriveStale 投影面 stale 派生：本对象 implements/verifies 任一条已过期 → true。
-// 第二返回值=「有 trace 声明可派生」（无声明=零投影不冒充）。
+// deriveStale 投影面 stale 派生：本对象 implements/verifies（+definedBy 五指针，R-TYPE-4）
+// 任一条已过期 → true。第二返回值=「有 trace 声明可派生」。
 func (ix *Index) deriveStale(d *Doc) (bool, bool) {
 	refs := append(append([]TraceRef{}, d.Trace.Implements...), d.Trace.Verifies...)
+	for _, ptr := range orderedChainPointers(d.ChainRefs) {
+		refs = append(refs, TraceRef{Doc: ptr})
+	}
 	if len(refs) == 0 {
 		return false, false
 	}
@@ -123,6 +134,24 @@ func (ix *Index) deriveStale(d *Doc) (bool, bool) {
 		}
 	}
 	return false, true
+}
+
+// orderedChainPointers 五上游指针按固定 role 序展开（concept→define→scheme_doc→validate→
+// template——投影确定性；缺席/空表=nil）。role 词表单一真相=scheme.chainFields（小写不导出，
+// 这里按 scheme 包导出词表排序保持同源）。
+func orderedChainPointers(refs map[string]string) []string {
+	if len(refs) == 0 {
+		return nil
+	}
+	order := []string{scheme.ChainRoleConcept, scheme.ChainRoleDefine, scheme.ChainRoleSchemeDc,
+		scheme.ChainRoleValidate, scheme.ChainRoleTemplate}
+	out := make([]string, 0, len(refs))
+	for _, role := range order {
+		if ptr := refs[role]; ptr != "" {
+			out = append(out, ptr)
+		}
+	}
+	return out
 }
 
 // resolveEntry 正向声明条目解析（对端解析+stale 派生）。
@@ -152,7 +181,7 @@ func (ix *Index) staleOf(ref TraceRef, upRV int64) bool {
 }
 
 // staleRev 数值比对（designRev/targetRev 可解析为数值且上游 rv>0 才判；缺席/非数值/上游
-// rv 不可得=判不了 → false 不冒充）。
+// rv 不可得=判不了 → false ）。
 func staleRev(rev string, upRV int64) bool {
 	if rev == "" || upRV <= 0 {
 		return false

@@ -408,7 +408,7 @@ func startMetricsPlane(flagOn bool, window time.Duration, bus *eventbus.Bus, sch
 	metricsFace := apiserver.MetricsFace(metricsStore)
 	started := time.Now()
 	// 异常计数数据源与 GET /v1/events 同源：event_log 归档 + visibility 过滤 + level>=warn
-	// （error/fatal 均在内）；查询失败=本拍零样本不冒充。窄函数注入，数据面不反向依赖审计面。
+	// （error/fatal 均在内）；查询失败=本拍零样本。窄函数注入，数据面不反向依赖审计面。
 	abnormal := func(since time.Time) (int, error) {
 		if store == nil {
 			return 0, errors.New("ops DB 未装配（异常计数数据源缺席）")
@@ -495,7 +495,7 @@ func startMetricsPlane(flagOn bool, window time.Duration, bus *eventbus.Bus, sch
 
 // assembleSetup 首启初始化向导装配（issue #221）：状态落 <ops 目录>/setup.json，
 // scheme 落盘目标=--scheme 路径（首启时=镜像约定 /data/scheme/scheme.yaml）。
-// secrets/applier 缺席=向导面能力缺席（HTTP 面诚实 503，不冒充可写）。
+// secrets/applier 缺席=向导面能力缺席。
 func assembleSetup(fl *coredFlags, secrets *secretstore.Store, applier apiserver.Applier, objects apiserver.ObjectSource, runs setup.RunDriver) *setup.Service {
 	statePath := ""
 	if fl != nil && fl.OpsDB != nil && *fl.OpsDB != "" {
@@ -538,8 +538,14 @@ func assembleSetup(fl *coredFlags, secrets *secretstore.Store, applier apiserver
 // 秘密源=秘密库。三缺一时面仍在但发送会显式 503（「模型账号未配置」），不静默假装回复。
 func assembleSessionChat(fl *coredFlags, objects apiserver.ObjectSource, secrets *secretstore.Store) *sessionchat.Service {
 	dir := ""
-	if fl != nil && fl.OpsDB != nil && *fl.OpsDB != "" {
+	if fl != nil && fl.OpsDB != nil && *fl.OpsDB != "" &&
+		!strings.HasPrefix(strings.TrimSpace(*fl.OpsDB), mariadbDSNPrefix) {
 		dir = filepath.Join(filepath.Dir(*fl.OpsDB), "chat")
+	} else if fl != nil && fl.MediaRoot != nil && *fl.MediaRoot != "" {
+		dir = filepath.Join(*fl.MediaRoot, "chat")
+	}
+	if configured := strings.TrimSpace(os.Getenv("CORE_SYSTEM_CHAT_DIR")); configured != "" {
+		dir = configured
 	}
 	var objs sessionchat.ObjectGetter
 	if objects != nil {
@@ -549,7 +555,16 @@ func assembleSessionChat(fl *coredFlags, objects apiserver.ObjectSource, secrets
 	if secrets != nil {
 		sec = secrets
 	}
-	return sessionchat.New(dir, objs, sec)
+	svc := sessionchat.New(dir, objs, sec)
+	if endpoint := strings.TrimSpace(os.Getenv("CORE_CHAT_OFFICE_PREVIEW_URL")); endpoint != "" {
+		preview, err := sessionchat.NewLibreOfficePreviewOps(endpoint)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "chat: %v\n", err)
+		} else {
+			svc.AttachmentOps = append(svc.AttachmentOps, preview)
+		}
+	}
+	return svc
 }
 
 // ───────────────────────── #254 用户系统 / SSO 装配 ─────────────────────────
@@ -575,12 +590,17 @@ func userObject(repo userObjectSource, user string) (*repository.Object, error) 
 
 // userTokenRefsFn 登录凭据期望集解析（User.spec.auth.tokenRefs 现读——secret:/env: 引用词形
 // 经 secretstore.Resolve 取值；connector:<name>:<op> 词形不解析成值，原词随 ConnectorRefs
-// 下传 Ledger.LoginRefs 实时认证（stand-user-system#3）。声明缺席/解析失败=空集，不冒充可登录）。
+// 下传 Ledger.LoginRefs 实时认证（stand-user-system#3）。声明缺席/解析失败=空集）。
 func userTokenRefsFn(repo userObjectSource, resolver usersys.SecretResolver) func(string) usersys.Expectation {
 	return func(user string) usersys.Expectation {
 		o, err := userObject(repo, user)
 		if err != nil || o == nil {
-			return usersys.Expectation{}
+			// issue #436 缺口成因透传：主体不在册≠「读面断链」——词形据实分立（errors.Is
+			// ErrNoCredentials 判定与 #307 env-token 直通零翻转）。
+			if errors.Is(err, repository.ErrNotFound) {
+				return usersys.Expectation{NoCredReason: fmt.Sprintf("登录主体 %s 不在册（User 对象缺席——非 tokenRefs 读面缺口）", user)}
+			}
+			return usersys.Expectation{NoCredReason: fmt.Sprintf("登录主体 %s 期望面读取失败: %v", user, err)}
 		}
 		var doc struct {
 			Spec struct {
@@ -589,8 +609,11 @@ func userTokenRefsFn(repo userObjectSource, resolver usersys.SecretResolver) fun
 				} `yaml:"auth"`
 			} `yaml:"spec"`
 		}
-		if err := yaml.Unmarshal(o.Content, &doc); err != nil || len(doc.Spec.Auth.TokenRefs) == 0 {
-			return usersys.Expectation{}
+		if err := yaml.Unmarshal(o.Content, &doc); err != nil {
+			return usersys.Expectation{NoCredReason: fmt.Sprintf("User/%s spec.auth.tokenRefs 不可解析: %v", user, err)}
+		}
+		if len(doc.Spec.Auth.TokenRefs) == 0 {
+			return usersys.Expectation{NoCredReason: fmt.Sprintf("User/%s spec.auth.tokenRefs 未声明（对象在册但登录凭据声明缺席——先 apply tokenRefs）", user)}
 		}
 		plain, connectorRefs := usersys.SplitRefs(doc.Spec.Auth.TokenRefs)
 		var values [][]string
@@ -651,4 +674,71 @@ func authentikConfigFn(repo userObjectSource) func() (*usersys.AuthentikConfig, 
 		}
 		return doc.Spec.Auth.IdP, nil
 	}
+}
+
+// workflowFenceScopeLookup workflow 围栏 scope 解析面（#458 规则 24——①段/②段判定注入用）：
+// 按 workflow 锚名取文档库对象行集 → 生效 scope（系统层 override 优先字典序首个 → global
+// 本体 → 首个对象行——workflowDocLookup/enabled 同 precedence 口径，判定面与聚合面无双源）。
+// 未挂库=nil（无围栏面——手动 run/程序化通路不收窄）；未命中=ok=false（不静默收窄）。
+func workflowFenceScopeLookup(repo repository.Repository) func(string) (string, bool) {
+	if repo == nil {
+		return nil
+	}
+	return func(name string) (string, bool) {
+		objs := workflowDocObjects(repo, name)
+		if len(objs) == 0 {
+			return "", false
+		}
+		for _, o := range objs {
+			if o.Scope == "global" {
+				return o.Scope, true
+			}
+		}
+		return objs[0].Scope, true
+	}
+}
+
+// serviceFenceRoles workflow 声明执行链的主体断言 role 集现读（#458 围栏③档——workflow
+// spec.agent → AgentRefName 归一 → Agent 对象 spec.roles 现读；缺席/未声明=空=程序化通路
+// 无围栏面语义不收窄）。与 grant_memory.subjectRoles 同源同词形（对象库读面各取所需，
+// 归一单点=workflow.AgentRefName 零双源）。
+func serviceFenceRoles(repo repository.Repository, wf string) []string {
+	if repo == nil || wf == "" {
+		return nil
+	}
+	objs := workflowDocObjects(repo, wf)
+	if len(objs) == 0 {
+		return nil
+	}
+	decl := struct {
+		Spec struct {
+			Agent string `yaml:"agent"`
+		} `yaml:"spec"`
+	}{}
+	if err := yaml.Unmarshal(objs[0].Content, &decl); err != nil || decl.Spec.Agent == "" {
+		return nil
+	}
+	agentName := workflow.AgentRefName(decl.Spec.Agent)
+	if agentName == "" {
+		return nil
+	}
+	agentObjs, err := repo.List(context.Background(), "Agent", "")
+	if err != nil {
+		return nil
+	}
+	for _, o := range agentObjs {
+		if o.Name != agentName {
+			continue
+		}
+		ad := struct {
+			Spec struct {
+				Roles []string `yaml:"roles"`
+			} `yaml:"spec"`
+		}{}
+		if err := yaml.Unmarshal(o.Content, &ad); err != nil {
+			return nil
+		}
+		return ad.Spec.Roles
+	}
+	return nil
 }

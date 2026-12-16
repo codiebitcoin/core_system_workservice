@@ -11,7 +11,7 @@ package apiserver
 //	             status=suspended ∧ phase=AwaitingApproval → blocked（等人，可深链审批）；
 //	             status=suspended 其它（service/inner/fanout 在途）→ running + suspendWhy chip；
 //	             status=queued|triggered|accepted → queued（排队）；
-//	             status=failed → failed（卡住）；终态 converged|canceled → 不投影（零噪音）。
+//	             终态及未经初始化的触发记录只保留在运行历史中。
 //
 // 排序沿用 sortTasks（phase 活动态优先）；Task 对象行新增 source=task chip（缺省词形
 // 显式化，前端新旧词形兼容——新载荷键=代际判别器口径）。写面不在此：run→Task 对象
@@ -50,9 +50,10 @@ func runTaskRows(st workflow.RunState) []taskRow {
 				phase = scheduler.PhaseRunning // service/inner/fanout 在途=正在做
 			}
 		case workflow.RunTriggered:
+			if r.Phase == "" {
+				continue
+			}
 			phase = scheduler.PhaseQueued
-		case workflow.RunFailed:
-			phase = scheduler.PhaseFailed
 		default:
 			continue // 终态（converged/canceled 等）不占任务中心
 		}
@@ -68,7 +69,7 @@ func runTaskRows(st workflow.RunState) []taskRow {
 			Source:   taskSourceRun,
 			Run:      r.Run,
 			// 深链锚（run 抽屉/workflow 页跳转——前端点击进详情的真实来源，不编造）。
-			WorkflowRef: "Workflow/global/" + r.Workflow,
+			WorkflowRef: "Workflow/" + defaultStr(r.WorkflowScope, "global") + "/" + r.Workflow,
 			SuspendWhy:  r.SuspendWhy,
 		}
 		if needApproval {
@@ -87,7 +88,7 @@ func runTaskRows(st workflow.RunState) []taskRow {
 
 // runTitleOfRow run 行任务名（#356——#339 title 上屏单点）：确定性源=RunRecord.Title
 // （创建时落盘/异步补名/人工重命名同字段）；旧代机械记账词形（`run<N> · <wf>`——#184
-// 首段产出、持久行仍可能携带）视同无名不冒充任务名；缺席=workflow@target 回退
+// 首段产出、持久行仍可能携带）视同无名；缺席=workflow@target 回退
 // （run-title.js runDisplayTitle 同口径）；裸 run 号不作主标题。
 func runTitleOfRow(r workflow.RunRecord) string {
 	if t := strings.TrimSpace(r.Title); t != "" && !isMechRunTitle(t, r.Run) {

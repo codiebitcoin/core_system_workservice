@@ -61,11 +61,11 @@
 /* scheme 三问注水容器（issue #67 ④）：display:contents 让 chips 继续参与 .home-tools flex 布局。 */
 .cc-app .home-samples { display: contents; }
 .cc-app .home-tool {
-  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px;
+  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; max-width: 100%; padding: 4px 14px;
   border: 1px solid rgba(77, 107, 254, .18); border-radius: var(--rad-pill);
   background: rgba(77, 107, 254, .07); color: var(--ds-accent-text);
   font-family: var(--sans); font-size: var(--fs-small); font-weight: 500;
-  cursor: pointer; white-space: nowrap; transition: background .12s, border-color .12s, color .12s;
+  cursor: pointer; white-space: nowrap; text-align: start; transition: background .12s, border-color .12s, color .12s;
 }
 .cc-app .home-tool:hover {
   border-color: var(--ds-accent-border); color: var(--accent); background: var(--accent-dim);
@@ -75,12 +75,18 @@
  * 「summary+首枚示例并排挤在 chips 行末」的固定宽排布，展开示例行整体另起一行，
  * 行宽=容器宽、随视口收纳；1280 视口 chips 行零横向溢出（R-UX-11 收纳让位）。 */
 .cc-app .home-more { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1 1 100%; min-width: 0; }
+.cc-app .home-more:not([open]) > button { display: none; }
 .cc-app .home-more > summary {
-  list-style: none; display: inline-flex; align-items: center; height: 32px; padding: 0 12px;
-  border: 1px dashed var(--border-2); border-radius: var(--rad-pill);
-  color: var(--text-3); font-family: var(--sans); font-size: var(--fs-small); cursor: pointer;
+  list-style: none; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px;
+  border: 1px solid var(--border-2); border-radius: var(--rad-pill);
+  color: var(--text-2); font-family: var(--sans); font-size: var(--fs-small); font-weight: 600; cursor: pointer;
 }
 .cc-app .home-more > summary::-webkit-details-marker { display: none; }
+.cc-app .home-more > summary::before { content: '▸'; }
+.cc-app .home-more[open] > summary::before { transform: rotate(90deg); }
+.cc-app .home-more > summary span { color: var(--text-3); font-weight: 400; }
+.cc-app .home-more[open] > button { white-space: normal; overflow-wrap: anywhere; }
+.cc-app .home-chat-links { display: flex; flex-wrap: wrap; gap: 12px; font-size: var(--fs-small); }
 /* R-UX-11 §5：主按钮唯一性——品牌蓝只做强调；发送=暖近黑（chat-send 同源动作色）。 */
 .cc-app .home-send {
   margin-left: auto; flex: none;
@@ -134,7 +140,7 @@
   .cc-app .home-hero { padding: 36px 16px 28px; }
   .cc-app .home-title { font-size: 24px; }
   .cc-app .home-box { margin-top: 22px; border-radius: 22px; padding: 14px 14px 12px; }
-  .cc-app .home-tool { padding: 0 10px; }
+  .cc-app .home-tool { padding-inline: 10px; white-space: normal; overflow-wrap: anywhere; }
 }
 
 /* ---------- #107 console 自有首页：入口卡 + 左下角版本行 ---------- */
@@ -205,3 +211,21 @@
   background: var(--ds-accent-ring-soft, rgba(77, 107, 254, .10));
   color: var(--ds-accent, #4d6bfe); font-size: 16px;
 }
+
+.cc-app .home-setup-status:not([hidden]) {
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 4px 12px;
+  margin: 0 auto 12px; padding: 8px 12px; width: fit-content; max-width: 100%;
+  color: var(--text); background: var(--warn-dim); border-radius: var(--rad-sm);
+}
+
+.cc-app .home-welcome { margin: 0; min-height: 100%; background: var(--bg); }
+.cc-app .home-welcome::before { display: none; }
+.cc-app .home-welcome .home-hero { justify-content: center; max-width: 1088px; }
+.cc-app .home-welcome .home-title { font-size: clamp(27px, 4vw, 38px); font-weight: 670; }
+.cc-app .home-welcome .home-box {
+  background: var(--panel); border: 1px solid color-mix(in srgb, var(--text) 11%, transparent);
+  border-radius: var(--ds-rad-card); box-shadow: 0 8px 32px color-mix(in srgb, var(--text) 6%, transparent);
+}
+.cc-app .home-welcome .home-box:focus-within { border-color: var(--accent); }
+.cc-app .home-welcome .home-text { min-height: 108px; }
+.cc-app .home-welcome .home-tool { white-space: normal; overflow-wrap: anywhere; }

@@ -1,0 +1,27 @@
+apiVersion: core/v1
+kind: ConnectorOps
+metadata:
+  name: connectops-agent-codex
+  scope: global
+spec:
+  workservice: codex
+  mode: cli
+  trustLevel: external
+  faces: [ConnectOps]
+  ops: [codex-prompt, codex-exec]
+  config:
+    binary: connectops-agent
+    chrootImage: connectops-agent-runtime:opencode-1.19.6-pi-1.10.0
+    agentAuthScheme: codex-auth-file
+    terminalOp: codex-resume
+---
+apiVersion: core/v1
+kind: ConnectorScheme
+metadata:
+  name: connectops-agent-codex
+  scope: global
+channel: interface
+interface:
+  ops:
+    - {op: codex-prompt, in: {prompt: string, model: string}, out: {sessionId: string, status: string}}
+    - {op: codex-exec, in: {prompt: string, model: string}, out: {sessionId: string, status: string}}

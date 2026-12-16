@@ -1,5 +1,5 @@
 /* w4obj_list.test.mjs —— #74 ① 清单屏纯函数验收：过滤 / 分页 / 标号 / 在册 N；
- * tag 过滤取正文 tags（缺席=不命中，不冒充）；不可编辑对象清单标不可编辑。 */
+ * tag 过滤取正文 tags；不可编辑对象清单标不可编辑。 */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { objlistFilters, objlistRows, objlistScreenHtml } from '../src/screens/objects.js'
@@ -40,7 +40,7 @@ test('objlistRows：kind/scope/tag/q 过滤 + 序号 + 稳定键', () => {
   const byTag = objlistRows(objs, { tag: 'core' }, ctx, tagIndex())
   assert.deepEqual(byTag.rows.map((r) => r.ref.name), ['zeta', 'build'], 'tag=core 命中裸名与带前缀')
   const miss = objlistRows(objs, { tag: 'nope' }, ctx, tagIndex())
-  assert.equal(miss.total, 0, 'tag 零命中=空清单，不冒充全量')
+  assert.equal(miss.total, 0, 'tag 零命中=空清单，')
 })
 
 test('objlistRows：跨页序号稳定，pages 计算有界', () => {
@@ -53,17 +53,17 @@ test('objlistRows：跨页序号稳定，pages 计算有界', () => {
   assert.equal(p2.pages, 2)
 })
 
-test('objlistScreenHtml：过滤区 / 标号 / 在册 N / 当前页 / 行链接均在场', () => {
+test('objlistScreenHtml：过滤区 / 列头 / 在册 N / 当前页 / 行链接均在场', () => {
   const view = objlistRows(objs, { kind: '', scope: '', tag: '', q: '', page: 1 }, ctx, tagIndex())
   const html = objlistScreenHtml(view, { kindValues: ['Agent', 'Goal', 'Task'], scopeValues: ['global'], tagValues: ['core'], q: '' }, null)
   assert.match(html, /data-objs-kind/)
   assert.match(html, /data-objs-scope/)
   assert.match(html, /data-objs-tag/)
-  assert.match(html, /#1/, '标号')
+  assert.match(html, /objlist-result-head/, '表头')
   assert.match(html, /在册 4/, '在册 N 显式')
   assert.match(html, /第 1 页 · 共 1 页/, '分页=上一页/下一页 + 计数词形')
   assert.doesNotMatch(html, /当前页\s*\d+\s*\/\s*\d+/, '裸「1/16」词形清零 (#123)')
-  assert.doesNotMatch(html, /可编辑/, '普遍态「可编辑」徽章噪音清零 (#123)')
+  assert.doesNotMatch(html, /class="chip[^"]*"[^>]*>可编辑</, '普遍态「可编辑」徽章噪音清零 (#123)')
   assert.match(html, /data-go="obj\/Agent\/global\/core"/, '点行进 #/obj 编辑')
   assert.match(html, /data-objs-page="next"/, '分页按钮')
 })

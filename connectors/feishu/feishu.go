@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -156,7 +157,9 @@ func (c *Connector) Type() string { return TypeName }
 func (c *Connector) Version() string { return Version }
 
 // Ops 声明的用户工具 op 集（⊆ ConnectorOps spec.ops）。
-func (c *Connector) Ops() []string { return []string{OpContactResolve, OpNotifySend, OpUserBind} }
+func (c *Connector) Ops() []string {
+	return append([]string{OpContactResolve, OpNotifySend, OpUserBind}, directoryOps...)
+}
 
 // Invoke 执行一次 op（cli=子进程信封；http=进程内直连）。
 func (c *Connector) Invoke(ctx context.Context, op string, params []byte) ([]byte, error) {
@@ -166,6 +169,12 @@ func (c *Connector) Invoke(ctx context.Context, op string, params []byte) ([]byt
 	c.mu.Lock()
 	cfg, store := c.cfg, c.store
 	c.mu.Unlock()
+	if slices.Contains(directoryOps, op) {
+		if cfg.Mode != "http" {
+			return nil, fmt.Errorf("飞书通讯录管理需要 HTTP Provider")
+		}
+		return c.invokeHTTP(ctx, cfg, store, op, params)
+	}
 	if cfg.Mode == "cli" {
 		return c.invokeCLI(ctx, cfg, op, params)
 	}
@@ -231,6 +240,9 @@ func (c *Connector) invokeHTTP(ctx context.Context, cfg Config, store connectors
 
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(cfg.Timeout)*time.Second)
 	defer cancel()
+	if slices.Contains(directoryOps, op) {
+		return client.directory(ctx, op, params)
+	}
 
 	switch op {
 	case OpContactResolve:

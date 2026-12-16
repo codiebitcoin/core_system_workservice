@@ -49,6 +49,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -56,6 +57,31 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/runtimestore"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 )
+
+// ApprovalNeededDedupPrefix approval-needed dedup 键前缀单点声明（#400 L3-2 律三/律四：
+// 键构造与解析同源——此前写点 1（cmd/cored/approval_needed）+ 解析点 4（apiserver/
+// routes_events、outbound、larkapproval、lark-cli 词形注释）各自手抄字符串，改拼法漏
+// 一处审批深链即断；此后构造/解析只经下面两函数）。
+const ApprovalNeededDedupPrefix = "approval-needed:"
+
+// ApprovalNeededDedupKey 构造单点（run 号 → dedupKey）。
+func ApprovalNeededDedupKey(run int64) string {
+	return ApprovalNeededDedupPrefix + strconv.FormatInt(run, 10)
+}
+
+// RunOfApprovalNeededDedup 解析单点（dedupKey → run 号；非该词形/无号=ok=false）。
+func RunOfApprovalNeededDedup(key string) (int64, bool) {
+	k := strings.TrimSpace(key)
+	if !strings.HasPrefix(k, ApprovalNeededDedupPrefix) {
+		return 0, false
+	}
+	id := strings.TrimSpace(strings.TrimPrefix(k, ApprovalNeededDedupPrefix))
+	n, err := strconv.ParseInt(id, 10, 64)
+	if err != nil || n <= 0 {
+		return 0, false
+	}
+	return n, true
+}
 
 // run 状态词汇（v0.15 起点 triggered；v0.23 相位推进器首段扩枚举 running；v0.24 挂起-恢复
 // 首段扩枚举 suspended/failed——闸锚挂起与终态迁移的 status 词形；2026-11-26 F-04 扩枚举
@@ -70,6 +96,18 @@ const (
 	// phases 尾；恢复=人批 Resume（=Apply），断点由 RetryState.PausedFrom 承载）。
 	Paused Phase = "Paused"
 )
+
+// #398/#400 run 终态闭合集单点声明落在 runtimestore.runstatus（依赖最底层零环——
+// workflow import runtimestore）；以下三签名=包内既有消费点的转接面（同源零复制）。
+
+// IsTerminalRunStatus 终态判定单点（在途=任何不在册词形）。
+func IsTerminalRunStatus(st string) bool { return runtimestore.IsTerminalRunStatus(st) }
+
+// RunTerminalStatuses 闭合集快照（排序稳定）。
+func RunTerminalStatuses() []string { return runtimestore.RunTerminalStatuses() }
+
+// TerminalStatusSQLList SQL IN 词形。
+func TerminalStatusSQLList() string { return runtimestore.TerminalStatusSQLList() }
 
 // 审批信号族（v0.24 挂起-恢复首段，event.md 规则 11/workflows 规则 13）：类型注册表
 // 闸门前置（未注册类型进不了总线主干——发布面 404 语义），此处词汇=注册表已声明三型的
@@ -162,7 +200,7 @@ type HistoryRow struct {
 	Note      string `json:"note,omitempty"`      // 迁移注记（2026-11-28 connectops 执行面——op 结果摘要/显式错误；新载荷键=代际判别器）
 	// Evidence 结构化失败/派发证据（issue #244：connectops 落点留 connector/op/params 锚；
 	// 失败回执/超时终态追加原始错误——status code/响应体由连接器错误文本携带。空=无证据，
-	// 不冒充。JSON 文本随 history 写穿透，API 投影为 failureEvidence。）
+	// JSON 文本随 history 写穿透，API 投影为 failureEvidence。）
 	Evidence string `json:"evidence,omitempty"`
 }
 
@@ -176,6 +214,7 @@ const ReconcileWorkflow = "core-workflow"
 type RunRecord struct {
 	Run            int64           // run 序号（本 sink 进程内单调递增，1 起）
 	Workflow       string          // workflow 锚（对账锚解析=core-workflow；直接引用=按名）
+	WorkflowScope  string          `json:"workflowScope,omitempty"` // 执行时解析的声明作用域
 	SpecSource     string          // 锚的声明来源（builtin=内置注册表命中；object=平台对象引用；空=未解析）
 	Phases         []string        // 声明相位序列（builtin 命中或 object 源声明 spec.phases 时投影；未声明=空）
 	Transitions    []TransitionRow // 声明迁移表投影（v0.25 显式迁移表首段：builtin=物化相邻行+审批边；v0.27/v0.28 对象自声明 spec 解析：object 源=文档库 spec.transitions 投影）
@@ -185,6 +224,7 @@ type RunRecord struct {
 	Status         string          // run 状态（v0.24 词汇四值：triggered 受理/running 首步进行中/suspended 闸锚挂起/failed 驳回终态；相位未投影 run 恒 triggered）
 	Brakes         BrakeView       // 生效刹车值投影（v0.32 刹车首段：声明→留痕面——spec.brakes 钳定后的每锚生效值；新载荷键=代际判别器）
 	TriggerSeq     int64           // 来源触发留痕 seq（可回指 GET /v1/triggers records）
+	ReplayOf       int64           `json:"replayOf,omitempty"` // original failed run
 	EventID        string          // 与发布方回执同源（apply 响应 event.id / event_log.event_id）
 	Type           string          // 事件类型
 	DedupKey       string          // 与发布方回执同源
@@ -201,11 +241,11 @@ type RunRecord struct {
 	// workflow 对象 spec.agent / spec.services 解析；Agent 对象页 run 反查的锚）。
 	Agent     string
 	SessionID string // 会话锚（G-08：loop 会话关联——唤醒桥受理回执经 AttachSessionID 回填，
-	//                         export.go LoopSession 读面消费；空=未回填不冒充已拉起）
+	//                         export.go LoopSession 读面消费；空=未回填）
 	// DeliveryStatus 交付状态投影（issue #222：子链 commit 停 Local 未 push、父链仍 converged）。
 	// none=无交付面/无 commit 证据；local-only=有 commit 未落地 origin（责任真空缺口）；
 	// pushed=分支/合并提交已落地 origin。repo-push op 回执经 SetDeliveryStatus 写穿透；
-	// 空=旧代 run 未投影（诚实缺席，不冒充已交付）。
+	// 空=旧代 run 未投影。
 	DeliveryStatus string         `json:"deliveryStatus,omitempty"`
 	Verify         *VerifyVerdict // Verify 相位硬 gate 判定投影（G-09/G-12：离开 Verifying 相位先过 gate——
 	//                         判定随 run 留痕写穿透，恢复取最新词形；nil=未审。新载荷键=代际判别器）
@@ -215,11 +255,11 @@ type RunRecord struct {
 	// Title run 任务名（issue #339——创建时落盘，不随相位变）：确定性源优先（issue 标题/
 	// timer 时间窗/DocApplied 对象），无确定语义源 LLM 摘要兜底（异步回填）；空=读侧回退
 	// workflow@target。TitleSource=manual 的人工重命名永不被自动回填覆盖。新载荷键=代际判别器。
-	Title       string `json:"title,omitempty"`
-	TitleSource string `json:"titleSource,omitempty"` // manual=人工重命名（issue #339 追加 UE 规则；空=自动生成）
-	FanoutPlan string      `json:"fanoutPlan,omitempty"` // 执行计划文档锚（batch-judge 产物；观测面）
-	ParentRun  int64       `json:"parentRun,omitempty"`  // 子 run 的父 run 序号（0=非子 run；2026-11-28 #6）
-	SubRuns    []SubRunRef `json:"subRuns,omitempty"`    // 父 run 扇出的子 run 行集（join 判据）
+	Title       string      `json:"title,omitempty"`
+	TitleSource string      `json:"titleSource,omitempty"` // manual=人工重命名（issue #339 追加 UE 规则；空=自动生成）
+	FanoutPlan  string      `json:"fanoutPlan,omitempty"`  // 执行计划文档锚（batch-judge 产物；观测面）
+	ParentRun   int64       `json:"parentRun,omitempty"`   // 子 run 的父 run 序号（0=非子 run；2026-11-28 #6）
+	SubRuns     []SubRunRef `json:"subRuns,omitempty"`     // 父 run 扇出的子 run 行集（join 判据）
 	// PlanArtifacts plan session 产物深链投影（workflow.md §9c 可见性红线：run 视图可下钻
 	// PlanDoc/ImplDoc 原文）——PlanSignal 回执随 run 留痕；空=未回填（诚实缺席不编造）。
 	PlanArtifacts []PlanArtifact `json:"planArtifacts,omitempty"`
@@ -231,6 +271,8 @@ type RunRecord struct {
 	// 只对 object 源声明了富节点的 run 生效）。不落行（RunRow 无列——恢复重解析，声明面
 	// 是权威）。
 	Nodes []NodeView `json:"nodes,omitempty"`
+	// TraceNodes is the persisted declaration outline used for historical display.
+	TraceNodes []NodeView `json:"-"`
 	// SuspendWhy 挂起因由（2026-11-27 service session 裁决——新载荷键=代际判别器）：
 	// approval=闸锚挂起（缺省词形=既有口径不标注）；service=service 执行 session 进行中
 	// （ServiceSpawner 挂接时落点即挂起——serviceexec.go）。空=非挂起/未细分。
@@ -246,7 +288,7 @@ type RunRecord struct {
 	Retry RetryState `json:"retry,omitempty"`
 	// LLMSnapshots 每次 LLM 调用前的透明快照（issue #201 run 节点透明面板——
 	// prompt/contextPack/refs/model 写侧落账；随 run upsert，恢复取最新词形。
-	// 空=旧代 run 无快照，读侧显式注记缺席不冒充）。
+	// 空=旧代 run 无快照，读侧显式注记缺席）。
 	LLMSnapshots []LLMSnapshot `json:"llmSnapshots,omitempty"`
 	// #278 人工「修改下一步」入参覆盖（phase → 入参 JSON 对象原文）：console 编辑后随
 	// run upsert 写穿透（SpecJSON 侧车 nodeParams），重派/续行 spawn 时合入节点 Params
@@ -262,8 +304,12 @@ type RunRecord struct {
 	// #353 节点终态判词（结构化入稿——判据「产物应能还原流程」）：节点进入/退出判词
 	// （verify-blocked/rollback/escalate-pause/无稿收敛因由…）随判定时刻落一条结构化行，
 	// 节点卡直接展示判词与因由——复盘不再走 history note 与宿主日志考古。
-	// 空=该 run 无节点级判词（旧代 run 零键，读侧显式注记缺席不冒充）。
+	// 空=该 run 无节点级判词。
 	NodeVerdicts []NodeVerdict `json:"nodeVerdicts,omitempty"`
+	// #417 引导态（input-secret/install-cli/bind-connectOps/auth-terminal 等待——
+	// GuidedResumeTick 监听 secretRef 探活转绿自动解除续跑）。随 SpecJSON 侧车写穿透，
+	// 恢复取最新词形；nil=未挂引导态（既有行为面零翻转）。
+	Guided *GuidedState `json:"guidedState,omitempty"`
 }
 
 // NodeVerdict 一个节点的终态判词行（#353：词=判别词形，与 history 边词同词域；note=人话
@@ -286,6 +332,7 @@ type RunState struct {
 	Braked           int64 // 累计冷却门拦阻触发数（v0.32 刹车首段——新载荷键=代际判别器）
 	Capped           int64 // 累计推进拍上限拦阻 run·步数（v0.32 刹车首段——新载荷键=代际判别器）
 	Disabled         int64 // 累计 enabled=false 锚拦阻触发数（v0.58b enabled honoring——新载荷键=代际判别器）
+	EntryFiltered    int64 // Events excluded by a workflow's configured entry document types.
 	Gated            int64 // 累计 Verify 硬 gate 卡 Verify 拦阻 run·步数（G-09/G-12——新载荷键=代际判别器）
 	SelfApproved     int64 // 累计自审批判决消费数（2026-11-28 #4——新载荷键=代际判别器）
 	ApprovalTimedOut int64 // 累计审批挂起超时终态数（issue #26——新载荷键=代际判别器）
@@ -296,13 +343,16 @@ type RunState struct {
 	// ServiceProbeTimedOut 累计 pid 探活死会话提前终态数（issue #337 验收 1 显式监控位：
 	// 与 ServiceTimedOut 差值=阈值闸收口数，直分「死进程」vs「在场/无锚超时」）。
 	ServiceProbeTimedOut int64 `json:"serviceProbeTimedOut,omitempty"`
-	InnerRetried     int64 // 累计 inner 无回执超时重派数（issue #127——新载荷键=代际判别器）
-	InnerTimedOut    int64 // 累计 inner 无回执失败终态数（issue #127——新载荷键=代际判别器）
+	InnerRetried         int64 // 累计 inner 无回执超时重派数（issue #127——新载荷键=代际判别器）
+	InnerTimedOut        int64 // 累计 inner 无回执失败终态数（issue #127——新载荷键=代际判别器）
+	// SuspendedStallTimedOut 累计挂起停滞收口失败终态数（2026-12-09 用户裁定兜底闸——
+	// SuspendedStallSweepTick：suspended 超阈值无进度反馈→主动探测纠正→纠正不了=失败终态）。
+	SuspendedStallTimedOut int64 `json:"suspendedStallTimedOut,omitempty"`
 	// FanoutZeroJoinTimedOut 累计零子行 fanout join 超时收口数（#294-1 item1——fanout-spawn
 	// 后无任何子 run 落库/升级留痕的静默丢失兜底；runs 查询面可读）。
 	FanoutZeroJoinTimedOut int64 `json:"fanoutZeroJoinTimedOut,omitempty"`
-	SignalMissed     int64 // 累计审批信号零作用数（issue #65——新载荷键=代际判别器）
-	BatchJoined      int64 // 累计第二入口 join 在途父 run 次数（issue #227——不再新起父 run）
+	SignalMissed           int64 // 累计审批信号零作用数（issue #65——新载荷键=代际判别器）
+	BatchJoined            int64 // 累计第二入口 join 在途父 run 次数（issue #227——不再新起父 run）
 	// BatchDeduped/BatchDedups 批事件按 dedupKey 分组吞掉的重复入口观测（issue #230——
 	// 不同 dedupKey 各起 run；同键窗口内第二次才吞，且必须可见）。
 	BatchDeduped int64            `json:"batchDeduped"`
@@ -341,12 +391,16 @@ type StartRunOutcomeSink interface {
 
 // 受理尝试的跳过原因词形（issue #264 触发留痕 note 的机读前缀）。
 const (
-	StartReasonDisabled  = "disabled-rule"  // enabled=false 锚拦阻
-	StartReasonDedup     = "dedup-group"    // 同 dedupKey 批事件窗口去重
-	StartReasonBatchJoin = "batch-join"     // 命中在途父 run（#227）
-	StartReasonTimerSkip = "timer-skip"     // timer 拍撞在途孵化批（#263）
-	StartReasonCooldown  = "cooldown"       // 刹车冷却门
-	StartReasonCircuit   = "circuit-broken" // 熔断闸（workflow.md §9f——timer 拍抑制）
+	StartReasonDisabled = "disabled-rule" // enabled=false 锚拦阻（自动触发面——事件/timer）
+	// StartReasonDisabledManual enabled=false 锚的**人工显式放行**词形（#473 裁定：manual=显式
+	// 主体意图不门拦；受理成功但 Reason 带本词形——人工触发口面响应体据此注明停用态放行）。
+	StartReasonDisabledManual = "disabled-rule-manual"
+	StartReasonEntryFiltered  = "entry-doc-type-mismatch"
+	StartReasonDedup          = "dedup-group"    // 同 dedupKey 批事件窗口去重
+	StartReasonBatchJoin      = "batch-join"     // 命中在途父 run（#227）
+	StartReasonTimerSkip      = "timer-skip"     // timer 拍撞在途孵化批（#263）
+	StartReasonCooldown       = "cooldown"       // 刹车冷却门
+	StartReasonCircuit        = "circuit-broken" // 熔断闸（workflow.md §9f——timer 拍抑制）
 )
 
 // ResumeSink 审批信号面（挂起-恢复首段 v0.24）——RunSink 的**可选能力接口**：实现侧
@@ -360,6 +414,7 @@ type ResumeSink interface {
 
 // RunOptions run 投影环可调项（零值可用）。
 type RunOptions struct {
+	ApprovalDefaults func() ApprovalPolicy
 	// RingSize run 环容量（缺省 256）：溢出丢最旧、dropped 计数可见。
 	RingSize int
 	// ParentDedupWindow 父 run 级去重窗口（issue #227——gh-issue-trigger 双入口叠加：
@@ -385,6 +440,8 @@ type RunOptions struct {
 	// 可选能力，缺省 nil=零闸既有行为面零翻转）。注入后 enabled=false 的锚触发留痕仍在、
 	// run 不落（disabled 计数可见）；判定缺席（未命中/解析失败）=放行（缺口可见不静默拦）。
 	EnabledRules EnabledResolver
+	// Installed rejects events and manual starts outside an explicitly installed workflow set.
+	Installed func(name string, nested bool) bool
 	// Authorizations 授权记忆面（T-SEC-01b——可选能力，nil=零授权记忆：闸锚每次询问，既有
 	// 行为面零翻转）。注入后：闸锚人审判断前先 Check(workflow, action, rv)——remembered=
 	// 已授权放行（history 行 grant-remembered）；未记住/已失效/出错=既有询问流；人工批准
@@ -460,9 +517,14 @@ type RunOptions struct {
 	// ServiceSuspendTimeout service 挂起超时阈值（issue #79——可选覆盖，零值=serviceSuspendTimeout
 	// 缺省 20min）。Advance 超时闸对 SuspendWhy=service 且无完成回执的 run 先自动重试一次
 	// 拉起（service-retry 锚重新计时）→再挂则失败终态（service-timeout 行）+ notifyParent
-	// （缺口可见，父 join 按失败如实计，不冒充完成不永久卡 join——run253/254/262 会话句柄
+	// （缺口可见，父 join 按失败如实计
 	// 关闭后永久 suspended 活体实证）；<=0=走缺省，显式正值=收紧/放宽阈值。
 	ServiceSuspendTimeout time.Duration
+	// SuspendedStallTimeout 挂起停滞兜底阈值（2026-12-09 用户裁定——可选覆盖，零值=
+	// DefaultSuspendedStallTimeout 缺省 30min）。SuspendedStallSweepTick 对无进度反馈的
+	// suspended 先主动探测纠正（ManualResume respawn→skip），纠正不了或纠正后仍停滞=
+	// 失败终态+notifyParent。分型闸（inner/ops/service/审批）之外的统一收口面。
+	SuspendedStallTimeout time.Duration
 	// ServiceProbeInterval service 挂起 pid 探活先行间隔（issue #337——可选覆盖，零值=
 	// scheme runGovernance.service.probeInterval 热读，再缺省 5min）。service 挂起超此间隔
 	// 且在途拉起投影带 pid:<n> 锚时对 pid 探活：进程已死=提前收口（service-retry/终态，
@@ -513,12 +575,17 @@ type RunOptions struct {
 	// （builtin/generated/script 三型），完成回执经 NodeExecuteSignal 续行；产物 sha 由
 	// 实现侧入 run 上下文账（storages/node-executes/<name>/<sha> 幂等复用）。
 	NodeExecuteRunner NodeExecuteRunner
+	NodePrerequisites NodePrerequisiteRunner
+	// DeferNodeExecuteRecovery lets the host finish wiring the runner's callback before redispatch.
+	DeferNodeExecuteRecovery bool
 	// OpenAICLISpawns openai CLI agent 节点会话拉起面（issue #324 feat(agent)——可选能力，
 	// nil=零翻转：provider=openai-cli 的 unit=agent 节点照旧纯查表推进不挂起不拉起）。挂接后
 	// run 落该词形节点即挂起（suspendWhy=agent-cli）+ 拉起投影（锁内收集锁外派发）；桥侧
 	// 登录检测/登录 URL 透出（OpenAILoginRequired 事件）/轮询/超时闸与 CLI 子进程会话都在
 	// 实现侧；完成信号经 AgentCLISignal 续行（on=agentcli-resume，会话锚随行回填——G-08）。
 	OpenAICLISpawns AgentCLISpawner
+	// ConnectorAgentSpawns runs agent nodes that explicitly select a local ConnectorOps.
+	ConnectorAgentSpawns AgentCLISpawner
 	// AgentCLISuspendTimeout agent-cli 挂起超时阈值（issue #324——可选覆盖，零值=
 	// agentCLISuspendTimeout 缺省 20min，登录 OAuth device 流人工完成窗口含在内）。
 	// Advance 超时闸对 SuspendWhy=agent-cli 且无完成回执的 run 先自动重试一次拉起
@@ -608,49 +675,53 @@ type DiffSummarizer interface {
 type RunLog struct {
 	opts RunOptions
 
+	prerequisitesInFlight map[int64]bool // guarded by mu
+
 	// 产出闸（2026-12-04 事故根治）：所有 run 的必经入口 StartRunOutcome 做滑动窗口限速。
 	// 事故实测：循环在 90 秒内产出 496 个 run（≈8/秒），load 冲到 317、SSH/控制台全挂；
 	// wake 层节流无效（run 不经 Wake 创建），必须在受理入口掐。
 	prodMu     sync.Mutex
 	prodWindow []time.Time
 
-	mu                  sync.Mutex
-	seq                 int64
-	ring                []RunRecord
-	started             int64
-	dropped             int64
-	advances            int64                               // 累计异步推进 run·步数（v0.26 异步推进入口 Advance 累加；advance.go）
-	braked              int64                               // 累计冷却门拦阻触发数（v0.32 刹车首段——新载荷键=代际判别器）
-	capped              int64                               // 累计推进拍上限拦阻 run·步数（v0.32 刹车首段——新载荷键=代际判别器）
-	disabled            int64                               // 累计 enabled=false 锚拦阻触发数（v0.58b enabled honoring——新载荷键=代际判别器）
-	gated               int64                               // 累计 Verify 硬 gate 卡 Verify 拦阻 run·步数（G-09/G-12——新载荷键=代际判别器）
-	selfApproved        int64                               // 累计自审批判决消费数（2026-11-28 #4——新载荷键=代际判别器）
-	approvalTimedOut    int64                               // 累计审批挂起超时终态数（issue #26——Advance 超时闸累加）
-	serviceTimedOut      int64                               // 累计 service 挂起超时终态数（issue #79——Advance 超时闸累加；#337 探活提前终态同账）
-	serviceProbeRetried  int64                               // 累计 pid 探活死会话提前重试数（issue #337——新载荷键=代际判别器）
-	serviceProbeTimedOut int64                               // 累计 pid 探活死会话提前终态数（issue #337——与阈值超时分账：死进程 vs 丢回执监控位）
-	innerRetried        int64                               // 累计 inner 无回执超时重派数（issue #127——Advance 超时闸累加）
-	innerTimedOut       int64                               // 累计 inner 无回执失败终态数（issue #127——Advance 超时闸累加）
-	fanoutZeroJoinTimedOut int64                            // 累计零子行 fanout join 超时收口数（#294-1 item1）
-	signalMissed        int64                               // 累计审批信号零作用数（issue #65——ResumeSignal 匹配失败累加）
-	batchJoined         int64                               // 累计第二入口 join 在途父 run 次数（issue #227）
-	batchDeduped        int64                               // 累计批事件按 dedupKey 分组吞掉的重复入口数（issue #230）
-	timerSkipped        int64                               // 累计因在途孵化批跳过的 timer 拍数（issue #263）
-	circuitBroken       int64                               // 累计被熔断闸抑制的 timer 拍数（T-ENG-01 §9f）
-	circuit             map[string]*circuitStatePerWorkflow // 熔断闸单锚态（T-ENG-01 §9f——进程内账）
-	circuitSeen         map[int64]string                    // 熔断扫描面：run→上拍状态词（RunFailed/RunConverged 迁移捕捉）
-	grantOutcomeSeen    map[int64]bool                      // 授权记忆结局账已回写 run 集（issue #293——引擎侧幂等去重）
-	runBatchSeen        map[int64]string                    // 批量事件扫描面：run→上拍状态词（非终态→终态迁移捕捉——2026-12-05 用户令「每 10 条 run 结束」）
-	deliverySeen        map[int64]bool                      // #367 交付落地扫描面：run→上拍 deliveryStatus=pushed 已上报（幂等——同 run 只回调一次）
-	runBatchTerminals   int64                               // 进程内累计 run 终态数（跨 RunBatchSize 倍数报数——runbatch.go）
-	batchSeen           map[string]time.Time                // 批事件 dedupKey → 窗口内最近受理时刻（issue #230 分组口径）
-	batchDrops          []BatchDedupDrop                    // 最近被分组去重吞掉的批事件锚（可见性，上限 batchDedupRecentCap）
-	selfApproveInFlight map[int64]bool                      // 自审批判决在途防重（同 run 重复挂起/重启不重复调 LLM）
-	approvalNotified    map[int64]bool                      // 已上报 ApprovalNeeded 的闸锚挂起代次（issue #168——离开闸锚即清，重挂再报）
-	lastAccepted        map[string]time.Time                // 冷却门键→最新受理时刻（刹车闸挂接时维护；v0.32）
-	blockedMu           sync.Mutex                          // #294-2 blocked 因由账并发面（独立锁——回调路径不持 r.mu）
-	blockedSeen         map[string]time.Time                // #294-2 (involved|词形)→最近升级时刻（启动自持久账装载）
-	blockedDeduped      int64                               // #294-2 窗口内同词形收敛的重复 Escalate 数（可观测）
+	mu                     sync.Mutex
+	seq                    int64
+	ring                   []RunRecord
+	started                int64
+	dropped                int64
+	advances               int64 // 累计异步推进 run·步数（v0.26 异步推进入口 Advance 累加；advance.go）
+	braked                 int64 // 累计冷却门拦阻触发数（v0.32 刹车首段——新载荷键=代际判别器）
+	capped                 int64 // 累计推进拍上限拦阻 run·步数（v0.32 刹车首段——新载荷键=代际判别器）
+	disabled               int64 // 累计 enabled=false 锚拦阻触发数（v0.58b enabled honoring——新载荷键=代际判别器）
+	entryFiltered          int64
+	gated                  int64                               // 累计 Verify 硬 gate 卡 Verify 拦阻 run·步数（G-09/G-12——新载荷键=代际判别器）
+	selfApproved           int64                               // 累计自审批判决消费数（2026-11-28 #4——新载荷键=代际判别器）
+	approvalTimedOut       int64                               // 累计审批挂起超时终态数（issue #26——Advance 超时闸累加）
+	serviceTimedOut        int64                               // 累计 service 挂起超时终态数（issue #79——Advance 超时闸累加；#337 探活提前终态同账）
+	serviceProbeRetried    int64                               // 累计 pid 探活死会话提前重试数（issue #337——新载荷键=代际判别器）
+	serviceProbeTimedOut   int64                               // 累计 pid 探活死会话提前终态数（issue #337——与阈值超时分账：死进程 vs 丢回执监控位）
+	innerRetried           int64                               // 累计 inner 无回执超时重派数（issue #127——Advance 超时闸累加）
+	innerTimedOut          int64                               // 累计 inner 无回执失败终态数（issue #127——Advance 超时闸累加）
+	suspendedStallTimedOut int64                               // 累计停滞收口失败终态数（2026-12-09 用户裁定兜底闸——SuspendedStallSweepTick 累加）
+	fanoutZeroJoinTimedOut int64                               // 累计零子行 fanout join 超时收口数（#294-1 item1）
+	signalMissed           int64                               // 累计审批信号零作用数（issue #65——ResumeSignal 匹配失败累加）
+	batchJoined            int64                               // 累计第二入口 join 在途父 run 次数（issue #227）
+	batchDeduped           int64                               // 累计批事件按 dedupKey 分组吞掉的重复入口数（issue #230）
+	timerSkipped           int64                               // 累计因在途孵化批跳过的 timer 拍数（issue #263）
+	circuitBroken          int64                               // 累计被熔断闸抑制的 timer 拍数（T-ENG-01 §9f）
+	circuit                map[string]*circuitStatePerWorkflow // 熔断闸单锚态（T-ENG-01 §9f——进程内账）
+	circuitSeen            map[int64]string                    // 熔断扫描面：run→上拍状态词（RunFailed/RunConverged 迁移捕捉）
+	grantOutcomeSeen       map[int64]bool                      // 授权记忆结局账已回写 run 集（issue #293——引擎侧幂等去重）
+	runBatchSeen           map[int64]string                    // 批量事件扫描面：run→上拍状态词（非终态→终态迁移捕捉——2026-12-05 用户令「每 10 条 run 结束」）
+	deliverySeen           map[int64]bool                      // #367 交付落地扫描面：run→上拍 deliveryStatus=pushed 已上报（幂等——同 run 只回调一次）
+	runBatchTerminals      int64                               // 进程内累计 run 终态数（跨 RunBatchSize 倍数报数——runbatch.go）
+	batchSeen              map[string]time.Time                // 批事件 dedupKey → 窗口内最近受理时刻（issue #230 分组口径）
+	batchDrops             []BatchDedupDrop                    // 最近被分组去重吞掉的批事件锚（可见性，上限 batchDedupRecentCap）
+	selfApproveInFlight    map[int64]bool                      // 自审批判决在途防重（同 run 重复挂起/重启不重复调 LLM）
+	approvalNotified       map[int64]bool                      // 已上报 ApprovalNeeded 的闸锚挂起代次（issue #168——离开闸锚即清，重挂再报）
+	lastAccepted           map[string]time.Time                // 冷却门键→最新受理时刻（刹车闸挂接时维护；v0.32）
+	blockedMu              sync.Mutex                          // #294-2 blocked 因由账并发面（独立锁——回调路径不持 r.mu）
+	blockedSeen            map[string]time.Time                // #294-2 (involved|词形)→最近升级时刻（启动自持久账装载）
+	blockedDeduped         int64                               // #294-2 窗口内同词形收敛的重复 Escalate 数（可观测）
 }
 
 // NewRunLog 构建 run 投影落点。挂有 Store 时先做启动恢复（R-ENG §1——装载历史行填环内
@@ -673,6 +744,11 @@ func NewRunLog(opts *RunOptions) *RunLog {
 	r.approvalNotified = map[int64]bool{}
 	r.loadBlockedLedger() // #294-2 blocked 因由持久账装载（重启续账——缺席=空账诚实降级）
 	if r.opts.Store != nil {
+		if seq, ok := r.opts.Store.(interface{ RunHighWater() (int64, error) }); ok {
+			high, err := seq.RunHighWater()
+			persistAppend("run 清理序号读取", err)
+			r.seq = high
+		}
 		rows := loadRunRows(r.opts.Store)
 		if len(rows) > 0 {
 			runs := make([]RunRecord, len(rows))
@@ -683,7 +759,7 @@ func NewRunLog(opts *RunOptions) *RunLog {
 					maxSeq = row.Run
 				}
 			}
-			r.seq = maxSeq
+			r.seq = max(r.seq, maxSeq)
 			r.started = int64(len(rows))
 			if excess := len(runs) - r.opts.RingSize; excess > 0 {
 				runs = runs[excess:]
@@ -699,7 +775,7 @@ func NewRunLog(opts *RunOptions) *RunLog {
 				}
 			}
 			r.ring = runs
-			// #367 交付落地扫描面 pre-seen：恢复装载的历史 pushed 状态不冒充本进程桥侧
+			// #367 交付落地扫描面 pre-seen：恢复装载的历史 pushed 状态
 			// 真事实（runbatch.go「首见登记不计数」同口径——重启不重放 delivery-pushed 上报）。
 			for i := range runs {
 				if runs[i].DeliveryStatus == DeliveryPushed {
@@ -711,7 +787,9 @@ func NewRunLog(opts *RunOptions) *RunLog {
 			// 即永久悬挂（sweep.apply 缺省 false 只统计不收敛）。恢复装载后对命中 run
 			// 重发一次 RunNode（与 Advance 派发同款锁外 goroutine + panic 屏蔽）；留痕行
 			// on=nodeExecute-run（Note=重启重派注记），回执仍走 NodeExecuteSignal 同一续行。
-			r.redispatchNodeExecuteOnBoot()
+			if !r.opts.DeferNodeExecuteRecovery {
+				r.RecoverNodeExecutions()
+			}
 		}
 	}
 	return r
@@ -741,14 +819,31 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 		}
 	}
 	wf, source, phases, trans := resolveRunAnchor(rec.Route)
+	// #451 default-task v2 chat 直达：触发源=ChatTaskSubmitted 且目标=default-task 时落
+	// chat-direct 相位序列（无审批闸——免的是人工放行不是纪律，安全兜底=brakes+写面闸+
+	// maxRiskLevel；default-task-design.md §5.2）。表行取 chatDirectSpec 物化（含 entry:
+	// ChatTaskSubmitted 入口边）；经典 TaskStateChanged/ProposalApproved 入口零翻转。
+	if rec.Type == ChatTaskEvent && wf == "default-task" {
+		cs := chatDirectSpec()
+		wf, source, phases, trans = cs.Name, SpecBuiltin, phaseNames(cs.Phases), transitionRows(cs.Transitions)
+	}
 	// 派发别名消解（issue #54）：对账锚 owner-workflow → core-workflow，scheme 别名表若把
 	// core-workflow 指向 core-system-developer-loop（runtime.workflows.default 同词），按目标名
 	// 重新解析——entry:DocApplied 入口边与 enabled 判定锚均落到 developer-loop 本体。判定在锁外
 	// （别名闭包读 scheme 不持 r.mu），缺席/自映射=既有行为面零翻转。
-	if r.opts.RouteAlias != nil && wf != "" {
-		if target, ok := r.opts.RouteAlias(wf); ok && target != "" && target != wf {
-			wf, source, phases, trans = resolveRunAnchor("workflows/" + target)
-		}
+	if route := r.resolveStartRoute(rec.Route); route != rec.Route {
+		wf, source, phases, trans = resolveRunAnchor(route)
+	}
+	guide := rec.Type == ProjectGuideEvent && rec.Source == "manual" && wf == "simple-shot"
+	if guide {
+		spec := builtinSpec(wf, []Phase{Idle, Analyzing, AwaitingApproval, Executing, Reporting})
+		phases, trans = phaseNames(spec.Phases), transitionRows(spec.Transitions)
+	}
+	if r.opts.Installed != nil && !r.opts.Installed(wf, rec.ParentRun > 0) && !guide {
+		r.mu.Lock()
+		r.disabled++
+		r.mu.Unlock()
+		return StartOutcome{Accepted: false, Reason: "workflow-not-installed"}
 	}
 	// 对象 spec 解析接线（v0.27 表投影首段+v0.28 相位投影，workflows 规则 16）：object
 	// 源且装配层注入了解析面 → 对象自声明 spec 一次解析两面投影（相位序列+声明表，声明→
@@ -760,6 +855,8 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 	approvalMode := "" // 空=human 缺省（审批策略声明走对象 spec）
 	var approvalPolicy ApprovalPolicy
 	var nodes []NodeView
+	var workflowScope string
+	var entryPhase string
 	agent := "" // #16 执行 agent 锚（对象 spec 解析；空=未声明——诚实缺席）
 	// #39/#42 + H1/H2/H3 四声明面：builtin 源零值（零翻转）；object 源随 spec 一次解析随行。
 	var verification VerificationView
@@ -768,6 +865,17 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 	var rollbackDecl RollbackView
 	if r.opts.Specs != nil {
 		view := r.opts.Specs.ResolveSpec(wf)
+		if view.BindingError != "" {
+			return StartOutcome{Reason: view.BindingError}
+		}
+		workflowScope = view.Scope
+		if rec.ReplayWorkflowScope != "" && rec.ReplayWorkflowScope != workflowScope {
+			return StartOutcome{Accepted: false, Reason: "workflow-scope-changed"}
+		}
+		if wf == "core-system-developer-loop" && view.MutableTopology &&
+			len(view.Phases) > 0 && len(view.Transitions) > 0 {
+			source = SpecObject
+		}
 		if source == SpecObject {
 			if len(view.Transitions) > 0 {
 				trans = view.Transitions
@@ -775,6 +883,16 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 			if len(view.Phases) > 0 {
 				phases = view.Phases
 			}
+		}
+		if phase, filtered := view.documentEntry(rec); filtered {
+			if phase == "" || !containsPhase(phases, phase) {
+				r.mu.Lock()
+				r.entryFiltered++
+				r.mu.Unlock()
+				out.Reason = StartReasonEntryFiltered
+				return
+			}
+			entryPhase = phase
 		}
 		// 节点投影随 run 快照（2026-11-27 service session 裁决——service 落点判定纯内存，
 		// 运行期零文件 IO）。口径与 approvalMode 同款：docs 对象命中即投影（builtin 遮蔽下
@@ -788,6 +906,20 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 			approvalMode = view.ApprovalMode // spec.approval.mode=auto|agent 投影（Agent 节点自动判断/自动级别）
 		}
 	}
+	if r.opts.ApprovalDefaults != nil {
+		defaults := r.opts.ApprovalDefaults()
+		if approvalMode == "" {
+			approvalMode = defaults.Mode
+			approvalPolicy.Mode = defaults.Mode
+		}
+		if approvalPolicy.AutoCriteria == "" {
+			approvalPolicy.AutoCriteria = defaults.AutoCriteria
+		}
+		if approvalPolicy.MaxRiskLevel == "" {
+			approvalPolicy.MaxRiskLevel = defaults.MaxRiskLevel
+		}
+	}
+
 	// 刹车首段（v0.32，workflows 规则 17）：每锚生效刹车值（表驱动——spec.brakes → 强制
 	// 默认钳定 → 生效值；声明→留痕面投影不依赖挂接态）。冷却门只在刹车闸挂接时生效（未挂
 	// 接=零刹车既有行为面零翻转——基线保护）：同锚同 involved 最新 run 受理时刻起 cooldown
@@ -805,12 +937,19 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 	cb := effectiveCircuitBreaker(r.opts.CircuitBreaker.Resolver, wf)
 	if r.opts.EnabledRules != nil {
 		if on, ok := r.opts.EnabledRules.Enabled(wf); ok {
+			// #473 裁定：enabled=false 门拦**自动触发**（事件/timer——契约「spec.enabled 可启停」
+			// 的 kind 级总开关语义）；manual=显式主体意图，放行但受理回执带 disabled-rule-manual
+			// 词形（人工触发口面据此在响应体注明停用态放行）。已在途 run 迁移判定不受开关作用。
 			if !on {
-				r.mu.Lock()
-				r.disabled++
-				r.mu.Unlock()
-				out.Reason = StartReasonDisabled
-				return
+				if rec.Source == "manual" {
+					out.Reason = StartReasonDisabledManual
+				} else {
+					r.mu.Lock()
+					r.disabled++
+					r.mu.Unlock()
+					out.Reason = StartReasonDisabled
+					return
+				}
 			}
 		} else if BuiltinDefaultDisabled(wf) && rec.Source != "manual" {
 			r.mu.Lock()
@@ -827,6 +966,14 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 		return
 	}
 	r.mu.Lock()
+	if rec.ReplayOf > 0 {
+		for _, existing := range r.ring {
+			if existing.Workflow == wf && existing.DedupKey == rec.DedupKey && !IsTerminalRunStatus(existing.Status) {
+				r.mu.Unlock()
+				return StartOutcome{Accepted: false, Reason: StartReasonDedup, RunID: existing.Run}
+			}
+		}
+	}
 	// 批事件分组去重（issue #230）：无 issue 尾段的 Repository 批触发天然以自身 dedupKey
 	// 为分组键——异键各起 run；同键窗口内第二次吞掉但计数/最近锚可见。该闸必须先于父 run
 	// join，否则「无 issue 分组」会把不同批事件误当同批 join 掉（17:37 零 run 的实证路径）。
@@ -918,7 +1065,11 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 		// 多节点入口切入（2026-11-27 解释器多入口：如用户对话修改文档或临时 BugDoc 触发 DocApplied，
 		// 声明表含 on="entry:DocApplied" → 直接切入 Planning / doc-apply 节点，再顺沿 advance 进入 Executing）。
 		if rec.Type != "" {
-			if entryTo, ok := stepByTable(trans, phase, "entry:"+rec.Type); ok {
+			entryTo, ok := entryPhase, entryPhase != ""
+			if !ok {
+				entryTo, ok = stepByTable(trans, phase, "entry:"+rec.Type)
+			}
+			if ok {
 				hist = append(hist, HistoryRow{From: phase, To: entryTo, On: "entry:" + rec.Type, At: stampNano(rec.ReceivedAt)})
 				phase, status = entryTo, RunRunning
 			}
@@ -952,7 +1103,10 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 		// 相位推进器首段（v0.23）+显式迁移表首段（v0.25）：受理即启动信号——引擎单步迁移
 		// 判定，按声明表查推进行（from=当前入口相位 on=advance）并把状态词翻转为 running
 		//（stepByTable 纯查表，判定口径见包注释——序列前进=表的特例）。
-		if status != RunSuspended { // 受理首步 advance（v0.23 口径——triggered 无入口/running 有入口都推；仅 inner 钩子挂起拦步）
+		entryCLI, isCLI := agentCLINodeOf(nodes, phase)
+		if status != RunSuspended && isCLI && entryCLI.AgentWorkRef != "" {
+			status = RunRunning
+		} else if status != RunSuspended { // 受理首步 advance（v0.23 口径——triggered 无入口/running 有入口都推；仅 inner 钩子挂起拦步）
 			if next, ok := stepByTable(trans, phase, EdgeAdvance); ok {
 				hist = append(hist, HistoryRow{From: phase, To: next, On: EdgeAdvance, At: stampNano(rec.ReceivedAt)})
 				phase, status = next, RunRunning
@@ -973,6 +1127,14 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 			} else {
 				status = RunSuspended
 			}
+		} else if status == RunRunning && Phase(phase) == AwaitingApproval && len(hist) > 0 {
+			// #8 auto 档自动放行留痕（受理首步同口径）：不挂起、不产生人工待批事件，
+			// 判定链路可追溯——轨迹行落 Actor=workflow:auto / 理由=无稿放行。
+			last := len(hist) - 1
+			if hist[last].To == string(AwaitingApproval) {
+				hist[last].Actor = "workflow:auto"
+				hist[last].Note = "无稿放行（auto 档——无人工介入点，自动放行；判定理由=无待批稿）"
+			}
 		}
 	}
 	if phases == nil {
@@ -982,15 +1144,21 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 		trans = []TransitionRow{} // object 源不投影声明表：载荷形状归一同口径（新键可 len）
 	}
 	nr := RunRecord{
-		Run: r.seq, Workflow: wf, SpecSource: source, Phases: phases, Transitions: trans,
+		Run: r.seq, Workflow: wf, WorkflowScope: workflowScope, SpecSource: source, Phases: phases, Transitions: trans,
 		ApprovalMode: approvalMode, ApprovalPolicy: approvalPolicy, Nodes: nodes,
 		Phase: phase, Status: status, Brakes: brk, History: hist,
 		Verification: verification, OnFailed: onFailed, OnEscalate: onEscalate, Rollback: rollbackDecl,
 		TriggerSeq: rec.Seq, EventID: rec.EventID, Type: rec.Type, DedupKey: rec.DedupKey,
 		Route: rec.Route, Owner: rec.Owner, Target: b.Target, Involved: rec.Involved, Agent: agent, StartedAt: rec.ReceivedAt,
-		ParentRun: rec.ParentRun,
+		ParentRun: rec.ParentRun, ReplayOf: rec.ReplayOf,
 		Relations: seedRunRelationsFromInvolved(rec.Involved),
 		Title:     deriveRunTitle(rec, wf, r.opts.IssueTitle), // #339 任务名（确定性源缓存命中才落——未命中异步补名）
+	}
+	if rec.ReplayOf > 0 {
+		nr.History = append(nr.History, HistoryRow{
+			From: phase, To: phase, On: "manual-replay", At: stampNano(rec.ReceivedAt),
+			Actor: rec.Actor, Note: truncateRunNote(rec.Note),
+		})
 	}
 	for _, h := range nr.History {
 		if h.On == EdgeGrantRemembered {
@@ -1024,7 +1192,7 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 	}
 	// #228 交付类 op fail-closed（首步落点同口径——gh-issue-fetch/issue-feedback 这类入口
 	// 直落 connectops 的声明词形不经 landAfterAdvanceLocked）：Runner 缺席且落点是交付类
-	// op → 受理即显式失败终态，外部世界零变化不冒充 converged。
+	// op → 受理即显式失败终态，外部世界零变化。
 	if nr.Status == RunRunning && r.opts.ConnectOpsRunner == nil && Phase(nr.Phase) != AwaitingApproval {
 		if node, ok := opsNodeOf(nr.Nodes, nr.Phase); ok && IsDeliveryOp(node.Op) {
 			nr.History = append(nr.History, HistoryRow{From: nr.Phase, To: nr.Phase, On: EdgeOpsRun,
@@ -1049,12 +1217,18 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 	// nodeExecute 落点钩子（node-execute.md v2——与 connectops 零复用的独立执行面）：
 	// 受理首步直落 unit=nodeExecute 且 NodeExecuteRunner 已挂接 → 与 Advance 同一挂起-派发
 	// 落面（首步不走 landAfterAdvanceLocked 的既有缺口——入口节点机械越过不执行）。
-	if nr.Status == RunRunning && r.opts.NodeExecuteRunner != nil && Phase(nr.Phase) != AwaitingApproval {
+	if nr.Status == RunRunning && Phase(nr.Phase) != AwaitingApproval {
 		if node, ok := nodeExecuteNodeOf(nr.Nodes, nr.Phase); ok {
-			nr.History = append(nr.History, HistoryRow{From: nr.Phase, To: nr.Phase, On: EdgeNodeExecuteRun, At: stampNano(rec.ReceivedAt)})
-			nr.Status = RunSuspended
-			nr.SuspendWhy = SuspendNodeExecute
-			judgeQ = append(judgeQ, spawnReq{kind: spawnKindNodeExecute, run: nr, node: node})
+			if r.opts.NodeExecuteRunner != nil {
+				nr.History = append(nr.History, HistoryRow{From: nr.Phase, To: nr.Phase, On: EdgeNodeExecuteRun, At: stampNano(rec.ReceivedAt)})
+				nr.Status = RunSuspended
+				nr.SuspendWhy = SuspendNodeExecute
+				judgeQ = append(judgeQ, spawnReq{kind: spawnKindNodeExecute, run: nr, node: node})
+			} else if requiresNodeExecution(node) {
+				nr.History = append(nr.History, HistoryRow{From: nr.Phase, To: nr.Phase, On: EdgeNodeExecuteError,
+					At: stampNano(rec.ReceivedAt), Note: "NodeExecute 执行器未启用"})
+				nr.Status = RunFailed
+			}
 		}
 	}
 	// service 落点钩子（2026-11-28 sybran-release-update 用户自有 workflow 首条真派发——
@@ -1068,15 +1242,23 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 			judgeQ = append(judgeQ, spawnReq{kind: spawnKindService, run: nr, node: node})
 		}
 	}
-	// agent-cli 落点钩子（issue #324——与 service/ops 钩子同缺口同修法：受理首步直落
-	// provider=openai-cli 的 unit=agent 且 OpenAICLISpawns 已挂接 → 挂起+拉起派发；入口
-	// 节点机械越过不执行的既有缺口不在本词形重现）。
-	if nr.Status == RunRunning && r.opts.OpenAICLISpawns != nil && Phase(nr.Phase) != AwaitingApproval {
+	if nr.Status == RunRunning && Phase(nr.Phase) != AwaitingApproval {
 		if node, ok := agentCLINodeOf(nr.Nodes, nr.Phase); ok {
-			nr.History = append(nr.History, HistoryRow{From: nr.Phase, To: nr.Phase, On: EdgeAgentCLISpawn, At: stampNano(rec.ReceivedAt)})
-			nr.Status = RunSuspended
-			nr.SuspendWhy = SuspendAgentCLI
-			judgeQ = append(judgeQ, spawnReq{kind: spawnKindAgentCLI, run: nr, node: node})
+			if r.agentCLISpawner(node) != nil {
+				nr.History = append(nr.History, HistoryRow{From: nr.Phase, To: nr.Phase, On: EdgeAgentCLISpawn, At: stampNano(rec.ReceivedAt)})
+				nr.Status = RunSuspended
+				nr.SuspendWhy = SuspendAgentCLI
+				judgeQ = append(judgeQ, spawnReq{kind: spawnKindAgentCLI, run: nr, node: node})
+			} else if node.Connector != "" || node.PrerequisiteRef != "" {
+				nr.History = append(nr.History, HistoryRow{From: nr.Phase, To: nr.Phase, On: EdgeAgentCLIError,
+					At: stampNano(rec.ReceivedAt), Note: "ConnectorOps Agent 执行器未启用"})
+				nr.Status = RunFailed
+			}
+		}
+	}
+	if node, ok := nodeOfPhase(nr.Nodes, nr.Phase); ok && nr.Status == RunRunning && node.PrerequisiteRef != "" {
+		if sp := r.landAfterAdvanceLocked(&nr, nr.Phase); sp != nil {
+			judgeQ = append(judgeQ, *sp)
 		}
 	}
 	r.ring = append(r.ring, nr)
@@ -1197,8 +1379,15 @@ func (r *RunLog) governance() scheme.RunGovernanceConfig {
 
 // dryRun=true 只统计不写（先看规模再落地）。返回 (扫描到的候选数, 实际收敛数)。
 func (r *RunLog) SweepStaleSuspended(threshold time.Duration, now time.Time, dryRun bool) (candidates int, swept int) {
-	r.mu.Lock()
+	// issue #420：进锁有界化（8s 预算）——写路径滞留时 Lock 无界等待会把 sweep goroutine
+	// 整个卡死（prod 实证：sweep 拍静默停止、超阈 suspended run 永不收敛、manual-resume 同
+	// 锁挂死）。预算内未得锁=本拍跳过（诚实注记可见），goroutine 存活下拍重试。
+	if !lockMuBounded(&r.mu, 8*time.Second) {
+		fmt.Fprintf(os.Stderr, "cored: run 挂起超时扫描 跳过本拍（run 锁忙超 8s——写路径滞留；下拍重试）\n")
+		return 0, 0
+	}
 	defer r.mu.Unlock()
+	var respawnQ []spawnReq // heal-413：respawn 派发出锁收集（非阻塞契约同款）
 	if threshold <= 0 {
 		threshold = 30 * time.Minute
 	}
@@ -1237,28 +1426,93 @@ func (r *RunLog) SweepStaleSuspended(threshold time.Duration, now time.Time, dry
 			continue // 已收敛（幂等）
 		}
 		eff := sweepThresholdForBudget(threshold, run.SuspendWhy, r.governance(), r.serviceTimeoutForRun(*run))
-		if !run.StartedAt.IsZero() && now.Sub(run.StartedAt) < eff {
+		started := run.StartedAt
+		if run.SuspendWhy == SuspendNodeExecute {
+			if dispatched, err := time.Parse(time.RFC3339Nano, lastNodeExecuteDispatch(*run)); err == nil {
+				started = dispatched
+			}
+		}
+		if !started.IsZero() && now.Sub(started) < eff {
 			continue
 		}
 		candidates++
 		if dryRun {
 			continue
 		}
-		reason := fmt.Sprintf("挂起超时（超过 %s 无回执/无推进）：相位=%s 原挂起=%s", eff, run.Phase, run.SuspendWhy)
+		// heal-413 修复：suspended 超阈不再直接终态化——先自动 respawn 一次（词形
+		// service-retry，Actor=workflow-engine，#413 第 3 项同词形；prod 实证 run 30200：
+		// inner 重入 1s 后被 sweep 按 started_at 老锚直接 sweep-timeout 杀掉，零 respawn
+		// 机会）。respawn 不可落点（节点投影/执行面缺席、SuspendFanout=子链已在册重派会
+		// 双跑）或已 respawn 过（再超阈）→ service-timeout 失败终态（缺口可见）。
+		// StartedAt=now 锚刷新：respawn 后重新计时（再超阈才落终态，同挂起闸锚语义）。
+		if why, node, ok := sweepRespawnTargetLocked(run); ok && serviceRetryCount(run.History) < serviceMaxRetries {
+			at := stampNano(now)
+			run.History = append(run.History, HistoryRow{From: run.Phase, To: run.Phase, On: EdgeServiceRetry,
+				Actor: "workflow-engine", At: at, SessionID: run.SessionID,
+				Note: fmt.Sprintf("挂起超时（超过 %s 无回执/无推进）——sweep 自动 respawn 一次（同节点再发一次 spawn；再超阈落 service-timeout 终态；#413 第 3 项）", eff)})
+			appendInterventionLocked(run, HumanIntervention{Kind: InterventionAutoRespawn,
+				Node: node.Name, Phase: run.Phase, Actor: "workflow-engine", At: at,
+				Decision: "自动 respawn 节点",
+				Content:  "run 挂起超阈——sweep 自动 respawn（同节点再发一次 spawn，词形 service-retry；再超阈落 service-timeout 终态）"})
+			run.StartedAt = now // respawn 锚刷新：重新计时（不刷新=sweep 自 run 受理起点起算会立即再判超阈）
+			if r.opts.Store != nil {
+				persistAppend("run 挂起超时自动 respawn", r.opts.Store.AppendRun(runToRow(*run)))
+			}
+			respawnQ = append(respawnQ, spawnReq{kind: why, run: *run, node: node, retry: true})
+			continue
+		}
+		reason := fmt.Sprintf("挂起超时（超过 %s 无回执/无推进——已 respawn 过或不可重派）：相位=%s 原挂起=%s", eff, run.Phase, run.SuspendWhy)
 		run.Status = RunFailed
-		run.SuspendWhy = "sweep-timeout"
+		run.SuspendWhy = ""
 		const histMax = 64
 		if len(run.History) >= histMax {
 			run.History = run.History[len(run.History)-histMax+1:]
 		}
-		run.History = append(run.History, HistoryRow{From: run.Phase, To: run.Phase, On: "sweep-timeout",
-			At: stampNano(now), SessionID: run.SessionID, Note: reason})
+		run.History = append(run.History, HistoryRow{From: run.Phase, To: run.Phase, On: "service-timeout",
+			Actor: "workflow-engine", At: stampNano(now), SessionID: run.SessionID, Note: reason})
 		if r.opts.Store != nil {
 			persistAppend("run 挂起超时收敛", r.opts.Store.AppendRun(runToRow(*run)))
 		}
 		swept++
 	}
+	// respawn 派发出锁（非阻塞契约同款——dispatchSpawnReq 实现侧自锁落环；heal-413：
+	// 派发本身不阻塞 sweep 拍——service/plan 同步桥已改 goroutine 异步）。
+	for _, sp := range respawnQ {
+		r.dispatchSpawnReq(sp)
+	}
 	return candidates, swept
+}
+
+// sweepRespawnTargetLocked sweep 通路 respawn 落点解析（调用方持 r.mu）：按挂起因由定位
+// 本相位节点投影与派发词形。SuspendFanout=不可 respawn（子链已在册重派会双跑——与
+// manualRespawnLocked 同判）；返回 ok=false=不可重派（调用方直落 service-timeout 终态）。
+func sweepRespawnTargetLocked(run *RunRecord) (string, NodeView, bool) {
+	if run == nil || run.Status != RunSuspended {
+		return "", NodeView{}, false
+	}
+	switch run.SuspendWhy {
+	case SuspendService:
+		if node, ok := serviceNodeOf(run.Nodes, run.Phase); ok {
+			return spawnKindService, node, true
+		}
+	case SuspendInner:
+		if node, ok := innerNodeOf(run.Nodes, run.Phase); ok {
+			return spawnKindInner, node, true
+		}
+	case SuspendOps:
+		if node, ok := opsNodeOf(run.Nodes, run.Phase); ok {
+			return spawnKindOps, node, true
+		}
+	case SuspendNodeExecute:
+		if node, ok := nodeExecuteNodeOf(run.Nodes, run.Phase); ok {
+			return spawnKindNodeExecute, node, true
+		}
+	case SuspendPlan:
+		if node, ok := planNodeOf(run.Nodes, run.Phase); ok {
+			return spawnKindPlan, node, true
+		}
+	}
+	return "", NodeView{}, false
 }
 
 // SweepStaleSuspendedStore 扫**持久层**的挂起 run 并收敛（2026-12-04 修正）：
@@ -1363,10 +1617,21 @@ func (r *RunLog) SweepStaleSuspendedStore(threshold time.Duration, now time.Time
 			if row.Status != RunSuspended || row.Phase == "AwaitingApproval" {
 				continue
 			}
+			// heal-413：环内在册 run 由 SweepStaleSuspended（环版）同一拍处置——store 版
+			// 只兜环外存量（防双写：环版 respawn 的 service-retry 行/锚刷新 store 版看不到，
+			// 会对同一 run 重复 respawn/终态化）。
+			r.mu.Lock()
+			inRing := r.indexOfRunLocked(row.Run) >= 0
+			r.mu.Unlock()
+			if inRing {
+				continue
+			}
 			if strings.Contains(row.HistoryJSON, "sweep-timeout") {
 				continue // 已收敛（幂等）
 			}
-			eff := sweepThresholdForBudget(threshold, specSuspendWhyOf(row), r.governance(),
+			spec := specFromJSON(row.SpecJSON)
+			suspendWhy := spec["suspendWhy"]
+			eff := sweepThresholdForBudget(threshold, suspendWhy, r.governance(),
 				r.serviceTimeoutForRun(RunRecordFromRow(row))) // #363 分档预算同源（内存/Store 两扫同口径）
 			if t, perr := time.Parse(time.RFC3339Nano, row.StartedAt); perr == nil && now.Sub(t) < eff {
 				continue
@@ -1375,12 +1640,14 @@ func (r *RunLog) SweepStaleSuspendedStore(threshold time.Duration, now time.Time
 			if dryRun {
 				continue
 			}
-			msg := fmt.Sprintf("挂起超时（超过 %s 无回执/无推进）：相位=%s", eff, row.Phase)
-			row.Status = RunFailed
+			// heal-413：环外存量同 respawn-once 口径——首超阈落 service-retry 行
+			// （Actor=workflow-engine）+ auto-respawn 介入点（写 spec 侧车 interventions）
+			// 并刷新 StartedAt 锚重新计时；再超阈落 service-timeout 失败终态。store 行无
+			// 节点投影（Nodes 不入列）——respawn 派发交还环版/下拍重入环时接管，此处只
+			// 留痕+重计时。
 			if row.HistoryJSON == "" || row.HistoryJSON == "[]" {
 				row.HistoryJSON = "[]"
 			}
-			// 追加一条 sweep 轨迹（保持 JSON 数组；解析失败=直接替换为单条轨迹）
 			var hist []HistoryRow
 			if json.Unmarshal([]byte(row.HistoryJSON), &hist) != nil {
 				hist = nil
@@ -1389,8 +1656,34 @@ func (r *RunLog) SweepStaleSuspendedStore(threshold time.Duration, now time.Time
 			if len(hist) >= histMax {
 				hist = hist[len(hist)-histMax+1:]
 			}
-			hist = append(hist, HistoryRow{From: row.Phase, To: row.Phase, On: "sweep-timeout",
-				At: stampNano(now), SessionID: row.SessionID, Note: msg})
+			if suspendWhy != SuspendFanout && serviceRetryCount(hist) < serviceMaxRetries {
+				at := stampNano(now)
+				hist = append(hist, HistoryRow{From: row.Phase, To: row.Phase, On: EdgeServiceRetry,
+					Actor: "workflow-engine", At: at, SessionID: row.SessionID,
+					Note: fmt.Sprintf("挂起超时（超过 %s 无回执/无推进）——sweep 自动 respawn 一次（store 环外存量：留痕+锚重计时，重派由重入环后的引擎拍承接；再超阈落 service-timeout 终态；#413 第 3 项）", eff)})
+				ivs := parseJSONT[[]HumanIntervention](spec["interventions"])
+				ivs = append(ivs, HumanIntervention{Kind: InterventionAutoRespawn, Phase: row.Phase,
+					Actor: "workflow-engine", At: at,
+					Decision: "自动 respawn 节点",
+					Content:  "run 挂起超阈（环外存量）——sweep 自动 respawn 留痕+重计时（再超阈落 service-timeout 终态）"})
+				spec["interventions"] = mustJSON(ivs)
+				spec["suspendWhy"] = suspendWhy
+				row.SpecJSON = mustJSON(spec)
+				if b, e := json.Marshal(hist); e == nil {
+					row.HistoryJSON = string(b)
+				}
+				row.StartedAt = stampNano(now) // respawn 锚刷新：重新计时（不刷新=下一拍立即再判超阈直落终态）
+				if aerr := r.opts.Store.AppendRun(row); aerr == nil {
+					continue // respawn 拍不计收敛（run 仍挂起——再超阈由下拍终态化）
+				}
+				continue
+			}
+			msg := fmt.Sprintf("挂起超时（超过 %s 无回执/无推进——已 respawn 过或不可重派）：相位=%s", eff, row.Phase)
+			row.Status = RunFailed
+			spec["suspendWhy"] = ""
+			row.SpecJSON = mustJSON(spec)
+			hist = append(hist, HistoryRow{From: row.Phase, To: row.Phase, On: "service-timeout",
+				Actor: "workflow-engine", At: stampNano(now), SessionID: row.SessionID, Note: msg})
 			if b, e := json.Marshal(hist); e == nil {
 				row.HistoryJSON = string(b)
 			}
@@ -1417,11 +1710,28 @@ func (r *RunLog) SweepStaleSuspendedStore(threshold time.Duration, now time.Time
 func (r *RunLog) State() RunState {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.stateLocked()
+}
+
+// StateBounded 有界快照读（batch-judge-regression）：budget 内拿到锁=同 State()；
+// 超时=ok=false（调用方诚实降级——judge 判据读面缺席优于无限期等锁；prod run
+// 30341/30455 实证：judge 拍在 runs 投影读上无限期等锁，handling-statuses 段
+// 37min 无 done 无 fail，goroutine 活到进程重启才消失）。ok=false=零副作用。
+func (r *RunLog) StateBounded(budget time.Duration) (RunState, bool) {
+	if !lockMuBounded(&r.mu, budget) {
+		return RunState{}, false
+	}
+	defer r.mu.Unlock()
+	return r.stateLocked(), true
+}
+
+// stateLocked 快照拷贝（调用方持 r.mu）。
+func (r *RunLog) stateLocked() RunState {
 	runs := make([]RunRecord, len(r.ring))
 	copy(runs, r.ring)
 	drops := make([]BatchDedupDrop, len(r.batchDrops))
 	copy(drops, r.batchDrops)
-	return RunState{Started: r.started, Dropped: r.dropped, Advances: r.advances, Braked: r.braked, Capped: r.capped, Disabled: r.disabled, Gated: r.gated, SelfApproved: r.selfApproved, ApprovalTimedOut: r.approvalTimedOut, ServiceTimedOut: r.serviceTimedOut, ServiceProbeRetried: r.serviceProbeRetried, ServiceProbeTimedOut: r.serviceProbeTimedOut, InnerRetried: r.innerRetried, InnerTimedOut: r.innerTimedOut, FanoutZeroJoinTimedOut: r.fanoutZeroJoinTimedOut, SignalMissed: r.signalMissed, BatchJoined: r.batchJoined, BatchDeduped: r.batchDeduped, BatchDedups: drops, TimerSkipped: r.timerSkipped, CircuitBroken: r.circuitBroken, Runs: runs}
+	return RunState{Started: r.started, Dropped: r.dropped, Advances: r.advances, Braked: r.braked, Capped: r.capped, Disabled: r.disabled, EntryFiltered: r.entryFiltered, Gated: r.gated, SelfApproved: r.selfApproved, ApprovalTimedOut: r.approvalTimedOut, ServiceTimedOut: r.serviceTimedOut, ServiceProbeRetried: r.serviceProbeRetried, ServiceProbeTimedOut: r.serviceProbeTimedOut, InnerRetried: r.innerRetried, InnerTimedOut: r.innerTimedOut, SuspendedStallTimedOut: r.suspendedStallTimedOut, FanoutZeroJoinTimedOut: r.fanoutZeroJoinTimedOut, SignalMissed: r.signalMissed, BatchJoined: r.batchJoined, BatchDeduped: r.batchDeduped, BatchDedups: drops, TimerSkipped: r.timerSkipped, CircuitBroken: r.circuitBroken, Runs: runs}
 }
 
 // stepByTable 迁移判定（v0.25 显式迁移表首段，workflows 规则 14——纯查表）：声明表内命中
@@ -1451,19 +1761,40 @@ func RunAnchor(routeTarget string) (wf, source string) {
 // 口径见包注释；直接引用按 builtin 注册表解析，未命中=平台对象引用（SpecObject，锚保留、
 // 相位/表皆零投影——对象 spec 随文档面，投影由装配层注入的解析面承接，v0.27 表投影+v0.28
 // 相位投影）。
-func resolveRunAnchor(routeTarget string) (wf, source string, phases []string, trans []TransitionRow) {
+func runAnchorName(routeTarget string) string {
 	if name, ok := strings.CutPrefix(routeTarget, "workflows/"); ok && name != "" {
-		if IsBuiltin(name) {
-			spec := Builtin(name)
-			return spec.Name, SpecBuiltin, phaseNames(spec.Phases), transitionRows(spec.Transitions)
-		}
-		return name, SpecObject, nil, nil // 平台对象引用：锚可见，spec 随文档面
+		return name
 	}
 	if _, ok := strings.CutSuffix(routeTarget, "-workflow"); ok && routeTarget != "-workflow" {
-		spec := Builtin(ReconcileWorkflow) // 对账锚 → 对账循环锚 core-workflow（owner 维度在留痕）
+		return ReconcileWorkflow
+	}
+	return ""
+}
+
+func resolveRunAnchor(routeTarget string) (wf, source string, phases []string, trans []TransitionRow) {
+	name := runAnchorName(routeTarget)
+	if name == "" {
+		return "", "", nil, nil
+	}
+	if IsBuiltin(name) {
+		spec := Builtin(name)
 		return spec.Name, SpecBuiltin, phaseNames(spec.Phases), transitionRows(spec.Transitions)
 	}
-	return "", "", nil, nil // 防御性：非 workflow 家族原文原样可见（空锚）
+	return name, SpecObject, nil, nil
+}
+
+func (r *RunLog) resolveStartRoute(route string) string {
+	name := runAnchorName(route)
+	if r.opts.RouteAlias != nil && name != "" {
+		if alias, ok := r.opts.RouteAlias(name); ok && alias != "" && alias != name {
+			return "workflows/" + alias
+		}
+	}
+	return route
+}
+
+func (r *RunLog) workflowTarget(route string) string {
+	return runAnchorName(r.resolveStartRoute(route))
 }
 
 // phaseNames 相位序列投影为字符串切片（声明面 → 留痕面；顺序保留）。

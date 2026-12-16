@@ -35,11 +35,13 @@ import (
 type wfObjDecl struct {
 	Metadata struct {
 		Name   string            `yaml:"name"`
+		Title  string            `yaml:"title"`
 		Scope  string            `yaml:"scope"`
 		Labels map[string]string `yaml:"labels"`
 	} `yaml:"metadata"`
 	Spec struct {
 		Enabled   *bool  `yaml:"enabled"`
+		Title     string `yaml:"title"`
 		Connector string `yaml:"connector"`
 		Services  struct {
 			Involved []string `yaml:"involved"`
@@ -98,7 +100,8 @@ type wfObjectRow struct {
 	Scope           string    `json:"scope"`
 	ResourceVersion int64     `json:"resourceVersion"`
 	Origin          string    `json:"origin"`  // labels[core/origin]；无标注=global 本体 builtin / 系统层 custom
-	Enabled         *bool     `json:"enabled"` // spec.enabled（未声明=null——不冒充）
+	Enabled         *bool     `json:"enabled"` // spec.enabled
+	Title           string    `json:"title,omitempty"`
 	Involved        []string  `json:"involved"`
 	Mode            string    `json:"mode"`
 	DataflowInputs  []wfDfIO  `json:"dataflowInputs"`
@@ -123,16 +126,19 @@ type wfDfOut struct {
 
 // wfRow 聚合面单行：一个 workflow 锚的声明∪现势∪计数投影。
 type wfRow struct {
-	Name       string              `json:"name"`
-	SpecSource string              `json:"specSource"` // builtin=注册表命中；object=平台对象引用（run 锚解析同词汇）
-	Phases     []string            `json:"phases"`     // 生效相位序列（override 声明优先；未声明 builtin 命中=注册表序列）
-	Objects    []wfObjectRow       `json:"objects"`    // 本体+override（global 在前，其余 scope 字典序）
-	Effective  *wfEffective        `json:"effective"`  // 生效 override（无 override=null——builtin 本体生效）
-	Latest     *wfLatest           `json:"latest"`     // 现势 run（环内最新；无 run=null）
-	RunsTotal  int64               `json:"runsTotal"`
-	Runs24h    int64               `json:"runs24h"`
-	Execution  *wfExecution        `json:"execution"` // 执行模型绑定面（v0.49 R-7——workflow-runtime.md §11.1；cored-bridge.md §2 execution 键=代际判别器）
-	Reconcile  *flowbind.Reconcile `json:"reconcile"` // 构建生效链判别面（v0.55 R-9——console-adoption.md §1.29；新载荷键=代际判别器）
+	Name             string              `json:"name"`
+	Title            string              `json:"title,omitempty"`
+	SpecSource       string              `json:"specSource"` // builtin=注册表命中；object=平台对象引用（run 锚解析同词汇）
+	Phases           []string            `json:"phases"`     // 生效相位序列（override 声明优先；未声明 builtin 命中=注册表序列）
+	Objects          []wfObjectRow       `json:"objects"`    // 本体+override（global 在前，其余 scope 字典序）
+	Effective        *wfEffective        `json:"effective"`  // 生效 override（无 override=null——builtin 本体生效）
+	Latest           *wfLatest           `json:"latest"`     // 现势 run（环内最新；无 run=null）
+	RunsTotal        int64               `json:"runsTotal"`
+	Runs24h          int64               `json:"runs24h"`
+	PendingApprovals int                 `json:"pendingApprovals"`
+	Execution        *wfExecution        `json:"execution"`      // 执行模型绑定面（v0.49 R-7——workflow-runtime.md §11.1；cored-bridge.md §2 execution 键=代际判别器）
+	Reconcile        *flowbind.Reconcile `json:"reconcile"`      // 构建生效链判别面（v0.55 R-9——console-adoption.md §1.29；新载荷键=代际判别器）
+	Dist             string              `json:"dist,omitempty"` // 发行面级别（#405：builtin-default|builtin-optional|project——安装器 default 拉起/optional enabled=false/project 不输出判据；新载荷键=代际判别器）
 }
 
 // wfExecution 决策面 execution 投影（connector.md 规则 6：未绑定=缺口可见不静默）。
@@ -147,7 +153,7 @@ type wfLatest struct {
 	Run       int64  `json:"run"`
 	Phase     string `json:"phase"`
 	Status    string `json:"status"`
-	StartedAt string `json:"startedAt"`
+	StartedAt string `json:"startedAt,omitempty"`
 	EventID   string `json:"eventId"`
 }
 
@@ -175,6 +181,10 @@ func parseWfObject(raw []byte, rv int64, scope string) wfObjectRow {
 	}
 	row.Origin = originOf(d.Metadata.Labels, row.Scope)
 	row.Enabled = d.Spec.Enabled
+	row.Title = d.Spec.Title
+	if row.Title == "" {
+		row.Title = d.Metadata.Title
+	}
 	row.Involved = append(row.Involved, d.Spec.Services.Involved...)
 	row.Mode = d.Spec.Services.Mode
 	for i := range d.Spec.Phases {
@@ -211,7 +221,7 @@ func anchorRunCounts(triggers TriggerFace, eventLog EventLogFace, since time.Tim
 		}
 		anchor, _ := workflow.RunAnchor(d.Route)
 		if anchor == "" {
-			continue // 空 anchor（防御性：非 workflow 家族决议原样可见，不冒充归属）
+			continue // 空 anchor
 		}
 		out[anchor] += int64(g.Count)
 	}
@@ -256,19 +266,24 @@ func collectWorkflowRowsWithScheme(ctx context.Context, sch *scheme.Scheme, obje
 	}
 	// ② 现势源：run 环内每锚最新 run（Runs 旧→新，后写覆盖；旧别名锚自动归并至标准名）。
 	latest := map[string]workflow.RunRecord{}
+	pending := map[string]int{}
 	if runs != nil {
 		for _, r := range runs.State().Runs {
 			if r.Workflow == "" {
 				continue
 			}
-			latest[canonicalize(r.Workflow)] = r
+			name := canonicalize(r.Workflow)
+			latest[name] = r
+			if r.Status == workflow.RunSuspended && r.Phase == string(workflow.AwaitingApproval) {
+				pending[name]++
+			}
 		}
 	}
 	// ③ 计数源：全量窗 + 24h 窗两次分组（同一条归档流水，窗口差=24h 量）。
 	total, scTotal, capTotal, errTotal := anchorRunCounts(triggers, eventLog, time.Time{})
 	recent, sc24, cap24, err24 := anchorRunCounts(triggers, eventLog, time.Now().UTC().Add(-24*time.Hour))
 	if errTotal != nil || err24 != nil {
-		// 计数面失败不吞行：行集照出（①②源），计数投影=空（不冒充零/半数字——诚实缺面）。
+		// 计数面失败不吞行：行集照出（①②源），计数投影=空。
 		total, recent = map[string]int64{}, map[string]int64{}
 	} else if len(aliases) > 0 {
 		for k, v := range total {
@@ -291,32 +306,38 @@ func collectWorkflowRowsWithScheme(ctx context.Context, sch *scheme.Scheme, obje
 	if objects != nil {
 		if cobjs, err := objects.List(ctx, "ConnectorOps", ""); err == nil {
 			connIdx = flowbind.IndexRows(cobjs)
-		} // 枚举失败=execution 缺面（行集照出，不冒充 unbound）
+		} // 枚举失败=execution 缺面
 	}
 	// ⑤ 构建生效链判别面（v0.55 R-9——console-adoption.md §1.29）：绑定对象 rv ↔ 最近绑定器
 	//    apply 行 rv 对账（chain=consistent|divergent|absent）+ 骨架节点接线投影
 	//    （executionFlow——派单行 nodes 同源单点真相）。apply_log 枚举失败=缺面（行集照出，
-	//    reconcile=null 不冒充）。
+	//    reconcile=null ）。
 	bindApplies := map[string][]opslog.ApplyLog{}
 	if applyLog != nil {
 		if rows, err := applyLog.QueryApplies("", opslog.MaxApplyLimit); err == nil {
 			for _, a := range rows {
 				bindApplies[a.Obj] = append(bindApplies[a.Obj], a)
 			}
-		} // 枚举失败=判别面缺席（不吞行不冒充）
+		} // 枚举失败=判别面缺席
 	}
-	// 行集=声明对象名 ∪ builtin 注册表（scheme 声明优先，无声明回退代码默认） ∪ 现势 run 锚。
+	// 行集=声明对象名 ∪ builtin 注册表（scheme 声明优先，无声明回退代码默认；#476 起
+	// 代码注册表恒并集——scheme builtin 清单只列 builtin-default 级时，builtinSet 在册的
+	// optional 级 builtin 本体（如 doc-insync-loop）也照出行集，specSource=builtin、
+	// Dist=builtin-optional、出厂 enabled=false 投影如实可见） ∪ 现势 run 锚。
 	names := map[string]bool{}
 	builtins := sch.BuiltinWorkflows()
 	if len(builtins) == 0 {
 		builtins = workflow.BuiltinNames()
 	}
-	for _, n := range builtins {
-		names[n] = true
+	if !sch.FactoryWorkflowCatalog() {
+		for _, n := range workflow.BuiltinNames() {
+			names[n] = true
+		}
+		for _, n := range workflow.DefaultWorkflows() {
+			names[n] = true
+		}
 	}
-	// issue #166：scope-service defaultWorkflows 声明名对账入行集（system.yaml 声明→
-	// 运行时可见投影；scheme.builtin 优先不覆盖，无文档对象也照出，specSource=builtin）。
-	for _, n := range workflow.DefaultWorkflows() {
+	for _, n := range builtins {
 		names[n] = true
 	}
 	for n := range objsByName {
@@ -325,20 +346,40 @@ func collectWorkflowRowsWithScheme(ctx context.Context, sch *scheme.Scheme, obje
 	for n := range latest {
 		names[n] = true
 	}
+	installed, restricted := sch.InstalledWorkflows()
+	internal := sch.InternalWorkflows()
 	rows = make([]wfRow, 0, len(names))
 	for name := range names {
 		objs := objsByName[name]
+		if !installed[name] && (restricted || internal[name]) {
+			lr, hasHistory := latest[name]
+			if !hasHistory {
+				continue
+			}
+			// Keep historical deep links without offering the old definition as installed.
+			rows = append(rows, wfRow{Name: name, RunsTotal: total[name], Runs24h: recent[name],
+				Latest: &wfLatest{Run: lr.Run, Phase: lr.Phase, Status: lr.Status, EventID: lr.EventID}})
+			continue
+		}
 		row := wfRow{
-			Name:       name,
-			SpecSource: specSourceOf(name, objs),
-			Phases:     effectivePhases(name, objs),
-			Objects:    objs,
-			RunsTotal:  total[name],
-			Runs24h:    recent[name],
+			Name:             name,
+			SpecSource:       specSourceOf(name, objs),
+			Dist:             workflow.DistTier(name),
+			Phases:           effectivePhases(name, objs),
+			Objects:          objs,
+			RunsTotal:        total[name],
+			Runs24h:          recent[name],
+			PendingApprovals: pending[name],
+		}
+		if len(objs) > 0 {
+			row.Title = objs[0].Title
 		}
 		if eff := effectiveObject(name, objs); eff != nil {
 			row.Effective = &wfEffective{Scope: eff.Scope, Enabled: eff.Enabled}
-		} else if len(objs) == 0 && workflow.BuiltinDefaultDisabled(name) {
+			if eff.Title != "" {
+				row.Title = eff.Title
+			}
+		} else if len(objs) == 0 && (workflow.BuiltinDefaultDisabled(name) || sch.FactoryWorkflowCatalog()) {
 			// #276：默认关闭的内置 workflow（如 runtime-artifact-cleanup）在无文档覆盖时显式投影 enabled=false。
 			f := false
 			row.Effective = &wfEffective{Scope: "builtin", Enabled: &f}
@@ -364,8 +405,10 @@ func collectWorkflowRowsWithScheme(ctx context.Context, sch *scheme.Scheme, obje
 			row.Reconcile = flowbind.ReconcileOf(row.Execution, connObj, bindApplies[bindObjKey(row.Execution.ConnectorScope, row.Execution.Connector)])
 		}
 		if lr, ok := latest[name]; ok {
-			row.Latest = &wfLatest{Run: lr.Run, Phase: lr.Phase, Status: lr.Status,
-				StartedAt: lr.StartedAt.UTC().Format(time.RFC3339Nano), EventID: lr.EventID}
+			row.Latest = &wfLatest{Run: lr.Run, Phase: lr.Phase, Status: lr.Status, EventID: lr.EventID}
+			if started, _ := workflow.EffectiveStartedAt(lr); !started.IsZero() {
+				row.Latest.StartedAt = started.UTC().Format(time.RFC3339Nano)
+			}
 		}
 		rows = append(rows, row)
 	}
@@ -458,7 +501,7 @@ func flowNodesJSON(rc *flowbind.Reconcile) []flowbind.Node {
 }
 
 // executionDigest 骨架产物 digest 投影（v0.55 R-9 executionDigest 键——构建产物的版本指纹；
-// 缺席=空对象不冒充零）。
+// 缺席=空对象）。
 func executionDigest(rc *flowbind.Reconcile) map[string]any {
 	if rc == nil {
 		return nil
@@ -478,13 +521,13 @@ func workflowHistoryRef(row wfRow) string {
 }
 
 // workflowObjectsJSON 对象行 → 载荷 map（零值数组形状归一：[]=声明为空，null=缺席语义；
-// enabled=null=spec.enabled 未声明——不冒充）。
+// enabled=null=spec.enabled 未声明——）。
 func workflowObjectsJSON(objs []wfObjectRow) []map[string]any {
 	out := make([]map[string]any, 0, len(objs))
 	for _, o := range objs {
 		out = append(out, map[string]any{
 			"scope": o.Scope, "resourceVersion": o.ResourceVersion, "origin": o.Origin,
-			"enabled": o.Enabled, "involved": nonNil(o.Involved), "mode": o.Mode,
+			"enabled": o.Enabled, "title": o.Title, "involved": nonNil(o.Involved), "mode": o.Mode,
 			"dataflowInputs": nonNilIO(o.DataflowInputs), "dataflowOutputs": nonNilOut(o.DataflowOutputs),
 			"phases": nonNil(o.Phases),
 		})

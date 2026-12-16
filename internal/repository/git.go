@@ -68,6 +68,20 @@ type Options struct {
 	WatchInterval time.Duration
 	// Ops ops DB 双写钩子（apply_log，concepts/revision.md 双轨审计）。nil=跳过（opslog sqlite 尚未落地）。
 	Ops opslog.Store
+	// OnCommit invalidates metadata caches after a successful commit.
+	OnCommit func(kind string)
+	// OnObjectCommit observes the committed revision in write order. An empty
+	// Content identifies deletion. The callback must not write to the repository.
+	OnObjectCommit func(Object)
+}
+
+func (o Options) committed(obj Object) {
+	if o.OnCommit != nil {
+		o.OnCommit(obj.Kind)
+	}
+	if o.OnObjectCommit != nil {
+		o.OnObjectCommit(obj)
+	}
 }
 
 // GitRepo 文档库 git 后端。一个实例对应一个文档库根目录；写路径全部经
@@ -195,6 +209,17 @@ func (r *GitRepo) concretePath(k scheme.Kind, scope, name string) (string, error
 	if err != nil {
 		return "", err
 	}
+	if len(pats) > 1 && k.Name == "Scheme" {
+		// The active root and imported aspects share a builtin scope but have
+		// different storage branches.
+		root := r.sch.IsActiveObject(scope, name)
+		for _, path := range pats {
+			if (path == "core/scheme.yaml") == root {
+				pats = []string{path}
+				break
+			}
+		}
+	}
 	if len(pats) != 1 {
 		return "", fmt.Errorf("%w: kind %q scope=%q 解析出 %d 条路径（要恰一条）", ErrScope, k.Name, scope, len(pats))
 	}
@@ -263,7 +288,7 @@ func (r *GitRepo) List(_ context.Context, kind, scope string) ([]*Object, error)
 }
 
 // ErrRevNotFound 历史 rv 快照缺席（apiserver RevContentFace 404 分立判定源——与对象缺席
-// ErrNotFound 分立：对象在册但该 rv 无对应落库提交=快照缺席，不冒充对象缺失）。
+// ErrNotFound 分立：对象在册但该 rv 无对应落库提交=快照缺席）。
 var ErrRevNotFound = errors.New("repository: 历史 rv 快照缺席")
 
 // RevContent 历史版本正文读面（v0.63 rev-content diff 面，console-adoption.md §1.40——
@@ -335,7 +360,7 @@ func blobRV(raw string) int64 {
 	return m.RV
 }
 
-// Source face 词形标注（不冒充——rev-content 响应 source 据实标注数据源，与 sqlite 后端
+// Source face 词形标注（与 sqlite 后端
 // "sqlite-doc-history" 分立：本面=git 裸库提交考古，内容版本权威=仓库文件历史）。
 func (r *GitRepo) Source() string { return "git-backend" }
 
@@ -381,7 +406,6 @@ func (r *GitRepo) Write(ctx context.Context, o *Object, fieldManager, reasonRef 
 // Delete 实现 ObjectDeleter（#17：git 后端补齐删除能力；此前 DELETE 面恒 501）。
 // 与 Write 共用单写者串行队列（删除与写入同一事务边界，杜绝「读到 rv 后被删」竞态）；
 // expectRV>0=乐观锁期望，不符=ConflictError；缺席=ErrNotFound。删除走 git commit 留痕
-// （文件删除即历史，doc_history 逐次账仅 sqlite 后端有——git 面不冒充逐次史面）。
 func (r *GitRepo) Delete(kind, scope, name string, expectRV int64, fieldManager, reasonRef string) (int64, error) {
 	if fieldManager == "" {
 		return 0, ErrNoFieldManager
@@ -455,6 +479,7 @@ func (r *GitRepo) applyDelete(req *writeReq) (int64, error) {
 			return 0, err
 		}
 	}
+	r.opts.committed(Object{Kind: d.kind, Scope: d.scope, Name: d.name})
 	r.logApply(obj, meta.RV, "deleted", req)
 	return meta.RV, nil
 }
@@ -625,6 +650,7 @@ func (r *GitRepo) applyWrite(req *writeReq) (int64, string, error) {
 			return 0, "", err
 		}
 	}
+	r.opts.committed(Object{Kind: o.Kind, Scope: o.Scope, Name: o.Name, ResourceVersion: newRV, Content: out})
 	r.logApply(o, newRV, "ok", req)
 	return newRV, action, nil
 }

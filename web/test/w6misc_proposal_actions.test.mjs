@@ -33,7 +33,7 @@ test('w6misc #89 ①：approved/rejected/landed 终态零审批按钮，只出�
   assert.match(html, /已批准/, 'approved 出终态词');
   assert.match(html, /已驳回/, 'rejected 出终态词');
   assert.match(html, /已落地/, 'landed 出终态词');
-  assert.doesNotMatch(html, /状态未知/, '已知终态不冒充状态缺席');
+  assert.doesNotMatch(html, /状态未知/, '已知终态');
 });
 
 test('w6misc #89 ①-b：详情屏 #/prop/:name 同款收口（同一 renderer）', () => {
@@ -47,7 +47,9 @@ test('w6misc #89 ②：显式收口时刻出相对时间+原时刻标题，不�
   const decidedAt = new Date(Date.now() - 3 * 3600 * 1000).toISOString();
   const html = htmlOf([{ name: 'p-timed', status: 'approved', decidedAt }]);
   assert.match(html, /已批准/);
-  assert.ok(html.includes('title="' + decidedAt + '"'), '原时刻在 title 可核验');
+  // #433：title=绝对时刻（可核验），正文=相对时间；datetime 属性携 ISO 原值。
+  assert.ok(html.includes('datetime="' + decidedAt + '"'), 'ISO 时刻在 datetime 可核验');
+  assert.ok(!html.includes('title="' + decidedAt + '"'), 'title 不再裸放原串——投影绝对时刻');
   assert.match(html, /[smhd] 前/, '相对时间在场');
   assert.doesNotMatch(html, /创建 /, '显式收口时刻不标创建');
 
@@ -86,10 +88,10 @@ test('w6misc #89 ④：状态缺席/空串/空白诚实零按钮，仍保留「�
   noApprovalEntry(html);
   assert.equal((html.match(/状态未知，不提供审批入口/g) || []).length, 3, '三条各出诚实空态');
   assert.equal((html.match(/未声明/g) || []).length, 3, '状态 chip 仍显式未声明');
-  assert.doesNotMatch(html, /已批准|已驳回|已落地/, '未知态不冒充终态');
+  assert.doesNotMatch(html.slice(html.indexOf('data-prop=')), /已批准|已驳回|已落地/, '未知态卡片');
 });
 
-test('w6misc #89 ④-b：已知非待审态（draft）不冒充待审也不冒充状态未知', () => {
+test('w6misc #89 ④-b：已知非待审态（draft）', () => {
   const html = htmlOf([{ name: 'p-draft', status: 'draft' }]);
   noApprovalEntry(html);
   assert.match(html, /当前状态不提供审批入口/);

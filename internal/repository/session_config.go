@@ -24,7 +24,7 @@ var sidecarImportanceRe = regexp.MustCompile(`^(\s*importance:\s*)(\d+)\s*$`)
 // SessionStages 三段描述（页面可编辑——「我想控制一些描述」的承载面）。
 type SessionStages struct {
 	S1 string `json:"s1"` // 第一段·背景装配描述
-	S2 string `json:"s2"` // 第二段·任务执行描述
+	S2 string `json:"s2"` // 第二段·预更新草稿描述
 	S3 string `json:"s3"` // 第三段·元数据回写描述
 }
 
@@ -95,7 +95,7 @@ func (wb SessionWriteback) RepoOf() string {
 	return wb.Resource[:i]
 }
 
-// SessionConfigStore 三段控制面存储接口（SQLiteRepo 实现；缺席=GET 返回缺省不冒充持久化）。
+// SessionConfigStore 三段控制面存储接口。
 type SessionConfigStore interface {
 	GetSessionConfig(ctx context.Context) (SessionConfig, error)
 	SetSessionConfig(ctx context.Context, cfg SessionConfig) (SessionConfig, error)
@@ -104,7 +104,7 @@ type SessionConfigStore interface {
 }
 
 // DefaultSessionScheme 三段 scheme 基线（#137：builtin 默认声明，scope 可增量覆盖）。
-// 词形=背景装配（S1）/任务执行（S2）/整理复盘（S3）——旧三段词形退役（#137）。
+// 词形=背景装配（S1）/预更新草稿（S2）/属性回整（S3）——旧三段词形退役（#137）。
 // 纪律：S1/S3 composer=off（禁插对话），S2 composer=on；S1 canEditDoc=true（改文档走草稿→Apply）。
 func DefaultSessionScheme() []SessionStageScheme {
 	return []SessionStageScheme{
@@ -119,9 +119,9 @@ func DefaultSessionScheme() []SessionStageScheme {
 			Special:   "禁插入对话；允许修改上下文文档（草稿→Apply 闸，不旁路写）",
 		},
 		{
-			ID: "s2", Label: "任务执行", Composer: "on", CanEditDoc: true,
+			ID: "s2", Label: "预更新草稿", Composer: "on", CanEditDoc: true,
 			LLM: SessionStageLLM{Provider: "openai-default", ModelTier: "high",
-				SystemPrompt: "你是任务执行会话：读→答→盘→问→PLAN→确认→draft+中文小结→可改→apply；会话不直接执行命令。",
+				SystemPrompt: "你是预更新草稿会话：读→答→盘→问→PLAN→确认→draft+中文小结→可改→apply；会话不直接执行命令。",
 				RuleRefs:     []string{"rule/rule_ux.md"}, FewShot: []string{}},
 			Outputs:   []string{"DocDraft"},
 			Adapters:  []string{"doc-draft", "apply"},
@@ -129,9 +129,9 @@ func DefaultSessionScheme() []SessionStageScheme {
 			Special:   "",
 		},
 		{
-			ID: "s3", Label: "整理复盘", Composer: "off", CanEditDoc: false,
+			ID: "s3", Label: "属性回整", Composer: "off", CanEditDoc: false,
 			LLM: SessionStageLLM{Provider: "openai-default", ModelTier: "standard",
-				SystemPrompt: "你是整理复盘器：只读 apply 前后差异，产出 DocDiff 与元数据回写账；不插对话。",
+				SystemPrompt: "你是属性回整器：只读 apply 前后差异，产出 DocDiff 与元数据回写账；不插对话。",
 				RuleRefs:     []string{"concepts/session.md"}, FewShot: []string{}},
 			Outputs:   []string{"DocDiff", "SessionWriteback"},
 			Adapters:  []string{"doc-diff", "writeback"},
@@ -146,8 +146,8 @@ func DefaultSessionConfig() SessionConfig {
 	return SessionConfig{
 		Stages: SessionStages{
 			S1: "第一段·背景装配：LLM 描述命令 → tag 分析先查 CtxCache → 三路注入（工具使用 / service 描述及 tag / global index 及 tag）→ builtin RAG 查询 → 类似 session 导入描述 → developer_system 定位代码仓库 → 层层整理 → 背景 ≤5k 字逐块溯源",
-			S2: "第二段·任务执行：反复 ask 询问；会话没有命令——能做的永远是文档预更新（draft）；命令都到 workflow 的 agent 节点执行；等待用户 apply",
-			S3: "第三段·整理复盘：apply 触发——展示 DocDiff（改前→改后）+ LLM 判断 ref/tag/重要程度/metainfo 回整；内容类 Proposal 仍人审",
+			S2: "第二段·预更新草稿：反复 ask 询问；会话没有命令——能做的永远是文档预更新（draft）；命令都到 workflow 的 agent 节点执行；等待用户 apply",
+			S3: "第三段·属性回整：apply 触发——展示 DocDiff（改前→改后）+ LLM 判断 ref/tag/重要程度/metainfo 回整；内容类 Proposal 仍人审",
 		},
 		Scheme:             DefaultSessionScheme(),
 		ScopeScheme:        map[string][]SessionStageScheme{},
@@ -202,14 +202,14 @@ func ValidateSessionScheme(scheme []SessionStageScheme) error {
 			}
 		case "s2":
 			if st.Composer != "on" {
-				return fmt.Errorf("sessionScheme s2 任务执行必须可插对话（composer=on）")
+				return fmt.Errorf("sessionScheme s2 预更新草稿必须可插对话（composer=on）")
 			}
 		}
 		if id == "s1" && !st.CanEditDoc {
 			return fmt.Errorf("sessionScheme s1 背景装配允许改文档（canEditDoc=true）")
 		}
 		if id == "s3" && st.CanEditDoc {
-			return fmt.Errorf("sessionScheme s3 整理复盘只读（canEditDoc=false）")
+			return fmt.Errorf("sessionScheme s3 属性回整只读（canEditDoc=false）")
 		}
 		if tier := strings.TrimSpace(st.LLM.ModelTier); tier != "" &&
 			tier != "low" && tier != "standard" && tier != "high" {
@@ -534,24 +534,41 @@ func (r *SQLiteRepo) AppendSessionWriteback(ctx context.Context, wb SessionWrite
 	if wb.Mode == "" {
 		wb.Mode = "rule-default"
 	}
+	files, lessons := strings.Join(wb.FilesTouched, ","), strings.Join(wb.Lessons, ",")
+	if wb.Mode == "work-memory" {
+		f, _ := json.Marshal(wb.FilesTouched)
+		l, _ := json.Marshal(wb.Lessons)
+		files, lessons = string(f), string(l)
+	}
 	_, err := r.db.ExecContext(ctx,
 		`INSERT INTO session_writeback (at, resource, subject, session_id, mode, importance_delta, tags_added, note, files_touched, verdict, lessons) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		wb.At, wb.Resource, wb.Subject, wb.SessionID, wb.Mode, wb.ImportanceDelta,
 		strings.Join(wb.TagsAdded, ","), wb.Note,
-		strings.Join(wb.FilesTouched, ","), wb.Verdict, strings.Join(wb.Lessons, ","))
+		files, wb.Verdict, lessons)
 	return err
 }
 
 // LastSessionWritebacks 最近 n 条回整账（新→旧）。
 func (r *SQLiteRepo) LastSessionWritebacks(ctx context.Context, n int) ([]SessionWriteback, error) {
+	return r.readWritebacks(ctx, "WHERE mode <> 'work-memory'", n)
+}
+
+// MemoryRows narrows the partition before applying the limit. Private rows
+// never enter the general metadata feed or the legacy unscoped prompt.
+func (r *SQLiteRepo) MemoryRows(ctx context.Context, key string, n int) ([]SessionWriteback, error) {
+	if key == "" {
+		return nil, nil
+	}
+	return r.readWritebacks(ctx, "WHERE mode = 'work-memory' AND resource = ?", n, key)
+}
+func (r *SQLiteRepo) readWritebacks(ctx context.Context, where string, n int, args ...any) ([]SessionWriteback, error) {
 	if err := r.ensureSessionConfigTables(ctx); err != nil {
 		return nil, err
 	}
 	if n <= 0 {
 		n = 10
 	}
-	rows, err := r.db.QueryContext(ctx,
-		`SELECT at, resource, subject, session_id, mode, importance_delta, tags_added, note, files_touched, verdict, lessons FROM session_writeback ORDER BY id DESC LIMIT ?`, n)
+	rows, err := r.db.QueryContext(ctx, `SELECT at, resource, subject, session_id, mode, importance_delta, tags_added, note, files_touched, verdict, lessons FROM session_writeback `+where+` ORDER BY id DESC LIMIT ?`, append(args, n)...)
 	if err != nil {
 		return nil, err
 	}
@@ -564,8 +581,12 @@ func (r *SQLiteRepo) LastSessionWritebacks(ctx context.Context, n int) ([]Sessio
 			return nil, err
 		}
 		wb.TagsAdded = splitCSV(tags)
-		wb.FilesTouched = splitCSV(files)
-		wb.Lessons = splitCSV(lessons)
+		if wb.Mode != "work-memory" || json.Unmarshal([]byte(files), &wb.FilesTouched) != nil {
+			wb.FilesTouched = splitCSV(files)
+		}
+		if wb.Mode != "work-memory" || json.Unmarshal([]byte(lessons), &wb.Lessons) != nil {
+			wb.Lessons = splitCSV(lessons)
+		}
 		out = append(out, wb)
 	}
 	return out, rows.Err()
@@ -607,7 +628,7 @@ func parseSidecarTagItem(raw string) (SidecarTag, bool) {
 // ParseSidecarMeta 侧车只读投影（2026-11-28 用户裁决：metadatainfo 上屏——console 元数据
 // header 组件数据源）：`<文件>.metadatainfo` 内容 → (tags, importance, ok)。行级解析
 // （与 Bump/Merge 同族零 yaml 依赖）：`tags:` 块逐项收、`importance: N` 整数。
-// 两缺=ok=false（诚实不冒充）；importance 缺席而 tags 在=0。
+// 两缺=ok=false；importance 缺席而 tags 在=0。
 func ParseSidecarMeta(content string) ([]SidecarTag, int, bool) {
 	var tags []SidecarTag
 	importance := -1

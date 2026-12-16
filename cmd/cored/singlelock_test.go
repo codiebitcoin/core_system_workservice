@@ -65,3 +65,19 @@ func TestSingleInstanceSecondAcquireRefused(t *testing.T) {
 		t.Fatalf("同目录第二实例应被拒绝，got=%v", err)
 	}
 }
+func TestSingleInstanceMariaDBPathFollowsDatabaseTarget(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	first, err := singleInstancePath("mariadb:alice:fixture@tcp(db:3306)/docs")
+	if err != nil || filepath.Dir(first) != filepath.Join(home, ".dsh") {
+		t.Fatalf("unexpected MariaDB lock path: %q, %v", first, err)
+	}
+	second, err := singleInstancePath("mariadb:bob:different@tcp(db:3306)/other")
+	if err != nil || first != second {
+		t.Fatalf("the same ops DB used different lock paths: %q %q (%v)", first, second, err)
+	}
+	third, err := singleInstancePath("mariadb:alice:fixture@tcp(other:3306)/docs")
+	if err != nil || first == third {
+		t.Fatalf("different ops database targets shared a lock: %q %q (%v)", first, third, err)
+	}
+}

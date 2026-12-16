@@ -368,6 +368,23 @@ func TestNewSetValidation(t *testing.T) {
 	}
 }
 
+// #462 生成端预检用的对外路径闸：与读写同一把尺（相对干净/.md/不落 .git）。
+func TestValidateDocPath462(t *testing.T) {
+	for _, p := range []string{"rule/rule_ctx.md", "docs/custom.md", "a.md"} {
+		if err := ValidateDocPath(p); err != nil {
+			t.Fatalf("合法路径被拒 %q: %v", p, err)
+		}
+	}
+	for _, p := range []string{
+		"全新 shell go 不在 PATH（/usr/local/go/bin/go）", // 标题含 "/" 但非 .md
+		"/abs/a.md", "../a.md", "a/../b.md", ".git/config.md", "a.yaml", "",
+	} {
+		if err := ValidateDocPath(p); !errors.Is(err, ErrForbidden) && !errors.Is(err, ErrInvalid) {
+			t.Fatalf("坏路径未拒 %q: %v", p, err)
+		}
+	}
+}
+
 func commitCount(t *testing.T, root string) int {
 	t.Helper()
 	out, err := r0git(root, "rev-list", "--count", "HEAD")
@@ -385,3 +402,33 @@ func commitCount(t *testing.T, root string) int {
 }
 
 var _ = time.Now
+
+func TestReadVersionChecksDocumentHistory(t *testing.T) {
+	const path = "workflow-design/report.md"
+	root := fixture(t, map[string]string{path: "# Previous workflow\n", "other.md": "# Other file\n"})
+	store, err := NewSet("core=" + root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := store.Read("core", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := store.Read("core", "other.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, path), []byte("# Current workflow\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r0git(root, "commit", "-am", "update workflow design"); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := store.ReadVersion("core", path, old.Sha[:12])
+	if err != nil || doc.ContentStr != old.ContentStr || doc.Sha != old.Sha {
+		t.Fatalf("historical design read: %+v, %v", doc, err)
+	}
+	if _, err := store.ReadVersion("core", path, other.Sha[:12]); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unrelated blob resolved as the design: %v", err)
+	}
+}

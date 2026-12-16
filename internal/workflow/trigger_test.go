@@ -312,7 +312,7 @@ func TestAttachDispatchRowResolution(t *testing.T) {
 	})()
 
 	pub(t, b, "DocApplied", "Agent/global/probe")                               // 行1
-	pub(t, b, "HeartbeatLost", "Agent/global/a1") // 行2 owner 解析不等 → 行3 scope global 不命中 → 兜底行不计命中（issue #295）=合成死信
+	pub(t, b, "HeartbeatLost", "Agent/global/a1")                               // 行2 owner 解析不等 → 行3 scope global 不命中 → 兜底行不计命中（issue #295）=合成死信
 	pub(t, b, "SessionClosed", "Scheme/builtin/scheme")                         // 行3 scope:builtin/* 命中
 	pub(t, b, "MetricThreshold", "ServiceInstance/systems/developer-system/ci") // 行4 兜底
 	st := waitReceived(t, h, 4)
@@ -404,6 +404,8 @@ func TestForMatchPredicate(t *testing.T) {
 		{"scope:systems/developer-system/*", "ServiceInstance/systems/developer-system/ci", true},
 		{"bad-predicate", "Agent/global/a", false}, // 畸形
 		{"kind:Agent", "Agent/global/a", false},    // 未知选择器
+		{"involved:WorkService/global/cored", "WorkService/global/cored", true},
+		{"involved:WorkService/global/cored", "WorkService/global/other", false},
 		{"any", "", true},
 		{"scope:builtin/*", "Scheme", false}, // involved 无 scope 段 → 空 scope 不命中
 		{"owner:agent", "Agent", false},      // 无 scope 段 → owner 解析为空，不命中任何字面量
@@ -478,7 +480,7 @@ func TestAttachDispatchOwnerLiteralRowHits(t *testing.T) {
 	})()
 
 	pub(t, b, "HeartbeatLost", "ServiceInstance/systems/agent/ci")     // owner=agent → 行1 命中
-	pub(t, b, "HeartbeatLost", "Agent/global/a1") // owner=global → 兜底行不计命中（issue #295）=合成死信
+	pub(t, b, "HeartbeatLost", "Agent/global/a1")                      // owner=global → 兜底行不计命中（issue #295）=合成死信
 	pub(t, b, "SessionClosed", "SessionInstance/systems/instance/web") // owner=instance → 行2 命中
 	st := waitReceived(t, h, 3)
 	want := []struct{ typ, route, cc, forSel, owner string }{

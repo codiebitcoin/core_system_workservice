@@ -23,6 +23,7 @@ const (
 	EdgeFanoutSpawn = "fanout-spawn"
 	// EdgeFanoutComplete 全子 run 终态后的汇聚迁移轨迹行（声明边 on=fanout-complete）。
 	EdgeFanoutComplete = "fanout-complete"
+	EdgeFanoutFailed   = "fanout-failed"
 	// EdgeChildConverged 子 run 终态通知父 run 的轨迹行（子 run 侧留痕）。
 	EdgeChildConverged = "child-done"
 	// SubRunSpawned / SubRunTerminal 子 run 行状态词形。
@@ -59,15 +60,16 @@ func subRunKind(node NodeView) string {
 
 // ChildRunSpec 子 run 声明（实现侧从执行计划解析；引擎只消费机器词形，零文档库依赖）。
 type ChildRunSpec struct {
-	Key      string         // 计划项键（同父 run 内幂等 dedup 锚）
-	Workflow string         // 子 run 目标 workflow（空=父 workflow）
-	Type     string         // 入口事件（空=sub:plan-item，命中子 spec 的 entry: 迁移行）
-	Involved string         // 子 run involved 锚（空=继承父 run）
-	Payload  map[string]any // 计划项载荷（issues/scope/risk——透传留痕，不改引擎语义）
+	Key            string         // 计划项键（同父 run 内幂等 dedup 锚）
+	Workflow       string         // 子 run 目标 workflow（空=父 workflow）
+	Type           string         // 入口事件（空=sub:plan-item，命中子 spec 的 entry: 迁移行）
+	Involved       string         // 子 run involved 锚（空=继承父 run）
+	Payload        map[string]any // 计划项载荷（issues/scope/risk——透传留痕，不改引擎语义）
+	UseParentEvent bool           // The referenced node explicitly accepts the parent's archived trigger.
 }
 
 // FanoutLauncher 扇出执行面（实现侧读执行计划+解析项；非阻塞契约——Advance 锁外派发）。
-// 返回空切片=计划无项（父 run 保持 join 挂起，缺口可见不冒充完成；实现侧可发布
+// 返回空切片=计划无项（父 run 保持 join 挂起，缺口可见；实现侧可发布
 // fanout-complete 信号显式放行）。
 type FanoutLauncher interface {
 	LaunchChildRuns(run RunRecord, node NodeView) []ChildRunSpec
@@ -135,11 +137,11 @@ func (r *RunLog) dispatchFanout(sp spawnReq) {
 		// #294-1（2026-12-06 生产实证 run 26751-26780 世代）：派发 goroutine 此前
 		// `recover()` 静默吞 panic——fanout-spawn 行已落而子 run 行/父 SubRuns 零落库，
 		// 父 run 永挂 SuspendFanout（join 补扫对 len(SubRuns)==0 零作用）。panic 不再
-		// 静默：升级挂起（blocked-with-cause + OnEscalate），缺口可见不冒充 join。
+		// 静默：升级挂起（blocked-with-cause + OnEscalate），缺口可见。
 		defer func() {
 			if rec := recover(); rec != nil {
 				r.NestedSpawnBlocked(run.Run, fmt.Sprintf(
-					"fanout-deferred：扇出派发 goroutine panic=%v——子 run 未落库，父 run 不冒充 join（#294-1）", rec))
+					"fanout-deferred：扇出派发 goroutine panic=%v——子 run 未落库，父 run （#294-1）", rec))
 			}
 		}()
 		items := r.opts.FanoutLauncher.LaunchChildRuns(run, node)
@@ -147,7 +149,14 @@ func (r *RunLog) dispatchFanout(sp spawnReq) {
 		failed := make([]string, 0, len(items))
 		bind, canBind := r.opts.FanoutLauncher.(ChildBindLauncher)
 		// #103 扇出并发上限：每父 run 一闸（0=无界直通零翻转；>0 排队，建完/失败都释放）。
-		gate := NewFanoutGate(CurrentIssueScan().FanoutMaxConcurrent)
+		// #413 第 7 项：冲刺模式（runGovernance.sprint.enabled）下上限拉到
+		// SprintFanoutMaxConcurrent（缺省 6）——只抬升不收窄（装配值已更高以装配为准）；
+		// 冲刺关断=既有 --fanout-concurrency 值原样，行为面零翻转。
+		limit := CurrentIssueScan().FanoutMaxConcurrent
+		if g := r.governance(); g.SprintEnabled && g.SprintFanoutMaxConcurrent > limit {
+			limit = g.SprintFanoutMaxConcurrent
+		}
+		gate := NewFanoutGate(limit)
 		for _, item := range items {
 			gate.Acquire()
 			id, ok, why := r.StartChildRunOutcome(run, item)
@@ -176,7 +185,7 @@ func (r *RunLog) dispatchFanout(sp spawnReq) {
 		r.AttachSubRuns(run.Run, refs)
 		if len(refs) == 0 {
 			if len(failed) > 0 {
-				// 全部子 run 受理失败：不冒充「计划零项」放行 join（那是缺口可见性的
+				// 全部子 run 受理失败：（那是缺口可见性的
 				// 反面）——升级挂起待人补/人工裁决，因由逐项可读。
 				r.NestedSpawnBlocked(run.Run, "fanout-deferred：子 run 全部受理失败未落库——"+
 					strings.Join(failed, "; "))
@@ -202,7 +211,7 @@ func (r *RunLog) dispatchNested(sp spawnReq) {
 		defer func() {
 			if rec := recover(); rec != nil {
 				r.NestedSpawnBlocked(run.Run, fmt.Sprintf(
-					"fanout-deferred：嵌套派发 goroutine panic=%v——子 run 未落库，父 run 不冒充 join（#294-1）", rec))
+					"fanout-deferred：嵌套派发 goroutine panic=%v——子 run 未落库，父 run （#294-1）", rec))
 			}
 		}()
 		// 触发锚逐级继承（2026-12-05 空转根因：嵌套子 run involved 缺真锚=briefing 无
@@ -211,6 +220,11 @@ func (r *RunLog) dispatchNested(sp spawnReq) {
 		// 导致派生分支名 agent/issue-ref:dev-flow 非法（git check-ref-format 拒绝）——
 		// RefSafeKey 单点清洗为合法 ref 词形（ref-dev-flow）。
 		item := ChildRunSpec{Key: RefSafeKey("ref:" + node.Name), Workflow: strings.TrimSpace(node.Workflow), Involved: run.Involved}
+		for _, field := range node.ContextFields {
+			if field == "trigger" && run.EventID != "" {
+				item.UseParentEvent = true
+			}
+		}
 		typ := ""
 		if r.opts.Specs != nil && item.Workflow != "" {
 			view := r.opts.Specs.ResolveSpec(item.Workflow)
@@ -242,10 +256,10 @@ func (r *RunLog) dispatchNested(sp spawnReq) {
 		if !ok {
 			// #265 断点补面：子 run 未受理/未落库（disabled/dedup/cooldown/circuit/行未
 			// 投影）=此前静默 return，父 run join 永挂零留痕（run 25170-25237 实证）。
-			// 现升级挂起（blocked-with-cause + OnEscalate），不冒充 join、缺口可见。
+			// 现升级挂起（blocked-with-cause + OnEscalate），、缺口可见。
 			r.NestedSpawnBlocked(run.Run, "fanout-deferred：嵌套子 run 受理未落库（reason="+
-				why+"）——父 run 不冒充 join，待人补或人工裁决（EscalateResume 可续）")
-			return // 建子 run 失败=父 run 升级挂起（缺口可见，不冒充完成）
+				why+"）——父 run ，待人补或人工裁决（EscalateResume 可续）")
+			return // 建子 run 失败=父 run 升级挂起
 		}
 		r.AttachSubRuns(run.Run, []SubRunRef{{Run: id, ItemKey: item.Key, Status: SubRunSpawned}})
 		// 2026-12-05：嵌套 run 同样绑定计划项上下文（NestedChildBinder 可选能力——launcher
@@ -310,6 +324,9 @@ func (r *RunLog) StartChildRunOutcome(parent RunRecord, item ChildRunSpec) (int6
 	if rec.Involved == "" {
 		rec.Involved = parent.Involved
 	}
+	if item.UseParentEvent {
+		rec.EventID = parent.EventID
+	}
 	out := r.StartRunOutcome(rec, ExecutorBinding{Executor: ExecWorkflow, Target: wf})
 	if !out.Accepted {
 		if out.Reason == "" {
@@ -326,7 +343,7 @@ func (r *RunLog) StartChildRunOutcome(parent RunRecord, item ChildRunSpec) (int6
 	return 0, false, "run-row-missing" // 受理回执真但行未投影——落库断点如实词形
 }
 
-// AttachSubRuns 子 run 行集回填父 run（同 itemKey 幂等；空切片=零动作——计划无项不冒充完成）。
+// AttachSubRuns 子 run 行集回填父 run。
 // 早终态竞态（2026-11-29 #6）：子 run 可能在锁外派发窗口内先跑完（快速子链/重放），
 // 其 notifyParentLocked 早于本回填到达——当时父 run.SubRuns 尚无该行，信号丢失父 join
 // 永久挂起。回填时按子 run 现势投影校正状态（spawned→converged/failed），并在全部终态
@@ -510,10 +527,11 @@ func (r *RunLog) fanoutCompleteLocked(run *RunRecord) bool {
 	// 2026-12-01 用户裁决「fanout 父 join 改 event 触发模式」：join 判据降为 **issue 维度**——
 	// 每个涉及的 issue 有 ≥1 条终态子 run 即汇聚续行（子 done 事件驱动，父不再被同 issue 的
 	// 重复代际/慢子项拖尾）；滞留子项自然抵达终态时信号照收（fanoutSignalLocked 见父已非
-	// fanout 挂起即零动作，不重复续行不冒充）。
+	// fanout 挂起即零动作，不重复续行）。
 	terminalByIssue := map[string]bool{}
 	pendingIssue := map[string]bool{}
-	for _, ref := range run.SubRuns {
+	for i := range run.SubRuns {
+		ref := &run.SubRuns[i]
 		iss := run.Involved
 		stuck := false
 		if idx := r.indexOfRunLocked(ref.Run); idx >= 0 {
@@ -522,13 +540,13 @@ func (r *RunLog) fanoutCompleteLocked(run *RunRecord) bool {
 				iss = child.Involved
 			}
 			// #223 兜底：子 run 长期停在 spawned（inner-retry 死锁刷新时间戳，永不终态）——
-			// 超过 childStaleJoinTimeout 未推进即按 failed 参与 join（不冒充 converged；
+			// 超过 childStaleJoinTimeout 未推进即按 failed 参与 join（
 			// 父 Feedback 照实记缺口）。避免父 run 被死锁子链无限拖尾。
 			if ref.Status == SubRunSpawned && childLastProgress(child).After(time.Time{}) {
 				if time.Since(childLastProgress(child)) > childStaleJoinTimeout {
 					stuck = true
 					terminalByIssue[iss] = true
-					ref.Status = SubRunFailed // 兜底超时=按 failed 参与汇聚（不冒充 converged）
+					ref.Status = SubRunFailed // 兜底超时=按 failed 参与汇聚
 					ref.RetryCount = innerRetryCount(child.History)
 				}
 			}
@@ -545,6 +563,18 @@ func (r *RunLog) fanoutCompleteLocked(run *RunRecord) bool {
 	for iss := range pendingIssue {
 		if !terminalByIssue[iss] {
 			return false
+		}
+	}
+	if node, ok := nodeOfPhase(run.Nodes, run.Phase); ok && node.RequireChildSuccess {
+		key := RefSafeKey("ref:" + node.Name)
+		for _, child := range run.SubRuns {
+			if child.ItemKey == key && child.Status == SubRunFailed {
+				histAppend(run, run.Phase, string(Failed), EdgeFanoutFailed)
+				run.History[len(run.History)-1].Note = fmt.Sprintf("子 run %d 失败", child.Run)
+				run.Phase, run.Status, run.SuspendWhy = string(Failed), RunFailed, ""
+				r.notifyParentLocked(run)
+				return true
+			}
 		}
 	}
 	next, ok := stepByTable(run.Transitions, run.Phase, EdgeFanoutComplete)

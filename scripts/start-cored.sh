@@ -79,6 +79,154 @@ done
 export CORE_CONSOLE_WEB_DIST=/home/friddle/Project/self-recursive-agent/core_system_workservice/web/dist
 export CORED_WEB_DIST=/home/friddle/Project/self-recursive-agent/core_system_workservice/web/dist  # 最高优先级：压掉继承自插件子模块的旧快照（2026-12-06 #303 复验发现）
 
+# issue #432：本脚本=cored 的外部 supervisor（前台陪跑 + 失败重试）——导出在场声明，
+# POST /v1/system/restart（配置保存+自动重启）据此判定可安全 self-exit（由本脚本拉起新进程）；
+# 无本脚本直启（systemd/裸跑）=env 缺席，重启端点诚实 409「需手动拉起」不盲退。
+export CORE_SYSTEM_RESTART_SUPERVISED=1
+
+# ===== #434（2026-12-09）：换装 dist 对齐闸——cored 与 console 前端版本一步对齐 =====
+# 事故复盘（#434 实证，77 换装）：换装只升 cored 二进制，web/dist 还是旧 commit 时代构建
+# → console 顶部「前端构建 1af96d9 与后端运行 9548589 版本不一致」黄条常驻。错在换装流程
+# 「dist 重建 + rsync 插件仓 + 重启 dsh-core-system」三步靠人记得。
+# 修法：启动前对齐检查——cored version.commit ≠ 部署面 dist version.json.commit 时自动
+#   web npm build → rsync dist → 插件仓（--delay-updates 原子替换）→ 重启 dsh-core-system
+#   → 回读校验；任一步失败=**红字提醒退出非零，绝不静默**。
+# 参数化（默认值即部署面真值；验收可用临时目录桩跑，不碰在跑实例）：
+#   START_CORED_DIST_ALIGN=skip     跳过对齐闸（离线排障）
+#   START_CORED_DIST                部署面 dist（默认插件仓 core_system/web/dist）
+#   START_CORED_RELOAD_CMD          dsh 重载命令（默认 sudo -n systemctl restart dsh-core-system）
+#   START_CORED_NPM_BIN             node/npm 所在目录（默认 nvm v24.19.0）
+WORKSERVICE_DIR="${START_CORED_WORKSERVICE:-/home/friddle/Project/self-recursive-agent/core_system_workservice}"
+PLUGIN_DIST="${START_CORED_DIST:-/home/friddle/Project/self-recursive-agent/core_system_dsh_plugin/core_system/web/dist}"
+RELOAD_CMD="${START_CORED_RELOAD_CMD:-sudo -n systemctl restart dsh-core-system}"
+NPM_BIN_DIR="${START_CORED_NPM_BIN:-/home/friddle/.nvm/versions/node/v24.19.0/bin}"
+CORED_BIN_PATH="${START_CORED_BIN:-/home/friddle/bin/cored}"
+
+# ===== #460（2026-12-10）：版本构建闸——线上 bin 版本未注入时重建换装 =====
+# 事故复盘（#460 现象①）：~/bin/cored 的构建入口散落，任何一条裸构建路径（无 -ldflags）产出的
+# 二进制落到部署位后，/v1/version 全空（note=版本未注入）——版本面/前后端一致性 banner 失真。
+# 修法：启动前把「版本未注入」也当成换装缺口——UNKNOWN=落后同词形（#29 口径：缺口不冒充对齐），
+# 用 scripts/build-cored.sh（带戳构建+自证）重建换装，再走对齐闸；产物仍空=红字退出非零，
+# 绝不静默带着无版本二进制启动。
+GO_BIN="${START_CORED_GO:-/usr/local/go/bin/go}"
+BUILD_ENTRY="${START_CORED_BUILD_ENTRY:-$WORKSERVICE_DIR/scripts/build-cored.sh}"
+
+cored_version_raw() { # 完整 version 行（取不到=空串）
+  timeout 5s "$CORED_BIN_PATH" version 2>/dev/null | head -1
+}
+
+bin_version_injected() { # 0=版本面已注入（commit/buildTime 至少一项真实非 unknown）
+  local line
+  line=$(cored_version_raw)
+  [ -n "$line" ] || return 1
+  # 旧词形兼容：commit= 与 built=（buildTime）字段在册且非 unknown 才算注入（缺字段=未注入）
+  echo "$line" | grep -qE 'commit=(unknown)?( |$)' && return 1
+  echo "$line" | grep -qE '(^| )built=unknown( |$)' && return 1
+  return 0
+}
+
+ensure_version_bin() { # 版本闸：0=线上 bin 版本面可用；1=重建换装失败（调用方红字退出非零）
+  # 验收桩/排障显式跳过：桩 cored 的 version 行无真实 commit（commit= 空≠unknown），
+  # 不跳会把桩二进制当「版本未注入」重建换装，桩锁/端口行为全被替换（#460 回归教训）。
+  if [ "${START_CORED_VERSION_GATE:-on}" = "skip" ]; then
+    log "version-gate: skip（START_CORED_VERSION_GATE=skip）——桩/排障显式跳过，不重建换装"
+    return 0
+  fi
+  if bin_version_injected; then
+    log "version-gate: ok（$(cored_version_raw | cut -c1-120)）"
+    return 0
+  fi
+  echo "[start-cored] version-gate：线上 bin 版本未注入（$(cored_version_raw | cut -c1-80)）——#460 重建换装（scripts/build-cored.sh 带戳+自证）" >&2
+  log "version-gate: 版本未注入——带戳重建开始"
+  local tmpnew="${CORED_BIN_PATH}.new-460"
+  if ! bash "$BUILD_ENTRY" -o "$tmpnew" >>"$LOG" 2>&1; then
+    red "version-gate 失败：带戳重建失败（详见 $LOG）——线上二进制版本面缺口未修复，请人工跑 bash $BUILD_ENTRY -o $CORED_BIN_PATH 后重启"
+    return 1
+  fi
+  if ! cp -a "$CORED_BIN_PATH" "${CORED_BIN_PATH}.bak-460-$(date +%s)" 2>/dev/null; then
+    red "version-gate 失败：线上 bin 留档失败（$CORED_BIN_PATH）——不覆盖换装"
+    return 1
+  fi
+  if ! mv -f "$tmpnew" "$CORED_BIN_PATH"; then
+    red "version-gate 失败：换装 mv 失败（$tmpnew → $CORED_BIN_PATH）"
+    return 1
+  fi
+  chmod +x "$CORED_BIN_PATH" 2>/dev/null || true
+  if ! bin_version_injected; then
+    red "version-gate 失败：换装后 version 读面仍空——构建入口产物违约（build-cored.sh 自证应已拦），绝不静默启动"
+    return 1
+  fi
+  green "version-gate: 换装完成（$(cored_version_raw | cut -c1-100)）——版本面已注入"
+  log "version-gate: swapped ok（$(cored_version_raw | cut -c1-120)）"
+  return 0
+}
+
+red()  { printf '\033[31m[start-cored] %s\033[0m\n' "$*" >&2; }  # 红字：对齐失败绝不静默
+green(){ printf '\033[32m[start-cored] %s\033[0m\n' "$*" >&2; }
+
+cored_commit() { # cored 二进制自报 commit（短 7 位；取不到=空串）
+  timeout 5s "$CORED_BIN_PATH" version 2>/dev/null \
+    | sed -n 's/.*commit=\([^[:space:]]*\).*/\1/p' | head -1 | cut -c1-7
+}
+
+dist_commit() { # 部署面 dist/version.json 的 commit（短 7 位；文件缺/坏=空串）
+  local f="$PLUGIN_DIST/version.json"
+  [ -r "$f" ] || { echo ""; return 0; }
+  "$NPM_BIN_DIR/node" - "$f" <<'NODE' 2>/dev/null
+const fs = require('fs');
+try {
+  const v = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+  console.log(String(v.commit || '').slice(0, 7));
+} catch (e) { /* 坏 JSON=空串（缺席词形，不编造） */ }
+NODE
+}
+
+align_web_dist() { # 0=对齐（或本就一致）；1=对齐失败（调用方红字退出非零）
+  if [ "${START_CORED_DIST_ALIGN:-on}" = "skip" ]; then
+    log "dist-align: skip（START_CORED_DIST_ALIGN=skip）"
+    return 0
+  fi
+  local csha dsha
+  csha=$(cored_commit)
+  dsha=$(dist_commit)
+  if [ -z "$csha" ]; then
+    red "dist-align：cored version 取不到 commit（bin=$CORED_BIN_PATH）——版本一致性无法自动判定，请人工核验 dist（黄条横幅会在不一致时报错）"
+    return 0 # 无从比对不拦启动（前端横幅兜底可见），但不冒充「已对齐」
+  fi
+  if [ "$csha" = "$dsha" ]; then
+    log "dist-align: ok（cored=$csha == dist=${dsha:-<缺席>}）"
+    return 0
+  fi
+  echo "[start-cored] dist-align：版本不一致（cored=$csha ≠ dist=${dsha:-<缺席>}）——自动重建+同步+重启 dsh-core-system（#434 换装一步化）" >&2
+  log "dist-align: mismatch（cored=$csha dist=${dsha:-<缺席>}）——开始自动对齐"
+  # ① web npm build（node/npm 走 nvm 固定路径，不赌 PATH）
+  if ! ( export PATH="$NPM_BIN_DIR:$PATH"
+         cd "$WORKSERVICE_DIR/web" && npm run build ) >>"$LOG" 2>&1; then
+    red "dist-align 失败①：web npm build 失败（详见 $LOG）——dist 仍是旧构建（${dsha:-<缺席>}），console 黄条将持续；请人工跑 bash $WORKSERVICE_DIR/web/rebuild-console.sh"
+    return 1
+  fi
+  # ② rsync dist → 插件仓（--delay-updates 原子替换：复制期间不出半截文件）
+  mkdir -p "$PLUGIN_DIST"
+  if ! rsync -a --delay-updates "$WORKSERVICE_DIR/web/dist/" "$PLUGIN_DIST/"; then
+    red "dist-align 失败②：rsync $WORKSERVICE_DIR/web/dist/ → $PLUGIN_DIST 失败——部署面 dist 仍是旧构建，console 黄条将持续；请人工同步后重启 dsh-core-system"
+    return 1
+  fi
+  # ③ 重启 dsh-core-system（宿主重载新 dist；失败不静默）
+  if ! bash -c "$RELOAD_CMD" >>"$LOG" 2>&1; then
+    red "dist-align 失败③：重启 dsh-core-system 失败（cmd=$RELOAD_CMD，详见 $LOG）——新 dist 已就位但宿主未重载，请人工重启；console 黄条将持续到重载完成"
+    return 1
+  fi
+  # ④ 回读校验：部署面 dist 的 commit 必须已等于 cored commit（自证闭环，不冒充成功）
+  dsha=$(dist_commit)
+  if [ "$csha" != "$dsha" ]; then
+    red "dist-align 失败④：同步后回读 dist commit=${dsha:-<缺席>} ≠ cored=$csha——对齐未生效，请人工核验 $PLUGIN_DIST/version.json"
+    return 1
+  fi
+  green "dist-align: 已对齐（cored=$csha == dist=$dsha）——build+rsync+重启 dsh-core-system 完成"
+  log "dist-align: aligned（cored=$csha dist=$dsha）"
+  return 0
+}
+
 # ===== #361（2026-12-08）：死 pid 锁自动清闸 + 启动健康闸（READY 告警 + 一次含清锁重试） =====
 # 事故复盘：过载僵死的 cored 被 pkill（SIGKILL）后 ~/.dsh/cored.lock 残留死 pid，
 # 后续 start-cored.sh 启动静默挂死：进程在、单线程、零 socket、:36711 永不监听、
@@ -166,12 +314,26 @@ run_cored() { # 直启路径（exec 原语义：信号直达 cored、进程树�
 }
 
 if [ -n "${START_CORED_DRYRUN:-}" ]; then
-  echo "[start-cored] dry-run: addr 选择与回写已生效，不启动 cored" >&2
+  echo "[start-cored] dry-run: addr 选择与回写已生效，不启动 cored（dist 对齐闸不跑——不写盘不构建）" >&2
   exit 0
 fi
 
 if ! reap_stale_lock; then
   exit 1  # 活实例在跑：显式失败退出（不双跑）
+fi
+
+# ===== #434 换装 dist 对齐闸（dry-run 与锁闸之后：先裁决单例归属，再动 dist——
+# 活实例持锁/双跑拒启时不重建；对齐失败红字退出非零，绝不静默带着旧 dist 启动） =====
+# #460 版本闸在其前：版本未注入=先带戳重建换装（UNKNOWN=落后同词形），再对齐 dist。
+log "version-gate: 开始检查（bin=$CORED_BIN_PATH）"
+if ! ensure_version_bin; then
+  log "version-gate: FAILED——退出非零（版本缺口未闭环，绝不静默启动）"
+  exit 1
+fi
+log "dist-align: 开始检查（cored=$CORED_BIN_PATH dist=$PLUGIN_DIST）"
+if ! align_web_dist; then
+  log "dist-align: FAILED——退出非零（换装三步未闭环，绝不带着旧 dist 静默启动）"
+  exit 1
 fi
 
 if [ "${START_CORED_HEALTH_GATE:-}" = "skip" ]; then

@@ -22,13 +22,13 @@ import (
 // 如 06-18 不算锚——曾被当成 issue 键喂给 judge）。返回 key → 失败链行词列表
 // （briefing 可读可追溯，行词带失败分类与 involved/dedup 原文锚，#219 judge 能对上号）。
 // 无锚失败 run 不并入 issue 面，由 orphanFailedRuns 独立上报（不进合判）。
-// runs 缺席（nil 或装配层 typed-nil）=空集（诚实降级，不冒充已查）。
+// runs 缺席（nil 或装配层 typed-nil）=空集。
 func failedChainRuns(runs ChildRunReader) map[string][]string {
 	out := map[string][]string{}
 	if !runsReadable(runs) {
 		return out
 	}
-	for _, c := range runs.State().Runs {
+	for _, c := range runsBoundedOrEmpty(runs).Runs {
 		if c.Status != workflow.RunFailed {
 			continue // 只带失败终态——在途/终态收敛由 #40/#111 既有判据承接
 		}
@@ -47,7 +47,7 @@ func failedChainRuns(runs ChildRunReader) map[string][]string {
 
 // failedRunIssueAnchor 失败 run 的 issue 锚解析（#219）：① involved 的 #<n> 纯数字后缀
 // 优先（briefing 带原文锚）；② 仅当 fanout 尾段是纯数字 issue 键时兜底（子链 involved
-// 偶缺——#129 兼容面），截断/乱码尾段（如 06-18）返回空=孤儿，不冒充 issue 键。
+// 偶缺——#129 兼容面），截断/乱码尾段（如 06-18）返回空=孤儿。
 // fromInvolved 标识锚来源（briefing 词面 involved=/dedup= 可追溯）。
 func failedRunIssueAnchor(c workflow.RunRecord) (key, anchor string, fromInvolved bool) {
 	if k := issueOfInvolved(c.Involved); k != "" {
@@ -70,7 +70,7 @@ func orphanFailedRuns(runs ChildRunReader) []string {
 	if !runsReadable(runs) {
 		return out
 	}
-	for _, c := range runs.State().Runs {
+	for _, c := range runsBoundedOrEmpty(runs).Runs {
 		if c.Status != workflow.RunFailed {
 			continue
 		}

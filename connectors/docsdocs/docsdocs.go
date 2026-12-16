@@ -89,33 +89,37 @@ func (c *Connector) ApplyConfig(raw []byte) error {
 
 // Invoke 执行一次 op（调用即效果）：git-push=一拍导出；release-publish=git-push+委托
 // connectops-gh release-create（params 原样透传——owner/repo/tag/title/body 随节点声明）。
-// params.tag 未声明=release 跳过（docs push 照走、release 显式注记不冒充——tag 是发版锚，
+// params.tag 未声明=release 跳过（docs push 照走、release 显式注记
 // 不猜不编；动态 tag 来源=judge→params 通路待接）。
 func (c *Connector) Invoke(ctx context.Context, op string, params []byte) ([]byte, error) {
 	if !c.hasOp(op) {
 		return nil, fmt.Errorf("op %s 不在 %s 声明集 %v", op, TypeName, c.Ops())
-	}
-	docs, err := c.push(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if op == "git-push" {
-		return mustJSON(map[string]any{"op": op, "docs": docs}), nil
-	}
-	// release-publish 第二跳：connectops-gh release-create（晚期绑定——注册表缺席=显式失败）。
-	// tag 来源（2026-11-28 用户裁决「默认1天做多1个」）：params.tag 显式声明优先；缺席=日 tag
-	// 派生 v<UTC 日期>（一天至多一个——同日重发=release-list 查得当日 tag 已在 → skipped 注记
-	// 不冒充新发版）。派生与在册检查都不可得=显式失败不静默。
-	gh, ok := connectors.LookupOpsConnector("connectops-gh")
-	if !ok {
-		return nil, fmt.Errorf("release-publish 委托缺席：connectops-gh 未注册（驱动包未导入/装配缺席——发布第二跳不可执行，显式失败不静默）")
 	}
 	var req struct {
 		Tag   string `json:"tag"`
 		Owner string `json:"owner"`
 		Repo  string `json:"repo"`
 	}
-	_ = json.Unmarshal(params, &req)
+	releaseTarget := ""
+	var gh connectors.OpsConnector
+	if op == "release-publish" {
+		if err := json.Unmarshal(params, &req); err != nil || req.Owner == "" || req.Repo == "" {
+			return nil, fmt.Errorf("release-publish requires an explicit owner and repository")
+		}
+		releaseTarget = req.Owner + "/" + req.Repo
+		var ok bool
+		gh, ok = connectors.LookupOpsConnector("connectops-gh")
+		if !ok {
+			return nil, fmt.Errorf("release-publish requires the connectops-gh connector")
+		}
+	}
+	docs, err := c.push(ctx, releaseTarget)
+	if err != nil {
+		return nil, err
+	}
+	if op == "git-push" {
+		return mustJSON(map[string]any{"op": op, "docs": docs}), nil
+	}
 	tag := strings.TrimSpace(req.Tag)
 	if tag == "" {
 		tag = dailyTag()
@@ -154,14 +158,18 @@ func (c *Connector) Probe(ctx context.Context) error {
 }
 
 // push 一拍导出（exporter.mu 串行化——并发调用安全；水位无变化=幂等零提交零推送）。
-func (c *Connector) push(ctx context.Context) (repository.ExportResult, error) {
+func (c *Connector) push(ctx context.Context, releaseTarget string) (repository.ExportResult, error) {
 	c.mu.Lock()
-	exp := c.exp
+	exp, remote := c.exp, strings.TrimSpace(c.cfg.Remote)
 	c.mu.Unlock()
 	if exp == nil {
-		return repository.ExportResult{}, fmt.Errorf("connectops-docs: 导出目标未声明（ConnectorOps spec.config.dir 缺席——诚实缺口不猜测）")
+		return repository.ExportResult{}, fmt.Errorf("connectops-docs: no export target configured")
 	}
-	return exp.Export(ctx)
+	allowed, err := c.sch.PublishObjects(remote, releaseTarget)
+	if err != nil {
+		return repository.ExportResult{}, err
+	}
+	return exp.ExportBound(ctx, allowed)
 }
 
 // dailyTag 日 tag 派生（2026-11-28 用户裁决「默认1天做多1个」——v<UTC YYYY.MM.DD>；同日

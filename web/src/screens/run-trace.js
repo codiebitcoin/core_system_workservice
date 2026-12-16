@@ -8,11 +8,11 @@
 import { esc, trunc, relAge } from '../core/format.js';
 import { chip, chipGo } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
-import { runStatusWord } from './run-identity.js';
+import { isApprovalGate, runStatusWord, RUN_TERMINAL } from './run-identity.js';
+import { runIssueAnchorOf } from './wf-artifacts.js'; // #374 外链仓名单点解析
 
-// #285 run 终态闭合集（与 workflow-parts.isTerminalRun / run-identity.RUN_TERMINAL 同口径，
-// 本地独立声明避免 run-trace ⇄ workflow-parts 循环 import）。
-const RUN_TERMINAL_SET = ['done', 'converged', 'failed', 'canceled', 'ok', 'success', 'error'];
+// #285/#398 run 终态闭合集单点（run-identity.RUN_TERMINAL 引用——不再本地手抄）。
+const RUN_TERMINAL_SET = RUN_TERMINAL;
 function isTerminalRunLocal(st) { return RUN_TERMINAL_SET.includes(String(st || '')); }
 
 const INTERVENTION_META = {
@@ -26,7 +26,7 @@ const INTERVENTION_META = {
   'escalation-answer':  { label: '人工答复', cls: 'acc' },
   // #278 人工介入控制词表（手动继续/重派/修改下一步——主体+时间+旧值→新值可溯）。
   'manual-resume':      { label: '手动继续', cls: 'acc' },
-  'manual-respawn':     { label: '手动重派节点', cls: 'acc' },
+  'manual-respawn':     { label: '重试当前节点', cls: 'acc' },
   'manual-plan-edit':   { label: '修改下一步', cls: 'warn' },
   // issue #324：openai CLI 登录 URL 透出（OpenAILoginRequired 事件——可点链接完成认证）。
   'agent-cli-login':    { label: 'openai 登录待完成', cls: 'warn' },
@@ -60,11 +60,91 @@ function fmtBytes(n) {
 function docRouteOf(ref) {
   const s = String(ref || '').trim();
   const segs = s.split('/');
+  if (segs[0] === 'Doc' && segs.length >= 3 && segs.slice(1).every(Boolean)) {
+    return 'obj/Doc/' + encodeURIComponent(segs.slice(1, -1).join('/')) + '/' + encodeURIComponent(segs.at(-1));
+  }
   if (segs.length >= 3 && segs[0] && segs[2]) {
     return 'doc/' + encodeURIComponent(segs[0]) + '/' + encodeURIComponent(segs[1] || 'global') + '/' +
       encodeURIComponent(segs.slice(2).join('/'));
   }
   return '';
+}
+
+export function runEvidenceHtml(run, trace, t = tr) {
+  const r = { ...run, ...(trace?.run || {}) };
+  const history = r.history || [];
+  const nodes = new Map((r.nodes || []).map((node) => [node.phase, node.name]));
+  const runbookRoutes = new Set([r.rollback?.docRef, ...(r.nodes || []).map((node) => node.rollback?.docRef)]
+    .map(docRouteOf).filter(Boolean));
+  const steps = history.filter((step) => step.to && step.from !== step.to);
+  const failureSteps = history.filter((step) => /(?:error|failed|timeout|blocked|rejected|unverified)/i.test(step.on || ''));
+  const events = (trace?.events || []).filter((e) => /^(error|fatal|critical)$/i.test(e.level));
+  const approvals = (trace?.interventions || r.interventions || []).filter((item) => /^(approval-|grant-remembered)/.test(item.kind));
+  const allArtifacts = trace?.artifacts || r.nodeArtifacts || [];
+  const artifacts = allArtifacts.filter((item) =>
+    item.phase === 'AwaitingApproval' || /^(plan|decision|verdict|diff)$/.test(item.role) || item.kind === 'DocumentDiff');
+  const sessionRefs = new Map();
+  const addSession = (sid, label, route) => {
+    if (sid && !sessionRefs.has(sid)) sessionRefs.set(sid, { label, route });
+  };
+  for (const raw of trace?.rawSessions || r.rawSessions || []) {
+    const ref = raw.docName && docRouteOf([raw.docKind || 'SessionLog', raw.docScope || 'global', raw.docName].join('/'));
+    addSession(raw.sessionId, raw.node || raw.phase, ref);
+  }
+  for (const step of history) addSession(step.sessionId, nodes.get(step.to) || step.to);
+  for (const verdict of r.nodeVerdicts || []) addSession(verdict.session, verdict.node || verdict.phase);
+  addSession(r.sessionId, r.agent);
+  const text = (value) => '<div class="small">' + esc(value) + '</div>';
+  const empty = (value) => '<div class="small faint">' + esc(t(value)) + '</div>';
+  const block = (label, body) => '<section><h3>' + esc(t(label)) + '</h3>' + body + '</section>';
+  const title = r.status === 'triggered' && !r.phase ? t('已收到触发，尚未进入节点')
+    : r.status === 'failed' ? t('执行失败')
+      : r.status === 'converged' ? t('执行已完成') : runStatusWord(r);
+  const lastVerdict = (r.nodeVerdicts || []).at(-1);
+  let verification = '';
+  for (const item of allArtifacts) {
+    if (item.kind !== 'NodeResult' || item.role !== 'result') continue;
+    try {
+      const result = JSON.parse(item.summary || '{}');
+      if (result.verified === false) {
+        const { ready, desired } = result.observed || {};
+        verification = t('验收未通过') + (Number.isFinite(ready) && Number.isFinite(desired)
+          ? ' · ' + t('就绪副本') + ' ' + ready + '/' + desired : '');
+      }
+    } catch { /* Older node output may only contain a text summary. */ }
+  }
+  const conclusion = r.failureReason || r.verify?.note || lastVerdict?.note || verification;
+  return '<div class="card run-evidence"><div class="card-h"><span class="h-title">' + esc(t('运行概览')) + '</span></div>' +
+    '<div class="card-b run-evidence-grid">' +
+    block('结论', '<strong>' + esc(title) + '</strong>' + (conclusion ? text(conclusion) : '')) +
+    block('错误事件与执行错误',
+      (events.map((e) => chipGo(e.type, 'event/' + encodeURIComponent(e.eventId), 'danger') +
+        (e.note ? text(trunc(e.note, 320)) : '')).join('') +
+       failureSteps.map((step) => text([step.on, step.note].filter(Boolean).join(' · '))).join('')) ||
+      empty(trace && Array.isArray(trace.events) ? '暂无关联错误事件或执行错误' : '错误事件归档暂不可用')) +
+    block('实际进入的节点', steps.length
+      ? '<ol>' + steps.map((step) => '<li>' + esc(nodes.get(step.to) || step.to) + ' <span class="small faint">' +
+        esc(step.on || '') + '</span></li>').join('') + '</ol>'
+      : empty('没有节点进入记录')) +
+    (runbookRoutes.size ? block('回滚手册', Array.from(runbookRoutes, (route) => chipGo(t('查看文档'), route, 'mute')).join(' ')) : '') +
+    block('审批人与产物',
+      ((isApprovalGate(r) ? text(t('等待审批')) : '') +
+        approvals.map((item) => (item.eventId
+          ? chipGo(item.decision || item.kind, 'event/' + encodeURIComponent(item.eventId), 'mute')
+          : text(item.decision || item.kind)) + text(item.actor || t('审批人未记录')) +
+          (item.content ? text(item.content) : '') +
+          (docRouteOf(item.docRef) ? chipGo(t('审批文档'), docRouteOf(item.docRef), 'mute') : '')).join('') +
+        artifacts.map((item) => {
+          const ref = item.kind === 'NodeResult' ? '' : docRouteOf([item.kind, item.scope || 'global', item.name].join('/'));
+          return (ref ? chipGo(item.name, ref, 'mute') : text(item.name || item.role)) +
+            (item.summary ? text(trunc(item.summary, 320)) : '');
+        }).join('')) || empty('暂无审批记录或审批产物')) +
+    block('Agent 会话', Array.from(sessionRefs, ([sid, { label, route }]) =>
+      '<div>' + (route || /^session[-_]/i.test(sid)
+        ? chipGo(sid, route || 'headless/' + encodeURIComponent(sid), 'llm')
+        : esc(sid)) + (label ? ' <span class="small faint">' + esc(label) + '</span>' : '') + '</div>'
+    ).join('') || empty('没有已归档的 Agent 会话')) +
+    '</div></div>';
 }
 
 /** 1. 触发溯源卡（为什么触发 + 失败因由 + 父 run 链）。 */
@@ -125,6 +205,13 @@ export function runTriggerTraceHtml(run, trace, tr0) {
     items.join('') + '</div>' + failHtml + '</div></div>';
 }
 
+export function dispatchNoteOf(text, t = tr) {
+  return String(text || '')
+    .replace(/重派扇出\/引用节点（零子行缺口(?:——同节点再发一次 spawn)?）/g,
+      t('上次未能创建子任务，已请求重新派发'))
+    .replace(/扇出 join 复核续行（全子 run 终态）/g, t('所有子任务均已结束，继续执行'));
+}
+
 /** 2. 归一化人工介入点列表（显式 interventions ∪ run.history ∪ store events，兼容老代历史 run）。 */
 export function runInterventionsOf(run, store, trace) {
   const r = (trace && trace.run) || run || {};
@@ -139,13 +226,13 @@ export function runInterventionsOf(run, store, trace) {
     list.push({
       id: String(iv.id || ('iv-' + (list.length + 1))),
       kind: String(iv.kind),
-      label: String(iv.decision || meta.label),
+      label: iv.decision === '手动重派扇出' ? '重新派发子任务' : String(iv.decision || meta.label),
       cls: meta.cls,
       phase: String(iv.phase || 'AwaitingApproval'),
       actor: String(iv.actor || 'human'),
       delegatedBy: String(iv.delegatedBy || ''),
       at: String(iv.at || ''),
-      content: String(iv.content || ''),
+      content: /^manual-/.test(iv.kind) ? dispatchNoteOf(iv.content) : String(iv.content || ''),
       docRef: String(iv.docRef || ''),
       eventId: String(iv.eventId || ''),
       // issue #324：登录 URL 可点链接投影（agent-cli-login 词形；非 http 词形=空串不编造）。
@@ -285,16 +372,35 @@ export function runRelationsGraphHtml(run, trace, objects, tr0) {
   const subRuns = Array.isArray(rel.subRuns) ? rel.subRuns : (Array.isArray(r.subRuns) ? r.subRuns : []);
   const parentRun = Number(rel.parentRun != null ? rel.parentRun : r.parentRun) || 0;
 
-  // 若 relations.issues 缺席但 run.involved 为 Repository/<scope>/<repo>#<n>，自动补齐一条 issue 关联。
-  const finalIssues = issues.slice();
-  if (!finalIssues.length && r.involved) {
-    const m = /Repository\/[^/]+\/([^#\s]+)#(\d+)/.exec(String(r.involved));
-    if (m) {
-      finalIssues.push({
-        repo: m[1], number: Number(m[2]), key: m[2], involved: String(r.involved),
-        url: 'https://github.com/friddle-self-recursive-agent/' + m[1] + '/issues/' + m[2],
+  // #374：issue 外链仓名单点解析——involved 末段=workflow 名（timer 父 run 词形）不可信，
+  // 走 runIssueAnchorOf（自身可信锚 → 关联账行内锚 → 缺席）；无可靠仓名=不拼外链（零编造）。
+  const wfBase = String(r.workflow || r.name || '').includes('/')
+    ? String(r.workflow || r.name || '').slice(String(r.workflow || r.name || '').lastIndexOf('/') + 1)
+    : String(r.workflow || r.name || '');
+  const trustRepo = (repo) => String(repo || '') !== '' && String(repo) !== wfBase;
+  const anchor = runIssueAnchorOf(r, trace);
+  const finalIssues = issues.map((it) => {
+    if (!it) return it;
+    // 落账 Repo 可能是 timer 父 run 的 workflow 名词形——不可信时以锚为准；无锚=清空（不拼外链）。
+    if (!trustRepo(it.repo)) {
+      const rep = anchor ? anchor.repo : '';
+      const num = Number(it.number || it.key) || (anchor ? anchor.number : 0);
+      if (!rep) return Object.assign({}, it, { repo: '', url: '' });
+      return Object.assign({}, it, {
+        repo: rep,
+        number: num,
+        url: it.url && trustRepo((String(it.url).match(/\/([^/]+)\/issues\/\d+$/) || [])[1] || '')
+          ? it.url
+          : 'https://github.com/friddle-self-recursive-agent/' + rep + '/issues/' + num,
       });
     }
+    return it;
+  });
+  if (!finalIssues.length && anchor) {
+    finalIssues.push({
+      repo: anchor.repo, number: anchor.number, key: String(anchor.number), involved: String(r.involved || ''),
+      url: 'https://github.com/friddle-self-recursive-agent/' + anchor.repo + '/issues/' + anchor.number,
+    });
   }
 
   const commitsHtml = commits.length
@@ -441,10 +547,10 @@ export function runNodeArtifactsOf(run, nodes, trace) {
     if (key) {
       const k = String(key);
       const dedup = seenNode.get(k) || new Set();
-      const sig = doc.kind + '/' + doc.name;
+      const sig = doc.kind + '/' + doc.scope + '/' + doc.name;
       if (!dedup.has(sig)) { dedup.add(sig); seenNode.set(k, dedup); if (!ofNode.has(k)) ofNode.set(k, []); ofNode.get(k).push(doc); }
     } else {
-      const sig = doc.kind + '/' + doc.name;
+      const sig = doc.kind + '/' + doc.scope + '/' + doc.name;
       if (!seenUn.has(sig)) { seenUn.add(sig); unlocated.push(doc); }
     }
   };
@@ -561,7 +667,7 @@ export function fmtDurationWords(ms) {
 
 /** #353 P2 验收证据结构化面板（run.verify.findings 逐条 pass/fail 稿）：
  * 判据「通过与否都应有结构化 findings 稿（条件逐条 pass/fail）」——绿的时候证据面不再为空。
- * ✓=pass / △=warn / ✗=error；无 verify 投影=空串（旧代 run/未审——不冒充「零条件」）。 */
+ * ✓=pass / △=warn / ✗=error；无 verify 投影=空串。 */
 export function runVerifyEvidenceHtml(run, tr0) {
   const t = tr0 || tr;
   const v = run && run.verify;
@@ -690,6 +796,9 @@ export function runDurationOf(run, nowMs) {
   const started = Date.parse(String((run && (run.startedAt || run.at || run.ts)) || ''));
   if (!Number.isFinite(started)) return { word: '无记录', hanging: false, missing: true };
   const st = String((run && run.status) || '');
+  if (st === 'triggered' && !run.phase && !run.history?.length) {
+    return { word: '尚未开始', hanging: false, missing: true };
+  }
   if (String(st) === 'suspended') {
     const w = fmtDurationWords(now - started);
     return { word: (w ? '已挂起 ' + w : '已挂起'), hanging: true, missing: false };
@@ -698,8 +807,10 @@ export function runDurationOf(run, nowMs) {
   if (isTerminalRunLocal(st)) {
     const hist = (Array.isArray(run && run.history) ? run.history : []).filter((h) => h && h.at);
     const last = hist.length ? Date.parse(String(hist[hist.length - 1].at)) : NaN;
-    endMs = Number.isFinite(last) && last > started ? last : started; // 无 history 终态=零时长（真实）
+    if (!Number.isFinite(last) || last < started) return { word: '无记录', hanging: false, missing: true };
+    endMs = last;
   }
+  if (endMs - started >= 0 && endMs - started < 500) return { word: '<1s', hanging: false, missing: false };
   return { word: fmtDurationWords(endMs - started) || '无记录', hanging: false, missing: endMs - started <= 0 };
 }
 
@@ -719,7 +830,7 @@ export function runStatsCardHtml(run, tr0) {
   return '<div class="card" data-run-stats-card style="margin-bottom:14px">' +
     '<div class="card-h"><span class="h-title">' + esc(t('运行统计')) + '</span>' +
     '<span class="h-right">' + (dur.hanging ? chip(dur.word, 'warn') : chip(t('时长 ') + dur.word, dur.missing ? 'mute' : 'acc')) + '</span></div>' +
-    '<div class="card-b" style="display:flex;flex-wrap:wrap;gap:14px;align-items:center">' +
+    '<div class="card-b"><div class="run-stat-grid">' +
     '<span><span class="faint">' + esc(t('运行时长')) + '：</span><b class="mono">' + esc(dur.word) + '</b>' +
     (dur.hanging ? ' <span class="small faint">' + esc(t('（挂起等待中——卡死一眼可见）')) + '</span>' : '') + '</span>' +
     '<span><span class="faint">' + esc(t('token 消耗')) + '：</span>' +
@@ -727,9 +838,9 @@ export function runStatsCardHtml(run, tr0) {
       esc(t('入 ') + fmtTokenNum(tok.input) + ' / 出 ' + fmtTokenNum(tok.output) +
         ' / 缓读 ' + fmtTokenNum(tok.cacheRead) + ' / 缓写 ' + fmtTokenNum(tok.cacheWrite)) +
       '</span> <span class="small faint">' + esc(t('（') + tok.calls + esc(t(' 次 LLM 调用）'))) + '</span>' + detail
-      : '<span class="small faint mono" title="该运行未记录 token 用量">—</span>') +
+      : '<span class="small faint mono" title="' + esc((runMetricsNoRecordOf(r, t) || { word: t('该运行未记录 token 用量') }).word) + '">' + esc('—') + '</span>') +
     '</span>' +
-    '</div>' + runMetricBarsHtml(r, t) +
+    '</div>' + runMetricBarsHtml(r, t) + '</div>' +
     '</div>';
 }
 
@@ -757,16 +868,40 @@ export function extractSessionLogRaw(yamlText) {
   return txt;
 }
 
+/* ── #369「无记录」语义细分三态：早于采集上线 / 尚无完成 LLM 调用 / 采集缺口 ──
+ * 判别依据（前端只读投影，不编造）：
+ * ① run.metrics 整体缺席 → 采集上线前的旧代 run（#354 起每 run 均写 metrics 侧车）；
+ * ② metrics 在但四族全无样本且无 gaps → 动态态「尚无完成 LLM 调用」，首个调用完成后自动填充；
+ * ③ metrics 在但有 gaps / missing 样 → 采集缺口，显式原因词形（后端已给 gaps 词形）。 */
+export function runMetricsNoRecordOf(run, tr0) {
+  const t = tr0 || tr;
+  const m = (run && run.metrics) || null;
+  if (!m || typeof m !== 'object') {
+    return { kind: 'pre-collect', word: t('该 run 早于指标采集启用——无历史数据') };
+  }
+  const tok = m.tokens || {};
+  const dur = m.duration || {};
+  const ctx = m.context || {};
+  const rel = m.relevance || {};
+  const hasAny = (Number(tok.calls) || 0) > 0 || (Number(tok.totalTokens) || 0) > 0 ||
+    (Array.isArray(dur.phases) && dur.phases.length > 0) ||
+    (Number(ctx.packs) || 0) > 0 || (Number(rel.injected) || 0) > 0;
+  if (hasAny) return null; // 有实数=不进无记录词形
+  const gaps = Array.isArray(m.gaps) ? m.gaps.filter(Boolean) : [];
+  if (gaps.length) return { kind: 'gap', word: t('采集缺口（原因见下方缺口说明）'), gaps };
+  return { kind: 'no-calls', word: t('暂无（run 起跑后尚无完成 LLM 调用，完成后自动填充）') };
+}
+
 /* ── #354 workflow metric 体系四族：运行统计卡实数条（缺样=显式「无记录」不是 0）──
  * 数据源=run.metrics（服务端同源 BuildRunMetrics：LLMSnapshots+history 纯投影）；
- * 旧代 run 无 metrics=各条出「—」注记，不拿 0 冒充已采。条形宽度按同组最大值归一。 */
+ * 旧代 run 无 metrics=「早于采集启用」词形（#369），不拿 0 冒充已采。条形宽度按同组最大值归一。 */
 function metricBarRow(label, value, max, suffix, t) {
-  const pct = max > 0 ? Math.max(2, Math.round((Number(value) || 0) / max * 100)) : 0;
-  return '<div style="display:flex;align-items:center;gap:6px;margin-top:3px">' +
-    '<span class="small faint" style="flex:0 0 96px">' + esc(t(label)) + '</span>' +
-    '<span style="flex:1;background:rgba(128,128,128,.12);border-radius:4px;height:8px;overflow:hidden">' +
+  const pct = max > 0 && Number(value) > 0 ? Math.max(2, Math.round(Number(value) / max * 100)) : 0;
+  return '<div class="run-metric-row">' +
+    '<span class="small faint">' + esc(t(label)) + '</span>' +
+    '<span class="run-metric-track">' +
       '<span style="display:block;height:100%;width:' + pct + '%;background:var(--ds-acc,#4a8)"></span></span>' +
-    '<span class="small mono" style="flex:0 0 84px;text-align:right">' + esc(String(value == null ? '—' : value) + (suffix || '')) + '</span>' +
+    '<span class="small mono">' + esc(String(value == null ? '—' : value) + (suffix || '')) + '</span>' +
     '</div>';
 }
 
@@ -778,14 +913,21 @@ export function runMetricBarsHtml(run, tr0) {
   const dur = m.duration || {};
   const ctx = m.context || {};
   const rel = m.relevance || {};
+  const nr = runMetricsNoRecordOf(run, t); // #369 三态词形
   const out = ['<div class="small faint" style="margin-top:10px">' + esc(t('运行指标（四族·现采现存）')) + '</div>'];
+  // #369 早于采集上线=单一说明行收口（后续三族逐条「无记录」不重复刷屏）
+  if (nr && nr.kind === 'pre-collect') {
+    out.push('<div class="small faint" style="margin-top:2px">' + esc(nr.word) + '</div>');
+    return out.join('');
+  }
+  const noWord = nr ? nr.word : t('无记录');
   // 族1 token 三元组（prompt/completion/total——与 usage 同源，非前端二次估算）
   if (tok.calls > 0 || tok.totalTokens > 0) {
     out.push('<div class="mono small" style="margin-top:2px">' + esc(t('token 三元组')) + '：' +
       esc(fmtTokenNum(tok.promptTokens || 0) + ' / ' + fmtTokenNum(tok.completionTokens || 0) +
         ' / ' + fmtTokenNum(tok.totalTokens || 0)) + '</div>');
   } else {
-    out.push('<div class="small faint" style="margin-top:2px">' + esc(t('token 三元组：无记录')) + '</div>');
+    out.push('<div class="small faint" style="margin-top:2px">' + esc(t('token 三元组：') + noWord) + '</div>');
   }
   // 族1 分节点下钻（node × op × model）
   const nodes = Array.isArray(tok.nodes) ? tok.nodes : [];
@@ -820,7 +962,7 @@ export function runMetricBarsHtml(run, tr0) {
       for (const b of blocks) out.push(metricBarRow(b.name, b.bytes, max, 'B', t));
     }
   } else {
-    out.push('<div class="small faint" style="margin-top:6px">' + esc(t('预制上下文：无记录')) + '</div>');
+    out.push('<div class="small faint" style="margin-top:6px">' + esc(t('预制上下文：') + noWord) + '</div>');
   }
   // 族4 相关性分布（0–100 分档 + 低相关占比 + artifact 复用率）
   if (rel.injected > 0) {
@@ -832,7 +974,7 @@ export function runMetricBarsHtml(run, tr0) {
         (rel.reuseRate != null ? ' · 产物复用率 ' + Math.round(Number(rel.reuseRate) * 100) + '%' : '')) + '</div>');
     for (const k of keys) out.push(metricBarRow(k + ' 分', buckets[k], max, '', t));
   } else {
-    out.push('<div class="small faint" style="margin-top:6px">' + esc(t('注入块相关性：无记录')) + '</div>');
+    out.push('<div class="small faint" style="margin-top:6px">' + esc(t('注入块相关性：') + noWord) + '</div>');
   }
   // 显式缺口词形（采集失败不编造）
   if (Array.isArray(m.gaps) && m.gaps.length) {

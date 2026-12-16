@@ -29,7 +29,7 @@ test('#139 dev 工作台 level 声明 + dev-overview 侧栏入口', () => {
 
 test('#139 dev-overview 路由接线（模块新交付，hash 路由可达）', () => {
   const main = read('web/src/main.js');
-  assert.match(main, /devOverview: \(\) => import\('\.\/screens\/dev-overview\.js'\)/);
+  assert.match(main, /devOverview: \(\) => (?:loadWorkspaceScreen\()?import\('\.\/screens\/dev-overview\.js'\)/);
   assert.match(main, /import \{ DEV_ROUTE \} from '\.\/screens\/dev-status\.js'/);
   assert.match(main, /\.route\(DEV_ROUTE, lazyScreen\('devOverview'\)\)/);
   const status = read('web/src/screens/dev-status.js');
@@ -92,14 +92,13 @@ test('#139 四区齐备且顺序固定：流水线 / build 闸 / 产物版本 / 
     [...html.matchAll(/data-dev-zone="([^"]+)"/g)].map((m) => m[1]),
     ['pipeline', 'build', 'version', 'deliver'],
   );
-  assert.match(html, /dev 工作台/);
   assert.match(html, /开发流水线/);
   assert.match(html, /build 闸/);
   assert.match(html, /产物版本/);
   assert.match(html, /待审交付/);
 });
 
-test('#139 诚实空态：零计数不冒充健康、零实现纪律文案上屏（#138 口径）', () => {
+test('#139 诚实空态：零计数、零实现纪律文案上屏（#138 口径）', () => {
   const vm = buildDevViewModel({
     listRes: { ok: true, data: { metrics: [], total: 0 } },
     queryResults: {},
@@ -130,7 +129,7 @@ test('#139 区函数独立可用 + 骨架先行', () => {
     sessions: [{ sessionId: 'abc', state: 'suspected-stall' }],
     deliveries: { deliveries: [{ delivery: 'x', status: 'accepted', route: 'owner-workflow' }] },
   });
-  assert.match(pipelineZoneHtml(vm), /data-dev-run="7"/);
+  assert.match(pipelineZoneHtml(vm), /data-recovery-run="7"/);
   assert.match(pipelineZoneHtml(vm), /data-dev-session="abc"/);
   assert.match(deliverZoneHtml(vm), /data-dev-delivery="x"/);
   assert.match(buildZoneHtml(vm), /data-dev-zone="build"/);

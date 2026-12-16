@@ -10,14 +10,17 @@
  *   - 知识内核只显示「声明里有几个锚」；声明缺席=显式提示去声明，不假装已注入。
  *   - 体检结论与 SRE 页同源（同一个 buildHealthModel + THRESHOLDS），两页不各写一套判定。 */
 
+import { attachmentSubmission, fileComposerHtml, lockAttachmentComposer, mountFileComposer } from './chat-files.js';
 import { esc } from '../core/format.js';
 import { chip, screenHead, skeletonRows } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
 import { devopsTabsHtml } from './devops-tabs.js';
 import { chatFaces } from '../core/core-faces.js';
 import { sessionRoute } from './home.js';
-import { buildHealthModel } from './devops-sre-health.js';
+import { buildHealthModel, workflowRunRoute } from './devops-sre-health.js';
+import { bindDevopsRecovery, recoveryGroups, recoveryGroupsHtml, workflowPauseHtml } from './devops-recovery.js';
 import { DEVOPS_HOME_ROUTE } from './devops-sre-status.js';
+import { wfEnabledOf } from './workflow-manage.js';
 import { verdictBarHtml, RUNS_SUMMARY_URL, RUNS_WINDOW_URL, ERROR_EVENTS_URL } from './devops-sre.js';
 
 /** 本页身份（路由词 + agent + scope 三处同名同源）。路由常量真源在 devops-sre-status.js
@@ -31,7 +34,7 @@ export const DEVOPS_ENTRIES = Object.freeze([
   Object.freeze({ route: 'devops-sre', title: '这台机器', sub: 'CPU/内存/磁盘/网络 + 运行面 + 需处置', icon: '◉' }),
   Object.freeze({ route: 'workflows', title: '工作流运行', sub: 'devops 域工作流与运行记录（就地查看）', icon: '⤳', inline: true }),
   Object.freeze({ route: 'magpie-metric', title: 'LLM 指标', sub: '模型调用量/延迟/花费（magpie）', icon: '◎' }),
-  Object.freeze({ route: 'devops-usage', title: 'usage 追踪', sub: 'developer 产物与 session 用量', icon: '◔' }),
+  Object.freeze({ route: 'dev-overview', title: '内部交付', sub: '查看需求、开发会话、提交和 CI', icon: '⤳' }),
 ]);
 
 /** 默认三问（agent 声明缺省时的诚实兜底；声明里有 defaultTasks 时页面会覆盖）。 */
@@ -117,21 +120,30 @@ export function devopsRunsHtml(runs, wfObjects) {
       '<div class="card-b"><div class="small faint" data-dv-runs-empty>' +
       esc(tr('devops 域暂无 workflow 运行记录')) + '</div></div></section>';
   }
+  const workflowFor = (g) => (wfObjects || []).find((item) => wfObjName(item) === g.workflow);
   const details = (g) => '<div class="dv-run-detail" data-dv-wf-detail="' + esc(g.workflow) + '" hidden>' +
     g.runs.map((r) => '<div class="mini-row"><div class="mr-main"><div>' +
       '<b class="mono">run #' + esc(String(runNo(r) != null && runNo(r) !== '' ? runNo(r) : '—')) + '</b> ' +
       chip(runState(r), runState(r) === 'failed' || runState(r) === 'error' ? 'warn' : 'mute') + ' ' +
       (r && r.phase ? '<span class="small faint">' + esc(tr('相位 ') + String(r.phase)) + '</span> ' : '') +
-      (r && r.involved ? '<span class="small faint">' + esc(tr('涉及 ') + String(r.involved)) + '</span>' : '') +
-      '</div></div></div>').join('') + '</div>';
+      (r && r.involved ? '<span class="small faint">' + esc(tr('涉及 ') + String(r.involved)) + '</span> ' : '') +
+      '<a class="lk" href="#/' + esc(workflowRunRoute(g.workflow, runNo(r))) + '">' + esc(tr('查看详情')) + '</a>' +
+      '</div></div></div>').join('') +
+    (workflowFor(g) && !wfEnabledOf(workflowFor(g))
+      ? '<details><summary>' + esc(tr('停用与恢复')) + '</summary>' + workflowPauseHtml(workflowFor(g)) + '</details>' : '') +
+    recoveryGroupsHtml(g.workflow, recoveryGroups(g.runs, 'failed'), 'failed') +
+    recoveryGroupsHtml(g.workflow, recoveryGroups(g.runs, 'suspended'), 'suspended') + '</div>';
   const rows = groups.map((g) => {
-    const latest = g.runs[g.runs.length - 1];
+    const latest = g.runs.reduce((a, b) => Number(runNo(a)) > Number(runNo(b)) ? a : b);
+    const workflow = workflowFor(g);
+    const paused = workflow && !wfEnabledOf(workflow);
+    const pause = paused ? chip(tr('已挂起'), 'warn') + ' ' : '';
     return '<div class="dv-run-row" data-dv-wf-row="' + esc(g.workflow) + '" role="button" tabindex="0">' +
       '<div class="mr-main"><div><b>' + esc(g.workflow) + '</b> ' +
       chip(runState(latest), runState(latest) === 'failed' || runState(latest) === 'error' ? 'warn' : 'mute') + ' ' +
       (latest && latest.phase ? '<span class="small faint">' + esc(tr('相位 ') + String(latest.phase)) + '</span> ' : '') +
       '<span class="small faint mono">run #' + esc(String(runNo(latest) != null && runNo(latest) !== '' ? runNo(latest) : '—')) + '</span> ' +
-      (g.failed ? chip(tr('失败') + ' ×' + g.failed, 'warn') : '') +
+      pause + (g.failed ? chip(tr('失败') + ' ×' + g.failed, 'warn') : '') +
       '</div></div></div>' + details(g);
   }).join('');
   return '<section class="card sre-zone" data-dv-runs-block>' +
@@ -225,7 +237,7 @@ export function composerHtml(tasks) {
     '<div class="home-bar"><div class="home-tools"><span class="home-samples" data-dv-samples>' +
     list.map(q).join('') + '</span></div>' +
     '<button type="button" class="home-send" data-dv-send aria-label="' + esc(tr('发送')) + '" title="' + esc(tr('发送')) + '">' +
-    '<span aria-hidden="true">↑</span></button></div></div>' +
+    '<span aria-hidden="true">↑</span></button></div>' + fileComposerHtml() + '</div>' +
     '<div class="home-note" data-dv-note aria-live="polite"></div>';
 }
 
@@ -239,40 +251,48 @@ export async function submitDevopsHome(el, ctx) {
   const ta = el.querySelector('[data-dv-text]');
   const btn = el.querySelector('[data-dv-send]');
   const text = String((ta && ta.value) || '').trim();
-  if (!text) return false;
   const f = chatFaces();
+  const upload = typeof f?.sendFiles === 'function' ? attachmentSubmission(el, text) : null;
+  if ((!text && !upload) || btn?.disabled) return false;
   if (!f || typeof f.create !== 'function' || typeof f.send !== 'function') {
     note(el, tr('对话通路未注入，消息未发送'));
     return false;
   }
   if (btn) btn.disabled = true;
+  lockAttachmentComposer(el, true);
   note(el, tr('正在创建 devops 会话…'));
-  let sid = '';
+  let sid = upload?.sessionId || '';
   let crStatus = 0;
-  try {
-    const cr = await f.create({ agent: DEVOPS_AGENT, scope: DEVOPS_SCOPE });
-    crStatus = Number((cr && cr.status) || 0);
-    if (crStatus === 200 && cr.data && cr.data.sessionId) sid = String(cr.data.sessionId);
-  } catch { /* 下方显式失败词形 */ }
+  if (!sid) {
+    try {
+      const cr = await f.create({ agent: DEVOPS_AGENT, scope: DEVOPS_SCOPE });
+      crStatus = Number((cr && cr.status) || 0);
+      if (crStatus === 200 && cr.data && cr.data.sessionId) sid = String(cr.data.sessionId);
+    } catch { /* 下方显式失败词形 */ }
+  }
   if (!sid) {
     if (btn) btn.disabled = false;
+    lockAttachmentComposer(el, false);
     note(el, tr('新会话创建失败') + '（' + (crStatus || '—') + '）');
     return false;
   }
+  if (upload) upload.sessionId = sid;
   note(el, tr('正在发送…'));
   let r;
   try {
-    r = await f.send(sid, text);
+    r = upload ? await f.sendFiles(sid, text, upload.files, upload.key) : await f.send(sid, text);
   } catch (e) {
     r = { status: 0, data: { error: String((e && e.message) || e) } };
   }
   if (r && r.status === 200) {
+    lockAttachmentComposer(el, false, upload);
     if (ta) ta.value = '';
     note(el, tr('已送达，正在打开会话…'));
     ctx.go(sessionRoute(sid));
     return true;
   }
   if (btn) btn.disabled = false;
+  lockAttachmentComposer(el, false);
   note(el, tr('发送失败') + '（' + String((r && r.status) || 0) +
     ((r && r.data && r.data.error) ? ' · ' + String(r.data.error) : '') + '）');
   return false;
@@ -283,6 +303,10 @@ export function bindComposer(el, ctx) {
   const ta = el.querySelector && el.querySelector('[data-dv-text]');
   const btn = el.querySelector && el.querySelector('[data-dv-send]');
   if (!ta || !btn) return;
+  mountFileComposer(el, ta, {
+    enabled: () => typeof chatFaces()?.sendFiles === 'function',
+    dropTarget: el.querySelector('[data-dv-box]'),
+  });
   ta.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); submitDevopsHome(el, ctx); }
   });
@@ -295,9 +319,9 @@ export function bindComposer(el, ctx) {
   });
 }
 
-/** 屏壳（首帧骨架；读数未回不冒充结论）。 */
+/** 屏壳。 */
 export function shellHtml() {
-  return '<div class="view-inner">' +
+  return '<div class="view-inner workspace-page">' +
     screenHead(tr('devops 工作台'), tr('问一句，或者直接点一个面'), chip(DEVOPS_SCOPE, 'mute')) +
     devopsTabsHtml(DEVOPS_HOME_ROUTE) +
     /* 结论先说：体检条在输入框之上（个人打开这一页第一件事是「有没有事」，不是打字）。 */
@@ -363,6 +387,7 @@ export function render(el, ctx) {
       const wfs = (res[6] && res[6].ok && res[6].data && (res[6].data.workflows || res[6].data.items)) || [];
       const runs = (res[2] && res[2].ok && res[2].data && (res[2].data.runs || res[2].data.items)) || [];
       slot.innerHTML = devopsRunsHtml(runs, wfs);
+      bindDevopsRecovery(slot, ctx);
     }
   }).catch(() => { /* 首帧骨架保留：失败时页面仍可打字，只是没有体检条 */ });
 }

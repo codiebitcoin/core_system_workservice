@@ -27,7 +27,7 @@
 
 import { esc } from '../core/format.js';
 import { humanWord } from '../core/human-words.js';
-import { chip, chipGo, emptyBox, screenHead, kindBadge, objRoute } from '../render/chips.js';
+import { chip, chipGo, emptyBox, screenHead, kindBadge, objRoute, objectBrowseRoute } from '../render/chips.js';
 import { tagVocabFromKinds, serviceOfRef, serviceOfScope, filterObjectRefs,
   openDocCreateModal, openDocDeleteModal } from './objects.js';
 import { t as tr } from '../core/i18n.js';
@@ -75,10 +75,15 @@ export function tagsOfRef(o) {
   if (!o || typeof o !== 'object') return [];
   const raw = (o.raw && typeof o.raw === 'object') ? o.raw : o;
   const spec = (raw.spec && typeof raw.spec === 'object') ? raw.spec : {};
-  const meta = (spec.metadata && typeof spec.metadata === 'object') ? spec.metadata
-    : ((raw.metadata && typeof raw.metadata === 'object') ? raw.metadata : {});
-  const list = meta.tags || spec.tags || raw.tags || o.tags;
-  return Array.isArray(list) ? list.map((x) => String(x || '').trim()).filter(Boolean) : [];
+  const lists = [o.tags, raw.metadata?.tags, raw.tags, spec.metadata?.tags, spec.tags];
+  const tags = lists.filter(Array.isArray).flat().map((tag) => {
+    if (typeof tag === 'string') return tag.trim();
+    if (!tag?.tag || typeof tag.tag !== 'string') return '';
+    const type = String(tag.tag_type || tag.tagType || '').trim();
+    const value = tag.tag.trim();
+    return type && value ? type + ':' + value : value;
+  });
+  return [...new Set(tags.filter(Boolean))];
 }
 
 /** 三源真实 tag 聚合（严格按 kind|scope|name 对象键去重——同对象多源命中只计 1 次）。
@@ -126,7 +131,7 @@ function cachedDocOf(cached, o) {
   try { return cached(o.kind, o.scope || 'global', o.name, o.rv); } catch { return null; }
 }
 
-/** 分组段（aggregateTags 行 → tagType 分组；「未分组」恒殿后不冒充分类）。 */
+/** 分组段。 */
 export function groupByType(rows) {
   const UN = UNGROUPED();
   const m = new Map();
@@ -177,7 +182,10 @@ export function schemeCategories(...sources) {
   docTypeRowsOf(...sources).forEach((dt) => {
     const name = String(dt.name || '').trim().toLowerCase();
     if (!name) return;
-    const runtime = String(dt.category || '').toLowerCase() === RUNTIME || dt.exportDefault === false;
+    // #470（R-DOC-11 词表投影）：category=runtime 与 category=audit 同归「运行期产物」桶——
+    // 不进设计(核心)计数；exportDefault=false 同口径（缺省排除导出=运行面文档）。
+    const rawCat = String(dt.category || '').toLowerCase();
+    const runtime = rawCat === RUNTIME || rawCat === 'audit' || dt.exportDefault === false;
     m.set(name, runtime ? RUNTIME : DESIGN);
   });
   return m;
@@ -189,7 +197,7 @@ function lookupCategory(cats, key) {
   try { return cats[key] || ''; } catch { return ''; }
 }
 
-/** 无分类/投影缺席 → design（保守默认可见）；未知 kind 不冒充运行时。 */
+/** 无分类/投影缺席 → design（保守默认可见）；未知 kind 。 */
 export function categoryOfKind(kind, cats) {
   const found = String(lookupCategory(cats, String(kind || '').trim().toLowerCase()) || '').toLowerCase();
   return found === RUNTIME ? RUNTIME : DESIGN;
@@ -457,8 +465,8 @@ export function tagListHtml(rows, vocab, state = {}, note = '', face = {}, meta 
         detailRouteOf(r.tag, { type: cur }), r.n >= 2 ? 'acc' : 'mute', true, tr('看该标签关联的全部内容'))).join('') + '</div>'
     : tagEmptyHtml(status, 'right');
   const head = screenHead(tr('标签'), tr('内容的目录：按标签快速找到同类的东西'),
-    chipGo(tr('进入文档库'), 'docs', 'mute', false) + ' ' + (meta.actionsHtml || ''));
-  const cols = '<div style="display:grid;grid-template-columns:minmax(160px,220px) 1fr;gap:12px;align-items:start">' +
+    chipGo(tr('浏览对象'), objectBrowseRoute(), 'mute', false) + ' ' + (meta.actionsHtml || ''));
+  const cols = '<div class="workspace-filter-layout">' +
     '<section class="card"><div class="card-h"><span class="h-title">' + esc(tr('标签类型')) + '</span></div>' +
     '<div class="card-b" style="display:flex;flex-direction:column;gap:6px">' + (left || tagEmptyHtml(status, 'left')) + '</div></section>' +
     '<section class="card"><div class="card-h"><span class="h-title">' + esc(cur) + '</span>' +
@@ -470,7 +478,7 @@ export function tagListHtml(rows, vocab, state = {}, note = '', face = {}, meta 
 /* ---------- #161 行规范：一行人话摘要（纯函数，零 DOM） ---------- */
 
 /** 资源行摘要：优先显式 summary/description（raw / spec / metadata / 投影），其次标题；
- * 全缺席时诚实兜底「挂载了 #<tag> 的<kind 人话>对象」——不编造内容、不冒充正文。 */
+ * 全缺席时诚实兜底「挂载了 #<tag> 的<kind 人话>对象」——不编造内容、。 */
 export function humanSummaryOf(row, tag, cats) {
   const pick = (o) => (o && typeof o === 'object') ? o : {};
   const raw = pick(row && row.raw);
@@ -536,19 +544,22 @@ export function tagDetailHtml(state, rows, opts = {}, meta = {}) {
   const sections = Array.from(groups.entries()).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([kind, list]) =>
     '<section class="card" style="margin-bottom:10px"><div class="card-h"><span class="h-title">' + esc(kind) + '</span>' +
     '<span class="h-right">' + chip(list.length + tr(' 项'), 'mute') + '</span></div><div class="card-b">' +
-    list.map((r) => '<div style="padding:5px 0;border-bottom:1px solid var(--line, #eee)">' +
-      chipGo((r.title || r.name), objRoute(r.kind, r.scope, r.name), 'lk', true, tr('看对象详情')) + ' ' +
-      kindBadge(r.kind) + chip(r.scope || 'global', 'mute') +
-      chip(categoryOfRef(r, cats) === RUNTIME ? tr('运行时') : tr('设计'), 'mute') +
-      (r.sources || []).map((s) => chip(sourceLabel[s] || s, 'mute')).join(' ') +
-      // #161 行规范：kind 徽标 + 名称 + 人话摘要（纯函数取词，零编造）
-      '<div class="small faint" data-tag-summary="1">' + esc(humanSummaryOf(r, state.tag, cats)) + '</div>' +
-      // #114 凡在册对象列表页都有新建+删除+编辑入口（复用 objects.js 同链——不各屏自造）
-      ' <span style="display:inline-flex;gap:4px;margin-left:6px">' +
-      chipGo(tr('编辑'), objRoute(r.kind, r.scope, r.name), 'mute', true, tr('对象工作台：页上改或对话修改')) + ' ' +
-      '<span class="chip esc tiny click" data-tags-del="' + esc(r.kind + '|' + (r.scope || 'global') + '|' + r.name) + '" data-tags-del-rv="' +
-      esc(String(r.rv != null ? r.rv : 0)) + '" title="' + esc(tr('删除（需输入对象名二次确认）')) + '">' + esc(tr('删除')) + '</span></span>' +
-      '</div>').join('') + '</div></section>').join('');
+    list.map((r) => {
+      const designRepo = r.kind === 'Doc' && r.scope?.startsWith('design/') ? r.scope.slice(7) : '';
+      const route = designRepo ? 'designdoc/' + encodeURIComponent(designRepo) + '/' + encodeURIComponent(r.name)
+        : objRoute(r.kind, r.scope, r.name);
+      const edit = chipGo(tr('编辑'), route + '/edit', 'mute', true, tr(designRepo ? '编辑文档' : '打开对象编辑器'));
+      const remove = designRepo ? '' :
+        '<span class="chip esc tiny click" data-tags-del="' + esc(r.kind + '|' + (r.scope || 'global') + '|' + r.name) + '" data-tags-del-rv="' +
+        esc(String(r.rv || 0)) + '" title="' + esc(tr('删除（需输入对象名二次确认）')) + '">' + esc(tr('删除')) + '</span>';
+      return '<div style="padding:5px 0;border-bottom:1px solid var(--line, #eee)">' +
+        chipGo(r.title || r.name, route, 'lk', true, tr(designRepo ? '打开文档' : '看对象详情')) + ' ' +
+        kindBadge(r.kind) + chip(r.scope || 'global', 'mute') +
+        chip(categoryOfRef(r, cats) === RUNTIME ? tr('运行时') : tr('设计'), 'mute') +
+        (r.sources || []).map((source) => chip(sourceLabel[source] || source, 'mute')).join(' ') +
+        '<div class="small faint" data-tag-summary="1">' + esc(humanSummaryOf(r, state.tag, cats)) + '</div>' +
+        '<span style="display:inline-flex;gap:4px;margin-left:6px">' + edit + remove + '</span></div>';
+    }).join('') + '</div></section>').join('');
   const total = Number(meta.total) || 0;
   const status = (meta.face && meta.face.status) || 'ok';
   const empty = status !== 'ok' ? tagEmptyHtml(status)
@@ -565,8 +576,8 @@ export function tagDetailHtml(state, rows, opts = {}, meta = {}) {
 let INDEX_CACHE = { docs: null, at: 0 };
 const INDEX_TTL_MS = 30000;
 
-export async function loadContextIndexDocs(api) {
-  if (INDEX_CACHE.docs && Date.now() - INDEX_CACHE.at < INDEX_TTL_MS) {
+export async function loadContextIndexDocs(api, { fresh = false } = {}) {
+  if (!fresh && INDEX_CACHE.docs && Date.now() - INDEX_CACHE.at < INDEX_TTL_MS) {
     return { ok: true, docs: INDEX_CACHE.docs };
   }
   const fn = api && (typeof api.contextIndex === 'function'
@@ -660,7 +671,7 @@ export function render(el, ctx) {
   const cachedFn = (k, s, n, rv) => store.cachedDoc(k, s, n, rv);
   const LOADING = { loading: true, docs: [] };
 
-  el.innerHTML = '<div class="view-inner"><div data-w4tags-body><div class="card"><div class="card-h"><span class="h-title">' + esc(tr('标签汇总')) + '</span></div><div class="card-b"><div class="small faint">' +
+  el.innerHTML = '<div class="view-inner workspace-page"><div data-w4tags-body><div class="card"><div class="card-h"><span class="h-title">' + esc(tr('标签汇总')) + '</span></div><div class="card-b"><div class="small faint">' +
     esc(state.tag ? tr('正在读取标签关联资源…') : tr('正在读取标签汇总…')) + '</div></div></div></div></div>';
 
   let generation = 0;
@@ -685,7 +696,8 @@ export function render(el, ctx) {
     const body = el.querySelector('[data-w4tags-body]');
     if (!body) return;
     const docs = (res && res.docs) || [];
-    const objs = store.objects();
+    const indexed = new Set(docs.map((doc) => docKeyOf(doc.kind, doc.scope, doc.name)));
+    const objs = store.objects().filter((obj) => !indexed.has(docKeyOf(obj.kind, obj.scope, obj.name)));
     const status = tagFaceStateOf(res);
     const face = { status, reason: tagFaceReasonOf(res), noteHtml: tagFaceNoteHtml(res, cats.size > 0, !!state.tag) };
     if (!state.tag) {
@@ -725,14 +737,14 @@ export function render(el, ctx) {
       : Promise.resolve();
 
     /* tagType 词表现读 + scheme 分类投影现读（kinds 行内 docTypes / GET /v1/scheme 或其
-     * /v1/scheme/docTypes 分支）。两路失败均不冒充：词表缺席走前缀域/未分组兜底；
+     * /v1/scheme/docTypes 分支）。两路失败均
      * 分类缺席显式标注无法默认隐藏运行时。 */
     const kindsP = (ctx.api && typeof ctx.api.kinds === 'function')
       ? ctx.api.kinds().catch(() => null)
       : Promise.resolve(null);
     const schemeP = loadSchemeProjection(ctx.api);
 
-    Promise.all([loadContextIndexDocs(ctx.api), hydrateP, kindsP, schemeP]).then(([res, , kr, sr]) => {
+    Promise.all([loadContextIndexDocs(ctx.api, { fresh: true }), hydrateP, kindsP, schemeP]).then(([res, , kr, sr]) => {
       if (!el.isConnected || gen !== generation || (typeof location !== 'undefined' ? location.hash : '') !== stamp) return;
       if (kr && kr.ok && kr.data && Array.isArray(kr.data.kinds)) {
         vocab = tagVocabFromKinds(kr.data.kinds);

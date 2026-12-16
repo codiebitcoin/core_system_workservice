@@ -12,7 +12,7 @@
 //
 // 边界：只在 CORE_SYSTEM_CONNECTOPS_RUN=on 时挂接（runOpts.ConnectOpsRunner 非零才挂起面——
 // 缺席时非交付节点零翻转纯查表推进；交付类 op（#228：issue-comment/issue-close/repo-push/
-// release-publish）在引擎侧 fail-closed 显式失败，不冒充 converged）；op 调用即效果
+// release-publish）在引擎侧 fail-closed 显式失败）；op 调用即效果
 // （connector.md 规则 11），本桥零即兴写动作、params 之外不发明参数；连接器缺席/op 不在
 // 声明集=显式失败（诚实缺口）。
 package main
@@ -20,6 +20,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -30,6 +31,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/connectors"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/approvaldiff"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventbus"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/objectmanager"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/skill"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
@@ -39,10 +41,11 @@ import (
 // opsRunBridge connectops 节点 op 执行桥（workflow.ConnectOpsRunner 实现——cored 装配层注入
 // RunOptions.ConnectOpsRunner）。
 type opsRunBridge struct {
-	runs    *workflow.RunLog                       // 回执续行面（构造后注入——runOpts 需桥、桥需 runs 的解环同款）
-	memo    *workflow.RunMemo                      // run 上下文账（op 结果全文入账——下游 judge/summary 的输入实体；nil=只续行）
-	bus     *eventbus.Bus                          // release 完成上报面（GhReleaseEvent 自产——2026-11-28 用户裁定「有Release最新版本[Report的Event]→触发更新」的产源半边；nil=只续行不发布）
-	schemes map[string]*connectors.ConnectorScheme // ConnectorScheme 契约表（op 按连接器名/声明 scheme 名索引；缺席=跳过响应对账）
+	runs    *workflow.RunLog  // 回执续行面（构造后注入——runOpts 需桥、桥需 runs 的解环同款）
+	memo    *workflow.RunMemo // run 上下文账（op 结果全文入账——下游 judge/summary 的输入实体；nil=只续行）
+	bus     *eventbus.Bus     // release 完成上报面（GhReleaseEvent 自产——2026-11-28 用户裁定「有Release最新版本[Report的Event]→触发更新」的产源半边；nil=只续行不发布）
+	managed *objectmanager.Manager
+	secrets secretResolver
 	// 能力→Provider→Skill 缓存（provider.md 规则 8）：op 成功即沉淀「这个能力在这里怎么用成」；
 	// skills=nil（--skills-dir 缺席）=不沉淀；providerOfConnector=nil=不解析归属（零翻转）。
 	skills              *skill.FileStore
@@ -57,7 +60,7 @@ type opsRunBridge struct {
 // 常规秒级——上限给足余量，超时=显式失败留挂起）。
 const opsInvokeTimeout = 120 * time.Second
 
-// opsNoteMax 回执摘要上限（history Note 词面——超出截断，不冒充全文）。
+// opsNoteMax 回执摘要上限。
 const opsNoteMax = 220
 
 // RunOp 实现 workflow.ConnectOpsRunner（非阻塞：本函数即 goroutine 体内——advance 派发层
@@ -77,6 +80,16 @@ func (b *opsRunBridge) RunOp(run workflow.RunRecord, node workflow.NodeView) {
 	params := map[string]any{}
 	for k, v := range node.Params {
 		params[k] = v
+	}
+	for _, field := range node.ContextFields {
+		switch field {
+		case "planItem":
+			params[field] = nodeExecutePlanItem(run, b.memo)
+		case "diff", "result":
+			params[field] = nodeExecutionOutput(run, field)
+		case "commits":
+			params[field] = run.Relations.Commits
+		}
 	}
 	if repo, num, hit := involvedRepoIssue(run.Involved); hit {
 		if _, has := params["repo"]; !has {
@@ -165,6 +178,10 @@ func (b *opsRunBridge) RunOp(run workflow.RunRecord, node workflow.NodeView) {
 	}
 
 	res := results[len(results)-1]
+	if err := recordExecutionOutputs(b.runs, run, node, res); err != nil {
+		b.done(run, err.Error(), false, "")
+		return
+	}
 	logf("ops 桥 %s/%s/%s 完成（workflow=%s run=%d 调用=%d bytes=%d）", dispatch, node.Connector, node.Op, run.Workflow, run.Run, len(results), len(res))
 	// op 结果全文入账（run 上下文账 op:<op> 键——下游 judge/merge 的输入实体；E3 context
 	// 实体传递的产源半边。上限 512KB 防异常大结果占账；失败只注记不翻转回执）。
@@ -198,8 +215,9 @@ func (b *opsRunBridge) RunOp(run workflow.RunRecord, node workflow.NodeView) {
 	if node.Op == "release-publish" {
 		b.reportRelease(run, node, params, res)
 	}
-	// 首次成功调用后沉淀 Skill 缓存（provider.md 规则 8 产源半边；解析不到归属=零动作）。
-	b.depositSkillCache(run, node, params, res)
+	// #449（2026-12-09 裁决）：首次成功调用后自动沉淀 Skill 缓存的通路**已停用**——服务能力
+	// 改由 Provider 对象直供（baseUrl/model/工具声明），不再经缓存中转。原 depositSkillCache
+	// 调用点断开（函数保留作证据/重审参考，永不调用）；已沉淀条目由启动面 DisableProviderCache 标 stale。
 	note := truncateNote(string(res))
 	if len(results) > 1 {
 		note = fmt.Sprintf("逐 issue 回评 %d 条完成", len(results))
@@ -210,6 +228,7 @@ func (b *opsRunBridge) RunOp(run workflow.RunRecord, node workflow.NodeView) {
 // invokeOp 单次 op 调用（三通道分派 + ConnectorScheme 契约对账——RunOp 的单发/逐 issue
 // 回评多发放共用；失败原样返回由调用方 done(false) 显式留挂起）。
 func (b *opsRunBridge) invokeOp(ctx context.Context, dispatch string, node workflow.NodeView, params map[string]any) ([]byte, error) {
+	contract := b.schemeFor(ctx, node)
 	raw, err := json.Marshal(params)
 	if err != nil {
 		return nil, fmt.Errorf("params 编码失败: %w", err)
@@ -236,6 +255,36 @@ func (b *opsRunBridge) invokeOp(ctx context.Context, dispatch string, node workf
 			Token:     stringParam(params, "token"),
 			KeyEnv:    stringParam(params, "keyEnv"),
 		}
+		var executor connectors.ChannelExecutor
+		var cliEnv []string
+		if b.managed != nil && node.Connector != "" {
+			value, loadErr := b.managed.Get(ctx, objectmanager.Key{Kind: "ConnectorOps", Name: node.Connector})
+			if loadErr != nil && !errors.Is(loadErr, repository.ErrNotFound) {
+				return nil, fmt.Errorf("连接器 %s 配置不可用: %w", node.Connector, loadErr)
+			}
+			if config, ok := value.(connectorAuthConfig); ok {
+				if dispatch == connectors.DispatchCLI && config.cli != nil &&
+					(spec.Binary == "" || spec.Binary == config.cli.Binary) {
+					executor = config.cli
+					env, err := (&connectorAuthBridge{secrets: b.secrets}).resolveEnv(config)
+					if err != nil {
+						return nil, fmt.Errorf("连接器 %s 环境声明无法解析: %w", node.Connector, err)
+					}
+					cliEnv = env
+				}
+				if dispatch == connectors.DispatchHTTP {
+					if spec.BaseURL == "" {
+						spec.BaseURL = config.value("baseURL")
+					}
+					if spec.Scheme == "" {
+						spec.Scheme = config.value("scheme")
+					}
+					if spec.KeyEnv == "" {
+						spec.KeyEnv = config.value("keyEnv")
+					}
+				}
+			}
+		}
 		for _, k := range []string{"binary", "baseURL", "scheme", "token", "keyEnv", "key"} {
 			delete(params, k)
 		}
@@ -243,21 +292,28 @@ func (b *opsRunBridge) invokeOp(ctx context.Context, dispatch string, node workf
 		if mErr != nil {
 			return nil, fmt.Errorf("params 编码失败（通道封装）: %w", mErr)
 		}
-		exec, xErr := connectors.NewChannelExecutor(spec)
-		if xErr != nil {
-			return nil, fmt.Errorf("%s 通道装配失败: %w", dispatch, xErr)
+		if executor == nil {
+			var xErr error
+			executor, xErr = connectors.NewChannelExecutor(spec)
+			if xErr != nil {
+				return nil, fmt.Errorf("%s 通道装配失败: %w", dispatch, xErr)
+			}
 		}
-		res, err = exec.Invoke(ctx, node.Op, clean)
+		if cli, ok := executor.(*connectors.CLIChannel); ok && len(cliEnv) > 0 {
+			res, err = cli.InvokeWithEnv(ctx, node.Op, clean, cliEnv)
+		} else {
+			res, err = executor.Invoke(ctx, node.Op, clean)
+		}
 	}
 	if err != nil {
 		return nil, err
 	}
-	if sch := b.schemeFor(node); sch != nil {
+	if contract != nil {
 		status := 0
 		if dispatch == connectors.DispatchHTTP {
 			status = 200 // 非 2xx 已由 HTTPChannel 转为 error
 		}
-		if verr := sch.ValidateResponse(node.Op, res, status); verr != nil {
+		if verr := contract.ValidateResponse(node.Op, res, status); verr != nil {
 			return nil, fmt.Errorf("契约对账失败: %w", verr)
 		}
 	}
@@ -367,7 +423,7 @@ func (b *opsRunBridge) closeLandedAfterPush(ctx context.Context, dispatch string
 		// #360 分型闸：运行时面修复且无 deploy 实证 → 回评待办+打标签，保持 open。
 		// #360 ②③（close 前置校验）：实证单点 DeployEvidence360——runs 投影 deploy 事件或
 		// 产线版本（本进程 buildCommit，与 GET /v1/version 同源）任一命中 → 先回评实证词形
-		// 再走关闭路；全缺席 → needs-deploy 挂起（不冒充实证）。
+		// 再走关闭路；全缺席 → needs-deploy 挂起。
 		if touched, checked := approvaldiff.CommitTouchesRuntimeFaces(ctx, repoBase, sha); checked && touched {
 			if ok, note := approvaldiff.DeployEvidence360(ctx, repoBase, sha, buildCommit, b.runs); ok {
 				commenter := node
@@ -569,7 +625,7 @@ func (b *opsRunBridge) enrichFeedbackBodyForIssue(run workflow.RunRecord, params
 			}
 			return out + header + "本 issue 独立分支修复已落地，commit=" + sha + "。"
 		}
-		header += "本 issue 的执行结论见本簇 run 卡与 worktrees/issue-" + fmt.Sprint(num) + "（commit 回执未在账则不冒充落地）。"
+		header += "本 issue 的执行结论见本簇 run 卡与 worktrees/issue-" + fmt.Sprint(num) + "。"
 		return b.enrichFeedbackBody(run, body) + header
 	}
 	return b.enrichFeedbackBody(run, body)
@@ -688,7 +744,7 @@ func (b *opsRunBridge) reportDeployEvent(run workflow.RunRecord, params map[stri
 	for _, ref := range run.Relations.Commits {
 		kind := deployKindForRunCommit(ref, run)
 		if kind == "" {
-			continue // 非运行时面 commit（纯仓内产物）=不冒充部署事实
+			continue // 非运行时面 commit（纯仓内产物）=
 		}
 		evt := eventbus.Event{
 			Type:     "GhDeployEvent",
@@ -787,7 +843,7 @@ func (b *opsRunBridge) recordDelivery(run workflow.RunRecord, res []byte, dir, b
 
 // repoPushRunDeliveryStatus 按 run.SubRuns 逐支核对 origin 落地（#222）：分支仍在本地的
 // 才可核（connector 成功并后 -d 的支=已交付，交由回执字段兜底）；全部落地=pushed，任一
-// 未落地=local-only。verified=false=无本地分支可核（已清理/零子链），不冒充。
+// 未落地=local-only。verified=false=无本地分支可核（已清理/零子链）。
 func repoPushRunDeliveryStatus(ctx context.Context, dir, base string, run workflow.RunRecord) (string, bool) {
 	hasCommit, allDelivered := false, true
 	for _, sr := range run.SubRuns {
@@ -855,7 +911,7 @@ func (b *opsRunBridge) enrichFeedbackBody(run workflow.RunRecord, body string) s
 			extra = "\n\n**批次交叉汇总**：" + s
 		}
 		// repo-push 冲突分诊（issue #48）：defer 支回评「修复已就绪但与批次内其他修复
-		// 冲突，进下一批处理」+ issue 保持 open——不静默扣留，也不冒充已上线。账源=
+		// 冲突，进下一批处理」+ issue 保持 open——不静默扣留，也。账源=
 		// repoPushBatch 写入的 op:repo-push 全文（已在场，零新载荷键）。
 		if raw := b.memo.GetString(run.Run, "op:repo-push"); raw != "" {
 			var pr struct {
@@ -873,7 +929,7 @@ func (b *opsRunBridge) enrichFeedbackBody(run workflow.RunRecord, body string) s
 }
 
 // involvedRepoIssue run.Involved 溯源派生（Repository/global/<repo>#<n> 词形——issue 域 op
-// 的 repo/number 缺省源；其余 involved 词形=不派生不冒充）。
+// 的 repo/number 缺省源；其余 involved 词形=不派生）。
 func involvedRepoIssue(involved string) (repo string, number int64, ok bool) {
 	name := involved
 	if i := strings.LastIndex(name, "/"); i >= 0 {
@@ -963,50 +1019,18 @@ func stringParam(params map[string]any, key string) string {
 }
 
 // schemeFor 按连接器名或节点声明的 scheme 名取 ConnectorScheme（契约缺席=nil=跳过对账）。
-func (b *opsRunBridge) schemeFor(node workflow.NodeView) *connectors.ConnectorScheme {
-	if b == nil || len(b.schemes) == 0 {
+func (b *opsRunBridge) schemeFor(ctx context.Context, node workflow.NodeView) *connectors.ConnectorScheme {
+	if b == nil || b.managed == nil {
 		return nil
 	}
-	if s := b.schemes[node.Connector]; s != nil {
-		return s
-	}
-	if name := stringParam(node.Params, "scheme"); name != "" {
-		return b.schemes[name]
+	for _, name := range []string{node.Connector, stringParam(node.Params, "scheme")} {
+		if name == "" {
+			continue
+		}
+		value, err := b.managed.Get(ctx, objectmanager.Key{Kind: "ConnectorScheme", Name: name})
+		if err == nil {
+			return value.(*connectors.ConnectorScheme)
+		}
 	}
 	return nil
-}
-
-// loadConnectorSchemes 从文档库读 ConnectorScheme 对象→契约表（按 name 索引）。
-// 声明损坏/type 不合规=跳过并 stderr 显式注记（不冒充契约在场）。
-func loadConnectorSchemes(repo repository.Repository, logf func(string, ...any)) map[string]*connectors.ConnectorScheme {
-	out := map[string]*connectors.ConnectorScheme{}
-	if repo == nil {
-		return out
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	objs, err := repo.List(ctx, "ConnectorScheme", "")
-	if err != nil {
-		logf("ConnectorScheme 声明枚举失败（契约对账跳过——声明跳过）: %v", err)
-		return out
-	}
-	for _, o := range objs {
-		if o == nil {
-			continue
-		}
-		var s connectors.ConnectorScheme
-		if err := yaml.Unmarshal(o.Content, &s); err != nil {
-			logf("ConnectorScheme %s/%s 原文不可解析（跳过契约）: %v", o.Scope, o.Name, err)
-			continue
-		}
-		if s.Name == "" {
-			s.Name = o.Name
-		}
-		if err := s.Validate(); err != nil {
-			logf("ConnectorScheme %s/%s 契约不合规（跳过对账）: %v", o.Scope, o.Name, err)
-			continue
-		}
-		out[s.Name] = &s
-	}
-	return out
 }

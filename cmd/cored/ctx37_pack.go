@@ -150,7 +150,7 @@ func ctx37StateOf(sessionID string, reset bool) *ctx37SessionState {
 // ctx37Assemble 生成真实 ContextPack。ix=nil/空 session=显式错误（不产假包）。
 func ctx37Assemble(ix *contextidx.Index, sessionID, query string, tags []string, budget int) (*ctx37Pack, error) {
 	if ix == nil {
-		return nil, fmt.Errorf("contextidx 索引未装配（degraded 装配包绝不冒充真实包）")
+		return nil, fmt.Errorf("contextidx 索引未装配")
 	}
 	sessionID = strings.TrimSpace(sessionID)
 	if sessionID == "" {
@@ -216,7 +216,7 @@ func ctx37Assemble(ix *contextidx.Index, sessionID, query string, tags []string,
 		})
 	}
 
-	// chunks：差量侦察结果 + 索引命中（每条 ref+hash 溯源，hash=rv 标记不冒充 git sha）。
+	// chunks：差量侦察结果 + 索引命中。
 	chunkHits := ix.Find(contextidx.FindQuery{Q: query, Tags: tagKeys, K: ctx37ChunkK})
 	chunks := make([]ctx37Chunk, 0, len(chunkHits))
 	for _, h := range chunkHits {
@@ -338,8 +338,10 @@ func ctx37BuildPrefix(base []ctx37Command, tagKeys []string, docs []ctx37IndexDo
 	for _, c := range base {
 		b.WriteString("- " + c.Name + "：" + c.Desc + "\n")
 	}
-	// 行为规则随会话 prefix 下发（单一真相源=promptrule）：回答先过 ref 冲突判定。
+	// 行为规则随会话 prefix 下发（单一真相源=promptrule）：回答先过 ref 冲突判定；
+	// bug 处置文档先行（R-DOC-12）——chat 各模式处理 bug 报告同一顺序（#448）。
 	b.WriteString(promptrule.AnswerRefConflictRule())
+	b.WriteString(promptrule.BugFirstDocRule())
 	b.WriteString("【背景·global Index 顶层】\n")
 	for _, d := range docs {
 		b.WriteString("- " + d.Key + "（score=" + strconv.FormatFloat(d.Score, 'f', 1, 64) + "）\n")

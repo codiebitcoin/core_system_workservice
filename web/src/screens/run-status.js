@@ -56,7 +56,7 @@ export function autoReleaseOf(run) {
 const WAIT_COPY = {
   approval: { text: '审批闸在这条流程上等你批准或驳回', needAction: true },
   service: { text: '等待 service 会话回执（自动重试已触发）', needAction: false },
-  fanout: { text: '等待子链跑完回执（自动续行）', needAction: false },
+  fanout: { text: '等待子任务完成', needAction: false },
   connectops: { text: '等待连接器操作回执（自动续行）', needAction: false },
   'inner-agent': { text: '等待内部 agent 回执（自动续行）', needAction: false },
   nodeExecute: { text: '等待节点执行回执（自动续行）', needAction: false },
@@ -80,7 +80,9 @@ export function waitSummaryOf(run, tr0) {
   const t = tr0 || tr;
   const r = run || {};
   const k = kindOf(r);
-  const copy = WAIT_COPY[k] || WAIT_COPY.unknown;
+  const copy = k === 'fanout' && !r.subRuns?.length
+    ? { text: '正在派发子任务', needAction: false }
+    : WAIT_COPY[k] || WAIT_COPY.unknown;
   const tail = copy.needAction ? t('——需要你动手') : t('——无需操作');
   const auto = autoReleaseOf(r);
   const text = auto ? auto.headline : t(copy.text) + tail;

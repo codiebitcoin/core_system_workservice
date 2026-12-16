@@ -92,7 +92,7 @@ var cacheTuned atomic.Bool
 
 func init() { cacheThreshold.Store(80) }
 
-// SetCacheThreshold 热调复用门槛（<0 忽略——不冒充关断，0=任何非空 tag 集即可复用）。
+// SetCacheThreshold 热调复用门槛。
 func SetCacheThreshold(v int) {
 	if v < 0 {
 		return
@@ -259,8 +259,10 @@ func buildPrompt(p *Pack) string {
 	b.WriteString("【装配上下文·ContextPack（RAG 检索，缓存词形 cacheKey=")
 	b.WriteString(p.CacheKey)
 	b.WriteString("）·全文用 context.find 按查】\n")
-	// 行为规则随提示词下发（单一真相源=promptrule）：回答先过 ref 冲突判定，无冲突才落稿。
+	// 行为规则随提示词下发（单一真相源=promptrule）：回答先过 ref 冲突判定，无冲突才落稿；
+	// bug 处置文档先行（R-DOC-12）——执行体处理 bug 报告同一顺序（#448）。
 	b.WriteString(promptrule.AnswerRefConflictRule())
+	b.WriteString(promptrule.BugFirstDocRule())
 	if p.Degraded {
 		b.WriteString("（索引缺席或零命中——降级装配，不编造内容）\n")
 	}
@@ -370,7 +372,7 @@ func Assemble(ix *Index, tags, docTypes []string, memories []MemoryItem, k int) 
 	p.CacheWhy = "miss"
 	ctxMissTotal.Add(1)
 	if ix == nil {
-		// 索引缺席：记忆在账=有内容（半降级不冒充空）；全空=完整降级
+		// 索引缺席：记忆在账=有内容；全空=完整降级
 		p.Degraded = len(memories) == 0
 		if p.Degraded {
 			p.CacheWhy = "degraded"

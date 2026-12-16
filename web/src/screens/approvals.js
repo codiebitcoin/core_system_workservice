@@ -9,10 +9,12 @@
  * ②run 已终态（converged/failed 等）的挂起卡/归档行 join 现势出队，不再挂不可能决策；
  * 判定死路同错超 2 次转 NeedsHuman 上报（不静默 toast 完事）。 */
 
-import { esc, trunc, relAge } from '../core/format.js';
+import { esc, trunc, relAge, stripHtml } from '../core/format.js';
+import { invalidatePendingCounts, refreshPendingInbox } from '../core/pending-counts.js'; // #477 徽标同源强刷
 import { explicitSubjectJson } from '../core/api.js';
 import { renderMarkdown } from '../render/md.js';
-import { confirmModal, toast } from './modal.js';
+import { confirmModal, toast, htmlModal } from './modal.js';
+import { createDialog, showDialog } from '../library/dialog.js';
 import { chip, chipGo, kv, emptyBox, screenHead, kindBadge, docRoute, involvedRoute, objRoute, sessionTargetOf } from '../render/chips.js';
 import { diffLines, renderDiff, diffStats } from '../render/diff.js';
 import { t as tr } from '../core/i18n.js';
@@ -26,21 +28,28 @@ import {
 import {
   draftKey, dequeueDeadDraft, probeEvidenceOf, probeMarkOf, isProbeDraft, probeHintOf,
   probeEvidenceTextOf, draftRunAnchorOf, draftRunAnchorInLedger, draftProdExcludeReason,
-  isProdDraft, verdictBodyOf, isTerminalRunStatus, runTerminalIn, eventRunTerminal,
-  runGrantedInLedger, pendingItems, pendingItemScope, groupKeyOf, approvalGroupsOf,
+  draftPathWordFormBad, isProdDraft, verdictBodyOf, isTerminalRunStatus, runTerminalIn, eventRunTerminal,
+  runGrantedInLedger, pendingItems, pendingItemScope, groupKeyOf, approvalGroupsOf, approvalDecisionKey,
   bindItemsOf, isBindItem, bindDecisionDedupKey,
   proposalFpOf, proposalDupGroupsOf, proposalDupPrimaryOf,
   ignored, deadDrafts, probeDrafts, deadEndCounts, needsHumanReported,
 } from './approvals-model.js';
 import { proposalDupBarHtml, proposalDupDecision } from './approvals-dedup380.js';
+import { remarkConfirmModal, approveReasonRefOf } from './approval-remark.js'; // #8 批注必填+LLM 生成
 /* #379 审批项逐项 diff 域（拆分件 approval-diff379.js——提案卡强制 diff 区/新增全文预览/
  * 全文+diff 弹窗；本屏消费同词形 re-export）。 */
 import { proposalDiffHtml, hydrateProposalDiff, proposalFullDiffModal } from './approval-diff379.js';
+/* #454 申请方/裁决方/授权分面（permission.md 规则 9——申请方标注 + 规则 7 授权独立弹窗）。 */
+import {
+  adjudicatorHtml, applicantRowOf, applicantTextOf, resolveApprovalApplicant,
+  applicantLineHtml, justificationLineHtml,
+  runApprovalTargetHtml,
+} from './approval-parties.js';
 
 export {
   draftKey, dequeueDeadDraft, probeEvidenceOf, probeMarkOf, isProbeDraft, probeHintOf,
   probeEvidenceTextOf, draftRunAnchorOf, draftRunAnchorInLedger, draftProdExcludeReason,
-  isProdDraft, verdictBodyOf, isTerminalRunStatus, runTerminalIn, eventRunTerminal,
+  draftPathWordFormBad, isProdDraft, verdictBodyOf, isTerminalRunStatus, runTerminalIn, eventRunTerminal,
   runGrantedInLedger, pendingItems, pendingItemScope, groupKeyOf, approvalGroupsOf,
   bindItemsOf, isBindItem, bindDecisionDedupKey,
   proposalFpOf, proposalDupGroupsOf, proposalDupPrimaryOf,
@@ -196,7 +205,7 @@ export function apKindLabelOf(it) {
   return AP_HUMAN_KINDS[raw] || raw || tr('待审');
 }
 
-/** 原始内部 ID（次级脚注——可核对但不冒充标题）。 */
+/** 原始内部 ID。 */
 export function apInternalIdOf(it) {
   if (!it) return '';
   if (it.kind === 'draft') {
@@ -238,10 +247,13 @@ export function apAgeOf(it) {
 export function apRowHtml(it, selected = false) {
   if (!it) return '';
   const age = apAgeOf(it);
+  // #462：路径词形不合的坏草稿在待审行即标注，不再让用户批准后才见裸错误。
+  const badPath = it.kind === 'draft' && draftPathWordFormBad(it.draft);
   return '<button type="button" class="ap-row' + (selected ? ' active' : '') + '" data-ap-sel="' + esc(it.key) + '"' +
     (selected ? ' aria-current="true"' : '') + '>' +
     '<span class="ap-row-title">' + esc(trunc(apHumanTitleOf(it), 48)) + '</span>' +
     '<span class="ap-row-meta">' + chip(apKindLabelOf(it), 'mute') +
+    (badPath ? chip(tr('路径词形不合'), 'warn') : '') +
     (age ? '<span class="ap-row-age small faint">' + esc(age) + '</span>' : '') + '</span></button>';
 }
 
@@ -257,13 +269,13 @@ export function runApprovalInfoOf(store, wf, scope, run, startedAt) {
   // 自产、involved=Workflow 锚、run=<N>），缺席才退化为 Workflow 锚匹配（兼容老事件）——
   // 不再因同锚旧 run（如 #484）先入而把判断摘要错配到当前 run（#492）。
   const no = String(run == null ? '' : run);
-  const ev = (no && events.find((e) => e && e.type === 'ApprovalNeeded' &&
-    String(e.run != null ? e.run : '') === no)) ||
-    events.find((e) => e && e.type === 'ApprovalNeeded' &&
-      String(e.involved || '').indexOf(anchor) >= 0);
+  const peers = typeof store.runs === 'function' ? store.runs().filter((r) => r.workflow === wf) : [];
+  const ev = (no && events.find((e) => e && e.type === 'ApprovalNeeded' && String(e.run || '') === no)) ||
+    (peers.length === 1 && events.find((e) => e && e.type === 'ApprovalNeeded' &&
+      !Number(e.run) && e.involved === anchor && (!startedAt || String(e.ts || e.at || '') >= String(startedAt))));
   const docs = events
     .filter((e) => e && e.type === 'DocApplied')
-    .filter((e) => !startedAt || String(e.ts || e.at || '') >= String(startedAt))
+    .filter((e) => no && String(e.run || '') === no)
     .slice(0, 5)
     .map((e) => String(e.involved || '').split(',')[0].trim())
     .filter(Boolean);
@@ -274,14 +286,13 @@ export function runApprovalInfoOf(store, wf, scope, run, startedAt) {
   const drObjs = drAll
     .filter((d) => {
       const a = draftRunAnchorOf(d);
-      if (!a) return true; // 无锚=沿用既有口径
-      if (no && String(a.run || '') !== '' && String(a.run) !== no) return false;
+      if (!a || !no || String(a.run || '') !== no) return false;
       if (a.workflow && wf && String(a.workflow) !== String(wf)) return false;
       return true;
     })
     .slice(0, 5);
-  const drs = drAll.slice(0, 5).map((d) => d.kind + '/' + (d.scope || 'global') + '/' + d.name);
-  return { judge: ev ? String(ev.summary || '') : '', docs, drafts: drs, draftObjs: drObjs };
+  const drs = drObjs.map((d) => d.kind + '/' + (d.scope || 'global') + '/' + d.name);
+  return { judge: ev ? String(ev.summary || ev.note || '') : '', docs, drafts: drs, draftObjs: drObjs };
 }
 
 /** 紧凑信息面词形（welcome 总览卡共用——只出 chips/判断摘要，不带内联文稿区）。 */
@@ -298,7 +309,7 @@ export function runApprovalInfoHtml(info) {
   if (info.judge) {
     parts.push('<span class="small">' + esc(tr('判断：')) + esc(trunc(info.judge, 110)) + '</span>');
   }
-  if (!parts.length) return '<span class="small faint">' + esc(tr('窗口内暂无文档更新（暂无待审草稿）——批准前详情请看「运行详情」。')) + '</span>';
+  if (!parts.length) return '<span class="small faint">' + esc(tr('本次运行暂无已归档的审批依据，详情请看运行记录。')) + '</span>';
   return parts.join(' <span class="faint">·</span> ');
 }
 
@@ -334,6 +345,60 @@ export function runDocsSectionHtml(info, key) {
     '</div>';
 }
 
+/** #371 草稿全文弹窗：点对象名/「查看全文」→ htmlModal 渲染草稿全文（Markdown），
+ * 不跳详情页——审批人批前不离开审批卡上下文。正文不可读=诚实词形（不作审批依据）。 */
+export async function openDraftFullModal(ctx, d) {
+  const scope = (d && (d.scope || 'global')) || 'global';
+  const name = String((d && d.name) || '');
+  const kind = String((d && d.kind) || '');
+  const label = kind + '/' + scope + '/' + name;
+  const host = document.createElement('div');
+  host.innerHTML = '<div class="small faint">' + esc(tr('草稿正文读取中…')) + '</div>';
+  const modal = htmlModal({ title: tr('草稿全文 · ') + label, node: host, wide: true });
+  let bodyHtml = '';
+  try {
+    const r = ctx && ctx.api && typeof ctx.api.draft === 'function' ? await ctx.api.draft(kind, name, scope) : null;
+    if (isDeadDraftResult(r)) {
+      bodyHtml = '<div class="small faint">' + esc(tr('草稿已隔离（apply/弃稿后残留）——不作审批依据。')) + '</div>';
+    } else if (r && r.ok && r.data && typeof r.data.content === 'string' && r.data.content.trim()) {
+      bodyHtml = '<div class="ap-doc-body" style="border:1px solid var(--border);border-radius:6px;padding:8px">' +
+        renderMarkdown(r.data.content) + '</div>';
+    } else {
+      bodyHtml = '<div class="small faint">' + esc(tr('草稿正文暂不可读（') + esc(String((r && (r.error || r.status)) || '?')) +
+        tr('）——不作审批依据。')) + '</div>';
+    }
+  } catch {
+    bodyHtml = '<div class="small faint">' + esc(tr('草稿正文读取失败——不作审批依据。')) + '</div>';
+  }
+  if (host.isConnected) host.innerHTML = bodyHtml;
+  return modal;
+}
+
+/** #371 草稿行内嵌简介词形：对象名 chip（点开=全文弹窗）+ 行内简介（draft.summary，
+ * 五段人读结构折叠进弹窗）+「查看全文」主链接 +「在编辑器打开」保留为次要小字。 */
+export function draftRowInlineHtml(d) {
+  const o = d || {};
+  const scope = o.scope || 'global';
+  const key = o.kind + '/' + scope + '/' + o.name;
+  const summary = String(o.summary || '').trim();
+  return '<span class="chip warn tiny lk" data-ap-draft-view="' + esc(key) + '" title="' +
+    esc(tr('点开弹窗查看草稿全文')) + '">' + esc(key) + '</span>' +
+    (summary ? ' <span class="small faint" style="white-space:pre-line">' + esc(trunc(summary, 120)) + '</span>' : '') +
+    ' <span class="lk small" data-ap-draft-view="' + esc(key) + '">' + esc(tr('查看全文')) + '</span>' +
+    ' <span class="lk small faint" data-go="' + esc(docRoute(o.kind, scope, o.name)) + '" title="' +
+    esc(tr('深查场景：编辑器打开（只读）')) + '">' + esc(tr('在编辑器打开')) + '</span>';
+}
+
+/** #307 审批卡待批行词条（简介行内可见——#371：行内显示简介，弹窗看全文，不跳详情页）。 */
+function draftObjsMapOf(info) {
+  const map = new Map();
+  const objs = Array.isArray(info && info.draftObjs) ? info.draftObjs : [];
+  for (const d of objs) {
+    if (d && d.kind && d.name) map.set(d.kind + '/' + (d.scope || 'global') + '/' + d.name, d);
+  }
+  return map;
+}
+
 /** #307 文稿区注水：待批稿全文（GET /v1/drafts/... → Markdown 渲染）与已更新文档
  * （GET /v1/objects/... 只读渲染）逐份上屏。稿缺席/不可读=「不作审批依据」展开说明——
  * 零响应死点不再出现。 */
@@ -341,12 +406,21 @@ export async function hydrateRunDocs(ctx, key, info, root = document) {
   if (!ctx || !ctx.api || typeof root.querySelector !== 'function') return;
   const box = root.querySelector('[data-ap-docs="' + CSS.escape(key) + '"]');
   if (!box) return;
+  const byKey = draftObjsMapOf(info); // #371 行内简介取自草稿缓存行
   const blocks = [];
   const objs = Array.isArray(info && info.draftObjs) ? info.draftObjs : [];
   for (const d of objs) {
     const scope = d.scope || 'global';
-    const title = '<span class="chip warn tiny">' + esc(String(d.kind)) + '/' + esc(scope) + '/' + esc(String(d.name)) + '</span> ' +
-      '<span class="lk small" data-go="' + esc(docRoute(d.kind, scope, d.name)) + '" title="' + esc(tr('在编辑器打开（只读查看）')) + '">' + esc(tr('打开编辑器')) + '</span>';
+    /* #371：对象名点开=弹窗全文（不跳页）；简介行内直显；编辑器入口降为次要小字。 */
+    const title = '<span class="chip warn tiny lk" data-ap-draft-view="' +
+      esc(String(d.kind)) + '/' + esc(scope) + '/' + esc(String(d.name)) + '" title="' +
+      esc(tr('点开弹窗查看草稿全文')) + '">' + esc(String(d.kind)) + '/' + esc(scope) + '/' + esc(String(d.name)) + '</span> ' +
+      (String(d.summary || '').trim()
+        ? '<span class="small faint" style="white-space:pre-line">' + esc(trunc(String(d.summary), 120)) + '</span> ' : '') +
+      '<span class="lk small" data-ap-draft-view="' + esc(String(d.kind)) + '/' + esc(scope) + '/' + esc(String(d.name)) + '">' +
+      esc(tr('查看全文')) + '</span> ' +
+      '<span class="lk small faint" data-go="' + esc(docRoute(d.kind, scope, d.name)) + '" title="' +
+      esc(tr('深查场景：编辑器打开（只读查看）')) + '">' + esc(tr('在编辑器打开')) + '</span>';
     let bodyHtml = '';
     try {
       const r = await ctx.api.draft(d.kind, d.name, scope);
@@ -380,6 +454,14 @@ export async function hydrateRunDocs(ctx, key, info, root = document) {
     return;
   }
   box.innerHTML = blocks.join('');
+  /* #371：弹窗入口事件绑定（innerHTML 注水后节点才在——就地绑，不依赖屏级 bind 时机；
+   * node 直测注入的假容器无 querySelectorAll=跳过绑定）。 */
+  if (typeof box.querySelectorAll === 'function') box.querySelectorAll('[data-ap-draft-view]').forEach((x) => {
+    x.addEventListener('click', () => {
+      const d = byKey.get(String(x.getAttribute('data-ap-draft-view') || ''));
+      if (d) openDraftFullModal(ctx, d);
+    });
+  });
 }
 
 /** 事件行→Workflow 锚（§19 R3 批闸语义：run 恢复唯一人工通路=对 Workflow 锚发
@@ -497,12 +579,20 @@ export function batchBarHtml(groups) {
     const members = batchMemberKeysOf(g.items);
     const head = String(g.key || '');
     const no = g.items.length;
+    if (g.items[0].kind === 'draft') {
+      const docs = g.items.map(({draft}) => '<li>' + esc([draft.kind, draft.scope || 'global', draft.name].join('/')) +
+        (draft.summary ? ' · ' + esc(stripHtml(draft.summary)) : '') + '</li>').join('');
+      const grant = sessionReadonly() ? '' : '<button class="btn btn-secondary sm" data-ap-doc-batch="' +
+        esc(members) + '">' + esc(tr('批准整组') + ' · ' + no) + '</button>';
+      return '<section class="ap-batch" data-ap-doc-group><details><summary>' + esc(head) +
+        ' · ' + no + ' ' + esc(tr('份文档')) + '</summary><ul>' + docs + '</ul></details>' + grant + '</section>';
+    }
     const grantBtn = sessionReadonly() ? '' :
       '<button class="btn btn-secondary sm" data-ap-batch-grant="' + esc(members) + '" title="' +
-      esc(tr('组批准：对本批每件 run 发布 ApprovalGranted（run 号定向，已决成员自动跳过）')) + '">' + esc(tr('按组批准 ') + no + tr(' 件')) + '</button> ';
+      esc(tr('组批准：对本批每件运行发布批准，已处理的自动跳过')) + '">' + esc(tr('按组批准 ') + no + tr(' 件')) + '</button> ';
     const rejectBtn = sessionReadonly() ? '' :
       '<button class="btn btn-ghost btn-danger sm" data-ap-batch-reject="' + esc(members) + '" title="' +
-      esc(tr('组驳回：对本批每件 run 发布 ApprovalRejected（终态 Failed，不能恢复）')) + '">' + esc(tr('按组驳回')) + '</button>';
+      esc(tr('组驳回：对本批每件运行发布驳回（驳回后运行终止，不能恢复；已处理的自动跳过）')) + '">' + esc(tr('按组驳回')) + '</button>';
     return '<div class="ap-batch" data-ap-batch style="margin:0 0 8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
       chip(tr('同批 ') + no + tr(' 件'), 'warn') +
       '<span class="mono small faint">' + esc(trunc(head, 60)) + '</span>' +
@@ -520,8 +610,9 @@ export function batchMembersOf(memberKeys) {
 }
 
 
-/** 逐成员发布（单卡同链同词形）；返回 {granted, rejected, skipped, failed}——toast 汇总一次。 */
-export async function batchDecision(ctx, memberKeys, grant) {
+/** 逐成员发布（单卡同链同词形）；返回 {granted, rejected, skipped, failed}——toast 汇总一次。
+ * #8 批注必填：组判定共用同一批注（note 随每件 run 的判定载荷入审批账）。 */
+export async function batchDecision(ctx, memberKeys, grant, note) {
   const keys = batchMembersOf(memberKeys);
   const byKey = new Map(pendingItems(ctx).map((it) => [String(it.key || ''), it]));
   const out = { granted: 0, rejected: 0, skipped: 0, failed: 0 };
@@ -533,8 +624,9 @@ export async function batchDecision(ctx, memberKeys, grant) {
     const no = Number(r.run != null ? r.run : 0) || 0;
     if (runTerminalIn(ctx.store, r) || runGrantedInLedger(ctx.store, r)) { out.skipped++; continue; }
     const payload = { type: grant ? 'ApprovalGranted' : 'ApprovalRejected', involved: anchor };
-    if (no > 0) { payload.run = no; payload.dedupKey = 'console-' + (grant ? 'grant' : 'reject') + '-run' + no; }
-    else { out.skipped++; continue; } // 无 run 号=不冒充定向批量（逐条批）
+    if (note) payload.note = String(note); // #8 组判定批注同源入账
+    if (no > 0) { payload.run = no; payload.dedupKey = approvalDecisionKey(r, grant); }
+    else { out.skipped++; continue; } // 无 run 号=（逐条批）
     try {
       const res = await ctx.api.eventPub(payload);
       if (res && res.ok) { if (grant) out.granted++; else out.rejected++; ignored.add(k); }
@@ -631,6 +723,10 @@ export function itemHtml(ctx, it, idx, focused = false, selected = true) {
         '<span class="h-right">' + chip(tr('升级停等'), 'esc') + ' ' + chip(tr('Paused'), 'warn') + ' ' + approvalDetailLinkHtml(it) + '</span></div>' +
         '<div class="card-b">' + subId() +
         '<div class="small">' + esc(trunc(String(anchor) + (no ? ' #' + no : ''), 160)) + '</div>' +
+        // #454 规则 9：申请方→裁决方信息条 + 理由原文（升级请求也是一次申请——谁在申请恢复、谁在批）。
+        adjudicatorHtml(applicantTextOf(applicantRowOf(it))) +
+        applicantLineHtml(applicantRowOf(it)) +
+        justificationLineHtml(applicantRowOf(it)) +
         '<div class="small" style="margin-top:8px;border-top:1px dashed var(--border);padding-top:8px">' +
         esc(tr('升级原因：')) + (escNote
           ? '<span class="small">' + esc(trunc(escNote, 220)) + '</span>'
@@ -665,6 +761,10 @@ export function itemHtml(ctx, it, idx, focused = false, selected = true) {
       '<span class="h-right">' + chip(apKindLabelOf(it), 'mute') + ' ' + chip(String(r.phase || 'AwaitingApproval'), 'warn') + ' ' + approvalDetailLinkHtml(it) + '</span></div>' +
       '<div class="card-b">' + subId() +
       '<div class="small">' + esc(trunc(String(r.involved || r.route || tr('工作流闸锚挂起——等待审批信号')), 160)) + '</div>' +
+      // #454 规则 9：申请方→裁决方信息条 + 理由原文（挂起申请也是一次申请——谁挂起等批、谁在批）。
+      adjudicatorHtml(applicantTextOf(applicantRowOf(it))) +
+      applicantLineHtml(applicantRowOf(it)) +
+      justificationLineHtml(applicantRowOf(it)) +
       '<div class="small" style="margin-top:8px;border-top:1px dashed var(--border);padding-top:8px">' + info + '</div>' +
       '<div data-apverdict="' + esc(apVerdictKeyOf(r, a0)) +
       '"><div class="small faint" style="margin-top:8px">' + esc(tr('判决文档（ops_core_inner_agent）现读中…')) + '</div></div>' +
@@ -693,7 +793,7 @@ export function itemHtml(ctx, it, idx, focused = false, selected = true) {
     // F-09 ②：待批 Proposal 行（批闸锚=Proposal/<scope>/<name>——批准/驳回=Apply
     // console:approve|console:reject 判定串通路（apiserver 落 approval_log+随行发布
     // ApprovalGranted/Rejected——ApprovalNeeded 按钮置灰死路收口）。
-    const p = Object.assign({}, it.proposal, proposalDetailCache.get(String(it.proposal && it.proposal.name || '')) || {});
+    const p = Object.assign({}, it.proposal, proposalDetailCache.get(proposalDetailKey(it.proposal)) || {});
     const anchor = 'Proposal/' + String(p.scope || 'global') + '/' + String(p.name);
     // 2026-12-03 用户实证：#/obj/Proposal/global/prop-e52-b → 404。
     // 待批 Proposal 本来**还不是对象**（批准=apply 才生效），所以「锚」不能恒渲染成对象深链。
@@ -720,7 +820,10 @@ export function itemHtml(ctx, it, idx, focused = false, selected = true) {
       apTitleHtml(it, apHumanTitleOf(it)) +
       '<span class="h-right">' + chip(apKindLabelOf(it), 'mute') + ' ' + chip(String(p.status || 'submitted'), 'warn') + dupBadge + ' ' + approvalDetailLinkHtml(it) + '</span></div>' +
       '<div class="card-b">' + subId() +
-      '<div class="small">' + esc(trunc(String(p.summary || ''), 300) || tr('（正文还没有摘要——先看下面的验收与影响）')) + '</div>' +
+      '<div class="small" style="white-space:pre-line">' + esc(trunc(stripHtml(String(p.summary || '')), 300) || tr('（正文还没有摘要——先看下面的验收与影响）')) + '</div>' +
+      // #454 规则 9：申请方→裁决方信息条 + 理由原文（提案正文摘要同时是申请理由——不重复占两行）。
+      adjudicatorHtml(applicantTextOf(applicantRowOf(it))) +
+      applicantLineHtml(applicantRowOf(it)) +
       (Array.isArray(p.acceptance) && p.acceptance.length
         ? '<div class="small faint" style="margin-top:4px">' + esc(tr('验收：')) + esc(p.acceptance.slice(0, 3).join('；')) + '</div>' : '') +
       (p.impact ? '<div class="small faint" style="margin-top:2px">' + esc(tr('影响面：') + trunc(String(p.impact), 120)) + '</div>' : '') +
@@ -784,6 +887,9 @@ export function itemHtml(ctx, it, idx, focused = false, selected = true) {
       '<span class="h-right">' + chip(apKindLabelOf(it), 'mute') + ' ' + chip(String(e.level || 'warn'), 'warn') + ' ' + approvalDetailLinkHtml(it) + '</span></div>' +
       '<div class="card-b">' + subId() +
       '<div class="small">' + esc(trunc(String(e.summary || e.involved || ''), 160)) + '</div>' +
+      // #454 规则 9：申请方（ApprovalNeeded 事件 source 来源 + involved 锚）→ 裁决方。
+      adjudicatorHtml(applicantTextOf(applicantRowOf(it))) +
+      applicantLineHtml(applicantRowOf(it)) +
       '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">' +
       (route ? chipGo(involved.split(',')[0], route, 'mute', true, tr('去对象工作台')) : chip(involved || '—', 'mute')) +
       (wfName ? chipGo(tr('锚 ') + anchor, 'wf/' + encodeURIComponent(wfName), 'acc', true, tr('Workflow 详情——批闸锚')) : '') +
@@ -800,6 +906,10 @@ export function itemHtml(ctx, it, idx, focused = false, selected = true) {
       '<span class="h-right">' + chip('bind · needs-friddle', 'warn') + ' ' + approvalDetailLinkHtml(it) + '</span></div>' +
       '<div class="card-b">' + subId() +
       '<div class="small">' + esc(trunc(String(b.reason || ''), 300)) + '</div>' +
+      // #454 规则 9：bind 裁决请求也是申请——申请方（judge:bind）→ 裁决方 + 理由原文。
+      adjudicatorHtml(applicantTextOf(applicantRowOf(it))) +
+      applicantLineHtml(applicantRowOf(it)) +
+      justificationLineHtml(applicantRowOf(it)) +
       '<div class="small faint" style="margin-top:6px;border-top:1px dashed var(--border);padding-top:6px">' +
         esc(tr('批准下发：这条运行会继续执行，由下一轮裁决按判定下发修复。')) +
       '</div>' +
@@ -823,10 +933,16 @@ export function itemHtml(ctx, it, idx, focused = false, selected = true) {
   const scope = d.scope || 'global';
   return '<div class="card ap-item" data-ap-item="' + esc(apKeyOf(d)) + '"' + hl + '>' +
     '<div class="card-h">' + apTitleHtml(it, apHumanTitleOf(it)) +
-    '<span class="h-right">' + chip(apKindLabelOf(it), 'mute') + ' ' + kindBadge(d.kind) + ' ' + chip(tr('草稿: ') + (d.fieldManager || '—'), 'mute') + ' ' + approvalDetailLinkHtml(it) + '</span></div>' +
+    '<span class="h-right">' + chip(apKindLabelOf(it), 'mute') + ' ' + kindBadge(d.kind) +
+    (draftPathWordFormBad(d) ? chip(tr('路径词形不合'), 'warn') : '') + ' ' +
+    chip(tr('草稿: ') + (d.fieldManager || '—'), 'mute') + ' ' + approvalDetailLinkHtml(it) + '</span></div>' +
     '<div class="card-b">' +
     '<div class="small faint mono"><span class="lk" data-go="' + esc(docRoute(d.kind, scope, d.name)) + '">' +
     esc(apInternalIdOf(it)) + '</span></div>' +
+    // #454 规则 9：申请方（fieldManager=来源词形）→ 裁决方（当前登录主体）+ 理由/摘要原文。
+    adjudicatorHtml(applicantTextOf(applicantRowOf(it))) +
+    applicantLineHtml(applicantRowOf(it)) +
+    justificationLineHtml(applicantRowOf(it)) +
     '<div data-apdiff="' + esc(apKeyOf(d)) + '"><div class="small faint">diff 现读中…</div></div>' +
     // #283 只读会话：草稿批准按钮同样不出假面（批准=Apply 写面，只读必 403）。
     // #357（2026-12-08 用户裁决）：审批卡三按钮 批准（=Apply）/忽略/复议——「编辑器」词形退役；
@@ -845,10 +961,10 @@ export function itemHtml(ctx, it, idx, focused = false, selected = true) {
 export function refreshPendingCount(ctx) {
   const el = document.querySelector('[data-ap-count]');
   if (!el) return;
-  el.innerHTML = esc(tr('待你处理')) + ' <b>' + pendingItems(ctx).length + '</b> ' + esc(tr('件（与总览收件箱同源）'));
+  el.querySelector('b').textContent = String(pendingItems(ctx).length);
 }
 
-/** 草稿正文 404（=草稿不存在）判据：只认 404 或后端 ErrNoDraft 词形——网络/5xx 不冒充死稿。 */
+/** 草稿正文 404（=草稿不存在）判据：只认 404 或后端 ErrNoDraft 词形——网络/5xx 。 */
 export function isDeadDraftResult(r) {
   return !!r && !r.ok && (Number(r.status) === 404 || String(r.error || '').includes('草稿不存在'));
 }
@@ -914,7 +1030,7 @@ export async function applyDecisionDirect(ctx, target, decision) {
 }
 
 /** 判定死路同错计数（#57——不静默 toast 完事）：同锚同错第 3 次（超 2 次）自动转
- * NeedsHuman 事件上报（involved=判定锚、dedupKey 同错防风暴）；发布失败不冒充成功，
+ * NeedsHuman 事件上报（involved=判定锚、dedupKey 同错防风暴）；发布失败
  * 下一拍同错再试。成功即清计数——不跨成功累计。返回 true=已触发/已上报。 */
 export function noteDecisionDeadEnd(ctx, anchor, errText) {
   const a = String(anchor || 'unknown');
@@ -1010,7 +1126,7 @@ export function verdictDocNames(d) {
 /** 判决锚=run.Involved（后端 Generator.OnApprovalSuspended 消费的权威键——勿用卡头 r.workflow：
  * 编排器 core-workflow ≠ 挂起对象 gh-issue-trigger，用错=判决名必然 404）。involved 形
  * `Workflow/global/gh-issue-trigger`（可带后续逗号段），解析三段对象键；非 Workflow 词形
- * 回退卡头 r.workflow（防御——不冒充）。 */
+ * 回退卡头 r.workflow。 */
 export function verdictAnchorOf(r) {
   const inv = String((r && r.involved) || '').split(',')[0].trim();
   const m = /^(Workflow)\/([^/\s]+)\/([^/\s]+)$/.exec(inv);
@@ -1069,6 +1185,7 @@ async function hydrateVerdict(ctx, d, root = document) {
  * onGone=详情屏的失效注记回呼（不重绘双栏）；审批中心沿用默认整屏重绘。 */
 export function hydrateApprovalDetail(ctx, it, root = document, onGone = null) {
   if (!it || !root) return;
+  hydrateApprovalApplicant(ctx, root, it);
   if (it.kind === 'draft') { hydrateDiff(ctx, it.draft, root, onGone); return; }
   if (it.kind === 'run') {
     // #318 escalate 停等 run：判决文档/待批文稿注水不适用（升级不是稿审）——跳过，避免
@@ -1111,8 +1228,11 @@ async function approve(ctx, d, btn) {
   const lockNote = cur != null && expect != null ? (cur === expect ? tr('版本对齐 r') + cur : tr('版本已变化（现 r') + cur + tr(' vs 编辑基线 r') + expect + tr('——保存前请先刷新）')) : '';
   // #384（R-UX-15）：五段人读摘要进确认弹窗=多段块（每段【标签】独立成行、段间空行、
   // 附注段明示可忽略）——不拼进单行连排句；单行事实（对象/rv/版本对齐）收进弹窗标题下的事实行。
-  const approved = await confirmModal({
+  // #8 批注必填：批准（= Apply）确认弹窗带批注块（LLM 生成/手写均可）——批注入 reasonRef 落审批账。
+  const remarkRes = await remarkConfirmModal({
     title: tr('批准（= Apply）'),
+    decision: 'approve',
+    contextText: d.kind + '/' + d.name + (lastSave ? '\n' + lastSave : ''),
     body: '<div class="small faint" style="margin-bottom:6px">' + esc(tr('确认批准（Apply）') + d.kind + '/' + d.name +
       tr('？dry-run 已过（rv=') + String(cur) + '）' + (lockNote ? '；' + lockNote : '') + '。</div>' +
       (lastSave
@@ -1120,12 +1240,13 @@ async function approve(ctx, d, btn) {
         : '<div class="small faint">' + esc(tr('（无改动说明——请看审批卡 diff 再决定）')) + '</div>')),
     confirmText: tr('批准'),
   });
-  if (!approved) return;
+  if (!remarkRes || !remarkRes.ok) return;
+  const approved = true;
   btn.disabled = true;
   btn.textContent = tr('保存中…');
   const r = await ctx.api.apply({
     kind: d.kind, scope: d.scope || 'global', name: d.name, fromDraft: true,
-    fieldManager: 'console:approve', reasonRef: 'console:approve',
+    fieldManager: 'console:approve', reasonRef: approveReasonRefOf(remarkRes.note), // #8 批注落审批账
   });
   btn.disabled = false;
   btn.textContent = tr('批准（= Apply）');
@@ -1144,10 +1265,55 @@ async function approve(ctx, d, btn) {
   if (savedNote) toast(esc(tr('已保存生效：') + savedNote), 'ok');
 }
 
+async function approveDocumentGroup(ctx, button) {
+  const members = batchMembersOf(button.getAttribute('data-ap-doc-batch'));
+  const pending = new Map(pendingItems(ctx).map((item) => [item.key, item]));
+  const group = approvalGroupsOf(members.map((key) => pending.get(key)).filter(Boolean))
+    .find((value) => value.items.length === members.length && value.items[0]?.kind === 'draft');
+  if (!group) { toast(esc(tr('文档组已变化，请刷新后重新确认')), 'error'); return; }
+  const drafts = group.items.map((item) => item.draft);
+  const applyDraft = (draft, dryRun, reasonRef) => ctx.api.apply({
+    kind: draft.kind, scope: draft.scope || 'global', name: draft.name, fromDraft: true,
+    expectedDraftUpdatedAt: draft.updatedAt, dryRun, fieldManager: 'console:approve', reasonRef,
+  });
+  button.disabled = true;
+  try {
+    for (const draft of drafts) {
+      const result = await applyDraft(draft, true, group.key);
+      if (!result.ok || Number(result.data?.rv) !== Number(draft.baseResourceVersion)) {
+        toast(esc(tr('文档组预检失败，尚未应用任何文档') + ' · ' + draft.name), 'error');
+        return;
+      }
+    }
+    const decision = await remarkConfirmModal({
+      title: tr('批准整组'), decision: 'approve',
+      contextText: drafts.map((draft) => draft.name).join('、'),
+      body: '<ul>' + drafts.map((draft) => '<li>' + esc(draft.name) + '</li>').join('') + '</ul>',
+      confirmText: tr('批准整组'),
+    });
+    if (!decision?.ok) return;
+    let applied = 0;
+    for (const draft of drafts) {
+      const result = await applyDraft(draft, false, approveReasonRefOf(group.key + ' ' + decision.note));
+      if (!result.ok) {
+        toast(esc(tr('文档组应用中断') + ' ' + applied + '/' + drafts.length + ' · ' + draft.name), 'error');
+        break;
+      }
+      applied++;
+      ignored.add(draftKey(draft));
+    }
+    if (applied === drafts.length) toast(esc(tr('整组已批准') + ' · ' + applied), 'ok');
+    const snapshot = await ctx.api.snapshot();
+    if (snapshot.ok) { ctx.store.init(snapshot.data); apRerender(ctx); }
+  } finally {
+    button.disabled = false;
+  }
+}
+
 /** #357 复议留痕回读词形（纯函数，node 直测）：草稿摘要缺席=空串（不编造）；
  * 摘要在=「摘要：…（fieldManager=xxx）」——批准回执/确认框与审批卡「上次修改」同源。 */
 export function draftLastSaveNoteOf(d) {
-  const s = String((d && d.summary) || '').trim();
+  const s = stripHtml(String((d && d.summary) || '').trim()); // #478：上游摘要可能带富文本 HTML——纯文本化再入弹窗/回执
   if (!s) return '';
   const fm = String((d && d.fieldManager) || '');
   // #384（R-UX-15）：五段摘要按生成面词形整块透传（\n\n 段间空行保留）——不在回执词形里
@@ -1157,51 +1323,48 @@ export function draftLastSaveNoteOf(d) {
 
 /** 批闸事件发布（§19 R3——run 在 AwaitingApproval 闸锚挂起后恢复的唯一人工通路：
  * 发布 ApprovalGranted（run 沿声明相位序列续行）/ ApprovalRejected（run 终态 Failed）。
- * involved=事件携带的 Workflow 锚；dedupKey=console-<eventId>；失败=显式 toast 不装成功
+ * involved=事件携带的 Workflow 锚；dedupKey=console-<eventId>；失败=显式 toast
  * （2026-11-28 弹窗裁决——style.md §3.3）。 */
 /** rejectWithEdit 驳回前编辑具体内容（2026-12-02 用户令「拒绝前端要可以编辑具体内容」）：
  * 摊开被批对象正文为可编辑 textarea——可「存草稿并驳回」（改动落草稿，后续仍能 Apply）或
- * 原样驳回。自建 DeepSeek 风格弹窗（.chat-modal 族，与 confirmModal 同源 token），
- * 返回 'cancel' | 'reject' | 'save'。anchor 词形=Kind/scope/name。 */
+ * 原样驳回。返回所选动作及编辑内容。anchor 词形=Kind/scope/name。 */
 async function rejectWithEdit(ctx, anchor, runNo) {
   const parts = String(anchor || '').split('/');
-  if (parts.length < 3) return 'reject'; // 锚不完整=没有可编辑对象，交回原驳回路径
+  if (parts.length < 3) return { action: 'reject' }; // 锚不完整=没有可编辑对象，交回原驳回路径
   const [kind, scope, name] = parts;
   let content = '';
   try {
     const r = await ctx.api.object(kind, scope, name);
     if (r && r.ok && r.data) content = String(r.data.content || '');
   } catch { /* 读失败=只给原样驳回 */ }
-  return new Promise((resolve) => {
-    const modal = document.createElement('div');
-    modal.className = 'chat-modal';
-    modal.setAttribute('data-cc-modal', '1');
-    modal.innerHTML = '<div class="chat-modal-mask" data-rje-mask></div>' +
-      '<div class="chat-modal-panel" style="width:680px;max-width:calc(100vw - 48px)">' +
-      '<div class="chat-modal-head"><div class="chat-modal-title">' + esc(tr('驳回前编辑内容')) + '</div></div>' +
-      '<div class="chat-modal-body" style="max-height:70vh;overflow:auto">' +
-      '<div class="small faint" style="margin-bottom:6px">' + esc(tr('被批对象：')) +
+  const modal = createDialog({
+    title: tr('驳回前编辑内容'),
+    wide: true,
+    body: '<div class="small faint">' + esc(tr('被批对象：')) +
       '<b class="mono">' + esc(kind + '/' + scope + '/' + name) + '</b>' +
       (runNo ? ' · run <b class="mono">' + esc(String(runNo)) + '</b>' : '') + '</div>' +
       (content
-        ? '<textarea data-rje-text style="width:100%;min-height:300px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.5"></textarea>'
-        : '<div class="small" style="color:var(--warn)">' + esc(tr('对象正文读取失败（或为空）——只能原样驳回。')) + '</div>') +
-      '</div>' +
-      '<div style="display:flex;justify-content:flex-end;gap:8px;padding:12px 16px 16px">' +
-      '<button type="button" class="btn btn-secondary sm" data-rje="cancel">' + esc(tr('取消')) + '</button>' +
-      '<button type="button" class="btn btn-ghost btn-danger sm" data-rje="reject">' + esc(tr('原样驳回')) + '</button>' +
-      (content ? '<button type="button" class="btn btn-ghost btn-danger sm" data-rje="save">' + esc(tr('存草稿并驳回')) + '</button>' : '') +
-      '</div></div>';
-    const host = (typeof document !== 'undefined' && document.querySelector('.cc-app')) || document.body;
-    const done = (v) => { modal.remove(); document.removeEventListener('keydown', onKey, true); resolve(v); };
-    const onKey = (e) => { if (e.key === 'Escape') done('cancel'); };
-    document.addEventListener('keydown', onKey, true);
-    modal.querySelector('[data-rje-mask]').addEventListener('click', () => done('cancel'));
-    modal.querySelectorAll('[data-rje]').forEach((b) => b.addEventListener('click', () => done(b.getAttribute('data-rje'))));
-    const ta = modal.querySelector('[data-rje-text]');
-    if (ta) ta.value = content; // 用 value 注入避免 HTML 转义丢失原文
-    host.appendChild(modal);
+        ? '<textarea class="form-control mono" data-rje-text rows="14" aria-label="' + esc(tr('被批对象')) + '"></textarea>'
+        : '<div class="small" style="color:var(--warn)">' + esc(tr('对象正文读取失败（或为空）——只能原样驳回。')) + '</div>'),
+    footer: '<button type="button" class="btn btn-secondary" data-rje="cancel">' + esc(tr('取消')) + '</button>' +
+      '<button type="button" class="btn btn-ghost btn-danger" data-rje="reject">' + esc(tr('原样驳回')) + '</button>' +
+      (content ? '<button type="button" class="btn btn-ghost btn-danger" data-rje="save">' + esc(tr('存草稿并驳回')) + '</button>' : ''),
   });
+  const textarea = modal.querySelector('[data-rje-text]');
+  if (textarea) textarea.value = content;
+  let action = 'cancel';
+  let finish;
+  const result = new Promise((resolve) => { finish = resolve; });
+  const close = await showDialog(modal, {
+    initialFocus: textarea ? '[data-rje-text]' : '[data-rje="cancel"]',
+    onClose: () => finish({ action, content: textarea?.value || '' }),
+  });
+  if (!close) return { action: 'cancel' };
+  modal.querySelectorAll('[data-rje]').forEach((button) => button.addEventListener('click', () => {
+    action = button.dataset.rje;
+    close();
+  }));
+  return result;
 }
 
 async function pubGateDecision(ctx, btn, grant) {
@@ -1212,14 +1375,13 @@ async function pubGateDecision(ctx, btn, grant) {
   if (!grant) {
     // 用户令（2026-12-02）：拒绝前可编辑具体内容——编辑面里选「原样驳回」= 直接走下面的
     // 发布逻辑；选「存草稿并驳回」= 先落草稿再发布。
-    const pick = await rejectWithEdit(ctx, anchor, Number(btn.getAttribute('data-ap-run') || 0) || 0);
-    if (pick === 'cancel') return;
-    if (pick === 'save') {
-      const ta = document.querySelector('[data-rje-text]');
+    const edit = await rejectWithEdit(ctx, anchor, Number(btn.getAttribute('data-ap-run') || 0) || 0);
+    if (edit.action === 'cancel') return;
+    if (edit.action === 'save') {
       const parts = String(anchor || '').split('/');
       const sr = await ctx.api.saveDraft({
         kind: parts[0], scope: parts[1], name: parts[2],
-        content: ta ? String(ta.value || '') : '',
+        content: edit.content,
         fieldManager: 'console:approve', summary: tr('驳回前人工编辑'),
       });
       if (!sr || !sr.ok) {
@@ -1237,25 +1399,28 @@ async function pubGateDecision(ctx, btn, grant) {
     const rr = (ctx.store.runs() || []).find((x) => x && String(x.run) === String(runNo0));
     return !!rr && String(rr.phase || '') === 'Paused' && String(rr.suspendWhy || '') === 'escalate';
   })();
-  const confirmed = await confirmModal({
+  const runNo = Number(btn.getAttribute('data-ap-run') || 0) || 0;
+  const item = grant ? pendingItems(ctx).find((entry) => entry?.key === key) : null;
+  // #8 批注必填：判定确认弹窗带批注块（驳回恒必填、批准默认必填）+「LLM 生成」；
+  // 空批注确认不关闭（内联提示），批注随判定载荷 note 上行落审批账。
+  const confirmed = await remarkConfirmModal({
     title: grant ? (isEscRun ? tr('批准恢复') : tr('批准继续')) : tr('驳回终止'),
-    body: esc(grant
-      ? (isEscRun ? tr('确认批准恢复执行？') : tr('确认批准继续？'))
-      : tr('确认驳回终止？')) + ' <b class="mono">' + esc(anchor) + '</b>' +
-      esc(grant
-        ? (isEscRun
-          ? tr('：批准后这条运行从升级暂停点恢复，回到暂停前的相位继续执行。')
-          : tr('：批准后这条运行会从当前等待点继续往下执行。'))
-        : tr('：驳回后这条运行会立即终止并标记为失败，不能恢复。')),
+    decision: grant ? 'approve' : 'reject',
+    contextText: anchor,
+    body: (grant
+      ? runApprovalTargetHtml(anchor, runNo, isEscRun, applicantRowOf(item))
+      : esc(tr('确认驳回终止？')) + ' <b class="mono">' + esc(anchor) + '</b>' +
+        esc(tr('：驳回后这条运行会立即终止并标记为失败，不能恢复。'))),
     confirmText: grant ? tr('批准') : tr('驳回'),
     danger: !grant,
   });
-  if (!confirmed) return;
-  const runNo = Number(btn.getAttribute('data-ap-run') || 0) || 0;
+  if (!confirmed || !confirmed.ok) return;
+  const decisionNote = String(confirmed.note || '');
   // #168(4) 二次复核：已批准/已终态的 run 不再重复发事件（按钮禁用只是首层防御，
   // 快照滞后/外部直调仍被本闸拦住；重挂后最新判定=ApprovalNeeded 则放行新一轮）。
+  let rr;
   if (runNo > 0) {
-    const rr = ((ctx.store && typeof ctx.store.runs === 'function') ? (ctx.store.runs() || []) : [])
+    rr = ((ctx.store && typeof ctx.store.runs === 'function') ? (ctx.store.runs() || []) : [])
       .find((x) => x && String(x.run) === String(runNo));
     if (rr && (runGrantedInLedger(ctx.store, rr) || runTerminalIn(ctx.store, rr))) {
       toast(esc(tr('这条运行已处理（已批准或已终态）——不重复发布。')), 'accent');
@@ -1265,11 +1430,12 @@ async function pubGateDecision(ctx, btn, grant) {
   btn.disabled = true;
   btn.textContent = tr('发布中…');
   const payload = { type: grant ? 'ApprovalGranted' : 'ApprovalRejected', involved: anchor, ...(runNo > 0 ? { run: runNo } : {}) };
+  if (decisionNote) payload.note = decisionNote; // #8 批注随判定入审批账（#276 note 透传）
   if (evId) payload.dedupKey = 'console-' + evId;
   // #168(4) 重复 approve 幂等：run 卡以 run 号+判定词为稳定键（已 granted/rejected 同窗口
-  // 不重复发）；无 run 锚的行（proposal/草稿）仍用会话内唯一键，不冒充幂等。
-  else if (runNo > 0) payload.dedupKey = 'console-' + (grant ? 'grant' : 'reject') + '-run' + runNo;
-  else payload.dedupKey = 'console-appr-' + key + '-' + Date.now(); // 无事件/run 锚——会话内唯一 dedup 键（不冒充幂等）
+  // 不重复发）；无 run 锚的行（proposal/草稿）仍用会话内唯一键。
+  else if (runNo > 0) payload.dedupKey = approvalDecisionKey(rr || { run: runNo }, grant);
+  else payload.dedupKey = 'console-appr-' + key + '-' + Date.now(); // 无事件/run 锚——会话内唯一 dedup 键
   const r = await ctx.api.eventPub(payload);
   if (!r.ok) {
     btn.disabled = false;
@@ -1278,6 +1444,7 @@ async function pubGateDecision(ctx, btn, grant) {
     return;
   }
   ignored.add(key);
+  if (grant) toast(esc(tr(isEscRun ? '已提交本次恢复批准' : '已提交本次继续批准')), 'accent');
   const card = btn.closest('.ap-item');
   if (card) card.remove();
   ctx.api.snapshot().then((s) => { if (s.ok) ctx.store.init(s.data); apRerender(ctx); });
@@ -1285,7 +1452,7 @@ async function pubGateDecision(ctx, btn, grant) {
 
 /** Proposal 判定动作（F-09 ②批闸闭环——批准/驳回=Apply 判定通路：
  * fieldManager=console:approve|console:reject（apiserver 落 approval_log + 随行发布
- * ApprovalGranted/Rejected——与草稿批准同一条 Apply 链零旁路；失败=alert 显式不装成功）。
+ * ApprovalGranted/Rejected——与草稿批准同一条 Apply 链零旁路；失败=alert 显式）。
  * #57 案 A：fromDraft 草稿缺席=通路选型死路（判定不该以草稿缓存为前置）——自动降级为
  * 对象现势直写（content 全文+rv+翻转 spec.status，本例人工通路同款）。 */
 /** 提案 Apply 判定核（#380 单点；approvals-dedup380.js 同类组判定共用——拆分件经本出口
@@ -1438,7 +1605,7 @@ export function flipBindFriddleStatus(content, to, reason) {
 /* #284 bind 判决动作：批准下发/驳回=既有审批信号词形（ApprovalGranted/ApprovalRejected，
  * ResumeSignal 同源——involved=计划项 involved（Repository 锚）∧ run 号定向到产生该 bind
  * 的工作流 run；dedupKey=bindDecisionDedupKey（事件账留痕——防重复发布，下世代 judge/人
- * 经事件账读裁决）。失败=显式 toast 带原因词形（#283 同口径），不装成功。 */
+ * 经事件账读裁决）。失败=显式 toast 带原因词形（#283 同口径）。 */
 async function bindDecision(ctx, it, decision, btn, chosenOption) {
   const b = (it && it.bind) || {};
   const isApprove = decision === 'approve';
@@ -1495,6 +1662,31 @@ export function ledgerDecisions() { return ['', 'granted', 'rejected']; }
 export function ledgerDecisionOf(v) {
   const s = String(v == null ? '' : v);
   return ledgerDecisions().includes(s) ? s : '';
+}
+
+/* ── #477 词 tab 过滤：已决记录按「左栏分组词」同族词形筛选（提案/设计文档/run 批/判定）── */
+
+/** 词 tab 闭合集（''=全部；词形=人话，与待批左栏分组词同源——不发明第五个词）。 */
+export function ledgerWords() { return ['', '提案', '设计文档', 'run 批', '判定']; }
+
+/** 行→词归一（纯函数）：obj kind 主判据（Proposal→提案、DesignDoc→设计文档）；
+ * Workflow/闸批注→run 批；其余→判定（闭合集兜底，不发明新词）。 */
+export function ledgerWordOf(x) {
+  const r = (x && typeof x === 'object') ? x : {};
+  const kind = String(r.obj || '').split('/')[0] || '';
+  const fm = String(r.fieldManager || '') + ' ' + String(r.reasonRef || '');
+  if (kind === 'Proposal') return '提案';
+  if (kind === 'DesignDoc') return '设计文档';
+  if (kind === 'Workflow' || /run|approve-resume/i.test(fm)) return 'run 批';
+  return '判定';
+}
+
+/** 词过滤行集（纯函数；word 在闭合集外=全部）。 */
+export function ledgerWordFilterRows(rows, word) {
+  const w = String(word == null ? '' : word);
+  const arr = Array.isArray(rows) ? rows : [];
+  if (!ledgerWords().includes(w) || w === '') return arr.slice();
+  return arr.filter((x) => ledgerWordOf(x) === w);
 }
 
 /** 行集过滤（decision 词形见 ledgerDecisionOf；ts 降序假设由服务端保证——本面不再排序）。 */
@@ -1571,7 +1763,7 @@ export function ledgerDetailFields(x) {
 /** 已决记录（现读不缓存；缺席=诚实降级）。#180：状态过滤 chips+统计 / 翻页 / 行点击
  * 只读详情展开（账面全字段，无审批按钮——判定已决不重开）。视图态（过滤词形/页码/展开键）
  * 挂容器 data-* 属性——重绘不丢态、深链无关。 */
-let ledgerView = { decision: '', who: '', page: 0, open: '' }; // who=判定主体过滤 tab（2026-12-05 用户令：已决记录要能看谁决策的）
+let ledgerView = { decision: '', who: '', word: '', page: 0, open: '' }; // who=判定主体过滤 tab（2026-12-05 用户令）；word=#477 词 tab 过滤
 
 async function hydrateLedger(ctx) {
   const stamp = typeof location !== 'undefined' ? location.hash : '';
@@ -1588,6 +1780,11 @@ async function hydrateLedger(ctx) {
   }
   const all = (r.data && Array.isArray(r.data.approvals)) ? r.data.approvals : [];
   const stats = ledgerStatsOf(r.data && r.data.stats, all, ledgerView.decision);
+  const ledgerTotal = document.querySelector('[data-ap-ledger-count]');
+  if (ledgerTotal && !ledgerView.decision) {
+    ledgerTotal.textContent = String(stats.granted + stats.rejected);
+    ledgerTotal.hidden = false;
+  }
   // 判定主体 tab（2026-12-05 用户令：按 judgedBy 归组计数——人批的/agent 批的/谁决策一目了然）。
   // #318 计数口径与全集同源：stats.by（服务端全量 GROUP BY judgedBy）优先；旧后端/夹具
   // 无该键才回退本页账行窗口自拼（降级词形「仅统计已载 N 条」——不再冒充全集）。
@@ -1602,8 +1799,10 @@ async function hydrateLedger(ctx) {
   }
   const whoList = [''].concat([...whoCounts.entries()].sort((a, b) => b[1] - a[1]).map((e) => e[0]));
   const whoTotal = [...whoCounts.values()].reduce((a, b) => a + b, 0);
-  const rows = ledgerFilterRows(all, ledgerView.decision)
+  const baseRows = ledgerFilterRows(all, ledgerView.decision)
     .filter((x) => !ledgerView.who || String(x.judgedBy || 'anonymous') === ledgerView.who);
+  // #477 词 tab：在判定/主体过滤之上再按词形筛；chip 计数与当前上层过滤集同源（相加=总数）。
+  const rows = ledgerWordFilterRows(baseRows, ledgerView.word);
   const pages = ledgerPageCount(rows, size);
   if (ledgerView.page >= pages) ledgerView.page = pages - 1;
   const pageRows = ledgerPageRows(rows, ledgerView.page, size);
@@ -1622,26 +1821,30 @@ async function hydrateLedger(ctx) {
       '<span class="small faint">' + (ledgerView.page + 1) + '/' + pages + '</span> ' +
       '<button type="button" class="btn btn-chip sm" data-ap-page="next"' + (ledgerView.page >= pages - 1 ? ' disabled' : '') + '>' + esc(tr('下一页')) + '</button></span>'
     : '';
+  const wordChips = ledgerWords().map((w) => {
+    const on = ledgerView.word === w;
+    const cnt = w === '' ? baseRows.length : baseRows.filter((x) => ledgerWordOf(x) === w).length;
+    return '<button type="button" class="btn btn-chip sm' + (on ? ' active' : '') + '" data-ap-word="' + esc(w) +
+      '" title="' + esc(tr('按类型词形过滤已决记录')) + '">' + esc(w === '' ? tr('全部') : w) + ' ' + cnt + '</button>';
+  }).join(' ');
   const whoChips = whoList.map((w) => {
     const on = ledgerView.who === w;
     const label = w === '' ? tr('全部主体') : w;
     const cnt = w === '' ? whoTotal : (whoCounts.get(w) || 0);
     // #318 口径随行：全集计数=分母与各主体相加必相等；降级窗=显式「仅统计已载 N 条」注记
-    // （诚实口径，不冒充全集）。
     const tip = windowCounted
       ? esc(tr('仅统计已载 ') + all.length + tr(' 条（读面窗口）——升级服务端统计后此处=全集'))
       : esc(tr('与全集同源：各主体计数相加 = ') + whoTotal + tr('（全集）'));
     return '<button type="button" class="btn btn-chip sm' + (on ? ' active' : '') + '" data-ap-who="' + esc(w) +
       '" title="' + tip + '">' + esc(label) + ' ' + cnt + '</button>';
   }).join(' ');
-  slot.innerHTML = tr('<h2 class="sec-title">已决记录</h2>') +
-    // #318 排序与计数口径一行明示：时刻倒序=最新判决首屏；计数分母=审批账全集（chips 相加=总数）。
-    '<div class="small faint" style="margin-bottom:6px">' +
+  slot.innerHTML = tr('<div class="small faint" style="margin-bottom:6px">') +
     esc(tr('按时刻倒序（最新判决在最前）· 判定/主体计数=审批账全集（各 chip 相加=总数），翻页只影响下方明细行。')) +
     '</div>' +
     '<div style="margin-bottom:8px">' + chips + pager + '</div>' +
+    '<div style="margin-bottom:8px">' + wordChips + '</div>' +
     '<div style="margin-bottom:8px">' + whoChips + '</div>' +
-    '<div style="overflow-x:auto"><table class="tbl"><thead><tr>' +
+    '<div class="table-responsive"><table class="tbl"><thead><tr>' +
     tr('<th>时刻</th><th>主题 · 判断什么 · 结果</th><th>判定主体</th><th>rv</th><th></th></tr></thead><tbody>') +
     pageRows.map((x) => {
       const key = String(x.approvalId || (x.obj + ':' + x.ts));
@@ -1662,11 +1865,16 @@ async function hydrateLedger(ctx) {
     }).join('') +
     '</tbody></table></div>';
   slot.querySelectorAll('[data-ap-dec]').forEach((b) => b.addEventListener('click', () => {
-    ledgerView = { decision: ledgerDecisionOf(b.getAttribute('data-ap-dec')), who: ledgerView.who, page: 0, open: '' };
+    ledgerView = { decision: ledgerDecisionOf(b.getAttribute('data-ap-dec')), who: ledgerView.who, word: ledgerView.word, page: 0, open: '' };
     hydrateLedger(ctx);
   }));
   slot.querySelectorAll('[data-ap-who]').forEach((b) => b.addEventListener('click', () => {
-    ledgerView = { decision: ledgerView.decision, who: b.getAttribute('data-ap-who') || '', page: 0, open: '' };
+    ledgerView = { decision: ledgerView.decision, who: b.getAttribute('data-ap-who') || '', word: ledgerView.word, page: 0, open: '' };
+    hydrateLedger(ctx);
+  }));
+  slot.querySelectorAll('[data-ap-word]').forEach((b) => b.addEventListener('click', () => {
+    const w = b.getAttribute('data-ap-word') || '';
+    ledgerView = { decision: ledgerView.decision, who: ledgerView.who, word: ledgerWords().includes(w) ? w : '', page: 0, open: '' };
     hydrateLedger(ctx);
   }));
   slot.querySelectorAll('[data-ap-page]').forEach((b) => b.addEventListener('click', () => {
@@ -1703,7 +1911,7 @@ function inboxHtml(ctx) {
     const main = String((x && (x.digest || x.title || x.summary || x.kind)) || '—');
     const cls = String((x && x.class) || (x && x.kind) || '');
     const at = relAge(String((x && x.at) || '')) || '';
-    // req-approval-bind-user-feishu：挂谁头上 / 哪个通道——未绑定如实标注，不冒充已指派。
+    // req-approval-bind-user-feishu：挂谁头上 / 哪个通道——未绑定如实标注。
     const who = x && x.assignee
       ? chip(tr('挂: ') + String(x.assignee) + (x.assigneeBasis ? '（' + String(x.assigneeBasis) + '）' : ''), 'mute')
       : (cls === 'ApprovalNeeded' ? chip(tr('挂: 未绑定'), 'warn') : '');
@@ -1720,8 +1928,12 @@ let apSelectedKey = '';
 
 /** 原位重绘（选中切换 / 出队 / 判定完成后——不导航、不丢屏）。
  * #160：审批详情屏 route='approval' 与主屏共享同一 view 容器——判定完成后回审批中心，
- * 不把双栏审批内容误画回详情屏（深链页动作与主屏同一条事件发布链）。 */
+ * 不把双栏审批内容误画回详情屏（深链页动作与主屏同一条事件发布链）。
+ * #477：判定动作后审批徽标同源强刷（失效 30s 缓存现读 inbox）——侧栏徽标与页内计数
+ * 不再「快照未刷新」劈叉。 */
 function apRerender(ctx) {
+  if (ctx?.signal?.aborted) return;
+  try { invalidatePendingCounts(); void refreshPendingInbox(ctx && ctx.api); } catch { /* 无 api 环境 */ }
   const route = String((ctx && ctx.route) || '');
   if (route && route !== 'approvals' && route !== 'inbox') {
     if (route === 'approval' && ctx.go) ctx.go('approvals');
@@ -1759,15 +1971,16 @@ function probeFocusRun(ctx, focus, rawItems) {
 }
 
 /** 审批屏本体（#121 双栏：左紧凑清单 + 右判读面板；支持 approvals/:focus 定位）。
- * #210：页面升级为「Agent 辅助」——询问等待（agent ask-user 会话投影）与 Workflow 审批
+ * #210：「待处理」包含智能体提问（agent ask-user 会话投影）与工作流审批
  * 双 tab 合流；Workflow 审批面板保持既有待审/已决/收件箱三段不变。 */
 let apTab = '';       // ''=未手选（按计数挑默认 tab）；用户点 tab 后记住本次会话选择
 let apQSel = '';      // 询问等待当前选中行 key
 let apQRequested = false;
 
-/* 审批卡「审什么」注水（2026-12-04 用户实证：opt-40 卡上只有「summary 缺席」）。
- * 审批项来自事件投影，字段不全；正文在 Proposal 对象里。逐条现读后回填标题/摘要/验收/影响。 */
+/* 审批项列表以摘要呈现，右栏只补充当前选中提案的详情。 */
 const proposalDetailCache = new Map();
+const proposalDetailPending = new Map();
+const proposalDetailKey = (proposal) => JSON.stringify([proposal?.scope || 'global', proposal?.name, proposal?.resourceVersion ?? proposal?.rv]);
 
 /** frontmatter 轻解析（与提案页同口径：spec 段顶格缩进键）。 */
 function approvalFieldsOf(content) {
@@ -1794,25 +2007,40 @@ function approvalFieldsOf(content) {
   return out;
 }
 
-/** 缺字段的 Proposal 审批项 → 现读正文 → 回填缓存 → 重绘一次。 */
-function hydrateProposalDetails(ctx, el) {
-  // Node 单测里没有 document：异步注水会在测试结束后回写 DOM → unhandledRejection。
-  if (typeof document === 'undefined') return;
-  if (!ctx || !ctx.api || typeof ctx.api.object !== 'function') return;
-  const need = pendingItems(ctx).filter((it) => it && it.kind === 'proposal' && it.proposal &&
-    !proposalDetailCache.has(String(it.proposal.name || '')) &&
-    !(String(it.proposal.summary || '').trim()));
-  if (!need.length) return;
-  Promise.all(need.map((it) => {
-    const name = String(it.proposal.name || '');
-    const scope = String(it.proposal.scope || 'global');
-    return ctx.api.object('Proposal', scope, name).then((r) => {
-      if (r && r.ok && r.data) proposalDetailCache.set(name, approvalFieldsOf(r.data.content));
-    }).catch(() => {});
-  })).then(() => {
-    // 测试里 document 可能在异步窗口中被撤销——再判一次并吞掉，避免未处理拒绝。
-    if (typeof document === 'undefined' || !el || !el.isConnected) return;
-    try { approvalsScreen(el, ctx); } catch { /* 页面已卸载/测试结束 */ }
+function hydrateApprovalApplicant(ctx, el, item) {
+  if (!item) return;
+  const banners = [...el.querySelectorAll('[data-ap-parties]')];
+  const applicants = [...el.querySelectorAll('[data-ap-applicant]')];
+  if (!banners.length) return;
+  const hash = globalThis.location?.hash;
+  void resolveApprovalApplicant(ctx.api, item).then((row) => {
+    if (!row || ctx.signal?.aborted || globalThis.location?.hash !== hash) return;
+    for (const slot of applicants) if (slot.isConnected) slot.outerHTML = applicantLineHtml(row);
+    for (const slot of banners) if (slot.isConnected) slot.outerHTML = adjudicatorHtml(applicantTextOf(row));
+  }).catch(() => {});
+}
+
+function hydrateSelectedProposal(ctx, el, it) {
+  const p = it?.proposal;
+  if (typeof document === 'undefined' || it?.kind !== 'proposal' || !p?.name ||
+      String(p.summary || '').trim() || ctx.signal?.aborted || !(ctx.api?.proposal || ctx.api?.object)) return;
+  const key = proposalDetailKey(p);
+  const previous = proposalDetailPending.get(key);
+  if (proposalDetailCache.has(key) || (previous && !previous.signal?.aborted)) return;
+  const request = { signal: ctx.signal };
+  proposalDetailPending.set(key, request);
+  const hash = globalThis.location?.hash;
+  const load = ctx.api.proposal
+    ? ctx.api.proposal(p.name, p.scope || 'global', request)
+    : ctx.api.object('Proposal', p.scope || 'global', p.name);
+  Promise.resolve(load).then((res) => {
+    if (!res?.ok || !res.data || request.signal?.aborted) return;
+    if (proposalDetailCache.size >= 128) proposalDetailCache.delete(proposalDetailCache.keys().next().value);
+    const fields = res.data.spec || approvalFieldsOf(res.data.content);
+    proposalDetailCache.set(key, fields);
+    if (el.isConnected && globalThis.location?.hash === hash && apSelectedKey === it.key) approvalsScreen(el, ctx);
+  }).catch(() => {}).finally(() => {
+    if (proposalDetailPending.get(key) === request) proposalDetailPending.delete(key);
   });
 }
 
@@ -1835,16 +2063,10 @@ function approvalsScreen(el, ctx) {
   const qN = questionCount(qs.rows);
   // #210：定位深链是审批对象，恒落 Workflow 审批；用户手选优先；否则有询问先看询问，
   // 0 询问落审批（R-UX-11 §5：0 计数项不作默认选中）。
-  const tab = focus ? 'approvals' : (apTab || (qN > 0 ? 'questions' : 'approvals'));
-  const qsel = (qs.rows.find((r) => r.key === apQSel) || qs.rows[0] || null);
+  const tab = focus ? 'approvals' : (apTab || (qN > 0 ? 'questions' : 'approvals'));  const qsel = (qs.rows.find((r) => r.key === apQSel) || qs.rows[0] || null);
 
-  // 全局 banner：计数 + 一次性策略提示 + 定位——重复文案全页仅一处。
-  const banner = '<div class="ap-banner" data-ap-banner>' +
-    '<div class="small" data-ap-count>' + esc(tr('待你处理')) + ' <b>' + items.length + '</b> ' +
-      esc(tr('件（Workflow 审批，与总览收件箱同源；侧栏徽标=同一投影，数字不同=快照未刷新）')) + '</div>' +
-    '<div class="small" data-aq-count>' + esc(tr('询问等待')) + ' <b>' + qN + '</b> ' + esc(tr('件（agent 会话里等你回答）')) + '</div>' +
-    '<div class="small faint">' + esc(tr('已决记录按时刻倒序，筛选计数与审批账全集同源')) +
-      ' · ' + esc(tr('非生产来源的草稿与判决已隔离，不作为审批依据')) + '</div>' +
+  const banner = items.length || focus || sessionReadonly() ? '<div class="ap-banner" data-ap-banner>' +
+    (items.length ? '<div class="small faint">' + esc(tr('非生产来源的草稿与判决已隔离，不作为审批依据')) + '</div>' : '') +
     // #283 只读会话：banner 一处明示（卡片按钮已替换为提示词形）。
     (sessionReadonly()
       ? '<div class="small" style="color:var(--warn)">' + esc(tr('只读会话无批准权') + '（' + (sessionWriteCap.reason || '写面拒绝') + '）——审批动作不可用，请登录或使用读写凭据。') + '</div>'
@@ -1856,15 +2078,20 @@ function approvalsScreen(el, ctx) {
           : tr('待审区暂无匹配项——可能已处理或尚未提交草稿，请核查下方已决记录。')) + '</span>' +
         chipGo(tr('清除定位'), 'approvals', 'mute', true)
       : '') +
-    '</div>';
+    '</div>' : '';
 
-  const tabs = '<div class="ap-tabs" role="tablist" aria-label="' + esc(tr('Agent 辅助分类')) + '">' +
+  const tabs = '<div class="ap-tabs" role="tablist" aria-label="' + esc(tr('人机协同分类')) + '">' +
     '<button type="button" class="ap-tab' + (tab === 'questions' ? ' active' : '') + '" role="tab" data-ap-tab="questions"' +
       ' aria-selected="' + (tab === 'questions' ? 'true' : 'false') + '">' +
-      esc(tr('询问等待')) + '<span class="ap-tab-n' + (qN ? ' hot' : '') + '">' + qN + '</span></button>' +
+      esc(tr('智能体提问')) + (qs.status === 'ready' ? '<span class="ap-tab-n' +
+      (qN ? ' hot' : '') + '">' + qN + '</span>' : '') + '</button>' +
     '<button type="button" class="ap-tab' + (tab === 'approvals' ? ' active' : '') + '" role="tab" data-ap-tab="approvals"' +
       ' aria-selected="' + (tab === 'approvals' ? 'true' : 'false') + '">' +
-      esc(tr('Workflow 审批')) + '<span class="ap-tab-n' + (items.length ? ' hot' : '') + '">' + items.length + '</span></button>' +
+      esc(tr('待我审批')) + '<span data-ap-count class="ap-tab-n' + (items.length ? ' hot' : '') + '"><b>' + items.length + '</b></span></button>' +
+    // #477：已决记录独立 tab——不再与待批混排单列滚动；徽标=审批账全集（hydrateLedger 现读回填）
+    '<button type="button" class="ap-tab' + (tab === 'ledger' ? ' active' : '') + '" role="tab" data-ap-tab="ledger"' +
+      ' aria-selected="' + (tab === 'ledger' ? 'true' : 'false') + '">' +
+      esc(tr('已决记录')) + '<span class="ap-tab-n" data-ap-ledger-count hidden></span></button>' +
     '</div>';
 
   // R-UX-11 §3：同因聚合置于左栏（matched 命中行保持置顶不平铺）；右栏判读面板唯一。
@@ -1876,30 +2103,39 @@ function approvalsScreen(el, ctx) {
   // #380 同内容提案合并：同指纹待审 Proposal ≥2 → 组条（badge 同类 N 条 + 点开明细 +
   // 同类批准/驳回一次）置顶；成员卡只在左栏出主卡（singlesHtml 指纹收敛）。
   const dupGroups = proposalDupGroupsOf(items);
-  const rows = batchBarHtml(batches) + proposalDupBarHtml(dupGroups) + aggGroupHtml(ctx, aggs, selIt) + singlesHtml(ctx, items, focus, selIt);
+  const groupedDocs = new Set(batches.filter((group) => group.items[0]?.kind === 'draft')
+    .flatMap((group) => group.items.map((item) => item.key)));
+  const individual = items.filter((item) => !groupedDocs.has(item.key) || item.key === focus);
+  const rows = batchBarHtml(batches) + proposalDupBarHtml(dupGroups) + aggGroupHtml(ctx, aggs, selIt) + singlesHtml(ctx, individual, focus, selIt);
   const detail = selIt
     ? itemHtml(ctx, selIt, 0, !!focus && matchesApprovalFocus(selIt, focus), true)
-    : emptyBox(tr('暂无待审事项'), '', chipGo(tr('回 Welcome'), 'welcome', 'acc', false));
+    : emptyBox(tr('暂无待审事项'));
 
-  const approvalPanel = banner +
+  const approvalPanel = banner + (selIt ?
     priorityNoteHtml('approvals') +
     '<div class="ap-grid">' +
       '<div class="ap-list" data-ap-list>' + rows + '</div>' +
       '<div class="ap-read" data-ap-read>' + detail + '</div>' +
-    '</div>' +
-    tr('<div data-ap-ledger style="margin-top:20px"><div class="small faint">已决记录现读中…</div></div>');
+    '</div>' : detail);
 
-  el.innerHTML = '<div class="view-inner">' +
-    screenHead(tr('Agent 辅助'), tr('Agent 问你的、Workflow 等你批的，都在这里处理')) +
+  // #477 已决 tab 面板（data-ap-ledger 槽移入本面板——待批 tab 不再混入已决行；现读仍在册）
+  const ledgerPanel = '<p class="small faint">' + esc(tr('已决记录按时刻倒序')) + '</p>' +
+    '<div data-ap-ledger style="padding-top:4px"><div class="small faint">已决记录现读中…</div></div>';
+
+  el.innerHTML = '<div class="view-inner workspace-page">' +
+    screenHead(tr('人机协同'), tr('回答智能体的提问，审批等待确认的事项')) +
     tabs +
     '<div class="ap-tab-panel" data-ap-panel="questions" role="tabpanel"' + (tab === 'questions' ? '' : ' hidden') + '>' +
       agentQuestionsPanelHtml(qs, qsel ? qsel.key : '') + '</div>' +
     '<div class="ap-tab-panel" data-ap-panel="approvals" role="tabpanel"' + (tab === 'approvals' ? '' : ' hidden') + '>' +
       approvalPanel + '</div>' +
+    '<div class="ap-tab-panel" data-ap-panel="ledger" role="tabpanel"' + (tab === 'ledger' ? '' : ' hidden') + '>' +
+      ledgerPanel + '</div>' +
     '</div>';
 
   // 判据注水只针对当前判读对象（右栏唯一容器——不点开就能读到判决/差异）。
-  hydrateApprovalDetail(ctx, selIt);
+  hydrateApprovalDetail(ctx, selIt, el);
+  if (tab === 'approvals') hydrateSelectedProposal(ctx, el, selIt);
   // #379：提案项强制 diff 区注水（右栏判读对象+左栏主卡都补——多链各自 diff 可见；
   // 同类组收敛后左栏只出主卡，右栏判读对象即主卡，四链实证的「看不出区别」两面同补）。
   if (selIt && selIt.kind === 'proposal') hydrateProposalDiff(ctx, selIt, el);
@@ -1960,13 +2196,12 @@ function approvalsScreen(el, ctx) {
   }
 }
 
-/** 现读会话询问投影并原位重绘（失败=页面显式降级，不冒充 0 件）。 */
+/** 现读会话询问投影并原位重绘。 */
 function refreshQuestions(el, ctx, force) {
-  const stamp = el;
+  const hash = globalThis.location?.hash;
   loadPendingQuestions(null, { force: force === true }).then(() => {
-    if (!stamp || stamp.isConnected === false) return;
-    if (apRoot !== stamp) return;
-    approvalsScreen(stamp, ctx);
+    if (!el?.isConnected || ctx.signal?.aborted || apRoot !== el || globalThis.location?.hash !== hash) return;
+    approvalsScreen(el, ctx);
   }).catch(() => {});
 }
 /** #160 卡片动作装配（审批中心双栏与审批详情整页共用——批闸/Apply/忽略同一条链）。 */
@@ -2012,21 +2247,24 @@ export function bindApprovalActions(ctx, root) {
       if (btn.disabled) return;
       const members = btn.getAttribute('data-ap-batch-grant') || btn.getAttribute('data-ap-batch-reject') || '';
       const grant = btn.hasAttribute('data-ap-batch-grant');
-      const ok = await confirmModal({
+      // #8 组判定同样批注必填（同一批注随全组成员入账）。
+      const rm = await remarkConfirmModal({
         title: grant ? tr('按组批准') : tr('按组驳回'),
-        body: esc(grant ? tr('确认对本批每件 run 发布批准？已决成员自动跳过。') : tr('确认对本批每件 run 发布驳回？驳回后运行终态 Failed，不能恢复；已决成员自动跳过。')) +
-          ' <b class="mono">' + esc(batchMembersOf(members).length) + tr(' 件</b>'),
+        decision: grant ? 'approve' : 'reject',
+        contextText: batchMembersOf(members).join('、'),
+        body: esc(tr('本批 ') + batchMembersOf(members).length + tr(' 件：确认逐件发布') + (grant ? '批准' : '驳回') +
+          (grant ? tr('？已处理的自动跳过。') : tr('？驳回后运行终止，不能恢复；已处理的自动跳过。'))),
         confirmText: grant ? tr('批准') : tr('驳回'),
         danger: !grant,
       });
-      if (!ok) return;
+      if (!rm || !rm.ok) return;
       btn.disabled = true;
       btn.textContent = tr('发布中…');
-      const res = await batchDecision(ctx, members, grant);
+      const res = await batchDecision(ctx, members, grant, rm.note);
       const parts = [];
       if (res.granted) parts.push(tr('批准 ') + res.granted);
       if (res.rejected) parts.push(tr('驳回 ') + res.rejected);
-      if (res.skipped) parts.push(tr('跳过（已决/无 run 号）') + res.skipped);
+      if (res.skipped) parts.push(tr('跳过（已处理）') + res.skipped);
       if (res.failed) parts.push(tr('失败 ') + res.failed);
       toast(esc(tr('按组判定：') + parts.join('、')), res.failed ? 'error' : 'accent');
       ctx.api.snapshot().then((s) => { if (s && s.ok) { ctx.store.init(s.data); apRerender(ctx); } });
@@ -2034,6 +2272,9 @@ export function bindApprovalActions(ctx, root) {
   });
   // #380 同类提案判定按钮（同类批准/驳回一次——确认与 Apply 判定在 proposalDupDecision
   // 单点：首成员走 Apply 判定通路，其余同类收敛出队；取消=零动作不误出队）。
+  root.querySelectorAll('[data-ap-doc-batch]').forEach((button) => {
+    button.addEventListener('click', () => approveDocumentGroup(ctx, button));
+  });
   root.querySelectorAll('[data-ap-dup-approve], [data-ap-dup-reject]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       if (btn.disabled) return;
@@ -2091,10 +2332,4 @@ export function bindApprovalActions(ctx, root) {
 
 export function render(el, ctx) {
   approvalsScreen(el, ctx);
-  hydrateProposalDetails(ctx, el);
-  // 审批项来自异步投影：首渲染时 pendingItems 可能还没到齐，延后一拍再补一次注水。
-  // 两个守卫（typeof document / isConnected）保证测试卸载后不会回写 DOM。
-  if (typeof document !== 'undefined') {
-    setTimeout(() => hydrateProposalDetails(ctx, el), 1200);
-  }
 }

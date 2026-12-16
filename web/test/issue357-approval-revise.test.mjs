@@ -73,7 +73,7 @@ test('① 审批卡词形：三按钮=批准（= Apply）/忽略/复议；「编
 
 test('② 复议入口接线 + 路由注册（approval-revise/:id 不被 approval/:id 吞）', () => {
   const main = src('src/main.js');
-  assert.match(main, /approvalRevise: \(\) => import\('\.\/screens\/approval-revise\.js'\)/, '屏加载器在册');
+  assert.match(main, /approvalRevise: \(\) => (?:loadWorkspaceScreen\()?import\('\.\/screens\/approval-revise\.js'\)/, '屏加载器在册');
   const revise = main.indexOf(".route('approval-revise/:id'");
   const detail = main.indexOf(".route('approval/:id'");
   assert.ok(revise > 0, 'approval-revise/:id 已注册');

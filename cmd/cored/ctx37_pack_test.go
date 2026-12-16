@@ -79,7 +79,7 @@ func TestCtx37AssembleRealPack(t *testing.T) {
 		t.Fatalf("TagCtxShard 差量装配不符: shards=%d delta=%v hit=%v", len(pack.Shards), pack.DeltaSearched, pack.ShardsHit)
 	}
 	if len(pack.Chunks) == 0 {
-		t.Fatal("chunks 零命中（不冒充真实包）")
+		t.Fatal("chunks 零命中")
 	}
 	for _, c := range pack.Chunks {
 		if c.Ref == "" || c.Hash == "" || c.Score <= 0 {
@@ -107,6 +107,10 @@ func TestCtx37PrefixStableAcrossTurns(t *testing.T) {
 	// 行为规则必须随会话 prefix 下发（req-ask-answer-ref-conflict-gate：不能只靠代码硬编码）。
 	if !strings.Contains(before, "回答≠直接落库") || !strings.Contains(before, "R-SESSION-1") {
 		t.Fatalf("prefix 缺回答 ref 冲突判定提示词: %q", before)
+	}
+	// bug 处置文档先行必须随会话 prefix 下发（#448，R-DOC-12：chat 各模式同一顺序）。
+	if !strings.Contains(before, "R-DOC-12") || !strings.Contains(before, "先文档、后代码") {
+		t.Fatalf("prefix 缺 bug 处置文档先行提示词: %q", before)
 	}
 	// 同参重复 GET 幂等（revision 不被读面推着走）。
 	p1Again, err := ctx37Assemble(ix, sid, "缓存", []string{"mech:cache"}, 30000)

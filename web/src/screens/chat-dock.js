@@ -7,6 +7,7 @@ import { t as tr } from '../core/i18n.js';
 import { objRoute } from '../render/chips.js';
 import { frontMetaOf, metaHeaderHtml } from '../render/meta-header.js';
 import { renderMarkdown, splitFrontmatter, rawDisclosure } from '../render/md.js';
+import { turnSources } from './policy-sources.js';
 import { extractRefs } from './chat-refs.js';
 import { humanWord } from '../core/human-words.js';
 import { openRefDetail } from './ref-detail.js';
@@ -94,7 +95,7 @@ export function lastUserQuery(nodes) {
   return '';
 }
 
-/** #235 ContextPack 摘要卡（右栏候选检索投影，不冒充真实装配包）。
+/** #235 ContextPack 摘要卡。
  * 有命中=篇数/约 tokens/查询词/tag + 前三条 kind/name/分数/why；空态=后端 emptyHint。 */
 export function ctxSummaryHtml(summary) {
   const s = summary && typeof summary === 'object' ? summary : {};
@@ -114,11 +115,12 @@ export function ctxSummaryHtml(summary) {
       '</button>';
   }
   const tokens = Number(s.tokens);
-  /* #292：tokens=0/缺席都是「未统计」——出「—」不冒充 0（12 篇候选不可能 0 tokens）。 */
+  /* #292：tokens=0/缺席都是「未统计」；#9 P1-5：「tokens —」对用户零信息量——未统计就不
+   * 出该段（篇数已够用），不再让「约 0 tokens」式噪音占摘要卡版面。 */
   const hasTokens = Number.isFinite(tokens) && tokens > 0;
   const tokTxt = hasTokens
     ? ' · ' + tr('约 {n} tokens').replace('{n}', String(Math.round(tokens)))
-    : ' · tokens —';
+    : '';
   const tagText = tags.length ? '（tag: ' + tags.join(', ') + '）' : '';
   const head = tr('上下文候选 {n} 篇').replace('{n}', String(chunks.length)) + tokTxt +
     (q ? ' · ' + tr('查询「{q}」').replace('{q}', q) : '') + tagText;
@@ -132,10 +134,12 @@ export function ctxSummaryHtml(summary) {
       '</span>';
   }).join('');
   return '<button type="button" class="chat-ctx-card" data-cc-ctx-summary-card data-cc-dock-drawer' +
-    ' title="' + esc(tr('展开资源抽屉')) + '">' +
+    /* #9 P1-5：实现术语（候选检索/索引 TopK/装配包）转译成用户语言上屏；原词形收进
+     * title（排障/深查仍可达——不静默抹掉，只是不占用户版面）。 */
+    ' title="' + esc(tr('候选检索 · 索引 TopK——非真实装配包')) + '">' +
     '<span class="chat-ctx-head">' + esc(head) + '</span>' +
     '<span class="chat-ctx-list">' + rows + '</span>' +
-    '<span class="chat-ctx-meta">' + esc(tr('候选检索 · 索引 TopK——非真实装配包')) + '</span>' +
+    '<span class="chat-ctx-meta">' + esc(tr('以上是本轮对话找到的参考内容——回复时引用，不改变你的文档。')) + '</span>' +
     '</button>';
 }
 
@@ -185,7 +189,9 @@ export function dockBodyHtml(tab, refs) {
     return '<div class="chat-dock-empty">' + esc(tr('标签已全部关闭——点对话里的引用可重新打开。')) + '</div>';
   }
   if (tab.key === RESOURCE_TAB_KEY) return resourceListHtml(refs);
-  if (tab.error) return '<div class="chat-dock-empty">' + esc(tab.error) + '</div>';
+  if (tab.error) return '<div class="chat-dock-empty">' + esc(tab.error) +
+    '<div style="margin-top:8px"><button type="button" class="btn btn-secondary sm" data-cc-dock-retry>' +
+    esc(tr('重试')) + '</button></div></div>';
   if (tab.html) return tab.html;
   return '<div class="chat-dock-empty">' + esc(tr('正文现读中…')) + '</div>';
 }
@@ -207,6 +213,8 @@ export function dockRailHtml() {
 export function paintRefs(el) {
   CHAT.refs = { ...extractRefs(CHAT.lastNodes), chunks: CHAT.refsChunks };
   if (CHAT.paintRefs) CHAT.paintRefs(CHAT.refs);
+  const proof=el?.querySelector?.('[data-turn-sources]');
+  if(proof) proof.innerHTML=turnSources(CHAT.transcriptCache?.events);
   // issue #64：阶段产物 chip 与引用条同源（转录文档对象）——注入右栏 Agent 流程卡
   setStageSources({ artifacts: CHAT.refs.docs });
   try { repaintSessionStages(el || CHAT.el); } catch { /* 右栏缺席不阻塞主链路 */ }
@@ -272,7 +280,7 @@ export async function refreshCtxChunks(el) {
       chunks,
       chunkCount: chunks.length,
     };
-    // 真装配包才记元信息（degraded 降级包不冒充第一段交付）。
+    // 真装配包才记元信息。
     CHAT.ctxAssembly = pack.degraded === false ? {
       revision: Number(pack.revision) || 0,
       prefixRevision: Number(pack.prefixRevision) || 0,
@@ -327,6 +335,11 @@ export function paintDock(el) {
     if (CHAT.builtin === true && n === 0) { count.textContent = ''; count.hidden = true; }
     else { count.hidden = false; count.textContent = '×' + String(n); } // #124 chip 计数同源
   }
+  const contextCount = el?.querySelector('[data-cc-context-count]');
+  if (contextCount) {
+    const candidates = CHAT.refs?.chunks?.length || 0;
+    contextCount.textContent = candidates ? '(' + candidates + ')' : '';
+  }
   const summary = el && el.querySelector ? el.querySelector('[data-cc-ctx-summary]') : null;
   if (summary) summary.innerHTML = ctxSummaryHtml(CHAT.ctxSummary); // #235 候选摘要卡
   const strip = el && el.querySelector ? el.querySelector('[data-cc-dock-tabs]') : null;
@@ -338,6 +351,19 @@ export function paintDock(el) {
   strip.innerHTML = dockTabsHtml(CHAT.dockTabs, CHAT.dockActive);
   const active = CHAT.dockTabs.find((x) => x.key === CHAT.dockActive) || null;
   body.innerHTML = dockBodyHtml(active, CHAT.refs);
+  // #10 修复：骨架初始 hidden（#124 常驻版面让位给资源 chip），但内容写完后必须翻转
+  // hidden——旧实现只写 innerHTML 不解 hidden，点引用后对象 200 也永远「抽屉不出」。
+  // 翻转条件：存在真实引用 tab（非资源占位 tab）才展开 tab 条与正文；纯资源 tab 走 chip 抽屉。
+  const realTabs = CHAT.dockTabs.filter((x) => x.key !== RESOURCE_TAB_KEY);
+  strip.hidden = !realTabs.length;
+  body.hidden = !active || active.key === RESOURCE_TAB_KEY;
+  // #10 打不开=可见重试出口：错误 tab 正文给「重试」按钮，不再静默无响应。
+  const retry = body.querySelector ? body.querySelector('[data-cc-dock-retry]') : null;
+  if (retry) retry.addEventListener('click', () => {
+    retry.disabled = true;
+    const c = (typeof window !== 'undefined' && window.__CC_CONSOLE_CTX__) || null;
+    void loadDockTab(el, c, active);
+  });
 }
 
 export function ensureDock(el, reset) {

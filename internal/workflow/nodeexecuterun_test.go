@@ -109,6 +109,77 @@ func TestNodeExecuteFailureStaysSuspended(t *testing.T) {
 	}
 }
 
+func TestNodeExecuteRejectsOutputsFromRetriedDispatch(t *testing.T) {
+	runs := NewRunLog(&RunOptions{Specs: SpecFunc(func(string) SpecView { return nodeExecSpec }), NodeExecuteRunner: &fakeNodeExecRunner{}})
+	runs.StartRun(nodeExecRunRec(), ExecutorBinding{Executor: ExecWorkflow, Target: "workflows/dev-loop"})
+	runs.Advance()
+	initial := runs.State().Runs[0]
+	clock := time.Now()
+	runs.mu.Lock()
+	runs.ring[0].StartedAt = clock.Add(-time.Hour)
+	runs.mu.Unlock()
+	if candidates, _ := runs.SweepStaleSuspended(time.Minute, clock, true); candidates != 0 {
+		t.Fatal("a newly dispatched node cannot be stale")
+	}
+	if retry := runs.ManualResume(initial.Run, "respawn", "operator", ""); !retry.Applied {
+		t.Fatalf("node retry was rejected: %s", retry.Reason)
+	}
+	current := runs.State().Runs[0]
+	art := NodeArtifact{Node: "lint-quick", Kind: "NodeResult", Name: "lint-quick:result", Role: "result", Summary: "old result"}
+	runs.CompleteNodeExecution(initial, "late result", true, "", []NodeArtifact{art})
+	state := runs.State().Runs[0]
+	if state.Status != RunSuspended || len(state.History) != len(current.History) || len(state.NodeArtifacts) != 0 {
+		t.Fatal("a superseded result changed the active node")
+	}
+	art.Summary = "current result"
+	runs.CompleteNodeExecution(current, "current result", true, "", []NodeArtifact{art})
+	state = runs.State().Runs[0]
+	if state.Status != RunRunning || len(state.NodeArtifacts) != 1 || state.NodeArtifacts[0].Summary != art.Summary {
+		t.Fatal("the active node did not advance with its own output")
+	}
+}
+
+type nodeExecuteServiceProbe struct {
+	runs *RunLog
+	seen chan RunRecord
+}
+
+func (probe *nodeExecuteServiceProbe) SpawnFromRun(run RunRecord, _ NodeView) {
+	current, _ := probe.runs.RunOf(run.Run)
+	probe.seen <- current
+}
+
+func TestNodeExecuteDecisionReleasesRunLockBeforeServiceSpawn(t *testing.T) {
+	probe := &nodeExecuteServiceProbe{seen: make(chan RunRecord, 1)}
+	spec := SpecView{
+		Phases: []string{"Idle", "Analyzing", "Executing"},
+		Transitions: []TransitionRow{
+			{From: "Idle", On: "advance", To: "Analyzing"},
+			{From: "Analyzing", On: "agent-ready", To: "Executing"},
+		},
+		Nodes: []NodeView{
+			{Name: "prepare", Phase: "Analyzing", Unit: "nodeExecute", NodeExecute: "prepare", Op: "run"},
+			{Name: "repair", Phase: "Executing", Unit: "service", Service: "example-service", Op: "repair"},
+		},
+	}
+	runs := NewRunLog(&RunOptions{Specs: SpecFunc(func(string) SpecView { return spec }),
+		NodeExecuteRunner: &fakeNodeExecRunner{}, ServiceSpawns: probe})
+	probe.runs = runs
+	start := runs.StartRunOutcome(nodeExecRunRec(), ExecutorBinding{Executor: ExecWorkflow, Target: "dev-loop"})
+	if !start.Accepted {
+		t.Fatalf("start rejected: %+v", start)
+	}
+	go runs.NodeExecuteSignal(start.RunID, "dev-loop", "prepared", true, "agent-ready")
+	select {
+	case current := <-probe.seen:
+		if current.Phase != "Executing" || current.SuspendWhy != SuspendService {
+			t.Fatalf("service saw a stale workflow state: %+v", current)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("service spawn could not read committed workflow state")
+	}
+}
+
 func TestNodeExecuteNilRunnerZeroFlip(t *testing.T) {
 	runs := NewRunLog(&RunOptions{Specs: SpecFunc(func(string) SpecView { return nodeExecSpec })})
 	runs.StartRun(nodeExecRunRec(), ExecutorBinding{Executor: ExecWorkflow, Target: "workflows/dev-loop"})

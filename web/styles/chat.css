@@ -6,9 +6,15 @@
 /* ---------- 三段式骨架（全高：view 内不再页面滚动） ---------- */
 .cc-app .chat-screen {
   display: flex; flex-direction: column;
-  height: calc(100vh - 48px - 1px); /* 顶栏高 48 + 底边线 1 */
+  height: 100%;
   min-height: 0; max-width: 1460px; margin: 0 auto;
 }
+.cc-app .chat-screen.chat-list { height: auto; }
+.cc-app .chat-detail { container: session / inline-size; --chat-column: 760px; --chat-gutter: clamp(12px, 3vw, 32px); }
+.cc-app .chat-detail .chat-top { padding: 8px 0 12px; }
+.cc-app .chat-detail .chat-top-title .chat-h1 { font-size: clamp(20px, 2vw, 25px); line-height: 1.24; letter-spacing: -.025em; }
+.cc-app .chat-detail .chat-state-bar { padding: 0 0 14px; }
+.cc-app .chat-detail .chat-main { gap: clamp(12px, 2vw, 28px); }
 .cc-app .chat-top {
   display: flex; align-items: center; gap: 10px;
   padding: 10px 4px 8px; flex: none; flex-wrap: wrap;
@@ -30,7 +36,19 @@
 }
 .cc-app .chat-backlinks { flex: none; padding: 0 4px; }
 .cc-app .chat-backlinks:empty { display: none; }
-.cc-app .chat-top-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex: none; }
+.cc-app .chat-top-actions {
+  margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; max-width: 100%;
+}
+.cc-app .chat-more { position: relative; }
+.cc-app .chat-more-actions {
+  position: absolute; inset-inline-end: 0; z-index: 4; display: grid; gap: 6px;
+  min-width: max-content; padding: 8px; border: 1px solid var(--border-2);
+  border-radius: var(--rad); background: var(--panel); box-shadow: var(--shadow);
+}
+.cc-app .chat-more summary { cursor: pointer; }
+.cc-app .chat-state-bar { display: flex; gap: 6px; flex-wrap: wrap; min-width: 0; padding: 0 4px 8px; }
+.cc-app .chat-state-bar:empty { display: none; }
+.cc-app .chat-state-bar > * { max-width: 100%; }
 .cc-app .chat-main { display: flex; flex: 1; min-height: 0; gap: 14px; align-items: stretch; position: relative; }
 
 /* ---------- 右栏（2026-11-27：三段卡+完整缓存上下文+Provider 抽屉常驻） ---------- */
@@ -72,18 +90,25 @@
   flex: 1; min-height: 0; overflow-y: auto; width: 100%; max-width: 1060px;
   margin: 0 auto; padding: 4px 4px 28px; display: flex; flex-direction: column; gap: 6px;
 }
+.cc-app .chat-list .chat-list-body { flex: none; overflow: visible; }
 .cc-app .chat-list-loading { padding: 22px 8px; }
 .cc-app .chat-list-empty { padding: 56px 16px; text-align: center; }
 .cc-app .chat-li {
   position: relative;
   display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
-  padding: 12px 42px 12px 16px; border: 1px solid var(--border); border-radius: var(--ds-rad-card);
+  padding: 10px 14px 10px 16px; border: 1px solid var(--border); border-radius: var(--ds-rad-card);
   background: var(--panel); color: var(--text); font: inherit; cursor: pointer;
   transition: border-color .12s, background .12s;
 }
 .cc-app .chat-li:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* #234：行右上角「复制链接」纯图标（#221 规范；不写文字）。 */
-.cc-app .chat-li-copy { position: absolute; top: 8px; right: 10px; opacity: .72; }
+.cc-app .chat-li .chat-li-copy { position: static; flex: none; white-space: nowrap; opacity: .78; }
+.cc-app .chat-list [data-cc-list-search] { display:flex; gap:8px; flex-wrap:nowrap; align-items:center; min-width:0; }
+.cc-app .chat-list [data-cc-list-search] input { flex:1; min-width:0; }
+@media(max-width: 680px) {
+ .cc-app .chat-list [data-cc-list-search] { width:100%; }
+ .cc-app .chat-li { gap:8px; padding-inline:10px; }
+ .cc-app .chat-list .chat-top-actions { margin-left:0; }
+}
 .cc-app .chat-li-copy:hover, .cc-app .chat-li-copy:focus-visible { opacity: 1; }
 .cc-app .chat-li:hover { border-color: var(--accent-dim); background: var(--panel-2); }
 .cc-app .chat-li.active { border-color: var(--accent); }
@@ -164,6 +189,8 @@
   scroll-behavior: auto;
 }
 .cc-app .chat-col { width: 100%; max-width: 800px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+.cc-app .chat-detail .chat-stream { padding: 18px var(--chat-gutter) 28px; }
+.cc-app .chat-detail .chat-col { max-width: var(--chat-column); gap: 20px; }
 
 /* 活体行（C-03）：正在调用 X…（已 N 秒） */
 .cc-app .chat-live {
@@ -189,8 +216,8 @@
 /* ---------- 消息族（C-07 版型） ---------- */
 .cc-app .chat-msg-user { display: flex; justify-content: flex-end; }
 .cc-app .chat-bubble {
-  max-width: 78%; background: var(--panel-2); border: 1px solid var(--border);
-  border-radius: var(--ds-rad-card); padding: 10px 16px;
+  max-width: 85%; background: var(--accent-dim);
+  border-radius: 18px 18px 5px 18px; padding: 10px 15px;
   white-space: pre-wrap; word-break: break-word; font-size: var(--fs-body); line-height: 1.6;
 }
 .cc-app .chat-msg-user .chat-pending { margin-top: 4px; font-size: var(--fs-micro); color: var(--text-3); }
@@ -201,7 +228,9 @@
 .cc-app .chat-sendfail-text { min-width: 0; word-break: break-word; }
 
 .cc-app .chat-msg-ai { display: flex; flex-direction: column; gap: 8px; width: 100%; }
-.cc-app .chat-md { word-break: break-word; font-size: var(--fs-body); line-height: 1.7; }
+.cc-app .chat-md { overflow-wrap: anywhere; font-size: var(--fs-body); line-height: 1.8; }
+.cc-app .chat-md :is(ol, ul) { padding-inline-start: 1.45em; }
+.cc-app .chat-md li + li { margin-top: .25em; }
 .cc-app .chat-md p { margin: 0 0 10px; }
 .cc-app .chat-md p:last-child { margin-bottom: 0; }
 .cc-app .chat-md :last-child { margin-bottom: 0; }
@@ -256,10 +285,8 @@
 .cc-app .chat-more > summary { cursor: pointer; }
 .cc-app .chat-more > .chat-samples { margin-top: 10px; }
 
-/* ---------- composer（C-08：radius-card 白卡 / 自增长 textarea / 圆形近黑发送钮） ---------- */
-/* composer+note 同列沉底：左右 24px 与转录列内边距同轴，子元素各自 800px 居中（#63）；
- * #136：引用条已移出本区，固定到右侧第三栏顶部。 */
-.cc-app .chat-dock { flex: none; padding: 10px 24px 14px; }
+/* The transcript and composer share the same column edges. */
+.cc-app .chat-dock { flex: none; padding: 8px var(--chat-gutter) 12px; }
 /* issue #67 ③：归档只读注记（composer 上方）。 */
 .cc-app .chat-archived {
   border: 1px solid var(--border-2); background: var(--panel); color: var(--text-3);
@@ -268,29 +295,33 @@
 .cc-app .chat-archived[hidden] { display: none; }
 .cc-app .chat-text[readonly] { opacity: .7; cursor: not-allowed; }
 .cc-app .chat-comp {
-  width: 100%; max-width: 800px; margin: 0 auto;
-  background: var(--panel); border: 1px solid var(--border-2); border-radius: var(--ds-rad-card);
-  box-shadow: var(--shadow); padding: 10px 12px;
-  display: flex; align-items: flex-end; gap: 10px;
+  width: 100%; max-width: var(--chat-column); margin: 0 auto;
+  background: var(--panel); border: 1px solid var(--border-2); border-radius: 20px;
+  box-shadow: 0 6px 20px rgb(20 27 49 / .055); padding: 12px;
 }
+.cc-app .chat-comp:focus-within { border-color: color-mix(in srgb, var(--accent), var(--border-2) 65%); }
+.cc-app .chat-comp[hidden] { display: none; }
+.cc-app .chat-comp-actions { display: flex; gap: 12px; align-items: center; }
 .cc-app .chat-text {
-  flex: 1; min-width: 0; border: 0; outline: none; resize: none;
+  display: block; width: 100%; min-width: 0; min-height: 54px; border: 0; resize: none;
   background: transparent; color: var(--text); font: inherit; font-size: var(--fs-body);
-  line-height: 1.55; max-height: 220px; padding: 4px 2px;
+  line-height: 1.55; max-height: 220px; padding: 4px 5px 8px;
 }
+.cc-app .chat-text:focus-visible { outline: none; }
 .cc-app .chat-text::placeholder { color: var(--text-3); }
 .cc-app .chat-send {
-  flex: none; width: 40px; height: 40px; border-radius: var(--rad-round);
+  flex: none; min-width: 36px; height: 36px; margin-inline-start: auto; padding: 0 10px;
+  border-radius: 11px;
   border: 0; cursor: pointer; background: var(--ds-btn-bg); color: var(--ds-btn-text);
-  display: inline-flex; align-items: center; justify-content: center;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   font-size: var(--fs-body); font-weight: 600; line-height: 1;
 }
 .cc-app .chat-send:hover { background: var(--ds-btn-hover); }
 .cc-app .chat-send:active { transform: translateY(1px); }
-.cc-app .chat-send:disabled { opacity: .45; cursor: not-allowed; }
+.cc-app .chat-send:disabled { background: var(--panel-3); color: var(--text-3); cursor: not-allowed; }
 .cc-app .chat-send.stop { background: var(--danger); }
 .cc-app .chat-send.stop:hover { background: var(--danger); filter: brightness(1.08); }
-.cc-app .chat-send-ico { display: inline-block; font-size: 16px; line-height: 1; }
+.cc-app .chat-send-ico { display: inline-block; font-size: 19px; line-height: 1; }
 /* #234：发送中 loading 圈（成功才清草稿；失败保留可重试）。 */
 .cc-app .chat-send .chat-send-spin { display: none; width: 14px; height: 14px; border-radius: 50%;
   border: 2px solid currentColor; border-top-color: transparent; animation: cc-send-spin .7s linear infinite; }
@@ -298,10 +329,14 @@
 .cc-app .chat-send.sending .chat-send-ico { display: none; }
 @keyframes cc-send-spin { to { transform: rotate(360deg); } }
 .cc-app .chat-foot {
-  width: 100%; max-width: 800px; margin: 6px auto 0; text-align: center;
+  margin-inline-start: auto; white-space: nowrap;
   font-size: var(--fs-micro); color: var(--text-3);
 }
-.cc-app .chat-note { width: 100%; max-width: 800px; margin: 6px auto 0; text-align: center; font-size: var(--fs-micro); color: var(--text-3); }
+.cc-app .chat-foot + .chat-send { margin-inline-start: 0; }
+.cc-app .chat-note, .cc-app .chat-saved-draft { max-width: var(--chat-column); margin: 6px auto 0; }
+.cc-app .chat-note { font-size: var(--fs-micro); color: var(--text-3); }
+.cc-app :is(.chat-note, .chat-saved-draft):empty { display: none; }
+.cc-app .chat-comp .chat-files-composer:not(:has(.chat-file-chip)):not(:has([data-chat-file-status]:not(:empty))) { display: none; }
 
 /* ContextPack 折叠条（chat 域占位——ex-block 基样式在 components.css） */
 .cc-app .chat-ctx { margin: 0 0 12px; }
@@ -470,23 +505,6 @@
 }
 .cc-app .chat-ref:hover .chat-ref-open { border-color: var(--accent); color: var(--accent); }
 
-/* B 批：详情弹窗 */
-.cc-app .chat-modal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; }
-.cc-app .chat-modal[hidden] { display: none; }
-.cc-app .chat-modal-mask { position: absolute; inset: 0; background: rgba(0,0,0,.45); }
-.cc-app .chat-modal-panel {
-  position: relative; z-index: 1; width: min(760px, calc(100vw - 48px)); max-height: min(78vh, 720px);
-  display: flex; flex-direction: column;
-  background: var(--panel); border: 1px solid var(--border-2); border-radius: var(--ds-rad-card);
-  box-shadow: var(--shadow); overflow: hidden;
-}
-.cc-app .chat-modal-head {
-  display: flex; align-items: center; gap: 10px; padding: 10px 14px;
-  border-bottom: 1px solid var(--border); flex: none;
-}
-.cc-app .chat-modal-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-small); color: var(--text); }
-.cc-app .chat-modal-acts { display: inline-flex; gap: 6px; flex: none; }
-.cc-app .chat-modal-body { padding: 14px 16px; overflow-y: auto; min-height: 0; }
 .cc-app .chat-modal-miss { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; }
 
 /* B 批：内联 code 文件提及（上游 fileMention 词形——可点 chip） */
@@ -534,18 +552,6 @@
 .cc-app .wf-graph-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 8px auto 0; padding: 2px 4px; width: fit-content; color: var(--text-3); font-size: var(--fs-tiny, 11px); }
 .cc-app .wf-legend-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .cc-app .wf-legend-side { display: inline-block; width: 22px; height: 10px; border: 1.4px dashed var(--border-2); border-radius: 3px; background: var(--panel); }
-
-/* toast 非阻断提示（2026-11-28 弹窗裁决——style.md §3.3：原生 alert 禁用，结果/错误=右上浮层，
- * DeepSeek token 体系：panel 底+shadow+语义色左条，3.5s 自动消散）。 */
-.cc-app .chat-toast-wrap { position: fixed; top: 18px; right: 18px; z-index: 70; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
-.cc-app .chat-toast {
-  min-width: 220px; max-width: 380px; padding: 10px 14px; font-size: var(--fs-small); color: var(--text);
-  background: var(--panel); border: 1px solid var(--border); border-left: 3px solid var(--danger, #d64545);
-  border-radius: var(--rad, 10px); box-shadow: var(--shadow, 0 6px 24px rgba(0,0,0,.12));
-  opacity: 1; transition: opacity .24s ease, transform .24s ease;
-}
-.cc-app .chat-toast.is-accent { border-left-color: var(--accent); }
-.cc-app .chat-toast.is-leaving { opacity: 0; transform: translateY(-6px); }
 
 /* #207：左清单开合把手整段退役（清单在 list 页，详情页无侧栏）。 */
 
@@ -871,12 +877,130 @@
   font-size: 12px; cursor: pointer; }
 .chat-target-head:hover { border-color: var(--acc, #38bdf8); color: var(--fg, #e2e8f0); }
 .chat-target-head.bound { border-style: solid; flex-wrap: wrap; }
-.chat-target-bar { margin: 0 0 6px; }
-.chat-target-bar-in { border: 1px solid var(--line, #334155); border-radius: 10px; padding: 6px 8px;
-  background: var(--panel, rgba(15, 23, 42, .55)); }
-.chat-target-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.chat-target-k { font-size: 12px; color: var(--fg-dim, #94a3b8); white-space: nowrap; }
-.chat-target-kind { width: auto; min-width: 108px; }
-.chat-target-name { flex: 1 1 180px; min-width: 140px; }
-.chat-target-hint { margin-top: 3px; }
+.cc-app .chat-target-bar { min-width: 0; }
+.cc-app .chat-target-control, .cc-app .chat-context-toggle {
+  display: inline-flex; align-items: center; max-width: 100%; gap: 7px; min-height: 34px;
+  padding: 0 9px; border: 1px solid var(--border); border-radius: 9px;
+  background: var(--panel); color: var(--text-2); font: inherit; font-size: var(--fs-small); cursor: pointer;
+}
+.cc-app .chat-target-control:hover, .cc-app .chat-context-toggle:hover { background: var(--panel-2); color: var(--text); }
+.cc-app .chat-target-control.is-bound { background: var(--accent-dim); color: var(--text); }
+.cc-app .chat-target-icon { font-size: 17px; line-height: 1; }
+.cc-app .chat-target-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-app .chat-target-chevron, .cc-app .chat-context-chevron {
+  flex: none; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1px 1px 0;
+  transform: rotate(45deg); margin: -3px 2px 0;
+}
+.cc-app .chat-context-chevron { transform: rotate(-45deg); margin-top: 0; }
+.cc-app .chat-target-form { display: grid; gap: 14px; }
+.cc-app .chat-target-form label { display: grid; gap: 6px; font-size: var(--fs-small); }
+.cc-app .chat-target-form label[hidden] { display: none; }
+.cc-app .chat-target-form .inp { width: 100%; min-height: 40px; }
+.cc-app .chat-target-form-actions { display: flex; justify-content: flex-end; }
 .chat-target-artifact { margin-top: 6px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+.cc-app .chat-detail .chat-right {
+  display: flex; align-self: flex-start; max-height: 100%; width: clamp(245px, 26vw, 304px);
+  padding: 12px; gap: 10px; border: 1px solid var(--border); border-radius: 16px;
+  background: var(--panel); scrollbar-width: thin;
+}
+.cc-app .chat-detail .chat-right .chat-refs { display: grid; grid-template-columns: 1fr; padding: 0; }
+.cc-app .chat-detail .chat-right .chat-ref { width: 100%; min-width: 0; border-radius: 8px; text-align: start; }
+.cc-app .chat-detail .chat-right .chat-ref-open { margin-inline-start: auto; }
+.cc-app .chat-detail .chat-context-mobile-head, .cc-app .chat-detail .chat-top .chat-context-toggle,
+.cc-app .chat-detail .chat-context-scrim { display: none; }
+
+@container session (max-width: 880px) {
+  .cc-app .chat-detail .chat-top .chat-context-toggle { display: inline-flex; }
+  .cc-app .chat-detail .chat-right {
+    display: none; position: absolute; z-index: 8; inset: 0 0 0 auto;
+    width: min(100%, 340px); max-height: none; box-shadow: var(--shadow);
+  }
+  .cc-app .chat-detail.context-expanded .chat-right { display: flex; }
+  .cc-app .chat-detail.context-expanded .chat-context-scrim {
+    display: block; position: absolute; z-index: 7; inset: 0; background: rgb(20 27 49 / .18);
+    border-radius: 16px;
+  }
+  .cc-app .chat-detail .chat-context-mobile-head {
+    display: flex; justify-content: space-between; align-items: center; padding-bottom: 8px;
+    border-bottom: 1px solid var(--border); font-size: var(--fs-small);
+  }
+  .cc-app .chat-context-mobile-head .chat-context-toggle { min-width: 34px; justify-content: center; font-size: 18px; }
+}
+
+@container session (max-width: 550px) {
+  .cc-app .chat-detail .chat-stream-wrap { --chat-gutter: 0px; }
+  .cc-app .chat-detail .chat-foot { display: none; }
+  .cc-app .chat-detail .chat-foot + .chat-send { margin-inline-start: auto; }
+}
+
+/* #9 P1-7 状态语义：彩色运行状态徽章（span 非按钮）+ 发送/停止按钮可见文字词形。 */
+.cc-app .chat-status-badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px;
+  border-radius: 999px; font-size: 12px; border: 1px solid var(--line, rgba(148, 163, 184, .35)); user-select: none; }
+.cc-app .chat-status-badge .chat-status-dot { width: 7px; height: 7px; border-radius: 50%; }
+.cc-app .chat-status-badge.run { border-color: var(--accent-dim, rgba(56, 189, 248, .4)); color: var(--acc, #38bdf8); }
+.cc-app .chat-status-badge.run .chat-status-dot { background: var(--acc, #38bdf8); animation: chat-dot-pulse 1.2s ease-in-out infinite; }
+.cc-app .chat-status-badge.idle { color: var(--fg-dim, #94a3b8); }
+.cc-app .chat-status-badge.idle .chat-status-dot { background: var(--fg-dim, #94a3b8); }
+.cc-app .chat-status-badge.queue { color: var(--warn, #f59e0b); border-color: var(--warn-dim, rgba(245, 158, 11, .4)); }
+.cc-app .chat-status-badge.queue .chat-status-dot { background: var(--warn, #f59e0b); }
+@keyframes chat-dot-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+.cc-app .chat-send-word { font-size: 12px; white-space: nowrap; }
+
+/* #9 P1-8 深链面包屑：会话列表 / 归属（agent 或系统词）两级。 */
+.cc-app .chat-crumbs { margin-top: 2px; }
+.cc-app .chat-crumbs-in { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.cc-app .chat-crumb.link { border: 0; background: transparent; color: var(--acc, #38bdf8); cursor: pointer; padding: 0; font-size: 12px; }
+.cc-app .chat-crumb.link:hover { text-decoration: underline; }
+.cc-app .chat-crumb-sep { color: var(--fg-dim, #94a3b8); }
+.cc-app .chat-crumb.here { color: var(--fg-dim, #94a3b8); }
+
+/* Attachments share the chat composer and message column on desktop and mobile. */
+.cc-app .chat-files-composer { padding: 0.25rem 0.65rem; }
+.cc-app .chat-files-composer[hidden] { display: none; }
+.cc-app .chat-files-actions, .cc-app .chat-files-tray { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.cc-app .chat-files-tray:not(:empty) { padding-block: 0.35rem; }
+.cc-app .chat-file-chip, .cc-app .chat-message-files li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.2rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 0.55rem;
+}
+.cc-app .chat-file-chip > span, .cc-app .chat-file-name { overflow-wrap: anywhere; }
+.cc-app .chat-file-chip small, .cc-app .chat-message-files small { white-space: nowrap; }
+.cc-app .chat-message-files {
+  display: grid;
+  gap: 0.35rem;
+  list-style: none;
+  padding: 0;
+  margin: 0.35rem 0 0;
+}
+.cc-app .chat-message-files .chat-file-name { flex: 1 1 5rem; }
+.cc-app .chat-file-preview img, .cc-app .chat-file-preview video, .cc-app .chat-file-preview audio {
+  display: block;
+  max-width: 100%;
+  max-height: 57vh;
+}
+.cc-app .chat-file-preview iframe { width: 100%; height: 56vh; border: 1px solid var(--border); }
+.cc-app .chat-file-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.cc-app .chat-list-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-block: 0 12px;
+}
+.cc-app .chat-list-tabs .active {
+  background: var(--accent-dim);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.cc-app .chat-list .chat-raw-sessions-slot .sesslog-list-sec { margin-top: 0; }
+.cc-app .chat-mode-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+.cc-app .chat-mode-tabs [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.cc-app .chat-mode-detail h3 { margin: 14px 0 6px; font-size: var(--fs-body); }

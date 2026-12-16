@@ -126,10 +126,28 @@ func Builtin(name string) *Spec {
 			Transition{From: Executing, On: EdgeFanoutComplete, To: Reporting},
 		)
 		return spec
+	case "doc-insync-loop":
+		// #476 文档消化独立环（workflow.md §2 契约 7 loop 分类学——三环互不依赖）：按供给源
+		// 分环后 doc 环只消化文档面变更——doc-apply（消费 DocApplied 事件+手动入口）→
+		// dev-flow（消化实现——引用 developer-system 流程，子 workflow 引用词形随对象声明面
+		// 落地，纯 builtin 相位机不发明执行语义）→ report-archive（归档报告回 InSync）。
+		// 发行面=builtin-optional（dist.go 单点——出厂 enabled=false，安装者显式开启；
+		// 与 issue 环 gh-issue-trigger 的 spec.enabled 互不牵连，#473 门拦语义随 enabled.go
+		// 既有判定面天然生效：enabled=false 事件入口门拦、manual 显式意图放行带词形）。
+		spec := builtinSpec(name, []Phase{Idle, PhaseDocApply, PhaseDevFlow, PhaseReportArchive})
+		spec.Transitions = append(spec.Transitions,
+			Transition{From: Idle, On: "entry:DocApplied", To: PhaseDocApply}, // 文档落稿（Apply）即入环
+		)
+		return spec
 	case "builtin-devops-core":
 		// issue #166：devops scope-service 的 builtin-default 工作流（systems/devops/system.yaml
 		// spec.defaultWorkflows 声明名）。相位只用既有词形（A 路 proposal/approval + B 路 up/watch
 		// 均落在此序列）；judge 分支/事件绑定等节点声明属设计面延展，不在此发明执行语义。
+		// #418 本体回改：plan-design 节点 executor 弃 dsh 内联词形（唯一泄漏点），改 ref 词形
+		// executor: {ref: "provider-ops/global/<组件>"}——供给端可替换（swap 零改动口径=换
+		// 供给端后 workflow 其余零 diff）；声明文档见 docs/workflow-supply-chain.md（供给端可替换
+		// 章节）。查无对象 fail-closed（apply 闸 admitWorkflowSupply），组件经 #416
+		// component-install 落位后 ref 命中。
 		return builtinSpec(name, []Phase{Idle, Analyzing, Planning, AwaitingApproval, Executing, Verifying, Reporting})
 	case "runtime-artifact-cleanup":
 		// #276 自动清理内置 workflow（默认关闭——BuiltinDefaultDisabled=true）：按 scheme
@@ -144,10 +162,38 @@ func Builtin(name string) *Spec {
 			Idle, Analyzing, Planning, AwaitingApproval, Executing, Verifying, Reporting,
 		})
 	default: // default-task
+		// #451 default-task v2：经典链保留（老 TaskStateChanged/ProposalApproved 入口——
+		// AwaitingApproval 闸路径不变），chat 直达入口（ChatTaskSubmitted）按触发源选
+		// chat-direct 相位序列（无审批闸；安全兜底=brakes+写面闸+maxRiskLevel——免的是
+		// 人工放行不是纪律，default-task-design.md §5）。两条序列并存按触发源选择：
+		// StartRunOutcome 入口步按 rec.Type==ChatTaskSubmitted 落 chat-direct；其余照旧
+		// 经典链（Phases 投影仍经典序列——投影面词形不变，入口步重排生效，单测锚定）。
 		return builtinSpec("default-task", []Phase{
 			Idle, Analyzing, Planning, AwaitingApproval, Executing, Verifying, Reporting,
 		})
 	}
+}
+
+// ChatTaskEvent default-task v2 chat 直达触发事件词形（scheme eventTypes ChatTaskSubmitted
+// 注册名同源；sessionchat451.go 发布侧同词形零二次源——#451）。
+const ChatTaskEvent = "ChatTaskSubmitted"
+
+const ProjectGuideEvent = "ProjectGuideSubmitted"
+
+// chatDirectPhases chat 直达相位序列（#451 §5.2：Idle→Analyzing→Planning→Executing→
+// Verifying→Reporting——无 AwaitingApproval 闸相位）。
+var chatDirectPhases = []Phase{
+	Idle, Analyzing, Planning, Executing, Verifying, Reporting,
+}
+
+// chatDirectSpec chat-direct 声明表物化（MaterializeTransitions 同款——序列物化相邻行，
+// 无闸锚=无审批边；再补 ChatTaskSubmitted 入口边 Idle→Analyzing）。
+func chatDirectSpec() *Spec {
+	spec := builtinSpec("default-task", chatDirectPhases)
+	spec.Transitions = append(spec.Transitions,
+		Transition{From: Idle, On: "entry:" + ChatTaskEvent, To: Analyzing},
+	)
+	return spec
 }
 
 // builtinSpec 构造 builtin spec：相位序列 + 声明表物化（workflow.md 规则 14——表=序列
@@ -155,6 +201,14 @@ func Builtin(name string) *Spec {
 func builtinSpec(name string, seq []Phase) *Spec {
 	return &Spec{Name: name, Phases: seq, Transitions: MaterializeTransitions(seq)}
 }
+
+// doc 环相位词（#476——concepts/workflow.md 契约 7：doc-apply → dev-flow → report-archive；
+// 自定义词形随声明面投影，run 留痕原样——相位词汇只加不改既有六项）。
+const (
+	PhaseDocApply      = Phase("doc-apply")      // 消费 DocApplied 事件+手动入口
+	PhaseDevFlow       = Phase("dev-flow")       // 消化实现（引用 developer-system 流程）
+	PhaseReportArchive = Phase("report-archive") // 归档报告回 InSync
+)
 
 // EdgeAdvance 推进事件名（声明表物化相邻行的 on 词——序列前进=表的特例，workflow.md 规则 14）。
 const EdgeAdvance = "advance"
@@ -214,6 +268,7 @@ var builtinSet = map[string]bool{
 	"builtin-devops-core":        true, // issue #166：devops 默认工作流（defaultWorkflows 对账名）
 	"runtime-artifact-cleanup":   true, // #276：运行态产物与 raw session 清理工作流（默认关闭）
 	"core-system-developer-loop": true,
+	"doc-insync-loop":            true, // #476：文档消化独立环（出厂 enabled=false——builtin-optional）
 	"core-workflow":              true,
 	"default-task":               true,
 	"simple-shot":                true,
@@ -228,8 +283,10 @@ const BuiltinWorkflowCleanup = "runtime-artifact-cleanup"
 
 // BuiltinDefaultDisabled 内置 workflow 是否默认关闭（无文档对象覆盖时视为 enabled=false）。
 // #276：留痕默认全量保存；清理工作流存在但默认关闭，须在 scheme 或对象声明中显式开启。
+// #405：发行面 builtin-optional 级（cored-bug-report/cored-self-update 等模板）同一
+// 默认关闭判据（出 schema 但 enabled=false——安装者显式开启）。
 func BuiltinDefaultDisabled(name string) bool {
-	return name == BuiltinWorkflowCleanup
+	return name == BuiltinWorkflowCleanup || DistTier(name) == DistBuiltinOptional
 }
 
 // IsBuiltin 名是否命中内置 workflow 注册表（run 锚解析的 SpecBuiltin/SpecObject 判据）。

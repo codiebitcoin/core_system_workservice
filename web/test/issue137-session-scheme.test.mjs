@@ -1,5 +1,5 @@
 // issue137-session-scheme.test.mjs —— #137 三段式会话落地/scheme 全景可配机械验收。
-// ① 词形：背景装配/任务执行/整理复盘；旧「预算执行/属性回整」前端清零；
+// ① 词形：背景装配/预更新草稿/属性回整；旧「预算执行」前端清零；
 // ② scheme 可见可编辑：composer/canEditDoc/LLM/结构/特殊要求/独立会话 id；
 // ③ 表现由 scheme 驱动：段标签 + composer 显隐（S1/S3 off、S2 on）；
 // ④ S1 结构化上下文文档三块（基础命令/Index/TagCtxShard）；S3 DocDiff 改前→改后；
@@ -18,12 +18,11 @@ import { stageTabModel, stageBodyHtml } from '../src/screens/chat-stage.js'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const read = (p) => readFileSync(path.join(here, '..', p), 'utf8')
 
-test('① 词形清零：三段=背景装配/任务执行/整理复盘；旧词前端源码不再出现', () => {
-  assert.deepEqual(DEFAULT_STAGE_SCHEME.map((s) => s.label), ['背景装配', '任务执行', '整理复盘'])
+test('① 词形清零：三段=背景装配/预更新草稿/属性回整；旧词前端源码不再出现', () => {
+  assert.deepEqual(DEFAULT_STAGE_SCHEME.map((s) => s.label), ['背景装配', '预更新草稿', '属性回整'])
   for (const f of ['src/screens/chat-stage.js', 'src/screens/session-stages.js', 'src/screens/chat.js']) {
     const src = read(f)
     assert.doesNotMatch(src, /预算执行/, f + ' 旧「预算执行」未清零')
-    assert.doesNotMatch(src, /属性回整/, f + ' 旧「属性回整」未清零')
   }
 })
 
@@ -78,7 +77,7 @@ test('④ S1 结构化上下文三块 + S3 DocDiff 复盘账（缺席诚实空�
   const doc = renderContextDoc(chunks)
   for (const h of ['基础命令', 'Index', 'TagCtxShard', '结构化上下文文档']) assert.match(doc, new RegExp(h), h + ' 块在册')
   assert.match(doc, /data-cc-stage-ref-name="rg"/, '逐行可点')
-  const tab1 = stageBodyHtml(stageTabModel({ ctxReady: true, chunks, labels: ['背景装配', '任务执行', '整理复盘'] })[0])
+  const tab1 = stageBodyHtml(stageTabModel({ ctxReady: true, chunks, labels: ['背景装配', '预更新草稿', '属性回整'] })[0])
   assert.match(tab1, /结构化上下文文档/, 'S1 tab body 底部结构化终态在场')
   const diff = renderDocDiff([], [{ resource: 'Doc/global/cli', importanceDelta: 5, tagsAdded: ['audit'], verdict: 'done' }])
   assert.match(diff, /DocDiff/)
@@ -104,7 +103,7 @@ test('⑤ 跨 scope 覆盖与显式拒绝：后端 Validate/Merge 函数在册�
 })
 
 
-test('⑥ S1 可改文档锚 + 独立段会话诚实标注（不冒充三条 session）', () => {
+test('⑥ S1 可改文档锚 + 独立段会话诚实标注', () => {
   const scheme = normalizeStageSchemeList([{ id: 's1', label: '背景装配', composer: 'off', canEditDoc: true, sessionId: 'sess-s1' }])
   const tab = stageTabModel({
     ctxReady: true,
@@ -117,7 +116,7 @@ test('⑥ S1 可改文档锚 + 独立段会话诚实标注（不冒充三条 ses
   assert.match(body, /data-go="doc\/ContextPack\/global\/ctx-run412"/, '深链到文档编辑路由')
   const noSessScheme = scheme.map((x) => ({ ...x, sessionId: '' }))
   const noSession = stageBodyHtml(stageTabModel({ ctxReady: true, scheme: noSessScheme })[0])
-  assert.match(noSession, /未派生独立会话/, '空 sessionId=诚实残余标注，不冒充')
+  assert.match(noSession, /未派生独立会话/, '空 sessionId=诚实残余标注，')
   const noDoc = stageBodyHtml(stageTabModel({ ctxReady: true, scheme: normalizeStageSchemeList([{ id: 's1', label: '背景装配', composer: 'off', canEditDoc: true }]) })[0])
   assert.match(noDoc, /尚无 ContextPack 文档可打开/, '无稿=显式空态，不旁路造稿')
   // 真实 ContextPack chunks 多为来源对象（Doc/ServiceDesc），并非 ContextPack 类型——首块来源仍可打开编辑。

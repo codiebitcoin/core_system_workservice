@@ -5,7 +5,10 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -42,20 +45,20 @@ func connectorOpsDoc(binaryYAML string) *repository.Object {
 	raw := `apiVersion: core/v1
 kind: ConnectorOps
 metadata:
-  name: connectops-ldap
+  name: connectops-directory-fixture
   scope: stand-user-system
 spec:
   ops: [user-auth]
 ` + binaryYAML + `
 `
-	return &repository.Object{Kind: "ConnectorOps", Scope: "stand-user-system", Name: "connectops-ldap", Content: []byte(raw)}
+	return &repository.Object{Kind: "ConnectorOps", Scope: "stand-user-system", Name: "connectops-directory-fixture", Content: []byte(raw)}
 }
 
 // stubConnectorBin cli 信封假体：回读入站信封，按模式回 authenticated true/false 或非零退出。
 func stubConnectorBin(t *testing.T, script string) string {
 	t.Helper()
 	dir := t.TempDir()
-	p := filepath.Join(dir, "connectops-ldap")
+	p := filepath.Join(dir, "connectops-directory-fixture")
 	if err := os.WriteFile(p, []byte("#!/bin/sh\n"+script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +67,7 @@ func stubConnectorBin(t *testing.T, script string) string {
 
 func TestConnectorAuthBridgeBinaryMissing(t *testing.T) {
 	b := newConnectorAuthBridge(&fakeConnectorOpsRepo{}, nil)
-	err := b.Auth(context.Background(), "connectops-ldap", "user-auth", "alice", "pw")
+	err := b.Auth(context.Background(), "connectops-directory-fixture", "user-auth", "alice", "pw")
 	if err == nil || !strings.Contains(err.Error(), "binary 未声明") {
 		t.Fatalf("binary 缺席应显式失败: %v", err)
 	}
@@ -78,7 +81,7 @@ func TestConnectorAuthBridgeSuccessAndRefuse(t *testing.T) {
 	b := newConnectorAuthBridge(&fakeConnectorOpsRepo{objs: []*repository.Object{
 		connectorOpsDoc("config:\n  binary: " + okBin + "\n"),
 	}}, nil)
-	if err := b.Auth(context.Background(), "connectops-ldap", "user-auth", "alice", "pw"); err != nil {
+	if err := b.Auth(context.Background(), "connectops-directory-fixture", "user-auth", "alice", "pw"); err != nil {
 		t.Fatalf("authenticated=true 应通过: %v", err)
 	}
 	// authenticated=false（bind 拒绝）=显式失败 fail-closed
@@ -86,7 +89,7 @@ func TestConnectorAuthBridgeSuccessAndRefuse(t *testing.T) {
 	b2 := newConnectorAuthBridge(&fakeConnectorOpsRepo{objs: []*repository.Object{
 		connectorOpsDoc("config:\n  binary: " + noBin + "\n"),
 	}}, nil)
-	if err := b2.Auth(context.Background(), "connectops-ldap", "user-auth", "alice", "bad"); err == nil {
+	if err := b2.Auth(context.Background(), "connectops-directory-fixture", "user-auth", "alice", "bad"); err == nil {
 		t.Fatalf("authenticated=false 应拒绝（401 词形）")
 	}
 	// cli 执行失败（ldap-utils 缺席词形）=显式失败，不伪造成功
@@ -94,7 +97,7 @@ func TestConnectorAuthBridgeSuccessAndRefuse(t *testing.T) {
 	b3 := newConnectorAuthBridge(&fakeConnectorOpsRepo{objs: []*repository.Object{
 		connectorOpsDoc("config:\n  binary: " + deadBin + "\n"),
 	}}, nil)
-	if err := b3.Auth(context.Background(), "connectops-ldap", "user-auth", "alice", "pw"); err == nil {
+	if err := b3.Auth(context.Background(), "connectops-directory-fixture", "user-auth", "alice", "pw"); err == nil {
 		t.Fatalf("cli 执行失败应显式报错")
 	}
 }
@@ -107,15 +110,15 @@ func TestConnectorAuthBridgeSpecConfigPriority(t *testing.T) {
 		connectorOpsDoc("config:\n  binary: " + good + "\n"),
 	}}, nil)
 	// 顶层 binary 命中（spec 未声明时回落顶层）
-	if err := b.Auth(context.Background(), "connectops-ldap", "user-auth", "alice", "pw"); err != nil {
+	if err := b.Auth(context.Background(), "connectops-directory-fixture", "user-auth", "alice", "pw"); err != nil {
 		t.Fatalf("顶层 config.binary 应生效: %v", err)
 	}
 	bad := stubConnectorBin(t, `exit 1`)
 	// spec 声明在场=优先于顶层（顶层换必败假体后仍走 spec 的放行假体）
-	specDoc := &repository.Object{Kind: "ConnectorOps", Scope: "stand-user-system", Name: "connectops-ldap",
-		Content: []byte("apiVersion: core/v1\nkind: ConnectorOps\nmetadata:\n  name: connectops-ldap\n  scope: stand-user-system\nspec:\n  config:\n    binary: " + good + "\nconfig:\n  binary: " + bad + "\n")}
+	specDoc := &repository.Object{Kind: "ConnectorOps", Scope: "stand-user-system", Name: "connectops-directory-fixture",
+		Content: []byte("apiVersion: core/v1\nkind: ConnectorOps\nmetadata:\n  name: connectops-directory-fixture\n  scope: stand-user-system\nspec:\n  config:\n    binary: " + good + "\nconfig:\n  binary: " + bad + "\n")}
 	bs := newConnectorAuthBridge(&fakeConnectorOpsRepo{objs: []*repository.Object{specDoc}}, nil)
-	if err := bs.Auth(context.Background(), "connectops-ldap", "user-auth", "alice", "pw"); err != nil {
+	if err := bs.Auth(context.Background(), "connectops-directory-fixture", "user-auth", "alice", "pw"); err != nil {
 		t.Fatalf("spec.config.binary 应优先于顶层: %v", err)
 	}
 }
@@ -127,5 +130,49 @@ func TestConnectorAuthBridgeUnknownConnector(t *testing.T) {
 	err := b.Auth(context.Background(), "connectops-other", "user-auth", "alice", "pw")
 	if err == nil || !strings.Contains(err.Error(), "binary 未声明") {
 		t.Fatalf("未声明 connector 应显式失败: %v", err)
+	}
+}
+
+func TestConnectorAuthBridgeHTTP(t *testing.T) {
+	t.Setenv("LDAP_TEST_GATEWAY_TOKEN", "gateway-fixture")
+	response := `{"ok":true,"result":{"authenticated":true}}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/directory/ops/user-auth" ||
+			r.Header.Get("Authorization") != "Bearer gateway-fixture" {
+			t.Errorf("unexpected gateway request: %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		var payload map[string]string
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil ||
+			len(payload) != 2 || payload["uid"] != "alice" || payload["password"] != "account-fixture" {
+			t.Error("gateway did not receive the raw LDAP parameters")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		_, _ = w.Write([]byte(response))
+	}))
+	defer server.Close()
+	b := newConnectorAuthBridge(&fakeConnectorOpsRepo{objs: []*repository.Object{
+		connectorOpsDoc("config:\n  mode: http\n  baseURL: " + server.URL +
+			"/directory/\n  tokenRef: env:LDAP_TEST_GATEWAY_TOKEN\n"),
+	}}, nil)
+	invoke := func() error {
+		return b.Auth(context.Background(), "connectops-directory-fixture", "user-auth", "alice", "account-fixture")
+	}
+	if err := invoke(); err != nil {
+		t.Fatalf("accepted gateway response: %v", err)
+	}
+	for _, output := range []string{
+		`{"ok":true,"result":{"authenticated":false}}`,
+		`{"ok":true,"result":{}}`,
+		`{"ok":true}`,
+		`{"result":{"authenticated":true}}`,
+		`{"ok":false,"error":"account-fixture"}`,
+	} {
+		response = output
+		if err := invoke(); err == nil || strings.Contains(err.Error(), "account-fixture") {
+			t.Errorf("unexpected auth result for rejected response: %v", err)
+		}
 	}
 }

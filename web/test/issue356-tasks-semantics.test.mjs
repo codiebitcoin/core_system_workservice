@@ -20,7 +20,7 @@ const MAIN_SRC = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'
 
 /* ---------- ① 会话≠任务：不进任务状态列，单独「会话」栏目 ---------- */
 
-test('#356 groupOf 只按 phase 投影——session 活性词形不落任务组（不冒充 running/done）', () => {
+test('#356 groupOf 只按 phase 投影——session 活性词形不落任务组', () => {
   // 会话行态词形不进「正在做/完成」组——任务状态列只按 Task.status.phase 词形投影
   for (const st of ['live', 'ended', 'long-task', 'healed', 'suspected-stall', 'escalated']) {
     const g = groupOf({ status: { phase: st } });
@@ -53,22 +53,23 @@ test('#356 sessionsOf：store.sessions 直读投影 + sessionId 主键去重（�
   assert.equal(sessionsOf({}).length, 0, 'sessions 读面缺席=空投影');
 });
 
-test('#356 sessionRowHtml：行态=活性账原词 chip，ended 不冒充任务「完成」；深链真链接', () => {
+test('#356 sessionRowHtml：行态=活性账原词 chip，ended ；深链真链接', () => {
   const html = sessionRowHtml({ sessionId: 'session-a', state: 'escalated', taskName: 'developer-system', lastBeat: new Date().toISOString() });
   assert.match(html, /developer-system/, 'taskName 作行主标题');
   assert.match(html, /escalated/, 'state 原词上屏（不译成任务词形）');
   assert.match(html, /href="#\/session\/session-a"/, '真实会话深链');
   assert.match(html, /class="task-row"/, '与会话行同卡片词形');
-  // pid 降级锚=纯文本主区（不冒充会话深链——sessionTargetOf 对非 session-* 词形不路由）
+  // pid 降级锚=纯文本主区
   const pid = sessionRowHtml({ sessionId: 'pid:99', state: 'long-task' });
   assert.match(pid, /pid:99/);
-  assert.ok(!/href="#\/session\/pid:99"/.test(pid), 'pid 降级锚不冒充会话深链');
+  assert.ok(!/href="#\/session\/pid:99"/.test(pid), 'pid 降级锚');
   assert.equal(sessionRowHtml({ sessionId: '' }), '', '无 id=零行不占位');
 });
 
-test('#356 任务中心源码锚：会话单独「会话」栏目在位；任务分账注记在位', () => {
-  assert.match(TASKS_SRC, /sessionSecHtml/, '会话栏目装配函数在位');
-  assert.match(TASKS_SRC, /sessionsOf/, '会话投影入口在位');
+test('#356 任务中心源码锚（#431 重整后口径）：会话栏目退役、会话投影与纯函数保留；任务分账注记在位', () => {
+  assert.ok(!/sessionSecHtml|data-task-sess/.test(TASKS_SRC), '#431：会话列表栏目已退役（会话清单在 #/chatlist 域页）');
+  assert.match(TASKS_SRC, /sessionsOf/, '会话投影入口在位（域摘要卡计数复用同源）');
+  assert.match(TASKS_SRC, /domainSummaryCardsHtml/, '#431：workflow/会话域摘要卡在位');
   assert.ok(!/separated|sessionGroup/.test(TASKS_SRC), '零自造词形');
 });
 

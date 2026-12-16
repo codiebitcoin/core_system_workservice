@@ -15,6 +15,23 @@
 | mTLS client-cert | 装配层 client-cert CA 在册（#269） |
 | Authentik SSO | User.spec.auth.idp 声明在册 |
 | usersys 登录凭据 | User.spec.auth.tokenRefs 声明在册 |
+| 内置根账号 | `spec.runtime.userSystem.builtinRoot` 声明在册 |
+
+创建内置用户系统时填写根管理员账号和密码。服务将密码写入 Secret，在根 Scheme 中保存账号、代理和角色绑定及密码引用。
+
+```yaml
+spec:
+  runtime:
+    userSystem:
+      portal: {action: create, type: builtin}
+      builtinRoot:
+        account: root-operator
+        agentRef: Agent/builtin/builtinRoot
+        roleRef: role/global/admin
+        passwordRef: secret:example-root-password
+```
+
+接入 LDAP 时在 `spec.runtime.userSystem.ldap.adminGroup` 声明绑定 `global/admin` 的组名。cored 从配置的目录核对 LDAP 会话主体的组成员关系。
 
 **全部缺席 = 单机免鉴权模式**（内网裸奔，启动 stderr 大字提示）——这是 #325 用户裁决 FINAL
 的零配置缺省，多用户/集群部署必须显式启用。

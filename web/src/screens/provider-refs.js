@@ -17,7 +17,8 @@
 
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
-import { chip } from '../render/chips.js';
+import { chip, chipGo, objRoute } from '../render/chips.js';
+import { loadYaml } from '../render/md.js';
 
 /** 引用词形 → 可读词（密钥引用只出名字，规则 2：明文永不入库）。 */
 export function outRefsOf(kind, content) {
@@ -45,6 +46,15 @@ export function outRefsOf(kind, content) {
     if (block) refs = block[1].split('\n').map((l) => l.replace(/^\s*-\s*/, '').trim()).filter(Boolean);
   }
   refs.forEach((r) => out.push({ type: 'ref', label: tr('声明的引用'), value: r, hint: '' }));
+  const raw = loadYaml(text)?.spec?.remote;
+  const remotes = Array.isArray(raw) ? raw : [raw];
+  for (const remote of remotes) {
+    const value = String(remote?.provider || '');
+    const parts = value.split('/');
+    if (parts[0] === 'Provider' && parts.length >= 3 && parts.slice(1).every(Boolean)) {
+      out.push({ type: 'machine', label: tr('上游机器'), value, route: objRoute('Provider', parts.slice(1, -1).join('/'), parts.at(-1)) });
+    }
+  }
   return out;
 }
 
@@ -89,7 +99,7 @@ export function providerRefsHtml(self, out, inbound) {
 
   const outBody = o.length
     ? o.map((r) => '<div class="mini-row"><span class="mr-main"><span class="mr-sub small">' +
-        '<span class="faint">' + esc(r.label) + '</span> <span class="mono">' + esc(r.value) + '</span>' +
+        '<span class="faint">' + esc(r.label) + '</span> ' + (r.route ? chipGo(r.value, r.route, 'mute', true) : '<span class="mono">' + esc(r.value) + '</span>') +
         (r.hint ? ' <span class="small faint">' + esc(r.hint) + '</span>' : '') +
         '</span></span></div>').join('')
     : '<div class="small faint">' + esc(tr('这份 Provider 没有声明出边（无 secret 引用 / connector / refs）。')) + '</div>';

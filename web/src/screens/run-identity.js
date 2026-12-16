@@ -13,8 +13,14 @@ import { esc } from '../core/format.js';
 import { chip, chipGo, emptyBox } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
 
-/** 终态闭合集（与 workflow-parts.isTerminalRun 同口径，本地独立避免跨模块改动漂移）。 */
-export const RUN_TERMINAL = ['done', 'converged', 'failed', 'canceled', 'ok', 'success', 'error'];
+/** 终态闭合集（#398/#400 律三收敛：前端唯一词表——run 终态第 4+ 份手抄全收敛到此处；
+ * workflow-parts.isTerminalRun / run-trace / dev-status 引用本单点；与 Go 后端
+ * runtimestore.IsTerminalRunStatus 同源口径（含 cancelled 与 error 拼写——后端
+ * terminalRunStatus 曾缺 cancelled，此处补齐后两端一致）。新增终态词形只改本行。 */
+export const RUN_TERMINAL = Object.freeze(['done', 'converged', 'failed', 'canceled', 'cancelled', 'ok', 'success', 'error']);
+
+/** run 终态判定单点（#398；在途=任何不在册词形）。 */
+export function isTerminalRunStatus(st) { return RUN_TERMINAL.includes(String(st || '')); }
 
 /** run 序号读取：run / no / runNo 三种投影兼容，缺号=空串。 */
 export function runSeqOf(run) {
@@ -71,7 +77,7 @@ export function runMissingHtml({ name = '', no = '', reason = 'missing' } = {}) 
 
 /* ---------- 挂起原因分流（suspendWhy → 审批族 / 非审批族） ---------- */
 
-/** 挂起细分归一。空=人审（cored 投影契约）；未知细分一律不冒充审批闸。 */
+/** 挂起细分归一。空=人审（cored 投影契约）；未知细分一律。 */
 export function suspendKindOf(run) {
   const why = String((run && run.suspendWhy) || '').trim().toLowerCase();
   if (why === '' || why === 'approval' || why === 'self-approve' || why === 'awaitingapproval') return 'approval';
@@ -109,8 +115,10 @@ export function isApprovalGate(run) {
 export function runStatusWord(run) {
   const st = String((run && run.status) || '');
   if (st === 'suspended') return suspendWordOf(run);
-  if (st === 'converged' || st === 'done' || st === 'ok' || st === 'success') return tr('已收束');
-  if (st === 'failed' || st === 'error') return tr('已驳回');
+  if (st === 'converged' || st === 'done' || st === 'ok' || st === 'success') return tr('已完成');
+  if (st === 'failed' || st === 'error') {
+    return tr(run.history?.some((row) => row.on === 'ApprovalRejected') ? '已驳回' : '执行失败');
+  }
   if (st === 'running') return tr('运行中');
   return st || tr('未知');
 }
@@ -121,7 +129,7 @@ export function suspendWordOf(run) {
   switch (kind) {
     case 'approval': return tr('等审批');
     case 'service': return tr('service 会话挂起');
-    case 'fanout': return tr('等待子链');
+    case 'fanout': return tr(run?.subRuns?.length ? '等待子任务完成' : '正在派发子任务');
     case 'connectops': return tr('等待连接器操作');
     case 'inner-agent': return tr('等待内部 agent');
     case 'nodeExecute': return tr('等待节点执行');
@@ -153,7 +161,7 @@ export function suspendRecoveryOf(run) {
       word: tr('等待 plan session 回执'),
       route: '', note: tr('plan session 完成后自动续行——当前没有审批闸。'), gate: false,
     };
-    case 'fanout': return { word: tr('等待子链回执'), route: '', note: tr('子链完成后自动续行——当前没有审批闸。'), gate: false };
+    case 'fanout': return { word: tr(run?.subRuns?.length ? '等待子任务完成' : '正在派发子任务'), route: '', note: tr('子任务全部结束后，流程会继续。'), gate: false };
     case 'connectops': return { word: tr('等待连接器回执'), route: '', note: tr('连接器执行回执到位后自动续行——当前没有审批闸。'), gate: false };
     case 'inner-agent': return { word: tr('等待内部 agent 回执'), route: '', note: tr('内部 agent 完成后自动续行——当前没有审批闸。'), gate: false };
     case 'nodeExecute': return { word: tr('等待节点执行回执'), route: '', note: tr('节点执行回执到位后自动续行——当前没有审批闸。'), gate: false };

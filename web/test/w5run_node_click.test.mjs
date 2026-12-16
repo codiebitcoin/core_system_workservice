@@ -1,7 +1,7 @@
 // w5run_node_click.test.mjs —— #113 run 节点抽屉修复机械锚：
 // ① 浏览器 click→抽屉 key 变更的状态等价（纯函数复现：默认跟随当前相位、点选 pinned、
 //    paintLine 重绘/refreshFace 现读刷新不再被当前相位覆盖、刷新后节点消失才诚实回退）；
-// ② 产物锚在册校验：推导名对象缺席即弃，不冒充产物；在册锚保留；缺席=诚实空态。
+// ② 产物锚在册校验：推导名对象缺席即弃；在册锚保留；缺席=诚实空态。
 // ③ 源码锚：runScreen 的 click 接线与在册快照注入确实走上述单点（非只改 helper 不接线）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -49,7 +49,7 @@ test('#113 选中节点在刷新后消失=诚实回退，不挂死虚构 key', (
   assert.equal(keep.key, 'batch-judge', '未被删的选中保持')
 })
 
-test('#113/#146 产物锚在册校验：引擎真名 plan-run<N> 在册可点，缺席旧推导名不冒充', () => {
+test('#113/#146 产物锚在册校验：引擎真名 plan-run<N> 在册可点，缺席旧推导名', () => {
   const plan = { phase: 'Planning', name: 'fanout-fixes' }
   // 快照在册：引擎落稿真名 plan-run<N>（fanout launcher 回读同一锚）。
   const objects = [{ kind: 'WorkflowPlan', scope: 'global', name: 'plan-run284', rv: 3 }]
@@ -81,14 +81,15 @@ test('#113 wfNodeDrawerHtml 注入快照后只渲染在册锚，缺席显示诚�
   assert.match(withReal, /doc\/PlanDoc\/global\/plandoc-gh-issue-trigger-r284/, '在册锚可点开看原文')
 })
 
-test('#113 源码锚：runScreen click 接线走 wfDrawerClick + 抽屉注入在册快照', () => {
-  const src = readFileSync(new URL('../src/screens/workflows.js', import.meta.url), 'utf8')
-  const body = src.slice(src.indexOf('function runScreen'), src.indexOf('export function render'))
-  assert.match(body, /wfDrawerPick\(sel, sel\.nodes, run\)/, 'paintLine 走选中推进单点')
-  assert.match(body, /wfDrawerClick\(sel, n\.getAttribute\('data-rn-node'\)\)/, 'click 固定选中被点节点')
-  assert.match(body, /wfNodeDrawerHtml\(run,[\s\S]*?\{ events: ctx\.store\.events\(\) \}/, '抽屉注入在册校验 + 类型化报告事件账')
-  assert.doesNotMatch(body, /if \(curNode\) sel\.key = curNode\.key/, '旧「每次重绘强制跟随当前相位」已移除')
-})
+
+test('#113 刷新保留已展开的节点内容', () => {
+  const src = readFileSync(new URL('../src/screens/workflows.js', import.meta.url), 'utf8');
+  const body = src.slice(src.indexOf('function runScreen'), src.indexOf('export function render'));
+  assert.match(body, /querySelectorAll\('\[data-run-section\]\[open\]'\)/);
+  assert.match(body, /open\.has\(section\.dataset\.runSection\)/);
+  assert.match(body, /section\.open = true/);
+});
+
 
 test('#146 doc-apply/report 相位卡锚回产物：plan-run<N> / inneragent-<node>-run<N> 在册可点', () => {
   const objects = [

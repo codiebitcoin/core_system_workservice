@@ -41,7 +41,7 @@ const EVENTS_OK = {
   data: {
     count: 2,
     events: [
-      { ts: '2026-12-04T07:38:09.848641584Z', level: 'error', type: 'Escalate', involved: 'Workflow/global/req-x' },
+      { ts: '2026-12-04T07:38:09.848641584Z', level: 'error', type: 'Escalate', involved: 'Workflow/global/req-x', run: 33868 },
       { ts: '2026-12-04T07:02:45.241196654Z', level: 'error', type: 'Escalate', involved: 'Workflow/global/loop' },
     ],
   },
@@ -126,7 +126,8 @@ test('读数全缺=unknown（不显示一切正常）；非 Linux 显式不可�
 test('反例：verify gate 关着必须上体检（跑完≠被验证过）', () => {
   const m = modelOf({ version: { ok: true, data: { commit: 'x', verifyGate: { on: false } } } });
   assert.ok(m.checks.some((c) => c.key === 'verify-gate' && c.level === 'warn'));
-  assert.match(verdictBarHtml(m), /verify gate 关/);
+  assert.match(verdictBarHtml(m), /自动验证未启用/);
+  assert.doesNotMatch(verdictBarHtml(m), /&lt;span/);
 });
 
 /* ---------- 各块 ---------- */
@@ -159,6 +160,8 @@ test('需处置区只放 error 级事件：本地时刻 + 原始 ISO 可追溯�
   const html = alertsZoneHtml(modelOf());
   assert.match(html, /title="2026-12-04T07:38:09.848641584Z"/);
   assert.match(html, /Escalate/);
+  assert.ok(html.includes('href="#/wf/req-x/r/33868"'));
+  assert.ok(html.includes('href="#/wf/loop"'));
   assert.doesNotMatch(html, />2026-12-04T07:38:09/, '屏上不是 UTC 原文');
 
   const empty = alertsZoneHtml(modelOf({ events: { ok: true, data: { events: [] } } }));
@@ -169,13 +172,13 @@ test('需处置区只放 error 级事件：本地时刻 + 原始 ISO 可追溯�
   assert.match(broken, /事件读面不可用/);
 });
 
-test('服务自报：六指标带单位与口径说明；相位非 phase 词形=未上报不冒充', () => {
+test('服务自报：六指标带单位与口径说明；相位非 phase 词形=未上报', () => {
   const html = selfZoneHtml(modelOf());
   assert.match(html, /cored 在线/);
   assert.match(html, /41 分/, '运行时长可读（2500s）');
   assert.match(html, /161\.9%/, 'CPU 带百分号');
   assert.match(html, /1243\.7 MiB/, '内存带单位');
-  assert.match(html, /没有 k8s 相位上报/, 'value=1 不是 k8s phase 词形：显式说没上报，不冒充相位');
+  assert.match(html, /没有 k8s 相位上报/, 'value=1 不是 k8s phase 词形：显式说没上报，');
   assert.match(html, /30 秒一拍/);
   assert.match(html, /空不是正常，是没接/, '第三方服务缺生产者要明说');
 

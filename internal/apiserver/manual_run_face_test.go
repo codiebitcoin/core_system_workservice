@@ -12,6 +12,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/apply"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/permission"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/runtimestore"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
@@ -155,5 +156,89 @@ func TestManualRunUnknownWorkflow404(t *testing.T) {
 	}
 	if face.calls != 0 {
 		t.Fatal("未在册不应调用执行面")
+	}
+}
+
+func TestManualRunReplayUsesStoredFailureInputs(t *testing.T) {
+	store := &runtimestore.MemoryStore{}
+	base := runtimestore.RunRow{
+		Run: 9, Workflow: "daily-page-audit", Status: workflow.RunFailed,
+		Type: "TimerTick", Involved: "Task/global/check", Owner: "global", EventID: "evt-timer-9",
+	}
+	if err := store.AppendRun(base); err != nil {
+		t.Fatal(err)
+	}
+	base.Run, base.Status = 10, workflow.RunRunning
+	if err := store.AppendRun(base); err != nil {
+		t.Fatal(err)
+	}
+	ts, face := manualRunServer(t, true, WithRunRecordStore(store))
+	defer ts.Close()
+	url := ts.URL + "/v1/workflows/daily-page-audit/runs"
+	code, body := postManualRun(t, url, `{"replayRun":9}`)
+	if code != http.StatusAccepted || body["replayRun"] != float64(9) {
+		t.Fatalf("replay not accepted: %d %v", code, body)
+	}
+	if face.rec.Type != "TimerTick" || face.rec.Involved != "Task/global/check" ||
+		face.rec.DedupKey != "replay:daily-page-audit:9" || face.rec.ReplayOf != 9 ||
+		face.rec.Source != "manual" || face.rec.EventID != "evt-timer-9" {
+		t.Fatalf("lost replay origin or trigger inputs: %+v", face.rec)
+	}
+	if code, _ := postManualRun(t, url, `{"replayRun":10}`); code != http.StatusConflict {
+		t.Fatalf("active run not rejected: %d", code)
+	}
+	if code, _ := postManualRun(t, url, `{"replayRun":9,"involved":"Repository/global/other"}`); code != http.StatusBadRequest {
+		t.Fatalf("caller-supplied override not rejected: %d", code)
+	}
+	if face.calls != 1 {
+		t.Fatalf("unexpected calls after invalid replays: %d", face.calls)
+	}
+}
+
+func TestManualReplayFindsRecordedWorkflowScope(t *testing.T) {
+	sch := testSchemeRaw(t, wfFaceFixture)
+	repo, err := repository.NewGit(t.TempDir(), sch, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = repo.Close() })
+	const name, scope = "monitor-replay", "stand-developer-system"
+	obj := repository.Object{Kind: "Workflow", Name: name, Scope: scope,
+		Content: []byte(wfObjectYaml(name, scope, nil, []string{"Idle", "Reporting"}, ""))}
+	if _, _, err := repo.Write(t.Context(), &obj, "seed", ""); err != nil {
+		t.Fatal(err)
+	}
+	store := &runtimestore.MemoryStore{}
+	err = store.AppendRun(runtimestore.RunRow{Run: 9, Workflow: name, SpecJSON: `{"workflowScope":"stand-developer-system"}`,
+		Status: workflow.RunFailed, Type: "BugRepairRequested", EventID: "evt-defect-9", Involved: "Deployment/example/app"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	face := &fakeManualRun{out: workflow.StartOutcome{Accepted: true, RunID: 10}}
+	server := httptest.NewServer(New(sch, repo, fakeWriteApplier{}, nil, fakeTriggers{}, nil, nil, nil, nil,
+		WithManualRun(face), WithRunRecordStore(store)))
+	defer server.Close()
+	code, body := postManualRun(t, server.URL+"/v1/workflows/"+name+"/runs", `{"replayRun":9}`)
+	if code != http.StatusAccepted || face.rec.EventID != "evt-defect-9" || face.rec.ReplayWorkflowScope != scope {
+		t.Fatalf("scoped replay did not preserve the original trigger: %d %v %+v", code, body, face.rec)
+	}
+}
+
+func TestWorkflowRecoveryEvidenceIsSparse(t *testing.T) {
+	item := map[string]any{}
+	projectRecoveryEvidence(item, runtimestore.RunRow{
+		Status: workflow.RunSuspended, Phase: "Paused",
+		HistoryJSON: `[{"on":"escalate-pause","to":"Paused","at":"2026-12-10T02:02:02Z","note":"operator check"}]`,
+	})
+	if item["suspendedAt"] != "2026-12-10T02:02:02Z" || item["suspendDetail"] != "operator check" || len(item) != 2 {
+		t.Fatalf("unexpected suspension evidence: %v", item)
+	}
+	clear(item)
+	projectRecoveryEvidence(item, runtimestore.RunRow{
+		Status:      workflow.RunFailed,
+		HistoryJSON: `[{"on":"ApprovalRejected","to":"Failed","note":"declined"}]`,
+	})
+	if item["failureEdge"] != "ApprovalRejected" || item["failureReason"] != "declined" || len(item) != 2 {
+		t.Fatalf("unexpected failure evidence: %v", item)
 	}
 }

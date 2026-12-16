@@ -6,6 +6,7 @@
 import { trunc } from '../core/format.js';
 import { loadYaml } from '../render/md.js';
 import { proposalFingerprintOf } from '../core/fingerprint.js';
+import { isApprovalGate } from './run-identity.js';
 
 export const ignored = new Set();    // 本地忽略（内存态——刷新复位；非服务端驳回）
 export const deadDrafts = new Set(); // 草稿不存在（apply/弃稿后快照残留的死稿——现读 404 即出队）
@@ -86,7 +87,7 @@ export function probeEvidenceTextOf(d) {
 }
 
 /** 草稿 run 锚只认显式声明（d.run / d.labels.run / d.runRef）——绝不按「最新挂起 run」猜测。
- * 无声明返回 null（该草稿不冒充任何 run），有声明则解析 run# 与可选 Workflow/<scope>/<name>。 */
+ * 无声明返回 null，有声明则解析 run# 与可选 Workflow/<scope>/<name>。 */
 export function draftRunAnchorOf(d) {
   if (!d) return null;
   const lb = (d.labels && typeof d.labels === 'object') ? d.labels : {};
@@ -105,7 +106,7 @@ export function draftRunAnchorOf(d) {
 }
 
 /** 显式 run 锚必须在当前在册 runs 里命中；草稿是 Workflow 时锚名必须与稿对象同名
- * （否则=误挂 run，不冒充该 run 的待审改动）。无锚=真值（不凭空出队）。 */
+ * 无锚=真值（不凭空出队）。 */
 export function draftRunAnchorInLedger(store, anchor, d) {
   if (!anchor) return true;
   const runs = (store && typeof store.runs === 'function') ? (store.runs() || []) : [];
@@ -139,6 +140,19 @@ export function draftProdExcludeReason(d, store) {
 }
 
 export function isProdDraft(d, store) { return !draftProdExcludeReason(d, store); }
+
+/** #462 设计文档草稿路径词形预检（审批中心标注「必败草稿」——与后端 docrepo.ValidateDocPath
+ * 同一把尺的精简投影）：DesignDoc 的 name 必须是仓内相对 .md 路径；课题标题（含 "/" 却非
+ * .md）误落 name 时 apply 必被白名单拒绝。非 DesignDoc 稿（对象稿 name=普通对象名）不适用。 */
+export function draftPathWordFormBad(d) {
+  if (!d) return false;
+  if (String(d.kind || '') !== 'DesignDoc') return false;
+  const name = String(d.name || '').trim();
+  if (!name) return false;
+  if (name.startsWith('/') || name.includes('\\') || name.includes('..') ||
+      name.includes('.git/') || !name.endsWith('.md')) return true;
+  return false;
+}
 
 /** 判决正文来源核验（#146 结构化）：只认 DocumentDiff 对象的 writer/fieldManager/label
  * 结构字段；正文引用「探针自述」等词做核对说明不再被隔离。入参可为对象（原件）或纯文本
@@ -189,18 +203,24 @@ export function runGrantedInLedger(store, r) {
   const anchor = 'Workflow/' + String(r.owner || 'global') + '/' + String(r.workflow || '');
   // #168(5) 以最新判定为准：归档账新→旧（events 首=最新），取第一笔**确属本 run**的
   // 审批族事件；旧的 Granted/Rejected 被后续 ApprovalNeeded（重挂）覆盖时不再挡新审批。
-  // 同锚多 run（#484/#492）时，缺 run 号的老事件不冒充本 run 判定（原锚退化误杀根因）。
+  // 同锚多 run（#484/#492）时，缺 run 号的老事件（原锚退化误杀根因）。
   const family = ['ApprovalGranted', 'ApprovalRejected', 'ApprovalNeeded'];
+  const escalated = r.phase === 'Paused' && r.suspendWhy === 'escalate';
+  const boundary = escalated ? Date.parse(r.lastSuspendedAt || r.suspendedSince || r.lastTransitionAt || '') : NaN;
   const enoOf = (e) => String((e && e.run != null) ? e.run : ((e && e.targetRun != null) ? e.targetRun : ''));
   const peers = (store && typeof store.runs === 'function') ? (store.runs() || []) : [];
   const activePeers = peers.filter((x) => x && String(x.workflow || '') === String(r.workflow || '') &&
     !isTerminalRunStatus(x.status || x.state || ''));
   for (const e of events) {
     if (!e || !family.includes(e.type)) continue;
+    if (escalated) {
+      const at = Date.parse(e.at || e.ts || '');
+      if (!Number.isFinite(boundary) || !Number.isFinite(at) || at < boundary) continue;
+    }
     const eno = enoOf(e);
     if (no && eno) {
       if (eno === no) return e.type === 'ApprovalGranted';
-      continue; // 别号事件——绝不冒充本 run
+      continue; // 别号事件——绝
     }
     // 事件缺 run 号：同锚多 run 在册/账内已有别号带号事件时保守不判（不误出队）。
     if (activePeers.length > 1 || events.some((x) => x && family.includes(x.type) && enoOf(x) && enoOf(x) !== no)) continue;
@@ -220,31 +240,13 @@ export function pendingItems(ctx) {
     .filter((d) => !draftProdExcludeReason(d, ctx.store)) // #85 探针/误挂 run 稿不进生产待审
     .map((d) => ({ kind: 'draft', key: draftKey(d), draft: d }))
     .filter((x) => !ignored.has(x.key) && !deadDrafts.has(x.key));
-  // #146：fanout/service/self-approve 等非闸挂起不是审批对象（批准事件对它们零作用），
-  // 不再冒充「待审批」；已批（ApprovalGranted 在册）同拍出队，与审批账一致。
-  /* 2026-12-02：执行期挂起（connectops 回执等待 / inner-agent 执行）也不是审批对象——
-   * 此前只排除 fanout/service/self-approve，1097/1102/1107 这类被误记成「待你处理」，
-   * 页面显示 3 条待批却一条都不可批。gate 型仍按「suspended ∨ AwaitingApproval」判（#183）。 */
-  const NON_APPROVABLE_SUSPEND = ['fanout', 'service', 'self-approve', 'connectops', 'inner-agent'];
   const runs = ctx.store.runs()
-    .filter((r) => r && (String(r.status || r.state || '') === 'suspended' || String(r.phase || '') === 'AwaitingApproval'))
-    .filter((r) => !NON_APPROVABLE_SUSPEND.includes(String(r.suspendWhy || '')))
+    .filter((r) => r && r.suspendWhy !== 'self-approve' && isApprovalGate({ ...r, status: r.status || r.state }))
     .filter((r) => !runTerminalIn(ctx.store, r)) // #57 案 B：终态 run 不进待批
     .filter((r) => !runGrantedInLedger(ctx.store, r)) // #146：已批不再待审（与事件账同拍）
     .map((r) => ({ kind: 'run', key: 'run|' + String(r.workflow || '') + '#' + String(r.run != null ? r.run : ''), run: r }));
-  /* #318 escalate-pause 停等（phase=Paused ∧ suspendWhy=escalate）：升级挂起不是闸锚挂起
-   * （上面「suspended ∨ AwaitingApproval」滤词对 Paused 行不命中），此前审批页零卡片零动作
-   * 入口。本段出同名 run 卡（kind='run'、suspendWhy=escalate）——批准=对 Workflow 锚发布
-   * ApprovalGranted（引擎 EscalateResume 还原 PausedFrom 相位续行，run_signal.go 既有通路）；
-   * 驳回=ApprovalRejected 落失败终态。已批/已终态同拍出队（与闸锚 run 同一判据，不重复挂卡）。 */
-  const escRuns = ctx.store.runs()
-    .filter((r) => r && String(r.status || r.state || '') === 'suspended' &&
-      String(r.phase || '') === 'Paused' && String(r.suspendWhy || '') === 'escalate')
-    .filter((r) => !runTerminalIn(ctx.store, r)) // 已终态出队（#57 案 B 同口径）
-    .filter((r) => !runGrantedInLedger(ctx.store, r)) // 已批出队（ApprovalGranted 在账=已续行）
-    .map((r) => ({ kind: 'run', key: 'run|' + String(r.workflow || '') + '#' + String(r.run != null ? r.run : ''), run: r }))
-    .filter((x) => !runs.some((y) => y.key === x.key)); // 同键不重复挂卡（防御——Paused 行不会进 runs，本行为恒真）
-  const props = ctx.store.proposals()
+  const proposals = ctx.store.proposals();
+  const props = proposals
     .filter((p) => p && p.name && String(p.status || 'submitted') === 'submitted')
     .map((p) => ({ kind: 'proposal', key: 'proposal|' + String(p.scope || 'global') + '|' + String(p.name), proposal: p }))
     // 已决提案本地出队（2026-12-16）：判定成功后 ignored.add(key) 必须立即摘卡——
@@ -259,16 +261,14 @@ export function pendingItems(ctx) {
   const aliveEventIds = inboxNow && typeof inboxNow.stale === 'number' && Array.isArray(inboxNow.items)
     ? new Set(inboxNow.items.filter((x) => x && x.class === 'ApprovalNeeded').map((x) => String(x.eventId || '')))
     : null;
-  // 2026-12-04：已决提案的事件投影要自我收敛——Provosal 已 approved/rejected 后，
-  // 对应的 ApprovalNeeded 事件不应再出现在「待办」（否则批准完仍挂 7 条）。
-  const terminalProposalAnchors = new Set(
-    ctx.store.proposals()
-      .filter((p) => p && p.name && String(p.status || 'submitted') !== 'submitted')
+  // A submitted proposal already has a card. A decided one has no outstanding action.
+  const proposalAnchors = new Set(
+    proposals.filter((p) => p && p.name)
       .map((p) => 'Proposal/' + String(p.scope || 'global') + '/' + String(p.name)),
   );
   const evs = ctx.store.events()
     .filter((e) => e && e.type === 'ApprovalNeeded' && !(ignored.has('ev|' + String(e.id ?? ''))))
-    .filter((e) => !terminalProposalAnchors.has(String(e.involved || '')))
+    .filter((e) => !proposalAnchors.has(String(e.involved || '')))
     .filter((e) => !eventRunTerminal(ctx.store, e)) // #57 案 B：归档行关联 run 已终态→出队
     .filter((e) => !aliveEventIds || aliveEventIds.has(String(e.id ?? ''))) // #245：跟后端对账后的活行集对齐
     .map((e) => ({ kind: 'event', key: 'ev|' + String(e.id ?? ''), ev: e }));
@@ -277,7 +277,7 @@ export function pendingItems(ctx) {
   const binds = (typeof ctx.store.objects === 'function')
     ? bindItemsOf(ctx.store.objects(), ctx.store.events(), ignored)
     : []; // 旧夹具/降级快照无对象清单=零 bind 卡（诚实缺席，不抛错拖垮整清单）
-  return drafts.concat(runs, escRuns, props, evs, binds); // #318：escalate 停等 run 同清单同计数
+  return drafts.concat(runs, props, evs, binds);
 }
 
 /** 待审项 scope（Service 视角大屏按 scope 收窄——与清单同形，计数口径不另立）。 */
@@ -301,9 +301,23 @@ export function pendingItemScope(it) {
  * workflow 锚；event=involved 锚；draft=同源稿（anchor）。纯函数零 DOM——组批准动作由
  * approvals.js 复用单卡发布链逐成员发（dedupKey 逐成员稳定键，幂等不双发）。 */
 
+export function draftChangeSet(draft) {
+  const reason = String(draft?.reasonRef || '').trim();
+  if (draft?.stale || !/^changeset\/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/.test(reason)) return '';
+  return reason;
+}
+
+export function approvalDecisionKey(run, grant) {
+  const gate = run?.phase === 'Paused' && run?.suspendWhy === 'escalate'
+    ? '-' + String(run.lastSuspendedAt || run.suspendedSince || run.lastTransitionAt || 'escalate')
+    : '';
+  return 'console-' + (grant ? 'grant' : 'reject') + '-run' + run.run + gate;
+}
+
 /** 待审项分组键（组批准的合并域；空串=不进组——单件逐条批）。 */
 export function groupKeyOf(it) {
   if (!it) return '';
+  if (it.kind === 'draft') return draftChangeSet(it.draft);
   if (it.kind === 'run' && it.run) {
     const r = it.run;
     // 同批（同 parentRun）同 workflow 优先——批扇出子 run 一组一决；无 parentRun 退化同锚。
@@ -330,7 +344,12 @@ export function approvalGroupsOf(items) {
     if (!g) { g = { key: k, items: [] }; index.set(k, g); groups.push(g); }
     g.items.push(it);
   }
-  return groups.filter((g) => g.items.length >= 2);
+  return groups.filter((g) => {
+    if (g.items.length < 2) return false;
+    if (g.items[0].kind !== 'draft') return true;
+    const anchors = new Set(g.items.map(({draft}) => draft.anchor || [draft.kind, draft.scope || 'global', draft.name].join('/')));
+    return anchors.size === g.items.length;
+  });
 }
 
 /* ── #284 judge bind 项（needs-friddle 人工裁决）审批入口 ──
@@ -357,7 +376,7 @@ export function bindDecisionDedupKey(plan, key, decision) {
 
 /** WorkflowPlan 对象 → bind 判决项清单（纯函数）。只读最新一份 plan-run<N>（最高 N——
  * 旧世代 bind 项已随 defer 重复留痕，不再翻旧账重复挂卡）；已裁决（事件账 dedupKey 命中
- * 或本地 ignored）=出队。解析失败=诚实空（不冒充）。 */
+ * 或本地 ignored）=出队。解析失败=诚实空。 */
 export function bindItemsOf(objects, events, ignoredSet) {
   const plans = (Array.isArray(objects) ? objects : [])
     .filter((o) => o && o.kind === 'WorkflowPlan' && /^plan-run\d+$/.test(String(o.name || '')))
@@ -425,7 +444,6 @@ export function proposalFpOf(it) {
   // 指纹=同目标（kind/scope）+ 同正文词形（content 原文优先；快照行缺全文=title+summary
   // 兜底——同目标同内容的快照行也能并组）。同一提案被多波派发时对象名随波次漂移
   // （prop-<slug> 尾缀带会话词），正文才是「同一提案」的稳定半边——对象名不入键
-  // （identity 段留空；与 groupKeyOf 的「同因聚合」分层，互不冒充）。
   const body = String(p.content != null && String(p.content).trim() ? p.content :
     (String(p.title || '') + '\n' + String(p.summary || '')));
   return proposalFingerprintOf(kind, scope, '', body);

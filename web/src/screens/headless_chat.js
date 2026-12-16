@@ -3,7 +3,7 @@
  * 与 chat.js（人挂 chat 会话）分立：本屏展示 workflow agent 节点的 **headless 执行会话**——
  * 渲染管线复用 chat.js 那一套（chat-nodes.mapTranscript → chat-views.nodeHtml + nodeKey
  * 增量），不另造一套转录渲染；差别只在：工具档=headless（只读+执行），且 headless 反复
- * ask 问人时是「通知送达 + 审批待处理」双默认工具——如实呈现，不冒充人的对话气泡。
+ * ask 问人时是「通知送达 + 审批待处理」双默认工具——如实呈现。
  *
  * 纯函数（askHumanOf / renderHeadlessTranscript）零 DOM 直测；render 只做挂载与取数。 */
 
@@ -69,7 +69,7 @@ export function renderHeadlessTranscript(events, painted = new Set()) {
 
 /** 屏骨架（沿用 chat.css 类，零新增样式依赖）。 */
 export function headlessShellHtml(sid) {
-  return '<div class="chat-screen route-headless">' +
+  return '<div class="chat-screen route-headless workspace-page">' +
     '<div class="chat-top"><div class="chat-top-title"><h1 class="chat-h1">' + esc(tr('Headless 会话')) + '</h1>' +
     '<div class="dh-sub">' + esc(tr('后台执行的对话：需要人做决定时会通知你')) + '</div></div>' +
     '<div class="chat-top-actions">' + chip(HEADLESS_PROFILE, 'llm') + chip(tr('执行档'), 'warn') +

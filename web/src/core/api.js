@@ -6,7 +6,7 @@
  *   以及既有只读 GET 面（objects/drafts/workflows/sessions/inbox/proposals/approvals/design-docs）
  *   与唯一写通路 POST /v1/apply、草稿 POST /v1/drafts。 */
 
-/** 显式配置的主体（宿主注入 > 登录记忆）；缺席=空串（不冒充任何主体）。 */
+/** 显式配置的主体（宿主注入 > 登录记忆）；缺席=空串。 */
 export function explicitSubjectJson() {
   try {
     if (typeof window !== 'undefined' && window.__CORE_SUBJECT) {
@@ -72,7 +72,7 @@ export function handleUnauthorized(path) {
   if (typeof location === 'undefined') return;
   if (String(location.hash || '').startsWith('#/login')) return; // 已在登录页=不重复跳
   if (explicitSubjectJson()) return; // #307 凭据在账的 401=权限不足——不弹登录页（词形自证）
-  const here = String(location.hash || '#/home').replace(/^#/, '/');
+  const here = String(location.hash || '#/home').replace(/^#!?\/?/, '/');
   location.hash = '#/login?next=' + encodeURIComponent(here);
 }
 
@@ -103,6 +103,10 @@ export function createApi(base = '', paths = {}) {
     const timeoutMs = opts.timeout != null ? Number(opts.timeout)
       : (opts.method && opts.method !== 'GET' ? 30000 : 15000);
     const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const signal = opts.signal;
+    const leave = () => ctl?.abort();
+    if (signal?.aborted) leave();
+    else signal?.addEventListener('abort', leave, { once: true });
     const timer = ctl && timeoutMs > 0 ? setTimeout(() => ctl.abort(), timeoutMs) : null;
     try {
       const headers = {};
@@ -122,7 +126,7 @@ export function createApi(base = '', paths = {}) {
         headers: Object.keys(headers).length ? headers : undefined,
         body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
         credentials: 'same-origin',
-        signal: ctl ? ctl.signal : undefined,
+        signal: ctl ? ctl.signal : signal,
       });
       const text = await res.text();
       let data = null;
@@ -148,17 +152,18 @@ export function createApi(base = '', paths = {}) {
     } catch (e) {
       const aborted = ctl && ctl.signal.aborted;
       return { ok: false, status: 0,
-        error: aborted ? '请求超时（后端未在 ' + timeoutMs + 'ms 内响应，恢复后重进即现读）'
+        error: signal?.aborted ? '请求已取消' : aborted ? '请求超时（后端未在 ' + timeoutMs + 'ms 内响应，恢复后重进即现读）'
                        : String((e && e.message) || e) };
     } finally {
       if (timer) clearTimeout(timer);
+      signal?.removeEventListener('abort', leave);
     }
   }
 
   return {
     request,
     /* ---------- 新契约端点 ---------- */
-    snapshot: () => request('v1/snapshot'),
+    snapshot: (query, opts) => request('v1/snapshot' + (query ? '?' + query : ''), opts),
     /* issue #394：产物消费面 adapter 层读面——能力矩阵与统一渲染出口。 */
     renderAdapters: () => request('v1/render/adapters'),
     renderObject: (kind, scope, name, params) => {
@@ -167,13 +172,23 @@ export function createApi(base = '', paths = {}) {
     },
     /* #107：构建注入的版本/commit 读面（缺席=injected:false / note=版本未注入，诚实降级）。 */
     version: () => request('v1/version'),
+    /* #432 配置保存+自动重启通路：GET=重启前预读（runningRuns+supervised 词形，零副作用，
+     * 二次确认弹窗数据源）；POST=admin 角色闸→落 on=config-restart 留痕→202 受理→优雅退出
+     * （start-cored.sh 拉起新进程；无 supervisor=409 诚实报「需手动拉起」）。 */
+    systemRestartPreview: () => request('v1/system/restart'),
+    systemRestart: (reasonRef) =>
+      request('v1/system/restart', { method: 'POST', body: { reasonRef: String(reasonRef || 'console:system-page') } }),
+    // #392 服务实例现实面健康读面（声明×实例对账 + 桥活性 + 心跳新鲜窗口——deploy 视图健康探针）。
+    innerDevOpsOverview: () => request('v1/inner-devops/overview'),
+    serviceHealth: () => request('v1/service/health'),
     event: (id) => request('v1/events/' + enc(String(id == null ? '' : id))),
     loopCurrent: () => request('v1/loop/current'),
     /* ---------- 既有只读面 ---------- */
     /* R1（§19.2）：scope 恒显式（cored 词形「写入/读取需显式 scope」——global 亦不省，
      * 省略=400「scope 与 storage 模板不相容」噪声 15 条/页+正文恒注水中）。 */
-    object: (kind, scope, name) =>
-      request('v1/objects/' + enc(kind) + '/' + enc(name) + '?scope=' + enc(scope || 'global')),
+    object: (kind, scope, name, { editor = false, signal } = {}) =>
+      request('v1/objects/' + enc(kind) + '/' + enc(name) + '?scope=' + enc(scope || 'global') +
+        (editor ? '&view=editor' : ''), { signal }),
     /* 反向关联读面（对象详情/任务详情）：正文引用它的文档 + 以它为 involved 的运行 +
      * 事件 + 以它为主体的审批判定。四组一次取回，页面不再拼三个面。 */
     related: (kind, scope, name) =>
@@ -193,8 +208,12 @@ export function createApi(base = '', paths = {}) {
     },
     kinds: () => request('v1/scheme/kinds'),
     drafts: () => request('v1/drafts'),
-    draft: (kind, name, scope) =>
-      request('v1/drafts/' + enc(kind) + '/' + enc(name) + (scope && scope !== 'global' ? '?scope=' + enc(scope) : '')),
+    draft: (kind, name, scope, { editor = false, signal } = {}) => {
+      const query = new URLSearchParams();
+      if (scope && scope !== 'global') query.set('scope', scope);
+      if (editor) query.set('view', 'editor');
+      return request('v1/drafts/' + enc(kind) + '/' + enc(name) + (query.size ? '?' + query : ''), { signal });
+    },
     events: (limit = 200, params = {}) => {
       const q = new URLSearchParams({ limit: String(Number(limit) || 200) });
       Object.keys(params || {}).forEach((k) => {
@@ -210,6 +229,8 @@ export function createApi(base = '', paths = {}) {
     triggerWorkflow: (name, payload) =>
       request('v1/workflows/' + enc(String(name == null ? '' : name)) + '/runs',
         { method: 'POST', body: (payload && typeof payload === 'object') ? payload : {} }),
+    terminateRuns: (runs, reason) =>
+      request('v1/workflows/runs/terminate', { method: 'POST', body: { runs, reason } }),
     /* 2026-12-02 用户令「B：真删」：真删某 workflow 的运行时历史投影（不可恢复）。 */
     purgeWorkflowHistory: (name) =>
       request('v1/workflows/' + enc(name) + '/history', { method: 'DELETE' }),
@@ -231,13 +252,15 @@ export function createApi(base = '', paths = {}) {
       if (o.workflow) q.set('workflow', String(o.workflow));
       if (Number(o.run) > 0) q.set('run', String(Number(o.run)));
       if (o.status) q.set('status', String(o.status));
+      if (o.q) q.set('q', String(o.q)); // #393 搜索词下推（workflow 名/run 号/title/involved 服务端匹配）
       if (Number(o.before) > 0) q.set('before', String(Number(o.before)));
       if (Number(o.since) > 0) q.set('since', String(Number(o.since)));
       if (o.full) q.set('full', '1');
       return request('v1/workflows/runs?' + q.toString());
     },
     // #276 单 run 全留痕读/写面（触发溯源/节点产物/人工介入/原始会话/关联图/清理策略）。
-    workflowRunTrace: (run) => request('v1/workflows/runs/' + enc(String(run)) + '/trace'),
+    workflowRunTrace: (run, until) => request('v1/workflows/runs/' + enc(String(run)) + '/trace' +
+      (until ? '?eventUntil=' + enc(until) : '')),
     // #339 人工重命名（右键「重命名」）——titleSource=manual 落盘（自动补名永不覆盖）。
     workflowRunRename: (run, title) =>
       request('v1/workflows/runs/' + enc(String(run)) + '/title', { method: 'POST', body: { title: String(title || '') } }),
@@ -297,7 +320,19 @@ export function createApi(base = '', paths = {}) {
       request('v1/auth/login-url?format=json' + (redirectAfter ? '&redirectAfter=' + enc(String(redirectAfter)) : '')),
     authLogout: () => request('v1/auth/logout', { method: 'POST' }),
     inbox: () => request('v1/inbox'),
-    proposals: () => request('v1/proposals'),
+    proposals: (history = false) => request('v1/proposals' + (history ? '?history=true' : '')),
+    proposalsPage: ({ limit = 25, cursor = '', q = '', status = '', scope = '' } = {}, opts) => {
+      const params = new URLSearchParams({ limit: String(limit), history: 'true' });
+      for (const [key, value] of Object.entries({ cursor, q, status, scope })) {
+        if (value) params.set(key, value);
+      }
+      return request('v1/proposals?' + params, opts);
+    },
+    proposal: (name, scope = '', opts) => {
+      const params = new URLSearchParams({ history: 'true' });
+      if (scope) params.set('scope', scope);
+      return request('v1/proposals/' + enc(name) + '?' + params, opts);
+    },
     /* #180 已决记录读面：limit/offset 翻页 + decision 状态过滤（''=全部）。 */
     approvals: (limit = 20, params = {}) => {
       const q = new URLSearchParams({ limit: String(Number(limit) || 20) });
@@ -324,14 +359,20 @@ export function createApi(base = '', paths = {}) {
     designDoc: (repo, path) => request('v1/design-docs/' + enc(repo) + '/' + enc(path)),
     /* scheme 设计分面（issue #277——覆盖盘点缺哪补哪 + 单 kind 设计态/运行时态分面）。 */
     schemeDesignFacets: () => request('v1/scheme/design-facets'),
-    schemeDesignFacet: (kind, name) =>
-      request('v1/scheme/design-facets/' + enc(String(kind || '')) + (name ? '?name=' + enc(String(name)) : '')),
+    schemeDesignFacet: (kind, name, scope) => {
+      const query = new URLSearchParams();
+      if (name) query.set('name', name);
+      if (scope) query.set('scope', scope);
+      return request('v1/scheme/design-facets/' + enc(String(kind || '')) + (query.size ? '?' + query : ''));
+    },
     /* V-16/V-17/V-18/V-21（2026-11-26 概念可见性批）：上下文索引 / 逐次正文史 / 历史快照 / 送达投影 / 代码审核只读面 */
     contextIndex: () => request('v1/context/index'),
     /* 上下文检索面（按 q 找相关文档块，score/why 由服务端给出——设计文档修改页右栏「相关性」）。 */
     contextFind: (q, limit = 6) => request('v1/context/find?q=' + enc(String(q || '')) + '&k=' + Number(limit || 6)),
     docHistory: (kind, scope, name) =>
       request('v1/doc-history/' + enc(kind) + '/' + enc(name) + '?scope=' + enc(scope || 'global')),
+    applyHistory: (kind, scope, name) =>
+      request('v1/history/' + enc(kind) + '/' + enc(name) + '?scope=' + enc(scope || 'global') + '&limit=100'),
     revContent: (kind, scope, name, rv) =>
       request('v1/rev-content/' + enc(kind) + '/' + enc(name) + '?scope=' + enc(scope || 'global') + '&rv=' + enc(String(rv))),
     deliveries: () => request('v1/notifications/deliveries'),

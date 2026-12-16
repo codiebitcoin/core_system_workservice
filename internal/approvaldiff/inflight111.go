@@ -57,9 +57,28 @@ func issueOfInvolved(involved string) string {
 // 任一非终态 run 以两种方式锚到 issue —— ① fanout:<parent>:<n> 子链 dedup 锚；
 // ② run.Involved=Repository/...#<n>（子链/直连 run 的涉及对象锚）。
 // 返回 key(issue 号) → 锚词列表（briefing/判决理由可读可追溯）。
-// runs 缺席（nil 或装配层 typed-nil）=空集（诚实降级，不冒充已查）。
+// runs 缺席（nil 或装配层 typed-nil）=空集。
 func inFlightIssueAnchors(runs ChildRunReader) map[string][]string {
 	return inFlightIssueAnchorsMemo(runs, nil)
+}
+
+// suspendedStaleAfter 超龄 suspended 不再计在途的时效界（#459：suspended 是非终态，
+// inFlightStatus 恒算在途——僵尸 suspended 扇出子链把 issue 永久锚成 handled，judge
+// 每波 defer、永不重下发，收敛死锁（#439-#442 六拍监控实证：三仓零落地却连判
+// 「handled，已有带 commit 落地证据」）。挂起超过该窗口的 run 视同死链，放行重判；
+// 活批（sweep respawn 预算化后正常批次分钟级收敛）远小于该界，零误放行。
+const suspendedStaleAfter = 4 * time.Hour
+
+// nowFunc 可注入时钟（单测用；生产=time.Since）。
+var nowFunc = time.Since
+
+// suspendedStale 该子 run 是否为超龄死链（仅 suspended 适用——running/triggered 不设时效界，
+// 它们有 sweep respawn/探活提前终态兜底；suspended 曾靠人工 DB 手术清僵尸，此处补机械闸）。
+func suspendedStale(c workflow.RunRecord) bool {
+	if c.Status != "suspended" || c.StartedAt.IsZero() {
+		return false
+	}
+	return nowFunc(c.StartedAt) > suspendedStaleAfter
 }
 
 // inFlightIssueAnchorsMemo #216 聚类兼容版：除 dedup/involved 锚外，非终态簇子 run 的
@@ -69,8 +88,8 @@ func inFlightIssueAnchorsMemo(runs ChildRunReader, memo *workflow.RunMemo) map[s
 	if !runsReadable(runs) {
 		return out
 	}
-	for _, c := range runs.State().Runs {
-		if !inFlightStatus(c.Status) {
+	for _, c := range runsBoundedOrEmpty(runs).Runs {
+		if !inFlightStatus(c.Status) || suspendedStale(c) { // #459：超龄 suspended 不算在途
 			continue
 		}
 		added := false
@@ -168,7 +187,7 @@ func supersedingWave(runs ChildRunReader, run workflow.RunRecord, window time.Du
 		return workflow.RunRecord{}, false
 	}
 	var latest workflow.RunRecord
-	for _, c := range runs.State().Runs {
+	for _, c := range runsBoundedOrEmpty(runs).Runs {
 		if c.Run <= run.Run || c.ParentRun != 0 || c.Workflow != run.Workflow || c.Involved != run.Involved {
 			continue
 		}

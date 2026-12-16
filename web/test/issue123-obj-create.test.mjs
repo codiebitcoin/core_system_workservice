@@ -27,7 +27,7 @@ test('#123 ①对话新建首条指令：分类/作用域/名 + 描述 + 骨架�
   assert.match(p, /kind\/scope\/name 与骨架一致/, '零双源：产物键与骨架同源');
 });
 
-test('#123 ①草稿=最后一个合法 ```yaml 块；零命中=空串不冒充', () => {
+test('#123 ①草稿=最后一个合法 ```yaml 块；零命中=空串', () => {
   const rows = [
     { kind: 'user', text: '做周报归档' },
     { kind: 'assistant', text: '先说明思路，但无代码块' },
@@ -35,7 +35,7 @@ test('#123 ①草稿=最后一个合法 ```yaml 块；零命中=空串不冒充'
   ];
   assert.equal(createDraftOf(rows), 'kind: Task\nmetadata:\n  name: my-task\nspec: {}');
   assert.equal(createDraftOf([]), '');
-  assert.equal(createDraftOf([{ kind: 'assistant', text: '```js\ncode\n```' }]), '', '非 yaml 代码块不冒充草稿');
+  assert.equal(createDraftOf([{ kind: 'assistant', text: '```js\ncode\n```' }]), '', '非 yaml 代码块');
 });
 
 test('#123 ①新建面板=对话入口 + 显式表单降级；确认 Apply 不抢页头主按钮', () => {
@@ -65,7 +65,7 @@ test('#123 ①对话新建与表单新建共用同一 apply 载荷（rv=0 + 同�
 });
 
 test('#123 ②主按钮=暖近黑（.btn-primary 唯一），其余入口非主按钮', () => {
-  const head = OBJ_SRC.slice(OBJ_SRC.indexOf("screenHead(tr('对象清单')"), OBJ_SRC.indexOf("objlistScreenHtml(view, listState"));
+  const head = OBJ_SRC.slice(OBJ_SRC.indexOf("workspaceHeading(tr('对象工作台')"), OBJ_SRC.indexOf("objlistScreenHtml(view, listState"));
   assert.match(head, /class="btn btn-primary sm" data-obj-create/, '新建主按钮暖近黑');
   assert.equal((head.match(/btn-primary/g) || []).length, 1, '页头主按钮唯一');
   assert.match(head, /class="btn btn-chip sm" data-obj-create-form/, '降级入口=品牌帽次操作');
@@ -80,7 +80,7 @@ test('#123 ③过滤收一行工具条 / 标题与在册计数去重 / 裸 1/16 
   const ctx = { store: { kinds: () => [] } };
   const view = objlistRows(objs, { page: 1 }, ctx, new Map());
   const html = objlistScreenHtml(view, { kindValues: ['Goal'], scopeValues: ['global'], tagValues: [], q: '' }, null);
-  assert.match(html, /class="ob-ctx obj-filter-bar"/, '过滤=一行工具条');
+  assert.match(html, /class="obj-filter-bar"/, '过滤=一行工具条');
   assert.ok(!html.includes('>过滤<'), '独立「过滤」卡标题已收');
   assert.ok(!html.includes('>对象清单<'), '清单卡标题不与页头重复');
   assert.equal((html.match(/在册 1/g) || []).length, 1, '在册计数全屏只出这一处');
@@ -101,7 +101,7 @@ test('#123 ④「可编辑」常态零徽章，受限/异常态才显示', () =>
   const ctx = { store: { kinds: () => [] } };
   const view = objlistRows(objs, { page: 1 }, ctx, idx);
   const html = objlistScreenHtml(view, {}, null);
-  assert.ok(!html.includes('>可编辑<'), '普遍态「可编辑」徽章不出现');
+  assert.doesNotMatch(html, /class="chip[^"]*"[^>]*>可编辑</, '普遍态「可编辑」徽章不出现');
   assert.match(html, /已归档/, '受限态徽章仍显式');
   const g = objlistRows([objs[0]], { page: 1 }, ctx, idx).rows[0].editable;
   assert.equal(g.editable, true, '判定本身不变（只是常态不渲染徽章）');

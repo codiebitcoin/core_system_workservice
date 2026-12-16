@@ -10,9 +10,10 @@
  * 数据取 scope=developer 的既有投影，缺样本=诚实空态（#138 口径），零实现纪律文案上屏。
  * 渲染函数均为纯字符串工厂——node 单测可机械直测，零 DOM 依赖。 */
 
-import { esc } from '../core/format.js';
+import { esc, safeHref } from '../core/format.js';
 import { chip, emptyBox, screenHead, skeletonRows } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
+import { bindDevopsRecovery, recoveryGroups, recoveryGroupsHtml } from './devops-recovery.js';
 import {
   DEV_SCOPE, DEV_ROUTE, PAGE_DECL, DEV_METRICS,
   metricsListUrl, metricsQueryUrl, buildDevViewModel,
@@ -47,7 +48,7 @@ function metricLineHtml(spec, result) {
 
 /** 区一：开发流水线（在途 run + developer 会话行）。 */
 export function pipelineZoneHtml(vm) {
-  const runRows = vm.runs.map((r) => {
+  const runRows = vm.runs.filter((r) => r.status !== 'suspended').map((r) => {
     const st = String(r.status || r.phase || '');
     return '<div class="mini-row" data-dev-run="' + esc(String(r.run == null ? '' : r.run)) + '">' +
       '<div class="mr-main"><div><b>#' + esc(String(r.run == null ? '?' : r.run)) + '</b> ' +
@@ -55,6 +56,16 @@ export function pipelineZoneHtml(vm) {
       (r.involved ? '<div class="small faint mono">' + esc(String(r.involved)) + '</div>' : '') +
       '</div></div></div>';
   }).join('');
+  const waiting = new Map();
+  for (const run of vm.runs) {
+    if (run.status !== 'suspended') continue;
+    const runs = waiting.get(run.workflow) || [];
+    runs.push(run);
+    waiting.set(run.workflow, runs);
+  }
+  const waitingRows = [...waiting].map(([workflow, runs]) =>
+    '<details><summary>' + esc(workflow) + ' · ' + esc(tr('挂起')) + ' ×' + runs.length + '</summary>' +
+    recoveryGroupsHtml(workflow, recoveryGroups(runs, 'suspended'), 'suspended') + '</details>').join('');
   const sessRows = vm.sessions.map((s) => {
     const sid = String(s.sessionId || s.id || '');
     const state = String(s.state || '');
@@ -65,13 +76,13 @@ export function pipelineZoneHtml(vm) {
       (s.taskName ? '<div class="small faint">' + esc(String(s.taskName)) + '</div>' : '') +
       '</div></div></div>';
   }).join('');
-  const body = (runRows || sessRows)
-    ? runRows + sessRows
+  const body = (runRows || waitingRows || sessRows)
+    ? runRows + waitingRows + sessRows
     : emptyBox(tr('没有在途 run 或会话'), tr('developer-loop 未在跑——零计数不代表流水线健康。'));
   return zoneSectionHtml('pipeline', '开发流水线', body);
 }
 
-/** 区二：build 闸（声明指标逐项读数；无样本=暂无样本，不冒充常绿）。 */
+/** 区二：build 闸。 */
 export function buildZoneHtml(vm) {
   const body = DEV_METRICS.filter((m) => m.zone === 'build')
     .map((m) => metricLineHtml(m, vm.queries[m.id])).join('');
@@ -108,27 +119,98 @@ export function deliverZoneHtml(vm) {
   return zoneSectionHtml('deliver', '待审交付', body);
 }
 
+const DELIVERY_STATES = Object.freeze({ completed: '已完成', running: '运行中', failed: '失败' });
+const DELIVERY_STEPS = Object.freeze({
+  project: '准备项目', requirement: '创建需求', checkout: '检出', develop: '开发',
+  verify: '本地验证', commit: '提交', push: '推送', 'watch-cicd': '等待 CI',
+  cicd: 'CI 完成', report: '回写报告',
+});
+
+function evidenceLink(url, label) {
+  const href = safeHref(url);
+  return href ? '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' +
+    esc(label) + '</a>' : esc(label);
+}
+
+function deliveryDetails(run) {
+  const status = String(run.status || '');
+  const state = chip(tr(DELIVERY_STATES[status] || status || '未知'), status === 'completed' ? 'ok' : status === 'failed' ? 'esc' : 'acc');
+  const rows = [
+    [tr('工作流'), esc(run.workflow || '—')],
+    [tr('需求'), evidenceLink(run.issueUrl, run.issue?.number ? '#' + run.issue.number : '—')],
+    [tr('会话'), '<code>' + esc(run.session || '—') + '</code>'],
+    ['Commit', '<code>' + esc(run.commit || '—') + '</code>'],
+    ['CI', evidenceLink(run.buildUrl, run.build?.status || '—')],
+    [tr('回写报告'), run.reportId ? evidenceLink(run.issueUrl, '#' + run.reportId) : '—'],
+  ];
+  const stages = (run.steps || []).map((step) =>
+    '<li>' + esc(tr(DELIVERY_STEPS[step.name] || step.name)) +
+    ' <time datetime="' + esc(step.at) + '">' + esc(step.at) + '</time></li>').join('');
+  return '<details class="mini-row" data-inner-delivery="' + esc(run.runId || '') + '">' +
+    '<summary><b>' + esc(run.requirement || run.runId || '—') + '</b> ' + state + '</summary>' +
+    '<dl>' + rows.map(([label, value]) => '<dt>' + esc(label) + '</dt><dd>' + value + '</dd>').join('') +
+    '</dl>' + (stages ? '<ol>' + stages + '</ol>' : '') + '</details>';
+}
+
+export function innerDeliveryZoneHtml(result) {
+  if (!result || result.status === 404 || (result.ok && !result.data?.configured)) return '';
+  const empty = (title) => zoneSectionHtml('inner-delivery', '内部交付', emptyBox(tr(title), ''));
+  if (!result.ok) return empty('读取内部交付失败');
+  const data = result.data;
+  const monitor = data.monitor;
+  let body = '';
+  if (monitor) {
+    const sample = monitor.sample;
+    const watches = monitor.watches || [];
+    const healthy = sample ? sample.logReadFailures === 0 &&
+      (sample.deployment ? sample.ready === sample.desired : sample.logReads > 0)
+      : watches.length > 0 && watches.every((watch) => watch.sample?.logReadFailures === 0 && watch.sample.logReads > 0);
+    const status = monitor.error ? '采样失败' : healthy ? '采样正常' : '采样异常';
+    const target = sample?.deployment ? sample.namespace + '/' + sample.deployment : sample?.namespace;
+    const coverage = sample?.deployment ? String(sample.ready) + '/' + String(sample.desired)
+      : Object.keys(sample?.services || {}).length + ' Service · ' + (sample?.sampledPods || 0) + ' Pod';
+    const meaning = sample ? esc(target) + ' · ' + esc(coverage) + ' · ' +
+      esc(tr('日志读取失败')) + ' ' + esc(String(sample.logReadFailures)) : '';
+    const watchRows = watches.map((watch) => '<div class="small faint">' +
+      esc([watch.name, watch.namespace, watch.error || (watch.sample?.sampledPods || 0) + ' Pod · ' +
+        tr('日志读取失败') + ' ' + (watch.sample?.logReadFailures || 0)].join(' · ')) + '</div>').join('');
+    body = '<div class="mini-row"><div><b>' + esc(tr('Kubernetes 监控')) + '</b> ' +
+      chip(tr(status), healthy && !monitor.error ? 'ok' : 'warn') +
+      '<div class="small faint">' + meaning + ' <time datetime="' + esc(monitor.at) + '">' +
+      esc(monitor.at) + '</time></div>' + watchRows + '</div></div>';
+    const cases = data.cases || [];
+    for (const item of cases.slice(-5).reverse()) {
+      body += '<div class="mini-row"><div><b>' + esc(item.group?.fields?.reason || item.category) +
+        '</b> ×' + esc(String(item.group?.count || 0)) + ' <span class="small faint">' +
+        esc(item.group?.fields?.workload || '') + ' · ' + esc(item.workflow) +
+        (item.blocked ? ' · ' + esc(tr('仓库待确认')) : '') +
+        (item.repository?.url ? ' · ' + evidenceLink(item.repository.url, tr('代码仓库')) : '') +
+        '</span></div></div>';
+    }
+  }
+  const runs = data.deliveries || [];
+  body += runs.map(deliveryDetails).join('');
+  return body ? zoneSectionHtml('inner-delivery', '内部交付', body) : empty('暂无内部交付运行');
+}
+
 function trunc(s, n) {
   const t = String(s == null ? '' : s);
   return t.length > n ? t.slice(0, n - 1) + '…' : t;
 }
 
-/** 四区整页 HTML（读面结果注水后调用；纯函数）。 */
+/** 四区整页 HTML（读面结果注水后调用；纯函数）。
+ * #474：单页头纪律——screenHead 只在 devShellHtml（壳层）渲染一次，本函数只出四区正文；
+ * 此前壳+注水各渲染一遍「dev 工作台」页头=同名同副题堆叠两遍。 */
 export function renderDevHtml(vm) {
-  return '<div class="view-inner">' +
-    screenHead(
-      tr(PAGE_DECL.title),
-      tr('正在跑什么、构建过没过、交付到哪一版'),
-      chip(DEV_SCOPE, 'mute')
-    ) +
-    '<div class="sre-zones">' +
+  return '<div class="sre-zones">' +
+    innerDeliveryZoneHtml(vm.innerDelivery) +
     pipelineZoneHtml(vm) + buildZoneHtml(vm) + versionZoneHtml(vm) + deliverZoneHtml(vm) +
-    '</div></div>';
+    '</div>';
 }
 
-/** 首屏骨架（读数未回来时不冒充内容）。 */
+/** 首屏骨架。 */
 export function devShellHtml() {
-  return '<div class="view-inner">' +
+  return '<div class="view-inner workspace-page">' +
     screenHead(
       tr(PAGE_DECL.title),
       tr('正在跑什么、构建过没过、交付到哪一版'),
@@ -162,20 +244,22 @@ export function render(el, ctx) {
     req(metricsListUrl()),
     ...DEV_METRICS.map((s) => req(metricsQueryUrl(s))),
     req('v1/version'),
+    req('v1/inner-devops/overview'),
   ]).then((results) => {
     if (typeof location !== 'undefined' && location.hash !== stamp) return;
     const body = el.querySelector && el.querySelector('[data-dev-body]');
     if (!body) return;
     const queryResults = {};
     DEV_METRICS.forEach((s, i) => { queryResults[s.id] = results[i + 1]; });
-    body.innerHTML = renderDevHtml(buildDevViewModel({
+    body.innerHTML = renderDevHtml({ ...buildDevViewModel({
       listRes: results[0],
       queryResults,
       versionRes: results[1 + DEV_METRICS.length],
       runs: snapshotOf('runs'),
       sessions: snapshotOf('sessions'),
       deliveries: snapshotOf('deliveries'),
-    }));
+    }), innerDelivery: results[2 + DEV_METRICS.length] });
+    bindDevopsRecovery(body, ctx);
   }).catch(() => {
     if (typeof location !== 'undefined' && location.hash !== stamp) return;
     const body = el.querySelector && el.querySelector('[data-dev-body]');

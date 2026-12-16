@@ -13,10 +13,8 @@ test('heroComposerHtml：DeepSeek 版大 composer（示例 chips/图片/圆形�
   assert.match(html, /data-home-send/)
   assert.doesNotMatch(html, /data-home-img/, '图片按钮已随 #77 入口收敛退役')
   assert.match(html, /data-home-sample=/, '真实示例 chips 在册')
-  // 默认三问（scheme 投影/内置兜底）+「更多示例」折叠四项 = 7 枚；默认态只露前三。
-  const beforeMore = html.split('<details class="home-more"')[0]
-  assert.equal((beforeMore.match(/data-home-sample=/g) || []).length, 3, '默认三问三枚')
-  assert.equal((html.match(/data-home-sample=/g) || []).length, 7, '含更多示例共七枚')
+  assert.equal((html.match(/data-home-sample=/g) || []).length, 3)
+  assert.doesNotMatch(html, /更多示例/)
   assert.match(html, /class="home-samples"/, 'scheme 注水容器在册')
   assert.doesNotMatch(html, /cc-sess|root 会话（默认）/, '旧版 session select 退场（宿主发 id）')
   assert.doesNotMatch(html, /DeepThink|Search/, '不摆 DeepSeek 能力位假 toggle（本系统无对应真通路）')
@@ -54,7 +52,7 @@ test('submitHome：create→send(queue)→进入 #/session/<id>（宿主发 id�
   }
 })
 
-test('submitHome：通路缺席=显式缺席词形，不冒充已发送', async () => {
+test('submitHome：通路缺席=显式缺席词形，', async () => {
   const notes = []
   const el = {
     querySelector(sel) {
@@ -70,6 +68,31 @@ test('submitHome：通路缺席=显式缺席词形，不冒充已发送', async 
     assert.equal(ok, false)
     assert.equal(navigated, false)
     assert.ok(notes.some((n) => n.includes('对话通路未注入')), '显式缺席词形')
+  } finally {
+    delete globalThis.window
+  }
+})
+
+test('submitHome：正在创建时，重复按 Enter 不会再建会话', async () => {
+  const textarea = { value: '查询文档' }
+  const button = { disabled: false }
+  const nodes = { '[data-home-text]': textarea, '[data-home-send]': button }
+  const el = { querySelector: (selector) => nodes[selector] }
+  let finish
+  let created = 0
+  globalThis.window = { __CC: { chatFaces: {
+    create: () => { created++; return new Promise((resolve) => { finish = resolve }) },
+    send: async () => ({ status: 200 }),
+  } } }
+  const ctx = { go() {} }
+  try {
+    const pending = submitHome(el, ctx)
+    assert.equal(await submitHome(el, ctx), false)
+    assert.equal(created, 1)
+    textarea.value = '随后输入的下一条'
+    finish({ status: 200, data: { sessionId: 's1' } })
+    assert.equal(await pending, true)
+    assert.equal(textarea.value, '随后输入的下一条')
   } finally {
     delete globalThis.window
   }

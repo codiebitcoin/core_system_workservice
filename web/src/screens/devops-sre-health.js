@@ -16,6 +16,9 @@
  *   verifyGate 关=警（跑完≠被验证过）；有 error 级事件=警；近期有失败 run=警。
  * 任一"危"→ 结论 red；否则任一"警"→ amber；读数全缺→ unknown（不显示"一切正常"）。 */
 
+import { recoveryGroups } from './devops-recovery.js';
+export { workflowRunRoute } from './devops-recovery.js';
+
 /** 阈值唯一真源（改口径只改这里；页面与测试同读）。 */
 export const THRESHOLDS = Object.freeze({
   diskWarn: 75,
@@ -60,21 +63,28 @@ export function hostFacts(res) {
 }
 
 /** 运行面归组（summary 给计数，runs 窗口给"最近失败在哪些 workflow"）。 */
-export function fleetFacts(summaryRes, runsRes) {
+export function fleetFacts(summaryRes, runsRes, workflowsRes) {
   const sum = (summaryRes && summaryRes.ok && summaryRes.data) || null;
   const by = (sum && sum.byStatus) || {};
   const list = (runsRes && runsRes.ok && runsRes.data && (runsRes.data.runs || runsRes.data.items)) || [];
-  const failedBy = new Map();
-  for (const r of list) {
-    const st = String((r && (r.status || r.state)) || '');
-    if (!['failed', 'error'].includes(st)) continue;
-    const wf = String((r && r.workflow) || '(未命名)');
-    failedBy.set(wf, (failedBy.get(wf) || 0) + 1);
-  }
-  const recentFailed = [...failedBy.entries()]
-    .map(([workflow, count]) => ({ workflow, count }))
-    .sort((a, b) => b.count - a.count || a.workflow.localeCompare(b.workflow))
-    .slice(0, 5);
+  const workflowRows = workflowsRes?.ok && workflowsRes.data?.workflows;
+  const workflowIndex = new Map((Array.isArray(workflowRows) ? workflowRows : []).map((workflow) => [workflow.name, workflow]));
+  const byWorkflow = (status) => {
+    const grouped = new Map();
+    for (const run of list) {
+      const state = run?.status || run?.state;
+      if (state !== status && !(status === 'failed' && state === 'error')) continue;
+      const workflow = run.workflow || '(未命名)';
+      const runs = grouped.get(workflow) || [];
+      runs.push(run);
+      grouped.set(workflow, runs);
+    }
+    return [...grouped]
+      .map(([workflow, runs]) => ({
+        workflow, count: runs.length, groups: recoveryGroups(runs, status), declaration: workflowIndex.get(workflow),
+      }))
+      .sort((a, b) => b.count - a.count || a.workflow.localeCompare(b.workflow));
+  };
   return {
     available: !!(sum || list.length),
     running: num(by.running) || 0,
@@ -82,12 +92,13 @@ export function fleetFacts(summaryRes, runsRes) {
     failed: num(by.failed) || 0,
     total: num(sum && sum.total) || 0,
     window: list.length,
-    recentFailed,
+    recentFailed: byWorkflow('failed'),
+    recentSuspended: byWorkflow('suspended'),
     error: !sum && !list.length ? ((summaryRes && (summaryRes.error || 'summary 缺席')) || 'summary 缺席') : '',
   };
 }
 
-/** 告警归一（level>=error；空态=真的没有 error 级事件，不冒充"没有异常"）。 */
+/** 告警归一。 */
 export function alertFacts(res) {
   const rows = (res && res.ok && res.data && (res.data.events || res.data.items)) || [];
   return {
@@ -97,6 +108,8 @@ export function alertFacts(res) {
       level: String((e && e.level) || ''),
       type: String((e && e.type) || ''),
       involved: String((e && e.involved) || ''),
+      run: e?.run,
+      eventId: String(e?.eventId || ''),
     })),
     count: num(res && res.ok && res.data && res.data.count) || rows.length,
     error: res && res.ok ? '' : ((res && (res.error || ('HTTP ' + (res.status || '?')))) || '事件读面不可用'),
@@ -161,8 +174,8 @@ export function healthChecks(model) {
   }
   if (model.meta.verifyGateOn === false) {
     checks.push({
-      key: 'verify-gate', level: 'warn', label: 'verify gate 关着',
-      detail: '跑完≠被验证过：任何改动都能标完成',
+      key: 'verify-gate', level: 'warn', label: '自动验证未启用',
+      detail: '请在采用结果前人工核对运行证据。',
     });
   }
   return checks;
@@ -201,7 +214,7 @@ export function selfFacts(queries) {
     {
       id: 'service-status', label: '服务相位',
       value: statusIsPhase(status) ? String(status.value) : '—',
-      detail: statusIsPhase(status) ? 'k8s 相位格式' : '本机部署没有 k8s 相位上报（探针只报存活，不冒充相位）',
+      detail: statusIsPhase(status) ? 'k8s 相位格式' : '本机部署没有 k8s 相位上报',
       level: statusIsPhase(status) ? 'ok' : 'unknown',
     },
     { id: 'service-runtime', label: '已运行', value: uptime == null ? '—' : durationText(uptime), detail: '自 cored 启动起', level: uptime == null ? 'unknown' : 'ok' },
@@ -231,8 +244,11 @@ export function buildHealthModel(input) {
   const src = input || {};
   const queries = src.queries || {};
   const host = hostFacts(src.host);
-  const fleet = fleetFacts(src.summary, src.runs);
+  const fleet = fleetFacts(src.summary, src.runs, src.workflows);
   const alerts = alertFacts(src.events);
+  const runs = src.runs?.ok && (src.runs.data?.runs || src.runs.data?.items);
+  const workflowByRun = new Map((Array.isArray(runs) ? runs : []).map((run) => [String(run.run ?? run.no), run.workflow]));
+  for (const alert of alerts.rows) alert.workflow = workflowByRun.get(String(alert.run));
   const vres = src.version;
   const v = (vres && vres.ok && vres.data) || {};
   const meta = {

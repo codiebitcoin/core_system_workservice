@@ -17,6 +17,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -279,7 +280,7 @@ func pseudoRefShell(it fanItem) bool {
 // noAnchorDeferItem 伪锚壳项无 Repository 锚时的明确口径项（#340 三段——不阻断会话）：
 // action=defer（issue-judge 现行「不下发也要回评反馈」词形，fix|defer 二词形之一），
 // reason 写明无锚因由与会话口径（回评说明即可、不得 blocked 空转/不得自造目标）；
-// 键与 involved 保持现状词形（RefSafe 后合法、不冒充真锚——#174 诚实缺席同语义）。
+// 键与 involved 保持现状词形。
 func noAnchorDeferItem(it fanItem) fanItem {
 	it.Action = "defer"
 	it.Title = "无 Repository 锚的伪锚触发（" + strings.TrimSpace(it.Key) + "）——skip：不下发修复链"
@@ -316,6 +317,9 @@ func (b *fanoutBridge) normalizePseudoShellItems(run workflow.RunRecord, items [
 // 锚（Proposal/Workflow 词形——briefing.issue 恒缺席，会话必然诚实 blocked=空转）→ 拒绝
 // 派发，引擎不建子 run 不拉会话、父 run 升级挂起待人裁决。诚实缺席语义有 #174 先例。
 func (b *fanoutBridge) AllowNestedSpawn(parent workflow.RunRecord, item workflow.ChildRunSpec) (bool, string) {
+	if item.UseParentEvent && parent.EventID != "" {
+		return true, "" // This node uses the archived event as input instead of a generated plan.
+	}
 	if b.memo == nil {
 		return true, "" // 无账可查=维持现状（不误伤）
 	}
@@ -620,11 +624,21 @@ func (b *fanoutBridge) planItems(run workflow.RunRecord) []fanItem {
 	if b.repo == nil {
 		return nil
 	}
-	o, err := b.repo.Get(context.Background(), "WorkflowPlan", "global", fmt.Sprintf("plan-run%d", run.Run))
-	if err != nil || o == nil {
-		return nil
+	// A plan on the new run takes precedence, even if it intentionally has no items.
+	for {
+		o, err := b.repo.Get(context.Background(), "WorkflowPlan", "global", fmt.Sprintf("plan-run%d", run.Run))
+		if err == nil && o != nil {
+			return parsePlanItems(string(o.Content))
+		}
+		if !errors.Is(err, repository.ErrNotFound) || run.ReplayOf <= 0 || run.ReplayOf >= run.Run {
+			return nil
+		}
+		original, ok := b.runOf(run.ReplayOf)
+		if !ok {
+			original = workflow.RunRecord{Run: run.ReplayOf}
+		}
+		run = original
 	}
-	return parsePlanItems(string(o.Content))
 }
 
 // decodeItems 上下文账值 → 计划项（JSON 往返——approvaldiff.planItem 词形独立化）。

@@ -23,6 +23,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -33,6 +34,9 @@ import (
 
 // Options 安装器装配参数（缺省=干跑：只出计划不落动作）。
 type Options struct {
+	// ApplyObject connects an in-process installer to the normal object admission path.
+	ApplyObject  func(context.Context, string, string, string, []byte) error
+	MarketItem   *MarketItem
 	Execute      bool          // 真执行（缺省 false=只列命令）
 	SkipRuntime  bool          // 不拉起 docker 容器
 	SkipObjects  bool          // 不 apply 声明对象
@@ -41,6 +45,8 @@ type Options struct {
 	CoredURL     string        // cored 基址（缺省 env CORED_ADDR / CORE_SYSTEM_CORED）
 	FieldManager string        // apply 归因键（缺省 task:global/req-chrome-driverless-ops）
 	SubjectUser  string        // apply 主体（缺省 connector-install）
+	IndexURL     string        // #416 component 型：market index.json 地址（缺省 install.DefaultMarketIndexURL）
+	LedgerPath   string        // #416 component 型：安装台账 JSONL 路径（缺省 ~/.dsh/install-ledger.jsonl）
 	HealthWait   time.Duration // 容器/HTTP 健康等待（缺省 30s）
 	Runner       Runner        // 命令执行（nil=exec.CommandContext）
 	HTTP         *http.Client  // HTTP client（nil=10s 超时）
@@ -135,6 +141,8 @@ func (in *Installer) Run(ctx context.Context, rs []scheme.RequireDecl) (*Report,
 			in.installCLI(ctx, rep, r)
 		case scheme.RequireTypeConnectOps:
 			in.installConnectOps(ctx, rep, r)
+		case scheme.RequireTypeComponent:
+			in.installComponent(ctx, rep, r) // #416 component-install 执行面
 		}
 	}
 	// 终局复探（真执行后）：所有 must cli 仍缺=失败；connectOps 在 apply 侧判定，不在本处冒充。
@@ -154,6 +162,19 @@ func (in *Installer) Run(ctx context.Context, rs []scheme.RequireDecl) (*Report,
 			}
 			b, _ := scheme.ProbeRequires([]scheme.RequireDecl{r}, scheme.HostProbe{LookPath: in.opt.LookPath})
 			unmet = append(unmet, b...)
+		}
+		// #416 component 型终局复探：安装台账在账=满足（LedgerContains 缺省探活面）。
+		for _, r := range rs {
+			if r.Type != scheme.RequireTypeComponent || strings.TrimSpace(r.Key) == "" {
+				continue
+			}
+			lv := strings.TrimSpace(r.Level)
+			if lv != "" && lv != scheme.RequireLevelMust {
+				continue
+			}
+			if !LedgerContains(in.opt.LedgerPath, r.Key) {
+				unmet = append(unmet, fmt.Sprintf("require component %q 未满足：安装台账无此条目（%s）", r.Key, DefaultLedgerPath()))
+			}
 		}
 		rep.Satisfied = len(unmet) == 0
 		if len(unmet) > 0 {
@@ -189,14 +210,27 @@ func (in *Installer) installCLI(ctx context.Context, rep *Report, r scheme.Requi
 		rep.Steps = append(rep.Steps, Step{Kind: "require-cli", Target: r.Name, Status: "skipped", Detail: "已在位"})
 		return
 	}
+	// #399 律五收敛：安装命令表对象化（scheme.InstallArgv argv 直跑不经 shell——此前
+	// sh -c hint 内联是律五最重违规点）；argv 缺席=人读指引（不执行）。
 	hint := scheme.InstallHint(r.Name, "", in.opt.LookPath)
-	step := Step{Kind: "require-cli", Target: r.Name, Action: hint, Status: "planned"}
+	argv := scheme.InstallArgv(r.Name, runtime.GOOS, in.opt.LookPath)
+	action := hint
+	if len(argv) > 0 {
+		action = strings.Join(argv, " ")
+	}
+	step := Step{Kind: "require-cli", Target: r.Name, Action: action, Status: "planned"}
 	if !in.opt.Execute {
 		step.Detail = "干跑：未执行（加 --execute 真装）"
 		rep.Steps = append(rep.Steps, step)
 		return
 	}
-	out, err := in.opt.Runner(ctx, "", "sh", "-c", hint)
+	if len(argv) == 0 {
+		step.Status = "blocked"
+		step.Detail = "无平台安装命令声明（argv 缺席）——按指引人工安装：" + hint
+		rep.Steps = append(rep.Steps, step)
+		return
+	}
+	out, err := in.opt.Runner(ctx, "", argv[0], argv[1:]...)
 	if err != nil {
 		step.Status = "failed"
 		step.Detail = fmt.Sprintf("%v: %s", err, truncate(string(out), 240))
@@ -446,6 +480,9 @@ func (in *Installer) applyObjects(ctx context.Context, rep *Report, dir string, 
 type objectKey struct{ Kind, Scope, Name string }
 
 func (in *Installer) apply(ctx context.Context, key objectKey, raw []byte) error {
+	if in.opt.ApplyObject != nil {
+		return in.opt.ApplyObject(ctx, key.Kind, key.Scope, key.Name, raw)
+	}
 	if strings.TrimSpace(in.opt.CoredURL) == "" {
 		return fmt.Errorf("cored 地址缺席（--cored / CORED_ADDR）")
 	}
