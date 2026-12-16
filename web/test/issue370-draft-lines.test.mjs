@@ -44,8 +44,10 @@ test('#370 ③ 草稿正文：需求分行、设计段为助手正文非占位',
     { kind: 'assistant', text: '设计：按三栏重排文档库，ref 注入按相关性取 Top-K。' },
   ];
   const content = targetDraftContent('Proposal', { kind: 'Proposal', scope: 'global', name: 'p1' }, nodes, 'sc-1');
-  assert.match(content, /## 需求\n1\) 作用域梳理\n2\) 文档库三栏\n3\) ref 注入/);
-  assert.match(content, /## 设计\/对话产出\n设计：按三栏重排文档库/);
+  // 2026-12-17：Proposal/Task 稿改对象 YAML（scheme 必填段 title 齐备——批准 apply 不再 400）；
+  // 需求分行进 summary 块、设计段进 description 块（语义等价，结构随对象族）。
+  assert.match(content, /summary: \|\n    1\) 作用域梳理\n    2\) 文档库三栏\n    3\) ref 注入/);
+  assert.match(content, /description: \|\n    设计：按三栏重排文档库/);
   assert.doesNotMatch(content, /对话尚未产生设计说明/);
   const wf = targetDraftContent('WorkflowDesign', { kind: 'WorkflowDesign', scope: 'global', name: '' }, nodes, 'sc-1');
   assert.match(wf, /requirements: \|\n    1\) 作用域梳理\n    2\) 文档库三栏\n    3\) ref 注入/);
