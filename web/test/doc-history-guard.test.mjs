@@ -26,11 +26,9 @@ test('对象键照旧查历史（不放宽成「全都不查」）', () => {
   assert.equal(isGitAddressedRef(null), false);
 });
 
-test('三处调用点都挂了闸（meta-header / editor / 对象工作台）', () => {
+test('共用对象详情的历史读取挂了 git 寻址检查', () => {
   assert.ok(SRC('../src/render/meta-header.js').includes('isGitAddressedRef(ref)) return;'),
     'meta-header 必须在调 docHistory 前早退');
-  assert.ok(SRC('../src/screens/editor.js').includes('!isGitAddressedRef(ed.ref)'),
-    '编辑器历史面必须跳过设计文档');
   assert.ok(SRC('../src/screens/objects.js').includes('!isGitAddressedRef(ref)'),
     '对象工作台历史面必须跳过设计文档');
 });

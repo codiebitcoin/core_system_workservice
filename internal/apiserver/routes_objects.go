@@ -77,8 +77,8 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 	// 单取双词形（#309）：查询形 /{kind}/{name}?scope=s 与锚词形 /{kind}/{scope}/{name}
 	// （trace/审批视图产物 chips 直出的锚=kind/scope/name 三段——此前无路由落 405 兜底，
 	// 直读「失败」）；两词形同一读面（存库现读，见 handler 内 #309 注）。
-	mux.HandleFunc("GET /v1/objects/{kind}/{name}", readObjectHandler(objects, d.o.designDocs, o.managedObjects))
-	mux.HandleFunc("GET /v1/objects/{kind}/{scope}/{name}", readObjectHandler(objects, d.o.designDocs, o.managedObjects))
+	mux.HandleFunc("GET /v1/objects/{kind}/{name}", readObjectHandler(d))
+	mux.HandleFunc("GET /v1/objects/{kind}/{scope}/{name}", readObjectHandler(d))
 	// 删除面（2026-11-26 假数据清理批）：DELETE /v1/objects/{kind}/{name}?scope=s——
 	// 写面同门（--allow-apply 关=405）；能力面（后端未实现 ObjectDeleter=501 显式缺席，
 	// git 后端现况）；主体=X-Core-Subject 头（同 apply），权限=write×对象 scope（与 apply
@@ -408,26 +408,33 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 		}
 		kind, name := r.PathValue("kind"), r.PathValue("name")
 		scope := r.URL.Query().Get("scope")
-		d, err := drafts.Get(kind, scope, name)
+		staged, err := drafts.Get(kind, scope, name)
 		if err != nil {
 			writeDraftErr(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{
-			"kind": d.Kind, "name": d.Name, "scope": d.Scope,
-			"fieldManager": d.FieldManager, "reasonRef": d.ReasonRef,
-			"summary":             d.Summary,
-			"anchor":              d.AnchorKey(),
-			"stale":               d.Stale(),
-			"supersededBy":        d.SupersededBy,
-			"supersededAt":        draftOptionalStamp(d.SupersededAt),
-			"supersedeReason":     d.SupersedeReason,
-			"supersedeBy":         d.SupersedeBy,
-			"baseResourceVersion": d.BaseRV,
-			"createdAt":           d.CreatedAt.UTC().Format(time.RFC3339Nano),
-			"updatedAt":           d.UpdatedAt.UTC().Format(time.RFC3339Nano),
-			"content":             string(d.Content),
-		})
+		response := map[string]any{
+			"kind": staged.Kind, "name": staged.Name, "scope": staged.Scope,
+			"fieldManager": staged.FieldManager, "reasonRef": staged.ReasonRef,
+			"summary":             staged.Summary,
+			"anchor":              staged.AnchorKey(),
+			"stale":               staged.Stale(),
+			"supersededBy":        staged.SupersededBy,
+			"supersededAt":        draftOptionalStamp(staged.SupersededAt),
+			"supersedeReason":     staged.SupersedeReason,
+			"supersedeBy":         staged.SupersedeBy,
+			"baseResourceVersion": staged.BaseRV,
+			"createdAt":           staged.CreatedAt.UTC().Format(time.RFC3339Nano),
+			"updatedAt":           staged.UpdatedAt.UTC().Format(time.RFC3339Nano),
+			"content":             string(staged.Content),
+		}
+		if r.URL.Query().Get("view") == "editor" {
+			w.Header().Set("Cache-Control", "private, no-store")
+			response["editable"] = objectEditable(d, r, &repository.Object{
+				Kind: staged.Kind, Scope: staged.Scope, Name: staged.Name, Content: staged.Content,
+			})
+		}
+		writeJSON(w, http.StatusOK, response)
 	})
 	mux.HandleFunc("POST /v1/drafts", func(w http.ResponseWriter, r *http.Request) {
 		if applier == nil {
@@ -549,14 +556,16 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 // #388：设计仓 Doc 词形（scope=design/<repo>，name=仓内路径；兼容 design:<repo> 冒号形）
 // 不在 docs DB——先按 repo/path 路由到 docrepo 读面（git HEAD 权威），读写同仓零第二副本；
 // 非设计词形/设计面缺席的路径仍走原对象读面（workservice 仓零翻转）。
-func readObjectHandler(objects ObjectSource, designDocs DesignDocs, manager *objectmanager.Manager) http.HandlerFunc {
+func readObjectHandler(d *deps) http.HandlerFunc {
+	objects, designDocs, manager := d.objects, d.o.designDocs, d.o.managedObjects
 	return func(w http.ResponseWriter, r *http.Request) {
 		kind, name := r.PathValue("kind"), r.PathValue("name")
 		scope := r.PathValue("scope")
 		if scope == "" {
 			scope = r.URL.Query().Get("scope")
 		}
-		if repository.ScopedRuntimeObject(kind, scope) {
+		editor := r.URL.Query().Get("view") == "editor"
+		if editor || repository.ScopedRuntimeObject(kind, scope) {
 			w.Header().Set("Cache-Control", "private, no-store")
 		}
 		if repo, p, ok := designObjKey(kind, scope, name); ok {
@@ -576,6 +585,10 @@ func readObjectHandler(objects ObjectSource, designDocs DesignDocs, manager *obj
 			"kind": o.Kind, "name": o.Name, "scope": o.Scope,
 			"resourceVersion": o.ResourceVersion, "content": string(o.Content),
 		}
+		if editor {
+			out["editable"] = objectEditable(d, r, o)
+			out["draftable"] = !repository.ScopedRuntimeObject(o.Kind, o.Scope)
+		}
 		if manager != nil {
 			if state, managed := manager.Status(r.Context(), objectmanager.Key{Kind: kind, Scope: scope, Name: name}); managed {
 				out["runtime"] = state
@@ -583,6 +596,20 @@ func readObjectHandler(objects ObjectSource, designDocs DesignDocs, manager *obj
 		}
 		writeJSON(w, http.StatusOK, out)
 	}
+}
+
+// objectEditable projects the existing write permission for the console's read view.
+func objectEditable(d *deps, r *http.Request, o *repository.Object) bool {
+	if d.applier == nil || d.o.perm == nil || (repository.ScopedRuntimeObject(o.Kind, o.Scope) &&
+		!repository.DocumentAllowed(r.Context(), o.Scope, "write")) {
+		return false
+	}
+	reg, err := d.sch.Lookup(o.Kind)
+	if err != nil || !catalogEditorKind(d.sch, reg, o.Kind) {
+		return false
+	}
+	return catalogEditorObject(reg, o, catalogMetadata(o.Kind, o.Content)) &&
+		d.o.perm.Check(*subjectFrom(r, nil), o.Scope, "write", permission.ByRole) == nil
 }
 
 // applyRequest POST /v1/apply 请求体（cored-bridge.md 契约；content=文档原文）。
