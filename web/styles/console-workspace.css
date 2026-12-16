@@ -55,6 +55,9 @@
 .cc-app .run-flow-heading > span { font-size: var(--fs-small); color: var(--text-2); }
 .cc-app .run-node-list { list-style: none; margin: 0; padding: 0 0 0 21px; display: grid; gap: 9px; position: relative; }
 .cc-app .run-node-list::before { content: ""; position: absolute; inset: 23px auto 23px 4px; width: 1px; background: var(--run-line); }
+.cc-app .run-node-list-compact { gap: 6px; }
+.cc-app .run-node-list-compact .run-node-heading { min-height: 36px; padding: 6px 12px; }
+.cc-app .run-node-list-compact .run-node::before { inset-block-start: 14px; }
 .cc-app .run-node {
   --node-tone: var(--text-3);
   min-width: 0; display: grid; position: relative;
@@ -63,6 +66,7 @@
 .cc-app .run-node[data-node-tone="done"] { --node-tone: var(--ok); }
 .cc-app .run-node[data-node-tone="running"] { --node-tone: var(--accent); }
 .cc-app .run-node[data-node-tone="failed"] { --node-tone: var(--danger); border-color: var(--danger-border); }
+.cc-app .run-node[data-node-tone="skipped"] { --node-tone: var(--text-3); opacity: .78; }
 .cc-app .run-node::before {
   content: ""; position: absolute; inset-block-start: 20px; inset-inline-start: -21px;
   height: 9px; width: 9px; border: 2px solid var(--node-tone); border-radius: 50%; background: var(--bg);

@@ -653,7 +653,11 @@ export function workflowNodesHtml(run, trace, definition, children, store, contr
     '</header><div class="run-flow-body">' + (visible.length ? '<ol class="run-node-list">' + visible.join('') + '</ol>'
       : info(tr('尚无节点执行记录'))) +
     (unvisited.length ? details(tr('未执行的步骤') + ' · ' + unvisited.length,
-      '<ul>' + unvisited.map((n) => '<li>' + esc(nodeDisplayTitle(n)) + '</li>').join('') + '</ul>', 'unvisited', 'run-output') : '') +
+      '<ol class="run-node-list run-node-list-compact">' + unvisited.map((n) =>
+        '<li class="run-node" data-node-tone="skipped"><div class="run-node-heading">' +
+        '<span class="run-node-name">' + esc(nodeDisplayTitle(n)) + '</span>' +
+        '<span class="run-node-badges"><span class="run-node-status">' + esc(tr('未到达')) + '</span></span></div></li>').join('') +
+      '</ol>', 'unvisited', 'run-output') : '') +
     (other ? details(tr('本次运行的其他记录'), other, 'run-level', 'run-output') : '') +
     '</div></section>';
 }
