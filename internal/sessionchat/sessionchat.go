@@ -765,14 +765,28 @@ func (s *Service) Register(mux *http.ServeMux) {
 					"hint":  "缺陷反馈句式已判定；判错可一句话纠正（「这就是聊天」回纯聊天）",
 				})
 				return
+			}
+			sess.ModeDecision = decision
+			s.appendEvent(sess, "user/message", map[string]any{
+				"source":  map[string]any{"kind": "user"},
+				"content": []map[string]any{{"type": "text", "text": text}},
+			})
+			if sess.Title == "" {
+				sess.Title = clip(text, 24)
+			}
 			replyText := "缺陷反馈已受理（已触发 cored-bug-report 工作流：judge 判定后将自动提交 GitHub issue）。判错可一句话纠正（「这就是聊天」）。"
 			s.appendEvent(sess, "assistant/task", map[string]any{
 				"content": []map[string]any{{"type": "text", "text": replyText}},
 				"model":   "core-bug-report-channel", "provider": "intake",
 				"eventId": eventId,
+			})
+			s.save(sess)
+			seq := sess.Seq
+			s.mu.Unlock()
 			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "seq": seq,
 				"channel": "bug-report", "eventId": eventId,
 				"reply": replyText})
+			return
 		}
 
 
