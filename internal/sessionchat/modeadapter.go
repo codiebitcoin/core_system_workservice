@@ -309,10 +309,13 @@ func (r ModeRoute) prompt() string {
 func (s *Service) ResolveMode(ctx context.Context, id, hostScope string) (ModeRoute, error) {
 	s.mu.Lock()
 	sess := s.sessions()[id]
+	var ref string
 	scope := hostScope
 	if sess != nil {
 		scope = sess.Scope
+		ref = sess.ChatSchemeRef
 	}
 	s.mu.Unlock()
-	return s.modeAdapter().Resolve(ctx, scope)
+	route, _, err := s.resolveChat(ctx, scope, ref)
+	return route, err
 }

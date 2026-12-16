@@ -4,6 +4,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionpolicy"
 	"os"
 	"path/filepath"
 	"strings"
@@ -141,6 +142,7 @@ func openStores(fl *coredFlags, sch *scheme.Scheme) (*coredStores, error) {
 	repoOpts := &repository.Options{Ops: store, OnCommit: managed.Invalidate}
 	if *fl.DocsBackend == "sqlite" || *fl.DocsBackend == "mariadb" {
 		sch.EnableDocuments()
+		sessionpolicy.Register(sch)
 		repoOpts.OnObjectCommit = func(obj repository.Object) {
 			if ctxIndex != nil && !repository.ScopedRuntimeObject(obj.Kind, obj.Scope) {
 				ctxIndex.UpdateObject(&obj)

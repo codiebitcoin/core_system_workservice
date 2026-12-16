@@ -1,5 +1,6 @@
 /* Chat Session and Workflow Agent Session lists share a route. Session details use /session/:id. */
 
+import { approveDesign } from './design-apply-policy.js';
 import { esc, trunc, relAge } from '../core/format.js';
 import { chip } from '../render/chips.js';
 import { t as tr, getLocale } from '../core/i18n.js';
@@ -8,9 +9,7 @@ import { isUuid, isArchived, sessionRowTitle, sessionSummary, sessionListRows, p
 import { sessBacklinksHtml } from './chat-links.js';
 import { openActiveChatRules, openChatReview, openChatSecretInput, startChatVisualCheck } from './chat-session-actions.js';
 import { loadRace, loadRetryHtml, isLoadTimeout, LOAD_TIMEOUT_MS } from '../core/load-guard.js';
-import {
-  paintTarget, hydrateTarget, openTargetPicker,
-} from './chat-target.js';
+import { paintTarget, hydrateTarget, openTargetPicker } from './chat-target.js';
 export { sessBacklinksHtml } from './chat-links.js';
 import { mountRefs, refTarget } from './chat-refs.js';
 import { toast } from './modal.js';
@@ -47,7 +46,6 @@ export {
   detectApplyIntent,
 } from './chat-apply.js';
 export { liveRowHtml, emptyStateHtml, sessionRowHtml, sessionsHtml, applyIncremental } from './chat-stream.js';
-
 /** listAgentOf：list 路由的 agent 过滤词（#/chatlist/:agent → agent；其它路由/缺参=空串）。
  * 纯函数——route 真源是 router 给 ctx.route（不是 hash 硬解析），node 直测。 */
 export function listAgentOf(route, params) {
@@ -55,7 +53,6 @@ export function listAgentOf(route, params) {
   const a = params && params.agent;
   return a == null ? '' : String(a);
 }
-
 /** filterByAgent：按 agent 过滤会话清单（#/chatlist/:agent）。
  * 数据面无 agent 字段时**不过滤也不谎报**（scoped=false，页面照常列全部）——
  * 宁可显示全部，也不给一张假空清单。 */
@@ -68,7 +65,6 @@ export function filterByAgent(items, agent) {
   if (!scoped) return { items: list, scoped: false };
   return { items: list.filter((s) => field(s) === a), scoped: true };
 }
-
 /** 会话条目点击深链：#/session/:id（id 整段编码——与 sessionDeepLink 同词形）。 */
 export function sessionOpenRoute(id) {
   const v = String(id == null ? '' : id).trim();
@@ -130,7 +126,7 @@ export function chatListShellHtml(agent, q = '', state = {}) {
     (workflow ? '' : '<form class="row gap" data-cc-list-search><input class="inp" name="q" value="' + esc(q) +
     '" placeholder="' + esc(tr('搜索会话')) + '" aria-label="' + esc(tr('搜索会话')) + '">' +
     '<button class="btn btn-chip sm" type="submit">' + esc(tr('搜索')) + '</button></form>' +
-    '<div class="chat-top-actions">' +
+    '<div class="chat-top-actions"><a class="btn btn-chip sm" href="#/agent-design?tab=chat">' + esc(tr('Agent 设计')) + '</a>' +
     '<button class="btn btn-chip sm" data-cc-provider title="' + esc(tr('配置 OpenAIProvider（api-key 引用 / base 地址 / 模型分级）')) + '">Provider</button>' +
     '<button class="btn btn-primary sm" data-cc-new>' + esc(tr('新会话')) + '</button></div>') + '</div>' +
     '<nav class="chat-list-tabs" aria-label="' + esc(tr('会话类型')) + '" data-cc-list-tabs>' + tabs + '</nav>' +
@@ -304,8 +300,8 @@ const applyComposerPolicy = (el) => {
     off.hidden = show;
     if (!show) {
       const st = (CHAT.stageScheme || [])[stage - 1];
-      const label = (st && st.label) || (stage === 1 ? tr('背景装配') : tr('整理复盘'));
-      off.textContent = tr('本段禁插对话（') + label + tr('）——看过程/产物，提交请切到「任务执行」。');
+      const label = (st && st.label) || (stage === 1 ? tr('背景装配') : tr('属性回整'));
+      off.textContent = tr('本段禁插对话（') + label + tr('）——看过程/产物，提交请切到「预更新草稿」。');
     }
   }
 };
@@ -364,7 +360,7 @@ function screenShell(can, readOnly, editTarget, sessionId) {
     '<aside id="chat-context-panel" class="chat-right chat-dockrail" data-cc-right data-sidebar-right-tab data-dockkit-tab aria-label="' + esc(tr('会话上下文')) + '">' +
     '<div class="chat-context-mobile-head"><strong>' + esc(tr('会话上下文')) + '</strong>' +
     '<button type="button" class="chat-context-toggle" data-cc-context-close aria-label="' + esc(tr('收起上下文')) + '">×</button></div>' +
-    '<div class="chat-refs-slot" data-cc-refs></div>' +
+    '<div data-turn-sources></div><div class="chat-refs-slot" data-cc-refs></div>' +
     '<div data-stages-panel></div>' +
     dockRailHtml() + '<div data-provider-drawer></div></aside>' +
     /* ④ 确认视图：文档列+会话列由 .w4chat-view-apply 收起，本列接管中间。 */
@@ -405,6 +401,9 @@ async function confirmApply(el, ctx) {
     return d && !d.error && d.next;
   });
   if (!files.length) { toast(esc(tr('没有可确认的草稿正文——未发起保存。')), 'error'); return; }
+  const sessionId=CHAT.sessionId;
+  const confirmation=await approveDesign(ctx,files.map((f)=>({path:f.repo+'/'+f.path,old:a.diffs[f.key].old,next:applySchemeValues(a.diffs[f.key].next,(a.edits||{})[f.key]||{})})),CHAT.state?.policy);
+  if(!confirmation||CHAT.apply!==a||sessionId!==CHAT.sessionId)return;
   const failed = [];
   let ok = 0;
   for (const f of files) {
@@ -413,7 +412,7 @@ async function confirmApply(el, ctx) {
       const r = await api.request('v1/design-docs/apply', {
         method: 'POST',
         body: {
-          repo: f.repo, path: f.path,
+          repo: f.repo, path: f.path, sessionId, ...confirmation, expectedDraftAt:d.updatedAt,
           baseSha: d.head && d.head.sha != null ? String(d.head.sha) : '',
           content: applySchemeValues(d.next, (a.edits || {})[f.key] || {}),
           fieldManager: 'console:chat', reasonRef: 'chat:' + CHAT.sessionId,
@@ -425,6 +424,7 @@ async function confirmApply(el, ctx) {
   }
   if (failed.length) toast(esc(tr('部分文件保存失败：')) + esc(trunc(failed.join('; '), 180)), 'error');
   else toast(esc(tr('已确认 ')) + ok + esc(tr(' 份文件修改')), 'accent');
+  if(failed.length)return;
   CHAT.apply = null;
   setChatView(el, 'chat');
   const f2 = faces();

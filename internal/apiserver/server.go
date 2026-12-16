@@ -649,6 +649,7 @@ func New(sch *scheme.Scheme, objects ObjectSource, applier Applier, drafts Draft
 	registerSchemeTunableRoutes(d, mux) // #290 scheme 可调字段面（GET 投影 + POST 白名单精改写闭环）
 	registerSystemRestartRoutes(d, mux) // #432 配置保存+自动重启通路（GET 预读 + POST admin 重启；面缺席=405 代际判别器）
 	registerSpaceCleanupRoutes(d, mux)
+	registerSessionPolicies(d, mux)
 	if d.o != nil && d.o.chat != nil {
 		if d.o.workflowAuthoring && d.applier != nil && d.objects != nil && d.sch != nil {
 			d.o.chat.WorkflowAuthoring = d.workflowAuthoringService()

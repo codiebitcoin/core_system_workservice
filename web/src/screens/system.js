@@ -20,6 +20,7 @@ import { mountCoreScheme } from './core-scheme-settings.js';
 import { confirmModal, toast } from './modal.js';
 import { explicitSubjectJson, defaultSubjectJson } from '../core/api.js';
 import { bindSpaceCleanup, spaceCleanupHtml } from './space-cleanup.js';
+import { mountMemorySettings } from './session-policy.js';
 import { mountQuickSettings } from './quick-settings.js';
 
 export const SYSTEM_ROUTE = 'system';
@@ -176,7 +177,7 @@ const SYS_WIRED = new WeakSet();
 
 export function render(el, ctx) {
   const admin = currentIsAdmin();
-  const sections = { models: '模型', agents: 'Agent', concurrency: '并发', scheme: '核心 Scheme' };
+  const sections = { models: '模型', agents: 'Agent', memory:'记忆系统', concurrency: '并发', scheme: '核心 Scheme' };
   const requested = ctx.params?.section;
   const section = Object.hasOwn(sections, requested) ? requested : 'models';
   const tabs = Object.entries(sections).map(([id, label]) => '<a class="btn btn-chip sm' + (id === section ? ' active' : '') +
@@ -187,6 +188,7 @@ export function render(el, ctx) {
     (section === 'concurrency' ? '<div data-sys-scheduler>' + concurrencyPanelHtml(null, { admin }) + '</div>' +
       (admin ? spaceCleanupHtml() : '') : '<section class="workspace-surface settings-quick" data-settings-quick></section>') + '</div>';
   el.querySelector('[data-settings-guide]')?.addEventListener('click', (event) => void openGuide(event.currentTarget, ctx));
+  if (section === 'memory') { void mountMemorySettings(el.querySelector('[data-settings-quick]'),ctx,admin);return; }
   if (section === 'scheme') {
     void mountCoreScheme(el.querySelector('[data-settings-quick]'), ctx, admin);
     return;

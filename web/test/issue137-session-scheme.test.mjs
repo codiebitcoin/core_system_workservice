@@ -1,5 +1,5 @@
 // issue137-session-scheme.test.mjs —— #137 三段式会话落地/scheme 全景可配机械验收。
-// ① 词形：背景装配/任务执行/整理复盘；旧「预算执行/属性回整」前端清零；
+// ① 词形：背景装配/预更新草稿/属性回整；旧「预算执行」前端清零；
 // ② scheme 可见可编辑：composer/canEditDoc/LLM/结构/特殊要求/独立会话 id；
 // ③ 表现由 scheme 驱动：段标签 + composer 显隐（S1/S3 off、S2 on）；
 // ④ S1 结构化上下文文档三块（基础命令/Index/TagCtxShard）；S3 DocDiff 改前→改后；
@@ -18,12 +18,11 @@ import { stageTabModel, stageBodyHtml } from '../src/screens/chat-stage.js'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const read = (p) => readFileSync(path.join(here, '..', p), 'utf8')
 
-test('① 词形清零：三段=背景装配/任务执行/整理复盘；旧词前端源码不再出现', () => {
-  assert.deepEqual(DEFAULT_STAGE_SCHEME.map((s) => s.label), ['背景装配', '任务执行', '整理复盘'])
+test('① 词形清零：三段=背景装配/预更新草稿/属性回整；旧词前端源码不再出现', () => {
+  assert.deepEqual(DEFAULT_STAGE_SCHEME.map((s) => s.label), ['背景装配', '预更新草稿', '属性回整'])
   for (const f of ['src/screens/chat-stage.js', 'src/screens/session-stages.js', 'src/screens/chat.js']) {
     const src = read(f)
     assert.doesNotMatch(src, /预算执行/, f + ' 旧「预算执行」未清零')
-    assert.doesNotMatch(src, /属性回整/, f + ' 旧「属性回整」未清零')
   }
 })
 
@@ -78,7 +77,7 @@ test('④ S1 结构化上下文三块 + S3 DocDiff 复盘账（缺席诚实空�
   const doc = renderContextDoc(chunks)
   for (const h of ['基础命令', 'Index', 'TagCtxShard', '结构化上下文文档']) assert.match(doc, new RegExp(h), h + ' 块在册')
   assert.match(doc, /data-cc-stage-ref-name="rg"/, '逐行可点')
-  const tab1 = stageBodyHtml(stageTabModel({ ctxReady: true, chunks, labels: ['背景装配', '任务执行', '整理复盘'] })[0])
+  const tab1 = stageBodyHtml(stageTabModel({ ctxReady: true, chunks, labels: ['背景装配', '预更新草稿', '属性回整'] })[0])
   assert.match(tab1, /结构化上下文文档/, 'S1 tab body 底部结构化终态在场')
   const diff = renderDocDiff([], [{ resource: 'Doc/global/cli', importanceDelta: 5, tagsAdded: ['audit'], verdict: 'done' }])
   assert.match(diff, /DocDiff/)

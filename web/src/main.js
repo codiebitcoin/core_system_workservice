@@ -167,7 +167,7 @@ const NAV_TREE = [
         ['workflow-design', 'Workflow 管理', '✎'],
       ] },
       { label: 'Chat', icon: '◇', items: [
-        ['chat-design', 'Chat 设计', '✎'],
+        ['agent-design', 'Agent 设计', '✎'],
         ['chatlist', 'Agent 会话', '✧'],
       ] },
       { label: '文档', icon: '▤', items: [
@@ -1023,6 +1023,7 @@ export function mount(root, opts = {}) {
     .route('obj/:kind/:scope/:name/edit', lazyScreen('objects', 'renderEdit'))
     .route('secrets', lazyScreen('secrets'))
     .route('work-traces', lazyScreen('workTraces'))
+    .route('agent-design', lazyScreen('schemeDesign'))
     .route('chat-design', lazyScreen('schemeDesign'))
     .route('workflow-design', lazyScreen('workflowManagement'))
     .route('workflow-design/:scope/:name', lazyScreen('workflowManagement'))

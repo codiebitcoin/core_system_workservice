@@ -13,7 +13,8 @@ import { mapTranscript, nodeKey } from './chat-nodes.js';
 import { nodeHtml, renderTranscriptBody } from './chat-views.js';
 import { classifyMentions } from './chat-refs.js';
 import { repaintSessionStages } from './session-stages.js';
-import { detectApplyIntent, openApplyView, setChatView, mountDocEdits } from './chat-apply.js';
+import { isApplyCommand } from './design-apply-policy.js';
+import { applyCommand, detectApplyIntent, openApplyView, setChatView, mountDocEdits } from './chat-apply.js';
 import { paintRefs, paintDock, ensureDock, ensureCtxBar, refreshCtxChunks } from './chat-dock.js';
 import { paintStageTabs, refreshStageTabs } from './chat-stage.js';
 import { toast } from './modal.js';
@@ -650,6 +651,10 @@ export async function doSend(el, f, textOverride, retryUpload) {
     : null;
   if (!text && !upload) {
     if (note) note.textContent = tr('请输入内容后再发送。');
+    syncSendState(el);
+    return;
+  }
+  if (!upload && isApplyCommand(text) && await applyCommand(el, CHAT, ta, note)) {
     syncSendState(el);
     return;
   }

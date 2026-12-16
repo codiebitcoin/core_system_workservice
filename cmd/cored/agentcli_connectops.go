@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/apiserver"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionpolicy"
 	"os"
 	"regexp"
 	"strings"
@@ -23,6 +25,8 @@ type connectorAgentRuntime struct {
 	events         *eventpub.Publisher
 	context        workflow.AgentContextAssembler
 	workflowDesign *atomic.Pointer[workflowDesignReader]
+	workDocs       *atomic.Pointer[apiserver.DesignDocs]
+	access         func(context.Context, *repository.Object) context.Context
 }
 
 var codexRuntimeModelLabel = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$`)
@@ -50,11 +54,12 @@ type codexCheckout struct {
 }
 
 type connectorAgentRequest struct {
-	Prompt          string         `json:"prompt"`
-	Model           string         `json:"model"`
-	ReasoningEffort string         `json:"reasoningEffort,omitempty"`
-	IncludeMessages bool           `json:"includeMessages"`
-	Checkout        *codexCheckout `json:"checkout,omitempty"`
+	Prompt          string                     `json:"prompt"`
+	Startup         []workflow.AgentCapability `json:"startup,omitempty"`
+	Model           string                     `json:"model"`
+	ReasoningEffort string                     `json:"reasoningEffort,omitempty"`
+	IncludeMessages bool                       `json:"includeMessages"`
+	Checkout        *codexCheckout             `json:"checkout,omitempty"`
 }
 
 func (p agentCLIProvider) sessionRequest(prompt, model string) connectorAgentRequest {
@@ -126,6 +131,15 @@ func (r *connectorAgentRuntime) invoke(run workflow.RunRecord, node workflow.Nod
 func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workflow.RunRecord, node workflow.NodeView) (string, string, error) {
 	ctx, cancel := context.WithTimeout(parent, 15*time.Minute)
 	defer cancel()
+	var policy sessionpolicy.Effective
+	bound := node.AgentWorkRef != "" || len(node.Imports) > 0
+	if bound {
+		var err error
+		policy, err = resolveWorker(ctx, r.repo, run.WorkflowScope, &node)
+		if err != nil {
+			return "", "", err
+		}
+	}
 	if strings.TrimSpace(node.Prompt) == "" {
 		return "", "", fmt.Errorf("ConnectorOps Agent 缺有效 prompt")
 	}
@@ -164,12 +178,22 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 		inputs["planItem"] = plan
 		inputs["checkout"] = checkout
 	}
+	var pack map[string]any
+	var partition string
+	if bound {
+		partition, pack, err = r.workerContext(ctx, run, node, policy, inputs)
+		if err != nil {
+			return "", "", err
+		}
+		if policy.Memory.Enabled && policy.Memory.Writeback {
+			inputs["experienceFormat"] = "Return a JSON object with declared output keys plus verdict (done or blocked), filesTouched (path array) and lessons (short reusable facts only, no secrets)."
+		}
+	}
 	raw, err := json.Marshal(inputs)
 	if err != nil {
 		return "", "", fmt.Errorf("Agent 节点输入无法编码")
 	}
-	var pack map[string]any
-	if r.context != nil {
+	if !bound && r.context != nil {
 		pack = r.context.Pack(run.Involved, node.Prompt+" "+string(raw))
 	}
 	prompt := node.Prompt + "\n\nWorkflow context (JSON):\n" + string(raw)
@@ -180,6 +204,7 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 	}
 	request := provider.sessionRequest(prompt, node.Model)
 	request.Checkout = checkout
+	request.Startup = node.Startup
 	params, err := json.Marshal(request)
 	if err != nil {
 		return "", "", fmt.Errorf("Codex Agent 请求无法编码")
@@ -260,12 +285,24 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 	}
 	if len(node.Outputs) > 0 {
 		output, err := connectorAgentOutputs(node.Outputs, compact, response, result.Decision)
+		if err == nil && bound {
+			var out map[string]json.RawMessage
+			err = json.Unmarshal(output, &out)
+			for _, key := range policy.Rules.RequiredOutputs {
+				if len(out[key]) == 0 || string(out[key]) == "null" || string(out[key]) == `""` {
+					return "", "", fmt.Errorf("缺少规则要求的工作产物 %s", key)
+				}
+			}
+		}
 		if err != nil {
 			return "", "", fmt.Errorf("Agent 会话结果无法编码")
 		}
 		if err := recordExecutionOutputs(r.ops.runs, run, node, output); err != nil {
 			return "", "", err
 		}
+	}
+	if bound {
+		r.writeExperience(ctx, run, node, policy, partition, result, response)
 	}
 	return result.SessionID, result.Decision, nil
 }
@@ -274,17 +311,11 @@ func connectorAgentOutputs(outputs []string, receipt json.RawMessage, summary, d
 	result := map[string]json.RawMessage{"result": receipt}
 	var structured map[string]json.RawMessage
 	for _, key := range outputs {
-		if key != "planItem" && key != "diff" {
+		if key == "result" {
 			continue
 		}
 		if structured == nil {
-			value := strings.TrimSpace(summary)
-			if decision != "" {
-				value = strings.TrimSpace(strings.TrimSuffix(value, "[decision:"+decision+"]"))
-			}
-			if strings.HasPrefix(value, "```json\n") && strings.HasSuffix(value, "```") {
-				value = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(value, "```json\n"), "```"))
-			}
+			value := workResponse(summary, decision)
 			if err := json.Unmarshal([]byte(value), &structured); err != nil || structured == nil {
 				return nil, fmt.Errorf("Codex Agent 未按节点声明返回结构化结果")
 			}

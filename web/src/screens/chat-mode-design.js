@@ -1,4 +1,5 @@
 import yaml from 'js-yaml';
+import { effectiveHtml } from './session-policy.js';
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
 import { renderMarkdown, splitFrontmatter } from '../render/md.js';
@@ -40,14 +41,14 @@ function modeDetailHtml(route, mode, body, guide) {
     (document ? renderMarkdown(document) : '<p class="small faint">' + esc(tr('此模式暂无可读的设计文档。')) + '</p>') + '</div>' + rules;
 }
 
-function renderModes(panel, { chatMode: route, designDocs, designErrors, guideDesign }, initialMode) {
+function renderModes(panel, { chatMode: route, policy, designDocs, designErrors, guideDesign }, initialMode) {
   const modes = guideDesign?.scheme && !route.modes.some((mode) => mode.name === 'guide')
     ? [...route.modes, { name: 'guide' }] : route.modes;
   if (!modes.length) {
     panel.textContent = tr('这个会话没有配置对话模式。');
     return;
   }
-  panel.innerHTML = '<p class="small faint">' + esc(tr('作用域')) + ' <code>' + esc(route.scope) + '</code></p>' +
+  panel.innerHTML = effectiveHtml(policy) + '<p class="small faint">' + esc(tr('作用域')) + ' <code>' + esc(route.scope) + '</code></p>' +
     '<div class="chat-mode-tabs" role="group" aria-label="' + esc(tr('查看模式')) + '">' + modes.map((mode, i) =>
       '<button type="button" class="btn btn-chip sm" data-chat-design-mode="' + i + '" aria-pressed="false">' +
       esc(mode.title || tr(modeLabels.get(mode.name) || mode.name)) + '</button>').join('') + '</div>' +

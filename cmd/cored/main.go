@@ -11,6 +11,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionpolicy"
 	"net"
 	"net/http"
 	"os"
@@ -456,6 +457,9 @@ func run() error {
 	// inneragent-* 落库，完成 InnerDone 续行；2026-11-28 op 化——judge-issues-batch 出
 	// WorkflowPlan 实体/apply-doc 读计划项/merge-results 汇总子链）。缺席=零翻转。
 	var runtimeDocPermission atomic.Pointer[permission.System]
+	var workDocSource atomic.Pointer[apiserver.DesignDocs]
+	bundled := apiserver.WithBundledDesignDocs(nil)
+	workDocSource.Store(&bundled)
 	var workflowDesignSource atomic.Pointer[workflowDesignReader]
 	unconfiguredWorkflowDesign := workflowDesignReader(func(run workflow.RunRecord) (string, error) {
 		return workflowDesignInput(sch, nil, run)
@@ -684,7 +688,7 @@ func run() error {
 		}
 		runOpts.ConnectorAgentSpawns = cliBridge
 		cliBridge.local = &connectorAgentRuntime{
-			repo: repo, ops: opsBridge, events: &eventpub.Publisher{Sch: sch, Bus: bus}, context: asm, workflowDesign: &workflowDesignSource,
+			repo: repo, ops: opsBridge, events: &eventpub.Publisher{Sch: sch, Bus: bus}, context: asm, workflowDesign: &workflowDesignSource, workDocs: &workDocSource, access: innerRunner.AgentDocumentAccess,
 		}
 	}
 	// nodeExecute 节点执行面（core_design/concepts/node-execute.md v2——与 connectops 零复用的
@@ -766,7 +770,9 @@ func run() error {
 	runOpts.Authorizations = authChecker
 	if repo != nil {
 		docsSpecs := workflow.DocsSpecs{Lookup: workflowDocLookup(repo)}
-		runOpts.Specs = docsSpecs
+		runOpts.Specs = workflow.SpecFunc(func(name string) workflow.SpecView {
+			return bindWorkflow(context.Background(), repo, docsSpecs.ResolveSpec(name))
+		})
 		runOpts.Brakes.Resolver = docsSpecs         // spec.brakes 声明收紧（未命中=强制默认兜底）
 		runOpts.CircuitBreaker.Resolver = docsSpecs // spec.circuitBreaker 声明（T-ENG-01 §9f——未命中=强制默认）
 		runOpts.OnCircuitBroken = circuitBrokenHook(bus, sch, func(f string, a ...any) {
@@ -1325,6 +1331,8 @@ func run() error {
 			return workflowDesignInput(sch, designDocs, workflowDesignParent(run, runs.RunOf))
 		})
 		workflowDesignSource.Store(&readWorkflowDesign)
+		withBundled := apiserver.WithBundledDesignDocs(designDocs)
+		workDocSource.Store(&withBundled)
 		attachDesignIndex(ctxIndex, designDocs)
 		// #335 缺口 1 记忆降权对账面：读面就绪即挂接（不依赖 --allow-apply），合入规则文档的
 		// rule-gap lesson 在下一次上下文装配自动降权。
@@ -1473,6 +1481,9 @@ func run() error {
 		// ConnectorOps implements 完备闸 + ServiceDesc requires must 满足闸 + Workflow
 		// service/connectops 节点引用的 service 依赖闸（判定核心复用
 		// repository.ConnectorOpsShapeGaps/RequiresGaps/ListIfaceSatisfiers 单点——Lint 与准入零双实现漂移）。
+		for _, kind := range []string{"ChatScheme", "WorkScheme", "RuleScheme", "MemoryScheme"} {
+			engine.SetSpecSemantics(kind, sessionpolicy.Validator(repo, kind))
+		}
 		engine.SetSpecSemantics("ConnectorOps", opsIfaceConnectorAdmit(repo))
 		engine.SetSpecSemantics("ServiceDesc", opsIfaceServiceAdmit(repo))
 		engine.SetSpecSemantics("Workflow", func(raw []byte) error {
@@ -1481,6 +1492,10 @@ func run() error {
 			}
 			if err := workflow.ValidateRefCycle(raw, workflowDocLookup(repo)); err != nil {
 				return err
+			}
+			specs := workflow.DocsSpecs{Lookup: func(string) ([]byte, bool) { return raw, true }}
+			if v := bindWorkflow(context.Background(), repo, specs.ResolveSpec("preview")); v.BindingError != "" {
+				return fmt.Errorf("%s", v.BindingError)
 			}
 			return opsIfaceWorkflowAdmit(repo)(raw)
 		})
@@ -1783,6 +1798,8 @@ func run() error {
 	}
 	// issue #236 内置会话：独立部署（无 dsh 宿主）时首页对话框/会话屏的真实通路。
 	chatSvc := assembleSessionChat(fl, store2, secrets)
+	chatSvc.Schemes = true
+	chatSvc.Index = ctxIndex
 	chatSvc.JudgeMode = chatModeSystemOne(systemOne, secrets)
 	if designDocs != nil && store2 != nil {
 		chatSvc.ReferenceReply = jevReferenceReply(store2, designDocs)

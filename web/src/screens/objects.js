@@ -6,6 +6,7 @@
  * 零命中=「无适用规则」诚实空态；规则索引缺席=降级词形）。
  * 安全红线：一切动态文本 esc/或经 md 渲染管线；零原文直插。 */
 
+import { draftEvidence, showModeSources } from './policy-sources.js';
 import { esc, trunc } from '../core/format.js';
 import { listPagerHtml, listQuery, listRoute, listStateOf } from '../core/paged-list.js';
 import { bindDesignFacet } from './design-facet.js';
@@ -2482,7 +2483,7 @@ export async function renderEditor(el, ctx, ref) {
   if (!current()) return;
   const draftListed = ctx.store.drafts?.().some((row) => row?.kind === ref.kind &&
     (row.scope || 'global') === ref.scope && row.name === ref.name);
-  const showDraft = (read.status === 404 && draftListed) || (ctx.objectEditing && read.ok && draftListed);
+  const showDraft = ref.kind === 'ChatMode' || (read.status === 404 && draftListed) || (ctx.objectEditing && read.ok && draftListed);
   const draftRead = showDraft && ctx.api.draft ? await ctx.api.draft(ref.kind, ref.name, ref.scope, { editor: true, signal: ctx.signal }) : null;
   if (!current()) return;
   const draft = draftRead?.ok ? draftRead.data : null;
@@ -2523,10 +2524,10 @@ export async function renderEditor(el, ctx, ref) {
       esc(tr('设计覆盖盘点（每 kind：设计文档 + template + 示例）')) + '</span></div>' +
       '<div class="card-b"><div data-scheme-coverage><div class="small faint">' + esc(tr('覆盖盘点现读中…')) + '</div></div></div></section>'
     : '';
-  const related = managedObjectStatusHtml(doc.runtime) + relatedDraftsPanel(ref, ctx) +
+  const related = managedObjectStatusHtml(doc.runtime) + (ref.kind === 'ChatMode' ? '' : relatedDraftsPanel(ref, ctx)) +
     '<div data-obj-trace></div>' + '<div data-obj-chain></div>' + tunableCard;
   const from = listStateOf().from || '';
-  const validFrom = /^(?:(?:obj|objlist)(?:\/[^/?#]+)?|doc(?:\/[^/?#]+){1,3}|chat-design|workflow-design(?:\/[^/?#]+\/[^/?#]+)?|work-traces|system\/(?:models|agents|scheme))(?:\?|$)/.test(from);
+  const validFrom = /^(?:(?:obj|objlist)(?:\/[^/?#]+)?|doc(?:\/[^/?#]+){1,3}|chat-design|agent-design|workflow-design(?:\/[^/?#]+\/[^/?#]+)?|work-traces|system\/(?:models|agents|memory|scheme))(?:\?|$)/.test(from);
   const back = validFrom ? from : 'objlist';
   const viewing = !ctx.objectEditing;
   const detailRoute = objRoute(ref.kind, ref.scope, ref.name);
@@ -2536,6 +2537,11 @@ export async function renderEditor(el, ctx, ref) {
     ? objEditScreenHtml(ref, display, edit, session, related, briefPanelHtml(ref, display), '', back, true, legacyRoute)
     : objEditScreenHtml(ref, display, edit, session, related, briefPanelHtml(ref, display),
       read.ok && edit.editable ? objDeleteBtnHtml(ref, ctx) : '', editBack);
+  if (ref.kind === 'ChatMode') {
+    el.querySelector('[data-object-document]')?.insertAdjacentHTML('beforebegin', draftEvidence(ref, draftRead, content) +
+      '<section class="workspace-surface scheme-design-section" data-mode-sources></section>');
+    void showModeSources(el,ctx,ref,loadYaml(display)?.spec || {});
+  }
   bindDesignPreview(el, '[data-object-document] .md-code-block');
   bindObjectHistory(el, ctx, ref);
   const designBtn = el.querySelector('[data-run-config]');

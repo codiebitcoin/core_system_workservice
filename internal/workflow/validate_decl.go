@@ -129,7 +129,17 @@ func ValidateDecl(raw []byte, sch *scheme.Scheme) error {
 			}
 		}
 		cliAgent := nv.Unit == "agent" && nv.Provider == ProviderOpenAICLI && nv.Connector != ""
-		if nv.Unit != "service" && !cliAgent && (nv.AgentRef != "" || nv.Prompt != "") {
+		if nv.AgentWorkRef != "" {
+			if nv.Unit != "agent" || !strings.HasPrefix(nv.AgentRef, "Agent/") || !strings.HasPrefix(nv.AgentWorkRef, "WorkScheme/") {
+				add("节点 %s 需要 unit=agent 和 Agent、WorkScheme 双引用", nv.Name)
+			}
+			if nv.Prompt != "" || nv.Op != "" || nv.Provider != "" || nv.Connector != "" || nv.Executor != "" || nv.ExecutorRef != "" || nv.Dispatch != "" || nv.Model != "" || nv.ModelTier != "" || len(nv.Tools)+len(nv.RefDocs)+len(nv.RefRules)+len(nv.TagRules)+len(nv.RefTags)+len(nv.Outputs) > 0 {
+				add("节点 %s 请将执行配置移入 Agent，工作指令、引用、工具与产物移入 WorkScheme", nv.Name)
+			}
+		} else if len(nv.Imports) > 0 && !cliAgent {
+			add("节点 %s 的 imports 需要 ConnectorOps Agent 或双引用", nv.Name)
+		}
+		if nv.Unit != "service" && nv.AgentWorkRef == "" && !cliAgent && (nv.AgentRef != "" || nv.Prompt != "") {
 			add("节点 %s 的 agentRef/prompt 需要 unit=service 或 ConnectorOps Agent", nv.Name)
 		}
 		if len(nv.Prompt) > 16<<10 {

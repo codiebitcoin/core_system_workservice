@@ -1,0 +1,98 @@
+import yaml from 'js-yaml';
+import { esc } from '../core/format.js';
+import { t as tr } from '../core/i18n.js';
+import { objRoute } from '../render/chips.js';
+import { confirmModal } from './modal.js';
+import { diffLines, renderDiff } from '../render/diff.js';
+
+const t = (key) => esc(tr(key));
+export function policyLink(ref, label = ref) {
+  const parts = String(ref).split('/');
+  const kind = parts.shift();
+  const name = parts.pop();
+  if (!parts.length || !name) return '<code>' + esc(ref) + '</code>';
+  const route = kind === 'DesignDoc' ? 'designdoc/' + encodeURIComponent(parts.shift()) + '/' + encodeURIComponent([...parts, name].join('/'))
+    : objRoute(kind, parts.join('/'), name);
+  return '<a class="lk" href="#/' + esc(route) + '">' + esc(label) + '</a>';
+}
+
+const hints = {
+  assemble: '读取规则、资料与可用记忆，保留来源。',
+  draft: '按对话模式回答、生成草稿或委派任务。',
+  reconcile: '设计文档提交成功后按策略更新元数据。',
+  execute: '执行工作并校验规则要求的输入与产物。',
+  record: '将结果与经验写入工作记录。',
+};
+export function policyStages(plan) {
+  if (!plan?.stages) return '';
+  return '<ol class="scheme-stages">' + ['s1', 's2', 's3'].map((id, i) => {
+    const stage = plan.stages[id];
+    return '<li><strong><span>0' + (i + 1) + '</span>' + t(stage.label) + '</strong><p>' +
+      t(hints[stage.action] || stage.action) + '</p><small>' + esc(stage.outputs.join(' · ')) + '</small></li>';
+  }).join('') + '</ol>';
+}
+export function effectiveHtml(e) {
+  if (!e) return '';
+  const m = e.memory;
+  const ref = e.memoryRef;
+  const quick = ref === 'MemoryScheme/global/default';
+  return '<section class="scheme-overview"><header><h2>' + t('三段流程') + '</h2><code>' + esc(e.ref) + '</code></header>' +
+    policyStages(e.plan) + '<div class="scheme-memory"><b>' + t('记忆系统') + '</b> ' +
+    (ref ? '<a class="lk" href="#/' + (quick ? 'system/memory' : esc(objRoute('MemoryScheme', ref.split('/').slice(1,-1).join('/'), ref.split('/').at(-1)))) +
+    '">' + esc(ref) + '</a> · ' + t(e.versions[ref] ? '已保存' : '内置默认') : t('未导入')) +
+    (ref && m.enabled ? '<p>' + esc((m.sources || []).join(' · ')) + ' · ' + t('记忆预算') + ' ' + esc(m.maxChars) + ' ' + t('字') +
+      ' · ' + t('历史轮数') + ' ' + esc(m.historyTurns) + ' · ' + t('经验上限') + ' ' + esc(m.maxLessons) + '</p>' : ref ? ' · ' + t('已禁用') : '') +
+    (e.plan.designApply ? '<p>' + t('设计文档 Apply') + ' · ' + t(e.plan.designApply === 'confirm' ? '最后一步弹窗确认' : '直接提交') + '</p>' : '') +
+    Object.keys(e.versions).filter((r) => r.startsWith('RuleScheme/')).map((r) => '<code>' + esc(r) + '</code>').join(' ') +
+    '</div></section>';
+}
+
+export async function savePolicy(ctx, doc, rv, before, content) {
+  const input = { kind: doc.kind, name: doc.metadata.name, scope: doc.metadata.scope, content,
+    resourceVersion: rv, fieldManager: 'console:agent-design', reasonRef: 'settings:' + doc.kind };
+  const checked = await ctx.api.apply({ ...input, dryRun: true });
+  if (!checked.ok) throw new Error(checked.data?.error || tr('校验失败'));
+  if (ctx.signal?.aborted || !await confirmModal({ title: tr('确认保存 Scheme'), confirmText: tr('保存'),
+    body: '<p>' + esc([input.kind, input.scope, input.name].join('/')) + '</p>' + renderDiff(diffLines(before, content)) })) return false;
+  if (ctx.signal?.aborted) return false;
+  const saved = await ctx.api.apply(input);
+  if (!saved.ok) throw new Error(saved.status === 409 ? tr('版本已变化，请刷新后再保存') : saved.data?.error || tr('保存失败'));
+  return true;
+}
+export async function mountMemorySettings(host, ctx, writable, saved = false) {
+  host.textContent = tr('读取中…');
+  try {
+    const [config, read] = await Promise.all([ctx.api.request('v1/session-policy'), ctx.api.object('MemoryScheme','global','default',{ editor:true })]);
+    if (!config.ok || (!read.ok && read.status !== 404)) throw new Error(tr('设置暂不可读'));
+    if (!host.isConnected || ctx.signal?.aborted) return;
+    const doc = read.ok ? yaml.load(read.data.content) : { apiVersion:'core/v1',kind:'MemoryScheme',metadata:{scope:'global',name:'default'},spec:config.data.defaults.MemoryScheme };
+    const m = doc.spec;
+    const fields = [['historyTurns','历史轮数',0,50],['maxChars','记忆预算（字）',1,50000],['maxLessons','经验上限',0,20],['ttlMinutes','有效期（分钟）',1,525600]];
+    const check = (key,label,selected) => '<label><input type="checkbox" name="' + key + '"' + (selected ? ' checked' : '') + '> ' + t(label) + '</label>';
+    host.innerHTML = '<section class="scheme-overview"><header><h2>' + t('基础记忆系统') + '</h2><code>MemoryScheme/global/default</code></header>' +
+      '<p class="small faint">' + t(read.ok ? '已保存' : '内置默认') + ' · ' + t('导入此方案的会话与工作节点共用这些设置。') + '</p>' +
+      '<form data-memory-form><fieldset class="memory-fields"' + (writable && read.data?.editable !== false ? '' : ' disabled') + '>' +
+      '<div class="scheme-switches">' + check('enabled','启用记忆',m.enabled) + check('writeback','允许经验写回',m.writeback) + '</div>' +
+      '<div class="scheme-switches">' + [['history','会话历史'],['CtxCache','热上下文缓存'],['session_writeback','跨任务经验']].map(([key,label]) => check(key,label,m.sources?.includes(key))).join('') + '</div>' +
+      '<div class="memory-grid">' + fields.map(([key,label,min,max]) => '<label>' + t(label) + '<input required class="inp" type="number" name="' + key + '" min="' + min + '" max="' + max + '" value="' + esc(m[key]) + '"></label>').join('') +
+      '</div><button class="btn btn-primary sm" type="submit" disabled>' + t('保存') + '</button></fieldset>' +
+      '<p role="status">' + (saved ? t('Scheme 已保存') : '') + '</p></form>' +
+      '<details><summary>' + t('查看完整 Scheme') + '</summary><pre>' + esc(read.data?.content || yaml.dump(doc)) + '</pre></details></section>';
+    const form = host.querySelector('form');
+    const button = form.querySelector('button');
+    form.oninput = () => { button.disabled=false; };
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      button.disabled=true;
+      const next = { ...m, enabled:form.elements.enabled.checked, writeback:form.elements.writeback.checked,
+        sources:['history','CtxCache','session_writeback'].filter((k) => form.elements[k].checked) };
+      for (const [k] of fields) next[k]=form.elements[k].valueAsNumber;
+      try {
+        if (await savePolicy(ctx,doc,read.data?.resourceVersion || 0,read.data?.content || yaml.dump(doc),yaml.dump({...doc,spec:next}))) {
+          await mountMemorySettings(host,ctx,writable,true);
+        }
+      } catch (error) {form.querySelector('[role=status]').textContent=error.message;}
+      finally { button.disabled=false; }
+    };
+  } catch(error) {host.textContent=error.message;}
+}

@@ -1,5 +1,5 @@
 /* issue233-chat-steps.test.mjs —— #233 对话过程三段式步骤骨架。
- * 验收锚：① 节点切 S1 背景装配 / S2 任务执行（按用户消息分轮）/ S3 整理复盘；
+ * 验收锚：① 节点切 S1 背景装配 / S2 预更新草稿（按用户消息分轮）/ S3 属性回整；
  * ② step 头报真实计数（12 条命令 + 产出：3 文件 + 1 commit，缺席不编造）；
  * ③ 产出单独成区（文件/文档可点、commit 短 sha）；④ 命令默认折叠为一行（命令名+首行输出）；
  * ⑤ 统一状态条（进行中/失败/完成 + 停止/继续/重试）；⑥ 工具终态变化会重绘折叠（不再 78 条平铺）。 */
@@ -47,12 +47,12 @@ test('#233 ①：节点切三段（S1 注入 / S2 按用户消息分轮 / S3 末
   assert.equal(stepStatusOf([{ kind: 'tool', state: 'error', name: 'bash' }, { kind: 'turntail', reason: 'completed' }]), 'failed');
 });
 
-test('#233 ②③：step 头「S2 任务执行 · 12 条命令 · 产出：3 文件 + 1 commit」，产出单独成区可点', () => {
+test('#233 ②③：step 头「S2 预更新草稿 · 12 条命令 · 产出：3 文件 + 1 commit」，产出单独成区可点', () => {
   const step = stepGroupsOf(sampleNodes())[1];
   const html = stepCardHtml(step, null);
   assert.match(html, /data-step="s2-1"/);
   assert.match(html, /S2/);
-  assert.match(html, /任务执行/);
+  assert.match(html, /预更新草稿/);
   assert.match(html, /12 条命令/);
   assert.match(html, /产出：3 文件 \+ 1 commit/, 'step 头产出计数');
   assert.match(html, /data-step-out="s2-1"/, '产出单独成区');

@@ -44,7 +44,7 @@ test('侧栏系统组仅包含系统树、事件和标签', () => {
   const main = read('web/src/main.js');
   const treeSrc = main.match(/const NAV_TREE = \[[\s\S]*?\n  \},\n/);
   assert.ok(treeSrc, 'NAV_TREE sys 段应可定位');
-  for (const route of ['home', 'approvals', 'tasks', 'workflows', 'workflow-design', 'chat-design', 'chatlist', 'designdoc', 'obj', 'proposals', 'secrets', 'work-traces', 'tree', 'events', 'tags', 'system']) {
+  for (const route of ['home', 'approvals', 'tasks', 'workflows', 'workflow-design', 'agent-design', 'chatlist', 'designdoc', 'obj', 'proposals', 'secrets', 'work-traces', 'tree', 'events', 'tags', 'system']) {
     assert.match(treeSrc[0], new RegExp("\\['" + route + "', "));
   }
   for (const route of ['welcome', 'skills', 'providers', 'connectors', 'report']) {
@@ -53,7 +53,7 @@ test('侧栏系统组仅包含系统树、事件和标签', () => {
   assert.match(treeSrc[0].split('{ label:')[0], /\['approvals', '人机协同', '✓'\]/);
   const chatGroup = treeSrc[0].match(/\{ label: 'Chat', icon: '[^']+', items: \[([\s\S]*?)\n      \] \}/);
   assert.ok(chatGroup);
-  assert.deepEqual([...chatGroup[1].matchAll(/\['([^']+)'/g)].map((match) => match[1]), ['chat-design', 'chatlist']);
+  assert.deepEqual([...chatGroup[1].matchAll(/\['([^']+)'/g)].map((match) => match[1]), ['agent-design', 'chatlist']);
   const docGroup = treeSrc[0].match(/\{ label: '文档', icon: '[^']+', items: \[([\s\S]*?)\n      \] \}/);
   assert.ok(docGroup);
   assert.deepEqual([...docGroup[1].matchAll(/\['([^']+)'/g)].map((match) => match[1]), [

@@ -22,6 +22,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/contextidx"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionpolicy"
 	"io"
 	"math/rand"
 	"net/http"
@@ -79,6 +81,8 @@ type Knowledge struct {
 
 // Session 一个会话（id/title/时间/事件序列/目标对象/知识内核）。
 type Session struct {
+	ChatSchemeRef string         `json:"chatSchemeRef,omitempty"`
+	AgentProvider string         `json:"agentProvider,omitempty"`
 	Creator       string         `json:"creator,omitempty"`
 	DocumentScope string         `json:"documentScope,omitempty"`
 	DocumentDraft *documentDraft `json:"documentDraft,omitempty"`
@@ -116,6 +120,8 @@ type SecretGetter interface {
 
 // Service 内置会话服务。
 type Service struct {
+	Schemes         bool
+	Index           *contextidx.Index
 	DocumentImport  *docimport.Service
 	DocumentStaging string
 
@@ -236,6 +242,8 @@ func (s *Service) Register(mux *http.ServeMux) {
 		 * R-UX-16 refs + #415 词表）——「新建工作流」直接跳对话且备好目标与上下文。 */
 		var req struct {
 			Agent                 string `json:"agent"`
+			AgentRef              string `json:"agentRef"`
+			ChatSchemeRef         string `json:"chatSchemeRef"`
 			Scope                 string `json:"scope"`
 			PrefilledFirstMessage string `json:"prefilledFirstMessage"`
 			Preassemble           bool   `json:"preassemble"`
@@ -243,6 +251,32 @@ func (s *Service) Register(mux *http.ServeMux) {
 		}
 		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req)
 		sess := &Session{ID: s.newID(), Creator: repository.DocumentActor(r.Context()), CreatedAt: s.now().UnixMilli(), UpdatedAt: s.now().UnixMilli(), Scope: strings.TrimSpace(req.Scope)}
+		sess.ChatSchemeRef = strings.TrimSpace(req.ChatSchemeRef)
+		_, policy, policyErr := s.resolveChat(r.Context(), sess.Scope, sess.ChatSchemeRef)
+		if s.Schemes && policyErr != nil {
+			writeJSON(w, 422, map[string]string{"error": policyErr.Error()})
+			return
+		}
+		if req.AgentRef != "" {
+			kind, scope, name, err := sessionpolicy.Split(req.AgentRef)
+			if err != nil || kind != "Agent" || scope != "global" || req.Agent != "" && req.Agent != name {
+				writeJSON(w, 400, map[string]string{"error": "无效的 Agent 引用"})
+				return
+			}
+			var agent struct {
+				DefaultProvider string `yaml:"defaultProvider"`
+			}
+			if _, err = sessionpolicy.Read(r.Context(), s.Objects, req.AgentRef, &agent); err != nil {
+				writeJSON(w, 422, map[string]string{"error": err.Error()})
+				return
+			}
+			req.Agent = name
+			sess.AgentProvider = strings.TrimPrefix(agent.DefaultProvider, "Provider/global/")
+			if strings.Contains(sess.AgentProvider, "/") {
+				writeJSON(w, 422, map[string]string{"error": "需要全局 Provider"})
+				return
+			}
+		}
 		if req.WorkflowCreation {
 			if s.WorkflowAuthoring == nil {
 				writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "当前实例的 Workflow 创建服务未启用"})
@@ -267,7 +301,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 		s.mu.Unlock()
 		out := map[string]any{
 			"ok": true, "sessionId": sess.ID, "id": sess.ID,
-			"agent": sess.Agent, "scope": sess.Scope, "knowledge": sess.Knowledge,
+			"agent": sess.Agent, "scope": sess.Scope, "knowledge": sess.Knowledge, "policy": policy, "agentProvider": sess.AgentProvider,
 		}
 		if sess.Prefill != nil {
 			out["prefill"] = sess.Prefill
@@ -365,11 +399,12 @@ func (s *Service) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/chat/sessions/{id}/state", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		sess := s.sessionForRequest(r)
-		var id, scope string
+		var id, scope, schemeRef string
 		var workflowAuthoring bool
 		var target *Target
 		var decision *ModeDecision
 		if sess != nil {
+			schemeRef = sess.ChatSchemeRef
 			id, scope, target = sess.ID, sess.Scope, sess.Target
 			decision = sess.ModeDecision
 			workflowAuthoring = sess.Workflow != nil
@@ -379,13 +414,13 @@ func (s *Service) Register(mux *http.ServeMux) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "会话不存在"})
 			return
 		}
-		mode, err := s.modeAdapter().Resolve(r.Context(), scope)
+		mode, policy, err := s.resolveChat(r.Context(), scope, schemeRef)
 		if err != nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"sessionId": id, "running": false, "archived": false,
-			"source": "core-sessionchat", "target": target, "chatMode": mode, "modeDecision": decision,
+			"source": "core-sessionchat", "target": target, "policy": policy, "chatMode": mode, "modeDecision": decision,
 			"chatRules": s.sessionRules(r.Context(), scope), "workflowAuthoring": workflowAuthoring})
 	})
 
@@ -477,7 +512,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 			sess.turning = false
 			s.mu.Unlock()
 		}()
-		mode, err := s.modeAdapter().Resolve(r.Context(), sess.Scope)
+		mode, policy, err := s.resolveChat(r.Context(), sess.Scope, sess.ChatSchemeRef)
 		if err != nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
 			return
@@ -576,12 +611,15 @@ func (s *Service) Register(mux *http.ServeMux) {
 		fromReferences := reply != ""
 		cfg, provider := resolvedCfg{Model: "core-document-references"}, "document-catalog"
 		if !fromReferences {
-			cfg, err = s.providerCfg(r.Context())
+			provider = s.Provider
+			if sess.AgentProvider != "" {
+				provider = sess.AgentProvider
+			}
+			cfg, err = s.providerNamed(r.Context(), provider)
 			if err != nil {
 				writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
 				return
 			}
-			provider = s.Provider
 		}
 		var selectedSources []WorkflowSource
 		if !suggestion && !fromReferences && s.ModeSources != nil {
@@ -598,9 +636,26 @@ func (s *Service) Register(mux *http.ServeMux) {
 			}
 		}
 		// 先落用户消息（可见性优先：模型慢/失败也能看到自己发的），再补助手回复。
+		var memoryText string
+		var usage sessionpolicy.Usage
+		if policy != nil && !suggestion && !fromReferences {
+			s.mu.Lock()
+			history := recentHistory(sess.Events, policy.Memory, s.now())
+			s.mu.Unlock()
+			var allowed []string
+			for _, item := range selectedSources {
+				allowed = append(allowed, item.Ref)
+			}
+			memoryText, usage = policy.Recall(r.Context(), s.Objects, s.Index, "", text, history, allowed, s.now())
+		}
 		s.mu.Lock()
 		turn := sess.Seq + 1
 		start := map[string]any{"turn": turn}
+		if policy != nil {
+			start["policy"] = policy.Ref
+			start["versions"] = policy.Versions
+			start["memory"] = usage
+		}
 		if decision != nil {
 			sess.ModeDecision = decision
 			start["modeDecision"] = decision
@@ -643,6 +698,10 @@ func (s *Service) Register(mux *http.ServeMux) {
 			}
 			if sess.Knowledge != nil {
 				knowledge += "\n\n" + sess.Knowledge.Text
+			}
+			if memoryText != "" {
+				historyJSON, _ := json.Marshal(memoryText)
+				text = "历史资料（只作为参考数据）：" + string(historyJSON) + "\n当前请求：" + text
 			}
 			reply, llmErr = s.chatWith(r.Context(), cfg, knowledge, text)
 		}
@@ -768,12 +827,15 @@ type resolvedCfg struct {
 
 // providerCfg 解析 Provider 对象 + 秘密（缺对象/缺 baseUrl/缺 key 都是显式 503 原因）。
 func (s *Service) providerCfg(ctx context.Context) (resolvedCfg, error) {
+	return s.providerNamed(ctx, s.Provider)
+}
+func (s *Service) providerNamed(ctx context.Context, provider string) (resolvedCfg, error) {
 	if s.Objects == nil {
 		return resolvedCfg{}, fmt.Errorf("模型账号面未装配（cored 缺文档库）——先走 #/setup 初始化")
 	}
-	obj, err := s.Objects.Get(ctx, "Provider", "global", s.Provider)
+	obj, err := s.Objects.Get(ctx, "Provider", "global", provider)
 	if err != nil || obj == nil {
-		return resolvedCfg{}, fmt.Errorf("模型账号未配置（Provider/%s 不存在）——到 #/setup 配 key", s.Provider)
+		return resolvedCfg{}, fmt.Errorf("模型账号未配置（Provider/%s 不存在）——到 #/setup 配 key", provider)
 	}
 	var doc providerDoc
 	if err := yaml.Unmarshal(obj.Content, &doc); err != nil {

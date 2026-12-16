@@ -363,3 +363,34 @@
   .cc-app .design-tag-links > a { flex: none; }
   .cc-app .design-tag-rail { padding: 10px 12px; }
 }
+
+.cc-app .agent-design { max-width: 1140px; margin-inline: auto; }
+.cc-app .scheme-design-section { margin-block: 16px; padding: clamp(14px, 2vw, 24px); }
+.cc-app :is(.scheme-toolbar,.scheme-overview header,.scheme-switches) { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+.cc-app .scheme-toolbar { border-bottom:1px solid var(--border); padding-bottom:14px; }
+.cc-app .scheme-toolbar select { width:auto; max-width:100%; }
+.cc-app .scheme-toolbar .lk { margin-inline-start:auto; }
+.cc-app .scheme-overview header { margin-block:18px 12px; justify-content:space-between; }
+.cc-app .scheme-overview h2 { margin:0; font-size:16px; }
+.cc-app .scheme-stages { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); list-style:none; gap:12px; margin:12px 0; padding:0; }
+.cc-app .scheme-stages li { border:1px solid var(--border); border-radius:var(--rad-sm); padding:16px; overflow-wrap:anywhere; }
+.cc-app .scheme-stages strong span { color:var(--accent); font:var(--fs-small) var(--mono); margin-right:10px; }
+.cc-app .scheme-stages p, .cc-app .scheme-memory p { margin:8px 0 0; font-size:var(--fs-small); color:var(--text-2); }
+.cc-app .scheme-stages small { display:block; margin-top:10px; color:var(--text-3); }
+.cc-app .scheme-memory { background:var(--panel-2); padding:14px 16px; border-radius:var(--rad-sm); overflow-wrap:anywhere; }
+.cc-app .policy-editor { margin-top:14px; }
+.cc-app .policy-editor textarea { width:100%; margin-block:12px; line-height:1.5; }
+.cc-app .memory-fields { border:0; padding:0; margin:18px 0; min-width:0; }
+.cc-app .scheme-switches { gap:20px; margin-bottom:14px; }
+.cc-app .memory-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; max-width:640px; margin-block:20px; }
+.cc-app .memory-grid input { width:100%; margin-top:6px; }
+.cc-app .policy-refs { display:flex; flex-wrap:wrap; gap:10px; padding-block:8px; overflow-wrap:anywhere; }
+.cc-app .policy-refs b { min-width:84px; }
+.cc-app .scheme-design-section pre, .cc-app .scheme-overview pre { overflow:auto; max-height:420px; }
+.cc-app .scheme-design-section :is(code,.lk), .cc-app .scheme-overview code { overflow-wrap:anywhere; }
+@media(max-width:760px) {
+ .cc-app .scheme-stages { grid-template-columns:1fr; }
+ .cc-app .scheme-stages li { padding:12px; }
+ .cc-app .agent-design .settings-tabs { flex-wrap:wrap; }
+ .cc-app .scheme-design-row, .cc-app .scheme-design-actions { flex-wrap:wrap; overflow-wrap:anywhere; }
+}

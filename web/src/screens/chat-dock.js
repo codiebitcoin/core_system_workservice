@@ -7,6 +7,7 @@ import { t as tr } from '../core/i18n.js';
 import { objRoute } from '../render/chips.js';
 import { frontMetaOf, metaHeaderHtml } from '../render/meta-header.js';
 import { renderMarkdown, splitFrontmatter, rawDisclosure } from '../render/md.js';
+import { turnSources } from './policy-sources.js';
 import { extractRefs } from './chat-refs.js';
 import { humanWord } from '../core/human-words.js';
 import { openRefDetail } from './ref-detail.js';
@@ -212,6 +213,8 @@ export function dockRailHtml() {
 export function paintRefs(el) {
   CHAT.refs = { ...extractRefs(CHAT.lastNodes), chunks: CHAT.refsChunks };
   if (CHAT.paintRefs) CHAT.paintRefs(CHAT.refs);
+  const proof=el?.querySelector?.('[data-turn-sources]');
+  if(proof) proof.innerHTML=turnSources(CHAT.transcriptCache?.events);
   // issue #64：阶段产物 chip 与引用条同源（转录文档对象）——注入右栏 Agent 流程卡
   setStageSources({ artifacts: CHAT.refs.docs });
   try { repaintSessionStages(el || CHAT.el); } catch { /* 右栏缺席不阻塞主链路 */ }

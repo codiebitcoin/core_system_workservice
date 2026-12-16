@@ -865,6 +865,9 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 	var rollbackDecl RollbackView
 	if r.opts.Specs != nil {
 		view := r.opts.Specs.ResolveSpec(wf)
+		if view.BindingError != "" {
+			return StartOutcome{Reason: view.BindingError}
+		}
 		workflowScope = view.Scope
 		if rec.ReplayWorkflowScope != "" && rec.ReplayWorkflowScope != workflowScope {
 			return StartOutcome{Accepted: false, Reason: "workflow-scope-changed"}
@@ -1100,7 +1103,10 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 		// 相位推进器首段（v0.23）+显式迁移表首段（v0.25）：受理即启动信号——引擎单步迁移
 		// 判定，按声明表查推进行（from=当前入口相位 on=advance）并把状态词翻转为 running
 		//（stepByTable 纯查表，判定口径见包注释——序列前进=表的特例）。
-		if status != RunSuspended { // 受理首步 advance（v0.23 口径——triggered 无入口/running 有入口都推；仅 inner 钩子挂起拦步）
+		entryCLI, isCLI := agentCLINodeOf(nodes, phase)
+		if status != RunSuspended && isCLI && entryCLI.AgentWorkRef != "" {
+			status = RunRunning
+		} else if status != RunSuspended { // 受理首步 advance（v0.23 口径——triggered 无入口/running 有入口都推；仅 inner 钩子挂起拦步）
 			if next, ok := stepByTable(trans, phase, EdgeAdvance); ok {
 				hist = append(hist, HistoryRow{From: phase, To: next, On: EdgeAdvance, At: stampNano(rec.ReceivedAt)})
 				phase, status = next, RunRunning

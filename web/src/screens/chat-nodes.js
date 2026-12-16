@@ -299,10 +299,10 @@ export function commandRunSummary(nodes) {
   return { count: rows.length, stopped, running, failed, text, rawHtml };
 }
 
-/* ---------- #233：三段式步骤骨架（背景装配 / 任务执行 / 整理复盘） ----------
+/* ---------- #233：三段式步骤骨架（背景装配 / 预更新草稿 / 属性回整） ----------
  * 用户诉求（2026-12-02）：一屏 78 条「运行命令」平铺，看不出这轮几步/每步产出/当前状态。
  * 本组纯函数把转录节点切成 step：S1=会话开头的注入/通知，S2=每条用户消息一轮（含工具/助手），
- * S3=末轮结束后的整理复盘系统行。step 头只报真实计数（命令/文件/commit），缺席不编造。 */
+ * S3=末轮结束后的属性回整系统行。step 头只报真实计数（命令/文件/commit），缺席不编造。 */
 
 const CMD_TOOLS = new Set(['bash', 'pwsh']);
 const WRITE_TOOLS = new Set(['write', 'edit', 'apply_patch']);
@@ -381,14 +381,14 @@ function stepModelOf(stage, idx, nodes) {
     key: 's' + stage + '-' + idx,
     stage, idx,
     label: 'S' + stage,
-    title: stage === 1 ? tr('背景装配') : stage === 2 ? tr('任务执行') : tr('整理复盘'),
+    title: stage === 1 ? tr('背景装配') : stage === 2 ? tr('预更新草稿') : tr('属性回整'),
     nodes: rows,
     tools, commands, files, commits,
     status: stepStatusOf(rows),
   };
 }
 
-/** 转录节点 → step 组。S1=首条对话前的注入/通知；S2 按用户消息分轮；S3=末轮后的整理复盘系统行。 */
+/** 转录节点 → step 组。S1=首条对话前的注入/通知；S2 按用户消息分轮；S3=末轮后的属性回整系统行。 */
 export function stepGroupsOf(nodes) {
   const rows = (Array.isArray(nodes) ? nodes : []).filter(Boolean);
   const out = [];

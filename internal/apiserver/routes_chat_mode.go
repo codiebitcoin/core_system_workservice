@@ -74,7 +74,7 @@ func canWriteChatSecrets(d *deps, r *http.Request, run workflow.RunRecord) bool 
 
 func registerSessionChatModeRoutes(d *deps, mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/chat/modes/design", func(w http.ResponseWriter, r *http.Request) {
-		route, err := d.o.chat.ResolveMode(r.Context(), "", "")
+		route, err := d.o.chat.ResolveMode(r.Context(), "", r.URL.Query().Get("scope"))
 		if err != nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
 			return

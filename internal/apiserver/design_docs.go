@@ -11,6 +11,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionchat"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionpolicy"
 	"log"
 	"net/http"
 	"strings"
@@ -101,15 +103,18 @@ func writeDesignDocErr(w http.ResponseWriter, err error) {
 
 // designApplyRequest POST /v1/design-docs/apply 请求体（cored-bridge.md §2.4）。
 type designApplyRequest struct {
-	Repo         string          `json:"repo"`
-	Path         string          `json:"path"`
-	BaseSha      string          `json:"baseSha"` // 乐观锁基准=打开时读到的 HEAD blob sha（""=预期创建）
-	Content      string          `json:"content"` // fromDraft=true 时须缺省（差异以草稿缓存为准）
-	FieldManager string          `json:"fieldManager"`
-	ReasonRef    string          `json:"reasonRef"`
-	DryRun       bool            `json:"dryRun"`
-	FromDraft    bool            `json:"fromDraft"`
-	Subject      *subjectRequest `json:"subject"`
+	DesignConfirmed bool            `json:"designConfirmed"`
+	ExpectedDraft   string          `json:"expectedDraft"`
+	ExpectedDraftAt string          `json:"expectedDraftAt"`
+	Repo            string          `json:"repo"`
+	Path            string          `json:"path"`
+	BaseSha         string          `json:"baseSha"` // 乐观锁基准=打开时读到的 HEAD blob sha（""=预期创建）
+	Content         string          `json:"content"` // fromDraft=true 时须缺省（差异以草稿缓存为准）
+	FieldManager    string          `json:"fieldManager"`
+	ReasonRef       string          `json:"reasonRef"`
+	DryRun          bool            `json:"dryRun"`
+	FromDraft       bool            `json:"fromDraft"`
+	Subject         *subjectRequest `json:"subject"`
 	// 回答来源落库的 ref 冲突判定（session.md §4.1 / R-SESSION-1）：与落稿同一口径——
 	// fromAnswer=true 时必须 checked=true 且 conflicts 为空，冲突未消前 apply 直接 409。
 	FromAnswer bool          `json:"fromAnswer,omitempty"`
@@ -326,7 +331,7 @@ func designApplyResult(res *docrepo.Result) map[string]any {
 
 // registerDesignDocRoutes 设计文档面路由注册（New() 内调用——路由表统一收口）。
 // objects 供第三段复盘账存储（SessionConfigStore——sqlite docs DB 后端才有；缺席=不回写只 Apply）。
-func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts DraftStaging, applyLog ApplyLogFace, objects ObjectSource) {
+func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts DraftStaging, applyLog ApplyLogFace, objects ObjectSource, chats ...*sessionchat.Service) {
 	// #280 功能巡检核对面（异常/优化/失效分 scope 核对——先注册更具体的字面段路由，
 	// Go ServeMux 按最具体模式优先，不与 {repo}/{path...} 通配抢路）。
 	registerDesignInspectionRoutes(mux, designDocs, objects)
@@ -614,6 +619,26 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 		}
 		// #301 哨兵：apply 缺 content（非 fromDraft）=静默落空文件的坑——显式 400 拒绝，
 		// 错误词含「缺 content」给出去路（新建走 draft 或带全文）。
+		var policy *sessionpolicy.Effective
+		if req.FieldManager == "console:doc-chat" || req.FieldManager == "console:chat" {
+			var plan sessionpolicy.Effective
+			var err error
+			if len(chats) > 0 && chats[0] != nil {
+				plan, err = chats[0].PolicyForRequest(r, req.SessionID, "global")
+			} else {
+				plan, err = sessionpolicy.Resolve(r.Context(), objects, "global", "", nil)
+			}
+			if err != nil {
+				writeJSON(w, 422, map[string]string{"error": err.Error()})
+				return
+			}
+			policy = &plan
+			if !req.DryRun && policy.Plan.DesignApply == "confirm" && !req.DesignConfirmed {
+				writeJSON(w, 409, map[string]string{"error": "请确认设计文档修改"})
+				return
+			}
+		}
+		var acceptedDraft time.Time
 		if !req.FromDraft && req.Content == "" {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "缺 content——新建走 draft 或带全文（apply 不落空稿）"})
 			return
@@ -635,10 +660,27 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 				return
 			}
 			content = d.Content
+			acceptedDraft = d.UpdatedAt
+			if req.ExpectedDraft != "" && req.ExpectedDraft != string(content) {
+				writeJSON(w, 409, map[string]string{"error": "草稿已变化，请重新确认"})
+				return
+			}
 			if len(content) == 0 { // #301 草稿正文为空同样拒绝——落盘必是空文件
 				writeJSON(w, http.StatusBadRequest, map[string]any{"error": "缺 content——草稿正文为空，拒绝落空稿；请补全草稿后重试"})
 				return
 			}
+		}
+		if req.ExpectedDraftAt != "" {
+			if drafts == nil {
+				writeJSON(w, 503, map[string]string{"error": "草稿暂不可读"})
+				return
+			}
+			draft, err := drafts.Get(draftDocKey(req.Repo, req.Path))
+			if err != nil || draft.UpdatedAt.UTC().Format(time.RFC3339Nano) != req.ExpectedDraftAt {
+				writeJSON(w, 409, map[string]string{"error": "草稿已变化，请重新确认"})
+				return
+			}
+			acceptedDraft = draft.UpdatedAt
 		}
 		// 回答≠直接落库：直接携内容的应用同样先过 ref 冲突判定（session.md §4.1 / R-SESSION-1）——
 		// 与落稿闸同一口径；有冲突 409 并回条款，未声明已比对 409 ref-check-missing。
@@ -676,17 +718,23 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 			provenanceWriteback(r.Context(), designDocs, req.Repo, req.Path, prov, sub)
 		}
 		// rule 6「apply 后清空」：create/update/noop 都算确认消费（dry-run 不清稿）。
-		if req.FromDraft && !req.DryRun {
+		if !acceptedDraft.IsZero() && !req.DryRun {
 			kind, scope, name := draftDocKey(req.Repo, req.Path)
 			if drafts != nil {
-				_ = drafts.Delete(kind, scope, name)
+				if store, ok := drafts.(interface {
+					DeleteAt(string, string, string, time.Time) error
+				}); ok {
+					_ = store.DeleteAt(kind, scope, name, acceptedDraft)
+				} else {
+					_ = drafts.Delete(kind, scope, name)
+				}
 			}
 		}
 		out := designApplyResult(res)
 		out["resource"] = docrepo.ObjectKey(req.Repo, req.Path)
 		out["dryRun"] = req.DryRun
 		// 第三段·整理复盘·元数据回写（session.md §5：apply 触发默认自动；dry-run 零副作用不回写）。
-		if !req.DryRun {
+		if !req.DryRun && res.Action != "noop" && (policy == nil || policy.Memory.Enabled && policy.Memory.Writeback) {
 			if store, ok := objects.(repository.SessionConfigStore); ok {
 				if cfg, err := store.GetSessionConfig(r.Context()); err == nil && cfg.MetaAutoUpdate {
 					wb := sessionMetaWriteback(r.Context(), designDocs, store, req.Repo, req.Path,

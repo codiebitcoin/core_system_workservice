@@ -286,10 +286,10 @@ export function render(el, ctx) {
       samples: [tr('把某节改成分步说明'), tr('补失败处理'), tr('统一术语')],
       placeholder: tr('说明要改什么…'),
       // #12 Apply=fromDraft（草稿缓存为准，不携 content；baseSha 乐观锁保留）。
-      applyModified: () => ctx.api.request('v1/design-docs/apply', {
+      applyModified: (modified, confirmation) => ctx.api.request('v1/design-docs/apply', {
         method: 'POST',
         body: {
-          repo, path, baseSha, fromDraft: true, fieldManager: 'console:doc-chat',
+          repo, path, baseSha, fromDraft: true, ...confirmation, expectedDraft:modified, fieldManager: 'console:doc-chat',
           reasonRef: 'doc-chat:' + repo + '/' + path,
         },
       }),

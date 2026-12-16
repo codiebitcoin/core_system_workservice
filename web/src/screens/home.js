@@ -195,7 +195,7 @@ export function render(el, ctx) {
     '<div class="home-setup-status" data-home-setup hidden></div>' +
     heroComposerHtml(undefined, { info: false }) +
     '<div class="home-chat-links"><a class="lk" href="#/chatlist">' + esc(tr('会话历史')) + '</a>' +
-    '<a class="lk" href="#/chat-design">' + esc(tr('Chat 设计')) + '</a></div></section></div>';
+    '<a class="lk" href="#/agent-design">' + esc(tr('Agent 设计')) + '</a></div></section></div>';
   bindHeroComposer(el, ctx);
 
   const setup = el.querySelector?.('[data-home-setup]');

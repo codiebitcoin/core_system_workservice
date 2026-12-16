@@ -24,7 +24,12 @@ func writeChatModeDesign(w http.ResponseWriter, r *http.Request, d *deps, route 
 		}
 		bodies[mode.Name] = source.Text
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	policy, err := d.o.chat.PolicyForRequest(r, r.PathValue("sessionId"), route.Scope)
+	if err != nil {
+		writeJSON(w, 422, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"policy": policy,
 		"chatMode": route, "designDocs": bodies, "designErrors": readErrors, "guideDesign": guide,
 	})
 }

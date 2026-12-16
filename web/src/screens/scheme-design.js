@@ -1,47 +1,96 @@
+import yaml from 'js-yaml';
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
 import { listPagerHtml, listQuery, listRoute, listStateOf } from '../core/paged-list.js';
 import { objRoute, screenHead } from '../render/chips.js';
+import { effectiveHtml, policyLink, savePolicy } from './session-policy.js';
 
-const pages = {
-  'chat-design': { kind: 'ChatMode', title: 'Chat 设计', usage: 'home', usageLabel: '打开对话' },
-};
-
-function link(route, label, primary = false) {
-  return '<a class="btn ' + (primary ? 'btn-primary' : 'btn-chip') + ' sm" href="#/' + esc(route) + '">' + esc(tr(label)) + '</a>';
+const tabs = new Map([['chat',['Chat 设计','ChatMode','ChatScheme']],['agent',['Agent 配置','Agent','Agent']],
+  ['work',['工作设计','WorkScheme','WorkScheme']],['rule',['规则设计','RuleScheme','RuleScheme']],['memory',['记忆系统','MemoryScheme','MemoryScheme']]]);
+const t = (key) => esc(tr(key));
+function link(route,label,primary=false) {
+  return '<a class="btn ' + (primary ? 'btn-primary' : 'btn-chip') + ' sm" href="#/' + esc(route) + '">' + t(label) + '</a>';
 }
-
-export async function render(el, ctx) {
-  const route = ctx.route;
-  const { kind, title, usage, usageLabel } = pages[route];
-  const filters = { cursor: listStateOf().cursor };
-  el.innerHTML = '<div class="view-inner">' + screenHead(tr(title), '', link(usage, usageLabel)) +
-    '<div data-scheme-design-content role="status">' + esc(tr('读取中…')) + '</div></div>';
-  const body = el.querySelector('[data-scheme-design-content]');
-  const [facet, listing] = await Promise.allSettled([
-    ctx.api.schemeDesignFacet(kind),
-    ctx.api.request(listQuery('v1/objects/' + encodeURIComponent(kind), filters), { signal: ctx.signal }),
-  ]);
-  if (!body.isConnected || ctx.signal?.aborted) return;
-  const design = facet.value?.data?.design?.designDoc;
-  const docRoute = design?.repo && design?.path
-    ? 'designdoc/' + [design.repo, design.path].map(encodeURIComponent).join('/') : '';
-  const docs = docRoute ? '<div class="scheme-design-row"><div><b>' + esc(tr('设计文档')) + '</b>' +
-    '<div class="small faint">' + esc(design.path) + '</div></div><div class="scheme-design-actions">' +
-    link(docRoute, '查看文档') + (design.readOnly ? '' : link(docRoute + '/edit', '编辑文档', true)) + '</div></div>' :
-    '<p class="small faint">' + esc(tr('设计文档暂不可读')) + '</p>';
-  const response = listing.value;
-  const data = response?.data;
-  const rows = (data?.items || data?.objects || []).map(({ scope, name }) => {
-    const detail = objRoute(kind, scope, name);
-    return '<li class="scheme-design-row"><div><b>' + esc(name) + '</b><div class="small faint">' + esc(scope) +
-      '</div></div><div class="scheme-design-actions">' + link(listRoute(detail, { from: route }), '查看 Scheme') +
-      link(listRoute(detail + '/edit', { from: route }), '编辑', true) + '</div></li>';
-  }).join('');
-  body.removeAttribute('role');
-  body.innerHTML = '<section class="card scheme-design-section">' + docs + '</section>' +
-    '<section class="card scheme-design-section"><h2>Scheme</h2>' + (response?.ok
-      ? rows ? '<ul class="scheme-design-list">' + rows + '</ul>' + listPagerHtml(route, filters, data) :
-        '<p class="small faint">' + esc(tr('暂无 Scheme 对象')) + '</p>'
-      : '<p class="small faint">' + esc(tr('Scheme 对象暂不可读')) + '</p>') + '</section>';
+function editor(doc,content) {
+  return '<details class="policy-editor"><summary>' + t('编辑或另存方案') + '</summary><form><textarea class="inp mono" rows="15" aria-label="' + esc(doc.kind) + '">' +
+    esc(content) + '</textarea><button class="btn btn-primary sm">' + t('预检并保存') + '</button> <span role="status"></span></form></details>';
+}
+export async function render(el,ctx) {
+  const state=listStateOf();
+  const tab=tabs.has(state.tab) ? state.tab : 'chat';
+  const [,kind,scheme]=tabs.get(tab);
+  const route='agent-design';
+  const filters={tab,cursor:state.cursor,ref:state.ref};
+  const from=listRoute(route,filters);
+  const actions=link('chatlist?tab=chat','会话列表');
+  el.innerHTML='<div class="view-inner workspace-page agent-design">' + screenHead(tr('Agent 设计'),'',actions) +
+    '<nav class="settings-tabs">' + Array.from(tabs,([id,[label]]) => '<a class="btn btn-chip sm' + (tab===id ? ' active' : '') + '" href="#/agent-design?tab=' + id + '"' +
+      (tab===id ? ' aria-current="page"' : '') + '>' + t(label) + '</a>').join('') + '</nav><div data-policy-view>' + t('读取中…') + '</div></div>';
+  const host=el.querySelector('[data-policy-view]');
+  const ref=state.ref?.startsWith(scheme + '/') ? state.ref : scheme+'/global/default';
+  const pieces=ref.split('/');
+  const scope=pieces.slice(1,-1).join('/');
+  const name=pieces.at(-1);
+  const request=(path)=>ctx.api.request(path,{signal:ctx.signal});
+  const list=(k,cursor)=>request(listQuery('v1/objects/'+k,{cursor},50));
+  try {
+    const [response,config,read,schemes]=await Promise.all([list(kind,state.cursor),
+      request(listQuery('v1/session-policy',{scope,ref:['chat','work'].includes(tab)?ref:undefined})),
+      tab!=='agent' && ctx.api.object(scheme,scope,name,{editor:true,signal:ctx.signal}),tab==='chat'&&list(scheme)]);
+    if (!host.isConnected || ctx.signal?.aborted) return;
+    const builtin=scheme+'/global/default';
+    const rows=response.data?.items || response.data?.objects || [];
+    const choices=tab==='chat' ? schemes?.data?.objects || schemes?.data?.items || [] : rows;
+    const refs=Array.from(new Set([builtin,...choices.map((r)=>[scheme,r.scope,r.name].join('/')),ref]));
+    const meta={scope,name};
+    const doc=read?.ok ? yaml.load(read.data.content) : read?.status===404 && ref===builtin && config.ok ?
+      {apiVersion:'core/v1',kind:scheme,metadata:meta,spec:config.data.defaults[scheme]} : null;
+    const content=read?.ok ? read.data.content : yaml.dump(doc);
+    const docRef='DesignDoc/cored-builtin/concepts/'+scheme.toLowerCase()+'.md';
+    const selector=tab==='agent' ? '' : '<select class="inp" aria-label="'+t('选择方案')+'" data-policy-ref>' +
+      refs.map((r)=>'<option'+(r===ref?' selected':'')+'>'+esc(r)+'</option>').join('') + '</select>';
+    const preview=tab==='agent'?'':!config.ok?'<p role="alert">'+esc(config.data?.error || tr('设置暂不可读'))+'</p>':
+      ['chat','work'].includes(tab) ? effectiveHtml(config.data.effective) : doc ? '<pre>'+esc(content)+'</pre>' : '';
+    const tools=tab==='memory'?link('system/memory','快速编辑'):tab==='work'?link('workflow-design','Workflow 设计'):'';
+    const items=rows.map(({scope,name})=>{
+      const detail=objRoute(kind,scope,name);
+      const start=tab==='agent'?'<button class="btn btn-primary sm" data-open-session="'+esc([kind,scope,name].join('/'))+'">'+t('开始 Session')+'</button>':'';
+      return '<li class="scheme-design-row"><div><b>'+esc(name)+'</b><div class="small faint">'+esc(scope)+'</div></div><div class="scheme-design-actions">'+
+        link(listRoute(detail,{from}),'查看 Scheme')+link(listRoute(detail+'/edit',{from}),'编辑')+start+'</div></li>';
+    }).join('');
+    host.innerHTML='<section class="workspace-surface scheme-design-section"><div class="scheme-toolbar"><b>' +
+      (tab==='agent'?'AgentScheme':tab==='work'?'AgentWorkScheme':scheme)+'</b>'+selector+tools+policyLink(docRef,tr('设计文档'))+'</div>'+preview+
+      (doc&&read?.data?.editable!==false?editor(doc,content):'')+'</section>' +
+      '<section class="workspace-surface scheme-design-section"><h2>'+esc(kind)+'</h2>' +
+      (response.ok ? items ? '<ul class="scheme-design-list">'+items+'</ul>'+listPagerHtml(route,filters,response.data)
+        : '<p class="small faint">'+t('暂无已保存的对象')+'</p>' : t('Scheme 对象暂不可读')) + '</section><p role="status"></p>';
+    host.querySelector('[data-policy-ref]')?.addEventListener('change',(event)=>ctx.go(listRoute(route,{tab,ref:event.target.value})));
+    host.querySelector('form')?.addEventListener('submit',async(event)=>{
+      event.preventDefault();
+      const form=event.currentTarget;
+      const button=form.querySelector('button');
+      button.disabled=true;
+      try {
+        const text=form.querySelector('textarea').value;
+        const next=yaml.load(text);
+        if (next?.kind!==scheme || !next.metadata?.scope || !next.metadata.name) throw new Error(tr('检查类型、作用域与名称'));
+        const target=[scheme,next.metadata.scope,next.metadata.name].join('/');
+        const same=ref===target;
+        if(await savePolicy(ctx,next,same?read.data?.resourceVersion||0:0,same?content:'',text)) {
+          if (same) { await render(el,ctx); el.querySelector('[data-policy-view] > [role=status]').textContent=tr('Scheme 已保存'); }
+          else ctx.go(listRoute(route,{tab,ref:target}));
+        }
+      } catch(error){form.querySelector('[role=status]').textContent=error.message;}
+      finally {button.disabled=false;}
+    });
+    for (const button of host.querySelectorAll('[data-open-session]')) button.onclick=async()=>{
+      button.disabled=true;
+      try{
+        const result=await ctx.api.request('v1/chat/sessions',{method:'POST',body:{agentRef:button.dataset.openSession,scope:'global'}});
+        if(!result.ok) throw new Error(result.data?.error || tr('新会话失败'));
+        if(host.isConnected)ctx.go('session/'+encodeURIComponent(result.data.sessionId));
+      }catch(error){host.querySelector(':scope > [role=status]').textContent=error.message;}
+      finally{button.disabled=false;}
+    };
+  }catch(error){host.textContent=error.message;}
 }
