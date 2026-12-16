@@ -78,3 +78,65 @@ func TestMemoryPartitionBudgetAndExpiry(t *testing.T) {
 		t.Fatal(text, u)
 	}
 }
+
+func TestNamedMemoryImportAfterRestart(t *testing.T) {
+	ctx := context.Background()
+	sch := &scheme.Scheme{}
+	Register(sch)
+	path := t.TempDir() + "/docs.db"
+	open := func() *repository.SQLiteRepo {
+		db, err := repository.OpenSQLite(path, sch, nil, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return db
+	}
+	db := open()
+	write := func(kind, name string, spec map[string]any, version int64) error {
+		raw, err := yaml.Marshal(map[string]any{"apiVersion": "core/v1", "kind": kind, "metadata": map[string]any{"scope": "global", "name": name}, "spec": spec})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = Validator(db, kind)(raw); err != nil {
+			return err
+		}
+		_, _, err = db.Write(ctx, &repository.Object{Kind: kind, Scope: "global", Name: name, ResourceVersion: version, Content: raw}, "scheme-test", "")
+		return err
+	}
+	m := DefaultSpec("MemoryScheme")
+	m["historyTurns"] = 3
+	if err := write("MemoryScheme", "short", m, 0); err != nil {
+		t.Fatal(err)
+	}
+	const mem = "MemoryScheme/global/short"
+	for _, k := range []string{"ChatScheme", "WorkScheme"} {
+		spec := DefaultSpec(k)
+		spec["imports"] = []string{mem, "RuleScheme/global/default"}
+		if err := write(k, "review", spec, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db = open()
+	defer db.Close()
+	for _, ref := range []string{"ChatScheme/global/review", "WorkScheme/global/review"} {
+		e, err := Resolve(ctx, db, "global", ref, []string{mem})
+		if err != nil || e.MemoryRef != mem || e.Memory.HistoryTurns != 3 || e.Versions[mem] != 1 || len(e.Rules.RefRules) != 1 {
+			t.Fatal(e, err)
+		}
+	}
+	m["enabled"] = false
+	if err := write("MemoryScheme", "short", m, 1); err != nil {
+		t.Fatal(err)
+	}
+	m["historyTurns"] = 2
+	if err := write("MemoryScheme", "short", m, 1); err == nil {
+		t.Fatal("stale memory update accepted")
+	}
+	e, err := Imports(ctx, db, "global", []string{mem})
+	if err != nil || e.Memory.Enabled || e.Memory.HistoryTurns != 3 || e.Versions[mem] != 2 {
+		t.Fatal(e, err)
+	}
+}
