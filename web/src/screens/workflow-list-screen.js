@@ -28,7 +28,7 @@ export function listScreen(el, ctx) {
   const qp = new URLSearchParams((hashOf().split('?')[1]) || '');
   const state = { rows: [], attention: [], filter: qp.get('wf') || '', q: '', err: '', loading: true, page: Math.max(1, Number(qp.get('page')) || 1), size: Number(qp.get('size')) === 50 ? 50 : 25,
     // #376 清理 job tab：tab 位 + 历史名/截断元数据 + 清理台账（本页会话留痕）。
-    tab: ['list', 'cleanup'].includes(qp.get('tab')) ? qp.get('tab') : 'runs', cleanup: { hist: [], scanCapped: false, scanned: null }, ledger: [] };
+    tab: ['list', 'cleanup'].includes(qp.get('tab')) ? qp.get('tab') : 'runs', cleanup: { hist: [], scanCapped: false, scanned: null }, ledger: [], reg: [] };
   const snapRuns = ctx.store.runs().slice(0, 8); // 快照聚合 recent（并显去重——缺键=空数组不装假）
   const syncUrl = () => {
     if (typeof history === 'undefined' || !history.replaceState) return;
@@ -195,14 +195,21 @@ export function listScreen(el, ctx) {
       : '<tr><td colspan="4" class="small faint">' + esc(tr('无历史名——所有清单名都有在册定义。')) + '</td></tr>';
     /* 2026-12-17 用户裁定：在册 workflow 的运行历史也要能从清理 tab 清（此前只列历史名——
      * pool-demo 这类在册对象有 run 但无清理入口，「点击失败接口没调」实证）。同一 DELETE
-     * history 面：对在册对象只删运行投影，定义保留。 */
-    const regRows = state.rows.map((w) => {
-      const name = String(w.name || '');
+     * history 面：对在册对象只删运行投影，定义保留。名字取清单行（state.reg 从 loadReg
+     * 的 workflows face 现读——运行记录行的 workflow 键只是 join 用计数源）。 */
+    const regNames = Array.from(new Set([
+      ...state.reg.map((w) => String(w.name || '')),
+      ...state.rows.concat(snapRuns).map((r) => String((r && (r.workflow || r.name)) || '')),
+    ].filter(Boolean)));
+    const regMeta = (name) => state.reg.find((w) => String(w.name || '') === name) || {};
+    const regRows = regNames.map((name) => {
+      const meta = regMeta(name);
       const n = runCountOf(name);
+      const latest = meta.latest && typeof meta.latest === 'object' ? meta.latest : null;
       return '<tr data-wf-reg-row="' + esc(name) + '">' +
-        '<td class="mono small">' + esc(name) + (w.undeletable ? ' <span class="chip tiny mute">' + esc(tr('内置')) + '</span>' : '') + '</td>' +
+        '<td class="mono small">' + esc(name) + (meta.undeletable ? ' <span class="chip tiny mute">' + esc(tr('内置')) + '</span>' : '') + '</td>' +
         '<td class="small">' + esc(n ? tr('窗口内 ') + n + tr(' 条') : tr('窗口内无运行')) + '</td>' +
-        '<td class="small mono">' + esc(w.latest?.startedAt ? String(w.latest.startedAt).replace('T', ' ').slice(0, 16) : '—') + '</td>' +
+        '<td class="small mono">' + esc(latest?.startedAt ? String(latest.startedAt).replace('T', ' ').slice(0, 16) : '—') + '</td>' +
         '<td><button type="button" class="btn btn-ghost btn-danger sm" data-wf-hist-del="' + esc(name) +
           '" title="' + esc(tr('清理该 workflow 名下的运行历史（定义保留；二次确认，不可恢复）')) + '">' + esc(tr('清运行')) + '</button></td></tr>';
     }).join('');
@@ -284,6 +291,8 @@ export function listScreen(el, ctx) {
       scanCapped: !!data.scanCapped,
       scanned: data.scanned != null ? data.scanned : null,
     };
+    // 在册 workflow 行存 state.reg（清理 tab regRows 数据源：name/undeletable/latest）。
+    state.reg = rows.map((w) => ({ name: String((w && w.name) || ''), undeletable: !!w.undeletable, latest: w.latest }));
     paintCleanup();
     if (!rows.length) {
       slot.innerHTML = '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('工作流清单')) + '</span></div><div class="card-b"><div class="small faint">' + esc(tr('暂无在册工作流。')) + '</div></div></div>';
