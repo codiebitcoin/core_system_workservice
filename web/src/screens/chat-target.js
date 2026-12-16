@@ -343,7 +343,9 @@ export function defaultDraftName(kind, sessionId) {
 }
 
 /** 对话 → 草稿正文（纯函数）：
- * Proposal/Goal/Rule/Task/Doc=markdown frontmatter（对象族既有载体）；
+ * Proposal/Task=对象 YAML（scheme 必填段 title/status 齐备——批准 apply 不再必败 400，
+ * 2026-12-17 用户实证「Task 稿缺 title 批准必败→DocReview 徽标永不消」）；
+ * Goal/Rule/Doc=markdown frontmatter（对象族既有载体）；
  * WorkflowDesign=YAML 规格（flows 留空数组=人可继续在编辑器补，不编造执行结构）。 */
 export function targetDraftContent(kind, target, nodes, sessionId) {
   const t = normalizeTarget(target) || { kind: kind || 'Proposal', scope: 'global', name: '' };
@@ -367,6 +369,22 @@ export function targetDraftContent(kind, target, nodes, sessionId) {
       '  requirements: |\n' + yamlBlock(requirement || '（对话尚未产生明确需求）', 4) + '\n' +
       '  proposedDesign: |\n' + yamlBlock(reply || '（对话尚未产生设计说明）', 4) + '\n' +
       '  flows: []\n';
+  }
+  if (k === 'Task' || k === 'Proposal') {
+    const out = 'apiVersion: core/v1\n' +
+      'kind: ' + k + '\n' +
+      'metadata:\n' +
+      '  name: ' + yamlQuote(t.name) + '\n' +
+      '  scope: ' + yamlQuote(t.scope) + '\n' +
+      'spec:\n' +
+      '  title: ' + yamlQuote(title) + '\n' +
+      '  status: ' + (k === 'Task' ? 'draft\n' : 'draft\n') +
+      '  summary: |\n' + yamlBlock(requirement || '（对话尚未产生明确需求）', 4) + '\n' +
+      '  description: |\n' + yamlBlock(design || '（对话尚未产生设计说明）', 4) + '\n';
+    return k === 'Proposal' ? out +
+      '  acceptance: []\n' +
+      '  priority: normal\n' +
+      '  proposer: ' + yamlQuote('chat/' + sid) + '\n' : out;
   }
   const body = [
     '# ' + title,

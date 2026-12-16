@@ -77,10 +77,20 @@ test('#232 生成草稿：Proposal=frontmatter markdown；WorkflowDesign=YAML；
   assert.equal(wf.reasonRef, 'chat:sc-abcdef123456');
 
   const prop = targetDraftPayload({ kind: 'Proposal', scope: 'global', name: 'daily' }, nodes, 'sc-1');
-  assert.match(prop.content, /^---\nkind: Proposal\n/);
+  // 2026-12-17 用户实证「Task 稿缺 title 批准必败」：Proposal/Task 稿改对象 YAML——scheme
+  // 必填段（title/status）齐备，批准 apply 不再 400（DocReview 徽标永不消的根因）。
+  assert.match(prop.content, /^apiVersion: core\/v1\nkind: Proposal\n/);
   assert.match(prop.content, /name: "daily"/);
-  assert.match(prop.content, /## 需求/);
-  assert.match(prop.content, /## 对话记录/);
+  assert.match(prop.content, /title: "daily"/);
+  assert.match(prop.content, /status: draft/);
+  assert.match(prop.content, /summary: \|/);
+  assert.match(prop.content, /每日巡检 workflow/);
+  assert.match(prop.content, /每日 09:00 拉取运行记录/);
+
+  const task = targetDraftPayload({ kind: 'Task', scope: 'global', name: 'task-x' }, nodes, 'sc-1');
+  assert.match(task.content, /kind: Task/);
+  assert.match(task.content, /title: "task-x"/);
+  assert.match(task.content, /status: draft/);
 });
 
 test('#232 自动定稿时机：本轮 turn/end 正常完成才落草稿（不在首条回复/失败中断时抢跑）', () => {
@@ -104,7 +114,8 @@ test('#232 定稿写面：走既有 saveDraft（POST /v1/drafts），端口异�
   assert.equal(seen.length, 1);
   assert.equal(seen[0].kind, 'Proposal');
   assert.equal(seen[0].name, 'daily');
-  assert.match(seen[0].content, /## 需求/);
+  assert.match(seen[0].content, /summary: \|/);
+  assert.match(seen[0].content, /title: "daily"/);
   assert.equal(seen[0].fieldManager, 'console:chat');
 
   const bad = await saveFinalizedDraft(null, { kind: 'Proposal' }, [], 'sc-1');

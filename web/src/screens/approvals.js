@@ -1934,6 +1934,13 @@ let apSelectedKey = '';
 function apRerender(ctx) {
   if (ctx?.signal?.aborted) return;
   try { invalidatePendingCounts(); void refreshPendingInbox(ctx && ctx.api); } catch { /* 无 api 环境 */ }
+  // 2026-12-17 用户实证「批准后徽标不消」：侧栏 DOM 只挂 store WS 状态帧——批准走 HTTP
+  // 零帧，徽标数要到下次切路由才消失。这里刷完缓存后同步重绘侧栏树（approvalBadge 读
+  // 已失效缓存的旧值→强刷后的新值，数字即时消）。
+  try {
+    const tree = (typeof document !== 'undefined') ? document.querySelector('[data-nav-tree]') : null;
+    if (tree && typeof window !== 'undefined' && window.__CC_SIDEBAR_REPAINT__) window.__CC_SIDEBAR_REPAINT__(tree);
+  } catch { /* 重绘钩子缺席=下次状态帧兜底 */ }
   const route = String((ctx && ctx.route) || '');
   if (route && route !== 'approvals' && route !== 'inbox') {
     if (route === 'approval' && ctx.go) ctx.go('approvals');

@@ -121,7 +121,15 @@ function copyTextFallback(text) {
 }
 /* 2026-11-27 D 批修复：console ctx 全局出借（sessionctx/chat-refs 消费面——此前只建不借，
  * 上下文条恒空壳「加载中」，引用条/详情弹窗无 api 面。），零新依赖。 */
-if (typeof window !== 'undefined') window.__CC_CONSOLE_CTX__ = ctx;
+if (typeof window !== 'undefined') {
+  window.__CC_CONSOLE_CTX__ = ctx;
+  /* 2026-12-17 用户实证「批准后侧栏徽标不消」：审批判定走 HTTP 零 WS 帧——apRerender
+   * 刷完 pending-counts 缓存后经本钩子即时重绘侧栏树（approvalBadge 读强刷后的新值，
+   * 数字即时消，不等下次切路由）。sidebarHtml 函数声明提升后此处可用。 */
+  window.__CC_SIDEBAR_REPAINT__ = (tree) => {
+    try { if (tree && typeof sidebarHtml === 'function') tree.innerHTML = sidebarHtml(); } catch { /* 忽略重绘失败 */ }
+  };
+}
 
 /* 两级控制台（2026-11-26 用户裁决）：系统控制台=系统视角（总览大屏+操作面）；
  * 业务控制台=占位级（后续 ServiceAgent 登录的业务面，先不加东西）。
