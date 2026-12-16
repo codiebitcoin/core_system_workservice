@@ -2171,11 +2171,10 @@ function approvalsScreen(el, ctx) {
 
 /** 现读会话询问投影并原位重绘。 */
 function refreshQuestions(el, ctx, force) {
-  const stamp = el;
+  const hash = globalThis.location?.hash;
   loadPendingQuestions(null, { force: force === true }).then(() => {
-    if (!stamp || stamp.isConnected === false || ctx.signal?.aborted) return;
-    if (apRoot !== stamp) return;
-    approvalsScreen(stamp, ctx);
+    if (!el?.isConnected || ctx.signal?.aborted || apRoot !== el || globalThis.location?.hash !== hash) return;
+    approvalsScreen(el, ctx);
   }).catch(() => {});
 }
 /** #160 卡片动作装配（审批中心双栏与审批详情整页共用——批闸/Apply/忽略同一条链）。 */

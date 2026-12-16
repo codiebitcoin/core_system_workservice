@@ -8,7 +8,7 @@ export function secretRowsOf(data) {
   const d = data && typeof data === 'object' ? data : {};
   const rows = Array.isArray(d.secrets) ? d.secrets : [];
   return rows.map((r) => ({ name: String((r && r.name) || ''), updatedAt: String((r && r.updatedAt) || '') }))
-    .filter((r) => r.name);
+    .filter((r) => r.name && !r.name.startsWith('document/'));
 }
 
 /** 503（秘密存储未配置）/405（写路径未开启）诚实词形；零假装成功。 */
@@ -95,6 +95,7 @@ async function saveSecret(el, ctx) {
   const name = String((n && n.value) || '').trim();
   const value = String((v && v.value) || '');
   if (!name) { secretMsg(el, tr('秘密名称必填')); return; }
+  if (name.startsWith('document/')) { secretMsg(el, tr('此名称前缀由文档导入保留，请换一个名称。')); return; }
   secretMsg(el, tr('正在保存…'));
   const res = await ctx.api.request('v1/secrets', { method: 'POST', body: { name, value } });
   if (!res.ok) { secretMsg(el, secretNoticeOf(res, tr('保存')) || tr('保存失败')); return; }

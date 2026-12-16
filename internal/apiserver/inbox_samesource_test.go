@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/flowbind"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/proposal"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
@@ -59,4 +60,44 @@ func TestInboxApprovalsPendingCountsProposal(t *testing.T) {
 		t.Fatalf("#283 approvals.pending=%v（期望 1——items 里的待批 Proposal 同源计数）", ap["pending"])
 	}
 	_ = time.Now
+}
+
+func TestInboxProposalNotificationFollowsCurrentStatus(t *testing.T) {
+	log, err := opslog.OpenSQLite("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = log.Close() })
+	for _, scope := range []string{"a", "b"} {
+		ref := "Proposal/" + scope + "/example"
+		if err := log.AppendEvent(opslog.EventLog{
+			Ts: time.Now(), EventID: scope, Type: "ApprovalNeeded", Involved: ref, DedupKey: "proposal:" + ref,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	face := &flowbind.SyncApprovals{Log: flowbind.NewApprovalLog(nil)}
+	obj := &repository.Object{Kind: "Proposal", Scope: "a", Name: "example"}
+	objects := &fakeObjSrc{objs: []*repository.Object{obj}}
+	for _, status := range []string{"submitted", "approved", "rejected", "landed", "draft"} {
+		obj.Content = []byte("spec:\n  title: Example\n  status: " + status + "\n")
+		box := inboxPayload(objects, nil, face, log, nil, nil)
+		// The notification in b has no matching object. It must remain visible.
+		want := 1
+		if status == "submitted" {
+			want++
+		}
+		items := box["items"].([]flowbind.InboxRow)
+		if len(items) != want || box["count"] != want || box["approvals"].(map[string]any)["pending"] != want ||
+			box["watchdog"].(map[string]any)["pending"] != want || box["classes"].(map[string]int)["ApprovalNeeded"] != 1 {
+			t.Errorf("%s: inconsistent inbox, want %d actionable items, got %+v", status, want, box)
+			continue
+		}
+		if items[0].EventID != "b" || (want == 2 && (items[1].Class != "Proposal" || items[1].Scope != "a")) {
+			t.Errorf("%s: wrong items %+v", status, items)
+		}
+	}
+	if events, err := log.QueryEvents(opslog.EventQuery{Type: "ApprovalNeeded"}); err != nil || len(events) != 2 {
+		t.Fatalf("event history changed: count=%d err=%v", len(events), err)
+	}
 }

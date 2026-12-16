@@ -16,6 +16,12 @@ test('secretRowsOf：GET 只投 name + updatedAt；value/key 字段一律零投�
   assert.ok(!('value' in rows[0]))
 })
 
+test('旧接口返回的文档引用不进入凭据列表或删除操作', () => {
+  const rows = secretRowsOf({ secrets: [{ name: 'document/' + 'a'.repeat(64) }, { name: 'documents/key' }] })
+  assert.deepEqual(rows.map(r => r.name), ['documents/key'])
+  assert.doesNotMatch(secretPanelHtml({ status: 'ok', rows }), /document\//)
+})
+
 test('secretNoticeOf：503=未配置、405/403=写路径未开启、其他=读取失败（零假装成功）', () => {
   assert.match(secretNoticeOf({ ok: false, status: 503 }, '保存'), /秘密存储未配置/)
   assert.match(secretNoticeOf({ ok: false, status: 405 }, '删除'), /写路径未开启/)

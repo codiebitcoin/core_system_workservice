@@ -1909,5 +1909,7 @@
   "引导 Scheme": "Guide Scheme",
   "首启引导": "First-run guide",
   "正在读取模式配置…": "Loading mode configuration…",
-  "模式设计": "Mode designs"
+  "模式设计": "Mode designs",
+  "数字表示待我审批的事项数": "The badge shows the number of items awaiting my approval",
+  "此名称前缀由文档导入保留，请换一个名称。": "This prefix is reserved for imported documents. Choose a different name."
 }

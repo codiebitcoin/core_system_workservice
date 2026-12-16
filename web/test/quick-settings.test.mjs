@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { Window } from 'happy-dom';
 import { loadYaml } from '../src/render/md.js';
 import { mountQuickSettings } from '../src/screens/quick-settings.js';
+import { schemeDetailsHtml } from '../src/screens/settings-scheme-view.js';
+import { coreFieldsOf } from '../src/screens/core-scheme-settings.js';
 
 test('model settings save the selected Provider revision with only the default model changed', async () => {
   const window = new Window();
@@ -60,8 +62,43 @@ test('Agent tabs switch the selected declaration and preserve keyboard navigatio
     await Promise.resolve();
     assert.equal(tabs[1].getAttribute('aria-selected'), 'true');
     assert.equal(host.querySelector('[data-quick-value]').value, 'Provider/global/beta');
-    assert.match(host.querySelector('[role=tabpanel] a').getAttribute('href'), /Agent\/other\/beta/);
+    assert.match(host.querySelector('[role=tabpanel] .settings-ref').textContent, /Agent\/other\/beta/);
+    assert.ok(host.querySelector('[role=tabpanel] button[data-settings-scheme]'));
   } finally {
     await window.happyDOM.close();
   }
+});
+
+test('Scheme preview shows only changed fields, preserves false and zero, and escapes raw values', () => {
+  const html = schemeDetailsHtml({
+    ref: 'MemoryScheme/global/default', compare: true,
+    fields: [
+      { path: 'spec.enabled', label: '记忆开关', value: true, next: false },
+      { path: 'spec.historyTurns', label: '历史轮数', value: 5, next: 0 },
+      { path: 'spec.sources', label: '来源', value: ['history'], next: ['history'] },
+      { path: 'spec.label', label: '名称', value: '<old>', next: '<img onerror="test">' },
+    ],
+    document: { spec: { enabled: false, historyTurns: 0 } },
+  });
+  assert.match(html, /当前值/);
+  assert.match(html, /修改值/);
+  assert.match(html, /关闭/);
+  assert.match(html, />0<\/dd>/);
+  assert.match(html, /&lt;img onerror=/);
+  assert.doesNotMatch(html, /spec\.sources|<img /);
+});
+
+test('Core Scheme separates field descriptions, actual values, and restart requirements', () => {
+  const fields = coreFieldsOf({
+    values: { runGovernance: { 'runRate.max': 0, 'ingest.semanticDedup': false } },
+    fields: [
+      { path: 'runGovernance.runRate.max', type: 'int', min: 0, hotReload: true },
+      { path: 'runGovernance.ingest.semanticDedup', type: 'bool', hotReload: false },
+    ],
+  }, 'runGovernance');
+  assert.deepEqual(fields.map(({ value, hotReload }) => [value, hotReload]), [[0, true], [false, false]]);
+  assert.match(fields[0].help, /最小值 0/);
+  const html = schemeDetailsHtml({ ref: 'Scheme/builtin/default', fields });
+  assert.match(html, /保存后自动生效/);
+  assert.match(html, /重启后生效/);
 });

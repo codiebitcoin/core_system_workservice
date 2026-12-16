@@ -45,6 +45,14 @@ export function cachedPendingInbox() { return cache.inbox; }
 
 export function invalidatePendingCounts() { cache = { inbox: null, at: 0 }; inflight = null; }
 
+// A page snapshot includes the same inbox as GET /v1/inbox. Older requests
+// must not restore a badge after a decision or a fresh snapshot.
+export function rememberPendingInbox(inbox) {
+  if (!inbox || typeof inbox !== 'object') return;
+  cache = { inbox, at: Date.now() };
+  inflight = null;
+}
+
 /** 拉取 GET /v1/inbox（30s 缓存；并发去重——同窗多次调用共用同一在途请求）。
  * force=true 跳过缓存（审批动作后立刷）。失败返回 null（缓存保留旧值不吞）。 */
 export async function fetchPendingInbox(api, opts = {}) {
@@ -52,20 +60,17 @@ export async function fetchPendingInbox(api, opts = {}) {
   if (!force && cache.inbox && Date.now() - cache.at < TTL_MS) return cache.inbox;
   if (!force && inflight) return inflight;
   if (!api || typeof api.inbox !== 'function') return cache.inbox;
-  inflight = (async () => {
+  const request = (async () => {
     try {
       const r = await api.inbox();
       const data = r && r.ok ? r.data : null;
-      if (data && typeof data === 'object') {
-        cache = { inbox: data, at: Date.now() };
-        return data;
-      }
+      if (inflight === request) rememberPendingInbox(data);
     } catch { /* 读面失败=保留旧缓存 */ }
     return cache.inbox;
   })();
-  const out = await inflight;
-  if (!inflight) inflight = null;
-  return out;
+  inflight = request;
+  try { return await request; }
+  finally { if (inflight === request) inflight = null; }
 }
 
 /** 火后不理刷新（侧栏徽标/快照钩子用；尊重 30s 缓存——不每帧打接口）；解析为 inbox 或 null。 */
