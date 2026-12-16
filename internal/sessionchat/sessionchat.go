@@ -224,6 +224,9 @@ type Service struct {
 	// postChatHook 测试缝：非 nil 时替代真实 HTTP 补全（生产路径零影响）。
 	postChatHook func(ctx context.Context, cfg resolvedCfg, payload map[string]any) (string, error)
 
+	// ChatWorkflows 点名触发 workflow 面（R17——chat 直触发通路；nil=通道缺席）。
+	ChatWorkflows ChatWorkflowRunner
+
 	// Intake 对话录入引擎（#423 会话确认→对象落库通路——nil=提交通道缺席，纯聊天照旧）。
 	Intake            *intake.Engine
 	WorkflowAuthoring *WorkflowAuthoring
@@ -762,6 +765,40 @@ func (s *Service) Register(mux *http.ServeMux) {
 					"hint":  "缺陷反馈句式已判定；判错可一句话纠正（「这就是聊天」回纯聊天）",
 				})
 				return
+			replyText := "缺陷反馈已受理（已触发 cored-bug-report 工作流：judge 判定后将自动提交 GitHub issue）。判错可一句话纠正（「这就是聊天」）。"
+			s.appendEvent(sess, "assistant/task", map[string]any{
+				"content": []map[string]any{{"type": "text", "text": replyText}},
+				"model":   "core-bug-report-channel", "provider": "intake",
+				"eventId": eventId,
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "seq": seq,
+				"channel": "bug-report", "eventId": eventId,
+				"reply": replyText})
+		}
+
+
+		// R17 chat 直触发 workflow（先于任务句式判定——点名命令确定性最高，遵循 ChatMode
+		// AllowsTask 能力闸）：命中命令词形即拦，不调 LLM。对象缺席/被闸拒绝=回执如实原因
+		// （不冒充已启动）；无名=用法提示。
+		if !suggestion && mode.AllowsTask() && chatWorkflowCommandLike(text) {
+			wfName, _ := ParseChatWorkflowCommand(text)
+			runner := s.ChatWorkflows
+			var runReply chatRunReply
+			s.mu.Lock()
+			if wfName == "" {
+				runReply = chatRunReply{ok: false,
+					reply: "用法：跑个workflow <名>（如：跑个workflow pool-demo）——chat 直触发一条 workflow run。"}
+			} else if runner == nil {
+				runReply = chatRunReply{ok: false, workflow: wfName,
+					reply: "workflow 直触发通道未接线（ChatWorkflowRunner 缺席——装配面缺口）。可走 POST /v1/workflows/" + wfName + "/runs 人工触发。"}
+			} else {
+				runID, reason, ok := runner.RunWorkflow(wfName, "chat:"+sess.ID+" "+clip(text, 80))
+				if ok {
+					runReply = chatRunReply{ok: true, workflow: wfName, run: runID,
+						reply: "workflow 已触发：" + wfName + " run#" + fmt.Sprintf("%d", runID) + "（chat 直触发通道；来源=manual）。"}
+				} else {
+					runReply = chatRunReply{ok: false, workflow: wfName,
+						reply: "workflow 未受理：" + wfName + "——" + reason}
+				}
 			}
 			sess.ModeDecision = decision
 			s.appendEvent(sess, "user/message", map[string]any{
@@ -771,18 +808,17 @@ func (s *Service) Register(mux *http.ServeMux) {
 			if sess.Title == "" {
 				sess.Title = clip(text, 24)
 			}
-			replyText := "缺陷反馈已受理（已触发 cored-bug-report 工作流：judge 判定后将自动提交 GitHub issue）。判错可一句话纠正（「这就是聊天」）。"
-			s.appendEvent(sess, "assistant/task", map[string]any{
-				"content": []map[string]any{{"type": "text", "text": replyText}},
-				"model":   "core-bug-report-channel", "provider": "intake",
-				"eventId": eventId,
+			s.appendEvent(sess, "assistant/workflow", map[string]any{
+				"content":  []map[string]any{{"type": "text", "text": runReply.reply}},
+				"model":    "core-workflow-channel", "provider": "intake",
+				"workflow": runReply.workflow, "run": runReply.run,
 			})
 			s.save(sess)
 			seq := sess.Seq
 			s.mu.Unlock()
-			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "seq": seq,
-				"channel": "bug-report", "eventId": eventId,
-				"reply": replyText})
+			writeJSON(w, http.StatusOK, map[string]any{"ok": runReply.ok, "seq": seq,
+				"channel": "workflow", "workflow": runReply.workflow, "run": runReply.run,
+				"reply": runReply.reply})
 			return
 		}
 		// #451 default-task v2 chat M2 直达（第二拦截段，先于模型账号解析——任务通路零 LLM

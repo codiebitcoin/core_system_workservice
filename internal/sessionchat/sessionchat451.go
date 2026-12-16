@@ -201,3 +201,66 @@ func (s *Service) AttachBugReportPublisher(p BugReportPublisher) {
 	defer s.mu.Unlock()
 	s.BugReports = p
 }
+
+// --- R17 chat 直触发 workflow（跑个workflow <名>）——chatmode 直接触发通路 ---
+
+// ChatWorkflowRunner 点名触发一条 workflow run 的面（manual 同源：cored 装配注入
+// RunLog.StartRunOutcome；sessionchat 不感知引擎——经本接口收敛）。
+type ChatWorkflowRunner interface {
+	// RunWorkflow 点名跑 workflow；返回 (run 号, 受理原因, ok)。ok=false=被闸拒绝（原因如实透传）。
+	RunWorkflow(name, reason string) (int64, string, bool)
+}
+
+// ChatWorkflowCommand chat 里点名跑 workflow 的命令词形（中英混排；句首前缀命中即拦——
+// 确定性触发，不猜意图：用户点名 > 模式判定 > LLM。判错可换说法或「这就是聊天」兜底）。
+var chatWorkflowWords = []string{"跑个workflow", "跑个工作流", "执行工作流", "run workflow"}
+
+// ParseChatWorkflowCommand 解析「跑个workflow <名>」命令：命中返回 (workflow 名, ok)。
+// 名取首个空白段后的第一段 token；无名=ok=false（回执用法提示，不猜名字）。
+func ParseChatWorkflowCommand(msg string) (string, bool) {
+	m := strings.TrimSpace(msg)
+	low := strings.ToLower(m)
+	for _, w := range chatWorkflowWords {
+		idx := strings.Index(low, strings.ToLower(w))
+		if idx < 0 {
+			continue
+		}
+		rest := strings.TrimSpace(m[idx+len(w):])
+		rest = strings.TrimPrefix(rest, "：")
+		rest = strings.TrimPrefix(rest, ":")
+		rest = strings.TrimSpace(rest)
+		if rest == "" {
+			return "", false
+		}
+		name := strings.Fields(rest)[0]
+		return strings.Trim(name, "`\"'"), true
+	}
+	return "", false
+}
+
+// AttachChatWorkflowRunner 挂点名触发面（cored 装配层调用；nil=命令通道缺席——
+// chat 侧回执「通道未接线」诚实词形）。
+func (s *Service) AttachChatWorkflowRunner(p ChatWorkflowRunner) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ChatWorkflows = p
+}
+
+// chatRunReply 点名触发的回执词形（reply 给转录，workflow/run 给事件数据面）。
+type chatRunReply struct {
+	reply    string
+	workflow string
+	run      int64
+	ok       bool
+}
+
+// chatWorkflowCommandLike 词形疑似判定（「跑个workflow」但没带名字——回用法不落 LLM）。
+func chatWorkflowCommandLike(msg string) bool {
+	low := strings.ToLower(strings.TrimSpace(msg))
+	for _, w := range chatWorkflowWords {
+		if strings.Contains(low, strings.ToLower(w)) {
+			return true
+		}
+	}
+	return false
+}
