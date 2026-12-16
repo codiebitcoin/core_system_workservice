@@ -120,6 +120,7 @@ spec:
         globalRuleRefs: "?[]ref"                  # Session Agent 引用的全局规则（如 [rule/rule_eng, rule/rule_doc, rule/rule_ux, rule/rule_ctx, rule/rule_pub]）
         connectorOps: "[]{ops: ref, as: string}"  
         providers: "?[]ref"                       
+        selections: "?[]{pool: !ref, selector: ?ref (=selector/default), tier: ?low|standard|high, purpose: ?string}"   # 池选通路（R17 用户令：Pool+Selector 声明式选资源——provider/机器/Agent 池；解析结果=成员 ref；与直选 providers 两轨并存，固定资源用直选/要分流换源降级用池选）
         remote: "?{provider: string}"   # [runtime-only] 部署侧远程 provider 引用（core/scheme.yaml 权威不含）             # #430：agent 节点 remote 执行声明（引用 machine Provider——存在且 type=machine 才准入）
         refs: "?[]ref"
         roles: "?[]ref"                           
@@ -210,7 +211,7 @@ spec:
         executorPerNode: "phases[].executor: ?dsh|inner (=dsh)"   # 执行通路逐节点声明（2026-11-28 用户裁定「doc-apply 的审批以及部分服务运行起来可以使用内置的 agent 来做润滑剂。即低智商要求的可以使用内置 agent」：inner=内置轻量 agent（ops_core_inner_agent 词形——引擎内直调 Provider 不拉 session，低智商环节零拉起开销）；dsh=重型通路缺省
         ingest: "{dedup: {window}, group: {by, max}, filterLevels}"
         connector: "?ref (=<同名 ConnectorOps>)"        # 默认绑定的 ConnectorOps（缺省同名；apply 时开始实现节点流转）
-        phases: "[]Phase"                              # 声明正向主线步序（支持字符串或富节点声明：{name, phase, title, unit, entryEvents, connector, op, provider, model, modelTier, refDocs, refRules, refTags, tagRules, tools, service, contextPassing, permissionRole, prerequisiteRef, config}）；异常终态 Failed 与挂起态 Paused 属侧轨态，禁止放在线性 phases 末尾
+        phases: "[]Phase"                              # 声明正向主线步序（支持字符串或富节点声明：{name, phase, title, unit, entryEvents, connector, op, provider, model, modelTier, pool, selector, refDocs, refRules, refTags, tagRules, tools, service, contextPassing, permissionRole, prerequisiteRef, config}——unit=agent 可直挂 pool+selector 按池选执行者，R17）；异常终态 Failed 与挂起态 Paused 属侧轨态，禁止放在线性 phases 末尾
         transitions: "?[]{from: Phase, on: string, to: Phase}"   # 显式迁移表（静态 FSM 规则表——严禁与运行期实际轨迹 run.history 混用）；支持条件分支（worth_fixing/ignore/retry-develop）与多入口切入
         onEscalate: "{action: pause|finish-tick|continue(默认 pause), notify: bind-role}"   # AUTO 处理不了的事件到达时的暂停策略（可配置）
         onFailed: "{backoff, maxAttempts, rollbackPolicy: ?never|auto|ask|by-step, escalate: {to: root, notify: role-holders}}"
@@ -296,6 +297,33 @@ spec:
         remote: "?{provider: string}"   # [runtime-only] 部署侧远程 provider 引用（core/scheme.yaml 权威不含）                 # #430：remote 引用（指向 Provider 存在且 type=machine——apply 闸 machine_admit 校验，词形可见拒绝）
         promptTemplates: "?[]{name: string, template: string, appliesTo: ?map}"   # 全局提示词模板（原 Skill 提示词语义归位——provider.md §1 五要素；Skill=其只读缓存视图，skill.md）
       builtinSet: [openai-default]                   # Session / ConnectorOps / Workflow 的默认 OpenAIProvider（点击 Provider 即可配置账号、baseUrl 与模型映射）
+
+    - kind: Pool                      # 候选资源池（R17 用户令 2026-12-16：Pool 是一个 Ref——同类候选的声明式集合；不挑不干活，观测态回写 status（Provider 本身是文档，但运行时有状态））
+      builtin: true
+      storage: "global/pools/<name>.yaml | systems/<s>/pools/<name>.yaml"
+      spec:
+        type: "!string"                             # 成员 kind（provider|serviceinstance|agent|connectorops——必须已注册；一池一类型）
+        members: "![]{ref: !ref, weight: ?int (=1), labels: ?map}"   # 候选 ref 清单（禁物理地址/模型名/凭据；模型归 Provider.modelTiers）
+        healthPolicy: "?{probe: call-result|connector-probe (=call-result), unhealthyAfter: ?duration (=3m), minHealthy: ?int (=1)}"   # 观测驱动出池 + 半开回池；低于 minHealthy 必发 Event 不静默
+        fallback: "?last-known|empty (=last-known)"   # 全员不健康降级：上次成功成员 | 拒绝+Event(error)
+      status:
+        observedAt: "?string"
+        members: "?[]{ref: ref, healthy: bool, inflight: ?int, lastError: ?string}"   # 引擎回写的运行态事实（非文档导出面）
+        lastPicked: "?ref"
+      rules: [一池一类型(members.kind=type,scheme闸), Pool不挑(选择语义只住Selector), spec禁物理地址/模型名/凭据, status只引擎回写, 不健康可半开回池]
+
+    - kind: Selector                  # 选择规则（R17 用户令：Selector 是筛选方式——filter→strategy→fallback 纯规则；无状态不持候选不执行动作）
+      builtin: true
+      storage: "global/selectors/<name>.yaml | systems/<s>/selectors/<name>.yaml"
+      spec:
+        target: "?any|provider|serviceinstance|agent|connectorops (=any)"   # 可服务的池类型
+        filter: "?{healthyOnly: ?bool (=true), matchLabels: ?map, trustLevel: ?trusted|external, tier: ?low|standard|high}"   # 与关系裁剪；tier 引用 Provider.modelTiers 键
+        strategy: "?roundRobin|leastBusy|random|weighted|latencyFirst|pin (=roundRobin)"   # 默认来自 loadbalance
+        weights: "?from-pool|equal (=from-pool)"
+        fallback: "?[]any"                         # [next-member, {secondary-pool: ref}, {tier-down: int}, ask]
+      builtinSet: [default]                         # Selector[Default]：healthyOnly + roundRobin（用户词形「默认type来自loadbalance。然后filter规则」）
+      status: {}
+      rules: [纯规则无状态(同候选同观测同请求同序), 权限不放大(filter只裁剪池内候选,P7), 词表闭合(未知策略注册闸拒绝), pick由Cored resolve机制解释(律四), 失败留痕消费方SessionLog]
 
     - kind: MirrorSource             # [runtime-only] #250：镜像源（独立 Kind，用户裁决「镜像源与网络出口分开建模」）——安装器拉镜像/装依赖时优先走它；安装/部署域=部署侧 overlay（T-PUB-01），core/scheme.yaml 权威不含
       builtin: true

@@ -18,7 +18,7 @@ import (
 var authoritativeKinds = []string{
 	"Scheme", "Scope", "DocType", "ServiceDesc", "ServiceInstance", "Agent",
 	"WorkService", "Interface", "ConnectorOps", "Workflow", "Task", "ChatMode", "Proposal",
-	"Provider", "Notification", "User", "UserBinding", "NotificationPreference",
+	"Provider", "Pool", "Selector", "Notification", "User", "UserBinding", "NotificationPreference",
 	"Group", "Role", "Ref", "TaskScheme", "Template", "DocumentDiff",
 	"WorkflowPlan", "VerifyReport", "AcceptanceDoc", "SessionLog",
 	"NodeExecuteOps", "Concern", "RenderAdapter",

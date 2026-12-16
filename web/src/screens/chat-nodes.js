@@ -477,6 +477,15 @@ export function mapTranscript(events) {
       nodes.push({ kind: 'assistant', seq, time, text: b.text, reasoning: b.reasoning, usage: data.usage ?? null });
       emittedSinceTurnStart += 1;
       lastBoundaryTurnStart = false;
+    } else if (type === 'assistant/task' || type === 'assistant/workflow' || type === 'assistant/object') {
+      // #451 / R17：零 LLM 直通通道回执（任务直达/workflow 直触发/对象操作）——渲染为助手回复
+      const b = blocksOf(data.content);
+      const text = b.text || String(data.reply || data.text || '');
+      if (text) {
+        nodes.push({ kind: 'assistant', seq, time, text, reasoning: '', usage: null });
+        emittedSinceTurnStart += 1;
+        lastBoundaryTurnStart = false;
+      }
     } else if (type === 'tool/call') {
       const id = String(data.callId || data.id || '');
       if (!tools.has(id)) tools.set(id, { seq, time, name: String(data.name || ''), args: typeof data.arguments === 'string' ? data.arguments : JSON.stringify(data.arguments ?? data.args ?? ''), result: '', error: null, meta: null });
