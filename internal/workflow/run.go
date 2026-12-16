@@ -421,6 +421,11 @@ type RunOptions struct {
 	// 键）；相位投影即点亮既有表驱动判定（受理首步/审批信号/异步推进三路径自然生效，判定器
 	// 零改动）；未声明 phases 的对象=零投影既有口径不稀释。
 	Specs SpecResolver
+	// PoolAgent 节点池选执行者解析面（R17——可选能力，nil=零翻转：节点 pool 声明不被消费，
+	// run.Agent 仍取 workflow 级 spec.agent 投影）。注入后：unit=agent 节点声明 pool 时按
+	// Selector 规则从 Pool 成员选一个 agent，选中覆盖 run.Agent 锚 + history 留痕；解析失败
+	// =诚实空 agent + 缺口注记（不冒充已派单）。
+	PoolAgent PoolAgentResolver
 	// Brakes 刹车闸挂接项（v0.32 刹车首段，workflows 规则 17——可选能力，缺省零值=
 	// 零刹车既有行为面零翻转：触发全落 run、推进不限量）。注入开启后冷却门（受理路径）
 	// 与推进拍变更上限（推进路径）按生效刹车值生效（解析面未注入=全锚强制默认）。
@@ -858,6 +863,20 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 			approvalMode = view.ApprovalMode // spec.approval.mode=auto|agent 投影（Agent 节点自动判断/自动级别）
 		}
 	}
+	// R17 池选解析（锁外文档 IO——与 spec/brakes 同拍）：首个声明 pool 的 agent 节点即
+	// 本 run 的执行者来源；缺席/候选空=诚实空锚 + 轨迹缺口注记，不冒充已有执行者。
+	var poolNode NodeView
+	var poolDeclared, poolOK bool
+	var poolAgent, poolReason string
+	if r.opts.PoolAgent != nil {
+		for _, n := range nodes {
+			if n.Unit == "agent" && strings.TrimSpace(n.Pool) != "" {
+				poolNode, poolDeclared = n, true
+				poolAgent, poolReason, poolOK = r.opts.PoolAgent.Select(n.Pool, n.Selector)
+				break
+			}
+		}
+	}
 	// 刹车首段（v0.32，workflows 规则 17）：每锚生效刹车值（表驱动——spec.brakes → 强制
 	// 默认钳定 → 生效值；声明→留痕面投影不依赖挂接态）。冷却门只在刹车闸挂接时生效（未挂
 	// 接=零刹车既有行为面零翻转——基线保护）：同锚同 involved 最新 run 受理时刻起 cooldown
@@ -1073,6 +1092,21 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 	}
 	if trans == nil {
 		trans = []TransitionRow{} // object 源不投影声明表：载荷形状归一同口径（新键可 len）
+	}
+	// R17 池选落 run：选中覆盖 workflow 级 agent 锚（节点声明优先——selector.md 规则 3 只收
+	// 不宽的声明粒度方向），成功/失败都留轨迹行（"当时选了谁、为什么"可审计）。
+	if poolDeclared {
+		if poolOK {
+			agent = poolAgent
+			hist = append(hist, HistoryRow{From: phase, To: phase, On: EdgePoolAgentSelect,
+				At: stampNano(rec.ReceivedAt), Actor: "workflow:pool",
+				Note: "池选执行者 pool=" + poolNode.Pool + " selector=" + poolNode.Selector + " → " + poolAgent + "（" + poolReason + "）"})
+		} else {
+			agent = "" // 诚实空锚：池解析失败不冒充有执行者（缺口可见不静默）
+			hist = append(hist, HistoryRow{From: phase, To: phase, On: EdgePoolAgentSelect,
+				At: stampNano(rec.ReceivedAt), Actor: "workflow:pool",
+				Note: "池选失败 pool=" + poolNode.Pool + " selector=" + poolNode.Selector + "（" + poolReason + "）——run.Agent 空，缺口可见"})
+		}
 	}
 	nr := RunRecord{
 		Run: r.seq, Workflow: wf, WorkflowScope: workflowScope, SpecSource: source, Phases: phases, Transitions: trans,
