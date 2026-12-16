@@ -25,7 +25,7 @@ import { openRefDetail } from './ref-detail.js';
 import { paintStageTabs, refreshStageTabs } from './chat-stage.js';
 import { stageComposerOf } from './session-stages.js';
 import {
-  editTargetFromWindow, stagedEditTargetOf, setChatView, applySchemeValues, loadEditDoc, paintApply, openSchemeModal, openApplyView,
+  editTargetFromWindow, stagedEditTargetOf, editPaneButtonsHtml, wireEditPanes, setChatView, applySchemeValues, loadEditDoc, paintApply, openSchemeModal, openApplyView,
 } from './chat-apply.js';
 import {
   refreshSessions, refreshTranscript, bindRetry, doSend, doStop,
@@ -327,6 +327,7 @@ function screenShell(can, readOnly, editTarget, sessionId) {
     (sessionId ? copyLinkBtn('session/' + encodeURIComponent(sessionId)) : '') +
     (sessionId ? '<button class="btn btn-chip sm" type="button" data-cc-visual-check>' + esc(tr('页面自检')) + '</button>' : '') +
     '<button class="btn btn-chip sm" data-cc-provider>' + esc(tr('模型接入')) + '</button>' +
+    (edit ? editPaneButtonsHtml() : '') +
     '</div></details><button class="btn btn-secondary sm" data-cc-new>' + esc(tr('新会话')) + '</button>' +
     '<button type="button" class="chat-context-toggle" data-cc-context-toggle aria-controls="chat-context-panel" aria-expanded="false">' +
     esc(tr('上下文')) + ' <span data-cc-context-count></span><span class="chat-context-chevron" aria-hidden="true"></span></button>' +
@@ -335,7 +336,7 @@ function screenShell(can, readOnly, editTarget, sessionId) {
       esc(tr('对话功能尚未就绪——暂时无法显示转录或发送消息。')) + '</div></div></div>') +
     '<div data-sess-backlinks-slot class="chat-backlinks"></div>' +
     /* #207 侧栏形态退场：旧 chat 屏左侧清单栏整段删除——详情页全宽利用（清单在 list 页）。 */
-    '<div class="chat-main' + (edit ? ' w4chat-edit' : '') + '" data-cc-main>' +
+    '<div class="chat-main' + (edit ? ' w4chat-edit rail-hidden' : '') + '" data-cc-main>' +
     '<div class="chat-stream-wrap" data-cc-streamwrap>' +
     docBody +
     '<div class="chat-stage-slot" data-cc-stage-slot>' +
@@ -434,6 +435,7 @@ async function confirmApply(el, ctx) {
 /** ②/③/④ 统一事件委托（capture——先于 chat-refs / session-stages 的弹窗接管）。 */
 const WORK_WIRED = new WeakSet();
 function wireWorkspace(el, ctx) {
+  if (CHAT.editTarget) wireEditPanes(el); // 三段式折叠控制（文档/资源 expand——单源 chat-apply）
   if (!el || WORK_WIRED.has(el)) return;
   WORK_WIRED.add(el);
   el.addEventListener('click', (ev) => {
