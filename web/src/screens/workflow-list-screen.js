@@ -375,6 +375,8 @@ export function listScreen(el, ctx) {
       state.attention = Array.isArray(data.attention) ? data.attention : [];
     }
     paintRuns();
+    // 清理 tab 依赖运行记录（runCountOf/最近运行列）——rows 到账后重绘一次，免「清单暂不可读」。
+    if (state.tab === 'cleanup') paintCleanup();
   };
   void loadReg();
   void loadRuns();
