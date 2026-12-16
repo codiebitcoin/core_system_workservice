@@ -69,18 +69,18 @@ export function schemeTunableScreenHtml(data, opts = {}) {
     readOnlyNote +
     '<div class="note" data-st-note hidden></div>' +
     /* #277 验收 3：全 kind 设计覆盖盘点（缺哪补哪——补齐按钮直达 designdoc 编辑器）。 */
-    '<section class="card" style="margin-bottom:12px" data-scheme-coverage-card><div class="card-h"><span class="h-title">' +
+    '<section class="card mb-3"  data-scheme-coverage-card><div class="card-h"><span class="h-title">' +
     esc(tr('设计覆盖盘点（每 kind：设计文档 + template + 示例）')) + '</span></div>' +
     '<div class="card-b"><div data-scheme-coverage><div class="small faint">' + esc(tr('覆盖盘点现读中…')) + '</div></div></div></section>' +
     '<table class="table" data-st-table><thead><tr>' +
     '<th>' + esc(tr('字段')) + '</th><th>' + esc(tr('当前值')) + '</th><th>' + esc(tr('生效')) + '</th><th>' + esc(tr('说明')) + '</th></tr></thead>' +
     '<tbody>' + rows + '</tbody></table>' +
     /* #277 验收 4：design 先行闸——保存前确认已先落设计文档（concepts/scheme.md）。 */
-    '<label class="small" style="display:block;margin-top:8px" data-st-designack-row>' +
+    '<label class="small d-block mt-2"  data-st-designack-row>' +
     '<input type="checkbox" data-st-designack /> ' +
     esc(tr('design 先行：我已先改/确认设计文档（concepts/scheme.md）——不勾选保存将被 409 design-first 拒绝')) +
     '</label>' +
-    '<div class="row gap" style="margin-top:8px">' +
+    '<div class="row gap mt-2">' +
     '<button class="btn btn-primary" data-st-save' + (writable ? '' : ' disabled') + '>' + esc(tr('保存变更')) + '</button>' +
     '<button class="btn btn-secondary" data-st-reload' + (writable ? '' : ' disabled') + '>' + esc(tr('重新现读')) + '</button>' +
     '</div>';
@@ -154,8 +154,8 @@ export function schemeTunableMetaHtml(data, opts = {}) {
     ? '<span class="pill" data-stm-writable>' + esc(tr('写面开启')) + '</span>'
     : '<span class="pill faint" data-stm-readonly>' + esc(tr('只读部署：') + (data.readOnlyReason || tr('写面未开启'))) + '</span>';
   return head +
-    '<div class="small faint" data-stm-source style="margin-bottom:6px">' + esc(tr('来源：') + (data.source || tr('（内存态，无落盘来源）'))) + ' ' + w + '</div>' +
-    '<table class="table" data-stm-table style="margin-top:4px"><thead><tr>' +
+    '<div class="small faint mb-15" data-stm-source >' + esc(tr('来源：') + (data.source || tr('（内存态，无落盘来源）'))) + ' ' + w + '</div>' +
+    '<table class="table mt-1" data-stm-table ><thead><tr>' +
     '<th>' + esc(tr('字段')) + '</th><th>' + esc(tr('当前值')) + '</th><th>' + esc(tr('生效')) + '</th><th>' + esc(tr('说明')) + '</th></tr></thead>' +
     '<tbody>' + rows + '</tbody></table>';
 }

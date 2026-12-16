@@ -61,7 +61,9 @@ func run(ctx context.Context, op string, in io.Reader, out io.Writer) error {
 	default:
 		return errors.New("unknown agent ConnectOps operation")
 	}
-	if action != "prompt" && action != "exec" && action != "resume" {
+	switch action {
+	case "prompt", "exec", "resume", "waiting-input", "reply":
+	default:
 		return errors.New("unknown agent ConnectOps operation")
 	}
 
@@ -69,14 +71,25 @@ func run(ctx context.Context, op string, in io.Reader, out io.Writer) error {
 	reader := bufio.NewReaderSize(in, limit+1)
 	var raw []byte
 	var err error
-	if action == "resume" {
+	switch action {
+	case "resume":
 		raw, err = reader.ReadSlice('\n')
-	} else {
+	case "waiting-input", "reply":
+		raw, err = io.ReadAll(io.LimitReader(reader, limit+1))
+		if err == nil && !json.Valid(raw) {
+			err = errors.New("invalid agent ConnectOps request")
+		}
+	default:
 		raw, err = io.ReadAll(io.LimitReader(reader, limit+1))
 	}
 	var request invocation
 	if err != nil || len(raw) > limit || json.Unmarshal(raw, &request) != nil || request.Op != op {
 		return errors.New("invalid agent ConnectOps request")
+	}
+	// waiting-input / reply 是问询上报/回粮 op——不需要 runtime image，也不落任何容器。
+	if action == "waiting-input" || action == "reply" {
+		_, err = out.Write(bytes.TrimSpace(raw))
+		return err
 	}
 	if !imageName.MatchString(request.Runtime.Image) {
 		return errors.New("agent ConnectOps runtime image is not configured")

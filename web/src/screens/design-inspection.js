@@ -38,14 +38,14 @@ export function inspectionDraftSummary(payload) {
 export function inspectionCategoryHtml(category, findings) {
   const rows = (findings || []).filter((f) => f && f.category === category);
   if (!rows.length) {
-    return '<div style="margin-bottom:10px"><b>' + esc(category) + '</b> ' +
+    return '<div class="mb-25"><b>' + esc(category) + '</b> ' +
       '<span class="small faint">' + esc(tr('本轮核对无')) + '</span></div>';
   }
   const lis = rows.map((f) =>
     '<li>[' + esc(String(f.scope || '')) + '] ' + esc(String(f.suggestion || '')) +
     (f.evidence ? ' <span class="small faint">(' + esc(tr('证据：')) + esc(String(f.evidence)) + ')</span>' : '') +
     '</li>').join('');
-  return '<div style="margin-bottom:10px"><b>' + esc(category) + '</b><ul>' + lis + '</ul></div>';
+  return '<div class="mb-25"><b>' + esc(category) + '</b><ul>' + lis + '</ul></div>';
 }
 
 /** 巡检卡正文（纯函数——测试直投）：汇总行 + 三分类块 + 落稿按钮。 */
@@ -58,7 +58,7 @@ export function inspectionBodyHtml(payload) {
     esc(c) + ' ' + (sum[c] || 0) + '</span>').join(' ');
   const scopes = (p.summary && p.summary.scopes) || {};
   const body = INSPECTION_CATEGORIES.map((c) => inspectionCategoryHtml(c, findings)).join('');
-  return '<div style="margin-bottom:10px">' + chips +
+  return '<div class="mb-25">' + chips +
     ' <span class="small faint">' + esc(tr('scope 命中：')) +
     INSPECTION_SCOPES.map((s) => s + ' ' + (scopes[s] || 0)).join(' · ') + '</span></div>' +
     body +

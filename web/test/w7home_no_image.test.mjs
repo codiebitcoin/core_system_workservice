@@ -38,12 +38,12 @@ test('w7home：home.js 图片按钮 DOM/事件/绑定词形清零', () => {
   }
 })
 
-test('w7home：首页与 welcome 共用文件入口，图片专用按钮保持退役', () => {
+test('w7home：首页 composer=纯文本入口（2026-12-17 裁决：添加文件/从链接添加全退役；图片专用按钮保持退役）', () => {
   const el = homeEl()
   render(el, {})
   for (const html of [el.innerHTML, heroComposerHtml()]) {
     assert.doesNotMatch(html, /data-home-img|home-img|图片上传/, '图片专用上传入口已退役')
-    assert.match(html, /data-chat-file-input multiple/, '通用附件支持多文件')
+    assert.doesNotMatch(html, /data-chat-file-(input|add|link)/, '通用附件面（添加文件/从链接添加）首页退役')
   }
   const main = srcOf('../src/main.js')
   assert.match(main, /\.route\('welcome', lazyScreen\('home'\)\)/)

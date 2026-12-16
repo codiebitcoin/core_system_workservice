@@ -90,7 +90,7 @@ export function metricHtml(metric, state, reason) {
     '<span class="h-title">' + esc(tr('指标查询')) + '</span><span class="h-right">' +
     chip(metric.window || '—', 'mute') + ' ' + chip(metric.groupBy || '—', 'mute') + ' ' +
     chip('samples=' + String(metric.samples || 0), 'mute') + '</span></div><div class="card-b">' +
-    totals + '<div class="small faint" style="margin-top:8px">' + esc(metric.since || '') + ' → ' + esc(metric.until || '') + '</div>' +
+    totals + '<div class="small faint mt-2">' + esc(metric.since || '') + ' → ' + esc(metric.until || '') + '</div>' +
     groups + '</div></section>';
 }
 
@@ -132,13 +132,13 @@ export function magpieMetricBodyHtml(system) {
     '<button type="button" class="btn acc" data-mm-install>' + esc(tr('一键安装 magpie')) + '</button>';
   return screenHead(tr('LLM 指标'), tr('token / 耗时 / 模型分布 · magpie 网关部署与指标自检'), actions) +
     devopsTabsHtml(METRIC_ROUTE) +
-    '<div class="small faint" style="margin-bottom:8px">' + chipsOf(v) + ' · <span class="mono">' + esc(v.system) + '</span> → <span class="mono">' + esc(v.instanceName) + '</span></div>' +
+    '<div class="small faint mb-2">' + chipsOf(v) + ' · <span class="mono">' + esc(v.system) + '</span> → <span class="mono">' + esc(v.instanceName) + '</span></div>' +
     deployCardActions(v) +
     deploymentHtml(v) +
     planHtml(v.installPlan) +
     metricHtml(null, 'idle', '') +
     '<div data-mm-install-slot></div>' +
-    '<div data-mm-msg class="small faint" style="margin-top:8px"></div>';
+    '<div data-mm-msg class="small faint mt-2"></div>';
 }
 
 export function magpieMetricHtml(system) {
@@ -149,7 +149,7 @@ function deployCardActions(v) {
   const opts = WINDOWS.map((w) => '<option value="' + esc(w) + '">' + esc(w) + '</option>').join('');
   const groups = GROUP_BYS.map((g) => '<option value="' + esc(g) + '">' + esc(g) + '</option>').join('');
   return '<section class="card" data-mm-query="1"><div class="card-h"><span class="h-title">' + esc(tr('指标查询')) + '</span></div>' +
-    '<div class="card-b"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
+    '<div class="card-b"><div class="d-flex align-items-center gap-2 flex-wrap">' +
     '<label class="small faint">window <select class="inp" data-mm-window>' + opts + '</select></label>' +
     '<label class="small faint">groupBy <select class="inp" data-mm-group>' + groups + '</select></label>' +
     '<button type="button" class="btn btn-secondary sm" data-mm-query-btn>' + esc(tr('查询指标')) + '</button>' +

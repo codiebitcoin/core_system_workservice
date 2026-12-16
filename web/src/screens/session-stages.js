@@ -279,9 +279,9 @@ export function renderDocDiff(artifacts, writebacks) {
     return { resource: String(w.resource || ''), at: String(w.at || ''), changes };
   }).filter(Boolean).slice(0, 8);
   if (!rows.length) {
-    return '<div class="small faint" style="margin-top:6px">' + esc(tr('暂无 DocDiff——apply 后自动生成「改前→改后」复盘账（缺席不编造）。')) + '</div>';
+    return '<div class="small faint mt-15">' + esc(tr('暂无 DocDiff——apply 后自动生成「改前→改后」复盘账（缺席不编造）。')) + '</div>';
   }
-  return '<h3 class="sec-title" style="margin:8px 0 4px">' + esc(tr('DocDiff（改前与改后）')) + '</h3>' +
+  return '<h3 class="sec-title mt-2 mb-1">' + esc(tr('DocDiff（改前与改后）')) + '</h3>' +
     rows.map((r) => '<div class="mini-row"><div class="mr-main"><div class="mono small">' + esc(trunc(r.resource, 60)) + '</div>' +
       r.changes.map((c) => '<div class="mr-sub small">' + esc(c.field) + '：' +
         (c.before ? esc(c.before) + ' → ' : '') + '<b>' + esc(c.after) + '</b></div>').join('') +
@@ -327,16 +327,16 @@ export function renderStagesCard(cfg, stages, writebacks, persistent, expanded) 
       const src = (s.chunks && s.chunks.length)
         ? esc(tr('来源：本会话 ContextPack（')) + s.chunks.length + esc(tr(' 块，索引候选投影）'))
         : esc(tr('来源：上下文尚未装配（暂无可用候选）'));
-      body = '<div class="small faint" style="margin-bottom:6px">' +
+      body = '<div class="small faint mb-15">' +
         esc(tr('背景预算 ')) + esc(fmtNum(cfg.backgroundMaxChars)) + tr(' 字 · 逐块溯源 ') +
         esc(cfg.blockAttribution ? tr('开') : tr('关')) + ' · ' + src + '</div>' +
-        '<h3 class="sec-title" style="margin:0 0 4px">' + esc(tr('装配上下文 chunks')) + '</h3>' +
+        '<h3 class="sec-title mb-1">' + esc(tr('装配上下文 chunks')) + '</h3>' +
         renderStageChunks(s.chunks);
     } else if (s.n === 2) {
-      body = '<h3 class="sec-title" style="margin:0 0 4px">' + esc(tr('产物文档')) + '</h3>' +
+      body = '<h3 class="sec-title mb-1">' + esc(tr('产物文档')) + '</h3>' +
         renderStageDocs(s.artifacts);
     } else {
-      body = '<h3 class="sec-title" style="margin:0 0 4px">' + esc(tr('复盘结论/文档')) + '</h3>' +
+      body = '<h3 class="sec-title mb-1">' + esc(tr('复盘结论/文档')) + '</h3>' +
         renderStageDocs(s.artifacts) + renderDocDiff(s.artifacts, writebacks);
     }
     const scheme = normalizeStageSchemeList(cfg.scheme)[s.n - 1];
@@ -364,30 +364,30 @@ export function renderStagesCard(cfg, stages, writebacks, persistent, expanded) 
     (persistent ? chip(tr('已持久化'), 'ok tiny') : chip(tr('缺省（未持久化）'), 'warn tiny')) + '</span></div>' +
     '<div class="card-b">' +
     (stages || []).filter((s) => s && s.n).map(stageRow).join('') +
-    '<div class="small faint" style="margin-top:6px">' + esc(tr('背景预算 ')) + esc(fmtNum(cfg.backgroundMaxChars)) + tr(' 字 · 逐块溯源 ') +
+    '<div class="small faint mt-15">' + esc(tr('背景预算 ')) + esc(fmtNum(cfg.backgroundMaxChars)) + tr(' 字 · 逐块溯源 ') +
     esc(disp(cfg.blockAttribution)) + tr(' · 元数据回写 ') + esc(disp(cfg.metaAutoUpdate)) +
     tr(' · Provider ') + esc(cfg.provider) + ' / ' + esc(cfg.model) + '</div>' +
-    (wbRows ? '<h3 class="sec-title" style="margin:10px 0 4px">' + esc(tr('复盘账（第三段）')) + '</h3>' + wbRows : '') +
-    '<details class="ex-block" style="margin-top:8px"><summary class="ex-sum"><span class="ex-chev">▶</span>' +
+    (wbRows ? '<h3 class="sec-title mt-25 mb-1">' + esc(tr('复盘账（第三段）')) + '</h3>' + wbRows : '') +
+    '<details class="ex-block mt-2"><summary class="ex-sum"><span class="ex-chev">▶</span>' +
     esc(tr('流程控制（描述/预算/开关）')) + '</summary><div class="ex-body">' +
-    '<div class="small faint" style="margin:4px 0">' + esc(tr('阶段描述与开关=Agent 流程行为的承载面（scheme runtime.context 同源；此处为数据库承载行——保存即生效）。')) + '</div>' +
-    '<textarea class="inp" data-stage-desc="s1" rows="2" style="width:100%">' + esc(cfg.stages.s1) + '</textarea>' +
-    '<textarea class="inp" data-stage-desc="s2" rows="2" style="width:100%;margin-top:4px">' + esc(cfg.stages.s2) + '</textarea>' +
-    '<textarea class="inp" data-stage-desc="s3" rows="2" style="width:100%;margin-top:4px">' + esc(cfg.stages.s3) + '</textarea>' +
-    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px">' +
+    '<div class="small faint kx-margin-4px-0">' + esc(tr('阶段描述与开关=Agent 流程行为的承载面（scheme runtime.context 同源；此处为数据库承载行——保存即生效）。')) + '</div>' +
+    '<textarea class="inp w-100" data-stage-desc="s1" rows="2">' + esc(cfg.stages.s1) + '</textarea>' +
+    '<textarea class="inp w-100 mt-1" data-stage-desc="s2" rows="2">' + esc(cfg.stages.s2) + '</textarea>' +
+    '<textarea class="inp w-100 mt-1" data-stage-desc="s3" rows="2">' + esc(cfg.stages.s3) + '</textarea>' +
+    '<div  class="kx-display-grid kx-grid-template-columns-1fr-1fr kx-gap-6px kx-margin-top-6px">' +
     '<label class="small">' + esc(tr('背景预算（字）')) + ' <input class="inp" data-stage-num="backgroundMaxChars" type="number" min="500" step="500" value="' + cfg.backgroundMaxChars + '"></label>' +
     '<label class="small">' + esc(tr('回整属性域')) + ' <input class="inp" data-stage-in="metaScope" value="' + esc(cfg.metaScope.join(',')) + '"></label>' +
     '<label class="small">' + esc(tr('会话 Provider')) + ' <input class="inp" data-stage-in="provider" value="' + esc(cfg.provider) + '"></label>' +
     '<label class="small">' + esc(tr('会话模型')) + ' <input class="inp" data-stage-in="model" value="' + esc(cfg.model) + '"></label>' +
     '</div>' +
-    '<label class="small" style="display:block;margin-top:6px">' + esc(tr('scope 覆盖（JSON；如 business-scope 的 sessionScheme 增量）')) +
-    '<textarea class="inp mono" data-stage-scope-scheme rows="2" style="width:100%" placeholder=\'{"business-scope":[{"id":"s2","label":"业务预更新草稿","composer":"on","canEditDoc":true}]}\'>' +
+    '<label class="small d-block mt-15">' + esc(tr('scope 覆盖（JSON；如 business-scope 的 sessionScheme 增量）')) +
+    '<textarea class="inp mono w-100" data-stage-scope-scheme rows="2"  placeholder=\'{"business-scope":[{"id":"s2","label":"业务预更新草稿","composer":"on","canEditDoc":true}]}\'>' +
     esc(JSON.stringify(cfg.scopeScheme || {}, null, 2)) + '</textarea></label>' +
-    '<div style="display:flex;gap:10px;margin-top:6px" class="small">' +
+    '<div  class="small d-flex gap-3 mt-15">' +
     '<label><input type="checkbox" data-stage-chk="blockAttribution"' + (cfg.blockAttribution ? ' checked' : '') + '> ' + esc(tr('背景逐块溯源')) + '</label>' +
     '<label><input type="checkbox" data-stage-chk="metaAutoUpdate"' + (cfg.metaAutoUpdate ? ' checked' : '') + '> ' + esc(tr('第三段属性自动回整')) + '</label>' +
     '</div>' +
-    '<div style="margin-top:8px;display:flex;gap:8px;align-items:center">' +
+    '<div class="mt-2 d-flex gap-2 align-items-center">' +
     '<button class="btn btn-secondary sm" data-stage-save>' + esc(tr('Apply 保存并生效')) + '</button>' +
     '<span class="small faint" data-stage-msg></span></div>' +
     '</div></details>' +
@@ -599,7 +599,7 @@ async function openDocView(el, ref) {
     }
     const meta = frontMetaOf(content, ref.kind || d.kind, ref.scope || d.scope, ref.name);
     const route = objRoute(ref.kind || 'Doc', ref.scope || 'global', ref.name);
-    host.innerHTML = '<div class="stage-doc-head" style="margin-bottom:6px">' +
+    host.innerHTML = '<div class="stage-doc-head mb-15">' +
       chip(tr('文档详情'), 'llm tiny') + ' <button type="button" class="chip mute tiny click" data-go="' + esc(route) + '">' +
       esc(tr('在对象工作台打开')) + '</button></div>' +
       '<div data-meta-slot>' + metaHeaderHtml(meta, { rv: d.rv != null ? Number(d.rv) : null }) + '</div>' +

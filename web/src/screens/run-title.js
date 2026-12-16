@@ -56,10 +56,10 @@ export function bindRunTitleRename(ctx) {
     ev.preventDefault();
     const current = el.textContent.trim();
     const inputId = 'cc-run-rename-input';
-    const html = '<div style="display:flex;gap:8px">' +
-      '<input id="' + inputId + '" class="input" style="flex:1" value="' + esc(current) + '" maxlength="80" />' +
+    const html = '<div class="d-flex gap-2">' +
+      '<input id="' + inputId + '" class="input kit-flex-1"  value="' + esc(current) + '" maxlength="80" />' +
       '<button type="button" class="btn btn-chip sm" data-cc-rename-ok>' + esc(tr('重命名')) + '</button></div>' +
-      '<div class="small faint" style="margin-top:6px">' +
+      '<div class="small faint mt-15">' +
       esc(tr('run #') + run + tr(' ——改名后全链路显示新名（自动取名不再覆盖）')) + '</div>';
     void htmlModal({ title: tr('重命名任务'), html }).then(() => {});
     const input = document.getElementById(inputId);

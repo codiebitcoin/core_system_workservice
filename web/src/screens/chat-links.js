@@ -79,7 +79,7 @@ export function sessBacklinksHtml(store, sessionId, opts) {
     return '<div class="small faint" data-sess-backlinks="1">' + esc(tr('无在册关联——这是独立会话。')) + '</div>';
   }
   return '<div data-sess-backlinks="1">' + runActions + loginHelp + auditLink +
-    (taskCards ? '<div class="small faint" style="margin-bottom:4px">' + esc(tr('执行的任务（本会话由任务拉起——背景如下）')) + '</div>' + taskCards : '') +
+    (taskCards ? '<div class="small faint mb-1">' + esc(tr('执行的任务（本会话由任务拉起——背景如下）')) + '</div>' + taskCards : '') +
     (evChips ? '<div class="small" style="margin-top:' + (taskCards ? '8' : '0') + 'px"><span class="faint">' + esc(tr('关联事件：')) + '</span> ' + evChips + '</div>' : '') +
     '</div>';
 }

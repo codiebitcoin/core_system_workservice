@@ -25,7 +25,7 @@ import { openRefDetail } from './ref-detail.js';
 import { paintStageTabs, refreshStageTabs } from './chat-stage.js';
 import { stageComposerOf } from './session-stages.js';
 import {
-  editTargetFromWindow, setChatView, applySchemeValues, loadEditDoc, paintApply, openSchemeModal, openApplyView,
+  editTargetFromWindow, stagedEditTargetOf, editPaneButtonsHtml, wireEditPanes, setChatView, applySchemeValues, loadEditDoc, paintApply, openSchemeModal, openApplyView,
 } from './chat-apply.js';
 import {
   refreshSessions, refreshTranscript, bindRetry, doSend, doStop,
@@ -327,6 +327,7 @@ function screenShell(can, readOnly, editTarget, sessionId) {
     (sessionId ? copyLinkBtn('session/' + encodeURIComponent(sessionId)) : '') +
     (sessionId ? '<button class="btn btn-chip sm" type="button" data-cc-visual-check>' + esc(tr('页面自检')) + '</button>' : '') +
     '<button class="btn btn-chip sm" data-cc-provider>' + esc(tr('模型接入')) + '</button>' +
+    (edit ? editPaneButtonsHtml() : '') +
     '</div></details><button class="btn btn-secondary sm" data-cc-new>' + esc(tr('新会话')) + '</button>' +
     '<button type="button" class="chat-context-toggle" data-cc-context-toggle aria-controls="chat-context-panel" aria-expanded="false">' +
     esc(tr('上下文')) + ' <span data-cc-context-count></span><span class="chat-context-chevron" aria-hidden="true"></span></button>' +
@@ -335,7 +336,7 @@ function screenShell(can, readOnly, editTarget, sessionId) {
       esc(tr('对话功能尚未就绪——暂时无法显示转录或发送消息。')) + '</div></div></div>') +
     '<div data-sess-backlinks-slot class="chat-backlinks"></div>' +
     /* #207 侧栏形态退场：旧 chat 屏左侧清单栏整段删除——详情页全宽利用（清单在 list 页）。 */
-    '<div class="chat-main' + (edit ? ' w4chat-edit' : '') + '" data-cc-main>' +
+    '<div class="chat-main' + (edit ? ' w4chat-edit rail-hidden' : '') + '" data-cc-main>' +
     '<div class="chat-stream-wrap" data-cc-streamwrap>' +
     docBody +
     '<div class="chat-stage-slot" data-cc-stage-slot>' +
@@ -434,6 +435,7 @@ async function confirmApply(el, ctx) {
 /** ②/③/④ 统一事件委托（capture——先于 chat-refs / session-stages 的弹窗接管）。 */
 const WORK_WIRED = new WeakSet();
 function wireWorkspace(el, ctx) {
+  if (CHAT.editTarget) wireEditPanes(el); // 三段式折叠控制（文档/资源 expand——单源 chat-apply）
   if (!el || WORK_WIRED.has(el)) return;
   WORK_WIRED.add(el);
   el.addEventListener('click', (ev) => {
@@ -552,8 +554,8 @@ function dialogScreen(el, ctx) {
   /* #239：入口先按宿主面判别（独立部署无 __CC.chatFaces=core 内置会话）；清单/state
    * 到账后以 source=core-sessionchat 权威复核（宿主里拿 core 会话也隐藏 dsh chrome）。 */
   CHAT.builtin = isBuiltinSession({ hostFaces: hasHostFaces() });
-  // ③ 编辑会话目标只认宿主给的真 ref（多入口别名兼容）；缺席=普通 Agent 会话。
-  CHAT.editTarget = editTargetFromWindow(typeof window !== 'undefined' ? window : null);
+  // ③ 编辑会话目标：宿主注入（多别名）或 Scheme 组件一次性投递（sessionStorage 读完即清）；缺席=普通会话。
+  CHAT.editTarget = editTargetFromWindow(typeof window !== 'undefined' ? window : null) || stagedEditTargetOf();
   el.innerHTML = screenShell(can, CHAT.readOnly, CHAT.editTarget, CHAT.sessionId);
   // install 引导预填（workflow-management「连接 GitHub」→ chat install 会话）：composer 填
   // 引导首条词，用户点发送即开始 install 流程；模式由 ChatScheme 内置 install 承载。
@@ -742,10 +744,10 @@ function refreshSessionsSoon(el, f) {
  * （默认入口 + agent 词形如 core-headless + 旧深链）一律落 list——「默认 chat / core-headless
  * 页先展示 list」，不直接跳某条会话。 */
 export function render(el, ctx) {
-  /* #207 追补（用户 2026-12-02）：#/chatlist[/:agent] 是 list 的一等词形——
-   * 点「会话 core-headless」要落在 /chatlist/core-headless 的清单页，而不是详情页。 */
+  /* #207：#/chatlist[/:agent]=list 一等词形（点会话名落清单页，不落详情页）。 */
   const routeName = String(ctx.route || '');
   const listAgent = listAgentOf(routeName, ctx.params);
+  if (routeName === 'chat' && sessionStorage?.getItem('__CC_CHAT_EDIT_TARGET__')) { dialogScreen(el, ctx); return; } /* 「在会话中编辑」落点：staged 目标直开编辑会话 */
   if (routeName === 'chatlist') {
     const listKey = 'chat/list:' + (globalThis.location?.hash || '');
     if (LAST.paramKey !== listKey || LAST.locale !== getLocale() || LAST.agent !== listAgent || !el.querySelector('[data-cc-list-tabs]')) {

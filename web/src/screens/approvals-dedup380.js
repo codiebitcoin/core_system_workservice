@@ -45,12 +45,12 @@ export function proposalDupBarHtml(groups) {
         '" role="button" tabindex="0" title="' + esc(tr('点开看该条 diff（全文+diff 弹窗）')) + '">' +
         esc(trunc(label, 36)) + '</span>';
     }).join(' ');
-    return '<div class="ap-batch ap-dup" data-ap-dup style="margin:0 0 8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
+    return '<div class="ap-batch ap-dup mb-2 d-flex align-items-center gap-2 flex-wrap" data-ap-dup >' +
       chip(tr('同类 ') + no + tr(' 条'), 'warn') +
       '<span class="mono small faint" title="' + esc(tr('内容指纹——同指纹=同一提案（同目标文档+同正文）')) + '">' +
       esc('fp…' + fpTail) + '</span>' +
-      '<details style="display:inline"><summary class="small faint" style="cursor:pointer">' +
-      esc(tr('点开看 ') + no + tr(' 条明细')) + '</summary><div style="margin-top:4px">' + chips + '</div></details>' +
+      '<details  class="kx-display-inline"><summary class="small faint clickable">' +
+      esc(tr('点开看 ') + no + tr(' 条明细')) + '</summary><div class="mt-1">' + chips + '</div></details>' +
       approveBtn + rejectBtn + '</div>';
   }).join('');
 }

@@ -114,13 +114,13 @@ export function providerRefsHtml(self, out, inbound) {
     ? tr('入边按已加载正文扫描：已扫 ') + (inbound && inbound.scanned || 0) + tr(' 份，另有 ') + skipped + tr(' 份正文未加载未参与（不等于没引用）。')
     : tr('入边按已加载正文扫描：已扫 ') + (inbound && inbound.scanned || 0) + tr(' 份。');
 
-  return '<section class="card" style="margin-bottom:12px" data-provider-refs>' +
+  return '<section class="card mb-3"  data-provider-refs>' +
     '<div class="card-h"><span class="h-title">' + esc(tr('引用（ref）')) + '</span>' +
     '<span class="h-right">' + chip(tr('出边 ') + o.length, o.length ? 'acc' : 'mute') + ' ' +
     chip(tr('入边 ') + inb.length, inb.length ? 'acc' : 'mute') + '</span></div>' +
     '<div class="card-b">' +
-    '<div class="small faint" style="margin-bottom:4px">' + esc(tr('出边（本文引用）')) + '</div>' + outBody +
-    '<div class="small faint" style="margin:10px 0 4px">' + esc(tr('入边（谁引用本文）')) + '</div>' + inBody +
-    '<div class="small faint" style="margin-top:8px">' + esc(scanNote) + '</div>' +
+    '<div class="small faint mb-1">' + esc(tr('出边（本文引用）')) + '</div>' + outBody +
+    '<div class="small faint mt-25 mb-1">' + esc(tr('入边（谁引用本文）')) + '</div>' + inBody +
+    '<div class="small faint mt-2">' + esc(scanNote) + '</div>' +
     '</div></section>';
 }

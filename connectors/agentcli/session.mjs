@@ -264,6 +264,73 @@ async function run({ op, payload, runtime }) {
   return result
 }
 
+/* ── 智能体问询（人机协同，2026-12-17 用户令）──
+ * waiting-input：worker 停等输入时向 cored webhook 上报结构化问题
+ *   （POST /v1/agent-questions/webhook，机械 token 闸），human 在人机协同页作答；
+ * reply：worker 侧拉取答案批（长轮询，wait=true,waitSeconds≤30）——上报后调用即挂起等答。
+ * 两 op 都要求 payload.questions/answers 为合法 JSON；callId=稳定键（幂等）。 */
+function questionsWebhookBase(runtime) {
+  const raw = runtime?.questionsWebhook || process.env.CONNECTOPS_QUESTIONS_WEBHOOK || ''
+  return String(raw || '').trim().replace(/\/webhook$/, '')
+}
+
+function questionsToken(runtime) {
+  return String(runtime?.questionsToken || process.env.CONNECTOPS_QUESTIONS_TOKEN || '').trim()
+}
+
+async function waitingInput({ payload, runtime }) {
+  const questions = payload.questions
+  if (!Array.isArray(questions) || !questions.length || typeof payload.callId !== 'string' || !payload.callId.trim()) {
+    throw new Error('Invalid agent input')
+  }
+  const base = questionsWebhookBase(runtime)
+  if (!base) throw new Error('Questions webhook is not configured')
+  const res = await fetch(base + '/webhook', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      ...(questionsToken(runtime) ? { 'x-agent-question-token': questionsToken(runtime) } : {}),
+    },
+    body: JSON.stringify({
+      callId: payload.callId.trim(), sessionId: payload.sessionId || '', agent: payload.agent || '',
+      connector: payload.connector || '', op: process.argv[2], resumeKey: payload.resumeKey || '',
+      run: payload.run || 0, workflow: payload.workflow || '', node: payload.node || '',
+      questions, expiresInMinutes: payload.expiresInMinutes || 0,
+    }),
+  })
+  const body = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(body.error || `Questions webhook returned HTTP ${res.status}`)
+  return { ok: true, callId: payload.callId.trim(), answerPath: body.answerPath || '' }
+}
+
+async function replyOp(request) {
+  const { payload, runtime } = request
+  if (typeof payload.callId !== 'string' || !payload.callId.trim()) throw new Error('Invalid agent input')
+  const base = questionsWebhookBase(runtime)
+  if (!base) throw new Error('Questions webhook is not configured')
+  const wait = payload.wait !== false
+  const seconds = Math.max(0, Math.min(30, Number(payload.waitSeconds) || 30))
+  const deadline = Date.now() + seconds * 1000
+  for (;;) {
+    const res = await fetch(base + '/webhook/reply', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(questionsToken(runtime) ? { 'x-agent-question-token': questionsToken(runtime) } : {}),
+      },
+      body: JSON.stringify({ callId: payload.callId.trim(), wait: seconds > 0, waitSeconds: seconds }),
+    })
+    const body = await res.json().catch(() => ({}))
+    if (res.ok && body.settled) {
+      return { ok: true, callId: payload.callId.trim(), answers: body.answers || [], answerText: body.answerText || '' }
+    }
+    if (!wait || Date.now() >= deadline) {
+      return { ok: false, error: 'No answer yet', pending: true }
+    }
+    await new Promise(resolve => setTimeout(resolve, 2000))
+  }
+}
+
 async function resume() {
   const { payload, runtime } = JSON.parse(await readFile('/run/connectops-request.json'))
   const saved = JSON.parse(await readFile(savedPath))
@@ -288,8 +355,29 @@ const safeMessages = new Set([
   'Missing Provider authorization',
   'The requested native session does not match the saved conversation',
   'This connector requires a task without a managed checkout',
+  'Questions webhook is not configured',
 ])
-if (action === 'resume') {
+if (action === 'waiting-input') {
+  let reply
+  try {
+    const chunks = []
+    for await (const chunk of process.stdin) chunks.push(chunk)
+    reply = { ok: true, result: await waitingInput(JSON.parse(Buffer.concat(chunks))) }
+  } catch (err) {
+    reply = { ok: false, error: safeMessages.has(err.message) ? err.message : 'Agent question report failed' }
+  }
+  process.stdout.write(JSON.stringify(reply) + '\n')
+} else if (action === 'reply') {
+  let reply
+  try {
+    const chunks = []
+    for await (const chunk of process.stdin) chunks.push(chunk)
+    reply = { ok: true, result: await replyOp(JSON.parse(Buffer.concat(chunks))) }
+  } catch (err) {
+    reply = { ok: false, error: safeMessages.has(err.message) ? err.message : 'Agent answer fetch failed' }
+  }
+  process.stdout.write(JSON.stringify(reply) + '\n')
+} else if (action === 'resume') {
   try {
     await resume()
   } catch (err) {

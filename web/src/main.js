@@ -1058,7 +1058,11 @@ export function mount(root, opts = {}) {
      * 会话 uuid → 详情），不再作为 list/详情入口出现在地址栏。 */
     .route('chatlist', lazyScreen('chat'))
     .route('chatlist/:agent', lazyScreen('chat'))
-    .route('chat', () => router.go('chatlist'))
+    .route('chat', (el, params) => {
+      /* 「在会话中编辑」落点（R-UX-17 三段式批）：一次性投递目标在册=直开编辑会话，不重定向清单。 */
+      if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('__CC_CHAT_EDIT_TARGET__')) return lazyScreen('chat')(el, params);
+      return router.go('chatlist');
+    })
     .route('chat/guide', lazyScreen('projectGuide'))
     .route('chat/:agent', (el, params) => {
       const a = String((params && params.agent) || '');

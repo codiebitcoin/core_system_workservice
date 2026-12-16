@@ -190,18 +190,18 @@ export function runTriggerTraceHtml(run, trace, tr0) {
   }
 
   const failHtml = failureReason
-    ? '<div class="small" style="margin-top:8px;padding:6px 8px;border-radius:6px;background:rgba(220,38,38,.08);color:var(--danger,#b91c1c)">' +
+    ? '<div class="small kx-margin-top-8px kx-padding-6px-8px kx-border-radius-6px kx-background-rgba-220-38-38-08 kx-color-var-danger-b91c1c">' +
       '<b>' + esc(t('异常/失败因由')) + '：</b>' + esc(failureReason) +
-      (failureEvidence ? '<details style="margin-top:4px"><summary class="small mono">' + esc(t('展开结构化失败证据')) + '</summary>' +
-        '<pre class="mono small" style="white-space:pre-wrap;margin:4px 0 0">' + esc(failureEvidence) + '</pre></details>' : '') +
+      (failureEvidence ? '<details class="mt-1"><summary class="small mono">' + esc(t('展开结构化失败证据')) + '</summary>' +
+        '<pre class="mono small kx-white-space-pre-wrap kx-margin-4px-0-0">' + esc(failureEvidence) + '</pre></details>' : '') +
       '</div>'
     : '';
 
-  return '<div class="card" data-run-trace-origin style="margin-bottom:14px">' +
+  return '<div class="card mb-3" data-run-trace-origin >' +
     '<div class="card-h"><span class="h-title">' + esc(t('触发溯源（为什么触发）')) + '</span>' +
     (r.deliveryStatus ? '<span class="h-right">' + chip(t('交付 ') + r.deliveryStatus, r.deliveryStatus === 'pushed' ? 'ok' : (r.deliveryStatus === 'local-only' ? 'warn' : 'mute')) + '</span>' : '') +
     '</div>' +
-    '<div class="card-b"><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">' +
+    '<div class="card-b"><div class="d-flex flex-wrap gap-2 align-items-center">' +
     items.join('') + '</div>' + failHtml + '</div></div>';
 }
 
@@ -316,18 +316,18 @@ export function wfRunInterventionRowsHtml(interventions, tr0) {
     // issue #324 需求 1②：openai CLI 登录 URL（agent-cli-login 词形）渲染为可点链接
     // ——用户点开完成认证后宿主轮询自动续跑；非 http 词形=诚实只留文本不编造链接。
     const loginLink = iv.kind === 'agent-cli-login' && iv.loginUrl
-      ? '<a href="' + esc(iv.loginUrl) + '" target="_blank" rel="noopener noreferrer" data-login-url="1" style="font-weight:600">' + esc(t('打开登录链接完成认证')) + '</a>'
+      ? '<a class="fw-600" href="' + esc(iv.loginUrl) + '" target="_blank" rel="noopener noreferrer" data-login-url="1">' + esc(t('打开登录链接完成认证')) + '</a>'
       : '';
     const contentHtml = loginLink || esc(trunc(contentText, 160));
-    return '<div class="wfv-node wfv-human-node" data-rn-intervention="' + esc(iv.id) + '" ' +
-      'style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;border:1px dashed rgba(37,99,235,.45);background:rgba(37,99,235,.04);border-radius:8px;padding:6px 8px;margin-bottom:6px">' +
+    return '<div class="wfv-node wfv-human-node kx-display-flex kx-flex-wrap-wrap kx-align-items-center kx-gap-6px kx-border-1px-dashed-rgba-37-99-235-45 kx-background-rgba-37-99-235-04 kx-border-radius-8px kx-padding-6px-8px kx-margin-bottom-6px" data-rn-intervention="' + esc(iv.id) + '" ' +
+      '>' +
       '<span class="chip tiny acc">' + esc(t('人工介入')) + '</span>' +
       '<span class="chip tiny ' + esc(iv.cls) + '">' + esc(t(iv.label)) + '</span>' +
       (iv.phase ? '<span class="chip tiny mute">' + esc(iv.phase) + '</span>' : '') +
       '<span class="small mono" data-iv-actor><b>' + esc(actorText) + '</b></span>' +
       '<span class="small faint mono" data-iv-at>' + esc(fmtTime(iv.at)) + '</span>' +
-      '<span class="small" data-iv-content style="flex:1 1 220px">' + contentHtml + '</span>' +
-      '<span style="display:flex;flex-wrap:wrap;gap:6px;margin-left:auto">' + docChip + evChip + '</span>' +
+      '<span class="small kit-flex-a" data-iv-content >' + contentHtml + '</span>' +
+      '<span class="d-flex flex-wrap gap-2 ml-auto">' + docChip + evChip + '</span>' +
       '</div>';
   }).join('');
 }
@@ -411,20 +411,20 @@ export function runRelationsGraphHtml(run, trace, objects, tr0) {
         : '<span class="chip acc tiny mono">' + esc(shortSha) + '</span>';
       const files = Array.isArray(c.files) ? c.files : [];
       const filesHtml = files.length
-        ? '<details class="small" style="margin-top:3px"><summary class="faint">' + esc(t('改动文件（') + files.length + t('）')) + '</summary>' +
-          '<div class="mono small" style="margin-top:2px">' + files.map((f) => '<div>' + esc(f) + '</div>').join('') + '</div></details>'
+        ? '<details class="small mt-05"><summary class="faint">' + esc(t('改动文件（') + files.length + t('）')) + '</summary>' +
+          '<div class="mono small mt-05">' + files.map((f) => '<div>' + esc(f) + '</div>').join('') + '</div></details>'
         : '';
       return '<div class="mini-row" data-rel-commit="' + esc(String(c.sha || '')) + '">' +
-        '<div class="mr-main" style="width:100%">' + shaEl +
+        '<div class="mr-main w-100">' + shaEl +
         (c.branch ? ' <span class="chip tiny mute mono">' + esc(c.branch) + '</span>' : '') +
         (c.repo ? ' <span class="small faint mono">' + esc(c.repo) + '</span>' : '') +
-        (c.message ? '<div class="small" style="margin-top:2px">' + esc(trunc(c.message, 120)) + '</div>' : '') +
+        (c.message ? '<div class="small mt-05">' + esc(trunc(c.message, 120)) + '</div>' : '') +
         filesHtml + '</div></div>';
     }).join('')
     : '<div class="small faint">' + esc(t('本 run 暂无关联 commit（非代码改动或尚未提交）。')) + '</div>';
 
   const issuesHtml = finalIssues.length
-    ? '<div style="display:flex;flex-wrap:wrap;gap:6px">' + finalIssues.map((it) => {
+    ? '<div class="d-flex flex-wrap gap-2">' + finalIssues.map((it) => {
       const label = (it.repo ? it.repo + '#' : '#') + String(it.number || it.key || '');
       const act = it.action ? ' [' + it.action + ']' : '';
       const title = it.title ? ' · ' + trunc(it.title, 40) : '';
@@ -436,7 +436,7 @@ export function runRelationsGraphHtml(run, trace, objects, tr0) {
     : '<div class="small faint">' + esc(t('本 run 暂无关联 issue。')) + '</div>';
 
   const docsHtml = docs.length
-    ? '<div style="display:flex;flex-wrap:wrap;gap:6px">' + docs.map((d) => {
+    ? '<div class="d-flex flex-wrap gap-2">' + docs.map((d) => {
       const roleTag = ROLE_LABELS[d.role] ? '（' + ROLE_LABELS[d.role] + '）' : '';
       const route = 'doc/' + encodeURIComponent(String(d.kind)) + '/' + encodeURIComponent(String(d.scope || 'global')) + '/' + encodeURIComponent(String(d.name));
       return chipGo(d.kind + '/' + trunc(d.name, 36) + roleTag, route, d.role === 'defer' ? 'warn' : 'acc', true, d.kind + '/' + (d.scope || 'global') + '/' + d.name);
@@ -444,7 +444,7 @@ export function runRelationsGraphHtml(run, trace, objects, tr0) {
     : '<div class="small faint">' + esc(t('本 run 暂无登记的落稿文档。')) + '</div>';
 
   const chainHtml = (parentRun > 0 || subRuns.length)
-    ? '<div style="margin-top:10px"><div class="panel-h">' + esc(t('关联运行链')) + '</div><div style="display:flex;flex-wrap:wrap;gap:6px">' +
+    ? '<div class="mt-25"><div class="panel-h">' + esc(t('关联运行链')) + '</div><div class="d-flex flex-wrap gap-2">' +
       (parentRun > 0 ? '<span class="chip tiny mute mono">parent #' + esc(String(parentRun)) + '</span>' : '') +
       subRuns.map((s) => {
         const srNo = s && (s.run || s.Run);
@@ -458,7 +458,7 @@ export function runRelationsGraphHtml(run, trace, objects, tr0) {
       }).join('') + '</div></div>'
     : '';
 
-  return '<div class="card" data-run-relations-graph style="margin-bottom:16px">' +
+  return '<div class="card mb-4" data-run-relations-graph >' +
     '<div class="card-h"><span class="h-title">' + esc(t('关联图（Commit · Issue · 文档）')) + '</span>' +
     '<span class="h-right">' +
     chip(commits.length + ' commit', commits.length ? 'ok' : 'mute') + ' ' +
@@ -466,8 +466,8 @@ export function runRelationsGraphHtml(run, trace, objects, tr0) {
     chip(docs.length + ' ' + t('文档'), docs.length ? 'acc' : 'mute') +
     '</span></div>' +
     '<div class="card-b">' +
-    '<div style="margin-bottom:10px"><div class="panel-h">' + esc(t('Commit 关联')) + '</div>' + commitsHtml + '</div>' +
-    '<div style="margin-bottom:10px"><div class="panel-h">' + esc(t('Issue 关联')) + '</div>' + issuesHtml + '</div>' +
+    '<div class="mb-25"><div class="panel-h">' + esc(t('Commit 关联')) + '</div>' + commitsHtml + '</div>' +
+    '<div class="mb-25"><div class="panel-h">' + esc(t('Issue 关联')) + '</div>' + issuesHtml + '</div>' +
     '<div><div class="panel-h">' + esc(t('落稿文档')) + '</div>' + docsHtml + '</div>' +
     chainHtml +
     '</div></div>';
@@ -500,9 +500,9 @@ export function runRawSessionsHtml(run, trace, tr0) {
       const docScope = String(rs.docScope || 'global');
       const docKind = String(rs.docKind || 'SessionLog');
       const sizeStr = fmtBytes(rs.bytes);
-      return '<div class="wfv-raw-item" data-raw-sess-row="' + esc(docName) + '" style="border:1px solid rgba(0,0,0,.08);border-radius:8px;padding:8px;margin-bottom:8px">' +
-        '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">' +
-        '<span class="mono" style="font-weight:600">' + esc(rs.node || docName) + '</span>' +
+      return '<div class="wfv-raw-item kx-border-1px-solid-rgba-0-0-0-08 kx-border-radius-8px kx-padding-8px kx-margin-bottom-8px" data-raw-sess-row="' + esc(docName) + '">' +
+        '<div class="d-flex flex-wrap align-items-center gap-2">' +
+        '<span class="mono fw-600">' + esc(rs.node || docName) + '</span>' +
         (rs.phase ? chip(rs.phase, 'mute') : '') +
         (rs.sessionId
           ? (rawSessionIdChip(rs.sessionId)
@@ -510,17 +510,17 @@ export function runRawSessionsHtml(run, trace, tr0) {
           : '') +
         (sizeStr ? chip(sizeStr, 'mute') : '') +
         (rs.capturedAt ? '<span class="small mono faint">' + esc(fmtTime(rs.capturedAt)) + '</span>' : '') +
-        '<span style="display:flex;gap:6px;margin-left:auto">' +
+        '<span  class="kx-display-flex kx-gap-6px kx-margin-left-auto">' +
         '<button type="button" class="btn btn-chip sm" data-raw-sess-toggle="' + esc(docName) + '" data-raw-sess-scope="' + esc(docScope) + '">' + esc(t('展开原始对话')) + '</button>' +
         chipGo(t('打开文档'), 'doc/' + encodeURIComponent(docKind) + '/' + encodeURIComponent(docScope) + '/' + encodeURIComponent(docName), 'mute', true) +
         '</span></div>' +
-        (rs.sourcePath ? '<div class="small mono faint" style="margin-top:4px">' + esc(t('源文件：') + rs.sourcePath) + '</div>' : '') +
-        '<div data-raw-sess-body="' + esc(docName) + '" style="display:none;margin-top:8px"></div>' +
+        (rs.sourcePath ? '<div class="small mono faint mt-1">' + esc(t('源文件：') + rs.sourcePath) + '</div>' : '') +
+        '<div class="d-none mt-2" data-raw-sess-body="' + esc(docName) + '"></div>' +
         '</div>';
     }).join('')
     : '<div class="small faint">' + esc(t('本 run 暂无原始会话落稿（service/agent 会话完成后原文自动存入 SessionLog）。')) + '</div>';
 
-  return '<div class="card" data-run-raw-sessions-card style="margin-bottom:16px">' +
+  return '<div class="card mb-4" data-run-raw-sessions-card >' +
     '<div class="card-h"><span class="h-title">' + esc(t('原始会话对话（Raw Transcript）')) + '</span>' +
     '<span class="h-right">' + policyNote + '</span></div>' +
     '<div class="card-b">' + body + '</div></div>';
@@ -681,14 +681,14 @@ export function runVerifyEvidenceHtml(run, tr0) {
     const sev = String(f.severity || 'error');
     const mark = sev === 'pass' ? '✓' : (sev === 'warn' ? '△' : '✗');
     const loc = f.file ? String(f.file) + (f.line ? ':' + f.line : '') : '';
-    return '<div class="small mono" style="margin-top:2px;display:flex;gap:6px;align-items:baseline">' +
+    return '<div class="small mono kx-margin-top-2px kx-display-flex kx-gap-6px kx-align-items-baseline">' +
       '<span>' + esc(mark) + '</span>' +
       '<b class="mono">' + esc(trunc(String(f.rule || ''), 48)) + '</b>' +
       (loc ? '<span class="faint">' + esc(trunc(loc, 48)) + '</span>' : '') +
-      (f.message ? '<span class="faint" style="flex:1 1 200px">' + esc(trunc(String(f.message), 120)) + '</span>' : '') +
+      (f.message ? '<span class="faint kx-flex-1-1-200px">' + esc(trunc(String(f.message), 120)) + '</span>' : '') +
       '</div>';
   };
-  const head = '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:4px">' +
+  const head = '<div class="d-flex gap-2 align-items-center flex-wrap mb-1">' +
     chip(v.ok ? t('验收通过') : t('验收未通过'), v.ok ? 'ok' : 'danger') +
     (pass ? chip(pass + ' pass', 'ok') : '') +
     (warn ? chip(warn + ' warn', 'warn') : '') +
@@ -696,10 +696,10 @@ export function runVerifyEvidenceHtml(run, tr0) {
     (Number(v.unbound) ? chip(t('unbound ') + v.unbound, 'danger') : '') +
     (v.auditId ? '<span class="small mono faint" title="' + esc(t('审核结果句柄')) + '">' + esc(trunc(String(v.auditId), 20)) + '</span>' : '') +
     '</div>' +
-    (v.note ? '<div class="small faint" style="margin-bottom:4px">' + esc(trunc(String(v.note), 200)) + '</div>' : '');
-  return '<div data-run-verify-evidence style="margin-top:8px"><div class="panel-h">' +
+    (v.note ? '<div class="small faint mb-1">' + esc(trunc(String(v.note), 200)) + '</div>' : '');
+  return '<div class="mt-2" data-run-verify-evidence ><div class="panel-h">' +
     esc(t('验收证据（条件逐条 pass/fail）')) + '</div>' + head +
-    '<div style="border:1px solid rgba(0,0,0,.08);border-radius:8px;padding:8px">' + rows.map(line).join('') + '</div></div>';
+    '<div  class="kx-border-1px-solid-rgba-0-0-0-08 kx-border-radius-8px kx-padding-8px">' + rows.map(line).join('') + '</div></div>';
 }
 
 /** #285 bind/defer 判决行：relations.issues 中 action=defer（含 judge:bind→needs-friddle 人工裁决）
@@ -717,15 +717,15 @@ export function runBindVerdictsHtml(run, trace, tr0) {
     const isBind = it.bind === true || /judge:\s*bind|needs-friddle/i.test(reason);
     const label = (it.repo ? it.repo + '#' : '#') + String(it.number || it.key || '');
     const title = it.title ? ' · ' + trunc(it.title, 40) : '';
-    return '<div class="wfv-node" data-run-bind-verdict="' + esc(String(it.key || it.number || '')) + '" ' +
-      'style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;border:1px dashed rgba(217,119,6,.45);background:rgba(217,119,6,.05);border-radius:8px;padding:6px 8px;margin-bottom:6px">' +
+    return '<div class="wfv-node kx-display-flex kx-flex-wrap-wrap kx-align-items-center kx-gap-6px kx-border-1px-dashed-rgba-217-119-6-45 kx-background-rgba-217-119-6-05 kx-border-radius-8px kx-padding-6px-8px kx-margin-bottom-6px" data-run-bind-verdict="' + esc(String(it.key || it.number || '')) + '" ' +
+      '>' +
       '<span class="chip tiny ' + (isBind ? 'warn' : 'mute') + ' mono">' + esc(label + title) + '</span>' +
       (isBind ? chip(t('bind 需人工裁决'), 'warn') : chip('defer 暂缓', 'mute')) +
-      (reason ? '<span class="small faint" style="flex:1 1 220px" title="' + esc(reason) + '">' + esc(trunc(reason, 100)) + '</span>' : '') +
+      (reason ? '<span class="small faint kit-flex-a"  title="' + esc(reason) + '">' + esc(trunc(reason, 100)) + '</span>' : '') +
       (isBind && runNo ? chipGo(t('去裁决'), 'approvals/' + encodeURIComponent(runNo), 'warn', true, t('人工裁决入口（审批屏）')) : '') +
       '</div>';
   }).join('');
-  return '<div data-run-bind-verdicts style="margin-top:8px"><div class="panel-h">' + esc(t('bind/defer 判决（needs-friddle 项给人工裁决入口）')) + '</div>' + body + '</div>';
+  return '<div class="mt-2" data-run-bind-verdicts ><div class="panel-h">' + esc(t('bind/defer 判决（needs-friddle 项给人工裁决入口）')) + '</div>' + body + '</div>';
 }
 
 /* ── #282 feat(run 视图)：run 运行时长与 token 消耗统计（列表列 + 详情顶部统计卡）──
@@ -823,11 +823,11 @@ export function runStatsCardHtml(run, tr0) {
   const tok = runTokensTotalOf(r);
   const tokRows = tok ? runTokenRowsOf(r).filter((x) => x.total > 0) : [];
   const detail = tokRows.length
-    ? '<details style="margin-top:6px"><summary class="small faint">' + esc(t('分节点 token 明细')) + '</summary>' +
-      '<div class="mono small" style="margin-top:4px">' + tokRows.map((x) =>
+    ? '<details class="mt-15"><summary class="small faint">' + esc(t('分节点 token 明细')) + '</summary>' +
+      '<div class="mono small mt-1">' + tokRows.map((x) =>
         '<div>' + esc(x.node) + ' · ' + esc(t('次') + ' ') + x.calls + ' · ' + fmtTokenNum(x.total) + '</div>').join('') + '</div></details>'
     : '';
-  return '<div class="card" data-run-stats-card style="margin-bottom:14px">' +
+  return '<div class="card mb-3" data-run-stats-card >' +
     '<div class="card-h"><span class="h-title">' + esc(t('运行统计')) + '</span>' +
     '<span class="h-right">' + (dur.hanging ? chip(dur.word, 'warn') : chip(t('时长 ') + dur.word, dur.missing ? 'mute' : 'acc')) + '</span></div>' +
     '<div class="card-b"><div class="run-stat-grid">' +
@@ -914,20 +914,20 @@ export function runMetricBarsHtml(run, tr0) {
   const ctx = m.context || {};
   const rel = m.relevance || {};
   const nr = runMetricsNoRecordOf(run, t); // #369 三态词形
-  const out = ['<div class="small faint" style="margin-top:10px">' + esc(t('运行指标（四族·现采现存）')) + '</div>'];
+  const out = ['<div class="small faint mt-25">' + esc(t('运行指标（四族·现采现存）')) + '</div>'];
   // #369 早于采集上线=单一说明行收口（后续三族逐条「无记录」不重复刷屏）
   if (nr && nr.kind === 'pre-collect') {
-    out.push('<div class="small faint" style="margin-top:2px">' + esc(nr.word) + '</div>');
+    out.push('<div class="small faint mt-05">' + esc(nr.word) + '</div>');
     return out.join('');
   }
   const noWord = nr ? nr.word : t('无记录');
   // 族1 token 三元组（prompt/completion/total——与 usage 同源，非前端二次估算）
   if (tok.calls > 0 || tok.totalTokens > 0) {
-    out.push('<div class="mono small" style="margin-top:2px">' + esc(t('token 三元组')) + '：' +
+    out.push('<div class="mono small mt-05">' + esc(t('token 三元组')) + '：' +
       esc(fmtTokenNum(tok.promptTokens || 0) + ' / ' + fmtTokenNum(tok.completionTokens || 0) +
         ' / ' + fmtTokenNum(tok.totalTokens || 0)) + '</div>');
   } else {
-    out.push('<div class="small faint" style="margin-top:2px">' + esc(t('token 三元组：') + noWord) + '</div>');
+    out.push('<div class="small faint mt-05">' + esc(t('token 三元组：') + noWord) + '</div>');
   }
   // 族1 分节点下钻（node × op × model）
   const nodes = Array.isArray(tok.nodes) ? tok.nodes : [];
@@ -942,17 +942,17 @@ export function runMetricBarsHtml(run, tr0) {
   const phases = Array.isArray(dur.phases) ? dur.phases : [];
   if (phases.length) {
     const max = Math.max.apply(null, phases.map((p) => Number(p.elapsedMs) || 0));
-    out.push('<div class="small faint" style="margin-top:6px">' + esc(t('分段耗时')) + '</div>');
+    out.push('<div class="small faint mt-15">' + esc(t('分段耗时')) + '</div>');
     for (const p of phases) {
       out.push(metricBarRow(p.phase + (p.overBudget ? ' ⚠' : ''), Number(p.elapsedMs) || 0, max, 'ms', t));
     }
     if (Array.isArray(dur.slowChains) && dur.slowChains.length) {
-      out.push('<div class="small" style="color:#d9534f;margin-top:3px">' + esc(t('慢链：') + dur.slowChains.join('；')) + '</div>');
+      out.push('<div class="small kx-color-d9534f kx-margin-top-3px">' + esc(t('慢链：') + dur.slowChains.join('；')) + '</div>');
     }
   }
   // 族3 预制上下文大小（总字节/估算 token/分块）
   if (ctx.packs > 0) {
-    out.push('<div class="small faint" style="margin-top:6px">' + esc(t('预制上下文')) + '：' +
+    out.push('<div class="small faint mt-15">' + esc(t('预制上下文')) + '：' +
       esc(fmtTokenNum(ctx.totalBytes || 0) + ' 字节 / ≈' + fmtTokenNum(ctx.estTokens || 0) + ' token' +
         (ctx.overBudget ? '（超 budget ×' + ctx.overBudget + '）' : '') +
         (ctx.hugePacks ? '，异常大包 ×' + ctx.hugePacks : '')) + '</div>');
@@ -962,23 +962,23 @@ export function runMetricBarsHtml(run, tr0) {
       for (const b of blocks) out.push(metricBarRow(b.name, b.bytes, max, 'B', t));
     }
   } else {
-    out.push('<div class="small faint" style="margin-top:6px">' + esc(t('预制上下文：') + noWord) + '</div>');
+    out.push('<div class="small faint mt-15">' + esc(t('预制上下文：') + noWord) + '</div>');
   }
   // 族4 相关性分布（0–100 分档 + 低相关占比 + artifact 复用率）
   if (rel.injected > 0) {
     const buckets = rel.buckets && typeof rel.buckets === 'object' ? rel.buckets : {};
     const keys = Object.keys(buckets).sort();
     const max = keys.length ? Math.max.apply(null, keys.map((k) => Number(buckets[k]) || 0)) : 0;
-    out.push('<div class="small faint" style="margin-top:6px">' + esc(t('注入块相关性')) + '：' +
+    out.push('<div class="small faint mt-15">' + esc(t('注入块相关性')) + '：' +
       esc(t('低相关占比 ') + Math.round((Number(rel.lowShare) || 0) * 100) + '%' +
         (rel.reuseRate != null ? ' · 产物复用率 ' + Math.round(Number(rel.reuseRate) * 100) + '%' : '')) + '</div>');
     for (const k of keys) out.push(metricBarRow(k + ' 分', buckets[k], max, '', t));
   } else {
-    out.push('<div class="small faint" style="margin-top:6px">' + esc(t('注入块相关性：') + noWord) + '</div>');
+    out.push('<div class="small faint mt-15">' + esc(t('注入块相关性：') + noWord) + '</div>');
   }
   // 显式缺口词形（采集失败不编造）
   if (Array.isArray(m.gaps) && m.gaps.length) {
-    out.push('<div class="small faint" style="margin-top:6px">' + esc(m.gaps.join('；')) + '</div>');
+    out.push('<div class="small faint mt-15">' + esc(m.gaps.join('；')) + '</div>');
   }
   return out.join('');
 }

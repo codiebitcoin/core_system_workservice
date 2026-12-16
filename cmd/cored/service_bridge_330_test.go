@@ -45,7 +45,7 @@ func seedSuspendedDevRun330(t *testing.T, run int64) *workflow.RunLog {
 		Run: run, Workflow: "builtin-devops-core", SpecSource: "object",
 		PhasesJSON: string(phases), Phase: "Executing",
 		Status: workflow.RunSuspended, SpecJSON: string(spec),
-		Involved: "Repository/example/repo#318",
+		Involved:  "Repository/example/repo#318",
 		StartedAt: time.Now().UTC().Format(time.RFC3339Nano), HistoryJSON: "[]",
 	}); err != nil {
 		t.Fatal(err)

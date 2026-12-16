@@ -71,21 +71,20 @@ export function normalizeLLMSnapshots(rows) {
 /** prompt 全文块。 */
 export function promptBlockHtml(label, text, hash, truncated) {
   const lab = label || tr('Prompt');
-  const head = '<div style="display:flex;gap:6px;align-items:center;margin-bottom:4px">' +
+  const head = '<div class="d-flex gap-2 align-items-center mb-1">' +
     '<span class="small faint">' + esc(lab) + '</span>' +
     (truncated ? chip(tr('已截断'), 'warn') : '') +
     (hash ? '<span class="small faint mono" title="' + esc(tr('脱敏后全文 sha256')) + '">' + esc(trunc(hash, 12)) + '</span>' : '') +
     '<button type="button" class="btn btn-ghost sm" data-llm-copy="' + esc(lab) + '" title="' +
     esc(tr('复制展示段')) + '">' + esc(tr('复制')) + '</button></div>';
   const note = truncated
-    ? '<div class="small faint" style="margin-top:4px">' +
+    ? '<div class="small faint mt-1">' +
       esc(tr('展示段已截断（全文超长——hash 为全文指纹；完整文本未保存）')) + '</div>'
     : '';
   if (!text) {
     return head + '<div class="small faint">' + esc(tr('该段缺席（本通路未携带或未记录）。')) + '</div>';
   }
-  return head + '<pre class="mono small" data-llm-prompt style="white-space:pre-wrap;word-break:break-word;' +
-    'background:rgba(0,0,0,.04);border:1px solid rgba(0,0,0,.08);border-radius:8px;padding:8px;margin:0">' +
+  return head + '<pre class="mono small" data-llm-prompt class="kit-notebox m-0">' +
     esc(text) + '</pre>' + note;
 }
 
@@ -96,16 +95,16 @@ export function promptBlockHtml(label, text, hash, truncated) {
 export function responseFaceHtml(s) {
   let html = '';
   if (!s.response && s.responseAbsent) {
-    html += '<div class="small warn" style="margin-top:8px">' + chip('响应缺席', 'warn') + ' ' +
+    html += '<div class="small warn mt-2">' + chip('响应缺席', 'warn') + ' ' +
       '<span>' + esc(s.responseAbsent) + '</span></div>';
   }
   if (s.finishReason) {
-    html += '<div class="small faint" style="margin-top:6px">' + esc(tr('结束因由 finish_reason')) + '：' +
+    html += '<div class="small faint mt-15">' + esc(tr('结束因由 finish_reason')) + '：' +
       '<span class="chip mute tiny mono">' + esc(s.finishReason) + '</span></div>';
   }
   const u = s.usage;
   if (u && (Number(u.promptTokens) || Number(u.completionTokens) || Number(u.totalTokens))) {
-    html += '<div class="small faint" style="margin-top:6px">' + esc(tr('token 用量')) + '：' +
+    html += '<div class="small faint mt-15">' + esc(tr('token 用量')) + '：' +
       esc(tr('prompt')) + ' ' + fmtTok(u.promptTokens) + ' · ' + esc(tr('completion')) + ' ' + fmtTok(u.completionTokens) +
       ' · ' + esc(tr('total')) + ' ' + fmtTok(u.totalTokens) +
       (Number(u.cacheReadTokens) ? ' · ' + esc(tr('缓存读')) + ' ' + fmtTok(u.cacheReadTokens) : '') +
@@ -147,21 +146,21 @@ export function ctxTabHtml(s) {
       (m.note ? '<div class="mr-sub small">' + esc(trunc(m.note, 110)) + '</div>' : '') + '</div>' +
       '<span class="small faint mono">' + esc(relAge(m.at) || '') + '</span></div>').join('')
     : '<div class="small faint">' + esc(tr('无记忆召回行。')) + '</div>';
-  return actualInput + '<div class="small" style="margin-bottom:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+  return actualInput + '<div class="small mb-2 d-flex gap-2 align-items-center flex-wrap">' +
     (s.cacheKey ? '<span class="small faint mono">' + esc(tr('cacheKey')) + '：' + esc(trunc(s.cacheKey, 42)) + '</span>' : '') +
     (s.degraded ? chip(tr('degraded 降级'), 'warn') : chip(tr('装配完整'), 'ok')) + '</div>' +
     (tagChips || dtChips
-      ? '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">' +
+      ? '<div class="d-flex gap-2 flex-wrap mb-2">' +
         (tagChips ? '<span class="small faint">' + esc(tr('tagSig')) + '：</span>' + tagChips : '') +
         (dtChips ? '<span class="small faint">' + esc(tr('docTypes')) + '：</span>' + dtChips : '') + '</div>'
       : '') +
     '<div class="panel-h">' + esc(tr('检索命中锚（chunks+score）')) + '</div>' +
     anchorRows(s.chunks, tr('零命中（诚实空态——不编造装配内容）。')) +
-    '<div class="panel-h" style="margin-top:8px">' + esc(tr('概念锚（docType 检索）')) + '</div>' +
+    '<div class="panel-h mt-2">' + esc(tr('概念锚（docType 检索）')) + '</div>' +
     anchorRows(s.concepts, tr('无概念锚。')) +
-    '<div class="panel-h" style="margin-top:8px">' + esc(tr('规则文档锚')) + '</div>' +
+    '<div class="panel-h mt-2">' + esc(tr('规则文档锚')) + '</div>' +
     anchorRows(s.rules, tr('无规则文档锚（规则未随包装配——可回评 issue 提修复建议）。')) +
-    '<div class="panel-h" style="margin-top:8px">' + esc(tr('记忆召回')) + '</div>' + memRows;
+    '<div class="panel-h mt-2">' + esc(tr('记忆召回')) + '</div>' + memRows;
 }
 
 export function llmModelSummary(s) {
@@ -205,15 +204,15 @@ export function refChipHtml(ref) {
 export function refsTabHtml(s, declaredRefs) {
   const used = s.refs || [];
   const usedHtml = used.length
-    ? '<div style="display:flex;gap:6px;flex-wrap:wrap">' + used.map(refChipHtml).join(' ') + '</div>'
+    ? '<div class="d-flex gap-2 flex-wrap">' + used.map(refChipHtml).join(' ') + '</div>'
     : '<div class="small faint">' + esc(tr('本次调用无 ref 锚（规则未注入/检索未命中——正是可回评 issue 提 RAG 修复建议的缺口）。')) + '</div>';
   const declared = Array.isArray(declaredRefs) ? declaredRefs.map(String).filter(Boolean) : [];
   const miss = declared.filter((d) => !used.includes(d));
   const missHtml = miss.length
-    ? '<div class="small warn" style="margin-top:6px">' + esc(tr('声明但本次未注入：')) + ' ' +
+    ? '<div class="small warn mt-15">' + esc(tr('声明但本次未注入：')) + ' ' +
       miss.map((m) => '<span class="chip warn tiny">' + esc(trunc(m, 48)) + '</span>').join(' ') + '</div>'
     : '';
-  return '<div class="small faint" style="margin-bottom:4px">' + esc(tr('本次实际引用（写侧快照——规则注入/检索命中的留痕）：')) + '</div>' +
+  return '<div class="small faint mb-1">' + esc(tr('本次实际引用（写侧快照——规则注入/检索命中的留痕）：')) + '</div>' +
     usedHtml + missHtml;
 }
 
@@ -234,19 +233,19 @@ export function llmPanelHtml(snapshots, opts = {}) {
   }).join('');
   const tabs = [
     { key: 'prompt', label: tr('Prompt'), html: '<div data-llm-block>' + promptBlockHtml(tr('Prompt'), s.prompt, s.promptHash, s.promptTruncated) + '</div>' +
-      (s.user ? '<div data-llm-block style="margin-top:10px">' + promptBlockHtml(tr('User'), s.user, s.userHash, s.userTruncated) + '</div>' : '') +
-      (s.response ? '<div data-llm-block style="margin-top:10px">' + promptBlockHtml(tr('回复'), s.response, s.responseHash, s.responseTruncated) + '</div>' : '') +
+      (s.user ? '<div class="mt-25" data-llm-block >' + promptBlockHtml(tr('User'), s.user, s.userHash, s.userTruncated) + '</div>' : '') +
+      (s.response ? '<div class="mt-25" data-llm-block >' + promptBlockHtml(tr('回复'), s.response, s.responseHash, s.responseTruncated) + '</div>' : '') +
       responseFaceHtml(s) +
-      (s.model || s.provider ? '<div class="small faint" style="margin-top:6px">' + esc(llmModelSummary(s)) + '</div>' : '') },
+      (s.model || s.provider ? '<div class="small faint mt-15">' + esc(llmModelSummary(s)) + '</div>' : '') },
     { key: 'ctx', label: tr('上下文'), html: ctxTabHtml(s) },
     { key: 'refs', label: tr('Refs'), html: refsTabHtml(s, declared) },
   ];
   const tabBtns = tabs.map((tb, i) => '<button type="button" class="btn ' + (i === 0 ? 'btn-primary' : 'btn-ghost') +
     ' sm" data-llm-tab="' + tb.key + '" aria-pressed="' + (i === 0) + '">' + esc(tb.label) + '</button>').join(' ');
   return '<div data-llm-panel data-llm-cur="' + cur + '">' +
-    '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px"><span class="small faint">' +
+    '<div class="d-flex gap-2 flex-wrap align-items-center mb-2"><span class="small faint">' +
     esc(tr('调用快照') + ' ' + list.length + tr(' 次') + '：</span>') + rows + '</div>' +
-    '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">' + tabBtns + '</div>' +
+    '<div class="d-flex gap-2 flex-wrap mb-2">' + tabBtns + '</div>' +
     '<div data-llm-body>' + tabs[0].html + '</div></div>';
 }
 
@@ -264,10 +263,10 @@ export function bindLLMPanel(scopeEl, snapshots, opts = {}) {
     if (state.tab === 'ctx') return ctxTabHtml(s);
     if (state.tab === 'refs') return refsTabHtml(s, declared);
     return '<div data-llm-block>' + promptBlockHtml(tr('Prompt'), s.prompt, s.promptHash, s.promptTruncated) + '</div>' +
-      (s.user ? '<div data-llm-block style="margin-top:10px">' + promptBlockHtml(tr('User'), s.user, s.userHash, s.userTruncated) + '</div>' : '') +
-      (s.response ? '<div data-llm-block style="margin-top:10px">' + promptBlockHtml(tr('回复'), s.response, s.responseHash, s.responseTruncated) + '</div>' : '') +
+      (s.user ? '<div class="mt-25" data-llm-block >' + promptBlockHtml(tr('User'), s.user, s.userHash, s.userTruncated) + '</div>' : '') +
+      (s.response ? '<div class="mt-25" data-llm-block >' + promptBlockHtml(tr('回复'), s.response, s.responseHash, s.responseTruncated) + '</div>' : '') +
       responseFaceHtml(s) +
-      (s.model || s.provider ? '<div class="small faint" style="margin-top:6px">' + esc(llmModelSummary(s)) + '</div>' : '');
+      (s.model || s.provider ? '<div class="small faint mt-15">' + esc(llmModelSummary(s)) + '</div>' : '');
   };
   const paint = () => {
     panel.setAttribute('data-llm-cur', state.cur);

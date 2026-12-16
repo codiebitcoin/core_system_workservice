@@ -85,7 +85,7 @@ export function loginScreenHtml(errorText = '') {
     '<input class="inp mono" id="login-token-user" data-login-user value="user/global/builtin-user" autocomplete="username" />' +
     '<label class="small" for="login-token-value">' + esc(tr('token（只用于本次校验，不落盘不回显）')) + '</label>' +
     '<input class="inp mono" id="login-token-value" type="password" data-login-cred autocomplete="current-password" />' +
-    '<div class="row gap" style="margin-top:10px">' +
+    '<div class="row gap mt-25">' +
     '<button type="submit" class="btn acc">' + esc(tr('用 token 登录')) + '</button>' +
     '<span class="small faint" data-login-token-msg role="status"></span></div></form>' +
     '<form data-login-password="1">' +
@@ -94,7 +94,7 @@ export function loginScreenHtml(errorText = '') {
     '<input class="inp mono" id="login-password-user" data-login-pw-user autocomplete="username" />' +
     '<label class="small" for="login-password-value">' + esc(tr('密码（只用于本次校验，不落盘不回显）')) + '</label>' +
     '<input class="inp mono" id="login-password-value" type="password" data-login-pw autocomplete="current-password" />' +
-    '<div class="row gap" style="margin-top:10px">' +
+    '<div class="row gap mt-25">' +
     '<button type="submit" class="btn acc">' + esc(tr('用账号密码登录')) + '</button>' +
     '<span class="small faint" data-login-pw-msg role="status"></span></div></form>' +
     '</section></div></div>';

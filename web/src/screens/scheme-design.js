@@ -5,8 +5,8 @@ import { listPagerHtml, listQuery, listRoute, listStateOf } from '../core/paged-
 import { objRoute, screenHead } from '../render/chips.js';
 import { effectiveHtml, policyLink, savePolicy } from './session-policy.js';
 
-const tabs = new Map([['chat',['Chat 设计','ChatMode','ChatScheme']],['agent',['Agent 配置','Agent','Agent']],
-  ['work',['工作设计','WorkScheme','WorkScheme']],['rule',['规则设计','RuleScheme','RuleScheme']],['memory',['记忆系统','MemoryScheme','MemoryScheme']]]);
+const tabs = new Map([['chat',['Chat 设计','ChatMode','ChatScheme','Chat规则']],['agent',['Agent 配置','Agent','Agent','Agent规则']],
+  ['work',['工作设计','WorkScheme','WorkScheme','AgentWork规则']],['rule',['规则设计','RuleScheme','RuleScheme','Rule规则']],['memory',['记忆系统','MemoryScheme','MemoryScheme','Memory规则']]]);
 const t = (key) => esc(tr(key));
 function link(route,label,primary=false) {
   return '<a class="btn ' + (primary ? 'btn-primary' : 'btn-chip') + ' sm" href="#/' + esc(route) + '">' + t(label) + '</a>';
@@ -35,7 +35,7 @@ function editor(doc,content,choices) {
 export async function render(el,ctx) {
   const state=listStateOf();
   const tab=tabs.has(state.tab) ? state.tab : 'chat';
-  const [,kind,scheme]=tabs.get(tab);
+  const [,kind,scheme,schemeTitle]=tabs.get(tab);
   const route='agent-design';
   const filters={tab,cursor:state.cursor,ref:state.ref};
   const from=listRoute(route,filters);
@@ -79,7 +79,7 @@ export async function render(el,ctx) {
         link(listRoute(detail,{from}),'查看 Scheme')+link(listRoute(detail+'/edit',{from}),'编辑')+start+'</div></li>';
     }).join('');
     host.innerHTML='<section class="workspace-surface scheme-design-section"><div class="scheme-toolbar"><b>' +
-      (tab==='agent'?'AgentScheme':tab==='work'?'AgentWork规则':scheme)+'</b>'+selector+tools+policyLink(docRef,tr('设计文档'))+'</div>'+preview+
+      t(schemeTitle)+'</b>'+selector+tools+policyLink(docRef,tr('设计文档'))+'</div>'+preview+
       (doc&&read?.data?.editable!==false?editor(doc,content,[...(memories?.data?.items||[]),...(rules?.data?.items||[])]):'')+'</section>' +
       '<section class="workspace-surface scheme-design-section"><h2>'+esc(kind)+'</h2>' +
       (response.ok ? items ? '<ul class="workspace-list">'+items+'</ul>'+listPagerHtml(route,filters,response.data)

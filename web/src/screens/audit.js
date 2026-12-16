@@ -44,19 +44,19 @@ function objectTitleHtml(a) {
     ? '<a class="lk" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer" title="' + esc(url) + '">' + esc(shown) + '</a>'
     : esc(shown);
   return kindBadge(tr('代码')) + ' ' + title +
-    (auditId ? ' <span class="mono faint small" style="font-weight:400">' + esc(auditId) + '</span>' : '');
+    (auditId ? ' <span class="mono faint small kx-font-weight-400">' + esc(auditId) + '</span>' : '');
 }
 
 /** 顶部系统级问题 banner（同因聚合 R-UX-11 §3）：全页一条 + 计数 + 成员行式列表；中性不红。 */
 function systemBannerHtml(members) {
   if (!members.length) return '';
   const n = members.length;
-  return '<section class="card" data-audit-unbound="' + n + '" style="margin-bottom:12px;border-left:3px solid #b8860b">' +
+  return '<section class="card kx-margin-bottom-12px kx-border-left-3px-solid-b8860b" data-audit-unbound="' + n + '">' +
     '<div class="card-h"><span class="h-title">' +
     chip(tr('系统级问题 ') + n, 'mute') + ' ' + esc(tr('检查脚本没接上（不是代码问题，无需你改代码）')) +
     '</span></div><div class="card-b">' +
     '<div class="small faint">' + esc(tr('同一问题全页只显示这一条；检查器接通后自动消失。')) + '</div>' +
-    '<details class="ex-block" style="margin-top:8px"><summary class="ex-sum"><span class="ex-chev">▸</span>' +
+    '<details class="ex-block mt-2"><summary class="ex-sum"><span class="ex-chev">▸</span>' +
     esc(tr('查看 ') + n + tr(' 条成员')) + '</summary><div class="ex-body">' +
     members.map((m) => '<div class="mini-row"><div class="mr-main"><div>' +
       chip(tr('检查脚本没接上'), 'mute') + ' <b class="mono">' + esc(String((m.u && m.u.rule) || '*')) + '</b> ' +
@@ -78,7 +78,7 @@ function auditRowHtml(a) {
   const ranAt = String((a && a.ranAt) || '');
 
   const findHtml = findings.length
-    ? '<div style="overflow-x:auto;margin-top:8px"><table class="tbl"><thead><tr>' +
+    ? '<div class="ovx-auto mt-2"><table class="tbl"><thead><tr>' +
       '<th>' + esc(tr('规则')) + '</th><th>' + esc(tr('严重程度')) + '</th><th>' + esc(tr('位置')) + '</th><th>' + esc(tr('说明')) + '</th><th>' + esc(tr('检查脚本')) + '</th><th>' + esc(tr('去修复')) + '</th>' +
       '</tr></thead><tbody>' +
       findings.slice(0, 100).map((f) => {
@@ -93,10 +93,10 @@ function auditRowHtml(a) {
           '<td>' + chipGo(tr('去修复'), ruleDocGo(f && f.rule), 'acc') + '</td>' +
           '</tr>';
       }).join('') + '</tbody></table></div>'
-    : '<div class="small faint" style="margin-top:6px">' + esc(tr('这次检查没有报出代码问题（不等于代码一定没问题）。')) + '</div>';
+    : '<div class="small faint mt-15">' + esc(tr('这次检查没有报出代码问题（不等于代码一定没问题）。')) + '</div>';
 
   const skippedHtml = skipped.length
-    ? '<details class="ex-block" style="margin-top:8px"><summary class="ex-sum"><span class="ex-chev">▸</span>' +
+    ? '<details class="ex-block mt-2"><summary class="ex-sum"><span class="ex-chev">▸</span>' +
       esc(tr('不由机器审的规则（交人或智能体处理 · ')) + skipped.length + tr(' 条）') + '</summary><div class="ex-body">' +
       skipped.map((s) => '<div class="small mono">' + chip(String(s.mode || 'manual'), 'mute') + ' ' +
         esc(String((s && s.rule) || '—')) + ' — <span class="faint">' + esc(String((s && s.reason) || '')) + '</span></div>').join('') +
@@ -109,7 +109,7 @@ function auditRowHtml(a) {
     ? chip(tr('阻断 · 必须修 ') + errN, 'esc')
     : chip(tr('无必须修项'), 'mute');
 
-  return '<section class="card" style="margin-bottom:12px"><div class="card-h">' +
+  return '<section class="card mb-3"><div class="card-h">' +
     '<span class="h-title">' + objectTitleHtml(a) + '</span>' +
     '<span class="h-right">' + statusHtml + ' ' +
     chip(tr('仅供参考 ') + warnN, 'mute') + ' ' +
@@ -181,7 +181,7 @@ export function renderAuditPayload(data) {
   });
 
   return priorityNoteHtml('audit') + banner +
-    '<div class="small faint" style="margin-bottom:8px">' +
+    '<div class="small faint mb-2">' +
     esc(tr('审核来源：')) + esc(String(data.source || 'connectops-code-audit')) +
     esc(tr(' · 最近 ')) + audits.length + esc(tr(' 次审核；只检查不改代码，也不替代人工审批。')) +
     '</div>' + systemBannerHtml(members) + audits.map(auditRowHtml).join('');

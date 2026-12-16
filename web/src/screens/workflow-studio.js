@@ -11,7 +11,7 @@ import { defaultLoopSpec, buildWorkflowYaml, wfGraphHtml, bindWfGraphHover, NODE
 import { MIHOMO_PROXY, DEFAULT_NO_PROXY, listOf, providerKindOf, networkFieldsOf, networkProviderYaml } from './network-config.js';
 /** 设计表行渲染（模块级——studio 首渲染与弹窗保存后重渲染同源）。 */
 function nodeRowHtml(n, i, defProvider) {
-  return `<tr data-node-edit="${esc(n.name || '')}" style="cursor:pointer" title="${esc(tr('点击弹窗编辑节点细节配置'))}">` +
+  return `<tr class="clickable" data-node-edit="${esc(n.name || '')}"  title="${esc(tr('点击弹窗编辑节点细节配置'))}">` +
     `<td class="mono small">${i + 1}. ${esc(n.name || '')}</td>` +
     `<td>${chip(n.phase || '—', 'acc')}</td>` +
     `<td><b>${esc(n.title || '')}</b></td>` +
@@ -26,13 +26,13 @@ function nodeRowHtml(n, i, defProvider) {
 /** 节点细节字段组（unit 分型——弹窗体内复用；data-nm 词位）。 */
 function nodeFieldsHtml(n, defProvider) {
   const u = n.unit || 'connectops';
-  const grid = (inner) => `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px;margin-top:6px">${inner}</div>`;
-  const inp = (lab, key, val) => `<div><div class="small faint">${esc(lab)}</div><input class="inp mono" data-nm="${key}" value="${esc(val == null ? '' : String(val))}" style="width:100%"></div>`;
+  const grid = (inner) => `<div  class="kx-display-grid kx-grid-template-columns-repeat-auto-fit-minmax-150px-1fr kx-gap-6px kx-margin-top-6px">${inner}</div>`;
+  const inp = (lab, key, val) => `<div><div class="small faint">${esc(lab)}</div><input class="inp mono w-100" data-nm="${key}" value="${esc(val == null ? '' : String(val))}"></div>`;
   const base = grid(
     inp('节点名 (name)', 'name', n.name || '') +
     inp('相位 (phase)', 'phase', n.phase || 'Idle') +
-    `<div><div class="small faint">${esc(tr('职责说明 (title)'))}</div><input class="inp" data-nm="title" value="${esc(n.title || '')}" style="width:100%"></div>` +
-    `<div><div class="small faint">${esc(tr('执行单元 (unit)'))}</div><select class="inp" data-nm="unit" style="width:100%">${NODE_UNITS.map((x) => `<option value="${x}" ${u === x ? 'selected' : ''}>${x}${x === 'gate' ? tr('（控制节点）') : ''}</option>`).join('')}</select></div>`
+    `<div><div class="small faint">${esc(tr('职责说明 (title)'))}</div><input class="inp w-100" data-nm="title" value="${esc(n.title || '')}"></div>` +
+    `<div><div class="small faint">${esc(tr('执行单元 (unit)'))}</div><select class="inp w-100" data-nm="unit">${NODE_UNITS.map((x) => `<option value="${x}" ${u === x ? 'selected' : ''}>${x}${x === 'gate' ? tr('（控制节点）') : ''}</option>`).join('')}</select></div>`
   );
   const rows = [base];
   if (u === 'agent') {
@@ -60,7 +60,7 @@ function nodeFieldsHtml(n, defProvider) {
       inp('ConnectorOps', 'connector', n.connector || '') +
       inp('权限 Role (permissionRole——P7 随文档授予)', 'permissionRole', n.permissionRole || '') +
       inp('上一轮上下文字段 (contextPassing.fields)', 'ctxFields', ((n.contextPassing && n.contextPassing.fields) || []).join(', ')) +
-      `<div style="display:flex;align-items:end;padding-bottom:4px"><label class="small"><input type="checkbox" data-nm="ctxPrev" ${(!n.contextPassing || n.contextPassing.previousRound !== false) ? 'checked' : ''}> ${esc(tr('传上一轮详细上下文'))}</label></div>`
+      `<div  class="kx-display-flex kx-align-items-end kx-padding-bottom-4px"><label class="small"><input type="checkbox" data-nm="ctxPrev" ${(!n.contextPassing || n.contextPassing.previousRound !== false) ? 'checked' : ''}> ${esc(tr('传上一轮详细上下文'))}</label></div>`
     ));
   } else if (u === 'connectops') {
     rows.push(grid(
@@ -133,29 +133,29 @@ export function workflowStudioHtml(wf, usedName) {
   const yamlText = (wf && wf.rawYaml) ? String(wf.rawYaml) : buildWorkflowYaml(cfg, scope);
 
   const condRowsHtml = (cfg.conditions || []).map((c, idx) =>
-    `<div class="mini-row" data-wf-cond-row="${idx}" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">` +
+    `<div class="mini-row d-flex gap-2 align-items-center flex-wrap" data-wf-cond-row="${idx}">` +
       `<input type="checkbox" data-cond-req="${idx}" ${c.required !== false ? 'checked' : ''} title="必过硬门" />` +
-      `<select class="inp" data-cond-kind="${idx}" style="width:110px">` +
+      `<select class="inp w-110" data-cond-kind="${idx}">` +
         ['code', 'test', 'agent', 'probe', 'custom'].map((k) => `<option value="${k}" ${c.kind === k ? 'selected' : ''}>${k}</option>`).join('') +
       `</select>` +
-      `<input class="inp" data-cond-title="${idx}" value="${esc(c.title || '')}" placeholder="验收条件描述" style="flex:2;min-width:200px" />` +
-      `<input class="inp mono" data-cond-cmd="${idx}" value="${esc(c.command || '')}" placeholder="执行命令或 ConnectorOps/op" style="flex:1;min-width:160px" />` +
+      `<input class="inp kit-flex-2 mw-200" data-cond-title="${idx}" value="${esc(c.title || '')}" placeholder="验收条件描述"  />` +
+      `<input class="inp mono kit-flex-1 mw-160" data-cond-cmd="${idx}" value="${esc(c.command || '')}" placeholder="执行命令或 ConnectorOps/op"  />` +
       `<button type="button" class="btn tiny mute" data-cond-del="${idx}">删除</button>` +
     `</div>`
   ).join('');
 
   const postActRowsHtml = (cfg.postActions || []).map((a, idx) =>
-    `<div class="mini-row" data-wf-act-row="${idx}" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">` +
+    `<div class="mini-row d-flex gap-2 align-items-center flex-wrap" data-wf-act-row="${idx}">` +
       `<input type="checkbox" data-act-en="${idx}" ${a.enabled !== false ? 'checked' : ''} title="启用此收尾动作" />` +
-      `<select class="inp" data-act-kind="${idx}" style="width:140px">` +
+      `<select class="inp w-140" data-act-kind="${idx}">` +
         ['doc-lifecycle', 'status-writeback', 'notify', 'custom'].map((k) => `<option value="${k}" ${a.kind === k ? 'selected' : ''}>${k}</option>`).join('') +
       `</select>` +
-      `<select class="inp" data-act-policy="${idx}" style="width:170px">` +
+      `<select class="inp w-170" data-act-policy="${idx}">` +
         `<option value="invalidate" ${(a.action || cfg.bugDocPolicy) === 'invalidate' ? 'selected' : ''}>标记失效 (invalidate)</option>` +
         `<option value="delete" ${(a.action || cfg.bugDocPolicy) === 'delete' ? 'selected' : ''}>删除文档 (delete)</option>` +
         `<option value="keep" ${(a.action || cfg.bugDocPolicy) === 'keep' ? 'selected' : ''}>保留不删除 (keep)</option>` +
       `</select>` +
-      `<input class="inp" data-act-title="${idx}" value="${esc(a.title || '')}" placeholder="收尾动作说明" style="flex:2;min-width:220px" />` +
+      `<input class="inp kit-flex-2 mw-220" data-act-title="${idx}" value="${esc(a.title || '')}" placeholder="收尾动作说明"  />` +
       `<button type="button" class="btn tiny mute" data-act-del="${idx}">删除动作</button>` +
     `</div>`
   ).join('');
@@ -169,21 +169,21 @@ export function workflowStudioHtml(wf, usedName) {
       <span class="h-title">${esc(tr(String((cfg.phases || []).length) + ' 节点流程链（多起点 / 条件分叉——分支由判断结果决定；点击节点或列表行可编辑）'))}</span>
       <button type="button" class="btn tiny acc" data-open-provider="${esc(cfg.provider)}">${esc(tr('配置默认 OpenAIProvider (' + cfg.provider + ')'))}</button>
     </div>
-    <div class="card-b" style="overflow-x:auto">
+    <div class="card-b ovx-auto">
       <div class="wf-graph-scroll" data-node-graph>${wfGraphHtml(cfg.phases, cfg.transitions)}</div>
     </div>
   </div>
 
-  <div class="card" style="margin-top:14px">
+  <div class="card mt-3">
     <div class="card-h">
       <span class="h-title">${esc(tr(String((cfg.phases || []).length) + ' 节点主干设计表（点击任意行弹窗编辑节点细节配置）'))}</span>
-      <div style="display:flex;gap:8px;align-items:center">
+      <div class="d-flex gap-2 align-items-center">
         <button type="button" class="btn tiny acc" data-node-add>${esc(tr('+ 添加节点'))}</button>
         <button type="button" class="btn tiny acc" data-open-provider="${esc(cfg.provider)}">${esc(tr('配置默认 OpenAIProvider (' + cfg.provider + ')'))}</button>
       </div>
     </div>
-    <div class="card-b" style="overflow-x:auto">
-      <div class="small faint" style="margin-bottom:8px">
+    <div class="card-b ovx-auto">
+      <div class="small faint mb-2">
         ${esc(tr('入口 1（运行期日志/Bug/巡检事件）从节点 1 (Idle) 顺次流转；入口 2（对话修改设计文档或产出临时 BugDoc 触发 DocApplied）直接从节点 4 (Planning / Doc Apply) 切入，直走 developer-system → 验收 → deploy-system → 总结归档。点击任意 Provider 徽章可直接配置 OpenAIProvider 账号、Base 地址与模型分级。'))}
       </div>
       <table class="tbl">
@@ -205,72 +205,72 @@ export function workflowStudioHtml(wf, usedName) {
       </div>
     </div>
     <div class="card-b">
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-bottom:14px">
-        <div class="card" style="margin:0"><div class="card-h"><span class="h-title">${esc(tr('A. 总控开关与全局规则引用'))}</span></div><div class="card-b">
-          <div style="margin-top:8px">
-            <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+      <div  class="kx-display-grid kx-grid-template-columns-repeat-auto-fit-minmax-280px-1fr kx-gap-12px kx-margin-bottom-14px">
+        <div class="card m-0"><div class="card-h"><span class="h-title">${esc(tr('A. 总控开关与全局规则引用'))}</span></div><div class="card-b">
+          <div class="mt-2">
+            <label class="d-flex align-items-center gap-2 clickable">
               <input type="checkbox" data-cfg="enabled" ${cfg.enabled ? 'checked' : ''} />
               <span><b>${esc(tr('启用此工作流 (spec.enabled)'))}</b> ${esc(tr('（出厂默认不启动；core-system 自我迭代显式开启）'))}</span>
             </label>
           </div>
-          <div style="margin-top:8px">
+          <div class="mt-2">
             <div class="small faint">${esc(tr('涉及服务 (services.involved)'))}</div>
-            <input class="inp" data-cfg="servicesInvolved" value="${esc(cfg.servicesInvolved)}" style="width:100%" />
+            <input class="inp w-100" data-cfg="servicesInvolved" value="${esc(cfg.servicesInvolved)}"  />
           </div>
-          <div style="margin-top:8px">
+          <div class="mt-2">
             <div class="small faint">${esc(tr('Session/Agent 默认引用全局规则 (globalRuleRefs)'))}</div>
-            <input class="inp mono" data-cfg="globalRuleRefs" value="${esc(cfg.globalRuleRefs)}" style="width:100%" />
+            <input class="inp mono w-100" data-cfg="globalRuleRefs" value="${esc(cfg.globalRuleRefs)}"  />
             <label class="small faint">${esc(tr('导入规则与记忆 (imports)'))}
-            <input class="inp mono" data-cfg="imports" value="${esc(cfg.imports || '')}" placeholder="MemoryScheme/global/default" style="width:100%" /></label>
+            <input class="inp mono w-100" data-cfg="imports" value="${esc(cfg.imports || '')}" placeholder="MemoryScheme/global/default"  /></label>
           </div>
         </div></div>
 
-        <div class="card" style="margin:0"><div class="card-h"><span class="h-title">${esc(tr('B. 节点 1（监听日志与 Event 过滤 + ConnectorOps 收集）'))}</span></div><div class="card-b">
-          <div style="margin-top:8px;display:grid;grid-template-columns:1fr 110px;gap:6px">
+        <div class="card m-0"><div class="card-h"><span class="h-title">${esc(tr('B. 节点 1（监听日志与 Event 过滤 + ConnectorOps 收集）'))}</span></div><div class="card-b">
+          <div class="kit-grid-2col-110 mt-2">
             <div>
               <div class="small faint">${esc(tr('监听事件类型'))}</div>
-              <input class="inp mono" data-cfg="logEvents" value="${esc(cfg.logEvents)}" style="width:100%" />
+              <input class="inp mono w-100" data-cfg="logEvents" value="${esc(cfg.logEvents)}"  />
             </div>
             <div>
               <div class="small faint">${esc(tr('最低日志级别'))}</div>
-              <select class="inp" data-cfg="logMinLevel" style="width:100%">
+              <select class="inp w-100" data-cfg="logMinLevel">
                 ${['debug', 'info', 'warn', 'error', 'fatal'].map((l) => `<option value="${l}" ${cfg.logMinLevel === l ? 'selected' : ''}>${l}</option>`).join('')}
               </select>
             </div>
           </div>
-          <div style="margin-top:6px;display:grid;grid-template-columns:1fr 1fr;gap:6px">
+          <div  class="kx-margin-top-6px kx-display-grid kx-grid-template-columns-1fr-1fr kx-gap-6px">
             <div>
               <div class="small faint">${esc(tr('过滤 Service'))}</div>
-              <input class="inp mono" data-cfg="logServices" value="${esc(cfg.logServices)}" style="width:100%" />
+              <input class="inp mono w-100" data-cfg="logServices" value="${esc(cfg.logServices)}"  />
             </div>
             <div>
               <div class="small faint">${esc(tr('日志关键词/正则过滤'))}</div>
-              <input class="inp mono" data-cfg="logKeyword" value="${esc(cfg.logKeyword)}" style="width:100%" />
+              <input class="inp mono w-100" data-cfg="logKeyword" value="${esc(cfg.logKeyword)}"  />
             </div>
           </div>
-          <div style="margin-top:6px;display:grid;grid-template-columns:1fr 110px auto;gap:6px;align-items:end">
+          <div  class="kx-margin-top-6px kx-display-grid kx-grid-template-columns-1fr-110px-auto kx-gap-6px kx-align-items-end">
             <div>
               <div class="small faint">${esc(tr('日志收集 ConnectorOps'))}</div>
-              <input class="inp mono" data-cfg="collectorConnector" value="${esc(cfg.collectorConnector)}" style="width:100%" />
+              <input class="inp mono w-100" data-cfg="collectorConnector" value="${esc(cfg.collectorConnector)}"  />
             </div>
             <div>
               <div class="small faint">${esc(tr('收集算子 op'))}</div>
-              <input class="inp mono" data-cfg="collectorOp" value="${esc(cfg.collectorOp)}" style="width:100%" />
+              <input class="inp mono w-100" data-cfg="collectorOp" value="${esc(cfg.collectorOp)}"  />
             </div>
             <button type="button" class="btn tiny acc" data-develop-collector title="当日志收集 ConnectorOps 缺失或为骨架时，直接拉出代码开发任务并打开编辑">${esc(tr('拉出代码开发/编辑'))}</button>
           </div>
-          <div style="margin-top:6px;display:grid;grid-template-columns:auto 100px 1fr;gap:6px;align-items:center">
+          <div  class="kx-margin-top-6px kx-display-grid kx-grid-template-columns-auto-100px-1fr kx-gap-6px kx-align-items-center">
             <label><input type="checkbox" data-cfg="timerEnabled" ${cfg.timerEnabled ? 'checked' : ''} /> ${esc(tr('定时触发'))}</label>
             <input class="inp mono" data-cfg="timerInterval" value="${esc(cfg.timerInterval)}" placeholder="30m" />
             <input class="inp mono" data-cfg="timerCron" value="${esc(cfg.timerCron)}" placeholder="*/30 * * * *" />
           </div>
         </div></div>
 
-        <div class="card" style="margin:0"><div class="card-h"><span class="h-title">${esc(tr('C. 节点 3（审批 / 自动判断审批）& 节点 4（Doc Apply 第二入口）'))}</span></div><div class="card-b">
-          <div style="margin-top:8px;display:grid;grid-template-columns:1fr 110px;gap:6px">
+        <div class="card m-0"><div class="card-h"><span class="h-title">${esc(tr('C. 节点 3（审批 / 自动判断审批）& 节点 4（Doc Apply 第二入口）'))}</span></div><div class="card-b">
+          <div class="kit-grid-2col-110 mt-2">
             <div>
               <div class="small faint">${esc(tr('节点 3 审批模式 (approval.mode)'))}</div>
-              <select class="inp" data-cfg="approvalMode" style="width:100%">
+              <select class="inp w-100" data-cfg="approvalMode">
                 <option value="agent" ${cfg.approvalMode === 'agent' ? 'selected' : ''}>agent（Agent 按规则自动判断审批）</option>
                 <option value="auto" ${cfg.approvalMode === 'auto' ? 'selected' : ''}>auto（全自动放行不挂起）</option>
                 <option value="human" ${cfg.approvalMode === 'human' ? 'selected' : ''}>human（人工审批挂起）</option>
@@ -278,52 +278,52 @@ export function workflowStudioHtml(wf, usedName) {
             </div>
             <div>
               <div class="small faint">${esc(tr('自动放行最高风险'))}</div>
-              <select class="inp" data-cfg="approvalMaxRisk" style="width:100%">
+              <select class="inp w-100" data-cfg="approvalMaxRisk">
                 ${['low', 'medium', 'high'].map((r) => `<option value="${r}" ${cfg.approvalMaxRisk === r ? 'selected' : ''}>${r}</option>`).join('')}
               </select>
             </div>
           </div>
-          <div style="margin-top:6px">
+          <div class="mt-15">
             <div class="small faint">${esc(tr('Agent 自动审批判断准则 (autoCriteria)'))}</div>
-            <input class="inp" data-cfg="approvalCriteria" value="${esc(cfg.approvalCriteria)}" style="width:100%" />
+            <input class="inp w-100" data-cfg="approvalCriteria" value="${esc(cfg.approvalCriteria)}"  />
           </div>
-          <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--ds-border)">
-            <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+          <div  class="kx-margin-top-8px kx-padding-top-8px kx-border-top-1px-solid-var-ds-border">
+            <label class="d-flex align-items-center gap-2 clickable">
               <input type="checkbox" data-cfg="docApplyEntryEnabled" ${cfg.docApplyEntryEnabled ? 'checked' : ''} />
               <span><b>${esc(tr('启用节点 4 (Doc Apply) 多入口切入'))}</b> ${esc(tr('（对话改文档/临时 BugDoc 触发 DocApplied 直切节点 4）'))}</span>
             </label>
-            <input class="inp mono" data-cfg="docApplyDocTypes" value="${esc(cfg.docApplyDocTypes)}" style="width:100%;margin-top:4px" />
+            <input class="inp mono w-100 mt-1" data-cfg="docApplyDocTypes" value="${esc(cfg.docApplyDocTypes)}"  />
           </div>
         </div></div>
 
-        <div class="card" style="margin:0"><div class="card-h"><span class="h-title">${esc(tr('D. 节点 5 & 7（developer-system / deploy-system 逐层绑定）'))}</span></div><div class="card-b">
-          <div style="margin-top:8px;display:grid;grid-template-columns:1fr 130px;gap:6px">
+        <div class="card m-0"><div class="card-h"><span class="h-title">${esc(tr('D. 节点 5 & 7（developer-system / deploy-system 逐层绑定）'))}</span></div><div class="card-b">
+          <div class="kit-grid-2col-130 mt-2">
             <div>
               <div class="small faint">${esc(tr('研发系统 (developer-system)'))}</div>
-              <input class="inp mono" data-cfg="devService" value="${esc(cfg.devService)}" style="width:100%" />
+              <input class="inp mono w-100" data-cfg="devService" value="${esc(cfg.devService)}"  />
             </div>
             <div>
               <div class="small faint">${esc(tr('来源策略 (逐层询问)'))}</div>
-              <select class="inp" data-cfg="devResolution" style="width:100%">
+              <select class="inp w-100" data-cfg="devResolution">
                 <option value="default" ${cfg.devResolution === 'default' ? 'selected' : ''}>default (默认开源习惯)</option>
                 <option value="install" ${cfg.devResolution === 'install' ? 'selected' : ''}>install (模板安装)</option>
                 <option value="import" ${cfg.devResolution === 'import' ? 'selected' : ''}>import (导入已有系统)</option>
               </select>
             </div>
           </div>
-          <div style="margin-top:6px;display:grid;grid-template-columns:1fr 1fr 80px;gap:6px">
+          <div  class="kx-margin-top-6px kx-display-grid kx-grid-template-columns-1fr-1fr-80px kx-gap-6px">
             <input class="inp mono" data-cfg="devBranchPrefix" value="${esc(cfg.devBranchPrefix)}" placeholder="分支前缀 agent/" title="开源习惯：分支前缀" />
             <input class="inp mono" data-cfg="devWorktreeDir" value="${esc(cfg.devWorktreeDir)}" placeholder="worktrees/" title="开源习惯：worktree 目录" />
             <input class="inp mono" data-cfg="devMaxLines" value="${esc(String(cfg.devMaxLines))}" placeholder="800" title="单文件行数上限" />
           </div>
-          <div style="margin-top:8px;display:grid;grid-template-columns:1fr 130px;gap:6px">
+          <div class="kit-grid-2col-130 mt-2">
             <div>
               <div class="small faint">${esc(tr('发布系统 (deploy-system)'))}</div>
-              <input class="inp mono" data-cfg="deployService" value="${esc(cfg.deployService)}" style="width:100%" />
+              <input class="inp mono w-100" data-cfg="deployService" value="${esc(cfg.deployService)}"  />
             </div>
             <div>
               <div class="small faint">${esc(tr('来源策略 (逐层询问)'))}</div>
-              <select class="inp" data-cfg="deployResolution" style="width:100%">
+              <select class="inp w-100" data-cfg="deployResolution">
                 <option value="default" ${cfg.deployResolution === 'default' ? 'selected' : ''}>default (默认宿主发布)</option>
                 <option value="install" ${cfg.deployResolution === 'install' ? 'selected' : ''}>install (模板安装)</option>
                 <option value="import" ${cfg.deployResolution === 'import' ? 'selected' : ''}>import (导入外部发布)</option>
@@ -333,9 +333,9 @@ export function workflowStudioHtml(wf, usedName) {
         </div></div>
       </div>
 
-      <div class="card" style="margin-bottom:12px"><div class="card-h"><span class="h-title">${esc(tr('E. 节点 6（验收 Verify 配置 —— 怎么验收、验收条件可自由添加/删除）'))}</span></div><div class="card-b">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
-          <div style="display:flex;gap:8px;align-items:center">
+      <div class="card mb-3"><div class="card-h"><span class="h-title">${esc(tr('E. 节点 6（验收 Verify 配置 —— 怎么验收、验收条件可自由添加/删除）'))}</span></div><div class="card-b">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+          <div class="d-flex gap-2 align-items-center">
             <select class="inp" data-cfg="verifyMode">
               <option value="both" ${cfg.verifyMode === 'both' ? 'selected' : ''}>both（代码审核 + Agent 验收）</option>
               <option value="code" ${cfg.verifyMode === 'code' ? 'selected' : ''}>code（仅代码规则审核）</option>
@@ -353,16 +353,16 @@ export function workflowStudioHtml(wf, usedName) {
         <div data-wf-cond-list>${condRowsHtml}</div>
       </div></div>
 
-      <div class="card" style="margin-bottom:12px"><div class="card-h"><span class="h-title">${esc(tr('F. 节点 8（总结归档 Reporting 通用解释器收尾动作 —— 临时 BugDoc 默认可标记失效/删除/选择不删除，动作项可自由增删）'))}</span></div><div class="card-b">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
-          <div style="display:flex;gap:8px;align-items:center">
+      <div class="card mb-3"><div class="card-h"><span class="h-title">${esc(tr('F. 节点 8（总结归档 Reporting 通用解释器收尾动作 —— 临时 BugDoc 默认可标记失效/删除/选择不删除，动作项可自由增删）'))}</span></div><div class="card-b">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+          <div class="d-flex gap-2 align-items-center">
             <span class="small faint">${esc(tr('临时 BugDoc 默认策略：'))}</span>
             <select class="inp" data-cfg="bugDocPolicy">
               <option value="invalidate" ${cfg.bugDocPolicy === 'invalidate' ? 'selected' : ''}>标记失效归档 (invalidate)</option>
               <option value="delete" ${cfg.bugDocPolicy === 'delete' ? 'selected' : ''}>删除临时 BugDoc (delete)</option>
               <option value="keep" ${cfg.bugDocPolicy === 'keep' ? 'selected' : ''}>保留不删除 (keep)</option>
             </select>
-            <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" data-cfg="statusWriteback" ${cfg.statusWriteback ? 'checked' : ''} /> ${esc(tr('回写 InSync'))}</label>
+            <label class="d-flex align-items-center gap-1"><input type="checkbox" data-cfg="statusWriteback" ${cfg.statusWriteback ? 'checked' : ''} /> ${esc(tr('回写 InSync'))}</label>
             <button type="button" class="btn tiny acc" data-act-add>${esc(tr('+ 添加收尾动作'))}</button>
           </div>
         </div>
@@ -372,11 +372,11 @@ export function workflowStudioHtml(wf, usedName) {
       <details class="ex-block" open>
         <summary class="ex-sum"><span class="ex-chev">▶</span><b>${esc(tr('Workflow 完整 YAML 声明（解释器权威源，表单联动实时生成，也可直接编辑 YAML）'))}</b></summary>
         <div class="ex-body">
-          <textarea class="inp mono" data-wf-yaml rows="18" style="width:100%;font-size:12px;line-height:1.45">${esc(yamlText)}</textarea>
+          <textarea class="inp mono kx-width-100 kx-font-size-12px kx-line-height-1-45" data-wf-yaml rows="18">${esc(yamlText)}</textarea>
         </div>
       </details>
 
-      <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <div class="mt-3 d-flex gap-3 align-items-center flex-wrap">
         <button type="button" class="btn acc" data-wf-save>${esc(tr('保存并 Apply 工作流配置'))}</button>
         <button type="button" class="btn mute" data-wf-sync-yaml>${esc(tr('从上方表单重新生成 YAML'))}</button>
         <span class="small faint" data-wf-save-msg></span>
@@ -467,9 +467,9 @@ export function bindWorkflowStudio(el, ctx, wf, usedName, onSaved) {
     div.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap';
     div.innerHTML =
       `<input type="checkbox" data-cond-req="${idx}" checked />` +
-      `<select class="inp" data-cond-kind="${idx}" style="width:110px"><option value="code">code</option><option value="test">test</option><option value="agent">agent</option><option value="probe">probe</option><option value="custom">custom</option></select>` +
-      `<input class="inp" data-cond-title="${idx}" value="自定义验收条件" style="flex:2;min-width:200px" />` +
-      `<input class="inp mono" data-cond-cmd="${idx}" value="connectops-code-audit/audit" style="flex:1;min-width:160px" />` +
+      `<select class="inp w-110" data-cond-kind="${idx}"><option value="code">code</option><option value="test">test</option><option value="agent">agent</option><option value="probe">probe</option><option value="custom">custom</option></select>` +
+      `<input class="inp kit-flex-2 mw-200" data-cond-title="${idx}" value="自定义验收条件"  />` +
+      `<input class="inp mono kit-flex-1 mw-160" data-cond-cmd="${idx}" value="connectops-code-audit/audit"  />` +
       `<button type="button" class="btn tiny mute" data-cond-del="${idx}">删除</button>`;
     list.appendChild(div);
     bindRowDeletes();
@@ -486,9 +486,9 @@ export function bindWorkflowStudio(el, ctx, wf, usedName, onSaved) {
     div.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap';
     div.innerHTML =
       `<input type="checkbox" data-act-en="${idx}" checked />` +
-      `<select class="inp" data-act-kind="${idx}" style="width:140px"><option value="doc-lifecycle">doc-lifecycle</option><option value="status-writeback">status-writeback</option><option value="notify">notify</option><option value="custom">custom</option></select>` +
-      `<select class="inp" data-act-policy="${idx}" style="width:170px"><option value="invalidate">标记失效 (invalidate)</option><option value="delete">删除文档 (delete)</option><option value="keep">保留不删除 (keep)</option></select>` +
-      `<input class="inp" data-act-title="${idx}" value="临时 BugDoc 收尾动作" style="flex:2;min-width:220px" />` +
+      `<select class="inp w-140" data-act-kind="${idx}"><option value="doc-lifecycle">doc-lifecycle</option><option value="status-writeback">status-writeback</option><option value="notify">notify</option><option value="custom">custom</option></select>` +
+      `<select class="inp w-170" data-act-policy="${idx}"><option value="invalidate">标记失效 (invalidate)</option><option value="delete">删除文档 (delete)</option><option value="keep">保留不删除 (keep)</option></select>` +
+      `<input class="inp kit-flex-2 mw-220" data-act-title="${idx}" value="临时 BugDoc 收尾动作"  />` +
       `<button type="button" class="btn tiny mute" data-act-del="${idx}">删除动作</button>`;
     list.appendChild(div);
     bindRowDeletes();
@@ -635,7 +635,7 @@ function headersYaml(text) {
 export async function openProviderDrawer(el, ctx, providerName = 'openai-default') {
   const slot = el.querySelector('[data-provider-drawer]');
   if (!slot) return;
-  slot.innerHTML = `<div class="card" style="border:1px solid var(--ds-accent)"><div class="card-h"><span class="h-title">${esc(tr('Provider 配置'))}</span></div><div class="card-b"><div class="small faint">${esc(tr('正在读取 Provider (' + providerName + ') 配置…'))}</div></div></div>`;
+  slot.innerHTML = `<div class="card kx-border-1px-solid-var-ds-accent"><div class="card-h"><span class="h-title">${esc(tr('Provider 配置'))}</span></div><div class="card-b"><div class="small faint">${esc(tr('正在读取 Provider (' + providerName + ') 配置…'))}</div></div></div>`;
   const res = await ctx.api.object('Provider', 'global', providerName);
   const rv = (res.ok && res.data && res.data.resourceVersion != null) ? Number(res.data.resourceVersion) : 0;
   const raw = (res.ok && res.data && res.data.content) ? String(res.data.content) : '';
@@ -649,7 +649,7 @@ export async function openProviderDrawer(el, ctx, providerName = 'openai-default
   const kind = providerKindOf(raw) === 'network' ? 'network' : 'openai';
   const net = networkFieldsOf(raw);
   const fld = (label, key, value, hint) => `<div><div class="small faint">${esc(tr(label))}</div>` +
-    `<input class="inp mono" data-prov="${key}" value="${esc(String(value == null ? '' : value))}" style="width:100%" />` +
+    `<input class="inp mono w-100" data-prov="${key}" value="${esc(String(value == null ? '' : value))}"  />` +
     (hint ? `<div class="small faint">${esc(tr(hint))}</div>` : '') + '</div>';
   /* issue #251：自定义请求头（每行 `k: v`；opencode Go 端点要 x-opencode-session 这种）。 */
   const headersText = (() => {
@@ -660,57 +660,57 @@ export async function openProviderDrawer(el, ctx, providerName = 'openai-default
   })();
 
   slot.innerHTML = `
-  <div class="card" style="border:1px solid var(--ds-accent);margin-bottom:14px">
+  <div class="card kx-border-1px-solid-var-ds-accent kx-margin-bottom-14px">
     <div class="card-h">
       <span class="h-title">${esc(tr('Provider 配置面板'))} · <span class="mono">${esc(providerName)}</span> (rv=${rv})</span>
       <button type="button" class="btn tiny mute" data-prov-close>${esc(tr('收起'))}</button>
     </div>
     <div class="card-b">
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:10px">
+      <div  class="kx-display-grid kx-grid-template-columns-repeat-auto-fit-minmax-220px-1fr kx-gap-10px kx-margin-bottom-10px">
         <div>
           <div class="small faint">${esc(tr('Provider 类型 (spec.kind)'))}</div>
-          <select class="inp" data-prov-kind style="width:100%">
+          <select class="inp w-100" data-prov-kind >
             <option value="openai"${kind === 'openai' ? ' selected' : ''}>openai（大模型账号包）</option>
             <option value="network"${kind === 'network' ? ' selected' : ''}>network（网络出口：代理/DNS/镜像源）</option>
           </select>
         </div>
       </div>
       <div data-prov-openai ${kind === 'network' ? 'hidden' : ''}>
-        <div class="small faint" style="margin-bottom:8px">${esc(tr('所有 Session、ConnectorOps 与 Workflow 节点默认绑定此 OpenAIProvider。支持按任务智商要求分级路由：重复性/日志过滤任务用低智商轻量模型（low），常规开发用标准模型（standard），架构设计与复杂根因诊断用高智商推理模型（high）。'))}</div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px">
+        <div class="small faint mb-2">${esc(tr('所有 Session、ConnectorOps 与 Workflow 节点默认绑定此 OpenAIProvider。支持按任务智商要求分级路由：重复性/日志过滤任务用低智商轻量模型（low），常规开发用标准模型（standard），架构设计与复杂根因诊断用高智商推理模型（high）。'))}</div>
+        <div class="kit-grid-auto">
           ${fld('账号标识 (auth.account)', 'account', account)}
           ${fld('密钥引用 (auth.secret.source)', 'secretSrc', secretSrc)}
           ${fld('OpenAI 兼容 Base 地址 (config.baseUrl)', 'baseUrl', baseUrl)}
         </div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:10px">
+        <div class="kit-grid-auto mt-25">
           ${fld('Low 档模型（重复性任务/日志收集/代码审核算子）', 'lowModel', lowModel)}
           ${fld('Standard 档模型（Doc Apply/常规开发算子）', 'stdModel', stdModel)}
           ${fld('High 档模型（架构设计/Agent 判断/自动审批/核心研发）', 'highModel', highModel)}
         </div>
       </div>
-      <div style="margin-top:10px" data-prov-headers>
+      <div class="mt-25"  data-prov-headers>
         <div class="small faint">${esc(tr('额外请求头（每行 k: v；值可写 env:NAME / secret:NAME 引用；Authorization 由密钥引用生成）'))}</div>
-        <textarea class="inp mono" data-prov="headers" rows="2" spellcheck="false" style="width:100%">${esc(headersText)}</textarea>
+        <textarea class="inp mono w-100" data-prov="headers" rows="2" spellcheck="false">${esc(headersText)}</textarea>
       </div>
       <div data-prov-network ${kind === 'network' ? '' : 'hidden'}>
-        <div class="small faint" style="margin-bottom:8px">${esc(tr('network Provider=全局网络出口。新建安装任务时安装容器自动注入 HTTP_PROXY / HTTPS_PROXY / NO_PROXY；镜像源字段供安装器拉镜像/装依赖使用。'))}</div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px">
+        <div class="small faint mb-2">${esc(tr('network Provider=全局网络出口。新建安装任务时安装容器自动注入 HTTP_PROXY / HTTPS_PROXY / NO_PROXY；镜像源字段供安装器拉镜像/装依赖使用。'))}</div>
+        <div class="kit-grid-auto">
           ${fld('HTTP 代理 (config.proxy.http)', 'proxyHttp', net.proxyHttp, '如 http://127.0.0.1:7890（宿主 mihomo）')}
           ${fld('HTTPS 代理 (config.proxy.https)', 'proxyHttps', net.proxyHttps)}
           ${fld('NO_PROXY（逗号分隔）', 'noProxy', net.noProxy.join(','))}
           ${fld('DNS servers（逗号分隔）', 'dnsServers', net.dnsServers.join(','))}
         </div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:10px">
+        <div class="kit-grid-auto mt-25">
           ${fld('Docker registry mirror', 'dockerRegistry', net.dockerRegistry)}
           ${fld('npm registry', 'npm', net.npm)}
           ${fld('Go module proxy', 'go', net.go)}
           ${fld('apt mirror', 'apt', net.apt)}
         </div>
-        <div style="margin-top:8px">
+        <div class="mt-2">
           <button type="button" class="btn btn-secondary sm" data-prov-mihomo>${esc(tr('用宿主 mihomo（127.0.0.1:7890）'))}</button>
         </div>
       </div>
-      <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <div class="mt-25 d-flex gap-3 align-items-center flex-wrap">
         <button type="button" class="btn acc" data-prov-save>${esc(tr('保存并 Apply Provider'))}</button>
         ${chipGo(tr('在对象编辑器中查看 YAML'), docRoute('Provider', 'global', providerName), 'mute', true)}
         <span class="small faint" data-prov-msg></span>

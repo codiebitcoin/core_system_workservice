@@ -47,6 +47,8 @@ spec:
 
 ## 执行三段
 
+> 三段定义由运行时按「装配 → 执行 → 写回」三阶段管线依次落地（而非硬拆为三次独立 LLM 调用），`stages` 的 `outputs` 约束会与规则校验联合生效。
+
 1. **背景装配 · Context assembly**。启动时解析两份引用和所有 imports，固定资源版本。分发前复查版本，读取获准的资料、规则、节点输入和分区经验。尚未调用执行器，也不写入经验。
 2. **工作执行 · Work execution**。根据 Agent 选择 ConnectorOps CLI。输入或启动能力不满足规则时停止。运行后验证完成状态、会话回执及规则要求的字段。输出示例为 `{"findings":[],"verdict":"done","filesTouched":[],"lessons":["先核对触发事件对应的修订号"]}`。
 3. **经验写回 · Experience writeback**。成功后按记忆策略把 verdict、filesTouched 和 lessons 写入经验记录，剔除敏感信息。记录写入失败会在运行历史中说明，避免因记录失败重复执行工作。未开启写回时跳过。

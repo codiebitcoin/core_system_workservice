@@ -190,7 +190,7 @@ export function dockBodyHtml(tab, refs) {
   }
   if (tab.key === RESOURCE_TAB_KEY) return resourceListHtml(refs);
   if (tab.error) return '<div class="chat-dock-empty">' + esc(tab.error) +
-    '<div style="margin-top:8px"><button type="button" class="btn btn-secondary sm" data-cc-dock-retry>' +
+    '<div class="mt-2"><button type="button" class="btn btn-secondary sm" data-cc-dock-retry>' +
     esc(tr('重试')) + '</button></div></div>';
   if (tab.html) return tab.html;
   return '<div class="chat-dock-empty">' + esc(tr('正文现读中…')) + '</div>';

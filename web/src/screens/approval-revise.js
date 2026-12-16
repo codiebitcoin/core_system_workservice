@@ -67,32 +67,32 @@ function apSubjectOf(it) {
 export function revisePaneHtml(it) {
   const d = (it && it.draft) || {};
   const ro = sessionReadonly();
-  return '<div class="revise-grid" style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap">' +
-    '<div class="revise-doc" style="flex:1 1 380px;min-width:320px">' +
+  return '<div class="revise-grid kx-display-flex kx-gap-12px kx-align-items-flex-start kx-flex-wrap-wrap">' +
+    '<div class="revise-doc kx-flex-1-1-380px kx-min-width-320px">' +
       '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('提案目标文档')) + '</span>' +
       '<span class="h-right"><span class="small faint mono">' + esc(apSubjectOf(it)) + '</span></span></div>' +
       '<div class="card-b">' +
       '<div class="small faint">' + esc(tr('全文可编辑——修改后「写入草稿」，回审批卡 diff 更新为新稿 vs 基线，再批准（=Apply）/驳回。')) + '</div>' +
-      '<textarea class="inp mono" data-revise-doc rows="16" style="width:100%;margin-top:8px" readonly placeholder="' +
+      '<textarea class="inp mono w-100 mt-2" data-revise-doc rows="16"  readonly placeholder="' +
       esc(tr('文档全文现读中…')) + '"></textarea>' +
-      '<div class="small faint" data-revise-diffstat style="margin-top:4px">' + esc(tr('基线现读中…')) + '</div>' +
+      '<div class="small faint mt-1" data-revise-diffstat >' + esc(tr('基线现读中…')) + '</div>' +
       '</div></div>' +
     '</div>' +
-    '<div class="revise-chat" style="flex:1 1 340px;min-width:300px">' +
+    '<div class="revise-chat kx-flex-1-1-340px kx-min-width-300px">' +
       '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('LLM 修改指令')) + '</span>' +
       '<span class="h-right"><span class="chip mute tiny">' + esc(tr('docFix 通道')) + '</span></span></div>' +
       '<div class="card-b">' +
       (ro ? readonlyGateHtml() :
       '<div class="small faint">' + esc(tr('用自然语言下修改指令（如「把这条规则改成 X」「证据段加上 Y」），LLM 出修订稿——确认后写入草稿。')) + '</div>' +
-      '<textarea class="inp" data-revise-intent rows="3" style="width:100%;margin-top:8px" placeholder="' +
+      '<textarea class="inp w-100 mt-2" data-revise-intent rows="3"  placeholder="' +
       esc(tr('修改指令，如：把这条规则改成 X；证据段加上 Y…')) + '"></textarea>' +
-      '<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">' +
+      '<div class="d-flex gap-2 mt-2 flex-wrap">' +
       '<button class="btn btn-chip" data-revise-ask>' + esc(tr('请求 LLM 修订稿')) + '</button>' +
       '<button class="btn btn-secondary sm" data-revise-accept hidden>' + esc(tr('确认修订——写入草稿')) + '</button>' +
       '</div>' +
-      '<div data-revise-out style="margin-top:10px"><div class="small faint">' +
+      '<div class="mt-25" data-revise-out ><div class="small faint">' +
       esc(tr('修订建议现读于此——写入草稿后回审批卡走批准（=Apply）。')) + '</div></div>' +
-      '<div class="small faint" style="margin-top:10px;border-top:1px dashed var(--border);padding-top:6px">' +
+      '<div class="small faint kx-margin-top-10px kx-border-top-1px-dashed-var-border kx-padding-top-6px">' +
       esc(tr('留痕：写入草稿时，修改指令原文随稿进 summary（审批卡「上次修改」可读；批准=console:approve 落 apply_log）。')) + '</div>') +
       '</div></div>' +
     '</div>' +

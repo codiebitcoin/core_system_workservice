@@ -781,9 +781,20 @@
 .cc-app .ref-detail-id { margin-bottom: 8px; word-break: break-all; }
 .cc-app .ref-detail-cards { margin: 8px 0; }
 
-/* ③ 两段式编辑会话：会话列（原文 + 转录 + composer）| 资源栏，与 session 屏同族。 */
-.cc-app .chat-main.w4chat-edit .chat-stream-wrap { order: 1; border-right: 1px solid var(--border); padding-right: 14px; }
+/* ③ 三段式编辑会话（2026-12-17 用户裁决）：文档 | chat | metadata[ref]——
+ * 左=文档列（可 expand 收起），中=转录+composer，右=资源栏（默认 rail-hidden 收起，
+ * 点「资源」expand；空间不够先隐藏右）。 */
+.cc-app .chat-main.w4chat-edit { display: flex; }
+.cc-app .chat-main.w4chat-edit .chat-docbody {
+  order: 0; width: min(380px, 32vw); max-height: none; margin-bottom: 0; flex: none;
+  border: 0; border-right: 1px solid var(--border); border-radius: 0;
+}
+.cc-app .chat-main.w4chat-edit .chat-stream-wrap { order: 1; flex: 1; min-width: 0; padding-right: 14px; }
 .cc-app .chat-main.w4chat-edit .chat-dockrail { order: 2; width: 300px; display: flex; }
+.cc-app .chat-main.w4chat-edit.rail-hidden .chat-dockrail { display: none; }
+.cc-app .chat-main.w4chat-edit.doc-hidden .chat-docbody { display: none; }
+.cc-app .chat-main.w4chat-edit.doc-hidden .chat-stream-wrap { border-right: 0; padding-right: 0; }
+.cc-app .chat-main.w4chat-edit .chat-docbody-head .h-title { font-weight: 600; }
 .cc-app .chat-docbody {
   flex: none; width: 100%; min-width: 0; max-height: 34vh; display: flex; flex-direction: column;
   border: 1px solid var(--border); border-radius: var(--ds-rad-card); background: var(--panel);

@@ -8,12 +8,17 @@ spec:
   mode: cli
   trustLevel: external
   faces: [ConnectOps]
-  ops: [codex-prompt, codex-exec]
+  ops: [codex-prompt, codex-exec, codex-waiting-input, codex-reply]
   config:
     binary: connectops-agent
     chrootImage: connectops-agent-runtime:opencode-1.19.6-pi-1.10.0
     agentAuthScheme: codex-auth-file
     terminalOp: codex-resume
+    # 智能体问询（人机协同）：worker 停等输入时用 *-waiting-input 上报问题到
+    # cored /v1/agent-questions/webhook；作答后 cored 经 *-reply 回灌或由人机协同页
+    # 点「打开终端」续行。defaultOpenBrowser=true=作答页可直接弹出终端续行入口。
+    defaultOpenBrowser: true
+    questionsWebhook: http://127.0.0.1:36711/v1/agent-questions/webhook
 ---
 apiVersion: core/v1
 kind: ConnectorScheme
@@ -25,3 +30,5 @@ interface:
   ops:
     - {op: codex-prompt, in: {prompt: string, model: string}, out: {sessionId: string, status: string}}
     - {op: codex-exec, in: {prompt: string, model: string}, out: {sessionId: string, status: string}}
+    - {op: codex-waiting-input, in: {callId: string, sessionId: string, questions: '[]object'}, out: {ok: bool}}
+    - {op: codex-reply, in: {callId: string, answers: '[]object'}, out: {ok: bool, answerText: string}}

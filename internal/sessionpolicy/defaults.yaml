@@ -1,4 +1,5 @@
 MemoryScheme:
+  type: memory
   enabled: true
   sources: [history, CtxCache, session_writeback]
   historyTurns: 6
@@ -7,6 +8,7 @@ MemoryScheme:
   maxLessons: 5
   writeback: true
 ChatScheme:
+  type: chat
   imports: [MemoryScheme/global/default]
   modes: [talk, direct, task, doc-edit]
   designApply: confirm
@@ -15,6 +17,7 @@ ChatScheme:
     s2: {action: draft, label: 预更新草稿, outputs: [Answer, DocDraft, TaskReceipt]}
     s3: {action: reconcile, label: 属性回整, outputs: [DocDiff, SessionWriteback]}
 RuleScheme:
+  type: rule
   refRules: [DesignDoc/cored-builtin/concepts/rule.md]
   requiredInputs: []
   requiredOutputs: []

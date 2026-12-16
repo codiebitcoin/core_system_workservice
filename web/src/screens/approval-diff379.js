@@ -85,7 +85,7 @@ export function proposalDraftTargetsOf(ctx, it) {
 
 /** diff 块头（目标词形 + 增删统计 chips / 新增全文预览 badge）。 */
 function diffHeadHtml(t, stats, isNew) {
-  return '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:4px">' +
+  return '<div class="d-flex gap-2 align-items-center flex-wrap mb-1">' +
     '<span class="mono small">' + esc(trunc(proposalTargetLabel(t), 64)) + '</span>' +
     (isNew ? chip(tr('新增全文预览'), 'warn') :
       '<span class="chip ok tiny">+' + stats.add + '</span> <span class="chip esc tiny">-' + stats.del + '</span>') +
@@ -98,19 +98,19 @@ function targetDiffHtml(t, working, base, faceOk, faceStatus) {
     if (Number(faceStatus) === 404) {
       // 纯新增（对象尚未保存/未生效）：新增全文预览而非空白（#379 修法 3 明词）。
       return diffHeadHtml(t, { add: 0, del: 0 }, true) +
-        '<div class="small faint" style="margin-bottom:4px">' + esc(tr('（对象尚未保存——批准即创建；下方为新增全文预览）')) + '</div>' +
-        '<div class="ap-pdiff-new" style="max-height:220px;overflow:auto;border:1px solid var(--border);border-radius:6px;padding:6px;background:var(--bg)">' +
+        '<div class="small faint mb-1">' + esc(tr('（对象尚未保存——批准即创建；下方为新增全文预览）')) + '</div>' +
+        '<div class="ap-pdiff-new kit-scrollbox">' +
         renderMarkdown(working) + '</div>';
     }
     return diffHeadHtml(t, { add: 0, del: 0 }, false) +
-      '<div class="small faint" style="margin-bottom:6px">' +
+      '<div class="small faint mb-15">' +
       esc(tr('面现值暂不可读——diff 留空不假造（重进即恢复）。')) + '</div>';
   }
   if (!String(base || '').trim()) {
     // 面在但空正文=等效纯新增：新增全文预览而非空白。
     return diffHeadHtml(t, { add: 0, del: 0 }, true) +
-      '<div class="small faint" style="margin-bottom:4px">' + esc(tr('（对象尚未保存——批准即创建；下方为新增全文预览）')) + '</div>' +
-      '<div class="ap-pdiff-new" style="max-height:220px;overflow:auto;border:1px solid var(--border);border-radius:6px;padding:6px;background:var(--bg)">' +
+      '<div class="small faint mb-1">' + esc(tr('（对象尚未保存——批准即创建；下方为新增全文预览）')) + '</div>' +
+      '<div class="ap-pdiff-new kit-scrollbox">' +
       renderMarkdown(working) + '</div>';
   }
   const lines = diffLines(base, working);
@@ -124,13 +124,13 @@ export function proposalDiffHtml(it) {
   const targetWord = targets.length
     ? targets.map((t) => chip(trunc(proposalTargetLabel(t), 64), 'mute')).join(' ')
     : chip(tr('目标文档未声明'), 'warn');
-  return '<div class="ap-pdiff" data-ap-pdiff="' + esc(proposalKeyOf(p)) + '" style="margin-top:8px;border-top:1px dashed var(--border);padding-top:8px">' +
-    '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+  return '<div class="ap-pdiff kit-divided" data-ap-pdiff="' + esc(proposalKeyOf(p)) + '">' +
+    '<div class="d-flex gap-2 align-items-center flex-wrap">' +
     '<b class="small">' + esc(tr('改动内容（diff）')) + '</b>' + targetWord +
     '<span class="lk small" data-ap-pdiff-full="' + esc(proposalKeyOf(p)) + '" role="button" tabindex="0" title="' +
     esc(tr('点开全文+diff（弹窗）——不离开审批上下文')) + '">' + esc(tr('点开全文+diff')) + '</span>' +
     '</div>' +
-    '<div class="small faint" style="margin-top:4px">' + esc(tr('diff 现读中…')) + '</div>' +
+    '<div class="small faint mt-1">' + esc(tr('diff 现读中…')) + '</div>' +
     '</div>';
 }
 
@@ -158,24 +158,24 @@ export async function hydrateProposalDiff(ctx, it, root = document) {
       const base = faceOk ? String(faceR.data.content) : '';
       if (working.trim()) parts.push(targetDiffHtml(anchor, working, base, faceOk, faceR && faceR.status));
       else if (!faceOk) parts.push(diffHeadHtml(anchor, { add: 0, del: 0 }, false) +
-        '<div class="small faint" style="margin-bottom:6px">' + esc(tr('草稿与面现值均暂不可读——diff 留空，不假造。')) + '</div>');
+        '<div class="small faint mb-15">' + esc(tr('草稿与面现值均暂不可读——diff 留空，不假造。')) + '</div>');
     } catch {
       parts.push(diffHeadHtml(anchor, { add: 0, del: 0 }, false) +
-        '<div class="small faint" style="margin-bottom:6px">' + esc(tr('diff 现读失败——留空不假造（重试即恢复）。')) + '</div>');
+        '<div class="small faint mb-15">' + esc(tr('diff 现读失败——留空不假造（重试即恢复）。')) + '</div>');
     }
   }
   if (!parts.length) {
     const body = String(p.content || '').trim() || String(p.summary || '').trim();
     if (body) {
-      parts.push('<div class="small faint" style="margin-bottom:4px">' +
+      parts.push('<div class="small faint mb-1">' +
         esc(tr('目标文档草稿暂不可读（清单行/已消费）——以下为提案正文预览：')) + '</div>' +
-        '<div class="ap-pdiff-new" style="max-height:220px;overflow:auto;border:1px solid var(--border);border-radius:6px;padding:6px;background:var(--bg)">' +
+        '<div class="ap-pdiff-new kit-scrollbox">' +
         renderMarkdown(body) + '</div>');
     } else {
       parts.push('<div class="small faint">' + esc(tr('改动面暂不可读（草稿与正文均缺席）——批准前请先复议补草稿，别盲批。')) + '</div>');
     }
   }
-  box.innerHTML = parts.map((x) => '<div style="margin-top:6px">' + x + '</div>').join('');
+  box.innerHTML = parts.map((x) => '<div class="mt-15">' + x + '</div>').join('');
 }
 
 /** 全文+diff 弹窗（#371 htmlModal 同族——弹窗内 diff 块 + Markdown 全文）。
@@ -209,9 +209,9 @@ export function proposalFullDiffModal(ctx, it) {
     }
     const body = String(p.content || '').trim();
     const inner = (blocks.length
-      ? blocks.map((x) => '<div style="margin-bottom:10px">' + x + '</div>').join('')
-      : '<div class="small faint" style="margin-bottom:8px">' + esc(tr('目标文档草稿暂不可读——以下为提案正文预览：')) + '</div>') +
-      (body ? '<div class="ap-doc-body" style="max-height:40vh;overflow:auto;border:1px solid var(--border);border-radius:6px;padding:8px">' + renderMarkdown(body) + '</div>' : '');
+      ? blocks.map((x) => '<div class="mb-25">' + x + '</div>').join('')
+      : '<div class="small faint mb-2">' + esc(tr('目标文档草稿暂不可读——以下为提案正文预览：')) + '</div>') +
+      (body ? '<div class="ap-doc-body kx-max-height-40vh kx-overflow-auto kx-border-1px-solid-var-border kx-border-radius-6px kx-padding-8px">' + renderMarkdown(body) + '</div>' : '');
     if (box.isConnected) box.innerHTML = inner;
   })().catch(() => {});
 }

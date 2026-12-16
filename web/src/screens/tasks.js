@@ -213,7 +213,7 @@ export function taskLedgerHtml(t) {
         ? '<a class="chip mute tiny click lk" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer" title="' + esc(href) + '">' + esc(trunc(label, 72)) + '</a>'
         : chip(trunc(label, 72), 'mute');
     }).join('');
-    return '<div class="task-ledger-sec" style="margin-top:6px"><div class="small faint">' + esc(tr(sec.key)) + '</div>' + rows + '</div>';
+    return '<div class="task-ledger-sec mt-15"><div class="small faint">' + esc(tr(sec.key)) + '</div>' + rows + '</div>';
   }).join('');
 }
 
@@ -292,7 +292,7 @@ export function taskIssueUrl(ref) {
 export function taskRelatedHtml(t) {
   const refs = taskRefsOf(t);
   const declared = refs.length
-    ? '<div style="margin-bottom:8px"><span class="small faint">' + esc(tr('声明引用')) + '</span> ' + refs.map((ref) => {
+    ? '<div class="mb-2"><span class="small faint">' + esc(tr('声明引用')) + '</span> ' + refs.map((ref) => {
       // issue 锚先判（形如 Repository/<scope>/<repo>#n，被 evidenceRoute 当三段对象键会断链）。
       const url = taskIssueUrl(ref);
       if (url) return '<a class="chip mute tiny click lk" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer" title="' + esc(url) + '">' + esc(ref) + '</a>';
@@ -316,7 +316,7 @@ export function relDocsHtml(docs) {
   const matched = Number(d.matched || 0), scanned = Number(d.scanned || 0);
   const items = Array.isArray(d.items) ? d.items : [];
   if (!matched) {
-    return '<div style="margin-top:8px"><b>' + esc(tr('文档')) + '</b> ' + relCount(0) +
+    return '<div class="mt-2"><b>' + esc(tr('文档')) + '</b> ' + relCount(0) +
       '<div class="small faint">' + esc(tr('没有在册对象在正文里提到本任务') +
         (scanned ? tr('（已扫 ') + scanned + tr(' 份在册文档）') : '')) + '</div></div>';
   }
@@ -328,9 +328,9 @@ export function relDocsHtml(docs) {
     ? '<div class="small faint">' + esc(tr('明细只列前 ') + Math.min(items.length, 8) + tr(' 条（命中 ') + matched + tr(' 份）') +
       (byKind ? '；' + esc(tr('按类型：')) + esc(byKind) : '')) + '</div>'
     : '';
-  return '<div style="margin-top:8px"><b>' + esc(tr('文档')) + '</b> ' + relCount(matched) +
+  return '<div class="mt-2"><b>' + esc(tr('文档')) + '</b> ' + relCount(matched) +
     '<div class="small faint">' + esc(tr('正文提到本任务的在册对象') + '（' + tr('已扫 ') + scanned + tr(' 份）')) + '</div>' +
-    '<div style="margin-top:4px">' + chips + '</div>' + more + '</div>';
+    '<div class="mt-1">' + chips + '</div>' + more + '</div>';
 }
 
 /** 运行组：以本任务为 involved 的运行（全量记录过滤，取最近 N 条）。 */
@@ -339,7 +339,7 @@ export function relRunsHtml(runs) {
   const total = Number(r.total || 0);
   const items = Array.isArray(r.items) ? r.items : [];
   if (!total) {
-    return '<div style="margin-top:8px"><b>' + esc(tr('运行')) + '</b> ' + relCount(0) +
+    return '<div class="mt-2"><b>' + esc(tr('运行')) + '</b> ' + relCount(0) +
       '<div class="small faint">' + esc(tr('没有以本任务为 involved 的运行（全量运行记录已过滤）')) + '</div></div>';
   }
   // 工作流运行（有 workflow 锚）优先：事件受理记录（TaskStateChanged 等）没有相位，
@@ -360,8 +360,8 @@ export function relRunsHtml(runs) {
     ? '<div class="small faint">' + esc(tr('其中工作流运行 ') + Number(r.withWorkflow || 0) +
         tr(' 条、事件受理记录 ') + eventOnly + tr(' 条')) + '</div>'
     : '';
-  return '<div style="margin-top:8px"><b>' + esc(tr('运行')) + '</b> ' + relCount(total) + split +
-    '<div style="margin-top:4px">' + chips + '</div></div>';
+  return '<div class="mt-2"><b>' + esc(tr('运行')) + '</b> ' + relCount(total) + split +
+    '<div class="mt-1">' + chips + '</div></div>';
 }
 
 /** 决策组：以本任务为主体的审批判定（approval 账；granted=已批准 / rejected=已驳回）。 */
@@ -370,7 +370,7 @@ export function relDecisionsHtml(decisions) {
   const total = Number(d.total || 0);
   const items = Array.isArray(d.items) ? d.items : [];
   if (!total) {
-    return '<div style="margin-top:8px"><b>' + esc(tr('决策')) + '</b> ' + relCount(0) +
+    return '<div class="mt-2"><b>' + esc(tr('决策')) + '</b> ' + relCount(0) +
       '<div class="small faint">' + esc(tr('没有以本任务为主体的审批判定（审批账已查）')) + '</div></div>';
   }
   const chips = items.slice(0, 6).map((a) => {
@@ -382,22 +382,22 @@ export function relDecisionsHtml(decisions) {
   const more = d.truncated
     ? '<div class="small faint">' + esc(tr('明细只列前 ') + Math.min(items.length, 6) + tr(' 条（审批账共 ') + total + tr(' 条）')) + '</div>'
     : '';
-  return '<div style="margin-top:8px"><b>' + esc(tr('决策')) + '</b> ' + relCount(total) +
-    '<div style="margin-top:4px">' + chips + '</div>' + more + '</div>';
+  return '<div class="mt-2"><b>' + esc(tr('决策')) + '</b> ' + relCount(total) +
+    '<div class="mt-1">' + chips + '</div>' + more + '</div>';
 }
 
 /** 三组总装 + 来源注脚（分母写清：不把「没扫到」当「没有」）。 */
 export function relatedGroupsHtml(d) {
   const p = d || {};
   const docs = p.docs || {}, runs = p.runs || {}, decisions = p.decisions || {};
-  return '<div style="margin-bottom:2px">' +
+  return '<div  class="kx-margin-bottom-2px">' +
       '<span class="small faint">' + esc(tr('关联')) + '</span> ' +
       '<span class="chip mute tiny">' + esc(tr('文档') + ' ' + Number(docs.matched || 0)) + '</span> ' +
       '<span class="chip mute tiny">' + esc(tr('运行') + ' ' + Number(runs.total || 0)) + '</span> ' +
       '<span class="chip mute tiny">' + esc(tr('决策') + ' ' + Number(decisions.total || 0)) + '</span>' +
     '</div>' +
     relDocsHtml(docs) + relRunsHtml(runs) + relDecisionsHtml(decisions) +
-    '<div class="small faint" style="margin-top:8px">' +
+    '<div class="small faint mt-2">' +
       esc(tr('来源：在册对象正文检索 · 运行记录 · 审批判定账——空态都带分母，不把「没扫到」当「没有」')) + '</div>';
 }
 
@@ -607,7 +607,7 @@ export function domainSummaryCardsHtml(ctx) {
   const runs = (store && typeof store.runs === 'function' ? store.runs() : []) || [];
   const doing = runs.filter((r) => String((r && r.status) || '') === 'running').length;
   const sess = sessionsOf(store).length;
-  return '<div class="grid cols-2" style="margin-top:12px">' +
+  return '<div class="grid cols-2 mt-3">' +
     taskDimCardHtml({
       label: tr('流程运行'), count: runs.length,
       rows: '<div class="task-row"><div class="task-main"><div class="task-title">' +
@@ -696,7 +696,7 @@ function tasksScreenPaint(el, ctx, page, filters = {}) {
   const props = (store && typeof store.proposals === 'function' ? store.proposals() : []) || [];
   const inbox = (store && typeof store.inbox === 'function' ? store.inbox() : null);
   const inboxItems = (inbox && Array.isArray(inbox.items)) ? inbox.items : [];
-  const dims = '<div class="grid cols-2" style="margin-top:12px">' +
+  const dims = '<div class="grid cols-2 mt-3">' +
     taskDimCardHtml({
       label: tr('提案'), count: props.length,
       rows: props.slice(0, 8).map(proposalRow).join(''),
@@ -938,25 +938,25 @@ function taskDetailScreen(el, ctx, id, fetched) {
       '<span class="w-ev-time">' + chipGo(tr('对话'), 'session/' + encodeURIComponent(sessId), 'mute', true, tr('关联会话')) + '</span>' +
     '</div>' : '';
   const resultHtml = (lastA || lastE) ?
-    '<div style="margin:8px 0">' +
+    '<div class="my-2">' +
       (lastA ? '<div class="task-summary"><b>' + esc(lastActionSummary(t)) + '</b></div>' + taskLedgerHtml(t) +
         expandBlock(w7ResultNoteHtml(lastA), tr('原始回执'), { cls: 'task-raw-receipt' }) : '') +
-      (lastE ? '<div style="margin-top:6px">' + chip(trunc(lastE, 160), 'esc') + '</div>' : '') +
+      (lastE ? '<div class="mt-15">' + chip(trunc(lastE, 160), 'esc') + '</div>' : '') +
     '</div>' : '';
   el.innerHTML = '<div class="view-inner workspace-page">' + head + '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('任务详情')) + '</span></div><div class="card-b">' +
     kv(rows) +
     (cancellable(t) && !cancelReq.has(taskIdOf(t))
-      ? '<div style="margin-top:10px"><button class="btn btn-ghost btn-danger sm" data-task-cancel="' + esc(taskIdOf(t)) + '">' + esc(tr('取消')) + '</button>' +
-        '<span class="small faint" style="margin-left:8px">' + esc(tr('发布 TaskCancelRequested——归档器处理')) + '</span></div>'
+      ? '<div class="mt-25"><button class="btn btn-ghost btn-danger sm" data-task-cancel="' + esc(taskIdOf(t)) + '">' + esc(tr('取消')) + '</button>' +
+        '<span class="small faint ml-2">' + esc(tr('发布 TaskCancelRequested——归档器处理')) + '</span></div>'
       : '') +
     '</div></div>' +
-    '<div class="card" style="margin-top:12px"><div class="card-h"><span class="h-title">' + esc(tr('相关')) + '</span>' +
+    '<div class="card mt-3"><div class="card-h"><span class="h-title">' + esc(tr('相关')) + '</span>' +
       chip(tr('关联文档 / 运行 / 问题'), 'mute') + '</div><div class="card-b">' +
       taskRelatedHtml(t) + '</div></div>' +
-    '<div class="card" style="margin-top:12px"><div class="card-h"><span class="h-title">' + esc(tr('最近动作')) + '</span>' +
+    '<div class="card mt-3"><div class="card-h"><span class="h-title">' + esc(tr('最近动作')) + '</span>' +
       chip(tr('结果 · 会话现势 · 生命周期时间线'), 'mute') + '</div><div class="card-b">' +
       resultHtml + sessLiveHtml +
-      '<div class="small faint" style="margin-top:6px">' + esc(tr('生命周期（事件归档现读）')) + '</div>' +
+      '<div class="small faint mt-15">' + esc(tr('生命周期（事件归档现读）')) + '</div>' +
       '<div data-task-tl="' + esc(taskIdOf(t)) + '"><div class="small faint">' + esc(tr('现读中…')) + '</div></div>' +
     '</div></div></div>';
   el.querySelectorAll('[data-task-cancel]').forEach((btn) => {

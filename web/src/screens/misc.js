@@ -113,7 +113,7 @@ export function treeCatBarHtml(selected, haveCats) {
   const note = haveCats ? '' : '<span class="tree-proj-note">' + chip(tr('分类说明暂未读到'), 'warn') +
     '<details class="tree-info"><summary aria-label="' + esc(tr('为什么')) + '">ⓘ</summary>' +
     '<div class="tree-info-pop">' + esc(tr('分类信息未读到（分类说明暂未读到），无法默认隐藏运行时文档；不会按文件名猜分类。')) + '</div></details></span>';
-  return '<div class="tree-cat-bar" style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap">' +
+  return '<div class="tree-cat-bar d-flex gap-2 align-items-center mb-25 flex-wrap">' +
     '<span class="small faint">' + esc(tr('分类')) + '</span>' +
     btn('design', tr('设计')) +
     btn('runtime', cats.includes('runtime') ? tr('隐藏运行时文档') : tr('显示运行时文档')) + note + '</div>';
@@ -605,7 +605,7 @@ export function proposalLandingLineHtml(p) {
   if (!chips.length) return '';
   const anchor = proposalLandingHtml(o);
   const nav = landingAnchorOf(o) ? ' ' + anchor : '';
-  return '<div class="mr-sub small" style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">' +
+  return '<div class="mr-sub small mt-1 d-flex gap-2 flex-wrap align-items-center">' +
     '<span class="faint">' + esc(tr('落地进展')) + '</span>' + chips.join(' ') + nav + '</div>';
 }
 
@@ -702,7 +702,7 @@ export function proposalDraftHtml(ref, drafts) {
     return '<div>' + chip(tr('会话草稿待批'), 'warn') + ' ' +
       esc(summary || tr('（无小结）')) + '</div>';
   }).join('');
-  return '<div class="mr-sub small" style="margin-top:4px">' + cards + '</div>';
+  return '<div class="mr-sub small mt-1">' + cards + '</div>';
 }
 
 const proposalViews = new WeakMap();
@@ -793,14 +793,14 @@ function proposalsScreen(el, ctx) {
     const parts = splitFrontmatter(p.content);
     const body = (parts.fm || !/^\s*(apiVersion|kind|metadata|spec):/.test(parts.body)) ? parts.body.trim() : '';
     const acceptance = Array.isArray(p.acceptance) ? p.acceptance : [];
-    return '<div class="mini-row" data-prop="' + esc(key) + '"' + (isFocus ? ' data-prop-focused="1" style="outline:2px solid var(--accent)"' : '') + '>' +
+    return '<div class="mini-row kit-focus" data-prop="' + esc(key) + '"' + (isFocus ? ' data-prop-focused="1" ' : '') + '>' +
       '<div class="mr-main"><div>' +
       (propLink && !open
         ? '<a class="lk" href="#/' + esc(propLink) + '">' + esc(p.title || p.name) + '</a>'
         : '<b>' + esc(String(p.title || p.name || tr('未命名提案'))) + '</b>') + ' ' +
       // #288 P2：状态 chip 出人话（approved→已批准），不再与 action 区「已批准」徽章中英双写。
       chip(has(p.status) ? humanWord(String(p.status)) : tr('未声明'), 'mute') + '</div>' +
-      (summaryTxt ? '<div class="small" style="margin-top:2px">' + esc(open ? p.summary : summaryTxt) + '</div>' :
+      (summaryTxt ? '<div class="small mt-05">' + esc(open ? p.summary : summaryTxt) + '</div>' :
         (open ? '<div class="small faint">' + esc(tr('这份提案未提供摘要')) + '</div>' : '')) +
       '<div class="mr-sub small">' + (sub || '<span class="faint">' + esc(tr('要素字段缺席')) + '</span>') + '</div>' +
       proposalDraftHtml({ ...(p || {}), kind: (p && p.kind) || 'Proposal' },
@@ -809,9 +809,9 @@ function proposalsScreen(el, ctx) {
         ? (body ? '<div class="md-body">' + renderMarkdown(body) + '</div>' : '') +
           (acceptance.length ? '<h2>' + esc(tr('验收标准')) + '</h2><ul>' +
             acceptance.map((line) => '<li>' + esc(line) + '</li>').join('') + '</ul>' : '') +
-          (extras ? '<div class="kv" style="margin-top:6px">' + extras + '</div>' : '') +
+          (extras ? '<div class="kv mt-15">' + extras + '</div>' : '') +
           proposalLandingLineHtml(p) +
-          '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">' +
+          '<div class="mt-15 d-flex gap-2 flex-wrap">' +
           (p && p.name ? chipGo(tr('对象工作台'), objRoute('Proposal', p.scope || 'global', p.name), 'mute', true) : '') +
           '</div>'
         : '') +
@@ -872,14 +872,14 @@ function systemExtraBlocks(ctx, scope) {
   const taskHtml = tasks.slice(0, 8).map((t) => {
     const id = (t.scope || 'global') + '/' + (t.name || '');
     const ph = String((t.status && t.status.phase) || '');
-    return '<div class="mini-row" data-go="task/' + encodeURIComponent(id) + '" style="cursor:pointer">' +
+    return '<div class="mini-row clickable" data-go="task/' + encodeURIComponent(id) + '">' +
       '<div class="mr-main"><div><b>' + esc(String((t.spec && t.spec.title) || t.name || id)) + '</b> ' +
       (ph ? chip(ph, ph === 'running' || ph === 'verifying' ? 'acc' : 'mute') : '') + '</div>' +
       '<div class="mr-sub small mono">' + esc(id) + '</div></div></div>';
   }).join('');
   const draftHtml = drafts.slice(0, 8).map((d) => {
     const sc = d.scope || 'global';
-    return '<div class="mini-row" data-go="' + esc(docRoute(d.kind, sc, d.name)) + '" style="cursor:pointer">' +
+    return '<div class="mini-row clickable" data-go="' + esc(docRoute(d.kind, sc, d.name)) + '">' +
       '<div class="mr-main"><div><b>' + esc(String(d.name || '')) + '</b> ' + kindBadge(String(d.kind || '')) + ' ' + chip(tr('草稿'), 'warn') + '</div>' +
       '<div class="mr-sub small mono">' + esc(String(d.fieldManager || '—')) + '</div></div>' +
       '<span class="ws-chip">' + chipGo(tr('去审批'), 'approvals/' + encodeURIComponent(d.kind + '/' + sc + '/' + d.name), 'acc', true) + '</span></div>';
@@ -888,7 +888,7 @@ function systemExtraBlocks(ctx, scope) {
     const wf = String(r.workflow || r.name || '');
     const no = r.run != null ? r.run : (r.no != null ? r.no : '');
     const go = wf && no !== '' && no != null ? 'wf/' + encodeURIComponent(wf) + '/r/' + encodeURIComponent(String(no)) : (wf ? 'wf/' + encodeURIComponent(wf) : '');
-    return '<div class="mini-row"' + (go ? ' data-go="' + esc(go) + '" style="cursor:pointer"' : '') + '>' +
+    return '<div class="mini-row clickable"' + (go ? ' data-go="' + esc(go) + '" ' : '') + '>' +
       '<div class="mr-main"><div><b class="mono">' + esc(wf || '—') + '</b> ' + (no !== '' ? '<span class="small faint">#' + esc(String(no)) + '</span>' : '') + '</div>' +
       '<div class="mr-sub small mono">' + esc(trunc(String(r.involved || r.route || '—'), 56)) + '</div></div></div>';
   }).join('');

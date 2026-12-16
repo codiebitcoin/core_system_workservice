@@ -26,6 +26,7 @@ type Stage struct {
 	Outputs []string `json:"outputs" yaml:"outputs"`
 }
 type Memory struct {
+	Type         string   `json:"type,omitempty" yaml:"type,omitempty"`
 	Enabled      bool     `json:"enabled" yaml:"enabled"`
 	Sources      []string `json:"sources" yaml:"sources"`
 	HistoryTurns int      `json:"historyTurns" yaml:"historyTurns"`
@@ -38,6 +39,7 @@ type Memory struct {
 func (m Memory) Uses(name string) bool { return m.Enabled && slices.Contains(m.Sources, name) }
 
 type Rule struct {
+	Type            string   `json:"type,omitempty" yaml:"type,omitempty"`
 	RefRules        []string `json:"refRules,omitempty" yaml:"refRules"`
 	RequiredInputs  []string `json:"requiredInputs,omitempty" yaml:"requiredInputs"`
 	RequiredOutputs []string `json:"requiredOutputs,omitempty" yaml:"requiredOutputs"`
@@ -70,9 +72,9 @@ const DefaultMemory = "MemoryScheme/global/default"
 
 func Register(s *scheme.Scheme) {
 	for kind, fields := range map[string]map[string]any{
-		"MemoryScheme": {"enabled": "!bool", "sources": "[]string", "maxChars": "!int", "ttlMinutes": "!int", "maxLessons": "!int", "historyTurns": "!int", "writeback": "!bool"},
-		"RuleScheme":   {"requiredInputs": "?[]string", "requiredOutputs": "?[]string", "deniedTools": "?[]string", "refRules": "?[]ref"},
-		"ChatScheme":   {"imports": "?[]ref", "modes": "[]string", "designApply": "!confirm|direct", "stages": "!object"},
+		"MemoryScheme": {"type": "?memory", "enabled": "!bool", "sources": "[]string", "maxChars": "!int", "ttlMinutes": "!int", "maxLessons": "!int", "historyTurns": "!int", "writeback": "!bool"},
+		"RuleScheme":   {"type": "?rule", "requiredInputs": "?[]string", "requiredOutputs": "?[]string", "deniedTools": "?[]string", "refRules": "?[]ref"},
+		"ChatScheme":   {"type": "?chat", "imports": "?[]ref", "modes": "[]string", "designApply": "!confirm|direct", "stages": "!object"},
 		"WorkScheme":   {"type": "!agentwork|agent", "imports": "?[]ref", "refDocs": "?[]ref", "refRules": "?[]ref", "refTags": "?[]string", "tagRules": "?[]string", "prompt": "!string", "tools": "?[]string", "stages": "!object"},
 	} {
 		if _, err := s.Lookup(kind); err != nil {
@@ -122,6 +124,9 @@ func Read(ctx context.Context, src Reader, ref string, target any) (int64, error
 	return 0, fmt.Errorf("无法读取 %s", ref)
 }
 func CheckMemory(m Memory) error {
+	if m.Type != "" && m.Type != "memory" {
+		return fmt.Errorf("MemoryScheme type 只支持 memory，收到 %q", m.Type)
+	}
 	if m.MaxChars < 1 || m.MaxChars > 50000 || m.TTLMinutes < 1 || m.TTLMinutes > 525600 || m.HistoryTurns < 0 || m.HistoryTurns > 50 || m.MaxLessons < 0 || m.MaxLessons > 20 {
 		return errors.New("记忆参数超出范围")
 	}
@@ -155,7 +160,7 @@ func validatePlan(k string, p Plan) error {
 	} else {
 		return errors.New("需要 ChatScheme 或 WorkScheme")
 	}
-	if k == "ChatScheme" && (p.Type != "" || p.Prompt != "" || len(p.RefDocs)+len(p.RefRules)+len(p.Tools)+len(p.RefTags)+len(p.TagRules) > 0) {
+	if k == "ChatScheme" && ((p.Type != "" && p.Type != "chat") || p.Prompt != "" || len(p.RefDocs)+len(p.RefRules)+len(p.Tools)+len(p.RefTags)+len(p.TagRules) > 0) {
 		return errors.New("对话资料与工具请在 ChatMode 中声明")
 	}
 	if k == "WorkScheme" && (p.DesignApply != "" || len(p.Modes) > 0) {
@@ -282,6 +287,9 @@ func Validator(src Reader, kind string) func([]byte) error {
 		case *Memory:
 			return CheckMemory(*v)
 		case *Rule:
+			if v.Type != "" && v.Type != "rule" {
+				return fmt.Errorf("RuleScheme type 只支持 rule，收到 %q", v.Type)
+			}
 			for _, ref := range v.RefRules {
 				if !strings.HasPrefix(ref, "DesignDoc/") && !strings.HasPrefix(ref, "Rule/") {
 					return fmt.Errorf("不支持的规则文档引用 %q", ref)

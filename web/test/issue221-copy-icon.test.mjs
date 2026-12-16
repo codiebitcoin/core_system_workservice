@@ -58,7 +58,7 @@ test('#221 ②③：四类审批卡=标题可点进详情 + 复制图标在右�
   for (const c of cases) {
     const html = itemHtml(ctx, c.it, 0, false, true);
     assert.doesNotMatch(html, /复制详情链接/, c.name + ' 卡零「复制详情链接」文字');
-    assert.match(html, new RegExp('<a class="h-title" href="#approval/' + encodeURIComponent(c.it.key).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '"'),
+    assert.match(html, new RegExp('<a class="h-title[^"]*" href="#approval/' + encodeURIComponent(c.it.key).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '"'),
       c.name + ' 标题可点进详情');
     assert.match(html, /<span class="h-right">[\s\S]*?data-copy-link="approval\//,
       c.name + ' 复制图标在右上角 h-right');

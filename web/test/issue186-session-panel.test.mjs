@@ -25,7 +25,7 @@ test('#186 输入全宽 + 发送/停止同排等高（primary / ghost danger）'
   const src = read('screens/objects.js');
   const m = /data-objs-text[\s\S]{0,400}data-objs-stop/.exec(src);
   assert.ok(m, 'composer 区块在场');
-  assert.match(m[0], /style="width:100%"/, '修改意图 textarea 全宽');
+  assert.match(src, /class="inp w-100" data-objs-text/, '修改意图 textarea 全宽（inp w-100）');
   assert.match(m[0], /btn-primary sm" data-objs-send/, '发送=primary 同权重');
   assert.match(m[0], /btn-ghost btn-danger sm" data-objs-stop/, '停止=ghost danger 同排');
   assert.doesNotMatch(m[0], /data-objs-send[^>]*btn-chip/, '发送不再是裸 chip');

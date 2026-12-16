@@ -31,7 +31,7 @@ test('#384 批准（= Apply）确认弹窗：五段摘要整块进弹窗+段间 
   assert.ok(i0 > 0, '批准确认弹窗调用点在册');
   const body = ap.slice(i0, ap.indexOf('});', i0));
   assert.match(body, /lastSave/, '弹窗正文须携带五段人读摘要（lastSave）');
-  assert.match(body, /line-height:1\.55">'/, '摘要块独立容器（pre-line 由 confirmModal 统一提供）');
+  assert.match(body, /lh-155/, '摘要块独立容器（pre-line 由 confirmModal 统一提供）');
   assert.match(body, /无改动说明/, '摘要缺席=诚实词形（不编造五段）');
   // 事实行（对象/rv/版本对齐）不再与五段摘要连排进同一句
   assert.match(body, /class="small faint"/, '单行事实收进事实行（faint 次级词形——R-UX-11 权重与信息价值同向）');

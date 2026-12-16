@@ -163,24 +163,24 @@ export function runNodeTimelineHtml(run, nodes, tr0) {
   const items = list.map((n, i) => {
     const st = runNodeTimelineStateOf(run, n, visited);
     const at = atOfPhase.get(String(n.phase || '')) || '';
-    return '<div class="rnt-node rnt-' + st + '" data-rnt-state="' + st + '" data-rn-node="' + esc(String(n.key || n.name || '')) + '"' +
+    return '<div class="rnt-node rnt-' + st + ' kx-display-flex kx-flex-direction-column kx-align-items-center kx-gap-3px kx-min-width-88px kx-cursor-pointer kx-flex-none" data-rnt-state="' + st + '" data-rn-node="' + esc(String(n.key || n.name || '')) + '"' +
       ' role="button" title="' + esc((n.title || n.name || '') + ' · ' + STATE_WORD[st] + (at ? ' · ' + at : '')) + '"' +
-      ' style="display:flex;flex-direction:column;align-items:center;gap:3px;min-width:88px;cursor:pointer;flex:none">' +
+      ' >' +
       '<span class="rnt-dot" style="width:12px;height:12px;border-radius:50%;border:2px solid var(--rnt-' + STATE_CLS[st] + ',currentColor);background:' +
       (st === 'unreached' ? 'transparent' : 'var(--rnt-' + STATE_CLS[st] + ',currentColor)') + '"></span>' +
-      '<span class="rnt-name mono" style="font-size:11px;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
+      '<span class="rnt-name mono kx-font-size-11px kx-max-width-110px kx-overflow-hidden kx-text-overflow-ellipsis kx-white-space-nowrap">' +
       esc(String(n.name || n.key || '')) + '</span>' +
-      '<span class="rnt-word" style="font-size:10px">' + esc(STATE_WORD[st]) + (i === 0 ? '' : '') + '</span>' +
+      '<span class="rnt-word kx-font-size-10px">' + esc(STATE_WORD[st]) + (i === 0 ? '' : '') + '</span>' +
       '</div>';
   });
   const joiners = list.slice(1).map(() =>
-    '<div class="rnt-link" aria-hidden="true" style="flex:none;align-self:center;width:18px;height:2px;background:var(--rnt-line,rgba(0,0,0,.2));margin:0 2px"></div>');
+    '<div class="rnt-link kx-flex-none kx-align-self-center kx-width-18px kx-height-2px kx-background-var-rnt-line-rgba-0-0-0-2 kx-margin-0-2px" aria-hidden="true"></div>');
   const zipped = [];
   for (let i = 0; i < items.length; i++) {
     zipped.push(items[i]);
     if (joiners[i]) zipped.push(joiners[i]);
   }
-  return '<div class="rnt" data-run-node-timeline style="display:flex;align-items:flex-start;overflow-x:auto;padding:8px 2px">' +
+  return '<div class="rnt kx-display-flex kx-align-items-flex-start kx-overflow-x-auto kx-padding-8px-2px" data-run-node-timeline >' +
     zipped.join('') + '</div>';
 }
 
@@ -194,7 +194,7 @@ export function runNodeOverviewHtml(run, nodes, tr0) {
     .map((h) => String((h && h.to) || '')).filter(Boolean));
   const un = list.filter((n) => runNodeTimelineStateOf(run, n, visited) === 'unreached');
   const summary = un.length
-    ? '<div class="small faint" data-run-unreached-summary style="margin-top:4px">' +
+    ? '<div class="small faint mt-1" data-run-unreached-summary >' +
       esc(t('') + un.length + t(' 个未到达的节点') + '（' + un.map((n) => String(n.name || n.key || '')).slice(0, 6).join('、') +
         (un.length > 6 ? t(' 等') : '') + '）' + t('——按声明顺序等待，未开始执行不产出')) + '</div>'
     : '';

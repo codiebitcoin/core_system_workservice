@@ -74,7 +74,7 @@ func TestSpawnGateIssueUnreadable299RunFailedTerminal(t *testing.T) {
 	if err := store.AppendRun(runtimestore.RunRow{
 		Run: 41, Workflow: "gh-issue-trigger", Phase: "Executing",
 		Status: workflow.RunSuspended, SpecJSON: string(spec),
-		Involved: "Repository/global/no-such-repo-xyz-281#999999",
+		Involved:  "Repository/global/no-such-repo-xyz-281#999999",
 		StartedAt: time.Now().UTC().Format(time.RFC3339Nano), HistoryJSON: "[]",
 	}); err != nil {
 		t.Fatal(err)

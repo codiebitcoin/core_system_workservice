@@ -16,30 +16,30 @@ import { waitSummaryOf, runRescueActionsOf } from './run-status.js';
 /** 计划项结构化表单行（#326 P0：裸 JSON textarea 退役——分字段出表单）。 */
 function planEditHtml(run, t) {
   const runNo = String(run.run != null ? run.run : '');
-  return '<div style="margin-top:10px"><div class="panel-h">' + esc(t('修改下一步：计划项（WorkflowPlan/plan-run' + runNo + '）')) + '</div>' +
-    '<div style="display:grid;gap:6px;margin-top:6px;max-width:520px">' +
+  return '<div class="mt-25"><div class="panel-h">' + esc(t('修改下一步：计划项（WorkflowPlan/plan-run' + runNo + '）')) + '</div>' +
+    '<div class="d-grid gap-2 mt-15 kit-mw-520">' +
     '<label class="small">' + esc(t('计划项编号')) +
-    '<input class="mono" data-plan-key placeholder="' + esc(t('如 12')) + '" style="width:100%;margin-top:2px"></label>' +
+    '<input class="mono w-100 mt-05" data-plan-key placeholder="' + esc(t('如 12')) + '"></label>' +
     '<label class="small">' + esc(t('标题（这条计划要做什么）')) +
-    '<input data-plan-title style="width:100%;margin-top:2px"></label>' +
+    '<input class="w-100 mt-05" data-plan-title ></label>' +
     '<label class="small">' + esc(t('涉及对象（Repository/范围/名字#编号）')) +
-    '<input class="mono" data-plan-involved placeholder="Repository/org/repo#12" style="width:100%;margin-top:2px"></label>' +
+    '<input class="mono w-100 mt-05" data-plan-involved placeholder="Repository/org/repo#12"></label>' +
     '</div>' +
-    '<div style="margin-top:6px"><button type="button" class="btn btn-ghost sm" data-plan-save>' + esc(t('保存计划项（保存前先看变更预览）')) + '</button></div></div>';
+    '<div class="mt-15"><button type="button" class="btn btn-ghost sm" data-plan-save>' + esc(t('保存计划项（保存前先看变更预览）')) + '</button></div></div>';
 }
 
 /** 节点入参结构化表单行（phase + 常用附加说明字段——不再裸 JSON）。 */
 function nodeParamsEditHtml(run, t) {
-  return '<div style="margin-top:10px"><div class="panel-h">' + esc(t('修改下一步：节点执行参数')) + '</div>' +
-    '<div style="display:grid;gap:6px;margin-top:6px;max-width:520px">' +
+  return '<div class="mt-25"><div class="panel-h">' + esc(t('修改下一步：节点执行参数')) + '</div>' +
+    '<div class="d-grid gap-2 mt-15 kit-mw-520">' +
     '<label class="small">' + esc(t('执行阶段名')) +
-    '<input class="mono" data-np-phase value="' + esc(String(run.phase || '')) + '" style="width:100%;margin-top:2px"></label>' +
+    '<input class="mono w-100 mt-05" data-np-phase value="' + esc(String(run.phase || '')) + '"></label>' +
     '<label class="small">' + esc(t('人工补充说明（随执行一起下发）')) +
-    '<input data-np-note style="width:100%;margin-top:2px"></label>' +
+    '<input class="w-100 mt-05" data-np-note ></label>' +
     '<label class="small">' + esc(t('其他参数（JSON，可选——不确定就留空）')) +
-    '<textarea class="mono small" data-np-params rows="2" style="width:100%;margin-top:2px" placeholder=\'{"briefNote":"…"}\'></textarea></label>' +
+    '<textarea class="mono small w-100 mt-05" data-np-params rows="2"  placeholder=\'{"briefNote":"…"}\'></textarea></label>' +
     '</div>' +
-    '<div style="margin-top:6px"><button type="button" class="btn btn-ghost sm" data-np-save>' + esc(t('保存参数（保存前先看变更预览）')) + '</button></div></div>';
+    '<div class="mt-15"><button type="button" class="btn btn-ghost sm" data-np-save>' + esc(t('保存参数（保存前先看变更预览）')) + '</button></div></div>';
 }
 
 /* ---------- diff 预览（提交前确认） ---------- */
@@ -80,7 +80,7 @@ export function planItemPreviewHtml(rows, tr0) {
   const t = tr0 || tr;
   const list = Array.isArray(rows) ? rows : [];
   if (!list.length) return '';
-  return '<div data-plan-preview style="line-height:1.8">' +
+  return '<div class="lh-18" data-plan-preview >' +
     '<div class="small faint">' + esc(t('提交前变更预览（保存后随介入点留变更记录，可追溯）：')) + '</div>' +
     list.map((r) => '<div class="small">· ' + esc(r) + '</div>').join('') + '</div>';
 }
@@ -118,7 +118,7 @@ export function manualControlCardHtml(run, tr0) {
   const summary = waitSummaryOf(r, t);
   const stuck = !!acts.length;
   const buttons = stuck
-    ? '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0">' +
+    ? '<div class="d-flex flex-wrap gap-2 align-items-center my-2">' +
       acts.map((a) => a === 'skip'
         ? '<button type="button" class="btn btn-primary sm" data-run-manual="skip">' + esc(t('手动继续（跳过等待）')) + '</button>'
         : '<button type="button" class="btn btn-ghost sm" data-run-manual="respawn">' + esc(runRespawnLabel(r, t)) + '</button>'
@@ -128,7 +128,7 @@ export function manualControlCardHtml(run, tr0) {
   const editPanels = stuck
     ? planEditHtml(r, t) + nodeParamsEditHtml(r, t)
     : '';
-  return '<div class="card" data-run-control-card style="margin-bottom:16px">' +
+  return '<div class="card mb-4" data-run-control-card >' +
     '<div class="card-h"><span class="h-title">' + esc(t('此刻发生了什么')) + '</span>' +
     '<span class="h-right">' + chip(t(stuck ? '需要处理（等待过久）' : '无需操作'), stuck ? 'warn' : 'mute') + '</span></div>' +
     '<div class="card-b">' +

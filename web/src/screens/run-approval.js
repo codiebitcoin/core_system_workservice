@@ -107,7 +107,7 @@ export function runApprovalSectionHtml(run, store, tr0) {
       ? t('升级挂起待批——批准后 run 从 Paused 恢复点（EscalateResume）续行；驳回则终止。')
       : (a.state === 'pending' ? t('还没有审批记录——这条流程正卡在闸上等人批。') : t('暂无审批事件账。')));
   const actions = a.canAct
-    ? '<div class="dh-actions" style="margin-top:8px">' +
+    ? '<div class="dh-actions mt-2">' +
       '<span class="ref-chip" data-go="approvals/' + esc(encodeURIComponent(no)) + '">' + esc(t('去审批 →')) + '</span> ' +
       '<button class="btn btn-primary sm" data-gate-act="grant">' + esc(t('批准继续')) + '</button> ' +
       '<button class="btn btn-ghost btn-danger sm" data-gate-act="reject">' + esc(t('驳回终止')) + '</button></div>'
@@ -117,8 +117,8 @@ export function runApprovalSectionHtml(run, store, tr0) {
     '<span class="h-right">' + chip(word, cls) + '</span></div>' +
     '<div class="card-b">' +
     '<div class="small mono faint">' + esc(t('闸锚：')) + esc(a.anchor) + '</div>' +
-    (rows || '<div class="small faint" style="margin-top:6px">' + esc(emptyNote) + '</div>') +
-    (rows && a.state === 'none' ? '<div class="small faint" style="margin-top:6px">' + esc(emptyNote) + '</div>' : '') +
+    (rows || '<div class="small faint mt-15">' + esc(emptyNote) + '</div>') +
+    (rows && a.state === 'none' ? '<div class="small faint mt-15">' + esc(emptyNote) + '</div>' : '') +
     actions +
     '</div></div>';
 }

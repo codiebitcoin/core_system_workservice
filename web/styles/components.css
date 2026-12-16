@@ -586,3 +586,14 @@
 .cc-app .login-sep::before, .cc-app .login-sep::after {
   content: ""; flex: 1; height: 1px; background: var(--border);
 }
+
+/* ---------- ui/kit.js 组件库门面（R-UX-17）：kit-tabs 词形（chat-stage-tabs 同族 token） ---------- */
+.cc-app .kit-tabs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+.cc-app .kit-tab {
+  display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid transparent; border-radius: var(--rad-pill);
+  background: transparent; color: var(--text-3); cursor: pointer;
+  font-size: var(--fs-small); padding: 4px 12px;
+}
+.cc-app .kit-tab:hover { color: var(--text); background: var(--panel-2); }
+.cc-app .kit-tab.on { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); font-weight: 600; }

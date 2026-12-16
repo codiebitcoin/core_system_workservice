@@ -17,6 +17,7 @@ export { sessionTargetOf }; // #16 会话词形路由共享入口（tasks.js 同
 import { loadYaml, renderMarkdown, rawDisclosure, splitFrontmatter, yamlTextView, yamlToCards, dumpYaml } from '../render/md.js';
 import { paintMetaHeader, isGitAddressedRef } from '../render/meta-header.js';
 import { htmlModal, confirmModal } from './modal.js';
+import { mountSchemeView, flattenSchemeFields } from './settings-scheme-view.js';
 import { chatFaces } from '../core/core-faces.js';
 import { openDocChat, extractYamlBlock, extractDocBlock, buildEditPrompt, buildDocEditPrompt, transcriptRows, rowsHtmlOf as chatRowsHtml } from './doc-chat.js';
 import { diffLines, renderDiff, hunksOf } from '../render/diff.js';
@@ -247,7 +248,7 @@ export function workflowDeleteNoticeHtml(ref, impact) {
   } else {
     lines.push(tr('scheme 投影未读到——本次未能核对 dispatch 引用；删除仍由后端校验。'));
   }
-  return '<div class="small faint" style="margin-top:8px;line-height:1.6">' + lines.map((x) => esc(x)).join('<br/>') + '</div>';
+  return '<div class="small faint kx-margin-top-8px kx-line-height-1-6">' + lines.map((x) => esc(x)).join('<br/>') + '</div>';
 }
 
 /** #185 写面同门：snapshot.writeGate 缺席（旧快照）=不假置灰，后端 405 兜底。 */
@@ -366,10 +367,10 @@ export function tracePanelHtml(report, state) {
         '</span> · ' + link + ' ' + badge + rev + '</div>' + sec + '</div></div>';
     }).join('')
     : '<div class="small faint">' + esc(tr('这份内容没有登记设计对应关系（没有记录不等于没有实现）。')) + '</div>';
-  return '<section class="card" style="margin-bottom:12px"><div class="card-h"><span class="h-title">' +
+  return '<section class="card mb-3"><div class="card-h"><span class="h-title">' +
     esc(tr('设计追踪')) + '</span><span class="h-right">' + chip(String(rows.length) + tr(' 条'), rows.length ? 'acc' : 'mute') +
     '</span></div><div class="card-b">' +
-    (st ? '<div class="small faint" style="margin-bottom:6px">' + esc(st) + '</div>' : '') +
+    (st ? '<div class="small faint mb-2">' + esc(st) + '</div>' : '') +
     body + '</div></section>';
 }
 
@@ -418,7 +419,7 @@ export function chainPanelHtml(report) {
         '</span> · <span class="small faint">' + esc(tr('未声明') + (x.field ? '：' + x.field : '')) + '</span></div></div></div>';
     }
     const badge = x.broken
-      ? '<span class="chain-broken" style="color:var(--bad,#d33);font-weight:600">' +
+      ? '<span class="chain-broken kx-color-var-bad-d33 kx-font-weight-600">' +
         esc(tr('链断裂：') + x.field + tr(' 查无对象')) + '</span>'
       : (x.present
         ? chip(tr('已登记'), 'ok') + (x.content
@@ -433,7 +434,7 @@ export function chainPanelHtml(report) {
   }).join('');
   const note = missingBundle
     ? '<div class="small faint">' + esc(tr('该 kind 无 bundle 声明上游链。')) + '</div>' : '';
-  return '<section class="card" style="margin-bottom:12px" data-obj-chain-panel><div class="card-h"><span class="h-title">' +
+  return '<section class="card mb-3"  data-obj-chain-panel><div class="card-h"><span class="h-title">' +
     esc(tr('上游链')) + '</span><span class="h-right">' + chip(String(declaredCount) + tr(' 份'), declaredCount ? 'acc' : 'mute') +
     '</span></div><div class="card-b">' + note + body + '</div></section>';
 }
@@ -511,10 +512,10 @@ function relatedPanelHtml(tasks, runs, currentSess, events) {
     (x.eventId ? chip('#' + String(x.eventId), 'mono') : '') + '</div></div>' +
     '<span class="w-ev-time">' + esc(trunc(x.at, 20)) + '</span></div>'
   ).join('');
-  return (taskRows ? '<div class="small faint" style="margin-bottom:4px">' + esc(tr('相关任务')) + '</div>' + taskRows : '') +
-    (sessHtml ? '<div class="small faint" style="margin:8px 0 4px">' + esc(tr('当前会话')) + '</div>' + sessHtml : '') +
-    (runRows ? '<div class="small faint" style="margin:8px 0 4px">' + esc(tr('相关工作流运行')) + '</div>' + runRows : '') +
-    (eventRows ? '<div class="small faint" style="margin:8px 0 4px">' + esc(tr('相关事件')) + '</div>' + eventRows : '');
+  return (taskRows ? '<div class="small faint mb-1">' + esc(tr('相关任务')) + '</div>' + taskRows : '') +
+    (sessHtml ? '<div class="small faint mt-2 mb-1">' + esc(tr('当前会话')) + '</div>' + sessHtml : '') +
+    (runRows ? '<div class="small faint mt-2 mb-1">' + esc(tr('相关工作流运行')) + '</div>' + runRows : '') +
+    (eventRows ? '<div class="small faint mt-2 mb-1">' + esc(tr('相关事件')) + '</div>' + eventRows : '');
 }
 
 /** tagType 词表提取（V-16：读 scheme kinds 内 metadata.tagTypes 声明；缺席=空表全落未分组）。
@@ -689,7 +690,7 @@ function schemePanel(kindReg, content) {
   if (kindReg.spec != null) row.spec = kindReg.spec;
   const yamlText = dumpYaml(row);
   if (!yamlText && !comp) return '';
-  return (comp ? '<div class="ob-seccomp" style="margin-bottom:8px">' + comp + '</div>' : '') +
+  return (comp ? '<div class="ob-seccomp mb-2">' + comp + '</div>' : '') +
     (yamlText ? yamlTextView(yamlText, tr('kind 定义（YAML 纯文本）')) : tr('<div class="ob-empty">该 kind 无字段声明（spec 缺席）。</div>'));
 }
 
@@ -850,7 +851,7 @@ function relatedDraftsPanel(ref, ctx) {
       (summary ? '<div class="mr-sub small">' + esc(trunc(summary, 120)) + '</div>' : '') + '</div>' +
       '<span class="ws-chip">' + chipGo(tr('去审批'), 'approvals/' + encodeURIComponent(key), 'acc', true, tr('审这份草稿')) + '</span></div>';
   }).join('');
-  return '<section class="card" style="margin-bottom:12px"><div class="card-h"><span class="h-title">' +
+  return '<section class="card mb-3"><div class="card-h"><span class="h-title">' +
     esc(tr('相关草稿')) + '</span><span class="h-right">' + chip(String(mine.length) + tr(' 份'), mine.length ? 'warn' : 'mute') +
     '</span></div><div class="card-b">' +
     (rows || '<div class="small faint">' + esc(tr('这份内容目前没有待审草稿（改动先在会话里做预更新）。')) + '</div>') +
@@ -861,13 +862,13 @@ function relatedDraftsPanel(ref, ctx) {
 function humanScorePanel(ref, content) {
   const hs = humanScoreOf(content);
   const label = hs == null ? tr('尚未评分') : tr('人工评分 ') + hs + tr(' / 100');
-  return '<section class="card" style="margin-bottom:12px" data-obj-score-panel><div class="card-h"><span class="h-title">' +
+  return '<section class="card mb-3"  data-obj-score-panel><div class="card-h"><span class="h-title">' +
     esc(tr('这份内容有用吗')) + '</span><span class="h-right">' + chip(label, hs == null ? 'mute' : 'acc') +
     '</span></div><div class="card-b"><div class="ob-ctx">' +
     '<button type="button" class="btn btn-chip sm" data-hs-up title="' + esc(tr('有用——把这份内容的重要度调高')) + '">' + esc(tr('有用')) + '</button> ' +
     '<button type="button" class="btn btn-chip sm" data-hs-down title="' + esc(tr('无用——把这份内容的重要度调低')) + '">' + esc(tr('无用')) + '</button> ' +
-    '<input class="inp mono" data-hs-input type="number" min="0" max="100" step="1" value="' + esc(String(hs == null ? 80 : hs)) +
-    '" style="width:74px" title="' + esc(tr('按 0–100 给出明确评分')) + '" /> ' +
+    '<input class="inp mono kx-width-74px" data-hs-input type="number" min="0" max="100" step="1" value="' + esc(String(hs == null ? 80 : hs)) +
+    '"  title="' + esc(tr('按 0–100 给出明确评分')) + '" /> ' +
     '<button type="button" class="btn btn-chip sm" data-hs-custom>' + esc(tr('保存评分')) + '</button>' +
     '<span class="small faint" data-hs-msg>' + esc(tr('评分会保存在这份内容里，并参与重要度计算（可随时改）。')) + '</span>' +
     '</div></div></section>';
@@ -1144,7 +1145,7 @@ export function applyDetailHtml(entry, histRows, detail) {
     ['subject', String(d.subject || (entry && entry.subject) || '')],
     ['doc_history rev', hit ? String(hit.rev) : tr('无对应逐次正文版本（git 后端不装配逐次账）')],
   ];
-  return '<div class="small" style="line-height:1.8">' + kv(rows.map(([k, v]) => [k, esc(v)])) + '</div>';
+  return '<div class="small lh-18">' + kv(rows.map(([k, v]) => [k, esc(v)])) + '</div>';
 }
 
 /** ref 面板：结构化 chip + 双向关联 + DocApplied 可点锚（空态显式）。 */
@@ -1155,8 +1156,8 @@ export function refPanelHtml(rows, ref, history, events, runs, state) {
   const other = (rows || []).filter((r) => r.type !== 'gh.issue' && r.type !== 'gh.session');
   const runRows = (runs || []).filter((r) => r && String(r.involved || '').includes(String(o.name || '\x00'))).slice(0, 8);
   const total = (rows || []).length + applies.length + runRows.length;
-  const section = (title, body) => body ? '<div style="margin:8px 0 4px" class="small faint">' + esc(title) + '</div>' + body : '';
-  const note = (state && state.text) ? '<div class="small faint" style="margin-bottom:6px">' + esc(state.text) + '</div>' : '';
+  const section = (title, body) => body ? '<div  class="small faint mt-2 mb-1">' + esc(title) + '</div>' + body : '';
+  const note = (state && state.text) ? '<div class="small faint mb-2">' + esc(state.text) + '</div>' : '';
   const body = !total
     ? '<div class="ob-empty">' + esc(tr('这份内容没有登记结构化 ref，也没有可追溯的 DocApplied（没有记录不等于没有关联）。')) + '</div>'
     : section(tr('触发我的 issue / 会话'), issues.map(refChipHtml).join('')) +
@@ -1171,7 +1172,7 @@ export function refPanelHtml(rows, ref, history, events, runs, state) {
         (a.rv ? chip('r' + a.rv, 'mono') : chip(tr('版本未记'), 'mute')) + '</div></div>' +
         '<span class="w-ev-time"><span class="chip tiny click" data-w7ref-apply="' + i + '" title="' +
         esc(tr('展开这一次 apply 的对象/版本/写者/结果/判定/理由')) + '">' + esc(tr('看这次 apply')) + '</span></span></div>').join(''));
-  return '<section class="card" style="margin-bottom:12px"><div class="card-h"><span class="h-title">' +
+  return '<section class="card mb-3"><div class="card-h"><span class="h-title">' +
     esc(tr('关联来源与追溯')) + '</span><span class="h-right">' +
     chip(String(total) + tr(' 条'), total ? 'acc' : 'mute') + '</span></div>' +
     '<div class="card-b" data-panel="refs">' + note + body + '</div></section>';
@@ -1259,15 +1260,15 @@ function renderScreen(el, ctx, ref) {
   const pkHtml = pickerHtml(el, ctx, ref);
   // #387：Workflow 的 YAML 全文卡在对象页收口为指针；页上 Apply 手改面板仅管理员折叠入口。
   const applyPanelHtml = cached
-    ? '<section class="card" style="margin-bottom:12px" data-obj-apply-panel><div class="card-h"><span class="h-title">' +
+    ? '<section class="card mb-3"  data-obj-apply-panel><div class="card-h"><span class="h-title">' +
       esc(tr('页上 Apply（手改最后手段）')) + '</span><span class="h-right">' + chip('r' + String(ref.rv || 0), 'mute') + '</span></div>' +
-      '<div class="card-b"><textarea class="inp mono" data-obj-apply-text rows="8" spellcheck="false" style="width:100%;font-size:12px;line-height:1.5">' + esc(content) + '</textarea>' +
-      '<div style="margin-top:8px;display:flex;gap:8px;align-items:center">' +
+      '<div class="card-b"><textarea class="inp mono kx-width-100 kx-font-size-12px kx-line-height-1-5" data-obj-apply-text rows="8" spellcheck="false">' + esc(content) + '</textarea>' +
+      '<div class="mt-2 d-flex gap-2 align-items-center">' +
       '<button type="button" class="btn btn-secondary sm" data-obj-apply>' + esc(tr('Apply 当前文本')) + '</button>' +
       '<span class="small faint">' + esc(tr('保存时期望 r') + String(ref.rv || 0) + tr('；版本变化会报冲突，不静默覆盖。')) + '</span></div></div></section>'
     : '';
   const applyPanelWrapped = wfSpec && applyPanelHtml
-    ? '<details class="ex-block wf-admin-yaml" style="margin-bottom:12px"><summary class="ex-sum small faint" style="cursor:pointer">' +
+    ? '<details class="ex-block wf-admin-yaml mb-3"><summary class="ex-sum small faint clickable">' +
       esc(tr('管理员手改 scheme（不推荐——编辑一律走设计文档）')) + '</summary>' + applyPanelHtml + '</details>'
     : applyPanelHtml;
 
@@ -1280,24 +1281,24 @@ function renderScreen(el, ctx, ref) {
       ' <button type="button" class="btn btn-chip sm" data-obj-create-form title="' + esc(tr('表单手填新建')) + '">' + esc(tr('表单新建')) + '</button>' +
       (wfSpec ? ' ' + wfDesignEditBtnHtml(ref.name, wfSpec.designRef, wfSpec) + ' ' + wfDesignGateChipHtml(wfSpec) : '') +
       ' ' + objDeleteBtnHtml(ref, ctx)) +
-    (pkHtml ? '<div style="margin-bottom:10px">' + pkHtml +
-      (ref.kind === 'Provider' ? '<button type="button" class="btn btn-chip sm" data-add-provider style="margin-left:8px" title="' + esc(tr('新建 Provider（表单手填=降级通路——默认对话修改）')) + '">+ ' + esc(tr('添加 Provider')) + '</button>' : '') +
+    (pkHtml ? '<div class="mb-25">' + pkHtml +
+      (ref.kind === 'Provider' ? '<button type="button" class="btn btn-chip sm ml-2" data-add-provider  title="' + esc(tr('新建 Provider（表单手填=降级通路——默认对话修改）')) + '">+ ' + esc(tr('添加 Provider')) + '</button>' : '') +
       '</div>' : '') +
     '<div data-obj-crud-msg>' + crudNoticeHtml() + '</div>' +
     '<div data-provider-create></div>' +
-    (ref.kind === 'Agent' ? '<div data-agent-binding style="margin-bottom:10px"><div class="small faint">' + esc(tr('Provider 绑定现读中…')) + '</div></div>' : '') +
-    tr('<section class="card obj-content" style="margin-bottom:12px"><div class="card-h"><span class="h-title">内容</span><span class="h-right">') +
+    (ref.kind === 'Agent' ? '<div class="mb-25" data-agent-binding ><div class="small faint">' + esc(tr('Provider 绑定现读中…')) + '</div></div>' : '') +
+    tr('<section class="card obj-content mb-3"><div class="card-h"><span class="h-title">内容</span><span class="h-right">') +
     chip('scope: ' + ref.scope, 'mute') + ' ' + chipGo(tr('编辑器'), docRoute(ref.kind, ref.scope, ref.name), 'mute', true) + '</span></div>' +
-    '<div class="card-b"><div data-meta-header-slot style="margin-bottom:8px">' + (cached ? '' : '') + '</div>' +
-    '<div data-panel="obj-brief" style="margin-bottom:8px">' + (cached ? briefPanelHtml(ref, content) : '') + '</div>' +
+    '<div class="card-b"><div class="mb-2" data-meta-header-slot >' + (cached ? '' : '') + '</div>' +
+    '<div class="mb-2" data-panel="obj-brief">' + (cached ? briefPanelHtml(ref, content) : '') + '</div>' +
     '<div data-panel="content">' + (cached
       ? (wfSpec ? wfObjectYamlNoticeHtml(ref.name) : contentPanel(ref.kind, ref.name, content, ref))
       : tr('<div class="small faint">正文现读中…</div>')) + '</div></div></section>' +
-    '<div data-obj-design-facet style="margin-bottom:12px"></div>' +
+    '<div class="mb-3" data-obj-design-facet ></div>' +
     applyPanelWrapped +
     (cached ? humanScorePanel(ref, content) : '') +
     relatedDraftsPanel(ref, ctx) +
-    tr('<section class="card" style="margin-bottom:12px"><div class="card-h"><span class="h-title">相关任务与会话</span><span class="h-right">') +
+    tr('<section class="card mb-3"><div class="card-h"><span class="h-title">相关任务与会话</span><span class="h-right">') +
     chipGo(tr('所属 scope'), 's/' + encodeURIComponent(ref.scope), 'mute', true) + '</span></div>' +
     '<div class="card-b">' + related + '</div></section>' +
     '<div data-obj-refs></div>' +
@@ -1308,7 +1309,7 @@ function renderScreen(el, ctx, ref) {
     tr('<section class="card"><div class="card-h"><span class="h-title">适用规则</span></div><div class="card-b" data-panel="rules">') +
     (ruleState ? rulePanel(ruleState) : tr('<div class="small faint">规则命中判定中…</div>')) + '</div></section>' +
     '</div>' +
-    '<div class="card" style="margin-top:12px"><div class="card-h"><span class="h-title">' + esc(tr('操作')) + '</span></div><div class="card-b">' +
+    '<div class="card mt-3"><div class="card-h"><span class="h-title">' + esc(tr('操作')) + '</span></div><div class="card-b">' +
     opsPanel(ref, cached ? content : '') + '</div></div>' +
     '</div>';
 
@@ -1404,11 +1405,11 @@ async function deleteCurrentObject(el, ctx, ref) {
     title: tr('删除对象'),
     confirmText: tr('删除'),
     danger: true,
-    body: '<div style="line-height:1.7">' + esc(tr('将永久删除 ')) + '<b>' + esc(ref.kind + '/' + ref.scope + '/' + ref.name) + '</b>' +
+    body: '<div class="lh-17">' + esc(tr('将永久删除 ')) + '<b>' + esc(ref.kind + '/' + ref.scope + '/' + ref.name) + '</b>' +
       esc(tr('（含版本历史留痕）。此操作不可撤销；请输入对象名确认：')) + '</div>' +
       workflowDeleteNoticeHtml(ref, impact) +
-      '<input class="inp mono" data-obj-del-input style="width:100%;margin-top:10px" placeholder="' + esc(ref.name) + '" />' +
-      '<input class="inp mono" data-obj-del-reason style="width:100%;margin-top:8px" placeholder="' +
+      '<input class="inp mono w-100 mt-25" data-obj-del-input  placeholder="' + esc(ref.name) + '" />' +
+      '<input class="inp mono w-100 mt-2" data-obj-del-reason  placeholder="' +
       esc(tr('删除原因（选填，落 apply_log reasonRef）')) + '" />',
   });
   const input = document.querySelector('.chat-modal [data-obj-del-input]');
@@ -1500,7 +1501,7 @@ let snapshotHooks = null;
 let crudNotice = '';
 
 function crudNoticeHtml() {
-  return crudNotice ? '<div class="small faint" style="margin-bottom:8px">' + crudNotice + '</div>' : '';
+  return crudNotice ? '<div class="small faint mb-2">' + crudNotice + '</div>' : '';
 }
 
 export function crudMsg(el, text) {
@@ -1533,7 +1534,7 @@ snapshotHooks = {
 
 /** 跨屏 CRUD 回执条（slot=[data-doc-crud-msg]——跨重绘保真由各屏自持）。 */
 export function docCrudNoticeHtml(text) {
-  return String(text || '') ? '<div class="small faint" style="margin-bottom:8px">' + String(text) + '</div>' : '';
+  return String(text || '') ? '<div class="small faint mb-2">' + String(text) + '</div>' : '';
 }
 
 /* 删除成功后的跨屏回调（单槽——最近一次调用生效；docs/tags 屏用它做重绘/深链）。
@@ -1721,7 +1722,7 @@ function pickerResultsHtml(el, ctx, ref) {
       esc(objRoute(o.kind, o.scope || 'global', o.name)) + '">' + esc(o.kind + ' · ' + o.name) +
       '<span class="small faint"> ' + esc((o.scope || 'global') + ' · ' + svcOf(o)) + '</span></button>';
   }).join(' ');
-  const foot = '<div class="small faint" style="margin-top:8px">' +
+  const foot = '<div class="small faint mt-2">' +
     esc(tr('显示 ') + pg.rows.length + tr(' / 匹配 ') + pg.total + tr(' / 在册 ') + objs.length) +
     (pg.hidden > 0 ? ' · ' + esc(tr('还有 ') + pg.hidden + tr(' 个未显示——用过滤缩小范围或点「加载更多」。')) : '') +
     (pg.capped && pg.next == null ? ' · ' + esc(tr('本页最多展示 ') + PICKER_CAP + tr(' 个——请用过滤缩小范围。')) : '') +
@@ -1747,14 +1748,14 @@ function pickerHtml(el, ctx, ref) {
   return '<div class="obj-picker" data-obj-picker-panel>' +
     '<button type="button" class="btn btn-chip sm" data-pk-toggle title="' + esc(tr('按类型/作用域/归属/名称定位对象')) + '">' +
     esc(tr('切换对象（') + objs.length + tr(' 在册）')) + (pickerState.open ? ' ▴' : ' ▾') + '</button>' +
-    '<span class="small faint" style="margin-left:8px">' + esc(tr('当前：') + (ref ? ref.kind + '/' + ref.name : tr('未选'))) + '</span>' +
-    '<div data-pk-body style="margin-top:8px"' + (pickerState.open ? '' : ' hidden') + '>' +
-    '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
+    '<span class="small faint ml-2">' + esc(tr('当前：') + (ref ? ref.kind + '/' + ref.name : tr('未选'))) + '</span>' +
+    '<div class="mt-2" data-pk-body ' + (pickerState.open ? '' : ' hidden') + '>' +
+    '<div class="d-flex gap-2 flex-wrap align-items-center">' +
     '<select class="inp" data-pk-kind>' + pickOptions(kinds, pickerState.kind, tr('全部类型')) + '</select>' +
     '<select class="inp" data-pk-scope>' + pickOptions(scopes, pickerState.scope, tr('全部作用域')) + '</select>' +
     '<select class="inp" data-pk-service>' + pickOptions(services, pickerState.service, tr('全部归属')) + '</select>' +
-    '<input class="inp" data-pk-q value="' + esc(pickerState.q) + '" placeholder="' + esc(tr('搜名称或标题')) + '" style="min-width:180px" />' +
-    '</div><div class="small faint" style="margin:6px 0">' +
+    '<input class="inp kx-min-width-180px" data-pk-q value="' + esc(pickerState.q) + '" placeholder="' + esc(tr('搜名称或标题')) + '"  />' +
+    '</div><div class="small faint my-15">' +
     esc(tr('归属取正文 ownerRefs（未载正文按作用域推）；结果按类型/名称排序，每页 ') + PICKER_PAGE + tr(' 条。')) +
     '</div><div data-pk-results>' + pickerResultsHtml(el, ctx, ref) + '</div></div></div>';
 }
@@ -2189,6 +2190,12 @@ export function objEditScreenHtml(ref, content, edit, session, relatedHtml, brie
   const editing = edit.editable && !viewing;
   const editLink = viewing && edit.editable ? '<a class="btn btn-primary sm" data-object-edit href="#/' +
     esc(listRoute(objRoute(o.kind, o.scope, o.name) + '/edit', { from: editFrom || returnTo })) + '">' + esc(tr('编辑')) + '</a>' : '';
+  /* 2026-12-17 用户裁决：详情页「在会话中编辑」——跳 chat edit-doc 模式（sessionStorage 一次性投递）。 */
+  const chatEditBtn = viewing && edit.editable && o.kind && o.name
+    ? '<button type="button" class="btn btn-secondary sm" data-obj-chat-edit=\'' +
+      esc(JSON.stringify({ kind: o.kind, scope: o.scope || 'global', name: o.name, path: o.name, label: [o.kind, o.scope || 'global', o.name].join('/') })) +
+      '\'>' + esc(tr('在会话中编辑')) + '</button>'
+    : '';
   const backLabel = viewing ? '返回清单' : '返回';
   const doc = objectDocumentOf(content, o.presentation || isMarkdownDoc(o.kind, o.name));
   const title = objectTitleOf(doc, o.name);
@@ -2206,7 +2213,7 @@ export function objEditScreenHtml(ref, content, edit, session, relatedHtml, brie
     : '';
   const body = '<section class="workspace-surface object-document" data-object-document>' +
     '<header class="workspace-section-heading"><h2>' + esc(tr('正文')) + '</h2>' +
-    '<div class="workspace-row-actions">' + designButton + editLink + '</div></header>' +
+    '<div class="workspace-row-actions">' + designButton + editLink + chatEditBtn + '</div></header>' +
     '<div class="workspace-document"><div data-meta-header-slot></div>' + (briefHtml || '') +
     '<div data-object-presentation="' + esc(o.presentation || 'fields') + '">' +
     objectDocumentHtml(doc, o.kind === 'Doc' ? documentRefRenderer(o) : undefined) + '</div></div></section>';
@@ -2237,14 +2244,14 @@ export function objEditScreenHtml(ref, content, edit, session, relatedHtml, brie
     '<div class="agent-workspace-heading"><h2>' + esc(tr('对话编辑')) + '</h2>' +
     '<a class="lk small" data-objs-session hidden>' + esc(tr('打开会话')) + '</a></div>' +
     '<div class="collab-body" data-objs-transcript>' + transcript + '</div>' +
-    '<div class="dc-composer" style="padding:8px"><textarea class="inp" data-objs-text rows="3" style="width:100%" placeholder="' +
+    '<div class="dc-composer p-2"><textarea class="inp w-100" data-objs-text rows="3"  placeholder="' +
     esc(tr('修改意图')) + '"></textarea>' +
-    '<div class="dc-acts" style="justify-content:flex-end"><button type="button" class="btn btn-primary sm" data-objs-send>' + esc(tr('发送')) + '</button>' +
+    '<div class="dc-acts kx-justify-content-flex-end"><button type="button" class="btn btn-primary sm" data-objs-send>' + esc(tr('发送')) + '</button>' +
     '<button type="button" class="btn btn-ghost btn-danger sm" data-objs-stop hidden>' + esc(tr('停止')) + '</button>' +
     '<span class="small faint" data-objs-msg></span></div></div>' +
-    '<div class="obj-drafts" style="padding:8px;border-top:1px solid var(--border)">' +
+    '<div class="obj-drafts kx-padding-8px kx-border-top-1px-solid-var-border">' +
     (s.drafts.length ? '<span class="draft-count small faint" data-objs-draft-n>' + esc(s.drafts.length + tr(' 条草稿')) + '</span>' : '') + draftChips +
-    (s.changed ? '<div style="margin-top:8px;max-height:220px;overflow:auto">' + renderDiff(s.lines, 40) + '</div>' : '') + '</div>' +
+    (s.changed ? '<div class="mt-2 mh-220 kit-scroll">' + renderDiff(s.lines, 40) + '</div>' : '') + '</div>' +
     '<div class="apply-dock">' + (s.changed
       ? '<button type="button" class="btn btn-primary block" data-objs-apply>' + esc(tr('Apply') + ' · ' + s.hunks) + '</button>'
       : '<div class="small faint" data-objs-apply-empty>' + esc(tr('无变更——编辑后 Apply')) + '</div>') + '</div></div>';
@@ -2445,10 +2452,10 @@ export function refSummaryCardHtml(ref, content) {
   const head = String(content || '').split(/\n/).filter((l) => l.trim()).slice(0, 12)
     .map((l) => '<div class="mono small">' + esc(l) + '</div>').join('');
   return '<div data-obj-summary-card>' +
-    '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px">' +
+    '<div class="d-flex gap-2 align-items-center flex-wrap mb-2">' +
     '<b>' + esc(o.name || '') + '</b> ' + kindBadge(o.kind) + ' ' + chip(o.scope || 'global', 'mute') + ' ' +
     chip('r' + String(o.rv || 0), 'mute') + '</div>' +
-    (head ? '<div class="ob-empty" style="max-height:220px;overflow:auto">' + head + '</div>'
+    (head ? '<div class="ob-empty mh-220 kit-scroll">' + head + '</div>'
       : '<div class="small faint">' + esc(tr('成品尚未装载——打开完整对象后查看。')) + '</div>') +
     '</div>';
 }
@@ -2468,7 +2475,7 @@ function bindRefSummaryModal(el, ctx) {
     const cached = ctx.store.cachedDoc ? ctx.store.cachedDoc(ref.kind, ref.scope, ref.name, null) : null;
     const node = document.createElement('div');
     node.innerHTML = refSummaryCardHtml(ref, cached ? cached.content : '') +
-      '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">' +
+      '<div  class="kx-display-flex kx-justify-content-flex-end kx-gap-8px kx-margin-top-12px">' +
       '<button type="button" class="btn btn-primary sm" data-obj-summary-go="' + esc(route) + '">' + esc(tr('打开完整对象')) + '</button></div>';
     node.querySelector('[data-obj-summary-go]').addEventListener('click', () => {
       const h = node.querySelector('[data-obj-summary-go]').dataset.objSummaryGo;
@@ -2534,15 +2541,21 @@ export async function renderEditor(el, ctx, ref) {
   /* #304：Scheme 对象侧栏挂「可调字段元信息 + 设计覆盖盘点」——独立页 #/scheme-tunable
    * 退役后，白名单键「当前值/生效（热/装配期）/说明」元信息与 #277 覆盖盘点在编辑器就地呈现。 */
   const tunableCard = ref.kind === 'Scheme'
-    ? '<section class="card" style="margin-top:12px" data-scheme-tunable-card><div data-scheme-tunable-meta>' +
+    ? '<section class="card mt-3"  data-scheme-tunable-card><div data-scheme-tunable-meta>' +
       schemeTunableMetaHtml(null) + '</div></section>' +
-      '<section class="card" style="margin-top:12px" data-scheme-coverage-card><div class="card-h"><span class="h-title">' +
+      '<section class="card mt-3"  data-scheme-coverage-card><div class="card-h"><span class="h-title">' +
       esc(tr('设计覆盖盘点（每 kind：设计文档 + template + 示例）')) + '</span></div>' +
       '<div class="card-b"><div data-scheme-coverage><div class="small faint">' + esc(tr('覆盖盘点现读中…')) + '</div></div></div></section>'
     : '';
+  /* Scheme 展示组件（详情页内嵌 mount）：左结构化（全折叠）/ 右 YAML 自适应 textarea；ref 点击跳对象文档。 */
+  const schemeViewCard = ref.kind === 'Scheme' && ref.scope && ref.name
+    ? '<section class="card mt-3"  data-scheme-view-card><div class="card-h"><span class="h-title">' +
+      esc(tr('Scheme 展示（结构化 × 文字版）')) + '</span></div>' +
+      '<div class="card-b" data-scheme-view-mount><div class="small faint">' + esc(tr('装载中…')) + '</div></div></section>'
+    : '';
   const brief = ['report', 'connection'].includes(ref.presentation) ? '' : briefPanelHtml(ref, display);
   const related = managedObjectStatusHtml(doc.runtime) + (ref.kind === 'ChatMode' ? '' : relatedDraftsPanel(ref, ctx)) +
-    '<div data-obj-trace></div>' + '<div data-obj-chain></div>' + tunableCard;
+    '<div data-obj-trace></div>' + '<div data-obj-chain></div>' + schemeViewCard + tunableCard;
   const from = listStateOf().from || '';
   const validFrom = /^(?:(?:obj|objlist)(?:\/[^/?#]+)?|doc(?:\/[^/?#]+){1,3}|chat-design|agent-design|workflow-design(?:\/[^/?#]+\/[^/?#]+)?|work-traces|system\/(?:models|agents|memory|scheme))(?:\?|$)/.test(from);
   const back = validFrom ? from : 'objlist';
@@ -2559,6 +2572,16 @@ export async function renderEditor(el, ctx, ref) {
       '<section class="workspace-surface scheme-design-section" data-mode-sources></section>');
     void showModeSources(el,ctx,ref,loadYaml(display)?.spec || {});
   }
+  /* Scheme 展示组件 mount：YAML 现解析（坏 YAML=诚实词形），结构化行=flattenSchemeFields。 */
+  const svMount = el.querySelector('[data-scheme-view-mount]');
+  if (svMount) {
+    const svTree = loadYaml(display);
+    mountSchemeView(svMount, {
+      ref: [ref.kind, ref.scope, ref.name].join('/'),
+      fields: flattenSchemeFields(svTree),
+      document: svTree && typeof svTree === 'object' ? svTree : { raw: display },
+    });
+  }
   bindDesignPreview(el, '[data-object-document] .md-code-block');
   bindDocPaneToc(el.querySelector('[data-object-document]'));
   if (viewing && ref.presentation === 'report') {
@@ -2569,6 +2592,17 @@ export async function renderEditor(el, ctx, ref) {
   designBtn?.addEventListener('click', () => void openRunConfigPreview(ctx, designBtn));
   const delBtn = el.querySelector('[data-obj-delete]');
   if (delBtn) delBtn.addEventListener('click', () => deleteCurrentObject(el, ctx, ref));
+  /* 「在会话中编辑」：sessionStorage 一次性投递目标 → #/chat（chat.js stagedEditTargetOf 读）。 */
+  const chatEditBtn2 = el.querySelector('[data-obj-chat-edit]');
+  if (chatEditBtn2) chatEditBtn2.addEventListener('click', () => {
+    try {
+      const target = JSON.parse(chatEditBtn2.getAttribute('data-obj-chat-edit') || 'null');
+      if (target && typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem('__CC_CHAT_EDIT_TARGET__', JSON.stringify(target));
+        if (typeof location !== 'undefined') location.hash = '#/chat';
+      }
+    } catch { /* 目标损坏=不动 */ }
+  });
   paintMetaHeader(el.querySelector('[data-meta-header-slot]'), ctx, ref, content);
   hydrateKindRegs(el, ctx);
   hydrateTrace(el, ctx, ref);
@@ -2624,7 +2658,7 @@ function paintEditorPanel(el, ctx, ref, st) {
     // #186：重绘路径与首绘同词形——计数带单位（0 条不渲染）、无变更=dock 细条不出 disabled 主按钮。
     draftsBox.innerHTML = (session.drafts.length
       ? '<span class="draft-count small faint" data-objs-draft-n>' + esc(session.drafts.length + tr(' 条草稿')) + '</span>' : '') + chips +
-      (session.changed ? '<div style="margin-top:8px;max-height:220px;overflow:auto">' + renderDiff(session.lines, 40) + '</div>' : '');
+      (session.changed ? '<div class="mt-2 mh-220 kit-scroll">' + renderDiff(session.lines, 40) + '</div>' : '');
     draftsBox.querySelectorAll('[data-objs-draft]').forEach((b) => b.addEventListener('click', () => {
       st.active = Number(b.dataset.objsDraft) || 0;
       paintEditorPanel(el, ctx, ref, st);
@@ -2817,14 +2851,14 @@ async function hydrateProviderCreate(el, ctx) {
   if (!slot || !btn) return;
   btn.addEventListener('click', () => {
     const form = document.createElement('div');
-    form.innerHTML = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">' +
+    form.innerHTML = '<div  class="kx-display-grid kx-grid-template-columns-repeat-auto-fit-minmax-200px-1fr kx-gap-10px">' +
       '<div><div class="small faint">' + esc(tr('Provider 类型 (spec.kind)')) + '</div>' +
-      '<select class="inp" data-prov-new="kind" style="width:100%">' +
+      '<select class="inp w-100" data-prov-new="kind">' +
       '<option value="openai">openai（大模型账号包）</option>' +
       '<option value="network">network（网络出口：代理/DNS/镜像源）</option></select></div>' +
       prow('name', 'openai-2', tr('对象名（如 openai-2）')) +
       '</div>' +
-      '<div data-prov-new-openai style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:10px">' +
+      '<div data-prov-new-openai  class="kx-display-grid kx-grid-template-columns-repeat-auto-fit-minmax-200px-1fr kx-gap-10px kx-margin-top-10px">' +
       prow('account', 'openai-main', tr('账号标识 (auth.account)')) +
       prow('secretSrc', 'secret:llm/openai-key', tr('密钥引用 (auth.secret.source)——零明文')) +
       prow('baseUrl', 'https://api.openai.com/v1', tr('Base 地址 (config.baseUrl)')) +
@@ -2832,7 +2866,7 @@ async function hydrateProviderCreate(el, ctx) {
       prow('stdModel', 'standard-tier', tr('Standard 档模型')) +
       prow('highModel', 'reasoning-tier', tr('High 档模型')) +
       '</div>' +
-      '<div data-prov-new-network style="display:none;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:10px">' +
+      '<div data-prov-new-network  class="kx-display-none kx-grid-template-columns-repeat-auto-fit-minmax-200px-1fr kx-gap-10px kx-margin-top-10px">' +
       prow('proxyHttp', 'http://127.0.0.1:7890', tr('HTTP 代理 (config.proxy.http)')) +
       prow('proxyHttps', 'http://127.0.0.1:7890', tr('HTTPS 代理 (config.proxy.https)')) +
       prow('noProxy', 'localhost,127.0.0.1,::1', tr('NO_PROXY（逗号分隔）')) +
@@ -2841,7 +2875,7 @@ async function hydrateProviderCreate(el, ctx) {
       prow('npm', '', tr('npm registry')) +
       prow('go', '', tr('Go module proxy')) +
       prow('apt', '', tr('apt mirror')) +
-      '</div><div style="margin-top:10px;display:flex;gap:8px;align-items:center">' +
+      '</div><div class="mt-25 d-flex gap-2 align-items-center">' +
       '<button type="button" class="btn btn-chip sm" data-prov-create>' + esc(tr('创建 Provider')) + '</button>' +
       '<span class="small faint" data-prov-create-msg></span></div>';
     const kindSel = form.querySelector('[data-prov-new="kind"]');
@@ -2860,7 +2894,7 @@ async function hydrateProviderCreate(el, ctx) {
 
 function prow(key, def, label) {
   return '<div><div class="small faint">' + esc(label) + '</div>' +
-    '<input class="inp mono" data-prov-new="' + key + '" value="' + esc(def) + '" style="width:100%" /></div>';
+    '<input class="inp mono w-100" data-prov-new="' + key + '" value="' + esc(def) + '"  /></div>';
 }
 
 async function createProvider(el, ctx, slot) {
@@ -2925,10 +2959,10 @@ async function hydrateAgentProviderBinding(el, ctx, ref) {
   openBtn.addEventListener('click', () => {
     const opts = provs.map((p) => '<option value="' + esc(p.name) + '"' + (p.name === cur ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('');
     const form = document.createElement('div');
-    form.innerHTML = '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">' +
+    form.innerHTML = '<div class="d-flex gap-3 align-items-center flex-wrap">' +
       '<span class="small faint">' + esc(tr('spec.defaultProvider（缺省 openai-default；不同 Agent 可绑不同 Provider）')) + ':</span>' +
-      '<select class="inp" data-bind-pick style="max-width:220px"><option value="">' + esc(tr('— 选择在册 Provider（') + provs.length + tr(' 在册）')) + ' —</option>' + opts + '</select>' +
-      '<input class="inp mono" data-bind-free style="width:170px" placeholder="' + esc(tr('或手填 provider 名')) + '" />' +
+      '<select class="inp kx-max-width-220px" data-bind-pick ><option value="">' + esc(tr('— 选择在册 Provider（') + provs.length + tr(' 在册）')) + ' —</option>' + opts + '</select>' +
+      '<input class="inp mono w-170" data-bind-free  placeholder="' + esc(tr('或手填 provider 名')) + '" />' +
       '<button type="button" class="btn btn-chip sm" data-bind-save>' + esc(tr('保存绑定')) + '</button>' +
       '<span class="small faint" data-bind-msg></span></div>';
     const pick = form.querySelector('[data-bind-pick]');

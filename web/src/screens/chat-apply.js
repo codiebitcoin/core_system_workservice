@@ -32,8 +32,41 @@ export function editTargetOf(signal) {
   };
 }
 
-/** 宿主注入位（多别名兼容）；只接受对象形态，空值一律降级普通会话。 */
-export function editTargetFromWindow(w) {
+/** 三段式编辑会话（文档 | chat | metadata[ref]）折叠控制单源（2026-12-17 用户裁决）：
+ * 顶栏「文档/资源」两钮 expand——右栏默认 rail-hidden（空间不够先隐藏右），左文档列可收起。 */
+export function editPaneButtonsHtml() {
+  return '<button type="button" class="btn btn-secondary sm" data-cc-doc-toggle aria-pressed="true" title="' + esc(tr('展开/收起左侧文档')) + '">' + esc(tr('文档')) + '</button>' +
+    '<button type="button" class="btn btn-secondary sm" data-cc-rail-toggle aria-pressed="false" title="' + esc(tr('展开/收起右侧资源')) + '">' + esc(tr('资源')) + '</button>';
+}
+
+export function wireEditPanes(el) {
+  const main3 = el.querySelector('[data-cc-main]');
+  if (!main3 || !main3.classList.contains('w4chat-edit')) return;
+  const sync = (btnSel, hiddenCls) => {
+    const b = el.querySelector(btnSel);
+    if (b) b.setAttribute('aria-pressed', main3.classList.contains(hiddenCls) ? 'false' : 'true');
+  };
+  el.querySelector('[data-cc-doc-toggle]')?.addEventListener('click', () => {
+    main3.classList.toggle('doc-hidden');
+    sync('[data-cc-doc-toggle]', 'doc-hidden');
+  });
+  el.querySelector('[data-cc-rail-toggle]')?.addEventListener('click', () => {
+    main3.classList.toggle('rail-hidden');
+    sync('[data-cc-rail-toggle]', 'rail-hidden');
+  });
+}
+
+/** Scheme 组件「在会话中编辑」一次性投递：sessionStorage 读完即清（零编造，损坏=普通会话）。 */
+export function stagedEditTargetOf() {
+  if (typeof sessionStorage === 'undefined') return null;
+  try {
+    const staged = JSON.parse(sessionStorage.getItem('__CC_CHAT_EDIT_TARGET__') || 'null');
+    sessionStorage.removeItem('__CC_CHAT_EDIT_TARGET__');
+    return editTargetOf(staged);
+  } catch { return null; }
+}
+
+/** 宿主注入位（多别名兼容）；只接受对象形态，空值一律降级普通会话。 */export function editTargetFromWindow(w) {
   const host = w && typeof w === 'object' ? w : null;
   if (!host) return null;
   return editTargetOf(host.__CC_CHAT_EDIT_TARGET__ || host.__CC_EDIT_TARGET__ || host.__CC_CHAT_EDIT__);
@@ -172,7 +205,7 @@ export function docEditsHtml(m) {
     '<span class="h-right">' + (model.present ? chip(String(model.count || 0), 'mute') : chip(tr('面缺席'), 'warn')) + '</span></div>';
   const review = model.present ? model.items.filter((x) => x.status === 'review').length : 0;
   const banner = review
-    ? '<div class="small esc" style="margin-bottom:6px">' + esc(tr('工作树有改动未回填：') + review + tr(' 份草稿待审——批准并 Apply 后才生效。')) + '</div>'
+    ? '<div class="small esc mb-15">' + esc(tr('工作树有改动未回填：') + review + tr(' 份草稿待审——批准并 Apply 后才生效。')) + '</div>'
     : '';
   const body = !model.present
     ? '<div class="small faint">' + esc(tr('文档修改暂不可读（恢复后重进即现读）。')) + '</div>'

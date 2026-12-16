@@ -59,7 +59,7 @@ export function tagHeatHtml(tags, heat, opts) {
     return '<span class="small faint" data-doc-tags-empty>' + esc(tr('未标注标签')) + '</span>';
   }
   const go = !!(opts && opts.go);
-  return '<div class="doc-heat" data-doc-tags style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' +
+  return '<div class="doc-heat d-flex gap-2 flex-wrap align-items-center" data-doc-tags >' +
     list.map((raw) => {
       const tg = String(raw == null ? '' : raw).trim();
       if (!tg) return '';
@@ -115,11 +115,11 @@ export function tocHtml(headings) {
   const items = list.map((h) => {
     const id = headingAnchorId(h.text, used);
     return '<button type="button" class="doc-toc-l' + (h.level <= 2 ? '' : ' sub') + '" data-toc-go="' + esc(id) +
-      '" style="cursor:pointer' + (h.level > 2 ? ';padding-left:16px' : '') + '">' + esc(trunc(String(h.text), 48)) + '</button>';
+      '" class="clickable' + (h.level > 2 ? ' kit-pl-16' : '') + '">' + esc(trunc(String(h.text), 48)) + '</button>';
   }).join('');
-  return '<details class="doc-toc" data-doc-toc style="margin:0 14px 10px">' +
+  return '<details class="doc-toc kx-margin-0-14px-10px" data-doc-toc >' +
     '<summary>' + esc(tr('目录（') + list.length + tr(' 节）')) + '</summary>' +
-    '<div class="doc-toc-list" style="margin-top:6px;display:flex;flex-direction:column;gap:2px">' + items + '</div></details>';
+    '<div class="doc-toc-list kx-margin-top-6px kx-display-flex kx-flex-direction-column kx-gap-2px">' + items + '</div></details>';
 }
 
 /** 正文 markdown 渲染后的 HTML → 逐标题注入 id 锚（#378：目录项与正文锚一一对应）。

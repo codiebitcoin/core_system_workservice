@@ -169,7 +169,7 @@ export function briefStateHtml(state) {
   const s = state || {};
   if (s.pending) {
     return '<div class="obj-brief" data-obj-brief data-brief-state="pending" title="' + esc(tr('简介生成中——LLM 通道就绪后自动显示')) + '">' +
-      '<div class="skel" style="height:12px;width:70%"></div><div class="skel" style="height:12px;width:46%;margin-top:6px"></div>' +
+      '<div class="skel kx-height-12px kx-width-70"></div><div class="skel kx-height-12px kx-width-46 kx-margin-top-6px"></div>' +
       '</div>';
   }
   if (s.failed) {

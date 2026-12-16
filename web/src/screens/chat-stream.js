@@ -664,12 +664,14 @@ export async function doSend(el, f, textOverride, retryUpload) {
   /* #232：未绑定目标时按意图预绑（创建/修改 <Kind>）——只预绑不阻塞发送；auto 在首条
    * 助手回复后定稿成草稿。已有绑定=尊重用户选择，不覆盖。 */
   const guessed = !upload && !CHAT.target && !CHAT.state?.workflowAuthoring ? targetFromText(text) : null;
-  // #234：失败=会话内可见系统消息（原因含 HTTP 状态/错误词）+ toast；草稿不动。
+  // #234：失败=会话内可见系统消息（原因含 HTTP 状态/错误词）+ toast。
+  // #509：composer 已在入账时乐观清空——失败即回填草稿（dsh restore 等价），可编辑后重试。
   const fail = (reason) => {
     const errText = String(reason || tr('网络'));
     failPending(requestId, errText);
     applyIncremental(el, []);
-    if (note) note.textContent = tr('发送失败（') + errText + tr('）——草稿已保留，可重试。');
+    if (ta && !String(ta.value || '').trim()) { ta.value = text; autoGrow(ta); }
+    if (note) note.textContent = tr('发送失败（') + errText + tr('）——草稿已回填，可重试。');
     try {
       toast(esc(tr('发送失败（') + errText + tr('）——草稿已保留')), 'error');
     } catch { /* 无 toast 宿主（node 测试）不阻断失败账 */ }
@@ -697,6 +699,9 @@ export async function doSend(el, f, textOverride, retryUpload) {
     const mode = modeForState(CHAT.state); // C-01：running→steer，否则 queue
     CHAT.pending.push({ text, requestId, at: Date.now(), ...(upload ? { upload } : {}) });
     applyIncremental(el, []);
+    // #509 echo-first（dsh 契约）：pending 行已即时上屏，composer 此刻即乐观清空——
+    // 不再等 HTTP 返回（慢轮次会让草稿残留整轮）。失败路径由 fail 回填。
+    if (ta && String(ta.value || '').trim() === text) { ta.value = ''; autoGrow(ta); }
     let r;
     try {
       r = upload ? await f.sendFiles(sid, text, upload.files, upload.key)
@@ -719,8 +724,7 @@ export async function doSend(el, f, textOverride, retryUpload) {
     } else if (!upload && destination && destination === CHAT.target) {
       CHAT.destinationTurn = { text, afterSeq };
     }
-    // #234 成功才清空（失败保留草稿——旧实现先清后发，失败即丢稿）。
-    if (ta && String(ta.value || '').trim() === text) { ta.value = ''; autoGrow(ta); }
+    // #509：清空已前移到入账时（乐观），此处只留成功反馈。
     if (note) note.textContent = r.data?.warning || tr('已发送。');
     setTimeout(() => refreshTranscript(el, f), 900);
     setTimeout(() => refreshTranscript(el, f), 3000);

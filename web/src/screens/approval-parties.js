@@ -34,8 +34,7 @@ export function currentSubject() {
 
 /** 裁决方信息条：申请方 → 裁决方（规则 9 头部信息条——谁申请、谁在批一眼分立）。 */
 export function adjudicatorHtml(applicantText) {
-  return '<div data-ap-parties style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;' +
-    'margin-top:8px;border:1px dashed var(--border);padding:6px 8px">' +
+  return '<div data-ap-parties class="kit-dashbox">' +
     '<span class="small"><span class="faint">' + esc(tr('申请方')) + '</span> <b class="mono">' +
     esc(applicantText || tr('未见账（来源缺席）')) + '</b></span>' +
     '<span class="faint">→</span>' +
@@ -122,7 +121,7 @@ export function applicantLineHtml(row) {
   const target = row?.involved;
   const route = event ? 'event/' + encodeURIComponent(event) : involvedRoute(target);
   const link = route ? ' ' + chipGo(event ? tr('来源事件') : target, route, 'mute') : '';
-  return '<div class="small" data-ap-applicant style="margin-top:4px"><span class="faint">' +
+  return '<div class="small mt-1" data-ap-applicant ><span class="faint">' +
     esc(tr('申请方')) + '</span> <b class="mono">' + esc(text || tr('未见账（申请主体未记录）')) + '</b>' + link + '</div>';
 }
 
@@ -130,8 +129,8 @@ export function applicantLineHtml(row) {
 export function justificationLineHtml(row) {
   const v = applicantJustificationOf(row);
   if (!v) return '';
-  return '<div class="small" data-ap-justification style="margin-top:4px"><span class="faint">' +
-    esc(tr('申请理由')) + '</span><div style="white-space:pre-line;line-height:1.55;margin-top:2px">' +
+  return '<div class="small mt-1" data-ap-justification ><span class="faint">' +
+    esc(tr('申请理由')) + '</span><div class="pre-line lh-155 mt-05">' +
     esc(trunc(v, 400)) + '</div></div>';
 }
 
@@ -207,7 +206,7 @@ export function runApprovalTargetHtml(anchor, run, resume, applicant) {
   const scope = target.scope;
   const system = scope && !['global', 'builtin'].includes(scope)
     ? scope.replace(/^systems\//, '').split('/')[0] : '';
-  const line = (label, value) => '<div class="small" style="margin-top:4px"><span class="faint">' +
+  const line = (label, value) => '<div class="small mt-1"><span class="faint">' +
     esc(tr(label)) + '</span> <span class="mono">' + esc(value || tr('未记录')) + '</span></div>';
   return '<div data-run-approval-target>' +
     line('工作流', target.action) +
@@ -215,7 +214,7 @@ export function runApprovalTargetHtml(anchor, run, resume, applicant) {
     line('System', system || (scope ? tr('全局') : '')) +
     line('Scope', scope) +
     applicantLineHtml(applicant) + justificationLineHtml(applicant) +
-    '<p class="small" style="margin-top:8px">' + esc(tr(resume
+    '<p class="small mt-2">' + esc(tr(resume
       ? '本次批准后，这条运行从升级暂停点恢复。'
       : '本次批准后，这条运行从当前等待点继续。')) + '</p>' +
     '</div>';
@@ -253,6 +252,6 @@ export function grantExpiryText(row, nowMs) {
 export function grantExpiryHtml(row, nowMs) {
   const text = grantExpiryText(row, nowMs);
   if (!text) return '';
-  return '<div class="small faint" data-ap-grant-expiry style="margin-top:4px">' +
+  return '<div class="small faint mt-1" data-ap-grant-expiry >' +
     '<span class="faint">' + esc(tr('有效期')) + '</span> <b>' + esc(text) + '</b></div>';
 }

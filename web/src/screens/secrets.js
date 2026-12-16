@@ -111,7 +111,7 @@ async function deleteSecret(el, ctx, name) {
     initialFocus: '[data-sec-confirm]',
     title: tr('删除秘密'), confirmText: tr('删除'), danger: true,
     body: esc(tr('将删除秘密 ')) + '<b>' + esc(name) + '</b>' + esc(tr('。请输入名字确认：')) +
-      '<input class="inp mono" data-sec-confirm style="width:100%;margin-top:10px" />',
+      '<input class="inp mono w-100 mt-25" data-sec-confirm  />',
   });
   const input = typeof document !== 'undefined' ? document.querySelector('.chat-modal [data-sec-confirm]') : null;
   const okBtn = typeof document !== 'undefined' ? document.querySelector('.chat-modal [data-cc-modal-ok]') : null;

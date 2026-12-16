@@ -80,7 +80,7 @@ test('#114 写面失败补注 docWriteHintOf：status 判别词位（零吞错�
   assert.equal(docWriteHintOf(500), '');
   assert.equal(docWriteHintOf(0), '');
   assert.equal(docCrudNoticeHtml(''), '');
-  assert.match(docCrudNoticeHtml('<b>回执</b>'), /class="small faint"/, '回执条带样式槽');
+  assert.match(docCrudNoticeHtml('<b>回执</b>'), /class="small faint/, '回执条带样式槽');
 });
 
 test('#114 删除逐字确认与 Apply 载荷：既有单源不被旁路（objects.js 同链）', () => {

@@ -11,7 +11,6 @@
 package main
 
 import (
-
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventbus"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventpub"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventscope"
@@ -38,7 +37,7 @@ func approvalNeededHook(bus *eventbus.Bus, sch *scheme.Scheme, logf func(string,
 			Type:     "ApprovalNeeded",
 			Involved: involved,
 			DedupKey: workflow.ApprovalNeededDedupKey(run.Run), // #400 键构造单点
-			Run:      run.Run, // 定向批闸一等锚（TargetRun>0——console 批闸行同词形）
+			Run:      run.Run,                                  // 定向批闸一等锚（TargetRun>0——console 批闸行同词形）
 		}, eventpub.SourceSystem); err != nil && logf != nil {
 			logf("ApprovalNeeded 事件发布失败（非权威，挂起事实在 run 投影）: %v", err)
 		}

@@ -274,6 +274,80 @@ export async function loadPendingQuestions(faces, opts = {}) {
 /** 会话选择记忆清空（刷新/切 tab 后重新抓）。 */
 export function invalidateQuestions() { Q.at = 0; Q.status = 'idle'; Q.rows = []; }
 
+/* ── 双来源合并（2026-12-17 用户令「人机协同 → 智能体提问」一个面板读全）──
+ * 来源 A：宿主/会话转录折叠（既有 loadPendingQuestions 通路）；
+ * 来源 B：cored /v1/agent-questions（ConnectOps Agent Interface webhook 上报的持久账）。
+ * B 行词形 {callId,sessionId,sessionTitle,questions,...}；与 A 行按 callId 去重（A 优先——
+ * 转录是权威原文）。B 行 openBrowser=true 时详情亮「打开终端续行」入口（agentTerminalRoute）。 */
+
+/** cored 持久账清单 → 行词形（缺席/404/503=空数组+reason，不炸面板）。 */
+export function connectorRowsOf(data) {
+  const v = responseValue(data);
+  const items = Array.isArray(v && v.items) ? v.items : [];
+  return items.map((it) => {
+    const r = asRecord(it);
+    const callId = String(r.callId == null ? '' : r.callId);
+    if (!callId || !Array.isArray(r.questions) || !r.questions.length) return null;
+    const settled = r.settled === true || Array.isArray(r.answers) && r.answers.length > 0;
+    if (settled) return null; // 已决不在「询问等待」面板（decided 面另有词位）
+    return {
+      key: 'cq|' + callId,
+      callId,
+      sessionId: String(r.sessionId || ''),
+      sessionTitle: String(r.sessionTitle || ''),
+      title: String(r.sessionTitle || r.workflow || r.agent || '') || null,
+      agent: String(r.agent || ''),
+      connector: String(r.connector || ''),
+      resumeKey: String(r.resumeKey || ''),
+      terminalRoute: String(r.terminalRoute || ''),
+      openBrowser: r.openBrowser === true,
+      run: Number(r.run) || 0,
+      workflow: String(r.workflow || ''),
+      node: String(r.node || ''),
+      questions: r.questions,
+      state: 'open',
+      at: Number(r.askAt) || 0,
+      updatedAt: Number(r.askAt) || 0,
+      running: false,
+      source: 'connector',
+    };
+  }).filter(Boolean);
+}
+
+/** 合并去重（session 行优先于 connector 行——转录为权威原文）。 */
+export function mergeQuestionRows(sessionRows, connectorRows) {
+  const seen = new Set();
+  const out = [];
+  for (const r of (sessionRows || [])) {
+    if (r && r.callId) seen.add(String(r.callId));
+    out.push(r);
+  }
+  for (const r of (connectorRows || [])) {
+    if (r && seen.has(String(r.callId))) continue;
+    out.push(r);
+  }
+  return out;
+}
+
+/** 拉取 cored 持久账（fetch 直连 /v1/agent-questions；缺席=空+原因，不抛）。 */
+export async function loadConnectorQuestions(opts = {}) {
+  if (typeof fetch !== 'function') return { ok: false, rows: [], reason: 'fetch 缺席' };
+  try {
+    const res = await fetch('/v1/agent-questions?state=pending&limit=100', {
+      credentials: 'same-origin', signal: opts.signal,
+    });
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+    if (!res.ok) {
+      return { ok: false, rows: [], reason: String((data && data.error) || ('HTTP ' + res.status)) };
+    }
+    return { ok: true, rows: connectorRowsOf(data), reason: '' };
+  } catch (e) {
+    return { ok: false, rows: [], reason: String((e && e.message) || e) };
+  }
+}
+
 /** 从 DOM 表单读答案 → AskUserQuestionAnswerItem[]（一题一项；空选择+空自定义=未答）。
  * 返回 {ok, answers, error}。 */
 export function answerPayloadOf(row, picks) {
@@ -292,17 +366,23 @@ export function answerPayloadOf(row, picks) {
   return { ok: true, answers, error: '' };
 }
 
-/** 提交答案（chatFaces.answerQuestion 优先；旧宿主降级 POST /core-console/chat-answer）。
- * 返回 {ok,error}；两条通路都缺席=显式错误。 */
+/** 提交答案（chatFaces.answerQuestion 优先；旧宿主降级 POST /core-console/chat-answer；
+ * cored 行（source=connector）或两宿主通路都缺席时走 POST /v1/agent-questions/{callId}/answer
+ * ——该面同时负责 connector 续行（webhook reply）与 session 续行（sessionchat 链）。
+ * 返回 {ok, resumed, error}；所有通路都缺席=显式错误，绝不冒充已回答。 */
 export async function submitQuestionAnswer(faces, row, answers) {
   const src = faces || (typeof window !== 'undefined' && window.__CC && window.__CC.chatFaces) || null;
-  if (!row || !row.sessionId || !row.callId) return { ok: false, error: tr('问题锚缺席——不能提交') };
+  if (!row || !row.callId) return { ok: false, error: tr('问题锚缺席——不能提交') };
   if (!Array.isArray(answers) || !answers.length) return { ok: false, error: tr('答案为空——未提交') };
-  if (src && typeof src.answerQuestion === 'function') {
+  // connector 行（cored 持久账）恒走统一作答面——宿主 chatFaces 不认识这类 callId。
+  if (row.source === 'connector' && typeof fetch === 'function') {
+    return submitCoreAnswer(row.callId, answers, row.sessionId);
+  }
+  if (row.sessionId && src && typeof src.answerQuestion === 'function') {
     try {
       const res = await src.answerQuestion(row.sessionId, row.callId, answers);
       if (!responseOk(res)) return { ok: false, error: String((res && (res.error || (res.data && res.data.error))) || tr('作答失败')) };
-      return { ok: true, error: '' };
+      return { ok: true, resumed: true, error: '' };
     } catch (e) {
       return { ok: false, error: String((e && e.message) || e) };
     }
@@ -319,9 +399,30 @@ export async function submitQuestionAnswer(faces, row, answers) {
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch { data = null; }
     if (!res.ok) return { ok: false, error: String((data && (data.error || data.message)) || ('HTTP ' + res.status)) };
-    return { ok: true, error: '' };
+    return { ok: true, resumed: true, error: '' };
   } catch (e) {
     return { ok: false, error: String((e && e.message) || e) };
+  }
+}
+
+/** cored 统一作答面：POST /v1/agent-questions/{callId}/answer。
+ * 响应词形 {ok, resumed, sessionResume|connectorResume, answerText}；resumed=false 时带
+ * resumeError（诚实可见——答案已落账，续行缺口不掩盖）。 */
+export async function submitCoreAnswer(callId, answers, sessionId) {
+  try {
+    const res = await fetch('/v1/agent-questions/' + encodeURIComponent(String(callId)) + '/answer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ callId, answers, sessionId: sessionId || '' }),
+    });
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+    if (!res.ok) return { ok: false, resumed: false, error: String((data && data.error) || ('HTTP ' + res.status)) };
+    return { ok: true, resumed: data && data.resumed === true, answerText: String((data && data.answerText) || ''), error: '' };
+  } catch (e) {
+    return { ok: false, resumed: false, error: String((e && e.message) || e) };
   }
 }
 
@@ -391,25 +492,34 @@ export function questionDetailHtml(row) {
   const sessionHtml = sessionRoute
     ? '<span class="lk mono" data-go="' + esc(sessionRoute) + '" title="' + esc(tr('打开原会话查看上下文')) + '">' + esc(sid) + '</span>'
     : '<span class="mono" title="' + esc(tr('这条询问没有关联会话，暂时不能跳转')) + '">' + esc(tr('会话未知')) + '</span>';
+  /* connector 行词形：来源徽章 +（defaultOpenBrowser=true）打开终端续行入口。 */
+  const srcChip = row.source === 'connector'
+    ? chip(row.connector || tr('连接器'), 'mute') + (row.agent ? ' ' + chip(row.agent, 'mute') : '')
+    : '';
+  const terminalHtml = row.source === 'connector' && row.openBrowser && row.terminalRoute
+    ? ' <a class="btn btn-chip sm" href="?' + esc(String(row.terminalRoute).replace(/^\?/, '')) + '" title="' +
+      esc(tr('在浏览器打开该 agent 的终端，直接续行')) + '">' + esc(tr('打开终端续行')) + '</a>'
+    : '';
   return '<div class="card aq-card" data-aq-detail="' + esc(row.key) + '">' +
-    '<div class="card-h"><span class="h-title">' + esc(trunc(row.title || row.sessionId, 72)) + '</span>' +
+    '<div class="card-h"><span class="h-title">' + esc(trunc(row.title || row.sessionId || row.callId, 72)) + '</span>' +
     '<span class="h-right">' + chip(row.state === 'continued' ? tr('已超时·仍可答') : tr('等待回答'), row.state === 'continued' ? 'warn' : 'acc') +
-    (row.running ? ' ' + chip(tr('会话运行中'), 'ok') : '') + '</span></div>' +
+    (row.running ? ' ' + chip(tr('会话运行中'), 'ok') : '') + srcChip + '</span></div>' +
     '<div class="card-b">' +
-    '<div class="small faint" style="margin-bottom:8px">' +
+    '<div class="small faint mb-2">' +
     sessionHtml +
     '<span class="mono"> · ' + esc(row.callId) + '</span></div>' +
     qs.map((q, i) => '<div class="aq-q" data-aq-qblock="' + esc(q.id) + '">' +
       '<div class="aq-q-h"><span class="aq-q-no">' + (i + 1) + '/' + qs.length + '</span> ' +
       (q.header ? '<b>' + esc(q.header) + '</b> ' : '') + '<span>' + esc(humanQuestionOf(q.question, { session: !!sessionRoute })) + '</span></div>' +
-      (q.detail ? '<div class="small faint" style="margin:6px 0">' + esc(q.detail) + '</div>' : '') +
+      (q.detail ? '<div class="small faint my-15">' + esc(q.detail) + '</div>' : '') +
       (q.options && q.options.length ? '<div class="aq-opts">' + optionRowsHtml(q) + '</div>' : '') +
       '<input class="inp aq-custom" data-aq-custom="' + esc(q.id) + '" placeholder="' + esc(tr('也可补充自定义答案')) + '">' +
       '</div>').join('') +
-    '<div class="dh-actions" style="margin-top:12px">' +
+    '<div class="dh-actions mt-3">' +
     '<button type="button" class="btn btn-primary sm" data-aq-send="' + esc(row.key) + '">' + esc(tr('提交回答')) + '</button> ' +
     (sessionRoute ? chipGo(tr('去会话'), sessionRoute, 'mute', true, tr('打开原会话查看上下文')) : chip(tr('会话未知'), 'mute')) +
-    '</div><div class="small faint" data-aq-result style="margin-top:8px"></div></div></div>';
+    terminalHtml +
+    '</div><div class="small faint mt-2" data-aq-result ></div></div></div>';
 }
 
 export function agentQuestionsPanelHtml(state, selectedKey) {
@@ -493,7 +603,11 @@ export function bindQuestionActions(ctx, root, state, rerender, onAnswered, onRe
         if (note) note.textContent = res.error || tr('作答失败');
         return;
       }
-      if (note) note.textContent = tr('已回答，已回填会话。');
+      if (res.resumed === false && res.answerText) {
+        if (note) note.textContent = tr('答案已入账；续行未自动完成（') + String(res.error || '') + tr('）——可点「去会话」或「打开终端续行」。');
+      } else {
+        if (note) note.textContent = tr('已回答，已回填会话。');
+      }
       invalidateQuestions();
       if (typeof onAnswered === 'function') onAnswered(row);
     });

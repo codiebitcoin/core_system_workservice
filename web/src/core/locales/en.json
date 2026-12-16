@@ -1769,6 +1769,11 @@
   "运行环境": "Runtime",
   "启动时导入": "Startup imports",
   "新会话使用的 ChatScheme": "Chat scheme for new sessions",
+  "Chat规则": "Chat Rules",
+  "Agent规则": "Agent Rules",
+  "AgentWork规则": "AgentWork Rules",
+  "Rule规则": "Rule Schemes",
+  "Memory规则": "Memory Rules",
   "工作留痕": "Work history",
   "凭据列表": "Credentials",
   "清理工作留痕": "Remove work history record",
@@ -1911,5 +1916,12 @@
   "正在读取模式配置…": "Loading mode configuration…",
   "模式设计": "Mode designs",
   "数字表示待我审批的事项数": "The badge shows the number of items awaiting my approval",
-  "此名称前缀由文档导入保留，请换一个名称。": "This prefix is reserved for imported documents. Choose a different name."
+  "此名称前缀由文档导入保留，请换一个名称。": "This prefix is reserved for imported documents. Choose a different name.",
+  "打开对象文档": "Open object document",
+  "在会话中编辑": "Edit in chat",
+  "已复制": "Copied",
+  "Scheme 文字版": "Scheme (text)",
+  "修改后 Scheme 全文": "Modified scheme (full text)",
+  "当前值": "Current",
+  "修改值": "Modified"
 }

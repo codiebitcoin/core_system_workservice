@@ -52,10 +52,10 @@ export function stageBodyHtml(tab) {
       || (tab.chunks || []).find((c) => c && c.name);
     const edit = tab.canEditDoc
       ? (doc
-        ? '<div style="margin-top:6px"><span class="ref-chip click" data-go="doc/' + esc(String(doc.kind || 'Doc')) + '/' + esc(String(doc.scope || 'global')) + '/' + esc(String(doc.name)) + '">' + esc(tr('编辑上下文文档（草稿→Apply）')) + '</span>' +
+        ? '<div class="mt-15"><span class="ref-chip click" data-go="doc/' + esc(String(doc.kind || 'Doc')) + '/' + esc(String(doc.scope || 'global')) + '/' + esc(String(doc.name)) + '">' + esc(tr('编辑上下文文档（草稿→Apply）')) + '</span>' +
           '<span class="small faint"> ' + esc(tr('打开来源文档工作台；写权威仍走草稿→Apply 闸')) + '</span></div>'
-        : '<div class="small faint" style="margin-top:6px">' + esc(tr('本段允许改文档（canEditDoc）——尚无 ContextPack 文档可打开；不直接造草稿。')) + '</div>')
-      : '<div class="small faint" style="margin-top:6px">' + esc(tr('本段只读（canEditDoc=false）。')) + '</div>';
+        : '<div class="small faint mt-15">' + esc(tr('本段允许改文档（canEditDoc）——尚无 ContextPack 文档可打开；不直接造草稿。')) + '</div>')
+      : '<div class="small faint mt-15">' + esc(tr('本段只读（canEditDoc=false）。')) + '</div>';
     return head + sess + renderStageChunks(tab.chunks) + renderContextDoc(tab.chunks) + edit;
   }
   if (tab.n === 3) return head + sess + renderStageDocs(tab.artifacts) + renderDocDiff(tab.artifacts, CHAT.stageWritebacks);

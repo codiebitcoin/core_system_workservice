@@ -200,7 +200,7 @@ function detailScreen(el, ctx, name) {
       '<div class="run-hero">' +
       '<div class="rh-title">' + esc(usedName) + '</div>' +
       wfTitleMetaHtml(wf, usedName, execState, aliasNote, runs) +
-      '<div class="dh-actions" style="margin-top:10px">' + wfEditChips(wf, usedName) + ' ' +
+      '<div class="dh-actions mt-25">' + wfEditChips(wf, usedName) + ' ' +
       designEditBtn + ' ' + toggleBtn + ' ' + delBtn + ' ' +
       /* 手动触发（用户裁决功能）：timer 型免确认直触 / 事件型开选事件填参面板 */
       wfManualRunBtnHtml(wf) + '</div></div>' +
@@ -217,7 +217,7 @@ function detailScreen(el, ctx, name) {
       '<h2 class="sec-title">' + esc(tr('执行用到的连接')) + '</h2><div class="card"><div class="card-h"><span class="h-title">' + esc(tr('执行用到的连接')) + '</span></div><div class="card-b">' + wfFlowNodesHtml(wf, execState) + '</div></div>' +
       // R-UX-10 二次收紧（2026-11-28）：配置详情表单（studio A–F 节+YAML 手改）默认不展示——
       // DOM 整体挂隐藏位，「配置详情」按钮点击移入弹窗（绑定随节点保留，关闭归位）。
-      '<div data-wf-studio-holder style="display:none">' + workflowStudioHtml(wf, usedName) + '</div>' +
+      '<div class="d-none" data-wf-studio-holder >' + workflowStudioHtml(wf, usedName) + '</div>' +
       (tasksHtml || (runs.length ? '<div class="small faint">' + esc(tr('运行未关联 Task 对象（触发源=Proposal/Template/其他——见运行 involved）。')) + '</div>' : '')) +
       (runsHtml || '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('运行记录')) + '</span></div><div class="card-b"><div class="small faint">' +
         esc(tr('该 workflow 暂无运行记录——')) + (execState.state === 'unbound' ? esc(execState.note) : '') +
@@ -232,7 +232,7 @@ function detailScreen(el, ctx, name) {
       const moreBox = detail.querySelector('[data-wf-runs-more]');
       if (!moreBox) return;
       if (!runsHasMore || !runs.length) { moreBox.innerHTML = ''; return; }
-      moreBox.innerHTML = '<div style="margin:8px 0"><button type="button" class="btn btn-ghost sm" data-wf-runs-older>' +
+      moreBox.innerHTML = '<div class="my-2"><button type="button" class="btn btn-ghost sm" data-wf-runs-older>' +
         esc(tr('加载更早的运行')) + '</button> <span class="small faint">' +
         esc(tr('已载 ') + runs.length + tr(' 条——点击翻更早一页（服务端分页）。')) + '</span></div>';
       const btn = moreBox.querySelector('[data-wf-runs-older]');
@@ -288,12 +288,12 @@ function detailScreen(el, ctx, name) {
       const raw = String(wf.rawYaml || '');
       if (!raw) { toast(tr('此 workflow 无 YAML 原文（纯内置声明——请先在编辑设计里落一份设计文档）'), 'error'); return; }
       const form = document.createElement('div');
-      form.innerHTML = '<div style="display:grid;gap:8px">' +
+      form.innerHTML = '<div class="d-grid gap-2">' +
         '<div class="small faint">' + esc(tr('声明原文可全量手改；保存按读到的版本 r') + String(Number(wf.primaryRv) || 0) +
         tr(' 提交——版本变化报冲突，不覆盖别人改动。')) + '</div>' +
-        '<textarea class="inp mono" data-wf-yaml-edit rows="20" spellcheck="false" ' +
-        'style="width:100%;font-size:12px;line-height:1.5;resize:vertical;white-space:pre">' + esc(raw) + '</textarea>' +
-        '<div style="display:flex;gap:8px;align-items:center">' +
+        '<textarea class="inp mono kx-width-100 kx-font-size-12px kx-line-height-1-5 kx-resize-vertical kx-white-space-pre" data-wf-yaml-edit rows="20" spellcheck="false" ' +
+        '>' + esc(raw) + '</textarea>' +
+        '<div class="d-flex align-items-center gap-2">' +
         '<button type="button" class="btn btn-primary sm" data-wf-yaml-save>' + esc(tr('保存')) + '</button>' +
         '<span class="small faint" data-wf-yaml-msg></span></div></div>';
       const msg = form.querySelector('[data-wf-yaml-msg]');
@@ -369,11 +369,11 @@ function detailScreen(el, ctx, name) {
         title: tr('删除 workflow'),
         confirmText: tr('删除'),
         danger: true,
-        body: '<div style="line-height:1.7">' + esc(tr('将永久删除 Workflow/')) + '<b>' + esc(scope + '/' + usedName) + '</b>' +
+        body: '<div class="lh-17">' + esc(tr('将永久删除 Workflow/')) + '<b>' + esc(scope + '/' + usedName) + '</b>' +
           esc(tr('（含版本历史留痕）。此操作不可撤销；请输入对象名确认：')) + '</div>' +
-          '<input class="inp mono" data-wf-del-input style="width:100%;margin-top:10px" placeholder="' + esc(usedName) + '" />' +
+          '<input class="inp mono w-100 mt-25" data-wf-del-input  placeholder="' + esc(usedName) + '" />' +
           (activeRuns.length
-            ? '<div class="small" style="margin-top:10px;color:var(--ds-warning,#b45309)">' +
+            ? '<div class="small kx-margin-top-10px kx-color-var-ds-warning-b45309">' +
               esc(tr('警告：该 workflow 还有 ') + activeRuns.length + tr(' 条在途 run（suspended/running）——建议先停用并等待收尾，再删除。')) + '</div>'
             : ''),
       });

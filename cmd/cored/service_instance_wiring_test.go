@@ -119,9 +119,9 @@ func TestServiceHealthViewReconciles(t *testing.T) {
 	defer resp.Body.Close()
 	var view struct {
 		Systems []struct {
-			Service  string `json:"service"`
-			Healthy  bool   `json:"healthy"`
-			Why      string `json:"why"`
+			Service   string `json:"service"`
+			Healthy   bool   `json:"healthy"`
+			Why       string `json:"why"`
 			Instances []struct {
 				Name  string `json:"name"`
 				Fresh bool   `json:"fresh"`

@@ -27,15 +27,15 @@ export function wfNodeVerdictsHtml(run, node) {
   const name = String((node && node.name) || '');
   const rows = list.filter((v) => v && ((key && String(v.node || '') === key) || (name && String(v.node || '') === name)));
   if (!rows.length) return '';
-  const body = rows.map((v) => '<div style="border:1px dashed rgba(0,0,0,.15);border-radius:8px;padding:6px 8px;margin-bottom:6px">' +
-    '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+  const body = rows.map((v) => '<div  class="kx-border-1px-dashed-rgba-0-0-0-15 kx-border-radius-8px kx-padding-6px-8px kx-margin-bottom-6px">' +
+    '<div class="d-flex gap-2 align-items-center flex-wrap">' +
     chip(String(v.word || ''), VERDICT_KIND[String(v.word || '')] || 'mute') +
     (v.at ? '<span class="small mono faint">' + esc(fmtVerdictTime(v.at)) + '</span>' : '') +
     (v.session ? '<span class="small mono faint" title="' + esc(tr('判定时会话锚')) + '">' + esc(trunc(String(v.session), 24)) + '</span>' : '') +
     '</div>' +
-    (v.note ? '<pre class="mono small" style="white-space:pre-wrap;word-break:break-word;margin:4px 0 0;background:rgba(0,0,0,.03);border-radius:6px;padding:6px">' + esc(String(v.note)) + '</pre>' : '') +
+    (v.note ? '<pre class="mono small kx-white-space-pre-wrap kx-word-break-break-word kx-margin-4px-0-0 kx-background-rgba-0-0-0-03 kx-border-radius-6px kx-padding-6px">' + esc(String(v.note)) + '</pre>' : '') +
     '</div>').join('');
-  return '<div data-rn-verdicts="' + esc(key || name) + '" style="margin:6px 0 0"><div class="panel-h">' +
+  return '<div class="mt-15" data-rn-verdicts="' + esc(key || name) + '"><div class="panel-h">' +
     esc(tr('节点判词（终态判定与因由）')) + '</div>' + body + '</div>';
 }
 

@@ -148,7 +148,7 @@ export function rawSessionListHtml(rows, filter, allNodes, page) {
       (r.capturedAt ? '<span class="chat-li-time">' + esc(relAge(r.capturedAt) || '') + '</span>' : '') +
       '</span></div>'
     ).join('')
-    : '<div class="small faint" style="padding:12px 4px" data-raw-sess-empty>' +
+    : '<div class="small faint py-3 px-1"  data-raw-sess-empty>' +
       esc((f.run || f.node || f.q) ? tr('当前 run / 节点过滤条件下无执行会话记录。') : tr('暂无执行会话记录（SessionLog）。')) + '</div>';
 
   return '<section class="sesslog-list-sec" data-raw-sess-section>' +
