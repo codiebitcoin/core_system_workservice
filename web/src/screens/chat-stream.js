@@ -13,7 +13,8 @@ import { mapTranscript, nodeKey } from './chat-nodes.js';
 import { nodeHtml, renderTranscriptBody } from './chat-views.js';
 import { classifyMentions } from './chat-refs.js';
 import { repaintSessionStages } from './session-stages.js';
-import { detectApplyIntent, openApplyView, setChatView, mountDocEdits } from './chat-apply.js';
+import { isApplyCommand } from './design-apply-policy.js';
+import { applyCommand, detectApplyIntent, openApplyView, setChatView, mountDocEdits } from './chat-apply.js';
 import { paintRefs, paintDock, ensureDock, ensureCtxBar, refreshCtxChunks } from './chat-dock.js';
 import { paintStageTabs, refreshStageTabs } from './chat-stage.js';
 import { toast } from './modal.js';
@@ -107,15 +108,14 @@ export function stateChipsHtml(st) {
   const route = st.chatMode;
   if (!Array.isArray(route?.modes)) return badge + qdBadge;
   const names = { talk: '问答', direct: '直接交互', task: '提交任务', 'doc-edit': '改文档' };
-  const modeBadge = '<span class="chat-status-badge" data-cc-chat-mode>' +
-    esc(route.fixed ? tr('固定模式') + ' · ' + tr(names[route.fixed] || route.fixed) : tr('自动选择模式')) + '</span>';
-  const capabilityBadges = route.modes.map((mode) => {
-    const enabled = mode.enabled && (!route.fixed || route.fixed === mode.name);
-    const label = tr(names[mode.name] || mode.name) + (enabled ? '' : ' · ' + tr('未启用'));
-    return '<span class="chat-status-badge" title="' + esc(Object.keys(mode.capabilities || {})
-      .filter((capability) => enabled && mode.capabilities[capability])
-      .map((capability) => tr(names[capability] || capability)).join('、')) + '">' + esc(label) + '</span>';
-  }).join('');
+  const decision = st.modeDecision;
+  const chosen = route.fixed || decision?.mode;
+  const allowed = route.modes.filter(mode => mode.enabled).map(mode => tr(names[mode.name] || mode.name));
+  const provenance = route.fixed || decision?.source === 'fixed' ? tr('固定模式')
+    : decision?.source === 'systemone' ? 'System One' : '';
+  const modeLabel = chosen ? [tr(names[chosen] || chosen), provenance].filter(Boolean).join(' · ')
+    : decision?.source === 'fallback' ? tr('自动选择模式 · 规则回退') : tr('自动选择模式');
+  const modeBadge = '<span class="chat-status-badge" data-cc-chat-mode title="' + esc(allowed.join('、')) + '">' + esc(modeLabel) + '</span>';
   const rules = st.chatRules;
   const ruleCount = Array.isArray(rules?.active) ? rules.active.length : 0;
   const rulesBadge = ruleCount ? '<button type="button" class="btn btn-chip sm" data-cc-active-rules>' +
@@ -125,7 +125,7 @@ export function stateChipsHtml(st) {
     ? '<button type="button" class="btn btn-chip sm" data-cc-input-secret>' + esc(tr('录入凭据')) + '</button>' : '';
   const reviewButton = st.source === 'core-sessionchat' && !running
     ? '<button type="button" class="btn btn-chip sm" data-cc-review>' + esc(tr('需求复盘')) + '</button>' : '';
-  return badge + qdBadge + modeBadge + capabilityBadges + rulesBadge + inputButton + reviewButton;
+  return badge + qdBadge + modeBadge + rulesBadge + inputButton + reviewButton;
 }
 
 /** 会话行（C-06：未读点 + 相对时间 + today/earlier 分组；issue #67 ①③：LLM 名、uuid 不裸示、归档只读行；
@@ -606,6 +606,9 @@ export async function refreshTranscript(el, f) {
   }
   const { incoming, events, cache } = mergeTranscriptRead(sid, previous, r.data);
   CHAT.transcriptCache = cache;
+  if (r.data?.state?.workflowAuthoring !== undefined) {
+    CHAT.state = { ...CHAT.state, workflowAuthoring: r.data.state.workflowAuthoring };
+  }
   // C-05 销账：requestId 主匹配 + 同文兜底（重发同文不错销）
   if (CHAT.pending.length) {
     const byReq = new Set(incoming.map((e) => String((e && e.data && e.data.requestId) || '')));
@@ -651,12 +654,16 @@ export async function doSend(el, f, textOverride, retryUpload) {
     syncSendState(el);
     return;
   }
+  if (!upload && isApplyCommand(text) && await applyCommand(el, CHAT, ta, note)) {
+    syncSendState(el);
+    return;
+  }
   const destination = CHAT.target;
   const afterSeq = (CHAT.lastNodes || []).reduce((max, node) => Math.max(max, Number(node.seq) || 0), 0);
   const requestId = upload?.key || ('cc-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8));
   /* #232：未绑定目标时按意图预绑（创建/修改 <Kind>）——只预绑不阻塞发送；auto 在首条
    * 助手回复后定稿成草稿。已有绑定=尊重用户选择，不覆盖。 */
-  const guessed = !upload && !CHAT.target ? targetFromText(text) : null;
+  const guessed = !upload && !CHAT.target && !CHAT.state?.workflowAuthoring ? targetFromText(text) : null;
   // #234：失败=会话内可见系统消息（原因含 HTTP 状态/错误词）+ toast；草稿不动。
   const fail = (reason) => {
     const errText = String(reason || tr('网络'));
@@ -705,7 +712,13 @@ export async function doSend(el, f, textOverride, retryUpload) {
     }
     if (CHAT.sessionId !== sid) return;
     if (upload) lockAttachmentComposer(el, true, upload);
-    if (!upload && destination && destination === CHAT.target) CHAT.destinationTurn = { text, afterSeq };
+    if (r.data?.channel === 'workflow-authoring') {
+      CHAT.destinationTurn = null;
+      if (CHAT.target?.auto) CHAT.target = null;
+      await refreshState(el, f);
+    } else if (!upload && destination && destination === CHAT.target) {
+      CHAT.destinationTurn = { text, afterSeq };
+    }
     // #234 成功才清空（失败保留草稿——旧实现先清后发，失败即丢稿）。
     if (ta && String(ta.value || '').trim() === text) { ta.value = ''; autoGrow(ta); }
     if (note) note.textContent = r.data?.warning || tr('已发送。');

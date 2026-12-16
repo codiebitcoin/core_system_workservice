@@ -7,6 +7,7 @@ import { t as tr } from '../core/i18n.js';
 import { objRoute } from '../render/chips.js';
 import { frontMetaOf, metaHeaderHtml } from '../render/meta-header.js';
 import { renderMarkdown, splitFrontmatter, rawDisclosure } from '../render/md.js';
+import { turnSources } from './policy-sources.js';
 import { extractRefs } from './chat-refs.js';
 import { humanWord } from '../core/human-words.js';
 import { openRefDetail } from './ref-detail.js';
@@ -212,6 +213,8 @@ export function dockRailHtml() {
 export function paintRefs(el) {
   CHAT.refs = { ...extractRefs(CHAT.lastNodes), chunks: CHAT.refsChunks };
   if (CHAT.paintRefs) CHAT.paintRefs(CHAT.refs);
+  const proof=el?.querySelector?.('[data-turn-sources]');
+  if(proof) proof.innerHTML=turnSources(CHAT.transcriptCache?.events);
   // issue #64：阶段产物 chip 与引用条同源（转录文档对象）——注入右栏 Agent 流程卡
   setStageSources({ artifacts: CHAT.refs.docs });
   try { repaintSessionStages(el || CHAT.el); } catch { /* 右栏缺席不阻塞主链路 */ }
@@ -331,6 +334,11 @@ export function paintDock(el) {
     /* #239：内置会话零引用=空态（不显示「×0」）；有引用照常计数。宿主会话恒 ×N。 */
     if (CHAT.builtin === true && n === 0) { count.textContent = ''; count.hidden = true; }
     else { count.hidden = false; count.textContent = '×' + String(n); } // #124 chip 计数同源
+  }
+  const contextCount = el?.querySelector('[data-cc-context-count]');
+  if (contextCount) {
+    const candidates = CHAT.refs?.chunks?.length || 0;
+    contextCount.textContent = candidates ? '(' + candidates + ')' : '';
   }
   const summary = el && el.querySelector ? el.querySelector('[data-cc-ctx-summary]') : null;
   if (summary) summary.innerHTML = ctxSummaryHtml(CHAT.ctxSummary); // #235 候选摘要卡

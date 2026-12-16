@@ -1,0 +1,27 @@
+apiVersion: core/v1
+kind: ConnectorOps
+metadata:
+  name: connectops-agent-opencode
+  scope: global
+spec:
+  workservice: opencode
+  mode: cli
+  trustLevel: external
+  faces: [ConnectOps]
+  ops: [opencode-prompt, opencode-exec]
+  config:
+    binary: connectops-agent
+    chrootImage: connectops-agent-runtime:opencode-1.19.6-pi-1.10.0
+    agentAuthScheme: bearer
+    terminalOp: opencode-resume
+---
+apiVersion: core/v1
+kind: ConnectorScheme
+metadata:
+  name: connectops-agent-opencode
+  scope: global
+channel: interface
+interface:
+  ops:
+    - {op: opencode-prompt, in: {prompt: string, model: string}, out: {sessionId: string, status: string}}
+    - {op: opencode-exec, in: {prompt: string, model: string}, out: {sessionId: string, status: string}}

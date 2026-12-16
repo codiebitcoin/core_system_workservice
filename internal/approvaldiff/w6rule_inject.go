@@ -153,16 +153,18 @@ func JudgeSystemPromptWithRules(base string, node workflow.NodeView, src RulePro
 // #448：fix 项修法顺序=R-DOC-12 文档先行——规则词形随 judge system prompt 一并下发
 // （internal/promptrule 单一真相源；判 fix 的 issue 修复链领单第一步核对文档，核对注记
 // 先于代码 commit，提单/回评描述带「设计文档核对结果」）。
-func (r *Runner) judgePromptWithRules(base string, node workflow.NodeView) (string, error) {
+func (r *Runner) judgePromptWithRules(ctx context.Context, base string, node workflow.NodeView) (string, error) {
 	var repo repository.Repository
+	var authorize func(context.Context, *repository.Object) context.Context
 	if r != nil {
 		repo = r.planRepo()
+		authorize = r.AgentDocumentAccess
 	}
 	prompt, err := JudgeSystemPromptWithRules(base, node, RulePromptSource{Repo: repo})
 	if err != nil {
 		return "", err
 	}
-	return prompt + promptrule.BugFirstDocRule() + promptrule.DocLayeringRule() + AgentRefsSection(repo, refsAgentName(), RuleRefsOf(node), nil), nil
+	return prompt + promptrule.BugFirstDocRule() + promptrule.DocLayeringRule() + AgentRefsSection(ctx, repo, refsAgentName(), RuleRefsOf(node), nil, authorize), nil
 }
 
 // ParseRulePlanJSON issue #93 输出判定词消费：close/blacklist/bind 归一为 defer

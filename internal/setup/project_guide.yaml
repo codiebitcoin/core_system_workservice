@@ -1,0 +1,14 @@
+apiVersion: core/v1
+kind: Scheme
+metadata:
+  name: project-guide
+  scope: global
+spec:
+  version: core/v1
+  aspect: guide
+  runtime:
+    guide:
+      mode: guide
+      workflow: simple-shot
+      catalog: https://raw.githubusercontent.com/friddle-self-recursive-agent/fio_market/main/index.json
+      contextRefs: [GuideDocument/global/project-guide, GuideDocument/global/project-guide-rules]

@@ -151,7 +151,7 @@ test('#76 两栏 HTML：左 tagType（含 0 命中在册类型）/ 右 tag，未
     [], () => null, { domain: '领域' },
   );
   const html = tagListHtml(rows, { domain: '领域', empty: '空类型' }, { type: '领域' }, '索引注脚');
-  assert.ok(html.includes('grid-template-columns'), '两栏布局');
+  assert.ok(html.includes('workspace-filter-layout'), '两栏布局');
   assert.ok(html.includes('标签类型'));
   assert.ok(html.includes('data-go="tags?type=%E9%A2%86%E5%9F%9F"'), '左栏类型可点');
   assert.ok(html.includes('data-go="tags?type=empty"'), '词表在册但 0 命中的类型仍陈列');
@@ -231,4 +231,13 @@ test('#76 词表缺席兜底：未分组恒殿后，', () => {
   assert.ok(html.includes('data-go="tags?tag=bare&amp;type=%E6%9C%AA%E5%88%86%E7%BB%84&amp;cat=design%2Cruntime"'));
   assert.ok(html.includes('未分组'));
   assert.ok(!tagVocabFromKinds([]).hasOwnProperty('未分组'), '未分组是兜底词而非 scheme 词表项');
+});
+
+test('tagged design documents open in their repository and use its editor', () => {
+  const html = tagDetailHtml({ tag: 'domain:billing' }, [
+    { kind: 'Doc', scope: 'design/core', name: 'concepts/billing.md', sources: ['index'] },
+  ], {}, { total: 1 });
+  assert.match(html, /data-go="designdoc\/core\/concepts%2Fbilling.md"/);
+  assert.match(html, /data-go="designdoc\/core\/concepts%2Fbilling.md\/edit"/);
+  assert.doesNotMatch(html, /data-tags-del=/);
 });

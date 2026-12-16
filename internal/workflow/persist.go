@@ -81,6 +81,10 @@ func triggerFromRow(r runtimestore.TriggerRow) TriggerRecord {
 // 随演化词形同行覆写——G-08/G-09 写穿透面）。spec 侧车列携 approvalMode+suspendWhy
 // （2026-11-27 service session 裁决——挂起因由随恢复词形保留）。
 func runToRow(run RunRecord) runtimestore.RunRow {
+	archivedNodes := run.TraceNodes
+	if len(archivedNodes) == 0 {
+		archivedNodes = traceNodes(run.Nodes)
+	}
 	return runtimestore.RunRow{
 		Run: run.Run, Workflow: run.Workflow, SpecSource: run.SpecSource,
 		PhasesJSON: mustJSON(run.Phases), TransitionsJSON: mustJSON(run.Transitions),
@@ -91,6 +95,7 @@ func runToRow(run RunRecord) runtimestore.RunRow {
 			"autoCriteria": run.ApprovalPolicy.AutoCriteria, "maxRiskLevel": run.ApprovalPolicy.MaxRiskLevel,
 			"diffAgent": run.ApprovalPolicy.DiffAgent, "diffProvider": run.ApprovalPolicy.DiffProvider,
 			"parentRun": fmt.Sprint(run.ParentRun), "subRuns": mustJSON(run.SubRuns),
+			"replayOf":   fmt.Sprint(run.ReplayOf),
 			"fanoutPlan": run.FanoutPlan, "agent": run.Agent,
 			// #227 批次指纹（issue 集合 hash——双父对账/同批观测）。
 			"batchFingerprint": run.BatchFingerprint,
@@ -103,6 +108,8 @@ func runToRow(run RunRecord) runtimestore.RunRow {
 			// issue #276：全留痕四面（人工介入点/显式节点产物/原始会话落稿/关联图）随 run upsert 写穿透。
 			"interventions": mustJSON(run.Interventions),
 			"nodeArtifacts": mustJSON(run.NodeArtifacts),
+			"planArtifacts": mustJSON(run.PlanArtifacts),
+			"traceNodes":    mustJSON(archivedNodes),
 			"rawSessions":   mustJSON(run.RawSessions),
 			"relations":     mustJSON(run.Relations),
 			// #278 修改下一步入参覆盖（phase→JSON 原文）随 run upsert，恢复取最新词形。
@@ -128,6 +135,22 @@ func runToRow(run RunRecord) runtimestore.RunRow {
 	}
 }
 
+func traceNodes(nodes []NodeView) []NodeView {
+	if len(nodes) == 0 {
+		return nil
+	}
+	archived := make([]NodeView, 0, len(nodes))
+	for _, node := range nodes {
+		archived = append(archived, NodeView{
+			Name: node.Name, Title: node.Title, Phase: node.Phase, Unit: node.Unit, Op: node.Op,
+			Connector: node.Connector, Service: node.Service, AgentRef: node.AgentRef,
+			NodeExecute: node.NodeExecute, PrerequisiteRef: node.PrerequisiteRef,
+			Workflow: node.Workflow, Outputs: node.Outputs, Fanout: node.Fanout, ContextFields: node.ContextFields, ContextPreviousRound: node.ContextPreviousRound,
+		})
+	}
+	return archived
+}
+
 // runFromRow 行 → 对账 run（恢复装载；Verify 列空=未审 nil——诚实降级不编造判定）。
 func runFromRow(r runtimestore.RunRow) RunRecord {
 	spec := specFromJSON(r.SpecJSON)
@@ -148,6 +171,7 @@ func runFromRow(r runtimestore.RunRow) RunRecord {
 		DeliveryStatus: spec["deliveryStatus"],
 		TitleSource:    spec["titleSource"],
 		ParentRun:      parentRunFromSpec(spec["parentRun"]), FanoutPlan: spec["fanoutPlan"],
+		ReplayOf:      parentRunFromSpec(spec["replayOf"]),
 		Verification:  parseJSONT[VerificationView](spec["verification"]),
 		OnFailed:      parseJSONT[OnFailedView](spec["onFailed"]),
 		OnEscalate:    parseJSONT[OnEscalateView](spec["onEscalate"]),
@@ -156,6 +180,8 @@ func runFromRow(r runtimestore.RunRow) RunRecord {
 		LLMSnapshots:  parseJSONT[[]LLMSnapshot](spec["llmSnapshots"]),
 		Interventions: parseJSONT[[]HumanIntervention](spec["interventions"]),
 		NodeArtifacts: parseJSONT[[]NodeArtifact](spec["nodeArtifacts"]),
+		PlanArtifacts: parseJSONT[[]PlanArtifact](spec["planArtifacts"]),
+		TraceNodes:    parseJSONT[[]NodeView](spec["traceNodes"]),
 		RawSessions:   parseJSONT[[]RawSessionRef](spec["rawSessions"]),
 		Relations:     parseJSONT[RunRelations](spec["relations"]),
 		NodeVerdicts:  parseJSONT[[]NodeVerdict](spec["nodeVerdicts"]),

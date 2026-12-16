@@ -6,12 +6,14 @@ package apiserver
 
 import (
 	"net/http"
-	"strings"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docrepo"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/draft"
@@ -129,7 +131,7 @@ func postDesignDoc(t *testing.T, ts *httptest.Server, path string, payload any) 
 
 func TestDesignDocsReadFace(t *testing.T) {
 	ts, _, _ := designDocsServer(t)
-	code, body := get(t, ts, "/v1/design-docs")
+	code, body := get(t, ts, "/v1/design-docs?repo=core_design")
 	if code != http.StatusOK {
 		t.Fatalf("清单: %d %v", code, body)
 	}
@@ -338,6 +340,40 @@ func TestDesignDocsDraftDiscard(t *testing.T) {
 	}
 }
 
+func TestDesignDocCleanupRejectsChangedDraft(t *testing.T) {
+	ts, _, _ := designDocsServer(t)
+	path := "/v1/design-docs/draft/core_design/a.md"
+	code, _ := postDesignDoc(t, ts, "/v1/design-docs/draft", map[string]any{
+		"repo": "core_design", "path": "a.md", "content": "# 草稿\n", "fieldManager": "fixture",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("stage fixture: %d", code)
+	}
+	code, current := get(t, ts, path)
+	if code != http.StatusOK {
+		t.Fatalf("read draft: %d", code)
+	}
+	remove := func(revision string) int {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodDelete, ts.URL+path+"?expectedUpdatedAt="+url.QueryEscape(revision), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		return resp.StatusCode
+	}
+	if code := remove(time.Unix(1, 0).UTC().Format(time.RFC3339Nano)); code != http.StatusConflict {
+		t.Fatalf("stale cleanup = %d, want conflict", code)
+	}
+	if code := remove(current["updatedAt"].(string)); code != http.StatusOK {
+		t.Fatalf("cleanup current draft = %d", code)
+	}
+}
+
 // TestDesignDocsApplyEmptyContentGuard —— #301 哨兵：apply 缺 content / 草稿空正文
 // 显式 400 拒绝（错误词含「缺 content」），不落空文件；GET 对存量 bytes:0 文档给检测词形。
 func TestDesignDocsApplyEmptyContentGuard(t *testing.T) {
@@ -369,5 +405,33 @@ func TestDesignDocsApplyEmptyContentGuard(t *testing.T) {
 		if _, ok := body["empty"]; !ok {
 			t.Fatalf("bytes:0 文档 GET 应带 empty 检测词形: %v", body)
 		}
+	}
+}
+
+func TestDesignDocsChatFinalConfirmation(t *testing.T) {
+	ts, _, _ := designDocsServer(t)
+	const next = "# 设计修改\n"
+	draft := map[string]any{"repo": "core_design", "path": "concepts/check.md", "content": next, "fieldManager": "console:doc-chat"}
+	if code, body := postDesignDoc(t, ts, "/v1/design-docs/draft", draft); code != 200 {
+		t.Fatal(code, body)
+	}
+	apply := map[string]any{"repo": "core_design", "path": "concepts/check.md", "fromDraft": true, "fieldManager": "console:doc-chat", "expectedDraft": next}
+	if code, body := postDesignDoc(t, ts, "/v1/design-docs/apply", apply); code != 409 {
+		t.Fatal("guard", code, body)
+	}
+	apply["designConfirmed"] = true
+	apply["expectedDraft"] = "previous"
+	if code, body := postDesignDoc(t, ts, "/v1/design-docs/apply", apply); code != 409 {
+		t.Fatal("stale", code, body)
+	}
+	if code, body := get(t, ts, "/v1/design-docs/draft/core_design/concepts/check.md"); code != 200 || body["content"] != next {
+		t.Fatal("lost draft", code, body)
+	}
+	apply["expectedDraft"] = next
+	if code, body := postDesignDoc(t, ts, "/v1/design-docs/apply", apply); code != 200 || body["action"] != "create" {
+		t.Fatal(code, body)
+	}
+	if code, _ := get(t, ts, "/v1/design-docs/draft/core_design/concepts/check.md"); code != 404 {
+		t.Fatal("consumed draft still present")
 	}
 }

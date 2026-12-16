@@ -1,0 +1,151 @@
+import { esc } from '../core/format.js';
+import { t as tr } from '../core/i18n.js';
+import { listRoute } from '../core/paged-list.js';
+import { objRoute } from '../render/chips.js';
+import { loadYaml } from '../render/md.js';
+import { schemeApplyEdits } from './editor-detail.js';
+
+async function modelProviders(api) {
+  const catalog = await api.listObjects('Provider', 'global');
+  if (!catalog?.ok) return [];
+  const reads = await Promise.allSettled((catalog.data?.objects || []).map(async ({ name, scope }) => {
+    const response = await api.object('Provider', scope, name);
+    const spec = response?.ok ? loadYaml(response.data.content)?.spec : null;
+    return ['llm', 'openai'].includes(spec?.kind) ? { name, scope, response, spec } : null;
+  }));
+  return reads.flatMap((read) => read.value ? [read.value] : []);
+}
+
+function options(rows, selected) {
+  return rows.map(({ value, label }) => '<option value="' + esc(value) + '"' +
+    (value === selected ? ' selected' : '') + '>' + esc(label) + '</option>').join('');
+}
+
+export async function mountQuickSettings(host, ctx, section, writable) {
+  const models = section === 'models';
+  const kind = models ? 'Provider' : 'Agent';
+  const path = models ? 'spec.config.defaultModel' : 'spec.defaultProvider';
+  const current = () => host.isConnected && !ctx.signal?.aborted;
+  const status = (message) => {
+    host.innerHTML = '<p class="workspace-document small faint" role="status">' + esc(tr(message)) + '</p>';
+  };
+  status('读取中…');
+  try {
+    const [providers, agents] = await Promise.all([
+      modelProviders(ctx.api),
+      !models && ctx.api.request('v1/objects/Agent?scope=', { signal: ctx.signal }),
+    ]);
+    if (!current()) return;
+    const rows = models ? providers : (agents?.data?.objects || []);
+    if (!models && !agents?.ok) {
+      status('设置暂不可读');
+      return;
+    }
+    if (!rows.length) {
+      status(models ? '暂无模型 Provider' : '暂无 Agent');
+      return;
+    }
+    const selector = models
+      ? '<label class="settings-field">' + esc(tr('模型 Provider')) + '<select class="inp" data-quick-object>' +
+        options(rows.map((row, index) => ({ value: String(index), label: row.name }))) + '</select></label>'
+      : '<div class="settings-tabs settings-subtabs" role="tablist" aria-label="' + esc(tr('选择 Agent')) + '">' +
+        rows.map((row, index) => '<button type="button" class="btn btn-chip sm" role="tab" id="settings-agent-' + index +
+          '" aria-controls="settings-agent-config" title="' + esc(row.scope + '/' + row.name) + '">' + esc(row.name) + '</button>').join('') + '</div>';
+    host.innerHTML = '<div class="settings-quick-selector' + (models ? ' settings-model-picker' : '') + '">' + selector +
+      '</div><div class="settings-quick-config" id="settings-agent-config"' +
+      (models ? '' : ' role="tabpanel"') + ' data-quick-config></div>';
+    const picker = host.querySelector('[data-quick-object]');
+    const config = host.querySelector('[data-quick-config]');
+    const tabs = Array.from(host.querySelectorAll('[role="tab"]'));
+    let revision = 0;
+    async function paint(index) {
+      const selection = ++revision;
+      const row = rows[index];
+      tabs.forEach((tab, i) => {
+        tab.classList.toggle('active', i === index);
+        tab.setAttribute('aria-selected', String(i === index));
+        tab.tabIndex = i === index ? 0 : -1;
+      });
+      if (!models) config.setAttribute('aria-labelledby', tabs[index].id);
+      config.textContent = tr('读取中…');
+      try {
+        const read = row.response || await ctx.api.object(kind, row.scope, row.name);
+        if (!current() || selection !== revision) return;
+        if (!read?.ok) throw new Error('read');
+        const spec = row.spec || loadYaml(read.data.content)?.spec || {};
+        const initial = String(models ? (spec.config?.defaultModel ?? '') : (spec.defaultProvider ?? ''));
+        const identity = objRoute(kind, row.scope, row.name);
+        const candidates = providers.map((provider) => ({ value: 'Provider/' + provider.scope + '/' + provider.name, label: provider.name }));
+        if (initial && !candidates.some((candidate) => candidate.value === initial)) candidates.unshift({ value: initial, label: initial });
+        const allowedModels = Array.isArray(spec.config?.models) ? spec.config.models : [];
+        const control = models
+          ? '<input class="inp" required data-quick-value list="settings-model-options" value="' + esc(initial) + '">' +
+            '<datalist id="settings-model-options">' + options(allowedModels.map((model) => ({ value: model, label: model }))) + '</datalist>'
+          : '<select class="inp" required data-quick-value>' + options([{ value: '', label: tr('选择模型 Provider') }, ...candidates], initial) + '</select>';
+        config.innerHTML = '<div class="settings-object-heading"><div><h2>' + esc(row.name) +
+          '</h2><span class="small faint">' + esc(row.scope === 'global' ? tr('全局') : row.scope) + '</span></div>' +
+          '<a class="btn btn-secondary sm" href="#/' +
+          esc(listRoute(identity, { from: 'system/' + section })) + '">' + esc(tr('查看完整 Scheme')) + '</a></div>' +
+          '<form data-quick-form><label class="settings-field">' + esc(tr(models ? '默认模型' : '默认模型 Provider')) + control +
+          '</label>' + (writable ? '<div class="settings-actions"><span class="small faint" data-quick-note role="status"></span>' +
+            '<button type="submit" class="btn btn-primary sm" data-quick-save disabled>' + esc(tr('保存')) + '</button></div>' : '') + '</form>';
+        const field = config.querySelector('[data-quick-value]');
+        const save = config.querySelector('[data-quick-save]');
+        field.disabled = !writable;
+        if (!save) return;
+        let editing = false;
+        let baseline = initial;
+        let currentDoc = read.data;
+        const update = () => { save.disabled = editing || !field.value.trim() || field.value.trim() === baseline; };
+        field.addEventListener('input', update);
+        config.querySelector('[data-quick-form]').addEventListener('submit', async (event) => {
+          event.preventDefault();
+          if (save.disabled) return;
+          editing = true;
+          update();
+          const value = field.value.trim();
+          const note = config.querySelector('[data-quick-note]');
+          const text = schemeApplyEdits(currentDoc.content, { [path]: { value: JSON.stringify(value) } });
+          try {
+            const response = await ctx.api.apply({ kind, scope: row.scope, name: row.name, resourceVersion: currentDoc.resourceVersion,
+              content: text, fieldManager: 'console:quick-settings', reasonRef: 'settings:' + section });
+            if (!current() || selection !== revision) return;
+            if (response?.ok) {
+              baseline = value;
+              currentDoc = { ...currentDoc, resourceVersion: response.data.rv, content: text };
+              if (models) {
+                row.response = { ...read, data: currentDoc };
+                row.spec = loadYaml(text)?.spec;
+              }
+              note.textContent = tr('Scheme 已保存');
+            } else {
+              note.textContent = tr(response?.status === 409 ? '版本已变化，请刷新后再保存' : '保存失败');
+            }
+          } catch {
+            note.textContent = tr('保存失败');
+          } finally {
+            editing = false;
+            update();
+          }
+        });
+      } catch {
+        if (current() && selection === revision) config.textContent = tr('Scheme 暂不可读');
+      }
+    }
+    picker?.addEventListener('change', () => void paint(Number(picker.value)));
+    tabs.forEach((tab, index) => {
+      tab.addEventListener('click', () => void paint(index));
+      tab.addEventListener('keydown', (event) => {
+        const next = { ArrowRight: (index + 1) % tabs.length, ArrowLeft: (index + tabs.length - 1) % tabs.length,
+          Home: 0, End: tabs.length - 1 }[event.key];
+        if (next == null) return;
+        event.preventDefault();
+        tabs[next].focus();
+        void paint(next);
+      });
+    });
+    await paint(0);
+  } catch {
+    if (current()) status('设置暂不可读');
+  }
+}

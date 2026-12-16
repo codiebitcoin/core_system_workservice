@@ -60,3 +60,12 @@ test('编辑屏：不可编辑对象无 composer / Apply / 会话；可编辑对
   assert.doesNotMatch(htmlEdit, /data-objs-apply>/, '不可用态不渲染主按钮')
   assert.doesNotMatch(htmlEdit, /Apply（无草稿）|已累积草稿|说明想怎么改/, '功能描述文案清零')
 })
+
+test('a builtin Workflow that explicitly allows node edits keeps its object chat editor', () => {
+  const workflow = { kind: 'Workflow', scope: 'global', name: 'core-system-developer-loop', rv: 1 };
+  const registry = { name: 'Workflow', builtin: true, builtinSet: [workflow.name] };
+  const content = 'kind: Workflow\nspec:\n  immutableNodes: false\n  undeletable: true\n';
+  const edit = editabilityOf(workflow, content, registry);
+  assert.equal(edit.editable, true);
+  assert.match(objEditScreenHtml(workflow, content, edit), /data-objs-text/);
+});

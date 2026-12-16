@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -26,6 +27,9 @@ spec:
   kinds:
     - {kind: Agent, builtin: true, storage: global/agents/<name>/agent.yaml}
     - {kind: Scheme, builtin: true, storage: core/scheme.yaml}
+  runtime:
+    publishBindings:
+      - {remote: "", objects: [Agent/global/a1]}
 `
 
 func mustSch(t *testing.T) *scheme.Scheme {
@@ -131,13 +135,26 @@ func (f *fakeGH) Invoke(ctx context.Context, op string, params []byte) ([]byte, 
 // 日 tag 策略（2026-11-28 用户裁决「默认1天做多1个」）：tag 缺席派生 v<UTC 日期>——不在册=release-create 真发（派生 tag 回填）。
 func TestReleasePublishDailyTagPolicy(t *testing.T) {
 	ctx := context.Background()
-	sch := mustSch(t)
+	remote := t.TempDir()
+	if out, err := exec.Command("git", "init", "--bare", remote).CombinedOutput(); err != nil {
+		t.Fatalf("initialize release git remote: %v: %s", err, out)
+	}
+	root := strings.Replace(testScheme, "{remote: \"\", objects: [Agent/global/a1]}",
+		fmt.Sprintf("{remote: %q, releaseRepository: o/r, objects: [Agent/global/a1]}", remote), 1)
+	sch, err := scheme.Load([]byte(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := newRepo(t, sch)
+	if _, _, err := repo.Write(ctx, &repository.Object{Kind: "Agent", Scope: "global", Name: "a1", Content: []byte("kind: Agent\nmetadata: {name: a1, scope: global}\n")}, "test", ""); err != nil {
+		t.Fatal(err)
+	}
 	today := "v" + time.Now().UTC().Format("2006.01.02")
 	// ①当日已在册 → skipped。
 	f1 := &fakeGH{existing: []string{today, "v0.1.0"}}
 	connectors.RegisterOpsConnector(f1)
-	c1 := New(newRepo(t, sch), sch)
-	if err := c1.ApplyConfig([]byte(`{"dir": "` + t.TempDir() + `"}`)); err != nil {
+	c1 := New(repo, sch)
+	if err := c1.ApplyConfig([]byte(fmt.Sprintf(`{"dir":%q,"remote":%q}`, t.TempDir(), remote))); err != nil {
 		t.Fatal(err)
 	}
 	res, err := c1.Invoke(ctx, "release-publish", []byte(`{"owner":"o","repo":"r"}`))
@@ -153,8 +170,8 @@ func TestReleasePublishDailyTagPolicy(t *testing.T) {
 	// ②当日未发 → 派生 tag 真发。
 	f2 := &fakeGH{existing: []string{"v0.1.0"}}
 	connectors.RegisterOpsConnector(f2)
-	c2 := New(newRepo(t, sch), sch)
-	if err := c2.ApplyConfig([]byte(`{"dir": "` + t.TempDir() + `"}`)); err != nil {
+	c2 := New(repo, sch)
+	if err := c2.ApplyConfig([]byte(fmt.Sprintf(`{"dir":%q,"remote":%q}`, t.TempDir(), remote))); err != nil {
 		t.Fatal(err)
 	}
 	res2, err := c2.Invoke(ctx, "release-publish", []byte(`{"owner":"o","repo":"r"}`))
@@ -176,5 +193,25 @@ func TestReleasePublishTagAbsentWithoutGhFailsExplicit(t *testing.T) {
 	}
 	if _, err := c.Invoke(ctx, "release-publish", []byte(`{"repo":"core_system_workservice"}`)); err == nil {
 		t.Fatal("gh 委托缺席应显式失败")
+	}
+}
+
+func TestMissingPublishBindingLeavesOutputUntouched(t *testing.T) {
+	ctx := context.Background()
+	sch, err := scheme.Load([]byte(strings.Split(testScheme, "  runtime:")[0]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := New(newRepo(t, sch), sch)
+	dir := t.TempDir()
+	if err := c.ApplyConfig([]byte(fmt.Sprintf(`{"dir":%q}`, dir))); err != nil {
+		t.Fatal(err)
+	}
+	_, err = c.Invoke(ctx, "git-push", nil)
+	if err == nil || !strings.Contains(err.Error(), "root Scheme binding") {
+		t.Fatalf("missing binding: %v", err)
+	}
+	if _, err := exec.Command("git", "-C", dir, "rev-parse", "--git-dir").CombinedOutput(); err == nil {
+		t.Fatal("denied publication initialized a Git repository")
 	}
 }

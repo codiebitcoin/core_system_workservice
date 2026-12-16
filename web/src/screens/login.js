@@ -71,7 +71,7 @@ export function forgetSubject() {
  * ① authentik SSO 主按钮；② builtin token 表单（usersys 未声明凭据时 env-token 直通）；
  * ③ 账号密码表单（users 存储密码面——凭据走 usersys LoginRefs secret 哈希恒时比对）。 */
 export function loginScreenHtml(errorText = '') {
-  return '<div class="view-inner" data-cc-login="1">' +
+  return '<div class="view-inner workspace-page" data-cc-login="1">' +
     '<div class="login-wrap"><section class="card login-card">' +
     '<div class="login-brand"><span class="logo-mark">F</span><h1 class="login-title">' + esc(tr('登录')) + '</h1></div>' +
     '<div class="small faint login-sub">' + esc(tr('全站需登录后访问；选择任一方式登录。')) + '</div>' +

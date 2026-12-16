@@ -2,7 +2,7 @@
  * 原样搬移，函数体零改动）；单向依赖：workflows.js → 本模块；detailScreen 因源码锚测试留屏幕入口。 */
 import { esc, trunc, relAge, fmtTimeS } from '../core/format.js';
 import { isTerminalRunStatus, runStatusWord } from './run-identity.js';
-import { chip, chipGo, objRoute, docRoute } from '../render/chips.js';
+import { chip, chipGo, objRoute, docRoute, tagRoute } from '../render/chips.js';
 import { humanDurationOf, attnHumanOf } from './issue125-ui.js';
 import { t as tr, getLocale } from '../core/i18n.js';
 import { htmlModal } from './modal.js';
@@ -82,8 +82,11 @@ export function wfRunSpecNodes(run, wf) {
       key, name: name || phase, phase, title: String(n.title || ''),
       unit: String(n.unit || ''), op: String(n.op || ''), service: String(n.service || ''),
       connector: String(n.connector || ''), provider: String(n.provider || ''),
+      nodeExecute: String(n.nodeExecute || ''), prerequisiteRef: String(n.prerequisiteRef || ''),
+      workflow: String(n.workflow || ''), agentRef: String(n.agentRef || ''),
       executor: String(n.executor || ''), entry: Array.isArray(n.entryEvents) && n.entryEvents.length > 0,
       outputs: Array.isArray(n.outputs) ? n.outputs.map(String) : [],
+      contextFields: n.contextFields || n.contextPassing?.fields || [],
       refDocs: Array.isArray(n.refDocs) ? n.refDocs.map(String) : [],
       refRules: Array.isArray(n.refRules) ? n.refRules.map(String) : [],
       refTags: Array.isArray(n.refTags) ? n.refTags.map(String) : [],
@@ -382,7 +385,7 @@ export function wfTriggerPanelHtml(wf) {
       tr('看这一类触发的完整事件清单'))).join(' ')
     : '';
   const docTags = (s.docTypes || []).slice(0, 6)
-    .map((d) => chipGo(String(d), 'docs/tag/' + encodeURIComponent(String(d)), 'mute', true, tr('按 tag 过滤文档'))).join(' ');
+    .map((d) => chipGo(String(d), tagRoute(String(d)), 'mute', true, tr('按 tag 过滤文档'))).join(' ');
   const entries = (s.entryPoints || []).map((e) => {
     const ph = String(e.phase || e.node || '');
     const evs = (Array.isArray(e.events) ? e.events : []).slice(0, 3).map((x) => wfTriggerLabel(x)).join('、');

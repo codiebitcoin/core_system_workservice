@@ -85,7 +85,7 @@ const agentCLIMaxRetries = 1
 // 不判超时（保守防御，不误杀在途会话）。At=RFC3339Nano）。
 func agentCLISuspendedTooLong(hist []HistoryRow, limit time.Duration) bool {
 	for i := len(hist) - 1; i >= 0; i-- {
-		if hist[i].On == EdgeAgentCLISpawn || hist[i].On == EdgeAgentCLIRetry {
+		if hist[i].On == EdgeAgentCLISpawn || hist[i].On == EdgeAgentCLIRetry || hist[i].On == EdgePrerequisiteReady {
 			at, err := time.Parse(time.RFC3339Nano, hist[i].At)
 			if err != nil {
 				return false
@@ -108,6 +108,22 @@ func agentCLIRetryCount(hist []HistoryRow) int {
 	return n
 }
 
+func agentCLIAttemptFailed(history []HistoryRow, phase string) bool {
+	for i := len(history) - 1; i >= 0; i-- {
+		row := history[i]
+		if row.To != phase {
+			continue
+		}
+		switch row.On {
+		case EdgeAgentCLIError:
+			return true
+		case EdgeAgentCLISpawn, EdgeAgentCLIRetry, EdgeAgentCLIResume:
+			return false
+		}
+	}
+	return false
+}
+
 // agentCLINodeOf 相位 → openai CLI provider 的 agent 执行单元节点（纯查投影）：判据=
 // unit=agent ∧ executor≠inner（inner 归轻量面）∧ provider=openai-cli。provider 缺省
 // （空）=DSH 既有通路不命中本面——旧词形零翻转。
@@ -118,6 +134,13 @@ func agentCLINodeOf(nodes []NodeView, phase string) (NodeView, bool) {
 		}
 	}
 	return NodeView{}, false
+}
+
+func (r *RunLog) agentCLISpawner(node NodeView) AgentCLISpawner {
+	if node.Connector != "" {
+		return r.opts.ConnectorAgentSpawns
+	}
+	return r.opts.OpenAICLISpawns
 }
 
 // AgentCLISpawner run 域 openai CLI agent 节点会话拉起面（可选能力——RunOptions.
@@ -410,11 +433,8 @@ const SignalAgentCLIDone = "OpenAICLISessionCompleted"
 // 与 landAfterAdvanceLocked 落点、retry 回退落点均已留 To==本相位行——门零重复派发。调用方
 // 持 r.mu；OpenAICLISpawns 缺席=零翻转（返回 nil 既有行为面不变）。
 func (r *RunLog) agentCLIGateLocked(run *RunRecord) *spawnReq {
-	if r.opts.OpenAICLISpawns == nil {
-		return nil
-	}
 	node, ok := agentCLINodeOf(run.Nodes, run.Phase)
-	if !ok {
+	if !ok || r.agentCLISpawner(node) == nil {
 		return nil
 	}
 	for _, h := range run.History {
@@ -486,6 +506,9 @@ func (r *RunLog) AgentCLISignal(rec TriggerRecord, session string) {
 		}
 		if run.Status != RunSuspended || run.SuspendWhy != SuspendAgentCLI {
 			continue // 非 agent-cli 挂起态（审批挂起/终态/在途）不作用——继续扫描更旧 run
+		}
+		if pendingPrerequisite(*run) != "" {
+			continue
 		}
 		if rec.Level == "error" || rec.Level == "fatal" {
 			// 失败退出：run 保持挂起。

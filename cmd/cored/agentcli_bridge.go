@@ -51,6 +51,7 @@ const agentCLILoginTimeoutDefault = 20 * time.Minute
 type agentCLIBridge struct {
 	spawns *workflow.AgentCLISpawnLog
 	runs   *workflow.RunLog
+	local  *connectorAgentRuntime
 	mu     sync.Mutex
 	url    string
 	hc     *http.Client
@@ -61,6 +62,9 @@ type agentCLIBridge struct {
 	loginWaits   map[string]time.Time
 }
 
+func (b *agentCLIBridge) RetireStaleAgentCLISpawn(run int64, node string) bool {
+	return b.spawns.RetireStaleAgentCLISpawn(run, node)
+}
 
 // newAgentCLIBridge 构建拉起桥（addr 为空=零翻转不挂接——main.go 闸面判）。
 func newAgentCLIBridge(spawns *workflow.AgentCLISpawnLog, runs *workflow.RunLog, addr string, logf func(string, ...any)) *agentCLIBridge {
@@ -94,6 +98,9 @@ func (b *agentCLIBridge) probeBridge() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("agent-cli 桥 URL 不可解析 %q: %w", b.url, err)
 	}
+	if u.Hostname() == "" {
+		return "", fmt.Errorf("agent-cli 宿主桥未配置")
+	}
 	addr := u.Host
 	if u.Port() == "" {
 		if u.Scheme == "https" {
@@ -120,6 +127,10 @@ func (b *agentCLIBridge) SpawnAgentCLI(run workflow.RunRecord, node workflow.Nod
 	}
 	go func() {
 		defer func() { _ = recover() }() // panic 不崩引擎（缺陷可见由超时闸兜底）
+		if node.Connector != "" {
+			b.spawnConnectorAgent(run, node, req)
+			return
+		}
 		// #247 范式：投递前先探测宿主桥可达——不可达时**不落 started 空壳**，直接落
 		// spawn-error 投影（failureEdge=spawn-error）——缺口可见，挂起超时闸
 		// 兜底落终态。探测通过才 Dispatch 并 POST（单飞判据在 Dispatch 内，探测期并发
@@ -302,6 +313,7 @@ func (b *agentCLIBridge) AgentCLISignal(rec workflow.TriggerRecord, session stri
 	delete(b.loginWaits, loginWaitKey(runN, node))
 	b.mu.Unlock()
 	if status == workflow.SpawnAgentCLIFailed {
+		b.runs.AgentCLISignal(rec, sess)
 		b.logf("agent-cli 桥 CLI 会话失败退出（workflow=%s run=%d node=%s session=%s——run 保持挂起缺口可见）", name, runN, node, session)
 		return
 	}

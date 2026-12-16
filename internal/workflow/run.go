@@ -224,6 +224,7 @@ type RunRecord struct {
 	Status         string          // run 状态（v0.24 词汇四值：triggered 受理/running 首步进行中/suspended 闸锚挂起/failed 驳回终态；相位未投影 run 恒 triggered）
 	Brakes         BrakeView       // 生效刹车值投影（v0.32 刹车首段：声明→留痕面——spec.brakes 钳定后的每锚生效值；新载荷键=代际判别器）
 	TriggerSeq     int64           // 来源触发留痕 seq（可回指 GET /v1/triggers records）
+	ReplayOf       int64           `json:"replayOf,omitempty"` // original failed run
 	EventID        string          // 与发布方回执同源（apply 响应 event.id / event_log.event_id）
 	Type           string          // 事件类型
 	DedupKey       string          // 与发布方回执同源
@@ -270,6 +271,8 @@ type RunRecord struct {
 	// 只对 object 源声明了富节点的 run 生效）。不落行（RunRow 无列——恢复重解析，声明面
 	// 是权威）。
 	Nodes []NodeView `json:"nodes,omitempty"`
+	// TraceNodes is the persisted declaration outline used for historical display.
+	TraceNodes []NodeView `json:"-"`
 	// SuspendWhy 挂起因由（2026-11-27 service session 裁决——新载荷键=代际判别器）：
 	// approval=闸锚挂起（缺省词形=既有口径不标注）；service=service 执行 session 进行中
 	// （ServiceSpawner 挂接时落点即挂起——serviceexec.go）。空=非挂起/未细分。
@@ -329,6 +332,7 @@ type RunState struct {
 	Braked           int64 // 累计冷却门拦阻触发数（v0.32 刹车首段——新载荷键=代际判别器）
 	Capped           int64 // 累计推进拍上限拦阻 run·步数（v0.32 刹车首段——新载荷键=代际判别器）
 	Disabled         int64 // 累计 enabled=false 锚拦阻触发数（v0.58b enabled honoring——新载荷键=代际判别器）
+	EntryFiltered    int64 // Events excluded by a workflow's configured entry document types.
 	Gated            int64 // 累计 Verify 硬 gate 卡 Verify 拦阻 run·步数（G-09/G-12——新载荷键=代际判别器）
 	SelfApproved     int64 // 累计自审批判决消费数（2026-11-28 #4——新载荷键=代际判别器）
 	ApprovalTimedOut int64 // 累计审批挂起超时终态数（issue #26——新载荷键=代际判别器）
@@ -391,6 +395,7 @@ const (
 	// StartReasonDisabledManual enabled=false 锚的**人工显式放行**词形（#473 裁定：manual=显式
 	// 主体意图不门拦；受理成功但 Reason 带本词形——人工触发口面响应体据此注明停用态放行）。
 	StartReasonDisabledManual = "disabled-rule-manual"
+	StartReasonEntryFiltered  = "entry-doc-type-mismatch"
 	StartReasonDedup          = "dedup-group"    // 同 dedupKey 批事件窗口去重
 	StartReasonBatchJoin      = "batch-join"     // 命中在途父 run（#227）
 	StartReasonTimerSkip      = "timer-skip"     // timer 拍撞在途孵化批（#263）
@@ -409,6 +414,7 @@ type ResumeSink interface {
 
 // RunOptions run 投影环可调项（零值可用）。
 type RunOptions struct {
+	ApprovalDefaults func() ApprovalPolicy
 	// RingSize run 环容量（缺省 256）：溢出丢最旧、dropped 计数可见。
 	RingSize int
 	// ParentDedupWindow 父 run 级去重窗口（issue #227——gh-issue-trigger 双入口叠加：
@@ -434,6 +440,8 @@ type RunOptions struct {
 	// 可选能力，缺省 nil=零闸既有行为面零翻转）。注入后 enabled=false 的锚触发留痕仍在、
 	// run 不落（disabled 计数可见）；判定缺席（未命中/解析失败）=放行（缺口可见不静默拦）。
 	EnabledRules EnabledResolver
+	// Installed rejects events and manual starts outside an explicitly installed workflow set.
+	Installed func(name string, nested bool) bool
 	// Authorizations 授权记忆面（T-SEC-01b——可选能力，nil=零授权记忆：闸锚每次询问，既有
 	// 行为面零翻转）。注入后：闸锚人审判断前先 Check(workflow, action, rv)——remembered=
 	// 已授权放行（history 行 grant-remembered）；未记住/已失效/出错=既有询问流；人工批准
@@ -567,12 +575,17 @@ type RunOptions struct {
 	// （builtin/generated/script 三型），完成回执经 NodeExecuteSignal 续行；产物 sha 由
 	// 实现侧入 run 上下文账（storages/node-executes/<name>/<sha> 幂等复用）。
 	NodeExecuteRunner NodeExecuteRunner
+	NodePrerequisites NodePrerequisiteRunner
+	// DeferNodeExecuteRecovery lets the host finish wiring the runner's callback before redispatch.
+	DeferNodeExecuteRecovery bool
 	// OpenAICLISpawns openai CLI agent 节点会话拉起面（issue #324 feat(agent)——可选能力，
 	// nil=零翻转：provider=openai-cli 的 unit=agent 节点照旧纯查表推进不挂起不拉起）。挂接后
 	// run 落该词形节点即挂起（suspendWhy=agent-cli）+ 拉起投影（锁内收集锁外派发）；桥侧
 	// 登录检测/登录 URL 透出（OpenAILoginRequired 事件）/轮询/超时闸与 CLI 子进程会话都在
 	// 实现侧；完成信号经 AgentCLISignal 续行（on=agentcli-resume，会话锚随行回填——G-08）。
 	OpenAICLISpawns AgentCLISpawner
+	// ConnectorAgentSpawns runs agent nodes that explicitly select a local ConnectorOps.
+	ConnectorAgentSpawns AgentCLISpawner
 	// AgentCLISuspendTimeout agent-cli 挂起超时阈值（issue #324——可选覆盖，零值=
 	// agentCLISuspendTimeout 缺省 20min，登录 OAuth device 流人工完成窗口含在内）。
 	// Advance 超时闸对 SuspendWhy=agent-cli 且无完成回执的 run 先自动重试一次拉起
@@ -662,6 +675,8 @@ type DiffSummarizer interface {
 type RunLog struct {
 	opts RunOptions
 
+	prerequisitesInFlight map[int64]bool // guarded by mu
+
 	// 产出闸（2026-12-04 事故根治）：所有 run 的必经入口 StartRunOutcome 做滑动窗口限速。
 	// 事故实测：循环在 90 秒内产出 496 个 run（≈8/秒），load 冲到 317、SSH/控制台全挂；
 	// wake 层节流无效（run 不经 Wake 创建），必须在受理入口掐。
@@ -673,10 +688,11 @@ type RunLog struct {
 	ring                   []RunRecord
 	started                int64
 	dropped                int64
-	advances               int64                               // 累计异步推进 run·步数（v0.26 异步推进入口 Advance 累加；advance.go）
-	braked                 int64                               // 累计冷却门拦阻触发数（v0.32 刹车首段——新载荷键=代际判别器）
-	capped                 int64                               // 累计推进拍上限拦阻 run·步数（v0.32 刹车首段——新载荷键=代际判别器）
-	disabled               int64                               // 累计 enabled=false 锚拦阻触发数（v0.58b enabled honoring——新载荷键=代际判别器）
+	advances               int64 // 累计异步推进 run·步数（v0.26 异步推进入口 Advance 累加；advance.go）
+	braked                 int64 // 累计冷却门拦阻触发数（v0.32 刹车首段——新载荷键=代际判别器）
+	capped                 int64 // 累计推进拍上限拦阻 run·步数（v0.32 刹车首段——新载荷键=代际判别器）
+	disabled               int64 // 累计 enabled=false 锚拦阻触发数（v0.58b enabled honoring——新载荷键=代际判别器）
+	entryFiltered          int64
 	gated                  int64                               // 累计 Verify 硬 gate 卡 Verify 拦阻 run·步数（G-09/G-12——新载荷键=代际判别器）
 	selfApproved           int64                               // 累计自审批判决消费数（2026-11-28 #4——新载荷键=代际判别器）
 	approvalTimedOut       int64                               // 累计审批挂起超时终态数（issue #26——Advance 超时闸累加）
@@ -771,7 +787,9 @@ func NewRunLog(opts *RunOptions) *RunLog {
 			// 即永久悬挂（sweep.apply 缺省 false 只统计不收敛）。恢复装载后对命中 run
 			// 重发一次 RunNode（与 Advance 派发同款锁外 goroutine + panic 屏蔽）；留痕行
 			// on=nodeExecute-run（Note=重启重派注记），回执仍走 NodeExecuteSignal 同一续行。
-			r.redispatchNodeExecuteOnBoot()
+			if !r.opts.DeferNodeExecuteRecovery {
+				r.RecoverNodeExecutions()
+			}
 		}
 	}
 	return r
@@ -813,10 +831,19 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 	// core-workflow 指向 core-system-developer-loop（runtime.workflows.default 同词），按目标名
 	// 重新解析——entry:DocApplied 入口边与 enabled 判定锚均落到 developer-loop 本体。判定在锁外
 	// （别名闭包读 scheme 不持 r.mu），缺席/自映射=既有行为面零翻转。
-	if r.opts.RouteAlias != nil && wf != "" {
-		if target, ok := r.opts.RouteAlias(wf); ok && target != "" && target != wf {
-			wf, source, phases, trans = resolveRunAnchor("workflows/" + target)
-		}
+	if route := r.resolveStartRoute(rec.Route); route != rec.Route {
+		wf, source, phases, trans = resolveRunAnchor(route)
+	}
+	guide := rec.Type == ProjectGuideEvent && rec.Source == "manual" && wf == "simple-shot"
+	if guide {
+		spec := builtinSpec(wf, []Phase{Idle, Analyzing, AwaitingApproval, Executing, Reporting})
+		phases, trans = phaseNames(spec.Phases), transitionRows(spec.Transitions)
+	}
+	if r.opts.Installed != nil && !r.opts.Installed(wf, rec.ParentRun > 0) && !guide {
+		r.mu.Lock()
+		r.disabled++
+		r.mu.Unlock()
+		return StartOutcome{Accepted: false, Reason: "workflow-not-installed"}
 	}
 	// 对象 spec 解析接线（v0.27 表投影首段+v0.28 相位投影，workflows 规则 16）：object
 	// 源且装配层注入了解析面 → 对象自声明 spec 一次解析两面投影（相位序列+声明表，声明→
@@ -829,6 +856,7 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 	var approvalPolicy ApprovalPolicy
 	var nodes []NodeView
 	var workflowScope string
+	var entryPhase string
 	agent := "" // #16 执行 agent 锚（对象 spec 解析；空=未声明——诚实缺席）
 	// #39/#42 + H1/H2/H3 四声明面：builtin 源零值（零翻转）；object 源随 spec 一次解析随行。
 	var verification VerificationView
@@ -837,7 +865,17 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 	var rollbackDecl RollbackView
 	if r.opts.Specs != nil {
 		view := r.opts.Specs.ResolveSpec(wf)
+		if view.BindingError != "" {
+			return StartOutcome{Reason: view.BindingError}
+		}
 		workflowScope = view.Scope
+		if rec.ReplayWorkflowScope != "" && rec.ReplayWorkflowScope != workflowScope {
+			return StartOutcome{Accepted: false, Reason: "workflow-scope-changed"}
+		}
+		if wf == "core-system-developer-loop" && view.MutableTopology &&
+			len(view.Phases) > 0 && len(view.Transitions) > 0 {
+			source = SpecObject
+		}
 		if source == SpecObject {
 			if len(view.Transitions) > 0 {
 				trans = view.Transitions
@@ -845,6 +883,16 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 			if len(view.Phases) > 0 {
 				phases = view.Phases
 			}
+		}
+		if phase, filtered := view.documentEntry(rec); filtered {
+			if phase == "" || !containsPhase(phases, phase) {
+				r.mu.Lock()
+				r.entryFiltered++
+				r.mu.Unlock()
+				out.Reason = StartReasonEntryFiltered
+				return
+			}
+			entryPhase = phase
 		}
 		// 节点投影随 run 快照（2026-11-27 service session 裁决——service 落点判定纯内存，
 		// 运行期零文件 IO）。口径与 approvalMode 同款：docs 对象命中即投影（builtin 遮蔽下
@@ -858,6 +906,20 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 			approvalMode = view.ApprovalMode // spec.approval.mode=auto|agent 投影（Agent 节点自动判断/自动级别）
 		}
 	}
+	if r.opts.ApprovalDefaults != nil {
+		defaults := r.opts.ApprovalDefaults()
+		if approvalMode == "" {
+			approvalMode = defaults.Mode
+			approvalPolicy.Mode = defaults.Mode
+		}
+		if approvalPolicy.AutoCriteria == "" {
+			approvalPolicy.AutoCriteria = defaults.AutoCriteria
+		}
+		if approvalPolicy.MaxRiskLevel == "" {
+			approvalPolicy.MaxRiskLevel = defaults.MaxRiskLevel
+		}
+	}
+
 	// 刹车首段（v0.32，workflows 规则 17）：每锚生效刹车值（表驱动——spec.brakes → 强制
 	// 默认钳定 → 生效值；声明→留痕面投影不依赖挂接态）。冷却门只在刹车闸挂接时生效（未挂
 	// 接=零刹车既有行为面零翻转——基线保护）：同锚同 involved 最新 run 受理时刻起 cooldown
@@ -1003,7 +1065,11 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 		// 多节点入口切入（2026-11-27 解释器多入口：如用户对话修改文档或临时 BugDoc 触发 DocApplied，
 		// 声明表含 on="entry:DocApplied" → 直接切入 Planning / doc-apply 节点，再顺沿 advance 进入 Executing）。
 		if rec.Type != "" {
-			if entryTo, ok := stepByTable(trans, phase, "entry:"+rec.Type); ok {
+			entryTo, ok := entryPhase, entryPhase != ""
+			if !ok {
+				entryTo, ok = stepByTable(trans, phase, "entry:"+rec.Type)
+			}
+			if ok {
 				hist = append(hist, HistoryRow{From: phase, To: entryTo, On: "entry:" + rec.Type, At: stampNano(rec.ReceivedAt)})
 				phase, status = entryTo, RunRunning
 			}
@@ -1037,7 +1103,10 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 		// 相位推进器首段（v0.23）+显式迁移表首段（v0.25）：受理即启动信号——引擎单步迁移
 		// 判定，按声明表查推进行（from=当前入口相位 on=advance）并把状态词翻转为 running
 		//（stepByTable 纯查表，判定口径见包注释——序列前进=表的特例）。
-		if status != RunSuspended { // 受理首步 advance（v0.23 口径——triggered 无入口/running 有入口都推；仅 inner 钩子挂起拦步）
+		entryCLI, isCLI := agentCLINodeOf(nodes, phase)
+		if status != RunSuspended && isCLI && entryCLI.AgentWorkRef != "" {
+			status = RunRunning
+		} else if status != RunSuspended { // 受理首步 advance（v0.23 口径——triggered 无入口/running 有入口都推；仅 inner 钩子挂起拦步）
 			if next, ok := stepByTable(trans, phase, EdgeAdvance); ok {
 				hist = append(hist, HistoryRow{From: phase, To: next, On: EdgeAdvance, At: stampNano(rec.ReceivedAt)})
 				phase, status = next, RunRunning
@@ -1081,7 +1150,7 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 		Verification: verification, OnFailed: onFailed, OnEscalate: onEscalate, Rollback: rollbackDecl,
 		TriggerSeq: rec.Seq, EventID: rec.EventID, Type: rec.Type, DedupKey: rec.DedupKey,
 		Route: rec.Route, Owner: rec.Owner, Target: b.Target, Involved: rec.Involved, Agent: agent, StartedAt: rec.ReceivedAt,
-		ParentRun: rec.ParentRun,
+		ParentRun: rec.ParentRun, ReplayOf: rec.ReplayOf,
 		Relations: seedRunRelationsFromInvolved(rec.Involved),
 		Title:     deriveRunTitle(rec, wf, r.opts.IssueTitle), // #339 任务名（确定性源缓存命中才落——未命中异步补名）
 	}
@@ -1148,12 +1217,18 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 	// nodeExecute 落点钩子（node-execute.md v2——与 connectops 零复用的独立执行面）：
 	// 受理首步直落 unit=nodeExecute 且 NodeExecuteRunner 已挂接 → 与 Advance 同一挂起-派发
 	// 落面（首步不走 landAfterAdvanceLocked 的既有缺口——入口节点机械越过不执行）。
-	if nr.Status == RunRunning && r.opts.NodeExecuteRunner != nil && Phase(nr.Phase) != AwaitingApproval {
+	if nr.Status == RunRunning && Phase(nr.Phase) != AwaitingApproval {
 		if node, ok := nodeExecuteNodeOf(nr.Nodes, nr.Phase); ok {
-			nr.History = append(nr.History, HistoryRow{From: nr.Phase, To: nr.Phase, On: EdgeNodeExecuteRun, At: stampNano(rec.ReceivedAt)})
-			nr.Status = RunSuspended
-			nr.SuspendWhy = SuspendNodeExecute
-			judgeQ = append(judgeQ, spawnReq{kind: spawnKindNodeExecute, run: nr, node: node})
+			if r.opts.NodeExecuteRunner != nil {
+				nr.History = append(nr.History, HistoryRow{From: nr.Phase, To: nr.Phase, On: EdgeNodeExecuteRun, At: stampNano(rec.ReceivedAt)})
+				nr.Status = RunSuspended
+				nr.SuspendWhy = SuspendNodeExecute
+				judgeQ = append(judgeQ, spawnReq{kind: spawnKindNodeExecute, run: nr, node: node})
+			} else if requiresNodeExecution(node) {
+				nr.History = append(nr.History, HistoryRow{From: nr.Phase, To: nr.Phase, On: EdgeNodeExecuteError,
+					At: stampNano(rec.ReceivedAt), Note: "NodeExecute 执行器未启用"})
+				nr.Status = RunFailed
+			}
 		}
 	}
 	// service 落点钩子（2026-11-28 sybran-release-update 用户自有 workflow 首条真派发——
@@ -1167,15 +1242,23 @@ func (r *RunLog) StartRunOutcome(rec TriggerRecord, b ExecutorBinding) (out Star
 			judgeQ = append(judgeQ, spawnReq{kind: spawnKindService, run: nr, node: node})
 		}
 	}
-	// agent-cli 落点钩子（issue #324——与 service/ops 钩子同缺口同修法：受理首步直落
-	// provider=openai-cli 的 unit=agent 且 OpenAICLISpawns 已挂接 → 挂起+拉起派发；入口
-	// 节点机械越过不执行的既有缺口不在本词形重现）。
-	if nr.Status == RunRunning && r.opts.OpenAICLISpawns != nil && Phase(nr.Phase) != AwaitingApproval {
+	if nr.Status == RunRunning && Phase(nr.Phase) != AwaitingApproval {
 		if node, ok := agentCLINodeOf(nr.Nodes, nr.Phase); ok {
-			nr.History = append(nr.History, HistoryRow{From: nr.Phase, To: nr.Phase, On: EdgeAgentCLISpawn, At: stampNano(rec.ReceivedAt)})
-			nr.Status = RunSuspended
-			nr.SuspendWhy = SuspendAgentCLI
-			judgeQ = append(judgeQ, spawnReq{kind: spawnKindAgentCLI, run: nr, node: node})
+			if r.agentCLISpawner(node) != nil {
+				nr.History = append(nr.History, HistoryRow{From: nr.Phase, To: nr.Phase, On: EdgeAgentCLISpawn, At: stampNano(rec.ReceivedAt)})
+				nr.Status = RunSuspended
+				nr.SuspendWhy = SuspendAgentCLI
+				judgeQ = append(judgeQ, spawnReq{kind: spawnKindAgentCLI, run: nr, node: node})
+			} else if node.Connector != "" || node.PrerequisiteRef != "" {
+				nr.History = append(nr.History, HistoryRow{From: nr.Phase, To: nr.Phase, On: EdgeAgentCLIError,
+					At: stampNano(rec.ReceivedAt), Note: "ConnectorOps Agent 执行器未启用"})
+				nr.Status = RunFailed
+			}
+		}
+	}
+	if node, ok := nodeOfPhase(nr.Nodes, nr.Phase); ok && nr.Status == RunRunning && node.PrerequisiteRef != "" {
+		if sp := r.landAfterAdvanceLocked(&nr, nr.Phase); sp != nil {
+			judgeQ = append(judgeQ, *sp)
 		}
 	}
 	r.ring = append(r.ring, nr)
@@ -1343,7 +1426,13 @@ func (r *RunLog) SweepStaleSuspended(threshold time.Duration, now time.Time, dry
 			continue // 已收敛（幂等）
 		}
 		eff := sweepThresholdForBudget(threshold, run.SuspendWhy, r.governance(), r.serviceTimeoutForRun(*run))
-		if !run.StartedAt.IsZero() && now.Sub(run.StartedAt) < eff {
+		started := run.StartedAt
+		if run.SuspendWhy == SuspendNodeExecute {
+			if dispatched, err := time.Parse(time.RFC3339Nano, lastNodeExecuteDispatch(*run)); err == nil {
+				started = dispatched
+			}
+		}
+		if !started.IsZero() && now.Sub(started) < eff {
 			continue
 		}
 		candidates++
@@ -1642,7 +1731,7 @@ func (r *RunLog) stateLocked() RunState {
 	copy(runs, r.ring)
 	drops := make([]BatchDedupDrop, len(r.batchDrops))
 	copy(drops, r.batchDrops)
-	return RunState{Started: r.started, Dropped: r.dropped, Advances: r.advances, Braked: r.braked, Capped: r.capped, Disabled: r.disabled, Gated: r.gated, SelfApproved: r.selfApproved, ApprovalTimedOut: r.approvalTimedOut, ServiceTimedOut: r.serviceTimedOut, ServiceProbeRetried: r.serviceProbeRetried, ServiceProbeTimedOut: r.serviceProbeTimedOut, InnerRetried: r.innerRetried, InnerTimedOut: r.innerTimedOut, SuspendedStallTimedOut: r.suspendedStallTimedOut, FanoutZeroJoinTimedOut: r.fanoutZeroJoinTimedOut, SignalMissed: r.signalMissed, BatchJoined: r.batchJoined, BatchDeduped: r.batchDeduped, BatchDedups: drops, TimerSkipped: r.timerSkipped, CircuitBroken: r.circuitBroken, Runs: runs}
+	return RunState{Started: r.started, Dropped: r.dropped, Advances: r.advances, Braked: r.braked, Capped: r.capped, Disabled: r.disabled, EntryFiltered: r.entryFiltered, Gated: r.gated, SelfApproved: r.selfApproved, ApprovalTimedOut: r.approvalTimedOut, ServiceTimedOut: r.serviceTimedOut, ServiceProbeRetried: r.serviceProbeRetried, ServiceProbeTimedOut: r.serviceProbeTimedOut, InnerRetried: r.innerRetried, InnerTimedOut: r.innerTimedOut, SuspendedStallTimedOut: r.suspendedStallTimedOut, FanoutZeroJoinTimedOut: r.fanoutZeroJoinTimedOut, SignalMissed: r.signalMissed, BatchJoined: r.batchJoined, BatchDeduped: r.batchDeduped, BatchDedups: drops, TimerSkipped: r.timerSkipped, CircuitBroken: r.circuitBroken, Runs: runs}
 }
 
 // stepByTable 迁移判定（v0.25 显式迁移表首段，workflows 规则 14——纯查表）：声明表内命中
@@ -1672,19 +1761,40 @@ func RunAnchor(routeTarget string) (wf, source string) {
 // 口径见包注释；直接引用按 builtin 注册表解析，未命中=平台对象引用（SpecObject，锚保留、
 // 相位/表皆零投影——对象 spec 随文档面，投影由装配层注入的解析面承接，v0.27 表投影+v0.28
 // 相位投影）。
-func resolveRunAnchor(routeTarget string) (wf, source string, phases []string, trans []TransitionRow) {
+func runAnchorName(routeTarget string) string {
 	if name, ok := strings.CutPrefix(routeTarget, "workflows/"); ok && name != "" {
-		if IsBuiltin(name) {
-			spec := Builtin(name)
-			return spec.Name, SpecBuiltin, phaseNames(spec.Phases), transitionRows(spec.Transitions)
-		}
-		return name, SpecObject, nil, nil // 平台对象引用：锚可见，spec 随文档面
+		return name
 	}
 	if _, ok := strings.CutSuffix(routeTarget, "-workflow"); ok && routeTarget != "-workflow" {
-		spec := Builtin(ReconcileWorkflow) // 对账锚 → 对账循环锚 core-workflow（owner 维度在留痕）
+		return ReconcileWorkflow
+	}
+	return ""
+}
+
+func resolveRunAnchor(routeTarget string) (wf, source string, phases []string, trans []TransitionRow) {
+	name := runAnchorName(routeTarget)
+	if name == "" {
+		return "", "", nil, nil
+	}
+	if IsBuiltin(name) {
+		spec := Builtin(name)
 		return spec.Name, SpecBuiltin, phaseNames(spec.Phases), transitionRows(spec.Transitions)
 	}
-	return "", "", nil, nil // 防御性：非 workflow 家族原文原样可见（空锚）
+	return name, SpecObject, nil, nil
+}
+
+func (r *RunLog) resolveStartRoute(route string) string {
+	name := runAnchorName(route)
+	if r.opts.RouteAlias != nil && name != "" {
+		if alias, ok := r.opts.RouteAlias(name); ok && alias != "" && alias != name {
+			return "workflows/" + alias
+		}
+	}
+	return route
+}
+
+func (r *RunLog) workflowTarget(route string) string {
+	return runAnchorName(r.resolveStartRoute(route))
 }
 
 // phaseNames 相位序列投影为字符串切片（声明面 → 留痕面；顺序保留）。

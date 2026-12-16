@@ -538,8 +538,14 @@ func assembleSetup(fl *coredFlags, secrets *secretstore.Store, applier apiserver
 // 秘密源=秘密库。三缺一时面仍在但发送会显式 503（「模型账号未配置」），不静默假装回复。
 func assembleSessionChat(fl *coredFlags, objects apiserver.ObjectSource, secrets *secretstore.Store) *sessionchat.Service {
 	dir := ""
-	if fl != nil && fl.OpsDB != nil && *fl.OpsDB != "" {
+	if fl != nil && fl.OpsDB != nil && *fl.OpsDB != "" &&
+		!strings.HasPrefix(strings.TrimSpace(*fl.OpsDB), mariadbDSNPrefix) {
 		dir = filepath.Join(filepath.Dir(*fl.OpsDB), "chat")
+	} else if fl != nil && fl.MediaRoot != nil && *fl.MediaRoot != "" {
+		dir = filepath.Join(*fl.MediaRoot, "chat")
+	}
+	if configured := strings.TrimSpace(os.Getenv("CORE_SYSTEM_CHAT_DIR")); configured != "" {
+		dir = configured
 	}
 	var objs sessionchat.ObjectGetter
 	if objects != nil {

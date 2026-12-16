@@ -1,3 +1,4 @@
+import { SETTINGS_SECTIONS } from '../src/core/settings-sections.js';
 /* issue262-devops-metric-nav.test.mjs —— #262 magpie-metric 归 devops 工作台：
  * ① NAV_TREE 归属：sys 侧栏无「LLM 指标」，devops items 有且唯一；
  * ② 老深链 #/magpie-metric 路由保留，paintNav 按 NAV_TREE 切到 devops；
@@ -18,7 +19,7 @@ const MAIN = SRC('../src/main.js');
 function navTreeOf(src = MAIN) {
   const treeSrc = src.match(/const NAV_TREE = \[[\s\S]*?\n\];/);
   assert.ok(treeSrc, 'NAV_TREE 源码应可定位');
-  return new Function('BRAND', 'DEV_ROUTE', treeSrc[0] + '\nreturn NAV_TREE;')('Fio', 'dev-overview');
+  return new Function('BRAND', 'DEV_ROUTE', 'const SETTINGS_SECTIONS = ' + JSON.stringify(SETTINGS_SECTIONS) + ';\n' + treeSrc[0] + '\nreturn NAV_TREE;')('Fio', 'dev-overview');
 }
 
 /* T-UI-01（2026-12-04）侧栏重组：items 含可折叠组对象 {label,items:[…]}——
@@ -46,7 +47,7 @@ test('#262 ①NAV_TREE：sys 侧栏无 LLM 指标，devops 侧栏有且唯一', 
 
 test('#262 ②老深链保留 + 归属切 devops 的数据源', () => {
   /* #260 分块后屏一律走 lazyScreen：路由词仍在，加载器指向 magpie-metric 屏模块。 */
-  assert.match(MAIN, /magpieMetric: \(\) => import\('\.\/screens\/magpie-metric\.js'\)/, '屏懒加载器在册');
+  assert.match(MAIN, /magpieMetric: \(\) => (?:loadWorkspaceScreen\()?import\('\.\/screens\/magpie-metric\.js'\)/, '屏懒加载器在册');
   assert.match(MAIN, /\.route\('magpie-metric', lazyScreen\('magpieMetric'\)\)/, '路由词保留可深链');
   const paint = MAIN.match(/function paintNav\(route\) \{[\s\S]*?\n\}/);
   assert.ok(paint, 'paintNav 源码应可定位');

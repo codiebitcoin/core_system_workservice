@@ -258,6 +258,15 @@ func (l *Ledger) Login(st Store, user string, got string, now time.Time, expecte
 // 任一 nil error=命中。face 缺席/op 词形不合规/调用报错=该条不命中（fail-closed，绝不
 // fallback 放行）；凭据零日志零回显——失败事件只记粗粒度词，connector 报错细节不进事件。
 func (l *Ledger) LoginRefs(st Store, user string, got string, now time.Time, expected [][]string, connectorRefs []string) (*LoginSession, error) {
+	return l.loginRefs(st, user, got, now, expected, connectorRefs, "")
+}
+
+// LoginBuiltinRoot records the authentication source only after the configured password matches.
+func (l *Ledger) LoginBuiltinRoot(st Store, user, got, expected, source string, now time.Time) (*LoginSession, error) {
+	return l.loginRefs(st, user, got, now, [][]string{{expected}}, nil, source)
+}
+
+func (l *Ledger) loginRefs(st Store, user string, got string, now time.Time, expected [][]string, connectorRefs []string, source string) (*LoginSession, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if (len(expected) == 0 || allRefsEmpty(expected)) && len(connectorRefs) == 0 {
@@ -283,7 +292,14 @@ func (l *Ledger) LoginRefs(st Store, user string, got string, now time.Time, exp
 				continue // 词形不合规=该条不命中
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), connectorAuthTimeout)
-			err := l.connector.Auth(ctx, name, op, subjectTail(user), got)
+			var err error
+			if provider, ok := l.connector.(interface {
+				AuthSource(context.Context, string, string, string, string) (string, error)
+			}); ok {
+				source, err = provider.AuthSource(ctx, name, op, subjectTail(user), got)
+			} else {
+				err = l.connector.Auth(ctx, name, op, subjectTail(user), got)
+			}
 			cancel() // 凭据即弃——超时不重试（重试只会重放凭据）
 			if err == nil {
 				hit = true
@@ -296,7 +312,7 @@ func (l *Ledger) LoginRefs(st Store, user string, got string, now time.Time, exp
 		return nil, ErrUnauthorized
 	}
 	tok := newSessionToken()
-	sess := &LoginSession{Token: tok, User: user, LoginAt: now, ExpiresAt: now.Add(l.idleTTL)}
+	sess := &LoginSession{Token: tok, User: user, AuthSource: source, LoginAt: now, ExpiresAt: now.Add(l.idleTTL)}
 	if err := l.recordSession(sess); err != nil {
 		return nil, err
 	}
@@ -372,6 +388,25 @@ func (l *Ledger) Logout(token string) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	delete(l.sessions, token)
+	return nil
+}
+
+// RevokeUserSessions invalidates every cored session for a canonical user.
+func (l *Ledger) RevokeUserSessions(user string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.persistence != nil {
+		store, ok := l.persistence.(interface{ RemoveUserLoginSessions(string) error })
+		if !ok || store.RemoveUserLoginSessions(user) != nil {
+			return ErrSessionUnavailable
+		}
+		return nil
+	}
+	for token, session := range l.sessions {
+		if session.User == user {
+			delete(l.sessions, token)
+		}
+	}
 	return nil
 }
 

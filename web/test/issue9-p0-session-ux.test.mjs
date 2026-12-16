@@ -37,8 +37,9 @@ test('#9 P0-2 两落点接线：会话清单与转录读面都走 loadRace + 失
   assert.match(streamSrc, /void refreshTranscript\(el, f\)/, '转录重试重读');
 });
 
-test('#475 落点单源：composer 下仅一处入口，编辑后才更新绑定', () => {
-  assert.match(chatSrc, /composerHtmlInner\(can && !readOnly, false\)[^]*?data-cc-target-bar/);
+test('#475 落点单源：composer 内仅一处入口，确认后才更新绑定', () => {
+  assert.match(chatSrc, /data-cc-composer[^]*?data-cc-target-bar[^]*?data-cc-send/);
+  assert.equal((chatSrc.match(/data-cc-target-bar/g) || []).length, 1);
   assert.doesNotMatch(chatSrc, /data-cc-target-head|data-cc-target-finalize/);
   assert.match(targetSrc, /htmlModal\(\{ title: tr\('选择落点'\), node: form \}\)/);
   assert.match(targetSrc, /form.addEventListener\('submit'[^]*?bindTarget\(el, faces\(\), target\)/);

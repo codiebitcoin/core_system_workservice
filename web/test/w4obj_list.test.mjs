@@ -53,17 +53,17 @@ test('objlistRows：跨页序号稳定，pages 计算有界', () => {
   assert.equal(p2.pages, 2)
 })
 
-test('objlistScreenHtml：过滤区 / 标号 / 在册 N / 当前页 / 行链接均在场', () => {
+test('objlistScreenHtml：过滤区 / 列头 / 在册 N / 当前页 / 行链接均在场', () => {
   const view = objlistRows(objs, { kind: '', scope: '', tag: '', q: '', page: 1 }, ctx, tagIndex())
   const html = objlistScreenHtml(view, { kindValues: ['Agent', 'Goal', 'Task'], scopeValues: ['global'], tagValues: ['core'], q: '' }, null)
   assert.match(html, /data-objs-kind/)
   assert.match(html, /data-objs-scope/)
   assert.match(html, /data-objs-tag/)
-  assert.match(html, /#1/, '标号')
+  assert.match(html, /objlist-result-head/, '表头')
   assert.match(html, /在册 4/, '在册 N 显式')
   assert.match(html, /第 1 页 · 共 1 页/, '分页=上一页/下一页 + 计数词形')
   assert.doesNotMatch(html, /当前页\s*\d+\s*\/\s*\d+/, '裸「1/16」词形清零 (#123)')
-  assert.doesNotMatch(html, /可编辑/, '普遍态「可编辑」徽章噪音清零 (#123)')
+  assert.doesNotMatch(html, /class="chip[^"]*"[^>]*>可编辑</, '普遍态「可编辑」徽章噪音清零 (#123)')
   assert.match(html, /data-go="obj\/Agent\/global\/core"/, '点行进 #/obj 编辑')
   assert.match(html, /data-objs-page="next"/, '分页按钮')
 })

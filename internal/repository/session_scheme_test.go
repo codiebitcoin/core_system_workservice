@@ -12,7 +12,7 @@ func TestDefaultSessionSchemeThreeStages(t *testing.T) {
 	if err := ValidateSessionScheme(s); err != nil {
 		t.Fatalf("默认 scheme 应合法：%v", err)
 	}
-	want := map[string]string{"s1": "背景装配", "s2": "任务执行", "s3": "整理复盘"}
+	want := map[string]string{"s1": "背景装配", "s2": "预更新草稿", "s3": "属性回整"}
 	for _, st := range s {
 		if want[st.ID] != st.Label {
 			t.Fatalf("%s label=%q want %q", st.ID, st.Label, want[st.ID])

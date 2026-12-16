@@ -5,9 +5,9 @@ import { confirmModal } from './modal.js';
 const endpoint = 'v1/system/space-cleanup';
 
 export function spaceCleanupHtml() {
-  return '<details class="card" data-space-cleanup style="margin-top:12px">' +
-    '<summary class="card-h"><span class="h-title">' + esc(tr('空间清理')) + '</span></summary>' +
-    '<div class="card-b"><p>' + esc(tr('清理当前实例已结束的运行记录与原始会话。保留在途运行、派发输入和审计历史。')) + '</p>' +
+  return '<details class="workspace-surface sys-cleanup" data-space-cleanup>' +
+    '<summary class="sys-cleanup-heading"><span>' + esc(tr('空间清理')) + '</span></summary>' +
+    '<div class="sys-panel-body"><p>' + esc(tr('清理当前实例已结束的运行记录与原始会话。保留在途运行、派发输入和审计历史。')) + '</p>' +
     '<div data-space-preview></div><p role="status" data-space-result></p></div></details>';
 }
 

@@ -31,6 +31,8 @@ const (
 	ImplBuiltin   = "builtin"
 	ImplGenerated = "generated"
 	ImplScript    = "script"
+	ImplCLI       = "cli"
+	ImplBootstrap = "bootstrap"
 )
 
 // schemeMode 词形（缺省 optional，由系统决定是否跳过 scheme）。
@@ -58,6 +60,12 @@ type ScriptSpec struct {
 	Body    string `json:"body,omitempty" yaml:"body,omitempty"`
 }
 
+// CLISpec launches a command with literal arguments and passes the node input as JSON on stdin.
+type CLISpec struct {
+	Command string   `json:"command" yaml:"command"`
+	Args    []string `json:"args,omitempty" yaml:"args,omitempty"`
+}
+
 // GeneratedSpec generated 型声明（SpecRef 指 developer-system 的自实现任务锚）。
 type GeneratedSpec struct {
 	SpecRef string   `json:"specRef,omitempty" yaml:"specRef,omitempty"`
@@ -69,19 +77,36 @@ type GeneratedSpec struct {
 
 // Implementation 三型实现声明（type 必填；其余按型出现）。
 type Implementation struct {
-	Type      string        `json:"type" yaml:"type"`
-	Script    ScriptSpec    `json:"script,omitempty" yaml:"script,omitempty"`
-	Generated GeneratedSpec `json:"generated,omitempty" yaml:"generated,omitempty"`
+	Type      string         `json:"type" yaml:"type"`
+	Script    ScriptSpec     `json:"script,omitempty" yaml:"script,omitempty"`
+	CLI       CLISpec        `json:"cli,omitempty" yaml:"cli,omitempty"`
+	Generated GeneratedSpec  `json:"generated,omitempty" yaml:"generated,omitempty"`
+	Bootstrap *BootstrapSpec `json:"bootstrap,omitempty" yaml:"bootstrap,omitempty"`
 }
 
 // NodeExecuteOps 节点执行对象 spec（kind=NodeExecuteOps，新增 scheme kind 的执行面投影）。
 type NodeExecuteOps struct {
-	Name           string         `json:"name" yaml:"name"`
-	Scope          string         `json:"scope,omitempty" yaml:"scope,omitempty"`
-	SchemeMode     string         `json:"schemeMode,omitempty" yaml:"schemeMode,omitempty"`
-	SchemeRef      string         `json:"schemeRef,omitempty" yaml:"schemeRef,omitempty"`
-	Implementation Implementation `json:"implementation" yaml:"implementation"`
-	Ops            []string       `json:"ops,omitempty" yaml:"ops,omitempty"`
+	ObjectName       string              `json:"-" yaml:"-"`
+	ResourceVersion  int64               `json:"-" yaml:"-"`
+	Name             string              `json:"name" yaml:"name"`
+	Scope            string              `json:"scope,omitempty" yaml:"scope,omitempty"`
+	SchemeMode       string              `json:"schemeMode,omitempty" yaml:"schemeMode,omitempty"`
+	SchemeRef        string              `json:"schemeRef,omitempty" yaml:"schemeRef,omitempty"`
+	Implementation   Implementation      `json:"implementation" yaml:"implementation"`
+	Ops              []string            `json:"ops,omitempty" yaml:"ops,omitempty"`
+	Remote           *ExecutionMachine   `json:"remote,omitempty" yaml:"remote,omitempty"`
+	Container        *ExecutionContainer `json:"container,omitempty" yaml:"container,omitempty"`
+	RequiresCommands []string            `json:"requiresCommands,omitempty" yaml:"requiresCommands,omitempty"`
+	CredentialFiles  map[string]string   `json:"credentialFiles,omitempty" yaml:"credentialFiles,omitempty"`
+}
+
+type ExecutionMachine struct {
+	Provider string `json:"provider" yaml:"provider"`
+	Worker   string `json:"worker,omitempty" yaml:"worker,omitempty"`
+}
+
+type ExecutionContainer struct {
+	Image string `json:"image" yaml:"image"`
 }
 
 // EffectiveSchemeMode schemeMode 缺省投影（empty=optional——系统决定，缺省 optional）。
@@ -110,7 +135,36 @@ func (s *NodeExecuteOps) Validate() error {
 	if s.EffectiveSchemeMode() == ModeRequired && strings.TrimSpace(s.SchemeRef) == "" {
 		add("schemeMode=required 但缺 schemeRef")
 	}
+	if s.Remote != nil && strings.TrimSpace(s.Remote.Provider) == "" {
+		add("remote 缺 machine Provider")
+	}
+	if s.Container != nil && !validImageRef(s.Container.Image) {
+		add("container 缺有效镜像引用")
+	}
+	for name, ref := range s.CredentialFiles {
+		source, qualified := strings.CutPrefix(ref, "secret:")
+		if name == "kubeconfig" && strings.HasPrefix(ref, "provider:Provider/") {
+			continue
+		}
+		if !credentialName.MatchString(name) || !qualified || strings.TrimSpace(source) == "" {
+			add("credentialFiles 需要有效文件名及 Secret 引用")
+			break
+		}
+	}
+	if len(s.CredentialFiles) != 0 && s.Implementation.Type != ImplScript && s.Implementation.Type != ImplCLI {
+		add("credentialFiles 需要 script 或 cli 声明")
+	}
+	if (s.Remote != nil || s.Container != nil) && s.Implementation.Type != ImplScript && s.Implementation.Type != ImplCLI &&
+		s.Implementation.Type != ImplBootstrap {
+		add("machine/container 执行需要 script 或 cli 声明")
+	}
 	switch s.Implementation.Type {
+	case ImplBootstrap:
+		if s.Remote == nil || s.Container != nil || s.Implementation.Bootstrap == nil {
+			add("bootstrap 需要 machine Provider 和 bootstrap 配置")
+		} else if err := s.Implementation.Bootstrap.Validate(); err != nil {
+			add("%v", err)
+		}
 	case ImplBuiltin:
 		// 引擎内置动作——无需脚本/产物声明
 	case ImplScript:
@@ -120,12 +174,16 @@ func (s *NodeExecuteOps) Validate() error {
 		if sb := s.Implementation.Script.Sandbox; sb != "" && sb != SandboxWorktree && sb != SandboxTmpdir && sb != SandboxHost {
 			add("script sandbox=%q 不在 worktree|tmpdir|host", sb)
 		}
+	case ImplCLI:
+		if strings.TrimSpace(s.Implementation.CLI.Command) == "" {
+			add("cli 型缺 command")
+		}
 	case ImplGenerated:
 		if strings.TrimSpace(s.Implementation.Generated.SpecRef) == "" {
 			add("generated 型缺 specRef（developer-system 自实现任务锚）")
 		}
 	default:
-		add("implementation.type=%q 不在 builtin|generated|script", s.Implementation.Type)
+		add("implementation.type=%q 不在 builtin|generated|script|cli|bootstrap", s.Implementation.Type)
 	}
 	if len(errs) > 0 {
 		return fmt.Errorf("NodeExecuteOps %q 声明不合规: %s", s.Name, strings.Join(errs, "；"))
@@ -238,18 +296,36 @@ func (r *Runner) Run(ctx context.Context, name, op string, input json.RawMessage
 	if r == nil {
 		return Result{Error: "NodeExecuteRunner 缺席（nil）"}
 	}
+	spec, ok := r.Spec(name)
+	if !ok {
+		return Result{Error: fmt.Sprintf("NodeExecuteOps %q 未注册", name)}
+	}
+	return r.RunDeclared(ctx, spec, op, input)
+}
+
+// RunDeclared executes a declaration read from the object store without modifying the registry.
+func (r *Runner) RunDeclared(ctx context.Context, spec NodeExecuteOps, op string, input json.RawMessage) Result {
+	if err := spec.Validate(); err != nil {
+		return Result{Error: err.Error()}
+	}
+	if spec.Implementation.Type == ImplBootstrap {
+		return Result{Error: "bootstrap 只能通过节点前置引用运行"}
+	}
+	name := spec.Name
 	r.mu.RLock()
-	spec, ok := r.specs[name]
 	action, hasBuiltin := r.builtin[name+"/"+op]
 	gen := r.generator
 	worktree := r.worktree
 	archive := r.archive
 	r.mu.RUnlock()
-	if !ok {
-		return Result{Error: fmt.Sprintf("NodeExecuteOps %q 未注册", name)}
-	}
 	if !spec.HasOp(op) {
 		return Result{Error: fmt.Sprintf("op %q 不在 NodeExecuteOps %q 声明集", op, name)}
+	}
+	if missing := missingCommands(spec.RequiresCommands); len(missing) > 0 {
+		const decision = "dependency-missing"
+		out, _ := json.Marshal(map[string]any{"decision": decision,
+			"result": map[string]any{"missingCommands": missing}})
+		return Result{OK: true, Decision: decision, Output: out, SHA: descriptorSHA(string(out))}
 	}
 	switch spec.Implementation.Type {
 	case ImplBuiltin:
@@ -269,11 +345,27 @@ func (r *Runner) Run(ctx context.Context, name, op string, input json.RawMessage
 			Error:    errText(err),
 			Decision: decisionOf(out),
 		}
+	case ImplCLI:
+		cli := spec.Implementation.CLI
+		out, err := runCommand(ctx, cli.Command, cli.Args, input)
+		descriptor, _ := json.Marshal(cli)
+		return Result{OK: err == nil, Output: out, SHA: descriptorSHA("cli:" + string(descriptor)),
+			Error: errText(err), Decision: decisionOf(out)}
 	case ImplGenerated:
 		return r.runGenerated(ctx, name, op, spec, gen, archive, worktree, input)
 	default:
 		return Result{Error: fmt.Sprintf("implementation.type=%q 不支持", spec.Implementation.Type)}
 	}
+}
+
+func missingCommands(commands []string) []string {
+	var missing []string
+	for _, command := range commands {
+		if _, err := exec.LookPath(command); err != nil {
+			missing = append(missing, command)
+		}
+	}
+	return missing
 }
 
 // runGenerated generated 型执行：按 specRef 索引查产物→命中即复用（sha 不变），
@@ -375,6 +467,8 @@ func runScript(ctx context.Context, s ScriptSpec, input json.RawMessage, worktre
 	}
 	var args []string
 	switch runtime {
+	case "shell":
+		args = []string{"sh", entry}
 	case "bash", "sh":
 		args = []string{runtime, entry}
 	case "python", "python3":

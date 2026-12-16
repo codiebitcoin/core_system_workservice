@@ -18,13 +18,40 @@
 package main
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
+
+	"github.com/go-sql-driver/mysql"
 )
+
+func singleInstancePath(opsDB string) (string, error) {
+	opsDB = strings.TrimSpace(opsDB)
+	if opsDB == "" {
+		return "", nil
+	}
+	if !strings.HasPrefix(opsDB, mariadbDSNPrefix) {
+		return opsDB + ".lock", nil
+	}
+	dsn, err := mariadbDSN(opsDB, "CORE_SYSTEM_DB_DSN", "ops")
+	if err != nil {
+		return "", fmt.Errorf("无法从 MariaDB ops 库声明计算单实例锁路径")
+	}
+	database, err := mysql.ParseDSN(dsn)
+	if err != nil {
+		return "", fmt.Errorf("无法解析 MariaDB ops 库的连接目标")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	key := sha256.Sum256([]byte(database.Net + "\x00" + database.Addr + "\x00" + database.DBName))
+	return filepath.Join(home, ".dsh", fmt.Sprintf("cored-mariadb-%x.lock", key[:12])), nil
+}
 
 // acquireSingleInstance 抢单实例锁。返回 release（进程退出时由内核自动释放，正常路径可不调）。
 // path="" 时用 ~/.dsh/cored.lock。

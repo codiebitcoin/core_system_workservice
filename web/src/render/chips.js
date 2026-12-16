@@ -81,10 +81,7 @@ export function sessionTargetOf(sess) {
   return 'session/' + encSeg(s); // 裸 id=既有词形兜底
 }
 
-/** tag 深链（V-01）：docs/tag/:tag——docs 屏第三段=tag 过滤预填。 */
-export function tagRoute(tag) {
-  return 'docs/tag/' + encSeg(tag);
-}
+export { objectBrowseRoute, tagRoute } from '../core/object-browse-route.js';
 
 /** 编辑器深链：doc/:kind/:scope/:name。 */
 export function docRoute(kind, scope, name) {

@@ -8,7 +8,6 @@ import { readFileSync } from 'node:fs';
 
 import { defaultTypeOf, tagListHtml } from '../src/screens/tags.js';
 import {
-  connectorHealthOf, connectorRowsOf, connectorRowHtml,
   treeFoldDefault, treeLeavesOf, treeFilterKinds, treeCatBarHtml,
 } from '../src/screens/misc.js';
 import { homeInfoCountsOf, homeInfoBarHtml, heroComposerHtml } from '../src/screens/home.js';
@@ -30,26 +29,8 @@ test('#125 标签：默认落计数最高类型，0 命中折叠，选中态不�
   assert.ok(!html.includes('btn-primary'), '筛选位零黑实底主按钮');
   assert.match(html, /未使用的类型 \(1\)/, '0 命中收折叠组');
   assert.match(html, /data-go="tags\?type=%E7%A9%BA"/, '折叠组内入口仍在册');
-  assert.match(html, /进入文档库/, '右上入口词明确');
+  assert.match(html, /浏览对象/, '右上入口词明确');
   assert.ok(html.indexOf('#b · 9') < html.indexOf('#a · 1'), '右栏按计数降序');
-});
-
-test('#125 连接层：状态点只认真数据，异常排前，名字=主入口，工作台 hover ghost', () => {
-  assert.equal(connectorHealthOf({ raw: { status: 'error' } }).state, 'bad');
-  assert.equal(connectorHealthOf({ raw: { status: 'healthy' } }).state, 'ok');
-  assert.equal(connectorHealthOf({ kind: 'Provider', name: 'p' }).state, 'unknown');
-  const last = connectorHealthOf({ raw: { status: { state: 'degraded', lastSeenAt: new Date(Date.now() - 3600e3).toISOString() } } });
-  assert.equal(last.state, 'bad');
-  assert.match(last.last, /前/);
-  const rows = [
-    { kind: 'Provider', scope: 'global', name: 'ok-one', rv: 1, raw: { status: 'ok' } },
-    { kind: 'Provider', scope: 'global', name: 'bad-one', rv: 2, raw: { status: 'failed' } },
-  ];
-  assert.deepEqual(connectorRowsOf(rows).map((o) => o.name), ['bad-one', 'ok-one']);
-  const html = connectorRowHtml(rows[1]);
-  assert.match(html, /conn-dot conn-dot-bad/);
-  assert.match(html, /class="conn-name lk" data-go="doc\/Provider\/global\/bad-one"/);
-  assert.match(html, /class="ws-chip conn-ghost"/);
 });
 
 test('#125 系统树：>20 叶默认折叠、组内查找、计数 chip 过滤、说明收进 ⓘ', () => {
@@ -79,7 +60,8 @@ test('#125 开始页：信息条三条真实计数 + 可点路由，发送钮改
   assert.match(html, /待审 <b>2<\/b>/);
   assert.match(html, /进行中 <b>2<\/b>/);
   assert.match(html, /关注报告 <b>2<\/b>/);
-  for (const route of ['approvals', 'tasks', 'report']) assert.ok(html.includes('data-go="' + route + '"'));
+  for (const route of ['approvals', 'tasks']) assert.ok(html.includes('data-go="' + route + '"'));
+  assert.match(html, /data-go="obj\/AttentionReport\/global\/current"/);
   assert.match(heroComposerHtml(), /data-home-info/, 'composer 复用同款信息条');
   assert.match(SRC('../styles/home.css'), /background: var\(--ds-btn-bg\); color: var\(--ds-btn-text\)/);
 });

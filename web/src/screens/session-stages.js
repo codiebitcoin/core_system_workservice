@@ -27,13 +27,13 @@ export const DEFAULT_STAGE_SCHEME = [
     special: '禁插入对话；允许修改上下文文档（草稿→Apply 闸，不绕过闸写）', scope: '',
   },
   {
-    id: 's2', label: '任务执行', sessionId: '', composer: 'on', canEditDoc: true,
-    llm: { provider: 'openai-default', modelTier: 'high', systemPrompt: '你是任务执行会话：读→答→盘→问→PLAN→确认→draft+中文小结→可改→apply；会话不直接执行命令。', ruleRefs: ['rule/rule_ux.md'], fewShot: [] },
+    id: 's2', label: '预更新草稿', sessionId: '', composer: 'on', canEditDoc: true,
+    llm: { provider: 'openai-default', modelTier: 'high', systemPrompt: '你是预更新草稿会话：读→答→盘→问→PLAN→确认→draft+中文小结→可改→apply；会话不直接执行命令。', ruleRefs: ['rule/rule_ux.md'], fewShot: [] },
     outputs: ['DocDraft'], adapters: ['doc-draft', 'apply'], structure: ['问题', 'PLAN', 'draft', 'apply'], special: '', scope: '',
   },
   {
-    id: 's3', label: '整理复盘', sessionId: '', composer: 'off', canEditDoc: false,
-    llm: { provider: 'openai-default', modelTier: 'standard', systemPrompt: '你是整理复盘器：只读 apply 前后差异，产出 DocDiff 与元数据回写账；不插对话。', ruleRefs: ['concepts/session.md'], fewShot: [] },
+    id: 's3', label: '属性回整', sessionId: '', composer: 'off', canEditDoc: false,
+    llm: { provider: 'openai-default', modelTier: 'standard', systemPrompt: '你是属性回整器：只读 apply 前后差异，产出 DocDiff 与元数据回写账；不插对话。', ruleRefs: ['concepts/session.md'], fewShot: [] },
     outputs: ['DocDiff', 'SessionWriteback'], adapters: ['doc-diff', 'writeback'], structure: ['改前', '改后', '触发 apply 锚'], special: '默认自动 session；不插对话', scope: '',
   },
 ];
@@ -93,8 +93,8 @@ export function normalizeSessionConfig(data) {
   const st = c.stages && typeof c.stages === 'object' ? c.stages : {};
   const def = {
     s1: '第一段·背景装配（LLM 描述命令 → tag 分析先查 CtxCache → 三路注入 → builtin RAG → 类似 session → developer_system 定位仓库 → 背景 ≤5k 逐块溯源）',
-    s2: '第二段·任务执行（反复 ask 询问；会话没有命令——只产文档预更新 draft；等待用户 apply）',
-    s3: '第三段·整理复盘（apply 触发：DocDiff 改前→改后 + ref/tag/重要程度/metainfo 回整）',
+    s2: '第二段·预更新草稿（反复 ask 询问；会话没有命令——只产文档预更新 draft；等待用户 apply）',
+    s3: '第三段·属性回整（apply 触发：DocDiff 改前→改后 + ref/tag/重要程度/metainfo 回整）',
   };
   const scope = (Array.isArray(c.metaScope) ? c.metaScope : []).map(String).filter(Boolean);
   return {
@@ -182,7 +182,7 @@ export function writebackArtifacts(writebacks) {
     const p = res.split('/');
     if (p.length >= 3) return { type: 'obj', kind: p[0], scope: p[1], name: p.slice(2).join('/'), path: '', label: res, score: 0 };
     if (p.length === 2) return { type: 'obj', kind: 'Doc', scope: p[0], name: p[1], path: '', label: res, score: 0 };
-    return { type: 'obj', kind: 'Doc', scope: 'global', name: res, path: '', label: res || tr('整理复盘'), score: 0 };
+    return { type: 'obj', kind: 'Doc', scope: 'global', name: res, path: '', label: res || tr('属性回整'), score: 0 };
   }).filter((a) => a.name);
 }
 
@@ -197,10 +197,10 @@ export function deriveStageState(input) {
     { n: 1, name: tr('第一段·背景装配'), done: ctxReady, active: !ctxReady,
       detail: ctxReady ? tr('上下文面已现读（缓存 chunks/分片见右栏）') : tr('等待会话上下文面装配'),
       chunks: normalizeStageChunks(i.chunks) },
-    { n: 2, name: tr('第二段·任务执行'), done: !running && !!wb, active: running,
-      detail: running ? tr('会话运行中（反复 ask 询问；产出=文档预更新 draft）') : (wb ? tr('预更新已 apply——进入整理复盘') : tr('等待输入或等待 apply（会话没有命令——只产 draft）')),
+    { n: 2, name: tr('第二段·预更新草稿'), done: !running && !!wb, active: running,
+      detail: running ? tr('会话运行中（反复 ask 询问；产出=文档预更新 draft）') : (wb ? tr('预更新已 apply——进入属性回整') : tr('等待输入或等待 apply（会话没有命令——只产 draft）')),
       artifacts: normalizeStageArtifacts(i.artifacts) },
-    { n: 3, name: tr('第三段·整理复盘'), done: !!wb, active: false,
+    { n: 3, name: tr('第三段·属性回整'), done: !!wb, active: false,
       detail: wb ? (wb.resource + (wb.importanceDelta ? tr(' · importance +') + wb.importanceDelta : '') + (wb.tagsAdded && wb.tagsAdded.length ? tr(' · tag+') + wb.tagsAdded.length : '')) : tr('apply 后自动触发（DocDiff 改前→改后 + 元数据回写）'),
       artifacts: writebackArtifacts(i.writebacks) },
     { wb },
@@ -267,7 +267,7 @@ export function renderContextDoc(chunks) {
     '</div>';
 }
 
-/** S3 整理复盘：DocDiff 改前→改后（数据源=回整账 importanceDelta/tagsAdded；缺席诚实空态）。 */
+/** S3 属性回整：DocDiff 改前→改后（数据源=回整账 importanceDelta/tagsAdded；缺席诚实空态）。 */
 export function renderDocDiff(artifacts, writebacks) {
   const rows = (Array.isArray(writebacks) ? writebacks : []).map((w) => {
     if (!w || typeof w !== 'object') return null;
@@ -381,7 +381,7 @@ export function renderStagesCard(cfg, stages, writebacks, persistent, expanded) 
     '<label class="small">' + esc(tr('会话模型')) + ' <input class="inp" data-stage-in="model" value="' + esc(cfg.model) + '"></label>' +
     '</div>' +
     '<label class="small" style="display:block;margin-top:6px">' + esc(tr('scope 覆盖（JSON；如 business-scope 的 sessionScheme 增量）')) +
-    '<textarea class="inp mono" data-stage-scope-scheme rows="2" style="width:100%" placeholder=\'{"business-scope":[{"id":"s2","label":"业务任务执行","composer":"on","canEditDoc":true}]}\'>' +
+    '<textarea class="inp mono" data-stage-scope-scheme rows="2" style="width:100%" placeholder=\'{"business-scope":[{"id":"s2","label":"业务预更新草稿","composer":"on","canEditDoc":true}]}\'>' +
     esc(JSON.stringify(cfg.scopeScheme || {}, null, 2)) + '</textarea></label>' +
     '<div style="display:flex;gap:10px;margin-top:6px" class="small">' +
     '<label><input type="checkbox" data-stage-chk="blockAttribution"' + (cfg.blockAttribution ? ' checked' : '') + '> ' + esc(tr('背景逐块溯源')) + '</label>' +

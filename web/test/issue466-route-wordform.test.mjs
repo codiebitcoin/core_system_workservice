@@ -1,5 +1,5 @@
 /* issue466-route-wordform.test.mjs —— #466 路由词形收敛验收：
- * ① alias 重定向在册：#/overview→welcome、dev-home→dev-overview（DEV_ROUTE）、
+ * ① alias 重定向在册：#/overview→home、dev-home→dev-overview（DEV_ROUTE）、
  *    deploy-view→deploy-status——手输深链可达，不再 404；
  * ② 404 建议项与真实路由表同源（routeCandidatesOf 消费 routes patterns，零手写清单）；
  * ③ 建议词形人话（ROUTE_LABELS 覆盖 alias 词形）。 */
@@ -15,9 +15,9 @@ setLocale('zh');
 const WEB = fileURLToPath(new URL('../', import.meta.url));
 const src = (p) => readFileSync(WEB + p, 'utf8');
 
-test('#466 alias 重定向：overview→welcome / dev-home→DEV_ROUTE / deploy-view→deploy-status', () => {
+test('#466 alias 重定向：overview→home / dev-home→DEV_ROUTE / deploy-view→deploy-status', () => {
   const m = src('src/main.js');
-  assert.match(m, /\.route\('overview', \(\) => router\.go\('welcome'\)\)/, '#/overview 可直链（alias→welcome）');
+  assert.match(m, /\.route\('overview', \(\) => router\.go\('home'\)\)/, '#/overview 可直链（alias→home）');
   assert.match(m, /\.route\('dev-home', \(\) => router\.go\(DEV_ROUTE\)\)/, 'dev-home alias→dev-overview');
   assert.match(m, /\.route\('deploy-view', \(\) => router\.go\('deploy-status'\)\)/, 'deploy-view alias→deploy-status');
 });
@@ -43,7 +43,7 @@ test('#466 404 建议项从路由表生成：patterns 传入即候选（含 alia
 
 test('#466 ROUTE_LABELS 覆盖 alias 词形（dev-home/deploy-view 人话名）', () => {
   const r = src('src/core/router.js');
-  assert.match(r, /overview: '总览'/,);
+  assert.match(r, /overview: 'Welcome'/,);
   assert.match(r, /'dev-home': 'dev 工作台'/);
   assert.match(r, /'deploy-view': '部署视图'/);
 });

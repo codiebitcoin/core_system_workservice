@@ -94,6 +94,10 @@ const res = await build({
         }).css,
         loader: 'css',
       }));
+      builder.onLoad({ filter: /[\\/]styles[\\/](?:setup|user-workbench|console-workspace)\.css$/ }, ({ path: filename }) => ({
+        contents: readFileSync(filename),
+        loader: 'file',
+      }));
     },
   }],
   format: 'esm',

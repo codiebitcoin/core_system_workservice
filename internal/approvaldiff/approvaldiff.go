@@ -102,6 +102,7 @@ type providerCfg struct {
 	SecretSrc string
 	Model     string
 	Mapping   map[string]string
+	Tiers     map[string]string
 	// Headers 自定义请求头（issue #251：opencode Go 端点要求 x-opencode-session 之类；
 	// 值支持与 secret 相同的 env:/secret: 引用口径——不含 Authorization，后者仍走 SecretSrc）。
 	Headers map[string]string
@@ -550,11 +551,9 @@ func (g *Generator) provider() (providerCfg, error) {
 				} `yaml:"secret"`
 			} `yaml:"auth"`
 			Config struct {
-				BaseURL    string            `yaml:"baseUrl"`
-				Headers    map[string]string `yaml:"headers"`
-				ModelTiers struct {
-					Low string `yaml:"low"`
-				} `yaml:"modelTiers"`
+				BaseURL          string            `yaml:"baseUrl"`
+				Headers          map[string]string `yaml:"headers"`
+				ModelTiers       map[string]string `yaml:"modelTiers"`
 				TaskModelMapping map[string]string `yaml:"taskModelMapping"`
 				Models           []string          `yaml:"models"`
 				ReasoningEffort  string            `yaml:"reasoningEffort"`  // #421：provider 级 reasoning_effort 声明
@@ -576,7 +575,7 @@ func (g *Generator) provider() (providerCfg, error) {
 		model = m
 	}
 	if model == "" {
-		model = d.Spec.Config.ModelTiers.Low
+		model = d.Spec.Config.ModelTiers["low"]
 	}
 	if model == "" && len(d.Spec.Config.Models) > 0 {
 		model = d.Spec.Config.Models[0] // 退档：models 列表首项=低档
@@ -585,7 +584,7 @@ func (g *Generator) provider() (providerCfg, error) {
 		model = "flash-tier"
 	}
 	cfg := providerCfg{BaseURL: d.Spec.Config.BaseURL, SecretSrc: d.Spec.Auth.Secret.Source, Model: model,
-		Mapping: d.Spec.Config.TaskModelMapping, Headers: d.Spec.Config.Headers,
+		Mapping: d.Spec.Config.TaskModelMapping, Tiers: d.Spec.Config.ModelTiers, Headers: d.Spec.Config.Headers,
 		ReasoningEffort: strings.TrimSpace(d.Spec.Config.ReasoningEffort), EffortByModel: d.Spec.Config.ReasoningEfforts}
 	provCache.Store(cacheKey, cfg) // 注入一次直接复用（rv/内容变=新键自然失效）
 	return cfg, nil

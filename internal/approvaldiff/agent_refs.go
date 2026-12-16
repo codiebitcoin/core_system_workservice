@@ -64,14 +64,14 @@ func agentRefKind(ref string) string {
 
 // AgentRefsSection 装配 Agent.spec.refs 注入段（无可注入项=空串——零翻转）。
 // injected=已注入 ref 词形清单（globalRuleRefs+ruleRefs——去重锚）；logf=nil=stderr。
-func AgentRefsSection(repo repository.Repository, agent string, injected []string, logf func(format string, args ...any)) string {
+func AgentRefsSection(ctx context.Context, repo repository.Repository, agent string, injected []string, logf func(format string, args ...any), authorize func(context.Context, *repository.Object) context.Context) string {
 	if repo == nil || strings.TrimSpace(agent) == "" {
 		return ""
 	}
 	if logf == nil {
 		logf = func(f string, a ...any) { fmt.Fprintf(os.Stderr, "approvaldiff: agent-refs "+f+"\n", a...) }
 	}
-	obj, err := repo.Get(context.Background(), "Agent", "global", agent)
+	obj, err := repo.Get(ctx, "Agent", "global", agent)
 	if err != nil || obj == nil {
 		return "" // Agent 声明缺席=零注入（装配面常态，不算 warn）
 	}
@@ -79,6 +79,9 @@ func AgentRefsSection(repo repository.Repository, agent string, injected []strin
 	if err := yaml.Unmarshal(yamldoc.FirstDocument(obj.Content), &d); err != nil {
 		logf("agent=%s 声明不可解析，refs 跳过: %v", agent, err)
 		return ""
+	}
+	if authorize != nil {
+		ctx = authorize(ctx, obj)
 	}
 	seen := map[string]bool{}
 	for _, r := range injected {
@@ -102,7 +105,7 @@ func AgentRefsSection(repo repository.Repository, agent string, injected []strin
 		kind, name := agentRefKind(ref), ref[i+1:]
 		var body string
 		for _, scope := range []string{"global", "core_system", "core_design", "core"} {
-			if o, gerr := repo.Get(context.Background(), kind, scope, name); gerr == nil && o != nil && strings.TrimSpace(string(o.Content)) != "" {
+			if o, gerr := repo.Get(ctx, kind, scope, name); gerr == nil && o != nil && strings.TrimSpace(string(o.Content)) != "" {
 				body = string(o.Content)
 				break
 			}

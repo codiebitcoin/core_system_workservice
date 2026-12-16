@@ -17,6 +17,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -316,6 +317,9 @@ func (b *fanoutBridge) normalizePseudoShellItems(run workflow.RunRecord, items [
 // 锚（Proposal/Workflow 词形——briefing.issue 恒缺席，会话必然诚实 blocked=空转）→ 拒绝
 // 派发，引擎不建子 run 不拉会话、父 run 升级挂起待人裁决。诚实缺席语义有 #174 先例。
 func (b *fanoutBridge) AllowNestedSpawn(parent workflow.RunRecord, item workflow.ChildRunSpec) (bool, string) {
+	if item.UseParentEvent && parent.EventID != "" {
+		return true, "" // This node uses the archived event as input instead of a generated plan.
+	}
 	if b.memo == nil {
 		return true, "" // 无账可查=维持现状（不误伤）
 	}
@@ -620,11 +624,21 @@ func (b *fanoutBridge) planItems(run workflow.RunRecord) []fanItem {
 	if b.repo == nil {
 		return nil
 	}
-	o, err := b.repo.Get(context.Background(), "WorkflowPlan", "global", fmt.Sprintf("plan-run%d", run.Run))
-	if err != nil || o == nil {
-		return nil
+	// A plan on the new run takes precedence, even if it intentionally has no items.
+	for {
+		o, err := b.repo.Get(context.Background(), "WorkflowPlan", "global", fmt.Sprintf("plan-run%d", run.Run))
+		if err == nil && o != nil {
+			return parsePlanItems(string(o.Content))
+		}
+		if !errors.Is(err, repository.ErrNotFound) || run.ReplayOf <= 0 || run.ReplayOf >= run.Run {
+			return nil
+		}
+		original, ok := b.runOf(run.ReplayOf)
+		if !ok {
+			original = workflow.RunRecord{Run: run.ReplayOf}
+		}
+		run = original
 	}
-	return parsePlanItems(string(o.Content))
 }
 
 // decodeItems 上下文账值 → 计划项（JSON 往返——approvaldiff.planItem 词形独立化）。

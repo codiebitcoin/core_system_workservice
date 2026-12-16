@@ -24,18 +24,28 @@ import (
 // 惯例首段）。apply Engine.finish involved=objKey 同构。
 const workflowKindPrefix = "Workflow/"
 
-// startDispatchHotRefresh 启动 apply 事件驱动 dispatch 表热刷新主循环（装配层
-// fire-and-forget；ctx 取消即退场，总线订阅随退订函数释放）。explicit 为显式表基线
-// （scheme.dispatch——隐式行恒追加其后，显式覆盖/优先级语义不变）；docs 为装配层注入的
-// 全量重推导闭包（每次现读文档库 Workflow 对象——git 后端权威，零缓存）。
+// startDispatchHotRefresh rebuilds routes from the current Scheme and Workflow
+// objects after either declaration changes. Explicit rules precede implicit subscriptions.
 func startDispatchHotRefresh(ctx context.Context, bus *eventbus.Bus, triggers *workflow.TriggerHub,
-	explicit []scheme.DispatchRule, docs func() ([]workflow.WorkflowDoc, error), logf func(string, ...any)) {
-	if bus == nil || triggers == nil || docs == nil {
+	active *scheme.Scheme, docs func() ([]workflow.WorkflowDoc, error), logf func(string, ...any)) {
+	if bus == nil || triggers == nil || active == nil || docs == nil {
 		return
 	}
 	ch, cancel := bus.Subscribe("DocApplied")
+	deleted, cancelDeleted := bus.Subscribe("DocDeleted")
 	go func() {
 		defer cancel()
+		defer cancelDeleted()
+		refresh := func() {
+			list, err := docs()
+			if err != nil {
+				logf("dispatch 隐式子订阅热刷新失败=%v", err)
+				return
+			}
+			rules := append(active.DispatchRules(), workflow.ImplicitDispatchRules(list)...)
+			triggers.RefreshDispatch(bus, rules)
+			logf("dispatch 表热刷新=%d 行", len(rules))
+		}
 		for {
 			select {
 			case <-ctx.Done():
@@ -44,18 +54,17 @@ func startDispatchHotRefresh(ctx context.Context, bus *eventbus.Bus, triggers *w
 				if !ok {
 					return
 				}
-				if !strings.HasPrefix(ev.Involved, workflowKindPrefix) {
-					continue // 非 Workflow 对象 apply 不动 dispatch 表（精确触发）
+				if strings.HasPrefix(ev.Involved, workflowKindPrefix) || strings.HasPrefix(ev.Involved, "Scheme/") {
+					drainPendingEvents(ch)
+					refresh()
 				}
-				drainPendingEvents(ch) // 合并积压：连续变更一次刷新到最新面
-				list, err := docs()
-				if err != nil {
-					logf("dispatch 隐式子订阅热刷新失败=%v（保旧表——下次 apply 重试自愈，issue #295）", err)
-					continue
+			case ev, ok := <-deleted:
+				if !ok {
+					return
 				}
-				rules := append(append([]scheme.DispatchRule{}, explicit...), workflow.ImplicitDispatchRules(list)...)
-				triggers.RefreshDispatch(bus, rules)
-				logf("dispatch 表热刷新=%d 行（Workflow apply 驱动——隐式子订阅行随对象进表免重启，issue #295）", len(rules))
+				if strings.HasPrefix(ev.Involved, workflowKindPrefix) {
+					refresh()
+				}
 			}
 		}
 	}()

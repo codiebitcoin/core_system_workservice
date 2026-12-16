@@ -32,8 +32,9 @@ import (
 // OpsEnvelope 入站信封（CLI stdin / HTTP POST body，UTF-8 JSON）。
 type OpsEnvelope struct {
 	Op      string          `json:"op"`
-	Scheme  string          `json:"scheme,omitempty"` // ops_scheme_name（HTTP 签名绑定；CLI 可空）
-	Payload json.RawMessage `json:"payload"`          // op 参数（JSON 对象）
+	Scheme  string          `json:"scheme,omitempty"`  // ops_scheme_name（HTTP 签名绑定；CLI 可空）
+	Payload json.RawMessage `json:"payload"`           // op 参数（JSON 对象）
+	Runtime json.RawMessage `json:"runtime,omitempty"` // local CLI only, resolved by the runtime
 }
 
 // OpsResultEnvelope 出站信封（CLI stdout / HTTP response body）。
@@ -142,6 +143,23 @@ type CLIChannel struct {
 // Invoke 实现 ChannelExecutor：<binary> <op> --payload-file -，stdin 入站信封，
 // stdout 出站信封；exit 0=成功，非 0=失败（stderr 有界回显，不含凭据）。
 func (c *CLIChannel) Invoke(ctx context.Context, op string, payload []byte) ([]byte, error) {
+	if c == nil {
+		return nil, fmt.Errorf("cli 通道缺 binary")
+	}
+	return c.invoke(ctx, op, payload, nil, c.Env)
+}
+
+// InvokeWithEnv reuses the executor while keeping resolved credentials per call.
+func (c *CLIChannel) InvokeWithEnv(ctx context.Context, op string, payload []byte, env []string) ([]byte, error) {
+	return c.invoke(ctx, op, payload, nil, env)
+}
+
+// InvokeWithRuntime delivers private runtime configuration over the local stdin pipe.
+func (c *CLIChannel) InvokeWithRuntime(ctx context.Context, op string, payload, runtime json.RawMessage) ([]byte, error) {
+	return c.invoke(ctx, op, payload, runtime, nil)
+}
+
+func (c *CLIChannel) invoke(ctx context.Context, op string, payload, runtime json.RawMessage, environment []string) ([]byte, error) {
 	if c == nil || strings.TrimSpace(c.Binary) == "" {
 		return nil, fmt.Errorf("cli 通道缺 binary")
 	}
@@ -150,7 +168,7 @@ func (c *CLIChannel) Invoke(ctx context.Context, op string, payload []byte) ([]b
 		ctx, cancel = context.WithTimeout(ctx, c.Timeout)
 		defer cancel()
 	}
-	env := OpsEnvelope{Op: op, Payload: payload}
+	env := OpsEnvelope{Op: op, Payload: payload, Runtime: runtime}
 	if len(env.Payload) == 0 {
 		env.Payload = json.RawMessage(`{}`)
 	}
@@ -159,8 +177,8 @@ func (c *CLIChannel) Invoke(ctx context.Context, op string, payload []byte) ([]b
 		return nil, fmt.Errorf("cli 信封编码失败: %w", err)
 	}
 	cmd := exec.CommandContext(ctx, c.Binary, op, "--payload-file", "-")
-	if len(c.Env) > 0 {
-		cmd.Env = append(os.Environ(), c.Env...)
+	if len(environment) > 0 {
+		cmd.Env = append(os.Environ(), environment...)
 	}
 	cmd.Stdin = bytes.NewReader(in)
 	var out, errBuf bytes.Buffer
@@ -190,12 +208,16 @@ func (c *HTTPChannel) Invoke(ctx context.Context, op string, payload []byte) ([]
 	if c.ResolveKey() == "" {
 		return nil, fmt.Errorf("http 通道缺签名 key")
 	}
-	if c.Timeout <= 0 {
-		c.Timeout = 30 * time.Second
-	}
 	client := c.Client
 	if client == nil {
-		client = &http.Client{Timeout: c.Timeout}
+		timeout := c.Timeout
+		if timeout <= 0 {
+			timeout = 30 * time.Second
+		}
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+		client = http.DefaultClient
 	}
 	env := OpsEnvelope{Op: op, Scheme: c.Scheme, Payload: payload}
 	if len(env.Payload) == 0 {

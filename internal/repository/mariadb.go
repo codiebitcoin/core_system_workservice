@@ -92,6 +92,13 @@ CREATE TABLE IF NOT EXISTS doc (
 	PRIMARY KEY (kind, scope, name)
 );
 CREATE INDEX IF NOT EXISTS doc_kind_scope ON doc(kind, scope);
+CREATE TABLE IF NOT EXISTS doc_media_review (
+	scope VARCHAR(255) NOT NULL,
+	media_id VARCHAR(64) NOT NULL,
+	reviewed_by VARCHAR(255) NOT NULL,
+	reviewed_at VARCHAR(64) NOT NULL,
+	PRIMARY KEY (scope, media_id)
+);
 CREATE TABLE IF NOT EXISTS doc_history (
 	id            INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
 	kind          VARCHAR(255) NOT NULL,

@@ -86,3 +86,22 @@ test('sessionCreateErrorWordOf：405=只读禁写词形；其它状态=空（沿
   assert.equal(sessionCreateErrorWordOf(500), '');
   assert.equal(sessionCreateErrorWordOf(0), '');
 });
+
+test('object editor suggestions use the draft-only core chat endpoint', async () => {
+  const orig = globalThis.fetch;
+  let sent;
+  globalThis.fetch = async (url, init) => {
+    sent = { url, body: JSON.parse(init.body) };
+    return { status: 200, json: async () => ({ accepted: true }) };
+  };
+  try {
+    const result = await coreFaces().suggestDocument('workflow/edit', 'Draft Workflow/global/example');
+    assert.equal(result.status, 200);
+    assert.deepEqual(sent, {
+      url: '/v1/chat/sessions/workflow%2Fedit/document-suggestions',
+      body: { text: 'Draft Workflow/global/example' },
+    });
+  } finally {
+    globalThis.fetch = orig;
+  }
+});

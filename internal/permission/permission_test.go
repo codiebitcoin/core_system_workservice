@@ -96,6 +96,27 @@ func TestCheckViaGroupBinding(t *testing.T) {
 	}
 }
 
+func TestCheckGlobalRoleAndGroupReferences(t *testing.T) {
+	s := &System{}
+	if err := s.LoadObjects([]ObjectDoc{
+		{Kind: "Role", Content: []byte(roleDevtools)},
+		{Kind: "Group", Content: []byte(strings.Replace(groupDevtools, "role/devtools-admin", "role/global/devtools-admin", 1))},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, sub := range []Subject{
+		{Roles: []string{"role/global/devtools-admin"}},
+		{Groups: []string{"group/global/devtools-team"}},
+	} {
+		if err := s.Check(sub, "developer-system", "write", ByRole); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Check(Subject{Groups: []string{"group/other/devtools-team"}}, "developer-system", "write", ByRole); err == nil {
+		t.Fatal("a group from a different scope granted access")
+	}
+}
+
 func TestDefaultAdminAndHardRules(t *testing.T) {
 	s := loadFixtures(t)
 	sub := Subject{User: "cored:local", Roles: []string{DefaultAdmin}}

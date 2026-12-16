@@ -1,3 +1,4 @@
+import { SETTINGS_SECTIONS } from '../src/core/settings-sections.js';
 /* issue157-workbench-dropdown.test.mjs —— #157 验收回归：
  * ① 顶栏零 level-tab 元素；② 品牌行下拉列出全部工作台（未来新增自动进菜单）；
  * ③ 当前工作台在按钮词形与菜单 active 态上反映；④ cc.level localStorage 记忆；
@@ -23,7 +24,7 @@ assert.ok(menuSrc, 'workbenchMenuItemsHtml 源码应可定位');
 /** 在隔离作用域跑真实的 NAV_TREE + workbenchMenuItemsHtml。 */
 function menuAt(level) {
   const build = new Function('tr', 'esc', 'BRAND', 'DEFAULT_CHAT_AGENT', 'curLevel',
-    treeSrc[0].replace(/DEV_ROUTE/g, '"dev-overview"') + '\n' +
+    'const SETTINGS_SECTIONS = ' + JSON.stringify(SETTINGS_SECTIONS) + ';\n' + treeSrc[0].replace(/DEV_ROUTE/g, '"dev-overview"') + '\n' +
     labelSrc[0] + '\n' +
     'function navTree() { return NAV_TREE; }\n' + menuSrc[0] +
     '\nreturn { NAV_TREE, workbenchMenuItemsHtml };');

@@ -55,7 +55,7 @@ func ParseDoc(o *repository.Object) *Doc {
 		d.HumanScore = &v
 	}
 	d.Importance = SynthesizeImportance(d.Importance, d.Level, d.HumanScore)
-	d.Tags = tagsIn(container, root)
+	d.Tags = objectTags(o.Kind, root, container)
 	d.Digest = scalarIn(container, root, "digest")
 	if d.Digest == "" {
 		d.Digest = scalarIn(container, root, "summary")
@@ -182,10 +182,29 @@ func intIn(c1, c2 *yaml.Node, key string) (int, bool) {
 // 分组归并由读侧词表/前端兜，R-CTX-3 读侧兼容旧 spec.metadata.* 同口径）。
 func tagsOf(container *yaml.Node) []Tag {
 	n := mapGet(container, "tags")
-	if n == nil || n.Kind != yaml.SequenceNode {
+	if n == nil {
 		return nil
 	}
 	var out []Tag
+	if n.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			typ, value := n.Content[i].Value, n.Content[i+1]
+			switch value.Kind {
+			case yaml.ScalarNode:
+				out = append(out, Tag{Tag: strings.TrimSpace(value.Value), TagType: typ})
+			case yaml.SequenceNode:
+				for _, item := range value.Content {
+					if item.Kind == yaml.ScalarNode {
+						out = append(out, Tag{Tag: strings.TrimSpace(item.Value), TagType: typ})
+					}
+				}
+			}
+		}
+		return out
+	}
+	if n.Kind != yaml.SequenceNode {
+		return nil
+	}
 	for _, item := range n.Content {
 		if item.Kind != yaml.MappingNode {
 			if item.Kind == yaml.ScalarNode {
@@ -212,12 +231,49 @@ func tagsOf(container *yaml.Node) []Tag {
 	return out
 }
 
-// tagsIn tags 清单（metadata 区优先 root 兜底）。
-func tagsIn(c1, c2 *yaml.Node) []Tag {
-	if t := tagsOf(c1); len(t) > 0 {
-		return t
+// ObjectTagKeys exposes the same tags as the index for catalogue rows and tag filters.
+func ObjectTagKeys(kind string, content []byte) []string {
+	root, container, _, ok := splitFront(content)
+	if !ok {
+		return nil
 	}
-	return tagsOf(c2)
+	return tagKeys(objectTags(kind, root, container))
+}
+
+func objectTags(kind string, root, container *yaml.Node) []Tag {
+	spec := mapGet(root, "spec")
+	var declared []Tag
+	for _, node := range []*yaml.Node{container, root, mapGet(root, "metadata"), mapGet(spec, "metadata"), spec} {
+		declared = append(declared, tagsOf(node)...)
+	}
+	if kind == "DocumentDiff" {
+		declared = append(declared, Tag{Tag: "DocumentDiff", TagType: "kind"})
+		if target := strings.Split(scalarOf(spec, "target"), "/"); len(target) >= 3 && target[0] != "" {
+			declared = append(declared, Tag{Tag: target[0], TagType: "target"})
+		}
+		if agent := scalarOf(spec, "agent"); agent != "" && len(agent) <= 100 && !strings.ContainsAny(agent, "\r\n") {
+			declared = append(declared, Tag{Tag: agent[strings.LastIndex(agent, "/")+1:], TagType: "agent"})
+		}
+	} else if len(declared) == 0 {
+		switch kind {
+		case "Workflow", "WorkflowPlan", "Agent", "ServiceDesc", "ConnectorOps", "Provider",
+			"WorkService", "ChatMode", "NodeExecuteOps", "Task", "PlanDoc", "VerifyReport":
+			declared = append(declared, Tag{Tag: kind, TagType: "kind"})
+		}
+	}
+	return uniqueTags(declared)
+}
+
+func uniqueTags(tags []Tag) []Tag {
+	seen := make(map[string]bool, len(tags))
+	var result []Tag
+	for _, tag := range tags {
+		if tag.Tag != "" && !seen[tag.Key()] {
+			seen[tag.Key()] = true
+			result = append(result, tag)
+		}
+	}
+	return result
 }
 
 // traceIn metadata.trace 段（metadata 区优先 root 兜底——md 扁平与 yaml 嵌套双词形）。

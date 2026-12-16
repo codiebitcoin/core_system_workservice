@@ -144,11 +144,26 @@ type exportItem struct {
 // 返回 Committed=false + nil err=工作树与快照一致（幂等零提交零推送；变更判定=git status
 // 空判——同水位重复导出零提交，同时侧车/外部落件随下拍收编）。
 func (e *Exporter) Export(ctx context.Context) (ExportResult, error) {
+	return e.export(ctx, nil)
+}
+
+// ExportBound writes an explicitly bound set of objects.
+func (e *Exporter) ExportBound(ctx context.Context, allowed map[string]bool) (ExportResult, error) {
+	if len(allowed) == 0 {
+		return ExportResult{}, errors.New("document publication requires a root Scheme binding")
+	}
+	return e.export(ctx, allowed)
+}
+
+func (e *Exporter) export(ctx context.Context, allowed map[string]bool) (ExportResult, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	items, err := e.enumerate(ctx)
+	items, err := e.enumerate(ctx, allowed)
 	if err != nil {
 		return ExportResult{}, err
+	}
+	if allowed != nil && len(items) == 0 {
+		return ExportResult{}, errors.New("no bound documents passed publication checks")
 	}
 	high := int64(0)
 	for _, it := range items {
@@ -174,7 +189,7 @@ func (e *Exporter) Export(ctx context.Context) (ExportResult, error) {
 		}
 	}
 	// 陈旧文件删除 + sidecar 随行（docs-export.md §3：DB 中不存在的对象在导出提交中删除）。
-	if err := e.pruneStale(items); err != nil {
+	if err := e.pruneStale(items, allowed == nil); err != nil {
 		return ExportResult{}, err
 	}
 	if _, err := e.git(ctx, "add", "-A"); err != nil {
@@ -213,7 +228,7 @@ func (e *Exporter) Export(ctx context.Context) (ExportResult, error) {
 // 模板解析为唯一具体布局路径（与写路径 concretePath 同一闸门：kind 注册/scope 四层/命名规则/
 // 模板相容）。该 kind 无可寻址分支=跳过（同 SeedFromLayout 读侧宽松口径）；键不可寻址的
 // 对象（写路径闸门后的理论不可达态）跳过不致命——导出为 best-effort 读侧派生任务。
-func (e *Exporter) enumerate(ctx context.Context) ([]exportItem, error) {
+func (e *Exporter) enumerate(ctx context.Context, allowed map[string]bool) ([]exportItem, error) {
 	cfg := DefaultExportConfig(e.sch)
 	exclKinds := make(map[string]bool, len(cfg.ExcludeKinds))
 	for _, k := range cfg.ExcludeKinds {
@@ -235,20 +250,41 @@ func (e *Exporter) enumerate(ctx context.Context) ([]exportItem, error) {
 	for _, k := range e.sch.ListKinds() {
 		// Scheme kind 对象一律不导出（scheme 是部署侧运行实例配置；公开模板住设计仓
 		// core/scheme-template*，R-PUB-3——与 ExcludeKinds 默认值双保险）。
-		if k.Name == "Scheme" || exclKinds[k.Name] || exclDocTypes[k.Name] {
+		if k.Name == "Scheme" || exclKinds[k.Name] || allowed == nil && exclDocTypes[k.Name] {
 			continue
 		}
-		objs, err := e.repo.List(ctx, k.Name, "")
+		readCtx := ctx
+		if allowed != nil && (k.Name == scheme.DocumentKind || k.Name == "Provider") {
+			documentScopes := make(map[string]bool)
+			for ref := range allowed {
+				if key, ok := strings.CutPrefix(ref, k.Name+"/"); ok {
+					if end := strings.LastIndexByte(key, '/'); end > 0 {
+						documentScopes[key[:end]] = true
+					}
+				}
+			}
+			readCtx = WithDocumentAccess(ctx, "scheme-publication", func(scope, action string) bool {
+				return action == "read" && documentScopes[scope]
+			})
+		}
+		objs, err := e.repo.List(readCtx, k.Name, "")
 		if err != nil {
 			continue // 模板不可展开（无可寻址分支）——跳过不致命
 		}
 		for _, o := range objs {
-			if len(exclDocTypes) > 0 {
+			if allowed != nil && !allowed[k.Name+"/"+o.Scope+"/"+o.Name] {
+				continue
+			}
+			if allowed == nil && len(exclDocTypes) > 0 {
 				if dt := extractObjectDocType(o.Content); dt != "" && exclDocTypes[dt] {
 					continue // 数据库导出配置排除的运行时文档类型（如 BugDoc 等）——跳过不导出
 				}
 			}
 			// 内容脱敏闸（R-PUB-1）：命中即跳过该对象并打 stderr 发现行，导出继续。
+			if bytes.Contains(o.Content, []byte("media:")) || bytes.Contains(o.Content, []byte("secret:document/")) {
+				skippedUnsanitized++
+				continue
+			}
 			if findings := SanitizeContent(o.Content); len(findings) > 0 {
 				LogSanitizationFindings(k.Name+"/"+o.Scope+"/"+o.Name, findings)
 				skippedUnsanitized++
@@ -319,7 +355,7 @@ func splitCSV(s string) []string {
 // pruneStale 删除工作树中 DB 快照之外的文件（删除只在导出提交中体现）；`<对象路径>.metadatainfo`
 // 侧车随对象路径保留（R-DOC-6/7：同目录同提交，搬文档=搬侧车；生成逻辑在 DocIndex/打标面，
 // 导出侧只随行不发明不篡改）；对象已不在册 → 其侧车随行删除（删对象=删侧车，R-DOC-10 同口径）。
-func (e *Exporter) pruneStale(items []exportItem) error {
+func (e *Exporter) pruneStale(items []exportItem, keepSidecars bool) error {
 	keep := make(map[string]bool, len(items))
 	for _, it := range items {
 		keep[it.rel] = true
@@ -342,7 +378,7 @@ func (e *Exporter) pruneStale(items []exportItem) error {
 		if keep[rel] {
 			return nil
 		}
-		if strings.HasSuffix(rel, ".metadatainfo") && keep[strings.TrimSuffix(rel, ".metadatainfo")] {
+		if keepSidecars && strings.HasSuffix(rel, ".metadatainfo") && keep[strings.TrimSuffix(rel, ".metadatainfo")] {
 			return nil // 在册对象的 sidecar 随行保留
 		}
 		return os.Remove(path)

@@ -41,7 +41,7 @@ test('#432 admin 角色判定：global/admin 字面量与 role/ 前缀同认；�
 test('#432 非 admin：面板不可见（需 admin 角色词形，零表单零按钮）', () => {
   const html = concurrencyPanelHtml(TUNABLE_OK, { admin: false });
   assert.match(html, /data-sys-nonadmin/);
-  assert.match(html, /admin 角色/);
+  assert.match(html, /全局管理员权限/);
   assert.ok(!html.includes('data-sys-restart'), '非 admin 不渲染重启按钮');
   assert.ok(!html.includes('data-sys-leaf'), '非 admin 不渲染表单');
 });
@@ -52,8 +52,8 @@ test('#432 调度并发面板：三值表单+注释行+保存/保存并重启按
     assert.match(html, new RegExp('data-sys-leaf="' + leaf + '"'), leaf + ' 输入在位');
     assert.match(html, new RegExp('value="' + (leaf === 'maxConcurrent' ? 14 : leaf === 'perService' ? 10 : 10) + '"'));
   }
-  assert.match(html, /全局并发上限/, '注释行（字段说明）在位');
-  assert.match(html, /同仓并发上限/, 'perRepo 注释行在位');
+  assert.match(html, /所有服务可同时执行的任务数/, '注释行（字段说明）在位');
+  assert.match(html, /同一仓库可同时执行的任务数/, 'perRepo 注释行在位');
   assert.match(html, /data-sys-save/, '保存按钮在位');
   assert.match(html, /保存并重启/, '#432 一体按钮在位');
   assert.match(html, /data-sys-restart/, '');
@@ -95,7 +95,7 @@ test('#432 源码锚：api 两端点 + 路由/导航在位；原生 confirm 零�
   assert.match(API_SRC, /systemRestartPreview/, 'GET /v1/system/restart 预读端点在位');
   assert.match(API_SRC, /systemRestart/, 'POST /v1/system/restart 端点在位');
   assert.match(MAIN_SRC, /'system', lazyScreen\('system'\)/, '#/system 路由在位');
-  assert.match(MAIN_SRC, /\['system', '系统', '☷'\]/, '系统组导航入口在位');
+  assert.match(MAIN_SRC, /label: '设置', icon: '⚙', items: Object\.entries\(SETTINGS_SECTIONS\)/, '设置导航入口在位');
   assert.ok(!/window\.confirm|[^.]confirm\(/.test(SYS_SRC), '确认交互走 confirmModal（原生框禁用纪律）');
   assert.match(SYS_SRC, /no-supervisor|需手动拉起/, '无 supervisor 诚实词形在前端前置拦截');
 });

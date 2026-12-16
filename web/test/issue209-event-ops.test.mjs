@@ -17,13 +17,11 @@ import {
 const read = (p) => readFileSync(fileURLToPath(new URL('../src/' + p, import.meta.url)), 'utf8');
 const readWeb = (p) => readFileSync(fileURLToPath(new URL('../' + p, import.meta.url)), 'utf8');
 
-test('#209 ①：一级入口「事件管控」在册，事件流不再单独成组条目', () => {
+test('#209 ①：系统栏目可直接打开事件页', () => {
   const main = read('main.js');
-  assert.match(main, /\['events', '事件管控', '⚡'\]/, '常用组条目=事件管控');
-  /* #280 三层重构后：事件管控归 L2 次高频折叠组（#391 前=「工作面」、后=「常用」）；旧「事件流」条目退场（全树零残留）。 */
-  const treeSrc = main.match(/const NAV_TREE = \[[\s\S]*?\n  \},\n/);
-  assert.ok(treeSrc, 'NAV_TREE sys 段应可定位');
-  assert.ok(!treeSrc[0].includes("'事件流'"), '侧栏不再挂事件流条目（独立事件管控页）');
+  const systemGroup = main.match(/\{ label: '系统', icon: '[^']+', items: \[([\s\S]*?)\n      \] \}/);
+  assert.ok(systemGroup);
+  assert.match(systemGroup[1], /\['events', '事件', '⚡'\]/);
 });
 
 test('#209 ②：公用水位行收搜索/排序/作用域/过滤回执，且事件流页只有这一处', () => {

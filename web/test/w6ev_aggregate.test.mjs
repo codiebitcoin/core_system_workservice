@@ -4,8 +4,7 @@
 // ③ 服务端聚合字段 deduped/count 计入显示条数；④ 单条事件零变化；⑤ 列表屏确实接线。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { groupEventRows, eventRowsHtml, detailBodyHtml } from '../src/screens/events.js'
+import { groupEventRows, eventRowsHtml, eventPageResultsHtml, detailBodyHtml } from '../src/screens/events.js'
 
 const involved = 'Workflow/global/gh-issue-trigger'
 const nowMs = Date.parse('2026-11-29T09:30:00Z')
@@ -63,11 +62,13 @@ test('w6ev ④：单条事件仍是原来的 mini-row，无折叠壳', () => {
   assert.match(html, /class="mini-row" data-go="event\/solo"/)
 })
 
-test('w6ev ⑤：列表屏接线折叠管线，详情正文接口零变化', () => {
-  const src = readFileSync(new URL('../src/screens/events.js', import.meta.url), 'utf8')
-  const list = src.slice(src.indexOf('function listScreen'), src.indexOf('/* 详情字段分层'))
-  assert.match(list, /groupEventRows\(rows\)/, '过滤后分组')
-  assert.match(list, /eventRowsHtml\(groups\.slice\(0, 300\)\)/, '折叠行替换平铺 map')
-  assert.doesNotMatch(list, /rows\.slice\(0, 300\)\.map\(eventRow\)/, '旧平铺不再直出')
-  assert.match(detailBodyHtml({ type: 'Escalate', involved }), /<div class="ev-head">Escalate/, '详情正文仍可用')
+test('w6ev ⑤：每页继续折叠同因事件，明细和下一页均可访问', () => {
+  const page = { events: escalates(15), hasMore: true, nextCursor: 'second-page' }
+  const html = eventPageResultsHtml({ ok: true, data: page }, { sort: 'level' })
+  assert.match(html, /data-ev-page-count="15"/)
+  assert.match(html, /<details class="ev-group"/)
+  assert.match(html, /×15/)
+  assert.equal((html.match(/data-go="event\/evt-/g) || []).length, 15)
+  assert.match(html, /cursor=second-page" data-list-next/)
+  assert.match(detailBodyHtml({ type: 'Escalate', involved }), /<div class="ev-head">Escalate/)
 })

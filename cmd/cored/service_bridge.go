@@ -82,7 +82,7 @@ type serviceSpawnBridge struct {
 	registerSession sessionRegistrar
 	// #198 上下文装配器（构造后 SetContextAssembler 注入；nil=缺席零翻转——payload 不带
 	// contextPack 键）。派发前装配 ContextPack（面判别 tagSig→TopK+docType 概念+规则+记忆）。
-	ctxPack func(involved, contextText string) map[string]any
+	ctxPack workflow.AgentContextAssembler
 	// #458 service 资格围栏面（构造后 SetFenceCheck 注入；nil=缺席零翻转——围栏只收窄
 	// 「本 workflow 调该 service op」的 operator 类资格，service 内部 agent 权限仍随
 	// ServiceDesc.permissionRole 不外溢）。判定=connectops 网关同款收敛过滤（P7 条目形
@@ -462,7 +462,7 @@ func (b *serviceSpawnBridge) SetContextAssembler(a func(involved, contextText st
 	if a == nil {
 		return
 	}
-	b.ctxPack = a
+	b.ctxPack = workflow.AgentContextFunc(a)
 }
 
 // SetFenceCheck 注入 #458 service 资格围栏面（nil=缺席零翻转）。返回 (admitted, note)：
@@ -637,6 +637,12 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 		return
 	}
 	agent, ok := b.agent(node.Service)
+	profile := ""
+	var agentErr error
+	if node.AgentRef != "" {
+		agent, profile, agentErr = resolveServiceNodeAgent(b.repo, node)
+		ok = agentErr == nil
+	}
 	if !ok {
 		b.logf("service 桥 agent 解析缺席（service=%s——ServiceDesc.instances.agentRefs 未命中，投影照落诚实缺席）", node.Service)
 	}
@@ -645,11 +651,23 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 		Service: node.Service, Op: node.Op, Agent: agent, Role: node.Role,
 		Context: node.ContextFields, Status: workflow.SpawnSpawned, At: time.Now(),
 	}
+	if agentErr != nil {
+		if rec := b.spawns.Dispatch(req); rec.Seq != 0 {
+			b.spawns.MarkCompleted(rec.Run, rec.Node, workflow.SpawnFailed)
+			if b.runs != nil {
+				b.runs.FailServiceSpawn(rec.Run, rec.Phase, rec.Node, agentErr.Error(), "failureEdge=agent-ref")
+			}
+		}
+		return
+	}
 	payload := map[string]any{
 		"workflow": req.Workflow, "run": req.Run,
 		"node": req.Node, "phase": req.Phase, "service": req.Service, "op": req.Op,
 		"agent": req.Agent, "role": req.Role, "context": req.Context,
 		"involved": run.Involved, // 溯源锚随载荷（2026-11-28 sybran-release-update——派发会话须知道「什么到了货」：GhReleaseEvent involved=Repository/<repo>）
+	}
+	if profile != "" {
+		payload["agentProfile"] = profile
 	}
 	// 作业定义随载荷（2026-11-28 用户裁决「都做到 developer/deploy-system 的 agent」：
 	// develop/deploy 作业文本=ServiceDesc spec.ops[].job 声明面——宿主会话 prompt 组装源）。
@@ -658,6 +676,9 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 	// 载荷显式留痕，绝不把缺闸文本冒充「已验作业」派发；不可机读=不注入 job 并记缺口。
 	jobMissing := false
 	if job, gaps, ok := serviceJobLookupWithGates(b.repo, req.Service, req.Op); ok {
+		if node.Prompt != "" {
+			job += "\n\n" + node.Prompt
+		}
 		payload["job"] = job
 		if len(gaps) > 0 {
 			payload["devGateGaps"] = gaps
@@ -703,6 +724,20 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 		}
 	} else {
 		brief = map[string]any{}
+	}
+	declared := workflowAgentInputs(run, node, b.memo)
+	for _, key := range node.ContextFields {
+		if value, ok := declared[key]; ok {
+			if _, exists := brief[key]; !exists || key == "diff" || key == "result" {
+				brief[key] = value
+			}
+		}
+	}
+	if round, ok := declared["previousRound"]; ok {
+		brief["previousRound"] = round
+	}
+	if len(brief) > 0 {
+		payload["briefing"] = brief
 	}
 	// #458 service 资格围栏（先于 issue/作业闸——资格缺口是更前置的确定性缺席）：
 	// workflow scope 只收窄「本 workflow 调该 service op」的 operator 类资格；service 内部
@@ -765,7 +800,7 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 	// 面判别 tagSig→TopK 检索+docType 概念+规则文档+session 记忆召回——nil=缺席零翻转。
 	var briefCp map[string]any
 	if b.ctxPack != nil {
-		if cp := b.ctxPack(run.Involved, b.contextText(run, req.Context)); cp != nil {
+		if cp := b.ctxPack.Pack(run.Involved, b.contextText(run, req.Context)); cp != nil {
 			payload["contextPack"] = cp
 			briefCp = cp
 			b.logf("contextPack 装配随载荷（run=%d node=%s cacheKey=%s cacheWhy=%s degraded=%v）", run.Run, req.Node, cp["cacheKey"], cp["cacheWhy"], cp["degraded"])
@@ -1216,6 +1251,9 @@ func (b *serviceSpawnBridge) contextText(run workflow.RunRecord, fields []string
 // （title+body——会话知道要修什么，不编造）。identity 恒在场；业务字段全空=只带 identity。
 func (b *serviceSpawnBridge) briefing(run workflow.RunRecord) map[string]any {
 	brief := map[string]any{"identity": brand.Self}
+	if item := nodeExecutePlanItem(run, b.memo); len(item) > 0 {
+		brief["planItem"] = item
+	}
 	defer func() {
 		keys := make([]string, 0, len(brief))
 		for k := range brief {
@@ -1228,9 +1266,6 @@ func (b *serviceSpawnBridge) briefing(run workflow.RunRecord) map[string]any {
 		}
 	}()
 	if b.memo != nil {
-		if m := b.memo.GetMap(run.Run, "planItem"); m != nil {
-			brief["planItem"] = m
-		}
 		if run.ParentRun > 0 {
 			if s := b.memo.GetString(run.ParentRun, "planSummary"); s != "" {
 				brief["judge"] = s
@@ -1707,44 +1742,91 @@ func ghOwnerOf(src repository.Repository) string {
 // workflowDocLookup 同款口径；首个 instance 的首个 agentRef=service 的执行 agent 投影）。
 // 未挂库/未命中=ok=false（诚实缺席——投影照落 agent 空，不编造）。
 func serviceAgentLookup(repo repository.Repository) func(string) (string, bool) {
-	if repo == nil {
-		return func(string) (string, bool) { return "", false }
-	}
 	return func(service string) (string, bool) {
-		if service == "" {
+		refs := serviceAgentRefs(context.Background(), repo, service)
+		if len(refs) == 0 {
 			return "", false
 		}
-		objs, err := repo.List(context.Background(), "ServiceDesc", "")
-		if err != nil {
-			return "", false
-		}
-		var raw []byte
-		for _, o := range objs {
-			if o.Name == service {
-				raw = o.Content
-				if o.Scope == "global" {
-					break // global 同名优先（workflowDocLookup 同款确定性投影）
-				}
+		return refs[0], true
+	}
+}
+
+func serviceAgentRefs(ctx context.Context, repo repository.Repository, service string) []string {
+	if repo == nil || service == "" {
+		return nil
+	}
+	objs, err := repo.List(ctx, "ServiceDesc", "")
+	if err != nil {
+		return nil
+	}
+	var raw []byte
+	for _, obj := range objs {
+		if obj.Name == service {
+			raw = obj.Content
+			if obj.Scope == "global" {
+				break
 			}
 		}
-		if raw == nil {
-			return "", false
+	}
+	type instance struct {
+		AgentRefs []string `yaml:"agentRefs"`
+	}
+	var doc struct {
+		Instances []instance `yaml:"instances"`
+		Spec      struct {
+			Instances []instance `yaml:"instances"`
+		} `yaml:"spec"`
+	}
+	if len(raw) == 0 || yaml.Unmarshal(raw, &doc) != nil {
+		return nil
+	}
+	var refs []string
+	for _, inst := range append(doc.Spec.Instances, doc.Instances...) {
+		for _, ref := range inst.AgentRefs {
+			if ref = strings.TrimSpace(ref); ref != "" {
+				refs = append(refs, ref)
+			}
+		}
+	}
+	return refs
+}
+
+func serviceAgentKey(ref string) (scope, name string) {
+	prefix, rest, ok := strings.Cut(ref, "/")
+	if !ok || !strings.EqualFold(prefix, "agent") {
+		return "", ""
+	}
+	if i := strings.LastIndexByte(rest, '/'); i >= 0 {
+		return rest[:i], rest[i+1:]
+	}
+	return "global", rest
+}
+
+func resolveServiceNodeAgent(repo repository.Repository, node workflow.NodeView) (ref, profile string, err error) {
+	scope, name := serviceAgentKey(node.AgentRef)
+	if scope == "" || name == "" {
+		return "", "", fmt.Errorf("service 节点的 agentRef 应为 Agent/<scope>/<name>")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for _, allowed := range serviceAgentRefs(ctx, repo, node.Service) {
+		allowedScope, allowedName := serviceAgentKey(allowed)
+		if allowedScope != scope || allowedName != name {
+			continue
+		}
+		obj, err := repo.Get(ctx, "Agent", scope, name)
+		if err != nil {
+			return "", "", fmt.Errorf("service 节点引用的 Agent 不可读")
 		}
 		var doc struct {
-			Instances []struct {
-				AgentRefs []string `yaml:"agentRefs"`
-			} `yaml:"instances"`
+			Spec struct {
+				SessionProfile string `yaml:"sessionProfile"`
+			} `yaml:"spec"`
 		}
-		if yaml.Unmarshal(raw, &doc) != nil {
-			return "", false
+		if err := yaml.Unmarshal(obj.Content, &doc); err != nil {
+			return "", "", fmt.Errorf("service 节点引用的 Agent 声明不可读")
 		}
-		for _, inst := range doc.Instances {
-			for _, a := range inst.AgentRefs {
-				if a = strings.TrimSpace(a); a != "" {
-					return a, true
-				}
-			}
-		}
-		return "", false
+		return allowed, strings.TrimSpace(doc.Spec.SessionProfile), nil
 	}
+	return "", "", fmt.Errorf("service 节点引用的 Agent 未列在 ServiceDesc 实例中")
 }

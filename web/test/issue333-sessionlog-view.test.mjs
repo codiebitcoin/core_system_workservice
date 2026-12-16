@@ -27,8 +27,6 @@ import {
   filterRawSessionRows,
   rawSessionListHtml,
 } from '../src/screens/session-log-list.js';
-import { defaultEditorView } from '../src/screens/editor.js';
-import { filterDocs } from '../src/screens/misc.js';
 import { objlistRows, editabilityOf } from '../src/screens/objects.js';
 import { chatListShellHtml } from '../src/screens/chat.js';
 import { schemeCategories } from '../src/screens/tags.js';
@@ -174,8 +172,6 @@ test('#333 ③ 验收2：终态判定 + 显式解锁带审计原因（解锁后�
   const ed = editabilityOf({ kind: 'SessionLog', scope: 'global', name: 'session-raw-run1-dev' }, '', null);
   assert.equal(ed.editable, false, '对象工作台 editabilityOf 判 raw SessionLog 默认只读');
 
-  assert.equal(defaultEditorView('SessionLog', 'session-raw-run1-dev'), 'session', 'SessionLog 默认走 session 视图');
-  assert.equal(defaultEditorView('Workflow', 'builtin-devops-core'), 'raw', '其他 YAML 对象仍默认 raw 不回退');
 
   const model = parseSessionLog(SAMPLE_CAPTURED_YAML);
   const unlockedHtml = sessionLogViewHtml(model, SAMPLE_CAPTURED_YAML, {
@@ -192,7 +188,6 @@ test('#333 ⑥ 验收4：结构化 spec.refs 渲染关联区（run/issue/commit/
   const refsHtml = sessionLogRefsHtml(model);
   assert.match(refsHtml, /data-go="wf\/builtin-devops-core\/r\/28477"/, 'run 跳转锚');
   assert.match(refsHtml, /data-go="wf\/builtin-devops-core"/, 'workflow 跳转锚');
-  assert.match(refsHtml, /data-go="issues\/core_system_workservice\/333"/, 'issue 内链跳转锚');
   assert.match(refsHtml, /github\.com\/friddle-self-recursive-agent\/core_system_workservice\/issues\/333/, 'issue 外链');
   assert.match(refsHtml, /deadbee/, 'commit 短 sha');
   assert.match(refsHtml, /agent\/issue-333/, 'commit 分支');
@@ -221,22 +216,13 @@ test('#333 ⑤ 验收3：文档库（filterDocs）与对象列表（objlistRows�
   assert.equal(isRawSessionLogObject(objs[2]), true);
   assert.equal(isRawSessionLogObject(objs[0]), false);
 
-  // 文档库：无论设计类、运行时类还是全量，默认都不含 raw SessionLog
-  const docsDesign = filterDocs(objs, { category: 'design' }, { cats });
-  const docsRuntime = filterDocs(objs, { category: 'runtime' }, { cats });
-  const docsAll = filterDocs(objs, {}, { cats });
-  assert.ok(!docsDesign.some((o) => o.kind === 'SessionLog'), '文档库设计类不含 SessionLog');
-  assert.ok(!docsRuntime.some((o) => o.kind === 'SessionLog'), '文档库运行时类也不含 raw SessionLog');
-  assert.ok(!docsAll.some((o) => o.kind === 'SessionLog'), '文档库全量默认不含 raw SessionLog');
-  assert.deepEqual(docsRuntime.map((o) => o.name), ['plan-run28477'], '其他运行时文档不受影响');
-
   // 对象清单同样分离 raw SessionLog
   const ctx = { store: { kinds: () => [] }, categories: cats };
   const objBoth = objlistRows(objs, { page: 1, categories: ['design', 'runtime'] }, ctx, new Map());
   assert.ok(!objBoth.rows.some((r) => r.ref.kind === 'SessionLog'), '对象工作台默认过滤 raw SessionLog');
 
   // 会话入口（#/chatlist）统一挂载槽 + 按 run / 节点过滤
-  const shell = chatListShellHtml();
+  const shell = chatListShellHtml('', '', { tab: 'workflow' });
   assert.match(shell, /data-cc-raw-sessions/, '会话 list 页含 raw SessionLog 挂载槽');
 
   const runs = [
@@ -290,6 +276,6 @@ spec:
 
   const edSrc = readFileSync(fileURLToPath(new URL('../src/screens/editor.js', import.meta.url)), 'utf8');
   const objSrc = readFileSync(fileURLToPath(new URL('../src/screens/objects.js', import.meta.url)), 'utf8');
-  assert.match(edSrc, /renderSessionLogScreen/, 'editor.js 已接线 SessionLog 专用屏');
+  assert.match(edSrc, /renderEditor/, '旧文档路由进入对象详情统一分流');
   assert.match(objSrc, /renderSessionLogScreen/, 'objects.js 已接线 SessionLog 专用屏');
 });

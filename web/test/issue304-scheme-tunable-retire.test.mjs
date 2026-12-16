@@ -63,7 +63,7 @@ test('#304 ③对象编辑器接线：Scheme 侧栏挂 tunable 元信息卡 + #2
   assert.match(OBJECTS_SRC, /hydrateTunableMeta\(el, ctx\)/, '元信息注水接线');
   assert.match(OBJECTS_SRC, /v1\/scheme\/tunable/, '元信息数据源=GET /v1/scheme/tunable');
   assert.match(OBJECTS_SRC, /data-apply-designack/, 'design 先行确认词勾选框');
-  assert.match(OBJECTS_SRC, /designAck, \/\/ #304/, 'designAck 随 apply 上行');
+  assert.match(OBJECTS_SRC, /resourceVersion: rv, fieldManager, reasonRef, designAck/, 'designAck 随 apply 上行');
   assert.match(OBJECTS_SRC, /scheme 已热刷新（Replace 内存态）/, '热刷新回执词形');
   assert.match(OBJECTS_SRC, /reason === 'design-first'/, '409 design-first 出口词形');
   /* 独立页专用的保存按钮/diff 表单不再由对象编辑器复用（编辑=正文 YAML + Apply）。 */

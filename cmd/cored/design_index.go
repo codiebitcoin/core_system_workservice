@@ -7,11 +7,14 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/contextidx"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docrepo"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 )
 
 // designIndexSource docrepo.Set 的 contextidx.DesignSource 适配（窄口、零反向依赖）。
@@ -33,10 +36,26 @@ func (a designIndexSource) List() ([]contextidx.DesignFile, error) {
 // Read HEAD 权威正文（与 /v1/design-docs 同一读面，零缓存零第二副本）。
 func (a designIndexSource) Read(repo, path string) ([]byte, error) {
 	d, err := a.set.Read(repo, path)
+	if errors.Is(err, docrepo.ErrNotFound) {
+		return nil, fs.ErrNotExist
+	}
 	if err != nil {
 		return nil, err
 	}
 	return d.Content, nil
+}
+
+func (a designIndexSource) ReadTags(repo, path string) []contextidx.Tag {
+	d, err := a.set.ReadSidecar(repo, path+".metadatainfo")
+	if err != nil {
+		return nil
+	}
+	declared, _, _ := repository.ParseSidecarMeta(string(d.Content))
+	tags := make([]contextidx.Tag, 0, len(declared))
+	for _, tag := range declared {
+		tags = append(tags, contextidx.Tag{Tag: tag.Tag, TagType: tag.TagType})
+	}
+	return tags
 }
 
 // attachDesignIndex 装配期把 design-repo markdown 并入上下文索引（#200 索引扩源）。

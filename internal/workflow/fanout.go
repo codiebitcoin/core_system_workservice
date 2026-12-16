@@ -23,6 +23,7 @@ const (
 	EdgeFanoutSpawn = "fanout-spawn"
 	// EdgeFanoutComplete 全子 run 终态后的汇聚迁移轨迹行（声明边 on=fanout-complete）。
 	EdgeFanoutComplete = "fanout-complete"
+	EdgeFanoutFailed   = "fanout-failed"
 	// EdgeChildConverged 子 run 终态通知父 run 的轨迹行（子 run 侧留痕）。
 	EdgeChildConverged = "child-done"
 	// SubRunSpawned / SubRunTerminal 子 run 行状态词形。
@@ -59,11 +60,12 @@ func subRunKind(node NodeView) string {
 
 // ChildRunSpec 子 run 声明（实现侧从执行计划解析；引擎只消费机器词形，零文档库依赖）。
 type ChildRunSpec struct {
-	Key      string         // 计划项键（同父 run 内幂等 dedup 锚）
-	Workflow string         // 子 run 目标 workflow（空=父 workflow）
-	Type     string         // 入口事件（空=sub:plan-item，命中子 spec 的 entry: 迁移行）
-	Involved string         // 子 run involved 锚（空=继承父 run）
-	Payload  map[string]any // 计划项载荷（issues/scope/risk——透传留痕，不改引擎语义）
+	Key            string         // 计划项键（同父 run 内幂等 dedup 锚）
+	Workflow       string         // 子 run 目标 workflow（空=父 workflow）
+	Type           string         // 入口事件（空=sub:plan-item，命中子 spec 的 entry: 迁移行）
+	Involved       string         // 子 run involved 锚（空=继承父 run）
+	Payload        map[string]any // 计划项载荷（issues/scope/risk——透传留痕，不改引擎语义）
+	UseParentEvent bool           // The referenced node explicitly accepts the parent's archived trigger.
 }
 
 // FanoutLauncher 扇出执行面（实现侧读执行计划+解析项；非阻塞契约——Advance 锁外派发）。
@@ -218,6 +220,11 @@ func (r *RunLog) dispatchNested(sp spawnReq) {
 		// 导致派生分支名 agent/issue-ref:dev-flow 非法（git check-ref-format 拒绝）——
 		// RefSafeKey 单点清洗为合法 ref 词形（ref-dev-flow）。
 		item := ChildRunSpec{Key: RefSafeKey("ref:" + node.Name), Workflow: strings.TrimSpace(node.Workflow), Involved: run.Involved}
+		for _, field := range node.ContextFields {
+			if field == "trigger" && run.EventID != "" {
+				item.UseParentEvent = true
+			}
+		}
 		typ := ""
 		if r.opts.Specs != nil && item.Workflow != "" {
 			view := r.opts.Specs.ResolveSpec(item.Workflow)
@@ -316,6 +323,9 @@ func (r *RunLog) StartChildRunOutcome(parent RunRecord, item ChildRunSpec) (int6
 	}
 	if rec.Involved == "" {
 		rec.Involved = parent.Involved
+	}
+	if item.UseParentEvent {
+		rec.EventID = parent.EventID
 	}
 	out := r.StartRunOutcome(rec, ExecutorBinding{Executor: ExecWorkflow, Target: wf})
 	if !out.Accepted {
@@ -520,7 +530,8 @@ func (r *RunLog) fanoutCompleteLocked(run *RunRecord) bool {
 	// fanout 挂起即零动作，不重复续行）。
 	terminalByIssue := map[string]bool{}
 	pendingIssue := map[string]bool{}
-	for _, ref := range run.SubRuns {
+	for i := range run.SubRuns {
+		ref := &run.SubRuns[i]
 		iss := run.Involved
 		stuck := false
 		if idx := r.indexOfRunLocked(ref.Run); idx >= 0 {
@@ -552,6 +563,18 @@ func (r *RunLog) fanoutCompleteLocked(run *RunRecord) bool {
 	for iss := range pendingIssue {
 		if !terminalByIssue[iss] {
 			return false
+		}
+	}
+	if node, ok := nodeOfPhase(run.Nodes, run.Phase); ok && node.RequireChildSuccess {
+		key := RefSafeKey("ref:" + node.Name)
+		for _, child := range run.SubRuns {
+			if child.ItemKey == key && child.Status == SubRunFailed {
+				histAppend(run, run.Phase, string(Failed), EdgeFanoutFailed)
+				run.History[len(run.History)-1].Note = fmt.Sprintf("子 run %d 失败", child.Run)
+				run.Phase, run.Status, run.SuspendWhy = string(Failed), RunFailed, ""
+				r.notifyParentLocked(run)
+				return true
+			}
 		}
 	}
 	next, ok := stepByTable(run.Transitions, run.Phase, EdgeFanoutComplete)

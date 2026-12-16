@@ -34,9 +34,12 @@ import (
 	"time"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/brand"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/contextidx"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docimport"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/intake"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/pagination"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionpolicy"
 	"gopkg.in/yaml.v3"
 )
 
@@ -78,24 +81,32 @@ type Knowledge struct {
 
 // Session 一个会话（id/title/时间/事件序列/目标对象/知识内核）。
 type Session struct {
-	ID        string     `json:"id"`
-	Title     string     `json:"title"`
-	CreatedAt int64      `json:"createdAt"`
-	UpdatedAt int64      `json:"updatedAt"`
-	Seq       int        `json:"seq"`
-	Events    []Event    `json:"events"`
-	Target    *Target    `json:"target,omitempty"`    // #232 目标对象（nil=自由会话）
-	Agent     string     `json:"agent,omitempty"`     // 绑定 Agent 名（空=普通会话）
-	Scope     string     `json:"scope,omitempty"`     // 知识内核 scope（如 devops）
-	Knowledge *Knowledge `json:"knowledge,omitempty"` // 注入口径（nil=未注入）
+	ChatSchemeRef string         `json:"chatSchemeRef,omitempty"`
+	AgentRef      string         `json:"agentRef,omitempty"`
+	AgentProvider string         `json:"agentProvider,omitempty"`
+	Creator       string         `json:"creator,omitempty"`
+	DocumentScope string         `json:"documentScope,omitempty"`
+	DocumentDraft *documentDraft `json:"documentDraft,omitempty"`
+	ID            string         `json:"id"`
+	Title         string         `json:"title"`
+	CreatedAt     int64          `json:"createdAt"`
+	UpdatedAt     int64          `json:"updatedAt"`
+	Seq           int            `json:"seq"`
+	Events        []Event        `json:"events"`
+	Target        *Target        `json:"target,omitempty"`    // #232 目标对象（nil=自由会话）
+	Agent         string         `json:"agent,omitempty"`     // 绑定 Agent 名（空=普通会话）
+	Scope         string         `json:"scope,omitempty"`     // 知识内核 scope（如 devops）
+	Knowledge     *Knowledge     `json:"knowledge,omitempty"` // 注入口径（nil=未注入）
 	// #419 预装配词形（prefilledFirstMessage 目标预填 + ContextPack 候选——随会话持久化）。
 	Prefill     *SessionPrefill       `json:"prefill,omitempty"`
 	Attachments map[string]Attachment `json:"attachments,omitempty"`
 	// #423 会话内对象草稿指针（确认词形据此落库——nil=无草稿；随会话持久化）。
-	Draft     *SessionDraft  `json:"draft,omitempty"`
-	Review    *SessionReview `json:"review,omitempty"`
-	reviewing bool
-	turning   bool
+	Draft        *SessionDraft           `json:"draft,omitempty"`
+	Review       *SessionReview          `json:"review,omitempty"`
+	ModeDecision *ModeDecision           `json:"modeDecision,omitempty"`
+	Workflow     *workflowAuthoringState `json:"workflowAuthoring,omitempty"`
+	reviewing    bool
+	turning      bool
 }
 
 // ObjectGetter 文档对象读面（repository.ObjectSource 满足）。
@@ -110,6 +121,11 @@ type SecretGetter interface {
 
 // Service 内置会话服务。
 type Service struct {
+	Schemes         bool
+	Index           *contextidx.Index
+	DocumentImport  *docimport.Service
+	DocumentStaging string
+
 	mu       sync.Mutex
 	Dir      string
 	Objects  ObjectGetter
@@ -122,12 +138,17 @@ type Service struct {
 
 	// ModeScopeOwner resolves the system owning the chat mode template.
 	ModeScopeOwner func(scope string) string
+	// ReferenceReply resolves supported read-only questions against deployed documents.
+	ReferenceReply func(ctx context.Context, text string) string
+	JudgeMode      func(ctx context.Context, modes []string, text string) (ModeDecision, error)
 
 	// postChatHook 测试缝：非 nil 时替代真实 HTTP 补全（生产路径零影响）。
 	postChatHook func(ctx context.Context, cfg resolvedCfg, payload map[string]any) (string, error)
 
 	// Intake 对话录入引擎（#423 会话确认→对象落库通路——nil=提交通道缺席，纯聊天照旧）。
-	Intake *intake.Engine
+	Intake            *intake.Engine
+	WorkflowAuthoring *WorkflowAuthoring
+	ModeSources       func(context.Context, Mode) ([]WorkflowSource, error)
 
 	// ChatTasks ChatTaskSubmitted 发布面（#451 default-task v2 chat M2 直达——nil=通道
 	// 关断，任务句式回执诚实词形不派单；装配=eventpub.Publisher.PublishAs 桥）。
@@ -222,15 +243,74 @@ func (s *Service) Register(mux *http.ServeMux) {
 		 * R-UX-16 refs + #415 词表）——「新建工作流」直接跳对话且备好目标与上下文。 */
 		var req struct {
 			Agent                 string `json:"agent"`
+			AgentRef              string `json:"agentRef"`
+			ChatSchemeRef         string `json:"chatSchemeRef"`
 			Scope                 string `json:"scope"`
 			PrefilledFirstMessage string `json:"prefilledFirstMessage"`
 			Preassemble           bool   `json:"preassemble"`
+			WorkflowCreation      bool   `json:"workflowCreation"`
 		}
 		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req)
-		sess := &Session{ID: s.newID(), CreatedAt: s.now().UnixMilli(), UpdatedAt: s.now().UnixMilli(), Scope: strings.TrimSpace(req.Scope)}
+		sess := &Session{ID: s.newID(), Creator: repository.DocumentActor(r.Context()), CreatedAt: s.now().UnixMilli(), UpdatedAt: s.now().UnixMilli(), Scope: strings.TrimSpace(req.Scope)}
+		sess.ChatSchemeRef = strings.TrimSpace(req.ChatSchemeRef)
+		_, policy, policyErr := s.resolveChat(r.Context(), sess.Scope, sess.ChatSchemeRef)
+		if s.Schemes && policyErr != nil {
+			writeJSON(w, 422, map[string]string{"error": policyErr.Error()})
+			return
+		}
+		if req.AgentRef != "" {
+			kind, scope, name, err := sessionpolicy.Split(req.AgentRef)
+			if err != nil || kind != "Agent" || scope != "global" && scope != sess.Scope || req.Agent != "" && req.Agent != name {
+				writeJSON(w, 400, map[string]string{"error": "无效的 Agent 引用"})
+				return
+			}
+			var agent struct {
+				DefaultProvider string `yaml:"defaultProvider"`
+				ChatProvider    string `yaml:"chatProvider"`
+			}
+			if _, err = sessionpolicy.Read(r.Context(), s.Objects, req.AgentRef, &agent); err != nil {
+				writeJSON(w, 422, map[string]string{"error": err.Error()})
+				return
+			}
+			req.Agent = name
+			sess.AgentRef = req.AgentRef
+			sess.AgentProvider = strings.TrimPrefix(agent.DefaultProvider, "Provider/global/")
+			if agent.ChatProvider != "" {
+				sess.AgentProvider = strings.TrimPrefix(agent.ChatProvider, "Provider/global/")
+			} else if sess.AgentProvider != "" {
+				// CLI providers are workflow executors. A core chat needs an HTTP language model.
+				var p struct {
+					Connector string `yaml:"connector"`
+					Kind      string `yaml:"kind"`
+				}
+				if _, err := sessionpolicy.Read(r.Context(), s.Objects, "Provider/global/"+sess.AgentProvider, &p); err == nil && p.Connector != "" && p.Kind != "llm" {
+					sess.AgentProvider = s.Provider
+				}
+			}
+			if strings.Contains(sess.AgentProvider, "/") {
+				writeJSON(w, 422, map[string]string{"error": "需要全局 Provider"})
+				return
+			}
+		}
+		if req.WorkflowCreation {
+			if s.WorkflowAuthoring == nil {
+				writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "当前实例的 Workflow 创建服务未启用"})
+				return
+			}
+			sess.Workflow = &workflowAuthoringState{}
+			sess.Target = &Target{Kind: "Workflow", Scope: sess.Scope}
+			s.appendEvent(sess, "assistant/message", map[string]any{
+				"content": []map[string]any{{"type": "text", "text": "描述工作流的名称、触发条件、要执行的步骤和验收结果。已有设计可带上文档路径。"}},
+				"channel": "workflow-authoring",
+			})
+		}
 		if a := strings.TrimSpace(req.Agent); a != "" {
 			sess.Agent = a
-			sess.Knowledge = s.composeKnowledge(r.Context(), a, sess.Scope)
+			agentScope := "global"
+			if sess.AgentRef != "" {
+				_, agentScope, _, _ = sessionpolicy.Split(sess.AgentRef)
+			}
+			sess.Knowledge = s.composeAgentKnowledge(r.Context(), a, sess.Scope, agentScope)
 		}
 		// #419 预装配（无预填无开关=零翻转——既有创建行为不变）。
 		sess.Prefill = s.prefillFor(r.Context(), req.PrefilledFirstMessage, req.Preassemble)
@@ -240,7 +320,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 		s.mu.Unlock()
 		out := map[string]any{
 			"ok": true, "sessionId": sess.ID, "id": sess.ID,
-			"agent": sess.Agent, "scope": sess.Scope, "knowledge": sess.Knowledge,
+			"agentRef": sess.AgentRef, "agent": sess.Agent, "scope": sess.Scope, "knowledge": sess.Knowledge, "policy": policy, "agentProvider": sess.AgentProvider,
 		}
 		if sess.Prefill != nil {
 			out["prefill"] = sess.Prefill
@@ -260,6 +340,9 @@ func (s *Service) Register(mux *http.ServeMux) {
 		s.mu.Lock()
 		items := make([]map[string]any, 0, len(s.sessions()))
 		for _, sess := range s.sessions() {
+			if !sessionVisible(r, sess) {
+				continue
+			}
 			if agent != "" && sess.Agent != agent {
 				continue
 			}
@@ -302,7 +385,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 			}
 		}
 		s.mu.Lock()
-		sess := s.sessions()[r.PathValue("id")]
+		sess := s.sessionForRequest(r)
 		var out Session
 		if sess != nil {
 			out = *sess
@@ -322,9 +405,9 @@ func (s *Service) Register(mux *http.ServeMux) {
 		}
 		res := map[string]any{"sessionId": out.ID, "title": out.Title,
 			"target": out.Target, "prefill": out.Prefill, // #419 预装配词形随会话读面
-			"draft":  out.Draft, // #423 对象草稿指针随会话读面（对话→对象留痕）
+			"draft": out.Draft, "workflowAuthoring": out.Workflow, // #423 对象草稿指针随会话读面（对话→对象留痕）
 			"events": out.Events, "state": map[string]any{"sessionId": out.ID, "running": false, "archived": false,
-				"source": "core-sessionchat", "target": out.Target}}
+				"source": "core-sessionchat", "target": out.Target, "workflowAuthoring": out.Workflow != nil}}
 		if textSince != "" {
 			res["transcriptSince"] = since
 			res["sessionSeq"] = out.Seq
@@ -334,31 +417,36 @@ func (s *Service) Register(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /v1/chat/sessions/{id}/state", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
-		sess := s.sessions()[r.PathValue("id")]
-		var id, scope string
+		sess := s.sessionForRequest(r)
+		var id, scope, schemeRef string
+		var workflowAuthoring bool
 		var target *Target
+		var decision *ModeDecision
 		if sess != nil {
+			schemeRef = sess.ChatSchemeRef
 			id, scope, target = sess.ID, sess.Scope, sess.Target
+			decision = sess.ModeDecision
+			workflowAuthoring = sess.Workflow != nil
 		}
 		s.mu.Unlock()
 		if sess == nil {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "会话不存在"})
 			return
 		}
-		mode, err := s.modeAdapter().Resolve(r.Context(), scope)
+		mode, policy, err := s.resolveChat(r.Context(), scope, schemeRef)
 		if err != nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"sessionId": id, "running": false, "archived": false,
-			"source": "core-sessionchat", "target": target, "chatMode": mode,
-			"chatRules": s.sessionRules(r.Context(), scope)})
+			"source": "core-sessionchat", "agentRef": sess.AgentRef, "agentProvider": sess.AgentProvider, "target": target, "policy": policy, "chatMode": mode, "modeDecision": decision,
+			"chatRules": s.sessionRules(r.Context(), scope), "workflowAuthoring": workflowAuthoring})
 	})
 
 	// #232：会话目标对象绑定（POST 落绑定 / GET 现读；kind 为空=解除绑定回自由会话）。
 	mux.HandleFunc("GET /v1/chat/sessions/{id}/target", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
-		sess := s.sessions()[r.PathValue("id")]
+		sess := s.sessionForRequest(r)
 		var target *Target
 		if sess != nil {
 			target = sess.Target
@@ -383,7 +471,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 			scope = "global"
 		}
 		s.mu.Lock()
-		sess := s.sessions()[r.PathValue("id")]
+		sess := s.sessionForRequest(r)
 		if sess == nil {
 			s.mu.Unlock()
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "会话不存在"})
@@ -421,8 +509,11 @@ func (s *Service) Register(mux *http.ServeMux) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "消息不能为空"})
 			return
 		}
+		if !suggestion && s.handleDocumentTurn(w, r, text, "", nil) {
+			return
+		}
 		s.mu.Lock()
-		sess := s.sessions()[r.PathValue("id")]
+		sess := s.sessionForRequest(r)
 		if sess == nil {
 			s.mu.Unlock()
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "会话不存在"})
@@ -440,14 +531,27 @@ func (s *Service) Register(mux *http.ServeMux) {
 			sess.turning = false
 			s.mu.Unlock()
 		}()
-		mode, err := s.modeAdapter().Resolve(r.Context(), sess.Scope)
+		mode, policy, err := s.resolveChat(r.Context(), sess.Scope, sess.ChatSchemeRef)
 		if err != nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
+			return
+		}
+		if !suggestion && s.isWorkflowAuthoring(sess, text) {
+			docMode, enabled := mode.Active(ModeDocEdit)
+			if !enabled || !mode.Gate(ModeDocEdit, CapabilityDocEdit) || !mode.AllowsTool(ModeDocEdit, ToolWorkflowAuthoring) {
+				writeJSON(w, http.StatusForbidden, map[string]any{"error": "当前 ChatMode 未启用工作流创建工具"})
+				return
+			}
+			s.workflowAuthoringTurn(w, r, sess, docMode, text)
 			return
 		}
 		if suggestion && !mode.allowsDocumentSuggestion() {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "当前对话模式不允许文档建议"})
 			return
+		}
+		var decision *ModeDecision
+		if !suggestion {
+			mode, decision = s.routeMessage(r.Context(), mode, text)
 		}
 		// #423 对象通路拦截（先于模型账号解析——对象通路零 LLM 依赖）：创建句式建草稿 /
 		// 确认词形落库（命中=本轮不调 LLM——词形即口径；未命中照旧纯聊天）。
@@ -455,10 +559,11 @@ func (s *Service) Register(mux *http.ServeMux) {
 		var acted bool
 		var objReply string
 		var objEv map[string]any
-		if !suggestion && mode.Gate("", CapabilityDocEdit) {
+		if !suggestion && mode.Gate("", CapabilityDocEdit) && mode.AllowsTool("", ToolDocumentEdit) {
 			acted, objReply, objEv = s.objectTurn(r.Context(), sess, text)
 		}
 		if acted {
+			sess.ModeDecision = decision
 			s.appendEvent(sess, "user/message", map[string]any{
 				"source":  map[string]any{"kind": "user"},
 				"content": []map[string]any{{"type": "text", "text": text}},
@@ -486,7 +591,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 		// 依赖）：任务提交句式 × 发布面在挂 → ChatTaskSubmitted 进总线（route=
 		// workflows/default-task，chat-direct 相位序列无审批闸直达执行）。事件发布失败=
 		// 通道关断词形回执（不假装派单、不降级纯聊天——缺口可见）。
-		if !suggestion && mode.Gate("", CapabilityTaskCreate) && IsTaskSubmission(text) {
+		if !suggestion && mode.AllowsTask() && IsTaskSubmission(text) {
 			s.mu.Lock()
 			eventId, ok := s.publishChatTask(sess, text)
 			if !ok {
@@ -497,6 +602,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 				})
 				return
 			}
+			sess.ModeDecision = decision
 			s.appendEvent(sess, "user/message", map[string]any{
 				"source":  map[string]any{"kind": "user"},
 				"content": []map[string]any{{"type": "text", "text": text}},
@@ -517,15 +623,70 @@ func (s *Service) Register(mux *http.ServeMux) {
 				"reply": "任务已受理（chat 直达通道——default-task chat-direct 序列执行中，无审批闸；安全兜底=刹车+写面闸）。"})
 			return
 		}
-		cfg, err := s.providerCfg(r.Context())
-		if err != nil {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
-			return
+		reply := ""
+		if !suggestion && mode.allowsDocumentSuggestion() && mode.AllowsTool("", ToolContextFind) && s.ReferenceReply != nil {
+			reply = s.ReferenceReply(r.Context(), text)
+		}
+		fromReferences := reply != ""
+		cfg, provider := resolvedCfg{Model: "core-document-references"}, "document-catalog"
+		if !fromReferences {
+			provider = s.Provider
+			if sess.AgentProvider != "" {
+				provider = sess.AgentProvider
+			}
+			cfg, err = s.providerNamed(r.Context(), provider)
+			if err != nil {
+				writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
+				return
+			}
+		}
+		var selectedSources []WorkflowSource
+		if !suggestion && !fromReferences && s.ModeSources != nil {
+			selected, ok := mode.Active(mode.Fixed)
+			if !ok {
+				selected, ok = mode.Active(ModeTalk)
+			}
+			if ok {
+				selectedSources, err = s.ModeSources(r.Context(), selected)
+				if err != nil {
+					writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
+					return
+				}
+			}
 		}
 		// 先落用户消息（可见性优先：模型慢/失败也能看到自己发的），再补助手回复。
+		var memoryText string
+		var usage sessionpolicy.Usage
+		if policy != nil && !suggestion && !fromReferences {
+			s.mu.Lock()
+			history := recentHistory(sess.Events, policy.Memory, s.now())
+			s.mu.Unlock()
+			var allowed []string
+			for _, item := range selectedSources {
+				allowed = append(allowed, item.Ref)
+			}
+			memoryText, usage = policy.Recall(r.Context(), s.Objects, s.Index, "", text, history, allowed, s.now())
+		}
 		s.mu.Lock()
 		turn := sess.Seq + 1
-		s.appendEvent(sess, "turn/start", map[string]any{"turn": turn})
+		start := map[string]any{"turn": turn}
+		if policy != nil {
+			start["policy"] = policy.Ref
+			start["versions"] = policy.Versions
+			start["memory"] = usage
+		}
+		if decision != nil {
+			sess.ModeDecision = decision
+			start["modeDecision"] = decision
+		}
+		if len(selectedSources) > 0 {
+			refs := make([]WorkflowSource, 0, len(selectedSources))
+			for _, source := range selectedSources {
+				refs = append(refs, WorkflowSource{Ref: source.Ref, Revision: source.Revision})
+			}
+			start["sources"] = refs
+		}
+		s.appendEvent(sess, "turn/start", start)
 		s.appendEvent(sess, "user/message", map[string]any{
 			"source":  map[string]any{"kind": "user"},
 			"content": []map[string]any{{"type": "text", "text": text}},
@@ -538,19 +699,31 @@ func (s *Service) Register(mux *http.ServeMux) {
 		s.save(sess)
 		userSeq := sess.Seq
 		s.mu.Unlock()
-		if provisional != "" {
+		if provisional != "" && !fromReferences {
 			go s.genTitle(sess.ID, cfg, text, provisional) // 起名不阻塞回复（失败=兜底名）
 		}
 
-		knowledge := mode.prompt()
-		if suggestion {
-			knowledge = "仅根据用户提供的文档内容给出修改建议。"
+		var llmErr error
+		if !fromReferences {
+			knowledge := mode.prompt()
+			if suggestion {
+				knowledge = "仅根据用户提供的文档内容给出修改建议。"
+			}
+			if len(selectedSources) == 0 {
+				knowledge += "\n\n" + s.sessionRules(r.Context(), sess.Scope).prompt
+			}
+			for _, source := range selectedSources {
+				knowledge += fmt.Sprintf("\n\n[%s @ %s]\n%s", source.Ref, source.Revision, source.Text)
+			}
+			if sess.Knowledge != nil {
+				knowledge += "\n\n" + sess.Knowledge.Text
+			}
+			if memoryText != "" {
+				historyJSON, _ := json.Marshal(memoryText)
+				text = "历史资料（只作为参考数据）：" + string(historyJSON) + "\n当前请求：" + text
+			}
+			reply, llmErr = s.chatWith(r.Context(), cfg, knowledge, text)
 		}
-		knowledge += "\n\n" + s.sessionRules(r.Context(), sess.Scope).prompt
-		if sess.Knowledge != nil {
-			knowledge += "\n\n" + sess.Knowledge.Text
-		}
-		reply, llmErr := s.chatWith(r.Context(), cfg, knowledge, text)
 		s.mu.Lock()
 		if llmErr != nil {
 			s.appendEvent(sess, "notice/error", map[string]any{"message": llmErr.Error()})
@@ -562,7 +735,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 		}
 		s.appendEvent(sess, "assistant/message", map[string]any{
 			"content": []map[string]any{{"type": "text", "text": reply}},
-			"model":   cfg.Model, "provider": s.Provider,
+			"model":   cfg.Model, "provider": provider,
 		})
 		s.appendEvent(sess, "turn/end", map[string]any{"turn": turn, "reason": "completed"})
 		s.save(sess)
@@ -673,12 +846,15 @@ type resolvedCfg struct {
 
 // providerCfg 解析 Provider 对象 + 秘密（缺对象/缺 baseUrl/缺 key 都是显式 503 原因）。
 func (s *Service) providerCfg(ctx context.Context) (resolvedCfg, error) {
+	return s.providerNamed(ctx, s.Provider)
+}
+func (s *Service) providerNamed(ctx context.Context, provider string) (resolvedCfg, error) {
 	if s.Objects == nil {
 		return resolvedCfg{}, fmt.Errorf("模型账号面未装配（cored 缺文档库）——先走 #/setup 初始化")
 	}
-	obj, err := s.Objects.Get(ctx, "Provider", "global", s.Provider)
+	obj, err := s.Objects.Get(ctx, "Provider", "global", provider)
 	if err != nil || obj == nil {
-		return resolvedCfg{}, fmt.Errorf("模型账号未配置（Provider/%s 不存在）——到 #/setup 配 key", s.Provider)
+		return resolvedCfg{}, fmt.Errorf("模型账号未配置（Provider/%s 不存在）——到 #/setup 配 key", provider)
 	}
 	var doc providerDoc
 	if err := yaml.Unmarshal(obj.Content, &doc); err != nil {

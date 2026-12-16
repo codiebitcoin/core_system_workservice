@@ -151,7 +151,7 @@ export function renderSreHtml(model) {
 
 /** 首屏骨架。 */
 export function sreShellHtml() {
-  return '<div class="view-inner">' +
+  return '<div class="view-inner workspace-page">' +
     screenHead(
       tr(PAGE_DECL.title),
       tr('这台机器和它跑的服务，现在有没有事'),

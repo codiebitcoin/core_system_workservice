@@ -491,6 +491,7 @@ func (s *SQLiteStore) GroupEvents(q EventQuery) (groups []EventGroup, scanned in
 type EventQuery struct {
 	Type     string    // 精确匹配（空=不过滤）
 	EventID  string    // 精确匹配（空=不过滤；v0.66 单事件详情读面——/v1/events/{eventId} 归档直取）
+	Run      int64     // Target run, or zero for all runs.
 	DedupKey string    // 精确匹配（空=不过滤；v0.66 关联链读面——单事件详情的同 dedupKey 后续事件）
 	Level    string    // 精确匹配（空=不过滤）
 	Involved string    // 精确匹配（空=不过滤）
@@ -523,8 +524,17 @@ const (
 // 视窗剔除（event.md 规则 18——tier=infra 缺省 default-hidden 不混入默认事件流）。不属于
 // 冻结 Store 接口，扩展走新方法（ops-log.md §2：具体实现方法不占冻结签名）。
 func (s *SQLiteStore) QueryEvents(q EventQuery) ([]EventLog, error) {
-	const q0 = `SELECT ts, event_id, type, source, involved, dedup_key, severity, routed_to, scope, run, note FROM event_log`
-	rows, err := s.db.Query(q0)
+	query := `SELECT ts, event_id, type, source, involved, dedup_key, severity, routed_to, scope, run, note FROM event_log WHERE 1=1`
+	var args []any
+	if q.EventID != "" {
+		query += " AND event_id=?"
+		args = append(args, q.EventID)
+	}
+	if q.Run > 0 {
+		query += " AND run=?"
+		args = append(args, q.Run)
+	}
+	rows, err := s.db.Query(query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("opslog: 查询 event_log: %w", err)
 	}
@@ -553,9 +563,6 @@ func (s *SQLiteStore) QueryEvents(q EventQuery) ([]EventLog, error) {
 		}
 		if q.Type != "" && l.Type != q.Type {
 			continue
-		}
-		if q.EventID != "" && l.EventID != q.EventID {
-			continue // v0.66 单事件直取（详情读面——eventId 与发布回执同源）
 		}
 		if q.DedupKey != "" && l.DedupKey != q.DedupKey {
 			continue // v0.66 关联链（同 dedupKey 后续事件）

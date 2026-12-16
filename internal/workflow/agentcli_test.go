@@ -196,6 +196,41 @@ func TestAgentCLISignalErrorKeepsSuspended(t *testing.T) {
 	}
 }
 
+func TestManualRespawnRequiresFailedAgentCLIAttempt(t *testing.T) {
+	log := NewAgentCLISpawnLog(nil)
+	runs := newAgentCLIRunLog(t, log)
+	runs.StartRun(TriggerRecord{
+		Seq: 1, Type: "GhIssueEvent", DedupKey: "agentcli-manual-respawn", ReceivedAt: time.Now(),
+		Route: "workflows/agentcli-wf", Owner: "core",
+	}, ExecutorBinding{Executor: ExecWorkflow, Target: "agentcli-wf"})
+	runs.Advance()
+	id := runs.State().Runs[0].Run
+	for deadline := time.Now().Add(time.Second); log.State().Spawned != 1 && time.Now().Before(deadline); {
+		time.Sleep(time.Millisecond)
+	}
+	if log.State().Spawned != 1 {
+		t.Fatal("the initial CLI session was not dispatched")
+	}
+	if outcome := runs.ManualResume(id, "respawn", "operator", ""); outcome.Applied {
+		t.Fatal("an in-flight CLI session was dispatched again")
+	}
+	runs.AgentCLISignal(TriggerRecord{
+		Type: SignalAgentCLIDone, TargetRun: id, Involved: "Workflow/global/agentcli-wf", Level: "error",
+	}, "failed-session")
+	if outcome := runs.ManualResume(id, "respawn", "operator", "provider retry"); !outcome.Applied {
+		t.Fatalf("failed session could not be restarted: %s", outcome.Reason)
+	}
+	if outcome := runs.ManualResume(id, "respawn", "operator", ""); outcome.Applied {
+		t.Fatal("a duplicate retry was accepted before the new session returned")
+	}
+	for deadline := time.Now().Add(time.Second); log.State().Spawned != 2 && time.Now().Before(deadline); {
+		time.Sleep(time.Millisecond)
+	}
+	if log.State().Spawned != 2 || runs.State().Runs[0].SuspendWhy != SuspendAgentCLI {
+		t.Fatal("the retry must dispatch a new session on the same suspended run")
+	}
+}
+
 // ④ 登录等待超时：显式失败终态「等待 openai 登录超时」（#299 不空等）+ 父 join 可达。
 func TestAgentCLILoginTimeoutFailsRun(t *testing.T) {
 	log := NewAgentCLISpawnLog(nil)

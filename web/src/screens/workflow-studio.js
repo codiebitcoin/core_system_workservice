@@ -37,6 +37,13 @@ function nodeFieldsHtml(n, defProvider) {
   const rows = [base];
   if (u === 'agent') {
     rows.push(grid(
+      inp(tr('执行方案 (agentRef)'), 'agentRef', n.agentRef || '') +
+      inp(tr('工作方案 (agentWorkRef)'), 'agentWorkRef', n.agentWorkRef || '') +
+      inp(tr('导入规则与记忆 (imports)'), 'imports', (n.imports || []).join(', ')) +
+      inp(tr('工作输入 (contextPassing.fields)'), 'inputs', (n.contextPassing?.fields || []).join(', '))
+    ));
+    rows.push('<p class="small faint">' + esc(tr('填写工作方案后，运行环境和工作内容由双引用提供。')) + ' <a class="lk" href="#/agent-design?tab=work">AgentWorkScheme</a></p>');
+    rows.push(grid(
       inp('Provider', 'provider', n.provider || defProvider || 'openai-default') +
       inp('模型档位 (modelTier low/standard/high)', 'modelTier', n.modelTier || 'standard') +
       inp('ref 文档 (refDocs 逗号分隔)', 'refDocs', (n.refDocs || []).join(', ')) +
@@ -81,11 +88,23 @@ function readNodeFields(root, base) {
     title: get('title') ? get('title').value : (base.title || ''),
     unit: u,
   };
+  if (u !== 'agent') {
+    delete n.agentWorkRef;
+    delete n.imports;
+    if (base.unit === 'agent') delete n.agentRef;
+  }
   if (u === 'agent') {
+    n.agentRef = get('agentRef')?.value.trim() || '';
+    n.agentWorkRef = get('agentWorkRef')?.value.trim() || '';
+    n.imports = lst('imports');
+    if (get('inputs')) n.contextPassing = { previousRound: false, ...n.contextPassing, fields: lst('inputs') };
     n.provider = get('provider') ? get('provider').value.trim() : '';
     n.modelTier = get('modelTier') ? get('modelTier').value.trim() : 'standard';
     ['refDocs', 'refRules', 'refTags', 'tagRules', 'tools', 'entryEvents'].forEach((k) => { n[k] = lst(k); });
-    delete n.service; delete n.contextPassing; delete n.permissionRole;
+    delete n.service;
+    if (n.agentWorkRef) {
+      for (const key of ['op','connector','provider','model','modelTier','executor','dispatch','prompt','refDocs','refRules','refTags','tagRules','tools','outputs']) delete n[key];
+    }
   } else if (u === 'service') {
     n.service = get('service') ? get('service').value.trim() : '';
     n.op = get('op') ? get('op').value.trim() : '';
@@ -201,6 +220,8 @@ export function workflowStudioHtml(wf, usedName) {
           <div style="margin-top:8px">
             <div class="small faint">${esc(tr('Session/Agent 默认引用全局规则 (globalRuleRefs)'))}</div>
             <input class="inp mono" data-cfg="globalRuleRefs" value="${esc(cfg.globalRuleRefs)}" style="width:100%" />
+            <label class="small faint">${esc(tr('导入规则与记忆 (imports)'))}
+            <input class="inp mono" data-cfg="imports" value="${esc(cfg.imports || '')}" placeholder="MemoryScheme/global/default" style="width:100%" /></label>
           </div>
         </div></div>
 

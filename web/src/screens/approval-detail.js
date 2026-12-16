@@ -20,7 +20,6 @@ import {
 import { hydrateProposalDiff, proposalFullDiffModal } from './approval-diff379.js';
 import {
   adjudicatorHtml, applicantRowOf, applicantTextOf, applicantLineHtml, justificationLineHtml,
-  fetchApplicantFromHistory,
 } from './approval-parties.js';
 
 /** 待批项定位（id=item.key 整段编码，router 解码后原样比对——不猜近似项）。
@@ -290,24 +289,24 @@ export function render(el, ctx) {
     // 兜底：pendingItems 命中不了就去收件箱反查同一行（别把「口径不同」显示成「不在册」）。
     // 无 api（离线/单测）时保持**同步**诚实空态，不引入异步时序（#160 ④ 判据）。
     if (!(ctx && ctx.api && typeof ctx.api.request === 'function')) {
-      el.innerHTML = '<div class="view-inner approval-detail">' +
+      el.innerHTML = '<div class="view-inner workspace-page approval-detail">' +
         screenHead(tr('审批详情'), tr('深链定位')) +
         emptyBox(tr('待批项不在册（可能已处理或尚未提交）'),
           tr('地址：') + '#/approval/' + esc(id),
-          chipGo(tr('回 Agent 辅助'), 'approvals', 'acc', true) + ' ' + chipGo(tr('回总览'), 'welcome', 'mute', true)) +
+          chipGo(tr('回人机协同'), 'approvals', 'acc', true)) +
         '</div>';
       el.querySelectorAll('[data-go]').forEach((x) => x.addEventListener('click', () => ctx.go(x.dataset.go)));
       return;
     }
-    el.innerHTML = '<div class="view-inner approval-detail">' +
+    el.innerHTML = '<div class="view-inner workspace-page approval-detail">' +
       screenHead(tr('审批详情'), tr('深链定位')) +
       '<div class="small faint" data-ap-inbox-loading>' + esc(tr('现读收件箱…')) + '</div></div>';
     inboxItemFor(ctx, id).then(async (row) => {
       if (!el.isConnected) return;
       if (row) {
-        el.innerHTML = '<div class="view-inner approval-detail">' +
+        el.innerHTML = '<div class="view-inner workspace-page approval-detail">' +
           screenHead(tr('审批详情'), String(row.kind || '') + ' · ' + String(row.name || ''),
-            chipGo(tr('回 Agent 辅助'), 'approvals', 'mute', true) + ' ' + chipGo(tr('回总览'), 'welcome', 'mute', true)) +
+            chipGo(tr('回人机协同'), 'approvals', 'mute', true)) +
           inboxDetailHtml(row) + '</div>';
         el.querySelectorAll('[data-go]').forEach((x) => x.addEventListener('click', () => ctx.go(x.dataset.go)));
         return;
@@ -316,13 +315,13 @@ export function render(el, ctx) {
       // 而不是把落点丢成一片空白（2026-12-04 用户令）。
       const run = await runById(ctx, id);
       if (!el.isConnected) return;
-      el.innerHTML = '<div class="view-inner approval-detail">' +
+      el.innerHTML = '<div class="view-inner workspace-page approval-detail">' +
         screenHead(tr('审批详情'), run ? (tr('run #') + String(id) + ' · ' + String(run.workflow || '')) : tr('深链定位'),
-          chipGo(tr('回 Agent 辅助'), 'approvals', 'mute', true) + ' ' + chipGo(tr('回总览'), 'welcome', 'mute', true)) +
+          chipGo(tr('回人机协同'), 'approvals', 'mute', true)) +
         (run ? runFallbackHtml(run, id)
              : emptyBox(tr('待批项不在册（可能已处理或尚未提交）'),
                  tr('地址：') + '#/approval/' + esc(id),
-                 chipGo(tr('回 Agent 辅助'), 'approvals', 'acc', true) + ' ' + chipGo(tr('回总览'), 'welcome', 'mute', true))) +
+                 chipGo(tr('回人机协同'), 'approvals', 'acc', true))) +
         '</div>';
       el.querySelectorAll('[data-go]').forEach((x) => x.addEventListener('click', () => ctx.go(x.dataset.go)));
     }).catch(() => { if (el.isConnected) el.innerHTML = ''; });
@@ -330,9 +329,9 @@ export function render(el, ctx) {
   }
   const route = approvalDetailRouteOf(it);
   const age = apAgeOf(it);
-  el.innerHTML = '<div class="view-inner approval-detail">' +
+  el.innerHTML = '<div class="view-inner workspace-page approval-detail">' +
     screenHead(tr('审批详情'), apHumanTitleOf(it),
-      chipGo(tr('回 Agent 辅助'), 'approvals', 'mute', true) + ' ' + chipGo(tr('回总览'), 'welcome', 'mute', true)) +
+      chipGo(tr('回人机协同'), 'approvals', 'mute', true)) +
     '<div class="card"><div class="card-h"><span class="h-title">' + esc(apKindLabelOf(it)) + '</span>' +
     // #221 用户令「复制 icon 放组件右上角，不要写什么复制详情链接」：详情页头卡与审批卡同形。
     '<span class="h-right">' + copyLinkBtn(route, '') + '</span></div><div class="card-b">' +
@@ -351,7 +350,7 @@ export function render(el, ctx) {
   // 不把双栏清单误画进详情屏（apRerender 在 route='approval' 下改走回审批中心）。
   hydrateApprovalDetail(ctx, it, el, () => {
     const note = el.querySelector('[data-ap-detail-note]');
-    if (note) note.textContent = tr('待批项已失效（草稿不存在或来源核验未过）——返回 Agent 辅助查看最新清单。');
+    if (note) note.textContent = tr('待批项已失效（草稿不存在或来源核验未过）——返回人机协同查看最新清单。');
   });
   // #379：提案详情页同源 diff 区注水 + 弹窗入口（审批中心卡片同链——详情页逐项 diff 不缺席）。
   if (it.kind === 'proposal') {
@@ -360,25 +359,5 @@ export function render(el, ctx) {
       x.addEventListener('click', () => proposalFullDiffModal(ctx, it));
     });
   }
-  // #454 申请方深捞（规则 9）：在册字段全缺时从对象应用史（apply_log subject 列）回捞
-  // 最近一次判定主体/来源——「申请方」不因页面在册字段缺席而缺席。
-  const apRow = applicantRowOf(it);
-  if (apRow && !applicantTextOf(apRow)) {
-    const target = it.kind === 'draft' ? (it.draft || {}) : (it.kind === 'proposal' ? (it.proposal || {}) : null);
-    if (target && target.kind && target.name) {
-      fetchApplicantFromHistory(ctx.api, target.kind, target.scope || 'global', target.name).then((hit) => {
-        if (!el.isConnected || !hit) return;
-        const slot = el.querySelector('[data-ap-parties]');
-        if (slot) {
-          slot.outerHTML = adjudicatorHtml(hit.subject + (hit.fieldManager ? ' (' + hit.fieldManager + ')' : ''));
-        }
-        const line = el.querySelector('[data-ap-applicant]');
-        if (line) line.outerHTML = applicantLineHtml(hit);
-        const jf = el.querySelector('[data-ap-justification]');
-        if (!jf && hit.reasonRef) {
-          line && line.insertAdjacentHTML('afterend', justificationLineHtml(hit));
-        }
-      }).catch(() => { /* 回捞失败=保留「未见账」诚实词形 */ });
-    }
-  }
+
 }

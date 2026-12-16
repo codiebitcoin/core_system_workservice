@@ -11,6 +11,19 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventbus"
 )
 
+func TestConnectorDesignIsFoundByNameInConversation(t *testing.T) {
+	ix := New(nil, nil)
+	ix.UpsertDesignDoc("core", "connector-design/jev-systemone.md", []byte("# JEV 工作流决策\n\n## 运行配置\n百炼决策模型接口。"))
+	ix.PutDoc(&Doc{Kind: "DocumentDiff", Scope: "global", Name: "unrelated-approval", Title: "其他审批", Keywords: []string{"文档"}})
+	ix.PutDoc(&Doc{Kind: "Doc", Scope: "global", Name: "unrelated-guide", Title: "其他文档", Keywords: Tokenize("文档 安装 环境 部署 准备 测试")})
+	query := FindQuery{Q: "另外jev的文档和scheme都准备好了吧。给我链接看看", Tags: []string{"docs"}, K: 12,
+		RequireContentMatch: true, ExcludeKind: "DocumentDiff"}
+	hits := ix.Find(query)
+	if len(hits) != 1 || hits[0].Doc.Name != "connector-design/jev-systemone.md" {
+		t.Fatalf("expected only the named connector design, got %+v", hits)
+	}
+}
+
 // designRuleEngFixture 真实形态 rule_eng.md（frontmatter + R-ENG-7 800 行硬约束正文）。
 const designRuleEngFixture = `---
 name: rule-eng

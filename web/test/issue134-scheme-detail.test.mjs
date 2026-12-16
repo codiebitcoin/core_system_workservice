@@ -5,7 +5,6 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { yamlTextView, yamlToCards } from '../src/render/md.js'
-import { defaultEditorView } from '../src/screens/editor.js'
 import { schemeLineCount, parseScheme, schemeEditSections, schemeEditHtml, schemeApplyEdits } from '../src/screens/editor-detail.js'
 
 const src = (p) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8')
@@ -68,15 +67,11 @@ test('schemeApplyEdits：标量/文本域写回 + 坏 YAML 跳过 + 解析失败
   assert.equal(schemeApplyEdits(SAMPLE, {}), SAMPLE, '无编辑=原样')
 })
 
-test('editor.js：YAML 默认 raw + 编辑按钮→modal，草稿功能描述退场', () => {
-  assert.equal(defaultEditorView('Workflow', 'gh-issue-trigger'), 'raw')
-  assert.equal(defaultEditorView('Rule', 'r.md'), 'render')
+test('旧文档深链使用统一对象详情与独立对话编辑页', () => {
   const editor = src('../src/screens/editor.js')
-  assert.match(editor, /data-ed-detail/, '编辑按钮在场')
-  assert.match(editor, /htmlModal\(\{ title: tr\('编辑对象细节'\)/, '点编辑进 modal')
-  assert.match(editor, /schemeApplyEdits/, 'modal 保存写回工作副本')
-  assert.match(editor, /data-ed-linecount/, '首屏行数徽标')
-  assert.ok(!editor.includes('还没有草稿。切到「原文」做修改'), '功能描述已清（极简徽标）')
+  assert.match(editor, /renderEditor\(el,/)
+  assert.doesNotMatch(editor, /data-ed-tab|data-ed-textarea/)
+  assert.match(src('../src/screens/objects.js'), /data-object-document/)
 })
 
 test('yamlToCards dropKeys：辅助视图去掉页面头重复标题（apiVersion/kind/短值），其余保留', () => {

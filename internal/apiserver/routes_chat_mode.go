@@ -73,6 +73,15 @@ func canWriteChatSecrets(d *deps, r *http.Request, run workflow.RunRecord) bool 
 }
 
 func registerSessionChatModeRoutes(d *deps, mux *http.ServeMux) {
+	mux.HandleFunc("GET /v1/chat/modes/design", func(w http.ResponseWriter, r *http.Request) {
+		route, err := d.o.chat.ResolveMode(r.Context(), "", r.URL.Query().Get("scope"))
+		if err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
+			return
+		}
+		writeChatModeDesign(w, r, d, route)
+	})
+
 	mux.HandleFunc("GET /v1/sessions/{sessionId}/chat-mode", func(w http.ResponseWriter, r *http.Request) {
 		sessionID := r.PathValue("sessionId")
 		route, err := resolveSessionChatMode(d, r, sessionID, "")
@@ -80,8 +89,12 @@ func registerSessionChatModeRoutes(d *deps, mux *http.ServeMux) {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
 			return
 		}
+		if r.URL.Query().Get("view") == "design" {
+			writeChatModeDesign(w, r, d, route)
+			return
+		}
 		var choices []pendingChatSecret
-		if d.runs != nil && route.Gate("", sessionchat.CapabilityCredentialInput) {
+		if d.runs != nil && route.Gate("", sessionchat.CapabilityCredentialInput) && route.AllowsTool("", sessionchat.ToolCredentialInput) {
 			for _, run := range d.runs.State().Runs {
 				if run.SessionID == sessionID && canWriteChatSecrets(d, r, run) {
 					choices = append(choices, chatSecretChoices(run)...)
@@ -126,7 +139,7 @@ func registerSessionChatModeRoutes(d *deps, mux *http.ServeMux) {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
 			return
 		}
-		if !route.Gate("", sessionchat.CapabilityCredentialInput) {
+		if !route.Gate("", sessionchat.CapabilityCredentialInput) || !route.AllowsTool("", sessionchat.ToolCredentialInput) {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "当前 chat 模式未启用凭据输入"})
 			return
 		}

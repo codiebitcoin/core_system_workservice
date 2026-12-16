@@ -117,7 +117,7 @@ export function runStatusWord(run) {
   if (st === 'suspended') return suspendWordOf(run);
   if (st === 'converged' || st === 'done' || st === 'ok' || st === 'success') return tr('已完成');
   if (st === 'failed' || st === 'error') {
-    return tr(run.history?.some((row) => row?.on === 'ApprovalRejected') ? '已驳回' : '执行失败');
+    return tr(run.history?.some((row) => row.on === 'ApprovalRejected') ? '已驳回' : '执行失败');
   }
   if (st === 'running') return tr('运行中');
   return st || tr('未知');
@@ -129,7 +129,7 @@ export function suspendWordOf(run) {
   switch (kind) {
     case 'approval': return tr('等审批');
     case 'service': return tr('service 会话挂起');
-    case 'fanout': return tr('等待子链');
+    case 'fanout': return tr(run?.subRuns?.length ? '等待子任务完成' : '正在派发子任务');
     case 'connectops': return tr('等待连接器操作');
     case 'inner-agent': return tr('等待内部 agent');
     case 'nodeExecute': return tr('等待节点执行');
@@ -161,7 +161,7 @@ export function suspendRecoveryOf(run) {
       word: tr('等待 plan session 回执'),
       route: '', note: tr('plan session 完成后自动续行——当前没有审批闸。'), gate: false,
     };
-    case 'fanout': return { word: tr('等待子链回执'), route: '', note: tr('子链完成后自动续行——当前没有审批闸。'), gate: false };
+    case 'fanout': return { word: tr(run?.subRuns?.length ? '等待子任务完成' : '正在派发子任务'), route: '', note: tr('子任务全部结束后，流程会继续。'), gate: false };
     case 'connectops': return { word: tr('等待连接器回执'), route: '', note: tr('连接器执行回执到位后自动续行——当前没有审批闸。'), gate: false };
     case 'inner-agent': return { word: tr('等待内部 agent 回执'), route: '', note: tr('内部 agent 完成后自动续行——当前没有审批闸。'), gate: false };
     case 'nodeExecute': return { word: tr('等待节点执行回执'), route: '', note: tr('节点执行回执到位后自动续行——当前没有审批闸。'), gate: false };

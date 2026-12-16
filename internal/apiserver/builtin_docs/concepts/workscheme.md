@@ -1,0 +1,54 @@
+# AgentWorkScheme · 可复用工作
+
+[工作设计](#/agent-design?tab=work) 使用通用对象 WorkScheme。当前支持 type 为 agent。scope 表示工作归属，同一个作用域可以定义多种工作。
+
+| 层 | 负责 | 切换执行器时 |
+| --- | --- | --- |
+| Workflow NodeScheme | 相位、入口、依赖、输入传递及双引用 | 更换 agentRef，保留 agentWorkRef |
+| AgentScheme | Agent 对象中的 runtime、Provider、接口和 CLI 导入、代理与机器 | 校验新执行器是否能满足工作所需能力 |
+| AgentWorkScheme | 工作指令、文档、规则、工具、产物、经验策略 | 在多个工作流间共享，同一仓库可复用经验 |
+
+## 先定义工作
+
+先登记 [review 规则](#/designdoc/cored-builtin/concepts%2Frulescheme.md)，再在已经存在的 cored 作用域创建工作。以下名称为示例。
+
+```yaml
+apiVersion: core/v1
+kind: WorkScheme
+metadata: {scope: cored, name: review}
+spec:
+  type: agent
+  imports: [MemoryScheme/global/default, RuleScheme/cored/review]
+  prompt: 依据规则复核触发信息，返回包含 findings 数组的 JSON。
+  refDocs: [DesignDoc/cored-builtin/concepts/workflow.md]
+  refRules: [DesignDoc/cored-builtin/concepts/rule.md]
+  tools: []
+  stages:
+    s1: {action: assemble, label: 背景装配, outputs: [ContextPack]}
+    s2: {action: execute, label: 工作执行, outputs: [result, findings]}
+    s3: {action: record, label: 经验写回, outputs: [SessionWriteback]}
+```
+
+## 再在流程中引用
+
+```yaml
+spec:
+  imports: [MemoryScheme/global/default]
+  phases:
+    - name: review
+      phase: Reviewing
+      unit: agent
+      agentRef: Agent/global/reviewer
+      agentWorkRef: WorkScheme/cored/review
+      contextPassing: {fields: [trigger]}
+```
+
+也可把 RuleScheme 放在节点 imports，仅对该节点生效。不要同时内联 prompt、工具、文档、产物、模型、连接器或执行器。迁移旧节点时先提取工作内容，再在 Agent 上登记启动方式，最后替换节点并预检。旧式节点可以继续使用原有字段。
+
+## 执行三段
+
+1. **背景装配 · Context assembly**。启动时解析两份引用和所有 imports，固定资源版本。分发前复查版本，读取获准的资料、规则、节点输入和分区经验。尚未调用执行器，也不写入经验。
+2. **工作执行 · Work execution**。根据 Agent 选择 ConnectorOps CLI。输入或启动能力不满足规则时停止。运行后验证完成状态、会话回执及规则要求的字段。输出示例为 `{"findings":[],"verdict":"done","filesTouched":[],"lessons":["先核对触发事件对应的修订号"]}`。
+3. **经验写回 · Experience writeback**。成功后按记忆策略把 verdict、filesTouched 和 lessons 写入经验记录，剔除敏感信息。记录写入失败会在运行历史中说明，避免因记录失败重复执行工作。未开启写回时跳过。
+
+[Agent 运行时](#/designdoc/cored-builtin/concepts%2Fagent.md) · [记忆隔离](#/designdoc/cored-builtin/concepts%2Fmemoryscheme.md) · [对话三段](#/designdoc/cored-builtin/concepts%2Fchatscheme.md)

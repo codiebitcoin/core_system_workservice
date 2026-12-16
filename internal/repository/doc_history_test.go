@@ -224,6 +224,9 @@ func TestSQLiteDelete(t *testing.T) {
 	if hs[0].Rev != 2 {
 		t.Fatalf("终态行 rev 应=2（被删版本），得 %d", hs[0].Rev)
 	}
+	if snapshot, err := r.RevContent(ctx, "Agent", "global", "d1", 2); err != nil || !strings.Contains(snapshot, "extra: 1") {
+		t.Fatalf("deleted object revision must remain readable: %v", err)
+	}
 	// 再删=缺席显式；重建从 rv=1（全新生命周期）。
 	if _, err := r.Delete("Agent", "global", "d1", 0, "fm-del", ""); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("缺席删应 ErrNotFound，得 %v", err)

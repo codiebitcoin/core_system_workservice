@@ -39,11 +39,14 @@ var (
 )
 
 // Options Apply 选项（concepts/apply.md §3）。
+var ErrDraftChanged = errors.New("apply: 草稿已变更，请重新读取")
+
 type Options struct {
-	DryRun       bool   // 零副作用 + 与真执行一致的准入判定（v1 计划=准入+现版本，语义 diff 归 LLM，A33）
-	Force        bool   // 预留：跳过待审区直达（跨系统提案场景；v1 未接线）
-	FieldManager string // 必填（rule 2）
-	ReasonRef    string // 指向 DriftReport/Event/工单（审计回链）
+	ExpectedDraftUpdatedAt string
+	DryRun                 bool   // 零副作用 + 与真执行一致的准入判定（v1 计划=准入+现版本，语义 diff 归 LLM，A33）
+	Force                  bool   // 预留：跳过待审区直达（跨系统提案场景；v1 未接线）
+	FieldManager           string // 必填（rule 2）
+	ReasonRef              string // 指向 DriftReport/Event/工单（审计回链）
 	// Subject 请求级主体（v0.9，permission.md §3）：HTTP 写面按请求解析携带（subject 字段/X-Core-Subject），
 	// 指针非 nil 即按请求判定——空主体照判（无 role 落点 → 拒绝，匿名请求不享受 fallback）；
 	// nil=引擎缺省 fallback（e.Subject 进程级本地信任：程序化调用如 bootstrap/工作流自写）。
@@ -64,6 +67,7 @@ type Result struct {
 	Event         *eventbus.Event   // DocApplied 回执（noop/dry-run 无差异=nil，apply.md §3）
 	Warning       string            // 非阻断写面警告（Task 关联锚全空）——落库照常，回执携带（#144）
 	TriggerLabels map[string]string // #336 生效的结构化触发元数据标签（缺席=nil）
+	SchemeUpdated bool
 }
 
 // Engine 写路径引擎。文档面写入的唯一编排点——任何写端点都收敛到这里。
@@ -85,7 +89,9 @@ type Engine struct {
 	// SpecSemantics kind→声明语义校验器（2026-11-28 用户令「apply 文档的时候 validate scheme
 	// 了吗？没有就实现下」——准入闸 ③b：结构准入过≠声明可用，跨字段一致性在此闸）。注册制
 	// （装配层 SetSpecSemantics 注入；缺席 kind=既有行为面零翻转——纯结构口径不变）。
-	SpecSemantics map[string]func(raw []byte) error
+	SpecSemantics   map[string]func(raw []byte) error
+	specSemanticsMu sync.RWMutex
+	chatModeWrites  sync.Mutex
 	// RequiresResolver connectOps 依赖在册解析（装配层注入；nil=未知→只提示不阻塞）。
 	// 返回 (满足, 缺口说明)：name 已归一为 github.com/<owner>/<repo>，op 可为空（整个连接器）。
 	RequiresResolver func(name, op string) (bool, string)
@@ -105,7 +111,8 @@ type Engine struct {
 	DesignDocs DesignLister
 	// draftLocks 同 anchor 草稿 apply 串行闸（req-proposal-discuss-and-reapply）：stale 检查 →
 	// 落库 → 自动作废必须原子，防两个不同对象同 anchor 的 ApplyDraft 同时通过 stale 检查双落。
-	draftLocks sync.Map // anchor string -> *sync.Mutex
+	draftLocks    sync.Map // anchor string -> *sync.Mutex
+	schemeRefresh sync.Mutex
 }
 
 // lockDraftAnchor 取同源锚互斥（进程内单写者；anchor 空=不锁）。返回解锁函数。
@@ -123,6 +130,8 @@ func (e *Engine) lockDraftAnchor(anchor string) func() {
 // SetSpecSemantics 注册 kind 域语义校验器（幂等覆盖；fn=nil=注销该 kind——装配序解耦，
 // 与 SetVerifyGate 同款后注入范式）。
 func (e *Engine) SetSpecSemantics(kind string, fn func(raw []byte) error) {
+	e.specSemanticsMu.Lock()
+	defer e.specSemanticsMu.Unlock()
 	if e.SpecSemantics == nil {
 		e.SpecSemantics = map[string]func([]byte) error{}
 	}
@@ -172,13 +181,14 @@ func prepareTriggerMetadata(o *repository.Object, opt Options) (*repository.Obje
 }
 
 // finishWithWarning 落库收尾 + 非阻断写面警告（Apply / ApplyDraft 同一口径）。
-func (e *Engine) finishWithWarning(objKey string, rv int64, action string, o *repository.Object, triggerLabels map[string]string) (*Result, error) {
+func (e *Engine) finishWithWarning(objKey string, rv int64, action string, o *repository.Object, triggerLabels map[string]string, schemeUpdated bool) (*Result, error) {
 	res, err := e.finish(objKey, rv, action, o.Content)
 	if err != nil {
 		return nil, err
 	}
 	res.Warning = taskRefWarning(o.Kind, o.Content)
 	res.TriggerLabels = triggerLabels
+	res.SchemeUpdated = schemeUpdated
 	return res, nil
 }
 
@@ -190,6 +200,10 @@ func (e *Engine) Apply(ctx context.Context, o *repository.Object, opt Options) (
 	if o == nil || o.Kind == "" || o.Name == "" || o.Scope == "" {
 		return nil, ErrObject
 	}
+	if o.Kind == "ChatMode" && !opt.DryRun {
+		e.chatModeWrites.Lock()
+		defer e.chatModeWrites.Unlock()
+	}
 	objKey := fmt.Sprintf("%s/%s/%s", o.Kind, o.Scope, o.Name)
 
 	o, opt, trigLabels, err := prepareTriggerMetadata(o, opt)
@@ -197,7 +211,7 @@ func (e *Engine) Apply(ctx context.Context, o *repository.Object, opt Options) (
 		return nil, err
 	}
 
-	if err := e.admit(objKey, o, opt); err != nil {
+	if err := e.admit(ctx, objKey, o, opt); err != nil {
 		return nil, err
 	}
 
@@ -220,12 +234,7 @@ func (e *Engine) Apply(ctx context.Context, o *repository.Object, opt Options) (
 		// conflict 审计行由 repository 落（它持有现库版本）；其余错误透传。
 		return nil, err
 	}
-	if o.Kind == "Scheme" && e.Sch != nil {
-		if newSch, lerr := scheme.Load(o.Content); lerr == nil {
-			e.Sch.Replace(newSch)
-		}
-	}
-	return e.finishWithWarning(objKey, rv, action, o, trigLabels)
+	return e.finishWithWarning(objKey, rv, action, o, trigLabels, e.refreshScheme(ctx, o, action))
 }
 
 // ApplyDraft 稿→面落库（apply.md §1「人确定后调用 apply 命令」）：取草稿差异走同一三步闸门，
@@ -241,6 +250,10 @@ func (e *Engine) ApplyDraft(ctx context.Context, kind, scope, name string, opt O
 	if e.Drafts == nil {
 		return nil, draft.ErrNoStore
 	}
+	if kind == "ChatMode" && !opt.DryRun {
+		e.chatModeWrites.Lock()
+		defer e.chatModeWrites.Unlock()
+	}
 	d, err := e.Drafts.Get(kind, scope, name)
 	if err != nil {
 		return nil, err // ErrNoDraft 原样透传（读面映射 404）
@@ -255,6 +268,9 @@ func (e *Engine) ApplyDraft(ctx context.Context, kind, scope, name string, opt O
 	}
 	// 同源锚收敛硬约束（req-proposal-discuss-and-reapply）：已作废稿不可再 apply——防旧稿
 	// 覆盖新稿/同源重复落地；稿物理保留（审计可查），需重新编辑或显式 supersede 激活。
+	if opt.ExpectedDraftUpdatedAt != "" && d.UpdatedAt.UTC().Format(time.RFC3339Nano) != opt.ExpectedDraftUpdatedAt {
+		return nil, ErrDraftChanged
+	}
 	if d.Stale() {
 		return nil, fmt.Errorf("%w: 保留稿=%s", draft.ErrSuperseded, d.SupersededBy)
 	}
@@ -274,7 +290,7 @@ func (e *Engine) ApplyDraft(ctx context.Context, kind, scope, name string, opt O
 		return nil, err
 	}
 
-	if err := e.admit(objKey, o, opt); err != nil {
+	if err := e.admit(ctx, objKey, o, opt); err != nil {
 		return nil, err // 拒绝路径不清稿：稿仍在，改正后再落
 	}
 	if opt.DryRun {
@@ -293,11 +309,7 @@ func (e *Engine) ApplyDraft(ctx context.Context, kind, scope, name string, opt O
 	if err != nil {
 		return nil, err // Conflict：草稿保留（乐观锁语义，apply.md §3「后写者重读」）
 	}
-	if kind == "Scheme" && e.Sch != nil {
-		if newSch, lerr := scheme.Load(o.Content); lerr == nil {
-			e.Sch.Replace(newSch)
-		}
-	}
+	schemeUpdated := e.refreshScheme(ctx, o, action)
 	// 同源锚自动收敛（req-proposal-discuss-and-reapply）：kept 稿成功落库后，同 anchor 其余
 	// 未终态稿一律标 stale——同源多稿只可能一份生效，不依赖 UI 先调 supersede。先作废后清稿：
 	// 作废失败如实上抛且 kept 稿保留，重试幂等（落库 noop→再收敛→清稿），不静默留活旧稿。
@@ -310,14 +322,34 @@ func (e *Engine) ApplyDraft(ctx context.Context, kind, scope, name string, opt O
 	if err := e.Drafts.Delete(kind, scope, name); err != nil {
 		return nil, fmt.Errorf("apply: 落库成功（rv=%d action=%s）但清稿失败: %w", rv, action, err)
 	}
-	return e.finishWithWarning(objKey, rv, action, o, trigLabels)
+	return e.finishWithWarning(objKey, rv, action, o, trigLabels, schemeUpdated)
+}
+
+func (e *Engine) refreshScheme(ctx context.Context, o *repository.Object, action string) bool {
+	if o.Kind != "Scheme" || action == "noop" || e.Sch == nil || !e.Sch.IsActiveObject(o.Scope, o.Name) {
+		return false
+	}
+	e.schemeRefresh.Lock()
+	defer e.schemeRefresh.Unlock()
+	committed, err := e.Repo.Get(context.WithoutCancel(ctx), o.Kind, o.Scope, o.Name)
+	if err != nil {
+		return false
+	}
+	if next, err := scheme.Load(committed.Content); err == nil {
+		e.Sch.Replace(next)
+		return true
+	}
+	return false
 }
 
 // admit 写路径前置闸门（① scheme 准入 ② 权限准入）；拒绝路径落 denied 审计行。
 // Apply 与 ApplyDraft 共用同一条闸门——草稿不旁路 scheme/权限（apply.md：准入是写路径的一环）。
 // 主体解析：Options.Subject 非 nil=请求级主体（空主体照判，匿名不享受 fallback）；
 // nil=引擎缺省 fallback（e.Subject 进程级本地信任，程序化调用）。
-func (e *Engine) admit(objKey string, o *repository.Object, opt Options) error {
+func (e *Engine) admit(ctx context.Context, objKey string, o *repository.Object, opt Options) error {
+	if repository.ScopedRuntimeObject(o.Kind, o.Scope) && !repository.DocumentAllowed(ctx, o.Scope, "write") {
+		return ErrDenied
+	}
 	sub := e.Subject
 	if opt.Subject != nil {
 		sub = *opt.Subject // 请求级主体：非 nil 即按请求判定（空主体照判，匿名不享受 fallback）
@@ -358,7 +390,10 @@ func (e *Engine) admit(objKey string, o *repository.Object, opt Options) error {
 	// ③b 声明语义准入（2026-11-28 用户令——结构过≠声明可用：Workflow phases/transitions/
 	// nodes/entryPoints/triggers 五面一致性；run#127 卡 triggered 实证缺口）。校验器注册制
 	// （装配层注入——apply 不感知域语义）；拒绝词形与 ③ 同类 ErrSpecInvalid（400 直达作者）。
-	if vf := e.SpecSemantics[o.Kind]; vf != nil {
+	e.specSemanticsMu.RLock()
+	vf := e.SpecSemantics[o.Kind]
+	e.specSemanticsMu.RUnlock()
+	if vf != nil {
 		if err := vf(o.Content); err != nil {
 			e.audit(opt, objKey, 0, "denied", err.Error(), sub)
 			return fmt.Errorf("%w: %v", ErrSpecInvalid, err)
@@ -380,7 +415,7 @@ func (e *Engine) admit(objKey string, o *repository.Object, opt Options) error {
 	}
 	// ③b' #430 machine 声明面准入：Provider 子类型词形（未知 type fail-closed）+
 	// spec.remote 引用闸（指向 Provider 在册且 type=machine——否则词形可见拒绝）。
-	if err := e.admitMachineDecl(o, specOfRaw(o.Content)); err != nil {
+	if err := e.admitMachineDecl(ctx, o, specOfRaw(o.Content)); err != nil {
 		e.audit(opt, objKey, 0, "denied", err.Error(), sub)
 		return fmt.Errorf("%w: %v", ErrSpecInvalid, err)
 	}
@@ -405,7 +440,12 @@ func (e *Engine) admit(objKey string, o *repository.Object, opt Options) error {
 // fieldManager 白名单豁免（Workflow 自写回执抑制）随 workflow 引擎接入（declared-deferred）。
 func (e *Engine) finish(objKey string, rv int64, action string, content []byte) (*Result, error) {
 	res := &Result{RV: rv, Action: action}
-	if action == "noop" {
+	kind, rest, _ := strings.Cut(objKey, "/")
+	scope, _, _ := strings.Cut(rest, "/")
+	if end := strings.LastIndexByte(rest, '/'); end >= 0 {
+		scope = rest[:end]
+	}
+	if action == "noop" || repository.ScopedRuntimeObject(kind, scope) {
 		return res, nil
 	}
 	dedupKey := fmt.Sprintf("apply:%s:%d", objKey, rv)

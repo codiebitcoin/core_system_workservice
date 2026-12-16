@@ -136,11 +136,12 @@ type authFlow struct {
 
 // ExternalIdentity 外部 IdP 证明的主体（groups→roles 已按声明映射）。
 type ExternalIdentity struct {
-	Subject  string   `json:"subject"`
-	Username string   `json:"username"`
-	Email    string   `json:"email"`
-	Groups   []string `json:"groups"`
-	Roles    []string `json:"roles"`
+	groupSource string
+	Subject     string   `json:"subject"`
+	Username    string   `json:"username"`
+	Email       string   `json:"email"`
+	Groups      []string `json:"groups"`
+	Roles       []string `json:"roles"`
 }
 
 // NewAuthentik 构建认证源（无凭证安全：client secret 只在发起/兑换时解析）。
@@ -406,6 +407,9 @@ func (a *Authentik) userinfo(ctx context.Context, hc *http.Client, base, accessT
 	if ident.Subject == "" && ident.Username == "" {
 		return nil, fmt.Errorf("%w: userinfo 缺 sub/preferred_username（无法确定主体）", ErrAuthExchange)
 	}
+	if uid := authentikDirectoryUID(firstClaim(info, "uid", "sub")); uid != "" && ident.Username == strClaim(info, "preferred_username") {
+		ident.groupSource = cfg.DirectorySource() + "/" + uid
+	}
 	ident.Roles = RolesForGroups(cfg.GroupRoles, ident.Groups)
 	return ident, nil
 }
@@ -535,13 +539,17 @@ func (l *Ledger) LoginExternal(st Store, ident ExternalIdentity, now time.Time) 
 	if d := strings.TrimSpace(ident.Email); display == "" {
 		display = d
 	}
+	source := ident.groupSource
+	if source == "" {
+		source = "authentik"
+	}
 	groups := append([]string{}, ident.Groups...)
 	roles := append([]string{}, ident.Roles...)
 	l.mu.Lock()
 	tok := newSessionToken()
 	sess := &LoginSession{
 		Token: tok, User: user, Display: display, Email: ident.Email,
-		Groups: groups, Roles: roles, AuthSource: "authentik",
+		Groups: groups, Roles: roles, AuthSource: source,
 		LoginAt: now, ExpiresAt: now.Add(l.idleTTL),
 	}
 	err := l.recordSession(sess)

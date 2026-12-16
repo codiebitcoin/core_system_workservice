@@ -3,8 +3,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { yamlTextView, dumpYaml } from '../src/render/md.js'
-import { contentPanel } from '../src/screens/objects.js'
-import { defaultEditorView } from '../src/screens/editor.js'
+import { contentPanel, documentRefRenderer } from '../src/screens/objects.js'
+import { objectDocumentHtml, objectDocumentOf } from '../src/screens/object-document.js'
 
 test('yamlTextView：只读 textarea 全文，esc 注入，行数有界', () => {
   const html = yamlTextView('kind: Provider\nmetadata:\n  name: "<img src=x>"', 'YAML 声明')
@@ -35,11 +35,23 @@ test('contentPanel：YAML 对象默认纯文本 textarea（结构化卡退役）
   assert.match(contentPanel('Goal', 'g', '   \n'), /暂无正文/, '空正文诚实空态')
 })
 
-test('defaultEditorView：YAML/结构化对象默认 raw 原文优先（覆盖 11-29 恒 render），markdown 默认 render 不回退', () => {
-  assert.equal(defaultEditorView('Provider', 'openai-2'), 'raw')
-  assert.equal(defaultEditorView('Workflow', 'gh-issue-trigger'), 'raw')
-  assert.equal(defaultEditorView('Group', 'core-operators'), 'raw')
-  assert.equal(defaultEditorView('DocumentDiff', 'docdiff-task-bugdoc-502-mock-probe-20261128-run96'), 'raw', 'DocumentDiff 首屏=YAML 原文')
-  assert.equal(defaultEditorView('Rule', 'r-x.md'), 'render', 'md 保持渲染默认')
-  assert.equal(defaultEditorView('Proposal', 'p-1'), 'render', 'md 保持渲染默认')
+test('object detail renders a YAML Proposal by fields and keeps the source collapsed', () => {
+  const source = 'apiVersion: core/v1\nkind: Proposal\nmetadata: {name: example}\nspec:\n  title: Example\n  summary: Details\n  acceptance: [Verify the result]\n  priority: high\n';
+  const html = objectDocumentHtml(objectDocumentOf(source, true));
+  assert.match(html, /<h3>摘要<\/h3>[\s\S]*Details/);
+  assert.match(html, /<li>Verify the result<\/li>/);
+  assert.match(html, /class="md-card-k">priority/);
+  assert.match(html, /<details class="md-raw">/);
+  assert.doesNotMatch(html, /<textarea/);
+  assert.match(objectDocumentHtml(objectDocumentOf('---\ntags: [test]\n---\n# Heading', true)), /<h1[^>]*>Heading<\/h1>/);
+})
+
+test('runtime document links resolve named and imported objects in the current scope', () => {
+  const resolve = documentRefRenderer({ name: 'resource-catalog', scope: 'company/dev' })
+  assert.equal(resolve('doc:dependency-guide', 'link'), '#/obj/Doc/company%2Fdev/dependency-guide')
+  assert.equal(resolve('doc:import-02e3204f317931de7958ef8b', 'link'), '#/obj/Doc/company%2Fdev/import-02e3204f317931de7958ef8b')
+  assert.equal(resolve('provider:Provider/company/dev/primary.cluster', 'link'), '#/obj/Provider/company%2Fdev/primary.cluster')
+  assert.equal(resolve('provider:Provider/company/prod/primary.cluster', 'link'), 'provider:Provider/company/prod/primary.cluster')
+  assert.equal(resolve('doc:../dependency-guide', 'link'), 'doc:../dependency-guide')
+  assert.equal(resolve('doc:dependency-guide', 'image'), '')
 })

@@ -148,6 +148,10 @@ func registerRenderRoutes(d *deps, mux *http.ServeMux) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
 			return
 		}
+		if d.o.documentMedia != nil && d.o.documentMedia.Contains(abs) {
+			http.NotFound(w, r)
+			return
+		}
 		if st, serr := os.Stat(abs); serr != nil || st.IsDir() {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "asset 缺席", "path": raw})
 			return

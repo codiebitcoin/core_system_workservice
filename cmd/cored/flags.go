@@ -26,6 +26,7 @@ type coredFlags struct {
 	DocsDB               *string
 	SkillsDir            *string
 	AssetRoot            *string
+	MediaRoot            *string
 	Addr                 *string
 	AllowApply           *bool
 	ApprovalTimeout      *time.Duration
@@ -72,7 +73,10 @@ type coredFlags struct {
 	CertServerHosts *string
 	// SetupMode 首启未初始化（--scheme 缺席或文件不存在）：用内置默认 scheme 起服务，
 	// 控制台落 #/setup 向导（issue #221）。初始化提交后写盘，下次启动即普通模式。
-	SetupMode bool
+	SetupMode     bool
+	InitGuide     *bool
+	GuideState    *string
+	GuideGitHosts *string
 	// issue #103：issuescan 范围 / fanout 并发旋钮（缺省 50 / 0 = 既有行为零翻转）。
 	IssueScanPerPage  *int
 	FanoutConcurrency *int
@@ -81,6 +85,9 @@ type coredFlags struct {
 // parseCoredFlags 旗标解析+校验+scheme 自检（原 run() 段原词搬家——返回值即自检产物）。
 func parseCoredFlags() (*coredFlags, *scheme.Scheme, error) {
 	fl := &coredFlags{}
+	fl.InitGuide = flag.Bool("init", false, "打开首次项目导入对话")
+	fl.GuideState = flag.String("guide-state", "", "项目导入对话状态路径")
+	fl.GuideGitHosts = flag.String("guide-git-hosts", "", "允许导入文档的附加 HTTPS Git 主机（逗号分隔）")
 
 	fl.SchemePath = flag.String("scheme", os.Getenv("CORE_SYSTEM_SCHEME"),
 		"core/scheme.yaml 路径（缺省读 CORE_SYSTEM_SCHEME 环境变量）")
@@ -94,6 +101,7 @@ func parseCoredFlags() (*coredFlags, *scheme.Scheme, error) {
 			"mariadb=docs 库落 MariaDB database docs（issue #268——--docs-db 给 DSN 或 CORE_SYSTEM_DB_DSN，每 sqlite 库对应一个 database：docs/ops/secrets）")
 	// issue #394：受控文件服务白名单根（/v1/assets；逗号分隔多根；缺席=出厂根
 	// /home/friddle/core-ops/page-audit——daily-page-audit 截图落盘根）。
+	fl.MediaRoot = flag.String("media-root", os.Getenv("CORE_SYSTEM_MEDIA_ROOT"), "cored document media directory on a persistent volume")
 	fl.AssetRoot = flag.String("asset-root", "",
 		"受控文件服务白名单根（issue #394 GET /v1/assets；逗号分隔；相对路径拒绝；缺省 /home/friddle/core-ops/page-audit）")
 	fl.SkillsDir = flag.String("skills-dir", os.Getenv("CORE_SYSTEM_SKILLS"),

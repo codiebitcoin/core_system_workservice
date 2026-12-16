@@ -160,10 +160,11 @@ test('w5appr ③：pendingItems 排除结构化探针/误挂稿，正文引用�
 });
 
 test('w5appr ④：run 卡「待审草稿」只数生产稿；判决结构化来源才隔离且带字段证据', () => {
-  const store = liveStore([probeDraft(), bodyOnlyDraft(), normalDraft()]);
+  const review = { ...bodyOnlyDraft(), kind: 'WorkflowPlan', run: 7, workflow: 'wf-live' };
+  const store = liveStore([probeDraft(), review, normalDraft()], [{ run: 7, workflow: 'wf-live', status: 'suspended' }]);
   const info = runApprovalInfoOf(store, 'wf-live', 'global', '7', '');
-  assert.deepEqual(info.drafts, ['Workflow/global/dev-review', 'Workflow/global/dev-delivery'], '结构化探针稿不计入待审草稿，正文引用稿计入');
-  assert.match(runApprovalInfoHtml(info), /待审草稿 2 份/);
+  assert.deepEqual(info.drafts, ['WorkflowPlan/global/dev-review'], '只展示本 run 的正式草稿');
+  assert.match(runApprovalInfoHtml(info), /待审草稿 1 份/);
   assert.doesNotMatch(runApprovalInfoHtml(info), /gh-issue-trigger/);
   // #146：正文-only 判决（哪怕引用「验收探针」）不再隔离；结构化来源才隔离。
   assert.equal(verdictBodyOf({ content: 'verdict: |\n  审批判决通路验证稿：本行引用探针自述做核对说明\n' }).isolated, false);

@@ -19,20 +19,19 @@ import (
 	"fmt"
 	"strings"
 
-	"gopkg.in/yaml.v3"
-
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/yamldoc"
+	"gopkg.in/yaml.v3"
 )
 
 // agentDecl Agent 对象 content 的最小投影（宽松解析：字段缺席=零值，不报错）。
 type agentDecl struct {
 	Spec struct {
-		Runtime        string   `yaml:"runtime"`
-		DefaultProvider string  `yaml:"defaultProvider"`
-		GlobalRuleRefs []string `yaml:"globalRuleRefs"`
-		Refs           []string `yaml:"refs"`
-		EventScopes    []string `yaml:"eventScopes"`
-		DocsPolicy     struct {
+		Runtime         string   `yaml:"runtime"`
+		DefaultProvider string   `yaml:"defaultProvider"`
+		GlobalRuleRefs  []string `yaml:"globalRuleRefs"`
+		Refs            []string `yaml:"refs"`
+		EventScopes     []string `yaml:"eventScopes"`
+		DocsPolicy      struct {
 			Read     []string `yaml:"read"`
 			OnDemand bool     `yaml:"onDemand"`
 		} `yaml:"docsPolicy"`
@@ -41,12 +40,15 @@ type agentDecl struct {
 
 // composeKnowledge 读 Agent 声明并装配知识内核（同步、只读；失败=Error 字段显式）。
 func (s *Service) composeKnowledge(ctx context.Context, agent, scope string) *Knowledge {
+	return s.composeAgentKnowledge(ctx, agent, scope, "global")
+}
+func (s *Service) composeAgentKnowledge(ctx context.Context, agent, scope, agentScope string) *Knowledge {
 	k := &Knowledge{Agent: agent, Scope: scope}
 	if s.Objects == nil {
 		k.Error = "对象读面未装配（cored 缺 objects 源）"
 		return k
 	}
-	obj, err := s.Objects.Get(ctx, "Agent", "global", agent)
+	obj, err := s.Objects.Get(ctx, "Agent", agentScope, agent)
 	if err != nil || obj == nil {
 		k.Error = fmt.Sprintf("Agent 声明不可读：%v", err)
 		return k

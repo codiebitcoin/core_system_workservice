@@ -31,6 +31,10 @@ async function request(path, method = 'GET', body, signal) {
 
 const enc = encodeURIComponent;
 
+function suggestDocument(sid, text) {
+  return request('/v1/chat/sessions/' + enc(String(sid || '')) + '/document-suggestions', 'POST', { text: String(text || '') });
+}
+
 /* ── #289 文档页「AI 修文档」通道（docFix）core 兜底 ──
  * 病根（2026-12-06 实测 token 会话 #/doc/VerifyReport/...）：docFix 契约只有宿主注入词形
  * （window.__CC.chatFaces.docFix），core 侧 /v1/chat/* 面缺席该方法——「请求 AI 建议」
@@ -81,6 +85,7 @@ export function coreFaces() {
     /* 可选体 {agent, scope}：devops 工作台首页用它做「scheme 调用」（服务端按 Agent 声明注入知识内核）。 */
     create: (extra) => request('/v1/chat/sessions', 'POST', extra && typeof extra === 'object' ? extra : {}),
     send: (sid, text) => request('/v1/chat/sessions/' + enc(String(sid || '')) + '/messages', 'POST', { text: String(text || '') }),
+    suggestDocument,
     sendFiles: (sid, text, files, requestId) => {
       const form = new FormData();
       form.set('text', String(text || ''));
@@ -102,8 +107,7 @@ export function coreFaces() {
       const cr = await request('/v1/chat/sessions', 'POST', {});
       if (cr.status !== 200 || !cr.data || !cr.data.sessionId) throw docFixDeniedError(cr.status);
       const sid = String(cr.data.sessionId);
-      const sr = await request('/v1/chat/sessions/' + enc(sid) + '/document-suggestions', 'POST',
-        { text: docFixPromptOf(intent, ref) });
+      const sr = await suggestDocument(sid, docFixPromptOf(intent, ref));
       if (sr.status !== 200) throw docFixDeniedError(sr.status);
       for (let i = 0; i < 20; i++) {
         const tr = await request('/v1/chat/sessions/' + enc(sid));

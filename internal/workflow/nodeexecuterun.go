@@ -9,7 +9,10 @@
 // 不挂起不派发。派发为非阻塞（引擎锁内收集、锁外 goroutine），实现侧回执走本 signal。
 package workflow
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // nodeExecute 信号/挂起词族（与 opsrun.go 同构——新载荷键=代际判别器，不复用 connectops 词）。
 const (
@@ -42,13 +45,46 @@ func nodeExecuteNodeOf(nodes []NodeView, phase string) (NodeView, bool) {
 	return NodeView{}, false
 }
 
+func requiresNodeExecution(node NodeView) bool {
+	return node.PrerequisiteRef != "" || strings.HasPrefix(node.NodeExecute, "NodeExecuteOps/")
+}
+
 // NodeExecuteSignal nodeExecute 完成回执续行（进程内直接调用，不走事件面）。
 // ok=true → 续行（history 行 on=nodeExecute-resume，Note=结果摘要/sha）；
 // ok=false → 保持挂起（on=nodeExecute-error，Note=显式错误——缺口可见）。
 // decision 判断词语义同 OpsSignal（输出 decision 字段驱动声明分叉边）。
 func (r *RunLog) NodeExecuteSignal(run int64, workflowName, note string, ok bool, decision string) {
+	r.nodeExecuteSignal(run, workflowName, nil, note, ok, decision, nil)
+}
+
+// CompleteNodeExecution archives outputs and advances only the dispatch that produced them.
+func (r *RunLog) CompleteNodeExecution(attempt RunRecord, note string, ok bool, decision string, artifacts []NodeArtifact) {
+	r.nodeExecuteSignal(attempt.Run, attempt.Workflow, &attempt, note, ok, decision, artifacts)
+}
+
+func lastNodeExecuteDispatch(run RunRecord) string {
+	for i := len(run.History) - 1; i >= 0; i-- {
+		h := run.History[i]
+		if h.To != run.Phase {
+			continue
+		}
+		switch h.On {
+		case EdgeNodeExecuteRun, EdgeServiceRetry, EdgeManualResume:
+			return h.At
+		}
+	}
+	return ""
+}
+
+func (r *RunLog) nodeExecuteSignal(run int64, workflowName string, attempt *RunRecord, note string, ok bool, decision string, artifacts []NodeArtifact) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	var spawn *spawnReq
+	defer func() {
+		r.mu.Unlock()
+		if spawn != nil {
+			r.dispatchSpawnReq(*spawn)
+		}
+	}()
 	for i := len(r.ring) - 1; i >= 0; i-- {
 		rg := &r.ring[i]
 		if run > 0 && rg.Run != run {
@@ -59,6 +95,26 @@ func (r *RunLog) NodeExecuteSignal(run int64, workflowName, note string, ok bool
 		}
 		if rg.Status != RunSuspended || rg.SuspendWhy != SuspendNodeExecute {
 			continue
+		}
+		if attempt != nil && (rg.Phase != attempt.Phase || lastNodeExecuteDispatch(*rg) != lastNodeExecuteDispatch(*attempt)) {
+			return
+		}
+		if pendingPrerequisite(*rg) != "" {
+			continue
+		}
+		for _, artifact := range artifacts {
+			recordArtifactOnRun(rg, artifact)
+		}
+		if node, found := nodeExecuteNodeOf(rg.Nodes, rg.Phase); ok && found && (requiresNodeExecution(node) || decision == "dependency-missing") {
+			edge := decision
+			if edge == "" {
+				edge = "advance"
+			}
+			// A configured execution step must never fall through to an unrelated advance edge.
+			if _, valid := stepByTable(rg.Transitions, rg.Phase, edge); !valid {
+				ok = false
+				note = "NodeExecute 未声明回执对应的迁移: " + edge
+			}
 		}
 		edge := EdgeNodeExecuteResume
 		if !ok {
@@ -73,9 +129,7 @@ func (r *RunLog) NodeExecuteSignal(run int64, workflowName, note string, ok bool
 				if next, ok2 := stepByTable(rg.Transitions, rg.Phase, d); ok2 && next != rg.Phase {
 					rg.History = append(rg.History, HistoryRow{From: rg.Phase, To: next, On: d, At: stampNano(time.Now())})
 					rg.Phase = next
-					if sp := r.landAfterAdvanceLocked(rg, next); sp != nil {
-						r.dispatchSpawnReq(*sp)
-					}
+					spawn = r.landAfterAdvanceLocked(rg, next)
 				}
 			}
 		}
@@ -92,7 +146,7 @@ func (r *RunLog) NodeExecuteSignal(run int64, workflowName, note string, ok bool
 // 「suspended ∧ suspendWhy=nodeExecute ∧ 节点投影可查」的 run 落重派留痕行
 // （on=nodeExecute-run，Note=重启重派注记），锁外逐条 go RunNode（与 Advance 派发同款
 // panic 屏蔽）；回执仍走 NodeExecuteSignal 同一续行。执行面缺席（nil）=零翻转。
-func (r *RunLog) redispatchNodeExecuteOnBoot() {
+func (r *RunLog) RecoverNodeExecutions() {
 	if r == nil || r.opts.NodeExecuteRunner == nil {
 		return
 	}
@@ -120,9 +174,6 @@ func (r *RunLog) redispatchNodeExecuteOnBoot() {
 	}
 	r.mu.Unlock()
 	for _, rd := range redos {
-		go func(run RunRecord, node NodeView) {
-			defer func() { _ = recover() }() // panic 不崩引擎（回执失败态留挂起）
-			r.opts.NodeExecuteRunner.RunNode(run, node)
-		}(rd.run, rd.node)
+		r.dispatchSpawnReq(spawnReq{kind: spawnKindNodeExecute, run: rd.run, node: rd.node})
 	}
 }

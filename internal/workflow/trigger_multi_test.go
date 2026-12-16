@@ -63,6 +63,35 @@ func TestMultiTargetDedupesSameWorkflow(t *testing.T) {
 	}
 }
 
+func TestMultiTargetRoutesEachRunAndDedupesWorkflowAlias(t *testing.T) {
+	bus := eventbus.NewBus(nil)
+	runs := NewRunLog(&RunOptions{RouteAlias: func(name string) (string, bool) {
+		if name == ReconcileWorkflow {
+			return "primary-review", true
+		}
+		return "", false
+	}})
+	hub := NewTriggerHub(nil)
+	hub.BindRuns(runs)
+	hub.WireExecutor(ExecWorkflow)
+	defer hub.AttachDispatch(bus, []scheme.DispatchRule{
+		{On: "DocApplied", For: "any", Dispatch: "owner-workflow"},
+		{On: "DocApplied", For: "any", Dispatch: "workflows/secondary-review"},
+		{On: "DocApplied", For: "any", Dispatch: "workflows/primary-review"},
+	})()
+
+	pub(t, bus, "DocApplied", "Rule/global/review")
+	waitReceived(t, hub, 1)
+	recorded := runs.State().Runs
+	if len(recorded) != 2 {
+		t.Fatalf("expected two destinations after alias deduplication, got %d", len(recorded))
+	}
+	if recorded[0].Workflow != "primary-review" || recorded[0].Route != "owner-workflow" ||
+		recorded[1].Workflow != "secondary-review" || recorded[1].Route != "workflows/secondary-review" {
+		t.Fatalf("runs should retain their own dispatch route: %s %s, %s %s", recorded[0].Workflow, recorded[0].Route, recorded[1].Workflow, recorded[1].Route)
+	}
+}
+
 func TestImplicitDispatchRulesShape(t *testing.T) {
 	rules := ImplicitDispatchRules([]WorkflowDoc{
 		{Name: "a", Raw: []byte("spec:\n  triggers:\n    events:\n      types: [GhIssueEvent, DocApplied, GhIssueEvent]\n")},

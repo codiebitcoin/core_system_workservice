@@ -178,6 +178,8 @@ func Builtin(name string) *Spec {
 // 注册名同源；sessionchat451.go 发布侧同词形零二次源——#451）。
 const ChatTaskEvent = "ChatTaskSubmitted"
 
+const ProjectGuideEvent = "ProjectGuideSubmitted"
+
 // chatDirectPhases chat 直达相位序列（#451 §5.2：Idle→Analyzing→Planning→Executing→
 // Verifying→Reporting——无 AwaitingApproval 闸相位）。
 var chatDirectPhases = []Phase{

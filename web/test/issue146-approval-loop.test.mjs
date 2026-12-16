@@ -38,14 +38,18 @@ test('#146 审批待审清单：已批 run 同拍出队；未批仍在账', () =
   assert.equal(pending.filter((x) => x.kind === 'run').length, 1);
 });
 
-test('#146 run 屏源码锚：已批=canGate 关闭 + 显式等待续跑词形（不再显示批准/驳回/去审批）', () => {
+
+test('#146 已批准时运行详情显示等待续行并隐藏审批动作', () => {
   const src = read('screens/workflows.js');
-  assert.match(src, /runGrantedInLedger\(ctx\.store, run\)/, 'run 卡读审批账');
-  assert.match(src, /canGate = isApprovalGate\(run\) && !grantedInLedger/, '已批关闭批闸动作');
-  assert.match(src, /已批准（ApprovalGranted 在账）——等待引擎续跑/, '已批状态显式上屏');
-  assert.match(src, /已批准（ApprovalGranted 在账）——不再显示待审批动作，等待引擎续跑。/, '当前相位卡不再冒充待审');
-  assert.match(src, /const canGate = isApprovalGate\(run\) && !grantedInLedger|canGate = isApprovalGate\(run\) && !grantedInLedger/);
+  const body = src.slice(src.indexOf('  function approvalActions()'), src.indexOf('  function paint()'));
+  const approvalActions = (granted) => new Function('run', 'ctx', 'runNo', 'tr', 'esc', 'chipGo', 'isApprovalGate', 'runGrantedInLedger',
+    body + '\nreturn approvalActions();')(run, { store: {} }, run.run, (x) => x, (x) => x, (x) => x, () => true, () => granted);
+  const granted = approvalActions(true);
+  assert.match(granted, /已批准，等待引擎继续执行/);
+  assert.doesNotMatch(granted, /data-gate-act/);
+  assert.match(approvalActions(false), /data-gate-act="grant"/);
 });
+
 
 test('#146 引擎闭环源码锚：ApprovalGranted 定向扇出父 run 驱动子链续行（幂等）', () => {
   const src = read('../../internal/workflow/run_signal.go');
