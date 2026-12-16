@@ -281,6 +281,32 @@
   border-radius: var(--rad-sm); overflow: auto; max-block-size: 38vh;
 }
 .cc-app .settings-scheme-details [data-settings-object-link] { margin-block-start: 14px; }
+/* Scheme 展示组件（settings-scheme-view.js schemeViewHtml）：左结构化（全折叠）/ 右 YAML 自适应 textarea。 */
+.cc-app .scheme-view-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.cc-app .scheme-view-head .settings-scheme-ref { margin: 0; }
+.cc-app .scheme-view-desc { margin: 0; color: var(--text-2); font-size: var(--fs-small); flex: 1 1 auto; }
+.cc-app .scheme-view-acts { display: inline-flex; gap: 8px; margin-inline-start: auto; }
+.cc-app .scheme-view-cols {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px; margin-block-start: 12px; align-items: start;
+}
+.cc-app .scheme-view-right {
+  display: flex; flex-direction: column; gap: 6px;
+  position: sticky; top: 0;
+}
+.cc-app .scheme-yaml-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cc-app .scheme-yaml-text {
+  width: 100%; min-height: 120px; resize: none; overflow: hidden;
+  font-family: var(--mono); font-size: var(--fs-micro); line-height: 1.6;
+  color: var(--text); background: var(--panel-2);
+  border: 1px solid var(--border); border-radius: var(--rad-sm);
+  padding: 10px 12px; white-space: pre; word-break: normal;
+}
+.cc-app .scheme-view-left .settings-scheme-group > summary { cursor: pointer; }
+@media (max-width: 900px) {
+  .cc-app .scheme-view-cols { grid-template-columns: minmax(0, 1fr); }
+  .cc-app .scheme-view-right { position: static; }
+}
 @media (max-width: 520px) {
   .cc-app .settings-scheme-fields > div { grid-template-columns: minmax(0, 1fr); }
   .cc-app .settings-scheme-compare > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }

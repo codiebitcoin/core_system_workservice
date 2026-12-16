@@ -17,6 +17,7 @@ export { sessionTargetOf }; // #16 会话词形路由共享入口（tasks.js 同
 import { loadYaml, renderMarkdown, rawDisclosure, splitFrontmatter, yamlTextView, yamlToCards, dumpYaml } from '../render/md.js';
 import { paintMetaHeader, isGitAddressedRef } from '../render/meta-header.js';
 import { htmlModal, confirmModal } from './modal.js';
+import { mountSchemeView, flattenSchemeFields } from './settings-scheme-view.js';
 import { chatFaces } from '../core/core-faces.js';
 import { openDocChat, extractYamlBlock, extractDocBlock, buildEditPrompt, buildDocEditPrompt, transcriptRows, rowsHtmlOf as chatRowsHtml } from './doc-chat.js';
 import { diffLines, renderDiff, hunksOf } from '../render/diff.js';
@@ -2540,9 +2541,15 @@ export async function renderEditor(el, ctx, ref) {
       esc(tr('设计覆盖盘点（每 kind：设计文档 + template + 示例）')) + '</span></div>' +
       '<div class="card-b"><div data-scheme-coverage><div class="small faint">' + esc(tr('覆盖盘点现读中…')) + '</div></div></div></section>'
     : '';
+  /* Scheme 展示组件（详情页内嵌 mount）：左结构化（全折叠）/ 右 YAML 自适应 textarea；ref 点击跳对象文档。 */
+  const schemeViewCard = ref.kind === 'Scheme' && ref.scope && ref.name
+    ? '<section class="card" style="margin-top:12px" data-scheme-view-card><div class="card-h"><span class="h-title">' +
+      esc(tr('Scheme 展示（结构化 × 文字版）')) + '</span></div>' +
+      '<div class="card-b" data-scheme-view-mount><div class="small faint">' + esc(tr('装载中…')) + '</div></div></section>'
+    : '';
   const brief = ['report', 'connection'].includes(ref.presentation) ? '' : briefPanelHtml(ref, display);
   const related = managedObjectStatusHtml(doc.runtime) + (ref.kind === 'ChatMode' ? '' : relatedDraftsPanel(ref, ctx)) +
-    '<div data-obj-trace></div>' + '<div data-obj-chain></div>' + tunableCard;
+    '<div data-obj-trace></div>' + '<div data-obj-chain></div>' + schemeViewCard + tunableCard;
   const from = listStateOf().from || '';
   const validFrom = /^(?:(?:obj|objlist)(?:\/[^/?#]+)?|doc(?:\/[^/?#]+){1,3}|chat-design|agent-design|workflow-design(?:\/[^/?#]+\/[^/?#]+)?|work-traces|system\/(?:models|agents|memory|scheme))(?:\?|$)/.test(from);
   const back = validFrom ? from : 'objlist';
@@ -2558,6 +2565,16 @@ export async function renderEditor(el, ctx, ref) {
     el.querySelector('[data-object-document]')?.insertAdjacentHTML('beforebegin', draftEvidence(ref, draftRead, content) +
       '<section class="workspace-surface scheme-design-section" data-mode-sources></section>');
     void showModeSources(el,ctx,ref,loadYaml(display)?.spec || {});
+  }
+  /* Scheme 展示组件 mount：YAML 现解析（坏 YAML=诚实词形），结构化行=flattenSchemeFields。 */
+  const svMount = el.querySelector('[data-scheme-view-mount]');
+  if (svMount) {
+    const svTree = loadYaml(display);
+    mountSchemeView(svMount, {
+      ref: [ref.kind, ref.scope, ref.name].join('/'),
+      fields: flattenSchemeFields(svTree),
+      document: svTree && typeof svTree === 'object' ? svTree : { raw: display },
+    });
   }
   bindDesignPreview(el, '[data-object-document] .md-code-block');
   bindDocPaneToc(el.querySelector('[data-object-document]'));

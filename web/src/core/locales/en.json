@@ -1911,5 +1911,12 @@
   "正在读取模式配置…": "Loading mode configuration…",
   "模式设计": "Mode designs",
   "数字表示待我审批的事项数": "The badge shows the number of items awaiting my approval",
-  "此名称前缀由文档导入保留，请换一个名称。": "This prefix is reserved for imported documents. Choose a different name."
+  "此名称前缀由文档导入保留，请换一个名称。": "This prefix is reserved for imported documents. Choose a different name.",
+  "打开对象文档": "Open object document",
+  "在会话中编辑": "Edit in chat",
+  "已复制": "Copied",
+  "Scheme 文字版": "Scheme (text)",
+  "修改后 Scheme 全文": "Modified scheme (full text)",
+  "当前值": "Current",
+  "修改值": "Modified"
 }

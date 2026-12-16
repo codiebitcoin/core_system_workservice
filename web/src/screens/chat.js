@@ -25,7 +25,7 @@ import { openRefDetail } from './ref-detail.js';
 import { paintStageTabs, refreshStageTabs } from './chat-stage.js';
 import { stageComposerOf } from './session-stages.js';
 import {
-  editTargetFromWindow, setChatView, applySchemeValues, loadEditDoc, paintApply, openSchemeModal, openApplyView,
+  editTargetFromWindow, stagedEditTargetOf, setChatView, applySchemeValues, loadEditDoc, paintApply, openSchemeModal, openApplyView,
 } from './chat-apply.js';
 import {
   refreshSessions, refreshTranscript, bindRetry, doSend, doStop,
@@ -552,8 +552,8 @@ function dialogScreen(el, ctx) {
   /* #239：入口先按宿主面判别（独立部署无 __CC.chatFaces=core 内置会话）；清单/state
    * 到账后以 source=core-sessionchat 权威复核（宿主里拿 core 会话也隐藏 dsh chrome）。 */
   CHAT.builtin = isBuiltinSession({ hostFaces: hasHostFaces() });
-  // ③ 编辑会话目标只认宿主给的真 ref（多入口别名兼容）；缺席=普通 Agent 会话。
-  CHAT.editTarget = editTargetFromWindow(typeof window !== 'undefined' ? window : null);
+  // ③ 编辑会话目标：宿主注入（多别名）或 Scheme 组件一次性投递（sessionStorage 读完即清）；缺席=普通会话。
+  CHAT.editTarget = editTargetFromWindow(typeof window !== 'undefined' ? window : null) || stagedEditTargetOf();
   el.innerHTML = screenShell(can, CHAT.readOnly, CHAT.editTarget, CHAT.sessionId);
   mountContextRail(el);
   el.classList.add('route-chat');

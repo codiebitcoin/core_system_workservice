@@ -32,8 +32,17 @@ export function editTargetOf(signal) {
   };
 }
 
-/** 宿主注入位（多别名兼容）；只接受对象形态，空值一律降级普通会话。 */
-export function editTargetFromWindow(w) {
+/** Scheme 组件「在会话中编辑」一次性投递：sessionStorage 读完即清（零编造，损坏=普通会话）。 */
+export function stagedEditTargetOf() {
+  if (typeof sessionStorage === 'undefined') return null;
+  try {
+    const staged = JSON.parse(sessionStorage.getItem('__CC_CHAT_EDIT_TARGET__') || 'null');
+    sessionStorage.removeItem('__CC_CHAT_EDIT_TARGET__');
+    return editTargetOf(staged);
+  } catch { return null; }
+}
+
+/** 宿主注入位（多别名兼容）；只接受对象形态，空值一律降级普通会话。 */export function editTargetFromWindow(w) {
   const host = w && typeof w === 'object' ? w : null;
   if (!host) return null;
   return editTargetOf(host.__CC_CHAT_EDIT_TARGET__ || host.__CC_EDIT_TARGET__ || host.__CC_CHAT_EDIT__);
