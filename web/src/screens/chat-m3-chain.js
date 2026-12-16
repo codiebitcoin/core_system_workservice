@@ -44,7 +44,7 @@ function stepHtml(label, state, detail) {
   const cls = state === 'done' ? 'ok' : state === 'active' ? 'warn' : 'mute';
   return '<span class="mini-row"><span class="h-title">' + esc(label) + '</span> ' +
     chip(state === 'done' ? tr('已完成') : state === 'active' ? tr('进行中') : tr('等待'), cls) +
-    (detail ? '<span class="small faint" style="margin-left:6px">' + esc(detail) + '</span>' : '') + '</span>';
+    (detail ? '<span class="small faint kx-margin-left-6px">' + esc(detail) + '</span>' : '') + '</span>';
 }
 
 /** 链锚卡 HTML（纯函数）：审批/DocApplied → 分析中 → 结论 → builtin-devops-core 深链。 */

@@ -40,14 +40,14 @@ export function remarkValid(text) {
 /** 批注块 HTML（纯函数）：textarea + 「LLM 生成」按钮 + 内联提示槽。 */
 export function remarkBlockHtml(decision, contextText) {
   const req = remarkRequired(decision, approveExemptRead());
-  return '<div class="ap-remark" style="margin-top:10px">' +
-    '<div class="small" style="margin-bottom:4px"><b>' + esc(tr('批注')) +
-    (req ? ' <span style="color:var(--danger)">*</span>' : '') + '</b> ' +
+  return '<div class="ap-remark mt-25">' +
+    '<div class="small mb-1"><b>' + esc(tr('批注')) +
+    (req ? ' <span  class="kx-color-var-danger">*</span>' : '') + '</b> ' +
     '<span class="small faint">' + esc(tr('判定理由必填，随判定入审批账，可追溯')) + '</span></div>' +
-    '<textarea class="inp" data-ap-remark rows="3" style="width:100%;min-height:5.5em;resize:vertical" placeholder="' +
+    '<textarea class="inp kx-width-100 kx-min-height-5-5em kx-resize-vertical" data-ap-remark rows="3"  placeholder="' +
     esc(tr('为什么批/为什么驳回（必填）——可手写，也可点「LLM 生成」出草稿后修改')) +
     '" data-ap-remark-ctx="' + esc(String(contextText == null ? '' : contextText).slice(0, 2000)) + '"></textarea>' +
-    '<div style="margin-top:4px;display:flex;align-items:center;gap:8px">' +
+    '<div class="mt-1 d-flex align-items-center gap-2">' +
     '<button type="button" class="btn btn-secondary sm" data-ap-remark-llm>' + esc(tr('LLM 生成')) + '</button>' +
     '<span class="small faint" data-ap-remark-hint></span></div></div>';
 }

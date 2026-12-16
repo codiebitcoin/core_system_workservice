@@ -43,14 +43,44 @@ test('R-UX-17 kit 门面导出：chips/modal/toast 经 kit 可达（页面只 im
   assert.equal(typeof toast, 'function');
 });
 
-test('R-UX-17 审计闸：screens 源码 inline style= 计数只减不增（基线在册）', () => {
+test('R-UX-17 审计闸：screens inline style= 只剩动态几何白名单（655→10，静态清零）', () => {
   const dir = new URL('../src/screens/', import.meta.url).pathname;
-  let count = 0;
+  const ALLOW_DYNAMIC = new Set([
+    'workflow-spec.js',   // 画布节点坐标（JS 计算 left/top/width/height）
+    'run-trace.js',       // 进度条宽度（百分比运行时算出）
+    'run-status.js',      // 状态点颜色（--rnt-* token 注入）
+    'workflow-metrics.js',// 甘特 --height/--start/--width CSS 变量注入
+    'setup.js',           // 安装进度条宽度
+    'chat-links.js',      // 任务卡区间距（条件值）
+    'docs-pane.js',       // TOC 动态 outline
+    'designdoc-edit.js',  // 状态色动态映射
+    'workflow-parts.js',  // 相位链点/边动态 tone
+  ]);
+  let staticLeft = 0, dynamicLeft = 0;
   for (const f of readdirSync(dir)) {
     if (!f.endsWith('.js')) continue;
     const src = readFileSync(dir + f, 'utf8');
-    count += (src.match(/style="[^"]*"/g) || []).length;
+    for (const m of src.matchAll(/style="([^"]*)"/g)) {
+      if (ALLOW_DYNAMIC.has(f) || m[1].includes('+')) dynamicLeft += 1;
+      else staticLeft += 1;
+    }
   }
-  const BASELINE = 655; // 2026-12-17 立闸时存量（R-UX-17 逐批清零目标；只许减不许增）
-  assert.ok(count <= BASELINE, `inline style= 计数 ${count} 超基线 ${BASELINE}——R-UX-17 禁止新增手写样式`);
+  assert.equal(staticLeft, 0, `静态 inline style 残留 ${staticLeft} 处——一律走工具类/kx-* 类`);
+  assert.ok(dynamicLeft <= 14, `动态定位白名单膨胀：${dynamicLeft} > 14`);
+});
+
+test('R-UX-17 拆分闸：screens 超 1000 行=债台账在册，禁止新增（只减不增）', () => {
+  const dir = new URL('../src/screens/', import.meta.url).pathname;
+  const DEBT = new Set(['objects.js', 'approvals.js', 'workflow-parts.js']); // 2990/2335/1049 行——待拆
+  const over = [];
+  for (const f of readdirSync(dir)) {
+    if (!f.endsWith('.js')) continue;
+    const n = readFileSync(dir + f, 'utf8').split('\n').length;
+    if (n > 1000) over.push(f);
+  }
+  for (const f of over) assert.ok(DEBT.has(f), `${f} 超 1000 行且不在债台账——先拆组件再加行`);
+  for (const f of DEBT) {
+    const n = readFileSync(dir + f, 'utf8').split('\n').length;
+    assert.ok(n <= 3100, `${f} 行数 ${n} 超出台账上限 3100——拆分前置不新增`);
+  }
 });

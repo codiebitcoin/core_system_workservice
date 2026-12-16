@@ -41,7 +41,8 @@
   "markChatNotReady": "#256 发送面不可用时按钮禁用+原因同源（title/注记）；探活/门面调用随批再生",
   "probeChatReady": "#256 发送前会话读面探活（404/网络 0 即禁用并说明原因）",
   "syncSendState": "#256 未就绪 title 优先取 data-ready-reason，不被泛化文案覆盖",
-  "stagedEditTargetOf": "Scheme 组件「在会话中编辑」一次性投递（sessionStorage 读完即清）——新增函数"
+  "stagedEditTargetOf": "Scheme 组件「在会话中编辑」一次性投递（sessionStorage 读完即清）——新增函数",
+  "merge-4893f289": "R17 并线（chat 直触发 workflow/转录渲染）+ R-UX-17 迁移批：chat 家族函数体随批再生"
  },
  "count": 92,
  "exports": [
@@ -106,7 +107,7 @@
   "render": "2800f0af130a3c50e889b4f56f0e8b8f7f917a6fca5ef83b716b652718446b5e",
   "faces": "0bc1409fbb447aebb3a424e74e1197ff80b210f6277da39848a331e6067abc00",
   "stageTabModel": "df9d2733e915378ea939d03069e30e5365c17c94965e8b02c14de38839ea9c43",
-  "stageBodyHtml": "e4b03661c4c62f5e9570a930e4f24613507408880bc0dabb9b9897aec9a3b373",
+  "stageBodyHtml": "868ca5b07b18e5bff79e831ae830732cc61207de989cbaf177ea136620ae800c",
   "stageTabsHtml": "695a5ad76b84e0c92299290882dd08f8de3fdcc503ed56e08329b836ae4f90ba",
   "paintStageTabs": "adc97c5a04ce58e225430fea7ad5678cd1b4893eea78a1971c201d93a4d17d6d",
   "refreshStageTabs": "4aeac6834f5a88073c485068dda28a2654c62553022c295875e5d38194412a3c",
@@ -116,7 +117,7 @@
   "lastUserQuery": "366a9571bcd347d3dec9fd587b04f1ee88c7541e47431a0261350f39d6ed4348",
   "ctxSummaryHtml": "5a966af409429f4854f331971eb1444f131f602473cbfc9c8b3f87756250839d",
   "resourceListHtml": "a520611d02e411f710d1d40846058b6706bf41a854083afad7f893d59947714c",
-  "dockBodyHtml": "e4b9c036829f5e5cac3737a92a77f0a37e4863687fe8349afa46da693a3f2f24",
+  "dockBodyHtml": "16c196d9633bc10faafe5c3a62ef4afdcde7f60a50d9aedba6424bbaee8767be",
   "dockRailHtml": "7ed8ee00f89935cd3e3f51171711c1de1c94d72ca6b44abd35329915d11fdc4b",
   "paintRefs": "7602131485ea1147a6cf43cb4550f8c8a4a22b9064329bf35cbf1cb904c61e93",
   "refreshCtxChunks": "28f7bafc06538e4194baf4228c7f6904f12f7ddede434a3a147b8f60ee2b1809",
@@ -136,7 +137,7 @@
   "schemeDiffHtml": "8ca67ef13baae850dcd35281b1380aa0e6b591e429fd671049a886112042d0c0",
   "applyViewHtml": "fb7db819c894057bdf32e35c08453fd336d187b45f42e08a4f5e9b2ebb57eff2",
   "normalizeDocEdits": "1583044f9967c800a81d5a06c510f04817e768bf29c2f6ec3636c3896f5e6b9e",
-  "docEditsHtml": "4bcea88f4e23ec42fad6b99a4375b85bf2f385da18818edd429b968528ed2f83",
+  "docEditsHtml": "9077203c93c6420b51a72b80ca80c16e5e2e9547e09d9ad2dc018f51046c5d04",
   "mountDocEdits": "cd9ffd37219802b227008cb3dc04932e8d8bbb69eaa35f5ecd18f9c12c7562d3",
   "mountChainAnchor": "d57f97a08785e58cda1631fb793d83a378d60b8b6a91201b8cdad0fcbeaa8806",
   "detectApplyIntent": "677bae6437465dad8badeda89ad10bb782ba55126e2f52d32d3509db551543fd",

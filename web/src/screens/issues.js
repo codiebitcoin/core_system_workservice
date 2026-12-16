@@ -76,7 +76,7 @@ export function issueRowHtml(issue, repo) {
   const updated = it.updatedAt
     ? '<span class="small faint" title="' + esc(it.updatedAt) + '">' + esc(relAge(it.updatedAt) || it.updatedAt) + '</span>'
     : '<span class="small faint">' + esc(tr('更新时间未知')) + '</span>';
-  return '<div class="mini-row" data-gh-issue="' + esc(String(it.number || '')) + '" data-go="' + esc(go) + '" style="cursor:pointer">' +
+  return '<div class="mini-row clickable" data-gh-issue="' + esc(String(it.number || '')) + '" data-go="' + esc(go) + '">' +
     '<div class="mr-main"><div>' +
     '<span class="mono faint">#' + esc(String(it.number || '—')) + '</span> ' +
     '<b>' + esc(trunc(title, 120)) + '</b> ' +
@@ -107,7 +107,7 @@ export function issuesListHtml(payload, repo) {
   return '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('议题列表')) + '</span>' +
     '<span class="h-right">' + summary + '</span></div><div class="card-b" data-gh-list>' +
     rows.map((it) => issueRowHtml(it, r)).join('') + '</div>' +
-    '<div class="card-b small faint" style="border-top:1px solid var(--line)">' +
+    '<div class="card-b small faint kx-border-top-1px-solid-var-line">' +
     esc(tr('展示字段来自 gh 连接器（已规范化，不读取 GitHub 内部字段）。')) +
     (p.source ? ' <span class="mono faint">' + esc(p.source) + '</span>' : '') +
     '</div></div>';
@@ -135,7 +135,7 @@ export function issueDetailHtml(issue, repo) {
     '<div class="card-h"><span class="h-title">' + chip('#' + String(it.number || '—'), 'mute') + ' ' +
     esc(title) + '</span><span class="h-right">' +
     chip(issueStatusLabel(it.state), issueStateClass(it.state)) + '</span></div>' +
-    '<div class="card-b"><div class="small faint" style="margin-bottom:8px">' +
+    '<div class="card-b"><div class="small faint mb-2">' +
     esc(tr('作者 ')) + (it.author ? esc(it.author) : esc(tr('未知'))) + ' · ' +
     esc(tr('更新 ')) + updated + ' · ' + labels + ' · ' + link +
     '</div><div class="md">' + body + '</div></div></div>';
@@ -175,8 +175,8 @@ export function issueDetailShellHtml(repo, number) {
     '<div data-gh-body>' + skeletonRows(3) + '</div>' +
     '<div class="card" data-gh-comment-card hidden><div class="card-h"><span class="h-title">' + esc(tr('评论')) + '</span></div>' +
     '<div class="card-b"><form data-gh-comment>' +
-    '<textarea class="inp" name="body" rows="3" placeholder="' + esc(tr('写下评论（会发到 GitHub，发送后可在 GitHub 查看）')) + '" style="width:100%"></textarea>' +
-    '<div style="margin-top:8px;display:flex;gap:8px;align-items:center">' +
+    '<textarea class="inp w-100" name="body" rows="3" placeholder="' + esc(tr('写下评论（会发到 GitHub，发送后可在 GitHub 查看）')) + '"></textarea>' +
+    '<div class="mt-2 d-flex gap-2 align-items-center">' +
     '<button class="btn btn-primary sm" type="submit">' + esc(tr('发表评论')) + '</button>' +
     '<span class="small faint" data-gh-comment-status></span></div>' +
     '</form></div></div></div>';

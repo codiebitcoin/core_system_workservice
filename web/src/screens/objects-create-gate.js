@@ -91,7 +91,7 @@ export function designDocRouteOf(kindOrRepo, rawPath) {
 export function applyAckBodyHtml(kind) {
   if (!isDesignFirstKind(kind)) return '';
   const dd = designDocDefaultFor(kind);
-  return '<label class="small" style="display:block;margin-top:8px"><input type="checkbox" data-apply-designack /> ' +
+  return '<label class="small d-block mt-2"><input type="checkbox" data-apply-designack /> ' +
     esc(tr('design 先行：我已先改/确认设计文档（' + dd.repo + '/' + dd.path + '）——不勾选保存将被拒绝')) + '</label>';
 }
 
@@ -137,14 +137,14 @@ export function createDraftOf(rows) {
 /** 新建预览（纯 HTML）：骨架 → 草稿的逐行差异 + 唯一确认按钮（次操作，主按钮仍在页头）。 */
 export function createPreviewHtml(skeleton, draft) {
   const yaml = String(draft || '').trim();
-  if (!yaml) return '<div class="small faint" style="margin-top:8px">' +
+  if (!yaml) return '<div class="small faint mt-2">' +
     esc(tr('最近回复未含 ```yaml 草稿——请让助手给出完整 YAML 声明后点「生成草稿」。')) + '</div>';
   const base = String(skeleton || '');
   const lines = diffLines(base, yaml);
-  return '<div class="card" style="margin-top:10px"><div class="card-h"><span class="h-title">' +
+  return '<div class="card mt-25"><div class="card-h"><span class="h-title">' +
     esc(tr('新建预览（') + hunksOf(lines).length + tr(' 处变更）')) + '</span><span class="h-right">' +
     '<button type="button" class="btn btn-secondary sm" data-occ-apply>' + esc(tr('确认 Apply')) + '</button>' +
-    '</span></div><div class="card-b" style="max-height:260px;overflow:auto">' + renderDiff(lines) + '</div></div>';
+    '</span></div><div class="card-b mh-260 kit-scroll">' + renderDiff(lines) + '</div></div>';
 }
 
 /** 对话新建面板 HTML（纯函数）：元信息一行 + 描述框 + 转录 + 预览；降级入口显式可见。 */
@@ -153,19 +153,19 @@ export function objectCreateChatHtml(state) {
   const kinds = (s.kindValues || []).map((n) =>
     '<option value="' + esc(n) + '"' + (String(s.kind || '') === String(n) ? ' selected' : '') + '>' + esc(n) + '</option>').join('');
   return '<div class="doc-chat" data-occ-root>' +
-    '<div class="ob-ctx" style="margin-bottom:8px">' +
-    '<select class="inp" data-occ-kind style="max-width:180px">' + kinds + '</select>' +
-    '<input class="inp mono" data-occ-scope value="' + esc(s.scope || 'global') + '" style="width:140px" placeholder="' + esc(tr('作用域')) + '" />' +
-    '<input class="inp mono" data-occ-name value="' + esc(s.name || '') + '" style="width:180px" placeholder="' + esc(tr('对象名')) + '" /></div>' +
-    '<div class="dc-transcript" data-occ-transcript style="max-height:260px;overflow:auto">' + rowsHtmlOf(s.rows) + '</div>' +
-    '<div class="dc-composer" style="padding:8px"><textarea class="inp" data-occ-desc rows="3" placeholder="' +
+    '<div class="ob-ctx mb-2">' +
+    '<select class="inp mw-180" data-occ-kind >' + kinds + '</select>' +
+    '<input class="inp mono w-140" data-occ-scope value="' + esc(s.scope || 'global') + '"  placeholder="' + esc(tr('作用域')) + '" />' +
+    '<input class="inp mono w-170" data-occ-name value="' + esc(s.name || '') + '"  placeholder="' + esc(tr('对象名')) + '" /></div>' +
+    '<div class="dc-transcript mh-260 kit-scroll" data-occ-transcript >' + rowsHtmlOf(s.rows) + '</div>' +
+    '<div class="dc-composer p-2"><textarea class="inp" data-occ-desc rows="3" placeholder="' +
     esc(tr('描述要新建的对象（用途/关键字段/验收）——AI 起草完整 YAML，确认后 Apply')) + '"></textarea>' +
     '<div class="dc-acts">' +
     '<button type="button" class="btn btn-chip sm" data-occ-send>' + esc(tr('发送描述')) + '</button>' +
     '<button type="button" class="btn btn-chip sm" data-occ-preview-btn>' + esc(tr('生成草稿')) + '</button>' +
     '<button type="button" class="btn btn-ghost sm" data-occ-stop hidden>' + esc(tr('停止')) + '</button>' +
     '<button type="button" class="btn btn-ghost sm" data-occ-form>' + esc(tr('改用表单新建')) + '</button>' +
-    '<label class="small" data-occ-designack-row style="display:none"><input type="checkbox" data-occ-designack /> ' +
+    '<label class="small d-none" data-occ-designack-row ><input type="checkbox" data-occ-designack /> ' +
     esc(tr('design 先行：我已先改/确认设计文档——不勾选保存将被拒绝')) + '</label>' +
     '<span class="small faint" data-occ-msg>' + esc(s.note || '') + '</span></div></div>' +
     '<div data-occ-preview>' + createPreviewHtml(s.skeleton || '', s.draft || '') + '</div></div>';
@@ -216,17 +216,17 @@ export async function openObjectCreate(el, ctx) {
   holder.hidden = true;
   el.appendChild(holder);
   const form = document.createElement('div');
-  form.innerHTML = '<div style="display:grid;gap:10px">' +
-    '<div><div class="small faint">' + esc(tr('对象分类')) + '</div><select class="inp" data-oc-kind style="width:100%">' +
+  form.innerHTML = '<div class="d-grid gap-3">' +
+    '<div><div class="small faint">' + esc(tr('对象分类')) + '</div><select class="inp w-100" data-oc-kind >' +
     names.map((n) => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('') + '</select></div>' +
-    '<div style="display:flex;gap:10px;flex-wrap:wrap">' +
-    '<div><div class="small faint">' + esc(tr('作用域')) + '</div><input class="inp mono" data-oc-scope value="global" style="width:180px" /></div>' +
-    '<div><div class="small faint">' + esc(tr('对象名')) + '</div><input class="inp mono" data-oc-name placeholder="my-object" style="width:220px" /></div></div>' +
+    '<div class="d-flex gap-3 flex-wrap">' +
+    '<div><div class="small faint">' + esc(tr('作用域')) + '</div><input class="inp mono w-170" data-oc-scope value="global"  /></div>' +
+    '<div><div class="small faint">' + esc(tr('对象名')) + '</div><input class="inp mono kx-width-220px" data-oc-name placeholder="my-object"  /></div></div>' +
     '<div><div class="small faint">' + esc(tr('YAML 声明（可手改；保存走同一校验闸门）')) + '</div>' +
-    '<textarea class="inp mono" data-oc-yaml rows="12" spellcheck="false" style="width:100%;font-size:12px"></textarea></div>' +
-    '<label class="small" data-oc-designack-row style="display:none"><input type="checkbox" data-oc-designack /> ' +
+    '<textarea class="inp mono kx-width-100 kx-font-size-12px" data-oc-yaml rows="12" spellcheck="false"></textarea></div>' +
+    '<label class="small d-none" data-oc-designack-row ><input type="checkbox" data-oc-designack /> ' +
     esc(tr('design 先行：我已先改/确认设计文档——不勾选保存将被拒绝')) + '</label>' +
-    '<div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn btn-primary sm" data-oc-apply>' + esc(tr('Apply 创建')) + '</button>' +
+    '<div class="d-flex align-items-center gap-2"><button type="button" class="btn btn-primary sm" data-oc-apply>' + esc(tr('Apply 创建')) + '</button>' +
     '<span class="small faint" data-oc-msg></span></div></div>';
   const kindSel = form.querySelector('[data-oc-kind]');
   const scopeIn = form.querySelector('[data-oc-scope]');

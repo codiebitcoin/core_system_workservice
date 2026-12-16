@@ -507,7 +507,7 @@ export function wfGraphHtml(phases, transitions, opts = {}) {
    * 首个分叉标签之后的边全部解析成 HTML path 失效；#108 顺带修此结构病：path 层进 svg、
    * 词形标签层作为兄弟 div（elabels 层）与节点盒同级叠放）。 */
   return '<div class="wf-graph" data-graph-root style="width:' + W + 'px;height:' + H + 'px">' +
-    '<svg width="' + W + '" height="' + H + '" style="position:absolute;left:0;top:0;pointer-events:none">' + defs + edgeSvg.map((x) => x.path).join('') + '</svg>' +
+    '<svg width="' + W + '" height="' + H + '"  class="kx-position-absolute kx-left-0 kx-top-0 kx-pointer-events-none">' + defs + edgeSvg.map((x) => x.path).join('') + '</svg>' +
     '<div class="wf-graph-elabels" aria-hidden="true">' + edgeSvg.map((x) => x.label).join('') + '</div>' +
     nodes.map(nodeDiv).join('') + '</div>' + legend;
 }

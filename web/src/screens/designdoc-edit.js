@@ -127,7 +127,7 @@ export function relevanceHtml(hits) {
 export function originalHtml(content, sha) {
   if (!content) return '<div class="small faint">' + esc(tr('正文暂不可读——HEAD 现读失败')) + '</div>';
   const { body } = splitFrontmatter(content);
-  return '<div class="small faint" style="margin-bottom:8px">' + esc(tr('HEAD ')) +
+  return '<div class="small faint mb-2">' + esc(tr('HEAD ')) +
     esc(sha ? String(sha).slice(0, 8) : tr('未知')) + tr(' · 只读原文（修改在中栏对话）') + '</div>' +
     '<div data-md-render="1">' + renderMarkdown(body) + '</div>' +
     rawDisclosure(tr('原文（含 frontmatter）'), content);

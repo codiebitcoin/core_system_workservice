@@ -210,12 +210,12 @@ export function sessionLogRefsHtml(model) {
         ? '<a class="chip acc tiny mono" href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(c.short) + ' ↗</a>'
         : '<span class="chip acc tiny mono">' + esc(c.short) + '</span>';
       const filesHtml = c.files && c.files.length
-        ? '<details class="small" style="margin-top:3px"><summary class="faint">' + esc(tr('改动文件（') + c.files.length + tr('）')) + '</summary>' +
+        ? '<details class="small mt-05"><summary class="faint">' + esc(tr('改动文件（') + c.files.length + tr('）')) + '</summary>' +
           '<div class="mono small">' + c.files.map((f) => '<div>' + esc(f) + '</div>').join('') + '</div></details>'
         : '';
       return '<div class="sesslog-commit-row" data-sesslog-commit="' + esc(c.sha) + '">' +
         shaChip + (c.branch ? ' <span class="chip mute tiny mono">' + esc(c.branch) + '</span>' : '') +
-        (c.message ? '<div class="small" style="margin-top:2px">' + esc(trunc(c.message, 100)) + '</div>' : '') +
+        (c.message ? '<div class="small mt-05">' + esc(trunc(c.message, 100)) + '</div>' : '') +
         filesHtml + '</div>';
     }).join('')
     : '<div class="small faint">' + esc(tr('暂无关联 commit')) + '</div>';
@@ -233,7 +233,7 @@ export function sessionLogRefsHtml(model) {
 
   const legacyNote = m.hasStructuredRefs
     ? ''
-    : '<div class="small faint" style="margin-top:8px">' + esc(tr('旧版落稿未写入 spec.refs——当前仅展示结构化元数据字段。')) + '</div>';
+    : '<div class="small faint mt-2">' + esc(tr('旧版落稿未写入 spec.refs——当前仅展示结构化元数据字段。')) + '</div>';
 
   return '<section class="card sesslog-refs-card" data-sesslog-refs>' +
     '<div class="card-h"><span class="h-title">' + esc(tr('相关资料')) + '</span></div>' +
@@ -310,7 +310,7 @@ export function sessionLogViewHtml(model, rawYaml, opts) {
       '<span class="small faint">' + esc(tr('原因：') + unlockReason) + '</span></div>' +
       '<div class="card-b">' +
       '<textarea class="doc-editor mono small" data-sesslog-edit-ta spellcheck="false">' + esc(String(rawYaml || '')) + '</textarea>' +
-      '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">' +
+      '<div class="d-flex justify-content-end gap-2 mt-2">' +
       '<button type="button" class="btn btn-secondary sm" data-sesslog-relock>' + esc(tr('取消并锁定')) + '</button>' +
       '<button type="button" class="btn btn-primary sm" data-sesslog-audit-save>' + esc(tr('保存修订（写审计留痕）')) + '</button>' +
       '</div></div></section>'
@@ -357,12 +357,12 @@ const UNLOCK_STATE = new Map(); // key → { unlocked, reason }
 
 function openUnlockAuditModal(keyStr, onUnlock) {
   const node = document.createElement('div');
-  node.innerHTML = '<div class="small" style="margin-bottom:8px">' +
+  node.innerHTML = '<div class="small mb-2">' +
     esc(tr('已结束的 raw 会话默认只读且禁止 AI 修改。如需手工修正历史记录，请填写审计原因（将随保存请求记入 reasonRef 留痕）：')) +
     '</div>' +
-    '<input class="inp" data-unlock-reason placeholder="' + esc(tr('必填：填写解锁修改的审计原因…')) + '" style="width:100%;margin-bottom:8px">' +
-    '<div class="small" data-unlock-err style="color:var(--err,#c33);min-height:18px"></div>' +
-    '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">' +
+    '<input class="inp w-100 mb-2" data-unlock-reason placeholder="' + esc(tr('必填：填写解锁修改的审计原因…')) + '">' +
+    '<div class="small kx-color-var-err-c33 kx-min-height-18px" data-unlock-err ></div>' +
+    '<div class="d-flex justify-content-end gap-2 mt-2">' +
     '<button type="button" class="btn btn-secondary sm" data-unlock-cancel>' + esc(tr('取消')) + '</button>' +
     '<button type="button" class="btn btn-primary sm" data-unlock-confirm>' + esc(tr('确认解锁（审计留痕）')) + '</button>' +
     '</div>';

@@ -431,7 +431,7 @@ export function defaultTypeOf(types, totals) {
 export function tagListHtml(rows, vocab, state = {}, note = '', face = {}, meta = {}) {
   const status = face.status || 'ok';
   const noteHtml = face.noteHtml != null ? face.noteHtml
-    : (note ? '<div class="small faint" style="margin-bottom:8px">' + esc(note) + '</div>' : '');
+    : (note ? '<div class="small faint mb-2">' + esc(note) + '</div>' : '');
   const UN = UNGROUPED();
   const present = new Map(groupByType(rows).map((g) => [g.type, g.rows]));
   const types = [];
@@ -460,15 +460,15 @@ export function tagListHtml(rows, vocab, state = {}, note = '', face = {}, meta 
       '</summary><div class="tag-unused-list">' + unused.map(typeBtn).join('') + '</div></details>' : '');
   const list = (present.get(cur) || []).slice().sort((a, b) => (Number(b.n) || 0) - (Number(a.n) || 0));
   const right = list.length
-    ? '<div class="small faint" style="margin-bottom:8px">' + esc(cur + ' · ' + list.length + tr(' 个 tag')) + '</div>' +
-      '<div style="display:flex;gap:6px;flex-wrap:wrap">' + list.map((r) => chipGo('#' + r.tag + ' · ' + r.n,
+    ? '<div class="small faint mb-2">' + esc(cur + ' · ' + list.length + tr(' 个 tag')) + '</div>' +
+      '<div class="d-flex gap-2 flex-wrap">' + list.map((r) => chipGo('#' + r.tag + ' · ' + r.n,
         detailRouteOf(r.tag, { type: cur }), r.n >= 2 ? 'acc' : 'mute', true, tr('看该标签关联的全部内容'))).join('') + '</div>'
     : tagEmptyHtml(status, 'right');
   const head = screenHead(tr('标签'), tr('内容的目录：按标签快速找到同类的东西'),
     chipGo(tr('浏览对象'), objectBrowseRoute(), 'mute', false) + ' ' + (meta.actionsHtml || ''));
   const cols = '<div class="workspace-filter-layout">' +
     '<section class="card"><div class="card-h"><span class="h-title">' + esc(tr('标签类型')) + '</span></div>' +
-    '<div class="card-b" style="display:flex;flex-direction:column;gap:6px">' + (left || tagEmptyHtml(status, 'left')) + '</div></section>' +
+    '<div class="card-b d-flex flex-column gap-2">' + (left || tagEmptyHtml(status, 'left')) + '</div></section>' +
     '<section class="card"><div class="card-h"><span class="h-title">' + esc(cur) + '</span>' +
     '<span class="h-right">' + chip(list.length + tr(' 个 tag'), 'mute') + '</span></div>' +
     '<div class="card-b">' + right + '</div></section></div>';
@@ -522,12 +522,12 @@ export function filterBarHtml(state = {}, opts = {}) {
     optHtml(opts.scopes || [], state.scope, tr('全部作用域')) + '</select></label>';
   const search = '<label class="small">' + esc(tr('查找')) +
     ' <input class="inp" data-w4tags-q value="' + esc(state.q || '') + '" placeholder="' + esc(tr('名称/标题')) + '" /></label>';
-  return '<section class="card" style="margin-bottom:10px"><div class="card-h"><span class="h-title">' + esc(tr('筛选')) + '</span></div><div class="card-b" style="display:flex;flex-direction:column;gap:8px">' +
-    '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="small faint">' + esc(tr('docType')) +
+  return '<section class="card mb-25"><div class="card-h"><span class="h-title">' + esc(tr('筛选')) + '</span></div><div class="card-b kx-display-flex kx-flex-direction-column kx-gap-8px">' +
+    '<div class="d-flex gap-2 flex-wrap align-items-center"><span class="small faint">' + esc(tr('docType')) +
     '</span>' + docTabs + '</div>' +
-    '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="small faint">' + esc(tr('service 归属')) +
+    '<div class="d-flex gap-2 flex-wrap align-items-center"><span class="small faint">' + esc(tr('service 归属')) +
     '</span>' + svcTabs + '</div>' +
-    '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">' + scopeSel + search + '</div>' +
+    '<div class="d-flex gap-3 flex-wrap align-items-center">' + scopeSel + search + '</div>' +
     '</div></section>';
 }
 
@@ -542,7 +542,7 @@ export function tagDetailHtml(state, rows, opts = {}, meta = {}) {
   });
   const sourceLabel = { index: tr('索引'), object: tr('对象'), frontmatter: tr('正文') };
   const sections = Array.from(groups.entries()).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([kind, list]) =>
-    '<section class="card" style="margin-bottom:10px"><div class="card-h"><span class="h-title">' + esc(kind) + '</span>' +
+    '<section class="card mb-25"><div class="card-h"><span class="h-title">' + esc(kind) + '</span>' +
     '<span class="h-right">' + chip(list.length + tr(' 项'), 'mute') + '</span></div><div class="card-b">' +
     list.map((r) => {
       const designRepo = r.kind === 'Doc' && r.scope?.startsWith('design/') ? r.scope.slice(7) : '';
@@ -552,13 +552,13 @@ export function tagDetailHtml(state, rows, opts = {}, meta = {}) {
       const remove = designRepo ? '' :
         '<span class="chip esc tiny click" data-tags-del="' + esc(r.kind + '|' + (r.scope || 'global') + '|' + r.name) + '" data-tags-del-rv="' +
         esc(String(r.rv || 0)) + '" title="' + esc(tr('删除（需输入对象名二次确认）')) + '">' + esc(tr('删除')) + '</span>';
-      return '<div style="padding:5px 0;border-bottom:1px solid var(--line, #eee)">' +
+      return '<div  class="kx-padding-5px-0 kx-border-bottom-1px-solid-var-line-eee">' +
         chipGo(r.title || r.name, route, 'lk', true, tr(designRepo ? '打开文档' : '看对象详情')) + ' ' +
         kindBadge(r.kind) + chip(r.scope || 'global', 'mute') +
         chip(categoryOfRef(r, cats) === RUNTIME ? tr('运行时') : tr('设计'), 'mute') +
         (r.sources || []).map((source) => chip(sourceLabel[source] || source, 'mute')).join(' ') +
         '<div class="small faint" data-tag-summary="1">' + esc(humanSummaryOf(r, state.tag, cats)) + '</div>' +
-        '<span style="display:inline-flex;gap:4px;margin-left:6px">' + edit + remove + '</span></div>';
+        '<span  class="kx-display-inline-flex kx-gap-4px kx-margin-left-6px">' + edit + remove + '</span></div>';
     }).join('') + '</div></section>').join('');
   const total = Number(meta.total) || 0;
   const status = (meta.face && meta.face.status) || 'ok';
@@ -566,7 +566,7 @@ export function tagDetailHtml(state, rows, opts = {}, meta = {}) {
     : emptyBox(total ? tr('当前过滤条件下没有命中的内容') : tr('没有带此标签的内容'),
       total ? tr('试试勾选分类、放宽作用域或清空归属过滤。') : tr('三源索引/对象/正文均未标注此标签，零命中不装假。'));
   const noteHtml = meta.noteHtml != null ? meta.noteHtml
-    : (meta.note ? '<div class="small faint" style="margin-bottom:8px">' + esc(meta.note) + '</div>' : '');
+    : (meta.note ? '<div class="small faint mb-2">' + esc(meta.note) + '</div>' : '');
   const head = screenHead('#' + String(state.tag || ''), tr('该标签关联的全部内容'),
     chipGo(tr('返回标签'), listRouteOf(state.type), 'mute', false) + ' ' + extraActions);
   return head + '<div data-doc-crud-msg></div>' + filterBarHtml(state, opts) + noteHtml + (rows.length ? sections : empty);

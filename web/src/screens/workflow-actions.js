@@ -39,25 +39,25 @@ export function wfManualRunBtnHtml(wf) {
   const ev = wfHasEventTriggers(wf);
   return '<button type="button" class="btn btn-chip sm" data-wf-manual-run' + (ev ? ' data-wf-manual-run-event="1"' : '') +
     ' data-nogo="1" title="' + esc(ev ? tr('选择触发事件并填参后手动触发一次 run') : tr('立即手动触发一次 run（timer 型免确认）')) + '">' +
-    esc(tr('手动触发')) + '</button><span data-wf-run-result style="margin-left:8px"></span>';
+    esc(tr('手动触发')) + '</button><span class="ml-2" data-wf-run-result ></span>';
 }
 
 /** 手动触发面板体（事件触发型）：声明事件类型勾选 + 可选 involved/level/dedupKey。 */
 export function manualRunPanelHtml(wf) {
   const types = wfEventTypesOf(wf);
   const typeBoxes = types.map((x, i) =>
-    '<label class="small" style="display:inline-flex;align-items:center;gap:4px;margin:0 10px 4px 0">' +
+    '<label class="small kx-display-inline-flex kx-align-items-center kx-gap-4px kx-margin-0-10px-4px-0">' +
     '<input type="radio" name="wf-manual-event" value="' + esc(x) + '"' + (i === 0 ? ' checked' : '') + ' /> ' + esc(x) + '</label>'
   ).join('');
-  return '<div style="display:grid;gap:8px">' +
+  return '<div class="d-grid gap-2">' +
     '<div class="small faint">' + esc(tr('手动触发一次 run（ManualRun）：选声明的事件类型，可选填 involved / 级别 / dedupKey。')) + '</div>' +
-    '<div><div class="small" style="margin-bottom:4px">' + esc(tr('触发事件类型（声明）')) + '：</div>' + typeBoxes + '</div>' +
+    '<div><div class="small mb-1">' + esc(tr('触发事件类型（声明）')) + '：</div>' + typeBoxes + '</div>' +
     '<input class="inp mono" data-wf-manual-involved placeholder="Kind/scope/name（' + esc(tr('可留空')) + '）" />' +
-    '<select class="inp" data-wf-manual-level style="max-width:180px">' +
+    '<select class="inp mw-180" data-wf-manual-level >' +
     '<option value="">' + esc(tr('级别（缺省）')) + '</option>' +
     '<option value="info">info</option><option value="warn">warn</option><option value="error">error</option></select>' +
     '<input class="inp mono" data-wf-manual-dedup placeholder="dedupKey（' + esc(tr('可留空')) + '）" />' +
-    '<div style="display:flex;gap:8px;align-items:center">' +
+    '<div class="d-flex align-items-center gap-2">' +
     '<button type="button" class="btn btn-primary sm" data-wf-manual-submit>' + esc(tr('提交触发')) + '</button>' +
     '<span class="small faint" data-wf-manual-msg></span></div></div>';
 }
@@ -170,7 +170,7 @@ export function wfDesignDocsHtml(name, designRows = [], repoDocRows = []) {
       'acc', true, tr('该 workflow 的独立设计文档（WorkflowDesign）')));
   return '<h2 class="sec-title">' + esc(tr('设计文档')) + '</h2>' +
     '<div class="card wf-design-docs" data-wf-design-docs="1"><div class="card-h"><span class="h-title">' + esc(tr('设计文档')) + '</span></div><div class="card-b">' +
-    '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">' +
+    '<div class="d-flex flex-wrap gap-2 mb-2">' +
     chipGo(tr('concepts/workflow.md（canonical）'), wfDesignDocRoute(), 'acc', true, tr('workflow 设计文档（canonical）')) +
     (rows.length ? ' ' + rows.join(' ') : '') +
     (repoRows.length ? ' ' + repoRows.join(' ') : '') +

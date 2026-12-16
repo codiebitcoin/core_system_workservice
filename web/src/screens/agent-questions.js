@@ -396,20 +396,20 @@ export function questionDetailHtml(row) {
     '<span class="h-right">' + chip(row.state === 'continued' ? tr('已超时·仍可答') : tr('等待回答'), row.state === 'continued' ? 'warn' : 'acc') +
     (row.running ? ' ' + chip(tr('会话运行中'), 'ok') : '') + '</span></div>' +
     '<div class="card-b">' +
-    '<div class="small faint" style="margin-bottom:8px">' +
+    '<div class="small faint mb-2">' +
     sessionHtml +
     '<span class="mono"> · ' + esc(row.callId) + '</span></div>' +
     qs.map((q, i) => '<div class="aq-q" data-aq-qblock="' + esc(q.id) + '">' +
       '<div class="aq-q-h"><span class="aq-q-no">' + (i + 1) + '/' + qs.length + '</span> ' +
       (q.header ? '<b>' + esc(q.header) + '</b> ' : '') + '<span>' + esc(humanQuestionOf(q.question, { session: !!sessionRoute })) + '</span></div>' +
-      (q.detail ? '<div class="small faint" style="margin:6px 0">' + esc(q.detail) + '</div>' : '') +
+      (q.detail ? '<div class="small faint my-15">' + esc(q.detail) + '</div>' : '') +
       (q.options && q.options.length ? '<div class="aq-opts">' + optionRowsHtml(q) + '</div>' : '') +
       '<input class="inp aq-custom" data-aq-custom="' + esc(q.id) + '" placeholder="' + esc(tr('也可补充自定义答案')) + '">' +
       '</div>').join('') +
-    '<div class="dh-actions" style="margin-top:12px">' +
+    '<div class="dh-actions mt-3">' +
     '<button type="button" class="btn btn-primary sm" data-aq-send="' + esc(row.key) + '">' + esc(tr('提交回答')) + '</button> ' +
     (sessionRoute ? chipGo(tr('去会话'), sessionRoute, 'mute', true, tr('打开原会话查看上下文')) : chip(tr('会话未知'), 'mute')) +
-    '</div><div class="small faint" data-aq-result style="margin-top:8px"></div></div></div>';
+    '</div><div class="small faint mt-2" data-aq-result ></div></div></div>';
 }
 
 export function agentQuestionsPanelHtml(state, selectedKey) {

@@ -297,40 +297,40 @@ export function wfNodeDrawerHtml(run, node, links, objects, facts) {
     ? '<div' + layer + '><div class="panel-h">' + esc(tr('执行因由（最近轨迹 note 原文）')) + '</div>' +
       (drawerNote.length <= 60
         ? '<div class="small faint">' + runNodeNoteHtml(drawerNote, run && run.workflow, tr) + '</div>'
-        : '<details class="ex-block"><summary class="small faint" style="cursor:pointer" title="' + esc(tr('点开查看完整因由')) + '">' + esc(trunc(drawerNote, 60)) + '</summary>' +
-          '<div class="small faint" style="max-width:520px;line-height:1.6;margin-top:2px">' + runNodeNoteHtml(drawerNote, run && run.workflow, tr) + '</div></details>') +
+        : '<details class="ex-block"><summary class="small faint clickable"  title="' + esc(tr('点开查看完整因由')) + '">' + esc(trunc(drawerNote, 60)) + '</summary>' +
+          '<div class="small faint kx-max-width-520px kx-line-height-1-6 kx-margin-top-2px">' + runNodeNoteHtml(drawerNote, run && run.workflow, tr) + '</div></details>') +
       '</div>'
     : '';
   // #353 briefing 输入面侧车锚（派发会话输入全文——SessionLog 深链即可展开审计）。
   const briefRef = wfNodeBriefingRef(run, node);
   const briefHtml = briefRef && briefRef.docName
     ? '<div' + layer + '><div class="panel-h">' + esc(tr('④ 输入面（briefing/上下文包全文）')) + '</div>' +
-      '<div style="margin-bottom:4px">' + chipGo(tr('输入面留档') + ' ' + trunc(String(briefRef.docName), 30),
+      '<div class="mb-1">' + chipGo(tr('输入面留档') + ' ' + trunc(String(briefRef.docName), 30),
         'doc/' + encodeURIComponent(String(briefRef.docKind || 'SessionLog')) + '/' +
         encodeURIComponent(String(briefRef.docScope || 'global')) + '/' +
         encodeURIComponent(String(briefRef.docName)), 'acc', true, tr('派发会话当时的 briefing/contextPack/job 全文——决策基于什么输入可审计（#353）')) +
       (briefRef.bytes ? '<span class="small faint mono"> ' + esc(fmtVerdictBytes(briefRef.bytes)) + '</span>' : '') + '</div></div>'
     : '';
-  return '<div class="card w5run-drawer" data-rn-drawer="' + esc(node.key) + '" style="margin-top:12px">' +
+  return '<div class="card w5run-drawer mt-3" data-rn-drawer="' + esc(node.key) + '">' +
     '<div class="card-h"><span class="h-title mono">' + esc(node.name) + '</span>' +
     '<span class="h-right">' + chip(node.phase, 'mute') + (at ? '<span class="small faint mono">' + esc(relAge(at) || wfClock(at)) + '</span>' : '') + '</span></div>' +
     '<div class="card-b">' +
-    (node.title ? '<div class="small" style="margin-bottom:6px">' + esc(node.title) + '</div>' : '') +
+    (node.title ? '<div class="small mb-2">' + esc(node.title) + '</div>' : '') +
     // #373 详情卡默认摘要（结论=判词 + 关键产物一行）；执行日志原文/会话/透明面板默认折叠，
     // 「展开全文」才铺——issue-feedback 详情一次全铺十来块的词形退役。
-    '<details class="ex-block" data-rn-drawer-full><summary class="ex-sum small faint" style="cursor:pointer">' +
+    '<details class="ex-block" data-rn-drawer-full><summary class="ex-sum small faint clickable">' +
     esc(tr('通道与执行详情（op/会话/日志原文/LLM 透明面板——点开查看）')) + '</summary><div class="ex-body">' +
-    (unitLine ? '<div style="margin-bottom:6px">' + unitLine + '</div>' : '') +
+    (unitLine ? '<div class="mb-2">' + unitLine + '</div>' : '') +
     wfNodeReportHtml(run, node, links, objects, facts) +
     drawerNoteHtml +
     (face.showSession ? '<div' + layer + '><div class="panel-h">' + esc(tr('② 只读会话')) + '</div>' +
-      '<div style="margin-bottom:4px">' + anchorLine + '</div>' + sessHtml + '</div>' : '') +
+      '<div class="mb-1">' + anchorLine + '</div>' + sessHtml + '</div>' : '') +
     (face.showLogs ? '<div' + layer + '><div class="panel-h">' + esc(tr('③ 日志')) + '</div>' + logsHtml + '</div>' : '') +
     briefHtml +
     wfNodeLLMPanelHtml(run, node, wfNodeDeclaredRefs(node)) +
     '</div></details>' +
     verdictsHtml +
-    '<div' + layer + '><div class="panel-h">' + esc(tr('① 结果文档（关键产物）')) + '</div><div class="w5run-docs" style="display:flex;flex-wrap:wrap;gap:6px">' + docsHtml + '</div></div>' +
+    '<div' + layer + '><div class="panel-h">' + esc(tr('① 结果文档（关键产物）')) + '</div><div class="w5run-docs d-flex flex-wrap gap-2">' + docsHtml + '</div></div>' +
     '</div></div>';
 }
 /** runScreen 节点链（spec.nodes 对齐）：分组头=相位（visit 徽标）、组内=声明节点盒
@@ -348,9 +348,9 @@ export function wfRunNodesGraphHtml(run, nodes, links) {
     const hasCur = g.nodes.some((n) => n.phase === cur);
     const gVisited = visited.has(g.phase);
     const headCls = hasCur ? ' active' : (gVisited ? ' done' : '');
-    return '<div class="w5run-group' + headCls + '" data-rn-seq="' + seq + '" style="border:1px solid rgba(0,0,0,.08);border-radius:10px;padding:8px 10px;min-width:150px">' +
-      '<div class="w5run-ph"' + (hasCur && !isTerminal ? ' data-rn-active="1"' : '') +
-      ' style="display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px;margin-bottom:6px">' +
+    return '<div class="w5run-group' + headCls + ' kx-border-1px-solid-rgba-0-0-0-08 kx-border-radius-10px kx-padding-8px-10px kx-min-width-150px" data-rn-seq="' + seq + '">' +
+      '<div class="w5run-ph kx-display-flex kx-align-items-center kx-gap-6px kx-font-weight-600 kx-font-size-13px kx-margin-bottom-6px"' + (hasCur && !isTerminal ? ' data-rn-active="1"' : '') +
+      ' >' +
       '<span class="w5run-seq">' + seq + '.</span>' +
       '<span class="w5run-ph-dot" style="width:8px;height:8px;border-radius:50%;flex:none;background:' +
       (hasCur && !isTerminal ? 'var(--accent)' : (gVisited ? 'var(--ok)' : 'var(--border-2)')) + '"></span>' + esc(g.phase) +
@@ -358,21 +358,21 @@ export function wfRunNodesGraphHtml(run, nodes, links) {
       (hasCur && !isTerminal ? ' ' + chip(st || tr('进行中'), 'acc') : '') +
       (gVisited && !(hasCur && !isTerminal) ? ' ' + chip(tr('已走过'), 'ok') : '') +
       '</div>' +
-      '<div class="w5run-group-nodes" style="display:flex;flex-direction:column;gap:6px">' + g.nodes.map((n) => {
+      '<div class="w5run-group-nodes d-flex flex-column gap-2">' + g.nodes.map((n) => {
         const hit = links && links.hit instanceof Set && links.hit.has(n.key);
         const nodeCur = hasCur && cur === g.phase;
         return '<div class="w5run-node' + (nodeCur && !isTerminal ? ' active' : '') + (hit && !(nodeCur && !isTerminal) ? ' done' : '') +
           '" data-rn-node="' + esc(n.key) + '" role="button" title="' + esc((n.title || n.name) + ' · ' + n.phase) +
           '" style="border:1px solid ' + (nodeCur && !isTerminal ? 'var(--accent)' : (hit ? 'var(--ok-border)' : 'rgba(0,0,0,.08)')) +
           ';border-radius:8px;padding:6px 8px;cursor:pointer;display:flex;flex-direction:column;gap:3px">' +
-          '<div class="w5run-node-name mono" style="font-size:12px;font-weight:600">' + esc(trunc(n.name, 30)) + '</div>' +
-          (n.title ? '<div class="w5run-node-title" style="font-size:11px;opacity:.7">' + esc(trunc(n.title, 44)) + '</div>' : '') +
+          '<div class="w5run-node-name mono kx-font-size-12px kx-font-weight-600">' + esc(trunc(n.name, 30)) + '</div>' +
+          (n.title ? '<div class="w5run-node-title kx-font-size-11px kx-opacity-7">' + esc(trunc(n.title, 44)) + '</div>' : '') +
           (n.unit ? '<span class="chip mute tiny">' + esc(n.unit) + '</span>' : '') +
           (n.entry ? '<span class="chip acc tiny">' + esc(tr('入口')) + '</span>' : '') +
           '</div>';      }).join('') + '</div></div>' +
-      (gi < groups.length - 1 ? '<div class="w5run-link" style="align-self:center;opacity:.4;font-size:15px">→</div>' : '');
+      (gi < groups.length - 1 ? '<div class="w5run-link kx-align-self-center kx-opacity-4 kx-font-size-15px">→</div>' : '');
   };
-  return '<div class="w5run-flow" style="display:flex;align-items:stretch;gap:10px;flex-wrap:wrap;overflow-x:auto;padding-bottom:4px">' + groups.map(groupHtml).join('') + '</div>' +
+  return '<div class="w5run-flow kx-display-flex kx-align-items-stretch kx-gap-10px kx-flex-wrap-wrap kx-overflow-x-auto kx-padding-bottom-4px">' + groups.map(groupHtml).join('') + '</div>' +
     '<div class="small faint">' + esc(tr('点节点展开三层：结果文档、只读会话、日志。')) + '</div>' +
     '<div data-rn-drawers></div>';
 }
@@ -397,10 +397,10 @@ export function wfTriggerPanelHtml(wf) {
   return '<div class="card w5run-trigger"><div class="card-h"><span class="h-title">' + esc(tr('触发')) + '</span>' +
     '<span class="h-right">' + (s.types.length ? chip(tr('范围 ') + s.types.length + tr(' 类'), 'mute') : '') + '</span></div>' +
     '<div class="card-b">' +
-    '<div class="small faint" style="margin-bottom:6px">' + esc(s.note) + '</div>' +
-    (demoHtml ? '<div style="margin-bottom:6px">' + demoHtml + '</div>' : '') +
-    (docTags ? '<div style="margin-bottom:6px">' + esc(tr('文档入口 tag')) + '：' + docTags + '</div>' : '') +
-    (entries ? '<div style="margin-bottom:4px">' + esc(tr('多入口')) + '：</div>' + entries : '') +
+    '<div class="small faint mb-2">' + esc(s.note) + '</div>' +
+    (demoHtml ? '<div class="mb-2">' + demoHtml + '</div>' : '') +
+    (docTags ? '<div class="mb-2">' + esc(tr('文档入口 tag')) + '：' + docTags + '</div>' : '') +
+    (entries ? '<div class="mb-1">' + esc(tr('多入口')) + '：</div>' + entries : '') +
     timerHtml +
     '<div class="small faint">' + esc(tr('完整事件清单在事件管控页，不在这里铺开。')) + '</div>' +
     '</div></div>';
@@ -524,10 +524,10 @@ function bindPhaseGraph(el, ctx, run) {
       const brief = lines.join('\n');
       const node = document.createElement('div');
       node.innerHTML =
-        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">' +
+        '<div class="d-flex justify-content-between align-items-center gap-2 mb-2">' +
         '<b>' + esc(ph) + '</b>' +
         '<button type="button" class="btn btn-secondary sm" data-pg-edit="' + esc(String(run.workflow || '')) + '">' + esc(tr('详细编辑')) + '</button></div>' +
-        '<textarea class="inp" data-pg-brief rows="6" readonly style="width:100%">' + esc(brief) + '</textarea>';
+        '<textarea class="inp w-100" data-pg-brief rows="6" readonly >' + esc(brief) + '</textarea>';
       node.querySelector('[data-pg-edit]').addEventListener('click', () => {
         const wf = node.querySelector('[data-pg-edit]').dataset.pgEdit;
         const modal = document.querySelector('[data-cc-modal]');
@@ -662,7 +662,7 @@ export function wfNodeGraphHtml(wf, runs) {
     .filter((p) => !WF_TERMINAL_STATUS.has(p));
   const failed = runs.filter((r) => String(r.status || r.state || '') === 'failed').length;
   const terminalBadge = failed
-    ? '<div class="wf-terminal-badge" style="margin-top:6px"><span class="chip danger tiny" title="' +
+    ? '<div class="wf-terminal-badge mt-15"><span class="chip danger tiny" title="' +
       esc(tr('run 终态统计——状态词不占相位链节点')) + '">' + esc(tr('落终态 failed ×' + failed)) + '</span></div>'
     : '';
   if (!phases.length) return '<div class="small faint">' + esc(tr('该 workflow 未声明相位链。')) + '</div>' + terminalBadge;
@@ -679,9 +679,9 @@ export function wfNodeGraphHtml(wf, runs) {
         // wfGraphHtml 已把触及终态词的迁移边出链（Failed 不生成链上/侧轨节点）；#108 maxRetryLoops→loop 标签。
         const graph = wfGraphHtml(phasesRich, transitions, { maxRetryLoops: Math.max(2, Number(doc?.spec?.verification?.maxRetryLoops) || 2) });
         if (graph) {
-          return '<div class="small faint" style="margin-bottom:6px">' +
+          return '<div class="small faint mb-2">' +
             esc(tr('相位图——交叉出口=按条件分叉的箭头（箭头上写明判断依据；判断结果决定流程走向，未匹配到条件时按默认路径继续）。')) + '</div>' +
-            '<div class="wf-graph-scroll" style="padding-bottom:4px" tabindex="0">' + graph + '</div>' +
+            '<div class="wf-graph-scroll kx-padding-bottom-4px"  tabindex="0">' + graph + '</div>' +
             terminalBadge +
             '<div class="small faint">' + esc(tr('图可左右滚动看完出口节点；点击节点看运行与真实会话。')) + '</div>' +
             '<div data-wf-node-drawer class="wf-node-drawer"></div>';
@@ -851,7 +851,10 @@ export function wfRunsHtml(runs, taskIdx, sessionRows = []) {
       ? '<span class="chip tiny llm mono" title="' + esc(tr('token 消耗（llmSnapshots 求和：入/出/缓读/缓写）')) + '">' +
         esc('tok ' + fmtTokenNum(tok.total)) + '</span>'
       : '<span class="chip tiny mute mono" title="' + esc(tr('该运行未记录 token 用量')) + '">—</span>';
-    return '<details class="ex-block wf-run' + (attn ? ' wf-attn' : '') + '"><summary class="ex-sum wf-run-sum">' +
+    return '<details class="ex-block wf-run' + (attn ? ' wf-attn' : '') + '"' +
+      (attn && Array.isArray(r.attentionReasons) && r.attentionReasons.length
+        ? ' title="' + esc(tr('关注：') + r.attentionReasons.map(attnHumanOf).join('；')) + '"' : '') +
+      '><summary class="ex-sum wf-run-sum">' +
       '<span class="ex-chev">▶</span><b class="mono">run #' + esc(String(no)) + '</b> ' + runChip(r) +
       chip(elapsed === '—' ? tr('耗时未记录') : tr('耗时 ') + elapsed, attn ? 'warn' : 'mute') +
       tokChip +
@@ -861,7 +864,7 @@ export function wfRunsHtml(runs, taskIdx, sessionRows = []) {
       '<span class="w-ev-time mono">' + esc(relAge(r.startedAt || r.at || r.ts) || '—') + '</span>' +
       chipGo(tr('运行详情'), 'wf/' + encodeURIComponent(String(r.workflow || '')) + '/r/' + encodeURIComponent(String(no)), 'mute', true) +
       '</span></summary><div class="ex-body">' + (attn && Array.isArray(r.attentionReasons)
-        ? '<div class="wf-attn-banner small" style="margin-bottom:8px">' + esc(tr('关注：') + r.attentionReasons.map(attnHumanOf).join('；')) + '</div>' : '') +
+        ? '<div class="wf-attn-banner small mb-2">' + esc(tr('关注：') + r.attentionReasons.map(attnHumanOf).join('；')) + '</div>' : '') +
         wfRunNodesHtml(r, task, sessionRows) + '</div></details>';
   }).join('') + '</div>';
 }
@@ -964,12 +967,12 @@ export function wfRunStepsArtifactsHtml(run, nodes, links, objects, trace, store
     const stateHtml = hasErr && !badge
       ? '<span class="chip tiny danger" title="' + esc(tr('该节点轨迹有 error/timeout 行——详情见抽屉')) + '">⚠ ' + esc(tr('异常')) + '</span>'
       : (badge ? '<span title="' + esc(noteText ? trunc(noteText, 120) : '') + '">' + badge + '</span>' : '');
-    return '<div class="wfv-node" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;border:1px solid rgba(0,0,0,.08);border-radius:8px;padding:6px 8px;margin-bottom:6px">' +
-      '<span class="wfv-name mono" style="font-weight:600">' + esc(trunc(n.name, 30)) + '</span>' +
+    return '<div class="wfv-node kx-display-flex kx-flex-wrap-wrap kx-align-items-center kx-gap-6px kx-border-1px-solid-rgba-0-0-0-08 kx-border-radius-8px kx-padding-6px-8px kx-margin-bottom-6px">' +
+      '<span class="wfv-name mono fw-600">' + esc(trunc(n.name, 30)) + '</span>' +
       stateHtml +
       (durMs ? '<span class="chip tiny mute" title="' + esc(tr('本节点自耗时（history 相邻轨迹差）')) + '">' + esc(fmtDurationWords(durMs)) + '</span>' : '') +
-      (docsHtml ? '<span style="display:flex;flex-wrap:wrap;gap:6px">' + docsHtml + '</span>' : '') +
-      '<span style="display:flex;flex-wrap:wrap;gap:6px;margin-left:auto">' +
+      (docsHtml ? '<span class="d-flex flex-wrap gap-2">' + docsHtml + '</span>' : '') +
+      '<span class="d-flex flex-wrap gap-2 ml-auto">' +
       '<button type="button" class="btn btn-chip sm" data-rn-node="' + esc(n.key) + '">' + esc(tr('详情')) + '</button></span>' +
       '</div>';
   };
@@ -995,14 +998,14 @@ export function wfRunStepsArtifactsHtml(run, nodes, links, objects, trace, store
     if (groupNames.length === 1 && h === 'workflow' && list.length === reachedNodes.length) {
       return reachedNodes.map(rowOf).join(''); // 全部同组=不画组头（无信息量）
     }
-    return '<div data-run-handler-group="' + esc(h) + '" style="margin-bottom:8px">' +
-      '<div class="panel-h" style="display:flex;align-items:center;gap:6px">' + esc(handlerLabel(h)) +
+    return '<div class="mb-2" data-run-handler-group="' + esc(h) + '">' +
+      '<div class="panel-h d-flex align-items-center gap-2">' + esc(handlerLabel(h)) +
       chip(String(list.length), 'mute') + '</div>' + list.map(rowOf).join('') + '</div>';
   }).join('');
   const unreachedHtml = unreachedNodes.length
-    ? '<details class="ex-block" data-run-unreached-block style="margin:4px 0 8px"><summary class="ex-sum small faint" style="cursor:pointer">' +
+    ? '<details class="ex-block kx-margin-4px-0-8px" data-run-unreached-block ><summary class="ex-sum small faint clickable">' +
       esc(tr('') + unreachedNodes.length + tr(' 个未到达的节点') + tr('——按声明顺序等待，尚未开始执行（点开查看）')) + '</summary>' +
-      '<div class="ex-body small faint" style="line-height:2">' +
+      '<div class="ex-body small faint kx-line-height-2">' +
       unreachedNodes.map((n) => esc(String(n.name || n.key || '')) + ' <span class="mono">' + esc(String(n.phase || '')) + '</span>').join('<br>') +
       '</div></details>'
     : '';
@@ -1017,9 +1020,9 @@ export function wfRunStepsArtifactsHtml(run, nodes, links, objects, trace, store
     runLevel.push(d);
   }
   const unHtml = runLevel.length
-    ? '<div class="wfv-node" data-run-level-artifacts style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;border:1px dashed rgba(0,0,0,.15);border-radius:8px;padding:6px 8px;margin-bottom:6px">' +
+    ? '<div class="wfv-node kit-dropzone" data-run-level-artifacts >' +
       '<span class="chip tiny mute">' + esc(tr('run 级产物（未定位到单一节点）')) + '</span>' +
-      '<span style="display:flex;flex-wrap:wrap;gap:6px">' + runLevel.map((d) =>
+      '<span class="d-flex flex-wrap gap-2">' + runLevel.map((d) =>
         docChipOf(d, d.role === 'defer' ? 'warn' : 'acc')).join(' ') + '</span></div>'
     : '';
   // #373：外链产物（GitHub issue 回评）只在 run 级「关联产物」区出**一次**（去重不复读；
@@ -1031,15 +1034,15 @@ export function wfRunStepsArtifactsHtml(run, nodes, links, objects, trace, store
     }
   }
   const extHtml = extArts.length
-    ? '<div class="wfv-node" data-run-external-artifacts style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;border:1px dashed rgba(0,0,0,.15);border-radius:8px;padding:6px 8px;margin-bottom:6px">' +
+    ? '<div class="wfv-node kit-dropzone" data-run-external-artifacts >' +
       '<span class="chip tiny mute">' + esc(tr('外链产物（GitHub）')) + '</span>' +
-      '<span style="display:flex;flex-wrap:wrap;gap:6px">' + extArts.map((x) =>
+      '<span class="d-flex flex-wrap gap-2">' + extArts.map((x) =>
         '<a class="chip acc tiny" href="' + esc(x.url) + '" target="_blank" rel="noopener" title="' +
         esc(x.url) + '">' + esc(x.label) + '</a>').join(' ') + '</span></div>'
     : '';
   const ivs = runInterventionsOf(run, store, trace);
   const ivHtml = ivs.length
-    ? '<div data-run-interventions-nodes style="margin-top:8px">' + wfRunInterventionRowsHtml(ivs, tr) + '</div>'
+    ? '<div class="mt-2" data-run-interventions-nodes >' + wfRunInterventionRowsHtml(ivs, tr) + '</div>'
     : '';
   // #285 bind/defer 判决行（judge:bind→needs-friddle 项给人工裁决入口深链 approvals/<runNo>）。
   const bindHtml = runBindVerdictsHtml(run, trace, tr);

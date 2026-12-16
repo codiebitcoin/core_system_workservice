@@ -103,16 +103,16 @@ export function wfObjectYamlNoticeHtml(name) {
 export function wfSchemeDeclHtml(rawYaml) {
   const raw = String(rawYaml == null ? '' : rawYaml);
   const body = raw
-    ? '<pre class="wf-scheme-pre mono small" style="white-space:pre-wrap;max-height:320px;overflow:auto">' + esc(raw) + '</pre>'
+    ? '<pre class="wf-scheme-pre mono small kx-white-space-pre-wrap kx-max-height-320px kx-overflow-auto">' + esc(raw) + '</pre>'
     : '<div class="small faint">' + esc(tr('此 workflow 无 YAML 原文（纯内置声明）——编辑仍走设计文档。')) + '</div>';
   const admin = raw
-    ? '<details class="ex-block wf-admin-yaml" style="margin-top:8px"><summary class="ex-sum small faint" style="cursor:pointer">' +
+    ? '<details class="ex-block wf-admin-yaml mt-2"><summary class="ex-sum small faint clickable">' +
       esc(tr('管理员手改 scheme（不推荐——编辑一律走设计文档）')) + '</summary>' +
-      '<div class="small faint" style="margin:6px 0">' +
+      '<div class="small faint my-15">' +
       esc(tr('保存按当前版本 r 提交，版本变化报冲突；scheme 手改入口降级收起，常规编辑请点「编辑设计」。')) + '</div>' +
       '<button type="button" class="btn btn-chip sm" data-wf-yaml-btn>' + esc(tr('打开手改入口')) + '</button></details>'
     : '';
-  return '<details class="wf-scheme-decl" data-wf-scheme-decl><summary class="ex-sum" style="cursor:pointer">' +
+  return '<details class="wf-scheme-decl" data-wf-scheme-decl><summary class="ex-sum clickable">' +
     esc(tr('scheme 声明（只读折叠 · YAML 全文仅此一处）')) + '</summary>' + body + admin + '</details>';
 }
 

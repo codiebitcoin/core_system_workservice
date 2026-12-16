@@ -291,17 +291,17 @@ export function renderSessionCtx(m) {
     (m.writeOpen ? chip(tr('写面开'), 'ok') : chip(tr('写面关断'), 'esc')) +
     (m.canRevert ? chip(tr('可撤销'), 'acc') : '');
   const ovLine = m.override
-    ? tr('<div class="small faint" style="margin-top:6px">现行人工覆盖：第 ') + esc(fmtNum(m.override.revision)) +
+    ? tr('<div class="small faint mt-15">现行人工覆盖：第 ') + esc(fmtNum(m.override.revision)) +
       tr(' 版 · 预算 ') + esc(fmtNum(m.override.takeBudget)) + tr(' · 调整人 ') + esc(m.override.by || '—') +
       (m.override.note ? tr(' · 备注 ') + esc(trunc(m.override.note, 60)) : '') +
       (m.override.updatedAt ? ' · ' + esc(relAge(m.override.updatedAt) || '') : '') + '</div>'
-    : tr('<div class="small faint" style="margin-top:6px">无覆盖（生效值=ContextPolicy 缺省——PUT 后此处现读覆盖行）。</div>');
+    : tr('<div class="small faint mt-15">无覆盖（生效值=ContextPolicy 缺省——PUT 后此处现读覆盖行）。</div>');
   return tr('<div class="card-h"><span class="h-title">上下文</span><span class="h-right">') + headChips + '</span></div>' +
     '<div class="card-b">' +
     sessionRowHtml(m) +
     // #179 普通人视角：引擎词（takeBudget/tagSig/shardMaxTokens）不再裸奔——换人话标签，
     // shardMaxTokens 内部参数退场；stale/threshold 三裸数字 → 一句人话（memStatsLine）。
-    '<div style="margin-top:10px">' + kv([
+    '<div class="mt-25">' + kv([
       [tr('本会话取用预算'), '<b class="mono">' + esc(fmtNum(m.takeBudget)) + tr('</b> <span class="small faint"> tokens（缺省 ') + esc(fmtNum(m.takeBudgetDefault)) + tr(' · 允许范围 ') + m.policy.minTakeBudget + '–' + m.policy.maxTakeBudget + '）</span>'],
       [tr('记忆标签'), m.tags.length
         ? m.tags.map((t) => chipGo(t, tagRoute(t), 'mute', true, tr('看同标签的记忆'))).join(' ')
@@ -312,12 +312,12 @@ export function renderSessionCtx(m) {
         ? '<span data-cc-ctx-skills="' + m.skills.length + '">' + m.skills.map((s) => chip(s.name, 'ok')).join(' ') + '</span>'
         : '<span class="faint small" data-cc-ctx-skills="0">' + esc(tr('没有启用的 global skill——本会话不注入')) + '</span>'],
     ]) + '</div>' +
-    tr('<h3 class="sec-title" style="margin:10px 0 6px">会话沉淀时间线</h3>') + memTimelineHtml(m) +
+    tr('<h3 class="sec-title mt-25 mb-15">会话沉淀时间线</h3>') + memTimelineHtml(m) +
     ovLine + '<div data-ctx-notice></div>' +
-    '<div style="margin:10px 0 4px">' + formHtml(m) + '</div>' +
-    tr('<h3 class="sec-title" style="margin:10px 0 6px">这次会话相关的文档</h3>') + chunksHtml(m) +
-    tr('<h3 class="sec-title" style="margin:10px 0 6px">系统替你记住的内容</h3>') + shardsHtml(m) +
-    (m.degraded && m.degradedReason ? '<div class="small faint" style="margin-top:8px">' + esc(m.degradedReason) + '</div>' : '') +
+    '<div class="mt-25 mb-1">' + formHtml(m) + '</div>' +
+    tr('<h3 class="sec-title mt-25 mb-15">这次会话相关的文档</h3>') + chunksHtml(m) +
+    tr('<h3 class="sec-title mt-25 mb-15">系统替你记住的内容</h3>') + shardsHtml(m) +
+    (m.degraded && m.degradedReason ? '<div class="small faint mt-2">' + esc(m.degradedReason) + '</div>' : '') +
     '</div>';
 }
 

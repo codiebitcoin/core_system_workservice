@@ -229,7 +229,7 @@ export function runningWorkflowsHtml(ctx, scope) {
   }).join('');
   if (!rows) return dashEmpty(tr('当前无进行中循环'));
   const more = moreCount > 0
-    ? '<div class="small faint" style="padding:8px 12px">' + esc(tr('另有 ') + moreCount + tr(' 条在途（挂起/运行中）——去「流程运行」看全部')) + '</div>'
+    ? '<div class="small faint kx-padding-8px-12px">' + esc(tr('另有 ') + moreCount + tr(' 条在途（挂起/运行中）——去「流程运行」看全部')) + '</div>'
     : '';
   return '<div class="card">' + rows + more + '</div>';
 }
@@ -278,7 +278,7 @@ function pendingRunRowHtml(x, infoHtml = '') {
     '<div class="dr-main">' + chip(tr('待批'), 'warn') + rowTitle +
     chip(x.phase, 'warn') +
     (x.started ? '<span class="small faint">' + esc(x.started) + '</span>' : '') +
-    (infoHtml ? '<div class="small" style="flex-basis:100%;margin-top:4px">' + infoHtml + '</div>' : '') +
+    (infoHtml ? '<div class="small kx-flex-basis-100 kx-margin-top-4px">' + infoHtml + '</div>' : '') +
     '</div>' +
     '<div class="appr-acts">' +
     /* V-04（2026-11-26 概念可见性批）：待批行加「运行详情」→ wf/:name/r/:n（此前泛链 absent——
@@ -311,19 +311,19 @@ function bindApprovalGates(el, ctx) {
       const why = String(r0.suspendWhy || '');
       const nv = (Array.isArray(r0.nodeVerdicts) ? r0.nodeVerdicts : [])
         .map((v) => String((v && (v.note || v.word)) || '')).filter(Boolean).join('；');
-      if (why || nv) detail.push('<div class="small" style="margin-top:6px"><b>' + esc(tr('挂起原因')) + '：</b>' +
+      if (why || nv) detail.push('<div class="small mt-15"><b>' + esc(tr('挂起原因')) + '：</b>' +
         esc(trunc((why ? why + (nv ? ' — ' : '') : '') + nv, 200)) + '</div>');
     }
     if (info.docs && info.docs.length) {
-      detail.push('<div class="small" style="margin-top:6px"><b>' + esc(tr('已更新文档') + ' ' + info.docs.length + tr(' 篇')) + '：</b><span class="mono">' +
+      detail.push('<div class="small mt-15"><b>' + esc(tr('已更新文档') + ' ' + info.docs.length + tr(' 篇')) + '：</b><span class="mono">' +
         esc(info.docs.map((d) => trunc(d, 60)).join('、')) + '</span></div>');
     }
     if (info.drafts && info.drafts.length) {
-      detail.push('<div class="small" style="margin-top:6px"><b>' + esc(tr('待审草稿') + ' ' + info.drafts.length + tr(' 份')) + '：</b><span class="mono">' +
+      detail.push('<div class="small mt-15"><b>' + esc(tr('待审草稿') + ' ' + info.drafts.length + tr(' 份')) + '：</b><span class="mono">' +
         esc(info.drafts.map((d) => trunc(d, 60)).join('、')) + '</span></div>');
     }
     if (info.judge) {
-      detail.push('<div class="small" style="margin-top:6px"><b>' + esc(tr('判断：')) + '</b>' + esc(trunc(info.judge, 220)) + '</div>');
+      detail.push('<div class="small mt-15"><b>' + esc(tr('判断：')) + '</b>' + esc(trunc(info.judge, 220)) + '</div>');
     }
     const ok = await confirmModal({
       title: grant ? tr('批准继续') : tr('驳回终止'),
@@ -331,9 +331,9 @@ function bindApprovalGates(el, ctx) {
         ? tr('确认批准继续？这条运行会从当前等待点继续往下执行：')
         : tr('确认驳回终止？这条运行会立即终止并标记为失败，不能恢复：')) +
         ' <b class="mono">' + esc(wf) + ' #' + esc(run) + '</b>' +
-        (detail.length ? '<div style="margin-top:8px;border-top:1px solid var(--line,#ddd);padding-top:6px">' +
+        (detail.length ? '<div  class="kx-margin-top-8px kx-border-top-1px-solid-var-line-ddd kx-padding-top-6px">' +
           '<div class="small faint">' + esc(tr('本 run 待批内容：')) + '</div>' + detail.join('') + '</div>'
-          : '<div class="small faint" style="margin-top:6px">' + esc(tr('窗口内暂无关联文档/草稿——详情请看「运行详情」。')) + '</div>'),
+          : '<div class="small faint mt-15">' + esc(tr('窗口内暂无关联文档/草稿——详情请看「运行详情」。')) + '</div>'),
       confirmText: grant ? tr('批准') : tr('驳回'),
       danger: !grant,
     });
@@ -645,7 +645,7 @@ export function renderService(el, ctx) {
 export function workflowMetricsCardHtml(payload, tr0) {
   const t = tr0 || tr;
   const rows = Array.isArray(payload && payload.workflows) ? payload.workflows : [];
-  const head = '<div class="card" data-wf-metrics-card style="margin-top:14px">' +
+  const head = '<div class="card mt-3" data-wf-metrics-card >' +
     cardHead(tr('运行指标 · 按 Workflow 日汇总')) + '<div class="card-b">';
   if (!rows.length) {
     return head + '<div class="small faint">' + esc(t('窗口内无可聚合的运行（不是 0）')) + '</div></div></div>';
@@ -654,7 +654,7 @@ export function workflowMetricsCardHtml(payload, tr0) {
     const name = String(w.workflow || '—');
     const days = Array.isArray(w.days) ? w.days : [];
     const dayRows = days.slice(-7).map((d) =>
-      '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:3px">' +
+      '<div class="d-flex gap-3 flex-wrap mt-05">' +
       '<span class="small mono">' + esc(String(d.day || '—')) + '</span>' +
       '<span class="small">' + esc(t('运行 ') + (d.runs != null ? d.runs : '—')) + '</span>' +
       '<span class="small">' + esc(t('token ') + (d.totalTokens != null ? fmtNum(d.totalTokens) : '—')) + '</span>' +
@@ -662,7 +662,7 @@ export function workflowMetricsCardHtml(payload, tr0) {
       '<span class="small">' + esc(t('上下文 ') + (d.contextBytes != null ? fmtNum(d.contextBytes) + 'B' : '—')) + '</span>' +
       '<span class="small faint">' + esc(t('低相关 ') + (d.lowShare != null ? Math.round(Number(d.lowShare) * 100) + '%' : '—')) + '</span>' +
       '</div>').join('');
-    return '<div style="margin-bottom:10px"><div class="mono">' + esc(name) +
+    return '<div class="mb-25"><div class="mono">' + esc(name) +
       ' <span class="small faint">' + esc(t('运行 ') + (w.runs != null ? w.runs : '—') +
         ' · token ' + (w.totalTokens != null ? fmtNum(w.totalTokens) : '—') +
         ' · P50 ' + (w.p50Tokens != null ? fmtNum(w.p50Tokens) : '—') +

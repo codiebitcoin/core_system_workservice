@@ -349,18 +349,18 @@ export function openDocChat(opts) {
       const defaultHint = o.extractApply
         ? tr('最近回复未含可提取的完整代码块——请让助手给出修改后的完整全文。')
         : tr('最近回复未含 ```yaml 代码块——请让助手给出修改后的完整 YAML 声明。');
-      diffBox.innerHTML = '<div class="small faint" style="margin-top:8px">' + esc(o.extractHint || defaultHint) + '</div>';
+      diffBox.innerHTML = '<div class="small faint mt-2">' + esc(o.extractHint || defaultHint) + '</div>';
       return;
     }
     // #12 诚实计数：提取/对比异常=0 处且 Apply 禁用，不得把 undefined 漏进界面。
     let hunks = 0;
     try { hunks = hunksOf(diffLines(current, modified)) || 0; } catch { hunks = 0; }
     const applyDisabled = hunks === 0;
-    diffBox.innerHTML = '<div class="card" style="margin-top:10px"><div class="card-h"><span class="h-title">' +
+    diffBox.innerHTML = '<div class="card mt-25"><div class="card-h"><span class="h-title">' +
       esc(tr('修改预览（') + hunks + tr(' 处变更）')) + '</span><span class="h-right">' +
       '<button type="button" class="btn btn-primary sm" data-dc-apply' + (applyDisabled ? ' disabled title="' + esc(tr('差异为空——无变更可应用')) + '"' : '') + '>' + esc(tr('批准（Apply）')) + '</button> ' +
       '<button type="button" class="btn btn-secondary sm" data-dc-dismiss>' + esc(tr('放弃')) + '</button>' +
-      '</span></div><div class="card-b" style="max-height:300px;overflow:auto">' + (applyDisabled ? '' : renderDiff(diffLines(current, modified))) + '</div></div>';
+      '</span></div><div class="card-b kx-max-height-300px kx-overflow-auto">' + (applyDisabled ? '' : renderDiff(diffLines(current, modified))) + '</div></div>';
     diffBox.querySelector('[data-dc-dismiss]').addEventListener('click', () => { diffBox.innerHTML = ''; });
     diffBox.querySelector('[data-dc-apply]').addEventListener('click', async (event) => {
       const button=event.currentTarget;

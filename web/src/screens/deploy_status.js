@@ -85,7 +85,7 @@ async function hydrateReads(el, ctx) {
     esc(hv.label) + '</span> ' +
     '<span class="small faint">' + esc(hv.why) + '</span>' +
     '</div>' + (hv.systems.length
-      ? '<div class="small mono faint" style="margin-top:2px">' + hv.systems.map(esc).join(' · ') + '</div>'
+      ? '<div class="small mono faint mt-05">' + hv.systems.map(esc).join(' · ') + '</div>'
       : '') +
     '</div></div>';
 }

@@ -13,7 +13,7 @@ function realTplCardHtml(o) {
   return '<div class="card"><div class="card-h"><span class="h-title mono">' + esc(o.name) + '</span>' +
     '<span class="h-right">' + chip('Template', 'acc') + ' ' + chip('r' + String(o.rv || 0), 'mute') + '</span></div>' +
     '<div class="card-b"><div class="small mono faint">scope: ' + esc(scope) + '</div>' +
-    '<div class="dh-actions" style="margin-top:8px">' +
+    '<div class="dh-actions mt-2">' +
     chipGo(tr('对象工作台'), objRoute('Template', scope, o.name), 'acc', true, tr('查看 Template 声明')) + ' ' +
     chipGo(tr('编辑器'), docRoute('Template', scope, o.name), 'mute', true, tr('查看正文')) +
     '</div></div></div>';
@@ -26,7 +26,7 @@ export function templatesSectionHtmlOf(ctx, helpers) {
   const bugWf = ctx.store.refs('Workflow').find((w) => w && w.name === 'bug-lifecycle');
   const bugRuns = ctx.store.runs().filter((r) => r && String(r.workflow || r.name || '') === 'bug-lifecycle');
   const bugBlock = (bugWf || bugRuns.length)
-    ? '<div class="card" style="margin-bottom:10px"><div class="card-h"><span class="h-title mono">bug-lifecycle</span>' +
+    ? '<div class="card mb-25"><div class="card-h"><span class="h-title mono">bug-lifecycle</span>' +
       '<span class="h-right">' + chip('Workflow', 'acc') + ' ' +
       chip(bugRuns.length + tr(' 次运行'), bugRuns.length ? 'acc' : 'mute') + '</span></div>' +
       '<div class="card-b"><div class="dh-actions">' + chipGo(tr('工作流详情'), 'wf/bug-lifecycle', 'acc', true) + ' ' +

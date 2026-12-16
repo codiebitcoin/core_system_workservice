@@ -149,7 +149,7 @@ export function devopsRunsHtml(runs, wfObjects) {
   return '<section class="card sre-zone" data-dv-runs-block>' +
     '<div class="card-h"><span class="h-title">' + esc(tr('工作流运行')) + '</span>' +
     '<span class="small faint">' + esc(tr('devops 域')) + '</span>' +
-    '<span class="small" style="margin-left:auto"><a href="#/workflows" class="faint" data-dv-runs-all>' +
+    '<span class="small kx-margin-left-auto"><a href="#/workflows" class="faint" data-dv-runs-all>' +
     esc(tr('在系统工作台查看全部')) + '</a></span></div>' +
     '<div class="card-b">' + rows + '</div></section>';
 }

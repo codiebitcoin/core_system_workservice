@@ -83,7 +83,7 @@ export function fleetZoneHtml(model) {
   const failedBlock = f.recentFailed.length
     ? '<details><summary>' + esc(tr('近期失败（窗口内 ' + f.window + ' 条运行记录）')) + '</summary>' +
       rows(f.recentFailed, 'failed') + '</details>'
-    : '<div class="small faint" style="margin-top:10px">' + esc(tr('窗口内没有失败运行记录（空 ≠ 从来没有失败）')) + '</div>';
+    : '<div class="small faint mt-25">' + esc(tr('窗口内没有失败运行记录（空 ≠ 从来没有失败）')) + '</div>';
   const suspendedBlock = f.recentSuspended?.length
     ? '<details><summary>' + esc(tr('窗口内挂起运行')) + '</summary>' +
       rows(f.recentSuspended, 'suspended') + '</details>' : '';
@@ -125,7 +125,7 @@ export function selfZoneHtml(model) {
     (s.level === 'unknown' ? ' ' + chip(tr('未上报'), 'mute') : '') +
     '</div></div></div>').join('');
   return zoneCard('服务自报', 'cored 自观测探针 · 30 秒一拍', rows +
-    '<div class="small faint" style="margin-top:8px">' +
+    '<div class="small faint mt-2">' +
     esc(tr('这些是 cored 对自己进程的读数；第三方服务（容器/k8s/中间件）在接上指标生产者前不会出现在这里——空不是正常，是没接。')) +
     '</div>');
 }

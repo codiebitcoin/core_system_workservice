@@ -41,12 +41,12 @@ export function wfPagerHtml(page, pages, total, size, filter) {
   const p = Math.max(1, Number(page) || 1);
   const pg = Math.max(1, Number(pages) || 1);
   const z = Number(size) || 25;
-  return '<div class="wf-pager" style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
+  return '<div class="wf-pager mt-2 d-flex gap-2 align-items-center flex-wrap">' +
     '<button type="button" class="btn btn-chip sm" data-wf-page="prev"' + (p <= 1 ? ' disabled' : '') + '>' + esc(tr('上一页')) + '</button>' +
     '<button type="button" class="btn btn-chip sm" data-wf-page="next"' + (p >= pg ? ' disabled' : '') + '>' + esc(tr('下一页')) + '</button>' +
     '<span class="small faint">' + esc(tr('第 ') + p + tr(' / ') + pg + tr(' 页 · 共 ') + (Number(total) || 0) + tr(' 条') +
       (filter ? tr('（已按 ') + filter + tr(' 过滤）') : '')) + '</span>' +
-    '<label class="small faint">' + esc(tr('每页')) + '<select class="inp" data-wf-size style="height:26px">' +
+    '<label class="small faint">' + esc(tr('每页')) + '<select class="inp kx-height-26px" data-wf-size >' +
     [25, 50].map((v) => '<option value="' + v + '"' + (z === v ? ' selected' : '') + '>' + v + '</option>').join('') +
     '</select></label></div>';
 }
@@ -83,7 +83,7 @@ export function wfFailureHtml(r) {
   const ev = evidence
     ? '<details class="wf-fail-ev" data-wf-fail-evidence="1" data-nogo="1">' +
       '<summary class="small">' + esc(tr('失败证据')) + '</summary>' +
-      '<pre class="small mono" style="white-space:pre-wrap;word-break:break-all;margin:4px 0 0;max-height:220px;overflow:auto">' +
+      '<pre class="small mono kx-white-space-pre-wrap kx-word-break-break-all kx-margin-4px-0-0 kx-max-height-220px kx-overflow-auto">' +
       esc(evidence) + '</pre></details>'
     : '';
   return '<div class="wf-fail">' + head + ev + '</div>';
@@ -107,7 +107,7 @@ export function wfRunRowHtml(r, workflowLabel) {
     ? '<div data-run-title="1" data-run="' + esc(String(no)) + '" title="' + esc(tr('右键可重命名')) + '">' + esc(trunc(String(r.title), 24)) + '</div>' +
       '<div class="small faint mono">' + esc(trunc(wf + ' #' + String(no), 30)) + '</div>'
     : '<div title="' + esc(runDisplayTitle(r) || wf) + '">' + esc(workflowLabel || runDisplayTitle(r) || wf || '—') + '</div>';
-  return '<tr' + (attn ? ' class="wf-attn" title="' + esc(attn) + '"' : '') + (go ? ' data-go="' + esc(go) + '" style="cursor:pointer"' : '') + '>' +
+  return '<tr' + (attn ? ' class="wf-attn clickable" title="' + esc(attn) + '"' : '') + (go ? ' data-go="' + esc(go) + '" ' : '') + '>' +
     '<td class="mono small">#' + esc(String(no != null && no !== '' ? no : '—')) + '</td>' +
     '<td class="small">' + titleCell + '</td>' +
     '<td>' + runChip(r) + '</td>' +
@@ -119,8 +119,8 @@ export function wfRunRowHtml(r, workflowLabel) {
     /* 2026-12-02 用户令「运行时也可以删除」：单条删除入口收在「涉及」列尾（不新增列——
      * 新增列会把 8 列挤成竖排）。终态才给；在途=灰色留白，与后端 409 同源判据。 */
     (no != null && no !== '' && isTerminalRun(r && (r.status || r.state || r.phase))
-      ? ' <button type="button" class="btn btn-ghost sm" data-wf-run-del="' + esc(String(no)) + '" data-nogo="1"' +
-        ' style="padding:0 6px;line-height:1.4" title="' + esc(tr('删除这条运行记录（不可恢复；事件账本不动）')) +
+      ? ' <button type="button" class="btn btn-ghost sm kx-padding-0-6px kx-line-height-1-4" data-wf-run-del="' + esc(String(no)) + '" data-nogo="1"' +
+        '  title="' + esc(tr('删除这条运行记录（不可恢复；事件账本不动）')) +
         '" aria-label="' + esc(tr('删除这条运行记录')) + '">✕</button>'
       : ' <span class="faint small" title="' + esc(tr('在途 run 不能删——等它收敛或失败')) + '">—</span>') +
     (attn ? '<div class="small faint">' + esc(trunc(attn, 60)) + '</div>' : '') +

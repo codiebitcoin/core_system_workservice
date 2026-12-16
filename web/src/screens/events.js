@@ -739,7 +739,7 @@ async function detailScreen(el, ctx, id) {
   const backRoute = lastListRoute || eventListRoute(parseEventQuery(stamp));
   el.innerHTML = '<div class="view-inner workspace-page">' + screenHead(tr('事件详情'), 'id=' + id) +
     '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('事件详情')) + '</span></div><div class="card-b">' + kv([[tr('状态'), chip(tr('现读中…'), 'mute')]]) + '</div></div>' +
-    '<div class="dh-actions" style="margin-top:10px">' + chipGo(tr('← 回事件管控'), backRoute, 'mute', false) + '</div></div>';
+    '<div class="dh-actions mt-25">' + chipGo(tr('← 回事件管控'), backRoute, 'mute', false) + '</div></div>';
 
   const r = await ctx.api.event(id);
   if (!el.isConnected || hashOf() !== stamp) return; // 路由已变=丢弃

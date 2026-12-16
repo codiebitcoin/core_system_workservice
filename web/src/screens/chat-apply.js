@@ -181,7 +181,7 @@ export function docEditsHtml(m) {
     '<span class="h-right">' + (model.present ? chip(String(model.count || 0), 'mute') : chip(tr('面缺席'), 'warn')) + '</span></div>';
   const review = model.present ? model.items.filter((x) => x.status === 'review').length : 0;
   const banner = review
-    ? '<div class="small esc" style="margin-bottom:6px">' + esc(tr('工作树有改动未回填：') + review + tr(' 份草稿待审——批准并 Apply 后才生效。')) + '</div>'
+    ? '<div class="small esc mb-15">' + esc(tr('工作树有改动未回填：') + review + tr(' 份草稿待审——批准并 Apply 后才生效。')) + '</div>'
     : '';
   const body = !model.present
     ? '<div class="small faint">' + esc(tr('文档修改暂不可读（恢复后重进即现读）。')) + '</div>'

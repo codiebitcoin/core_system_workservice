@@ -14,7 +14,7 @@ const enc = encodeURIComponent;
 /** 分面卡片骨架（纯函数——测试直投）：两 tab + 正文槽，载荷由 bind 异步回填。 */
 export function designFacetCardHtml(kind, name) {
   const sub = name ? ' · ' + name : '';
-  return '<section class="card" style="margin-bottom:12px" data-design-facet="1">' +
+  return '<section class="card mb-3"  data-design-facet="1">' +
     '<div class="card-h"><span class="h-title">' + esc(kind + tr(' 设计分面') + sub) + '</span><span class="h-right">' +
     '<button type="button" class="btn btn-chip sm" data-df-tab="design">' + esc(tr('设计态')) + '</button> ' +
     '<button type="button" class="btn btn-chip sm" data-df-tab="runtime">' + esc(tr('运行时态')) + '</button>' +
@@ -27,7 +27,7 @@ export function designFacetCardHtml(kind, name) {
 function mdBlock(content, label) {
   const body = String(content || '').trim();
   if (!body) return '';
-  return '<div style="margin-bottom:10px"><div class="small faint">' + esc(label) + '</div>' +
+  return '<div class="mb-25"><div class="small faint">' + esc(label) + '</div>' +
     '<div data-df-md="1">' + renderMarkdown(body) + '</div></div>';
 }
 

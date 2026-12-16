@@ -81,7 +81,7 @@ test('#154 attention 横幅退役：行内语义色+原因人话随行', () => {
   const src = read('screens/workflows.js');
   assert.ok(!src.includes('wf-attn-banner'), '列表屏关注横幅退役（行为改行内标注）');
   const row = wfRunRowHtml(merged[0]);
-  assert.match(row, /class="wf-attn" title="/, '行语义色+title 原因');
+  assert.match(row, /class="wf-attn[^"]*" title="/, '行语义色+title 原因');
   assert.match(row, /相位 Executing 停留 15m/, '原因人话随行在场');
   const clean = wfRunRowHtml(merged[1]);
   assert.ok(!clean.includes('wf-attn'), '正常行零标注');

@@ -64,16 +64,16 @@ export function listScreen(el, ctx) {
       '<div class="wf-runs-split">' +
       '<div class="wf-runs-side">' + wfTabsHtml(wfNames, state.filter, runningOf, countOf) + '</div>' +
       '<div class="wf-runs-main">' +
-      '<div style="margin:0 0 6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
+      '<div  class="kx-margin-0-0-6px kx-display-flex kx-gap-8px kx-align-items-center kx-flex-wrap-wrap">' +
       // opt-46③：读失败时不能显示「0 条」——那会让用户以为数据没了。读失败就说读失败。
       (state.err
         ? chip(tr('运行记录读取失败'), 'warn')
         : chip(all.length + tr(' 条运行记录') + (state.filter ? tr('（已过滤）') : ''), 'mute')) +
-      '<input class="inp wf-run-search" data-wf-q value="' + esc(state.q) + '" placeholder="' + esc(tr('搜索运行：工作流 / 对象 / 状态')) +
-      '" aria-label="' + esc(tr('搜索运行')) + '" style="max-width:260px;height:28px" />' +
+      '<input class="inp wf-run-search kx-max-width-260px kx-height-28px" data-wf-q value="' + esc(state.q) + '" placeholder="' + esc(tr('搜索运行：工作流 / 对象 / 状态')) +
+      '" aria-label="' + esc(tr('搜索运行')) + '"  />' +
       (state.filter ? chipGo(tr('清除过滤：') + state.filter, 'workflows', 'warn', true, tr('清除过滤并回全表')) : '') +
       '</div>' +
-      (state.err ? '<div class="small faint" style="margin-bottom:6px">' + esc(tr('运行记录暂不可读（')) + esc(state.err) + esc(tr('）——下表仅概览行。')) + '</div>' : '') +
+      (state.err ? '<div class="small faint mb-15">' + esc(tr('运行记录暂不可读（')) + esc(state.err) + esc(tr('）——下表仅概览行。')) + '</div>' : '') +
       (shown.length
         ? '<p class="wf-scroll-hint small faint">' + esc(tr('左右滑动查看完整运行记录')) + '</p>' +
           '<div class="table-responsive wf-table-scroll" role="region" tabindex="0" aria-label="' + esc(tr('运行记录')) + '">' +
@@ -194,7 +194,7 @@ export function listScreen(el, ctx) {
           '" title="' + esc(tr('清理该名下运行时历史（二次确认，不可恢复）')) + '">' + esc(tr('清理')) + '</button></td></tr>').join('')
       : '<tr><td colspan="4" class="small faint">' + esc(tr('无历史名——所有清单名都有在册定义。')) + '</td></tr>';
     const capHtml = c.scanCapped
-      ? '<div data-wf-scan-cap style="margin:10px 0;padding:8px;border:1px dashed rgba(217,119,6,.5);border-radius:8px">' +
+      ? '<div data-wf-scan-cap  class="kx-margin-10px-0 kx-padding-8px kx-border-1px-dashed-rgba-217-119-6-5 kx-border-radius-8px">' +
         '<b class="small">' + esc(tr('扫描截断')) + '</b> <span class="small faint">' +
         esc(tr('运行记录扫描在服务端窗口内截断（窗口内 ') + String(c.scanned != null ? c.scanned : '?') +
           tr(' 条）——更早的历史名可能未入列。窗口由服务端配置承载；可「按批清理」已入列历史名后重读，截断提示随之刷新。')) + '</span> ' +
@@ -202,17 +202,17 @@ export function listScreen(el, ctx) {
         '</div>'
       : '';
     const ledgerHtml = state.ledger.length
-      ? '<div data-wf-cleanup-ledger style="margin-top:10px"><div class="panel-h">' + esc(tr('清理台账（本页留痕）')) + '</div>' +
+      ? '<div class="mt-25" data-wf-cleanup-ledger ><div class="panel-h">' + esc(tr('清理台账（本页留痕）')) + '</div>' +
         state.ledger.slice().reverse().map((l) => '<div class="small mono faint">' + esc(l.at + ' · ' + l.name +
           ' · run ' + l.purged + ' / service ' + l.spawns + ' / 派单 ' + l.dispatches) + '</div>').join('') + '</div>'
-      : '<div class="small faint" style="margin-top:10px">' + esc(tr('清理动作留痕：本页执行的清理会记录在台账（何时/清了什么/多少条）。')) + '</div>';
+      : '<div class="small faint mt-25">' + esc(tr('清理动作留痕：本页执行的清理会记录在台账（何时/清了什么/多少条）。')) + '</div>';
     slot.innerHTML = '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('历史记录清理')) + '</span>' +
       '<span class="h-right">' + (c.hist.length ? chip(c.hist.length + tr(' 个历史名'), 'warn') : chip(tr('无待清理'), 'ok')) + '</span></div>' +
       '<div class="card-b">' +
-      '<div class="small faint" style="margin-bottom:8px">' + esc(tr('历史名=仅存在于运行记录、无在册定义的名字。清理=真删该名下运行时历史投影（run/service 拉起/派单记录），二次确认，不可恢复。')) + '</div>' +
+      '<div class="small faint mb-2">' + esc(tr('历史名=仅存在于运行记录、无在册定义的名字。清理=真删该名下运行时历史投影（run/service 拉起/派单记录），二次确认，不可恢复。')) + '</div>' +
       '<div class="table-responsive"><table class="tbl"><thead><tr><th>' + esc(tr('名称')) + '</th><th>' + esc(tr('关联 run 数')) + '</th><th>' + esc(tr('最近出现')) + '</th><th></th></tr></thead><tbody>' +
       histRows + '</tbody></table></div>' +
-      (c.hist.length ? '<div style="margin-top:8px"><button type="button" class="btn btn-ghost btn-danger sm" data-wf-cleanup-batch>' + esc(tr('批量清理全部历史名（') + c.hist.length + tr(' 个）')) + '</button></div>' : '') +
+      (c.hist.length ? '<div class="mt-2"><button type="button" class="btn btn-ghost btn-danger sm" data-wf-cleanup-batch>' + esc(tr('批量清理全部历史名（') + c.hist.length + tr(' 个）')) + '</button></div>' : '') +
       capHtml + ledgerHtml +
       '</div></div>';
     const batchBtn = slot.querySelector('[data-wf-cleanup-batch]');
@@ -222,7 +222,7 @@ export function listScreen(el, ctx) {
       const ok = await confirmModal({
         title: tr('批量清理历史名（不可恢复）'),
         body: esc(tr('将逐个清理 ')) + '<b>' + String(names.length) + '</b>' + esc(tr(' 个历史名名下的运行时历史投影（每个名字真删，不可恢复）。')) +
-          '<div class="mono small faint" style="margin-top:6px">' + esc(names.join('、')) + '</div>',
+          '<div class="mono small faint mt-15">' + esc(names.join('、')) + '</div>',
         confirmText: tr('确认批量清理'),
         danger: true,
       });
@@ -272,13 +272,13 @@ export function listScreen(el, ctx) {
       slot.innerHTML = '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('工作流清单')) + '</span></div><div class="card-b"><div class="small faint">' + esc(tr('暂无在册工作流。')) + '</div></div></div>';
       return;
     }
-    slot.innerHTML = '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('工作流清单')) + '</span></div><div class="card-b" style="overflow-x:auto">' +
+    slot.innerHTML = '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('工作流清单')) + '</span></div><div class="card-b ovx-auto">' +
       chip(rows.length + tr(' 条在册'), 'acc') + ' ' +
       (state.cleanup.hist.length
         ? chip(state.cleanup.hist.length + tr(' 个历史名'), 'mute') + ' ' +
           '<button type="button" class="btn btn-chip sm" data-wf-goto-cleanup>' + esc(tr('去清理 →')) + '</button>'
         : '') + ' ' +
-      '<table class="tbl" style="margin-top:8px"><thead><tr><th>' + esc(tr('工作流')) + '</th><th>' +
+      '<table class="tbl mt-2"><thead><tr><th>' + esc(tr('工作流')) + '</th><th>' +
         esc(tr('启停')) + '</th><th>' + esc(tr('最近运行')) + '</th><th>' + esc(tr('运行结果')) +
         '</th><th>' + esc(tr('待处理')) + '</th><th>' + esc(tr('连接状态')) + '</th></tr></thead><tbody>' +
       rows.map((w, i) => {
@@ -306,11 +306,11 @@ export function listScreen(el, ctx) {
         const enabledCell = disabled ? chip(tr('已停用'), 'warn') : chip(tr('已启用'), 'ok');
         const pending = Number(w.pendingApprovals);
         const detailRoute = name ? 'wf/' + encodeURIComponent(name) : '';
-        return '<tr' + (detailRoute ? ' data-go="' + esc(detailRoute) + '" style="cursor:pointer' + (disabled ? ';opacity:.55' : '') + '"' : '') +
+        return '<tr' + (detailRoute ? ' data-go="' + esc(detailRoute) + '" class="clickable' + (disabled ? ' is-disabled' : '') + '"' : '') +
           ' title="' + esc(tr('查看工作流详情')) + '">' +
           '<td>' + (name ? '<span class="lk" title="' + esc(name) + '">' + esc(title) + '</span>' : '—') +
           /* 手动触发（行内就地——timer 型直触、事件型开面板；data-nogo+停冒泡防行跳转吞掉） */
-          (name ? '<span data-wf-manual-idx="' + i + '" data-nogo="1" style="margin-left:8px">' + wfManualRunBtnHtml(w) + '</span>' : '') + '</td>' +
+          (name ? '<span class="ml-2" data-wf-manual-idx="' + i + '" data-nogo="1">' + wfManualRunBtnHtml(w) + '</span>' : '') + '</td>' +
           '<td>' + enabledCell + '</td>' +
           '<td class="small">' + runTime + '</td>' +
           '<td class="small">' + latestCell + '</td>' +
@@ -375,9 +375,9 @@ export function deleteRunFlow(runNo, ctx) {
       title: tr('删除运行记录（不可恢复）'),
       body: esc(tr('将真删运行记录 ')) + '<b class="mono">#' + esc(runNo) + '</b>' +
         esc(tr('（运行时投影 + 该 run 的 service 拉起行）。事件账本不动；在途 run 不能删。')) +
-        '<div style="margin-top:8px"><label for="run-delete-confirmation">' + esc(tr('输入运行编号')) +
+        '<div class="mt-2"><label for="run-delete-confirmation">' + esc(tr('输入运行编号')) +
         ' <b class="mono">' + esc(runNo) + '</b></label></div>' +
-        '<input class="inp mono" id="run-delete-confirmation" data-run-del-input style="width:100%;margin-top:8px" />',
+        '<input class="inp mono w-100 mt-2" id="run-delete-confirmation" data-run-del-input  />',
       confirmText: tr('确认删除'),
       danger: true,
     });

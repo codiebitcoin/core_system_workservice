@@ -90,7 +90,7 @@ export function inboxDetailHtml(it) {
   ].join('');
   const talkWhat = [
     '<div class="small">' + esc(tr('把「为什么这么改 / 风险在哪」说清楚再批——对话入口：')) + '</div>',
-    '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' +
+    '<div class="d-flex gap-2 flex-wrap mt-15">' +
       chipGo(tr('去 Agent 辅助看清单'), 'approvals', 'mute', true) +
       (kind === 'Workflow' && name ? ' ' + chipGo(tr('看这个 workflow'), 'wf/' + encodeURIComponent(name), 'mute', true) : '') +
       (kind && name ? ' ' + chipGo(tr('看对象工作台'), 'obj/' + encodeURIComponent(kind) + '/' + encodeURIComponent(scope) + '/' + encodeURIComponent(name), 'mute', true) : '') +
@@ -100,15 +100,15 @@ export function inboxDetailHtml(it) {
     riskWord
       ? '<div class="small">' + esc(tr('风险等级：') + riskWord + (riskWord === 'low' ? tr('（低风险：符合 autoCriteria 时可自批）') : tr('（需人判断，别只看摘要批）'))) + '</div>'
       : '',
-    '<div class="small faint" style="margin-top:4px">' +
+    '<div class="small faint mt-1">' +
       esc(tr('判据从哪来：workflow 的 spec.approval.autoCriteria + 本次 digest。摘要缺席时先补计划，别盲批——「计划摘要缺席」本身就是不该批的信号。')) +
       '</div>',
   ].join('');
   return '<div class="card"><div class="card-b">' +
     '<div class="small faint">' + esc(cls) + '</div>' +
-    '<div style="margin-top:8px"><b>' + esc(tr('① 审核什么')) + '</b></div>' + reviewWhat +
-    '<div style="margin-top:10px"><b>' + esc(tr('② 需要对话什么')) + '</b></div>' + talkWhat +
-    '<div style="margin-top:10px"><b>' + esc(tr('③ 怎么决定')) + '</b></div>' + decide +
+    '<div class="mt-2"><b>' + esc(tr('① 审核什么')) + '</b></div>' + reviewWhat +
+    '<div class="mt-25"><b>' + esc(tr('② 需要对话什么')) + '</b></div>' + talkWhat +
+    '<div class="mt-25"><b>' + esc(tr('③ 怎么决定')) + '</b></div>' + decide +
     '</div></div>';
 }
 
@@ -152,19 +152,19 @@ async function runById(ctx, id) {
  * 详情页则必须先把人话讲清：①审什么（对象/改动/触发点）②要对话什么（先问清什么、找谁）
  * ③怎么决定（判据从哪来、批/驳各自后果）。三块只做投影，字段缺席就诚实说缺——不编造摘要。 */
 function lineOf(k, vHtml) {
-  return '<div class="small" style="margin-top:4px"><span class="faint">' + esc(k) + '</span> ' + vHtml + '</div>';
+  return '<div class="small mt-1"><span class="faint">' + esc(k) + '</span> ' + vHtml + '</div>';
 }
 
 /** #364 多行人读摘要上屏：段界 \n 用 pre-line 保留（含 \n\n 段间空行），不折叠成一坨。
  * 不截断——六段【标签】须各自独立成行、一眼分段；esc 后的换行仍是文本节点，由 CSS 还原。 */
 function summaryLineOf(k, text) {
-  return '<div class="small" style="margin-top:4px"><span class="faint">' + esc(k) + '</span>' +
-    '<div style="white-space:pre-line;line-height:1.55;margin-top:2px">' +
+  return '<div class="small mt-1"><span class="faint">' + esc(k) + '</span>' +
+    '<div class="pre-line lh-155 mt-05">' +
     esc(String(text == null ? '' : text)) + '</div></div>';
 }
 
 function blockHeadOf(mark, head, sub) {
-  return '<div style="margin-top:10px"><b>' + esc(mark + ' ' + head) + '</b>' +
+  return '<div class="mt-25"><b>' + esc(mark + ' ' + head) + '</b>' +
     ' <span class="small faint">' + esc(sub) + '</span></div>';
 }
 
@@ -187,10 +187,10 @@ export function detailThreeBlocksHtml(it) {
       ? summaryLineOf(tr('改动说明'), d.summary)
       : lineOf(tr('改动说明'), '<span class="faint">' + esc(tr('没有改动说明——先看下方 diff 再决定')) + '</span>'));
     if (d.fieldManager) what.push(lineOf(tr('改动来源'), '<span class="mono">' + esc(String(d.fieldManager)) + '</span>'));
-    what.push('<div class="small faint" style="margin-top:4px">' +
+    what.push('<div class="small faint mt-1">' +
       esc(tr('这里审的是这份改动本身：批准=Apply 到对象并生效；驳回/忽略=不生效（稿仍在，可改完再提）。')) + '</div>');
     talk.push('<div class="small">' + esc(tr('先问清：为什么改、影响哪些对象/流程、有没有更小或更安全的改法。')) + '</div>');
-    talk.push('<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' +
+    talk.push('<div class="d-flex gap-2 flex-wrap mt-15">' +
       chipGo(tr('看对象工作台'), objRoute(d.kind, scope, d.name), 'acc', true, tr('对象现值与关联')) + ' ' +
       chipGo(tr('看/改这份草稿'), docRoute(d.kind, scope, d.name), 'mute', true, tr('编辑器里看改动全文')) + ' ' +
       chipGo(tr('复议这份提案'), 'approval-revise/' + encodeURIComponent(it.key), 'acc', true, tr('文档 + LLM 编辑——对提案内容协商修改后再批')) + ' ' +
@@ -198,7 +198,7 @@ export function detailThreeBlocksHtml(it) {
       chipGo(tr('回审批清单'), 'approvals', 'mute', true) + '</div>');
     decide.push('<div class="small">' + esc(tr('判据=下方 diff（改了什么）+ 对象现值（改成什么样）。')) +
       (d.summary ? '' : esc(tr('摘要缺席时不批——先把改动说清楚。'))) + '</div>');
-    decide.push('<div class="small faint" style="margin-top:4px">' +
+    decide.push('<div class="small faint mt-1">' +
       esc(tr('批准后果：改动正式生效；驳回后果：本次改动不生效（草稿保留，可修改后重提）。')) + '</div>');
   } else if (kind === 'run') {
     const r = it.run || {};
@@ -210,16 +210,16 @@ export function detailThreeBlocksHtml(it) {
     what.push(lineOf(tr('当前状态'), esc(String(r.phase || r.status || tr('等待审批')))));
     if (r.involved || r.route) what.push(lineOf(tr('触发对象'), '<span class="mono">' + esc(trunc(String(r.involved || r.route), 180)) + '</span>'));
     if (r.suspendWhy) what.push(lineOf(tr('挂起原因'), esc(String(r.suspendWhy))));
-    what.push('<div class="small faint" style="margin-top:4px">' +
+    what.push('<div class="small faint mt-1">' +
       esc(tr('这里审的是这次运行卡在审批闸时「继续还是终止」：批准=从审批闸继续往下跑；驳回=本次 run 终态（可重新发起）。')) + '</div>');
     talk.push('<div class="small">' + esc(tr('先问清：这次运行已经改了哪些文档、还差哪一步、继续跑会不会碰到高危动作。')) + '</div>');
-    talk.push('<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' +
+    talk.push('<div class="d-flex gap-2 flex-wrap mt-15">' +
       chipGo(tr('看运行详情'), 'wf/' + encodeURIComponent(wf) + (no ? '/r/' + encodeURIComponent(no) : ''), 'acc', true, tr('本次运行的节点/文档/判据')) + ' ' +
       runLinkChipsHtml(r) + ' ' +
       chipGo(tr('去会话里问清'), 'chatlist', 'mute', true) + ' ' +
       chipGo(tr('回审批清单'), 'approvals', 'mute', true) + '</div>');
     decide.push('<div class="small">' + esc(tr('判据=下方「窗口内已更新文档 / 待审草稿 / 闸前判断摘要」+ 运行详情。')) + '</div>');
-    decide.push('<div class="small faint" style="margin-top:4px">' +
+    decide.push('<div class="small faint mt-1">' +
       esc(tr('摘要或判据缺席就不批——「计划摘要缺席」本身就是该停下来补计划的信号。批准=让对应工作流从审批闸继续；驳回=终止本次运行；忽略=只从待办里去掉，不留审批结论。')) +
       '<span class="mono">' + esc(tr('（事件名：ApprovalGranted / ApprovalRejected）')) + '</span></div>');
   } else if (kind === 'proposal') {
@@ -229,15 +229,15 @@ export function detailThreeBlocksHtml(it) {
     what.push(lineOf(tr('待批提案'), '<span class="mono">' + esc(subject) + '</span>'));
     what.push(lineOf(tr('标题'), esc(String(p.title || p.name || tr('（标题缺席）')))));
     if (p.summary) what.push(summaryLineOf(tr('提案说明'), p.summary));
-    what.push('<div class="small faint" style="margin-top:4px">' +
+    what.push('<div class="small faint mt-1">' +
       esc(tr('这里审的是这份提案要不要落成：批准=Apply（提案内容生效/落成对象）；驳回=不生效（可改完再提）。')) + '</div>');
     talk.push('<div class="small">' + esc(tr('先问清：提案解决什么问题、影响哪些对象、与现有规则/设计有没有冲突。')) + '</div>');
-    talk.push('<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' +
+    talk.push('<div class="d-flex gap-2 flex-wrap mt-15">' +
       chipGo(tr('看提案详情'), 'prop/' + encodeURIComponent(String(p.name || '')), 'acc', true, tr('提案正文与讨论')) + ' ' +
       chipGo(tr('去会话里问清'), 'chatlist', 'mute', true) + ' ' +
       chipGo(tr('回审批清单'), 'approvals', 'mute', true) + '</div>');
     decide.push('<div class="small">' + esc(tr('判据=提案正文 + 与现有规则/设计的冲突检查。')) + '</div>');
-    decide.push('<div class="small faint" style="margin-top:4px">' +
+    decide.push('<div class="small faint mt-1">' +
       esc(tr('批准后果：走 Apply 落地；驳回后果：提案不生效（审批记录里留驳回结论）。有冲突先改提案，别硬批。')) + '</div>');
   } else if (kind === 'event') {
     const e = it.ev || {};
@@ -250,16 +250,16 @@ export function detailThreeBlocksHtml(it) {
     if (e.summary) what.push(lineOf(tr('摘要'), esc(trunc(String(e.summary), 240))));
     if (involved) what.push(lineOf(tr('关联对象'), '<span class="mono">' + esc(trunc(involved, 180)) + '</span>'));
     if (e.level) what.push(lineOf(tr('级别'), esc(String(e.level))));
-    what.push('<div class="small faint" style="margin-top:4px">' +
+    what.push('<div class="small faint mt-1">' +
       esc(tr('这里审的是一条待批提醒：先确认它对应的工作流/对象是否仍然有效，再决定继续还是终止。')) + '</div>');
     talk.push('<div class="small">' + esc(tr('先问清：这条提醒为什么现在报、对应的运行做到哪、忽略会不会漏掉风险。')) + '</div>');
-    talk.push('<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' +
+    talk.push('<div class="d-flex gap-2 flex-wrap mt-15">' +
       (wfName ? chipGo(tr('看工作流'), 'wf/' + encodeURIComponent(wfName), 'acc', true, tr('审批闸对应的工作流')) + ' ' : '') +
       (!/^Proposal\//.test(first) && involvedRoute(first) ? chipGo(tr('看关联对象'), involvedRoute(first), 'mute', true) + ' ' : '') +
       chipGo(tr('去会话里问清'), 'chatlist', 'mute', true) + ' ' +
       chipGo(tr('回审批清单'), 'approvals', 'mute', true) + '</div>');
     decide.push('<div class="small">' + esc(tr('判据=提醒摘要 + 关联工作流/对象的现状 + 本次事件记录。')) + '</div>');
-    decide.push('<div class="small faint" style="margin-top:4px">' +
+    decide.push('<div class="small faint mt-1">' +
       (anchor
         ? esc(tr('批准=让对应工作流从审批闸继续；驳回=终止本次运行；忽略=只从待办里去掉，不留审批结论。')) +
           '<span class="mono">' + esc(tr('（事件名：ApprovalGranted / ApprovalRejected）')) + '</span>'
@@ -335,12 +335,12 @@ export function render(el, ctx) {
     '<div class="card"><div class="card-h"><span class="h-title">' + esc(apKindLabelOf(it)) + '</span>' +
     // #221 用户令「复制 icon 放组件右上角，不要写什么复制详情链接」：详情页头卡与审批卡同形。
     '<span class="h-right">' + copyLinkBtn(route, '') + '</span></div><div class="card-b">' +
-    '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+    '<div class="d-flex gap-2 flex-wrap">' +
     chip(apKindLabelOf(it), 'mute') + (age ? chip(age, 'mute') : '') +
     '</div>' +
-    '<div class="small faint mono" style="margin-top:8px">' + esc(apInternalIdOf(it)) + '</div>' +
-    '<div class="small faint" style="margin-top:4px">' + esc(tr('深链：')) + esc('#/' + route) + '</div>' +
-    '<div class="small faint" data-ap-detail-note style="margin-top:6px"></div>' +
+    '<div class="small faint mono mt-2">' + esc(apInternalIdOf(it)) + '</div>' +
+    '<div class="small faint mt-1">' + esc(tr('深链：')) + esc('#/' + route) + '</div>' +
+    '<div class="small faint mt-15" data-ap-detail-note ></div>' +
     '</div></div>' +
     detailThreeBlocksHtml(it) +
     itemHtml(ctx, it, 0, false, true) +

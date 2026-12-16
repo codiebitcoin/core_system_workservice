@@ -140,7 +140,7 @@ function executionRowsHtml(rows, key) {
     return '<div class="small faint" data-rn-exec="' + esc(key) + '">' +
       esc(tr('窗口内无该节点执行日志——未生成/未登记；命令/输出尾行/退出码以宿主日志为准，不编造。')) + '</div>';
   }
-  return '<pre class="w5run-exec-log mono small" data-rn-exec="' + esc(key) + '" style="white-space:pre-wrap;margin:4px 0;max-height:180px;overflow:auto">' +
+  return '<pre class="w5run-exec-log mono small kx-white-space-pre-wrap kx-margin-4px-0 kx-max-height-180px kx-overflow-auto" data-rn-exec="' + esc(key) + '">' +
     rows.map((h) => '[' + (h.at ? relAge(h.at) || String(h.at) : '—') + '] ' + String(h.on || '') +
       (h.note ? ' :: ' + String(h.note) : '')).join('\n') + '</pre>';
 }
@@ -162,15 +162,15 @@ export function wfNodeReportHtml(run, node, links, objects, facts) {
     const snaps = (Array.isArray(run && run.llmSnapshots) ? run.llmSnapshots : [])
       .filter((x) => x && (String(x.node || '') === String(node.key) || (node.name && String(x.node || '') === String(node.name))));
     const notes = hrows.filter((h) => h.note).slice(-3).reverse();
-    body = '<div class="small" style="line-height:1.7">' +
+    body = '<div class="small lh-17">' +
       esc(tr('执行单元：agent') + (node.op ? ' · ' + String(node.op) : '')) + '</div>' +
-      '<div style="margin-top:4px" data-rn-report-session="' + esc(node.key) + '">' + sessionChipHtml(sid) + '</div>' +
-      '<div class="small" style="margin-top:6px">' + esc(tr('执行报告（回执行留痕，人话摘要）')) + '</div>' +
+      '<div class="mt-1"  data-rn-report-session="' + esc(node.key) + '">' + sessionChipHtml(sid) + '</div>' +
+      '<div class="small mt-15">' + esc(tr('执行报告（回执行留痕，人话摘要）')) + '</div>' +
       (notes.length
-        ? notes.map((h) => '<div class="small mono" style="margin-top:2px">' +
+        ? notes.map((h) => '<div class="small mono mt-05">' +
           esc(trunc(String(h.note || ''), 220)) + '</div>').join('')
         : '<div class="small faint">' + esc(tr('本节点未留回执行摘要——只读转录与事件账为准，不编造小结。')) + '</div>') +
-      '<div class="small faint" style="margin-top:4px">' + esc(snaps.length
+      '<div class="small faint mt-1">' + esc(snaps.length
         ? tr('LLM 调用快照 ') + snaps.length + tr(' 条（prompt/上下文/refs 见下方透明面板）。')
         : tr('本节点未留 LLM 调用快照——只读转录与事件账为准，不编造小结。')) + '</div>';
   } else if (face.key === 'approval') {
@@ -178,27 +178,27 @@ export function wfNodeReportHtml(run, node, links, objects, facts) {
     const stWord = ev ? ({ ApprovalGranted: tr('已批准'), ApprovalRejected: tr('已驳回'), ApprovalNeeded: tr('待审批') }[String(ev.type)] || String(ev.type)) : tr('审批记录尚未投影');
     const docName = engineInnerDocName('approval', no);
     const doc = reg.find((o) => o && o.kind === 'DocumentDiff' && String(o.name) === docName);
-    body = '<div class="small" style="line-height:1.7">' + esc(tr('判决：') + stWord) + ' · ' +
+    body = '<div class="small lh-17">' + esc(tr('判决：') + stWord) + ' · ' +
       esc(tr('审批人：') + approvalByWord(run, ev)) +
       (ev && (ev.ts || ev.at) ? ' · ' + esc(tr('判定时刻 ') + String(ev.ts || ev.at).slice(0, 19)) : '') + '</div>' +
-      '<div style="margin-top:4px">' + (doc
+      '<div class="mt-1">' + (doc
         ? chipGo('DocumentDiff/' + trunc(docName, 36), 'doc/DocumentDiff/' + encodeURIComponent(doc.scope || 'global') + '/' + encodeURIComponent(docName), 'acc', true, tr('判决文档'))
         : '<span class="small faint">' + esc(tr('判决文档 ') + docName + tr(' 不在册——未生成或未登记（不表示已有判决）。')) + '</span>') + '</div>' +
-      (ev ? '' : '<div class="small faint" style="margin-top:4px">' + esc(tr('窗口内无本 run 的审批族事件——批准/驳回动作以审批屏为准。')) + '</div>');
+      (ev ? '' : '<div class="small faint mt-1">' + esc(tr('窗口内无本 run 的审批族事件——批准/驳回动作以审批屏为准。')) + '</div>');
   } else if (face.key === 'nodeExecute') {
     const rows = hrows.filter((h) => /^(connectops|nodeExecute)/.test(String(h.on || '')) || h.note).slice(-5);
     const last = rows[rows.length - 1];
     const st = last
       ? (/-error$|-timeout$/.test(String(last.on || '')) ? tr('失败') : (/-resume$/.test(String(last.on || '')) ? tr('成功') : tr('进行中')))
       : (String(run && run.status || '') === 'suspended' && String(run && run.suspendWhy || '') === 'connectops' ? tr('进行中') : tr('未记录'));
-    body = '<div class="small" style="line-height:1.7">' +
+    body = '<div class="small lh-17">' +
       esc(tr('op 调用：') + [node.connector, node.op].filter(Boolean).join('/')) + ' · ' + esc(tr('结果：') + st) + '</div>' +
       executionRowsHtml(rows, node.key) +
-      '<div class="small faint" style="margin-top:4px">' + esc(tr('以上为回执行原文（history.note：op 结果摘要/错误/退出码表述）；未投影字段不编造，完整命令日志见宿主日志。')) + '</div>';
+      '<div class="small faint mt-1">' + esc(tr('以上为回执行原文（history.note：op 结果摘要/错误/退出码表述）；未投影字段不编造，完整命令日志见宿主日志。')) + '</div>';
   } else {
     body = '<div class="small faint">' + esc(tr('未声明执行单元类型——按通用节点展示下方文档/会话/日志证据，不编造类型化报告。')) + '</div>';
   }
-  return '<div class="w5run-report" data-rn-report="' + esc(face.key) + '" style="margin:6px 0 0">' +
+  return '<div class="w5run-report mt-15" data-rn-report="' + esc(face.key) + '">' +
     '<div class="panel-h">' + esc(tr('报告 · ') + tr(face.label)) + '</div>' + body + '</div>';
 }
 
@@ -209,4 +209,4 @@ export function wfNodeLLMPanelHtml(run, node, declaredRefs) {
     '<div class="panel-h">' + esc(tr('LLM 透明面板（prompt/上下文/refs）')) + '</div>' +
     '<div data-rn-llm-body><div class="small faint">' + esc(tr('快照现读中…')) + '</div></div></div>';
 }
-export const LAYER_ATTRS = ' class="w5run-layer" style="border-top:1px dashed rgba(0,0,0,.08);padding-top:8px;margin-top:8px"'; // 抽屉四层分隔样式
+export const LAYER_ATTRS = ' class="w5run-layer" kit-divided'; // 抽屉四层分隔样式
