@@ -1,4 +1,5 @@
 import { attachmentSubmission, fileComposerHtml, lockAttachmentComposer, mountFileComposer } from './chat-files.js';
+import { ATTENTION_OBJECT_ROUTE } from '../core/object-browse-route.js';
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
 import { FIO_HI, FIO_QUESTIONS } from '../core/fio-intro.js';
@@ -35,7 +36,7 @@ export function homeInfoBarHtml(counts) {
   return '<div class="home-info-bar" data-home-info>' +
     item(tr('待审'), c.pending, 'approvals') + '<span class="home-info-sep">·</span>' +
     item(tr('进行中'), c.running, 'tasks') + '<span class="home-info-sep">·</span>' +
-    item(tr('关注报告'), c.reports, 'report') + '</div>';
+    item(tr('关注报告'), c.reports, ATTENTION_OBJECT_ROUTE) + '</div>';
 }
 
 /** rootAgent.defaultTasks scheme 投影（issue #67 ④）：Agent 对象 content(YAML) → 默认问题列表；

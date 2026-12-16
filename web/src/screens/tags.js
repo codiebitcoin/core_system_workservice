@@ -27,7 +27,7 @@
 
 import { esc } from '../core/format.js';
 import { humanWord } from '../core/human-words.js';
-import { chip, chipGo, emptyBox, screenHead, kindBadge, objRoute } from '../render/chips.js';
+import { chip, chipGo, emptyBox, screenHead, kindBadge, objRoute, objectBrowseRoute } from '../render/chips.js';
 import { tagVocabFromKinds, serviceOfRef, serviceOfScope, filterObjectRefs,
   openDocCreateModal, openDocDeleteModal } from './objects.js';
 import { t as tr } from '../core/i18n.js';
@@ -465,8 +465,8 @@ export function tagListHtml(rows, vocab, state = {}, note = '', face = {}, meta 
         detailRouteOf(r.tag, { type: cur }), r.n >= 2 ? 'acc' : 'mute', true, tr('看该标签关联的全部内容'))).join('') + '</div>'
     : tagEmptyHtml(status, 'right');
   const head = screenHead(tr('标签'), tr('内容的目录：按标签快速找到同类的东西'),
-    chipGo(tr('进入文档库'), 'docs', 'mute', false) + ' ' + (meta.actionsHtml || ''));
-  const cols = '<div style="display:grid;grid-template-columns:minmax(160px,220px) 1fr;gap:12px;align-items:start">' +
+    chipGo(tr('浏览对象'), objectBrowseRoute(), 'mute', false) + ' ' + (meta.actionsHtml || ''));
+  const cols = '<div class="workspace-filter-layout">' +
     '<section class="card"><div class="card-h"><span class="h-title">' + esc(tr('标签类型')) + '</span></div>' +
     '<div class="card-b" style="display:flex;flex-direction:column;gap:6px">' + (left || tagEmptyHtml(status, 'left')) + '</div></section>' +
     '<section class="card"><div class="card-h"><span class="h-title">' + esc(cur) + '</span>' +
@@ -671,7 +671,7 @@ export function render(el, ctx) {
   const cachedFn = (k, s, n, rv) => store.cachedDoc(k, s, n, rv);
   const LOADING = { loading: true, docs: [] };
 
-  el.innerHTML = '<div class="view-inner"><div data-w4tags-body><div class="card"><div class="card-h"><span class="h-title">' + esc(tr('标签汇总')) + '</span></div><div class="card-b"><div class="small faint">' +
+  el.innerHTML = '<div class="view-inner workspace-page"><div data-w4tags-body><div class="card"><div class="card-h"><span class="h-title">' + esc(tr('标签汇总')) + '</span></div><div class="card-b"><div class="small faint">' +
     esc(state.tag ? tr('正在读取标签关联资源…') : tr('正在读取标签汇总…')) + '</div></div></div></div></div>';
 
   let generation = 0;

@@ -1,6 +1,6 @@
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
-import { chip, screenHead } from '../render/chips.js';
+import { screenHead } from '../render/chips.js';
 import { confirmModal } from './modal.js';
 
 /** 秘密面回执归一：GET 只出 {name, updatedAt}——值字段零投影（零回显）。 */
@@ -24,27 +24,31 @@ export function secretNoticeOf(res, action) {
 
 /** 秘密管理面 HTML（纯函数）：只见名称/更新时间；零值回显、零查看动作。 */
 export function secretPanelHtml(state) {
-  const s = state || { status: 'idle', rows: [], notice: '' };
-  if (s.status === 'unconfigured' || s.status === 'error') {
-    return '<section class="card" data-obj-secret><div class="card-h"><span class="h-title">' + esc(tr('凭据列表')) + '</span></div>' +
-      '<div class="card-b"><div class="ob-empty">' + esc(s.notice || tr('秘密面暂不可读')) + '</div></div></section>';
+  const { status, rows = [], notice = '' } = state || {};
+  if (status !== 'ok') {
+    const message = notice || tr(status === 'loading' ? '正在读取凭据…' : '秘密面暂不可读');
+    return '<section class="workspace-surface" data-obj-secret><p class="workspace-document small faint" role="status">' +
+      esc(message) + '</p></section>';
   }
-  const rows = (s.rows || []).map((r) =>
-    '<div class="mini-row"><div class="mr-main"><b class="mono">' + esc(r.name) + '</b> ' +
-    chip(tr('更新 ') + String(r.updatedAt || '').slice(0, 16), 'mute') + '</div>' +
-    '<span class="w-ev-time"><button type="button" class="btn btn-ghost sm" data-sec-del="' + esc(r.name) + '">' + esc(tr('删除')) + '</button></span></div>').join('') ||
-    '<div class="small faint">' + esc(tr('暂无已存秘密。')) + '</div>';
-  return '<section class="card" data-obj-secret><div class="card-h"><span class="h-title">' + esc(tr('凭据列表')) + '</span><span class="h-right">' +
-    chip(tr('仅存值，不显示值'), 'warn') + '</span></div><div class="card-b">' +
-    '<div class="small faint">' + esc(tr('这里可新增或覆盖秘密：写入后只回显名称与更新时间，值无法查看。')) + '</div>' + rows +
-    '<div class="ob-ctx" style="margin-top:10px"><input class="inp mono" data-sec-name placeholder="' + esc(tr('秘密名称')) + '" style="min-width:180px" />' +
-    '<input class="inp mono" data-sec-value type="password" placeholder="' + esc(tr('新值（覆盖式写入）')) + '" style="min-width:220px" />' +
-    '<button type="button" class="btn btn-secondary sm" data-sec-save>' + esc(tr('保存秘密')) + '</button></div>' +
-    '<div class="small faint" data-sec-msg>' + esc(s.notice || '') + '</div></div></section>';
+  const latest = rows.map(({ name, updatedAt }) =>
+    '<li class="workspace-list-row"><div class="workspace-list-copy"><b class="workspace-row-title">' +
+    esc(name) + '</b>' + (updatedAt ? '<div class="small faint">' + esc(updatedAt.slice(0, 16)) + '</div>' : '') +
+    '</div><button type="button" class="btn btn-ghost sm workspace-delete" data-sec-del="' + esc(name) + '">' +
+    esc(tr('删除')) + '</button></li>').join('');
+  return '<div class="workspace-stack" data-obj-secret><section class="workspace-surface"><div class="workspace-section-heading">' +
+    '<h2>' + esc(tr('保存秘密')) + '</h2><span class="small faint">' + esc(tr('仅存值，不显示值')) + '</span></div>' +
+    '<div class="workspace-document secret-fields"><label class="settings-field">' + esc(tr('秘密名称')) +
+    '<input class="inp mono" data-sec-name autocomplete="off"></label><label class="settings-field">' +
+    esc(tr('新值')) + '<input class="inp mono" data-sec-value type="password" autocomplete="new-password"></label>' +
+    '<button type="button" class="btn btn-primary sm" data-sec-save>' + esc(tr('保存秘密')) + '</button>' +
+    '<span class="small faint" data-sec-msg role="status">' + esc(notice) + '</span></div></section>' +
+    '<section class="workspace-surface"><div class="workspace-section-heading"><h2>' + esc(tr('凭据列表')) + '</h2></div>' +
+    (latest ? '<ul class="workspace-list">' + latest + '</ul>' : '<p class="workspace-document small faint">' +
+      esc(tr('暂无已存秘密。')) + '</p>') + '</section></div>';
 }
 
 export function render(el, ctx) {
-  el.innerHTML = '<div class="view-inner">' + screenHead(tr('秘密管理')) +
+  el.innerHTML = '<div class="view-inner workspace-page">' + screenHead(tr('秘密管理')) +
     '<p class="small faint" data-obj-secret role="status">' + esc(tr('读取中…')) + '</p></div>';
   void hydrateSecrets(el, ctx);
 }

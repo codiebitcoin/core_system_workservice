@@ -115,7 +115,7 @@ export function listScreen(el, ctx) {
       paintRuns();
     });
   };
-  el.innerHTML = '<div class="view-inner">' +
+  el.innerHTML = '<div class="view-inner workspace-page">' +
     screenHead(tr('流程运行'), tr('查看执行记录、管理工作流定义'),
       chipGo(tr('设计文档'), wfDesignRoute(), 'mute', true, tr('查看工作流设计说明')) + ' ' +
       '<button class="btn btn-primary sm" data-wf-create>' + esc(tr('新建工作流')) + '</button>') +

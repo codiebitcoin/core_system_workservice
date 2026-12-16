@@ -1,8 +1,6 @@
 /* Legacy document links share the object detail screen and its editor. */
 import { emptyBox, screenHead } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
-import { isReportArchiveObject } from './report-archive-view.js';
-import { renderObjectReportView } from '../render/object-report-view.js';
 import { renderEditor } from './objects.js';
 
 function resolveRef(ctx) {
@@ -21,9 +19,5 @@ export function render(el, ctx) {
         '<a class="btn btn-chip sm" href="#/objlist">' + tr('对象清单') + '</a>') + '</div>';
     return;
   }
-  const detail = () => renderEditor(el, { ...ctx, legacyObjectRoute: true }, ref);
-  if (!isReportArchiveObject(ref) && (ref.kind === 'VerifyReport' || ref.kind === 'DocumentDiff')) {
-    return renderObjectReportView(el, ctx, ref, detail);
-  }
-  return detail();
+  return renderEditor(el, { ...ctx, legacyObjectRoute: true }, ref);
 }

@@ -29,7 +29,7 @@ test('需参数裸路径 → 缺参数+可点出口（不甩参数拼写）', ()
   const cases = [
     ['#/chat', 'agent', 'chat'],  // #207：缺参数出口=会话 list
     ['#/task', 'id', 'tasks'],
-    ['#/doc', 'name', 'docs'],
+    ['#/doc', 'name', 'obj'],
     ['#/wf', 'name', 'workflows'],
   ];
   for (const [hash, param, go] of cases) {

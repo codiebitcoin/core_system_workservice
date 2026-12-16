@@ -2095,7 +2095,7 @@ function approvalsScreen(el, ctx) {
   const ledgerPanel = '<p class="small faint">' + esc(tr('已决记录按时刻倒序')) + '</p>' +
     '<div data-ap-ledger style="padding-top:4px"><div class="small faint">已决记录现读中…</div></div>';
 
-  el.innerHTML = '<div class="view-inner">' +
+  el.innerHTML = '<div class="view-inner workspace-page">' +
     screenHead(tr('人机协同'), tr('回答智能体的提问，审批等待确认的事项')) +
     tabs +
     '<div class="ap-tab-panel" data-ap-panel="questions" role="tabpanel"' + (tab === 'questions' ? '' : ' hidden') + '>' +

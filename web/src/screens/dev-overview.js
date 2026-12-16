@@ -210,7 +210,7 @@ export function renderDevHtml(vm) {
 
 /** 首屏骨架。 */
 export function devShellHtml() {
-  return '<div class="view-inner">' +
+  return '<div class="view-inner workspace-page">' +
     screenHead(
       tr(PAGE_DECL.title),
       tr('正在跑什么、构建过没过、交付到哪一版'),

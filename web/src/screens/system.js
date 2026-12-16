@@ -16,6 +16,7 @@
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
 import { workspaceHeading } from './workspace-heading.js';
+import { SETTINGS_SECTIONS, settingsSectionOf } from '../core/settings-sections.js';
 import { mountCoreScheme } from './core-scheme-settings.js';
 import { confirmModal, toast } from './modal.js';
 import { explicitSubjectJson, defaultSubjectJson } from '../core/api.js';
@@ -60,17 +61,17 @@ export function concurrencyPanelHtml(data, opts = {}) {
   if (opts.admin === false) {
     return '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('调度并发')) + '</span></div>' +
       '<div class="card-b small faint" data-sys-nonadmin>' +
-      esc(tr('需 admin 角色（当前主体无 global/admin）——面板不可见，服务端同闸兜底。')) +
+      esc(tr('调度并发需要全局管理员权限。')) +
       '</div></div>';
   }
   const head = '<header class="sys-panel-heading"><h2>' + esc(tr('调度并发')) + '</h2>' +
-    '<p>' + esc(tr('控制同时执行的任务数量，保存后在下一轮调度生效。')) + '</p></header>';
+    '<p>' + esc(tr('保存后在下一轮调度生效。')) + '</p></header>';
   if (opts.error) {
     return '<div class="card">' + head + '<div class="card-b"><div class="note error" data-sys-error>' +
       esc(tr('scheme 可调字段读取失败：') + opts.error) + '</div></div></div>';
   }
   if (!data) {
-    return '<div class="card">' + head + '<div class="card-b small faint" data-sys-loading>' + esc(tr('现读中…')) + '</div></div>';
+    return '<div class="card">' + head + '<div class="card-b small faint" data-sys-loading>' + esc(tr('正在读取配置…')) + '</div></div>';
   }
   const writable = data.writable !== false;
   const values = (data.values && data.values.taskScheduler) || {};
@@ -91,7 +92,7 @@ export function concurrencyPanelHtml(data, opts = {}) {
   }).join('');
   const readOnlyNote = writable ? '' :
     '<div class="note error" data-sys-readonly>' + esc(data.readOnlyReason || tr('只读部署：写面未开启')) + '</div>';
-  return '<div class="card sys-settings-panel">' + head +
+  return '<div class="workspace-surface sys-settings-panel">' + head +
     '<div class="sys-panel-body">' +
     readOnlyNote +
     '<div class="note" data-sys-note hidden></div>' +
@@ -177,16 +178,13 @@ const SYS_WIRED = new WeakSet();
 
 export function render(el, ctx) {
   const admin = currentIsAdmin();
-  const sections = { models: '模型', agents: 'Agent', memory:'记忆系统', concurrency: '并发', scheme: '核心 Scheme' };
-  const requested = ctx.params?.section;
-  const section = Object.hasOwn(sections, requested) ? requested : 'models';
-  const tabs = Object.entries(sections).map(([id, label]) => '<a class="btn btn-chip sm' + (id === section ? ' active' : '') +
-    '" href="#/system/' + id + '"' + (id === section ? ' aria-current="page"' : '') + '>' + esc(tr(label)) + '</a>').join('');
-  const guide = admin ? '<button type="button" class="btn btn-chip sm" data-settings-guide>' + esc(tr('重新开启引导')) + '</button>' : '';
-  el.innerHTML = '<div class="view-inner workspace-page sys-settings settings-screen">' + workspaceHeading(tr('设置'), guide) +
-    '<nav class="settings-tabs" aria-label="' + esc(tr('设置栏目')) + '">' + tabs + '</nav>' +
-    (section === 'concurrency' ? '<div data-sys-scheduler>' + concurrencyPanelHtml(null, { admin }) + '</div>' +
-      (admin ? spaceCleanupHtml() : '') : '<section class="workspace-surface settings-quick" data-settings-quick></section>') + '</div>';
+  const section = settingsSectionOf(ctx.params?.section);
+  const title = tr(SETTINGS_SECTIONS[section].label);
+  const guide = admin ? '<button type="button" class="btn btn-secondary sm" data-settings-guide>' + esc(tr('重新开启引导')) + '</button>' : '';
+  el.innerHTML = '<div class="view-inner workspace-page sys-settings settings-screen">' +
+    workspaceHeading(title, guide, tr('设置')) +
+    (section === 'concurrency' ? '<div class="workspace-stack"><div data-sys-scheduler>' + concurrencyPanelHtml(null, { admin }) + '</div>' +
+      (admin ? spaceCleanupHtml() : '') + '</div>' : '<section class="workspace-surface settings-quick" data-settings-quick></section>') + '</div>';
   el.querySelector('[data-settings-guide]')?.addEventListener('click', (event) => void openGuide(event.currentTarget, ctx));
   if (section === 'memory') { void mountMemorySettings(el.querySelector('[data-settings-quick]'),ctx,admin);return; }
   if (section === 'scheme') {

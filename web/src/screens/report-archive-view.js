@@ -13,7 +13,7 @@
  * 依赖单向：本模块 ← editor.js（editor 只做分流）；不反向依赖 editor。 */
 
 import { esc, trunc, relAge, issueExternalURL } from '../core/format.js';
-import { chip, chipGo, emptyBox, docRoute } from '../render/chips.js';
+import { chip, chipGo, emptyBox, docRoute, objectBrowseRoute } from '../render/chips.js';
 import { renderMarkdown, loadYaml } from '../render/md.js';
 import { chatFaces } from '../core/core-faces.js';
 import { t as tr } from '../core/i18n.js';
@@ -223,10 +223,10 @@ export function reportArchiveViewHtml(model, rawYaml, opts) {
   const title = (m.node ? tr('归档报告 · ') + m.node : tr('归档报告')) +
     (runNo > 0 ? ' · run #' + runNo : '');
 
-  return '<div class="view-inner report-archive-screen" data-ra-screen>' +
+  return '<div class="view-inner workspace-page report-archive-screen" data-ra-screen>' +
     '<header class="ra-head"><div class="ra-head-top"><div class="ra-title-row">' +
     '<h1 class="ra-title">' + esc(title) + '</h1>' + chip(tr('归档产物 · 只读'), 'ok') +
-    '</div><div class="ra-actions">' + chipGo('← ' + tr('报告中心'), 'report', 'mute', false, tr('回到关注报告')) + '</div></div>' +
+    '</div><div class="ra-actions">' + chipGo('← ' + tr('报告对象'), objectBrowseRoute({ format: 'report' }), 'mute', false, tr('返回报告对象')) + '</div></div>' +
     '<div class="ra-badges" data-ra-badges>' + badges.join(' ') + '</div></header>' +
     noticeHtml +
     '<div class="ra-grid"><main class="ra-main">' +
@@ -308,15 +308,15 @@ export async function renderReportArchiveScreen(el, ctx, ref) {
     rawYaml = String(cached.content);
     model = parseReportArchive(rawYaml, { kind: 'DocumentDiff', scope, name, rv: ref.rv });
   } else {
-    el.innerHTML = '<div class="view-inner"><div class="small faint">' + esc(tr('归档报告现读中…')) + '</div></div>';
+    el.innerHTML = '<div class="view-inner workspace-page"><div class="small faint">' + esc(tr('归档报告现读中…')) + '</div></div>';
     if (!ctx || !ctx.api || typeof ctx.api.object !== 'function') {
-      el.innerHTML = '<div class="view-inner">' + emptyBox(tr('归档报告读取失败'), tr('读面不可用。')) + '</div>';
+      el.innerHTML = '<div class="view-inner workspace-page">' + emptyBox(tr('归档报告读取失败'), tr('读面不可用。')) + '</div>';
       return;
     }
     const r = await ctx.api.object('DocumentDiff', scope, name);
     if (!el.isConnected || (typeof location !== 'undefined' && location.hash !== stamp)) return;
     if (!r || !r.ok) {
-      el.innerHTML = '<div class="view-inner">' + emptyBox(
+      el.innerHTML = '<div class="view-inner workspace-page">' + emptyBox(
         tr('归档报告读取失败（') + String((r && (r.error || r.status)) || tr('网络')) + '）',
         tr('请稍后重试。')) + '</div>';
       return;

@@ -55,14 +55,14 @@ export async function render(el,ctx) {
     const items=rows.map(({scope,name})=>{
       const detail=objRoute(kind,scope,name);
       const start=tab==='agent'?'<button class="btn btn-primary sm" data-open-session="'+esc([kind,scope,name].join('/'))+'">'+t('开始 Session')+'</button>':'';
-      return '<li class="scheme-design-row"><div><b>'+esc(name)+'</b><div class="small faint">'+esc(scope)+'</div></div><div class="scheme-design-actions">'+
+      return '<li class="workspace-list-row"><div><b>'+esc(name)+'</b><div class="small faint">'+esc(scope)+'</div></div><div class="workspace-row-actions">'+
         link(listRoute(detail,{from}),'查看 Scheme')+link(listRoute(detail+'/edit',{from}),'编辑')+start+'</div></li>';
     }).join('');
     host.innerHTML='<section class="workspace-surface scheme-design-section"><div class="scheme-toolbar"><b>' +
       (tab==='agent'?'AgentScheme':tab==='work'?'AgentWorkScheme':scheme)+'</b>'+selector+tools+policyLink(docRef,tr('设计文档'))+'</div>'+preview+
       (doc&&read?.data?.editable!==false?editor(doc,content):'')+'</section>' +
       '<section class="workspace-surface scheme-design-section"><h2>'+esc(kind)+'</h2>' +
-      (response.ok ? items ? '<ul class="scheme-design-list">'+items+'</ul>'+listPagerHtml(route,filters,response.data)
+      (response.ok ? items ? '<ul class="workspace-list">'+items+'</ul>'+listPagerHtml(route,filters,response.data)
         : '<p class="small faint">'+t('暂无已保存的对象')+'</p>' : t('Scheme 对象暂不可读')) + '</section><p role="status"></p>';
     host.querySelector('[data-policy-ref]')?.addEventListener('change',(event)=>ctx.go(listRoute(route,{tab,ref:event.target.value})));
     host.querySelector('form')?.addEventListener('submit',async(event)=>{

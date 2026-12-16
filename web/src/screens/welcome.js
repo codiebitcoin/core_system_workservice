@@ -554,7 +554,7 @@ function dashLayout(ctx, opts) {
    * ① 审批区置顶放大（第一屏主体——最近需要的审批，含待批草稿行内简介）；
    * ②/③ 左右两栏=在跑 Workflows（任务名+相位+耗时）与 workflow metric 统计看板；
    * ④ 旧三卡降级为顶部窄条计数胶囊（actionStripHtml——重复大数字卡退役）。 */
-  return '<div class="view-inner dash-view">' + (opts.head || '') +
+  return '<div class="view-inner workspace-page dash-view">' + (opts.head || '') +
     actionStripHtml(ctx, scope) +
     /* 循环状态窄卡保留（行动面附属——不与审批区争首屏）。 */
     '<div class="dash-top-grid">' +
@@ -603,8 +603,8 @@ export function renderService(el, ctx) {
   const sd = ctx.store.objects().find((o) => o.kind === 'ServiceDesc' && o.name === name);
   el.innerHTML = dashLayout(ctx, {
     scope: name,
-    head: '<div class="dash-head"><h2 class="page-title">' + esc(BRAND + ' · ' + tr('Service')) + ' · ' + esc(name) + '</h2>' +
-      '<span class="small faint">' + esc('scope=' + name) + '</span></div>',
+    head: '<div class="dh"><div class="dh-l"><h1>' + esc(name) + '</h1>' +
+      '<div class="faint small">' + esc(tr('服务')) + '</div></div></div>',
     coreAgents: null,
     foot: '<div class="card"><div class="card-b"><div class="small faint" data-sd-note>' +
       esc(tr('ServiceDesc 正文加载中…（声明 agents=agent://<name> 格式解析）')) +

@@ -43,7 +43,7 @@ test('#466 404 建议项从路由表生成：patterns 传入即候选（含 alia
 
 test('#466 ROUTE_LABELS 覆盖 alias 词形（dev-home/deploy-view 人话名）', () => {
   const r = src('src/core/router.js');
-  assert.match(r, /overview: '对话'/,);
+  assert.match(r, /overview: 'Welcome'/,);
   assert.match(r, /'dev-home': 'dev 工作台'/);
   assert.match(r, /'deploy-view': '部署视图'/);
 });

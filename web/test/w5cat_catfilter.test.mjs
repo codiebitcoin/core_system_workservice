@@ -133,7 +133,7 @@ test('#76 复核：两栏标签 + 详情资源全集 + scope/service/分类过�
 
   const list = tagListHtml(aggregateTags(docs, taggedObjs, () => null, { domain: '领域' }),
     { domain: '领域', empty: '空类型' }, { type: '领域' });
-  assert.match(list, /grid-template-columns/, '左类型/右 tag 两栏');
+  assert.match(list, /workspace-filter-layout/, '左类型/右 tag 两栏');
   assert.match(list, /data-go="tags\?tag=domain%3Acore/, '点 tag 进详情');
   const detail = tagDetailHtml(st, rows, {}, { total: all.length, cats });
   assert.match(detail, /data-w4tags-filter="scope"/);

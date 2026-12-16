@@ -41,7 +41,7 @@ test('#432 admin 角色判定：global/admin 字面量与 role/ 前缀同认；�
 test('#432 非 admin：面板不可见（需 admin 角色词形，零表单零按钮）', () => {
   const html = concurrencyPanelHtml(TUNABLE_OK, { admin: false });
   assert.match(html, /data-sys-nonadmin/);
-  assert.match(html, /admin 角色/);
+  assert.match(html, /全局管理员权限/);
   assert.ok(!html.includes('data-sys-restart'), '非 admin 不渲染重启按钮');
   assert.ok(!html.includes('data-sys-leaf'), '非 admin 不渲染表单');
 });
@@ -95,7 +95,7 @@ test('#432 源码锚：api 两端点 + 路由/导航在位；原生 confirm 零�
   assert.match(API_SRC, /systemRestartPreview/, 'GET /v1/system/restart 预读端点在位');
   assert.match(API_SRC, /systemRestart/, 'POST /v1/system/restart 端点在位');
   assert.match(MAIN_SRC, /'system', lazyScreen\('system'\)/, '#/system 路由在位');
-  assert.match(MAIN_SRC, /\['system', '设置', '⚙'\]/, '设置导航入口在位');
+  assert.match(MAIN_SRC, /label: '设置', icon: '⚙', items: Object\.entries\(SETTINGS_SECTIONS\)/, '设置导航入口在位');
   assert.ok(!/window\.confirm|[^.]confirm\(/.test(SYS_SRC), '确认交互走 confirmModal（原生框禁用纪律）');
   assert.match(SYS_SRC, /no-supervisor|需手动拉起/, '无 supervisor 诚实词形在前端前置拦截');
 });

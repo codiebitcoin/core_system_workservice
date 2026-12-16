@@ -116,7 +116,7 @@ export function chatListShellHtml(agent, q = '', state = {}) {
   const sub = a
     ? tr('{a} 的会话（点条目进详情）').replace('{a}', a)
     : tr('选择一个会话继续，或开一个新会话');
-  return '<div class="chat-screen chat-list">' +
+  return '<div class="chat-screen chat-list workspace-page">' +
     '<div class="chat-top">' +
     '<div class="chat-top-title"><h1 class="chat-h1">' + esc(tr('会话')) +
     (a ? '<span class="chat-h1-scope mono small faint"> · ' + esc(a) + '</span>' : '') + '</h1>' +
@@ -314,7 +314,7 @@ function screenShell(can, readOnly, editTarget, sessionId) {
     '<span class="mono small faint" data-cc-docbody-name>' + esc(editTarget ? editTarget.label : '') + '</span></div>' +
     '<div class="chat-docbody-box" data-cc-docbody-box><div class="small faint">' + esc(tr('文档现读中…')) + '</div></div>' +
     '</section>';
-  return '<div class="chat-screen chat-detail">' +
+  return '<div class="chat-screen chat-detail workspace-page">' +
     '<div class="chat-top">' +
     '<div class="chat-top-title"><h1 class="chat-h1">' + esc(tr('会话')) + '</h1>' +
     /* #9 P1-8 深链面包屑槽：清单权威注水（applySessionLife→sessionCrumbsHtml）——

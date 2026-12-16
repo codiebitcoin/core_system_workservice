@@ -144,7 +144,7 @@ export async function render(el, ctx) {
   if (route === 'user/access') return renderUserHome(el, ctx);
   const base = route === 'user' ? 'user/directory' : route.split('/').slice(0, 2).join('/');
   const [title, description, kind] = pages[base] || pages['user/directory'];
-  el.innerHTML = '<div class="view-inner user-access user-workbench">' +
+  el.innerHTML = '<div class="view-inner workspace-page user-access user-workbench">' +
     screenHead(t(title), t(description), base === 'user/directory' ? link('user/access', '我的权限') :
       base === 'user/feishu' ? link('user/sources', '身份来源') : '') +
     '<div data-user-content aria-busy="true">' + state('正在加载') + '</div></div>';

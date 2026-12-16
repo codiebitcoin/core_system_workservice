@@ -1,3 +1,4 @@
+import { SETTINGS_SECTIONS } from '../src/core/settings-sections.js';
 /* issue116-nav.test.mjs —— #116/#157 导航/路由接线的机械回归：
  * ① devops 工作台 level 与 devops-sre 侧栏条目；② SRE 路由注册（复用已交付模块）；
  * ③ 左栏整栏收起（localStorage 记忆 + CSS 窄条 + hover title）；
@@ -22,7 +23,7 @@ test('#116 devops 工作台 level 声明 + devops-sre 侧栏入口', () => {
 
 test('#116 devops-sre 路由接线（模块已交付，不再落未知路径）', () => {
   const main = read('web/src/main.js');
-  assert.match(main, /devopsSre: \(\) => import\('\.\/screens\/devops-sre\.js'\)/);
+  assert.match(main, /devopsSre: \(\) => (?:loadWorkspaceScreen\()?import\('\.\/screens\/devops-sre\.js'\)/);
   /* 2026-12-04：路由常量与 devops-home 常量同源导入（main.js 只静态依赖这份纯常量）。 */
   assert.match(main, /import \{ SRE_ROUTE, DEVOPS_HOME_ROUTE \} from '\.\/screens\/devops-sre-status\.js'/);
   assert.match(main, /\.route\(SRE_ROUTE, lazyScreen\('devopsSre'\)\)/);
@@ -68,7 +69,7 @@ test('#157 下拉菜单覆盖全部工作台（sys/devops/dev/deploy），未来
 
   /** 隔离作用域跑真实 NAV_TREE + workbenchMenuItemsHtml（依赖仅 tr/esc/curLevel/navTree）。 */
   const build = new Function('BRAND', 'DEFAULT_CHAT_AGENT', 'tr', 'esc', 'curLevel',
-    treeSrc[0].replace(/DEV_ROUTE/g, '"dev-overview"') + '\n' + labelSrc[0] +
+    'const SETTINGS_SECTIONS = ' + JSON.stringify(SETTINGS_SECTIONS) + ';\n' + treeSrc[0].replace(/DEV_ROUTE/g, '"dev-overview"') + '\n' + labelSrc[0] +
     '\nfunction navTree() { return NAV_TREE; }\n' + menuSrc[0] +
     '\nreturn { tree: NAV_TREE, html: workbenchMenuItemsHtml() };');
   const ctx = build('Fio', 'core-headless', (s) => s, (s) => String(s), 'devops');

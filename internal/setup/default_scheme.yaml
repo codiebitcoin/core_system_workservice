@@ -134,6 +134,7 @@ spec:
         conditions: "[]Condition"
 
     - kind: WorkService              # 六面体
+      presentation: connection
       builtin: true
       storage: global/workservices/<name>/workservice.yaml   # 作用域=Global（workservice.md §头表）——物化落 global/ 桶（layout.md §2 路径=scope 准绳；无 scope 段根级模板不可寻址=v0.44 收口前缺口）
       spec:
@@ -172,6 +173,7 @@ spec:
       status: {}                                   # 无 Status（P2）；消费对账走 Lint
 
     - kind: ConnectorOps             # 工具调用面（v0.13 收窄：描述全在 WorkService）
+      presentation: connection
       builtin: true
       storage: "global/connector-ops/<name>.yaml | systems/<s>/connector-ops/<name>.yaml | systems/<s>/instances/<i>/connector-ops/<name>.yaml"
       spec:
@@ -220,6 +222,7 @@ spec:
       builtinSet: [simple-shot, core-system-developer-loop, builtin-devops-core, cored-bug-report]   # 2026-11-27 用户裁决：内置 workflow 为 core-system-developer-loop（研发迭代主干，出厂默认不启动）+ default-task（内置任务相位机，Session Agent 可 ref globalRule）；其余旧名由 runtime.workflows.aliases 在 Scheme Adapter 层兼容映射
 
     - kind: Task                     # 多任务并发调度单位（concepts/task-scheduler.md；2026-11-26 用户裁决：无关任务并发 agent，可调）
+      presentation: markdown
       builtin: true
       storage: "global/tasks/<name>.yaml | systems/<s>/tasks/<name>.yaml | global/tasks/<name>.md | systems/<s>/tasks/<name>.md"
       format: "yaml|markdown-frontmatter"            # 支持纯 YAML 或 YAML frontmatter + Markdown 正文（解析器与 UI 必须双形态识别，禁按纯 YAML 失败而判空）
@@ -261,6 +264,7 @@ spec:
         prompt: "?string"                                 # 当前模式的角色指令
 
     - kind: Proposal                 # 内部变更提案对象（concepts/proposal.md——系统/Agent 跨系统提案与审计归档载体；人类日常入口统一为 rootAgent 对话，不在控制台前置独立「需求提案」一级菜单）
+      presentation: markdown
       builtin: true
       storage: "global/proposals/<name>.yaml | systems/<s>/proposals/<name>.yaml | global/proposals/<name>.md | systems/<s>/proposals/<name>.md"
       format: "yaml|markdown-frontmatter"            # 支持 YAML frontmatter + Markdown 需求正文（避免按纯 YAML 解析失败渲染空正文）
@@ -276,6 +280,7 @@ spec:
         landing: "?{target: doc|task, ref: ?string, docsUpdate: ?bool}"  # 产物指针（批准后执行体落点声明：doc=docsRoot 对象草稿 / task=部署侧任务文件；产物真实落盘=apply-workflow agent 真实拉起段，declared-deferred；docsUpdate=派工须随行更新受影响现有文档，缺省 true——不回写文档不得 landed）
 
     - kind: Provider                 # 账号包（含 OpenAIProvider：账号/base地址/模型分级映射）
+      presentation: connection
       builtin: true
       storage: global/providers/<name>.yaml
       spec:
@@ -303,6 +308,7 @@ spec:
       rules: [镜像源=独立 Kind（不是 Provider kind=network 子类）；安装器消费顺序=独立 MirrorSource 优先，其次 network Provider 内嵌 mirror；只声明地址，不存凭据]
 
     - kind: Notification             # 一 Scheme 一 Instance
+      presentation: connection
       builtin: true
       storage: global/notifications/<name>.yaml
       spec:
@@ -371,6 +377,7 @@ spec:
       builtinSet: [global/admin]                     # 全权限不可删
 
     - kind: Ref                      # 声明式逻辑引用
+      presentation: connection
       builtin: true
       storage: "global/refs/<name>.yaml | systems/<s>/refs/<name>.yaml"
       spec:
@@ -407,6 +414,7 @@ spec:
         chain: "?[]workservice|servicedesc|serviceinstance|workspace|workflow"   # 实例化下探层序（一层层问下去；每层 resolver→asks→确认卡）
 
     - kind: DocumentDiff             # 审批判决文档（2026-11-28 用户裁定 ops_core_inner_agent——审批裁定走小内置 agent[调 LLM]整理 DocumentDiff 生成 Diff 文档；run/审批视图现读展示判决报告）
+      presentation: report
       builtin: true
       storage: "global/docdiffs/<name>.yaml"
       spec:
@@ -429,6 +437,7 @@ spec:
         items: "?[]{key: string, title: ?string, action: string(fix|defer), reason: ?string, risk: ?string, involved: ?string}"   # 计划项（key=issue 号；involved=Repository/<repo>#<n> 子 run 溯源锚）
       status: {}
     - kind: VerifyReport             # 验收/审计报告实体（2026-12-04 用户令「这个优化成为 scheme 模式」——页面审计等验证输出不再裸 JSON，改由 scheme 声明形状并落成对象；默认 global，模板 builtin-verify-report）
+      presentation: report
       builtin: true
       storage: "global/verify-reports/<name>.yaml"
       spec:
@@ -469,6 +478,7 @@ spec:
         refs: "?{run: ?int, workflow: ?string, node: ?string, phase: ?string, involved: ?string, issue: ?{repo: ?string, number: ?int, key: ?string, url: ?string}, commits: ?[]{sha: string, short: ?string, repo: ?string, branch: ?string, message: ?string, url: ?string, files: ?[]string}, docs: ?[]{kind: string, scope: ?string, name: string, role: ?string}}   # [runtime-only] 部署侧 SessionLog 溯源扩展（权威声明面不含）"   # #333 结构化关联锚（写入即记，前端直渲染跳转）
       status: {}
     - kind: ConnectorScheme
+      presentation: connection
       builtin: true
       storage: "global/connector-schemes/<name>.yaml"
     - kind: NodeExecuteOps           # unit=nodeExecute 从对象库读取 builtin/generated/script/cli 执行声明
@@ -536,9 +546,9 @@ spec:
     - {name: user, system: stand-user-system}
 
   docTypes:
-    - {name: Goal,           mandatory: required, category: design,  exportDefault: true,  sections: [intent, acceptance],          writers: [human, "role:owner"], appliesTo: ServiceDesc, admission: normal}
+    - {name: Goal,           presentation: markdown, mandatory: required, category: design,  exportDefault: true,  sections: [intent, acceptance],          writers: [human, "role:owner"], appliesTo: ServiceDesc, admission: normal}
     - {name: Desc,           mandatory: required, category: design,  exportDefault: true,  sections: [overview, boundaries],        writers: [human, "role:owner"], appliesTo: ServiceDesc, admission: normal}
-    - {name: Rule,           mandatory: default,  category: design,  exportDefault: true,  sections: [rules],                       writers: [human, "role:owner"], appliesTo: ServiceDesc, admission: normal}   # 条目带 ruleId?/type: policy|lint；type=lint ⇒ 必挂 checker（rule.md R-TYPE）
+    - {name: Rule,           presentation: markdown, mandatory: default,  category: design,  exportDefault: true,  sections: [rules],                       writers: [human, "role:owner"], appliesTo: ServiceDesc, admission: normal}   # 条目带 ruleId?/type: policy|lint；type=lint ⇒ 必挂 checker（rule.md R-TYPE）
     - {name: WorkflowDesign, mandatory: optional, category: design,  exportDefault: true,  sections: [flows],                       writers: [human],              appliesTo: ServiceDesc, admission: normal}
     - {name: Metrics,        mandatory: default,  category: design,  exportDefault: true,  sections: [indicators, thresholds],      writers: [human, "role:owner"], appliesTo: ServiceDesc, admission: normal}
     - {name: DataDesign,     mandatory: optional, category: design,  exportDefault: true,  sections: [entities, flows],             writers: [human],              appliesTo: ServiceDesc, admission: normal}
@@ -548,19 +558,20 @@ spec:
     - {name: CodeDesign,     mandatory: optional, category: design,  exportDefault: true,  sections: [modules],                     writers: [human],              appliesTo: ServiceDesc, admission: normal}
     - {name: ImplDoc,        mandatory: required, category: design,  exportDefault: true,  sections: [how, mapping],                writers: [agent],              appliesTo: ServiceInstance, admission: normal}
     - {name: VerifyDoc,      mandatory: required, category: design,  exportDefault: true,  sections: [guarantees, probes],          writers: [agent, "role:owner"], appliesTo: ServiceInstance, admission: normal}
-    - {name: DriftReport,    mandatory: auto,     category: runtime, exportDefault: false, sections: [drifts, actions],             writers: [workflow-engine],    appliesTo: ServiceInstance, admission: normal}
-    - {name: DocumentDiff,   mandatory: optional, category: runtime, exportDefault: false, sections: [changes, verdict],            writers: [workflow-engine],    appliesTo: ServiceInstance, admission: normal}   # 审批判决文档（2026-11-28 用户裁定 ops_core_inner_agent：审批裁定走小内置 agent[调 LLM]整理 DocumentDiff 生成 Diff 文档——改了什么/为什么/影响面；同名幂等防重）
+    - {name: AttentionReport, presentation: report, mandatory: optional, category: runtime, exportDefault: false, sections: [summary, findings, facts], writers: [], appliesTo: ServiceDesc, admission: strict}
+    - {name: DriftReport,    presentation: report, mandatory: auto,     category: runtime, exportDefault: false, sections: [drifts, actions],             writers: [workflow-engine],    appliesTo: ServiceInstance, admission: normal}
+    - {name: DocumentDiff,   presentation: report, mandatory: optional, category: runtime, exportDefault: false, sections: [changes, verdict],            writers: [workflow-engine],    appliesTo: ServiceInstance, admission: normal}   # 审批判决文档（2026-11-28 用户裁定 ops_core_inner_agent：审批裁定走小内置 agent[调 LLM]整理 DocumentDiff 生成 Diff 文档——改了什么/为什么/影响面；同名幂等防重）
     - {name: WorkflowPlan,   mandatory: optional, category: runtime, exportDefault: false, sections: [items],                       writers: [workflow-engine],    appliesTo: Workflow, admission: normal}   # 批量执行计划实体（2026-11-28 用户令「judge判断哪些要下发」：batch-judge 产出 fix/defer 项集——fanout launcher 读源，defer 项回评链解释为什么不做；同名幂等防重）
-    - {name: Runbook,        mandatory: optional, category: design,  exportDefault: true,  sections: [],                            writers: [human],              appliesTo: ServiceInstance, admission: normal}
+    - {name: Runbook,        presentation: markdown, mandatory: optional, category: design,  exportDefault: true,  sections: [],                            writers: [human],              appliesTo: ServiceInstance, admission: normal}
     - {name: Requirements,   mandatory: required, category: design,  exportDefault: true,  sections: [archive],                     writers: [human],              appliesTo: core_system 存档, admission: strict}
     - {name: PlanDoc,        mandatory: required, category: runtime, exportDefault: false, sections: [intent, steps],               writers: [agent],              appliesTo: ServiceInstance, admission: normal}
     - {name: SessionLog,     mandatory: required, category: runtime, exportDefault: false, sections: [phases, docsLoaded, outcome], writers: [agent],              appliesTo: ServiceInstance, admission: normal}
     - {name: Memory,         mandatory: optional, category: design,  exportDefault: true,  sections: [content, refs],               writers: [agent],              appliesTo: ServiceInstance, admission: normal}   # Agent 记忆条目（默认记忆系统=Service 文档管理）
     - {name: StateModel,     mandatory: default,  category: design,  exportDefault: true,  sections: [objects, transitions],        writers: [human, "role:owner"], appliesTo: ServiceDesc, admission: normal}   # 业务对象状态词表+迁移表（闭合集+主体纪律；R-BIZ-1）——common-business-system 约束层（concepts/business-system.md §4.1）
     - {name: Finance,        mandatory: default,  category: design,  exportDefault: true,  sections: [budget, gates],               writers: [human, "role:owner"], appliesTo: ServiceDesc, admission: normal}   # 预算科目+闸门规则（现状数字禁手填，只许从流水推导——R-BIZ-2）——common-business-system 约束层
-    - {name: BugDoc,         mandatory: optional, category: runtime, exportDefault: false, sections: [repro, impact, fix],          writers: [agent, human],         appliesTo: ServiceInstance, admission: normal}
+    - {name: BugDoc,         presentation: markdown, mandatory: optional, category: runtime, exportDefault: false, sections: [repro, impact, fix],          writers: [agent, human],         appliesTo: ServiceInstance, admission: normal}
     - {name: CodeDiffReport, mandatory: optional, category: runtime, exportDefault: false, sections: [changes, verdict],            writers: [workflow-engine],      appliesTo: Workflow, admission: normal}   # 文档↔代码影响面报告（#451 经典文档更新链判断面产物）：文档 diff + 关联代码索引（contextidx）扫描，结论 needs-code-update|no-code-impact 两值落账可查 + 建议 action 清单；同名幂等防重
-    - {name: DesignDoc,      mandatory: optional, category: design,  exportDefault: true,  sections: [],                            writers: [human, agent],       appliesTo: 设计仓文档, admission: normal}   # 设计仓文档词形（issue #350：design-docs 面/docrepo/contextidx 读面认的 kind 词形在册——草稿 apply 走 apply 引擎路由落设计仓 git（designdoc_apply.go），不入 docs DB；词形注册防「读认写不认」再犯）   # 运行期临时 bug 文档（发现 bug 不改设计时也可触发 BugDoc 走流程；总结最后一步 Reporting 删除 BugDoc 并回写 InSync；默认不导出，由数据库导出配置项控制）
+    - {name: DesignDoc,      presentation: markdown, mandatory: optional, category: design,  exportDefault: true,  sections: [],                            writers: [human, agent],       appliesTo: 设计仓文档, admission: normal}   # 设计仓文档词形（issue #350：design-docs 面/docrepo/contextidx 读面认的 kind 词形在册——草稿 apply 走 apply 引擎路由落设计仓 git（designdoc_apply.go），不入 docs DB；词形注册防「读认写不认」再犯）   # 运行期临时 bug 文档（发现 bug 不改设计时也可触发 BugDoc 走流程；总结最后一步 Reporting 删除 BugDoc 并回写 InSync；默认不导出，由数据库导出配置项控制）
     - {name: OpsProtocol,    mandatory: default,  category: design,  exportDefault: true,  sections: [channels, protocol],          writers: [human, agent],       appliesTo: Interface, admission: normal}   # 接口字面契约文档（2026-12-01 OpsInterface 裁决：Interface.protocolDoc 指向——implements 前置条件 R4）
     - {name: AcceptanceDoc,  mandatory: optional, category: runtime, exportDefault: false, sections: [pages, summary],              writers: [agent],              appliesTo: ServiceInstance, admission: normal}   # 验收报告文档（R-VLM-4，kind AcceptanceDoc 同族）
     # mandatory=注册级；Service 可加严；Builtin 无特殊档

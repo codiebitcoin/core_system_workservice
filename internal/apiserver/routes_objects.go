@@ -572,6 +572,18 @@ func readObjectHandler(d *deps) http.HandlerFunc {
 			readDesignObject(w, designDocs, kind, scope, name, repo, p)
 			return
 		}
+		if kind == attentionObjectKind && name == attentionObjectName && (scope == "" || scope == attentionObjectScope) {
+			w.Header().Set("Cache-Control", "private, no-store")
+			content, err := d.attentionObjectContent(r.Context())
+			if err != nil {
+				writeObjErr(w, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"kind": kind, "name": name, "scope": attentionObjectScope,
+				"resourceVersion": 0, "content": string(content), "editable": false, "draftable": false,
+				"presentation": d.sch.ObjectPresentation(kind)})
+			return
+		}
 		if objects == nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "对象存储未配置（cored 缺 --docs）"})
 			return
@@ -588,6 +600,7 @@ func readObjectHandler(d *deps) http.HandlerFunc {
 		if editor {
 			out["editable"] = objectEditable(d, r, o)
 			out["draftable"] = !repository.ScopedRuntimeObject(o.Kind, o.Scope)
+			out["presentation"] = d.sch.ObjectPresentation(o.Kind)
 		}
 		if manager != nil {
 			if state, managed := manager.Status(r.Context(), objectmanager.Key{Kind: kind, Scope: scope, Name: name}); managed {

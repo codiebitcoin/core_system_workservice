@@ -44,7 +44,7 @@ test('侧栏系统组仅包含系统树、事件和标签', () => {
   const main = read('web/src/main.js');
   const treeSrc = main.match(/const NAV_TREE = \[[\s\S]*?\n  \},\n/);
   assert.ok(treeSrc, 'NAV_TREE sys 段应可定位');
-  for (const route of ['home', 'approvals', 'tasks', 'workflows', 'workflow-design', 'agent-design', 'chatlist', 'designdoc', 'obj', 'proposals', 'secrets', 'work-traces', 'tree', 'events', 'tags', 'system']) {
+  for (const route of ['home', 'approvals', 'tasks', 'workflows', 'workflow-design', 'agent-design', 'chatlist', 'designdoc', 'obj', 'proposals', 'secrets', 'work-traces', 'tree', 'events', 'tags']) {
     assert.match(treeSrc[0], new RegExp("\\['" + route + "', "));
   }
   for (const route of ['welcome', 'skills', 'providers', 'connectors', 'report']) {
@@ -64,6 +64,7 @@ test('侧栏系统组仅包含系统树、事件和标签', () => {
   assert.deepEqual([...systemGroup[1].matchAll(/\['([^']+)', '([^']+)'/g)].map((match) => match.slice(1)), [
     ['tree', '系统树'], ['events', '事件'], ['tags', '标签'],
   ]);
+  assert.match(treeSrc[0], /label: '设置', icon: '⚙', items: Object\.entries\(SETTINGS_SECTIONS\)/);
   assert.doesNotMatch(treeSrc[0], /label: '(?:常用|更多)'/);
   /* 豆腐块字形清零（💬⑃⧉ 在无 emoji 字体的环境渲染为 ▯）。 */
   assert.ok(!/💬|⑃|⧉/.test(treeSrc[0]), 'NAV 内零豆腐块字形');
@@ -71,7 +72,7 @@ test('侧栏系统组仅包含系统树、事件和标签', () => {
 
 test('T-UI-01 全站源码零豆腐块字形 / 零黑话上屏', () => {
   const files = ['src/main.js', 'src/screens/home.js', 'src/screens/objects.js',
-    'src/screens/providers-model.js', 'src/core/ux11.js', 'src/screens/welcome.js'];
+    'src/core/ux11.js', 'src/screens/welcome.js'];
   for (const f of files) {
     const s = read('web/' + f);
     assert.ok(!/💬|⑃|⧉/.test(s), f + ' 零豆腐块字形');
@@ -79,10 +80,4 @@ test('T-UI-01 全站源码零豆腐块字形 / 零黑话上屏', () => {
     assert.ok(!s.includes('（规则 1）'), f + ' 零「（规则 1）」上屏');
     assert.ok(!s.includes('原首页对话入口'), f + ' 零内部黑话上屏');
   }
-});
-
-test('T-UI-01 Provider 只读页带「编辑」入口（复用对象工作台路由）', () => {
-  const s = read('web/src/screens/providers-model.js');
-  assert.match(s, /chipGo\(tr\('编辑'\), objRoute\('Provider', r\.scope, r\.name\) \+ '\/edit'/, '清单行带编辑 chip');
-  assert.match(s, /tr\('在对象工作台打开该 Provider'\)/);
 });

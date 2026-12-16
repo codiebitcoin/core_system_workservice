@@ -142,7 +142,7 @@ export function magpieMetricBodyHtml(system) {
 }
 
 export function magpieMetricHtml(system) {
-  return '<div class="view-inner" data-cc-magpie-metric="1">' + magpieMetricBodyHtml(system) + '</div>';
+  return '<div class="view-inner workspace-page" data-cc-magpie-metric="1">' + magpieMetricBodyHtml(system) + '</div>';
 }
 
 function deployCardActions(v) {
@@ -172,7 +172,7 @@ function showInstall(el, norm) {
 
 /** 页面入口（screenOf 包装调用）：读声明 → 首拍查一次指标；动作全部走既有 API 面。 */
 export function render(el, ctx) {
-  el.innerHTML = '<div class="view-inner" data-cc-magpie-metric="1"><div data-mm-body>' +
+  el.innerHTML = '<div class="view-inner workspace-page" data-cc-magpie-metric="1"><div data-mm-body>' +
     screenHead(tr('LLM 指标'), tr('注水中…'), '') + devopsTabsHtml(METRIC_ROUTE) +
     emptyBox(tr('正在读取 llm-metric-system 声明'), '') + '</div></div>';
   const body = el.querySelector('[data-mm-body]');

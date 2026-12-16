@@ -27,7 +27,6 @@ import {
   filterRawSessionRows,
   rawSessionListHtml,
 } from '../src/screens/session-log-list.js';
-import { filterDocs } from '../src/screens/misc.js';
 import { objlistRows, editabilityOf } from '../src/screens/objects.js';
 import { chatListShellHtml } from '../src/screens/chat.js';
 import { schemeCategories } from '../src/screens/tags.js';
@@ -216,15 +215,6 @@ test('#333 ⑤ 验收3：文档库（filterDocs）与对象列表（objlistRows�
   ];
   assert.equal(isRawSessionLogObject(objs[2]), true);
   assert.equal(isRawSessionLogObject(objs[0]), false);
-
-  // 文档库：无论设计类、运行时类还是全量，默认都不含 raw SessionLog
-  const docsDesign = filterDocs(objs, { category: 'design' }, { cats });
-  const docsRuntime = filterDocs(objs, { category: 'runtime' }, { cats });
-  const docsAll = filterDocs(objs, {}, { cats });
-  assert.ok(!docsDesign.some((o) => o.kind === 'SessionLog'), '文档库设计类不含 SessionLog');
-  assert.ok(!docsRuntime.some((o) => o.kind === 'SessionLog'), '文档库运行时类也不含 raw SessionLog');
-  assert.ok(!docsAll.some((o) => o.kind === 'SessionLog'), '文档库全量默认不含 raw SessionLog');
-  assert.deepEqual(docsRuntime.map((o) => o.name), ['plan-run28477'], '其他运行时文档不受影响');
 
   // 对象清单同样分离 raw SessionLog
   const ctx = { store: { kinds: () => [] }, categories: cats };

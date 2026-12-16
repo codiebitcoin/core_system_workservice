@@ -26,7 +26,10 @@ export async function mountQuickSettings(host, ctx, section, writable) {
   const kind = models ? 'Provider' : 'Agent';
   const path = models ? 'spec.config.defaultModel' : 'spec.defaultProvider';
   const current = () => host.isConnected && !ctx.signal?.aborted;
-  host.textContent = tr('读取中…');
+  const status = (message) => {
+    host.innerHTML = '<p class="workspace-document small faint" role="status">' + esc(tr(message)) + '</p>';
+  };
+  status('读取中…');
   try {
     const [providers, agents] = await Promise.all([
       modelProviders(ctx.api),
@@ -35,11 +38,11 @@ export async function mountQuickSettings(host, ctx, section, writable) {
     if (!current()) return;
     const rows = models ? providers : (agents?.data?.objects || []);
     if (!models && !agents?.ok) {
-      host.textContent = tr('设置暂不可读');
+      status('设置暂不可读');
       return;
     }
     if (!rows.length) {
-      host.textContent = tr(models ? '暂无模型 Provider' : '暂无 Agent');
+      status(models ? '暂无模型 Provider' : '暂无 Agent');
       return;
     }
     const selector = models
@@ -48,7 +51,8 @@ export async function mountQuickSettings(host, ctx, section, writable) {
       : '<div class="settings-tabs settings-subtabs" role="tablist" aria-label="' + esc(tr('选择 Agent')) + '">' +
         rows.map((row, index) => '<button type="button" class="btn btn-chip sm" role="tab" id="settings-agent-' + index +
           '" aria-controls="settings-agent-config" title="' + esc(row.scope + '/' + row.name) + '">' + esc(row.name) + '</button>').join('') + '</div>';
-    host.innerHTML = '<div class="settings-quick-selector">' + selector + '</div><div class="settings-quick-config" id="settings-agent-config"' +
+    host.innerHTML = '<div class="settings-quick-selector' + (models ? ' settings-model-picker' : '') + '">' + selector +
+      '</div><div class="settings-quick-config" id="settings-agent-config"' +
       (models ? '' : ' role="tabpanel"') + ' data-quick-config></div>';
     const picker = host.querySelector('[data-quick-object]');
     const config = host.querySelector('[data-quick-config]');
@@ -78,12 +82,13 @@ export async function mountQuickSettings(host, ctx, section, writable) {
           ? '<input class="inp" required data-quick-value list="settings-model-options" value="' + esc(initial) + '">' +
             '<datalist id="settings-model-options">' + options(allowedModels.map((model) => ({ value: model, label: model }))) + '</datalist>'
           : '<select class="inp" required data-quick-value>' + options([{ value: '', label: tr('选择模型 Provider') }, ...candidates], initial) + '</select>';
-        config.innerHTML = (models ? '' : '<div class="settings-object-heading"><h2>' + esc(row.name) +
-          '</h2><span class="small faint">' + esc(row.scope) + '</span></div>') + '<form data-quick-form><label class="settings-field">' + esc(tr(models ? '默认模型' : '默认模型 Provider')) + control +
-          '</label><div class="settings-actions">' +
-          (writable ? '<button type="submit" class="btn btn-primary sm" data-quick-save disabled>' + esc(tr('保存')) + '</button>' : '') +
-          '<a class="btn btn-chip sm" href="#/' + esc(listRoute(identity, { from: 'system/' + section })) + '">' + esc(tr('查看完整 Scheme')) + '</a>' +
-          '<span class="small faint" data-quick-note role="status"></span></div></form>';
+        config.innerHTML = '<div class="settings-object-heading"><div><h2>' + esc(row.name) +
+          '</h2><span class="small faint">' + esc(row.scope === 'global' ? tr('全局') : row.scope) + '</span></div>' +
+          '<a class="btn btn-secondary sm" href="#/' +
+          esc(listRoute(identity, { from: 'system/' + section })) + '">' + esc(tr('查看完整 Scheme')) + '</a></div>' +
+          '<form data-quick-form><label class="settings-field">' + esc(tr(models ? '默认模型' : '默认模型 Provider')) + control +
+          '</label>' + (writable ? '<div class="settings-actions"><span class="small faint" data-quick-note role="status"></span>' +
+            '<button type="submit" class="btn btn-primary sm" data-quick-save disabled>' + esc(tr('保存')) + '</button></div>' : '') + '</form>';
         const field = config.querySelector('[data-quick-value]');
         const save = config.querySelector('[data-quick-save]');
         field.disabled = !writable;
@@ -141,6 +146,6 @@ export async function mountQuickSettings(host, ctx, section, writable) {
     });
     await paint(0);
   } catch {
-    if (current()) host.textContent = tr('设置暂不可读');
+    if (current()) status('设置暂不可读');
   }
 }

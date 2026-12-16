@@ -69,7 +69,7 @@ export function renderHeadlessTranscript(events, painted = new Set()) {
 
 /** 屏骨架（沿用 chat.css 类，零新增样式依赖）。 */
 export function headlessShellHtml(sid) {
-  return '<div class="chat-screen route-headless">' +
+  return '<div class="chat-screen route-headless workspace-page">' +
     '<div class="chat-top"><div class="chat-top-title"><h1 class="chat-h1">' + esc(tr('Headless 会话')) + '</h1>' +
     '<div class="dh-sub">' + esc(tr('后台执行的对话：需要人做决定时会通知你')) + '</div></div>' +
     '<div class="chat-top-actions">' + chip(HEADLESS_PROFILE, 'llm') + chip(tr('执行档'), 'warn') +

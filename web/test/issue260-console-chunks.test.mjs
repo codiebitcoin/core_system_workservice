@@ -91,7 +91,7 @@ test('⑤ main.js 屏导入=dynamic import()（不把屏塞回 entry）', () => 
   const main = read(path.join(webRoot, 'src/main.js'));
   assert.match(main, /const SCREEN_LOADERS = Object\.freeze\(\{/, '屏 loader 表在册');
   assert.match(main, /home: \(\) => import\('\.\/screens\/home\.js'\)/, 'home 走 dynamic import');
-  assert.match(main, /approvals: \(\) => import\('\.\/screens\/approvals\.js'\)/, 'approvals 走 dynamic import');
+  assert.match(main, /approvals: \(\) => loadWorkspaceScreen\(import\('\.\/screens\/approvals\.js'\)\)/, 'approvals 走 dynamic import');
   assert.doesNotMatch(main, /import \* as \w+ from '\.\/screens\//, '不得回退静态 namespace 导入');
   assert.match(main, /function lazyScreen\(name, exportName = 'render'\)/, '路由懒加载器在册');
   assert.match(main, /if \(gen !== screenGen \|\| current\.signal\?\.aborted\) return;/, '换路由丢弃过期屏（竞态闸）');
