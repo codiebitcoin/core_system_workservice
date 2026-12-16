@@ -4,7 +4,7 @@ import { t as tr } from '../core/i18n.js';
 import { objRoute } from '../render/chips.js';
 import { confirmModal } from './modal.js';
 import { diffLines, renderDiff } from '../render/diff.js';
-import { schemeButton, showSettingsScheme } from './settings-scheme-view.js';
+import { schemeButton, schemePreviewButton, settingsNotes, showSettingsScheme } from './settings-scheme-view.js';
 
 const t = (key) => esc(tr(key));
 export function policyLink(ref, label = ref) {
@@ -90,35 +90,58 @@ export async function mountMemorySettings(host, ctx, writable, saved = false) {
       fields.map(([key,label,min,max,help]) => '<label>' + t(label) + '<input required class="inp" type="number" name="' +
         key + '" min="' + min + '" max="' + max + '" value="' + esc(m[key]) + '"><small>' + t(help) + '</small></label>').join('') +
       '</div></div></fieldset><div class="settings-actions"><span class="small faint" role="status">' + (saved ? t('Scheme 已保存') : '') +
-      '</span>' + (canSave ? '<button class="btn btn-primary sm" type="submit" disabled>' + t('保存') + '</button>' : '') + '</div></form></section>';
+      '</span>' + (canSave ? schemePreviewButton() + '<button class="btn btn-primary sm" type="submit" disabled>' + t('保存') + '</button>' : '') +
+      '</div></form>' + settingsNotes([
+        ['影响范围', '引用默认记忆 Scheme 的会话及工作节点。'],
+        ['读取限制', '只有所选来源及权限允许的内容会读入，历史轮数、有效期、经验条数和字数上限共同限制读取。'],
+        ['经验写回', '启用后，支持经验写回的操作可以保存新的工作经验。'],
+      ]) + '</section>';
+    const projection = (values) => ({ enabled: values.enabled, writeback: values.writeback, sources: values.sources,
+      ...Object.fromEntries(fields.map(([key]) => [key, values[key]])) });
+    const sourceLabels = (values) => values?.map((key) => tr(sources.find(([id]) => id === key)?.[1] || key));
+    const fieldRows = (next) => [
+      { path: 'spec.enabled', label: '启用记忆', value: m.enabled, next: next?.enabled },
+      { path: 'spec.writeback', label: '允许保存工作经验', value: m.writeback, next: next?.writeback },
+      { path: 'spec.sources', label: '读取来源', value: sourceLabels(m.sources), next: sourceLabels(next?.sources) },
+      ...fields.map(([key, label, , , help]) => ({ path: 'spec.' + key, label, help, value: m[key], next: next?.[key] })),
+    ];
     host.querySelector('[data-settings-scheme]').addEventListener('click', () => void showSettingsScheme({
       ref, title: '记忆 Scheme', description: tr('引用这个 Scheme 的会话和工作节点共享这些规则。'),
-      fields: [
-        { path: 'spec.enabled', label: '启用记忆', value: m.enabled },
-        { path: 'spec.writeback', label: '允许保存工作经验', value: m.writeback },
-        { path: 'spec.sources', label: '读取来源', value: sources.filter(([key]) => m.sources?.includes(key)).map(([, label]) => tr(label)) },
-        ...fields.map(([key, label, , , help]) => ({ path: 'spec.' + key, label, help, value: m[key] })),
-      ],
-      document: { spec: { enabled: m.enabled, writeback: m.writeback, sources: m.sources,
-        ...Object.fromEntries(fields.map(([key]) => [key, m[key]])) } },
+      fields: fieldRows(), document: { spec: projection(m) },
       route: read.ok ? objRoute('MemoryScheme', 'global', 'default') + '?from=system%2Fmemory' : '',
     }));
     const form = host.querySelector('form');
-    const button = form.querySelector('button');
+    const button = form.querySelector('button[type="submit"]');
     if (!button) return;
-    form.oninput = () => { button.disabled=false; };
+    const preview = form.querySelector('[data-settings-preview]');
+    const fieldset = form.querySelector('fieldset');
+    let saving = false;
+    const readForm = () => ({ ...m, enabled: form.elements.enabled.checked, writeback: form.elements.writeback.checked,
+      sources: sources.filter(([key]) => form.elements[key].checked).map(([key]) => key),
+      ...Object.fromEntries(fields.map(([key]) => [key, form.elements[key].valueAsNumber])) });
+    const update = () => {
+      const changed = JSON.stringify(projection(m)) !== JSON.stringify(projection(readForm()));
+      preview.disabled = button.disabled = saving || !changed;
+      fieldset.disabled = saving;
+    };
+    form.oninput = update;
+    preview.onclick = () => {
+      if (preview.disabled || !form.reportValidity()) return;
+      const next = readForm();
+      void showSettingsScheme({ ref, compare: true, fields: fieldRows(next), document: { spec: projection(next) } });
+    };
     form.onsubmit = async (event) => {
       event.preventDefault();
-      button.disabled=true;
-      const next = { ...m, enabled:form.elements.enabled.checked, writeback:form.elements.writeback.checked,
-        sources:['history','CtxCache','session_writeback'].filter((k) => form.elements[k].checked) };
-      for (const [k] of fields) next[k]=form.elements[k].valueAsNumber;
+      if (button.disabled || !form.reportValidity()) return;
+      const next = readForm();
+      saving = true;
+      update();
       try {
         if (await savePolicy(ctx,doc,read.data?.resourceVersion || 0,read.data?.content || yaml.dump(doc),yaml.dump({...doc,spec:next}))) {
           await mountMemorySettings(host,ctx,writable,true);
         }
       } catch (error) {form.querySelector('[role=status]').textContent=error.message;}
-      finally { button.disabled=false; }
+      finally { saving = false; update(); }
     };
   } catch(error) {host.textContent=error.message;}
 }

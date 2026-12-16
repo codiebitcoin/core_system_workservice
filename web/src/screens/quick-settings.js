@@ -4,7 +4,7 @@ import { listRoute } from '../core/paged-list.js';
 import { objRoute } from '../render/chips.js';
 import { loadYaml } from '../render/md.js';
 import { schemeApplyEdits } from './editor-detail.js';
-import { schemeButton, showSettingsScheme } from './settings-scheme-view.js';
+import { schemeButton, schemePreviewButton, settingsNotes, showSettingsScheme } from './settings-scheme-view.js';
 
 async function modelProviders(api, signal) {
   const catalog = await api.listObjects('Provider', 'global');
@@ -87,27 +87,57 @@ export async function mountQuickSettings(host, ctx, section, writable) {
           : '<select class="inp" required data-quick-value>' + options([{ value: '', label: tr('选择模型服务') }, ...candidates], initial) + '</select>';
         const ref = [kind, row.scope || 'global', row.name].join('/');
         const canSave = writable && read.data.editable !== false;
+        const providerFor = (value) => providers.find((p) => value === ['Provider', p.scope || 'global', p.name].join('/'));
+        const usageNotes = (value) => {
+          const selected = models ? null : providerFor(value);
+          const model = selected?.spec?.config?.defaultModel;
+          return settingsNotes(models ? [
+            ['影响范围', '使用此模型服务且未指定模型的调用。'],
+            ['填写规则', '填写模型服务接受的模型名。下拉建议来自该服务在 Scheme 中声明的模型清单。'],
+          ] : [
+            ['影响范围', '此 Agent 的默认模型服务。其他 Agent 的配置独立。'],
+            ['模型来源', model ? tr('所选服务的默认模型为 ') + model : tr('在模型设置页查看该服务的默认模型。')],
+          ]);
+        };
+        const fieldProjection = (value) => ({ spec: models ? { config: { defaultModel: value } } : { defaultProvider: value } });
         config.innerHTML = '<div class="settings-object-heading"><div><h2>' + esc(row.name) +
           '</h2><code class="settings-ref small faint">' + esc(ref) + '</code></div>' + schemeButton() + '</div>' +
           '<form data-quick-form><label class="settings-field">' + esc(tr(label)) + control +
           '</label><p class="settings-help">' + esc(tr(help)) + '</p>' +
           (canSave ? '<div class="settings-actions"><span class="small faint" data-quick-note role="status"></span>' +
-            '<button type="submit" class="btn btn-primary sm" data-quick-save disabled>' + esc(tr('保存')) + '</button></div>' : '') + '</form>';
+            schemePreviewButton() +
+            '<button type="submit" class="btn btn-primary sm" data-quick-save disabled>' + esc(tr('保存')) + '</button></div>' : '') +
+          '</form><div data-quick-usage>' + usageNotes(initial) + '</div>';
         const field = config.querySelector('[data-quick-value]');
         const save = config.querySelector('[data-quick-save]');
+        const preview = config.querySelector('[data-settings-preview]');
         field.disabled = !canSave;
         let baseline = initial;
         config.querySelector('[data-settings-scheme]').addEventListener('click', () => void showSettingsScheme({
           title: models ? '模型服务 Scheme' : 'Agent Scheme', ref, description: tr(help),
           fields: [{ path, label, value: baseline || undefined }],
-          document: { spec: models ? { config: { defaultModel: baseline } } : { defaultProvider: baseline } },
+          document: fieldProjection(baseline),
           route: listRoute(identity, { from: 'system/' + section }),
         }));
         if (!save) return;
         let editing = false;
         let currentDoc = read.data;
-        const update = () => { save.disabled = editing || !field.value.trim() || field.value.trim() === baseline; };
+        const update = () => {
+          const unchanged = !field.value.trim() || field.value.trim() === baseline;
+          save.disabled = preview.disabled = editing || unchanged;
+          field.disabled = editing;
+        };
         field.addEventListener('input', update);
+        preview.addEventListener('click', () => {
+          if (preview.disabled || !field.reportValidity()) return;
+          const next = field.value.trim();
+          const chosenModel = !models && providerFor(next)?.spec?.config?.defaultModel;
+          void showSettingsScheme({
+            ref, compare: true,
+            description: chosenModel ? tr('所选服务的默认模型为 ') + chosenModel : tr(help),
+            fields: [{ path, label, value: baseline || undefined, next }], document: fieldProjection(next),
+          });
+        });
         config.querySelector('[data-quick-form]').addEventListener('submit', async (event) => {
           event.preventDefault();
           if (save.disabled) return;
@@ -127,6 +157,10 @@ export async function mountQuickSettings(host, ctx, section, writable) {
                 row.response = { ...read, data: currentDoc };
                 row.spec = loadYaml(text)?.spec;
               }
+              const usage = config.querySelector('[data-quick-usage]');
+              const wasOpen = usage.querySelector('details').open;
+              usage.innerHTML = usageNotes(baseline);
+              usage.querySelector('details').open = wasOpen;
               note.textContent = tr('Scheme 已保存');
             } else {
               note.textContent = tr(response?.status === 409 ? '版本已变化，请刷新后再保存' : '保存失败');

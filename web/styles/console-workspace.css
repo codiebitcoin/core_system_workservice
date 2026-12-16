@@ -251,6 +251,19 @@
 .cc-app .settings-scheme-fields dt > code { display: block; margin-top: 4px; color: var(--text-2); font-weight: 400; }
 .cc-app .settings-scheme-fields dd { margin: 0; }
 .cc-app .settings-scheme-fields .settings-scheme-help { grid-column: 1 / -1; font-size: var(--fs-small); color: var(--text-2); }
+.cc-app .settings-scheme-compare > div {
+  grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr));
+}
+.cc-app .settings-value-caption { display: block; color: var(--text-2); font-size: var(--fs-micro); font-weight: 400; }
+.cc-app .settings-value-next { color: var(--accent); font-weight: 630; }
+.cc-app .settings-notes {
+  margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--workspace-line);
+  color: var(--text-2); font-size: var(--fs-small);
+}
+.cc-app .settings-notes summary { cursor: pointer; }
+.cc-app .settings-notes dl { display: grid; gap: 8px; margin: 10px 0 0; }
+.cc-app .settings-notes dt { font-weight: 620; color: var(--text); }
+.cc-app .settings-notes dd { margin: 2px 0 0; }
 .cc-app .settings-scheme-details summary { cursor: pointer; color: var(--text-2); }
 .cc-app .settings-scheme-details pre {
   padding: 12px; margin-block: 8px 12px; background: var(--panel-2);
@@ -259,6 +272,8 @@
 .cc-app .settings-scheme-details [data-settings-object-link] { margin-block-start: 14px; }
 @media (max-width: 520px) {
   .cc-app .settings-scheme-fields > div { grid-template-columns: minmax(0, 1fr); }
+  .cc-app .settings-scheme-compare > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cc-app .settings-scheme-compare dt { grid-column: 1 / -1; }
   .cc-app .memory-settings .memory-grid { grid-template-columns: minmax(0, 1fr); }
 }
 .cc-app .workspace-list { list-style: none; margin: 0; padding: 0; }
