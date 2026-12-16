@@ -6,11 +6,12 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
+
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 	"gopkg.in/yaml.v3"
-	"slices"
-	"strings"
 )
 
 //go:embed defaults.yaml
@@ -153,6 +154,12 @@ func validatePlan(k string, p Plan) error {
 	} else {
 		return errors.New("需要 ChatScheme 或 WorkScheme")
 	}
+	if k == "ChatScheme" && (p.Type != "" || p.Prompt != "" || len(p.RefDocs)+len(p.RefRules)+len(p.Tools)+len(p.RefTags)+len(p.TagRules) > 0) {
+		return errors.New("对话资料与工具请在 ChatMode 中声明")
+	}
+	if k == "WorkScheme" && (p.DesignApply != "" || len(p.Modes) > 0) {
+		return errors.New("对话策略只适用于 ChatScheme")
+	}
 	if len(p.Stages) != 3 {
 		return errors.New("需要 s1、s2、s3 三段")
 	}
@@ -274,6 +281,11 @@ func Validator(src Reader, kind string) func([]byte) error {
 		case *Memory:
 			return CheckMemory(*v)
 		case *Rule:
+			for _, ref := range v.RefRules {
+				if !strings.HasPrefix(ref, "DesignDoc/") && !strings.HasPrefix(ref, "Rule/") {
+					return fmt.Errorf("不支持的规则文档引用 %q", ref)
+				}
+			}
 			if len(v.RefRules)+len(v.DeniedTools)+len(v.RequiredInputs)+len(v.RequiredOutputs) == 0 {
 				return errors.New("规则不能为空")
 			}
@@ -282,7 +294,12 @@ func Validator(src Reader, kind string) func([]byte) error {
 				return err
 			}
 			e := Effective{Plan: *v, Versions: map[string]int64{}}
-			return e.resolveImports(context.Background(), src, doc.Metadata.Scope, v.Imports)
+			if err := e.resolveImports(context.Background(), src, doc.Metadata.Scope, v.Imports); err != nil {
+				return err
+			}
+			if kind == "ChatScheme" && len(e.Rules.RequiredInputs)+len(e.Rules.RequiredOutputs) > 0 {
+				return fmt.Errorf("对话无法满足 Worker 输入输出规则")
+			}
 		}
 		return nil
 	}

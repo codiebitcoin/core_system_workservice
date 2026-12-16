@@ -27,14 +27,21 @@ func (s *Service) resolveChat(ctx context.Context, scope, ref string) (ModeRoute
 	if len(policy.Rules.RequiredInputs)+len(policy.Rules.RequiredOutputs) > 0 {
 		return route, nil, fmt.Errorf("对话无法满足 Worker 输入输出规则")
 	}
+	enabled := 0
 	for i := range route.Modes {
 		m := &route.Modes[i]
 		m.Enabled = m.Enabled && slices.Contains(policy.Plan.Modes, m.Name)
+		if m.Enabled {
+			enabled++
+		}
 		m.RefRules = append(m.RefRules, policy.Rules.RefRules...)
 		m.Tools = slices.DeleteFunc(m.Tools, func(name string) bool { return slices.Contains(policy.Rules.DeniedTools, name) })
 		if !m.Enabled && route.Fixed == m.Name {
 			return route, nil, fmt.Errorf("固定模式未在 ChatScheme 启用")
 		}
+	}
+	if enabled == 0 {
+		return route, nil, fmt.Errorf("ChatScheme 与当前作用域没有共同启用的模式")
 	}
 	return route, &policy, nil
 }

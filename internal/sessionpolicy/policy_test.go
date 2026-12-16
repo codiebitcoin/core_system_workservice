@@ -2,12 +2,13 @@ package sessionpolicy
 
 import (
 	"context"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
-	"gopkg.in/yaml.v3"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
+	"gopkg.in/yaml.v3"
 )
 
 type historySource struct{ rows []repository.SessionWriteback }

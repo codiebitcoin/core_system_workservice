@@ -43,7 +43,7 @@ export function effectiveHtml(e) {
     (ref && m.enabled ? '<p>' + esc((m.sources || []).join(' · ')) + ' · ' + t('记忆预算') + ' ' + esc(m.maxChars) + ' ' + t('字') +
       ' · ' + t('历史轮数') + ' ' + esc(m.historyTurns) + ' · ' + t('经验上限') + ' ' + esc(m.maxLessons) + '</p>' : ref ? ' · ' + t('已禁用') : '') +
     (e.plan.designApply ? '<p>' + t('设计文档 Apply') + ' · ' + t(e.plan.designApply === 'confirm' ? '最后一步弹窗确认' : '直接提交') + '</p>' : '') +
-    Object.keys(e.versions).filter((r) => r.startsWith('RuleScheme/')).map((r) => '<code>' + esc(r) + '</code>').join(' ') +
+    Object.keys(e.versions).filter((r) => r.startsWith('RuleScheme/')).map((r) => '<a class="lk" href="#/agent-design?tab=rule&amp;ref='+encodeURIComponent(r)+'">'+esc(r)+'</a>').join(' ') +
     '</div></section>';
 }
 
@@ -51,12 +51,12 @@ export async function savePolicy(ctx, doc, rv, before, content) {
   const input = { kind: doc.kind, name: doc.metadata.name, scope: doc.metadata.scope, content,
     resourceVersion: rv, fieldManager: 'console:agent-design', reasonRef: 'settings:' + doc.kind };
   const checked = await ctx.api.apply({ ...input, dryRun: true });
-  if (!checked.ok) throw new Error(checked.data?.error || tr('校验失败'));
+  if (!checked.ok) throw new Error(checked.data?.error || checked.error || tr('校验失败'));
   if (ctx.signal?.aborted || !await confirmModal({ title: tr('确认保存 Scheme'), confirmText: tr('保存'),
     body: '<p>' + esc([input.kind, input.scope, input.name].join('/')) + '</p>' + renderDiff(diffLines(before, content)) })) return false;
   if (ctx.signal?.aborted) return false;
   const saved = await ctx.api.apply(input);
-  if (!saved.ok) throw new Error(saved.status === 409 ? tr('版本已变化，请刷新后再保存') : saved.data?.error || tr('保存失败'));
+  if (!saved.ok) throw new Error(saved.status === 409 ? tr('版本已变化，请刷新后再保存') : saved.data?.error || saved.error || tr('保存失败'));
   return true;
 }
 export async function mountMemorySettings(host, ctx, writable, saved = false) {
@@ -69,11 +69,11 @@ export async function mountMemorySettings(host, ctx, writable, saved = false) {
     const m = doc.spec;
     const fields = [['historyTurns','历史轮数',0,50],['maxChars','记忆预算（字）',1,50000],['maxLessons','经验上限',0,20],['ttlMinutes','有效期（分钟）',1,525600]];
     const check = (key,label,selected) => '<label><input type="checkbox" name="' + key + '"' + (selected ? ' checked' : '') + '> ' + t(label) + '</label>';
-    host.innerHTML = '<section class="scheme-overview"><header><h2>' + t('基础记忆系统') + '</h2><code>MemoryScheme/global/default</code></header>' +
+    host.innerHTML = '<section class="scheme-overview settings-quick-config"><header><h2>' + t('基础记忆系统') + '</h2><code>MemoryScheme/global/default</code></header>' +
       '<p class="small faint">' + t(read.ok ? '已保存' : '内置默认') + ' · ' + t('导入此方案的会话与工作节点共用这些设置。') + '</p>' +
       '<form data-memory-form><fieldset class="memory-fields"' + (writable && read.data?.editable !== false ? '' : ' disabled') + '>' +
       '<div class="scheme-switches">' + check('enabled','启用记忆',m.enabled) + check('writeback','允许经验写回',m.writeback) + '</div>' +
-      '<div class="scheme-switches">' + [['history','会话历史'],['CtxCache','热上下文缓存'],['session_writeback','跨任务经验']].map(([key,label]) => check(key,label,m.sources?.includes(key))).join('') + '</div>' +
+      '<strong>' + t('记忆来源') + '</strong><div class="scheme-switches">' + [['history','会话历史'],['CtxCache','热上下文缓存'],['session_writeback','跨任务经验']].map(([key,label]) => check(key,label,m.sources?.includes(key))).join('') + '</div>' +
       '<div class="memory-grid">' + fields.map(([key,label,min,max]) => '<label>' + t(label) + '<input required class="inp" type="number" name="' + key + '" min="' + min + '" max="' + max + '" value="' + esc(m[key]) + '"></label>').join('') +
       '</div><button class="btn btn-primary sm" type="submit" disabled>' + t('保存') + '</button></fieldset>' +
       '<p role="status">' + (saved ? t('Scheme 已保存') : '') + '</p></form>' +

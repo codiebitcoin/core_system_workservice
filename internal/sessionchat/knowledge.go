@@ -19,9 +19,8 @@ import (
 	"fmt"
 	"strings"
 
-	"gopkg.in/yaml.v3"
-
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/yamldoc"
+	"gopkg.in/yaml.v3"
 )
 
 // agentDecl Agent 对象 content 的最小投影（宽松解析：字段缺席=零值，不报错）。

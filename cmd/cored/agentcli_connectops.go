@@ -4,17 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/apiserver"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionpolicy"
 	"os"
 	"regexp"
 	"strings"
 	"sync/atomic"
 	"time"
 
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/apiserver"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventpub"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionpolicy"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 	"gopkg.in/yaml.v3"
 )
@@ -148,6 +148,21 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 		return "", "", err
 	}
 	inputs := workflowAgentInputs(run, node, r.ops.memo)
+	if !bound && len(provider.imports) > 0 {
+		scope := run.WorkflowScope
+		if scope == "" {
+			scope = "global"
+		}
+		versions := map[string]int64{}
+		for _, ref := range provider.imports {
+			capability, err := loadCapability(ctx, r.repo, scope, ref, versions)
+			if err != nil {
+				return "", "", err
+			}
+			node.Startup = append(node.Startup, capability)
+		}
+		inputs["startup"] = node.Startup
+	}
 	if r.workflowDesign != nil {
 		design, err := (*r.workflowDesign.Load())(run)
 		if err != nil {
@@ -284,7 +299,7 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 		return "", "", fmt.Errorf("Codex 会话执行失败，详见节点会话回执")
 	}
 	if len(node.Outputs) > 0 {
-		output, err := connectorAgentOutputs(node.Outputs, compact, response, result.Decision)
+		output, err := connectorAgentOutputs(node.Outputs, compact, response, result.Decision, bound)
 		if err == nil && bound {
 			var out map[string]json.RawMessage
 			err = json.Unmarshal(output, &out)
@@ -307,11 +322,11 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 	return result.SessionID, result.Decision, nil
 }
 
-func connectorAgentOutputs(outputs []string, receipt json.RawMessage, summary, decision string) ([]byte, error) {
+func connectorAgentOutputs(outputs []string, receipt json.RawMessage, summary, decision string, strict ...bool) ([]byte, error) {
 	result := map[string]json.RawMessage{"result": receipt}
 	var structured map[string]json.RawMessage
 	for _, key := range outputs {
-		if key == "result" {
+		if key == "result" || (len(strict) == 0 || !strict[0]) && key != "planItem" && key != "diff" {
 			continue
 		}
 		if structured == nil {
@@ -326,6 +341,7 @@ func connectorAgentOutputs(outputs []string, receipt json.RawMessage, summary, d
 }
 
 type agentCLIProvider struct {
+	imports []string
 	ref     string
 	proxy   string
 	machine string
@@ -424,7 +440,10 @@ func (r *connectorAgentRuntime) provider(ctx context.Context, node workflow.Node
 	}
 	var agent struct {
 		Spec struct {
-			Provider      string `yaml:"defaultProvider"`
+			Provider string `yaml:"defaultProvider"`
+			Startup  struct {
+				Imports []string `yaml:"imports"`
+			} `yaml:"startup"`
 			ProxyProvider string `yaml:"proxyProvider"`
 			Remote        struct {
 				Provider string `yaml:"provider"`
@@ -454,6 +473,7 @@ func (r *connectorAgentRuntime) provider(ctx context.Context, node workflow.Node
 		}
 		provider.proxy = proxy
 	}
+	provider.imports = agent.Spec.Startup.Imports
 	provider.machine = agent.Spec.Remote.Provider
 	provider.ref = "Provider/global/" + ref
 	return provider, nil

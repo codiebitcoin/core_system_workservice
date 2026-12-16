@@ -4,7 +4,6 @@ package main
 
 import (
 	"fmt"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionpolicy"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,6 +15,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/runtimestore"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionpolicy"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sqlcompat"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/secretstore"
 )

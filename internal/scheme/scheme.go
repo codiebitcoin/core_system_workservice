@@ -7,6 +7,7 @@ package scheme
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"strconv"
 	"strings"
@@ -360,6 +361,16 @@ func (s *Scheme) EnableDocuments() {
 
 // runtimeKind adds database-backed Provider addresses without changing legacy global refs.
 func (s *Scheme) runtimeKind(k Kind) Kind {
+	// Project optional session fields without mutating the persisted root scheme.
+	if s.documents && (k.Name == "Agent" || k.Name == "Workflow") {
+		fields := map[string]any{"imports": "?[]ref"}
+		if k.Name == "Agent" {
+			fields = map[string]any{"startup": "?object", "chatProvider": "?ref"}
+		}
+		maps.Copy(fields, k.Spec)
+		k.Spec = fields
+		k.Widgets = DescribeKindWidgets(k)
+	}
 	if s.documents && k.Name == "Provider" {
 		k.Storage += " | systems/<s>/providers/<name>.yaml | systems/<s>/instances/<i>/providers/<name>.yaml"
 	}

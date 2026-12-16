@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 	"strings"
 	"testing"
+
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionpolicy"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
 type workFixture map[string]string
@@ -51,5 +53,50 @@ func TestAgentWorkRuntimeSwap(t *testing.T) {
 		if _, err := resolveWorker(ctx, f, "cored", &n); err == nil || !strings.Contains(err.Error(), "版本") {
 			t.Fatal("stale binding accepted", err)
 		}
+	}
+}
+
+type workerMemoryStore struct {
+	repository.Repository
+	repository.SessionConfigStore
+	rows []repository.SessionWriteback
+}
+
+func (s *workerMemoryStore) AppendSessionWriteback(_ context.Context, wb repository.SessionWriteback) error {
+	s.rows = append(s.rows, wb)
+	return nil
+}
+func (s *workerMemoryStore) MemoryRows(context.Context, string, int) ([]repository.SessionWriteback, error) {
+	return s.rows, nil
+}
+func TestAgentWorkExperienceReuse(t *testing.T) {
+	src := &workerMemoryStore{}
+	r := &connectorAgentRuntime{repo: src}
+	ctx := context.Background()
+	e, err := sessionpolicy.Resolve(ctx, nil, "cored", "WorkScheme/global/default", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := workflow.NodeView{AgentRef: "Agent/global/dsh", AgentWorkRef: e.Ref}
+	run := workflow.RunRecord{WorkflowScope: "cored", Workflow: "first", Involved: "Repository/cored/sample"}
+	key, _, err := r.workerContext(ctx, run, n, e, map[string]any{})
+	if err != nil || key == "" {
+		t.Fatal(err)
+	}
+	r.writeExperience(ctx, run, n, e, key, connectorAgentReceipt{SessionID: "demo"}, `{"verdict":"done","filesTouched":["test.go"],"lessons":["check the version"]}`)
+	if len(src.rows) != 1 || len(src.rows[0].FilesTouched) != 1 {
+		t.Fatal(src.rows)
+	}
+	run.Workflow = "second"
+	n.AgentRef = "Agent/global/codex"
+	in := map[string]any{}
+	another, _, err := r.workerContext(ctx, run, n, e, in)
+	if err != nil || another != key || strings.TrimSpace(in["work"].(map[string]any)["memory"].(string)) != "check the version" {
+		t.Fatal(in, err)
+	}
+	e.Memory.Writeback = false
+	r.writeExperience(ctx, run, n, e, key, connectorAgentReceipt{}, `{}`)
+	if len(src.rows) != 1 {
+		t.Fatal("writeback disabled")
 	}
 }

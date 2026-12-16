@@ -22,8 +22,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/contextidx"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionpolicy"
 	"io"
 	"math/rand"
 	"net/http"
@@ -36,10 +34,12 @@ import (
 	"time"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/brand"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/contextidx"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docimport"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/intake"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/pagination"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionpolicy"
 	"gopkg.in/yaml.v3"
 )
 

@@ -374,3 +374,24 @@
 .cc-app .builtin-policy { padding: 6px 12px; font-size:13px; }
 .cc-app .builtin-policy summary { cursor:pointer; }
 .cc-app [data-turn-sources] { max-height: 150px; overflow:auto; }
+.cc-app .settings-quick-config .scheme-switches { flex-wrap:wrap; margin-block:12px 22px; gap:12px 24px; }
+.cc-app .settings-quick-config .scheme-switches label { display:inline-flex; gap:6px; align-items:center; }
+.cc-app .memory-grid input { min-width:0; }
+.cc-app .settings-quick-config details { border-top:1px solid var(--workspace-line); padding-top:14px; }
+.cc-app .binding-panel { padding:clamp(14px, 2vw, 24px); }
+.cc-app .binding-panel fieldset { border:none; margin:0; padding:0; min-width:0; }
+.cc-app .binding-panel summary { font-weight:600; cursor:pointer; }
+.cc-app .binding-panel [data-binding-node] { margin-block:18px; border-top:1px solid var(--workspace-line); padding-top:14px; }
+.cc-app .binding-panel label { display:block; margin-top:10px; font-size:var(--fs-small); }
+.cc-app .binding-panel label input.inp { display:block; margin-top:6px; width:100%; }
+.cc-app .binding-fields { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr)); }
+@media(max-width:600px) {
+ .cc-app .scheme-toolbar select { width:100%; min-width:0; }
+ .cc-app .policy-refs b { flex:0 0 100%; }
+ .cc-app .policy-refs { gap:5px 10px; }
+ .cc-app .builtin-policy { overflow-wrap:anywhere; max-height:38vh; overflow:auto; }
+}
+.cc-app .scheme-imports { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:16px; margin-top:18px; font-size:var(--fs-small); }
+.cc-app .scheme-imports label { display:block; overflow-wrap:anywhere; }
+.cc-app .scheme-imports :is(select,b + label) { margin-top:6px; }
+.cc-app .scheme-imports select { width:100%; }

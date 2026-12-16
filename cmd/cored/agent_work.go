@@ -127,8 +127,13 @@ func resolveWorker(ctx context.Context, src sessionpolicy.Reader, scope string, 
 		if slices.Contains(e.Rules.DeniedTools, tool) {
 			return e, fmt.Errorf("工具 %s 被禁止", tool)
 		}
-		if len(n.Startup) > 0 && !slices.ContainsFunc(n.Startup, func(c workflow.AgentCapability) bool { return slices.Contains(c.Ops, tool) }) {
+		if n.AgentWorkRef != "" && !slices.ContainsFunc(n.Startup, func(c workflow.AgentCapability) bool { return slices.Contains(c.Ops, tool) }) {
 			return e, fmt.Errorf("启动导入缺少工具 %s", tool)
+		}
+	}
+	for _, key := range e.Rules.RequiredInputs {
+		if !slices.Contains(n.ContextFields, key) && !slices.Contains([]string{"run", "workflow", "node", "workflowDesign", "checkout", "planItem"}, key) && !(key == "previousRound" && n.ContextPreviousRound) {
+			return e, fmt.Errorf("规则要求通过 contextPassing.fields 提供 %s", key)
 		}
 	}
 	for _, key := range e.Rules.RequiredOutputs {

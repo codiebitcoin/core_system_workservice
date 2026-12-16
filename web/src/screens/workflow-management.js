@@ -1,3 +1,4 @@
+import { wireWorkflowBindings, workflowBindingsHtml } from './workflow-bindings.js';
 import { esc, trunc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
 import { listRoute } from '../core/paged-list.js';
@@ -184,7 +185,7 @@ async function renderDetail(el, host, ctx, scope, name) {
   const draw = () => {
     pageHeading.innerHTML = workspaceHeading(row.title, link(route, '返回管理') + link(runRoute(row), '查看运行', true),
       [scope === 'global' ? tr('全局') : scope, row.title !== name ? name : ''].filter(Boolean).join(' · '));
-    host.innerHTML = '<section class="workspace-surface" data-wfm-document><div class="workspace-section-heading"><h2>' +
+    host.innerHTML = workflowBindingsHtml(declaration?.spec,row.stored && object.data.editable!==false) + '<section class="workspace-surface" data-wfm-document><div class="workspace-section-heading"><h2>' +
       esc(tr('设计文档')) + '</h2><div class="workspace-row-actions">' +
       (docRoute ? link(docRoute, '打开文档') + (!doc.readOnly ? link(docRoute + '/edit', '编辑文档') : '') : '') +
       '</div></div><div class="workspace-document">' + designPreviewHtml(doc) + '</div></section>' +
@@ -193,6 +194,7 @@ async function renderDetail(el, host, ctx, scope, name) {
       '</div></div><div class="workspace-document">' + (raw
         ? yamlToCards(raw, { dropKeys: ['apiVersion', 'kind', 'metadata', 'status'] }) + rawDisclosure(tr('查看原文'), raw)
         : '<p class="small faint">' + esc(tr('内置声明随 cored 发布')) + '</p>') + '</div></section>';
+    wireWorkflowBindings(host,ctx,declaration,raw,row.resourceVersion,()=>renderDetail(el,host,ctx,scope,name));
     bindDesignPreview(host);
     bindActions(host, ctx, [row], (_, change) => {
       if (change.deleted) ctx.go(route);

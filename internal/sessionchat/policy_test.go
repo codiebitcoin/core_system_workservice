@@ -3,11 +3,12 @@ package sessionchat
 import (
 	"context"
 	"encoding/json"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 )
 
 type policyObjects struct{ off bool }

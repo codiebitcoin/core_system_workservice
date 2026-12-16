@@ -375,7 +375,8 @@ export function openDocChat(opts) {
         // 写面 /v1/design-docs/apply——DocApplied 由后端 apply 管线必发）。两屏同一 diff→人审→Apply 语言。
         let r;
         if (typeof o.applyModified === 'function') {
-          const confirmation=o.draftDoc?await approveDesign(o.ctx,[{path:o.draftDoc.repo+'/'+o.draftDoc.path,old:current,next:modified}]):{};
+          const state = o.draftDoc && sessionId && f?.state ? await f.state(sessionId).catch(()=>null) : null;
+          const confirmation=o.draftDoc?await approveDesign(o.ctx,[{path:o.draftDoc.repo+'/'+o.draftDoc.path,old:current,next:modified}],state?.data?.policy):{};
           if(!confirmation){if(msg)msg.textContent=tr('草稿已保留');return;}
           r = await o.applyModified(modified,{...confirmation,sessionId});
         } else {

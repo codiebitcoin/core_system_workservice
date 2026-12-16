@@ -9,3 +9,5 @@ Workflow 是定义，Run 是一次执行。排查 Run 时，先看触发事件�
 ## Agent 节点双引用
 
 节点保留流程编排、输入传递、agentRef 和 agentWorkRef。执行配置见 [Agent](#/designdoc/cored-builtin/concepts%2Fagent.md)，工作定义和两个流程复用一份工作的示例见 [WorkScheme](#/designdoc/cored-builtin/concepts%2Fworkscheme.md)。流程级 imports 会传给支持方案的 Agent 节点。可在流程、工作定义或节点上导入 [MemoryScheme](#/designdoc/cored-builtin/concepts%2Fmemoryscheme.md) 与 [RuleScheme](#/designdoc/cored-builtin/concepts%2Frulescheme.md)。
+
+在 Workflow 管理的详情页展开「执行方案与工作方案」。在 Workflow 导入记忆方案，在节点选择 Agent、工作方案和附加规则。原有节点迁移前须先将提示词、业务资料、工具、产物和执行配置分别保存至对应的工作方案及 Agent。核实新方案后勾选迁移并预检，检查差异再提交。

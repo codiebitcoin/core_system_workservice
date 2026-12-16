@@ -11,8 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionchat"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionpolicy"
 	"log"
 	"net/http"
 	"strings"
@@ -24,6 +22,8 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/pagination"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/permission"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionchat"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionpolicy"
 )
 
 // DesignDocs 设计文档面（docrepo.Set 满足；接口化便于测试注入假面）。
@@ -670,7 +670,11 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 				return
 			}
 		}
-		if req.ExpectedDraftAt != "" {
+		if req.ExpectedDraftAt != "" && req.FromDraft && acceptedDraft.UTC().Format(time.RFC3339Nano) != req.ExpectedDraftAt {
+			writeJSON(w, 409, map[string]string{"error": "草稿已变化，请重新确认"})
+			return
+		}
+		if req.ExpectedDraftAt != "" && !req.FromDraft {
 			if drafts == nil {
 				writeJSON(w, 503, map[string]string{"error": "草稿暂不可读"})
 				return

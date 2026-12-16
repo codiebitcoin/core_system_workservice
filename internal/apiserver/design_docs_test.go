@@ -407,3 +407,31 @@ func TestDesignDocsApplyEmptyContentGuard(t *testing.T) {
 		}
 	}
 }
+
+func TestDesignDocsChatFinalConfirmation(t *testing.T) {
+	ts, _, _ := designDocsServer(t)
+	const next = "# 设计修改\n"
+	draft := map[string]any{"repo": "core_design", "path": "concepts/check.md", "content": next, "fieldManager": "console:doc-chat"}
+	if code, body := postDesignDoc(t, ts, "/v1/design-docs/draft", draft); code != 200 {
+		t.Fatal(code, body)
+	}
+	apply := map[string]any{"repo": "core_design", "path": "concepts/check.md", "fromDraft": true, "fieldManager": "console:doc-chat", "expectedDraft": next}
+	if code, body := postDesignDoc(t, ts, "/v1/design-docs/apply", apply); code != 409 {
+		t.Fatal("guard", code, body)
+	}
+	apply["designConfirmed"] = true
+	apply["expectedDraft"] = "previous"
+	if code, body := postDesignDoc(t, ts, "/v1/design-docs/apply", apply); code != 409 {
+		t.Fatal("stale", code, body)
+	}
+	if code, body := get(t, ts, "/v1/design-docs/draft/core_design/concepts/check.md"); code != 200 || body["content"] != next {
+		t.Fatal("lost draft", code, body)
+	}
+	apply["expectedDraft"] = next
+	if code, body := postDesignDoc(t, ts, "/v1/design-docs/apply", apply); code != 200 || body["action"] != "create" {
+		t.Fatal(code, body)
+	}
+	if code, _ := get(t, ts, "/v1/design-docs/draft/core_design/concepts/check.md"); code != 404 {
+		t.Fatal("consumed draft still present")
+	}
+}

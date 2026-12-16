@@ -96,13 +96,19 @@
 .cc-app .chat-li {
   position: relative;
   display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
-  padding: 12px 42px 12px 16px; border: 1px solid var(--border); border-radius: var(--ds-rad-card);
+  padding: 10px 14px 10px 16px; border: 1px solid var(--border); border-radius: var(--ds-rad-card);
   background: var(--panel); color: var(--text); font: inherit; cursor: pointer;
   transition: border-color .12s, background .12s;
 }
 .cc-app .chat-li:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* #234：行右上角「复制链接」纯图标（#221 规范；不写文字）。 */
-.cc-app .chat-li-copy { position: absolute; top: 8px; right: 10px; opacity: .72; }
+.cc-app .chat-li .chat-li-copy { position: static; flex: none; white-space: nowrap; opacity: .78; }
+.cc-app .chat-list [data-cc-list-search] { display:flex; gap:8px; flex-wrap:nowrap; align-items:center; min-width:0; }
+.cc-app .chat-list [data-cc-list-search] input { flex:1; min-width:0; }
+@media(max-width: 680px) {
+ .cc-app .chat-list [data-cc-list-search] { width:100%; }
+ .cc-app .chat-li { gap:8px; padding-inline:10px; }
+ .cc-app .chat-list .chat-top-actions { margin-left:0; }
+}
 .cc-app .chat-li-copy:hover, .cc-app .chat-li-copy:focus-visible { opacity: 1; }
 .cc-app .chat-li:hover { border-color: var(--accent-dim); background: var(--panel-2); }
 .cc-app .chat-li.active { border-color: var(--accent); }
