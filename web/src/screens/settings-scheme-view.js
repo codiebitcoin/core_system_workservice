@@ -27,22 +27,42 @@ export function schemeValue(value) {
   return String(value);
 }
 
+// 字段按路径首段（group）分层：一层组 summary，二层字段值。空组不渲染。
+function groupFields(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    const head = String(row.path || '').split('.')[0] || tr('其他');
+    if (!groups.has(head)) groups.set(head, []);
+    groups.get(head).push(row);
+  }
+  return groups;
+}
+
 export function schemeDetailsHtml({ ref, description, fields, document, route, routeLabel = '打开完整对象', compare = false }) {
   const rows = compare ? fields.filter(({ value, next }) => JSON.stringify(value) !== JSON.stringify(next)) : fields;
   const valueHtml = (caption, value, cls = '') => '<dd' + (cls ? ' class="' + cls + '"' : '') +
     '><span class="settings-value-caption">' + esc(tr(caption)) + '</span>' + esc(schemeValue(value)) + '</dd>';
-  const entries = rows.map(({ path, label, value, next, help, hotReload }) => '<div><dt>' + esc(tr(label)) +
+  const rowHtml = ({ path, label, value, next, help, hotReload }) => '<div><dt>' + esc(tr(label)) +
     '<code>' + esc(path) + '</code></dt>' + valueHtml('当前值', value) +
     (compare ? valueHtml('修改值', next, 'settings-value-next') : '') +
     (help || hotReload != null ? '<dd class="settings-scheme-help">' + esc(tr(help || '')) +
       (hotReload == null ? '' : ' <span class="chip tiny ' + (hotReload ? 'ok' : 'warn') + '">' +
-        esc(tr(hotReload ? '保存后自动生效' : '重启后生效')) + '</span>') + '</dd>' : '') + '</div>').join('');
+        esc(tr(hotReload ? '保存后自动生效' : '重启后生效')) + '</span>') + '</dd>' : '') + '</div>';
+  // 文字版 scheme 默认置顶展开：先给人读全文，再按需钻取分组字段（低密度卡片改为分层 expand）。
+  const textTop = document
+    ? '<details class="settings-scheme-text" open><summary>' + esc(tr(compare ? '修改后 Scheme 全文' : 'Scheme 文字版')) + '</summary>' +
+      '<pre class="md-pre"><code>' + esc(dumpYaml(document)) + '</code></pre></details>'
+    : '';
+  const groups = groupFields(rows);
+  const layers = Array.from(groups, ([name, items]) => '<details class="settings-scheme-group"><summary>' +
+    esc(name) + ' <span class="faint">(' + items.length + ')</span></summary>' +
+    '<dl class="settings-scheme-fields' + (compare ? ' settings-scheme-compare' : '') + '">' +
+    items.map(rowHtml).join('') + '</dl></details>').join('');
   return '<div class="settings-scheme-details"><p class="settings-scheme-ref"><code>' + esc(ref) + '</code></p>' +
     (description ? '<p>' + esc(description) + '</p>' : '') +
-    (entries ? '<dl class="settings-scheme-fields' + (compare ? ' settings-scheme-compare' : '') + '">' + entries + '</dl>'
+    textTop +
+    (layers ? '<div class="settings-scheme-layers">' + layers + '</div>'
       : '<p class="small faint">' + esc(tr(compare ? '当前没有待保存的变更。' : '本组暂无可展示的字段。')) + '</p>') +
-    (document && entries ? '<details><summary>' + esc(tr(compare ? '查看修改后字段 YAML' : '查看本页字段 YAML')) + '</summary><pre><code>' +
-      esc(dumpYaml(document)) + '</code></pre></details>' : '') +
     (route ? '<a class="btn btn-secondary sm" data-settings-object-link href="#/' + esc(route) + '">' +
       esc(tr(routeLabel)) + '</a>' : '') + '</div>';
 }

@@ -265,6 +265,17 @@
 .cc-app .settings-notes dt { font-weight: 620; color: var(--text); }
 .cc-app .settings-notes dd { margin: 2px 0 0; }
 .cc-app .settings-scheme-details summary { cursor: pointer; color: var(--text-2); }
+/* 分层展示：默认文字版全文置顶，字段按组折叠——信息密度优先，按需展开。 */
+.cc-app .settings-scheme-text > summary,
+.cc-app .settings-scheme-group > summary {
+  padding: 7px 0; font-weight: 620; color: var(--text);
+  border-block-start: 1px solid var(--workspace-line);
+}
+.cc-app .settings-scheme-text > summary::marker,
+.cc-app .settings-scheme-group > summary::marker { color: var(--accent); }
+.cc-app .settings-scheme-group > summary .faint { font-weight: 400; }
+.cc-app .settings-scheme-group[open] > summary { border-block-end: 1px solid var(--border); }
+.cc-app .settings-scheme-layers { margin-block-start: 4px; }
 .cc-app .settings-scheme-details pre {
   padding: 12px; margin-block: 8px 12px; background: var(--panel-2);
   border-radius: var(--rad-sm); overflow: auto; max-block-size: 38vh;
