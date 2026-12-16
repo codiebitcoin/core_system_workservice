@@ -86,7 +86,8 @@
 .cc-app .home-more[open] > summary::before { transform: rotate(90deg); }
 .cc-app .home-more > summary span { color: var(--text-3); font-weight: 400; }
 .cc-app .home-more[open] > button { white-space: normal; overflow-wrap: anywhere; }
-.cc-app .home-chat-links { display: flex; flex-wrap: wrap; gap: 12px; font-size: var(--fs-small); }
+/* 2026-12-17：链接行与 composer 卡脱贴——上间距 + 居中（与卡同轴）。 */
+.cc-app .home-chat-links { display: flex; flex-wrap: wrap; gap: 12px; font-size: var(--fs-small); margin: 16px auto 0; justify-content: center; }
 /* R-UX-11 §5：主按钮唯一性——品牌蓝只做强调；发送=暖近黑（chat-send 同源动作色）。 */
 .cc-app .home-send {
   margin-left: auto; flex: none;
@@ -227,5 +228,5 @@
   border-radius: var(--ds-rad-card); box-shadow: 0 8px 32px color-mix(in srgb, var(--text) 6%, transparent);
 }
 .cc-app .home-welcome .home-box:focus-within { border-color: var(--accent); }
-.cc-app .home-welcome .home-text { min-height: 108px; }
+.cc-app .home-welcome .home-text { min-height: 88px; }
 .cc-app .home-welcome .home-tool { white-space: normal; overflow-wrap: anywhere; }

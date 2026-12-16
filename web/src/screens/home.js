@@ -1,4 +1,3 @@
-import { attachmentSubmission, fileComposerHtml, lockAttachmentComposer, mountFileComposer } from './chat-files.js';
 import { ATTENTION_OBJECT_ROUTE } from '../core/object-browse-route.js';
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
@@ -60,7 +59,8 @@ function samplesHtml(tasks) {
     esc(text) + '">' + esc(tr(text)) + '</button>').join('');
 }
 
-/** DeepSeek 式大 composer（home 与总览大屏共用；不含标题）。 */
+/** DeepSeek 式大 composer（home 与总览大屏共用；不含标题）。
+ * 2026-12-17 用户裁决：home composer 不挂附件面（添加文件/从链接添加删除）——纯文本入口。 */
 export function heroComposerHtml(tasks, { info = true } = {}) {
   return '<div class="home-box" data-home-box>' +
     '<textarea class="home-text" data-home-text rows="2" placeholder="' +
@@ -71,7 +71,7 @@ export function heroComposerHtml(tasks, { info = true } = {}) {
     '</div>' +
     '<button type="button" class="home-send" data-home-send aria-label="' + esc(tr('发送')) + '" title="' + esc(tr('发送')) + '">' +
     '<span aria-hidden="true">↑</span></button>' +
-    '</div>' + fileComposerHtml() + '</div>' +
+    '</div></div>' +
     (info ? homeInfoBarHtml() : '') +
     '<div class="home-note" data-home-note aria-live="polite"></div>';
 }
@@ -110,68 +110,56 @@ export async function submitHome(el, ctx) {
   const btn = el.querySelector('[data-home-send]');
   const text = String((ta && ta.value) || '').trim();
   const f = chatFaces('create', 'send');
-  const upload = typeof f?.sendFiles === 'function' ? attachmentSubmission(el, text) : null;
-  if ((!text && !upload) || btn?.disabled) return false;
+  if (!text || btn?.disabled) return false;
   if (!f || typeof f.send !== 'function' || typeof f.create !== 'function') {
     note(el, tr('对话通路未注入，消息未发送'));
     return false;
   }
   if (btn) btn.disabled = true;
-  lockAttachmentComposer(el, true);
   note(el, tr('正在创建会话…'));
-  let sid = upload?.sessionId || '';
+  let sid = '';
   let crStatus = 0;
   let createError = '';
-  if (!sid) {
-    try {
-      const cr = await f.create();
-      crStatus = Number(cr?.status) || 0;
-      createError = String(cr?.data?.error || '');
-      if (crStatus === 200 && cr.data?.sessionId) sid = String(cr.data.sessionId);
-    } catch (error) {
-      createError = String(error?.message || error);
-    }
+  try {
+    const cr = await f.create();
+    crStatus = Number(cr?.status) || 0;
+    createError = String(cr?.data?.error || '');
+    if (crStatus === 200 && cr.data?.sessionId) sid = String(cr.data.sessionId);
+  } catch (error) {
+    createError = String(error?.message || error);
   }
   if (!sid) {
     if (btn) btn.disabled = false;
-    lockAttachmentComposer(el, false);
     // #289：失败词形带原因（405=只读禁写等）——不再裸「新会话创建失败（405）」。
     const reason = sessionCreateErrorWordOf(crStatus);
     note(el, reason || (tr('新会话创建失败') + '（' + (crStatus || tr('网络')) +
       (createError ? ' · ' + createError : '') + '）'));
     return false;
   }
-  if (upload) upload.sessionId = sid;
   note(el, tr('正在发送…'));
   let r;
   try {
-    r = upload ? await f.sendFiles(sid, text, upload.files, upload.key) : await f.send(sid, text);
+    r = await f.send(sid, text);
   } catch (e) {
     r = { status: 0, data: { error: String((e && e.message) || e) } };
   }
   if (r && r.status === 200) {
-    lockAttachmentComposer(el, false, upload);
     if (ta && String(ta.value).trim() === text) ta.value = '';
     note(el, tr('已送达，正在打开会话…'));
     ctx.go(sessionRoute(sid));
     return true;
   }
   if (btn) btn.disabled = false;
-  lockAttachmentComposer(el, false);
   note(el, tr('发送失败') + '（' + String((r && r.status) || 0) +
-    ((r && r.data && r.data.error) ? ' · ' + String(r.data.error) : '') + '）');
+    ((r && r.data && r.data.error) ? ' · ' + String((r && r.data && r.data.error) || '') : '') + '）');
   return false;
 }
 
-/** 绑定 composer 行为（home 与总览大屏共用）。 */
+/** 绑定 composer 行为（home 与总览大屏共用；纯文本入口——附件面已随 2026-12-17 裁决退役）。 */
 export function bindHeroComposer(el, ctx) {
   const ta = el.querySelector('[data-home-text]');
   const btn = el.querySelector('[data-home-send]');
   if (!ta || !btn) return;
-  mountFileComposer(el, ta, {
-    enabled: () => typeof chatFaces('create', 'send')?.sendFiles === 'function',
-    dropTarget: el.querySelector('[data-home-box]'),
-  });
   ta.addEventListener('input', () => autoGrow(ta));
   ta.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); submitHome(el, ctx); }
