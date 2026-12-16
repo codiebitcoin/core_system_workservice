@@ -74,7 +74,7 @@ function callerMeta(caller) {
   return esc([caller.scope, ...caller.nodes.map((node) => node.name).filter(Boolean)].join(' · '));
 }
 
-export function agentOverviewHtml(ref, content, edit, deleteButton, back) {
+export function agentOverviewHtml(ref, content, edit, deleteButton, back, body = '') {
   const spec = loadYaml(content)?.spec || {};
   const permission = permissionViewOf(content);
   const rules = words(spec.globalRuleRefs);
@@ -85,7 +85,7 @@ export function agentOverviewHtml(ref, content, edit, deleteButton, back) {
     '<h1>' + esc(ref.name) + '</h1><div class="agent-object-meta">' +
     '<code>' + esc('Agent / ' + ref.scope) + '</code><span>r' + esc(ref.rv || 0) + '</span>' +
     (spec.runtime ? '<span>' + esc(spec.runtime) + '</span>' : '') +
-    '</div></div>' + deleteButton + '</header>' +
+    '</div></div>' + deleteButton + '</header>' + body +
     '<div class="agent-topology">' +
     '<section class="agent-info-card"><h2>' + esc(tr('上游调用')) + '</h2><div data-agent-upstream></div></section>' +
     '<section class="agent-info-card"><h2>' + esc(tr('下游依赖')) + '</h2><div data-agent-downstream></div></section></div>' +
@@ -100,8 +100,8 @@ export function agentOverviewHtml(ref, content, edit, deleteButton, back) {
     esc(permission.mode + ' · ' + permission.authLevel + '/5') + '</code>' +
     (!permission.declared ? ' <span>' + esc(tr('默认配置')) + '</span>' : '') +
     (roles.length ? ' ' + ruleRefs(roles) : '') + '</div></div></section>' +
-    '<details class="agent-declaration"><summary>' + esc(tr('YAML 声明')) + '</summary>' +
-    yamlTextView(content) + '</details></section>';
+    (body ? '' : '<details class="agent-declaration"><summary>' + esc(tr('YAML 声明')) + '</summary>' +
+      yamlTextView(content) + '</details>') + '</section>';
 }
 
 export async function bindAgentOverview(el, ctx, ref, content) {

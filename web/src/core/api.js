@@ -186,8 +186,9 @@ export function createApi(base = '', paths = {}) {
     /* ---------- 既有只读面 ---------- */
     /* R1（§19.2）：scope 恒显式（cored 词形「写入/读取需显式 scope」——global 亦不省，
      * 省略=400「scope 与 storage 模板不相容」噪声 15 条/页+正文恒注水中）。 */
-    object: (kind, scope, name) =>
-      request('v1/objects/' + enc(kind) + '/' + enc(name) + '?scope=' + enc(scope || 'global')),
+    object: (kind, scope, name, { editor = false, signal } = {}) =>
+      request('v1/objects/' + enc(kind) + '/' + enc(name) + '?scope=' + enc(scope || 'global') +
+        (editor ? '&view=editor' : ''), { signal }),
     /* 反向关联读面（对象详情/任务详情）：正文引用它的文档 + 以它为 involved 的运行 +
      * 事件 + 以它为主体的审批判定。四组一次取回，页面不再拼三个面。 */
     related: (kind, scope, name) =>
@@ -207,8 +208,12 @@ export function createApi(base = '', paths = {}) {
     },
     kinds: () => request('v1/scheme/kinds'),
     drafts: () => request('v1/drafts'),
-    draft: (kind, name, scope) =>
-      request('v1/drafts/' + enc(kind) + '/' + enc(name) + (scope && scope !== 'global' ? '?scope=' + enc(scope) : '')),
+    draft: (kind, name, scope, { editor = false, signal } = {}) => {
+      const query = new URLSearchParams();
+      if (scope && scope !== 'global') query.set('scope', scope);
+      if (editor) query.set('view', 'editor');
+      return request('v1/drafts/' + enc(kind) + '/' + enc(name) + (query.size ? '?' + query : ''), { signal });
+    },
     events: (limit = 200, params = {}) => {
       const q = new URLSearchParams({ limit: String(Number(limit) || 200) });
       Object.keys(params || {}).forEach((k) => {

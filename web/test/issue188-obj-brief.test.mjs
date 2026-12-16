@@ -31,7 +31,7 @@ test('#188 诚实降级：LLM 缺席=seed 词形带「来自声明注释」标�
 test('#188 简介区插位于 YAML 上方 + Apply 末步失效钩子接线', () => {
   const html = objEditScreenHtml(ref, base, gate, objSessionModelOf(rows, base, 0), '', briefStateHtml({ pending: true }));
   const brief = html.indexOf('obj-brief');
-  const yaml = html.indexOf('doc-render-wrap');
+  const yaml = html.indexOf('md-raw');
   assert.ok(brief > -1 && yaml > -1 && brief < yaml, '简介区在 YAML 展示之前');
   const src = read('screens/objects.js');
   assert.match(src, /invalidateBrief\(ref\.kind/, 'Apply 成功后清简介缓存（末步失效）');

@@ -1226,3 +1226,19 @@
   .cc-app .agent-topology { grid-template-columns: minmax(0, 1fr); }
   .cc-app .agent-rule-row { grid-template-columns: minmax(max-content, 100px) minmax(0, 1fr); }
 }
+
+/* Object reading uses the same surface and geometry as Workflow runs. */
+.cc-app .object-document { margin-bottom: 16px; }
+.cc-app .object-document-content { min-width: 0; }
+.cc-app .object-document-content .md-cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 8px;
+}
+.cc-app .object-document-content .md-card { min-width: 0; }
+.cc-app .object-document-content .md-chip { white-space: normal; }
+.cc-app .object-document-prose { margin-bottom: 18px; }
+.cc-app .object-document-prose h3 { margin: 0 0 6px; font-size: 15px; font-weight: 640; }
+.cc-app .object-document-prose :last-child { margin-bottom: 0; }
+.cc-app .object-document .md-raw-pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.cc-app .object-document-tracking { margin-top: 12px; }
+.cc-app .object-document-tracking > summary { cursor: pointer; padding: 12px 18px; color: var(--text-2); }

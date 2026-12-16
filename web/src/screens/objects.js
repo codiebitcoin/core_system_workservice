@@ -16,9 +16,13 @@ import { loadYaml, renderMarkdown, rawDisclosure, splitFrontmatter, yamlTextView
 import { paintMetaHeader, isGitAddressedRef } from '../render/meta-header.js';
 import { htmlModal, confirmModal } from './modal.js';
 import { chatFaces } from '../core/core-faces.js';
-import { openDocChat, extractYamlBlock, buildEditPrompt, transcriptRows, rowsHtmlOf as chatRowsHtml } from './doc-chat.js';
+import { openDocChat, extractYamlBlock, extractDocBlock, buildEditPrompt, buildDocEditPrompt, transcriptRows, rowsHtmlOf as chatRowsHtml } from './doc-chat.js';
 import { diffLines, renderDiff, hunksOf } from '../render/diff.js';
 import { t as tr } from '../core/i18n.js';
+import { bindDesignPreview } from './design-preview.js';
+import { objectDocumentHtml, objectDocumentOf, objectTitleOf } from './object-document.js';
+import { workspaceHeading } from './workspace-heading.js';
+import { bindObjectHistory } from './object-history.js';
 import { copyLinkBtn } from '../core/trace.js';
 // #161 scope 跨屏同源视图态（#156 objlist / #161 tree 共用同一筛选值）。
 import { sharedScopeOf, setSharedScope } from '../core/scope-state.js';
@@ -2051,7 +2055,8 @@ function hydrateKindRegs(el, ctx) {
         if (ctx.route === 'objlist') renderList(el, ctx);
         else if (ctx.params && ctx.params.kind && ctx.params.name) {
           const objs = ctx.store.objects();
-          const hit = objs.find((o) => o.kind === ctx.params.kind && o.name === ctx.params.name);
+          const hit = objs.find((o) => o.kind === ctx.params.kind && o.name === ctx.params.name &&
+            (o.scope || 'global') === (ctx.params.scope || 'global'));
           if (hit) renderEditor(el, ctx, hit);
         }
       }
@@ -2060,12 +2065,12 @@ function hydrateKindRegs(el, ctx) {
 }
 
 /** session 回复 → 草稿栈（最后一个合法 YAML 块为当前草稿；累积不丢历史）。 */
-export function sessionDraftsOf(rows) {
+export function sessionDraftsOf(rows, format = '') {
   const out = [];
   (rows || []).forEach((r) => {
     if (!r || r.kind !== 'assistant' || !r.text) return;
-    const y = extractYamlBlock(r.text);
-    if (!y) return;
+    const y = format ? extractDocBlock(r.text) : extractYamlBlock(r.text);
+    if (!y || (format === 'frontmatter' && !splitFrontmatter(y).fm)) return;
     if (out.length && out[out.length - 1] === y) return;
     out.push(y);
   });
@@ -2073,8 +2078,9 @@ export function sessionDraftsOf(rows) {
 }
 
 /** session 编辑屏模型（左成品 / 右会话；草稿 diff 纯函数）。 */
-export function objSessionModelOf(rows, current, active) {
-  const drafts = sessionDraftsOf(rows);
+export function objSessionModelOf(rows, current, active, saved = '', format = '') {
+  const drafts = sessionDraftsOf(rows, format);
+  if (saved && drafts[0] !== saved) drafts.unshift(saved);
   const idx = drafts.length ? Math.min(Math.max(0, Number(active) || 0), drafts.length - 1) : -1;
   const next = idx >= 0 ? drafts[idx] : '';
   const lines = diffLines(String(current || ''), next);
@@ -2165,13 +2171,15 @@ export function draftWithEnabledToggled(content) {
 /** session 编辑屏 HTML（纯函数）：左文档成品 / 右会话+草稿+Apply 吸底。
  * #185：删除入口挂真实路由屏（renderEditor）而非旧 renderScreen 死代码——delBtnHtml 由
  * renderEditor 以工作台当前 rv + 写面闸生成；缺席=不渲染按钮（纯函数零 DOM 依赖）。 */
-export function objEditScreenHtml(ref, content, edit, session, relatedHtml, briefHtml, delBtnHtml = '', returnTo = 'objlist', viewing = false) {
+export function objEditScreenHtml(ref, content, edit, session, relatedHtml, briefHtml, delBtnHtml = '', returnTo = 'objlist', viewing = false, editFrom = '') {
   const o = ref || {};
   const agent = o.kind === "Agent";
   const editing = edit.editable && !viewing;
   const editLink = viewing && edit.editable ? '<a class="btn btn-primary sm" data-object-edit href="#/' +
-    esc(listRoute(objRoute(o.kind, o.scope, o.name) + '/edit', { from: returnTo })) + '">' + esc(tr('编辑')) + '</a>' : '';
+    esc(listRoute(objRoute(o.kind, o.scope, o.name) + '/edit', { from: editFrom || returnTo })) + '">' + esc(tr('编辑')) + '</a>' : '';
   const backLabel = viewing ? '返回清单' : '返回';
+  const doc = objectDocumentOf(content, isMarkdownDoc(o.kind, o.name));
+  const title = objectTitleOf(doc, o.name);
   const designButton = o.kind === 'Scheme' && o.scope === 'builtin' && o.name === 'default'
     ? chipGo(tr('出厂 Scheme'), 'designdoc/cored-builtin/configuration%2Fdefault-scheme.md', 'acc', true)
     : ['Workflow', 'ChatMode', 'NodeExecuteOps'].includes(o.kind)
@@ -2184,22 +2192,26 @@ export function objEditScreenHtml(ref, content, edit, session, relatedHtml, brie
     ? '<button type="button" class="btn btn-chip sm" data-objs-enabled="' + tg.value + '" title="' +
       esc(tr('点按翻转 enabled——生成草稿，确认 Apply 后生效')) + '">' + esc(tr('Enabled ') + (tg.value ? tr('开') : tr('关'))) + '</button>'
     : '';
+  const body = '<section class="workspace-surface object-document" data-object-document>' +
+    '<header class="workspace-section-heading"><h2>' + esc(tr('正文')) + '</h2>' +
+    '<div class="workspace-row-actions">' + designButton + editLink + '</div></header>' +
+    '<div class="workspace-document"><div data-meta-header-slot></div>' + (briefHtml || '') +
+    objectDocumentHtml(doc, o.kind === 'Doc' ? documentRefRenderer(o) : undefined) + '</div></section>';
+  const history = o.rv && !isGitAddressedRef(o)
+    ? '<details data-object-history><summary>' + esc(tr('版本记录')) +
+      '</summary><div data-object-history-list></div><div data-object-history-preview></div></details>' : '';
+  const tracking = relatedHtml || history ? '<details class="workspace-surface object-document-tracking">' +
+    '<summary>' + esc(tr('相关记录')) + '</summary><div class="workspace-document">' + (relatedHtml || '') + history + '</div></details>' : '';
+  const notice = '<div data-obj-crud-msg>' + crudNoticeHtml() + '</div>';
   const left = agent
-    ? '<div class="doc-main"><div data-obj-crud-msg>' + crudNoticeHtml() + '</div>' +
-      agentOverviewHtml(o, content, { ...edit, editable: editing }, editLink || delBtnHtml, returnTo) +
-      '<details class="agent-object-history"><summary>' + esc(tr('草稿与设计追踪')) + '</summary>' +
-      (relatedHtml || '') + '</details></div>'
-    : '<div class="doc-main"><div class="doc-headbar"><span class="doc-path mono">' + esc((o.scope || 'global') + '/' + o.name) + '</span>' +
-    kindBadge(o.kind) + ' ' + chip('r' + String(o.rv || 0), 'mute') + ' ' +
-    (edit.editable ? '' : chip(edit.word || tr('不可编辑'), 'warn')) + enabledBtn + editLink + (delBtnHtml || '') + '</div>' +
-    '<div data-obj-crud-msg>' + crudNoticeHtml() + '</div>' +
-    '<div class="doc-meta-row">' + chipGo(tr(backLabel), returnTo, 'mute', true) +
-    designButton +
-    (!edit.editable ? chip(edit.reason, 'warn') : '') + '</div>' +
-    '<div data-meta-header-slot></div>' + (briefHtml || '') + '<div class="doc-render-wrap">' + contentPanel(o.kind, o.name, content, o) + '</div>' +
-    (relatedHtml || '') + '</div>';
+    ? '<div class="doc-main">' + notice + agentOverviewHtml(o, content, { ...edit, editable: editing }, delBtnHtml, returnTo, body) + tracking + '</div>'
+    : '<div class="doc-main">' + notice +
+    workspaceHeading(title, '<a class="btn btn-chip sm" href="#/' + esc(returnTo) + '">' + esc(tr(backLabel)) +
+      '</a>' + enabledBtn + delBtnHtml, [o.kind, o.scope, title === o.name ? '' : o.name, o.rv ? 'r' + o.rv : ''].filter(Boolean).join(' · ')) +
+    (!edit.editable && edit.word ? '<p class="small faint">' + esc([edit.word, edit.reason].filter(Boolean).join(' · ')) + '</p>' : '') +
+    body + tracking + '</div>';
   if (!editing) {
-    return '<div class="view-inner object-read-screen' + (agent ? ' agent-object-screen' : '') + '"><div class="doc-layout">' + left + '</div></div>';
+    return '<div class="view-inner workspace-page object-read-screen' + (agent ? ' agent-object-screen' : '') + '"><div class="doc-layout">' + left + '</div></div>';
   }
   const s = session || { rows: [], drafts: [], changed: false, hunks: 0 };
   const transcript = chatRowsHtml(s.rows);
@@ -2223,7 +2235,7 @@ export function objEditScreenHtml(ref, content, edit, session, relatedHtml, brie
     '<div class="apply-dock">' + (s.changed
       ? '<button type="button" class="btn btn-primary block" data-objs-apply>' + esc(tr('Apply') + ' · ' + s.hunks) + '</button>'
       : '<div class="small faint" data-objs-apply-empty>' + esc(tr('无变更——编辑后 Apply')) + '</div>') + '</div></div>';
-  return '<div class="view-inner' + (agent ? ' agent-object-screen' : '') + '"><div class="doc-layout">' + left + right + '</div></div>';
+  return '<div class="view-inner workspace-page' + (agent ? ' agent-object-screen' : '') + '"><div class="doc-layout">' + left + right + '</div></div>';
 }
 
 /** 路由入口：#/objlist（别名命中 ctx.route=objlist）= 清单屏；#/obj/:kind/:scope/:name = 单对象编辑。
@@ -2453,7 +2465,7 @@ function bindRefSummaryModal(el, ctx) {
   });
 }
 
-async function renderEditor(el, ctx, ref) {
+export async function renderEditor(el, ctx, ref) {
   // #333：raw SessionLog 统一渲染格式化会话页（去 scheme 首屏/禁 AI 修改/无 Apply 面板）。
   if (isRawSessionLogObject(ref)) {
     await renderSessionLogScreen(el, ctx, ref);
@@ -2465,9 +2477,16 @@ async function renderEditor(el, ctx, ref) {
     return;
   }
   const stamp = typeof location !== 'undefined' ? location.hash : '';
-  const read = await ctx.api.object(ref.kind, ref.scope, ref.name);
-  if (!el.isConnected || (typeof location !== 'undefined' ? location.hash : '') !== stamp) return;
-  if (!read.ok) {
+  const current = () => el.isConnected && !ctx.signal?.aborted && (typeof location === 'undefined' || location.hash === stamp);
+  const read = await ctx.api.object(ref.kind, ref.scope, ref.name, { editor: true, signal: ctx.signal });
+  if (!current()) return;
+  const draftListed = ctx.store.drafts?.().some((row) => row?.kind === ref.kind &&
+    (row.scope || 'global') === ref.scope && row.name === ref.name);
+  const showDraft = (read.status === 404 && draftListed) || (ctx.objectEditing && read.ok && draftListed);
+  const draftRead = showDraft && ctx.api.draft ? await ctx.api.draft(ref.kind, ref.name, ref.scope, { editor: true, signal: ctx.signal }) : null;
+  if (!current()) return;
+  const draft = draftRead?.ok ? draftRead.data : null;
+  if (!read.ok && !draft) {
     if (ref.kind === 'Workflow' && read.status === 404) return renderArchivedWorkflow(el, ctx, ref);
     const workload = read.status === 404 && workloadRef([ref.kind, ref.scope, ref.name].join('/'));
     if (workload) return renderWorkloadHistory(el, ctx, workload);
@@ -2475,18 +2494,26 @@ async function renderEditor(el, ctx, ref) {
     return;
   }
   const doc = read.data || {};
-  const content = String(doc.content ?? (typeof read.data === 'string' ? read.data : JSON.stringify(doc, null, 2)));
-  ref = { ...ref, rv: Number(doc.resourceVersion ?? ref.rv ?? 0) };
-  if (ctx.store.cacheDoc) ctx.store.cacheDoc(ref.kind, ref.scope, ref.name, ref.rv, content);
-  const edit = editabilityOf(ref, content, findKindReg(ctx, ref.kind));
+  const content = read.ok ? String(doc.content ?? (typeof read.data === 'string' ? read.data : JSON.stringify(doc, null, 2))) : '';
+  const display = read.ok ? content : String(draft.content || '');
+  ref = { ...ref, rv: Number(read.ok ? doc.resourceVersion ?? ref.rv ?? 0 : 0) };
+  if (read.ok && ctx.store.cacheDoc) ctx.store.cacheDoc(ref.kind, ref.scope, ref.name, ref.rv, content);
+  const edit = doc.editable === false || draft?.editable === false || doc.source === 'design-repo'
+    ? { editable: false, word: tr('只读') }
+    : editabilityOf(ref, display, findKindReg(ctx, ref.kind));
   const key = objSessionStateKey(ref);
   const st = objSessionState.get(key) || { sessionId: '', rows: [], drafts: [], active: 0, timer: null, cur: content };
   if (!st.rows.length && !st.drafts.length) {
     st.cur = content;
     st.baseRV = ref.rv;
   }
+  st.saved = typeof draft?.content === 'string' ? draft.content : '';
+  st.savedRV = Number(draft?.baseResourceVersion ?? ref.rv);
+  st.draftable = doc.draftable !== false;
   objSessionState.set(key, st);
-  const session = objSessionModelOf(st.rows, content, st.active);
+  const document = objectDocumentOf(display, isMarkdownDoc(ref.kind, ref.name));
+  st.format = document.tree ? '' : splitFrontmatter(display).fm ? 'frontmatter' : 'markdown';
+  const session = objSessionModelOf(st.rows, content, st.active, st.saved, st.format);
   /* #304：Scheme 对象侧栏挂「可调字段元信息 + 设计覆盖盘点」——独立页 #/scheme-tunable
    * 退役后，白名单键「当前值/生效（热/装配期）/说明」元信息与 #277 覆盖盘点在编辑器就地呈现。 */
   const tunableCard = ref.kind === 'Scheme'
@@ -2499,13 +2526,18 @@ async function renderEditor(el, ctx, ref) {
   const related = managedObjectStatusHtml(doc.runtime) + relatedDraftsPanel(ref, ctx) +
     '<div data-obj-trace></div>' + '<div data-obj-chain></div>' + tunableCard;
   const from = listStateOf().from || '';
-  const validFrom = /^(?:(?:obj|objlist)(?:\/[^/?#]+)?|chat-design|workflow-design|work-traces|system\/(?:models|agents))(?:\?|$)/.test(from);
+  const validFrom = /^(?:(?:obj|objlist)(?:\/[^/?#]+)?|doc(?:\/[^/?#]+){1,3}|chat-design|workflow-design(?:\/[^/?#]+\/[^/?#]+)?|work-traces|system\/(?:models|agents|scheme))(?:\?|$)/.test(from);
   const back = validFrom ? from : 'objlist';
   const viewing = !ctx.objectEditing;
+  const detailRoute = objRoute(ref.kind, ref.scope, ref.name);
+  const legacyRoute = ctx.legacyObjectRoute ? docRoute(ref.kind, ref.scope, ref.name) : '';
+  const editBack = back.startsWith('doc/') ? back : listRoute(detailRoute, { from: back });
   el.innerHTML = viewing
-    ? objEditScreenHtml(ref, content, edit, session, related, briefPanelHtml(ref, content), '', back, true)
-    : objEditScreenHtml(ref, content, edit, session, related, briefPanelHtml(ref, content),
-      objDeleteBtnHtml(ref, ctx), listRoute(objRoute(ref.kind, ref.scope, ref.name), { from: back }));
+    ? objEditScreenHtml(ref, display, edit, session, related, briefPanelHtml(ref, display), '', back, true, legacyRoute)
+    : objEditScreenHtml(ref, display, edit, session, related, briefPanelHtml(ref, display),
+      read.ok && edit.editable ? objDeleteBtnHtml(ref, ctx) : '', editBack);
+  bindDesignPreview(el, '[data-object-document] .md-code-block');
+  bindObjectHistory(el, ctx, ref);
   const designBtn = el.querySelector('[data-run-config]');
   designBtn?.addEventListener('click', () => void openRunConfigPreview(ctx, designBtn));
   const delBtn = el.querySelector('[data-obj-delete]');
@@ -2555,7 +2587,7 @@ export function managedObjectStatusHtml(runtime) {
 
 function paintEditorPanel(el, ctx, ref, st) {
   const content = st.cur || '';
-  const session = objSessionModelOf(st.rows, content, st.active);
+  const session = objSessionModelOf(st.rows, content, st.active, st.saved, st.format);
   const box = el.querySelector('[data-objs-transcript]');
   if (box) box.innerHTML = chatRowsHtml(st.rows);
   const draftsBox = el.querySelector('.obj-drafts');
@@ -2627,7 +2659,9 @@ function bindEditorSession(el, ctx, ref, st) {
         showSession();
       }
       const first = !st.rows.length;
-      const text = first ? buildEditPrompt(ref, st.cur, intent) : intent;
+      const currentDoc = st.saved || st.cur;
+      const editPrompt = st.format ? buildDocEditPrompt : buildEditPrompt;
+      const text = first ? editPrompt(ref, currentDoc, intent) : intent;
       const r = typeof f.suggestDocument === 'function'
         ? await f.suggestDocument(st.sessionId, text)
         : await f.send(st.sessionId, text, 'queue');
@@ -2675,7 +2709,7 @@ function bindEditorSession(el, ctx, ref, st) {
 
 /** Apply 唯一入口=人点；face rv 现读+乐观锁，409 显式不静默重基。 */
 async function applySessionDraft(el, ctx, ref, st) {
-  const session = objSessionModelOf(st.rows, st.cur, st.active);
+  const session = objSessionModelOf(st.rows, st.cur, st.active, st.saved, st.format);
   if (!session.changed) return;
   /* #304/#316：design 先行闸 kind（Workflow/Scheme）同款确认词（applyAckBodyHtml 单源——
    * 词形/缺省锚统一在 objects-create-gate.js）。勾选框状态在 confirmModal 落 DOM 后读。 */
@@ -2691,16 +2725,20 @@ async function applySessionDraft(el, ctx, ref, st) {
   const yes = await confirmP;
   if (!yes) return;
   designAck = isDesignFirstKind(ref.kind) && (designAck || readApplyAckOf(document));
-  const rv = st.baseRV ?? ref.rv ?? 0;
+  const rv = (st.saved && session.active === 0 ? st.savedRV : st.baseRV) ?? ref.rv ?? 0;
   // 对象工作台改稿=同源多稿动线：落草稿(anchor=对象键)→supersede 同 anchor 其余未终态稿→
   // fromDraft apply；旧后端草稿写面缺席时回退直写（draft-apply.js 单点编排，零 DOM 可测）。
-  const r = await applyWithDraftSupersede(ctx, ref, session.next, {
-    rv,
-    fieldManager: 'console:obj-session',
-    reasonRef: 'obj-session:' + ref.name,
-    summary: tr('对象工作台改草稿：') + ref.kind + '/' + (ref.scope || 'global') + '/' + ref.name,
-    designAck, // #304：Scheme 对象 design 先行确认词随 apply 上行（其余 kind 恒 false，闸词形不变）
-  });
+  const fieldManager = 'console:obj-session';
+  const reasonRef = 'obj-session:' + ref.name;
+  const r = st.draftable
+    ? await applyWithDraftSupersede(ctx, ref, session.next, {
+      rv, fieldManager, reasonRef, designAck,
+      summary: tr('对象工作台改草稿：') + ref.kind + '/' + (ref.scope || 'global') + '/' + ref.name,
+    })
+    : await ctx.api.apply({
+      kind: ref.kind, scope: ref.scope, name: ref.name, content: session.next,
+      resourceVersion: rv, fieldManager, reasonRef, designAck,
+    });
   const msg = (t) => { const n = el.querySelector('[data-objs-msg]'); if (n) n.textContent = String(t || ''); };
   if (!r.ok) {
     let m = tr('Apply 失败：') + String(r.error || r.status) + (r.status === 409 ? tr('（版本已变——请重新进页面）') : '');
@@ -2717,7 +2755,7 @@ async function applySessionDraft(el, ctx, ref, st) {
   const saved = tr('已保存版本 ') + String(r.data?.rv ?? '') +
     (r.data?.schemeUpdated ? ' · ' + tr('scheme 已热刷新（Replace 内存态）') : '');
   invalidateBrief(ref.kind, ref.scope || 'global', ref.name); // #188：Apply 落库=doc 变更——简介缓存末步失效，重进按新 rv 重生成
-  st.drafts = []; st.active = 0; st.rows = [];
+  st.drafts = []; st.active = 0; st.rows = []; st.saved = '';
   await renderEditor(el, ctx, ref);
   msg(saved);
   void refreshSnapshot(ctx);

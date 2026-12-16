@@ -27,7 +27,6 @@ import {
   filterRawSessionRows,
   rawSessionListHtml,
 } from '../src/screens/session-log-list.js';
-import { defaultEditorView } from '../src/screens/editor.js';
 import { filterDocs } from '../src/screens/misc.js';
 import { objlistRows, editabilityOf } from '../src/screens/objects.js';
 import { chatListShellHtml } from '../src/screens/chat.js';
@@ -174,8 +173,6 @@ test('#333 ③ 验收2：终态判定 + 显式解锁带审计原因（解锁后�
   const ed = editabilityOf({ kind: 'SessionLog', scope: 'global', name: 'session-raw-run1-dev' }, '', null);
   assert.equal(ed.editable, false, '对象工作台 editabilityOf 判 raw SessionLog 默认只读');
 
-  assert.equal(defaultEditorView('SessionLog', 'session-raw-run1-dev'), 'session', 'SessionLog 默认走 session 视图');
-  assert.equal(defaultEditorView('Workflow', 'builtin-devops-core'), 'raw', '其他 YAML 对象仍默认 raw 不回退');
 
   const model = parseSessionLog(SAMPLE_CAPTURED_YAML);
   const unlockedHtml = sessionLogViewHtml(model, SAMPLE_CAPTURED_YAML, {
@@ -289,6 +286,6 @@ spec:
 
   const edSrc = readFileSync(fileURLToPath(new URL('../src/screens/editor.js', import.meta.url)), 'utf8');
   const objSrc = readFileSync(fileURLToPath(new URL('../src/screens/objects.js', import.meta.url)), 'utf8');
-  assert.match(edSrc, /renderSessionLogScreen/, 'editor.js 已接线 SessionLog 专用屏');
+  assert.match(edSrc, /renderEditor/, '旧文档路由进入对象详情统一分流');
   assert.match(objSrc, /renderSessionLogScreen/, 'objects.js 已接线 SessionLog 专用屏');
 });

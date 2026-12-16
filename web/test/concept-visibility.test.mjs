@@ -25,7 +25,7 @@ import { tagGroups, tagVocabFromKinds, tagsOfDoc } from '../src/screens/objects.
 import { frontmatterTags, tagsOfRef, aggregateTags, groupByType } from '../src/screens/tags.js';
 import { sessBacklinksHtml } from '../src/screens/chat.js';
 import { matchesApprovalFocus, verdictDocNames, verdictAnchorOf, apVerdictKeyOf } from '../src/screens/approvals.js';
-import { docHistoryRowsHtml } from '../src/screens/editor.js';
+import { docHistoryRowsHtml } from '../src/screens/object-history.js';
 import { renderAuditPayload } from '../src/screens/audit.js';
 import { templatesSectionHtml } from '../src/screens/workflows.js';
 import { DOC_KINDS, deliveriesPanelHtml } from '../src/screens/misc.js';

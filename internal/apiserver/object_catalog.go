@@ -77,13 +77,9 @@ func serveObjectCatalog(w http.ResponseWriter, r *http.Request, objects ObjectSo
 	}
 	runtime := map[string]bool{}
 	kinds := map[string]bool{}
-	engineOnly := map[string]bool{}
 	for _, typ := range sch.ListDocTypes() {
 		runtime[typ.Name] = typ.IsRuntimeDoc() || typ.Category == "audit"
 		kinds[typ.Name] = true
-		engineOnly[typ.Name] = len(typ.Writers) > 0 && !slices.ContainsFunc(typ.Writers, func(writer string) bool {
-			return writer != "workflow-engine"
-		})
 	}
 	kindRegs := map[string]scheme.Kind{}
 	for _, kind := range sch.ListKinds() {
@@ -113,7 +109,7 @@ func serveObjectCatalog(w http.ResponseWriter, r *http.Request, objects ObjectSo
 			}
 		}
 		reg := kindRegs[name]
-		if editable && (engineOnly[name] || catalogTrue(reg.Spec["immutable"]) || catalogTrue(reg.Spec["immutableNodes"])) {
+		if editable && !catalogEditorKind(sch, reg, name) {
 			continue
 		}
 		category := "design"
@@ -148,9 +144,7 @@ func serveObjectCatalog(w http.ResponseWriter, r *http.Request, objects ObjectSo
 			}
 			meta := catalogMetadata(name, o.Content)
 			if editable {
-				fixed := reg.Builtin && slices.Contains(reg.BuiltinSet, o.Name)
-				if meta.locked || (fixed && !meta.editableWorkflow) ||
-					(name == "DocumentDiff" && (o.Name == "inneragent-report-archive" || strings.HasPrefix(o.Name, "inneragent-report-archive-"))) {
+				if !catalogEditorObject(reg, o, meta) {
 					continue
 				}
 				registered++
@@ -237,6 +231,21 @@ func catalogLocked(root, spec, metadata, status map[string]any) bool {
 		}
 	}
 	return false
+}
+
+func catalogEditorKind(sch *scheme.Scheme, reg scheme.Kind, name string) bool {
+	typ, hasType := sch.LookupDocType(name)
+	engineOnly := hasType && len(typ.Writers) > 0 && !slices.ContainsFunc(typ.Writers, func(writer string) bool {
+		return writer != "workflow-engine"
+	})
+	return !engineOnly && !catalogTrue(reg.Spec["immutable"]) && !catalogTrue(reg.Spec["immutableNodes"])
+}
+
+func catalogEditorObject(reg scheme.Kind, obj *repository.Object, meta catalogMeta) bool {
+	fixed := reg.Builtin && slices.Contains(reg.BuiltinSet, obj.Name)
+	reportArchive := obj.Kind == "DocumentDiff" &&
+		(obj.Name == "inneragent-report-archive" || strings.HasPrefix(obj.Name, "inneragent-report-archive-"))
+	return !meta.locked && (!fixed || meta.editableWorkflow) && !reportArchive
 }
 
 func catalogMetadata(kind string, content []byte) catalogMeta {
