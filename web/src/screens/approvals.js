@@ -21,9 +21,18 @@ import { t as tr } from '../core/i18n.js';
 import { copyLinkBtn } from '../core/trace.js';
 import { priorityNoteHtml, aggregateBy, aggregateGroupHtml } from '../core/ux11.js';
 import {
-  questionState, questionCount, loadPendingQuestions,
+  questionState, questionCount, loadPendingQuestions, loadConnectorQuestions, mergeQuestionRows,
   agentQuestionsPanelHtml, bindQuestionActions,
 } from './agent-questions.js';
+
+/** mergeConnectorRows cored 持久账行并入面板（questionState().rows 与 connector 行按
+ * callId 去重合并后回写投影——approve 屏读同一 state 渲染，零双源）。 */
+function mergeConnectorRows(connectorRows) {
+  const st = questionState();
+  const merged = mergeQuestionRows(st.rows, connectorRows);
+  st.rows = merged;
+  if (typeof questionCount === 'function') st.count = questionCount(merged);
+}
 
 import {
   draftKey, dequeueDeadDraft, probeEvidenceOf, probeMarkOf, isProbeDraft, probeHintOf,
@@ -2196,11 +2205,18 @@ function approvalsScreen(el, ctx) {
   }
 }
 
-/** 现读会话询问投影并原位重绘。 */
+/** 现读会话询问投影并原位重绘（双来源：宿主/会话转录折叠 + cored /v1/agent-questions 持久账
+ * ——ConnectOps Agent webhook 上报的问询一并入面板；任一来源失败=另一来源照常出数）。 */
 function refreshQuestions(el, ctx, force) {
   const hash = globalThis.location?.hash;
-  loadPendingQuestions(null, { force: force === true }).then(() => {
+  const both = Promise.all([
+    loadPendingQuestions(null, { force: force === true }),
+    typeof loadConnectorQuestions === 'function' ? loadConnectorQuestions() : Promise.resolve({ ok: false, rows: [] }),
+  ]).then(([sessionRes, connectorRes]) => {
     if (!el?.isConnected || ctx.signal?.aborted || apRoot !== el || globalThis.location?.hash !== hash) return;
+    if (connectorRes && connectorRes.ok && Array.isArray(connectorRes.rows)) {
+      mergeConnectorRows(connectorRes.rows);
+    }
     approvalsScreen(el, ctx);
   }).catch(() => {});
 }

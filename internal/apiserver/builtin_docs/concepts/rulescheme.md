@@ -1,12 +1,13 @@
-# RuleScheme · 可导入规则
+# Rule规则 · 可导入规则
 
-[规则设计](#/agent-design?tab=rule) 把多份说明和机器可检查的约束保存为一个版本化对象。只需要解释背景时，在工作方案的 refRules 直接引用文档。需要复用限制时，通过 imports 导入规则方案，两者可以同时使用。
+[规则设计](#/agent-design?tab=rule) 使用对象 `RuleScheme`（`spec.type: rule`，旧对象省略 `type` 同样兼容；人话标题「Rule规则」），把多份说明和机器可检查的约束保存为一个版本化对象。只需要解释背景时，在工作方案的 refRules 直接引用文档。需要复用限制时，通过 imports 导入规则方案，两者可以同时使用。
 
 ```yaml
 apiVersion: core/v1
 kind: RuleScheme
 metadata: {scope: cored, name: review}
 spec:
+  type: rule
   refRules: [DesignDoc/cored-builtin/concepts/rule.md]
   requiredInputs: [trigger]
   requiredOutputs: [result, findings]

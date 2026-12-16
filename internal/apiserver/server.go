@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/agentquestions"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/apply"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/certauth"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docmedia"
@@ -275,6 +276,13 @@ type options struct {
 	// chat core 侧内置会话（issue #236）：nil=未装配（/v1/chat/* 不注册；console 回落宿主 chatFaces）。
 	workflowAuthoring bool
 	chat              *sessionchat.Service
+	// 智能体提问面（人机协同 → 智能体提问）：store=持久账（--questions-dir 装配；
+	// nil=面 503 诚实缺席）；token=webhook 上报机械闸（空=关）；sink=session 侧续行通路
+	// （sessionchat.Service）；answerer=connector 侧答案投递器（webhook reply / run 续行）。
+	agentQuestions         *agentquestions.Store
+	agentQuestionsToken    string
+	agentQuestionsSink     AgentQuestionSink
+	agentQuestionsAnswerer AnswerPostFunc
 	// skills #261 控制台 global Skill 面（--skills-dir 装配；nil=面 503 诚实缺席）。
 	skills SkillFace
 	// T-SEC-01：builtin env-token 鉴权（空=鉴权关闭——内网裸奔模式，stderr 喊话一次）；
@@ -650,6 +658,7 @@ func New(sch *scheme.Scheme, objects ObjectSource, applier Applier, drafts Draft
 	registerSystemRestartRoutes(d, mux) // #432 配置保存+自动重启通路（GET 预读 + POST admin 重启；面缺席=405 代际判别器）
 	registerSpaceCleanupRoutes(d, mux)
 	registerSessionPolicies(d, mux)
+	registerAgentQuestionRoutes(d, mux) // 智能体提问面（人机协同；store 缺席=503 诚实防御面）
 	if d.o != nil && d.o.chat != nil {
 		if d.o.workflowAuthoring && d.applier != nil && d.objects != nil && d.sch != nil {
 			d.o.chat.WorkflowAuthoring = d.workflowAuthoringService()

@@ -8,12 +8,16 @@ spec:
   mode: cli
   trustLevel: external
   faces: [ConnectOps]
-  ops: [opencode-prompt, opencode-exec]
+  ops: [opencode-prompt, opencode-exec, opencode-waiting-input, opencode-reply]
   config:
     binary: connectops-agent
     chrootImage: connectops-agent-runtime:opencode-1.19.6-pi-1.10.0
     agentAuthScheme: bearer
     terminalOp: opencode-resume
+    # 智能体问询（人机协同）：*-waiting-input 上报 / *-reply 回灌 / defaultOpenBrowser
+    # 控制作答页是否可直接弹出终端续行。
+    defaultOpenBrowser: true
+    questionsWebhook: http://127.0.0.1:36711/v1/agent-questions/webhook
 ---
 apiVersion: core/v1
 kind: ConnectorScheme
@@ -25,3 +29,5 @@ interface:
   ops:
     - {op: opencode-prompt, in: {prompt: string, model: string}, out: {sessionId: string, status: string}}
     - {op: opencode-exec, in: {prompt: string, model: string}, out: {sessionId: string, status: string}}
+    - {op: opencode-waiting-input, in: {callId: string, sessionId: string, questions: '[]object'}, out: {ok: bool}}
+    - {op: opencode-reply, in: {callId: string, answers: '[]object'}, out: {ok: bool, answerText: string}}

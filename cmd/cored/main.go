@@ -31,6 +31,7 @@ import (
 	_ "github.com/friddle-self-recursive-agent/core_system_workservice/connectors/jev" // connectops-jev 注册（2026-11-28 用户裁定判定域缺省词形——judge 经 connectops 到 jev）
 	"github.com/friddle-self-recursive-agent/core_system_workservice/connectors/magpie"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/connectors/usersysso" // #254 connectops-user-system-sso（四 op：login-url/exchange/whoami/logout）
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/agentquestions"
 	apiserver "github.com/friddle-self-recursive-agent/core_system_workservice/internal/apiserver"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/apply"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/approvaldiff"
@@ -1815,6 +1816,20 @@ func run() error {
 	if designDocs != nil && store2 != nil {
 		chatSvc.ReferenceReply = jevReferenceReply(store2, designDocs)
 	}
+	// 智能体提问持久账（人机协同 → 智能体提问；--questions-dir 装配，缺省=--ops-db 同目录）。
+	questionsDir := strings.TrimSpace(*fl.QuestionsDir)
+	if questionsDir == "" && fl.OpsDB != nil {
+		questionsDir = filepath.Join(filepath.Dir(strings.TrimSpace(*fl.OpsDB)), "agent-questions")
+	}
+	var questionsStore *agentquestions.Store
+	if questionsDir != "" {
+		questionsStore = agentquestions.New(questionsDir)
+	}
+	// connector 答案投递器的两个装配句柄（connector_questions.go 消费）：
+	// 文档库=ConnectorOps spec.config.binary 现读源（repo=repository.Repository 本体）；
+	// 账=MarkResumed 回写目标。
+	assembledDocsRepo = repo
+	assembledQuestionsStore = questionsStore
 	var mediaStore *docmedia.Store
 	if *fl.MediaRoot != "" {
 		mediaStore, err = docmedia.Open(*fl.MediaRoot)
@@ -1960,6 +1975,14 @@ func run() error {
 		}
 		if chatSvc != nil {
 			opts = append(opts, apiserver.WithSessionChat(chatSvc), apiserver.WithWorkflowAuthoring()) // /v1/chat/*（issue #236）
+		}
+		// 智能体提问面（人机协同 → 智能体提问，2026-12-17 用户令「这个逻辑一定要走通」）：
+		// store=--questions-dir 持久账；token=CORE_SYSTEM_QUESTIONS_TOKEN（机械 webhook 闸）；
+		// sink=session 来源续行（sessionchat.AnswerQuestion——既有 messages 链）；
+		// answerer=connector 来源续行（webhook reply 拉模式回灌 worker——零新增命令）。
+		if questionsStore != nil {
+			opts = append(opts, apiserver.WithAgentQuestions(questionsStore,
+				os.Getenv("CORE_SYSTEM_QUESTIONS_TOKEN"), chatSvc, connectorQuestionAnswerer))
 		}
 		if skillStore != nil {
 			opts = append(opts, apiserver.WithSkills(skillStore)) // #261 /v1/skills*

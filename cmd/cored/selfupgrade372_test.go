@@ -1,17 +1,18 @@
 // selfupgrade372_test.go —— issue #372 自动升级派发面验收（锚测：词形/判定矩阵各≥1）。
 //
 // 判定矩阵（零翻转纪律逐条钉死）：
-//   ① 缺省 off=零翻转（不派发不触执行件——既有部署面零变化）；
-//   ② on + repo 缺席=显式缺口不猜测路径（不派发）；
-//   ③ on + 执行件缺席=显式缺口（不派发）；
-//   ④ on + 在途（flock 被持有）=skip 不堆单；
-//   ⑤ on + 冷却窗内=skip（双层防抖——执行件自身闸之外派发面先行一步）；
-//   ⑥ on + 全条件满足=派发成功（独立进程落地 + run history 留痕行 on=self-upgrade-dispatch）；
-//   ⑦ 触发面 A 判据：run 关联 commit 触碰运行时面才派发（deployKindForRunCommit 同源）、
-//      纯仓内产物不派发
-//   ⑧ 版本判据：selfUpgradeBehind372——旧 bin unknown=落后、同 commit=不落后、短 sha 前缀
-//      命中=不落后、二进制缺席=不可判；
-//   ⑨ 结果对账：selfUpgradeResult372 读 tab 分隔结果文件（verdict 分流）。
+//
+//	① 缺省 off=零翻转（不派发不触执行件——既有部署面零变化）；
+//	② on + repo 缺席=显式缺口不猜测路径（不派发）；
+//	③ on + 执行件缺席=显式缺口（不派发）；
+//	④ on + 在途（flock 被持有）=skip 不堆单；
+//	⑤ on + 冷却窗内=skip（双层防抖——执行件自身闸之外派发面先行一步）；
+//	⑥ on + 全条件满足=派发成功（独立进程落地 + run history 留痕行 on=self-upgrade-dispatch）；
+//	⑦ 触发面 A 判据：run 关联 commit 触碰运行时面才派发（deployKindForRunCommit 同源）、
+//	   纯仓内产物不派发
+//	⑧ 版本判据：selfUpgradeBehind372——旧 bin unknown=落后、同 commit=不落后、短 sha 前缀
+//	   命中=不落后、二进制缺席=不可判；
+//	⑨ 结果对账：selfUpgradeResult372 读 tab 分隔结果文件（verdict 分流）。
 package main
 
 import (
@@ -372,7 +373,7 @@ func Test372BootCheckAlignedZeroAction(t *testing.T) {
 	writeCommit372(t, repo, "b.txt")
 	target := runGitOut372(t, repo, "rev-parse", "origin/main")
 	bin := filepath.Join(dir, "bin")
-	if err := os.WriteFile(bin, []byte("#!/bin/bash\necho \"cored commit=" + target + " built=x\"\n"), 0o755); err != nil {
+	if err := os.WriteFile(bin, []byte("#!/bin/bash\necho \"cored commit="+target+" built=x\"\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	cfg := selfUpgradeConfig372{On: true, Script: script, Repo: repo,

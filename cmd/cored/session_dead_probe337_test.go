@@ -141,8 +141,8 @@ func Test337DeadProbeNoopGuards(t *testing.T) {
 	repo := &t337MemRepo{objs: map[string]*repository.Object{}}
 	bridge := newT337Bridge(repo, []workflow.ServiceSpawnRecord{{Seq: 1, Run: 9, Node: "other-node", Status: workflow.SpawnSpawned}})
 	bridge.ReportDeadSessionProbe(337, "developer-system", deadSessionProbePayload{Anchor: "pid:1", Reason: "已死"}) // 无同 run+node 投影
-	bridge.ReportDeadSessionProbe(0, "developer-system", deadSessionProbePayload{Anchor: "pid:1", Reason: "已死"})  // run=0
-	bridge.ReportDeadSessionProbe(337, "", deadSessionProbePayload{Anchor: "pid:1", Reason: "已死"})                // node 空
+	bridge.ReportDeadSessionProbe(0, "developer-system", deadSessionProbePayload{Anchor: "pid:1", Reason: "已死"})   // run=0
+	bridge.ReportDeadSessionProbe(337, "", deadSessionProbePayload{Anchor: "pid:1", Reason: "已死"})                 // node 空
 	nilRepo := &serviceSpawnBridge{spawns: spawnLogWithRecords([]workflow.ServiceSpawnRecord{{Seq: 1, Run: 337, Node: "developer-system", Status: workflow.SpawnSpawned}}), logf: func(string, ...any) {}}
 	nilRepo.ReportDeadSessionProbe(337, "developer-system", deadSessionProbePayload{Anchor: "pid:1", Reason: "已死"}) // repo 缺席
 	if len(repo.objs) != 0 {
@@ -244,7 +244,7 @@ func Test337EndToEndDeadProbeToSessionLog(t *testing.T) {
 				writeT337Sidecar(t, rec)
 			}
 		}),
-		ServiceSpawnRecords: func() []workflow.ServiceSpawnRecord { return spawns.State().Records },
+		ServiceSpawnRecords:  func() []workflow.ServiceSpawnRecord { return spawns.State().Records },
 		ServiceProbeInterval: 10 * time.Millisecond,
 		OnServiceDeadProbe: func(run workflow.RunRecord, node workflow.NodeView, outcome workflow.ProbeOutcome, elapsed time.Duration) {
 			bridge.ReportDeadSessionProbe(run.Run, node.Name, deadSessionProbePayload{

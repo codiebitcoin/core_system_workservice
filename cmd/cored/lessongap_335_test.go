@@ -30,11 +30,11 @@ func (s memDesignSource335) Read(repo, path string) ([]byte, error) {
 }
 
 // #335 缺口 1 端到端闭环：
-// 1. judge lessons 分类 → rule-gap 产出目标文档补全草稿（带触发 run/event/issue），
-//    未合入前保留单前缀在记忆面（不叠双前缀）；task-lesson 进记忆面；
-// 2. 合入前 agentCtxAssembler.Pack 照常召回该 rule-gap lesson；
-// 3. 补全稿合入目标规则文档后，agentCtxAssembler.Pack 自动降权剔除同 lesson（task-lesson 保留），
-//    且再次回写同一 rule-gap 时 DraftProposalSink 返回 applied=true 直接降权不重复产稿。
+//  1. judge lessons 分类 → rule-gap 产出目标文档补全草稿（带触发 run/event/issue），
+//     未合入前保留单前缀在记忆面（不叠双前缀）；task-lesson 进记忆面；
+//  2. 合入前 agentCtxAssembler.Pack 照常召回该 rule-gap lesson；
+//  3. 补全稿合入目标规则文档后，agentCtxAssembler.Pack 自动降权剔除同 lesson（task-lesson 保留），
+//     且再次回写同一 rule-gap 时 DraftProposalSink 返回 applied=true 直接降权不重复产稿。
 func TestLessonGapEndToEndProposalAndDownweight335(t *testing.T) {
 	docs := &memDocReader335{content: "# R-CTX 装配规则\n"}
 	dr := draft.NewStore(nil)

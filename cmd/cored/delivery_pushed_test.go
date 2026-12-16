@@ -1,5 +1,5 @@
 // delivery_pushed_test.go —— issue #367 cmd/cored 锚测：交付落地即拍装配桥
-//（push→merge→close 同拍收口的事件半边）。
+// （push→merge→close 同拍收口的事件半边）。
 //
 // 锚四条：①父 run fanout 挂起时 join 催拍命中（DeliveryJoinNudge 续行——落地即拍不等
 // 下一拍）；②join 判据不满足/父已续行=零作用（幂等零翻转）；③RunBatchDone 事件发布

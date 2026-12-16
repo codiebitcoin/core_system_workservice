@@ -25,6 +25,7 @@ type coredFlags struct {
 	DocsBackend          *string
 	DocsDB               *string
 	SkillsDir            *string
+	QuestionsDir         *string
 	AssetRoot            *string
 	MediaRoot            *string
 	Addr                 *string
@@ -106,6 +107,8 @@ func parseCoredFlags() (*coredFlags, *scheme.Scheme, error) {
 		"受控文件服务白名单根（issue #394 GET /v1/assets；逗号分隔；相对路径拒绝；缺省 /home/friddle/core-ops/page-audit）")
 	fl.SkillsDir = flag.String("skills-dir", os.Getenv("CORE_SYSTEM_SKILLS"),
 		"global skill 目录（SKILL.md 文件；缺省=--ops-db 同目录/skills；空=技能面未接线——/v1/skills 503）")
+	fl.QuestionsDir = flag.String("questions-dir", os.Getenv("CORE_SYSTEM_QUESTIONS_DIR"),
+		"智能体提问账目录（人机协同；缺省=--ops-db 同目录/agent-questions；空=提问面未装配——/v1/agent-questions 503）")
 	fl.DocsDB = flag.String("docs-db", "",
 		"docs DB 文件路径（sqlite 后端）或 MariaDB DSN（mariadb 后端；尾段 database=docs，亦可只配 "+
 			"CORE_SYSTEM_DB_DSN）；--docs-backend sqlite 必配；文档内容权威，不可丢弃——与 ops DB "+

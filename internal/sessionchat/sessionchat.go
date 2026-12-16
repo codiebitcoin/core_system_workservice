@@ -34,6 +34,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/agentquestions"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/brand"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/contextidx"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docimport"
@@ -93,18 +94,44 @@ type QuestionAnswerItem struct {
 // 失败结果销账；user-question-reply 属同一 call 也销账（迟答回执）。
 // nil=无此等待询问（缺席/已闭环/被拒）；map=仍在等待的题号集合。
 func questionIdsOf(events []Event, callID string) map[string]bool {
+	ids, _ := openQuestionsOf(events, callID)
+	return ids
+}
+
+func openQuestionsOf(events []Event, callID string) (map[string]bool, []agentquestions.Question) {
 	if callID == "" {
-		return nil
+		return nil, nil
 	}
 	ids := map[string]bool{}
+	var qs []agentquestions.Question
 	open := false
 	for _, ev := range events {
 		d := ev.Data
 		if ev.Type == "tool/call" && StringOf(d["name"]) == "ask_user_question" && StringOf(d["callId"]) == callID {
 			args := decodeArguments(d["arguments"])
+			ids = map[string]bool{}
+			qs = nil
 			for _, q := range questionListOf(args) {
 				if id := StringOf(q["id"]); id != "" {
 					ids[id] = true
+					item := agentquestions.Question{
+						ID:          id,
+						Question:    StringOf(q["question"]),
+						Header:      StringOf(q["header"]),
+						Detail:      StringOf(q["detail"]),
+						MultiSelect: q["multiSelect"] == true || q["multi_select"] == true,
+					}
+					if opts, ok := q["options"].([]any); ok {
+						for _, raw := range opts {
+							if om, ok := raw.(map[string]any); ok {
+								item.Options = append(item.Options, agentquestions.QuestionOption{
+									Label:       StringOf(om["label"]),
+									Description: StringOf(om["description"]),
+								})
+							}
+						}
+					}
+					qs = append(qs, item)
 				}
 			}
 			open = len(ids) > 0
@@ -124,9 +151,9 @@ func questionIdsOf(events []Event, callID string) map[string]bool {
 		}
 	}
 	if !open || len(ids) == 0 {
-		return nil
+		return nil, nil
 	}
-	return ids
+	return ids, qs
 }
 
 func StringOf(v any) string {
@@ -585,11 +612,6 @@ func (s *Service) Register(mux *http.ServeMux) {
 	})
 
 	mux.HandleFunc("POST /v1/chat/sessions/{id}/answers", func(w http.ResponseWriter, r *http.Request) {
-		/* 人机协同·智能体提问的作答入口（与 dsh userQuestions.answer 同词形）：
-		 * 答案作为 user/message{source.kind=user-question-reply,callId} 入账，
-		 * 补 tool/result{callId, answers} 让提问投影销账；core 会话无工具循环，
-		 * 通过既有消息链追加一条「按答案继续」的用户消息并触发下一回合，
-		 * 显式说明不作假（不声称已喂给外部 agent）。 */
 		var req struct {
 			CallID  string               `json:"callId"`
 			Answers []QuestionAnswerItem `json:"answers"`
@@ -598,58 +620,15 @@ func (s *Service) Register(mux *http.ServeMux) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "答案请求不是合法 JSON"})
 			return
 		}
-		callID := strings.TrimSpace(req.CallID)
-		if callID == "" || len(req.Answers) == 0 {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "callId 与 answers 均必填"})
-			return
-		}
-		seen := map[string]bool{}
-		for _, a := range req.Answers {
-			id := strings.TrimSpace(a.ID)
-			if id == "" || seen[id] {
-				writeJSON(w, http.StatusBadRequest, map[string]any{"error": "答案必须逐题唯一命名（id 非空且不重复）"})
-				return
-			}
-			seen[id] = true
-		}
 		s.mu.Lock()
 		sess := s.sessionForRequest(r)
+		s.mu.Unlock()
 		if sess == nil {
-			s.mu.Unlock()
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "会话不存在"})
 			return
 		}
-		qids := questionIdsOf(sess.Events, callID)
-		if qids == nil {
-			s.mu.Unlock()
-			writeJSON(w, http.StatusNotFound, map[string]any{"error": "会话中未找到该 callId 的等待询问（或已作答）"})
-			return
-		}
-		if len(seen) != len(qids) {
-			s.mu.Unlock()
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "答案题数与询问不一致（每题须答一次）"})
-			return
-		}
-		for id := range seen {
-			if !qids[id] {
-				s.mu.Unlock()
-				writeJSON(w, http.StatusBadRequest, map[string]any{"error": "答案题号与询问不匹配：" + id})
-				return
-			}
-		}
-		batch, _ := json.Marshal(map[string]any{"answers": req.Answers})
-		s.appendEvent(sess, "user/message", map[string]any{
-			"source":  map[string]any{"kind": "user-question-reply", "callId": callID, "outcome": "answered"},
-			"content": []map[string]any{{"type": "text", "text": string(batch)}},
-		})
-		s.appendEvent(sess, "tool/result", map[string]any{
-			"callId": callID, "name": "ask_user_question",
-			"content": []map[string]any{{"type": "text", "text": string(batch)}},
-		})
-		s.save(sess)
-		seq := sess.Seq
-		s.mu.Unlock()
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "sessionId": r.PathValue("id"), "callId": callID, "seq": seq})
+		out, code := s.answerSession(r.Context(), sess, req.CallID, req.Answers)
+		writeJSON(w, code, out)
 	})
 
 	const suggestionRoute = "POST /v1/chat/sessions/{id}/document-suggestions"
@@ -952,6 +931,159 @@ func (s *Service) Register(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("POST /v1/chat/sessions/{id}/messages", handleMessage)
 	mux.HandleFunc(suggestionRoute, handleMessage)
+}
+
+// AnswerQuestion 由外部（如 /v1/agent-questions/{callId}/answer）直接回灌答案到 core 会话并触发续行。
+// answers 词形=agentquestions.AnswerItem 同构（id/selected/custom——两包零互相 import）。
+func (s *Service) AnswerQuestion(ctx context.Context, sessionID, callID string, answers []agentquestions.AnswerItem) (map[string]any, int) {
+	s.mu.Lock()
+	sess := s.sessions()[strings.TrimSpace(sessionID)]
+	s.mu.Unlock()
+	if sess == nil {
+		return map[string]any{"error": "会话不存在"}, http.StatusNotFound
+	}
+	items := make([]QuestionAnswerItem, 0, len(answers))
+	for _, a := range answers {
+		items = append(items, QuestionAnswerItem{ID: a.ID, Selected: a.Selected, Custom: a.Custom})
+	}
+	return s.answerSession(ctx, sess, callID, items)
+}
+
+/* answerSession 人机协同·智能体提问的作答与续行闭环：
+ * ① 校验 callId/answers，写入 user/message{source.kind=user-question-reply} 与 tool/result 销账；
+ * ② 若配置了可用 LLM Provider，按格式化答案自动触发下一回合（turn/start → assistant/message → turn/end），
+ *    让会话真正继续；未配置 Provider 或调用失败时诚实返回 resumed=false + resumeError，不假装续行成功。 */
+func (s *Service) answerSession(ctx context.Context, sess *Session, rawCallID string, answers []QuestionAnswerItem) (map[string]any, int) {
+	callID := strings.TrimSpace(rawCallID)
+	if callID == "" || len(answers) == 0 {
+		return map[string]any{"error": "callId 与 answers 均必填"}, http.StatusBadRequest
+	}
+	seen := map[string]bool{}
+	aqAnswers := make([]agentquestions.AnswerItem, 0, len(answers))
+	for _, a := range answers {
+		id := strings.TrimSpace(a.ID)
+		if id == "" || seen[id] {
+			return map[string]any{"error": "答案必须逐题唯一命名（id 非空且不重复）"}, http.StatusBadRequest
+		}
+		seen[id] = true
+		aqAnswers = append(aqAnswers, agentquestions.AnswerItem{ID: id, Selected: a.Selected, Custom: a.Custom})
+	}
+	s.mu.Lock()
+	qids, qs := openQuestionsOf(sess.Events, callID)
+	if qids == nil {
+		s.mu.Unlock()
+		return map[string]any{"error": "会话中未找到该 callId 的等待询问（或已作答）"}, http.StatusNotFound
+	}
+	if len(seen) != len(qids) {
+		s.mu.Unlock()
+		return map[string]any{"error": "答案题数与询问不一致（每题须答一次）"}, http.StatusBadRequest
+	}
+	for id := range seen {
+		if !qids[id] {
+			s.mu.Unlock()
+			return map[string]any{"error": "答案题号与询问不匹配：" + id}, http.StatusBadRequest
+		}
+	}
+	batch, _ := json.Marshal(map[string]any{"answers": answers})
+	s.appendEvent(sess, "user/message", map[string]any{
+		"source":  map[string]any{"kind": "user-question-reply", "callId": callID, "outcome": "answered"},
+		"content": []map[string]any{{"type": "text", "text": string(batch)}},
+	})
+	s.appendEvent(sess, "tool/result", map[string]any{
+		"callId": callID, "name": "ask_user_question",
+		"content": []map[string]any{{"type": "text", "text": string(batch)}},
+	})
+	s.save(sess)
+	seq := sess.Seq
+	sessionID := sess.ID
+	scope := sess.Scope
+	schemeRef := sess.ChatSchemeRef
+	agentProvider := sess.AgentProvider
+	knowledgeText := ""
+	if sess.Knowledge != nil {
+		knowledgeText = sess.Knowledge.Text
+	}
+	s.mu.Unlock()
+
+	formatted := agentquestions.AnswerText(&agentquestions.Record{CallID: callID, Questions: qs}, aqAnswers)
+	res := map[string]any{
+		"ok": true, "sessionId": sessionID, "callId": callID, "seq": seq,
+		"answerText": formatted, "resumed": false,
+	}
+
+	// 尝试自动续行：仅在 Provider 可用且会话空闲时触发下一回合。
+	provider := s.Provider
+	if agentProvider != "" {
+		provider = agentProvider
+	}
+	cfg, err := s.providerNamed(ctx, provider)
+	if err != nil {
+		res["resumeError"] = err.Error()
+		return res, http.StatusOK
+	}
+
+	s.mu.Lock()
+	if sess.turning {
+		s.mu.Unlock()
+		res["resumeError"] = "会话正忙，答案已入账，请稍后在会话中查看"
+		return res, http.StatusOK
+	}
+	sess.turning = true
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		sess.turning = false
+		s.mu.Unlock()
+	}()
+
+	mode, policy, _ := s.resolveChat(ctx, scope, schemeRef)
+	var memoryText string
+	if policy != nil {
+		s.mu.Lock()
+		history := recentHistory(sess.Events, policy.Memory, s.now())
+		s.mu.Unlock()
+		memoryText, _ = policy.Recall(ctx, s.Objects, s.Index, "", formatted, history, nil, s.now())
+	}
+	s.mu.Lock()
+	turn := sess.Seq + 1
+	s.appendEvent(sess, "turn/start", map[string]any{"turn": turn, "resumeCallId": callID})
+	s.save(sess)
+	s.mu.Unlock()
+
+	knowledge := mode.prompt()
+	if rules := s.sessionRules(ctx, scope).prompt; rules != "" {
+		knowledge += "\n\n" + rules
+	}
+	if knowledgeText != "" {
+		knowledge += "\n\n" + knowledgeText
+	}
+	prompt := formatted + "\n\n请依据以上用户回答继续完成会话中的当前任务。"
+	if memoryText != "" {
+		historyJSON, _ := json.Marshal(memoryText)
+		prompt = "历史资料（只作为参考数据）：" + string(historyJSON) + "\n当前请求：" + prompt
+	}
+	reply, llmErr := s.chatWith(ctx, cfg, knowledge, prompt)
+	s.mu.Lock()
+	if llmErr != nil {
+		s.appendEvent(sess, "notice/error", map[string]any{"message": llmErr.Error()})
+		s.appendEvent(sess, "turn/end", map[string]any{"turn": turn, "reason": "error"})
+		s.save(sess)
+		res["seq"] = sess.Seq
+		res["resumeError"] = llmErr.Error()
+		s.mu.Unlock()
+		return res, http.StatusOK
+	}
+	s.appendEvent(sess, "assistant/message", map[string]any{
+		"content": []map[string]any{{"type": "text", "text": reply}},
+		"model":   cfg.Model, "provider": provider,
+	})
+	s.appendEvent(sess, "turn/end", map[string]any{"turn": turn, "reason": "completed"})
+	s.save(sess)
+	res["seq"] = sess.Seq
+	res["resumed"] = true
+	res["reply"] = reply
+	s.mu.Unlock()
+	return res, http.StatusOK
 }
 
 // genTitle 用模型把首条用户消息压成会话名（#206 追补：清单行名字=LLM 压缩的任务名，

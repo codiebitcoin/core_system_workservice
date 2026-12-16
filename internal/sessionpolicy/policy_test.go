@@ -45,11 +45,36 @@ func TestDefaultSchemes(t *testing.T) {
 		if err != nil || !e.Memory.Enabled || e.MemoryRef != DefaultMemory || len(e.Rules.RefRules) != 1 || len(e.Plan.Stages) != 3 {
 			t.Fatalf("%s %+v %v", ref, e, err)
 		}
+		if ref == "WorkScheme/global/default" && e.Plan.Type != "agentwork" {
+			t.Fatalf("WorkScheme default type=%q want agentwork", e.Plan.Type)
+		}
+		if e.Memory.Type != "memory" {
+			t.Fatalf("MemoryScheme default type=%q want memory", e.Memory.Type)
+		}
 		for _, bad := range []string{"MemoryScheme/global/second", "RuleScheme/other/private", "Agent/global/other", ref} {
 			if _, err := Resolve(ctx, nil, "cored", ref, []string{bad}); err == nil {
 				t.Fatal("accepted", bad)
 			}
 		}
+	}
+	// Legacy WorkScheme type=agent and omitted type on RuleScheme/MemoryScheme stay accepted.
+	legacyWork := DefaultSpec("WorkScheme")
+	legacyWork["type"] = "agent"
+	rawWork, _ := yaml.Marshal(map[string]any{"kind": "WorkScheme", "metadata": map[string]string{"scope": "global", "name": "legacy"}, "spec": legacyWork})
+	if err := Validator(nil, "WorkScheme")(rawWork); err != nil {
+		t.Fatal("legacy WorkScheme type=agent rejected:", err)
+	}
+	legacyRule := DefaultSpec("RuleScheme")
+	delete(legacyRule, "type")
+	rawRule, _ := yaml.Marshal(map[string]any{"kind": "RuleScheme", "metadata": map[string]string{"scope": "global", "name": "legacy"}, "spec": legacyRule})
+	if err := Validator(nil, "RuleScheme")(rawRule); err != nil {
+		t.Fatal("legacy RuleScheme without type rejected:", err)
+	}
+	badRule := DefaultSpec("RuleScheme")
+	badRule["type"] = "wrong"
+	rawBadRule, _ := yaml.Marshal(map[string]any{"kind": "RuleScheme", "metadata": map[string]string{"scope": "global", "name": "bad"}, "spec": badRule})
+	if err := Validator(nil, "RuleScheme")(rawBadRule); err == nil {
+		t.Fatal("invalid RuleScheme type accepted")
 	}
 }
 func TestMemoryPartitionBudgetAndExpiry(t *testing.T) {

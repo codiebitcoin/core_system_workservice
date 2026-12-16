@@ -33,7 +33,7 @@ import (
 type deadSessionProbePayload struct {
 	Anchor string `json:"anchor"` // 会话锚原文（pid:<n> 降级锚；空=投影未回填）
 	PID    int    `json:"pid,omitempty"`
-	Reason string `json:"reason"` // signal 0 死词形（人话因由）
+	Reason string `json:"reason"`         // signal 0 死词形（人话因由）
 	Note   string `json:"note,omitempty"` // 上下文（触发面/挂起时长等）
 }
 

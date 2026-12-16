@@ -3,6 +3,7 @@ package sessionchat
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -92,7 +93,57 @@ func TestAnswerQuestionClosesLoop(t *testing.T) {
 	}
 }
 
-func TestQuestionCandidatesRespectSessionVisibility(t *testing.T) {	svc := New("", nil, nil)
+func TestAnswerQuestionResumesSessionWithLLM(t *testing.T) {
+	var seenPrompt string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Messages []struct {
+				Role    string `json:"role"`
+				Content string `json:"content"`
+			} `json:"messages"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		if len(req.Messages) > 0 {
+			seenPrompt = req.Messages[len(req.Messages)-1].Content
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"已按选择 A 继续完成"}}]}`))
+	}))
+	defer srv.Close()
+
+	svc := New("", fakeObjects{content: fmt.Sprintf(providerYAML, srv.URL)}, fakeSecrets{val: "sk-test"})
+	call := Event{Type: "tool/call", Data: map[string]any{
+		"name": "ask_user_question", "callId": "call-resume-1",
+		"arguments": `{"questions":[{"id":"q1","question":"部署到哪个环境？","options":[{"label":"staging","description":"预发"},{"label":"prod"}]}]}`,
+	}}
+	svc.sessions()["s-resume"] = &Session{ID: "s-resume", Scope: "global", Events: []Event{call}}
+	mux := http.NewServeMux()
+	svc.Register(mux)
+
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/chat/sessions/s-resume/answers",
+		strings.NewReader(`{"callId":"call-resume-1","answers":[{"id":"q1","selected":["staging"],"custom":"先冒烟"}]}`)))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d %s", rec.Code, rec.Body)
+	}
+	var out struct {
+		OK      bool   `json:"ok"`
+		Resumed bool   `json:"resumed"`
+		Reply   string `json:"reply"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || !out.OK || !out.Resumed || out.Reply != "已按选择 A 继续完成" {
+		t.Fatalf("unexpected response: %s", rec.Body)
+	}
+	if !strings.Contains(seenPrompt, "回答：staging") || !strings.Contains(seenPrompt, "补充：先冒烟") {
+		t.Fatalf("LLM prompt missing formatted answer: %s", seenPrompt)
+	}
+	events := svc.sessions()["s-resume"].Events
+	if len(events) < 6 || events[len(events)-2].Type != "assistant/message" || events[len(events)-1].Type != "turn/end" {
+		t.Fatalf("session did not append resumed assistant turn: %+v", events)
+	}
+}
+
+func TestQuestionCandidatesRespectSessionVisibility(t *testing.T) {
+	svc := New("", nil, nil)
 	question := Event{Type: "tool/call", Data: map[string]any{"name": "ask_user_question"}}
 	svc.sessions()["visible"] = &Session{ID: "visible", Events: []Event{question}}
 	svc.sessions()["other"] = &Session{ID: "other", Creator: "someone-else", Events: []Event{question}, UpdatedAt: 3}

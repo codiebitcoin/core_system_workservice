@@ -1,12 +1,13 @@
-# MemoryScheme · 记忆系统
+# Memory规则 · 记忆系统
 
-[设置 → 记忆系统](#/system/memory) 快速编辑 `MemoryScheme/global/default`。[Agent 设计 → 记忆系统](#/agent-design?tab=memory) 可以检查同一对象或另存命名方案。没有保存过的 default 使用内置值，首次保存会创建对象。更新需要原资源版本，过期时刷新后核对新差异。
+[设置 → 记忆系统](#/system/memory) 快速编辑 `MemoryScheme/global/default`（`spec.type: memory`，旧对象省略 `type` 同样兼容；人话标题「Memory规则」）。[Agent 设计 → 记忆系统](#/agent-design?tab=memory) 可以检查同一对象或另存命名方案。没有保存过的 default 使用内置值，首次保存会创建对象。更新需要原资源版本，过期时刷新后核对新差异。
 
 ```yaml
 apiVersion: core/v1
 kind: MemoryScheme
 metadata: {scope: global, name: default}
 spec:
+  type: memory
   enabled: true
   sources: [history, CtxCache, session_writeback]
   historyTurns: 6
@@ -27,7 +28,7 @@ spec:
 
 ## 如何导入
 
-在 ChatScheme、WorkScheme、Workflow 或受支持的 Agent 节点上配置 `imports: [MemoryScheme/global/default]`。可以同时导入多个 RuleScheme。相同记忆引用去重，两个不同记忆引用会阻止启动，须明确选择一个。只允许本作用域及 global。未导入记忆的 ChatScheme 或工作方案不启用该记忆链路。
+在 ChatScheme、WorkScheme、Workflow 或受支持的 Agent 节点（CLI 节点与双引用 `agentRef + agentWorkRef` 节点）上配置 `imports: [MemoryScheme/global/default]`。可以同时导入多个 RuleScheme。相同记忆引用去重，两个不同记忆引用会阻止启动，须明确选择一个。只允许本作用域及 global。未导入记忆的 ChatScheme 或工作方案不启用该记忆链路。
 
 ## 验证隔离
 

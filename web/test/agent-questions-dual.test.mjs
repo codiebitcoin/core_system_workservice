@@ -1,0 +1,92 @@
+/* agent-questions-dual.test.mjs —— 人机协同·智能体提问双来源合并与统一作答面（2026-12-17）。
+ * ① connectorRowsOf：cored /v1/agent-questions 载荷 → 行词形（settled 剔除、锚保留）；
+ * ② mergeQuestionRows：callId 去重、session 行优先；
+ * ③ submitCoreAnswer / submitQuestionAnswer（connector 行）→ POST /v1/agent-questions/{callId}/answer；
+ * ④ questionDetailHtml：connector 行亮「打开终端续行」入口（openBrowser+terminalRoute 在场）。 */
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { setLocale } from '../src/core/i18n.js';
+import {
+  connectorRowsOf, mergeQuestionRows, submitQuestionAnswer, questionDetailHtml,
+} from '../src/screens/agent-questions.js';
+
+setLocale('zh');
+
+const pendingPayload = {
+  items: [
+    { callId: 'call-c1', source: 'connector', agent: 'Agent/global/codex', connector: 'connectops-agent-codex',
+      resumeKey: 'abc', run: 42, workflow: 'review', node: 'judge', openBrowser: true,
+      terminalRoute: 'agent-terminal=42/xxx', askAt: 1700000000000,
+      questions: [{ id: 'q1', question: '部署到哪个环境？', options: [{ label: 'staging' }] }] },
+    { callId: 'call-c2', questions: [{ id: 'q1', question: 'x' }], answers: [{ id: 'q1', selected: ['y'] }], settled: true },
+  ],
+};
+
+test('connectorRowsOf：settled 剔除，pending 行锚齐全', () => {
+  const rows = connectorRowsOf(pendingPayload);
+  assert.equal(rows.length, 1);
+  const row = rows[0];
+  assert.equal(row.callId, 'call-c1');
+  assert.equal(row.source, 'connector');
+  assert.equal(row.key, 'cq|call-c1');
+  assert.equal(row.openBrowser, true);
+  assert.equal(row.terminalRoute, 'agent-terminal=42/xxx');
+  assert.equal(row.questions.length, 1);
+  assert.equal(connectorRowsOf({ items: [] }).length, 0);
+  assert.equal(connectorRowsOf(null).length, 0);
+});
+
+test('mergeQuestionRows：session 行优先，connector 去重', () => {
+  const sessionRow = { callId: 'call-c1', sessionId: 'sc-1', source: 'session' };
+  const connectorRow = { callId: 'call-c1', source: 'connector' };
+  const extra = { callId: 'call-other', source: 'connector' };
+  const merged = mergeQuestionRows([sessionRow], [connectorRow, extra]);
+  assert.equal(merged.length, 2);
+  assert.equal(merged[0], sessionRow);
+  assert.equal(merged[1], extra);
+});
+
+test('connector 行作答走 POST /v1/agent-questions/{callId}/answer', async () => {
+  const orig = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (path, opts = {}) => {
+    calls.push(path + ' ' + (opts.method || 'GET') + ' ' + String(opts.body || ''));
+    if (path === '/v1/agent-questions/call-c1/answer') {
+      return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, resumed: true, answerText: '回答：staging' }) };
+    }
+    throw new Error('unexpected fetch ' + path);
+  };
+  try {
+    const row = { callId: 'call-c1', source: 'connector', sessionId: '', questions: [{ id: 'q1', question: 'x' }] };
+    const res = await submitQuestionAnswer(null, row, [{ id: 'q1', selected: ['staging'] }]);
+    assert.equal(res.ok, true);
+    assert.equal(res.resumed, true);
+    assert.equal(calls.length, 1);
+    assert.match(calls[0], /\/v1\/agent-questions\/call-c1\/answer POST/);
+    assert.match(calls[0], /"answers":\[\{"id":"q1","selected":\["staging"\]\}\]/);
+    // resumed=false → 诚实续行缺口词形。
+    globalThis.fetch = async (path) => {
+      if (path === '/v1/agent-questions/call-c1/answer') {
+        return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, resumed: false, answerText: 't', resumeError: 'worker 未等到' }) };
+      }
+      throw new Error('unexpected fetch ' + path);
+    };
+    const res2 = await submitQuestionAnswer(null, row, [{ id: 'q1', selected: ['staging'] }]);
+    assert.equal(res2.ok, true);
+    assert.equal(res2.resumed, false);
+  } finally {
+    globalThis.fetch = orig;
+  }
+});
+
+test('connector 行详情亮「打开终端续行」入口（openBrowser+terminalRoute）', () => {
+  const row = connectorRowsOf(pendingPayload)[0];
+  const html = questionDetailHtml(row);
+  assert.match(html, /打开终端续行/);
+  assert.match(html, /agent-terminal=42\/xxx/);
+  assert.match(html, /connectops-agent-codex/);
+  // 无 openBrowser/terminalRoute=不渲染死入口。
+  const plain = questionDetailHtml({ ...row, openBrowser: false, terminalRoute: '' });
+  assert.doesNotMatch(plain, /打开终端续行/);
+});

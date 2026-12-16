@@ -42,18 +42,18 @@ import (
 
 // 部署装配 env 契约（公开仓不含真实路径——缺省值=部署面真值，测试注入覆盖）。
 const (
-	SelfUpgrade372EnvOn        = "CORE_SYSTEM_SELF_UPGRADE"             // "on"=装配派发面（缺省 off=零翻转）
-	SelfUpgrade372EnvScript    = "CORE_SYSTEM_SELF_UPGRADE_SCRIPT"      // 执行件路径（缺省 ~/bin/cored-self-upgrade.sh）
-	SelfUpgrade372EnvRepo      = "CORE_SYSTEM_SELF_UPGRADE_REPO"        // 代码仓检出（缺省 --code-repo core_system_workservice 映射）
-	SelfUpgrade372EnvState     = "CORE_SYSTEM_SELF_UPGRADE_STATE"       // 状态目录（缺省 ~/.local/state）
-	SelfUpgrade372EnvBin       = "CORE_SYSTEM_SELF_UPGRADE_BIN"         // 线上二进制（缺省 ~/bin/cored——启动对账读面）
-	SelfUpgrade372EnvCooldown  = "CORE_SYSTEM_SELF_UPGRADE_COOLDOWN"    // 派发面冷却窗（秒；缺省 1800=30m）
-	SelfUpgrade372EnvBootDelay = "CORE_SYSTEM_SELF_UPGRADE_BOOT_DELAY"  // 启动自检延迟（秒；缺省 60s——避让就绪竞速）
+	SelfUpgrade372EnvOn        = "CORE_SYSTEM_SELF_UPGRADE"            // "on"=装配派发面（缺省 off=零翻转）
+	SelfUpgrade372EnvScript    = "CORE_SYSTEM_SELF_UPGRADE_SCRIPT"     // 执行件路径（缺省 ~/bin/cored-self-upgrade.sh）
+	SelfUpgrade372EnvRepo      = "CORE_SYSTEM_SELF_UPGRADE_REPO"       // 代码仓检出（缺省 --code-repo core_system_workservice 映射）
+	SelfUpgrade372EnvState     = "CORE_SYSTEM_SELF_UPGRADE_STATE"      // 状态目录（缺省 ~/.local/state）
+	SelfUpgrade372EnvBin       = "CORE_SYSTEM_SELF_UPGRADE_BIN"        // 线上二进制（缺省 ~/bin/cored——启动对账读面）
+	SelfUpgrade372EnvCooldown  = "CORE_SYSTEM_SELF_UPGRADE_COOLDOWN"   // 派发面冷却窗（秒；缺省 1800=30m）
+	SelfUpgrade372EnvBootDelay = "CORE_SYSTEM_SELF_UPGRADE_BOOT_DELAY" // 启动自检延迟（秒；缺省 60s——避让就绪竞速）
 
 	selfUpgrade372Script = "cored-self-upgrade.sh"
-	selfUpgrade372Stamp  = "cored-self-upgrade.last"  // 执行件冷却戳（任一终态都写）
+	selfUpgrade372Stamp  = "cored-self-upgrade.last"   // 执行件冷却戳（任一终态都写）
 	selfUpgrade372Result = "cored-self-upgrade.result" // 执行件结果文件（verdict\ttarget\tnote）
-	selfUpgrade372Lock   = "cored-self-upgrade.lock"  // 执行件单飞锁（flock 探活判在途）
+	selfUpgrade372Lock   = "cored-self-upgrade.lock"   // 执行件单飞锁（flock 探活判在途）
 
 	selfUpgrade372HistoryOn = "self-upgrade-dispatch" // run history 留痕行 on 词形
 	selfUpgrade372Cooldown  = 30 * time.Minute
@@ -315,8 +315,18 @@ func selfUpgradeResult372(stateDir string) *selfUpgradeResult {
 	}
 	return &selfUpgradeResult{
 		At: fields[0], Verdict: fields[1],
-		Target: func() string { if len(fields) > 2 { return fields[2] }; return "" }(),
-		Note:   func() string { if len(fields) > 3 { return fields[3] }; return "" }(),
+		Target: func() string {
+			if len(fields) > 2 {
+				return fields[2]
+			}
+			return ""
+		}(),
+		Note: func() string {
+			if len(fields) > 3 {
+				return fields[3]
+			}
+			return ""
+		}(),
 	}
 }
 

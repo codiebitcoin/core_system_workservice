@@ -74,19 +74,19 @@ func archiveBriefing(repo repository.Repository, runs *workflow.RunLog, run work
 			Labels map[string]string `yaml:"labels"`
 		} `yaml:"metadata"`
 		Spec struct {
-			Run             int64           `yaml:"run"`
-			Workflow        string          `yaml:"workflow"`
-			Node            string          `yaml:"node"`
-			Phase           string          `yaml:"phase"`
-			Status          string          `yaml:"status"`
-			CapturedAt      string          `yaml:"capturedAt"`
-			Format          string          `yaml:"format"`
-			Note            string          `yaml:"note,omitempty"`
-			Briefing        map[string]any  `yaml:"briefing,omitempty"`
-			ContextPack     map[string]any  `yaml:"contextPack,omitempty"`
-			ContextPackText string          `yaml:"contextPackText,omitempty"`
-			Job             string          `yaml:"job,omitempty"`
-			Involved        string          `yaml:"involved,omitempty"`
+			Run             int64          `yaml:"run"`
+			Workflow        string         `yaml:"workflow"`
+			Node            string         `yaml:"node"`
+			Phase           string         `yaml:"phase"`
+			Status          string         `yaml:"status"`
+			CapturedAt      string         `yaml:"capturedAt"`
+			Format          string         `yaml:"format"`
+			Note            string         `yaml:"note,omitempty"`
+			Briefing        map[string]any `yaml:"briefing,omitempty"`
+			ContextPack     map[string]any `yaml:"contextPack,omitempty"`
+			ContextPackText string         `yaml:"contextPackText,omitempty"`
+			Job             string         `yaml:"job,omitempty"`
+			Involved        string         `yaml:"involved,omitempty"`
 		} `yaml:"spec"`
 	}{APIVersion: "core/v1", Kind: "SessionLog"}
 	doc.Metadata.Name = docName
