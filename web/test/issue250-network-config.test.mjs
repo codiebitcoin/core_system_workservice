@@ -12,7 +12,6 @@ import {
   MIHOMO_PROXY, DEFAULT_NO_PROXY, listOf, providerKindOf, networkFieldsOf, mirrorFieldsOf,
   networkProviderYaml, mirrorSourceYaml, networkRowsOf, proxyEnvPreview,
 } from '../src/screens/network-config.js';
-import { networkScreenHtml, NETWORK_ROUTE } from '../src/screens/network.js';
 
 const SRC = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
@@ -72,20 +71,12 @@ test('#250 ③页面投影：只列 network Provider + 全部 MirrorSource，env
   assert.deepEqual(proxyEnvPreview({ proxyHttp: MIHOMO_PROXY, noProxy: 'localhost,127.0.0.1' }),
     ['HTTP_PROXY=' + MIHOMO_PROXY, 'HTTPS_PROXY=' + MIHOMO_PROXY, 'NO_PROXY=localhost,127.0.0.1']);
   assert.deepEqual(proxyEnvPreview({}), []);
-  const html = networkScreenHtml(objs);
-  assert.match(html, /data-cc-network="1"/);
-  assert.match(html, /data-net-provider-row="host-mihomo"/);
-  assert.match(html, /data-net-mirror-row="usalong"/);
-  assert.match(html, /data-net-provider-save/);
-  assert.match(html, /data-net-mirror-save/);
-  assert.match(html, /data-net-mihomo/);
-  assert.match(html, /HTTP_PROXY \/ HTTPS_PROXY \/ NO_PROXY/, '说明安装器会自动注入');
+
 });
 
 test('#250 ④入口词形：路由/Provider 抽屉 kind/对象工作台 network 分支', () => {
-  assert.equal(NETWORK_ROUTE, 'network');
   const main = SRC('../src/main.js');
-  assert.match(main, /\.route\('network', lazyScreen\('network'\)\)/);
+  assert.doesNotMatch(main, /\.route\('network'/);
   assert.doesNotMatch(main, /\['network', '镜像源 \/ 网络代理'/);
   assert.doesNotMatch(main, /\['skills', 'Skill'/);
   const studio = SRC('../src/screens/workflow-studio.js');

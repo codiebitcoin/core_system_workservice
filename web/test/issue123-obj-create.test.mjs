@@ -65,7 +65,7 @@ test('#123 ①对话新建与表单新建共用同一 apply 载荷（rv=0 + 同�
 });
 
 test('#123 ②主按钮=暖近黑（.btn-primary 唯一），其余入口非主按钮', () => {
-  const head = OBJ_SRC.slice(OBJ_SRC.indexOf("screenHead(tr('对象工作台')"), OBJ_SRC.indexOf("objlistScreenHtml(view, listState"));
+  const head = OBJ_SRC.slice(OBJ_SRC.indexOf("workspaceHeading(tr('对象工作台')"), OBJ_SRC.indexOf("objlistScreenHtml(view, listState"));
   assert.match(head, /class="btn btn-primary sm" data-obj-create/, '新建主按钮暖近黑');
   assert.equal((head.match(/btn-primary/g) || []).length, 1, '页头主按钮唯一');
   assert.match(head, /class="btn btn-chip sm" data-obj-create-form/, '降级入口=品牌帽次操作');
@@ -101,7 +101,7 @@ test('#123 ④「可编辑」常态零徽章，受限/异常态才显示', () =>
   const ctx = { store: { kinds: () => [] } };
   const view = objlistRows(objs, { page: 1 }, ctx, idx);
   const html = objlistScreenHtml(view, {}, null);
-  assert.ok(!html.includes('>可编辑<'), '普遍态「可编辑」徽章不出现');
+  assert.doesNotMatch(html, /class="chip[^"]*"[^>]*>可编辑</, '普遍态「可编辑」徽章不出现');
   assert.match(html, /已归档/, '受限态徽章仍显式');
   const g = objlistRows([objs[0]], { page: 1 }, ctx, idx).rows[0].editable;
   assert.equal(g.editable, true, '判定本身不变（只是常态不渲染徽章）');

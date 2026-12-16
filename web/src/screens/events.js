@@ -589,7 +589,7 @@ function listScreen(el, ctx) {
     eventPublishFormHtml(registered.length ? registered : typeOptions) + '</div></div>';
 
   const wasQFocused = typeof document !== 'undefined' && el.querySelector('#ev-q') && el.querySelector('#ev-q') === document.activeElement;
-  el.innerHTML = '<div class="view-inner">' +
+  el.innerHTML = '<div class="view-inner workspace-page">' +
     screenHead(tr('事件')) +
     water + filterTabs + twoCol + '</div>';
 
@@ -737,7 +737,7 @@ async function detailScreen(el, ctx, id) {
   const stamp = hashOf();
   /* 回事件流带上离开时的 query（#164 深链回放：详情不丢 type/scope/level/sort 过滤态）。 */
   const backRoute = lastListRoute || eventListRoute(parseEventQuery(stamp));
-  el.innerHTML = '<div class="view-inner">' + screenHead(tr('事件详情'), 'id=' + id) +
+  el.innerHTML = '<div class="view-inner workspace-page">' + screenHead(tr('事件详情'), 'id=' + id) +
     '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('事件详情')) + '</span></div><div class="card-b">' + kv([[tr('状态'), chip(tr('现读中…'), 'mute')]]) + '</div></div>' +
     '<div class="dh-actions" style="margin-top:10px">' + chipGo(tr('← 回事件管控'), backRoute, 'mute', false) + '</div></div>';
 

@@ -64,7 +64,7 @@ test('#280 ③：落稿摘要计数词形 + 屏骨架（repo/path 上屏 + 落�
 
 test('#280 ④：接线源码锚——路由/屏/loader/工作台入口/读面', () => {
   const main = read('src/main.js');
-  assert.match(main, /designInspection: \(\) => import\('\.\/screens\/design-inspection\.js'\)/, 'loader 在册');
+  assert.match(main, /designInspection: \(\) => (?:loadWorkspaceScreen\()?import\('\.\/screens\/design-inspection\.js'\)/, 'loader 在册');
   assert.match(main, /\.route\('designdoc-inspection\/:repo\/:path', lazyScreen\('designInspection'\)\)/, '路由在册');
   const misc = read('src/screens/misc.js');
   assert.match(misc, /designdoc-inspection\//, '设计文档工作台入口 chip 在场');
@@ -84,7 +84,7 @@ test('侧栏保留文档与会话入口，关注报告可通过深链访问', ()
   for (const r of ['designdoc', 'chatlist']) {
     assert.match(treeSrc[0], new RegExp("\\['" + r + "', "), '路由词保留：' + r);
   }
-  assert.match(main, /\.route\('report', lazyScreen\('tasks', 'renderReport'\)\)/);
+  assert.match(main, /\.route\('report', \(\) => router\.go\(ATTENTION_OBJECT_ROUTE\)\)/);
   for (const r of ['report', 'issues', 'audit', 'devops-usage']) {
     assert.ok(!treeSrc[0].includes("['" + r + "',"), '移除侧栏入口：' + r);
   }

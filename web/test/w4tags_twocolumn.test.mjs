@@ -151,7 +151,7 @@ test('#76 两栏 HTML：左 tagType（含 0 命中在册类型）/ 右 tag，未
     [], () => null, { domain: '领域' },
   );
   const html = tagListHtml(rows, { domain: '领域', empty: '空类型' }, { type: '领域' }, '索引注脚');
-  assert.ok(html.includes('grid-template-columns'), '两栏布局');
+  assert.ok(html.includes('workspace-filter-layout'), '两栏布局');
   assert.ok(html.includes('标签类型'));
   assert.ok(html.includes('data-go="tags?type=%E9%A2%86%E5%9F%9F"'), '左栏类型可点');
   assert.ok(html.includes('data-go="tags?type=empty"'), '词表在册但 0 命中的类型仍陈列');

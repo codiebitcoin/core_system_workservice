@@ -103,7 +103,7 @@ test('#161 整屏密度：一层 tab + 双栏 + 零重复标题/功能描述；C
   ];
   const filter = { scope: 'core', q: '', kind: '', page: 1 };
   const html = treeViewHtml(treeModel(objs, filter, cats), filter, {});
-  assert.equal((html.match(/<h1>/g) || []).length, 0, '零重复屏头标题');
+  assert.equal((html.match(/<h1>/g) || []).length, 1, '仅一处系统树标题');
   assert.ok(!html.includes('系统里有什么'), '旧功能描述文案退场');
   for (const anchor of ['data-tree-tabs', 'tree-two', 'data-tree-kinds', 'data-tree-rows', 'tree-pager']) {
     assert.ok(html.includes(anchor), '缺锚: ' + anchor);

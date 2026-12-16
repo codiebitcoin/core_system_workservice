@@ -114,7 +114,7 @@ export function healthViewOf(res) {
 
 /** #/deploy-status —— 部署视图（左上角 deploy 界面切换的落点）。 */
 export function render(el, ctx) {
-  el.innerHTML = '<div class="view-inner deploy-view" data-deploy-view>' +
+  el.innerHTML = '<div class="view-inner workspace-page deploy-view" data-deploy-view>' +
     '<div class="dh"><div class="dh-main"><div class="dh-title"><h1>' + esc(tr('部署视图')) + '</h1></div>' +
     '<div class="dh-sub">' + esc(tr(DEPLOY_PAGE.title)) + ' · ' +
     esc(tr('已声明的动作与真实读数；没有证据即显示为未验证。')) + '</div></div></div>' +

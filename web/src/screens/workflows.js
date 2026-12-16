@@ -1,7 +1,7 @@
 /* workflows.js —— 四屏路由入口（列表/详情/运行/render）。共享 helper 迁往 ./workflow-parts.js 原样 re-export；detailScreen 按源码锚测试契约留在本文件。 */
 import { esc, trunc, relAge } from '../core/format.js';
 import { runDisplayTitle, runManualBadge } from './run-title.js';
-import { chip, chipGo, kv, emptyBox, screenHead, involvedRoute } from '../render/chips.js';
+import { chip, chipGo, kv, emptyBox, screenHead, involvedRoute, objRoute, objectBrowseRoute } from '../render/chips.js';
 import { confirmModal, toast, htmlModal } from './modal.js';
 import { t as tr } from '../core/i18n.js';
 import { humanWord } from '../core/human-words.js';
@@ -83,7 +83,7 @@ async function recoverWorkflowDefinition(ctx, name) {
 function detailScreen(el, ctx, name) {
   const stamp = '#' + (++wfDetailSeq);
   el.setAttribute('data-wf-detail-stamp', stamp);
-  el.innerHTML = '<div class="view-inner">' +
+  el.innerHTML = '<div class="view-inner workspace-page">' +
     screenHead(tr('工作流'), String(name), chipGo(tr('← 工作流'), 'workflows', 'mute', false) +
       chipGo(tr('查看指标'), 'metrics/workflows?wf=' + encodeURIComponent(name), 'acc', false)) +
     '<div data-wf-detail><div class="small faint">' + esc(tr('工作流现读中…（定义/运行/任务）')) + '</div></div></div>';
@@ -186,7 +186,7 @@ function detailScreen(el, ctx, name) {
     const kvRows = [
       [tr('来源'), chip(String(wf.specSource || '—'), wf.specSource === 'builtin' ? 'acc' : (wf.specSource === 'object' ? 'ok' : 'mute'))],
       [tr('执行面'), chip(humanWord(execState.state), execState.state === 'bound' ? 'ok' : 'warn') +
-        (execState.connector ? ' ' + chipGo(execState.connector, 'connectors', 'mute', true, tr('ConnectorOps')) : '')],
+        (execState.connector ? ' ' + chipGo(execState.connector, exec.connectorScope ? objRoute('ConnectorOps', exec.connectorScope, execState.connector) : objectBrowseRoute({ format: 'connection', q: execState.connector }), 'mute', true, tr('ConnectorOps')) : '')],
       [tr('骨架'), exec.skeleton ? chip(tr('在册'), 'ok') : chip(tr('缺席'), 'mute')], // 可选落地说明——不作绑定判据
       [tr('运行'), chip(tr('环内 ') + runs.length + ' / 累计 ' + String(wf.runsTotal != null ? wf.runsTotal : '—'), runs.length ? 'acc' : 'mute') +
         (wf.runs24h != null ? ' ' + chip('24h ' + String(wf.runs24h), 'mute') : '')],

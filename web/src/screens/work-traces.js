@@ -11,9 +11,9 @@ function rowHtml(row, index) {
     ? '<button type="button" class="btn btn-chip sm" data-trace-draft="' + index + '">' + esc(tr('查看草稿')) + '</button>'
     : '<a class="btn btn-chip sm" href="#/' + esc(listRoute(objRoute(row.kind, row.scope, row.name), { from: route })) + '">' + esc(tr('查看')) + '</a>';
   const cleanable = row.draft ? !!row.updatedAt : row.resourceVersion > 0;
-  return '<li class="scheme-design-row"><div><b>' + esc(row.name) + '</b><div class="small faint">' +
+  return '<li class="workspace-list-row"><div><b>' + esc(row.name) + '</b><div class="small faint">' +
     esc([row.kind, row.scope, row.draft ? tr('草稿') : 'r' + row.resourceVersion].join(' · ')) +
-    '</div></div><div class="scheme-design-actions">' + open +
+    '</div></div><div class="workspace-row-actions">' + open +
     (cleanable ? '<button type="button" class="btn btn-ghost btn-danger sm" data-trace-clean="' + index + '">' + esc(tr('清理')) + '</button>' : '') +
     '</div></li>';
 }
@@ -21,7 +21,7 @@ function rowHtml(row, index) {
 export async function render(el, ctx) {
   const { kind = '', cursor = '' } = listStateOf();
   const filters = { kind, cursor };
-  el.innerHTML = '<div class="view-inner">' + screenHead(tr('工作留痕')) +
+  el.innerHTML = '<div class="view-inner workspace-page">' + screenHead(tr('工作留痕')) +
     '<div data-work-traces><p role="status">' + esc(tr('读取中…')) + '</p></div></div>';
   const host = el.querySelector('[data-work-traces]');
   const current = () => host.isConnected && !ctx.signal?.aborted;
@@ -45,9 +45,9 @@ export async function render(el, ctx) {
       '<option value="">' + esc(tr('全部类型')) + '</option>' + types.map((type) => '<option value="' + esc(type) + '"' +
         (type === kind ? ' selected' : '') + '>' + esc(type) + '</option>').join('') + '</select></label>' +
       '<p class="small faint" data-trace-note role="status">' + esc(message) + '</p>' +
-      '<section class="card scheme-design-section">' + (rows.length
-        ? '<ul class="scheme-design-list">' + rows.map(rowHtml).join('') + '</ul>' + listPagerHtml(route, filters, data)
-        : '<p class="small faint">' + esc(tr('暂无工作留痕')) + '</p>') +
+      '<section class="workspace-surface">' + (rows.length
+        ? '<ul class="workspace-list">' + rows.map(rowHtml).join('') + '</ul>' + listPagerHtml(route, filters, data)
+        : '<p class="workspace-document small faint">' + esc(tr('暂无工作留痕')) + '</p>') +
       (!catalog?.ok || (draftResponse !== false && !draftResponse?.ok)
         ? '<p class="small faint">' + esc(tr('部分工作留痕暂不可读')) + '</p>' : '') + '</section>';
     const picker = host.querySelector('[data-trace-kind]');

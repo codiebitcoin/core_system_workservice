@@ -152,7 +152,7 @@ export function shellHtml(repo, path, focus) {
     return '<button type="button" class="btn btn-ghost sm ddedit-expand" data-dde-expand="' + side +
       '" aria-label="' + esc(tip) + '" title="' + esc(tip) + '" aria-pressed="' + (on ? 'true' : 'false') + '">⤢</button>';
   };
-  return '<div class="view-inner ddedit-screen">' +
+  return '<div class="view-inner workspace-page ddedit-screen">' +
     screenHead(tr('修改文档'), repo + '/' + path,
       chipGo(tr('← 返回设计文档'), back, 'mute', false)) +
     '<div class="ddedit-bleed"><div class="ddedit-grid ' + esc(focusClass(focus)) + '" data-dde-grid>' +
@@ -223,7 +223,7 @@ export function render(el, ctx) {
   const p = ctx.params || {};
   const repo = String(p.repo || ''), path = String(p.path || '');
   if (!repo || !path) {
-    el.innerHTML = '<div class="view-inner">' + screenHead(tr('修改文档'), tr('缺参数')) +
+    el.innerHTML = '<div class="view-inner workspace-page">' + screenHead(tr('修改文档'), tr('缺参数')) +
       emptyBox(tr('未指定文档'), tr('请从设计文档工作台选中文件后点「修改文档」。')) + '</div>';
     return;
   }

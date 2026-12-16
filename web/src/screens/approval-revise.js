@@ -46,7 +46,7 @@ export function findReviseItem(ctx, id) {
 export function render(el, ctx) {
   const id = String((ctx && ctx.params && ctx.params.id) || '');
   const it = findReviseItem(ctx, id);
-  el.innerHTML = '<div class="view-inner approval-revise">' +
+  el.innerHTML = '<div class="view-inner workspace-page approval-revise">' +
     screenHead(tr('复议'), it ? apSubjectOf(it) : tr('深链定位'),
       chipGo(tr('回审批详情'), 'approval/' + encodeURIComponent(id), 'mute', true) + ' ' +
       chipGo(tr('回人机协同'), 'approvals', 'mute', true)) +

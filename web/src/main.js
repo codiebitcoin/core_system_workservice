@@ -36,12 +36,18 @@ import { pendingCountOf, refreshPendingInbox, cachedPendingInbox } from './core/
 import { ensureLocale, getLocale, onLocaleChange, setLocale, t as tr } from './core/i18n.js';
 import { getTheme, resolveTheme, systemPrefersDark, applyTheme, setTheme, onThemeChange, watchSystemTheme } from './core/theme.js';
 import { BRAND } from './core/brand.js';
+import { ATTENTION_OBJECT_ROUTE, objectBrowseRoute, tagRoute } from './core/object-browse-route.js';
+import { SETTINGS_SECTIONS, settingsSectionOf } from './core/settings-sections.js';
 import { parseAgentTerminalLocation } from './core/agent-terminal-route.js';
 import { versionInfo, normalizeVersionPayload, mergeVersion, versionDrift, versionLabel, fullVersionString } from './core/build-version.js';
 
 async function loadStyledScreen(screen, stylesheet) {
   const [module] = await Promise.all([screen, stylesheet.then((styles) => styles.load())]);
   return module;
+}
+
+function loadWorkspaceScreen(screen) {
+  return loadStyledScreen(screen, import('./screens/console-workspace-styles.js'));
 }
 
 /* #260 分块加载：screens/* 一律走动态 import()——esbuild splitting 为每个屏产独立
@@ -51,46 +57,43 @@ async function loadStyledScreen(screen, stylesheet) {
  * 屏名→loader 集中在此；新增屏只加一行，路由表照旧可读。 */
 const SCREEN_LOADERS = Object.freeze({
   home: () => import('./screens/home.js'),
-  login: () => import('./screens/login.js'),
-  setup: () => loadStyledScreen(import('./screens/setup.js'), import('./screens/setup-styles.js')),
-  projectGuide: () => loadStyledScreen(import('./screens/project-guide.js'), import('./screens/setup-styles.js')),
-  welcome: () => import('./screens/welcome.js'),
-  events: () => import('./screens/events.js'),
-  workloadHistory: () => import('./screens/workload-history.js'),
-  objects: () => loadStyledScreen(import('./screens/objects.js'), import('./screens/console-workspace-styles.js')),
-  secrets: () => import('./screens/secrets.js'),
-  workTraces: () => import('./screens/work-traces.js'),
-  workflowManagement: () => loadStyledScreen(import('./screens/workflow-management.js'), import('./screens/console-workspace-styles.js')),
-  schemeDesign: () => import('./screens/scheme-design.js'),
-  network: () => import('./screens/network.js'),
-  skills: () => import('./screens/skills.js'),
+  login: () => loadWorkspaceScreen(import('./screens/login.js')),
+  setup: () => loadWorkspaceScreen(loadStyledScreen(import('./screens/setup.js'), import('./screens/setup-styles.js'))),
+  projectGuide: () => loadWorkspaceScreen(loadStyledScreen(import('./screens/project-guide.js'), import('./screens/setup-styles.js'))),
+  welcome: () => loadWorkspaceScreen(import('./screens/welcome.js')),
+  events: () => loadWorkspaceScreen(import('./screens/events.js')),
+  workloadHistory: () => loadWorkspaceScreen(import('./screens/workload-history.js')),
+  objects: () => loadWorkspaceScreen(import('./screens/objects.js')),
+  secrets: () => loadWorkspaceScreen(import('./screens/secrets.js')),
+  workTraces: () => loadWorkspaceScreen(import('./screens/work-traces.js')),
+  workflowManagement: () => loadWorkspaceScreen(import('./screens/workflow-management.js')),
+  schemeDesign: () => loadWorkspaceScreen(import('./screens/scheme-design.js')),
   /* #304：schemeTunable 独立屏退役——路由重定向到 Scheme 对象编辑器，不再作为懒加载屏；
    * screens/scheme-tunable.js 保留纯函数（白名单元信息表 tunable diff 等）供对象编辑器复用。 */
   /* 2026-12-03 用户令「provider 做 skill 缓存。按设计」——Provider 面（能力面+技能缓存只读展示）。 */
-  providers: () => import('./screens/providers.js'),
-  tasks: () => import('./screens/tasks.js'),
+  tasks: () => loadWorkspaceScreen(import('./screens/tasks.js')),
   /* #432 系统页：调度并发面板 + 保存并重启 cored 一体按钮（admin-only）。 */
-  system: () => loadStyledScreen(import('./screens/system.js'), import('./screens/console-workspace-styles.js')),
-  editor: () => loadStyledScreen(import('./screens/editor.js'), import('./screens/console-workspace-styles.js')),
-  designdocEdit: () => import('./screens/designdoc-edit.js'),
+  system: () => loadWorkspaceScreen(import('./screens/system.js')),
+  editor: () => loadWorkspaceScreen(import('./screens/editor.js')),
+  designdocEdit: () => loadWorkspaceScreen(import('./screens/designdoc-edit.js')),
   /* #280 设计文档功能巡检落稿屏（异常/优化/失效分 scope 核对 → 草稿）。 */
-  designInspection: () => import('./screens/design-inspection.js'),
-  chat: () => import('./screens/chat.js'),
-  headlessChat: () => import('./screens/headless_chat.js'),
-  approvals: () => import('./screens/approvals.js'),
-  approvalDetail: () => import('./screens/approval-detail.js'),
+  designInspection: () => loadWorkspaceScreen(import('./screens/design-inspection.js')),
+  chat: () => loadWorkspaceScreen(import('./screens/chat.js')),
+  headlessChat: () => loadWorkspaceScreen(import('./screens/headless_chat.js')),
+  approvals: () => loadWorkspaceScreen(import('./screens/approvals.js')),
+  approvalDetail: () => loadWorkspaceScreen(import('./screens/approval-detail.js')),
   /* #357 复议屏（审批卡「复议」——文档 + LLM 编辑界面，对提案内容协商修改后再批）。 */
-  approvalRevise: () => import('./screens/approval-revise.js'),
-  workflows: () => loadStyledScreen(import('./screens/workflows.js'), import('./screens/console-workspace-styles.js')),
-  misc: () => loadStyledScreen(import('./screens/misc.js'), import('./screens/console-workspace-styles.js')),
-  tags: () => import('./screens/tags.js'),
-  deployStatus: () => import('./screens/deploy_status.js'),
-  devopsHome: () => import('./screens/devops-home.js'),
-  userWorkbench: () => loadStyledScreen(import('./screens/user-workbench.js'), import('./screens/user-workbench-styles.js')),
-  devopsSre: () => import('./screens/devops-sre.js'),
-  magpieMetric: () => import('./screens/magpie-metric.js'),
-  workflowMetrics: () => import('./screens/workflow-metrics.js'),
-  devOverview: () => import('./screens/dev-overview.js'),
+  approvalRevise: () => loadWorkspaceScreen(import('./screens/approval-revise.js')),
+  workflows: () => loadWorkspaceScreen(import('./screens/workflows.js')),
+  misc: () => loadWorkspaceScreen(import('./screens/misc.js')),
+  tags: () => loadWorkspaceScreen(import('./screens/tags.js')),
+  deployStatus: () => loadWorkspaceScreen(import('./screens/deploy_status.js')),
+  devopsHome: () => loadWorkspaceScreen(import('./screens/devops-home.js')),
+  userWorkbench: () => loadWorkspaceScreen(loadStyledScreen(import('./screens/user-workbench.js'), import('./screens/user-workbench-styles.js'))),
+  devopsSre: () => loadWorkspaceScreen(import('./screens/devops-sre.js')),
+  magpieMetric: () => loadWorkspaceScreen(import('./screens/magpie-metric.js')),
+  workflowMetrics: () => loadWorkspaceScreen(import('./screens/workflow-metrics.js')),
+  devOverview: () => loadWorkspaceScreen(import('./screens/dev-overview.js')),
 });
 
 /* 部署基路径注入（window.__CORE_CONSOLE_BASES__: api/ws/apply/drafts——直连同源部署缺省
@@ -156,7 +159,7 @@ const NAV_TREE = [
     level: 'sys', label: BRAND, icon: '▣', home: 'welcome',
     items: [
       /* L1 人最常用（≤5）：首屏一眼可见。 */
-      ['home', '对话', '⌂'],
+      ['home', 'Welcome', '⌂'],
       ['approvals', '人机协同', '✓'],
       /* #389：更名「工作与流程」→「任务中心」。 */
       ['tasks', '任务中心', '⊞'],
@@ -182,7 +185,8 @@ const NAV_TREE = [
         ['events', '事件', '⚡'],
         ['tags', '标签', '#'],
       ] },
-      ['system', '设置', '⚙'],
+      { label: '设置', icon: '⚙', items: Object.entries(SETTINGS_SECTIONS).map(([id, { label, icon }]) =>
+        ['system/' + id, label, icon]) },
     ],
   },
   {
@@ -384,49 +388,46 @@ function currentUserNavRoute() {
   return pattern === 'user' ? 'user/directory' : pattern.split('/').slice(0, 2).join('/');
 }
 
+function activeNavRoute(route, current = router.current.route) {
+  const section = route.split('/')[0];
+  if (section === 'user') return current === 'user' && route === currentUserNavRoute();
+  if (section === 'system') return current === 'system' && route === 'system/' + settingsSectionOf(router.current.params?.section);
+  return current === section || (section === 'home' && current === 'welcome') ||
+    (section === 'tasks' && current === 'task') ||
+    (section === 'events' && current === 'event') ||
+    (section === 'workflows' && current === 'wf') ||
+    (section === 'proposals' && (current === 'prop' || (current === 'doc' && router.current.params?.kind === 'Proposal'))) ||
+    (section === 'approvals' && (current === 'approval' || current === 'inbox')) ||
+    (section === 'obj' && (current === 'objlist' || (current === 'doc' && router.current.params?.kind !== 'Proposal'))) ||
+    (section === 'chatlist' && (current === 'session' || current === 'chat'));
+}
+
 function navItemHtml(route, label, icon, cls) {
   const badge = route === 'approvals' ? approvalBadge() : '';
   const text = esc(tr(label));
   const title = route === 'approvals'
     ? esc(tr('徽标数=inbox 待批投影（挂起 run 闸/派单/提案/草稿/escalate 停等）——进页清单与徽标同一投影；数字不同=快照未刷新'))
     : text;
-  const current = route.startsWith('user/') && route === currentUserNavRoute();
+  const current = activeNavRoute(route);
   return '<a class="nav-item ' + cls + (current ? ' active' : '') + '" href="#/' + esc(route) + '" aria-label="' + text + '" title="' + title +
     '" data-nav="' + esc(route.split('/')[0]) + '" data-go="' + esc(route) + '"' + (current ? ' aria-current="page"' : '') +
-    '><span class="nav-ico" aria-hidden="true">' +
-    icon + '</span><span class="nav-text">' + text + '</span>' + badge + '</a>';
+    '><span class="nav-ico" aria-hidden="true">' + icon + '</span><span class="nav-text">' + text + '</span>' + badge + '</a>';
 }
 
-/* T-UI-01 侧栏组：entry=路由条目 [route,label,icon] 或组 {label,icon,items:[…]}。
- * 组头可折叠（复用 foldState——与「系统底层」同一套折叠逻辑）；待处理组把徽标顶到组头。 */
-function navGroupBadge(label, items) {
-  const has = (items || []).some((it) => Array.isArray(it) && it[0] === 'approvals');
-  return has ? approvalBadge() : '';
-}
-
-function navEntryHtml(entry, cls) {
-  if (Array.isArray(entry)) return navItemHtml(entry[0], entry[1], entry[2] || '', cls);
-  const label = String(entry.label || '');
-  const open = !!foldState[label];
-  const children = (entry.items || []).map((it) => navEntryHtml(it, 'l3')).join('');
-  const badge = navGroupBadge(label, entry.items);
-  return '<div class="nav-sub-h" title="' + esc(tr(label)) + '" data-fold="' + esc(label) + '">' +
-    '<span class="nav-ico fold-chev">' + (open ? '▸' : '▾') + '</span>' +
-    '<span class="nav-ico">' + (entry.icon || '') + '</span>' +
-    '<span class="nav-text">' + esc(tr(label)) + '</span>' + badge + '</div>' +
-    (open ? '' : '<nav class="side-nav l3">' + children + '</nav>');
+function navEntryHtml(entry) {
+  if (Array.isArray(entry)) return navItemHtml(...entry, 'l2');
+  const { label, icon, items } = entry;
+  const closed = !!foldState[label];
+  return '<button type="button" class="nav-sub-h" title="' + esc(tr(label)) + '" aria-label="' + esc(tr(label)) +
+    '" aria-expanded="' + !closed + '" data-fold="' + esc(label) + '">' +
+    '<span class="nav-ico" aria-hidden="true">' + icon + '</span><span class="nav-text">' + esc(tr(label)) + '</span>' +
+    '<span class="fold-chev" aria-hidden="true"></span></button>' +
+    (closed ? '' : '<div class="side-nav l3">' + items.map((item) => navItemHtml(...item, 'l3')).join('') + '</div>');
 }
 
 function sidebarHtml() {
-  const sec = navTree().find((s) => s.level === curLevel) || navTree()[0];
-  if (!sec) return '';
-  const items = sec.items.map((entry) => navEntryHtml(entry, Array.isArray(entry) ? 'l2' : 'l2 nav-group')).join('');
-  const sub = sec.sub
-    ? '<div class="nav-sub-h" title="' + esc(tr(sec.sub.label)) + '" data-fold="' + esc(sec.sub.label) + '"><span class="nav-ico fold-chev">' + (foldState[sec.sub.label] ? '▸' : '▾') + '</span><span class="nav-text">' + esc(tr(sec.sub.label)) + '</span></div>' +
-      (foldState[sec.sub.label] ? '' : '<nav class="side-nav l3">' + sec.sub.items.map(([r, label, icon]) =>
-        navItemHtml(r, label, icon, 'l3')).join('') + '</nav>')
-    : '';
-  return '<nav class="side-nav l2">' + items + '</nav>' + sub;
+  const section = navTree().find((item) => item.level === curLevel) || navTree()[0];
+  return '<nav class="side-nav l2" aria-label="' + esc(tr('主导航')) + '">' + section.items.map(navEntryHtml).join('') + '</nav>';
 }
 
 function sideFootHtml() {
@@ -544,12 +545,13 @@ function paintNav(route) {
   /* #262：先按路由切一级归属，再统一高亮侧栏。旧深链 #/magpie-metric 从 sys 进入
    * devops 时，若先高亮旧树再重绘，新渲染的 devops 树会丢失 active（工作台切对了、
    * 条目却没高亮）——顺序反过来，工作台与条目都按同一张 NAV_TREE 收敛。 */
+  const navRoute = route === 'welcome' ? 'home' : route;
   const wantLevel = (function () {
     const routesOf = (entry) => Array.isArray(entry)
       ? [entry[0]]
       : (entry && Array.isArray(entry.items) ? entry.items.filter(Array.isArray).map((it) => it[0]) : []);
     const hit = navTree().find((s) => s.items.some((entry) => routesOf(entry)
-      .some((r) => r === route || r.split('/')[0] === route)));
+      .some((r) => r === navRoute || r.split('/')[0] === navRoute)));
     return hit ? hit.level : null;
   })();
   if (wantLevel && wantLevel !== curLevel) {
@@ -558,26 +560,11 @@ function paintNav(route) {
     const tree = document.querySelector('[data-nav-tree]'); if (tree) tree.innerHTML = sidebarHtml();
     paintWorkbenchLabel();
   }
-  document.querySelectorAll('[data-nav]').forEach((n) => {
-    const r = String(n.dataset.nav || '');
-    if (r === 'user') {
-      const on = n.dataset.go === currentUserNavRoute();
-      n.classList.toggle('active', on);
-      if (on) n.setAttribute('aria-current', 'page');
-      else n.removeAttribute('aria-current');
-      return;
-    }
-    const on = route === r || (r === 'home' && route === 'welcome') ||
-      (r === 'tasks' && route === 'task') ||
-      (r === 'events' && route === 'event') || (r === 'workflows' && route === 'wf') ||
-      (r === 'proposals' && (route === 'prop' || (route === 'doc' && router.current.params?.kind === 'Proposal'))) ||
-      (r === 'approvals' && (route === 'approval' || route === 'inbox')) ||
-      (r === 'docs' && route === 'doc') ||
-      (r === 'obj' && route === 'objlist') ||
-      (r === 'chatlist' && (route === 'session' || route === 'chat'));
-    n.classList.toggle('active', on);
-    if (on) n.setAttribute('aria-current', 'page');
-    else n.removeAttribute('aria-current');
+  document.querySelectorAll('[data-nav]').forEach((item) => {
+    const on = activeNavRoute(item.dataset.go, route);
+    item.classList.toggle('active', on);
+    if (on) item.setAttribute('aria-current', 'page');
+    else item.removeAttribute('aria-current');
   });
 }
 
@@ -725,7 +712,7 @@ async function hydrateDocs() {
       }
     };
     await Promise.all(Array.from({ length: Math.min(4, stale.length) }, worker));
-    if (stale.length && (router.current.route === 'tags' || router.current.route === 'docs' || router.current.route === 'obj')) {
+    if (stale.length && (router.current.route === 'tags' || router.current.route === 'obj')) {
       router.render();
     }
   } finally { hydrating = false; }
@@ -919,9 +906,15 @@ export function mount(root, opts = {}) {
       const chipBtn = root.querySelector('[data-ux11-drawer="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
       if (chipBtn) chipBtn.setAttribute('aria-expanded', 'false');
       return; }
-    const fold = ev.target.closest('[data-fold]');
-    if (fold) { ev.preventDefault(); const g = fold.dataset.fold; foldState[g] = !foldState[g];
-      const tree = root.querySelector('[data-nav-tree]'); if (tree) tree.innerHTML = sidebarHtml(); return; }
+    const fold = ev.target.closest('[data-nav-tree] [data-fold]');
+    if (fold) {
+      const group = fold.dataset.fold;
+      foldState[group] = !foldState[group];
+      const tree = root.querySelector('[data-nav-tree]');
+      tree.innerHTML = sidebarHtml();
+      [...tree.querySelectorAll('[data-fold]')].find((button) => button.dataset.fold === group)?.focus();
+      return;
+    }
     const menuToggle = ev.target.closest('[data-menu-toggle]');
     if (menuToggle) { ev.preventDefault();
       const which = menuToggle.dataset.menuToggle;
@@ -1027,15 +1020,12 @@ export function mount(root, opts = {}) {
     .route('workflow-design', lazyScreen('workflowManagement'))
     .route('workflow-design/:scope/:name', lazyScreen('workflowManagement'))
     /* #261：Skill 面（global skill 清单/对话式创建/启停/dry-run）。 */
-    .route('skills', lazyScreen('skills'))
     /* #304：scheme 可调字段独立页退役——#/scheme-tunable 深链重定向到对应 Scheme 对象编辑器
      * （权威编辑入口；tunable 后端 GET/POST /v1/scheme/tunable API 保留不删，闸与审计照旧）。 */
     .route('scheme-tunable', () => router.go('obj/Scheme/builtin/default'))
     /* Provider 面：能力面（auth/config/models/档位映射）+ 该 Provider 的 Skill 缓存（只读）。 */
-    .route('providers', lazyScreen('providers'))
     /* #250：全局网络出口 / 镜像源配置页（Provider kind=network + MirrorSource）——
      * #261 后不占导航位置，路由保留给 Provider 面/深链（数据面修正见 #252）。 */
-    .route('network', lazyScreen('network'))
     .route('events', lazyScreen('events'))
     .route('event/:id', lazyScreen('events'))
     .route('workload/:kind/:namespace/:name', lazyScreen('workloadHistory'))
@@ -1044,7 +1034,7 @@ export function mount(root, opts = {}) {
     .route('system', lazyScreen('system'))
     .route('system/:section', lazyScreen('system'))
     .route('task/:id', lazyScreen('tasks'))
-    .route('report', lazyScreen('tasks', 'renderReport'))
+    .route('report', () => router.go(ATTENTION_OBJECT_ROUTE))
     .route('doc/:name', lazyScreen('editor'))
     .route('doc/:kind/:scope/:name', lazyScreen('editor'))
     /* #207 两级路由（2026-12-01 用户裁决）：#/chat=list 全屏页（默认落点，不再重定向拼 :agent）；
@@ -1086,14 +1076,20 @@ export function mount(root, opts = {}) {
     .route('wf/:name', lazyScreen('workflows'))
     .route('wf/:name/r/:n', lazyScreen('workflows'))
     .route('tree', lazyScreen('misc'))
-    .route('docs', lazyScreen('misc'))
-    .route('docs/tag/:tag', lazyScreen('misc'))
+    .route('docs', () => {
+      const query = new URLSearchParams(location.hash.split('?')[1] || '');
+      if (query.get('view') === 'workflows') return router.go('workflows');
+      const filters = Object.fromEntries(['kind', 'scope', 'tag', 'q', 'service', 'category']
+        .filter((key) => query.has(key)).map((key) => [key, query.get(key)]));
+      router.go(objectBrowseRoute(filters));
+    })
+    .route('docs/tag/:tag', (_el, { tag }) => router.go(tagRoute(tag)))
     .route('tags', lazyScreen('tags'))
     .route('designdoc', lazyScreen('misc'))
     .route('designdoc-inspection/:repo/:path', lazyScreen('designInspection'))
     .route('designdoc/:repo/:path/edit', lazyScreen('designdocEdit'))
     .route('designdoc/:repo/:path', lazyScreen('misc'))
-    .route('connectors', lazyScreen('misc'))
+    .route('connectors', () => router.go(objectBrowseRoute({ format: 'connection' })))
     .route('deploy-status', lazyScreen('deployStatus'))
     /* #116：devops-sre 路由接线（模块已交付，此前只留 notes 未注册 → 未知路径）。 */
     /* 2026-12-04：devops 工作台首页（Chat + 能干啥；会话走 devops-core-agent 的 scheme 调用）。 */
@@ -1121,8 +1117,7 @@ export function mount(root, opts = {}) {
      * pages.dev-overview；与 devops-sre 同形：模块自持读面，路由只挂渲染入口）。 */
     .route(DEV_ROUTE, lazyScreen('devOverview'))
     .route('s/:name', lazyScreen('misc'))
-    .route('service/:name', lazyScreen('welcome', 'renderService'))
-    .route('biz', lazyScreen('misc', 'renderBiz'));
+    .route('service/:name', lazyScreen('welcome', 'renderService'));
   router.mount(view);
 
   /* issue #339 追加 UE 规则 2：run 任务名右键重命名（全局一次绑定——事件委托免逐屏挂）。 */

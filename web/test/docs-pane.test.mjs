@@ -13,7 +13,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  HEAT_STYLES, heatLevelOf, tagHeatOf, tagHeatHtml, kindListHtml, docPaneHtml, docPaneLoadingHtml,
+  HEAT_STYLES, heatLevelOf, tagHeatOf, tagHeatHtml,
 } from '../src/screens/docs-pane.js';
 import { metaHeaderHtml } from '../src/render/meta-header.js';
 import { setLocale } from '../src/core/i18n.js';
@@ -62,36 +62,12 @@ test('tagHeatHtml：默认展示 + 背景色随档位 + 因由里写明命中篇
   const html = tagHeatHtml(['console', 'ux'], heat);
   assert.ok(html.includes('#console') && html.includes('#ux'));
   const linked = tagHeatHtml(['kind:DocumentDiff'], heat, { go: true });
-  assert.match(linked, /<a[^>]+href="#\/docs\/tag\/kind%3ADocumentDiff"/);
+  assert.match(linked, /<a[^>]+href="#\/obj\?[^"]*tag=kind%3ADocumentDiff"/);
   assert.ok(html.includes('background:rgba(226,64,64,.60)'), '最热 tag 要有最红的背景');
   assert.ok(/命中|篇/.test(html), '必须给出「为什么红」的因由');
   assert.ok(html.includes('相关度'), '标题里带相关度百分比');
   // 无 tag 时给诚实提示，不渲染空壳
   assert.ok(tagHeatHtml([], heat).includes('未标注标签'));
-});
-
-test('kindListHtml：全部类型 + 每类计数 + 选中态', () => {
-  const html = kindListHtml(['Rule', 'Goal'], { Rule: 2, Goal: 1 }, 'Rule');
-  assert.ok(html.includes('全部类型'));
-  assert.ok(html.includes('data-doc-kind="Rule"'));
-  assert.ok(/docs-kind-count">2<\/span>/.test(html) && /docs-kind-count">1<\/span>/.test(html), '左侧要显示每类在册篇数');
-  assert.ok(html.includes('data-selected="1"'), '当前类型要有选中态');
-});
-
-test('docPaneHtml：右栏直接出正文 + tag 热力；无选中/无正文=诚实词形', () => {
-  const heat = tagHeatOf(rows, (r) => tagsBy[r.kind + '/' + r.scope + '/' + r.name]);
-  const html = docPaneHtml(rows[0], '# 标题\n\n正文一段', heat, { tags: tagsBy['Rule/global/rule_ux'], importance: 90 });
-  assert.ok(html.includes('rule_ux'), '标题是文档名');
-  assert.ok(html.includes('Rule/global'), '要标 kind/scope');
-  assert.ok(html.includes('chat-md'), '正文走 markdown 渲染容器');
-  assert.ok(html.includes('data-doc-tags'), 'tag 热力块默认就在');
-  assert.ok(html.includes('I:90'), '重要度可见');
-  // 没有选中
-  assert.ok(docPaneHtml(null, '', heat, {}).includes('点一篇文档'));
-  // 选中了但正文没读到
-  assert.ok(docPaneHtml(rows[0], '', heat, { tags: [] }).includes('正文尚未读到'));
-  // 现读占位
-  assert.ok(docPaneLoadingHtml('rule_ux').includes('正在读'));
 });
 
 test('设计文档 meta-header 也吃 tag 热力（同口径，不新造第二套）', () => {

@@ -289,7 +289,7 @@ export function render(el, ctx) {
     // 兜底：pendingItems 命中不了就去收件箱反查同一行（别把「口径不同」显示成「不在册」）。
     // 无 api（离线/单测）时保持**同步**诚实空态，不引入异步时序（#160 ④ 判据）。
     if (!(ctx && ctx.api && typeof ctx.api.request === 'function')) {
-      el.innerHTML = '<div class="view-inner approval-detail">' +
+      el.innerHTML = '<div class="view-inner workspace-page approval-detail">' +
         screenHead(tr('审批详情'), tr('深链定位')) +
         emptyBox(tr('待批项不在册（可能已处理或尚未提交）'),
           tr('地址：') + '#/approval/' + esc(id),
@@ -298,13 +298,13 @@ export function render(el, ctx) {
       el.querySelectorAll('[data-go]').forEach((x) => x.addEventListener('click', () => ctx.go(x.dataset.go)));
       return;
     }
-    el.innerHTML = '<div class="view-inner approval-detail">' +
+    el.innerHTML = '<div class="view-inner workspace-page approval-detail">' +
       screenHead(tr('审批详情'), tr('深链定位')) +
       '<div class="small faint" data-ap-inbox-loading>' + esc(tr('现读收件箱…')) + '</div></div>';
     inboxItemFor(ctx, id).then(async (row) => {
       if (!el.isConnected) return;
       if (row) {
-        el.innerHTML = '<div class="view-inner approval-detail">' +
+        el.innerHTML = '<div class="view-inner workspace-page approval-detail">' +
           screenHead(tr('审批详情'), String(row.kind || '') + ' · ' + String(row.name || ''),
             chipGo(tr('回人机协同'), 'approvals', 'mute', true)) +
           inboxDetailHtml(row) + '</div>';
@@ -315,7 +315,7 @@ export function render(el, ctx) {
       // 而不是把落点丢成一片空白（2026-12-04 用户令）。
       const run = await runById(ctx, id);
       if (!el.isConnected) return;
-      el.innerHTML = '<div class="view-inner approval-detail">' +
+      el.innerHTML = '<div class="view-inner workspace-page approval-detail">' +
         screenHead(tr('审批详情'), run ? (tr('run #') + String(id) + ' · ' + String(run.workflow || '')) : tr('深链定位'),
           chipGo(tr('回人机协同'), 'approvals', 'mute', true)) +
         (run ? runFallbackHtml(run, id)
@@ -329,7 +329,7 @@ export function render(el, ctx) {
   }
   const route = approvalDetailRouteOf(it);
   const age = apAgeOf(it);
-  el.innerHTML = '<div class="view-inner approval-detail">' +
+  el.innerHTML = '<div class="view-inner workspace-page approval-detail">' +
     screenHead(tr('审批详情'), apHumanTitleOf(it),
       chipGo(tr('回人机协同'), 'approvals', 'mute', true)) +
     '<div class="card"><div class="card-h"><span class="h-title">' + esc(apKindLabelOf(it)) + '</span>' +

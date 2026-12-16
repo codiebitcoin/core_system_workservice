@@ -53,6 +53,7 @@ type objectCatalogRow struct {
 	Title    string   `json:"title,omitempty"`
 	Target   string   `json:"target,omitempty"`
 	Run      int      `json:"run,omitempty"`
+	Summary  string   `json:"summary,omitempty"`
 }
 
 func objectCatalogKey(o objectCatalogRow) string { return o.Kind + "\x00" + o.Scope + "\x00" + o.Name }
@@ -89,6 +90,9 @@ func serveObjectCatalog(w http.ResponseWriter, r *http.Request, objects ObjectSo
 	scope, kind, service, tag, search := q.Get("scope"), q.Get("kind"), q.Get("service"), q.Get("tag"), strings.TrimSpace(q.Get("q"))
 	docs := q.Get("view") == "docs"
 	editable := q.Get("view") == "editable"
+	browse := q.Get("view") == "browse"
+	format := q.Get("format")
+	metadataOnly := (docs || browse) && tag == "" && service == "" && (!browse || search == "")
 	traces := q.Get("view") == "traces"
 	rows := []objectCatalogRow{}
 	kindCounts := map[string]int{}
@@ -96,10 +100,13 @@ func serveObjectCatalog(w http.ResponseWriter, r *http.Request, objects ObjectSo
 	scopes := map[string]bool{}
 	var registered int
 	for name := range kinds {
+		if name == attentionObjectKind {
+			continue // 此对象由运行时聚合生成。
+		}
 		if name == "SessionLog" {
 			continue // 原始对话归会话页。
 		}
-		if (docs || editable || traces) && (name == "Event" || name == "Secret") {
+		if (docs || editable || browse || traces) && (name == "Event" || name == "Secret") {
 			continue
 		}
 		if traces && name != "DesignDoc" {
@@ -109,6 +116,9 @@ func serveObjectCatalog(w http.ResponseWriter, r *http.Request, objects ObjectSo
 			}
 		}
 		reg := kindRegs[name]
+		if browse && format != "" && sch.ObjectPresentation(name) != format {
+			continue
+		}
 		if editable && !catalogEditorKind(sch, reg, name) {
 			continue
 		}
@@ -130,8 +140,7 @@ func serveObjectCatalog(w http.ResponseWriter, r *http.Request, objects ObjectSo
 		if !slices.Contains(categories, category) {
 			continue
 		}
-		advanced := !docs || tag != "" || service != ""
-		if advanced && len(refs) > 0 {
+		if !metadataOnly && len(refs) > 0 {
 			refs, err = objects.List(r.Context(), name, scope)
 			if err != nil {
 				writeObjErr(w, err)
@@ -167,20 +176,36 @@ func serveObjectCatalog(w http.ResponseWriter, r *http.Request, objects ObjectSo
 				serviceCounts[owner]++
 				if service == "" || service == owner {
 					rows = append(rows, objectCatalogRow{Kind: name, Scope: o.Scope, Name: o.Name, Revision: o.ResourceVersion,
-						Category: category, Service: owner, Tags: meta.tags, Title: meta.title, Target: meta.target, Run: meta.run})
+						Category: category, Service: owner, Tags: meta.tags, Title: meta.title, Summary: meta.summary, Target: meta.target, Run: meta.run})
 				}
+			}
+		}
+	}
+	if browse && (format == "" || format == sch.ObjectPresentation(attentionObjectKind)) {
+		scopes[attentionObjectScope] = true
+		registered++
+		if tag == "" && service == "" && (scope == "" || scope == attentionObjectScope) && slices.Contains(categories, "runtime") &&
+			pagination.Matches(search, attentionObjectKind, attentionObjectScope, attentionObjectName, attentionObjectTitle) {
+			kindCounts[attentionObjectKind]++
+			if kind == "" || kind == attentionObjectKind {
+				serviceCounts[attentionObjectScope]++
+				rows = append(rows, objectCatalogRow{Kind: attentionObjectKind, Scope: attentionObjectScope,
+					Name: attentionObjectName, Category: "runtime", Service: attentionObjectScope, Title: attentionObjectTitle})
 			}
 		}
 	}
 	count := len(rows)
 	rows, next, more := pagination.Slice(rows, page, objectCatalogKey)
-	if docs && tag == "" && service == "" {
+	if metadataOnly {
 		for i := range rows {
+			if rows[i].Kind == attentionObjectKind {
+				continue
+			}
 			o, err := objects.Get(r.Context(), rows[i].Kind, rows[i].Scope, rows[i].Name)
 			if err == nil && o != nil {
 				meta := catalogMetadata(rows[i].Kind, o.Content)
 				rows[i].Tags, rows[i].Title, rows[i].Target = meta.tags, meta.title, meta.target
-				rows[i].Run = meta.run
+				rows[i].Run, rows[i].Summary = meta.run, meta.summary
 			}
 		}
 	}

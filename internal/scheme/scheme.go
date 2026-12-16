@@ -23,16 +23,17 @@ import (
 // Widgets 由 Spec/Fields 实时机读派生（R-UX-2 scheme→widget 单一真相）；
 // 未识别的顶层字段收敛进 Extra，避免声明演进时载入端先行失配。
 type Kind struct {
-	Name       string            `yaml:"kind" json:"name"`
-	Builtin    bool              `yaml:"builtin" json:"builtin,omitempty"`
-	Storage    string            `yaml:"storage" json:"storage"`
-	Spec       map[string]any    `yaml:"spec,omitempty" json:"spec,omitempty"`
-	Fields     map[string]any    `yaml:"fields,omitempty" json:"fields,omitempty"`
-	Status     map[string]any    `yaml:"status,omitempty" json:"status,omitempty"`
-	Relations  map[string]any    `yaml:"relations,omitempty" json:"relations,omitempty"`
-	BuiltinSet []string          `yaml:"builtinSet,omitempty" json:"builtinSet,omitempty"`
-	Rules      []string          `yaml:"rules,omitempty" json:"rules,omitempty"`
-	Widgets    []FieldDescriptor `yaml:"-" json:"widgets,omitempty"`
+	Name         string            `yaml:"kind" json:"name"`
+	Builtin      bool              `yaml:"builtin" json:"builtin,omitempty"`
+	Storage      string            `yaml:"storage" json:"storage"`
+	Presentation string            `yaml:"presentation,omitempty" json:"presentation,omitempty"`
+	Spec         map[string]any    `yaml:"spec,omitempty" json:"spec,omitempty"`
+	Fields       map[string]any    `yaml:"fields,omitempty" json:"fields,omitempty"`
+	Status       map[string]any    `yaml:"status,omitempty" json:"status,omitempty"`
+	Relations    map[string]any    `yaml:"relations,omitempty" json:"relations,omitempty"`
+	BuiltinSet   []string          `yaml:"builtinSet,omitempty" json:"builtinSet,omitempty"`
+	Rules        []string          `yaml:"rules,omitempty" json:"rules,omitempty"`
+	Widgets      []FieldDescriptor `yaml:"-" json:"widgets,omitempty"`
 	// DesignRef 显式 kind→设计文档指针（issue #277 A/B：scheme 改动 design 先行——
 	// 缺省走词形约定（concepts/<kind>.md 或 <kind>-design.md），声明即精确覆盖约定，
 	// 词形 core_design/<path>#<锚> 或裸 <path>；/v1/scheme/design-facets 面现读）。
@@ -46,6 +47,7 @@ type Kind struct {
 // 作为数据库导出配置 docs_export_config 的种子初值，绝不在导出器代码中硬编码过滤）。
 type DocType struct {
 	Name          string   `yaml:"name" json:"name"`
+	Presentation  string   `yaml:"presentation,omitempty" json:"presentation,omitempty"`
 	Mandatory     string   `yaml:"mandatory" json:"mandatory"`
 	Category      string   `yaml:"category,omitempty" json:"category,omitempty"`
 	ExportDefault *bool    `yaml:"exportDefault,omitempty" json:"exportDefault,omitempty"`

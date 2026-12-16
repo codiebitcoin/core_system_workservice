@@ -23,7 +23,7 @@ export async function mountCoreScheme(host, ctx, admin) {
   const action = scheme?.ok ? '<a class="btn btn-secondary sm" href="#/' +
     esc(listRoute(route + (admin ? '/edit' : ''), { from: 'system/scheme' })) + '">' +
     esc(tr(admin ? '编辑 Scheme' : '查看 Scheme')) + '</a>' : '';
-  host.innerHTML = '<div class="workspace-section-heading"><div><h2>' + esc(tr('核心 Scheme')) +
+  host.innerHTML = '<div class="workspace-section-heading"><div><h2>' + esc(tr('运行配置')) +
     '</h2><div class="small faint"><code>Scheme/builtin/default</code></div></div>' + action + '</div>' +
     (groups.length
       ? '<nav class="settings-tabs settings-subtabs" aria-label="' + esc(tr('配置栏目')) + '">' +
@@ -46,7 +46,7 @@ export async function mountCoreScheme(host, ctx, admin) {
         const value = values[leaf];
         return '<li class="workspace-list-row"><div class="workspace-list-copy"><code class="workspace-row-title">' + esc(leaf) + '</code>' +
           (field.desc ? '<p>' + esc(field.desc) + '</p>' : '') + '</div><div class="workspace-row-tags"><code>' +
-          esc(value == null || value === '' ? tr('缺省') : String(value)) + '</code><span class="small faint">' +
+          esc(value == null || value === '' ? tr('缺省') : String(value)) + '</code><span class="chip tiny ' + (field.hotReload ? 'ok' : 'warn') + '">' +
           esc(tr(field.hotReload ? '热生效' : '需重启')) + '</span></div></li>';
       }).join('') + '</ul>';
   }

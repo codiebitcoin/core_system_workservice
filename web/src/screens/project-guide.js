@@ -85,7 +85,7 @@ export function render(el, ctx) {
   const active = () => el.isConnected && !!el.querySelector('[data-project-guide]');
   function draw(s) {
     current = s;
-    el.innerHTML = `<section class="screen project-guide" data-project-guide>
+    el.innerHTML = `<section class="screen project-guide workspace-page" data-project-guide>
       <header class="screen-head"><h1>项目导入 · Chat</h1><a class="btn btn-chip" href="#/tasks">任务</a></header>
       ${s.goal ? `<article class="card project-guide-user"><strong>你</strong><p>/goal ${esc(s.goal)}</p></article>` : ''}
       ${s.resources ? `<article class="card project-guide-user"><strong>现有资源</strong><p>${esc(s.resources)}</p></article>` : ''}
@@ -151,7 +151,7 @@ export function render(el, ctx) {
       button.disabled = false;
     }
   }
-  el.innerHTML = '<section class="screen project-guide" data-project-guide><h1>项目导入 · Chat</h1><p data-guide-error role="alert" hidden></p><p>正在读取引导进度…</p></section>';
+  el.innerHTML = '<section class="screen project-guide workspace-page" data-project-guide><h1>项目导入 · Chat</h1><p data-guide-error role="alert" hidden></p><p>正在读取引导进度…</p></section>';
   void load();
   return () => clearTimeout(timer);
 }

@@ -1,3 +1,4 @@
+import { bindDocPaneToc } from './docs-pane.js';
 /* objects.js —— 通用对象工作台（R-UX-10 2026-11-28 内容优先：内容 → 相关任务与会话 →
  * 标签 / 适用规则 → 操作；scheme=按钮弹窗按需——人不主动看 scheme，需要修改时才看，修改主通路=对话）。
  * 语义移植旧 console-obj.js（代码全部重写为 ESM+库）。缺片显式「无」不装假（诚实空态词形）。
@@ -10,7 +11,7 @@ import { esc, trunc } from '../core/format.js';
 import { listPagerHtml, listQuery, listRoute, listStateOf } from '../core/paged-list.js';
 import { bindDesignFacet } from './design-facet.js';
 import { openRunConfigPreview, runConfigButton } from './run-config-preview.js';
-import { chip, chipGo, kv, emptyBox, screenHead, kindBadge, objRoute, docRoute, repoLinkChip, tagRoute, sessionTargetOf } from '../render/chips.js';
+import { chip, chipGo, kv, emptyBox, screenHead, kindBadge, objRoute, objectBrowseRoute, docRoute, repoLinkChip, tagRoute, sessionTargetOf } from '../render/chips.js';
 export { sessionTargetOf }; // #16 会话词形路由共享入口（tasks.js 同口径，避免跨屏 import 偏序）
 import { loadYaml, renderMarkdown, rawDisclosure, splitFrontmatter, yamlTextView, yamlToCards, dumpYaml } from '../render/md.js';
 import { paintMetaHeader, isGitAddressedRef } from '../render/meta-header.js';
@@ -20,6 +21,7 @@ import { openDocChat, extractYamlBlock, extractDocBlock, buildEditPrompt, buildD
 import { diffLines, renderDiff, hunksOf } from '../render/diff.js';
 import { t as tr } from '../core/i18n.js';
 import { bindDesignPreview } from './design-preview.js';
+import { mountObjectReport } from '../render/object-report-view.js';
 import { objectDocumentHtml, objectDocumentOf, objectTitleOf } from './object-document.js';
 import { workspaceHeading } from './workspace-heading.js';
 import { bindObjectHistory } from './object-history.js';
@@ -2101,7 +2103,8 @@ export function objlistScreenHtml(view, filters) {
     const target = listRoute(objRoute(r.ref.kind, r.ref.scope || 'global', r.ref.name), { from: v.returnTo });
     return '<div class="objlist-result" data-objs-row="' + esc(r.key) + '">' +
       '<div class="objlist-result-name"><a class="lk" href="#/' + esc(target) + '" data-go="' + esc(target) + '">' +
-      esc(r.ref.name) + '</a> ' + editBadge +
+      esc(r.ref.title || r.ref.name) + '</a> ' + editBadge +
+      (r.ref.summary ? '<p class="obj-result-summary">' + esc(trunc(r.ref.summary, 150)) + '</p>' : '') +
       (r.tags.length ? '<div class="mr-sub small">' + r.tags.map((t) => chip('#' + t, 'mute')).join(' ') + '</div>' : '') +
       '</div><code>' + esc(r.ref.kind) + '</code><span class="small faint">' + esc(r.ref.scope || 'global') +
       '</span><span class="w-ev-time">' + chip('r' + String(r.ref.rv || 0), 'mute') + ' ' +
@@ -2118,7 +2121,15 @@ export function objlistScreenHtml(view, filters) {
     '<button type="button" class="btn btn-chip sm" data-objs-page="next"' + (v.page >= v.pages ? ' disabled' : '') + '>' + esc(tr('下一页')) + '</button>' +
     '<span class="small faint">' + esc(tr('第 ') + v.page + tr(' 页 · 共 ') + v.pages + tr(' 页 · 在册 ') + v.registered +
       tr(' 个 · 匹配 ') + v.total + tr(' · 本页 ') + v.rows.length + tr(' 条')) + '</span></div>');
-  return '<div class="obj-filter-bar" data-objs-bar>' +
+  const browse = f.editableOnly === false;
+  const format = f.format || '';
+  const browseLink = (route, label, active) => '<a class="btn btn-chip sm' + (active ? ' active' : '') +
+    '" href="#/' + esc(route) + '"' + (active ? ' aria-current="page"' : '') + '>' + esc(tr(label)) + '</a>';
+  const nav = '<nav class="object-catalogue-tabs" aria-label="' + esc(tr('对象视图')) + '">' +
+    browseLink('obj?scope=*', '可编辑', !browse) + browseLink(objectBrowseRoute(), '全部对象', browse && !format) +
+    browseLink(objectBrowseRoute({ format: 'connection' }), '连接对象', browse && format === 'connection') +
+    browseLink(objectBrowseRoute({ format: 'report' }), '报告对象', browse && format === 'report') + '</nav>';
+  return nav + '<div class="obj-filter-bar" data-objs-bar>' +
     '<div class="objlist-tier" data-objs-tier="scope"><input type="search" class="inp objlist-search" data-objs-q value="' + esc(f.q || '') +
     '" aria-label="' + esc(tr('搜索对象')) + '" placeholder="' + esc(tr('搜索对象')) + '">' +
     '<select class="inp" data-objs-kind aria-label="' + esc(tr('类型')) + '">' + opt(kinds, f.kind, tr('全部类型')) + '</select>' +
@@ -2178,7 +2189,7 @@ export function objEditScreenHtml(ref, content, edit, session, relatedHtml, brie
   const editLink = viewing && edit.editable ? '<a class="btn btn-primary sm" data-object-edit href="#/' +
     esc(listRoute(objRoute(o.kind, o.scope, o.name) + '/edit', { from: editFrom || returnTo })) + '">' + esc(tr('编辑')) + '</a>' : '';
   const backLabel = viewing ? '返回清单' : '返回';
-  const doc = objectDocumentOf(content, isMarkdownDoc(o.kind, o.name));
+  const doc = objectDocumentOf(content, o.presentation || isMarkdownDoc(o.kind, o.name));
   const title = objectTitleOf(doc, o.name);
   const designButton = o.kind === 'Scheme' && o.scope === 'builtin' && o.name === 'default'
     ? chipGo(tr('出厂 Scheme'), 'designdoc/cored-builtin/configuration%2Fdefault-scheme.md', 'acc', true)
@@ -2196,7 +2207,8 @@ export function objEditScreenHtml(ref, content, edit, session, relatedHtml, brie
     '<header class="workspace-section-heading"><h2>' + esc(tr('正文')) + '</h2>' +
     '<div class="workspace-row-actions">' + designButton + editLink + '</div></header>' +
     '<div class="workspace-document"><div data-meta-header-slot></div>' + (briefHtml || '') +
-    objectDocumentHtml(doc, o.kind === 'Doc' ? documentRefRenderer(o) : undefined) + '</div></section>';
+    '<div data-object-presentation="' + esc(o.presentation || 'fields') + '">' +
+    objectDocumentHtml(doc, o.kind === 'Doc' ? documentRefRenderer(o) : undefined) + '</div></div></section>';
   const history = o.rv && !isGitAddressedRef(o)
     ? '<details data-object-history><summary>' + esc(tr('版本记录')) +
       '</summary><div data-object-history-list></div><div data-object-history-preview></div></details>' : '';
@@ -2246,8 +2258,9 @@ export function renderList(el, ctx, opts) {
   const shared = sharedScopeOf();
   if (shared !== undefined && !(ctx && ctx.params && ctx.params.scope)) listUiState.scope = shared;
   const listState = objlistFilters(ctx && ctx.params, listUiState);
-  listState.editableOnly = true;
   const qState = listStateOf();
+  listState.editableOnly = qState.view !== 'browse';
+  listState.format = listState.editableOnly ? '' : (qState.format || '');
   for (const key of ['kind', 'scope', 'tag', 'q', 'service']) {
     if (qState[key] !== undefined) listState[key] = qState[key];
   }
@@ -2256,14 +2269,14 @@ export function renderList(el, ctx, opts) {
   // #156 默认 scope=scheme/快照投影自识别的 core 域；只播种一次，用户切到 all 后不再覆写。
   if (listUiState.scope === undefined) listUiState.scope = objlistScopeFacets(objs, ctx).defaultScope;
   if (qState.scope === undefined && !(ctx && ctx.params && ctx.params.scope)) listState.scope = String(listUiState.scope || '');
-  listState.categories = ['design'];
+  listState.categories = listState.editableOnly ? ['design'] : ['design', 'runtime'];
   const tagIndex = buildListIndex(ctx);
   listState.kindValues = Array.from(new Set(objs.map((o) => String(o.kind || '')))).filter(Boolean).sort();
   listState.scopeValues = Array.from(new Set(objs.map((o) => String(o.scope || 'global')))).filter(Boolean).sort();
   listState.tagValues = Array.from(new Set([].concat.apply([], Array.from(tagIndex.values()).map((v) => v.tags)))).sort();
   const rowCtx = schemeProjection ? Object.assign({}, ctx, { schemeProjection }) : ctx;
   const view = typeof ctx.api?.request === 'function' ? objectCatalogView(el, rowCtx, listState, qState, objs.length) : objlistRows(objs, listState, rowCtx, tagIndex);
-  el.innerHTML = '<div class="view-inner">' + screenHead(tr('对象工作台'), '',
+  el.innerHTML = '<div class="view-inner workspace-page">' + workspaceHeading(tr('对象工作台'),
     '<button type="button" class="btn btn-primary sm" data-obj-create title="' +
     esc(tr('新建对象：描述需求 → AI 起草 → 确认 Apply（默认对话入口）')) + '">' + esc(tr('+ 新建')) + '</button>' +
     '<button type="button" class="btn btn-chip sm" data-obj-create-form title="' +
@@ -2294,13 +2307,14 @@ let objlistQTimer = null; // 搜索即时重绘防抖（逐字输入不甩焦点
 const catalogByView = new WeakMap();
 function catalogFilters(f, cursor) {
   return { kind: f.kind, scope: f.scope, tag: f.tag, q: f.q, service: f.service,
-    category: (f.categories || ['design']).join(',') || 'none', cursor };
+    category: (f.categories || ['design']).join(',') || 'none',
+    view: f.editableOnly ? '' : 'browse', format: f.format, cursor };
 }
 
 function objectCatalogView(el, ctx, state, url, cachedCount) {
   const signal = ctx.signal;
   const filters = catalogFilters(state, url.cursor);
-  const path = listQuery('v1/object-refs', { ...filters, view: 'editable' }, PICKER_PAGE);
+  const path = listQuery('v1/object-refs', { ...filters, view: filters.view || 'editable' }, PICKER_PAGE);
   const stamp = globalThis.location?.hash;
   let entry = catalogByView.get(el);
   if (entry?.path !== path || entry?.signal !== signal) {
@@ -2335,7 +2349,7 @@ function objectCatalogView(el, ctx, state, url, cachedCount) {
     rows: (d.items || []).map((item, index) => {
       const ref = { ...item, rv: Number(item.resourceVersion) || 0 };
       return { ref, no: index + 1, key: pickerKey(ref), tags: item.tags || [],
-        editable: editabilityOf(ref, '', findKindReg(ctx, ref.kind)) };
+        editable: state.editableOnly ? editabilityOf(ref, '', findKindReg(ctx, ref.kind)) : null };
     }),
   };
 }
@@ -2496,11 +2510,13 @@ export async function renderEditor(el, ctx, ref) {
   const doc = read.data || {};
   const content = read.ok ? String(doc.content ?? (typeof read.data === 'string' ? read.data : JSON.stringify(doc, null, 2))) : '';
   const display = read.ok ? content : String(draft.content || '');
-  ref = { ...ref, rv: Number(read.ok ? doc.resourceVersion ?? ref.rv ?? 0 : 0) };
+  const registration = findKindReg(ctx, ref.kind);
+  ref = { ...ref, presentation: doc.presentation || registration?.presentation,
+    rv: Number(read.ok ? doc.resourceVersion ?? ref.rv ?? 0 : 0) };
   if (read.ok && ctx.store.cacheDoc) ctx.store.cacheDoc(ref.kind, ref.scope, ref.name, ref.rv, content);
   const edit = doc.editable === false || draft?.editable === false || doc.source === 'design-repo'
     ? { editable: false, word: tr('只读') }
-    : editabilityOf(ref, display, findKindReg(ctx, ref.kind));
+    : editabilityOf(ref, display, registration);
   const key = objSessionStateKey(ref);
   const st = objSessionState.get(key) || { sessionId: '', rows: [], drafts: [], active: 0, timer: null, cur: content };
   if (!st.rows.length && !st.drafts.length) {
@@ -2511,7 +2527,7 @@ export async function renderEditor(el, ctx, ref) {
   st.savedRV = Number(draft?.baseResourceVersion ?? ref.rv);
   st.draftable = doc.draftable !== false;
   objSessionState.set(key, st);
-  const document = objectDocumentOf(display, isMarkdownDoc(ref.kind, ref.name));
+  const document = objectDocumentOf(display, ref.presentation || isMarkdownDoc(ref.kind, ref.name));
   st.format = document.tree ? '' : splitFrontmatter(display).fm ? 'frontmatter' : 'markdown';
   const session = objSessionModelOf(st.rows, content, st.active, st.saved, st.format);
   /* #304：Scheme 对象侧栏挂「可调字段元信息 + 设计覆盖盘点」——独立页 #/scheme-tunable
@@ -2523,6 +2539,7 @@ export async function renderEditor(el, ctx, ref) {
       esc(tr('设计覆盖盘点（每 kind：设计文档 + template + 示例）')) + '</span></div>' +
       '<div class="card-b"><div data-scheme-coverage><div class="small faint">' + esc(tr('覆盖盘点现读中…')) + '</div></div></div></section>'
     : '';
+  const brief = ['report', 'connection'].includes(ref.presentation) ? '' : briefPanelHtml(ref, display);
   const related = managedObjectStatusHtml(doc.runtime) + relatedDraftsPanel(ref, ctx) +
     '<div data-obj-trace></div>' + '<div data-obj-chain></div>' + tunableCard;
   const from = listStateOf().from || '';
@@ -2533,10 +2550,14 @@ export async function renderEditor(el, ctx, ref) {
   const legacyRoute = ctx.legacyObjectRoute ? docRoute(ref.kind, ref.scope, ref.name) : '';
   const editBack = back.startsWith('doc/') ? back : listRoute(detailRoute, { from: back });
   el.innerHTML = viewing
-    ? objEditScreenHtml(ref, display, edit, session, related, briefPanelHtml(ref, display), '', back, true, legacyRoute)
-    : objEditScreenHtml(ref, display, edit, session, related, briefPanelHtml(ref, display),
+    ? objEditScreenHtml(ref, display, edit, session, related, brief, '', back, true, legacyRoute)
+    : objEditScreenHtml(ref, display, edit, session, related, brief,
       read.ok && edit.editable ? objDeleteBtnHtml(ref, ctx) : '', editBack);
   bindDesignPreview(el, '[data-object-document] .md-code-block');
+  bindDocPaneToc(el.querySelector('[data-object-document]'));
+  if (viewing && ref.presentation === 'report') {
+    void mountObjectReport(el.querySelector('[data-object-presentation="report"]'), ctx, ref);
+  }
   bindObjectHistory(el, ctx, ref);
   const designBtn = el.querySelector('[data-run-config]');
   designBtn?.addEventListener('click', () => void openRunConfigPreview(ctx, designBtn));

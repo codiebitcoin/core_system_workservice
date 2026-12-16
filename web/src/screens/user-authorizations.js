@@ -87,7 +87,7 @@ function paintAuthorizations(panel, data) {
 }
 
 export async function renderUserHome(el, ctx) {
-  el.innerHTML = '<div class="view-inner user-access user-workbench">' +
+  el.innerHTML = '<div class="view-inner workspace-page user-access user-workbench">' +
     screenHead(t('我的权限'), t('查看当前账号可访问的范围，以及已记录的工作流授权。'),
       link('#/designdoc/core_design/concepts%2FScopeDevelopment.md', 'Scope 开发指南')) +
     '<div class="user-access-layout">' +

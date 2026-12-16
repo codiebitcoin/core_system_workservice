@@ -15,20 +15,12 @@ const objSrc = src('../src/screens/objects.js');
 const wfSrc = src('../src/screens/workflows.js');
 const wfManageSrc = src('../src/screens/workflow-manage.js');
 
-test('#/docs 屏头 CRUD 入口：新建+重读；行级 打开+编辑+删除', () => {
-  assert.match(miscSrc, /data-docs-create/, '屏头 + 新建');
-  assert.match(miscSrc, /data-docs-reload/, '屏头 重读');
-  assert.match(miscSrc, /data-docs-del="/, '行级删除词位');
-  assert.match(miscSrc, /data-docs-del-rv="/, '行级删除携带 rv（乐观锁期望）');
-  assert.match(miscSrc, /chipGo\(tr\('编辑对象'\), objRoute\(/, '行级编辑入口（对象工作台可达）');
-  assert.match(miscSrc, /openDocCreateModal\(el, ctx,/, '新建=objects.js 同链（零自造）');
-  assert.match(miscSrc, /openDocDeleteModal\(el, ctx,/, '删除=objects.js 同链（零自造）');
-});
-
-test('#/docs 屏：机制腔描述卡退役；标签直链保留清除筛选', () => {
-  assert.doesNotMatch(miscSrc, /文档通过对话创建，无独立表单/, '旧「只能对话创建」断裂路径词退场');
-  assert.doesNotMatch(miscSrc, /打开对话/, '拆断路径的「打开对话」提示退场（#114 期望：入口必须在本屏可达）');
-  assert.match(miscSrc, /data-clear-tag/, 'URL 标签过滤可清除');
+test('旧文档入口转发到具备编辑和删除的对象工作台', () => {
+  const main = src('../src/main.js');
+  assert.match(main, /\.route\('docs'[\s\S]*router\.go\(objectBrowseRoute/);
+  assert.match(main, /\.route\('docs\/tag\/:tag'[^\n]+tagRoute/);
+  assert.match(objSrc, /data-object-edit/);
+  assert.match(objSrc, /deleteObject\(ref\.kind, ref\.scope, ref\.name, ref\.rv/);
 });
 
 test('#/tags 详情行 CRUD 同口径 + 两栏屏头新建', () => {

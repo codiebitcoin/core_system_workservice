@@ -28,7 +28,7 @@ export function workloadHistoryHtml(ref, events, monitor, error = '') {
       (evidence.context ? '<div class="small faint">' + esc(evidence.context) + '</div>' : '') +
       '</div>';
   }).join('');
-  return '<div class="view-inner" data-workload-history>' +
+  return '<div class="view-inner workspace-page" data-workload-history>' +
     screenHead(ref.name, [tr('工作负载'), ref.kind, ref.namespace].join(' · ')) +
     observedWorkload(monitor, ref) +
     card(tr('归档事件'), rows || '<p class="small faint">' + esc(error || tr('未找到该工作负载的监控事件')) + '</p>') +

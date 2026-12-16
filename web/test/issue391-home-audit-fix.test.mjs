@@ -59,8 +59,9 @@ test('欢迎页示例最多三条，每条可填入输入框', () => {
 test('侧栏依次展示 Workflow、Chat、文档、系统和设置', () => {
   const main = read('main.js');
   const tree = main.match(/const NAV_TREE = \[[\s\S]*?\n  \},\n/)[0];
-  assert.deepEqual([...tree.matchAll(/\{ label: '([^']+)'/g)].map((match) => match[1]), ['Workflow', 'Chat', '文档', '系统']);
-  assert.match(tree, /label: '系统'[\s\S]*\['system', '设置'/);
+  assert.deepEqual([...tree.matchAll(/\{ label: '([^']+)'/g)].map((match) => match[1]), ['Workflow', 'Chat', '文档', '系统', '设置']);
+  assert.match(tree, /label: '系统'[\s\S]*label: '设置'/);
+  assert.match(tree, /\['home', 'Welcome'/);
   assert.doesNotMatch(tree, /\['(?:skills|providers|connectors)',/);
 });
 

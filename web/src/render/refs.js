@@ -3,6 +3,7 @@
  * 纯函数零 DOM（node 测试可跑）；输出 HTML 片段一律过 esc——零原文直插。 */
 
 import { esc } from '../core/format.js';
+import { objectBrowseRoute } from '../core/object-browse-route.js';
 import { t as tr } from '../core/i18n.js';
 
 /** 已知 kind 词表（ref 识别用——V-08 补齐 Runbook/DriftReport/DocReview；2026-11-27 B 批补裸
@@ -44,7 +45,7 @@ export function linkifyRefs(text, names) {
     if (sp.i < last) continue;
     html += esc(s.slice(last, sp.i));
     if (sp.conn) {
-      html += '<span class="ref-chip" data-go="connectors">' + esc(sp.conn + ':' + sp.cname) + '</span>';
+      html += '<span class="ref-chip" data-go="' + esc(objectBrowseRoute({ kind: sp.conn === 'provider' ? 'Provider' : '', format: 'connection', q: sp.cname })) + '">' + esc(sp.conn + ':' + sp.cname) + '</span>';
     } else {
       const route = refRoute(sp.kind, sp.scope, sp.name);
       html += '<span class="ref-chip" data-go="' + esc(route) + '" title="' + esc(tr('查看对象')) + '">' +
