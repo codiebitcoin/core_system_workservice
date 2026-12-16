@@ -82,6 +82,7 @@ type Knowledge struct {
 // Session 一个会话（id/title/时间/事件序列/目标对象/知识内核）。
 type Session struct {
 	ChatSchemeRef string         `json:"chatSchemeRef,omitempty"`
+	AgentRef      string         `json:"agentRef,omitempty"`
 	AgentProvider string         `json:"agentProvider,omitempty"`
 	Creator       string         `json:"creator,omitempty"`
 	DocumentScope string         `json:"documentScope,omitempty"`
@@ -259,19 +260,33 @@ func (s *Service) Register(mux *http.ServeMux) {
 		}
 		if req.AgentRef != "" {
 			kind, scope, name, err := sessionpolicy.Split(req.AgentRef)
-			if err != nil || kind != "Agent" || scope != "global" || req.Agent != "" && req.Agent != name {
+			if err != nil || kind != "Agent" || scope != "global" && scope != sess.Scope || req.Agent != "" && req.Agent != name {
 				writeJSON(w, 400, map[string]string{"error": "无效的 Agent 引用"})
 				return
 			}
 			var agent struct {
 				DefaultProvider string `yaml:"defaultProvider"`
+				ChatProvider    string `yaml:"chatProvider"`
 			}
 			if _, err = sessionpolicy.Read(r.Context(), s.Objects, req.AgentRef, &agent); err != nil {
 				writeJSON(w, 422, map[string]string{"error": err.Error()})
 				return
 			}
 			req.Agent = name
+			sess.AgentRef = req.AgentRef
 			sess.AgentProvider = strings.TrimPrefix(agent.DefaultProvider, "Provider/global/")
+			if agent.ChatProvider != "" {
+				sess.AgentProvider = strings.TrimPrefix(agent.ChatProvider, "Provider/global/")
+			} else if sess.AgentProvider != "" {
+				// CLI providers are workflow executors. A core chat needs an HTTP language model.
+				var p struct {
+					Connector string `yaml:"connector"`
+					Kind      string `yaml:"kind"`
+				}
+				if _, err := sessionpolicy.Read(r.Context(), s.Objects, "Provider/global/"+sess.AgentProvider, &p); err == nil && p.Connector != "" && p.Kind != "llm" {
+					sess.AgentProvider = s.Provider
+				}
+			}
 			if strings.Contains(sess.AgentProvider, "/") {
 				writeJSON(w, 422, map[string]string{"error": "需要全局 Provider"})
 				return
@@ -291,7 +306,11 @@ func (s *Service) Register(mux *http.ServeMux) {
 		}
 		if a := strings.TrimSpace(req.Agent); a != "" {
 			sess.Agent = a
-			sess.Knowledge = s.composeKnowledge(r.Context(), a, sess.Scope)
+			agentScope := "global"
+			if sess.AgentRef != "" {
+				_, agentScope, _, _ = sessionpolicy.Split(sess.AgentRef)
+			}
+			sess.Knowledge = s.composeAgentKnowledge(r.Context(), a, sess.Scope, agentScope)
 		}
 		// #419 预装配（无预填无开关=零翻转——既有创建行为不变）。
 		sess.Prefill = s.prefillFor(r.Context(), req.PrefilledFirstMessage, req.Preassemble)
@@ -301,7 +320,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 		s.mu.Unlock()
 		out := map[string]any{
 			"ok": true, "sessionId": sess.ID, "id": sess.ID,
-			"agent": sess.Agent, "scope": sess.Scope, "knowledge": sess.Knowledge, "policy": policy, "agentProvider": sess.AgentProvider,
+			"agentRef": sess.AgentRef, "agent": sess.Agent, "scope": sess.Scope, "knowledge": sess.Knowledge, "policy": policy, "agentProvider": sess.AgentProvider,
 		}
 		if sess.Prefill != nil {
 			out["prefill"] = sess.Prefill
@@ -420,7 +439,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"sessionId": id, "running": false, "archived": false,
-			"source": "core-sessionchat", "target": target, "policy": policy, "chatMode": mode, "modeDecision": decision,
+			"source": "core-sessionchat", "agentRef": sess.AgentRef, "agentProvider": sess.AgentProvider, "target": target, "policy": policy, "chatMode": mode, "modeDecision": decision,
 			"chatRules": s.sessionRules(r.Context(), scope), "workflowAuthoring": workflowAuthoring})
 	})
 

@@ -36,7 +36,7 @@ export async function render(el,ctx) {
   try {
     const [response,config,read,schemes]=await Promise.all([list(kind,state.cursor),
       request(listQuery('v1/session-policy',{scope,ref:['chat','work'].includes(tab)?ref:undefined})),
-      tab!=='agent' && ctx.api.object(scheme,scope,name,{editor:true,signal:ctx.signal}),tab==='chat'&&list(scheme)]);
+      tab!=='agent' && ctx.api.object(scheme,scope,name,{editor:true,signal:ctx.signal}),['agent','chat'].includes(tab)&&list('ChatScheme')]);
     if (!host.isConnected || ctx.signal?.aborted) return;
     const builtin=scheme+'/global/default';
     const rows=response.data?.items || response.data?.objects || [];
@@ -47,11 +47,12 @@ export async function render(el,ctx) {
       {apiVersion:'core/v1',kind:scheme,metadata:meta,spec:config.data.defaults[scheme]} : null;
     const content=read?.ok ? read.data.content : yaml.dump(doc);
     const docRef='DesignDoc/cored-builtin/concepts/'+scheme.toLowerCase()+'.md';
-    const selector=tab==='agent' ? '' : '<select class="inp" aria-label="'+t('选择方案')+'" data-policy-ref>' +
+    const chatRefs=Array.from(new Set(['ChatScheme/global/default',...(schemes?.data?.items||[]).map((o)=>['ChatScheme',o.scope,o.name].join('/'))]));
+    const selector=tab==='agent' ? '<label>'+t('新会话使用的 ChatScheme')+' <select class="inp" data-session-scheme>'+chatRefs.map((r)=>'<option>'+esc(r)+'</option>').join('')+'</select></label>' : '<select class="inp" aria-label="'+t('选择方案')+'" data-policy-ref>' +
       refs.map((r)=>'<option'+(r===ref?' selected':'')+'>'+esc(r)+'</option>').join('') + '</select>';
     const preview=tab==='agent'?'':!config.ok?'<p role="alert">'+esc(config.data?.error || tr('设置暂不可读'))+'</p>':
       ['chat','work'].includes(tab) ? effectiveHtml(config.data.effective) : doc ? '<pre>'+esc(content)+'</pre>' : '';
-    const tools=tab==='memory'?link('system/memory','快速编辑'):tab==='work'?link('workflow-design','Workflow 设计'):'';
+    const tools=tab==='chat' && config.ok ? '<button class="btn btn-primary sm" data-open-session="">'+t('使用此方案开始对话')+'</button>' : tab==='memory'?link('system/memory','快速编辑'):tab==='work'?link('workflow-design','Workflow 设计'):'';
     const items=rows.map(({scope,name})=>{
       const detail=objRoute(kind,scope,name);
       const start=tab==='agent'?'<button class="btn btn-primary sm" data-open-session="'+esc([kind,scope,name].join('/'))+'">'+t('开始 Session')+'</button>':'';
@@ -86,7 +87,11 @@ export async function render(el,ctx) {
     for (const button of host.querySelectorAll('[data-open-session]')) button.onclick=async()=>{
       button.disabled=true;
       try{
-        const result=await ctx.api.request('v1/chat/sessions',{method:'POST',body:{agentRef:button.dataset.openSession,scope:'global'}});
+        const agentRef=button.dataset.openSession;
+        const chatSchemeRef=host.querySelector('[data-session-scheme]')?.value||ref;
+        const chatScope=chatSchemeRef.split('/').slice(1,-1).join('/');
+        const agentScope=agentRef.split('/').slice(1,-1).join('/');
+        const result=await ctx.api.request('v1/chat/sessions',{method:'POST',body:{agentRef,chatSchemeRef,scope:agentScope&&agentScope!=='global'?agentScope:chatScope}});
         if(!result.ok) throw new Error(result.data?.error || tr('新会话失败'));
         if(host.isConnected)ctx.go('session/'+encodeURIComponent(result.data.sessionId));
       }catch(error){host.querySelector(':scope > [role=status]').textContent=error.message;}

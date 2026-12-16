@@ -9,3 +9,7 @@
 | [ConnectorOps](#/designdoc/cored-builtin/concepts%2Fconnectorops.md) | 声明对外工具能力的调用入口 |
 | [Agent](#/designdoc/cored-builtin/concepts%2Fagent.md) | 选择模型、运行方式和适用规则 |
 | [Rule](#/designdoc/cored-builtin/concepts%2Frule.md) | 记录权限边界与判断条件 |
+| [ChatScheme](#/designdoc/cored-builtin/concepts%2Fchatscheme.md) | 三段对话、模式选择和设计文档确认 |
+| [WorkScheme](#/designdoc/cored-builtin/concepts%2Fworkscheme.md) | 独立的工作定义、双引用和结构化经验 |
+| [RuleScheme](#/designdoc/cored-builtin/concepts%2Frulescheme.md) | 规则文档、输入输出与工具限制 |
+| [MemoryScheme](#/designdoc/cored-builtin/concepts%2Fmemoryscheme.md) | 记忆来源、预算、有效期和写回 |

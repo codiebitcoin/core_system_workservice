@@ -141,7 +141,7 @@ export function paintStageTabs(el) {
     const policy=CHAT.state?.policy;
     if (policy?.plan) {
       const open=slot.querySelector('details')?.open;
-      slot.innerHTML='<details class="builtin-policy"'+(open?' open':'')+'><summary>'+['s1','s2','s3'].map((id)=>esc(tr(policy.plan.stages[id].label))).join(' → ')+'</summary>'+policyStages(policy.plan)+'</details>';
+      slot.innerHTML='<details class="builtin-policy"'+(open?' open':'')+'><summary>'+['s1','s2','s3'].map((id)=>esc(tr(policy.plan.stages[id].label))).join(' → ')+'</summary><p class="small faint">'+[CHAT.state.agentRef,CHAT.state.agentProvider,policy.ref,policy.memoryRef].filter(Boolean).map(esc).join(' · ')+'</p>'+policyStages(policy.plan)+'</details>';
     } else { slot.innerHTML = ''; slot.hidden = true; }
     /* 用户可见同步闸锚：内置会话详情页显式标记（不是渲染后靠文案猜）。 */
     if (el && typeof el.setAttribute === 'function') el.setAttribute('data-cc-builtin', '1');

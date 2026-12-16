@@ -366,3 +366,11 @@
  .cc-app .agent-design .settings-tabs { flex-wrap:wrap; }
  .cc-app .scheme-design-row, .cc-app .scheme-design-actions { flex-wrap:wrap; overflow-wrap:anywhere; }
 }
+
+.cc-app .agent-design .settings-tabs { display:flex; flex-wrap:wrap; gap:8px; }
+.cc-app .agent-design .workspace-list { padding:0; list-style:none; }
+.cc-app .agent-design .workspace-list-row { flex-wrap:wrap; overflow-wrap:anywhere; }
+.cc-app .agent-design .workspace-row-actions { flex-wrap:wrap; }
+.cc-app .builtin-policy { padding: 6px 12px; font-size:13px; }
+.cc-app .builtin-policy summary { cursor:pointer; }
+.cc-app [data-turn-sources] { max-height: 150px; overflow:auto; }
