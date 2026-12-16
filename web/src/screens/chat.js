@@ -737,10 +737,10 @@ function refreshSessionsSoon(el, f) {
  * （默认入口 + agent 词形如 core-headless + 旧深链）一律落 list——「默认 chat / core-headless
  * 页先展示 list」，不直接跳某条会话。 */
 export function render(el, ctx) {
-  /* #207 追补（用户 2026-12-02）：#/chatlist[/:agent] 是 list 的一等词形——
-   * 点「会话 core-headless」要落在 /chatlist/core-headless 的清单页，而不是详情页。 */
+  /* #207：#/chatlist[/:agent]=list 一等词形（点会话名落清单页，不落详情页）。 */
   const routeName = String(ctx.route || '');
   const listAgent = listAgentOf(routeName, ctx.params);
+  if (routeName === 'chat' && sessionStorage?.getItem('__CC_CHAT_EDIT_TARGET__')) { dialogScreen(el, ctx); return; } /* 「在会话中编辑」落点：staged 目标直开编辑会话 */
   if (routeName === 'chatlist') {
     const listKey = 'chat/list:' + (globalThis.location?.hash || '');
     if (LAST.paramKey !== listKey || LAST.locale !== getLocale() || LAST.agent !== listAgent || !el.querySelector('[data-cc-list-tabs]')) {
