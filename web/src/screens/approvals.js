@@ -1817,6 +1817,57 @@ export function authLedgerRowsOf(data) {
   }));
 }
 
+/* ── #515b 每型不同的询问（为每个类型展示不同的询问——2026-12-17 用户令「为了人」）：
+ * 已决行不再统一 kv 词形——授权问「谁想要什么权限、因为哪条流程」；提案问「改动落不落」；
+ * run 批问「闸口放不放行」；设计稿问「照不照稿生效」。ask=这句话在问你什么，effect=判定后果。 */
+export function ledgerAskOf(x) {
+  const r = (x && typeof x === 'object') ? x : {};
+  const ok = String(r.decision || '') === 'granted';
+  if (r.auth) {
+    const sys = String(r.system || r.scope || '—');
+    const ses = String(r.session || '');
+    return {
+      ask: tr('授权申请：') + String(r.judgedBy || 'anonymous') + tr(' 想要 ') + sys + tr(' 的 ') +
+        String(r.action || '') + tr(' 权限（因为 ') + String(r.workflow || '—') +
+        (ses ? tr('，session ') + ses : '') + tr('）'),
+      effect: ok
+        ? tr('已放行——该键在有效期内免审，可随时撤销。')
+        : tr('未放行——agent 需重新申请或由人工代办。'),
+    };
+  }
+  const obj = String(r.obj || '');
+  const kind = obj.split('/')[0] || '';
+  const name = obj.split('/').pop() || obj;
+  if (kind === 'Proposal') {
+    return {
+      ask: tr('文档提案：') + String(r.judgedBy || 'anonymous') + tr(' 提议把改动落到 ') + name,
+      effect: ok
+        ? tr('已批准——提案内容生效（文档按稿更新）；详情里有完整 diff 与涉及文档。')
+        : tr('已驳回——提案不生效，文档保持原样；改动意见可以重新发起提案。'),
+    };
+  }
+  if (kind === 'Workflow' || /run|approve-resume/i.test(String(r.fieldManager || '') + ' ' + String(r.reasonRef || ''))) {
+    return {
+      ask: tr('运行放行：工作流 ') + name + tr(' 停在闸口等你裁决'),
+      effect: ok
+        ? tr('已放行——运行按原相位继续执行。')
+        : tr('已驳回——运行终止，不会自动重新申请权限；需要的话手动重新触发。'),
+    };
+  }
+  if (kind === 'DesignDoc') {
+    return {
+      ask: tr('设计稿确认：') + name + tr(' 是否照此稿生效'),
+      effect: ok
+        ? tr('已批准——按稿落库生效。')
+        : tr('已驳回——保持面现值，稿不入档。'),
+    };
+  }
+  return {
+    ask: tr('判定留痕：') + (obj || '—') + tr(' 的自动化判定已入账'),
+    effect: ok ? tr('已批准——判定生效。') : tr('已驳回——不生效，留痕可回看。'),
+  };
+}
+
 /** 行集过滤（decision 词形见 ledgerDecisionOf；ts 降序假设由服务端保证——本面不再排序）。 */
 export function ledgerFilterRows(rows, decision) {
   const d = ledgerDecisionOf(decision);
@@ -2031,9 +2082,16 @@ async function hydrateLedger(ctx) {
           '<div class="small faint">' + esc(tr('只读详情（已决记录不可重开判定）')) + '</div></div></div></td></tr>'
         : '';
       const jd = ledgerJudgementOf(x);
+      // #515b 每型不同的询问：第二行=这句话在问你什么；第三行=判定后果；驳回的 run 批
+      // 附「手动重新触发」深链（驳回后 run 断——默认自动的不重新申请权限，人工可重拉）。
+      const ask = ledgerAskOf(x);
+      const retrigger = (!x.auth && x.decision !== 'granted' && String(x.obj || '').startsWith('Workflow/') && involvedRoute(x.obj))
+        ? ' <span class="lk small" data-go="' + esc(involvedRoute(x.obj)) + '" title="' + esc(tr('打开 Workflow 手动重新触发')) + '">' + esc(tr('手动重新触发')) + '</span>'
+        : '';
       return '<tr><td class="mono small">' + esc(String(x.ts || '').replace('T', ' ').slice(0, 19)) + '</td>' +
         '<td><div><b>' + esc(jd.topic) + '</b> ' + chip(jd.what, x.decision === 'granted' ? 'ok' : 'esc') + '</div>' +
-          '<div class="small faint">' + esc(jd.result) + '</div>' +
+          '<div class="small">' + esc(ask.ask) + '</div>' +
+          '<div class="small faint">' + esc(ask.effect) + retrigger + '</div>' +
           '<div class="small faint mono">' + (involvedRoute(x.obj) ? '<span class="lk" data-go="' + esc(involvedRoute(x.obj)) + '">' + esc(jd.obj) + '</span>' : esc(jd.obj)) + '</div></td>' +
         '<td class="mono small">' + esc(String(x.judgedBy || 'anonymous')) + '</td>' +
         '<td class="mono small">' + esc(x.rv ? 'r' + x.rv : '—') + '</td>' +

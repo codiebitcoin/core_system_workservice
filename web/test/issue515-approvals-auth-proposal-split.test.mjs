@@ -16,6 +16,34 @@ setLocale('zh');
 const WEB = fileURLToPath(new URL('../', import.meta.url));
 const src = (p) => readFileSync(WEB + p, 'utf8');
 
+test('#515b 每型不同的询问：授权/提案/run 批/设计稿/判定 各自问句与后果词形', async () => {
+  const m = await import('../src/screens/approvals.js');
+  const auth = m.ledgerAskOf({ auth: true, judgedBy: 'agent/devops', system: 'devops', action: 'workflow:approve', workflow: 'global/dev-loop', session: 'session/abc', decision: 'granted' });
+  assert.match(auth.ask, /agent\/devops 想要 devops 的 workflow:approve 权限/);
+  assert.match(auth.ask, /因为 global\/dev-loop，session session\/abc/);
+  assert.match(auth.effect, /免审/);
+  const prop = m.ledgerAskOf({ obj: 'Proposal/global/p1', judgedBy: 'friddle', decision: 'rejected' });
+  assert.match(prop.ask, /文档提案：friddle 提议把改动落到 p1/);
+  assert.match(prop.effect, /文档保持原样/);
+  const runRej = m.ledgerAskOf({ obj: 'Workflow/global/wf1', decision: 'rejected', fieldManager: 'console:approve' });
+  assert.match(runRej.ask, /停在闸口/);
+  assert.match(runRej.effect, /不会自动重新申请权限.*手动重新触发/);
+  const runOk = m.ledgerAskOf({ obj: 'Workflow/global/wf1', decision: 'granted' });
+  assert.match(runOk.effect, /继续执行/);
+  const dd = m.ledgerAskOf({ obj: 'DesignDoc/core/x.md', decision: 'granted' });
+  assert.match(dd.ask, /设计稿确认/);
+  assert.match(dd.effect, /按稿落库/);
+  const fallback = m.ledgerAskOf({ obj: 'Task/global/t', decision: 'rejected' });
+  assert.match(fallback.ask, /判定留痕/);
+});
+
+test('#515b 已决行渲染每型问句 + 驳回 run 批带手动重新触发深链（源面断言）', () => {
+  const ap = src('src/screens/approvals.js');
+  assert.match(ap, /const ask = ledgerAskOf\(x\)/, '行渲染消费每型问句');
+  assert.match(ap, /手动重新触发/, '驳回 run 批重拉深链词形在册');
+  assert.ok(!/esc\(jd\.result\)/.test(ap), '统一 result 行已退役——不再千行一面');
+});
+
 test('#515 authLedgerRowsOf：授权账行投影（缺席=空集）', async () => {
   const m = await import('../src/screens/approvals.js');
   assert.deepEqual(m.authLedgerRowsOf(null), [], '读面缺口=空集，不假造');
