@@ -51,7 +51,9 @@ test('#207 render(chatlist/:agent)：agent 入口仍是 list，写清语境并�
 
 test('#207 main.js 路由表：#/chat 归并 chatlist；旧 #/chat/<uuid> 仍进详情', () => {
   const src = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-  assert.match(src, /\.route\('chat', \(\) => router\.go\('chatlist'\)\)/, '#/chat 默认归并 list');
+  assert.match(src, /route\('chat', \(el, params\) => \{/, '#/chat 路由保留分支形');
+  assert.match(src, /__CC_CHAT_EDIT_TARGET__.*\) return lazyScreen\('chat'\)\(el, params\)/, '一次性编辑目标=直开编辑会话（R-UX-17 三段式批）');
+  assert.match(src, /return router\.go\('chatlist'\);/, '无目标仍归并 list');
   assert.match(src, /isUuid\(a\)\) return lazyScreen\('chat'\)\(el, params\)/, '旧 uuid 深链保留详情');
   assert.match(src, /router\.go\(a \? 'chatlist\/' \+ encodeURIComponent\(a\) : 'chatlist'\)/, 'agent 词形归并 list/:agent');
 });

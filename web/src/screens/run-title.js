@@ -7,7 +7,8 @@
 
 import { esc, trunc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
-import { htmlModal, toast } from './modal.js';
+import { toast } from './modal.js';
+import { promptModal } from '../library/dialog.js';
 
 /** run 展示主标题：title 优先；缺席=workflow@target（target 缺席退 involved 再退 run 号）。 */
 export function runDisplayTitle(r) {
@@ -48,39 +49,34 @@ let renameBound = false;
 export function bindRunTitleRename(ctx) {
   if (renameBound || typeof document === 'undefined') return;
   renameBound = true;
-  document.addEventListener('contextmenu', (ev) => {
+  document.addEventListener('contextmenu', async (ev) => {
     const el = ev.target && ev.target.closest ? ev.target.closest('[data-run-title]') : null;
     if (!el) return;
     const run = Number(el.getAttribute('data-run'));
     if (!(run > 0)) return;
     ev.preventDefault();
     const current = el.textContent.trim();
-    const inputId = 'cc-run-rename-input';
-    const html = '<div class="d-flex gap-2">' +
-      '<input id="' + inputId + '" class="input kit-flex-1"  value="' + esc(current) + '" maxlength="80" />' +
-      '<button type="button" class="btn btn-chip sm" data-cc-rename-ok>' + esc(tr('重命名')) + '</button></div>' +
-      '<div class="small faint mt-15">' +
-      esc(tr('run #') + run + tr(' ——改名后全链路显示新名（自动取名不再覆盖）')) + '</div>';
-    void htmlModal({ title: tr('重命名任务'), html }).then(() => {});
-    const input = document.getElementById(inputId);
-    if (input) input.focus();
-    const ok = document.querySelector('[data-cc-rename-ok]');
-    if (ok) ok.addEventListener('click', async () => {
-      const title = String((input && input.value) || '').trim();
-      if (!title) { toast(tr('名字不能为空')); return; }
-      const r = await ctx.api.workflowRunRename(run, title);
-      if (r && r.ok) {
-        toast(tr('已重命名：') + title, 'accent');
-        const m = document.querySelector('[data-cc-modal]');
-        if (m) m.remove();
-        // 快照重基（改名随引擎写穿透——patch 推送之前先手动重读一遍）。
-        const snap = await ctx.api.snapshot();
-        if (snap && snap.ok && ctx.store && typeof ctx.store.init === 'function') ctx.store.init(snap.data);
-        if (ctx.router && typeof ctx.router.repaint === 'function') ctx.router.repaint();
-        else if (typeof location !== 'undefined') { /* hash 路由屏自随 store.onChange 重绘 */ }
-      } else {
-        toast((r && r.error) || tr('重命名失败'));
-      }
+
+    // 2026-12-17 用户令：改名走标准 promptModal 组件（.inp + 标准页脚双钮 + Enter 提交）——
+    // 不再手搓 input+btn-chip+inline style（不在样式体系里，脏且不一致）。
+    const title = await promptModal({
+      title: tr('重命名任务'),
+      label: tr('任务名称'),
+      value: current,
+      confirmText: tr('重命名'),
+      maxlength: 80,
+      note: tr('run #' + run + '：改名后，运行列表、详情、审批等处都会显示新名字；系统自动起的名不会再覆盖它。'),
     });
+    if (title == null || !title) return; // 取消/空值=不动
+    const r = await ctx.api.workflowRunRename(run, title);
+    if (r && r.ok) {
+      toast(tr('已重命名：') + title, 'accent');
+      // 快照重基（改名随引擎写穿透——patch 推送之前先手动重读一遍）。
+      const snap = await ctx.api.snapshot();
+      if (snap && snap.ok && ctx.store && typeof ctx.store.init === 'function') ctx.store.init(snap.data);
+      if (ctx.router && typeof ctx.router.repaint === 'function') ctx.router.repaint();
+    } else {
+      toast((r && r.error) || tr('重命名失败'));
+    }
   });
 }

@@ -48,7 +48,8 @@ test('申请方回捞：subject/fieldManager/reasonRef 逐字段直投，缺席=
   assert.equal(applicantJustificationOf({ reasonRef: 'console:approve:x' }), 'console:approve:x');
   assert.equal(applicantJustificationOf({}), '');
   assert.equal(applicantTextOf({}), '');
-  assert.equal(applicantTextOf({ subject: 'friddle', fieldManager: 'agent:editor' }), 'friddle (agent:editor)');
+  // 2026-12-17 人话化：机器词形附括号可核对（智能体（agent:editor））。
+  assert.equal(applicantTextOf({ subject: 'friddle', fieldManager: 'agent:editor' }), 'friddle (智能体（agent:editor）)');
 });
 
 test('申请方行：有据=主体+来源上屏；全缺=「未见账」诚实词形', () => {
@@ -135,7 +136,8 @@ test('审批卡：proposal/event/bind/draft 卡都带申请方→裁决方标注
   const ev = { id: 'ev1', type: 'ApprovalNeeded', involved: 'Workflow/global/wf-c', level: 'warn', source: 'permission', summary: 'Role 写被拒' };
   const evHtml = itemHtml(ctxOf({ events: [ev] }), { kind: 'event', key: 'ev|ev1', ev }, 0, false, true);
   assert.match(evHtml, /data-ap-parties/);
-  assert.match(evHtml, /permission/, '事件 source=申请方来源词形');
+  assert.match(evHtml, /权限申请/, '事件 source=人话词形（2026-12-17）；机器词形附括号可核对');
+  assert.match(evHtml, /permission/, '原词随括号可核对');
 
   const bindIt = { kind: 'bind', key: 'bind|plan-run1|454', bind: { plan: 'plan-run1', issue: '454', reason: 'needs-friddle 判一下' } };
   const bindHtml = itemHtml(ctxOf(), bindIt, 0, false, true);

@@ -851,11 +851,13 @@ export function wfRunsHtml(runs, taskIdx, sessionRows = []) {
       ? '<span class="chip tiny llm mono" title="' + esc(tr('token 消耗（llmSnapshots 求和：入/出/缓读/缓写）')) + '">' +
         esc('tok ' + fmtTokenNum(tok.total)) + '</span>'
       : '<span class="chip tiny mute mono" title="' + esc(tr('该运行未记录 token 用量')) + '">—</span>';
-    return '<details class="ex-block wf-run' + (attn ? ' wf-attn' : '') + '"' +
+    return '<details class="ex-block wf-run' + (attn ? ' wf-attn' : '') + (r && r.judgeOnly ? ' wf-run-judge' : '') + '"' +
       (attn && Array.isArray(r.attentionReasons) && r.attentionReasons.length
         ? ' title="' + esc(tr('关注：') + r.attentionReasons.map(attnHumanOf).join('；')) + '"' : '') +
       '><summary class="ex-sum wf-run-sum">' +
       '<span class="ex-chev">▶</span><b class="mono">run #' + esc(String(no)) + '</b> ' + runChip(r) +
+      /* proposal judge-run-visibility：仅判定行徽标（展开态可见；收起态默认整行隐藏）。 */
+      (r && r.judgeOnly ? ' ' + chip(tr('仅判定'), 'mute') : '') +
       chip(elapsed === '—' ? tr('耗时未记录') : tr('耗时 ') + elapsed, attn ? 'warn' : 'mute') +
       tokChip +
       (sus ? chip(tr('悬挂 ') + sus, 'warn') : (susWord && susWord !== '无记录' ? chip(susWord, 'warn') : '')) +

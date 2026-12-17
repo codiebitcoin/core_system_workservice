@@ -30,7 +30,7 @@ export function copyLinkBtn(route, label = '复制链接', cls = 'btn btn-ghost 
   const text = label == null ? '' : String(label);
   const onlyIcon = text === '' || text === '复制链接';
   const title = onlyIcon ? '复制链接' : text;
-  const style = onlyIcon ? ' style="padding:2px 7px;line-height:1;font-size:12px"' : '';
+  const style = onlyIcon ? ' class="kit-chiplet"' : '';
   return '<button type="button" class="' + esc(cls) + '" data-copy-link="' + esc(r) + '"' + style +
     ' title="' + esc(title) + '" aria-label="' + esc(title) + '">' + esc(tr('复制链接')) +
     (onlyIcon ? '' : ' ' + esc(text)) + '</button>';

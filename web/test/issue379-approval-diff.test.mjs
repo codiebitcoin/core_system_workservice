@@ -5,7 +5,7 @@
  *    非对象键词形/外链不当内链锚；
  * ③ proposalDraftTargetsOf：draftObjs 直取 ∪ 草稿 anchor=提案对象键反查（draft.AnchorKey
  *    同词形）——同目标多链共享同一目标文档稿锚；
- * ④ hydrateProposalDiff：稿+面双读 → ±对照 diff 区；面 404（纯新增）=「新增全文预览」
+ * ④ hydrateProposalDiff：稿+面双读 → ±对照 diff 区；面 404（纯新增）=「新增内容预览」
  *    而非空白；稿全缺席=提案正文预览半边——任何路径不给空白、
  * ⑤ 卡面接线源码锚：提案卡强制 diff 区 + 详情页同源 + 同类组条成员 chip 逐链 diff。
  */
@@ -87,13 +87,13 @@ test('#379 ③ proposalDraftTargetsOf：draftObjs 直取 ∪ 草稿 anchor=提�
   assert.equal(ts2.length, 0, '异名提案');
 });
 
-test('#379 ④ hydrateProposalDiff：±对照/面 404=新增全文预览/稿缺席=正文预览——零空白', async () => {
+test('#379 ④ hydrateProposalDiff：±对照/面 404=新增内容预览/稿缺席=正文预览——零空白', async () => {
   const d = { kind: 'DesignDoc', scope: 'repo', name: 'rule/rule_ctx.md', anchor: 'Proposal/global/p-a' };
   const host = () => {
     const el = { innerHTML: '', querySelector(sel) { return sel.includes('proposal|global|p-a') ? this.box : null; }, box: { innerHTML: '' } };
     return el;
   };
-  // ④a 面 404（纯新增）→ 新增全文预览词形（非空白）。
+  // ④a 面 404（纯新增）→ 新增内容预览词形（非空白）。
   {
     const el = host();
     const ctx = ctxOf([d], {
@@ -101,7 +101,7 @@ test('#379 ④ hydrateProposalDiff：±对照/面 404=新增全文预览/稿缺�
       object: async () => ({ ok: false, status: 404, error: 'not found' }),
     });
     await hydrateProposalDiff(ctx, propItem('p-a', { draftObjs: [d] }), el);
-    assert.match(el.box.innerHTML, /新增全文预览/, '面 404=新增全文预览词形');
+    assert.match(el.box.innerHTML, /新增内容预览/, '面 404=新增内容预览词形');
     assert.match(el.box.innerHTML, /补充条款/, '预览含稿正文（不空白）');
     assert.doesNotMatch(el.box.innerHTML, /diff 现读中/, '注水完成（占位词退场）');
   }

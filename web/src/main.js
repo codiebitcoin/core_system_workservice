@@ -414,7 +414,7 @@ function navItemHtml(route, label, icon, cls) {
   const badge = route === 'approvals' ? approvalBadge() : '';
   const text = esc(tr(label));
   const title = route === 'approvals'
-    ? esc(tr('数字表示待我审批的事项数'))
+    ? esc(tr('数字表示待你处理的审批与提问总数'))
     : text;
   const current = activeNavRoute(route);
   return '<a class="nav-item ' + cls + (current ? ' active' : '') + '" href="#/' + esc(route) + '" aria-label="' + text + '" title="' + title +
@@ -585,9 +585,9 @@ let screenGen = 0;
 function screenErrorHtml(msg) {
   return '<div class="view-inner"><div class="dh"><div class="dh-main"><div class="dh-title"><h1>Screen Error</h1></div>' +
     '<div class="dh-sub">该屏渲染失败——错误已显式呈现（不静默卡加载；返回或换屏即恢复）。</div></div></div>' +
-    '<div class="card"><div class="card-b"><div class="small faint mono" style="white-space:pre-wrap">' +
+    '<div class="card"><div class="card-b"><div class="small faint mono pre-wrap" >' +
     esc(String(msg || 'unknown')) +
-    '</div><div style="margin-top:10px"><button class="btn btn-secondary sm" data-go="home">回对话</button> ' +
+    '</div><div class="mt-25" ><button class="btn btn-secondary sm" data-go="home">回对话</button> ' +
     '<button class="btn btn-ghost sm" data-retry-screen="1">重试本屏</button></div></div></div></div>';
 }
 

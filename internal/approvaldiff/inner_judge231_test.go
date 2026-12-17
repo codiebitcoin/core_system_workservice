@@ -1,5 +1,6 @@
-// inner_judge231_test.go —— issue #231 inner judge 守卫判据：独立 per-call 超时（env
-// CORE_SYSTEM_INNER_JUDGE_TIMEOUT 可收紧——测试 150ms）+ 超时 Escalate error 事件
+// inner_judge231_test.go —— issue #231 inner judge 守卫判据：独立 per-call 超时（scheme
+// runtime.innerJudge.timeout 声明可收紧——2026-12-17 用户令「没有 env 不读 env」，测试
+// 收紧改走 SetScheme 声明注入）+ 超时 Escalate error 事件
 // （dedupKey=inner-judge-timeout:<run>:<attempt>）+ 新 context 重试一次后收敛失败词形。
 package approvaldiff
 
@@ -8,12 +9,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventbus"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 )
 
 type memEventSink struct{ events []*eventbus.Event }
@@ -23,23 +24,18 @@ func (s *memEventSink) Publish(e *eventbus.Event) error {
 	return nil
 }
 
-func withInnerJudgeTimeout(t *testing.T, d string) {
+// withInnerJudgeTimeout scheme 声明注入（runtime.innerJudge.timeout——env 词形作废后的
+// 测试收紧单点；Cleanup 归 nil 防跨用例泄漏）。
+func withInnerJudgeTimeout(t *testing.T, d time.Duration) {
 	t.Helper()
-	old, had := os.LookupEnv("CORE_SYSTEM_INNER_JUDGE_TIMEOUT")
-	if err := os.Setenv("CORE_SYSTEM_INNER_JUDGE_TIMEOUT", d); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if had {
-			_ = os.Setenv("CORE_SYSTEM_INNER_JUDGE_TIMEOUT", old)
-		} else {
-			_ = os.Unsetenv("CORE_SYSTEM_INNER_JUDGE_TIMEOUT")
-		}
-	})
+	s := &scheme.Scheme{}
+	s.Spec.Runtime = map[string]any{"innerJudge": map[string]any{"timeout": d.String()}}
+	SetScheme(s)
+	t.Cleanup(func() { SetScheme(nil) })
 }
 
 func TestJudgeChatGuardedTimesOutAndEscalates(t *testing.T) {
-	withInnerJudgeTimeout(t, "150ms")
+	withInnerJudgeTimeout(t, 150*time.Millisecond)
 	// 桩网关：接收请求但永不回执——#231 挂死形状的最小复现。
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		select {
@@ -73,15 +69,11 @@ func TestJudgeChatGuardedTimesOutAndEscalates(t *testing.T) {
 
 func TestInnerJudgeTimeoutParsing(t *testing.T) {
 	g := &Generator{}
-	withInnerJudgeTimeout(t, "3s")
+	withInnerJudgeTimeout(t, 3*time.Second)
 	if got := g.innerJudgeTimeout(); got != 3*time.Second {
-		t.Fatalf("env duration 词形应生效: %s", got)
+		t.Fatalf("scheme 声明词形应生效: %s", got)
 	}
-	withInnerJudgeTimeout(t, "7")
-	if got := g.innerJudgeTimeout(); got != 7*time.Second {
-		t.Fatalf("env 秒数词形应生效: %s", got)
-	}
-	os.Unsetenv("CORE_SYSTEM_INNER_JUDGE_TIMEOUT")
+	SetScheme(nil) // 声明缺席=显式注入下一级
 	g.InnerJudgeTimeout = 90 * time.Second
 	if got := g.innerJudgeTimeout(); got != 90*time.Second {
 		t.Fatalf("显式注入应生效: %s", got)

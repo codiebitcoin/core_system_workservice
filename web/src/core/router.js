@@ -147,7 +147,7 @@ export function createRouter(opts = {}) {
     /* #120：未知路径给相似候选出口（按路径相似度排，先看候选再回首页）。 */
     const cands = missing ? [] : routeCandidatesOf(segs, routes.map((r) => r.pattern), PARAM_EXITS, ROUTE_LABELS);
     const candHtml = cands.length
-      ? '<div class="small faint" style="margin-top:10px">你是不是想找：</div><div class="e-act">' +
+      ? '<div class="small faint mt-25" >你是不是想找：</div><div class="e-act">' +
         cands.map((c) => '<button class="btn btn-secondary sm" data-go="' + esc(c.go) + '">' + esc(c.label) + '</button>').join(' ') +
         '</div>'
       : '';

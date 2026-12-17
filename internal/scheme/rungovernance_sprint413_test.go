@@ -51,15 +51,13 @@ spec:
 	}
 }
 
-func TestSprintEnvFallback(t *testing.T) {
-	t.Setenv("CORE_SYSTEM_SPRINT", "1")
-	t.Setenv("CORE_SYSTEM_SPRINT_TICK_INTERVAL", "2m")
-	t.Setenv("CORE_SYSTEM_SPRINT_FANOUT", "4")
+func TestSprintNilSchemePureDefaults(t *testing.T) {
+	// 2026-12-17 用户令「没有 env 不读 env」：env 词形作废——nil scheme=纯缺省。
 	var nilScheme *Scheme
-	if g := nilScheme.RunGovernance(); !g.SprintEnabled || g.SprintTickInterval != 2*time.Minute || g.SprintFanoutMaxConcurrent != 4 {
-		t.Fatalf("env 兜底未生效: %+v", g)
+	if g := nilScheme.RunGovernance(); g.SprintEnabled || g.SprintTickInterval != 5*time.Minute || g.SprintFanoutMaxConcurrent != 6 {
+		t.Fatalf("nil scheme 应落纯缺省: %+v", g)
 	}
-	// scheme 声明在册=env 不覆盖（scheme > env）。
+	// scheme 声明生效（fanout 未声明=缺省 6）。
 	s := govScheme(t, `apiVersion: v1
 kind: Scheme
 metadata: {name: t, version: "1"}
@@ -70,7 +68,7 @@ spec:
     runGovernance:
       sprint: {enabled: true, tickInterval: 3m}
 `)
-	if g := s.RunGovernance(); g.SprintTickInterval != 3*time.Minute || g.SprintFanoutMaxConcurrent != 4 {
-		t.Fatalf("scheme 声明应压过 env: %+v", g)
+	if g := s.RunGovernance(); !g.SprintEnabled || g.SprintTickInterval != 3*time.Minute || g.SprintFanoutMaxConcurrent != 6 {
+		t.Fatalf("scheme 声明生效判不符: %+v", g)
 	}
 }

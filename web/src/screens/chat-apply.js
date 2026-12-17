@@ -32,6 +32,46 @@ export function editTargetOf(signal) {
   };
 }
 
+/** 终端界面跳转（agent-terminal overlay）：会话 id 含 run-N:name（service 会话）才可跳；
+ * 返回 location.search 查询词（?agent-terminal=N/name），普通会话=空串（按钮不出现）。 */
+export function agentTerminalQueryOf(sessionId) {
+  const m = String(sessionId || '').match(/run-(\d+):([a-z0-9][a-z0-9_-]*)/i);
+  return m ? 'agent-terminal=' + m[1] + '/' + m[2] : '';
+}
+
+export function terminalButtonHtml(sessionId) {
+  const q = agentTerminalQueryOf(sessionId);
+  return q ? '<button type="button" class="btn btn-secondary sm" data-cc-terminal-jump="' + esc(q) +
+    '" title="' + esc(tr('在终端界面打开')) + '">' + esc(tr('终端')) + '</button>' : '';
+}
+
+export function wireTerminalJump(el) {
+  el.querySelector('[data-cc-terminal-jump]')?.addEventListener('click', (ev) => {
+    const q = (ev.currentTarget && ev.currentTarget.getAttribute('data-cc-terminal-jump')) || '';
+    if (q && typeof location !== 'undefined') location.search = '?' + q;
+  });
+}
+
+/** install 引导预填（workflow-management「连接 GitHub」→ chat install 会话）：
+ * 前段=从 session hash query 摘 mode=install&prompt；后段=预填 composer 首条引导词即清。 */
+export function installPromptFromSession(rawId) {
+  try {
+    const q = String(globalThis.location?.hash || '').split('?')[1] || '';
+    const qp = new URLSearchParams(q);
+    if (qp.get('mode') === 'install' && qp.get('prompt')) {
+      history.replaceState(null, '', location.pathname + location.search + '#/session/' + rawId);
+      return qp.get('prompt');
+    }
+  } catch { /* query 解析失败=无引导 */ }
+  return '';
+}
+
+export function prefillInstallPrompt(el, promptText) {
+  if (!promptText) return;
+  const pre = el.querySelector('[data-cc-text]');
+  if (pre) pre.value = String(promptText);
+}
+
 /** 三段式编辑会话（文档 | chat | metadata[ref]）折叠控制单源（2026-12-17 用户裁决）：
  * 顶栏「文档/资源」两钮 expand——右栏默认 rail-hidden（空间不够先隐藏右），左文档列可收起。 */
 export function editPaneButtonsHtml() {

@@ -3,6 +3,8 @@ package pageaudit
 
 import (
 	"context"
+
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 	"sync"
 	"testing"
 	"time"
@@ -57,18 +59,24 @@ func TestChromeGateRespectsCtxCancel(t *testing.T) {
 	releaseChrome()
 }
 
-func TestMaxChromeFromEnv(t *testing.T) {
-	t.Setenv("CORE_SYSTEM_PAGEAUDIT_MAX_CHROME", "4")
-	if n := maxChromeFromEnv(); n != 4 {
-		t.Fatalf("env=4 解析得 %d", n)
+func TestMaxChromeFromScheme(t *testing.T) {
+	// 2026-12-17 用户令「没有 env 不读 env」：上限词形=scheme runtime.pageAudit.maxChrome。
+	mk := func(v any) *scheme.Scheme {
+		s := &scheme.Scheme{}
+		s.Spec.Runtime = map[string]any{"pageAudit": map[string]any{"maxChrome": v}}
+		return s
 	}
-	t.Setenv("CORE_SYSTEM_PAGEAUDIT_MAX_CHROME", "bogus")
-	if n := maxChromeFromEnv(); n != defaultMaxChrome {
-		t.Fatalf("非法 env 应落缺省，得 %d", n)
+	ApplyScheme(mk(4))
+	if n := maxChromeFromScheme(); n != 4 {
+		t.Fatalf("声明=4 解析得 %d", n)
 	}
-	t.Setenv("CORE_SYSTEM_PAGEAUDIT_MAX_CHROME", "")
-	if n := maxChromeFromEnv(); n != defaultMaxChrome {
-		t.Fatalf("缺席 env 应落缺省，得 %d", n)
+	ApplyScheme(mk(0)) // ≤0 词形非法=落缺省
+	if n := maxChromeFromScheme(); n != defaultMaxChrome {
+		t.Fatalf("非法声明应落缺省，得 %d", n)
+	}
+	ApplyScheme(nil) // 缺席=落缺省
+	if n := maxChromeFromScheme(); n != defaultMaxChrome {
+		t.Fatalf("缺席声明应落缺省，得 %d", n)
 	}
 }
 

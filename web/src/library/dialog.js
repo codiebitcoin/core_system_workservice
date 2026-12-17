@@ -133,3 +133,58 @@ export async function toast(message, kind) {
   }, { once: true });
   instance.show();
 }
+
+/* ── promptModal 单输入表单弹窗（2026-12-17 用户令「都做成前端组件 + 标准样式」）──
+ * 重命名/改名/单值录入这类「一个输入框 + 确定/取消」的弹窗不再各屏手搓
+ * input+按钮+inline style（run-title 旧实现 class="input"+btn-chip 就是反例——
+ * 不在样式体系里，又丑又不一致）。统一组件：标准 .inp 输入 + 标准页脚双钮 +
+ * Enter 提交 / Esc 取消 / 空值校验。resolve(值|null)。 */
+export function promptModal({ title = '', label = '', value = '', placeholder = '',
+  confirmText = '', cancelText = '', multiline = false, maxlength = 200, validate = null,
+  note = '', wide = false } = {}) {
+  if (modalBlocked()) return Promise.resolve(null);
+  const inputId = 'cc-prompt-input-' + ++nextDialogId;
+  const field = multiline
+    ? '<textarea id="' + inputId + '" class="inp" rows="4" maxlength="' + maxlength +
+      '" placeholder="' + esc(placeholder || '') + '">' + esc(value || '') + '</textarea>'
+    : '<input id="' + inputId + '" class="inp" type="text" maxlength="' + maxlength +
+      '" placeholder="' + esc(placeholder || '') + '" value="' + esc(value || '') + '" />';
+  const body = (label ? '<label class="form-label" for="' + inputId + '">' + esc(label) + '</label>' : '') +
+    '<div class="w-100">' + field + '</div>' +
+    (note ? '<div class="small faint mt-2">' + esc(note) + '</div>' : '') +
+    '<div class="small faint mt-05" data-cc-prompt-err hidden></div>';
+  const dialog = createDialog({
+    title: tr(title || '输入'),
+    body,
+    footer: '<button type="button" class="btn btn-secondary" data-cc-prompt-cancel>' + esc(tr(cancelText || '取消')) + '</button>' +
+      '<button type="button" class="btn btn-primary" data-cc-prompt-ok>' + esc(tr(confirmText || '确定')) + '</button>',
+    wide,
+  });
+  const input = dialog.querySelector('#' + inputId);
+  const errBox = dialog.querySelector('[data-cc-prompt-err]');
+  const okBtn = dialog.querySelector('[data-cc-prompt-ok]');
+  const cancelBtn = dialog.querySelector('[data-cc-prompt-cancel]');
+  let finish;
+  const result = new Promise((resolve) => { finish = resolve; });
+  let closed = false;
+  const closeWith = (v) => { if (closed) return; closed = true; finish(v); if (closeFn) closeFn(); };
+  okBtn.addEventListener('click', () => {
+    const v = String(input.value || '').trim();
+    const err = validate ? validate(v) : (!v ? tr('内容不能为空') : '');
+    if (err) {
+      errBox.textContent = tr(String(err));
+      errBox.hidden = false;
+      input.focus();
+      return;
+    }
+    closeWith(v);
+  });
+  cancelBtn.addEventListener('click', () => closeWith(null));
+  input.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' && !multiline) { ev.preventDefault(); okBtn.click(); }
+  });
+  let closeFn = null;
+  showDialog(dialog, { initialFocus: '#' + inputId, onClose: () => { closed = true; finish(null); } })
+    .then((close) => { closeFn = close; });
+  return result;
+}

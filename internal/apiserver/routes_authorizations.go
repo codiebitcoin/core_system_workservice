@@ -83,6 +83,9 @@ func registerAuthorizationRoutes(d *deps, mux *http.ServeMux) {
 			// 域漂移=重新询问）/ 2=②档（被 system-auth 覆盖=域窄不放大）。缺席=0 旧词形零翻转。
 			Fence int    `json:"fence"`
 			Scope string `json:"scope"`
+			// #515 授权溯源：会话锚随批落账（permission.md 规则 9「因为哪个 session」——
+			// 读面 authorization_view 投影 Session 回显）。空=未声明，诚实缺席。
+			Session string `json:"session"`
 		}
 		if !decode(w, r, &req) {
 			return
@@ -101,7 +104,12 @@ func registerAuthorizationRoutes(d *deps, mux *http.ServeMux) {
 		s.GrantWithTtl(req.Workflow, req.Action, req.WorkflowRv, ttl, req.GrantedBy)
 		// #458：围栏档位/scope 随批落账（Grant 主字段外补记——同一存储零双源；
 		// 旧调用零字段=0/空=①段既有行为）。
-		s.Mutate(req.Workflow, req.Action, func(g *GrantRecord) { g.Fence, g.Scope = req.Fence, strings.TrimSpace(req.Scope) })
+		s.Mutate(req.Workflow, req.Action, func(g *GrantRecord) {
+			g.Fence, g.Scope = req.Fence, strings.TrimSpace(req.Scope)
+			if v := strings.TrimSpace(req.Session); v != "" {
+				g.Session = v // #515 会话锚落账（缺席不覆盖既有——重授词形保留首次溯源）
+			}
+		})
 		remembered, rec := s.Check(req.Workflow, req.Action, req.WorkflowRv)
 		writeJSON(w, http.StatusOK, map[string]any{"granted": true, "remembered": remembered, "grant": rec})
 	}

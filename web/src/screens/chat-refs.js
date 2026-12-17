@@ -10,7 +10,7 @@
 import { createDialog, showDialog } from '../library/dialog.js';
 import { esc, trunc } from '../core/format.js';
 import { REF_KINDS, refRoute } from '../render/refs.js';
-import { renderMarkdown, splitFrontmatter, rawDisclosure } from '../render/md.js';
+import { renderMarkdown, splitFrontmatter, rawDisclosure, mdCodeBlock } from '../render/md.js';
 import { metaHeaderHtml, frontMetaOf } from '../render/meta-header.js';
 import { t as tr } from '../core/i18n.js';
 import { looksLikeCodePath, codeRefHintHtml } from './ref-detail.js';
@@ -230,6 +230,28 @@ async function fetchFileContent(ctxc, ref, tree) {
   return { ok: true, content, repo: hit.repo, path: hit.path };
 }
 
+/** 文件类型 → 展示词形（R-UX-17「都要支持」批，2026-12-17）：
+ * md/yaml 前置文档=markdown 渲染（frontmatter 剥离）；xml/代码/日志=md-code-block 代码卡
+ * （语言标签=扩展名）；未知=markdown 降级。零裸 pre。 */
+const CODE_EXT_RE = /\.(xml|json|yaml|yml|sh|py|js|mjs|ts|go|log|out|txt|conf|ini|toml)$/i;
+function docBodyHtml(content, ext) {
+  if (ext && /\.(md|markdown)$/i.test(ext)) {
+    return '<div data-md-render="1">' + renderMarkdown(splitFrontmatter(content).body) + '</div>';
+  }
+  if (ext && CODE_EXT_RE.test(ext)) {
+    return mdCodeBlock(content, ext.replace(/^\./, '').toUpperCase());
+  }
+  if (/^\s*<\?xml/.test(String(content || ''))) {
+    return mdCodeBlock(content, 'XML');
+  }
+  return '<div data-md-render="1">' + renderMarkdown(splitFrontmatter(content).body) + '</div>';
+}
+
+function fileExtOf(path) {
+  const m = String(path || '').match(/(\.[A-Za-z0-9]+)$/);
+  return m ? m[1].toLowerCase() : '';
+}
+
 function renderDocBody(content, metaRef) {
   // R-UX-10：正文先行——frontmatter 不占首屏（原文折叠可查；scheme=对话修改通路）。
   // 元数据 header（2026-11-28）：metadatainfo 侧车上屏（弹窗内点击走全仓 data-go 委托）。
@@ -272,7 +294,17 @@ export function mountRefs(el, ctxc) {
         : await fetchObjContent(ctxc, ref);
       if (!modal.isConnected) return;
       if (res.ok) {
-        body.innerHTML = renderDocBody(res.content, ref.type === 'obj' ? { kind: ref.kind, scope: ref.scope, name: ref.name } : null);
+        const ext = ref.type === 'file' ? fileExtOf(ref.path || ref.label) : '';
+        if (ext && CODE_EXT_RE.test(ext) && ref.type === 'file') {
+          /* 代码/日志类文件：类型化代码卡（md/yaml 仍走 markdown 渲染通道）。 */
+          if (!/\.(md|markdown)$/i.test(ext)) {
+            body.innerHTML = mdCodeBlock(res.content, ext.replace(/^\./, '').toUpperCase());
+          } else {
+            body.innerHTML = renderDocBody(res.content, null);
+          }
+        } else {
+          body.innerHTML = renderDocBody(res.content, ref.type === 'obj' ? { kind: ref.kind, scope: ref.scope, name: ref.name } : null);
+        }
         if (res.repo && res.path) goBtn.dataset.ccGo = 'designdoc/' + encodeURIComponent(res.repo) + '/' + encodeURIComponent(res.path);
         else if (ref.type === 'obj') goBtn.dataset.ccGo = refRoute(ref.kind, ref.scope, ref.name);
         else goBtn.dataset.ccGo = '';

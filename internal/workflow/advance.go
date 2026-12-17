@@ -27,7 +27,6 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"os"
 	"time"
 )
 
@@ -43,7 +42,19 @@ import (
 // 即时迁移；Verifying 出行候选快照）→②锁外逐候选审核→③锁内复验（同 run∧同相位∧同状态
 // 才落迁移——竞态放弃本拍）+判定留痕写穿透。OK=false=卡 Verify（相位/状态原样保留，gated
 // 计数可见，判定投影随 run 留痕）+ OnVerifyBlocked 锁外上报（Escalate——cored 装配）。
-var diagFanoutJoin = os.Getenv("CORE_SYSTEM_FANOUT_JOIN_DEBUG") == "1"
+// diagFanoutJoin fanout join 诊断开关（runGovernance.debug.fanoutJoin 声明注入——
+// SetDebugFlags 装配期/热刷新置位；2026-12-17 用户令「没有 env 不读 env」：env 词形作废）。
+var diagFanoutJoin bool
+
+// diagSweep sweep 扫描诊断开关（runGovernance.debug.sweep 声明注入——同上零 env）。
+var diagSweep bool
+
+// SetDebugFlags 注入诊断开关（cored 装配层随 sch.RunGovernance() 现读置位——Replace 后
+// 下一拍重注即可热刷新）。
+func SetDebugFlags(fanoutJoin, sweep bool) {
+	diagFanoutJoin = fanoutJoin
+	diagSweep = sweep
+}
 
 func (r *RunLog) Advance() int {
 	// 阶段①：锁内扫描分类（即时迁移路径照旧；Verifying 出行候选=快照待审；service 落点

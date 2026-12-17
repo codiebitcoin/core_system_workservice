@@ -51,6 +51,9 @@ type GrantRecord struct {
 	// 收敛——grant 时刻对象 scope 派生域收窄）/②=2（被 system-auth 覆盖=域窄不放大）。
 	Fence int    `json:"fence,omitempty"`
 	Scope string `json:"scope,omitempty"` // ③档记录 grant 时刻 workflow 对象 scope（可查注记——域漂移=重新询问）
+	// #515 授权溯源半边：授权发生时的 run 会话锚（「因为哪个 session」——permission.md 规则 9
+	// 申请方/来源标注的落账面）。空=未声明（诚实缺席，不编造）；workflow 锚恒在（键半边）。
+	Session string `json:"session,omitempty"`
 }
 
 // grantExpired 判定记账行是否已过期（ExpiresAt 零值=永久，永不过期）。
