@@ -78,9 +78,15 @@ async function confirmDelete(row) {
   const ok = input?.closest('[data-cc-modal]')?.querySelector('[data-cc-modal-ok]');
   if (ok) {
     ok.disabled = true;
-    input.addEventListener('input', () => { ok.disabled = input.value !== row.name; });
+    // 2026-12-17 裁决修复：界面展示/提示输入的是 scope/name（如 global/pool-demo），
+    // 旧实现只认裸 name——照提示输入删除钮恒灰。改为两者皆可（trim 后逐字比对）。
+    input.addEventListener('input', () => {
+      const v = input.value.trim();
+      ok.disabled = !(v === row.name || v === row.scope + '/' + row.name);
+    });
   }
-  return await pending && input?.value === row.name;
+  const typed = (input?.value || '').trim();
+  return await pending && (typed === row.name || typed === row.scope + '/' + row.name);
 }
 
 async function mutate(ctx, row, action) {
