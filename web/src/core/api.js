@@ -316,6 +316,8 @@ export function createApi(base = '', paths = {}) {
     authCheck: (payload) => request('v1/authorizations/check', { method: 'POST', body: { ...(payload || {}) } }),
     authGrant: (payload) => request('v1/authorizations/grant', { method: 'POST', body: { ...(payload || {}) } }),
     authRevoke: (payload) => request('v1/authorizations/revoke', { method: 'DELETE', body: { ...(payload || {}) } }),
+    /* #515 授权账读面（GET /v1/authorizations）——已决记录「授权」类数据源（含 session 溯源）。 */
+    authorizations: () => request('v1/authorizations'),
     authLoginUrl: (redirectAfter) =>
       request('v1/auth/login-url?format=json' + (redirectAfter ? '&redirectAfter=' + enc(String(redirectAfter)) : '')),
     authLogout: () => request('v1/auth/logout', { method: 'POST' }),

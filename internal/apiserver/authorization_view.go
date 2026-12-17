@@ -25,6 +25,7 @@ type workflowGrantView struct {
 	GrantedAt time.Time  `json:"grantedAt"`
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
 	Status    string     `json:"status"`
+	Session   string     `json:"session,omitempty"` // #515 授权溯源（因为哪个 session）
 }
 
 func (d *deps) listAuthorizations(w http.ResponseWriter, r *http.Request) {
@@ -92,6 +93,7 @@ func projectWorkflowGrant(row GrantRecord, byAnchor, byName map[string]*reposito
 	out := workflowGrantView{
 		Workflow: row.Workflow, Scope: row.Scope, Action: row.Action,
 		GrantedBy: row.GrantedBy, GrantedAt: row.GrantedAt, Status: "unverified",
+		Session: row.Session, // #515 溯源随行
 	}
 	obj := byName[row.Workflow]
 	legacy := false
