@@ -8,6 +8,7 @@
  * 只读数据失败=诚实空态，不伪造相关性。 */
 import { esc, trunc } from '../core/format.js';
 import { chip, chipGo, emptyBox, screenHead, involvedRoute, objRoute } from '../render/chips.js';
+import { bindDesignLinks } from '../render/design-links.js';
 import { renderMarkdown, rawDisclosure, splitFrontmatter } from '../render/md.js';
 import { paintMetaHeader } from '../render/meta-header.js';
 import { frontmatterTags } from './tags.js';
@@ -185,6 +186,7 @@ function paintSides(el, ctx, repo, path, data) {
   const left = el.querySelector('[data-dde-left]');
   if (left) {
     left.innerHTML = originalHtml(content, sha);
+    bindDesignLinks(left.querySelector?.('[data-md-render]'), repo, path);
     syncLeftOverflow(left);
   }
   const metaSlot = el.querySelector('[data-dde-meta]');

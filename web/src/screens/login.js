@@ -74,8 +74,8 @@ export function loginScreenHtml(errorText = '') {
   return '<div class="view-inner workspace-page" data-cc-login="1">' +
     '<div class="login-wrap"><section class="card login-card">' +
     '<div class="login-brand"><span class="logo-mark">F</span><h1 class="login-title">' + esc(tr('登录')) + '</h1></div>' +
-    '<div class="small faint login-sub">' + esc(tr('全站需登录后访问；选择任一方式登录。')) + '</div>' +
-    (errorText ? '<div class="login-err" data-login-error="1">' + esc(errorText) + '</div>' : '') +
+    '<div class="small faint login-sub">' + esc(tr('选择一种方式登录 Fio')) + '</div>' +
+    (errorText ? '<div class="login-err" role="alert" data-login-error="1">' + esc(errorText) + '</div>' : '') +
     '<div class="login-sso"><button type="button" class="btn acc" data-sso-login="1">' +
     esc(tr('使用 authentik 账号密码登录')) + '</button>' +
     '<div class="small faint" data-login-sso-msg></div></div>' +
@@ -83,19 +83,19 @@ export function loginScreenHtml(errorText = '') {
     '<div class="login-sep"><span>' + esc(tr('使用访问令牌')) + '</span></div>' +
     '<label class="small" for="login-token-user">' + esc(tr('账号')) + '</label>' +
     '<input class="inp mono" id="login-token-user" data-login-user value="user/global/builtin-user" autocomplete="username" />' +
-    '<label class="small" for="login-token-value">' + esc(tr('token（只用于本次校验，不落盘不回显）')) + '</label>' +
-    '<input class="inp mono" id="login-token-value" type="password" data-login-cred autocomplete="current-password" />' +
+    '<label class="small" for="login-token-value">' + esc(tr('访问令牌')) + '</label>' +
+    '<input class="inp mono" id="login-token-value" type="password" required data-login-cred autocomplete="current-password" />' +
     '<div class="row gap mt-25">' +
-    '<button type="submit" class="btn acc">' + esc(tr('用 token 登录')) + '</button>' +
+    '<button type="submit" class="btn acc">' + esc(tr('用访问令牌登录')) + '</button>' +
     '<span class="small faint" data-login-token-msg role="status"></span></div></form>' +
     '<form data-login-password="1">' +
     '<div class="login-sep"><span>' + esc(tr('使用账号密码')) + '</span></div>' +
     '<label class="small" for="login-password-user">' + esc(tr('账号')) + '</label>' +
-    '<input class="inp mono" id="login-password-user" data-login-pw-user autocomplete="username" />' +
-    '<label class="small" for="login-password-value">' + esc(tr('密码（只用于本次校验，不落盘不回显）')) + '</label>' +
-    '<input class="inp mono" id="login-password-value" type="password" data-login-pw autocomplete="current-password" />' +
+    '<input class="inp mono" id="login-password-user" required data-login-pw-user autocomplete="username" />' +
+    '<label class="small" for="login-password-value">' + esc(tr('密码')) + '</label>' +
+    '<input class="inp mono" id="login-password-value" type="password" required data-login-pw autocomplete="current-password" />' +
     '<div class="row gap mt-25">' +
-    '<button type="submit" class="btn acc">' + esc(tr('用账号密码登录')) + '</button>' +
+    '<button type="submit" class="btn btn-secondary">' + esc(tr('用账号密码登录')) + '</button>' +
     '<span class="small faint" data-login-pw-msg role="status"></span></div></form>' +
     '</section></div></div>';
 }
@@ -196,13 +196,32 @@ export function render(el, ctx) {
     });
   }
 
-  const form = el.querySelector('[data-login-token]');
-  if (form) {
+  let checking = false;
+  const bindLogin = (form, message, verify) => {
     form.addEventListener('submit', async (ev) => {
       ev.preventDefault();
+      if (checking) return;
+      checking = true;
+      const submit = form.querySelector?.('[type="submit"]');
+      if (submit) submit.disabled = true;
+      form.setAttribute?.('aria-busy', 'true');
+      try { await verify(); }
+      catch { if (message) message.textContent = tr('登录请求失败，请稍后重试。'); }
+      finally {
+        checking = false;
+        const field = form.querySelector?.('input[type="password"]');
+        if (field) field.value = '';
+        if (submit) submit.disabled = false;
+        form.removeAttribute?.('aria-busy');
+      }
+    });
+  };
+  const form = el.querySelector('[data-login-token]');
+  if (form) {
+    bindLogin(form, tokenMsg, async () => {
       const user = String((el.querySelector('[data-login-user]') || {}).value || '').trim();
       const cred = String((el.querySelector('[data-login-cred]') || {}).value || '');
-      if (!cred) { if (tokenMsg) tokenMsg.textContent = tr('token 不能为空'); return; }
+      if (!cred) { if (tokenMsg) tokenMsg.textContent = tr('请输入访问令牌'); return; }
       if (tokenMsg) tokenMsg.textContent = tr('校验中…');
       let ok = false;
       /* ① builtin 账号+token（usersys 既有通路）。 */
@@ -239,8 +258,7 @@ export function render(el, ctx) {
    * 无用户部署（ErrNoCredentials→503）显式提示「未设置用户，先用 token」——不报错不白屏。 */
   const pwForm = el.querySelector('[data-login-password]');
   if (pwForm) {
-    pwForm.addEventListener('submit', async (ev) => {
-      ev.preventDefault();
+    bindLogin(pwForm, pwMsg, async () => {
       const tail = String((el.querySelector('[data-login-pw-user]') || {}).value || '').trim();
       const pw = String((el.querySelector('[data-login-pw]') || {}).value || '');
       if (!tail || !pw) { if (pwMsg) pwMsg.textContent = tr('账号与密码都不能为空'); return; }

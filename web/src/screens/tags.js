@@ -461,12 +461,17 @@ export function tagListHtml(rows, vocab, state = {}, note = '', face = {}, meta 
       '</summary><div class="tag-unused-list">' + unused.map(typeBtn).join('') + '</div></details>' : '');
   const list = (present.get(cur) || []).slice().sort((a, b) => (Number(b.n) || 0) - (Number(a.n) || 0));
   const right = list.length
-    ? '<div class="small faint mb-2">' + esc(cur + ' · ' + list.length + tr(' 个 tag')) + '</div>' +
-      '<div class="d-flex gap-2 flex-wrap">' + list.map((r) => chipGo('#' + r.tag + ' · ' + r.n,
+    ? '<div class="d-flex gap-2 flex-wrap">' + list.map((r) => chipGo('#' + r.tag + ' · ' + r.n,
         detailRouteOf(r.tag, { type: cur }), r.n >= 2 ? 'acc' : 'mute', true, tr('看该标签关联的全部内容'))).join('') + '</div>'
     : tagEmptyHtml(status, 'right');
   const head = screenHead(tr('标签'), tr('内容的目录：按标签快速找到同类的东西'),
     chipGo(tr('浏览对象'), objectBrowseRoute(), 'mute', false) + ' ' + (meta.actionsHtml || ''));
+  if (status === 'loading' && !rows.length) {
+    return head + '<div role="status" class="card"><div class="card-b">' + (noteHtml || tagEmptyHtml(status)) + '</div></div>';
+  }
+  if (status === 'error' && !rows.length && noteHtml) {
+    return head + '<div role="alert" class="card" data-w4tags-empty-unknown="1"><div class="card-b">' + noteHtml + '</div></div>';
+  }
   const cols = '<div class="workspace-filter-layout">' +
     '<section class="card"><div class="card-h"><span class="h-title">' + esc(tr('标签类型')) + '</span></div>' +
     '<div class="card-b d-flex flex-column gap-2">' + (left || tagEmptyHtml(status, 'left')) + '</div></section>' +

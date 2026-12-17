@@ -6,6 +6,7 @@
  *      取 run 任务名（r.title，runTitleOf——与 run-title.js 同一 #339 口径）。 */
 
 import { listPagerHtml, listQuery, listRoute, listStateOf } from '../core/paged-list.js';
+import { inboxDetailRoute } from '../core/pending-counts.js';
 import { pendingCountOf } from '../core/pending-counts.js'; // #467 审批等待单源计数
 import { esc, relAge, trunc, safeHref } from '../core/format.js';
 import { confirmModal, toast } from './modal.js';
@@ -590,7 +591,7 @@ export function proposalRow(p) {
 export function approvalTodoRow(it) {
   const x = it || {};
   const label = String(x.digest || x.title || x.name || '').trim() || tr('未命名待办');
-  const route = String(x.link || '').replace(/^#!?\/?/, '');
+  const route = inboxDetailRoute(x);
   const cls = String(x.class || '').trim();
   const main = route
     ? '<a class="task-main lk" href="#/' + esc(route) + '" title="' + esc(tr('进审批待办')) + '">' +
@@ -613,14 +614,14 @@ export function domainSummaryCardsHtml(ctx) {
       rows: '<div class="task-row"><div class="task-main"><div class="task-title">' +
         chipGo(tr('进行中 ') + doing + tr(' · 共 ') + runs.length + tr(' 次运行'), 'workflows', 'mute', true, tr('进流程运行域')) +
         '</div></div></div>',
-      empty: tr('暂无运行记录——workflow 运行面在「流程运行」域页。'),
+      empty: tr('暂无运行记录'),
     }) +
     taskDimCardHtml({
       label: tr('会话'), count: sess,
       rows: '<div class="task-row"><div class="task-main"><div class="task-title">' +
         chipGo(tr('查看会话清单'), 'chatlist', 'mute', true, tr('进会话域页')) +
         '</div></div></div>',
-      empty: tr('当前没有在册会话——会话清单在「会话」域页。'),
+      empty: tr('暂无会话'),
     }) +
     '</div>';
 }
@@ -662,17 +663,13 @@ function tasksScreenPaint(el, ctx, page, filters = {}) {
   const fromServer = Array.isArray(page?.items) ? page.items : (Array.isArray(page?.tasks) ? page.tasks : null);
   const tasks = (fromServer || (store ? store.tasks() : [])).filter((t) => t && (t.source ? t.source === 'task' : !/^run\d+/i.test(String(t.name || ''))));
   const listBack = listRoute('tasks', filters);
-  // #431 任务中心内容重整（用户裁决 #389/#431）：主体=任务/提案/审批待办三维度（与
-  // 「常用→提案」「Agent 辅助」同源投影——零双源）；workflow 运行面与会话清单退为
-  // 域摘要卡（计数+跳转），列表主体在各域页（#/workflows、#/chatlist）。
   const g = groupTasks(tasks);
-  // #467「等人」口径合并：审批等待=等人的主体（用户视角「等人=等我这方动作」）——
-  // 等人组计数=任务等人 + 审批等待（inbox approvals.pending 单源，与侧栏徽标/审批中心同源），
-  // 组内附审批等待行（点进审批中心）；两处不再「等人 0 / 待处理 10」劈叉。
-  const inboxAll = (store && typeof store.inbox === 'function' ? store.inbox() : null);
+  // 仅在未筛选的总览中合并收件箱，任务搜索保持独立。
+  const filtered = !!(filters.q || filters.phase);
+  const inboxAll = !filtered && (store && typeof store.inbox === 'function' ? store.inbox() : null);
   const apPending = pendingCountOf(inboxAll);
   const approvalWaitRow = apPending > 0
-    ? '<div class="task-row">' + chipGo(tr('审批等待 ') + apPending + tr(' 件——去审批中心处理'), 'approvals', 'warn', true) + '</div>'
+    ? '<div class="task-row">' + chipGo(tr('审批等待 ') + apPending + tr(' 件 · 查看收件箱'), 'approvals', 'warn', true) + '</div>'
     : '';
   const body = GROUPS.filter((grp) => g[grp.id]?.length || (grp.id === 'waiting' && apPending > 0)).map((grp) => {
     const rows = g[grp.id] || [];
@@ -709,24 +706,30 @@ function tasksScreenPaint(el, ctx, page, filters = {}) {
     }) +
     '</div>';
   el.innerHTML = '<div class="view-inner workspace-page">' +
-    screenHead(tr('任务中心'), tr('交给系统的活：在跑什么、跑完没有、结果在哪'), chipGo('Chat 导入项目', 'chat/guide', 'acc', true) + chipGo(tr('报告对象'), objectBrowseRoute({ format: 'report' }), 'mute', false)) +
-    '<form class="row gap" data-task-list-search><input class="inp" name="q" aria-label="' + esc(tr('搜索任务')) +
+    screenHead(tr('任务中心'), tr('查看任务进度、等待原因和执行结果'), chipGo('Chat 导入项目', 'chat/guide', 'acc', true) + chipGo(tr('报告对象'), objectBrowseRoute({ format: 'report' }), 'mute', false)) +
+    '<form class="row gap" data-task-list-search><input class="inp" type="search" name="q" aria-label="' + esc(tr('搜索任务')) +
     '" placeholder="' + esc(tr('搜索任务')) + '" value="' + esc(filters.q || '') + '"><select class="inp" name="phase" aria-label="' +
     esc(tr('任务状态')) + '"><option value="">' + esc(tr('全部状态')) + '</option>' +
     Object.entries(PHASE_VIEW).map(([key, value]) => '<option value="' + key + '"' + (key === filters.phase ? ' selected' : '') + '>' + esc(value.label) + '</option>').join('') +
     '</select><button class="btn btn-chip" type="submit">' + esc(tr('筛选')) + '</button></form>' +
-    (body ? '<div class="grid cols-2">' + body + '</div>' : (filters.q || filters.phase
+    (filtered && body ? '<div class="filter-result">' + esc(tr('本页任务')) + ' ' + tasks.length + ' ' +
+      chipGo(tr('清除筛选'), 'tasks', 'mute') + '</div>' : '') +
+    (body ? '<div class="grid cols-2 task-groups">' + body + '</div>' : (filters.q || filters.phase
       ? emptyBox(tr('没有匹配的任务'), '', chipGo(tr('清除筛选'), 'tasks', 'mute'))
       : emptyBox(tr('暂无任务'), ''))) +
     listPagerHtml('tasks', filters, page) +
-    dims +
+    (filtered ? '' : dims) +
     // #431：workflow/会话退为域摘要卡（计数+域页链接——列表主体不再挤进任务中心）。
-    domainSummaryCardsHtml(ctx) +
+    (filtered ? '' : domainSummaryCardsHtml(ctx)) +
     '</div>';
   el.querySelector('[data-task-list-search]')?.addEventListener('submit', (ev) => {
     ev.preventDefault();
     const form = new FormData(ev.currentTarget);
     ctx.go(listRoute('tasks', { q: String(form.get('q') || '').trim(), phase: form.get('phase') }));
+  });
+
+  el.querySelector('[data-task-list-search] select')?.addEventListener('change', (ev) => {
+    ev.currentTarget.form.requestSubmit();
   });
 
   // 行进详情=行主区真 <a href="#/task/...">（中键/复制深链/键盘/读屏原生可达）——
@@ -888,7 +891,7 @@ function taskDetailScreen(el, ctx, id, fetched) {
     : '';
   const from = String(listStateOf().from || '');
   const back = /^tasks(?:\?|$)/.test(from) ? from : 'tasks';
-  const head = screenHead(tr('任务详情'), 'id=' + String(id), contBtn + chipGo(tr('← 任务中心'), back, 'mute', false));
+  const head = screenHead(t ? taskTitle(t) : tr('任务详情'), t ? tr('任务详情') : String(id), contBtn + chipGo(tr('← 任务中心'), back, 'mute', false));
   if (!t) {
     el.innerHTML = '<div class="view-inner workspace-page">' + head + emptyBox(tr('任务不在册'), tr('暂无此任务（可能已完成归档或 id 有误）。')) + '</div>';
     return;
@@ -896,8 +899,7 @@ function taskDetailScreen(el, ctx, id, fetched) {
   const s = statusOf(t);
   const spec = specOf(t);
   const rows = [
-    [tr('相位'), phaseChip(t)],
-    [tr('标题'), esc(taskTitle(t))],
+    [tr('状态'), phaseChip(t)],
     ['id', esc(taskIdOf(t))],
     ...taskProgressRows(t), // #2：日志尾行/错误码/最近执行心跳（缺席不占位）
   ];
@@ -943,7 +945,7 @@ function taskDetailScreen(el, ctx, id, fetched) {
         expandBlock(w7ResultNoteHtml(lastA), tr('原始回执'), { cls: 'task-raw-receipt' }) : '') +
       (lastE ? '<div class="mt-15">' + chip(trunc(lastE, 160), 'esc') + '</div>' : '') +
     '</div>' : '';
-  el.innerHTML = '<div class="view-inner workspace-page">' + head + '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('任务详情')) + '</span></div><div class="card-b">' +
+  el.innerHTML = '<div class="view-inner workspace-page">' + head + '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('执行进度')) + '</span></div><div class="card-b">' +
     kv(rows) +
     (cancellable(t) && !cancelReq.has(taskIdOf(t))
       ? '<div class="mt-25"><button class="btn btn-ghost btn-danger sm" data-task-cancel="' + esc(taskIdOf(t)) + '">' + esc(tr('取消')) + '</button>' +

@@ -12,7 +12,7 @@ export function chip(label, cls = 'mute', tiny = true, attrs = '') {
 
 /** 可点路由 chip（route=去 # 前缀的路径形态——data-go 委托接管）。 */
 export function chipGo(label, route, cls = 'mute', tiny = true, title = '') {
-  return '<span class="chip ' + esc(cls) + (tiny ? ' tiny' : '') + ' click" data-go="' + esc(route) + '"' +
+  return '<span role="link" tabindex="0" class="chip ' + esc(cls) + (tiny ? ' tiny' : '') + ' click" data-go="' + esc(route) + '"' +
     (title ? ' title="' + esc(title) + '"' : '') + '>' + esc(label) + '</span>';
 }
 

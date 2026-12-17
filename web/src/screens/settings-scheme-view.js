@@ -210,13 +210,13 @@ export function wireChatEditEntry(root) {
  * 主钮=编辑（data-obj-chat-edit 形态，staged 一次性投递 → #/chat edit-doc 三段式；
  * Apply 前 scheme validate 必经——服务端 apply 准入即 scheme 校验，错误逐字段回显）；
  * 降级钮=表单编辑（原 /edit 路由，btn-ghost）。 */
-export function editEntryHtml(ref) {
+export function editEntryHtml(ref, label = '编辑', primary = true) {
   const t = schemeEditTargetOf([ref.kind, ref.scope || 'global', ref.name].join('/'));
   if (!t) return '';
   /* 2026-12-17 再裁决：唯一「编辑」=chat 对话编辑（独立 /edit 表单页已删——编辑统一会话内）；
    * Apply 前 scheme validate 必经（服务端 apply 准入即校验，错误逐项回显）。 */
-  return '<button type="button" class="btn btn-primary sm" data-obj-chat-edit=\'' +
+  return '<button type="button" class="btn ' + (primary ? 'btn-primary' : 'btn-secondary') + ' sm" data-obj-chat-edit=\'' +
     esc(JSON.stringify({ kind: ref.kind, scope: ref.scope || 'global', name: ref.name, path: ref.name, label: [ref.kind, ref.scope || 'global', ref.name].join('/') })) +
-    '\' title="' + esc(tr('编辑（chat 对话修改；保存=Apply，scheme validate 必经）')) + '">' + esc(tr('编辑')) + '</button>';
+    '\' title="' + esc(tr('通过对话修改，预览并确认后生效')) + '">' + esc(tr(label)) + '</button>';
 }
 

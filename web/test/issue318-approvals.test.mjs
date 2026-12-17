@@ -71,7 +71,7 @@ test('#318 ③ 升级停等卡形态：原因随卡 + 批准恢复/驳回终止�
   assert.match(src, /驳回终止/, '驳回=终态形态');
   assert.match(src, /轨迹行未见升级原因/, '原因缺席=诚实注记不编造');
   const mainSrc = read('main.js');
-  assert.match(mainSrc, /数字表示待你处理的审批与提问总数/, '侧栏徽标说明计数范围（2026-12-17 人话形态）');
+  assert.match(mainSrc, /数字表示收件箱中的审批通知数，含待核对的历史记录/, '侧栏徽标说明计数范围（2026-12-17 人话形态）');
   assert.doesNotMatch(mainSrc, /数字不同=快照未刷新/);
 });
 

@@ -415,7 +415,7 @@ function navItemHtml(route, label, icon, cls) {
   const badge = route === 'approvals' ? approvalBadge() : '';
   const text = esc(tr(label));
   const title = route === 'approvals'
-    ? esc(tr('数字表示待你处理的审批与提问总数'))
+    ? esc(tr('数字表示收件箱中的审批通知数，含待核对的历史记录'))
     : text;
   const current = activeNavRoute(route);
   return '<a class="nav-item ' + cls + (current ? ' active' : '') + '" href="#/' + esc(route) + '" aria-label="' + text + '" title="' + title +
@@ -977,6 +977,7 @@ export function mount(root, opts = {}) {
     /* 行内自有动作（删除/复制等带 [data-nogo] 的按钮）不触发行跳转：事件从 target 冒泡到
      * root 时本委托先于 document 级动作委托执行，没有这一跳会把「点删除」变成「点行」。
      * 2026-12-02 运行记录行尾删除按钮首用；复制链接图标同标签（此前误跳行）。 */
+    if (t?.matches('a[href]') && (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey)) return;
     if (t && !ev.target.closest('[data-nogo]')) {
       ev.preventDefault();
       setMobileNav(false, true);
@@ -988,6 +989,11 @@ export function mount(root, opts = {}) {
 
   // #159 Esc 收起顶栏弹层并把焦点还给触发 icon（键盘闭环）。
   root.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' && !ev.defaultPrevented && ev.target.matches?.('.chip[data-go][role="link"]')) {
+      ev.preventDefault();
+      ev.target.click();
+      return;
+    }
     if (ev.key !== 'Escape') return;
     if (ev.target.closest('.mobile-nav-open .sidebar')) {
       setMobileNav(false, true);

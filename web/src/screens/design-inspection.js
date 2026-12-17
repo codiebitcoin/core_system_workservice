@@ -70,27 +70,32 @@ export function inspectionBodyHtml(payload) {
 
 /** 屏骨架（纯函数）：head + 卡槽，载荷由 render 异步回填。 */
 export function inspectionScreenHeadHtml(repo, path) {
-  return screenHead(tr('功能巡检'), tr('设计文档功能核对：异常/优化/失效 分 scope 核对（engine/ui/docs/connector）——结论以建议写入')) +
+  return screenHead(tr('功能巡检'), tr('检查文档、界面、执行引擎和连接器，核对后可保存建议草稿。'),
+    '<a class="btn btn-secondary sm" href="#/designdoc/' + enc(repo) + '/' + enc(path) + '">' + esc(tr('返回文档')) + '</a>') +
     '<section class="card" data-inspection-card="1"><div class="card-h"><span class="h-title">' +
     esc(String(repo || '') + '/' + String(path || '')) + '</span></div>' +
-    '<div class="card-b"><div data-insp-body><div class="small faint">' + esc(tr('巡检核对现读中…')) + '</div></div></div></section>';
+    '<div class="card-b"><div data-insp-body><div class="small faint">' + esc(tr('正在读取巡检结果…')) + '</div></div></div></section>';
 }
 
 /** 屏渲染 + bind（main.js 路由表挂 designInspection 屏）。 */
 export async function render(el, ctx) {
-  const parts = (ctx.route || '').split('/');
-  const repo = decodeURIComponent(parts[1] || '');
-  const path = decodeURIComponent(parts.slice(2).join('/'));
+  const { repo, path } = ctx.params || {};
+  if (!repo || !path) {
+    el.innerHTML = emptyBox(tr('缺少文档路径'), '', '<a href="#/designdoc">' + esc(tr('选择文档')) + '</a>');
+    return;
+  }
   el.innerHTML = '<div class="screen workspace-page">' + inspectionScreenHeadHtml(repo, path) + '</div>';
   const body = el.querySelector('[data-insp-body]');
   const stamp = typeof location !== 'undefined' ? location.hash : '';
   let r = null;
   try {
-    r = await ctx.api.request('v1/design-docs/inspection/' + enc(repo) + '/' + enc(path));
+    r = await ctx.api.request('v1/design-docs/inspection/' + enc(repo) + '/' + enc(path), { signal: ctx.signal });
   } catch { r = null; }
-  if (!el.isConnected || (typeof location !== 'undefined' ? location.hash : '') !== stamp) return;
+  if (ctx.signal?.aborted || !el.isConnected || !body || (typeof location !== 'undefined' ? location.hash : '') !== stamp) return;
   if (!r || !r.ok) {
-    body.innerHTML = emptyBox(tr('巡检核对读面缺席或文档未在册（设计文档面未装配=503）——。'));
+    body.innerHTML = emptyBox(tr('暂时无法读取巡检结果'), r?.status === 404 ? tr('请检查文档是否仍然存在。') : tr('请稍后重试。'),
+      '<button type="button" class="btn btn-secondary" data-insp-retry>' + esc(tr('重试')) + '</button>');
+    body.querySelector('[data-insp-retry]')?.addEventListener('click', () => render(el, ctx), { once: true });
     return;
   }
   body.innerHTML = inspectionBodyHtml(r.data);
@@ -99,7 +104,14 @@ export async function render(el, ctx) {
     land.disabled = true;
     let head = null;
     try { head = await ctx.api.designDoc(repo, path); } catch { head = null; }
-    const content = mergeInspectionSection(head && head.ok ? (head.data.content || '') : '', r.data.sectionMarkdown);
+    if (ctx.signal?.aborted || !land.isConnected) return;
+    if (!head?.ok || typeof head.data?.content !== 'string' || head.data.readOnly ||
+        !r.data.sectionMarkdown?.trim() || (r.data.sha && head.data.sha !== r.data.sha)) {
+      land.disabled = false;
+      toast(tr('原文已变更或无法编辑，请重新打开文档并巡检。'), 'error');
+      return;
+    }
+    const content = mergeInspectionSection(head.data.content, r.data.sectionMarkdown);
     let res = null;
     try {
       res = await ctx.api.request('v1/design-docs/draft', { method: 'POST', body: {
@@ -108,6 +120,7 @@ export async function render(el, ctx) {
         summary: inspectionDraftSummary(r.data),
       } });
     } catch { res = null; }
+    if (ctx.signal?.aborted || !land.isConnected) return;
     if (res && res.ok) {
       toast(tr('已写入为草稿——请到编辑器审阅后 Apply'));
       ctx.go('designdoc/' + enc(repo) + '/' + enc(path) + '/edit');

@@ -84,15 +84,17 @@ export function inboxDetailHtml(it) {
       (digest ? '<div class="mr-sub small">' + esc(digest) + '</div>' : '') +
       (at ? '<div class="mr-sub small faint">' + esc(tr('求批时间 ') + at) + '</div>' : '') +
       '</span></div>',
-    kind === 'Workflow'
+    x.eventId && kind === 'Workflow'
+      ? '<div class="small faint">' + esc(tr('这是收件箱通知。请在工作流中核对当前状态，此处不能批准或驳回。')) + '</div>'
+      : kind === 'Workflow'
       ? '<div class="small faint">' + esc(tr('这是工作流在审批闸挂起等批复：批准=继续往下跑，驳回=本次 run 终态（本次运行到此结束，可重新发起）。')) + '</div>'
       : '<div class="small faint">' + esc(tr('这是对象变更在等人批：批准=落地生效，驳回=不生效（可改完再提）。')) + '</div>',
   ].join('');
   const talkWhat = [
     '<div class="small">' + esc(tr('把「为什么这么改 / 风险在哪」说清楚再批——对话入口：')) + '</div>',
     '<div class="d-flex gap-2 flex-wrap mt-15">' +
-      chipGo(tr('去 Agent 辅助看清单'), 'approvals', 'mute', true) +
-      (kind === 'Workflow' && name ? ' ' + chipGo(tr('看这个 workflow'), 'wf/' + encodeURIComponent(name), 'mute', true) : '') +
+      chipGo(tr('返回人机协同'), 'approvals', 'mute', true) +
+      (kind === 'Workflow' && name ? ' ' + chipGo(tr('查看工作流'), 'wf/' + encodeURIComponent(name), 'mute', true) : '') +
       (kind && name ? ' ' + chipGo(tr('看对象工作台'), 'obj/' + encodeURIComponent(kind) + '/' + encodeURIComponent(scope) + '/' + encodeURIComponent(name), 'mute', true) : '') +
       '</div>',
   ].join('');
@@ -101,7 +103,7 @@ export function inboxDetailHtml(it) {
       ? '<div class="small">' + esc(tr('风险等级：') + riskWord + (riskWord === 'low' ? tr('（低风险：符合 autoCriteria 时可自批）') : tr('（需人判断，别只看摘要批）'))) + '</div>'
       : '',
     '<div class="small faint mt-1">' +
-      esc(tr('判据从哪来：workflow 的 spec.approval.autoCriteria + 本次 digest。摘要缺席时先补计划，别盲批——「计划摘要缺席」本身就是不该批的信号。')) +
+      esc(tr('请核对申请内容和风险。缺少计划或摘要时，请先联系提交人补充。')) +
       '</div>',
   ].join('');
   return '<div class="card"><div class="card-b">' +
@@ -300,9 +302,9 @@ export function render(el, ctx) {
     }
     el.innerHTML = '<div class="view-inner workspace-page approval-detail">' +
       screenHead(tr('审批详情'), tr('深链定位')) +
-      '<div class="small faint" data-ap-inbox-loading>' + esc(tr('现读收件箱…')) + '</div></div>';
+      '<div class="small faint" data-ap-inbox-loading>' + esc(tr('正在读取收件箱…')) + '</div></div>';
     inboxItemFor(ctx, id).then(async (row) => {
-      if (!el.isConnected) return;
+      if (!el.isConnected || ctx.signal?.aborted) return;
       if (row) {
         el.innerHTML = '<div class="view-inner workspace-page approval-detail">' +
           screenHead(tr('审批详情'), String(row.kind || '') + ' · ' + String(row.name || ''),
@@ -314,7 +316,7 @@ export function render(el, ctx) {
       // 收件箱也没有=审批已收口：按 run 号回读持久投影，给出「这条审批现在怎样」，
       // 而不是把落点丢成一片空白（2026-12-04 用户令）。
       const run = await runById(ctx, id);
-      if (!el.isConnected) return;
+      if (!el.isConnected || ctx.signal?.aborted) return;
       el.innerHTML = '<div class="view-inner workspace-page approval-detail">' +
         screenHead(tr('审批详情'), run ? (tr('run #') + String(id) + ' · ' + String(run.workflow || '')) : tr('深链定位'),
           chipGo(tr('回人机协同'), 'approvals', 'mute', true)) +

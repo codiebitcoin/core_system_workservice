@@ -18,8 +18,8 @@ export const DEPLOY_ROUTE = 'deploy-status';
 const DECLARED_OPS = [
   ['安装', 'install', '先检查后安装；同模板重装不重复替换部署', '已声明 · 控制台无执行入口'],
   ['重启', 'restart', '替换部署后平滑重启，让新版本生效', '已声明 · 控制台无执行入口'],
-  ['健康探针', 'healthprobe', '逐条只读判据，任一失败即阻塞', '读面未接入 · 未验证'],
-  ['版本可见', 'version', '回读版本号与 commit，缺席', '由版本读面现读'],
+  ['健康探针', 'healthprobe', '逐条只读判据，任一失败即阻塞', '查看下方健康状态'],
+  ['版本可见', 'version', '检查版本号和提交记录', '查看下方版本信息'],
 ];
 
 const VERDICT_CLS = Object.freeze({ done: 'ok', blocked: 'esc', unverified: 'warn' });
@@ -42,7 +42,7 @@ function versionReadOf(res) {
   const sha = typeof d.shortCommit === 'string' && d.shortCommit.trim()
     ? d.shortCommit.trim()
     : (typeof d.commit === 'string' ? d.commit.trim() : '');
-  return normalizeVersionResult({ ok: true, data: { ok: true, version: ver || sha, channel: 'build-injected' } });
+  return normalizeVersionResult({ ok: true, data: { ok: true, version: [ver, sha].find(v => v && !/^(unknown|n\/a)$/i.test(v)) || '', channel: 'build-injected' } });
 }
 
 /** 版本行注水：真实读数 + 验收结论；读失败=保留未验证缺省，不假装正常。 */
@@ -51,24 +51,21 @@ async function hydrateReads(el, ctx) {
   const panel = el.querySelector('[data-deploy-read]');
   const verdict = el.querySelector('[data-deploy-verdict]');
   if (!panel || !verdict) return;
-  if (!api || typeof api.version !== 'function') return;
   let res;
-  try {
-    res = await api.version();
-  } catch { return; }
-  if (!el.isConnected) return;
+  try { res = await api?.version?.(); } catch { res = null; }
+  if (!el.isConnected || ctx.signal?.aborted || !panel.isConnected) return;
   const version = versionReadOf(res);
   // #392 健康探针读面接线：GET /v1/service/health 现读（声明×实例对账 + 桥活性 + 心跳
   // 新鲜窗口）；读面缺席/失败=unverified 诚实缺席，绝不当成常绿。
   let health = null;
   if (api && typeof api.serviceHealth === 'function') {
     try { health = await api.serviceHealth(); } catch { health = null; }
-    if (!el.isConnected) return;
+    if (!el.isConnected || ctx.signal?.aborted || !panel.isConnected) return;
   }
   const hv = healthViewOf(health);
   // 归一进既有 verdict 模型：健康探针判据=「实例心跳」一条——全部声明系统有实例且心跳新鲜
   // 才 ok；读面缺席=unverified。版本可见为另一条独立判据。
-  const healthRes = { ok: true, data: { ok: hv.state === 'ok', channel: 'service-health', checks: [
+  const healthRes = hv.state === 'unverified' ? null : { ok: true, data: { ok: hv.state === 'ok', channel: 'service-health', checks: [
     { name: '实例心跳', ok: hv.state === 'ok', observed: hv.why },
   ] } };
   const vm = buildDeployViewModel(healthRes,
@@ -76,9 +73,14 @@ async function hydrateReads(el, ctx) {
   const cls = VERDICT_CLS[vm.verdict] || 'mute';
   verdict.textContent = tr(vm.verdict === 'done' ? '完成' : vm.verdict === 'blocked' ? '阻塞' : '未验证');
   verdict.className = 'chip ' + cls;
+  const note = el.querySelector('[data-deploy-reason]');
+  if (note) note.textContent = [
+    hv.state === 'ok' ? '' : hv.why,
+    version.state === 'ok' ? '' : tr(res?.ok ? '后端未提供构建版本' : '暂时无法读取版本'),
+  ].filter(Boolean).join(' · ') || tr('版本可见，健康检查通过。');
   panel.innerHTML = '<div class="mini-row"><div class="mr-main"><div><b>' + esc(tr('版本可见')) + '</b> ' +
     (version.state === 'ok' ? '<code>' + esc(version.version) + '</code>' :
-      '<span class="small faint">' + esc(tr('版本未注入')) + '</span>') +
+      '<span class="small faint">' + esc(tr(res?.ok ? '版本未注入' : '暂时无法读取版本')) + '</span>') +
     '</div></div></div>' +
     '<div class="mini-row" data-deploy-health><div class="mr-main"><div><b>' + esc(tr('健康探针')) + '</b> ' +
     '<span class="chip ' + (hv.state === 'ok' ? 'ok' : hv.state === 'blocked' ? 'esc' : 'warn') + '">' +
@@ -94,7 +96,7 @@ async function hydrateReads(el, ctx) {
  * ok=全部声明系统有实例且心跳新鲜；blocked=有声明但缺实例/心跳超窗；unverified=读面缺席或读失败。 */
 export function healthViewOf(res) {
   const d = res && res.ok === true && res.data && typeof res.data === 'object' ? res.data : null;
-  if (!d) return { state: 'unverified', label: '未验证', why: '健康读面缺席或读失败（GET /v1/service/health）——不判完成。', systems: [] };
+  if (!d) return { state: 'unverified', label: '未验证', why: '暂时无法读取服务健康状态。', systems: [] };
   const rows = Array.isArray(d.systems) ? d.systems : [];
   const systems = rows.map((r) => {
     const svc = String((r && r.service) || '');
@@ -117,20 +119,22 @@ export function render(el, ctx) {
   el.innerHTML = '<div class="view-inner workspace-page deploy-view" data-deploy-view>' +
     '<div class="dh"><div class="dh-main"><div class="dh-title"><h1>' + esc(tr('部署视图')) + '</h1></div>' +
     '<div class="dh-sub">' + esc(tr(DEPLOY_PAGE.title)) + ' · ' +
-    esc(tr('已声明的动作与真实读数；没有证据即显示为未验证。')) + '</div></div></div>' +
-    '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('验收结论')) + '</span></div>' +
+    esc(tr('检查版本和服务健康状态')) + '</div></div></div>' +
+    '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('验收结论')) +
+    '</span><button class="btn btn-secondary sm h-right" type="button" data-deploy-refresh>' + esc(tr('重新检查')) + '</button></div>' +
     '<div class="card-b"><span class="chip warn" data-deploy-verdict>' + esc(tr('未验证')) + '</span> ' +
-    '<span class="small faint">' + esc(tr('健康探针读面未接入时不判为完成。')) + '</span></div></div>' +
+    '<span class="small faint" role="status" data-deploy-reason>' + esc(tr('正在核对版本和健康状态…')) + '</span></div></div>' +
     '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('声明动作')) + '</span></div>' +
     '<div class="card-b">' + DECLARED_OPS.map(opRowHtml).join('') + '</div></div>' +
     '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('真实读数')) + '</span></div>' +
     '<div class="card-b" data-deploy-read><div class="mini-row"><div class="mr-main">' +
     '<span class="small faint">' + esc(tr('正在读取版本…')) + '</span></div></div></div></div>' +
-    '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('安装后询问（#98）')) + '</span></div>' +
+    '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('安装后确认')) + '</span></div>' +
     '<div class="card-b"><div class="small faint">' +
-    esc(tr('安装收尾主动发起 fork 询问，答复前保留原绑定；契约已声明，执行未接线。')) +
+    esc(tr('暂不支持在此变更仓库绑定。')) +
     '</div></div></div>' +
     '</div>';
+  el.querySelector('[data-deploy-refresh]')?.addEventListener('click', () => render(el, ctx));
   hydrateReads(el, ctx);
 }
 

@@ -31,7 +31,7 @@ export const DEVOPS_SCOPE = 'devops';
 
 /** 能干啥（个人视角四条；全部指向已注册路由，零臆造页面）。 */
 export const DEVOPS_ENTRIES = Object.freeze([
-  Object.freeze({ route: 'devops-sre', title: '这台机器', sub: 'CPU/内存/磁盘/网络 + 运行面 + 需处置', icon: '◉' }),
+  Object.freeze({ route: 'devops-sre', title: '这台机器', sub: '查看资源用量、运行状态和异常', icon: '◉' }),
   Object.freeze({ route: 'workflows', title: '工作流运行', sub: 'devops 域工作流与运行记录（就地查看）', icon: '⤳', inline: true }),
   Object.freeze({ route: 'magpie-metric', title: 'LLM 指标', sub: '模型调用量/延迟/花费（magpie）', icon: '◎' }),
   Object.freeze({ route: 'dev-overview', title: '内部交付', sub: '查看需求、开发会话、提交和 CI', icon: '⤳' }),
@@ -308,7 +308,7 @@ export function bindComposer(el, ctx) {
     dropTarget: el.querySelector('[data-dv-box]'),
   });
   ta.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); submitDevopsHome(el, ctx); }
+    if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229) { ev.preventDefault(); submitDevopsHome(el, ctx); }
   });
   btn.addEventListener('click', () => submitDevopsHome(el, ctx));
   el.addEventListener('click', (ev) => {
@@ -322,7 +322,7 @@ export function bindComposer(el, ctx) {
 /** 屏壳。 */
 export function shellHtml() {
   return '<div class="view-inner workspace-page">' +
-    screenHead(tr('devops 工作台'), tr('问一句，或者直接点一个面'), chip(DEVOPS_SCOPE, 'mute')) +
+    screenHead(tr('devops 工作台'), tr('描述要排查的问题，或查看服务监控和指标'), chip(DEVOPS_SCOPE, 'mute')) +
     devopsTabsHtml(DEVOPS_HOME_ROUTE) +
     /* 结论先说：体检条在输入框之上（个人打开这一页第一件事是「有没有事」，不是打字）。 */
     '<div data-dv-facts>' + skeletonRows(1) + '</div>' +
@@ -336,7 +336,7 @@ function requester(ctx) {
   const api = ctx && ctx.api;
   return (path) => {
     if (!api || typeof api.request !== 'function') {
-      return Promise.resolve({ ok: false, status: 0, error: tr('读面不可用') });
+      return Promise.resolve({ ok: false, status: 0, error: tr('暂时无法读取数据') });
     }
     try {
       const p = api.request(path);

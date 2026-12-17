@@ -78,7 +78,7 @@ test('五块齐备且顺序固定：体检条 → 这台机器 → 运行面 →
   const order = [
     html.indexOf('data-sre-verdict'),
     html.indexOf('这台机器'),
-    html.indexOf('运行面'),
+    html.indexOf('工作流状态'),
     html.indexOf('需要处置'),
     html.indexOf('服务自报'),
   ];
@@ -153,7 +153,7 @@ test('运行面：三计数 + 近期失败按 workflow 归组（窗口内空态�
   assert.match(empty, /窗口内没有失败运行记录（空 ≠ 从来没有失败）/);
 
   const down = fleetZoneHtml(modelOf({ summary: { ok: false, error: 'boom' }, runs: { ok: false, error: 'boom' } }));
-  assert.match(down, /运行面读取失败/);
+  assert.match(down, /工作流状态读取失败/);
 });
 
 test('需处置区只放 error 级事件：本地时刻 + 原始 ISO 可追溯；空态不自称"没有异常"', () => {
@@ -169,7 +169,7 @@ test('需处置区只放 error 级事件：本地时刻 + 原始 ISO 可追溯�
   assert.match(empty, /warn 级与审批流水不在此列/);
 
   const broken = alertsZoneHtml(modelOf({ events: { ok: false, status: 503, error: 'boom' } }));
-  assert.match(broken, /事件读面不可用/);
+  assert.match(broken, /暂时无法读取事件/);
 });
 
 test('服务自报：六指标带单位与口径说明；相位非 phase 形态=未上报', () => {

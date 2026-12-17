@@ -13,12 +13,12 @@
   --ds-border-navy-hover: rgba(9, 45, 78, .36);
   --text: #1e232c;
   --text-2: rgba(30, 35, 44, .70);
-  --text-3: rgba(30, 35, 44, .55);
+  --text-3: rgba(30, 35, 44, .66);
   --accent: #4d6bfe;
   --accent-dim: rgba(65, 118, 230, .12);
   --ds-accent-hover: rgba(65, 118, 230, .20);
   --ds-accent-border: rgba(65, 118, 230, .30);
-  --ds-accent-text: #4176e6;
+  --ds-accent-text: #2853bc;
   --ds-accent-ring: rgba(77, 107, 254, .18);
   --ds-accent-ring-soft: rgba(77, 107, 254, .06);
   --ds-link: #234792;

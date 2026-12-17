@@ -39,7 +39,7 @@ function description(row, doc) {
   const { fm, body } = splitFrontmatter(doc?.content);
   const meta = loadYaml(fm) || {};
   const intro = meta.description || meta.summary || meta.digest || body.split(/\n\s*\n/).find((block) =>
-    /^[\p{L}\p{N}]/u.test(block.trim()));
+    /^[\p{L}\p{N}]/u.test(block.trim()) && !/^(?:入口|entryPoints|entryEvents|apiVersion|kind|spec)\s*[:：]/i.test(block.trim()));
   if (typeof intro === 'string' && intro.trim()) return trunc(intro.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[`*_]/g, '').replace(/\s+/g, ' ').trim(), 165);
   return row.phases?.length ? tr('阶段') + ' · ' + row.phases.slice(0, 4).map((phase) => phase?.title || phase?.name || phase).join(' → ') : '';
 }
@@ -51,13 +51,13 @@ function stateChip(row) {
 function actions(row, from, index) {
   if (!row.stored) {
     // 内置声明未落对象库时仍保留 Scheme 编辑入口（只读的是文档/代码，Scheme 可编辑设置动态性）。
-    return editEntryHtml({ kind: 'Workflow', scope: row.scope, name: row.name });
+    return editEntryHtml({ kind: 'Workflow', scope: row.scope, name: row.name }, '编辑', false);
   }
   const canDelete = wfDeleteGuardOf(row).deletable;
-  return editEntryHtml({ kind: 'Workflow', scope: row.scope, name: row.name }) +
+  return editEntryHtml({ kind: 'Workflow', scope: row.scope, name: row.name }, '编辑', false) +
     '<button type="button" class="btn btn-chip sm" data-wfm-action="toggle" data-wfm-index="' + index + '">' +
     esc(tr(row.enabled ? '停用' : '启用')) + '</button>' +
-    (canDelete ? '<button type="button" class="btn btn-ghost sm workspace-delete" data-wfm-action="delete" data-wfm-index="' +
+    (canDelete ? '<button type="button" class="btn btn-danger sm workspace-delete" data-wfm-action="delete" data-wfm-index="' +
       index + '">' + esc(tr('删除')) + '</button>' : '');
 }
 
@@ -194,7 +194,7 @@ async function bindGhCheck(host, ctx) {
   }
   slot.innerHTML = '<span class="chip tiny warn">' + esc(tr('GitHub 凭据未绑定')) + '</span> ' +
     '<span class="small faint">' + esc(detail || '') + '</span> ' +
-    '<button type="button" class="btn btn-primary sm" data-wfm-gh-install class="ml-2">' + esc(tr('连接 GitHub')) + '</button>' +
+    '<button type="button" class="btn btn-primary sm ml-2" data-wfm-gh-install>' + esc(tr('连接 GitHub')) + '</button>' +
     '<span class="small faint" class="ml-2">' + esc(tr('进入安装引导会话（install 模式），走 connectops-gh install 流程')) + '</span>';
   slot.querySelector('[data-wfm-gh-install]')?.addEventListener('click', async (ev) => {
     const btn = ev.currentTarget;

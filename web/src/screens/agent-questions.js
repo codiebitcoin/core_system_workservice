@@ -533,7 +533,7 @@ export function agentQuestionsPanelHtml(state, selectedKey) {
       chipGo(tr('打开会话'), 'chat/core-headless', 'acc', true));
   }
   if (!rows.length) {
-    return emptyBox(tr('暂无等待回答的询问'), tr('Agent 发起的询问会在这里出现；0 件不作默认选中。'));
+    return emptyBox(tr('暂无等待回答的询问'), tr('智能体有问题需要你回答时，会显示在这里。'));
   }
   const sel = rows.find((r) => r.key === selectedKey) || rows[0];
   return '<div class="ap-grid">' +

@@ -356,9 +356,9 @@ function go(ctx, values) {
 export function render(el, ctx) {
   const options = metricOptions(globalThis.location?.hash);
   const key = metricQuery(options);
-  el.innerHTML = '<main class="view-inner workspace-page workflow-metrics">' + header(options) +
+  el.innerHTML = '<div class="view-inner workspace-page workflow-metrics">' + header(options) +
     '<div data-wm-status role="status" class="small faint"></div><div data-wm-results>' + skeletonRows(4) + '</div>' +
-    '<div data-wm-run-detail></div></main>';
+    '<div data-wm-run-detail></div></div>';
   const view = el.querySelector('.workflow-metrics');
   const result = view.querySelector('[data-wm-results]');
   const detail = view.querySelector('[data-wm-run-detail]');

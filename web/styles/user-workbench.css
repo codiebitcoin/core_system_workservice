@@ -99,7 +99,7 @@
   padding-inline: clamp(14px, 3vw, 36px);
 }
 .cc-app .user-workbench .dh { margin-block: 12px 22px; }
-.cc-app .user-workbench .dh h1 { font-size: clamp(24px, 3vw, 32px); letter-spacing: -.025em; }
+.cc-app .user-workbench .dh h1 { font-size: var(--fs-title); letter-spacing: -.025em; }
 .cc-app .user-workbench .dh-sub { line-height: 1.55; }
 .cc-app .user-workbench .user-access-panel {
   border-color: var(--user-line);

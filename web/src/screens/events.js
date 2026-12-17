@@ -231,7 +231,7 @@ export function eventRowsHtml(groups, nowMs) {
       ' <span class="w-ev-count mono">×' + g.count + '</span></div>' +
       '<div class="mr-sub mono">' + involvedFilterHtml(g) + ' <span class="small faint">' +
       tr('（最近 ') + recent + tr('，最早 ') + earliest + tr('）') + '</span></div></div>' +
-      '</summary><div class="ev-group-items">' +
+      '<span class="ev-expand" aria-hidden="true">⌄</span></summary><div class="ev-group-items">' +
       (g.events || []).map(eventRow).join('') +
       '</div></details>';
   }).join('');
@@ -342,10 +342,10 @@ export function eventWaterRowHtml(state = {}, counts = {}, scopeOptions = []) {
   const n = Number(counts.count) || 0;
   const total = Number(counts.total) || 0;
   const chips = [];
-  if (st.type) chips.push('<span class="chip acc tiny click" data-act="ev-type" data-type="" title="' + esc(tr('清除类型过滤')) + '">' + esc(tr('类型：') + trunc(st.type, 24)) + ' ×</span>');
-  if (st.source) chips.push('<span class="chip acc tiny click" data-act="ev-source" data-source="" title="' + esc(tr('清除来源过滤')) + '">' + esc(tr('来源：') + (SOURCE_WORDS[st.source] || st.source)) + ' ×</span>');
-  if (st.level) chips.push('<span class="chip acc tiny click" data-act="ev-level" data-lv="" title="' + esc(tr('清除级别过滤')) + '">' + esc(tr('级别：') + st.level) + ' ×</span>');
-  if (st.object) chips.push('<span class="chip acc tiny click" data-act="ev-object-clear" title="' + esc(tr('清除对象过滤')) + '">' + esc(tr('对象：') + trunc(st.object, 24)) + ' ×</span>');
+  if (st.type) chips.push('<button type="button" class="chip acc tiny click" data-act="ev-type" data-type="" title="' + esc(tr('清除类型过滤')) + '">' + esc(tr('类型：') + trunc(st.type, 24)) + ' ×</button>');
+  if (st.source) chips.push('<button type="button" class="chip acc tiny click" data-act="ev-source" data-source="" title="' + esc(tr('清除来源过滤')) + '">' + esc(tr('来源：') + (SOURCE_WORDS[st.source] || st.source)) + ' ×</button>');
+  if (st.level) chips.push('<button type="button" class="chip acc tiny click" data-act="ev-level" data-lv="" title="' + esc(tr('清除级别过滤')) + '">' + esc(tr('级别：') + st.level) + ' ×</button>');
+  if (st.object) chips.push('<button type="button" class="chip acc tiny click" data-act="ev-object-clear" title="' + esc(tr('清除对象过滤')) + '">' + esc(tr('对象：') + trunc(st.object, 24)) + ' ×</button>');
   const scopes = (Array.isArray(scopeOptions) ? scopeOptions : []).filter(Boolean);
   const scope = '<label class="small faint ev-water-scope">' + esc(tr('作用域')) + '<select class="inp" data-evsel="scope">' +
     '<option value=""' + (!st.scope ? ' selected' : '') + '>' + esc(tr('全部作用域')) + '</option>' +
@@ -353,14 +353,14 @@ export function eventWaterRowHtml(state = {}, counts = {}, scopeOptions = []) {
     '</select></label>';
   const dirty = !!(st.type || st.source || st.level || st.scope || st.object || st.q || (st.sort && st.sort !== 'level'));
   return '<div class="ev-water" data-ev-water>' +
-    '<input class="inp" id="ev-q" placeholder="' + esc(tr('按类型/对象/摘要过滤…')) + '" value="' + esc(st.q) + '">' +
+    '<input class="inp" id="ev-q" type="search" aria-label="' + esc(tr('搜索事件')) + '" placeholder="' + esc(tr('按类型/对象/摘要过滤…')) + '" value="' + esc(st.q) + '">' +
     scope +
     '<label class="small faint ev-water-sort">' + esc(tr('排序')) + '<select class="inp" data-evsel="sort">' +
     EVENT_SORTS.map((v) => '<option value="' + v + '"' + (st.sort === v ? ' selected' : '') + '>' + esc(SORT_LABELS[v]()) + '</option>').join('') +
     '</select></label>' +
     (counts.showCount === false ? '' : '<span class="small faint mono">' + esc(tr('显示 ') + n + tr(' / 共 ') + total) + '</span>') +
     (chips.length ? '<span class="ev-water-chips">' + chips.join(' ') + '</span>' : '') +
-    (dirty ? '<span class="chip acc tiny click" data-act="ev-clear" title="' + esc(tr('清空过滤')) + '">' + esc(tr('清空过滤')) + ' ×</span>' : '') +
+    (dirty ? '<button type="button" class="chip acc tiny click" data-act="ev-clear" title="' + esc(tr('清空过滤')) + '">' + esc(tr('清空过滤')) + ' ×</button>' : '') +
     '</div>';
 }
 
@@ -600,14 +600,20 @@ function listScreen(el, ctx) {
   let qTimer = null;
   const inp = el.querySelector('#ev-q');
   if (inp) {
-    inp.addEventListener('input', () => {
+    inp.addEventListener('input', (ev) => {
+      if (ev.isComposing) { clearTimeout(qTimer); return; }
       const v = inp.value;
       if (qTimer) clearTimeout(qTimer);
       qTimer = setTimeout(() => {
         if (inp.isConnected && !ctx.signal?.aborted) applyState(ctx, { q: v });
       }, 250);
     });
-    inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') ev.preventDefault(); });
+    inp.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'Enter' || ev.isComposing || ev.keyCode === 229) return;
+      ev.preventDefault();
+      clearTimeout(qTimer);
+      applyState(ctx, { q: inp.value });
+    });
   }
   el.querySelectorAll('[data-act="ev-type"]').forEach((c) => {
     c.addEventListener('click', () => applyState(ctx, { type: c.dataset.type || '' }));

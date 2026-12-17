@@ -77,3 +77,13 @@ export async function fetchPendingInbox(api, opts = {}) {
 export function refreshPendingInbox(api) {
   return Promise.resolve(fetchPendingInbox(api)).catch(() => null);
 }
+
+// An inbox notification can outlive the run or draft. Its detail page is read-only
+// unless the existing approval model can independently resolve an actionable item.
+export function inboxDetailRoute(item) {
+  const route = String(item?.link || '').replace(/^#!?\/?/, '');
+  if (item?.eventId && (!route || /^(approvals|inbox)$/.test(route))) {
+    return 'approval/' + encodeURIComponent(item.eventId);
+  }
+  return route;
+}

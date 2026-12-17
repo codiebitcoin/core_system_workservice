@@ -115,7 +115,7 @@ export async function submitHome(el, ctx) {
     note(el, tr('对话通路未注入，消息未发送'));
     return false;
   }
-  if (btn) btn.disabled = true;
+  if (btn) { btn.disabled = true; btn.setAttribute?.('aria-busy', 'true'); }
   note(el, tr('正在创建会话…'));
   let sid = '';
   let crStatus = 0;
@@ -129,7 +129,7 @@ export async function submitHome(el, ctx) {
     createError = String(error?.message || error);
   }
   if (!sid) {
-    if (btn) btn.disabled = false;
+    if (btn) { btn.removeAttribute?.('aria-busy'); btn.disabled = !String(ta?.value || '').trim(); }
     // #289：失败形态带原因（405=只读禁写等）——不再裸「新会话创建失败（405）」。
     const reason = sessionCreateErrorWordOf(crStatus);
     note(el, reason || (tr('新会话创建失败') + '（' + (crStatus || tr('网络')) +
@@ -149,7 +149,7 @@ export async function submitHome(el, ctx) {
     ctx.go(sessionRoute(sid));
     return true;
   }
-  if (btn) btn.disabled = false;
+  if (btn) { btn.removeAttribute?.('aria-busy'); btn.disabled = !String(ta?.value || '').trim(); }
   note(el, tr('发送失败') + '（' + String((r && r.status) || 0) +
     ((r && r.data && r.data.error) ? ' · ' + String((r && r.data && r.data.error) || '') : '') + '）');
   return false;
@@ -160,22 +160,26 @@ export function bindHeroComposer(el, ctx) {
   const ta = el.querySelector('[data-home-text]');
   const btn = el.querySelector('[data-home-send]');
   if (!ta || !btn) return;
-  ta.addEventListener('input', () => autoGrow(ta));
+  const updateComposer = () => {
+    autoGrow(ta);
+    if (!btn.hasAttribute?.('aria-busy')) btn.disabled = !String(ta.value || '').trim();
+  };
+  ta.addEventListener('input', updateComposer);
   ta.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); submitHome(el, ctx); }
+    if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229) { ev.preventDefault(); submitHome(el, ctx); }
   });
   btn.addEventListener('click', () => submitHome(el, ctx));
   // 事件委托（非逐枚绑定）：scheme 注水会替换 chips 节点，委托保证新 chips 仍真实可发。
-  el.addEventListener('click', (ev) => {
+  el.querySelector('[data-home-samples]')?.addEventListener('click', (ev) => {
     const b = ev.target.closest && ev.target.closest('[data-home-sample]');
     if (!b || !el.contains(b)) return;
     const full = String(b.getAttribute('data-home-sample') || '');
     if (!full) return;
     ta.value = full;
-    autoGrow(ta);
+    updateComposer();
     ta.focus();
   });
-  autoGrow(ta);
+  updateComposer();
 }
 
 export function render(el, ctx) {
@@ -184,6 +188,7 @@ export function render(el, ctx) {
     '<div class="home-setup-status" data-home-setup hidden></div>' +
     heroComposerHtml(undefined, { info: false }) +
     '<div class="home-chat-links"><a class="lk" href="#/chatlist">' + esc(tr('会话历史')) + '</a>' +
+    '<a class="lk" href="#/report">' + esc(tr('关注报告')) + '</a>' +
     '<a class="lk" href="#/agent-design">' + esc(tr('Agent 设计')) + '</a></div></section></div>';
   bindHeroComposer(el, ctx);
 

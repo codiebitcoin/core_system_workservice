@@ -70,7 +70,7 @@ export function machineZoneHtml() {
 export function fleetZoneHtml(model) {
   const f = model.fleet;
   if (!f.available) {
-    return zoneCard('运行面', '', emptyBox(tr('运行面读取失败'), f.error || tr('稍后重试')));
+    return zoneCard('工作流状态', '', emptyBox(tr('工作流状态读取失败'), f.error || tr('稍后重试')));
   }
   const stat = (label, value, cls) => '<div class="sre-stat"><div class="ss-num ' + (cls || '') + '">' +
     esc(String(value)) + '</div><div class="small faint">' + esc(tr(label)) + '</div></div>';
@@ -87,10 +87,10 @@ export function fleetZoneHtml(model) {
   const suspendedBlock = f.recentSuspended?.length
     ? '<details><summary>' + esc(tr('窗口内挂起运行')) + '</summary>' +
       rows(f.recentSuspended, 'suspended') + '</details>' : '';
-  return zoneCard('运行面', '',
+  return zoneCard('工作流状态', '',
     '<div class="sre-stat-row">' +
       stat('在跑', f.running, 'ok') + stat('挂起（等审批/超时）', f.suspended, f.suspended > 400 ? 'warn' : '') +
-      stat('失败', f.failed, f.failed > 0 ? 'warn' : '') + stat('在册 total', f.total, '') +
+      stat('失败', f.failed, f.failed > 0 ? 'warn' : '') + stat('总数', f.total, '') +
     '</div>' + failedBlock + suspendedBlock);
 }
 
@@ -98,7 +98,7 @@ export function fleetZoneHtml(model) {
 export function alertsZoneHtml(model) {
   const a = model.alerts;
   if (!a.available) {
-    return zoneCard('需要处置', 'error 级事件', emptyBox(tr('事件读面不可用'), a.error));
+    return zoneCard('需要处置', 'error 级事件', emptyBox(tr('暂时无法读取事件'), a.error));
   }
   if (!a.rows.length) {
     return zoneCard('需要处置', 'error 级事件',
@@ -166,7 +166,7 @@ function requester(ctx) {
   const api = ctx && ctx.api;
   return (path) => {
     if (!api || typeof api.request !== 'function') {
-      return Promise.resolve({ ok: false, status: 0, error: tr('读面不可用') });
+      return Promise.resolve({ ok: false, status: 0, error: tr('暂时无法读取数据') });
     }
     try {
       const p = api.request(path);

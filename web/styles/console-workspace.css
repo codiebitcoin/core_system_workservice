@@ -21,7 +21,7 @@
   display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap;
   gap: 12px; margin-bottom: 20px;
 }
-.cc-app .run-detail-heading h1 { margin: 0 0 8px; font-size: clamp(27px, 4vw, 38px); font-weight: 670; line-height: 1.16; }
+.cc-app .run-detail-heading h1 { margin: 0 0 8px; font-size: var(--fs-title); font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
 .cc-app .run-detail-meta { color: var(--text-2); font-size: var(--fs-small); gap: 0; }
 .cc-app .run-detail-meta > * + *::before { content: "·"; margin-inline: 8px; color: var(--text-3); }
 .cc-app .run-detail-status { padding-top: 4px; }
@@ -201,7 +201,7 @@
 }
 .cc-app .workspace-section-heading h2,
 .cc-app .design-tag-rail h2,
-.cc-app .settings-object-heading h2 { margin: 0; font-size: 17px; font-weight: 650; }
+.cc-app .settings-object-heading h2 { margin: 0; font-size: var(--fs-h2); font-weight: 650; }
 .cc-app .workspace-document { padding: clamp(14px, 3vw, 22px); overflow-wrap: anywhere; }
 .cc-app .workspace-document > :first-child { margin-top: 0; }
 .cc-app .workspace-document > :last-child { margin-bottom: 0; }
@@ -334,7 +334,7 @@
 .cc-app .workspace-row-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .cc-app .workspace-row-actions, .cc-app .workspace-row-tags { justify-content: flex-end; flex: 0 0 auto; }
 .cc-app .workspace-row-tags { max-width: 34%; }
-.cc-app .workspace-row-actions .workspace-delete:hover { color: var(--danger); background: var(--danger-bg); }
+.cc-app .workspace-row-actions .workspace-delete:hover { color: var(--danger); background: var(--danger-dim); }
 .cc-app .workspace-surface .obj-pager { padding: 12px 20px; border-top: 1px solid var(--workspace-line); }
 
 .cc-app .workspace-search { display: flex; gap: 8px; max-width: 580px; margin-bottom: 14px; }
@@ -405,14 +405,14 @@
   margin: 0 0 20px;
 }
 .cc-app .workspace-page :is(.dh-title h1, .chat-top h1) {
-  margin: 0; font-size: clamp(27px, 4vw, 38px); font-weight: 670; line-height: 1.16;
+  margin: 0; font-size: var(--fs-title); font-weight: 650; line-height: 1.4; overflow-wrap: anywhere;
 }
 .cc-app .workspace-page :is(.dh-actions, .chat-top-actions) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .cc-app .workspace-page :is(.dh-sub, .run-detail-meta) { color: var(--text-2); overflow-wrap: anywhere; }
 .cc-app .workspace-page .dh-sub { margin-top: 6px; }
-.cc-app .workspace-page .card { min-width: 0; box-shadow: none; }
+.cc-app .workspace-page .card { min-width: 0; box-shadow: none; border: 1px solid var(--workspace-line); border-radius: var(--ds-rad-card); }
 .cc-app .workspace-page .table-responsive { min-width: 0; max-width: 100%; overflow: auto; }
-.cc-app .workspace-page .card-h .h-title { font-size: 16px; font-weight: 640; }
+.cc-app .workspace-page .card-h .h-title { font-size: var(--fs-h2); font-weight: 640; }
 .cc-app .workspace-page .card-h { flex-wrap: wrap; }
 .cc-app .workspace-page .mini-row { min-width: 0; }
 .cc-app .workspace-page :is(.mini-row .mr-main, .object-document-prose, .settings-object-heading) { overflow-wrap: anywhere; }
@@ -440,7 +440,7 @@
 .cc-app .secret-fields [role="status"]:not(:empty) { flex-basis: 100%; }
 
 .cc-app .workspace-page.chat-detail { max-width: 1088px; }
-.cc-app .workspace-page :is(.login-title, .screen-head h1) { font-size: clamp(27px, 4vw, 38px); font-weight: 670; line-height: 1.16; }
+.cc-app .workspace-page :is(.login-title, .screen-head h1) { font-size: var(--fs-title); font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
 .cc-app .workspace-page .login-card { background: var(--panel); border-color: var(--workspace-line); border-radius: var(--ds-rad-card); }
 .cc-app .workspace-page :is(.project-guide-message, .project-guide-user) { border-color: var(--workspace-line); }
 
@@ -449,7 +449,7 @@
 .cc-app .workspace-page .object-document-prose + .object-document-prose { border-top: 1px solid var(--workspace-line); }
 .cc-app .report-findings > li + li { margin-top: 13px; }
 .cc-app .report-finding-links { display: flex; flex-wrap: wrap; gap: 8px 12px; }
-.cc-app .workspace-page.setup .setup-head h1 { font-size: clamp(27px, 4vw, 38px); font-weight: 670; }
+.cc-app .workspace-page.setup .setup-head h1 { font-size: var(--fs-title); font-weight: 670; }
 .cc-app .agent-design { max-width: 1140px; margin-inline: auto; }
 .cc-app .scheme-design-section { margin-block: 16px; padding: clamp(14px, 2vw, 24px); }
 .cc-app :is(.scheme-toolbar,.scheme-overview header,.scheme-switches) { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
@@ -510,3 +510,55 @@
 .cc-app .scheme-imports label { display:block; overflow-wrap:anywhere; }
 .cc-app .scheme-imports :is(select,b + label) { margin-top:6px; }
 .cc-app .scheme-imports select { width:100%; }
+
+/* Search controls stay together and clear the following result surface. */
+.cc-app :is([data-proposal-search], [data-task-list-search]) {
+  display: flex; align-items: flex-end; flex-wrap: wrap; gap: var(--sp-2); margin: 0 0 var(--sp-4);
+}
+.cc-app [data-proposal-search] label {
+  display: grid; gap: var(--sp-1); color: var(--text-2); font-size: var(--fs-small);
+}
+.cc-app [data-proposal-search] label:first-child, .cc-app [data-task-list-search] input {
+  flex: 1 1 240px; max-width: 420px; min-width: 0;
+}
+.cc-app [data-proposal-search] select { min-width: 140px; }
+.cc-app [data-task-list-search] select { flex: 0 1 200px; }
+.cc-app [data-task-list-search] .btn { min-height: 36px; }
+.cc-app .filter-result { margin-bottom: var(--sp-3); color: var(--text-2); font-size: var(--fs-small); }
+.cc-app .proposal-row { cursor: auto; align-items: flex-start; padding: var(--sp-4) var(--sp-2); }
+.cc-app .proposal-row .mr-main > div:first-child { font-weight: 600; font-size: var(--fs-body); }
+.cc-app .proposal-row .mr-sub { line-height: 1.6; margin-top: var(--sp-2); }
+.cc-app .proposal-row time { display: inline-block; }
+.cc-app .proposal-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
+.cc-app .proposal-row .proposal-actions .ws-chip { flex: 0 1 auto; }
+.cc-app .task-groups > :only-child { grid-column: 1 / -1; }
+.cc-app .inbox-notice {
+  padding: var(--sp-3) var(--sp-4); margin: 0 0 var(--sp-4); background: var(--panel);
+  border: 1px solid var(--border); border-radius: var(--rad);
+}
+.cc-app .inbox-notice summary { cursor: pointer; font-weight: 600; }
+.cc-app .inbox-notice p { margin: var(--sp-2) 0; }
+.cc-app .inbox-notice ul { padding: 0; margin: 0; max-height: 48vh; overflow-y: auto; }
+.cc-app .inbox-notice .mini-row { cursor: auto; padding-inline: 0; }
+.cc-app .ev-expand { color: var(--text-2); font-size: var(--fs-h2); }
+.cc-app .ev-group[open] .ev-expand { transform: rotate(180deg); }
+.cc-app .ev-group-items { border-inline-start: 2px solid var(--border); margin-inline-start: var(--sp-3); }
+.cc-app .wf-rail-item.on { background: var(--accent-dim); border-color: var(--ds-accent-border); color: var(--ds-accent-text); }
+.cc-app .wf-rail-item .chip { margin-inline-start: var(--sp-1); }
+.cc-app .login-card label { margin-block: var(--sp-3) var(--sp-1); }
+.cc-app .login-card form [role="status"]:not(:empty) { flex-basis: 100%; overflow-wrap: anywhere; }
+.cc-app .login-card form:not([aria-busy]) [role="status"] { color: var(--danger); }
+.cc-app .login-card form .btn { width: 100%; }
+.cc-app .login-card [data-login-password] .btn { margin-top: 0; }
+.cc-app .workspace-page :is(.dh-main, .dh-actions, .run-detail-actions) { min-width: 0; max-width: 100%; }
+.cc-app .workspace-page .dh-sub { max-width: 72ch; text-wrap: pretty; }
+@media (max-width: 700px) {
+  .cc-app .workspace-page .dh-actions { margin-left: 0; }
+  .cc-app .workspace-page .proposal-row { flex-direction: column; align-items: stretch; padding-inline: 0; }
+  .cc-app .proposal-row .mr-main { flex: auto; }
+  .cc-app [data-proposal-search] label:first-child, .cc-app [data-task-list-search] input { flex-basis: 100%; max-width: none; }
+  .cc-app [data-proposal-search] label:nth-child(2), .cc-app [data-task-list-search] select { flex: 1; min-width: 0; }
+  .cc-app [data-proposal-search] select { min-width: 0; }
+  .cc-app .wf-runs-side .wf-rail-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cc-app .ev-group-items { margin-inline-start: var(--sp-1); }
+}

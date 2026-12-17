@@ -228,3 +228,31 @@
 }
 .cc-app .chat-modal-acts { display: flex; gap: var(--sp-1); flex: none; }
 .cc-app :is(button, input, select, textarea)[hidden] { display: none; }
+
+/* Separate navigation choices from actions. Only the current view is tinted. */
+.cc-app :is(.settings-tabs, .object-catalogue-tabs, .chat-list-tabs, .wf-cleanup-tabs) .btn-chip:not(.active, [aria-current="page"], [aria-selected="true"]) {
+  --bs-btn-color: var(--text-2);
+  --bs-btn-bg: var(--panel);
+  --bs-btn-border-color: var(--border);
+}
+.cc-app :is(.settings-tabs, .object-catalogue-tabs, .chat-list-tabs, .wf-cleanup-tabs) .btn-chip:is(.active, [aria-current="page"], [aria-selected="true"]) {
+  color: var(--ds-accent-text);
+  background: var(--accent-dim);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.cc-app :is(.ap-tab, .nav-item).active { color: var(--ds-accent-text); }
+.cc-app a.nav-item { border-radius: var(--rad); }
+.cc-app .chip.click:hover { text-decoration: underline; text-underline-offset: 3px; }
+.cc-app .chip.ok { --bs-badge-color: color-mix(in srgb, var(--ok) 55%, var(--text)); }
+.cc-app .chip.warn { --bs-badge-color: color-mix(in srgb, var(--warn) 55%, var(--text)); }
+.cc-app :is(.chip.esc, .chip.danger, .nav-badge) { --bs-badge-color: color-mix(in srgb, var(--danger) 72%, var(--text)); }
+.cc-app :is(.chip, .nav-badge, .ap-tab-n, .filter-count) { font-variant-numeric: tabular-nums; }
+.cc-app .filter-count { font-size: var(--fs-micro); color: var(--text-2); }
+.cc-app .ap-tabs { flex-wrap: nowrap; overflow-x: auto; }
+.cc-app .ap-tabs .ap-tab { flex: none; min-height: 36px; }
+.cc-app :is(.ap-tab, .tree-row, .tree-kind, .wf-rail-item):focus-visible { outline-offset: -2px; }
+@media (max-width: 600px) {
+  .cc-app .ap-tabs .ap-tab { padding-inline: var(--sp-2); font-size: var(--fs-small); }
+  .cc-app .ap-tab.active { border-bottom: 2px solid var(--accent); }
+}

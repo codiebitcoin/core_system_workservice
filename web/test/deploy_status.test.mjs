@@ -29,5 +29,5 @@ test('render：零假动作、缺席恒未验证', () => {
   assert.match(html, /未验证/, '缺省 verdict=未验证，');
   assert.doesNotMatch(html, /data-go="(install|restart)"/, '安装/重启控制台无执行入口，不摆假按钮');
   assert.match(html, /版本未注入|正在读取版本/);
-  assert.match(html, /读面未接入 · 未验证/, '健康探针缺口诚实呈现');
+  assert.match(html, /data-deploy-reason>正在核对版本和健康状态/, '未取得读数前显示检查进度');
 });

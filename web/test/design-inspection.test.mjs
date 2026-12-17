@@ -59,7 +59,7 @@ test('#280 ③：写入摘要计数形态 + 屏骨架（repo/path 展示 + 写�
   const head = inspectionScreenHeadHtml('core_design', 'workflows/run.md');
   assert.match(head, /core_design\/workflows\/run\.md/);
   assert.match(head, /data-insp-body/, '载荷卡槽在场');
-  assert.match(head, /engine\/ui\/docs\/connector/, '分 scope 形态展示');
+  assert.match(head, /文档、界面、执行引擎和连接器/, '分 scope 形态展示');
 });
 
 test('#280 ④：接线源码锚——路由/屏/loader/工作台入口/读面', () => {

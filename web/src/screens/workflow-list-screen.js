@@ -26,7 +26,7 @@ const defaultWorkflowTitles = {
  * 现读+快照 runs 聚合并显去重）∪ 模板三卡。快照不带 workflows 键=旧假空态根因——此处全部走实际面。 */
 export function listScreen(el, ctx) {
   const qp = new URLSearchParams((hashOf().split('?')[1]) || '');
-  const state = { rows: [], attention: [], filter: qp.get('wf') || '', q: '', err: '', loading: true, page: Math.max(1, Number(qp.get('page')) || 1), size: Number(qp.get('size')) === 50 ? 50 : 25,
+  const state = { rows: [], attention: [], filter: qp.get('wf') || '', q: qp.get('q') || '', err: '', loading: true, page: Math.max(1, Number(qp.get('page')) || 1), size: Number(qp.get('size')) === 50 ? 50 : 25,
     // #376 清理 job tab：tab 位 + 历史名/截断元数据 + 清理登记表（本页会话留痕）。
     tab: ['list', 'cleanup'].includes(qp.get('tab')) ? qp.get('tab') : 'runs', cleanup: { hist: [], scanCapped: false, scanned: null }, ledger: [], reg: [],
     // proposal judge-run-visibility：仅判定 run 默认可见性（服务端证据+scheme 形态随载荷根
@@ -36,12 +36,17 @@ export function listScreen(el, ctx) {
   const syncUrl = () => {
     if (typeof history === 'undefined' || !history.replaceState) return;
     const query = new URLSearchParams(wfRunsQuery(state.filter, state.page, state.size));
+    if (state.q) query.set('q', state.q);
     if (state.tab !== 'runs') query.set('tab', state.tab);
     history.replaceState(null, '', hashOf().split('?')[0] + (query.size ? '?' + query : ''));
   };
   const paintRuns = () => {
+    if (ctx.signal?.aborted) return;
     const slot = el.querySelector('[data-wf-runs]');
     if (!slot) return;
+    const active = slot.ownerDocument?.activeElement;
+    const selection = active?.matches?.('[data-wf-q]') && slot.contains(active)
+      ? [active.selectionStart, active.selectionEnd] : null;
     const seen = new Set();
     const merged = [];
     for (const r of state.rows.concat(snapRuns)) {
@@ -59,7 +64,7 @@ export function listScreen(el, ctx) {
     const judgeHidden = state.judgeCollapse ? all.filter((r) => r && r.judgeOnly).length : 0;
     const visible = judgeHidden && !state.showJudgeOnly ? all.filter((r) => !(r && r.judgeOnly)) : all;
     const sliced = wfPageSlice(visible, state.page, state.size);
-    state.page = sliced.page;
+    if (!state.loading) state.page = sliced.page;
     const pages = sliced.pages;
     const shown = sliced.rows;
     if (state.loading && !all.length) return;
@@ -83,7 +88,7 @@ export function listScreen(el, ctx) {
           esc(tr('仅判定运行=judge 判「不动手」即收敛的事件父运行')) + '">' +
           esc(state.showJudgeOnly ? tr('收起仅判定运行') : tr('显示仅判定运行（') + judgeHidden + tr(' 条）')) + '</button>'
         : '') +
-      '<input class="inp wf-run-search kx-max-width-260px kx-height-28px" data-wf-q value="' + esc(state.q) + '" placeholder="' + esc(tr('搜索运行：工作流 / 对象 / 状态')) +
+      '<input type="search" class="inp wf-run-search kx-max-width-260px kx-height-28px" data-wf-q value="' + esc(state.q) + '" placeholder="' + esc(tr('搜索运行：工作流 / 对象 / 状态')) +
       '" aria-label="' + esc(tr('搜索运行')) + '"  />' +
       (state.filter ? chipGo(tr('清除过滤：') + state.filter, 'workflows', 'warn', true, tr('清除过滤并回全表')) : '') +
       '</div>' +
@@ -98,9 +103,14 @@ export function listScreen(el, ctx) {
           '</tbody></table></div>'
         : '<div class="small faint">' + esc(state.err
             ? tr('运行记录读取失败（') + state.err + tr('）——不是没有数据，是这一屏没读到；点右上「刷新」重试。')
-            : (state.filter ? tr('该 workflow 窗口内暂无运行行。') : tr('暂无运行记录。')))) +
+            : (state.q ? tr('没有匹配的运行记录，请更换关键词。') : state.filter ? tr('该工作流暂无运行记录。') : tr('暂无运行记录。')))) +
       pager +
       '</div></div></div></div>';
+    if (selection) {
+      const search = slot.querySelector('[data-wf-q]');
+      search?.focus({ preventScroll: true });
+      search?.setSelectionRange(...selection);
+    }
     syncUrl();
     slot.querySelectorAll('[data-wf-tab]').forEach((b) => b.addEventListener('click', () => {
       state.filter = String(b.dataset.wfTab || '');
@@ -156,21 +166,23 @@ export function listScreen(el, ctx) {
       esc(tr('正在读取注册表…')) + '</p></div></div></div>' +
     '</div>';
   // 运行搜索（委托：重绘后输入控件仍在——保持焦点与光标位置，不打断连续输入）。
-  el.addEventListener('input', (ev) => {
+  const searchRuns = (ev) => {
+    if (ctx.signal?.aborted || ev.isComposing) return;
     const n = ev && ev.target;
     if (!n || typeof n.getAttribute !== 'function' || n.getAttribute('data-wf-q') === null) return;
     state.q = String(n.value || '');
+    state.page = 1;
     paintRuns();
-    const again = el.querySelector('[data-wf-q]');
-    if (again && typeof again.focus === 'function') {
-      again.focus();
-      if (typeof again.setSelectionRange === 'function') again.setSelectionRange(state.q.length, state.q.length);
-    }
     // #393 搜索词下推：输入防抖 250ms 后服务端重读（q 随行——窗口外 run 也可搜到；
     // 空词=回全表窗口）。
     if (qTimer) clearTimeout(qTimer);
     qTimer = setTimeout(() => { qTimer = null; void loadRuns(); }, 250);
-  });
+  };
+  el.addEventListener('input', searchRuns);
+  ctx.signal?.addEventListener('abort', () => {
+    clearTimeout(qTimer);
+    el.removeEventListener('input', searchRuns);
+  }, { once: true });
   paintRuns();
   /* #376 清理 job tab 切换（tab 位与在册/新建工作流并列；hash ?tab=cleanup 直达）。 */
   const paintTabs = () => {

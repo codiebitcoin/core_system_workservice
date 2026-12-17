@@ -28,7 +28,7 @@ function humanMs(ms) {
 }
 
 function chipsOf(view) {
-  return chip(tr('只读指标面'), 'mute') + ' ' +
+  return chip(tr('指标只读'), 'mute') + ' ' +
     chip(view.deployment.hostPort ? view.deployment.hostPort + '→' + view.deployment.containerPort : '—', 'mute') + ' ' +
     chip(view.scope || '—', 'mute');
 }
@@ -46,7 +46,7 @@ export function deploymentHtml(view) {
     [tr('健康/指标路径'), '<span class="mono">' + esc(d.healthPath || '—') + ' · ' + esc(d.metricsPath || '—') + '</span>'],
   ];
   return '<section class="card" data-mm-deployment="1"><div class="card-h"><span class="h-title">' +
-    esc(tr('docker 部署形态（声明面）')) + '</span></div><div class="card-b">' + kv(rows) + '</div></section>';
+    esc(tr('Docker 部署配置')) + '</span></div><div class="card-b">' + kv(rows) + '</div></section>';
 }
 
 /** 标准安装步骤（pull → up → health → metric；phase 原样展示）。 */
@@ -129,14 +129,14 @@ export function magpieMetricBodyHtml(system) {
   const v = system.view;
   const actions = '<button type="button" class="btn btn-secondary sm" data-mm-refresh>' + esc(tr('刷新')) + '</button>' +
     '<button type="button" class="btn btn-secondary sm" data-mm-create>' + esc(tr('建 / 更新实例')) + '</button>' +
-    '<button type="button" class="btn acc" data-mm-install>' + esc(tr('一键安装 magpie')) + '</button>';
+    '<button type="button" class="btn btn-secondary sm" data-mm-install>' + esc(tr('一键安装 magpie')) + '</button>';
   return screenHead(tr('LLM 指标'), tr('token / 耗时 / 模型分布 · magpie 网关部署与指标自检'), actions) +
     devopsTabsHtml(METRIC_ROUTE) +
     '<div class="small faint mb-2">' + chipsOf(v) + ' · <span class="mono">' + esc(v.system) + '</span> → <span class="mono">' + esc(v.instanceName) + '</span></div>' +
     deployCardActions(v) +
-    deploymentHtml(v) +
-    planHtml(v.installPlan) +
     metricHtml(null, 'idle', '') +
+    '<details class="metric-deployment"><summary>' + esc(tr('部署配置与安装步骤')) + '</summary>' +
+    deploymentHtml(v) + planHtml(v.installPlan) + '</details>' +
     '<div data-mm-install-slot></div>' +
     '<div data-mm-msg class="small faint mt-2"></div>';
 }
@@ -150,10 +150,10 @@ function deployCardActions(v) {
   const groups = GROUP_BYS.map((g) => '<option value="' + esc(g) + '">' + esc(g) + '</option>').join('');
   return '<section class="card" data-mm-query="1"><div class="card-h"><span class="h-title">' + esc(tr('指标查询')) + '</span></div>' +
     '<div class="card-b"><div class="d-flex align-items-center gap-2 flex-wrap">' +
-    '<label class="small faint">window <select class="inp" data-mm-window>' + opts + '</select></label>' +
-    '<label class="small faint">groupBy <select class="inp" data-mm-group>' + groups + '</select></label>' +
-    '<button type="button" class="btn btn-secondary sm" data-mm-query-btn>' + esc(tr('查询指标')) + '</button>' +
-    '<span class="small faint mono">GET ' + esc(v.metricEndpoint || '') + '</span></div></div></section>';
+    '<label class="small faint">' + esc(tr('时间范围')) + '<select class="inp" data-mm-window>' + opts + '</select></label>' +
+    '<label class="small faint">' + esc(tr('分组方式')) + '<select class="inp" data-mm-group>' + groups + '</select></label>' +
+    '<button type="button" class="btn btn-primary" data-mm-query-btn>' + esc(tr('查询指标')) + '</button>' +
+    '</div></div></section>';
 }
 
 function showMetric(el, norm) {
@@ -173,11 +173,12 @@ function showInstall(el, norm) {
 /** 页面入口（screenOf 包装调用）：读声明 → 首轮查一次指标；动作全部走既有 API 面。 */
 export function render(el, ctx) {
   el.innerHTML = '<div class="view-inner workspace-page" data-cc-magpie-metric="1"><div data-mm-body>' +
-    screenHead(tr('LLM 指标'), tr('注水中…'), '') + devopsTabsHtml(METRIC_ROUTE) +
+    screenHead(tr('LLM 指标'), tr('正在加载…'), '') + devopsTabsHtml(METRIC_ROUTE) +
     emptyBox(tr('正在读取 llm-metric-system 声明'), '') + '</div></div>';
   const body = el.querySelector('[data-mm-body]');
   const stamp = ctx.router.current ? ctx.router.current.route : '';
-  const alive = () => !ctx.router.current || ctx.router.current.route === stamp;
+  const alive = () => !ctx.signal?.aborted && body?.isConnected !== false &&
+    (!ctx.router.current || ctx.router.current.route === stamp);
 
   const draw = (system) => {
     body.innerHTML = magpieMetricBodyHtml(system);
@@ -193,9 +194,20 @@ export function render(el, ctx) {
     const groupOf = () => (q('[data-mm-group]') || {}).value || 'model';
 
     const query = async () => {
-      const r = await ctx.api.magpieMetric(windowOf(), groupOf());
-      if (!alive()) return;
-      showMetric(body, normalizeMetric(r));
+      const submit = q('[data-mm-query-btn]');
+      if (!submit || submit.disabled) return;
+      const controls = [submit, q('[data-mm-window]'), q('[data-mm-group]')].filter(Boolean);
+      controls.forEach(control => { control.disabled = true; });
+      submit.textContent = tr('查询中…');
+      try {
+        const r = await ctx.api.magpieMetric(windowOf(), groupOf());
+        if (alive()) showMetric(body, normalizeMetric(r));
+      } catch {
+        if (alive()) showMetric(body, { state: 'error', reason: tr('暂时无法读取数据') });
+      } finally {
+        controls.forEach(control => { control.disabled = false; });
+        submit.textContent = tr('查询指标');
+      }
     };
     q('[data-mm-query-btn]')?.addEventListener('click', query);
     q('[data-mm-refresh]')?.addEventListener('click', () => render(el, ctx));
@@ -221,6 +233,7 @@ export function render(el, ctx) {
       const button = event.currentTarget;
       const ask = await confirmModal({
         title: tr('安装 Magpie'),
+        initialFocus: '[data-cc-modal-cancel]',
         body: esc(tr('安装会拉取镜像、启动容器并检查健康和指标。检查失败时会回滚。')),
         confirmText: tr('确认安装'),
       });
@@ -234,6 +247,8 @@ export function render(el, ctx) {
         showInstall(body, norm);
         msg(norm.state === 'ok' ? tr('安装完成') : (norm.state === 'write-disabled' ? tr(WRITE_DISABLED_REASON) : tr('安装失败：') + norm.reason));
         if (norm.state === 'ok') await query();
+      } catch {
+        if (alive()) msg(tr('暂时无法确认安装结果，请刷新后核对。'));
       } finally {
         if (button.isConnected) button.disabled = false;
       }

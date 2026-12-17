@@ -416,7 +416,7 @@ export function openDocChat(opts) {
   });
   // 回车发送（Shift+Enter 换行）
   node.querySelector('[data-dc-text]').addEventListener('keydown', (ev) => {
-    if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); send(); }
+    if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229) { ev.preventDefault(); send(); }
   });
   node.querySelector('[data-dc-preview]').addEventListener('click', showDiff);
 

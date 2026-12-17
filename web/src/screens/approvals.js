@@ -10,6 +10,7 @@
  * 判定死路同错超 2 次转 NeedsHuman 上报（不静默 toast 完事）。 */
 
 import { esc, trunc, relAge, stripHtml } from '../core/format.js';
+import { inboxDetailRoute, pendingCountOf } from '../core/pending-counts.js';
 import { invalidatePendingCounts, refreshPendingInbox } from '../core/pending-counts.js'; // #477 徽标同源强刷
 import { explicitSubjectJson } from '../core/api.js';
 import { renderMarkdown } from '../render/md.js';
@@ -2066,7 +2067,8 @@ async function hydrateLedger(ctx) {
       '" title="' + tip + '">' + esc(label) + ' ' + cnt + '</button>';
   }).join(' ');
   slot.innerHTML = tr('<div class="small faint mb-2">') +
-    esc(tr('按时刻倒序（最新判决在最前）· 判定/主体计数=审批账全集（各 chip 相加=总数），翻页只影响下方明细行。')) +
+    esc(tr('按时刻倒序（最新判决在最前）')) + ' · ' +
+    esc(tr('分类与翻页仅针对已加载的 ')) + all.length + esc(tr(' 条记录')) +
     '</div>' +
     '<div class="mb-2">' + chips + pager + '</div>' +
     '<div class="mb-2">' + wordChips + '</div>' +
@@ -2157,34 +2159,25 @@ async function hydrateLedgerProposalDiff(ctx, x, root) {
 function el__isConnected(x) { return !!(x && x.isConnected); }
 
 
-function inboxHtml(ctx) {
-  const inbox = ctx.store.inbox();
-  if (!inbox) return tr('<div class="card"><div class="card-h"><span class="h-title">收件箱</span></div><div class="card-b"><div class="small faint">收件箱暂不可用。</div></div></div>');
-  const items = Array.isArray(inbox.items) ? inbox.items : [];
-  if (!items.length && !Number(inbox.total)) {
-    return tr('<div class="card"><div class="card-h"><span class="h-title">收件箱</span></div><div class="card-b"><div class="small faint">收件箱为空（零待办）。</div></div></div>');
-  }
-  /* #245 终态不清理挂起：已失效（所属 run 已落终态）= 读面对账掉的死账，只报数不进待办；
-   * 人能看到「为什么这里只有 1 条」而不是以为数据丢失（数字来自 /v1/inbox 的 stale 字段）。 */
-  const staleN = Number((inbox && inbox.stale) || 0);
-  return '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('收件箱')) + '</span>' +
-    (staleN > 0 ? '<span class="h-right">' + chip(tr('已失效 ') + staleN, 'mute', true, 'title="' + esc(tr('所属 run 已结束，不再计入待办')) + '"') + '</span>' : '') +
-    '</div><div class="card-b">' + items.slice(0, 50).map((x) => {
-    const linkRaw = String((x && (x.link || x.ref || x.obj)) || '');
-    const link = linkRaw.replace(/^#\//, '');
-    const route = link ? (involvedRoute(link) || link) : '';
-    const main = String((x && (x.digest || x.title || x.summary || x.kind)) || '—');
-    const cls = String((x && x.class) || (x && x.kind) || '');
-    const at = relAge(String((x && x.at) || '')) || '';
-    // req-approval-bind-user-feishu：挂谁头上 / 哪个通道——未绑定如实标注。
-    const who = x && x.assignee
-      ? chip(tr('挂: ') + String(x.assignee) + (x.assigneeBasis ? '（' + String(x.assigneeBasis) + '）' : ''), 'mute')
-      : (cls === 'ApprovalNeeded' ? chip(tr('挂: 未绑定'), 'warn') : '');
-    const ch = x && x.channel ? chip(tr('通道: ') + String(x.channel), 'mute') : '';
-    return '<div class="mini-row"><div class="mr-main"><div>' + esc(trunc(main, 80)) + ' ' + chip(cls, 'mute') + ' ' + who + ' ' + ch + '</div>' +
-      '<div class="mr-sub small faint">' + esc(at) + '</div></div>' +
-      (route ? '<span class="ws-chip">' + chipGo(tr('去处理'), route, 'acc', true) + '</span>' : '') + '</div>';
-  }).join('') + '</div>';
+// Keep notifications outside the decision model. A missing run must never
+// generate an approval button, nor should its notification lead back to this list.
+export function inboxNoticeHtml(inbox, actionable) {
+  const pending = pendingCountOf(inbox);
+  if (!pending || pending === actionable) return '';
+  const items = Array.isArray(inbox?.items) ? inbox.items : [];
+  const rows = items.filter((item) => item && (!item.class || ['ApprovalNeeded', 'DocReview'].includes(item.class))).map((item) => {
+    const route = inboxDetailRoute(item);
+    const text = item.digest || item.title || item.name || item.kind || tr('待核对记录');
+    const at = item.at ? '<time title="' + esc(item.at) + '">' + esc(relAge(item.at)) + '</time>' : '';
+    return '<li class="mini-row"><div class="mr-main">' + esc(text) +
+      '<div class="mr-sub">' + esc(item.name || '') + ' ' + at + '</div></div>' +
+      (route && !['inbox', 'approvals'].includes(route) ? '<a class="btn btn-secondary sm" href="#/' +
+        esc(route) + '">' + esc(tr('查看详情')) + '</a>' : '') + '</li>';
+  }).join('');
+  return '<details class="inbox-notice" data-inbox-notice><summary>' +
+    esc(tr('收件箱')) + ' ' + pending + ' · ' + esc(tr('审批列表')) + ' ' + actionable +
+    '</summary><p class="small faint">' + esc(tr('收件箱包含历史通知。找不到对应运行或草稿时，只能查看记录。')) +
+    '</p>' + (rows ? '<ul class="list-unstyled">' + rows + '</ul>' : '') + '</details>';
 }
 
 /** #121 当前审批屏容器 / 当前判读对象（左栏选中；会话内记忆）。 */
@@ -2330,7 +2323,7 @@ function approvalsScreen(el, ctx) {
   const permAll = allItems.filter((it) => domainOf(it) === 'permission');
   const wfAll = allItems.filter((it) => domainOf(it) === 'workflow');
   if (apTab === 'approvals') apTab = permAll.length ? 'permission' : (wfAll.length ? 'workflow' : 'permission');
-  const domainTab = apTab === 'workflow' ? 'workflow' : 'permission'; // 手选缺省=权限域
+  const domainTab = apTab === 'workflow' || (!apTab && !permAll.length && wfAll.length) ? 'workflow' : 'permission'; // 手选缺省=权限域
   // 定位深链先跨两域找命中——命中项的决策域决定本 tab（run/事件→工作流；提案/草稿→权限）。
   const focusMatched = focus ? allItems.filter((it) => matchesApprovalFocus(it, focus)) : [];
   const focusDomain = (focusMatched[0] && domainOf(focusMatched[0])) === 'workflow' ? 'workflow' : 'permission';
@@ -2409,13 +2402,13 @@ function approvalsScreen(el, ctx) {
 
   // 域语义横幅：本 tab 批准到底授权了什么——权限域与工作流域动作语义不同（R-INNER-1 同源分层）。
   const domainBanner = '<div class="small mb-1">' +
-    (domainTab === 'workflow'
+    (tab === 'workflow'
       ? chip(tr('工作流决策'), 'acc') + ' <span class="small faint">' +
-        esc(tr('批准=流程继续往下走；驳回=终止或保持。这里批的是「流程怎么走」。')) + '</span>'
+        esc(tr('批准后工作流继续，驳回后终止或保持等待。')) + '</span>'
       : chip(tr('权限审批'), 'acc') + ' <span class="small faint">' +
-        esc(tr('批准=这份内容/这份申请生效；驳回=不生效。这里批的是「能不能做」，不是流程。')) + '</span>') +
+        esc(tr('批准后申请生效，驳回后不生效。')) + '</span>') +
     '</div>';
-  const approvalPanel = banner + domainBanner + (selIt ?
+  const approvalPanel = banner + (selIt ? domainBanner +
     priorityNoteHtml('approvals') +
     '<div class="ap-grid">' +
       '<div class="ap-list" data-ap-list>' + rows + '</div>' +
@@ -2423,12 +2416,13 @@ function approvalsScreen(el, ctx) {
     '</div>' : detail);
 
   // #477 已决 tab 面板（data-ap-ledger 槽移入本面板——待批 tab 不再混入已决行；现读仍在册）
-  const ledgerPanel = '<p class="small faint">' + esc(tr('已决记录按时刻倒序')) + '</p>' +
-    '<div data-ap-ledger  class="kx-padding-top-4px"><div class="small faint">已决记录现读中…</div></div>';
+  const ledgerPanel = '<div data-ap-ledger class="kx-padding-top-4px"><div class="small faint">' +
+    esc(tr('已决记录按时刻倒序')) + ' · ' + esc(tr('正在加载…')) + '</div></div>';
 
   el.innerHTML = '<div class="view-inner workspace-page">' +
     screenHead(tr('人机协同'), tr('回答智能体的提问，审批等待确认的事项')) +
     tabs +
+    inboxNoticeHtml(ctx.store.inbox?.(), allItems.length) +
     '<div class="ap-tab-panel" data-ap-panel="questions" role="tabpanel"' + (tab === 'questions' ? '' : ' hidden') + '>' +
       agentQuestionsPanelHtml(qs, qsel ? qsel.key : '') + '</div>' +
     '<div class="ap-tab-panel" data-ap-panel="permission" role="tabpanel"' + (tab === 'permission' ? '' : ' hidden') + '>' +
@@ -2473,7 +2467,12 @@ function approvalsScreen(el, ctx) {
   el.querySelectorAll('[data-ap-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const key = btn.getAttribute('data-ap-tab') || '';
-      if (!key || key === apTab) return;
+      if (!key || key === tab) return;
+      if (focus) {
+        apTab = key;
+        ctx.go('approvals');
+        return;
+      }
       apTab = key;
       if (key === 'questions') {
         apQRequested = true;
