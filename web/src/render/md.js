@@ -21,7 +21,7 @@ marked.setOptions({ gfm: true, breaks: true, async: false });
 const PURIFY_CFG = {
   ALLOWED_TAGS: ['a', 'p', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li',
     'blockquote', 'pre', 'code', 'em', 'strong', 'del', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'span', 'img', 'button'],
-  ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'type'],
+  ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'type', 'class'], // class 放行=组件词形（md-tbl/md-code-block/md-h…）不被剥——R-UX-17 渲染组件化前提
   ALLOW_DATA_ATTR: false,
   // URI 白名单沿用 DOMPurify 默认（http(s)/mailto/相对——javascript:/data: 默认已封）。
 };
