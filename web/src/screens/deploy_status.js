@@ -75,7 +75,7 @@ async function hydrateReads(el, ctx) {
   verdict.className = 'chip ' + cls;
   const note = el.querySelector('[data-deploy-reason]');
   if (note) note.textContent = [
-    hv.state === 'ok' ? '' : hv.why,
+    hv.state === 'ok' ? '' : (hv.summary || hv.why),
     version.state === 'ok' ? '' : tr(res?.ok ? '后端未提供构建版本' : '暂时无法读取版本'),
   ].filter(Boolean).join(' · ') || tr('版本可见，健康检查通过。');
   panel.innerHTML = '<div class="mini-row"><div class="mr-main"><div><b>' + esc(tr('版本可见')) + '</b> ' +
@@ -105,11 +105,14 @@ export function healthViewOf(res) {
   });
   const bad = rows.filter((r) => r && !r.healthy);
   if (!rows.length) {
-    return { state: 'blocked', label: '阻塞', why: '无在册 ServiceDesc 声明——声明面缺席，无从对账。', systems };
+    return { state: 'blocked', label: '阻塞', why: tr('找不到服务声明，无法核对实例。'), systems };
   }
   if (bad.length) {
-    return { state: 'blocked', label: '阻塞', why: bad.length + '/' + rows.length + ' 系统不健康：' +
-      bad.map((r) => String(r.service || '') + '（' + String(r.why || '') + '）').join('；'), systems };
+    const summary = bad.length + '/' + rows.length + tr(' 个系统不健康');
+    const reason = (r) => String(r.why || '').replace(/还没有实例（声明在，现实面无 ServiceInstance[^）]*）/g, tr('未检测到实例'));
+    const why = summary + '：' + bad.map(r => String(r.service || '') +
+      (reason(r) ? '（' + reason(r) + '）' : '')).join('；');
+    return { state: 'blocked', label: '阻塞', summary, why, systems };
   }
   return { state: 'ok', label: '健康', why: rows.length + ' 声明系统全部有实例且心跳新鲜。', systems };
 }

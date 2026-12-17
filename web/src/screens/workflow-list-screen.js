@@ -67,7 +67,7 @@ export function listScreen(el, ctx) {
     if (!state.loading) state.page = sliced.page;
     const pages = sliced.pages;
     const shown = sliced.rows;
-    if (state.loading && !all.length) return;
+    if (state.loading && !all.length && !slot.querySelector('[data-wf-q]')) return;
     const pager = wfPagerHtml(state.page, pages, visible.length, state.size, state.filter);
     // 2026-12-01 用户令「运行记录中左右：左是 workflow，右是 run」——左 rail + 右表（R-UX-11 主轴双栏）。
     const countOf = (name) => filterRunsOf(matches, name).length;
@@ -80,7 +80,7 @@ export function listScreen(el, ctx) {
       // opt-46③：读失败时不能显示「0 条」——那会让用户以为数据没了。读失败就说读失败。
       (state.err
         ? chip(tr('运行记录读取失败'), 'warn')
-        : chip(visible.length + tr(' 条运行记录') +
+        : chip((state.loading ? tr('正在加载…') : visible.length + tr(' 条运行记录')) +
             (judgeHidden ? tr('（已收起 ') + judgeHidden + tr(' 条仅判定）') : '') +
             (state.filter ? tr('（已过滤）') : ''), 'mute')) +
       (judgeHidden
@@ -103,8 +103,8 @@ export function listScreen(el, ctx) {
           '</tbody></table></div>'
         : '<div class="small faint">' + esc(state.err
             ? tr('运行记录读取失败（') + state.err + tr('）——不是没有数据，是这一屏没读到；点右上「刷新」重试。')
-            : (state.q ? tr('没有匹配的运行记录，请更换关键词。') : state.filter ? tr('该工作流暂无运行记录。') : tr('暂无运行记录。')))) +
-      pager +
+            : (state.q ? tr('没有匹配的运行记录，请更换关键词。') : state.filter ? tr('该工作流暂无运行记录。') : tr('暂无运行记录。'))) + '</div>') +
+      (shown.length ? pager : '') +
       '</div></div></div></div>';
     if (selection) {
       const search = slot.querySelector('[data-wf-q]');

@@ -153,7 +153,7 @@ export function healthChecks(model) {
     if (f.recentFailed.length) {
       checks.push({
         key: 'runs-failed', level: 'warn',
-        label: '近期失败 run ' + f.recentFailed.reduce((a, x) => a + x.count, 0) + ' 条',
+        label: '近期运行失败 ' + f.recentFailed.reduce((a, x) => a + x.count, 0) + ' 条',
         detail: f.recentFailed.map((x) => x.workflow + '×' + x.count).join('、'),
       });
     }
@@ -168,7 +168,7 @@ export function healthChecks(model) {
   const a = model.alerts;
   if (a.available && a.rows.length >= THRESHOLDS.errorEventsWarn) {
     checks.push({
-      key: 'alerts', level: 'warn', label: 'error 级事件 ' + a.rows.length + ' 条',
+      key: 'alerts', level: 'warn', label: '错误事件 ' + a.rows.length + ' 条',
       detail: a.rows.slice(0, 3).map((r) => r.type).join('、'),
     });
   }
@@ -188,7 +188,7 @@ export function healthVerdict(checks) {
   const unknown = checks.filter((c) => c.level === 'unknown');
   /* 未知项也要进结论行（读数缺席本身就是要知道的事），但不改变等级：危>警>未知>正常。 */
   if (bad.length) return { level: 'bad', text: bad.length + ' 项危急', items: bad.concat(warn, unknown) };
-  if (warn.length) return { level: 'warn', text: warn.length + ' 项需处置', items: warn.concat(unknown) };
+  if (warn.length) return { level: 'warn', text: warn.length + ' 类问题需处置', items: warn.concat(unknown) };
   if (unknown.length && unknown.length === checks.length) {
     return { level: 'unknown', text: '读数缺席，无法判定', items: unknown };
   }

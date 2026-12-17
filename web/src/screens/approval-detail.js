@@ -90,10 +90,11 @@ export function inboxDetailHtml(it) {
       ? '<div class="small faint">' + esc(tr('这是工作流在审批闸挂起等批复：批准=继续往下跑，驳回=本次 run 终态（本次运行到此结束，可重新发起）。')) + '</div>'
       : '<div class="small faint">' + esc(tr('这是对象变更在等人批：批准=落地生效，驳回=不生效（可改完再提）。')) + '</div>',
   ].join('');
+  const notificationOnly = x.eventId && kind === 'Workflow';
   const talkWhat = [
-    '<div class="small">' + esc(tr('把「为什么这么改 / 风险在哪」说清楚再批——对话入口：')) + '</div>',
+    notificationOnly ? '' : '<div class="small">' + esc(tr('请先和申请人确认原因及风险。')) + '</div>',
     '<div class="d-flex gap-2 flex-wrap mt-15">' +
-      chipGo(tr('返回人机协同'), 'approvals', 'mute', true) +
+      (notificationOnly ? '' : chipGo(tr('返回人机协同'), 'approvals', 'mute', true)) +
       (kind === 'Workflow' && name ? ' ' + chipGo(tr('查看工作流'), 'wf/' + encodeURIComponent(name), 'mute', true) : '') +
       (kind && name ? ' ' + chipGo(tr('看对象工作台'), 'obj/' + encodeURIComponent(kind) + '/' + encodeURIComponent(scope) + '/' + encodeURIComponent(name), 'mute', true) : '') +
       '</div>',
@@ -109,8 +110,8 @@ export function inboxDetailHtml(it) {
   return '<div class="card"><div class="card-b">' +
     '<div class="small faint">' + esc(cls) + '</div>' +
     '<div class="mt-2"><b>' + esc(tr('① 审核什么')) + '</b></div>' + reviewWhat +
-    '<div class="mt-25"><b>' + esc(tr('② 需要对话什么')) + '</b></div>' + talkWhat +
-    '<div class="mt-25"><b>' + esc(tr('③ 怎么决定')) + '</b></div>' + decide +
+    '<div class="mt-25"><b>' + esc(tr(notificationOnly ? '② 关联对象' : '② 需要对话什么')) + '</b></div>' + talkWhat +
+    (notificationOnly ? '' : '<div class="mt-25"><b>' + esc(tr('③ 怎么决定')) + '</b></div>' + decide) +
     '</div></div>';
 }
 

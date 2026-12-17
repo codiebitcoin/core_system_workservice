@@ -4296,5 +4296,11 @@
   "重新检查": "Check again",
   "后端未提供构建版本": "Backend build version unavailable",
   "暂时无法读取版本": "Could not load the version",
-  "暂时无法确认安装结果，请刷新后核对。": "Refresh to verify the installation status."
+  "暂时无法确认安装结果，请刷新后核对。": "Refresh to verify the installation status.",
+  " 个系统不健康": " systems unhealthy",
+  "未检测到实例": "No instances detected",
+  "找不到服务声明，无法核对实例。": "No service definitions found to verify instances.",
+  "请先和申请人确认原因及风险。": "Check the reasons and risks with the requester first.",
+  "② 关联对象": "② Related objects",
+  "查询结果": "Query results"
 }

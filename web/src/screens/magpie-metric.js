@@ -62,14 +62,14 @@ export function planHtml(plan) {
 export function metricHtml(metric, state, reason) {
   if (state === 'error') {
     return '<section class="card" data-mm-metric="error"><div class="card-h"><span class="h-title">' +
-      esc(tr('指标查询')) + '</span></div><div class="card-b"><div class="usage-card err">' +
+      esc(tr('查询结果')) + '</span></div><div class="card-b"><div class="usage-card err">' +
       chip(tr('读取失败'), 'esc') + ' ' + esc(tr('指标服务暂不可用，请稍后重试。')) + '</div>' +
       (reason ? '<details class="read-error-details"><summary>' + esc(tr('技术详情')) +
         '</summary><p>' + esc(reason) + '</p></details>' : '') + '</div></section>';
   }
   if (!metric) {
     return '<section class="card" data-mm-metric="idle"><div class="card-h"><span class="h-title">' +
-      esc(tr('指标查询')) + '</span></div><div class="card-b">' +
+      esc(tr('查询结果')) + '</span></div><div class="card-b">' +
       emptyBox(tr('尚未查询'), tr('点「查询指标」按窗口/维度聚合 token 与耗时')) + '</div></section>';
   }
   const t = metric.totals || {};

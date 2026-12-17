@@ -110,5 +110,20 @@ test('部署页区分健康信息缺失与明确失败，重新检查替换旧�
   el.querySelector('[data-deploy-refresh]').click();
   await new Promise(resolve => setTimeout(resolve, 0));
   assert.equal(el.querySelector('[data-deploy-verdict]').textContent, '阻塞');
-  assert.match(el.querySelector('[data-deploy-reason]').textContent, /demo/);
+  assert.match(el.querySelector('[data-deploy-reason]').textContent, /1\/1 个系统不健康/);
+  assert.match(el.querySelector('[data-deploy-health]').textContent, /demo/);
+});
+
+test('仅待审提案展示对话修改，保留名称和作用域，不生成失效的编辑地址', async (t) => {
+  const { proposalActionHtml } = await import('../src/screens/misc.js');
+  const el = page(t);
+  const p = { status: 'submitted', name: 'try-1', scope: 'team' };
+  el.innerHTML = proposalActionHtml(p);
+  const edit = el.querySelector('[data-obj-chat-edit]');
+  assert.equal(edit.textContent, '对话修改');
+  const ref = JSON.parse(edit.getAttribute('data-obj-chat-edit'));
+  assert.deepEqual([ref.kind, ref.scope, ref.name], ['Proposal', 'team', 'try-1']);
+  assert.doesNotMatch(el.innerHTML, /\/edit/);
+  el.innerHTML = proposalActionHtml({ ...p, status: 'approved' });
+  assert.equal(el.querySelector('[data-obj-chat-edit]'), null);
 });

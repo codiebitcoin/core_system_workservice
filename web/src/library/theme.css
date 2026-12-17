@@ -256,3 +256,12 @@
   .cc-app .ap-tabs .ap-tab { padding-inline: var(--sp-2); font-size: var(--fs-small); }
   .cc-app .ap-tab.active { border-bottom: 2px solid var(--accent); }
 }
+
+@media (max-width: 520px) {
+  .cc-app .ap-tabs { gap: 0; }
+  .cc-app .ap-tabs .ap-tab {
+    flex: 1 0 auto; flex-direction: column; justify-content: center; gap: 3px;
+    min-height: 56px; padding: 5px 3px; line-height: 1.35;
+  }
+  .cc-app .ap-tabs .ap-tab[aria-selected="true"] { color: var(--ds-accent-text); background: var(--accent-dim); }
+}

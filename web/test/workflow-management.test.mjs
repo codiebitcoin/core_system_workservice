@@ -89,3 +89,27 @@ for (const [index, typed] of [[0, 'global/test-monitor'], [1, ' test-monitor ']]
     assert.equal(app.querySelectorAll('[data-wfm-row]').length, 2);
   });
 }
+
+test('取消删除后焦点回到原按钮，异步摘要不露出入口配置', async (t) => {
+  const { app } = consoleDom(t);
+  const doc = { content: '# 规则\n\n入口声明：entryPoints:; entryEvents: [DocApplied]}\n\n监测归档事件。' };
+  let reads = 0;
+  await render(app, { api: {
+    workflows: async () => ({ ok: true, data }),
+    schemeDesignFacet: async () => ({ ok: true, data: { object: { designDoc: doc } } }),
+    object: async () => { reads++; },
+  } });
+  const del = app.querySelector('[data-wfm-action="delete"]');
+  assert.equal(app.querySelector('[data-wfm-summary]').textContent, '监测归档事件。');
+  del.focus();
+  del.click();
+  const dialog = app.querySelector('[data-cc-modal]');
+  await modalShown(dialog);
+  const closed = new Promise(resolve => dialog.addEventListener('hidden.bs.modal', resolve, { once: true }));
+  dialog.querySelector('[data-cc-modal-cancel]').click();
+  await closed;
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(del.disabled, false);
+  assert.ok(app.ownerDocument.activeElement === del);
+  assert.equal(reads, 0);
+});

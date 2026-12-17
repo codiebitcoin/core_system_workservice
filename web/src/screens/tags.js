@@ -581,7 +581,12 @@ export function tagDetailHtml(state, rows, opts = {}, meta = {}) {
     : (meta.note ? '<div class="small faint mb-2">' + esc(meta.note) + '</div>' : '');
   const head = screenHead('#' + String(state.tag || ''), tr('该标签关联的全部内容'),
     chipGo(tr('返回标签'), listRouteOf(state.type), 'mute', false) + ' ' + extraActions);
-  return head + '<div data-doc-crud-msg></div>' + filterBarHtml(state, opts) + noteHtml + (rows.length ? sections : empty);
+  const prefix = head + '<div data-doc-crud-msg></div>' + filterBarHtml(state, opts);
+  if (!rows.length && status === 'loading' && noteHtml) return prefix + '<div role="status">' + noteHtml + '</div>';
+  if (!rows.length && status === 'error' && noteHtml) {
+    return prefix + '<div role="alert" data-w4tags-empty-unknown="1">' + noteHtml + '</div>';
+  }
+  return prefix + noteHtml + (rows.length ? sections : empty);
 }
 
 /* 索引投影轻量缓存（跨 #/tags 与 #/docs/tag/:tag 复用，避免重复拉取；失败不缓存）。 */

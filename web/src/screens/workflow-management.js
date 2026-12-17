@@ -34,12 +34,14 @@ export function workflowManagementRows(data) {
 }
 
 function description(row, doc) {
-  const declared = row.spec?.description || row.spec?.summary || row.spec?.purpose;
-  if (typeof declared === 'string' && declared.trim()) return declared;
+  const isSummary = (s) => typeof s === 'string' && s.trim() &&
+    !/^(?:入口(?:声明|见对象)?|entryPoints|entryEvents|apiVersion|kind|spec)\s*(?:[:：]|spec\.)/i.test(s.trim().replace(/[`*_]/g, ''));
+  const declared = [row.spec?.description, row.spec?.summary, row.spec?.purpose].find(isSummary);
+  if (declared) return declared;
   const { fm, body } = splitFrontmatter(doc?.content);
   const meta = loadYaml(fm) || {};
-  const intro = meta.description || meta.summary || meta.digest || body.split(/\n\s*\n/).find((block) =>
-    /^[\p{L}\p{N}]/u.test(block.trim()) && !/^(?:入口|entryPoints|entryEvents|apiVersion|kind|spec)\s*[:：]/i.test(block.trim()));
+  const intro = [meta.description, meta.summary, meta.digest].find(isSummary) ||
+    body.split(/\n\s*\n/).find((block) => /^[\p{L}\p{N}]/u.test(block.trim()) && isSummary(block));
   if (typeof intro === 'string' && intro.trim()) return trunc(intro.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[`*_]/g, '').replace(/\s+/g, ' ').trim(), 165);
   return row.phases?.length ? tr('阶段') + ' · ' + row.phases.slice(0, 4).map((phase) => phase?.title || phase?.name || phase).join(' → ') : '';
 }
@@ -133,7 +135,10 @@ function bindActions(host, ctx, rows, updated) {
       toast(esc(error.message || tr('操作失败')), 'error');
     } finally {
       busy = false;
-      if (button.isConnected) button.disabled = false;
+      if (button.isConnected) {
+        button.disabled = false;
+        if (!ctx.signal?.aborted && document.activeElement === document.body) button.focus({ preventScroll: true });
+      }
     }
   }));
 }
