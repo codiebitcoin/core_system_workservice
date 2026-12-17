@@ -677,7 +677,7 @@ func (b *serviceSpawnBridge) archiveServiceSessionRaw(run workflow.RunRecord, sp
 // 并同步落一条 service-session 类型的 LLM 透明快照（#331：prompt + 回复/transcript 或显式未捕获词形）。
 // #312/#331：所有 service 会话锚（真实 session-* 与 pid:*）均捕获正文；全缺仍落稿并带显式
 // 「transcript 未捕获（原因）」词形，不再静默缺席。
-func (b *serviceSpawnBridge) archiveServiceSessionRawWithReceipt(run workflow.RunRecord, spawnRec workflow.ServiceSpawnRecord, sessionID string, rec workflow.TriggerRecord) {
+func (b *serviceSpawnBridge) archiveServiceSessionRawWithReceipt(run workflow.RunRecord, spawnRec workflow.ServiceSpawnRecord, sessionID string, rec workflow.TriggerRecord) (replyText string) {
 	if b == nil || b.repo == nil || run.Run <= 0 {
 		return
 	}
@@ -700,6 +700,13 @@ func (b *serviceSpawnBridge) archiveServiceSessionRawWithReceipt(run workflow.Ru
 		b.logf("service 会话归档失败（run=%d node=%s doc=%s）: %v", run.Run, spawnRec.Node, docName, err)
 		return
 	}
+	replyText = strings.TrimSpace(conversation.Reply)
+	if replyText == "" {
+		replyText = strings.TrimSpace(conversation.Transcript)
+	}
+	if replyText == "" {
+		replyText = strings.TrimSpace(conversation.Raw)
+	}
 	if conversation.Raw == "" && strings.TrimSpace(conversation.Transcript) == "" && strings.TrimSpace(conversation.Prompt) == "" {
 		b.logf("service 会话正文未捕获（run=%d node=%s）: %s", run.Run, spawnRec.Node, conversation.TranscriptNote)
 	}
@@ -719,6 +726,7 @@ func (b *serviceSpawnBridge) archiveServiceSessionRawWithReceipt(run workflow.Ru
 			conversation.Prompt, "", "", "", nil, refs).WithResponse(reply).WithAgentReply(conversation.Reply)
 		b.runs.AttachLLMSnapshot(run.Run, snap)
 	}
+	return replyText
 }
 
 // collectBranchCommits 提取分支 agent/issue-<N> 相对 main 的真实 commit 列表（sha+message+files+URL）。
