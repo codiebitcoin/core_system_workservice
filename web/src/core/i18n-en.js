@@ -140,5 +140,5 @@ export function w7ResultNoteHtml(raw) {
   const text = w7SplitLines(raw);
   if (!text) return '';
   const lines = text.split('\n').map((line) => '<div class="w7-line">' + w7Esc(line) + '</div>').join('');
-  return '<div class="small w7-result-note" style="white-space:pre-wrap;word-break:break-word">' + lines + '</div>';
+  return '<div class="small w7-result-note pre-wrap break-word" >' + lines + '</div>';
 }

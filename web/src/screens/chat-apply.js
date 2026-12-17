@@ -32,6 +32,26 @@ export function editTargetOf(signal) {
   };
 }
 
+/** install 引导预填（workflow-management「连接 GitHub」→ chat install 会话）：
+ * 前段=从 session hash query 摘 mode=install&prompt；后段=预填 composer 首条引导词即清。 */
+export function installPromptFromSession(rawId) {
+  try {
+    const q = String(globalThis.location?.hash || '').split('?')[1] || '';
+    const qp = new URLSearchParams(q);
+    if (qp.get('mode') === 'install' && qp.get('prompt')) {
+      history.replaceState(null, '', location.pathname + location.search + '#/session/' + rawId);
+      return qp.get('prompt');
+    }
+  } catch { /* query 解析失败=无引导 */ }
+  return '';
+}
+
+export function prefillInstallPrompt(el, promptText) {
+  if (!promptText) return;
+  const pre = el.querySelector('[data-cc-text]');
+  if (pre) pre.value = String(promptText);
+}
+
 /** 三段式编辑会话（文档 | chat | metadata[ref]）折叠控制单源（2026-12-17 用户裁决）：
  * 顶栏「文档/资源」两钮 expand——右栏默认 rail-hidden（空间不够先隐藏右），左文档列可收起。 */
 export function editPaneButtonsHtml() {

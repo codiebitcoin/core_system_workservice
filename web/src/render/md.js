@@ -382,10 +382,10 @@ export function yamlTextView(content, title) {
   const s = String(content == null ? '' : content);
   const n = s ? s.split('\n').length : 0;
   const rows = Math.min(Math.max(n + 1, 4), 48);
-  return (title ? '<div class="small faint" style="margin-bottom:4px">' + esc(title) + '</div>' : '') +
+  return (title ? '<div class="small faint mb-1" >' + esc(title) + '</div>' : '') +
     '<div class="doc-linecount small faint">' + esc(tr('共 ')) + n + esc(tr(' 行')) + '</div>' +
-    '<textarea class="inp mono" readonly rows="' + rows + '" spellcheck="false" ' +
-    'style="width:100%;font-size:12px;line-height:1.5;resize:vertical;white-space:pre;max-height:320px">' + esc(s) + '</textarea>';
+    '<textarea class="inp mono kit-md-edit" readonly rows="' + rows + '" spellcheck="false" ' +
+    '>' + esc(s) + '</textarea>';
 }
 
 /** 值 → YAML 文本（kind 定义行等 JSON 结构纯文本化；js-yaml dump，失败=空串由调用方出诚实空态）。 */
