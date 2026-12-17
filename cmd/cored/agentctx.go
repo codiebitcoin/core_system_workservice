@@ -16,6 +16,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/lessongap"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionpolicy"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessiontools"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/skill"
 )
@@ -35,6 +36,9 @@ type agentCtxAssembler struct {
 	// 读目标文档核对已承载条款，自动从记忆注入面降权移除，避免每拍重学。
 	lessonDocRepo string
 	lessonDocs    lessongap.DocReader
+	// memCfg 完全体记忆方案热读面（可 nil=basic 缺省 k=8）——MemoryScheme mode=full 时
+	// maxDocs 驱动 Assemble TopK（2026-12-17 用户令「完全体记忆 scheme」）。
+	memCfg func() sessionpolicy.Memory
 }
 
 // SetLessonDocReader #335 注入 rule-gap 合入对账读面（nil=零翻转）。
@@ -141,6 +145,27 @@ func deriveDocTypes(text string) []string {
 	return out
 }
 
+// SetMemCfg 完全体记忆方案热读面注入（nil=basic 缺省——零翻转）。
+func (a *agentCtxAssembler) SetMemCfg(f func() sessionpolicy.Memory) {
+	if a == nil {
+		return
+	}
+	a.memCfg = f
+}
+
+// assembleK 装配 TopK：完全体方案 maxDocs（钳 1–50）；其余=既有 8。
+func (a *agentCtxAssembler) assembleK() int {
+	if a != nil && a.memCfg != nil {
+		if m := a.memCfg(); m.Full() && m.MaxDocs > 0 {
+			if m.MaxDocs > 50 {
+				return 50
+			}
+			return m.MaxDocs
+		}
+	}
+	return 8
+}
+
 // Pack 一次装配 → payload 词形（nil=装配缺席零翻转）。
 // 六维（2026-11-30 用户令扩展）：①tagSig 检索 ②缓存 ③docType 概念 ④记忆召回
 // ⑤规则文档 ⑥全局工具+Provider/ConnectorOps index+设计文档 ref（执行 agent 知道
@@ -170,7 +195,7 @@ func (a *agentCtxAssembler) Pack(involved, contextText string) map[string]any {
 	if a.mem != nil {
 		mems = a.mem(involved)
 	}
-	p := contextidx.Assemble(a.ix, tags, docTypes, mems, 8)
+	p := contextidx.Assemble(a.ix, tags, docTypes, mems, a.assembleK())
 	if p == nil {
 		return nil
 	}

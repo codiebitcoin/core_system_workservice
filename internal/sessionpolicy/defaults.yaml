@@ -7,9 +7,24 @@ MemoryScheme:
   ttlMinutes: 10080
   maxLessons: 5
   writeback: true
+MemorySchemeFull:
+  type: memory
+  enabled: true
+  mode: full
+  sources: [history, CtxCache, session_writeback]
+  historyTurns: 10
+  maxChars: 12000
+  ttlMinutes: 43200
+  maxLessons: 10
+  writeback: true
+  maxDocs: 12
+  minRelevance: 35
+  injectRules: true
+  injectConcepts: true
+  lessonsInChat: false
 ChatScheme:
   type: chat
-  imports: [MemoryScheme/global/default]
+  imports: [MemoryScheme/global/full]
   modes: [talk, direct, task, doc-edit]
   designApply: confirm
   stages:
@@ -24,7 +39,7 @@ RuleScheme:
   deniedTools: []
 WorkScheme:
   type: agentwork
-  imports: [MemoryScheme/global/default, RuleScheme/global/default]
+  imports: [MemoryScheme/global/full, RuleScheme/global/default]
   refDocs: [DesignDoc/cored-builtin/concepts/workflow.md]
   prompt: 依据规则复核输入，列出发现与证据。
   tools: []

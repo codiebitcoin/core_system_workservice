@@ -87,15 +87,46 @@ func (e Effective) Recall(ctx context.Context, src Reader, ix *contextidx.Index,
 	if m.Uses("CtxCache") {
 		u.Cache = "unavailable"
 		if ix != nil {
-			pack := contextidx.Assemble(ix, contextidx.DeriveTags(query), nil, nil, 8)
+			k := 8
+			if m.Full() {
+				if m.MaxDocs > 0 {
+					k = m.MaxDocs
+				}
+				if k > 50 {
+					k = 50
+				}
+			}
+			pack := contextidx.Assemble(ix, contextidx.DeriveTags(query), nil, nil, k)
 			u.Cache = pack.CacheWhy
 			if pack.GeneratedAt.Before(cutoff) {
 				u.Cache = "expired"
 			} else {
+				// basic：白名单简介（既有口径零翻转）。
+				// full：Relevance Score(0–100) ≥ minRelevance 门槛 + 白名单内 TopK；
+				// 另随包装配规则锚与 docType 概念锚（全系统检索面，不占白名单）。
 				for _, c := range pack.Chunks {
 					ref := c.Kind + "/" + c.Scope + "/" + c.Name
+					if m.Full() && m.MinRelevance > 0 && c.Score < float64(m.MinRelevance) {
+						continue
+					}
 					if slices.Contains(allowed, ref) && add(ref+" "+c.Brief) {
 						u.Sources = append(u.Sources, ref)
+					}
+				}
+				if m.Full() {
+					// 概念/规则锚为稀疏检索面：随包装配，不占白名单（docType 概念 + rule/ 族）。
+					anchors := []contextidx.ChunkRef(nil)
+					if m.InjectConcepts {
+						anchors = append(anchors, pack.Concepts...)
+					}
+					if m.InjectRules {
+						anchors = append(anchors, pack.Rules...)
+					}
+					for _, c := range anchors {
+						ref := c.Kind + "/" + c.Scope + "/" + c.Name
+						if add(ref + " " + c.Brief) {
+							u.Sources = append(u.Sources, ref)
+						}
 					}
 				}
 			}

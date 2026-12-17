@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/contextidx"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 	"gopkg.in/yaml.v3"
@@ -41,8 +42,10 @@ func TestDefaultSchemes(t *testing.T) {
 		}
 	}
 	for _, ref := range []string{DefaultChat, "WorkScheme/global/default"} {
-		e, err := Resolve(ctx, nil, "cored", ref, []string{DefaultMemory, "RuleScheme/global/default"})
-		if err != nil || !e.Memory.Enabled || e.MemoryRef != DefaultMemory || len(e.Rules.RefRules) != 1 || len(e.Plan.Stages) != 3 {
+		// 2026-12-17 完全体切换：默认方案 imports=MemoryScheme/global/full——
+		// 未保存过的 default 以 full 口径装配（完全体内置兜底）。
+		e, err := Resolve(ctx, nil, "cored", ref, []string{"RuleScheme/global/default"})
+		if err != nil || !e.Memory.Enabled || e.MemoryRef != "MemoryScheme/global/full" || !e.Memory.Full() || len(e.Rules.RefRules) != 1 || len(e.Plan.Stages) != 3 {
 			t.Fatalf("%s %+v %v", ref, e, err)
 		}
 		if ref == "WorkScheme/global/default" && e.Plan.Type != "agentwork" {
@@ -51,7 +54,7 @@ func TestDefaultSchemes(t *testing.T) {
 		if e.Memory.Type != "memory" {
 			t.Fatalf("MemoryScheme default type=%q want memory", e.Memory.Type)
 		}
-		for _, bad := range []string{"MemoryScheme/global/second", "RuleScheme/other/private", "Agent/global/other", ref} {
+		for _, bad := range []string{"MemoryScheme/global/default", "MemoryScheme/global/second", "RuleScheme/other/private", "Agent/global/other", ref} {
 			if _, err := Resolve(ctx, nil, "cored", ref, []string{bad}); err == nil {
 				t.Fatal("accepted", bad)
 			}
@@ -79,7 +82,11 @@ func TestDefaultSchemes(t *testing.T) {
 }
 func TestMemoryPartitionBudgetAndExpiry(t *testing.T) {
 	ctx := context.Background()
-	e, _ := Resolve(ctx, nil, "cored", "WorkScheme/global/default", nil)
+	// 2026-12-17 完全体切换后默认 TTL=43200——本测试针对 basic 配额语义，显式构造
+	// basic Memory（不依赖默认方案词形）。
+	e := Effective{Ref: "WorkScheme/global/default", MemoryRef: "MemoryScheme/global/default",
+		Memory: Memory{Enabled: true, Sources: []string{"history", "CtxCache", "session_writeback"},
+			MaxChars: 5000, TTLMinutes: 10080, MaxLessons: 5}}
 	key := e.Partition("cored", e.Ref, "Repository/cored/review")
 	if key == "" || key == e.Partition("other", e.Ref, "Repository/cored/review") || key == e.Partition("cored", e.Ref, "Repository/cored/other") || e.Partition("cored", e.Ref, "") != "" {
 		t.Fatal("unsafe partition")
@@ -87,7 +94,7 @@ func TestMemoryPartitionBudgetAndExpiry(t *testing.T) {
 	now := time.Now().UTC()
 	src := historySource{[]repository.SessionWriteback{
 		{Resource: "other", At: now.Format(time.RFC3339Nano), Lessons: []string{"other"}},
-		{Resource: key, At: now.Add(-8 * 24 * time.Hour).Format(time.RFC3339Nano), Lessons: []string{"expired"}},
+		{Resource: key, At: now.Add(-40 * 24 * time.Hour).Format(time.RFC3339Nano), Lessons: []string{"expired"}},
 		{Resource: key, At: now.Format(time.RFC3339Nano), Lessons: []string{"核对版本", "核对版本"}}}}
 	text, u := e.Recall(ctx, src, nil, key, "", "", nil, now)
 	if strings.TrimSpace(text) != "核对版本" || u.Lessons != 1 {
@@ -163,5 +170,41 @@ func TestNamedMemoryImportAfterRestart(t *testing.T) {
 	e, err := Imports(ctx, db, "global", []string{mem})
 	if err != nil || e.Memory.Enabled || e.Memory.HistoryTurns != 3 || e.Versions[mem] != 2 {
 		t.Fatal(e, err)
+	}
+}
+
+// TestFullMemoryRecall 完全体（mode: full）装配面：相关性门槛过滤 + 概念/规则锚随包 +
+// maxDocs 词形（2026-12-17 用户令「基础方案 + 完全体方案并存」）。
+func TestFullMemoryRecall(t *testing.T) {
+	ctx := context.Background()
+	obj := func(kind, name string, tags string) *repository.Object {
+		body := "---\ntitle: " + name + "\n" + tags + "---\n# " + name + "\n界面装配说明摘要\n"
+		return &repository.Object{Kind: kind, Scope: "global", Name: name, Content: []byte(body), ResourceVersion: 1}
+	}
+	ix := contextidx.New(nil, nil)
+	ix.PutDoc(contextidx.ParseDoc(obj("DesignDoc", "ui-pack", "tags:\n  - {tag: ui, tag_type: surface}\n")))
+	ix.PutDoc(contextidx.ParseDoc(obj("DesignDoc", "storage-pack", "tags:\n  - {tag: storage, tag_type: domain}\n")))
+	ix.PutDoc(contextidx.ParseDoc(obj("DesignDoc", "rule-doc", "")))
+
+	m := Memory{Enabled: true, Mode: "full", Sources: []string{"history", "CtxCache"},
+		MaxChars: 5000, TTLMinutes: 10080, MaxDocs: 8, MinRelevance: 35, InjectRules: true, InjectConcepts: true}
+	e := Effective{MemoryRef: "MemoryScheme/global/full", Memory: m}
+	text, u := e.Recall(ctx, historySource{}, ix, "", "界面装配怎么改", "", []string{"DesignDoc/global/ui-pack"}, time.Now().UTC())
+	if u.Cache == "unavailable" || len(u.Sources) == 0 {
+		t.Fatalf("full recall 无命中: %+v %q", u, text)
+	}
+	if !strings.Contains(text, "DesignDoc/global/ui-pack") {
+		t.Fatalf("ui 命中缺席: %q", text)
+	}
+	// 门槛词形：storage 包与「界面」任务零相关，minRelevance=35 下不该入正文段。
+	if strings.Contains(text, "storage-pack") {
+		t.Fatalf("零相关条目越过门槛: %q", text)
+	}
+	// basic 词形回归：同索引同白名单，零相关白名单条目仍随包（既有口径零翻转）。
+	basic := e
+	basic.Memory = Memory{Enabled: true, Sources: []string{"CtxCache"}, MaxChars: 5000, TTLMinutes: 10080}
+	btext, _ := basic.Recall(ctx, historySource{}, ix, "", "界面装配怎么改", "", []string{"DesignDoc/global/ui-pack"}, time.Now().UTC())
+	if !strings.Contains(btext, "ui-pack") {
+		t.Fatalf("basic 白名单装配缺席: %q", btext)
 	}
 }
