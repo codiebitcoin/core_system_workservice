@@ -103,7 +103,7 @@ export function listScreen(el, ctx) {
           '</tbody></table></div>'
         : '<div class="small faint">' + esc(state.err
             ? tr('运行记录读取失败（') + state.err + tr('）——不是没有数据，是这一屏没读到；点右上「刷新」重试。')
-            : (state.q ? tr('没有匹配的运行记录，请更换关键词。') : state.filter ? tr('该工作流暂无运行记录。') : tr('暂无运行记录。'))) + '</div>') +
+            : (state.loading ? tr('正在读取运行记录…') : state.q ? tr('没有匹配的运行记录，请更换关键词。') : state.filter ? tr('该工作流暂无运行记录。') : tr('暂无运行记录。'))) + '</div>') +
       (shown.length ? pager : '') +
       '</div></div></div></div>';
     if (selection) {

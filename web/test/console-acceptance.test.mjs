@@ -127,3 +127,31 @@ test('仅待审提案展示对话修改，保留名称和作用域，不生成�
   el.innerHTML = proposalActionHtml({ ...p, status: 'approved' });
   assert.equal(el.querySelector('[data-obj-chat-edit]'), null);
 });
+
+test('工作留痕从对象详情返回时保留类型和分页游标', async (t) => {
+  const { render } = await import('../src/screens/work-traces.js');
+  const el = page(t);
+  const old = globalThis.location;
+  t.after(() => { if (old === undefined) delete globalThis.location; else globalThis.location = old; });
+  globalThis.location = { hash: '#/work-traces?kind=WorkflowPlan&cursor=a%2Fb%2Bc' };
+  const items = [{ kind: 'WorkflowPlan', scope: 'global', name: 'example' }];
+  await render(el, { api: { request: async () => ({ ok: true, data: { items } }) } });
+  const href = el.querySelector('a').getAttribute('href');
+  const from = new URLSearchParams(href.split('?')[1]).get('from');
+  assert.equal(from, globalThis.location.hash.slice(2));
+});
+
+test('工作留痕读取失败不显示空清单，重试后能区分真实空态', async (t) => {
+  const { render } = await import('../src/screens/work-traces.js');
+  const el = page(t);
+  let calls = 0;
+  await render(el, { api: {
+    request: async () => ({ ok: ++calls > 1, data: { items: [] } }),
+    drafts: async () => ({ ok: true, data: { drafts: [] } }),
+  } });
+  assert.doesNotMatch(el.textContent, /暂无工作留痕/);
+  el.querySelector('[data-trace-retry]').click();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.match(el.textContent, /暂无工作留痕/);
+  assert.equal(calls, 2);
+});
