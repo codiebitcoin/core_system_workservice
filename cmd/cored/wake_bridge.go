@@ -1,13 +1,13 @@
-// wake_bridge.go —— 唤醒桥（事件→自循环拉起）。
+// wake_bridge.go —— 唤醒桥（事件→自循环启动）。
 //
 // 设计：core_design/concepts/cli.md / rule_ux.md R-UX-8（命令行提交事件触发系统自循环）。
 // 链路：事件总线 → dispatch → agent 族绑定 → WakeNotifier（本文件）→ 宿主 plugin
-// /wake/spawn → 部署侧 loop 命令拉起 core-headless 会话。
+// /wake/spawn → 部署侧 loop 命令启动 core-headless 会话。
 //
 // 边界：
 //   - 只在部署侧显式配置 CORE_SYSTEM_WAKE_ADDR 时启用；缺省=纯投影（既有行为面零翻转）。
 //   - 只转发白名单事件类型（缺省 LoopRequested + Escalate——issue #166）且 agent 锚以 root 开头；
-//     其余唤醒零出站。Escalate 另过 level 闸（debug/info 不拉起，warn/error/fatal 放行）。
+//     其余唤醒零出站。Escalate 另过 level 闸（debug/info 不启动，warn/error/fatal 放行）。
 //   - 出站只 POST 固定载荷到宿主 loopback，**不执行任何命令**；命令由宿主侧配置。
 //   - 异步发送（事件订阅路径不被 HTTP 阻塞）；失败只 stderr 注记，不翻转事件受理。
 package main
@@ -30,8 +30,8 @@ import (
 )
 
 // wakeNotifier 包装现有 WakeSink：先记投影，再按白名单发宿主唤醒桥；受理回执的会话锚
-// 回填 run/唤醒投影（G-08——/v1/loop/current 活体 loop+sessionId 判据的数据源：宿主回执
-// sessionId 优先，缺席=宿主进程句柄 pid:<n> 最小非空锚——诚实降级词形，装配注记随 stderr）。
+// 回填 run/唤醒投影（G-08——/v1/loop/current 实际 loop+sessionId 判据的数据源：宿主回执
+// sessionId 优先，缺席=宿主进程句柄 pid:<n> 最小非空锚——诚实降级形态，装配注记随 stderr）。
 type wakeNotifier struct {
 	inner    workflow.WakeSink
 	runs     *workflow.RunLog
@@ -39,7 +39,7 @@ type wakeNotifier struct {
 	url      string
 	hc       *http.Client
 	triggers map[string]bool
-	bus      *eventbus.Bus // 通道故障上屏（HeartbeatLost——issue #49）；nil=只 stderr 注记
+	bus      *eventbus.Bus // 通道故障展示（HeartbeatLost——issue #49）；nil=只 stderr 注记
 	sch      *scheme.Scheme
 
 	// 点火节流（2026-12-04 事故：循环无限自触发导致 13 run/秒、load 317）。
@@ -53,18 +53,18 @@ type wakeNotifier struct {
 // newWakeNotifier 构建唤醒桥（addr 可为 host:port 或 http://host:port）。bus/sch 可为 nil
 // （纯投影装配/测试零值）——此时通道故障只 stderr 注记不合成事件，行为面零翻转。
 func newWakeNotifier(inner workflow.WakeSink, runs *workflow.RunLog, wakes *workflow.WakeLog, addr string, bus *eventbus.Bus, sch *scheme.Scheme) *wakeNotifier {
-	// #270 B3：runtime.notify.wake.cooldown 声明（env 词形 CORE_SYSTEM_WAKE_COOLDOWN
+	// #270 B3：runtime.notify.wake.cooldown 声明（env 形态 CORE_SYSTEM_WAKE_COOLDOWN
 	// 兼容窗口兜底——NotifyOver 内收拢；缺省 1m 零翻转）。
 	cooldown := sch.NotifyOver(scheme.NotifyConfig{WakeCooldown: time.Minute}).WakeCooldown
 	addr = strings.TrimSpace(addr)
 	if !strings.HasPrefix(addr, "http://") && !strings.HasPrefix(addr, "https://") {
 		addr = "http://" + addr
 	}
-	// #170 C4：拉起白名单声明化——env CORE_SYSTEM_WAKE_TYPES 是部署面显式覆盖；
+	// #170 C4：启动白名单声明化——env CORE_SYSTEM_WAKE_TYPES 是部署面显式覆盖；
 	// 缺席时按 scheme.eventTypes[].wake 声明（LoopRequested/Escalate 两型在核心 scheme
 	// 声明 wake:true）。scheme 缺席/事件未注册=回退既有两型（纯投影/测试零值零翻转）。
 	triggers := map[string]bool{}
-	// #270 B3：runtime.notify.wake.types（env 词形兜底在 NotifyOver 内；空=回退 eventTypes[].wake 声明）。
+	// #270 B3：runtime.notify.wake.types（env 形态兜底在 NotifyOver 内；空=回退 eventTypes[].wake 声明）。
 	for _, t := range strings.Split(sch.NotifyOver(scheme.NotifyConfig{}).WakeTypes, ",") {
 		if t = strings.TrimSpace(t); t != "" {
 			triggers[t] = true
@@ -85,7 +85,7 @@ func newWakeNotifier(inner workflow.WakeSink, runs *workflow.RunLog, wakes *work
 
 // shouldSpawn 出站闸（issue #166）：白名单 ∧ root 锚 ∧ 类型专属闸。
 //   - LoopRequested：自循环点火，既有口径零变化（level 不设闸）。
-//   - Escalate：root 上报=可拉起 agent；level 闸只挡 debug/info 噪声，
+//   - Escalate：root 上报=可启动 agent；level 闸只挡 debug/info 噪声，
 //     warn（signal_miss 回执）/error（注册表缺省）/fatal 均放行——空 level 按
 //     注册表缺省 error 处理不误杀。scope 闸由 root 锚承担（仅 root-agent 出站）。
 //
@@ -103,7 +103,7 @@ func (w *wakeNotifier) shouldSpawn(rec workflow.TriggerRecord, b workflow.Execut
 	return true
 }
 
-// wakeDeclared 类型拉起判定（#170 C4 声明驱动）：env 显式清单优先；否则查
+// wakeDeclared 类型启动判定（#170 C4 声明驱动）：env 显式清单优先；否则查
 // scheme.eventTypes[].wake。scheme 缺席或该类型未注册=回退既有白名单两型（零翻转）。
 func (w *wakeNotifier) wakeDeclared(typ string) bool {
 	if len(w.triggers) > 0 {
@@ -162,7 +162,7 @@ func (w *wakeNotifier) Wake(rec workflow.TriggerRecord, b workflow.ExecutorBindi
 			return
 		}
 		// 会话锚回执（G-08）：宿主回执 {status, pid, sessionId}——sessionId 优先（dsh 会话 id
-		// 真锚），缺席=pid:<n>（宿主进程句柄最小非空锚——真实会话 id 由宿主面升级后回填词形）。
+		// 实体锚），缺席=pid:<n>（宿主进程句柄最小非空锚——真实会话 id 由宿主面升级后回填形态）。
 		// 回填 run 与唤醒投影（export.go AttachSessionID——写穿透随 Store；未命中只注记不翻转）。
 		var ack struct {
 			Status    string `json:"status"`
@@ -183,7 +183,7 @@ func (w *wakeNotifier) Wake(rec workflow.TriggerRecord, b workflow.ExecutorBindi
 			}
 		}
 		// 投递回执投影（issue #49 accepted≠spawned）：宿主 ack.status 为权威词；缺席但已给
-		// 会话锚（pid/sessionId）时按 spawned 兜底——证明宿主已受理拉起。
+		// 会话锚（pid/sessionId）时按 spawned 兜底——证明宿主已受理启动。
 		receipt := strings.TrimSpace(ack.Status)
 		if receipt == "" && sess != "" {
 			receipt = "spawned"
@@ -195,7 +195,7 @@ func (w *wakeNotifier) Wake(rec workflow.TriggerRecord, b workflow.ExecutorBindi
 	}()
 }
 
-// signalChannelFailure 唤醒通道投递失败上屏（issue #49——通道级故障不静默挂死）：
+// signalChannelFailure 唤醒通道投递失败展示（issue #49——通道级故障不静默挂死）：
 // 合成 HeartbeatLost 进总线（attention 族 default-visible，scheme.dispatch→parent-agent+
 // notification/*），类型注册闸门前置，dedup 键同源防失败风暴刷屏。bus/sch 缺席（纯投影/
 // 测试零值）=只 stderr 注记不合成事件，零翻转既有行为。
@@ -205,7 +205,7 @@ func (w *wakeNotifier) signalChannelFailure(typ, reason string) {
 	}
 	et, err := w.sch.LookupEventType("HeartbeatLost")
 	if err != nil {
-		log.Printf("cored: wake 桥通道故障但 HeartbeatLost 未注册（上屏缺席——缺口可见）: %v", err)
+		log.Printf("cored: wake 桥通道故障但 HeartbeatLost 未注册（展示缺席——缺口可见）: %v", err)
 		return
 	}
 	evt := eventbus.Event{
@@ -215,10 +215,10 @@ func (w *wakeNotifier) signalChannelFailure(typ, reason string) {
 		DedupKey: "wake-bridge:channel-failure:" + typ,
 	}
 	if err := w.bus.Publish(&evt); err != nil {
-		log.Printf("cored: wake 桥通道故障上屏失败（不静默——继续 stderr）: %v", err)
+		log.Printf("cored: wake 桥通道故障展示失败（不静默——继续 stderr）: %v", err)
 		return
 	}
-	log.Printf("cored: wake 桥通道故障已上屏（HeartbeatLost——%s）", reason)
+	log.Printf("cored: wake 桥通道故障已展示（HeartbeatLost——%s）", reason)
 }
 
 // allowWake 点火节流判定（默认 60s；CORE_SYSTEM_WAKE_COOLDOWN 可调，"0"=关闭）。

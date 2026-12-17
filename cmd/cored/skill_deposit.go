@@ -7,7 +7,7 @@
 //	节点由 agent 直接调用该 skill（不即兴写命令）；Provider 契约变更/版本升级 → 对应 Skill
 //	默认作废（作废面见 cmd/cored/skill_cache.go）。
 //
-// 落点：connectops 节点的 op 真调用成功回执处（ops_bridge.go RunOp 的成功分支）——这是整个
+// 落点：connectops 节点的 op 实际调用用成功回执处（ops_bridge.go RunOp 的成功分支）——这是整个
 // 系统里唯一「能力被真的用成了」的确定性事实点。失败不沉淀（失败经验进 run history 证据面，
 // 不进 cache——缓存是「怎么用成」，不是「怎么踩坑」）。
 //
@@ -119,7 +119,7 @@ func skillCacheRedacted(params map[string]any) string {
 	return b.String()
 }
 
-// isSecretishKey 凭据类键判定（与 ops 证据面同族词形——宁可多打码，不可漏凭据）。
+// isSecretishKey 凭据类键判定（与 ops 证据面同族形态——宁可多打码，不可漏凭据）。
 func isSecretishKey(k string) bool {
 	l := strings.ToLower(k)
 	for _, w := range []string{"secret", "token", "password", "passwd", "key", "auth", "credential", "cookie"} {
@@ -130,7 +130,7 @@ func isSecretishKey(k string) bool {
 	return false
 }
 
-// skillCacheBody 渲染缓存正文（注入提示 + 成功调用示例——skill.md §3 词形）。
+// skillCacheBody 渲染缓存正文（注入提示 + 成功调用示例——skill.md §3 形态）。
 func skillCacheBody(node workflow.NodeView, params map[string]any, res []byte) string {
 	var b strings.Builder
 	b.WriteString("## 这个能力在这里怎么用成\n")

@@ -1,6 +1,6 @@
 // terminate_face.go —— run 人工终止路由（POST /v1/workflows/runs/terminate）。
 // 载荷 {runs:[int64], reason:string}；能力缺席（旧构建代际）=405。事件留痕：
-// 每 Applied 行发 NeedsHuman（dedup=run-terminated:<run>——防重放重复）。
+// 每 Applied 行发 NeedsHuman（dedup=run-terminated:<run>——防重复放重复）。
 package apiserver
 
 import (

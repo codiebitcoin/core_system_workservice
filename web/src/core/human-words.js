@@ -1,7 +1,7 @@
 /* human-words.js —— R-UX-11 §5 人话词典（机读；主标题恒人话、原名降次级徽章）。
- * 唯一维护面：内部词形（英文 kind / 事件名 / 相位 / 触发类型）→ 人话短词。
+ * 唯一维护面：内部形态（英文 kind / 事件名 / 相位 / 触发类型）→ 人话短词。
  * 消费口 render/chips.js humanWord() / humanBadgeHtml()；kindBadge 经此处出词。
- * 未登记词形=人话回退原名（零编造，R-UX-3 诚实纪律）；登记缺失补表即全局生效。 */
+ * 未登记形态=人话回退原名（零编造，R-UX-3 诚实纪律）；登记缺失补表即全局生效。 */
 
 /** kind → 人话（对象分类与文档 kind）。 */
 const KINDS = {
@@ -29,7 +29,7 @@ const PHASES = {
   suspended: '已挂起', triggered: '已触发', active: '运行中', idle: '空闲', ok: '正常', error: '失败',
   draft: '草稿', submitted: '已提交', approved: '已批准', rejected: '已驳回', landed: '已落地',
   bound: '已绑定', partial: '部分绑定', unbound: '未绑定',
-  /* #292：session 消息正文机读枚举（大写下划线词形）——实证词先入表，未登记=原样回退（零编造）。 */
+  /* #292：session 消息正文机读枚举（大写下划线形态）——实证词先入表，未登记=原样回退（零编造）。 */
   DISPATCH_PACKAGE_READY: '分发包已就绪', BLOCKED_BY_EXECUTION_ACCESS: '被执行权限阻塞',
 };
 
@@ -43,7 +43,7 @@ export function humanWord(word) {
   return KINDS[w] || EVENTS[w] || PHASES[w] || w;
 }
 
-/** scope 段人话（#292：对象词形二段 global 不再直出）。 */
+/** scope 段人话（#292：对象形态二段 global 不再直出）。 */
 export function humanScope(scope) {
   const s = String(scope == null ? '' : scope).trim();
   if (!s) return '';
@@ -56,8 +56,8 @@ export function hasHumanWord(word) {
   return !!w && humanWord(w) !== w;
 }
 
-/** 人话主词 + 原名次级徽章（R-UX-11 §5 词形范式）：未登记=只出原名（降级不编造）。
- * tiny 徽标词形与 kindBadge 同构；主词恒人话。 */
+/** 人话主词 + 原名次级徽章（R-UX-11 §5 形态范式）：未登记=只出原名（降级不编造）。
+ * tiny 徽标形态与 kindBadge 同构；主词恒人话。 */
 export function humanBadgeHtml(word, cls = 'kind') {
   const w = String(word == null ? '' : word).trim();
   if (!w) return '';

@@ -4,7 +4,7 @@
 //
 // 纪律：
 //   - 正文（YAML metadata.labels 或 Markdown frontmatter labels/metadata.labels）携带的
-//     触发标签在准入前强校验词形（越词=ErrTriggerLabelInvalid → HTTP 400 拒，不静默归一）；
+//     触发标签在准入前强校验形态（越词=ErrTriggerLabelInvalid → HTTP 400 拒，不静默归一）；
 //   - 请求侧显式传入的 Options.TriggerLabels 经校验后写入对象 metadata.labels，保证对象
 //     元信息与 apply_log 留痕同源；
 //   - 未携带触发标签时零翻转（既有 apply 行为与 reasonRef 完全不变）。
@@ -20,8 +20,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// ErrTriggerLabelInvalid 触发元数据 labels 词形非法（映射 HTTP 400）。
-var ErrTriggerLabelInvalid = errors.New("apply: 触发元数据 labels 词形非法")
+// ErrTriggerLabelInvalid 触发元数据 labels 形态非法（映射 HTTP 400）。
+var ErrTriggerLabelInvalid = errors.New("apply: 触发元数据 labels 形态非法")
 
 // R-CTX-7 结构化触发元数据 labels 键集（与 lint/gen-metadatainfo.mjs / docrepo 同源）。
 const (
@@ -57,7 +57,7 @@ func IsTriggerLabelKey(k string) bool {
 	return ok
 }
 
-// ValidateTriggerLabels 校验结构化触发标签词形；忽略非触发键与空值，越词返回 ErrTriggerLabelInvalid。
+// ValidateTriggerLabels 校验结构化触发标签形态；忽略非触发键与空值，越词返回 ErrTriggerLabelInvalid。
 func ValidateTriggerLabels(labels map[string]string) error {
 	for _, k := range triggerLabelOrder {
 		v, ok := labels[k]
@@ -70,14 +70,14 @@ func ValidateTriggerLabels(labels map[string]string) error {
 		}
 		rule := triggerLabelPatterns[k]
 		if !rule.re.MatchString(v) {
-			return fmt.Errorf("%w: %s 词形非法（%s）: %q", ErrTriggerLabelInvalid, k, rule.hint, v)
+			return fmt.Errorf("%w: %s 形态非法（%s）: %q", ErrTriggerLabelInvalid, k, rule.hint, v)
 		}
 	}
 	return nil
 }
 
 // ExtractTriggerLabels 从对象正文（YAML metadata.labels 或 MD frontmatter labels/metadata.labels）
-// 提取结构化触发标签并强校验词形。无触发标签或非结构化正文返回 (nil, nil)。
+// 提取结构化触发标签并强校验形态。无触发标签或非结构化正文返回 (nil, nil)。
 func ExtractTriggerLabels(content []byte) (map[string]string, error) {
 	if len(bytes.TrimSpace(content)) == 0 {
 		return nil, nil
@@ -181,7 +181,7 @@ func FormatTriggerReasonRef(baseReasonRef string, labels map[string]string) stri
 	return base + "|" + compact
 }
 
-// CompactTriggerLabels 稳定序紧凑词形：core/trigger-run=28886;core/trigger-issue=...
+// CompactTriggerLabels 稳定序紧凑形态：core/trigger-run=28886;core/trigger-issue=...
 func CompactTriggerLabels(labels map[string]string) string {
 	parts := make([]string, 0, len(triggerLabelOrder))
 	for _, k := range triggerLabelOrder {

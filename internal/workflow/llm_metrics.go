@@ -4,7 +4,7 @@
 //   ① LLMUsage —— 一次 LLM 回执 usage 里的 token 三元组（+缓存分项）；由传输层
 //      emitLLMUsage(ctx, body) 从 OpenAI 兼容响应现采，按 run+node 回填到调用前
 //      已落的那条 LLMSnapshot（AttachLLMUsage）；无快照/已写=不动作（缺口可见）。
-//   ② ContextSize / Relevance —— LLMSnapshot 落账时由装配包 ContextPack 现算现存
+//   ② ContextSize / Relevance —— LLMSnapshot 入库时由装配包 ContextPack 现算现存
 //      （块字节数/估算 token/块数；注入块 0–100 分值分布）——不二次推导入口。
 //
 // 零翻转：所有新字段 omitempty；旧代 run 读侧显式「无记录」。
@@ -245,7 +245,7 @@ func UsageFromResponseBody(body []byte) (u LLMUsage, ok bool) {
 }
 
 // FinishReasonFromResponseBody 从 OpenAI 兼容响应体取 choices[0].finish_reason（#353
-// 结束因由留痕：stop/length/content_filter/tool_calls…；缺席/不可解析=空串不编造）。
+// 结束原因留痕：stop/length/content_filter/tool_calls…；缺席/不可解析=空串不编造）。
 func FinishReasonFromResponseBody(body []byte) string {
 	var out struct {
 		Choices []struct {
@@ -259,7 +259,7 @@ func FinishReasonFromResponseBody(body []byte) string {
 }
 
 // ReplyFromResponseBody 从 chat 响应体取正文副本（#353：与 parseChatReply 同锚——content
-// 空兜底 reasoning_content；空=空串，缺席由 absentWhy 词形承载不编造）。独立小解析不走
+// 空兜底 reasoning_content；空=空串，缺席由 absentWhy 形态承载不编造）。独立小解析不走
 // approvaldiff 包——workflow 侧保持零反向依赖。
 func ReplyFromResponseBody(body []byte) string {
 	var out struct {

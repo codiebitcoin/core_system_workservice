@@ -181,7 +181,7 @@ export function healthChecks(model) {
   return checks;
 }
 
-/** 结论词形（屏头唯一结论；危 > 警 > 未知 > 正常）。 */
+/** 结论形态（屏头唯一结论；危 > 警 > 未知 > 正常）。 */
 export function healthVerdict(checks) {
   const bad = checks.filter((c) => c.level === 'bad');
   const warn = checks.filter((c) => c.level === 'warn');

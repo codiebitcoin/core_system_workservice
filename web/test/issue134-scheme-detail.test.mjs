@@ -15,7 +15,7 @@ test('yamlTextView：首屏投影「共 N 行」，高度有上限（不必全�
   const html = yamlTextView(SAMPLE, 'YAML 声明')
   assert.match(html, /<textarea[^>]*readonly/, '只读 textarea 纯文本')
   assert.match(html, /共 <\/span>|共 /, '行数徽标在场')
-  assert.ok(html.includes('共 ') && html.includes(' 行'), '「共 N 行」词形')
+  assert.ok(html.includes('共 ') && html.includes(' 行'), '「共 N 行」形态')
   assert.match(html, /rows="12"/, '11 行原文→rows=12')
   const long = yamlTextView(Array.from({ length: 200 }, (_, i) => 'k' + i + ': v').join('\n'))
   const rows = Number(/rows="(\d+)"/.exec(long)[1])

@@ -62,7 +62,7 @@ func TestChatTaskStartLandsChatDirect(t *testing.T) {
 	if run.Phase != string(Planning) {
 		t.Fatalf("入口步+首步 advance 应落 Planning（Idle→entry→Analyzing→advance→Planning）: phase=%s", run.Phase)
 	}
-	// 相位投影=chat-direct 序列（无 AwaitingApproval 词形）。
+	// 相位投影=chat-direct 序列（无 AwaitingApproval 形态）。
 	for _, p := range run.Phases {
 		if p == string(AwaitingApproval) {
 			t.Fatalf("run 相位投影含 AwaitingApproval（chat 直达序列被经典序列遮蔽）: %v", run.Phases)

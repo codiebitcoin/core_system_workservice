@@ -1,15 +1,15 @@
 // workflow425.go —— workflow-creation 确认终点=直接物化 Workflow 对象（issue #425）。
 //
-// 缺口收口（对照 issue 正文）：#422/#423 之后确认词形只落 Proposal（模板示例值污染：
+// 缺口收口（对照 issue 正文）：#422/#423 之后确认形态只落 Proposal（模板示例值污染：
 // summary「深色主题」/proposer console-operator/WCAG AA），Workflow 对象 404、
 // /v1/workflows 无新行。本文件收口：
 //
 //  1. workflow-creation 草稿会话 kind=Workflow（目标即产物——不是通用 Proposal 模板）；
 //     草稿字段（goal/title/summary/acceptance）全部来自用户原话（workflow422.go 落字段），
 //     CompleteDefaults 对该子型会话短路（示例值污染源头关死）；
-//  2. GenerateWorkflow：从 goal 生成合法 Workflow spec 词形（参照第一轮 API 直建
-//     fio-market-issues 词形：GhIssueEvent 事件触发 + timer 双入口 + keywordMatch=goal
-//     关键词 + judge 判断相位 + handle 处理相位 + reply 回评相位 + transitions 分叉边 +
+//  2. GenerateWorkflow：从 goal 生成合法 Workflow spec 形态（参照第一轮 API 直建
+//     fio-market-issues 形态：GhIssueEvent 事件触发 + timer 双入口 + keywordMatch=goal
+//     关键词 + judge 判断相位 + handle 处理相位 + reply 回帖相位 + transitions 分叉边 +
 //     llm/ingest/services 运行必需段）——三重 dry-run 与通用 Generate 同闸门
 //     （R-PUB-1 lint + scheme spec 准入 + Apply 权限预检），过=Ok 产物可 Apply；
 //  3. GenerateWorkflowTraceProposal：同批 Proposal 留痕（字段=用户原话投影：title/
@@ -35,7 +35,7 @@ import (
 // WorkflowCreationOrigin workflow-creation 子型草稿会话标记（Sources["origin"]）。
 const WorkflowCreationOrigin = "workflow-creation"
 
-// deriveWorkflowSlug workflow 对象名 slug（goal 派生——wf- 前缀；与 deriveSlug 同词形规则）。
+// deriveWorkflowSlug workflow 对象名 slug（goal 派生——wf- 前缀；与 deriveSlug 同形态规则）。
 func deriveWorkflowSlug(goal, sessionID string) string {
 	var b strings.Builder
 	for _, r := range strings.ToLower(goal) {
@@ -59,7 +59,7 @@ func deriveWorkflowSlug(goal, sessionID string) string {
 	return fmt.Sprintf("wf-%d-%s", time.Now().UTC().Unix()%100000, suffix)
 }
 
-// workflowKeywords goal 关键词抽取（keywordMatch 词形）：拉丁词元 + CJK 连续段，
+// workflowKeywords goal 关键词抽取（keywordMatch 形态）：拉丁词元 + CJK 连续段，
 // 最多 4 段按原序逗号拼接（如「fio-market 的 issues。判断并处理」→ "fio-market, issues, 判断, 处理"）。
 func workflowKeywords(goal string) string {
 	var segs []string
@@ -86,7 +86,7 @@ func workflowKeywords(goal string) string {
 	return strings.Join(segs, ", ")
 }
 
-// buildWorkflowYAML 从 goal 组装合法 Workflow spec YAML（词形参照 fio-market-issues：
+// buildWorkflowYAML 从 goal 组装合法 Workflow spec YAML（形态参照 fio-market-issues：
 // GhIssueEvent 触发 + timer 双入口 + keywordMatch + judge/handle/reply 相位 + 分叉边）。
 func buildWorkflowYAML(scope, name, goal, proposer string) string {
 	kw := workflowKeywords(goal)
@@ -116,7 +116,7 @@ func buildWorkflowYAML(scope, name, goal, proposer string) string {
 	sb.WriteString(fmt.Sprintf("    - {name: listen, title: %s, unit: agent, entryEvents: [GhIssueEvent]}\n", yamlScalar("监听——"+phaseTitle)))
 	sb.WriteString("    - {name: judge, title: 判断是否需要处理（worth_fixing|ignore）, unit: agent}\n")
 	sb.WriteString(fmt.Sprintf("    - {name: handle, title: %s, unit: agent}\n", yamlScalar(phaseTitle)))
-	sb.WriteString("    - {name: reply, title: 回评处理结论, unit: agent}\n")
+	sb.WriteString("    - {name: reply, title: 回帖处理结论, unit: agent}\n")
 	sb.WriteString("  transitions:\n")
 	sb.WriteString("    - {from: judge, on: worth_fixing, to: handle}\n")
 	sb.WriteString("    - {from: judge, on: ignore, to: reply}\n")
@@ -200,7 +200,7 @@ func (e *Engine) GenerateWorkflow(ctx context.Context, sessionID string, subject
 		}
 	}
 
-	// ③ Apply dry-run（权限准入预检——与通用 Generate 同词形）
+	// ③ Apply dry-run（权限准入预检——与通用 Generate 同形态）
 	permOk := true
 	permMsg := "通过"
 	var baseRV int64

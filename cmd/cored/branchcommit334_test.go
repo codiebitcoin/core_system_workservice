@@ -10,7 +10,7 @@ import (
 )
 
 // #334 验收④：分支 commit 被 Relations.Commits 识别（zero-commit-gap 不误判已落码链）。
-// collectBranchCommits 已在 service 桥挂接；本测试锁住「分支词形 + 真实文件 + main 差集」口径。
+// collectBranchCommits 已在 service 桥挂接；本测试锁住「分支形态 + 真实文件 + main 差集」口径。
 func Test334CollectBranchCommitsRecognizesBranch(t *testing.T) {
 	dir := t.TempDir()
 	git := func(args ...string) string {
@@ -44,7 +44,7 @@ func Test334CollectBranchCommitsRecognizesBranch(t *testing.T) {
 	}
 	c := commits[0]
 	if c.Branch != "agent/issue-334" || c.Repo != filepath.Base(dir) {
-		t.Fatalf("分支/repo 词形不符: %+v", c)
+		t.Fatalf("分支/repo 形态不符: %+v", c)
 	}
 	if c.Short == "" || !strings.Contains(c.Message, "#334") {
 		t.Fatalf("sha/message 缺失: %+v", c)

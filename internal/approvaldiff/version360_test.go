@@ -58,7 +58,7 @@ func TestVersionCoversFix360(t *testing.T) {
 	if c, ch := VersionCoversFix(ctx, "r", fix, fix); !c || !ch {
 		t.Fatalf("同 commit 应覆盖: covered=%v checked=%v", c, ch)
 	}
-	// 短 sha 同 commit 词形（sameCommit360）。
+	// 短 sha 同 commit 形态（sameCommit360）。
 	if c, ch := VersionCoversFix(ctx, "r", fix[:7], fix); !c || !ch {
 		t.Fatalf("短 sha 同 commit 应覆盖: covered=%v checked=%v", c, ch)
 	}
@@ -96,7 +96,7 @@ func TestDeployEvidence360Precedence(t *testing.T) {
 	if ok, note := DeployEvidence360(ctx, "r", fix, later, nil); !ok || !strings.Contains(note, "version-probe") || !strings.Contains(note, "【deploy-evidence】") {
 		t.Fatalf("version-probe 应命中: ok=%v note=%q", ok, note)
 	}
-	// deploy 事件优先于 version-probe（dedup 词形锚定该 commit）。
+	// deploy 事件优先于 version-probe（dedup 形态锚定该 commit）。
 	runs := &deployRuns360{runs: []workflow.RunRecord{{
 		Type: "GhDeployEvent", DedupKey: "gh-deploy:cored:" + fix[:8],
 	}}}

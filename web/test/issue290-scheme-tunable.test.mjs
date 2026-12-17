@@ -31,7 +31,7 @@ const FIXTURE = {
   source: '/home/friddle/core-ops/scheme-runtime.yaml',
 };
 
-test('#290 ①白名单表单：5 叶、当前值预填、热生效徽标、desc、来源词形', () => {
+test('#290 ①白名单表单：5 叶、当前值预填、热生效徽标、desc、来源形态', () => {
   const html = schemeTunableScreenHtml(FIXTURE);
   assert.equal((html.match(/data-st-row=/g) || []).length, 5);
   assert.match(html, /data-st-leaf="enabled"[^>]*checked/, 'bool 勾选预填当前值 true');
@@ -39,8 +39,8 @@ test('#290 ①白名单表单：5 叶、当前值预填、热生效徽标、desc
   assert.match(html, /data-st-leaf="maxConcurrent"[^>]*value="10"/);
   assert.equal((html.match(/data-st-hot/g) || []).length, 5, '全字段热生效徽标');
   assert.match(html, /min="1"/, 'int 下界 Min=1');
-  assert.match(html, /全局并发上限/, 'desc 上屏');
-  assert.match(html, /scheme-runtime\.yaml/, '来源词形可见');
+  assert.match(html, /全局并发上限/, 'desc 展示');
+  assert.match(html, /scheme-runtime\.yaml/, '来源形态可见');
   assert.match(html, /data-st-save/, '保存入口');
 });
 
@@ -51,7 +51,7 @@ test('#290 ②writable=false：输入禁用 + 只读原因明示', () => {
   assert.match(html, /data-st-save disabled/, '保存禁用');
 });
 
-test('#290 ③GET 失败=诚实错误态，零表单冒充', () => {
+test('#290 ③GET 失败=诚实错误态，零表单谎称', () => {
   const html = schemeTunableScreenHtml(null, { error: '405 · 只读部署' });
   assert.match(html, /data-st-error[^>]*>scheme 可调字段读取失败：405 · 只读部署/, '错误词面原样呈现');
   assert.doesNotMatch(html, /data-st-leaf=/, '');
@@ -69,7 +69,7 @@ test('#290 ④diff 快照：只 POST 变更字段；空串/同值跳过', () => 
   assert.deepEqual(tunableDiffValues(null, { perRepo: '10' }), { perRepo: 10 }, '无快照基准仍可改');
 });
 
-test('#290 ④表单收集：bool→布尔、int→词形字符串（提交侧统一）', () => {
+test('#290 ④表单收集：bool→布尔、int→形态字符串（提交侧统一）', () => {
   const root = {
     querySelectorAll: () => [
       { getAttribute: (k) => (k === 'data-st-leaf' ? 'enabled' : 'bool'), checked: true },

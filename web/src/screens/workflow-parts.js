@@ -29,7 +29,7 @@ export function wfAnchorOfRoute(route) {
   if (/-workflow$/.test(r)) return 'core-workflow';
   return '';
 }
-/* ── #31 run 时间轴词形（投影 totalElapsed 优先，缺席用 startedAt 相对时间兜底）── */
+/* ── #31 run 时间轴形态（投影 totalElapsed 优先，缺席用 startedAt 相对时间兜底）── */
 /** RFC3339Nano → HH:MM:SS（纳秒截到毫秒，兼容 JS Date 解析）。 */
 export function wfClock(at) {
   return fmtTimeS(String(at || '').replace(/\.(\d{3})\d+(Z|[+-]\d\d:\d\d)$/, '.$1$2'));
@@ -46,7 +46,7 @@ export function wfElapsed(run) {
 export function wfAttention(run) {
   return Array.isArray(run && run.attentionReasons) && run.attentionReasons.length > 0;
 }
-/** 相位停留词形（投影 phaseElapsed 优先）。 */
+/** 相位停留形态（投影 phaseElapsed 优先）。 */
 function wfPhaseDwell(run, phase) {
   const rows = Array.isArray(run && run.phaseElapsed) ? run.phaseElapsed : [];
   const hit = rows.find((x) => x && String(x.phase) === String(phase));
@@ -93,7 +93,7 @@ export function wfRunSpecNodes(run, wf) {
       entryEvents: Array.isArray(n.entryEvents) ? n.entryEvents.map(String) : [],
     });
   });
-  // #87 终态相位（声明表最后相位）补链尾：run.nodes 截断/子链落点缺席时补一个占位节点
+  // #87 终态相位（声明表最后相位）补链尾：run.nodes 截断/子流程落点缺席时补一个占位节点
   // （仅相位词+终态标题，不编造 op/service/文档锚）；声明表无相位=不补（诚实降级）。
   const decl = (Array.isArray(wf && wf.spec && wf.spec.phases) && wf.spec.phases.length ? wf.spec.phases
     : (Array.isArray(wf && wf.phases) ? wf.phases : []));
@@ -146,7 +146,7 @@ export function wfNodeHistoryLinks(run, groups) {
   return { hit, lastAt, sessionOf };
 }
 
-/** 节点结果文档锚（单点）：声明 outputs/refDocs ∪ #64/#69 相位词形推导。返回
+/** 节点结果文档锚（单点）：声明 outputs/refDocs ∪ #64/#69 相位形态推导。返回
  * [{kind, scope, name, from}]（from='声明'|'推导'——声明前、推导后，同名去重保首个）。 */
 export function wfNodeDocAnchors(run, node) {
   const out = [];
@@ -168,8 +168,8 @@ export function wfNodeDocAnchors(run, node) {
   const nodeName = String((node && node.name) || '').trim();
   const derived = [];
   if (/^planning$/i.test(phase)) derived.push(['WorkflowPlan', engineWorkflowPlanName(runNo)], ['PlanDoc', planDocName(wfName, runNo)], ['WorkflowPlan', workflowPlanName(wfName, runNo)]);
-  // #273 inner agent 落稿真值词形：引擎单点 inneragent-<node>-<slugKey(run.involved)>（runner.go
-  // runInner），-run<N> 词形仅 merge-results 用——两词形都推导，在册校验只留真在册。
+  // #273 inner agent 写入真值形态：引擎单点 inneragent-<node>-<slugKey(run.involved)>（runner.go
+  // runInner），-run<N> 形态仅 merge-results 用——两形态都推导，在册校验只留真在册。
   if (nodeName && node && (node.executor === 'inner' || node.op)) {
     derived.push(['DocumentDiff', engineInnerDocName(nodeName, runNo)]);
     const inv = String((run && run.involved) || '').trim();
@@ -188,7 +188,7 @@ export function wfNodeDocAnchorsInRegistry(run, node, objects) {
   return artifactsInRegistry(wfNodeDocAnchors(run, node), run, objects); // 在册校验+本 run 兜底（wf-artifacts.js）
 }
 
-/** 文档名基词（同一套词形跨函数复用——verdict 同款 kebab 化；输入空=空串）。 */
+/** 文档名基词（同一套形态跨函数复用——verdict 同款 kebab 化；输入空=空串）。 */
 function kebabName(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
 export function verdictDocBaseName(wfName) { return 'docdiff-' + kebabName(wfName); }
 export function planDocName(wfName, runNo) { return 'plandoc-' + kebabName(wfName) + '-r' + Number(runNo || 0); }
@@ -228,22 +228,22 @@ export function wfTriggerLabel(type) {
 
 /* ── #80 runScreen 节点链/抽屉渲染（纯函数——node 单测机械直测口径） ── */
 
-// #353 节点判词/输入面侧车面（拆分件单点——workflow-node-verdicts.js；此处 re-export 保持既有 import 面）。
+// #353 节点判定结论/输入面侧车面（拆分件单点——workflow-node-verdicts.js；此处 re-export 保持既有 import 面）。
 import { wfNodeVerdictsHtml, wfNodeBriefingRef, wfNodeRawSessionRefClean, fmtVerdictBytes } from './workflow-node-verdicts.js';
 export { wfNodeVerdictsHtml, wfNodeBriefingRef };
 
-/** #331 节点对应的 service 会话落稿锚（run.rawSessions[]）：会话锚是 pid:/inner: 等非
- * session-* 词形时，「只读会话」面板不再恒空——消费该 artifact 显示会话正文。
+/** #331 节点对应的 service 会话写入锚（run.rawSessions[]）：会话锚是 pid:/inner: 等非
+ * session-* 形态时，「只读会话」面板不再恒空——消费该 artifact 显示会话正文。
  * 匹配按 node.key 优先、node.name 兜底（RawSessionRef.Node 由 cored 落 spawnRec.Node）；缺席=null。
- * #353：briefing 输入面侧车（run<N>-<node>-briefing 词形）不充当会话实录锚——走独立 briefing 面。 */
+ * #353：briefing 输入面侧车（run<N>-<node>-briefing 形态）不充当会话实录锚——走独立 briefing 面。 */
 export function wfNodeRawSessionRef(run, node) {
   return wfNodeRawSessionRefClean(run, node);
 }
 
 /** 节点抽屉体（单点）：#152 类型化报告面 + 证据层（文档锚/会话/日志按类型裁剪，各自诚实空态）。
- * 会话/日志由 runScreen 注水器按 data 锚回填；此处渲染骨架与「现读中」词形。 */
+ * 会话/日志由 runScreen 注水器按 data 锚回填；此处渲染骨架与「现读中」形态。 */
 export function wfNodeDrawerHtml(run, node, links, objects, facts) {
-  const rawRef = wfNodeRawSessionRef(run, node); // #331 会话落稿锚（service/agent 会话正文来源）
+  const rawRef = wfNodeRawSessionRef(run, node); // #331 会话写入锚（service/agent 会话正文来源）
   const g = (() => {
     const fromLinks = (links && links.sessionOf instanceof Map) ? links.sessionOf.get(node.key) : '';
     return fromLinks || (rawRef && String(rawRef.sessionId || '')) || (String(node.phase || '') === String(run && run.phase || '')
@@ -273,15 +273,15 @@ export function wfNodeDrawerHtml(run, node, links, objects, facts) {
   const sessHtml = /^session[-_]/i.test(String(g || ''))
     ? '<div data-rn-sess="' + esc(node.key) + '"><div class="small faint">' + esc(tr('会话转录现读中…')) + '</div></div>'
     : rawRef
-      // #331：service 节点执行过即消费 SessionLog artifact（不再恒显「本节点未拉起会话」）。
+      // #331：service 节点执行过即消费 SessionLog artifact（不再恒显「本节点未启动会话」）。
       ? '<div data-rn-sess="' + esc(node.key) + '"><div class="small faint">' + esc(tr('会话正文现读中…')) + '</div></div>'
-      : '<div class="small faint">' + esc(tr('本节点未拉起会话')) + '</div>';
+      : '<div class="small faint">' + esc(tr('本节点未启动会话')) + '</div>';
   const logsHtml = '<div data-rn-logs="' + esc(node.key) + '"><div class="small faint">' + esc(tr('该节点日志现读中…')) + '</div></div>';
   const face = wfNodeReportFace(node);
   const layer = LAYER_ATTRS;
-  // #353 节点终态判词层（run.nodeVerdicts 按 node 匹配——判词与因由直接在节点卡可读）。
+  // #353 节点终态判定结论层（run.nodeVerdicts 按 node 匹配——判定结论与原因直接在节点卡可读）。
   const verdictsHtml = wfNodeVerdictsHtml(run, node);
-  // #373 节点轨迹因由（note 原文，含 #285 run 链接化）收进展开全文区——节点行不再堆砌。
+  // #373 节点轨迹原因（note 原文，含 #285 run 链接化）收进展开全文区——节点行不再堆砌。
   let drawerNote = '';
   {
     const hist = Array.isArray(run && run.history) ? run.history : [];
@@ -294,10 +294,10 @@ export function wfNodeDrawerHtml(run, node, links, objects, facts) {
     }
   }
   const drawerNoteHtml = drawerNote
-    ? '<div' + layer + '><div class="panel-h">' + esc(tr('执行因由（最近轨迹 note 原文）')) + '</div>' +
+    ? '<div' + layer + '><div class="panel-h">' + esc(tr('执行原因（最近轨迹 note 原文）')) + '</div>' +
       (drawerNote.length <= 60
         ? '<div class="small faint">' + runNodeNoteHtml(drawerNote, run && run.workflow, tr) + '</div>'
-        : '<details class="ex-block"><summary class="small faint clickable"  title="' + esc(tr('点开查看完整因由')) + '">' + esc(trunc(drawerNote, 60)) + '</summary>' +
+        : '<details class="ex-block"><summary class="small faint clickable"  title="' + esc(tr('点开查看完整原因')) + '">' + esc(trunc(drawerNote, 60)) + '</summary>' +
           '<div class="small faint kx-max-width-520px kx-line-height-1-6 kx-margin-top-2px">' + runNodeNoteHtml(drawerNote, run && run.workflow, tr) + '</div></details>') +
       '</div>'
     : '';
@@ -316,8 +316,8 @@ export function wfNodeDrawerHtml(run, node, links, objects, facts) {
     '<span class="h-right">' + chip(node.phase, 'mute') + (at ? '<span class="small faint mono">' + esc(relAge(at) || wfClock(at)) + '</span>' : '') + '</span></div>' +
     '<div class="card-b">' +
     (node.title ? '<div class="small mb-2">' + esc(node.title) + '</div>' : '') +
-    // #373 详情卡默认摘要（结论=判词 + 关键产物一行）；执行日志原文/会话/透明面板默认折叠，
-    // 「展开全文」才铺——issue-feedback 详情一次全铺十来块的词形退役。
+    // #373 详情卡默认摘要（结论=判定结论 + 关键产物一行）；执行日志原文/会话/透明面板默认折叠，
+    // 「展开全文」才铺——issue-feedback 详情一次全铺十来块的形态退役。
     '<details class="ex-block" data-rn-drawer-full><summary class="ex-sum small faint clickable">' +
     esc(tr('通道与执行详情（op/会话/日志原文/LLM 透明面板——点开查看）')) + '</summary><div class="ex-body">' +
     (unitLine ? '<div class="mb-2">' + unitLine + '</div>' : '') +
@@ -407,7 +407,7 @@ export function wfTriggerPanelHtml(wf) {
 }
 
 /** #87 相位链拓扑（父/子 phases 顺序拼接去重 + 终态落链）：
- *  run.phases 是声明节点按「父链∪子链」顺序拼接的平坦词数组（同相位词多节点=重复编号），
+ *  run.phases 是声明节点按「父流程∪子流程」顺序拼接的平坦词数组（同相位词多节点=重复编号），
  *  此处按相位词去重保首次出现——「层内多节点不新增层」（6e433f9/#80 同款）。
  *  终态相位=声明表最后相位（Feedback 等）；run.phases 截断缺席时补链尾（不编造节点细节）。
  *  Failed 是状态词（#25），WF_TERMINAL_STATUS 命中一律不出链上节点——徽标仍由调用方出。
@@ -741,9 +741,9 @@ function humanEngineGate(text) {
 }
 
 /**
- * 执行面状态判定（同源单点：详情头部徽标/kv、执行节点段、空运行说明共用一词形）。
+ * 执行面状态判定（同源单点：详情头部徽标/kv、执行节点段、空运行说明共用一形态）。
  * 三值：bound=connector ops 已声明且引擎已挂接；
- *      partial=已声明但引擎尚未挂接（声明在册，暂不实际拉起）；
+ *      partial=已声明但引擎尚未挂接（声明在册，暂不实际启动）；
  *      unbound=无任何 connector ops 声明。
  * 骨架文档缺席≠执行面未绑定——骨架只是可选落地说明，不作绑定判据（#21）。
  * engineOn 缺席/on 之外一律 partial。
@@ -756,15 +756,15 @@ export function wfExecState(wf, engineOn) {
   const note = state === 'bound'
     ? humanEngineGate(tr('执行面 bound——connector ops 已声明且引擎挂接门已开（CORE_SYSTEM_CONNECTOPS_RUN=on），节点可执行。'))
     : state === 'partial'
-      ? humanEngineGate(tr('执行面 partial——connector ops 已声明，但引擎挂接门未开（CORE_SYSTEM_CONNECTOPS_RUN≠on）；声明在册，暂不实际拉起。'))
-      : tr('执行面未绑定——无任何 connector ops 声明，任务不会拉起 run。');
+      ? humanEngineGate(tr('执行面 partial——connector ops 已声明，但引擎挂接门未开（CORE_SYSTEM_CONNECTOPS_RUN≠on）；声明在册，暂不实际启动。'))
+      : tr('执行面未绑定——无任何 connector ops 声明，任务不会启动 run。');
   return { state, connector, note };
 }
 
 /** ConnectorOps 执行节点（真实 executionFlow 骨架节点投影；缺席=无落地说明节点，≠未绑定）。 */
 export function wfFlowNodesHtml(wf, execState) {
   const nodes = wf && Array.isArray(wf.executionFlow) ? wf.executionFlow : [];
-  const st = execState || wfExecState(wf); // 缺省回退同源判定（调用方不各自推词形）
+  const st = execState || wfExecState(wf); // 缺省回退同源判定（调用方不各自推形态）
   if (!nodes.length) {
     return '<div class="small faint">' + esc(st.note) + ' ' +
       esc(tr('骨架落地说明节点缺席（可选说明，不作绑定判据）；当前节点=相位链。')) + '</div>';
@@ -843,7 +843,7 @@ export function wfRunsHtml(runs, taskIdx, sessionRows = []) {
     const attn = wfAttention(r);
     const elapsed = humanDurationOf(r && (r.totalElapsed || r.elapsed)) || wfElapsed(r);
     const sus = r && r.suspendedFor ? String(r.suspendedFor) : '';
-    // #282 挂起等待时长口径：suspended 且后端无 suspendedFor 投影时，用 runDurationOf 的「已挂起 Xm」词形。
+    // #282 挂起等待时长口径：suspended 且后端无 suspendedFor 投影时，用 runDurationOf 的「已挂起 Xm」形态。
     const susWord = (String(r && r.status || '') === 'suspended' && !sus) ? runDurationOf(r).word : '';
     // #282 列表 token 列：llmSnapshots 求和（usageTotal 同口径）；缺席=「无记录」不是 0。
     const tok = runTokensTotalOf(r);
@@ -892,9 +892,9 @@ export function wfEditChips(wf, name) {
 /* #114 re-export（R-ENG-7；实现单点在 ./workflow-manage.js） */
 export { wfEnabledOf, wfDeleteGuardOf, wfActiveRunsOf, wfApplyPayloadOf } from './workflow-manage.js';
 
-/** #373 节点处理人归类（流程步骤区按处理人分组的单点词形）：
+/** #373 节点处理人归类（流程步骤区按处理人分组的单点形态）：
  * 处理人=connectops 系/agent 系/workflow 系/gate 系/service 系（用户裁决顺序），
- * 判据=node 声明面的 unit/executor/op/service/connector/name 词形（数据驱动，缺席=workflow 系）。
+ * 判据=node 声明面的 unit/executor/op/service/connector/name 形态（数据驱动，缺席=workflow 系）。
  * 纯函数 node --test 直测。 */
 export function wfNodeHandlerOf(node) {
   const hay = [node && node.unit, node && node.executor, node && node.op, node && node.service,
@@ -913,7 +913,7 @@ export const WF_NODE_HANDLER_ORDER = ['connectops', 'agent', 'workflow', 'gate',
 /** 运行视图·流程步骤与产物（2026-12-05 用户令 + #276 全留痕 + #373 收窄重排）：
  * 流程步骤区**按处理人分组排序**（组头=处理人，组内=声明/执行序）；节点行收窄为一行式
  * （≤5 元素：名称/状态/自耗时/自身产物/详情），相位与通道词进详情抽屉；
- * 外链产物（GitHub 回评）只在 run 级出一次——不再逐节点复读；
+ * 外链产物（GitHub 回帖）只在 run 级出一次——不再逐节点复读；
  * 人工介入点（审批/驳回/代批/授权记忆/答复）作为独立一等节点行（主体+时间+内容）紧随展示。 */
 export function wfRunStepsArtifactsHtml(run, nodes, links, objects, trace, store) {
   const hit = (links && links.hit instanceof Set) ? links.hit : new Set();
@@ -948,11 +948,11 @@ export function wfRunStepsArtifactsHtml(run, nodes, links, objects, trace, store
   };
   const rowOf = (n) => {
     const docs = docsOfNode.get(String(n.key)) || [];
-    // #373：外链产物（GitHub 回评）只在 run 级出一次——节点行不再复读（r/29708 五节点各挂一条实证）。
+    // #373：外链产物（GitHub 回帖）只在 run 级出一次——节点行不再复读（r/29708 五节点各挂一条实证）。
     const docsHtml = docs.length
       ? docs.map((d) => docChipOf(d, d.role === 'defer' ? 'warn' : (d.from === tr('声明') ? 'mute' : 'acc'))).join(' ')
       : '';
-    // 节点异常词形（错误轨迹行）——并入标题提示，不占行元素。
+    // 节点异常形态（错误轨迹行）——并入标题提示，不占行元素。
     let noteText = '';
     let hasErr = false;
     for (let i = hist.length - 1; i >= 0; i--) {
@@ -965,7 +965,7 @@ export function wfRunStepsArtifactsHtml(run, nodes, links, objects, trace, store
     const durMs = durations.get(String(n.key)) || 0;
     const badge = runNodeStateBadge(run, n, hit);
     // #373 一行式 ≤5 元素：①名称 ②状态徽标 ③自耗时（如有）④自身产物 chips（如有）⑤详情按钮；
-    // 相位/通道词/决策因由（note）全部进详情抽屉——行一眼可读，异常词形并入状态徽标（⚠ 前缀）。
+    // 相位/通道词/决策原因（note）全部进详情抽屉——行一眼可读，异常形态并入状态徽标（⚠ 前缀）。
     const stateHtml = hasErr && !badge
       ? '<span class="chip tiny danger" title="' + esc(tr('该节点轨迹有 error/timeout 行——详情见抽屉')) + '">⚠ ' + esc(tr('异常')) + '</span>'
       : (badge ? '<span title="' + esc(noteText ? trunc(noteText, 120) : '') + '">' + badge + '</span>' : '');
@@ -1027,7 +1027,7 @@ export function wfRunStepsArtifactsHtml(run, nodes, links, objects, trace, store
       '<span class="d-flex flex-wrap gap-2">' + runLevel.map((d) =>
         docChipOf(d, d.role === 'defer' ? 'warn' : 'acc')).join(' ') + '</span></div>'
     : '';
-  // #373：外链产物（GitHub issue 回评）只在 run 级「关联产物」区出**一次**（去重不复读；
+  // #373：外链产物（GitHub issue 回帖）只在 run 级「关联产物」区出**一次**（去重不复读；
   // 仓名经 runIssueAnchorOf 单点解析——无可靠锚不出坏链，involved 末段=workflow 名不猜仓）。
   const extArts = [];
   for (const n of nodeList) {

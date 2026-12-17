@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// stubJudge 自审批判决替身（机器词形由测试给定；调次数在途防重判据）。
+// stubJudge 自动审批判决替身（机器形态由测试给定；调次数在途防重复判决据）。
 type stubJudge struct {
 	v     ApprovalVerdict
 	err   error
@@ -68,7 +68,7 @@ func waitVerdict(t *testing.T, r *RunLog) {
 	t.Fatalf("判决未在时限内消费: %+v", r.State())
 }
 
-// TestSelfApproveGrant agent 模式落闸锚挂起→真判通过→ApprovalGranted 沿表续行。
+// TestSelfApproveGrant agent 模式落闸锚挂起→实际判决通过→ApprovalGranted 沿表续行。
 func TestSelfApproveGrant(t *testing.T) {
 	calls := make(chan int64, 4)
 	j := &stubJudge{v: ApprovalVerdict{Granted: true, Risk: "low", Reason: "文档修改测试全绿"}, calls: calls}
@@ -79,7 +79,7 @@ func TestSelfApproveGrant(t *testing.T) {
 	}
 	run := r.State().Runs[0]
 	if run.Phase != string(AwaitingApproval) || run.Status != RunSuspended || run.SuspendWhy != SuspendSelfApprove {
-		t.Fatalf("agent 落闸锚应真判挂起: %+v", run)
+		t.Fatalf("agent 落闸锚应实际判决挂起: %+v", run)
 	}
 	waitVerdict(t, r)
 	run = r.State().Runs[0]
@@ -138,14 +138,14 @@ func TestSelfApproveRiskFallback(t *testing.T) {
 	}
 }
 
-// TestSelfApproveZeroFlipWithoutJudge judge 未挂接=旧词形零翻转（agent 盲放行）。
+// TestSelfApproveZeroFlipWithoutJudge judge 未挂接=旧形态零翻转（agent 盲放行）。
 func TestSelfApproveZeroFlipWithoutJudge(t *testing.T) {
 	r := agentGateLog(t, nil)
 	startAgentGate(t, r)
 	r.Advance()
 	run := r.State().Runs[0]
 	if run.Status != RunRunning || run.Phase != string(AwaitingApproval) {
-		t.Fatalf("judge 缺席应保留旧词形盲放行: %+v", run)
+		t.Fatalf("judge 缺席应保留旧形态盲放行: %+v", run)
 	}
 }
 
@@ -165,7 +165,7 @@ func TestRiskExceeds(t *testing.T) {
 	}
 }
 
-// TestJudgeSuspendedApprovalsBatch 存量挂起 run 批量清账入口（in-flight 防重复派发）。
+// TestJudgeSuspendedApprovalsBatch 存量挂起 run 批量清理挂起入口（in-flight 防重复派发）。
 func TestJudgeSuspendedApprovalsBatch(t *testing.T) {
 	calls := make(chan int64, 8)
 	j := &stubJudge{v: ApprovalVerdict{Granted: true, Risk: "low"}, calls: calls}
@@ -176,7 +176,7 @@ func TestJudgeSuspendedApprovalsBatch(t *testing.T) {
 			ExecutorBinding{Executor: ExecWorkflow, Target: "self-approve-test"})
 	}
 	r.Advance() // 全部落闸锚（StartRun 首步只到 Analyzing）
-	// 入口路径已派发首轮判决（3 条），在途防重使 sweep 不再重复消费。
+	// 入口路径已派发首轮判决（3 条），在途防重复使 sweep 不再重复消费。
 	d, s := r.JudgeSuspendedApprovals(0)
 	if d != 0 {
 		t.Fatalf("在途 run 不应重复派发: dispatched=%d skipped=%d", d, s)
@@ -201,7 +201,7 @@ func (s *staleStubJudge) ApprovalVerdictStale(RunRecord, ApprovalPolicy) (bool, 
 	return s.stale.Load(), "test-staleness"
 }
 
-// TestJudgeSuspendedApprovalsOnlyStale 存量清账只重派过期判决：有效人审 escalate 不因
+// TestJudgeSuspendedApprovalsOnlyStale 存量清理挂起只重派过期判决：有效人审 escalate 不因
 // 每次扫描重复挂卡；规则代次/TTL 过期后同一 run 自动重判。
 func TestJudgeSuspendedApprovalsOnlyStale(t *testing.T) {
 	calls := make(chan int64, 8)

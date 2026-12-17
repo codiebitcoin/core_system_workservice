@@ -27,9 +27,9 @@ const events = [
   { type: 'ApprovalNeeded', source: 'agent', run: 412, involved: 'Workflow/global/gh-issue-trigger', ts: '2026-12-01T10:00:00Z' },
 ];
 
-test('#152 映射声明化：unit 优先，agent 先于 judge 词形，approval/nodeExecute 可插拔', () => {
+test('#152 映射声明化：unit 优先，agent 先于 judge 形态，approval/nodeExecute 可插拔', () => {
   assert.deepEqual(Object.keys(WF_NODE_REPORT_FACES).sort(), ['agent', 'approval', 'generic', 'nodeExecute']);
-  assert.equal(wfNodeReportFace({ name: 'batch-judge', unit: 'agent' }).key, 'agent', 'agent 节点即使带 judge 词形仍=执行报告');
+  assert.equal(wfNodeReportFace({ name: 'batch-judge', unit: 'agent' }).key, 'agent', 'agent 节点即使带 judge 形态仍=执行报告');
   assert.equal(wfNodeReportFace({ name: 'approval-gate', unit: 'gate' }).key, 'approval');
   assert.equal(wfNodeReportFace({ name: 'gate', phase: 'AwaitingApproval' }).key, 'approval', '相位兜底');
   assert.equal(wfNodeReportFace({ name: 'repo-push', unit: 'connectops' }).key, 'nodeExecute');
@@ -44,9 +44,9 @@ test('#152 agent 面：执行报告（回执行留痕）+运行 session 深链�
   const html = wfNodeReportHtml(RUN, node, links, [], { events });
   assert.match(html, /data-rn-report="agent"/);
   assert.match(html, /报告 · 执行报告/);
-  assert.match(html, /data-go="session\/session-judge-412"/, '运行 session 真锚可点');
+  assert.match(html, /data-go="session\/session-judge-412"/, '运行 session 实体锚可点');
   assert.match(html, /data-rn-report-session="batch-judge"/, '报告 session 注水锚（宿主日志路径兜底同源）');
-  assert.match(html, /batch-judge：3 项 fix，1 项 defer/, '回执行人话摘要上屏');
+  assert.match(html, /batch-judge：3 项 fix，1 项 defer/, '回执行人话摘要展示');
   assert.match(html, /本节点未留 LLM 调用快照——只读转录与事件账为准，不编造小结。/);
   const drawer = wfNodeDrawerHtml(RUN, node, links, [], { events });
   assert.match(drawer, /② 只读会话/, 'agent 保留会话层');
@@ -82,7 +82,7 @@ test('#152 nodeExecute 面：op 执行日志（history 原文：成功/失败/�
   assert.match(html, /op 调用：connectops-gh\/repo-push/);
   assert.match(html, /结果：成功/);
   assert.match(html, /data-rn-exec="repo-push"/);
-  assert.match(html, /repo-push 回执成功（pushed，exit 0）/, '回执行 Note 原文上屏（输出尾行/退出码同源）');
+  assert.match(html, /repo-push 回执成功（pushed，exit 0）/, '回执行 Note 原文展示（输出尾行/退出码同源）');
   const failed = wfNodeReportHtml({ ...RUN, history: [{ from: 'Executing', to: 'Executing', on: 'connectops-error', at: '2026-12-01T10:40:00Z', note: 'push 失败：non-fast-forward' }] }, node, links, [], { events: [] });
   assert.match(failed, /结果：失败/);
   assert.match(failed, /push 失败：non-fast-forward/);

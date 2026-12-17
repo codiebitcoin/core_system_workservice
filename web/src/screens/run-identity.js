@@ -3,7 +3,7 @@
  * 背景（2026-11-29 Chrome 巡检）：#/wf/gh-issue-trigger/r/252 曾渲染 #255（store 窗口
  * 缺 252 时 workflows.js 用 runs[0] 顶替）；suspendWhy=service / fanout 的挂起曾被一律
  * 标「等审批」并给批准/驳回按钮——service 续行只认 ServiceSessionCompleted，发
- * ApprovalGranted 要么静默无效、要么冒充续行。
+ * ApprovalGranted 要么静默无效、要么谎称续行。
  *
  * 本模块只做判定与HTML片段；屏幕接线在 screens/router.js（深链入参+现读兜底）与
  * workflows.js（一处调用点，交 B 完成）。零前端自建业务状态：身份只按 URL 编号与
@@ -16,10 +16,10 @@ import { t as tr } from '../core/i18n.js';
 /** 终态闭合集（#398/#400 律三收敛：前端唯一词表——run 终态第 4+ 份手抄全收敛到此处；
  * workflow-parts.isTerminalRun / run-trace / dev-status 引用本单点；与 Go 后端
  * runtimestore.IsTerminalRunStatus 同源口径（含 cancelled 与 error 拼写——后端
- * terminalRunStatus 曾缺 cancelled，此处补齐后两端一致）。新增终态词形只改本行。 */
+ * terminalRunStatus 曾缺 cancelled，此处补齐后两端一致）。新增终态形态只改本行。 */
 export const RUN_TERMINAL = Object.freeze(['done', 'converged', 'failed', 'canceled', 'cancelled', 'ok', 'success', 'error']);
 
-/** run 终态判定单点（#398；在途=任何不在册词形）。 */
+/** run 终态判定单点（#398；在途=任何不在册形态）。 */
 export function isTerminalRunStatus(st) { return RUN_TERMINAL.includes(String(st || '')); }
 
 /** run 序号读取：run / no / runNo 三种投影兼容，缺号=空串。 */
@@ -139,7 +139,7 @@ export function suspendWordOf(run) {
   }
 }
 
-/** 挂起恢复入口词形（不发布任何事件——只说明真实续行条件与去处）。 */
+/** 挂起恢复入口形态（不发布任何事件——只说明真实续行条件与去处）。 */
 export function suspendRecoveryOf(run) {
   const kind = suspendKindOf(run);
   const sid = String((run && run.sessionId) || '');
@@ -213,7 +213,7 @@ export function suspendDiagHtml(run) {
   return '<div class="w6-suspend-diag" data-suspend-why="' + esc(kind) + '">' + rows + act + '</div>';
 }
 
-/** 挂起摘要（纯对象，供机械测试）：审批入口是否存在、恢复入口词形、诊断是否含审批。 */
+/** 挂起摘要（纯对象，供机械测试）：审批入口是否存在、恢复入口形态、诊断是否含审批。 */
 export function suspendSummary(run) {
   const rec = suspendRecoveryOf(run);
   const html = suspendDiagHtml(run);

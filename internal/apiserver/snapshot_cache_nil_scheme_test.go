@@ -24,7 +24,7 @@ func TestSnapshotCacheNilSchemeNoPanic(t *testing.T) {
 	}
 	if evs := payload["events"]; evs != nil {
 		if rows, ok := evs.([]map[string]any); !ok || len(rows) != 0 {
-			t.Fatalf("sch=nil 时 events 应为空清单词形，got %v", evs)
+			t.Fatalf("sch=nil 时 events 应为空清单形态，got %v", evs)
 		}
 	}
 	// 后台刷新 goroutine 全链路（含先刷后歇循环首轮）不 panic 且快照就绪。

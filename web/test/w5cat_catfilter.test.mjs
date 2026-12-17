@@ -59,7 +59,7 @@ test('#75 前端零硬编码名单：scheme 新增 runtime docType 自动生效�
   assert.equal(objlistRows(objs, { page: 1, categories: ['design', 'runtime'] }, ctx2, new Map()).total, objs.length);
 
   const noCategory = schemeCategories([{ name: 'Mystery', exportDefault: true }]);
-  assert.equal(categoryOfKind('Mystery', noCategory), 'design', '无 category 词形保守默认可见');
+  assert.equal(categoryOfKind('Mystery', noCategory), 'design', '无 category 形态保守默认可见');
   assert.equal(categoryOfKind('Unknown', null), 'design', '投影缺席');
   assert.deepEqual(filterByCategory(objs, cats).length, 3);
 });
@@ -129,7 +129,7 @@ test('#76 复核：两栏标签 + 详情资源全集 + scope/service/分类过�
   assert.deepEqual(rows.map((r) => r.name).sort(), ['g1', 'r1', 't1'], '运行时文档默认不在详情');
   assert.equal(detailRowsOf(docs, taggedObjs, () => null, { ...st, categories: ['design', 'runtime'] }, cats).length, 4);
   assert.deepEqual(detailRowsOf(docs, taggedObjs, () => null, { ...st, service: 'alpha' }, cats).map((r) => r.name), ['t1'],
-    'service 过滤由 scope 归属词形生效');
+    'service 过滤由 scope 归属形态生效');
 
   const list = tagListHtml(aggregateTags(docs, taggedObjs, () => null, { domain: '领域' }),
     { domain: '领域', empty: '空类型' }, { type: '领域' });

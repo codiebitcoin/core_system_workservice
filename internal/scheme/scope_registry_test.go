@@ -23,7 +23,7 @@ func TestBuiltinScopeDomainsAutoRegistered(t *testing.T) {
 			t.Fatalf("内置域 %s 应自注册在册", d)
 		}
 		if got.Name != d {
-			t.Fatalf("在册词形不符：%+v", got)
+			t.Fatalf("在册形态不符：%+v", got)
 		}
 	}
 	if !s.ScopeRegistered("devops") || !s.ScopeRegistered("") {
@@ -50,7 +50,7 @@ func TestScopeDeclParseAndOverride(t *testing.T) {
 func TestLookupCaseAndTrim(t *testing.T) {
 	s := loadScopes(t, `  scopes: [{name: Business}]`)
 	if !s.ScopeRegistered(" business ") {
-		t.Fatal("词形归一（大小写/空白）应在册")
+		t.Fatal("形态归一（大小写/空白）应在册")
 	}
 }
 
@@ -134,7 +134,7 @@ func TestScopeDeclDuplicateHostRejected(t *testing.T) {
 }
 
 // TestScopeIsolation T-ENG-01（scope-system.md §5.1）：isolation 声明→Isolation 投影——
-// hard 仅显式声明；soft/未声明/未注册（含子树词形回退顶层段）一律 soft（缺省软）。
+// hard 仅显式声明；soft/未声明/未注册（含子树形态回退顶层段）一律 soft（缺省软）。
 func TestScopeIsolation(t *testing.T) {
 	s := loadScopes(t, `  scopes:
     - {name: finance, isolation: hard}
@@ -143,9 +143,9 @@ func TestScopeIsolation(t *testing.T) {
 	if got := s.Isolation("finance"); got != IsolationHard {
 		t.Fatalf("finance isolation=hard 应投影 hard，实得 %q", got)
 	}
-	// 子树词形回退顶层段（事件 scope finance/ledger → 域 finance）。
+	// 子树形态回退顶层段（事件 scope finance/ledger → 域 finance）。
 	if got := s.Isolation("finance/ledger"); got != IsolationHard {
-		t.Fatalf("子树词形应回退顶层段 hard，实得 %q", got)
+		t.Fatalf("子树形态应回退顶层段 hard，实得 %q", got)
 	}
 	if got := s.Isolation("retail"); got != IsolationSoft {
 		t.Fatalf("声明 soft 应投影 soft，实得 %q", got)

@@ -1,8 +1,8 @@
 /* chat-nodes.js —— 转录映射纯函数 v5（2026-11-27 D 批：DeepSeek harness 展示类型对账）。
  * 上游权威=deepseek-ai/deepseek-harness：事件词表 @deepseek-ai/dsh-session types.d.ts
- * （SessionEventMap）；语义词形 @deepseek-ai/dsh-llm message.d.ts（MessageSourceMap +
+ * （SessionEventMap）；语义形态 @deepseek-ai/dsh-llm message.d.ts（MessageSourceMap +
  * ContextForm：instructions/catalog/snapshot/notice≤120/relay/recall）；文案=ui-chat
- * src/client/locale.ts zh 段；组件词形=ui-chat conversation-nodes/* + ui-tool toolviews/*。
+ * src/client/locale.ts zh 段；组件形态=ui-chat conversation-nodes/* + ui-tool toolviews/*。
  * 对账表=core_system_instance/acceptance/console/chat-ds.md（D1..D13 逐条带依据）。
  * 零 DOM——node 单测机械直测；输出节点={kind,...} 供 chat.js nodeHtml 渲染。 */
 
@@ -27,8 +27,8 @@ export function nodeKey(n) {
   return String(Number(n && n.seq) || 0) + ':' + String((n && n.kind) || '');
 }
 
-/** tool/result 载荷 → 结果文本：上游词形 data.message.content 块（ToolResultBlock），
- * 兼容旧 data.content/data.output 直串词形——2026-11-27 实测「执行中…」卡死的病根。 */
+/** tool/result 载荷 → 结果文本：上游形态 data.message.content 块（ToolResultBlock），
+ * 兼容旧 data.content/data.output 直串形态——2026-11-27 实测「执行中…」卡死的病根。 */
 export function resultTextOf(data) {
   const d = (data && typeof data === 'object') ? data : {};
   if (typeof d.content === 'string' && d.content) return d.content;
@@ -141,7 +141,7 @@ export function formatClock(time, now) {
 
 /** turn/end reason 归一化（2026-11-28 修复：会话账 reason=嵌套对象 {kind:'completed'}|
  * {kind:'aborted',reason:{kind:'disposed'}}——naive String() 变 "[object Object]"
- * 恒落「处理失败」。取 kind 族词形；字符串词形直通。纯函数 node 直测。 */
+ * 恒落「处理失败」。取 kind 族形态；字符串形态直通。纯函数 node 直测。 */
 export function normalizeTurnReason(raw) {
   if (raw && typeof raw === 'object') {
     if (raw.kind) return String(raw.kind);
@@ -151,7 +151,7 @@ export function normalizeTurnReason(raw) {
   return String(raw ?? '');
 }
 
-/** turn/end → 汇总词形 {word, duration, hint, cls}（上游 TurnProcessNodeView）。 */
+/** turn/end → 汇总形态 {word, duration, hint, cls}（上游 TurnProcessNodeView）。 */
 export function turnTailOf(reason, durationMs) {
   const r = normalizeTurnReason(reason);
   if (r === 'interrupted' || r === 'aborted' || r === 'disposed' || r === 'cancelled' || r === 'canceled') {
@@ -186,7 +186,7 @@ const TOOL_TITLES = {
   todo_write: () => tr('更新任务清单'), ask_user_question: () => tr('提问'),
 };
 
-/** 工具专名标题（D6；未知=''——渲染层落「已调用 {name}」沿用词形）。 */
+/** 工具专名标题（D6；未知=''——渲染层落「已调用 {name}」沿用形态）。 */
 export function toolTitle(name) {
   const fn = TOOL_TITLES[String(name || '').toLowerCase()];
   return fn ? fn() : '';
@@ -262,7 +262,7 @@ export function usageTotal(usage) {
     .reduce((sum, k) => sum + (Number.isFinite(Number(u[k])) ? Number(u[k]) : 0), 0);
 }
 
-/** usage → title 明细行（D10 词形：缓存命中/未缓存输入/缓存读取/缓存写入/输出/其中推理）。 */
+/** usage → title 明细行（D10 形态：缓存命中/未缓存输入/缓存读取/缓存写入/输出/其中推理）。 */
 export function usageDetail(usage) {
   const u = (usage && typeof usage === 'object') ? usage : {};
   const lines = [];

@@ -2,15 +2,15 @@
 // 可观测链「事件详情↔最近 loop↔session」与「Task done 无真实 sessionId 回填」缺口的
 // 调度器侧落点）。
 //
-// 语义锚（SessionEnded——opslog.SessionStateEnded 会话终结词）：agent 会话（dsh/宿主拉起）
+// 语义锚（SessionEnded——opslog.SessionStateEnded 会话终结词）：agent 会话（dsh/宿主启动）
 // 终结后，会话侧经既有心跳注册面把行态置 ended——session_heartbeat 行即「真实会话终结」的
-// ops 权威投影。调度器每拍扫描：running/verifying 任务锚定的会话行出现 ended → **触发验收观察**；
+// ops 权威投影。调度器每轮扫描：running/verifying 任务锚定的会话行出现 ended → **触发验收观察**；
 // 仅当同会话（或同任务锚）存在 Verify 通过回写证据（verify_receipt.go，规则12：
 // 「done 必须来自执行体 Verify 通过回写」）才迁 done：
 //   - phase 迁移 running|verifying → done（migrations 闭合集内合法迁移——task.go 同表判别）；
 //   - **agentSession 回填真实 sessionId**（行 session_id——spawn 回执 hint 缺席时由终结行
 //     兜底回填；「done→agentSession 非空」机械判据的落点）；
-//   - lastAction 注记终结+Verify 证据锚（审计面可见）；TaskStateChanged done 事件同拍发布；
+//   - lastAction 注记终结+Verify 证据锚（审计面可见）；TaskStateChanged done 事件同轮发布；
 //   - 租约出清（done=离场——租约回收面不再作用）。
 //
 // 缺证据（源未装配/查询失败/未审/OK=false/锚空）=**诚实降级
@@ -21,9 +21,9 @@
 //
 //	① 精确=Task.status.agentSession == 行 session_id（spawn 回执 hint 已在）；
 //	② 兜底=agentSession 空 ∧ 行 task_name == 任务 id（会话侧心跳携任务锚——hint 面缺席
-//	  部署的回填路；回填后下拍走①不再重复）。
+//	  部署的回填路；回填后下轮走①不再重复）。
 //
-// 边界（与既有调度面同款纪律）：扫描失败=本拍跳过（可丢语义，下拍续扫）；非 running/
+// 边界（与既有调度面同款纪律）：扫描失败=本轮跳过（可丢语义，下轮续扫）；非 running/
 // verifying 任务零作用（终态不迁移——闭合集出边表权威）；行缺席/非 ended 词=零动作
 //
 // 本文件只负责「会话终结事实」；done 的证据闸在 verify_receipt.go（H4 收口）。
@@ -39,20 +39,20 @@ import (
 )
 
 // SessionSource 会话终结信号的读口面（opslog.SQLiteStore 满足；接口化便于测试注入——
-// CancelSource 同款口径）。终结词形读经既有 AllSessionHeartbeats 投影，零新存储面。
+// CancelSource 同款口径）。终结形态读经既有 AllSessionHeartbeats 投影，零新存储面。
 type SessionSource interface {
 	AllSessionHeartbeats(limit int) ([]opslog.SessionHeartbeat, error)
 }
 
-// observeSessionEnds 每拍会话终结扫描（Tick 尾段——done 判定与 agentSession 回填单一落点）。
-// rows 一次装载逐任务复用（O(会话数) 每拍一次，不逐任务查库）。
+// observeSessionEnds 每轮会话终结扫描（Tick 尾段——done 判定与 agentSession 回填单一落点）。
+// rows 一次装载逐任务复用（O(会话数) 每轮一次，不逐任务查库）。
 func (s *Scheduler) observeSessionEnds(ctx context.Context, byObj map[string]*repository.Object, byPhase map[string]string, bySession map[string]string) {
 	if s.sessions == nil {
 		return
 	}
 	rows, err := s.sessions.AllSessionHeartbeats(opslog.MaxEventLimit)
 	if err != nil {
-		s.logf("会话终结扫描失败（本拍跳过——可丢语义下拍续扫）: %v", err)
+		s.logf("会话终结扫描失败（本轮跳过——可丢语义下轮续扫）: %v", err)
 		return
 	}
 	byHeartbeatSession := make(map[string]opslog.SessionHeartbeat, len(rows))
@@ -80,7 +80,7 @@ func (s *Scheduler) observeSessionEnds(ctx context.Context, byObj map[string]*re
 		ev, verr := s.verifyForTask(ctx, id, sess)
 		if verr != nil || !ev.OK || strings.TrimSpace(ev.Anchor) == "" {
 			// 诚实降级：不迁 done、不清租约。status 留可查缺口（人话），ApprovalNeeded
-			// 提醒人工核验；写面等值免写，下拍不刷库/不刷事件。
+			// 提醒人工核验；写面等值免写，下轮不刷库/不刷事件。
 			reason := "证据源未装配或查询失败"
 			if verr != nil {
 				reason = verr.Error()
@@ -94,7 +94,7 @@ func (s *Scheduler) observeSessionEnds(ctx context.Context, byObj map[string]*re
 				"；查询锚 #/task/" + id
 			patch := statusPatch{AgentSession: &sess, LastAction: &action, LastError: &note}
 			if err := s.writeStatus(ctx, o, patch, "scheduler:verify-evidence-missing"); err != nil {
-				s.logf("任务 %s Verify 缺口注记失败（下拍重试）: %v", id, err)
+				s.logf("任务 %s Verify 缺口注记失败（下轮重试）: %v", id, err)
 				continue
 			}
 			s.publishVerifyGap(id, s.now())
@@ -107,7 +107,7 @@ func (s *Scheduler) observeSessionEnds(ctx context.Context, byObj map[string]*re
 		cleared := ""
 		patch.LastError = &cleared
 		if err := s.writeStatus(ctx, o, patch, "scheduler:session-ended-verified"); err != nil {
-			s.logf("任务 %s 会话终结 done 写面失败（下拍重试）: %v", id, err)
+			s.logf("任务 %s 会话终结 done 写面失败（下轮重试）: %v", id, err)
 			continue
 		}
 		s.publishState(id, PhaseDone)
@@ -119,7 +119,7 @@ func (s *Scheduler) observeSessionEnds(ctx context.Context, byObj map[string]*re
 }
 
 // endedRowFor 任务 id 的终结行判定（先精确后兜底；行非 ended 词=零动作——只认 SessionEnded
-// 语义，停滞/恢复/升级词形）。
+// 语义，停滞/恢复/升级形态）。
 func endedRowFor(taskID, agentSession string, bySession, byTask map[string]opslog.SessionHeartbeat) (opslog.SessionHeartbeat, bool) {
 	if sess := strings.TrimSpace(agentSession); sess != "" {
 		if h, ok := bySession[sess]; ok && h.State == opslog.SessionStateEnded {

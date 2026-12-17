@@ -30,7 +30,7 @@ test('#277 分面卡骨架：设计态/运行时态双 tab + 正文槽', () => {
   assert.match(h, /night-audit/)
 })
 
-test('#277 设计态三面：设计文档正文 + template 声明 + 示例缺席诚实词形', () => {
+test('#277 设计态三面：设计文档正文 + template 声明 + 示例缺席诚实形态', () => {
   const h = designFaceHtml(PAYLOAD)
   assert.match(h, /concepts\/workflow\.md/)
   assert.match(h, /三段式说明/)
@@ -39,7 +39,7 @@ test('#277 设计态三面：设计文档正文 + template 声明 + 示例缺席
   assert.match(h, /示例实例缺席|缺席/) // 无示例=诚实缺席
 })
 
-test('#277 运行时态：现势清点 + 对象级 designRef 正文直显', () => {
+test('#277 运行时态：当前清点 + 对象级 designRef 正文直显', () => {
   const h = runtimeFaceHtml(PAYLOAD)
   assert.match(h, /2/)
   assert.match(h, /global\/night-audit/)
@@ -47,12 +47,12 @@ test('#277 运行时态：现势清点 + 对象级 designRef 正文直显', () =
   assert.match(h, /night-audit 专档/)
 })
 
-test('#277 facetBodyHtml：tab 词形切换投影', () => {
-  assert.match(facetBodyHtml('runtime', PAYLOAD), /现势对象|2/)
+test('#277 facetBodyHtml：tab 形态切换投影', () => {
+  assert.match(facetBodyHtml('runtime', PAYLOAD), /当前对象|2/)
   assert.match(facetBodyHtml('design', PAYLOAD), /三段式说明/)
 })
 
-test('#277 覆盖盘点：缺哪补哪——missing 行携 designdoc 编辑器补齐链；齐备行诚实词形', () => {
+test('#277 覆盖盘点：缺哪补哪——missing 行携 designdoc 编辑器补齐链；齐备行诚实形态', () => {
   const data = {
     summary: { kinds: 2, designDocs: 1, examples: 0 },
     kinds: [
@@ -63,12 +63,12 @@ test('#277 覆盖盘点：缺哪补哪——missing 行携 designdoc 编辑器�
   }
   const h = coverageTableHtml(data)
   assert.match(h, /data-scheme-coverage-table="1"/)
-  assert.match(h, /designdoc\/core\_?design\//) // chip 词形含仓与路径（encodeURIComponent 后 core_design）
+  assert.match(h, /designdoc\/core\_?design\//) // chip 形态含仓与路径（encodeURIComponent 后 core_design）
   assert.match(h, /examples%2FWorkflow\.md/)
   assert.match(h, /concepts%2FTask\.md/)
   assert.match(h, /齐备/)
   assert.match(h, /examples%2Ftask\.example\.md/)
-  // 注入转义：kind 词形不被直插
+  // 注入转义：kind 形态不被直插
   const evil = coverageTableHtml({ kinds: [{ kind: '<img src=x>', missing: [], ok: true }] })
   assert.ok(!/<img src=x>/.test(evil))
 })

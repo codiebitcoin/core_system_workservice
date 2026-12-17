@@ -5,7 +5,7 @@
 //  2. 旧缓存条目全部 stale：DisableProviderCache 标 stale，reason=disabled-by-decree-2026-12-09，
 //     不删文件（证据留存），PromptSection 不再注入；
 //  3. 手写/对话沉淀不受影响：origin=human/dialogue 照常 Deposit/注入，作废面不连坐；
-//  4. 幂等：重复退役不覆盖首次失效因由。
+//  4. 幂等：重复退役不覆盖首次失效原因。
 package skill
 
 import (
@@ -62,7 +62,7 @@ func TestDisableProviderCache_StalesLegacyOnly(t *testing.T) {
 			t.Fatalf("%s 退役标记不完整: %+v", name, e)
 		}
 		if e.StaleReason != "disabled-by-decree-2026-12-09" {
-			t.Fatalf("退役因由词形应为 disabled-by-decree-2026-12-09，got %q", e.StaleReason)
+			t.Fatalf("退役原因形态应为 disabled-by-decree-2026-12-09，got %q", e.StaleReason)
 		}
 	}
 	for _, name := range []string{"human", "dialogue"} {
@@ -80,12 +80,12 @@ func TestDisableProviderCache_StalesLegacyOnly(t *testing.T) {
 			t.Fatalf("退役不应删文件 %s: %v", name, err)
 		}
 	}
-	// 幂等：再退役一次零条，首次因由保留。
+	// 幂等：再退役一次零条，首次原因保留。
 	if n2, _ := s.DisableProviderCache(); n2 != 0 {
 		t.Fatalf("重复退役应 0 条，got %d", n2)
 	}
 	if e, _ := s.Get("legacy-a"); e.StaleReason != StaleDisabled {
-		t.Fatalf("首次因由应保留，got %q", e.StaleReason)
+		t.Fatalf("首次原因应保留，got %q", e.StaleReason)
 	}
 }
 

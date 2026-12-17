@@ -26,7 +26,7 @@ export function copyLinkBtn(route, label = '复制链接', cls = 'btn btn-ghost 
   // 2026-12-01 用户令「提交 gh 一个复制 icon，一般是组件右上角，不要写什么复制详情链接」：
   // label 缺省='' 时紧凑图标位（title/aria 承载语义）；仅当调用方显式传文字才带标签。
   // #307 字形占位修正：原 ⧉（U+29C9）在部署机字体缺字=渲染成 tofu 方框占位——改用
-  // 纯文字词形「复制链接」（零缺字风险；compact 位以小号 padding 保持不占宽）。
+  // 纯文字形态「复制链接」（零缺字风险；compact 位以小号 padding 保持不占宽）。
   const text = label == null ? '' : String(label);
   const onlyIcon = text === '' || text === '复制链接';
   const title = onlyIcon ? '复制链接' : text;
@@ -66,7 +66,7 @@ export function pathSimilarity(a, b) {
 }
 
 /** 未知路径候选：从已注册 pattern 抽可点落点（带参数段→exits 映射清单页；
- * 全字面段→自身），按首段相似度取前 N；识别不出=空数组（不硬塞首页冒充候选）。 */
+ * 全字面段→自身），按首段相似度取前 N；识别不出=空数组（不硬塞首页谎称候选）。 */
 export function routeCandidatesOf(segs, patterns, exits = {}, labels = {}, limit = 5) {
   const q = String((segs && segs[0]) || '').toLowerCase();
   if (!q) return [];

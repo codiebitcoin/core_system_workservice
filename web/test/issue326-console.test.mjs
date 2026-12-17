@@ -1,9 +1,9 @@
-/* issue326-console.test.mjs —— #326 console run 详情页 P0/P1 验收锚（每条词形机械可测）：
+/* issue326-console.test.mjs —— #326 console run 详情页 P0/P1 验收锚（每条形态机械可测）：
  * P0-1 审批动线：待审批 run 详情页内联批准/驳回 + 「去审批」深链带 run 号预筛；
  * P0-2 状态一致：grant-memory 自动放行后详情/卡片翻「已自动放行 · 续行中」，控制卡不残留人工介入观感；
  * P0-3 人工介入重构：常规等待态=一行说明；急救刀仅卡死态；结构化表单+diff 预览；
  * P1-4 空态收敛：未达节点折叠一行汇总；空态单行灰字；
- * P1-5 黑话翻译：DocumentDiff/聚合键/rv 一致等词形人话化；
+ * P1-5 黑话翻译：DocumentDiff/聚合键/rv 一致等形态人话化；
  * P1-6 节点横向时间线（到达亮/未达灰/失败红/挂起黄）；
  * P1-7 token 无记录=「—」。
  */
@@ -49,7 +49,7 @@ test('#326 P0-2 grant-memory 放行：详情翻「已自动放行 · 续行中�
   const auto = autoReleaseOf(run);
   assert.ok(auto, '自动放行检测命中');
   assert.equal(auto.kind, 'grant-remembered');
-  assert.ok(auto.headline.includes('已自动放行'), 'headline 词形');
+  assert.ok(auto.headline.includes('已自动放行'), 'headline 形态');
   const chipHtml = runStatusChipHtml(run, (k) => k);
   assert.ok(chipHtml.includes('已自动放行'), 'hero 徽标翻面');
   assert.ok(chipHtml.includes('续行中'), '翻面词含续行中');
@@ -75,7 +75,7 @@ test('#326 P0-2 人工批准后不算自动放行（末行 ApprovalGranted 压�
 test('#326 P0-3 常规等待态：一行「此刻发生了什么 + 无需操作」，急救刀折叠', () => {
   const run = { run: 2, status: 'suspended', phase: 'Executing', suspendWhy: 'service' };
   const ws = waitSummaryOf(run, (k) => k);
-  assert.ok(ws.text.includes('等待 service 会话回执'), '状态说明词形');
+  assert.ok(ws.text.includes('等待 service 会话回执'), '状态说明形态');
   assert.ok(ws.text.includes('无需操作'), '你需不需要动手');
   assert.deepEqual(runRescueActionsOf(run), [], '急救刀常规等待态不出');
   const html = manualControlCardHtml(run, (k) => k);
@@ -107,13 +107,13 @@ test('#326 P1-4 未达节点折叠一行汇总，空态不出「暂无产物」�
   const links = { hit: new Set(['b']), sessionOf: new Map(), lastAt: new Map() };
   const html = wfRunStepsArtifactsHtml(run, nodes, links, [], {}, { events: () => [] });
   assert.ok(html.includes('data-run-unreached-block'), '未达节点折叠块');
-  assert.ok(html.includes('4 个未到达的节点'), '一行汇总词形');
+  assert.ok(html.includes('4 个未到达的节点'), '一行汇总形态');
   assert.ok(!html.includes('暂无产物'), '无产物节点不出占位文案');
   assert.ok((html.match(/data-rn-node/g) || []).length >= 1, '到达/当前节点仍可点开详情');
 });
 
 /* ---------- P1-5 黑话翻译层 ---------- */
-test('#326 P1-5 黑话词形人话化（DocumentDiff/聚合键/rv 一致）', () => {
+test('#326 P1-5 黑话形态人话化（DocumentDiff/聚合键/rv 一致）', () => {
   assert.equal(humanWord('DocumentDiff'), '改动判决');
   const run = { run: 5, workflow: 'wf', status: 'running' };
   const trace = { trigger: { type: 'TriggerFired', dedupKey: 'fanout-key-abc' } };
@@ -146,7 +146,7 @@ test('#326 P1-6 节点时间线：到达亮/未达灰/失败红/挂起黄，点�
   assert.equal(runNodeTimelineStateOf(run, nodes[3], new Set()), 'unreached');
   const html = runNodeTimelineHtml(run, nodes, (k) => k);
   assert.ok(html.includes('data-run-node-timeline'), '时间线锚');
-  assert.ok(html.includes('rnt-suspended') && html.includes('rnt-failed') && html.includes('rnt-unreached'), '四态词形');
+  assert.ok(html.includes('rnt-suspended') && html.includes('rnt-failed') && html.includes('rnt-unreached'), '四态形态');
   assert.ok((html.match(/data-rn-node=/g) || []).length === 4, '点击展开复用 data-rn-node 通路');
   const ov = runNodeOverviewHtml(run, nodes, (k) => k);
   assert.ok(ov.includes('1 个未到达的节点'), '未达汇总一行');

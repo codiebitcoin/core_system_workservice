@@ -126,7 +126,7 @@ func usage(w io.Writer) {
   status                              控制面健康 + scheme 概览
   get <kind> [name] [--scope s]       对象清单/详情
   cat <kind> <name> [--scope s]       只打印对象正文
-  workflows                           工作流列表/现势
+  workflows                           工作流列表/当前
   runs [--stale] [--fail]              运行投影（--stale=僵尸 run 扫面报告；--fail=终态化+留痕）
   triggers [--resolve --type T [--involved k/s/n]]
                                       触发链观察面（GET /v1/triggers 留痕+execution 投影；
@@ -152,9 +152,9 @@ func usage(w io.Writer) {
   delete <kind>/<scope>/<name> [--rv N] --yes   对象删除（写面闸门同 apply；三账留痕）
   event publish --type T [--involved k/s/n] [--level L] [--dedup K]
   tick [--involved k/s/n] [--dedup K]  发布 ReconcileTick（系统事件触发 core-workflow）
-  loop [--dedup K]                     发布 LoopRequested（事件→wake 桥→拉起自循环）
+  loop [--dedup K]                     发布 LoopRequested（事件→wake 桥→启动自循环）
   task submit -f <file>                提交任务（apply kind=Task 同一写链）
-  task cancel <scope>/<name>           发 TaskCancelRequested（调度器每拍扫描迁移 canceled）
+  task cancel <scope>/<name>           发 TaskCancelRequested（调度器每轮扫描迁移 canceled）
 
 其他：
   version                              CLI + cored 版本
@@ -599,7 +599,7 @@ func (a *app) cmdProposals(args []string) int {
 }
 
 // cmdTriggers 触发链 CLI 观察面（issue #54）：把 cored 既有 /v1/triggers 两投影面搬到
-// 命令行——apply 落库→DocApplied 留痕（received/dropped/execution）与 dispatch 决策
+// 命令行——apply 入库→DocApplied 留痕（received/dropped/execution）与 dispatch 决策
 // （--resolve：matched/route/owner/execution）无需 curl 即可查询。写面零改动（只读 GET）。
 // disabled 计数仍随 runs 投影同屏（corectl runs），与本命令合看即「apply→触发留痕→
 // run 落没落/被 enabled 拦阻」三段全链观察。

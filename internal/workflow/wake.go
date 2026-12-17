@@ -1,13 +1,13 @@
-// wake.go —— agent 唤醒投影面（引擎主体第五段 v0.18——真实拉起第三子段：agent 触发面接线）。
+// wake.go —— agent 唤醒投影面（引擎主体第五段 v0.18——真实启动第三子段：agent 触发面接线）。
 // 事件语义锚（concepts/event.md 规则 6）：`<p>-agent` 族目标（root-agent/parent-agent——
 // root=builtinRoot 根 Agent，parent=involved 对象 ownerRefs 的 ParentAgent）在执行面=agent
 // 且装配层已登记接线（TriggerHub.WireExecutor(ExecAgent)）时，触发骨架把该绑定推进为一条
 // WakeRecord（一次唤醒的受理投影），查询面见 GET /v1/agents/wakes。
 //
 // 解耦边界（诚实投影，与 run.go/deliver.go 同构）：唤醒记录=唤醒已受理 + agent 锚投影——
-// **唤醒投影出现 ≠ agent 会话已被拉起**（真实拉起=agent-session 域/session spawn，属
+// **唤醒投影出现 ≠ agent 会话已被启动**（真实启动=agent-session 域/session spawn，属
 // declared-deferred；本面只证明触发面把事件接进了 agent 域）。无出站机器（与 deliver.go
-// 的差异点：送达面 v0.17 有出站注入，唤醒面暂无注入点——真实拉起落地轮在此扩接口）。
+// 的差异点：送达面 v0.17 有出站注入，唤醒面暂无注入点——真实启动落地轮在此扩接口）。
 //
 // route 与 cc 双路（与送达面同口径的声明）：run 投影只消费 route 主路（v0.15 口径），
 // 唤醒投影同时消费 route 主路与 cc 旁路——绑定落在哪一路由 Origin 字段留痕，不为旁路
@@ -23,9 +23,9 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/runtimestore"
 )
 
-// wake 状态词汇（v0.18 只有受理；真实拉起/session 语义落地轮在此扩枚举）。
+// wake 状态词汇（v0.18 只有受理；真实启动/session 语义落地轮在此扩枚举）。
 const (
-	WakeAccepted = "accepted" // 唤醒已受理（agent 锚投影在位；真实拉起 deferred）
+	WakeAccepted = "accepted" // 唤醒已受理（agent 锚投影在位；真实启动 deferred）
 )
 
 // WakeRecord 一条唤醒投影（agent 族绑定→agent 域的受理留痕；观测面非账本，
@@ -45,9 +45,9 @@ type WakeRecord struct {
 	SessionID  string // 会话锚（G-08：loop 会话关联——唤醒桥受理回执经 AttachSessionID 回填，
 	//                     export.go LoopWake 读面消费；空=未回填）
 	// Receipt 宿主 /wake/spawn 投递回执词（issue #49：accepted≠spawned 诚实口径补齐——
-	// 唤醒受理≠宿主会话已拉起）。空=宿主未回执/桥缺席/未观测
+	// 唤醒受理≠宿主会话已启动）。空=宿主未回执/桥缺席/未观测
 	// 非空=宿主 ack.status（缺席但已给会话锚=spawned 兜底）。瞬时光照：进程重启=未观测，
-	// 不持久化冒充历史拉起（会话锚才落 store）。
+	// 不持久化谎称历史启动（会话锚才落 store）。
 	Receipt string
 	At      time.Time // 唤醒受理时刻（收到留痕同刻）
 }
@@ -61,7 +61,7 @@ type WakeState struct {
 
 // WakeSink agent 触发面的唤醒投影落点（引擎主体第五段 v0.18）。
 // 解耦：hub 只把「执行面=agent ∧ 已接线」的绑定推进给 sink，不感知 agent 域内部
-// （真实拉起/session spawn/agent 池——agent-pool-machine.md 属余量）；扩展性：真实拉起
+// （真实启动/session spawn/agent 池——agent-pool-machine.md 属余量）；扩展性：真实启动
 // 落地换实现不动 hub。实现须**非阻塞**（hub 在订阅路径上锁内同步调用）且**不得回调 hub**
 // （进程内投影面）；origin 区分主/旁路。
 type WakeSink interface {
@@ -139,7 +139,7 @@ func (w *WakeLog) Wake(rec TriggerRecord, b ExecutorBinding, origin string) {
 		Type: rec.Type, DedupKey: rec.DedupKey, Route: rec.Route, Owner: rec.Owner,
 		At: rec.ReceivedAt,
 	})
-	// 写穿透（R-ENG §1）：受理词形同步 Append（受理即终态——同 wake id 重放 noop）。
+	// 写穿透（R-ENG §1）：受理形态同步 Append（受理即终态——同 wake id 重放 noop）。
 	if w.opts.Store != nil {
 		persistAppend("唤醒受理", w.opts.Store.AppendWake(wakeToRow(w.ring[len(w.ring)-1])))
 	}

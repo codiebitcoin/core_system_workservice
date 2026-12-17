@@ -1,4 +1,4 @@
-// mapping.go —— #269 证书→主体映射规则（k8s 词形：CN=user、O=groups、OU=roles）。
+// mapping.go —— #269 证书→主体映射规则（k8s 形态：CN=user、O=groups、OU=roles）。
 // 规则恒定且在签发与校验两侧同形编码——留痕=每次握手映射打一行结构化 stderr 审计。
 package certauth
 
@@ -12,7 +12,7 @@ import (
 // MapCertToSubject 证书→(user, groups, roles)。规则（k8s client cert 同款）：
 //
 //	CN (CommonName)      → user
-//	O  (Organization)    → groups（organizations/groups 词形）
+//	O  (Organization)    → groups（organizations/groups 形态）
 //	OU (OrganizationalUnit) → roles
 //
 // 服务端只信 CA 验过的证书——CN/O/OU 由 CA 签发面写入，客户端不可伪造（与
@@ -29,7 +29,7 @@ func AuditMap(serialHex string, user string, groups, roles []string) {
 	log.Printf("certauth: client-cert subject mapping serial=%s cn->user=%q o->groups=%v ou->roles=%v", serialHex, user, groups, roles)
 }
 
-// DescribeCert 调试词形（cert show CLI）。
+// DescribeCert 调试形态（cert show CLI）。
 func DescribeCert(crt *x509.Certificate) string {
 	user, groups, roles := MapCertToSubject(crt)
 	return fmt.Sprintf("serial=%s user=%q groups=%v roles=%v notAfter=%s revoked=见吊销账本",

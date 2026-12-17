@@ -44,7 +44,7 @@ test('#207 render(chatlist)：落 list 全屏骨架（无转录/composer/侧栏�
 test('#207 render(chatlist/:agent)：agent 入口仍是 list，写清语境并可回全部会话', () => {
   const { el } = screenEl();
   render(el, { route: 'chatlist', params: { agent: 'core-headless' }, go() {} });
-  assert.match(el.innerHTML, /core-headless 的会话/, 'agent 语境上屏');
+  assert.match(el.innerHTML, /core-headless 的会话/, 'agent 语境展示');
   assert.match(el.innerHTML, /data-go="chatlist"/, '回全部会话出口');
   assert.doesNotMatch(el.innerHTML, /data-cc-tr|data-cc-text/, '不被当成详情页');
 });
@@ -55,5 +55,5 @@ test('#207 main.js 路由表：#/chat 归并 chatlist；旧 #/chat/<uuid> 仍进
   assert.match(src, /__CC_CHAT_EDIT_TARGET__.*\) return lazyScreen\('chat'\)\(el, params\)/, '一次性编辑目标=直开编辑会话（R-UX-17 三段式批）');
   assert.match(src, /return router\.go\('chatlist'\);/, '无目标仍归并 list');
   assert.match(src, /isUuid\(a\)\) return lazyScreen\('chat'\)\(el, params\)/, '旧 uuid 深链保留详情');
-  assert.match(src, /router\.go\(a \? 'chatlist\/' \+ encodeURIComponent\(a\) : 'chatlist'\)/, 'agent 词形归并 list/:agent');
+  assert.match(src, /router\.go\(a \? 'chatlist\/' \+ encodeURIComponent\(a\) : 'chatlist'\)/, 'agent 形态归并 list/:agent');
 });

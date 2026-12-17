@@ -38,7 +38,7 @@ export function parseLsTreePin(stdout) {
   return m ? m[1].toLowerCase() : '';
 }
 
-/** 归一构建产物 version.json（兼容 buildTime/builtAt/built 三种时刻词形）。 */
+/** 归一构建产物 version.json（兼容 buildTime/builtAt/built 三种时刻形态）。 */
 export function normalizeBuildVersion(payload) {
   const d = payload && typeof payload === 'object' ? payload : {};
   const commit = clean(d.commit) || clean(d.shortCommit);

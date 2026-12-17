@@ -25,7 +25,7 @@ var serviceSpec = SpecView{
 	},
 }
 
-// fakeSpawner 拉起面测试替身（记录受理序）。
+// fakeSpawner 启动面测试替身（记录受理序）。
 type fakeSpawner struct{ seen []spawnReq }
 
 func (f *fakeSpawner) SpawnFromRun(run RunRecord, node NodeView) {
@@ -40,7 +40,7 @@ func serviceRunRec() TriggerRecord {
 	}
 }
 
-// 落点→挂起→拉起→完成续行→下一 service 节点再挂起（链式 developer-system→verify 通路）。
+// 落点→挂起→启动→完成续行→下一 service 节点再挂起（链式 developer-system→verify 通路）。
 func TestServiceNodeSuspendSpawnResume(t *testing.T) {
 	spawner := &fakeSpawner{}
 	runs := NewRunLog(&RunOptions{Specs: SpecFunc(func(string) SpecView { return serviceSpec }), ServiceSpawns: spawner})
@@ -52,12 +52,12 @@ func TestServiceNodeSuspendSpawnResume(t *testing.T) {
 	if last.Phase != "Analyzing" || last.Status != RunRunning {
 		t.Fatalf("受理首步相位/状态=%s/%s，欲 Analyzing/running", last.Phase, last.Status)
 	}
-	// 第一拍：Analyzing→Executing（service 节点）——挂起+拉起。
+	// 第一拍：Analyzing→Executing（service 节点）——挂起+启动。
 	runs.Advance()
 	st = runs.State()
 	last = st.Runs[len(st.Runs)-1]
 	if last.Phase != "Executing" || last.Status != RunSuspended || last.SuspendWhy != SuspendService {
-		t.Fatalf("service 落点相位/状态/因由=%s/%s/%s，欲 Executing/suspended/service", last.Phase, last.Status, last.SuspendWhy)
+		t.Fatalf("service 落点相位/状态/原因=%s/%s/%s，欲 Executing/suspended/service", last.Phase, last.Status, last.SuspendWhy)
 	}
 	h := last.History[len(last.History)-1]
 	if h.On != EdgeServiceSpawn || h.To != "Executing" {
@@ -66,33 +66,33 @@ func TestServiceNodeSuspendSpawnResume(t *testing.T) {
 	if len(spawner.seen) != 1 || spawner.seen[0].node.Service != "developer-system" ||
 		spawner.seen[0].node.Op != "develop" || spawner.seen[0].node.Role != "role/dev-ops" ||
 		len(spawner.seen[0].node.ContextFields) != 2 {
-		t.Fatalf("拉起请求投影不符: %+v", spawner.seen)
+		t.Fatalf("启动请求投影不符: %+v", spawner.seen)
 	}
-	// 挂起态不被推进拍重复触发（幂等——单飞）。
+	// 挂起态不被推进轮重复触发（幂等——单飞）。
 	runs.Advance()
 	if len(spawner.seen) != 1 {
-		t.Fatalf("挂起态被重复拉起: %d 次", len(spawner.seen))
+		t.Fatalf("挂起态被重复启动: %d 次", len(spawner.seen))
 	}
 	// 完成信号续行（携带会话锚）。
 	runs.ServiceSignal(TriggerRecord{Type: SignalServiceDone, Involved: "Workflow/global/dev-loop"}, "sess-123")
 	st = runs.State()
 	last = st.Runs[len(st.Runs)-1]
 	if last.Status != RunRunning || last.SuspendWhy != "" {
-		t.Fatalf("续行后状态/因由=%s/%s，欲 running/空", last.Status, last.SuspendWhy)
+		t.Fatalf("续行后状态/原因=%s/%s，欲 running/空", last.Status, last.SuspendWhy)
 	}
 	h = last.History[len(last.History)-1]
 	if h.On != EdgeServiceSpawnResume || h.SessionID != "sess-123" {
 		t.Fatalf("续行行 on/session=%s/%s，欲 service-resume/sess-123", h.On, h.SessionID)
 	}
-	// 第二拍：Executing→Verifying（又是 service 节点）——链式再挂起再拉起。
+	// 第二轮：Executing→Verifying（又是 service 节点）——链式再挂起再启动。
 	runs.Advance()
 	st = runs.State()
 	last = st.Runs[len(st.Runs)-1]
 	if last.Phase != "Verifying" || last.Status != RunSuspended || last.SuspendWhy != SuspendService {
-		t.Fatalf("verify 落点相位/状态/因由=%s/%s/%s，欲 Verifying/suspended/service", last.Phase, last.Status, last.SuspendWhy)
+		t.Fatalf("verify 落点相位/状态/原因=%s/%s/%s，欲 Verifying/suspended/service", last.Phase, last.Status, last.SuspendWhy)
 	}
 	if len(spawner.seen) != 2 || spawner.seen[1].node.Op != "acceptance" {
-		t.Fatalf("第二落点拉起投影不符: %+v", spawner.seen)
+		t.Fatalf("第二落点启动投影不符: %+v", spawner.seen)
 	}
 	// 重复完成信号防护面在装配层桥（MarkCompleted 幂等——TestServiceSpawnLogLifecycle 锚定）；
 	// 本面是裸迁移原语，断言「异锚完成信号=零作用」：involved 指向别的 workflow 不误续本锚。
@@ -106,7 +106,7 @@ func TestServiceNodeSuspendSpawnResume(t *testing.T) {
 }
 
 // #174 no-op 显式化：ServiceSpawner 缺席（nil）——service 节点不再静默纯查表推进
-// （run 冒充 converged 不可信），而是显式失败终态 + history 落缺口因由。
+// （run 谎称 converged 不可信），而是显式失败终态 + history 落缺口原因。
 func TestServiceNodeNoSpawnerExplicitFail(t *testing.T) {
 	runs := NewRunLog(&RunOptions{Specs: SpecFunc(func(string) SpecView { return serviceSpec })})
 	runs.StartRun(serviceRunRec(), ExecutorBinding{Executor: ExecWorkflow, Target: "workflows/dev-loop"})
@@ -147,12 +147,12 @@ func TestServiceSpawnLogLifecycle(t *testing.T) {
 	}
 }
 
-// #148 会话锚 + 宿主日志路径独立回填：锚缺席但日志路径在场也落账（前端抽屉兜底词形），
+// #148 会话锚 + 宿主日志路径独立回填：锚缺席但日志路径在场也入库（前端抽屉兜底形态），
 // 二者皆空=noop；AttachSession 原签名保持兼容。
 func TestServiceSpawnAttachSessionMeta(t *testing.T) {
 	log := NewServiceSpawnLog(nil)
 	rec := log.Dispatch(ServiceSpawnRecord{Run: 9, Node: "developer-system", Status: SpawnSpawned})
-	// 日志先行、锚后到（宿主日志路径随回执先落账）。
+	// 日志先行、锚后到（宿主日志路径随回执先入库）。
 	if !log.AttachSessionMeta(rec.Seq, "", "/tmp/host.log") {
 		t.Fatal("日志路径单独回填未命中")
 	}

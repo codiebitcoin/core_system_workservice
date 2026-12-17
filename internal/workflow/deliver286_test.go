@@ -1,7 +1,7 @@
 // deliver286_test.go —— issue #286 送达面收敛验收：
 // ① 通配 notification/* 绑定落具体用户 → 通道投影 AssigneeChannel 真值（未绑定保留 "*"）；
 // ② failed 指数退避重试（尝试次数上限、逐次留账 Attempts/Error、成功即止、Close 取消退避）；
-// ③ DefaultOutboundWorkers=4（并发缺省词形翻转）。
+// ③ DefaultOutboundWorkers=4（并发缺省形态翻转）。
 package workflow
 
 import (
@@ -43,7 +43,7 @@ func TestDeliver286ChannelProjection(t *testing.T) {
 		ExecutorBinding{Executor: ExecNotification, Target: Wildcard}, OriginRoute)
 	st := d.State()
 	if st.Deliveries[0].Channel != Wildcard {
-		t.Fatalf("未绑定送达通道应保留诚实词形 *: %+v", st.Deliveries[0])
+		t.Fatalf("未绑定送达通道应保留诚实形态 *: %+v", st.Deliveries[0])
 	}
 	st2 := d2.State()
 	if st2.Deliveries[0].Channel != "im/feishu" {
@@ -102,7 +102,7 @@ func TestDeliver286RetryExhausted(t *testing.T) {
 		if st.Failed == 1 {
 			r := st.Deliveries[0]
 			if r.Status != DeliverFailed || r.Attempts != 2 || r.Error != "恒失败" {
-				t.Fatalf("耗尽词形不符（failed/attempts=2/Error 留账）: %+v", r)
+				t.Fatalf("耗尽形态不符（failed/attempts=2/Error 留账）: %+v", r)
 			}
 			if atomic.LoadInt32(&calls) != 2 {
 				t.Fatalf("实际调用应恰 2 次: %d", calls)
@@ -117,7 +117,7 @@ func TestDeliver286RetryExhausted(t *testing.T) {
 	}
 }
 
-// TestDeliver286CloseCancelsBackoff ②：Close 取消退避——挂起重试的送达终局 failed 不空转。
+// TestDeliver286CloseCancelsBackoff ②：Close 取消退避——挂起重试的送达终局 failed 不空运行。
 func TestDeliver286CloseCancelsBackoff(t *testing.T) {
 	block := make(chan struct{})
 	stub := failOutbound{fn: func() error { <-block; return errors.New("挂死") }}
@@ -130,7 +130,7 @@ func TestDeliver286CloseCancelsBackoff(t *testing.T) {
 	close(block)                      // 放行首轮 → 失败 → 进小时级退避
 	time.Sleep(30 * time.Millisecond)
 	start := time.Now()
-	d.Close() // 取消退避：不小时空转
+	d.Close() // 取消退避：不小时空运行
 	if el := time.Since(start); el > 3*time.Second {
 		t.Fatalf("Close 应取消退避即刻返回，实耗 %s", el)
 	}

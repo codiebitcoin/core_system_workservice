@@ -62,7 +62,7 @@ func nameSegments(name string) []string {
 	return segs
 }
 
-// backfillRow 单对象补全行（报告词形——可审计）。
+// backfillRow 单对象补全行（报告形态——可审计）。
 type backfillRow struct {
 	Kind       string   `json:"kind"`
 	Scope      string   `json:"scope"`
@@ -214,7 +214,7 @@ func registerContextBackfill(mux *http.ServeMux, d *deps) {
 				continue
 			}
 			if hasDeclaredTags(cur.Content) {
-				// 归一化通道：v1 误写 map 词形（kind/name/surface 键）→ 重写解析器同源 list
+				// 归一化通道：v1 误写 map 形态（kind/name/surface 键）→ 重写解析器同源 list
 				if !normalizeTagShape(ctx, repo, cur, dv.Kind, dv.Name, d.o.contextIdx) {
 					rep.Skipped++
 					continue
@@ -231,7 +231,7 @@ func registerContextBackfill(mux *http.ServeMux, d *deps) {
 			title, digest := docTitleDigest(cur.Content)
 			nameTags := nameSegments(dv.Name)
 			surface := contextidx.DeriveTags(dv.Name + " " + title + " " + digest + " " + dv.Kind)
-			// 词形=解析器同源 [{tag, tag_type}]（tagsOf 读侧契约——map 词形不入索引）
+			// 形态=解析器同源 [{tag, tag_type}]（tagsOf 读侧契约——map 形态不入索引）
 			tagList := []map[string]string{
 				{"tag": strings.ToLower(dv.Kind), "tag_type": "kind"},
 			}
@@ -305,8 +305,8 @@ func registerContextBackfill(mux *http.ServeMux, d *deps) {
 	})
 }
 
-// normalizeTagShape v1 map 词形（kind/name/surface 键）→ 解析器同源 [{tag,tag_type}] list。
-// 返回 true=已重写落库；false=词形本就合规或不可修（调用方按 skipped 处理）。
+// normalizeTagShape v1 map 形态（kind/name/surface 键）→ 解析器同源 [{tag,tag_type}] list。
+// 返回 true=已重写入库；false=形态本就合规或不可修（调用方按 skipped 处理）。
 func normalizeTagShape(ctx context.Context, repo repository.Repository, cur *repository.Object, kind, name string, cix any) bool {
 	var root yaml.Node
 	if err := yaml.Unmarshal(cur.Content, &root); err != nil || len(root.Content) == 0 {
@@ -334,7 +334,7 @@ func normalizeTagShape(ctx context.Context, repo repository.Repository, cur *rep
 		}
 	}
 	if tagsNode == nil || tagsNode.Kind != yaml.MappingNode {
-		return false // 非 map 词形=本就合规（或根 tags 词形）——不动
+		return false // 非 map 形态=本就合规（或根 tags 形态）——不动
 	}
 	lowerKind := strings.ToLower(kind)
 	tagList := []map[string]string{{"tag": lowerKind, "tag_type": "kind"}}
@@ -374,7 +374,7 @@ func normalizeTagShape(ctx context.Context, repo repository.Repository, cur *rep
 	return true
 }
 
-// mapKeyScalar map 词形节点取标量串。
+// mapKeyScalar map 形态节点取标量串。
 func mapKeyScalar(m *yaml.Node, key string) string {
 	for i := 0; i+1 < len(m.Content); i += 2 {
 		if m.Content[i].Value == key && m.Content[i+1].Kind == yaml.ScalarNode {
@@ -384,7 +384,7 @@ func mapKeyScalar(m *yaml.Node, key string) string {
 	return ""
 }
 
-// mapKeyList map 词形节点取字符串列表（surface 序列）。
+// mapKeyList map 形态节点取字符串列表（surface 序列）。
 func mapKeyList(m *yaml.Node, key string) []string {
 	for i := 0; i+1 < len(m.Content); i += 2 {
 		if m.Content[i].Value == key && m.Content[i+1].Kind == yaml.SequenceNode {

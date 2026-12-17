@@ -1,9 +1,9 @@
 /* sessionctx.js —— 会话上下文面板（G-14：ContextPack/TagCtxShard/takeBudget 查看 + 编辑分叉）。
  * 数据流：GET /v1/sessions/{id}/context（apiserver routes_sessions.go 契约面）→ normalizeContext()
- * 归一 → 渲染；编辑分叉=PUT 全量覆盖（乐观锁 baseRevision，409=显式冲突词形不静默重基）+
- * POST …/revert 撤销（服务端写前快照恢复）。写面随 --allow-apply 门控——405=诚实关断词形
+ * 归一 → 渲染；编辑分叉=PUT 全量覆盖（乐观锁 baseRevision，409=显式冲突形态不静默重基）+
+ * POST …/revert 撤销（服务端写前快照恢复）。写面随 --allow-apply 门控——405=诚实关断形态
  * 诚实纪律：本代无三段式装配器，pack.degraded=true——
- * chunks=索引 TopK 候选投影（面板明示词形）。
+ * chunks=索引 TopK 候选投影（面板明示形态）。
  * 纯函数（parseTagInput/capTags/normalizeContext/buildSavePayload/renderSessionCtx）零 DOM
  * 依赖——node 单测机械直测口径；样式只用 styles/ 三件既有体系类，零新 CSS。 */
 
@@ -17,7 +17,7 @@ const PANEL = new Map();
 
 /* ---------- 纯逻辑（node 单测直测） ---------- */
 
-/** tag 输入解析：逗号/空白（含中文逗号顿号）分隔 → 去空词形数组。 */
+/** tag 输入解析：逗号/空白（含中文逗号顿号）分隔 → 去空形态数组。 */
 export function parseTagInput(raw) {
   return String(raw == null ? '' : raw)
     .split(/[\s,，、]+/)
@@ -26,7 +26,7 @@ export function parseTagInput(raw) {
 }
 
 /** ContextPolicy.packLimits 装配面收敛（保序去重；总 ≤maxTotal、每 tagType ≤maxPerType；
- * 裸 tag 归 type=''——与后端 splitTagKey 同词形）。返回 {kept, dropped}。 */
+ * 裸 tag 归 type=''——与后端 splitTagKey 同形态）。返回 {kept, dropped}。 */
 export function capTags(tags, maxTotal = 20, maxPerType = 5) {
   const kept = [];
   const dropped = [];
@@ -47,7 +47,7 @@ export function capTags(tags, maxTotal = 20, maxPerType = 5) {
 }
 
 /** GET 载荷 → 视图模型。
- * shardsFacePresent=false=分片缓存面缺席（后端 shards:null）——渲染区显式降级词形。 */
+ * shardsFacePresent=false=分片缓存面缺席（后端 shards:null）——渲染区显式降级形态。 */
 export function normalizeContext(data) {
   const d = data && typeof data === 'object' ? data : {};
   const pack = d.pack && typeof d.pack === 'object' ? d.pack : {};
@@ -116,8 +116,8 @@ export function normalizeContext(data) {
   };
 }
 
-/** 编辑分叉 payload 构建（表单输入 → PUT 载荷；非法=ok:false 携诚实错误词形）。
- * 乐观锁基准=面板当前 override.revision（无覆盖=0）；fieldManager 词形=console:web。 */
+/** 编辑分叉 payload 构建（表单输入 → PUT 载荷；非法=ok:false 携诚实错误形态）。
+ * 乐观锁基准=面板当前 override.revision（无覆盖=0）；fieldManager 形态=console:web。 */
 export function buildSavePayload(model, input) {
   const pol = (model && model.policy) || {};
   const min = Number(pol.minTakeBudget) || 0;
@@ -284,7 +284,7 @@ function formHtml(m) {
     '</div>';
 }
 
-/** 面板整卡渲染（纯函数——输入模型 → HTML 词形）。 */
+/** 面板整卡渲染（纯函数——输入模型 → HTML 形态）。 */
 export function renderSessionCtx(m) {
   const headChips =
     (m.degraded ? chip(tr('索引候选投影'), 'warn') : '') +
@@ -335,7 +335,7 @@ function paint(box, ctx, id, model) {
 
 async function refresh(ctx, id, box) {
   const r = await ctx.api.sessionContext(id);
-  if (!r.ok || focusIn(box)) return; // 读失败保留旧词形；编辑态不重绘（焦点保真）
+  if (!r.ok || focusIn(box)) return; // 读失败保留旧形态；编辑态不重绘（焦点保真）
   paint(box, ctx, id, normalizeContext(r.data));
 }
 

@@ -5,7 +5,7 @@
 // rebuildThreshold 缺省 75 只对高相关条目失效重建）、rule/rule_doc.md R-DOC-9
 // （frontmatter metadata.trace 双向 1:N 追踪）、acceptance/bugs/bug.md B2/B5/B11。
 //
-// 红线：纯读侧派生——零 DocType、零落库、零写路径（索引与分片缓存删掉可重建，
+// 红线：纯读侧派生——零 DocType、零入库、零写路径（索引与分片缓存删掉可重建，
 // 权威=repository 对象面）；索引构建 O(N) 一次 + 单对象 chunk 增量（BUG-005：
 // DocApplied 只重切更新对象自身的索引块，其余条目零重算）；find 只用索引字段
 // （tags/keywords/scope），不全库扫正文。
@@ -27,13 +27,13 @@ import (
 
 // ───────────────────────── 索引条目模型 ─────────────────────────
 
-// Tag 打标对（frontmatter tags：[{tag, tag_type}]——R-DOC-6 侧车同词形）。
+// Tag 打标对（frontmatter tags：[{tag, tag_type}]——R-DOC-6 侧车同形态）。
 type Tag struct {
 	Tag     string `json:"tag"`
 	TagType string `json:"tag_type"`
 }
 
-// Key 对象键词形 kind/scope/name（involvedRef 惯例）。
+// Key 对象键形态 kind/scope/name（involvedRef 惯例）。
 func (t Tag) Key() string {
 	if t.TagType == "" {
 		return t.Tag
@@ -71,7 +71,7 @@ type Doc struct {
 	Digest         string   `json:"digest,omitempty"`
 	Trace          Trace    `json:"-"`
 	// bundle 上游链（R-TYPE-4 / scheme v2.1 P1）：仅 kind=Scheme 条目携带——五指针 role→
-	// 声明原文（core://|self:// 词形，判定归 scheme.DocChain）+ spec.kinds[].kind 名清单
+	// 声明原文（core://|self:// 形态，判定归 scheme.DocChain）+ spec.kinds[].kind 名清单
 	// （DocChain(kind) 定位声明该 kind 的 bundle）。缺席=零值=链未声明（≠断裂）。
 	ChainRefs   map[string]string `json:"-"`
 	BundleKinds []string          `json:"-"`
@@ -100,7 +100,7 @@ type Index struct {
 	kinds    func() []string // kind 枚举（scheme.ListKinds 适配；nil=单 kind 注入测试）
 	shards   *ShardCache
 	evo      *EvolutionState // 打分演化派生面
-	version  atomic.Int64    // 索引版本（每次增量推进——分片缓存键词形 cacheKey 用）
+	version  atomic.Int64    // 索引版本（每次增量推进——分片缓存键形态 cacheKey 用）
 
 	// #177 向量语义检索：Embedder 装配面 + 内存向量索引（embMu 独立锁——与 docs 写分离）。
 	embMu    sync.RWMutex
@@ -112,8 +112,8 @@ type Index struct {
 	designMu  sync.RWMutex
 	designSrc DesignSource
 
-	// bundle 上游链词形映射根（R-TYPE-4：core://=core_system 仓根、self://=docsRoot；
-	// 装配层 SetChainRoots 注入。零值=该词形判不了——诚实降级，不误报断裂）。
+	// bundle 上游链形态映射根（R-TYPE-4：core://=core_system 仓根、self://=docsRoot；
+	// 装配层 SetChainRoots 注入。零值=该形态判不了——诚实降级，不误报断裂）。
 	chainRoots scheme.ChainRoots
 }
 
@@ -227,7 +227,7 @@ func (ix *Index) SetVectors(v *VectorIndex) {
 	ix.vectors = v
 }
 
-// EmbedAll 全量嵌入（Build 后装配路径；逐文档 title+digest 词形——嵌入失败=显式报错
+// EmbedAll 全量嵌入（Build 后装配路径；逐文档 title+digest 形态——嵌入失败=显式报错
 // 返回，已入册向量保留（诚实部分降级，不整册回滚）。Embedder 缺席=nil 零操作。
 func (ix *Index) EmbedAll(ctx context.Context) error {
 	ix.embMu.RLock()
@@ -316,7 +316,7 @@ func (ix *Index) UpdateObject(o *repository.Object) bool {
 			ix.mu.Unlock()
 			return false
 		}
-		removed = old // 摘除前留档：分片失效按删除前词形打分（G-18）
+		removed = old // 摘除前留档：分片失效按删除前形态打分（G-18）
 		delete(ix.docs, key)
 	} else {
 		ix.resynthesizeLocked(d, evo) // Δ_emp 重投影（无演化面=同值）
@@ -356,7 +356,7 @@ func (ix *Index) PutDoc(d *Doc) bool {
 
 // Remove 文档删除失效面（G-18/R-CTX-5 删除即失效）：摘除索引 chunk ∧ 对受影响分片标
 // stale——删后 find 立即不命中（Find 读 chunk 集，无需等 rebuild）。仓库侧文档删除路径
-// 装配钩子的唯一落点（同步调用一次即可；事件跟随路 Start 的 Get 失败词形同走本实现）。
+// 装配钩子的唯一落点（同步调用一次即可；事件跟随路 Start 的 Get 失败形态同走本实现）。
 // 返回是否确有删除（键不在册=false 幂等）。
 func (ix *Index) Remove(kind, scope, name string) bool {
 	return ix.UpdateObject(&repository.Object{Kind: kind, Scope: scope, Name: name})
@@ -375,8 +375,8 @@ func (ix *Index) Get(kind, scope, name string) (*Doc, bool) {
 	return &cp, true
 }
 
-// GetByKey involved 锚词形（Kind/scope/name 三段）→ 索引条目快照（docwatch 观察面消费；
-// DesignDoc/<repo>/<path> 多段词形=不支持——索引条目键恒三段）。缺席=false。
+// GetByKey involved 锚形态（Kind/scope/name 三段）→ 索引条目快照（docwatch 观察面消费；
+// DesignDoc/<repo>/<path> 多段形态=不支持——索引条目键恒三段）。缺席=false。
 func (ix *Index) GetByKey(involved string) (*Doc, bool) {
 	segs := strings.Split(involved, "/")
 	if len(segs) < 3 {
@@ -385,7 +385,7 @@ func (ix *Index) GetByKey(involved string) (*Doc, bool) {
 	return ix.Get(segs[0], strings.Join(segs[1:len(segs)-1], "/"), segs[len(segs)-1])
 }
 
-// CodeDocs 代码索引条目快照（scope=code/<repo> 词形——docwatch 文档↔代码影响面打分源；
+// CodeDocs 代码索引条目快照（scope=code/<repo> 形态——docwatch 文档↔代码影响面打分源；
 // 零代码条目=空切片诚实缺席）。
 func (ix *Index) CodeDocs() []*Doc {
 	ix.mu.RLock()
@@ -444,7 +444,7 @@ func (ix *Index) start(ctx context.Context, bus *eventbus.Bus, includeObjects bo
 			if !ok {
 				continue
 			}
-			// 单对象读回 + 自身 chunk 重切（读失败=对象已删——删除词形与坏对象同路：
+			// 单对象读回 + 自身 chunk 重切（读失败=对象已删——删除形态与坏对象同路：
 			// 摘除 chunk + 分片失效，G-18 删后 find 立即不命中）。
 			o, err := ix.src.Get(ctx, kind, scope, name)
 			if err != nil {
@@ -473,7 +473,7 @@ func splitInvolved(involved string) (kind, scope, name string, ok bool) {
 
 // ───────────────────────── find / 投影 ─────────────────────────
 
-// FindQuery find 输入（query-doc 虚构输入：q=关键词词形、tags=tagType:tag 或 tag）。
+// FindQuery find 输入（query-doc 虚构输入：q=关键词形态、tags=tagType:tag 或 tag）。
 type FindQuery struct {
 	Q                   string
 	Tags                []string
@@ -487,7 +487,7 @@ type Hit struct {
 	Doc       Doc
 	Score     float64   `json:"score"`     // 0–100（一位小数）
 	Relevance Breakdown `json:"relevance"` // 四因子分项
-	Why       string    `json:"why"`       // 确定性归因（tag/关键词/scope 命中词形）
+	Why       string    `json:"why"`       // 确定性归因（tag/关键词/scope 命中形态）
 }
 
 // Find TopK 检索：query-doc（q/tags 虚构）× 全索引 Relevance 排序（只用索引字段，
@@ -608,7 +608,7 @@ func sharedTags(a, b *Doc) []Tag {
 	return out
 }
 
-// matchTag 取 b 侧实际命中的 tag（词形归 b——投影真实 tagType）。
+// matchTag 取 b 侧实际命中的 tag（形态归 b——投影真实 tagType）。
 func matchTag(tags []Tag, t Tag) Tag {
 	for _, x := range tags {
 		if x.Tag == t.Tag {

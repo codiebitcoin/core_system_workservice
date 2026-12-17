@@ -1,14 +1,14 @@
 /* w7lines_split.test.mjs —— #100 分行律 web 侧机械闸：
- * 活体样例（concept-visibility 结果注记一段墙）逐行、幂等、空/单事项零翻转、
+ * 实际样例（concept-visibility 结果注记一段墙）逐行、幂等、空/单事项零翻转、
  * 引用串逐条、长度兜底、结果注记渲染（pre-wrap + XSS 转义 + 零「建议分行」）、词条在册。 */
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { enEntries, w7SplitLines as splitLines, w7NeedsLineSplit as needsLineSplit, w7ResultNoteHtml as resultNoteHtml } from '../src/core/i18n-en.js';
 
-const LIVE_WALL = 'V 批 22/22 销项完成：core_system_workservice agent/concept-visibility 三提交（495d366 V 批全量 / b177997 merge 57e71a8 S 批 / f349675 index 清理）; 待合并队列落地：web npm test 70 pass 0 fail；Playwright 活体 16/16 pass 0 pageerror；Verify 通过（R-TYPE-3 code=personal-info+max-file-lines+connectops audit unbound 显式、agent=独立 verifier verdict:pass、human=待用户）；V-18 两条路径实测后端-前端直调 403 fail-closed → 后端新增 GET /v1/code-audit/findings 只读投影（snapshot.codeAudit）；落地需合并 agent/concept-visibility→main 并重建 cored 后端只读面才生效';
+const LIVE_WALL = 'V 批 22/22 销项完成：core_system_workservice agent/concept-visibility 三提交（495d366 V 批全量 / b177997 merge 57e71a8 S 批 / f349675 index 清理）; 待合并队列落地：web npm test 70 pass 0 fail；Playwright 实际 16/16 pass 0 pageerror；Verify 通过（R-TYPE-3 code=personal-info+max-file-lines+connectops audit unbound 显式、agent=独立 verifier verdict:pass、human=待用户）；V-18 两条路径实测后端-前端直调 403 fail-closed → 后端新增 GET /v1/code-audit/findings 只读投影（snapshot.codeAudit）；落地需合并 agent/concept-visibility→main 并重建 cored 后端只读面才生效';
 
-test('活体结果注记：一段墙 → ≥8 行，提交/验证/待办各自成行', () => {
+test('实际结果注记：一段墙 → ≥8 行，提交/验证/待办各自成行', () => {
   assert.equal(needsLineSplit(LIVE_WALL), true);
   const got = splitLines(LIVE_WALL);
   const lines = got.split('\n');
@@ -17,7 +17,7 @@ ${got}`);
   for (const want of [
     '495d366 V 批全量', 'b177997 merge 57e71a8 S 批', 'f349675 index 清理',
     '待合并队列落地：web npm test 70 pass 0 fail',
-    'Playwright 活体 16/16 pass 0 pageerror',
+    'Playwright 实际 16/16 pass 0 pageerror',
     'agent=独立 verifier verdict:pass', 'human=待用户',
     '落地需合并 agent/concept-visibility→main 并重建 cored 后端只读面才生效',
   ]) {
@@ -40,8 +40,8 @@ test('幂等 + 空/单事项零翻转 + 分类空行保留', () => {
 });
 
 test('枚举序号 / 分号 / 引用串 / 长行兜底', () => {
-  assert.equal(splitLines('做了三件事：1. 提交修复 2. 跑通测试 3. 写回回评'),
-    '做了三件事：\n1. 提交修复\n2. 跑通测试\n3. 写回回评');
+  assert.equal(splitLines('做了三件事：1. 提交修复 2. 跑通测试 3. 写回回帖'),
+    '做了三件事：\n1. 提交修复\n2. 跑通测试\n3. 写回回帖');
   assert.equal(splitLines('提交完成；验证通过；待用户审批'), '提交完成\n验证通过\n待用户审批');
   assert.equal(needsLineSplit('提交完成；验证通过'), false, '规则4：第2个分号才算违规');
   const refs = splitLines('提交（abc1234 修了 A / def5678 修了 B / feed123 修了 C）');

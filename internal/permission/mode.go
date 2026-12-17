@@ -1,7 +1,7 @@
 // Package permission —— agent 权限模式四态（permission.md 规则 6，2026-12-10 用户裁定）。
 //
 // 设计权威：core_system/concepts/permission.md 规则 6（auto/pass/deny/ask + authLevel 1..5）。
-// 本文件是判定实现面；文档权威在 core_system，本仓不重复落文档词形。
+// 本文件是判定实现面；文档权威在 core_system，本仓不重复落文档形态。
 //
 // 四态语义（用户裁定原文）：
 //   - pass：不判断，所有操作直接放行（跳过 role 查表与敏感度评估）
@@ -44,8 +44,8 @@ func (m Mode) Valid() bool {
 	return false
 }
 
-// ParseMode 解析并校验四态词形；未声明/非法 → ok=false（调用方回落缺省 auto）。
-// 命中大小写不敏感，统一归一为小写词形（与 scheme 词表零漂移）。
+// ParseMode 解析并校验四态形态；未声明/非法 → ok=false（调用方回落缺省 auto）。
+// 命中大小写不敏感，统一归一为小写形态（与 scheme 词表零漂移）。
 func ParseMode(v any) (Mode, bool) {
 	s, ok := v.(string)
 	if !ok {
@@ -84,7 +84,7 @@ func ParseAuthLevel(v any) (int, bool) {
 }
 
 // ActionSensitivity 动作内在敏感度 1..5（与 authLevel 叠加后决定是否升级 ask）。
-// 词形复用 permission.md 既有高危口径（规则 3 留痕 / 规则 5 授权面写=高敏）：
+// 形态复用 permission.md 既有高危口径（规则 3 留痕 / 规则 5 授权面写=高敏）：
 //
 //	delete/approve/disable/revoke           = 5（高危动作）
 //	write/apply/call 命中 scheme/role/权限域 = 5；其余 = 3
@@ -212,7 +212,7 @@ func ModeToSandbox(mode Mode) string {
 	}
 }
 
-// SandboxToMode 宿主沙箱档 → 四态（兼容既有 scheme 的 permissionMode 词形；
+// SandboxToMode 宿主沙箱档 → 四态（兼容既有 scheme 的 permissionMode 形态；
 // 未知档 fail-safe 到缺省 auto，不放大权限）。
 func SandboxToMode(s string) Mode {
 	switch Mode(strings.ToLower(strings.TrimSpace(s))) {

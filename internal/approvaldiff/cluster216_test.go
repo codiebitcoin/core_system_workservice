@@ -1,5 +1,5 @@
-// cluster216_test.go —— #216 judge 合判按面聚类：同面/同主题 issue 合并 plan-item、
-// 3–5 上限拆批、与在途/防重滤重逐 issue 兼容。
+// cluster216_test.go —— #216 judge 研判按面聚类：同面/同主题 issue 合并 plan-item、
+// 3–5 上限拆批、与在途/防重复滤重逐 issue 兼容。
 package approvaldiff
 
 import (
@@ -23,7 +23,7 @@ func TestParsePlanJSONClusterStringKeys(t *testing.T) {
 		`{"key":"213","title":"另一面","action":"fix","cluster":[{"key":"213"}]}]}`
 	_, _, items, err := parsePlanJSON(raw)
 	if err != nil {
-		t.Fatalf("cluster 字符串词形应可解析: %v", err)
+		t.Fatalf("cluster 字符串形态应可解析: %v", err)
 	}
 	if len(items) != 3 || len(items[0].Cluster) != 3 {
 		t.Fatalf("簇员解析失败: %+v", items)
@@ -139,8 +139,8 @@ func TestIssueFileDomain(t *testing.T) {
 	cases := []struct{ in, want string }{
 		{"首页默认 console 化：web/src/console.tsx 与 dsh 端口", "web/src"},
 		{"修改 internal/workflow/fanout.go 的验证", "internal/workflow"},
-		{"同面 ui/docs/engine 词形不应误判为路径", ""},
-		{"cmd/cored/ops_bridge.go 回评", "cmd/cored"},
+		{"同面 ui/docs/engine 形态不应误判为路径", ""},
+		{"cmd/cored/ops_bridge.go 回帖", "cmd/cored"},
 	}
 	for _, c := range cases {
 		if got := issueFileDomain(c.in); got != c.want {
@@ -206,7 +206,7 @@ spec:
 	}
 	o, err := repo.Get(context.Background(), "WorkflowPlan", "global", "plan-run216")
 	if err != nil {
-		t.Fatalf("计划未落库: %v", err)
+		t.Fatalf("计划未入库: %v", err)
 	}
 	_, _, items, ok := parsePlanDoc(string(o.Content))
 	if !ok || len(items) != 2 {

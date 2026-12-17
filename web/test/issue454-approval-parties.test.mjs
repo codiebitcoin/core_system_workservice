@@ -1,10 +1,10 @@
 /* issue454-approval-parties.test.mjs —— #454 机械验收（permission.md 规则 9 + 规则 7）：
  * ① 详情页三块前出「申请方 → 裁决方」信息条（裁决方=当前登录主体；缺席=诚实「未见账」）；
  * ② 审批卡（run/escalate/proposal/event/bind/draft）都带申请方标注——谁申请、谁在批；
- * ③ 理由原文（justification/summary/reason）随卡上屏——批准前看得到「为什么申请」；
+ * ③ 理由原文（justification/summary/reason）随卡展示——批准前看得到「为什么申请」；
  * ④ 授权确认=独立分面（data-ap-grant-facet）：申请方/permissionScope/action/记忆键/rv/
  *    justification——不复用审批页 confirm 文案（规则 7 分面）；
- * ⑤ 授权记忆落账：批准成功 → POST /v1/authorizations/grant（键=workflow+action，rv 随行）；
+ * ⑤ 授权记忆入库：批准成功 → POST /v1/authorizations/grant（键=workflow+action，rv 随行）；
  * ⑥ apply_log 申请方投影三键：subject/fieldManager/reasonRef + policyDecisions/provenance
  *    在 GET /v1/history 投影行内（后端 routes_read.go 同源直投）。 */
 import { test } from 'node:test';
@@ -48,11 +48,11 @@ test('申请方回捞：subject/fieldManager/reasonRef 逐字段直投，缺席=
   assert.equal(applicantJustificationOf({ reasonRef: 'console:approve:x' }), 'console:approve:x');
   assert.equal(applicantJustificationOf({}), '');
   assert.equal(applicantTextOf({}), '');
-  // 2026-12-17 人话化：机器词形附括号可核对（智能体（agent:editor））。
+  // 2026-12-17 人话化：机器形态附括号可核对（智能体（agent:editor））。
   assert.equal(applicantTextOf({ subject: 'friddle', fieldManager: 'agent:editor' }), 'friddle (智能体（agent:editor）)');
 });
 
-test('申请方行：有据=主体+来源上屏；全缺=「未见账」诚实词形', () => {
+test('申请方行：有据=主体+来源展示；全缺=「未见账」诚实形态', () => {
   const hit = applicantLineHtml({ subject: 'friddle', fieldManager: 'agent:editor' });
   assert.match(hit, /申请方/);
   assert.match(hit, /friddle/);
@@ -73,7 +73,7 @@ test('裁决方信息条：申请方 → 当前登录主体（cc.subject 同源�
   assert.match(hEmpty, /未见账（来源缺席）/);
 });
 
-test('理由原文行：justification/summary 随行上屏；缺席=零行不占版面', () => {
+test('理由原文行：justification/summary 随行展示；缺席=零行不占版面', () => {
   assert.match(justificationLineHtml({ summary: '调整开关' }), /申请理由/);
   assert.match(justificationLineHtml({ summary: '调整开关' }), /调整开关/);
   assert.equal(justificationLineHtml({ summary: '' }), '');
@@ -98,11 +98,11 @@ test('详情页三块：申请方→裁决方信息条在「审核什么」之�
   assert.ok(parties < blocks, '信息条位于三块之前（头部）');
   assert.match(h, /裁决方/);
   assert.match(h, /申请方/);
-  assert.match(h, /agent:editor/, '来源词形随行');
+  assert.match(h, /agent:editor/, '来源形态随行');
   assert.match(h, /调整开关/, '理由（summary）随行');
 });
 
-test('详情页三块：字段全缺=「未见账」诚实词形，不编造申请方', () => {
+test('详情页三块：字段全缺=「未见账」诚实形态，不编造申请方', () => {
   const it = { kind: 'draft', key: 'k', draft: { kind: 'Workflow', scope: 'global', name: 'wf' } };
   const h = detailThreeBlocksHtml(it);
   assert.match(h, /未见账（来源缺席）/);
@@ -125,7 +125,7 @@ test('审批卡：escalate 停等卡带申请方→裁决方 + 理由原文', ()
   assert.match(html, /data-ap-parties/);
   assert.match(html, /申请方/);
   assert.match(html, /裁决方/);
-  assert.match(html, /需人放行/, '理由（escalate note）随行上屏');
+  assert.match(html, /需人放行/, '理由（escalate note）随行展示');
 });
 
 test('审批卡：proposal/event/bind/draft 卡都带申请方→裁决方标注', () => {
@@ -136,7 +136,7 @@ test('审批卡：proposal/event/bind/draft 卡都带申请方→裁决方标注
   const ev = { id: 'ev1', type: 'ApprovalNeeded', involved: 'Workflow/global/wf-c', level: 'warn', source: 'permission', summary: 'Role 写被拒' };
   const evHtml = itemHtml(ctxOf({ events: [ev] }), { kind: 'event', key: 'ev|ev1', ev }, 0, false, true);
   assert.match(evHtml, /data-ap-parties/);
-  assert.match(evHtml, /权限申请/, '事件 source=人话词形（2026-12-17）；机器词形附括号可核对');
+  assert.match(evHtml, /权限申请/, '事件 source=人话形态（2026-12-17）；机器形态附括号可核对');
   assert.match(evHtml, /permission/, '原词随括号可核对');
 
   const bindIt = { kind: 'bind', key: 'bind|plan-run1|454', bind: { plan: 'plan-run1', issue: '454', reason: 'needs-friddle 判一下' } };

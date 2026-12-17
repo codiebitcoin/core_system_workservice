@@ -12,7 +12,7 @@
 //   - 文档解析失败不判（返回 nil）：不可解析文档由存储层 ErrContent 管辖（repository.splitDoc 权威），
 //     准入只对可解析文档的 spec 结构负责。
 //
-// 应用点：apply.Engine.admit 第三步（kind 注册→权限准入→spec 结构），真执行与 dry-run 同闸门
+// 应用点：apply.Engine.admit 第三步（kind 注册→权限准入→spec 结构），实际执行与 dry-run 同闸门
 // （cored-bridge.md §2.1）；准入先于幂等比对——坏内容即使与库内现存一致也拒绝。
 package scheme
 
@@ -101,7 +101,7 @@ func parseDecl(decl string) fieldDecl {
 		return d
 	case strings.HasPrefix(s, "{"):
 		// 对象体=首个配平的 {…}（深度计数取匹配闭括号）——此前 TrimSuffix "}" 会把
-		// "[]{a, b}, c" 这类后续段一起卷进来，使元素声明退化 any（unit 词形等枚举
+		// "[]{a, b}, c" 这类后续段一起卷进来，使元素声明退化 any（unit 形态等枚举
 		// 失效、checker 静默漏拦）；#169 随行收口（R-TYPE 有规则即有 checker）。
 		d.typ = "object"
 		d.fields = parseFields(objectBody(s))
@@ -272,7 +272,7 @@ func (e *SpecError) Error() string {
 		strings.Join(e.Violations, "；"))
 }
 
-// ValidateDoc 解析对象文档原文并校验 spec 区（apply 引擎准入用；真执行与 dry-run 同闸门）。
+// ValidateDoc 解析对象文档原文并校验 spec 区（apply 引擎准入用；实际执行与 dry-run 同闸门）。
 // 解析失败返回 nil：不可解析文档由存储层 ErrContent 管辖，准入只对可解析文档的 spec 负责。
 // md+frontmatter 文档只取 frontmatter（正文散文不判）；无 spec 区 = 空节点（按声明必填性判）。
 func ValidateDoc(k Kind, raw []byte) error {

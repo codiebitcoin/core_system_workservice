@@ -1,11 +1,11 @@
 // conflict.go —— Apply 关口冲突拦截（BUG-013 / scheme runtime.taskScheduler.applyConflictGate）。
 //
-// 词形（concepts/task-scheduler.md 规则 11，2026-11-26 用户裁决）：两个并发任务即便调度期
+// 形态（concepts/task-scheduler.md 规则 11，2026-11-26 用户裁决）：两个并发任务即便调度期
 // 未声明重叠 touches，在落地 Apply 关口也会被乐观锁（409）拦截。第二个任务吃 409 后调度器
 // 不盲目重试——按写集判定与在先任务有无实质冲突：
 //   - 无实质冲突 → 退避重试（执行体侧重试；调度面只注记可见，不阻塞不静默吞掉）；
-//   - 有实质冲突 → 当前任务 blocked（reason=apply-conflict 可见）+ 待决事件上抛
-//     （ApprovalNeeded，involved=当前任务，dedup 携冲突对——词形=「暂停第一个任务
+//   - 有实质冲突 → 当前任务 blocked（reason=apply-conflict 可见）+ 待决事件上报
+//     （ApprovalNeeded，involved=当前任务，dedup 携冲突对——形态=「暂停第一个任务
 //     (pause-first) 还是 放弃当前任务(abort-current)」，落在 blocked 原因与任务文件提示），
 //     收到 TaskConflictResolved 裁决事件前不再重试该任务。
 //
@@ -27,11 +27,11 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 )
 
-// 裁决/归因词形常量（与 conflict.go 头注契约同源）。
+// 裁决/归因形态常量（与 conflict.go 头注契约同源）。
 const (
 	// EventTypeConflictResolved 冲突裁决事件类型（eventLog 扫描键；involved=Task/<id>）。
 	EventTypeConflictResolved = "TaskConflictResolved"
-	// FieldManagerPrefix 执行体 Apply 归因词形前缀（fieldManager=task:<scope>/<name>）。
+	// FieldManagerPrefix 执行体 Apply 归因形态前缀（fieldManager=task:<scope>/<name>）。
 	FieldManagerPrefix = "task:"
 	// DecisionAbort / DecisionPause 裁决词（dedupKey 尾段；applyConflictGate 声明同源）。
 	DecisionAbort = "abort-current"
@@ -44,7 +44,7 @@ type ApplyLogSource interface {
 	QueryApplies(obj string, limit int) ([]opslog.ApplyLog, error)
 }
 
-// taskFromManager 归因词形解析：fieldManager "task:<scope>/<name>" → 任务 ID（非任务归因=空）。
+// taskFromManager 归因形态解析：fieldManager "task:<scope>/<name>" → 任务 ID（非任务归因=空）。
 func taskFromManager(fm string) string {
 	if t, ok := strings.CutPrefix(fm, FieldManagerPrefix); ok && strings.Contains(t, "/") {
 		return t
@@ -52,22 +52,22 @@ func taskFromManager(fm string) string {
 	return ""
 }
 
-// conflictAsk 上抛词形（两个候选动作原文——人看，落 blocked 原因与任务文件提示）。
+// conflictAsk 上报形态（两个候选动作原文——人看，落 blocked 原因与任务文件提示）。
 func conflictAsk(first string) string {
 	return fmt.Sprintf("apply-conflict：与在先任务 %s 实质写集冲突——"+
 		"暂停第一个任务(pause-first) 还是 放弃当前任务(abort-current)？"+
 		"等待 TaskConflictResolved 裁决期间不重试", first)
 }
 
-// scanApplyConflicts 扫 apply_log 冲突行（result=conflict ∧ 归因任务 ∧ 执行面现势）→
-// 实质冲突判定 → 上抛/注记。归档行去重（ts+obj+fieldManager 复合键）；扫描失败=本拍跳过。
+// scanApplyConflicts 扫 apply_log 冲突行（result=conflict ∧ 归因任务 ∧ 执行面当前）→
+// 实质冲突判定 → 上报/注记。归档行去重（ts+obj+fieldManager 复合键）；扫描失败=本轮跳过。
 func (s *Scheduler) scanApplyConflicts(ctx context.Context, views map[string]TaskView, cfg Config, byObj map[string]*repository.Object) {
 	if s.applies == nil || !strings.HasPrefix(cfg.ApplyConflictGate, "ask(") {
-		return // 闸门词形只支持 ask(...)——其他词形=行为面未定义，缺省不拦（缺口可见）
+		return // 闸门形态只支持 ask(...)——其他形态=行为面未定义，缺省不拦（缺口可见）
 	}
 	rows, err := s.applies.QueryApply("conflict")
 	if err != nil {
-		s.logf("apply 冲突行扫描失败（本拍跳过）: %v", err)
+		s.logf("apply 冲突行扫描失败（本轮跳过）: %v", err)
 		return
 	}
 	type hit struct{ second, obj string }
@@ -89,7 +89,7 @@ func (s *Scheduler) scanApplyConflicts(ctx context.Context, views map[string]Tas
 	for _, h := range hits {
 		v, ok := views[h.second]
 		if !ok || (v.Phase != PhaseRunning && v.Phase != PhaseVerifying) {
-			continue // 任务不在册或已离执行面（裁决/取消路径已接手）——不重复上抛
+			continue // 任务不在册或已离执行面（裁决/取消路径已接手）——不重复上报
 		}
 		s.mu.Lock()
 		held := s.conflictHold[h.second]
@@ -102,7 +102,7 @@ func (s *Scheduler) scanApplyConflicts(ctx context.Context, views map[string]Tas
 			// 找不到在先任务归因=临时冲突（在先者已终态/非任务写面）——退避重试注记。
 			action := "Apply 关口乐观锁冲突（无在先任务归因）——执行体退避重试"
 			if err := s.writeStatus(ctx, byObj[h.second], statusPatch{LastAction: &action}, "scheduler:apply-conflict"); err != nil {
-				s.logf("任务 %s 冲突注记写面失败（下拍重试）: %v", h.second, err)
+				s.logf("任务 %s 冲突注记写面失败（下轮重试）: %v", h.second, err)
 			}
 			continue
 		}
@@ -110,7 +110,7 @@ func (s *Scheduler) scanApplyConflicts(ctx context.Context, views map[string]Tas
 			// 无实质冲突=退避重试（执行体重试；调度面注记可见，不阻塞）。
 			action := fmt.Sprintf("Apply 关口乐观锁冲突（与 %s 无实质写集冲突）——执行体退避重试", first)
 			if err := s.writeStatus(ctx, byObj[h.second], statusPatch{LastAction: &action}, "scheduler:apply-conflict"); err != nil {
-				s.logf("任务 %s 冲突注记写面失败（下拍重试）: %v", h.second, err)
+				s.logf("任务 %s 冲突注记写面失败（下轮重试）: %v", h.second, err)
 			}
 			continue
 		}
@@ -118,12 +118,12 @@ func (s *Scheduler) scanApplyConflicts(ctx context.Context, views map[string]Tas
 	}
 }
 
-// raiseConflict 有实质冲突：当前任务 blocked（reason=apply-conflict 词形可见）+ 待决事件上抛
+// raiseConflict 有实质冲突：当前任务 blocked（reason=apply-conflict 形态可见）+ 待决事件上报
 // + 挂起等裁决（不再重试）。
 func (s *Scheduler) raiseConflict(ctx context.Context, o *repository.Object, second, first, firstPhase string) {
 	reason := conflictAsk(first)
 	if err := s.writeStatus(ctx, o, statusPatch{Phase: PhaseBlocked, LastError: &reason}, "scheduler:apply-conflict-block"); err != nil {
-		s.logf("任务 %s 冲突挂起写面失败（下拍重试）: %v", second, err)
+		s.logf("任务 %s 冲突挂起写面失败（下轮重试）: %v", second, err)
 		return
 	}
 	s.publishState(second, PhaseBlocked)
@@ -135,7 +135,7 @@ func (s *Scheduler) raiseConflict(ctx context.Context, o *repository.Object, sec
 	s.logf("任务 %s 与在先 %s Apply 实质冲突，已挂起待裁决（phase=%s）", second, first, firstPhase)
 }
 
-// publishAsk 待决事件（词形已在 blocked 原因与 dedup 对键——事件载荷无文本字段，机制面
+// publishAsk 待决事件（形态已在 blocked 原因与 dedup 对键——事件载荷无文本字段，机制面
 // 只出 involved/dedup：ApprovalNeeded involved=当前任务，dedup=task-apply-conflict:<first>:<second>；
 // ApprovalNeeded 未注册（旧声明面）=零事件缺口可见，注册闸门与 TaskStateChanged 同范式）。
 func (s *Scheduler) publishAsk(second, first string) {
@@ -158,7 +158,7 @@ func (s *Scheduler) resolveConflicts(ctx context.Context, byObj map[string]*repo
 	}
 	rows, err := s.cancels.QueryEvents(opslog.EventQuery{Type: EventTypeConflictResolved, Limit: opslog.MaxEventLimit})
 	if err != nil {
-		s.logf("冲突裁决事件扫描失败（本拍跳过）: %v", err)
+		s.logf("冲突裁决事件扫描失败（本轮跳过）: %v", err)
 		return
 	}
 	type order struct{ id, decision string }
@@ -172,7 +172,7 @@ func (s *Scheduler) resolveConflicts(ctx context.Context, byObj map[string]*repo
 		id := strings.TrimPrefix(strings.TrimSpace(r.Involved), TaskKind+"/")
 		decision := decisionFromDedup(r.DedupKey)
 		if id == "" || decision == "" {
-			continue // involved/dedup 不合契约词形——忽略
+			continue // involved/dedup 不合契约形态——忽略
 		}
 		if _, held := s.conflictHold[id]; !held {
 			continue // 无挂起对（事件先行于冲突/已裁决）——忽略
@@ -189,7 +189,7 @@ func (s *Scheduler) resolveConflicts(ctx context.Context, byObj map[string]*repo
 			if err := s.writeStatus(ctx, byObj[od.id], statusPatch{
 				Phase: PhaseCanceled, LastAction: &action, LastError: &cleared,
 			}, "scheduler:conflict-abort"); err != nil {
-				s.logf("任务 %s abort-current 裁决落面失败（下拍重试）: %v", od.id, err)
+				s.logf("任务 %s abort-current 裁决落面失败（下轮重试）: %v", od.id, err)
 				continue
 			}
 			s.publishState(od.id, PhaseCanceled)
@@ -199,7 +199,7 @@ func (s *Scheduler) resolveConflicts(ctx context.Context, byObj map[string]*repo
 			if fo := byObj[first]; fo != nil {
 				preason := fmt.Sprintf("已裁决 pause-first：暂停让位（对端 %s 执行中；其终态后自动复位 ready）", od.id)
 				if err := s.writeStatus(ctx, fo, statusPatch{Phase: PhaseBlocked, LastError: &preason}, "scheduler:conflict-pause"); err != nil {
-					s.logf("在先任务 %s 暂停写面失败（下拍重试）: %v", first, err)
+					s.logf("在先任务 %s 暂停写面失败（下轮重试）: %v", first, err)
 					continue
 				}
 				s.publishState(first, PhaseBlocked)
@@ -209,7 +209,7 @@ func (s *Scheduler) resolveConflicts(ctx context.Context, byObj map[string]*repo
 			if err := s.writeStatus(ctx, byObj[od.id], statusPatch{
 				Phase: PhaseReady, LastAction: &action, LastError: &cleared,
 			}, "scheduler:conflict-resume"); err != nil {
-				s.logf("任务 %s 冲突解除写面失败（下拍重试）: %v", od.id, err)
+				s.logf("任务 %s 冲突解除写面失败（下轮重试）: %v", od.id, err)
 				continue
 			}
 			s.publishState(od.id, PhaseReady)
@@ -246,7 +246,7 @@ func (s *Scheduler) resumeHeld(ctx context.Context, byObj map[string]*repository
 			if err := s.writeStatus(ctx, byObj[first], statusPatch{
 				Phase: PhaseReady, LastAction: &action, LastError: &cleared,
 			}, "scheduler:conflict-resume-held"); err != nil {
-				s.logf("在先任务 %s 复位写面失败（下拍重试）: %v", first, err)
+				s.logf("在先任务 %s 复位写面失败（下轮重试）: %v", first, err)
 				continue
 			}
 			s.publishState(first, PhaseReady)
@@ -259,7 +259,7 @@ func (s *Scheduler) resumeHeld(ctx context.Context, byObj map[string]*repository
 }
 
 // pickInFlight 归因在先任务：obj 的 ok 行里最近一条任务归因写面（fieldManager=task:<id>），
-// 且该任务现势 running/verifying（在先执行中）；找不到=空（临时冲突，退避不挂起）。
+// 且该任务当前 running/verifying（在先执行中）；找不到=空（临时冲突，退避不挂起）。
 func (s *Scheduler) pickInFlight(obj, second string, views map[string]TaskView) string {
 	rows, err := s.applies.QueryApplies(obj, 200)
 	if err != nil {
@@ -295,7 +295,7 @@ func (s *Scheduler) pairOf(id string) string {
 	return s.conflictPairs[id]
 }
 
-// decisionFromDedup 裁决词解析（dedupKey 尾段=abort-current|pause-first；不合词形=空）。
+// decisionFromDedup 裁决词解析（dedupKey 尾段=abort-current|pause-first；不合形态=空）。
 func decisionFromDedup(dedup string) string {
 	parts := strings.Split(strings.TrimSpace(dedup), ":")
 	if len(parts) == 0 {

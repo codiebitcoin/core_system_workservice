@@ -81,7 +81,7 @@ func (r *RVAdmissionRepo) Write(ctx context.Context, o *Object, fieldManager, re
 		return 0, "", err
 	}
 	// ③ 决策表（与单测共用同一纯函数）：仅「rv=0 + 库内 rv=0」判为首次写入放行，
-	// 其余（含已版本化盲写）原样委派后端，错误词形/审计口径不变。
+	// 其余（含已版本化盲写）原样委派后端，错误形态/审计口径不变。
 	allow, firstWrite := w7rvAdmit(o.ResourceVersion, storedRV)
 	if !allow || !firstWrite {
 		return r.Repository.Write(ctx, o, fieldManager, reasonRef)

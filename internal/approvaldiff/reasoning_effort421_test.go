@@ -53,7 +53,7 @@ func Test421InnerSegmentNoInject(t *testing.T) {
 }
 
 // Test421EffortPriority scheme/env 覆盖优先级：model 级 > provider 级 > env > 调用面缺省；
-// off/none/default 词形=显式关断（即便调用面缺省 low 也不注入）。
+// off/none/default 形态=显式关断（即便调用面缺省 low 也不注入）。
 func Test421EffortPriority(t *testing.T) {
 	t.Setenv(reasoningEffortEnv, "")
 	cfg := providerCfg{Model: "m1", ReasoningEffort: "medium",
@@ -86,7 +86,7 @@ func Test421EffortPriority(t *testing.T) {
 }
 
 // Test421ProviderSchemeParse Provider yaml 声明面：config.reasoningEffort / config.reasoningEfforts
-// 解析词形与 providerCfg 组装口径一致（scheme 可配交付面）。
+// 解析形态与 providerCfg 组装口径一致（scheme 可配交付面）。
 func Test421ProviderSchemeParse(t *testing.T) {
 	yamlSrc := `apiVersion: core/v1
 kind: Provider

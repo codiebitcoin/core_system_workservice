@@ -22,7 +22,7 @@ func (f *fakeLister) Issues(ctx context.Context, repo, state string) ([]IssueRef
 	return f.refs, f.err
 }
 
-// hangLister 挂死替身（阻塞至 ctx 取消——单拍时限验证用）。
+// hangLister 挂死替身（阻塞至 ctx 取消——单轮时限验证用）。
 type hangLister struct{}
 
 func (h hangLister) Issues(ctx context.Context, repo, state string) ([]IssueRef, error) {
@@ -184,21 +184,21 @@ func TestMaxPerPollBound(t *testing.T) {
 	}
 	keys, _ = w.PollOnce(context.Background())
 	if len(keys) != 2 {
-		t.Fatalf("下一拍续发: %v", keys)
+		t.Fatalf("下一轮续发: %v", keys)
 	}
 }
 
-// ---- #205 单拍时限（pollTimeout）----
+// ---- #205 单轮时限（pollTimeout）----
 
 func TestPollBudgetDefaultAndDeclared(t *testing.T) {
 	bus := eventbus.NewBus(nil)
-	// 缺省=30s（cli 通道零自超时、http 超时随声明漂移——单拍无界即 #205 连拍停摆根因半边）
+	// 缺省=30s（cli 通道零自超时、http 超时随声明漂移——单轮无界即 #205 连轮停摆根因半边）
 	w, err := New(bus, testScheme(t), &fakeLister{}, Config{Interval: "1m", Repos: []string{"r"}}, "")
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
 	if w.PollBudget() != 30*time.Second {
-		t.Fatalf("缺省单拍时限应=30s: %v", w.PollBudget())
+		t.Fatalf("缺省单轮时限应=30s: %v", w.PollBudget())
 	}
 	// 显式声明生效
 	w2, err := New(bus, testScheme(t), &fakeLister{}, Config{Interval: "1m", Repos: []string{"r"}, PollTimeout: "5s"}, "")
@@ -230,8 +230,8 @@ func TestEnabledRejectsBadPollTimeout(t *testing.T) {
 	}
 }
 
-// TestPollOnceTimesOutHangingLister 单拍时限真实生效：数据面挂死时 PollOnce 到点显式失败
-// （不再挂死轮询 ticker——#205 连拍失败且零恢复节奏的根因半边）。
+// TestPollOnceTimesOutHangingLister 单轮时限真实生效：数据面挂死时 PollOnce 到点显式失败
+// （不再挂死轮询 ticker——#205 连轮失败且零恢复节奏的根因半边）。
 func TestPollOnceTimesOutHangingLister(t *testing.T) {
 	bus := eventbus.NewBus(nil)
 	cfg := Config{Interval: "1m", Repos: []string{"r"}, State: "open", PollTimeout: "60ms"}
@@ -256,21 +256,21 @@ func TestPollOnceTimesOutHangingLister(t *testing.T) {
 			t.Fatalf("失败应旁挂通道诊断: %v", err)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("PollOnce 未在时限内返回（单拍无界复现）")
+		t.Fatal("PollOnce 未在时限内返回（单轮无界复现）")
 	}
 }
 
-// TestChannelDiagnosisWordforms 通道诊断词形（mode/gh CLI/GH_TOKEN 三事实；零值出）。
+// TestChannelDiagnosisWordforms 通道诊断形态（mode/gh CLI/GH_TOKEN 三事实；零值出）。
 func TestChannelDiagnosisWordforms(t *testing.T) {
 	t.Setenv("GH_TOKEN", "")
-	// 连接器不在册（fake 注册表缺席）→ mode=cli(缺省)；gh CLI 本机缺席与否不假设——只验词形骨架
+	// 连接器不在册（fake 注册表缺席）→ mode=cli(缺省)；gh CLI 本机缺席与否不假设——只验形态骨架
 	d := channelDiagnosis()
 	if !strings.Contains(d, "mode=") || !strings.Contains(d, "gh CLI=") || !strings.Contains(d, "GH_TOKEN=缺席") {
-		t.Fatalf("诊断词形不符: %q", d)
+		t.Fatalf("诊断形态不符: %q", d)
 	}
 	t.Setenv("GH_TOKEN", "x")
 	d = channelDiagnosis()
 	if !strings.Contains(d, "GH_TOKEN=在场") {
-		t.Fatalf("token 在场词形不符: %q", d)
+		t.Fatalf("token 在场形态不符: %q", d)
 	}
 }

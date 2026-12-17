@@ -110,6 +110,6 @@ func TestExtFixVerifyCommitAuditsOwningRepo349(t *testing.T) {
 		t.Fatalf("audit 应恰好一次，得 %d 次: %v", len(rec.targets), rec.targets)
 	}
 	if rec.targets[0] != ownRepo {
-		t.Fatalf("audit 被审目录应=声明所属仓 %q，得 %q（全局 --verify-target %q 不可冒充）", ownRepo, rec.targets[0], globalTarget)
+		t.Fatalf("audit 被审目录应=声明所属仓 %q，得 %q（全局 --verify-target %q 不可谎称）", ownRepo, rec.targets[0], globalTarget)
 	}
 }

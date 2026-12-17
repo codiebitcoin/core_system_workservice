@@ -1,7 +1,7 @@
 // chain.go —— DocChain API 面（R-TYPE-4 / scheme v2.1 P1「链路先行」）：Index 侧的上游链
 // 查询——定位声明该 kind 的 Scheme bundle（ChainRefs/BundleKinds 由 parse.go 入索引），
-// 判定原语=scheme.DocChain（单一真相，零双实现）。本面零写路径：词形→文件系统映射根由
-// 装配层注入（SetChainRoots——core://=core_system 仓根，self://=docsRoot）；根缺席=该词形
+// 判定原语=scheme.DocChain（单一真相，零双实现）。本面零写路径：形态→文件系统映射根由
+// 装配层注入（SetChainRoots——core://=core_system 仓根，self://=docsRoot）；根缺席=该形态
 // 判不了（诚实降级不断裂不误报）。
 package contextidx
 
@@ -11,7 +11,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 )
 
-// SetChainRoots 装配链词形映射根（幂等覆盖；coreRepoRoot/docsRoot 空=该词形判不了）。
+// SetChainRoots 装配链形态映射根（幂等覆盖；coreRepoRoot/docsRoot 空=该形态判不了）。
 func (ix *Index) SetChainRoots(coreRepoRoot, docsRoot string) {
 	ix.mu.Lock()
 	defer ix.mu.Unlock()

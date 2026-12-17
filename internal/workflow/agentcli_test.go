@@ -1,12 +1,12 @@
 // agentcli_test.go —— openai CLI agent 执行单元机械锚（issue #324 feat(agent)——agent 执行
 // 单元支持 openai CLI（codex 类）作为 LLM provider）：
-//   ① 词形解析：agentCLINodeOf 判据=unit=agent ∧ executor≠inner ∧ provider=openai-cli
-//     （provider 空/其它词形/executor=inner 不命中——DSH/inner 通路零翻转）；
-//   ② 挂起-拉起面：落点即挂起（suspendWhy=agent-cli，on=agentcli-spawn）+ OpenAICLISpawns
-//     拉起投影（单飞幂等）；OpenAICLISpawns 缺席=零翻转（照旧纯查表推进）；
+//   ① 形态解析：agentCLINodeOf 判据=unit=agent ∧ executor≠inner ∧ provider=openai-cli
+//     （provider 空/其它形态/executor=inner 不命中——DSH/inner 通路零翻转）；
+//   ② 挂起-启动面：落点即挂起（suspendWhy=agent-cli，on=agentcli-spawn）+ OpenAICLISpawns
+//     启动投影（单飞幂等）；OpenAICLISpawns 缺席=零翻转（照旧纯查表推进）；
 //   ③ 完成续行：AgentCLISignal 落 agentcli-resume 行 + 会话锚回填（G-08 口径）+ decision
 //     判断分叉；error 级=落 agentcli-error 行保持挂起
-//   ④ 三种失败显式因由（R-ENG-15 不静默）：登录超时（AgentCLILoginTimeout 显式失败终态
+//   ④ 三种失败显式原因（R-ENG-15 不静默）：登录超时（AgentCLILoginTimeout 显式失败终态
 //     「等待 openai 登录超时」）/挂起超时闸（重试一次→失败终态）/桥不可达（投影 failed）。
 package workflow
 
@@ -48,12 +48,12 @@ func newAgentCLIRunLog(t *testing.T, spawner AgentCLISpawner) *RunLog {
 	return r
 }
 
-// ① 词形解析判据：openai-cli 命中；provider 空/其它、executor=inner、unit 非 agent 不命中。
+// ① 形态解析判据：openai-cli 命中；provider 空/其它、executor=inner、unit 非 agent 不命中。
 func TestAgentCLINodeOfWordForms(t *testing.T) {
 	nodes := []NodeView{
 		{Name: "a", Phase: "P1", Unit: "agent", Provider: "openai-cli"},
 		{Name: "b", Phase: "P2", Unit: "agent"},                            // provider 空=DSH 通路
-		{Name: "c", Phase: "P3", Unit: "agent", Provider: "openai-default"}, // 其它 provider 词形
+		{Name: "c", Phase: "P3", Unit: "agent", Provider: "openai-default"}, // 其它 provider 形态
 		{Name: "d", Phase: "P4", Unit: "agent", Executor: "inner", Provider: "openai-cli"}, // inner 归轻量面
 		{Name: "e", Phase: "P5", Unit: "service", Provider: "openai-cli"},  // unit 非 agent
 	}
@@ -67,7 +67,7 @@ func TestAgentCLINodeOfWordForms(t *testing.T) {
 	}
 }
 
-// ② 落点挂起+拉起投影；投影单飞幂等；拉起投影出现≠已执行（诚实投影）。
+// ② 落点挂起+启动投影；投影单飞幂等；启动投影出现≠已执行（诚实投影）。
 func TestAgentCLILandingSuspendsAndSpawns(t *testing.T) {
 	log := NewAgentCLISpawnLog(nil)
 	r := newAgentCLIRunLog(t, log)
@@ -93,7 +93,7 @@ func TestAgentCLILandingSuspendsAndSpawns(t *testing.T) {
 	if !foundSpawn {
 		t.Fatalf("无 agentcli-spawn 落点行：%+v", run.History)
 	}
-	// 拉起派发在锁外 goroutine——轮询等投影落账（不 sleep 主环，nested_test 同款）。
+	// 启动派发在锁外 goroutine——轮询等投影入库（不 sleep 运行环，nested_test 同款）。
 	var sp AgentCLISpawnState
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
@@ -104,7 +104,7 @@ func TestAgentCLILandingSuspendsAndSpawns(t *testing.T) {
 		time.Sleep(2 * time.Millisecond)
 	}
 	if sp.Spawned != 1 || len(sp.Records) != 1 {
-		t.Fatalf("拉起投影应 1 条，got spawned=%d records=%d", sp.Spawned, len(sp.Records))
+		t.Fatalf("启动投影应 1 条，got spawned=%d records=%d", sp.Spawned, len(sp.Records))
 	}
 	rec := sp.Records[0]
 	if rec.Run != run.Run || rec.Node != "cli-agent" || rec.Provider != "openai-cli" {
@@ -117,7 +117,7 @@ func TestAgentCLILandingSuspendsAndSpawns(t *testing.T) {
 	}
 }
 
-// ②' OpenAICLISpawns 缺席=零翻转：openai-cli 词形节点照旧纯查表推进不挂起。
+// ②' OpenAICLISpawns 缺席=零翻转：openai-cli 形态节点照旧纯查表推进不挂起。
 func TestAgentCLINilSpawnerZeroFlip(t *testing.T) {
 	r := newAgentCLIRunLog(t, nil)
 	r.StartRun(TriggerRecord{
@@ -339,14 +339,14 @@ func TestAgentCLISpawnLogErrorAndLoginURL(t *testing.T) {
 	// 失败投影（无在途=直接落 failed）。
 	err := log.RecordSpawnError(AgentCLISpawnRecord{Run: 2, Node: "n"}, "cli-absent", "exec: codex: not found")
 	if err.Seq == 0 || err.Status != SpawnAgentCLIFailed || err.FailureEdge != "cli-absent" {
-		t.Fatalf("失败投影词形不符：%+v", err)
+		t.Fatalf("失败投影形态不符：%+v", err)
 	}
 	// stale 收口解单飞锁。
 	log.Dispatch(AgentCLISpawnRecord{Run: 3, Node: "n"})
 	if !log.RetireStaleAgentCLISpawn(3, "n") {
 		t.Fatalf("stale 收口失败")
 	}
-	log.SpawnAgentCLI(RunRecord{Run: 3}, NodeView{Name: "n", Phase: "P"}) // 重试拉起不再被单飞吞
+	log.SpawnAgentCLI(RunRecord{Run: 3}, NodeView{Name: "n", Phase: "P"}) // 重试启动不再被单飞吞
 	if log.State().Spawned != 3 {
 		t.Fatalf("stale 后重拉应受理（失败投影不计受理），spawned=%d", log.State().Spawned)
 	}

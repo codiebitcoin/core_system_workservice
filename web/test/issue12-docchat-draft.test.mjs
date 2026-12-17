@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { docEditDraftBody } from '../src/screens/doc-chat.js';
 
 setLocaleZh();
-function setLocaleZh() { /* 词形默认 zh */ }
+function setLocaleZh() { /* 形态默认 zh */ }
 
 const docChatSrc = readFileSync(new URL('../src/screens/doc-chat.js', import.meta.url), 'utf8');
 const ddEditSrc = readFileSync(new URL('../src/screens/designdoc-edit.js', import.meta.url), 'utf8');
@@ -43,7 +43,7 @@ test('#12 出稿自动落草稿：refresh 后调 stageDraft；通路=POST doc-ed
   assert.match(docChatSrc, /method: 'POST'/, '落草稿=POST');
   assert.match(docChatSrc, /toast\(word, 'error'\)/, '落草稿失败显式报错（不静默）');
   assert.match(docChatSrc, /const staged = await stageDraft\(\)/, 'Apply 前先确保草稿已落');
-  assert.match(docChatSrc, /if \(staged === 'error'\) return;/, '落稿失败不得继续 Apply');
+  assert.match(docChatSrc, /if \(staged === 'error'\) return;/, '写入失败不得继续 Apply');
 });
 
 test('#12 designdoc-edit：注入 draftDoc 锚；applyModified 改走 fromDraft（不携 content）', () => {

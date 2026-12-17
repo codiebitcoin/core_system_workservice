@@ -18,7 +18,7 @@ test('#202 页面声明缺省关（V1）', () => {
   assert.equal(PAGE_DECL.defaultOn, false)
 })
 
-test('#202 读地址与深链词形', () => {
+test('#202 读地址与深链形态', () => {
   assert.equal(usageStatusUrl(), 'v1/usage/status')
   assert.equal(usageSessionUrl('s1'), 'v1/usage/session?ref=s1')
   assert.equal(sessionRoute('session-abc'), 'session/session-abc')
@@ -30,7 +30,7 @@ test('#202 读地址与深链词形', () => {
   assert.deepEqual([...SUMMARY_WINDOWS], ['1h', '24h', '7d', '30d'])
 })
 
-test('#202 status 归一：失败=error ；成功保留开关与准入词形', () => {
+test('#202 status 归一：失败=error ；成功保留开关与准入形态', () => {
   const off = normalizeStatus(null)
   assert.equal(off.state, 'error')
   assert.equal(off.enabled, false)
@@ -58,7 +58,7 @@ test('#202 usage 卡：关态不渲染（V1）；ok 渲染 token/model/耗时（
   assert.match(html, /3\.4 s/)
 })
 
-test('#202 usage 卡：缺锚=空态文案，无数值词形（V3）', () => {
+test('#202 usage 卡：缺锚=空态文案，无数值形态（V3）', () => {
   const html = usageCardHtml(normalizeUsage({ ok: true, data: { state: 'empty', reason: 'usage 锚未回填' } }))
   assert.match(html, /usage 锚未回填/)
   assert.doesNotMatch(html, /data-usage-state="ok"/)
@@ -95,7 +95,7 @@ test('#202 产物片投影：程序名/run/会话/状态；缺记录=空态', ()
   assert.match(artifactsHtml([]), /暂无开发产物/)
 })
 
-test('#202 开关按钮词形与取值', () => {
+test('#202 开关按钮形态与取值', () => {
   assert.match(toggleButtonHtml(false), /开启 usage 追踪/)
   assert.match(toggleButtonHtml(true), /关闭 usage 追踪/)
   assert.match(toggleButtonHtml(false), /data-usage-toggle="1"/)
@@ -114,7 +114,7 @@ test('#202 源码锚：保留 usage API；控制台停用独立栏目', () => {
   assert.equal(usageOf({}, 'nope').state, 'error')
 })
 
-test('#214 summary 归一：off/empty=summary null（optional 缺席不报错）；ok 保留协议词形', () => {
+test('#214 summary 归一：off/empty=summary null（optional 缺席不报错）；ok 保留协议形态', () => {
   const off = normalizeSummary({ ok: true, data: { state: 'off', reason: 'usage 追踪未开启' } })
   assert.equal(off.state, 'off')
   assert.equal(off.summary, null)

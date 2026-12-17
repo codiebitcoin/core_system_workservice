@@ -54,16 +54,16 @@ func TestApprovalsStatsByFullDenominator(t *testing.T) {
 		t.Fatalf("主体计数相加=%d, 要 4（全集分母）: %v", total, by)
 	}
 	if int(by["console-operator"].(float64)) != 2 || int(by["anonymous"].(float64)) != 1 {
-		t.Fatalf("主体投影词形: %v", by)
+		t.Fatalf("主体投影形态: %v", by)
 	}
-	// 时间倒序：limit=2 首两行=最后落账的两行（按 ts 降序）。
+	// 时间倒序：limit=2 首两行=最后入库的两行（按 ts 降序）。
 	rawRows, _ := body["approvals"].([]any)
 	if len(rawRows) != 2 {
 		t.Fatalf("limit=2 行数=%d", len(rawRows))
 	}
 	first := rawRows[0].(map[string]any)
 	if first["approvalId"] != "draft:Agent/global/c" {
-		t.Fatalf("#318 时间倒序首行（最后落账）: %v", first)
+		t.Fatalf("#318 时间倒序首行（最后入库）: %v", first)
 	}
 }
 

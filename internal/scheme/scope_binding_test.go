@@ -104,7 +104,7 @@ func TestRegisterScopeDynamicAndDeclaredPriority(t *testing.T) {
 	if got, ok := s.LookupScope("developer-system"); !ok || got.System != "developer-system" {
 		t.Fatalf("动态注册未在册: %+v ok=%v", got, ok)
 	}
-	// 声明面同名词形优先（动态注册不覆盖权威声明）
+	// 声明面同名形态优先（动态注册不覆盖权威声明）
 	if s.RegisterScope(ScopeDecl{Name: "business", System: "dynamic"}) {
 		t.Fatal("已注册域不应重复注册")
 	}

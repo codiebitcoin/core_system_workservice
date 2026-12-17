@@ -1,8 +1,8 @@
-// delivery_pushed_test.go —— issue #367 cmd/cored 锚测：交付落地即拍装配桥
-// （push→merge→close 同拍收口的事件半边）。
+// delivery_pushed_test.go —— issue #367 cmd/cored 锚测：交付落地即记装配桥
+// （push→merge→close 同轮收口的事件半边）。
 //
-// 锚四条：①父 run fanout 挂起时 join 催拍命中（DeliveryJoinNudge 续行——落地即拍不等
-// 下一拍）；②join 判据不满足/父已续行=零作用（幂等零翻转）；③RunBatchDone 事件发布
+// 锚四条：①父 run fanout 挂起时 join 催轮命中（DeliveryJoinNudge 续行——落地即记不等
+// 下一轮）；②join 判据不满足/父已续行=零作用（幂等零翻转）；③RunBatchDone 事件发布
 // （dedup=delivery-pushed:<run>——分析链/事件流即时可见）；④桥缺席=诚实不派发不发布。
 package main
 
@@ -15,11 +15,11 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
-// Test367DeliveryPushedHookNudgesJoin 父 run 挂 fanout join → 催拍续行（落地即拍）。
+// Test367DeliveryPushedHookNudgesJoin 父 run 挂 fanout join → 催轮续行（落地即记）。
 func Test367DeliveryPushedHookNudgesJoin(t *testing.T) {
 	runs := workflow.NewRunLog(nil)
 	parent := seed367HookRun(t, runs, workflow.SubRunSpawned)
-	// 子 run 现势已终态但父行未回填（信号丢失窗口——催拍应治愈）。
+	// 子 run 当前已终态但父行未回填（信号丢失窗口——催轮应治愈）。
 	mutateSubStatus367(runs, parent, workflow.SubRunConverged)
 
 	bridge := &opsRunBridge{runs: runs}
@@ -27,14 +27,14 @@ func Test367DeliveryPushedHookNudgesJoin(t *testing.T) {
 	hook(workflow.RunRecord{Run: parent, Workflow: "core-system-developer-loop", Involved: "Workflow/global/x"})
 	run, _ := runs.RunOf(parent)
 	if run.Status == workflow.RunSuspended || run.SuspendWhy == workflow.SuspendFanout {
-		t.Fatalf("催拍后父 run 应已续行，得 status=%s why=%s", run.Status, run.SuspendWhy)
+		t.Fatalf("催轮后父 run 应已续行，得 status=%s why=%s", run.Status, run.SuspendWhy)
 	}
 }
 
 // Test367DeliveryPushedHookNoopWhenJoined 父 run 已续行/子 run 在途=零作用（幂等）。
 func Test367DeliveryPushedHookNoopWhenJoined(t *testing.T) {
 	runs := workflow.NewRunLog(nil)
-	parent := seed367HookRun(t, runs, workflow.SubRunSpawned) // 子行在途
+	parent := seed367HookRun(t, runs, workflow.SubRunSpawned) // 子记录在途
 	bridge := &opsRunBridge{runs: runs}
 	hook := deliveryPushedHook(nil, nil, &bridge, func(string, ...any) {})
 	hook(workflow.RunRecord{Run: parent, Workflow: "core-system-developer-loop"})
@@ -44,7 +44,7 @@ func Test367DeliveryPushedHookNoopWhenJoined(t *testing.T) {
 	}
 }
 
-// Test367DeliveryPushedHookPublishesEvent 事件发布（RunBatchDone 词形 + dedup 尾段 run 号）。
+// Test367DeliveryPushedHookPublishesEvent 事件发布（RunBatchDone 形态 + dedup 尾段 run 号）。
 func Test367DeliveryPushedHookPublishesEvent(t *testing.T) {
 	bus := eventbus.NewBus(&eventbus.Options{DedupWindow: time.Millisecond})
 	ch, cancel := bus.Subscribe("")
@@ -114,7 +114,7 @@ func mutateSubStatus367(runs *workflow.RunLog, parent int64, status string) {
 	})
 }
 
-// mutateParentFanout367 父 run 挂到 fanout join 窗口（SuspendFanout——与引擎落点同词形）。
+// mutateParentFanout367 父 run 挂到 fanout join 窗口（SuspendFanout——与引擎落点同形态）。
 func mutateParentFanout367(runs *workflow.RunLog, parent int64) {
 	runs.MutateForTest(parent, func(run *workflow.RunRecord) {
 		run.Status = workflow.RunSuspended

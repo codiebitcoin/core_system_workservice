@@ -2,8 +2,8 @@
 // developer-system develop 会话必须以 diff/commit 产出回执为推进条件；零证据不翻相位）。
 //
 // 两个锚：①零 commit 完成回执 → run 保持 service 挂起（不续行不翻相位）+ exec-evidence-gap
-// 轨迹行（[zero-commit-gap] 词形随轨迹可见）；②commit 佐证在册（RecordCommits 挂入）→
-// 正常续行（service-resume，下拍机械 advance 翻相位）。
+// 轨迹行（[zero-commit-gap] 形态随轨迹可见）；②commit 佐证在册（RecordCommits 挂入）→
+// 正常续行（service-resume，下轮机械 advance 翻相位）。
 package main
 
 import (
@@ -31,7 +31,7 @@ func (devSpecs330) ResolveSpec(name string) workflow.SpecView {
 	}
 }
 
-// seedSuspendedDevRun330 种一条 service 挂起的 bug 修复子链 run（store 恢复路径——生产同源）。
+// seedSuspendedDevRun330 种一条 service 挂起的 bug 修复子流程 run（store 恢复路径——生产同源）。
 func seedSuspendedDevRun330(t *testing.T, run int64) *workflow.RunLog {
 	t.Helper()
 	store, err := runtimestore.Open("memory", "")
@@ -53,7 +53,7 @@ func seedSuspendedDevRun330(t *testing.T, run int64) *workflow.RunLog {
 	runs := workflow.NewRunLog(&workflow.RunOptions{Store: store, Specs: devSpecs330{}})
 	st := runs.State()
 	if len(st.Runs) != 1 || st.Runs[0].SuspendWhy != workflow.SuspendService || len(st.Runs[0].Nodes) == 0 {
-		t.Fatalf("子链 run 种子不符（挂起态+节点投影）: %+v", st.Runs)
+		t.Fatalf("子流程 run 种子不符（挂起态+节点投影）: %+v", st.Runs)
 	}
 	return runs
 }
@@ -68,16 +68,16 @@ func TestExecutingEvidenceGateHoldsZeroCommit330(t *testing.T) {
 		Run: 77, Workflow: "builtin-devops-core", Node: "developer-system",
 		Phase: "Executing", Service: "developer-system", Op: "develop", Status: workflow.SpawnSpawned,
 	}); rec.Seq == 0 {
-		t.Fatal("拉起投影受理失败")
+		t.Fatal("启动投影受理失败")
 	}
 	b.ServiceSignal(workflow.TriggerRecord{
 		Type: workflow.SignalServiceDone, Involved: "Workflow/global/builtin-devops-core",
 		TargetRun: 77, ReceivedAt: time.Now(),
 	})
-	// 拉起投影翻 completed（会话确实结束），但 run 保持挂起不续行。
+	// 启动投影翻 completed（会话确实结束），但 run 保持挂起不续行。
 	st := spawns.State()
 	if st.Records[0].Status != workflow.SpawnCompleted {
-		t.Fatalf("拉起投影应翻 completed，得 %q", st.Records[0].Status)
+		t.Fatalf("启动投影应翻 completed，得 %q", st.Records[0].Status)
 	}
 	r := runs.State().Runs[0]
 	if r.Status != workflow.RunSuspended || r.SuspendWhy != workflow.SuspendService || r.Phase != "Executing" {
@@ -90,11 +90,11 @@ func TestExecutingEvidenceGateHoldsZeroCommit330(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatalf("应落 exec-evidence-gap 轨迹行（[zero-commit-gap] 词形）: %+v", r.History)
+		t.Fatalf("应落 exec-evidence-gap 轨迹行（[zero-commit-gap] 形态）: %+v", r.History)
 	}
 }
 
-// 判据①对照：commit 佐证在册 → 正常续行（下拍机械 advance 沿表翻相位）。
+// 判据①对照：commit 佐证在册 → 正常续行（下轮机械 advance 沿表翻相位）。
 func TestExecutingEvidenceGateResumesWithCommits330(t *testing.T) {
 	t.Setenv("CORE_SYSTEM_DEV_ROOT", t.TempDir())
 	runs := seedSuspendedDevRun330(t, 78)
@@ -104,7 +104,7 @@ func TestExecutingEvidenceGateResumesWithCommits330(t *testing.T) {
 		Run: 78, Workflow: "builtin-devops-core", Node: "developer-system",
 		Phase: "Executing", Service: "developer-system", Op: "develop", Status: workflow.SpawnSpawned,
 	}); rec.Seq == 0 {
-		t.Fatal("拉起投影受理失败")
+		t.Fatal("启动投影受理失败")
 	}
 	// service 桥会话完成提取分支 commit 后挂入（service_bridge.go RecordCommits 同口径）。
 	if !runs.RecordCommits(78, []workflow.RunCommitRef{{SHA: "feed330c0de", Message: "fix(#318): 真修"}}) {

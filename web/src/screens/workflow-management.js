@@ -176,7 +176,7 @@ async function renderList(host, ctx) {
   }
 }
 
-/** gh 绑定检测：调 connectops-gh 只读 op（issue-list 1 条）——凭据在位=绿色在册词形；
+/** gh 绑定检测：调 connectops-gh 只读 op（issue-list 1 条）——凭据在位=绿色在册形态；
  * 缺席/401/502=「连接 GitHub」按钮 → 打开 install 模式 chat 会话（connectops-gh install 流程引导）。 */
 async function bindGhCheck(host, ctx) {
   const slot = host.querySelector('[data-wfm-gh-check]');

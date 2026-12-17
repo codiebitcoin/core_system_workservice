@@ -1,5 +1,5 @@
 // machine430_test.go —— #430 machine-offline 留痕读面：rt_run_records SpecJSON 侧车
-// machineOffline 键在 run trace / run 卡投影可见（失败域词形 machine-offline + machine 标）。
+// machineOffline 键在 run trace / run 卡投影可见（失败域形态 machine-offline + machine 标）。
 package apiserver
 
 import (
@@ -23,9 +23,9 @@ func TestProjectRunSpecSidecar_MachineOffline(t *testing.T) {
 	item2 := map[string]any{}
 	projectRunSpecSidecarSlim(item2, sidecar)
 	if _, ok := item2["machineOffline"].(scheme.MachineOfflineMark); !ok {
-		t.Fatal("slim 投影缺席 machineOffline——run 卡列表不可见 offline 词形")
+		t.Fatal("slim 投影缺席 machineOffline——run 卡列表不可见 offline 形态")
 	}
-	// 缺 machine 标的假词形不投影（offline 必带 machine 标）。
+	// 缺 machine 标的假形态不投影（offline 必带 machine 标）。
 	item3 := map[string]any{}
 	projectRunSpecSidecar(item3, `{"machineOffline":"{\"wordForm\":\"machine-offline\"}"}`)
 	if _, ok := item3["machineOffline"]; ok {

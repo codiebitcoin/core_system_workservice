@@ -235,6 +235,6 @@ func TestDedupDropVisible(t *testing.T) {
 		t.Fatalf("最近丢弃锚可见性不符：%+v", recent)
 	}
 	if len(ops.eventRows) != 1 {
-		t.Fatalf("event_log 只应归档真发布的首条，得 %d", len(ops.eventRows))
+		t.Fatalf("event_log 只应归档实际发送布的首条，得 %d", len(ops.eventRows))
 	}
 }

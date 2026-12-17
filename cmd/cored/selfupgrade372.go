@@ -1,16 +1,16 @@
 // selfupgrade372.go —— issue #372 cored 节点自动重启升级「最后一公里」的引擎派发面。
 //
 // 背景（#360 close-on-merge 分型的产源半边补全）：运行时面修复合并 main 后 needs-deploy
-// 分型挂起（merge≠deploy），close 链（DeployEvidence360→VersionCoversFix→回评+close）与
-// deploy 事实事件（GhDeployEvent）都已就位——缺的正是产线侧「构建→换装→READY→版本实证」
+// 分型挂起（merge≠deploy），close 链（DeployEvidence360→VersionCoversFix→回帖+close）与
+// deploy 事实事件（GhDeployEvent）都已就位——缺的正是产线侧「构建→替换部署→READY→版本实证」
 // 的自动执行（此前全部人工，#360 reopen 洗牌的根源之一）。本文件把引擎侧派发半边补齐：
 //
-//	① 触发面 A（repo-push 即拍）：repo-push 批次真实合并且 commit 触碰运行时行为面
-//	   （deployKindForRunCommit 命中——#360 同一判据零分叉）时，同拍派发独立升级执行件
+//	① 触发面 A（repo-push 即轮）：repo-push 批次真实合并且 commit 触碰运行时行为面
+//	   （deployKindForRunCommit 命中——#360 同一判据零分叉）时，同轮派发独立升级执行件
 //	   （scripts/cored-self-upgrade.sh，setsid 派生——鸡生蛋保险：cored 自我重启期间
-//	   脚本不随父死亡，start-cored.sh 拉起新进程接续；#362 boot 重派兜底链恢复）；
+//	   脚本不随父死亡，start-cored.sh 启动新进程接续；#362 boot 重派兜底链恢复）；
 //	② 触发面 B（启动对账）：进程启动后延迟自检——线上 bin commit 落后 origin/main HEAD
-//	   （旧 bin 无 version 子命令=unknown=落后，与 #29/#360 判据同词形）即补派一次
+//	   （旧 bin 无 version 子命令=unknown=落后，与 #29/#360 判据同形态）即补派一次
 //	   （missed/failed 升级跨重启自愈）；最近一次升级结果 failed → Escalate 事件
 //	   （回滚已由执行件完成——升级失败绝不静默）。
 //	③ 频控（issue 通路 6）：执行件自带 flock 单飞 + 冷却窗（30m 缺省）；派发面出发前
@@ -18,9 +18,9 @@
 //
 // 安全边界（零翻转纪律，与 w5drain/w6resume 同款）：
 //   - CORE_SYSTEM_SELF_UPGRADE=on 显式装配才动作（缺省 off=零翻转——既有部署面零变化）；
-//   - 执行件默认 dry-run（SELFUPGRADE_APPLY=1 才真实换装——设计仓/单测机永远不置）；
+//   - 执行件默认 dry-run（SELFUPGRADE_APPLY=1 才真实替换部署——设计仓/单测机永远不置）；
 //     派发面注入 SELFUPGRADE_APPLY=1 与目标 commit，部署语义由部署装配决定；
-//   - 出站不执行任何 git push/远端动作；执行件只做本机构建/换装/重启/校验/回滚；
+//   - 出站不执行任何 git push/远端动作；执行件只做本机构建/替换部署/重启/校验/回滚；
 //   - 全部路径 env 参数化（缺省=部署面真值，与 start-cored.sh 同款），测试注入临时目录。
 package main
 
@@ -55,13 +55,13 @@ const (
 	selfUpgrade372Result = "cored-self-upgrade.result" // 执行件结果文件（verdict\ttarget\tnote）
 	selfUpgrade372Lock   = "cored-self-upgrade.lock"   // 执行件单飞锁（flock 探活判在途）
 
-	selfUpgrade372HistoryOn = "self-upgrade-dispatch" // run history 留痕行 on 词形
+	selfUpgrade372HistoryOn = "self-upgrade-dispatch" // run history 留痕行 on 形态
 	selfUpgrade372Cooldown  = 30 * time.Minute
 	selfUpgrade372BootDelay = 60 * time.Second
 	selfUpgrade372Bin       = "cored" // 线上二进制名（缺省 ~/bin/cored）
 )
 
-// selfUpgradeConfig372 派发面生效配置（env 在册值现读；测试注入覆盖同词形）。
+// selfUpgradeConfig372 派发面生效配置（env 在册值现读；测试注入覆盖同形态）。
 type selfUpgradeConfig372 struct {
 	On       bool
 	Script   string
@@ -115,7 +115,7 @@ func selfUpgradeConfig372Of() selfUpgradeConfig372 {
 }
 
 // selfUpgradeBehind372 线上 bin commit 是否落后目标（旧 bin 无 version 子命令=unknown=落后，
-// timeout 兜底防旧 bin 误启常驻——#29/selfupdate_core.sh/watchdog 同词形零分叉）。
+// timeout 兜底防旧 bin 误启常驻——#29/selfupdate_core.sh/watchdog 同形态零分叉）。
 // checked=false=线上二进制不可读。
 func selfUpgradeBehind372(binPath, target string) (behind, checked bool) {
 	target = strings.ToLower(strings.TrimSpace(target))
@@ -137,7 +137,7 @@ func selfUpgradeBehind372(binPath, target string) (behind, checked bool) {
 		}
 	}
 	if cur == "unknown" {
-		return true, true // 旧 bin=诚实落后（换装判据与 #29 同口径）
+		return true, true // 旧 bin=诚实落后（替换部署判据与 #29 同口径）
 	}
 	if len(cur) > len(target) {
 		cur, target = target, cur
@@ -175,7 +175,7 @@ func selfUpgradeCooldownActive372(stateDir string, cooldown time.Duration) bool 
 }
 
 // dispatchSelfUpgrade372 升级派发（触发面 A/B 共用入口）：on 缺席=零翻转；repo 缺席/
-// 在途/冷却窗内=显式跳过词形（不堆单不静默刷屏——每派发一次只留痕一次）；派发=setsid
+// 在途/冷却窗内=显式跳过形态（不堆单不静默刷屏——每派发一次只留痕一次）；派发=setsid
 // 派生独立进程（SELFUPGRADE_APPLY=1 注入——部署语义显式）+ 可选 run history 留痕行。
 func dispatchSelfUpgrade372(cfg selfUpgradeConfig372, runs *workflow.RunLog, run *workflow.RunRecord,
 	target, logNote string, logf func(string, ...any)) bool {
@@ -202,7 +202,7 @@ func dispatchSelfUpgrade372(cfg selfUpgradeConfig372, runs *workflow.RunLog, run
 		return false
 	}
 	if selfUpgradeCooldownActive372(cfg.StateDir, cfg.Cooldown) {
-		logf("#372 自升级派发跳过：冷却窗内（%s 戳未过期）——下一拍再试", selfUpgrade372Stamp)
+		logf("#372 自升级派发跳过：冷却窗内（%s 戳未过期）——下一轮再试", selfUpgrade372Stamp)
 		return false
 	}
 	if err := os.MkdirAll(cfg.StateDir, 0o755); err != nil {
@@ -217,13 +217,13 @@ func dispatchSelfUpgrade372(cfg selfUpgradeConfig372, runs *workflow.RunLog, run
 	)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // 独立进程组（鸡生蛋保险：cored 自我重启不带走升级件）
 	if err := cmd.Start(); err != nil {
-		logf("#372 自升级派发失败（执行件拉起错误，缺口可见）: %v", err)
+		logf("#372 自升级派发失败（执行件启动错误，缺口可见）: %v", err)
 		return false
 	}
 	// 非阻塞契约：不 Wait（执行件自管生命周期，结果经 .result 文件对账——触发面 B 启动对账
 	// 读面）。进程组已独立（Setpgid），cored 退出不带走升级件（鸡生蛋保险）。
 	_ = cmd.Process
-	note := "#372 自动升级派发：" + logNote + "（target=" + target + "，独立进程 pid=" + strconv.Itoa(cmd.Process.Pid) + "；执行件构建→换装→READY→版本实证→失败回滚）"
+	note := "#372 自动升级派发：" + logNote + "（target=" + target + "，独立进程 pid=" + strconv.Itoa(cmd.Process.Pid) + "；执行件构建→替换部署→READY→版本实证→失败回滚）"
 	logf("%s", note)
 	if run != nil && run.Run > 0 {
 		// run history 留痕行（from/to=当前相位原样——不伪造迁移，AppendHistory 同款）。
@@ -263,7 +263,7 @@ func maybeDispatchSelfUpgradeAfterPush(b *opsRunBridge, run workflow.RunRecord) 
 // bootSelfUpgrade372 触发面 B：启动对账自检（延迟 bootDelay 执行——避让就绪竞速）。
 // 两段：① 最近一次执行件结果 failed → Escalate 事件（回滚已由执行件完成——升级失败
 // 绝不静默，R-ENG-15 同族）；② 线上 bin commit 落后 origin/main HEAD → 补派一次
-// （missed/failed 升级跨重启自愈——事件只在 repo-push 拍发，重启打断的升级走本面兜底）。
+// （missed/failed 升级跨重启自愈——事件只在 repo-push 轮发，重启打断的升级走本面兜底）。
 func bootSelfUpgrade372(cfg selfUpgradeConfig372, bus *eventbus.Bus, sch *scheme.Scheme, logf func(string, ...any)) {
 	if logf == nil {
 		logf = func(string, ...any) {}

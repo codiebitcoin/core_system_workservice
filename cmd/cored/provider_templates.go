@@ -16,7 +16,7 @@ import (
 
 // providerTemplateLookup 构造 Provider 模板查询函数（装配层注入 agentCtxAssembler；
 // nil repo=nil 函数=legacy 兜底零翻转）。零缓存：每次现读 Provider 文档现投。
-// 返回词形 (模板正文, 命中)——未命中/损坏原文/缺席一律 (空, false)。
+// 返回形态 (模板正文, 命中)——未命中/损坏原文/缺席一律 (空, false)。
 func providerTemplateLookup(repo repository.Repository) func(provider, key string) (string, bool) {
 	if repo == nil {
 		return nil

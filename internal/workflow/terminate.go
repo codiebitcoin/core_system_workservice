@@ -2,8 +2,8 @@
 // 运行打通」）。spawn 桥断链等基础设施故障会让 service/fanout/inner 挂起 run 永久滞留（现收敛
 // 面只有 AwaitingApproval 僵尸闸 24h/72h，不覆盖本类），本文件给运维一个显式、留痕、批量安全
 // 的终态化口子：
-//   - 只允许终态化 **suspended** run（活体 running/final 不接管——零误杀）；
-//   - 终态词形=failed，SuspendWhy=terminated；History 留痕 on=run-terminated
+//   - 只允许终态化 **suspended** run（实际 running/final 不接管——零误杀）；
+//   - 终态形态=failed，SuspendWhy=terminated；History 留痕 on=run-terminated
 //   - 写穿透 + notifyParentLocked（子 run 终态→父 join，fanout #6 同款——不永久卡父）。
 package workflow
 
@@ -60,7 +60,7 @@ func (r *RunLog) TerminateRuns(now time.Time, runs []int64, reason string) Termi
 			continue
 		}
 		at := stampNano(now)
-		note := reason + "（原挂起因由=" + run.SuspendWhy + "）"
+		note := reason + "（原挂起原因=" + run.SuspendWhy + "）"
 		run.History = append(run.History, HistoryRow{
 			From: run.Phase, To: string(Failed), On: EdgeRunTerminated, At: at, Note: note,
 		})

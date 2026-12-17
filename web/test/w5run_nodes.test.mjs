@@ -1,9 +1,9 @@
 // w5run_nodes.test.mjs —— #80 run 详情重构机械锚（节点对齐编辑声明层）：
 // ① 节点链按 spec.nodes 富声明渲染（name/phase/title/unit 保序）——非 run.phases 一维词链；
-// ② 同相位多节点全入图（分组头=相位、组内节点堆叠——6e433f9 词形对齐）；
+// ② 同相位多节点全入图（分组头=相位、组内节点堆叠——6e433f9 形态对齐）；
 // ③ 富声明缺席=run.phases 词链诚实回退；终态词 Failed 不占节点位（#25 同款）；
 // ④ 点节点=三层抽屉骨架（①结果文档 ②只读会话 ③日志叠加共存——三层互不 data 取代）；
-// ⑤ 文档锚=声明 outputs/refDocs ∪ 相位词形推导（PlanDoc/WorkflowPlan/DocumentDiff/AcceptanceDoc）。
+// ⑤ 文档锚=声明 outputs/refDocs ∪ 相位形态推导（PlanDoc/WorkflowPlan/DocumentDiff/AcceptanceDoc）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -72,15 +72,15 @@ test('w5run ④wfNodeDrawerHtml：三层叠加共存（文档锚/只读会话盒
   assert.match(html, /data-rn-sess="plan-doc"/, '会话注水锚在场（session-* 时）')
   assert.match(html, /data-rn-logs="plan-doc"/, '日志注水锚在场')
   assert.match(html, /doc\/PlanDoc\/global\//, '文档锚=文档渲染视图深链')
-  // 非 session 锚/无锚=诚实「未拉起会话」
+  // 非 session 锚/无锚=诚实「未启动会话」
   const dev = nodes.find((n) => n.key === 'developer-system')
   const empty = wfNodeDrawerHtml(RUN, dev, links)
-  assert.match(empty, /本节点未拉起会话/, '无会话节点=诚实空态（不编造）')
-  // 锚词形兜底：session 深链在抽屉（复用 wfSessionChip）
+  assert.match(empty, /本节点未启动会话/, '无会话节点=诚实空态（不编造）')
+  // 锚形态兜底：session 深链在抽屉（复用 wfSessionChip）
   assert.match(html, /data-go="session\/session-plan-1"/, '节点会话锚=真实 session 深链')
 })
 
-test('w5run ⑤wfNodeDocAnchors：声明 outputs/refDocs 先行 + 相位词形推导（Planning/Reporting 各词族）', () => {
+test('w5run ⑤wfNodeDocAnchors：声明 outputs/refDocs 先行 + 相位形态推导（Planning/Reporting 各词族）', () => {
   const nodes = wfRunSpecNodes(RUN, { spec: { phases: RICH_NODES } })
   const plan = wfNodeDocAnchors(RUN, nodes.find((n) => n.key === 'plan-doc'))
   assert.equal(plan[0].from, '声明', '声明锚排前')

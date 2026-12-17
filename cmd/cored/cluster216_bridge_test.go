@@ -1,5 +1,5 @@
 // cluster216_bridge_test.go —— #216 聚类载荷读侧：fanout 会话数<issue 数、briefing 簇员
-// 原文、ops 逐 issue 回评参数与标签。
+// 原文、ops 逐 issue 回帖参数与标签。
 package main
 
 import (
@@ -99,14 +99,14 @@ func TestClusterIssueCommentParamsAndBody(t *testing.T) {
 	run := workflow.RunRecord{Run: 9, Involved: "Repository/global/core_system_workservice#216"}
 	ps := b.clusterIssueCommentParams(run, base)
 	if len(ps) != 2 || ps[0]["number"].(int64) != 216 || ps[1]["number"].(int64) != 215 {
-		t.Fatalf("逐 issue 回评参数不符: %+v", ps)
+		t.Fatalf("逐 issue 回帖参数不符: %+v", ps)
 	}
 	if ps[1]["repo"] != "core_system_workservice" {
 		t.Fatalf("repo 未随簇员定位: %+v", ps[1])
 	}
 	body := b.enrichFeedbackBodyForIssue(run, ps[1], "模板")
 	if !strings.Contains(body, "簇内 issue #215") || !strings.Contains(body, "worktrees/issue-215") {
-		t.Fatalf("逐 issue 回评正文未带本 issue 头: %s", body)
+		t.Fatalf("逐 issue 回帖正文未带本 issue 头: %s", body)
 	}
 }
 
@@ -126,7 +126,7 @@ func TestClusterBriefMembersIncludesHead(t *testing.T) {
 		t.Fatalf("聚类标签应为 ui，得 %q", tag)
 	}
 	if d := clusterDirective(len(members)); !strings.Contains(d, "独立 worktree") || !strings.Contains(d, "commit") {
-		t.Fatalf("簇会话指令缺逐 issue 独立 commit 词形: %s", d)
+		t.Fatalf("簇会话指令缺逐 issue 独立 commit 形态: %s", d)
 	}
 }
 
@@ -156,7 +156,7 @@ func TestIssueCommitShaRequiresIssueCommit(t *testing.T) {
 	t.Setenv("CORE_DEV_ROOT", root)
 	b := &opsRunBridge{}
 	if sha := b.issueCommitSha("core_system_workservice", 216); sha != "" {
-		t.Fatalf("仅有基线 commit 不得冒充修复落地: %s", sha)
+		t.Fatalf("仅有基线 commit 不得谎称修复落地: %s", sha)
 	}
 	wt := filepath.Join(repoDir, "worktrees", "issue-216")
 	if err := os.WriteFile(filepath.Join(wt, "b.txt"), []byte("fix"), 0o644); err != nil {

@@ -1,8 +1,8 @@
 /* sessionctx.test.mjs —— 会话上下文面板纯逻辑单测（G-14，零 DOM）：
  * 归一化、装配面收敛
  * （capTags：去重/每类≤5/总≤20/裸 tag 归 ''）、编辑回写 payload（buildSavePayload：
- * 预算域校验/乐观锁基准/fieldManager 词形）、权限降级渲染（renderSessionCtx：写面关断
- * 词形/注入词形转义/空态诚实词形/分片面缺席降级）。 */
+ * 预算域校验/乐观锁基准/fieldManager 形态）、权限降级渲染（renderSessionCtx：写面关断
+ * 形态/注入形态转义/空态诚实形态/分片面缺席降级）。 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseTagInput, capTags, normalizeContext, buildSavePayload, renderSessionCtx }
@@ -32,7 +32,7 @@ test('capTags：保序去重 + 每 tagType ≤5 + 总 ≤20（超限进 dropped�
   const r2 = capTags(many);
   assert.equal(r2.kept.length, 20);
   assert.equal(r2.dropped.length, 5);
-  // 裸 tag 归 type=''（与后端 splitTagKey 同词形——'' 桶同样 ≤5）。
+  // 裸 tag 归 type=''（与后端 splitTagKey 同形态——'' 桶同样 ≤5）。
   const bare = ['a', 'b', 'c', 'd', 'e', 'f'];
   const r3 = capTags(bare);
   assert.deepEqual(r3.kept, bare.slice(0, 5));
@@ -45,7 +45,7 @@ test('capTags：保序去重 + 每 tagType ≤5 + 总 ≤20（超限进 dropped�
 
 /* ---------- GET 载荷归一化 ---------- */
 
-test('normalizeContext：全载荷词形（pack/shards/override/writeGate）', () => {
+test('normalizeContext：全载荷形态（pack/shards/override/writeGate）', () => {
   const m = normalizeContext({
     sessionId: 's1',
     session: { state: 'suspected-stall', phase: 'tool-call', lastAction: 'apply', heartbeats: 3, lastBeat: '2026-11-26T10:00:00Z' },
@@ -79,7 +79,7 @@ test('normalizeContext：全载荷词形（pack/shards/override/writeGate）', (
   assert.equal(m.shardsFacePresent, true);
 });
 
-test('normalizeContext：缺席词形', () => {
+test('normalizeContext：缺席形态', () => {
   const m = normalizeContext({
     sessionId: 'ghost', session: null,
     pack: { takeBudget: 30000, takeBudgetDefault: 30000, tagSig: [], tagSigSource: 'none', chunks: [], tokens: null, degraded: true },
@@ -90,7 +90,7 @@ test('normalizeContext：缺席词形', () => {
   assert.deepEqual(m.tags, []);
   assert.deepEqual(m.chunks, []);
   assert.equal(m.stats, null);
-  assert.equal(m.shardsFacePresent, false); // 分片面缺席旗标（渲染区显式降级词形）
+  assert.equal(m.shardsFacePresent, false); // 分片面缺席旗标（渲染区显式降级形态）
   assert.equal(m.override, null);
   assert.equal(m.writeOpen, false);
   assert.equal(m.policy.maxTagsPerType, 5); // 缺省兜底
@@ -103,7 +103,7 @@ test('normalizeContext：缺席词形', () => {
 
 /* ---------- 编辑回写 payload ---------- */
 
-test('buildSavePayload：预算域校验 + 乐观锁基准 + 收敛词形', () => {
+test('buildSavePayload：预算域校验 + 乐观锁基准 + 收敛形态', () => {
   const model = normalizeContext({
     policy: { minTakeBudget: 2000, maxTakeBudget: 60000, maxTagsPerType: 5, maxTagsTotal: 20 },
     override: { revision: 7, takeBudget: 40000 },
@@ -119,7 +119,7 @@ test('buildSavePayload：预算域校验 + 乐观锁基准 + 收敛词形', () =
   const fresh = buildSavePayload(normalizeContext({ policy: { minTakeBudget: 2000, maxTakeBudget: 60000 } }), { takeBudget: 30000, tagList: '' });
   assert.equal(fresh.payload.baseRevision, 0);
   assert.deepEqual(fresh.payload.tagSig, []);
-  // 预算越界/非数=ok:false 携词形（不静默收敛——诚实拒绝）。
+  // 预算越界/非数=ok:false 携形态（不静默收敛——诚实拒绝）。
   for (const bad of ['abc', '1999', '60001', '', null, 'NaN']) {
     const r = buildSavePayload(model, { takeBudget: bad, tagList: '' });
     assert.equal(r.ok, false, 'bad=' + bad);
@@ -137,7 +137,7 @@ test('buildSavePayload：预算域校验 + 乐观锁基准 + 收敛词形', () =
 
 /* ---------- 渲染（权限降级/转义/空态） ---------- */
 
-test('renderSessionCtx：写面关断=诚实禁用词形', () => {
+test('renderSessionCtx：写面关断=诚实禁用形态', () => {
   const m = normalizeContext({ sessionId: 's1', writeGate: { open: false }, pack: { degraded: true, tagSig: [], chunks: [] }, shards: null });
   const html = renderSessionCtx(m);
   assert.ok(html.includes('写面关断'));
@@ -146,7 +146,7 @@ test('renderSessionCtx：写面关断=诚实禁用词形', () => {
   assert.ok(html.includes('记忆缓存暂不可读')); // shards:null 显式降级
 });
 
-test('renderSessionCtx：动态文本全量转义（注入词形不透出）', () => {
+test('renderSessionCtx：动态文本全量转义（注入形态不透出）', () => {
   const m = normalizeContext({
     sessionId: 'x',
     pack: {
@@ -167,7 +167,7 @@ test('renderSessionCtx：动态文本全量转义（注入词形不透出）', (
   assert.ok(html.includes('&lt;b&gt;not-html&lt;/b&gt;')); // 备注同样过 esc（非 md 通路）
 });
 
-test('renderSessionCtx：空态与降级词形（tagSig 未装配/chunks 空/会话不在账）', () => {
+test('renderSessionCtx：空态与降级形态（tagSig 未装配/chunks 空/会话不在账）', () => {
   const m = normalizeContext({
     sessionId: 'ghost', session: null,
     pack: { takeBudget: 30000, takeBudgetDefault: 30000, tagSig: [], tagSigSource: 'none', chunks: [], degraded: true, degradedReason: '本代无三段式装配器' },
@@ -177,8 +177,8 @@ test('renderSessionCtx：空态与降级词形（tagSig 未装配/chunks 空/会
   assert.ok(html.includes('会话不在活性账')); //
   assert.ok(html.includes('无索引候选'));
   assert.ok(html.includes('还没有记忆'));
-  assert.ok(html.includes('索引候选投影')); // degraded 恒真词形
+  assert.ok(html.includes('索引候选投影')); // degraded 恒真形态
   assert.ok(html.includes('本代无三段式装配器'));
-  assert.ok(html.includes('无覆盖')); // override 缺席词形
+  assert.ok(html.includes('无覆盖')); // override 缺席形态
   assert.ok(html.includes('disabled')); // 撤销钮禁用（栈空）
 });

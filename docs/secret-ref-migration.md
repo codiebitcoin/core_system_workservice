@@ -35,5 +35,5 @@ R-ENG-22 律五残留收口：`MAGPIE_GATEWAY_KEY` / `GH_TOKEN` 曾以裸环境�
 
 - 声明面零明文：任何 `tokenRef` / `secretRef` / `auth.secret.source` 只允许
   `secret:/env:/vault:/keychain:` 前缀引用（写路径闸 `repository.CheckCredentialSource`
-  拒绝明文落库）；usageplugin 声明面进一步单源只认 `secret:`。
-- 真实值永不进文档面/日志/读面——告警词形只含键名与引用名，不含取到的值。
+  拒绝明文入库）；usageplugin 声明面进一步单源只认 `secret:`。
+- 真实值永不进文档面/日志/读面——告警形态只含键名与引用名，不含取到的值。

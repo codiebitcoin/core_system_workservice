@@ -1,9 +1,9 @@
-// fanout340b_inherit_test.go —— #340 二段回归（父链锚继承）：一段修复（4423b02d）只在
+// fanout340b_inherit_test.go —— #340 二段回归（父流程锚继承）：一段修复（4423b02d）只在
 // 无计划回退路径注入，而实际部署里子项有「计划」（key=ref-dev-flow 壳项、involved=
 // ConnectorOps/global/core-system-developer-loop 自引用）——绑定链照走、锚解析失败、
-// 字段如实缺席，会话依旧 blocked（run 28686/28690 世代实证）。回归点：①父链含
-// Repository 锚、子项 involved=ConnectorOps → 注入成功且 involved 归位真锚；②全链无锚
-// → action=defer 明确口径项不编造实体（三段：不留空壳让会话 blocked 空转）；③已有真计划零翻转。
+// 字段如实缺席，会话依旧 blocked（run 28686/28690 世代实证）。回归点：①父流程含
+// Repository 锚、子项 involved=ConnectorOps → 注入成功且 involved 归位实体锚；②全链无锚
+// → action=defer 明确口径项不编造实体（三段：不留空壳让会话 blocked 空运行）；③已有真计划零翻转。
 package main
 
 import (
@@ -15,7 +15,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
-// anchorRuns340 测试缝：按 run 序号回投影（模拟 run 环内祖先 involved 词形）。
+// anchorRuns340 测试缝：按 run 序号回投影（模拟 run 环内祖先 involved 形态）。
 func anchorRuns340(m map[int64]workflow.RunRecord) func(int64) (workflow.RunRecord, bool) {
 	return func(id int64) (workflow.RunRecord, bool) {
 		r, ok := m[id]
@@ -23,10 +23,10 @@ func anchorRuns340(m map[int64]workflow.RunRecord) func(int64) (workflow.RunReco
 	}
 }
 
-// Test340ChainAnchorInheritConnectorOpsShell 父链含 Repository 锚、子项 involved=
-// ConnectorOps → 壳项注入 issue 实体、子项 involved 归位真锚、键归一整型 issue 号。
+// Test340ChainAnchorInheritConnectorOpsShell 父流程含 Repository 锚、子项 involved=
+// ConnectorOps → 壳项注入 issue 实体、子项 involved 归位实体锚、键归一整型 issue 号。
 func Test340ChainAnchorInheritConnectorOpsShell(t *testing.T) {
-	body := "## 现象\n嵌套子项 involved 是 ConnectorOps 词形壳。\n## 验收\n- briefing planItem.action 非空\n- 分支名 agent/issue-340 合法"
+	body := "## 现象\n嵌套子项 involved 是 ConnectorOps 形态壳。\n## 验收\n- briefing planItem.action 非空\n- 分支名 agent/issue-340 合法"
 	srv := withGHAPITestBase(t, func(w http.ResponseWriter, req *http.Request) {
 		if strings.HasSuffix(req.URL.Path, "/issues/340") {
 			_ = json.NewEncoder(w).Encode(map[string]string{
@@ -52,7 +52,7 @@ func Test340ChainAnchorInheritConnectorOpsShell(t *testing.T) {
 		t.Fatal("planItem 应绑定在子 run 账")
 	}
 	if v, _ := pi["involved"].(string); v != "Repository/global/core_system_workservice#340" {
-		t.Fatalf("planItem.involved 应归位父链真锚，实际 %q", v)
+		t.Fatalf("planItem.involved 应归位父流程实体锚，实际 %q", v)
 	}
 	if v, _ := pi["action"].(string); v != "fix" {
 		t.Fatalf("planItem.action 应=fix，实际 %q", v)
@@ -72,14 +72,14 @@ func Test340ChainAnchorInheritConnectorOpsShell(t *testing.T) {
 	if v, _ := pi["verify"].(string); !strings.Contains(v, "planItem.action 非空") {
 		t.Fatalf("planItem.verify 应含验收段原文，实际 %q", v)
 	}
-	if v, _ := pi["summary"].(string); !strings.Contains(v, "ConnectorOps 词形壳") {
+	if v, _ := pi["summary"].(string); !strings.Contains(v, "ConnectorOps 形态壳") {
 		t.Fatalf("planItem.summary 应含正文摘要，实际 %q", v)
 	}
 }
 
 // Test340NoAnchorExplicitDefer 全链无 Repository 锚 → #340 三段：不再留 action/surface
-// 全空壳（会话 blocked 空转）——改写 action=defer 明确口径项（issue-judge 现行
-// 「不下发也要回评」词形）；involved 保持现状词形（ConnectorOps 不作锚）、repo/number
+// 全空壳（会话 blocked 空运行）——改写 action=defer 明确口径项（issue-judge 现行
+// 「不下发也要回帖」形态）；involved 保持现状形态（ConnectorOps 不作锚）、repo/number
 // 不编造（#174 诚实缺席同语义）。
 func Test340NoAnchorExplicitDefer(t *testing.T) {
 	srv := withGHAPITestBase(t, func(w http.ResponseWriter, req *http.Request) {
@@ -115,7 +115,7 @@ func Test340NoAnchorExplicitDefer(t *testing.T) {
 		t.Fatal("无锚 number 字段应缺席")
 	}
 	if v, _ := pi["involved"].(string); v != "ConnectorOps/global/core-system-developer-loop" {
-		t.Fatalf("无锚 involved 应保持现状词形，实际 %q", v)
+		t.Fatalf("无锚 involved 应保持现状形态，实际 %q", v)
 	}
 }
 

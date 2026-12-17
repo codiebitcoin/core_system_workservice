@@ -117,7 +117,7 @@ func TestWakeNotifierEscalateSpawnsRoot(t *testing.T) {
 			t.Fatalf("Escalate 出站载荷错：%+v", body)
 		}
 	case <-time.After(2 * time.Second):
-		t.Fatal("Escalate→root-agent 应走 wake 桥拉起（issue #166）")
+		t.Fatal("Escalate→root-agent 应走 wake 桥启动（issue #166）")
 	}
 
 	deadline := time.Now().Add(2 * time.Second)
@@ -135,7 +135,7 @@ func TestWakeNotifierEscalateSpawnsRoot(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 
-	// level 闸（info 不拉起）+ root 锚闸（parent 不拉起）：只落投影，零出站。
+	// level 闸（info 不启动）+ root 锚闸（parent 不启动）：只落投影，零出站。
 	n.Wake(workflow.TriggerRecord{Type: "Escalate", EventID: "evt-esc-info", Level: "info"}, binding, "route")
 	n.Wake(workflow.TriggerRecord{Type: "Escalate", EventID: "evt-esc-parent", Level: "error"},
 		workflow.ExecutorBinding{Executor: workflow.ExecAgent, Target: "parent-agent"}, "route")
@@ -162,7 +162,7 @@ spec:
 `
 
 // TestWakeNotifierChannelFailureSurfacesHeartbeatLost issue #49：宿主投递失败不再静默挂死——
-// 合成 HeartbeatLost 上屏（default-visible attention 族），同源 dedup 键防风暴。
+// 合成 HeartbeatLost 展示（default-visible attention 族），同源 dedup 键防风暴。
 func TestWakeNotifierChannelFailureSurfacesHeartbeatLost(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
@@ -184,17 +184,17 @@ func TestWakeNotifierChannelFailureSurfacesHeartbeatLost(t *testing.T) {
 	select {
 	case evt := <-ch:
 		if evt.Type != "HeartbeatLost" || evt.Level != "error" || evt.Source != "core" {
-			t.Fatalf("上屏事件错：%+v", evt)
+			t.Fatalf("展示事件错：%+v", evt)
 		}
 		if evt.DedupKey != "wake-bridge:channel-failure:LoopRequested" {
 			t.Fatalf("同源 dedup 键错：%q", evt.DedupKey)
 		}
 	case <-time.After(2 * time.Second):
-		t.Fatal("wake 桥投递失败应合成 HeartbeatLost 上屏（不静默挂死）")
+		t.Fatal("wake 桥投递失败应合成 HeartbeatLost 展示（不静默挂死）")
 	}
 }
 
-// TestWakeDeclaredFromScheme #170 C4：拉起白名单声明化——scheme.eventTypes[].wake 驱动，
+// TestWakeDeclaredFromScheme #170 C4：启动白名单声明化——scheme.eventTypes[].wake 驱动，
 // env 显式清单仍优先；scheme 缺席回退既有两型（零翻转）。
 func TestWakeDeclaredFromScheme(t *testing.T) {
 	sch, err := scheme.Load([]byte(`apiVersion: core/v1
@@ -216,11 +216,11 @@ spec:
 	n := newWakeNotifier(&fakeWakeSink{}, workflow.NewRunLog(nil), workflow.NewWakeLog(nil), "127.0.0.1:1", nil, sch)
 	for _, typ := range []string{"LoopRequested", "Escalate", "CustomWake"} {
 		if !n.wakeDeclared(typ) {
-			t.Fatalf("%s 应声明驱动拉起", typ)
+			t.Fatalf("%s 应声明驱动启动", typ)
 		}
 	}
 	if n.wakeDeclared("ReconcileTick") || n.wakeDeclared("NoSuch") {
-		t.Fatal("未声明 wake 的类型不应拉起")
+		t.Fatal("未声明 wake 的类型不应启动")
 	}
 	// env 显式清单优先（部署面覆盖）
 	t.Setenv("CORE_SYSTEM_WAKE_TYPES", "ReconcileTick")

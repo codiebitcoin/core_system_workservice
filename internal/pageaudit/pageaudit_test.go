@@ -152,7 +152,7 @@ func TestRunE2E(t *testing.T) {
 		Run:        1,
 		AuthCookie: cookie,
 		FullPage:   false,
-	}, deps) // 不挂 Judge/Apply：只验渲染+规则+报告形状（VLM 在活体上验）
+	}, deps) // 不挂 Judge/Apply：只验渲染+规则+报告形状（VLM 在实际上验）
 	if err != nil {
 		t.Fatalf("Run 失败: %v", err)
 	}
@@ -246,7 +246,7 @@ func (rawJudger) Judge(ctx context.Context, system, user string, images []string
 }
 
 // TestRunBudgetCancelInterruptsAndReportsProgress #272：调用上限 ctx 取消 → 主循环立即
-// 中断（不再吃满 45m 预算等 sweep 粗杀），失败回执带 progress={done,total} 词形 +
+// 中断（不再吃满 45m 预算等 sweep 粗杀），失败回执带 progress={done,total} 形态 +
 // 已完成页计数 + errors.Is(原因 ctx)——triage 据此判「预算不足」vs「页面真失败」。
 // 需要可起的 chrome（FindChrome 命中 playwright 缓存即可；没有=跳过，不假绿）。
 func TestRunBudgetCancelInterruptsAndReportsProgress(t *testing.T) {
@@ -274,10 +274,10 @@ func TestRunBudgetCancelInterruptsAndReportsProgress(t *testing.T) {
 		t.Fatal("取消后应失败返回，实得 nil")
 	}
 	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("错误应包着 ctx 取消因由: %v", err)
+		t.Fatalf("错误应包着 ctx 取消原因: %v", err)
 	}
 	if !strings.Contains(err.Error(), "预算到点") || !strings.Contains(err.Error(), "progress={done:3,total:8}") {
-		t.Fatalf("回执缺预算到点/progress 词形: %v", err)
+		t.Fatalf("回执缺预算到点/progress 形态: %v", err)
 	}
 	if !res.Cancelled || res.Done != 3 || res.Total != 8 || res.Pages != 3 {
 		t.Fatalf("部分进度账不对: cancelled=%v done=%d total=%d pages=%d", res.Cancelled, res.Done, res.Total, res.Pages)

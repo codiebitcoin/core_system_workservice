@@ -53,7 +53,7 @@ func Test259MergedIssueClosedAndDeferred(t *testing.T) {
 		Runs: &stubRuns40{},
 		IssueMergedLookup: func(_ context.Context, repo, key string) (string, bool) {
 			if repo != "core_system_workservice" {
-				t.Fatalf("仓库词形应为仓名，得 %q", repo)
+				t.Fatalf("仓库形态应为仓名，得 %q", repo)
 			}
 			if key == "259" {
 				return "abc1234", true
@@ -79,7 +79,7 @@ func Test259MergedIssueClosedAndDeferred(t *testing.T) {
 	if st["260"].Merged || st["260"].Status != "open" {
 		t.Fatalf("#260 未命中应保持 open，得 %+v", st["260"])
 	}
-	// 防越轨闸：judge 判 fix 且无 re-fix 词形 → defer。
+	// 防越轨闸：judge 判 fix 且无 re-fix 形态 → defer。
 	items := []planItem{{Key: "259", Action: "fix", Reason: "看起来值得修"}, {Key: "260", Action: "fix", Reason: "新缺口"}}
 	if n := guardHandledFixes(items, st); n != 1 || items[0].Action != "defer" {
 		t.Fatalf("merged 项应被收敛为 defer: n=%d items=%+v", n, items)
@@ -97,7 +97,7 @@ func Test259MergedIssueClosedAndDeferred(t *testing.T) {
 		t.Fatalf("关闭失败不应标记 MergedClosed: %+v", st2["259"])
 	}
 	if st2["259"].Status != "merged" {
-		t.Fatalf("关闭失败仍应按 merged 防重，得 %+v", st2["259"])
+		t.Fatalf("关闭失败仍应按 merged 防重复，得 %+v", st2["259"])
 	}
 }
 

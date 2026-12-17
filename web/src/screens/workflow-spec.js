@@ -27,7 +27,7 @@ export function defaultLoopSpec(name = 'core-system-developer-loop', existing = 
   const defaultConditions = [
     { id: 'lint-rules', kind: 'code', title: '代码 Lint 与规则审核 (R-PUB-1 / R-DOC-6 / R-ENG-7 ≤800行)', command: 'connectops-code-audit/audit', required: true },
     { id: 'unit-tests', kind: 'test', title: '后端与前端单元/集成测试全绿 (go test ./... & npm test)', command: 'go test ./... && npm test', required: true },
-    { id: 'live-probe', kind: 'agent', title: '活体探针与页面无假数据/无报错验证', command: 'agent-verify', required: true },
+    { id: 'live-probe', kind: 'agent', title: '实际探针与页面无假数据/无报错验证', command: 'agent-verify', required: true },
   ];
   const defaultPostActions = [
     { id: 'bugdoc-lifecycle', kind: 'doc-lifecycle', targetDocType: 'BugDoc', action: reg.bugDocPolicy || 'invalidate', enabled: true, title: '临时 BugDoc 收尾处理（标记失效 invalidate / 删除 delete / 保留 keep，可增删此项）' },
@@ -41,9 +41,9 @@ export function defaultLoopSpec(name = 'core-system-developer-loop', existing = 
     { name: 'developer-system', phase: 'Executing', title: '5. developer-system 研发（service 内部 agent 执行）', unit: 'service', connector: devSys.connector || 'connectops-developer', op: devSys.op || 'develop', service: devSys.service || 'developer-system', contextPassing: { previousRound: true, fields: ['judge', 'plan', 'diff', 'approval'] }, permissionRole: 'role/developer-system-ops' },
     { name: 'verify', phase: 'Verifying', title: '6. 验收（developer-system Agent 验收 session）', unit: 'service', service: devSys.service || 'developer-system', op: 'acceptance', contextPassing: { previousRound: true, fields: ['diff', 'verifyConditions'] } },
     { name: 'deploy-system', phase: 'Deploying', title: '7. deploy-system 发版（service 内部 agent 执行）', unit: 'service', connector: depSys.connector || 'connectops-deploy', op: depSys.op || 'release', service: depSys.service || 'deploy-system', contextPassing: { previousRound: true, fields: ['verifyReport', 'release'] }, permissionRole: 'role/deploy-system-ops' },
-    /* 2026-12-05 用户令：report-archive 总结归档节点删除——报告按节点/相位各自落稿，点击节点行展示对应报告，不再集中归档栏目 */
+    /* 2026-12-05 用户令：report-archive 总结归档节点删除——报告按节点/相位各自写入，点击节点行展示对应报告，不再集中归档栏目 */
   ];
-  /* 迁移表=相位链图的边（多起点/条件分叉边——判断词形=LLM 分支输出；与 YAML transitions 同源联动）。 */
+  /* 迁移表=相位链图的边（多起点/条件分叉边——判断形态=LLM 分支输出；与 YAML transitions 同源联动）。 */
   const defaultTransitions = [
     { from: 'Idle', on: 'advance', to: 'Analyzing' },
     { from: 'Idle', on: 'entry:DocApplied', to: 'Planning' },
@@ -63,7 +63,7 @@ export function defaultLoopSpec(name = 'core-system-developer-loop', existing = 
   return {
     name,
     enabled: s.enabled != null ? Boolean(s.enabled) : false,
-    immutableNodes: Boolean(s.immutableNodes),   // 2026-11-27 用户裁决：节点可加删（内置主干也不恒锁定）——前端节点表加节点/删节点/改参数，draft→apply 落账
+    immutableNodes: Boolean(s.immutableNodes),   // 2026-11-27 用户裁决：节点可加删（内置主干也不恒锁定）——前端节点表加节点/删节点/改参数，draft→apply 入库
     undeletable: name === 'core-system-developer-loop' || name === 'default-task' ? true : Boolean(s.undeletable),
     servicesInvolved: Array.isArray(s.services && s.services.involved) ? s.services.involved.join(', ') : 'self-recursive-core, developer-system, deploy-system',
     servicesMode: (s.services && s.services.mode) || 'act',
@@ -106,7 +106,7 @@ export function defaultLoopSpec(name = 'core-system-developer-loop', existing = 
     statusWriteback: reg.statusWriteback != null ? Boolean(reg.statusWriteback) : true,
     postActions: Array.isArray(reg.postActions) && reg.postActions.length ? reg.postActions : defaultPostActions,
     phases: (Array.isArray(s.phases) && s.phases.length && typeof s.phases[0] === 'object'
-      ? s.phases.map((n) => (n && n.unit === 'session' ? { ...n, unit: 'agent' } : n))   // 旧 session 词形退役→agent（workflow.md §1.3）
+      ? s.phases.map((n) => (n && n.unit === 'session' ? { ...n, unit: 'agent' } : n))   // 旧 session 形态退役→agent（workflow.md §1.3）
       : defaultPhases),
     transitions: Array.isArray(s.transitions) && s.transitions.length
       ? s.transitions.map((t) => ({ from: t && t.from, on: t && t.on, to: t && t.to })).filter((t) => t.from && t.to)
@@ -275,16 +275,16 @@ export const NODE_UNITS = ['connectops', 'agent', 'service', 'gate'];
 export const UNIT_CHIP = { connectops: 'mute', agent: 'acc', service: 'warn', gate: 'llm', side: 'esc' };
 /** #108 边型判据抽到 ./wf-edge-kind.js 单点（#147 run 画布共用同口径）；本模块只是消费方。 */
 
-/** 节点相位链图（2026-11-27 三次裁决：多起点徽章/条件分叉边带 on 词形标签/侧轨虚线；
+/** 节点相位链图（2026-11-27 三次裁决：多起点徽章/条件分叉边带 on 形态标签/侧轨虚线；
  * 纯渲染——输入 phases+transitions → HTML+SVG；节点盒 data-graph-node=点击弹窗编辑锚）。
- * 图键=相位词（transitions from/to=phase 词汇；节点盒显示 name/phase 双词形）。
+ * 图键=相位词（transitions from/to=phase 词汇；节点盒显示 name/phase 双形态）。
  * 2026-11-28 #25：run 终态词（Failed）不渲染成链上节点——触及终态词的迁移边出链（声明原文/YAML
  * 仍保留该边供引擎驳回语义，仅图上不画）。
  * 2026-11-29 #108：边型分色（advance/judge/loop/fanout/join）+ 回环独立通道 + hover 高亮 + 图例；
  * 只改渲染层，maxRetryLoops 仅作 loop 标签投影（缺省 2，与引擎 #39 缺省一致）。 */
 export function wfGraphHtml(phases, transitions, opts = {}) {
   const maxLoops = Number(opts && opts.maxRetryLoops) || 2;
-  /* 节点键=节点名（同相位多节点全部入图——子链复用父链相位词不再折叠；2026-11-28 用户裁决
+  /* 节点键=节点名（同相位多节点全部入图——子流程复用父流程相位词不再折叠；2026-11-28 用户裁决
    * 「workflow 页面展示一致强调的是图。因为肯定有交叉出口」）。列=相位（层化），列内节点堆叠；
    * 边=相位词→该相位首个节点（链锚）。 */
   const nodes = [];
@@ -360,7 +360,7 @@ export function wfGraphHtml(phases, transitions, opts = {}) {
   cols.forEach((rows) => { maxRows = Math.max(maxRows, rows.length); });
   const colKeys = [...cols.keys()].sort((a, b) => a - b);
   const nodeByKey = new Map(nodes.map((n) => [n.key, n]));
-  /* #108 边型判定（层级收敛后再判——回边=on 词形命中或层级倒退；fanout=扇出词/workflow 单元出边） */
+  /* #108 边型判定（层级收敛后再判——回边=on 形态命中或层级倒退；fanout=派发词/workflow 单元出边） */
   drawn.forEach((e) => {
     const src = nodeByKey.get(phaseFirst.get(e.from)) || {};
     e.edge = wfgEdgeKind(e, phaseLevel.get(e.from) || 0, phaseLevel.get(e.to) || 0, src.unit);
@@ -458,7 +458,7 @@ export function wfGraphHtml(phases, transitions, opts = {}) {
   };
   const chanY = (slot) => H - 8 - slot * (CH + 6) - CH / 2;
   const posArr = [...pos.values()];
-  /* #108 箭头 marker 按边型分色（每型一个 def——同型边共色，判断/回退/扇出一眼可辨） */
+  /* #108 箭头 marker 按边型分色（每型一个 def——同型边共色，判断/回退/派发一眼可辨） */
   const WFG_MARK_FILL = { advance: 'var(--border-2)', judge: 'var(--llm)', entry: 'var(--ok)', fanout: 'var(--accent)', join: 'var(--accent)', loop: 'var(--warn)' };
   const defs = '<defs>' + Object.keys(WFG_MARK_FILL).map((k) =>
     '<marker id="wfg-arrow-' + k + '" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="' + WFG_MARK_FILL[k] + '"></path></marker>'
@@ -505,7 +505,7 @@ export function wfGraphHtml(phases, transitions, opts = {}) {
     '</div>';
   /* 标签层与 svg 平级（HTML 规范：svg 内出现 div 会 breakout 断链——旧版标签混排导致
    * 首个分叉标签之后的边全部解析成 HTML path 失效；#108 顺带修此结构病：path 层进 svg、
-   * 词形标签层作为兄弟 div（elabels 层）与节点盒同级叠放）。 */
+   * 形态标签层作为兄弟 div（elabels 层）与节点盒同级叠放）。 */
   return '<div class="wf-graph" data-graph-root style="width:' + W + 'px;height:' + H + 'px">' +
     '<svg width="' + W + '" height="' + H + '"  class="kx-position-absolute kx-left-0 kx-top-0 kx-pointer-events-none">' + defs + edgeSvg.map((x) => x.path).join('') + '</svg>' +
     '<div class="wf-graph-elabels" aria-hidden="true">' + edgeSvg.map((x) => x.label).join('') + '</div>' +

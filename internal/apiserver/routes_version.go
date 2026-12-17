@@ -25,7 +25,7 @@ func WithVersion(version, commit, buildTime string) Option {
 }
 
 // present 把「空串/unknown」归一成缺席（空串）——与 cmd/cored parseBuildCommit 同口径：
-// unknown=视为缺口，绝不当作已对齐的版本值上屏。
+// unknown=视为缺口，绝不当作已对齐的版本值展示。
 func present(raw string) string {
 	v := strings.TrimSpace(raw)
 	if v == "" || strings.EqualFold(v, "unknown") {

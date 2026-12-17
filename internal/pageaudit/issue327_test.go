@@ -115,7 +115,7 @@ func TestIssue327_Run28368Regression_RuleAndStateInjection(t *testing.T) {
 
 	// 验证 metricsJSON 已完整注入引擎侧四项指标。
 	mj := metricsJSON(m28368)
-	for _, want := range []string{"服务端引擎状态", "挂起因由", "已发生放行事件", "grant-memory", "grant-remembered", "待审批项数", "节点到达数", "UI展示挂起态", "页面含审批入口", "可见空态区块数"} {
+	for _, want := range []string{"服务端引擎状态", "挂起原因", "已发生放行事件", "grant-memory", "grant-remembered", "待审批项数", "节点到达数", "UI展示挂起态", "页面含审批入口", "可见空态区块数"} {
 		if !strings.Contains(mj, want) {
 			t.Fatalf("metricsJSON 缺少注入字段 %q:\n%s", want, mj)
 		}
@@ -311,7 +311,7 @@ function render(){
   }
   app.innerHTML =
     '<div class="dh"><h1>builtin-devops-core #28368</h1><span class="chip warn" data-status="suspended">suspended</span></div>' +
-    '<div class="card">当前相位：AwaitingApproval（模拟 #326 走查缺陷：grant-memory 已放行但 UI 仍展示 suspended，且页面无任何审批处理入口）</div>' +
+    '<div class="card">当前相位：AwaitingApproval（模拟 #326 检查缺陷：grant-memory 已放行但 UI 仍展示 suspended，且页面无任何审批处理入口）</div>' +
     '<div class="empty">暂无关联提交</div>' +
     '<div class="empty">暂无原始会话记录</div>' +
     '<div class="empty">暂无节点产物</div>' +

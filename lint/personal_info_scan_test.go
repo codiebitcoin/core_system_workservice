@@ -1,10 +1,10 @@
 // personal_info_scan_test.go —— R-PUB-1 公开性扫描排除清单用例（#320）：
 //  1. 备份产物目录（*.bak-*，如历史构建备份 dist.bak-pre313）默认被排除——产物内的历史
-//     地址/邮箱不是源码可修项，命中即 verify 每拍复现、retry 预算白耗（#320 病灶）；
+//     地址/邮箱不是源码可修项，命中即 verify 每轮复现、retry 预算白耗（#320 病灶）；
 //  2. 排除清单可用 PUB_SCAN_EXCLUDE_DIRS 整体覆盖（可配置默认清单，不硬编码单一路径）；
-//  3. 排除不豁免源码面——同词形落在普通源码目录仍命中。
+//  3. 排除不豁免源码面——同形态落在普通源码目录仍命中。
 //
-// 机械判定：真跑 lint/personal-info.sh（子进程，退出码 0=干净 1=命中——脚本自身契约）。
+// 机械判定：实际运行 lint/personal-info.sh（子进程，退出码 0=干净 1=命中——脚本自身契约）。
 package lint
 
 import (
@@ -33,17 +33,17 @@ func runPersonalInfo(t *testing.T, dir string, env ...string) (string, bool) {
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		if exitErr, ok := err.(*exec.ExitError); ok && exitErr.ExitCode() == 1 {
-			return string(out), true // 命中=契约内词形
+			return string(out), true // 命中=契约内形态
 		}
 		t.Fatalf("脚本执行异常: %v\n%s", err, out)
 	}
 	return string(out), false
 }
 
-const testHitAddr = "maintainer@example.invalid" // 仅 RFC5322 词形样例——非真实地址
+const testHitAddr = "maintainer@example.invalid" // 仅 RFC5322 形态样例——非真实地址
 
 // Test1BackupArtifactDirExcluded 备份产物目录默认排除（#320）：dist.bak-pre313/version.json
-// 含个人邮箱词形 → 扫描干净（退出 0）；同词形落源码目录仍命中（排除不豁免源码面）。
+// 含个人邮箱形态 → 扫描干净（退出 0）；同形态落源码目录仍命中（排除不豁免源码面）。
 func Test1BackupArtifactDirExcluded(t *testing.T) {
 	repo := t.TempDir()
 	bak := filepath.Join(repo, "web", "dist.bak-pre313")
@@ -59,10 +59,10 @@ func Test1BackupArtifactDirExcluded(t *testing.T) {
 		t.Fatalf("备份产物目录应默认排除（#320 病灶），得命中输出: %s", out)
 	}
 	if !strings.Contains(out, "通过") {
-		t.Fatalf("退出 0 应为通过词形，得: %s", out)
+		t.Fatalf("退出 0 应为通过形态，得: %s", out)
 	}
 
-	// 对照：同词形落源码面（docs/）仍命中——排除清单不弱化规则本身。
+	// 对照：同形态落源码面（docs/）仍命中——排除清单不弱化规则本身。
 	if err := os.MkdirAll(filepath.Join(repo, "docs"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -71,10 +71,10 @@ func Test1BackupArtifactDirExcluded(t *testing.T) {
 		t.Fatal(err)
 	}
 	if out, hit = runPersonalInfo(t, repo); !hit {
-		t.Fatalf("源码目录同词形应仍命中，得干净输出: %s", out)
+		t.Fatalf("源码目录同形态应仍命中，得干净输出: %s", out)
 	}
 	if !strings.Contains(out, "R-PUB-1 命中") {
-		t.Fatalf("命中输出应含「R-PUB-1 命中」词形，得: %s", out)
+		t.Fatalf("命中输出应含「R-PUB-1 命中」形态，得: %s", out)
 	}
 }
 

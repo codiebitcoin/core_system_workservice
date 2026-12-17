@@ -1,5 +1,5 @@
 // taskref_test.go —— #144 Task 写面关联锚非阻断警告（sourceRef/ownerRefs/touches 全空）：
-// 警告只随回执携带、不拦落库；任一锚在册即零警告；非 Task 对象零警告。
+// 警告只随回执携带、不拦入库；任一锚在册即零警告；非 Task 对象零警告。
 package apply
 
 import (

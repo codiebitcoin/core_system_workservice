@@ -16,7 +16,7 @@ setLocale('zh');
 const WEB = fileURLToPath(new URL('../', import.meta.url));
 const src = (p) => readFileSync(WEB + p, 'utf8');
 
-test('#515b 每型不同的询问：授权/提案/run 批/设计稿/判定 各自问句与后果词形', async () => {
+test('#515b 每型不同的询问：授权/提案/run 批/设计稿/判定 各自问句与后果形态', async () => {
   const m = await import('../src/screens/approvals.js');
   const auth = m.ledgerAskOf({ auth: true, judgedBy: 'agent/devops', system: 'devops', action: 'workflow:approve', workflow: 'global/dev-loop', session: 'session/abc', decision: 'granted' });
   assert.match(auth.ask, /agent\/devops 想要 devops 的 workflow:approve 权限/);
@@ -32,7 +32,7 @@ test('#515b 每型不同的询问：授权/提案/run 批/设计稿/判定 各�
   assert.match(runOk.effect, /继续执行/);
   const dd = m.ledgerAskOf({ obj: 'DesignDoc/core/x.md', decision: 'granted' });
   assert.match(dd.ask, /设计稿确认/);
-  assert.match(dd.effect, /按稿落库/);
+  assert.match(dd.effect, /按稿入库/);
   const fallback = m.ledgerAskOf({ obj: 'Task/global/t', decision: 'rejected' });
   assert.match(fallback.ask, /判定留痕/);
 });
@@ -40,7 +40,7 @@ test('#515b 每型不同的询问：授权/提案/run 批/设计稿/判定 各�
 test('#515b 已决行渲染每型问句 + 驳回 run 批带手动重新触发深链（源面断言）', () => {
   const ap = src('src/screens/approvals.js');
   assert.match(ap, /const ask = ledgerAskOf\(x\)/, '行渲染消费每型问句');
-  assert.match(ap, /手动重新触发/, '驳回 run 批重拉深链词形在册');
+  assert.match(ap, /手动重新触发/, '驳回 run 批重拉深链形态在册');
   assert.ok(!/esc\(jd\.result\)/.test(ap), '统一 result 行已退役——不再千行一面');
 });
 
@@ -57,7 +57,7 @@ test('#515 authLedgerRowsOf：授权账行投影（缺席=空集）', async () =
   });
   assert.equal(rows.length, 1);
   const r = rows[0];
-  assert.equal(r.auth, true, '词形标记在册（ledgerWordOf → 授权）');
+  assert.equal(r.auth, true, '形态标记在册（ledgerWordOf → 授权）');
   assert.equal(r.decision, 'granted');
   assert.equal(r.workflow, 'Workflow/global/dev-loop');
   assert.equal(r.action, 'approve');
@@ -67,7 +67,7 @@ test('#515 authLedgerRowsOf：授权账行投影（缺席=空集）', async () =
   assert.equal(r.expiresAt, '2026-12-18T08:00:00Z');
 });
 
-test('#515 授权行三分量：谁→要什么→结果（状态+有效期/永久词形）', async () => {
+test('#515 授权行三分量：谁→要什么→结果（状态+有效期/永久形态）', async () => {
   const m = await import('../src/screens/approvals.js');
   const jd = m.ledgerJudgementOf({
     auth: true, workflow: 'Workflow/global/dev-loop', scope: 'global', action: 'workflow:approve',
@@ -75,7 +75,7 @@ test('#515 授权行三分量：谁→要什么→结果（状态+有效期/永�
   });
   assert.match(jd.topic, /授权·dev-loop/);
   assert.equal(jd.what, 'workflow:approve');
-  assert.match(jd.result, /永久/, '零值 expiresAt=永久词形（不冒充长窗）');
+  assert.match(jd.result, /永久/, '零值 expiresAt=永久形态（不谎称长窗）');
   assert.match(jd.obj, /^Workflow\/global\/dev-loop$/);
   const jdExp = m.ledgerJudgementOf({
     auth: true, workflow: 'global/wf2', scope: 'systems/devops', action: 'ops', system: 'devops',

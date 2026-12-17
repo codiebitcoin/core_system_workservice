@@ -43,7 +43,7 @@ test('secretPanelHtml：默认态只见名称/更新时间；零值展示、零�
   assert.match(html, /data-sec-del="llm\/key"/)
 })
 
-test('secretPanelHtml：503 面缺席=诚实词形，不摆假表单', () => {
+test('secretPanelHtml：503 面缺席=诚实形态，不摆假表单', () => {
   const html = secretPanelHtml({ status: 'unconfigured', rows: [], notice: secretNoticeOf({ ok: false, status: 503 }, '查看') })
   assert.match(html, /秘密存储未配置/)
   assert.doesNotMatch(html, /data-sec-name|data-sec-value/, '未配置不摆可填表单')

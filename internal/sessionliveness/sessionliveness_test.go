@@ -207,7 +207,7 @@ func TestSelfHealInjectAndHealed(t *testing.T) {
 	}
 }
 
-// L56-04 注入失败继续上报不静默重试（下一拍重处置）。
+// L56-04 注入失败继续上报不静默重试（下一轮重处置）。
 func TestInjectFailureKeepsReporting(t *testing.T) {
 	h := newHarness(t, time.Minute, 10*time.Minute)
 	calls := 0
@@ -222,9 +222,9 @@ func TestInjectFailureKeepsReporting(t *testing.T) {
 		t.Fatalf("注入失败未继续上报（SessionStalled=%d，期望≥2=判定+失败上报）", h.count(TypeSessionStalled))
 	}
 	h.advance(2 * time.Minute)
-	h.w.SweepOnce() // 下一拍重处置（绝不静默）
+	h.w.SweepOnce() // 下一轮重处置（绝不静默）
 	if calls != 2 {
-		t.Fatalf("下一拍未重试处置（calls=%d）", calls)
+		t.Fatalf("下一轮未重试处置（calls=%d）", calls)
 	}
 }
 
@@ -393,11 +393,11 @@ func TestEndedSessionExitsWatchdog(t *testing.T) {
 	if h.emitted("Escalate") {
 		t.Fatal("终态会话不应升级（Escalate 零新增）")
 	}
-	// 行态不被改写（ended 仍 ended——终态词形不回写停滞态）。
+	// 行态不被改写（ended 仍 ended——终态形态不回写停滞态）。
 	if hb, _ := h.reg.get("sess-ended"); hb.State != opslog.SessionStateEnded {
 		t.Fatalf("终态行态应保持 ended: %s", hb.State)
 	}
-	// 对照组：同窗 live 行照常判定（终态退出只摘终态——活体判定面零翻转）。
+	// 对照组：同窗 live 行照常判定（终态退出只摘终态——实际判定面零翻转）。
 	if err := h.reg.UpsertSessionHeartbeat(opslog.SessionHeartbeat{
 		SessionID: "sess-live", Ts: h.now.Add(-time.Hour), UpdatedAt: h.now.Add(-time.Hour),
 		State: opslog.SessionStateLive,

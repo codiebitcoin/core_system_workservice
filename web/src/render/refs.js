@@ -7,11 +7,11 @@ import { objectBrowseRoute } from '../core/object-browse-route.js';
 import { t as tr } from '../core/i18n.js';
 
 /** 已知 kind 词表（ref 识别用——V-08 补齐 Runbook/DriftReport/DocReview；2026-11-27 B 批补裸
- * Doc kind——对话引用条与 chip 链接化需要命中 Doc/global/name 词形；issue #64 补 PlanDoc/
+ * Doc kind——对话引用条与 chip 链接化需要命中 Doc/global/name 形态；issue #64 补 PlanDoc/
  * ImplDoc——Agent 流程第二阶段产物 chip 须识别计划/实现文档）。chat-refs 抽取共用。 */
 export const REF_KINDS = 'Rule|Goal|Desc|Runbook|DriftReport|DocReview|Agent|ServiceDesc|ServiceInstance|WorkService|ConnectorOps|Provider|Ref|Role|Group|Workflow|Task|Proposal|Notification|DesignDoc|BugDoc|PlanDoc|ImplDoc|Doc|Template|Event';
 
-/** ref 深链词形（与 objRoute 同构——此处自带避免循环依赖）。 */
+/** ref 深链形态（与 objRoute 同构——此处自带避免循环依赖）。 */
 export function refRoute(kind, scope, name) {
   const k = encodeURIComponent(kind);
   const s = encodeURIComponent(scope || 'global');
@@ -20,9 +20,9 @@ export function refRoute(kind, scope, name) {
 }
 
 /**
- * linkifyRefs(text) —— 消息文本中 ref 词形链接化：
+ * linkifyRefs(text) —— 消息文本中 ref 形态链接化：
  *   Kind/scope/name（三段式）与裸 name（命中已知对象名集 names 可选参数）→ 可点 chip。
- *   连接器词形 connector:<name> / provider:<name> → 连接层深链。
+ *   连接器形态 connector:<name> / provider:<name> → 连接层深链。
  * 非匹配文本照原样 esc 输出——零直插。
  */
 export function linkifyRefs(text, names) {

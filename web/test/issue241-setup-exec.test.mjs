@@ -1,4 +1,4 @@
-/* issue241-setup-exec.test.mjs —— #241 安装页「模拟执行还是真执行」必须一眼可辨。
+/* issue241-setup-exec.test.mjs —— #241 安装页「模拟执行还是实际执行」必须一眼可辨。
  * 验收锚：① 页面头固定执行模式行（mock/docker 两态截图可辨）；② 提交按钮旁人话：
  * mock=这次不会真的装；docker 未就绪=提交前报出 socket 不可用；③ mock 提交后明确
  * 写「未实际安装」；④ 点击处理有前置闸（不只靠按钮 disabled）。 */
@@ -19,7 +19,7 @@ const SRC = readFileSync(new URL('../src/screens/setup.js', import.meta.url), 'u
 test('#241 执行模式模型：缺省 mock，docker 未就绪=blocked，字段不串', () => {
   const mock = setupModelOf({});
   assert.equal(mock.execMode, 'mock');
-  assert.equal(mock.execReady, false, '缺省 mock 不是真执行就绪');
+  assert.equal(mock.execReady, false, '缺省 mock 不是实际执行就绪');
   assert.equal(execModeModelOf(mock).blocked, false);
 
   const docker = setupModelOf({ execMode: 'docker', execReady: false, execWhy: 'socket 不可写' });
@@ -31,7 +31,7 @@ test('#241 执行模式模型：缺省 mock，docker 未就绪=blocked，字段�
   assert.equal(x.blocked, true);
 });
 
-test('#241 页面头固定执行模式行：mock 与 docker 两种词形 + 稳定锚点', () => {
+test('#241 页面头固定执行模式行：mock 与 docker 两种形态 + 稳定锚点', () => {
   const mock = execModeHtml({ execMode: 'mock' });
   assert.match(mock, /data-cc-setup-exec="mock"/);
   assert.match(mock, /执行模式/);
@@ -40,7 +40,7 @@ test('#241 页面头固定执行模式行：mock 与 docker 两种词形 + 稳�
 
   const docker = execModeHtml({ execMode: 'docker', execReady: true });
   assert.match(docker, /data-cc-setup-exec="docker"/);
-  assert.match(docker, /真执行/);
+  assert.match(docker, /实际执行/);
   assert.match(docker, /Docker Engine API/);
   assert.doesNotMatch(docker, /data-cc-setup-exec-blocked/);
 
@@ -58,7 +58,7 @@ test('#241 提交旁人话：mock 明说不会真装；docker 未就绪提交前
 
   const blocked = applyHintOf({ execMode: 'docker', execReady: false, execWhy: 'socket 不可写' });
   assert.equal(blocked.blocked, true);
-  assert.match(blocked.text, /真执行不可用/);
+  assert.match(blocked.text, /实际执行不可用/);
   assert.match(blocked.text, /socket/);
   assert.match(submitHintHtml({ execMode: 'docker', execReady: false }), /data-cc-setup-apply-blocked="1"/);
 
@@ -67,7 +67,7 @@ test('#241 提交旁人话：mock 明说不会真装；docker 未就绪提交前
   assert.match(ready.text, /拉镜像/);
 });
 
-test('#241 mock 提交后明确写「未实际安装」；真执行完成才写「安装完成」', () => {
+test('#241 mock 提交后明确写「未实际安装」；实际执行完成才写「安装完成」', () => {
   const doneMock = installResultHtml({ phase: 'Done', execMode: 'mock' });
   assert.match(doneMock, /未实际安装/);
   assert.match(doneMock, /data-cc-setup-not-installed="1"/);

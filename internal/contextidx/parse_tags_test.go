@@ -12,8 +12,8 @@ func ParseDocFromYAMLForTest(body []byte) *Doc {
 	return ParseDoc(&repository.Object{Kind: "Task", Scope: "global", Name: "t1", ResourceVersion: 1, Content: body})
 }
 
-// 2026-11-28 tags 批：metadata.tags 字符串清单三词形（前缀/裸词/映射对）全部入索引——
-// 存量对象（Task/Template/Proposal 裸词形 tags）零迁移可检索。
+// 2026-11-28 tags 批：metadata.tags 字符串清单三形态（前缀/裸词/映射对）全部入索引——
+// 存量对象（Task/Template/Proposal 裸形态 tags）零迁移可检索。
 func TestTagsOfStringWordForms(t *testing.T) {
 	body := []byte(`kind: Task
 metadata:
@@ -31,7 +31,7 @@ spec:
 	if !reflect.DeepEqual(d.Tags, want) {
 		t.Fatalf("tags=%+v want %+v", d.Tags, want)
 	}
-	// 残词形："domain:"（前缀无 tag 名）=跳过
+	// 残形态："domain:"（前缀无 tag 名）=跳过
 	body2 := []byte(`kind: Task
 metadata:
   tags: ["domain:", "  ", "ux"]

@@ -1,7 +1,7 @@
 // provider_cache.go —— 能力→Provider→Skill 缓存（provider.md 规则 8 / skill.md 来源二）。
 //
 // 2026-12-09 用户裁决（issue #449）：「skill 的 Provider 自动缓存没有认真做好——先直接
-// disable；大部分服务能力改由 Provider 直供」。本文件保留缓存出处词形/读面与**一次性退役**
+// disable；大部分服务能力改由 Provider 直供」。本文件保留缓存出处形态/读面与**一次性退役**
 // 能力，但**自动沉淀通路整体停用**：
 //
 //   - Deposit 对 origin=provider-cache 的调用一律拒绝（装配面/调用面断开；不删文件，已沉淀
@@ -21,14 +21,14 @@ import (
 	"time"
 )
 
-// 缓存出处词形（Entry.Origin）。
+// 缓存出处形态（Entry.Origin）。
 const (
 	OriginProviderCache = "provider-cache" // 首次成功调用后自动沉淀（本文件负责）
 	OriginDialogue      = "dialogue"       // 对话式沉淀（控制台「说需求建 skill」）
 	OriginHuman         = "human"          // 人手写（含历史无 origin 的条目）
 )
 
-// 失效因由词形（Entry.StaleReason 前缀，便于机读归因）。
+// 失效原因形态（Entry.StaleReason 前缀，便于机读归因）。
 const (
 	StaleProviderChanged = "provider-rv-changed"           // Provider 契约变更/版本升级（规则 8）
 	StaleTTLExpired      = "ttl-expired"                   // 缓存 TTL 到期（后续接 --skill-ttl）
@@ -83,7 +83,7 @@ func (s *FileStore) Deposit(e Entry) (*Entry, error) {
 
 // DisableProviderCache #449 一次性退役：把现存 origin=provider-cache 条目全部标 stale（不删
 // 文件、证据留存；reason=disabled-by-decree-2026-12-09），PromptSection 随即停止注入。手写/
-// 对话沉淀（origin=human/dialogue）不动；已 stale 的条目不覆盖首次失效因由（幂等）。
+// 对话沉淀（origin=human/dialogue）不动；已 stale 的条目不覆盖首次失效原因（幂等）。
 // 返回本次新标 stale 的条数。
 func (s *FileStore) DisableProviderCache() (int, error) {
 	if !s.Configured() {
@@ -112,7 +112,7 @@ func (s *FileStore) DisableProviderCache() (int, error) {
 // InvalidateProvider Provider 契约变更/版本升级 → 该 Provider 沉淀的缓存默认作废（规则 8）。
 //
 // rv<=0 = 不比对版本，全量作废该 Provider 的缓存；rv>0 = 只作废 providerRv<rv 的（老于本次
-// 契约的）。已 stale 的条目不动（幂等，不覆盖首次失效因由）。返回本次新作废条数。
+// 契约的）。已 stale 的条目不动（幂等，不覆盖首次失效原因）。返回本次新作废条数。
 func (s *FileStore) InvalidateProvider(provider string, rv int64, reason string) (int, error) {
 	provider = strings.TrimSpace(provider)
 	if !s.Configured() || provider == "" {

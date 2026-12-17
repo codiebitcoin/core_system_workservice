@@ -1,13 +1,13 @@
 // reconcile366_test.go —— issue #366 验收锚测：存量已合并 issue 的补关巡检（判据与 #360
-// 完全同源、触发面从批次 aftermath 扩展到 judge 拍定时兜底）。
+// 完全同源、触发面从批次 aftermath 扩展到 judge 轮定时兜底）。
 //
 // 验收（issue 原文）：#331/#345/#346/#349 实证族——修复 commit 已并入 main、产线版本已
-// 越过、judge 却从未回评（comments=0）且永不关闭。机制上线后：
+// 越过、judge 却从未回帖（comments=0）且永不关闭。机制上线后：
 //   1. open ∧ main 有锚定修复 commit ∧ 运行时面有 deploy 实证（或纯仓内产物）→
-//      回评【deploy-evidence】+close（一个 judge 拍内完成）；
-//   2. 运行时面修复无 deploy 实证 → needs-deploy 词形挂起，不误关（#360 判据同源）；
-//   3. 旧号滚出 open 拉批窗口也能被扫到（号段回扫，不受第一页窗口约束）；
-//   4. 无法判定（checked=false）=；数据面失败=留缺口下拍重试
+//      回帖【deploy-evidence】+close（一个 judge 轮内完成）；
+//   2. 运行时面修复无 deploy 实证 → needs-deploy 形态挂起，不误关（#360 判据同源）；
+//   3. 旧号滚出 open 拉取批次窗口也能被扫到（号段回扫，不受第一页窗口约束）；
+//   4. 无法判定（checked=false）=；数据面失败=留缺口下轮重试
 //   5. 注入面缺席（IssueClose=nil 等）=整段零翻转。
 package approvaldiff
 
@@ -19,7 +19,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
-// runs366 deploy 事件 runs 投影桩（词形与 needsdeploy360_test.go 同源——零新词形）。
+// runs366 deploy 事件 runs 投影桩（形态与 needsdeploy360_test.go 同源——零新形态）。
 type runs366 struct{ runs []workflow.RunRecord }
 
 func (s *runs366) State() workflow.RunState { return workflow.RunState{Runs: s.runs} }
@@ -28,8 +28,8 @@ func (s *runs366) JoinSnapshotOf(int64) (workflow.ChildOutcomeSnapshot, bool) {
 }
 
 // Test366LegacyMergedIssueClosed 存量已合并 issue 的补关闭环（验收 1+3）：主仓锚 run 的
-// judge 拍即巡检——#331/#349 词形（main 有修复 commit + deploy 事件实证）→ 回评+关闭，
-// 不受 open 拉批窗口约束（号段回扫）。
+// judge 轮即巡检——#331/#349 形态（main 有修复 commit + deploy 事件实证）→ 回帖+关闭，
+// 不受 open 拉取批次窗口约束（号段回扫）。
 func Test366LegacyMergedIssueClosed(t *testing.T) {
 	fakeGit360(t, "cmd/cored/session_bridge.go\n")
 	var commented, closed []string
@@ -39,7 +39,7 @@ func Test366LegacyMergedIssueClosed(t *testing.T) {
 		}},
 		IssueMergedLookup: func(_ context.Context, repo, key string) (string, bool) {
 			if repo != "core_system_workservice" {
-				t.Fatalf("repo 词形应为仓名，得 %q", repo)
+				t.Fatalf("repo 形态应为仓名，得 %q", repo)
 			}
 			switch key {
 			case "331":
@@ -47,7 +47,7 @@ func Test366LegacyMergedIssueClosed(t *testing.T) {
 			case "349":
 				return "6b01986", true
 			case "345", "346":
-				return "", true // 无锚定修复提交（该 issue 词形下）
+				return "", true // 无锚定修复提交（该 issue 形态下）
 			default:
 				return "", true
 			}
@@ -63,14 +63,14 @@ func Test366LegacyMergedIssueClosed(t *testing.T) {
 	}
 	closedKeys := r.ReconcileSweep366(context.Background(), "core_system_workservice", r.IssueComment, r.IssueClose)
 	if len(closedKeys) != 1 || closedKeys[0] != "331" {
-		t.Fatalf("实证词形 #331 应被回评+关闭（deploy 事件锚 f7bbb9d），得 %v", closedKeys)
+		t.Fatalf("实证形态 #331 应被回帖+关闭（deploy 事件锚 f7bbb9d），得 %v", closedKeys)
 	}
 	if len(commented) != 1 || len(closed) != 1 {
-		t.Fatalf("回评与关闭应逐 issue 各一发，comments=%v closed=%v", commented, closed)
+		t.Fatalf("回帖与关闭应逐 issue 各一发，comments=%v closed=%v", commented, closed)
 	}
 	for _, row := range commented {
 		if !strings.Contains(row, "【deploy-evidence】") || !strings.Contains(row, "#366") {
-			t.Fatalf("回评应带 deploy-evidence 幂等锚与 #366 词形: %s", row)
+			t.Fatalf("回帖应带 deploy-evidence 幂等锚与 #366 形态: %s", row)
 		}
 	}
 	// runner 桥：主仓锚 run 触发同闭环。
@@ -120,7 +120,7 @@ func Test366UncheckedLookupNoFake(t *testing.T) {
 	}
 }
 
-// Test366CloseFailureLeavesGap 数据面失败=留缺口下拍重试。
+// Test366CloseFailureLeavesGap 数据面失败=留缺口下轮重试。
 func Test366CloseFailureLeavesGap(t *testing.T) {
 	fakeGit360(t, "docs/x.md\n")
 	r := &Runner{
@@ -145,7 +145,7 @@ func Test366AbsentFacesZeroFlip(t *testing.T) {
 	if got := r2.ReconcileSweep366(context.Background(), "core_system_workservice", nil, nil); got != nil {
 		t.Fatalf("IssueMergedLookup 缺席应零翻转，got=%v", got)
 	}
-	// runner 桥：非 Repository 词形 involved 不进巡检（timer 驱动 run 零仓锚）。
+	// runner 桥：非 Repository 形态 involved 不进巡检（timer 驱动 run 零仓锚）。
 	r3 := &Runner{Runs: &runs366{}, IssueMergedLookup: func(context.Context, string, string) (string, bool) {
 		t.Fatal("无仓锚不应触发 git 查询")
 		return "", true
@@ -153,15 +153,15 @@ func Test366AbsentFacesZeroFlip(t *testing.T) {
 	r3.reconcileSweep366(context.Background(), workflow.RunRecord{Run: 8, Involved: "Workflow/global/gh-issue-trigger"})
 }
 
-// Test366NonMainRepoAnchorIsolated 非主仓锚（subagent 融合链闭合面）与主仓词形隔离：
-// repo 锚随 involved 走，回评/关闭锚到同仓（跨仓 loop 零串扰——#349 多仓词形零翻转）。
+// Test366NonMainRepoAnchorIsolated 非主仓锚（subagent 融合链闭合面）与主仓形态隔离：
+// repo 锚随 involved 走，回帖/关闭锚到同仓（跨仓 loop 零串扰——#349 多仓形态零翻转）。
 func Test366NonMainRepoAnchorIsolated(t *testing.T) {
 	fakeGit360(t, "docs/x.md\n")
 	var closedRepo []string
 	r := &Runner{
 		IssueMergedLookup: func(_ context.Context, repo, key string) (string, bool) {
 			if repo != "other_repo" {
-				t.Fatalf("repo 词形应随锚，得 %q", repo)
+				t.Fatalf("repo 形态应随锚，得 %q", repo)
 			}
 			if key == "12" {
 				return "deadbeef", true
@@ -175,6 +175,6 @@ func Test366NonMainRepoAnchorIsolated(t *testing.T) {
 	}
 	got := r.ReconcileSweep366(context.Background(), "org/other_repo", nil, r.IssueClose)
 	if len(got) != 1 || got[0] != "12" || len(closedRepo) != 1 || closedRepo[0] != "org/other_repo#12" {
-		t.Fatalf("非主仓锚应同词形闭环，got=%v closed=%v", got, closedRepo)
+		t.Fatalf("非主仓锚应同形态闭环，got=%v closed=%v", got, closedRepo)
 	}
 }

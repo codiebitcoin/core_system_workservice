@@ -217,15 +217,15 @@ func TestW4WatcherBlocksUnreviewedAndPassesIndependentVerdict(t *testing.T) {
 		t.Fatalf("无判决的自总结不得直通 Apply: status=%s dispatch=%d", sp.Status, sink.count())
 	}
 
-	// 同一条查重合并提案：独立审核 Agent 判决文档在场 → 自动批准 + 派单受理（活体）。
-	// 判决绑定**落库后正文**（repository 会注入 resourceVersion 行）——与 watcher 读取同源。
+	// 同一条查重合并提案：独立审核 Agent 判决文档在场 → 自动批准 + 派单受理（实际）。
+	// 判决绑定**入库后正文**（repository 会注入 resourceVersion 行）——与 watcher 读取同源。
 	key := "Proposal/global/merged-live"
 	res, err := w.engine.Apply(context.Background(), &repository.Object{
 		Kind: "Proposal", Name: "merged-live", Scope: "global", ResourceVersion: 0,
 		Content: judgeProposalYAML("merged-live", "agent:exec-1"),
 	}, apply.Options{FieldManager: "test:proposal-judge"})
 	if err != nil || res.Action != "create" {
-		t.Fatalf("合并提案落库: res=%+v err=%v", res, err)
+		t.Fatalf("合并提案入库: res=%+v err=%v", res, err)
 	}
 	stored, err := w.repo.Get(context.Background(), "Proposal", "global", "merged-live")
 	if err != nil {

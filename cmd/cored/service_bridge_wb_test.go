@@ -9,7 +9,7 @@ import (
 )
 
 // #217 结构化改动账：service 桥在完成信号到达时把会话回执三词（filesTouched/verdict/lessons）
-// 落 session_writeback（repo 键=Repository/<repo>[#n] 词形解析）；零词/无 store=零翻转不落空行。
+// 落 session_writeback（repo 键=Repository/<repo>[#n] 形态解析）；零词/无 store=零翻转不落空行。
 type wbSpyStore struct {
 	appended []repository.SessionWriteback
 }
@@ -33,7 +33,7 @@ func TestWbRecordSessionWritebackLedger(t *testing.T) {
 	b := newServiceSpawnBridge(workflow.NewServiceSpawnLog(nil), "127.0.0.1:1", nil, nil, nil, func(string, ...any) {})
 	b.SetWritebackStore(spy)
 
-	// 带 repo 锚词形：repo 键解析 + verdict 缺省 done + 空项剔除
+	// 带 repo 锚形态：repo 键解析 + verdict 缺省 done + 空项剔除
 	b.wbRecordSessionWriteback(workflow.TriggerRecord{
 		Type: workflow.SignalServiceDone, Involved: "Repository/global/core_system_workservice#217",
 		FilesTouched: []string{"internal/repository/session_config.go", "  ", "cmd/cored/agentctx.go"},
@@ -73,23 +73,23 @@ func TestWbRecordSessionWritebackLedger(t *testing.T) {
 		t.Fatalf("零词应零翻转: %+v", spy.appended)
 	}
 
-	// 非 Repository 词形=repo 键空不编造（仍落账——verdict/lessons 真词在册）
+	// 非 Repository 形态=repo 键空不编造（仍入库——verdict/lessons 真词在册）
 	spy.appended = nil
 	b.wbRecordSessionWriteback(workflow.TriggerRecord{Involved: "Workflow/global/wf", Verdict: "done",
 		Lessons: []string{"l1"}}, 914, "s")
 	if len(spy.appended) != 1 || spy.appended[0].Resource != "" {
-		t.Fatalf("非 Repository 词形应诚实空 repo 键: %+v", spy.appended[0])
+		t.Fatalf("非 Repository 形态应诚实空 repo 键: %+v", spy.appended[0])
 	}
 }
 
-// store 缺席=零翻转（git 后端降级口径——不 panic 不落账）。
+// store 缺席=零翻转（git 后端降级口径——不 panic 不入库）。
 func TestWbRecordNilStoreNoop(t *testing.T) {
 	b := newServiceSpawnBridge(workflow.NewServiceSpawnLog(nil), "127.0.0.1:1", nil, nil, nil, func(string, ...any) {})
 	b.wbRecordSessionWriteback(workflow.TriggerRecord{Involved: "Repository/global/x",
 		FilesTouched: []string{"a.go"}}, 1, "s") // 不 panic 即零翻转在位
 }
 
-// repoNameOfRef 词形表：#n 后缀剥离/非 Repository 词=空。
+// repoNameOfRef 形态表：#n 后缀剥离/非 Repository 词=空。
 func TestRepoNameOfRef(t *testing.T) {
 	for tc, want := range map[string]string{
 		"Repository/global/core_system_workservice#217": "core_system_workservice",

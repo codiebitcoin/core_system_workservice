@@ -1,4 +1,4 @@
-// exec_status_test.go —— issue #241：execMode/execReady/execWhy 读面 + 提交前真执行就绪闸。
+// exec_status_test.go —— issue #241：execMode/execReady/execWhy 读面 + 提交前实际执行就绪闸。
 package setup
 
 import (
@@ -31,14 +31,14 @@ func TestExecInfoMockDefault(t *testing.T) {
 	s := New("", "", nil, nil)
 	mode, ready, why := s.ExecInfo()
 	if mode != "mock" || ready {
-		t.Fatalf("缺省应为 mock 且真执行未就绪：%s %v", mode, ready)
+		t.Fatalf("缺省应为 mock 且实际执行未就绪：%s %v", mode, ready)
 	}
 	if !strings.Contains(why, "模拟") || !strings.Contains(why, "install-exec=docker") {
 		t.Fatalf("模拟模式原因应可操作：%q", why)
 	}
 }
 
-// 真执行但 socket 缺席：ready=false + 人话原因；不回显自定义 socket 路径（部署侧资产）。
+// 实际执行但 socket 缺席：ready=false + 人话原因；不回显自定义 socket 路径（部署侧资产）。
 func TestExecInfoDockerMissingSocket(t *testing.T) {
 	custom := filepath.Join(t.TempDir(), "custom-docker.sock")
 	s := New("", "", nil, nil)
@@ -98,7 +98,7 @@ func TestSetupReadFacesExposeExec(t *testing.T) {
 	}
 }
 
-// 真执行 socket 不可用：Apply 在写 scheme 之前就失败（不发安装），错误可操作。
+// 实际执行 socket 不可用：Apply 在写 scheme 之前就失败（不发安装），错误可操作。
 func TestApplyRejectsDockerNotReady(t *testing.T) {
 	root := t.TempDir()
 	scheme := filepath.Join(root, "scheme.yaml")
@@ -106,8 +106,8 @@ func TestApplyRejectsDockerNotReady(t *testing.T) {
 	s.Exec = NewDockerExec(filepath.Join(root, "absent.sock"))
 	s.ExecMode = "docker"
 	st, err := s.Apply(t.Context(), ProviderCfg{BaseURL: "https://x/v1", APIKey: "sk-x", Model: "m"}, "本机", "小", nil, "auto")
-	if err == nil || !strings.Contains(err.Error(), "真执行不可用") {
-		t.Fatalf("应拒绝不ready的真执行：err=%v", err)
+	if err == nil || !strings.Contains(err.Error(), "实际执行不可用") {
+		t.Fatalf("应拒绝不ready的实际执行：err=%v", err)
 	}
 	if st.Phase != "Failed" || !strings.Contains(st.LastError, "socket") {
 		t.Fatalf("失败态未落 lastError：%+v", st)

@@ -28,7 +28,7 @@ func TestParseChatWorkflowCommand(t *testing.T) {
 
 func TestChatWorkflowCommandLike(t *testing.T) {
 	if !chatWorkflowCommandLike("跑个workflow") {
-		t.Fatalf("裸词形应命中 like")
+		t.Fatalf("裸形态应命中 like")
 	}
 	if chatWorkflowCommandLike("帮我看看这个文档") {
 		t.Fatalf("普通消息不应命中 like")

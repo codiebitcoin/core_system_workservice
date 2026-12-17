@@ -1,5 +1,5 @@
 // metrics 阈值桥单测（v0.31 引擎内部源第四段）：类型注册闸门前置/关断零事件/source 服务
-// 侧判定恒 metrics/level 注册表缺省投影（warn）/dedupKey=<metric>:<window> 因由口径/
+// 侧判定恒 metrics/level 注册表缺省投影（warn）/dedupKey=<metric>:<window> 原因口径/
 // 谓词判定服务侧（声明序首个同键阈值）/声明面外谓词不即兴语义。设计依据：
 // concepts/event.md §5 + 规则 13（MetricsInfo 阈值判断后发 MetricThreshold——数据面到
 // 信号面的桥）。v0.47：桥级单样本流+可替换绑定表（Rebind 热重绑——多源独立排干测试随
@@ -59,7 +59,7 @@ func metricsTestBus(t *testing.T, fixture string) (*eventbus.Bus, *scheme.Scheme
 }
 
 // TestBridgePublishSemantics 阈值越限桥接语义面：source 服务侧判定恒 metrics（数据面样本
-// 不携带来源）、level=注册表缺省投影（warn）、dedupKey=<metric>:<window> 因由口径、
+// 不携带来源）、level=注册表缺省投影（warn）、dedupKey=<metric>:<window> 原因口径、
 // involved=装配绑定锚。
 func TestBridgePublishSemantics(t *testing.T) {
 	bus, sch, ch := metricsTestBus(t, metricsFixture)
@@ -87,7 +87,7 @@ func TestBridgePublishSemantics(t *testing.T) {
 			t.Fatalf("level 应=注册表缺省投影 warn，得 %q", ev.Level)
 		}
 		if ev.DedupKey != "apply.failure_rate:5m" {
-			t.Fatalf("dedupKey 应=<metric>:<window> 因由口径，得 %q", ev.DedupKey)
+			t.Fatalf("dedupKey 应=<metric>:<window> 原因口径，得 %q", ev.DedupKey)
 		}
 	case <-time.After(time.Second):
 		t.Fatal("阈值越限事件未到（判定未生效）")

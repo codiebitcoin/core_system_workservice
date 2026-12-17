@@ -1,5 +1,5 @@
 /* verify108-edge-typing.test.mjs —— #108 相位链图连线美化复核：
- * ① 边型判据四型（advance/judge/loop/fanout）+ entry：on 词形 + 层级倒退回边；
+ * ① 边型判据四型（advance/judge/loop/fanout）+ entry：on 形态 + 层级倒退回边；
  * ② SVG 结构健康：标签层与 svg 平级（div-in-svg breakout 病不复发——每条边 path 都真在 svg 里）；
  * ③ 回环独立通道不穿节点盒（三份内置声明几何不变量）；loop 标签带 ×N（maxRetryLoops 投影）；
  * ④ 箭头 marker 每型一色 def；judge yes/no 徽标分色；
@@ -144,9 +144,9 @@ test('#108 ⑤gh-issue-trigger：fanout 一对多（workflow 单元出边=fanout
   ] };
   const html = wfGraphHtml(gh.phases, gh.transitions);
   assert.match(html, /class="wf-graph-edge wf-edge-fanout" data-graph-edge="fanout" data-graph-from="fanout-fixes"/, 'workflow 单元出边=fanout 型（一对多视觉）');
-  assert.match(html, /≫ fanout/, 'fanout 词形标签在场');
+  assert.match(html, /≫ fanout/, 'fanout 形态标签在场');
   assert.match(html, /class="wf-graph-edge wf-edge-join" data-graph-edge="join" data-graph-from="fanout-fixes" data-graph-to="merge-results"/, 'fanout-complete=join 汇聚型');
-  assert.match(html, /≪ fanout-complete/, 'join 词形标签在场');
+  assert.match(html, /≪ fanout-complete/, 'join 形态标签在场');
   assertNoBoxCrossing(html, 'gh-issue-trigger');
 });
 
@@ -156,7 +156,7 @@ test('#108 ⑤图例条：四型边线样+侧轨虚线样+入口徽标，一键�
   assert.match(html, /wf-edge-advance[^>]*marker-end="url\(#wfg-arrow-advance\)"[\s\S]{0,120}正向推进/, 'advance 图例线样+词条');
   assert.match(html, /wf-edge-judge[\s\S]{0,120}判断分支/, 'judge 图例词条');
   assert.match(html, /wf-edge-loop[\s\S]{0,120}回退循环/, 'loop 图例词条');
-  assert.match(html, /wf-edge-fanout[\s\S]{0,120}扇出并行/, 'fanout 图例词条');
+  assert.match(html, /wf-edge-fanout[\s\S]{0,120}派发并行/, 'fanout 图例词条');
   assert.match(html, /wf-edge-join[\s\S]{0,120}汇聚收束/, 'join 图例词条');
   assert.match(html, /wf-legend-side[\s\S]{0,120}侧轨/, '侧轨图例词条');
   assert.match(html, /入口节点/, '入口徽标图例词条');
@@ -203,8 +203,8 @@ test('#108 ⑤内置三份声明几何不变量：builtin-devops-core watch-fail
     { from: 'Watching', on: 'watch-fail', to: 'Analyzing' },
   ] };
   const html = wfGraphHtml(bd.phases, bd.transitions);
-  assert.match(html, /wf-edge-loop[^>]*data-graph-from="watch-gate" data-graph-to="agent-judge"/, 'watch-fail 回灌=loop 型（词形判据命中回退词族——走通道）');
-  assert.match(html, /↻ watch-fail ×2/, 'watch-fail 回灌带 loop 词形标签（maxRounds=3 语义同型）');
+  assert.match(html, /wf-edge-loop[^>]*data-graph-from="watch-gate" data-graph-to="agent-judge"/, 'watch-fail 回灌=loop 型（形态判据命中回退词族——走通道）');
+  assert.match(html, /↻ watch-fail ×2/, 'watch-fail 回灌带 loop 形态标签（maxRounds=3 语义同型）');
   assertNoBoxCrossing(html, 'builtin-devops-core');
 });
 

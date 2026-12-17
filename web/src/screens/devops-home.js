@@ -6,7 +6,7 @@
  *   ② 入口卡是 devops 域的面（这台机器 / 工作流运行 / LLM 指标 / usage 追踪）。
  *
  * 纪律：
- *   - 不发空消息；创建失败/发送失败都给显式词形（不静默）。
+ *   - 不发空消息；创建失败/发送失败都给显式形态（不静默）。
  *   - 知识内核只显示「声明里有几个锚」；声明缺席=显式提示去声明，不假装已注入。
  *   - 体检结论与 SRE 页同源（同一个 buildHealthModel + THRESHOLDS），两页不各写一套判定。 */
 
@@ -268,7 +268,7 @@ export async function submitDevopsHome(el, ctx) {
       const cr = await f.create({ agent: DEVOPS_AGENT, scope: DEVOPS_SCOPE });
       crStatus = Number((cr && cr.status) || 0);
       if (crStatus === 200 && cr.data && cr.data.sessionId) sid = String(cr.data.sessionId);
-    } catch { /* 下方显式失败词形 */ }
+    } catch { /* 下方显式失败形态 */ }
   }
   if (!sid) {
     if (btn) btn.disabled = false;

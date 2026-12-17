@@ -30,7 +30,7 @@ import (
 )
 
 // AgentQuestionSink session 侧作答入口（sessionchat.Service 满足；nil=面缺席 503）。
-// answers 载体=agentquestions.AnswerItem 同词形（sessionchat.QuestionAnswerItem 结构一致，
+// answers 载体=agentquestions.AnswerItem 同形态（sessionchat.QuestionAnswerItem 结构一致，
 // 由调用侧 sessionchat.AnswerQuestion 消费——两包零互相 import）。
 type AgentQuestionSink interface {
 	AnswerQuestion(ctx context.Context, sessionID, callID string, answers []agentquestions.AnswerItem) (map[string]any, int)
@@ -231,8 +231,8 @@ func registerAgentQuestionRoutes(d *deps, mux *http.ServeMux) {
 			rec.ExpiresAt = time.Now().Add(time.Duration(req.ExpiresIn) * time.Minute).UnixMilli()
 		}
 		if err := s.Put(rec); err != nil {
-			log.Printf("[apiserver] agent-questions webhook 落账失败: %v", err)
-			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "上报落账失败"})
+			log.Printf("[apiserver] agent-questions webhook 入库失败: %v", err)
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "上报入库失败"})
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "callId": callID,

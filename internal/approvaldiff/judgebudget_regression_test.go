@@ -1,6 +1,6 @@
 // judgebudget_regression_test.go —— batch-judge-regression 修复验收：
 // ① judge 总预算必须覆盖 chat 独立预算（#413 600s 放宽不再被外层 300s 截断——prod run
-//   30362 实证「judge 总预算先到点」两拍连败）；
+//   30362 实证「judge 总预算先到点」两轮连败）；
 // ② judge 判据读面 runsBoundedOrEmpty：实现 StateBounded 的 runs 拿不到锁=空快照诚实
 //   降级（不再无限期等锁——prod run 30341/30455 handling-statuses 37min 无 done 实证）；
 //   未实现=既有 State() 零翻转。

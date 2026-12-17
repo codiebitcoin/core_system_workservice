@@ -1,5 +1,5 @@
 // watch 桥单测（v0.30 引擎内部源第三段）：类型注册闸门前置/关断零事件/source 服务侧判定
-// 恒 connector/level 注册表缺省投影/dedupKey=驱动侧因由声明透传（同因聚合防抖动风暴）/
+// 恒 connector/level 注册表缺省投影/dedupKey=驱动侧原因声明透传（同因聚合防抖动风暴）/
 // 多源独立排干/驱动关频道源退场不殃及他源。设计依据：concepts/event.md 规则 12 + §1 五源
 // 之首（Connector watch 外部变化）。
 package watchsrc
@@ -59,7 +59,7 @@ func watchTestBus(t *testing.T, fixture string) (*eventbus.Bus, *scheme.Scheme, 
 
 // TestBridgePublishSemantics 桥接语义面：source 服务侧判定恒 connector（驱动载荷不携带
 // 来源——connectors.Event 无 source 字段）、level=注册表缺省投影（info）、dedupKey=驱动
-// 侧因由声明透传、involved=装配绑定锚、detail 不进总线（规则 2——事件只带指针）。
+// 侧原因声明透传、involved=装配绑定锚、detail 不进总线（规则 2——事件只带指针）。
 func TestBridgePublishSemantics(t *testing.T) {
 	bus, sch, ch := watchTestBus(t, watchFixture)
 	drv := make(chan connectors.Event, 1)
@@ -83,7 +83,7 @@ func TestBridgePublishSemantics(t *testing.T) {
 			t.Fatalf("level 应=注册表缺省投影 info，得 %q", ev.Level)
 		}
 		if ev.DedupKey != "onedev:runner-label:abc123" {
-			t.Fatalf("dedupKey 应=驱动侧因由声明透传，得 %q", ev.DedupKey)
+			t.Fatalf("dedupKey 应=驱动侧原因声明透传，得 %q", ev.DedupKey)
 		}
 	case <-time.After(time.Second):
 		t.Fatal("桥接事件未到（排干未生效）")
@@ -91,7 +91,7 @@ func TestBridgePublishSemantics(t *testing.T) {
 }
 
 // TestBridgeDedupAggregation 同因聚合：窗口内同 dedupKey 第二条被总线合并（防外部抖动
-// 风暴——event.md 规则 1；服务侧透传因由、聚合语义在总线同主干）。
+// 风暴——event.md 规则 1；服务侧透传原因、聚合语义在总线同主干）。
 func TestBridgeDedupAggregation(t *testing.T) {
 	bus, sch, ch := watchTestBus(t, watchFixture)
 	drv := make(chan connectors.Event, 2)

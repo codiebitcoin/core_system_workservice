@@ -2,13 +2,13 @@
 //
 // 纪律（对齐 #276 人工介入一等留痕与既有写面）：
 //   - 手动继续/重派全部走既有引擎通路落迁移——skip=显式放行信号（status 翻 running，
-//     下拍 Advance 按声明表续行，不旁路状态机不即兴越迁）；respawn=同节点再发一次
-//     spawn（复用既有超时重派同款 retry 词形/幂等键/收口旧会话投影语义）。
+//     下轮 Advance 按声明表续行，不旁路状态机不即兴越迁）；respawn=同节点再发一次
+//     spawn（复用既有超时重派同款 retry 形态/幂等键/收口旧会话投影语义）。
 //   - 审批闸挂起（AwaitingApproval）不在此放行——批准/驳回必须走既有 ApprovalGranted/
 //     ApprovalRejected 事件通路（ResumeSignal 查声明表落迁移），console 已有入口。
 //   - 每次动作落 history 行（on=manual-resume / manual-plan-edit，Actor+Note=操作主体+时间）
 //   - HumanIntervention 一等介入点（kind=manual-resume|manual-respawn|manual-plan-edit，
-//     旧值→新值随 Content 落稿）——可从 #276 已决记录/介入点 tab 过滤出人工介入全集。
+//     旧值→新值随 Content 写入）——可从 #276 已决记录/介入点 tab 过滤出人工介入全集。
 package workflow
 
 import (
@@ -26,7 +26,7 @@ const (
 	// InterventionManualRespawn 手动重派本节点 session 介入点。
 	InterventionManualRespawn = "manual-respawn"
 	// InterventionAutoRespawn spawn 超时无回执的自动 respawn 介入点（issue #413 第 3 项——
-	// 词形沿用 manual-respawn 的 respawn 语义：同节点再发一次 spawn；引擎自动动作，
+	// 形态沿用 manual-respawn 的 respawn 语义：同节点再发一次 spawn；引擎自动动作，
 	// Actor=workflow-engine，与人工介入点同 tab 可过滤可复盘）。
 	InterventionAutoRespawn = "auto-respawn"
 	// InterventionManualPlanEdit 修改下一步介入点（编辑计划项/入参，旧值→新值随行）。
@@ -37,7 +37,7 @@ const (
 	EdgeManualPlanEdit = "manual-plan-edit"
 )
 
-// ManualOutcome 一次人工介入动作的受理结果（Applied=false 时 Reason=零作用因由——缺口可见不静默）。
+// ManualOutcome 一次人工介入动作的受理结果（Applied=false 时 Reason=零作用原因——缺口可见不静默）。
 type ManualOutcome struct {
 	Run     int64  `json:"run"`
 	Action  string `json:"action"`
@@ -45,7 +45,7 @@ type ManualOutcome struct {
 	Reason  string `json:"reason,omitempty"`
 	// Busy=true：引擎 run 锁被写路径长期持有，动作未受理也未拒绝（issue #420 追加实证——
 	// run 30341 suspended 80min+ 时 POST manual-resume 挂死 10s+：r.mu 被滞留写路径占住，
-	// Lock 无界等待把 HTTP handler 拖死）。快返回词形：调用方按 Reason 诚实转述可重试。
+	// Lock 无界等待把 HTTP handler 拖死）。快返回形态：调用方按 Reason 诚实转述可重试。
 	Busy bool `json:"busy,omitempty"`
 }
 
@@ -95,7 +95,7 @@ func mergeNodeOverride(node NodeView, override string) (NodeView, bool) {
 }
 
 // ManualResume run 人工介入动作入口（issue #278）：action="skip"（跳过等待、按 advance
-// 续行）/ "respawn"（重派本节点 session——同节点再发一次 spawn）。actor/note 随留痕落稿。
+// 续行）/ "respawn"（重派本节点 session——同节点再发一次 spawn）。actor/note 随留痕写入。
 // 返回受理结果。
 func (r *RunLog) ManualResume(runID int64, action, actor, note string) ManualOutcome {
 	out := ManualOutcome{Run: runID, Action: action}
@@ -154,8 +154,8 @@ func (r *RunLog) ManualResume(runID int64, action, actor, note string) ManualOut
 			break
 		}
 		if run.SuspendWhy == SuspendFanout {
-			// 扇出 join 挂起：skip=按既有 join 补扫判据复核（全子 run 终态才续行）。
-			// 子链未终态=拒绝。
+			// 派发 join 挂起：skip=按既有 join 补扫判据复核（全子 run 终态才续行）。
+			// 子流程未终态=拒绝。
 			if r.fanoutJoinBackstopLocked(run) {
 				r.manualResumeTrailLocked(run, "skip", actor, note, "所有子任务均已结束，继续执行")
 				out.Applied = true
@@ -204,9 +204,9 @@ func (r *RunLog) ManualResume(runID int64, action, actor, note string) ManualOut
 	return out
 }
 
-// manualRespawnLocked 重派本节点（调用方持 r.mu）：按挂起因由定位本相位节点投影，再发一次
-// spawn（service/inner 走 retry 词形=实现侧先收口旧死会话投影防单飞 dedup；人工入参覆盖
-// 合入节点 Params 随载荷进重派）。返回派发请求；nil+因由=不重派（缺口可见）。
+// manualRespawnLocked 重派本节点（调用方持 r.mu）：按挂起原因定位本相位节点投影，再发一次
+// spawn（service/inner 走 retry 形态=实现侧先收口旧死会话投影防单飞 dedup；人工入参覆盖
+// 合入节点 Params 随载荷进重派）。返回派发请求；nil+原因=不重派（缺口可见）。
 func (r *RunLog) manualRespawnLocked(run *RunRecord, actor, note string) (*spawnReq, string) {
 	if run.SuspendWhy == SuspendEscalate && Phase(run.Phase) == Paused && len(run.SubRuns) == 0 {
 		phase := run.Retry.PausedFrom
@@ -287,8 +287,8 @@ func (r *RunLog) manualRespawnLocked(run *RunRecord, actor, note string) (*spawn
 		}
 		return mk(spawnKindPlan, node), ""
 	case SuspendFanout:
-		// 扇出重派只对「fanout-spawn 已落而零子 run 落库」的缺口代次开放（#294 同窗口）——
-		// 子链已在册时重派会双跑（launcher 按 key 去重兜不住同拍新代），显式拒绝。
+		// 派发重派只对「fanout-spawn 已落而零子 run 入库」的缺口代次开放（#294 同窗口）——
+		// 子流程已在册时重派会重复执行（launcher 按 key 去重兜不住同轮新代），显式拒绝。
 		if len(run.SubRuns) > 0 {
 			return nil, fmt.Sprintf("已派发 %d 个子任务，请在各子任务中查看进度或重试", len(run.SubRuns))
 		}
@@ -308,10 +308,10 @@ func (r *RunLog) manualRespawnLocked(run *RunRecord, actor, note string) (*spawn
 		r.manualPersistLocked(run)
 		return &spawnReq{kind: subRunKind(node), run: *run, node: node}, ""
 	}
-	return nil, fmt.Sprintf("挂起因由 %q 不支持重派", why)
+	return nil, fmt.Sprintf("挂起原因 %q 不支持重派", why)
 }
 
-// manualResumeNote 留痕注记词形（主体+时间+说明——issue 验收：note=操作主体+时间可溯）。
+// manualResumeNote 留痕注记形态（主体+时间+说明——issue 验收：note=操作主体+时间可溯）。
 func manualResumeNote(actor, note, what string) string {
 	at := time.Now().UTC().Format("2006-01-02 15:04:05Z")
 	s := what + "（by " + actor + " @ " + at + "）"
@@ -355,7 +355,7 @@ func (r *RunLog) SetNodeParams(runID int64, phase, paramsJSON, actor, note strin
 	}
 	var buf bytes.Buffer
 	if err := json.Compact(&buf, []byte(paramsJSON)); err != nil {
-		return "", "", false // 不可解析=拒绝（坏载荷不静默落账）
+		return "", "", false // 不可解析=拒绝（坏载荷不静默入库）
 	}
 	newVal := buf.String()
 	r.mu.Lock()
@@ -403,7 +403,7 @@ func (r *RunLog) NodeParamsOf(runID int64) map[string]string {
 	return out
 }
 
-// diffWords 旧值→新值摘要（留痕 Content 词形——全文随行，不摘要丢字段）。
+// diffWords 旧值→新值摘要（留痕 Content 形态——全文随行，不摘要丢字段）。
 func diffWords(oldVal, newVal string) string {
 	if oldVal == "" {
 		return "无 → " + newVal
@@ -411,7 +411,7 @@ func diffWords(oldVal, newVal string) string {
 	return oldVal + " → " + newVal
 }
 
-// sortedKeys 稳定词形（留痕/回显排序）。
+// sortedKeys 稳定形态（留痕/回显排序）。
 func sortedKeys(m map[string]string) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {

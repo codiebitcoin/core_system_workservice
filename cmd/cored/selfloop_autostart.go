@@ -1,5 +1,5 @@
 // selfloop_autostart.go —— 自循环会话启动自检（workservice issue #165：重启后自循环 session
-// 不自动拉起）。
+// 不自动启动）。
 //
 // 根因：LoopRequested 唯一点火源原是外部 watchdog（已按用户架构裁决移除），cored 自身没有
 // 「启动后若无活会话则点火一次」的内部逻辑；wake 桥只是被动 listener，没有事件就不 spawn。
@@ -7,7 +7,7 @@
 //
 // 本装配段在 cored 启动完成、订阅主干（AttachDispatch）已接线后做一次自检：无活 root-agent
 // 自循环会话 ∧ 无 .loop-hold ⇒ 延迟发布一条 LoopRequested，走既有 bus→dispatch→wake 桥链路
-// 拉起自循环（不新增 systemd）。
+// 启动自循环（不新增 systemd）。
 //
 // 边界（零翻转 / 防风暴 / 会话区分）：
 //   - 仅当 scheme runtime.selfLoop.autoStartOnBoot=true 且 wake 桥在场（CORE_SYSTEM_WAKE_ADDR）
@@ -15,7 +15,7 @@
 //   - dedup 键稳定（scheme 声明或固定常量），总线 LoopRequested 同源窗口同启动窗口只放行一次；
 //     自检自身也只发一次，不造风暴。
 //   - service session 与自循环 session 严格区分：活性账中 phase=service-spawn / taskName 非空 /
-//     longTask 的锚（developer service session）一律不算「自循环已拉起」（issue #165 验收 3）。
+//     longTask 的锚（developer service session）一律不算「自循环已启动」（issue #165 验收 3）。
 //   - 跨重启陈旧心跳（LastBeat 早于本次进程启动时刻）不算活会话——重启即重新判活点火。
 package main
 
@@ -89,7 +89,7 @@ func maybeAutoStartSelfLoop(sch *scheme.Scheme, bus *eventbus.Bus, liveness *ses
 	boot := time.Now()
 	go func() {
 		defer func() { _ = recover() }()
-		time.Sleep(cfg.delay) // 订阅面/恢复重放先落位（同自审批启动清账范式）
+		time.Sleep(cfg.delay) // 订阅面/恢复重放先落位（同自动审批启动清理挂起范式）
 		hold := cfg.holdFile
 		if strings.HasPrefix(hold, "~/") {
 			if hd, err := os.UserHomeDir(); err == nil && hd != "" {
@@ -116,7 +116,7 @@ func maybeAutoStartSelfLoop(sch *scheme.Scheme, bus *eventbus.Bus, liveness *ses
 			logf("自循环启动自检点火失败（LoopRequested 入总线失败——缺口可见）: %v", err)
 			return
 		}
-		logf("自循环启动自检=点火（LoopRequested 已入总线 dedup=%s → dispatch/wake 桥拉起自循环）", cfg.dedupKey)
+		logf("自循环启动自检=点火（LoopRequested 已入总线 dedup=%s → dispatch/wake 桥启动自循环）", cfg.dedupKey)
 	}()
 }
 

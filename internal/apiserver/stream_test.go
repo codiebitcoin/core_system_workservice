@@ -162,14 +162,14 @@ func TestStreamSnapshotThenPatch(t *testing.T) {
 	}
 }
 
-// patchFrame stream 推送帧（patch 词形）。
+// patchFrame stream 推送帧（patch 形态）。
 type patchFrame struct {
 	Type  string    `json:"type"`
 	Seq   int64     `json:"seq"`
 	Patch []PatchOp `json:"patch"`
 }
 
-// readPatchFrame 读到下一个 patch 帧（跳过心跳/未知词形帧；超时= Fatal；patch 空= Fatal
+// readPatchFrame 读到下一个 patch 帧（跳过心跳/未知形态帧；超时= Fatal；patch 空= Fatal
 // ——deadline 由调用方给）。
 func readPatchFrame(t *testing.T, ctx context.Context, ws *websocket.Conn, deadline <-chan time.Time, afterSeq int64) patchFrame {
 	t.Helper()
@@ -185,7 +185,7 @@ func readPatchFrame(t *testing.T, ctx context.Context, ws *websocket.Conn, deadl
 			}
 		}
 		if frame.Type != "patch" {
-			continue // 心跳/未知词形帧跳过
+			continue // 心跳/未知形态帧跳过
 		}
 		if len(frame.Patch) == 0 {
 			t.Fatalf("patch 帧应非空数组，得 %v", frame)
@@ -220,7 +220,7 @@ func readJSONFrame(ctx context.Context, ws *websocket.Conn, v any, timeout time.
 	return json.Unmarshal(data, v)
 }
 
-// TestSnapshotAggregateIntegrity G-02 聚合完整性集成锚：faces 真接线（sqlite 文档库+内存
+// TestSnapshotAggregateIntegrity G-02 聚合完整性集成锚：faces 实际接线（sqlite 文档库+内存
 // 归档+真 bus+run 投影面）时快照 objects/events/tasks/runs 关键键在位且**有货**——
 // objects 桶携真实对象 ref、events 携归档行、tasks 携 Task 行、runs 摘要计数推进。
 // （face 缺席=null 的形状锚另见 TestSnapshotPayloadShape——两锚合起来覆盖聚合面两态）。
@@ -302,7 +302,7 @@ spec:
 	}
 	ref := agents[0].(map[string]any)
 	if ref["name"] != "agg-a" || ref["scope"] != "global" {
-		t.Fatalf("objects ref 应与落库对象同源：%v", ref)
+		t.Fatalf("objects ref 应与入库对象同源：%v", ref)
 	}
 	// events：归档行在位（eventId 同源）。
 	evs, _ := body["events"].([]any)
@@ -319,7 +319,7 @@ spec:
 		t.Fatalf("tasks 简表应携 Task 行∪run 投影（#356 同面），得 %v", body["tasks"])
 	}
 	if tasks[0].(map[string]any)["title"] != "应用 agg-a" {
-		t.Fatalf("run 行标题应任务名上屏（DocApplied 确定性名）：%v", tasks[0].(map[string]any)["title"])
+		t.Fatalf("run 行标题应任务名展示（DocApplied 确定性名）：%v", tasks[0].(map[string]any)["title"])
 	}
 	// runs：摘要计数推进 + recent 行在位。
 	rs, _ := body["runs"].(map[string]any)

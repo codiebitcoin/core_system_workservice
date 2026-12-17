@@ -29,7 +29,7 @@ func seedAdvance(t *testing.T, runs *RunLog, route, wf string, phase Phase, stat
 func runAt(runs *RunLog, n int) RunRecord { return runs.State().Runs[n] }
 
 // TestAdvanceSingleStep 序列尾前单步推进：查表命中 advance 行→前进一步（status 保持 running）；
-// 序列尾（watch-only Reporting 无 advance 出行）首拍落 converged（F-04 正常收束——
+// 序列尾（watch-only Reporting 无 advance 出行）首轮落 converged（F-04 正常收束——
 // workflow.md §1：到达 Reporting 完成即正常收束），其后零动作停（终态不迁移）。
 func TestAdvanceSingleStep(t *testing.T) {
 	runs := NewRunLog(nil)
@@ -40,9 +40,9 @@ func TestAdvanceSingleStep(t *testing.T) {
 	if r := runAt(runs, 0); r.Phase != string(Reporting) || r.Status != RunRunning {
 		t.Fatalf("推进后应 {Reporting, running}: {phase=%s, status=%s}", r.Phase, r.Status)
 	}
-	// 序列尾：Reporting 无 advance 出行——本拍即落 converged（正向末步收束，F-04）。
+	// 序列尾：Reporting 无 advance 出行——本轮即落 converged（正向末步收束，F-04）。
 	if n := runs.Advance(); n != 0 {
-		t.Fatalf("序列尾收束拍应零迁移计数，得 %d", n)
+		t.Fatalf("序列尾收束轮应零迁移计数，得 %d", n)
 	}
 	if r := runAt(runs, 0); r.Phase != string(Reporting) || r.Status != RunConverged {
 		t.Fatalf("序列尾应落 {Reporting, converged}（F-04 正常收束）: {phase=%s, status=%s}", r.Phase, r.Status)
@@ -84,7 +84,7 @@ func TestAdvanceConvergedLanding(t *testing.T) {
 	seedAdvance(t, runs, "workflows/dev-delivery", "dev-delivery", Reporting, RunRunning)
 	// Reporting 已是正向末步：无 advance 出行——零迁移计数，status 落 converged。
 	if n := runs.Advance(); n != 0 {
-		t.Fatalf("正向末步收束拍应零迁移计数，得 %d", n)
+		t.Fatalf("正向末步收束轮应零迁移计数，得 %d", n)
 	}
 	if r := runAt(runs, 0); r.Phase != string(Reporting) || r.Status != RunConverged {
 		t.Fatalf("正向末步应 {Reporting, converged}（F-04 收束——绝不 Reporting→Failed）: {phase=%s, status=%s}", r.Phase, r.Status)
@@ -130,7 +130,7 @@ func TestAdvanceMultiRun(t *testing.T) {
 	}
 	rs := runs.State().Runs
 	if rs[0].Phase != string(Reporting) || rs[0].Status != RunRunning {
-		t.Fatalf("watch-only 应 {Reporting, running}（收束=下一拍序列尾判定——一步一迁移）: %+v", rs[0])
+		t.Fatalf("watch-only 应 {Reporting, running}（收束=下一轮序列尾判定——一步一迁移）: %+v", rs[0])
 	}
 	if rs[1].Phase != string(Planning) || rs[1].Status != RunRunning {
 		t.Fatalf("core-workflow 应 {Planning, running}: %+v", rs[1])
@@ -140,7 +140,7 @@ func TestAdvanceMultiRun(t *testing.T) {
 	}
 }
 
-// TestAdvancerTicker 装配层定时驱动器：interval>0 定时驱动（多拍累计推进）；interval=0
+// TestAdvancerTicker 装配层定时驱动器：interval>0 定时驱动（多轮累计推进）；interval=0
 // 关断（Enabled=false，Run 即返——关断=零推进机械判别器）。
 func TestAdvancerTicker(t *testing.T) {
 	runs := NewRunLog(nil)
@@ -183,7 +183,7 @@ func TestAdvanceConcurrent(t *testing.T) {
 		go func() { defer wg.Done(); _ = runs.State() }()
 	}
 	wg.Wait()
-	// watch-only 只一步可走+并发拍序列尾收束（F-04 converged）：相位/状态终值确定。
+	// watch-only 只一步可走+并发轮序列尾收束（F-04 converged）：相位/状态终值确定。
 	if r := runAt(runs, 0); r.Phase != string(Reporting) || r.Status != RunConverged {
 		t.Fatalf("并发推进后终值应 {Reporting, converged}: {phase=%s, status=%s}", r.Phase, r.Status)
 	}
@@ -192,7 +192,7 @@ func TestAdvanceConcurrent(t *testing.T) {
 	}
 }
 
-// TestAdvanceFullPhasePath G-13 相位表全路径锚：core-workflow run 自受理首步起随拍走完
+// TestAdvanceFullPhasePath G-13 相位表全路径锚：core-workflow run 自受理首步起随轮走完
 // 声明序列（Analyzing→Planning→AwaitingApproval 挂起→批准恢复→Executing→Verifying→gate
 // 放行→Reporting→converged 正常收束——F-04 状态机纠偏：正向末步收束绝不落 Failed），
 // advances 随 tick 单调增长、落闸锚挂起面不前进、恢复续行、收束即停。
@@ -204,7 +204,7 @@ func TestAdvanceFullPhasePath(t *testing.T) {
 		Seq: 1, EventID: "ev-full", Type: "DocApplied", DedupKey: "apply:full:1",
 		ReceivedAt: time.Now(), Route: "workflows/core-workflow", Owner: "global",
 	}, ExecutorBinding{Executor: ExecWorkflow, Target: "core-workflow"})
-	// 受理首步（同拍同步）：Idle→Analyzing，status=running。
+	// 受理首步（同轮同步）：Idle→Analyzing，status=running。
 	if r := runAt(runs, 0); r.Phase != string(Analyzing) || r.Status != RunRunning {
 		t.Fatalf("受理首步应 {Analyzing, running}: {phase=%s, status=%s}", r.Phase, r.Status)
 	}
@@ -220,7 +220,7 @@ func TestAdvanceFullPhasePath(t *testing.T) {
 	}
 	tick(Planning, RunRunning)
 	tick(AwaitingApproval, RunSuspended) // 落闸锚=挂起
-	// 挂起面不前进：闸锚拍推进零动作（审批信号之前相位机等待）。
+	// 挂起面不前进：闸锚轮推进零动作（审批信号之前相位机等待）。
 	if n := runs.Advance(); n != 0 {
 		t.Fatalf("挂起面应零动作，得 %d", n)
 	}
@@ -233,22 +233,22 @@ func TestAdvanceFullPhasePath(t *testing.T) {
 		t.Fatalf("批准恢复应续行到 {Executing, running}: {phase=%s, status=%s}", r.Phase, r.Status)
 	}
 	tick(Verifying, RunRunning)
-	tick(Reporting, RunRunning) // gate 放行拍（Verifying→Reporting 过审）
-	// F-04：Reporting=正向末步（侧轨 Failed 已摘除线性尾）——下一拍序列尾收束（零迁移计数）。
+	tick(Reporting, RunRunning) // gate 放行轮（Verifying→Reporting 过审）
+	// F-04：Reporting=正向末步（侧轨 Failed 已摘除线性尾）——下一轮序列尾收束（零迁移计数）。
 	if n := runs.Advance(); n != 0 {
-		t.Fatalf("收束拍应零迁移计数，得 %d", n)
+		t.Fatalf("收束轮应零迁移计数，得 %d", n)
 	}
-	// 终态不迁移：converged 后续拍零动作（终态制）。
+	// 终态不迁移：converged 后续轮零动作（终态制）。
 	if n := runs.Advance(); n != 0 {
-		t.Fatalf("终态后续拍应零动作，得 %d", n)
+		t.Fatalf("终态后续轮应零动作，得 %d", n)
 	}
 	st := runs.State()
-	if st.Advances != 4 { // Planning/AwaitingApproval/Verifying/Reporting(gate 放行) 四拍步（挂起拍零动作、恢复走审批信号、收束零迁移计数——F-04）
+	if st.Advances != 4 { // Planning/AwaitingApproval/Verifying/Reporting(gate 放行) 四轮步（挂起轮零动作、恢复走审批信号、收束零迁移计数——F-04）
 		t.Fatalf("advances 累计应=4，得 %d", st.Advances)
 	}
 	r := runAt(runs, 0)
 	if r.Status != RunConverged || r.Phase != string(Reporting) {
-		t.Fatalf("终态词形应 {Reporting, converged}（F-04 正向末步收束）: %+v", r)
+		t.Fatalf("终态形态应 {Reporting, converged}（F-04 正向末步收束）: %+v", r)
 	}
 	if r.Verify == nil || !r.Verify.OK {
 		t.Fatalf("Verify 放行判定应随 run 留痕：%+v", r.Verify)
@@ -256,7 +256,7 @@ func TestAdvanceFullPhasePath(t *testing.T) {
 }
 
 // F04-HIST-01 运行轨迹留痕（2026-11-26 F-04——静态 transitions 与运行轨迹 history 分离）：
-// 走完 Analyzing→Reporting 全路径的 run 携带逐拍真实迁移行（from/to/on/at 全量词形），
+// 走完 Analyzing→Reporting 全路径的 run 携带逐轮真实迁移行（from/to/on/at 全量形态），
 // 收束行 on=converged；UI 按 history 标绿已走节点，静态表不再当事件时间线。
 func TestRunHistoryTrajectory(t *testing.T) {
 	runs := NewRunLog(&RunOptions{VerifyGate: VerifyGateFunc(func(run RunRecord) VerifyVerdict {
@@ -269,7 +269,7 @@ func TestRunHistoryTrajectory(t *testing.T) {
 		t.Fatalf("单步推进: %d", n)
 	}
 	if n := runs.Advance(); n != 0 { // 序列尾收束
-		t.Fatalf("收束拍零迁移: %d", n)
+		t.Fatalf("收束轮零迁移: %d", n)
 	}
 	r := runAt(runs, 0)
 	if len(r.History) != 3 {

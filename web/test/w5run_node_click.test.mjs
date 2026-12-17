@@ -51,7 +51,7 @@ test('#113 选中节点在刷新后消失=诚实回退，不挂死虚构 key', (
 
 test('#113/#146 产物锚在册校验：引擎真名 plan-run<N> 在册可点，缺席旧推导名', () => {
   const plan = { phase: 'Planning', name: 'fanout-fixes' }
-  // 快照在册：引擎落稿真名 plan-run<N>（fanout launcher 回读同一锚）。
+  // 快照在册：引擎写入真名 plan-run<N>（fanout launcher 回读同一锚）。
   const objects = [{ kind: 'WorkflowPlan', scope: 'global', name: 'plan-run284', rv: 3 }]
   const kept = wfNodeDocAnchorsInRegistry(RUN, plan, objects)
   assert.ok(kept.some((d) => d.kind === 'WorkflowPlan' && d.name === 'plan-run284' && d.from === '推导'),
@@ -64,7 +64,7 @@ test('#113/#146 产物锚在册校验：引擎真名 plan-run<N> 在册可点，
   // 推导名恰好在册（真对象同名）=允许保留，但不再虚构。
   const derivedNamed = { kind: 'WorkflowPlan', scope: 'global', name: 'workflowplan-gh-issue-trigger-r284' }
   assert.ok(wfNodeDocAnchorsInRegistry(RUN, plan, [derivedNamed]).some((d) => d.from === '推导'),
-    '推导名真实在册=可上屏（经校验）')
+    '推导名真实在册=可展示（经校验）')
   // objects 未注入（纯函数直测旧口径）=不误删。
   assert.equal(wfNodeDocAnchorsInRegistry(RUN, plan, undefined).length > 0, true, 'objects 缺席=旧锚口径')
 })
@@ -76,7 +76,7 @@ test('#113 wfNodeDrawerHtml 注入快照后只渲染在册锚，缺席显示诚�
   const empty = wfNodeDrawerHtml(RUN, fanout, links, [])
   assert.match(empty, /data-rn-drawer="fanout-fixes"/, '抽屉 key 跟随节点')
   assert.match(empty, /暂无产出文档/, '对象缺席=诚实空态（#326 单行灰字）')
-  assert.doesNotMatch(empty, /plandoc-gh-issue-trigger-r284/, '虚构推导名不上屏')
+  assert.doesNotMatch(empty, /plandoc-gh-issue-trigger-r284/, '虚构推导名不展示')
   const withReal = wfNodeDrawerHtml(RUN, fanout, links, [{ kind: 'PlanDoc', scope: 'global', name: 'plandoc-gh-issue-trigger-r284' }])
   assert.match(withReal, /doc\/PlanDoc\/global\/plandoc-gh-issue-trigger-r284/, '在册锚可点开看原文')
 })
@@ -103,7 +103,7 @@ test('#146 doc-apply/report 相位卡锚回产物：plan-run<N> / inneragent-<no
   assert.match(planHtml, /data-go="doc\/DocumentDiff\/global\/inneragent-doc-apply-run284"/, 'doc-apply 产物锚可点回')
   const report = { phase: 'Reporting', name: 'merge-results', executor: 'inner', op: 'merge-results' }
   const reportHtml = wfNodeDrawerHtml(RUN, report, { sessionOf: new Map(), lastAt: new Map(), hit: new Set() }, objects)
-  assert.match(reportHtml, /data-go="doc\/DocumentDiff\/global\/inneragent-merge-results-run284"/, '交叉汇总稿锚可点回')
+  assert.match(reportHtml, /data-go="doc\/DocumentDiff\/global\/inneragent-merge-results-run284"/, '聚合汇总草稿锚可点回')
   const empty = wfNodeDrawerHtml(RUN, report, { sessionOf: new Map(), lastAt: new Map(), hit: new Set() }, [])
   assert.match(empty, /暂无产出文档/, '产物缺席=显式空态（#326 单行灰字）')
 })

@@ -10,7 +10,7 @@ import (
 )
 
 // TestRunsStorePagedReadFace #182：/v1/workflows/runs?source=store 分页读全量 rt_run_records
-// （内存环只留新代的断源课题——持久层读面补本口）；面缺席=503 显式词形；since 游标分页全量。
+// （内存环只留新代的断源课题——持久层读面补本口）；面缺席=503 显式形态；since 游标分页全量。
 func TestRunsStorePagedReadFace(t *testing.T) {
 	sch := &scheme.Scheme{}
 	store, err := runtimestore.Open("memory", "")
@@ -37,7 +37,7 @@ func TestRunsStorePagedReadFace(t *testing.T) {
 	if n, _ := page["count"].(float64); n != 3 {
 		t.Fatalf("第一页 count 应 3: %v", page["count"])
 	}
-	// 2026-12-05 尾窗语义（#313 随行校正断言——原 next==3 期望是升序取头旧词形）：
+	// 2026-12-05 尾窗语义（#313 随行校正断言——原 next==3 期望是升序取头旧形态）：
 	// 无 since 首屏=最新窗口（runs 3/4/5），next=页尾游标 5。
 	if c, _ := page["next"].(float64); c != 5 {
 		t.Fatalf("next 游标应 5（尾窗语义）: %v", page["next"])
@@ -57,7 +57,7 @@ func TestRunsStorePagedReadFace(t *testing.T) {
 }
 
 // TestDefaultRunsFaceMergesStoreProjection #182 re-fix：默认读面（无 source 参数）必须是
-// 持久投影基线 ∪ 内存热数据覆盖——环外 suspended run 全量在列（审批页 run 卡可建），
+// 持久投影基线 ∪ 内存热数据覆盖——运行环外 suspended run 全量在列（审批页 run 卡可建），
 // 同 run 号内存行优先（推进/回填不落旧值），快照 runs 摘要同一合并源。
 func TestDefaultRunsFaceMergesStoreProjection(t *testing.T) {
 	sch := &scheme.Scheme{}
@@ -91,7 +91,7 @@ func TestDefaultRunsFaceMergesStoreProjection(t *testing.T) {
 		t.Fatalf("默认读面应 200，得 %d: %v", code, page)
 	}
 	if n, _ := page["count"].(float64); n != 5 {
-		t.Fatalf("默认读面应合并为 5 行（环外持久 run 全量），得 %v", page["count"])
+		t.Fatalf("默认读面应合并为 5 行（运行环外持久 run 全量），得 %v", page["count"])
 	}
 	byRun := map[float64]map[string]any{}
 	for _, raw := range page["runs"].([]any) {
@@ -102,7 +102,7 @@ func TestDefaultRunsFaceMergesStoreProjection(t *testing.T) {
 		t.Fatalf("同 run 号内存热数据应覆盖持久行，run1 workflow=%v", got)
 	}
 	if byRun[3] == nil {
-		t.Fatalf("环外 suspended run 3 应全量在列: %v", byRun)
+		t.Fatalf("运行环外 suspended run 3 应全量在列: %v", byRun)
 	}
 	if got := byRun[3]["status"]; got != "suspended" {
 		t.Fatalf("run3 status 应 suspended: %v", got)
@@ -127,6 +127,6 @@ func TestDefaultRunsFaceMergesStoreProjection(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatalf("snapshot recent 应含环外 suspended run 3: %v", summary["recent"])
+		t.Fatalf("snapshot recent 应含运行环外 suspended run 3: %v", summary["recent"])
 	}
 }

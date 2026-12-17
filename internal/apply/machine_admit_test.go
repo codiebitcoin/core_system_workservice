@@ -1,4 +1,4 @@
-// machine_admit_test.go —— #430 apply 闸 machine 声明面：Provider 子类型词形闸
+// machine_admit_test.go —— #430 apply 闸 machine 声明面：Provider 子类型形态闸
 // （未知 type fail-closed）+ remote 引用闸（指向 Provider 在册且 type=machine）。
 package apply
 
@@ -69,11 +69,11 @@ func TestMachineAdmit_ProviderMachineAccepted(t *testing.T) {
 	obj := &repository.Object{Kind: "Provider", Scope: "global", Name: "n77", Content: machineProviderContent("machine")}
 	res, err := w.engine.Apply(context.Background(), obj, Options{FieldManager: "test:machine"})
 	if err != nil {
-		t.Fatalf("type=machine Provider 应准入落库: %v", err)
+		t.Fatalf("type=machine Provider 应准入入库: %v", err)
 	}
 	got, err := w.repo.Get(context.Background(), "Provider", "global", "n77")
 	if err != nil || got == nil {
-		t.Fatalf("落库后应可读（/v1/objects/Provider 读面同源）: %v", err)
+		t.Fatalf("入库后应可读（/v1/objects/Provider 读面同源）: %v", err)
 	}
 	_ = res
 }
@@ -110,7 +110,7 @@ func TestMachineAdmit_RemoteRefValidation(t *testing.T) {
 	// 先落一个 machine Provider。
 	if _, err := w.engine.Apply(ctx, &repository.Object{Kind: "Provider", Scope: "global", Name: "n77",
 		Content: machineProviderContent("machine")}, Options{FieldManager: "test:machine"}); err != nil {
-		t.Fatalf("machine Provider 落库: %v", err)
+		t.Fatalf("machine Provider 入库: %v", err)
 	}
 	agent := func(remote string) *repository.Object {
 		return &repository.Object{Kind: "Agent", Scope: "global", Name: "runner",
@@ -130,7 +130,7 @@ spec:
 	// 再落一个非 machine Provider（openai），remote 指向它=拒绝。
 	if _, err := w.engine.Apply(ctx, &repository.Object{Kind: "Provider", Scope: "global", Name: "llm1",
 		Content: []byte("apiVersion: core/v1\nkind: Provider\nmetadata: {name: llm1, scope: global}\nspec: {kind: openai}\n")}, Options{FieldManager: "test:machine"}); err != nil {
-		t.Fatalf("存量 openai Provider 应可落库: %v", err)
+		t.Fatalf("存量 openai Provider 应可入库: %v", err)
 	}
 	if _, err := w.engine.Apply(ctx, agent("llm1"), Options{FieldManager: "test:machine"}); err == nil || !strings.Contains(err.Error(), "不是 machine") {
 		t.Fatalf("指向非 machine Provider 应拒绝，got %v", err)

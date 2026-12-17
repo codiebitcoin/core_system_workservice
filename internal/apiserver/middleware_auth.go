@@ -11,7 +11,7 @@
 //     ?token=<t>（页面 GET 命中即在响应 Set-Cookie——HttpOnly+SameSite=Lax+path=/，
 //     浏览器后续请求凭 cookie 免带 token）。
 //   - SSO 并存（usersys 会话票有效 = 视同已认证，env-token 与 authentik 二者过一即放行）。
-//   - 401 词形：API（/v1/*）回 JSON {error:"unauthorized", hint:"?token= 或 Bearer 头"}；
+//   - 401 形态：API（/v1/*）回 JSON {error:"unauthorized", hint:"?token= 或 Bearer 头"}；
 //     HTML 页面 GET 302 → /#/login?next=<path>（hash 路由——fragment 不回服务端）。
 //   - #325：默认全站登录闸（读写同闸），豁免清单 authPublicExemptions 集中声明+测试锁定
 //     （/static/*、壳页/登录页 HTML、/healthz、SSO 三端点+status——白屏是硬红线）。
@@ -37,7 +37,7 @@ const EnvAuthRequiredName = "CORE_SYSTEM_AUTH_REQUIRED"
 // CoreTokenCookie 内置 token 模式的浏览器 cookie 名（HttpOnly，JS 不可读）。
 const CoreTokenCookie = "core_token"
 
-// authTokenDisabledNotice 鉴权关闭时的 stderr 大字提示（用户裁决原文词形）。
+// authTokenDisabledNotice 鉴权关闭时的 stderr 大字提示（用户裁决原文形态）。
 const authTokenDisabledNotice = "鉴权未启用（内网裸奔模式）——设置 CORE_SYSTEM_AUTH_TOKEN 启用"
 
 // noticeOnce 只喊一次（New 在测试里被构造上百次——stderr 不灌屏；真实进程一次足够响）。
@@ -139,7 +139,7 @@ func tokenAuthenticated(r *http.Request, token string) bool {
 // authPublicExemptions —— #325 全站登录闸豁免清单（集中一处声明；改动在此一处+测试锁定）。
 // 白屏是硬红线：SPA hash 路由的壳页 HTML 与 /static chunk 一旦被闸拦截=白屏——新增静态
 // 前缀必须补进本清单并被 Test325ExemptionListLocked 锁定。
-// 词形语义：带尾 / 的条目按前缀匹配，其余按路径全等匹配。
+// 形态语义：带尾 / 的条目按前缀匹配，其余按路径全等匹配。
 var authPublicExemptions = []string{
 	"/healthz",           // 存活探针（负载均衡/k8s probe——零凭据可达）
 	"/static/",           // 静态产物（css/js/字体/图片 chunk）——被闸拦截=白屏
@@ -151,7 +151,7 @@ var authPublicExemptions = []string{
 	"/v1/auth/callback",  // SSO 回调（授权码兑换→换会话——回调请求天然无票）
 }
 
-// navigationExempt 本路径是否落在 #325 全站登录闸豁免清单内（词形见 authPublicExemptions）。
+// navigationExempt 本路径是否落在 #325 全站登录闸豁免清单内（形态见 authPublicExemptions）。
 // 带尾 / 的前缀条目要求 len>1（"/" 是壳页全等条目，绝不能当根前缀豁免——否则全闸失效）。
 func navigationExempt(path string) bool {
 	for _, e := range authPublicExemptions {
@@ -189,7 +189,7 @@ func withTokenAuth(next http.Handler, token string, ledger *usersys.Ledger) http
 // withTokenAuthCert 同 withTokenAuth + #269 client-cert 通路（certAuth 非 nil 时：有效
 // client cert=写面过闸——与 token/session 三选一并存）。
 // setCoreTokenCookie 落 core_token cookie（HttpOnly+SameSite=Lax+path=/，30 天）。
-// #307：包级单点——middleware 通路与 POST /v1/users/login 的 env-token 通路共用同一词形。
+// #307：包级单点——middleware 通路与 POST /v1/users/login 的 env-token 通路共用同一形态。
 func setCoreTokenCookie(w http.ResponseWriter, t string) {
 	http.SetCookie(w, &http.Cookie{
 		Name: CoreTokenCookie, Value: t, Path: "/",
@@ -229,7 +229,7 @@ func withAuthGate(next http.Handler, token string, ledger *usersys.Ledger, certA
 			next.ServeHTTP(w, r)
 			return
 		}
-		// 拒绝词形分立：API 401 JSON；HTML 页面 GET 302 → 登录页带 next。
+		// 拒绝形态分立：API 401 JSON；HTML 页面 GET 302 → 登录页带 next。
 		if strings.HasPrefix(r.URL.Path, "/v1/") || r.URL.Path == "/healthz" {
 			writeJSON(w, http.StatusUnauthorized, map[string]any{
 				"error": "unauthorized",

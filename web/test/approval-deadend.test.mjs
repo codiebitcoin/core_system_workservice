@@ -1,6 +1,6 @@
 /* approval-deadend.test.mjs —— #57 审批死路双案回归：
- * 案 A fromDraft 草稿缺席→现势直写降级（flip spec.status+rv+console:approve/reject）；
- * 案 B run 终态挂起卡/归档行 join 现势出队（不再挂待批）；
+ * 案 A fromDraft 草稿缺席→当前直写降级（flip spec.status+rv+console:approve/reject）；
+ * 案 B run 终态挂起卡/归档行 join 当前出队（不再挂待批）；
  * 判定同错超 2 次转 NeedsHuman 上报（不静默 toast）。 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -30,18 +30,18 @@ test('isTerminalRunStatus：终态闭合集，挂起/运行状态', () => {
   }
 });
 
-test('runTerminalIn：自身终态即命中；快照滞后时按 workflow/run# join 现势记录', () => {
+test('runTerminalIn：自身终态即命中；快照滞后时按 workflow/run# join 当前记录', () => {
   const store = { runs: () => [
     { workflow: 'wf-live', run: 7, status: 'suspended', phase: 'AwaitingApproval' },
     { workflow: 'wf-dead', run: 197, status: 'failed', phase: 'Analyzing' },
   ] };
-  assert.equal(runTerminalIn(store, { workflow: 'wf-dead', run: 197, status: 'suspended' }), true, '滞后快照 join 现势 failed');
+  assert.equal(runTerminalIn(store, { workflow: 'wf-dead', run: 197, status: 'suspended' }), true, '滞后快照 join 当前 failed');
   assert.equal(runTerminalIn(store, { workflow: 'wf-dead', run: 197, status: 'failed' }), true, '自身终态直判');
-  assert.equal(runTerminalIn(store, { workflow: 'wf-live', run: 7, status: 'suspended' }), false, '活体 run 不误杀');
-  assert.equal(runTerminalIn(store, { workflow: 'wf-none', run: 1, status: 'suspended' }), false, '现势缺席保守不判终态');
+  assert.equal(runTerminalIn(store, { workflow: 'wf-live', run: 7, status: 'suspended' }), false, '实际 run 不误杀');
+  assert.equal(runTerminalIn(store, { workflow: 'wf-none', run: 1, status: 'suspended' }), false, '当前缺席保守不判终态');
 });
 
-test('eventRunTerminal：ApprovalNeeded 归档行关联 run 全终态→出队；有活体同名人保留', () => {
+test('eventRunTerminal：ApprovalNeeded 归档行关联 run 全终态→出队；有实际同名人保留', () => {
   const dead = { runs: () => [{ workflow: 'wf-dead', run: 197, status: 'failed' }] };
   const mixed = { runs: () => [
     { workflow: 'wf-dead', run: 197, status: 'failed' },
@@ -49,11 +49,11 @@ test('eventRunTerminal：ApprovalNeeded 归档行关联 run 全终态→出队�
   ] };
   const ev = { type: 'ApprovalNeeded', involved: 'Workflow/global/wf-dead,Goal/global/x' };
   assert.equal(eventRunTerminal(dead, ev), true);
-  assert.equal(eventRunTerminal(mixed, ev), false, '还有活体 run 不误杀待批');
+  assert.equal(eventRunTerminal(mixed, ev), false, '还有实际 run 不误杀待批');
   assert.equal(eventRunTerminal(dead, { involved: 'Goal/global/x' }), false, '无 Workflow 锚保守保留');
 });
 
-test('pendingItems：终态 run 卡与关联归档行出队，活体待批恒在账', () => {
+test('pendingItems：终态 run 卡与关联归档行出队，实际待批恒在账', () => {
   const store = {
     drafts: () => [],
     runs: () => [
@@ -103,16 +103,16 @@ test('applyDecisionDirect：现读 content+rv，翻 status 后 console:approve �
   assert.equal(r.ok, true);
   const apply = calls.find((c) => c[0] === 'apply')[1];
   assert.equal(apply.fromDraft, undefined, '降级直写不带 fromDraft');
-  assert.equal(apply.resourceVersion, 3, '带现势 rv');
+  assert.equal(apply.resourceVersion, 3, '带当前 rv');
   assert.match(apply.content, /status: approved/);
   assert.equal(apply.fieldManager, 'console:approve');
 });
 
 test('applyDecisionDirect：现读失败/形态漂移=诚实失败，不盲写', async () => {
-  const miss = { api: { object: async () => ({ ok: false, status: 404, error: '草稿不存在' }), apply: async () => { throw new Error('不应落库'); } } };
+  const miss = { api: { object: async () => ({ ok: false, status: 404, error: '草稿不存在' }), apply: async () => { throw new Error('不应入库'); } } };
   const r1 = await applyDecisionDirect(miss, { kind: 'Proposal', scope: 'global', name: 'p' }, 'approve');
   assert.equal(r1.ok, false);
-  const drift = { api: { object: async () => ({ ok: true, data: { content: 'spec:\n  status: draft\n', resourceVersion: 2 } }), apply: async () => { throw new Error('不应落库'); } } };
+  const drift = { api: { object: async () => ({ ok: true, data: { content: 'spec:\n  status: draft\n', resourceVersion: 2 } }), apply: async () => { throw new Error('不应入库'); } } };
   const r2 = await applyDecisionDirect(drift, { kind: 'Proposal', scope: 'global', name: 'p' }, 'reject');
   assert.equal(r2.ok, false);
   assert.match(r2.error, /拒绝盲写/);
@@ -137,11 +137,11 @@ test('已决提案重复批准=幂等 no-op：不再触发「非 submitted 拒�
   assert.equal(r2.ok, true, '重复点击仍幂等');
 });
 
-test('已决提案反向判定=终态冲突（诚实拒绝，不冒充可重试）', async () => {
+test('已决提案反向判定=终态冲突（诚实拒绝，不谎称可重试）', async () => {
   const APPROVED = PROPOSAL_YAML.replace('status: submitted', 'status: approved');
   const ctx = { api: {
     object: async () => ({ ok: true, data: { content: APPROVED, resourceVersion: 2 } }),
-    apply: async () => { throw new Error('不应落库'); },
+    apply: async () => { throw new Error('不应入库'); },
   } };
   const r = await applyDecisionDirect(ctx, { kind: 'Proposal', scope: 'global', name: 'p' }, 'reject');
   assert.equal(r.ok, false);

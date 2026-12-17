@@ -5,7 +5,7 @@
 // （SKILL.md），**不执行技能**：dry-run 只投影步骤；启停立即反映到 agent ContextPack
 // 的注入段（skill.FileStore.PromptSection）。
 //
-// 词形：
+// 形态：
 //
 //	GET  /v1/skills                       清单（不含正文）
 //	GET  /v1/skills/{name}                单条（含 SKILL.md 原文）
@@ -103,7 +103,7 @@ func registerSkillRoutes(d *deps, mux *http.ServeMux) {
 		}
 		// ?provider=<name>：Provider 面「这个能力沉淀了哪些技能」的读面（provider.md 规则 8）。
 		// 空=全量清单（控制台 Skill 页）。过滤只按 Provider 名，不按 op——Provider 面要看见
-		// 它名下全部缓存（含已失效的，附 stale 因由）。
+		// 它名下全部缓存（含已失效的，附 stale 原因）。
 		provider := strings.TrimSpace(r.URL.Query().Get("provider"))
 		items := make([]map[string]any, 0, len(rows))
 		for _, e := range rows {
@@ -209,7 +209,7 @@ func registerSkillRoutes(d *deps, mux *http.ServeMux) {
 
 	// T-ENG-01 Provider-scoped 技能缓存只读面（provider.md 规则 8 的读半边，console
 	// Provider 页后续消费）：GET /v1/providers/{name}/skills——从沉淀库（skill_deposit）
-	// 列该 Provider 名下缓存条目（含已失效的，附 stale 因由）。ReadOnly：零写路径。
+	// 列该 Provider 名下缓存条目（含已失效的，附 stale 原因）。ReadOnly：零写路径。
 	mux.HandleFunc("GET /v1/providers/{name}/skills", func(w http.ResponseWriter, r *http.Request) {
 		if !needStore(w) {
 			return

@@ -7,7 +7,7 @@ import (
 	"sync"
 )
 
-// Dict 英文词典（键=中文源词形，值=英文词形；本体=web/src/core/locales/en.json）。
+// Dict 英文词典（键=中文源形态，值=英文形态；本体=web/src/core/locales/en.json）。
 // 只维护已翻条目——缺译不入库，运行态回退中文键本身（诚实降级）。
 type Dict struct {
 	entries map[string]string

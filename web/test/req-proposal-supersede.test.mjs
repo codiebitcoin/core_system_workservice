@@ -20,7 +20,7 @@ function fakeApi(overrides = {}) {
   return { api, calls };
 }
 
-test('同源多稿：落稿带 anchor → supersede keep=自身 → fromDraft apply（不直写内容）', async () => {
+test('同源多稿：写入带 anchor → supersede keep=自身 → fromDraft apply（不直写内容）', async () => {
   const { api, calls } = fakeApi();
   const r = await applyWithDraftSupersede({ api }, ref, 'kind: Proposal\n', { fieldManager: 'console:doc-chat' });
   assert.equal(r.ok, true);
@@ -48,7 +48,7 @@ test('旧后端兼容：草稿写面 405/503 → 回退直写 content+rv，不�
   assert.equal(calls[1][1].resourceVersion, 7);
 });
 
-test('提案卡：真实草稿 summary 上屏；stale 显式 superseded by X；无稿=空串', () => {
+test('提案卡：真实草稿 summary 展示；stale 显式 superseded by X；无草稿=空串', () => {
   const live = proposalDraftHtml(ref, [{ kind: 'Proposal', scope: 'global', name: 'p', summary: '补上验收标准第 3 条' }]);
   assert.match(live, /补上验收标准第 3 条/);
   assert.match(live, /会话草稿待批/);

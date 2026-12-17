@@ -1,4 +1,4 @@
-// meta-header.test.mjs —— 文档元数据公用 header（2026-11-28 用户裁决：metadatainfo 侧车上屏——
+// meta-header.test.mjs —— 文档元数据公用 header（2026-11-28 用户裁决：metadatainfo 侧车展示——
 // tag/创建时间/提交 agent/提交人/相应 refs 公用一个 header 组件）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -18,7 +18,7 @@ ownerRefs: [{kind: ServiceDesc, name: core_system}]
 # 正文
 `
 
-test('frontMetaOf：侧车词形全收（tags 对/裸串、importance、ownerRefs 对/串、docType/scope/title）', () => {
+test('frontMetaOf：侧车形态全收（tags 对/裸串、importance、ownerRefs 对/串、docType/scope/title）', () => {
   const m = frontMetaOf(FM, 'Rule', 'core_system', 'style.md')
   assert.equal(m.name, 'style')
   assert.equal(m.docType, 'Rule')
@@ -43,7 +43,7 @@ test('metaHeaderHtml：身份/账/tags/importance/归属四行；缺席整行不
   assert.match(full, /统一样式规范/, 'title 在场')
   assert.match(full, /r12/)
   assert.match(full, /最近提交/, '提交行在场')
-  assert.match(full, /core-system-developer-loop_89/, '提交人/agent 词形在场')
+  assert.match(full, /core-system-developer-loop_89/, '提交人/agent 形态在场')
   assert.match(full, /重要度 93/)
   assert.match(full, /#console/, 'tag chip 在场')
   assert.match(full, /data-go="obj\?[^"]*tag=console/, 'tag 可点聚合页')
@@ -71,10 +71,10 @@ test('paintMetaHeader：创建取最早 rev 行、最近提交取最新 rev 行�
   assert.match(slot.innerHTML, /2026-11-28 09:04/, '创建应取最早 rev 行时刻');
   assert.ok(!slot.innerHTML.includes('2026-11-28 11:00'), '创建不应取最新 rev 行时刻（倒挂）');
   assert.match(slot.innerHTML, /agent:rollback/, '最近提交写者应取最新 rev 行');
-  assert.ok(!slot.innerHTML.includes('corectl'), '最早写者不应冒充最近提交');
+  assert.ok(!slot.innerHTML.includes('corectl'), '最早写者不应谎称最近提交');
 });
 
-// #335 provenance 触发源区：侧车 metadata.labels 三元组上屏，可点跳 run/issue/event，缺席整行不渲染。
+// #335 provenance 触发源区：侧车 metadata.labels 三元组展示，可点跳 run/issue/event，缺席整行不渲染。
 test('metaHeaderHtml：provenance 触发源三 chip 可跳转，缺席不渲染', () => {
   const m = frontMetaOf('---\nname: rule_ctx\n---\n', 'Rule', 'core_design', 'rule/rule_ctx.md')
   const html = metaHeaderHtml(m, {
@@ -91,13 +91,13 @@ test('metaHeaderHtml：provenance 触发源三 chip 可跳转，缺席不渲染'
   assert.match(html, /data-go="event\/evt-28477"/, 'event 可跳原始事件')
   const bare = metaHeaderHtml(m, {})
   assert.ok(!bare.includes('触发源：'), '无 provenance 时整行不渲染（零编造）')
-  // YAML frontmatter metadata.labels 兜底上屏（DB 文档/对象通用）
+  // YAML frontmatter metadata.labels 兜底展示（DB 文档/对象通用）
   const fmProv = frontMetaOf(
     '---\nname: rule_ctx\nmetadata:\n  labels:\n    core/trigger-run: "28759"\n    core/trigger-issue: "Repository/global/core_system_workservice#335"\n---\n# body\n',
     'Rule', 'core_design', 'rule/rule_ctx.md'
   )
   const fmHtml = metaHeaderHtml(fmProv, {})
-  assert.match(fmHtml, /触发源：/, 'frontmatter metadata.labels provenance 应上屏')
+  assert.match(fmHtml, /触发源：/, 'frontmatter metadata.labels provenance 应展示')
   assert.match(fmHtml, /data-go="wf\/builtin-devops-core\/r\/28759"/, 'frontmatter run 可跳工作流详情')
   assert.match(fmHtml, /href="https:\/\/github\.com\/friddle-self-recursive-agent\/core_system_workservice\/issues\/335"/, 'frontmatter issue 可跳议题详情')
 })

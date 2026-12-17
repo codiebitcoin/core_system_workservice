@@ -2,9 +2,9 @@
 //
 //	① 句式词表全走通（中英混排/带 workflow 名/不带名默认当前）；
 //	② RouteMode 消费（declared 显式声明 + 句式自动判）；
-//	③ market-lookup 动作词形（serves/关键词匹配候选）；
-//	④ choose-component 询问词形（候选>1 结构化询问+默认项）；
-//	⑤ plan 模板五步（component-install 钩子占位）与成对 Apply 词形；
+//	③ market-lookup 动作形态（serves/关键词匹配候选）；
+//	④ choose-component 询问形态（候选>1 结构化询问+默认项）；
+//	⑤ plan 模板五步（component-install 钩子占位）与成对 Apply 形态；
 //	⑥ 不建普通 Proposal 会话（子型零会话挂载）。
 package intake
 
@@ -21,7 +21,7 @@ func fakeFetch(items ...MarketItem) func(context.Context) (*MarketIndex, error) 
 	}
 }
 
-// TestMatchSupplyChainChange #415 句式词形（中英混排）。
+// TestMatchSupplyChainChange #415 句式形态（中英混排）。
 func TestMatchSupplyChainChange(t *testing.T) {
 	cases := []struct {
 		msg                          string
@@ -111,13 +111,13 @@ func TestTurnSupplyChainPlan(t *testing.T) {
 	if !hookSeen {
 		t.Fatal("component-install 钩子步缺席")
 	}
-	// ref 改写意图 + 成对 Apply 词形。
+	// ref 改写意图 + 成对 Apply 形态。
 	if len(resp.Plan.(*SupplyChangePlan).RefChanges) != 1 || resp.Plan.(*SupplyChangePlan).RefChanges[0].Field != "spec.agent" ||
 		resp.Plan.(*SupplyChangePlan).RefChanges[0].Name != "deploy-helper" || resp.Plan.(*SupplyChangePlan).RefChanges[0].Kind != "Workflow" {
-		t.Fatalf("refChanges 词形失败: %+v", resp.Plan.(*SupplyChangePlan).RefChanges)
+		t.Fatalf("refChanges 形态失败: %+v", resp.Plan.(*SupplyChangePlan).RefChanges)
 	}
 	if len(resp.Plan.(*SupplyChangePlan).ApplyPair) != 2 {
-		t.Fatalf("成对 Apply 词形失败: %+v", resp.Plan.(*SupplyChangePlan).ApplyPair)
+		t.Fatalf("成对 Apply 形态失败: %+v", resp.Plan.(*SupplyChangePlan).ApplyPair)
 	}
 	// 不建普通 Proposal 会话（子型零会话挂载）。
 	if resp.SessionID != "" {
@@ -128,7 +128,7 @@ func TestTurnSupplyChainPlan(t *testing.T) {
 	}
 }
 
-// TestTurnSupplyChainMarketLookupCandidates #415 market-lookup 词形：serves/关键词匹配；
+// TestTurnSupplyChainMarketLookupCandidates #415 market-lookup 形态：serves/关键词匹配；
 // 候选>1 出 choose-component 询问（列表+默认项）；零命中=诚实缺席。
 func TestTurnSupplyChainMarketLookupCandidates(t *testing.T) {
 	eng := NewEngine(loadRealScheme(t), nil, nil, nil)
@@ -146,20 +146,20 @@ func TestTurnSupplyChainMarketLookupCandidates(t *testing.T) {
 		t.Fatal("候选空——serves/关键词匹配未生效")
 	}
 	if resp.Plan.(*SupplyChangePlan).Ask == nil {
-		t.Fatal("候选>1 应出 choose-component 询问词形")
+		t.Fatal("候选>1 应出 choose-component 询问形态")
 	}
 	if resp.Plan.(*SupplyChangePlan).Ask.Default == "" || len(resp.Plan.(*SupplyChangePlan).Ask.Options) != len(resp.Plan.(*SupplyChangePlan).Candidates) {
-		t.Fatalf("询问词形失败: default=%q options=%d", resp.Plan.(*SupplyChangePlan).Ask.Default, len(resp.Plan.(*SupplyChangePlan).Ask.Options))
+		t.Fatalf("询问形态失败: default=%q options=%d", resp.Plan.(*SupplyChangePlan).Ask.Default, len(resp.Plan.(*SupplyChangePlan).Ask.Options))
 	}
 	if !resp.Plan.(*SupplyChangePlan).Candidates[0].Default {
 		t.Fatal("默认项=列表首位（Default 标记缺席）")
 	}
-	// 最高分候选=默认项（本次词形里 connectops-gh serves+名称双命中分最高）。
+	// 最高分候选=默认项（本次形态里 connectops-gh serves+名称双命中分最高）。
 	if resp.Plan.(*SupplyChangePlan).Ask.Default != resp.Plan.(*SupplyChangePlan).Candidates[0].Name {
 		t.Fatalf("默认项应=最高分候选，得到 %s", resp.Plan.(*SupplyChangePlan).Ask.Default)
 	}
 
-	// 零命中：诚实缺席词形（不编造候选）。
+	// 零命中：诚实缺席形态（不编造候选）。
 	eng.MarketFetch = fakeFetch(MarketItem{Name: "connectops-mail", Description: "邮件", Serves: []string{"mail"}})
 	resp2, err := eng.Turn(context.Background(), TurnRequest{Message: "把 workflow x 的 executor 改成 区块链挖矿"})
 	if err != nil {
@@ -172,18 +172,18 @@ func TestTurnSupplyChainMarketLookupCandidates(t *testing.T) {
 		t.Fatalf("零命中回复词缺席: %s", resp2.Reply)
 	}
 
-	// 拉取失败：词形照出，Note 如实。
+	// 拉取失败：形态照出，Note 如实。
 	eng.MarketFetch = func(context.Context) (*MarketIndex, error) { return nil, errors.New("网络不可达") }
 	resp3, err := eng.Turn(context.Background(), TurnRequest{Message: "把 workflow x 的 agent 改成 gh-cli"})
 	if err != nil {
 		t.Fatalf("Turn 3: %v", err)
 	}
 	if len(resp3.Plan.(*SupplyChangePlan).Candidates) != 0 || !strings.Contains(resp3.Plan.(*SupplyChangePlan).Note, "网络不可达") {
-		t.Fatalf("拉取失败词形失败: %+v", resp3.Plan)
+		t.Fatalf("拉取失败形态失败: %+v", resp3.Plan)
 	}
 }
 
-// TestTurnSupplyChainDeclaredIncomplete #415 declared 声明但句式不完整 → 询问词形，不建会话。
+// TestTurnSupplyChainDeclaredIncomplete #415 declared 声明但句式不完整 → 询问形态，不建会话。
 func TestTurnSupplyChainDeclaredIncomplete(t *testing.T) {
 	eng := NewEngine(loadRealScheme(t), nil, nil, nil)
 	resp, err := eng.Turn(context.Background(), TurnRequest{Mode: IntakeModeSupplyChainChange, Message: "改成 gh-cli"})

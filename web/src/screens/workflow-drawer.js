@@ -12,8 +12,8 @@ export function wfDrawerClick(sel, key) {
   return { key: String(key || ''), pinned: true };
 }
 
-/** #148 service 拉起锚现读（执行期投影）：按 run+node 从 /v1/workflows/service-spawns
- * 投影取会话锚 + 宿主日志路径 + 拉起状态。多条取 Seq 最大（最新受理）；缺席皆空。
+/** #148 service 启动锚现读（执行期投影）：按 run+node 从 /v1/workflows/service-spawns
+ * 投影取会话锚 + 宿主日志路径 + 启动状态。多条取 Seq 最大（最新受理）；缺席皆空。
  * 纯函数——node test 机械直测口径；spawns 可为 API 响应体或记录数组。 */
 export function wfServiceSpawnAnchor(spawns, runNo, nodeKey) {
   const out = { sid: '', logPath: '', status: '' };

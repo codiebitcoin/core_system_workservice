@@ -103,7 +103,7 @@ func registerEventRoutes(d *deps, mux *http.ServeMux) {
 	// 的家，apply.md §6）。载荷 {count, classes, items, watchdog}；行含 class/kind/name/scope/
 	// digest/eventId/at/link（link=console 深链路由——规则 6 页面兜底入口恒达操作面）。
 	// face 缺席=503（防御面）；旧构建 405=代际判别器。watchdog 投影={approvals, pending,
-	// approveIdle}——真实词形（approveIdle=true=批准投影无挂起待决，非停摆）。
+	// approveIdle}——真实形态（approveIdle=true=批准投影无挂起待决，非停摆）。
 	// #36 后端第一段：Accept-Language → context → digest 译词（zh 恒等；en 查 en.json，
 	// 缺译回退中文键本身）。机读分类词/深链/事件锚零变更——只碰展示用 digest。
 	mux.HandleFunc("GET /v1/inbox", func(w http.ResponseWriter, r *http.Request) {
@@ -116,7 +116,7 @@ func registerEventRoutes(d *deps, mux *http.ServeMux) {
 	})
 	// 会话活性面（KI-003，event.md 规则 14；agent-session.md §7）：
 	// POST /v1/sessions/heartbeat=会话侧心跳注册（--allow-apply 门控——写面动作与注入面同开关）；
-	// GET /v1/sessions=查询面恒开（判定态=state 词 suspected-stall 判定词 SuspectedStall 的 DB 词形）。
+	// GET /v1/sessions=查询面恒开（判定态=state 词 suspected-stall 判定词 SuspectedStall 的 DB 形态）。
 	mux.HandleFunc("POST /v1/sessions/heartbeat", func(w http.ResponseWriter, r *http.Request) {
 		if o.sessionLiveness == nil {
 			writeJSON(w, http.StatusNotImplemented, map[string]any{"error": "sessionliveness: 会话活性面未装配（--session-watch-interval）"})
@@ -173,7 +173,7 @@ func registerEventRoutes(d *deps, mux *http.ServeMux) {
 	// 只读投影恒开（face 随 ops DB 装配恒在）；旧构建（face 缺席路由未注册）经兜底 handler
 	// 返回 405=代际判别器。数据来源=归档（event.md：审计素材）， Welcome 最近重要事件与
 	// 事件流页（E6）共用本面——渲染数据无双源红线（console-adoption.md §5 规则 2）。
-	// visibility 过滤（BUG-010，event.md 规则 18）：默认视窗只出 tier≠infra（生效词形
+	// visibility 过滤（BUG-010，event.md 规则 18）：默认视窗只出 tier≠infra（生效形态
 	// default-hidden）的类型——type→tier/visibility 映射以 scheme 注册表为唯一权威逐请求
 	// 现取（热刷新跟随；未注册类型不在隐藏集=按 domain/default-visible 处理不误伤）；
 	// `?showInfra=true` 显式展开（调试视图勾选）。`?agent=<锚>` 消费闸（BUG-010 规则 19③）：
@@ -255,7 +255,7 @@ func registerEventRoutes(d *deps, mux *http.ServeMux) {
 	})
 	// 单事件详情读面（v0.66 R-ENG §3——`GET /v1/events/{eventId}`；G-08 补强：事件详情↔
 	// 最近 loop↔session 链）：归档行直投（EventQuery.EventID 精确直取，404=不在归档——
-	// + **顶层词形平铺**（console 详情屏读顶层 type/level/ts/involved/run/
+	// + **顶层形态平铺**（console 详情屏读顶层 type/level/ts/involved/run/
 	// agentSession/session/wake——归档行键同源直投零新源；结构化 event 键保持不动零迁移；
 	// involvedRef=involved 三段对象键解析，畸形/非对象引用=null 不编造）。关联链：
 	// ① 同 eventId 的 run（runs face 环内过滤——face 缺席=null）+ 顶层便利词 run/runPhase/
@@ -264,7 +264,7 @@ func registerEventRoutes(d *deps, mux *http.ServeMux) {
 	//    空=无聚合键无后续）；
 	// ③ loop wake（wakes face 同 eventId 的 LoopRequested 唤醒序号——事件页「循环唤醒」
 	//    链路条；face 缺席/未命中=null）；
-	// ④ session/agentSession：词位预留恒 null（真实拉起=agent-session 域 declared-deferred，
+	// ④ session/agentSession：词位预留恒 null（真实启动=agent-session 域 declared-deferred，
 	//    本构建无事件→会话数据源——不编造，console 缺词不渲染）。
 	// 详情面 ShowInfra=true（显式单事件查阅——visibility 默认窗不适用于直取详情，与
 	// `?showInfra=true` 调试视图同口径）。face 缺席=503（防御面同 GET /v1/events）。
@@ -290,12 +290,12 @@ func registerEventRoutes(d *deps, mux *http.ServeMux) {
 		e := rows[0]
 		evRow := eventRowOf(sch, e) // 归档行直投（与清单/snapshot events 同一构造器零双源）
 		out := map[string]any{
-			"event":        evRow,                     // 结构化直投（v0.66 词形保持——既有消费者零迁移）
+			"event":        evRow,                     // 结构化直投（v0.66 形态保持——既有消费者零迁移）
 			"involvedRef":  involvedRefOf(e.Involved), // involved 三段对象键解析（对象引用才非 null）
 			"session":      nil,                       // 词位预留（declared-deferred——不编造）
 			"agentSession": nil,                       // 词位预留（declared-deferred——不编造）
 		}
-		// 顶层词形平铺（console 详情屏 known 词表——归档行键同源直投；involved 顶层=原文字形）。
+		// 顶层形态平铺（console 详情屏 known 词表——归档行键同源直投；involved 顶层=原文字形）。
 		for k, v := range evRow {
 			out[k] = v
 		}
@@ -368,7 +368,7 @@ func registerEventRoutes(d *deps, mux *http.ServeMux) {
 		writeJSON(w, http.StatusOK, out)
 	})
 	// 会话文档修改留痕面（issue #35 docface）：POST=会话内 dsh edit/write 成功后的留痕+
-	// 设计仓草稿回填（同拍发 SessionDocEdited 事件 + DesignDoc 草稿 upsert——inbox DocReview
+	// 设计仓草稿回填（同轮发 SessionDocEdited 事件 + DesignDoc 草稿 upsert——inbox DocReview
 	// 待批；Apply 前 docsRoot 零变更）；GET=会话详情页「文档修改」清单（归档事件+草稿+Apply
 	// 状态三面合并投影，零二次源）。写面随 --allow-apply 门控（publisher/designDocs 同开关）。
 	registerSessionDocEditRoutes(d, mux)
@@ -377,7 +377,7 @@ func registerEventRoutes(d *deps, mux *http.ServeMux) {
 // ───────────────── 会话文档修改留痕面（issue #35 [docface]） ─────────────────
 
 // sessionDocEditPath 会话文档留痕文件的后缀判据（正文=.md；属性调整=<md>.metadatainfo 侧车）。
-// 与 docrepo 侧车白名单（validateSidecarPath）同词形，非文档文件（.ts/.go…）零留痕。
+// 与 docrepo 侧车白名单（validateSidecarPath）同形态，非文档文件（.ts/.go…）零留痕。
 func isSessionDocPath(path string) bool {
 	return strings.HasSuffix(path, ".md") || strings.HasSuffix(path, ".metadatainfo")
 }
@@ -620,19 +620,19 @@ func nilIfEmpty(s string) any {
 	return s
 }
 
-// inboxNeedsHumanWindow NeedsHuman 类活体收敛窗（F-09 ④/2026-11-26 扫描整改——append-only
+// inboxNeedsHumanWindow NeedsHuman 类实际收敛窗（F-09 ④/2026-11-26 扫描整改——append-only
 // 归档历史不等于待办：收件箱行集按 level-triggered 口径只投影窗内行，窗外陈旧 Escalate/
 // NeedsHuman 不再以 64 条无字行注水待办面；窗口缺省 72h=同因聚合 dedup 窗（10m）的量级
-// 上界，覆盖「人一个工作周期」的注意力半径，window 用尽=该因由已过活体注意期）。
+// 上界，覆盖「人一个工作周期」的注意力半径，window 用尽=该原因已过实际注意期）。
 const inboxNeedsHumanWindow = 72 * time.Hour
 
 // inboxPayload GET /v1/inbox 载荷构造器（原 handler 内联体原样上提——snapshot 面与路由
 // 共用同一构造器零双源，R-ENG-7 拆分注记；face 缺席由调用方先行判 nil）。
-func inboxPayload(objects ObjectSource, drafts DraftStaging, face InboxFace, eventLog EventLogFace, runs RunFace, runStore RunRecordStore) map[string]any { // runStore=#245 扩展：环外 run 终态判读（nil=缺席保守保留）
+func inboxPayload(objects ObjectSource, drafts DraftStaging, face InboxFace, eventLog EventLogFace, runs RunFace, runStore RunRecordStore) map[string]any { // runStore=#245 扩展：运行环外 run 终态判读（nil=缺席保守保留）
 	var evs []opslog.EventLog
 	if eventLog != nil {
 		// 三类人注意事件各拉一窗（type 精确过滤——归档窗 DocApplied 刷屏不挤占人注意行；
-		// 半开窗语义=QueryEvents 既有 limit 口径）。NeedsHuman 族活体收敛：since=now-窗
+		// 半开窗语义=QueryEvents 既有 limit 口径）。NeedsHuman 族实际收敛：since=now-窗
 		// （level-triggered 口径，2026-11-26 F-09——窗外陈旧行不再注水收件箱）。
 		humanSince := time.Now().Add(-inboxNeedsHumanWindow)
 		for _, typ := range []string{"NeedsHuman", "Escalate", "ApprovalNeeded"} {
@@ -671,7 +671,7 @@ func inboxPayload(objects ObjectSource, drafts DraftStaging, face InboxFace, eve
 	var pendRows []flowbind.InboxRow
 	for _, r := range st.Records {
 		if r.State != flowbind.ApprovalPending {
-			continue // v0.58：终态行（已判定）零挂起行——回链闭环拍即生效（动作面 console 动作化）
+			continue // v0.58：终态行（已判定）零挂起行——回链闭环轮即生效（动作面 console 动作化）
 		}
 		pending++
 		// v0.57 挂起行进行集（console-adoption.md §1.32 L59-UI-02——幽灵计数缺口收口）：
@@ -757,7 +757,7 @@ func inboxPayload(objects ObjectSource, drafts DraftStaging, face InboxFace, eve
 	reports := make([]flowbind.InboxRow, 0, len(box.Items))
 	actionable := box.Items[:0]
 	for _, it := range box.Items {
-		if it.Class == "NeedsHuman" { // escalate 事件行同落 NeedsHuman 类（BuildInbox 词形）
+		if it.Class == "NeedsHuman" { // escalate 事件行同落 NeedsHuman 类（BuildInbox 形态）
 			reports = append(reports, it)
 			continue
 		}
@@ -777,7 +777,7 @@ func inboxPayload(objects ObjectSource, drafts DraftStaging, face InboxFace, eve
 	box.Count = len(box.Items) // 报告类剥离后重算（reports 不计入）
 	// 2026-12-01 用户令「我批啥了？待批申请我在批啥？」：审批行摘要必须自证内容——
 	// ApprovalNeeded 行带 run 号（从 dedupKey approval-needed:<run> 取）+ 计划摘要（WorkflowPlan 实体
-	// summary 首句）+ 风险（判决 DocumentDiff risk）+ 深链（#/approvals/<run>）。缺证据=诚实缺席词形，
+	// summary 首句）+ 风险（判决 DocumentDiff risk）+ 深链（#/approvals/<run>）。缺证据=诚实缺席形态，
 	// 不编造。
 	if runs != nil {
 		evByID := map[string]opslog.EventLog{}
@@ -820,8 +820,8 @@ func inboxPayload(objects ObjectSource, drafts DraftStaging, face InboxFace, eve
 		}
 	}
 	// #155 链接先验证在册（#142/#146 同族纪律）：ApprovalNeeded 类 Proposal 行
-	// 指向的对象未落库（intake prop-<hash> 孤儿——草稿未提交或被隔离闸拦截）
-	// 时不再造对象深链——行集显式翻「提案对象不在册」词形 + 链接降级事件
+	// 指向的对象未入库（intake prop-<hash> 孤儿——草稿未提交或被隔离闸拦截）
+	// 时不再造对象深链——行集显式翻「提案对象不在册」形态 + 链接降级事件
 	// 详情，（实测 prop-e52-b 死链课题的投影面根因）。
 	if objects != nil {
 		for i := range box.Items {
@@ -996,10 +996,10 @@ func dropInactiveRunApprovals(box *flowbind.Inbox, events []opslog.EventLog, run
 // 仅在 HTTP 读面对 items[].digest 按 context 语言翻译；locale 字段回显判定结果供消费方核对。
 // 判定词 class/kind/eventId/link/计数一律不翻译（机读语义零漂移）。
 //
-// #313 慢因注记：1.7-2.4s 的主因不是多源并读本身，而是 #245 环外终态判读的「每个待判
+// #313 慢因注记：1.7-2.4s 的主因不是多源并读本身，而是 #245 运行环外终态判读的「每个待判
 // run 号各做一次全表页扫」（O(need×64页×2000行)）——已就地改单遍扫（下方），读面即回
 // 亚秒级；短 TTL 缓存会破坏「批准→挂起行立即消失」的写穿透可见契约（inbox_face_test
-// 同秒断言），故不取缓存词形。
+// 同秒断言），故不取缓存形态。
 func inboxPayloadLocalized(ctx context.Context, objects ObjectSource, drafts DraftStaging, face InboxFace, eventLog EventLogFace, runs RunFace, runStore RunRecordStore) map[string]any {
 	out := inboxPayload(objects, drafts, face, eventLog, runs, runStore)
 	out["locale"] = i18n.FromContext(ctx)
@@ -1046,7 +1046,7 @@ type eventsRequest struct {
 	Source   string          `json:"source"`   // 载荷声明不采纳：非 human 值直接拒绝（来源=服务侧判定）
 	Subject  *subjectRequest `json:"subject"`
 	// #217 结构化改动账（可选——session_writeback 回整三词随 ServiceSessionCompleted 携带：
-	// filesTouched[]/verdict/lessons[] 零校验透传 Event 同名键——装配层桥转交回写触发点落账）。
+	// filesTouched[]/verdict/lessons[] 零校验透传 Event 同名键——装配层桥转交回写触发点入库）。
 	FilesTouched []string `json:"filesTouched"`
 	Verdict      string   `json:"verdict"`
 	Lessons      []string `json:"lessons"`
@@ -1095,7 +1095,7 @@ func eventRowOf(sch *scheme.Scheme, e opslog.EventLog) map[string]any {
 }
 
 // eventTierOf type→(tier, visibility) 投影（BUG-010，event.md 规则 18——注册表唯一权威；
-// 未注册类型=domain/default-visible 缺省词形，不误伤野类型/旧类型行）。
+// 未注册类型=domain/default-visible 缺省形态，不误伤野类型/旧类型行）。
 func eventTierOf(sch *scheme.Scheme, typ string) (string, string) {
 	if et, err := sch.LookupEventType(typ); err == nil {
 		return et.EffectiveTier(), et.EffectiveVisibility()
@@ -1104,7 +1104,7 @@ func eventTierOf(sch *scheme.Scheme, typ string) (string, string) {
 }
 
 // approvalsPayload 收件箱批准投影行（/v1/inbox approvals.records 载荷——pending/approved/
-// rejected 三态词形随行；judgedAt 零值=未判定不投影）。
+// rejected 三态形态随行；judgedAt 零值=未判定不投影）。
 func approvalsPayload(rs []flowbind.ApprovalRecord) []map[string]any {
 	out := make([]map[string]any, 0, len(rs))
 	for _, r := range rs {
@@ -1130,7 +1130,7 @@ func nilIfZero(t time.Time) any {
 	return t.UTC().Format(time.RFC3339Nano)
 }
 
-// planSummaryOf WorkflowPlan 实体 plan-run<N> 的 summary 首句（审批卡「批什么」证据；缺席=诚实词形）。
+// planSummaryOf WorkflowPlan 实体 plan-run<N> 的 summary 首句（审批卡「批什么」证据；缺席=诚实形态）。
 func planSummaryOf(objects ObjectSource, runNo int64) string {
 	if objects == nil {
 		return "计划摘要缺席（对象库未装配）"
@@ -1154,7 +1154,7 @@ func planSummaryOf(objects ObjectSource, runNo int64) string {
 	return "计划摘要缺席（summary 键不在计划文档）"
 }
 
-// approvalRiskOf 判决 DocumentDiff inneragent-approval-run<N> 的 risk 词（缺席=unknown 诚实词形）。
+// approvalRiskOf 判决 DocumentDiff inneragent-approval-run<N> 的 risk 词（缺席=unknown 诚实形态）。
 func approvalRiskOf(objects ObjectSource, runNo int64) string {
 	if objects == nil {
 		return "unknown"

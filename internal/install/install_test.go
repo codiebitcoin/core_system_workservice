@@ -36,7 +36,7 @@ func TestRunCLIMissingDryRun(t *testing.T) {
 		t.Fatalf("应给平台安装命令: %+v", rep.Steps[0])
 	}
 	if rep.Satisfied {
-		t.Fatal("干跑不该冒充已满足")
+		t.Fatal("干跑不该谎称已满足")
 	}
 }
 

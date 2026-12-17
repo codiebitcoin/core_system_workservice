@@ -43,7 +43,7 @@ test('#123 ①新建面板=对话入口 + 显式表单降级；确认 Apply 不�
   assert.match(html, /data-occ-desc/, '描述入口');
   assert.match(html, /data-occ-send/, '发送描述');
   assert.match(html, /data-occ-preview-btn/, '生成草稿');
-  /* T-UI-01（2026-12-04）黑话清洗：「（降级）」内部词形不上屏——按钮改用户语言。 */
+  /* T-UI-01（2026-12-04）黑话清洗：「（降级）」内部形态不展示——按钮改用户语言。 */
   assert.match(html, /data-occ-form[^>]*>改用表单新建</, '表单=显式降级入口');
   assert.match(html, /data-occ-transcript/, 'AI 起草转录可见');
   assert.doesNotMatch(html, /data-occ-apply/, '无草稿时不给确认按钮');
@@ -86,8 +86,8 @@ test('#123 ③过滤收一行工具条 / 标题与在册计数去重 / 裸 1/16 
   assert.equal((html.match(/在册 1/g) || []).length, 1, '在册计数全屏只出这一处');
   assert.match(html, /data-objs-page="prev"[^>]*>上一页</);
   assert.match(html, /data-objs-page="next"[^>]*>下一页</);
-  assert.match(html, /第 1 页 · 共 1 页 · 在册 1 个/, '计数词形替代裸 1/1');
-  assert.doesNotMatch(html, /当前页\s*\d+\s*\/\s*\d+/, '裸「1/16」词形清零');
+  assert.match(html, /第 1 页 · 共 1 页 · 在册 1 个/, '计数形态替代裸 1/1');
+  assert.doesNotMatch(html, /当前页\s*\d+\s*\/\s*\d+/, '裸「1/16」形态清零');
 });
 
 test('#123 ④「可编辑」常态零徽章，受限/异常态才显示', () => {

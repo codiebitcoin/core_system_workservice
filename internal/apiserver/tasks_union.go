@@ -13,9 +13,9 @@ package apiserver
 //	             status=queued|triggered|accepted → queued（排队）；
 //	             终态及未经初始化的触发记录只保留在运行历史中。
 //
-// 排序沿用 sortTasks（phase 活动态优先）；Task 对象行新增 source=task chip（缺省词形
-// 显式化，前端新旧词形兼容——新载荷键=代际判别器口径）。写面不在此：run→Task 对象
-// 落库属方向 1（本件取读面聚合，零写路径零旁路）。
+// 排序沿用 sortTasks（phase 活动态优先）；Task 对象行新增 source=task chip（缺省形态
+// 显式化，前端新旧形态兼容——新载荷键=代际判别器口径）。写面不在此：run→Task 对象
+// 入库属方向 1（本件取读面聚合，零写路径零旁路）。
 
 import (
 	"fmt"
@@ -62,7 +62,7 @@ func runTaskRows(st workflow.RunState) []taskRow {
 			Scope: r.Workflow,
 			// #356：run 源行主标题=run 任务名（#339 title——创建时落盘/人工重命名）；
 			// 缺席=workflow@target 回退（前端 runTitleOf 同一口径）。
-			// 此前 `run<N> · <wf>` 机械词形有 #339 任务名却不上屏，退役。
+			// 此前 `run<N> · <wf>` 机械形态有 #339 任务名却不展示，退役。
 			Title:    runTitleOfRow(r),
 			Priority: "normal",
 			Phase:    phase,
@@ -86,8 +86,8 @@ func runTaskRows(st workflow.RunState) []taskRow {
 	return rows
 }
 
-// runTitleOfRow run 行任务名（#356——#339 title 上屏单点）：确定性源=RunRecord.Title
-// （创建时落盘/异步补名/人工重命名同字段）；旧代机械记账词形（`run<N> · <wf>`——#184
+// runTitleOfRow run 行任务名（#356——#339 title 展示单点）：确定性源=RunRecord.Title
+// （创建时落盘/异步补名/人工重命名同字段）；旧代机械记账形态（`run<N> · <wf>`——#184
 // 首段产出、持久行仍可能携带）视同无名；缺席=workflow@target 回退
 // （run-title.js runDisplayTitle 同口径）；裸 run 号不作主标题。
 func runTitleOfRow(r workflow.RunRecord) string {
@@ -100,7 +100,7 @@ func runTitleOfRow(r workflow.RunRecord) string {
 	return r.Workflow
 }
 
-// isMechRunTitle 旧代机械记账词形判别：`run<N> · <wf>`（同行 run 号前缀即认定——标题
+// isMechRunTitle 旧代机械记账形态判别：`run<N> · <wf>`（同行 run 号前缀即认定——标题
 // 与 name 同源复读=没有名字，不算 #339 任务名）。
 func isMechRunTitle(title string, run int64) bool {
 	return run > 0 && strings.HasPrefix(title, fmt.Sprintf("run%d · ", run))

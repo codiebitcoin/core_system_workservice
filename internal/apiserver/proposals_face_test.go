@@ -215,8 +215,8 @@ func TestProposalsFaceListDetailFilter(t *testing.T) {
 }
 
 // TestProposalRejectHookAndEvents console:reject 对称扩展：fromDraft 驳回 → approval_log
-// rejected 行（rv=落库后版本）∧ ApprovalRejected 事件归档（involved=Proposal 锚）；
-// console:approve → granted 行 ∧ ApprovalGranted 事件（判定与事件同拍可回指）。
+// rejected 行（rv=入库后版本）∧ ApprovalRejected 事件归档（involved=Proposal 锚）；
+// console:approve → granted 行 ∧ ApprovalGranted 事件（判定与事件同轮可回指）。
 func TestProposalRejectHookAndEvents(t *testing.T) {
 	ts, engine := proposalServer(t)
 	res := applyProposal(t, engine, "prop-r", "submitted", "high")
@@ -227,7 +227,7 @@ func TestProposalRejectHookAndEvents(t *testing.T) {
 		"fieldManager":        "console:reject",
 		"baseResourceVersion": res.RV,
 	}); code != http.StatusOK {
-		t.Fatal("驳回稿落稿失败")
+		t.Fatal("驳回稿写入失败")
 	}
 	code, body := postProp(t, ts, "/v1/apply", map[string]any{
 		"kind": "Proposal", "scope": "global", "name": "prop-r", "fromDraft": true,
@@ -269,7 +269,7 @@ func TestProposalRejectHookAndEvents(t *testing.T) {
 		"fieldManager":        "console:approve",
 		"baseResourceVersion": res2.RV,
 	}); code != http.StatusOK {
-		t.Fatal("批准稿落稿失败")
+		t.Fatal("批准稿写入失败")
 	}
 	if code, _ := postProp(t, ts, "/v1/apply", map[string]any{
 		"kind": "Proposal", "scope": "global", "name": "prop-g", "fromDraft": true,

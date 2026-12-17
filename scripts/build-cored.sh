@@ -3,12 +3,12 @@
 #
 # 根因（2026-12-10 #460 现象①）：~/bin/cored 的构建入口散落——start-cored.sh 只启动预编译
 # 二进制；scripts/cored-self-upgrade.sh 与 deploy/selfupdate_core.sh 带戳但默认 dry-run；
-# deploy/core-watchdog.sh 换装路径曾裸 `go build`（无 -ldflags）——任何一条裸构建路径产出的
+# deploy/core-watchdog.sh 替换部署路径曾裸 `go build`（无 -ldflags）——任何一条裸构建路径产出的
 # bin 落到 ~/bin/cored，版本面就全空（/v1/version note=版本未注入，前端一致性 banner 失真）。
 #
 # 本脚本是「带戳构建」唯一入口：commit/buildTime/buildVersion 三件套必注入（命令行直给或
-# git describe 自动取值），build-cored.sh 产出的产物**不存在「无版本」词形**；构建后自证
-# version 读面非空（退出非零=自证失败，不冒充构建成功）。
+# git describe 自动取值），build-cored.sh 产出的产物**不存在「无版本」形态**；构建后自证
+# version 读面非空（退出非零=自证失败，不谎称构建成功）。
 #
 # 用法：
 #   bash scripts/build-cored.sh -o /tmp/cored-new            # git describe 自动取版本戳
@@ -59,7 +59,7 @@ if ! (cd "$REPO" && "$GO" build \
   exit 1
 fi
 
-# ── 构建闸自证：version 读面 commit 必须命中本拍注入值（非空词形是本入口的产物契约）──
+# ── 构建闸自证：version 读面 commit 必须命中本轮注入值（非空形态是本入口的产物契约）──
 if [ "$SELFCHK" = "1" ]; then
   got=$(timeout 10s "$OUT" version 2>/dev/null | sed -n 's/.*commit=\([^[:space:]]*\).*/\1/p')
   if [ "$got" != "$WANT_COMMIT" ]; then

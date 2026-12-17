@@ -14,7 +14,7 @@
 // 授权记忆（每次询问）；声明缺席=缺省 true（记忆是安全便利不是安全降级：rv 变更/revoke
 // 自动失效，语义由 GrantStore 承担）。
 //
-// action 词形（操作语义键——沿用 run.Type 既有触发词形，不发明新枚举）：
+// action 形态（操作语义键——沿用 run.Type 既有触发形态，不发明新枚举）：
 //
 //	workflow.trigger:<type 小写>   （type 缺席=workflow.trigger）
 package workflow
@@ -43,7 +43,7 @@ type AuthorizationChecker interface {
 }
 
 // GrantActionFor 授权记忆 action 语义键（T-SEC-01b）：审批闸门的授权对象=该 run 的触发
-// 操作词形——沿用 run.Type 既有触发词形小写（不发明新枚举）；type 缺席=workflow.trigger 兜底。
+// 操作形态——沿用 run.Type 既有触发形态小写（不发明新枚举）；type 缺席=workflow.trigger 兜底。
 func GrantActionFor(run RunRecord) string { return grantActionFor(run.Workflow, run.Type) }
 
 // grantReq 授权记账中转（锁内收集、出锁 Grant——实现侧可走文件 IO 不持 run 锁）。
@@ -60,7 +60,7 @@ func firstGrantMemoryEnabled(policy ApprovalPolicy) bool {
 
 // grantRememberedLocked 闸锚授权记忆判定（调用方持 r.mu——派发锁内路径，Check 实现须
 // 非阻塞/内存账）。面缺席 / 声明关闭 / 查询出错 / 未记住 → false（既有询问流）。
-// runType=触发类型词形（action 语义键半边）；policy=run 快照的审批策略（开关声明）。
+// runType=触发类型形态（action 语义键半边）；policy=run 快照的审批策略（开关声明）。
 func (r *RunLog) grantRememberedLocked(wf, runType string, policy ApprovalPolicy) bool {
 	if r.opts.Authorizations == nil || !firstGrantMemoryEnabled(policy) {
 		return false
@@ -72,7 +72,7 @@ func (r *RunLog) grantRememberedLocked(wf, runType string, policy ApprovalPolicy
 	return true
 }
 
-// grantActionFor action 语义键（run.Type 既有触发词形小写；type 缺席=workflow.trigger 兜底）。
+// grantActionFor action 语义键（run.Type 既有触发形态小写；type 缺席=workflow.trigger 兜底）。
 func grantActionFor(wf, runType string) string {
 	t := strings.ToLower(strings.TrimSpace(runType))
 	if t == "" {
@@ -81,7 +81,7 @@ func grantActionFor(wf, runType string) string {
 	return "workflow.trigger:" + t
 }
 
-// grantRememberHist 授权记忆放行轨迹行（放行必有痕——不静默：批准者词形=grant-memory）。
+// grantRememberHist 授权记忆放行轨迹行（放行必有痕——不静默：批准者形态=grant-memory）。
 func grantRememberHist(run *RunRecord, action string) {
 	note := "授权记忆放行（" + action + "——rv 一致未失效；批准者=grant-memory）"
 	histAppend(run, run.Phase, run.Phase, EdgeGrantRemembered)

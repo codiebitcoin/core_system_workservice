@@ -1,5 +1,5 @@
-// translate_test.go —— sqlite→MariaDB 词形翻译规则族单元测试（issue #268：规则单点可测，
-// 新词形入族先补本表）。用例直投既有存储实现里实际出现的 DML 词形（逐条对账口径见
+// translate_test.go —— sqlite→MariaDB 形态翻译规则族单元测试（issue #268：规则单点可测，
+// 新形态入族先补本表）。用例直投既有存储实现里实际出现的 DML 形态（逐条对账口径见
 // sqlcompat.go translate 注释）。
 package sqlcompat
 

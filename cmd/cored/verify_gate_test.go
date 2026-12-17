@@ -59,7 +59,7 @@ func TestLintTemplateRegistryAutoRegisters(t *testing.T) {
 			continue
 		}
 		if !strings.Contains(tmpl, name) || !strings.HasSuffix(tmpl, "{target}") {
-			t.Errorf("模板词形异常: %s=%q", ref, tmpl)
+			t.Errorf("模板形态异常: %s=%q", ref, tmpl)
 		}
 	}
 	if _, ok := reg["lint/README.md"]; ok {

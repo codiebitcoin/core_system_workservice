@@ -39,7 +39,7 @@ func newEng7Gate(t *testing.T, sch *scheme.Scheme, schemeDir, target string) *ve
 	return vg
 }
 
-// eng7Scheme 带 R-ENG-7 code 行的 scheme（与 core_design/core/scheme.yaml ruleChecks 同词形）。
+// eng7Scheme 带 R-ENG-7 code 行的 scheme（与 core_design/core/scheme.yaml ruleChecks 同形态）。
 func eng7Scheme(schemeDir string) *scheme.Scheme {
 	return &scheme.Scheme{
 		Source: filepath.Join(schemeDir, "scheme.yaml"),
@@ -72,7 +72,7 @@ func writeOversizeFile(t *testing.T, target string) string {
 
 // TestVerifyGateEng7BlocksOversizeRun 验收③端到端（#200）：真实 lint/max-file-lines.sh 命令模板——
 // 超限文件 → verdict.OK=false + error findings（卡 Verify）；拆分删除后重审 → OK=true 放行
-// （onFail=retry-develop 的出路由 workflow 声明面承担，本 gate 只负责 fail 判定词形）。
+// （onFail=retry-develop 的出路由 workflow 声明面承担，本 gate 只负责 fail 判定形态）。
 func TestVerifyGateEng7BlocksOversizeRun(t *testing.T) {
 	root := t.TempDir()
 	schemeDir := writeLintScripts(t, root, "max-file-lines.sh")
@@ -80,13 +80,13 @@ func TestVerifyGateEng7BlocksOversizeRun(t *testing.T) {
 	if err := os.MkdirAll(target, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// 真实桥（cmd/cored 既有伴生件——净入脚本词形→findings JSON 契约，逐行转 error findings）。
+	// 真实桥（cmd/cored 既有伴生件——净入脚本形态→findings JSON 契约，逐行转 error findings）。
 	src, err := os.ReadFile(filepath.Join("lint-json-bridge.sh"))
 	if err != nil {
 		t.Fatalf("桥脚本不可达: %v", err)
 	}
 	writeLintScript(t, root, "lint-json-bridge.sh", string(src))
-	// max-file-lines.sh 主体（与 core_design/lint/max-file-lines.sh 同词形的受检扩展名单行；
+	// max-file-lines.sh 主体（与 core_design/lint/max-file-lines.sh 同形态的受检扩展名单行；
 	// 在册脚本带 bash 数组/进程替换，本测试仓用等价 awk 单行保持机械判据一致：>800 行=OVER）。
 	body := `#!/usr/bin/env bash
 cd "${1:-$(dirname "$0")/..}"
@@ -111,8 +111,8 @@ exit 0
 	if out, err := exec.Command("git", "-C", target, "add", "-A").CombinedOutput(); err != nil {
 		t.Fatalf("git add: %v (%s)", err, out)
 	}
-	// ① 超限样本：fail 词形（OK=false + error findings≥1）→ run 卡 Verify。
-	// 证据词形（文件名/行数）不进 verdict note（engine 词形只留计数）——由
+	// ① 超限样本：fail 形态（OK=false + error findings≥1）→ run 卡 Verify。
+	// 证据形态（文件名/行数）不进 verdict note（engine 形态只留计数）——由
 	// TestVerifyGateEng7FindingsListOversizeFile 经 findings op auditId 回查专证。
 	blocked := vg.Verify(workflow.RunRecord{Workflow: "dev-loop", Run: 1})
 	if blocked.OK {
@@ -122,7 +122,7 @@ exit 0
 		t.Fatalf("超限样本应产出 error findings（证据随 run 留痕）: %+v", blocked)
 	}
 	if !strings.Contains(blocked.Note, "卡 Verify") {
-		t.Fatalf("fail 判定词形缺「卡 Verify」注记: %s", blocked.Note)
+		t.Fatalf("fail 判定形态缺「卡 Verify」注记: %s", blocked.Note)
 	}
 
 	// ② 修复（超限文件拆分移除）→ 重审放行。
@@ -138,7 +138,7 @@ exit 0
 	}
 }
 
-// TestVerifyGateEng7FindingsListOversizeFile 直查 findings op 证据词形：超限文件名与行数进
+// TestVerifyGateEng7FindingsListOversizeFile 直查 findings op 证据形态：超限文件名与行数进
 // findings（「lint/max-file-lines.sh 既有，验收报告引用」的证据锚——auditId 可回查）。
 func TestVerifyGateEng7FindingsListOversizeFile(t *testing.T) {
 	root := t.TempDir()
@@ -178,7 +178,7 @@ exit 0
 	if blocked.OK {
 		t.Fatalf("前置失准：超限样本应 fail 实得 %+v", blocked)
 	}
-	// 经 findings op 直取证据（auditId 回查面）——证据词形含文件名与行数。
+	// 经 findings op 直取证据（auditId 回查面）——证据形态含文件名与行数。
 	out, err := vg.conn.Invoke(t.Context(), codeaudit.OpFindings, []byte(fmt.Sprintf(`{"auditId":%q}`, blocked.AuditID)))
 	if err != nil {
 		t.Fatalf("findings 回查失败: %v", err)

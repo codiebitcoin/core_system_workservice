@@ -34,7 +34,7 @@ test('#69 规则文档：前端改动命中即截图+VLM，fail 卡 verify 走 r
     assert.ok(REPORT.includes('## ' + id), id + ' 在册')
   }
   for (const token of ['acceptance-run<N>', 'core/origin: workflow-engine', 'run: <N>', '#/doc/AcceptanceDoc/global/acceptance-run<N>']) {
-    assert.ok(REPORT.includes(token), '报告词形锚在场：' + token)
+    assert.ok(REPORT.includes(token), '报告形态锚在场：' + token)
   }
   assert.match(RULES + REPORT, /exportDefault[:=]\s*false/, 'runtime 声明 exportDefault=false 在场')
   for (const f of ['verify-vlm-frontend.md.metadatainfo', 'verify-vlm-report.md.metadatainfo']) {
@@ -66,7 +66,7 @@ test('#69 workflow 模具：复用 verify + report-archive 相位，VLM fail 走
   assert.ok(WF.spec.globalRuleRefs.some((r) => r.endsWith('verify-vlm-frontend.md')), '规则文档被引用')
 })
 
-test('#69 AcceptanceDoc runtime 词形：不入 doc-apply/核心循环/发布导出，注册状态显式留痕', () => {
+test('#69 AcceptanceDoc runtime 形态：不入 doc-apply/核心循环/发布导出，注册状态显式留痕', () => {
   const ac = WF.spec.phases.find((n) => n.name === 'verify').config.acceptanceDoc
   assert.equal(ac.kind, 'AcceptanceDoc')
   assert.equal(ac.name, 'acceptance-run<N>')

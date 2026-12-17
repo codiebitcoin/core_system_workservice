@@ -34,13 +34,13 @@ type ObjectLister interface {
 	List(ctx context.Context, kind, scope string) ([]*repository.Object, error)
 }
 
-// SessionPrefill 会话预装配词形（随会话持久化——刷新/重开不丢）。
+// SessionPrefill 会话预装配形态（随会话持久化——刷新/重开不丢）。
 type SessionPrefill struct {
 	FirstMessage string           `json:"firstMessage"`          // 目标预填：草稿首条用户消息（引导句式草稿）
 	ContextPack  *ChatContextPack `json:"contextPack,omitempty"` // 上下文候选预装配
 }
 
-// ChatContextPack chat-target ContextPack 候选预装配词形（#419）。
+// ChatContextPack chat-target ContextPack 候选预装配形态（#419）。
 type ChatContextPack struct {
 	Summary   string   `json:"summary"`             // 当前 workflows 清单摘要（一句话现状）
 	Workflows []string `json:"workflows,omitempty"` // 清单条目（Workflow scope/name）
@@ -54,7 +54,7 @@ func (s *Service) prefillFor(ctx context.Context, firstMessage string, preassemb
 	first := strings.TrimSpace(firstMessage)
 	if first == "" {
 		if !preassemble {
-			return nil // 无预填无预装配——普通创建（词形缺席即缺席）
+			return nil // 无预填无预装配——普通创建（形态缺席即缺席）
 		}
 		first = DefaultNewWorkflowPrefill
 	}

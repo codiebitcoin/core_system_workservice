@@ -2,9 +2,9 @@
 // MariaDB，每个 sqlite 库对应一个 MariaDB database）。
 //
 // 设计（评论共识口径）：
-//   - 同一 SQL 词形族双写：既有存储实现（repository docs / opslog ops / runtimestore rt_*
+//   - 同一 SQL 形态族双写：既有存储实现（repository docs / opslog ops / runtimestore rt_*
 //     / secretstore secrets）的 DML 全部走本层薄包装（DB/Tx 重定向 Exec/Query 家族），
-//     mariadb backend 在执行前把 sqlite 方言词形机械翻译为 MariaDB 等价词形——零逐句
+//     mariadb backend 在执行前把 sqlite 方言形态机械翻译为 MariaDB 等价形态——零逐句
 //     改写（存量查询串零迁移），翻译规则单点可测（translate+Translator 单元测试覆盖）。
 //   - DDL 不翻译：各存储的 MariaDB 建表路径显式书写（sqlite 的 TEXT DEFAULT ”/
 //     AUTOINCREMENT/rowid 等 idiom 在 MariaDB 有真实类型约束——TEXT 无 DEFAULT、
@@ -30,7 +30,7 @@ import (
 	_ "modernc.org/sqlite" // DriverName=sqlite（既有口径不变）
 )
 
-// Backend 存储后端词形（闭合集：sqlite | mariadb）。
+// Backend 存储后端形态（闭合集：sqlite | mariadb）。
 type Backend string
 
 const (
@@ -46,7 +46,7 @@ func (b Backend) DriverName() string {
 	return "sqlite"
 }
 
-// Valid backend 闭合集校验（未知词形=调用方可见拒绝）。
+// Valid backend 闭合集校验（未知形态=调用方可见拒绝）。
 func (b Backend) Valid() bool { return b == SQLite || b == MariaDB }
 
 // Open 打开指定后端连接。dsn：sqlite=文件路径（或 file: DSN）；mariadb=go-sql-driver
@@ -76,14 +76,14 @@ func Open(b Backend, dsn string) (*DB, error) {
 	return &DB{DB: db, Backend: b}, nil
 }
 
-// DB 存储句柄薄包装（嵌入 *sql.DB——既有调用面 Exec/Query/QueryRow 词形不变，
+// DB 存储句柄薄包装（嵌入 *sql.DB——既有调用面 Exec/Query/QueryRow 形态不变，
 // 仅重定向到方言翻译入口；Begin 返回同口径 Tx 包装）。
 type DB struct {
 	*sql.DB
 	Backend Backend
 }
 
-// Tx 事务薄包装（同 DB 翻译口径——事务内 DML 与裸执行同词形）。
+// Tx 事务薄包装（同 DB 翻译口径——事务内 DML 与裸执行同形态）。
 type Tx struct {
 	*sql.Tx
 	Backend Backend
@@ -99,12 +99,12 @@ func (d *DB) Begin() (*Tx, error) {
 	return &Tx{Tx: tx, Backend: d.Backend}, nil
 }
 
-// IOTimeout 无 ctx 调用词形的隐式超时（issue #420 系统性收口）：runtimestore/opslog 的
-// Query/Exec/QueryRow 均走无 ctx 词形——database/sql 连接池（单写者 pool=1）排队等待与
+// IOTimeout 无 ctx 调用形态的隐式超时（issue #420 系统性收口）：runtimestore/opslog 的
+// Query/Exec/QueryRow 均走无 ctx 形态——database/sql 连接池（单写者 pool=1）排队等待与
 // 底层库 IO 都是无界的，任一滞留会把持锁写路径（RunLog.mu/TriggerHub.mu 下的 persistAppend）
 // 挂死，连锁挂死 sweep/读面/人工控制面（prod 115 实证 >240s 零字节）。此包装把「无 ctx=无界」
 // 收敛为有界 45s：到点返回错误（persistAppend 注记失败不翻转行为面），锁照常释放——
-// 引擎诚实降级而非无限期挂死。显式 ctx 词形不受影响（调用方自持语义）。
+// 引擎诚实降级而非无限期挂死。显式 ctx 形态不受影响（调用方自持语义）。
 const IOTimeout = 45 * time.Second
 
 func timeoutCtx() (context.Context, context.CancelFunc) {
@@ -123,7 +123,7 @@ func (d *DB) ExecContext(ctx context.Context, query string, args ...any) (sql.Re
 
 func (d *DB) Query(query string, args ...any) (*sql.Rows, error) {
 	// 注意：Rows 的生命周期由 ctx 驱动——cancel 不能在 Query 返回即调用（否则遍历中断）。
-	// 无 ctx 词形由调用方 defer rows.Close 兜底 + ctx 45s 硬顶（rows.Err 报错上抛）。
+	// 无 ctx 形态由调用方 defer rows.Close 兜底 + ctx 45s 硬顶（rows.Err 报错上报）。
 	ctx, cancel := context.WithTimeout(context.Background(), IOTimeout)
 	go func() {
 		// rows 关闭/遍历完成前 cancel 不能触发——用后台守卫：超时后 cancel 触发驱动中断，
@@ -186,8 +186,8 @@ func SQL(b Backend, q string) string {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// sqlite → MariaDB DML 词形翻译（机械、逐规则、可单测——不解析 SQL 语义，只认既有
-// 存储实现里实际出现的有限词形族；新词形入族须先补规则+单测，缺口=驱动报错可见不静默）
+// sqlite → MariaDB DML 形态翻译（机械、逐规则、可单测——不解析 SQL 语义，只认既有
+// 存储实现里实际出现的有限形态族；新形态入族须先补规则+单测，缺口=驱动报错可见不静默）
 // ─────────────────────────────────────────────────────────────────────────────
 
 var (
@@ -201,16 +201,16 @@ var (
 	reWhere              = regexp.MustCompile(`(?is)\bWHERE\b`)
 )
 
-// translate 单条 DML 的 sqlite→MariaDB 词形翻译。规则族（既有实现全部 DML 逐条对账）：
+// translate 单条 DML 的 sqlite→MariaDB 形态翻译。规则族（既有实现全部 DML 逐条对账）：
 //  1. INSERT OR IGNORE INTO → INSERT IGNORE INTO（追加幂等重放 noop 同语义）；
 //  2. INSERT OR REPLACE INTO → REPLACE INTO（删旧插新 upsert 同语义）；
 //  3. ON CONFLICT (k) DO UPDATE SET a=excluded.b,… → ON DUPLICATE KEY UPDATE a=VALUES(b),…
-//     （MariaDB upsert 词形；excluded.* 逐对改写 VALUES()）；
+//     （MariaDB upsert 形态；excluded.* 逐对改写 VALUES()）；
 //  4. ON CONFLICT (k) DO NOTHING → 剥离子句、INSERT INTO → INSERT IGNORE INTO；
 //  5. INSERT … SELECT … WHERE NOT EXISTS（无 FROM）→ WHERE 前补 FROM DUAL
 //     （MariaDB 无表 SELECT 带 WHERE 须 FROM DUAL）；
 //  6. LENGTH(CAST(col AS BLOB)) → LENGTH(col)（MariaDB LENGTH 本就按字节计——CAST 兜底
-//     是 sqlite 字符 LENGTH 的对冲，MariaDB 侧恒等词形）；
+//     是 sqlite 字符 LENGTH 的对冲，MariaDB 侧恒等形态）；
 //  7. rowid → id（MariaDB 无 rowid——对应表 DDL 显式自增 id 列承担同序语义，见各包
 //     mariadb.go；仅替换词素，不触碰带引号字面量——既有查询串不含 rowid 字面量）。
 func translate(q string) string {
@@ -304,7 +304,7 @@ func isDBName(s string) bool {
 // Ping 探活（装配面自检用——连接参数/账号/库存在性缺口启动即可见）。
 func (d *DB) Ping() error { return d.DB.Ping() }
 
-// QuoteIdent 标识符引用（DDL 面 CREATE DATABASE 等动态词形用；防注入闸门同款校验先行）。
+// QuoteIdent 标识符引用（DDL 面 CREATE DATABASE 等动态形态用；防注入闸门同款校验先行）。
 func QuoteIdent(name string) (string, error) {
 	if !isDBName(name) {
 		return "", fmt.Errorf("sqlcompat: 非法标识符 %q", name)

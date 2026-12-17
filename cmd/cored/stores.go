@@ -20,7 +20,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/secretstore"
 )
 
-// mariadbDSNPrefix ops DB/秘密库 MariaDB 后端路由词形前缀（issue #268）：--ops-db /
+// mariadbDSNPrefix ops DB/秘密库 MariaDB 后端路由形态前缀（issue #268）：--ops-db /
 // --secrets-db / --runtime-db 值以 "mariadb:" 开头=MariaDB DSN（尾段 database 由代码按
 // 一库一名映射派生——docs/ops/secrets 一一对应）；否则按既有 sqlite 文件路径口径。
 const mariadbDSNPrefix = "mariadb:"
@@ -83,7 +83,7 @@ func openStores(fl *coredFlags, sch *scheme.Scheme) (*coredStores, error) {
 	// 运行态投影存储（G-01 收口——R-ENG §1/perf-lint-baseline.md §2.2）：六类进程内投影
 	// （触发留痕/对账 run/送达/唤醒/派单/intake 会话）的统一持久化落点。缺省 sqlite 当
 	// --ops-db 给定（rt_* 表族建在 ops DB 同库）；cored 启动时全量装载重建投影（各投影
-	// 落点构造器内装载——下方 workflow/flowbind/intake 构造注入）。未知驱动词形=启动拒绝。
+	// 落点构造器内装载——下方 workflow/flowbind/intake 构造注入）。未知驱动形态=启动拒绝。
 	rtDriver, rtDSN, rtState := runtimeStoreChoice(*fl.RuntimeStoreDriver, *fl.OpsDB, *fl.RuntimeDB)
 	st.rtDriver = rtDriver
 	if rtDriver == "" {
@@ -201,19 +201,19 @@ func openStores(fl *coredFlags, sch *scheme.Scheme) (*coredStores, error) {
 			}
 			return out
 		})
-		fmt.Fprintf(os.Stderr, "cored: 上下文索引=on（/v1/context/index|find|relevance 与 /v1/trace 读面——读侧派生零落库；分片 stale 阈值 env CORE_SYSTEM_CTX_REBUILD_THRESHOLD 缺省 75）\n")
+		fmt.Fprintf(os.Stderr, "cored: 上下文索引=on（/v1/context/index|find|relevance 与 /v1/trace 读面——读侧派生零入库；分片 stale 阈值 env CORE_SYSTEM_CTX_REBUILD_THRESHOLD 缺省 75）\n")
 
 		// #189 空态可操作化：trace 三族全空时 Declared 带据可查设计锚（tracebasis 基线投影装配
 		// 适配——读侧零写路径；「未声明设计关联——[去声明]」一键预填数据源）。
 		ctxIndex.SetDeclareSink(traceDeclareSink{})
 
-		// bundle 上游链词形映射根（R-TYPE-4 / scheme v2.1 P1）：core://=core_system 概念仓根
+		// bundle 上游链形态映射根（R-TYPE-4 / scheme v2.1 P1）：core://=core_system 概念仓根
 		// （--scheme 权威路径上溯两级：<repo>/core/scheme.yaml→<repo>；判不出=缺席判不了不误报）；
-		// self://=docsRoot。读侧零写路径，缺席=该词形诚实降级。
+		// self://=docsRoot。读侧零写路径，缺席=该形态诚实降级。
 		coreRepoRoot := chainCoreRepoRoot(*fl.SchemePath)
 		ctxIndex.SetChainRoots(coreRepoRoot, *fl.DocsRoot)
 		if coreRepoRoot != "" {
-			fmt.Fprintf(os.Stderr, "cored: docChain 词形根=core:// → %s | self:// → %s（R-TYPE-4 警告态读面）\n", coreRepoRoot, *fl.DocsRoot)
+			fmt.Fprintf(os.Stderr, "cored: docChain 形态根=core:// → %s | self:// → %s（R-TYPE-4 警告态读面）\n", coreRepoRoot, *fl.DocsRoot)
 		}
 	}
 
@@ -221,7 +221,7 @@ func openStores(fl *coredFlags, sch *scheme.Scheme) (*coredStores, error) {
 	// #71 修复：局部 store2 恒 nil（case 分支只赋 repo），末尾覆盖会把已装配文档库读面清掉——
 	// 现直接回填 repo（sqlite/git 两分支均已赋值），对象面/snapshot objects 恢复。
 	st.store2 = repo
-	st.repo = repo // 回填文档库读面（R-ENG-7 拆分遗漏修复——缺失致 --allow-apply 启动即拒「权限对象装载需文档库」，2026-11-29 批次 213 发布收口活体暴露）
+	st.repo = repo // 回填文档库读面（R-ENG-7 拆分遗漏修复——缺失致 --allow-apply 启动即拒「权限对象装载需文档库」，2026-11-29 批次 213 发布收口实际暴露）
 	st.rtStore = rtStore
 	st.secrets = secrets
 	st.ctxIndex = ctxIndex
@@ -246,7 +246,7 @@ func openStores(fl *coredFlags, sch *scheme.Scheme) (*coredStores, error) {
 }
 
 // chainCoreRepoRoot 从 --scheme 权威路径上溯 core_system 概念仓根（<repo>/core/scheme.yaml
-// 词形→<repo>；非两段词形=判不出→空串——R-TYPE-4 chain 面 core:// 词形诚实缺席）。
+// 形态→<repo>；非两段形态=判不出→空串——R-TYPE-4 chain 面 core:// 形态诚实缺席）。
 func chainCoreRepoRoot(schemePath string) string {
 	p := filepath.ToSlash(strings.TrimSpace(schemePath))
 	if p == "" {

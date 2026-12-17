@@ -6,7 +6,7 @@
  *   ④ raw YAML 收进底部默认折叠的「原始数据」details，不作首屏；
  *   ⑤ 文档库（filterDocs）与对象清单（objlistRows）过滤 raw SessionLog；会话入口（#/chatlist）
  *      统一呈现并支持按 run / 节点过滤；
- *   ⑥ 消费落稿结构化 spec.refs 渲染格式化关联区（跳 run/issue/commit/doc），不从文件名猜 run 号。 */
+ *   ⑥ 消费写入结构化 spec.refs 渲染格式化关联区（跳 run/issue/commit/doc），不从文件名猜 run 号。 */
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -147,7 +147,7 @@ test('#333 ①②③④ 验收1/2：已捕获 raw SessionLog 首屏=格式化对
   assert.doesNotMatch(html, /<details[^>]*data-sesslog-raw-yaml[^>]*open/, '原始数据折叠块默认不展开');
 });
 
-test('#333 ①④ 验收1：pid 锚无正文显式「未捕获正文」态（对齐 #331/#312 词形），不渲染 YAML 首屏', () => {
+test('#333 ①④ 验收1：pid 锚无正文显式「未捕获正文」态（对齐 #331/#312 形态），不渲染 YAML 首屏', () => {
   const model = parseSessionLog(SAMPLE_UNCAPTURED_PID_YAML, {
     kind: 'SessionLog', scope: 'global', name: 'session-raw-run28477-developer-system', rv: 1,
   });
@@ -157,7 +157,7 @@ test('#333 ①④ 验收1：pid 锚无正文显式「未捕获正文」态（对
 
   const html = sessionLogViewHtml(model, SAMPLE_UNCAPTURED_PID_YAML);
   assert.match(html, /data-sesslog-uncaptured/, '显式未捕获正文态');
-  assert.match(html, /未捕获正文/, '标题词形');
+  assert.match(html, /未捕获正文/, '标题形态');
   assert.match(html, /pid:98765/, '会话锚可见');
   assert.doesNotMatch(html, /data-ed-textarea/, '不渲染 YAML 编辑器首屏');
 });
@@ -167,7 +167,7 @@ test('#333 ③ 验收2：终态判定 + 显式解锁带审计原因（解锁后�
   assert.equal(isTerminalSessionStatus('ended'), true);
   assert.equal(isTerminalSessionStatus('failed'), true);
   assert.equal(isTerminalSessionStatus('running'), false);
-  assert.equal(isTerminalSessionStatus('', '2026-12-07T00:00:00Z'), true, '历史落稿缺 status 按已结束处理');
+  assert.equal(isTerminalSessionStatus('', '2026-12-07T00:00:00Z'), true, '历史写入缺 status 按已结束处理');
 
   const ed = editabilityOf({ kind: 'SessionLog', scope: 'global', name: 'session-raw-run1-dev' }, '', null);
   assert.equal(ed.editable, false, '对象工作台 editabilityOf 判 raw SessionLog 默认只读');
@@ -198,7 +198,7 @@ test('#333 ⑥ 验收4：结构化 spec.refs 渲染关联区（run/issue/commit/
   const legacy = parseSessionLog(noRefYaml, { kind: 'SessionLog', scope: 'global', name: 'session-raw-run99999-dev' });
   assert.equal(legacy.run, 0, '不从文件名猜 run 号');
   assert.equal(legacy.hasStructuredRefs, false);
-  assert.match(sessionLogRefsHtml(legacy), /旧版落稿未写入 spec\.refs/);
+  assert.match(sessionLogRefsHtml(legacy), /旧版写入未写入 spec\.refs/);
 });
 
 test('#333 ⑤ 验收3：文档库（filterDocs）与对象列表（objlistRows）过滤 raw SessionLog；会话入口统一展示并可按 run/节点过滤', () => {

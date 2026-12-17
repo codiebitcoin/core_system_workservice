@@ -1,9 +1,9 @@
-// issue367_test.go —— 收敛不闭合验收锚测：已合并+产线已部署的 issue → judge 回评
-// 【deploy-evidence】→ close，一次即止；未合并 → 维持 fix/defer 既有词形。
+// issue367_test.go —— 收敛不闭合验收锚测：已合并+产线已部署的 issue → judge 回帖
+// 【deploy-evidence】→ close，一次即止；未合并 → 维持 fix/defer 既有形态。
 //
 // 现场（2026-12-08）：#364/#365/#366 修复链第三轮 Executing（runs 29616-29624），
 // 每小时 timer 父 run involved=Workflow/global/gh-issue-trigger，旧 handlingStatuses 取
-// involved 末段当仓名 → merged 事实闸（#259 MainIssueFixCommit）与 #129 回评判据对
+// involved 末段当仓名 → merged 事实闸（#259 MainIssueFixCommit）与 #129 回帖判据对
 // 「gh-issue-trigger」查证必 checked=false → 状态全 open → judge 判 fix 重派。
 package approvaldiff
 
@@ -20,7 +20,7 @@ import (
 )
 
 // fakeGit367 git 桩：show（触碰面取证）与 merge-base --is-ancestor（版本探针负/正判据）
-// 双词形；ancestorExit 控制 merge-base 退出码（0=修复 commit 是产线 commit 祖先）。
+// 双形态；ancestorExit 控制 merge-base 退出码（0=修复 commit 是产线 commit 祖先）。
 func fakeGit367(t *testing.T, show string, ancestorExit int) {
 	t.Helper()
 	root := t.TempDir()
@@ -79,14 +79,14 @@ func issue367Runner(repo repository.Repository, prodCommit string, mergedSHA str
 	return r
 }
 
-// timerRun367 timer 驱动父 run 词形（现场 run=29613 实证 involved=Workflow/global/gh-issue-trigger）。
+// timerRun367 timer 驱动父 run 形态（现场 run=29613 实证 involved=Workflow/global/gh-issue-trigger）。
 func timerRun367(run int64) workflow.RunRecord {
 	return workflow.RunRecord{Run: run, Workflow: "gh-issue-trigger",
 		Involved: "Workflow/global/gh-issue-trigger"}
 }
 
 // Test367MergedDeployedClosesOnce 已合并+产线版本实证（buildCommit 含修复 commit）→
-// 处理状态 merged+needsDeployed、回评【deploy-evidence】、close 一次、计划项被剔除（不重派）。
+// 处理状态 merged+needsDeployed、回帖【deploy-evidence】、close 一次、计划项被剔除（不重派）。
 func Test367MergedDeployedClosesOnce(t *testing.T) {
 	// 修复 commit 触碰运行时面（internal/workflow）——走 #360 分型闸。
 	fakeGit367(t, "internal/workflow/persist.go\n", 0) // merge-base 0=产线 commit 已含修复
@@ -113,7 +113,7 @@ func Test367MergedDeployedClosesOnce(t *testing.T) {
 	}
 	if len(commented) != 1 || !strings.Contains(commented[0], "【deploy-evidence】") ||
 		!strings.Contains(commented[0], "e9ebb3fabc1234") || !strings.Contains(commented[0], "a63ad738") {
-		t.Fatalf("应回评 deploy-evidence 实证词形（锚定产线+修复 commit），comments=%v", commented)
+		t.Fatalf("应回帖 deploy-evidence 实证形态（锚定产线+修复 commit），comments=%v", commented)
 	}
 	if len(labeled) != 0 {
 		t.Fatalf("放行关闭不得打 needs-deploy 标签，labels=%v", labeled)
@@ -131,7 +131,7 @@ func Test367MergedDeployedClosesOnce(t *testing.T) {
 }
 
 // Test367NeedsDeployHoldWhenProdBehind 已合并但产线落后（buildCommit 不含修复 commit）→
-// needs-deploy 挂起：回评待办+打标签，不关闭。
+// needs-deploy 挂起：回帖待办+打标签，不关闭。
 func Test367NeedsDeployHoldWhenProdBehind(t *testing.T) {
 	fakeGit367(t, "cmd/cored/main.go\n", 1) // merge-base 1=修复 commit 不是产线 commit 祖先
 	repo := &issueRepoFakeRepo{obj: &repository.Object{
@@ -149,7 +149,7 @@ func Test367NeedsDeployHoldWhenProdBehind(t *testing.T) {
 		t.Fatalf("挂起期间不得关闭，closed=%v", closed)
 	}
 	if len(commented) != 1 || !strings.Contains(commented[0], "needs-deploy") {
-		t.Fatalf("应回评 needs-deploy 待办词形，comments=%v", commented)
+		t.Fatalf("应回帖 needs-deploy 待办形态，comments=%v", commented)
 	}
 	if len(labeled) != 1 || labeled[0] != "364|needs-deploy" {
 		t.Fatalf("应打 needs-deploy 标签，labels=%v", labeled)
@@ -157,7 +157,7 @@ func Test367NeedsDeployHoldWhenProdBehind(t *testing.T) {
 }
 
 // Test367NotMergedStaysFixable 未合并（main 无修复提交）→ 状态 open、不关闭、
-// fix 计划项原样保留（未合并 → 维持 fix/defer 既有词形，零翻转）。
+// fix 计划项原样保留（未合并 → 维持 fix/defer 既有形态，零翻转）。
 func Test367NotMergedStaysFixable(t *testing.T) {
 	fakeGit367(t, "internal/workflow/x.go\n", 1)
 	repo := &issueRepoFakeRepo{obj: &repository.Object{
@@ -172,11 +172,11 @@ func Test367NotMergedStaysFixable(t *testing.T) {
 		t.Fatalf("未合并应保持 open 可派，得 %+v", s)
 	}
 	if len(closed) != 0 || len(commented) != 0 || len(labeled) != 0 {
-		t.Fatalf("未合并不得有任何关闭/回评/标签副作用，closed=%v commented=%v labeled=%v", closed, commented, labeled)
+		t.Fatalf("未合并不得有任何关闭/回帖/标签副作用，closed=%v commented=%v labeled=%v", closed, commented, labeled)
 	}
 	items := []planItem{{Key: "366", Action: "fix"}}
 	if n := guardHandledFixes(items, st); n != 0 {
-		t.Fatalf("open 项不得被防重闸收敛，n=%d", n)
+		t.Fatalf("open 项不得被防重复闸收敛，n=%d", n)
 	}
 	got, dropped := dropMergedItems(items, st)
 	if dropped != 0 || len(got) != 1 {

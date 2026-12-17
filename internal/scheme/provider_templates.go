@@ -1,7 +1,7 @@
 // provider_templates.go —— Provider spec.promptTemplates 声明面（T-ENG-01，provider.md
 // §1 五要素——全局提示词模板归位 Provider；Skill=其只读缓存视图，skill.md）。
 //
-// 声明词形（scheme.yaml Provider spec）：
+// 声明形态（scheme.yaml Provider spec）：
 //
 //	promptTemplates: "?[]{name: string, template: string, appliesTo: ?map}"
 //
@@ -21,7 +21,7 @@ import (
 type PromptTemplate struct {
 	Name      string            `yaml:"name" json:"name"`                               // 用例键（system/verify/judge…——装配侧按键命中）
 	Template  string            `yaml:"template" json:"template"`                       // 模板正文（原样注入，不解释语义）
-	AppliesTo map[string]string `yaml:"appliesTo,omitempty" json:"appliesTo,omitempty"` // 适用约束（如 provider/model 词形——透传消费侧解释）
+	AppliesTo map[string]string `yaml:"appliesTo,omitempty" json:"appliesTo,omitempty"` // 适用约束（如 provider/model 形态——透传消费侧解释）
 }
 
 // providerTemplatesDecl Provider 文档原文的最小解析形态（只取 promptTemplates——不解析

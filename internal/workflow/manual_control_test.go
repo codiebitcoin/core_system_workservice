@@ -3,8 +3,8 @@
 //     （Actor+Note=操作主体+时间）、HumanIntervention 落 manual-resume 介入点、续行按表推进；
 //  2. respawn：同节点再发一次 spawn（重派走既有派发通路）+ 介入点落 manual-respawn；
 //  3. 审批闸挂起=显式拒绝（批准走 ApprovalGranted 事件通路，不旁路状态机）；
-//  4. SetNodeParams：入参编辑落痕（旧值→新值）+ 重派 spawn 的节点 Params 合入人改词形；
-//  5. 写穿透：动作随 run upsert 持久化（Store 侧车 nodeParams 恢复词形）。
+//  4. SetNodeParams：入参编辑落痕（旧值→新值）+ 重派 spawn 的节点 Params 合入人改形态；
+//  5. 写穿透：动作随 run upsert 持久化（Store 侧车 nodeParams 恢复形态）。
 package workflow
 
 import (
@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// mcSpawnCapture service 拉起投影捕获替身（证明重派再发一次 spawn + 载荷入参合入）。
+// mcSpawnCapture service 启动投影捕获替身（证明重派再发一次 spawn + 载荷入参合入）。
 type mcSpawnCapture struct {
 	nodes []NodeView
 }
@@ -86,7 +86,7 @@ func TestManualResumeSkipService(t *testing.T) {
 	}
 	run := r.snapshotRun(t, id)
 	if run.Status != RunRunning || run.SuspendWhy != "" {
-		t.Fatalf("skip 后应翻 running 且清挂起因由: %+v", run)
+		t.Fatalf("skip 后应翻 running 且清挂起原因: %+v", run)
 	}
 	last := run.History[len(run.History)-1]
 	if last.On != EdgeManualResume || last.Actor != "console-operator:alice" || !strings.Contains(last.Note, "console-operator:alice") {
@@ -101,7 +101,7 @@ func TestManualResumeSkipService(t *testing.T) {
 	if !foundIv {
 		t.Fatalf("manual-resume 介入点缺席: %+v", run.Interventions)
 	}
-	// 续行后下拍 Advance 按声明表走（落 Reporting——纯查表，不旁路状态机）。
+	// 续行后下轮 Advance 按声明表走（落 Reporting——纯查表，不旁路状态机）。
 	r.Advance()
 	run = r.snapshotRun(t, id)
 	if run.Phase != "Reporting" {
@@ -167,7 +167,7 @@ func TestManualResumeRefusesApprovalGate(t *testing.T) {
 		t.Fatalf("审批闸挂起被放行（必须走 ApprovalGranted 通路）: %+v", out)
 	}
 	if !strings.Contains(out.Reason, "ApprovalGranted") {
-		t.Fatalf("拒绝因由未指路批准通路: %s", out.Reason)
+		t.Fatalf("拒绝原因未指路批准通路: %s", out.Reason)
 	}
 }
 
@@ -224,11 +224,11 @@ func TestNodeParamsRestoreFromStore(t *testing.T) {
 	if _, _, ok := r.SetNodeParams(id, "Executing", `{"k":"v"}`, "u", ""); !ok {
 		t.Fatal("SetNodeParams 未受理")
 	}
-	// 重启恢复（同 Store 重开落点）：入参覆盖随侧车词形恢复。
+	// 重启恢复（同 Store 重开落点）：入参覆盖随侧车形态恢复。
 	r2 := NewRunLog(&RunOptions{Specs: SpecFunc(func(string) SpecView { return mcSpec }), ServiceSpawns: sp, Store: store})
 	np := r2.NodeParamsOf(id)
 	if np["Executing"] != `{"k":"v"}` {
-		t.Fatalf("nodeParams 未随恢复词形还原: %+v", np)
+		t.Fatalf("nodeParams 未随恢复形态还原: %+v", np)
 	}
 }
 

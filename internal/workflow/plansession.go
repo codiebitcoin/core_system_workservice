@@ -7,13 +7,13 @@
 // 文件/风险与回滚/验收判据）+ 设计文档（ImplDoc 修订/新增）。
 //
 // 可见性红线（同规则 22）：run 视图可下钻 plan session 对话过程（headless_chat 通路）+ plan
-// 产物原文（PlanDoc/ImplDoc 深链）——history.sessionId 空转=实现缺陷。plan 产物落文档对象
+// 产物原文（PlanDoc/ImplDoc 深链）——history.sessionId 空运行=实现缺陷。plan 产物落文档对象
 // （fieldManager=plan-session），人可见可评但不阻塞执行链（人拦在 approval-gate，不在 plan
 // 后断流）。
 //
 // 零翻转口径（与 ServiceSpawns/InnerAgent 同范式）：RunOptions.PlanSessions 缺席（nil）=既有
-// 行为面零翻转——plan-design 节点照旧纯查表推进，不挂起不拉起。装配层显式挂接才生效；本包只
-// 做引擎面的挂起/拉起投影与会话锚回执，真正 dsh session 与文档落库归装配层桥。
+// 行为面零翻转——plan-design 节点照旧纯查表推进，不挂起不启动。装配层显式挂接才生效；本包只
+// 做引擎面的挂起/启动投影与会话锚回执，真正 dsh session 与文档入库归装配层桥。
 package workflow
 
 import (
@@ -22,28 +22,28 @@ import (
 	"time"
 )
 
-// plan session 信号/挂起/拉起词形。
+// plan session 信号/挂起/启动形态。
 const (
 	// SignalPlanDone plan session 完成信号（部署侧 session 退出后经事件注入面发布；
 	// involved=Workflow/<scope>/<name> 寻径，Run 定向可选）。
 	SignalPlanDone = "PlanSessionCompleted"
 
-	// SuspendPlan 挂起因由词（RunRecord.SuspendWhy）——plan session 执行中，与 service/
+	// SuspendPlan 挂起原因词（RunRecord.SuspendWhy）——plan session 执行中，与 service/
 	// inner-agent 挂起区分（审批挂起归 ResumeSignal 管辖）。
 	SuspendPlan = "plan-session"
 
-	// SpawnPlanSpawned 拉起已受理（桥回执前稳态）；SpawnPlanCompleted 完成；SpawnPlanFailed 失败。
+	// SpawnPlanSpawned 启动已受理（桥回执前稳态）；SpawnPlanCompleted 完成；SpawnPlanFailed 失败。
 	SpawnPlanSpawned   = "spawned"
 	SpawnPlanCompleted = "completed"
 	SpawnPlanFailed    = "failed"
 
-	// EdgePlanSpawn plan 落点迁移行词形（history on——迁移+挂起一体留痕）；
-	// EdgePlanResume plan 完成续行行词形（SessionID=真实 dsh sessionId 回执）。
+	// EdgePlanSpawn plan 落点迁移行形态（history on——迁移+挂起一体留痕）；
+	// EdgePlanResume plan 完成续行行形态（SessionID=真实 dsh sessionId 回执）。
 	EdgePlanSpawn  = "plan-session-spawn"
 	EdgePlanResume = "plan-session-resume"
 
-	// PlanFieldManager plan 产物落文档对象的 fieldManager 词形（文档面据此检索本轮 PlanDoc/
-	// ImplDoc——可见性红线的写侧锚，装配层桥落库复用本常量，零硬编码双源）。
+	// PlanFieldManager plan 产物落文档对象的 fieldManager 形态（文档面据此检索本轮 PlanDoc/
+	// ImplDoc——可见性红线的写侧锚，装配层桥入库复用本常量，零硬编码双源）。
 	PlanFieldManager = "plan-session"
 )
 
@@ -61,7 +61,7 @@ type PlanArtifact struct {
 // isPlanSessionSignalType 事件类型是否 plan session 信号族（hub 转发闸——廉价前置判定）。
 func isPlanSessionSignalType(typ string) bool { return typ == SignalPlanDone }
 
-// planNodeOf 相位 → plan session 节点投影（纯查投影）：plan-design 词形唯一判据=op==
+// planNodeOf 相位 → plan session 节点投影（纯查投影）：plan-design 形态唯一判据=op==
 // "plan-design"（design word form {unit: agent, op: plan-design, executor: dsh, outputs}）。
 // executor 为空按缺省重型 dsh 通路处理（executor=inner 归 InnerAgent 面——不落本面）。
 func planNodeOf(nodes []NodeView, phase string) (NodeView, bool) {
@@ -73,24 +73,24 @@ func planNodeOf(nodes []NodeView, phase string) (NodeView, bool) {
 	return NodeView{}, false
 }
 
-// PlanSessionSpawner run 域 plan session 拉起面（可选能力——RunOptions.PlanSessions 挂接；
+// PlanSessionSpawner run 域 plan session 启动面（可选能力——RunOptions.PlanSessions 挂接；
 // nil=零翻转）。实现须**非阻塞**（Advance/StartRun 锁内收集、锁外派发）且**不得回调 RunLog**
-// （进程内投影面；会话锚/完成回执走独立入口）。节点投影携带 outputs——装配层据此拉起 session
+// （进程内投影面；会话锚/完成回执走独立入口）。节点投影携带 outputs——装配层据此启动 session
 // 并把 PlanDoc/ImplDoc 落文档对象（fieldManager=plan-session）。
 type PlanSessionSpawner interface {
 	SpawnPlanSession(run RunRecord, node NodeView)
 }
 
-// PlanSignalSink plan 完成信号面（hub 可选挂接——BindPlanSignals；装配层桥实现：翻拉起投影
+// PlanSignalSink plan 完成信号面（hub 可选挂接——BindPlanSignals；装配层桥实现：翻启动投影
 // 终态后转交 RunLog.PlanSignal 续行并携带 sessionId + 产物深链）。非阻塞契约同族（锁内转发）。
 type PlanSignalSink interface {
 	PlanSignal(rec TriggerRecord)
 }
 
-// PlanSessionRecord 一条 plan session 拉起投影（观测面非账本——账本=event_log 归档 + run 投影
+// PlanSessionRecord 一条 plan session 启动投影（观测面非账本——账本=event_log 归档 + run 投影
 // history 行）。Session=真实 dsh sessionId（桥回执 Async AttachSession 回填；空=未回填诚实缺席）。
 type PlanSessionRecord struct {
-	Seq      int64     // 拉起序号（本 sink 进程内单调递增，1 起）
+	Seq      int64     // 启动序号（本 sink 进程内单调递增，1 起）
 	Run      int64     // 来源 run 序号
 	Workflow string    // workflow 锚名
 	Node     string    // 节点名（spec.phases 富声明 name）
@@ -99,17 +99,17 @@ type PlanSessionRecord struct {
 	Outputs  []string  // 产物文档类型（PlanDoc/ImplDoc）
 	Status   string    // spawned|completed|failed
 	Session  string    // 会话锚回执（dsh sessionId；空=未回填）
-	At       time.Time // 拉起受理时刻
+	At       time.Time // 启动受理时刻
 }
 
 // PlanSessionState 查询快照（PlanSessionLog.State() 返回值）。
 type PlanSessionState struct {
-	Spawned int64               // 累计拉起受理
+	Spawned int64               // 累计启动受理
 	Dropped int64               // 环溢出丢弃计数
-	Records []PlanSessionRecord // 环内拉起投影（旧→新）
+	Records []PlanSessionRecord // 环内启动投影（旧→新）
 }
 
-// PlanSessionLog plan session 拉起投影的进程内落点（PlanSessionSpawner 缺省实现；并发安全；
+// PlanSessionLog plan session 启动投影的进程内落点（PlanSessionSpawner 缺省实现；并发安全；
 // 与 ServiceSpawnLog/WakeLog 同构——无出站机器，出站由装配层包装注入）。
 type PlanSessionLog struct {
 	ringSize int
@@ -121,12 +121,12 @@ type PlanSessionLog struct {
 	dropped int64
 }
 
-// PlanSessionLogOptions 拉起投影环可调项（零值可用）。
+// PlanSessionLogOptions 启动投影环可调项（零值可用）。
 type PlanSessionLogOptions struct {
 	RingSize int // 缺省 256
 }
 
-// NewPlanSessionLog 构建拉起投影落点。
+// NewPlanSessionLog 构建启动投影落点。
 func NewPlanSessionLog(opts *PlanSessionLogOptions) *PlanSessionLog {
 	p := &PlanSessionLog{}
 	if opts != nil {
@@ -138,7 +138,7 @@ func NewPlanSessionLog(opts *PlanSessionLogOptions) *PlanSessionLog {
 	return p
 }
 
-// SpawnPlanSession 记一条拉起投影（PlanSessionSpawner 缺省实现；真实 dsh session 由装配层
+// SpawnPlanSession 记一条启动投影（PlanSessionSpawner 缺省实现；真实 dsh session 由装配层
 // 包装注入——本缺省实现只落进程内投影，agent 留空=未解析诚实缺席）。
 func (p *PlanSessionLog) SpawnPlanSession(run RunRecord, node NodeView) {
 	p.Dispatch(PlanSessionRecord{
@@ -147,8 +147,8 @@ func (p *PlanSessionLog) SpawnPlanSession(run RunRecord, node NodeView) {
 	})
 }
 
-// Dispatch 记一条拉起投影（环满丢最旧，dropped 计数可见）。同 run 同节点重复受理=noop 单飞
-// （挂起 run 不再推进，天然幂等；此口径兜底人为重放）。返回落账后的记录（Seq=0=单飞命中）。
+// Dispatch 记一条启动投影（环满丢最旧，dropped 计数可见）。同 run 同节点重复受理=noop 单飞
+// （挂起 run 不再推进，天然幂等；此口径兜底人为重放）。返回入库后的记录（Seq=0=单飞命中）。
 func (p *PlanSessionLog) Dispatch(rec PlanSessionRecord) PlanSessionRecord {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -192,7 +192,7 @@ func (p *PlanSessionLog) AttachSession(seq int64, sess string) bool {
 }
 
 // MarkCompleted 完成信号回填（装配层桥在 PlanSessionCompleted 到达时调用——按 run+节点定位
-// 在途拉起翻终态词形）。返回被翻词形的记录拷贝与会话锚（桥转交 RunLog.PlanSignal 续行）。
+// 在途启动翻终态形态）。返回被翻形态的记录拷贝与会话锚（桥转交 RunLog.PlanSignal 续行）。
 func (p *PlanSessionLog) MarkCompleted(run int64, node, status string) (PlanSessionRecord, string, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -218,7 +218,7 @@ func (p *PlanSessionLog) State() PlanSessionState {
 var _ PlanSessionSpawner = (*PlanSessionLog)(nil)
 
 // AttachPlanSessionID 会话锚回执回填 run 投影（装配层桥在 AttachSession 成功后调用——plan
-// 拉起行 history.sessionId 与 run.SessionID 同步回填，可见性红线：sessionId 空转=缺陷）。
+// 启动行 history.sessionId 与 run.SessionID 同步回填，可见性红线：sessionId 空运行=缺陷）。
 // 命中该锚最新 plan 挂起 run 的 plan-session-spawn 行就地覆写；未命中=诚实缺席不翻转。
 func (r *RunLog) AttachPlanSessionID(run int64, session string) bool {
 	session = strings.TrimSpace(session)
@@ -249,9 +249,9 @@ func (r *RunLog) AttachPlanSessionID(run int64, session string) bool {
 
 // PlanSignal plan session 完成信号的 run 域续行判定（同 ServiceSignal 口径）：plan 信号族事件
 // 按 involved=Workflow 对象引用寻径，作用于该锚**最新挂起 run**（TargetRun>0=定向覆盖）中
-// SuspendWhy=plan-session 的现势 run；命中=沿轨迹落续行行（on=plan-session-resume，SessionID=
-// 真实 dsh sessionId 回执——可见性红线）、产物深链随 run 留痕、status 翻回 running（下拍 Advance
-// 沿表续行，落点若是 developer-system service 节点=继续挂起拉起）。零动作防御面：非本族事件/
+// SuspendWhy=plan-session 的当前 run；命中=沿轨迹落续行行（on=plan-session-resume，SessionID=
+// 真实 dsh sessionId 回执——可见性红线）、产物深链随 run 留痕、status 翻回 running（下轮 Advance
+// 沿表续行，落点若是 developer-system service 节点=继续挂起启动）。零动作防御面：非本族事件/
 // involved 非 Workflow 引用/非 plan 挂起态/已续行（重复完成信号幂等 noop）一律原样保留。
 func (r *RunLog) PlanSignal(rec TriggerRecord, session string, artifacts []PlanArtifact) {
 	if !isPlanSessionSignalType(rec.Type) {

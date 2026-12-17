@@ -9,7 +9,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
-// TestRunsPayloadFailureReason #151：failed run 投影带失败原因上屏词形
+// TestRunsPayloadFailureReason #151：failed run 投影带失败原因展示形态
 // （inner-timeout 轨迹行合成人话 + 边词），非失败 run 零键。
 func TestRunsPayloadFailureReason(t *testing.T) {
 	at := time.Now().UTC().Format(time.RFC3339Nano)

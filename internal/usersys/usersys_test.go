@@ -1,6 +1,6 @@
 // usersys_test.go —— #169 builtin-user-system 基础协议三面机械回归：
-// 登录（命中/失败/无凭据/会话过期/注销/恒时比较）、绑定（词形闸/冲突显式拒绝/撤销/幂等）、
-// 通知偏好（词形闸/缺省词形/静默窗跨午夜/路由裁剪）、事件发布零旁路账面翻转。
+// 登录（命中/失败/无凭据/会话过期/注销/恒时比较）、绑定（形态闸/冲突显式拒绝/撤销/幂等）、
+// 通知偏好（形态闸/缺省形态/静默窗跨午夜/路由裁剪）、事件发布零旁路账面翻转。
 package usersys
 
 import (
@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// memStore 假写通路（事件与落库行留痕可断言）。
+// memStore 假写通路（事件与入库行留痕可断言）。
 type memStore struct {
 	bindings []Binding
 	prefs    map[string]Prefs
@@ -170,7 +170,7 @@ func TestBindingLifecycle(t *testing.T) {
 	if _, err := l.CreateBinding(st, user, "dsh-token", "secret:other", "console", now); !errors.Is(err, ErrBindingConflict) {
 		t.Fatalf("同渠道再建应 ErrBindingConflict: %v", err)
 	}
-	// 词形闸
+	// 形态闸
 	if _, err := l.CreateBinding(st, user, "pigeon", "", "console", now); !errors.Is(err, ErrBadBinding) {
 		t.Fatalf("kind 枚举外应 ErrBadBinding: %v", err)
 	}
@@ -182,7 +182,7 @@ func TestBindingLifecycle(t *testing.T) {
 		t.Fatalf("撤销应成功: %v", err)
 	}
 	if _, err := l.RevokeBinding(st, user, "dsh-token", now); !errors.Is(err, ErrNoUser) {
-		t.Fatalf("重复撤销应 ErrNoUser 词形: %v", err)
+		t.Fatalf("重复撤销应 ErrNoUser 形态: %v", err)
 	}
 	// 撤销后可重建（冲突闸只看活跃行）
 	if _, err := l.CreateBinding(st, user, "dsh-token", "secret:dsh-console-token", "console", now); err != nil {
@@ -212,7 +212,7 @@ func TestPrefsValidationAndRouting(t *testing.T) {
 	if p.MinLevel != "warn" || p.UpdatedAt == "" {
 		t.Fatalf("偏好投影=%+v", p)
 	}
-	// 词形闸
+	// 形态闸
 	if _, err := l.SetPrefs(st, user, Prefs{Channels: []PrefsChannelRow{{Kind: "fax"}}}, now); !errors.Is(err, ErrBadPrefs) {
 		t.Fatalf("渠道枚举外应拦: %v", err)
 	}
@@ -225,7 +225,7 @@ func TestPrefsValidationAndRouting(t *testing.T) {
 	if _, err := l.SetPrefs(st, user, Prefs{Channels: []PrefsChannelRow{{Kind: "im"}}, QuietFrom: "22:00"}, now); !errors.Is(err, ErrBadPrefs) {
 		t.Fatalf("静默窗单端应拦: %v", err)
 	}
-	// minLevel 缺省词形=info（单发校验后恢复 warn 偏好继续路由判定）。
+	// minLevel 缺省形态=info（单发校验后恢复 warn 偏好继续路由判定）。
 	p2, err := l.SetPrefs(st, user, Prefs{Channels: []PrefsChannelRow{{Kind: "webhook"}}}, now)
 	if err != nil || p2.MinLevel != "info" {
 		t.Fatalf("缺省 minLevel 应=info: %+v %v", p2, err)
@@ -287,7 +287,7 @@ func TestQuietHoursCrossMidnight(t *testing.T) {
 		t.Fatal("零长窗应判非静默")
 	}
 	if inQuietHours("bad", "08:00", time.Now()) {
-		t.Fatal("坏词形应判非静默")
+		t.Fatal("坏形态应判非静默")
 	}
 }
 

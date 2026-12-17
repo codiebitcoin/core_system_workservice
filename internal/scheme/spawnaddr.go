@@ -4,9 +4,9 @@
 //	CORE_SYSTEM_SERVICE_SPAWN_ADDR / CORE_SYSTEM_TASK_SPAWN_ADDR 两条 env 链退役——
 //	地址解析改走声明面：runtime.serviceSpawn / runtime.taskSpawn 叶子（scheme-runtime.yaml）：
 //	  addr:     静态地址（直配；桥固定端口部署用）
-//	  addrFile: 动态地址文件路径（桥每次起监听回写 port——dsh 插件桥既有词形；缺省
+//	  addrFile: 动态地址文件路径（桥每次起监听回写 port——dsh 插件桥既有形态；缺省
 //	            /home/friddle/.dsh/<service|task>-spawn.addr）
-//	解析序：scheme addr > addrFile 内容。全缺席=空串（调用方 off 词形显式失败不静默）。
+//	解析序：scheme addr > addrFile 内容。全缺席=空串（调用方 off 形态显式失败不静默）。
 //	[2026-12-10 用户裁定] env 兜底已删除——「不要有冗余和兜底代码，兜底不能暴露真正错误」：
 //	配置通路单一（scheme/addrFile），读不到就是读不到，缺口可见不伪装。
 package scheme
@@ -17,7 +17,7 @@ import (
 	"strings"
 )
 
-// DefaultSpawnAddrFile 动态地址文件缺省路径（dsh 插件桥回写词形）。
+// DefaultSpawnAddrFile 动态地址文件缺省路径（dsh 插件桥回写形态）。
 func DefaultSpawnAddrFile(kind string) string {
 	return filepath.Join("/home/friddle/.dsh", kind+"-spawn.addr")
 }
@@ -42,7 +42,7 @@ func spawnAddrLeaf(s *Scheme, kind string) (addr, addrFile string, ok bool) {
 }
 
 // SpawnAddr 解析 spawn 桥生效地址（kind="service"|"task"|"plan"|"agentcli"|"wake"）。
-// scheme addr > addrFile；全缺席=空串（调用方 off 词形显式失败——无 env 兜底，见文件头裁定）。
+// scheme addr > addrFile；全缺席=空串（调用方 off 形态显式失败——无 env 兜底，见文件头裁定）。
 func (s *Scheme) SpawnAddr(kind string) string {
 	if addr, _, ok := spawnAddrLeaf(s, kind); ok && addr != "" {
 		return addr

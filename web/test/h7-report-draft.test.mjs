@@ -15,7 +15,7 @@ test('L8 会话草稿卡：会话锚命中、他人草稿排除、中文小结/�
   assert.equal(draftOfSession(mine, ''), false, '无会话 id ');
 
   const html = sessionDraftCardHtml(sid, [mine, other], []);
-  assert.ok(html.includes('新增 R-UX-6.4 节'), '中文小结上屏');
+  assert.ok(html.includes('新增 R-UX-6.4 节'), '中文小结展示');
   assert.ok(!html.includes('别人的改动'), '他人草稿排除');
   assert.ok(html.includes('去审批'), '可审入口');
   assert.ok(html.includes('看草稿'), '可继续编辑入口');

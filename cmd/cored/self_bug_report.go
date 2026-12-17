@@ -51,7 +51,7 @@ func judgeSelfBug(_ context.Context, _ string, input json.RawMessage) (json.RawM
 	verifiedMetric := t.Type == "MetricThreshold" && t.Source == "metrics" &&
 		t.Involved == fioFaultSubject && strings.HasPrefix(t.DedupKey, "events."+fioRuntimeFault+":")
 	// chat 缺陷反馈入口（2026-12-17 用户裁定「chat 可以触发提交 bug」）：BugReport 事件
-	// （task 模式派单/人工显式词形）——note 携带用户描述的缺陷摘要，直接 report。
+	// （task 模式派单/人工显式形态）——note 携带用户描述的缺陷摘要，直接 report。
 	verifiedChat := t.Type == "BugReport" && (t.Source == "human" || t.Source == "agent" || t.Source == eventpub.SourceSystem)
 	if verifiedChat {
 		payload, err := json.Marshal(map[string]any{

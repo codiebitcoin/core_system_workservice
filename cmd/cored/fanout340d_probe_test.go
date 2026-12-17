@@ -1,7 +1,7 @@
-// fanout340d_probe_test.go —— #340 三段闭环实证（真实生产链词形只读探针）：链数据
+// fanout340d_probe_test.go —— #340 三段闭环实证（真实生产链形态只读探针）：链数据
 // 实读自生产 rt_run_records（2026-12-07 16:30 DB 快照）——run 28712 ← dedup
 // fanout:28700:ref-dev-flow；28700-28696 均为 loop apply run（involved=
-// ConnectorOps/global/core-system-developer-loop 自引用）。壳项词形=28712 会话
+// ConnectorOps/global/core-system-developer-loop 自引用）。壳项形态=28712 会话
 // briefing.planItem 原文（第 10-12 次同型 blocked 实证）。断言归一面产出非空 action。
 package main
 
@@ -31,7 +31,7 @@ func Test340RealChainProbeNoAnchorDefer(t *testing.T) {
 	memo.Set(parent.Run, "planItems", []fanItem{shell})
 	specs := b.LaunchChildRuns(parent, workflow.NodeView{})
 	if len(specs) != 1 {
-		t.Fatalf("应扇出 1 项，实际 %d", len(specs))
+		t.Fatalf("应派发 1 项，实际 %d", len(specs))
 	}
 	j, _ := json.Marshal(specs[0].Payload)
 	t.Logf("dispatch spec.Key=%s involved=%s payload=%s", specs[0].Key, specs[0].Involved, j)

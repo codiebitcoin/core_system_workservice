@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // service-session.mjs —— service 节点执行会话宿主命令本体（service-session.sh 薄壳调用）。
 // #317 单一权威源（2026-12-08）：本文件=部署面 ~/bin/service-session.mjs 的权威源——
-// 仓内版追平部署版全部词形（contextPack/心跳/模型重试/异步 spawn/auth token）并保留
+// 仓内版追平部署版全部形态（contextPack/心跳/模型重试/异步 spawn/auth token）并保留
 // 仓内 #331/#337 增量（回执 sessionId/transcriptPath + 完成信号重试链）＝两侧超集；
 // 部署面从本仓 pin 安装（install.sh），cored 启动时 deploy 指纹对账（cmd/cored
 // deploy_fingerprint317.go）漂移即告警日志。禁止部署侧手工热改本命令（改仓→install）。
@@ -60,8 +60,8 @@ const cpLines = cp && String(cp.prompt || '').trim() ? [
   String(cp.prompt),
 ].join('\n') : ''
 const briefLabels = {
-  planItem: '计划项', diff: '变更计划', result: '上一步结果', judge: '批次合判结论',
-  issue: '来源 issue 原文', merge: '交叉汇总', trigger: '触发事件', event: '事件详情',
+  planItem: '计划项', diff: '变更计划', result: '上一步结果', judge: '批次研判结论',
+  issue: '来源 issue 原文', merge: '聚合汇总', trigger: '触发事件', event: '事件详情',
   previousRound: '上一轮会话回复',
 }
 const briefLines = brief ? [
@@ -115,9 +115,9 @@ function startHeartbeat(sessAnchor, logPath) {
 }
 console.error(`[service-session] spawn dsh core-headless wf=${wf} run=${run} node=${node} service=${svc} op=${op} agent=${agent} job=${job ? 'yes' : 'no'} brief=${brief ? 'yes' : 'no'} ctxPack=${cp ? 'yes' : 'no'} log=${log}`)
 const logFd = openSync(log, 'a')
-// 权限档（2026-11-28 E2E 活体缺口——job 作业需要 shell：git/worktree/go build/commit）：
+// 权限档（2026-11-28 E2E 实际缺口——job 作业需要 shell：git/worktree/go build/commit）：
 // 对齐 task-agent-runner.mjs 同契约缺省 danger-full-access（default-dsh-agent/v1 契约显式
-// 配置缺省词形）——approval-policy never 下无 permission-mode=全部拒权，会话诚实阻塞。
+// 配置缺省形态）——approval-policy never 下无 permission-mode=全部拒权，会话诚实阻塞。
 const permMode = String(p.permissionMode || 'danger-full-access')
 // 鉴权 token（T-SEC-01 env-token 模式——写面事件发布必须 Bearer；缺席=零翻转不带 header）。
 // 先于心跳线程读（闭包引用）——env-token 一次读入，心跳与完成信号发布共用同值。
@@ -125,14 +125,14 @@ let authToken = ''
 try { const m = readFileSync('/home/friddle/.dsh/cored.env', 'utf8').match(/^export CORE_SYSTEM_AUTH_TOKEN=(.+)$/m); authToken = (m && m[1] ? m[1] : '').trim() } catch {}
 startHeartbeat(`service:wf-${wf}:run-${run}:${node}`, log)
 // 2026-12-01 修复：spawnSync 阻塞事件循环——setInterval 心跳永不触发（进度外显失效根因）。
-// 改异步 spawn+await：心跳线程在会话执行期间照常拍。
+// 改异步 spawn+await：心跳线程在会话执行期间照常轮。
 // 2026-12-01 修复（模型故障重试 + 分类，用户令「模型请求没有重试吗？模型crash没有event吗？」）：
-// ① 退出码≠0 且日志含模型侧故障词形（400/402/429/5xx/quota/rate limit/ECONNRESET/timeout/
+// ① 退出码≠0 且日志含模型侧故障形态（400/402/429/5xx/quota/rate limit/ECONNRESET/timeout/
 //    model_not_found）→ 退避重试（15s/45s，最多 3 次）；非模型故障（真业务失败）不重试不掩盖；
-// ② 重试尽仍失败 → modelFailure 分类随完成信号上抛（引擎 run 投影示「模型故障」非裸 exit1）。
+// ② 重试尽仍失败 → modelFailure 分类随完成信号上报（引擎 run 投影示「模型故障」非裸 exit1）。
 // #312 会话侧车（spawn 前快照）：记录 ~/.dsh/sessions 已有会话目录，退出后找本次新增的
 // dsh 会话（session.v4.jsonl.zstd）原样拷到 logs/service-<tag>.session.jsonl.zstd——
-// cored 落稿面解码抽 prompt/response transcript（pid 锚会话正文来源）。
+// cored 写入面解码抽 prompt/response transcript（pid 锚会话正文来源）。
 // 重试场景=每次 attempt 各起新会话，取 mtime 最新（=最后一次 attempt，与日志/判定词一致）。
 const knownSessions = new Set()
 try {
@@ -163,7 +163,7 @@ for (let attempt = 1; attempt <= 3; attempt++) {
 console.error(`[service-session] 会话退出 code=${code}（发布完成信号）`)
 if (hbTimer) clearInterval(hbTimer)
 
-// #312 会话侧车拷贝：窗口内新增 dsh 会话目录（多个=取最新并注记歧义；无新增=显式未捕获词形）。
+// #312 会话侧车拷贝：窗口内新增 dsh 会话目录（多个=取最新并注记歧义；无新增=显式未捕获形态）。
 // #331 追平：记录真实 dsh sessionId 与侧车路径，随 ServiceSessionCompleted 回执回传 cored
 // 落 SessionLog（只读会话/LLM 透明面板消费）。
 let dshSessionId = ''
@@ -217,7 +217,7 @@ const body = {
 }
 // #337 回执链防丢（仓内追平保留）：cored 重启/发版轮换端口期间单次 fetch 失败会永久丢失
 // 完成信号（run 挂死直至超时闸）。逐次重读 ~/.dsh/cored.addr + 4 次指数退避 + 校验 HTTP 2xx
-// + Bearer token（T-SEC-01 写面事件发布必须鉴权——部署版词形保留）。
+// + Bearer token（T-SEC-01 写面事件发布必须鉴权——部署版形态保留）。
 const retryBackoffsMs = [0, 2000, 5000, 10000]
 let delivered = false
 for (let i = 0; i < retryBackoffsMs.length; i++) {

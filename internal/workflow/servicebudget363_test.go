@@ -53,14 +53,14 @@ func TestCheckpointOf363(t *testing.T) {
 		t.Fatal("有轨迹与会话锚应产出 checkpoint 稿")
 	}
 	if cp["word"] != CheckpointResumeWord || cp["budgetTier"] != ServiceBudgetTierLarge || cp["session"] != "sess-363" {
-		t.Fatalf("checkpoint 词形/档位/会话锚错误: %+v", cp)
+		t.Fatalf("checkpoint 形态/档位/会话锚错误: %+v", cp)
 	}
 	completed, _ := cp["completed"].([]string)
 	if len(completed) == 0 || !strings.Contains(completed[0], EdgeServiceRetry) {
 		t.Fatalf("completed 应含末次起跑锚（service-retry），得 %+v", completed)
 	}
 	if text := CheckpointBriefText(cp); !strings.Contains(text, CheckpointResumeWord) || !strings.Contains(text, "剩余") {
-		t.Fatalf("briefing 人话词形缺续跑/剩余: %s", text)
+		t.Fatalf("briefing 人话形态缺续跑/剩余: %s", text)
 	}
 	if got := CheckpointOf(RunRecord{Run: 7}, nil, "node", budget); got != nil {
 		t.Fatalf("无轨迹无会话锚应零翻转，得 %+v", got)
@@ -80,9 +80,9 @@ func TestServiceBudgetHarvestCheckpoint363(t *testing.T) {
 		ServiceCheckpointWriter: func(_ RunRecord, cp map[string]any) { captured = append(captured, cp) },
 	})
 	runs.StartRun(w5svcRec("budget363-large"), ExecutorBinding{Executor: ExecWorkflow, Target: "workflows/w5svc-dev"})
-	runs.Advance() // 落 service 节点挂起+首次拉起
+	runs.Advance() // 落 service 节点挂起+首次启动
 
-	// 60m 旧预算点：大件档不应收割（这正是 #347/#360 空转循环的根因）。
+	// 60m 旧预算点：大件档不应收割（这正是 #347/#360 空运行循环的根因）。
 	w5svcAgeAnchor(t, runs, 0, 65*time.Minute)
 	runs.Advance()
 	if last := runAt(runs, 0); last.Status != RunSuspended || len(captured) != 0 {

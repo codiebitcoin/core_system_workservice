@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
-test('#424 自我说明词形 grep 清零：welcome/home/misc 与 en 词典', () => {
+test('#424 自我说明形态 grep 清零：welcome/home/misc 与 en 词典', () => {
   const banned = [
     '系统视角大屏', 'Service 视角大屏', '一眼可读',
     '业务大屏与操作入口', '业务视角占位',

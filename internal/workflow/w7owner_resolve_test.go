@@ -89,7 +89,7 @@ func TestW7OwnerLayer3RootAgentFallback(t *testing.T) {
 	if res.HonestEmpty {
 		t.Fatal("绑定用户在位时不应诚实空态")
 	}
-	// 第四层 cc：holder + 通道（对齐回评「能查到 holder 列表」）。
+	// 第四层 cc：holder + 通道（对齐回帖「能查到 holder 列表」）。
 	if len(res.CC) != 1 || res.CC[0] != "user-alice" {
 		t.Fatalf("cc 应含绑定用户: %+v", res.CC)
 	}
@@ -134,7 +134,7 @@ func TestW7OwnerLayer4NoChannels(t *testing.T) {
 		t.Fatalf("通道未配置应诚实空态: %+v", res)
 	}
 	if len(res.CC) != 1 || res.CC[0] != "user-alice" {
-		t.Fatalf("holder 列表仍应可查（回评验收）: %+v", res.CC)
+		t.Fatalf("holder 列表仍应可查（回帖验收）: %+v", res.CC)
 	}
 	if !strings.Contains(res.Warn, "通道") {
 		t.Fatalf("warn 应说明通道未配置: %q", res.Warn)

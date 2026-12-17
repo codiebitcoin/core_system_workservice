@@ -1,4 +1,4 @@
-// singlelock_test.go —— #361 死 pid 残留锁验收（stale 备注可抢 / 优雅退出清备注 / 活锁不双跑）。
+// singlelock_test.go —— #361 死 pid 残留锁验收（stale 备注可抢 / 优雅退出清备注 / 活锁不重复执行）。
 package main
 
 import (

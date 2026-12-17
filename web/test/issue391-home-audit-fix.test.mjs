@@ -6,10 +6,10 @@
  *    展开示例行整体另起一行随流收纳，行宽=容器宽（≤880px 首页框），零视口出界。
  *    机械锚=CSS 收纳声明 + 行宽可换行约束（wrap 链路 home-bar→home-tools→home-more 全在册）；
  * ② [copydesk/P2] 侧栏分组名工程分面词「工作面」（「X面」族）与工程行话「收纳」
- *    （「收敛： 资产 / 收敛： 系统」为审计稿转写词形，实词=「收纳·」）——分组头改人话
+ *    （「收敛： 资产 / 收敛： 系统」为审计稿转写形态，实词=「收纳·」）——分组头改人话
  *    「常用 / 资料 / 系统」（依据 rule/rule_ux.md#R-UX-3：「面」字族禁入界面）。
- *    机械锚=NAV_TREE 分组 label 三词形在册 + 前形「工作面/收纳·」零残留 +
- *    折叠键 foldState 同源更名（默认收起不变）+ 用户可见串零「收纳·」上屏。
+ *    机械锚=NAV_TREE 分组 label 三形态在册 + 前形「工作面/收纳·」零残留 +
+ *    折叠键 foldState 同源更名（默认收起不变）+ 用户可见串零「收纳·」展示。
  * 附加保障：chips 三问与「更多示例」折叠结构不变（七枚示例真实可发，不丢功能）。 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -42,7 +42,7 @@ test('#391 ①：换行链路完整——home-bar/home-tools/home-more 三级 wr
     const body = css.slice(m, css.indexOf('}', m));
     assert.match(body, /flex-wrap:\s*wrap/, sel.slice(8, -2) + ' 可换行');
   }
-  /* chips 单词形不拆字：nowrap 保留（折行发生在块级，不在 chip 内部）。 */
+  /* chips 单形态不拆字：nowrap 保留（折行发生在块级，不在 chip 内部）。 */
   const tool = css.match(/\.cc-app \.home-tool \{[^}]*\}/);
   assert.ok(tool && /white-space:\s*nowrap/.test(tool[0]), '.home-tool 仍 nowrap（chip 不拆字）');
 });
@@ -69,7 +69,7 @@ test('#391 ②：用户可见面零「收纳·」直出（src+styles 全量 grep
   const files = ['main.js', 'screens/home.js', 'screens/welcome.js', 'screens/objects.js', 'core/ux11.js'];
   for (const f of files) {
     const s = read(f);
-    /* 源码态「收纳·」词形清零（注释里的 #391 前形记录不算用户可见串——本断言守 label 词形面）。 */
-    assert.ok(!/label: '[^']*收纳/.test(s) && !/"[^"]*收纳·[^"]*"\s*:/.test(s), f + ' 零「收纳·」分组词形');
+    /* 源码态「收纳·」形态清零（注释里的 #391 前形记录不算用户可见串——本断言守 label 形态面）。 */
+    assert.ok(!/label: '[^']*收纳/.test(s) && !/"[^"]*收纳·[^"]*"\s*:/.test(s), f + ' 零「收纳·」分组形态');
   }
 });

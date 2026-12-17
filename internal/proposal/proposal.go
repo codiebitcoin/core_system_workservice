@@ -10,15 +10,15 @@
 //     status=submitted ∧ 高危（priority 不在 AutoApprove 清单）→ 自产 ApprovalNeeded（source=core，
 //     dedupKey=proposal:<obj>，route notification/* 送达+审批屏待审区随行）；
 //     status=submitted ∧ 低危命中清单 → 引擎自写批准（fieldManager=proposal:auto，approval_log
-//     granted 行 judgedBy=引擎主体）——落库的 DocApplied 再入本 watcher → 派单（单环两拍，无自激：
+//     granted 行 judgedBy=引擎主体）——入库的 DocApplied 再入本 watcher → 派单（单环两轮，无自激：
 //     approved 不再写面）；status=approved → 一条对 apply-workflow 锚的派单受理投影（flowbind
 //     DispatchSink 复用——同 face GET /v1/agents/dispatches，kind=proposal 行）；rejected/landed/draft
 //     零动作（rejected 不派单——proposal.md 规则 2）。
-//   - 装配解耦：sink/logger 由装配层注入（nil=静默零派单/零落账——headless 载体/旧装配零影响）；
+//   - 装配解耦：sink/logger 由装配层注入（nil=静默零派单/零入库——headless 载体/旧装配零影响）；
 //     事件发布注册闸门前置（ApprovalNeeded 未注册即不发布——注册表是引擎内部源唯一开关）。
 //
 // 红线（proposal.md §2）：本包不 enable 任何 workflow、不自动执行代码——批准只产派单**受理投影**，
-// 真实拉起=dsh 会话挂载（agent-session 域，declared-deferred）。
+// 真实启动=dsh 会话挂载（agent-session 域，declared-deferred）。
 package proposal
 
 import (
@@ -109,7 +109,7 @@ func Parse(content []byte) (Spec, bool) {
 }
 
 // FlipStatus 对象原文的 spec.status 机械翻转（行锚定=缩进+status:+from 精确词——不碰散文/注释；
-// 零命中=ok=false：形态漂移交 stderr/审计，不静默冒充成功）。
+// 零命中=ok=false：形态漂移交 stderr/审计，不静默谎称成功）。
 func FlipStatus(content []byte, from, to string) ([]byte, bool) {
 	if from == to || len(content) == 0 {
 		return nil, false

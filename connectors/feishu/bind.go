@@ -18,7 +18,7 @@ import (
 )
 
 // BindParams user-bind 入参（显式 id 优先；否则 email/mobile/name 经通讯录解析）。
-// feishu_account_id/feishu_account_type 与 camelCase 词形同义（需求词形兼容）。
+// feishu_account_id/feishu_account_type 与 camelCase 形态同义（需求形态兼容）。
 type BindParams struct {
 	User                   string   `json:"user"`
 	FeishuAccountID        string   `json:"feishuAccountId,omitempty"`

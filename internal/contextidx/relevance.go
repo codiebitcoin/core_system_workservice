@@ -4,8 +4,8 @@
 // Relevance(A,B) = clamp( w_tag·S_tag + w_aff·S_aff + w_kw·S_kw + w_scope·S_scope )，
 // 缺省权重 0.45/0.20/0.25/0.10（Σ=1）。四因子全部为纯函数（可单测，零外部状态）：
 //   - S_tag：tag 集合 Tversky 覆盖（对称化 α=β=0.5，即 Dice 系数）——对偶集大小不膨胀误判；
-//   - S_aff：同 tag_type 内 tag 词形亲和（段 Dice；同 tag 自亲和 100）——affinity 矩阵后续段
-//     接入时替换词形推导，公式形状不变；
+//   - S_aff：同 tag_type 内 tag 形态亲和（段 Dice；同 tag 自亲和 100）——affinity 矩阵后续段
+//     接入时替换形态推导，公式形状不变；
 //   - S_kw：标题/摘要关键词重合（小写切分 + 停用词表 + CJK 二元组；不引 jieba——零新依赖红线）；
 //   - S_scope：scope 路径前缀同域度（同 scope=100 / global=70 / 前缀同域=85 / 同首段=50 / 无关=0）。
 //
@@ -65,7 +65,7 @@ func Relevance(a, b *Doc) (float64, Breakdown) {
 	return total, bd
 }
 
-// Round1 统一一位小数词形（score 一律 0–100 整数或一位小数——B2 判据词形）。
+// Round1 统一一位小数形态（score 一律 0–100 整数或一位小数——B2 判据形态）。
 func Round1(v float64) float64 {
 	return math.Round(v*10) / 10
 }
@@ -95,7 +95,7 @@ func scoreTag(a, b *Doc) float64 {
 	return inter / denom * 100
 }
 
-// containsTag tag 对匹配（tag 名+tagType 全等；tagType 空=通配任一类型——find 查询词形）。
+// containsTag tag 对匹配（tag 名+tagType 全等；tagType 空=通配任一类型——find 查询形态）。
 func containsTag(tags []Tag, t Tag) bool {
 	for _, x := range tags {
 		if x.Tag != t.Tag {
@@ -109,7 +109,7 @@ func containsTag(tags []Tag, t Tag) bool {
 }
 
 // scoreAff 同 tag_type 亲和传播分：对双方共享的每个 tagType，取该类型内 tag 对亲和的最大值，
-// 再对共享类型取均值。tag 对亲和：同 tag=100（自亲和）；异 tag=连字符段 Dice（词形邻近——
+// 再对共享类型取均值。tag 对亲和：同 tag=100（自亲和）；异 tag=连字符段 Dice（形态邻近——
 // 如 console-ui 与 console 同段 console → 66.7；affinity[t_a][t_b] 矩阵后续段接入即替换）。
 // 无共享 tagType=0。
 func scoreAff(a, b *Doc) float64 {
@@ -213,7 +213,7 @@ func scoreKw(a, b *Doc) float64 {
 	return base
 }
 
-// scoreScope 作用域先验分（context.md §1.2④ 词形）：同 scope=100；任一侧 global=70；
+// scoreScope 作用域先验分（context.md §1.2④ 形态）：同 scope=100；任一侧 global=70；
 // 路径前缀同域（段边界对齐）=85；同首段=50；无关=0。
 func scoreScope(a, b string) float64 {
 	a, b = strings.TrimSpace(a), strings.TrimSpace(b)

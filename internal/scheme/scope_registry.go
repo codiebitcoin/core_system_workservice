@@ -32,7 +32,7 @@ type ScopeBinding struct {
 
 // ScopeDecl spec.scopes 行（#170 C1）——也是 Scope 对象的 spec 形状（C1/C2 同源）。
 type ScopeDecl struct {
-	Name      string         `yaml:"name" json:"name"`                               // 域 namespace 名（顶层段；小写词形）
+	Name      string         `yaml:"name" json:"name"`                               // 域 namespace 名（顶层段；小写形态）
 	Parent    string         `yaml:"parent,omitempty" json:"parent,omitempty"`       // 父域（嵌套 namespace；空=顶层）
 	System    string         `yaml:"system,omitempty" json:"system,omitempty"`       // 宿主 system 引用（§3.1 scope-management-system——一个 scope 至多一个宿主）
 	Isolation string         `yaml:"isolation,omitempty" json:"isolation,omitempty"` // 隔离级（scope-system.md §5.1）：soft|hard；空=soft（未注册默认 soft 同口径）
@@ -56,7 +56,7 @@ const (
 func (s *Scheme) Isolation(name string) string {
 	d, ok := s.LookupScope(name)
 	if !ok {
-		// 事件 scope 可携子树词形（finance/ledger）——回退顶层段解析（域 namespace 词）。
+		// 事件 scope 可携子树形态（finance/ledger）——回退顶层段解析（域 namespace 词）。
 		if i := strings.Index(name, "/"); i > 0 {
 			d, ok = s.LookupScope(name[:i])
 		}
@@ -75,7 +75,7 @@ func (s *Scheme) Isolation(name string) string {
 var builtinScopeDomains = []string{"core", "business", "shared", "devops", "develop"}
 
 // scopesLocked 解析生效注册表（调用方持读锁）：spec.scopes 声明 ∪ builtin 五域 ∪ 动态注册
-// （C3 安装翻译器把 system.yaml 的 domains 注册进来）——声明同名词形覆盖内置缺省。
+// （C3 安装翻译器把 system.yaml 的 domains 注册进来）——声明同名形态覆盖内置缺省。
 func (s *Scheme) scopesLocked() map[string]ScopeDecl {
 	out := make(map[string]ScopeDecl, len(builtinScopeDomains)+len(s.Spec.Scopes)+len(s.dynamicScopes))
 	for _, n := range builtinScopeDomains {
@@ -164,7 +164,7 @@ func (s *Scheme) BindScopeSystem(d ScopeDecl) (bool, error) {
 }
 
 // RegisterScope 运行期注册 scope（C3 安装翻译器入口）：system.yaml 的 domains/自带 scope
-// 落运行时注册表。声明面同名词形不被覆盖（声明权威）；空名/已注册/宿主冲突=no-op。
+// 落运行时注册表。声明面同名形态不被覆盖（声明权威）；空名/已注册/宿主冲突=no-op。
 // 返回是否新增；需要区分「一 scope 一宿主」拒绝原因时用 BindScopeSystem。
 func (s *Scheme) RegisterScope(d ScopeDecl) bool {
 	added, err := s.BindScopeSystem(d)
@@ -200,7 +200,7 @@ func (s *Scheme) ScopeRegistered(name string) bool {
 	return ok
 }
 
-// ValidateScopeRegistered admission 校验词形（未注册=聚合错误人读词形，含在册域提示）。
+// ValidateScopeRegistered admission 校验形态（未注册=聚合错误人读形态，含在册域提示）。
 func ValidateScopeRegistered(s *Scheme, scope string) error {
 	if s == nil || s.ScopeRegistered(scope) {
 		return nil
@@ -346,7 +346,7 @@ func setDefaultPath(spec map[string]any, path string, val any) bool {
 	return false
 }
 
-// ValidateEventScopes agent.spec.eventScopes 词形闸（C1）：每条 pattern 的首段是域
+// ValidateEventScopes agent.spec.eventScopes 形态闸（C1）：每条 pattern 的首段是域
 // namespace（`business/*`/`devops/**`/`core`），未注册=拒绝；`*`/空段=全局通配放行。
 func ValidateEventScopes(s *Scheme, patterns []string) error {
 	var bad []string

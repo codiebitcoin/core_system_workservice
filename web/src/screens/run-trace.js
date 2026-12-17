@@ -1,9 +1,9 @@
 /* run-trace.js —— #276 workflow run 全留痕视图纯函数（零 DOM，node --test 直测）：
- *   1. runTriggerTraceHtml：触发溯源（为什么触发：type/involved/dedupKey/eventId/parentRun/失败因由）；
+ *   1. runTriggerTraceHtml：触发溯源（为什么触发：type/involved/dedupKey/eventId/parentRun/失败原因）；
  *   2. runInterventionsOf + wfRunInterventionRowsHtml：人工介入点一等节点（审批/驳回/代批/授权记忆/答复）；
  *   3. wfNodeExplicitArtifacts：节点显式产物匹配（含 defer 判定文档/身份命名 DocumentDiff/raw SessionLog）；
  *   4. runRelationsGraphHtml：结构化关联图（commits/issues/docs/parentRun/subRuns）；
- *   5. runRawSessionsHtml + extractSessionLogRaw：raw session 原始对话落稿展开入口（不摘要不加工）。
+ *   5. runRawSessionsHtml + extractSessionLogRaw：raw session 原始对话写入展开入口（不摘要不加工）。
  */
 import { esc, trunc, relAge } from '../core/format.js';
 import { chip, chipGo } from '../render/chips.js';
@@ -20,7 +20,7 @@ const INTERVENTION_META = {
   'approval-rejected':  { label: '驳回终止', cls: 'danger' },
   'approval-delegated': { label: '代批通过', cls: 'ok' },
   'grant-remembered':   { label: '授权记忆放行', cls: 'acc' },
-  'approval-self':      { label: '自审批放行', cls: 'ok' },
+  'approval-self':      { label: '自动审批放行', cls: 'ok' },
   'approval-escalated': { label: '转人工审批', cls: 'warn' },
   'approval-timeout':   { label: '审批超时', cls: 'danger' },
   'escalation-answer':  { label: '人工答复', cls: 'acc' },
@@ -147,7 +147,7 @@ export function runEvidenceHtml(run, trace, t = tr) {
     '</div></div>';
 }
 
-/** 1. 触发溯源卡（为什么触发 + 失败因由 + 父 run 链）。 */
+/** 1. 触发溯源卡（为什么触发 + 失败原因 + 父 run 链）。 */
 export function runTriggerTraceHtml(run, trace, tr0) {
   const t = tr0 || tr;
   const r = (trace && trace.run) || run || {};
@@ -191,7 +191,7 @@ export function runTriggerTraceHtml(run, trace, tr0) {
 
   const failHtml = failureReason
     ? '<div class="small kx-margin-top-8px kx-padding-6px-8px kx-border-radius-6px kx-background-rgba-220-38-38-08 kx-color-var-danger-b91c1c">' +
-      '<b>' + esc(t('异常/失败因由')) + '：</b>' + esc(failureReason) +
+      '<b>' + esc(t('异常/失败原因')) + '：</b>' + esc(failureReason) +
       (failureEvidence ? '<details class="mt-1"><summary class="small mono">' + esc(t('展开结构化失败证据')) + '</summary>' +
         '<pre class="mono small kx-white-space-pre-wrap kx-margin-4px-0-0">' + esc(failureEvidence) + '</pre></details>' : '') +
       '</div>'
@@ -207,9 +207,9 @@ export function runTriggerTraceHtml(run, trace, tr0) {
 
 export function dispatchNoteOf(text, t = tr) {
   return String(text || '')
-    .replace(/重派扇出\/引用节点（零子行缺口(?:——同节点再发一次 spawn)?）/g,
+    .replace(/重新派发子任务\/引用节点（零子记录缺口(?:——同节点再发一次 spawn)?）/g,
       t('上次未能创建子任务，已请求重新派发'))
-    .replace(/扇出 join 复核续行（全子 run 终态）/g, t('所有子任务均已结束，继续执行'));
+    .replace(/派发 join 复核续行（全子 run 终态）/g, t('所有子任务均已结束，继续执行'));
 }
 
 /** 2. 归一化人工介入点列表（显式 interventions ∪ run.history ∪ store events，兼容老代历史 run）。 */
@@ -226,7 +226,7 @@ export function runInterventionsOf(run, store, trace) {
     list.push({
       id: String(iv.id || ('iv-' + (list.length + 1))),
       kind: String(iv.kind),
-      label: iv.decision === '手动重派扇出' ? '重新派发子任务' : String(iv.decision || meta.label),
+      label: iv.decision === '手动重新派发子任务' ? '重新派发子任务' : String(iv.decision || meta.label),
       cls: meta.cls,
       phase: String(iv.phase || 'AwaitingApproval'),
       actor: String(iv.actor || 'human'),
@@ -235,7 +235,7 @@ export function runInterventionsOf(run, store, trace) {
       content: /^manual-/.test(iv.kind) ? dispatchNoteOf(iv.content) : String(iv.content || ''),
       docRef: String(iv.docRef || ''),
       eventId: String(iv.eventId || ''),
-      // issue #324：登录 URL 可点链接投影（agent-cli-login 词形；非 http 词形=空串不编造）。
+      // issue #324：登录 URL 可点链接投影（agent-cli-login 形态；非 http 形态=空串不编造）。
       loginUrl: String(iv.loginUrl || ''),
     });
   };
@@ -313,8 +313,8 @@ export function wfRunInterventionRowsHtml(interventions, tr0) {
     const evChip = iv.eventId ? chipGo('event/' + trunc(iv.eventId, 16), 'event/' + encodeURIComponent(iv.eventId), 'mute', true, iv.eventId) : '';
     const actorText = iv.actor + (iv.delegatedBy ? '（代 ' + iv.delegatedBy + '）' : '');
     const contentText = iv.content || iv.label;
-    // issue #324 需求 1②：openai CLI 登录 URL（agent-cli-login 词形）渲染为可点链接
-    // ——用户点开完成认证后宿主轮询自动续跑；非 http 词形=诚实只留文本不编造链接。
+    // issue #324 需求 1②：openai CLI 登录 URL（agent-cli-login 形态）渲染为可点链接
+    // ——用户点开完成认证后宿主轮询自动续跑；非 http 形态=诚实只留文本不编造链接。
     const loginLink = iv.kind === 'agent-cli-login' && iv.loginUrl
       ? '<a class="fw-600" href="' + esc(iv.loginUrl) + '" target="_blank" rel="noopener noreferrer" data-login-url="1">' + esc(t('打开登录链接完成认证')) + '</a>'
       : '';
@@ -372,7 +372,7 @@ export function runRelationsGraphHtml(run, trace, objects, tr0) {
   const subRuns = Array.isArray(rel.subRuns) ? rel.subRuns : (Array.isArray(r.subRuns) ? r.subRuns : []);
   const parentRun = Number(rel.parentRun != null ? rel.parentRun : r.parentRun) || 0;
 
-  // #374：issue 外链仓名单点解析——involved 末段=workflow 名（timer 父 run 词形）不可信，
+  // #374：issue 外链仓名单点解析——involved 末段=workflow 名（timer 父 run 形态）不可信，
   // 走 runIssueAnchorOf（自身可信锚 → 关联账行内锚 → 缺席）；无可靠仓名=不拼外链（零编造）。
   const wfBase = String(r.workflow || r.name || '').includes('/')
     ? String(r.workflow || r.name || '').slice(String(r.workflow || r.name || '').lastIndexOf('/') + 1)
@@ -381,7 +381,7 @@ export function runRelationsGraphHtml(run, trace, objects, tr0) {
   const anchor = runIssueAnchorOf(r, trace);
   const finalIssues = issues.map((it) => {
     if (!it) return it;
-    // 落账 Repo 可能是 timer 父 run 的 workflow 名词形——不可信时以锚为准；无锚=清空（不拼外链）。
+    // 入库 Repo 可能是 timer 父 run 的 workflow 名形态——不可信时以锚为准；无锚=清空（不拼外链）。
     if (!trustRepo(it.repo)) {
       const rep = anchor ? anchor.repo : '';
       const num = Number(it.number || it.key) || (anchor ? anchor.number : 0);
@@ -441,7 +441,7 @@ export function runRelationsGraphHtml(run, trace, objects, tr0) {
       const route = 'doc/' + encodeURIComponent(String(d.kind)) + '/' + encodeURIComponent(String(d.scope || 'global')) + '/' + encodeURIComponent(String(d.name));
       return chipGo(d.kind + '/' + trunc(d.name, 36) + roleTag, route, d.role === 'defer' ? 'warn' : 'acc', true, d.kind + '/' + (d.scope || 'global') + '/' + d.name);
     }).join('') + '</div>'
-    : '<div class="small faint">' + esc(t('本 run 暂无登记的落稿文档。')) + '</div>';
+    : '<div class="small faint">' + esc(t('本 run 暂无登记的写入文档。')) + '</div>';
 
   const chainHtml = (parentRun > 0 || subRuns.length)
     ? '<div class="mt-25"><div class="panel-h">' + esc(t('关联运行链')) + '</div><div class="d-flex flex-wrap gap-2">' +
@@ -468,13 +468,13 @@ export function runRelationsGraphHtml(run, trace, objects, tr0) {
     '<div class="card-b">' +
     '<div class="mb-25"><div class="panel-h">' + esc(t('Commit 关联')) + '</div>' + commitsHtml + '</div>' +
     '<div class="mb-25"><div class="panel-h">' + esc(t('Issue 关联')) + '</div>' + issuesHtml + '</div>' +
-    '<div><div class="panel-h">' + esc(t('落稿文档')) + '</div>' + docsHtml + '</div>' +
+    '<div><div class="panel-h">' + esc(t('写入文档')) + '</div>' + docsHtml + '</div>' +
     chainHtml +
     '</div></div>';
 }
 
 /** 5. 原始会话对话（Raw SessionLog）展开区 + 清理策略注记。 */
-/** raw session 行 sessionId→执行会话下钻 chip（#/headless/:sid，#51 会话锚同款词形——
+/** raw session 行 sessionId→执行会话下钻 chip（#/headless/:sid，#51 会话锚同款形态——
  * 只认真实 session-*（dsh 会话 id）；inner:/pid: 等任务锚不出 chip，退回原文展示）。 */
 export function rawSessionIdChip(sid) {
   const s = String(sid || '');
@@ -518,7 +518,7 @@ export function runRawSessionsHtml(run, trace, tr0) {
         '<div class="d-none mt-2" data-raw-sess-body="' + esc(docName) + '"></div>' +
         '</div>';
     }).join('')
-    : '<div class="small faint">' + esc(t('本 run 暂无原始会话落稿（service/agent 会话完成后原文自动存入 SessionLog）。')) + '</div>';
+    : '<div class="small faint">' + esc(t('本 run 暂无原始会话写入（service/agent 会话完成后原文自动存入 SessionLog）。')) + '</div>';
 
   return '<div class="card mb-4" data-run-raw-sessions-card >' +
     '<div class="card-h"><span class="h-title">' + esc(t('原始会话对话（Raw Transcript）')) + '</span>' +
@@ -571,7 +571,7 @@ export function runNodeArtifactsOf(run, nodes, trace) {
       if (hits.length > 1) { pushTo('', a); continue; }
     }
     // ③ 名称唯一命中：产物名内嵌节点词（engineInnerDocName 'inneragent-<node>-run<N>' /
-    // raw session 'session-raw-run<N>-<node>' 词形）且全声明表唯一命中才挂。
+    // raw session 'session-raw-run<N>-<node>' 形态）且全声明表唯一命中才挂。
     const byName = list.filter((n) => {
       const nn = String(n.name || '').toLowerCase();
       return nn.length >= 3 && nm.includes(nn);
@@ -655,7 +655,7 @@ export function runNodeDurationsOf(run, nodes) {
   return out;
 }
 
-/** 时长词形（#285/#282 共用）：ms→'42s'/'3m05s'/'1h02m'；非法/非正=空串（不编造）。 */
+/** 时长形态（#285/#282 共用）：ms→'42s'/'3m05s'/'1h02m'；非法/非正=空串（不编造）。 */
 export function fmtDurationWords(ms) {
   const s = Math.round((Number(ms) || 0) / 1000);
   if (!(s > 0)) return '';
@@ -740,13 +740,13 @@ function usageSum4(u) {
     .reduce((sum, k) => sum + (Number.isFinite(Number(o[k])) ? Number(o[k]) : 0), 0);
 }
 
-/** 千分位词形（#282 token 计数展示）。 */
+/** 千分位形态（#282 token 计数展示）。 */
 export function fmtTokenNum(n) {
   const v = Math.round(Number(n) || 0);
   return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
-/** #282 run token 汇总：llmSnapshots 全量求和（快照.tokens 词形优先，顶层兼容）。
+/** #282 run token 汇总：llmSnapshots 全量求和（快照.tokens 形态优先，顶层兼容）。
  * 无快照/全缺 tokens=返回 null（读侧显式「无记录」，不是 0——零编造纪律）。 */
 export function runTokensTotalOf(run) {
   const snaps = (run && Array.isArray(run.llmSnapshots)) ? run.llmSnapshots : [];
@@ -755,7 +755,7 @@ export function runTokensTotalOf(run) {
   let counted = 0;
   for (const s of snaps) {
     if (!s) continue;
-    const u = (s.tokens && typeof s.tokens === 'object') ? s.tokens : s; // tokens 词形缺席=顶层兼容一次
+    const u = (s.tokens && typeof s.tokens === 'object') ? s.tokens : s; // tokens 形态缺席=顶层兼容一次
     const i = Number(u.inputTokens) || 0, o = Number(u.outputTokens) || 0;
     const cr = Number(u.cacheReadTokens) || 0, cw = Number(u.cacheWriteTokens) || 0;
     if (!(Number.isFinite(Number(u.inputTokens)) || Number.isFinite(Number(u.outputTokens)) ||
@@ -789,7 +789,7 @@ export function runTokenRowsOf(run) {
   return order.map((k) => byNode.get(k));
 }
 
-/** #282 run 时长词形：终态=startedAt→history 末行 at；挂起=「已挂起 Xm」（等待时长口径）；
+/** #282 run 时长形态：终态=startedAt→history 末行 at；挂起=「已挂起 Xm」（等待时长口径）；
  * 在途=已运行 Xm；startedAt 缺席=「无记录」（不是 0）。nowMs 可注入（node 直测）。 */
 export function runDurationOf(run, nowMs) {
   const now = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
@@ -872,7 +872,7 @@ export function extractSessionLogRaw(yamlText) {
  * 判别依据（前端只读投影，不编造）：
  * ① run.metrics 整体缺席 → 采集上线前的旧代 run（#354 起每 run 均写 metrics 侧车）；
  * ② metrics 在但四族全无样本且无 gaps → 动态态「尚无完成 LLM 调用」，首个调用完成后自动填充；
- * ③ metrics 在但有 gaps / missing 样 → 采集缺口，显式原因词形（后端已给 gaps 词形）。 */
+ * ③ metrics 在但有 gaps / missing 样 → 采集缺口，显式原因形态（后端已给 gaps 形态）。 */
 export function runMetricsNoRecordOf(run, tr0) {
   const t = tr0 || tr;
   const m = (run && run.metrics) || null;
@@ -886,7 +886,7 @@ export function runMetricsNoRecordOf(run, tr0) {
   const hasAny = (Number(tok.calls) || 0) > 0 || (Number(tok.totalTokens) || 0) > 0 ||
     (Array.isArray(dur.phases) && dur.phases.length > 0) ||
     (Number(ctx.packs) || 0) > 0 || (Number(rel.injected) || 0) > 0;
-  if (hasAny) return null; // 有实数=不进无记录词形
+  if (hasAny) return null; // 有实数=不进无记录形态
   const gaps = Array.isArray(m.gaps) ? m.gaps.filter(Boolean) : [];
   if (gaps.length) return { kind: 'gap', word: t('采集缺口（原因见下方缺口说明）'), gaps };
   return { kind: 'no-calls', word: t('暂无（run 起跑后尚无完成 LLM 调用，完成后自动填充）') };
@@ -894,7 +894,7 @@ export function runMetricsNoRecordOf(run, tr0) {
 
 /* ── #354 workflow metric 体系四族：运行统计卡实数条（缺样=显式「无记录」不是 0）──
  * 数据源=run.metrics（服务端同源 BuildRunMetrics：LLMSnapshots+history 纯投影）；
- * 旧代 run 无 metrics=「早于采集启用」词形（#369），不拿 0 冒充已采。条形宽度按同组最大值归一。 */
+ * 旧代 run 无 metrics=「早于采集启用」形态（#369），不拿 0 谎称已采。条形宽度按同组最大值归一。 */
 function metricBarRow(label, value, max, suffix, t) {
   const pct = max > 0 && Number(value) > 0 ? Math.max(2, Math.round(Number(value) / max * 100)) : 0;
   return '<div class="run-metric-row">' +
@@ -913,7 +913,7 @@ export function runMetricBarsHtml(run, tr0) {
   const dur = m.duration || {};
   const ctx = m.context || {};
   const rel = m.relevance || {};
-  const nr = runMetricsNoRecordOf(run, t); // #369 三态词形
+  const nr = runMetricsNoRecordOf(run, t); // #369 三态形态
   const out = ['<div class="small faint mt-25">' + esc(t('运行指标（四族·现采现存）')) + '</div>'];
   // #369 早于采集上线=单一说明行收口（后续三族逐条「无记录」不重复刷屏）
   if (nr && nr.kind === 'pre-collect') {
@@ -976,7 +976,7 @@ export function runMetricBarsHtml(run, tr0) {
   } else {
     out.push('<div class="small faint mt-15">' + esc(t('注入块相关性：') + noWord) + '</div>');
   }
-  // 显式缺口词形（采集失败不编造）
+  // 显式缺口形态（采集失败不编造）
   if (Array.isArray(m.gaps) && m.gaps.length) {
     out.push('<div class="small faint mt-15">' + esc(m.gaps.join('；')) + '</div>');
   }

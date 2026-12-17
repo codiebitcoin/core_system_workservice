@@ -14,13 +14,13 @@ import (
 func Test334MemoryLessonDedup(t *testing.T) {
 	fake := &wbFakeRepo{rows: []repository.SessionWriteback{
 		{Resource: "core_system_workservice/cmd/a.go", Lessons: []string{
-			"第 8 次同型空锚触发，父链应修 planItem 实体注入", "build 前先 go mod tidy",
+			"第 8 次同型空锚触发，父流程应修 planItem 实体注入", "build 前先 go mod tidy",
 		}},
 		{Resource: "core_system_workservice/cmd/b.go", Lessons: []string{
-			"第 10 次同型空锚触发，父链应修 planItem 真实体注入", "build 前先 go mod tidy",
+			"第 10 次同型空锚触发，父流程应修 planItem 真实体注入", "build 前先 go mod tidy",
 		}},
 		{Resource: "core_system_workservice/cmd/c.go", Lessons: []string{
-			"第 9 次同型空锚触发，父链应修 planItem 实体注入",
+			"第 9 次同型空锚触发，父流程应修 planItem 实体注入",
 		}},
 	}}
 	a := newAgentCtxAssembler(nil, fake, nil)

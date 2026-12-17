@@ -3,12 +3,12 @@
  * 409 design-first 闸死——错误词指引「确认后随请求带 designAck=true 重放」，但表单
  * 没有任何确认控件，用户只能放弃。本文件收口三类通路：
  *   ① 对象工作台对话新建（objectCreateChatHtml/applyDraft——preAck 勾选词随首发上行）；
- *   ② 通用表单新建（openObjectCreate——同款勾选词 + design-first 409 原词形回显直达设计仓）；
- *   ③ applySessionDraft 同款闸词（objects.js 复用本文件 applyAckBodyHtml（同词形确认词））。
- * 后端闸零翻转（internal/apply/designfirst.go kind∈{Workflow,Scheme}——词形对齐
- * scheme_tunable.go 同族闸）；新建场景无 rv 冲突（rv=0），错误词形按类别分词形（docCreateErrorOf）。
+ *   ② 通用表单新建（openObjectCreate——同款勾选词 + design-first 409 原形态回显直达设计仓）；
+ *   ③ applySessionDraft 同款闸词（objects.js 复用本文件 applyAckBodyHtml（同形态确认词））。
+ * 后端闸零翻转（internal/apply/designfirst.go kind∈{Workflow,Scheme}——形态对齐
+ * scheme_tunable.go 同族闸）；新建场景无 rv 冲突（rv=0），错误形态按类别分形态（docCreateErrorOf）。
  * 单一真相：新建分类/骨架/apply 载荷构造器从这里单源（objects.js/workflows.js re-export
- * 既有测试契约）；design 先行同词形=designDocDefaultFor/designDocRouteOf 一处维护。
+ * 既有测试契约）；design 先行同形态=designDocDefaultFor/designDocRouteOf 一处维护。
  * R-ENG-7 拆分：objects.js >800 行红线在案，本文件按职责拆屏零语义变化。
  * 纯函数零 DOM（node 直测）；动态文本一律 esc。 */
 
@@ -28,7 +28,7 @@ export function applyPayloadOf(ref, content, fieldManager, reasonRef, designAck 
     content: String(content == null ? '' : content),
     fieldManager: String(fieldManager || 'console:object'),
     reasonRef: String(reasonRef || ''),
-    designAck: !!designAck, // #316：design 先行确认词随 apply 上行（非闸 kind 恒 false——闸词形不变）
+    designAck: !!designAck, // #316：design 先行确认词随 apply 上行（非闸 kind 恒 false——闸形态不变）
   };
 }
 
@@ -60,16 +60,16 @@ export function objectSkeleton(kind, scope, name, kindReg) {
  * 纯函数先行（node 直测）：首条指令 / 草稿提取 / 预览 HTML；真会话走 chatFaces。 */
 
 /* ---------- #316 design 先行确认闸（通用新建/编辑表单的同款确认通路） ----------
- * 后端闸词形零翻转（internal/apply/designfirst.go kind∈{Workflow,Scheme}，designAck=true
+ * 后端闸形态零翻转（internal/apply/designfirst.go kind∈{Workflow,Scheme}，designAck=true
  * 确认重放；程序化写豁免）；前端职责=把「确认」做成显式控件而不是让用户被 409 闸死。 */
 
 /** design-first 闸覆盖的 kind（与 internal/apply/designfirst.go designFirstKinds 同清单；
- * 前端零后端词形依赖——清单按 kind 声明面判定，scheme 增删闸面时本表随行）。 */
+ * 前端零后端形态依赖——清单按 kind 声明面判定，scheme 增删闸面时本表随行）。 */
 export function isDesignFirstKind(kind) {
   return kind === 'Workflow' || kind === 'Scheme';
 }
 
-/** 该 kind 的缺省设计文档锚（与 designfirst.go 缺省锚词形同族——workflow=concepts/workflow.md；
+/** 该 kind 的缺省设计文档锚（与 designfirst.go 缺省锚形态同族——workflow=concepts/workflow.md；
  * scheme=tunable 闸锚 concepts/scheme.md；其余 kind 不进闸返回空 repo）。 */
 export function designDocDefaultFor(kind) {
   if (kind === 'Workflow') return { repo: 'core_design', path: 'concepts/workflow.md' };
@@ -77,8 +77,8 @@ export function designDocDefaultFor(kind) {
   return { repo: '', path: '' };
 }
 
-/** designdoc 编辑器深链（repo/path 两段——词形 designdoc/<repo>/<path>/edit，#/%2F 整段单段编码；
- * kind 词形走缺省锚表，raw 词形=后端 designDoc{repo,path}。锚缺席=空串不编造路由）。 */
+/** designdoc 编辑器深链（repo/path 两段——形态 designdoc/<repo>/<path>/edit，#/%2F 整段单段编码；
+ * kind 形态走缺省锚表，raw 形态=后端 designDoc{repo,path}。锚缺席=空串不编造路由）。 */
 export function designDocRouteOf(kindOrRepo, rawPath) {
   const dd = rawPath != null
     ? { repo: String(kindOrRepo || ''), path: String(rawPath || '') }
@@ -87,7 +87,7 @@ export function designDocRouteOf(kindOrRepo, rawPath) {
   return 'designdoc/' + encodeURIComponent(dd.repo) + '/' + encodeURIComponent(dd.path) + '/edit';
 }
 
-/** design 先行确认词（闸 kind 同款交互——Scheme 编辑器 applySessionDraft 同词形；其余 kind 空串）。 */
+/** design 先行确认词（闸 kind 同款交互——Scheme 编辑器 applySessionDraft 同形态；其余 kind 空串）。 */
 export function applyAckBodyHtml(kind) {
   if (!isDesignFirstKind(kind)) return '';
   const dd = designDocDefaultFor(kind);
@@ -103,9 +103,9 @@ export function readApplyAckOf(root) {
   return !!(box && box.checked);
 }
 
-/** 创建失败词形按类别拆分（#316 之 2——409 design-first 与版本冲突分词形；新建 rv=0 无版本冲突）：
+/** 创建失败形态按类别拆分（#316 之 2——409 design-first 与版本冲突分形态；新建 rv=0 无版本冲突）：
  * design-first=原后端词面 + 直达设计仓的确认出口（原词保留不静默合并）；版本冲突=显式「对象已存在/版本已变」
- * 人话词形（不再拼「重读后再试」误导串）；其余=后端原词面原样。 */
+ * 人话形态（不再拼「重读后再试」误导串）；其余=后端原词面原样。 */
 export function docCreateErrorOf(r, kind) {
   const status = Number((r && r.status) || 0);
   const backend = String((r && (r.error || '')) || '') || String(status || tr('网络'));
@@ -171,7 +171,7 @@ export function objectCreateChatHtml(state) {
     '<div data-occ-preview>' + createPreviewHtml(s.skeleton || '', s.draft || '') + '</div></div>';
 }
 
-/** 写成功后现读快照：docCache 全量失效 + 快照现读（切换器与快照同拍收敛）。
+/** 写成功后现读快照：docCache 全量失效 + 快照现读（切换器与快照同轮收敛）。
  * 规则/归属索引清空=objects.js 模块态——hooks 由 objects.js 单向注入（setupObjectCreateDeps），
  * 注入缺省=零翻转（只清 docCache，规则索引随快照 store.init 收敛）。 */
 
@@ -255,7 +255,7 @@ export async function openObjectCreate(el, ctx) {
     if (!name) { msg.textContent = tr('对象名必填'); return; }
     msg.textContent = tr('正在创建…');
     // #316：design-first 闸 kind 确认词随 apply 上行（勾选=我已知该 kind 改动须先落设计文档）；
-    // 409 design-first=原表单原词保留，追加直达设计仓的落稿出口（不静默合并、不误导）。
+    // 409 design-first=原表单原词保留，追加直达设计仓的写入出口（不静默合并、不误导）。
     const r = await ctx.api.apply(applyPayloadOf({ kind, scope, name, rv: 0 }, ta.value,
       'console:object-create', 'object-create:' + name, formAckOf(form)));
     if (!r.ok) { msg.textContent = tr('创建失败：') + docCreateErrorOf(r, kind); return; }

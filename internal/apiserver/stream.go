@@ -27,7 +27,7 @@ import (
 )
 
 // stream 面参数（任务书口径：5s 兜底重算、30s 心跳；写帧超时=短时限防慢消费方拖住泵；
-// 去抖=事件拍后短窗再读现势——订阅方落投影与总线派发并发的合并窗）。
+// 去抖=事件轮后短窗再读当前——订阅方落投影与总线派发并发的合并窗）。
 const (
 	streamRescanInterval = 5 * time.Second
 	streamPingInterval   = 30 * time.Second
@@ -41,7 +41,7 @@ func WithEventBus(b *eventbus.Bus) Option {
 	return func(o *options) { o.bus = b }
 }
 
-// streamHub 推送面泵：持基线快照与连接集；事件/兜底拍驱动重算 diff 与广播。
+// streamHub 推送面泵：持基线快照与连接集；事件/兜底轮驱动重算 diff 与广播。
 // 惰性启动（首个 WS 连接触发）；零连接期不重算（重算只在有消费方时有意义）。
 type streamHub struct {
 	d   *deps
@@ -142,7 +142,7 @@ func (h *streamHub) join(sc *streamConn, stop chan struct{}) (int64, map[string]
 	return h.seq, h.last
 }
 
-// pump 泵循环：事件信号与 5s 兜底拍驱动重算（信号合并——连发事件一次重算）。
+// pump 泵循环：事件信号与 5s 兜底轮驱动重算（信号合并——连发事件一次重算）。
 func (h *streamHub) pump() {
 	if h.bus != nil {
 		// 全类型订阅一条（eventbus typ=""——覆盖已注册事件族全集：DocApplied/
@@ -153,7 +153,7 @@ func (h *streamHub) pump() {
 			for range ch {
 				select {
 				case h.notify <- struct{}{}:
-				default: // 信号已在队=合并（重算读现势态，连发事件一次重算足矣）
+				default: // 信号已在队=合并（重算读当前态，连发事件一次重算足矣）
 				}
 			}
 		}()
@@ -164,8 +164,8 @@ func (h *streamHub) pump() {
 		select {
 		case <-h.notify:
 			// 变更感知合并窗（短去抖）：总线发布与订阅方落投影（留痕/run/送达…）是并发
-			// goroutine——立刻重算会与落投影竞速（零差异假阴）；短窗后读现势态一次到位。
-			// 与 5s 兜底拍同构的「拍后读」语义，不改任何投影面行为。
+			// goroutine——立刻重算会与落投影竞速（零差异假阴）；短窗后读当前态一次到位。
+			// 与 5s 兜底轮同构的「轮后读」语义，不改任何投影面行为。
 			time.Sleep(streamDebounceDelay)
 		case <-ticker.C: // 兜底重算（事件丢失/无总线装配的双保险）
 		}
@@ -194,7 +194,7 @@ func (h *streamHub) recompute() {
 	}
 	h.mu.Unlock()
 	if len(ops) == 0 {
-		return // 零差异零帧（兜底拍不打扰）
+		return // 零差异零帧（兜底轮不打扰）
 	}
 	frames := map[string][]byte{}
 	for _, sc := range targets {

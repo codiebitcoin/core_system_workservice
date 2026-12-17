@@ -79,11 +79,11 @@ func registerAuthorizationRoutes(d *deps, mux *http.ServeMux) {
 			WorkflowRv int64  `json:"workflowRv"`
 			GrantedBy  string `json:"grantedBy"`
 			GrantTtl   any    `json:"grantTtl"` // 可选覆写（0/时长/-1；缺席=store 装配缺省）
-			// #458 围栏三态：fence=0 ①段缺省 / 1=③档（单 workflow 收敛——scope 词形随行，
-			// 域漂移=重新询问）/ 2=②档（被 system-auth 覆盖=域窄不放大）。缺席=0 旧词形零翻转。
+			// #458 围栏三态：fence=0 ①段缺省 / 1=③档（单 workflow 收敛——scope 形态随行，
+			// 域漂移=重新询问）/ 2=②档（被 system-auth 覆盖=域窄不放大）。缺席=0 旧形态零翻转。
 			Fence int    `json:"fence"`
 			Scope string `json:"scope"`
-			// #515 授权溯源：会话锚随批落账（permission.md 规则 9「因为哪个 session」——
+			// #515 授权溯源：会话锚随批入库（permission.md 规则 9「因为哪个 session」——
 			// 读面 authorization_view 投影 Session 回显）。空=未声明，诚实缺席。
 			Session string `json:"session"`
 		}
@@ -102,12 +102,12 @@ func registerAuthorizationRoutes(d *deps, mux *http.ServeMux) {
 			ttl = v // 显式覆写优先（Task/Workflow/UI 三态声明）
 		}
 		s.GrantWithTtl(req.Workflow, req.Action, req.WorkflowRv, ttl, req.GrantedBy)
-		// #458：围栏档位/scope 随批落账（Grant 主字段外补记——同一存储零双源；
+		// #458：围栏档位/scope 随批入库（Grant 主字段外补记——同一存储零双源；
 		// 旧调用零字段=0/空=①段既有行为）。
 		s.Mutate(req.Workflow, req.Action, func(g *GrantRecord) {
 			g.Fence, g.Scope = req.Fence, strings.TrimSpace(req.Scope)
 			if v := strings.TrimSpace(req.Session); v != "" {
-				g.Session = v // #515 会话锚落账（缺席不覆盖既有——重授词形保留首次溯源）
+				g.Session = v // #515 会话锚入库（缺席不覆盖既有——重授形态保留首次溯源）
 			}
 		})
 		remembered, rec := s.Check(req.Workflow, req.Action, req.WorkflowRv)
@@ -139,7 +139,7 @@ func registerAuthorizationRoutes(d *deps, mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /v1/authorizations/revoke", revokeHandler)
 }
 
-// subjectUserOf 请求主体 user 词（审计落账 grantedBy 兜底；缺席=anonymous）。
+// subjectUserOf 请求主体 user 词（审计入库 grantedBy 兜底；缺席=anonymous）。
 func subjectUserOf(r *http.Request) string {
 	if u := subjectFrom(r, nil).User; u != "" {
 		return u

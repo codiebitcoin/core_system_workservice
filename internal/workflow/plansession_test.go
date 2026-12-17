@@ -44,11 +44,11 @@ func applyRunRec() TriggerRecord {
 	}
 }
 
-// apply→plan 相位挂起+拉起→真实 sessionId 续行→Executing 前存在 plan 轨迹行（issue #52 判据）。
+// apply→plan 相位挂起+启动→真实 sessionId 续行→Executing 前存在 plan 轨迹行（issue #52 判据）。
 func TestPlanSessionApplyChainVisible(t *testing.T) {
 	spawner := &fakePlanSpawner{}
 	runs := NewRunLog(&RunOptions{Specs: SpecFunc(func(string) SpecView { return planLoopSpec }), PlanSessions: spawner,
-		ServiceSpawns: &fakeSpawner{}}) // #174 后无 spawner 落 service 节点=显式失败；本测专注 plan 链，挂一个拉起替身保持既有挂起语义
+		ServiceSpawns: &fakeSpawner{}}) // #174 后无 spawner 落 service 节点=显式失败；本测专注 plan 链，挂一个启动替身保持既有挂起语义
 	runs.StartRun(applyRunRec(), ExecutorBinding{Executor: ExecWorkflow, Target: "workflows/core-system-developer-loop"})
 
 	st := runs.State()
@@ -61,18 +61,18 @@ func TestPlanSessionApplyChainVisible(t *testing.T) {
 		t.Fatalf("entry:DocApplied 切入 Planning 轨迹缺失: %+v", last.History)
 	}
 	if h := last.History[len(last.History)-1]; h.On != EdgePlanSpawn || h.To != "Planning" {
-		t.Fatalf("plan 拉起行 on/to=%s/%s，欲 plan-session-spawn/Planning", h.On, h.To)
+		t.Fatalf("plan 启动行 on/to=%s/%s，欲 plan-session-spawn/Planning", h.On, h.To)
 	}
 	if len(spawner.seen) != 1 || spawner.seen[0].node.Op != "plan-design" ||
 		len(spawner.seen[0].node.Outputs) != 2 {
-		t.Fatalf("plan 拉起投影不符: %+v", spawner.seen)
+		t.Fatalf("plan 启动投影不符: %+v", spawner.seen)
 	}
-	// 挂起态不被推进拍重复触发。
+	// 挂起态不被推进轮重复触发。
 	runs.Advance()
 	if len(spawner.seen) != 1 {
-		t.Fatalf("plan 挂起态被重复拉起: %d", len(spawner.seen))
+		t.Fatalf("plan 挂起态被重复启动: %d", len(spawner.seen))
 	}
-	// 会话锚回执回填（拉起在途即可下钻——可见性红线，不等完成信号）。
+	// 会话锚回执回填（启动在途即可下钻——可见性红线，不等完成信号）。
 	if !runs.AttachPlanSessionID(last.Run, "dsh-plan-52") {
 		t.Fatal("plan 会话锚回填应命中挂起 run")
 	}
@@ -83,7 +83,7 @@ func TestPlanSessionApplyChainVisible(t *testing.T) {
 	}
 	spawnRow := last.History[len(last.History)-1]
 	if spawnRow.On != EdgePlanSpawn || spawnRow.SessionID != "dsh-plan-52" {
-		t.Fatalf("plan 拉起行会话锚未回填: %+v", spawnRow)
+		t.Fatalf("plan 启动行会话锚未回填: %+v", spawnRow)
 	}
 
 	// 完成信号携带真实 dsh sessionId + 产物深链 → 续行 + 留痕。
@@ -93,7 +93,7 @@ func TestPlanSessionApplyChainVisible(t *testing.T) {
 	st = runs.State()
 	last = st.Runs[len(st.Runs)-1]
 	if last.Status != RunRunning || last.SuspendWhy != "" || last.SessionID != "dsh-plan-52" {
-		t.Fatalf("续行后状态/因由/session=%s/%s/%s", last.Status, last.SuspendWhy, last.SessionID)
+		t.Fatalf("续行后状态/原因/session=%s/%s/%s", last.Status, last.SuspendWhy, last.SessionID)
 	}
 	resume := last.History[len(last.History)-1]
 	if resume.On != EdgePlanResume || resume.SessionID != "dsh-plan-52" {
@@ -103,12 +103,12 @@ func TestPlanSessionApplyChainVisible(t *testing.T) {
 		t.Fatalf("产物深链未随 run 留痕: %+v", last.PlanArtifacts)
 	}
 
-	// 下一拍沿表到 Executing——Executing 前 history 已有非空 sessionId 的 plan 行（判据）。
+	// 下一轮沿表到 Executing——Executing 前 history 已有非空 sessionId 的 plan 行（判据）。
 	runs.Advance()
 	st = runs.State()
 	last = st.Runs[len(st.Runs)-1]
 	if last.Phase != "Executing" || last.Status != RunSuspended || last.SuspendWhy != SuspendService {
-		t.Fatalf("续行后应推进至 Executing 并挂起拉起（#174 后 service 落点即挂起）: %s/%s/%s", last.Phase, last.Status, last.SuspendWhy)
+		t.Fatalf("续行后应推进至 Executing 并挂起启动（#174 后 service 落点即挂起）: %s/%s/%s", last.Phase, last.Status, last.SuspendWhy)
 	}
 	planSeen := false
 	for _, h := range last.History {
@@ -135,7 +135,7 @@ func TestPlanSessionZeroFlipWithoutHook(t *testing.T) {
 	}
 	for _, h := range last.History {
 		if h.On == EdgePlanSpawn {
-			t.Fatalf("零翻转不应有 plan 拉起行: %+v", last.History)
+			t.Fatalf("零翻转不应有 plan 启动行: %+v", last.History)
 		}
 	}
 }
@@ -153,7 +153,7 @@ func TestPlanSignalWrongTypeOrAnchorNoop(t *testing.T) {
 	}
 }
 
-// 声明投影：plan-design 节点 outputs + spec.planSession adapter 解析（词形 {enabled, agent, outputs}）。
+// 声明投影：plan-design 节点 outputs + spec.planSession adapter 解析（形态 {enabled, agent, outputs}）。
 func TestPlanSessionSpecProjection(t *testing.T) {
 	const doc = `apiVersion: core/v1
 kind: Workflow
@@ -179,12 +179,12 @@ spec:
 	}
 }
 
-// 拉起投影环生命周期：受理/会话锚回填/完成幂等。
+// 启动投影环生命周期：受理/会话锚回填/完成幂等。
 func TestPlanSessionLogLifecycle(t *testing.T) {
 	log := NewPlanSessionLog(nil)
 	rec := log.Dispatch(PlanSessionRecord{Run: 7, Workflow: "wf", Node: "plan-design", Phase: "Planning", Outputs: []string{"PlanDoc"}})
 	if rec.Seq != 1 || rec.Status != SpawnPlanSpawned {
-		t.Fatalf("受理词形不符: %+v", rec)
+		t.Fatalf("受理形态不符: %+v", rec)
 	}
 	if again := log.Dispatch(PlanSessionRecord{Run: 7, Workflow: "wf", Node: "plan-design", Phase: "Planning"}); again.Seq != 0 {
 		t.Fatalf("同 run 同节点重复受理应单飞: %+v", again)

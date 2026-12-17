@@ -43,7 +43,7 @@ const (
 
 	// OpAudit 逐条执行已注册检查器产出 findings（只读）。
 	OpAudit = "audit"
-	// OpFindings 取最近一次审核结果（auditId 回查；内存 LRU，v1 不落库）。
+	// OpFindings 取最近一次审核结果（auditId 回查；内存 LRU，v1 不入库）。
 	OpFindings = "findings"
 
 	// 验证模式词汇（scheme runtime.ruleChecks.mode 同源）。
@@ -127,7 +127,7 @@ type auditRequest struct {
 	SchemePath string         `json:"schemePath"` // cored-lint 后端所需注册表（可选；缺省用装配侧）
 	// ChangedFiles 被审变更文件集（可选；#332 差异化检查输入——装配层从 DocumentDiff/
 	// planItem 挂接）。缺席=差异化关断零翻转（全量检查照旧）；非空且纯文档（DocOnlyDiff）
-	// 时 build 类检查词形整行跳过（Skipped 留痕可见）。
+	// 时 build 类检查形态整行跳过（Skipped 留痕可见）。
 	ChangedFiles []string `json:"changedFiles,omitempty"`
 }
 
@@ -236,14 +236,14 @@ func (c *Connector) invokeAudit(ctx context.Context, params []byte) ([]byte, err
 		return nil, err
 	}
 
-	// #332 差异化检查：被审变更文件集在案且纯文档（无代码文件）→ build 类检查词形整行
+	// #332 差异化检查：被审变更文件集在案且纯文档（无代码文件）→ build 类检查形态整行
 	// 跳过；changedFiles 缺席=零翻转全量照旧。
 	if DocOnlyDiff(req.ChangedFiles) {
 		var dskip []Skipped
 		entries, dskip = filterBuildChecksForDocOnly(entries)
 		skipped = append(skipped, dskip...)
 		// 被差异化跳过的行不再落 unbound（跳过≠未生效——unbound 恒卡口径只对真正待审行
-		// 生效）。unbound 行（检查器未注册）也按 build 类词形判定一并出列留痕——差异化
+		// 生效）。unbound 行（检查器未注册）也按 build 类形态判定一并出列留痕——差异化
 		// 判定对象是「规则行」而非「已注册检查器」。
 		skipRules := map[string]bool{}
 		for _, s := range dskip {
@@ -314,7 +314,7 @@ func (c *Connector) invokeAudit(ctx context.Context, params []byte) ([]byte, err
 
 // resolveChecks 待审集解析：checks 优先；缺省投影 ruleChecks。mode 非 code 行不归本实现
 // （agent=丢给 agent、human=人审）——列 skipped 供对账，绝不静默。空集=unbound 合成行
-// （空审核按失败：Verify 硬 gate 不允许"什么都没审"冒充通过）。
+// （空审核按失败：Verify 硬 gate 不允许"什么都没审"谎称通过）。
 func (c *Connector) resolveChecks(req auditRequest) (entries []checkEntry, unbound []Unbound, skipped []Skipped, err error) {
 	unbound = []Unbound{}
 	skipped = []Skipped{}
@@ -442,7 +442,7 @@ func (c *Connector) invokeCheck(ctx context.Context, req auditRequest, e checkEn
 	return out, nil
 }
 
-// invokeFindings findings op 主体：auditId 回查最近结果（内存 LRU，v1 不落库——正式
+// invokeFindings findings op 主体：auditId 回查最近结果（内存 LRU，v1 不入库——正式
 // 归档=VerifyDoc/apply_log 链，随 workflow Verify 接线落）。
 func (c *Connector) invokeFindings(params []byte) ([]byte, error) {
 	var req findingsRequest

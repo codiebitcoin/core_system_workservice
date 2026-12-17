@@ -1,5 +1,5 @@
 // bind_friddle_hook_test.go —— issue #345 执行闭环锚测：DocApplied×Proposal/bind-friddle-*
-// 的批准/驳回语义（批准=记录裁决→下一拍 judge 按已批 Proposal 转 fix；驳回=回评原因收敛）。
+// 的批准/驳回语义（批准=记录裁决→下一轮 judge 按已批 Proposal 转 fix；驳回=回帖原因收敛）。
 package main
 
 import (
@@ -44,11 +44,11 @@ func TestBindFriddleRejectedCommentsReason(t *testing.T) {
 		t.Fatalf("驳回闭环异常: action=%s err=%v", action, err)
 	}
 	if len(comments) != 1 || !strings.Contains(comments[0], "无需改码，配置层解决") {
-		t.Fatalf("驳回原因未回评: %v", comments)
+		t.Fatalf("驳回原因未回帖: %v", comments)
 	}
-	// 幂等：同一 rv/status 不重复回评。
+	// 幂等：同一 rv/status 不重复回帖。
 	if _, err := w.handleProposal(context.Background(), name); err != nil || len(comments) != 1 {
-		t.Fatalf("重复消费不应重复回评: %v err=%v", comments, err)
+		t.Fatalf("重复消费不应重复回帖: %v err=%v", comments, err)
 	}
 }
 
@@ -72,6 +72,6 @@ func TestBindFriddleApprovedRecordsAndComments(t *testing.T) {
 		t.Fatalf("批准闭环异常: action=%s err=%v", action, err)
 	}
 	if len(comments) != 1 || !strings.Contains(comments[0], "rebase 远端") {
-		t.Fatalf("批准回评应携带所选方案: %v", comments)
+		t.Fatalf("批准回帖应携带所选方案: %v", comments)
 	}
 }

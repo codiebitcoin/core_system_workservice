@@ -4,19 +4,19 @@
 //	 纠正不了或者获得不了状态就是 fail。」
 //
 // 既有分型闸（inner 15m / connectops 15m / service 30m+pid 探活 / 审批 6h）只覆盖各自
-// SuspendWhy 词形，且都要求实现侧执行器在册——执行器缺席（装配未接线/旧代 run/新词形）
-// 的 suspended 永远无人收口（#439-#442 防重死锁同期实证：僵尸 suspended 靠人工 DB 手术）。
+// SuspendWhy 形态，且都要求实现侧执行器在册——执行器缺席（装配未接线/旧代 run/新形态）
+// 的 suspended 永远无人收口（#439-#442 防重复死锁同期实证：僵尸 suspended 靠人工 DB 手术）。
 // 本闸=兜底收口面：
 //
 //	① 进度判定：最近 History 行 At（无 History=StartedAt）距今超阈值（缺省 30m，
 //	   RunOptions.SuspendedStallTimeout 可覆盖）=停滞；
 //	② 主动探测纠正（strike 1）：留 stall-probe 介入点后走 ManualResume 既有通路自动纠正
 //	   ——先 respawn（节点可落点=真实重派），被拒再 skip（跳过等待按声明表续行）；
-//	   Busy（锁滞留）=本拍不动下拍再试；纠正即重新计时；
+//	   Busy（锁滞留）=本轮不动下轮再试；纠正即重新计时；
 //	③ 纠正不了（两动作都被拒）或纠正后仍停滞超阈值（strike 2）=失败终态（缺口可见）+
 //	   notifyParent（父 join 不永久卡死）。
 //
-// AwaitingApproval 相位不进本闸：agent 模式有 JudgeSuspendedApprovals 5min 重判拍、human
+// AwaitingApproval 相位不进本闸：agent 模式有 JudgeSuspendedApprovals 5min 重判轮、human
 // 模式 6h 审批超时闸兜底——人工审批窗不是「卡死」，30min 杀人审会误伤。
 package workflow
 
@@ -28,7 +28,7 @@ import (
 // DefaultSuspendedStallTimeout 挂起停滞判定缺省阈值（用户裁定缺省 30 分钟）。
 const DefaultSuspendedStallTimeout = 30 * time.Minute
 
-// 停滞闸留痕词形（History On / Intervention Kind——审计与 strike 2 判定锚）。
+// 停滞闸留痕形态（History On / Intervention Kind——审计与 strike 2 判定锚）。
 const (
 	EdgeStallProbe         = "suspended-stall-probe"
 	EdgeStallTimeout       = "suspended-stall-timeout"
@@ -45,7 +45,7 @@ func (r *RunLog) suspendedStallTimeoutOf() time.Duration {
 }
 
 // suspendedStallGateApplies 本 run 是否进停滞闸读面（调用方持 r.mu）：挂起态、非审批闸
-// 相位（人工审批窗不杀——见文件头）、终态词形排除由 Status 判据承担。
+// 相位（人工审批窗不杀——见文件头）、终态形态排除由 Status 判据承担。
 func suspendedStallGateApplies(run *RunRecord) bool {
 	if run.Status != RunSuspended {
 		return false
@@ -53,7 +53,7 @@ func suspendedStallGateApplies(run *RunRecord) bool {
 	return Phase(run.Phase) != AwaitingApproval
 }
 
-// stallClockResetEdges 重试行词形集：这些行只代表「又等了一轮」，不是真实进度——
+// stallClockResetEdges 重试行形态集：这些行只代表「又等了一轮」，不是真实进度——
 // 停滞时钟不因它们重置（否则内层重试循环假活：每次 retry 刷一行就把 30m 阈值无限续期，
 // 8h+ 挂起收不了口——2026-12-10 产线 31913-31917 实证）。
 var stallClockResetEdges = map[string]bool{
@@ -62,14 +62,14 @@ var stallClockResetEdges = map[string]bool{
 }
 
 // isRealProgressLocked 该 History 行是否构成真实进度（调用方持 r.mu）：重试/探测/续行
-// 词形不算；带 commit/evidence 语义的行按 On 词形白名单外一律算（保守——宁可少收口）。
+// 形态不算；带 commit/evidence 语义的行按 On 形态白名单外一律算（保守——宁可少收口）。
 func stallIsRealProgress(h HistoryRow) bool {
 	return !stallClockResetEdges[h.On]
 }
 
-// suspendedStallSinceLocked 最近真实进度时刻（调用方持 r.mu）：最近非重试词形 History 行
+// suspendedStallSinceLocked 最近真实进度时刻（调用方持 r.mu）：最近非重试形态 History 行
 // At（解析失败=跳过继续回溯）；全为重试行=回退 StartedAt；两者皆缺=零值（视为停滞——
-// 起点缺席本身就是状态不可得的词形）。
+// 起点缺席本身就是状态不可得的形态）。
 func suspendedStallSinceLocked(run *RunRecord) time.Time {
 	for i := len(run.History) - 1; i >= 0; i-- {
 		if !stallIsRealProgress(run.History[i]) {
@@ -95,17 +95,17 @@ func suspendedStallProbedAtLocked(run *RunRecord) time.Time {
 	return time.Time{}
 }
 
-// SuspendedStallSweepTick 挂起停滞巡检拍（用户裁定兜底闸——分型闸之外的无主 suspended
-// 统一收口）。每拍：停滞 run 先留 stall-probe 介入点再走 ManualResume 自动纠正（respawn
+// SuspendedStallSweepTick 挂起停滞巡检轮（用户裁定兜底闸——分型闸之外的无主 suspended
+// 统一收口）。每轮：停滞 run 先留 stall-probe 介入点再走 ManualResume 自动纠正（respawn
 // 优先、被拒 skip；纠正留痕使进度时钟重置）；已探过仍停滞（或两动作都被拒=纠正不了）=
-// 失败终态+父 join。返回本拍收口为失败终态的 run 序号。RunLog 缺席=零作用。
+// 失败终态+父 join。返回本轮收口为失败终态的 run 序号。RunLog 缺席=零作用。
 func (r *RunLog) SuspendedStallSweepTick() []int64 {
 	if r == nil {
 		return nil
 	}
 	failed := make([]int64, 0)
 	if !lockMuBounded(&r.mu, manualResumeLockBudget) {
-		return nil // 锁滞留=本拍跳过（下拍再试——诚实 Busy，不硬闯）
+		return nil // 锁滞留=本轮跳过（下轮再试——诚实 Busy，不硬闯）
 	}
 	now := time.Now()
 	threshold := r.suspendedStallTimeoutOf()
@@ -121,7 +121,7 @@ func (r *RunLog) SuspendedStallSweepTick() []int64 {
 			continue
 		}
 		if now.Sub(suspendedStallSinceLocked(run)) <= threshold {
-			continue // 有进度反馈=活体，不碰
+			continue // 有进度反馈=实际，不碰
 		}
 		probedAt := suspendedStallProbedAtLocked(run)
 		c := cand{id: run.Run}
@@ -182,7 +182,7 @@ func (r *RunLog) stallProbeCorrect(runID int64) bool {
 	}
 	resp := r.ManualResume(runID, "respawn", stallProbeActor, "停滞探测自动纠正")
 	if resp.Applied || resp.Busy {
-		return true // Busy=锁滞留未受理也未拒绝——下拍再试，不误杀
+		return true // Busy=锁滞留未受理也未拒绝——下轮再试，不误杀
 	}
 	skip := r.ManualResume(runID, "skip", stallProbeActor, "停滞探测自动纠正（respawn 被拒——尝试跳过等待）")
 	return skip.Applied || skip.Busy

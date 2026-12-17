@@ -105,7 +105,7 @@ func TestIssue268DualBackendRuntimeFace(t *testing.T) {
 			if err != nil || len(s2) != 0 {
 				t.Fatalf("cursor page: n=%d err=%v", len(s2), err)
 			}
-			// 真删面（DELETE 词形两后端同 SQL）。
+			// 真删面（DELETE 形态两后端同 SQL）。
 			if _, err := s.DeleteRun(1); err != nil {
 				t.Fatalf("delete run: %v", err)
 			}

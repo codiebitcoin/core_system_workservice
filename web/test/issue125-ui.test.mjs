@@ -107,7 +107,7 @@ test('#125 运行记录：倒序 + 精确筛选 + 搜索 + 秒级耗时 + 元信
   assert.equal(humanDurationOf('9m0s'), '9 分 0 秒');
   assert.equal(humanDurationOf('1h2m3.500000000s'), '1 小时 2 分 3 秒');
   assert.equal(humanDurationOf('123456789ns'), '0 分 0 秒');
-  assert.equal(humanDurationOf('—'), '—', '非时长词形');
+  assert.equal(humanDurationOf('—'), '—', '非时长形态');
   const meta = wfTitleMetaHtml({ specSource: 'builtin', latest: { run: 7 } }, 'wf-a', { state: 'bound' }, '', []);
   assert.match(meta, /class="rh-meta-line"/);
   assert.match(meta, /data-wf-copy-link="wf-a"/);

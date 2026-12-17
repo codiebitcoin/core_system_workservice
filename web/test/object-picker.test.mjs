@@ -21,7 +21,7 @@ test('serviceOfScope：global/builtin 原词，systems/<s> 取系统段', () => 
   assert.equal(serviceOfScope(''), 'global')
 })
 
-test('serviceOfDoc：正文 ownerRefs 的 ServiceDesc/ServiceInstance 归属优先（两词形）', () => {
+test('serviceOfDoc：正文 ownerRefs 的 ServiceDesc/ServiceInstance 归属优先（两形态）', () => {
   const md = '---\nownerRefs: [{kind: ServiceDesc, name: developer-system}]\n---\n# 正文'
   assert.equal(serviceOfDoc(md), 'developer-system')
   assert.equal(serviceOfDoc('metadata:\n  ownerRefs: [ServiceInstance/global/ci-runner]\nspec: {}\n'), 'ci-runner')

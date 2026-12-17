@@ -132,7 +132,7 @@ function detailScreen(el, ctx, name) {
       .sort((a, b) => (Number(b.run) || 0) - (Number(a.run) || 0));
     // proposal judge-run-visibility：仅判定 run 默认可见性（meta 随 runs 载荷根 judgeOnly 投影；
     // collapse=true（default-hidden/未配置）时本页运行列表默认收起仅判定运行——toggle 本会话
-    // 内有效；default-visible=完整列表零翻转）。before「加载更早」页同词形随行刷新。
+    // 内有效；default-visible=完整列表零翻转）。before「加载更早」页同形态随行刷新。
     let wfJudge = { collapse: false, mode: '', show: false };
     const judgeMetaOf = (res) => {
       const jo = res && res.ok && res.data && res.data.judgeOnly;
@@ -237,7 +237,7 @@ function detailScreen(el, ctx, name) {
       (runsHtml || '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('运行记录')) + '</span></div><div class="card-b"><div class="small faint">' +
         esc(tr('该 workflow 暂无运行记录——')) + (execState.state === 'unbound' ? esc(execState.note) : '') +
         '</div></div></div>') +
-      /* #313 真分页「加载更早」：before 反向页追加（瘦投影词形一致），到最早=按钮不画。 */
+      /* #313 真分页「加载更早」：before 反向页追加（瘦投影形态一致），到最早=按钮不画。 */
       '<div data-wf-runs-more></div>';
     bindWfNodeGraph(el, runs, taskIdx, usedName, sessionRows);
     bindManualRun(el, ctx, wf, usedName);
@@ -269,7 +269,7 @@ function detailScreen(el, ctx, name) {
       });
     };
     paintJudgeStrip();
-    // #313 「加载更早」真分页：before=页尾最小 run 反向页，追加渲染（同瘦投影词形），
+    // #313 「加载更早」真分页：before=页尾最小 run 反向页，追加渲染（同瘦投影形态），
     // 按钮随 hasMore 消失——runs 列表不再是一刀 limit 全量。
     const paintRunsMore = () => {
       const moreBox = detail.querySelector('[data-wf-runs-more]');
@@ -400,7 +400,7 @@ function detailScreen(el, ctx, name) {
         return;
       }
       await refreshSnapshotOf(ctx);
-      toast(tr('已生效：') + (toEnabled ? tr('workflow 已启用') : tr('workflow 已停用')) + tr('（引擎下一拍按新生效态受理）'), 'accent');
+      toast(tr('已生效：') + (toEnabled ? tr('workflow 已启用') : tr('workflow 已停用')) + tr('（引擎下一轮按新生效态受理）'), 'accent');
       detailScreen(el, ctx, usedName);
     });
     // #114：删除（guard 收口：undeletable 显式不可删；在途 run 显式警告；对象名逐字二次确认 + expectRV）。
@@ -480,7 +480,7 @@ function detailScreen(el, ctx, name) {
 /** 区内 ref-chip 的 data-go 点击（runScreen 局部——不走全仓委托）。 */
 /** 涉及锚→chip HTML（纯函数，零 DOM）。链接纪律（#142 假 tab 同族：不造不可达链接）：
  * ① 只有 objKinds（当前快照在册 kind）才造 obj 链接——Repository/Task 等引擎溯源伪锚不在册，造了必空；
- * ② 名字带 '#' 的锚（Repository/global/<repo>#<n>）是 run/issue 溯源词形，且 '#' 会截断 hash 路由——
+ * ② 名字带 '#' 的锚（Repository/global/<repo>#<n>）是 run/issue 溯源形态，且 '#' 会截断 hash 路由——
  *    恒渲染纯文本 chip ；title 注明「溯源锚」。
  * 返回值恒为字符串（空 involved=''）。tr 可选（缺省原词）。 */
 export function involvedRefsHtml(involved, objKinds, tr) {
@@ -832,7 +832,7 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
         const r = await ctx.api.runManualResume(runNoC, { action, note: 'console run 视图' });
         if (!r.ok) {
           btn.disabled = false;
-          toast(esc(tr('动作未受理（') + String(r.error || r.status) + tr('）——run 保持原态，因由见回执。')), 'error');
+          toast(esc(tr('动作未受理（') + String(r.error || r.status) + tr('）——run 保持原态，原因见回执。')), 'error');
           return;
         }
         toast(esc(tr('已提交')), 'accent');
@@ -928,7 +928,7 @@ export function render(el, ctx) {
         (async () => {
           const ok = await confirmModal({
             title: tr('清理历史（不可恢复）'),
-            body: esc(tr('将真删「')) + '<b class="mono">' + esc(name) + '</b>' + esc(tr('」名下的运行时历史投影（run/service 拉起/派单记录）。事件账本不动，但运行时列表里会彻底消失。')) ,
+            body: esc(tr('将真删「')) + '<b class="mono">' + esc(name) + '</b>' + esc(tr('」名下的运行时历史投影（run/service 启动/派单记录）。事件账本不动，但运行时列表里会彻底消失。')) ,
             confirmText: tr('确认删除'),
             danger: true,
           });

@@ -21,7 +21,7 @@ TASK=/home/friddle/.loop-task.md
   echo "3) 每完成一个可验证子步就落盘（编辑文件/commit），避免全部进度集中在最后一次巨型输出。"
   echo "4) 若遇到 429/配额枯竭：立即写 GAP 并结束本轮（巡检会在配额恢复后重新点火），不要反复重试。"
   echo "5) 探针清场必须彻底且按标记判：探针对象命名一律带 l<轮次>- 前缀（如 l68-*），验收前必须全部删除；判据=`ls core-docs/global/agents core-docs/global/proposals core-docs/systems/*/workflows | grep -E \"^l[0-9]+-\"` 为空（不许用 *-probe* 命名绕过，loop-68 实证改了名就漏检）；报告写明清场范围与命令输出。"
-  echo "6) 本轮结束不得自行 setsid 点火下一轮：改用 CLI 事件提交（/home/friddle/bin/corectl loop --dedup cli-next-$(date +%s)），由 wake 桥/pending 拉起；事件链路故障先修 bug，不得回退外部点火。"
+  echo "6) 本轮结束不得自行 setsid 点火下一轮：改用 CLI 事件提交（/home/friddle/bin/corectl loop --dedup cli-next-$(date +%s)），由 wake 桥/pending 启动；事件链路故障先修 bug，不得回退外部点火。"
 } > "$TASK"
 export PATH=/usr/local/lib/nodejs/node-v24.19.0-linux-x64/bin:/usr/local/go/bin:/usr/local/bin:/usr/bin:/bin:/home/friddle/bin
 export GOPROXY=https://goproxy.cn,direct

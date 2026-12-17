@@ -26,10 +26,10 @@ const (
 	lessonSimilarity = 0.72
 )
 
-// metaLessonMarkers meta-教训判定词形（系统自身消费环缺陷/引擎闸产生的教训——与任务教训分区）。
+// metaLessonMarkers meta-教训判定形态（系统自身消费环缺陷/引擎闸产生的教训——与任务教训分区）。
 var metaLessonMarkers = []string{
-	"系统自身", "引擎闸", "消费环", "空锚", "ref:dev-flow", "父链",
-	"重复触发", "重复下发", "防重", "自造", "planitem",
+	"系统自身", "引擎闸", "消费环", "空锚", "ref:dev-flow", "父流程",
+	"重复触发", "重复下发", "防重复", "自造", "planitem",
 }
 
 // lessonTokens 归一化 token 集：字母/数字/汉字连续段成词，纯数字词丢弃（「第 8 次」与
@@ -113,7 +113,7 @@ func SimilarLesson(a, b string) bool {
 	return jaccard(ta, tb) >= lessonSimilarity
 }
 
-// isMetaLesson meta-教训判定（内容词形命中即降权——不靠 verdict，blocked 会话也有任务教训）。
+// isMetaLesson meta-教训判定（内容形态命中即降权——不靠 verdict，blocked 会话也有任务教训）。
 func isMetaLesson(text string) bool {
 	t := strings.ToLower(text)
 	for _, m := range metaLessonMarkers {

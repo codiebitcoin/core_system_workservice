@@ -1,6 +1,6 @@
 # doc-insync-loop
 
-这是内置的文档消化与同步开发工作流（发行面 `builtin-optional`，出厂默认 `enabled: false`），监听设计文档落库事件（`DocApplied`）并在需要代码跟进时切入开发闭环。
+这是内置的文档消化与同步开发工作流（发行面 `builtin-optional`，出厂默认 `enabled: false`），监听设计文档入库事件（`DocApplied`）并在需要代码跟进时切入开发闭环。
 
 ## 相位与职责
 

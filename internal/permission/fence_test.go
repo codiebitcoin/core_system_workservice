@@ -84,8 +84,8 @@ func TestRoleTouchesDomainWordForms(t *testing.T) {
 		{"role/devops-ops", "systems/devops", true},      // 快照对象条目落域
 		{"role/developer-ops", "systems/devops", false},  // 快照对象条目越域
 		{"role/global/admin", "systems/anything", false}, // 全域条目越 system 上限
-		{"role/unknown-x", "systems/unknown-x", true},    // 词形兜底（域形 role 精确）
-		{"role/unknown-x", "systems/other", false},       // 词形兜底不命中
+		{"role/unknown-x", "systems/unknown-x", true},    // 形态兜底（域形 role 精确）
+		{"role/unknown-x", "systems/other", false},       // 形态兜底不命中
 	}
 	for i, c := range cases {
 		if got := s.RoleTouchesDomain(c.roleRef, c.domain); got != c.want {

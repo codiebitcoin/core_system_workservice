@@ -25,7 +25,7 @@ import (
 	"time"
 )
 
-// Question 一道结构化问题（与 ask_user_question 载荷同词形，session.md §9.2）。
+// Question 一道结构化问题（与 ask_user_question 载荷同形态，session.md §9.2）。
 type Question struct {
 	ID          string           `json:"id"`
 	Question    string           `json:"question"`
@@ -40,7 +40,7 @@ type QuestionOption struct {
 	Description string `json:"description,omitempty"`
 }
 
-// AnswerItem 一条答案（与 chatFaces.answerQuestion / dsh userQuestions.answer 同词形）。
+// AnswerItem 一条答案（与 chatFaces.answerQuestion / dsh userQuestions.answer 同形态）。
 type AnswerItem struct {
 	ID       string   `json:"id"`
 	Selected []string `json:"selected,omitempty"`
@@ -55,7 +55,7 @@ const (
 	SourceConnector Source = "connector"
 )
 
-// Record 一条提问账（一个 callId 一条；answers 落账即 settled）。
+// Record 一条提问账（一个 callId 一条；answers 入库即 settled）。
 type Record struct {
 	CallID        string       `json:"callId"`
 	Source        Source       `json:"source"`
@@ -97,7 +97,7 @@ type Store struct {
 	all     map[string]*Record
 	waiters map[string][]chan *Record
 	now     func() time.Time
-	// OnPending 新问询挂账回调（human-collab.md §4 透传缺口收口——2026-12-17 用户令「智能体
+	// OnPending 新问询挂起登记回调（human-collab.md §4 透传缺口收口——2026-12-17 用户令「智能体
 	// 提问也要到得了 user 的通知流」）：Put 落一条 pending（未 settled）记录后同步回调，
 	// 装配层据此自产 AgentQuestionAsked 事件进总线（route notification/*——声明面随行）。
 	// 回调内部不得再调本 Store（零重入）；nil=不回调（旧装配零翻转）。回调返回不阻断记账
@@ -196,7 +196,7 @@ func (s *Store) Put(rec *Record) error {
 	defer s.mu.Unlock()
 	s.all[rec.CallID] = rec
 	err := s.persist(rec)
-	// 挂账即透传（锁外语义无效——回调在持锁区间内同步执行：回调零重入 Store 即无死锁；
+	// 挂起登记即透传（锁外语义无效——回调在持锁区间内同步执行：回调零重入 Store 即无死锁；
 	// 事件发布是可丢通知，失败不回滚记账）。
 	if err == nil && s.OnPending != nil && !rec.Settled() {
 		s.OnPending(rec)
@@ -211,7 +211,7 @@ func (s *Store) Get(callID string) *Record {
 	return s.all[callID]
 }
 
-// Settle 落答案批（未在账/已 settled=错误；已过期=拒绝迟答并返回记录供 closed 词形）。
+// Settle 落答案批（未在账/已 settled=错误；已过期=拒绝迟答并返回记录供 closed 形态）。
 func (s *Store) Settle(callID string, answers []AnswerItem) (*Record, error) {
 	return s.SettleBy(callID, answers, "")
 }

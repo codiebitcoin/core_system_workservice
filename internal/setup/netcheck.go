@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-// NetCheckResult 一次网络自检的可审结果（页面/步骤 Detail 共用同一词形）。
+// NetCheckResult 一次网络自检的可审结果（页面/步骤 Detail 共用同一形态）。
 type NetCheckResult struct {
 	OK        bool   `json:"ok"`
 	Target    string `json:"target,omitempty"`

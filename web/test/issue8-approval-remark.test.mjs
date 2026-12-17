@@ -2,7 +2,7 @@
  * ① 批注必填判定（驳回恒必填；批准默认必填、豁免配置才放行）；② 批注块 UI 锚
  * （textarea+LLM 生成按钮+内联提示）；③ LLM 生成提示词/助手文本提取纯函数；
  * ④ 批注落审批账：run 闸载荷 note、草稿 Apply reasonRef 批注携带、组判定批注同源；
- * ⑤ auto 档后端留痕锚（workflow:auto / 无稿放行）。纯函数+源码锚直测。 */
+ * ⑤ auto 档后端留痕锚（workflow:auto / 无草稿放行）。纯函数+源码锚直测。 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -44,7 +44,7 @@ test('#8 LLM 生成：提示词含判定词与上下文；助手文本提取取�
   const p = llmRemarkPrompt('reject', 'Workflow/x · digest=无实际变更');
   assert.match(p, /驳回/);
   assert.match(p, /digest=无实际变更/);
-  assert.match(p, /不编造/, '禁止编造词形在场');
+  assert.match(p, /不编造/, '禁止编造形态在场');
   const text = assistantTextOf({ events: [
     { type: 'user/message', data: {} },
     { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '判定理由草稿' }] } } },
@@ -54,8 +54,8 @@ test('#8 LLM 生成：提示词含判定词与上下文；助手文本提取取�
 });
 
 test('#8 批注落审批账：run 闸载荷 note；草稿 Apply reasonRef 携批注；组判定批注同源', () => {
-  assert.equal(approveReasonRefOf('无稿放行，digest 已核对'), 'console:approve · 批注：无稿放行，digest 已核对');
-  assert.equal(approveReasonRefOf('  '), 'console:approve', '豁免空批注=既有词形不变');
+  assert.equal(approveReasonRefOf('无草稿放行，digest 已核对'), 'console:approve · 批注：无草稿放行，digest 已核对');
+  assert.equal(approveReasonRefOf('  '), 'console:approve', '豁免空批注=既有形态不变');
   assert.match(approvalsSrc, /payload\.note = decisionNote/, '单卡判定批注随载荷上行');
   assert.match(approvalsSrc, /if \(note\) payload\.note = String\(note\)/, '组判定批注随载荷上行');
   assert.match(approvalsSrc, /reasonRef: approveReasonRefOf\(remarkRes\.note\)/, '草稿 Apply 批注入 reasonRef（审批账）');
@@ -70,10 +70,10 @@ test('#8 判定确认弹窗换用 remarkConfirmModal（空批注不关闭、内�
   assert.match(remarkSrc, /return; \/\/ 不关闭弹窗（空批注禁止提交）/, '空批注禁止提交（不关闭）');
 });
 
-test('#8 auto 档后端留痕锚：workflow:auto / 无稿放行（advance 与受理首步双落点）', () => {
+test('#8 auto 档后端留痕锚：workflow:auto / 无草稿放行（advance 与受理首步双落点）', () => {
   assert.match(advanceSrc, /workflow:auto/, 'advance 落点 Actor=workflow:auto');
-  assert.match(advanceSrc, /无稿放行/, '判定理由=无稿放行');
+  assert.match(advanceSrc, /无草稿放行/, '判定理由=无草稿放行');
   assert.match(runSrc, /workflow:auto/, '受理首步落点 Actor=workflow:auto');
-  assert.match(runSrc, /无稿放行/, '受理首步判定理由=无稿放行');
+  assert.match(runSrc, /无草稿放行/, '受理首步判定理由=无草稿放行');
   assert.match(remarkSrc, /APPROVE_EXEMPT_KEY/, '豁免配置键在场');
 });

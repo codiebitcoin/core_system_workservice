@@ -8,7 +8,7 @@
  * 本面板分两侧（都是**声明面**的只读投影，不猜运行期）：
  *   出边（本文引用）：auth.secret.source（密钥引用名，明文永不出现）、connector（ConnectorOps）、
  *                    spec.refs[]（显式声明的引用）；
- *   入边（谁引用本文）：在册对象里**已加载正文**中出现的引用词形——`Provider/<scope>/<name>`
+ *   入边（谁引用本文）：在册对象里**已加载正文**中出现的引用形态——`Provider/<scope>/<name>`
  *                    显式键、或 provider 语境键（`provider: <name>` / `providers: [<name>]`）。
  *                    未加载正文的对象不参与扫描（面板里如实写这一句，不假装全量）。
  *
@@ -20,7 +20,7 @@ import { t as tr } from '../core/i18n.js';
 import { chip, chipGo, objRoute } from '../render/chips.js';
 import { loadYaml } from '../render/md.js';
 
-/** 引用词形 → 可读词（密钥引用只出名字，规则 2：明文永不入库）。 */
+/** 引用形态 → 可读词（密钥引用只出名字，规则 2：明文永不入库）。 */
 export function outRefsOf(kind, content) {
   const text = String(content == null ? '' : content);
   const out = [];

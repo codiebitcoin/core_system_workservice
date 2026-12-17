@@ -192,7 +192,7 @@
 .cc-app .chat-detail .chat-stream { padding: 18px var(--chat-gutter) 28px; }
 .cc-app .chat-detail .chat-col { max-width: var(--chat-column); gap: 20px; }
 
-/* 活体行（C-03）：正在调用 X…（已 N 秒） */
+/* 实际行（C-03）：正在调用 X…（已 N 秒） */
 .cc-app .chat-live {
   display: flex; align-items: center; gap: 8px; flex: none;
   padding: 7px 12px; margin: 0 auto; width: 100%; max-width: 800px;
@@ -236,7 +236,7 @@
 .cc-app .chat-md :last-child { margin-bottom: 0; }
 .cc-app .chat-md .ref-chip { font-size: var(--fs-micro); }
 
-/* 思考折叠条（DeepSeek 词形「已深度思考」） */
+/* 思考折叠条（DeepSeek 形态「已深度思考」） */
 .cc-app .chat-fold { border: 0; }
 .cc-app .chat-fold > summary {
   cursor: pointer; list-style: none; color: var(--text-3);
@@ -252,7 +252,7 @@
   white-space: pre-wrap; word-break: break-word;
 }
 
-/* 工具折叠行（「已调用 read」chip 词形——废 ◆/──── 文本艺术） */
+/* 工具折叠行（「已调用 read」chip 形态——废 ◆/──── 文本艺术） */
 .cc-app .chat-tool > summary { color: var(--text-2); }
 .cc-app .chat-tool > summary .chat-tool-name { font-family: var(--mono); color: var(--text); }
 .cc-app .chat-tool > .ex-body {
@@ -356,7 +356,7 @@
 
 /* ========== D 批（2026-11-27）：DeepSeek harness 展示类型对账（chat-ds.md） ========== */
 
-/* D1/D2 触发行卡/注入行：卡=圆角面板（图3 词形），head=图标+标题+producer+摘要+右时间 */
+/* D1/D2 触发行卡/注入行：卡=圆角面板（图3 形态），head=图标+标题+producer+摘要+右时间 */
 .cc-app .chat-notice {
   border: 1px solid var(--border); border-radius: var(--rad-sm);
   background: var(--panel); padding: 8px 12px;
@@ -447,9 +447,9 @@
   color: var(--text-3); font-size: var(--fs-micro); padding: 2px 10px; cursor: help;
 }
 
-/* D13 时钟词形（title 属性驱动，无独立元素——.chat-n-time 已在上面） */
+/* D13 时钟形态（title 属性驱动，无独立元素——.chat-n-time 已在上面） */
 
-/* D11 代码块头横幅（上游 CodeBlock/CodeToolbar 词形） */
+/* D11 代码块头横幅（上游 CodeBlock/CodeToolbar 形态） */
 .cc-app .md-code-block {
   margin: 10px 0; border: 1px solid var(--border); border-radius: var(--rad-sm);
   background: var(--panel-2); overflow: hidden;
@@ -471,7 +471,7 @@
 .cc-app .md-code-block:not(.wrap) .md-pre code { white-space: pre; }
 .cc-app .md-pre { margin: 10px 0; padding: 10px 12px; border-radius: var(--rad-sm); background: var(--panel-2); font-size: var(--fs-small); overflow-x: auto; }
 
-/* B 批：引用条（图2 词形 chip+打开）；#136 移到右侧第三栏顶部——composer 区不再被挤占，
+/* B 批：引用条（图2 形态 chip+打开）；#136 移到右侧第三栏顶部——composer 区不再被挤占，
  * 零引用槽空不占高，右栏资源 chip 照常现读。 */
 .cc-app .chat-refs-slot { width: 100%; flex: none; margin: 0 0 4px; }
 .cc-app .chat-refs-slot:empty { display: none; }
@@ -507,14 +507,14 @@
 
 .cc-app .chat-modal-miss { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; }
 
-/* B 批：内联 code 文件提及（上游 fileMention 词形——可点 chip） */
+/* B 批：内联 code 文件提及（上游 fileMention 形态——可点 chip） */
 .cc-app .chat-md code.md-mention {
   cursor: pointer; border-bottom: 1px dashed var(--border-2);
 }
 .cc-app .chat-md code.md-mention:hover { color: var(--accent); border-bottom-color: var(--accent); }
 
-/* Workflow 相位链图（2026-11-27 三次裁决：多起点徽章/条件分叉边带 on 词形标签/侧轨虚线；节点盒点击=弹窗编辑）
- * #108 边型分型：advance 素色实线 / judge 紫判断 / loop 橙回环 / fanout+join 蓝扇出——marker 每型一色；
+/* Workflow 相位链图（2026-11-27 三次裁决：多起点徽章/条件分叉边带 on 形态标签/侧轨虚线；节点盒点击=弹窗编辑）
+ * #108 边型分型：advance 素色实线 / judge 紫判断 / loop 橙回环 / fanout+join 蓝派发——marker 每型一色；
  * 回环走底部独立通道不穿盒；hover 节点=相关边高亮、其余边降透明（data-graph- 属性连边）；图例条在图下。 */
 .cc-app .wf-graph-scroll { overflow-x: auto; max-width: 100%; padding: 6px 2px 12px; -webkit-overflow-scrolling: touch; }
 .cc-app .wf-graph { position: relative; margin: 0 auto; }
@@ -692,7 +692,7 @@
 }
 .cc-app .chat-dock-chip:hover { border-color: var(--accent); color: var(--accent); }
 .cc-app .chat-dock-count { color: var(--accent); font-family: var(--mono); }
-/* #235 ContextPack 摘要卡（右栏候选检索投影——不冒充真实装配包）。 */
+/* #235 ContextPack 摘要卡（右栏候选检索投影——不谎称真实装配包）。 */
 .cc-app .chat-ctx-summary { margin: 6px 0 2px; }
 .cc-app .chat-ctx-card {
   display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left;
@@ -945,7 +945,7 @@
   .cc-app .chat-detail .chat-foot + .chat-send { margin-inline-start: auto; }
 }
 
-/* #9 P1-7 状态语义：彩色运行状态徽章（span 非按钮）+ 发送/停止按钮可见文字词形。 */
+/* #9 P1-7 状态语义：彩色运行状态徽章（span 非按钮）+ 发送/停止按钮可见文字形态。 */
 .cc-app .chat-status-badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px;
   border-radius: 999px; font-size: 12px; border: 1px solid var(--line, rgba(148, 163, 184, .35)); user-select: none; }
 .cc-app .chat-status-badge .chat-status-dot { width: 7px; height: 7px; border-radius: 50%; }

@@ -1,5 +1,5 @@
 // watch_stats_test.go —— 断流修复验收（issue #175）：
-// per-repo 错误隔离（单 repo 失败不饿死其余 repo）、部分成功拍 seen 落盘、
+// per-repo 错误隔离（单 repo 失败不饿死其余 repo）、部分成功轮 seen 落盘、
 // 连续全失败计数与恢复锚、Stats 投影。
 package ghwatch
 
@@ -55,7 +55,7 @@ func TestPollOnceIsolatesRepoFailure(t *testing.T) {
 		t.Fatalf("错误注记/FullFail 判定不符：%+v", ps)
 	}
 	if w.Stats().ConsecFail != 0 {
-		t.Fatalf("部分成功拍不计入连续失败：%+v", w.Stats())
+		t.Fatalf("部分成功轮不计入连续失败：%+v", w.Stats())
 	}
 }
 
@@ -76,7 +76,7 @@ func TestPollOnceFullFailCountsAndRecovers(t *testing.T) {
 		{Repo: "a-repo", Number: 5, State: "open", Title: "t5", Labels: []string{"needs-triage"}}}}
 	_, ps, _ := w.PollOnceTyped(context.Background())
 	if !ps.Recovered || ps.PrevFail != 3 || ps.New != 1 {
-		t.Fatalf("恢复拍锚不符：%+v", ps)
+		t.Fatalf("恢复轮锚不符：%+v", ps)
 	}
 	if st := w.Stats(); st.ConsecFail != 0 {
 		t.Fatalf("恢复后计数清零：%+v", st)
@@ -94,10 +94,10 @@ func TestPartialSuccessSavesSeen(t *testing.T) {
 	}
 	w := newStatsWatcher(t, list, []string{"a-repo", "b-repo"}, seen)
 	if _, _, err := w.PollOnceTyped(context.Background()); err == nil {
-		t.Fatal("预置：部分失败拍应带错误")
+		t.Fatal("预置：部分失败轮应带错误")
 	}
 	if _, err := os.Stat(seen); err != nil {
-		t.Fatalf("部分成功拍 seen 也应落盘（重启零重放——#175 缺口 2 消除）：%v", err)
+		t.Fatalf("部分成功轮 seen 也应落盘（重启零重放——#175 缺口 2 消除）：%v", err)
 	}
 	// 重启装载：已产条目不重放。
 	w2, err := New(eventbus.NewBus(nil), testScheme(t), list,
@@ -116,7 +116,7 @@ func TestStatsProjectsCumulative(t *testing.T) {
 		{Repo: "a-repo", Number: 1, State: "open", Title: "t1", Labels: []string{"needs-triage"}}}}}
 	w := newStatsWatcher(t, list, []string{"a-repo"}, "")
 	w.PollOnceTyped(context.Background())
-	w.PollOnceTyped(context.Background()) // 第二拍幂等跳过
+	w.PollOnceTyped(context.Background()) // 第二轮幂等跳过
 	st := w.Stats()
 	if st.Polls != 2 || st.Events != 1 || st.LastNew != 0 || st.LastPolled != 1 {
 		t.Fatalf("累计投影不符：%+v", st)

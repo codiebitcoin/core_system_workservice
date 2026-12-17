@@ -11,16 +11,16 @@
 //	② 正常收敛：status=converged ∧ phase=Reporting（失败/挂起/在途/等待审批一律保留）；
 //	③ 迁移轨迹：history 里存在 Analyzing→Reporting 的直迁行，且全程未进入
 //	   AwaitingApproval/Planning/Executing/Verifying/Deploying（从 Analyzing 直达 Reporting）；
-//	④ 判决证据：直迁边词或节点判词命中仅观察词形（observe-only/close/ignore）——
+//	④ 判决证据：直迁边词或节点判定结论命中仅观察形态（observe-only/close/ignore）——
 //	   纯 advance 走完序列而无任何判决留痕的 run 不判（证据不全=保留）；
 //	⑤ 只派判决：SubRuns 空 ∧ FanoutPlan 空 ∧ history 无 fanout-spawn/plan-spawn/inner
-//	   派发行 ∧ 无人工介入（Interventions 空）∧ 无开发者会话落稿（RawSessions 空）；
+//	   派发行 ∧ 无人工介入（Interventions 空）∧ 无开发者会话写入（RawSessions 空）；
 //	   NodeArtifacts 只允许 decision/verdict 角色行（judge 产物），出现 plan/summary/
 //	   acceptance/raw-session/DocumentDiff 等执行面产物即不判。
 package workflow
 
-// judgeOnlyEdges 仅观察判决的迁移边词/判词形（observe-only=内运维 judge 决议词、
-// close=关单词形、ignore=issue 三分判词——judge 判「不动手」的三种在册词形）。
+// judgeOnlyEdges 仅观察判决的迁移边词/判形态（observe-only=内运维 judge 决议词、
+// close=关单形态、ignore=issue 三分判定结论——judge 判「不动手」的三种在册形态）。
 var judgeOnlyEdges = map[string]bool{
 	"observe-only": true,
 	"close":        true,
@@ -37,7 +37,7 @@ var judgeOnlyExecPhases = map[string]bool{
 }
 
 // IsJudgeOnlyRun 该 run 是否「仅判定」（见文件头证据口径五条）。零值/在途 run 恒 false——
-// 本判定只对已收敛的终态投影有意义，读面（runs 列表投影）按行现算不落库。
+// 本判定只对已收敛的终态投影有意义，读面（runs 列表投影）按行现算不入库。
 func IsJudgeOnlyRun(rec RunRecord) bool {
 	// ① 事件父运行 + ② 正常收敛
 	if rec.ParentRun != 0 || rec.ReplayOf != 0 {
@@ -77,7 +77,7 @@ func IsJudgeOnlyRun(rec RunRecord) bool {
 	if !direct {
 		return false // 无 Analyzing→Reporting 直达轨迹=证据不全，保留记录
 	}
-	// ④' 判决证据：直迁边词优先；直迁行边词缺席时节点判词兜底（两处皆无=不判）
+	// ④' 判决证据：直迁边词优先；直迁行边词缺席时节点判定结论兜底（两处皆无=不判）
 	if !judged {
 		for _, nv := range rec.NodeVerdicts {
 			if judgeOnlyEdges[nv.Word] {

@@ -115,7 +115,7 @@ export function isRunStuck(run) {
 }
 
 /** 急救动作集：常规等待态=空集（折叠急救刀，只出等待说明行）；
- * 卡死/超时态=skip（+respawn，fanout 有子链除外）。 */
+ * 卡死/超时态=skip（+respawn，fanout 有子流程除外）。 */
 export function runRescueActionsOf(run) {
   const r = run || {};
   if (!r || String(r.status || '') !== 'suspended') return [];

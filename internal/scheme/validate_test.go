@@ -17,7 +17,7 @@ import (
 )
 
 // schemeSrcPath 权威 scheme.yaml 解析：CORE_SYSTEM_SCHEME 环境变量优先（与 cored 启动旗标
-// 同源词形）；缺省=仓库相对布局（workservice 与 core_design 同级 clone——Mac 侧布局）。
+// 同源形态）；缺省=仓库相对布局（workservice 与 core_design 同级 clone——Mac 侧布局）。
 func schemeSrcPath() string {
 	if v := strings.TrimSpace(os.Getenv("CORE_SYSTEM_SCHEME")); v != "" {
 		return v
@@ -178,7 +178,7 @@ func TestValidateSpecEnumRange(t *testing.T) {
 // TestValidateSpecUserBindingNotificationPref（#169 builtin-user-system 基础协议注册面）：
 // UserBinding kind 枚举（dsh-token|ldap|sso|web-session）越词拦/命中放行、user 必填段缺失拦；
 // NotificationPreference channels[].kind 枚举（im|email|webhook）越词拦、minLevel 枚举越词拦、
-// user/channels 必填段缺失拦；User.auth.tokenRefs 词形出现即形状校验（[]string，凭据引用式
+// user/channels 必填段缺失拦；User.auth.tokenRefs 形态出现即形状校验（[]string，凭据引用式
 // 零明文——值是否合法引用由存储层 credential 前缀闸管辖，准入只判形状）。
 func TestValidateSpecUserBindingNotificationPref(t *testing.T) {
 	s := mustRealScheme(t)
@@ -205,10 +205,10 @@ func TestValidateSpecUserBindingNotificationPref(t *testing.T) {
 	if err := validateKindDoc(t, s, "NotificationPreference", "apiVersion: core/v1\nkind: NotificationPreference\nmetadata: {name: np, scope: global}\nspec: {minLevel: info}\n"); err == nil || !strings.Contains(err.Error(), "user") {
 		t.Fatalf("NotificationPreference.user 必填段缺失应拦: %v", err)
 	}
-	// User.auth.tokenRefs：引用词形放行；非数组形状拦（出现即判形状——未知字段放行只对未声明字段）。
+	// User.auth.tokenRefs：引用形态放行；非数组形状拦（出现即判形状——未知字段放行只对未声明字段）。
 	userRef := "apiVersion: core/v1\nkind: User\nmetadata: {name: builtin-user, scope: global}\nspec:\n  display: 内置用户\n  auth:\n    mode: token\n    tokenRefs: [\"secret:dsh-console-token\"]\n  roles: [role/global/admin]\n"
 	if err := validateKindDoc(t, s, "User", userRef); err != nil {
-		t.Fatalf("User.auth.tokenRefs 引用词形应放行: %v", err)
+		t.Fatalf("User.auth.tokenRefs 引用形态应放行: %v", err)
 	}
 	if err := validateKindDoc(t, s, "User", "apiVersion: core/v1\nkind: User\nmetadata: {name: u, scope: global}\nspec: {display: u, auth: {mode: token, tokenRefs: not-a-list}}\n"); err == nil || !strings.Contains(err.Error(), "tokenRefs") {
 		t.Fatalf("tokenRefs 非数组应拦: %v", err)
@@ -258,7 +258,7 @@ func TestValidateSpecUnknownAndProsePass(t *testing.T) {
 
 // TestValidateWorkflowTransitions 对象声明表形态锚（对象声明表解析首段 v0.27，workflows
 // 规则 16）：spec.transitions 声明终态形态（scheme.yaml `?[]{from: Phase, on: string,
-// to: Phase}`）的校验闸门在位——好对象放行（apply 落库通道）、非数组拦、行非映射拦。
+// to: Phase}`）的校验闸门在位——好对象放行（apply 入库通道）、非数组拦、行非映射拦。
 func TestValidateWorkflowTransitions(t *testing.T) {
 	// 权威声明直读（fixture=冻结快照滞后于 v0.25 新增字段；同 TestValidateDocAuthoritativeScheme 口径）。
 	raw, err := os.ReadFile(schemeSrcPath())
@@ -274,7 +274,7 @@ func TestValidateWorkflowTransitions(t *testing.T) {
 	}
 	good := "apiVersion: core/v1\nkind: Workflow\nmetadata: {name: w, scope: global}\nspec:\n  transitions:\n  - {from: Idle, on: advance, to: Analyzing}\n  - {from: Idle, on: ApprovalRejected, to: Failed}\n"
 	if err := validateKindDoc(t, s, "Workflow", good); err != nil {
-		t.Fatalf("声明表好对象应放行（落库通道在位）: %v", err)
+		t.Fatalf("声明表好对象应放行（入库通道在位）: %v", err)
 	}
 	badList := "apiVersion: core/v1\nkind: Workflow\nmetadata: {name: w, scope: global}\nspec: {transitions: not-a-list}\n"
 	if err := validateKindDoc(t, s, "Workflow", badList); err == nil || !strings.Contains(err.Error(), "须为数组") {
@@ -450,17 +450,17 @@ func TestValidateDocAuthoritativeScheme(t *testing.T) {
 
 // TestValidateDocConnectorOpsFlow —— v0.49 R-7 随行件（R-TYPE 有规则即有 checker）：权威声明
 // ConnectorOps spec.flow（节点流转骨架）出现即校验形状——unit 枚举越界拦、节点行非映射拦、
-// 合法骨架（注册词形内 + op/connector/provider 接线字段）放行。
-// 词形锚随注册表现值派生（loop-163「执行单元三型 connectops|agent|service + gate 控制节点、
-// 旧 session 词形退役」后 fixture 声明已换词——探针不追词形，注册什么判什么）。
+// 合法骨架（注册形态内 + op/connector/provider 接线字段）放行。
+// 形态锚随注册表现值派生（loop-163「执行单元三型 connectops|agent|service + gate 控制节点、
+// 旧 session 形态退役」后 fixture 声明已换词——探针不追形态，注册什么判什么）。
 func TestValidateDocConnectorOpsFlow(t *testing.T) {
 	s := mustRealScheme(t)
-	// 合法骨架词形=注册枚举首词（声明演进零改测试）。
+	// 合法骨架形态=注册枚举首词（声明演进零改测试）。
 	reg := kindOf(t, s, "ConnectorOps")
 	flowDecl, _ := reg.Spec["flow"].(string)
 	unitVocab := connectorOpsUnitVocab(flowDecl)
 	if len(unitVocab) == 0 {
-		t.Fatal("ConnectorOps flow 声明缺 unit 词形（探针失据——声明面被移走时显式失败）")
+		t.Fatal("ConnectorOps flow 声明缺 unit 形态（探针失据——声明面被移走时显式失败）")
 	}
 	good := fmt.Sprintf(`apiVersion: core/v1
 kind: ConnectorOps
@@ -486,9 +486,9 @@ spec:
     nodes:
       - {name: analyze, unit: coroutine}
 `
-	// unit 词形随权威声明演进（#163/loop-163：执行单元三型 connectops|agent|service，
-	// gate=控制节点非执行单元；旧 session 词形退役）——词越界探针按注册表现值动态构造，
-	// 声明再演进此处零改动（不追词形）。
+	// unit 形态随权威声明演进（#163/loop-163：执行单元三型 connectops|agent|service，
+	// gate=控制节点非执行单元；旧 session 形态退役）——词越界探针按注册表现值动态构造，
+	// 声明再演进此处零改动（不追形态）。
 	outside := "coroutine"
 	for _, seg := range unitVocab {
 		if outside == seg {
@@ -496,7 +496,7 @@ spec:
 		}
 	}
 	if err := ValidateDoc(reg, []byte(badUnit)); err == nil {
-		t.Fatal("unit 枚举越界（注册词形外）应拦")
+		t.Fatal("unit 枚举越界（注册形态外）应拦")
 	}
 	badNode := `apiVersion: core/v1
 kind: ConnectorOps
@@ -523,7 +523,7 @@ spec:
 	}
 }
 
-// connectorOpsUnitVocab 从 flow 声明原文提取 unit 词形清单（枚举段 | 切分后逐词规整）——
+// connectorOpsUnitVocab 从 flow 声明原文提取 unit 形态清单（枚举段 | 切分后逐词规整）——
 // 词越界探针的注册表锚（声明演进零改测试；缺席=空表，调用方显式失败）。
 func connectorOpsUnitVocab(flowDecl string) []string {
 	d := parseDeclValue(flowDecl)

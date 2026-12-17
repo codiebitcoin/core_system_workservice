@@ -1,4 +1,4 @@
-/* i18n.js —— 控制台双语层（默认中文源词形，可切英文；字符串键=中文源词形，缺译回退键本身——
+/* i18n.js —— 控制台双语层（默认中文源形态，可切英文；字符串键=中文源形态，缺译回退键本身——
  * 诚实降级）。locale 持久化 localStorage('cc.locale')；切换经 subscribers 通知
  * （main.js 重绘侧栏壳+当前屏；屏内串经 t() 在渲染期解析——重绘即换语言，零热更新 hack）。
  * EN 词典本体在 ./locales/en.json（#36 JSON 迁移——词典是数据不是逻辑；i18n-en.js=装载器）。
@@ -15,7 +15,7 @@ try {
 } catch { /* 隐私模式/无 localStorage=内存态 */ }
 if (locale !== 'zh' && locale !== 'en') locale = 'zh';
 
-/* EN 词典：键=中文源词形，值=英文词形（本体在 ./locales/en.json，经 i18n-en.js 装载）。 */
+/* EN 词典：键=中文源形态，值=英文形态（本体在 ./locales/en.json，经 i18n-en.js 装载）。 */
 const en = new Map();
 let enLoaded = false;
 let enLoading = null;
@@ -40,7 +40,7 @@ export async function ensureLocale(l = locale) {
   if (l === 'en') await loadEnDict();
 }
 
-/** 当前词形解析：locale=zh（源语言）恒返回原文；en 查词典，缺译回退键本身。 */
+/** 当前形态解析：locale=zh（源语言）恒返回原文；en 查词典，缺译回退键本身。 */
 export function t(s) {
   if (locale === 'zh') return String(s);
   const d = DICTS[locale];
@@ -54,7 +54,7 @@ function notify() {
 }
 
 /** 切换语言：zh 立即生效；en 首次需要下载词典，返回 Promise（装完再通知重绘）。
- * 未注册词形=忽略（不炸运行态）。 */
+ * 未注册形态=忽略（不炸运行态）。 */
 export function setLocale(l) {
   if (l !== 'zh' && l !== 'en') return Promise.resolve();
   locale = l;

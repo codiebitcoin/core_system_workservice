@@ -73,9 +73,9 @@ func TestEventDetailFace(t *testing.T) {
 	if ev == nil || ev["eventId"] != e1.ID || ev["dedupKey"] != e1.DedupKey || ev["type"] != "DocApplied" {
 		t.Fatalf("event 直投应与发布回执同源：%v", ev)
 	}
-	// G-08 顶层词形平铺：归档行键同源直投（console 详情屏读顶层 type/level/involved/…）。
+	// G-08 顶层形态平铺：归档行键同源直投（console 详情屏读顶层 type/level/involved/…）。
 	if body["type"] != "DocApplied" || body["involved"] != "Agent/global/probe" || body["dedupKey"] != e1.DedupKey {
-		t.Fatalf("顶层词形平铺应与归档行同源：%v", body)
+		t.Fatalf("顶层形态平铺应与归档行同源：%v", body)
 	}
 	inv, _ := body["involvedRef"].(map[string]any)
 	if inv == nil || inv["kind"] != "Agent" || inv["scope"] != "global" || inv["name"] != "probe" {

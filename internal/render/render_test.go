@@ -27,7 +27,7 @@ func (f *fakeGetter) ListRenderObjects(_ context.Context, kind, _ string) ([]*Ob
 	return f.lists[kind], nil
 }
 
-// ErrNotFound 缺席词形（route 层 404 诚实词形；render 层直透错误）。
+// ErrNotFound 缺席形态（route 层 404 诚实形态；render 层直透错误）。
 type notFoundErr struct{}
 
 func (notFoundErr) Error() string { return "object not found" }
@@ -69,7 +69,7 @@ func TestRegistryResolve(t *testing.T) {
 	if !ok || id != "pageaudit-report" {
 		t.Fatalf("VerifyReport/markdown resolve=%q ok=%v want pageaudit-report", id, ok)
 	}
-	// 兜底词形：任意注册 kind 走 yaml-tree。
+	// 兜底形态：任意注册 kind 走 yaml-tree。
 	id, _, ok = reg.Resolve("Workflow", nil, "structured-tree")
 	if !ok || id != "yaml-tree" {
 		t.Fatalf("Workflow/structured-tree resolve=%q ok=%v want yaml-tree", id, ok)
@@ -79,7 +79,7 @@ func TestRegistryResolve(t *testing.T) {
 	if !ok || id != "yaml-tree" {
 		t.Fatalf("VerifyReport/structured-tree resolve=%q want yaml-tree", id)
 	}
-	// 格式缺席=不命中（诚实缺席词形）。
+	// 格式缺席=不命中（诚实缺席形态）。
 	if _, _, ok := reg.Resolve("Workflow", nil, "markdown"); ok {
 		t.Fatalf("Workflow/markdown 不应有适配器")
 	}
@@ -118,7 +118,7 @@ func TestPageAuditReportDiff(t *testing.T) {
 		t.Fatalf("markdown 应含 run 与 P0 趋势，得: %s", body)
 	}
 	if len(res.Assets) != 1 || res.Assets[0].URI != "file:///data/shots/02-login.png" {
-		t.Fatalf("assets 词形应含 file:// 截图，得 %+v", res.Assets)
+		t.Fatalf("assets 形态应含 file:// 截图，得 %+v", res.Assets)
 	}
 	if res.DiffFrom == nil {
 		t.Fatalf("diff=prev 应给 DiffFrom")
@@ -126,7 +126,7 @@ func TestPageAuditReportDiff(t *testing.T) {
 	if changed, _ := res.DiffFrom["changed"].(int); changed != 1 {
 		t.Fatalf("changed=%v want 1（verdict fail→pass）", res.DiffFrom["changed"])
 	}
-	// html 词形。
+	// html 形态。
 	res, err = ren.Render(context.Background(), Ref{Kind: "VerifyReport", Scope: "global", Name: "r2"}, "html", DiffOpts{})
 	if err != nil || !strings.Contains(string(res.Body), "<html") {
 		t.Fatalf("html 渲染失败: %v", err)
@@ -170,7 +170,7 @@ func TestYamlTree(t *testing.T) {
 		t.Fatalf("Render: %v", err)
 	}
 	if !strings.Contains(string(res.Body), `"kind": "Workflow"`) && !strings.Contains(string(res.Body), `"kind":"Workflow"`) {
-		t.Fatalf("structured-tree 应为 JSON 词形，得: %s", string(res.Body))
+		t.Fatalf("structured-tree 应为 JSON 形态，得: %s", string(res.Body))
 	}
 }
 
@@ -186,7 +186,7 @@ func TestAssetPathGate(t *testing.T) {
 	if err != nil || abs != "/data/shots/r1/01-login.png" {
 		t.Fatalf("abs=%q err=%v", abs, err)
 	}
-	// file:// 词形剥离。
+	// file:// 形态剥离。
 	abs, err = ResolveAssetPath([]string{"/data/shots"}, "file:///data/shots/r1/01.png")
 	if err != nil || abs != "/data/shots/r1/01.png" {
 		t.Fatalf("file:// abs=%q err=%v", abs, err)

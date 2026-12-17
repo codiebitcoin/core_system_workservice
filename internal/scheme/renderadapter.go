@@ -1,13 +1,13 @@
-// renderadapter.go —— builtin RenderAdapter kind 的 spec 词形校验（issue #394）。
+// renderadapter.go —— builtin RenderAdapter kind 的 spec 形态校验（issue #394）。
 //
 // RenderAdapter 走既有 Kind 注册闸（core/scheme.yaml / Scheme 对象声明即注册，未注册即
-// 400 词形闸——concepts/core.md）；本文件只补 kind 专属 spec 的词形枚举校验：
+// 400 形态闸——concepts/core.md）；本文件只补 kind 专属 spec 的形态枚举校验：
 //
 //	match.kinds 非空；input ∈ object-yaml|doc-raw|file-dir|event-stream；
 //	output.formats ⊆ structured-tree|markdown|html|png-gallery|metrics-diff；
 //	diff ∈ ""|none|field|verdict；assets[].uri 前缀 ∈ file://|obj://|doc://（file:// 须带根）；entry 非空。
 //
-// 声明对象与既有对象面同口径落 docs DB（apply 闸→Lookup 命中本 kind→本校验词形闸）。
+// 声明对象与既有对象面同口径落 docs DB（apply 闸→Lookup 命中本 kind→本校验形态闸）。
 package scheme
 
 import (
@@ -15,7 +15,7 @@ import (
 	"strings"
 )
 
-// RenderAdapter spec 词表（issue #394 裁决词形；与 /v1/render/adapters 投影同词）。
+// RenderAdapter spec 词表（issue #394 裁决形态；与 /v1/render/adapters 投影同词）。
 const (
 	RenderAdapterKind = "RenderAdapter"
 
@@ -31,8 +31,8 @@ var (
 	raAllowedURI     = []string{"file://", "obj://", "doc://"}
 )
 
-// ValidateRenderAdapterSpec RenderAdapter spec 词形闸（map 词形=落库对象的 spec 区）。
-// 声明面词形（scheme.yaml 的 "!{...}" 字符串行）不经此闸——那由启动自检的 kind 结构检查兜住。
+// ValidateRenderAdapterSpec RenderAdapter spec 形态闸（map 形态=入库对象的 spec 区）。
+// 声明面形态（scheme.yaml 的 "!{...}" 字符串行）不经此闸——那由启动自检的 kind 结构检查兜住。
 func ValidateRenderAdapterSpec(spec map[string]any) error {
 	if spec == nil {
 		return fmt.Errorf("scheme: RenderAdapter spec 缺席")
@@ -43,11 +43,11 @@ func ValidateRenderAdapterSpec(spec map[string]any) error {
 	if len(kinds) == 0 {
 		return fmt.Errorf("scheme: RenderAdapter spec.match.kinds 不能为空")
 	}
-	// input 词形
+	// input 形态
 	if in := strings.TrimSpace(word(spec["input"])); in != "" && !containsWord(raAllowedInputs, in) {
 		return fmt.Errorf("scheme: RenderAdapter spec.input %q 不在词表 %v", in, raAllowedInputs)
 	}
-	// output.formats 词形
+	// output.formats 形态
 	outMap, _ := spec["output"].(map[string]any)
 	formats := wordList(outMap["formats"])
 	if len(formats) == 0 {
@@ -58,11 +58,11 @@ func ValidateRenderAdapterSpec(spec map[string]any) error {
 			return fmt.Errorf("scheme: RenderAdapter spec.output.formats %q 不在词表 %v", f, raAllowedOutputs)
 		}
 	}
-	// diff 词形（against 规则为自由词形：上一版 run 锚规则由 renderer 实现解释）
+	// diff 形态（against 规则为自由形态：上一版 run 锚规则由 renderer 实现解释）
 	if d := strings.TrimSpace(word(spec["diff"])); !containsWord(raAllowedDiff, d) {
 		return fmt.Errorf("scheme: RenderAdapter spec.diff %q 不在词表（none|field|verdict）", d)
 	}
-	// assets URI 词形（file:// 须带根——白名单根缺根=声明无效）
+	// assets URI 形态（file:// 须带根——白名单根缺根=声明无效）
 	if assets, ok := spec["assets"].([]any); ok {
 		for i, a := range assets {
 			am, _ := a.(map[string]any)
@@ -75,7 +75,7 @@ func ValidateRenderAdapterSpec(spec map[string]any) error {
 			}
 			if strings.HasPrefix(uri, "file://") && strings.TrimSpace(strings.TrimPrefix(uri, "file://")) == "" {
 				if root := strings.TrimSpace(word(am["root"])); root == "" {
-					return fmt.Errorf("scheme: RenderAdapter spec.assets[%d] file:// 词形须带白名单根（uri 内或 root 字段）", i)
+					return fmt.Errorf("scheme: RenderAdapter spec.assets[%d] file:// 形态须带白名单根（uri 内或 root 字段）", i)
 				}
 			}
 		}

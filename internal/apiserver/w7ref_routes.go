@@ -2,7 +2,7 @@
 //
 // 端点（均为 GET，写方法落既有兜底 405）：
 //
-//	GET /v1/refs                        全量索引（?id= / ?type= 过滤；type=gh.issue 等规范化词形）
+//	GET /v1/refs                        全量索引（?id= / ?type= 过滤；type=gh.issue 等规范化形态）
 //	GET /v1/refs/apply?kind=&scope=&name=&rv=&ts=   DocApplied 下钻：apply_log 行 + doc_history rev
 //
 // 接线说明：受本批次文件互斥约束（只新增 w7ref_* 文件，不改 server.go / routes_*.go），
@@ -60,7 +60,7 @@ func registerW7RefRoutes(d *deps, mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, ix.Payload())
 	})
-	// DocApplied 下钻读面：rv/ts 双锚精确匹配一行；未命中=404（不拿相邻版本冒充）。
+	// DocApplied 下钻读面：rv/ts 双锚精确匹配一行；未命中=404（不拿相邻版本谎称）。
 	mux.HandleFunc("GET /v1/refs/apply", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		obj := q.Get("obj")
@@ -71,7 +71,7 @@ func registerW7RefRoutes(d *deps, mux *http.ServeMux) {
 		}
 		rv, err := strconv.ParseInt(q.Get("rv"), 10, 64)
 		if err != nil || rv <= 0 {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "rv 必须为正整数（乐观锁词形）"})
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "rv 必须为正整数（乐观锁形态）"})
 			return
 		}
 		if d == nil {

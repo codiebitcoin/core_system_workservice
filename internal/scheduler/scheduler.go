@@ -1,17 +1,17 @@
 // scheduler.go —— TaskScheduler tick 循环（多任务并发调度器主体，薄组件）。
 //
 // 设计依据：runtime/task-scheduler.md §1-§4 与 concepts/task-scheduler.md。拓扑：
-// Task 对象（docs DB）→ 每拍读全部 Task（跨 scope）→ 依赖/冲突/上限（plan.go 纯函数）
+// Task 对象（docs DB）→ 每轮读全部 Task（跨 scope）→ 依赖/冲突/上限（plan.go 纯函数）
 // → 写 status（repository 系统写，fieldManager=task-scheduler——P2 status 单一写者）+
 // TaskStateChanged 事件（引擎内部源 source=core，dedup=task:<id>:<phase>）→ POST 宿主
 // /task/spawn（每任务一个 dsh session；与 wake 桥同族：固定载荷不进 shell、loopback、超时 5s）。
 //
 // 边界（与 wake 桥同款红线）：
-//   - 只在部署侧显式配置 CORE_SYSTEM_TASK_SPAWN_ADDR 时拉起；缺席=spawn 关断保持 ready，
+//   - 只在部署侧显式配置 CORE_SYSTEM_TASK_SPAWN_ADDR 时启动；缺席=spawn 关断保持 ready，
 //     lastError 可见 + 退避重试（不热循环刷日志/刷库）。
-//   - 调度器只做「选任务 + 限并发 + 拉起 + 状态」；执行/验证/落地复用既有 Agent/Apply/Verify。
-//   - spawn 失败不翻转调度面（任务保持 ready 下拍退避重试）；写面乐观锁冲突=下拍重读重试。
-//   - 配置=scheme runtime.taskScheduler 每拍热读（Apply 即时生效）；enabled=false 本拍零动作。
+//   - 调度器只做「选任务 + 限并发 + 启动 + 状态」；执行/验证/落地复用既有 Agent/Apply/Verify。
+//   - spawn 失败不翻转调度面（任务保持 ready 下轮退避重试）；写面乐观锁冲突=下轮重读重试。
+//   - 配置=scheme runtime.taskScheduler 每轮热读（Apply 即时生效）；enabled=false 本轮零动作。
 package scheduler
 
 import (
@@ -54,9 +54,9 @@ const (
 	FieldManager = "task-scheduler"
 	// EnvSpawnAddr 宿主 spawn 桥地址 env（127.0.0.1 随机端口；缺席=spawn 关断）。
 	EnvSpawnAddr = "CORE_SYSTEM_TASK_SPAWN_ADDR"
-	// EnvTickMs 拍间隔 env（毫秒；缺省 5000）。
+	// EnvTickMs 轮间隔 env（毫秒；缺省 5000）。
 	EnvTickMs = "CORE_SYSTEM_SCHEDULER_TICK_MS"
-	// DefaultTick 缺省拍间隔。
+	// DefaultTick 缺省轮间隔。
 	DefaultTick = 5 * time.Second
 	// SpawnTimeout 单次 spawn POST 超时（与 wake 桥同值）。
 	SpawnTimeout = 5 * time.Second
@@ -72,7 +72,7 @@ type CancelSource interface {
 
 // Options 装配项（零值可用：tick=缺省、spawn 关断、stderr 注记、time.Now）。
 type Options struct {
-	Tick      time.Duration // 拍间隔（缺省 DefaultTick；env CORE_SYSTEM_SCHEDULER_TICK_MS 装配层可覆写）
+	Tick      time.Duration // 轮间隔（缺省 DefaultTick；env CORE_SYSTEM_SCHEDULER_TICK_MS 装配层可覆写）
 	SpawnAddr string        // 宿主 spawn 桥地址（host:port 或 http://host:port；空=关断）
 	Sessions  SessionSource // 会话终结信号读口面（G-08 done 判定——nil=判定关断既有行为面）
 	Verify    VerifySource  // Verify 通过回写证据
@@ -98,7 +98,7 @@ type Scheduler struct {
 
 	mu                   sync.Mutex
 	readySince           map[string]time.Time // ready 起算（等待时长排序输入）
-	leases               map[string]time.Time // 租约起点（taskId → 本轮拉起时刻）
+	leases               map[string]time.Time // 租约起点（taskId → 本轮启动时刻）
 	leaseRV              map[string]int64     // 租约锚定的对象 rv（Task watchdog 规则12：rv 推进=活性，2026-11-28）
 	backoff              map[string]time.Time // spawn 退避（taskId → 下次允许尝试时刻）
 	spawnFails           map[string]int       // spawn 连败计数（退避步进；成功清零）
@@ -112,7 +112,7 @@ type Scheduler struct {
 	adopted              bool                 // 孤儿认领已扫档（本轮进程一次——orders() 幂等闸）
 }
 
-// New 构建调度器（cancels/applies 可为 nil=取消扫描/Apply 关口冲突拦截关断；spawn 地址空=拉起关断保持 ready）。
+// New 构建调度器（cancels/applies 可为 nil=取消扫描/Apply 关口冲突拦截关断；spawn 地址空=启动关断保持 ready）。
 func New(repo repository.Repository, bus *eventbus.Bus, sch *scheme.Scheme, cancels CancelSource, applies ApplyLogSource, opts Options) *Scheduler {
 	tick := opts.Tick
 	if tick <= 0 {
@@ -157,7 +157,7 @@ func New(repo repository.Repository, bus *eventbus.Bus, sch *scheme.Scheme, canc
 // SpawnEnabled spawn 桥装配态（stderr 装配锚报告用）。
 func (s *Scheduler) SpawnEnabled() bool { return s != nil && s.url != "" }
 
-// Interval 拍间隔（stderr 装配锚报告用）。
+// Interval 轮间隔（stderr 装配锚报告用）。
 func (s *Scheduler) Interval() time.Duration {
 	if s == nil {
 		return 0
@@ -165,7 +165,7 @@ func (s *Scheduler) Interval() time.Duration {
 	return s.tick
 }
 
-// Run 主循环（ctx 取消即退场；首拍即跑——装配后无需等满一个间隔）。
+// Run 主循环（ctx 取消即退场；首轮即跑——装配后无需等满一个间隔）。
 func (s *Scheduler) Run(ctx context.Context) {
 	s.Tick(ctx)
 	tk := time.NewTicker(s.tick)
@@ -180,8 +180,8 @@ func (s *Scheduler) Run(ctx context.Context) {
 	}
 }
 
-// Tick 每拍：热读配置 → 读全部 Task（跨 scope）→ 取消扫描 → 租约回收 → 依赖/冲突/上限
-// → 写面 + 事件 → spawn。任一读面失败=本拍跳过（可丢语义，下拍重试）。
+// Tick 每轮：热读配置 → 读全部 Task（跨 scope）→ 取消扫描 → 租约回收 → 依赖/冲突/上限
+// → 写面 + 事件 → spawn。任一读面失败=本轮跳过（可丢语义，下轮重试）。
 func (s *Scheduler) Tick(ctx context.Context) {
 	cfg := ConfigOf(s.sch)
 	if !cfg.Enabled {
@@ -189,7 +189,7 @@ func (s *Scheduler) Tick(ctx context.Context) {
 	}
 	objs, err := s.repo.List(ctx, TaskKind, "")
 	if err != nil {
-		s.logf("枚举 Task 对象失败（本拍跳过）: %v", err)
+		s.logf("枚举 Task 对象失败（本轮跳过）: %v", err)
 		return
 	}
 	now := s.now()
@@ -218,7 +218,7 @@ func (s *Scheduler) Tick(ctx context.Context) {
 		bySession[id] = st.AgentSession
 	}
 	s.trackReady(byPhase, now)
-	s.adoptOrphanLeases(ctx, views, now) // 孤儿租约认领（首拍扫档——重启前在途 running 不悬空）
+	s.adoptOrphanLeases(ctx, views, now) // 孤儿租约认领（首轮扫档——重启前在途 running 不悬空）
 	s.watchLeases(views, now)            // Task watchdog 规则12（2026-11-28）：rv 推进=活性心跳，租约续期/首见认领
 	s.scanCancels()
 	s.applyCancels(ctx, byObj, byPhase)
@@ -226,15 +226,15 @@ func (s *Scheduler) Tick(ctx context.Context) {
 	// 会话终结→done 观察（G-08/H4——先于冲突链/dispatch）：SessionEnded 只是触发信号，
 	// 迁移 done 另需 Verify 通过回写证据；缺证据留缺口（规则12）。
 	s.observeSessionEnds(ctx, byObj, byPhase, bySession)
-	// Apply 关口冲突链（BUG-013）：扫描 409 冲突行 → 实质冲突判定 → 上抛/挂起；裁决事件两路
-	// 落面；让位复位。在 Plan 之前——挂起任务不参选不重试（恢复仍由本拍裁决/复位承担）。
+	// Apply 关口冲突链（BUG-013）：扫描 409 冲突行 → 实质冲突判定 → 上报/挂起；裁决事件两路
+	// 落面；让位复位。在 Plan 之前——挂起任务不参选不重试（恢复仍由本轮裁决/复位承担）。
 	s.scanApplyConflicts(ctx, byView, cfg, byObj)
 	s.resolveConflicts(ctx, byObj, byView)
 	s.resumeHeld(ctx, byObj, byView)
 	s.dispatch(ctx, byObj, views, cfg, now)
 }
 
-// trackReady ready 起算维护（等待时长排序输入；非 ready 清除——重启后从首拍起算）。
+// trackReady ready 起算维护（等待时长排序输入；非 ready 清除——重启后从首轮起算）。
 func (s *Scheduler) trackReady(byPhase map[string]string, now time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -255,14 +255,14 @@ func (s *Scheduler) trackReady(byPhase map[string]string, now time.Time) {
 }
 
 // scanCancels 扫 eventLog 中 TaskCancelRequested（involved=Task/<scope>/<name>）→ 入待取消集。
-// 归档游标+事件 ID 去重：同一事件只处置一次；扫描失败=本拍跳过（可丢语义，下拍续扫）。
+// 归档游标+事件 ID 去重：同一事件只处置一次；扫描失败=本轮跳过（可丢语义，下轮续扫）。
 func (s *Scheduler) scanCancels() {
 	if s.cancels == nil {
 		return
 	}
 	rows, err := s.cancels.QueryEvents(opslog.EventQuery{Type: EventTypeCancel, Limit: opslog.MaxEventLimit})
 	if err != nil {
-		s.logf("取消事件扫描失败（本拍跳过）: %v", err)
+		s.logf("取消事件扫描失败（本轮跳过）: %v", err)
 		return
 	}
 	s.mu.Lock()
@@ -273,7 +273,7 @@ func (s *Scheduler) scanCancels() {
 		}
 		s.cancelSeen[r.EventID] = true
 		id := strings.TrimPrefix(strings.TrimSpace(r.Involved), TaskKind+"/")
-		if id == "" || id == r.Involved { // involved 非本域词形——忽略
+		if id == "" || id == r.Involved { // involved 非本域形态——忽略
 			continue
 		}
 		s.cancelPending[id] = true
@@ -281,7 +281,7 @@ func (s *Scheduler) scanCancels() {
 }
 
 // applyCancels 处置待取消集：非 running 直接 canceled；running/verifying 先注记等自然结束
-// （lastAction 写明，幂等免重复写）；终态=落账出集。
+// （lastAction 写明，幂等免重复写）；终态=入库出集。
 func (s *Scheduler) applyCancels(ctx context.Context, byObj map[string]*repository.Object, byPhase map[string]string) {
 	s.mu.Lock()
 	pending := make([]string, 0, len(s.cancelPending))
@@ -292,18 +292,18 @@ func (s *Scheduler) applyCancels(ctx context.Context, byObj map[string]*reposito
 	for _, id := range pending {
 		o, ok := byObj[id]
 		if !ok {
-			continue // 任务不在册（未落库/已删）——留集待下拍（事件先行于对象词形）
+			continue // 任务不在册（未入库/已删）——留集待下轮（事件先行于对象形态）
 		}
 		phase := byPhase[id]
 		switch phase {
 		case PhaseDone, PhaseFailed, PhaseCanceled:
 			s.mu.Lock()
-			delete(s.cancelPending, id) // 已终态：取消请求落账完成，出集
+			delete(s.cancelPending, id) // 已终态：取消请求入库完成，出集
 			s.mu.Unlock()
 		case PhaseRunning, PhaseVerifying:
 			action := "已请求取消：等待自然结束后迁移 canceled（TaskCancelRequested）"
 			if err := s.writeStatus(ctx, o, statusPatch{LastAction: &action}, "scheduler:cancel-request"); err != nil {
-				s.logf("任务 %s 取消注记写面失败（下拍重试）: %v", id, err)
+				s.logf("任务 %s 取消注记写面失败（下轮重试）: %v", id, err)
 			}
 		default:
 			action := "已取消（TaskCancelRequested）"
@@ -311,7 +311,7 @@ func (s *Scheduler) applyCancels(ctx context.Context, byObj map[string]*reposito
 			if err := s.writeStatus(ctx, o, statusPatch{
 				Phase: PhaseCanceled, LastAction: &action, LastError: &cleared,
 			}, "scheduler:cancel"); err != nil {
-				s.logf("任务 %s 取消写面失败（下拍重试）: %v", id, err)
+				s.logf("任务 %s 取消写面失败（下轮重试）: %v", id, err)
 				continue
 			}
 			s.publishState(id, PhaseCanceled)
@@ -324,7 +324,7 @@ func (s *Scheduler) applyCancels(ctx context.Context, byObj map[string]*reposito
 }
 
 // recoverLeases 租约回收：running 超过生效租约无进展 → ready（attempts+1）/failed（超上限）。
-// 租约起点=进程内本轮拉起时刻（重启后零值=首拍观察起算，不判过期——保守不误杀）。
+// 租约起点=进程内本轮启动时刻（重启后零值=首轮观察起算，不判过期——保守不误杀）。
 func (s *Scheduler) recoverLeases(ctx context.Context, byObj map[string]*repository.Object, byView map[string]TaskView, cfg Config, now time.Time) {
 	s.mu.Lock()
 	started := make(map[string]time.Time, len(s.leases))
@@ -357,17 +357,17 @@ func (s *Scheduler) recoverLeases(ctx context.Context, byObj map[string]*reposit
 		if d.Phase == PhaseReady {
 			att := v.Attempts + 1
 			patch.Attempts = &att
-			action := fmt.Sprintf("第 %d/%d 次拉起：租约停更回收后自动重拉（规则12 自动保活）", att, cfg.MaxAttempts)
+			action := fmt.Sprintf("第 %d/%d 次启动：租约停更回收后自动重拉（规则12 自动保活）", att, cfg.MaxAttempts)
 			patch.LastAction = &action
 		} else {
 			// 重拉耗尽=failed 终态（规则12）：lastAction/lastError 带判定证据与状态查询锚，
-			// 事件只带指针（involved=#/task/:id 同源词形），接收方无需二次考古。
+			// 事件只带指针（involved=#/task/:id 同源形态），接收方无需二次考古。
 			action := fmt.Sprintf("重拉耗尽（attempts=%d/%d）：停滞判定 failed，转人工（状态 #/task/%s）", v.Attempts, cfg.MaxAttempts, id)
 			reason := fmt.Sprintf("%s；判定证据：rv=%d 停更超 %s；状态查询 #/task/%s", d.Reason, v.RV, LeaseTTLFor(v, cfg), id)
 			patch.LastAction, patch.LastError = &action, &reason
 		}
 		if err := s.writeStatus(ctx, o, patch, "scheduler:lease-recover"); err != nil {
-			s.logf("任务 %s 租约回收写面失败（下拍重试）: %v", id, err)
+			s.logf("任务 %s 租约回收写面失败（下轮重试）: %v", id, err)
 			continue
 		}
 		s.publishState(id, d.Phase)
@@ -385,8 +385,8 @@ func (s *Scheduler) recoverLeases(ctx context.Context, byObj map[string]*reposit
 // watchLeases Task watchdog 规则12 首段（2026-11-28 用户裁定「服务启动后应有 watchdog 遍历
 // 未结束的 agent，自动保活」/ workservice issue #1）：租约活性改账目真相源——docs 对象
 // resourceVersion 推进=活性心跳（执行体/runner 任何 status 写面都推 rv），租约随之续期；
-// rv 停更超 leaseTtl=悬挂（不管哪个 core 拉起的——loop-87 跨域 running 盲区由此收口：
-// orphan_lease 的「跨域不认领」在 rv 面下不再存在，authority 照常回收他 core 拉起的死任务）。
+// rv 停更超 leaseTtl=悬挂（不管哪个 core 启动的——loop-87 跨域 running 盲区由此收口：
+// orphan_lease 的「跨域不认领」在 rv 面下不再存在，authority 照常回收他 core 启动的死任务）。
 // 首见 running 无租约条目=认领。
 func (s *Scheduler) watchLeases(views []TaskView, now time.Time) {
 	s.mu.Lock()
@@ -446,7 +446,7 @@ func (s *Scheduler) dispatch(ctx context.Context, byObj map[string]*repository.O
 		cur := TaskPhase(o.Content)
 		// 1) phase 写面（queued/blocked→ready、→blocked；ready 保持=仅排队原因更新）。
 		if d.Phase != "" && d.Phase != cur && !CanMigrate(cur, d.Phase) {
-			continue // 闭合集外迁移拒绝（对象被并发改写等竞态——下拍重读重判）
+			continue // 闭合集外迁移拒绝（对象被并发改写等竞态——下轮重读重判）
 		}
 		if d.Phase != "" && d.Phase != cur {
 			cleared := ""
@@ -455,7 +455,7 @@ func (s *Scheduler) dispatch(ctx context.Context, byObj map[string]*repository.O
 				patch.LastError = &d.Reason
 			}
 			if err := s.writeStatus(ctx, o, patch, "scheduler:phase:"+d.Phase); err != nil {
-				s.logf("任务 %s 迁移 %s→%s 写面失败（下拍重试）: %v", id, cur, d.Phase, err)
+				s.logf("任务 %s 迁移 %s→%s 写面失败（下轮重试）: %v", id, cur, d.Phase, err)
 				continue
 			}
 			s.publishState(id, d.Phase)
@@ -463,13 +463,13 @@ func (s *Scheduler) dispatch(ctx context.Context, byObj map[string]*repository.O
 		} else if d.Reason != "" && d.Reason != TaskLastError(o.Content) {
 			// 保持原 phase 仅原因更新（排队原因可见不静默——幂等免写由等值比对承担）。
 			if err := s.writeStatus(ctx, o, statusPatch{LastError: &d.Reason}, "scheduler:queue-reason"); err != nil {
-				s.logf("任务 %s 排队原因写面失败（下拍重试）: %v", id, err)
+				s.logf("任务 %s 排队原因写面失败（下轮重试）: %v", id, err)
 			}
 		}
-		// 2) 拉起：ready → 租约 → spawn。
+		// 2) 启动：ready → 租约 → spawn。
 		if d.Start {
 			if cur != PhaseReady {
-				continue // 迁移写面未落（冲突/失败）——本拍不拉起（状态单一写者不与库内失配）
+				continue // 迁移写面未落（冲突/失败）——本轮不启动（状态单一写者不与库内失配）
 			}
 			if !s.spawnAllowed(id, now) {
 				continue // spawn 退避中（不热循环）
@@ -489,17 +489,17 @@ func (s *Scheduler) spawnAllowed(id string, now time.Time) bool {
 	return true
 }
 
-// spawn 单任务拉起：写 status=running + 发 TaskStateChanged → 生成任务文件 → POST
-// /task/spawn → 租约/回执落面（§3 步骤 5 次序——先占额再拉起）。失败=回退 ready +
+// spawn 单任务启动：写 status=running + 发 TaskStateChanged → 生成任务文件 → POST
+// /task/spawn → 租约/回执落面（§3 步骤 5 次序——先占额再启动）。失败=回退 ready +
 // lastError 可见 + 退避（§4 宿主 spawn 桥契约）。
 func (s *Scheduler) spawn(ctx context.Context, o *repository.Object, id string, now time.Time) {
-	// 1) 先占额：running 写面 + 事件（失败=不拉起，下拍重试——状态单一写者不悬空）。
-	// 规则12 自动保活留痕：重拉次数写进 lastAction（第 N/M 次拉起），任务中心/详情直读可见。
+	// 1) 先占额：running 写面 + 事件（失败=不启动，下轮重试——状态单一写者不悬空）。
+	// 规则12 自动保活留痕：重拉次数写进 lastAction（第 N/M 次启动），任务中心/详情直读可见。
 	_, st, _ := Parse(o.Content)
-	action := fmt.Sprintf("第 %d/%d 次拉起（spawn）", st.Attempts+1, ConfigOf(s.sch).MaxAttempts)
+	action := fmt.Sprintf("第 %d/%d 次启动（spawn）", st.Attempts+1, ConfigOf(s.sch).MaxAttempts)
 	cleared := ""
 	if err := s.writeStatus(ctx, o, statusPatch{Phase: PhaseRunning, LastAction: &action, LastError: &cleared}, "scheduler:spawn"); err != nil {
-		s.logf("任务 %s running 写面失败（本拍不拉起）: %v", id, err)
+		s.logf("任务 %s running 写面失败（本轮不启动）: %v", id, err)
 		return
 	}
 	s.publishState(id, PhaseRunning)
@@ -590,11 +590,11 @@ func (s *Scheduler) spawn(ctx context.Context, o *repository.Object, id string, 
 		fresh, err := s.repo.Get(ctx, TaskKind, o.Scope, o.Name)
 		if err == nil {
 			if err := s.writeStatus(ctx, fresh, statusPatch{AgentSession: &hint}, "scheduler:agent-session"); err == nil {
-				*o = *fresh // 本拍后续写面续用新 rv
+				*o = *fresh // 本轮后续写面续用新 rv
 			}
 		}
 	}
-	s.logf("任务 %s 已拉起（taskPath=%s status=%s session=%s）", id, taskPath, ack.Status, ack.SessionHint)
+	s.logf("任务 %s 已启动（taskPath=%s status=%s session=%s）", id, taskPath, ack.Status, ack.SessionHint)
 }
 
 // spawnFail spawn 失败落面：回退 ready + lastError 可见 + 退避步进（指数封顶；
@@ -610,15 +610,15 @@ func (s *Scheduler) spawnFail(ctx context.Context, o *repository.Object, id, rea
 	s.backoff[id] = now.Add(backoff)
 	s.mu.Unlock()
 	lastErr := fmt.Sprintf("spawn 失败（第 %d 次，%s 后重试）：%s", fails, backoff, reason)
-	action := "拉起失败，保持 ready 退避重试"
+	action := "启动失败，保持 ready 退避重试"
 	if err := s.writeStatus(ctx, o, statusPatch{Phase: PhaseReady, LastError: &lastErr, LastAction: &action}, "scheduler:spawn-fail"); err != nil {
-		s.logf("任务 %s spawn 失败写面失败（下拍重试）: %v", id, err)
+		s.logf("任务 %s spawn 失败写面失败（下轮重试）: %v", id, err)
 	}
-	s.publishState(id, PhaseReady) // 回队列（事件与迁移同拍口径）
+	s.publishState(id, PhaseReady) // 回队列（事件与迁移同轮口径）
 	s.logf("任务 %s spawn 失败保持 ready（%s）", id, lastErr)
 }
 
-// writeStatus Task.status 系统写面（fieldManager=task-scheduler；乐观锁冲突=调用方下拍重读
+// writeStatus Task.status 系统写面（fieldManager=task-scheduler；乐观锁冲突=调用方下轮重读
 // 重试；等值=零改动免写——幂等不刷库）。
 func (s *Scheduler) writeStatus(ctx context.Context, o *repository.Object, p statusPatch, reasonRef string) error {
 	out, changed, err := WriteStatus(o.Content, p)
@@ -633,7 +633,7 @@ func (s *Scheduler) writeStatus(ctx context.Context, o *repository.Object, p sta
 	if _, _, err := s.repo.Write(ctx, &next, FieldManager, reasonRef); err != nil {
 		return err
 	}
-	o.Content = out // 本拍内续用（rv 由仓库推进；再写前需重取——spawn 回执路径已处理）
+	o.Content = out // 本轮内续用（rv 由仓库推进；再写前需重取——spawn 回执路径已处理）
 	return nil
 }
 
@@ -652,7 +652,7 @@ func (s *Scheduler) publishState(id, phase string) {
 
 // publishStalled 重拉耗尽后的错误链（规则12 自动保活链末段 / event.md 规则14c④）：
 // TaskStalled(error) 报「停滞事实」，Escalate 报「人工兜底」。事件只带指针——involved=
-// Task/<id> 对应状态查询锚 #/task/<id>，诊断载荷（lastAction/判定证据/查询锚）随同拍
+// Task/<id> 对应状态查询锚 #/task/<id>，诊断载荷（lastAction/判定证据/查询锚）随同轮
 // Task.status 落面，接收方点开即可直查。dedup 每任务一次（failed 终态零出边，不刷风暴）。
 func (s *Scheduler) publishStalled(id string, now time.Time) {
 	level := "error" // scheme 注册表缺 TaskStalled 行时仍按 error 人注意级发出（缺口可见不静默）
@@ -695,7 +695,7 @@ func writeTaskFile(id string, spec Spec, grantTtl int64) (string, error) {
 		"agent":          spec.Agent,
 		"priority":       spec.Priority,
 		// 行为规则随任务文件下发（执行体 prompt=任务文件；req-ask-answer-ref-conflict-gate：
-		// 回答≠直接落库，规则必须进提示词，不能只靠代码硬编码——与 chat prefix/执行体
+		// 回答≠直接入库，规则必须进提示词，不能只靠代码硬编码——与 chat prefix/执行体
 		// ContextPack 同一真相源 internal/promptrule）。bugDocFirstRule：bug 处置文档先行
 		// （R-DOC-12，#448）——领单第一步核对文档，核对注记先于代码 commit。
 		"answerRefRule":   promptrule.AnswerRefConflictRule(),
@@ -746,7 +746,7 @@ func TaskLastError(content []byte) string {
 
 func readyAction(d Decision) string {
 	if d.Start {
-		return "就绪（依赖/冲突/上限通过，待拉起）"
+		return "就绪（依赖/冲突/上限通过，待启动）"
 	}
 	if d.Reason != "" {
 		return "排队中（原因见 lastError）"

@@ -94,7 +94,7 @@ func (c *CredentialScanner) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-tk.C:
-			_, _ = c.Scan(ctx) // 扫描失败不中断下一拍（可丢语义，下一拍照常）
+			_, _ = c.Scan(ctx) // 扫描失败不中断下一轮（可丢语义，下一轮照常）
 		}
 	}
 }

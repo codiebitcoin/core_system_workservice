@@ -1,13 +1,13 @@
-// supplychain.go —— #418 executor ref 化 + spec.supplyChain 供给链声明 + plan-item 成对词形
+// supplychain.go —— #418 executor ref 化 + spec.supplyChain 供给链声明 + plan-item 成对形态
 // （#401 swap test 泄漏点收口；验收锚 #414 全链、swap 零改动口径=换供给端后 workflow 其余零 diff）。
 //
-// 三张词形：
+// 三张形态：
 //
 //  1. executor ref 化（节点执行通路不再内联绑定 dsh——指到供给端组件对象）：
 //
 //	executor: {ref: "provider-ops/global/<组件名>"}
 //
-//     旧标量词形（dsh|inner）兼容存量；ref 词形优先。解析=纯词形 + 在册判定注入
+//     旧标量形态（dsh|inner）兼容存量；ref 形态优先。解析=纯形态 + 在册判定注入
 //     （ResolveExecutorRef）：查无对象=显式错误 fail-closed（留待装——组件经 #416
 //     component-install 落位后 ref 命中），不静默回落 dsh 内联（那正是 #401 泄漏点）。
 //
@@ -17,14 +17,14 @@
 //	  - {component: connectops-codex, pin: v0.1.0}
 //
 //     pin 支持 semver 精确词与 ">=x.y" 约束词（空=任意版本——只判在账）；校验经
-//     SupplyChainResolver 注入面（装配层接 market 索引缓存/安装台账），缺席=提示不误杀，
+//     SupplyChainResolver 注入面（装配层接 market 索引缓存/安装登记表），缺席=提示不误杀，
 //     在册且版本不满足=拒绝（依赖满足才放行 Apply）。
 //
-//  3. plan-item 成对词形（R-ENG-22 律一/律三：会话内 doc+scheme 成对变更一次 Apply）：
+//  3. plan-item 成对形态（R-ENG-22 律一/律三：会话内 doc+scheme 成对变更一次 Apply）：
 //
 //	plan-item: {doc: <设计文档 diff/正文>, scheme: <scheme diff/正文>}
 //
-//     成对落稿、成对 verify：半对（只有 doc 或只有 scheme）=拒绝；一致性判定经
+//     成对写入、成对 verify：半对（只有 doc 或只有 scheme）=拒绝；一致性判定经
 //     PairJudge 注入（缺省判据=两侧同非空——「doc 声明与 scheme 语义一致性」的结构面）。
 package workflow
 
@@ -36,16 +36,16 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// ExecutorRefPrefix ref 词形前缀（供给端组件对象的寻址词：provider-ops/<scope>/<组件>；
+// ExecutorRefPrefix ref 形态前缀（供给端组件对象的寻址词：provider-ops/<scope>/<组件>；
 // scope ∈ global|builtin|<system>——scope 命名空间与 metadata.scope 四层物化词同词域）。
 const ExecutorRefPrefix = "provider-ops/"
 
-// ParseExecutorRef ref 词形解析：provider-ops/<scope>/<组件> → (scope, 组件)。
+// ParseExecutorRef ref 形态解析：provider-ops/<scope>/<组件> → (scope, 组件)。
 // 非 provider-ops 前缀/段数不足/段空=错误（fail-closed，不猜目标）。
 func ParseExecutorRef(ref string) (scope, name string, err error) {
 	r := strings.TrimSpace(ref)
 	if !strings.HasPrefix(r, ExecutorRefPrefix) {
-		return "", "", fmt.Errorf("executor ref %q 不是 %s<scope>/<组件> 词形", r, ExecutorRefPrefix)
+		return "", "", fmt.Errorf("executor ref %q 不是 %s<scope>/<组件> 形态", r, ExecutorRefPrefix)
 	}
 	rest := strings.TrimPrefix(r, ExecutorRefPrefix)
 	parts := strings.Split(rest, "/")
@@ -59,8 +59,8 @@ func ParseExecutorRef(ref string) (scope, name string, err error) {
 // ok=false=查无对象。
 type ExecutorLookup func(ref string) (ok bool, detail string)
 
-// ResolveExecutorRef fail-closed 解析：词形合法且 lookup 命中=通过；词形非法或查无对象
-// =显式错误（留待装——不静默回落旧词形）。
+// ResolveExecutorRef fail-closed 解析：形态合法且 lookup 命中=通过；形态非法或查无对象
+// =显式错误（留待装——不静默回落旧形态）。
 func ResolveExecutorRef(ref string, lookup ExecutorLookup) error {
 	scope, name, err := ParseExecutorRef(ref)
 	if err != nil {
@@ -79,7 +79,7 @@ func ResolveExecutorRef(ref string, lookup ExecutorLookup) error {
 	return nil
 }
 
-// ExecutorRefsOf 节点投影集里的全部 ref 词形（去重排序——preflight 逐项判定的输入面）。
+// ExecutorRefsOf 节点投影集里的全部 ref 形态（去重排序——preflight 逐项判定的输入面）。
 func ExecutorRefsOf(nodes []NodeView) []string {
 	seen := map[string]bool{}
 	for _, n := range nodes {
@@ -101,7 +101,7 @@ type SupplyChainItem struct {
 	Pin       string `json:"pin,omitempty" yaml:"pin,omitempty"`
 }
 
-// SupplyChainOfSpec spec.supplyChain 段解析（缺省/类型不符=空集，不报错——词形问题由
+// SupplyChainOfSpec spec.supplyChain 段解析（缺省/类型不符=空集，不报错——形态问题由
 // ValidateSupplyChain 负责）。
 func SupplyChainOfSpec(spec map[string]any) []SupplyChainItem {
 	if spec == nil {
@@ -130,7 +130,7 @@ func SupplyChainOfSpec(spec map[string]any) []SupplyChainItem {
 	return out
 }
 
-// ValidateSupplyChain 供给链词形准入（纯函数；聚合错误——写路径 400 直达作者）。
+// ValidateSupplyChain 供给链形态准入（纯函数；聚合错误——写路径 400 直达作者）。
 func ValidateSupplyChain(items []SupplyChainItem) error {
 	var errs []string
 	seen := map[string]bool{}
@@ -152,15 +152,15 @@ func ValidateSupplyChain(items []SupplyChainItem) error {
 	if len(errs) == 0 {
 		return nil
 	}
-	return fmt.Errorf("supplyChain 词形不合法（%d 项）：%s", len(errs), strings.Join(errs, "；"))
+	return fmt.Errorf("supplyChain 形态不合法（%d 项）：%s", len(errs), strings.Join(errs, "；"))
 }
 
-// SupplyChainResolver 供给链在账判定注入面（装配层接 market 索引缓存/安装台账）。
-// ok=false=组件不在账或版本不满足；detail=人读因由。
+// SupplyChainResolver 供给链在账判定注入面（装配层接 market 索引缓存/安装登记表）。
+// ok=false=组件不在账或版本不满足；detail=人读原因。
 type SupplyChainResolver func(component, pin string) (ok bool, detail string)
 
 // SupplyChainGaps 供给链未满足清单（Apply 前 preflight 消费面）：
-//   - resolver 缺席=空集+提示词（不误杀——词形校验仍是权威闸）；
+//   - resolver 缺席=空集+提示词（不误杀——形态校验仍是权威闸）；
 //   - 组件不在账/版本不满足=逐项 gap 词（依赖满足才放行 Apply）。
 func SupplyChainGaps(items []SupplyChainItem, resolve SupplyChainResolver) (gaps []string, advisory []string) {
 	if resolve == nil {
@@ -189,7 +189,7 @@ func pinWord(pin string) string {
 	return pin
 }
 
-// parsePinConstraint pin 词形：semver 精确（v0.1.0 / 0.1.0）或约束词（>=v0.1、>1、=v2）。
+// parsePinConstraint pin 形态：semver 精确（v0.1.0 / 0.1.0）或约束词（>=v0.1、>1、=v2）。
 // 复用 scheme 版本段解析词域（数字段比较；空/`*`=任意）。
 func parsePinConstraint(pin string) (string, error) {
 	p := strings.TrimSpace(pin)
@@ -216,7 +216,7 @@ func parsePinConstraint(pin string) (string, error) {
 	return pin, nil
 }
 
-// PlanItemPair plan-item 成对词形投影（{doc, scheme}——成对落稿成对 verify）。
+// PlanItemPair plan-item 成对形态投影（{doc, scheme}——成对写入成对 verify）。
 type PlanItemPair struct {
 	Doc    string `json:"doc" yaml:"doc"`       // 设计文档 diff/正文
 	Scheme string `json:"scheme" yaml:"scheme"` // scheme diff/正文
@@ -244,7 +244,7 @@ type PairJudge func(doc, scheme string) (consistent bool, reason string)
 
 // VerifyPlanPair 成对校验（R-ENG-22 律一/律三）：
 //   - 双缺=零声明（不成对也不成单——放行）；
-//   - 半对（只有 doc 或只有 scheme）=拒绝——分链落稿正是被收口的泄漏面；
+//   - 半对（只有 doc 或只有 scheme）=拒绝——分链写入正是被收口的泄漏面；
 //   - 全对=PairJudge 判定（nil=结构面缺省通过）。
 func VerifyPlanPair(p PlanItemPair, judge PairJudge) error {
 	hasDoc, hasScheme := p.Doc != "", p.Scheme != ""
@@ -252,9 +252,9 @@ func VerifyPlanPair(p PlanItemPair, judge PairJudge) error {
 	case !hasDoc && !hasScheme:
 		return nil
 	case hasDoc && !hasScheme:
-		return fmt.Errorf("plan-item 只有 doc 缺 scheme——成对词形要求 {doc, scheme} 同批落稿同批 verify（R-ENG-22 律一）")
+		return fmt.Errorf("plan-item 只有 doc 缺 scheme——成对形态要求 {doc, scheme} 同批写入同批 verify（R-ENG-22 律一）")
 	case !hasDoc && hasScheme:
-		return fmt.Errorf("plan-item 只有 scheme 缺 doc——成对词形要求 {doc, scheme} 同批落稿同批 verify（R-ENG-22 律一）")
+		return fmt.Errorf("plan-item 只有 scheme 缺 doc——成对形态要求 {doc, scheme} 同批写入同批 verify（R-ENG-22 律一）")
 	}
 	if judge == nil {
 		return nil
@@ -265,8 +265,8 @@ func VerifyPlanPair(p PlanItemPair, judge PairJudge) error {
 	return nil
 }
 
-// ExecutorRefOfSpec 从 workflow 对象 spec map 取节点 ref 词形清单（apply 面消费：
-// 用 DocsSpecs 同源 YAML 解析节点投影，抽 ExecutorRef）。解析失败=空集（词形错误由
+// ExecutorRefOfSpec 从 workflow 对象 spec map 取节点 ref 形态清单（apply 面消费：
+// 用 DocsSpecs 同源 YAML 解析节点投影，抽 ExecutorRef）。解析失败=空集（形态错误由
 // scheme 写路径权威闸把守；此处防御性零投影）。
 func ExecutorRefOfSpec(raw []byte) []string {
 	var doc struct {

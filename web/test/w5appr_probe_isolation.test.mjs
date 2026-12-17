@@ -1,8 +1,8 @@
 /* w5appr_probe_isolation.test.mjs —— 批次5 / #85 验收探针草稿隔离 + #146 结构化纠偏验收：
- * ①隔离只认 labels + writer/fieldManager 白名单；正文词形只做提示不隔离；
+ * ①隔离只认 labels + writer/fieldManager 白名单；正文形态只做提示不隔离；
  * ②run 锚只认显式声明且在册，误挂别的 Workflow 
  * ③pendingItems / runApprovalInfoOf 同口径过滤，正常稿与「正文引用探针字样的真稿」仍在账；
- * ④render DOM 结构化探针稿出队；判决字段级隔离证据上屏，正文-only 真判决照常显示。
+ * ④render DOM 结构化探针稿出队；判决字段级隔离证据展示，正文-only 实际判决决照常显示。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -30,7 +30,7 @@ function bodyOnlyDraft() {
   return {
     kind: 'Workflow', scope: 'global', name: 'dev-review',
     fieldManager: 'ops_core_inner_agent',
-    summary: '修正权限默认值（核对说明：引用探针自述词形以确认排除范围）',
+    summary: '修正权限默认值（核对说明：引用探针自述形态以确认排除范围）',
     content: 'enabled: true\n# 核对：正文含「探针自述」字样仅为说明，不是来源标记\n',
   };
 }
@@ -98,7 +98,7 @@ function fakeEl() {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-test('w5appr ①：隔离只认 labels + writer/fieldManager；正文词形只提示不隔离；agent:probe 夹具命名不误杀', () => {
+test('w5appr ①：隔离只认 labels + writer/fieldManager；正文形态只提示不隔离；agent:probe 夹具命名不误杀', () => {
   for (const d of [{ labels: ['core/probe:ui'] }, { labels: ['probe'] }, { labels: { 'core/probe': 'verify' } }]) {
     assert.equal(probeMarkOf(d), 'label:labels', '显式探针 label 隔离：' + JSON.stringify(d));
   }
@@ -109,7 +109,7 @@ test('w5appr ①：隔离只认 labels + writer/fieldManager；正文词形只�
   assert.equal(probeMarkOf({ reasonRef: 'self-test:approval' }), '');
   assert.equal(probeMarkOf(bodyOnlyDraft()), '');
   assert.equal(isProbeDraft(bodyOnlyDraft()), false, '正文引用探针字样不隔离真稿');
-  assert.ok(probeHintOf(bodyOnlyDraft()), '正文词形命中=加分提示在场');
+  assert.ok(probeHintOf(bodyOnlyDraft()), '正文形态命中=加分提示在场');
   for (const d of [
     { fieldManager: 'agent:probe', summary: '修正步骤', content: 'enabled: true' },
     { labels: ['prod'], fieldManager: 'agent:editor' },
@@ -191,7 +191,7 @@ test('w5appr ⑤：render DOM 结构化探针稿出队，正常稿在册，空�
   } finally { dom.restore(); }
 });
 
-test('w5appr ⑥：现读才暴露的结构化来源字段即出队；正文-only 探针词形稿不出队', async () => {
+test('w5appr ⑥：现读才暴露的结构化来源字段即出队；正文-only 探针形态稿不出队', async () => {
   const dom = fakeDom();
   try {
     const hidden = {
@@ -208,14 +208,14 @@ test('w5appr ⑥：现读才暴露的结构化来源字段即出队；正文-onl
     assert.match(draftProdExcludeReason(hidden, store), /核验/, '现读结构化来源核验命中');
     assert.equal(pendingItems(ctx).length, 0, '现读核验后出队');
 
-    // 正文-only 词形（无结构化来源）不清退——#146 不因引用字样误伤真稿。
+    // 正文-only 形态（无结构化来源）不清退——#146 不因引用字样误伤真稿。
     const bodyOnly = { kind: 'DocReview', scope: 'global', name: 'body-only-note', fieldManager: 'agent:editor' };
     const s2 = liveStore([bodyOnly]);
     const c2 = ctxOf(s2);
     c2.api.draft = async () => ({ ok: true, data: { content: '# 本行引用探针自述做核对说明\n' } });
     approvalsRender(fakeEl(), c2);
     await flush();
-    assert.equal(pendingItems(c2).length, 1, '正文-only 词形不出队（只提示）');
+    assert.equal(pendingItems(c2).length, 1, '正文-only 形态不出队（只提示）');
   } finally { dom.restore(); }
 });
 
@@ -234,7 +234,7 @@ test('w5appr ⑦：判决结构化来源→隔离+字段证据；正文-only 探
     const vb = Array.from(dom.boxes.entries()).find(([k]) => k.startsWith('[data-apverdict='));
     assert.ok(vb, 'run 卡判决容器在册');
     assert.match(vb[1].innerHTML, /已隔离/);
-    assert.match(vb[1].innerHTML, /fieldManager=core\/probe:ui/, '字段证据上屏');
+    assert.match(vb[1].innerHTML, /fieldManager=core\/probe:ui/, '字段证据展示');
 
     // 正文-only 探针字样（真实判决引用做核对）→不隔离，判决正文显示+提示徽章。
     const store2 = liveStore([], [

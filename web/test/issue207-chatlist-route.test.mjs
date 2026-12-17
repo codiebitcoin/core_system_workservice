@@ -1,6 +1,6 @@
 /* issue207-chatlist-route.test.mjs —— #207 追补（2026-12-02 用户令）：
  * list 与详情路由分家：#/chatlist[/:agent] = list（canonical），#/session/:id = 详情；
- * agent 词形入口只做过滤上下文，不被当成会话名或详情页。 */
+ * agent 形态入口只做过滤上下文，不被当成会话名或详情页。 */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { listAgentOf, filterByAgent, chatListShellHtml } from '../src/screens/chat.js'
@@ -8,7 +8,7 @@ import { listAgentOf, filterByAgent, chatListShellHtml } from '../src/screens/ch
 test('#207 listAgentOf：只有 chatlist 路由带 agent 词，其它路由一律空串', () => {
   assert.equal(listAgentOf('chatlist', { agent: 'core-headless' }), 'core-headless')
   assert.equal(listAgentOf('chatlist', {}), '')
-  assert.equal(listAgentOf('chat', { agent: 'core-headless' }), '', '#/chat 是旧词形，不算 list 入口')
+  assert.equal(listAgentOf('chat', { agent: 'core-headless' }), '', '#/chat 是旧形态，不算 list 入口')
   assert.equal(listAgentOf('session', { id: 'abc' }), '', '详情路由不是 list')
   assert.equal(listAgentOf('', null), '')
 })

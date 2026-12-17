@@ -1,15 +1,15 @@
-// inflight111.go —— issue #111 扫描波次合并与在途滤重（2026-11-29 活体 #107-#110 四波重叠教训）：
-// 同一 issue 在全系统至多一条非终态修复链；短窗内多波并发只有最新波放行扇出，旧波在
+// inflight111.go —— issue #111 扫描波次合并与在途滤重（2026-11-29 实际 #107-#110 四波重叠教训）：
+// 同一 issue 在全系统至多一条非终态修复链；短窗内多波并发只有最新波放行派发，旧波在
 // 审批闸 ApprovalRejected→Failed 如实收口（留痕可追溯，不是丢弃）。
 //
 // 与 #40 dedup40.go 的分工：
-//   - #40 在途判据只看 fanout:<parent>:<n> 子链锚——快速连发时子链尚未建出（或被环挤出）
-//     即漏判，且只在 judge 呈现层 defer（无审批闸硬收口）；
-//   - #111 把在途判据扩到「任意非终态 run 锚到该 issue」（fanout 子链锚 + run.Involved
+//   - #40 在途判据只看 fanout:<parent>:<n> 子流程锚——快速连发时子流程尚未建出（或被环挤出）
+//     即漏判，且只在 judge 展示层 defer（无审批闸硬收口）；
+//   - #111 把在途判据扩到「任意非终态 run 锚到该 issue」（fanout 子流程锚 + run.Involved
 //     的 Repository/...#<n> 锚），并在判定层机械收敛（guardInFlightFixes）+ 在审批闸按
 //     短窗合并旧波（supersedingWave → ApprovalRejected）。
 //
-// 判定词形（judge 文档/判决可见）：在途滤重 / defer(在途) / 波次合并 / ApprovalRejected→Failed。
+// 判定形态（judge 文档/判决可见）：在途滤重 / defer(在途) / 波次合并 / ApprovalRejected→Failed。
 package approvaldiff
 
 import (
@@ -25,8 +25,8 @@ import (
 // 显式非正值时用本值）。窗内仅最新波放行，旧波审批驳回收口。
 const DefaultWaveMergeWindow = 15 * time.Minute
 
-// isIssueKey issue 键词形判定（#219 单点）：仅纯数字（非空）才算 issue 号——
-// involved/fanout 锚与计划项 key 共用本口径，截断/乱码词形（06-18）一律不认。
+// isIssueKey issue 键形态判定（#219 单点）：仅纯数字（非空）才算 issue 号——
+// involved/fanout 锚与计划项 key 共用本口径，截断/乱码形态（06-18）一律不认。
 func isIssueKey(s string) bool {
 	if s == "" {
 		return false
@@ -39,7 +39,7 @@ func isIssueKey(s string) bool {
 	return true
 }
 
-// issueOfInvolved 从 run.Involved 锚提取 issue 号（Repository/<scope>/<repo>#<n> 词形）。
+// issueOfInvolved 从 run.Involved 锚提取 issue 号（Repository/<scope>/<repo>#<n> 形态）。
 // 仅接受纯数字后缀，避免把其它 # 载荷误判成 issue；父波 involved=整仓（无 #）→空。
 func issueOfInvolved(involved string) string {
 	i := strings.LastIndexByte(involved, '#')
@@ -53,9 +53,9 @@ func issueOfInvolved(involved string) string {
 	return n
 }
 
-// inFlightIssueAnchors 在途 issue 锚全集（runs 投影现查，零外呼）：
-// 任一非终态 run 以两种方式锚到 issue —— ① fanout:<parent>:<n> 子链 dedup 锚；
-// ② run.Involved=Repository/...#<n>（子链/直连 run 的涉及对象锚）。
+// inFlightIssueAnchors 在途 issue 锚全集（runs 投影即时查询，零外呼）：
+// 任一非终态 run 以两种方式锚到 issue —— ① fanout:<parent>:<n> 子流程 dedup 锚；
+// ② run.Involved=Repository/...#<n>（子流程/直连 run 的涉及对象锚）。
 // 返回 key(issue 号) → 锚词列表（briefing/判决理由可读可追溯）。
 // runs 缺席（nil 或装配层 typed-nil）=空集。
 func inFlightIssueAnchors(runs ChildRunReader) map[string][]string {
@@ -63,8 +63,8 @@ func inFlightIssueAnchors(runs ChildRunReader) map[string][]string {
 }
 
 // suspendedStaleAfter 超龄 suspended 不再计在途的时效界（#459：suspended 是非终态，
-// inFlightStatus 恒算在途——僵尸 suspended 扇出子链把 issue 永久锚成 handled，judge
-// 每波 defer、永不重下发，收敛死锁（#439-#442 六拍监控实证：三仓零落地却连判
+// inFlightStatus 恒算在途——僵尸 suspended 派发子流程把 issue 永久锚成 handled，judge
+// 每波 defer、永不重下发，收敛死锁（#439-#442 六轮监控实证：三仓零落地却连判
 // 「handled，已有带 commit 落地证据」）。挂起超过该窗口的 run 视同死链，放行重判；
 // 活批（sweep respawn 预算化后正常批次分钟级收敛）远小于该界，零误放行。
 const suspendedStaleAfter = 4 * time.Hour
@@ -119,7 +119,7 @@ func inFlightIssueAnchorsMemo(runs ChildRunReader, memo *workflow.RunMemo) map[s
 	return out
 }
 
-// planClusterKeys planItem 载荷 → 簇员 issue 号（cluster 词形兼容由 planItem.UnmarshalJSON 承担）。
+// planClusterKeys planItem 载荷 → 簇员 issue 号（cluster 形态兼容由 planItem.UnmarshalJSON 承担）。
 func planClusterKeys(plan map[string]any) []string {
 	raw, ok := plan["cluster"]
 	if !ok || raw == nil {
@@ -152,7 +152,7 @@ func containsString(xs []string, want string) bool {
 	return false
 }
 
-// inFlightDeferReason defer(在途) 判定词形（plan 项 reason 固化——审批 judge 与回评可见）。
+// inFlightDeferReason defer(在途) 判定形态（plan 项 reason 固化——审批 judge 与回帖可见）。
 func inFlightDeferReason(key string, anchors []string) string {
 	return fmt.Sprintf("judge 在途滤重：issue #%s 已有非终态修复链（%s），本波 defer(在途) 不重复下发",
 		key, strings.Join(anchors, ", "))
@@ -180,7 +180,7 @@ func guardInFlightFixes(items []planItem, anchors map[string][]string) int {
 
 // supersedingWave 短窗合并判据：本波 run 是否有「更新的、非终态的、同 workflow 同 involved
 // 的父波」在窗内——命中=本波为旧波，应在审批闸 ApprovalRejected→Failed 收口；最新波
-// （无更新兄弟波）返回 false=正常放行。只比父波（ParentRun=0），子链不参与波次判定；
+// （无更新兄弟波）返回 false=正常放行。只比父波（ParentRun=0），子流程不参与波次判定；
 // 起始时刻零值（桩/恢复早期 run）=不判，避免误收口。
 func supersedingWave(runs ChildRunReader, run workflow.RunRecord, window time.Duration) (workflow.RunRecord, bool) {
 	if window <= 0 || run.StartedAt.IsZero() || !runsReadable(runs) {
@@ -205,10 +205,10 @@ func supersedingWave(runs ChildRunReader, run workflow.RunRecord, window time.Du
 	return latest, latest.Run > 0
 }
 
-// waveRejectReason 波次合并驳回词形（审批 DocumentDiff + ApprovalRejected 留痕同源）。
+// waveRejectReason 波次合并驳回形态（审批 DocumentDiff + ApprovalRejected 留痕同源）。
 func waveRejectReason(runID, newer int64, window time.Duration) string {
 	return fmt.Sprintf("波次合并（在途滤重）：run %d 为短窗 %s 内的旧波，已被更新的在途波 run %d 取代；"+
-		"本波 ApprovalRejected→Failed 如实收口，不重复扇出（同一 issue 至多一条非终态修复链）",
+		"本波 ApprovalRejected→Failed 如实收口，不重复派发（同一 issue 至多一条非终态修复链）",
 		runID, window, newer)
 }
 

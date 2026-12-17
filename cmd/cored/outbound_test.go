@@ -15,7 +15,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
-// 编译期保险丝：execOutbound 必须满足 workflow.Outbound（装配面契约漂移此处即炸）。
+// 编译期保险机制：execOutbound 必须满足 workflow.Outbound（装配面契约漂移此处即炸）。
 var _ workflow.Outbound = execOutbound{}
 
 // TestExecOutboundEnvelope 适配器映射：workflow 投影 → connectors.OutboundEnvelope

@@ -1,4 +1,4 @@
-// brakes.go —— 刹车首段（v0.32——冷却门与推进拍变更上限，workflow.md 规则 17）。
+// brakes.go —— 刹车首段（v0.32——冷却门与推进轮变更上限，workflow.md 规则 17）。
 // 刹车三件套（Brakes，workflow.go）的执行面首段：强制默认+收紧判定+刹车闸两路生效。
 // 强制默认=cooldown 2m ∧ maxMutationsPerTick 10（concepts/workflow.md §3 示例值升格为
 // builtin 强制默认；avoidRepeatFix 随 DriftReport 回归声明面顺延，本段不落）。
@@ -9,8 +9,8 @@
 // 刹车闸（装配层可选能力，ResumeSink 同款范式）：未挂接（缺省关断）=零刹车——触发全落
 // run、推进不限量，既有行为面零翻转（基线保护）；挂接后两路生效：冷却门（受理路径，同锚
 // 同 involved 窗口判——防震荡语义粒度=同一对象，跨 involved 不互踩；cooldown 锚首段=run
-// 受理时刻，完成锚随真实执行面接线后切换）与推进拍变更上限（每拍每锚 run 相位变更数受
-// 生效刹车值约束，只计实际迁移，超限 run 本拍零动作下拍续推）。
+// 受理时刻，完成锚随真实执行面接线后切换）与推进轮变更上限（每轮每锚 run 相位变更数受
+// 生效刹车值约束，只计实际迁移，超限 run 本轮零动作下轮续推）。
 package workflow
 
 import "time"
@@ -18,7 +18,7 @@ import "time"
 // DefaultBrakes 刹车三件套强制默认（Workflow 级强制默认：可收紧不可关闭）。
 var DefaultBrakes = Brakes{
 	Cooldown:         2 * time.Minute, // 成功后最小间隔（防震荡；§3 示例值升格）
-	MaxMutationsTick: 10,              // 单轮（推进拍）最大变更数
+	MaxMutationsTick: 10,              // 单轮（推进轮）最大变更数
 	AvoidRepeatFix:   false,           // #294-3：声明真值但执行面无消费点=声明与行为不符（正确性问题）——缺省翻 false 防误导；DriftReport 消费面落地后再升 true（声明回归面与行为面一致优先）
 }
 

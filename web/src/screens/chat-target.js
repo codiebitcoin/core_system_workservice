@@ -15,7 +15,7 @@ import { humanWord, humanScope } from '../core/human-words.js';
 import { htmlModal, toast } from './modal.js';
 import { CHAT, faces } from './chat-state.js';
 
-/** 可选目标 Kind（与 scheme 对象族同词形；用户也可手填名称）。 */
+/** 可选目标 Kind（与 scheme 对象族同形态；用户也可手填名称）。 */
 export const TARGET_KINDS = ['Proposal', 'WorkflowDesign', 'Doc', 'Rule', 'Goal', 'Task', 'Runbook', 'DesignDoc'];
 
 const STORE_KEY = 'cc.chat.targets';
@@ -45,8 +45,8 @@ export function targetLabelOf(target) {
   return t.kind + '/' + t.scope + (t.name ? '/' + t.name : '') + (t.name ? '' : tr(' · 待命名'));
 }
 
-/** #292 目标展示词·人话面：kind/scope 过 human-words（文档/全局），机读词形不上屏。
- * name 空=待命名（不编造对象名）；未登记词形=原样回退（零编造）。 */
+/** #292 目标展示词·人话面：kind/scope 过 human-words（文档/全局），机读形态不展示。
+ * name 空=待命名（不编造对象名）；未登记形态=原样回退（零编造）。 */
 export function targetDisplayLabel(target) {
   const t = normalizeTarget(target);
   if (!t) return '';
@@ -119,7 +119,7 @@ export function saveStoredTarget(sessionId, target) {
 }
 
 /** 头部状态：未绑定=可操作入口（「未绑定 · 点此选择目标对象」）；已绑定=对象链接。
- * 不再输出「不在册关联——这是独立会话」这种死词形。 */
+ * 不再输出「不在册关联——这是独立会话」这种死形态。 */
 export function targetHeaderHtml(target) {
   const t = normalizeTarget(target);
   if (!t) {
@@ -140,9 +140,9 @@ export function targetHeaderHtml(target) {
 
 /** #452 B2 去审批断链修复：草稿产物的「去审批」必须携带草稿锚直达审批详情，
  *  不再裸跳 `approvals` 清单（该页快照未刷新 + 草稿脱节 → 新草稿在列表里找不到）。
- *  锚词形与 approvals-model.draftKey 同形（`draft|Kind|scope|name`，单段整体编码）：
+ *  锚形态与 approvals-model.draftKey 同形（`draft|Kind|scope|name`，单段整体编码）：
  *  `approvals/:id` 投到 approvalDetail，findApprovalItem 以 it.key 精确命中该草稿。
- *  保持本模块零新依赖（不 import 审批面），仅复刻键词形；纯函数、缺席=空串。 */
+ *  保持本模块零新依赖（不 import 审批面），仅复刻键形态；纯函数、缺席=空串。 */
 export function targetApprovalRouteOf(artifact) {
   const a = artifact && typeof artifact === 'object' ? artifact : null;
   if (!a || !a.kind || !a.name) return '';
@@ -233,7 +233,7 @@ export function openTargetPicker(el, ctx) {
   if (form.isConnected) kind.focus();
 }
 
-/** 绑定落库：本机先写（交互不等待网络）→ 服务端目标面（宿主/core）成功即权威。
+/** 绑定入库：本机先写（交互不等待网络）→ 服务端目标面（宿主/core）成功即权威。
  * 返回服务端结果。 */
 export async function bindTarget(el, faces, target) {
   const sid = CHAT.sessionId;
@@ -261,7 +261,7 @@ export async function bindTarget(el, faces, target) {
   return null;
 }
 
-/** 会话切换/建档后注水：先用本机绑定即时上屏，再以服务端 target 面权威复核。 */
+/** 会话切换/建档后注水：先用本机绑定即时展示，再以服务端 target 面权威复核。 */
 export async function hydrateTarget(el, faces) {
   const sid = String(CHAT.sessionId || '');
   if (!sid) { CHAT.target = null; CHAT.artifact = null; paintTarget(el); return; }
@@ -291,7 +291,7 @@ export function targetNamesOf(store, kind) {
   } catch { return []; }
 }
 
-/** 对话节点 → 需求/对话文本（只取用户与助手正文；不把工具输出冒充需求）。 */
+/** 对话节点 → 需求/对话文本（只取用户与助手正文；不把工具输出谎称需求）。 */
 function conversationOf(nodes) {
   const rows = Array.isArray(nodes) ? nodes : [];
   const users = rows.filter((n) => n && n.kind === 'user' && String(n.text || '').trim())
@@ -328,7 +328,7 @@ export function requirementLinesOf(users) {
   return rows.join('\n\n');
 }
 
-/** #370 设计段非空校验：设计产出=助手正文（不拿占位文案冒充设计说明）。 */
+/** #370 设计段非空校验：设计产出=助手正文（不拿占位文案谎称设计说明）。 */
 export function designTextOf(assistants) {
   return (Array.isArray(assistants) ? assistants : [])
     .map((a) => String(a || '').trim()).filter(Boolean).join('\n\n');
@@ -429,8 +429,8 @@ export function targetDraftPayload(target, nodes, sessionId) {
   };
 }
 
-/** #370 设计段非空校验（纯函数）：对话尚无助手正文=拒绝落稿（不落空稿，同 #301 纪律）。
- * 返回 null=可落稿；否则返回拒绝原因词。 */
+/** #370 设计段非空校验（纯函数）：对话尚无助手正文=拒绝写入（不落空稿，同 #301 纪律）。
+ * 返回 null=可写入；否则返回拒绝原因词。 */
 export function draftLandingBlockReasonOf(nodes) {
   const rows = Array.isArray(nodes) ? nodes : [];
   const hasDesign = rows.some((n) => n && n.kind === 'assistant' && String(n.text || '').trim());
@@ -440,7 +440,7 @@ export function draftLandingBlockReasonOf(nodes) {
 
 /** 定稿落草稿（可测单点：交给既有草稿写面，边界异常收敛为 {ok:false}）。 */
 export async function saveFinalizedDraft(api, target, nodes, sessionId) {
-  /* #370 落稿前校验：设计/对话产出段不得是占位——无设计说明=拒绝落稿并提示补设计。 */
+  /* #370 写入前校验：设计/对话产出段不得是占位——无设计说明=拒绝写入并提示补设计。 */
   const blocked = draftLandingBlockReasonOf(nodes);
   if (blocked) {
     return { ok: false, status: 0, error: blocked, payload: null };
@@ -476,7 +476,7 @@ export async function finalizeTarget(el) {
   if (CHAT.target !== boundTarget) return r;
   const payload = r && r.payload;
   if (!r || !r.ok || !payload) {
-    /* auto 意图失败一次即停（不让轮询每拍重试打写面）；用户仍可手点生成草稿。 */
+    /* auto 意图失败一次即停（不让轮询每轮重试打写面）；用户仍可手点生成草稿。 */
     if (CHAT.target && CHAT.target.auto) { CHAT.target.auto = false; saveStoredTarget(sid, CHAT.target); }
     paintTarget(el);
     toast(esc(tr('生成草稿失败（') + String((r && (r.error || r.status)) || '?') + tr('）——草稿未保存。')), 'error');

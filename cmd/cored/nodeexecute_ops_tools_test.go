@@ -1,6 +1,6 @@
 // nodeexecute_ops_tools_test.go —— 系统运维域 nodeExecute 工具集表驱动测试（issue #446）。
 // 覆盖：① 声明化注册（每条 decl 的 builtin 动作与 NodeExecuteOps 声明一一在册、Ops 精确）；
-// ② selfupgrade/probe 读数词形（结果文件透传 / repo 缺席显式 gap）；③ timersched/patrol
+// ② selfupgrade/probe 读数形态（结果文件透传 / repo 缺席显式 gap）；③ timersched/patrol
 // accessor 缺席=显式缺口不编造；④ accessor 注入后 probe 透传。
 package main
 
@@ -15,7 +15,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/nodeexecute"
 )
 
-// TestOpsNodeExecuteToolDeclsWellFormed 表正本自检：名称/副作用词形/动作非空，工具名唯一。
+// TestOpsNodeExecuteToolDeclsWellFormed 表正本自检：名称/副作用形态/动作非空，工具名唯一。
 func TestOpsNodeExecuteToolDeclsWellFormed(t *testing.T) {
 	seen := map[string]bool{}
 	for _, d := range opsNodeExecuteToolDecls(opsToolDeps{}) {
@@ -67,7 +67,7 @@ func TestRegisterOpsNodeExecuteTools(t *testing.T) {
 	}
 }
 
-// TestOpsSelfUpgradeProbeReadsResultFile selfupgrade/probe 读数词形：执行件结果文件透传 +
+// TestOpsSelfUpgradeProbeReadsResultFile selfupgrade/probe 读数形态：执行件结果文件透传 +
 // repo 缺席显式 gap（不猜测）。
 func TestOpsSelfUpgradeProbeReadsResultFile(t *testing.T) {
 	stateDir := t.TempDir()
@@ -76,7 +76,7 @@ func TestOpsSelfUpgradeProbeReadsResultFile(t *testing.T) {
 	if err := os.WriteFile(resultPath, []byte(content), 0o644); err != nil {
 		t.Fatalf("结果文件写入失败: %v", err)
 	}
-	cfg := selfUpgradeConfig372{StateDir: stateDir} // Repo 缺席 → gap 词形；On=false 零翻转
+	cfg := selfUpgradeConfig372{StateDir: stateDir} // Repo 缺席 → gap 形态；On=false 零翻转
 	raw, err := opsSelfUpgradeProbeAction(opsToolDeps{SelfUpgrade: &cfg})(nil, "probe", nil)
 	if err != nil {
 		t.Fatalf("probe 执行失败: %v", err)
@@ -95,7 +95,7 @@ func TestOpsSelfUpgradeProbeReadsResultFile(t *testing.T) {
 		t.Fatal("cfg.On=false 但 probe 报 enabled")
 	}
 	if out.Gap == "" || !strings.Contains(out.Gap, "repo 缺席") {
-		t.Fatalf("repo 缺席应显式 gap 词形，got=%q", out.Gap)
+		t.Fatalf("repo 缺席应显式 gap 形态，got=%q", out.Gap)
 	}
 	if out.LastResult == nil || out.LastResult["verdict"] != "ok" || out.LastResult["target"] != "abc123def456" {
 		t.Fatalf("结果文件未透传: %+v", out.LastResult)
@@ -143,14 +143,14 @@ func TestOpsAccessorProbesHonestGap(t *testing.T) {
 	}
 }
 
-// TestOpsRunnerConsumesOpsTools 端到端词形：Runner.Run 按名消费运维工具（含未声明 op 显式失败）。
+// TestOpsRunnerConsumesOpsTools 端到端形态：Runner.Run 按名消费运维工具（含未声明 op 显式失败）。
 func TestOpsRunnerConsumesOpsTools(t *testing.T) {
 	t.Cleanup(func() { setOpsTimersProbe(nil); setOpsPatrolProbe(nil) })
 	setOpsPatrolProbe(func() (bool, time.Duration) { return false, time.Minute })
 	runner := nodeexecute.NewRunner(t.TempDir())
 	registerOpsNodeExecuteTools(runner, opsToolDeps{SelfUpgrade: &selfUpgradeConfig372{StateDir: t.TempDir()}})
-	// hostmetrics 现场采样（ Collect 读本机 /proc——失败=显式错误词形，测试只断言不 panic
-	// 且错误词形可辨；linux 常态应 OK）。
+	// hostmetrics 现场采样（ Collect 读本机 /proc——失败=显式错误形态，测试只断言不 panic
+	// 且错误形态可辨；linux 常态应 OK）。
 	res := runner.Run(nil, "hostmetrics", "sample", nil)
 	if !res.OK {
 		t.Logf("hostmetrics 采样在本环境显式失败（可接受——诚实缺口）: %s", res.Error)

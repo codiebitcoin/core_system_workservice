@@ -6,8 +6,8 @@
  * 机械验收：
  *   ① 左栏=类型 list（点击过滤，带计数），中栏=清单，右栏=正文（不再跳一层）；
  *   ② 相关度=该 tag 在本批结果集里的命中篇数归一化；档位越高背景越红；
- *   ③ tag 框默认展示、带「命中 N 篇」因由（红得有解释）；
- *   ④ 正文缺席=诚实空态词形。
+ *   ③ tag 框默认展示、带「命中 N 篇」原因（红得有解释）；
+ *   ④ 正文缺席=诚实空态形态。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -57,14 +57,14 @@ test('tagHeatOf：按结果集统计，同篇重复 tag 只计一次，share 归
   assert.equal(tagHeatOf(null, null).size, 0);
 });
 
-test('tagHeatHtml：默认展示 + 背景色随档位 + 因由里写明命中篇数', () => {
+test('tagHeatHtml：默认展示 + 背景色随档位 + 原因里写明命中篇数', () => {
   const heat = tagHeatOf(rows, (r) => tagsBy[r.kind + '/' + r.scope + '/' + r.name]);
   const html = tagHeatHtml(['console', 'ux'], heat);
   assert.ok(html.includes('#console') && html.includes('#ux'));
   const linked = tagHeatHtml(['kind:DocumentDiff'], heat, { go: true });
   assert.match(linked, /<a[^>]+href="#\/obj\?[^"]*tag=kind%3ADocumentDiff"/);
   assert.ok(html.includes('background:rgba(226,64,64,.60)'), '最热 tag 要有最红的背景');
-  assert.ok(/命中|篇/.test(html), '必须给出「为什么红」的因由');
+  assert.ok(/命中|篇/.test(html), '必须给出「为什么红」的原因');
   assert.ok(html.includes('相关度'), '标题里带相关度百分比');
   // 无 tag 时给诚实提示，不渲染空壳
   assert.ok(tagHeatHtml([], heat).includes('未标注标签'));
@@ -78,5 +78,5 @@ test('设计文档 meta-header 也吃 tag 热力（同口径，不新造第二�
   assert.ok(plain.includes('data-cc-meta') || plain.length > 0);
   assert.ok(hot.includes('data-doc-tags'), '给了 tagHeat 就必须走热力框');
   assert.ok(hot.includes('background:rgba(226,64,64,.60)'), '最热 tag（console）必须最红');
-  assert.ok(plain.includes('data-go'), '不给 tagHeat 时保持原 chip 词形（可点跳聚合页）');
+  assert.ok(plain.includes('data-go'), '不给 tagHeat 时保持原 chip 形态（可点跳聚合页）');
 });

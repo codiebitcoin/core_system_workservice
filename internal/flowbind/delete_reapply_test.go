@@ -88,7 +88,7 @@ func TestDeleteWorkflowObjectThenEnsure(t *testing.T) {
 	// 骨架 ConnectorOps 对象仍在册（物化器的产出=独立对象，不随源删除级联清场——删除级联
 	// 非物化器职责，declared 余量）→ Ensure 在册且 origin 匹配=canonical 比对一致=noop（零派单
 	// 零提交——幂等重入是第一优先，与「对象在册」一致）。探针实测第二次 created 的真因=探针
-	// 主脚本对同名对象重复 apply（两次 200 落两 commit/两 ok 行），非删除分支词形——以本测试
+	// 主脚本对同名对象重复 apply（两次 200 落两 commit/两 ok 行），非删除分支形态——以本测试
 	// 固定语义锚：删除源对象后骨架不级联消失，重物化=noop。
 	if _, err := repo.Get(ctx, "ConnectorOps", "global", "delw"); err != nil {
 		t.Fatalf("骨架对象不随源删除级联消失（declared 余量）: %v", err)

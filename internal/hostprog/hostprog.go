@@ -1,13 +1,13 @@
 // hostprog.go —— 宿主程序监护器（2026-12-01 用户令「未来默认用 core 为主。dsh 是被 scheme
-// 拉起来的程序」——依赖方向反转：dsh(autoSpawn cored) → cored(scheme 拉起 dsh)）。
+// 启动来的程序」——依赖方向反转：dsh(autoSpawn cored) → cored(scheme 启动 dsh)）。
 //
 // 设计：
 //   - 声明源=scheme runtime.hostPrograms[]：{name, command, args?, healthUrl?, port?}——
-//     每拍热读（Scheme.Replace 即生效，删声明=程序停止）；
-//   - 监护语义：进程缺席→拉起（退避 15s/60s/300s 封顶）；进程在→健康探针（healthUrl GET，
+//     每轮热读（Scheme.Replace 即生效，删声明=程序停止）；
+//   - 监护语义：进程缺席→启动（退避 15s/60s/300s 封顶）；进程在→健康探针（healthUrl GET，
 //     连续 3 失败→杀掉重拉）；退出码非 0 记账 stderr 锚；重启循环≥5 次/h=升级告警（不自愈——
 //     配置类故障自愈=掩盖）；
-//   - 边界：cored 不经 systemctl（纪律）——被拉起程序的前 systemd 单元由迁移方 disable；
+//   - 边界：cored 不经 systemctl（纪律）——被启动程序的前 systemd 单元由迁移方 disable；
 //     cored 自身退出不带走宿主程序（DetachProcess——避免 cored 重启连坐 console）。
 package hostprog
 
@@ -24,11 +24,11 @@ import (
 	"time"
 )
 
-// ProgramDecl runtime.hostPrograms 行（scheme 词形）。
+// ProgramDecl runtime.hostPrograms 行（scheme 形态）。
 // 内部态字段（Status 投影不含）
 type programInternal = struct{}
 
-// ProgramDecl runtime.hostPrograms 行（scheme 词形）。
+// ProgramDecl runtime.hostPrograms 行（scheme 形态）。
 type ProgramDecl struct {
 	Name      string   `json:"name"`
 	Command   string   `json:"command"`
@@ -48,19 +48,19 @@ type Status struct {
 	LastNote  string `json:"lastNote,omitempty"`
 }
 
-// Supervisor 宿主程序监护器（并发安全；单 goroutine 拍扫）。
+// Supervisor 宿主程序监护器（并发安全；单 goroutine 轮扫）。
 type Supervisor struct {
 	mu       sync.Mutex
 	procs    map[string]*exec.Cmd
 	states   map[string]*Status
 	log      func(string, ...any)
-	declSrc  func() []ProgramDecl // scheme 热读（每拍取现值）
+	declSrc  func() []ProgramDecl // scheme 热读（每轮取现值）
 	backoff  []time.Duration
 	stopOnce sync.Once
 	stopC    chan struct{}
 }
 
-// New 构建监护器（declSrc=每拍热读闭包——scheme.Spec.Runtime.hostPrograms 投影）。
+// New 构建监护器（declSrc=每轮热读闭包——scheme.Spec.Runtime.hostPrograms 投影）。
 func New(declSrc func() []ProgramDecl, logf func(string, ...any)) *Supervisor {
 	return &Supervisor{
 		procs:   map[string]*exec.Cmd{},
@@ -72,7 +72,7 @@ func New(declSrc func() []ProgramDecl, logf func(string, ...any)) *Supervisor {
 	}
 }
 
-// Start 拍扫循环（5s 拍——与任务调度器同频；阻塞调用方 goroutine）。
+// Start 轮扫循环（5s 轮——与任务调度器同频；阻塞调用方 goroutine）。
 func (s *Supervisor) Start(ctx context.Context) {
 	t := time.NewTicker(5 * time.Second)
 	defer t.Stop()
@@ -90,7 +90,7 @@ func (s *Supervisor) Start(ctx context.Context) {
 	}
 }
 
-// ensure 单程序对账（缺席拉起退避；在跑健康探针）。
+// ensure 单程序对账（缺席启动退避；在跑健康探针）。
 func (s *Supervisor) ensure(ctx context.Context, d ProgramDecl) {
 	s.mu.Lock()
 	st, ok := s.states[d.Name]
@@ -103,7 +103,7 @@ func (s *Supervisor) ensure(ctx context.Context, d ProgramDecl) {
 		s.mu.Unlock()
 	}
 	// 进程存活判定（三级）：①监护器自己拉的进程；②单飞锁 pid（start-dsh 同款锁——
-	// 外部/前代实例在跑时不重复拉起，端口独占语义）；③healthUrl 探针。
+	// 外部/前代实例在跑时不重复启动，端口独占语义）；③healthUrl 探针。
 	if proc != nil && proc.Process != nil {
 		if p, err := os.FindProcess(proc.Process.Pid); err == nil && p.Signal(sysZero()) == nil {
 			st.Running = true
@@ -122,7 +122,7 @@ func (s *Supervisor) ensure(ctx context.Context, d ProgramDecl) {
 		}
 		return
 	}
-	// 缺席→退避拉起
+	// 缺席→退避启动
 	wait := s.backoff[0]
 	if st.Restarts < len(s.backoff) {
 		wait = s.backoff[st.Restarts]
@@ -141,8 +141,8 @@ func (s *Supervisor) ensure(ctx context.Context, d ProgramDecl) {
 	cmd.Stderr = cmd.Stdout
 	cmd.SysProcAttr = detach()
 	if err := cmd.Start(); err != nil {
-		st.LastNote = "拉起失败: " + err.Error()
-		s.log("hostprog: %s 拉起失败: %v", d.Name, err)
+		st.LastNote = "启动失败: " + err.Error()
+		s.log("hostprog: %s 启动失败: %v", d.Name, err)
 		return
 	}
 	s.mu.Lock()
@@ -152,12 +152,12 @@ func (s *Supervisor) ensure(ctx context.Context, d ProgramDecl) {
 	st.PID = cmd.Process.Pid
 	st.Restarts++
 	st.LastStart = time.Now().UTC().Format(time.RFC3339)
-	st.LastNote = "拉起"
-	go func() { _ = cmd.Wait() }() // 回收僵尸；存活性由下拍 FindProcess 判
-	s.log("hostprog: %s 拉起 pid=%d（restarts=%d cmd=%s %s）", d.Name, cmd.Process.Pid, st.Restarts, d.Command, strings.Join(d.Args, " "))
+	st.LastNote = "启动"
+	go func() { _ = cmd.Wait() }() // 回收僵尸；存活性由下轮 FindProcess 判
+	s.log("hostprog: %s 启动 pid=%d（restarts=%d cmd=%s %s）", d.Name, cmd.Process.Pid, st.Restarts, d.Command, strings.Join(d.Args, " "))
 }
 
-// healthProbe 健康探针（连续 3 失败→杀掉重拉——ensure 下拍走拉起路径）。
+// healthProbe 健康探针（连续 3 失败→杀掉重拉——ensure 下轮走启动路径）。
 func (s *Supervisor) healthProbe(d ProgramDecl, st *Status) {
 	ok := probeHTTP(d.HealthURL, 3*time.Second)
 	if ok {
@@ -185,7 +185,7 @@ func (s *Supervisor) healthProbe(d ProgramDecl, st *Status) {
 	}
 }
 
-// Stop 停拍扫（不杀已拉起程序——Detach 语义，cored 重启不连坐 console）。
+// Stop 停轮扫（不杀已启动程序——Detach 语义，cored 重启不连坐 console）。
 func (s *Supervisor) Stop() { s.stopOnce.Do(func() { close(s.stopC) }) }
 
 // Statuses 监护态投影（读面）。
@@ -199,7 +199,7 @@ func (s *Supervisor) Statuses() []Status {
 	return out
 }
 
-// ParseDecls runtime 词形 → 声明（容器=runtime map 的 hostPrograms 键；缺席=空）。
+// ParseDecls runtime 形态 → 声明（容器=runtime map 的 hostPrograms 键；缺席=空）。
 func ParseDecls(rt map[string]any) []ProgramDecl {
 	raw, ok := rt["hostPrograms"]
 	if !ok {
@@ -250,7 +250,7 @@ func openAppend(path string) *os.File {
 	return f
 }
 
-// lockPath 单飞锁路径（/home/friddle/.dsh/<name>.lock——start-dsh 同词形）。
+// lockPath 单飞锁路径（/home/friddle/.dsh/<name>.lock——start-dsh 同形态）。
 func lockPath(name string) string { return "/home/friddle/.dsh/" + name + ".lock" }
 
 // lockPID 锁文件 pid 读出+存活判定（0=锁缺席/进程死）。

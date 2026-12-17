@@ -1,7 +1,7 @@
-/* issue318-approvals.test.mjs —— #318 console-approvals 走查收口锚测：
- * ① 已决记录时间倒序词形与口径行（最新判决首屏、计数=全集分母）；
+/* issue318-approvals.test.mjs —— #318 console-approvals 检查收口锚测：
+ * ① 已决记录时间倒序形态与口径行（最新判决首屏、计数=全集分母）；
  * ② escalate-Paused run 进审批待处理行集（升级停等卡：原因随卡、批准恢复/驳回终止闭环）；
- * ③ badge 与页内待处理计数同源 tooltip 词形；
+ * ③ badge 与页内待处理计数同源 tooltip 形态；
  * ④ 批量判定分组（同批成组、按组批准/驳回、逐成员单链发布）。 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -53,7 +53,7 @@ test('#318 ① groupKeyOf/approvalGroupsOf：同批（parentRun）成组、同�
   assert.equal(groupKeyOf(c), 'Workflow/global/x#p8');
 });
 
-test('#318 ② escalate-Paused run 进 pendingItems：出 run 卡且带升级词形；终态/已批出队', () => {
+test('#318 ② escalate-Paused run 进 pendingItems：出 run 卡且带升级形态；终态/已批出队', () => {
   const items = pendingItems({ store: storeOf([escRun(101, 'core-system-developer-loop')]) });
   const runs = items.filter((x) => x.kind === 'run');
   assert.equal(runs.length, 1, 'escalate 停等 run 应进待审清单');
@@ -64,14 +64,14 @@ test('#318 ② escalate-Paused run 进 pendingItems：出 run 卡且带升级词
   assert.equal(done.filter((x) => x.kind === 'run').length, 0, '终态 run 不挂待批');
 });
 
-test('#318 ③ 升级停等卡词形：原因随卡 + 批准恢复/驳回终止按钮 + 侧栏徽标口径 tooltip', () => {
+test('#318 ③ 升级停等卡形态：原因随卡 + 批准恢复/驳回终止按钮 + 侧栏徽标口径 tooltip', () => {
   const src = read('screens/approvals.js');
-  assert.match(src, /升级原因：/, '升级原因随卡上屏');
-  assert.match(src, /批准恢复/, '批准=恢复执行词形');
-  assert.match(src, /驳回终止/, '驳回=终态词形');
+  assert.match(src, /升级原因：/, '升级原因随卡展示');
+  assert.match(src, /批准恢复/, '批准=恢复执行形态');
+  assert.match(src, /驳回终止/, '驳回=终态形态');
   assert.match(src, /轨迹行未见升级原因/, '原因缺席=诚实注记不编造');
   const mainSrc = read('main.js');
-  assert.match(mainSrc, /数字表示待你处理的审批与提问总数/, '侧栏徽标说明计数范围（2026-12-17 人话词形）');
+  assert.match(mainSrc, /数字表示待你处理的审批与提问总数/, '侧栏徽标说明计数范围（2026-12-17 人话形态）');
   assert.doesNotMatch(mainSrc, /数字不同=快照未刷新/);
 });
 
@@ -107,7 +107,7 @@ test('#318 ⑤ batchDecision：逐成员发布定向 run 事件；已决/终态�
   ]);
   const ctx = { store, api: { eventPub: async (p) => { pubbed.push(p); return { ok: true }; }, snapshot: async () => ({ ok: false }) } };
   const out = await batchDecision(ctx, 'run|w#201||run|w#202||run|w#203||run|gone#999', true);
-  assert.equal(out.granted, 2, '两件活体 run 各发一笔批准');
+  assert.equal(out.granted, 2, '两件实际 run 各发一笔批准');
   assert.equal(out.skipped, 2, '终态成员 + 无键成员跳过');
   assert.deepEqual(pubbed.map((p) => p.run).sort(), [201, 202]);
   for (const p of pubbed) {
@@ -117,9 +117,9 @@ test('#318 ⑤ batchDecision：逐成员发布定向 run 事件；已决/终态�
   }
 });
 
-test('#318 ⑥ 已决记录口径行与时间倒序词形（源码锚）', () => {
+test('#318 ⑥ 已决记录口径行与时间倒序形态（源码锚）', () => {
   const src = read('screens/approvals.js');
   assert.match(src, /按时刻倒序（最新判决在最前）/, '已决记录排序口径一行明示');
-  assert.match(src, /仅统计已载 /, '降级窗词形（无 stats.by 时诚实注记）');
+  assert.match(src, /仅统计已载 /, '降级窗形态（无 stats.by 时诚实注记）');
   assert.match(src, /与全集同源：各主体计数相加/, '全集口径 tooltip');
 });

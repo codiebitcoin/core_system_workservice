@@ -127,7 +127,7 @@ func TestSandboxMapping(t *testing.T) {
 	if got := ModeToSandbox(ModeDeny); got != "plan" {
 		t.Errorf("deny 沙箱=%q", got)
 	}
-	// 反向兼容既有 scheme 词形；未知 fail-safe 到 auto 不放大权限。
+	// 反向兼容既有 scheme 形态；未知 fail-safe 到 auto 不放大权限。
 	for in, want := range map[string]Mode{
 		"danger-full-access": ModeAuto, "accept-edits": ModeAuto,
 		"workspace-write": ModeAsk, "plan": ModeDeny, "weird": ModeAuto, "": ModeAuto,

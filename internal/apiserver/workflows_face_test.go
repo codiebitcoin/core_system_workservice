@@ -1,5 +1,5 @@
 // workflows_face_test.go —— workflow 运行管理聚合面 HTTP 验收（v0.37 console 读面第二段，
-// E3——cored-bridge.md §2 `GET /v1/workflows`）：三源同投（声明∪现势∪计数）、生效 override
+// E3——cored-bridge.md §2 `GET /v1/workflows`）：三源同投（声明∪当前∪计数）、生效 override
 // 投影、run involved 载荷键（代际判别器）、方法分立（非 GET → 405）、计数面失败不吞行。
 package apiserver
 
@@ -124,7 +124,7 @@ func wfFaceServer(t *testing.T) (*httptest.Server, *repository.GitRepo) {
 	return ts, repo
 }
 
-// runLogWithRun 现势源：一条 dev-delivery run（受理首步=第二相位 running）。
+// runLogWithRun 当前源：一条 dev-delivery run（受理首步=第二相位 running）。
 func runLogWithRun(t *testing.T) *workflow.RunLog {
 	t.Helper()
 	rl := workflow.NewRunLog(nil)
@@ -196,7 +196,7 @@ func TestWorkflowsAggregateThreeSources(t *testing.T) {
 	if row["runsTotal"] != float64(7) || row["runs24h"] != float64(3) {
 		t.Errorf("计数不符: total=%v 24h=%v", row["runsTotal"], row["runs24h"])
 	}
-	// ② 现势源：环内最新 run（受理首步=第二相位 running）。
+	// ② 当前源：环内最新 run（受理首步=第二相位 running）。
 	latest := row["latest"].(map[string]any)
 	if latest["phase"] != "Analyzing" || latest["status"] != "running" {
 		t.Errorf("latest 不符: %v", latest)
@@ -216,7 +216,7 @@ func TestWorkflowsAggregateThreeSources(t *testing.T) {
 
 func TestWorkflowsAggregateEmptyFacesStillServesRegistry(t *testing.T) {
 	// 全 face 缺席（objects/runs/triggers/eventLog=nil）：builtin 注册表行照出（注册表=代码声明源），
-	// 计数/现势=诚实零值/缺席——不 503（本面无新契约面，缺的是源数据不是能力）。
+	// 计数/当前=诚实零值/缺席——不 503（本面无新契约面，缺的是源数据不是能力）。
 	sch := testSchemeRaw(t, wfFaceFixture)
 	ts := httptest.NewServer(New(sch, nil, nil, nil, nil, nil, nil, nil, nil))
 	defer ts.Close()

@@ -18,8 +18,8 @@ import (
 	"strings"
 )
 
-// SanitizePathPattern 部署绝对路径脱敏词形单点声明（#400 律三：逐字重复收敛——
-// approvaldiff/bind345、docrepo lint 此前各自手抄同一正则；新增词形只改本行）。
+// SanitizePathPattern 部署绝对路径脱敏形态单点声明（#400 律三：逐字重复收敛——
+// approvaldiff/bind345、docrepo lint 此前各自手抄同一正则；新增形态只改本行）。
 const SanitizePathPattern = `/root/|/home/[a-zA-Z0-9._-]+/`
 
 // SanitizePathRe SanitizePathPattern 编译形（跨包引用单点）。

@@ -27,10 +27,10 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 )
 
-// ErrScopeForm scope 词形非法（2026-12-03 作用域梳理：scope 是命名空间键，不是存储路径）。
-var ErrScopeForm = errors.New("apply: scope 词形不合法")
+// ErrScopeForm scope 形态非法（2026-12-03 作用域梳理：scope 是命名空间键，不是存储路径）。
+var ErrScopeForm = errors.New("apply: scope 形态不合法")
 
-// ValidateScopeForm scope 词形准入（R-SCOPE-1）。
+// ValidateScopeForm scope 形态准入（R-SCOPE-1）。
 //
 // 允许：`builtin` / `global` / `<system>` / `<system>/<instance>`——四层物化词，scope 即
 // 命名空间（scope-system.md §2：「目录即 scope」的寻址键）。
@@ -42,7 +42,7 @@ var ErrScopeForm = errors.New("apply: scope 词形不合法")
 //   - 前缀拼形 `builtin-<s>`：把「层级」与「名字」拼成一个词（builtin-self-recursive-core），
 //     层级信息应该在 scope 第一段，不该长在名字里。
 //
-// 放行其余词形（不做严格正则）：存量还有 `core_system/default`（下划线）这类在册词，
+// 放行其余形态（不做严格正则）：存量还有 `core_system/default`（下划线）这类在册词，
 // 收口只收这两类确定的误形，避免把运行期存量一把拦死（半翻转）。
 func ValidateScopeForm(scope string) error {
 	sc := strings.TrimSpace(scope)
@@ -106,7 +106,7 @@ func specOfDoc(doc map[string]any) map[string]any {
 	return nil
 }
 
-// admitRequires 依赖声明准入：词形校验 + 宿主探活（level=must 未满足=拒绝并给安装指引）。
+// admitRequires 依赖声明准入：形态校验 + 宿主探活（level=must 未满足=拒绝并给安装指引）。
 // connectOps 的在册判定由装配层注入（Engine.RequiresResolver）——nil=未知只提示不误杀。
 func (e *Engine) admitRequires(spec map[string]any) error {
 	if spec == nil {
@@ -188,9 +188,9 @@ func specEnabledOfRaw(raw []byte) bool {
 }
 
 // admitWorkflowSupply #418 workflow 供给链闸（Apply 前把守）：
-//   - spec.supplyChain 词形准入 + 在账判定（resolver 注入缺席=提示不误杀）；
-//   - 节点 executor ref 词形 fail-closed 解析（lookup 注入缺席=按词形放行，判定留给装配面）；
-//   - plan-item 成对词形（半对=拒绝——R-ENG-22 律一）。
+//   - spec.supplyChain 形态准入 + 在账判定（resolver 注入缺席=提示不误杀）；
+//   - 节点 executor ref 形态 fail-closed 解析（lookup 注入缺席=按形态放行，判定留给装配面）；
+//   - plan-item 成对形态（半对=拒绝——R-ENG-22 律一）。
 func (e *Engine) admitWorkflowSupply(raw []byte) error {
 	if len(raw) == 0 {
 		return nil
@@ -227,7 +227,7 @@ func (e *Engine) admitWorkflowSupply(raw []byte) error {
 			return err
 		}
 	}
-	// ③ plan-item 成对词形
+	// ③ plan-item 成对形态
 	if err := workflow.VerifyPlanPair(workflow.PlanPairOf(spec), nil); err != nil {
 		return err
 	}
@@ -247,7 +247,7 @@ func (e *Engine) admitScope(o *repository.Object) error {
 		return err
 	}
 
-	// 依赖声明准入（2026-12-03）：词形 + 宿主探活——require 未满足在 apply 阶段就拒绝，
+	// 依赖声明准入（2026-12-03）：形态 + 宿主探活——require 未满足在 apply 阶段就拒绝，
 	// 不给「跑到节点才 500」的机会（chrome-driverless-ops 要 docker 就是这一条）。
 	if err := e.admitRequires(specOfRaw(o.Content)); err != nil {
 		return err
@@ -279,9 +279,9 @@ func (e *Engine) admitScope(o *repository.Object) error {
 			}
 		}
 	case "Workflow":
-		// #418 workflow 供给链闸：supplyChain 词形+在账校验、节点 executor ref 词形
-		// fail-closed 解析、plan-item 成对词形（doc+scheme 同批）。均在 Apply 前把守——
-		// 依赖满足才放行；词形错误直达作者。
+		// #418 workflow 供给链闸：supplyChain 形态+在账校验、节点 executor ref 形态
+		// fail-closed 解析、plan-item 成对形态（doc+scheme 同批）。均在 Apply 前把守——
+		// 依赖满足才放行；形态错误直达作者。
 		if err := e.admitWorkflowSupply(o.Content); err != nil {
 			return err
 		}

@@ -2,7 +2,7 @@
 // （core_design / core_system_instance）。修复前 storage 模板的 scope 段命名规则只许小写中划线/点号，
 // 报「repository: scope 与 storage 模板不相容: 段 "core_design" 不合命名规则（小写中划线）」，
 // 致 DesignDoc/<repo>/<path> 正文拉取、apply 预检、SessionLog 引用三面全断。
-// 本测试钉死：下划线段放行；存量中划线词形不回退；越界防护（大写/路径穿越/超层）不放宽。
+// 本测试钉死：下划线段放行；存量中划线形态不回退；越界防护（大写/路径穿越/超层）不放宽。
 package repository
 
 import (

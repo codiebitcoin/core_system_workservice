@@ -10,14 +10,14 @@ export function chip(label, cls = 'mute', tiny = true, attrs = '') {
   return '<span class="chip ' + esc(cls) + (tiny ? ' tiny' : '') + '"' + (attrs ? ' ' + attrs : '') + '>' + esc(label) + '</span>';
 }
 
-/** 可点路由 chip（route=去 # 前缀的路径词形——data-go 委托接管）。 */
+/** 可点路由 chip（route=去 # 前缀的路径形态——data-go 委托接管）。 */
 export function chipGo(label, route, cls = 'mute', tiny = true, title = '') {
   return '<span class="chip ' + esc(cls) + (tiny ? ' tiny' : '') + ' click" data-go="' + esc(route) + '"' +
     (title ? ' title="' + esc(title) + '"' : '') + '>' + esc(label) + '</span>';
 }
 
 /** kind 徽标（R-UX-11 §5：主词恒人话，英文原名降次级徽章——词典未登记=只出原名）。
- * 等宽字体仅用于原名徽标（工程词形只在徽标位可用）。 */
+ * 等宽字体仅用于原名徽标（工程形态只在徽标位可用）。 */
 export function kindBadge(kind) {
   const k = String(kind == null ? '' : kind).trim();
   if (!k) return '';
@@ -62,7 +62,7 @@ export function screenHead(title, sub = '', actionsHtml = '') {
     (actionsHtml ? '<div class="dh-actions">' + actionsHtml + '</div>' : '') + '</div>';
 }
 
-/* ---------- 路由词形（%2F 整段单次编码——路由侧整体解回） ---------- */
+/* ---------- 路由形态（%2F 整段单次编码——路由侧整体解回） ---------- */
 
 function encSeg(s) { return encodeURIComponent(String(s == null ? '' : s)); }
 
@@ -71,14 +71,14 @@ export function objRoute(kind, scope, name) {
   return 'obj/' + encSeg(kind) + '/' + encSeg(scope || 'global') + '/' + encSeg(name);
 }
 
-/** #16 agentSession 词形 → 深链目标：真 sessionId（session-*）走 session；
+/** #16 agentSession 形态 → 深链目标：真 sessionId（session-*）走 session；
  * 任务键 hint（<scope>/<task>——spawn 受理回填）走 task 详情（防「看会话」断链）。 */
 export function sessionTargetOf(sess) {
   const s = String(sess == null ? '' : sess).trim();
   if (!s) return '';
   if (/^session[-_]/i.test(s)) return 'session/' + encSeg(s);
   if (s.includes('/')) return 'task/' + encSeg(s);
-  return 'session/' + encSeg(s); // 裸 id=既有词形兜底
+  return 'session/' + encSeg(s); // 裸 id=既有形态兜底
 }
 
 export { objectBrowseRoute, tagRoute } from '../core/object-browse-route.js';
@@ -88,7 +88,7 @@ export function docRoute(kind, scope, name) {
   return 'doc/' + encSeg(kind) + '/' + encSeg(scope || 'global') + '/' + encSeg(name);
 }
 
-/** 对象键字符串 → 路由（'Kind/scope/name' → obj/…；'#/' 词形剥前缀透传——不做词形判别不二次猜测）。
+/** 对象键字符串 → 路由（'Kind/scope/name' → obj/…；'#/' 形态剥前缀透传——不做形态判别不二次猜测）。
  * 不匹配=空串（调用方降级纯文本——不编造路由）。 */
 export function involvedRoute(s) {
   const r = String(s || '').trim();
@@ -127,7 +127,7 @@ const REPO_NAMES = [
 ];
 
 /** repoRef → 外部仓库 URL（纯函数——node 单测可机械直测；不匹配=空串）。
- * 词形判定顺序：http(s) 透传 → pkg://git://（首段=仓名或 org——命中已知仓名家族即按
+ * 形态判定顺序：http(s) 透传 → pkg://git://（首段=仓名或 org——命中已知仓名家族即按
  * 默认 org 解析，否则首段=org）→ github.com 透传 → 裸仓名家族（默认 org）。 */
 export function repoUrl(ref) {
   const r = String(ref || '').trim().replace(/^"+|"+$/g, '');
@@ -165,7 +165,7 @@ function truncTxt(s, n) { return s.length > n ? s.slice(0, n) + '…' : s; }
 
 /* 文档状态徽（2026-11-26 二次裁决：所属 workflow 动了=Running→「同步中」，否则「已同步」——
  * 单一语义：同步中=该文档关联的工作流正在运行。
- * runs=snapshot.runs 聚合；匹配面=involved/target/route/workflow 词形包含对象名（窗口内可见事实）。
+ * runs=snapshot.runs 聚合；匹配面=involved/target/route/workflow 形态包含对象名（窗口内可见事实）。
  * V-07：Running 徽可点——命中 run 可解析=运行详情深链 wf/:name/r/:n。 */
 export function syncBadge(runs, name) {
   const active = (runs || []).filter((r) => {

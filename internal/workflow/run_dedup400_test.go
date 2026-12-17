@@ -12,12 +12,12 @@ func TestApprovalNeededDedupKeyRoundTrip(t *testing.T) {
 		}
 	}
 	if _, ok := RunOfApprovalNeededDedup("other:<1>"); ok {
-		t.Fatal("非该词形应解析失败")
+		t.Fatal("非该形态应解析失败")
 	}
 	if _, ok := RunOfApprovalNeededDedup(ApprovalNeededDedupKey(0)); ok {
-		t.Fatal("run=0 应解析失败（无号词形）")
+		t.Fatal("run=0 应解析失败（无号形态）")
 	}
 	if got, ok := RunOfApprovalNeededDedup(" approval-needed:7 "); !ok || got != 7 {
-		t.Fatalf("宽容空白词形失败: %d %v", got, ok)
+		t.Fatalf("宽容空白形态失败: %d %v", got, ok)
 	}
 }

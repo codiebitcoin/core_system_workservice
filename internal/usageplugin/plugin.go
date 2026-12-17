@@ -34,7 +34,7 @@ type UsageStats struct {
 }
 
 // SummaryStats session-stats/v1 session-summary 窗口汇总投影（issue #214）。
-// 词形逐字对齐 OpsProtocol/builtin/connector/session-stats-protocol：
+// 形态逐字对齐 OpsProtocol/builtin/connector/session-stats-protocol：
 // {sessions, tokens:{in,out}, byModel:{model:tokens}, durationP50/P95(ms), stopReasons:{reason:count}}。
 // 数值只从只读回执透传，缺席保持零值（不编造）。
 type SummaryStats struct {
@@ -167,7 +167,7 @@ func (p *Plugin) ReadUsage(ctx context.Context, sessionID string) (state string,
 //  2. 连接器未装配 → empty「magpie 连接器未装配」（optional 缺席不报错，诚实空态）；
 //  3. session-summary 只读调用 → ok 汇总 / error 显式失败（含 404/401/429 信封）。
 //
-// window 缺省 24h（协议词形 1h|24h|7d|30d）；scope 可选，空串不下发。
+// window 缺省 24h（协议形态 1h|24h|7d|30d）；scope 可选，空串不下发。
 func (p *Plugin) ReadSummary(ctx context.Context, window, scope string) (state string, summary *SummaryStats, reason string) {
 	if !p.ShouldFetch() {
 		return StateOff, nil, OffReason
@@ -212,7 +212,7 @@ func errorEnvelope(raw []byte) string {
 	return ""
 }
 
-// receiptAnchor 从网关回执取 session 锚（多词形兼容；只取引用 id，不取 token 值）。
+// receiptAnchor 从网关回执取 session 锚（多形态兼容；只取引用 id，不取 token 值）。
 func receiptAnchor(receipt map[string]any) string {
 	for _, key := range []string{"usageRef", "session_ref", "sessionRef", "magpieSessionId", "sessionId"} {
 		if v, ok := receipt[key]; ok {

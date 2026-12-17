@@ -40,7 +40,7 @@ test('结论 no-code-impact → 归档注记，零 devops 链接', () => {
   assert.match(chainAnchorHtml(m), /归档注记/);
 });
 
-test('缺席/野结论 → 等待词形，不冒充完成', () => {
+test('缺席/野结论 → 等待形态，不谎称完成', () => {
   const m = normalizeChainAnchor([{ type: 'CodeDiffReport', decision: 'maybe' }], [], '');
   assert.equal(m.verdict, '');
   const html = chainAnchorHtml(m);

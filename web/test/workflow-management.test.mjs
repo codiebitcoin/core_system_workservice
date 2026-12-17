@@ -59,7 +59,7 @@ test('management loads the design introduction and links declarations to the sha
 
 test('删除确认：scope/name 与裸名皆可通过（2026-12-17 用户实测——照提示输入 global/pool-demo 删除钮恒灰）', async () => {
   const src = readFileSync(new URL('../src/screens/workflow-management.js', import.meta.url), 'utf8');
-  assert.match(src, /v === row\.scope \+ '\/' \+ row\.name/, '确认比对接受 scope/name 词形');
+  assert.match(src, /v === row\.scope \+ '\/' \+ row\.name/, '确认比对接受 scope/name 形态');
   assert.match(src, /v === row\.name/, '裸名仍可');
   assert.doesNotMatch(src, /input\.value !== row\.name/, '旧恒灰比对退役');
 });

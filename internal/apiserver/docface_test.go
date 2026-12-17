@@ -158,7 +158,7 @@ func TestDocfaceSessionDocEditsReadFace(t *testing.T) {
 	url := "/v1/sessions/" + docfaceSID + "/doc-edits"
 	if code, out := docfacePost(t, ts, url, docfaceEditPayload("core_design", "rule/rule.md",
 		"# 规则\n目录行\n新增节\n", "新增节")); code != http.StatusOK {
-		t.Fatalf("落稿: %d %v", code, out)
+		t.Fatalf("写入: %d %v", code, out)
 	}
 	// 工作区普通文档：只留痕不落草稿。
 	if code, out := docfacePost(t, ts, url, docfaceEditPayload("", "notes.md", "a\nb\nc", "工作区笔记")); code != http.StatusOK || out["draft"] != false {

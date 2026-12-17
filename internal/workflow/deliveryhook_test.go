@@ -1,12 +1,12 @@
-// deliveryhook_test.go —— issue #367 验收锚测：交付落地即拍（push→merge→close 同拍收口）。
+// deliveryhook_test.go —— issue #367 验收锚测：交付落地即记（push→merge→close 同轮收口）。
 //
 // 验收（issue 原文）：converged→push 段 P50 ≤10 分钟、各段耗时入 #354 metric 耗时族
 // （批次等待/合并/关闭分段曲线，回归可测）。锚六条：
-//  1. 交付落地即拍闭环：父 run fanout 挂起、子链全终态、桥侧 SetDeliveryStatus(pushed)
+//  1. 交付落地即记闭环：父 run fanout 挂起、子流程全终态、桥侧 SetDeliveryStatus(pushed)
 //     →OnDeliveryPushed 回调一次 + delivery-pushed 留痕行；
-//  2. join 催拍：DeliveryJoinNudge 命中 fanout 挂起父 run→fanout-complete 续行（不等
-//     下一拍补扫）；
-//  3. 零翻转：无声明边（无 fanout-complete 行）的父 run 催拍零作用；join 判据不满足
+//  2. join 催轮：DeliveryJoinNudge 命中 fanout 挂起父 run→fanout-complete 续行（不等
+//     下一轮补扫）；
+//  3. 零翻转：无声明边（无 fanout-complete 行）的父 run 催轮零作用；join 判据不满足
 //     （子 run 在途）零作用；
 //  4. 幂等：同 run 重复写穿透 pushed 零重复回调零重复留痕；
 //  5. 恢复 pre-seen：启动装载的历史 pushed （零回调）
@@ -41,7 +41,7 @@ func seed367Batch(t *testing.T, runs *RunLog, childStatus string) int64 {
 		status = childStatus
 	}
 	runs.AttachSubRuns(parent, []SubRunRef{{Run: outC.RunID, ItemKey: "367", Status: status}})
-	// 挂起父 run 到 fanout join 窗口（SuspendFanout——与引擎落点语义同词形）；相位停
+	// 挂起父 run 到 fanout join 窗口（SuspendFanout——与引擎落点语义同形态）；相位停
 	// Executing（内置表 fanout-complete 汇聚边的 from 端——与 gh-issue-trigger docs 声明
 	// {Executing, fanout-complete, Reporting}/{Planning, fanout-complete, Reporting} 同词域）。
 	runs.mu.Lock()
@@ -82,21 +82,21 @@ func itoa367(n int64) string {
 	return string(b)
 }
 
-// 锚1+2：pushed 写穿透→回调一次 + 留痕 + join 催拍续行（落地即拍闭环）。
+// 锚1+2：pushed 写穿透→回调一次 + 留痕 + join 催轮续行（落地即记闭环）。
 func Test367DeliveryPushedImmediateHook(t *testing.T) {
 	var hooked []int64
 	runs := NewRunLog(&RunOptions{OnDeliveryPushed: func(run RunRecord) { hooked = append(hooked, run.Run) }})
 	parent := seed367Batch(t, runs, SubRunConverged)
-	// 父 run 已被 FanoutSignal 汇聚（fanout-complete 续行到 Reporting/running）——催拍零作用；
+	// 父 run 已被 FanoutSignal 汇聚（fanout-complete 续行到 Reporting/running）——催轮零作用；
 	// pushed 写穿透后回调命中。
 	if runs.DeliveryJoinNudge(parent) {
-		t.Fatal("父 run 已汇聚=催拍应零作用（幂等）")
+		t.Fatal("父 run 已汇聚=催轮应零作用（幂等）")
 	}
 	if !runs.SetDeliveryStatus(parent, DeliveryPushed) {
 		t.Fatal("pushed 写穿透应成功")
 	}
 	if len(hooked) != 1 || hooked[0] != parent {
-		t.Fatalf("交付落地应同拍回调一次，得 %v", hooked)
+		t.Fatalf("交付落地应同轮回调一次，得 %v", hooked)
 	}
 	run, _ := runs.RunOf(parent)
 	found := false
@@ -115,10 +115,10 @@ func Test367DeliveryPushedImmediateHook(t *testing.T) {
 	}
 }
 
-// 锚2：join 催拍命中 fanout 挂起父 run——不等下一拍补扫即续行。
+// 锚2：join 催轮命中 fanout 挂起父 run——不等下一轮补扫即续行。
 func Test367JoinNudgeAdvancesSuspendedParent(t *testing.T) {
 	runs := NewRunLog(nil)
-	parent := seed367Batch(t, runs, "") // 子行 spawned（不触 FanoutSignal）
+	parent := seed367Batch(t, runs, "") // 子记录 spawned（不触 FanoutSignal）
 	// 子 run 翻终态但父 run 仍挂 fanout（信号丢失窗口——补扫前的现场）。
 	runs.mu.Lock()
 	if idx := runs.indexOfRunLocked(parent); idx >= 0 {
@@ -128,20 +128,20 @@ func Test367JoinNudgeAdvancesSuspendedParent(t *testing.T) {
 	}
 	runs.mu.Unlock()
 	if !runs.DeliveryJoinNudge(parent) {
-		t.Fatal("join 满足的挂起父 run 应被催拍续行（落地即拍）")
+		t.Fatal("join 满足的挂起父 run 应被催轮续行（落地即记）")
 	}
 	run, _ := runs.RunOf(parent)
 	if run.Status == RunSuspended || run.SuspendWhy == SuspendFanout {
-		t.Fatalf("催拍后父 run 应已续行，得 status=%s suspendWhy=%s", run.Status, run.SuspendWhy)
+		t.Fatalf("催轮后父 run 应已续行，得 status=%s suspendWhy=%s", run.Status, run.SuspendWhy)
 	}
 }
 
-// 锚3：join 判据不满足（子 run 在途）催拍零作用——。
+// 锚3：join 判据不满足（子 run 在途）催轮零作用——。
 func Test367JoinNudgeZeroWhenChildPending(t *testing.T) {
 	runs := NewRunLog(nil)
-	parent := seed367Batch(t, runs, "") // 子行 spawned 在途
+	parent := seed367Batch(t, runs, "") // 子记录 spawned 在途
 	if runs.DeliveryJoinNudge(parent) {
-		t.Fatal("子 run 在途=join 判据不满足，催拍不得续行")
+		t.Fatal("子 run 在途=join 判据不满足，催轮不得续行")
 	}
 	run, _ := runs.RunOf(parent)
 	if run.Status != RunSuspended || run.SuspendWhy != SuspendFanout {
@@ -156,7 +156,7 @@ func Test367RecoveredPushedNotReReported(t *testing.T) {
 	parent := seed367Batch(t, runs, SubRunConverged)
 	_ = runs.SetDeliveryStatus(parent, DeliveryPushed)
 	if len(hooked) != 1 {
-		t.Fatalf("首拍应回调一次，得 %v", hooked)
+		t.Fatalf("首轮应回调一次，得 %v", hooked)
 	}
 	// pre-seen 口径：恢复装载把历史 pushed 置 deliverySeen——这里直证恢复路径（NewRunLog
 	// 装载带 pushed 的 run 后，同 run 重复写穿透不重复上报）。
@@ -190,7 +190,7 @@ func Test367NilHookPurePassthrough(t *testing.T) {
 	}
 }
 
-// 锚7（验收②）：交付尾段站位入 #354 耗时族——join/repo-push/交付留痕词形的迁移段归
+// 锚7（验收②）：交付尾段站位入 #354 耗时族——join/repo-push/交付留痕形态的迁移段归
 // 「交付尾段」站位（converged→push 分段曲线可测，不再混进「其它」）。
 func Test367DeliveryTailStationInMetrics(t *testing.T) {
 	now := time.Now().UTC()
@@ -214,6 +214,6 @@ func Test367DeliveryTailStationInMetrics(t *testing.T) {
 		t.Fatalf("交付尾段站位应在册（join/push/留痕段合计>0）: %v", stations)
 	}
 	if stations["其它"] >= stations["交付尾段"] {
-		t.Fatalf("交付尾段词形不得漏进「其它」（分段曲线口径）: %v", stations)
+		t.Fatalf("交付尾段形态不得漏进「其它」（分段曲线口径）: %v", stations)
 	}
 }

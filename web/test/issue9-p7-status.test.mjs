@@ -1,4 +1,4 @@
-// issue9-p7-status.test.mjs —— #9 P1-7 状态语义：彩色状态徽章（非按钮）+ 停止词形可见文字。
+// issue9-p7-status.test.mjs —— #9 P1-7 状态语义：彩色状态徽章（非按钮）+ 停止形态可见文字。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { stateChipsHtml } from '../src/screens/chat-stream.js';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const chatSrc = readFileSync(fileURLToPath(new URL('../src/screens/chat.js', import.meta.url)), 'utf8');
 const streamSrc = readFileSync(fileURLToPath(new URL('../src/screens/chat-stream.js', import.meta.url)), 'utf8');
 
-test('#9 P1-7 运行中=彩色 run 徽章（span role=status，非按钮不冒充动作）', () => {
+test('#9 P1-7 运行中=彩色 run 徽章（span role=status，非按钮不谎称动作）', () => {
   const html = stateChipsHtml({ running: true });
   assert.match(html, /chat-status-badge run/);
   assert.match(html, /data-cc-run-state="running"/);
@@ -21,7 +21,7 @@ test('#9 P1-7 空闲=灰点 idle 徽章（不是 mute chip 弱语义）', () => 
   const html = stateChipsHtml({ running: false });
   assert.match(html, /chat-status-badge idle/);
   assert.match(html, /空闲/);
-  assert.ok(!html.includes('chip mute'), '不再用「像按钮」的 chip 词形');
+  assert.ok(!html.includes('chip mute'), '不再用「像按钮」的 chip 形态');
 });
 
 test('#9 P1-7 排队=queue 徽章随行；无排队不出', () => {

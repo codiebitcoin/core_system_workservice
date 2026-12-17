@@ -13,9 +13,9 @@ import (
 //
 // 缺省 unknown=诚实缺口（绝不伪造版本）：`cored version` 行与 GET /v1/version 同源于此，
 // console 首页左下角读 HTTP 读面显示，缺席显示「版本未注入」。deploy 两处构建脚本注入
-// buildVersion=web/package.json 声明的版本号（不另造版本号）。deploy/core-watchdog.sh 每拍以
+// buildVersion=web/package.json 声明的版本号（不另造版本号）。deploy/core-watchdog.sh 每轮以
 // `cored version` 读本行 commit=<sha> 与 core_system_workservice main HEAD 比对，
-// 落后即带戳重建+换装+平滑重启——把「修完→上线」从仅服务 DOWN 触发变为常态自收敛
+// 落后即带戳重建+替换部署+平滑重启——把「修完→上线」从仅服务 DOWN 触发变为常态自收敛
 // （workservice #29：push 后旧 bin 常驻、deploy 断环）。
 var (
 	buildCommit = "unknown"
@@ -46,7 +46,7 @@ func writeVersion(w io.Writer, args []string) bool {
 }
 
 // parseBuildCommit 从 version 行提取 commit= 后的令牌；缺席/空一律归为 unknown，
-// 与 watchdog 侧判据同口径：unknown=视为落后，触发换装，不把缺口当已对齐。
+// 与 watchdog 侧判据同口径：unknown=视为落后，触发替换部署，不把缺口当已对齐。
 func parseBuildCommit(line string) string {
 	for _, field := range strings.Fields(line) {
 		if v, ok := strings.CutPrefix(field, "commit="); ok && v != "" {

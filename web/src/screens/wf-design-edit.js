@@ -6,11 +6,11 @@
  *      设计文档 Apply 后 spec.designRef 指回本文，design-first 闸投影 scheme 变更（留痕可溯）。
  *   ② YAML 展示面收敛——rawYaml 只在 workflow 定义页「scheme 声明」折叠只读块出现一处；
  *      对象页 YAML 全文卡降级为指针，手改面板收进管理员折叠区（编辑一律走设计文档）。
- *   ③ 按钮按 approvalGate 策略鉴权——human 档需显式确认后进入编辑器（词形沿用 scheme
+ *   ③ 按钮按 approvalGate 策略鉴权——human 档需显式确认后进入编辑器（形态沿用 scheme
  *      runtime.workflows.adapters.approvalGate：human|agent|auto，缺省 human）。
  *
- * 单源纪律：锚解析与 designfirst.go parseDesignRefWord / designDocDefaultFor 同词形；
- * 路由词形与 objects-create-gate.js designDocRouteOf / design-facet.js 补齐链同族。
+ * 单源纪律：锚解析与 designfirst.go parseDesignRefWord / designDocDefaultFor 同形态；
+ * 路由形态与 objects-create-gate.js designDocRouteOf / design-facet.js 补齐链同族。
  * 纯函数零 DOM（node 直测）；绑定层只做确认→ctx.go，零旁路写路径。 */
 
 import { esc } from '../core/format.js';
@@ -20,7 +20,7 @@ import { t as tr } from '../core/i18n.js';
 
 export const WF_DESIGN_ANCHOR_DEFAULT = Object.freeze({ repo: 'core_design', path: 'concepts/workflow.md' });
 
-/** 设计仓名字集合（docs 行形 {repo,path}——显式仓词形只认在册仓，避免把 concepts/ 误拆成仓）。 */
+/** 设计仓名字集合（docs 行形 {repo,path}——显式仓形态只认在册仓，避免把 concepts/ 误拆成仓）。 */
 export function designRepoNamesOf(docs) {
   const names = new Set(['core_design']);
   for (const d of (Array.isArray(docs) ? docs : [])) {
@@ -56,7 +56,7 @@ export function wfDesignDocAnchorOf(name, designRef, docs = []) {
   return { repo: WF_DESIGN_ANCHOR_DEFAULT.repo, path: WF_DESIGN_ANCHOR_DEFAULT.path };
 }
 
-/** 编辑页深链（单段整码 %2F——designdocEdit 路由词形同 objects-create-gate.js）。 */
+/** 编辑页深链（单段整码 %2F——designdocEdit 路由形态同 objects-create-gate.js）。 */
 export function wfDesignEditRouteOf(anchor) {
   const repo = String((anchor && anchor.repo) || '');
   const path = String((anchor && anchor.path) || '');
@@ -116,7 +116,7 @@ export function wfSchemeDeclHtml(rawYaml) {
     esc(tr('scheme 声明（只读折叠 · YAML 全文仅此一处）')) + '</summary>' + body + admin + '</details>';
 }
 
-/** 链接/按钮绑定：human 档先显式确认（approvalGate 词形），再按锚现读解析进编辑器。
+/** 链接/按钮绑定：human 档先显式确认（approvalGate 形态），再按锚现读解析进编辑器。
  *  anchors 缺省现读 /v1/design-docs。 */
 export async function bindWfDesignEdit(el, ctx, opts = {}) {
   if (!el || typeof el.querySelectorAll !== 'function') return;

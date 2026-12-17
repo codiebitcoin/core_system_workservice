@@ -76,7 +76,7 @@ func TestRaceBeatConcurrentWithSweep(t *testing.T) {
 }
 
 // G-04② SetSelfHealBridge 与 sweep 并发：装配回填全程锁内（桥运行态回填与判定读取
-// 同临界区——解锁后写 SelfHealV/SelfHeal 的竞争消除）。收敛断言：回填落定后查询词形
+// 同临界区——解锁后写 SelfHealV/SelfHeal 的竞争消除）。收敛断言：回填落定后查询形态
 // 与执行面一致（SelfHealV=桥 ∧ SelfHeal=桥路由）。
 func TestRaceSetSelfHealBridgeConcurrentWithSweep(t *testing.T) {
 	h := newHarness(t, time.Minute, 10*time.Minute)
@@ -116,7 +116,7 @@ func TestRaceSetSelfHealBridgeConcurrentWithSweep(t *testing.T) {
 	v, fn := h.w.SelfHealV, h.w.SelfHeal
 	h.w.mu.Unlock()
 	if v != br || fn == nil {
-		t.Fatalf("桥回填收敛词形破缺：SelfHealV=%v SelfHeal=%v（期望桥+桥路由）", v, fn != nil)
+		t.Fatalf("桥回填收敛形态破缺：SelfHealV=%v SelfHeal=%v（期望桥+桥路由）", v, fn != nil)
 	}
 }
 
@@ -160,7 +160,7 @@ func TestStaleEntryGCCollectsZombieMaps(t *testing.T) {
 	}
 }
 
-// G-04④ Escalated 续停滞观测状态去重：升级后逐拍 sweep 至多一条 escalated-stall-note
+// G-04④ Escalated 续停滞观测状态去重：升级后逐轮 sweep 至多一条 escalated-stall-note
 // （不再每轮重发）；恢复→再停滞→再升级 = 新幕，去重态重置后可再报。
 func TestEscalatedNoteEmittedOncePerEpisode(t *testing.T) {
 	h := newHarness(t, time.Minute, 10*time.Minute)

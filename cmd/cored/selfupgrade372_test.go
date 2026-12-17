@@ -1,4 +1,4 @@
-// selfupgrade372_test.go —— issue #372 自动升级派发面验收（锚测：词形/判定矩阵各≥1）。
+// selfupgrade372_test.go —— issue #372 自动升级派发面验收（锚测：形态/判定矩阵各≥1）。
 //
 // 判定矩阵（零翻转纪律逐条钉死）：
 //
@@ -50,7 +50,7 @@ func withSelfUpgradeEnv372(t *testing.T, kv map[string]string) {
 	})
 }
 
-// stubSelfUpgradeScript372 桩执行件（派发面只验拉起与参数——执行件行为面由
+// stubSelfUpgradeScript372 桩执行件（派发面只验启动与参数——执行件行为面由
 // scripts/test-cored-self-upgrade.sh 隔离桩验收，两层不重复）。
 func stubSelfUpgradeScript372(t *testing.T, dir string) string {
 	t.Helper()
@@ -108,7 +108,7 @@ func Test372RepoMissingExplicitGap(t *testing.T) {
 	}
 	joined := strings.Join(lines, "\n")
 	if !strings.Contains(joined, "代码仓检出缺席") || !strings.Contains(joined, SelfUpgrade372EnvRepo) {
-		t.Fatalf("缺口词形缺席（显式缺口不静默）: %v", lines)
+		t.Fatalf("缺口形态缺席（显式缺口不静默）: %v", lines)
 	}
 }
 
@@ -124,7 +124,7 @@ func Test372ScriptMissingExplicitGap(t *testing.T) {
 	}
 	joined := strings.Join(lines, "\n")
 	if !strings.Contains(joined, "执行件缺席") {
-		t.Fatalf("执行件缺口词形缺席: %v", lines)
+		t.Fatalf("执行件缺口形态缺席: %v", lines)
 	}
 }
 
@@ -155,7 +155,7 @@ func Test372InFlightSkip(t *testing.T) {
 	}
 	joined := strings.Join(lines, "\n")
 	if !strings.Contains(joined, "升级在途") {
-		t.Fatalf("在途跳过词形缺席: %v", lines)
+		t.Fatalf("在途跳过形态缺席: %v", lines)
 	}
 	if !selfUpgradeInFlight372(cfg.StateDir) {
 		t.Fatalf("试锁语义破坏（引擎侧试锁应即释——仍判在途才对）")
@@ -180,7 +180,7 @@ func Test372CooldownSkip(t *testing.T) {
 		t.Fatalf("冷却窗内仍派发")
 	}
 	if !strings.Contains(strings.Join(lines, "\n"), "冷却窗内") {
-		t.Fatalf("冷却窗跳过词形缺席: %v", lines)
+		t.Fatalf("冷却窗跳过形态缺席: %v", lines)
 	}
 }
 
@@ -206,7 +206,7 @@ func Test372DispatchSuccessWithHistory(t *testing.T) {
 		t.Fatalf("全条件满足仍不派发")
 	}
 	log := dispatchLog372(dir)
-	// 派发=非阻塞契约（执行件异步落账）——轮询等执行件回执落盘（上限 2s）。
+	// 派发=非阻塞契约（执行件异步入库）——轮询等执行件回执落盘（上限 2s）。
 	deadline := time.Now().Add(2 * time.Second)
 	for !strings.Contains(log, "abc1234567890") && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)
@@ -233,7 +233,7 @@ func Test372DispatchSuccessWithHistory(t *testing.T) {
 }
 
 func Test372TriggerAOnlyRuntimeFace(t *testing.T) {
-	// 触发面 A 判据复用 deployKindForRunCommit（#360 同源——词形漂移即测试红）：
+	// 触发面 A 判据复用 deployKindForRunCommit（#360 同源——形态漂移即测试红）：
 	// runtime 面 commit → kind=cored（派发）；纯仓内产物 → 空。
 	runtime := workflow.RunCommitRef{SHA: "d3289bf73e8dd806f8173692b934ca11abddd7a4",
 		Repo: "core_system_workservice", Files: []string{"cmd/cored/main.go"}}
@@ -243,7 +243,7 @@ func Test372TriggerAOnlyRuntimeFace(t *testing.T) {
 		t.Fatalf("runtime 面 commit 判非 cored（触发面 A 判据漂移）")
 	}
 	if deployKindForRunCommit(pure, workflow.RunRecord{Run: 93702}) != "" {
-		t.Fatalf("纯仓内产物冒充部署需求（deployKindForRunCommit 漂移）")
+		t.Fatalf("纯仓内产物谎称部署需求（deployKindForRunCommit 漂移）")
 	}
 }
 
@@ -266,7 +266,7 @@ func Test372BehindMatrix(t *testing.T) {
 	if behind, checked := selfUpgradeBehind372(mk("d3289bf73e8dd806f8173692b934ca11abddd7a4"), "d3289bf73e8dd806f8173692b934ca11abddd7a4"); !checked || behind {
 		t.Fatalf("同 commit 判落后（behind=%v checked=%v）", behind, checked)
 	}
-	// 短 sha 前缀命中=不落后（#360 sameCommit360 同词形）
+	// 短 sha 前缀命中=不落后（#360 sameCommit360 同形态）
 	if behind, checked := selfUpgradeBehind372(mk("d3289bf"), "d3289bf73e8dd806f8173692b934ca11abddd7a4"); !checked || behind {
 		t.Fatalf("短 sha 前缀命中判落后（behind=%v checked=%v）", behind, checked)
 	}
@@ -351,7 +351,7 @@ func Test372BootCheckDispatchOnBehind(t *testing.T) {
 	})
 	joined := strings.Join(lines, "\n")
 	if !strings.Contains(joined, "启动对账") {
-		t.Fatalf("启动对账词形缺席: %v", lines)
+		t.Fatalf("启动对账形态缺席: %v", lines)
 	}
 	deadline := time.Now().Add(2 * time.Second)
 	for !strings.Contains(dispatchLog372(dir), target[:7]) && time.Now().Before(deadline) {
@@ -384,7 +384,7 @@ func Test372BootCheckAlignedZeroAction(t *testing.T) {
 		lines = append(lines, fmt.Sprintf(f, a...))
 	})
 	if !strings.Contains(strings.Join(lines, "\n"), "版本已对齐") {
-		t.Fatalf("对齐词形缺席: %v", lines)
+		t.Fatalf("对齐形态缺席: %v", lines)
 	}
 	if dispatchLog372(dir) != "" {
 		t.Fatalf("对齐仍派发（零动作被破）")
@@ -419,7 +419,7 @@ func Test372BootCheckEscalateOnFailedResult(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(st, selfUpgrade372Stamp), []byte("1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// 事件面：default_scheme.yaml 在册（Escalate 词形已注册——R-ENG-17 同源对账）
+	// 事件面：default_scheme.yaml 在册（Escalate 形态已注册——R-ENG-17 同源对账）
 	sch, err := scheme.LoadFile("../../internal/setup/default_scheme.yaml")
 	if err != nil {
 		t.Skipf("scheme.yaml 载入缺席（事件路诚实降级）: %v", err)
@@ -430,7 +430,7 @@ func Test372BootCheckEscalateOnFailedResult(t *testing.T) {
 	cfg := selfUpgradeConfig372{On: true, Script: script, Repo: repo,
 		StateDir: st, Bin: bin, Cooldown: 30 * time.Minute, BootAt: time.Now().Add(-time.Hour)}
 	bootSelfUpgrade372(cfg, bus, sch, func(string, ...any) {})
-	// Escalate 事件到达（升级失败词形可见）
+	// Escalate 事件到达（升级失败形态可见）
 	deadline := time.Now().Add(2 * time.Second)
 	got := ""
 	for got == "" && time.Now().Before(deadline) {

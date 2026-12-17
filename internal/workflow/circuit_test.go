@@ -1,5 +1,5 @@
 // circuit_test.go —— 熔断闸引擎消费机读锚（T-ENG-01，workflow.md §9f）：
-//   - 3 连败 → 熔断（timer 拍抑制 + Escalate 词形一次 + run history 轨迹行）；
+//   - 3 连败 → 熔断（timer 轮抑制 + Escalate 形态一次 + run history 轨迹行）；
 //   - 冷却窗过后半开放行一拍；试探收束=复位；试探失败=复断（generation+1）；
 //   - 事件来源触发零作用（只闸 timer 直投）。
 package workflow
@@ -56,7 +56,7 @@ func circuitConvergeRun(t *testing.T, r *RunLog, runID int64) {
 	r.mu.Unlock()
 }
 
-// TestCircuitBreakerTripAndSuppress 3 连败 → 熔断：timer 拍抑制、Escalate 词形、计数与轨迹行。
+// TestCircuitBreakerTripAndSuppress 3 连败 → 熔断：timer 轮抑制、Escalate 形态、计数与轨迹行。
 func TestCircuitBreakerTripAndSuppress(t *testing.T) {
 	var notes []CircuitBreakNote
 	r := NewRunLog(&RunOptions{
@@ -87,21 +87,21 @@ func TestCircuitBreakerTripAndSuppress(t *testing.T) {
 		t.Fatalf("3 连败应熔断：broken=%v failures=%d gen=%d", broken, st.failures, st.generation)
 	}
 	if len(notes) != 1 {
-		t.Fatalf("Escalate 词形应恰一次（同代次），实得 %d", len(notes))
+		t.Fatalf("Escalate 形态应恰一次（同代次），实得 %d", len(notes))
 	}
 	n := notes[0]
 	if n.DedupKey != "circuit-broken:circ-wf:1" {
-		t.Fatalf("上报词形不符：dedup=%s", n.DedupKey)
+		t.Fatalf("上报形态不符：dedup=%s", n.DedupKey)
 	}
 	// scope 段由装配侧兜底（engine note.Scope 空 → hook 兜底 global）——引擎只留空位。
 	if n.Scope != "" {
 		t.Fatalf("engine note.Scope 应留空由装配兜底，实得 %q", n.Scope)
 	}
 
-	// 第 4 拍 timer：冷却窗内 → 抑制（受理词形 circuit-broken + 轨迹行 + 计数）。
+	// 第 4 轮 timer：冷却窗内 → 抑制（受理形态 circuit-broken + 轨迹行 + 计数）。
 	out := r.StartRunOutcome(circuitTimerRec(9), ExecutorBinding{})
 	if out.Accepted || out.Reason != StartReasonCircuit {
-		t.Fatalf("熔断态 timer 拍应抑制：accepted=%v reason=%s", out.Accepted, out.Reason)
+		t.Fatalf("熔断态 timer 轮应抑制：accepted=%v reason=%s", out.Accepted, out.Reason)
 	}
 	if st := r.State(); st.CircuitBroken != 1 {
 		t.Fatalf("circuitBroken 计数应=1，实得 %d", st.CircuitBroken)
@@ -117,7 +117,7 @@ func TestCircuitBreakerTripAndSuppress(t *testing.T) {
 	}
 	r.mu.Unlock()
 	if histAfter == 0 {
-		t.Fatal("被抑制拍应在最近终态 run 落 circuit-broken 轨迹行")
+		t.Fatal("被抑制轮应在最近终态 run 落 circuit-broken 轨迹行")
 	}
 
 	// 事件来源触发零作用：熔断态下事件来源照常受理（只闸 timer 直投）。
@@ -141,14 +141,14 @@ func TestCircuitBreakerHalfOpen(t *testing.T) {
 	r.circuit["circ-wf"].brokenAt = time.Now().Add(-31 * time.Minute)
 	r.mu.Unlock()
 
-	// 半开：放行本拍试探。
+	// 半开：放行本轮试探。
 	first := r.StartRunOutcome(circuitTimerRec(11), ExecutorBinding{})
 	if !first.Accepted {
-		t.Fatalf("半开应放行试探拍：reason=%s", first.Reason)
+		t.Fatalf("半开应放行试探轮：reason=%s", first.Reason)
 	}
-	// 试探在途：后续 timer 拍仍抑制（一次只放一拍）。
+	// 试探在途：后续 timer 轮仍抑制（一次只放一拍）。
 	if out := r.StartRunOutcome(circuitTimerRec(12), ExecutorBinding{}); out.Accepted {
-		t.Fatal("半开在途时后续 timer 拍应抑制")
+		t.Fatal("半开在途时后续 timer 轮应抑制")
 	}
 	// 试探 run 收束 → 复位退出熔断。
 	circuitConvergeRun(t, r, first.RunID)
@@ -160,7 +160,7 @@ func TestCircuitBreakerHalfOpen(t *testing.T) {
 		t.Fatal("试探收束应复位熔断态")
 	}
 	if out := r.StartRunOutcome(circuitTimerRec(13), ExecutorBinding{}); !out.Accepted {
-		t.Fatalf("复位后 timer 拍应照常受理：reason=%s", out.Reason)
+		t.Fatalf("复位后 timer 轮应照常受理：reason=%s", out.Reason)
 	}
 
 	// 复断路径：复位后再 3 连败熔断（generation=2）→ 冷却过后半开试探又失败 → 重新熔断 gen=3。
@@ -176,7 +176,7 @@ func TestCircuitBreakerHalfOpen(t *testing.T) {
 	}
 	retry := r.StartRunOutcome(circuitTimerRec(20), ExecutorBinding{})
 	if !retry.Accepted {
-		t.Fatal("复断后半开应放行试探拍")
+		t.Fatal("复断后半开应放行试探轮")
 	}
 	var q []CircuitBreakNote
 	r.mu.Lock()
@@ -200,7 +200,7 @@ func TestCircuitBreakerDisabledUnchanged(t *testing.T) {
 		circuitFailRun(t, r, int64(i+1))
 	}
 	if out := r.StartRunOutcome(circuitTimerRec(30), ExecutorBinding{}); !out.Accepted {
-		t.Fatal("闸未挂接时 timer 拍应照常受理")
+		t.Fatal("闸未挂接时 timer 轮应照常受理")
 	}
 	r.mu.Lock()
 	_, has := r.circuit["circ-wf"]

@@ -19,7 +19,7 @@ test('wfEnabledOf：effective 优先 → spec 兜底 → 缺席=缺省启用（e
 });
 
 test('wfEnabledOf #473：objects global 行 enabled 声明同源（聚合面 effective 仅系统 override——global-only 文档的停用此前读不到，chip 劈叉成「启用」）', () => {
-  // #473 实测词形：Workflow/global/gh-issue-trigger spec.enabled=false、无 override——
+  // #473 实测形态：Workflow/global/gh-issue-trigger spec.enabled=false、无 override——
   // effective=null、行无 spec 键，旧读面漏读 objects[0].enabled。
   assert.equal(wfEnabledOf({
     effective: null,

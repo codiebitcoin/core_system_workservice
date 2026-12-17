@@ -1,4 +1,4 @@
-// deliver_test.go —— notification 送达投影面验收（引擎主体第四段 v0.16——真实拉起第二子段）：
+// deliver_test.go —— notification 送达投影面验收（引擎主体第四段 v0.16——真实启动第二子段）：
 // 受理投影口径（status=accepted、通道投影、origin 主/旁留痕）+ 接线判定（单登记不推进——
 // WireExecutor∧BindDeliveries 双登记才生效）+ route/cc 双路收编 + 环容量/丢最旧/dropped 可见。
 package workflow

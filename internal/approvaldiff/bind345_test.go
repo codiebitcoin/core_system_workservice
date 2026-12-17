@@ -1,5 +1,5 @@
-// bind345_test.go —— issue #345 锚测：需人工裁决词形识别 → bind-friddle 审批项，
-// 批准→按所选方案转 fix，驳回→收敛 defer 不重产稿，禁裸 defer 空转。
+// bind345_test.go —— issue #345 锚测：需人工裁决形态识别 → bind-friddle 审批项，
+// 批准→按所选方案转 fix，驳回→收敛 defer 不重产稿，禁裸 defer 空运行。
 package approvaldiff
 
 import (
@@ -31,9 +31,9 @@ func TestBind345NeedsHumanRulingAndOptions(t *testing.T) {
 	if got := ExtractRulingOptions("", body, pt, []string{"方案甲", "方案乙"}); len(got) != 2 || got[0] != "方案甲" {
 		t.Fatalf("judge 输出 options 应优先，得 %v", got)
 	}
-	// 引号里元讨论词形（讨论该词本身）不误命中。
-	if _, ok := NeedsHumanRuling("bug: judge 中「需人工裁决」词形识别错误", "修识别正则", "", false); ok {
-		t.Fatal("引号内元讨论词形不应误命中")
+	// 引号里元讨论形态（讨论该词本身）不误命中。
+	if _, ok := NeedsHumanRuling("bug: judge 中「需人工裁决」形态识别错误", "修识别正则", "", false); ok {
+		t.Fatal("引号内元讨论形态不应误命中")
 	}
 	// 裸 defer 理由必须命中。
 	if _, ok := NeedsHumanRuling("t", "", "judge: bind | 依据: §3", true); !ok {
@@ -55,7 +55,7 @@ func TestBind345RenderParseRoundTrip(t *testing.T) {
 		Options:     []string{"以本地为准强推", "rebase 远端", "双向保留"},
 	}
 	if !IsBindFriddleProposalName(meta.Name) || meta.Name != "bind-friddle-core-system-workservice-336" {
-		t.Fatalf("对象名词形异常: %s", meta.Name)
+		t.Fatalf("对象名形态异常: %s", meta.Name)
 	}
 	content := RenderBindFriddleProposal(meta)
 	for _, want := range []string{
@@ -75,7 +75,7 @@ func TestBind345RenderParseRoundTrip(t *testing.T) {
 		t.Fatalf("缺省生效方案应取首个选项，得 %q", got.EffectiveChoice())
 	}
 	if id := BindFriddleApprovalID(meta.Name); id != "draft:Proposal/global/"+meta.Name {
-		t.Fatalf("审批项 ID 词形异常: %s", id)
+		t.Fatalf("审批项 ID 形态异常: %s", id)
 	}
 }
 
@@ -99,7 +99,7 @@ func TestBind345GuardCreatesDraftNoBareDefer(t *testing.T) {
 	}
 	it := items[0]
 	if it.Action != "defer" || !it.BindFriddle || it.BindDecision != "pending" {
-		t.Fatalf("待批项应保持 defer+bind 词形: %+v", it)
+		t.Fatalf("待批项应保持 defer+bind 形态: %+v", it)
 	}
 	for _, want := range []string{"needs-friddle", "bind-friddle", "审批中心"} {
 		if !strings.Contains(it.Reason, want) {
@@ -114,16 +114,16 @@ func TestBind345GuardCreatesDraftNoBareDefer(t *testing.T) {
 	if !ok || parsed.Status != proposal.StatusApproved || len(parsed.Options) < 3 {
 		t.Fatalf("草稿 parse 异常: ok=%v %+v", ok, parsed)
 	}
-	// 下一拍重入：已有草稿 → 幂等，不重产。
+	// 下一轮重入：已有草稿 → 幂等，不重产。
 	created2, _, _ := r.guardBindFriddle(ctx, run, items, meta, nil, "core_system_workservice")
 	if created2 != 0 {
-		t.Fatal("下一拍不得重复产稿")
+		t.Fatal("下一轮不得重复产稿")
 	}
-	// 即便 judge 判 fix，正文含「需人工裁决」也必须收敛到 bind-friddle（验收：任一含词形的 issue 下一拍进审批中心）。
+	// 即便 judge 判 fix，正文含「需人工裁决」也必须收敛到 bind-friddle（验收：任一含形态的 issue 下一轮进审批中心）。
 	fixItems := []planItem{{Key: "337", Title: "分叉收敛", Action: "fix", Reason: "judge: fix | 依据: 无闸命中", Involved: "Repository/global/core_system_workservice#337"}}
 	fixMeta := map[string]batchIssueMeta{"337": {Key: "337", Title: "分叉收敛", Body: "待裁决：需要人工裁决后再合回 main"}}
 	if c, _, _ := r.guardBindFriddle(ctx, run, fixItems, fixMeta, nil, "core_system_workservice"); c != 1 || fixItems[0].Action != "defer" || !fixItems[0].BindFriddle {
-		t.Fatalf("fix 项命中需裁决词形应收敛为 bind：created=%d item=%+v", c, fixItems[0])
+		t.Fatalf("fix 项命中需裁决形态应收敛为 bind：created=%d item=%+v", c, fixItems[0])
 	}
 }
 
@@ -183,7 +183,7 @@ func TestBind345PromptsCarryHumanRuling(t *testing.T) {
 	sys, err := JudgeSystemPromptWithRules("base", workflow.NodeView{GlobalRuleRefs: []string{"rule/issue-judge"}},
 		RulePromptSource{ReadFile: func(string) ([]byte, error) { return []byte(w6RuleFixture), nil }, DocsRoot: "/tmp"})
 	if err != nil || !strings.Contains(sys, "需人工裁决") || !strings.Contains(sys, "options") {
-		t.Fatalf("judge prompt 缺需人工裁决/rulingPoint/options 词形: err=%v", err)
+		t.Fatalf("judge prompt 缺需人工裁决/rulingPoint/options 形态: err=%v", err)
 	}
 }
 

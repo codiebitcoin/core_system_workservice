@@ -1,5 +1,5 @@
 // bind_test.go 阈值声明面绑定单测（v0.45 装配段）：WorkserviceThresholds 声明→绑定纯映射
-// （声明面词形谓词 gt|gte|lt|lte ↔ 桥符号；声明面外词形/无名指标不绑定）+ WorkserviceInvolved
+// （声明面形态谓词 gt|gte|lt|lte ↔ 桥符号；声明面外形态/无名指标不绑定）+ WorkserviceInvolved
 // 三段同构+
 // BindWorkservice 一步投影（零阈值/身份不完整=ok=false 缺口可见）。设计依据：concepts/event.md
 // 规则 13 + cored-bridge.md v0.33/v0.45。
@@ -48,7 +48,7 @@ spec: {category: tool}
 	if _, ok := BindWorkservice("global", "bare", []byte(noDecl)); ok {
 		t.Fatal("零告警面声明 → 应零绑定")
 	}
-	// 声明面外谓词词形：逐行静默跳过 → 全跳=零绑定。
+	// 声明面外谓词形态：逐行静默跳过 → 全跳=零绑定。
 	const badWord = `
 apiVersion: core/v1
 kind: WorkService
@@ -59,7 +59,7 @@ spec:
       - {name: events.X, query: q, thresholds: [{op: within, limit: 5}]}
 `
 	if _, ok := BindWorkservice("global", "w", []byte(badWord)); ok {
-		t.Fatal("声明面外谓词词形 → 应零绑定（不即兴语义）")
+		t.Fatal("声明面外谓词形态 → 应零绑定（不即兴语义）")
 	}
 }
 
@@ -92,6 +92,6 @@ spec:
 		t.Fatalf("阈值数 = %d, 要 2（无名指标行跳过）", len(ths))
 	}
 	if ths[0].Op != ">" || ths[0].Limit != 10 || ths[1].Op != "<" || ths[1].Limit != 2 {
-		t.Fatalf("词形映射不符: %+v", ths)
+		t.Fatalf("形态映射不符: %+v", ths)
 	}
 }

@@ -1,4 +1,4 @@
-/* issue345-bind-friddle.test.mjs —— issue #345：需人工裁决词形 → bind-friddle 审批项：
+/* issue345-bind-friddle.test.mjs —— issue #345：需人工裁决形态 → bind-friddle 审批项：
  * ① bindItemsOf 把 plan 项 bindProposal/bindTitle/bindOptions 投影到审批卡；
  * ② bind-friddle 草稿状态/理由翻转（批准 approved / 驳回 rejected+decisionReason）；
  * ③ bind 卡渲染保留裁决点与审批锚。 */

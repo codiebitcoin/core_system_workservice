@@ -84,7 +84,7 @@ export function installRowOf(step) {
   const s = (step && typeof step === 'object') ? step : {};
   const mcp = s.mcp && typeof s.mcp === 'object' ? s.mcp : null;
   /* 相位标记行（phase-analyzing 等）不是 MCP 调用：不挂「模拟调用」徽标，避免把流程
-   * 自身的相位推进说成一次模拟工具调用（#238 实证：真执行时那三行看着最刺眼）。 */
+   * 自身的相位推进说成一次模拟工具调用（#238 实证：实际执行时那三行看着最刺眼）。 */
   const isPhase = String(s.id || '').startsWith('phase-');
   return {
     id: String(s.id || ''),
@@ -120,8 +120,8 @@ export function execModeModelOf(m) {
   const why = String(x.execWhy || '');
   return {
     mode, ready, why,
-    label: mode === 'docker' ? tr('真执行（Docker Engine API）') : tr('模拟（部署未开 --install-exec=docker）'),
-    short: mode === 'docker' ? tr('真执行') : tr('模拟'),
+    label: mode === 'docker' ? tr('实际执行（Docker Engine API）') : tr('模拟（部署未开 --install-exec=docker）'),
+    short: mode === 'docker' ? tr('实际执行') : tr('模拟'),
     blocked: mode === 'docker' && !ready,
   };
 }
@@ -143,9 +143,9 @@ export function applyHintOf(m) {
     return { blocked: false, text: tr('这次不会真的装，只走流程。') };
   }
   if (!x.ready) {
-    return { blocked: true, text: tr('真执行不可用：') + (x.why || tr('Docker socket 不可用——挂载 socket 或加入 docker 组后重试')) };
+    return { blocked: true, text: tr('实际执行不可用：') + (x.why || tr('Docker socket 不可用——挂载 socket 或加入 docker 组后重试')) };
   }
-  return { blocked: false, text: tr('真执行会拉镜像、起容器并做健康探查。') };
+  return { blocked: false, text: tr('实际执行会拉镜像、起容器并做健康探查。') };
 }
 
 export function submitHintHtml(m) {
@@ -164,7 +164,7 @@ export function installMockNoteHtml(m) {
     esc(tr('本次为模拟执行：不会实际安装任何组件。')) + '</p>';
 }
 
-/** 安装结束词形：模拟模式必须明确说「未实际安装」。 */
+/** 安装结束形态：模拟模式必须明确说「未实际安装」。 */
 export function installResultHtml(m) {
   const x = (m && typeof m === 'object') ? m : {};
   if (x.phase !== 'Done') return '';
@@ -761,7 +761,7 @@ export function render(el, ctx) {
       paint(el, ctx); return;
     }
     if (act === 'apply') {
-      // issue #241：真执行未就绪=提交前就地报错（不等第一步失败）。
+      // issue #241：实际执行未就绪=提交前就地报错（不等第一步失败）。
       const h = applyHintOf(ctx.model);
       if (h.blocked) { WIZ.err = h.text; paint(el, ctx); return; }
       const a = WIZ.answers || {};

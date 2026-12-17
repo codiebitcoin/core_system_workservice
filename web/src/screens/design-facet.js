@@ -1,6 +1,6 @@
 /* design-facet.js —— scheme 设计分面屏块（issue #277 验收 1/2/3）。
  * 设计态（kind 设计文档正文 + template=KindReg 字段声明 + 示例实例）与运行时态
- * （现势对象清点）两个分面在对象/workflow 详情页分立展示；全 kind 覆盖盘点
+ * （当前对象清点）两个分面在对象/workflow 详情页分立展示；全 kind 覆盖盘点
  * （缺哪补哪：missing+suggestedPath→designdoc 编辑器补齐起草）供 scheme-tunable 屏挂载。
  * 数据源=GET /v1/scheme/design-facets[/{kind}?name=N]（handler 体见 apiserver/scheme_design.go）。
  */
@@ -23,7 +23,7 @@ export function designFacetCardHtml(kind, name) {
     '</section>';
 }
 
-/** yaml/串文本安全内嵌（复用 md.js 降级词形——yamlTextView 已纯转义）。 */
+/** yaml/串文本安全内嵌（复用 md.js 降级形态——yamlTextView 已纯转义）。 */
 function mdBlock(content, label) {
   const body = String(content || '').trim();
   if (!body) return '';
@@ -45,7 +45,7 @@ export function designFaceHtml(payload) {
   const tpl = d.template || {};
   const decl = { storage: tpl.storage, spec: tpl.spec, fields: tpl.fields };
   try {
-    const y = yamlTextView(safeDump(decl), tr('scheme template（KindReg 声明=默认模板：全部参数与取值词形）'));
+    const y = yamlTextView(safeDump(decl), tr('scheme template（KindReg 声明=默认模板：全部参数与取值形态）'));
     parts.push(y);
   } catch { /* dump 失败=跳过模板块 */ }
   const ex = d.example;
@@ -53,12 +53,12 @@ export function designFaceHtml(payload) {
     parts.push('<div class="small faint">' + esc(tr('示例实例（只读参照，不参与 Apply）——') + String(ex.repo || '') + '/' + String(ex.path || '')) + '</div>' +
       mdBlock(ex.content, ''));
   } else {
-    parts.push('<div class="small faint">' + esc(tr('示例实例缺席（examples/ 词形可补齐）。')) + '</div>');
+    parts.push('<div class="small faint">' + esc(tr('示例实例缺席（examples/ 形态可补齐）。')) + '</div>');
   }
   return parts.join('');
 }
 
-/** 运行时态正文（纯函数）：现势对象清点 + 对象级 designRef 词形。 */
+/** 运行时态正文（纯函数）：当前对象清点 + 对象级 designRef 形态。 */
 export function runtimeFaceHtml(payload) {
   const rt = (payload && payload.runtime) || {};
   const names = Array.isArray(rt.names) ? rt.names : [];
@@ -67,10 +67,10 @@ export function runtimeFaceHtml(payload) {
   if (obj && obj.designRef) {
     const dd = obj.designDoc;
     objHtml = '<div class="small faint">' + esc(tr('对象 spec.designRef=') + String(obj.designRef)) +
-      (dd && dd.content ? '' : esc(tr('（设计文档未解析到——检查词形/路径）'))) + '</div>' +
+      (dd && dd.content ? '' : esc(tr('（设计文档未解析到——检查形态/路径）'))) + '</div>' +
       (dd && dd.content ? mdBlock(dd.content, tr('本对象设计文档正文')) : '');
   }
-  return '<div class="small faint">' + esc(tr('现势对象 ') + String(rt.count != null ? rt.count : 0) + tr(' 个') +
+  return '<div class="small faint">' + esc(tr('当前对象 ') + String(rt.count != null ? rt.count : 0) + tr(' 个') +
     (names.length ? '：' + names.join('、') : '')) + '</div>' + objHtml;
 }
 
@@ -105,7 +105,7 @@ export function coverageTableHtml(data) {
 
 /* ---------- bind（页挂载后异步回填） ---------- */
 
-/** 对象/workflow 详情页分面卡：fetch 单 kind 分面 → 默认设计态上屏；tab 就地切（零重复请求）。 */
+/** 对象/workflow 详情页分面卡：fetch 单 kind 分面 → 默认设计态展示；tab 就地切（零重复请求）。 */
 export async function bindDesignFacet(ctx, el, kind, name, scope) {
   const host = el.querySelector('[data-design-facet]');
   if (!host) return null;
@@ -144,7 +144,7 @@ export async function bindSchemeCoverage(ctx, el) {
   return r.data;
 }
 
-/* ---------- 小工具（与 screens 族同款词形；避免跨屏循环依赖就地实现） ---------- */
+/* ---------- 小工具（与 screens 族同款形态；避免跨屏循环依赖就地实现） ---------- */
 function safeDump(v) {
   try { return String(dumpYaml(v) || ''); } catch { return ''; }
 }

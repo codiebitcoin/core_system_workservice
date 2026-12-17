@@ -1,6 +1,6 @@
 // inflight111_test.go —— issue #111 在途滤重 + 波次合并验收：
-//   - 在途判据扩到 fanout 子链锚与 involved#<n> 锚，终态不拦，typed-nil 读面诚实降级；
-//   - 判定层机械收敛：在途项 judge 判 fix → defer(在途)，理由固化「在途滤重」词形；
+//   - 在途判据扩到 fanout 子流程锚与 involved#<n> 锚，终态不拦，typed-nil 读面诚实降级；
+//   - 判定层机械收敛：在途项 judge 判 fix → defer(在途)，理由固化「在途滤重」形态；
 //   - 审批闸波次合并：短窗内旧波 supersedingWave 命中 → JudgeApproval 出 ApprovalRejected
 //     判决（risk=low 走声明边 Failed），最新波不被拦；留痕文档可读可追溯。
 package approvaldiff
@@ -17,7 +17,7 @@ import (
 func Test111InFlightIssueAnchors(t *testing.T) {
 	r := &Runner{Runs: &stubRuns40{runs: []workflow.RunRecord{
 		{Run: 201, DedupKey: "fanout:182:22", Involved: "Repository/global/repo#22", Status: "running", ParentRun: 182},
-		{Run: 202, Involved: "Repository/global/repo#23", Status: "suspended", ParentRun: 182}, // involved 锚（子链尚未建出/无 fanout 键）
+		{Run: 202, Involved: "Repository/global/repo#23", Status: "suspended", ParentRun: 182}, // involved 锚（子流程尚未建出/无 fanout 键）
 		{Run: 203, DedupKey: "fanout:168:24", Status: "converged", ParentRun: 168},             // 终态不拦
 		{Run: 284, Involved: "Repository/global/repo", Status: "running"},                      // 父波整仓 involved 不锚 issue
 	}}}
@@ -56,7 +56,7 @@ func Test111GuardInFlightFixes(t *testing.T) {
 	}
 	for _, it := range items[:2] {
 		if it.Action != "defer" || !strings.Contains(it.Reason, "在途滤重") || !strings.Contains(it.Reason, "defer(在途)") {
-			t.Fatalf("在途项应为 defer 且带滤重词形: %+v", it)
+			t.Fatalf("在途项应为 defer 且带滤重形态: %+v", it)
 		}
 	}
 	if items[2].Action != "fix" || items[3].Action != "defer" {
@@ -71,7 +71,7 @@ func Test111SupersedingWave(t *testing.T) {
 		base,
 		{Run: 285, Workflow: "gh-issue-trigger", Involved: "Repository/global/repo", StartedAt: t0.Add(2 * time.Minute), Status: "suspended"},
 		{Run: 287, Workflow: "gh-issue-trigger", Involved: "Repository/global/repo", StartedAt: t0.Add(8 * time.Minute), Status: "running"},
-		{Run: 288, Workflow: "gh-issue-trigger", Involved: "Repository/global/repo#107", StartedAt: t0.Add(2 * time.Minute), Status: "running", ParentRun: 285}, // 子链不参与
+		{Run: 288, Workflow: "gh-issue-trigger", Involved: "Repository/global/repo#107", StartedAt: t0.Add(2 * time.Minute), Status: "running", ParentRun: 285}, // 子流程不参与
 		{Run: 299, Workflow: "gh-issue-trigger", Involved: "Repository/global/repo", StartedAt: t0.Add(2 * time.Hour), Status: "running"},                       // 超窗
 		{Run: 300, Workflow: "other-workflow", Involved: "Repository/global/repo", StartedAt: t0.Add(3 * time.Minute), Status: "running"},                       // 异 workflow
 	}}
@@ -80,7 +80,7 @@ func Test111SupersedingWave(t *testing.T) {
 	if !ok || newer.Run != 287 {
 		t.Fatalf("旧波 284 应判被 run287 取代: newer=%d ok=%v", newer.Run, ok)
 	}
-	// 最新波 287：窗内无更新波 → 放行扇出。
+	// 最新波 287：窗内无更新波 → 放行派发。
 	latest := workflow.RunRecord{Run: 287, Workflow: "gh-issue-trigger", Involved: "Repository/global/repo", StartedAt: t0.Add(8 * time.Minute), Status: "running"}
 	if _, ok := supersedingWave(runs, latest, 15*time.Minute); ok {
 		t.Fatal("最新波 287 不应被合并")
@@ -112,15 +112,15 @@ func Test111JudgeApprovalWaveMergeRejectsOldWave(t *testing.T) {
 		t.Fatalf("旧波应 low 风险驳回（走 ApprovalRejected→Failed）: %+v", v)
 	}
 	if !strings.Contains(v.Reason, "波次合并") || !strings.Contains(v.Reason, "287") || !strings.Contains(v.Reason, "ApprovalRejected") {
-		t.Fatalf("驳回理由应呈现合并词形与更新波锚: %q", v.Reason)
+		t.Fatalf("驳回理由应呈现合并形态与更新波锚: %q", v.Reason)
 	}
 	if v.DocName != "inneragent-approval-run284" {
 		t.Fatalf("判决文档锚错: %q", v.DocName)
 	}
-	// 判决 DocumentDiff 落库留痕（可追溯；无 LLM 调用——provider 缺席也能判）。
+	// 判决 DocumentDiff 入库留痕（可追溯；无 LLM 调用——provider 缺席也能判）。
 	obj, err := repo.Get(context.Background(), "DocumentDiff", "global", v.DocName)
 	if err != nil || !strings.Contains(string(obj.Content), "波次合并") {
-		t.Fatalf("波次合并判决应落库留痕: err=%v", err)
+		t.Fatalf("波次合并判决应入库留痕: err=%v", err)
 	}
 	// 最新波无更新兄弟波 → 不拦（本桩仅验证判据，判决走正常 provider 面）。
 	if _, merged := supersedingWave(g.Runs, g.Runs.State().Runs[1], 15*time.Minute); merged {
@@ -128,7 +128,7 @@ func Test111JudgeApprovalWaveMergeRejectsOldWave(t *testing.T) {
 	}
 }
 
-// Test459StaleSuspendedNotInFlight 超龄 suspended 不再算在途——僵尸 suspended 扇出子链
+// Test459StaleSuspendedNotInFlight 超龄 suspended 不再算在途——僵尸 suspended 派发子流程
 // 曾把 issue 永久锚成 handled，judge 每波 defer 永不重下发（#439-#442 收敛死锁实证）。
 // 新鲜 suspended / StartedAt 缺席（旧代 run）仍拦，零翻转。
 func Test459StaleSuspendedNotInFlight(t *testing.T) {

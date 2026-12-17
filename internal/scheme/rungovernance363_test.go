@@ -29,7 +29,7 @@ spec:
 		got.ServiceBudgetLargeFiles != 5 || got.ServiceBudgetLargeMinutes != 40 || got.ServiceBudgetP75Window != 48*time.Hour {
 		t.Fatalf("scheme 声明预算档未生效: %+v", got)
 	}
-	// 2026-12-17 用户令：env 词形作废——未声明段落纯缺省（#363 缺省 120m）。
+	// 2026-12-17 用户令：env 形态作废——未声明段落纯缺省（#363 缺省 120m）。
 	empty := govScheme(t, `apiVersion: v1
 kind: Scheme
 metadata: {name: t, version: "1"}

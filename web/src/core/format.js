@@ -72,7 +72,7 @@ export function fmtAbs(v) {
 }
 
 /** 相对时间。 */
-/** 相对时间（L-07 i18n：locale=en 时单位词形随语言——'2h ago' 而非 '2h 前'）。 */
+/** 相对时间（L-07 i18n：locale=en 时单位形态随语言——'2h ago' 而非 '2h 前'）。 */
 export function relAge(ts, nowMs) {
   const t = toDate(ts).getTime();
   if (isNaN(t)) return '';
@@ -107,7 +107,7 @@ export function fmtBytes(n) {
   return (v / 1048576).toFixed(1) + 'MB';
 }
 
-/** 安全截断（超长加省略号——词形保真，不在 esc 后截断避免实体撕裂）。 */
+/** 安全截断（超长加省略号——形态保真，不在 esc 后截断避免实体撕裂）。 */
 export function trunc(s, n) {
   const t = String(s == null ? '' : s);
   return t.length > n ? t.slice(0, n) + '…' : t;

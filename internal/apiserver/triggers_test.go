@@ -277,7 +277,7 @@ func binding(m map[string]any, k, field string) any {
 // TestTriggersExecutionProjection 派发执行投影面（cored-bridge.md §2.3 v0.14 引擎主体第二段）：
 // resolve 增 execution={route:{executor,target,wired}, cc:{…}}——owner-workflow→workflow/owner、
 // parent-agent+cc→agent/parent+notification/*、兜底行 dead-letter→none；装配层未登记执行面
-// → wired=false（诚实投影），WireExecutor 登记后端点翻转（真实拉起落地轮的机械判别器）；
+// → wired=false（诚实投影），WireExecutor 登记后端点翻转（真实启动落地轮的机械判别器）；
 // 未知目标=unbound 缺口可见；留痕携执行计划快照。
 func TestTriggersExecutionProjection(t *testing.T) {
 	sch := testScheme(t)
@@ -348,7 +348,7 @@ func TestTriggersExecutionProjection(t *testing.T) {
 		t.Fatalf("dead-letter 行应 none 绑定: %v", m["execution"])
 	}
 
-	// 接线态翻转经端点可见（真实拉起落地轮的机械判别器）：登记 workflow 面后同查询 wired=true。
+	// 接线态翻转经端点可见（真实启动落地轮的机械判别器）：登记 workflow 面后同查询 wired=true。
 	hub.WireExecutor(workflow.ExecWorkflow)
 	if c, m = get("/v1/triggers/resolve?type=DocApplied&involved=Agent/global/a"); c != 200 {
 		t.Fatalf("resolve 应 200，得 %d", c)
@@ -399,7 +399,7 @@ func TestTriggersExecutionProjection(t *testing.T) {
 }
 
 // TestWorkflowRunsFace 对账 run 投影面（cored-bridge.md §2.3 v0.15 引擎主体第三段——
-// 真实拉起第一子段）：nil 面 503；接线（BindRuns+WireExecutor）后 run 可查——载荷形状
+// 真实启动第一子段）：nil 面 503；接线（BindRuns+WireExecutor）后 run 可查——载荷形状
 // {count, started, dropped, runs:[{run, workflow, specSource, phases, phase, status,
 // triggerSeq, eventId, route, owner, target, startedAt}]}。
 func TestWorkflowRunsFace(t *testing.T) {
@@ -456,7 +456,7 @@ func TestWorkflowRunsFace(t *testing.T) {
 		}
 		select {
 		case <-deadline:
-			t.Fatal("run 未在时限内可查（真实拉起第一子段判据失败）")
+			t.Fatal("run 未在时限内可查（真实启动第一子段判据失败）")
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
@@ -479,7 +479,7 @@ func TestWorkflowRunsFace(t *testing.T) {
 }
 
 // TestNotificationsDeliveriesFace 送达投影面（cored-bridge.md §2.3 v0.16 引擎主体第四段——
-// 真实拉起第二子段）：nil 面 503；接线（BindDeliveries+WireExecutor）后送达可查——载荷形状
+// 真实启动第二子段）：nil 面 503；接线（BindDeliveries+WireExecutor）后送达可查——载荷形状
 // {count, accepted, dropped, deliveries:[{delivery, channel, origin, status, triggerSeq,
 // eventId, type, dedupKey, level, route, owner, at}]}；旧代（face 缺席）405 由兜底 handler
 // 固有提供（代际判别器与 runs 面同口径）。
@@ -537,7 +537,7 @@ func TestNotificationsDeliveriesFace(t *testing.T) {
 		}
 		select {
 		case <-deadline:
-			t.Fatal("送达投影未在时限内可查（真实拉起第二子段判据失败）")
+			t.Fatal("送达投影未在时限内可查（真实启动第二子段判据失败）")
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
@@ -556,7 +556,7 @@ func TestNotificationsDeliveriesFace(t *testing.T) {
 }
 
 // TestAgentsWakesFace 唤醒投影面（cored-bridge.md §2.3 v0.18 引擎主体第五段——
-// 真实拉起第三子段）：nil 面 503；接线（BindAgents+WireExecutor(ExecAgent)）后唤醒可查
+// 真实启动第三子段）：nil 面 503；接线（BindAgents+WireExecutor(ExecAgent)）后唤醒可查
 // ——载荷形状 {count, accepted, dropped, wakes:[{wake, agent, origin, status, level,
 // triggerSeq, eventId, type, dedupKey, route, owner, at}]}；Escalate→root-agent 行
 // 机械验证（决策投影 wired 翻转 ∧ 唤醒面出现，两面合证同口径）；旧代（face 缺席）405
@@ -615,7 +615,7 @@ func TestAgentsWakesFace(t *testing.T) {
 		}
 		select {
 		case <-deadline:
-			t.Fatal("唤醒投影未在时限内可查（真实拉起第三子段判据失败）")
+			t.Fatal("唤醒投影未在时限内可查（真实启动第三子段判据失败）")
 		case <-time.After(10 * time.Millisecond):
 		}
 	}

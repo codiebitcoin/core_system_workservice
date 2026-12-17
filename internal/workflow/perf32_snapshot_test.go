@@ -1,4 +1,4 @@
-// perf32_snapshot_test.go —— issue #32：join 子链终态快照落定/持久化/回放回放验收。
+// perf32_snapshot_test.go —— issue #32：join 子流程终态快照落定/持久化/回放回放验收。
 // 单测证明：join 收敛时结构化快照落到父 run 投影（History 侧车），重启回放仍可读，
 // 未收敛，零翻转降级面留给 approvaldiff 侧验证。
 package workflow
@@ -12,7 +12,7 @@ import (
 )
 
 // perf32Fixture 建一个父 run + N 个终态子 run，并把 SubRuns 回填父投影。
-// 直接操作 ring 仅为构造测试投影（与 fanout 回填同词形，不触达 join 迁移语义）。
+// 直接操作 ring 仅为构造测试投影（与 fanout 回填同形态，不触达 join 迁移语义）。
 func perf32Fixture(t *testing.T, n int) (*RunLog, runtimestore.Store) {
 	t.Helper()
 	store, err := runtimestore.Open("sqlite", "")
@@ -30,21 +30,21 @@ func perf32Fixture(t *testing.T, n int) (*RunLog, runtimestore.Store) {
 		refs = append(refs, SubRunRef{Run: int64(i + 2), ItemKey: fmt.Sprintf("k%d", i+1), Status: SubRunConverged})
 	}
 	runs.AttachSubRuns(1, refs)
-	// 子 run 终态注记（decision/summary 源，模拟 InnerDone.note2Summary 词形）。
+	// 子 run 终态注记（decision/summary 源，模拟 InnerDone.note2Summary 形态）。
 	runs.mu.Lock()
 	for i := 0; i < n; i++ {
 		child := &runs.ring[i+1]
 		child.Phase = "Reporting"
 		child.History = append(child.History,
 			HistoryRow{On: EdgeInnerResume, Note: "decision:" + map[bool]string{true: "defer", false: "fix"}[i%2 == 0]},
-			HistoryRow{On: "child-note", Note: fmt.Sprintf("子链 %d 完成摘要", i+1)})
+			HistoryRow{On: "child-note", Note: fmt.Sprintf("子流程 %d 完成摘要", i+1)})
 	}
 	runs.mu.Unlock()
 	return runs, store
 }
 
 // TestPerf32JoinSnapshotMaterializeAndReplay N 项计划 join 收敛后快照内容正确、
-// 写穿透持久化、换个 RunLog 实例回放仍能读到同一份快照（零现查读面）。
+// 写穿透持久化、换个 RunLog 实例回放仍能读到同一份快照（零即时查询读面）。
 func TestPerf32JoinSnapshotMaterializeAndReplay(t *testing.T) {
 	const n = 13
 	runs, store := perf32Fixture(t, n)
@@ -63,7 +63,7 @@ func TestPerf32JoinSnapshotMaterializeAndReplay(t *testing.T) {
 			t.Fatalf("子项 decision/summary 应随快照落定: %+v", c)
 		}
 	}
-	// 父 run 投影侧车行在册（HistoryJSON 写穿透——SQLite upsert 取最新词形）。
+	// 父 run 投影侧车行在册（HistoryJSON 写穿透——SQLite upsert 取最新形态）。
 	rows, err := store.ListRuns(10, 0)
 	if err != nil || len(rows) == 0 {
 		t.Fatalf("Store 回读失败: rows=%d err=%v", len(rows), err)
@@ -99,7 +99,7 @@ func TestPerf32JoinSnapshotNotConvergedNotMaterialized(t *testing.T) {
 	runs.ring[0].SubRuns[1].Status = SubRunSpawned // 一条子项回退未终态
 	runs.mu.Unlock()
 	if _, ok := runs.MaterializeJoinSnapshot(1); ok {
-		t.Fatal("未收敛的 join 不应落子链终态快照")
+		t.Fatal("未收敛的 join 不应落子流程终态快照")
 	}
 	if _, found := runs.JoinSnapshotOf(1); found {
 		t.Fatal("未落快照不应被回读命中（诚实缺席）")

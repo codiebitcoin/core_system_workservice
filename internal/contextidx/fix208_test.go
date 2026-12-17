@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// #208-A：数字约束/条款号正文关键词进索引（「800 行」「R-ENG-7」查询词形可命中）。
+// #208-A：数字约束/条款号正文关键词进索引（「800 行」「R-ENG-7」查询形态可命中）。
 func TestSalientConstraintKeywords(t *testing.T) {
 	doc := "# Rule — 工程规则\n\n## R-ENG-7 行数上限\n单文件不超过 800 行。\n"
 	kw := salientKeywords([]byte(doc))
@@ -31,7 +31,7 @@ func TestSalientConstraintKeywords(t *testing.T) {
 	}
 }
 
-// #208-B：装配 prompt 注入 id+title+brief 三要素词形。
+// #208-B：装配 prompt 注入 id+title+brief 三要素形态。
 func TestPackPromptTitleBrief(t *testing.T) {
 	src := designFixtureSource()
 	ix := New(nil, nil)
@@ -51,6 +51,6 @@ func TestPackPromptTitleBrief(t *testing.T) {
 		}
 	}
 	if !strings.Contains(p.Prompt, "·") || !strings.Contains(p.Prompt, "context.find") {
-		t.Fatalf("prompt 未含三要素词形: %s", p.Prompt)
+		t.Fatalf("prompt 未含三要素形态: %s", p.Prompt)
 	}
 }

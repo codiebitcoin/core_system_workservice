@@ -45,10 +45,10 @@ func TestTriagePlanWriteFalseSkipsApply(t *testing.T) {
 		t.Fatal(err)
 	}
 	if ap.kind != "" {
-		t.Fatalf("plan.write=false 不应落库，却落了 %s/%s", ap.kind, ap.name)
+		t.Fatalf("plan.write=false 不应入库，却落了 %s/%s", ap.kind, ap.name)
 	}
 	if res.Plan != "" {
-		t.Fatalf("声明不落库时 Plan 应为空：%q", res.Plan)
+		t.Fatalf("声明不入库时 Plan 应为空：%q", res.Plan)
 	}
 	if res.Decision != "" || res.Items != 1 {
 		t.Fatalf("decision 词与修复项不受写闸影响: %+v", res)
@@ -82,12 +82,12 @@ func TestTriagePlanWriteTrueStillApplies(t *testing.T) {
 		t.Fatal(err)
 	}
 	if ap.kind != "WorkflowPlan" || ap.name != "plan-run42" {
-		t.Fatalf("显式 write=true 应照常落库：%s/%s", ap.kind, ap.name)
+		t.Fatalf("显式 write=true 应照常入库：%s/%s", ap.kind, ap.name)
 	}
 }
 
 func TestTriagePlanWriteFalseNilApplyOK(t *testing.T) {
-	// 声明不落库时写面缺席不再是错误（此前 Apply nil=显式失败——写闸关断后放行）。
+	// 声明不入库时写面缺席不再是错误（此前 Apply nil=显式失败——写闸关断后放行）。
 	res, err := Triage(context.Background(), TriageInput{Run: 44},
 		Deps{Get: fakeGetter{raw: []byte(triageReportAllOK)}, Out: &OutputDecls{PlanWrite: boolPtr(false)}})
 	if err != nil {

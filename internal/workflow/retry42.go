@@ -7,7 +7,7 @@
 //   - H1 spec.verification：mode/conditions[].command/onFail 三词一次解析，验收 gate 按
 //     mode 过滤条件、按 command 执行（执行回调注入），onFail 决定失败出路；
 //   - #39 loopCount + maxRetryLoops（缺省 2）：retry-develop 回退轮次投影，写穿透/恢复同源；
-//   - H2 spec.onFailed：backoff（base*2^n 词形）/maxAttempts/EscalateTo 机械消费；
+//   - H2 spec.onFailed：backoff（base*2^n 形态）/maxAttempts/EscalateTo 机械消费；
 //   - H3 spec.onEscalate：pause|finish-tick|continue 三策略 + Paused 侧轨相位 + Resume；
 //   - #42 rollback 四类：never / auto[code|agent|human] / ask / optional+irreversible，
 //     一律走既有通路（connectops op / inner agent / 人审闸 / 直修不回滚），零新增执行面。
@@ -26,7 +26,7 @@ import (
 const DefaultMaxRetryLoops = 2
 
 // DefaultMaxVerifyRetries verify-retry 预算缺省（verify-retry 死循环治理：同一 finding
-// 集合连续 N 拍不改 → 收口，不无限重审重修）。声明 maxVerifyRetries 可覆盖。
+// 集合连续 N 轮不改 → 收口，不无限重审重修）。声明 maxVerifyRetries 可覆盖。
 const DefaultMaxVerifyRetries = 3
 
 // VerifyConditionView 验收条件声明投影（spec.verification.conditions[]，H1 三词之一=
@@ -47,7 +47,7 @@ type VerificationView struct {
 	OnFail        string                `json:"onFail,omitempty"`        // retry-develop|block|ask（缺省 retry-develop）
 	Conditions    []VerifyConditionView `json:"conditions,omitempty"`    // 条件清单（顺序保留）
 	MaxRetryLoops int                   `json:"maxRetryLoops,omitempty"` // #39 显式上限；<=0=DefaultMaxRetryLoops
-	// MaxVerifyRetries verify-retry 预算（死循环治理）：同一 error finding 集合连续本数拍
+	// MaxVerifyRetries verify-retry 预算（死循环治理）：同一 error finding 集合连续本数轮
 	// 不变 → run failed + Escalate（history 行 verify-budget）；<=0=DefaultMaxVerifyRetries。
 	MaxVerifyRetries int `json:"maxVerifyRetries,omitempty"`
 }
@@ -83,7 +83,7 @@ func (v RollbackView) Declared() bool {
 	return v.Policy != "" || v.Type != "" || v.Description != "" || v.DocRef != "" || v.InverseOp != ""
 }
 
-// OnFailWord 验收失败出路词形（scheme 缺省 retry-develop——未声明即打回重修；
+// OnFailWord 验收失败出路形态（scheme 缺省 retry-develop——未声明即打回重修；
 // block/ask 为其余两词，缺口可见不静默吞）。
 func (v VerificationView) OnFailWord() string {
 	if s := strings.TrimSpace(v.OnFail); s != "" {
@@ -96,12 +96,12 @@ func (v VerificationView) OnFailWord() string {
 // 未声明该边=机械 advance 兜底，零翻转既有行为面）。
 const EdgeRetryDevelop = "retry-develop"
 
-// SuspendEscalate H3 onEscalate 暂停挂起的 SuspendWhy 词形（区别于审批/自动执行挂起）。
+// SuspendEscalate H3 onEscalate 暂停挂起的 SuspendWhy 形态（区别于审批/自动执行挂起）。
 const SuspendEscalate = "escalate"
 
 // ConditionsForMode 按验收 mode 过滤适用条件（H1 消费 mode）：code=仅 code/test/probe，
 // agent=仅 agent/custom，both=全量，human=空（人工验收不跑机械条件）；未知 mode=全量兜底
-// （不把未声明词形吞成零检查）。
+// （不把未声明形态吞成零检查）。
 func (v VerificationView) ConditionsForMode() []VerifyConditionView {
 	switch v.Mode {
 	case "code":
@@ -114,7 +114,7 @@ func (v VerificationView) ConditionsForMode() []VerifyConditionView {
 		})
 	case "human":
 		return nil
-	default: // both / 未声明 / 未知词形——全量（诚实兜底不静默跳过）
+	default: // both / 未声明 / 未知形态——全量（诚实兜底不静默跳过）
 		return v.Conditions
 	}
 }
@@ -129,7 +129,7 @@ func filterConditions(in []VerifyConditionView, keep func(string) bool) []Verify
 	return out
 }
 
-// OnFailedView 失败出路声明投影（spec.onFailed，H2）：backoff 词形/重试次数/超限升级锚。
+// OnFailedView 失败出路声明投影（spec.onFailed，H2）：backoff 形态/重试次数/超限升级锚。
 type OnFailedView struct {
 	Backoff        string `json:"backoff,omitempty"`        // 原文（30s / 30s*2^n）；base*2^n 语义
 	MaxAttempts    int    `json:"maxAttempts,omitempty"`    // 0=不限（只退避不升级）
@@ -186,7 +186,7 @@ type OnEscalateView struct {
 	Notify string `json:"notify,omitempty"` // bind-role 双通道通知
 }
 
-// EscalateAction 生效暂停策略（未声明/未知词形=pause——规则 10 默认即暂停）。
+// EscalateAction 生效暂停策略（未声明/未知形态=pause——规则 10 默认即暂停）。
 func (v OnEscalateView) EscalateAction() string {
 	switch v.Action {
 	case "pause", "finish-tick", "continue":
@@ -272,14 +272,14 @@ type RetryState struct {
 	LoopCount       int    `json:"loopCount,omitempty"`       // 已发 retry-develop 次数
 	FailureAttempts int    `json:"failureAttempts,omitempty"` // onFailed 已退避次数
 	RetryAfter      string `json:"retryAfter,omitempty"`      // 退避截止（RFC3339Nano；空=不在退避）
-	EscalatePending string `json:"escalatePending,omitempty"` // finish-tick 待停因由（空=无）
+	EscalatePending string `json:"escalatePending,omitempty"` // finish-tick 待停原因（空=无）
 	PausedFrom      string `json:"pausedFrom,omitempty"`      // Paused 前的相位（Resume 还原点）
 	// VerifyFingerprint/VerifyRetries verify-retry 预算账（死循环治理）：最近一次卡 Verify
-	// 的 error finding 集合指纹 + 同一集合连续卡拍数（集合变化=修复有进展→清零重计）。
+	// 的 error finding 集合指纹 + 同一集合连续卡轮数（集合变化=修复有进展→清零重计）。
 	VerifyFingerprint string `json:"verifyFingerprint,omitempty"`
 	VerifyRetries     int    `json:"verifyRetries,omitempty"`
 	// VerifyUnfixable 不可修复类收口标记（#320）：verify-retry 预算超限收口时置 true——
-	// 同一 findings 集合连续预算拍数完全无变化=代码面修不动（被排除类/备份产物等），
+	// 同一 findings 集合连续预算轮数完全无变化=代码面修不动（被排除类/备份产物等），
 	// 落失败终态而非修复完成，摘要/升级面如实标注。
 	VerifyUnfixable bool `json:"verifyUnfixable,omitempty"`
 }
@@ -304,7 +304,7 @@ func retryStateFromSpec(s string) RetryState {
 }
 
 // retryBrief 重修 briefing：带失败上下文（H1 onFail=retry-develop 的「重修带失败上下文」）。
-// 词形=轮次 + 判定摘要 + findings 明细行（verify-retry 治理：修复会话须知道修什么——rule
+// 形态=轮次 + 判定摘要 + findings 明细行（verify-retry 治理：修复会话须知道修什么——rule
 // file:line message 逐条，上限 8 条防膨胀）+ 失败条件 command + 审计锚；无内容也给出
 // 「第 N 轮重修」不静默。
 func retryBrief(loop int, note string, conds []VerifyConditionView, auditID string, findings []string) string {

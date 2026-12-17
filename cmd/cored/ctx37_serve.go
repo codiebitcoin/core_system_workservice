@@ -10,7 +10,7 @@
 //	GET  /ctx37/pack?session=<id>&q=<text>&tags=<a:b,c:d>&budget=<n>&reset=1  真实装配包
 //	GET  /ctx37/healthz                                                      装配锚
 //	POST /ctx37/recap   {sessionId,summary,attrs[]}  第三段·整理复盘·元数据回写候选（可见但不自动 apply）
-//	GET  /ctx37/recap?session=<id>                   候选回读（partial 诚实词形）
+//	GET  /ctx37/recap?session=<id>                   候选回读（partial 诚实形态）
 package main
 
 import (
@@ -185,7 +185,7 @@ type ctx37Recap struct {
 	SessionID   string           `json:"sessionId"`
 	Summary     string           `json:"summary"`
 	Attrs       []map[string]any `json:"attrs"`
-	Applied     bool             `json:"applied"` // 恒 false——元数据回写候选≠已落库
+	Applied     bool             `json:"applied"` // 恒 false——元数据回写候选≠已入库
 	Reason      string           `json:"reason"`
 	Trigger     string           `json:"trigger"`
 	GeneratedAt string           `json:"generatedAt"`

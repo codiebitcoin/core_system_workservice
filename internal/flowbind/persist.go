@@ -16,7 +16,7 @@ import (
 // restorePage 恢复面分页步长（与 runtimestore listLimit 缺省同值——分页循环消费）。
 const restorePage = 500
 
-// stampNano RFC3339Nano 文本列词形（UTC 归一——排序字面序=时序）。
+// stampNano RFC3339Nano 文本列形态（UTC 归一——排序字面序=时序）。
 func stampNano(t time.Time) string {
 	if t.IsZero() {
 		return ""
@@ -46,10 +46,10 @@ func mustJSON(v any) string {
 	return string(b)
 }
 
-// persistAppend 写穿透落库（失败只注记 stderr——Store 非权威，投影行为不因落库失败翻转）。
+// persistAppend 写穿透入库（失败只注记 stderr——Store 非权威，投影行为不因入库失败翻转）。
 func persistAppend(what string, err error) {
 	if err != nil {
-		log.Printf("flowbind: %s 写穿透落库失败（非权威，投影行为不受影响）: %v", what, err)
+		log.Printf("flowbind: %s 写穿透入库失败（非权威，投影行为不受影响）: %v", what, err)
 	}
 }
 

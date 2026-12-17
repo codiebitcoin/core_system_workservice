@@ -13,7 +13,7 @@ import (
 )
 
 /* #73 后端映射表单测：显式映射从 scheme docTypes + 设计仓文档索引派生，
- * 不靠 repoOfScope 词形猜仓；缺映射/歧义=不占键（前端诚实空态）。 */
+ * 不靠 repoOfScope 形态猜仓；缺映射/歧义=不占键（前端诚实空态）。 */
 
 // docMapFixtureScheme 最小 scheme 声明：设计文档 docType（Goal→ServiceDesc、ImplDoc→
 // ServiceInstance）+ 运行期 docType（BugDoc，category=runtime）。

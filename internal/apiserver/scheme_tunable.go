@@ -12,13 +12,13 @@
 //	                         白名单+类型/越界 400 → 写前备份（src+.bak-<ts>）→
 //	                         YAML map 精改（只动白名单叶子）→ 原子写（tmp→
 //	                         scheme.LoadFile 契约校验→rename）→ 回读校验逐字段比对 →
-//	                         sch.Replace 内存热刷新（热字段下一拍/下一次现读生效零重启）
+//	                         sch.Replace 内存热刷新（热字段下一轮/下一次现读生效零重启）
 //
 // #270 B1 扩展：白名单从单段 taskScheduler 泛化为「runtime 下的声明段+点路径叶子」
 // （runGovernance.sweep.apply 等 7 键）——白名单字段带 Section+LeafPath，精改/回读按段通用化；
-// 词形/校验规则不变（bool/int/duration，越界 400）。
+// 形态/校验规则不变（bool/int/duration，越界 400）。
 //
-// 只读部署（applier 缺席 / scheme 来源文件缺席）= 405 带「只读」词形，不静默。
+// 只读部署（applier 缺席 / scheme 来源文件缺席）= 405 带「只读」形态，不静默。
 //
 // 关键坑（前次实现踩过）：runtime 段在 **spec.runtime** 之下（Scheme spec 契约，读面
 // Spec.Runtime 同源）——写顶层 runtime 会造幽灵段、回读校验恒不符。本实现的 YAML 精改
@@ -41,13 +41,13 @@ import (
 
 // tunableField 白名单字段描述行（GET 投影的 fields 数组元素）。
 type tunableField struct {
-	Path      string   `json:"path"`           // 全路径（spec.runtime 前缀在读面省略，词形 taskScheduler.x / runGovernance.sweep.apply）
+	Path      string   `json:"path"`           // 全路径（spec.runtime 前缀在读面省略，形态 taskScheduler.x / runGovernance.sweep.apply）
 	Section   string   `json:"-"`              // runtime 下声明段名（Spec.Runtime 键=YAML 精改第一层）
 	LeafPath  string   `json:"-"`              // 段内点路径（"sweep.apply"——YAML 精改/回读导航）
 	Type      string   `json:"type"`           // bool|int|duration|enum
-	Enum      []string `json:"enum,omitempty"` // enum 型合法词形集（白名单外值 400 拒收）
+	Enum      []string `json:"enum,omitempty"` // enum 型合法形态集（白名单外值 400 拒收）
 	Min       *int     `json:"min,omitempty"`  // int 型下界（#290 taskScheduler 白名单统一 Min=1）
-	HotReload bool     `json:"hotReload"`      // true=消费点每拍/每次现读，Replace 后下一拍生效零重启
+	HotReload bool     `json:"hotReload"`      // true=消费点每轮/每次现读，Replace 后下一轮生效零重启
 	Desc      string   `json:"desc"`           // 中文说明（与 scheme.yaml runtime 注释同源）
 }
 
@@ -57,7 +57,7 @@ func tunableTaskSchedulerFields() []tunableField {
 	one := 1
 	return []tunableField{
 		{Path: "taskScheduler.enabled", Section: "taskScheduler", LeafPath: "enabled", Type: "bool", HotReload: true,
-			Desc: "任务调度器总开关（缺省 false=关断是缺省行为面；开/关下一拍生效零重启）"},
+			Desc: "任务调度器总开关（缺省 false=关断是缺省行为面；开/关下一轮生效零重启）"},
 		{Path: "taskScheduler.maxConcurrent", Section: "taskScheduler", LeafPath: "maxConcurrent", Type: "int", Min: &one, HotReload: true,
 			Desc: "全局并发上限（6 个核心开发的并发把总闸——#290 实操 10→14）"},
 		{Path: "taskScheduler.perService", Section: "taskScheduler", LeafPath: "perService", Type: "int", Min: &one, HotReload: true,
@@ -70,31 +70,31 @@ func tunableTaskSchedulerFields() []tunableField {
 }
 
 // tunableRunGovernanceFields #270 B1 运行治理可调字段（spec.runtime.runGovernance 段——
-// scheme 声明 > env 兜底 > 缺省，词形见 scheme.RunGovernance 单点——2026-12-17 起零 env 读点）。
+// scheme 声明 > env 兜底 > 缺省，形态见 scheme.RunGovernance 单点——2026-12-17 起零 env 读点）。
 func tunableRunGovernanceFields() []tunableField {
 	zero := 0
 	return []tunableField{
 		{Path: "runGovernance.sweep.apply", Section: "runGovernance", LeafPath: "sweep.apply", Type: "bool", HotReload: true,
-			Desc: "挂起 run 超时收敛是否真写（缺省 false=dry-run 只统计——安全词形）"},
+			Desc: "挂起 run 超时收敛是否真写（缺省 false=dry-run 只统计——安全形态）"},
 		{Path: "runGovernance.sweep.archiveDays", Section: "runGovernance", LeafPath: "sweep.archiveDays", Type: "int", Min: &zero, HotReload: true,
-			Desc: "终态 run 归档天数（0=关闭归档；缺省 7。2026-12-17 起 env 词形作废）"},
+			Desc: "终态 run 归档天数（0=关闭归档；缺省 7。2026-12-17 起 env 形态作废）"},
 		{Path: "runGovernance.sweep.stuckTTL", Section: "runGovernance", LeafPath: "sweep.stuckTTL", Type: "duration", HotReload: true,
-			Desc: "running 态 run 超此时长无推进即 sweep 候选（缺省 6h；Go duration 词形。2026-12-17 起 env 词形作废）"},
+			Desc: "running 态 run 超此时长无推进即 sweep 候选（缺省 6h；Go duration 形态。2026-12-17 起 env 形态作废）"},
 		{Path: "runGovernance.runRate.max", Section: "runGovernance", LeafPath: "runRate.max", Type: "int", Min: &zero, HotReload: true,
-			Desc: "产出限速窗口内最多受理 run 数（0=关断限速；缺省 30。2026-12-17 起 env 词形作废）"},
+			Desc: "产出限速窗口内最多受理 run 数（0=关断限速；缺省 30。2026-12-17 起 env 形态作废）"},
 		{Path: "runGovernance.runRate.window", Section: "runGovernance", LeafPath: "runRate.window", Type: "duration", HotReload: true,
-			Desc: "产出限速滑动窗口（缺省 1m；Go duration 词形。2026-12-17 起 env 词形作废）"},
+			Desc: "产出限速滑动窗口（缺省 1m；Go duration 形态。2026-12-17 起 env 形态作废）"},
 		{Path: "runGovernance.nodeExecute.timeout", Section: "runGovernance", LeafPath: "nodeExecute.timeout", Type: "duration", HotReload: true,
 			Desc: "单节点执行预算（缺省 5m——page-audit 全站审计实测远超 300s，run 25673 实证）"},
 		{Path: "runGovernance.judgeOnlyVisibility", Section: "runGovernance", LeafPath: "judgeOnlyVisibility", Type: "enum",
 			Enum: []string{"default-hidden", "default-visible"}, HotReload: true,
-			Desc: "仅判定 run 列表默认可见性（default-visible=完整列表；default-hidden/未配置=控制台默认收起仅判定运行；残缺词形 fail-open 保留记录。proposal judge-run-visibility）"},
+			Desc: "仅判定 run 列表默认可见性（default-visible=完整列表；default-hidden/未配置=控制台默认收起仅判定运行；残缺形态 fail-open 保留记录。proposal judge-run-visibility）"},
 		{Path: "runGovernance.debug.fanoutJoin", Section: "runGovernance", LeafPath: "debug.fanoutJoin", Type: "bool", HotReload: false,
-			Desc: "fanout join 诊断日志（2026-12-17 env 词形 CORE_SYSTEM_FANOUT_JOIN_DEBUG 作废——声明面单源；装配期注入，改后需重启）"},
+			Desc: "fanout join 诊断日志（2026-12-17 env 形态 CORE_SYSTEM_FANOUT_JOIN_DEBUG 作废——声明面单源；装配期注入，改后需重启）"},
 		{Path: "runGovernance.debug.sweep", Section: "runGovernance", LeafPath: "debug.sweep", Type: "bool", HotReload: false,
-			Desc: "sweep 扫描诊断（status/phase 分布逐轮打印；env 词形 CORE_SYSTEM_RUN_SWEEP_DEBUG 作废——声明面单源；装配期注入，改后需重启）"},
+			Desc: "sweep 扫描诊断（status/phase 分布逐轮打印；env 形态 CORE_SYSTEM_RUN_SWEEP_DEBUG 作废——声明面单源；装配期注入，改后需重启）"},
 		{Path: "runGovernance.ingest.semanticDedup", Section: "runGovernance", LeafPath: "ingest.semanticDedup", Type: "bool", HotReload: false,
-			Desc: "#88 Escalate 语义 dedup 总线挂接（缺省 false=零翻转。装配期读一次，改后需重启——非热字段如实标注。2026-12-17 起 env 词形作废）"},
+			Desc: "#88 Escalate 语义 dedup 总线挂接（缺省 false=零翻转。装配期读一次，改后需重启——非热字段如实标注。2026-12-17 起 env 形态作废）"},
 	}
 }
 
@@ -108,7 +108,7 @@ func tunableSchedulerFields() []tunableField {
 		{Path: "scheduler.advanceInterval", Section: "scheduler", LeafPath: "advanceInterval", Type: "duration", HotReload: false,
 			Desc: "run 相位异步推进间隔（0=关断；兼容 flag --advance-interval）"},
 		{Path: "scheduler.autoAudit.interval", Section: "scheduler", LeafPath: "autoAudit.interval", Type: "duration", HotReload: false,
-			Desc: "孵化器巡检作业间隔（0=关断；兼容 flag --auto-audit-interval）"},
+			Desc: "预备器巡检作业间隔（0=关断；兼容 flag --auto-audit-interval）"},
 		{Path: "scheduler.autoAudit.max", Section: "scheduler", LeafPath: "autoAudit.max", Type: "int", Min: &one, HotReload: false,
 			Desc: "单轮巡检最多提交 issue 条数（兼容 flag --auto-audit-max）"},
 		{Path: "scheduler.autoAudit.minCount", Section: "scheduler", LeafPath: "autoAudit.minCount", Type: "int", Min: &one, HotReload: false,
@@ -116,11 +116,11 @@ func tunableSchedulerFields() []tunableField {
 		{Path: "scheduler.autoAudit.dedup", Section: "scheduler", LeafPath: "autoAudit.dedup", Type: "duration", HotReload: false,
 			Desc: "同签名去重窗口（兼容 flag --auto-audit-dedup）"},
 		{Path: "scheduler.autoAudit.repo", Section: "scheduler", LeafPath: "autoAudit.repo", Type: "string", HotReload: false,
-			Desc: "孵化 issue 目标仓名（兼容 flag --auto-audit-repo）"},
+			Desc: "预备 issue 目标仓名（兼容 flag --auto-audit-repo）"},
 		{Path: "scheduler.autoAudit.owner", Section: "scheduler", LeafPath: "autoAudit.owner", Type: "string", HotReload: false,
-			Desc: "孵化 issue 目标 org（兼容 flag --auto-audit-owner）"},
+			Desc: "预备 issue 目标 org（兼容 flag --auto-audit-owner）"},
 		{Path: "scheduler.autoAudit.publish", Section: "scheduler", LeafPath: "autoAudit.publish", Type: "bool", HotReload: false,
-			Desc: "真发后发布 GhIssueEvent 孵化批次事件（兼容 flag --auto-audit-publish）"},
+			Desc: "实际发送后发布 GhIssueEvent 预备批次事件（兼容 flag --auto-audit-publish）"},
 		{Path: "scheduler.autoAudit.dryRun", Section: "scheduler", LeafPath: "autoAudit.dryRun", Type: "bool", HotReload: false,
 			Desc: "草稿模式 true=不写 GitHub（兼容 flag --auto-audit-dry-run）"},
 		{Path: "scheduler.autoAudit.state", Section: "scheduler", LeafPath: "autoAudit.state", Type: "string", HotReload: false,
@@ -133,9 +133,9 @@ func tunableSessionWatchFields() []tunableField {
 	one := 1
 	return []tunableField{
 		{Path: "sessionWatch.interval", Section: "sessionWatch", LeafPath: "interval", Type: "duration", HotReload: false,
-			Desc: "会话活性 watchdog 扫描拍间隔（0=关断；兼容 flag --session-watch-interval）"},
+			Desc: "会话活性 watchdog 扫描轮间隔（0=关断；兼容 flag --session-watch-interval）"},
 		{Path: "sessionWatch.heartbeat", Section: "sessionWatch", LeafPath: "heartbeat", Type: "duration", HotReload: false,
-			Desc: "底层心跳事件源拍间隔（0=关断；兼容 flag --heartbeat-interval / env CORE_SYSTEM_HEARTBEAT_INTERVAL）"},
+			Desc: "底层心跳事件源轮间隔（0=关断；兼容 flag --heartbeat-interval / env CORE_SYSTEM_HEARTBEAT_INTERVAL）"},
 		{Path: "sessionWatch.stallThreshold", Section: "sessionWatch", LeafPath: "stallThreshold", Type: "duration", HotReload: false,
 			Desc: "会话停滞判定阈值（兼容 flag --stall-threshold）"},
 		{Path: "sessionWatch.healRetryLimit", Section: "sessionWatch", LeafPath: "healRetryLimit", Type: "int", Min: &one, HotReload: false,
@@ -159,7 +159,7 @@ func tunableNotifyFacesFields() []tunableField {
 		{Path: "notify.wake.cooldown", Section: "notify", LeafPath: "wake.cooldown", Type: "duration", HotReload: false,
 			Desc: "唤醒点火节流（0=关闭）"},
 		{Path: "notify.wake.types", Section: "notify", LeafPath: "wake.types", Type: "string", HotReload: false,
-			Desc: "唤醒拉起白名单逗号清单（空=回退 eventTypes[].wake）"},
+			Desc: "唤醒启动白名单逗号清单（空=回退 eventTypes[].wake）"},
 		{Path: "metrics.source", Section: "metrics", LeafPath: "source", Type: "bool", HotReload: false,
 			Desc: "metrics 阈值事件桥（兼容 flag --metrics-source）"},
 		{Path: "metrics.window", Section: "metrics", LeafPath: "window", Type: "duration", HotReload: false,
@@ -184,9 +184,9 @@ func tunablePageAuditFields() []tunableField {
 	one := 1
 	return []tunableField{
 		{Path: "pageAudit.evidenceDir", Section: "pageAudit", LeafPath: "evidenceDir", Type: "string", HotReload: false,
-			Desc: "审计证据目录——宿主部署事实，公开模板只落占位符 [runtime-only]（2026-12-17 env 词形 CORE_SYSTEM_PAGE_AUDIT_DIR 作废）"},
+			Desc: "审计证据目录——宿主部署事实，公开模板只落占位符 [runtime-only]（2026-12-17 env 形态 CORE_SYSTEM_PAGE_AUDIT_DIR 作废）"},
 		{Path: "pageAudit.maxChrome", Section: "pageAudit", LeafPath: "maxChrome", Type: "int", Min: &one, HotReload: true,
-			Desc: "chrome 并发闸上限（issue #362 chromium 风暴闸；缺省 2；env 词形 CORE_SYSTEM_PAGEAUDIT_MAX_CHROME 作废——声明面单源，ApplyScheme 热刷新）"},
+			Desc: "chrome 并发闸上限（issue #362 chromium 风暴闸；缺省 2；env 形态 CORE_SYSTEM_PAGEAUDIT_MAX_CHROME 作废——声明面单源，ApplyScheme 热刷新）"},
 	}
 }
 
@@ -220,17 +220,17 @@ func schemeTunableWhitelist() []tunableField {
 }
 
 // tunableVerifyFields #274 verify 报告输出声明可调字段（spec.runtime.verify 段——
-// 每次审计/汇总现读热刷新；词形见 scheme.VerifyOutput，pageaudit 只收解析产物）。
+// 每次审计/汇总现读热刷新；形态见 scheme.VerifyOutput，pageaudit 只收解析产物）。
 func tunableVerifyFields() []tunableField {
 	return []tunableField{
 		{Path: "verify.report.write", Section: "verify", LeafPath: "report.write", Type: "bool", HotReload: true,
-			Desc: "page-audit/run 是否落 VerifyReport 对象（false=只产出不落库；缺省 true=留痕投影照旧）"},
+			Desc: "page-audit/run 是否落 VerifyReport 对象（false=只产出不入库；缺省 true=留痕投影照旧）"},
 		{Path: "verify.report.name", Section: "verify", LeafPath: "report.name", Type: "string", HotReload: true,
-			Desc: "VerifyReport 幂等命名词形（{run} 占位展开；缺省 verify-report-run{run}）"},
+			Desc: "VerifyReport 幂等命名形态（{run} 占位展开；缺省 verify-report-run{run}）"},
 		{Path: "verify.plan.write", Section: "verify", LeafPath: "plan.write", Type: "bool", HotReload: true,
 			Desc: "page-audit/triage 是否落 WorkflowPlan 对象（false=只回 decision 词；缺省 true）"},
 		{Path: "verify.plan.name", Section: "verify", LeafPath: "plan.name", Type: "string", HotReload: true,
-			Desc: "WorkflowPlan 幂等命名词形（缺省 plan-run{run}）"},
+			Desc: "WorkflowPlan 幂等命名形态（缺省 plan-run{run}）"},
 	}
 }
 
@@ -252,7 +252,7 @@ func schemeTunableGet(d *deps, w http.ResponseWriter) {
 	resp := map[string]any{
 		"fields":    fields,
 		"values":    values,
-		"hotReload": true, // 白名单主体 hot：调度器每拍 ConfigOf / 运行治理每拍 RunGovernance 现读，Replace 后下一拍生效零重启（非热字段在 fields[].hotReload=false 逐字段如实标注）
+		"hotReload": true, // 白名单主体 hot：调度器每轮 ConfigOf / 运行治理每轮 RunGovernance 现读，Replace 后下一轮生效零重启（非热字段在 fields[].hotReload=false 逐字段如实标注）
 		"writable":  writable,
 	}
 	if !writable {
@@ -281,7 +281,7 @@ func tunableRuntimeLookup(s *scheme.Scheme, section, leafPath string) any {
 }
 
 // tunableCoerce 把声明原值按白名单类型收敛（JSON 投影友好：int 收敛为 int、bool 收敛
-// 为 bool、duration 收敛为词形字符串；缺席/类型残缺=nil ）。
+// 为 bool、duration 收敛为形态字符串；缺席/类型残缺=nil ）。
 func tunableCoerce(v any, f tunableField) any {
 	switch f.Type {
 	case "bool":
@@ -323,7 +323,7 @@ func tunableCoerce(v any, f tunableField) any {
 
 // schemeTunableWritable 写能力判据：applier 在册（--allow-apply）且 scheme 来源文件
 // 在册（--scheme 装载——LoadFile 会填 Source；纯内存 scheme 无落盘目标=不可写）。
-// 不可写时返回原因词形（405 与 GET readOnlyReason 同源，不静默）。
+// 不可写时返回原因形态（405 与 GET readOnlyReason 同源，不静默）。
 func schemeTunableWritable(d *deps) (bool, string) {
 	if d.applier == nil {
 		return false, "只读部署：写面未开启（cored 缺 --allow-apply）"
@@ -334,7 +334,7 @@ func schemeTunableWritable(d *deps) (bool, string) {
 	return true, ""
 }
 
-// schemeTunablePostBody POST 请求体（#290 词形：values.<段> 只收白名单叶子；#270 扩入
+// schemeTunablePostBody POST 请求体（#290 形态：values.<段> 只收白名单叶子；#270 扩入
 // runGovernance 段——键=段内点路径，如 {"sweep.apply": true}）。
 type schemeTunablePostBody struct {
 	// Values 段名→(叶子点路径→值)——白名单校验只认 schemeTunableWhitelist 全表叶子。
@@ -343,7 +343,7 @@ type schemeTunablePostBody struct {
 	ReasonRef    string                    `json:"reasonRef"`
 	// DesignAck design 先行闸回执（issue #277 C：scheme 字段改动默认必须先触发改设计文档）。
 	// true=调用方确认已先落设计文档（concepts/scheme.md——scheme 结构变更的设计真源）；
-	// 缺省 false=写面 409 拒绝（reason=design-first），前端带「设计先行」确认词形回显。
+	// 缺省 false=写面 409 拒绝（reason=design-first），前端带「设计先行」确认形态回显。
 	DesignAck bool `json:"designAck"`
 }
 
@@ -474,8 +474,8 @@ func schemeTunablePost(d *deps, w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// ⑦ sch.Replace 内存热刷新：scheduler 每拍 ConfigOf / 运行治理每拍 RunGovernance 现读，
-	// 下一拍/下一次受理生效零重启。
+	// ⑦ sch.Replace 内存热刷新：scheduler 每轮 ConfigOf / 运行治理每轮 RunGovernance 现读，
+	// 下一轮/下一次受理生效零重启。
 	d.sch.Replace(fresh)
 	applied := make([]string, 0, len(changes))
 	for _, c := range changes {
@@ -487,17 +487,17 @@ func schemeTunablePost(d *deps, w http.ResponseWriter, r *http.Request) {
 		"backup":       bak,
 		"source":       src,
 		"hotReload":    true,
-		"note":         "已落盘并热刷新内存 scheme——热字段每拍现读，下一拍生效零重启（issue #290/#270；非热字段见 fields[].hotReload=false）",
+		"note":         "已落盘并热刷新内存 scheme——热字段每轮现读，下一轮生效零重启（issue #290/#270；非热字段见 fields[].hotReload=false）",
 		"fieldManager": body.FieldManager,
 		"reasonRef":    body.ReasonRef,
 	})
 }
 
-// f0 取字段组的段名（错误词形用——组内字段同段）。
+// f0 取字段组的段名（错误形态用——组内字段同段）。
 func f0(fields []tunableField) string { return fields[0].Section }
 
 // tunableCheck 单字段类型/越界校验（bool 只收布尔；int 收数字、Min 下界；duration 收
-// Go duration 词形字符串——#290/#270）。
+// Go duration 形态字符串——#290/#270）。
 func tunableCheck(v any, f tunableField) (any, error) {
 	switch f.Type {
 	case "bool":
@@ -509,7 +509,7 @@ func tunableCheck(v any, f tunableField) (any, error) {
 	case "int":
 		var n int64
 		switch x := v.(type) {
-		case float64: // JSON decode 的数字词形
+		case float64: // JSON decode 的数字形态
 			n = int64(x)
 			if float64(n) != x {
 				return nil, fmt.Errorf("需要整数，得到 %v", x)
@@ -533,25 +533,25 @@ func tunableCheck(v any, f tunableField) (any, error) {
 			return nil, fmt.Errorf("需要非空 string")
 		}
 		return str, nil
-	case "enum": // 词形白名单（judge-run-visibility：default-hidden|default-visible——白名单外 400 拒收）
+	case "enum": // 形态白名单（judge-run-visibility：default-hidden|default-visible——白名单外 400 拒收）
 		str, ok := v.(string)
 		if !ok {
 			return nil, fmt.Errorf("需要 string，得到 %T(%v)", v, v)
 		}
 		str = strings.TrimSpace(str)
 		if !slices.Contains(f.Enum, str) {
-			return nil, fmt.Errorf("词形非法（%q）——合法词形: %v", str, f.Enum)
+			return nil, fmt.Errorf("形态非法（%q）——合法形态: %v", str, f.Enum)
 		}
 		return str, nil
 	case "duration":
 		s, ok := v.(string)
 		if !ok {
-			return nil, fmt.Errorf("需要 duration 词形字符串（如 6h/30m），得到 %T(%v)", v, v)
+			return nil, fmt.Errorf("需要 duration 形态字符串（如 6h/30m），得到 %T(%v)", v, v)
 		}
 		s = strings.TrimSpace(s)
 		d, err := time.ParseDuration(s)
 		if err != nil {
-			return nil, fmt.Errorf("duration 词形非法（%q）: %v", s, err)
+			return nil, fmt.Errorf("duration 形态非法（%q）: %v", s, err)
 		}
 		if d <= 0 {
 			return nil, fmt.Errorf("duration 须为正（得到 %s）", s)
@@ -618,7 +618,7 @@ func tunableLeafNode(v any) (*yaml.Node, error) {
 	case int:
 		node.Tag = "!!int"
 		node.Value = fmt.Sprintf("%d", x)
-	case string: // duration 词形
+	case string: // duration 形态
 		node.Tag = "!!str"
 		node.Value = x
 	default:

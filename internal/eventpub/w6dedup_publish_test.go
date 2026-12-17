@@ -106,12 +106,12 @@ func TestW6DedupPublishStableKeepsValidation(t *testing.T) {
 
 func TestW6DedupParseReasonFallback(t *testing.T) {
 	if got := eventbus.StableReasonOf("inspection-hang-run253-1795901259", ""); got != "inspection-hang" {
-		t.Fatalf("旧键因由抽取=%q", got)
+		t.Fatalf("旧键原因抽取=%q", got)
 	}
 	if got := eventbus.StableReasonOf("weird:key", ""); got != "weird:key" {
-		t.Fatalf("无时间戳键因由=%q", got)
+		t.Fatalf("无时间戳键原因=%q", got)
 	}
 	if got := eventbus.StableReasonOf("", ""); got != "unspecified" {
-		t.Fatalf("空因由兜底=%q", got)
+		t.Fatalf("空原因兜底=%q", got)
 	}
 }

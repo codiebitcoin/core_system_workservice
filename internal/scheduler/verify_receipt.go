@@ -7,7 +7,7 @@
 //
 // 诚实降级：证据源未装配/查询失败/未审/OK=false/锚缺席 → 一律不迁 done，status
 // 留人话缺口（lastAction/lastError），发一条人注意事件（ApprovalNeeded，dedup 每任务一次）；
-// 租约保留交 watchdog 既有链处置。绝不把「会话结束」冒充「验收通过」。
+// 租约保留交 watchdog 既有链处置。绝不把「会话结束」谎称「验收通过」。
 //
 // 接线：Options.Verify（装配期）或 SetVerifySource（装配后）；nil=闸关闭的诚实降级态——
 // 有会话终结但无证据时只记缺口不迁 done（不是静默放行）。RuntimeVerifySource 提供
@@ -44,7 +44,7 @@ type RunLister interface {
 	ListRuns(limit int, since int64) ([]runtimestore.RunRow, error)
 }
 
-// verifyScanLimit 每拍证据扫描上限（与 opslog 扫描同量级；够覆盖在途 run 窗）。
+// verifyScanLimit 每轮证据扫描上限（与 opslog 扫描同量级；够覆盖在途 run 窗）。
 const verifyScanLimit = 500
 
 // RuntimeVerifySource 把 run 存储里的 VerifyVerdict 投影接成证据源：
@@ -54,7 +54,7 @@ type RuntimeVerifySource struct {
 	Store RunLister
 }
 
-// VerifyForTask 实现 VerifySource（只读；ctx 取消即放弃本拍扫描）。
+// VerifyForTask 实现 VerifySource（只读；ctx 取消即放弃本轮扫描）。
 func (v RuntimeVerifySource) VerifyForTask(ctx context.Context, taskID, sessionID string) (VerifyEvidence, error) {
 	if v.Store == nil {
 		return VerifyEvidence{}, fmt.Errorf("Verify 证据源未装配（run 存储缺席）")
@@ -90,7 +90,7 @@ func (v RuntimeVerifySource) VerifyForTask(ctx context.Context, taskID, sessionI
 			return VerifyEvidence{OK: verdict.OK, Anchor: anchor, Note: verdict.Note}, nil
 		}
 	}
-	return VerifyEvidence{}, nil // 无判定=缺证据（零冒充）
+	return VerifyEvidence{}, nil // 无判定=缺证据（零谎称）
 }
 
 // SetVerifySource 装配后挂接证据源（cored 构造序：scheduler 可早于 run 存储就绪）。
@@ -100,10 +100,10 @@ func (s *Scheduler) SetVerifySource(v VerifySource) {
 	}
 }
 
-// verifyForTask 证据读取单点：nil 源=显式缺口（不判 done），错误原样上抛供降级注记。
+// verifyForTask 证据读取单点：nil 源=显式缺口（不判 done），错误原样上报供降级注记。
 func (s *Scheduler) verifyForTask(ctx context.Context, taskID, sessionID string) (VerifyEvidence, error) {
 	if s == nil || s.verify == nil {
-		return VerifyEvidence{}, fmt.Errorf("Verify 证据源未装配（规则12：会话终结不得冒充验收通过）")
+		return VerifyEvidence{}, fmt.Errorf("Verify 证据源未装配（规则12：会话终结不得谎称验收通过）")
 	}
 	return s.verify.VerifyForTask(ctx, taskID, sessionID)
 }

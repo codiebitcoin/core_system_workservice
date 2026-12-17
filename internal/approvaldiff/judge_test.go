@@ -13,7 +13,7 @@ import (
 
 func TestApprovalJudgeDocName(t *testing.T) {
 	if got := approvalJudgeDocName(112); got != "inneragent-approval-run112" {
-		t.Fatalf("自审批判决文档名不符: %s", got)
+		t.Fatalf("自动审批判决文档名不符: %s", got)
 	}
 	if approvalJudgeDocName(1) == approvalJudgeDocName(2) {
 		t.Fatal("不同 run 判决文档名不得碰撞")
@@ -29,7 +29,7 @@ func TestParseVerdictJSON(t *testing.T) {
 	}{
 		{`{"granted":true,"risk":"low","reason":"测试全绿"}`, true, "low", false},
 		{"```json\n{\"granted\":false,\"risk\":\"high\",\"reason\":\"删库\"}\n```", false, "high", false},
-		{`{"granted":true,"risk":"???","reason":"x"}`, true, "high", false}, // 词形非法=失败收敛
+		{`{"granted":true,"risk":"???","reason":"x"}`, true, "high", false}, // 形态非法=失败收敛
 		{`{"granted":true,"reason":"缺 risk"}`, true, "high", false},
 		{`前后散文`, false, "", true},
 	}
@@ -59,19 +59,19 @@ func TestParseVerdictDocIdempotentRead(t *testing.T) {
 }
 
 func TestGhIssueSubjectAndReadSubject(t *testing.T) {
-	// repo#n 词形解析：非法词形返回空串走 readBase/占位（真实拉取走网络，单测只验词形分派与占位兜底）。
+	// repo#n 形态解析：非法形态返回空串走 readBase/占位（真实拉取走网络，单测只验形态分派与占位兜底）。
 	g := &Generator{}
 	if s := g.ghIssueSubject(context.Background(), "bad-format"); s != "" {
-		t.Fatalf("非 name#n 词形应返回空串走 readBase/占位: %q", s)
+		t.Fatalf("非 name#n 形态应返回空串走 readBase/占位: %q", s)
 	}
-	// 非对象、非 issue 词形 → 占位词形。
+	// 非对象、非 issue 形态 → 占位形态。
 	if s := g.readSubject(context.Background(), "NoSuch/none/x"); s == "" {
 		t.Fatal("被审物不可读应有显式占位")
 	}
 }
 
-// TestParseVerdictJSONCriteria 六判据逐项词形解析（R-ENG-10 / workservice #46）：
-// 六键归一（全称同义）、非法词形失败收敛为「不确定」、非判据键丢弃。
+// TestParseVerdictJSONCriteria 六判据逐项形态解析（R-ENG-10 / workservice #46）：
+// 六键归一（全称同义）、非法形态失败收敛为「不确定」、非判据键丢弃。
 func TestParseVerdictJSONCriteria(t *testing.T) {
 	raw := `{"granted":true,"risk":"low","reason":"六项过","criteria":` +
 		`{"完善":"满足","解耦":"不通过","可自动化运行":"满足","可用":"yes",` +
@@ -118,18 +118,18 @@ func TestApprovalVerdictDocSixCriteria(t *testing.T) {
 		t.Fatalf("六判据幂等回读失败: ok=%v criteria=%v", ok, got.Criteria)
 	}
 	if got.Criteria["以人为本"] != "满足" {
-		t.Fatalf("六判据幂等回读词形错: %v", got.Criteria)
+		t.Fatalf("六判据幂等回读形态错: %v", got.Criteria)
 	}
 }
 
-// TestParseVerdictDocGrantAndSubjectIsolation 无稿自判的 grant 词形必须可幂等回读；
-// subject 正文块里的同名 decision 词形不得污染判决（#229 幂等面收紧）。
+// TestParseVerdictDocGrantAndSubjectIsolation 无草稿自判的 grant 形态必须可幂等回读；
+// subject 正文块里的同名 decision 形态不得污染判决（#229 幂等面收紧）。
 func TestParseVerdictDocGrantAndSubjectIsolation(t *testing.T) {
 	doc := approvalVerdictDoc(workflow.RunRecord{Run: 229}, "Repository/global/repo", approvalJudgeDocName(229),
 		workflow.ApprovalPolicy{AutoCriteria: "准则", MaxRiskLevel: "low"}, "grant",
-		workflow.ApprovalVerdict{Granted: true, Risk: "low", Reason: "无稿自判"}, "正文：\n    decision: reject\n    risk: high")
+		workflow.ApprovalVerdict{Granted: true, Risk: "low", Reason: "无草稿自判"}, "正文：\n    decision: reject\n    risk: high")
 	v, ok := parseVerdictDoc(doc)
-	if !ok || !v.Granted || v.Risk != "low" || !strings.Contains(v.Reason, "无稿自判") {
+	if !ok || !v.Granted || v.Risk != "low" || !strings.Contains(v.Reason, "无草稿自判") {
 		t.Fatalf("grant 判决应幂等回读且不被 subject 污染: ok=%v v=%+v\n%s", ok, v, doc)
 	}
 	meta, ok := parseVerdictDocMeta(doc)
@@ -195,10 +195,10 @@ func TestJudgeApprovalRejudgesOldGenerationEscalate(t *testing.T) {
 
 	v, err := g.JudgeApproval(run, policy, run.Involved)
 	if err != nil {
-		t.Fatalf("旧代次 escalate 应自动重判放行（无稿闸），err=%v", err)
+		t.Fatalf("旧代次 escalate 应自动重判放行（无草稿闸），err=%v", err)
 	}
 	if !v.Granted || !v.SelfJudged || v.Risk != "low" {
-		t.Fatalf("旧代次 escalate 应重判为无稿自判放行: %+v", v)
+		t.Fatalf("旧代次 escalate 应重判为无草稿自判放行: %+v", v)
 	}
 	obj, err := repo.Get(context.Background(), "DocumentDiff", "global", docName)
 	if err != nil {
@@ -216,9 +216,9 @@ func TestJudgeApprovalRejudgesOldGenerationEscalate(t *testing.T) {
 	}
 }
 
-// TestJudgeApprovalRejudgesLegacyVerdictWithoutGeneration 复现 #229 生产旧稿词形：修复前
-// writeFallbackVerdict 落库的判决文档没有 judgeGeneration/policyFingerprint/judgedAt/rejudged
-// 元数据（run 1026/1034/1035 的 decision=escalate/risk=unknown 即此形状）。自动重判拍必须判
+// TestJudgeApprovalRejudgesLegacyVerdictWithoutGeneration 复现 #229 生产旧稿形态：修复前
+// writeFallbackVerdict 入库的判决文档没有 judgeGeneration/policyFingerprint/judgedAt/rejudged
+// 元数据（run 1026/1034/1035 的 decision=escalate/risk=unknown 即此形状）。自动重判轮必须判
 // 其过期并重判，不能按 docName 幂等原样返回把 run 永久钉在 AwaitingApproval。
 func TestJudgeApprovalRejudgesLegacyVerdictWithoutGeneration(t *testing.T) {
 	repo := newPlanRepoStub()
@@ -226,7 +226,7 @@ func TestJudgeApprovalRejudgesLegacyVerdictWithoutGeneration(t *testing.T) {
 	run := workflow.RunRecord{Run: 1026, Involved: "Repository/global/core_system_workservice"}
 	policy := workflow.ApprovalPolicy{AutoCriteria: "准则", MaxRiskLevel: "low"}
 	docName := approvalJudgeDocName(run.Run)
-	// 逐字复刻 c13d477 的兜底稿词形（无任何代次元数据）。
+	// 逐字复刻 c13d477 的兜底稿形态（无任何代次元数据）。
 	legacy := "apiVersion: core/v1\nkind: DocumentDiff\nmetadata:\n  name: " + docName +
 		"\n  scope: global\n  labels: {core/origin: workflow-engine}\nspec:\n  target: \"" + run.Involved +
 		"\"\n  run: 1026\n  agent: ops_core_inner_agent\n  decision: escalate\n  risk: unknown\n" +
@@ -239,11 +239,11 @@ func TestJudgeApprovalRejudgesLegacyVerdictWithoutGeneration(t *testing.T) {
 	}
 
 	if stale, reason := g.ApprovalVerdictStale(run, policy); !stale {
-		t.Fatalf("无代次元数据的旧稿应判过期（自动重判拍才会派发）: reason=%q", reason)
+		t.Fatalf("无代次元数据的旧稿应判过期（自动重判轮才会派发）: reason=%q", reason)
 	}
 	v, err := g.JudgeApproval(run, policy, run.Involved)
 	if err != nil {
-		t.Fatalf("旧稿应自动重判放行（无稿闸），err=%v", err)
+		t.Fatalf("旧稿应自动重判放行（无草稿闸），err=%v", err)
 	}
 	if !v.Granted || v.Risk != "low" {
 		t.Fatalf("旧 escalate/unknown 旧稿应重判为放行: %+v", v)
@@ -262,7 +262,7 @@ func TestJudgeApprovalRejudgesLegacyVerdictWithoutGeneration(t *testing.T) {
 		}
 	}
 	if stale, _ := g.ApprovalVerdictStale(run, policy); stale {
-		t.Fatal("重判后的新代次放行判决不应再判过期（防每拍重复派发）")
+		t.Fatal("重判后的新代次放行判决不应再判过期（防每轮重复派发）")
 	}
 }
 
@@ -338,8 +338,8 @@ func TestJudgeApprovalPolicyChangeRejudges(t *testing.T) {
 	}
 }
 
-// TestApprovalVerdictStaleCheck 自动重判拍的只读判据：文档缺席/旧代次=stale；
-// 当前代次同策略（含已 TTL 重判过的 escalate）=不 stale（存量清账不重复挂卡）。
+// TestApprovalVerdictStaleCheck 自动重判轮的只读判据：文档缺席/旧代次=stale；
+// 当前代次同策略（含已 TTL 重判过的 escalate）=不 stale（存量清理挂起不重复挂卡）。
 func TestApprovalVerdictStaleCheck(t *testing.T) {
 	repo := newPlanRepoStub()
 	g := &Generator{Repo: repo, Logf: func(string, ...any) {}}
@@ -372,9 +372,9 @@ func TestApprovalVerdictStaleCheck(t *testing.T) {
 	}
 }
 
-// TestFallbackVerdictRejudgedOnce 判决持续失败时兜底稿只重判一次：首次无稿落
-// rejudged=false（下拍允许重判），再次失败覆盖旧 escalate 时落 rejudged=true，
-// 自动重判拍不再每 5min 重复调 LLM（#229 TTL 重判一次口径）。
+// TestFallbackVerdictRejudgedOnce 判决持续失败时兜底稿只重判一次：首次无草稿落
+// rejudged=false（下轮允许重判），再次失败覆盖旧 escalate 时落 rejudged=true，
+// 自动重判轮不再每 5min 重复调 LLM（#229 TTL 重判一次口径）。
 func TestFallbackVerdictRejudgedOnce(t *testing.T) {
 	repo := newPlanRepoStub()
 	g := &Generator{Repo: repo, Logf: func(string, ...any) {}}
@@ -385,11 +385,11 @@ func TestFallbackVerdictRejudgedOnce(t *testing.T) {
 	g.writeFallbackVerdict(context.Background(), docName, run, run.Involved, policy, "首次失败")
 	obj, err := repo.Get(context.Background(), "DocumentDiff", "global", docName)
 	if err != nil {
-		t.Fatalf("兜底稿应落库: %v", err)
+		t.Fatalf("兜底稿应入库: %v", err)
 	}
 	meta, ok := parseVerdictDocMeta(string(obj.Content))
 	if !ok || meta.Decision != "escalate" || meta.Risk != "unknown" || meta.Rejudged {
-		t.Fatalf("首次兜底稿词形不符: ok=%v meta=%+v", ok, meta)
+		t.Fatalf("首次兜底稿形态不符: ok=%v meta=%+v", ok, meta)
 	}
 	if reason, _ := verdictDocStale(meta, policy, time.Now()); reason == "" {
 		t.Fatal("首次 unknown 兜底稿应允许重判")
@@ -398,7 +398,7 @@ func TestFallbackVerdictRejudgedOnce(t *testing.T) {
 	g.writeFallbackVerdict(context.Background(), docName, run, run.Involved, policy, "再次失败")
 	obj, err = repo.Get(context.Background(), "DocumentDiff", "global", docName)
 	if err != nil {
-		t.Fatalf("二次兜底稿应落库: %v", err)
+		t.Fatalf("二次兜底稿应入库: %v", err)
 	}
 	meta, ok = parseVerdictDocMeta(string(obj.Content))
 	if !ok || !meta.Rejudged {
@@ -408,6 +408,6 @@ func TestFallbackVerdictRejudgedOnce(t *testing.T) {
 		t.Fatalf("rejudged=true 兜底稿不应再触发重判: %s", reason)
 	}
 	if stale, _ := g.ApprovalVerdictStale(run, policy); stale {
-		t.Fatal("自动重判拍不应再派发已重判过的失败兜底稿")
+		t.Fatal("自动重判轮不应再派发已重判过的失败兜底稿")
 	}
 }

@@ -9,7 +9,7 @@
 //   - 不翻转任何运行行为，不改动 dev_gate_lint.go 既有三闸与在册 ServiceDesc；
 //   - 调用方（GhIssueEvent 前端批次装配点 / acceptance 作业自检）对「涉及 web/**
 //     的批次」显式调本闸，把缺口暴露在出口，由人/上层决定拦截或告警。
-//   - 词形复用 gateHit（AND across families / OR within family），与三闸同源。
+//   - 形态复用 gateHit（AND across families / OR within family），与三闸同源。
 package main
 
 import (
@@ -34,7 +34,7 @@ var deployReproReq = devGateRequire{
 const deployReproClause = `部署面复现验收项（#110）：凡涉及 web/** 的前端 issue，关闭前须在部署面 GUI 复现——截图或 HTTP 取 dist 特征词（如 #80 的 data-rn-sess/data-rn-logs/data-rn-drawer 三层抽屉锚），不再只以源码测试全绿为准；同步闸 deploy/web-dist-sync.sh --dry-run 可核 md5/备份/重载/留痕。`
 
 // LintDeployReproAcceptance 前端批次「部署面复现」验收项 lint：
-// developer 系且作业非空时，缺任一族词形=返回显式缺口；其余=不适用（nil）。
+// developer 系且作业非空时，缺任一族形态=返回显式缺口；其余=不适用（nil）。
 // 与 LintDeveloperJob 三闸正交：本函数只核新增验收项，不重复核 build/push/交付。
 func LintDeployReproAcceptance(service, op, job string) []string {
 	if !isDeveloperService(service) || strings.TrimSpace(job) == "" {

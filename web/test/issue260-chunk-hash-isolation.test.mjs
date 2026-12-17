@@ -44,7 +44,7 @@ test('#260 哈希隔离：改一屏只变该 chunk；同源码重建全资产稳
 
     const readDist = (f) => readFileSync(path.join(tmp, 'dist', f), 'utf8');
     const first = build();
-    /* 构建器每拍 rm -rf dist：旧指纹文件的字节要先留档，才能断言 entry/boot 差异只有文件名替换。 */
+    /* 构建器每轮 rm -rf dist：旧指纹文件的字节要先留档，才能断言 entry/boot 差异只有文件名替换。 */
     const firstEntry = readDist(first.entry);
     const firstBoot = readDist(first.boot);
     const rebuilt = build();

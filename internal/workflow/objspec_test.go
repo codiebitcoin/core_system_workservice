@@ -129,7 +129,7 @@ func TestDocsSpecsParse(t *testing.T) {
 }
 
 // TestDocsSpecsPhases 相位序列投影（v0.28）：spec.phases 声明序列原样顺序保留；相位与表
-// 同源同拍（单次 lookup 两面齐投）；只声明其一=另一面零投影。
+// 同源同轮（单次 lookup 两面齐投）；只声明其一=另一面零投影。
 func TestDocsSpecsPhases(t *testing.T) {
 	lookupCount := 0
 	ds := DocsSpecs{Lookup: func(name string) ([]byte, bool) {
@@ -247,7 +247,7 @@ func TestObjectRunAdvanceStillZero(t *testing.T) {
 
 // TestObjectRunJudgmentWired 迁移判定接线（v0.28，workflows 规则 16 下一段）：声明了
 // phases 的 object 源 run 参与同一查表判定——受理首步（on=advance）推进∧status 翻
-// running；异步推进随拍沿表前进∧落闸锚挂起即停；批准恢复续行；序列尾零动作停；驳回
+// running；异步推进随轮沿表前进∧落闸锚挂起即停；批准恢复续行；序列尾零动作停；驳回
 // 终态。判定器零改动（stepByTable 落点通用，投影即点亮）。
 func TestObjectRunJudgmentWired(t *testing.T) {
 	ds := DocsSpecs{Lookup: func(name string) ([]byte, bool) {
@@ -295,7 +295,7 @@ func TestObjectRunJudgmentWired(t *testing.T) {
 	// 序列尾（Executing 无 advance 行命中）=落 converged（F-04 正向末步收束——
 	// object 源声明表与 builtin 同一判定器：advance 边止于末步即收束）。
 	if n := runs.Advance(); n != 0 {
-		t.Fatalf("序列尾收束拍应零迁移计数: %d", n)
+		t.Fatalf("序列尾收束轮应零迁移计数: %d", n)
 	}
 	r = snap()
 	if r.Phase != string(Executing) || r.Status != RunConverged {
@@ -431,8 +431,8 @@ spec:
 	}
 }
 
-// issue #324 scheme 词形解析：phases[] 的 provider=openai-cli 字段随 NodeView 投影前进——
-// agent-cli 拉起面按本字段判据（agentCLINodeOf），provider 空/非 CLI 词形零翻转。
+// issue #324 scheme 形态解析：phases[] 的 provider=openai-cli 字段随 NodeView 投影前进——
+// agent-cli 启动面按本字段判据（agentCLINodeOf），provider 空/非 CLI 形态零翻转。
 func TestDocsSpecsPhaseProviderWord324(t *testing.T) {
 	doc := `apiVersion: core/v1
 kind: Workflow
@@ -465,7 +465,7 @@ spec:
 		t.Fatalf("CLI 会话注入字段投影丢失：%+v", r.Nodes[0])
 	}
 	if _, ok := agentCLINodeOf(r.Nodes, "Analyzing"); !ok {
-		t.Fatalf("openai-cli 节点未被拉起面识别")
+		t.Fatalf("openai-cli 节点未被启动面识别")
 	}
 	if r.Nodes[1].Provider != "" {
 		t.Fatalf("provider 缺席应空串零翻转，got %q", r.Nodes[1].Provider)

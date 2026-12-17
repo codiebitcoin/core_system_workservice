@@ -56,7 +56,7 @@ type Spec struct {
 type Triggers struct {
 	Events   []string      // 事件类型列表（路由按类型+owner，v0.11 A47 无 selector）
 	MinLevel string        // 事件 Level 过滤（A42：debug/info/warn/error/fatal）
-	Resync   time.Duration // 巡检兜底（level-triggered 保险丝）
+	Resync   time.Duration // 巡检兜底（level-triggered 保险机制）
 }
 
 // Brakes 刹车三件套（Workflow 级强制默认：可收紧不可关闭）。
@@ -122,28 +122,28 @@ func Builtin(name string) *Spec {
 			// 父 join 等全部子终态——MaterializeTransitions 只物化相邻 advance 行，不产
 			// fanout-complete；docs 声明（rv 现行）有 {Executing→Reporting} 而内置表漏配，
 			// 父 run join 判据满足也无处迁移=永挂 SuspendFanout（run 25704 全子 converged
-			// 父永挂实证；每拍 join 补扫也因此 stepByTable miss）。对齐 docs 声明补边。
+			// 父永挂实证；每轮 join 补扫也因此 stepByTable miss）。对齐 docs 声明补边。
 			Transition{From: Executing, On: EdgeFanoutComplete, To: Reporting},
 		)
 		return spec
 	case "doc-insync-loop":
 		// #476 文档消化独立环（workflow.md §2 契约 7 loop 分类学——三环互不依赖）：按供给源
 		// 分环后 doc 环只消化文档面变更——doc-apply（消费 DocApplied 事件+手动入口）→
-		// dev-flow（消化实现——引用 developer-system 流程，子 workflow 引用词形随对象声明面
+		// dev-flow（消化实现——引用 developer-system 流程，子 workflow 引用形态随对象声明面
 		// 落地，纯 builtin 相位机不发明执行语义）→ report-archive（归档报告回 InSync）。
 		// 发行面=builtin-optional（dist.go 单点——出厂 enabled=false，安装者显式开启；
-		// 与 issue 环 gh-issue-trigger 的 spec.enabled 互不牵连，#473 门拦语义随 enabled.go
-		// 既有判定面天然生效：enabled=false 事件入口门拦、manual 显式意图放行带词形）。
+		// 与 issue 环 gh-issue-trigger 的 spec.enabled 互不牵连，#473 门禁拦截语义随 enabled.go
+		// 既有判定面天然生效：enabled=false 事件入口门禁拦截、manual 显式意图放行带形态）。
 		spec := builtinSpec(name, []Phase{Idle, PhaseDocApply, PhaseDevFlow, PhaseReportArchive})
 		spec.Transitions = append(spec.Transitions,
-			Transition{From: Idle, On: "entry:DocApplied", To: PhaseDocApply}, // 文档落稿（Apply）即入环
+			Transition{From: Idle, On: "entry:DocApplied", To: PhaseDocApply}, // 文档写入（Apply）即入环
 		)
 		return spec
 	case "builtin-devops-core":
 		// issue #166：devops scope-service 的 builtin-default 工作流（systems/devops/system.yaml
-		// spec.defaultWorkflows 声明名）。相位只用既有词形（A 路 proposal/approval + B 路 up/watch
+		// spec.defaultWorkflows 声明名）。相位只用既有形态（A 路 proposal/approval + B 路 up/watch
 		// 均落在此序列）；judge 分支/事件绑定等节点声明属设计面延展，不在此发明执行语义。
-		// #418 本体回改：plan-design 节点 executor 弃 dsh 内联词形（唯一泄漏点），改 ref 词形
+		// #418 本体回改：plan-design 节点 executor 弃 dsh 内联形态（唯一泄漏点），改 ref 形态
 		// executor: {ref: "provider-ops/global/<组件>"}——供给端可替换（swap 零改动口径=换
 		// 供给端后 workflow 其余零 diff）；声明文档见 docs/workflow-supply-chain.md（供给端可替换
 		// 章节）。查无对象 fail-closed（apply 闸 admitWorkflowSupply），组件经 #416
@@ -167,15 +167,15 @@ func Builtin(name string) *Spec {
 		// chat-direct 相位序列（无审批闸；安全兜底=brakes+写面闸+maxRiskLevel——免的是
 		// 人工放行不是纪律，default-task-design.md §5）。两条序列并存按触发源选择：
 		// StartRunOutcome 入口步按 rec.Type==ChatTaskSubmitted 落 chat-direct；其余照旧
-		// 经典链（Phases 投影仍经典序列——投影面词形不变，入口步重排生效，单测锚定）。
+		// 经典链（Phases 投影仍经典序列——投影面形态不变，入口步重排生效，单测锚定）。
 		return builtinSpec("default-task", []Phase{
 			Idle, Analyzing, Planning, AwaitingApproval, Executing, Verifying, Reporting,
 		})
 	}
 }
 
-// ChatTaskEvent default-task v2 chat 直达触发事件词形（scheme eventTypes ChatTaskSubmitted
-// 注册名同源；sessionchat451.go 发布侧同词形零二次源——#451）。
+// ChatTaskEvent default-task v2 chat 直达触发事件形态（scheme eventTypes ChatTaskSubmitted
+// 注册名同源；sessionchat451.go 发布侧同形态零二次源——#451）。
 const ChatTaskEvent = "ChatTaskSubmitted"
 
 const ProjectGuideEvent = "ProjectGuideSubmitted"
@@ -203,7 +203,7 @@ func builtinSpec(name string, seq []Phase) *Spec {
 }
 
 // doc 环相位词（#476——concepts/workflow.md 契约 7：doc-apply → dev-flow → report-archive；
-// 自定义词形随声明面投影，run 留痕原样——相位词汇只加不改既有六项）。
+// 自定义形态随声明面投影，run 留痕原样——相位词汇只加不改既有六项）。
 const (
 	PhaseDocApply      = Phase("doc-apply")      // 消费 DocApplied 事件+手动入口
 	PhaseDevFlow       = Phase("dev-flow")       // 消化实现（引用 developer-system 流程）
@@ -229,7 +229,7 @@ const EdgeRelease = "release"
 //
 // 2026-11-26 F-04 纠偏：驳回边**无条件物化**（不再要求 Failed 在声明序列内——正向序列
 // 不再携带侧轨 Failed，`Failed` 是侧轨终态：仅经 ApprovalRejected 边可达；声明序列带不带
-// Failed 词形均同表）。声明无闸锚的序列=无对应审批边（无挂起面/驳回零迁移的表侧落点——
+// Failed 形态均同表）。声明无闸锚的序列=无对应审批边（无挂起面/驳回零迁移的表侧落点——
 // 零动作面在表物化即收口，判定器无需特判）。
 func MaterializeTransitions(seq []Phase) []Transition {
 	rows := make([]Transition, 0, len(seq)+2)

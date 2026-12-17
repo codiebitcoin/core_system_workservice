@@ -25,7 +25,7 @@ func issue325Server(t *testing.T, token string, opts ...Option) *httptest.Server
 			WithUsers(usersys.New(), newFakeUsersStore(), nil, nil)}, opts...)...))
 }
 
-// noRedirect 不跟随 302（导航闸词形断言用）。
+// noRedirect 不跟随 302（导航闸形态断言用）。
 func noRedirect325() *http.Client {
 	return &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
@@ -45,7 +45,7 @@ func Test325ExemptionListLocked(t *testing.T) {
 			t.Fatalf("豁免清单缺硬红线词条 %q（白屏/登录死锁风险）: %v", m, authPublicExemptions)
 		}
 	}
-	// 前缀词形单测：/static/* 全前缀豁免（新增静态 chunk 不漏——无需改清单）。
+	// 前缀形态单测：/static/* 全前缀豁免（新增静态 chunk 不漏——无需改清单）。
 	for _, p := range []string{"/static/boot.abc12345.js", "/static/console.css", "/static/chunk-x.DEADBEEF.js.map"} {
 		if !navigationExempt(p) {
 			t.Fatalf("静态前缀 %q 应豁免", p)
@@ -72,7 +72,7 @@ func Test325UnauthenticatedNavigationRedirect(t *testing.T) {
 	}
 	loc := resp.Header.Get("Location")
 	if !strings.HasPrefix(loc, "/#/login?next=") {
-		t.Fatalf("302 词形应为 /#/login?next=<path>，got %q", loc)
+		t.Fatalf("302 形态应为 /#/login?next=<path>，got %q", loc)
 	}
 	nv, _ := url.QueryUnescape(strings.TrimPrefix(loc, "/#/login?next="))
 	if nv != "/objects?scope=global" {
@@ -87,12 +87,12 @@ func Test325UnauthenticatedNavigationRedirect(t *testing.T) {
 	}
 	defer resp2.Body.Close()
 	if resp2.StatusCode == http.StatusFound || resp2.StatusCode == http.StatusUnauthorized {
-		t.Fatalf("免鉴权部署不应有闸词形，got %d", resp2.StatusCode)
+		t.Fatalf("免鉴权部署不应有闸形态，got %d", resp2.StatusCode)
 	}
 }
 
 // Test325ReadFaceGatedConsistentWithWrite 验收③：读面与写面闸一致——未登录 API 读面
-// 401 JSON（同写面词形），不存在「能看不能操作」半开态；已登录读面放行。
+// 401 JSON（同写面形态），不存在「能看不能操作」半开态；已登录读面放行。
 func Test325ReadFaceGatedConsistentWithWrite(t *testing.T) {
 	srv := issue325Server(t, "sekrit")
 	defer srv.Close()
@@ -109,7 +109,7 @@ func Test325ReadFaceGatedConsistentWithWrite(t *testing.T) {
 		_ = json.NewDecoder(resp.Body).Decode(&body)
 		resp.Body.Close()
 		if body["error"] != "unauthorized" {
-			t.Fatalf("读面 401 词形应与写面一致 error=unauthorized，got %v", body)
+			t.Fatalf("读面 401 形态应与写面一致 error=unauthorized，got %v", body)
 		}
 	}
 	// 登录后读面放行（token cookie 过闸——到达 handler 的面缺席词=放行证据）。
@@ -168,7 +168,7 @@ func Test325PasswordLoginChain(t *testing.T) {
 	if r2.StatusCode == http.StatusUnauthorized {
 		t.Fatalf("账号密码会话应过闸（读面 401=半开态）")
 	}
-	// 密码错误：401 词形（前端据此显「账号或密码不匹配」）。
+	// 密码错误：401 形态（前端据此显「账号或密码不匹配」）。
 	bad, err := http.Post(srv.URL+"/v1/users/login", "application/json",
 		strings.NewReader(`{"user":"user/global/alice","cred":"wrong"}`))
 	if err != nil {
@@ -186,7 +186,7 @@ func Test325PasswordLoginChain(t *testing.T) {
 	}
 	none.Body.Close()
 	if none.StatusCode != http.StatusServiceUnavailable {
-		t.Fatalf("未声明凭据用户应 503（诚实缺席词形），got %d", none.StatusCode)
+		t.Fatalf("未声明凭据用户应 503（诚实缺席形态），got %d", none.StatusCode)
 	}
 }
 
@@ -195,7 +195,7 @@ func Test325PasswordLoginChain(t *testing.T) {
 func Test325SSOLoginGateExemptAndNext(t *testing.T) {
 	ts, _, _, _ := ssoTestServer(t)
 	defer ts.Close()
-	// 未登录可达（豁免证据：SSO 未配 token 闸时到达 handler 的 200/503 词形，绝不 302/401）。
+	// 未登录可达（豁免证据：SSO 未配 token 闸时到达 handler 的 200/503 形态，绝不 302/401）。
 	lr, err := noRedirect325().Get(ts.URL + "/v1/auth/login-url?format=json&redirectAfter=/%23/objects")
 	if err != nil {
 		t.Fatal(err)
@@ -261,7 +261,7 @@ func Test325LoginShellChunksAll200(t *testing.T) {
 	}
 	if shell.StatusCode != http.StatusOK {
 		shell.Body.Close()
-		t.Fatalf("未登录登录页壳（/console）应 200 豁免直出，got %d（302=白屏闸词形）", shell.StatusCode)
+		t.Fatalf("未登录登录页壳（/console）应 200 豁免直出，got %d（302=白屏闸形态）", shell.StatusCode)
 	}
 	buf := make([]byte, 0, 4096)
 	tmp := make([]byte, 1024)
@@ -275,7 +275,7 @@ func Test325LoginShellChunksAll200(t *testing.T) {
 	shell.Body.Close()
 	html := string(buf)
 	if !strings.Contains(html, "data-cc-login") && !strings.Contains(html, "id=\"app\"") {
-		t.Fatalf("壳页词形不符: %.120s", html)
+		t.Fatalf("壳页形态不符: %.120s", html)
 	}
 	refRe := regexp.MustCompile(`/static/[A-Za-z0-9._-]+`)
 	refs := map[string]bool{}
@@ -283,7 +283,7 @@ func Test325LoginShellChunksAll200(t *testing.T) {
 		refs[m] = true
 	}
 	if len(refs) == 0 {
-		t.Fatal("壳页未引用任何 /static chunk——解析词形失效")
+		t.Fatal("壳页未引用任何 /static chunk——解析形态失效")
 	}
 	for ref := range refs {
 		resp, err := http.Get(srv.URL + ref)

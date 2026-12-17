@@ -28,14 +28,14 @@ export function dequeueDeadDraft(d) {
  * 旧判据按正文文本猜来源（fieldManager/reasonRef/summary/content 任一命中 PROBE_TEXT_RE
  * 即整卡隔离）——#85 探针隔离反向误伤：真实 DocumentDiff 判决正文引用「探针自述」字样做
  * 核对说明就被隔离，人审失去判决依据。#146 起隔离只认来源结构字段：显式探针 label +
- * writer/fieldManager 白名单命名空间；正文词形只做加分提示（probeHintOf），绝不整卡隔离。
+ * writer/fieldManager 白名单命名空间；正文形态只做加分提示（probeHintOf），绝不整卡隔离。
  * 被隔离时给出具体字段证据（field=value），不再只给「已隔离」结论。 */
 
-/** 显式探针 label 词形（只作用于 labels 结构字段——probe 作为标签词、core/probe 命名空间、
+/** 显式探针 label 形态（只作用于 labels 结构字段——probe 作为标签词、core/probe 命名空间、
  * 明确中文自述）。普通 fieldManager=agent:probe 是夹具命名，不在此判据内。 */
 const PROBE_LABEL_RE = /(?:^|[\s,;|])probe(?:$|[\s,;:：|/])|core\/probe|验收探针|self[-\s]?test/i;
-/** 正文词形（#146 降级为加分提示，不参与隔离）：命中只标「可疑来源（提示）」，
- * 真实判决正文引用这些词做核对说明照常上屏。 */
+/** 正文形态（#146 降级为加分提示，不参与隔离）：命中只标「可疑来源（提示）」，
+ * 真实判决正文引用这些词做核对说明照常展示。 */
 const PROBE_TEXT_RE = /core\/probe|\bprobe\s*[:：]|\bprobe[-_ ]?(?:draft|note|comment|self[-\s]?report)\b|\bself[-\s]?test\b|验收探针|探针自述|判决通路验证|测试注释|验证\u7a3f/i;
 /** 来源结构字段白名单：writer/fieldManager 命中探针命名空间才隔离（agent:probe 夹具命名不误杀）。 */
 const PROBE_SOURCE_RE = /(?:^|[:/])core\/probe(?:$|[:])|(?:^|[:/])probe:(?:ui|verify|self[-\s]?test)\b/i;
@@ -49,7 +49,7 @@ function labelsTextOf(d) {
 }
 
 /** 结构化隔离证据（命中返回 {field,value,mark}，未命中 null）。只认 label + writer/
- * fieldManager 白名单——正文词形（reasonRef/summary/content）绝不参与整卡隔离。 */
+ * fieldManager 白名单——正文形态（reasonRef/summary/content）绝不参与整卡隔离。 */
 export function probeEvidenceOf(d) {
   if (!d) return null;
   const lb = labelsTextOf(d);
@@ -69,8 +69,8 @@ export function probeMarkOf(d) {
 
 export function isProbeDraft(d) { return !!probeEvidenceOf(d); }
 
-/** 正文词形加分提示（#146——不隔离）：命中返回字段名（首个命中），供 UI 标「可疑来源（提示）」。
- * 只有提示、无结构化证据时判决/草稿照常上屏，不再因引用探针字样失去判决依据。 */
+/** 正文形态加分提示（#146——不隔离）：命中返回字段名（首个命中），供 UI 标「可疑来源（提示）」。
+ * 只有提示、无结构化证据时判决/草稿照常展示，不再因引用探针字样失去判决依据。 */
 export function probeHintOf(d) {
   if (!d) return '';
   for (const f of ['reasonRef', 'summary', 'content']) {
@@ -121,10 +121,10 @@ export function draftRunAnchorInLedger(store, anchor, d) {
 }
 
 /** 生产待审单一闸门：结构化探针来源（带字段证据）/ 显式 run 锚不在册 / 正文级结构化核验
- * 未过 = 不进生产清单。正文词形只做提示，不再单独隔离。 */
+ * 未过 = 不进生产清单。正文形态只做提示，不再单独隔离。 */
 export function draftProdExcludeReason(d, store) {
   if (!d) return '草稿缺席';
-  /* 2026-12-02：探针稿按来源词形直接排除（fieldManager/name 带 probe）——此前只有翻过正文
+  /* 2026-12-02：探针稿按来源形态直接排除（fieldManager/name 带 probe）——此前只有翻过正文
    * 的探针稿才进 probeDrafts，导致侧栏徽标按「有草稿」算 1、页面按「非生产」算 0 两套口径。 */
   {
     const fm = String((d && d.fieldManager) || '').toLowerCase();
@@ -141,7 +141,7 @@ export function draftProdExcludeReason(d, store) {
 
 export function isProdDraft(d, store) { return !draftProdExcludeReason(d, store); }
 
-/** #462 设计文档草稿路径词形预检（审批中心标注「必败草稿」——与后端 docrepo.ValidateDocPath
+/** #462 设计文档草稿路径形态预检（审批中心标注「必败草稿」——与后端 docrepo.ValidateDocPath
  * 同一把尺的精简投影）：DesignDoc 的 name 必须是仓内相对 .md 路径；课题标题（含 "/" 却非
  * .md）误落 name 时 apply 必被白名单拒绝。非 DesignDoc 稿（对象稿 name=普通对象名）不适用。 */
 export function draftPathWordFormBad(d) {
@@ -163,15 +163,15 @@ export function verdictBodyOf(data) {
   return { isolated: !!ev, body: ev ? '' : text, evidence: ev ? probeEvidenceTextOf(data) : '' };
 }
 
-/** run 终态词形闭合集（与 workflows.js isTerminalRun 同源——终态 run 的审批动作无意义：
+/** run 终态形态闭合集（与 workflows.js isTerminalRun 同源——终态 run 的审批动作无意义：
  * 批准=空操作、驳回=语义混乱；状态词≠相位词，不占相位链节点）。 */
 export function isTerminalRunStatus(st) {
   return ['done', 'converged', 'failed', 'canceled', 'ok', 'success'].includes(String(st || ''));
 }
 
-/** run 现势终态判据（#57 案 B）：自身状态已终态，或按 workflow/run# 在 store 现势 runs
- * 命中终态记录（审批卡快照可能滞后于引擎收口——join 现势才不挂不可能决策）。
- * 现读失败/数据缺席=保守不判终态（不误杀活体待批）。 */
+/** run 当前终态判据（#57 案 B）：自身状态已终态，或按 workflow/run# 在 store 当前 runs
+ * 命中终态记录（审批卡快照可能滞后于引擎收口——join 当前才不挂不可能决策）。
+ * 现读失败/数据缺席=保守不判终态（不误杀实际待批）。 */
 export function runTerminalIn(store, ref) {
   if (!ref) return false;
   if (isTerminalRunStatus(ref.status || ref.state || '')) return true;
@@ -184,8 +184,8 @@ export function runTerminalIn(store, ref) {
     isTerminalRunStatus(x.status || x.state || ''));
 }
 
-/** ApprovalNeeded 归档行→关联 run 现势终态判据（#57 案 B）：involved 首段 Workflow 锚
- * 同名 run 全部终态即出队；无锚/现势缺席=保守保留（无 run 号可辨时不误杀）。 */
+/** ApprovalNeeded 归档行→关联 run 当前终态判据（#57 案 B）：involved 首段 Workflow 锚
+ * 同名 run 全部终态即出队；无锚/当前缺席=保守保留（无 run 号可辨时不误杀）。 */
 export function eventRunTerminal(store, ev) {
   const m = /^Workflow\/[^/\s]+\/([^/\s]+)$/.exec(String((ev && ev.involved) || '').split(',')[0].trim());
   if (!m || !store || typeof store.runs !== 'function') return false;
@@ -194,7 +194,7 @@ export function eventRunTerminal(store, ev) {
   return peers.length > 0 && peers.every((x) => isTerminalRunStatus(x.status || x.state || ''));
 }
 
-/** run 是否已有 ApprovalGranted 落在事件账（#146 批闸闭环：已批的同拍出队，不再挂「待审批」）。
+/** run 是否已有 ApprovalGranted 落在事件账（#146 批闸闭环：已批的同轮出队，不再挂「待审批」）。
  * 定向 run 号优先；缺席才退化为 Workflow 锚同锚匹配。现读失败/无事件=保守 false（不误出队）。 */
 export function runGrantedInLedger(store, r) {
   if (!r) return false;
@@ -233,7 +233,7 @@ export function runGrantedInLedger(store, r) {
  * 一处过滤口径，两处长度必然相等（R-ENG-9 计数=真实账目源）。四源：挂起 Workflow run
  * （suspended ∨ AwaitingApproval）∪ 待批 Proposal（status=submitted）∪ 草稿缓存（DocReview
  * 同源，已 apply/弃稿/正文不存在的死稿出队）∪ ApprovalNeeded 归档事件行。终态 run 的
- * 挂起卡/归档行 join 现势出队（#57 案 B——终态审批动作无意义，不挂「待批」）。 */
+ * 挂起卡/归档行 join 当前出队（#57 案 B——终态审批动作无意义，不挂「待批」）。 */
 export function pendingItems(ctx) {
   const drafts = ctx.store.drafts()
     .filter((d) => d && d.kind && d.name)
@@ -243,7 +243,7 @@ export function pendingItems(ctx) {
   const runs = ctx.store.runs()
     .filter((r) => r && r.suspendWhy !== 'self-approve' && isApprovalGate({ ...r, status: r.status || r.state }))
     .filter((r) => !runTerminalIn(ctx.store, r)) // #57 案 B：终态 run 不进待批
-    .filter((r) => !runGrantedInLedger(ctx.store, r)) // #146：已批不再待审（与事件账同拍）
+    .filter((r) => !runGrantedInLedger(ctx.store, r)) // #146：已批不再待审（与事件账同轮）
     .map((r) => ({ kind: 'run', key: 'run|' + String(r.workflow || '') + '#' + String(r.run != null ? r.run : ''), run: r }));
   const proposals = ctx.store.proposals();
   const props = proposals
@@ -356,7 +356,7 @@ export function groupKeyOf(it) {
   if (it.kind === 'draft') return draftChangeSet(it.draft);
   if (it.kind === 'run' && it.run) {
     const r = it.run;
-    // 同批（同 parentRun）同 workflow 优先——批扇出子 run 一组一决；无 parentRun 退化同锚。
+    // 同批（同 parentRun）同 workflow 优先——批量派发子 run 一组一决；无 parentRun 退化同锚。
     const batch = Number(r.parentRun) > 0 ? 'p' + Number(r.parentRun) : '';
     const anchor = 'Workflow/' + String(r.owner || 'global') + '/' + String(r.workflow || '');
     return batch ? anchor + '#' + batch : anchor;
@@ -393,12 +393,12 @@ export function approvalGroupsOf(items) {
  * action=defer + judge: bind（needs-friddle 人工裁决），Verdict 只存在于
  * WorkflowPlan/plan-run<N> 文档文本里——run 视图与审批屏都没有任何可点击裁决入口，
  * bind 项每小时 tick 重复 defer（#269 已重复 5 次）永远不动工。
- * 修法：审批屏出「bind 判决」卡（批准下发/驳回），点击=既有审批信号词形落痕
+ * 修法：审批屏出「bind 判决」卡（批准下发/驳回），点击=既有审批信号形态落痕
  * （ApprovalGranted/ApprovalRejected + run 号定向——ResumeSignal 同源；dedupKey
  * console-bind-decision:<plan>:<key>:<decision> 防重复发布）。下世代 judge/人经
  * 事件账读留痕。 */
 
-/** bind 判定词形（ParseRulePlanJSON 落稿词形——reason 前缀「needs-friddle + @friddle …」；
+/** bind 判定形态（ParseRulePlanJSON 写入形态——reason 前缀「needs-friddle + @friddle …」；
  * judge: bind 留痕行同命中）。 */
 export function isBindItem(it) {
   if (!it || String(it.action || '') !== 'defer') return false;
@@ -464,20 +464,20 @@ export function bindItemsOf(objects, events, ignoredSet) {
  * 根因：同一提案没有内容级去重——每波 fanout 各自成链各自占卡。
  * 修法（与后端 dedup380.go 同一把尺）：内容指纹 = sha256(kind/scope/name + "\n" + 正文)
  * 前 16 hex（web/src/core/fingerprint.js proposalFingerprintOf 与 Go approvaldiff.Fingerprint
- * 跨端同词形）；同指纹待审 Proposal 行合并为一张主卡，badge「同类 N 条」；
+ * 跨端同形态）；同指纹待审 Proposal 行合并为一张主卡，badge「同类 N 条」；
  * 展开可见各链 run 号（frontend 行集只留键面——run 号随成员卡 anchorChip 深链可查）；
- * 批准一次=一条 Apply（同内容重复落库幂等无害），其余成员标记「同类已批」收敛出队。 */
+ * 批准一次=一条 Apply（同内容重复入库幂等无害），其余成员标记「同类已批」收敛出队。 */
 
 /** 单条待审 Proposal 行的内容指纹（纯函数；非 Proposal 行=空串不进组）。
- * 指纹=同目标（scope）+ 同正文词形——同一提案被多波派发时对象名随波次漂移（prop-<slug>
+ * 指纹=同目标（scope）+ 同正文形态——同一提案被多波派发时对象名随波次漂移（prop-<slug>
  * 尾缀带会话词），正文才是「同一提案」的稳定半边；对象名不入键。content 原文优先，
- * 缺省=按 title+summary 词形兜底——快照行常缺全文，兜底词形让快照行也能并组。 */
+ * 缺省=按 title+summary 形态兜底——快照行常缺全文，兜底形态让快照行也能并组。 */
 export function proposalFpOf(it) {
   if (!it || it.kind !== 'proposal' || !it.proposal) return '';
   const p = it.proposal;
   const kind = 'Proposal'; // 指纹只对文档提案（proposal）——authreq 独立 kind 天然不入组
   const scope = String(p.scope || 'global');
-  // 指纹=同目标（kind/scope）+ 同正文词形（content 原文优先；快照行缺全文=title+summary
+  // 指纹=同目标（kind/scope）+ 同正文形态（content 原文优先；快照行缺全文=title+summary
   // 兜底——同目标同内容的快照行也能并组）。同一提案被多波派发时对象名随波次漂移
   // （prop-<slug> 尾缀带会话词），正文才是「同一提案」的稳定半边——对象名不入键
   const body = String(p.content != null && String(p.content).trim() ? p.content :
@@ -502,7 +502,7 @@ export function proposalDupGroupsOf(items) {
 }
 
 /** 同类提案组 → 一张主卡 + N-1 个收敛成员（纯函数）：items[0]=主卡（保清单原序首个——
- * rv 最新同序），其余成员标「同类已批收敛」词形供展示（不渲染操作按钮——盲批根因收口）。
+ * rv 最新同序），其余成员标「同类已批收敛」形态供展示（不渲染操作按钮——盲批根因收口）。
  * 返回 {primary, duplicates: [{it, fingerprint}]}；非同类组不适用（单条照旧平铺）。 */
 export function proposalDupPrimaryOf(items) {
   const arr = (Array.isArray(items) ? items : []).filter((x) => proposalFpOf(x));

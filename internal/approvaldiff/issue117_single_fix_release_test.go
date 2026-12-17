@@ -18,7 +18,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
-// issue117MergeEnv LLM 固定返回「单点不构成大规模→不发版」的旧判词，验证引擎确定性纠偏。
+// issue117MergeEnv LLM 固定返回「单点不构成大规模→不发版」的旧判定结论，验证引擎确定性纠偏。
 func issue117MergeEnv(t *testing.T, children []workflow.ChildOutcome) (*Runner, *planRepoStub, *countingRunReader) {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -84,19 +84,19 @@ func TestIssue117SingleConvergedFixTriggersRelease(t *testing.T) {
 		t.Fatalf("单点 converged 修复链应触发 release，得 %q err=%v", decision, err)
 	}
 	if reader.stateCalls != 0 {
-		t.Fatalf("快照命中不应现查 Runs.State()，实测 %d 次", reader.stateCalls)
+		t.Fatalf("快照命中不应即时查询 Runs.State()，实测 %d 次", reader.stateCalls)
 	}
 	obj, err := repo.Get(context.Background(), "DocumentDiff", "global", "inneragent-merge-results-run77")
 	if err != nil || obj == nil {
-		t.Fatalf("汇总稿未落库: err=%v", err)
+		t.Fatalf("汇总草稿未入库: err=%v", err)
 	}
 	content := string(obj.Content)
 	if docDecision(content) != "release" {
-		t.Fatalf("汇总稿 decision 应为 release:\n%s", content)
+		t.Fatalf("汇总草稿 decision 应为 release:\n%s", content)
 	}
 	for _, want := range []string{"发版/推送计划", "run1", "repo-push", "后续批次锚=run77/"} {
 		if !strings.Contains(content, want) {
-			t.Fatalf("汇总稿缺推送计划要素 %q:\n%s", want, content)
+			t.Fatalf("汇总草稿缺推送计划要素 %q:\n%s", want, content)
 		}
 	}
 }
@@ -116,12 +116,12 @@ func TestIssue117NoConvergedFixReportsPushPlan(t *testing.T) {
 	}
 	obj, err := repo.Get(context.Background(), "DocumentDiff", "global", "inneragent-merge-results-run77")
 	if err != nil || obj == nil {
-		t.Fatalf("汇总稿未落库: err=%v", err)
+		t.Fatalf("汇总草稿未入库: err=%v", err)
 	}
 	content := string(obj.Content)
 	for _, want := range []string{"未发版说明", "无 commit 可推", "后续批次锚=run77/"} {
 		if !strings.Contains(content, want) {
-			t.Fatalf("汇总稿缺不发版计划要素 %q:\n%s", want, content)
+			t.Fatalf("汇总草稿缺不发版计划要素 %q:\n%s", want, content)
 		}
 	}
 	if strings.Contains(content, "decision: release") {
@@ -129,8 +129,8 @@ func TestIssue117NoConvergedFixReportsPushPlan(t *testing.T) {
 	}
 }
 
-// TestIssue117DeferChildIsNotReleaseEvidence defer 子链不下发、无 commit，即便 converged
-// 也不能充作发版证据（避免空转发版）。
+// TestIssue117DeferChildIsNotReleaseEvidence defer 子流程不下发、无 commit，即便 converged
+// 也不能充作发版证据（避免空运行发版）。
 func TestIssue117DeferChildIsNotReleaseEvidence(t *testing.T) {
 	r, _, _ := issue117MergeEnv(t, []workflow.ChildOutcome{{
 		Run: 1, ItemKey: "117", Status: workflow.SubRunConverged, Phase: "Reporting",
@@ -140,6 +140,6 @@ func TestIssue117DeferChildIsNotReleaseEvidence(t *testing.T) {
 		Involved: "Repository/global/core_system_workservice#117"},
 		workflow.NodeView{Name: "merge-results", Op: "merge-results"})
 	if err != nil || decision != "" {
-		t.Fatalf("仅 defer 子链不应发版，得 %q err=%v", decision, err)
+		t.Fatalf("仅 defer 子流程不应发版，得 %q err=%v", decision, err)
 	}
 }

@@ -12,8 +12,8 @@
 // 同指标同窗口的重复越限样本窗口聚合防风暴，规则 1；窗口标签由样本侧声明，服务侧透传
 // 不改造）。阈值判定是服务侧动作：数据面只产样本不带判定（判定谓词属装配声明面，不属
 // 数据载荷——与 source 恒服务侧判定同口径）。
-// 缺省关断（装配旗标关断=零样本源零事件）：缺省不改既有行为面（规则 10 保险丝同款）。
-// 事件拍组合：metrics 事件落 run 同拍即拍（workflow.md 规则 15——拍面驱动源集合扩展，
+// 缺省关断（装配旗标关断=零样本源零事件）：缺省不改既有行为面（规则 10 保险机制同款）。
+// 事件轮组合：metrics 事件落 run 同轮即轮（workflow.md 规则 15——轮面驱动源集合扩展，
 // 零新开关；v0.31 段 core+connector+metrics）。
 // 热重绑（v0.47，event.md 规则 13 注记；console-adoption.md §1.18 R-4）：**绑定表与样本流
 // 解耦**——样本流是桥级单通道（装配层一条订阅经泵适配直投，进程生命周期常驻），绑定表是
@@ -21,8 +21,8 @@
 // 泄漏/泵 goroutine 阻塞弃收），单流+绑定表=Rebind 只换声明不碰流、O(1) 零通道抖动；事件
 // 产出语义面零变化（同判定谓词/同 dedupKey/同 involved/同主干——多绑定同键越限由总线窗口
 // 聚合，与原多源各自发布同态）。**零绑定=合法等待态**：桥挂流即运行，装配期零声明不再是
-// 不启动的终态（no-source 退场为 on(0)），apply 落库（DocApplied×WorkService）驱动
-// StartRebind 全量重枚举热激活——阈值声明面 apply 落库即生效免重启。
+// 不启动的终态（no-source 退场为 on(0)），apply 入库（DocApplied×WorkService）驱动
+// StartRebind 全量重枚举热激活——阈值声明面 apply 入库即生效免重启。
 package metricsrc
 
 import (
@@ -45,9 +45,9 @@ const (
 // Sample 数据面样本（数据侧经装配层通道声明——同一窗口聚合后的指标样本逐条投递；
 // 真实生产者=MetricsInfo 数据面投影，declared-deferred，契约先行）。
 type Sample struct {
-	Metric string  // 指标名（阈值命中键；dedupKey 因由成分一）
+	Metric string  // 指标名（阈值命中键；dedupKey 原因成分一）
 	Value  float64 // 样本值（服务侧与阈值判定）
-	Window string  // 聚合窗口标签（dedupKey 因由成分二——scheme.yaml dedup "<metric>:<window>" 投影）
+	Window string  // 聚合窗口标签（dedupKey 原因成分二——scheme.yaml dedup "<metric>:<window>" 投影）
 }
 
 // Threshold 阈值声明（装配层绑定锚——判定谓词在服务侧声明面，数据面只产样本不带判定）。
@@ -83,7 +83,7 @@ func New(bus *eventbus.Bus, sch *scheme.Scheme, samples <-chan Sample, srcs []So
 }
 
 // Enabled 桥是否开启：样本流已挂 ∧ 类型已注册（注册表闸门前置——未注册即不启动，声明先行的
-// 机械落点）。绑定表可空（等待态不算关断——热重绑可激活，v0.47）。调用方据 stderr 报告开启/未开启因由。
+// 机械落点）。绑定表可空（等待态不算关断——热重绑可激活，v0.47）。调用方据 stderr 报告开启/未开启原因。
 func (b *Bridge) Enabled() bool {
 	if b == nil || b.bus == nil || b.sch == nil || b.samples == nil {
 		return false
@@ -133,7 +133,7 @@ func (b *Bridge) Run(ctx context.Context) {
 }
 
 // judgeAll 单样本对当前绑定表全量判定（锁内快照——Rebind 换表与判定互斥不撕读；发布失败
-// 不中断判定——可丢语义，event.md §1：事件可丢、可重、可乱序，系统正确性不依赖它；下一拍
+// 不中断判定——可丢语义，event.md §1：事件可丢、可重、可乱序，系统正确性不依赖它；下一轮
 // 同因 dedupKey 聚合兜底）。
 func (b *Bridge) judgeAll(smp Sample) {
 	b.mu.Lock()
@@ -165,7 +165,7 @@ func (b *Bridge) publish(s Source, smp Sample) error {
 			Type:     EventType,
 			Source:   EventSource,
 			Involved: s.Involved,
-			DedupKey: fmt.Sprintf("%s:%s", smp.Metric, smp.Window), // <metric>:<window> 因由口径
+			DedupKey: fmt.Sprintf("%s:%s", smp.Metric, smp.Window), // <metric>:<window> 原因口径
 			Level:    et.DefaultLevel,                              // 注册表缺省投影（MetricThreshold→warn）
 		}
 		return b.bus.Publish(&e)

@@ -11,7 +11,7 @@ export function secretRowsOf(data) {
     .filter((r) => r.name && !r.name.startsWith('document/'));
 }
 
-/** 503（秘密存储未配置）/405（写路径未开启）诚实词形；零假装成功。 */
+/** 503（秘密存储未配置）/405（写路径未开启）诚实形态；零假装成功。 */
 export function secretNoticeOf(res, action) {
   if (!res || !res.ok) {
     const status = res && res.status;

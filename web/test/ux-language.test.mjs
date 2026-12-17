@@ -58,7 +58,7 @@ function bannedHits() {
   return hits;
 }
 
-/** #196 全屏 tr() 串扫描：注释行豁免（诚实纪律是对内约束，仅禁上屏）。 */
+/** #196 全屏 tr() 串扫描：注释行豁免（诚实纪律是对内约束，仅禁展示）。 */
 function trBannedHits() {
   const hits = [];
   for (const file of files) {
@@ -81,7 +81,7 @@ function trBannedHits() {
 test('词族表单源已合并维护（#45 + #66 + #196），非空', () => {
   assert.ok(UX_BANNED.length > 0);
   for (const w of ['投影', '快照聚合', 'patch 增量', 'GET /v1/', '∪', '→',
-    '零缓存', '单一写者', '归档行', '词形', '不冒充', '显式缺席', '写穿']) {
+    '零缓存', '单一写者', '归档行', '形态', '不谎称', '显式缺席', '写穿']) {
     assert.ok(UX_BANNED.includes(w), '词族缺项：' + w);
   }
 });

@@ -4,7 +4,7 @@
 // 未带 ReceivedAt → RunRecord.StartedAt 与受理首步 history 行全部落零值。写面在
 // StartRun 入口统一归一（见 run.go），读面在此提供不编造的退化口径：
 //   - EffectiveStartedAt：startedAt 非零=record；零值按「最早有效 history at」退化；
-//     两者皆缺=unknown（不拿查询时刻冒充起始时刻）；
+//     两者皆缺=unknown（不拿查询时刻谎称起始时刻）；
 //   - LastSuspendedAt：进入当前挂起态的 history 时刻（末条有效轨迹）；history 无有效
 //     时间源=零值（绝不退 StartedAt——那正是 #246 要消除的假锚）；
 //   - HungDuration/HungAfter：挂起时长与 >20min 判定同源（巡检与页面共用一份口径，
@@ -53,7 +53,7 @@ func LastSuspendedAt(r RunRecord) time.Time {
 }
 
 // HungDuration 当前挂起时长（status=suspended 且时间源在案才成立）。
-// ok=false=非挂起/时间源缺席（诚实空，不编造 0 分钟冒充已判）。
+// ok=false=非挂起/时间源缺席（诚实空，不编造 0 分钟谎称已判）。
 func HungDuration(r RunRecord, now time.Time) (time.Duration, bool) {
 	if r.Status != RunSuspended {
 		return 0, false

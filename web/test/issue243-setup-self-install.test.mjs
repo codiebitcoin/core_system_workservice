@@ -22,7 +22,7 @@ const SELF = {
   env: ['CORE_SYSTEM_ADDR=0.0.0.0:36711'],
 };
 
-test('#243 自装模板视图：内置/自身/digest/网络模式都能上屏', () => {
+test('#243 自装模板视图：内置/自身/digest/网络模式都能展示', () => {
   const x = componentSpecOf(SELF);
   assert.equal(x.selfInstall, true);
   assert.equal(x.imageDigest, 'sha256:abc');
@@ -43,7 +43,7 @@ test('#243 升级面板：只在已装完成时出现，先确认停机窗口', 
   assert.equal(upgradePanelHtml({ initialized: false, phase: 'Done', execMode: 'docker' }, false), '');
   assert.equal(upgradePanelHtml({ initialized: true, phase: 'Executing', execMode: 'docker' }, false), '');
   assert.equal(upgradePanelHtml({ initialized: true, phase: 'Done', running: true, execMode: 'docker' }, false), '');
-  assert.equal(upgradePanelHtml({ initialized: true, phase: 'Done', execMode: 'mock' }, false), '', '模拟完成不能冒充已安装');
+  assert.equal(upgradePanelHtml({ initialized: true, phase: 'Done', execMode: 'mock' }, false), '', '模拟完成不能谎称已安装');
 
   const idle = upgradePanelHtml({ initialized: true, phase: 'Done', execMode: 'docker' }, false);
   assert.match(idle, /data-cc-setup-upgrade="1"/);
@@ -59,7 +59,7 @@ test('#243 升级面板：只在已装完成时出现，先确认停机窗口', 
   assert.match(confirm, /data-act="upgrade-cancel"/);
 });
 
-test('#243 升级完成/模拟未升级的结论词形可辨', () => {
+test('#243 升级完成/模拟未升级的结论形态可辨', () => {
   const done = installResultHtml({ phase: 'Done', execMode: 'docker', upgrade: true });
   assert.match(done, /升级完成/);
   assert.doesNotMatch(done, /安装完成/);
@@ -73,7 +73,7 @@ test('#243 state 模型保留 upgrade 标记', () => {
   assert.equal(setupModelOf({}).upgrade, false);
 });
 
-test('#243 入口接线：组件行自装徽标 + 升级面板 + 确认后真调升级端点', () => {
+test('#243 入口接线：组件行自装徽标 + 升级面板 + 确认后实际调用升级端点', () => {
   assert.match(SRC, /componentSelfBadgeHtml\(c\)/, '第 4 步组件行渲染自装徽标');
   assert.match(SRC, /upgradePanelHtml\(m, WIZ\.confirmUpgrade\)/, '安装页渲染升级面板');
   assert.match(SRC, /\/v1\/setup\/upgrade/, '确认升级调用后端升级端点');

@@ -47,7 +47,7 @@ func wfDoc(timer string) []byte {
 func TestParseTimerDecl(t *testing.T) {
 	decl, ok := ParseTimerDecl(wfDoc("{enabled: true, interval: 10m, cron: \"*/10 * * * *\", resync: 10m}"))
 	if !ok || !decl.Enabled || decl.Interval != 10*time.Minute || decl.Cron == "" || decl.Resync != 10*time.Minute {
-		t.Fatalf("enabled 全词形解析不符：ok=%v decl=%+v", ok, decl)
+		t.Fatalf("enabled 全形态解析不符：ok=%v decl=%+v", ok, decl)
 	}
 	if _, ok := ParseTimerDecl(wfDoc("{interval: 10m}")); ok {
 		t.Fatal("未显式 enabled=不入账（缺省关断）")
@@ -84,23 +84,23 @@ func TestSchedulerFiresDueEntries(t *testing.T) {
 	if n := s.Scan(); n != 1 {
 		t.Fatalf("条目数=1（只有 enabled+interval 合法声明入账），got=%d", n)
 	}
-	s.tick(base) // 入账拍：last 零值——首个 interval 未到不拉起
+	s.tick(base) // 入账轮：last 零值——首个 interval 未到不启动
 	if got := len(runs.runs); got != 0 {
-		t.Fatalf("首个 interval 未到不拉起，got=%d", got)
+		t.Fatalf("首个 interval 未到不启动，got=%d", got)
 	}
 	cur = base.Add(10 * time.Minute)
 	s.tick(cur) // 到点：10m≥10m
 	if got := len(runs.runs); got != 1 {
-		t.Fatalf("到点拉起一条 timer run，got=%d", got)
+		t.Fatalf("到点启动一条 timer run，got=%d", got)
 	}
 	r, b := runs.runs[0].rec, runs.runs[0].b
 	if r.Source != Source || r.Type != TickType {
 		t.Fatalf("source=timer type=TimerTick，got source=%s type=%s", r.Source, r.Type)
 	}
-	// issue #263：词形跨包钉住——引擎互斥闸（workflow.timerTickCandidate）按 Source=timer
+	// issue #263：形态跨包钉住——引擎互斥闸（workflow.timerTickCandidate）按 Source=timer
 	// 与 Type=TimerTick 两词判 timer 入口；这里用字面量钉住，防任一侧改名后闸静默失配。
 	if r.Source != "timer" || r.Type != "TimerTick" {
-		t.Fatalf("timer 入口词形漂移会让 #263 互斥闸失配：source=%q type=%q", r.Source, r.Type)
+		t.Fatalf("timer 入口形态漂移会让 #263 互斥闸失配：source=%q type=%q", r.Source, r.Type)
 	}
 	if r.Involved != "Workflow/global/gh-issue-trigger" || r.Route != "workflows/gh-issue-trigger" {
 		t.Fatalf("involved/route 定向锚不符：%s / %s", r.Involved, r.Route)
@@ -109,19 +109,19 @@ func TestSchedulerFiresDueEntries(t *testing.T) {
 		t.Fatalf("执行绑定不符：%+v", b)
 	}
 	if r.DedupKey == "" {
-		t.Fatal("dedup 缺席（拍点即因由口径）")
+		t.Fatal("dedup 缺席（轮点即原因口径）")
 	}
 	// #246：timer 直投必须显式带受理时刻，否则 run startedAt/history 落零值。
 	if r.ReceivedAt.IsZero() || !r.ReceivedAt.Equal(cur) {
-		t.Fatalf("#246 timer 受理应按拍点回填 ReceivedAt，got=%v want=%v", r.ReceivedAt, cur)
+		t.Fatalf("#246 timer 受理应按轮点回填 ReceivedAt，got=%v want=%v", r.ReceivedAt, cur)
 	}
 	cur = base.Add(15 * time.Minute)
-	s.tick(cur) // 5m<10m：不重复拉起
+	s.tick(cur) // 5m<10m：不重复启动
 	if got := len(runs.runs); got != 1 {
-		t.Fatalf("interval 内不重复拉起，got=%d", got)
+		t.Fatalf("interval 内不重复启动，got=%d", got)
 	}
 	cur = base.Add(25 * time.Minute)
-	s.tick(cur) // 15m≥10m：第二拍
+	s.tick(cur) // 15m≥10m：第二轮
 	if got := len(runs.runs); got != 2 {
 		t.Fatalf("第二周期照拉，got=%d", got)
 	}
@@ -143,7 +143,7 @@ func TestScanRemovesAndUpdatesEntries(t *testing.T) {
 	}
 	s.tick(base.Add(20 * time.Minute))
 	if got := len(runs.runs); got != 0 {
-		t.Fatalf("出账条目不拉起，got=%d", got)
+		t.Fatalf("出账条目不启动，got=%d", got)
 	}
 	// 声明改 interval → 热更新生效
 	repo.objs[0].Content = wfDoc("{enabled: true, interval: 1h}")
@@ -173,16 +173,16 @@ func TestStateProjectsNextFire(t *testing.T) {
 		t.Fatalf("state 条目数=1，got=%d", len(st))
 	}
 	if !st[0].Last.Equal(base) {
-		t.Fatalf("入账时盖 last=入账拍（首个 interval 自入账起算），got=%v want=%v", st[0].Last, base)
+		t.Fatalf("入账时盖 last=入账轮（首个 interval 自入账起算），got=%v want=%v", st[0].Last, base)
 	}
 	if st[0].Next.Before(cur) {
-		t.Fatalf("未拉起前 next=入账拍+interval 尚未越过 now，got=%v", st[0].Next)
+		t.Fatalf("未启动前 next=入账轮+interval 尚未越过 now，got=%v", st[0].Next)
 	}
 	cur = base.Add(2 * time.Hour)
 	s.tick(cur)
 	st = s.State()
 	if !st[0].Last.Equal(cur) {
-		t.Fatalf("last=最近拉起拍点，got=%v want=%v", st[0].Last, cur)
+		t.Fatalf("last=最近启动轮点，got=%v want=%v", st[0].Last, cur)
 	}
 	if !st[0].Next.Equal(cur.Add(time.Hour)) {
 		t.Fatalf("next=last+interval，got=%v", st[0].Next)
@@ -282,10 +282,10 @@ func TestSchedulerRestoresPersistedNextAcrossRestart(t *testing.T) {
 		t.Fatalf("到点应投递一拍，got=%d", got)
 	}
 	if row := store.rows["global/gh-issue-trigger"]; row.LastFire == "" || row.NextDue == "" {
-		t.Fatalf("到点后 last/next 必须落库：%+v", row)
+		t.Fatalf("到点后 last/next 必须入库：%+v", row)
 	}
 
-	// 模拟 cored 重启：新 Scheduler 同一持久面，只过 10m（尚未到下一拍）。
+	// 模拟 cored 重启：新 Scheduler 同一持久面，只过 10m（尚未到下一轮）。
 	restart := base.Add(time.Hour + 10*time.Minute)
 	cur = restart
 	runsB := &fakeRuns{}
@@ -298,11 +298,11 @@ func TestSchedulerRestoresPersistedNextAcrossRestart(t *testing.T) {
 	if got := len(runsB.runs); got != 0 {
 		t.Fatalf("重启不得把 last 重置到重启点（否则会拖后一个周期）：got=%d", got)
 	}
-	// 原节律下一拍=base+2h；重启后必须在该时刻按时出现，而不是 restart+1h。
+	// 原节律下一轮=base+2h；重启后必须在该时刻按时出现，而不是 restart+1h。
 	cur = base.Add(2 * time.Hour)
 	b.tick(cur)
 	if got := len(runsB.runs); got != 1 {
-		t.Fatalf("重启后下一拍应按原 next_due 出现，got=%d", got)
+		t.Fatalf("重启后下一轮应按原 next_due 出现，got=%d", got)
 	}
 	st := b.State()
 	if len(st) != 1 || !st[0].Last.Equal(cur) || !st[0].Next.Equal(cur.Add(time.Hour)) {
@@ -329,13 +329,13 @@ func TestTimerTickRecordedWhetherRunCreated(t *testing.T) {
 	cur = base.Add(10 * time.Minute)
 	s.tick(cur)
 	if len(ticks.notes) != 1 || ticks.notes[0] != "accepted run=7" {
-		t.Fatalf("受理拍应落 accepted 留痕：%v", ticks.notes)
+		t.Fatalf("受理轮应落 accepted 留痕：%v", ticks.notes)
 	}
 	if rec := ticks.recs[0]; rec.Source != Source || rec.Type != TickType || rec.DedupKey == "" {
-		t.Fatalf("timer 留痕词形不符：%+v", rec)
+		t.Fatalf("timer 留痕形态不符：%+v", rec)
 	}
 
-	// 第二拍被引擎闸跳过（如 #263 timer-skip）→ 仍必须有一条 skipped 留痕。
+	// 第二轮被引擎闸跳过（如 #263 timer-skip）→ 仍必须有一条 skipped 留痕。
 	cur = base.Add(20 * time.Minute)
 	runs.outcome = workflow.StartOutcome{Reason: workflow.StartReasonTimerSkip, RunID: 3}
 	s.tick(cur)
@@ -367,20 +367,20 @@ func TestOverdueEscalatesOnce(t *testing.T) {
 	}
 	e := esc.events[0]
 	if e.Type != "Escalate" || e.Source != Source || e.Involved != "Workflow/global/stalled" || e.Level != "error" {
-		t.Fatalf("Escalate 词形不符：%+v", e)
+		t.Fatalf("Escalate 形态不符：%+v", e)
 	}
-	// 同一段逾期不重复发；到点投递（本拍已投递）后 last 前移，下一段才会再报。
+	// 同一段逾期不重复发；到点投递（本轮已投递）后 last 前移，下一段才会再报。
 	s.tick(cur.Add(time.Minute))
 	if len(esc.events) != 1 {
 		t.Fatalf("同一段逾期不得重复 Escalate，got=%d", len(esc.events))
 	}
 	if got := len(runs.runs); got != 1 {
-		t.Fatalf("逾期拍仍应投递 run 兜底，got=%d", got)
+		t.Fatalf("逾期轮仍应投递 run 兜底，got=%d", got)
 	}
 }
 
 // TestRunRetriesScanAfterStartupFailure issue #264 根因面：启动首扫失败/零声明不能把
-// timer 入口永久判 off——Scheduler 仍在循环里，下一拍扫描恢复后条目入账。
+// timer 入口永久判 off——Scheduler 仍在循环里，下一轮扫描恢复后条目入账。
 func TestRunRetriesScanAfterStartupFailure(t *testing.T) {
 	repo := &errRepo{}
 	s := newSched(repo, &fakeRuns{}, func() time.Time { return time.Now() })

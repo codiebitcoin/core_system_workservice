@@ -1,5 +1,5 @@
 // proposals-empty-status.test.mjs —— R-ENG-9 数据零编造（issue #19）：
-// 提案卡空 status 不得兜底成编造业务词形「待定」，须显式「未声明」；
+// 提案卡空 status 不得兜底成编造业务形态「待定」，须显式「未声明」；
 // 空字段（summary/status/proposer）整项省略标签，不再输出无信息量的 "k: " 噪音。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -19,8 +19,8 @@ function proposalsHtml(rows, params = {}) {
 
 test('空 status=显式「未声明」，不再有「待定」编造兜底', () => {
   const html = proposalsHtml([{ name: 'align-docs-reality-20261127', scope: 'global', summary: '', status: '', proposer: '' }])
-  assert.match(html, /未声明/, '缺席词形在场')
-  assert.doesNotMatch(html, /待定/, 'R-ENG-9：空态不得冒充业务状态')
+  assert.match(html, /未声明/, '缺席形态在场')
+  assert.doesNotMatch(html, /待定/, 'R-ENG-9：空态不得谎称业务状态')
 })
 
 test('空字段整项省略标签：summary/status/proposer 不渲染，不再出裸键值转储（#288）', () => {
@@ -44,7 +44,7 @@ test('纯空白字段等同缺席（trim 判据），展开详情对空 summary 
   assert.match(html, /未声明/, '空白 status=缺席')
   assert.doesNotMatch(html, /status:/, '空白 status 不出标签')
   assert.doesNotMatch(html, /summary:/, '空白 summary 不出标签')
-  assert.match(html, /这份提案未提供摘要/, '展开详情显式缺席词形（非编造）')
+  assert.match(html, /这份提案未提供摘要/, '展开详情显式缺席形态（非编造）')
   assert.match(html, /data-go="obj\/Proposal\/global\/p-blank"/, '可直达对象工作台')
 })
 

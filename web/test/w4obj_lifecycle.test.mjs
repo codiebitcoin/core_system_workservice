@@ -12,7 +12,7 @@ test('objTreeOf：纯 yaml / frontmatter 双形态均解析（坏 yaml=空树不
   assert.deepEqual(objTreeOf('{{bad'), {})
 })
 
-test('editabilityOf：终态 lifecycle / status.phase 一律不可编辑（词形=已归档）', () => {
+test('editabilityOf：终态 lifecycle / status.phase 一律不可编辑（形态=已归档）', () => {
   for (const v of ['archived', 'done', 'retired', 'canceled', 'failed', 'landed']) {
     const g = editabilityOf(ref, 'kind: Task\nspec:\n  lifecycle: ' + v + '\n')
     assert.equal(g.editable, false, v)

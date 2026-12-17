@@ -62,7 +62,7 @@ func TestTrace276InterventionsArtifactsRawSessionsRelationsPersist(t *testing.T)
 		t.Fatal("RecordArtifact 应返回 true")
 	}
 
-	// 2. Raw session 落稿登记（同步挂入 NodeArtifacts）。
+	// 2. Raw session 写入登记（同步挂入 NodeArtifacts）。
 	if !runs.RecordRawSession(runID, RawSessionRef{
 		Node: "developer-system", Phase: "Executing", SessionID: "session-dev-276",
 		DocName: "session-raw-run1-developer-system", SourcePath: "/tmp/service.log", Bytes: 2048,
@@ -78,7 +78,7 @@ func TestTrace276InterventionsArtifactsRawSessionsRelationsPersist(t *testing.T)
 		t.Fatal("RecordCommits 应返回 true")
 	}
 	runs.RecordIssues(runID, []RunIssueRef{{
-		Repo: "core_system_workservice", Number: 275, Title: "defer 决策落稿", Action: "defer",
+		Repo: "core_system_workservice", Number: 275, Title: "defer 决策写入", Action: "defer",
 	}})
 
 	// 4. 推进到 AwaitingApproval 并代批通过（approval-delegated）+ 人工答复（escalation-answer）。

@@ -1,12 +1,12 @@
 // nodepool.go —— R17 Workflow 节点池选执行者（concepts/pool.md + concepts/selector.md 的引擎消费面）。
 //
-// 词形：phases 富节点 {unit: agent, pool: pool/<name>, selector: selector/<name>}。
+// 形态：phases 富节点 {unit: agent, pool: pool/<name>, selector: selector/<name>}。
 // Pool 说"从哪选"（成员 ref 清单），Selector 说"怎么选"（filter→strategy→fallback 纯规则）。
 // 引擎不感知文档库：PoolAgentResolver 由装配层注入（nil=零翻转，既有 run.Agent 投影不变）；
 // 解析结果落 run.Agent + history 轨迹行（"当时选了谁、为什么"可审计——selector.md 规则 7）。
 //
 // 池选与直挂 spec.agent 两轨并存：节点声明优先（选中覆盖 workflow 级 agent 锚），
-// 池解析失败（对象缺席/成员空）=诚实空 agent + 轨迹缺口注记，不冒充已派单。
+// 池解析失败（对象缺席/成员空）=诚实空 agent + 轨迹缺口注记，不谎称已派单。
 package workflow
 
 import (
@@ -43,7 +43,7 @@ func nodePoolAt(nodes []NodeView, phase string) (NodeView, bool) {
 }
 
 // poolOfDecl 解析 Pool 文档的最小声明面（宽松投影：字段缺席=零值——诚实缺席不报错）。
-// 与 scheme.yaml kind: Pool 注册词形同源：spec.type/members[{ref,weight,labels}]/status.members[{healthy}]。
+// 与 scheme.yaml kind: Pool 注册形态同源：spec.type/members[{ref,weight,labels}]/status.members[{healthy}]。
 type poolOfDecl struct {
 	Spec struct {
 		Type    string `yaml:"type"`

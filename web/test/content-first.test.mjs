@@ -43,7 +43,7 @@ test('sessionTasksOf/背景卡：title/phase/summary/来源全呈现，任务详
   assert.equal(rows.length, 1)
   assert.match(rows[0].title, /502/)
   const html = sessBacklinksHtml(store, 'sess-abc')
-  assert.match(html, /执行的任务（本会话由任务拉起——背景如下）/)
+  assert.match(html, /执行的任务（本会话由任务启动——背景如下）/)
   assert.match(html, /来源：/)
   assert.match(html, /data-go="task\//, '任务详情可点')
   assert.match(sessBacklinksHtml(store, 'sess-none'), /无在册关联/, '零编造空态')
@@ -77,7 +77,7 @@ test('#207 两级路由：默认入口落 list 全屏；详情页无侧栏（#13
   assert.match(shell, /data-cc-new[^>]*>新会话/, '新会话=list 页主按钮')
 })
 
-/* #16 对象页五处断链：关联数据在场但投影/词形/匹配规则断裂 */
+/* #16 对象页五处断链：关联数据在场但投影/形态/匹配规则断裂 */
 test('#16 ①spec.agent 精确命中（最强关联字段——文本零巧合也命中）', () => {
   const tasks = [
     { scope: 'global', name: 'impl-issue-16', spec: { title: '实现修复', agent: 'core-headless' }, status: { phase: 'canceled', agentSession: 'self-recursive-core/impl-issue-16' } },
@@ -116,7 +116,7 @@ test('#16 ③run.agent 执行者 + 事件 involved 反查（involved 锚被涉�
   assert.equal(er[0].eventId, 'e1')
 })
 
-test('#16 ④对象自身 status.currentSession → 会话卡；⑤session 词形路由防断', () => {
+test('#16 ④对象自身 status.currentSession → 会话卡；⑤session 形态路由防断', () => {
   const yaml = 'apiVersion: core/v1\nkind: Agent\nmetadata: {name: core-headless}\nstatus:\n  currentSession:\n    id: session-bdfd7679\n'
   assert.equal(currentSessionOf(yaml), 'session-bdfd7679')
   assert.equal(currentSessionOf('---\nstatus: {currentSession: {id: session-x}}\n---\nbody'), 'session-x')

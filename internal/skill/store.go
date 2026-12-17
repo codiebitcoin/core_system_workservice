@@ -1,10 +1,10 @@
 // store.go —— global Skill 文件存储（issue #261：控制台 Skill 面）。
 //
 // 用户裁决（2026-12-02）：`#/network` 位置要的是 Skill 面——对话式沉淀 + global skill
-// 清单/启停，不是镜像源配置。本文件只做**全局技能目录**的读写与解析（SKILL.md 词形），
+// 清单/启停，不是镜像源配置。本文件只做**全局技能目录**的读写与解析（SKILL.md 形态），
 // 零编造：目录未接线=面缺席（503）；文件损坏=跳过并在列表里如实缺失，不伪造技能。
 //
-// SKILL.md 词形（frontmatter + 正文步骤）：
+// SKILL.md 形态（frontmatter + 正文步骤）：
 //
 //	---
 //	name: patrol-drift
@@ -349,7 +349,7 @@ func parseEntry(fallbackName, raw string) (Entry, error) {
 	return e, nil
 }
 
-// RenderEntry 渲染 SKILL.md（frontmatter + 正文；API 预览与落盘同一份词形）。
+// RenderEntry 渲染 SKILL.md（frontmatter + 正文；API 预览与落盘同一份形态）。
 func RenderEntry(e Entry) string { return renderEntry(e) }
 
 func renderEntry(e Entry) string {

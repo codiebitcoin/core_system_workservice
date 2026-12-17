@@ -1,7 +1,7 @@
 // dispatch_test.go —— apply-workflow agent 派单面验收（v0.50，R-8——workflow-runtime.md §11.2
-// 拉起形态首段）：骨架物化动作（created|updated）即派单受理投影；noop/skipped 不派单；
+// 启动形态首段）：骨架物化动作（created|updated）即派单受理投影；noop/skipped 不派单；
 // 投影字段（agent/status/autoLevel/action/workflow/scope/connector/rv/eventId）与
-// apply 回执同源；环有界 dropped 可观测；受理≠拉起（无会话语义——诚实投影）。
+// apply 回执同源；环有界 dropped 可观测；受理≠启动（无会话语义——诚实投影）。
 package flowbind
 
 import (

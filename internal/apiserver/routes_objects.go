@@ -45,8 +45,8 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 			return
 		}
 		kind, scope := r.PathValue("kind"), r.URL.Query().Get("scope")
-		// #309 读面词形准入：kind 或 docType 注册命中皆可枚举（DocumentDiff 等判决文档
-		// 词形在 scheme 注册为 docType 非 kind——kind 注册表缺席不再等于读面拒绝）。
+		// #309 读面形态准入：kind 或 docType 注册命中皆可枚举（DocumentDiff 等判决文档
+		// 形态在 scheme 注册为 docType 非 kind——kind 注册表缺席不再等于读面拒绝）。
 		if !sch.ReadAdmitted(kind) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": fmt.Sprintf("scheme: kind %q not registered（读面准入=kind/docType 注册表）", kind)})
 			return
@@ -74,9 +74,9 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 		page.Add(out, items, next, more)
 		writeJSON(w, http.StatusOK, out)
 	})
-	// 单取双词形（#309）：查询形 /{kind}/{name}?scope=s 与锚词形 /{kind}/{scope}/{name}
+	// 单取双形态（#309）：查询形 /{kind}/{name}?scope=s 与锚形态 /{kind}/{scope}/{name}
 	// （trace/审批视图产物 chips 直出的锚=kind/scope/name 三段——此前无路由落 405 兜底，
-	// 直读「失败」）；两词形同一读面（存库现读，见 handler 内 #309 注）。
+	// 直读「失败」）；两形态同一读面（存库现读，见 handler 内 #309 注）。
 	mux.HandleFunc("GET /v1/objects/{kind}/{name}", readObjectHandler(d))
 	mux.HandleFunc("GET /v1/objects/{kind}/{scope}/{name}", readObjectHandler(d))
 	// 删除面（2026-11-26 假数据清理批）：DELETE /v1/objects/{kind}/{name}?scope=s——
@@ -144,7 +144,7 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 			return
 		}
 		// DocDeleted 事件（best-effort）：involved=被删对象锚；publisher 缺席/类型未注册只记
-		// 日志——删除已落账（doc_history+apply_log），事件缺口经日志可见。
+		// 日志——删除已入库（doc_history+apply_log），事件缺口经日志可见。
 		if d.publisher != nil {
 			if _, perr := d.publisher.Publish(eventpub.Request{
 				Type: "DocDeleted", Involved: fmt.Sprintf("%s/%s/%s", kind, scope, name),
@@ -162,7 +162,7 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 	// 未开启（applier=nil）时恒 405，缺省只读面语义不变。
 	// 主体（v0.9 请求级）：请求体 subject 字段（优先）或 X-Core-Subject 头（同形 JSON）；
 	// 两者皆缺=匿名主体照判（无 role 落点 → 403，进程级本地信任不兜底 HTTP 匿名请求）。
-	// fromDraft=true：稿→面落库（cored-bridge.md §2.2）——差异以草稿缓存为准，不携带 content。
+	// fromDraft=true：稿→面入库（cored-bridge.md §2.2）——差异以草稿缓存为准，不携带 content。
 	mux.HandleFunc("POST /v1/apply", func(w http.ResponseWriter, r *http.Request) {
 		if applier == nil {
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "apply 写路径未开启（cored 缺 --allow-apply；缺省只读）"})
@@ -228,16 +228,16 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 		if res.SchemeUpdated {
 			resp["schemeUpdated"] = true
 		}
-		// #144 非阻断写面警告（Task 关联锚全空）——照常落库，回执携带警告供 CLI/console 显示。
+		// #144 非阻断写面警告（Task 关联锚全空）——照常入库，回执携带警告供 CLI/console 显示。
 		if res.Warning != "" {
 			resp["warning"] = res.Warning
 		}
 		if len(res.TriggerLabels) > 0 {
 			resp["triggerLabels"] = res.TriggerLabels
 		}
-		// 审批判定落账（v0.46 审批独立账，ops-log.md §2；v0.51 对称扩展）：console:approve 批准 /
+		// 审批判定入库（v0.46 审批独立账，ops-log.md §2；v0.51 对称扩展）：console:approve 批准 /
 		// console:reject 驳回判定——fromDraft ∧ 非 dry-run ∧ 判定成功即落对应行（dry-run=预检非判定；
-		// 非 fromDraft=直接落库非审批屏动作；noop 幂等重入照落，rv=面上现值——判定发生了，零变更可落）。
+		// 非 fromDraft=直接入库非审批屏动作；noop 幂等重入照落，rv=面上现值——判定发生了，零变更可落）。
 		decision := ""
 		switch req.FieldManager {
 		case ApproveFieldManager, flowbind.ApprovalManager: // console:approve | workflow:approve（v0.56 派单批准动作面——§11.5）
@@ -248,10 +248,10 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 		// 派单 ask 批准动作面（v0.56 R-10——workflow-runtime.md §11.5 批准投影翻转判定源）：
 		// workflow:approve|workflow:reject 溯源串行=派单批准判定（Apply ok/noop 成功事实即翻转
 		// 依据——flowbind.SyncApprovals.Sync 消费 apply_log 行集）。判定权威=apply_log 审计行；
-		// 本翻转面=观测投影同步（失败不翻转写路径结果，下一拍派单查询面重扫自愈）。
-		// v0.58 同拍判定行在账（workflow-runtime.md §11.5 动作面 console 动作化——判定行是
-		// 账本事实，动作返回后立即读得到：活体判定窗「批准动作 → inbox 下一次装载反映」等价
-		// 缩到「动作返回拍」——历拍重扫自愈路径保持不变作兜底）。判据语义锚不变（记录新增行）。
+		// 本翻转面=观测投影同步（失败不翻转写路径结果，下一轮派单查询面重扫自愈）。
+		// v0.58 同轮判定行在账（workflow-runtime.md §11.5 动作面 console 动作化——判定行是
+		// 账本事实，动作返回后立即读得到：实际判定窗「批准动作 → inbox 下一次装载反映」等价
+		// 缩到「动作返回轮」——历轮重扫自愈路径保持不变作兜底）。判据语义锚不变（记录新增行）。
 		if inbox != nil && decision != "" && !req.DryRun && res != nil && applyLog != nil {
 			if rows, err := applyLog.QueryApplies(fmt.Sprintf("%s/%s/%s", req.Kind, req.Scope, req.Name), 5); err == nil {
 				for _, row := range rows {
@@ -277,10 +277,10 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 					return "ok"
 				}(),
 			}
-			inbox.Sync([]opslog.ApplyLog{row}) // 同步翻转（观测投影——失败仅丢本轮，下一拍重扫自愈）
+			inbox.Sync([]opslog.ApplyLog{row}) // 同步翻转（观测投影——失败仅丢本轮，下一轮重扫自愈）
 		}
-		// 审批判定落账（三账同源：apply_log 承落库流水、approval_log 承判定、事件族承通知）。
-		// 2026-12-16 修复：判定行不因 fromDraft 缺席而丢账——草稿缺席时审批屏降级为现势直写
+		// 审批判定入库（三账同源：apply_log 承入库流水、approval_log 承判定、事件族承通知）。
+		// 2026-12-16 修复：判定行不因 fromDraft 缺席而数据丢失——草稿缺席时审批屏降级为当前直写
 		// （fromDraft=false + decisionFallback=true），此前 approval_log/ApprovalGranted 被
 		// `req.FromDraft` 门挡掉，导致「批准 ok 了仍显示待批」+ 已决记录零行；裸写仍不判定。
 		// fromDraft/dry-run 差异只在稿消费与审计时机，不影响判定事实。
@@ -395,7 +395,7 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 	})
 
 	// 草稿缓存面（cored-bridge.md §2.2；apply.md §1 编辑与发布分离）：GET 属查询面恒开；
-	// 写操作（落稿/弃稿）与 fromDraft apply 随写面开关（缺省 405）。
+	// 写操作（写入/弃稿）与 fromDraft apply 随写面开关（缺省 405）。
 	mux.HandleFunc("GET /v1/drafts", func(w http.ResponseWriter, _ *http.Request) {
 		if drafts == nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "草稿缓存未配置"})
@@ -470,7 +470,7 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 		if req.CreateOnly {
 			store, ok := drafts.(interface{ PutIfAbsent(*draft.Draft) error })
 			if !ok {
-				writeJSON(w, http.StatusNotImplemented, map[string]any{"error": "当前草稿存储不支持防覆盖落稿"})
+				writeJSON(w, http.StatusNotImplemented, map[string]any{"error": "当前草稿存储不支持防覆盖写入"})
 				return
 			}
 			stage = store.PutIfAbsent
@@ -538,9 +538,9 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 			writeDraftErr(w, err)
 			return
 		}
-		// 审批判定落账（v0.46 审批独立账）：驳回=弃稿（零文档面动作）——判定发生了，账面落行
+		// 审批判定入库（v0.46 审批独立账）：驳回=弃稿（零文档面动作）——判定发生了，账面落行
 		// 才可审计（弃稿动作此前在 ops DB 零留痕）。judged_by=请求主体头（DELETE 无 body）；
-		// 幂等 404（本就无稿）不落账——无判定发生。
+		// 幂等 404（本就无草稿）不入库——无判定发生。
 		if approval != nil {
 			logApproval(opslog.ApprovalLog{
 				Ts: time.Now(), ApprovalID: "draft:" + fmt.Sprintf("%s/%s/%s", kind, scope, name),
@@ -555,13 +555,13 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 	})
 }
 
-// readObjectHandler 对象单取读面（#309 查询形/锚词形共用）：存库现读——单取面不再前置
-// kind 注册闸，存储后端按行在即可读（sqlite 存库现读兜底；git 后端无 docType 词形路径
-// 模板=诚实 ErrNotRegistered 404）。未注册且行不在 → 后端给诚实词形（未注册且对象不在
+// readObjectHandler 对象单取读面（#309 查询形/锚形态共用）：存库现读——单取面不再前置
+// kind 注册闸，存储后端按行在即可读（sqlite 存库现读兜底；git 后端无 docType 形态路径
+// 模板=诚实 ErrNotRegistered 404）。未注册且行不在 → 后端给诚实形态（未注册且对象不在
 // 库）。写面 apply 闸不受影响。scope=路径段优先，缺席回退查询参。
-// #388：设计仓 Doc 词形（scope=design/<repo>，name=仓内路径；兼容 design:<repo> 冒号形）
+// #388：设计仓 Doc 形态（scope=design/<repo>，name=仓内路径；兼容 design:<repo> 冒号形）
 // 不在 docs DB——先按 repo/path 路由到 docrepo 读面（git HEAD 权威），读写同仓零第二副本；
-// 非设计词形/设计面缺席的路径仍走原对象读面（workservice 仓零翻转）。
+// 非设计形态/设计面缺席的路径仍走原对象读面（workservice 仓零翻转）。
 func readObjectHandler(d *deps) http.HandlerFunc {
 	objects, designDocs, manager := d.objects, d.o.designDocs, d.o.managedObjects
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -644,15 +644,15 @@ type applyRequest struct {
 	Force                  bool   `json:"force"`
 	ExpectedDraftUpdatedAt string `json:"expectedDraftUpdatedAt,omitempty"`
 	FromDraft              bool   `json:"fromDraft"` // true=稿→面（§2.2）；content/resourceVersion 须缺省
-	// DecisionFallback 判定降级直写标记（2026-12-16）：草稿缺席时审批屏现势直写——与裸
+	// DecisionFallback 判定降级直写标记（2026-12-16）：草稿缺席时审批屏当前直写——与裸
 	// fieldManager=console:approve 的普通写区分，只有显式判定通路才落 approval_log/事件。
 	DecisionFallback bool `json:"decisionFallback,omitempty"`
-	// DesignAck design 先行闸确认词（issue #277 三批②——与 scheme_tunable.go 同词形）：
+	// DesignAck design 先行闸确认词（issue #277 三批②——与 scheme_tunable.go 同形态）：
 	// kind∈{Workflow,Scheme} 写对象 spec.designRef 缺席时默认 409 design-first，
 	// 确认后随请求带 designAck=true 重放。
 	DesignAck bool            `json:"designAck"`
 	Subject   *subjectRequest `json:"subject"` // 请求级主体（v0.9）；缺席回退 X-Core-Subject 头
-	// AutoValidate 落库后自动 validate 开关（2026-12-17 用户令——autovalidate.go）：
+	// AutoValidate 入库后自动 validate 开关（2026-12-17 用户令——autovalidate.go）：
 	// chat/页面开关接口（非 nil=请求级覆盖；nil=scheme 配置面缺省 runtime.apply.autoValidate）。
 	AutoValidate *bool `json:"autoValidate,omitempty"`
 	// #336 结构化触发元数据（显式字段与 labels map 双收，写入对象 metadata.labels + apply_log）。
@@ -702,11 +702,11 @@ const SubjectHeader = "X-Core-Subject"
 
 // ApproveFieldManager 批准判定的 fieldManager 约定串（E6 审批屏批准=Apply 全流程复用；
 // v0.46 审批独立账判定识别键——console 客户端与 cored 判定面共用此约定，双账并存：
-// apply_log 承落库流水，approval_log 承审批判定）。
+// apply_log 承入库流水，approval_log 承审批判定）。
 const ApproveFieldManager = "console:approve"
 
 // RejectFieldManager 驳回判定的 fieldManager 约定串（v0.51 能力 B 对称扩展——Proposal 屏
-// 驳回=对象态写 rejected 的判定动作（rv=落库后版本，approval_log rejected 行+ApprovalRejected
+// 驳回=对象态写 rejected 的判定动作（rv=入库后版本，approval_log rejected 行+ApprovalRejected
 // 事件）；与弃稿 DELETE（rv=0 零文档面动作）两分——两种「不采纳」的判定都在账）。
 const RejectFieldManager = "console:reject"
 
@@ -736,7 +736,7 @@ func subjectFrom(r *http.Request, sr *subjectRequest) *permission.Subject {
 		}
 		// 头不可解析=视为未携带（匿名照判拒绝；不静默降级成本地信任）。
 	}
-	// #458 围栏解析锚直传头（X-Core-Workflow——桥接方不便改 subject 体时的轻词形；
+	// #458 围栏解析锚直传头（X-Core-Workflow——桥接方不便改 subject 体时的轻形态；
 	// 只作收敛面解析锚，零授权语义）。
 	return &permission.Subject{Workflow: strings.TrimSpace(r.Header.Get("X-Core-Workflow")), Source: SubjectSourceLocalTrust}
 }
@@ -756,7 +756,7 @@ type draftRequest struct {
 	ReasonRef           string `json:"reasonRef"`
 	Summary             string `json:"summary,omitempty"` // LLM 中文小结（#51）
 	CreateOnly          bool   `json:"createOnly,omitempty"`
-	BaseResourceVersion int64  `json:"baseResourceVersion"` // 落稿所基于的文档面 rv（0=预期创建）
+	BaseResourceVersion int64  `json:"baseResourceVersion"` // 写入所基于的文档面 rv（0=预期创建）
 	// Anchor 同源锚（req-proposal-discuss-and-reapply）：空=按对象键退化（旧客户端零改）。
 	Anchor string `json:"anchor,omitempty"`
 }
@@ -804,7 +804,7 @@ func writeApplyErr(w http.ResponseWriter, err error) {
 	switch {
 	case errors.As(err, &designFirst):
 		// design 先行闸（issue #277 三批②）：409 reason=design-first + designDoc 锚——
-		// 词形对齐 scheme_tunable.go 的 tunable designAck 闸（400 形态判据优先已在其前）。
+		// 形态对齐 scheme_tunable.go 的 tunable designAck 闸（400 形态判据优先已在其前）。
 		writeJSON(w, http.StatusConflict, map[string]any{
 			"error": designFirst.Error(), "reason": "design-first",
 			"designDoc": map[string]any{"repo": designFirst.Repo, "path": designFirst.Path},
@@ -861,9 +861,9 @@ func writeDraftErr(w http.ResponseWriter, err error) {
 	}
 }
 
-// syncDeniedJudgmentRow denied 判定行随行同步（v0.57——批准投影翻转判定的 denied 词形补口：
+// syncDeniedJudgmentRow denied 判定行随行同步（v0.57——批准投影翻转判定的 denied 形态补口：
 // apply_log 审计=判定权威（引擎 denied 行照落——apply.go audit），观测投影此前只喂 ok/noop
-// 行=denied 判定缺席的投影缺口（判定行重扫词形与账本行集分叉）。本函数只投影账本既有事实，
+// 行=denied 判定缺席的投影缺口（判定行重扫形态与账本行集分叉）。本函数只投影账本既有事实，
 // 零新写路径零旁路（Sync 匹配判定零翻转——denied 不判定，TestSyncApprovalsFlipByApplyRows
 // 锚定）；applyLog face 缺席/非判定串=静默零投影）。
 func syncDeniedJudgmentRow(req applyRequest, opt apply.Options, err error, face InboxFace) {
@@ -876,7 +876,7 @@ func syncDeniedJudgmentRow(req applyRequest, opt apply.Options, err error, face 
 		return // 非判定溯源串=零投影（普通 apply 拒绝不参与批准判定面）
 	}
 	if !errors.Is(err, apply.ErrDenied) && !errors.Is(err, apply.ErrNotRegistered) {
-		return // 非 deny 族错误（conflict/传输层）不投——判定行词形=denied 族
+		return // 非 deny 族错误（conflict/传输层）不投——判定行形态=denied 族
 	}
 	sub := "anonymous"
 	if opt.Subject != nil {

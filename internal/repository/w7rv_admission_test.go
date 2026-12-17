@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// w7rvSeedRV0 模拟「出厂即落库」对象：doc 表存在但 resource_version=0、
+// w7rvSeedRV0 模拟「出厂即入库」对象：doc 表存在但 resource_version=0、
 // 正文无 rv 反写行（Scheme 单例同形——保护注释与镜像字节比对）。
 func w7rvSeedRV0(t *testing.T, r *SQLiteRepo, kind, scope, name, content string) {
 	t.Helper()
@@ -33,7 +33,7 @@ func TestW7RVAdmissionUnversionedFirstWriteThenOptimisticLock(t *testing.T) {
 		t.Fatalf("rv=0 首次写入: rv=%d action=%s err=%v", rv, action, err)
 	}
 	if got, err := r.GetRV(ctx, "Scheme", "builtin", "test"); err != nil || got != 1 {
-		t.Fatalf("落库后权威 rv: %d err=%v", got, err)
+		t.Fatalf("入库后权威 rv: %d err=%v", got, err)
 	}
 	cur, err := r.Get(ctx, "Scheme", "builtin", "test")
 	if err != nil || !strings.Contains(string(cur.Content), "w7rv first write") {

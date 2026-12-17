@@ -29,14 +29,14 @@ test('#433 ①：landing 对象展开为相位/产物 chip，不落 [object Obje
   assert.doesNotMatch(html, /\[object Object\]/, 'landing 对象不再裸拼');
   assert.match(html, /相位/, '相位 chip 在场');
   assert.match(html, /产物/, '产物 chip 在场');
-  assert.match(html, /Workflow\/opt-01\/r\/3/, '产物 ref 词形可读');
+  assert.match(html, /Workflow\/opt-01\/r\/3/, '产物 ref 形态可读');
 });
 
 test('#433 ①-b：展开面 landing 行带可追锚点 chip，kv 面不再含 landing 裸串', () => {
   const line = proposalLandingLineHtml({
     landing: { target: 'doc', ref: 'DesignDoc/global/foo', note: 'applied' },
   });
-  assert.ok(line.includes('chip'), '复用 chip 词形');
+  assert.ok(line.includes('chip'), '复用 chip 形态');
   assert.match(line, /DesignDoc\/global\/foo/);
   assert.ok(!line.includes('[object Object]'), '扩展字段（note）也展开');
   const empty = proposalLandingLineHtml({ landing: {} });
@@ -85,7 +85,7 @@ test('#433 ②-b：approval_log 判定时刻注入提案卡（approvedAt 无显�
     }),
   };
   const html = htmlOf([{ name: 'p-decided', title: '被判定提案', status: 'approved' }], {}, api);
-  // 注入是异步现读后重绘——本断言只验「未知」在首帧诚实，注入词形由 proposalTimeHtml 单测覆盖。
+  // 注入是异步现读后重绘——本断言只验「未知」在首帧诚实，注入形态由 proposalTimeHtml 单测覆盖。
   assert.doesNotMatch(html, /\[object Object\]/);
   assert.ok(html.includes('时间未知') || new RegExp('[smhd] 前').test(html), '首帧诚实或注入后相对时间');
 });

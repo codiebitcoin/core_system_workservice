@@ -130,7 +130,7 @@ func Test298TimeoutRedispatchRealExecution(t *testing.T) {
 
 	// 超限 → inner-retry（重派新生代键——真实执行不被首派黑洞共享吞）。
 	inner127AgeAnchor(t, runs, 0, innerSuspendTimeout+time.Minute)
-	runs.Advance() // 超限拍：落 inner-retry 行 + 锁外重派（迁移计数不含挂起闸动作）
+	runs.Advance() // 超限轮：落 inner-retry 行 + 锁外重派（迁移计数不含挂起闸动作）
 	waitKeyPassCalls(t, agent, 2) // 重派真实派发（同键在途共享不吞超时重派）
 	agent.mu.Lock()
 	keys := append([]string{}, agent.keys...)
@@ -158,7 +158,7 @@ func Test298TimeoutRedispatchRealExecution(t *testing.T) {
 	}
 	runs.mu.Unlock()
 	if retryRow == nil {
-		t.Fatal("超限拍应落 inner-retry 行")
+		t.Fatal("超限轮应落 inner-retry 行")
 	}
 	if retryRow.Evidence != retryKey {
 		t.Fatalf("inner-retry 行 Evidence %s 应与重派实收键 %s 同源", retryRow.Evidence, retryKey)
@@ -166,7 +166,7 @@ func Test298TimeoutRedispatchRealExecution(t *testing.T) {
 
 	// 再挂 → inner-timeout 失败终态（重派后仍无回执，闸按失败如实收口）。
 	inner127AgeAnchor(t, runs, 0, innerSuspendTimeout+time.Minute)
-	runs.Advance() // 再挂拍：inner-timeout 失败终态
+	runs.Advance() // 再挂轮：inner-timeout 失败终态
 	runs.mu.Lock()
 	defer runs.mu.Unlock()
 	run := runs.ring[0]
@@ -213,10 +213,10 @@ func Test298StaleGenerationReceiptDiscarded(t *testing.T) {
 	}
 }
 
-// Test298RetryKeyShape 世代键词形：首派=base 无后缀；重派=base#r<gen>，gen 递增。
+// Test298RetryKeyShape 世代键形态：首派=base 无后缀；重派=base#r<gen>，gen 递增。
 func Test298RetryKeyShape(t *testing.T) {
 	base := "inner:42:batch-judge"
 	if innerRetryKey(base, 1) != base+"#r1" || innerRetryKey(base, 2) != base+"#r2" {
-		t.Fatalf("世代键词形断：%s", innerRetryKey(base, 1))
+		t.Fatalf("世代键形态断：%s", innerRetryKey(base, 1))
 	}
 }

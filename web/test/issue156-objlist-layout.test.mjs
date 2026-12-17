@@ -1,6 +1,6 @@
 /* issue156-objlist-layout.test.mjs —— #156 对象工作台重排验收（纯函数/纯 HTML，零 DOM）：
  * 一层 scope（scheme/快照投影自识别默认值）+ tag 位预留；二层 service tab；
- * 右侧即时搜索（filterRunsOf 同族）；左 kind 列表计数徽标 / 右过滤结果；空结果诚实词形。 */
+ * 右侧即时搜索（filterRunsOf 同族）；左 kind 列表计数徽标 / 右过滤结果；空结果诚实形态。 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

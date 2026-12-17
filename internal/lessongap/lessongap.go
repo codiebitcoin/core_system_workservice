@@ -1,9 +1,9 @@
 // Package lessongap —— #335 缺口 1：judge 产出的 lessons 分类与 rule-gap 文档补全提案。
 //
-// 病灶：judge 的 lessons[] 只落 SessionLog 记忆面，同一课每拍重学、规则文档永远滞后。
+// 病灶：judge 的 lessons[] 只落 SessionLog 记忆面，同一课每轮重学、规则文档永远滞后。
 // 本包把「分类 → rule-gap 生成文档补全 diff 稿 → 走既有 DocApplied apply 通路 → 合入后
 // 记忆降权」做成可单测的机械解释面：
-//   - Classify/Split：显式词形前缀（rule-gap:/task-lesson:）优先，缺省关键词启发兜底；
+//   - Classify/Split：显式形态前缀（rule-gap:/task-lesson:）优先，缺省关键词启发兜底；
 //   - ProposalFor：rule-gap → 目标文档（默认 rule_ctx.md）的补充条款 + provenance 三元组；
 //   - RenderSupplement：现正文 + 新条款 → 追加稿（已含=幂等 noop）；
 //   - Sink：写动作不硬编码在判定面——注入 DraftWriter（草稿→apply 由 assembly 按 designAck
@@ -21,7 +21,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/draft"
 )
 
-// Kind lessons 分类闭合集（词形权威；与 scheme/rule_ctx.md 分类段同源）。
+// Kind lessons 分类闭合集（形态权威；与 scheme/rule_ctx.md 分类段同源）。
 type Kind string
 
 const (
@@ -37,7 +37,7 @@ const (
 )
 
 // ruleGapHints 显式前缀缺席时的启发词（命中任一即 rule-gap——保守词表，任务陈述不含这些
-// 规范性词）。词形单源：判定与提示词规则同源，新增词在此一处维护。
+// 规范性词）。形态单源：判定与提示词规则同源，新增词在此一处维护。
 var ruleGapHints = []string{
 	"rule-gap", "rule_ctx", "R-CTX", "违宪", "规则", "装配", "锚", "不得", "禁止",
 	"必须", "不应", "零提交", "blocked", "缺口", "应触发", "自造验证条件",
@@ -109,14 +109,14 @@ func ProposalFor(lesson string, prov docrepo.Provenance) Supplement {
 			rest = s[len("rule-gap@"):]
 		}
 		if at := strings.Index(rest, ":"); at > 0 {
-			// #462：只有词形合法的仓内相对 .md 路径才能当目标文档（进草稿 name）。
+			// #462：只有形态合法的仓内相对 .md 路径才能当目标文档（进草稿 name）。
 			// 课题标题常含 "/"（如「go 不在 PATH（/usr/local/go/bin/go）」）却非 .md——
 			// 旧判据仅看 "/" 或 ".md" 后缀放它进 name，apply 必被 docrepo 白名单拒绝。
 			if candidate := strings.TrimSpace(rest[:at]); docrepo.ValidateDocPath(candidate) == nil {
 				target = candidate
 				s = strings.TrimSpace(rest[at+1:])
 			} else {
-				s = rest // 词形不合=整段退为条款正文（标题进 H1/summary，绝不进 name）
+				s = rest // 形态不合=整段退为条款正文（标题进 H1/summary，绝不进 name）
 			}
 		} else {
 			s = rest
@@ -143,7 +143,7 @@ func RenderSupplement(existing string, sup Supplement) (string, bool) {
 }
 
 // RenderProposalSummary 提案 → 五段人读审批文案（#351）：①结论一句话 ②改什么
-// ③为什么（触发源用人类词形，不出现 core/trigger-* 裸键）④证据（主证据≤3 句，
+// ③为什么（触发源用人类形态，不出现 core/trigger-* 裸键）④证据（主证据≤3 句，
 // 机器细节收进技术附注并明示可忽略）⑤待你操作（批准/驳回/改后批准）。结构化
 // metadata（core/trigger-run/event/issue）仍随 apply 落侧车 labels，正文与 metadata 分离。
 // #364：每段【标签】独立成行、段间 \n\n（空行）——消费面 pre-line 渲染即一眼分段。
@@ -156,7 +156,7 @@ func RenderProposalSummary(sup Supplement) string {
 	// 直接连排成一行」回归（#364 审批中心实拍一坨的根因面之一）。
 	segs := []string{
 		"【结论】提议批准一份规则文档补全：把 judge 归纳出的规则缺口补进 " + target +
-			"；合入后该 lesson 从记忆面降权，不再每拍重学。",
+			"；合入后该 lesson 从记忆面降权，不再每轮重学。",
 		"【改什么】" + target + "：追加一条补充条款（仅文档，无代码改动）。",
 	}
 	if why := humanWhy(sup.Provenance); why != "" {
@@ -178,8 +178,8 @@ func RenderProposalSummary(sup Supplement) string {
 	return strings.Join(segs, "\n\n")
 }
 
-// humanWhy 触发源 → 人类词形一句话（#351：不出现裸 label 键/event id——event 属机器
-// 细节留附注）。issue 词形 Repository/<repo>#N →「因修复 issue #N 的复盘暴露规则缺口」；
+// humanWhy 触发源 → 人类形态一句话（#351：不出现裸 label 键/event id——event 属机器
+// 细节留附注）。issue 形态 Repository/<repo>#N →「因修复 issue #N 的复盘暴露规则缺口」；
 // run 序号 →（run N）尾注。两者全空=诚实缺席零段（不编造触发源）。
 func humanWhy(p docrepo.Provenance) string {
 	issue := strings.TrimSpace(p.TriggerIssue)
@@ -277,10 +277,10 @@ func (s *DraftProposalSink) Propose(_ context.Context, sup Supplement) (bool, er
 		target = DefaultTargetDoc
 	}
 	// #462 提案前预检 docrepo 白名单（生成端自检——坏提案不进审批流）：
-	// 路径词形不合（标题误落 name / 越权路径 / 非 .md）直接 defer——不产草稿，
+	// 路径形态不合（标题误落 name / 越权路径 / 非 .md）直接 defer——不产草稿，
 	// lesson 留记忆面待正确声明，审批中心不再收必败草稿（apply 400/403 而非 500 脱敏）。
 	if err := docrepo.ValidateDocPath(target); err != nil {
-		s.logf("lessongap: %q 路径词形不合（%v）——不产提案（defer，标题留在记忆面）", target, err)
+		s.logf("lessongap: %q 路径形态不合（%v）——不产提案（defer，标题留在记忆面）", target, err)
 		return false, nil
 	}
 	existing := ""
@@ -294,7 +294,7 @@ func (s *DraftProposalSink) Propose(_ context.Context, sup Supplement) (bool, er
 	content, changed := RenderSupplement(existing, sup)
 	if !changed {
 		// 目标文档已承载该条款（先前提案已合入）——幂等不重复产稿，返回 applied=true
-		// 通知调用面直接对该 lesson 做记忆降权（规则已承载，不用每拍重学）。
+		// 通知调用面直接对该 lesson 做记忆降权（规则已承载，不用每轮重学）。
 		s.logf("lessongap: %s 已含该条款（已合入，不重复产稿并降权）", target)
 		return true, nil
 	}
@@ -316,7 +316,7 @@ func (s *DraftProposalSink) Propose(_ context.Context, sup Supplement) (bool, er
 }
 
 // DownweightLessons 记忆面降权：已合入文档的 rule-gap lesson 从 lessons[] 移除（规则已
-// 承载，不用每拍重学）。mergedKeys=已合入文档的提案 LessonKey 集；纯函数不改入参。
+// 承载，不用每轮重学）。mergedKeys=已合入文档的提案 LessonKey 集；纯函数不改入参。
 func DownweightLessons(lessons []string, mergedKeys map[string]bool) []string {
 	if len(mergedKeys) == 0 {
 		return lessons

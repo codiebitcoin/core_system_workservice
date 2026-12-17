@@ -12,7 +12,7 @@ const MD = '---\napiVersion: core/v1\nkind: Rule\nmetadata:\n  name: demo\n  imp
 test('h7 humanScore 读分：未评分=null、显式0分=0、越界', () => {
   assert.equal(humanScoreOf(MD), null, '未评分不得读成 0');
   assert.equal(humanScoreOf('---\nhumanScore: 0\n---\nbody'), 0, '显式 0 分必须读成 0');
-  assert.equal(humanScoreOf('---\nhuman_score: 88\n---\nbody'), 88, '侧车词形兼容');
+  assert.equal(humanScoreOf('---\nhuman_score: 88\n---\nbody'), 88, '侧车形态兼容');
   assert.equal(humanScoreOf('---\nhumanScore: 120\n---\nbody'), null, '越界值');
 });
 
@@ -54,12 +54,12 @@ test('M22 trace 路径与徽章：scope 多段逐段编码；stale/未登记如�
   assert.equal(rows[0].rev, '7');
   assert.equal(rows[1].resolved, false);
   assert.equal(traceDocRoute('Goal/global/g1'), 'obj/Goal/global/g1', '三段键可点');
-  assert.equal(traceDocRoute('systems/x/desc.md'), '', '路径词形不猜路由');
+  assert.equal(traceDocRoute('systems/x/desc.md'), '', '路径形态不猜路由');
 
   const html = tracePanelHtml({
     implements: [{ doc: 'Goal/global/g1', sections: ['§4'], stale: true, resolved: true }],
   });
-  assert.ok(html.includes('原设计已更新，需复核'), 'stale 徽章上屏');
+  assert.ok(html.includes('原设计已更新，需复核'), 'stale 徽章展示');
   assert.ok(html.includes('相关章节：§4'));
   assert.ok(tracePanelHtml({}).includes('没有登记设计对应关系'), '空声明诚实降级');
   assert.ok(tracePanelHtml({}, { text: '追踪关系暂不可读（HTTP 503）' }).includes('HTTP 503'), '读失败');

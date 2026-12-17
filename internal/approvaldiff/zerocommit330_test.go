@@ -1,6 +1,6 @@
 // zerocommit330_test.go —— 计划期「已收敛稿未落码」去重验收（issue #330 判据③补半边）：
 //   - 窗口内 converged 零 commit 的 issue 锚 run 算未落码在途（#319×3/#318×4 重消费病灶）；
-//   - judge 判 fix 机械收敛 defer，理由固化 [zero-commit-gap] 词形；
+//   - judge 判 fix 机械收敛 defer，理由固化 [zero-commit-gap] 形态；
 //   - 有 commit 佐证/超窗/failed/无 issue 锚零作用——重入纪律（前链 failed/超时放行）不破。
 package approvaldiff
 
@@ -47,7 +47,7 @@ func Test330GuardZeroCommitReentry(t *testing.T) {
 		t.Fatalf("应收敛 1 项，得 %d", n)
 	}
 	if items[0].Action != "defer" || !strings.Contains(items[0].Reason, "[zero-commit-gap]") || !strings.Contains(items[0].Reason, "已收敛稿未落码") {
-		t.Fatalf("命中项应 defer 且固化缺口词形: %+v", items[0])
+		t.Fatalf("命中项应 defer 且固化缺口形态: %+v", items[0])
 	}
 	if items[1].Action != "fix" || items[2].Action != "defer" {
 		t.Fatalf("无锚项/已 defer 项不应被改: %+v %+v", items[1], items[2])

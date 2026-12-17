@@ -1,6 +1,6 @@
 // gen_metadatainfo_336.test.mjs —— #336 待修 2：gen-metadatainfo.mjs 与 metadatainfo.sh
 // 结构化触发元数据 labels（core/trigger-run / trigger-event / trigger-issue / trigger-kind /
-// lesson-repeat）的提取、生成、幂等合并、git commit 抽取与非法词形拒绝测试。
+// lesson-repeat）的提取、生成、幂等合并、git commit 抽取与非法形态拒绝测试。
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -55,7 +55,7 @@ test('parseTriggerLabelsFromFrontmatter 支持 metadata.labels / 顶层 labels /
   })
 })
 
-test('parseTriggerLabelsFromCommitMsg 提取 git trailers 与行内词形', () => {
+test('parseTriggerLabelsFromCommitMsg 提取 git trailers 与行内形态', () => {
   const msg = [
     'docs(rule): 补齐 R-CTX-7 记忆插入纪律',
     '',
@@ -74,7 +74,7 @@ test('parseTriggerLabelsFromCommitMsg 提取 git trailers 与行内词形', () =
   })
 })
 
-test('validateTriggerLabels 拒绝非法词形', () => {
+test('validateTriggerLabels 拒绝非法形态', () => {
   assert.equal(validateTriggerLabels({
     'core/trigger-run': '28886',
     'core/trigger-event': 'evt-1',

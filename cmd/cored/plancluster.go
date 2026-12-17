@@ -1,6 +1,6 @@
-// plancluster.go —— #216 计划项面聚类簇员读取（service briefing / ops 逐 issue 回评共用）。
+// plancluster.go —— #216 计划项面聚类簇员读取（service briefing / ops 逐 issue 回帖共用）。
 //
-// planItem.cluster 的载荷词形跨进程/跨路存在多种具体类型（[]fanMember、[]any、字符串
+// planItem.cluster 的载荷形态跨进程/跨路存在多种具体类型（[]fanMember、[]any、字符串
 // 数组、对象数组——json 往返与进程内 memo 直写混用）。本文件用 JSON 往返统一归一，
 // 读侧单点：簇员=含簇头的全部 issue，键去重、空键丢弃；簇头缺失时补在首位。
 package main
@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-// planClusterMember 簇员 issue（载荷最小键——回评/分支/原文读取共用）。
+// planClusterMember 簇员 issue（载荷最小键——回帖/分支/原文读取共用）。
 type planClusterMember struct {
 	Key      string `json:"key"`
 	Title    string `json:"title,omitempty"`
@@ -20,7 +20,7 @@ type planClusterMember struct {
 }
 
 // planClusterMembers planItem → 簇员列表（无 cluster/单成员=返回 nil——单 issue 项不并簇）。
-// 兼容词形：["216","215"] / [{"key":"216",...}] / []fanMember。
+// 兼容形态：["216","215"] / [{"key":"216",...}] / []fanMember。
 func planClusterMembers(plan map[string]any) []planClusterMember {
 	if plan == nil {
 		return nil
@@ -81,7 +81,7 @@ func planClusterMembers(plan map[string]any) []planClusterMember {
 	return out
 }
 
-// planClusterTag planItem 聚类标签（面词形；clusterTag 优先，缺省 surface）。
+// planClusterTag planItem 聚类标签（面形态；clusterTag 优先，缺省 surface）。
 func planClusterTag(plan map[string]any) string {
 	if plan == nil {
 		return ""

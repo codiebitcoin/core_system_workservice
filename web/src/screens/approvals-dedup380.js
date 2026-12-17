@@ -19,10 +19,10 @@ import { hydrateProposalDiff } from './approval-diff379.js';
  * 批准=对主卡走既有 proposalDecision（console:approve——同内容重复 apply 幂等无害），
  * 其余成员本地出队标记「同类已批」；驳回同链。零新写路径（Apply 判定通路同源）。 */
 
-/** 同类提案组条（count≥2 才出；members=组员 key 列表 '||' 连接——复用 #318 词形）。
+/** 同类提案组条（count≥2 才出；members=组员 key 列表 '||' 连接——复用 #318 形态）。
  * dupBadgeOf 已并入本条：主卡由 dupPrimaryHtml 单独渲染，成员不再平铺（盲批根因收口）。 */
 /** 同类提案组条 → 主卡 + 成员明细 chips（#379：成员 chip 逐个可点——点开即对该成员提案
- * 弹出「全文+diff」窗。同内容多链正文恒同（同指纹判据），diff 区仍逐成员呈现各自的
+ * 弹出「全文+diff」窗。同内容多个子流程正文恒同（同指纹判据），diff 区仍逐成员呈现各自的
  * 目标文档稿现读面——链与链的差别（目标文档稿/波次）不再靠猜。 */
 export function proposalDupBarHtml(groups) {
   return (groups || []).map((g) => {
@@ -32,7 +32,7 @@ export function proposalDupBarHtml(groups) {
     const fpTail = String(g.fingerprint || '').slice(-8);
     const approveBtn = sessionReadonly() ? '' :
       '<button class="btn btn-secondary sm" data-ap-dup-approve="' + esc(members) + '" title="' +
-      esc(tr('同类批准一次：对首个成员走 Apply console:approve（同内容重复落库幂等无害），其余同类标记已批收敛')) + '">' +
+      esc(tr('同类批准一次：对首个成员走 Apply console:approve（同内容重复入库幂等无害），其余同类标记已批收敛')) + '">' +
       esc(tr('同类批准（一次）')) + '</button> ';
     const rejectBtn = sessionReadonly() ? '' :
       '<button class="btn btn-ghost btn-danger sm" data-ap-dup-reject="' + esc(members) + '" title="' +
@@ -56,9 +56,9 @@ export function proposalDupBarHtml(groups) {
 }
 
 /** 同类判定动作（#380）：首个成员走 Apply 判定核（proposalDecisionApply 同链——返回值
- * true=落账成功），其余成员本地出队（ignored.add——「同类已批」收敛；服务端幂等由 Apply
+ * true=入库成功），其余成员本地出队（ignored.add——「同类已批」收敛；服务端幂等由 Apply
  * 判定通路保证：同内容重复 apply 幂等无害）。逐成员独立失败不互相翻转——首个成员失败=
- * 整体失败词形。 */
+ * 整体失败形态。 */
 export async function proposalDupDecision(ctx, memberKeys, grant) {
   const keys = batchMembersOf(memberKeys);
   const byKey = new Map(pendingItems(ctx).map((it) => [String(it.key || ''), it]));
@@ -68,7 +68,7 @@ export async function proposalDupDecision(ctx, memberKeys, grant) {
     const it = byKey.get(k);
     if (!it || it.kind !== 'proposal' || !it.proposal) { out.skipped++; continue; }
     if (!head) { head = { key: k, it }; continue; } // 首个成员=主卡（保清单原序）
-    ignored.add(k); // 其余同类本地出队（收敛词形由组条与左栏聚合承载）
+    ignored.add(k); // 其余同类本地出队（收敛形态由组条与左栏聚合承载）
     out.converged++;
   }
   if (!head) return out; // 无可判定成员（纯收敛）
@@ -79,7 +79,7 @@ export async function proposalDupDecision(ctx, memberKeys, grant) {
     const confirmed = await confirmModal({
       title: isApprove ? tr('同类批准（一次）') : tr('同类驳回（一次）'),
       body: esc((isApprove
-        ? tr('确认对首个同类提案批准（Apply console:approve——同内容重复落库幂等无害）？其余同类将标记已批收敛，不再逐条占卡。')
+        ? tr('确认对首个同类提案批准（Apply console:approve——同内容重复入库幂等无害）？其余同类将标记已批收敛，不再逐条占卡。')
         : tr('确认对首个同类提案驳回（Apply console:reject）？其余同类将标记已批收敛，不再逐条占卡。')) +
         ' <b class="mono">' + esc(String(head.it.proposal.name || '')) + '</b>'),
       confirmText: isApprove ? tr('批准') : tr('驳回'),

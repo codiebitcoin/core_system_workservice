@@ -1,6 +1,6 @@
 // routes_workflow_time_test.go —— issue #31 runs 时间轴投影验收：
 // startedAt/history 时间戳聚合 lastTransitionAt/totalElapsed/phaseElapsed/suspendedFor，
-// 超阈值 run 自动进关注报告。时间源缺席=诚实空词形（不伪造耗时）。
+// 超阈值 run 自动进关注报告。时间源缺席=诚实空形态（不伪造耗时）。
 package apiserver
 
 import (

@@ -1,4 +1,4 @@
-// wake_test.go —— agent 唤醒投影面验收（引擎主体第五段 v0.18——真实拉起第三子段）：
+// wake_test.go —— agent 唤醒投影面验收（引擎主体第五段 v0.18——真实启动第三子段）：
 // 权威表两 agent 行机械验证（Escalate→root-agent 主路、HeartbeatLost→parent-agent
 // owner 谓词主路）+ 双登记接线判定（单登记不推进）+ 双路收编（route/cc，origin 留痕）
 // + 环容量/丢最旧/dropped 可见 + 受理投影锚定（status=accepted，无后续态机——诚实口径）。
@@ -64,7 +64,7 @@ func TestWakeRing(t *testing.T) {
 	}
 }
 
-// TestAgentFaceWiring agent 触发面接线（真实拉起第三子段）——权威表两行机械验证：
+// TestAgentFaceWiring agent 触发面接线（真实启动第三子段）——权威表两行机械验证：
 // ① Escalate（for any）→ route=root-agent：唤醒 1 条 {agent=root, origin=route}，
 //
 //	cc=notification/* 旁路归送达面（不串面）；② HeartbeatLost（for owner:agent）→

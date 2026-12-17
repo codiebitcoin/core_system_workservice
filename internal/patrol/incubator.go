@@ -1,16 +1,16 @@
-// incubator.go —— issue #128 孵化循环活性探针（第四方兜底）。
+// incubator.go —— issue #128 预备循环活性探针（第四方兜底）。
 //
-// 背景：gh-issue-trigger 的孵化循环有三条触发源（gh-watch 事件 / workflow timer /
+// 背景：gh-issue-trigger 的预备循环有三条触发源（gh-watch 事件 / workflow timer /
 // watchdog LoopRequested）。三者同时缺席时，即便仓库里还有 open needs-triage issue，
-// 也没有任何一方发现「有活没干」并补发孵化批次事件——实测 14h 无新 run、9 条 issue
-// 无人合判。本文件提供独立于三条源的第四方判据：
+// 也没有任何一方发现「有活没干」并补发预备批次事件——实测 14h 无新 run、9 条 issue
+// 无人研判。本文件提供独立于三条源的第四方判据：
 //
-//	① 停滞判据：open needs-triage > 0 且 RunState.Started 连续 N 拍（缺省 2 拍）不变 →
-//	   补发一次 GhIssueEvent（与 issue-create 同通路），把孵化批次重新点起来；
+//	① 停滞判据：open needs-triage > 0 且 RunState.Started 连续 N 轮（缺省 2 轮）不变 →
+//	   补发一次 GhIssueEvent（与 issue-create 同通路），把预备批次重新点起来；
 //	② 显式告警：同一次停滞再发一条 Escalate（stable dedup key，不含时间戳——issue #88
 //	   口径），不再只依赖 watchdog mtime；
 //	③ 有界去重：一次停滞段只发一轮，started 推进/issue 清零即复位；dedup key 只由
-//	   repo+started 决定，同源同段跨拍不刷屏。
+//	   repo+started 决定，同源同段跨轮不刷屏。
 //
 // 纯判定 + 出站，不采集（采集在装配层 cmd/cored/patrolauto.go）：采集失败=样本缺席，
 // 本探针按「无活可孵」零动作，不因单源缺口伪造 stalled。零值不可用，经
@@ -27,7 +27,7 @@ import (
 )
 
 const (
-	// IncubatorDefaultStallRounds 缺省停滞拍数（issue #128 建议 1：2 个巡检周期内不变）。
+	// IncubatorDefaultStallRounds 缺省停滞轮数（issue #128 建议 1：2 个巡检周期内不变）。
 	IncubatorDefaultStallRounds = 2
 	// IncubatorReviveType 补发事件类型（与 scheme 注册词/auto-audit 批次事件同源，零新类型）。
 	IncubatorReviveType = AutoAuditEventType // GhIssueEvent
@@ -54,16 +54,16 @@ type IncubationResult struct {
 	At              time.Time `json:"at"`
 	Started         int64     `json:"started"`
 	OpenNeedsTriage int       `json:"openNeedsTriage"`
-	Stalled         bool      `json:"stalled"`   // 本拍命中停滞判据（含未达拍数/本段已发）
-	Revived         bool      `json:"revived"`   // 本拍真补发了 GhIssueEvent
-	Escalated       bool      `json:"escalated"` // 本拍真补发了 Escalate
+	Stalled         bool      `json:"stalled"`   // 本轮命中停滞判据（含未达轮数/本段已发）
+	Revived         bool      `json:"revived"`   // 本轮真补发了 GhIssueEvent
+	Escalated       bool      `json:"escalated"` // 本轮真补发了 Escalate
 	Reason          string    `json:"reason"`
 	ReviveKey       string    `json:"reviveKey,omitempty"`
 	EscalateKey     string    `json:"escalateKey,omitempty"`
 }
 
-// IncubationProbe 孵化活性探针（并发安全；零值不可用，经 NewIncubationProbe 构建）。
-// 状态只在进程内存：重启后首拍重新基线（不因重启伪造停滞），事件总线 dedup 兜住
+// IncubationProbe 预备活性探针（并发安全；零值不可用，经 NewIncubationProbe 构建）。
+// 状态只在进程内存：重启后首轮重新基线（不因重启伪造停滞），事件总线 dedup 兜住
 // 重启瞬间的重复补发。
 type IncubationProbe struct {
 	Repo        string
@@ -74,7 +74,7 @@ type IncubationProbe struct {
 	primed    bool // 是否已建立 started 基线
 	last      IncubationResult
 	lastStart int64
-	rounds    int  // started 未变的连续拍数
+	rounds    int  // started 未变的连续轮数
 	episode   bool // 当前停滞段是否已发过一轮（有界）
 }
 
@@ -104,7 +104,7 @@ func (p *IncubationProbe) reset(started int64) {
 }
 
 // Observe 一拍判定：更新停滞段状态，命中则发补发事件+告警（各段仅一轮）。
-// error 只代表出站失败（发布缺口可见，不影响状态推进；失败段不重试由下拍新段或总线
+// error 只代表出站失败（发布缺口可见，不影响状态推进；失败段不重试由下轮新段或总线
 // dedup 决定，绝不因错误伪造已补发）。
 func (p *IncubationProbe) Observe(snap IncubationSnapshot) (IncubationResult, error) {
 	if p == nil {
@@ -120,7 +120,7 @@ func (p *IncubationProbe) Observe(snap IncubationSnapshot) (IncubationResult, er
 		p.last = res
 		return res, nil
 	}
-	// 首拍只建基线：进程重启/首次装配不立即伪造停滞。
+	// 首轮只建基线：进程重启/首次装配不立即伪造停滞。
 	if !p.primed {
 		p.primed = true
 		p.reset(snap.Started)
@@ -139,7 +139,7 @@ func (p *IncubationProbe) Observe(snap IncubationSnapshot) (IncubationResult, er
 	// open needs-triage > 0 且 started 连续不变 → 停滞段推进。
 	p.rounds++
 	res.Stalled = true
-	res.Reason = fmt.Sprintf("open-needs-triage=%d started=%d 连续 %d 拍无新 run",
+	res.Reason = fmt.Sprintf("open-needs-triage=%d started=%d 连续 %d 轮无新 run",
 		snap.OpenNeedsTriage, snap.Started, p.rounds)
 	if p.rounds < p.StallRounds || p.episode || p.Sink == nil {
 		p.last = res
@@ -170,12 +170,12 @@ func (p *IncubationProbe) Observe(snap IncubationSnapshot) (IncubationResult, er
 	}
 	var errs []error
 	if err := p.Sink.Publish(revive); err != nil {
-		errs = append(errs, fmt.Errorf("补发孵化批次事件失败: %w", err))
+		errs = append(errs, fmt.Errorf("补发预备批次事件失败: %w", err))
 	} else {
 		res.Revived, res.ReviveKey = true, revive.DedupKey
 	}
 	if err := p.Sink.Publish(escalate); err != nil {
-		errs = append(errs, fmt.Errorf("孵化停滞告警失败: %w", err))
+		errs = append(errs, fmt.Errorf("预备停滞告警失败: %w", err))
 	} else {
 		res.Escalated, res.EscalateKey = true, escalate.DedupKey
 	}

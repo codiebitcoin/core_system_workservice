@@ -1,6 +1,6 @@
 // nodeexecuterun_test.go —— unit: nodeExecute 独立执行面验收：落点挂起（nodeExecute-run）
 // → 回执续行（nodeExecute-resume + sha Note）/ 失败留挂起（nodeExecute-error）；
-// 零翻转=Runner 缺席照旧纯查表推进。与 connectops 词形零复用。
+// 零翻转=Runner 缺席照旧纯查表推进。与 connectops 形态零复用。
 package workflow
 
 import (
@@ -56,7 +56,7 @@ func TestNodeExecuteSuspendResume(t *testing.T) {
 	st := runs.State()
 	last := st.Runs[len(st.Runs)-1]
 	if last.Phase != "Executing" || last.Status != RunSuspended || last.SuspendWhy != SuspendNodeExecute {
-		t.Fatalf("落点相位/状态/因由=%s/%s/%s，欲 Executing/suspended/nodeExecute", last.Phase, last.Status, last.SuspendWhy)
+		t.Fatalf("落点相位/状态/原因=%s/%s/%s，欲 Executing/suspended/nodeExecute", last.Phase, last.Status, last.SuspendWhy)
 	}
 	if h := last.History[len(last.History)-1]; h.On != EdgeNodeExecuteRun {
 		t.Fatalf("落点行 on=%s，欲 %s", h.On, EdgeNodeExecuteRun)

@@ -25,7 +25,7 @@ import (
 // connectorAuthBridge usersys.ConnectorAuthFace 实现（cored 装配侧注入 usersys.New）。
 type connectorAuthBridge struct {
 	repo    connectorOpsSource
-	secrets secretResolver // secret: 词形解析面（nil=env 声明含 secret: 引用时显式报错不外呼）
+	secrets secretResolver // secret: 形态解析面（nil=env 声明含 secret: 引用时显式报错不外呼）
 	managed *objectmanager.Manager
 	scheme  *scheme.Scheme
 	cache   usersys.DirectoryCache
@@ -46,7 +46,7 @@ type connectorOpsSource interface {
 	List(ctx context.Context, kind, scope string) ([]*repository.Object, error)
 }
 
-// newConnectorAuthBridge 装配（repo 缺席=nil face——connector: 词形一律不命中，fail-closed）。
+// newConnectorAuthBridge 装配（repo 缺席=nil face——connector: 形态一律不命中，fail-closed）。
 func newConnectorAuthBridge(repo connectorOpsSource, secrets secretResolver) *connectorAuthBridge {
 	if repo == nil {
 		return nil

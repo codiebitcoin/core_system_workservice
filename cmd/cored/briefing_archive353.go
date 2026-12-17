@@ -1,16 +1,16 @@
-// briefing_archive353.go —— #353 P1：briefing/预制上下文全文侧车落稿（判据：产物应能
+// briefing_archive353.go —— #353 P1：briefing/预制上下文全文侧车写入（判据：产物应能
 // 还原流程——「决策基于什么输入」必须可审计）。
 //
 // 会话当时看到什么（briefing 实体、contextPack 装配包全文、job 作业声明）此前零留档，
 // 只能翻宿主日志碰运气。本件在 service 派发时把「会话输入面」全文无损包装为 SessionLog
-// 对象落 docs DB（不摘要不加工——与 #276 raw session 落稿同款纪律）：
-//   - 对象名 run<N>-<node>-briefing（同 run 同节点幂等锚，重派覆写留最新词形）；
+// 对象落 docs DB（不摘要不加工——与 #276 raw session 写入同款纪律）：
+//   - 对象名 run<N>-<node>-briefing（同 run 同节点幂等锚，重派覆写留最新形态）；
 //   - spec.briefing/spec.contextPack/spec.job 三段全文 + spec.contextPackNote（装配摘要）；
 //   - RecordRawSession 登记 RawSessionRef（Role=briefing 侧车）→ run 页节点卡可展开；
-//   - 失败闸路径（issue 不可读/作业缺席）先落稿再终止——被拦截会话的「本来会看到什么」
+//   - 失败闸路径（issue 不可读/作业缺席）先写入再终止——被拦截会话的「本来会看到什么」
 //     也留痕，复盘闸判定有据。
 //
-// 落稿失败只 stderr 注记不阻断派发（旁路留痕面——主链零翻转）。
+// 写入失败只 stderr 注记不阻断派发（旁路留痕面——主链零翻转）。
 package main
 
 import (
@@ -25,12 +25,12 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// briefingDocName briefing 侧车对象名（同 run 同节点幂等锚——重派覆写留最新词形）。
+// briefingDocName briefing 侧车对象名（同 run 同节点幂等锚——重派覆写留最新形态）。
 func briefingDocName(runN int64, node string) string {
 	return "run" + fmt.Sprint(runN) + "-" + slugNodeFor353(node) + "-briefing"
 }
 
-// slugNodeFor353 节点名 slug 化（与 sessionRawDocName 同词形规则——非 [a-z0-9-] 折 '-'）。
+// slugNodeFor353 节点名 slug 化（与 sessionRawDocName 同形态规则——非 [a-z0-9-] 折 '-'）。
 func slugNodeFor353(node string) string {
 	var b strings.Builder
 	for _, r := range strings.ToLower(strings.TrimSpace(node)) {
@@ -48,14 +48,14 @@ func slugNodeFor353(node string) string {
 }
 
 // archiveBriefing 把派发会话的输入面（briefing/contextPack/job）全文落 SessionLog 侧车。
-// repo/runs 缺席=零动作（旁路面不阻断派发）；返回 docName（落稿成功）或空串（缺席/失败）。
+// repo/runs 缺席=零动作（旁路面不阻断派发）；返回 docName（写入成功）或空串（缺席/失败）。
 func archiveBriefing(repo repository.Repository, runs *workflow.RunLog, run workflow.RunRecord,
 	node string, phase string, brief, cp map[string]any, job string, note string) string {
 	if repo == nil || runs == nil || run.Run <= 0 {
 		return ""
 	}
 	if len(brief) == 0 && len(cp) == 0 && strings.TrimSpace(job) == "" {
-		return "" // 三面全空=无输入面可落（不落空壳冒充已留档）
+		return "" // 三面全空=无输入面可落（不落空壳谎称已留档）
 	}
 	docName := briefingDocName(run.Run, node)
 	capturedAt := time.Now().UTC().Format(time.RFC3339Nano)
@@ -100,7 +100,7 @@ func archiveBriefing(repo repository.Repository, runs *workflow.RunLog, run work
 	doc.Spec.Workflow = run.Workflow
 	doc.Spec.Node = node
 	doc.Spec.Phase = phase
-	doc.Spec.Status = "briefing" // 派发输入面词形（非会话实录——只读留痕）
+	doc.Spec.Status = "briefing" // 派发输入面形态（非会话实录——只读留痕）
 	doc.Spec.CapturedAt = capturedAt
 	doc.Spec.Format = "raw"
 	doc.Spec.Note = note
@@ -122,7 +122,7 @@ func archiveBriefing(repo repository.Repository, runs *workflow.RunLog, run work
 		Content: content,
 	}
 	if old, gerr := repo.Get(ctx, "SessionLog", "global", docName); gerr == nil && old != nil {
-		obj.ResourceVersion = old.ResourceVersion // 同 run 同节点重入带旧 RV 覆写（最新词形胜出）
+		obj.ResourceVersion = old.ResourceVersion // 同 run 同节点重入带旧 RV 覆写（最新形态胜出）
 	}
 	if _, _, err := repo.Write(ctx, obj, "workflow-engine", fmt.Sprintf("briefing:run:%d:%s", run.Run, node)); err != nil {
 		return ""
@@ -158,7 +158,7 @@ func archiveBriefing(repo repository.Repository, runs *workflow.RunLog, run work
 	return docName
 }
 
-// mapKeysSorted map 键名排序（summary 词形确定性）。
+// mapKeysSorted map 键名排序（summary 形态确定性）。
 func mapKeysSorted(m map[string]any) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {
@@ -168,10 +168,10 @@ func mapKeysSorted(m map[string]any) []string {
 	return out
 }
 
-// briefingNote353 落稿注记词形（#353 溯源——谁在什么闸前落的输入面留档）。
+// briefingNote353 写入注记形态（#353 溯源——谁在什么闸前落的输入面留档）。
 func briefingNote353(gate string) string {
 	if strings.TrimSpace(gate) == "" {
 		return "service 派发输入面全文留档（#353：briefing/contextPack/job——会话决策基于什么输入可审计）"
 	}
-	return "service 派发输入面全文留档（#353；派发被闸拦截——拦截因由见 run 轨迹，本文档=被拦截会话本会看到的输入）: " + strings.TrimSpace(gate)
+	return "service 派发输入面全文留档（#353；派发被闸拦截——拦截原因见 run 轨迹，本文档=被拦截会话本会看到的输入）: " + strings.TrimSpace(gate)
 }

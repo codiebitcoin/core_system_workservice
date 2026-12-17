@@ -14,7 +14,7 @@
 //   ⑤ 凭据来源形态：checkCredentialSource（Provider 写面同闸，provider.md 规则 2）。
 //   ⑥ 工具回滚声明（H5）：WorkService.tools[] 的 undo:none / rollback.type=irreversible
 //      必填 description、policy≠never 且 type≠irreversible 必填 description|docRef、
-//      非幂等写 op 必填 rollback、枚举词形合法（workservice.md 规则 8/task-scheme.md 规则 8）；
+//      非幂等写 op 必填 rollback、枚举形态合法（workservice.md 规则 8/task-scheme.md 规则 8）；
 //   ⑦ ConnectorOps 声明（M13）：workserviceRef 在册（对上 WorkService 名）+ ops⊆tools
 //      （connector.md 规则 1/2——写面 HasOp 运行时防御之外的声明面闸）。
 // ⑥/⑦ 的解析与判定原语在同包 h5_lint.go；walk 后统一对账（ops 引用可前指 WorkService）。
@@ -428,10 +428,10 @@ func LintSchemeMirror(root string, authority []byte) (bool, *Finding, error) {
 
 // LintDocChain bundle 上游链警告闸（R-TYPE-4 / scheme v2.1 P1「链路先行」）：walk docsRoot
 // 全 yaml，凡 kind=Scheme 对象解析 spec 五上游指针（conceptRef/defineRef/docRef/validateRef/
-// templateRef，词形 core://|self://），逐指针判在场性——声明了但查无=链断裂 Finding（Code=chain）。
+// templateRef，形态 core://|self://），逐指针判在场性——声明了但查无=链断裂 Finding（Code=chain）。
 // **P1 严重度=warning**：返回值与阻断性 findings 分列，调用方（cored-lint）只出 WARNING 不进
 // 退出码——存量五指针迁移期警告不红灯（concepts/scheme.md §5 规则 9）。指针缺席≠断裂不报；
-// 词形不识别/core 仓根缺席=判不了不报（诚实降级）。判定原语=scheme.DocChain（单一真相）。
+// 形态不识别/core 仓根缺席=判不了不报（诚实降级）。判定原语=scheme.DocChain（单一真相）。
 func LintDocChain(root, coreRepoRoot string) ([]Finding, error) {
 	var warnings []Finding
 	walkErr := filepath.WalkDir(root, func(path string, d fs.DirEntry, ferr error) error {

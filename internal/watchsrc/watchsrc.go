@@ -7,8 +7,8 @@
 // 依赖方向（R-ENG-3）：驱动仓（用法型 connector）→ connectors 契约层 → 本桥只消费契约
 // 通道——驱动仓零总线依赖，总线面全部收敛在服务侧（cored 不 import 连接器仓的既有口径
 // 不被破坏：注册表枚举的是本仓已 import 的驱动实现）。
-// 缺省关断（装配旗标关断=零驱动零事件）：缺省不改既有行为面（规则 10 保险丝同款）。
-// 事件拍组合：watch 事件落 run 同拍即拍（workflow.md 规则 15 v0.30 段——拍面驱动源
+// 缺省关断（装配旗标关断=零驱动零事件）：缺省不改既有行为面（规则 10 保险机制同款）。
+// 事件轮组合：watch 事件落 run 同轮即轮（workflow.md 规则 15 v0.30 段——轮面驱动源
 // 集合扩展，零新开关）。
 package watchsrc
 
@@ -49,7 +49,7 @@ func New(bus *eventbus.Bus, sch *scheme.Scheme, srcs []Source) *Bridge {
 }
 
 // Enabled 桥是否开启：有源 ∧ 类型已注册（注册表闸门前置——未注册即不启动，声明先行的
-// 机械落点）。调用方据 stderr 报告开启/未开启因由。
+// 机械落点）。调用方据 stderr 报告开启/未开启原因。
 func (b *Bridge) Enabled() bool {
 	if b == nil || b.bus == nil || b.sch == nil || len(b.srcs) == 0 {
 		return false
@@ -85,7 +85,7 @@ func (b *Bridge) Run(ctx context.Context) {
 }
 
 // drain 单源排干：驱动事件逐条桥接发布（发布失败不中断排干——可丢语义，event.md §1：
-// 事件可丢、可重、可乱序，系统正确性不依赖它；下一拍驱动重报同因由 dedupKey 聚合兜底）。
+// 事件可丢、可重、可乱序，系统正确性不依赖它；下一轮驱动重报同原因 dedupKey 聚合兜底）。
 func (b *Bridge) drain(ctx context.Context, s Source) {
 	for {
 		select {
@@ -101,7 +101,7 @@ func (b *Bridge) drain(ctx context.Context, s Source) {
 }
 
 // publish 服务侧桥接：类型闸门 → 事件构造（source/level 服务侧判定——审计事实不是驱动
-// 参数；dedupKey=驱动侧因由声明透传——同因聚合防外部抖动风暴，规则 1/§3；detail 不进
+// 参数；dedupKey=驱动侧原因声明透传——同因聚合防外部抖动风暴，规则 1/§3；detail 不进
 // 总线——规则 2 事件只带指针，消费者被叫醒后自己看现实）→ 总线发布（同主干：窗口去重/
 // 订阅派发/event_log 归档）。
 func (b *Bridge) publish(s Source, ev connectors.Event) error {
@@ -113,7 +113,7 @@ func (b *Bridge) publish(s Source, ev connectors.Event) error {
 		Type:     EventType,
 		Source:   EventSource,
 		Involved: s.Involved,
-		DedupKey: ev.DedupKey,     // 驱动侧因由声明（空=永不聚合，eventbus 既有口径）
+		DedupKey: ev.DedupKey,     // 驱动侧原因声明（空=永不聚合，eventbus 既有口径）
 		Level:    et.DefaultLevel, // 注册表缺省投影（ExternalChanged→info）；空值由总线归一 info
 	}
 	return b.bus.Publish(&e)

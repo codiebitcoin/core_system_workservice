@@ -5,13 +5,13 @@
 // 调一个超时要上宿主改 env 重启。本文件把这些行为参数收进 scheme 声明面：
 //
 //	取值优先级单点：scheme 声明 > 缺省（2026-12-17 用户令：兼容窗口关闭——「没有 env 不读
-//	env」，治理参数一律走 scheme 声明；本文件不再读任何 CORE_* env，env 词形作废）。
+//	env」，治理参数一律走 scheme 声明；本文件不再读任何 CORE_* env，env 形态作废）。
 //	规则依据：rule/backend/env.md R-ENV-1/R-ENV-2（没有 env 不读 env；行为参数=必须 scheme）。
-//	热刷新：sweep 循环每拍现读 / allowProduction·stuckTTL 每次受理现读 /
-//	nodeExecute 上限每次调用现读——sch.Replace 后下一拍/下一次即生效零重启。
+//	热刷新：sweep 循环每轮现读 / allowProduction·stuckTTL 每次受理现读 /
+//	nodeExecute 上限每次调用现读——sch.Replace 后下一轮/下一次即生效零重启。
 //	例外（装配期读，非热）：ingest.semanticDedup（总线装配一次）——标注见字段注释。
 //
-// 词形（scheme.yaml runtime.runGovernance 段同源）：
+// 形态（scheme.yaml runtime.runGovernance 段同源）：
 //
 //	runGovernance:
 //	  sweep:       {apply: false, archiveDays: 7, stuckTTL: 6h}   # apply=true 才真收敛挂起 run；archiveDays=0 关归档
@@ -26,8 +26,8 @@
 //	  judgeOnlyVisibility: default-hidden                         # 仅判定 run 列表默认可见性（proposal
 //	                                                              # judge-run-visibility：default-visible=完整列表；
 //	                                                              # default-hidden/缺省=控制台默认收起仅判定运行；
-//	                                                              # 残缺词形 fail-open 保留记录。无 env 词形）
-//	  sprint:      {enabled: false, tickInterval: 5m, fanoutMaxConcurrent: 6}  # #413 第 7 项冲刺模式（enabled=true 时拍间隔 30m→5m、fanout 并发拉到 6；结束翻回 false 恢复既有缺省）
+//	                                                              # 残缺形态 fail-open 保留记录。无 env 形态）
+//	  sprint:      {enabled: false, tickInterval: 5m, fanoutMaxConcurrent: 6}  # #413 第 7 项冲刺模式（enabled=true 时轮间隔 30m→5m、fanout 并发拉到 6；结束翻回 false 恢复既有缺省）
 package scheme
 
 import (
@@ -38,7 +38,7 @@ import (
 
 // RunGovernanceConfig 运行治理生效配置（scheme 声明 > 缺省——2026-12-17 用户令：不读 env）。
 type RunGovernanceConfig struct {
-	// SweepApply 挂起 run 超时收敛是否真写（缺省 false=dry-run 只统计——安全词形）。
+	// SweepApply 挂起 run 超时收敛是否真写（缺省 false=dry-run 只统计——安全形态）。
 	SweepApply bool
 	// SweepArchiveDays 终态 run 归档天数（0=关闭归档；缺省 7）。
 	SweepArchiveDays int
@@ -48,7 +48,7 @@ type RunGovernanceConfig struct {
 	RunRateMax int
 	// RunRateWindow 产出限速滑动窗口（缺省 1m）。
 	RunRateWindow time.Duration
-	// NodeExecuteTimeout 单节点执行预算（缺省 5m；sweep 放大口径同源 +10m 溢出保险丝）。
+	// NodeExecuteTimeout 单节点执行预算（缺省 5m；sweep 放大口径同源 +10m 溢出保险机制）。
 	//
 	NodeExecuteTimeout time.Duration
 	// ServiceSuspendTimeout service 会话挂起阈值（缺省 30m——issue #413 第 3 项：spawn
@@ -58,7 +58,7 @@ type RunGovernanceConfig struct {
 	//
 	ServiceSuspendTimeout time.Duration
 	// ServiceProbeInterval service 挂起 pid 探活先行间隔（#337——service 挂起超此间隔即对
-	// 在途拉起投影的 pid:<n> 锚探活：死会话提前 service-retry/终态，不再等满 suspendTimeout；
+	// 在途启动投影的 pid:<n> 锚探活：死会话提前 service-retry/终态，不再等满 suspendTimeout；
 	// 活会话/锚缺席/非 pid 锚=零翻转走既有阈值路径。缺省 5m——死会话重试 <10m 达标）。
 	//
 	ServiceProbeInterval time.Duration
@@ -83,20 +83,20 @@ type RunGovernanceConfig struct {
 	// 装配期读一次（总线构造），非热刷新。
 	IngestSemanticDedup bool
 	// SprintEnabled 冲刺模式总开关（issue #413 第 7 项：workflow run 参数 sprint:true 的
-	// scheme 声明形——开启后 gh-issue-trigger 全量重扫拍间隔收窄到 SprintTickInterval、
-	// fanout 扇出并发上限拉到 SprintFanoutMaxConcurrent；结束回落=声明翻回 false 即恢复
+	// scheme 声明形——开启后 gh-issue-trigger 全量重扫轮间隔收窄到 SprintTickInterval、
+	// fanout 派发并发上限拉到 SprintFanoutMaxConcurrent；结束回落=声明翻回 false 即恢复
 	// 既有 30m 缺省与既有 --fanout-concurrency 值，缺省 false=零翻转不改既有行为面）。
 	SprintEnabled bool
-	// SprintTickInterval 冲刺期 gh-issue-trigger 拍间隔（缺省 5m；声明值仅收窄不放大——
+	// SprintTickInterval 冲刺期 gh-issue-trigger 轮间隔（缺省 5m；声明值仅收窄不放大——
 	// declared interval 更短时以声明为准）。
 	SprintTickInterval time.Duration
-	// SprintFanoutMaxConcurrent 冲刺期 fanout 扇出并发上限（缺省 6；只抬升不收窄——
+	// SprintFanoutMaxConcurrent 冲刺期 fanout 派发并发上限（缺省 6；只抬升不收窄——
 	// 装配 --fanout-concurrency 已更高时以装配值为准）。
 	SprintFanoutMaxConcurrent int
 	// JudgeOnlyVisibility 仅判定 run 列表默认可见性（proposal judge-run-visibility——
-	// 声明词形 default-hidden | default-visible；缺省空=未配置，控制台默认收起仅判定 run。
-	// 声明残缺（非法词形）=读面按 default-visible 处理——fail-open 保留记录，不静默收起。
-	// 本字段是控制台视图语义，不是执行预算——不涉 env 词形。
+	// 声明形态 default-hidden | default-visible；缺省空=未配置，控制台默认收起仅判定 run。
+	// 声明残缺（非法形态）=读面按 default-visible 处理——fail-open 保留记录，不静默收起。
+	// 本字段是控制台视图语义，不是执行预算——不涉 env 形态。
 	JudgeOnlyVisibility string
 	// DebugFanoutJoin fanout join 诊断日志（runGovernance.debug.fanoutJoin=true 时
 	// advance join 判定逐候选打日志；缺省 false=零翻转）。
@@ -107,7 +107,7 @@ type RunGovernanceConfig struct {
 }
 
 // JudgeOnlyCollapse 仅判定 run 是否默认收起（读面单点："" 未配置=default-hidden 语义收起；
-// "default-hidden"=收起；"default-visible"=完整列表；其它残缺词形=fail-open 保留记录不收起）。
+// "default-hidden"=收起；"default-visible"=完整列表；其它残缺形态=fail-open 保留记录不收起）。
 func (c RunGovernanceConfig) JudgeOnlyCollapse() bool {
 	switch c.JudgeOnlyVisibility {
 	case "", "default-hidden":
@@ -140,7 +140,7 @@ func RunGovernanceDefaults() RunGovernanceConfig {
 }
 
 // RunGovernance 从 spec.runtime.runGovernance 热读生效配置（nil scheme=纯缺省——
-// 2026-12-17 用户令「没有 env 不读 env」：本域零 env 读点，env 词形作废）。
+// 2026-12-17 用户令「没有 env 不读 env」：本域零 env 读点，env 形态作废）。
 func (s *Scheme) RunGovernance() RunGovernanceConfig {
 	c := RunGovernanceDefaults()
 	if s == nil || s.Spec.Runtime == nil {
@@ -208,7 +208,7 @@ func (s *Scheme) RunGovernance() RunGovernanceConfig {
 				c.SprintFanoutMaxConcurrent = n
 			}
 		}
-		if m, ok := rt["debug"].(map[string]any); ok { // 诊断开关（诊断词形也是声明面——不读 env）
+		if m, ok := rt["debug"].(map[string]any); ok { // 诊断开关（诊断形态也是声明面——不读 env）
 			if v, ok := m["fanoutJoin"]; ok {
 				c.DebugFanoutJoin = asGovernanceBool(v, c.DebugFanoutJoin)
 			}
@@ -216,7 +216,7 @@ func (s *Scheme) RunGovernance() RunGovernanceConfig {
 				c.DebugSweep = asGovernanceBool(v, c.DebugSweep)
 			}
 		}
-		if m, ok := rt["judgeOnlyVisibility"]; ok { // 仅判定 run 列表默认可见性（词形校验在读面 JudgeOnlyCollapse——残缺 fail-open）
+		if m, ok := rt["judgeOnlyVisibility"]; ok { // 仅判定 run 列表默认可见性（形态校验在读面 JudgeOnlyCollapse——残缺 fail-open）
 			if s, ok := m.(string); ok {
 				c.JudgeOnlyVisibility = strings.TrimSpace(s)
 			} else {
@@ -232,7 +232,7 @@ func (s *Scheme) RunGovernance() RunGovernanceConfig {
 	return c
 }
 
-// asGovernanceBool 声明词形 bool（true/false/"1"/"0"）；残缺回落传入缺省。
+// asGovernanceBool 声明形态 bool（true/false/"1"/"0"）；残缺回落传入缺省。
 func asGovernanceBool(v any, def bool) bool {
 	switch t := v.(type) {
 	case bool:
@@ -245,7 +245,7 @@ func asGovernanceBool(v any, def bool) bool {
 	return def
 }
 
-// governanceInt 声明词形 int（int/int64/float64/数字字符串）；残缺 ok=false。
+// governanceInt 声明形态 int（int/int64/float64/数字字符串）；残缺 ok=false。
 func governanceInt(v any) (int, bool) {
 	switch t := v.(type) {
 	case int:
@@ -262,7 +262,7 @@ func governanceInt(v any) (int, bool) {
 	return 0, false
 }
 
-// governanceDuration 声明词形=Go duration 字面量（6h/30m——taskScheduler.leaseTtl 同源）；
+// governanceDuration 声明形态=Go duration 字面量（6h/30m——taskScheduler.leaseTtl 同源）；
 // 残缺 ok=false。
 func governanceDuration(v any) (time.Duration, bool) {
 	if str, ok := v.(string); ok {

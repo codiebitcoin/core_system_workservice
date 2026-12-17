@@ -1,9 +1,9 @@
 /* meta-header.js —— 文档元数据公用 header 组件（2026-11-28 用户裁决：所有文档都有
- * metadatainfo 侧车——tag/创建时间/提交 agent/提交人/相应 ref 等原数据要上屏，公用一个好 header）。
+ * metadatainfo 侧车——tag/创建时间/提交 agent/提交人/相应 ref 等原数据要展示，公用一个好 header）。
  * 数据源：①frontmatter 现解析（docType/scope/title/tags/importance/ownerRefs——R-DOC-6 侧车
- * 导出词形，git 设计文档与 DB 对象同源通用）；②/v1/doc-history（创建时间=最早 rev 行 at、
+ * 导出形态，git 设计文档与 DB 对象同源通用）；②/v1/doc-history（创建时间=最早 rev 行 at、
  * 最近提交=最新 rev 行 fieldManager/at——issue #23 修正取反导致的时间线倒挂）；git 文档无
- * author 词形=HEAD sha 诚实。纯函数 node 直测；一切动态文本 esc——零原文直插；缺席
+ * author 形态=HEAD sha 诚实。纯函数 node 直测；一切动态文本 esc——零原文直插；缺席
  * 字段整行不渲染（零编造）。 */
 import { esc, trunc, relAge, issueExternalURL } from '../core/format.js';
 import { chip, chipGo, kindBadge, tagRoute, objRoute } from './chips.js';
@@ -12,7 +12,7 @@ import { t as tr } from '../core/i18n.js';
 /* 2026-12-03 用户令「设计文档也有 tag 和 tag 相关性」：可选热力渲染（背景色=相关度）。 */
 import { tagHeatHtml } from '../screens/docs-pane.js';
 
-/** frontmatter → 元数据（纯函数；tags/importance/ownerRefs 三词形兼容——对象 {tag,tag_type} 对、
+/** frontmatter → 元数据（纯函数；tags/importance/ownerRefs 三形态兼容——对象 {tag,tag_type} 对、
  * 裸字符串数组、根/metadata 区双落位）。 */
 /** 设计文档是「仓+路径」寻址（kind=DesignDoc、scope=<repo>、name=<repo 内路径>），不是对象版本账：
  * 它的历史在 git，不在 /v1/doc-history（该面按 kind/scope/name 查**对象**，查不到就是 404）。
@@ -109,7 +109,7 @@ export function metaHeaderHtml(meta, history) {
   if (h.rv != null) ident.push(chip('r' + String(h.rv), 'mute'));
   if (h.head) ident.push(chip((h.headSha ? 'HEAD ' + String(h.headSha).slice(0, 8) : 'HEAD'), 'mute'));
   parts.push('<div class="mh-ident">' + ident.join(' ') + '</div>');
-  // 行 2：账（创建时间 · 最近提交 fieldManager=提交人/agent 词形——零编造缺席不渲染）
+  // 行 2：账（创建时间 · 最近提交 fieldManager=提交人/agent 形态——零编造缺席不渲染）
   const ledger = [];
   if (h.createdAt) ledger.push('<span>' + esc(tr('创建 ')) + '<span class="mono" title="' + esc(String(h.createdAt)) + '">' + esc(String(h.createdAt).replace('T', ' ').slice(0, 16)) + (relAge(h.createdAt) ? ' · ' + esc(relAge(h.createdAt)) : '') + '</span></span>');
   if (h.lastAt || h.lastBy) {
@@ -121,7 +121,7 @@ export function metaHeaderHtml(meta, history) {
   if (ledger.length) parts.push('<div class="mh-ledger small faint">' + ledger.join(' <span class="mh-dot">·</span> ') + '</div>');
   // 行 3：tags + importance（tag 可点跳聚合页；frontmatter 缺=侧车补源）
   if ((tags && tags.length) || importance != null) {
-    // tagHeat 提供时走热力框（背景色=相关度，越红越相关）；缺席=原 chip 词形零翻转。
+    // tagHeat 提供时走热力框（背景色=相关度，越红越相关）；缺席=原 chip 形态零翻转。
     const heat = (history && history.tagHeat) || null;
     const tagHtml = heat
       ? tagHeatHtml((tags || []).map((x) => x.tag), heat, {})
@@ -155,7 +155,7 @@ export function metaHeaderHtml(meta, history) {
 }
 
 /** paintMetaHeader DOM 助手：即paint frontmatter 元数据 → doc-history 异步补账（创建/最近提交）。
- * headInfo={head,headSha,sidecar}（git 设计文档带 HEAD 词形+侧车 meta 投影）。
+ * headInfo={head,headSha,sidecar}（git 设计文档带 HEAD 形态+侧车 meta 投影）。
  * 槽缺席（无 DOM）安全 no-op；对象无 frontmatter（纯 YAML 对象）=只画身份+账两行。 */
 export function paintMetaHeader(slot, ctx, ref, content, headInfo) {
   if (!slot) return;
@@ -177,7 +177,7 @@ export function paintMetaHeader(slot, ctx, ref, content, headInfo) {
   ctx.api.docHistory(ref.kind, ref.scope, ref.name).then((r) => {
     if (!slot.isConnected || (typeof location !== 'undefined' ? location.hash : '') !== stamp) return;
     const rows = (r && r.ok && Array.isArray(r.data && (r.data.rows || r.data.history || r.data.items))) ? (r.data.rows || r.data.history || r.data.items) : (r && r.ok && Array.isArray(r.data) ? r.data : []);
-    if (!rows.length) return; // 无账=保持 frontmatter 词形（新建对象首次落库前）
+    if (!rows.length) return; // 无账=保持 frontmatter 形态（新建对象首次入库前）
     // API 逐次账按 rev 降序：rows[0]=最新一行（最近提交），rows[last]=最早一行（创建）。
     // issue #23 时间线倒挂根因=此前把两者取反（创建取最新行/最近提交取最早行），
     // 导致 header 显示「创建 10:04 · 最近提交 09:04」——修正为创建取最早、提交取最新。
@@ -195,5 +195,5 @@ export function paintMetaHeader(slot, ctx, ref, content, headInfo) {
         if (c && c.go) c.go(n.getAttribute('data-go'));
       });
     });
-  }).catch(() => { /* 账缺席=保持现词形 */ });
+  }).catch(() => { /* 账缺席=保持现形态 */ });
 }

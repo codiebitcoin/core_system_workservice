@@ -20,14 +20,14 @@ let treeSchemeFetched = false;      // GET /v1/scheme 投影现读一次（失�
 let treeSchemeProjection = null;    // 现读到的 scheme 投影（分类口径 #109）
 const dd = { cache: new Map() }; // designdoc 工作台态（HEAD 现读——cache 仅防抖同屏重绘）
 /* ---------- 系统树落点：对象 → 设计仓文档「显式映射」（#73） ----------
- * 旧实现把 ServiceDesc 硬编码成 core_design/goal.md + repoOfScope 词形猜仓，sqlite 在册
+ * 旧实现把 ServiceDesc 硬编码成 core_design/goal.md + repoOfScope 形态猜仓，sqlite 在册
  * 对象与设计仓 .md 各自在册却无 key 关联。现改为读后端权威映射 GET /v1/docmap
  * （scheme docTypes + 设计仓文档索引派生，见 apiserver/docmap.go）；缺映射=诚实「未关联
  * 设计文档」空态，绝不回退 goal.md。 */
 let treeDocMap = Object.create(null);   // { 'Kind|scope|name': {repo, path} }——服务端投影，前端不自建
 let treeDocMapFetched = false;          // 单次现读（展开树/重进不重复拉取）
 
-// 通用文档名（scheme docType 词形投影：goal/desc/rule…）——它们是文档类型载体，不是对象落点。
+// 通用文档名（scheme docType 形态投影：goal/desc/rule…）——它们是文档类型载体，不是对象落点。
 const DOCMAP_GENERIC_NAMES = new Set(['readme', 'index', 'overview', 'goal', 'desc', 'rule', 'metrics', 'auth', 'memory']);
 
 /** 设计仓文档索引 + 在册对象 → 显式映射（后端未接线时的同源降级派生，非硬编码落点）。
@@ -367,11 +367,11 @@ function treeScreen(el, ctx) {
 export function designDocActionsHtml(sel) {
   if (!sel || !sel.repo || !sel.path) return '';
   if (sel.readOnly) return '';
-  /* #280：功能巡检落稿入口（异常/优化/失效分 scope 核对）。 */
+  /* #280：功能巡检写入入口（异常/优化/失效分 scope 核对）。 */
   return '<button type="button" class="btn btn-primary sm" data-dd-chatfix title="' +
     esc(tr('打开三栏修改页：左原文件 / 中对话 / 右元信息与相关性')) + '">' + esc(tr('修改文档')) + '</button> ' +
     '<a class="btn btn-chip sm" href="#/designdoc-inspection/' + encodeURIComponent(sel.repo) + '/' + encodeURIComponent(sel.path) +
-    '" title="' + esc(tr('异常/优化/失效 分 scope 核对，结论以建议落稿')) + '">' + esc(tr('功能巡检')) + '</a>';
+    '" title="' + esc(tr('异常/优化/失效 分 scope 核对，结论以建议写入')) + '">' + esc(tr('功能巡检')) + '</a>';
 }
 
 /** 2026-12-04 用户裁决：「修改文档」不再弹窗——进独立三栏详情页（左原文件 / 中对话 /
@@ -416,7 +416,7 @@ async function hydrateDesignDoc(el, ctx, repo, path) {
   }
   const content = data.content != null ? String(data.content) : (typeof res.data === 'string' ? res.data : '');
   // R-UX-10：正文先行——frontmatter 不再占首屏（原文折叠可查）。
-  // 元数据 header（2026-11-28 用户裁决）：metadatainfo 侧车上屏公用组件（HEAD 文档账=sha 诚实）。
+  // 元数据 header（2026-11-28 用户裁决）：metadatainfo 侧车展示公用组件（HEAD 文档账=sha 诚实）。
   box.removeAttribute('role');
   box.innerHTML = '<div data-dd-bodywrap>' + designPreviewHtml({ ...data, content }, { showPath: false, reader: true }) +
     '<footer class="design-doc-footer"><details><summary>' + esc(tr('文档信息')) +
@@ -432,7 +432,7 @@ async function hydrateDesignDoc(el, ctx, repo, path) {
     section.replaceWith(h2);
   });
   // 设计文档 tag 相关性（2026-12-03 用户令）：相关度=本屏已加载设计文档里该 tag 的命中占比
-  // （与文档库同一口径）；只加载 1 份时着不出差别——不硬造梯度，交给 tagHeatHtml 的因由说明。
+  // （与文档库同一口径）；只加载 1 份时着不出差别——不硬造梯度，交给 tagHeatHtml 的原因说明。
   const heatCorpus = [];
   if (dd && dd.cache && typeof dd.cache.forEach === 'function') {
     dd.cache.forEach((r, key) => {
@@ -587,7 +587,7 @@ export function plainFieldValue(v) {
 }
 
 /** #433 提案 landing 结构化行（展开面）：相位(target)/产物(ref)/其余字段逐 chip 出人话，
- * 复用既有 chip/chipGo 词形；有可追锚点再附跳转 chip。landing 缺席/非对象=空串不占位。 */
+ * 复用既有 chip/chipGo 形态；有可追锚点再附跳转 chip。landing 缺席/非对象=空串不占位。 */
 export function proposalLandingLineHtml(p) {
   const o = p && typeof p === 'object' ? p : {};
   const l = (o.landing && typeof o.landing === 'object' && !Array.isArray(o.landing)) ? o.landing : null;
@@ -676,7 +676,7 @@ export function proposalActionHtml(p) {
 /** 提案卡草稿面（req-proposal-discuss-and-reapply，纯函数）：
  * 只显示与本案同对象的真实草稿（kind/scope/name 全等或同 anchor），summary 来自后端而非编造；
  * 已 superseded 的旧稿显式「已作废（superseded by X）」——同源多稿收敛后可审计。
- * 无稿=空串（提案卡不画假 diff/假待批）。 */
+ * 无草稿=空串（提案卡不画假 diff/假待批）。 */
 export function proposalDraftHtml(ref, drafts) {
   const r = ref && typeof ref === 'object' ? ref : {};
   const list = Array.isArray(drafts) ? drafts : [];

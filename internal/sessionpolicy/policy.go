@@ -46,7 +46,7 @@ type Memory struct {
 	LessonsInChat bool   `json:"lessonsInChat,omitempty" yaml:"lessonsInChat,omitempty"`   // chat 会话声明消费经验回读（分区面仍按 scope/work/repo——chat 无分区=诚实缺席）
 }
 
-// Full 完全体判定（显式 mode=full；其余词形一律按既有 basic 配额装配——不猜）。
+// Full 完全体判定（显式 mode=full；其余形态一律按既有 basic 配额装配——不猜）。
 func (m Memory) Full() bool { return m.Enabled && m.Mode == "full" }
 
 func (m Memory) Uses(name string) bool { return m.Enabled && slices.Contains(m.Sources, name) }
@@ -115,7 +115,7 @@ func DefaultSpec(kind string) map[string]any {
 	return all[kind]
 }
 
-// DefaultSpecFull 完全体记忆内置词形（MemoryScheme/global/full 对象缺席时的兜底——
+// DefaultSpecFull 完全体记忆内置形态（MemoryScheme/global/full 对象缺席时的兜底——
 // 新部署未建对象也能以 full 口径装配；对象一经创建即以对象为准）。
 func DefaultSpecFull() map[string]any {
 	var all map[string]map[string]any

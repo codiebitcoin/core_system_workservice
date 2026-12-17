@@ -10,8 +10,8 @@
 //     完成度与剩余的草稿，重派会话由 service 桥随 briefing 注入，从 checkpoint 续跑而非
 //     从头重来。无证据=返回 nil（诚实缺席，不编造完成度）。
 //
-// 词形闭合：tier=default|large；checkpoint.word=checkpoint-resume。两边都是载荷词形，宿主
-// 与引擎按词形路由，不猜字符串。
+// 形态闭合：tier=default|large；checkpoint.word=checkpoint-resume。两边都是载荷形态，宿主
+// 与引擎按形态路由，不猜字符串。
 package workflow
 
 import (
@@ -23,7 +23,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 )
 
-// 预算分档词形与 checkpoint 续跑词形（载荷面与宿主 spawn 面共用词表）。
+// 预算分档形态与 checkpoint 续跑形态（载荷面与宿主 spawn 面共用词表）。
 const (
 	ServiceBudgetTierDefault = "default"
 	ServiceBudgetTierLarge   = "large"
@@ -88,7 +88,7 @@ func planScaleMinutes(plan map[string]any) int {
 	return 0
 }
 
-// scaleCount 声明面数字词形统一读点（int/int64/float64/数字串/切片长度/逗号串项数）。
+// scaleCount 声明面数字形态统一读点（int/int64/float64/数字串/切片长度/逗号串项数）。
 func scaleCount(v any) (int, bool) {
 	switch t := v.(type) {
 	case int:
@@ -122,7 +122,7 @@ func scaleCount(v any) (int, bool) {
 // CheckpointOf 收割点 checkpoint 稿（纯证据投影，调用方持 run 快照与在途投影）：
 //   - completed=末次起跑锚之后的真实轨迹行（on + 截断 note；无行则空数组不编造）；
 //   - session=该 run+落点节点的最近会话锚
-//   - remaining=诚实词形（未见完成回执即剩余未收口部分，按工作树/会话日志核对）；
+//   - remaining=诚实形态（未见完成回执即剩余未收口部分，按工作树/会话日志核对）；
 //   - 无任何证据（无轨迹行、无会话锚、无重试）=nil（零翻转，不产空稿）。
 //
 // 轨迹行是引擎账本事实；「完成度」只陈述账上可见的迁移，不猜会话内部进度。
@@ -195,7 +195,7 @@ func checkpointCompleted(hist []HistoryRow) ([]string, string) {
 	return out, tail
 }
 
-// CheckpointBriefText checkpoint 稿的人话词形（briefing 注入用——会话一眼看懂续跑边界）。
+// CheckpointBriefText checkpoint 稿的人话形态（briefing 注入用——会话一眼看懂续跑边界）。
 func CheckpointBriefText(cp map[string]any) string {
 	if cp == nil {
 		return ""

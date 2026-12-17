@@ -15,7 +15,7 @@
 //	   （无协议=不可实现，实现无契约即不可校验）。
 //
 // 附带 Interface 自身形状闸（判据 1）：invocation∈{cli,web,api}（缺席=缺省 api 合法）、
-// protocolDoc 非空、provides.impl 词形∈{builtin,ops}。
+// protocolDoc 非空、provides.impl 形态∈{builtin,ops}。
 package repository
 
 import (
@@ -38,11 +38,11 @@ type InterfaceDecl struct {
 // OpsProtocolRef 一份 OpsProtocol 文档投影（md frontmatter docType=OpsProtocol）。
 type OpsProtocolRef struct {
 	Path      string // docsRoot 相对路径
-	Name      string // 文件名词干（对象名词形）或 frontmatter metadata.name
+	Name      string // 文件名词干（对象名形态）或 frontmatter metadata.name
 	Interface string // metadata.interface ref（归属接口）
 }
 
-// IfaceProvide 一条 provides 声明（impl 词形 builtin|ops）。
+// IfaceProvide 一条 provides 声明（impl 形态 builtin|ops）。
 type IfaceProvide struct {
 	Interface string
 	Impl      string
@@ -82,7 +82,7 @@ type OpsIfaceAudit struct {
 	SatisfiedBy  []string // 满足链行："iface ← provider(...)"（可读对账行）
 }
 
-// opsIfaceLexeme 词汇表（invocation 词形 / impl 词形 / requires level 词形）。
+// opsIfaceLexeme 词汇表（invocation 形态 / impl 形态 / requires level 形态）。
 var (
 	invocationLexemes = map[string]bool{"cli": true, "web": true, "api": true}
 	implLexemes       = map[string]bool{"builtin": true, "ops": true}
@@ -208,7 +208,7 @@ func serviceIfaceOf(doc *yaml.Node, body []byte, path string) ServiceIfaceDecl {
 			}
 			iface := scalarOf(item, "interface")
 			if iface == "" {
-				continue // ops 型 provides（{ops: gitfs,…}）非接口词形——不在本闸域
+				continue // ops 型 provides（{ops: gitfs,…}）非接口形态——不在本闸域
 			}
 			d.Provides = append(d.Provides, IfaceProvide{Interface: iface, Impl: scalarOf(item, "impl")})
 		}
@@ -228,7 +228,7 @@ func serviceIfaceOf(doc *yaml.Node, body []byte, path string) ServiceIfaceDecl {
 	return d
 }
 
-// mdProtocolOf md 原文 frontmatter 是否 OpsProtocol 文档（docType 词形判定；缺席=否）。
+// mdProtocolOf md 原文 frontmatter 是否 OpsProtocol 文档（docType 形态判定；缺席=否）。
 func mdProtocolOf(raw []byte, path string) (OpsProtocolRef, bool) {
 	// 解析复用 splitDoc 单点（md frontmatter 围栏内取映射——体部 markdown 表格不是 YAML，
 	// 全文 Unmarshal 会误入第二文档段报错）。
@@ -256,7 +256,7 @@ func mdProtocolOf(raw []byte, path string) (OpsProtocolRef, bool) {
 	return ref, true
 }
 
-// opIfaceNormalize 接口引用词归一（复用 normalizeWorkserviceRef 前缀剥离词形：
+// opIfaceNormalize 接口引用词归一（复用 normalizeWorkserviceRef 前缀剥离形态：
 // "Interface/builtin/connector/gh-issue"→"gh-issue"）。
 func opIfaceNormalize(ref string) string { return normalizeWorkserviceRef(ref) }
 
@@ -337,29 +337,29 @@ func LintOpsInterfaces(ifaces []InterfaceDecl, protocols []OpsProtocolRef, ops [
 	impls := map[string]string{}     // iface → 实现者行
 
 	var gaps []IfaceGap
-	// Interface 形状闸（判据 1：invocation 词形 + protocolDoc 声明）。
+	// Interface 形状闸（判据 1：invocation 形态 + protocolDoc 声明）。
 	for _, ic := range ifaces {
 		if ic.Invocation != "" && !invocationLexemes[ic.Invocation] {
 			gaps = append(gaps, IfaceGap{Path: ic.Path, Code: "iface-invocation",
-				Detail: fmt.Sprintf("invocation=%q 不在 cli|web|api（多通道词形非法）", ic.Invocation)})
+				Detail: fmt.Sprintf("invocation=%q 不在 cli|web|api（多通道形态非法）", ic.Invocation)})
 		}
 		if ic.ProtocolDoc == "" {
 			gaps = append(gaps, IfaceGap{Path: ic.Path, Code: "protocol-missing",
 				Detail: "spec.protocolDoc 缺席（接口无字面契约文档=不可实现不可校验——判据 1）"})
 		}
 	}
-	// provides 面（R2 满足者集 + impl 词形闸）。
+	// provides 面（R2 满足者集 + impl 形态闸）。
 	for _, sd := range svcs {
 		for _, p := range sd.Provides {
 			if !implLexemes[p.Impl] {
 				gaps = append(gaps, IfaceGap{Path: sd.Path, Code: "provides-lexeme",
-					Detail: fmt.Sprintf("provides interface=%q impl=%q 不在 builtin|ops（实现词形非法）", p.Interface, p.Impl)})
-				continue // 词形非法=（R2「provides ∧ impl 合法」；写路径准入同口径）
+					Detail: fmt.Sprintf("provides interface=%q impl=%q 不在 builtin|ops（实现形态非法）", p.Interface, p.Impl)})
+				continue // 形态非法=（R2「provides ∧ impl 合法」；写路径准入同口径）
 			}
 			providers[opIfaceNormalize(p.Interface)] = fmt.Sprintf("ServiceDesc/%s provides impl=%s", sd.Name, p.Impl)
 		}
 	}
-	// implements 面（R1 实现完备 + R4 协议在册；满足者集同拍建立）。
+	// implements 面（R1 实现完备 + R4 协议在册；满足者集同轮建立）。
 	for _, od := range ops {
 		if len(od.Implements) == 0 {
 			continue
@@ -400,7 +400,7 @@ func LintOpsInterfaces(ifaces []InterfaceDecl, protocols []OpsProtocolRef, ops [
 		for _, r := range sd.Requires {
 			if !requireLevels[r.Level] {
 				gaps = append(gaps, IfaceGap{Path: sd.Path, Code: "requires-level",
-					Detail: fmt.Sprintf("requires interface=%q level=%q 不在 must|optional|disable（三态词形非法）", r.Interface, r.Level)})
+					Detail: fmt.Sprintf("requires interface=%q level=%q 不在 must|optional|disable（三态形态非法）", r.Interface, r.Level)})
 				continue
 			}
 			hasReq = true

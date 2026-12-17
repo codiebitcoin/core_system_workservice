@@ -21,7 +21,7 @@ test('#9 P0-2 loadRace：先到透传；超时 reject（8s 缺省）；isLoadTim
   assert.equal(await loadRace(Promise.resolve('x'), 0), 'x', 'ms<=0=不设限');
 });
 
-test('#9 P0-2 重试出口词形：显式原因 + data-cc-retry 重试按钮', () => {
+test('#9 P0-2 重试出口形态：显式原因 + data-cc-retry 重试按钮', () => {
   const html = loadRetryHtml('会话现读超时或失败——读面 8 秒无回执', 'list');
   assert.match(html, /data-cc-retry="list"/);
   assert.match(html, /重试/);

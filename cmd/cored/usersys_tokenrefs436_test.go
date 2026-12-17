@@ -1,7 +1,7 @@
 // usersys_tokenrefs436_test.go —— issue #436 回归：登录读 User 期望面全链（声明在册→登录；
-// 真缺席→拒绝词形成因分立）。锁死「声明在册却报 tokenRefs 缺席」的判定断链不再回归：
-// connector: 词形必进 ConnectorRefs 实时认证；主体不在册/tokenRefs 未声明在 ErrNoCredentials
-// 词形中据实分立（NoCredReason 透传，errors.Is 判定零翻转）。
+// 真缺席→拒绝形态成因分立）。锁死「声明在册却报 tokenRefs 缺席」的判定断链不再回归：
+// connector: 形态必进 ConnectorRefs 实时认证；主体不在册/tokenRefs 未声明在 ErrNoCredentials
+// 形态中据实分立（NoCredReason 透传，errors.Is 判定零翻转）。
 package main
 
 import (
@@ -16,7 +16,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// fakeUserRepoW User 对象文档库假体（Get 同形半边；缺席=repository.ErrNotFound 真词形包装）。
+// fakeUserRepoW User 对象文档库假体（Get 同形半边；缺席=repository.ErrNotFound 真形态包装）。
 type fakeUserRepoW struct {
 	docs map[string]*repository.Object
 }
@@ -93,10 +93,10 @@ func TestLoginDeclaredTokenRefsFullChain(t *testing.T) {
 
 	expected := userTokenRefsFn(repo, resolver)("user/global/friddle")
 	if len(expected.ConnectorRefs) != 1 || expected.ConnectorRefs[0] != "connector:connectops-ldap:user-auth" {
-		t.Fatalf("connector: 词形应进 ConnectorRefs: %+v", expected)
+		t.Fatalf("connector: 形态应进 ConnectorRefs: %+v", expected)
 	}
 	if len(expected.Values) != 1 || expected.Values[0][0] != "pw-secret" {
-		t.Fatalf("secret: 词形应解析成值集: %+v", expected)
+		t.Fatalf("secret: 形态应解析成值集: %+v", expected)
 	}
 	now := time.Now()
 	// connector 实时认证命中=登录成功（声明在册不得再判「缺席」）。

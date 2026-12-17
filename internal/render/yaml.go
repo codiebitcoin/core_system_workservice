@@ -1,4 +1,4 @@
-// yaml.go —— render 包内部 yaml 解析小面（gopkg.in/yaml.v3 → map 词形）。
+// yaml.go —— render 包内部 yaml 解析小面（gopkg.in/yaml.v3 → map 形态）。
 package render
 
 import (

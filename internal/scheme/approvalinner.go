@@ -5,7 +5,7 @@
 // 覆盖（cored 装配单点）；innerJudge 两叶经 approvaldiff.SetScheme 注入声明面
 // （Generator/Runner 每次判决现读=热刷新）。
 //
-// 词形（scheme.yaml runtime.approval / runtime.innerJudge 注释同源）：
+// 形态（scheme.yaml runtime.approval / runtime.innerJudge 注释同源）：
 //
 //	approval:   {timeout: 6h, proposalAutoApprove: ""}   # timeout=审批挂起全局缺省 TTL（workflow 级 approval 声明可逐锚覆盖）
 //	innerJudge: {agent: ops-core-inner-agent, timeout: 60s}

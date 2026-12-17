@@ -1,16 +1,16 @@
-// trust.go —— BUG-014 外部内容可信度词形的机读投影（scheme adapter 层）。
+// trust.go —— BUG-014 外部内容可信度形态的机读投影（scheme adapter 层）。
 //
 // 设计基线：core_design/concepts/provider.md 规则 9 / connector.md 规则 10 /
 // workflow.md 规则 21；core/scheme.yaml 的 Provider/ConnectorOps `spec.trustLevel`
 // 与 Workflow `spec.trustGate` 声明。本文件只做「声明→内存 typed 投影」，不改
-// scheme.yaml（全局禁改），也不碰对象落库——校验沿用 scheme/validate.go 的
+// scheme.yaml（全局禁改），也不碰对象入库——校验沿用 scheme/validate.go 的
 // 通用 spec 准入（声明里已带 `?trusted|external` / `?{enabled,mode,onReject}`，
 // 出现即校验枚举，未知字段照 scheme 演进语义放行）。
 package scheme
 
 import "strings"
 
-// 外部/内部可信度词形（provider.md 规则 9 / connector.md 规则 10）。
+// 外部/内部可信度形态（provider.md 规则 9 / connector.md 规则 10）。
 const (
 	TrustLevelTrusted  = "trusted"  // 内部系统（builtin 内部连接器显式声明）
 	TrustLevelExternal = "external" // 外部第三方 API / SCM / Webhook / 公网抓取
@@ -64,7 +64,7 @@ func EffectiveConnectorTrustLevel(spec map[string]any, name string) string {
 }
 
 // TrustGatePolicy Workflow spec.trustGate 的 typed 投影（workflow.md 规则 21）。
-// 兼容两种词形：设计文档/scheme.yaml 的 {enabled, mode, verifierRef, onReject}
+// 兼容两种形态：设计文档/scheme.yaml 的 {enabled, mode, verifierRef, onReject}
 // 与本批实施要点追加的 {mode: code|agent, skipFor: []ref}。
 type TrustGatePolicy struct {
 	Enabled     bool     `json:"enabled"`               // 显式 true 才点亮——未声明
@@ -141,7 +141,7 @@ func asStringList(v any) []string {
 
 // ParseTrustGatePolicy 解析 workflow spec.trustGate。
 // ok=false 表示未声明或形状损坏——调用方按「无闸门」处理（零翻转），不把空声明
-// 冒充点亮；一旦 enabled=true，mode/onReject 走保守缺省，空洞也不会让闸失效。
+// 谎称点亮；一旦 enabled=true，mode/onReject 走保守缺省，空洞也不会让闸失效。
 func ParseTrustGatePolicy(raw any) (TrustGatePolicy, bool) {
 	m := asStringMap(raw)
 	if m == nil {
@@ -149,7 +149,7 @@ func ParseTrustGatePolicy(raw any) (TrustGatePolicy, bool) {
 	}
 	enabled, _ := m["enabled"].(bool)
 	if !enabled {
-		// mode 直接写在 trustGate 下而省略 enabled 时视为显式点亮（实施要点词形）。
+		// mode 直接写在 trustGate 下而省略 enabled 时视为显式点亮（实施要点形态）。
 		if _, hasMode := m["mode"]; hasMode {
 			enabled = true
 		}
@@ -168,7 +168,7 @@ func ParseTrustGatePolicy(raw any) (TrustGatePolicy, bool) {
 }
 
 // TrustGateAdapter 读取 spec.runtime.workflows.adapters.trustGate（Scheme Adapter 层
-// 的默认闸声明——workflow 对象未显式声明时的兜底词形；当前 scheme.yaml 未注册该行，
+// 的默认闸声明——workflow 对象未显式声明时的兜底形态；当前 scheme.yaml 未注册该行，
 // 对象级 trustGate 仍是唯一生效源，本入口为声明面补齐后的零代码接线点）。
 func (s *Scheme) TrustGateAdapter() (TrustGatePolicy, bool) {
 	raw := s.WorkflowAdapters()

@@ -26,7 +26,7 @@ import { targetFromText, bindTarget, hydrateTarget, maybeAutoLand, paintTarget }
 /* ---------- 纯函数（chat-nodes.js v5 权威——顶部 import+export 已兼容旧测试锚） ---------- */
 
 /** 增量分派（C-04）：nodeKey(seq+kind) 已渲染的不重出；返回真正的新节点尾片。
- * 全量分片词形（firstPaint=true 或 seq 回退）=整列重画（路由切换/重连兜底）。
+ * 全量分片形态（firstPaint=true 或 seq 回退）=整列重画（路由切换/重连兜底）。
  * nodeKey 权威在 chat-nodes.js（chat-views 依赖）——此处 re-export 兼容旧测试锚。 */
 export function nextBatch(nodes, paintedKeys, firstPaint) {
   const rows = Array.isArray(nodes) ? nodes : [];
@@ -36,12 +36,12 @@ export function nextBatch(nodes, paintedKeys, firstPaint) {
 }
 
 /** 发送模式判别（C-01）：state.running=true → steer（立即注入），否则 queue（排队落投）。
- * 纯函数——判别词形单点，测试锚 = 两分支词形。 */
+ * 纯函数——判别形态单点，测试锚 = 两分支形态。 */
 export function modeForState(st) {
   return !!(st && st.running === true) ? 'steer' : 'queue';
 }
 
-/** 会话行分组键（C-06）：today / earlier 两词形（宿主 updatedAt 毫秒）。 */
+/** 会话行分组键（C-06）：today / earlier 两形态（宿主 updatedAt 毫秒）。 */
 export function dayGroupOf(updatedAt, nowMs) {
   const t = Number(updatedAt) || 0;
   if (!t) return 'earlier';
@@ -61,7 +61,7 @@ export function pendingNodes() {
   return rows;
 }
 
-/** 活体行（C-03）：running + currentTool → 「正在调用 X…（已 N 秒）」；queueDepth chip。 */
+/** 实际行（C-03）：running + currentTool → 「正在调用 X…（已 N 秒）」；queueDepth chip。 */
 export function liveRowHtml(st) {
   if (!st || st.running !== true) return '';
   const tool = String(st.currentTool || '');
@@ -93,9 +93,9 @@ export function emptyStateHtml() {
     '</div>';
 }
 
-/** 会话运行状态徽章（#9 P1-7 状态语义）：彩色状态徽章（span 非按钮——不冒充可点动作），
+/** 会话运行状态徽章（#9 P1-7 状态语义）：彩色状态徽章（span 非按钮——不谎称可点动作），
  * 语义词人话：运行中（accent 绿点）/空闲（灰点）/排队 N。替换旧「空闲 mute chip」
- * （像按钮又像状态的弱语义词形）。 */
+ * （像按钮又像状态的弱语义形态）。 */
 export function stateChipsHtml(st) {
   if (!st) return '';
   const running = st.running === true;
@@ -232,11 +232,11 @@ export function toolRunGroupHtml(group) {
 
 export function followBottom(box) { box.scrollTop = box.scrollHeight; }
 /** 增量渲染（C-04）：只 append seq>lastSeq 新节点 + 滚动锚（贴底才跟随）。
- * 返回 {appended, jumpVisible}——测试锚与浮标词形共用。 */
+ * 返回 {appended, jumpVisible}——测试锚与浮标形态共用。 */
 export function applyIncremental(el, nodes) {
   const box = streamEl(el);
   if (!box) return { appended: 0, jumpVisible: false };
-  // 列容器（居中 800px 列——活体行/浮标同列）
+  // 列容器（居中 800px 列——实际行/浮标同列）
   let col = box.querySelector('[data-cc-col]');
   if (!col) {
     box.innerHTML = '<div class="chat-col" data-cc-col></div>';
@@ -277,7 +277,7 @@ export function applyIncremental(el, nodes) {
       CHAT.painted.add(nodeKey(n));
       if (Number(n.seq) && Number(n.seq) !== Number.MAX_SAFE_INTEGER && Number(n.seq) > CHAT.lastSeq) CHAT.lastSeq = Number(n.seq);
     }
-    classifyMentions(col); // B3 联动：内联 code 路径词形 → 可点提及 chip
+    classifyMentions(col); // B3 联动：内联 code 路径形态 → 可点提及 chip
     paintRefs(el); // B2 引用条随转录刷新
     if (wasBottom) followBottom(box);
     else box.scrollTop = keepTop;
@@ -312,7 +312,7 @@ export function applySessionLife(el, items) {
 }
 
 /** #9 P1-8 会话面包屑（纯函数 node 直测）：「会话列表 / 归属」两级——归属取会话行的
- * agent 词形（agent/agentName/rootAgent 三字段兜底）；行缺席=宿主面判别词（系统会话/
+ * agent 形态（agent/agentName/rootAgent 三字段兜底）；行缺席=宿主面判别词（系统会话/
  * Agent 会话），不编造 agent 名。零新数据面（复用清单行既有字段）。 */
 export function sessionCrumbsHtml(row, builtin) {
   const agentFields = ['agent', 'agentName', 'rootAgent'];
@@ -410,7 +410,7 @@ export function pickSession(el, f, id, archived) {
   CHAT.sessionId = id;
   CHAT.sessionSource = '';
   CHAT.builtin = isBuiltinSession({ hostFaces: hasHostFaces() });
-  CHAT.readOnly = archived === true; // 先按点击行词形切态；refreshSessions 清单到账后权威复核
+  CHAT.readOnly = archived === true; // 先按点击行形态切态；refreshSessions 清单到账后权威复核
   CHAT.pending = [];
   CHAT.failed = [];
   CHAT.sending = false;
@@ -465,7 +465,7 @@ export async function probeChatReady(el, f) {
 }
 
 /** #234 发送按钮态单点：空文本/未就绪=disabled + title 说明；发送中=loading（禁重入）；
- * 运行中=停止词形。只动按钮，草稿去留由 doSend 成功分支决定（失败保留）。 */
+ * 运行中=停止形态。只动按钮，草稿去留由 doSend 成功分支决定（失败保留）。 */
 export const syncSendState = (el) => {
   const ta = el && el.querySelector ? el.querySelector('[data-cc-text]') : null;
   const btn = el && el.querySelector ? el.querySelector('[data-cc-send]') : null;
@@ -496,7 +496,7 @@ export const syncSendState = (el) => {
   btn.title = sending ? tr('发送中…') : (!hasMessage ? tr('请输入内容后发送') : tr('发送'));
 };
 
-/** 状态面（顶条 chips + 活体行 + composer 词形随态换 C-01/C-03）。 */
+/** 状态面（顶条 chips + 实际行 + composer 形态随态换 C-01/C-03）。 */
 export function paintState(el) {
   const slot = el.querySelector('[data-cc-state]');
   if (slot) slot.innerHTML = stateChipsHtml(CHAT.state);
@@ -523,12 +523,12 @@ export function paintState(el) {
     btn.title = running ? tr('停止') : tr('发送');
     const ico = btn.querySelector('.chat-send-ico');
     if (ico) ico.textContent = running ? '■' : '↑';
-    // #9 P1-7：停止词形随态切（可见文字，不只 title）。
+    // #9 P1-7：停止形态随态切（可见文字，不只 title）。
     const word = btn.querySelector('[data-cc-send-word]');
     if (word) { word.textContent = tr('停止'); word.hidden = !running; }
     btn.classList.toggle('stop', running);
   }
-  // issue #67 ③：只读态覆盖发送按钮（禁用 + 已归档注记），进行中保持原词形。
+  // issue #67 ③：只读态覆盖发送按钮（禁用 + 已归档注记），进行中保持原形态。
   if (btn && CHAT.readOnly) { btn.disabled = true; btn.title = tr('已归档（只读）'); }
   syncSendState(el);
 }
@@ -642,7 +642,7 @@ export async function doSend(el, f, textOverride, retryUpload) {
     markChatNotReady(el, tr('对话功能未就绪——宿主未连接（发送面缺席）'));
     return;
   }
-  if (CHAT.sending) return; // #234 发送中防重入（按钮已 loading）
+  if (CHAT.sending) return; // #234 发送中重入防护（按钮已 loading）
   const ta = el.querySelector('[data-cc-text]');
   const note = el.querySelector('[data-cc-note]');
   const text = String(textOverride != null ? textOverride : (ta ? ta.value : '')).trim();
@@ -699,7 +699,7 @@ export async function doSend(el, f, textOverride, retryUpload) {
     const mode = modeForState(CHAT.state); // C-01：running→steer，否则 queue
     CHAT.pending.push({ text, requestId, at: Date.now(), ...(upload ? { upload } : {}) });
     applyIncremental(el, []);
-    // #509 echo-first（dsh 契约）：pending 行已即时上屏，composer 此刻即乐观清空——
+    // #509 echo-first（dsh 契约）：pending 行已即时展示，composer 此刻即乐观清空——
     // 不再等 HTTP 返回（慢轮次会让草稿残留整轮）。失败路径由 fail 回填。
     if (ta && String(ta.value || '').trim() === text) { ta.value = ''; autoGrow(ta); }
     let r;

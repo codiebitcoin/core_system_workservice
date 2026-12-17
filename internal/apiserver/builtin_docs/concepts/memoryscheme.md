@@ -33,7 +33,7 @@ spec:
 ## 内置方案
 
 - `MemoryScheme/global/default`：基础方案（history + CtxCache 白名单简介 + 经验回读，配额语义）。
-- `MemoryScheme/global/full`：完全体方案（mode: full，maxDocs=12、minRelevance=35、规则与概念锚随包、historyTurns=10、maxChars=12000）。ChatScheme 与 WorkScheme 默认导入 full；对象缺席时以内置 full 词形兜底，创建对象后以对象为准。
+- `MemoryScheme/global/full`：完全体方案（mode: full，maxDocs=12、minRelevance=35、规则与概念锚随包、historyTurns=10、maxChars=12000）。ChatScheme 与 WorkScheme 默认导入 full；对象缺席时以内置 full 形态兜底，创建对象后以对象为准。
 
 在 Chat 设计或工作设计展开「编辑或另存方案」即可在 default / full 间切换，或另存命名方案。
 

@@ -18,7 +18,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sqlcompat"
 )
 
-// sidecarImportanceRe 侧车 importance 行（metadatainfo 侧车词形「importance: 82」）。
+// sidecarImportanceRe 侧车 importance 行（metadatainfo 侧车形态「importance: 82」）。
 var sidecarImportanceRe = regexp.MustCompile(`^(\s*importance:\s*)(\d+)\s*$`)
 
 // SessionStages 三段描述（页面可编辑——「我想控制一些描述」的承载面）。
@@ -29,7 +29,7 @@ type SessionStages struct {
 }
 
 // SessionStageLLM 单段 LLM 参数（#137：提示词/tier/规则引用/少量示例全部 scheme 可编辑；
-// 前端零硬编码——改后经 PUT /v1/session-config 草稿→校验→落库，下一次会话读取生效）。
+// 前端零硬编码——改后经 PUT /v1/session-config 草稿→校验→入库，下一次会话读取生效）。
 type SessionStageLLM struct {
 	Provider     string   `json:"provider"`
 	ModelTier    string   `json:"modelTier"` // low|standard|high
@@ -86,7 +86,7 @@ type SessionWriteback struct {
 	Lessons         []string `json:"lessons,omitempty"`      // #217 仓级教训（build 前先 go mod tidy 等——repo 键聚合去重上限 10）
 }
 
-// RepoOf 改动账 repo 键解析（Resource=<repo>/<path> 词形；首段即 repo 名——聚合/过滤同源）。
+// RepoOf 改动账 repo 键解析（Resource=<repo>/<path> 形态；首段即 repo 名——聚合/过滤同源）。
 func (wb SessionWriteback) RepoOf() string {
 	i := strings.Index(wb.Resource, "/")
 	if i <= 0 {
@@ -104,7 +104,7 @@ type SessionConfigStore interface {
 }
 
 // DefaultSessionScheme 三段 scheme 基线（#137：builtin 默认声明，scope 可增量覆盖）。
-// 词形=背景装配（S1）/预更新草稿（S2）/属性回整（S3）——旧三段词形退役（#137）。
+// 形态=背景装配（S1）/预更新草稿（S2）/属性回整（S3）——旧三段形态退役（#137）。
 // 纪律：S1/S3 composer=off（禁插对话），S2 composer=on；S1 canEditDoc=true（改文档走草稿→Apply）。
 func DefaultSessionScheme() []SessionStageScheme {
 	return []SessionStageScheme{
@@ -327,11 +327,11 @@ func (c SessionConfig) SchemeForScope(scope string) ([]SessionStageScheme, error
 
 // ensureSessionConfigTables 建 session_config（单行）与 session_writeback（账目）两表。
 func (r *SQLiteRepo) ensureSessionConfigTables(ctx context.Context) error {
-	// DDL 双词形（issue #268）：MariaDB TEXT 列不得带 DEFAULT → VARCHAR；AUTOINCREMENT
-	// → AUTO_INCREMENT。列集与语义两后端一致（sqlcompat 方言层只管 DML 词形）。
-	// DDL 双词形（issue #268）：MariaDB TEXT 列不得带 DEFAULT → VARCHAR；AUTOINCREMENT
+	// DDL 双形态（issue #268）：MariaDB TEXT 列不得带 DEFAULT → VARCHAR；AUTOINCREMENT
+	// → AUTO_INCREMENT。列集与语义两后端一致（sqlcompat 方言层只管 DML 形态）。
+	// DDL 双形态（issue #268）：MariaDB TEXT 列不得带 DEFAULT → VARCHAR；AUTOINCREMENT
 	// → AUTO_INCREMENT；CHECK 单行约束 MariaDB 10.2+ 原生。列集与语义两后端一致
-	// （sqlcompat 方言层只管 DML 词形，DDL 逐词形显式书写）。
+	// （sqlcompat 方言层只管 DML 形态，DDL 逐形态显式书写）。
 	ddlCfg := `CREATE TABLE IF NOT EXISTS session_config (
 		id                    INTEGER PRIMARY KEY CHECK (id = 1),
 		stage_s1              TEXT NOT NULL DEFAULT '',
@@ -400,7 +400,7 @@ func (r *SQLiteRepo) ensureSessionConfigTables(ctx context.Context) error {
 	}
 	// #217 既有 DB 升级：session_writeback 补结构化改动账三列（files_touched/verdict/
 	// lessons——幂等升列，duplicate column 容忍与 opslog 同款口径）。历史行缺省空=读侧
-	// 投影诚实缺席（不编造），新行随 Append 全量落账。
+	// 投影诚实缺席（不编造），新行随 Append 全量入库。
 	if r.backend != sqlcompat.MariaDB { // mariadb 建表 DDL 已含全部列——升列仅 sqlite 存量库路径
 		for _, mig := range [][2]string{
 			{"stage_scheme", `ALTER TABLE session_config ADD COLUMN stage_scheme TEXT NOT NULL DEFAULT ''`},
@@ -432,7 +432,7 @@ func (r *SQLiteRepo) ensureSessionConfigTables(ctx context.Context) error {
 	return err
 }
 
-// GetSessionConfig 读三段控制面（表/行缺席=缺省值+error 随行——调用方决定是否降级词形）。
+// GetSessionConfig 读三段控制面（表/行缺席=缺省值+error 随行——调用方决定是否降级形态）。
 func (r *SQLiteRepo) GetSessionConfig(ctx context.Context) (SessionConfig, error) {
 	if err := r.ensureSessionConfigTables(ctx); err != nil {
 		return DefaultSessionConfig(), err
@@ -474,7 +474,7 @@ func (r *SQLiteRepo) GetSessionConfig(ctx context.Context) (SessionConfig, error
 	return cfg, nil
 }
 
-// SetSessionConfig 全量覆盖三段控制面（PUT 语义；返回存储拍现行值）。
+// SetSessionConfig 全量覆盖三段控制面（PUT 语义；返回存储轮现行值）。
 func (r *SQLiteRepo) SetSessionConfig(ctx context.Context, cfg SessionConfig) (SessionConfig, error) {
 	if err := r.ensureSessionConfigTables(ctx); err != nil {
 		return SessionConfig{}, err
@@ -592,13 +592,13 @@ func (r *SQLiteRepo) readWritebacks(ctx context.Context, where string, n int, ar
 	return out, rows.Err()
 }
 
-// SidecarTag 侧车 tag 行投影（tags 面读出词形 {tag, tag_type}——tagType 缺省可空）。
+// SidecarTag 侧车 tag 行投影（tags 面读出形态 {tag, tag_type}——tagType 缺省可空）。
 type SidecarTag struct {
 	Tag     string `json:"tag"`
 	TagType string `json:"tag_type,omitempty"`
 }
 
-// parseSidecarTagItem 单行 tag 项（三词形：{tag: x, tag_type: y} / bare / domain:b）。
+// parseSidecarTagItem 单行 tag 项（三形态：{tag: x, tag_type: y} / bare / domain:b）。
 func parseSidecarTagItem(raw string) (SidecarTag, bool) {
 	item := strings.TrimSpace(raw)
 	item = strings.TrimPrefix(item, "- ")
@@ -614,7 +614,7 @@ func parseSidecarTagItem(raw string) (SidecarTag, bool) {
 		tag = strings.Trim(strings.TrimSpace(item[i+len("tag:"):]), `",`)
 	} else {
 		tag = strings.Trim(item, `",`)
-		if j := strings.Index(tag, ":"); j > 0 { // domain:b 裸前缀词形
+		if j := strings.Index(tag, ":"); j > 0 { // domain:b 裸前缀形态
 			tt, tag = tag[:j], tag[j+1:]
 		}
 	}
@@ -625,7 +625,7 @@ func parseSidecarTagItem(raw string) (SidecarTag, bool) {
 	return SidecarTag{Tag: tag, TagType: strings.TrimSpace(tt)}, true
 }
 
-// ParseSidecarMeta 侧车只读投影（2026-11-28 用户裁决：metadatainfo 上屏——console 元数据
+// ParseSidecarMeta 侧车只读投影（2026-11-28 用户裁决：metadatainfo 展示——console 元数据
 // header 组件数据源）：`<文件>.metadatainfo` 内容 → (tags, importance, ok)。行级解析
 // （与 Bump/Merge 同族零 yaml 依赖）：`tags:` 块逐项收、`importance: N` 整数。
 // 两缺=ok=false；importance 缺席而 tags 在=0。
@@ -738,7 +738,7 @@ func MergeSidecarTags(content string, tags []string) (string, []string) {
 	return strings.Join(out, "\n"), add
 }
 
-// sidecarTagsTail 定位 tags: 块最后一个条目行（缩进 "  -" 词形）；无块=has=false。
+// sidecarTagsTail 定位 tags: 块最后一个条目行（缩进 "  -" 形态）；无块=has=false。
 func sidecarTagsTail(lines []string) (bool, int) {
 	has := false
 	last := -1
@@ -756,7 +756,7 @@ func sidecarTagsTail(lines []string) (bool, int) {
 }
 
 // ParseSidecarLabels #335 provenance 侧车只读投影：`<path>.metadatainfo` 的 `labels:` 块
-// （`  - core/trigger-run: "28477"` 词形）→ {key:value}。行级解析（与 tags/importance 同族
+// （`  - core/trigger-run: "28477"` 形态）→ {key:value}。行级解析（与 tags/importance 同族
 // 零 yaml 依赖）；缺席=空 map（诚实缺席不编造）。值与 tags 同口径去包裹引号。
 func ParseSidecarLabels(content string) map[string]string {
 	out := map[string]string{}
@@ -792,7 +792,7 @@ func ParseSidecarLabels(content string) map[string]string {
 
 // MergeSidecarLabels #335 provenance 侧车手术（纯函数）：labels: 块并入给定键值；同键同值
 // 跳过（幂等），同键异值就地更新（新触发源覆盖旧），新键追加。返回 (新内容, 实际写入键集)。
-// 无 labels: 块则在 importance 行前插入；两缺=文末追加。与 MergeSidecarTags 同款词形。
+// 无 labels: 块则在 importance 行前插入；两缺=文末追加。与 MergeSidecarTags 同款形态。
 func MergeSidecarLabels(content string, labels map[string]string) (string, []string) {
 	if len(labels) == 0 {
 		return content, nil
@@ -909,7 +909,7 @@ func boolInt(b bool) int {
 	return 0
 }
 
-// AggregateLessonsByRepo 仓级教训聚合（#217 词形兼容面——#334 起委托语义去重聚合，
+// AggregateLessonsByRepo 仓级教训聚合（#217 形态兼容面——#334 起委托语义去重聚合，
 // 只回传 Text；repeat/meta 与近同文 collapse 见 AggregateLessonStatsByRepo）。
 func AggregateLessonsByRepo(rows []SessionWriteback) map[string][]string {
 	stats := AggregateLessonStatsByRepo(rows)

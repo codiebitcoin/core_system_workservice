@@ -1,7 +1,7 @@
 package apiserver
 
 // tasks_union_test.go —— #184 聚合扩源单测：runs 非终态投影→任务行映射（机械映射逐态断言
-// + 终态不投影 + source chip 词形）。
+// + 终态不投影 + source chip 形态）。
 import (
 	"testing"
 
@@ -57,13 +57,13 @@ func TestRunTaskRowsEmptyState(t *testing.T) {
 }
 
 func TestTaskRowSourceChipDefault(t *testing.T) {
-	// taskRowOf 既有 Task 对象行：Source 缺省空→handler 置 task chip（词形闭合集）。
+	// taskRowOf 既有 Task 对象行：Source 缺省空→handler 置 task chip（形态闭合集）。
 	if taskSourceTask != "task" || taskSourceRun != "run" || taskSourceApproval != "approval" {
-		t.Fatalf("source chip 词形漂移: %s/%s/%s", taskSourceTask, taskSourceRun, taskSourceApproval)
+		t.Fatalf("source chip 形态漂移: %s/%s/%s", taskSourceTask, taskSourceRun, taskSourceApproval)
 	}
 }
 
-// #356 run 行任务名：#339 title 在=任务名上屏（`run<N> · <wf>` 机械词形退役）；
+// #356 run 行任务名：#339 title 在=任务名展示（`run<N> · <wf>` 机械形态退役）；
 // title 缺席=workflow@target 回退；裸 run 号不作主标题。
 func TestRunTaskRowsTitlePrefersRunTitle(t *testing.T) {
 	named := runRec(29651, "gh-issue-trigger", "Executing", workflow.RunSuspended, "fanout")
@@ -73,16 +73,16 @@ func TestRunTaskRowsTitlePrefersRunTitle(t *testing.T) {
 		t.Fatalf("应 1 行得 %d", len(rows))
 	}
 	if rows[0].Title != "#356 bug(tasks): 任务中心语义混算" {
-		t.Fatalf("#339 title 应原样上屏: %+v", rows[0])
+		t.Fatalf("#339 title 应原样展示: %+v", rows[0])
 	}
 	if got := runTitleOfRow(workflow.RunRecord{Run: 29650, Workflow: "gh-issue-trigger"}); got != "gh-issue-trigger@#29650" {
 		t.Fatalf("title 缺席应回退 workflow@target: %q", got)
 	}
 	if got := runTitleOfRow(workflow.RunRecord{Workflow: "wf-only"}); got != "wf-only" {
-		t.Fatalf("无 run 号回退 workflow 词形: %q", got)
+		t.Fatalf("无 run 号回退 workflow 形态: %q", got)
 	}
-	// 旧代机械记账词形（#184 首段产出、持久行残留）视同无名——。
+	// 旧代机械记账形态（#184 首段产出、持久行残留）视同无名——。
 	if got := runTitleOfRow(workflow.RunRecord{Run: 29650, Workflow: "gh-issue-trigger", Title: "run29650 · gh-issue-trigger"}); got != "gh-issue-trigger@#29650" {
-		t.Fatalf("旧代机械词形应视同无名回退: %q", got)
+		t.Fatalf("旧代机械形态应视同无名回退: %q", got)
 	}
 }

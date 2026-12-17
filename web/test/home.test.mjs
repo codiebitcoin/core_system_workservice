@@ -1,5 +1,5 @@
 // home.test.mjs —— 首页=对话（2026-11-27 DeepSeek chat 模式）机械验收：
-// ① 大 composer 词形：真实示例 chips/图片附加/圆形发送；无旧版 session select/方块发送/假 toggle；
+// ① 大 composer 形态：真实示例 chips/图片附加/圆形发送；无旧版 session select/方块发送/假 toggle；
 // ② 首页零「最近会话」区块：会话清单 chips / 注水通路全部退场（用户裁定：直接删除）；
 // ③ 发送路由：sessionRoute 单段编码。
 import { test } from 'node:test'
@@ -46,13 +46,13 @@ test('submitHome：create→send(queue)→进入 #/session/<id>（宿主发 id�
     assert.equal(ok, true)
     assert.deepEqual(calls, [['create'], ['send', 's-new', '帮我看一下文档差距']], 'create 先行、send 落同一会话（默认 queue）')
     assert.equal(nav, 'session/s-new', '发送成功=进入真实会话屏')
-    assert.ok(notes.some((n) => n.includes('正在发送')), '过程词形在册')
+    assert.ok(notes.some((n) => n.includes('正在发送')), '过程形态在册')
   } finally {
     delete globalThis.window
   }
 })
 
-test('submitHome：通路缺席=显式缺席词形，', async () => {
+test('submitHome：通路缺席=显式缺席形态，', async () => {
   const notes = []
   const el = {
     querySelector(sel) {
@@ -67,7 +67,7 @@ test('submitHome：通路缺席=显式缺席词形，', async () => {
     const ok = await submitHome(el, { go: () => { navigated = true } })
     assert.equal(ok, false)
     assert.equal(navigated, false)
-    assert.ok(notes.some((n) => n.includes('对话通路未注入')), '显式缺席词形')
+    assert.ok(notes.some((n) => n.includes('对话通路未注入')), '显式缺席形态')
   } finally {
     delete globalThis.window
   }

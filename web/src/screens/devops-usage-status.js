@@ -2,7 +2,7 @@
  * #214：session-stats/v1 窗口汇总读面（session-summary；off/empty/ok/error 判别联合）。
  * 权威：core_design systems/devops/system.yaml pages.devops-usage（defaultOn:false）+
  * core_system_instance runtime/usage-plugin.md §4（V1–V5）+ core_design
- * systems/builtin/connector/docs/session-stats-protocol.md（回执词形）。三片：developer 产物片
+ * systems/builtin/connector/docs/session-stats-protocol.md（回执形态）。三片：developer 产物片
  * （service-spawns 作业投影）/ 节点 session 片（history[].sessionId 深链 #/session/:id）/
  * usage 卡（token/model/耗时；缺 usageRef=诚实空态不伪造）。
  * 关=usage 卡不渲染 + 零 magpie 请求；产物片/节点 session 片（本系统自有数据）独立保留。
@@ -27,11 +27,11 @@ export const USAGE_OPS = Object.freeze(['session-list', 'session-get', 'session-
 export const EMPTY_NO_REF = 'usage 锚未回填';
 export const EMPTY_NO_CONN = 'magpie 连接器未装配';
 export const OFF_REASON = 'usage 追踪未开启';
-/** session-summary 窗口词形（协议 1h|24h|7d|30d；缺省 24h）。 */
+/** session-summary 窗口形态（协议 1h|24h|7d|30d；缺省 24h）。 */
 export const SUMMARY_WINDOW_DEFAULT = '24h';
 export const SUMMARY_WINDOWS = Object.freeze(['1h', '24h', '7d', '30d']);
 
-/** 读地址（词形与后端 routes_usage.go 对齐）。 */
+/** 读地址（形态与后端 routes_usage.go 对齐）。 */
 export function usageStatusUrl() { return 'v1/usage/status'; }
 export function usageSessionUrl(ref) { return 'v1/usage/session?ref=' + encodeURIComponent(String(ref || '')); }
 /** #214 会话统计窗口汇总读地址（session-summary 只读 op）。 */
@@ -106,7 +106,7 @@ function numMap(v) {
 }
 
 /** /v1/usage/summary 载荷归一：判别联合（off/empty/ok/error）。
- * #214 协议词形 {sessions, tokens:{in,out}, byModel, durationP50/P95, stopReasons}；
+ * #214 协议形态 {sessions, tokens:{in,out}, byModel, durationP50/P95, stopReasons}；
  * state 非 ok 时 summary=null——绝不伪造统计数值；optional 缺席=empty 不报错。 */
 export function normalizeSummary(res) {
   if (!res || !res.ok) {

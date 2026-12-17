@@ -1,5 +1,5 @@
 // dualface_test.go —— issue #297 HTTP 与 HTTPS(mTLS) 双监听并存装配面：真实回环
-// （HTTP 明文 listener + TLS mTLS listener 同 handler）——HTTP 面 token/SSO 词形不变、
+// （HTTP 明文 listener + TLS mTLS listener 同 handler）——HTTP 面 token/SSO 形态不变、
 // HTTPS 面 cert 通行/无 cert 握手即拒（fail-closed）、healthz faces 双面都报、
 // --cert-dir 关闭=单 HTTP 面零翻转。
 package main
@@ -60,7 +60,7 @@ func certClient(t *testing.T, ca *certauth.CA, id certauth.Identity, validity ti
 	}}}
 }
 
-// startDualFace 真实双监听（main.go run() 装配词形同构）：HTTP 明文面 + HTTPS mTLS 面
+// startDualFace 真实双监听（main.go run() 装配形态同构）：HTTP 明文面 + HTTPS mTLS 面
 // 挂同一 apiserver handler（cert 通路按 r.TLS 判定面；certDir="" = 单 HTTP 面零翻转）。
 func startDualFace(t *testing.T, certDir string) (httpURL, httpsURL string, ca *certauth.CA, closeFn func()) {
 	t.Helper()
@@ -87,7 +87,7 @@ func startDualFace(t *testing.T, certDir string) (httpURL, httpsURL string, ca *
 	httpURL = "http://" + httpLn.Addr().String()
 	var tlsSrv *httptest.Server
 	if ca != nil {
-		// server cert 自举 + TLSConfigClientCert——main.go 双面装配同词形。
+		// server cert 自举 + TLSConfigClientCert——main.go 双面装配同形态。
 		crtPEM, keyPEM, _, err := ca.IssueServerCert([]string{"127.0.0.1", "localhost"}, certauth.MaxValidity)
 		if err != nil {
 			t.Fatal(err)
@@ -135,7 +135,7 @@ func dualGet(t *testing.T, c *http.Client, url string) (int, string) {
 	return resp.StatusCode, string(body)
 }
 
-// TestDeriveTLSAddr --tls-addr 派生词形：显式照用 / 端口+1 / 随机端口(:0)保留随机。
+// TestDeriveTLSAddr --tls-addr 派生形态：显式照用 / 端口+1 / 随机端口(:0)保留随机。
 func TestDeriveTLSAddr(t *testing.T) {
 	cases := []struct {
 		explicit, httpAddr, want string
@@ -152,7 +152,7 @@ func TestDeriveTLSAddr(t *testing.T) {
 	}
 }
 
-// TestDualFace_HTTPTokenHTTPSmtls 双面并存主通路：HTTP 面 token 通行/匿名 401（词形零
+// TestDualFace_HTTPTokenHTTPSmtls 双面并存主通路：HTTP 面 token 通行/匿名 401（形态零
 // 翻转）；HTTPS 面 cert 通行、无 cert 握手即拒（fail-closed 不回退）；healthz faces 双面报。
 func TestDualFace_HTTPTokenHTTPSmtls(t *testing.T) {
 	certDir := t.TempDir()
@@ -169,7 +169,7 @@ func TestDualFace_HTTPTokenHTTPSmtls(t *testing.T) {
 	if code != 401 {
 		t.Fatalf("HTTP 面匿名秘密读面应 401，实得 %d %s", code, body)
 	}
-	// HTTP 面 token 通行（既有 token 词形保留——issue 主诉「HTTP 面消失」的回归断言）。
+	// HTTP 面 token 通行（既有 token 形态保留——issue 主诉「HTTP 面消失」的回归断言）。
 	// token 通行探针：POST /v1/token-probe 过闸后落 mux 405（未过闸=401）。
 	req, _ := http.NewRequest("POST", httpURL+"/v1/token-probe?token=sekret", nil)
 	resp, err := plain.Do(req)
@@ -191,7 +191,7 @@ func TestDualFace_HTTPTokenHTTPSmtls(t *testing.T) {
 	if code == 401 || code == -1 {
 		t.Fatalf("HTTPS 面 cert 通行失败: %d", code)
 	}
-	// HTTPS 面三通路词形：RequireAndVerifyClientCert 下握手前置门要求 cert 必呈——
+	// HTTPS 面三通路形态：RequireAndVerifyClientCert 下握手前置门要求 cert 必呈——
 	// 无 cert 的纯 token 请求在握手层即拒（fail-closed 不回退；带 cert 请求内 token/
 	// session 判定由 withTokenAuthCert 同链并存）。此处断言「无 cert 纯 token」同样握手即拒。
 	code, _ = dualGet(t, tlsOnly, httpsURL+"/v1/secrets?token=sekret")
@@ -200,13 +200,13 @@ func TestDualFace_HTTPTokenHTTPSmtls(t *testing.T) {
 	}
 
 	// HTTPS 面 fail-closed：无 client cert 请求=握手即拒（RequireAndVerifyClientCert——
-	// 不得回退为明文放行或 401 词形；连接层直接断）。
+	// 不得回退为明文放行或 401 形态；连接层直接断）。
 	if code, _ := dualGet(t, tlsOnly, httpsURL+"/v1/secrets"); code != -1 {
 		t.Fatalf("HTTPS 面无 cert 应握手即拒，实得 %d（fail-closed 回退？）", code)
 	}
 }
 
-// TestDualFace_HTTPFaceNoCertPath HTTP 面零 cert 词形：cert-dir 开着，HTTP 明文面上
+// TestDualFace_HTTPFaceNoCertPath HTTP 面零 cert 形态：cert-dir 开着，HTTP 明文面上
 // token 仍是唯一机器通路（cert 通路依赖 r.TLS——明文面零命中，语义不串面）。
 func TestDualFace_HTTPFaceNoCertPath(t *testing.T) {
 	certDir := t.TempDir()
@@ -225,19 +225,19 @@ func TestDualFace_HTTPFaceNoCertPath(t *testing.T) {
 	}
 	respP.Body.Close()
 	if respP.StatusCode == 401 {
-		t.Fatalf("HTTP 面 token 词形应不变: %d", respP.StatusCode)
+		t.Fatalf("HTTP 面 token 形态应不变: %d", respP.StatusCode)
 	}
 }
 
 // TestDualFace_CertDirClosedSingleHTTP 关闭 --cert-dir：单 HTTP 面，healthz 无 faces、
-// token 词形照旧——旧部署零翻转。
+// token 形态照旧——旧部署零翻转。
 func TestDualFace_CertDirClosedSingleHTTP(t *testing.T) {
 	httpURL, _, _, closeFn := startDualFace(t, "")
 	defer closeFn()
 	plain := &http.Client{Timeout: 5 * time.Second}
 	code, body := dualGet(t, plain, httpURL+"/healthz")
 	if code != 200 || strings.Contains(body, "faces") {
-		t.Fatalf("单面 healthz 应零翻转（无 faces 词形）: %d %s", code, body)
+		t.Fatalf("单面 healthz 应零翻转（无 faces 形态）: %d %s", code, body)
 	}
 	reqS, _ := http.NewRequest("POST", httpURL+"/v1/token-probe?token=sekret", nil)
 	respS, err := plain.Do(reqS)
@@ -246,7 +246,7 @@ func TestDualFace_CertDirClosedSingleHTTP(t *testing.T) {
 	}
 	respS.Body.Close()
 	if respS.StatusCode == 401 {
-		t.Fatalf("单面 token 词形应照旧: %d", respS.StatusCode)
+		t.Fatalf("单面 token 形态应照旧: %d", respS.StatusCode)
 	}
 	code, _ = dualGet(t, plain, httpURL+"/v1/secrets")
 	if code != 401 {

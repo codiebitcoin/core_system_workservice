@@ -23,7 +23,7 @@ spec:
 # 探针
 `
 
-// TestParseEmptyStatusIsQueued 2026-11-26 活体缺口锚：新建 Task status 为空（P2：用户不写
+// TestParseEmptyStatusIsQueued 2026-11-26 实际缺口锚：新建 Task status 为空（P2：用户不写
 // status）必须归一 queued 参选——曾因「空相位=非 Task 形」直接跳过导致新任务永不调度。
 func TestParseEmptyStatusIsQueued(t *testing.T) {
 	spec, st, ok := Parse([]byte(taskDocEmptyStatus))
@@ -51,7 +51,7 @@ func TestParseExplicitPhaseWins(t *testing.T) {
 	}
 }
 
-// TestPlanIndependentTasksRunConcurrently 无依赖+写集不相交 → 同拍双双拉起（并发上限内）。
+// TestPlanIndependentTasksRunConcurrently 无依赖+写集不相交 → 同轮双双启动（并发上限内）。
 func TestPlanIndependentTasksRunConcurrently(t *testing.T) {
 	now := time.Now()
 	cfg := ConfigDefaults()
@@ -65,7 +65,7 @@ func TestPlanIndependentTasksRunConcurrently(t *testing.T) {
 	}
 	d := Plan(tasks, cfg, now)
 	if !d["s/a"].Start || !d["s/b"].Start {
-		t.Fatalf("无关任务应并行拉起，得 %+v", d)
+		t.Fatalf("无关任务应并行启动，得 %+v", d)
 	}
 }
 
@@ -89,7 +89,7 @@ func TestPlanSameRepoSerializes(t *testing.T) {
 		}
 	}
 	if starts != 1 {
-		t.Fatalf("同仓 perRepo=1 应只拉起 1 个，得 %d（%+v）", starts, d)
+		t.Fatalf("同仓 perRepo=1 应只启动 1 个，得 %d（%+v）", starts, d)
 	}
 }
 
@@ -108,7 +108,7 @@ func TestPlanDependsOnBlocks(t *testing.T) {
 	}
 }
 
-// TestPlanDependsOnReadyUnblocks 依赖 done → ready 且可拉起。
+// TestPlanDependsOnReadyUnblocks 依赖 done → ready 且可启动。
 func TestPlanDependsOnReadyUnblocks(t *testing.T) {
 	now := time.Now()
 	cfg := ConfigDefaults()
@@ -120,7 +120,7 @@ func TestPlanDependsOnReadyUnblocks(t *testing.T) {
 	d := Plan(tasks, cfg, now)
 	dec := d["s/b"]
 	if dec.Phase != PhaseReady || !dec.Start {
-		t.Fatalf("依赖 done 应 ready+拉起，得 %+v", dec)
+		t.Fatalf("依赖 done 应 ready+启动，得 %+v", dec)
 	}
 }
 

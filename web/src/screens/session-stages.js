@@ -16,7 +16,7 @@ import { CHAT } from './chat-state.js';
 
 /* ---------- 纯逻辑（node 单测直测） ---------- */
 
-/** #137 三段 scheme 基线（与 internal/repository.DefaultSessionScheme 同词形同边界：
+/** #137 三段 scheme 基线（与 internal/repository.DefaultSessionScheme 同形态同边界：
  * S1/S3 composer=off、S2=on；S1 可改文档、S3 只读）。前端零硬编码，运行时以 GET
  * /v1/session-config 的 scheme 覆盖本基线。 */
 export const DEFAULT_STAGE_SCHEME = [
@@ -226,7 +226,7 @@ export function renderStageChunks(chunks) {
   }).join('');
 }
 
-/** 二/三段产物 chip（kind+name 词形；点击切右栏文档详情——不弹窗打断）。 */
+/** 二/三段产物 chip（kind+name 形态；点击切右栏文档详情——不弹窗打断）。 */
 export function renderStageDocs(items) {
   const rows = normalizeStageArtifacts(items);
   if (!rows.length) return '<div class="small faint">' + esc(tr('本阶段暂无文档产物。')) + '</div>';
@@ -272,7 +272,7 @@ export function renderDocDiff(artifacts, writebacks) {
   const rows = (Array.isArray(writebacks) ? writebacks : []).map((w) => {
     if (!w || typeof w !== 'object') return null;
     const changes = [];
-    if (w.importanceDelta) changes.push({ field: 'importance', before: '', after: (w.importanceDelta > 0 ? '+' : '') + w.importanceDelta + tr('（现势增量）') });
+    if (w.importanceDelta) changes.push({ field: 'importance', before: '', after: (w.importanceDelta > 0 ? '+' : '') + w.importanceDelta + tr('（当前增量）') });
     if (w.tagsAdded && w.tagsAdded.length) changes.push({ field: 'tags', before: '', after: w.tagsAdded.join(', ') });
     if (w.verdict) changes.push({ field: 'verdict', before: '', after: w.verdict });
     if (!changes.length) return null;
@@ -516,8 +516,8 @@ async function refresh(box) {
 
 /* ---------- 右栏文档详情（切卡位 + 返回钮；复用既有 markdown/meta/ref 交互） ---------- */
 
-/** 文档内 ref 链接化：`[[Kind/scope/name]]`/裸三段词形→既有 ref 弹窗 chip；
-  * code 内路径→文件 ref chip（与 classifyMentions 同词形，不新造交互）。浏览器侧 DOM pass。 */
+/** 文档内 ref 链接化：`[[Kind/scope/name]]`/裸三段形态→既有 ref 弹窗 chip；
+  * code 内路径→文件 ref chip（与 classifyMentions 同形态，不新造交互）。浏览器侧 DOM pass。 */
 export function linkifyDocRefs(root) {
   if (!root || typeof root.querySelectorAll !== 'function' || typeof document === 'undefined') return root;
   const re = new RegExp('\\[?\\[?(' + REF_KINDS + ')\\/([A-Za-z0-9_.\\/-]+?)\\/([A-Za-z0-9_.\\-\\u4e00-\\u9fff]+)\\]?\\]?', 'g');
@@ -704,7 +704,7 @@ export async function mountSessionStages(el, ctx) {
   await refresh(box);
 }
 
-/** repaintSessionStages 轻量重绘（chat refreshState 每拍调用——不重新拉数，只重推进度）。 */
+/** repaintSessionStages 轻量重绘（chat refreshState 每轮调用——不重新拉数，只重推进度）。 */
 export function repaintSessionStages(el) {
   STAGES.el = el || STAGES.el;
   const box = el && el.querySelector ? el.querySelector('[data-stages-panel]') : null;

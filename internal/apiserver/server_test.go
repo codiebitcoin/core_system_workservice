@@ -60,7 +60,7 @@ spec:
 // fixturePerm 装载 fixture 授权面（v0.9 对象准入）。
 func fixturePerm(t *testing.T) *permission.System {
 	t.Helper()
-	perm := permission.NewLoadedSystem() // #455：装载=内置 seed 在册（global/admin 词形可判）
+	perm := permission.NewLoadedSystem() // #455：装载=内置 seed 在册（global/admin 形态可判）
 	if err := perm.LoadObjects([]permission.ObjectDoc{
 		{Kind: "Role", Name: "fixture-admin", Scope: "global", Content: []byte(fixtureAdminRole)},
 		{Kind: "Role", Name: "fixture-dev", Scope: "global", Content: []byte(fixtureDevRole)},
@@ -438,7 +438,7 @@ func TestApplyEndpointClosedLoop(t *testing.T) {
 
 // TestApplyRequestSubject 请求级主体契约（v0.9）：
 // 匿名拒绝（403）+ denied 审计行携带主体、域外 role 拒绝、请求体 subject 字段放行、
-// 不可解析主体头=匿名照判、草稿落稿不受主体门控（编辑面与存储闸门解耦）。
+// 不可解析主体头=匿名照判、草稿写入不受主体门控（编辑面与存储闸门解耦）。
 func TestApplyRequestSubject(t *testing.T) {
 	sch, err := scheme.Load([]byte(fixture))
 	if err != nil {
@@ -509,12 +509,12 @@ func TestApplyRequestSubject(t *testing.T) {
 		t.Fatalf("坏主体头 apply = %d, 要 403", code)
 	}
 
-	// ⑤ 草稿落稿不受主体门控（编辑面无闸门；准入在 apply 写路径）。
+	// ⑤ 草稿写入不受主体门控（编辑面无闸门；准入在 apply 写路径）。
 	code, _ = post(t, ts, "/v1/drafts", map[string]any{
 		"kind": "Agent", "scope": "global", "name": "staged", "content": "x", "fieldManager": "agent/dev",
 	})
 	if code != http.StatusOK {
-		t.Fatalf("落稿 = %d, 要 200（草稿面不接权限闸门）", code)
+		t.Fatalf("写入 = %d, 要 200（草稿面不接权限闸门）", code)
 	}
 }
 
@@ -601,13 +601,13 @@ func TestApplySpecAdmissionEndpoint(t *testing.T) {
 		t.Fatalf("好 Role = %d %v, 要 200 create rv=1", code, body)
 	}
 
-	// 草稿路径：落稿（编辑面不做 scheme 校验）→ fromDraft apply 被闸门拒 → 400 且稿保留（§2.2）。
+	// 草稿路径：写入（编辑面不做 scheme 校验）→ fromDraft apply 被闸门拒 → 400 且稿保留（§2.2）。
 	code, body = postAuth(t, ts, "/v1/drafts", map[string]any{
 		"kind": "Role", "scope": "global", "name": "gate-draft",
 		"content": roleGateBad, "fieldManager": "agent:t", "baseResourceVersion": 0,
 	})
 	if code != http.StatusOK {
-		t.Fatalf("落稿 = %d %v, 要 200（编辑面不校验）", code, body)
+		t.Fatalf("写入 = %d %v, 要 200（编辑面不校验）", code, body)
 	}
 	code, body = postAuth(t, ts, "/v1/apply", map[string]any{
 		"kind": "Role", "scope": "global", "name": "gate-draft",

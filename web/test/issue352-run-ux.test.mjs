@@ -1,8 +1,8 @@
-/* issue352-run-ux.test.mjs —— #352 run29141 走查四缺陷验收锚（每条词形机械可测）：
+/* issue352-run-ux.test.mjs —— #352 run29141 检查四缺陷验收锚（每条形态机械可测）：
  * ① 嵌套 run hero 任务名（后端父名继承，见 run_title_test.go）——前端不回退 workflow@target；
  * ② 节点产物=节点真实产出，run 级审批 diff 只出一张卡（不再九节点复读同一 DocumentDiff）；
  * ③ 已收敛/短路 run 的未走节点折叠为一行（点开才看名单）；
- * ④ inneragent-* 运行时临时产物带「运行时临时（30d 清理）」标注 + tombstone 词形；
+ * ④ inneragent-* 运行时临时产物带「运行时临时（30d 清理）」标注 + tombstone 形态；
  * ⑤ 长 note 截断说明可展开（details/summary）。
  */
 import { test } from 'node:test';
@@ -85,13 +85,13 @@ test('#352 ③ 收敛 run 未走节点折叠一行，展开才见名单', () => 
 });
 
 /* ---------- ④ 运行时临时产物生命周期标注 ---------- */
-test('#352 ④ inneragent-* 产物带「运行时临时（30d 清理）」；tombstone 词形', () => {
+test('#352 ④ inneragent-* 产物带「运行时临时（30d 清理）」；tombstone 形态', () => {
   assert.equal(isRuntimeArtifact('inneragent-approval-run29141'), true);
   assert.equal(isRuntimeArtifact('docdiff-formal-doc'), false);
   const live = runtimeArtifactChip('inneragent-approval-run29141', false, tr);
-  assert.match(live, /运行时临时（30d 清理）/, '运行时临时 chip 词形');
+  assert.match(live, /运行时临时（30d 清理）/, '运行时临时 chip 形态');
   const dead = runtimeArtifactChip('inneragent-approval-run29141', true, tr);
-  assert.match(dead, /已过期清理，留痕见 SessionLog/, 'tombstone 词形');
+  assert.match(dead, /已过期清理，留痕见 SessionLog/, 'tombstone 形态');
   assert.equal(runtimeArtifactChip('docdiff-formal', false, tr), '', '正式文档不挂临时标');
 
   // 同屏：run 级审批 diff 卡旁带生命周期 chip。
@@ -104,7 +104,7 @@ test('#352 ④ inneragent-* 产物带「运行时临时（30d 清理）」；tom
 });
 
 /* ---------- ⑤ 长 note 截断可展开 ---------- */
-test('#352 ⑤ 长因由 note 用 details/summary 承载，可展开看全文', () => {
+test('#352 ⑤ 长原因 note 用 details/summary 承载，可展开看全文', () => {
   const long = '（批处理闸的对象本身无草稿，不存在被驳回的实体——本 run 在门闸无待批稿故直接收束，' +
     '以下节点均未走到：verify、image-certify、deploy-system、report-archive、service-up、watch）';
   assert.ok(long.length > 60);
@@ -117,11 +117,11 @@ test('#352 ⑤ 长因由 note 用 details/summary 承载，可展开看全文', 
   };
   const nodes = [{ key: 'gate', name: 'approval-gate', phase: 'AwaitingApproval', op: 'approval' }];
   const links = wfNodeHistoryLinks(run, wfNodesByPhase(nodes));
-  // #373 调整：长 note 不再占节点行——收进「详情」抽屉的展开全文区（词形不变，位置单点迁移）。
+  // #373 调整：长 note 不再占节点行——收进「详情」抽屉的展开全文区（形态不变，位置单点迁移）。
   const html = wfRunStepsArtifactsHtml(run, nodes, links, [], {}, storeOf());
-  assert.ok(!html.includes('点开查看完整因由'), '长 note 不再占节点行');
+  assert.ok(!html.includes('点开查看完整原因'), '长 note 不再占节点行');
   const drawer = wfNodeDrawerHtml(run, nodes[0], links, [], {});
   assert.match(drawer, /<details/, '长 note 用 details 承载（抽屉展开全文区）');
-  assert.match(drawer, /点开查看完整因由/, '展开锚词形');
+  assert.match(drawer, /点开查看完整原因/, '展开锚形态');
   assert.match(html, /批处理闸的对象本身无草稿/, '全文在 details body（可展开看到）');
 });

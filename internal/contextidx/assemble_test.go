@@ -2,7 +2,7 @@ package contextidx
 
 import "testing"
 
-// #198 装配器单测：面判别词形 / 降级包 / 缓存键含索引 version / 注入段拼装。
+// #198 装配器单测：面判别形态 / 降级包 / 缓存键含索引 version / 注入段拼装。
 
 func TestDeriveTags(t *testing.T) {
 	cases := []struct {
@@ -27,7 +27,7 @@ func TestAssembleDegradedNilIndex(t *testing.T) {
 		t.Fatalf("nil 索引应得降级包 got=%+v", p)
 	}
 	if p.Prompt == "" || !contains(p.Prompt, "降级装配") {
-		t.Fatalf("降级词形缺失 prompt=%q", p.Prompt)
+		t.Fatalf("降级形态缺失 prompt=%q", p.Prompt)
 	}
 }
 
@@ -65,7 +65,7 @@ func TestAssemblePromptCarriesAnswerRefRule(t *testing.T) {
 		Assemble(nil, []string{"ui"}, []string{"bugdoc"}, nil, 4),
 		Assemble(nil, []string{"docs"}, []string{}, []MemoryItem{{At: "2026-12-01T00:00:00Z", Resource: "repo/a.md"}}, 4),
 	} {
-		if p == nil || !contains(p.Prompt, "回答≠直接落库") || !contains(p.Prompt, "R-SESSION-1") {
+		if p == nil || !contains(p.Prompt, "回答≠直接入库") || !contains(p.Prompt, "R-SESSION-1") {
 			t.Fatalf("装配提示词缺回答 ref 冲突判定规则: %q", p.Prompt)
 		}
 		// bug 处置文档先行同随（#448，R-DOC-12——执行体处理 bug 报告同一顺序）。

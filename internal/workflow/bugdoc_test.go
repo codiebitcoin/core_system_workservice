@@ -31,7 +31,7 @@ func bugDocRun(r *RunLog) {
 	}, ExecutorBinding{})
 }
 
-// TestBugDocInvalidateDefault 缺省（无声明）→ invalidate：收束拍回调 + history 轨迹行 + 幂等。
+// TestBugDocInvalidateDefault 缺省（无声明）→ invalidate：收束轮回调 + history 轨迹行 + 幂等。
 func TestBugDocInvalidateDefault(t *testing.T) {
 	ds := bugDocSpec(t, "    statusWriteback: true")
 	var refs []string
@@ -46,13 +46,13 @@ func TestBugDocInvalidateDefault(t *testing.T) {
 	r.mu.Lock()
 	r.circuitSweepLocked(&q)
 	ref = r.bugDocInvalidateLocked(&r.ring[0])
-	ref2 = r.bugDocInvalidateLocked(&r.ring[0]) // 重入=幂等（轨迹行已落，零二次回调词形）
+	ref2 = r.bugDocInvalidateLocked(&r.ring[0]) // 重入=幂等（轨迹行已落，零二次回调形态）
 	r.mu.Unlock()
 	if ref == "" || ref2 != "" {
-		t.Fatalf("收束拍应返回引用且重入幂等：ref=%q ref2=%q", ref, ref2)
+		t.Fatalf("收束轮应返回引用且重入幂等：ref=%q ref2=%q", ref, ref2)
 	}
 	if ref != "BugDoc/global/bug-42" {
-		t.Fatalf("引用词形不符：%q", ref)
+		t.Fatalf("引用形态不符：%q", ref)
 	}
 	r.opts.OnBugDocInvalidate(r.ring[0], ref) // Advance 出锁回调同形
 	if len(refs) != 1 || refs[0] != "BugDoc/global/bug-42" {
@@ -87,7 +87,7 @@ func TestBugDocPolicyKeep(t *testing.T) {
 	}
 }
 
-// TestBugDocPolicyMapping 投影映射：cleanTempBugDoc=true 旧词形 delete → invalidate（裁定=
+// TestBugDocPolicyMapping 投影映射：cleanTempBugDoc=true 旧形态 delete → invalidate（裁定=
 // 标记失效不删除）；非 BugDoc involved=零作用。
 func TestBugDocPolicyMapping(t *testing.T) {
 	ds := bugDocSpec(t, "    cleanTempBugDoc: true")

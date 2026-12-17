@@ -86,7 +86,7 @@ func TestH46GitfsRejectsWriteOpsAndPathEscape(t *testing.T) {
 func TestH46GitfsProbeFailureVisible(t *testing.T) {
 	c := h46NewGit(t, &h46GitRunner{err: errors.New("not a worktree")})
 	if err := c.Probe(context.Background()); err == nil || !strings.Contains(err.Error(), "not a worktree") {
-		t.Fatalf("探活失败须显式可见，不得冒充常绿: %v", err)
+		t.Fatalf("探活失败须显式可见，不得谎称常绿: %v", err)
 	}
 }
 

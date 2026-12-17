@@ -1,6 +1,6 @@
 /* session-lifecycle.js —— 会话生命周期 UX 单一权威（issue #67）：
  * 会话两态（进行中可聊 / 已归档只读可查）+ LLM 整理名（uuid 降级详情元数据，清单绝不裸示）——
- * 纯函数零 DOM 直测，chat.js 与 home.js 共用同一判别，防两屏词形漂移。 */
+ * 纯函数零 DOM 直测，chat.js 与 home.js 共用同一判别，防两屏形态漂移。 */
 
 import { esc, trunc } from './format.js';
 import { t as tr } from './i18n.js';
@@ -27,7 +27,7 @@ const INTENT_FIELDS = ['firstIntent'];
 
 /** sessionTitle：LLM 依首轮整理出的短名——按 title → name → label → summary → displayName →
  *  首轮意图（firstIntent，截断）优先级，取第一个「非空且非裸 uuid」的值（#135：原实现只认
- *  s.title，宿主改名落在别的字段=清单全兜底）；同时读宿主 projections.values 投影词形。
+ *  s.title，宿主改名落在别的字段=清单全兜底）；同时读宿主 projections.values 投影形态。
  *  裸 uuid 永不作面名（详情元数据仍可复制 ID）；全缺席=空串（调用方兜底「会话」）。 */
 export function sessionTitle(s) {
   const r = s && typeof s === 'object' ? s : {};
@@ -78,7 +78,7 @@ export function sessionSummary(s) {
 
 /** sessionRowTitle：清单行标题——LLM 整理名优先；缺席用宿主首句/任务名确定性兜底（零匿名行，
  * 刷新稳定——不随机不现编）；仍无信号才降级「会话 <id 后 6 位>」（#206：全叫「会话」无区分度；
- * 裸 uuid 绝不当面，只取末 6 位作区分词形）。 */
+ * 裸 uuid 绝不当面，只取末 6 位作区分形态）。 */
 export function sessionRowTitle(s) {
   const own = sessionTitle(s);
   if (own) return own;
@@ -125,7 +125,7 @@ export function pruneDeadSessions(items, now = Date.now()) {
 
 /** sessionListRows：会话清单清理与分组（#206 清单唯一口径，纯函数 node 直测）。
  * 死条目两类：无会话 id（点不开）、宿主显式声明 agentAvailable=false（进去也是死路）；
- * 同 id 重复（宿主多拍投影叠加——保留 updatedAt 最新一条）。排序=运行中置顶 + 最近
+ * 同 id 重复（宿主多轮投影叠加——保留 updatedAt 最新一条）。排序=运行中置顶 + 最近
  * 活动倒序（#206），分 {active, archived}（归档行只读可查，不作默认选中）。 */
 export function sessionListRows(items) {
   const seen = new Map();

@@ -1,4 +1,4 @@
-// apply_draft_test.go —— 稿→面落库验收（concepts/apply.md §1 编辑与发布分离 + §6 rule 6）：
+// apply_draft_test.go —— 稿→面入库验收（concepts/apply.md §1 编辑与发布分离 + §6 rule 6）：
 // 草稿走同一三步闸门、apply 后清空、冲突保留草稿、noop 清稿不发事件、dry-run 零副作用不清稿、
 // 无主/键不全在草稿消费前拒绝、Drafts 未配置 → ErrNoStore。
 package apply
@@ -22,7 +22,7 @@ func draftWorld(t *testing.T) (*world, *draft.Store) {
 	return w, ds
 }
 
-// stage 落稿助手。
+// stage 写入助手。
 func stage(t *testing.T, ds *draft.Store, name string, baseRV int64, extra string) {
 	t.Helper()
 	err := ds.Put(&draft.Draft{
@@ -31,11 +31,11 @@ func stage(t *testing.T, ds *draft.Store, name string, baseRV int64, extra strin
 		FieldManager: "agent/dev-agent", ReasonRef: "drift/1", BaseRV: baseRV,
 	})
 	if err != nil {
-		t.Fatalf("落稿 %s: %v", name, err)
+		t.Fatalf("写入 %s: %v", name, err)
 	}
 }
 
-// TestApplyDraftCreateThenClear 草稿 apply = 落库即清稿（apply.md rule 6）：
+// TestApplyDraftCreateThenClear 草稿 apply = 入库即清稿（apply.md rule 6）：
 // BaseRV=0 → create；DocApplied 必发；清稿后 fromDraft 再 apply → ErrNoDraft。
 func TestApplyDraftCreateThenClear(t *testing.T) {
 	w, ds := draftWorld(t)
@@ -65,10 +65,10 @@ func TestApplyDraftCreateThenClear(t *testing.T) {
 		Options{FieldManager: "agent:confirm"}); !errors.Is(err, draft.ErrNoDraft) {
 		t.Fatalf("空草稿 apply 期望 ErrNoDraft，得 %v", err)
 	}
-	// 文档面真实落库。
+	// 文档面真实入库。
 	cur, err := w.repo.Get(ctx, "Agent", "global", "core-headless")
 	if err != nil || cur.ResourceVersion != 1 {
-		t.Fatalf("文档面未落库: %v rv=%v", err, cur)
+		t.Fatalf("文档面未入库: %v rv=%v", err, cur)
 	}
 }
 
@@ -100,7 +100,7 @@ func TestApplyDraftNoopClearsNoEvent(t *testing.T) {
 }
 
 // TestApplyDraftConflictKeepsDraft 乐观锁语义（apply.md §3「后写者重读」）：
-// 落稿后文档面前移 → Conflict 且草稿保留；按现版本重整草稿后再 apply → 成功 rv+1。
+// 写入后文档面前移 → Conflict 且草稿保留；按现版本重整草稿后再 apply → 成功 rv+1。
 func TestApplyDraftConflictKeepsDraft(t *testing.T) {
 	w, ds := draftWorld(t)
 	ctx := context.Background()
@@ -128,7 +128,7 @@ func TestApplyDraftConflictKeepsDraft(t *testing.T) {
 	}
 	got.BaseRV = 2 // 后写者重读后重整（LLM 语义 diff 的人裁落点，v1 直接换基线）
 	if err := ds.Put(got); err != nil {
-		t.Fatalf("重整落稿: %v", err)
+		t.Fatalf("重整写入: %v", err)
 	}
 	res, err := w.engine.ApplyDraft(ctx, "Agent", "global", "a", Options{FieldManager: "agent:confirm"})
 	if err != nil || res.Action != "update" || res.RV != 3 || res.Event == nil {
@@ -148,7 +148,7 @@ func TestApplyDraftGatesKeepDraft(t *testing.T) {
 	wild := &draft.Draft{Kind: "Unicorn", Scope: "global", Name: "rainbow",
 		Content: []byte("kind: Unicorn\n"), FieldManager: "agent:dev", BaseRV: 0}
 	if err := ds.Put(wild); err != nil {
-		t.Fatalf("落稿（落稿面不做 scheme 校验——闸门在写路径）: %v", err)
+		t.Fatalf("写入（写入面不做 scheme 校验——闸门在写路径）: %v", err)
 	}
 	_, err := w.engine.ApplyDraft(ctx, "Unicorn", "global", "rainbow", Options{FieldManager: "agent:confirm"})
 	if !errors.Is(err, ErrNotRegistered) {
@@ -198,7 +198,7 @@ func TestApplyDraftDryRunZeroSideEffect(t *testing.T) {
 		t.Fatalf("dry-run 不得落 ok 行: %d", n)
 	}
 
-	// 真执行后：dry-run 返回现版本（准入结论与真执行一致）。
+	// 实际执行后：dry-run 返回现版本（准入结论与实际执行一致）。
 	if _, err := w.engine.ApplyDraft(ctx, "Agent", "global", "a", Options{FieldManager: "agent:confirm"}); err != nil {
 		t.Fatal(err)
 	}
@@ -228,11 +228,11 @@ func stageAnchor(t *testing.T, ds *draft.Store, name, anchor string, baseRV int6
 		ReasonRef: "drift/1", BaseRV: baseRV, Anchor: anchor,
 	})
 	if err != nil {
-		t.Fatalf("落稿 %s: %v", name, err)
+		t.Fatalf("写入 %s: %v", name, err)
 	}
 }
 
-// TestApplyDraftRejectsSuperseded 已作废稿 fromDraft apply → ErrSuperseded（不落库、稿保留），
+// TestApplyDraftRejectsSuperseded 已作废稿 fromDraft apply → ErrSuperseded（不入库、稿保留），
 // 同 anchor 保留稿仍可正常 apply。
 func TestApplyDraftRejectsSuperseded(t *testing.T) {
 	w, ds := draftWorld(t)
@@ -259,7 +259,7 @@ func TestApplyDraftRejectsSuperseded(t *testing.T) {
 	}
 }
 
-// TestApplyDraftAutoSupersedesSiblings kept 稿成功落库后同 anchor 其余稿自动 stale；
+// TestApplyDraftAutoSupersedesSiblings kept 稿成功入库后同 anchor 其余稿自动 stale；
 // 异 anchor 稿不受影响——同源多稿只可能一份生效，不依赖 UI 先调 supersede。
 func TestApplyDraftAutoSupersedesSiblings(t *testing.T) {
 	w, ds := draftWorld(t)
@@ -274,7 +274,7 @@ func TestApplyDraftAutoSupersedesSiblings(t *testing.T) {
 		t.Fatalf("kept 稿 apply: %+v err=%v", res, err)
 	}
 	if _, gerr := ds.Get("Agent", "global", "a"); !errors.Is(gerr, draft.ErrNoDraft) {
-		t.Fatalf("kept 稿落库后应清稿，得 %v", gerr)
+		t.Fatalf("kept 稿入库后应清稿，得 %v", gerr)
 	}
 	b, _ := ds.Get("Agent", "global", "b")
 	if !b.Stale() || b.SupersededBy != "Agent/global/a" || b.SupersedeBy != "agent:confirm" {
@@ -290,7 +290,7 @@ func TestApplyDraftAutoSupersedesSiblings(t *testing.T) {
 }
 
 // TestApplyDraftSameAnchorSerialized 同 anchor 两个不同对象并发 ApplyDraft：锚锁串行后
-// 只有一个落库成功，另一个在锁内重读时已 stale（ErrSuperseded/ErrNoDraft）——不双落。
+// 只有一个入库成功，另一个在锁内重读时已 stale（ErrSuperseded/ErrNoDraft）——不双落。
 func TestApplyDraftSameAnchorSerialized(t *testing.T) {
 	w, ds := draftWorld(t)
 	anchor := "Proposal/global/p"
@@ -314,6 +314,6 @@ func TestApplyDraftSameAnchorSerialized(t *testing.T) {
 		}
 	}
 	if success != 1 {
-		t.Fatalf("同 anchor 并发只应一份落库，成功数=%d（e1=%v e2=%v）", success, e1, e2)
+		t.Fatalf("同 anchor 并发只应一份入库，成功数=%d（e1=%v e2=%v）", success, e1, e2)
 	}
 }

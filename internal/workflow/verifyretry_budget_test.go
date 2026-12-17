@@ -1,7 +1,7 @@
 // verifyretry_budget_test.go —— verify-retry 死循环治理（131 线上形态：runs 25342/… 恒卡
 // Verifying，errorFindings 恒 4）三条判据锚：
 //  1. findings 明细随 retry-develop 下发（briefing 携 rule/file:line/message——修复会话知道修什么）；
-//  2. maxVerifyRetries 预算：同一 error finding 集合连续 N 拍不收敛 → run failed +
+//  2. maxVerifyRetries 预算：同一 error finding 集合连续 N 轮不收敛 → run failed +
 //     Escalate（history 行 verify-budget），不无限重审重修；
 //  3. 集合变化=修复有进展 → 预算清零重计（不误杀正常迭代）。
 package workflow
@@ -68,7 +68,7 @@ func Test1FindingsDetailInRetryBriefing(t *testing.T) {
 	}
 }
 
-// Test2VerifyBudgetFailsAfterNCycles 同一 finding 集合连续 maxVerifyRetries 拍 → failed +
+// Test2VerifyBudgetFailsAfterNCycles 同一 finding 集合连续 maxVerifyRetries 轮 → failed +
 // verify-budget 行 + Escalate（携带 findings 摘要），不再回退。
 func Test2VerifyBudgetFailsAfterNCycles(t *testing.T) {
 	r := NewRunLog(&RunOptions{})
@@ -78,20 +78,20 @@ func Test2VerifyBudgetFailsAfterNCycles(t *testing.T) {
 	for i := 1; i <= 3; i++ {
 		var sq []spawnReq
 		if run.Status == RunFailed {
-			t.Fatalf("第 %d 拍前不应已终态", i)
+			t.Fatalf("第 %d 轮前不应已终态", i)
 		}
 		run.Phase = "Verifying" // 回退落点的既有迁移不改判定输入（本测只锚预算判定本身）
 		r.handleVerifyFailureLocked(run, sameVerdict(), &sq, &escQ)
 	}
 	if run.Status != RunFailed {
-		t.Fatalf("同集合连续 3 拍后应 failed（预算=3），得 %s/%s", run.Status, run.SuspendWhy)
+		t.Fatalf("同集合连续 3 轮后应 failed（预算=3），得 %s/%s", run.Status, run.SuspendWhy)
 	}
 	var sawBudget bool
 	for _, h := range run.History {
 		if h.On == "verify-budget" {
 			sawBudget = true
 			if !strings.Contains(h.Note, "verify-retry 预算超限") || !strings.Contains(h.Note, "R-PUB-1") {
-				t.Fatalf("verify-budget 行应携预算因由+findings 摘要，得 %q", h.Note)
+				t.Fatalf("verify-budget 行应携预算原因+findings 摘要，得 %q", h.Note)
 			}
 		}
 	}
@@ -102,7 +102,7 @@ func Test2VerifyBudgetFailsAfterNCycles(t *testing.T) {
 		t.Fatalf("预算超限应升级上报，escQ=%d", len(escQ))
 	}
 	if !strings.Contains(escQ[0].reason, "maxVerifyRetries=3") {
-		t.Fatalf("Escalate 因由应携预算声明，得 %q", escQ[0].reason)
+		t.Fatalf("Escalate 原因应携预算声明，得 %q", escQ[0].reason)
 	}
 }
 
@@ -113,16 +113,16 @@ func Test3BudgetResetsOnFindingsChange(t *testing.T) {
 	run.Verification.MaxVerifyRetries = 3
 	var escQ []escalateNote
 	v := sameVerdict()
-	// 两拍同集合（预算计 2）
+	// 两轮同集合（预算计 2）
 	for i := 0; i < 2; i++ {
 		var sq []spawnReq
 		run.Phase = "Verifying"
 		r.handleVerifyFailureLocked(run, v, &sq, &escQ)
 	}
 	if run.Retry.VerifyRetries != 2 {
-		t.Fatalf("同集合两拍应计 2，得 %d", run.Retry.VerifyRetries)
+		t.Fatalf("同集合两轮应计 2，得 %d", run.Retry.VerifyRetries)
 	}
-	// 第三拍集合缩小（修掉 2 条）——有进展：预算清零重计，run 不终态
+	// 第三轮集合缩小（修掉 2 条）——有进展：预算清零重计，run 不终态
 	v.Findings = v.Findings[:2]
 	v.ErrorFindings = 2
 	var sq []spawnReq
@@ -155,8 +155,8 @@ func Test4FingerprintStability(t *testing.T) {
 	}
 }
 
-// Test5UnfixableShortCircuit #320 短路收口：同一 findings 集合连续预算拍数完全无变化 →
-// 判定不可修复类（VerifyUnfixable=true），收口因由标注「不可修复/非修复完成」（
+// Test5UnfixableShortCircuit #320 短路收口：同一 findings 集合连续预算轮数完全无变化 →
+// 判定不可修复类（VerifyUnfixable=true），收口原因标注「不可修复/非修复完成」（
 // 修复达成），不再发 retry-develop；集合一旦变化标记不残留（新集合重计=修复有进展）。
 func Test5UnfixableShortCircuit(t *testing.T) {
 	r := NewRunLog(&RunOptions{})
@@ -181,7 +181,7 @@ func Test5UnfixableShortCircuit(t *testing.T) {
 			sawClose = true
 			for _, want := range []string{"不可修复类", "非修复完成", "不再重审"} {
 				if !strings.Contains(h.Note, want) {
-					t.Fatalf("收口因由应标注 %q，得 %q", want, h.Note)
+					t.Fatalf("收口原因应标注 %q，得 %q", want, h.Note)
 				}
 			}
 		}
@@ -190,7 +190,7 @@ func Test5UnfixableShortCircuit(t *testing.T) {
 		t.Fatal("缺 verify-budget 收口轨迹行")
 	}
 	if !strings.Contains(escQ[len(escQ)-1].reason, "不可修复类") {
-		t.Fatalf("Escalate 因由应标注不可修复类，得 %q", escQ[len(escQ)-1].reason)
+		t.Fatalf("Escalate 原因应标注不可修复类，得 %q", escQ[len(escQ)-1].reason)
 	}
 }
 
@@ -200,7 +200,7 @@ func Test6UnfixableFlagClearsOnFindingsChange(t *testing.T) {
 	r := NewRunLog(&RunOptions{})
 	run := verifyRetryRun()
 	run.Verification.MaxVerifyRetries = 3
-	run.Retry.VerifyUnfixable = true // 前一集合已收口过的残留词形
+	run.Retry.VerifyUnfixable = true // 前一集合已收口过的残留形态
 	var escQ []escalateNote
 	v := sameVerdict()
 	v.Findings = v.Findings[:1] // 修复有进展：集合缩小

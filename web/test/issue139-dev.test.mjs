@@ -98,7 +98,7 @@ test('#139 四区齐备且顺序固定：流水线 / build 闸 / 产物版本 / 
   assert.match(html, /待审交付/);
 });
 
-test('#139 诚实空态：零计数、零实现纪律文案上屏（#138 口径）', () => {
+test('#139 诚实空态：零计数、零实现纪律文案展示（#138 口径）', () => {
   const vm = buildDevViewModel({
     listRes: { ok: true, data: { metrics: [], total: 0 } },
     queryResults: {},
@@ -139,7 +139,7 @@ test('#139 区函数独立可用 + 骨架先行', () => {
 });
 
 test('#139 声明面与 D 仓 system.yaml 对账（domains/pages/metrics 机读在册）', () => {
-  /* D 仓对账锚：同工作区兄弟仓缺席=skip（不把环境差异冒充声明漂移——dev_gate_lint 同款）。 */
+  /* D 仓对账锚：同工作区兄弟仓缺席=skip（不把环境差异谎称声明漂移——dev_gate_lint 同款）。 */
   const yamlPath = '../../../../../core_design/systems/builtin/developer-system/system.yaml';
   let yaml;
   try {
@@ -158,7 +158,7 @@ test('#139 声明面与 D 仓 system.yaml 对账（domains/pages/metrics 机读�
   }
 });
 
-test('#139 新增词形有 EN 译（缺译回退语义不破坏）', () => {
+test('#139 新增形态有 EN 译（缺译回退语义不破坏）', () => {
   const en = JSON.parse(read('web/src/core/locales/en.json'));
   for (const k of ['dev 工作台', '开发流水线', 'build 闸', '产物版本', '待审交付', '达标', '未达标', '版本未注入']) {
     assert.ok(typeof en[k] === 'string' && en[k].length > 0, k + ' 应有 EN 译');

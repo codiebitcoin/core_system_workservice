@@ -97,7 +97,7 @@ test('#195 ②：循环空态给「点火下一轮」主按钮发 LoopRequested�
     const el2 = fakeEl({ '[data-loop-box]': box, '[data-ignite]': btn });
     await hydrateLoop(el2, ctx);
     const html = box.innerHTML;
-    assert.ok(html.includes('点火下一轮'), '空态主按钮词形在册');
+    assert.ok(html.includes('点火下一轮'), '空态主按钮形态在册');
     assert.match(html, /data-ignite="1"[^>]*title="/, '点火命令只进按钮提示（title 在册）');
     assert.match(html, /dash-loop-acts/, '卡内动作区在场');
     assert.ok(!/<code[^>]*>corectl/.test(html), '终端命令零裸排');
@@ -107,7 +107,7 @@ test('#195 ②：循环空态给「点火下一轮」主按钮发 LoopRequested�
     assert.equal(pubs[0].type, 'LoopRequested', '事件类型=LoopRequested');
     const src = SRC('../src/screens/welcome.js');
     assert.ok(!/<code[^>]*>corectl loop<\/code>/.test(src), '终端命令不再裸排在页面正文');
-    assert.match(src, /title="' \+ esc\(tr\('事件通路点火（命令：corectl loop）/, '命令词形只进按钮提示');
+    assert.match(src, /title="' \+ esc\(tr\('事件通路点火（命令：corectl loop）/, '命令形态只进按钮提示');
   } finally { restore(); }
 });
 
@@ -231,7 +231,7 @@ test('#195 i18n：本屏新增键 EN 词典齐（含提示词/入口词/空态�
     '待你处理的审批项（含挂起的工作流、草稿、提案与审批事件）。',
     '与审批中心清单同源——点开可逐条处理。',
     '只统计正在执行与核验阶段的任务；挂起=已暂停，等待批准或续行，不计入进行中。',
-    '事件通路点火（命令：corectl loop）——点按拉起下一轮',
+    '事件通路点火（命令：corectl loop）——点按启动下一轮',
   ]) {
     assert.ok(dict[k], 'EN 词典缺新键：' + k);
   }

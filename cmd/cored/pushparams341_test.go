@@ -1,6 +1,6 @@
 // pushparams341_test.go —— repo-push 参数缺口上卷验收（#341 后续）：dir 从 --code-repo
-// 映射解析；number 从链锚（Relations/issues → involved #n 词形 → SubRuns 数值 itemKey）
-// 解析；两者解析不到=保持缺席（显式缺口词形保留，不猜测不编造）。
+// 映射解析；number 从链锚（Relations/issues → involved #n 形态 → SubRuns 数值 itemKey）
+// 解析；两者解析不到=保持缺席（显式缺口形态保留，不猜测不编造）。
 package main
 
 import (
@@ -12,7 +12,7 @@ import (
 func TestResolvePushDirFromCodeRepoMapping(t *testing.T) {
 	b := &opsRunBridge{codeRepos: map[string]string{"core_system_workservice": "/home/friddle/Project/self-recursive-agent/core_system_workservice"}}
 	params := map[string]any{"repo": "core_system_workservice", "branchPrefix": "agent/"}
-	run := workflow.RunRecord{Involved: "Repository/global/core_system_workservice"} // 批词形无 #n
+	run := workflow.RunRecord{Involved: "Repository/global/core_system_workservice"} // 批形态无 #n
 	b.resolvePushParams(run, params)
 	if params["dir"] != "/home/friddle/Project/self-recursive-agent/core_system_workservice" {
 		t.Fatalf("dir 未从 --code-repo 映射解析: %v", params)
@@ -25,7 +25,7 @@ func TestResolvePushDirFallsBackToInvolvedRepo(t *testing.T) {
 	run := workflow.RunRecord{Involved: "Repository/global/core_system_workservice"}
 	b.resolvePushParams(run, params)
 	if params["dir"] != "/ws" {
-		t.Fatalf("involved 批词形仓库名未解析 dir: %v", params)
+		t.Fatalf("involved 批形态仓库名未解析 dir: %v", params)
 	}
 }
 
@@ -45,12 +45,12 @@ func TestResolvePushNumberFromChainAnchors(t *testing.T) {
 	if params["number"] != int64(341) {
 		t.Fatalf("Relations.issues 号未解析: %v", params)
 	}
-	// ② involved #<n> 词形次之。
+	// ② involved #<n> 形态次之。
 	run = workflow.RunRecord{Involved: "Repository/global/core_system_workservice#341", SubRuns: []workflow.SubRunRef{{ItemKey: "999"}}}
 	params = map[string]any{}
 	b.resolvePushParams(run, params)
 	if params["number"] != int64(341) {
-		t.Fatalf("involved #n 词形号未解析: %v", params)
+		t.Fatalf("involved #n 形态号未解析: %v", params)
 	}
 	// ③ SubRuns 数值 itemKey 兜底。
 	run = workflow.RunRecord{Involved: "Repository/global/core_system_workservice", SubRuns: []workflow.SubRunRef{{ItemKey: "341"}, {ItemKey: "fix-plan"}}}
@@ -62,7 +62,7 @@ func TestResolvePushNumberFromChainAnchors(t *testing.T) {
 }
 
 func TestResolvePushExplicitGapPreserved(t *testing.T) {
-	// 映射缺席/号链全缺席=两键保持缺席——连接器显式缺口词形原样保留（不猜测不编造）。
+	// 映射缺席/号链全缺席=两键保持缺席——连接器显式缺口形态原样保留（不猜测不编造）。
 	b := &opsRunBridge{} // 无 --code-repo 映射
 	run := workflow.RunRecord{Involved: "Repository/global/core_system_workservice"}
 	params := map[string]any{"repo": "core_system_workservice"}

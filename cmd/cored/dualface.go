@@ -11,7 +11,7 @@ import (
 )
 
 // deriveTLSAddr HTTPS 面监听地址派生（explicit=--tls-addr 原词；httpAddr=HTTP 面
-// 实际监听地址——已经 net.Listen 解析过随机端口的词形）。
+// 实际监听地址——已经 net.Listen 解析过随机端口的形态）。
 func deriveTLSAddr(explicit, httpAddr string) string {
 	if strings.TrimSpace(explicit) != "" {
 		return strings.TrimSpace(explicit)

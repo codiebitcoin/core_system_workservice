@@ -2,7 +2,7 @@
 // developer-system 会话回执 done + 本地 worktree 分支 commit 在册后，①commit 必须上卷
 // fanout 子 run/批次父 run（chainsWithCommits/ judge briefing 的链锚读面）；②续行正常
 // （不误标 zero-commit-gap）。对照组：零 commit 回执 → 祖先链保持零 commit（缺口不上卷
-// push 失败诚实词形已有 #222/[delivery-gap] 锚（repopush_batch_test.go/
+// push 失败诚实形态已有 #222/[delivery-gap] 锚（repopush_batch_test.go/
 // delivery_test.go），此处不重复。
 package main
 
@@ -100,7 +100,7 @@ func TestBridgeCompletionRollsCommitsToChainAnchors341(t *testing.T) {
 		Run: 202, Workflow: "builtin-devops-core", Node: "developer-system",
 		Phase: "Executing", Service: "developer-system", Op: "develop", Status: workflow.SpawnSpawned,
 	}); rec.Seq == 0 {
-		t.Fatal("拉起投影受理失败")
+		t.Fatal("启动投影受理失败")
 	}
 	b.ServiceSignal(workflow.TriggerRecord{
 		Type: workflow.SignalServiceDone, Involved: "Workflow/global/builtin-devops-core",
@@ -119,7 +119,7 @@ func TestBridgeCompletionRollsCommitsToChainAnchors341(t *testing.T) {
 		t.Fatalf("嵌套子 run 有 commit 佐证应正常续行，得 %s", r.Status)
 	}
 	if !strings.Contains(r.Relations.Commits[0].Branch, "agent/issue-331") {
-		t.Fatalf("commit 分支词形应锚 agent/issue-331: %+v", r.Relations.Commits[0])
+		t.Fatalf("commit 分支形态应锚 agent/issue-331: %+v", r.Relations.Commits[0])
 	}
 }
 
@@ -133,7 +133,7 @@ func TestBridgeZeroCommitLeavesAnchorsEmpty341(t *testing.T) {
 		Run: 202, Workflow: "builtin-devops-core", Node: "developer-system",
 		Phase: "Executing", Service: "developer-system", Op: "develop", Status: workflow.SpawnSpawned,
 	}); rec.Seq == 0 {
-		t.Fatal("拉起投影受理失败")
+		t.Fatal("启动投影受理失败")
 	}
 	b.ServiceSignal(workflow.TriggerRecord{
 		Type: workflow.SignalServiceDone, Involved: "Workflow/global/builtin-devops-core",

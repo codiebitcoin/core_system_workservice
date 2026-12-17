@@ -1,7 +1,7 @@
 // innerfail_regression_test.go —— batch-judge-regression 修复验收：
 // ① RunInner err≠nil 不再静默——实现 InnerFailureReporter 时 run 面落 inner-fail 轨迹行
-//   （因由可见），run 保持挂起（终态收敛仍归 inner-retry/inner-timeout 闸既有语义）；
-// ② 未实现 InnerFailureReporter 的实现侧=零翻转（无 inner-fail 行，原静默词形）；
+//   （原因可见），run 保持挂起（终态收敛仍归 inner-retry/inner-timeout 闸既有语义）；
+// ② 未实现 InnerFailureReporter 的实现侧=零翻转（无 inner-fail 行，原静默形态）；
 // ③ InnerFailKeyed 键比对：迟到/跨代失败回执=幂等 noop；
 // ④ RunLog.StateBounded 有界快照读：锁空闲=与 State() 同内容。
 package workflow
@@ -48,7 +48,7 @@ func innerFailWait(t *testing.T, rl *RunLog) {
 	t.Fatalf("inner 派发未发生（history=%v）", runAt(rl, 0).History)
 }
 
-// TestInnerFailReceiptVisible 失败回执面：inner-fail 行落 run history、因由带出、run 仍挂起。
+// TestInnerFailReceiptVisible 失败回执面：inner-fail 行落 run history、原因带出、run 仍挂起。
 func TestInnerFailReceiptVisible(t *testing.T) {
 	rl := innerFailRuns(true)
 	rl.StartRun(inner127Rec("fail-rec"), ExecutorBinding{Executor: ExecWorkflow, Target: "workflows/inner127"})
@@ -65,7 +65,7 @@ func TestInnerFailReceiptVisible(t *testing.T) {
 		t.Fatalf("inner-fail 轨迹行缺席——失败回执面未生效（history=%v）", run.History)
 	}
 	if failRow.Note == "" {
-		t.Fatalf("inner-fail 行无因由注记")
+		t.Fatalf("inner-fail 行无原因注记")
 	}
 	if run.Status != RunSuspended || run.SuspendWhy != SuspendInner {
 		t.Fatalf("失败回执后 run 应保持挂起（终态归超时闸）：status=%s why=%s", run.Status, run.SuspendWhy)

@@ -55,7 +55,7 @@ type GateOptions struct {
 	Scheme *scheme.Scheme
 	// Sink 事件出站口（可选）。
 	Sink EventSink
-	// Scope ConnectorOps 对象的 scope（缺省 global——involvedRef 三段词形）。
+	// Scope ConnectorOps 对象的 scope（缺省 global——involvedRef 三段形态）。
 	Scope string
 }
 
@@ -201,7 +201,7 @@ func needsApproval(d repository.ToolRollbackDecl) bool {
 	}
 }
 
-// gateReason 拦截因由（人读+审计；先写清不可逆，再写声明缺席/漂移）。
+// gateReason 拦截原因（人读+审计；先写清不可逆，再写声明缺席/漂移）。
 func gateReason(d repository.ToolRollbackDecl) string {
 	switch {
 	case d.Undo == "none":

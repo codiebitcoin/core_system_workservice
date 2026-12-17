@@ -1,19 +1,19 @@
 // runner.go —— 内置轻量 agent 执行单元（2026-11-28 用户裁定「doc-apply 的审批以及部分服务
 // 运行起来可以使用内置的 agent 来做润滑剂。即低智商要求的可以使用内置 agent」）：
 // executor=inner 的 agent/service 节点由本 Runner 执行——引擎内直调 Provider（节点 modelTier
-// 或 taskModelMapping[op] 真名），产物落库，完成信号由引擎 InnerDone 续行。重型通路
+// 或 taskModelMapping[op] 真名），产物入库，完成信号由引擎 InnerDone 续行。重型通路
 // （executor=dsh 缺省）不经此处。
 //
-// op 化（2026-11-28 批量 fan-out 用户令「judge判断哪些要下发…最后交叉汇总」——通用一句话
+// op 化（2026-11-28 批量 fan-out 用户令「judge判断哪些要下发…最后聚合汇总」——通用一句话
 // prompt 升级为按 op 语义的真数据面，通用形兜底不变）：
 //   - judge-issues-batch：读 issue 批（run 上下文账 op:issue-list 全文，miss=GitHub REST
-//     现拉兜底）→ 产出执行计划 JSON → **WorkflowPlan 实体落库**（fanout launcher 的读源，
+//     现拉兜底）→ 产出执行计划 JSON → **WorkflowPlan 实体入库**（fanout launcher 的读源，
 //     重启可回读）+ run 上下文账回填 → decision 词（worth_fixing/ignore）驱动分叉边；
-//   - apply-doc（子链）：读子 run 计划项（launcher ChildStarted 绑定）→ action=defer 直接
-//     落稿+decision=defer（「不做也有反馈」的子链半边——回评链解释为什么不做）；fix 项落稿
+//   - apply-doc（子流程）：读子 run 计划项（launcher ChildStarted 绑定）→ action=defer 直接
+//     写入+decision=defer（「不做也有反馈」的子流程半边——回帖链解释不做原因）；fix 项写入
 //     修复要点（developer-system 会话的输入实体）；
-//   - merge-results（父链 join 后）：读子 run 终态（join 快照优先/现查降级）+计划 → 交叉汇总
-//     落稿 → decision=release（issue #117：任一 converged 修复链即轻量发版，单点也发；
+//   - merge-results（父流程 join 后）：读子 run 终态（join 快照优先/即时查询降级）+计划 → 聚合汇总
+//     写入 → decision=release（issue #117：任一 converged 修复链即轻量发版，单点也发；
 //     无 converged 修复链=空词机械 advance 收束跳过发版，稿面仍给出 commit/push 计划与后续批次锚）。
 package approvaldiff
 
@@ -36,7 +36,7 @@ import (
 )
 
 // ChildRunReader merge-results 的子 run 读面（*workflow.RunLog 实现——装配层注入）。
-// 接口化而非绑定具体类型：快照命中时零 State() 调用，单测可用计数 stub 证明确无现查；
+// 接口化而非绑定具体类型：快照命中时零 State() 调用，单测可用计数 stub 证明确无即时查询；
 // 缺席时仍走 State() 旧路径（issue #32 零翻转降级）。
 type ChildRunReader interface {
 	State() workflow.RunState
@@ -45,12 +45,12 @@ type ChildRunReader interface {
 
 // Runner 内置轻量 agent 执行器（workflow.InnerAgentRunner 契约）。
 type Runner struct {
-	verdictMu   sync.Mutex // 落稿内容去重（target|key → 正文摘要）
+	verdictMu   sync.Mutex // 写入内容去重（target|key → 正文摘要）
 	verdictSeen map[string]string
 
 	// #294-5 item5 inner 重派幂等：引擎每次派发（含重派）前经 SetInnerRequestKey 移交
 	// 稳定幂等键（重派带同 requestId）。同键派发在首个执行在途时**共享其结果**（等待
-	// 而非再发一次 LLM 调用）——原会话迟到/超时重派不再双跑双计费（生产实证 ×11 重派
+	// 而非再发一次 LLM 调用）——原会话迟到/超时重派不再重复执行双计费（生产实证 ×11 重派
 	// 均无 requestId）。键缺席（旧代引擎/直接调用）=派生键兜底，语义同式。
 	// ContextPack inner LLM 快照的上下文装配面（#294-4 item4——可选能力，装配层注入
 	// agentCtxAssembler.Pack 同款签名；nil=快照 contextPack 缺席零翻转）。
@@ -63,22 +63,22 @@ type Runner struct {
 	flights   map[string]*innerFlight // 幂等键 → 在途执行（完成即移除——失败重派可新起）
 	innerKeys map[string]string       // run:node → 当前派发幂等键（引擎移交面）
 
-	// judge 拒绝重试纠正提示（2026-12-09 产线 run 30928 实证——簇员重复词形堵批）：
+	// judge 拒绝重试纠正提示（2026-12-09 产线 run 30928 实证——簇员重复形态堵批）：
 	// validatePlanKeys 拒绝后引擎 inner-retry 重跑同 run 时，把纠正提示追加进 judge
-	// system prompt（一次即焚——成功或换错即清，不跨拍残留）。
+	// system prompt（一次即焚——成功或换错即清，不跨轮残留）。
 	judgeRetryMu   sync.Mutex
 	judgeRetryHint map[int64]string
 
 	G    *Generator            // 复用 Provider 解析+LLM 通路（同账号包/secret/重试）
-	Runs ChildRunReader        // merge-results 子链读面：优先 join 快照，缺席降级 State() 现查（装配层注入；nil=汇总缺子态）
-	Memo *workflow.RunMemo     // run 上下文账（op 结果全文/计划项/结论——装配层注入；nil=只用落库实体）
-	Repo repository.Repository // WorkflowPlan/DocumentDiff 落库（优先 G.Repo——nil 时兜底同源）
+	Runs ChildRunReader        // merge-results 子流程读面：优先 join 快照，缺席降级 State() 即时查询（装配层注入；nil=汇总缺子态）
+	Memo *workflow.RunMemo     // run 上下文账（op 结果全文/计划项/结论——装配层注入；nil=只用入库实体）
+	Repo repository.Repository // WorkflowPlan/DocumentDiff 入库（优先 G.Repo——nil 时兜底同源）
 	// TrustEvents 信任闸留痕事件出口（BUG-014 / #43；nil=只落 DocumentDiff+日志）。
 	TrustEvents TrustEventSink
 	// GateScheme Scheme Adapter 兜底闸声明（spec.runtime.workflows.adapters.trustGate；
 	// 由装配层注入同代 Scheme 快照；nil=只用 Workflow 对象级声明）。
 	GateScheme *scheme.Scheme
-	// HandlingStatusTimeout judge 处理状态查询（逐 issue 回评/重开/commit 落地）预算。
+	// HandlingStatusTimeout judge 处理状态查询（逐 issue 回帖/重开/commit 落地）预算。
 	// #231：该段曾无界（逐 issue 跑 git branch -r --contains），重启后 git 卡住会把
 	// 15min 外层挂起闸吃满、LLM 永远发不出；<=0=缺省 45s，超时后按已查到的部分状态继续判。
 	HandlingStatusTimeout time.Duration
@@ -105,7 +105,7 @@ type Runner struct {
 	// IssueLabel issue 标签面（#360：merged commit 触碰运行时行为面且无 deploy 实证时打
 	// needs-deploy 标签转 deploy 待办）。nil=标签缺口只留日志，不阻断挂起判定。
 	IssueLabel func(ctx context.Context, repo, key, label string) error
-	// IssueComment issue 回评面（#323 无稿收敛禁默/验收证据回评）；装配层注入 CommentIssueViaOps。
+	// IssueComment issue 回帖面（#323 无草稿收敛静默告警/验收证据回帖）；装配层注入 CommentIssueViaOps。
 	IssueComment func(ctx context.Context, repo, key, body string) error
 	// VerifyCommit 外部修复声明 commit 的实证面（#323 验收分支——面向声明 commit 检出态跑
 	// 既有 verify gate）。返回 (绿, 判定摘要, 可判定)。nil/checked=false=，转正常判定。
@@ -115,10 +115,10 @@ type Runner struct {
 	DeclarationLookup func(ctx context.Context, repo, key string) (sha string, ok bool)
 	// Drafts bind-friddle 审批草稿落点（#345；nil=回退 G.Drafts）。
 	Drafts *draft.Store
-	// ApprovalLookup 审批判定账面查询钩子（#345；识别直接弃稿驳回，避免下一拍重产草稿）。
+	// ApprovalLookup 审批判定账面查询钩子（#345；识别直接弃稿驳回，避免下一轮重产草稿）。
 	ApprovalLookup BindApprovalLookup
-	// ProposalAppliedLookup 同内容提案已 apply 台账读面（#380 源头减产半边——同指纹提案
-	// 已落库即不再派链产稿；nil=台账半边缺席不拦，只拦审批面挂起半边。装配层注入）。
+	// ProposalAppliedLookup 同内容提案已 apply 登记表读面（#380 源头减产半边——同指纹提案
+	// 已入库即不再派链产稿；nil=登记表半边缺席不拦，只拦审批面挂起半边。装配层注入）。
 	ProposalAppliedLookup ProposalAppliedLookup
 }
 
@@ -153,7 +153,7 @@ func (r *Runner) chatBudget() time.Duration {
 }
 
 // judgeTotalBudget judge 全程总预算（batch-judge-regression）：各前置段独立预算之和
-// + chat 独立预算 + 90s headroom（幂等回读/落库/快照等非预算段的余量）。保证 chatCtx
+// + chat 独立预算 + 90s headroom（幂等回读/入库/快照等非预算段的余量）。保证 chatCtx
 // 派生不会被外层提前截断——#413 放宽到 600s 的 chat 预算真实生效。
 func (r *Runner) judgeTotalBudget() time.Duration {
 	return r.issueFetchBudget() + r.handlingStatusBudget() + r.chatBudget() + 90*time.Second
@@ -185,7 +185,7 @@ func (r *Runner) innerKeyID(run workflow.RunRecord, node workflow.NodeView) stri
 	return fmt.Sprintf("%d:%s", run.Run, node.Name)
 }
 
-// innerKeyOf 本次执行的幂等键（引擎移交值优先；缺席=InnerRequestID 同式派生——双端键词形零漂移）。
+// innerKeyOf 本次执行的幂等键（引擎移交值优先；缺席=InnerRequestID 同式派生——双端键形态零漂移）。
 func (r *Runner) innerKeyOf(run workflow.RunRecord, node workflow.NodeView) string {
 	r.flightMu.Lock()
 	defer r.flightMu.Unlock()
@@ -242,7 +242,7 @@ func (r *Runner) RunInner(run workflow.RunRecord, node workflow.NodeView) (strin
 		return "", fmt.Errorf("inneragent: 未挂接 Generator")
 	}
 	// #294-5 item5 幂等闸：同 requestId（重派/迟到并发派发）在途=等待共享结果，不再
-	// 重复 LLM 调用（双跑双计费收口——执行面半边；回执面收口=引擎 InnerDoneKeyed）。
+	// 重复 LLM 调用（重复执行双计费收口——执行面半边；回执面收口=引擎 InnerDoneKeyed）。
 	ikey := r.innerKeyOf(run, node)
 	if f, joined := r.flightJoin(ikey); joined {
 		r.G.trace("inner 幂等命中（同 requestId 在途——等待共享结果不重跑） run=" + fmt.Sprint(run.Run) + " node=" + node.Name + " key=" + ikey)
@@ -292,7 +292,7 @@ func innerAgentDocName(node workflow.NodeView, run workflow.RunRecord) string {
 	return fmt.Sprintf("inneragent-%s-%s", name, slugKey(run.Involved))
 }
 
-// generic 通用形（既有行为面——未知 op 的轻量执行：一句话任务+执行结论落稿）。
+// generic 通用形（既有行为面——未知 op 的轻量执行：一句话任务+执行结论写入）。
 func (r *Runner) generic(run workflow.RunRecord, node workflow.NodeView) {
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Second) // #204：与 chat 240s 匹配（原 180s 反向掐死 LLM 长调用）
 	defer cancel()
@@ -321,7 +321,7 @@ func (r *Runner) generic(run workflow.RunRecord, node workflow.NodeView) {
 		return // 幂等：同节点同 run 产物在册
 	}
 	if out == "" {
-		out = "（LLM 输出缺席——诚实词形不编造）"
+		out = "（LLM 输出缺席——诚实形态不编造）"
 	}
 	content := "apiVersion: core/v1\nkind: DocumentDiff\nmetadata:\n  name: " + docName +
 		"\n  scope: global\n  labels: {core/origin: workflow-engine}\nspec:\n  target: " +
@@ -336,43 +336,43 @@ func (r *Runner) generic(run workflow.RunRecord, node workflow.NodeView) {
 	r.G.Logf("inneragent: 节点 %s (run %d) 执行完成，产物 %s", node.Name, run.Run, docName)
 }
 
-// —— judge-issues-batch：批量合判 → 执行计划实体 ——
+// —— judge-issues-batch：批量研判 → 执行计划实体 ——
 
-// planItem 执行计划项（WorkflowPlan spec.items 词形——launcher 扇出的每项一子 run）。
+// planItem 执行计划项（WorkflowPlan spec.items 形态——launcher 派发的每项一子 run）。
 type planItem struct {
-	Key      string `json:"key"`                // 项键（幂等 dedup 锚——簇头 issue 号词形）
+	Key      string `json:"key"`                // 项键（幂等 dedup 锚——簇头 issue 号形态）
 	Title    string `json:"title,omitempty"`    // 项标题（簇头 issue title）
-	Action   string `json:"action"`             // fix|defer（fix=下发修复链；defer=不下发——回评链解释为什么不做）
-	Reason   string `json:"reason,omitempty"`   // 判断理由（defer 项=为什么不做——反馈词面）
+	Action   string `json:"action"`             // fix|defer（fix=下发修复链；defer=不下发——回帖链解释不做原因）
+	Reason   string `json:"reason,omitempty"`   // 判断理由（defer 项=不做原因——反馈词面）
 	Risk     string `json:"risk,omitempty"`     // low|medium|high（审批分流判定输入）
 	Involved string `json:"involved,omitempty"` // 项溯源锚（Repository/<repo>#<n>——子 run involved）
 	// Surface 面判别（issue #197 接 #193）：ui|docs|engine——judge 缺席时由 title 原文派生
 	// （workflow.SurfaceOf），随 planItem 进 briefing 决定 verify 相位走 VLM 分支还是代码通路。
 	Surface string `json:"surface,omitempty"`
 	// #216 面聚类：Cluster=同簇全部 issue（首项=簇头，Key 与它一致）；ClusterTag=聚类标签
-	// （面词形 ui|docs|engine，装配器据此检索同面规则文档一次）。单 issue 项 Cluster 为空、
-	// ClusterTag 仍标面词形（fanout 据此不再二次并簇）。
+	// （面形态 ui|docs|engine，装配器据此检索同面规则文档一次）。单 issue 项 Cluster 为空、
+	// ClusterTag 仍标面形态（fanout 据此不再二次并簇）。
 	Cluster    []planMember `json:"cluster,omitempty"`
 	ClusterTag string       `json:"clusterTag,omitempty"`
 
-	// #345 bind-friddle 人工裁决元数据（计划实体/回评/审批联动同源）。
+	// #345 bind-friddle 人工裁决元数据（计划实体/回帖/审批联动同源）。
 	BindFriddle  bool     `json:"bindFriddle,omitempty"`
 	BindProposal string   `json:"bindProposal,omitempty"`
 	BindTitle    string   `json:"bindTitle,omitempty"`
 	BindOptions  []string `json:"bindOptions,omitempty"`
 	BindDecision string   `json:"bindDecision,omitempty"`
 	BindChoice   string   `json:"bindChoice,omitempty"`
-	bindCreated  bool     // 进程内标记：本拍首次产出草稿（供 guardSilentDefer 发一次性引导回评）
+	bindCreated  bool     // 进程内标记：本轮首次产出草稿（供 guardSilentDefer 发一次性引导回帖）
 
-	// clusterHint judge 显式聚类分组号（仅进程内用于防重后重建簇；不落计划实体）。
+	// clusterHint judge 显式聚类分组号（仅进程内用于防重复后重建簇；不落计划实体）。
 	clusterHint string
 	// issueSurface/issueDomain 簇员原文派生（仅进程内聚类键；不落计划实体）。
 	issueSurface string
 	issueDomain  string
 }
 
-// planMember 簇员 issue（#216：同面/同文件域合并 plan-item；递减字段=回评与分支锚）。
-// UnmarshalJSON 兼容 judge 的两种 cluster 词形：["5","6"] 与 [{"key":"5",...}]。
+// planMember 簇员 issue（#216：同面/同文件域合并 plan-item；递减字段=回帖与分支锚）。
+// UnmarshalJSON 兼容 judge 的两种 cluster 形态：["5","6"] 与 [{"key":"5",...}]。
 type planMember struct {
 	Key      string `json:"key"`
 	Title    string `json:"title,omitempty"`
@@ -380,7 +380,7 @@ type planMember struct {
 	Reason   string `json:"reason,omitempty"`
 }
 
-// UnmarshalJSON 簇员键词形兼容（纯 issue 号字符串或对象——LLM 输出两种都常见）。
+// UnmarshalJSON 簇员键形态兼容（纯 issue 号字符串或对象——LLM 输出两种都常见）。
 func (m *planMember) UnmarshalJSON(b []byte) error {
 	s := strings.TrimSpace(string(b))
 	if strings.HasPrefix(s, "\"") {
@@ -411,8 +411,8 @@ func withSurface(it planItem) planItem {
 // planDocName 执行计划实体名（run 域幂等锚——plan-run<N>）。
 func planDocName(run int64) string { return fmt.Sprintf("plan-run%d", run) }
 
-// runJudge 批量合判（父链 Analyzing 相位）：读 issue 批 → LLM 判定下发集 → WorkflowPlan
-// 落库 + run 上下文账回填 → decision 词（worth_fixing/ignore）。
+// runJudge 批量研判（父流程 Analyzing 相位）：读 issue 批 → LLM 判定下发集 → WorkflowPlan
+// 入库 + run 上下文账回填 → decision 词（worth_fixing/ignore）。
 func (r *Runner) runJudge(run workflow.RunRecord, node workflow.NodeView) (decision string, retErr error) {
 	// judge 总预算（batch-judge-regression 回归修复）：原固定 300s < #413 放宽后的 chat
 	// 独立预算 600s——chatCtx=WithTimeout(judgeCtx,600s) 被外层 300s 截断，#413 的放宽
@@ -442,9 +442,9 @@ func (r *Runner) runJudge(run workflow.RunRecord, node workflow.NodeView) (decis
 	r.G.trace("judge stage=idempotent done run=" + fmt.Sprint(run.Run) + " hit=false")
 	stage = "issue-fetch"
 	r.G.trace("judge stage=issue-fetch start run=" + fmt.Sprint(run.Run))
-	// #366 存量已合并 issue 补关巡检（修法方向：判据与 #360 同源、触发面扩到 judge 拍
-	// 定时兜底——外部合并/历史合并的修复 issue 不再因滚出拉批窗口永不关闭）。挂在 issue
-	// 批拉取之前：本拍可能直接关掉存量 open issue，批面收敛更快；无命中=2-3s 扫描即回
+	// #366 存量已合并 issue 补关巡检（修法方向：判据与 #360 同源、触发面扩到 judge 轮
+	// 定时兜底——外部合并/历史合并的修复 issue 不再因滚出拉取批次窗口永不关闭）。挂在 issue
+	// 批拉取之前：本轮可能直接关掉存量 open issue，批面收敛更快；无命中=2-3s 扫描即回
 	// （p99 实测——不叠挂起闸，预算熔断 45s）。repo 锚按 issueRepoCandidates 同源解析，
 	// 注入面（IssueClose/IssueComment/IssueMergedLookup）缺席=整段零翻转。
 	r.reconcileSweep366(ctx, run)
@@ -455,12 +455,12 @@ func (r *Runner) runJudge(run workflow.RunRecord, node workflow.NodeView) (decis
 	fetchCancel()
 	r.G.trace("judge stage=issue-fetch done run=" + fmt.Sprint(run.Run) + " items=" + fmt.Sprint(len(issues)) + " timeout=" + fmt.Sprint(fetchTimedOut))
 	if len(issues) == 0 {
-		// 无批可判=显式缺口（不编造计划——诚实词形；留挂起由人/重试接管）。
+		// 无批可判=显式缺口（不编造计划——诚实形态；留挂起由人/重试接管）。
 		if fetchTimedOut {
 			return "", fmt.Errorf("judge: issue 批拉取超时（预算 %s——不把外层挂起闸当唯一超时）", r.issueFetchBudget())
 		}
 		// 2026-12-04 实证：本部署**访问不了 GitHub**，gh-issue-fetch 恒为空 →
-		// 此前直接返回 error，任务重试到 attempts 上限再 failed（空转烧配额）。
+		// 此前直接返回 error，任务重试到 attempts 上限再 failed（空运行烧配额）。
 		// 正确口径：无批可判是**环境事实**，不是故障——走 defer 边收束（零项计划），
 		// 并按 #275/#276 落判定文档（WorkflowPlan plan-run<N> decision=defer）与节点产物锚，
 		// 让 run 视图能看见「为什么 defer」，不再出现决策节点无产物的断点。
@@ -471,7 +471,7 @@ func (r *Runner) runJudge(run workflow.RunRecord, node workflow.NodeView) (decis
 		if _, _, werr := r.planRepo().Write(ctx, &repository.Object{
 			Kind: "WorkflowPlan", Scope: "global", Name: planDocName(run.Run), Content: []byte(deferContent),
 		}, "workflow-engine", "batch-judge:defer:run:"+fmt.Sprint(run.Run)); werr != nil {
-			r.G.Logf("judge: run %d defer 判定文档落库失败（不阻断收束）: %v", run.Run, werr)
+			r.G.Logf("judge: run %d defer 判定文档入库失败（不阻断收束）: %v", run.Run, werr)
 		} else {
 			r.recordArtifact(run, node, "WorkflowPlan", planDocName(run.Run), "defer", deferSummary)
 		}
@@ -485,11 +485,11 @@ func (r *Runner) runJudge(run workflow.RunRecord, node workflow.NodeView) (decis
 	r.G.trace("judge stage=trustgate start run=" + fmt.Sprint(run.Run))
 	issues, trustNotice := r.gateBriefing(ctx, run, node, issues)
 	r.G.trace("judge stage=trustgate done run=" + fmt.Sprint(run.Run) + " notice=" + fmt.Sprint(len(trustNotice)))
-	// #40 judge 防重扇出：briefing 带 issue 处理状态（修复链回评记录/在途 fanout 锚），
+	// #40 judge 防重复派发：briefing 带 issue 处理状态（修复链回帖记录/在途 fanout 锚），
 	// handled 项默认 defer——除非 judge 明确给出 re-fix 理由（重开即重修）。
 	hsStart := time.Now()
 	// #219：批内 issue 键集先固化（annotateIssueBatch 会给 JSON 追状态清单尾注，之后
-	// 不能再解析）；既作处理状态对齐锚，也作 judge 计划项的落库前校验闸。
+	// 不能再解析）；既作处理状态对齐锚，也作 judge 计划项的入库前校验闸。
 	batchKeys := issueKeys(issues)
 	// #227 父 run 批次指纹（issue 集合 hash——同批双父可一眼对账）：判定前先回填 run 投影，
 	// 不依赖后续 LLM 成败（批已取到就是可观测事实）。RunLog 实现可选能力接口；测试替身/
@@ -504,10 +504,10 @@ func (r *Runner) runJudge(run workflow.RunRecord, node workflow.NodeView) (decis
 		}
 	}
 	batchMeta := parseIssueBatchMeta(issues) // #216 聚类/簇员标题正文源（annotate 追加尾注前固化）
-	// #231：处理状态查询逐 issue 外呼（回评/重开 REST + commit 落地 git）——必须独立限时。
+	// #231：处理状态查询逐 issue 外呼（回帖/重开 REST + commit 落地 git）——必须独立限时。
 	// 该段曾无界，git 卡住会把 300s judge ctx 与 15min 外层挂起闸吃满，chat 永不发车。
 	stage = "handling-statuses"
-	// #323：repo 锚提前固化（验收分支与处理状态查询共用——原词形在 chat 之后才解析）。
+	// #323：repo 锚提前固化（验收分支与处理状态查询共用——原形态在 chat 之后才解析）。
 	extRepo := ""
 	if cands := r.issueRepoCandidates(ctx, run); len(cands) > 0 {
 		extRepo = cands[0]
@@ -517,8 +517,8 @@ func (r *Runner) runJudge(run workflow.RunRecord, node workflow.NodeView) (decis
 	states := r.handlingStatuses(hsCtx, run, batchKeys)
 	hsTimedOut := errors.Is(hsCtx.Err(), context.DeadlineExceeded)
 	hsCancel()
-	// #323 外部修复识别+验收分支：声明 commit 实证绿=回评证据并关闭（与 #259 收口同路）；
-	// 不绿=回评差距转修复稿；验证面缺席=（在 briefing 注入前执行
+	// #323 外部修复识别+验收分支：声明 commit 实证绿=回帖证据并关闭（与 #259 收口同路）；
+	// 不绿=回帖差距转修复稿；验证面缺席=（在 briefing 注入前执行
 	// 验收结果随处理状态清单进 judge 词面）。
 	r.extFixAcceptance(ctx, extRepo, states)
 	r.G.trace("judge stage=handling-statuses done run=" + fmt.Sprint(run.Run) + " keys=" + fmt.Sprint(len(states)) + " dur=" + time.Since(hsStart).Round(time.Second).String() + " timeout=" + fmt.Sprint(hsTimedOut))
@@ -536,9 +536,9 @@ func (r *Runner) runJudge(run workflow.RunRecord, node workflow.NodeView) (decis
 	if m, ok := r.G.ModelOverride(node.Op); ok {
 		model = m
 	}
-	baseSys := brand.WithSelf("你是 workflow 批量合判 judge（ops_core_inner_agent）。给定一批 GitHub issue（JSON）与其处理状态清单，判断哪些值得现在下发修复（action=fix）、哪些不做（action=defer 并给出为什么不做的一句话理由——不做也要有反馈）。处理状态为 handled 的 issue 默认 action=defer（已有带 commit 落地的修复链回评或在途扇出 run——不重复下发）；handling=failed-chain 的 issue 是失败修复链（终态 failed 零提交，不算已处理）——默认应判 fix 重新下发（#129：失败链回评不构成已处理证据，不得据此 defer）；只有当你明确认定需要重修（如 issue 重开后修没修对、新评论指出修复无效）才可对 handled 项判 fix，且必须在 reason 里写明 re-fix 理由。**聚类指令（#216）**：同面（ui/docs/engine 词形——界面/前端/布局/样式归 ui，文档/规则/描述归 docs，其余归 engine）且同文件域（issue 涉及的同一目录/源码域，如 web/、cmd/cored/、internal/workflow/）的 fix 项合并为一个 plan-item：簇头项的 key=其中最大/最靠前的 issue 号，并输出 cluster=[该簇全部 issue 号]（含簇头，3–5 个 issue/项；超过 5 个拆成多项）；无同簇项时不要输出 cluster。defer 项逐 issue 单列，不进 cluster。**提单/修复链口径（#448，R-DOC-12）**：判 fix 的项，其修复链须执行文档先行（先核对对应域设计文档/规则再改代码，顺序细则随下方 R-DOC-12 规则原文下发）；issue 描述缺「设计文档核对结果」（在册文档名+结论：修正/补充/无需改）不阻断下发，planItem.reason 按缺注记标注，由修复链领单后第一步自补。只输出 JSON 对象：{\"decision\":\"worth_fixing|ignore\",\"summary\":\"一句话汇总\",\"items\":[{\"key\":\"issue号\",\"title\":…,\"action\":\"fix|defer\",\"reason\":…,\"risk\":\"low|medium|high\",\"cluster\":[\"issue号\"…]}]}，不要 Markdown 包裹，key 严格取自 issue 批每行的 key 字段（纯数字 issue 号；不得使用失败链 run 序号/截断日期等非批内词形），全部 issue 都要出现在 items 里（簇员计入 cluster、不得在多个 items 重复出现）。")
-	// 拒绝重试纠正提示（一次即焚）：上拍被判「判决不可解析」的 run，重跑时把 cluster
-	// 词形纠正提示追加进 system prompt，降低同型拒绝对 attempts 预算的空耗。
+	baseSys := brand.WithSelf("你是 workflow 批量研判 judge（ops_core_inner_agent）。给定一批 GitHub issue（JSON）与其处理状态清单，判断哪些值得现在下发修复（action=fix）、哪些不做（action=defer 并给出不做原因的一句话理由——不做也要有反馈）。处理状态为 handled 的 issue 默认 action=defer（已有带 commit 落地的修复链回帖或在途派发 run——不重复下发）；handling=failed-chain 的 issue 是失败修复链（终态 failed 零提交，不算已处理）——默认应判 fix 重新下发（#129：失败链回帖不构成已处理证据，不得据此 defer）；只有当你明确认定需要重修（如 issue 重开后修没修对、新评论指出修复无效）才可对 handled 项判 fix，且必须在 reason 里写明 re-fix 理由。**聚类指令（#216）**：同面（ui/docs/engine 形态——界面/前端/布局/样式归 ui，文档/规则/描述归 docs，其余归 engine）且同文件域（issue 涉及的同一目录/源码域，如 web/、cmd/cored/、internal/workflow/）的 fix 项合并为一个 plan-item：簇头项的 key=其中最大/最靠前的 issue 号，并输出 cluster=[该簇全部 issue 号]（含簇头，3–5 个 issue/项；超过 5 个拆成多项）；无同簇项时不要输出 cluster。defer 项逐 issue 单列，不进 cluster。**提单/修复链口径（#448，R-DOC-12）**：判 fix 的项，其修复链须执行文档先行（先核对对应域设计文档/规则再改代码，顺序细则随下方 R-DOC-12 规则原文下发）；issue 描述缺「设计文档核对结果」（在册文档名+结论：修正/补充/无需改）不阻断下发，planItem.reason 按缺注记标注，由修复链领单后第一步自补。只输出 JSON 对象：{\"decision\":\"worth_fixing|ignore\",\"summary\":\"一句话汇总\",\"items\":[{\"key\":\"issue号\",\"title\":…,\"action\":\"fix|defer\",\"reason\":…,\"risk\":\"low|medium|high\",\"cluster\":[\"issue号\"…]}]}，不要 Markdown 包裹，key 严格取自 issue 批每行的 key 字段（纯数字 issue 号；不得使用失败链 run 序号/截断日期等非批内形态），全部 issue 都要出现在 items 里（簇员计入 cluster、不得在多个 items 重复出现）。")
+	// 拒绝重试纠正提示（一次即焚）：上轮被判「判决不可解析」的 run，重跑时把 cluster
+	// 形态纠正提示追加进 system prompt，降低同型拒绝对 attempts 预算的空耗。
 	if hint := r.popJudgeRetryHint(run.Run); hint != "" {
 		baseSys += "\n" + hint
 	}
@@ -574,33 +574,33 @@ func (r *Runner) runJudge(run workflow.RunRecord, node workflow.NodeView) (decis
 		}
 		return "", fmt.Errorf("judge: LLM 调用超时（chat 独立预算 %s，不等外层挂起闸；原始输出 %d 字已留痕）", chatBudget, len(raw))
 	}
-	// issue #93：close/blacklist/bind 声明消费 + §5 judge/依据 留痕（归一 defer 不改扇出）。
+	// issue #93：close/blacklist/bind 声明消费 + §5 judge/依据 留痕（归一 defer 不改派发）。
 	decision, summary, items, perr := ParseRulePlanJSON(raw)
 	if perr != nil || len(items) == 0 {
 		// 判定不可解析=失败收敛（留挂起缺口可见——不编造计划不盲目放行）。
 		return "", fmt.Errorf("judge: 计划不可解析（%v——原始输出 %d 字已留痕）", perr, len(raw))
 	}
-	// #219 计划落库前闸：items[].key 与 cluster 簇员键必须 ∈ 批内 issue 键集——judge 被
-	// 失败链/run 序号词形带偏时机械拒绝（失败收敛留痕，不落库不扇出），杜绝整批误判重修。
+	// #219 计划入库前闸：items[].key 与 cluster 簇员键必须 ∈ 批内 issue 键集——judge 被
+	// 失败链/run 序号形态带偏时机械拒绝（失败收敛留痕，不入库不派发），杜绝整批误判重修。
 	// 先走簇员重复去重（2026-12-09 产线 run 30928：cluster 成员又以独立 items 出现——
 	// 此前整计划拒绝致批次全堵；现剔除独立重复项，保留簇头+cluster）。
 	items = dedupeClusterOverlap(items, batchKeys, r.G.Logf)
 	if err := validatePlanKeys(items, batchKeys); err != nil {
 		r.setJudgeRetryHint(run.Run)
-		return "", fmt.Errorf("judge: 判决不可解析（%w——计划不落库、不扇出，失败收敛留痕）", err)
+		return "", fmt.Errorf("judge: 判决不可解析（%w——计划不入库、不派发，失败收敛留痕）", err)
 	}
-	// #216 聚类项先展开成逐 issue 项：防重闸必须逐 issue 判（同簇一项在途不得拖累其余）。
+	// #216 聚类项先展开成逐 issue 项：防重复闸必须逐 issue 判（同簇一项在途不得拖累其余）。
 	// #321 三路全空根因：repo 词不再照 involved 末段直取——timer 驱动父 run
 	// involved=Workflow/global/<workflow>，末段=workflow 名（gh-issue-trigger），
 	// 拼出的 Repository/global/gh-issue-trigger#<n> 锚在 briefing gh 直读必 404
-	// （#321 实证：28229/28230 两 run 锚词即此词形→三路全空→派发被拒死锁）。口径与
+	// （#321 实证：28229/28230 两 run 锚词即此形态→三路全空→派发被拒死锁）。口径与
 	// issueRepoCandidates 同源：Repository 锚直取末段，否则声明 params.repo 优先。
 	repo := extRepo
 	items = expandClusterItems(items, batchMeta, repo)
 	// #111 在途滤重（判定层硬闸）：已在途 issue 即使 judge 判 fix 也机械收敛回 defer，
-	// 理由固化「judge 在途滤重 / defer(在途)」词形（plan 文档与审批 judge 可见可追溯）。
-	// 先于 #40 回评防重闸——在途项优先带在途词形；其余 handled 项仍走 #40 口径。
-	// #461 单波门（先于 #111）：波次串行——有在途 fix 子链=整批 fix defer；否则波内
+	// 理由固化「judge 在途滤重 / defer(在途)」形态（plan 文档与审批 judge 可见可追溯）。
+	// 先于 #40 回帖防重复闸——在途项优先带在途形态；其余 handled 项仍走 #40 口径。
+	// #461 单波门（先于 #111）：波次串行——有在途 fix 子流程=整批 fix defer；否则波内
 	// 只放行前 WaveConcurrency 条（缺省 1=逐条串行），其余排队 defer。
 	if n := guardSingleWave461(items, r.Runs, r.WaveConcurrency); n > 0 {
 		r.G.Logf("judge: run %d 单波门收敛 %d 项（串行纪律——全关闭才开下一波）", run.Run, n)
@@ -609,16 +609,16 @@ func (r *Runner) runJudge(run workflow.RunRecord, node workflow.NodeView) (decis
 		r.G.Logf("judge: run %d 在途滤重收敛 %d 项（在途→defer）", run.Run, n)
 	}
 	// #330 判据③补半边：「已收敛稿未落码」（窗口内 converged 零 commit 的 issue 链）同样
-	// 去重——否则零 commit 链快速收敛后每拍重消费（#319×3/#318×4 实证）。先于 #40 口径。
+	// 去重——否则零 commit 链快速收敛后每轮重消费（#319×3/#318×4 实证）。先于 #40 口径。
 	if n := guardZeroCommitReentry(items, zeroCommitReentryAnchors(r.Runs, time.Now())); n > 0 {
 		r.G.Logf("judge: run %d 已收敛稿未落码滤重收敛 %d 项（zero-commit-gap→defer）", run.Run, n)
 	}
-	// #40 防越轨收敛：handled 项 judge 判 fix 且无 re-fix 词形 → 机械改 defer（LLM 自觉之外的第二道闸）。
+	// #40 防越轨收敛：handled 项 judge 判 fix 且无 re-fix 形态 → 机械改 defer（LLM 自觉之外的第二道闸）。
 	if n := guardHandledFixes(items, states); n > 0 {
-		r.G.Logf("judge: run %d 防重扇出收敛 %d 项（handled→defer）", run.Run, n)
+		r.G.Logf("judge: run %d 防重复派发收敛 %d 项（handled→defer）", run.Run, n)
 	}
-	// #259 已合入 main 的 issue 从计划剔除：handlingStatuses 已主动关闭 issue，不能再扇出
-	// 空 worktree 子链（否则「零改动可审」仍会拖父 join）。零项由引擎 FanoutZero 显式放行。
+	// #259 已合入 main 的 issue 从计划剔除：handlingStatuses 已主动关闭 issue，不能再派发
+	// 空 worktree 子流程（否则「零改动可审」仍会拖父 join）。零项由引擎 FanoutZero 显式放行。
 	if _, dropped := dropMergedItems(items, states); dropped > 0 {
 		r.G.Logf("judge: run %d 已合入 main 的 issue 剔除 %d 项（不建子 run）", run.Run, dropped)
 		summary = strings.TrimSpace(summary)
@@ -631,12 +631,12 @@ func (r *Runner) runJudge(run workflow.RunRecord, node workflow.NodeView) (decis
 		decision = "ignore" // 无可下发项——整批已合入/已处理
 	}
 	if decision != "ignore" && decision != "worth_fixing" {
-		decision = "worth_fixing" // 词形越轨收敛到缺省正路（ignore 需显式声明）
+		decision = "worth_fixing" // 形态越轨收敛到缺省正路（ignore 需显式声明）
 	}
-	// #345 bind-friddle 人工裁决闸（防重后、guardSilentDefer 前执行）：
+	// #345 bind-friddle 人工裁决闸（防重复后、guardSilentDefer 前执行）：
 	// 识别「需人工裁决/需裁决/待裁决」与 bind 项 → 落 draft:Proposal/global/bind-friddle-...，
-	// 禁止裸 defer 空转；已批准→升级 fix 并携带所选方案；已驳回→保持 defer 不再重产稿。
-	// #380 同内容提案源头减产（先于 #345）：同指纹提案已在审批面挂起/已 apply 台账的
+	// 禁止裸 defer 空运行；已批准→升级 fix 并携带所选方案；已驳回→保持 defer 不再重产稿。
+	// #380 同内容提案源头减产（先于 #345）：同指纹提案已在审批面挂起/已 apply 登记表的
 	// defer 项机械固化「同类提案滤重」理由——审批面不再堆 identical 卡（盲批根因收口）。
 	if n := r.guardProposalDedup(ctx, items, r.bindDrafts(), r.planRepo(), r.ProposalAppliedLookup, repo); n > 0 {
 		r.G.Logf("judge: run %d #380 同类提案滤重收敛 %d 项（同指纹已挂起/已批→defer 理由固化）", run.Run, n)
@@ -644,19 +644,19 @@ func (r *Runner) runJudge(run workflow.RunRecord, node workflow.NodeView) (decis
 	if bc, ba, br := r.guardBindFriddle(ctx, run, items, batchMeta, states, repo); bc > 0 || ba > 0 || br > 0 {
 		r.G.Logf("judge: run %d bind-friddle 裁决闸（新产待审=%d 已批转修=%d 已驳收敛=%d）", run.Run, bc, ba, br)
 	}
-	// #413 第 2(b) defer≥2 升级闸（先于 #323 禁默——升级后的 fix 项不再被禁默重复改写）：
-	// 滤重死闸词形（[zero-commit-gap]）的 defer 项账面计数 ≥2 → 机械改 fix 换策略重入，
+	// #413 第 2(b) defer≥2 升级闸（先于 #323 静默告警——升级后的 fix 项不再被静默告警重复改写）：
+	// 滤重死闸形态（[zero-commit-gap]）的 defer 项账面计数 ≥2 → 机械改 fix 换策略重入，
 	// 不再无限滤重（deferescalate413.go）。
 	if n := r.guardDeferEscalation(ctx, run, items, repo); n > 0 {
 		r.G.Logf("judge: run %d defer≥2 升级换策略重入 %d 项（#413 第 2 项）", run.Run, n)
 	}
-	// #323 无稿收敛禁默：defer 项逐 issue 回评收敛因由；bug 类 defer 无不改码证据=
+	// #323 无草稿收敛静默告警：defer 项逐 issue 回帖收敛原因；bug 类 defer 无不改码证据=
 	// 机械转修复稿（在聚类前执行——转 fix 的项可正常参与聚类）。
 	if n := r.guardSilentDefer(ctx, items, batchMeta, repo); n > 0 {
-		r.G.Logf("judge: run %d 无稿收敛禁默转修复稿 %d 项（bug 类 defer 无证据）", run.Run, n)
+		r.G.Logf("judge: run %d 无草稿收敛静默告警转修复稿 %d 项（bug 类 defer 无证据）", run.Run, n)
 	}
-	// #216 防重后重建簇：只并仍为 fix 的簇员；被滤重/防重收敛的 defer 项保持逐 issue 单列
-	// （回评逐项解释为什么不做），不拖累同簇其余修复。
+	// #216 防重复后重建簇：只并仍为 fix 的簇员；被滤重/防重复收敛的 defer 项保持逐 issue 单列
+	// （回帖逐项解释不做原因），不拖累同簇其余修复。
 	before := countAction(items, "fix")
 	items = clusterPlanItems(items)
 	if len(items) > 0 {
@@ -679,7 +679,7 @@ func (r *Runner) runJudge(run workflow.RunRecord, node workflow.NodeView) (decis
 	stage = "plan-write"
 	content := planDoc(run, node, decision, summary, items)
 	if _, _, err := r.planRepo().Write(ctx, &repository.Object{Kind: "WorkflowPlan", Scope: "global", Name: planDocName(run.Run), Content: []byte(content)}, "workflow-engine", "batch-judge:run:"+fmt.Sprint(run.Run)); err != nil {
-		return "", fmt.Errorf("judge: 计划实体落库失败: %w", err)
+		return "", fmt.Errorf("judge: 计划实体入库失败: %w", err)
 	}
 	r.recordArtifact(run, node, "WorkflowPlan", planDocName(run.Run), "plan", summary)
 	r.recordPlanIssues(run, items)
@@ -689,7 +689,7 @@ func (r *Runner) runJudge(run workflow.RunRecord, node workflow.NodeView) (decis
 }
 
 // issueBatch issue 批内容源（run 上下文账 op:issue-list 全文优先——gh-issue-fetch 节点真产；
-// miss=GitHub REST 现拉兜底——重启丢账后 judge 仍可独立成判）。
+// miss=GitHub REST 现拉兜底——重启数据丢失后 judge 仍可独立成判）。
 func (r *Runner) issueBatch(ctx context.Context, run workflow.RunRecord) []byte {
 	if raw, ok := r.Memo.Get(run.Run, "op:issue-list"); ok {
 		if s, ok := raw.(string); ok && strings.TrimSpace(s) != "" {
@@ -704,7 +704,7 @@ func (r *Runner) issueBatch(ctx context.Context, run workflow.RunRecord) []byte 
 		if len(raw) == 0 {
 			continue
 		}
-		// 空数组=这个仓库确实没有 open issue，继续试下一个候选；不把「取到了空批」冒充命中。
+		// 空数组=这个仓库确实没有 open issue，继续试下一个候选；不把「取到了空批」谎称命中。
 		var rows []json.RawMessage
 		if err := json.Unmarshal(raw, &rows); err == nil && len(rows) == 0 {
 			continue
@@ -717,11 +717,11 @@ func (r *Runner) issueBatch(ctx context.Context, run workflow.RunRecord) []byte 
 // reconcileSweep366 #366 存量补关巡检的 runner 桥（repo 锚解析 + 数据面承接）：
 // 判定面在 reconcile366.go（ReconcileSweep366）；本桥只做——
 //   - repo 锚：involved=Repository/<scope>/<repo>#<n> 直取末段（与 issueRepoCandidates
-//     Repository 词形同源；timer 驱动 run 的 Workflow 词形不进巡检——批量对账无单仓锚，
+//     Repository 形态同源；timer 驱动 run 的 Workflow 形态不进巡检——批量对账无单仓锚，
 //     由该 workflow 声明 issue-list params.repo 的批路径覆盖）；
 //   - 数据面：IssueComment/IssueClose（#259/#360/#323 同款注入面——缺席=整段零翻转，
 //     显式缺口）
-//   - 幂等：MainIssueFixCommit 只认 fix/feat/docs 前缀修复提交、回评锚【deploy-evidence】、
+//   - 幂等：MainIssueFixCommit 只认 fix/feat/docs 前缀修复提交、回帖锚【deploy-evidence】、
 //     close 幂等（closed→closed 无副作用）——重启重放零风险。
 func (r *Runner) reconcileSweep366(ctx context.Context, run workflow.RunRecord) {
 	if r == nil || r.IssueMergedLookup == nil || r.IssueClose == nil {
@@ -735,7 +735,7 @@ func (r *Runner) reconcileSweep366(ctx context.Context, run workflow.RunRecord) 
 		return
 	}
 	if closed := r.ReconcileSweep366(ctx, repo, r.IssueComment, r.IssueClose); len(closed) > 0 && r.G != nil && r.G.Logf != nil {
-		r.G.Logf("judge: #366 存量补关巡检 run=%d 回评+关闭 %d 条存量已合并 issue: %s",
+		r.G.Logf("judge: #366 存量补关巡检 run=%d 回帖+关闭 %d 条存量已合并 issue: %s",
 			run.Run, len(closed), strings.Join(closed, ", "))
 	}
 }
@@ -858,7 +858,7 @@ func parsePlanJSON(raw string) (decision, summary string, items []planItem, err 
 			return "", "", nil, fmt.Errorf("计划项缺 key")
 		}
 		if it.Action != "fix" && it.Action != "defer" {
-			return "", "", nil, fmt.Errorf("项 %s action 词形越轨（%q）", it.Key, it.Action)
+			return "", "", nil, fmt.Errorf("项 %s action 形态越轨（%q）", it.Key, it.Action)
 		}
 		items = append(items, withSurface(it))
 	}
@@ -868,7 +868,7 @@ func parsePlanJSON(raw string) (decision, summary string, items []planItem, err 
 	return strings.TrimSpace(d.Decision), strings.TrimSpace(d.Summary), items, nil
 }
 
-// judgeClusterRetryHint 拒绝重试纠正提示词形（追加进 judge system prompt——一次即焚）。
+// judgeClusterRetryHint 拒绝重试纠正提示形态（追加进 judge system prompt——一次即焚）。
 const judgeClusterRetryHint = "【重试纠正提示】上一次计划被拒（判决不可解析）：cluster 成员不得同时作为独立 items 出现——簇员只计入簇头项的 cluster 数组，不得再单列为独立 items 项；每个 key 严格取自批内 issue 键集且全批只出现一次。"
 
 // setJudgeRetryHint 记录 run 级纠正提示（下一次 runJudge 重跑时消费）。
@@ -892,7 +892,7 @@ func (r *Runner) popJudgeRetryHint(run int64) string {
 	return hint
 }
 
-// dedupeClusterOverlap 簇员重复词形自动去重（2026-12-09 产线 run 30928 实证——12 张批
+// dedupeClusterOverlap 簇员重复形态自动去重（2026-12-09 产线 run 30928 实证——12 张批
 // 判决输出 items[5].cluster=[444,442,441,440…] 而 444/442/441/440 又各自作为独立 items
 // 出现在 items[6..9]，validatePlanKeys 整计划拒绝→判决不可解析→批次全堵）。现改为：
 // 独立 items 项的 key 若已出现在某个簇的 cluster 数组且属批内键集 → 剔除该独立重复项
@@ -937,14 +937,14 @@ func dedupeClusterOverlap(items []planItem, batchKeys []string, logf func(string
 	return out
 }
 
-// validatePlanKeys 计划项 key 批内校验（#219 落库前闸 + #216 簇员同闸）：items[].key 与
+// validatePlanKeys 计划项 key 批内校验（#219 入库前闸 + #216 簇员同闸）：items[].key 与
 // items[].cluster[].key 必须精确命中 issue 批的 key 字段，且每个 issue 只出现一次（簇员
 // 不得跨项重复——重复=同一 issue 可能被修两次）。任一越界=判决不可解析，返回错误由
-// runJudge 失败收敛（不落库、不扇出）。批键为空同样拒绝（批词形不可解析时不能冒充
+// runJudge 失败收敛（不入库、不派发）。批键为空同样拒绝（批形态不可解析时不能谎称
 // 通过——fail-closed）。
 func validatePlanKeys(items []planItem, batchKeys []string) error {
 	if len(batchKeys) == 0 {
-		return fmt.Errorf("批内 issue 键集缺席（批词形不可解析——无法校验计划 key）")
+		return fmt.Errorf("批内 issue 键集缺席（批形态不可解析——无法校验计划 key）")
 	}
 	allowed := make(map[string]struct{}, len(batchKeys))
 	for _, k := range batchKeys {
@@ -975,7 +975,7 @@ func validatePlanKeys(items []planItem, batchKeys []string) error {
 		check(it.Key, where)
 		for _, m := range it.Cluster {
 			if strings.TrimSpace(m.Key) == strings.TrimSpace(it.Key) {
-				continue // 簇头在 cluster 内重复出现=正常词形（簇员含簇头）
+				continue // 簇头在 cluster 内重复出现=正常形态（簇员含簇头）
 			}
 			check(m.Key, where+".cluster")
 		}
@@ -1010,7 +1010,7 @@ func parseIssueBatchMeta(raw []byte) map[string]batchIssueMeta {
 }
 
 // issueFileDomain issue 原文 → 文件域键（#216 同面 + 同文件域聚类）。
-// 只认仓库常见顶层目录下的路径（避免把 ui/docs/engine 词形误当路径）；取前两段
+// 只认仓库常见顶层目录下的路径（避免把 ui/docs/engine 形态误当路径）；取前两段
 // （如 cmd/cored、internal/workflow、web/src）；无命中=空串（同面无域可辨时按面并簇）。
 func issueFileDomain(text string) string {
 	fields := strings.FieldsFunc(text, func(r rune) bool {
@@ -1041,8 +1041,8 @@ func issueFileDomain(text string) string {
 	return ""
 }
 
-// expandClusterItems 聚类项 → 逐 issue 项（#216 防重兼容）：同簇每个 issue 独立过在途/
-// handled 闸；clusterHint 保留 judge 显式分组号，供防重后重建簇只并仍为 fix 的成员。
+// expandClusterItems 聚类项 → 逐 issue 项（#216 防重复兼容）：同簇每个 issue 独立过在途/
+// handled 闸；clusterHint 保留 judge 显式分组号，供防重复后重建簇只并仍为 fix 的成员。
 func expandClusterItems(items []planItem, meta map[string]batchIssueMeta, repo string) []planItem {
 	var out []planItem
 	for idx, it := range items {
@@ -1072,7 +1072,7 @@ func expandClusterItems(items []planItem, meta map[string]batchIssueMeta, repo s
 			c.Cluster = nil
 			c.ClusterTag = ""
 			c.clusterHint = hint
-			// #284 簇员 title 不被簇头覆盖：judge 的 cluster 成员常只有 key（["5","6"] 词形），
+			// #284 簇员 title 不被簇头覆盖：judge 的 cluster 成员常只有 key（["5","6"] 形态），
 			// 旧实现 m.Title=="" 时保留簇头的 c.Title，withIssueMeta 又只在空时回填——
 			// 结果簇员全部顶着簇头标题（plan-run26597 实测：#282/#273 显示 #283 的标题）。
 			// 改为无条件置 m.Title（空=清空），随后 withIssueMeta 按 issue 批元数据回填本项
@@ -1117,7 +1117,7 @@ func withIssueMeta(it planItem, meta map[string]batchIssueMeta, repo string) pla
 	return it
 }
 
-// clusterPlanItems 防重后重建簇（#216）：只并 fix 项——judge 显式簇按 clusterHint 保留，
+// clusterPlanItems 防重复后重建簇（#216）：只并 fix 项——judge 显式簇按 clusterHint 保留，
 // 其余按「同面 + 同文件域」并簇，3–5 上限（本实现 5；超出拆多项）；defer 项逐 issue 单列。
 func clusterPlanItems(items []planItem) []planItem {
 	const maxCluster = 5
@@ -1247,7 +1247,7 @@ func maxRisk(a, b string) string {
 	return strings.ToLower(strings.TrimSpace(a))
 }
 
-// parsePlanDoc 幂等回读（从落库实体还原 decision/summary/items——重放不重复调 LLM）。
+// parsePlanDoc 幂等回读（从入库实体还原 decision/summary/items——重放不重复调 LLM）。
 func parsePlanDoc(content string) (decision, summary string, items []planItem, ok bool) {
 	inItems := false
 	for _, line := range strings.Split(content, "\n") {
@@ -1262,14 +1262,14 @@ func parsePlanDoc(content string) (decision, summary string, items []planItem, o
 		case inItems && strings.HasPrefix(s, "- {") && strings.HasSuffix(s, "}"):
 			var it planItem
 			if json.Unmarshal([]byte(s[2:]), &it) == nil && it.Key != "" {
-				items = append(items, withSurface(it)) // #197：surface 回填（judge 词形兼容存量实体）
+				items = append(items, withSurface(it)) // #197：surface 回填（judge 形态兼容存量实体）
 			}
 		}
 	}
 	return decision, summary, items, decision != "" && len(items) > 0
 }
 
-// planDoc 执行计划实体词形（WorkflowPlan——scheme kind 注册见 core_design scheme.yaml）。
+// planDoc 执行计划实体形态（WorkflowPlan——scheme kind 注册见 core_design scheme.yaml）。
 func planDoc(run workflow.RunRecord, node workflow.NodeView, decision, summary string, items []planItem) string {
 	var b strings.Builder
 	b.WriteString("apiVersion: core/v1\nkind: WorkflowPlan\nmetadata:\n  name: " + planDocName(run.Run) +
@@ -1282,7 +1282,7 @@ func planDoc(run workflow.RunRecord, node workflow.NodeView, decision, summary s
 	return b.String()
 }
 
-// itemJSON 计划项行内 JSON（yaml flow map 词形——parsePlanDoc 回读同源单点）。
+// itemJSON 计划项行内 JSON（yaml flow map 形态——parsePlanDoc 回读同源单点）。
 func itemJSON(it planItem) string {
 	b, _ := json.Marshal(it)
 	return string(b)
@@ -1298,10 +1298,10 @@ func (r *Runner) memoSetPlan(run int64, decision, summary string, items []planIt
 	r.Memo.Set(run, "planItems", items)
 }
 
-// —— apply-doc：子链落稿 ——
+// —— apply-doc：子流程写入 ——
 
-// runApplyDoc 子链计划项落稿（Planning 相位）：defer 项=直接落稿+decision=defer（沿
-// Planning defer 边直达回评——「不做也有反馈」子链半边）；fix 项=修复要点落稿（developer-system
+// runApplyDoc 子流程计划项写入（Planning 相位）：defer 项=直接写入+decision=defer（沿
+// Planning defer 边直达回帖——「不做也有反馈」子流程半边）；fix 项=修复要点写入（developer-system
 // 会话的输入实体——会话 briefing 读本稿+计划项）。产物幂等锚=inneragent-doc-apply-run<N>。
 func (r *Runner) runApplyDoc(run workflow.RunRecord, node workflow.NodeView) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Second) // #204：与 chat 240s 匹配（原 180s 反向掐死 LLM 长调用）
@@ -1314,11 +1314,11 @@ func (r *Runner) runApplyDoc(run workflow.RunRecord, node workflow.NodeView) (st
 	// 同一需求被判定 N 次也只对应一份 DocumentDiff（不再是 N 份），写前先看存在即跳过。
 	docName := fmt.Sprintf("inneragent-%s-%s-%s", node.Name, anchorSlug(run.Involved, run.Run), slugKey(item.Key))
 	if item.Action == "defer" {
-		// defer 项不调 LLM（判断已由 batch-judge 给出——落稿固化理由即可）。
-		// #275：机械判决也留快照（判决继承转发词形——llmSnapshots=0 的决策黑盒收口）。
+		// defer 项不调 LLM（判断已由 batch-judge 给出——写入固化理由即可）。
+		// #275：机械判决也留快照（判决继承转发形态——llmSnapshots=0 的决策黑盒收口）。
 		landDeferVerdictSnapshot(r, run, node, "defer", item.Reason)
 		// #275：重复搁置累积账（同 (锚, 项) 跨 run 计数——反复 defer 不再静默；
-		// 账内按 run 去重，重放幂等）。账读写失败降级 count=0（首次词形，不阻断收束）。
+		// 账内按 run 去重，重放幂等）。账读写失败降级 count=0（首次形态，不阻断收束）。
 		count := r.deferLedgerBump(ctx, run, item)
 		suffix := deferRepeatSuffix(count)
 		content := "apiVersion: core/v1\nkind: DocumentDiff\nmetadata:\n  name: " + docName +
@@ -1330,7 +1330,7 @@ func (r *Runner) runApplyDoc(run workflow.RunRecord, node workflow.NodeView) (st
 			return "", err
 		}
 		r.recordArtifact(run, node, "DocumentDiff", docName, "defer", "不下发："+item.Reason+suffix)
-		r.G.Logf("apply-doc: run %d 项 %s defer 落稿（为什么不做=%s%s）", run.Run, item.Key, item.Reason, suffix)
+		r.G.Logf("apply-doc: run %d 项 %s defer 写入（不做原因=%s%s）", run.Run, item.Key, item.Reason, suffix)
 		return "defer", nil
 	}
 	cfg, err := r.G.provider()
@@ -1341,13 +1341,13 @@ func (r *Runner) runApplyDoc(run workflow.RunRecord, node workflow.NodeView) (st
 	if m, ok := r.G.ModelOverride(node.Op); ok {
 		model = m
 	}
-	subject := r.G.readSubject(ctx, run.Involved) // issue 原文（title+body——判决/落稿共用同一被审物源）
-	sys := brand.WithSelf("你是 workflow 落稿 agent（ops_core_inner_agent）。按计划项与 issue 原文写修复要点稿（改哪些面/怎么改/怎么验证），中文 ≤300 字，不编造文件名以外的细节。只输出要点稿正文。")
+	subject := r.G.readSubject(ctx, run.Involved) // issue 原文（title+body——判决/写入共用同一被审物源）
+	sys := brand.WithSelf("你是 workflow 写入 agent（ops_core_inner_agent）。按计划项与 issue 原文写修复要点稿（改哪些面/怎么改/怎么验证），中文 ≤300 字，不编造文件名以外的细节。只输出要点稿正文。")
 	// #294-6 item6：doc-apply 只内联**锚+首段**——同对象 spec/被审物全文逐 run 重复内联
 	//（生产实证 run 26750/26764/26765 同 ConnectorOps yaml ~3.2k 字符/run）违背 ContextPack
-	// 「全文用 context.find 按查」设计本意。落稿输入只需要点（改哪些面/怎么验证），全文经
+	// 「全文用 context.find 按查」设计本意。写入输入只需要点（改哪些面/怎么验证），全文经
 	// contextPack 检索锚按查（ContextPack 已随 landLLMSnapshot 落 refs）。judge 路径
-	// （readSubject 原词形）不动——判决需要完整被审物。
+	// （readSubject 原形态）不动——判决需要完整被审物。
 	user := fmt.Sprintf("run=%d issue=%s\n计划项：%s\n\nissue 原文（锚+首段——全文经 context.find 按查 %s）：\n%s",
 		run.Run, run.Involved, itemJSON(*item), run.Involved, subjectBrief(subject, 800))
 	if r.WorkflowDesign != nil {
@@ -1367,42 +1367,42 @@ func (r *Runner) runApplyDoc(run workflow.RunRecord, node workflow.NodeView) (st
 	r.landLLMSnapshot(run, node, "inner", sys, user, model)                                 // #201：apply-doc 调用前快照
 	out := r.G.complete(r.withUsage(ctx, run, node, "inner", model), cfg, model, sys, user) // #354：apply-doc usage 回填
 	if out == "" {
-		out = "（LLM 输出缺席——诚实词形不编造）"
+		out = "（LLM 输出缺席——诚实形态不编造）"
 	}
 	content := "apiVersion: core/v1\nkind: DocumentDiff\nmetadata:\n  name: " + docName +
 		"\n  scope: global\n  labels: {core/origin: workflow-engine}\nspec:\n  target: " + quoteYAML(run.Involved) +
 		"\n  run: " + fmt.Sprint(run.Run) + "\n  node: " + node.Name + "\n  op: " + node.Op +
 		"\n  action: fix\n  verdict: |\n" + indentBlock(out, "    ")
-	// 内容去重（2026-12-04：同一需求被反复落稿——23314/23318 同目标同稿，
+	// 内容去重（2026-12-04：同一需求被反复写入——23314/23318 同目标同稿，
 	// DocumentDiff 涨到 8,000+）。同一 (target, item.Key) 的正文与上次完全相同=无新信息，
 	// 跳过写盘并留痕，避免每个 run 都产一份重复文档。
-	// 身份幂等：该 (锚, 计划项) 已有落稿 → 不重复写（内容是 LLM 生成、措辞每次不同，
+	// 身份幂等：该 (锚, 计划项) 已有写入 → 不重复写（内容是 LLM 生成、措辞每次不同，
 	// 用内容做键永远不命中——上一版实测 0 次跳过）。
 	if err := r.writeApplyDoc(ctx, run, item, docName, content, "apply-doc:"+fmt.Sprint(run.Run)); err != nil {
 		return "", err
 	}
 	r.recordArtifact(run, node, "DocumentDiff", docName, "plan", clip(out, 160))
-	r.G.Logf("apply-doc: run %d 项 %s fix 落稿（%d 字）", run.Run, item.Key, len(out))
+	r.G.Logf("apply-doc: run %d 项 %s fix 写入（%d 字）", run.Run, item.Key, len(out))
 	return "", nil // 机械 advance——下一落点=developer-system 会话
 }
 
-// writeApplyDoc 幂等落稿单点（2026-12-04 run 25482 事故修复）：先读后写——对象在册即跳过
-// （同目标同计划项已有落稿，既有 DocumentDiff 已固化判决，重写同内容是噪音）；并发窗口下
+// writeApplyDoc 幂等写入单点（2026-12-04 run 25482 事故修复）：先读后写——对象在册即跳过
+// （同目标同计划项已有写入，既有 DocumentDiff 已固化判决，重写同内容是噪音）；并发窗口下
 // Get 兜底缺席/两 run 同名竞速时 Write 撞 ErrAlreadyExists，也收敛到同一跳过语义+留痕，
-// 不再把乐观锁 409 冒泡成 inner 失败卡死子链（inner-retry 循环）。无盲 create：任何
+// 不再把乐观锁 409 冒泡成 inner 失败卡死子流程（inner-retry 循环）。无盲 create：任何
 // apply-doc create 前必有 Get，exists 判定冲突时以库内现状为准（skip 优先于 rv 更新——
-// 与既有「跳过落稿」判重语义一致）。
+// 与既有「跳过写入」判重语义一致）。
 func (r *Runner) writeApplyDoc(ctx context.Context, run workflow.RunRecord, item *planItem, docName, content, reason string) error {
 	repo := r.planRepo()
 	if _, gerr := repo.Get(ctx, "DocumentDiff", "global", docName); gerr == nil {
-		r.G.Logf("apply-doc: run %d 项 %s 跳过落稿（%s 已存在，同目标同计划项）", run.Run, item.Key, docName)
+		r.G.Logf("apply-doc: run %d 项 %s 跳过写入（%s 已存在，同目标同计划项）", run.Run, item.Key, docName)
 		return nil
 	}
 	if _, _, err := repo.Write(ctx, &repository.Object{Kind: "DocumentDiff", Scope: "global", Name: docName, Content: []byte(content)}, "workflow-engine", reason); err != nil {
 		if !errors.Is(err, repository.ErrAlreadyExists) {
-			return fmt.Errorf("apply-doc: 落稿失败: %w", err)
+			return fmt.Errorf("apply-doc: 写入失败: %w", err)
 		}
-		r.G.Logf("apply-doc: run %d 项 %s 跳过落稿（%s 已存在，同目标同计划项）", run.Run, item.Key, docName)
+		r.G.Logf("apply-doc: run %d 项 %s 跳过写入（%s 已存在，同目标同计划项）", run.Run, item.Key, docName)
 	}
 	return nil
 }
@@ -1446,10 +1446,10 @@ func (r *Runner) childItem(run workflow.RunRecord) *planItem {
 			}
 		}
 	}
-	// 落库兜底（2026-12-04 opt-22 根因）：planItem 绑定只存在**内存账**（fanout_bridge.ChildStarted
+	// 入库兜底（2026-12-04 opt-22 根因）：planItem 绑定只存在**内存账**（fanout_bridge.ChildStarted
 	// 里 b.memo.Set），cored 一重启就清零 → apply-doc/briefing 齐刷刷「计划项缺席」。
-	// 而 aggregate/judge 走的是 planItems()，那条**有** WorkflowPlan 落库回读，所以
-	// 「别的节点能跑、落稿节点全挂」。这里补同款兜底：按 run.Involved 在 WorkflowPlan 里找对应项。
+	// 而 aggregate/judge 走的是 planItems()，那条**有** WorkflowPlan 入库回读，所以
+	// 「别的节点能跑、写入节点全挂」。这里补同款兜底：按 run.Involved 在 WorkflowPlan 里找对应项。
 	// 注意：装配层常常只给 G.Repo（Runner.Repo 为 nil）——直接用 r.Repo 会让兜底恒早退，
 	// 表现就是「改了跟没改一样」，必须走 planRepo() 的收敛单点（Repo → G.Repo）。
 	repo := r.planRepo()
@@ -1468,16 +1468,16 @@ func (r *Runner) childItem(run workflow.RunRecord) *planItem {
 	fmt.Fprintf(os.Stderr, "cored: approvaldiff: childItem 兜底 run=%d involved=%q plans=%d\n", run.Run, run.Involved, len(objs))
 	// 通用合成（2026-12-04 实证 run=3326/3327 involved="User/global/friddle" 仍挂）：
 	// 任何**非 issue fanout**驱动的 run（Task/User/Workflow/空）都没有计划项，
-	// 落稿节点仍应以「运行目标」为对象写稿——不能只特判 Task。
+	// 写入节点仍应以「运行目标」为对象写稿——不能只特判 Task。
 	if strings.HasPrefix(run.Involved, "Task/") {
 		// 2026-12-04 实证（run 2926/2927/2928 日志）：Task 驱动的子 run 根本**没有计划项**——
 		// 计划项来自 issue fanout（Involved=Repository/<repo>#<n>），而 Task run 的 involved 是
 		// Task/<scope>/<name>。继续按 WorkflowPlan 匹配必然落空，于是 doc-apply 永远「计划项缺席」。
-		// Task 场景下「计划项」就是任务本身：以任务为项合成一条，让落稿节点有实体可写。
+		// Task 场景下「计划项」就是任务本身：以任务为项合成一条，让写入节点有实体可写。
 		name := strings.TrimPrefix(run.Involved, "Task/")
 		fmt.Fprintf(os.Stderr, "cored: approvaldiff: childItem 按 Task 合成计划项 run=%d task=%s\n", run.Run, name)
 		return &planItem{Key: name, Title: name, Action: "fix", Involved: run.Involved,
-			Reason: "Task 驱动：无 issue 计划项，以任务本体为落稿对象"}
+			Reason: "Task 驱动：无 issue 计划项，以任务本体为写入对象"}
 	}
 	if err != nil {
 		return nil
@@ -1520,25 +1520,25 @@ func (r *Runner) childItem(run workflow.RunRecord) *planItem {
 	}
 	fmt.Fprintf(os.Stderr, "cored: approvaldiff: childItem 按运行目标合成计划项 run=%d involved=%q\n", run.Run, involved)
 	return &planItem{Key: key, Title: title, Action: "fix", Involved: involved,
-		Reason: "该 run 无对应计划项（非 issue fanout 驱动）——以运行目标为落稿对象"}
+		Reason: "该 run 无对应计划项（非 issue fanout 驱动）——以运行目标为写入对象"}
 }
 
-// —— merge-results：交叉汇总 ——
+// —— merge-results：聚合汇总 ——
 
-// innerNoReplyTag 子链失败分类标记（#127：inner LLM 无回执 vs 代码修复失败）。
-// 快照路径由 ChildOutcome.InnerNoReply 生成；现查降级路径由 History 的 inner-timeout 行生成；
+// innerNoReplyTag 子流程失败分类标记（#127：inner LLM 无回执 vs 代码修复失败）。
+// 快照路径由 ChildOutcome.InnerNoReply 生成；即时查询降级路径由 History 的 inner-timeout 行生成；
 // 两条路径同词面供 countChildFailures 统一计数（convergedFixChains 只认 converged，不受影响）。
 const innerNoReplyTag = "failure=inner-no-reply"
 
-// runMerge 父链 join 后交叉汇总（Reporting 相位）：优先消费 join 时落定的父 run 子链终态
-// 快照（零现查）；快照缺席才诚实降级到旧 Runs.State() 按 ParentRun 过滤现查路径（零翻转）。
-// 计划对照 → 汇总落稿 → decision=release（issue #117 单点轻量 release：任一 converged
+// runMerge 父流程 join 后聚合汇总（Reporting 相位）：优先消费 join 时落定的父 run 子流程终态
+// 快照（零即时查询）；快照缺席才诚实降级到旧 Runs.State() 按 ParentRun 过滤即时查询路径（零翻转）。
+// 计划对照 → 汇总写入 → decision=release（issue #117 单点轻量 release：任一 converged
 // 修复链即发版）或空词（无 converged 修复链=默认跳过发版机械收束，稿面写明 push 计划）。
 func (r *Runner) runMerge(run workflow.RunRecord, node workflow.NodeView) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Second) // #204：与 chat 240s 匹配（原 180s 反向掐死 LLM 长调用）
 	defer cancel()
 	docName := fmt.Sprintf("inneragent-%s-run%d", node.Name, run.Run)
-	// 幂等回读（汇总稿在册=不重复调 LLM；decision 从稿面还原）。
+	// 幂等回读（汇总草稿在册=不重复调 LLM；decision 从稿面还原）。
 	if o, err := r.planRepo().Get(ctx, "DocumentDiff", "global", docName); err == nil && o != nil {
 		if d := docDecision(string(o.Content)); d != "" {
 			return d, nil
@@ -1560,7 +1560,7 @@ func (r *Runner) runMerge(run workflow.RunRecord, node workflow.NodeView) (strin
 			}
 		}
 	}
-	// join 快照优先（零现查）；缺席=诚实降级旧现查路径（issue #32 零翻转）。
+	// join 快照优先（零即时查询）；缺席=诚实降级旧即时查询路径（issue #32 零翻转）。
 	children, fromSnapshot := r.childOutcomesFromSnapshot(run.Run)
 	if !fromSnapshot {
 		children = r.childOutcomes(run.Run)
@@ -1573,10 +1573,10 @@ func (r *Runner) runMerge(run workflow.RunRecord, node workflow.NodeView) (strin
 	if m, ok := r.G.ModelOverride(node.Op); ok {
 		model = m
 	}
-	sys := brand.WithSelf("你是 workflow 交叉汇总 agent（ops_core_inner_agent）。给定执行计划与各子链终态，写交叉汇总：计划多少项/下发多少/完成多少/失败多少（其中 inner 无回执与代码修复失败必须分开计数——inner 无回执是 LLM 出口/调度问题，不等于代码修复失败，不得据此把已完成面误判为未完成）/defer 多少（各是什么）/是否存在已完成（converged）且测试全绿的修复子链（单点也算——是→decision=release，构成发版条件；否→decision 留空，并写明无 commit 可推的原因与后续批次锚）。不要以「修复项数量少/不构成大规模」为由否定发版。只输出 JSON：{\"decision\":\"release|\",\"summary\":\"中文汇总 ≤300 字\"}。")
+	sys := brand.WithSelf("你是 workflow 聚合汇总 agent（ops_core_inner_agent）。给定执行计划与各子流程终态，写聚合汇总：计划多少项/下发多少/完成多少/失败多少（其中 inner 无回执与代码修复失败必须分开计数——inner 无回执是 LLM 出口/调度问题，不等于代码修复失败，不得据此把已完成面误判为未完成）/defer 多少（各是什么）/是否存在已完成（converged）且测试全绿的修复子流程（单点也算——是→decision=release，构成发版条件；否→decision 留空，并写明无 commit 可推的原因与后续批次锚）。不要以「修复项数量少/不构成大规模」为由否定发版。只输出 JSON：{\"decision\":\"release|\",\"summary\":\"中文汇总 ≤300 字\"}。")
 	innerNoReply, codeFail := countChildFailures(children)
 	failureClass := fmt.Sprintf("失败分类（确定性计数）：inner 无回执=%d，代码修复失败=%d；inner 无回执只记调度/出口缺口，不计入代码未完成面", innerNoReply, codeFail)
-	user := fmt.Sprintf("run=%d 计划=%d 项\n%s\n%s\n子链终态：\n%s", run.Run, len(items), itemsDigest(items), failureClass, children)
+	user := fmt.Sprintf("run=%d 计划=%d 项\n%s\n%s\n子流程终态：\n%s", run.Run, len(items), itemsDigest(items), failureClass, children)
 	r.G.trace("judge stage=chat start run=" + fmt.Sprint(run.Run) + " model=" + model + " userLen=" + fmt.Sprint(len(user)))
 	chatStart := time.Now()
 	r.landLLMSnapshot(run, node, "inner", sys, user, model)                                               // #201：merge-results 调用前快照
@@ -1587,7 +1587,7 @@ func (r *Runner) runMerge(run workflow.RunRecord, node workflow.NodeView) (strin
 		decision, msum = "", "（汇总不可解析——"+perr.Error()+"）"
 	}
 	// 单点轻量 release（issue #117）：发版判据不再由 LLM「是否大规模」把持——任一修复
-	// 子链 converged（=测试全绿且已 commit）即确定性发版，在途滤重后仅剩 1 项也照发。
+	// 子流程 converged（=测试全绿且已 commit）即确定性发版，在途滤重后仅剩 1 项也照发。
 	chains, zeroCommitChains := r.chainsWithCommits(convergedFixChains(children))
 	if len(chains) > 0 {
 		decision = "release"
@@ -1603,7 +1603,7 @@ func (r *Runner) runMerge(run workflow.RunRecord, node workflow.NodeView) (strin
 	msum = msum + "；" + closeAccount(items, children)
 	msum = msum + "；" + pushPlan
 	if len(zeroCommitChains) > 0 {
-		msum = msum + "；[zero-commit-gap] " + fmt.Sprint(len(zeroCommitChains)) + " 条 converged 链无关联 commit（占位稿/空收敛，不计发版证据、不关闭 issue）：" + strings.Join(zeroCommitChains, " ") + "（issue #281 发版判据收紧：完成判定必须见子链真实 commit）"
+		msum = msum + "；[zero-commit-gap] " + fmt.Sprint(len(zeroCommitChains)) + " 条 converged 链无关联 commit（占位稿/空收敛，不计发版证据、不关闭 issue）：" + strings.Join(zeroCommitChains, " ") + "（issue #281 发版判据收紧：完成判定必须见子流程真实 commit）"
 	}
 	content := "apiVersion: core/v1\nkind: DocumentDiff\nmetadata:\n  name: " + docName +
 		"\n  scope: global\n  labels: {core/origin: workflow-engine}\nspec:\n  target: " + quoteYAML(run.Involved) +
@@ -1613,19 +1613,19 @@ func (r *Runner) runMerge(run workflow.RunRecord, node workflow.NodeView) (strin
 		"\n  verdict: |\n" + indentBlock(msum, "    ") +
 		"\n  children: |\n" + indentBlock(children, "    ")
 	if _, _, err := r.planRepo().Write(ctx, &repository.Object{Kind: "DocumentDiff", Scope: "global", Name: docName, Content: []byte(content)}, "workflow-engine", "merge:"+fmt.Sprint(run.Run)); err != nil {
-		return "", fmt.Errorf("merge: 汇总落稿失败: %w", err)
+		return "", fmt.Errorf("merge: 汇总写入失败: %w", err)
 	}
 	r.recordArtifact(run, node, "DocumentDiff", docName, "summary", clip(msum, 160))
 	if r.Memo != nil {
 		r.Memo.Set(run.Run, "mergeSummary", msum)
 	}
-	r.G.Logf("merge: run %d 汇总完成 decision=%q（%d 子链，%d converged 修复链，inner 无回执=%d/代码失败=%d）", run.Run, decision, strings.Count(children, "\n"), len(chains), innerNoReply, codeFail)
+	r.G.Logf("merge: run %d 汇总完成 decision=%q（%d 子流程，%d converged 修复链，inner 无回执=%d/代码失败=%d）", run.Run, decision, strings.Count(children, "\n"), len(chains), innerNoReply, codeFail)
 	return decision, nil
 }
 
-// childOutcomesFromSnapshot join 快照消费（issue #32——零现查）：从父 run 投影回读
+// childOutcomesFromSnapshot join 快照消费（issue #32——零即时查询）：从父 run 投影回读
 // {run,status,phase,decision/summary} 结构化数组，拼成与旧 childOutcomes 同词面的汇总输入。
-// 返回 ok=false=快照缺席/损坏/零子项，调用方降级旧现查路径。
+// 返回 ok=false=快照缺席/损坏/零子项，调用方降级旧即时查询路径。
 func (r *Runner) childOutcomesFromSnapshot(parent int64) (string, bool) {
 	if r.Runs == nil {
 		return "", false
@@ -1653,11 +1653,11 @@ func (r *Runner) childOutcomesFromSnapshot(parent int64) (string, bool) {
 	return b.String(), true
 }
 
-// childOutcomes 子 run 终态现查（Runs.State 按 ParentRun 过滤——run 序号/状态/相位/末行注记）。
+// childOutcomes 子 run 终态即时查询（Runs.State 按 ParentRun 过滤——run 序号/状态/相位/末行注记）。
 // 仅作快照缺席时的诚实降级路径（issue #32 零翻转），快照命中时不再调用。
 func (r *Runner) childOutcomes(parent int64) string {
 	if r.Runs == nil {
-		return "（子 run 现查缺席——Runs 未注入）"
+		return "（子 run 即时查询缺席——Runs 未注入）"
 	}
 	st := runsBoundedOrEmpty(r.Runs)
 	var b strings.Builder
@@ -1687,13 +1687,13 @@ func (r *Runner) childOutcomes(parent int64) string {
 		fmt.Fprintf(&b, "run%d status=%s phase=%s involved=%s note=%s%s\n", c.Run, c.Status, c.Phase, c.Involved, clip(note, 160), cls)
 	}
 	if b.Len() == 0 {
-		return "（无子 run——计划零项或扇出缺席）"
+		return "（无子 run——计划零项或派发缺席）"
 	}
 	return b.String()
 }
 
 // countChildFailures 失败分类计数（#127：把「inner 无回执」与「代码修复失败」分开）。
-// 只读子链终态文本（快照/现查降级同词面），内无回执带 innerNoReplyTag 标记；未带标记的
+// 只读子流程终态文本（快照/即时查询降级同词面），内无回执带 innerNoReplyTag 标记；未带标记的
 // failed 行=代码修复失败。避免把 LLM 出口/调度问题误记为代码未完成面。
 func countChildFailures(children string) (innerNoReply, codeFail int) {
 	for _, line := range strings.Split(children, "\n") {
@@ -1727,7 +1727,7 @@ func parseMergeJSON(raw string) (decision, summary string, err error) {
 	}
 	d.Decision = strings.TrimSpace(d.Decision)
 	if d.Decision != "" && d.Decision != "release" {
-		d.Decision = "" // 词形越轨收敛到缺省（不发版）——release 需显式声明
+		d.Decision = "" // 形态越轨收敛到缺省（不发版）——release 需显式声明
 	}
 	return d.Decision, strings.TrimSpace(d.Summary), nil
 }
@@ -1736,13 +1736,13 @@ func parseMergeJSON(raw string) (decision, summary string, err error) {
 // 子 run 必须已登记关联 commit（Relations.Commits；service 桥会话完成时提取分支真实
 // commit 挂入，service_bridge.go collectBranchCommits）。零 commit 的 converged 链=占位
 // 稿/空收敛，剔除出 release 证据并返回缺口清单供稿面留痕。Runs 读面缺席=零翻转（维持
-// 旧判据不误杀）；非 run<N> 词形原样保留（不解析不拦）。
+// 旧判据不误杀）；非 run<N> 形态原样保留（不解析不拦）。
 func (r *Runner) chainsWithCommits(chains []string) (ok []string, zero []string) {
 	if r.Runs == nil || len(chains) == 0 {
 		return chains, nil
 	}
 	// 读面走可选接口（*workflow.RunLog 实现 HasCommits）——快照命中路径保持 issue #32
-	// 零 State() 现查口径；读面未实现接口（单测 stub）=证据未知，零翻转不拦。
+	// 零 State() 即时查询口径；读面未实现接口（单测 stub）=证据未知，零翻转不拦。
 	cc, capable := r.Runs.(interface{ HasCommits(run int64) bool })
 	if !capable {
 		return chains, nil
@@ -1762,9 +1762,9 @@ func (r *Runner) chainsWithCommits(chains []string) (ok []string, zero []string)
 	return ok, zero
 }
 
-// convergedFixChains 发版判据取证（issue #117）：从已生成的子链终态文本里筛出
+// convergedFixChains 发版判据取证（issue #117）：从已生成的子流程终态文本里筛出
 // status=converged 且非 decision:defer 的修复链 run 锚。快照路径（childOutcomesFromSnapshot）
-// 与现查降级路径（childOutcomes）同词面，纯函数零额外现查——保持 issue #32 性能口径。
+// 与即时查询降级路径（childOutcomes）同词面，纯函数零额外即时查询——保持 issue #32 性能口径。
 // 任一命中即满足轻量 release；「仅 1 项修复完成/不构成大规模」不再是否定发版的理由。
 func convergedFixChains(children string) []string {
 	var out []string
@@ -1774,7 +1774,7 @@ func convergedFixChains(children string) []string {
 			continue
 		}
 		if strings.Contains(line, "note="+workflow.ChildDecisionPrefix+"defer") {
-			continue // defer 子链不下发、无修复 commit，不构成发版证据
+			continue // defer 子流程不下发、无修复 commit，不构成发版证据
 		}
 		f := strings.Fields(line)
 		if len(f) > 0 && strings.HasPrefix(f[0], "run") {
@@ -1785,22 +1785,22 @@ func convergedFixChains(children string) []string {
 }
 
 // releasePushPlan 稿面 commit/push 计划与后续批次锚（issue #117 验收③）：
-// release=列 converged 修复链 run 锚交 repo-push 推 origin/main（push 后回评 commit SHA）；
+// release=列 converged 修复链 run 锚交 repo-push 推 origin/main（push 后回帖 commit SHA）；
 // 空词=明确「无 converged 修复链、无 commit 可推」并给出后续批次锚——不发版不再是纯否定结论。
 func releasePushPlan(decision string, chains []string, parent int64, involved string) string {
 	anchor := fmt.Sprintf("run%d/%s", parent, involved)
 	if decision != "release" {
 		return "未发版说明：无 converged 修复链（无 commit 可推，不存在 Local-only 待推提交）；后续批次锚=" + anchor + "。"
 	}
-	return fmt.Sprintf("发版/推送计划：%d 条 converged 修复链[%s]交 repo-push 推 origin/main（push 后回评 commit SHA）；后续批次锚=%s。",
+	return fmt.Sprintf("发版/推送计划：%d 条 converged 修复链[%s]交 repo-push 推 origin/main（push 后回帖 commit SHA）；后续批次锚=%s。",
 		len(chains), strings.Join(chains, " "), anchor)
 }
 
-// closeAccount 父链 merge 关闭账（issue #226 验收④）：汇总稿逐条写明本轮 close 哪几条、
-// 哪几条留 open 及原因。判据与 ops 桥 issue-close 决策同源——子链 status=converged 且
-// note 非 decision:defer = fix 路径验收已过（Verifying→Feedback 后回评同拍关闭）；
-// defer 留 open（附 judge 不做的理由），failed/无子链留 open（附原因）。
-// 纯函数只读 join 快照/现查降级同词面的子链终态文本，零额外现查、零编造。
+// closeAccount 父流程 merge 关闭账（issue #226 验收④）：汇总草稿逐条写明本轮 close 哪几条、
+// 哪几条留 open 及原因。判据与 ops 桥 issue-close 决策同源——子流程 status=converged 且
+// note 非 decision:defer = fix 路径验收已过（Verifying→Feedback 后回帖同轮关闭）；
+// defer 留 open（附 judge 不做的理由），failed/无子流程留 open（附原因）。
+// 纯函数只读 join 快照/即时查询降级同词面的子流程终态文本，零额外即时查询、零编造。
 func closeAccount(items []planItem, children string) string {
 	outcomes := parseChildCloseOutcomes(children)
 	byNum := map[string]childCloseOutcome{}
@@ -1831,7 +1831,7 @@ func closeAccount(items []planItem, children string) string {
 		case ok && o.status == workflow.SubRunFailed:
 			open = append(open, "#"+num+"(修复链失败)")
 		case !ok:
-			open = append(open, "#"+num+"(无子链：未下发/未收敛)")
+			open = append(open, "#"+num+"(无子流程：未下发/未收敛)")
 		default:
 			open = append(open, "#"+num+"("+o.status+")")
 		}
@@ -1846,7 +1846,7 @@ func closeAccount(items []planItem, children string) string {
 			account(planItemIssue(mem.Involved, mem.Key), reason)
 		}
 	}
-	// 子链在册但计划项缺席（计划实体不可达的降级面）也要入账，不静默吞掉。
+	// 子流程在册但计划项缺席（计划实体不可达的降级面）也要入账，不静默吞掉。
 	for _, num := range order {
 		account(num, reasons[num])
 	}
@@ -1861,16 +1861,16 @@ func closeAccount(items []planItem, children string) string {
 	return "关闭账：" + closedPart + "；" + openPart
 }
 
-// childCloseOutcome 子链终态文本里的关闭账要素（与 childOutcomes/childOutcomesFromSnapshot
-// 同一行词形：run<N> status=... phase=... involved=<repo>#<n> note=...）。
+// childCloseOutcome 子流程终态文本里的关闭账要素（与 childOutcomes/childOutcomesFromSnapshot
+// 同一行形态：run<N> status=... phase=... involved=<repo>#<n> note=...）。
 type childCloseOutcome struct {
 	num        string // issue 号（involved 尾 #<n>，纯数字）
 	run        string // run 锚数字（行首 run<N>）
 	status     string // converged|failed
-	deferChain bool   // note=decision:defer（defer 路径只回评不关）
+	deferChain bool   // note=decision:defer（defer 路径只回帖不关）
 }
 
-// parseChildCloseOutcomes 解析子链终态文本的关闭账要素（纯函数，快照/降级同口径）。
+// parseChildCloseOutcomes 解析子流程终态文本的关闭账要素（纯函数，快照/降级同口径）。
 func parseChildCloseOutcomes(children string) []childCloseOutcome {
 	var out []childCloseOutcome
 	for _, raw := range strings.Split(children, "\n") {
@@ -1929,7 +1929,7 @@ func planItemIssue(involved, key string) string {
 	return ""
 }
 
-// closeReason defer 留 open 的理由词形（单行、限长；空=judge 判不做）。
+// closeReason defer 留 open 的理由形态（单行、限长；空=judge 判不做）。
 func closeReason(reason string) string {
 	s := strings.TrimSpace(strings.ReplaceAll(reason, "\n", " "))
 	if s == "" {
@@ -1972,7 +1972,7 @@ func countAction(items []planItem, action string) int {
 	return n
 }
 
-// involvedRepo involved 投影 → 仓名（Repository/global/<repo>[#<n>] 词形——judge/列表的仓锚）。
+// involvedRepo involved 投影 → 仓名（Repository/global/<repo>[#<n>] 形态——judge/列表的仓锚）。
 func involvedRepo(involved string) string {
 	name := involved
 	if i := strings.LastIndex(name, "/"); i >= 0 {
@@ -1984,7 +1984,7 @@ func involvedRepo(involved string) string {
 	return strings.TrimSpace(name)
 }
 
-// planRepo 落库面（Repo 字段兜底 G.Repo——同一文档库双注入口的收敛单点）。
+// planRepo 入库面（Repo 字段兜底 G.Repo——同一文档库双注入口的收敛单点）。
 func (r *Runner) planRepo() repository.Repository {
 	if r.Repo != nil {
 		return r.Repo
@@ -1992,7 +1992,7 @@ func (r *Runner) planRepo() repository.Repository {
 	return r.G.Repo
 }
 
-// recentVerdict / rememberVerdict 落稿内容去重（进程内；重启后重算一次可接受）。
+// recentVerdict / rememberVerdict 写入内容去重（进程内；重启后重算一次可接受）。
 func (r *Runner) recentVerdict(key string) (string, bool) {
 	r.verdictMu.Lock()
 	defer r.verdictMu.Unlock()
@@ -2013,7 +2013,7 @@ func (r *Runner) rememberVerdict(key, sum string) {
 //
 // 2026-12-04 实测：计划项键可能是对象锚（`DocumentDiff/global/landing-opt-32-…`）——
 // 旧实现保留了大写与下划线，拼出的文档名被 repository 的 nameSeg 闸门判死
-// （`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`），apply-doc 整批落稿失败（run 23970/23973/23976）。
+// （`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`），apply-doc 整批写入失败（run 23970/23973/23976）。
 // 文档名是**寻址面**不是展示面：只保留小写中划线，展示信息在正文里。
 func slugKey(k string) string {
 	k = strings.TrimSpace(k)

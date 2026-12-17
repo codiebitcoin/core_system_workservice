@@ -104,7 +104,7 @@ func TestLessonGapEndToEndProposalAndDownweight335(t *testing.T) {
 		t.Fatalf("MemoryItem.Lessons 未同步降权: %+v", mems)
 	}
 
-	// 4. 合入后再次收到相同 rule-gap：writeback 阶段即降权且不重复落稿
+	// 4. 合入后再次收到相同 rule-gap：writeback 阶段即降权且不重复写入
 	_ = dr.Delete(docrepo.DraftKind, "core_design", lessongap.DefaultTargetDoc)
 	spy.appended = nil
 	b.wbRecordSessionWriteback(workflow.TriggerRecord{

@@ -2,7 +2,7 @@
 //
 //	① 句式词表（中英混排/带括号目标/无目标）；
 //	② RouteMode 消费（句式自动判 + declared 显式声明；不吞既有判据面——供给端变更/
-//	   纠正词形/普通聊天照旧）；
+//	   纠正形态/普通聊天照旧）；
 //	③ Turn 消费面全链：句式 → 路由 → 建草稿会话（目标诉求进 spec/goal 字段）→
 //	   plan 模板 + 对象指针；
 //	④ 草稿对象留痕（GetSession 可查）+ Generate 既有通路可出 YAML（后续 Apply 面同源）。
@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-// TestMatchWorkflowCreation #422 句式词形（中英混排）。
+// TestMatchWorkflowCreation #422 句式形态（中英混排）。
 func TestMatchWorkflowCreation(t *testing.T) {
 	cases := []struct {
 		msg        string
@@ -48,7 +48,7 @@ func TestMatchWorkflowCreation(t *testing.T) {
 }
 
 // TestRouteModeWorkflowCreation #422 RouteMode 消费：句式自动判 + declared 显式声明 +
-// 不吞既有判据面（供给端变更/纠正词形/普通聊天/kind 显式照旧）。
+// 不吞既有判据面（供给端变更/纠正形态/普通聊天/kind 显式照旧）。
 func TestRouteModeWorkflowCreation(t *testing.T) {
 	mode, routed := RouteMode("", "我想创建一个工作流专门处理告警", "")
 	if mode != IntakeModeWorkflowCreation || routed != RoutedWorkflowCreation {
@@ -63,7 +63,7 @@ func TestRouteModeWorkflowCreation(t *testing.T) {
 		t.Fatalf("供给端变更被误判 mode=%s routed=%s", m, r)
 	}
 	if m, _ := RouteMode("", "这就是聊天", ""); m != IntakeModeChatDirect {
-		t.Fatalf("纠正词形被误判 mode=%s", m)
+		t.Fatalf("纠正形态被误判 mode=%s", m)
 	}
 	if m, _ := RouteMode("", "今天天气怎么样", ""); m != IntakeModeChatDirect {
 		t.Fatalf("普通句被误判 mode=%s", m)
@@ -104,8 +104,8 @@ func TestTurnWorkflowCreationFullChain(t *testing.T) {
 	if len(resp.Plan.(*WorkflowCreationPlan).Steps) != 4 {
 		t.Fatalf("plan 模板步数失败: %d", len(resp.Plan.(*WorkflowCreationPlan).Steps))
 	}
-	if !strings.Contains(resp.Reply, "尚未落库") {
-		t.Fatalf("回复须如实注记未落库: %s", resp.Reply)
+	if !strings.Contains(resp.Reply, "尚未入库") {
+		t.Fatalf("回复须如实注记未入库: %s", resp.Reply)
 	}
 
 	// 草稿会话留痕可查（对象化留痕面——此前 chat-direct 零留痕即此缺口）。
@@ -117,7 +117,7 @@ func TestTurnWorkflowCreationFullChain(t *testing.T) {
 		t.Fatalf("留痕投影不同源: kind=%s goal=%v", rec.Kind, rec.Fields["goal"])
 	}
 
-	// #425 物化通路可出 Workflow YAML（GenerateWorkflow 同一会话——确认落库走同一面）。
+	// #425 物化通路可出 Workflow YAML（GenerateWorkflow 同一会话——确认入库走同一面）。
 	gen, err := eng.GenerateWorkflow(ctx, resp.SessionID, nil)
 	if err != nil {
 		t.Fatalf("GenerateWorkflow: %v", err)
@@ -131,14 +131,14 @@ func TestTurnWorkflowCreationFullChain(t *testing.T) {
 	if !strings.Contains(gen.YAML, "fio-market 的 issues") {
 		t.Fatalf("YAML 未带目标诉求: %s", gen.YAML)
 	}
-	// #425 spec 词形（fio-market-issues 同形）：GhIssueEvent 触发 + timer + keywordMatch
-	// goal 关键词 + judge 判断相位 + 回评相位。
-	for _, frag := range []string{"kind: Workflow", "GhIssueEvent", "keywordMatch", "timer", "judge", "回评"} {
+	// #425 spec 形态（fio-market-issues 同形）：GhIssueEvent 触发 + timer + keywordMatch
+	// goal 关键词 + judge 判断相位 + 回帖相位。
+	for _, frag := range []string{"kind: Workflow", "GhIssueEvent", "keywordMatch", "timer", "judge", "回帖"} {
 		if !strings.Contains(gen.YAML, frag) {
-			t.Fatalf("Workflow spec 缺词形 %q: %s", frag, gen.YAML)
+			t.Fatalf("Workflow spec 缺形态 %q: %s", frag, gen.YAML)
 		}
 	}
-	// #425 模板示例值红线：产物不含示例词形。
+	// #425 模板示例值红线：产物不含示例形态。
 	for _, bad := range []string{"深色主题", "console-operator", "WCAG"} {
 		if strings.Contains(gen.YAML, bad) {
 			t.Fatalf("产物含模板示例值 %q（红线）: %s", bad, gen.YAML)
@@ -146,7 +146,7 @@ func TestTurnWorkflowCreationFullChain(t *testing.T) {
 	}
 }
 
-// TestTurnWorkflowCreationAskGoal #422 无目标句式：草稿照建 + goal 留问（只问缺失词形）。
+// TestTurnWorkflowCreationAskGoal #422 无目标句式：草稿照建 + goal 留问（只问缺失形态）。
 func TestTurnWorkflowCreationAskGoal(t *testing.T) {
 	eng := NewEngine(loadRealScheme(t), nil, nil, nil)
 	resp, err := eng.Turn(context.Background(), TurnRequest{Message: "我想创建一个工作流"})
@@ -163,6 +163,6 @@ func TestTurnWorkflowCreationAskGoal(t *testing.T) {
 		t.Fatalf("无目标不应编造 goal: %v", resp.Fields["goal"])
 	}
 	if resp.Plan.(*WorkflowCreationPlan).Note == "" || !strings.Contains(resp.Reply, "专门处理") {
-		t.Fatalf("goal 留问词形缺席: note=%s reply=%s", resp.Plan.(*WorkflowCreationPlan).Note, resp.Reply)
+		t.Fatalf("goal 留问形态缺席: note=%s reply=%s", resp.Plan.(*WorkflowCreationPlan).Note, resp.Reply)
 	}
 }

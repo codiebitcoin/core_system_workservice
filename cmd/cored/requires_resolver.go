@@ -39,7 +39,7 @@ type connectorRequireDoc struct {
 	} `yaml:"spec"`
 }
 
-// connectOpsRequireResolver 构造 connectOps 依赖解析器（repo 现读，零缓存——apply 落库即生效）。
+// connectOpsRequireResolver 构造 connectOps 依赖解析器（repo 现读，零缓存——apply 入库即生效）。
 func connectOpsRequireResolver(repo repository.Repository) func(name, op string) (bool, string) {
 	return func(name, op string) (bool, string) {
 		op = strings.TrimSpace(op)

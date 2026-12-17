@@ -1,4 +1,4 @@
-// autovalidate_test.go —— 落库后自动 validate 面（2026-12-17 用户令）回归：
+// autovalidate_test.go —— 入库后自动 validate 面（2026-12-17 用户令）回归：
 //   - 开关三态：请求级 Options.AutoValidate=false 关；scheme 配置 runtime.apply.autoValidate=false 关；
 //     缺省（双缺省 true）=开；
 //   - 引擎自写抑制：kind=Proposal 不再触发报告（防自激环）；

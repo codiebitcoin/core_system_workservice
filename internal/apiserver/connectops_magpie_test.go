@@ -1,4 +1,4 @@
-// connectops_magpie_test.go —— issue #255 读面/写面词形：
+// connectops_magpie_test.go —— issue #255 读面/写面形态：
 // GET metric-query 聚合透传 / GET health / POST install 写面关=403 / GET metric-system 声明读面。
 package apiserver
 
@@ -89,7 +89,7 @@ func TestMagpieInstallWriteDisabledIs403(t *testing.T) {
 	var row map[string]any
 	_ = json.NewDecoder(resp.Body).Decode(&row)
 	if row["code"] != "write-disabled" || !strings.Contains(row["error"].(string), "写面未开启") {
-		t.Fatalf("403 词形不符: %+v", row)
+		t.Fatalf("403 形态不符: %+v", row)
 	}
 }
 

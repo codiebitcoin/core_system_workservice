@@ -1,4 +1,4 @@
-// brakes_test.go —— 刹车首段（v0.32，workflows 规则 17）语义单测：冷却门/收紧钳定/推进拍
+// brakes_test.go —— 刹车首段（v0.32，workflows 规则 17）语义单测：冷却门/收紧钳定/推进轮
 // 变更上限/刹车闸关断基线保护/生效值投影。时间确定性=TriggerRecord.ReceivedAt 直接构造
 // （冷却锚首段=run 受理时刻——rec.ReceivedAt 即受理时刻，免时钟注入）。
 package workflow
@@ -81,8 +81,8 @@ func TestCooldownClamp(t *testing.T) {
 	}
 }
 
-// TestMaxMutationsTickCap 推进拍变更上限：每拍每锚变更数受生效刹车值约束，超限 run 本拍零
-// 动作（capped 可见）、下拍续推（level-triggered 不丢拍）；序列尾零动作不占额。
+// TestMaxMutationsTickCap 推进轮变更上限：每轮每锚变更数受生效刹车值约束，超限 run 本轮零
+// 动作（capped 可见）、下轮续推（level-triggered 不丢轮）；序列尾零动作不占额。
 func TestMaxMutationsTickCap(t *testing.T) {
 	tight := BrakesFunc(func(name string) (Brakes, bool) { return Brakes{MaxMutationsTick: 2}, true })
 	r := NewRunLog(&RunOptions{Brakes: BrakeOptions{Enabled: true, Resolver: tight}})
@@ -96,30 +96,30 @@ func TestMaxMutationsTickCap(t *testing.T) {
 		r.StartRun(walkRec(inv), brakeBinding()) // 三 run 同锚异 involved（冷却门不互踩），受理首步至 Analyzing
 	}
 	if n := r.Advance(); n != 2 {
-		t.Fatalf("首拍推进数=%d，期望 2（上限 2）", n)
+		t.Fatalf("首轮推进数=%d，期望 2（上限 2）", n)
 	}
 	st := r.State()
 	if st.Capped != 1 {
-		t.Fatalf("capped=%d，期望 1（超额 run 本拍零动作）", st.Capped)
+		t.Fatalf("capped=%d，期望 1（超额 run 本轮零动作）", st.Capped)
 	}
 	if st.Runs[2].Phase != string(Analyzing) {
-		t.Fatalf("超额 run 相位=%s，期望 Analyzing（本拍零动作）", st.Runs[2].Phase)
+		t.Fatalf("超额 run 相位=%s，期望 Analyzing（本轮零动作）", st.Runs[2].Phase)
 	}
 	if n := r.Advance(); n != 1 {
-		t.Fatalf("次拍推进数=%d，期望 1（下拍续推——不丢拍）", n)
+		t.Fatalf("次轮推进数=%d，期望 1（下轮续推——不丢轮）", n)
 	}
 	if st := r.State(); st.Runs[2].Phase != string(Reporting) {
-		t.Fatalf("次拍后超额 run 相位=%s，期望 Reporting（续推到位）", st.Runs[2].Phase)
+		t.Fatalf("次轮后超额 run 相位=%s，期望 Reporting（续推到位）", st.Runs[2].Phase)
 	}
 	if n := r.Advance(); n != 0 {
-		t.Fatalf("三拍推进数=%d，期望 0（全序列尾——零动作不占额）", n)
+		t.Fatalf("三轮推进数=%d，期望 0（全序列尾——零动作不占额）", n)
 	}
 	if st := r.State(); st.Capped != 1 {
 		t.Fatalf("序列尾 capped=%d，期望 1（零动作不占额不计数）", st.Capped)
 	}
 }
 
-// TestMaxMutationsClampLoose 宽松方向变更上限声明（50）钳回强制默认 10：13 个同锚 run 单拍
+// TestMaxMutationsClampLoose 宽松方向变更上限声明（50）钳回强制默认 10：13 个同锚 run 单轮
 // 至多 10 变更，超额 3 计 capped（钳定生效的机械落点）。
 func TestMaxMutationsClampLoose(t *testing.T) {
 	loose := BrakesFunc(func(name string) (Brakes, bool) { return Brakes{MaxMutationsTick: 50}, true })
@@ -129,7 +129,7 @@ func TestMaxMutationsClampLoose(t *testing.T) {
 		r.StartRun(brakeRec(string(rune('a'+i))+"/global/x", t0), brakeBinding())
 	}
 	if n := r.Advance(); n != 10 {
-		t.Fatalf("首拍推进数=%d，期望 10（50 钳回默认 10）", n)
+		t.Fatalf("首轮推进数=%d，期望 10（50 钳回默认 10）", n)
 	}
 	if st := r.State(); st.Capped != 3 {
 		t.Fatalf("capped=%d，期望 3（超额 3 计数）", st.Capped)
@@ -167,7 +167,7 @@ func TestBrakesProjection(t *testing.T) {
 }
 
 // TestDocsSpecsResolveBrakes 文档面 brakes 解析：声明收紧值透传原样；未声明/损坏=未命中；
-// cooldown 词形非法=未命中（写路径校验闸门是形态权威——解析面防御性兜底）。
+// cooldown 形态非法=未命中（写路径校验闸门是形态权威——解析面防御性兜底）。
 func TestDocsSpecsResolveBrakes(t *testing.T) {
 	docs := map[string][]byte{
 		"declared": []byte("spec:\n  brakes:\n    cooldown: 5m\n    maxMutationsPerTick: 2\n"),
@@ -187,7 +187,7 @@ func TestDocsSpecsResolveBrakes(t *testing.T) {
 		t.Fatal("未声明 brakes 应未命中（强制默认兜底）")
 	}
 	if _, ok := d.ResolveBrakes("broken"); ok {
-		t.Fatal("cooldown 词形非法应未命中（防御性兜底）")
+		t.Fatal("cooldown 形态非法应未命中（防御性兜底）")
 	}
 	if _, ok := d.ResolveBrakes("badyaml"); ok {
 		t.Fatal("损坏文档应未命中（防御性同 ResolveSpec 口径）")
@@ -200,7 +200,7 @@ func TestDocsSpecsResolveBrakes(t *testing.T) {
 	}
 }
 
-// TestCooldownGateEventAdvance 事件拍与定时拍共用同一推进入口——上限对事件拍同闸（同一
+// TestCooldownGateEventAdvance 事件轮与定时轮共用同一推进入口——上限对事件轮同闸（同一
 // Advance 落点，零旁路）。
 func TestCooldownGateEventAdvance(t *testing.T) {
 	tight := BrakesFunc(func(name string) (Brakes, bool) { return Brakes{MaxMutationsTick: 1}, true })
@@ -215,7 +215,7 @@ func TestCooldownGateEventAdvance(t *testing.T) {
 	r.StartRun(walkRec("Agent/global/a"), brakeBinding())
 	r.StartRun(walkRec("Agent/global/b"), brakeBinding())
 	if n := sink.Advance(); n != 1 {
-		t.Fatalf("事件拍经能力接口推进数=%d，期望 1（上限 1 同闸）", n)
+		t.Fatalf("事件轮经能力接口推进数=%d，期望 1（上限 1 同闸）", n)
 	}
 	if st := r.State(); st.Capped != 1 {
 		t.Fatalf("capped=%d，期望 1", st.Capped)

@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// fakeSecretStore 对账/解析测试用（真值面；告警词形只含键名/引用名，断言不查值）。
+// fakeSecretStore 对账/解析测试用（真值面；告警形态只含键名/引用名，断言不查值）。
 type fakeSecretStore struct {
 	val string
 	err error
@@ -29,13 +29,13 @@ func Test402ReconcileSecret(t *testing.T) {
 	if len(warns) != 1 || !strings.Contains(warns[0], TokenRef) || !strings.Contains(warns[0], "未命中") {
 		t.Fatalf("miss 须显式告警: %v", warns)
 	}
-	// env 残留裸键 → 双轨告警（词形只含键名，零明文）。
+	// env 残留裸键 → 双轨告警（形态只含键名，零明文）。
 	warns = ReconcileSecret(fakeSecretStore{val: "sk-live"}, envOf(map[string]string{LegacyTokenEnv: "sk-legacy"}))
 	if len(warns) != 1 || !strings.Contains(warns[0], LegacyTokenEnv) || !strings.Contains(warns[0], "双轨") {
 		t.Fatalf("env 残留须双轨告警: %v", warns)
 	}
 	if strings.Contains(strings.Join(warns, "\n"), "sk-legacy") {
-		t.Fatal("告警词形泄露明文值")
+		t.Fatal("告警形态泄露明文值")
 	}
 	// 秘密库缺席（nil store）本身即一条告警——缺口可见不静默。
 	if warns := ReconcileSecret(nil, envOf(nil)); len(warns) != 1 || !strings.Contains(warns[0], "秘密库") {
@@ -64,6 +64,6 @@ func Test402DeclarationSecretRefOnly(t *testing.T) {
 		t.Fatalf("tokenRef 须单源 secret: 引用: %q/%q", d.Spec.Config.TokenRef, TokenRef)
 	}
 	if strings.Contains(Decl, "tokenEnv") || strings.Contains(Decl, LegacyTokenEnv) {
-		t.Fatal("声明面残留旧 tokenEnv/MAGPIE_GATEWAY_KEY 词形")
+		t.Fatal("声明面残留旧 tokenEnv/MAGPIE_GATEWAY_KEY 形态")
 	}
 }

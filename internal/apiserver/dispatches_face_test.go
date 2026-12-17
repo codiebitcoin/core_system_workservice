@@ -1,5 +1,5 @@
 // dispatches_face_test.go —— 派单受理投影面 HTTP 载荷验收（v0.50 R-8——workflow-runtime.md
-// §11.2 拉起形态首段）：nil 面 503；接线（flowbind.Materializer 派单 sink）后受理可查——
+// §11.2 启动形态首段）：nil 面 503；接线（flowbind.Materializer 派单 sink）后受理可查——
 // 载荷形状 {count, accepted, dropped, dispatches:[{seq, agent, status, autoLevel, action,
 // workflow, scope, connector, rv, eventId, at}]}；旧代（face 缺席）405 由兜底 handler 固有
 // 提供（代际判别器与 wakes/送达面同口径）。

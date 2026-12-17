@@ -36,8 +36,8 @@ type Kind struct {
 	Rules        []string          `yaml:"rules,omitempty" json:"rules,omitempty"`
 	Widgets      []FieldDescriptor `yaml:"-" json:"widgets,omitempty"`
 	// DesignRef 显式 kind→设计文档指针（issue #277 A/B：scheme 改动 design 先行——
-	// 缺省走词形约定（concepts/<kind>.md 或 <kind>-design.md），声明即精确覆盖约定，
-	// 词形 core_design/<path>#<锚> 或裸 <path>；/v1/scheme/design-facets 面现读）。
+	// 缺省走形态约定（concepts/<kind>.md 或 <kind>-design.md），声明即精确覆盖约定，
+	// 形态 core_design/<path>#<锚> 或裸 <path>；/v1/scheme/design-facets 面现读）。
 	DesignRef string         `yaml:"designRef,omitempty" json:"designRef,omitempty"`
 	Extra     map[string]any `yaml:",inline" json:"extra,omitempty"`
 }
@@ -74,7 +74,7 @@ func (d DocType) IsWorkTrace() bool {
 	return d.IsRuntimeDoc() || d.Category == "audit" || d.Name == "DesignDoc"
 }
 
-// EventType 事件类型注册项（v0.5x 事件分诊 + BUG-010 分层/展示词形：tier/visibility
+// EventType 事件类型注册项（v0.5x 事件分诊 + BUG-010 分层/展示形态：tier/visibility
 // 行可选字段——concepts/event.md 规则 18；core/scheme.yaml eventTypes 行同构）。
 type EventType struct {
 	Type         string `yaml:"type" json:"type"`
@@ -84,12 +84,12 @@ type EventType struct {
 	Route        string `yaml:"route" json:"route"`
 	Tier         string `yaml:"tier,omitempty" json:"tier,omitempty"`             // infra|domain|attention（缺省 domain）
 	Visibility   string `yaml:"visibility,omitempty" json:"visibility,omitempty"` // default-visible|default-hidden（tier=infra 缺省 default-hidden）
-	Wake         bool   `yaml:"wake,omitempty" json:"wake,omitempty"`             // #170 C4：声明驱动唤醒桥拉起（Escalate/LoopRequested——去硬编码白名单）
+	Wake         bool   `yaml:"wake,omitempty" json:"wake,omitempty"`             // #170 C4：声明驱动唤醒桥启动（Escalate/LoopRequested——去硬编码白名单）
 }
 
 // 事件分层与展示词汇（event.md 规则 18：凡 tier=infra 缺省 default-hidden——默认在
 // 事件流/关注报告/第一段侦察中隐藏，仅调试显式开启 showInfra 展开；attention 异常族
-// （HeartbeatLost/SessionStalled/Escalate）恒默认上屏）。
+// （HeartbeatLost/SessionStalled/Escalate）恒默认展示）。
 const (
 	TierInfra     = "infra"
 	TierDomain    = "domain"
@@ -99,7 +99,7 @@ const (
 	VisibilityDefaultHidden  = "default-hidden"
 )
 
-// EffectiveTier 分层生效词（注册行缺省词形=domain，与 scheme.yaml 行注释同源）。
+// EffectiveTier 分层生效词（注册行缺省形态=domain，与 scheme.yaml 行注释同源）。
 func (e EventType) EffectiveTier() string {
 	if e.Tier == "" {
 		return TierDomain
@@ -108,7 +108,7 @@ func (e EventType) EffectiveTier() string {
 }
 
 // EffectiveVisibility 展示生效词：显式声明优先；缺席按 tier 投影（tier=infra→
-// default-hidden，其余→default-visible——event.md 规则 18② 的缺省词形）。
+// default-hidden，其余→default-visible——event.md 规则 18② 的缺省形态）。
 func (e EventType) EffectiveVisibility() string {
 	if e.Visibility != "" {
 		return e.Visibility
@@ -246,8 +246,8 @@ func (s *Scheme) validate() error {
 			return fmt.Errorf("scheme: eventType %q 重复注册", e.Type)
 		}
 		seenEvent[e.Type] = true
-		// tier/visibility 行可选词形校验（BUG-010，event.md 规则 18——出现即校验枚举，
-		// 未知词拒绝启动；缺席=缺省词形投影见 EffectiveTier/EffectiveVisibility）。
+		// tier/visibility 行可选形态校验（BUG-010，event.md 规则 18——出现即校验枚举，
+		// 未知词拒绝启动；缺席=缺省形态投影见 EffectiveTier/EffectiveVisibility）。
 		switch e.Tier {
 		case "", TierInfra, TierDomain, TierAttention:
 		default:
@@ -282,7 +282,7 @@ func (s *Scheme) validate() error {
 	return nil
 }
 
-// Replace 原子热刷新内存中的 Scheme（当 Scheme/builtin/default 或 core/scheme.yaml 经准入落库后调用，
+// Replace 原子热刷新内存中的 Scheme（当 Scheme/builtin/default 或 core/scheme.yaml 经准入入库后调用，
 // R-UX-2「改 scheme 后 UI 自动反映」）。
 func (s *Scheme) Replace(next *Scheme) {
 	if s == nil || next == nil {
@@ -397,8 +397,8 @@ func (s *Scheme) Lookup(kind string) (Kind, error) {
 	return Kind{}, fmt.Errorf("scheme: kind %q not registered", kind)
 }
 
-// LookupDocType docType 注册查询（issue #309 读面统一：DocumentDiff 等判决文档词形在
-// scheme 注册为 docType 非 kind——对象读面准入判据须认得 docType 词形，kind 注册表缺席
+// LookupDocType docType 注册查询（issue #309 读面统一：DocumentDiff 等判决文档形态在
+// scheme 注册为 docType 非 kind——对象读面准入判据须认得 docType 形态，kind 注册表缺席
 // （陈旧 scheme 装载）不再等于读面拒绝；写面仍走 apply 闸不受影响）。
 func (s *Scheme) LookupDocType(name string) (DocType, bool) {
 	s.mu.RLock()
@@ -411,8 +411,8 @@ func (s *Scheme) LookupDocType(name string) (DocType, bool) {
 	return DocType{}, false
 }
 
-// ReadAdmitted 对象读面词形准入（issue #309）：kind 注册表命中或 docType 注册表命中皆
-// 放行只读投影。未注册词形=false——清单面 404 诚实词形；单取面由存储后端存库现读兜底
+// ReadAdmitted 对象读面形态准入（issue #309）：kind 注册表命中或 docType 注册表命中皆
+// 放行只读投影。未注册形态=false——清单面 404 诚实形态；单取面由存储后端存库现读兜底
 // （行在即可读，行不在才 404）。读面零写路径：apply 写闸按自身注册校验，不受本放宽影响。
 func (s *Scheme) ReadAdmitted(word string) bool {
 	if _, err := s.Lookup(word); err == nil {
@@ -422,7 +422,7 @@ func (s *Scheme) ReadAdmitted(word string) bool {
 	return ok
 }
 
-// ListDocTypes 返回全部已注册文档类型（只读清单——#350 注册面核漏测试/前端词形投影用）。
+// ListDocTypes 返回全部已注册文档类型（只读清单——#350 注册面核漏测试/前端形态投影用）。
 func (s *Scheme) ListDocTypes() []DocType {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -447,7 +447,7 @@ func (s *Scheme) LookupEventType(typ string) (*EventType, error) {
 }
 
 // HiddenEventTypes 默认隐藏事件类型集（BUG-010 visibility 过滤投影——event.md 规则 18）：
-// 注册表内生效词形为 default-hidden 的类型集合（tier=infra 缺省词形随行）。读面过滤用：
+// 注册表内生效形态为 default-hidden 的类型集合（tier=infra 缺省形态随行）。读面过滤用：
 // 事件行只存 type 字符串，type→tier/visibility 映射以本表为唯一权威；**未注册类型不在
 // 集内=按 domain/default-visible 处理（不误伤）**。scheme 热刷新（Replace）后下次调用
 // 反映新表——调用方逐请求现取，零缓存。
@@ -660,8 +660,8 @@ type PlanSessionAdapterView struct {
 	Outputs []string // 产物文档类型（PlanDoc/ImplDoc）
 }
 
-// PlanSessionAdapter 读取 plan session adapter 声明（装配层据此拉起重型 dsh session；
-// 缺席/损坏=ok=false——零翻转，不把空声明冒充点亮）。
+// PlanSessionAdapter 读取 plan session adapter 声明（装配层据此启动重型 dsh session；
+// 缺席/损坏=ok=false——零翻转，不把空声明谎称点亮）。
 func (s *Scheme) PlanSessionAdapter() (PlanSessionAdapterView, bool) {
 	raw := s.WorkflowAdapters()
 	if raw == nil {
@@ -701,7 +701,7 @@ type SelfLoopAdapterView struct {
 }
 
 // SelfLoopAdapter 读取 self-loop 启动自检声明（缺席/损坏=ok=false——零翻转，不把空声明
-// 冒充点亮）。delay 接受 Go 时长字符串（如 "5s"）或秒数；非法值退化零值由装配层取缺省。
+// 谎称点亮）。delay 接受 Go 时长字符串（如 "5s"）或秒数；非法值退化零值由装配层取缺省。
 func (s *Scheme) SelfLoopAdapter() (SelfLoopAdapterView, bool) {
 	if s == nil {
 		return SelfLoopAdapterView{}, false
@@ -756,9 +756,9 @@ func (s *Scheme) DshAgentRuntime() map[string]any {
 }
 
 // OpenAICLIRuntime 从 spec.runtime.openaiCli 读取 openai CLI agent 调用行为配置（issue #324
-// feat(agent)——改这里零代码；词形：command（缺省 codex）、args（缺省 exec）、loginTimeout
-// （登录等待超时，缺省 20m）、tokenSecret（凭据 secret 引用词形，如 secret:cored-openai-token
-// ——明文永不入库，provider.md 规则 2；宿主侧解析注入）。nil=全部走缺省词形。
+// feat(agent)——改这里零代码；形态：command（缺省 codex）、args（缺省 exec）、loginTimeout
+// （登录等待超时，缺省 20m）、tokenSecret（凭据 secret 引用形态，如 secret:cored-openai-token
+// ——明文永不入库，provider.md 规则 2；宿主侧解析注入）。nil=全部走缺省形态。
 func (s *Scheme) OpenAICLIRuntime() map[string]any {
 	if s == nil {
 		return nil

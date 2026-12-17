@@ -1,7 +1,7 @@
-// timer263_test.go —— #263 定时拍×在途批互斥判据：同 workflow 非终态 timer 批在场 /
-// 在途批父（batch-incubator*）非终态 run 在场 → 本拍跳过（不 StartRun），留痕
+// timer263_test.go —— #263 定时轮×在途批互斥判据：同 workflow 非终态 timer 批在场 /
+// 在途批父（batch-incubator*）非终态 run 在场 → 本轮跳过（不 StartRun），留痕
 // note=skipped:已有在途批 + info 事件 dedupKey=timer-skip:<workflow>:<tick>；
-// 终态 run 在场=不拦（正常拍继续投递）。
+// 终态 run 在场=不拦（正常轮继续投递）。
 package timersched
 
 import (
@@ -63,7 +63,7 @@ func TestTimerTickSkippedWhenBatchInFlight(t *testing.T) {
 		t.Fatalf("在途批在场应跳过 StartRun，got %d 次", len(runs.runs))
 	}
 	if len(ticks.notes) != 1 || !strings.Contains(ticks.notes[0], "skipped:已有在途批") || !strings.Contains(ticks.notes[0], "run=9") {
-		t.Fatalf("跳过拍应留可见原因：%v", ticks.notes)
+		t.Fatalf("跳过轮应留可见原因：%v", ticks.notes)
 	}
 	if len(esc.events) != 1 {
 		t.Fatalf("跳过应发一条 info 事件，got=%d", len(esc.events))
@@ -71,9 +71,9 @@ func TestTimerTickSkippedWhenBatchInFlight(t *testing.T) {
 	e := esc.events[0]
 	if e.Type != "Escalate" || e.Level != "info" || e.Involved != "Workflow/global/gh-issue-trigger" ||
 		e.DedupKey != "timer-skip:global/gh-issue-trigger:"+cur.UTC().Format(time.RFC3339Nano) {
-		t.Fatalf("timer-skip 事件词形不符：%+v", e)
+		t.Fatalf("timer-skip 事件形态不符：%+v", e)
 	}
-	// 终态后下一拍恢复投递。
+	// 终态后下一轮恢复投递。
 	rows.rows = []runtimestore.RunRow{runRow(9, "gh-issue-trigger", TickType, workflow.RunConverged, "Reporting", []string{"Idle", "Reporting"})}
 	cur = base.Add(20 * time.Minute)
 	s.tick(cur)
@@ -81,7 +81,7 @@ func TestTimerTickSkippedWhenBatchInFlight(t *testing.T) {
 		t.Fatalf("终态后应恢复投递，got=%d", len(runs.runs))
 	}
 	if len(ticks.notes) != 2 || ticks.notes[1] == ticks.notes[0] {
-		t.Fatalf("恢复拍应正常受理留痕：%v", ticks.notes)
+		t.Fatalf("恢复轮应正常受理留痕：%v", ticks.notes)
 	}
 }
 
@@ -91,7 +91,7 @@ func TestTimerTickSkippedByBatchParent(t *testing.T) {
 	runs := &outcomeRuns{}
 	ticks := &fakeTickSink{}
 	esc := &fakeBus{}
-	// 在途批父：batch-incubator 孵化批（suspended 等人审——非终态）。
+	// 在途批父：batch-incubator 预备批（suspended 等人审——非终态）。
 	rows := &fakeRunRows{rows: []runtimestore.RunRow{
 		runRow(3, "batch-incubator-20261203", "GhIssueEvent", workflow.RunSuspended, "Awaiting", nil),
 	}}

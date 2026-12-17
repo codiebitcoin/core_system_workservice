@@ -7,7 +7,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
-// stubSink 快照落账收口桩（记录 AttachLLMSnapshot 调用）。
+// stubSink 快照入库收口桩（记录 AttachLLMSnapshot 调用）。
 type stubSink struct {
 	ChildRunReader
 	snaps []workflow.LLMSnapshot
@@ -39,7 +39,7 @@ func TestLandLLMSnapshotWritesRedactedPromptAndRefs(t *testing.T) {
 	}
 	r.landLLMSnapshot(run, node, "judge", "sys prompt token: sk-abcdef1234567890abcdef", "user 段", "magpie")
 	if len(sink.snaps) != 1 {
-		t.Fatalf("快照未落账：%d", len(sink.snaps))
+		t.Fatalf("快照未入库：%d", len(sink.snaps))
 	}
 	s := sink.snaps[0]
 	if s.Node != "batch-judge" || s.Kind != "judge" {
@@ -49,13 +49,13 @@ func TestLandLLMSnapshotWritesRedactedPromptAndRefs(t *testing.T) {
 		t.Fatalf("run 序号漂移：%v", sink.runs)
 	}
 	if strings.Contains(s.Prompt, "sk-abcdef1234567890") {
-		t.Fatalf("prompt 落账前未脱敏：%s", s.Prompt)
+		t.Fatalf("prompt 入库前未脱敏：%s", s.Prompt)
 	}
 	if len(s.Refs) != 1 || s.Refs[0] != "rule/issue-judge" {
 		t.Fatalf("refs 去重失败：%v", s.Refs)
 	}
 	if s.Model != "magpie" || s.Provider != "" {
-		t.Fatalf("model/provider 词形不符：%s/%s", s.Model, s.Provider)
+		t.Fatalf("model/provider 形态不符：%s/%s", s.Model, s.Provider)
 	}
 }
 
@@ -70,7 +70,7 @@ func TestLandLLMSnapshotAbsentSinkZeroFlip(t *testing.T) {
 
 func TestProviderNameOfDefaultWord(t *testing.T) {
 	if providerNameOf("") != "openai-default" {
-		t.Fatalf("缺省 provider 词形漂移：%s", providerNameOf(""))
+		t.Fatalf("缺省 provider 形态漂移：%s", providerNameOf(""))
 	}
 	if providerNameOf("prov-x") != "prov-x" {
 		t.Fatalf("显式 provider 原样：%s", providerNameOf("prov-x"))

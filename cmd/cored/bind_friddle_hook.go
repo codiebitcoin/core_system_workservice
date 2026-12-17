@@ -2,14 +2,14 @@
 //
 // 链路：
 //  1. 审批中心批准/驳回 draft:Proposal/global/bind-friddle-... → POST /v1/apply fromDraft=true
-//     落库 Proposal/global/bind-friddle-...（status=approved|rejected）→ 发布 DocApplied 事件；
+//     入库 Proposal/global/bind-friddle-...（status=approved|rejected）→ 发布 DocApplied 事件；
 //  2. bindFriddleWatcher 订阅 DocApplied×Proposal（bind-friddle-* 前缀精确过滤）：
 //     - status=approved：取所选方案 selectedOption（缺省取首个可选项），通过 RunLog.StartRunOutcome
-//     沿 gh-issue-trigger（或原 workflow）的 entry:sub:plan-item 切入派发修复子链，并将含所选方案
-//     的 fix planItem 绑定到 runMemo，同时向原 issue 回评已按裁决派发修复；
-//     - status=rejected：不派修复链，向原 issue 回评驳回原因，结束 defer 空转。
+//     沿 gh-issue-trigger（或原 workflow）的 entry:sub:plan-item 切入派发修复子流程，并将含所选方案
+//     的 fix planItem 绑定到 runMemo，同时向原 issue 回帖已按裁决派发修复；
+//     - status=rejected：不派修复链，向原 issue 回帖驳回原因，结束 defer 空运行。
 //  3. bindApprovalLookupFor 向 approvaldiff.Runner 提供 approval_log 查询面，确保直接
-//     DELETE /v1/drafts 弃稿驳回也能被下一拍 judge 识别，不再重复产稿。
+//     DELETE /v1/drafts 弃稿驳回也能被下一轮 judge 识别，不再重复产稿。
 package main
 
 import (
@@ -29,7 +29,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
-// bindFriddleWatcher 消费 bind-friddle Proposal 落库事件，闭环「批准→派修复 / 驳回→回评原因」。
+// bindFriddleWatcher 消费 bind-friddle Proposal 入库事件，闭环「批准→派修复 / 驳回→回帖原因」。
 type bindFriddleWatcher struct {
 	Repo         repository.Repository
 	Runs         *workflow.RunLog
@@ -72,7 +72,7 @@ func (w *bindFriddleWatcher) Start(ctx context.Context, bus *eventbus.Bus) {
 	}
 }
 
-// handleProposal 处理单条落库的 bind-friddle Proposal（可单测直调）。
+// handleProposal 处理单条入库的 bind-friddle Proposal（可单测直调）。
 func (w *bindFriddleWatcher) handleProposal(ctx context.Context, name string) (string, error) {
 	if w == nil || w.Repo == nil {
 		return "", nil
@@ -109,16 +109,16 @@ func (w *bindFriddleWatcher) handleProposal(ctx context.Context, name string) (s
 			reason = "人工裁决驳回（未提供补充说明）"
 		}
 		if w.IssueComment != nil && meta.Repo != "" && meta.Issue != "" {
-			body := fmt.Sprintf("【bind-friddle 人工裁决已驳回】裁决点：%s；驳回原因：%s；后续：自动化面停止下发与 defer 空转（提案 Proposal/global/%s）。",
+			body := fmt.Sprintf("【bind-friddle 人工裁决已驳回】裁决点：%s；驳回原因：%s；后续：自动化面停止下发与 defer 空运行（提案 Proposal/global/%s）。",
 				meta.RulingPoint, reason, name)
 			if cerr := w.IssueComment(ctx, meta.Repo, meta.Issue, body); cerr != nil {
-				return "rejected-comment-failed", fmt.Errorf("驳回回评失败（#%s）: %w", meta.Issue, cerr)
+				return "rejected-comment-failed", fmt.Errorf("驳回回帖失败（#%s）: %w", meta.Issue, cerr)
 			}
 		}
 		return "rejected-commented", nil
 	}
 
-	// status == approved：按所选方案派修复链（entry:sub:plan-item）+ 回评确认。
+	// status == approved：按所选方案派修复链（entry:sub:plan-item）+ 回帖确认。
 	choice := meta.EffectiveChoice()
 	wf := strings.TrimSpace(meta.Workflow)
 	if wf == "" {
@@ -173,18 +173,18 @@ func (w *bindFriddleWatcher) handleProposal(ctx context.Context, name string) (s
 				w.Memo.Set(dispatchedRun, "planSummary", reasonText)
 			}
 		} else {
-			w.logf("bind-friddle 批准派发未受理（Proposal/global/%s wf=%s reason=%s——下一拍 judge 将按已批提案兜底续派）", name, wf, out.Reason)
+			w.logf("bind-friddle 批准派发未受理（Proposal/global/%s wf=%s reason=%s——下一轮 judge 将按已批提案兜底续派）", name, wf, out.Reason)
 		}
 	}
 	if w.IssueComment != nil && meta.Repo != "" && meta.Issue != "" {
-		runHint := "等待下一拍修复链消费"
+		runHint := "等待下一轮修复链消费"
 		if dispatchedRun > 0 {
 			runHint = fmt.Sprintf("已派发修复链 run #%d（workflow=%s）", dispatchedRun, wf)
 		}
 		body := fmt.Sprintf("【bind-friddle 人工裁决已批准】裁决点：%s；所选方案：%s；执行：%s（提案 Proposal/global/%s）。",
 			meta.RulingPoint, choice, runHint, name)
 		if cerr := w.IssueComment(ctx, meta.Repo, meta.Issue, body); cerr != nil {
-			w.logf("bind-friddle 批准回评失败（#%s，不影响修复派发）: %v", meta.Issue, cerr)
+			w.logf("bind-friddle 批准回帖失败（#%s，不影响修复派发）: %v", meta.Issue, cerr)
 		}
 	}
 	if dispatchedRun > 0 {

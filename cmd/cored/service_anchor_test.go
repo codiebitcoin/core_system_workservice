@@ -13,7 +13,7 @@ import (
 )
 
 // TestServiceSpawnRegistersAnchor #148 根因回归：spawn 回执到手即登记会话锚
-// （执行期 corectl sessions 可见），宿主日志路径随投影落账（锚缺席兜底词形）。
+// （执行期 corectl sessions 可见），宿主日志路径随投影入库（锚缺席兜底形态）。
 func TestServiceSpawnRegistersAnchor(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -22,8 +22,8 @@ func TestServiceSpawnRegistersAnchor(t *testing.T) {
 		wantReg  bool
 	}{
 		{"真实会话锚登记", `{"status":"accepted","sessionId":"session-abc","logPath":"/tmp/host.log"}`, "session-abc", true},
-		{"pid 降级锚降级词形登记", `{"status":"accepted","pid":4321,"logPath":"/tmp/host.log"}`, "pid:4321", true},
-		{"锚缺席但日志路径落账", `{"status":"accepted","logPath":"/tmp/host.log"}`, "", false},
+		{"pid 降级锚降级形态登记", `{"status":"accepted","pid":4321,"logPath":"/tmp/host.log"}`, "pid:4321", true},
+		{"锚缺席但日志路径入库", `{"status":"accepted","logPath":"/tmp/host.log"}`, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -73,7 +73,7 @@ func TestServiceSpawnRegistersAnchor(t *testing.T) {
 						t.Fatalf("登记载荷缺 run/node 字段: %q", a.LastAction)
 					}
 					if a.Phase == "" || a.TaskName != "developer-system" {
-						// #148 pid 降级锚词形 service-spawn(pid 锚降级) 同样算在册——相位词随锚形态。
+						// #148 pid 降级锚形态 service-spawn(pid 锚降级) 同样算在册——相位词随锚形态。
 						t.Fatalf("登记载荷相位/任务锚错: %+v", a)
 					}
 				case <-time.After(100 * time.Millisecond):
@@ -90,11 +90,11 @@ func TestServiceSpawnRegistersAnchor(t *testing.T) {
 	}
 }
 
-// TestServiceLogPathFallback 宿主回执未带 logPath 时按 service-<wf>_<run>_<node>.log 词形兜底。
+// TestServiceLogPathFallback 宿主回执未带 logPath 时按 service-<wf>_<run>_<node>.log 形态兜底。
 func TestServiceLogPathFallback(t *testing.T) {
 	got := serviceLogPath(workflow.ServiceSpawnRecord{Workflow: "gh-issue-trigger", Run: 429, Node: "developer-system"}, "")
 	if !strings.HasSuffix(got, "/logs/service-gh-issue-trigger_429_developer-system.log") {
-		t.Fatalf("兜底日志路径词形错: %q", got)
+		t.Fatalf("兜底日志路径形态错: %q", got)
 	}
 	if p := serviceLogPath(workflow.ServiceSpawnRecord{}, "/explicit/path.log"); p != "/explicit/path.log" {
 		t.Fatalf("显式路径应优先: %q", p)

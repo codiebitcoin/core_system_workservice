@@ -21,7 +21,7 @@ test('无会话时的人话壳不再指向不存在的会话 id', () => {
   assert.match(humanQuestionOf('{"tool":"bash"}', { session: true }), /上面/);
 });
 
-test('session 深链词形：有 id 才编码，空 id=空串（不造 session/ 死链）', () => {
+test('session 深链形态：有 id 才编码，空 id=空串（不造 session/ 死链）', () => {
   assert.equal(sessionLinkOf('s1'), 'session/s1');
   assert.equal(sessionLinkOf('a/b'), 'session/a%2Fb');
   assert.equal(sessionLinkOf(''), '');
@@ -40,7 +40,7 @@ test('询问列表与详情都带 session 深链（同源 sessionLinkOf）', () 
   const detail = questionDetailHtml(row);
   assert.ok(list.includes('data-go="session/s1"'), '列表行必须能点到 session 详情');
   assert.ok(detail.includes('data-go="session/s1"'), '详情必须能点到 session 详情');
-  assert.ok(detail.includes('要继续吗？'), '人话问句原样上屏');
+  assert.ok(detail.includes('要继续吗？'), '人话问句原样展示');
 });
 
 test('会话 id 缺席：列表/详情降级为纯文本，零死链', () => {

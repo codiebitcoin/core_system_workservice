@@ -1,4 +1,4 @@
-/* issue235-ctx-summary.test.mjs —— #235 对话上下文引用未上屏：
+/* issue235-ctx-summary.test.mjs —— #235 对话上下文引用未展示：
  * ① 右栏 ContextPack 摘要卡有命中时含篇数/tokens/查询/kind/name/分数/why；
  * ② 空态显示后端 emptyHint（data-cc-ctx-empty），不再恒显示旧固定文案；
  * ③ refreshCtxChunks 从 CHAT.lastNodes 反向取最后一条 user 文本作为 q 传给 api.sessionContext；
@@ -51,13 +51,13 @@ test('#235 摘要卡有命中：篇数/tokens/查询词/tag/kind/name/分数/why
   assert.match(html, /约 123 tokens/, '预算占用（候选粗估）');
   assert.match(html, /查询「页面布局怎么调」/, '查询词回显');
   assert.match(html, /tag: ui/, '派生 tag 可见');
-  assert.match(html, /规则/, '候选 kind（#292：人话词形，Rule→规则）');
+  assert.match(html, /规则/, '候选 kind（#292：人话形态，Rule→规则）');
   assert.match(html, /ui-doc/, '候选 name');
   assert.match(html, /style-guide/, '第二条候选也在');
   assert.match(html, /87\.4/, '分数保留一位小数');
   assert.match(html, /tag 命中 ui/, '命中原因 why');
-  assert.match(html, /以上是本轮对话找到的参考内容/, '#9 P1-5：实现术语上屏转译成用户语言');
-  assert.match(html, /候选检索 · 索引 TopK/, '#9 P1-5：原词形不抹掉——收进 title（排障仍可达）');
+  assert.match(html, /以上是本轮对话找到的参考内容/, '#9 P1-5：实现术语展示转译成用户语言');
+  assert.match(html, /候选检索 · 索引 TopK/, '#9 P1-5：原形态不抹掉——收进 title（排障仍可达）');
 });
 
 test('#235 摘要卡空态：显示后端 emptyHint + data-cc-ctx-empty，不再静默 ×0', () => {

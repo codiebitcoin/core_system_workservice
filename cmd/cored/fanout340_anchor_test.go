@@ -3,7 +3,7 @@
 // blocked 纪律（空锚不构成 develop 目标）诚实 blocked、fix 链零 commit。
 // 回归点：①NestedChildStarted 无计划回退项实体注入（action/surface/repo/number/
 // summary/verify 非空、键归一整型 issue 号）；②键卫生（ref:* 键不再原样进账）；
-// ③gh 直读失败=字段如实缺席不编造；④验收段提取词形。
+// ③gh 直读失败=字段如实缺席不编造；④验收段提取形态。
 package main
 
 import (
@@ -18,7 +18,7 @@ import (
 
 // TestRefFallback340EntityInjection 回退计划项实体注入：involved 锚
 // Repository/global/core_system_workservice#340 → planItem action=fix、surface 非空、
-// 键=340（分支词形 agent/issue-340 可落地）、summary/verify 注入真内容。
+// 键=340（分支形态 agent/issue-340 可落地）、summary/verify 注入真内容。
 func TestRefFallback340EntityInjection(t *testing.T) {
 	body := "## 现象\n计划项 key=ref:dev-flow，action/surface 全空。\n## 验收\n- briefing planItem.action 非空\n- 分支名 agent/issue-340 合法"
 	srv := withGHAPITestBase(t, func(w http.ResponseWriter, req *http.Request) {
@@ -33,7 +33,7 @@ func TestRefFallback340EntityInjection(t *testing.T) {
 	memo := workflow.NewRunMemo()
 	b := &fanoutBridge{memo: memo, repo: fake321Docs()}
 	memo.Set(6, "parentRun", int64(5))
-	memo.Set(5, "planItem", map[string]any{"involved": "Repository/global/core_system_workservice#340", "key": "ref:dev-flow"}) // nestedAnchor 上溯取真锚
+	memo.Set(5, "planItem", map[string]any{"involved": "Repository/global/core_system_workservice#340", "key": "ref:dev-flow"}) // nestedAnchor 上溯取实体锚
 	b.NestedChildStarted(workflow.RunRecord{Run: 6, Involved: "Workflow/global/gh-issue-trigger"}, 7,
 		workflow.ChildRunSpec{Key: "ref:dev-flow"})
 	pi := memo.GetMap(7, "planItem")
@@ -67,7 +67,7 @@ func TestRefFallback340EntityInjection(t *testing.T) {
 }
 
 // TestRefFallback340GHUnreadableHonest gh 直读失败=实体字段如实缺席（不编造），
-// 但键归一与 action=fix 仍成立（锚词形在场即可落地）。
+// 但键归一与 action=fix 仍成立（锚形态在场即可落地）。
 func TestRefFallback340GHUnreadableHonest(t *testing.T) {
 	srv := withGHAPITestBase(t, func(w http.ResponseWriter, req *http.Request) {
 		http.NotFound(w, req) // 一律 404
@@ -93,7 +93,7 @@ func TestRefFallback340GHUnreadableHonest(t *testing.T) {
 	}
 }
 
-// TestRefFallback340NonIssueAnchor 非整型 issue 锚（Proposal 词形）=原样返回（不注入不编造）。
+// TestRefFallback340NonIssueAnchor 非整型 issue 锚（Proposal 形态）=原样返回（不注入不编造）。
 func TestRefFallback340NonIssueAnchor(t *testing.T) {
 	memo := workflow.NewRunMemo()
 	b := &fanoutBridge{memo: memo, repo: &fake321Repo{objs: map[string]*repository.Object{}}}
@@ -104,7 +104,7 @@ func TestRefFallback340NonIssueAnchor(t *testing.T) {
 	}
 }
 
-// TestIssueVerifySection340 验收段提取词形（「验收」标题起至下一标题止；无验收段=空词）。
+// TestIssueVerifySection340 验收段提取形态（「验收」标题起至下一标题止；无验收段=空词）。
 func TestIssueVerifySection340(t *testing.T) {
 	text := "#340 标题\n## 修法方向\n1. 注入实体\n## 验收\n- planItem 非空\n- 分支合法\n## 影响\n循环断头"
 	got := issueVerifySection(text)

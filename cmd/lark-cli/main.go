@@ -53,7 +53,7 @@ func main() {
 		cored        = fs.String("cored", "", "cored 地址（user-bind/按 User 解析时用；缺省 env:CORE_SYSTEM_CORED）")
 		subjectUser  = fs.String("subject-user", "", "user-bind 写面主体（缺省 connectops-feishu）")
 		timeout      = fs.Duration("timeout", 30*time.Second, "单次调用超时")
-		dryRun       = fs.Bool("dry-run", false, "user-bind 只预检不落库")
+		dryRun       = fs.Bool("dry-run", false, "user-bind 只预检不入库")
 	)
 	var subjectRoles multiFlag
 	fs.Var(&subjectRoles, "subject-role", "user-bind 写面角色（可重复；缺省 role/global/admin）")
@@ -510,14 +510,14 @@ func readPayload(path string) ([]byte, error) {
 	return os.ReadFile(path)
 }
 
-// remarshal map → 具体结构（同一 JSON 词形）。
+// remarshal map → 具体结构（同一 JSON 形态）。
 func remarshal(in map[string]any, out any) error {
 	raw, err := json.Marshal(in)
 	if err != nil {
 		return err
 	}
 	if err := json.Unmarshal(raw, out); err != nil {
-		return fmt.Errorf("params 词形不符: %w", err)
+		return fmt.Errorf("params 形态不符: %w", err)
 	}
 	return nil
 }

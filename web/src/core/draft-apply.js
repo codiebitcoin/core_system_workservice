@@ -20,7 +20,7 @@ async function currentRV(api, ref, fallback) {
  * applyWithDraftSupersede(ctx, ref, content, opts) → api 判别联合 {ok,data}|{ok:false,status,error}
  * opts: {rv, anchor, fieldManager, reasonRef, summary, baseRV}
  * 流程：① saveDraft（同键 upsert，anchor 标来源）② supersede（keep=本稿）③ fromDraft apply。
- * 任一写面能力缺席（旧后端）=回退直写，只降级不静默冒充「已作废」。
+ * 任一写面能力缺席（旧后端）=回退直写，只降级不静默谎称「已作废」。
  */
 export async function applyWithDraftSupersede(ctx, ref, content, opts = {}) {
   const api = ctx && ctx.api;

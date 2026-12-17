@@ -4,10 +4,10 @@
 //  1. 凭据面去 env 化：scheme/ConnectorOps/Provider 声明的 secretRef → secrets-db 解析
 //     → 内存持有 Bearer token（gh 读/评/关全 op 零进程 env GH_TOKEN 依赖）；声明缺席才走
 //     env 降级兼容期（显式注记）；secretRef 缺失/解析失败=显式报错（R-ENG-15）。
-//  2. REST 直连词形：mode=cli 声明下本机无 gh CLI 时显式走 secret/GH_TOKEN + GitHub REST
+//  2. REST 直连形态：mode=cli 声明下本机无 gh CLI 时显式走 secret/GH_TOKEN + GitHub REST
 //     直连（不再因缺 gh 二进制直接失败）；http 与 cli 双通道保持同一 op 语义。
 //  3. issue-list owner/repo 推导：params 与 config.owner 皆未声明时，自动从 ghwatch 的
-//     repo 列表推导 owner（owner/repo 词形），不再因缺 owner/repo 空转。
+//     repo 列表推导 owner（owner/repo 形态），不再因缺 owner/repo 空运行。
 package ghcred
 
 import (
@@ -39,7 +39,7 @@ type opsConfig struct {
 	Owner     string `json:"owner"`     // 缺省 org（params 可逐调用覆盖）
 	TokenEnv  string `json:"tokenEnv"`  // 兼容期 env 降级键名（缺省 GH_TOKEN）
 	SecretRef string `json:"secretRef"` // 引用式凭据（secret:cored-gh-token；优先于 scheme 缺省）
-	TokenRef  string `json:"tokenRef"`  // 同义词形（secret:...）
+	TokenRef  string `json:"tokenRef"`  // 同义形态（secret:...）
 	BaseURL   string `json:"baseUrl"`   // REST 基址（缺省 https://api.github.com）
 	Timeout   int    `json:"timeout"`   // 秒（缺省 30，下限 5）
 }
@@ -148,7 +148,7 @@ func (w *OpsWrapper) ApplyConfig(raw []byte) error {
 	return nil
 }
 
-// flexInt 兼容整型与字符串数字（approvaldiff/ghops.go 传 "number":"329" 词形，REST 与 CLI 同收）。
+// flexInt 兼容整型与字符串数字（approvaldiff/ghops.go 传 "number":"329" 形态，REST 与 CLI 同收）。
 type flexInt int
 
 func (f *flexInt) UnmarshalJSON(b []byte) error {
@@ -242,7 +242,7 @@ func (w *OpsWrapper) Invoke(ctx context.Context, op string, params []byte) ([]by
 	}
 	cfg, hc, r, useREST := w.effectiveSnapshot()
 	derived := false
-	// owner/repo 拆分与推导（#329：repo 词形自带 owner/repo 时自动归一；缺 owner 时按
+	// owner/repo 拆分与推导（#329：repo 形态自带 owner/repo 时自动归一；缺 owner 时按
 	// config.owner → ghwatch repos 推导 owner；issue-list 缺 repo 时按 ghwatch 首个 repo 补齐）。
 	if strings.Contains(p.Repo, "/") {
 		parts := strings.SplitN(strings.TrimSpace(p.Repo), "/", 2)

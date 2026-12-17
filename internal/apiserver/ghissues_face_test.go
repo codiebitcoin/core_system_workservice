@@ -1,6 +1,6 @@
 // ghissues_face_test.go —— gh 议题展示读面（issue #213）单测：
-// 列表/单条投影经 connectops-gh issue-display 规范化词形透传；limit 上限收敛；
-// 回评写面权限门 fail-closed（匿名 403 且 Invoke 不达）；连接器/op 缺口=503 诚实词形。
+// 列表/单条投影经 connectops-gh issue-display 规范化形态透传；limit 上限收敛；
+// 回帖写面权限门 fail-closed（匿名 403 且 Invoke 不达）；连接器/op 缺口=503 诚实形态。
 package apiserver
 
 import (
@@ -116,7 +116,7 @@ func TestGHIssueListConsumesDisplayProjection(t *testing.T) {
 	issues := out["issues"].([]any)
 	row := issues[0].(map[string]any)
 	if row["number"].(float64) != 213 || row["title"] != "gh-issue 展示" || row["updatedAt"] != "2026-12-01T05:00:00Z" {
-		t.Fatalf("规范化词形被改写: %v", row)
+		t.Fatalf("规范化形态被改写: %v", row)
 	}
 	calls := f.snapshot()
 	if len(calls) != 1 || calls[0].Op != "issue-display" {
@@ -175,7 +175,7 @@ func TestGHIssueCommentPermissionFailClosed(t *testing.T) {
 	// 匿名（无 subject）=403 且 Invoke 不达。
 	resp := ghIssuePost(t, ts, "/v1/gh/issues/213/comments", map[string]any{"repo": "acme/widgets", "body": "复核完成"})
 	if resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("匿名回评应 403: %d", resp.StatusCode)
+		t.Fatalf("匿名回帖应 403: %d", resp.StatusCode)
 	}
 	if calls := f.snapshot(); len(calls) != 0 {
 		t.Fatalf("403 路径 Invoke 不得达: %+v", calls)
@@ -187,7 +187,7 @@ func TestGHIssueCommentPermissionFailClosed(t *testing.T) {
 		"subject": map[string]any{"user": "console:operator", "roles": []string{"global/admin"}},
 	})
 	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("授权回评应 200: %d", resp.StatusCode)
+		t.Fatalf("授权回帖应 200: %d", resp.StatusCode)
 	}
 	calls := f.snapshot()
 	if len(calls) != 1 || calls[0].Op != "issue-comment" {
@@ -195,7 +195,7 @@ func TestGHIssueCommentPermissionFailClosed(t *testing.T) {
 	}
 	if calls[0].Params["number"].(float64) != 213 || calls[0].Params["body"] != "复核完成" ||
 		calls[0].Params["owner"] != "acme" || calls[0].Params["repo"] != "widgets" {
-		t.Fatalf("回评 params 漂移: %+v", calls[0].Params)
+		t.Fatalf("回帖 params 漂移: %+v", calls[0].Params)
 	}
 
 	// 空正文=400（不把空评论发去 GitHub）。

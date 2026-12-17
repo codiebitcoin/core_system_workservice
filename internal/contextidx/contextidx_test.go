@@ -141,7 +141,7 @@ func (f *fakeSrc) Get(_ context.Context, kind, scope, name string) (*repository.
 	return nil, repository.ErrNotFound
 }
 
-// remove 源侧删除（G-18 集成锚用——仓库删除路径的测试词形：源不再有此对象）。
+// remove 源侧删除（G-18 集成锚用——仓库删除路径的测试形态：源不再有此对象）。
 func (f *fakeSrc) remove(kind, scope, name string) {
 	out := make([]*repository.Object, 0, len(f.objs))
 	for _, o := range f.objs {
@@ -181,9 +181,9 @@ func TestBuildOFullScanOnceAndIncrement(t *testing.T) {
 	}
 	d, ok := ix.Get("Rule", "core_system", "doc-a")
 	if !ok || d.Importance != 90 || len(d.Tags) != 2 {
-		t.Fatalf("增量词形未生效：%+v ok=%v", d, ok)
+		t.Fatalf("增量形态未生效：%+v ok=%v", d, ok)
 	}
-	// 删除词形：不可解析=摘除自身 chunk（其余条目不动）。
+	// 删除形态：不可解析=摘除自身 chunk（其余条目不动）。
 	gone := ix.UpdateObject(&repository.Object{Kind: "Rule", Scope: "core_system", Name: "doc-b", Content: []byte("")})
 	if !gone || ix.Len() != 1 {
 		t.Fatalf("坏对象应摘除自身 chunk：gone=%v len=%d", gone, ix.Len())
@@ -207,7 +207,7 @@ func TestShardThresholdInvalidation(t *testing.T) {
 	// 预热：cache 分片建好未 stale。
 	sh := c.Get("mech", "cache")
 	if sh.Stale || len(sh.DocKeys) == 0 {
-		t.Fatalf("分片初建词形异常：%+v", sh)
+		t.Fatalf("分片初建形态异常：%+v", sh)
 	}
 	// 高相关更新（单 tag 文档，Relevance=100 ≥ 75）→ 标 stale（B5 前半）。
 	ix.UpdateObject(mdDoc("Rule", "core_system", "cache-doc", "name: cache-doc\ntags: [{tag: cache, tag_type: mech}]\nimportance: 85"))
@@ -218,7 +218,7 @@ func TestShardThresholdInvalidation(t *testing.T) {
 		t.Fatalf("高相关分片应标 stale（Relevance≥75）：%+v", sh2)
 	}
 	if sh2.Reason == "" {
-		t.Fatal("stale 应携失效因由（DocApplied 溯源）")
+		t.Fatal("stale 应携失效原因（DocApplied 溯源）")
 	}
 	// stale 分片下次访问重建（失效与重建解耦）。
 	sh3 := c.Get("mech", "cache")
@@ -339,7 +339,7 @@ func TestRemoveInvalidatesFindAndShards(t *testing.T) {
 	if sh.Stale || !shardHasKey(sh, "Rule/core_system/cache-doc") {
 		t.Fatalf("前置分片应新鲜且含 cache-doc：%+v", sh)
 	}
-	// 删（仓库删除路径钩子词形：源移除 + Index.Remove 失效面一次调用）。
+	// 删（仓库删除路径钩子形态：源移除 + Index.Remove 失效面一次调用）。
 	src.remove("Rule", "core_system", "cache-doc")
 	if !ix.Remove("Rule", "core_system", "cache-doc") {
 		t.Fatal("删除失效面应落（键在册）")
@@ -355,7 +355,7 @@ func TestRemoveInvalidatesFindAndShards(t *testing.T) {
 	if _, ok := ix.Get("Rule", "core_system", "cache-doc"); ok {
 		t.Fatal("删后索引 chunk 应摘除")
 	}
-	// 分片失效（G-18 分片面）：标 stale 携 DocRemoved 因由；访问重建后不含已删键。
+	// 分片失效（G-18 分片面）：标 stale 携 DocRemoved 原因；访问重建后不含已删键。
 	sh2, ok := ix.Shards().Peek("mech", "cache")
 	if !ok || !sh2.Stale || !contains(sh2.Reason, "DocRemoved") {
 		t.Fatalf("高相关分片删除后应标 stale（DocRemoved）：ok=%v %+v", ok, sh2)
@@ -374,7 +374,7 @@ func TestRemoveInvalidatesFindAndShards(t *testing.T) {
 	}
 }
 
-// G-18 事件跟随删除词形（Start 生产流）：DocApplied 事件×源侧已删（Get 失败）→
+// G-18 事件跟随删除形态（Start 生产流）：DocApplied 事件×源侧已删（Get 失败）→
 // 摘 chunk + 分片失效——删除面与更新面同一条事件主干零旁路。
 func TestStartEventRemovalInvalidates(t *testing.T) {
 	src := &fakeSrc{objs: []*repository.Object{
@@ -390,7 +390,7 @@ func TestStartEventRemovalInvalidates(t *testing.T) {
 	defer cancel()
 	go ix.Start(ctx, bus)
 	time.Sleep(50 * time.Millisecond) // Start 订阅就绪（订阅在 goroutine 启动即注册）
-	// 删除：源移除 + 删除词形事件（involved=kind/scope/name 三段）。
+	// 删除：源移除 + 删除形态事件（involved=kind/scope/name 三段）。
 	src.remove("Rule", "core_system", "cache-doc")
 	if err := bus.Publish(&eventbus.Event{Type: "DocApplied", Involved: "Rule/core_system/cache-doc"}); err != nil {
 		t.Fatalf("DocApplied 发布失败: %v", err)
@@ -403,7 +403,7 @@ func TestStartEventRemovalInvalidates(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	if _, ok := ix.Get("Rule", "core_system", "cache-doc"); ok {
-		t.Fatal("事件跟随删除词形未摘 chunk（Start Get 失败路）")
+		t.Fatal("事件跟随删除形态未摘 chunk（Start Get 失败路）")
 	}
 	if sh, ok := ix.Shards().Peek("mech", "cache"); !ok || !sh.Stale || !contains(sh.Reason, "DocRemoved") {
 		t.Fatalf("事件跟随删除应触发分片失效：ok=%v %+v", ok, sh)
@@ -459,7 +459,7 @@ func TestTraceOneDesignNImplReverseAggregation(t *testing.T) {
 	if len(rep.VerifiedBy) != 1 {
 		t.Fatalf("verified_by 应聚合 1 篇验证，得 %+v", rep.VerifiedBy)
 	}
-	// 反向行词形：对端文档键 + sections 透传。
+	// 反向行形态：对端文档键 + sections 透传。
 	foundA := false
 	for _, e := range rep.ImplementedBy {
 		if e.Doc == "Rule/core_system/impl-doc-a" {
@@ -577,7 +577,7 @@ func TestRelevanceByKeyRouteShape(t *testing.T) {
 		t.Fatalf("按键相关性失败: %v", err)
 	}
 	if rep.A != "Rule/core_system/design-doc" || rep.B != "Rule/core_system/impl-doc-a" {
-		t.Fatalf("词形应回显 a/b：%+v", rep)
+		t.Fatalf("形态应回显 a/b：%+v", rep)
 	}
 	if rep.Score <= 0 || rep.Score > 100 {
 		t.Fatalf("score 越界: %v", rep.Score)
@@ -603,31 +603,31 @@ func TestProjectScopeAndTagTypeFilter(t *testing.T) {
 		t.Fatalf("scope 前缀过滤应 2 条，得 %d", len(v))
 	}
 	if v := ix.Project("", "mech"); len(v) != 1 || v[0].Name != "doc-b" {
-		t.Fatalf("tagType 过滤词形异常：%+v", v)
+		t.Fatalf("tagType 过滤形态异常：%+v", v)
 	}
 	for _, v := range all {
 		if len(v.Tags) == 0 {
-			t.Fatalf("投影行应带 tag 键词形：%+v", v)
+			t.Fatalf("投影行应带 tag 键形态：%+v", v)
 		}
 	}
 }
 
 func TestParseDocTraceBothShapes(t *testing.T) {
-	// yaml 词形：metadata.trace 嵌套。
+	// yaml 形态：metadata.trace 嵌套。
 	y := &repository.Object{Kind: "Rule", Scope: "s", Name: "y-doc", ResourceVersion: 7, Content: []byte(
 		"name: y-doc\nmetadata:\n  name: y-doc\n  trace:\n    implements:\n      - {doc: Rule/s/up, designRev: \"1\"}\ntags: [{tag: mech, tag_type: domain}]\nimportance: 70\n")}
 	d := ParseDoc(y)
 	if d == nil || d.RV != 7 || len(d.Trace.Implements) != 1 || d.Trace.Implements[0].Rev != "1" {
-		t.Fatalf("yaml metadata.trace 词形解析失败：%+v", d)
+		t.Fatalf("yaml metadata.trace 形态解析失败：%+v", d)
 	}
 	if d.Importance != 70 || len(d.Tags) != 1 {
 		t.Fatalf("tags/importance 解析失败：%+v", d)
 	}
-	// md 词形：frontmatter 扁平 trace（导出词形）。
+	// md 形态：frontmatter 扁平 trace（导出形态）。
 	m := mdDoc("Rule", "s", "m-doc", "name: m-doc\ntrace:\n  verifies:\n    - {doc: Rule/s/y-doc}\ntitle: 手写标题")
 	d2 := ParseDoc(m)
 	if d2 == nil || len(d2.Trace.Verifies) != 1 || d2.Trace.Verifies[0].Doc != "Rule/s/y-doc" {
-		t.Fatalf("md 扁平 trace 词形解析失败：%+v", d2)
+		t.Fatalf("md 扁平 trace 形态解析失败：%+v", d2)
 	}
 	if d2.Title != "手写标题" {
 		t.Fatalf("title 应取 frontmatter：%+v", d2)

@@ -3,7 +3,7 @@
 // 设计依据：core_design/core/scheme.yaml runtime.taskScheduler（enabled/maxConcurrent/
 // perService/perRepo/strategy/conflictPolicy/leaseTtl/maxAttempts/spawn）与
 // runtime/task-scheduler.md §3「配置来自 scheme.runtime.taskScheduler，Apply 即时生效
-// （调度器热读）」。每拍现读零缓存（Scheme.Replace 原子热刷新后下拍即生效——与对象声明表
+// （调度器热读）」。每轮现读零缓存（Scheme.Replace 原子热刷新后下轮即生效——与对象声明表
 // 投影同口径）；strategy/conflictPolicy 当前唯一实现即 independent-first /
 // serialize-overlap（声明值不参与判定，只透传 stderr 装配锚——未来策略面扩展点）。
 package scheduler
@@ -25,7 +25,7 @@ type Config struct {
 	LeaseTTL          time.Duration // 任务租约（防僵尸）
 	MaxAttempts       int           // 失败重试上限（超限=failed）
 	Spawn             string        // 宿主 spawn 桥声明锚（host:/task/spawn；真实地址走 env）
-	ApplyConflictGate string        // Apply 关口冲突拦截词形（ask(pause-first|abort-current)——BUG-013）
+	ApplyConflictGate string        // Apply 关口冲突拦截形态（ask(pause-first|abort-current)——BUG-013）
 }
 
 // ConfigDefaults scheme 声明缺省（runtime.taskScheduler 注释同源；缺键=本值不发明）。
@@ -116,7 +116,7 @@ func asString(v any, def string) string {
 	return def
 }
 
-// asDuration 声明词形=Go duration 字面量（30m/45m——scheme 注释同源）；非词形回落缺省。
+// asDuration 声明形态=Go duration 字面量（30m/45m——scheme 注释同源）；非形态回落缺省。
 func asDuration(v any, def time.Duration) time.Duration {
 	if s, ok := v.(string); ok {
 		if d, err := time.ParseDuration(strings.TrimSpace(s)); err == nil {

@@ -33,7 +33,7 @@ import (
 
 // nodeExecuteInvokeTimeout 单节点执行上限（generated 型含自实现等待——上限给足；超时=显式失败）。
 // 缺省 5m；#270 B1 迁移——runGovernance.nodeExecute.timeout 声明可调（每次调用现读热刷新；
-// env 词形 CORE_SYSTEM_NODEEXECUTE_TIMEOUT 兼容窗口兜底。page-audit 全站逐页截图+VLM 实测远超
+// env 形态 CORE_SYSTEM_NODEEXECUTE_TIMEOUT 兼容窗口兜底。page-audit 全站逐页截图+VLM 实测远超
 // 300s——run 25673 实证 context deadline exceeded；全站审计属分钟级批量，缺省值只够单页）。
 func nodeExecuteInvokeTimeout(sch *scheme.Scheme) time.Duration {
 	return sch.RunGovernance().NodeExecuteTimeout
@@ -43,8 +43,8 @@ func nodeExecuteInvokeTimeout(sch *scheme.Scheme) time.Duration {
 const routeMemoKey = "page-audit:routes"
 
 // verifyOutputDecls spec.runtime.verify 段 → pageaudit 输出声明投影（#274——每次审计/
-// 汇总现读热刷新；nil scheme=纯缺省词形。pageaudit 不 import scheme，依赖方向保持装配层注入）。
-// run<=0 时命名词形去占位段回退词根（ExpandReportName/ExpandPlanName 单点展开）。
+// 汇总现读热刷新；nil scheme=纯缺省形态。pageaudit 不 import scheme，依赖方向保持装配层注入）。
+// run<=0 时命名形态去占位段回退词根（ExpandReportName/ExpandPlanName 单点展开）。
 func verifyOutputDecls(sch *scheme.Scheme, run int64) *pageaudit.OutputDecls {
 	if sch == nil {
 		return nil
@@ -439,11 +439,11 @@ func decodeNodeExecuteOps(obj *repository.Object) (nodeexecute.NodeExecuteOps, e
 	return spec, nil
 }
 
-// builtinDeps 内置动作的装配依赖（文档库=报告落库/汇总读面；judge=VLM 判定面；State=引擎状态注入面；均可不挂）。
+// builtinDeps 内置动作的装配依赖（文档库=报告入库/汇总读面；judge=VLM 判定面；State=引擎状态注入面；均可不挂）。
 type builtinDeps struct {
 	Repo             repository.Repository
 	Judge            pageaudit.Judger
-	State            pageaudit.ServerStateProvider // #327 引擎侧量化状态查询面（run 挂起因由/放行事件/待审批数/节点到达数）
+	State            pageaudit.ServerStateProvider // #327 引擎侧量化状态查询面（run 挂起原因/放行事件/待审批数/节点到达数）
 	Logf             func(string, ...any)
 	Chrome           string
 	Secrets          connectors.SecretStore // secret: 引用解析（authSecret → Cookie / 网关 key）
@@ -490,7 +490,7 @@ func registerBuiltinNodeExecutes(runner *nodeexecute.Runner, deps builtinDeps) {
 		return input, nil
 	})
 	// page-audit/run —— 页面审计执行面（起 chrome → 逐路由截图 + 量化指标 → 规则+VLM 判定
-	// → VerifyReport 落库）。params 见 pageaudit.Input（JSON 键名即节点 params 键名）。
+	// → VerifyReport 入库）。params 见 pageaudit.Input（JSON 键名即节点 params 键名）。
 	runner.RegisterBuiltin("page-audit", "run", func(ctx context.Context, _ string, input json.RawMessage) (json.RawMessage, error) {
 		var in pageaudit.Input
 		if len(input) > 0 {
@@ -503,7 +503,7 @@ func registerBuiltinNodeExecutes(runner *nodeexecute.Runner, deps builtinDeps) {
 			return nil, err
 		}
 		if in.EvidenceDir == "" {
-			// #270 B5：runtime.pageAudit.evidenceDir（env 词形兜底在 FacesOver 内）。
+			// #270 B5：runtime.pageAudit.evidenceDir（env 形态兜底在 FacesOver 内）。
 			in.EvidenceDir = deps.Sch.FacesOver(scheme.FacesConfig{}).PageAuditDir
 		}
 		d := pageaudit.Deps{Judge: deps.Judge, State: deps.State, Logf: logf, Chrome: deps.Chrome, Out: verifyOutputDecls(deps.Sch, in.Run)}
@@ -512,7 +512,7 @@ func registerBuiltinNodeExecutes(runner *nodeexecute.Runner, deps builtinDeps) {
 		}
 		res, err := pageaudit.Run(ctx, in, d)
 		if err != nil {
-			// 预算到点（ctx 取消）≠ 普通失败：错误词形已带 progress={done,total}
+			// 预算到点（ctx 取消）≠ 普通失败：错误形态已带 progress={done,total}
 			// （pageaudit.Run 取消返回时填），原样透传——triage 据此判「预算不足」vs
 			// 「页面真失败」，run 在预算内自报失败收敛，不等 sweep 兜底粗杀。
 			if res.Cancelled {
@@ -571,14 +571,14 @@ func registerBuiltinNodeExecutes(runner *nodeexecute.Runner, deps builtinDeps) {
 }
 
 // resolveAuditAuth 审计会话认证凭据解析（#390）。优先级：
-//  1. authCookie 显式 cookie 词形（name=value，直用）；
-//  2. authSecret 引用式（旧词形，兼容）；
-//  3. auditAuth.tokenRef 引用式（#390 新词形：auditAuth: {tokenRef: secret:...}）；
+//  1. authCookie 显式 cookie 形态（name=value，直用）；
+//  2. authSecret 引用式（旧形态，兼容）；
+//  3. auditAuth.tokenRef 引用式（#390 新形态：auditAuth: {tokenRef: secret:...}）；
 //  4. 缺省=运行实例自身 bootstrap token（env CORE_SYSTEM_AUTH_TOKEN）组 core_token cookie
 //     ——本机审计本机，天然有权过 #325/#347 统一认证闸。
 //
 // 解析值容忍裸 token（无 "=" 即视为 token 本体，组 core_token=<t>）；token 明文只进
-// CDP cookie 注入，不进日志/声明/错误词形。
+// CDP cookie 注入，不进日志/声明/错误形态。
 func resolveAuditAuth(in *pageaudit.Input, deps builtinDeps) error {
 	resolve := func(ref, label string) error {
 		v, err := connectors.ResolveSecret(ref, deps.Secrets, nil)
@@ -603,7 +603,7 @@ func resolveAuditAuth(in *pageaudit.Input, deps builtinDeps) error {
 	}
 }
 
-// auditCookieValue 解析值 → cookie 词形：已带 name= 原样；裸 token 组 core_token=<t>。
+// auditCookieValue 解析值 → cookie 形态：已带 name= 原样；裸 token 组 core_token=<t>。
 func auditCookieValue(v string) string {
 	v = strings.TrimSpace(v)
 	if v == "" || strings.Contains(v, "=") {
@@ -622,7 +622,7 @@ func (v visionJudge) Judge(ctx context.Context, sys, user string, images []strin
 	return v.g.ChatVision(ctx, "page-audit", sys, user, images)
 }
 
-// nodeExecuteApplier 报告落库面（repository.Write；fieldManager=page-audit 便于审计追溯）。
+// nodeExecuteApplier 报告入库面（repository.Write；fieldManager=page-audit 便于审计追溯）。
 type nodeExecuteApplier struct {
 	repo repository.Repository
 	logf func(string, ...any)
@@ -636,7 +636,7 @@ func (a nodeExecuteApplier) Apply(ctx context.Context, kind, name string, conten
 		return err
 	}
 	if a.logf != nil {
-		a.logf("page-audit 报告落库 %s/%s rv=%d action=%s", kind, name, rv, action)
+		a.logf("page-audit 报告入库 %s/%s rv=%d action=%s", kind, name, rv, action)
 	}
 	return nil
 }
@@ -657,7 +657,7 @@ func (g nodeExecuteGetter) Read(ctx context.Context, kind, scope, name string) (
 
 // nodeExecuteAuditState pageaudit.ServerStateProvider 的 cored 装配实现（#327 盲区 3）：
 // 优先读内存环 RunLog，缺席回查 rt_run_records，向页面审计注入真实引擎状态事实
-// （挂起因由 / 已发生放行事件 / 待审批项数 / 节点到达数）。
+// （挂起原因 / 已发生放行事件 / 待审批项数 / 节点到达数）。
 type nodeExecuteAuditState struct {
 	runs    *workflow.RunLog
 	rtStore runtimestore.Store

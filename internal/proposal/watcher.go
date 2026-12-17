@@ -18,8 +18,8 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 )
 
-// ApprovalLogger 审批判定账面写半边（opslog.SQLiteStore 满足；auto-approve 判定行落账——
-// 账面非权威，落账失败不翻转批准结果）。nil=零落账（缺口可见不静默——stderr 告警）。
+// ApprovalLogger 审批判定账面写半边（opslog.SQLiteStore 满足；auto-approve 判定行入库——
+// 账面非权威，入库失败不翻转批准结果）。nil=零入库（缺口可见不静默——stderr 告警）。
 type ApprovalLogger interface {
 	AppendApproval(l opslog.ApprovalLog) error
 }
@@ -31,7 +31,7 @@ type Watcher struct {
 	Bus         *eventbus.Bus
 	Sch         *scheme.Scheme
 	Dispatch    flowbind.DispatchSink // 派单投影落点（v0.50 派单面同 sink 同 face；nil=静默零派单）
-	Approvals   ApprovalLogger        // 审批账面写半边（auto-approve granted 行；nil=零落账）
+	Approvals   ApprovalLogger        // 审批账面写半边（auto-approve granted 行；nil=零入库）
 	AutoApprove []string              // 低危自动批准 priority 清单（部署侧分流配置；空=全人审——宁慢勿越）
 	// TrustProposers 内置工具提案信任通道（2026-12-17 用户令「scheme validate 不是权限审批」）：
 	// 这些 proposer 的 submitted 提案=工具自产修复工单——**绕过人审直通自动批准+派单受理**
@@ -84,7 +84,7 @@ func (w *Watcher) Start(ctx context.Context, bus *eventbus.Bus, onLanded func(ac
 	}
 }
 
-// handleLanding 一次 Proposal 落库的分流判定（objKey=kind/scope/name 三段同构）。
+// handleLanding 一次 Proposal 入库的分流判定（objKey=kind/scope/name 三段同构）。
 // 返回动作词（approval-needed|auto-approved|dispatched|""=零动作）。
 func (w *Watcher) handleLanding(ctx context.Context, scope, name, eventID string) (string, error) {
 	if w.Repo == nil || w.Apply == nil || w.Sch == nil {
@@ -95,17 +95,17 @@ func (w *Watcher) handleLanding(ctx context.Context, scope, name, eventID string
 		if errors.Is(err, repository.ErrNotFound) {
 			return "", nil // 提案删除竞态（对象已不在册）——零动作
 		}
-		return "", fmt.Errorf("proposal: 读取落库对象: %w", err)
+		return "", fmt.Errorf("proposal: 读取入库对象: %w", err)
 	}
 	spec, ok := Parse(obj.Content)
 	if !ok {
-		return "", fmt.Errorf("proposal: %s/%s 落库对象不可解析（写路径闸门应已拦——读面防御）", scope, name)
+		return "", fmt.Errorf("proposal: %s/%s 入库对象不可解析（写路径闸门应已拦——读面防御）", scope, name)
 	}
 	switch spec.Status {
 	case StatusSubmitted:
 		// 独立审核闸（BUG-006 病灶闸位）：只在 submitted→批准/派单的判定点验判决文档；
 		// 执行会话自总结（judge==executor / 无判决 / 哈希漂移）一律拒绝，绝不告警后放行。
-		// approved 是本闸通过后的引擎写回（或人审落账）——不再重复验旧版本哈希。
+		// approved 是本闸通过后的引擎写回（或人审入库）——不再重复验旧版本哈希。
 		if w.EnforceJudge {
 			if w.Judge == nil {
 				return "", gateErr("gate-unconfigured", "EnforceJudge=true 但 JudgeGate 缺席（fail closed）")
@@ -170,7 +170,7 @@ func (w *Watcher) trustsProposer(proposer string) bool {
 }
 
 // autoApprove 低危自动批准（引擎自写——subject=引擎缺省 fallback cored:local；走同一三步闸门
-// 零旁路）。落库的 DocApplied 再入 watcher → dispatchApproval（单环两拍，approved 不再写面=无自激）。
+// 零旁路）。入库的 DocApplied 再入 watcher → dispatchApproval（单环两轮，approved 不再写面=无自激）。
 func (w *Watcher) autoApprove(ctx context.Context, scope, name string, obj *repository.Object, spec Spec) (string, error) {
 	updated, ok := FlipStatus(obj.Content, StatusSubmitted, StatusApproved)
 	if !ok {
@@ -181,13 +181,13 @@ func (w *Watcher) autoApprove(ctx context.Context, scope, name string, obj *repo
 		ResourceVersion: obj.ResourceVersion, Content: updated,
 	}, apply.Options{FieldManager: FieldManagerAuto, ReasonRef: ReasonRefAuto + ":" + spec.Priority})
 	if err != nil {
-		return "", fmt.Errorf("proposal: %s/%s 自动批准落库失败（保 submitted 面，下次 apply 重试自愈）: %w", scope, name, err)
+		return "", fmt.Errorf("proposal: %s/%s 自动批准入库失败（保 submitted 面，下次 apply 重试自愈）: %w", scope, name, err)
 	}
 	if res.Action == "noop" {
 		return "", nil // 幂等重入（approved 已在面）——零动作零噪音
 	}
-	// 判定落账（approval_log granted 行：judgedBy=引擎主体、fieldManager=proposal:auto——
-	// 账面非权威：落账失败只注记告警，批准结果不变）。
+	// 判定入库（approval_log granted 行：judgedBy=引擎主体、fieldManager=proposal:auto——
+	// 账面非权威：入库失败只注记告警，批准结果不变）。
 	if w.Approvals != nil {
 		if err := w.Approvals.AppendApproval(opslog.ApprovalLog{
 			Ts: time.Now(), ApprovalID: "proposal:" + scope + "/" + name,
@@ -195,7 +195,7 @@ func (w *Watcher) autoApprove(ctx context.Context, scope, name string, obj *repo
 			JudgedBy: "cored:local", FieldManager: FieldManagerAuto,
 			ResourceVersion: res.RV, ReasonRef: ReasonRefAuto + ":" + spec.Priority,
 		}); err != nil {
-			log.Printf("proposal: auto-approve approval_log 落账失败（非权威，批准不受影响）: %v", err)
+			log.Printf("proposal: auto-approve approval_log 入库失败（非权威，批准不受影响）: %v", err)
 		}
 	}
 	return "auto-approved", nil
@@ -220,9 +220,9 @@ func (w *Watcher) emitApprovalNeeded(objKey string) {
 	_ = w.Bus.Publish(&evt) // 可丢语义（event.md §1）；审批事实在对象状态机，不在事件
 }
 
-// dispatchApproval 批准派单（proposal.md 规则 2）：status=approved 落库即一条对 apply-workflow 锚的
+// dispatchApproval 批准派单（proposal.md 规则 2）：status=approved 入库即一条对 apply-workflow 锚的
 // 派单受理投影（同 face GET /v1/agents/dispatches，kind=proposal 行——载荷带提案名/目标/验收/优先级/
-// 提出人，执行体输入随行；eventId=本落库 DocApplied 回执——来源链可回指）。sink 缺席=静默。
+// 提出人，执行体输入随行；eventId=本入库 DocApplied 回执——来源链可回指）。sink 缺席=静默。
 func (w *Watcher) dispatchApproval(scope, name string, spec Spec, rv int64, eventID string) {
 	if w.Dispatch == nil {
 		return

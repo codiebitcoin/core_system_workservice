@@ -4,7 +4,7 @@
 // 这里装载的对象才产生权限（断言本身不授权）。装载时机：启动（失败=拒绝启动，宁拒不降级）
 // + 事件驱动热装载（refresh.go：变更信号→重投影→整体替换，失败=保旧快照）。
 // #455：内置 global/admin Role 对象在装载面 seed（每代快照自动包含，文档面显式提供=以文档面
-// 为准去重）——判定面无字面量短路（permission.go Check 同快照路径，core_design permission.md 规则 8 权威词形）。
+// 为准去重）——判定面无字面量短路（permission.go Check 同快照路径，core_design permission.md 规则 8 权威形态）。
 package permission
 
 import (
@@ -37,12 +37,12 @@ type objectDoc struct {
 	} `yaml:"spec"`
 }
 
-// builtinAdminKey 内置 admin 对象在快照注册表中的键（#455）：与主体断言词形同词形——
+// builtinAdminKey 内置 admin 对象在快照注册表中的键（#455）：与主体断言形态同形态——
 // normalizeRef（剥 role/ 前缀）后的命中键，Check 快照判定直接命中，零旁路键形。
 const builtinAdminKey = DefaultAdmin
 
 // seedBuiltinAdminRole 内置 admin Role 对象文档（#455，core_design concepts/permission.md
-// 规则 8「global/admin=默认创建的内置 Role 对象」权威词形）：每代快照装载时自动 seed——
+// 规则 8「global/admin=默认创建的内置 Role 对象」权威形态）：每代快照装载时自动 seed——
 // permissions=`*/*`，metadata 注记 core/origin: builtin（对象面可查）。文档面若显式提供了
 // 对象，以文档面为准（dedup 不复制——对象唯一性不变）；缺席=seed 兜底。
 func seedBuiltinAdminRole(hasExplicit bool) []ObjectDoc {
@@ -65,11 +65,11 @@ spec:
 `
 
 // canonicalRoleKey 文档面 Role 名 → 快照注册表键（#472）：文档面对象惯例可写短名
-// `admin`（生产 docs DB 即此词形，metadata.name=admin、group 绑定 role/admin）——它与内置
+// `admin`（生产 docs DB 即此形态，metadata.name=admin、group 绑定 role/admin）——它与内置
 // 键 global/admin 是同一对象（scheme builtinSet [global/admin]），统一规整为内置键，
 // 主体断言 global/admin（或 role/global/admin）才查得到。否则显式 `admin` 文档会让 seed
 // 让位（hasExplicitAdmin）而键劈叉成两形——快照 roles=1 但断言全脱靶，写面全线拒判。
-// 两词形同时在册=同一对象写了两次：dedupe 不报错，以 global/admin 词形为准（后到让位）。
+// 两形态同时在册=同一对象写了两次：dedupe 不报错，以 global/admin 形态为准（后到让位）。
 func canonicalRoleKey(name string) string {
 	if name == "admin" {
 		return builtinAdminKey
@@ -109,7 +109,7 @@ func (s *System) LoadObjects(docs []ObjectDoc) error {
 			name = canonicalRoleKey(name)
 			if _, dup := roles[name]; dup {
 				if name == builtinAdminKey {
-					// #472：admin 两词形（admin/global/admin）同时在册=同一内置对象重复投影
+					// #472：admin 两形态（admin/global/admin）同时在册=同一内置对象重复投影
 					// ——dedupe 不作授权歧义报错，先到者留任（seed 让位语义同源）。
 					continue
 				}

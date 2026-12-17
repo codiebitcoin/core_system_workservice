@@ -1,6 +1,6 @@
 // refkey340_test.go —— #340 回归：计划项键含冒号（ref:dev-flow）导致派生分支名
 // agent/issue-ref:dev-flow 非法（git check-ref-format 拒绝）。RefSafeKey 单点清洗
-// 为 check-ref-format 合法词形；既有合法词形（整型 issue 号等）零翻转。
+// 为 check-ref-format 合法形态；既有合法形态（整型 issue 号等）零翻转。
 package workflow
 
 import "testing"
@@ -14,7 +14,7 @@ func TestRefSafeKey340ColonsStripped(t *testing.T) {
 func TestRefSafeKey340LegalShapesUnchanged(t *testing.T) {
 	for _, k := range []string{"333", "issue-333", "ref-dev-flow", "cluster-engine"} {
 		if got := RefSafeKey(k); got != k {
-			t.Fatalf("合法词形 %q 不应被改写，实际 %q", k, got)
+			t.Fatalf("合法形态 %q 不应被改写，实际 %q", k, got)
 		}
 	}
 }
@@ -27,7 +27,7 @@ func TestRefSafeKey340ForbiddenShapes(t *testing.T) {
 		"a?b":       "a-b",   // ? 非法
 		"a*b":       "a-b",   // * 非法
 		"a[b":       "a-b",   // [ 非法
-		"a..b":      "a.-b",  // ".." 序列拆开（a.-b 为合法 ref 词形）
+		"a..b":      "a.-b",  // ".." 序列拆开（a.-b 为合法 ref 形态）
 		".lead":     "lead",  // 首段 '.' 剥除
 		"tail.":     "tail",  // 结尾 '.' 剥除
 		"x.lock":    "x",     // .lock 后缀剥除

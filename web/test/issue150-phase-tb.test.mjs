@@ -17,7 +17,7 @@ const run = {
 
 test('#150 纵向 TB：主流向箭头 ↓，回边 ↺；CSS 纵向布局在场', () => {
   const html = phaseGraphHtml(run, null);
-  assert.match(html, /class="pg-edge">↓/, '主流向边=↓ 竖排词形');
+  assert.match(html, /class="pg-edge">↓/, '主流向边=↓ 竖排形态');
   assert.ok(!/pg-edge">→/.test(html), '横向 → 箭头退役');
   const css = read('../styles/screens.css');
   assert.match(css, /\.cc-app \.pg-wrap \{ display: flex; flex-direction: column/, '纵向 TB 布局在场');

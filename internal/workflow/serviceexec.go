@@ -3,7 +3,7 @@
 //
 // 语义：run 推进落到 unit=service 节点（developer-system / verify / deploy-system）时，run
 // **挂起在该节点**（status=suspended，suspendWhy=service，history 行 on=service-spawn），
-// 同拍产出一条 ServiceSpawnRecord 拉起投影——引擎为 service 的 agent（ServiceDesc.instances
+// 同轮产出一条 ServiceSpawnRecord 启动投影——引擎为 service 的 agent（ServiceDesc.instances
 // .agentRefs，装配面解析回填）**开一个执行 session**：contextPassing 上一轮上下文作为首轮
 // 输入注入（wake 桥/task-spawn 桥同族通路——固定命令、载荷经 stdin、零 shell 拼接）；
 // session 心跳终结（部署侧发布 ServiceSessionCompleted 事件）→ run 沿表续行（ServiceSignal），
@@ -13,12 +13,12 @@
 // 两类形态边界注记同账）。
 //
 // 零翻转口径（与 VerifyGate/Brakes 同范式）：RunOptions.ServiceSpawns 缺席（nil）=既有行为面
-// 零翻转——service 节点照旧纯查表推进，不挂起不拉起（装配层显式挂接才生效）。
+// 零翻转——service 节点照旧纯查表推进，不挂起不启动（装配层显式挂接才生效）。
 //
-// 解耦边界（诚实投影，与 wake.go/dispatch.go 同构）：拉起投影=引擎已受理该节点的 session
-// 拉起 + agent 锚投影——**投影出现 ≠ session 已执行完毕**（执行面在 session 域：心跳/终结
-// 随 sessionliveness 与部署侧完成事件；本面只证明引擎面的拉起接线在位）。会话锚回执
-// （sessionId 优先，缺席=pid:<n> 降级锚——wake 桥 G-08 同词形）经 AttachSession 异步回填。
+// 解耦边界（诚实投影，与 wake.go/dispatch.go 同构）：启动投影=引擎已受理该节点的 session
+// 启动 + agent 锚投影——**投影出现 ≠ session 已执行完毕**（执行面在 session 域：心跳/终结
+// 随 sessionliveness 与部署侧完成事件；本面只证明引擎面的启动接线在位）。会话锚回执
+// （sessionId 优先，缺席=pid:<n> 降级锚——wake 桥 G-08 同形态）经 AttachSession 异步回填。
 package workflow
 
 import (
@@ -43,47 +43,47 @@ func isServiceSignalType(typ string) bool {
 	return typ == SignalServiceDone
 }
 
-// service 节点挂起/拉起投影状态词。
+// service 节点挂起/启动投影状态词。
 const (
-	// SuspendService 挂起因由词（RunRecord.SuspendWhy——「相位机等待外部信号」的细分投影：
+	// SuspendService 挂起原因词（RunRecord.SuspendWhy——「相位机等待外部信号」的细分投影：
 	// service=session 执行中，与审批闸锚挂起区分）。
 	SuspendService = "service"
-	// SpawnSpawned 拉起已受理。
+	// SpawnSpawned 启动已受理。
 	SpawnSpawned = "spawned"
 	// SpawnCompleted session 完成（部署侧完成信号回填——run 已可续行）。
 	SpawnCompleted = "completed"
 	// SpawnFailed session 失败退出（run 保持挂起——缺口可见，人不批不续行）。
 	SpawnFailed = "failed"
-	// SpawnStale 在途拉起投影已被超时重试收口（死会话/失联 pid——#126 cleanup-stale）。
-	// 翻此态即解除单飞锁，令随后的重试拉起能真正落新投影（新 seq/新会话锚）；非在途
+	// SpawnStale 在途启动投影已被超时重试收口（死会话/失联 pid——#126 cleanup-stale）。
+	// 翻此态即解除单飞锁，令随后的重试启动能真正落新投影（新 seq/新会话锚）；非在途
 	// 投影=w5drain/w6resume 扫描天然不再计其为 unresolved 会话。
 	SpawnStale = "stale"
-	// SpawnError 拉起投递前/投递时桥不可达（#247 端口漂移：addr 陈旧→connection refused）。
+	// SpawnError 启动投递前/投递时桥不可达（#247 端口漂移：addr 陈旧→connection refused）。
 	// 与 SpawnSpawned 区分：spawn-error=本次受理根本没有到达宿主（无 pid/无 session 锚），
 	// 不再留「spawned 空壳下一秒 stale」的假在途行；连续 2 次即失败终态。
 	SpawnError = "spawn-error"
-	// EdgeServiceSpawn service 落点迁移行词形（history on——迁移+挂起一体留痕）。
+	// EdgeServiceSpawn service 落点迁移行形态（history on——迁移+挂起一体留痕）。
 	EdgeServiceSpawn = "service-spawn"
-	// EdgeServiceSpawnResume service 完成续行行词形（history on——SessionID=真实会话锚回执）。
+	// EdgeServiceSpawnResume service 完成续行行形态（history on——SessionID=真实会话锚回执）。
 	EdgeServiceSpawnResume = "service-resume"
-	// EdgeServiceRetry service 挂起超时自动重试行词形（issue #79——history on——Note=重试
-	// 因由；run 保持挂起，同节点再派发一次拉起；兼作下一次超时判定的计时锚）。
-	// #413 第 3 项：该动作即 spawn 超时无回执的**自动 respawn**——介入点词形
-	// InterventionAutoRespawn 沿用 manual-respawn（manual_control.go）的 respawn 词形。
+	// EdgeServiceRetry service 挂起超时自动重试行形态（issue #79——history on——Note=重试
+	// 原因；run 保持挂起，同节点再派发一次启动；兼作下一次超时判定的计时锚）。
+	// #413 第 3 项：该动作即 spawn 超时无回执的**自动 respawn**——介入点形态
+	// InterventionAutoRespawn 沿用 manual-respawn（manual_control.go）的 respawn 形态。
 	EdgeServiceRetry = "service-retry"
-	// EdgeServiceSpawnError service 桥不可达的失败终态行词形（#247——history on——Note=
-	// 因由（含 addr/端口），Evidence=结构化证据（env/file/active addr/failureEdge））；
+	// EdgeServiceSpawnError service 桥不可达的失败终态行形态（#247——history on——Note=
+	// 原因（含 addr/端口），Evidence=结构化证据（env/file/active addr/failureEdge））；
 	// run 直接 failed 并通知父 join，不再空等 20min 超时。
 	EdgeServiceSpawnError = "spawn-error"
-	// EdgeServiceTimeout service 挂起超时的失败终态行词形（issue #79——history on——会话在
-	// 无完成回执的情况下 dispose/失联（run253/254/262 活体「flush on a closed handle」实证
+	// EdgeServiceTimeout service 挂起超时的失败终态行形态（issue #79——history on——会话在
+	// 无完成回执的情况下 dispose/失联（run253/254/262 实际「flush on a closed handle」实证
 	// ——ServiceSignal 纯被动续行，会话异常终止不发信号），缺口可见，父 join 按失败如实计，
 	EdgeServiceTimeout = "service-timeout"
 	// serviceSuspendTimeout service 挂起（spawn 无完成回执）缺省阈值（issue #413 第 3 项：
 	// 30min 缺省——可配面见 serviceTimeoutOf（RunOptions.ServiceSuspendTimeout / scheme
 	// runGovernance.service.suspendTimeout / env 兜底均可覆盖）；spawn 受理即等确认回执
 	// （AttachSession 会话锚回执），超时无回执 → 自动 respawn 一次（service-retry 行+
-	// auto-respawn 介入点，词形沿用 manual-respawn），再超时 → service-timeout 失败终态
+	// auto-respawn 介入点，形态沿用 manual-respawn），再超时 → service-timeout 失败终态
 	// 留痕。原 #79/#82/#90 缺省 20min——2026-12-07 诊断（run 28540/28541）长 developer
 	// 会话被短阈值误收尸，#413 统一放宽到 30min）。
 	serviceSuspendTimeout = 30 * time.Minute
@@ -131,9 +131,9 @@ func serviceRetryCount(hist []HistoryRow) int {
 //  1. 挂起起跑锚龄 ≥ serviceProbeInterval（#337 验收 2 的 5m 级先行——早于阈值闸）；
 //  2. opts.ServiceSpawnRecords 读面在场（进程内 ServiceSpawnLog 装配侧注入；缺席=零作用）；
 //  3. 该 run+落点节点存在 spawned 在途投影（终态投影是收口史不是在途会话）；
-//  4. 投影会话锚 pid 探活=确定死（signal 0=ESRCH——唯一死词形）。
+//  4. 投影会话锚 pid 探活=确定死（signal 0=ESRCH——唯一死形态）。
 //
-// 返回：dead=true 时返回完整 ProbeOutcome 与挂起龄（用于轨迹 Evidence 落账与锁外
+// 返回：dead=true 时返回完整 ProbeOutcome 与挂起龄（用于轨迹 Evidence 入库与锁外
 // OnServiceDeadProbe 提前落 transcript）；dead=false=不判死（含探活对象缺席/非 pid 锚/
 // 进程在场——全部零翻转走既有阈值路径，不误杀在途会话）。
 func (r *RunLog) serviceDeadProbeLocked(run *RunRecord) (ProbeOutcome, time.Duration, bool) {
@@ -179,14 +179,14 @@ func (r *RunLog) serviceTimeoutProbeEvidenceLocked(run *RunRecord) string {
 				return "threshold-timeout: 无在途 spawned 投影（最近投影 status=" + recs[i].Status + " session=" + recs[i].Session + "——非进程存活失联，属终态未续行/回执未达）"
 			}
 		}
-		return "threshold-timeout: 无匹配拉起投影（run+node 无在途记录——桥未受理或投影已挤出）"
+		return "threshold-timeout: 无匹配启动投影（run+node 无在途记录——桥未受理或投影已挤出）"
 	}
 	out := probePidAnchor(anchor)
 	return "threshold-timeout: " + out.Reason
 }
 
 // serviceNodeNameOf 相位 → service 节点名（spawn 投影键=node.Name 非相位词；未命中=相位词
-// 兜底——旧代 run 节点投影缺席时锚检索仍可落相位词形，与 ServiceSignal 定位同口径）。
+// 兜底——旧代 run 节点投影缺席时锚检索仍可落相位形态，与 ServiceSignal 定位同口径）。
 func serviceNodeNameOf(nodes []NodeView, phase string) string {
 	for _, n := range nodes {
 		if n.Phase == phase && n.Unit == "service" {
@@ -197,7 +197,7 @@ func serviceNodeNameOf(nodes []NodeView, phase string) string {
 }
 
 // serviceTimeoutOf 生效 service 挂起超时阈值（RunOptions.ServiceSuspendTimeout 显式值>0
-// 覆盖缺省；零值/负值=先 scheme runGovernance.service.suspendTimeout 热读（每拍现读，
+// 覆盖缺省；零值/负值=先 scheme runGovernance.service.suspendTimeout 热读（每轮现读，
 // 声明>env 兜底>缺省——#270 迁移纪律；2026-12-07 诊断 run 28540/28541：长 developer 会话
 // 被 20m 缺省误收尸，回执/commit 晚到不入账），再缺省——issue #79「可配阈值<=0 走缺省」）。
 func (r *RunLog) serviceTimeoutOf() time.Duration {
@@ -211,7 +211,7 @@ func (r *RunLog) serviceTimeoutOf() time.Duration {
 }
 
 // ServiceBudgetOfRun 装配层读面（briefing 组装用——与引擎超时闸同一分档函数，零双源漂移）。
-// 读面缺席/计划项缺席=ok=false，载荷不编造预算词形。
+// 读面缺席/计划项缺席=ok=false，载荷不编造预算形态。
 func (r *RunLog) ServiceBudgetOfRun(run RunRecord) (ServiceBudget, bool) {
 	if r == nil || r.opts.ServiceBudgetOf == nil {
 		return ServiceBudget{}, false
@@ -237,7 +237,7 @@ func (r *RunLog) serviceTimeoutForRun(run RunRecord) time.Duration {
 }
 
 // emitServiceCheckpoint 收割点 checkpoint 稿写面（#363）：只在有真实证据时回调装配层，
-// 草稿含完成度（history 轨迹行）、会话锚与剩余词形；写面缺席=零翻转，panic 隔离不阻断主环。
+// 草稿含完成度（history 轨迹行）、会话锚与剩余形态；写面缺席=零翻转，panic 隔离不阻断运行环。
 func (r *RunLog) emitServiceCheckpoint(run RunRecord) {
 	if r.opts.ServiceCheckpointWriter == nil {
 		return
@@ -259,11 +259,11 @@ func (r *RunLog) emitServiceCheckpoint(run RunRecord) {
 // serviceGateLocked 停留门（与 fanout run138 门 / innerGate 同族缺口收口——#330
 // 「Executing 30s 空翻 Verifying」病灶根因）：unit=service 节点经审批边（ApprovalGranted：
 // judge 自判放行 / 人批 ResumeSignal）或判断词查表到达（这两路不走 landAfterAdvanceLocked）
-// 时，run 驻留在 service 相位而落点判定只在 advance 步命中——下一拍 advance 直接把 service
-// 节点机械跳过（run 28425 活体实证：developer-system develop 从未派发，Exec 相位 30s 翻
-// Verifying 只拉起 verify，零 diff 零 commit）。本门=驻留即补 landing（同款停留门语义）：
+// 时，run 驻留在 service 相位而落点判定只在 advance 步命中——下一轮 advance 直接把 service
+// 节点机械跳过（run 28425 实际实证：developer-system develop 从未派发，Exec 相位 30s 翻
+// Verifying 只启动 verify，零 diff 零 commit）。本门=驻留即补 landing（同款停留门语义）：
 // 当前相位=unit=service ∧ History 无落点行（h.To==本相位的 service-spawn）→ 挂起+锁外派发；
-// 会话完成 ServiceSignal 续行回本相位后本门放行（History 标记防重）沿表 advance 离开。
+// 会话完成 ServiceSignal 续行回本相位后本门放行（History 标记防重复）沿表 advance 离开。
 // 受理首步钩子（run.go service 落点）与 landAfterAdvanceLocked 落点、retry-develop 回退落点
 // 均已留 To==本相位行——门零重复派发。调用方持 r.mu；ServiceSpawns 缺席=零翻转（返回 nil
 // 既有行为面不变）。
@@ -301,33 +301,33 @@ func serviceNodeOf(nodes []NodeView, phase string) (NodeView, bool) {
 	return NodeView{}, false
 }
 
-// ServiceSpawner run 域 service 节点 session 拉起面（可选能力——RunOptions.ServiceSpawns
+// ServiceSpawner run 域 service 节点 session 启动面（可选能力——RunOptions.ServiceSpawns
 // 挂接；nil=零翻转口径）。实现须**非阻塞**（Advance 在订阅路径锁内收集、锁外派发）且
 // **不得回调 RunLog**（进程内投影面；会话锚回执走 AttachSession 独立入口）。
 type ServiceSpawner interface {
-	// SpawnFromRun 一次拉起受理：run 快照 + 落点节点投影（agent 解析随实现侧声明面——
+	// SpawnFromRun 一次启动受理：run 快照 + 落点节点投影（agent 解析随实现侧声明面——
 	// ServiceDesc.instances.agentRefs 由装配层解析回填，引擎不感知文档库）。
 	SpawnFromRun(run RunRecord, node NodeView)
 }
 
-// ServiceSpawnRetirer 可选能力（#126）：service 挂起超时重试前把该 run+node 的在途拉起
+// ServiceSpawnRetirer 可选能力（#126）：service 挂起超时重试前把该 run+node 的在途启动
 // 投影（死会话/失联 pid）翻 SpawnStale 收口，解除单飞锁——否则重试派发会被 Dispatch
-// 的同 run 同节点单飞幂等吞掉，只留 service-retry 轨迹而不重拉起（父链 fanout 永久悬挂）。
+// 的同 run 同节点单飞幂等吞掉，只留 service-retry 轨迹而不重启动（父流程 fanout 永久悬挂）。
 // 装配层桥/ServiceSpawnLog 实现；接口缺席=零翻转（引擎不 retire，既有行为面不变）。
 type ServiceSpawnRetirer interface {
 	RetireStaleServiceSpawn(run int64, node string) bool
 }
 
 // ServiceSignalSink service 完成信号面（hub 可选挂接——BindServiceSignals；装配层桥实现：
-// 翻拉起投影终态后转交 RunLog.ServiceSignal 续行并携带会话锚）。非阻塞契约同族（锁内转发）。
+// 翻启动投影终态后转交 RunLog.ServiceSignal 续行并携带会话锚）。非阻塞契约同族（锁内转发）。
 type ServiceSignalSink interface {
 	ServiceSignal(rec TriggerRecord)
 }
 
-// ServiceSpawnRecord 一条 service 节点 session 拉起投影（观测面非账本，账本=event_log 归档
+// ServiceSpawnRecord 一条 service 节点 session 启动投影（观测面非账本，账本=event_log 归档
 // + run 投影 history 行）。
 type ServiceSpawnRecord struct {
-	Seq      int64    // 拉起序号（本 sink 进程内单调递增，1 起）
+	Seq      int64    // 启动序号（本 sink 进程内单调递增，1 起）
 	Run      int64    // 来源 run 序号（可回指 GET /v1/workflows/runs）
 	Workflow string   // workflow 锚名
 	Node     string   // 落点节点名（spec.phases 富声明 name）
@@ -340,33 +340,33 @@ type ServiceSpawnRecord struct {
 	Status   string   // spawned|completed|failed|stale|spawn-error（完成/失败由部署侧信号回填）
 	Session  string   // 会话锚回执（dsh sessionId 优先，缺席=pid:<n> 降级锚；空=未回填）
 	// #247 失败证据：FailureEdge=spawn-unreachable|spawn-http-error 等机读边词；
-	// Error=脱敏后的因由。
+	// Error=脱敏后的原因。
 	FailureEdge string `json:"failureEdge,omitempty"`
 	Error       string `json:"error,omitempty"`
 	// #148 宿主日志路径（spawn 回执随载荷带回——会话锚缺席时前端抽屉显式示
 	// 「会话锚缺席（宿主日志 <path>）」诚实缺口。进程内观测面
 	// 不写穿透持久行——重启即失，只作临时提示）。
 	LogPath string
-	At      time.Time // 拉起受理时刻
+	At      time.Time // 启动受理时刻
 }
 
 // ServiceSpawnState 查询快照（ServiceSpawnLog.State() 返回值）。
 type ServiceSpawnState struct {
-	Spawned int64                // 累计拉起受理（含已被环挤出的）
+	Spawned int64                // 累计启动受理（含已被环挤出的）
 	Dropped int64                // 环溢出丢弃计数（可观测）
-	Records []ServiceSpawnRecord // 环内拉起投影（旧→新）
+	Records []ServiceSpawnRecord // 环内启动投影（旧→新）
 }
 
-// ServiceSpawnOptions 拉起投影环可调项（零值可用）。
+// ServiceSpawnOptions 启动投影环可调项（零值可用）。
 type ServiceSpawnOptions struct {
-	// RingSize 拉起环容量（缺省 256）：溢出丢最旧、dropped 计数可见。
+	// RingSize 启动环容量（缺省 256）：溢出丢最旧、dropped 计数可见。
 	RingSize int
 	// Store 运行态投影存储挂接（R-ENG §1 可选能力——nil=纯内存零翻转）。挂接后写穿透
 	// （受理/回填/终态每次变更同步 Append——可演化投影 upsert 同 seq 覆写）+ 启动恢复。
 	Store runtimestore.Store
 }
 
-// ServiceSpawnLog service 拉起投影的进程内落点（ServiceSpawner 缺省实现；并发安全；
+// ServiceSpawnLog service 启动投影的进程内落点（ServiceSpawner 缺省实现；并发安全；
 // 与 WakeLog/DispatchLog 同构——无出站机器，出站由装配层包装注入，wake 桥同范式）。
 type ServiceSpawnLog struct {
 	opts ServiceSpawnOptions
@@ -378,8 +378,8 @@ type ServiceSpawnLog struct {
 	dropped int64
 }
 
-// NewServiceSpawnLog 构建拉起投影落点。挂有 Store 时先做启动恢复（装载历史行续接 seq/
-// spawned 与环内最近投影；恢复的是投影视图非拉起动作重放——dispatch.go 同口径）。
+// NewServiceSpawnLog 构建启动投影落点。挂有 Store 时先做启动恢复（装载历史行续接 seq/
+// spawned 与环内最近投影；恢复的是投影视图非启动动作重放——dispatch.go 同口径）。
 func NewServiceSpawnLog(opts *ServiceSpawnOptions) *ServiceSpawnLog {
 	s := &ServiceSpawnLog{}
 	if opts != nil {
@@ -410,7 +410,7 @@ func NewServiceSpawnLog(opts *ServiceSpawnOptions) *ServiceSpawnLog {
 	return s
 }
 
-// SpawnFromRun 记一条拉起投影（ServiceSpawner 缺省实现——agent 留空=未解析诚实缺席；
+// SpawnFromRun 记一条启动投影（ServiceSpawner 缺省实现——agent 留空=未解析诚实缺席；
 // ServiceDesc.instances.agentRefs 解析由装配层包装注入，引擎侧不感知文档库）。
 func (s *ServiceSpawnLog) SpawnFromRun(run RunRecord, node NodeView) {
 	s.Dispatch(ServiceSpawnRecord{
@@ -420,8 +420,8 @@ func (s *ServiceSpawnLog) SpawnFromRun(run RunRecord, node NodeView) {
 	})
 }
 
-// Dispatch 记一条拉起投影（环满丢最旧，dropped 计数可见；装配层桥在 SpawnFromRun 基础上
-// 先解析 agent 再走本入口落投影——flowbind DispatchLog 同构）。返回落账后的存储词形
+// Dispatch 记一条启动投影（环满丢最旧，dropped 计数可见；装配层桥在 SpawnFromRun 基础上
+// 先解析 agent 再走本入口落投影——flowbind DispatchLog 同构）。返回入库后的存储形态
 // （Seq=受理序号——桥异步回执会话锚回填的定位锚；单飞命中=返回零值记录 ok 语义由 Seq=0
 // 判别）。同 run 同节点重复受理=noop 单飞（Advance 挂起面天然幂等——挂起 run 不再推进，
 // 不会重复落点；此防御兜底人为重放）。
@@ -429,7 +429,7 @@ func (s *ServiceSpawnLog) Dispatch(rec ServiceSpawnRecord) ServiceSpawnRecord {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.inFlightLocked(rec.Run, rec.Node) {
-		return ServiceSpawnRecord{Seq: 0} // 已有在途拉起（单飞幂等——不重复受理）
+		return ServiceSpawnRecord{Seq: 0} // 已有在途启动（单飞幂等——不重复受理）
 	}
 	s.spawned++
 	return s.appendLocked(rec)
@@ -438,7 +438,7 @@ func (s *ServiceSpawnLog) Dispatch(rec ServiceSpawnRecord) ServiceSpawnRecord {
 // RecordSpawnError 直接落一条 spawn-error 投影（#247 投递前探测失败——投递根本没发生，
 // 不写 spawned 空壳再翻词，records 里从第一条起就是失败证据）。单飞语义同 Dispatch：
 // 同 run+node 已有在途 spawned=noop 返回零值（真实在途优先，不叠加假失败行）。spawned
-// 计数不增（未受理出站，只是失败留痕——「累计拉起受理」口径不被失败尝试污染）。
+// 计数不增（未受理出站，只是失败留痕——「累计启动受理」口径不被失败尝试污染）。
 func (s *ServiceSpawnLog) RecordSpawnError(rec ServiceSpawnRecord) ServiceSpawnRecord {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -452,7 +452,7 @@ func (s *ServiceSpawnLog) RecordSpawnError(rec ServiceSpawnRecord) ServiceSpawnR
 	return s.appendLocked(rec)
 }
 
-// inFlightLocked 同 run+node 是否已有在途拉起（单飞判据；调用方持 s.mu）。
+// inFlightLocked 同 run+node 是否已有在途启动（单飞判据；调用方持 s.mu）。
 func (s *ServiceSpawnLog) inFlightLocked(run int64, node string) bool {
 	for i := range s.ring {
 		if s.ring[i].Run == run && s.ring[i].Node == node && s.ring[i].Status == SpawnSpawned {
@@ -463,7 +463,7 @@ func (s *ServiceSpawnLog) inFlightLocked(run int64, node string) bool {
 }
 
 // appendLocked 追加一条投影（环满丢最旧 + 写穿透；调用方持 s.mu 且已完成单飞判定）。
-// 返回落账后的记录拷贝（seq/at/status 归一后）。
+// 返回入库后的记录拷贝（seq/at/status 归一后）。
 func (s *ServiceSpawnLog) appendLocked(rec ServiceSpawnRecord) ServiceSpawnRecord {
 	if excess := len(s.ring) + 1 - s.opts.RingSize; excess > 0 {
 		s.ring = s.ring[excess:]
@@ -478,17 +478,17 @@ func (s *ServiceSpawnLog) appendLocked(rec ServiceSpawnRecord) ServiceSpawnRecor
 		rec.Status = SpawnSpawned
 	}
 	s.ring = append(s.ring, rec)
-	// 写穿透（R-ENG §1）：受理词形同步 Append（可演化投影 upsert——同 seq 覆写）。
+	// 写穿透（R-ENG §1）：受理形态同步 Append（可演化投影 upsert——同 seq 覆写）。
 	if s.opts.Store != nil {
-		persistAppend("service 拉起受理", s.opts.Store.AppendServiceSpawn(serviceSpawnToRow(s.ring[len(s.ring)-1])))
+		persistAppend("service 启动受理", s.opts.Store.AppendServiceSpawn(serviceSpawnToRow(s.ring[len(s.ring)-1])))
 	}
 	return s.ring[len(s.ring)-1]
 }
 
-// RetireStaleServiceSpawn 把 run+node 的在途拉起投影（status=spawned）翻 SpawnStale 收口
+// RetireStaleServiceSpawn 把 run+node 的在途启动投影（status=spawned）翻 SpawnStale 收口
 // （#126 cleanup-stale）。超时重试派发前先调本面：死会话投影不再占单飞锁，随后的
 // SpawnFromRun/Dispatch 才能真正受理新会话（新 seq/新 pid 锚），杜绝「retry 只留痕不重拉」。
-// 同 run+node 可能有多条遗留 in-flight（重启恢复叠加）——全部翻 stale；返回是否命中翻词形。
+// 同 run+node 可能有多条遗留 in-flight（重启恢复叠加）——全部翻 stale；返回是否命中翻形态。
 // 写穿透随 AppendServiceSpawn 同 seq 覆写（可演化投影 upsert——persist.go）。
 func (s *ServiceSpawnLog) RetireStaleServiceSpawn(run int64, node string) bool {
 	s.mu.Lock()
@@ -499,7 +499,7 @@ func (s *ServiceSpawnLog) RetireStaleServiceSpawn(run int64, node string) bool {
 			s.ring[i].Status = SpawnStale
 			hit = true
 			if s.opts.Store != nil {
-				persistAppend("service 拉起超时收口", s.opts.Store.AppendServiceSpawn(serviceSpawnToRow(s.ring[i])))
+				persistAppend("service 启动超时收口", s.opts.Store.AppendServiceSpawn(serviceSpawnToRow(s.ring[i])))
 			}
 		}
 	}
@@ -513,7 +513,7 @@ func (s *ServiceSpawnLog) AttachSession(seq int64, sess string) bool {
 }
 
 // AttachSessionMeta 会话锚 + 宿主日志路径回填（#148）。sess/logPath 各自独立：任一非空
-// 即更新对应字段并写穿透（同 seq 覆写）；都空=noop。锚缺席但日志路径在场时仍落账——
+// 即更新对应字段并写穿透（同 seq 覆写）；都空=noop。锚缺席但日志路径在场时仍入库——
 // 前端按 run+node 查锚可见「会话锚缺席（宿主日志 <path>）」诚实缺口。
 func (s *ServiceSpawnLog) AttachSessionMeta(seq int64, sess, logPath string) bool {
 	sess = strings.TrimSpace(sess)
@@ -535,7 +535,7 @@ func (s *ServiceSpawnLog) AttachSessionMeta(seq int64, sess, logPath string) boo
 				changed = true
 			}
 			if changed && s.opts.Store != nil {
-				persistAppend("service 拉起会话回填", s.opts.Store.AppendServiceSpawn(serviceSpawnToRow(s.ring[i])))
+				persistAppend("service 启动会话回填", s.opts.Store.AppendServiceSpawn(serviceSpawnToRow(s.ring[i])))
 			}
 			return changed
 		}
@@ -544,7 +544,7 @@ func (s *ServiceSpawnLog) AttachSessionMeta(seq int64, sess, logPath string) boo
 }
 
 // MarkCompleted 完成信号回填（装配层桥在 ServiceSessionCompleted 到达时调用——按 run+节点
-// 定位在途拉起并翻终态词形）。返回被翻词形的记录拷贝与会话锚（桥转交 RunLog.ServiceSignal
+// 定位在途启动并翻终态形态）。返回被翻形态的记录拷贝与会话锚（桥转交 RunLog.ServiceSignal
 // 作续行 history 的会话锚）；未命中（已被环挤出/重复信号）=false，重复完成信号幂等 noop。
 func (s *ServiceSpawnLog) MarkCompleted(run int64, node, status string) (ServiceSpawnRecord, string, bool) {
 	s.mu.Lock()
@@ -553,7 +553,7 @@ func (s *ServiceSpawnLog) MarkCompleted(run int64, node, status string) (Service
 		if s.ring[i].Run == run && s.ring[i].Node == node && s.ring[i].Status == SpawnSpawned {
 			s.ring[i].Status = status
 			if s.opts.Store != nil {
-				persistAppend("service 拉起终态", s.opts.Store.AppendServiceSpawn(serviceSpawnToRow(s.ring[i])))
+				persistAppend("service 启动终态", s.opts.Store.AppendServiceSpawn(serviceSpawnToRow(s.ring[i])))
 			}
 			return s.ring[i], s.ring[i].Session, true
 		}
@@ -574,7 +574,7 @@ func (s *ServiceSpawnLog) State() ServiceSpawnState {
 var _ ServiceSpawner = (*ServiceSpawnLog)(nil)
 var _ ServiceSpawnRetirer = (*ServiceSpawnLog)(nil)
 
-// MarkSpawnError 把一条在途拉起投影翻 spawn-error 并落失败证据（#247 桥不可达：
+// MarkSpawnError 把一条在途启动投影翻 spawn-error 并落失败证据（#247 桥不可达：
 // addr 陈旧/连接被拒/宿主未监听）。同 seq upsert 写穿透——记录带 pid/session 空锚，
 // 读面一眼可见「本次根本没到达宿主」，不再伪装 spawned 空壳。未命中/终态已翻=false
 // （重复失败幂等 noop）。
@@ -592,7 +592,7 @@ func (s *ServiceSpawnLog) MarkSpawnError(seq int64, failureEdge, errText string)
 		s.ring[i].FailureEdge = strings.TrimSpace(failureEdge)
 		s.ring[i].Error = strings.TrimSpace(errText)
 		if s.opts.Store != nil {
-			persistAppend("service 拉起不可达", s.opts.Store.AppendServiceSpawn(serviceSpawnToRow(s.ring[i])))
+			persistAppend("service 启动不可达", s.opts.Store.AppendServiceSpawn(serviceSpawnToRow(s.ring[i])))
 		}
 		return true
 	}
@@ -620,7 +620,7 @@ func (s *ServiceSpawnLog) SpawnErrorStreak(run int64, node string) int {
 }
 
 // ServiceSpawnEvidenceText 桥不可达失败证据（#247：env/file/active addr + failureEdge +
-// 原始错误——端口漂移审计主证据；JSON 序列化失败=空串诚实降级，不炸主环）。
+// 原始错误——端口漂移审计主证据；JSON 序列化失败=空串诚实降级，不炸运行环）。
 func ServiceSpawnEvidenceText(envAddr, fileAddr, activeAddr, failureEdge, errText string) string {
 	m := map[string]any{
 		"failureEdge": strings.TrimSpace(failureEdge),
@@ -637,8 +637,8 @@ func ServiceSpawnEvidenceText(envAddr, fileAddr, activeAddr, failureEdge, errTex
 }
 
 // FailServiceSpawn service 桥不可达的失败终态（#247——桥 goroutine 在连续 2 次 spawn-error
-// 后调用）：定位 run 的 service 挂起态 → history 落 spawn-error 行（Note 人话因由+Evidence
-// 端口证据）→ status=failed、SuspendWhy 清空 → 写穿透 + 通知父 run join（不永久卡父链）。
+// 后调用）：定位 run 的 service 挂起态 → history 落 spawn-error 行（Note 人话原因+Evidence
+// 端口证据）→ status=failed、SuspendWhy 清空 → 写穿透 + 通知父 run join（不永久卡父流程）。
 // 非 service 挂起/run 已终态=false。
 func (r *RunLog) FailServiceSpawn(run int64, phase, node, reason, evidence string) bool {
 	r.mu.Lock()
@@ -659,7 +659,7 @@ func (r *RunLog) FailServiceSpawn(run int64, phase, node, reason, evidence strin
 			From: rg.Phase, To: to, On: EdgeServiceSpawnError, At: stampNano(time.Now()),
 			Note: reason, Evidence: evidence,
 		})
-		// #353 节点终态判词入稿：service 失败终态判词（无可读 issue/作业缺席等因由）随 run 可复盘。
+		// #353 节点终态判定结论入稿：service 失败终态判定结论（无可读 issue/作业缺席等原因）随 run 可复盘。
 		landNodeVerdict(rg, rg.PhaseNodeOf(node), "service-failed", reason+" | "+evidence)
 		rg.Status = RunFailed
 		rg.SuspendWhy = ""

@@ -1,7 +1,7 @@
 package main
 
 // #272：page-audit 执行面响应调用上限 ctx 取消——预算到点后 nodeexecute 失败回执
-//（Result.Error）带「预算到点 + progress={done,total}」词形，run 在预算内自报失败
+//（Result.Error）带「预算到点 + progress={done,total}」形态，run 在预算内自报失败
 // 收敛（nodeExecute-error），不等 sweep 兜底粗杀。需要可起的 chrome（没有=跳过）。
 
 import (
@@ -30,7 +30,7 @@ func TestNodeExecutePageAuditBudgetCancelReceipt(t *testing.T) {
 	cancel := func() {}
 	registerBuiltinNodeExecutes(runner, builtinDeps{
 		Logf: func(format string, args ...any) {
-			// 第 1 页导航失败收官即取消——回执词形断言要求 done≥1 的部分进度。
+			// 第 1 页导航失败收官即取消——回执形态断言要求 done≥1 的部分进度。
 			if strings.Contains(fmt.Sprintf(format, args...), "第 1 页导航失败") {
 				cancel()
 			}
@@ -55,7 +55,7 @@ func TestNodeExecutePageAuditBudgetCancelReceipt(t *testing.T) {
 		t.Fatal("取消后应失败回执，实得 OK")
 	}
 	if !strings.Contains(res.Error, "预算到点") || !strings.Contains(res.Error, "progress={done:1,total:2}") {
-		t.Fatalf("nodeExecute-error 回执缺预算到点/progress 词形: %s", res.Error)
+		t.Fatalf("nodeExecute-error 回执缺预算到点/progress 形态: %s", res.Error)
 	}
 	// 2 页各 ~45s（不可达 baseURL 就绪轮询上限）=取消前合法耗时；8 页不响应 ctx 要 ~360s，
 	// 上限卡 2 页预算——取消后循环顶即中断，多一页都不该跑。

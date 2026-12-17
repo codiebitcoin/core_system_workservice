@@ -32,7 +32,7 @@ func TestDeclarationsCarryNoPlaintextSecrets(t *testing.T) {
 	raw := string(DescYAML()) + string(InstanceYAML())
 	for _, word := range []string{"sk-", "MAGPIE_GATEWAY_KEY=Bearer", "apiKey:"} {
 		if strings.Contains(raw, word) {
-			t.Fatalf("声明面出现明文凭据词形 %q", word)
+			t.Fatalf("声明面出现明文凭据形态 %q", word)
 		}
 	}
 	if !strings.Contains(raw, "secret:magpie-gateway-key") || !strings.Contains(raw, "secret:magpie-web-key") {

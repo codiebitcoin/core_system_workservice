@@ -1,7 +1,7 @@
 // mariadb_dual_test.go —— 文档库双后端接口级验收（issue #268）：同一套场景表驱动跑
 // sqlite 与 mariadb（MariaDBBackendDSN 返回空=跳过 mariadb 腿，sqlite 腿恒跑——本机无
 // 可连实例不造假后端；联通验证在 CI/实例侧以环境变量注入 DSN 即全跑）。
-// 场景覆盖 sqlite 方言差异全族：建表迁移（TEXT DEFAULT/AUTOINCREMENT 词形）、乐观锁
+// 场景覆盖 sqlite 方言差异全族：建表迁移（TEXT DEFAULT/AUTOINCREMENT 形态）、乐观锁
 // 读改写事务、INSERT IGNORE（种子幂等）、ON CONFLICT→ON DUPLICATE KEY upsert、
 // INSERT…SELECT…WHERE NOT EXISTS→FROM DUAL（删除留账）、LENGTH(CAST AS BLOB)（历史
 // 字节账）、instr 正文检索、doc_cleanup（R-DOC-11）真删通路。
@@ -99,12 +99,12 @@ func TestIssue268DualBackendDocsFace(t *testing.T) {
 			if err != nil || rev1 == "" {
 				t.Fatalf("rev-content: %v", err)
 			}
-			// 正文检索（instr 词形）。
+			// 正文检索（instr 形态）。
 			_, _, matched, _, err := r.SearchContent(ctx, name, 10)
 			if err != nil || matched == 0 {
 				t.Fatalf("search: matched=%d err=%v", matched, err)
 			}
-			// 删除（INSERT…SELECT…WHERE NOT EXISTS 留账词形 + ON CONFLICT 现行 upsert 已验）。
+			// 删除（INSERT…SELECT…WHERE NOT EXISTS 留账形态 + ON CONFLICT 现行 upsert 已验）。
 			if _, err := r.Delete("Agent", "global", name, 2, "tester", ""); err != nil {
 				t.Fatalf("delete: %v", err)
 			}
@@ -126,14 +126,14 @@ func TestIssue268DualBackendSeedAndCleanup(t *testing.T) {
 	for backend, r := range repos {
 		t.Run(string(backend), func(t *testing.T) {
 			name := fmt.Sprintf("seed%d", time.Now().UnixNano()%1_000_000)
-			// 种子导入通路（INSERT IGNORE 幂等词形 + 导入历史落账）走 SeedFromLayout 的
-			// 内部 SQL 词形——直写一行后重复 upsert 验幂等；doc_cleanup 真删通路（R-DOC-11）
+			// 种子导入通路（INSERT IGNORE 幂等形态 + 导入历史入库）走 SeedFromLayout 的
+			// 内部 SQL 形态——直写一行后重复 upsert 验幂等；doc_cleanup 真删通路（R-DOC-11）
 			// 以 runtime kind 验证水位+年龄地板 SQL。
 			rv1, _, err := r.Write(ctx, &Object{Kind: "Agent", Scope: "global", Name: name, Content: agentYAML(name, "")}, "tester", "")
 			if err != nil {
 				t.Fatalf("seed write: %v", err)
 			}
-			// 幂等重复导入词形：同内容同 rv noop（INSERT IGNORE 族不破现行行）。
+			// 幂等重复导入形态：同内容同 rv noop（INSERT IGNORE 族不破现行行）。
 			if _, action, err := r.Write(ctx, &Object{Kind: "Agent", Scope: "global", Name: name, ResourceVersion: rv1, Content: agentYAML(name, "")}, "tester", ""); err != nil || action != "noop" {
 				t.Fatalf("reseed noop: action=%s err=%v", action, err)
 			}

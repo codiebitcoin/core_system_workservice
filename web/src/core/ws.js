@@ -57,10 +57,10 @@ export function connectStream(opts = {}) {
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
         if (!j || closed) return;
-        fails = 0; // 轮询成功不自动升回 WS（下一拍可见性恢复时再试）——保守不抖动
+        fails = 0; // 轮询成功不自动升回 WS（下一轮可见性恢复时再试）——保守不抖动
         try { if (onSnapshot) onSnapshot(j); } catch { /* 同上 */ }
       })
-      .catch(() => { /* 轮询失败=保持 degraded，下一拍再试（不缓存失败态） */ });
+      .catch(() => { /* 轮询失败=保持 degraded，下一轮再试（不缓存失败态） */ });
   }
   function startPolling() {
     setState('degraded');
@@ -100,7 +100,7 @@ export function connectStream(opts = {}) {
       } else if (msg.type === 'patch') {
         try { if (onPatch) onPatch(Array.isArray(msg.patch) ? msg.patch : [], msg); } catch { /* 同上 */ }
       } else if (msg.type === 'ping') {
-        try { if (sock.readyState === 1) sock.send(JSON.stringify({ type: 'pong' })); } catch { /* 保活失败下拍再来 */ }
+        try { if (sock.readyState === 1) sock.send(JSON.stringify({ type: 'pong' })); } catch { /* 保活失败下轮再来 */ }
       }
       // pong/未知类型=静默（30s ping 保活语义）
     };
@@ -115,7 +115,7 @@ export function connectStream(opts = {}) {
     // 等 maxFail 次指数退避后才降级轮询——首屏「等快照就绪」干等数十秒）。WS 仍是优选
     // （后续重连成功即撤防轮询），此处只把首屏数据面提前。
     if (fails === 1) pollOnce();
-    if (fails >= maxFail) startPolling(); // 连续失败=降级（轮询期间不再空转重连）
+    if (fails >= maxFail) startPolling(); // 连续失败=降级（轮询期间不再空运行重连）
     else scheduleReconnect();
   }
 

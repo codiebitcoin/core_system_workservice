@@ -6,9 +6,9 @@
 //
 // 语义：
 //   - validate 定义 = ①builtin 声明面（kind 注册的 spec 规则非空——R-TYPE「声明即规则，有规则即有
-//     checker」）或 ②设计仓 validate/<kind>.md（kind 专属 validate 定义文档，约定词形优先级最高）。
+//     checker」）或 ②设计仓 validate/<kind>.md（kind 专属 validate 定义文档，约定形态优先级最高）。
 //     两处皆缺 = 该 kind 无 validate 定义（inventory 面 honesty 报告，见 ValidateDefInventory）。
-//   - 有定义 → 对象落库（create/update）后自动跑一次内置 validate 工具（=admission 同源三件套：
+//   - 有定义 → 对象入库（create/update）后自动跑一次内置 validate 工具（=admission 同源三件套：
 //     scheme.ValidateDoc 结构校验 + specSemantics 声明语义 + docrepo.Lint 出版面）——**报告模式**
 //     （准入已在写前拦过违规，此处复核 + 收集非阻断发现，绝不默认通过）。
 //   - pass/零发现=纯日志留痕零提案（2026-12-17 用户令「scheme validate 不是权限审批」——
@@ -23,7 +23,7 @@
 //   - 引擎自写抑制：kind∈{Proposal, DocumentDiff}（防自激环——validate 报告本身不再触发 validate）。
 //
 // 红线：本面零新写路径——报告 Proposal 走 apply.Engine 同一三步闸门（rule 2）；失败不阻断
-// 原对象落库（validate 是事后报告面，不是第二准入闸）。
+// 原对象入库（validate 是事后报告面，不是第二准入闸）。
 package apply
 
 import (
@@ -38,7 +38,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 )
 
-// 引擎自写抑制集：这些 kind 的落库本身是报告/判分产物，不再触发 validate 报告（防自激环）。
+// 引擎自写抑制集：这些 kind 的入库本身是报告/判分产物，不再触发 validate 报告（防自激环）。
 var autoValidateSkipKinds = map[string]bool{
 	"Proposal":     true,
 	"DocumentDiff": true,
@@ -88,7 +88,7 @@ func validateDefOf(k *scheme.Kind, list DesignLister, kind string) (builtin, des
 
 // validateFinding 单条 validate 发现（非阻断——报告面词汇）。
 type validateFinding struct {
-	Check string `yaml:"check"` // 检查词形（lint|spec|semantics）
+	Check string `yaml:"check"` // 检查形态（lint|spec|semantics）
 	Rule  string `yaml:"rule,omitempty"`
 	Line  int    `yaml:"line,omitempty"`
 	Text  string `yaml:"text"`
@@ -136,8 +136,8 @@ func truncateFinding(s string) string {
 	return s
 }
 
-// AutoValidateAfterApply 落库后的自动 validate 钩子（Apply/ApplyDraft 成功路径调用；
-// noop/dry-run 不进）。返回 whether 报告 Proposal 已落库（失败仅留日志不阻断原对象）。
+// AutoValidateAfterApply 入库后的自动 validate 钩子（Apply/ApplyDraft 成功路径调用；
+// noop/dry-run 不进）。返回 whether 报告 Proposal 已入库（失败仅留日志不阻断原对象）。
 func (e *Engine) AutoValidateAfterApply(ctx context.Context, o *repository.Object, rv int64, action string, opt Options) bool {
 	if o == nil || action == "noop" {
 		return false
@@ -183,12 +183,12 @@ func (e *Engine) emitValidateProposal(ctx context.Context, o *repository.Object,
 	var b strings.Builder
 	b.WriteString("apiVersion: core/v1\nkind: Proposal\nmetadata:\n  name: " + name + "\n  scope: global\n  labels: {core/origin: workflow-engine}\nspec:\n")
 	b.WriteString("  title: \"scheme validate 修复工单：" + o.Kind + "/" + o.Name + " rv" + fmt.Sprint(rv) + " 发现 " + fmt.Sprint(len(findings)) + " 条\"\n")
-	b.WriteString("  summary: \"内置 scheme validate 发现问题（apply 落库后自动一跑）——被审对象 " +
+	b.WriteString("  summary: \"内置 scheme validate 发现问题（apply 入库后自动一跑）——被审对象 " +
 		o.Kind + "/" + o.Scope + "/" + o.Name + "。本单走内部循环修复：修完 apply 闭环，不进人审；" +
 		"若病根在 scheme 定义或 validate 文件本身，另行发起对应修改提案。\"\n")
 	b.WriteString("  acceptance:\n")
 	b.WriteString("    - \"逐条修复发现并重跑 validate 全过；误报的查明病根（scheme 不支持/validate 文件错）并发起对应修改提案\"\n")
-	b.WriteString("  impact: \"非阻断修复面（validate 不回滚已落库对象）；修复不改动原对象意图\"\n")
+	b.WriteString("  impact: \"非阻断修复面（validate 不回滚已入库对象）；修复不改动原对象意图\"\n")
 	b.WriteString("  priority: low\n")
 	b.WriteString("  proposer: \"builtin:scheme-validate\"\n")
 	b.WriteString("  status: submitted\n")
@@ -200,14 +200,14 @@ func (e *Engine) emitValidateProposal(ctx context.Context, o *repository.Object,
 	obj := &repository.Object{Kind: "Proposal", Scope: "global", Name: name, Content: []byte(b.String())}
 	res, err := e.Apply(ctx, obj, Options{FieldManager: "builtin:scheme-validate", ReasonRef: "autovalidate:" + objKeyAutoValidate(o)})
 	if err != nil {
-		log.Printf("cored: auto-validate: 报告 Proposal 落库失败（%s）: %v", name, err)
+		log.Printf("cored: auto-validate: 报告 Proposal 入库失败（%s）: %v", name, err)
 		return false
 	}
-	log.Printf("cored: auto-validate: 报告 Proposal 已落库 %s rv=%d", name, res.RV)
+	log.Printf("cored: auto-validate: 报告 Proposal 已入库 %s rv=%d", name, res.RV)
 	return true
 }
 
-// ───────────────────────── 小工具（本文件局部词形）────────────────────────────────
+// ───────────────────────── 小工具（本文件局部形态）────────────────────────────────
 
 func objKeyAutoValidate(o *repository.Object) string {
 	return fmt.Sprintf("%s/%s/%s", o.Kind, o.Scope, o.Name)

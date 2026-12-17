@@ -23,15 +23,15 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// ExecutorDecl 节点 executor 词形（#418 ref 化）：标量（旧词形 dsh|inner，兼容存量）或
-// 映射 {ref: "provider-ops/<scope>/<组件>"}（ref 词形——指到供给端组件对象，swap 零改动口径）。
-// 其他词形=解码错误（写路径拒绝，fail-closed）。
+// ExecutorDecl 节点 executor 形态（#418 ref 化）：标量（旧形态 dsh|inner，兼容存量）或
+// 映射 {ref: "provider-ops/<scope>/<组件>"}（ref 形态——指到供给端组件对象，swap 零改动口径）。
+// 其他形态=解码错误（写路径拒绝，fail-closed）。
 type ExecutorDecl struct {
-	Scalar string // dsh | inner（旧词形）
-	Ref    string // provider-ops/<scope>/<组件>（ref 词形）
+	Scalar string // dsh | inner（旧形态）
+	Ref    string // provider-ops/<scope>/<组件>（ref 形态）
 }
 
-// UnmarshalYAML 双词形解码（标量/映射；其余=显式错误不静默吞）。
+// UnmarshalYAML 双形态解码（标量/映射；其余=显式错误不静默吞）。
 func (e *ExecutorDecl) UnmarshalYAML(value *yaml.Node) error {
 	switch value.Kind {
 	case yaml.ScalarNode:
@@ -42,15 +42,15 @@ func (e *ExecutorDecl) UnmarshalYAML(value *yaml.Node) error {
 			Ref string `yaml:"ref"`
 		}
 		if err := value.Decode(&m); err != nil {
-			return fmt.Errorf("executor 映射词形不可解析: %w", err)
+			return fmt.Errorf("executor 映射形态不可解析: %w", err)
 		}
 		e.Ref = strings.TrimSpace(m.Ref)
 		return nil
 	}
-	return fmt.Errorf("executor 词形应为标量（dsh|inner）或 {ref: provider-ops/<scope>/<组件>}") //nolint:stylecheck
+	return fmt.Errorf("executor 形态应为标量（dsh|inner）或 {ref: provider-ops/<scope>/<组件>}") //nolint:stylecheck
 }
 
-// Word 投影词：ref 词形优先（#418），旧标量透传；空=未声明。
+// Word 投影词：ref 形态优先（#418），旧标量透传；空=未声明。
 func (e ExecutorDecl) Word() string {
 	if e.Ref != "" {
 		return e.Ref
@@ -70,11 +70,11 @@ type PostActionView struct {
 	Title         string `json:"title,omitempty" yaml:"title"`
 }
 
-// ApprovalPolicy 审批策略声明投影（2026-11-28 用户裁定「自审批真判」——spec.approval
+// ApprovalPolicy 审批策略声明投影（2026-11-28 用户裁定「自动审批实际判决」——spec.approval
 // mode/autoCriteria/maxRiskLevel 随对象 spec 一次解析随行；mode=agent 不再是盲放行，
-// 引擎按 autoCriteria 拉 ops_core_inner_agent 真判决，maxRiskLevel 超限回退人审）。
+// 引擎按 autoCriteria 拉 ops_core_inner_agent 实际判决决，maxRiskLevel 超限回退人审）。
 type ApprovalPolicy struct {
-	Mode         string `json:"mode,omitempty"`         // human（缺省）| auto（全自动放行）| agent（真判）
+	Mode         string `json:"mode,omitempty"`         // human（缺省）| auto（全自动放行）| agent（实际判决）
 	AutoCriteria string `json:"autoCriteria,omitempty"` // agent 模式判决准则（判决小 agent 的 user prompt 输入）
 	MaxRiskLevel string `json:"maxRiskLevel,omitempty"` // low|medium|high（缺省 low；超限转人工）
 	// FirstGrantMemory 授权记忆开关（T-SEC-01b——spec.approval.firstGrantMemory）：同
@@ -90,8 +90,8 @@ type ApprovalPolicy struct {
 	DiffProvider string `json:"diffProvider,omitempty"` // spec.approvalDiff.provider（缺省 openai-default）
 }
 
-// FanoutView 扇出声明投影（2026-11-28 用户裁定第四词形 unit=workflow——节点按
-// fanout.from/key 读执行计划，扇出 N 个子 run，父 run join 挂起等全部子 run 终态后
+// FanoutView 派发声明投影（2026-11-28 用户裁定第四形态 unit=workflow——节点按
+// fanout.from/key 读执行计划，派发 N 个子 run，父 run join 挂起等全部子 run 终态后
 // fanout-complete 迁移到 merge-results 汇聚）。
 type FanoutView struct {
 	From     string `json:"from,omitempty"`     // 执行计划文档名/字段（batch-judge 产物）
@@ -102,7 +102,7 @@ type FanoutView struct {
 
 // NodeView 节点声明投影（2026-11-27 service session 裁决「builtin 的 service 的 agent 可以用
 // session 来解决」——引擎消费的最小字段集）：unit=service 的节点在 run 推进落点触发
-// ServiceSpawn session 拉起面（serviceexec.go）；其余声明字段（refDocs/contextPassing/…）
+// ServiceSpawn session 启动面（serviceexec.go）；其余声明字段（refDocs/contextPassing/…）
 // 对象 spec 透传不在本投影（消费方=文档面/前端节点表）。
 type NodeView struct {
 	AgentWorkRef         string            `json:"agentWorkRef,omitempty"`
@@ -112,13 +112,13 @@ type NodeView struct {
 	Title                string            `json:"title,omitempty"`
 	Name                 string            `json:"name"`                  // 节点名（富声明 name；标量相位=相位名同词）
 	Phase                string            `json:"phase"`                 // 相位锚（run.Phase 同词域）
-	Unit                 string            `json:"unit,omitempty"`        // connectops|nodeExecute|agent|service|workflow|gate（空=未声明——旧词形透传）
-	Executor             string            `json:"executor,omitempty"`    // dsh（缺省，重型通路）| inner（2026-11-28 用户裁定——引擎内置轻量 LLM 通路 ops_core_inner_agent，不拉 session 零拉起开销）；#418 起推荐 ref 词形（ExecutorRef——executor: {ref: "provider-ops/global/<组件>"}，供给端可替换）
-	ExecutorRef          string            `json:"executorRef,omitempty"` // #418 executor ref 词形投影（executor: {ref: "provider-ops/<scope>/<组件>"}——指到供给端组件对象；查无对象 fail-closed；与 Executor 互斥，ref 词形优先）
-	Provider             string            `json:"provider,omitempty"`    // issue #324：unit=agent 的 provider 词形（openai-cli=本机 CLI 子进程通路 agentcli.go；空=DSH 既有通路——scheme.yaml workflow phases/ConnectorOps flow 既有字段，本投影为 agent-cli 拉起面消费新增）
+	Unit                 string            `json:"unit,omitempty"`        // connectops|nodeExecute|agent|service|workflow|gate（空=未声明——旧形态透传）
+	Executor             string            `json:"executor,omitempty"`    // dsh（缺省，重型通路）| inner（2026-11-28 用户裁定——引擎内置轻量 LLM 通路 ops_core_inner_agent，不拉 session 零启动开销）；#418 起推荐 ref 形态（ExecutorRef——executor: {ref: "provider-ops/global/<组件>"}，供给端可替换）
+	ExecutorRef          string            `json:"executorRef,omitempty"` // #418 executor ref 形态投影（executor: {ref: "provider-ops/<scope>/<组件>"}——指到供给端组件对象；查无对象 fail-closed；与 Executor 互斥，ref 形态优先）
+	Provider             string            `json:"provider,omitempty"`    // issue #324：unit=agent 的 provider 形态（openai-cli=本机 CLI 子进程通路 agentcli.go；空=DSH 既有通路——scheme.yaml workflow phases/ConnectorOps flow 既有字段，本投影为 agent-cli 启动面消费新增）
 	Pool                 string            `json:"pool,omitempty"`        // R17 池选：unit=agent 节点挂 Pool（pool/<name>）——与直挂 agent 正交；解析结果落 run.Agent（装配层注入 PoolAgentResolver，缺席=诚实空）
 	Selector             string            `json:"selector,omitempty"`    // R17 池选：选择规则（selector/<name>，缺省 selector/default）——filter→strategy→fallback 纯规则
-	Model                string            `json:"model,omitempty"`       // issue #324：provider=openai-cli 的模型词形（随载荷注入 CLI 会话——scheme flow 节点既有字段）
+	Model                string            `json:"model,omitempty"`       // issue #324：provider=openai-cli 的模型形态（随载荷注入 CLI 会话——scheme flow 节点既有字段）
 	ModelTier            string            `json:"modelTier,omitempty"`   // issue #324：provider=openai-cli 的模型档（low|standard|high——scheme flow 节点既有字段）
 	RefDocs              []string          `json:"refDocs,omitempty"`     // issue #324：文档引用注入（system 附件/文件挂载——语义与 DSH agent 同）
 	RefRules             []string          `json:"refRules,omitempty"`    // issue #324：规则引用注入（system 附件——语义与 DSH agent 同）
@@ -141,12 +141,12 @@ type NodeView struct {
 	// 声明原样随 NodeView 前进，approvaldiff 据此按 ref 读规则正文注入 judge prompt；空=未声明。
 	RuleRefs       []string    `json:"ruleRefs,omitempty"`
 	GlobalRuleRefs []string    `json:"globalRuleRefs,omitempty"`
-	Fanout         *FanoutView `json:"fanout,omitempty"` // unit=workflow 扇出声明（第四词形）
-	// Outputs plan-design 节点产物声明词形（2026-11-29 用户裁决 workflow.md §9c：apply 后
+	Fanout         *FanoutView `json:"fanout,omitempty"` // unit=workflow 派发声明（第四形态）
+	// Outputs plan-design 节点产物声明形态（2026-11-29 用户裁决 workflow.md §9c：apply 后
 	// 第一个环节=plan session，node {unit: agent, op: plan-design, executor: dsh, outputs:
 	// [PlanDoc, ImplDoc]}——本字段=outputs 投影，run 视图据此出产物原文深链）。空=未声明。
 	Outputs []string `json:"outputs,omitempty"`
-	// Workflow unit=workflow 内联引用目标 workflow（第四词形引用面，2026-11-29 §1.4——含
+	// Workflow unit=workflow 内联引用目标 workflow（第四形态引用面，2026-11-29 §1.4——含
 	// builtin；非 fanout 单实例嵌套 run）。
 	Workflow            string `json:"workflow,omitempty"`
 	EntryNode           string `json:"entryNode,omitempty"` // 引用目标入口节点名（解析为子 workflow 该节点 entryEvents → entry:<事件> 切入锚）
@@ -159,7 +159,7 @@ type NodeView struct {
 }
 
 // PlanSessionView plan session Scheme Adapter 声明投影（2026-11-29 用户裁决 workflow.md §9c：
-// scheme adapter `planSession: {enabled, agent, outputs}`——装配层据此拉起重型 dsh session；
+// scheme adapter `planSession: {enabled, agent, outputs}`——装配层据此启动重型 dsh session；
 // 引擎只消费最小投影字段，不感知文档库/Provider。
 type PlanSessionView struct {
 	Enabled bool     `json:"enabled"`           // 缺省 false——显式 enabled=true 才点亮 plan session 面
@@ -179,13 +179,13 @@ type SpecView struct {
 	Transitions     []TransitionRow // 声明迁移表投影（spec.transitions 原样顺序保留；空=未声明）
 	entryPoints     []entryPoint
 	ApprovalMode    string           // 审批策略投影（spec.approval.mode=auto|agent 时闸锚自动通过；空=human 缺省）
-	Approval        ApprovalPolicy   // 审批策略全投影（autoCriteria/maxRiskLevel/approvalDiff——自审批真判消费）
+	Approval        ApprovalPolicy   // 审批策略全投影（autoCriteria/maxRiskLevel/approvalDiff——自动审批实际判决消费）
 	BugDocPolicy    string           // 临时 BugDoc 收尾策略投影（invalidate|delete|keep）
 	PostActions     []PostActionView // 解释器通用收尾动作清单
-	Nodes           []NodeView       // 节点声明投影（富节点 unit/service/op/role——service session 拉起面消费）
+	Nodes           []NodeView       // 节点声明投影（富节点 unit/service/op/role——service session 启动面消费）
 	Agent           string           // #16 执行 agent 锚（spec.agent / spec.services.agent / spec.services.involved 归一——对象页 run 反查；空=未声明）
 	// PlanSession plan session adapter 投影（workflow.md §9c——spec.planSession；零值=未声明，
-	// plan-design 节点不拉起 session，执行链零翻转）。
+	// plan-design 节点不启动 session，执行链零翻转）。
 	PlanSession *PlanSessionView
 	// 以下四声明面为 #39/#42 + H1/H2/H3 的消费投影（retry42.go）：零值=未声明，
 	// 既有行为面零翻转。装配层从对象 spec 一次解析随 run 快照前进，运行期零文件 IO。
@@ -225,7 +225,7 @@ func (v SpecView) documentEntry(rec TriggerRecord) (phase string, filtered bool)
 // ——缺口可见口径保持，既有行为面不变）。
 type SpecResolver interface {
 	// ResolveSpec 返回对象 spec 投影（零缓存：每次现读现投——文档库 git 后端权威，apply
-	// 落库即生效热装载跟随）。零值 SpecView=未命中/损坏文档/未声明。
+	// 入库即生效热装载跟随）。零值 SpecView=未命中/损坏文档/未声明。
 	ResolveSpec(name string) SpecView
 }
 
@@ -262,7 +262,7 @@ type docsSpecDecl struct {
 			To   string `yaml:"to"`
 		} `yaml:"transitions"`
 		Approval struct {
-			Mode             string `yaml:"mode"` // auto|agent|human（其余词形=未声明，human 缺省）
+			Mode             string `yaml:"mode"` // auto|agent|human（其余形态=未声明，human 缺省）
 			AutoCriteria     string `yaml:"autoCriteria"`
 			MaxRiskLevel     string `yaml:"maxRiskLevel"`
 			FirstGrantMemory *bool  `yaml:"firstGrantMemory"` // T-SEC-01b 授权记忆开关（nil=缺省 true）
@@ -290,7 +290,7 @@ type docsSpecDecl struct {
 			PostActions     []PostActionView `yaml:"postActions"`
 		} `yaml:"regression"`
 		// #39/#42 + H1/H2/H3 三声明面 + 回滚细则（scheme.yaml workflow spec 已声明前三面，
-		// 解析先行消费随后；零值=未声明——不把空声明冒充配置）。
+		// 解析先行消费随后；零值=未声明——不把空声明谎称配置）。
 		Verification struct {
 			Mode          string `yaml:"mode"`
 			Connector     string `yaml:"connector"`
@@ -332,8 +332,8 @@ type docsSpecDecl struct {
 }
 
 // agentRefName 归一 spec.services.involved 引用 → agent 名（容忍 "Agent/global/<name>"、
-// "<scope>/<name>"、裸名、"agent:<name>" 等词形——取末段去 kind/协议前缀；无字符串=空）。
-// #16：仅作 run.agent 反查锚，归一失败=空（不把引用原串当 agent 名冒充）。
+// "<scope>/<name>"、裸名、"agent:<name>" 等形态——取末段去 kind/协议前缀；无字符串=空）。
+// #16：仅作 run.agent 反查锚，归一失败=空（不把引用原串当 agent 名谎称）。
 func agentRefName(v any) string {
 	s, ok := v.(string)
 	if !ok {
@@ -342,7 +342,7 @@ func agentRefName(v any) string {
 	return AgentRefName(s)
 }
 
-// AgentRefName agent 引用词形归一导出面（#458 围栏③档装配层消费——workflow spec.agent →
+// AgentRefName agent 引用形态归一导出面（#458 围栏③档装配层消费——workflow spec.agent →
 // Agent 对象名，主体断言 role 现读用；与 run.agent 反查同一归一单点零双源）。
 func AgentRefName(v string) string {
 	s := strings.TrimSpace(v)
@@ -385,10 +385,10 @@ func parsePhaseNode(n yaml.Node) (NodeView, bool) {
 			NodeExecute    string         `yaml:"nodeExecute"`
 			Params         map[string]any `yaml:"params"`
 			Executor       ExecutorDecl   `yaml:"executor"`
-			Provider       string         `yaml:"provider"`  // issue #324：unit=agent 的 provider 词形（openai-cli——scheme flow 节点既有字段，本解析为引擎消费新增投影）
+			Provider       string         `yaml:"provider"`  // issue #324：unit=agent 的 provider 形态（openai-cli——scheme flow 节点既有字段，本解析为引擎消费新增投影）
 			Pool           string         `yaml:"pool"`      // R17：节点挂 Pool（如 pool/agent-pool）——装配层 pool 解析器消费
 			Selector       string         `yaml:"selector"`  // R17：选择规则（如 selector/default；缺省 default）
-			Model          string         `yaml:"model"`     // issue #324：模型词形
+			Model          string         `yaml:"model"`     // issue #324：模型形态
 			ModelTier      string         `yaml:"modelTier"` // issue #324：模型档（low|standard|high）
 			RefDocs        []string       `yaml:"refDocs"`
 			RefRules       []string       `yaml:"refRules"`
@@ -457,7 +457,7 @@ func parsePhaseNode(n yaml.Node) (NodeView, bool) {
 
 // DocsSpecs 文档面 spec 解析（装配适配）：lookup 由装配层注入（文档库读面按名取 Workflow
 // 对象原文），本包只做 spec.phases/spec.transitions 声明 → 投影的映射（引擎不感知 git
-// 后端）。零缓存：每次解析现读现投（单次 lookup——相位与表同源同拍）。防御面：lookup
+// 后端）。零缓存：每次解析现读现投（单次 lookup——相位与表同源同轮）。防御面：lookup
 // 未命中/原文不可解析/未声明=零投影（零值 SpecView）。
 type DocsSpecs struct {
 	Lookup func(name string) (raw []byte, ok bool)
@@ -507,7 +507,7 @@ func (d DocsSpecs) ResolveSpec(name string) SpecView {
 	}
 	// #16 执行 agent 锚（run 投影随行——Agent 对象页按 agent 反查相关运行）：
 	// spec.agent 优先 → spec.services.agent → spec.services.involved 首个可归一引用。
-	// 全缺席=空（诚实缺席，不把 workflow 名/Owner 冒充 agent）。
+	// 全缺席=空（诚实缺席，不把 workflow 名/Owner 谎称 agent）。
 	view.Agent = strings.TrimSpace(doc.Spec.Agent)
 	if view.Agent == "" {
 		view.Agent = strings.TrimSpace(doc.Spec.Services.Agent)
@@ -521,7 +521,7 @@ func (d DocsSpecs) ResolveSpec(name string) SpecView {
 		}
 	}
 	// plan session adapter 投影（workflow.md §9c）：显式 enabled=true 或声明了 agent/outputs
-	// 即视为已声明（缺省 enabled=false=零翻转——不把空声明冒充点亮）。节点侧 outputs 仍以
+	// 即视为已声明（缺省 enabled=false=零翻转——不把空声明谎称点亮）。节点侧 outputs 仍以
 	// 各 plan-design 节点的 outputs 为准；adapter.outputs=全局缺省产物集。
 	if ps := doc.Spec.PlanSession; (ps.Enabled != nil && *ps.Enabled) || ps.Agent != "" || len(ps.Outputs) > 0 {
 		enabled := ps.Enabled != nil && *ps.Enabled
@@ -588,8 +588,8 @@ func (d DocsSpecs) ResolveSpec(name string) SpecView {
 	}
 	// 收尾策略与 postActions 投影（解释器通用收尾动作）。BugDoc invalidate 语义裁定
 	// （T-ENG-01——workflow.md BugDoc invalidate 节）：
-	//   - 显式 bugDocPolicy 原样投影（invalidate|delete|keep 三词形）；
-	//   - cleanTempBugDoc=true 旧词形曾是 delete——按裁定改投 invalidate（标记失效不删：
+	//   - 显式 bugDocPolicy 原样投影（invalidate|delete|keep 三形态）；
+	//   - cleanTempBugDoc=true 旧形态曾是 delete——按裁定改投 invalidate（标记失效不删：
 	//     证据留存，BugDoc 落 label core/invalidated=true / spec.status=invalidated）；
 	//   - cleanTempBugDoc=false → keep（保留原样不标记）；
 	//   - 双缺省（都未声明）→ 缺省 invalidate（缺省路径=标记失效，不是删除也不是裸保留）。
@@ -607,7 +607,7 @@ func (d DocsSpecs) ResolveSpec(name string) SpecView {
 	if len(doc.Spec.Regression.PostActions) > 0 {
 		view.PostActions = doc.Spec.Regression.PostActions
 	}
-	// #39/#42 + H1/H2/H3 四声明面投影（零值=未声明；三词形 mode/onFail/command 原样保留，
+	// #39/#42 + H1/H2/H3 四声明面投影（零值=未声明；三形态 mode/onFail/command 原样保留，
 	// 消费在 verifygate/advance，不在解析侧解释语义）。
 	if v := doc.Spec.Verification; v.Mode != "" || v.Connector != "" || v.Op != "" || v.OnFail != "" || v.MaxRetryLoops > 0 || v.MaxVerifyRetries > 0 || len(v.Conditions) > 0 {
 		view.Verification = VerificationView{Mode: v.Mode, Connector: v.Connector, Op: v.Op,
@@ -636,7 +636,7 @@ func (d DocsSpecs) ResolveSpec(name string) SpecView {
 }
 
 // docsBrakesDecl 文档原文的 spec.brakes 声明形态（scheme.yaml Workflow spec brakes 键——
-// cooldown 时长词形+maxMutationsPerTick 计数；avoidRepeatFix 随 DriftReport 回归声明面顺延，
+// cooldown 时长形态+maxMutationsPerTick 计数；avoidRepeatFix 随 DriftReport 回归声明面顺延，
 // 本段不解析不投影）。形态合法性由写路径 scheme 校验闸门承担，此处只做声明→收紧值的映射。
 type docsBrakesDecl struct {
 	Spec struct {
@@ -671,7 +671,7 @@ func (d DocsSpecs) ResolveBrakes(name string) (Brakes, bool) {
 	if decl.Cooldown != "" {
 		dur, err := time.ParseDuration(decl.Cooldown)
 		if err != nil {
-			return Brakes{}, false // 词形非法=未声明口径（写路径校验闸门是形态权威）
+			return Brakes{}, false // 形态非法=未声明口径（写路径校验闸门是形态权威）
 		}
 		b.Cooldown = dur
 	}

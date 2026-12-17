@@ -1,8 +1,8 @@
-/* issue289-docfix.test.mjs —— issue #289 文档页「AI 修文档」通道 + 新会话 405 词形：
+/* issue289-docfix.test.mjs —— issue #289 文档页「AI 修文档」通道 + 新会话 405 形态：
  * ① coreFaces 补 docFix 兜底（宿主缺席时通道在——不再「__CC.chatFaces.docFix 缺席」恒灰）；
- * ② docFix 通路：create→send→transcript 轮询取助手全文（fetch 桩）；403/405=显式错误词形；
- * ③ docFixPromptOf / docFixTextOf 纯函数词形；
- * ④ sessionCreateErrorWordOf：405=只读禁写词形（不再裸「新会话创建失败（405）」）。 */
+ * ② docFix 通路：create→send→transcript 轮询取助手全文（fetch 桩）；403/405=显式错误形态；
+ * ③ docFixPromptOf / docFixTextOf 纯函数形态；
+ * ④ sessionCreateErrorWordOf：405=只读禁写形态（不再裸「新会话创建失败（405）」）。 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -19,7 +19,7 @@ test('docFixPromptOf：意图+对象锚+正文基线（只要求回全文）', (
   assert.match(p, /只输出修订后的全文/);
 });
 
-test('docFixTextOf：取末条助手文本；不认识的词形=空串', () => {
+test('docFixTextOf：取末条助手文本；不认识的形态=空串', () => {
   const data = { events: [
     { source: { kind: 'user' }, content: [{ type: 'text', text: '帮我修文档' }] },
     { source: { kind: 'assistant' }, content: [{ type: 'text', text: '修订全文……' }] },
@@ -62,7 +62,7 @@ test('coreFaces.docFix：create→send→transcript 全链取回建议（fetch �
   }
 });
 
-test('coreFaces.docFix：create 403/405 = 显式原因词形（只读会话，不装可用）', async () => {
+test('coreFaces.docFix：create 403/405 = 显式原因形态（只读会话，不装可用）', async () => {
   const orig = globalThis.fetch;
   globalThis.fetch = async () => ({ status: 405, json: async () => ({}) });
   try {
@@ -79,7 +79,7 @@ test('coreFaces.docFix：create 403/405 = 显式原因词形（只读会话，�
   assert.match(docFixDeniedError(405).message, /405/);
 });
 
-test('sessionCreateErrorWordOf：405=只读禁写词形；其它状态=空（沿用裸词形）', () => {
+test('sessionCreateErrorWordOf：405=只读禁写形态；其它状态=空（沿用裸形态）', () => {
   assert.match(sessionCreateErrorWordOf(405), /405.*只读会话禁写/);
   assert.match(sessionCreateErrorWordOf(403), /403.*写面被拒/);
   assert.match(sessionCreateErrorWordOf(401), /401.*需要登录/);

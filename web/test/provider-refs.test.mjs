@@ -34,7 +34,7 @@ spec:
 test('出边：密钥只出引用名 + connector + 声明的 refs', () => {
   const out = outRefsOf('Provider', FEISHU_YAML);
   const byType = Object.fromEntries(out.map((r) => [r.type, r.value]));
-  assert.equal(byType.secret, 'secret:im/feishu-app', '密钥引用只出 secret:<name> 词形');
+  assert.equal(byType.secret, 'secret:im/feishu-app', '密钥引用只出 secret:<name> 形态');
   assert.equal(byType.rotation, '90d');
   assert.equal(byType.connector, 'connectops-feishu');
   assert.equal(byType.ref, 'ops/http-api');

@@ -12,7 +12,7 @@ import (
 )
 
 // authTestServer 带 env token 的最小查询面（写面全 405（applier nil）——405 在 401 之后，
-// 未认证先 401 拦截；认证后到达 handler 的 405 即中间件放行的证据词形）。
+// 未认证先 401 拦截；认证后到达 handler 的 405 即中间件放行的证据形态）。
 func authTestServer(t *testing.T, token string, opts ...Option) *httptest.Server {
 	t.Helper()
 	sch, err := scheme.Load([]byte(fixture))
@@ -37,7 +37,7 @@ func TestAuthWriteWithoutToken401(t *testing.T) {
 	var body map[string]any
 	_ = json.NewDecoder(res.Body).Decode(&body)
 	if body["error"] != "unauthorized" {
-		t.Fatalf("401 词形 error=unauthorized，got %v", body)
+		t.Fatalf("401 形态 error=unauthorized，got %v", body)
 	}
 	if !strings.Contains(body["hint"].(string), "Bearer") {
 		t.Fatalf("401 hint 应提示 Bearer/?token=，got %v", body["hint"])
@@ -127,7 +127,7 @@ func TestAuthSecretsGetLocked(t *testing.T) {
 	}
 	res2.Body.Close()
 	if res2.StatusCode == http.StatusUnauthorized {
-		t.Fatalf("带 token 的秘密读面应放行（503=面缺席词形），got 401")
+		t.Fatalf("带 token 的秘密读面应放行（503=面缺席形态），got 401")
 	}
 }
 

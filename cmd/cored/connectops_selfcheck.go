@@ -1,10 +1,10 @@
 // connectops_selfcheck.go —— connectops 执行面启动自检（#228）。
 //
-// 背景（2026-12-01 活体）：cored 启动缺 CORE_SYSTEM_CONNECTOPS_RUN → connectops 执行=off，
-// 129 个 Feedback-converged run 零回评、GitHub 零评论，且只有启动日志一行、无人可见。
+// 背景（2026-12-01 实际）：cored 启动缺 CORE_SYSTEM_CONNECTOPS_RUN → connectops 执行=off，
+// 129 个 Feedback-converged run 零回帖、GitHub 零评论，且只有启动日志一行、无人可见。
 // 本文件把「配置缺席」从日志行升级为可见事件：connectops=off 且 workflow 声明里存在交付类
 // 节点（issue-comment/issue-close/repo-push/release-publish）时发一条 Escalate（level=error，
-// 稳定 dedup 键防重启风暴）——可见性靠事件，不靠人读日志。
+// 稳定 dedup 键防重复启风暴）——可见性靠事件，不靠人读日志。
 //
 // 落点 fail-closed 由引擎侧保证（internal/workflow/advance.go：交付节点遇 ConnectOpsRunner
 // 缺席显式失败终态），本自检只负责启动期可见性；事件发布 best-effort——失败只 stderr 注记，
@@ -27,7 +27,7 @@ import (
 // （signal_miss.go 同口径——跨仓 scheme 声明面不在本 issue 最小改动面内），显式 level=error。
 const connectOpsSelfCheckEventType = "Escalate"
 
-// deliveryNodeHit 一个 workflow 声明面的交付类 connectops 节点（自检留痕词形）。
+// deliveryNodeHit 一个 workflow 声明面的交付类 connectops 节点（自检留痕形态）。
 type deliveryNodeHit struct {
 	Workflow string
 	Node     string
@@ -105,7 +105,7 @@ func connectOpsStartupCheck(repo repository.Repository, bus *eventbus.Bus, sch *
 		Type:     connectOpsSelfCheckEventType,
 		Involved: involved,
 		Level:    "error",
-		// 稳定键：同一批声明跨重启/多拍只回执一次（#88 语义 dedup 同因合并）。
+		// 稳定键：同一批声明跨重启/多轮只回执一次（#88 语义 dedup 同因合并）。
 		DedupKey: "connectops-off-delivery-decl:" + strings.Join(parts, ","),
 	}, eventpub.SourceSystem); err != nil {
 		logf("connectops 启动自检 Escalate 发布失败（stderr 已留痕，落点仍 fail-closed）: %v", err)

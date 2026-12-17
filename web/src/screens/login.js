@@ -102,8 +102,8 @@ export function loginScreenHtml(errorText = '') {
 
 /** 顶栏登录态（异步注水；已登录=用户名+退出；凭据在账但 me 拒=权限不足仍显已登录面）。
  * #307：token 会话也要被顶栏消费——usersys 票与 env-token cookie 任一认账即显已登录；
- * 单机免鉴权部署（SSO/token 鉴权双关）=「本地操作员·免登录」词形，不再挂无意义的「登录」按钮
- * （登录点了也无人验收凭据——正是 #307 实证的「toast 已登录、右上角仍显登录」词形矛盾的根）。 */
+ * 单机免鉴权部署（SSO/token 鉴权双关）=「本地操作员·免登录」形态，不再挂无意义的「登录」按钮
+ * （登录点了也无人验收凭据——正是 #307 实证的「toast 已登录、右上角仍显登录」形态矛盾的根）。 */
 export async function paintAuthControl(root, ctx) {
   if (!root || !ctx || !ctx.api) return;
   const slot = root.querySelector('[data-auth-slot]');
@@ -112,9 +112,9 @@ export async function paintAuthControl(root, ctx) {
   try {
     const r = await ctx.api.usersMe();
     if (r && r.ok && r.data && r.data.user) me = r.data;
-  } catch { /* 读失败=未登录词形 */ }
+  } catch { /* 读失败=未登录形态 */ }
   if (!slot.isConnected) return;
-  /* #292：探测有果才亮槽位——首帧不再有「绿点在线 + 登录」并存的词形矛盾。 */
+  /* #292：探测有果才亮槽位——首帧不再有「绿点在线 + 登录」并存的形态矛盾。 */
   slot.hidden = false;
   if (me) {
     rememberSubject(me);
@@ -128,12 +128,12 @@ export async function paintAuthControl(root, ctx) {
   }
   /* #307：me 无果时先探部署鉴权形态——SSO 与 token 鉴权双关=单机免鉴权（写面本开放），
    * 显「本地操作员·免登录」而非「登录」假入口；token 鉴权在开而票无效=真未登录（清残留主体）。
-   * 兼容旧后端：tokenAuth 字段缺席（二进制未升级）+ SSO 未配置=同按免鉴权词形。 */
+   * 兼容旧后端：tokenAuth 字段缺席（二进制未升级）+ SSO 未配置=同按免鉴权形态。 */
   let auth = null;
   try {
     const r = await ctx.api.authStatus();
     if (r && r.ok && r.data) auth = r.data;
-  } catch { /* 探测失败=按未登录词形 */ }
+  } catch { /* 探测失败=按未登录形态 */ }
   if (auth && auth.configured === false && auth.tokenAuth !== true && auth.authGate !== true) {
     slot.innerHTML = '<span class="topbar-user" data-auth-user title="' + esc(tr('单机免鉴权部署——写面开放，无需登录')) + '">' +
       esc(tr('本地操作员')) + '</span><span class="chip mute tiny">' + esc(tr('免登录')) + '</span>';
@@ -227,7 +227,7 @@ export function render(el, ctx) {
           if (st && st.ok && st.data && st.data.tokenAuth === false) {
             if (tokenMsg) tokenMsg.textContent = tr('部署未启用 token 鉴权（写面本开放）——按免登录继续');
           }
-        } catch { /* 状态探测失败=按既有词形继续 */ }
+        } catch { /* 状态探测失败=按既有形态继续 */ }
         ok = true; // probe 放行=cookie 已生效（probe 自身 401 已由 api.js 豁免跳转——本页在 login）
       }
       if (!ok) { if (tokenMsg) tokenMsg.textContent = tr('登录失败：') + String(r.error || r.status); return; }

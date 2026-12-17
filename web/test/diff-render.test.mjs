@@ -27,7 +27,7 @@ test('safeHref：白名单 http(s)/相对路径；javascript:/data: 封死', () 
   assert.equal(safeHref(''), '');
 });
 
-test('trunc / relAge：截断保词形；不可解析=空串', () => {
+test('trunc / relAge：截断保形态；不可解析=空串', () => {
   assert.equal(trunc('abcdef', 3), 'abc…');
   assert.equal(trunc('abc', 5), 'abc');
   assert.equal(relAge('not-a-time'), '');
@@ -47,7 +47,7 @@ test('diffLines：增删行与上下文压缩', () => {
   assert.equal(hunksOf(rows), 1);
 });
 
-test('diffLines：无差异=诚实空词形', () => {
+test('diffLines：无差异=诚实空形态', () => {
   const rows = diffLines('same\nlines', 'same\nlines');
   assert.deepEqual(rows, [{ t: 'ctx', s: '（无差异）' }]);
 });
@@ -121,10 +121,10 @@ test('yamlToCards：值全转义（零原文直插）+ 字段卡结构', () => {
 });
 
 test('yamlToCards：嵌套子卡 + 深度有界', () => {
-  // 5 层嵌套：第 5 层对象进入归并词形（depth ≥4——根卡为 depth 0）
+  // 5 层嵌套：第 5 层对象进入归并形态（depth ≥4——根卡为 depth 0）
   const deep = { a: { b: { c: { d: { e: { f: 'deep' } } } } } };
   const html = yamlToCards(Object.entries(deep).map(([k, v]) => k + ': ' + JSON.stringify(v)).join('\n'));
-  assert.ok(html.includes('（嵌套结构见「YAML」）'), '深度 ≥4 归并到折叠次级词形');
+  assert.ok(html.includes('（嵌套结构见「YAML」）'), '深度 ≥4 归并到折叠次级形态');
 });
 
 test('rawDisclosure：标题与内容全转义', () => {

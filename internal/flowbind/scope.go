@@ -52,16 +52,16 @@ type ScopeBlockedBlock struct {
 	EventID    string // 事件 id（可回指 event_log）
 	Type       string // 事件类型
 	Face       string // 拦截面：dispatch（派发闸）/consume（消费闸）
-	Reason     string // 未放行因由（no-agent=锚不在册 / undeclared=未声明保守缺省 / out-of-declaration=声明外）
+	Reason     string // 未放行原因（no-agent=锚不在册 / undeclared=未声明保守缺省 / out-of-declaration=声明外）
 }
 
-// BlockedNote 拦截告警的人读词形（装配层 log.Printf 用；单点拼装零字面量散用）。
+// BlockedNote 拦截告警的人读形态（装配层 log.Printf 用；单点拼装零字面量散用）。
 func (b ScopeBlockedBlock) BlockedNote() string {
-	return fmt.Sprintf("scope 闸拦截 face=%s agent=%s scope=%s type=%s event=%s 因由=%s",
+	return fmt.Sprintf("scope 闸拦截 face=%s agent=%s scope=%s type=%s event=%s 原因=%s",
 		b.Face, b.Agent, b.EventScope, b.Type, b.EventID, b.Reason)
 }
 
-// 拦截因由词汇（闭合集——闸内判定产物，测试锚定）。
+// 拦截原因词汇（闭合集——闸内判定产物，测试锚定）。
 const (
 	BlockReasonNoAgent          = "no-agent"           // Agent 锚不在册（解析未命中）
 	BlockReasonUndeclared       = "undeclared"         // 在册但未声明 eventScopes——保守缺省外
@@ -75,7 +75,7 @@ const (
 // ScopeIsolationResolver scope 隔离级解析面（T-ENG-01 scope-system.md §5.1——装配层注入
 // scheme.Isolation 同源闭包；nil=装配缺口——闸恒拒绝并告警的既有口径不降级）。
 type ScopeIsolationResolver interface {
-	// Isolation 按事件 scope 返回隔离级词形（soft|hard——未注册默认 soft）。
+	// Isolation 按事件 scope 返回隔离级形态（soft|hard——未注册默认 soft）。
 	Isolation(scope string) string
 }
 
@@ -109,9 +109,9 @@ func (g *AgentScopeGate) SoftCross() int64 {
 
 // Allow 判事件 scope 是否可投递/可消费（eventScope ∈ agent 声明集）。判定口径：
 //
-//	① 锚不在册（ok=false）       → 只收 global（保守缺省，因由 no-agent）
-//	② 在册未声明 eventScopes     → 只收 global/自身 scope（规则 19② 保守缺省，因由 undeclared）
-//	③ 已声明                     → eventscope.Match(patterns, scope)（因由 out-of-declaration）
+//	① 锚不在册（ok=false）       → 只收 global（保守缺省，原因 no-agent）
+//	② 在册未声明 eventScopes     → 只收 global/自身 scope（规则 19② 保守缺省，原因 undeclared）
+//	③ 已声明                     → eventscope.Match(patterns, scope)（原因 out-of-declaration）
 //
 // 拦截（返回 false）必经 OnBlocked 告警（nil Resolver 同口径——装配缺口也可见不静默）。
 func (g *AgentScopeGate) Allow(eventScope, agent string) bool {
@@ -128,7 +128,7 @@ func (g *AgentScopeGate) Allow(eventScope, agent string) bool {
 }
 
 // Judge 判定（不带告警副作用——消费闸逐行过滤用：行级拦截告警会刷屏，消费闸只在
-// 请求级注记一次）。返回 (放行, 拦截因由)；放行时因由空。
+// 请求级注记一次）。返回 (放行, 拦截原因)；放行时原因空。
 func (g *AgentScopeGate) Judge(eventScope, agent string) (bool, string) {
 	if g.Resolver == nil {
 		return false, BlockReasonNoAgent // 装配不完整=宁拒不降级（告警由调用方承担）
@@ -167,7 +167,7 @@ func (g *AgentScopeGate) Judge(eventScope, agent string) (bool, string) {
 }
 
 // JudgeConsume 消费闸行级判定（Face=consume 的告警变体；apiserver 逐行过滤用 Judge，
-// 请求级注记用本词形拼装）。
+// 请求级注记用本形态拼装）。
 func (g *AgentScopeGate) JudgeConsume(eventScope, agent string) (bool, ScopeBlockedBlock) {
 	allowed, reason := g.Judge(eventScope, agent)
 	if allowed {

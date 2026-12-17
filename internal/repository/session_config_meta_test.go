@@ -2,7 +2,7 @@ package repository
 
 import "testing"
 
-// ParseSidecarMeta 侧车只读投影（2026-11-28 metadatainfo 上屏批）三词形+缺席诚实。
+// ParseSidecarMeta 侧车只读投影（2026-11-28 metadatainfo 展示批）三形态+缺席诚实。
 func TestParseSidecarMeta(t *testing.T) {
 	content := `# 元数据侧车（R-DOC-6）：正文以同名 .md 为准；导出/GitHub 镜像保留
 tags:
@@ -23,13 +23,13 @@ importance: 93
 		t.Fatalf("4 tags, got %d: %+v", len(tags), tags)
 	}
 	if tags[0].Tag != "console" || tags[0].TagType != "surface" {
-		t.Fatalf("map 词形解析错: %+v", tags[0])
+		t.Fatalf("map 形态解析错: %+v", tags[0])
 	}
 	if tags[2].Tag != "ux" || tags[2].TagType != "domain" {
-		t.Fatalf("domain:b 前缀词形解析错: %+v", tags[2])
+		t.Fatalf("domain:b 前缀形态解析错: %+v", tags[2])
 	}
 	if tags[3].Tag != "bare" || tags[3].TagType != "" {
-		t.Fatalf("bare 词形解析错: %+v", tags[3])
+		t.Fatalf("bare 形态解析错: %+v", tags[3])
 	}
 	if _, _, ok := ParseSidecarMeta("# 只有注释\n"); ok {
 		t.Fatal("两缺应 ok=false")

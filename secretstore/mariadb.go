@@ -1,7 +1,7 @@
 // mariadb.go —— 秘密库 MariaDB 后端（issue #268：secrets.db ↔ database secrets 一一
 // 对应）。同接口同语义：Set/Secret/List/Count/Resolve 全通；脱敏红线与单写者口径不变。
 // 凭据值经 DSN 传输面走 MySQL 协议（部署侧建议 TLS：DSN tls=true/ skip-verify 按部署
-// 决策——本层不代选）。DML upsert 词形经 sqlcompat 方言层翻译；DDL 显式 MariaDB 词形。
+// 决策——本层不代选）。DML upsert 形态经 sqlcompat 方言层翻译；DDL 显式 MariaDB 形态。
 package secretstore
 
 import (
@@ -13,7 +13,7 @@ import (
 
 // OpenMariaDB 打开（必要时建表）秘密库 MariaDB 后端。dsn=go-sql-driver DSN，尾段
 // database 即 secrets 库（部署侧预建；可用 sqlcompat.PerDatabase 从 CORE_SYSTEM_DB_DSN
-// 派生）。path 诊断词=DSN 去凭据词形（不落明文凭据进 stderr——秘密面脱敏延伸到装配锚）。
+// 派生）。path 诊断词=DSN 去凭据形态（不落明文凭据进 stderr——秘密面脱敏延伸到装配锚）。
 func OpenMariaDB(dsn string) (*Store, error) {
 	db, err := sqlcompat.Open(sqlcompat.MariaDB, dsn)
 	if err != nil {
@@ -28,7 +28,7 @@ func OpenMariaDB(dsn string) (*Store, error) {
 	return s, nil
 }
 
-// migrateMariaDB 幂等建表（MariaDB 词形——与 sqlite migrate 同表同列集）。
+// migrateMariaDB 幂等建表（MariaDB 形态——与 sqlite migrate 同表同列集）。
 func (s *Store) migrateMariaDB() error {
 	const ddl = `
 CREATE TABLE IF NOT EXISTS secret (
@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS secret (
 	return nil
 }
 
-// sanitizeDSN DSN 脱敏词形（user:pass@tcp(host)/db → user:***@tcp(host)/db——诊断面
+// sanitizeDSN DSN 脱敏形态（user:pass@tcp(host)/db → user:***@tcp(host)/db——诊断面
 // 不携明文凭据）。
 func sanitizeDSN(dsn string) string {
 	i := strings.Index(dsn, ":")

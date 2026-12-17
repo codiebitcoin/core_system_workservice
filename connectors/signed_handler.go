@@ -20,7 +20,7 @@ import (
 type SignedOpsHandler struct {
 	SchemeName string           // 期望 ops_scheme_name（签名第三参绑定，防跨 scheme 重放）
 	Key        string           // 与 init --key 同一 key（部署配置面注入，不进信封/日志）
-	Executor   ChannelExecutor  // op 真执行面（builtin/cli/http 任一）
+	Executor   ChannelExecutor  // op 实际执行面（builtin/cli/http 任一）
 	Contract   *ConnectorScheme // 可选契约（non-nil 时响应按 out 形状机械对账）
 	Skew       time.Duration    // 时间窗（<=0=DefaultSigSkew）
 	Guard      *ReplayGuard     // 重放闸（nil=不拦；参考实现默认挂接）

@@ -4,7 +4,7 @@
  * 契约：①新会话发送=create+send 各一次，成功才清草稿且转录出现 user 气泡；
  * ②失败显式报错（状态+原因）并保留草稿，绝不静默；③发送面缺席/会话面不可达时
  * 输入前即禁用发送并给出原因文案（title 与注记同源）。
- * 本测试零真实网络、零内网地址/凭据词形。 */
+ * 本测试零真实网络、零内网地址/凭据形态。 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -70,7 +70,7 @@ function quietTimers() {
   return () => { globalThis.setTimeout = orig; };
 }
 
-test('#256 新会话发送：create+send 各一次，成功才清草稿且 user 气泡上屏', async () => {
+test('#256 新会话发送：create+send 各一次，成功才清草稿且 user 气泡展示', async () => {
   resetChat();
   const { el, ta, note, btn, col } = fakeEl('ping');
   const calls = [];

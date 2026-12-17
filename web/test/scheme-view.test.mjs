@@ -21,17 +21,17 @@ test('#方案组件：结构化分组默认全折叠（无 open 属性），逐�
   const html = schemeViewHtml(OPTS);
   assert.match(html, /<details class="settings-scheme-group"><summary>/, '分组 details 在场');
   assert.doesNotMatch(html, /<details class="settings-scheme-group"[^>]*\bopen\b/, '分组默认零 open（全折叠）');
-  assert.doesNotMatch(html, /<details class="settings-scheme-text"[^>]*\bopen\b/, '旧「文字版置顶展开」词形退役');
+  assert.doesNotMatch(html, /<details class="settings-scheme-text"[^>]*\bopen\b/, '旧「文字版置顶展开」形态退役');
 });
 
 test('#方案组件：右侧=自适应高度只读 textarea 落 YAML 全文', () => {
   const html = schemeViewHtml(OPTS);
-  assert.match(html, /<textarea class="scheme-yaml-text" readonly spellcheck="false" data-scheme-yaml>/, 'textarea 词形在场');
+  assert.match(html, /<textarea class="scheme-yaml-text" readonly spellcheck="false" data-scheme-yaml>/, 'textarea 形态在场');
   assert.match(html, /spec:\n/, 'YAML 全文入 textarea');
-  assert.doesNotMatch(html, /<pre class="md-pre"><code>/, '旧 pre 词形退役');
+  assert.doesNotMatch(html, /<pre class="md-pre"><code>/, '旧 pre 形态退役');
 });
 
-test('#方案组件：值映射——bool→开关词形；ref 词形→data-go 链接 chip（doc/:kind/:scope/:name）', () => {
+test('#方案组件：值映射——bool→开关形态；ref 形态→data-go 链接 chip（doc/:kind/:scope/:name）', () => {
   const html = schemeViewHtml(OPTS);
   assert.match(html, />开启</, 'true→开启');
   assert.match(html, />关闭</, 'false→关闭');
@@ -51,7 +51,7 @@ test('#方案组件：「在会话中编辑」钮=ref 结构化目标 JSON（dat
   assert.match(cmp, /修改值/, 'compare 画修改值列');
 });
 
-test('#方案组件：schemeEditTargetOf——ref 词形才给目标，杂值=null（零编造）', () => {
+test('#方案组件：schemeEditTargetOf——ref 形态才给目标，杂值=null（零编造）', () => {
   assert.deepEqual(schemeEditTargetOf('Scheme/builtin/default')?.kind, 'Scheme');
   assert.equal(schemeEditTargetOf('not-a-ref'), null);
   assert.equal(schemeEditTargetOf(''), null);

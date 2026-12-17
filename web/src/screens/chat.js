@@ -62,7 +62,7 @@ export function filterByAgent(items, agent) {
   if (!scoped) return { items: list, scoped: false };
   return { items: list.filter((s) => field(s) === a), scoped: true };
 }
-/** 会话条目点击深链：#/session/:id（id 整段编码——与 sessionDeepLink 同词形）。 */
+/** 会话条目点击深链：#/session/:id（id 整段编码——与 sessionDeepLink 同形态）。 */
 export function sessionOpenRoute(id) {
   const v = String(id == null ? '' : id).trim();
   return v ? 'session/' + encodeURIComponent(v) : '';
@@ -628,7 +628,7 @@ function dialogScreen(el, ctx) {
   if (sendBtn && textTa) {
     sendBtn.addEventListener('click', () => {
       if (sendBtn.dataset.mode === 'steer' && CHAT.state && CHAT.state.running === true) {
-        // 运行中=同位「停止」（C-02；插话走 Enter——同位双词形不互斥）
+        // 运行中=同位「停止」（C-02；插话走 Enter——同位双形态不互斥）
         doStop(el, f);
       } else {
         doSend(el, f);
@@ -720,7 +720,7 @@ function dialogScreen(el, ctx) {
   }, 3500);
 }
 
-/* 会话清单节流刷新（轮询侧 1/4 拍刷一次——行侧不每拍全量重绘）。 */
+/* 会话清单节流刷新（轮询侧 1/4 轮刷一次——行侧不每轮全量重绘）。 */
 let sessTick = 0;
 function refreshSessionsSoon(el, f) {
   sessTick++;
@@ -729,11 +729,11 @@ function refreshSessionsSoon(el, f) {
 }
 
 /** #/chat（list 全屏）与 #/chat/:agent、#/session/:id（详情页）—— #207 两级路由单入口分派。
- * 判别：只有会话 id 词形（uuid，含 session- 前缀）或 #/session/:id 才进详情；其余
- * （默认入口 + agent 词形如 core-headless + 旧深链）一律落 list——「默认 chat / core-headless
+ * 判别：只有会话 id 形态（uuid，含 session- 前缀）或 #/session/:id 才进详情；其余
+ * （默认入口 + agent 形态如 core-headless + 旧深链）一律落 list——「默认 chat / core-headless
  * 页先展示 list」，不直接跳某条会话。 */
 export function render(el, ctx) {
-  /* #207：#/chatlist[/:agent]=list 一等词形（点会话名落清单页，不落详情页）。 */
+  /* #207：#/chatlist[/:agent]=list 一等形态（点会话名落清单页，不落详情页）。 */
   const routeName = String(ctx.route || '');
   const listAgent = listAgentOf(routeName, ctx.params);
   if (routeName === 'chat' && sessionStorage?.getItem('__CC_CHAT_EDIT_TARGET__')) { dialogScreen(el, ctx); return; } /* 「在会话中编辑」落点：staged 目标直开编辑会话 */

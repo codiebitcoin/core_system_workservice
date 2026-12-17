@@ -5,15 +5,15 @@
  * 编辑权威入口=对象工作台 Scheme 对象编辑器（apply/designAck 闸 + sch.Replace 热刷新）。
  * 本文件保留：①白名单键元信息表纯函数 schemeTunableMetaHtml（对象编辑器侧栏复用，
  * 数据源仍=GET /v1/scheme/tunable——当前值/生效（热/装配期）/说明）；②tunable diff/
- * 收集纯函数与 GET/POST 词形文档（后端 tunable API 保留不删——闸与审计照旧）。
+ * 收集纯函数与 GET/POST 形态文档（后端 tunable API 保留不删——闸与审计照旧）。
  *
- * #290 原始词形（API 契约，后端照旧）：「scheme 中如何修改 6 个核心开发的并发……用浏览器
+ * #290 原始形态（API 契约，后端照旧）：「scheme 中如何修改 6 个核心开发的并发……用浏览器
  * 操作」——taskScheduler.perService/perRepo/maxConcurrent 等可调字段此前只能 ssh sed
  * scheme-runtime.yaml + pkill cored 红线重启。本屏把编辑入口搬到浏览器：
  *   ① GET /v1/scheme/tunable 白名单表单（int 输入/bool 勾选、当前值预填、
  *      热生效 vs 需重启徽标、desc 说明）；
  *   ② save 只 POST 变更字段（diff 快照——进入时快照初值，提交时只带差异叶子）；
- *   ③ 结果 note 显示 applied 数 + backup 路径 + 生效词形（下一拍生效零重启）；
+ *   ③ 结果 note 显示 applied 数 + backup 路径 + 生效形态（下一轮生效零重启）；
  *   ④ 405 只读错误原样呈现（不静默）；writable=false 禁用输入并明示原因；
  *      GET 失败显示诚实错误 */
 
@@ -24,14 +24,14 @@ import { bindSchemeCoverage, coverageTableHtml } from './design-facet.js';
 
 export const SCHEME_TUNABLE_ROUTE = 'scheme-tunable';
 
-/* 白名单叶词形（与后端 schemeTunableWhitelist 同源——后端是唯一权威，本表只做渲染顺序） */
+/* 白名单叶形态（与后端 schemeTunableWhitelist 同源——后端是唯一权威，本表只做渲染顺序） */
 const LEAVES = ['enabled', 'maxConcurrent', 'perService', 'perRepo', 'maxAttempts'];
 
-/** 屏主体 HTML（纯函数，测试直投）。data 为 GET /v1/scheme/tunable 载荷；err 为读取失败词形。 */
+/** 屏主体 HTML（纯函数，测试直投）。data 为 GET /v1/scheme/tunable 载荷；err 为读取失败形态。 */
 export function schemeTunableScreenHtml(data, opts = {}) {
   const head = '<div class="screen-head"><h2>' + esc(tr('scheme 可调字段')) + '</h2>' +
     '<div class="small faint">#290 · spec.runtime.taskScheduler 白名单 · ' +
-    esc(tr('调度器每拍热读，保存后下一拍生效零重启')) + '</div></div>';
+    esc(tr('调度器每轮热读，保存后下一轮生效零重启')) + '</div></div>';
   if (opts.error) {
     /* GET 失败=诚实错误态。 */
     return head + '<div class="note error" data-st-error>' +
@@ -47,7 +47,7 @@ export function schemeTunableScreenHtml(data, opts = {}) {
     const leaf = f.path ? f.path.replace(/^taskScheduler\./, '') : '';
     const v = values[leaf];
     const hot = f.hotReload
-      ? '<span class="pill" data-st-hot title="' + esc(tr('调度器每拍 ConfigOf 现读，保存即下一拍生效')) + '">' + esc(tr('热生效')) + '</span>'
+      ? '<span class="pill" data-st-hot title="' + esc(tr('调度器每轮 ConfigOf 现读，保存即下一轮生效')) + '">' + esc(tr('热生效')) + '</span>'
       : '<span class="pill faint" data-st-cold>' + esc(tr('需重启')) + '</span>';
     let input;
     if (f.type === 'bool') {
@@ -98,7 +98,7 @@ export function tunableDiffValues(base, now) {
     if (leaf === 'enabled') {
       if (b !== n) out[leaf] = n; // bool：翻转才算变更
     } else {
-      const bn = Number(n); // int：数值化比对（表单词形恒字符串，GET 快照是数字）
+      const bn = Number(n); // int：数值化比对（表单形态恒字符串，GET 快照是数字）
       if (!Number.isFinite(bn) || Number(b) === bn) continue;
       out[leaf] = bn;
     }
@@ -119,10 +119,10 @@ export function tunableCollectForm(root) {
 /** #304 白名单键元信息表（纯函数，测试直投）：对象工作台 Scheme 对象编辑器侧栏复用——
  * 独立页退役后，白名单键的「当前值 / 生效（热/装配期）/ 说明」元信息在此呈现（只读提示，
  * 编辑=在正文 YAML 改后走 Apply 闸）。data=GET /v1/scheme/tunable 载荷；opts.error=读取
- * 失败词形。失败/载荷缺席=诚实词形。 */
+ * 失败形态。失败/载荷缺席=诚实形态。 */
 export function schemeTunableMetaHtml(data, opts = {}) {
   const head = '<div class="card-h"><span class="h-title">' + esc(tr('可调字段元信息')) + '</span>' +
-    '<span class="small faint">' + esc(tr('白名单键当前值与生效词形——编辑在左侧正文 YAML，Apply 后热刷新')) + '</span></div>';
+    '<span class="small faint">' + esc(tr('白名单键当前值与生效形态——编辑在左侧正文 YAML，Apply 后热刷新')) + '</span></div>';
   if (opts.error) {
     return head + '<div class="note error" data-stm-error>' +
       esc(tr('scheme 可调字段读取失败：') + opts.error) + '</div>';
@@ -144,7 +144,7 @@ export function schemeTunableMetaHtml(data, opts = {}) {
       ? '<span class="faint">' + esc(tr('（未声明=缺省）')) + '</span>'
       : '<span class="mono">' + esc(String(v)) + '</span>';
     const hot = f.hotReload
-      ? '<span class="pill" data-stm-hot title="' + esc(tr('消费点每拍/每次现读——Apply 落库 Replace 后下一拍生效零重启')) + '">' + esc(tr('热生效')) + '</span>'
+      ? '<span class="pill" data-stm-hot title="' + esc(tr('消费点每轮/每次现读——Apply 入库 Replace 后下一轮生效零重启')) + '">' + esc(tr('热生效')) + '</span>'
       : '<span class="pill faint" data-stm-cold title="' + esc(tr('装配期读一次——Apply 后需重启 cored 生效')) + '">' + esc(tr('需重启')) + '</span>';
     return '<tr data-stm-row="' + esc(path) + '"><td class="mono small">' + esc(path) + '</td>' +
       '<td>' + shown + '</td><td>' + hot + '</td>' +
@@ -160,7 +160,7 @@ export function schemeTunableMetaHtml(data, opts = {}) {
     '<tbody>' + rows + '</tbody></table>';
 }
 
-/* render：先骨架再注水；baseSnapshot=GET 初值快照（diff 基准）；WeakSet 门防重绘叠监听。 */
+/* render：先骨架再注水；baseSnapshot=GET 初值快照（diff 基准）；WeakSet 门防重复绘叠监听。 */
 const ST_WIRED = new WeakSet();
 
 export function render(el, ctx) {
@@ -209,8 +209,8 @@ async function save(el, ctx) {
     return;
   }
   if (noteBox) { noteBox.hidden = false; noteBox.textContent = tr('正在保存（') + Object.keys(changes).join(', ') + tr('）…'); }
-  /* 写请求主体（#290 后端词形）：values.taskScheduler 只带变更叶子；fieldManager/reasonRef
-   * 留痕词形固定 console:scheme-tunable / issue#290。 */
+  /* 写请求主体（#290 后端形态）：values.taskScheduler 只带变更叶子；fieldManager/reasonRef
+   * 留痕形态固定 console:scheme-tunable / issue#290。 */
   /* #277 验收 4：design 先行回执随请求上行（未勾选=false——后端 409 design-first 原样呈现）。 */
   const ackBox = el.querySelector('[data-st-designack]');
   const designAck = !!(ackBox && ackBox.checked);
@@ -234,6 +234,6 @@ async function save(el, ctx) {
   }
   const d = r.data || {};
   const msg = tr('已应用 ') + String(d.appliedCount != null ? d.appliedCount : '') + tr(' 个字段 · 备份 ') +
-    String(d.backup || '') + ' · ' + String(d.note || tr('下一拍生效零重启'));
+    String(d.backup || '') + ' · ' + String(d.note || tr('下一轮生效零重启'));
   await paint(el, ctx, msg);
 }

@@ -1,5 +1,5 @@
-// issue281_gate_test.go —— issue #281 根因①回归：issue 词形 involved 原文三路全空时，
-// developer 会话不再派发（占位稿不再冒充修复完成）——拉起投影显式 failed、run 保持挂起。
+// issue281_gate_test.go —— issue #281 根因①回归：issue 形态 involved 原文三路全空时，
+// developer 会话不再派发（占位稿不再谎称修复完成）——启动投影显式 failed、run 保持挂起。
 package main
 
 import (
@@ -13,8 +13,8 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
-// TestIssueWordUnreadableHitAndMiss 判别函数词形门：issue 键在场=可读；issue 缺席且
-// involved（run 或 planItem）可解析 `<repo>#<n>`=命中；非 issue 词形=不命中。
+// TestIssueWordUnreadableHitAndMiss 判别函数形态门：issue 键在场=可读；issue 缺席且
+// involved（run 或 planItem）可解析 `<repo>#<n>`=命中；非 issue 形态=不命中。
 func TestIssueWordUnreadableHitAndMiss(t *testing.T) {
 	memo := workflow.NewRunMemo()
 	memo.Set(31, "planItem", map[string]any{"involved": "Repository/global/core_system_workservice#281"})
@@ -26,21 +26,21 @@ func TestIssueWordUnreadableHitAndMiss(t *testing.T) {
 	// run.Involved 直解命中。
 	repo, num, hit := issueWordUnreadable(workflow.RunRecord{Run: 31, Involved: "Repository/global/foo#281"}, map[string]any{}, memo)
 	if !hit || repo != "foo" || num != 281 {
-		t.Fatalf("run.Involved 词形应命中，got repo=%s num=%d hit=%v", repo, num, hit)
+		t.Fatalf("run.Involved 形态应命中，got repo=%s num=%d hit=%v", repo, num, hit)
 	}
-	// planItem.involved 回补命中（嵌套词形 involved）。
+	// planItem.involved 回补命中（嵌套形态 involved）。
 	repo, num, hit = issueWordUnreadable(workflow.RunRecord{Run: 31, Involved: "Workflow/global/ref-chain"}, map[string]any{}, memo)
 	if !hit || repo != "core_system_workservice" || num != 281 {
 		t.Fatalf("planItem.involved 回补应命中，got repo=%s num=%d hit=%v", repo, num, hit)
 	}
-	// 两路都非 issue 词形=不命中（照常派发零翻转；用无 planItem 锚的 run）。
+	// 两路都非 issue 形态=不命中（照常派发零翻转；用无 planItem 锚的 run）。
 	if _, _, hit := issueWordUnreadable(workflow.RunRecord{Run: 32, Involved: "Repository/global/foo"}, map[string]any{}, memo); hit {
-		t.Fatal("非 issue 词形不应命中")
+		t.Fatal("非 issue 形态不应命中")
 	}
 }
 
-// TestSpawnGateIssueUnreadable281 developer 会话 + issue 词形 + briefing.issue 缺席
-// → 不派发占位稿会话：拉起投影终态 failed（缺口可见），不出站空转。
+// TestSpawnGateIssueUnreadable281 developer 会话 + issue 形态 + briefing.issue 缺席
+// → 不派发占位稿会话：启动投影终态 failed（缺口可见），不出站空运行。
 func TestSpawnGateIssueUnreadable281(t *testing.T) {
 	memo := workflow.NewRunMemo()
 	memo.Set(41, "planItem", map[string]any{
@@ -62,8 +62,8 @@ func TestSpawnGateIssueUnreadable281(t *testing.T) {
 }
 
 // TestSpawnGateIssueUnreadable299RunFailedTerminal #299 回归：守卫拦截（无可读 issue 原文）
-// 后不派会话=完成回执永不到达——run 必须立即落失败终态并通知父 join（父链不空等 30min
-// 挂起超时；27310/27322/27333 三连实证黑洞词形）。
+// 后不派会话=完成回执永不到达——run 必须立即落失败终态并通知父 join（父流程不空等 30min
+// 挂起超时；27310/27322/27333 三连实证黑洞形态）。
 func TestSpawnGateIssueUnreadable299RunFailedTerminal(t *testing.T) {
 	store, err := runtimestore.Open("memory", "")
 	if err != nil {
@@ -104,6 +104,6 @@ func TestSpawnGateIssueUnreadable299RunFailedTerminal(t *testing.T) {
 	}
 	last := st.Runs[0].History[len(st.Runs[0].History)-1]
 	if last.Note == "" || !strings.Contains(last.Note, "issue") {
-		t.Fatalf("#299 失败行应带人话因由（issue 不可读），got=%q", last.Note)
+		t.Fatalf("#299 失败行应带人话原因（issue 不可读），got=%q", last.Note)
 	}
 }

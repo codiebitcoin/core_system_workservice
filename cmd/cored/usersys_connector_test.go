@@ -1,4 +1,4 @@
-// usersys_connector_test.go —— connector: 词形实时认证桥回归（stand-user-system#3）：
+// usersys_connector_test.go —— connector: 形态实时认证桥回归（stand-user-system#3）：
 // binary 声明现读（spec.config 优先顶层 config）、缺席=显式错误不外呼、cli 通道信封
 // user/uid/password 下发、authenticated=false=显式失败（fail-closed）、成功=nil error。
 package main
@@ -90,9 +90,9 @@ func TestConnectorAuthBridgeSuccessAndRefuse(t *testing.T) {
 		connectorOpsDoc("config:\n  binary: " + noBin + "\n"),
 	}}, nil)
 	if err := b2.Auth(context.Background(), "connectops-directory-fixture", "user-auth", "alice", "bad"); err == nil {
-		t.Fatalf("authenticated=false 应拒绝（401 词形）")
+		t.Fatalf("authenticated=false 应拒绝（401 形态）")
 	}
-	// cli 执行失败（ldap-utils 缺席词形）=显式失败，不伪造成功
+	// cli 执行失败（ldap-utils 缺席形态）=显式失败，不伪造成功
 	deadBin := stubConnectorBin(t, `cat >/dev/null; echo '{"ok":false,"error":"ldap-utils 缺席"}'; exit 1`)
 	b3 := newConnectorAuthBridge(&fakeConnectorOpsRepo{objs: []*repository.Object{
 		connectorOpsDoc("config:\n  binary: " + deadBin + "\n"),

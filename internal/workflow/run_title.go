@@ -3,7 +3,7 @@
 // 取名口径（function 确定性优先）：
 //   - TimerTick → workflow 名 + 触发时刻（时间窗一眼可读）；
 //   - DocApplied → 「应用 <对象名>」（objKey 尾段——文档/动作提炼）；
-//   - involved 带 issue 词形（Repository/…/<repo>#<N>，gh-issue-trigger fanout 同词形）
+//   - involved 带 issue 形态（Repository/…/<repo>#<N>，gh-issue-trigger fanout 同形态）
 //     → 「#N <issue 标题>」（标题经 IssueTitle 缓存面命中才落；缓存未命中=留空交给异步补名）；
 //   - 其它 trigger 类型：从 involved/target 提炼对象名（尾段；空=留空）。
 //
@@ -19,22 +19,22 @@ import (
 	"time"
 )
 
-// titleAsyncWait 异步补名的兜底时限（IssueTitle 现读/LLM 摘要超时上限——goroutine 泄漏保险丝）。
+// titleAsyncWait 异步补名的兜底时限（IssueTitle 现读/LLM 摘要超时上限——goroutine 泄漏保险机制）。
 const titleAsyncWait = 60 * time.Second
 
 // deriveRunTitle 受理时刻的确定性任务名（同步纯推导——不发网络请求：issue 标题只在
 // IssueTitle **缓存命中**时随行；未命中返回空串，异步补名面二次尝试）。
 //
 // #352 嵌套子 run（ParentRun>0）取名回退链末段加「继承父 run 人读任务名」：嵌套 ref 链的
-// briefing 带 issue 锚，但子 run.Involved 常退化为 Workflow 词形（真锚只在祖先/briefing 上），
-// 上面的 issue 锚取名在子 run 路径落空 → hero 回退 workflow@target 技术词形。父名（"#345 …"）
+// briefing 带 issue 锚，但子 run.Involved 常退化为 Workflow 形态（实体锚只在祖先/briefing 上），
+// 上面的 issue 锚取名在子 run 路径落空 → hero 回退 workflow@target 技术形态。父名（"#345 …"）
 // 是零网络零缓存的确定性同 issue 人读名——只在无任何更具体确定性源时取用，不覆盖子 run 自己
 // 的 issue 锚/对象名。
 func deriveRunTitle(rec TriggerRecord, wf string, issueTitle func(repo string, num int64) (string, bool)) string {
 	// #352 嵌套子 run 末段回退：父 run 的人读任务名（同 issue 锚，"#345 …"）。嵌套 ref 链
-	// briefing 带 issue 锚，但子 run 常落两种退化：① involved 退成 Workflow 词形（真锚只在
+	// briefing 带 issue 锚，但子 run 常落两种退化：① involved 退成 Workflow 形态（实体锚只在
 	// 祖先/briefing）；② involved 是 Repository 锚但 issue 标题缓存冷、异步补名缺席。两路都
-	// 会让 hero 落回 workflow@target 技术词形。父名是零网络零缓存的确定性同 issue 人读名，
+	// 会让 hero 落回 workflow@target 技术形态。父名是零网络零缓存的确定性同 issue 人读名，
 	// 只在所有更具体的确定性源都落空时取用（不覆盖子 run 自己的 issue 锚名/对象名）。
 	parentHint := ""
 	if rec.ParentRun > 0 {
@@ -52,32 +52,32 @@ func deriveRunTitle(rec TriggerRecord, wf string, issueTitle func(repo string, n
 		}
 		return wf
 	}
-	// issue 词形优先（gh-issue-trigger fanout 派生 run：involved=Repository/global/<repo>#<N>）。
+	// issue 形态优先（gh-issue-trigger fanout 派生 run：involved=Repository/global/<repo>#<N>）。
 	if repo, num, ok := ParseInvolvedIssue(rec.Involved); ok {
 		if issueTitle != nil {
 			if t, ok := issueTitle(repo, num); ok && strings.TrimSpace(t) != "" {
 				return "#" + strconv.FormatInt(num, 10) + " " + strings.TrimSpace(t)
 			}
 		}
-		// issue 词形但标题缺席：**留空**（裸 "#N"/技术词形不做主标题，UE 规则 1）；
+		// issue 形态但标题缺席：**留空**（裸 "#N"/技术形态不做主标题，UE 规则 1）；
 		// 嵌套子 run 改用父名做确定性人读锚（#352）。
 		if parentHint != "" {
 			return parentHint
 		}
 		return ""
 	}
-	// 其它 trigger：从 involved/target 提炼对象名（尾段即对象名——链路词形尾段人读友好）。
+	// 其它 trigger：从 involved/target 提炼对象名（尾段即对象名——链路形态尾段人读友好）。
 	if name := involvedNameOf(rec.Involved); name != "" && name != wf {
 		return name
 	}
-	// 嵌套子 run 末段回退：继承父 run 人读任务名（同 issue 锚），避免 hero 落回技术词形。
+	// 嵌套子 run 末段回退：继承父 run 人读任务名（同 issue 锚），避免 hero 落回技术形态。
 	if parentHint != "" {
 		return parentHint
 	}
 	return ""
 }
 
-// involvedNameOf involved 词形（Kind/scope/name[#num]）尾段对象名（空=空串）。
+// involvedNameOf involved 形态（Kind/scope/name[#num]）尾段对象名（空=空串）。
 func involvedNameOf(involved string) string {
 	involved = strings.TrimSpace(involved)
 	if involved == "" {
@@ -90,7 +90,7 @@ func involvedNameOf(involved string) string {
 	return strings.TrimSpace(seg)
 }
 
-// asyncFillRunTitle 锁外异步补名（issue 词形缓存未命中→IssueTitle 现读；仍无名且
+// asyncFillRunTitle 锁外异步补名（issue 形态缓存未命中→IssueTitle 现读；仍无名且
 // TitleSummarizer 已挂接→LLM 摘要；产出非空且 run 尚无名才回填——人工/确定性词不被覆盖）。
 func (r *RunLog) asyncFillRunTitle(run RunRecord) {
 	go func() {
@@ -131,7 +131,7 @@ func (r *RunLog) SetTitle(runID int64, title string) bool {
 }
 
 // RenameTitle 人工重命名 run 任务名（issue #339 追加 UE 规则 2——右键「重命名」写面）：
-// 无条件覆盖现有词形（含自动生成名）并落 titleSource=manual 标记（自动补名面永不再覆盖
+// 无条件覆盖现有形态（含自动生成名）并落 titleSource=manual 标记（自动补名面永不再覆盖
 // 人工词）。title 空=拒绝（重命名为空不落）。命中=true；run 不在环=false。
 func (r *RunLog) RenameTitle(runID int64, title string) bool {
 	return r.setTitle(runID, title, true)
@@ -164,7 +164,7 @@ func (r *RunLog) setTitle(runID int64, title string, manual bool) bool {
 	return true
 }
 
-// TitleSourceManual 人工重命名标记词形（issue #339 追加 UE 规则——manual=自动回填不覆盖）。
+// TitleSourceManual 人工重命名标记形态（issue #339 追加 UE 规则——manual=自动回填不覆盖）。
 const TitleSourceManual = "manual"
 
 // RunTitleFace 人工重命名能力口面（issue #339 追加 UE 规则 2——apiserver 经类型断言取用；

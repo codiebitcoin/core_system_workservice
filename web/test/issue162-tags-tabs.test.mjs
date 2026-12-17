@@ -90,5 +90,5 @@ test('#161 人话摘要：显式字段优先，缺席诚实兜底', () => {
   assert.equal(humanSummaryOf({ summary: '  验收  清单\n可点开 ' }, 'acceptance'), '验收 清单 可点开');
   assert.equal(humanSummaryOf({ raw: { spec: { description: '验收关联缺陷' } } }, 'acceptance'), '验收关联缺陷');
   const fallback = humanSummaryOf({ kind: 'BugDoc', name: 'b' }, 'bug');
-  assert.ok(fallback.includes('#bug') && fallback.includes('对象'), '兜底人话词形含 tag 与对象');
+  assert.ok(fallback.includes('#bug') && fallback.includes('对象'), '兜底人话形态含 tag 与对象');
 });

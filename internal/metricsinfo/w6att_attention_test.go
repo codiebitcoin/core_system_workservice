@@ -27,7 +27,7 @@ func w6attRun(run int64, status, phase string) workflow.RunRecord {
 	}
 }
 
-// TestW6AttTerminalRunsZeroAttention 终态 run 零 attention：六类终态词形全部短路，
+// TestW6AttTerminalRunsZeroAttention 终态 run 零 attention：六类终态形态全部短路，
 // 既不留理由也不进关注项；批次计数仍如实记归档/失败数（便于区分计数）。
 func TestW6AttTerminalRunsZeroAttention(t *testing.T) {
 	for _, status := range []string{
@@ -36,7 +36,7 @@ func TestW6AttTerminalRunsZeroAttention(t *testing.T) {
 		t.Run(status, func(t *testing.T) {
 			r := w6attRun(9, status, "Failed")
 			if !TerminalRunStatus(status) {
-				t.Fatalf("终态词形 %q 应识别为终态", status)
+				t.Fatalf("终态形态 %q 应识别为终态", status)
 			}
 			if got := RunAttentionReasons(r, w6attBase); got != nil {
 				t.Fatalf("终态 run 不应产 attention 理由: %v", got)
@@ -174,7 +174,7 @@ func TestW6AttInFlightPhaseDwellStillReported(t *testing.T) {
 	}
 }
 
-// TestW6AttAbsentTimingSources 时间源缺席诚实空词形（无 panic、无伪耗时、无理由）。
+// TestW6AttAbsentTimingSources 时间源缺席诚实空形态（无 panic、无伪耗时、无理由）。
 func TestW6AttAbsentTimingSources(t *testing.T) {
 	for _, status := range []string{workflow.RunTriggered, workflow.RunSuspended} {
 		r := workflow.RunRecord{Run: 1, Status: status, History: []workflow.HistoryRow{
@@ -191,7 +191,7 @@ func TestW6AttAbsentTimingSources(t *testing.T) {
 
 // TestW6AttSuspendedNoStartedAtFallback246 挂死判定换锚（#246）：history 无有效 at 时，
 // 即便 StartedAt 很旧也不能拿它当「悬挂多久」的锚——那正是 timer run 天文数字的来源；
-// 时间源缺席=诚实空（无理由），不用 startedAt 冒充。
+// 时间源缺席=诚实空（无理由），不用 startedAt 谎称。
 func TestW6AttSuspendedNoStartedAtFallback246(t *testing.T) {
 	r := workflow.RunRecord{
 		Run: 1107, Workflow: "patrol", Status: workflow.RunSuspended, Phase: "Analyzing",
@@ -200,7 +200,7 @@ func TestW6AttSuspendedNoStartedAtFallback246(t *testing.T) {
 	}
 	for _, reason := range RunAttentionReasons(r, w6attBase) {
 		if strings.Contains(reason, "悬挂") {
-			t.Fatalf("#246 history 无有效 at 时不应以 startedAt 冒充挂死锚，got=%v", reason)
+			t.Fatalf("#246 history 无有效 at 时不应以 startedAt 谎称挂死锚，got=%v", reason)
 		}
 	}
 

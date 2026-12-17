@@ -9,7 +9,7 @@ import (
 )
 
 // 面归属回归（R-ENG-12）：模块自持只读面——Linux 出快照，非 Linux 出 501 显式不可用，
-// 两条路都不允许编造 0 值冒充「机器很闲」。
+// 两条路都不允许编造 0 值谎称「机器很闲」。
 func TestFaceServesSnapshotOrExplicitUnsupported(t *testing.T) {
 	rec := httptest.NewRecorder()
 	NewFace().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/host-metrics", nil))

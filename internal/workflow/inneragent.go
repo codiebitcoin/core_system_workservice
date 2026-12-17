@@ -1,9 +1,9 @@
 // inneragent.go —— 内置轻量 agent 执行单元（2026-11-28 用户裁定「doc-apply 的审批以及部分
 // 服务运行起来可以使用内置的 agent 来做润滑剂。即低智商要求的可以使用内置 agent」）。
 //
-// 词形：节点 phases 行 executor: inner（unit=agent|service）——引擎内直调 Provider 轻量
-// LLM（ops_core_inner_agent 词形，不拉 session 零拉起开销）：挂起（suspendWhy=inner-agent）
-// →锁外派发 RunInner（实现=装配层 approvaldiff.Runner：op 语义+产物落库）→完成调 InnerDone
+// 形态：节点 phases 行 executor: inner（unit=agent|service）——引擎内直调 Provider 轻量
+// LLM（ops_core_inner_agent 形态，不拉 session 零启动开销）：挂起（suspendWhy=inner-agent）
+// →锁外派发 RunInner（实现=装配层 approvaldiff.Runner：op 语义+产物入库）→完成调 InnerDone
 // 续行（on=inner-resume 轨迹行，SessionID 空=轻量通路无会话锚）。重型通路（executor 缺省/
 // dsh）=既有行为面零翻转。
 package workflow
@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-// EdgeInnerSpawn / EdgeInnerResume 轨迹行词形（新载荷键=代际判别器）。
+// EdgeInnerSpawn / EdgeInnerResume 轨迹行形态（新载荷键=代际判别器）。
 const (
 	EdgeInnerSpawn  = "inner-spawn"
 	EdgeInnerResume = "inner-resume"
@@ -23,21 +23,21 @@ const (
 	// EdgeInnerTimeout #127 重派后仍无回执的失败终态轨迹行（合并报告分类取证锚）。
 	EdgeInnerTimeout = "inner-timeout"
 	// EdgeInnerFail batch-judge-regression：实现侧 RunInner 显式失败回执轨迹行——失败
-	// 不再静默吞掉（原词形 err→return 零痕迹，run 只能等 15min 闸盲等；prod run
-	// 30341/30362/30424/30455 实证：judge 失败因由在 run 面零可见）。run 仍保持挂起
-	// （终态收敛仍归 inner-retry/inner-timeout 闸），本行只补「失败已发生+因由」的可见面。
+	// 不再静默吞掉（原形态 err→return 零痕迹，run 只能等 15min 闸盲等；prod run
+	// 30341/30362/30424/30455 实证：judge 失败原因在 run 面零可见）。run 仍保持挂起
+	// （终态收敛仍归 inner-retry/inner-timeout 闸），本行只补「失败已发生+原因」的可见面。
 	EdgeInnerFail = "inner-fail"
 )
 
-// SuspendInner 挂起因由词（RunRecord.SuspendWhy——内置轻量 agent 执行窗口）。
+// SuspendInner 挂起原因词（RunRecord.SuspendWhy——内置轻量 agent 执行窗口）。
 const SuspendInner = "inner-agent"
 
 // innerSuspendTimeout inner 挂起超时阈值（Advance 超时闸——宽于 LLM 重试族合法耗时；
-// 2026-11-28 run176 活体：无闸=网关黑洞时 run 永久挂死 join 永不满足）。
+// 2026-11-28 run176 实际：无闸=网关黑洞时 run 永久挂死 join 永不满足）。
 const innerSuspendTimeout = 15 * time.Minute
 
 // #127 无回执重派参数：超阈值先指数退避重派一次（留痕 inner-retry 行、重新计时），
-// 再挂才落失败终态。退避 base*2^attempt 与 retry42.OnFailedView.BackoffFor 同词形。
+// 再挂才落失败终态。退避 base*2^attempt 与 retry42.OnFailedView.BackoffFor 同形态。
 const (
 	innerMaxRetries       = 1
 	innerRetryBackoffBase = 2 * time.Second
@@ -73,15 +73,15 @@ func innerRetryCount(hist []HistoryRow) int {
 }
 
 // InnerRequestID inner 派发幂等键（#294-5 item5）：同 run 同节点的首派与重派=**同键**
-// （重派带同 requestId——实现侧按键去重迟到回执/在途重入，不再双跑双计费）。键含 run
+// （重派带同 requestId——实现侧按键去重迟到回执/在途重入，不再重复执行双计费）。键含 run
 // 序号与节点名（run 内节点粒度；跨 run 不互撞）。导出=引擎与实现侧（approvaldiff）共用
-// 同一公式，键词形零双源漂移。
+// 同一公式，键形态零双源漂移。
 func InnerRequestID(run RunRecord, node NodeView) string {
 	return fmt.Sprintf("inner:%d:%s", run.Run, node.Name)
 }
 
-// lastInnerDispatchKey 末条 inner 起跑行（spawn/retry）携带的幂等键（Evidence 词形；
-// 无起跑行或行未带键=空串——旧代 run 无键，回执匹配退回既有词形）。
+// lastInnerDispatchKey 末条 inner 起跑行（spawn/retry）携带的幂等键（Evidence 形态；
+// 无起跑行或行未带键=空串——旧代 run 无键，回执匹配退回既有形态）。
 func lastInnerDispatchKey(hist []HistoryRow) string {
 	for i := len(hist) - 1; i >= 0; i-- {
 		if hist[i].On == EdgeInnerSpawn || hist[i].On == EdgeInnerRetry {
@@ -103,14 +103,14 @@ func innerRetryKey(base string, gen int) string {
 
 // InnerRequestKeyed inner 派发幂等键面（#294-5 item5——可选能力）：引擎每次派发（含重派）
 // 前把稳定幂等键（InnerRequestID 同式）交给实现侧；实现侧按键做在途/迟到回执去重（同键
-// 第二次派发=等待/复用首个执行的结果，不再重复 LLM 调用双跑双计费）。实现须轻量非阻塞。
+// 第二次派发=等待/复用首个执行的结果，不再重复 LLM 调用重复执行双计费）。实现须轻量非阻塞。
 type InnerRequestKeyed interface {
 	SetInnerRequestKey(run RunRecord, node NodeView, key string)
 }
 
 // InnerFailureReporter inner 执行失败回执面（batch-judge-regression——可选能力）：实现侧
-// RunInner 返回 err≠nil 时引擎锁外回执，run 面落 inner-fail 轨迹行（因由可见），不再静默。
-// 实现须轻量非阻塞；未实现=零翻转（既有静默词形不变）。
+// RunInner 返回 err≠nil 时引擎锁外回执，run 面落 inner-fail 轨迹行（原因可见），不再静默。
+// 实现须轻量非阻塞；未实现=零翻转（既有静默形态不变）。
 type InnerFailureReporter interface {
 	InnerFailKeyed(runID int64, key, node, errMsg string) bool
 }
@@ -166,7 +166,7 @@ func innerNoReply(hist []HistoryRow) bool {
 
 // innerGateLocked 停留门：当前相位=executor=inner 的 agent/service 节点且未执行过
 // （History 无 inner-spawn 行）→挂起（suspendWhy=inner-agent）+派发请求。执行完成
-// InnerDone 翻 running，下拍本门放行（History 标记防重）沿表 advance 离开。
+// InnerDone 翻 running，下轮本门放行（History 标记防重复）沿表 advance 离开。
 // 调用方持 r.mu；InnerAgent 缺席=零翻转（返回 nil 既有行为面不变）。
 func (r *RunLog) innerGateLocked(run *RunRecord) *spawnReq {
 	if r.opts.InnerAgent == nil {
@@ -224,18 +224,18 @@ func innerNodeOf(nodes []NodeView, phase string) (NodeView, bool) {
 }
 
 // InnerDone 内置轻量 agent 完成信号的 run 域续行（匹配口径=ServiceSignal 同款但只作用于
-// SuspendWhy=inner-agent 的现势 run；TargetRun>0=定向覆盖）。命中=沿轨迹落续行行
-// （on=inner-resume）、status 翻回 running（SuspendWhy 清空），下拍 Advance 沿表续行。
+// SuspendWhy=inner-agent 的当前 run；TargetRun>0=定向覆盖）。命中=沿轨迹落续行行
+// （on=inner-resume）、status 翻回 running（SuspendWhy 清空），下轮 Advance 沿表续行。
 // decision 判断词（2026-11-28 分叉裁决——inner 产出 JSON decision 字段/[decision:词] 标记，
 // 语义同 OpsSignal：命中判断边立即走+落点钩子派发；未命中/未携带=机械 advance 兜底）。
 func (r *RunLog) InnerDone(runID int64, note, decision string) {
-	r.InnerDoneKeyed(runID, "", note, decision) // 无键=既有词形（旧实现回执不做键匹配——零翻转）
+	r.InnerDoneKeyed(runID, "", note, decision) // 无键=既有形态（旧实现回执不做键匹配——零翻转）
 }
 
 // InnerDoneKeyed 内置轻量 agent 完成回执（#294-5 item5 幂等形）：key=派发幂等键
-// （InnerRequestID 同式，实现侧经 InnerRequestKeyed/回执透传）。key 空=既有词形零翻转；
+// （InnerRequestID 同式，实现侧经 InnerRequestKeyed/回执透传）。key 空=既有形态零翻转；
 // key 非空=与 run 当前末条 inner 起跑行的键比对——**键不符=迟到/跨代回执，幂等 noop**
-// （原会话迟到不再接管重派后的执行窗口，双跑双计费的回执侧收口）。返回 false=零作用。
+// （原会话迟到不再接管重派后的执行窗口，重复执行双计费的回执侧收口）。返回 false=零作用。
 func (r *RunLog) InnerDoneKeyed(runID int64, key, note, decision string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -285,11 +285,11 @@ func truncateRunNote(s string) string {
 }
 
 // InnerFailKeyed 内置轻量 agent 失败回执（batch-judge-regression——InnerFailureReporter
-// 实现）：RunInner err≠nil 时引擎锁外回执，run 面落 inner-fail 轨迹行（因由可见），
+// 实现）：RunInner err≠nil 时引擎锁外回执，run 面落 inner-fail 轨迹行（原因可见），
 // run 仍保持挂起（终态收敛归 inner-retry/inner-timeout 闸既有语义）。key=派发幂等键
 // （与 InnerDoneKeyed 同口径——键不符=迟到/跨代回执，幂等 noop）。返回 false=零作用。
-// 原词形（err→静默 return，run 面零痕迹等 15min 闸）是 batch-judge「秒败无痕」的
-// 直因之一——prod run 30341/30362/30424/30455 的 judge 失败因由只落在 stderr trace
+// 原形态（err→静默 return，run 面零痕迹等 15min 闸）是 batch-judge「秒败无痕」的
+// 直因之一——prod run 30341/30362/30424/30455 的 judge 失败原因只落在 stderr trace
 // （部署面 redirect /dev/null 后完全不可见）。
 func (r *RunLog) InnerFailKeyed(runID int64, key, node, errMsg string) bool {
 	r.mu.Lock()

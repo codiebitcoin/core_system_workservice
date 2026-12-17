@@ -30,7 +30,7 @@ type StablePublishResult struct {
 	Deduped int64 // 该语义键累计合并数
 }
 
-// PublishStable 真人注入通道 + 语义去重（reason=稳定因由词，如 service-hang / fanout-hang；
+// PublishStable 真人注入通道 + 语义去重（reason=稳定原因词，如 service-hang / fanout-hang；
 // 空值时从原始 dedupKey 前缀抽取）。权限/来源语义与 Publish 完全一致（source 恒 human）。
 func (p *Publisher) PublishStable(req Request, sub *permission.Subject, reason string, sb *eventbus.SemanticBus) (*StablePublishResult, error) {
 	if req.Type == "" {
@@ -67,7 +67,7 @@ func (p *Publisher) PublishAsStable(req Request, source string, reason string, s
 }
 
 // emitStable 与 emit 同校验口径的发布段，终点换成语义总线。校验重复是刻意的：publish.go
-// 属其它批次互斥文件，本批只加新文件；两处校验词形保持逐字一致以防口径漂移。
+// 属其它批次互斥文件，本批只加新文件；两处校验形态保持逐字一致以防口径漂移。
 func (p *Publisher) emitStable(req Request, et *scheme.EventType, source, reason string, sb *eventbus.SemanticBus) (*StablePublishResult, error) {
 	if sb == nil {
 		return nil, ErrNoSemanticBus

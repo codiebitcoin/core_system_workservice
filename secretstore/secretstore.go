@@ -33,8 +33,8 @@ import (
 var ErrNotFound = errors.New("secretstore: 秘密不存在")
 
 // Store 部署侧秘密存储（单写者——连接池收敛为 1）。issue #268：mariadb 后端同型同语义
-// （secrets.db ↔ database secrets）——DML 经 sqlcompat 方言层翻译（upsert 词形），DDL
-// 双词形（mariadb.go）。
+// （secrets.db ↔ database secrets）——DML 经 sqlcompat 方言层翻译（upsert 形态），DDL
+// 双形态（mariadb.go）。
 type Store struct {
 	db      *sqlcompat.DB
 	path    string

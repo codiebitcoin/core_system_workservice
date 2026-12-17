@@ -22,7 +22,7 @@ import (
 
 // grantMemoryChecker GrantStore 引擎侧适配（实现 workflow.AuthorizationChecker）。
 // #458 围栏③档：fenceLookup 非 nil 时——workflow 对象 scope 派生收敛面域，主体断言 role
-// 词形不触达该域=「越 scope 条目不参与判定」→ 保守视为未记住（回人审，围栏注记可见）；
+// 形态不触达该域=「越 scope 条目不参与判定」→ 保守视为未记住（回人审，围栏注记可见）；
 // 域触达=③档放行（rv 一致前提下）。nil=①段既有行为零翻转（手动 run/无围栏面不收窄）。
 type grantMemoryChecker struct {
 	store      *apiserver.GrantStore
@@ -35,7 +35,7 @@ type grantMemoryChecker struct {
 
 // fenceAdmitted 围栏收敛判定（③档——agent.role ∩ workflow.scope）：
 // 无围栏面（lookup 缺席/未命中）=恒 admitted（上限缺席=不收窄）；
-// 任一断言 role 词形触达收敛域=admitted（词形判交与 Role.Holds 同词汇表——系统层
+// 任一断言 role 形态触达收敛域=admitted（形态判交与 Role.Holds 同词汇表——系统层
 // role/<system> 前缀、global 全局面、通配尾收敛）；全不触达=false（围栏吃掉全部条目）。
 func (c grantMemoryChecker) fenceAdmitted(wf string) bool {
 	if c.fenceLookup == nil {
@@ -55,7 +55,7 @@ func (c grantMemoryChecker) fenceAdmitted(wf string) bool {
 	return len(roles) == 0 // 无主体断言=程序化通路（无围栏面语义——不收窄）
 }
 
-// subjectRoles workflow 锚 → 该 workflow 声明执行链的主体断言 role 词形集
+// subjectRoles workflow 锚 → 该 workflow 声明执行链的主体断言 role 形态集
 // （spec.agent → Agent 对象 spec.roles 现读；缺席=空=程序化/未声明——不收窄）。
 func (c grantMemoryChecker) subjectRoles(wf string) []string {
 	if c.repo == nil {
@@ -98,7 +98,7 @@ func (c grantMemoryChecker) subjectRoles(wf string) []string {
 	return nil
 }
 
-// fenceRoleTouches 主体断言 role 词形是否触达收敛域（词形判交——快照缺席时的兜底口径，
+// fenceRoleTouches 主体断言 role 形态是否触达收敛域（形态判交——快照缺席时的兜底口径，
 // 与 permission.scopeMatch 同词汇表：精确/前缀通配/域形前缀三种命中形）。
 func fenceRoleTouches(roleRef, domain string) bool {
 	r := strings.TrimSpace(roleRef)
@@ -107,7 +107,7 @@ func fenceRoleTouches(roleRef, domain string) bool {
 		return false
 	}
 	if r == "global/admin" || r == "global/*" {
-		return true // admin 全域词形=触达任意域（③档只在无词形断言时才吃光——admin 授权面是显式 Role 对象授的）
+		return true // admin 全域形态=触达任意域（③档只在无形态断言时才吃光——admin 授权面是显式 Role 对象授的）
 	}
 	if r == domain || r == "global" {
 		return true
@@ -136,7 +136,7 @@ func (c grantMemoryChecker) workflowRv(wf string) int64 {
 }
 
 // Check 授权记忆查询：remembered=命中且 rv 一致；stale=命中但对象已改版。
-// #458 ③档：rv 一致 ∧ 围栏收敛后主体仍有触达条目=放行；围栏吃光=未记住回人审（注记词形
+// #458 ③档：rv 一致 ∧ 围栏收敛后主体仍有触达条目=放行；围栏吃光=未记住回人审（注记形态
 // grant-fence-denied 由引擎轨迹行承载）。
 func (c grantMemoryChecker) Check(wf, action string, _ int64) (bool, bool, error) {
 	if c.store == nil {
@@ -151,7 +151,7 @@ func (c grantMemoryChecker) Check(wf, action string, _ int64) (bool, bool, error
 
 // workflowGrantTtl 生效审批有效期（秒，三态）：Workflow spec.approval.grantTtl 显式声明
 // 优先，缺席回落 scheme 缺省（装配面注入）——与 permissionMode 同款「对象覆写 > scheme 缺省」
-// 优先级。解析在 workflow.DocsSpecs 投影与 scheme.ParseGrantTtl 单点承担，适配层不重复判词形。
+// 优先级。解析在 workflow.DocsSpecs 投影与 scheme.ParseGrantTtl 单点承担，适配层不重复判形态。
 func (c grantMemoryChecker) workflowGrantTtl(wf string) int64 {
 	if c.repo == nil {
 		return c.defaultTtl

@@ -1,8 +1,8 @@
 // persist.go —— 录入会话投影写穿透/启动恢复（G-01 收口——R-ENG §1 消费侧第六类投影：
 // intake SessionRecord ↔ runtimestore.IntakeSessionRow）。会话是**演化态**（同 id 多轮推进）：
-// Append=upsert（同 id 覆写最新投影），恢复取最新词形。写穿透=内存照旧工作（ListSessions/
-// GetSession 语义零变化，读仍走内存），每次会话变更同步 Append（锁内同步落库与投影同序，
-// 落库失败只注记 stderr 不翻转投影行为——Store 是持久化面非权威）。启动恢复=挂接时装载
+// Append=upsert（同 id 覆写最新投影），恢复取最新形态。写穿透=内存照旧工作（ListSessions/
+// GetSession 语义零变化，读仍走内存），每次会话变更同步 Append（锁内同步入库与投影同序，
+// 入库失败只注记 stderr 不翻转投影行为——Store 是持久化面非权威）。启动恢复=挂接时装载
 // 历史行（rt_intake_sessions 权威续接，memory 空启动=零行）。
 //
 // 装配注记：Engine 由 apiserver intake face 构造（路由域另一 agent 所有）——装配侧注入走
@@ -35,7 +35,7 @@ func SetDefaultStore(s runtimestore.Store) {
 	defaultStore = s
 }
 
-// stampNano RFC3339Nano 文本列词形（UTC 归一——排序字面序=时序）。
+// stampNano RFC3339Nano 文本列形态（UTC 归一——排序字面序=时序）。
 func stampNano(t time.Time) string {
 	if t.IsZero() {
 		return ""
@@ -55,7 +55,7 @@ func parseNano(s string) time.Time {
 	return t
 }
 
-// sessionToRow 会话投影 → 行（演化态 upsert——同 id 覆写最新词形）。
+// sessionToRow 会话投影 → 行（演化态 upsert——同 id 覆写最新形态）。
 func sessionToRow(s *SessionRecord) runtimestore.IntakeSessionRow {
 	return runtimestore.IntakeSessionRow{
 		SessionID: s.SessionID, Kind: s.Kind, Scope: s.Scope, Name: s.Name,
@@ -109,13 +109,13 @@ func mustJSONMapStr(m map[string]string) string {
 	return string(b)
 }
 
-// persistSessionLocked 写穿透落库（调用方持 e.mu——与投影同序；失败只注记不翻转行为）。
+// persistSessionLocked 写穿透入库（调用方持 e.mu——与投影同序；失败只注记不翻转行为）。
 func (e *Engine) persistSessionLocked(s *SessionRecord) {
 	if e.store == nil || s == nil {
 		return
 	}
 	if err := e.store.AppendIntakeSession(sessionToRow(s)); err != nil {
-		log.Printf("intake: 会话 %s 写穿透落库失败（非权威，投影行为不受影响）: %v", s.SessionID, err)
+		log.Printf("intake: 会话 %s 写穿透入库失败（非权威，投影行为不受影响）: %v", s.SessionID, err)
 	}
 }
 

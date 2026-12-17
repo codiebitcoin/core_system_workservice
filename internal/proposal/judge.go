@@ -3,12 +3,12 @@
 // 病灶：第三段执行会话自总结直接 Apply（无制衡）。本文件把「查重（Relevance≥85 合并）→
 // 另一独立审核 Agent 判决 → 判决文档留痕 → 才允许 Apply」做成可单测的机械闸：
 //   - Dedup：复用 contextidx.Relevance 全局 0–100 基元（不新造公式）；
-//   - JudgeVerdict：判决文档（DocumentDiff 词形，与 approvaldiff 自审批判决同构），
+//   - JudgeVerdict：判决文档（DocumentDiff 形态，与 approvaldiff 自动审批判决同构），
 //     强制 judge≠executor（自总结驳回）、内容哈希一致（防旧判决套新稿）、证据 ref+hash 必带；
 //   - JudgeGate：判决文档从 VerdictStore 读取（装配层注入，nil=拒绝一切——fail closed）；
 //     通过行落 approval_log（JudgedBy=agent:<id> / FieldManager=proposal:judge）。
 //
-// 写路径红线：本包不自己落库改 Proposal——只产/验判决与合并结果，写动作仍走 apply.Engine
+// 写路径红线：本包不自己入库改 Proposal——只产/验判决与合并结果，写动作仍走 apply.Engine
 // 的三步闸门（Watcher.handleLanding 的闸位在 Apply 之前， Executor 自总结通不过）。
 package proposal
 
@@ -31,7 +31,7 @@ import (
 // DefaultDedupThreshold 查重合并门槛（context.md ContextPolicy.proposalGate.dedupRelevanceThreshold=85）。
 const DefaultDedupThreshold = 85.0
 
-// FieldManagerJudge / ReasonPrefixJudge 判决留痕词形（approval_log 独立账）。
+// FieldManagerJudge / ReasonPrefixJudge 判决留痕形态（approval_log 独立账）。
 const (
 	FieldManagerJudge      = "proposal:judge"
 	ReasonPrefixJudge      = "proposal-judge:"
@@ -52,7 +52,7 @@ func gateErr(code, msg string) error { return &GateError{Code: code, Message: ms
 
 // —— 查重（Relevance ≥ 85 合并，不重复建单）——
 
-// DedupCandidate 查重输入（Proposal 摘要的虚文档词形——与 context.find 同口径）。
+// DedupCandidate 查重输入（Proposal 摘要的虚文档形态——与 context.find 同口径）。
 type DedupCandidate struct {
 	Key     string
 	Title   string
@@ -203,7 +203,7 @@ type JudgeVerdict struct {
 	At          time.Time       `json:"at"`
 }
 
-// verdictSpec / verdictDoc 判决文档词形（kind=DocumentDiff——与 approvaldiff 自审批判决同构）。
+// verdictSpec / verdictDoc 判决文档形态（kind=DocumentDiff——与 approvaldiff 自动审批判决同构）。
 type verdictSpec struct {
 	Target      string          `yaml:"target"`
 	Executor    string          `yaml:"executor"`
@@ -243,7 +243,7 @@ func VerdictDocName(target string) string {
 	return "proposal-judge-" + safe
 }
 
-// RenderVerdictDoc 判决文档留痕（DocumentDiff 词形，可持久化为对象/审计附件）。
+// RenderVerdictDoc 判决文档留痕（DocumentDiff 形态，可持久化为对象/审计附件）。
 func RenderVerdictDoc(v JudgeVerdict) ([]byte, error) {
 	if strings.TrimSpace(v.Target) == "" {
 		return nil, errors.New("judge: 判决缺 target")
@@ -333,7 +333,7 @@ type VerdictStore interface {
 	Verdict(ctx context.Context, proposalKey string) ([]byte, bool)
 }
 
-// MemoryVerdictStore 进程内判决文档仓（headless/单测载体；可丢弃——判决权威在落库文档）。
+// MemoryVerdictStore 进程内判决文档仓（headless/单测载体；可丢弃——判决权威在入库文档）。
 type MemoryVerdictStore struct {
 	mu   sync.RWMutex
 	docs map[string][]byte
@@ -395,7 +395,7 @@ func (g *JudgeGate) Authorize(ctx context.Context, proposalKey string, content [
 	if err := CheckJudgeGate(v, proposalKey, content, executor, now(), maxAge); err != nil {
 		return err
 	}
-	// 判决留痕（approval_log 独立账；落账失败不改判定——账面非权威，与 auto-approve 同口径）。
+	// 判决留痕（approval_log 独立账；入库失败不改判定——账面非权威，与 auto-approve 同口径）。
 	if g.Approvals != nil {
 		row := opslog.ApprovalLog{
 			Ts: now(), ApprovalID: ReasonPrefixJudge + proposalKey, Obj: proposalKey,
@@ -403,7 +403,7 @@ func (g *JudgeGate) Authorize(ctx context.Context, proposalKey string, content [
 			ReasonRef: v.ContentHash + " evidence=" + fmt.Sprint(len(v.Evidence)),
 		}
 		if err := g.Approvals.AppendApproval(row); err != nil && g.Logf != nil {
-			g.Logf("proposal judge: approval_log 落账失败（非权威，判定不受影响）: %v", err)
+			g.Logf("proposal judge: approval_log 入库失败（非权威，判定不受影响）: %v", err)
 		}
 	}
 	return nil

@@ -15,7 +15,7 @@ test('healthViewOf: 全部声明系统有实例且心跳新鲜 = ok', () => {
   assert.match(hv.systems[0], /developer-system ✓/);
 });
 
-test('healthViewOf: 无实例/心跳超窗 = blocked 且因由随行', () => {
+test('healthViewOf: 无实例/心跳超窗 = blocked 且原因随行', () => {
   const hv = healthViewOf({ ok: true, data: { systems: [
     { service: 'developer-system', healthy: true, instances: [{ fresh: true }] },
     { service: 'ghost-system', healthy: false, why: '还没有实例（声明在，现实面无 ServiceInstance——#392 接线前旧账）' },

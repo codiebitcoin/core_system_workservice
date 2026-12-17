@@ -1,5 +1,5 @@
 // run-timeline.test.mjs —— issue #31 时间轴前端验收：
-// 边转移时刻标注、耗时词形、关注命中。零编造（无 history 不标时间）。
+// 边转移时刻标注、耗时形态、关注命中。零编造（无 history 不标时间）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { wfClock, wfElapsed, wfAttention, phaseGraphHtml } from '../src/screens/workflows.js'

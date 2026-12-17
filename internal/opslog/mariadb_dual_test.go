@@ -36,7 +36,7 @@ func TestIssue268DualBackendOpsFace(t *testing.T) {
 	for backend, s := range newDualOps(t) {
 		t.Run(string(backend), func(t *testing.T) {
 			now := time.Now()
-			// apply_log 流水 + QueryApply（rowid 落库序——mariadb 自增 id 同序）。
+			// apply_log 流水 + QueryApply（rowid 入库序——mariadb 自增 id 同序）。
 			for i, res := range []string{"ok", "denied", "noop"} {
 				if err := s.AppendApply(ApplyLog{Ts: now.Add(time.Duration(i) * time.Second), FieldManager: "fm", Subject: "user:t", Obj: "Doc/global/x", ResourceVersion: int64(i + 1), Result: res}); err != nil {
 					t.Fatalf("append apply: %v", err)

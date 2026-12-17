@@ -83,7 +83,7 @@ func TestConnectorAdmitImplements(t *testing.T) {
 		{Kind: "Interface", Scope: "builtin", Name: "gh-issue", Content: ifaceRaw("gh-issue", "    - {op: issue-list, idempotent: true}\n    - {op: issue-get, idempotent: true}\n", "OpsProtocol/builtin/connector/gh-issue-protocol")},
 	}}
 	admit := opsIfaceConnectorAdmit(contract)
-	// 缺 issue-get → R1 ops 覆盖缺口，准入拒绝且报因由。
+	// 缺 issue-get → R1 ops 覆盖缺口，准入拒绝且报原因。
 	err := admit([]byte("apiVersion: core/v1\nkind: ConnectorOps\nmetadata: {name: connectops-gh, scope: global}\nspec:\n  workservice: gh\n  implements: [Interface/builtin/connector/gh-issue]\n  ops: [issue-list]\n"))
 	if err == nil || !strings.Contains(err.Error(), "R1") || !strings.Contains(err.Error(), "issue-get") {
 		t.Fatalf("implements 缺 op 应准入拒绝，得 %v", err)

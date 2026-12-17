@@ -7,7 +7,7 @@
  *   ② build 闸（build-gate/push-receipt 指标面——三闸声明的前两道）
  *   ③ 产物版本（GET /v1/version——#107 构建注入联动，缺席诚实显示）
  *   ④ 待审交付（交付闸行集——[decision:done] 回执的送达投影）
- * 数据取 scope=developer 的既有投影，缺样本=诚实空态（#138 口径），零实现纪律文案上屏。
+ * 数据取 scope=developer 的既有投影，缺样本=诚实空态（#138 口径），零实现纪律文案展示。
  * 渲染函数均为纯字符串工厂——node 单测可机械直测，零 DOM 依赖。 */
 
 import { esc, safeHref } from '../core/format.js';
@@ -89,7 +89,7 @@ export function buildZoneHtml(vm) {
   return zoneSectionHtml('build', 'build 闸', body);
 }
 
-/** 区三：产物版本（#107 版本注入联动；未注入=显式缺口词形）。 */
+/** 区三：产物版本（#107 版本注入联动；未注入=显式缺口形态）。 */
 export function versionZoneHtml(vm) {
   const v = vm.version;
   let body;

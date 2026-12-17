@@ -25,7 +25,7 @@ func TestCacheRelativityReuse(t *testing.T) {
 	clearPackCache291(t)
 	p1 := Assemble(ix, []string{"console"}, []string{}, nil, 8)
 	if p1.CacheWhy != "miss" {
-		t.Fatalf("首发包应带 miss 词形: %q", p1.CacheWhy)
+		t.Fatalf("首发包应带 miss 形态: %q", p1.CacheWhy)
 	}
 	// 近邻 tag 集（console-ui 与 console 段亲和 66.7 ≥ 60）→ 相关性复用
 	p2 := Assemble(ix, []string{"console-ui"}, []string{}, nil, 8)

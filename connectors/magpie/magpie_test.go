@@ -54,7 +54,7 @@ func TestHealthErrorIsExplicit(t *testing.T) {
 	c := New(Config{BaseURL: srv.URL})
 	_, err := c.health(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "HTTP 401") || !strings.Contains(err.Error(), "no API key") {
-		t.Fatalf("健康失败词形不符: %v", err)
+		t.Fatalf("健康失败形态不符: %v", err)
 	}
 }
 

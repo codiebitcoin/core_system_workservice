@@ -25,7 +25,7 @@ spec:
       storage: core/scheme.yaml
       spec: {version: string}
   eventTypes:
-    - {type: DocApplied, source: core, defaultLevel: info, dedup: "apply 落库必发；engine 自写豁免", route: owner-workflow}
+    - {type: DocApplied, source: core, defaultLevel: info, dedup: "apply 入库必发；engine 自写豁免", route: owner-workflow}
     - {type: Escalate, source: engine, defaultLevel: error, dedup: "<workflow>:<reason>", route: root+notification}
     - {type: HeartbeatLost, source: core, defaultLevel: error, dedup: "<agent>", route: parent-agent}
 `

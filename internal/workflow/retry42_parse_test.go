@@ -1,5 +1,5 @@
 // retry42_parse_test.go —— H1/H2/H3 + #39/#42 声明解析与纯判定锚：
-// spec.verification 三词（mode/conditions[].command/onFail）/ onFailed backoff 词形 /
+// spec.verification 三词（mode/conditions[].command/onFail）/ onFailed backoff 形态 /
 // onEscalate 三策略 / rollback 四类与既有通路映射 / loopCount 上限缺省。
 package workflow
 
@@ -45,7 +45,7 @@ func retry42Resolver(doc string) DocsSpecs {
 	}}
 }
 
-// TestRetry42DeclParse 三声明面 + 回滚细则一次解析随行，词形原样保留（三词=mode/onFail/command）。
+// TestRetry42DeclParse 三声明面 + 回滚细则一次解析随行，形态原样保留（三词=mode/onFail/command）。
 func TestRetry42DeclParse(t *testing.T) {
 	v := retry42Resolver(retry42DeclDoc).ResolveSpec("retry42-decl")
 	if v.Verification.Mode != "both" || v.Verification.OnFail != "retry-develop" || v.Verification.Connector != "connectops-code-audit" {
@@ -78,7 +78,7 @@ func TestRetry42DeclParse(t *testing.T) {
 	}
 }
 
-// TestRetry42DeclDefaults 缺省词形：onFail=retry-develop、maxRetryLoops=2、onEscalate=pause、
+// TestRetry42DeclDefaults 缺省形态：onFail=retry-develop、maxRetryLoops=2、onEscalate=pause、
 // backoff 非法=0、escalate 缺省 root（规则 10 / scheme 缺省 / #39 缺省）。
 func TestRetry42DeclDefaults(t *testing.T) {
 	var v VerificationView
@@ -123,7 +123,7 @@ func TestRetry42ConditionsForMode(t *testing.T) {
 	}
 }
 
-// TestRetry42Backoff 词形解析：30s*2^n → base 30s，attempt 0/1/2 → 30s/60s/120s；纯 30s 同 base。
+// TestRetry42Backoff 形态解析：30s*2^n → base 30s，attempt 0/1/2 → 30s/60s/120s；纯 30s 同 base。
 func TestRetry42Backoff(t *testing.T) {
 	v := OnFailedView{Backoff: "30s*2^n"}
 	if v.BackoffBase() != 30*time.Second {
@@ -136,10 +136,10 @@ func TestRetry42Backoff(t *testing.T) {
 		}
 	}
 	if got := (OnFailedView{Backoff: "45s"}).BackoffFor(2); got != 180*time.Second {
-		t.Fatalf("纯时长词形同 base*2^n: %v", got)
+		t.Fatalf("纯时长形态同 base*2^n: %v", got)
 	}
 	if got := (OnFailedView{Backoff: "not-a-duration"}).BackoffFor(1); got != 0 {
-		t.Fatalf("非法词形零退避（诚实降级）: %v", got)
+		t.Fatalf("非法形态零退避（诚实降级）: %v", got)
 	}
 	// 指数封顶不溢出。
 	if got := v.BackoffFor(1000); got <= 0 {

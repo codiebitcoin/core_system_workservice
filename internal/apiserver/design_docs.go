@@ -30,7 +30,7 @@ import (
 type DesignDocs interface {
 	List() ([]docrepo.File, error)
 	Read(repo, path string) (*docrepo.Doc, error)
-	// ReadSidecar 侧车只读（R-DOC-6 `<md>.metadatainfo`——metadatainfo 上屏数据源）。
+	// ReadSidecar 侧车只读（R-DOC-6 `<md>.metadatainfo`——metadatainfo 展示数据源）。
 	ReadSidecar(repo, path string) (*docrepo.Doc, error)
 	Apply(ctx context.Context, req docrepo.ApplyRequest) (*docrepo.Result, error)
 	// WriteEnabled 写面就绪态（引擎装配=--design-repo ∧ --allow-apply；未就绪=写路由 405）。
@@ -43,7 +43,7 @@ func draftDocKey(repo, path string) (kind, scope, name string) {
 }
 
 // designDocRepos 设计文档清单投影：{count, repos:[{name, files:[{path,sha}]}], docs:[…]}。
-// docs=扁平行集（树渲染直吃的第二种投影，与 repos 同源同拍——零二次拉取）。
+// docs=扁平行集（树渲染直吃的第二种投影，与 repos 同源同轮——零二次拉取）。
 func designDocRepos(files []docrepo.File) ([]map[string]any, []map[string]any) {
 	byRepo := map[string][]map[string]any{}
 	var order []string
@@ -115,13 +115,13 @@ type designApplyRequest struct {
 	DryRun          bool            `json:"dryRun"`
 	FromDraft       bool            `json:"fromDraft"`
 	Subject         *subjectRequest `json:"subject"`
-	// 回答来源落库的 ref 冲突判定（session.md §4.1 / R-SESSION-1）：与落稿同一口径——
+	// 回答来源入库的 ref 冲突判定（session.md §4.1 / R-SESSION-1）：与写入同一口径——
 	// fromAnswer=true 时必须 checked=true 且 conflicts 为空，冲突未消前 apply 直接 409。
 	FromAnswer bool          `json:"fromAnswer,omitempty"`
 	RefCheck   draftRefCheck `json:"refCheck,omitempty"`
 	SessionID  string        `json:"sessionId,omitempty"` // 第三段复盘·元数据回写记账锚（可选）
 	MetaTags   []string      `json:"metaTags,omitempty"`  // 第三段并入侧车的会话 tag（可选；缺=仅 importance 回写）
-	// #335 缺口 2：触发源三元组（apply 请求携带，引擎写入时校验词形）——
+	// #335 缺口 2：触发源三元组（apply 请求携带，引擎写入时校验形态）——
 	// 落侧车 metadata.labels + apply_log 留痕行（judge→文档补全提案自动携带同一组）。
 	TriggerRun   string `json:"triggerRun,omitempty"`
 	TriggerEvent string `json:"triggerEvent,omitempty"`
@@ -142,7 +142,7 @@ func sessionMetaWriteback(ctx context.Context, dd DesignDocs, store repository.S
 	if err != nil {
 		// #176 环节 3（metadatainfo 生成）：侧车缺席不再「仅记账不动侧车」（存量全断——
 		// 线上 0 个 .metadatainfo=tag 数据源头空的根因），而是生成缺省侧车落盘：
-		// tags=路径段派生（目录=domain 词形、文件名词形），importance 缺省 50——
+		// tags=路径段派生（目录=domain 形态、文件名形态），importance 缺省 50——
 		// 后续 Bump/Merge 在真实侧车上增量演化，contextidx parse 从此有 tag 源。
 		seed := sidecarSeedOf(path)
 		if _, aerr := dd.Apply(ctx, docrepo.ApplyRequest{
@@ -182,8 +182,8 @@ func sessionMetaWriteback(ctx context.Context, dd DesignDocs, store repository.S
 	return wb
 }
 
-// sidecarSeedOf #176 缺省侧车内容（路径段派生 tags：目录段=domain 词形、文件名（去扩展
-// 名）=domain 词形；importance 缺省 50）。词形与 ParseSidecarMeta/Bump/Merge 同源可增量演化。
+// sidecarSeedOf #176 缺省侧车内容（路径段派生 tags：目录段=domain 形态、文件名（去扩展
+// 名）=domain 形态；importance 缺省 50）。形态与 ParseSidecarMeta/Bump/Merge 同源可增量演化。
 func sidecarSeedOf(path string) string {
 	segs := strings.Split(strings.TrimSuffix(path, ".metadatainfo"), "/")
 	seen := map[string]bool{}
@@ -242,7 +242,7 @@ type draftRefConflict struct {
 	Answer string `json:"answer,omitempty"`
 }
 
-// draftRefCheck 回答落稿前的 ref 冲突判定声明（session.md §4.1 / R-SESSION-1）：
+// draftRefCheck 回答写入前的 ref 冲突判定声明（session.md §4.1 / R-SESSION-1）：
 // fromAnswer=false 的直改稿不适用（零翻转）；fromAnswer=true 时 checked 必须为真且
 // conflicts 为空——有冲突先请用户裁决/改答，不得产稿。
 type draftRefCheck struct {
@@ -273,21 +273,21 @@ func refConflictList(cs []draftRefConflict) string {
 }
 
 // answerRefGate 回答来源（fromAnswer=true）的 ref 冲突判定机械闸（session.md §4.1 /
-// R-SESSION-1，req-ask-answer-ref-conflict-gate）：落稿与落库同一口径——声明已比对
+// R-SESSION-1，req-ask-answer-ref-conflict-gate）：写入与入库同一口径——声明已比对
 // （checked=true）且无冲突才放行；有冲突 409 并回条款，未声明 409 ref-check-missing。
 // 代码只校验声明，语义比对归 LLM（规则原文随提示词下发，见 internal/promptrule）。
-// 返回 (HTTP 状态码, 错误词形)；(0,"")=放行。
+// 返回 (HTTP 状态码, 错误形态)；(0,"")=放行。
 func answerRefGate(fromAnswer bool, rc draftRefCheck) (int, string) {
 	if !fromAnswer {
 		return 0, "" // 非回答来源（console/直改稿）——不闸，零翻转
 	}
 	if len(rc.Conflicts) > 0 {
 		return http.StatusConflict, "ref-conflict：回答与既有规则/设计文档冲突——" + refConflictList(rc.Conflicts) +
-			"。先请用户裁决或改答；冲突未消前不得落稿/apply"
+			"。先请用户裁决或改答；冲突未消前不得写入/apply"
 	}
 	if !rc.Checked {
-		return http.StatusConflict, "ref-check-missing：回答落稿/落库前必须先按 ref 规则与现有设计文档比对" +
-			"（fromAnswer 须携 refCheck.checked=true）；无冲突才可落稿/apply"
+		return http.StatusConflict, "ref-check-missing：回答写入/入库前必须先按 ref 规则与现有设计文档比对" +
+			"（fromAnswer 须携 refCheck.checked=true）；无冲突才可写入/apply"
 	}
 	return 0, ""
 }
@@ -297,7 +297,7 @@ func answerRefGate(fromAnswer bool, rc draftRefCheck) (int, string) {
 // 控制台直接编辑（无会话锚）走既有管道不闸，零翻转；回答 ref 闸只看来源声明
 // （fromAnswer=true），不受 sessionId 限制——回答稿无论走哪条会话锚都不能绕过。
 // 回答来源的稿必须声明已按 ref 规则/现有设计文档比对且无冲突；冲突未消前直接 409
-// 拦下并给冲突条款，不静默落稿。返回 (HTTP 状态码, 错误词形)；(0,"")=放行。
+// 拦下并给冲突条款，不静默写入。返回 (HTTP 状态码, 错误形态)；(0,"")=放行。
 func sessionDraftGate(sessionID, summary string, planConfirmed, fromAnswer bool, rc draftRefCheck) (int, string) {
 	// 回答来源闸前置于会话锚早退：fromAnswer=true 且无 sessionId 的稿同样拦（draft 端
 	// 曾在 sessionId 空时直接放行，回答稿可在未比对/带冲突时进草稿缓存——漏闸补口）。
@@ -316,7 +316,7 @@ func sessionDraftGate(sessionID, summary string, planConfirmed, fromAnswer bool,
 	return 0, ""
 }
 
-// designApplyResult 响应投影（commit 仅真实落库在册；event 仅真实落库在册）。
+// designApplyResult 响应投影（commit 仅真实入库在册；event 仅真实入库在册）。
 func designApplyResult(res *docrepo.Result) map[string]any {
 	out := map[string]any{"action": res.Action, "sha": res.Sha}
 	if res.Commit != nil {
@@ -393,14 +393,14 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 		if d.Repo == builtinDesignRepo {
 			out["readOnly"] = true
 		}
-		if d.Bytes == 0 { // #301 存量空文件检测词形：GET 显式标记，供清理
+		if d.Bytes == 0 { // #301 存量空文件检测形态：GET 显式标记，供清理
 			out["empty"] = "bytes:0 空文件——疑似 apply 落空稿，请补全 content 或删除清理"
 		}
 		if d.LastCommit != nil {
 			out["lastCommit"] = map[string]any{"sha": d.LastCommit.Sha, "subject": d.LastCommit.Subject,
 				"at": d.LastCommit.At.UTC().Format(time.RFC3339Nano)}
 		}
-		// 侧车元数据投影（2026-11-28 用户裁决：metadatainfo 上屏）——`<path>.metadatainfo`
+		// 侧车元数据投影（2026-11-28 用户裁决：metadatainfo 展示）——`<path>.metadatainfo`
 		// HEAD 现读（tags/importance）；缺席=不带 meta 键零编造。
 		if side, serr := designDocs.ReadSidecar(repo, path+".metadatainfo"); serr == nil {
 			if tags, imp, ok := repository.ParseSidecarMeta(side.ContentStr); ok {
@@ -475,7 +475,7 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 			"content":   string(d.Content),
 		})
 	})
-	// 落稿（upsert，写面门控=引擎装配）：{repo, path, content, fieldManager, reasonRef}。
+	// 写入（upsert，写面门控=引擎装配）：{repo, path, content, fieldManager, reasonRef}。
 	mux.HandleFunc("POST /v1/design-docs/draft", func(w http.ResponseWriter, r *http.Request) {
 		if designDocs == nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "设计文档面未装配（cored 缺 --design-repo）"})
@@ -659,7 +659,7 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 			kind, scope, name := draftDocKey(req.Repo, req.Path)
 			d, err := drafts.Get(kind, scope, name)
 			if err != nil {
-				writeDesignDocErr(w, err) // 无稿=404（与 noop 可区分）
+				writeDesignDocErr(w, err) // 无草稿=404（与 noop 可区分）
 				return
 			}
 			content = d.Content
@@ -689,8 +689,8 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 			}
 			acceptedDraft = draft.UpdatedAt
 		}
-		// 回答≠直接落库：直接携内容的应用同样先过 ref 冲突判定（session.md §4.1 / R-SESSION-1）——
-		// 与落稿闸同一口径；有冲突 409 并回条款，未声明已比对 409 ref-check-missing。
+		// 回答≠直接入库：直接携内容的应用同样先过 ref 冲突判定（session.md §4.1 / R-SESSION-1）——
+		// 与写入闸同一口径；有冲突 409 并回条款，未声明已比对 409 ref-check-missing。
 		if code, msg := answerRefGate(req.FromAnswer, req.RefCheck); code != 0 {
 			out := map[string]any{"error": msg, "resource": docrepo.ObjectKey(req.Repo, req.Path), "sessionId": req.SessionID}
 			if len(req.RefCheck.Conflicts) > 0 {
@@ -699,7 +699,7 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 			writeJSON(w, code, out)
 			return
 		}
-		// #335 触发源三元组校验（apply 请求携带，引擎写入时校验词形；越词 400）。
+		// #335 触发源三元组校验（apply 请求携带，引擎写入时校验形态；越词 400）。
 		// fromDraft=true 时，若草稿正文带 rule-gap 补全提案 provenance 注释头（#335 缺口 2 #3），
 		// 自动补齐请求中未显式覆盖的触发源三元组，确保提案→apply 追溯链零手工补填不断裂。
 		prov := docrepo.Provenance{TriggerRun: req.TriggerRun, TriggerEvent: req.TriggerEvent, TriggerIssue: req.TriggerIssue}
@@ -707,7 +707,7 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 			prov = prov.FillMissing(docrepo.ExtractCommentProvenance(string(content)))
 		}
 		if err := prov.Validate(); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "触发源 provenance 词形非法: " + err.Error()})
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "触发源 provenance 形态非法: " + err.Error()})
 			return
 		}
 		sub := subjectFrom(r, req.Subject)

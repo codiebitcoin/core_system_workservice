@@ -1,9 +1,9 @@
 // guided_resume417_test.go —— #417 auth-terminal 投递 + 引导态续跑回归：
 //
-//	① HumanIntervention 词形扩 {kind: auth-terminal, url, hint}——投递落库含结构化 gotty url；
+//	① HumanIntervention 形态扩 {kind: auth-terminal, url, hint}——投递入库含结构化 gotty url；
 //	② 引导态挂起（EnterGuidedState）→ 监听解除（secretRef 探活转绿）→ 自动 advance 续跑；
 //	③ 安全口径：SanitizeInterventions 脱敏（gotty URL 不进公开读面，留痕脱敏留事实）；
-//	④ 写穿透：guidedState 随 run upsert / 恢复取最新词形。
+//	④ 写穿透：guidedState 随 run upsert / 恢复取最新形态。
 package workflow
 
 import (
@@ -24,7 +24,7 @@ func grProbe(green map[string]bool, misses *int) func(string) error {
 	}
 }
 
-// TestDeliverAuthTerminal #417 缺口 1：auth-terminal 干预投递词形（url/hint 随行落库）。
+// TestDeliverAuthTerminal #417 缺口 1：auth-terminal 干预投递形态（url/hint 随行入库）。
 func TestDeliverAuthTerminal(t *testing.T) {
 	r := mcRunLog(t, &mcSpawnCapture{})
 	id := mcSuspendServiceRun(t, r)
@@ -42,11 +42,11 @@ func TestDeliverAuthTerminal(t *testing.T) {
 		t.Fatal("auth-terminal 介入点缺席")
 	}
 	if at.URL == "" || at.Hint == "" {
-		t.Fatalf("结构化 gotty 词形缺席: %+v", at)
+		t.Fatalf("结构化 gotty 形态缺席: %+v", at)
 	}
 	// 引导态随投递挂上（未挂先挂口径）。
 	if run.Guided == nil || run.Guided.AuthTerminal == nil || run.Guided.AuthTerminal.URL != at.URL {
-		t.Fatalf("guidedState.AuthTerminal 词形失败: %+v", run.Guided)
+		t.Fatalf("guidedState.AuthTerminal 形态失败: %+v", run.Guided)
 	}
 }
 
@@ -129,7 +129,7 @@ func TestSanitizeInterventions(t *testing.T) {
 		t.Fatalf("公开面未脱敏: %q", out[0].URL)
 	}
 	if out[0].Kind != InterventionAuthTerminal || out[0].Hint == "" || out[0].Decision == "" {
-		t.Fatalf("脱敏应保留事实词形（kind/hint/decision）: %+v", out[0])
+		t.Fatalf("脱敏应保留事实形态（kind/hint/decision）: %+v", out[0])
 	}
 	// 原 slice 不被改（运行面投递仍带真 URL）。
 	if ivs[0].URL != "http://127.0.0.1:8080/?arg=token=abcd1234" {
@@ -137,7 +137,7 @@ func TestSanitizeInterventions(t *testing.T) {
 	}
 }
 
-// TestGuidedStateWriteThrough #417 写穿透：guidedState 随 run upsert，恢复取最新词形。
+// TestGuidedStateWriteThrough #417 写穿透：guidedState 随 run upsert，恢复取最新形态。
 func TestGuidedStateWriteThrough(t *testing.T) {
 	r := mcRunLog(t, &mcSpawnCapture{})
 	id := mcSuspendServiceRun(t, r)
@@ -150,6 +150,6 @@ func TestGuidedStateWriteThrough(t *testing.T) {
 	}
 	rec := runFromRow(row)
 	if rec.Guided == nil || rec.Guided.Kind != "bind-connectOps" || len(rec.Guided.Gaps) != 1 {
-		t.Fatalf("恢复词形失败: %+v", rec.Guided)
+		t.Fatalf("恢复形态失败: %+v", rec.Guided)
 	}
 }

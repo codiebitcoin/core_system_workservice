@@ -244,7 +244,7 @@ func TestRecoverUpgradePendingWaitsForFinalMarker(t *testing.T) {
 	}
 	svc.RecoverUpgrade()
 	if st := svc.Snapshot(); st.Phase != "Executing" {
-		t.Fatalf("pending 时不能冒充完成：%+v", st)
+		t.Fatalf("pending 时不能谎称完成：%+v", st)
 	}
 	time.Sleep(1100 * time.Millisecond)
 	if err := os.WriteFile(marker, []byte("ok\n"), 0o644); err != nil {

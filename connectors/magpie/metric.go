@@ -2,7 +2,7 @@
 //
 // 数据源口径（不编造）：
 //   - 指标源 = config.metricsUrl（绝对 URL）或 baseUrl + config.metricsPath（缺省 /metrics）；
-//   - 回执支持两种词形：① 逐条样本数组（samples/data/records/items），本包本地聚合；
+//   - 回执支持两种形态：① 逐条样本数组（samples/data/records/items），本包本地聚合；
 //     ② 上游已聚合的 {totals, groups, ...}，本包规范化后透传（补齐 window/groupBy/units）；
 //   - 字段/单位在响应 `units` 里显式给出（tokens=token 数，elapsedMs=毫秒，requests=次数）。
 package magpie
@@ -101,7 +101,7 @@ type MetricSample struct {
 	At               time.Time
 }
 
-// parseWindow 窗口词形（1h|24h|7d|30d；缺省 1h；其它显式拒绝，不静默当成 1h）。
+// parseWindow 窗口形态（1h|24h|7d|30d；缺省 1h；其它显式拒绝，不静默当成 1h）。
 func parseWindow(w string) (time.Duration, error) {
 	switch strings.TrimSpace(w) {
 	case "", "1h":
@@ -380,7 +380,7 @@ func sampleArray(root any) ([]any, error) {
 	return nil, fmt.Errorf("指标回执不含样本数组（支持顶层数组或 samples/data/records/items）")
 }
 
-// parseSample 逐条样本解析（多词形兼容；只取可核对的字段）。
+// parseSample 逐条样本解析（多形态兼容；只取可核对的字段）。
 func parseSample(row any) (MetricSample, bool) {
 	m, ok := row.(map[string]any)
 	if !ok {

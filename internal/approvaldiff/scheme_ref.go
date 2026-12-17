@@ -1,6 +1,6 @@
 // scheme_ref.go —— approvaldiff 的 scheme 声明面单点（issue #270 B4）。
 // cored 装配 SetScheme(sch) 注入一次；innerJudgeTimeout/refsAgentName 现读声明段
-// （scheme 声明 > env > 缺省既有解析——env 词形兼容窗口内继续生效，读点仍在包内既有位置）。
+// （scheme 声明 > env > 缺省既有解析——env 形态兼容窗口内继续生效，读点仍在包内既有位置）。
 package approvaldiff
 
 import (

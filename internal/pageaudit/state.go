@@ -109,7 +109,7 @@ func (s *ServerState) IsAutoWorkerSuspend() bool {
 	return false
 }
 
-// ToPromptMap 序列化为 metricsJSON 注入段（含挂起因由/已发生放行事件/待审批项数/节点到达数）。
+// ToPromptMap 序列化为 metricsJSON 注入段（含挂起原因/已发生放行事件/待审批项数/节点到达数）。
 func (s *ServerState) ToPromptMap() map[string]any {
 	if s == nil {
 		return nil
@@ -140,7 +140,7 @@ func (s *ServerState) ToPromptMap() map[string]any {
 		releases = append(releases, row)
 	}
 	m := map[string]any{
-		"挂起因由":    why,
+		"挂起原因":    why,
 		"已发生放行事件": releases,
 		"待审批项数":   s.PendingApprovals,
 		"节点到达数":   s.ReachedNodes,

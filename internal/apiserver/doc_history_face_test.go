@@ -57,13 +57,13 @@ func agentDocContent(v string) string {
 
 // TestDocHistoryFromDraftRollbackEndToEnd issue #23 关闭条件 1 端到端复现：
 // fromDraft 创建 rv1 → 常规 apply 两版 rv2/rv3 → 回滚式改写（正文退回 rv2）rv4；
-// GET /v1/doc-history 账面恰含 rev1..4 全行，rv4 行写者=回滚者、正文=回滚后词形。
+// GET /v1/doc-history 账面恰含 rev1..4 全行，rv4 行写者=回滚者、正文=回滚后形态。
 func TestDocHistoryFromDraftRollbackEndToEnd(t *testing.T) {
 	ts := docHistoryServer(t)
 
 	// ① fromDraft 稿→面创建（rv=1，写者 corectl）。
 	if code, _ := post(t, ts, "/v1/drafts", draftBody("gh", 0)); code != http.StatusOK {
-		t.Fatalf("落稿: %d", code)
+		t.Fatalf("写入: %d", code)
 	}
 	code, body := postAuth(t, ts, "/v1/apply", map[string]any{
 		"kind": "Agent", "scope": "global", "name": "gh",
@@ -85,7 +85,7 @@ func TestDocHistoryFromDraftRollbackEndToEnd(t *testing.T) {
 		}
 	}
 
-	// ③ 回滚式改写：正文退回 rv2 词形，rv=3→4（issue #23 实证的那次回滚）。
+	// ③ 回滚式改写：正文退回 rv2 形态，rv=3→4（issue #23 实证的那次回滚）。
 	code, body = postAuth(t, ts, "/v1/apply", map[string]any{
 		"kind": "Agent", "scope": "global", "name": "gh",
 		"content": agentDocContent("auto-v2"), "resourceVersion": 3,
@@ -133,13 +133,13 @@ func TestDocHistoryFromDraftRollbackEndToEnd(t *testing.T) {
 		t.Fatalf("最早行应为 fromDraft 创建者 rv1: %v", earliest)
 	}
 
-	// ⑤ rev4 正文=回滚后词形（逐字节同源，账内行非占位）。
+	// ⑤ rev4 正文=回滚后形态（逐字节同源，账内行非占位）。
 	code, rc := get(t, ts, "/v1/rev-content/Agent/gh?scope=global&rv=4")
 	if code != http.StatusOK {
 		t.Fatalf("rev-content r4 = %d %v", code, rc)
 	}
 	content, _ := rc["content"].(string)
 	if !strings.Contains(content, "auto-v2") || strings.Contains(content, "auto-v3") {
-		t.Fatalf("rv4 正文应为回滚后 rv2 词形，得 %.100q", content)
+		t.Fatalf("rv4 正文应为回滚后 rv2 形态，得 %.100q", content)
 	}
 }

@@ -2,7 +2,7 @@
 // POST /v1/workflows/{name}/runs 已就绪）机械锚：
 // ① timer 型按钮 → POST 路径/方法/空 body 正确，回执 run 深链渲染返回 run id；
 // ② 事件型 → 面板列出声明事件类型，提交载荷 {eventType, involved, level, dedupKey}（send what exists）；
-// ③ 403/401/404 错误词形上屏；accepted=false 显式 reason。
+// ③ 403/401/404 错误形态展示；accepted=false 显式 reason。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createApi } from '../src/core/api.js'
@@ -14,7 +14,7 @@ import {
 import { setLocale, ensureLocale } from '../src/core/i18n.js'
 
 await ensureLocale('en')
-setLocale('zh') // 断言中文词形（词典缺译回退键本身，词形恒定）
+setLocale('zh') // 断言中文形态（词典缺译回退键本身，形态恒定）
 
 const TIMER_WF = { name: 'nightly-loop', spec: { triggers: { timer: { cron: '0 3 * * *' } } } }
 const EVENT_WF = {
@@ -53,8 +53,8 @@ test('timer workflow 按钮 → POST /v1/workflows/{name}/runs（空 body）→ 
     assert.equal(fc.seen[0].opts.method, 'POST')
     assert.equal(fc.seen[0].opts.body, '{}', 'timer 型=空 body（后端接受 {}）')
     const out = wfManualRunOutcomeHtml('nightly-loop', r)
-    assert.match(out, /触发源=手动/, '后端标 ManualRun——前端词形「触发源=手动」')
-    assert.match(out, /已触发 run #42/, 'runId 上屏')
+    assert.match(out, /触发源=手动/, '后端标 ManualRun——前端形态「触发源=手动」')
+    assert.match(out, /已触发 run #42/, 'runId 展示')
     assert.match(out, /data-go="wf\/nightly-loop\/r\/42"/, 'run 详情深链（复用 wf/<name>/r/<no> 词位）')
     assert.equal(wfRunRouteOf('nightly-loop', 42), 'wf/nightly-loop/r/42')
   } finally { fc.restore() }
@@ -82,12 +82,12 @@ test('事件 workflow → 面板列出声明事件类型；提交载荷只带非
   } finally { fc.restore() }
 })
 
-test('403/401/404 错误词形；accepted=false 显式 reason；深链词位', () => {
+test('403/401/404 错误形态；accepted=false 显式 reason；深链词位', () => {
   assert.match(wfManualRunOutcomeHtml('x', { ok: false, status: 403, error: 'denied write on global' }), /显式拒绝：denied write on global/)
   assert.match(wfManualRunErrorOf({ ok: false, status: 401, unauthorized: true }), /401/)
   assert.match(wfManualRunErrorOf({ ok: false, status: 404 }), /workflow 不在册/)
   const declined = wfManualRunOutcomeHtml('x', { ok: true, data: { accepted: false, reason: 'dedup 命中在途' } })
-  assert.match(declined, /未受理：dedup 命中在途/, 'accepted=false 显式 reason 上屏')
+  assert.match(declined, /未受理：dedup 命中在途/, 'accepted=false 显式 reason 展示')
   assert.doesNotMatch(declined, /data-go=/, '未受理不出 run 深链')
   assert.match(wfManualRunOutcomeHtml('x', { ok: false, status: 403 }), /chip esc/)
 })
@@ -99,7 +99,7 @@ test('设计文档面：canonical concepts/workflow.md 恒出 + 名称匹配 Wor
   ])
   assert.match(html, /data-go="designdoc\/core_design\/concepts%2Fworkflow\.md"/, 'canonical 设计文档路由恒出')
   assert.match(html, /workflow-design-doc-loop/, '名称匹配 WorkflowDesign 对象在册')
-  assert.doesNotMatch(html, /unrelated-thing/, '不匹配对象不上屏')
+  assert.doesNotMatch(html, /unrelated-thing/, '不匹配对象不展示')
   assert.match(html, /修改 workflow = 修改 workflow 文档/, '三段式 edit path 一句话在册')
   assert.match(html, /scheme 投影/, '三段式中段在册')
   assert.equal(wfDesignDocRoute(), 'designdoc/core_design/concepts%2Fworkflow.md')

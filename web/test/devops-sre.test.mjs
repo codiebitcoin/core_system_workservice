@@ -88,7 +88,7 @@ test('五块齐备且顺序固定：体检条 → 这台机器 → 运行面 →
   assert.match(sreShellHtml(), /这台机器和它跑的服务/);
   assert.doesNotMatch(html, /data-go="approvals"|eventPub|ApprovalGranted/, '前端不自造审批');
   assert.doesNotMatch(html, /服务在线 1|服务相位 1/, '旧四区常数并列退役');
-  assert.doesNotMatch(html, /已运行时长 0 最新值|avg|last/, '旧聚合词不上屏');
+  assert.doesNotMatch(html, /已运行时长 0 最新值|avg|last/, '旧聚合词不展示');
 });
 
 test('体检结论：磁盘/内存/负载/失败/告警各自成项，危 > 警 > 正常', () => {
@@ -172,13 +172,13 @@ test('需处置区只放 error 级事件：本地时刻 + 原始 ISO 可追溯�
   assert.match(broken, /事件读面不可用/);
 });
 
-test('服务自报：六指标带单位与口径说明；相位非 phase 词形=未上报', () => {
+test('服务自报：六指标带单位与口径说明；相位非 phase 形态=未上报', () => {
   const html = selfZoneHtml(modelOf());
   assert.match(html, /cored 在线/);
   assert.match(html, /41 分/, '运行时长可读（2500s）');
   assert.match(html, /161\.9%/, 'CPU 带百分号');
   assert.match(html, /1243\.7 MiB/, '内存带单位');
-  assert.match(html, /没有 k8s 相位上报/, 'value=1 不是 k8s phase 词形：显式说没上报，');
+  assert.match(html, /没有 k8s 相位上报/, 'value=1 不是 k8s phase 形态：显式说没上报，');
   assert.match(html, /30 秒一拍/);
   assert.match(html, /空不是正常，是没接/, '第三方服务缺生产者要明说');
 
@@ -186,7 +186,7 @@ test('服务自报：六指标带单位与口径说明；相位非 phase 词形=
   assert.match(noSamples, /未上报/);
 });
 
-test('转义：事件字段与失败 workflow 名里的标签不上屏', () => {
+test('转义：事件字段与失败 workflow 名里的标签不展示', () => {
   const m = modelOf({
     events: { ok: true, data: { events: [{ ts: 't', level: 'error', type: '<svg onload=1>', involved: '<img src=x>' }] } },
     runs: { ok: true, data: { runs: [{ workflow: '<b>x</b>', status: 'failed' }] } },

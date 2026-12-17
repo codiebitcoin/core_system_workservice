@@ -7,13 +7,13 @@ import (
 )
 
 // TestAuthRequireProbe #406 requires auth 型：secretRef 探活（命中=满足 / 未命中=未满足
-// gap=凭据不在账词形 / 解析器缺席=提示不阻塞）。
+// gap=凭据不在账形态 / 解析器缺席=提示不阻塞）。
 func TestAuthRequireProbe(t *testing.T) {
 	rs := []RequireDecl{{Type: RequireTypeAuth, Name: "gh", SecretRef: "secret:cored-gh-token", Level: RequireLevelMust}}
 	if err := ValidateRequires(rs); err != nil {
 		t.Fatalf("合法 auth 声明被拒: %v", err)
 	}
-	// 明文 secretRef=拒绝落库（provider.md 规则 2 同口径）
+	// 明文 secretRef=拒绝入库（provider.md 规则 2 同口径）
 	if err := ValidateRequires([]RequireDecl{{Type: RequireTypeAuth, Name: "gh", SecretRef: "ghp_plaintext"}}); err == nil || !strings.Contains(err.Error(), "引用式") {
 		t.Fatalf("明文 secretRef 应拒绝: %v", err)
 	}

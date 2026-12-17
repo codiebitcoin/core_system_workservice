@@ -1,6 +1,6 @@
 // trustgate_bridge.go —— BUG-014 信任闸的装配桥（issue #43）。
 //
-// 活体通路（issue 原文）：connectops-gh → watch 桥/GhIssueEvent → batch-judge
+// 实际通路（issue 原文）：connectops-gh → watch 桥/GhIssueEvent → batch-judge
 // → briefing 原文直拼进 developer-system 会话。本文件在 **briefing 注入前** 插入
 // scheme.TrustGatePolicy 检验闸：外部内容先过 code/agent 闸，消毒后再进 LLM 上下文；
 // 留痕走 DocumentDiff（run/审批面板可见）+ 可注入的 TrustEventSink（事件流同屏）。
@@ -79,7 +79,7 @@ func sourceIsTrusted(ctx context.Context, repo repository.Repository, ref string
 	return scheme.EffectiveConnectorTrustLevel(d.Spec, ref) == scheme.TrustLevelTrusted
 }
 
-// skipForHit skipFor 引用命中（精确 ref 或 kind/name 两段词形）。
+// skipForHit skipFor 引用命中（精确 ref 或 kind/name 两段形态）。
 func skipForHit(p scheme.TrustGatePolicy, ref string) bool {
 	for _, skip := range p.SkipFor {
 		if skip == ref || strings.HasSuffix(skip, "/"+ref) || strings.HasSuffix(ref, "/"+skip) {

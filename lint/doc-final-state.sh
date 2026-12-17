@@ -3,7 +3,7 @@
 #   concepts/ 与 rule/ 的正式概念/规则文档只展示最终结果：不得出现
 #   ① 用户裁决/用户令/用户原话/审阅标注区  ② 裸日期（2026-11-xx 等）
 #   ③ 版本标签 v0.x  ④ 裸 issue 引用 #NN（github.com 链接内的不拦）
-# 不扫描：requirements/（原话存档）、open-questions.md（待决台账）、translate/（翻译层）、acceptance/、tmp/。
+# 不扫描：requirements/（原话存档）、open-questions.md（待决登记表）、translate/（翻译层）、acceptance/、tmp/。
 # 用法：lint/doc-final-state.sh [repo-root]
 # 退出码：0=干净  1=有命中
 set -euo pipefail
@@ -29,8 +29,8 @@ check() {
   fi
 }
 
-# ① 用户裁决类词形 + 审阅标注区（含节标题）
-check "裁决词形"   '用户裁决|用户令|用户原话|审阅标注区' ''
+# ① 用户裁决类形态 + 审阅标注区（含节标题）
+check "裁决形态"   '用户裁决|用户令|用户原话|审阅标注区' ''
 # ② 裸日期
 check "裸日期"     '202[0-9]-[01][0-9]-[0-3][0-9]' ''
 # ③ 版本标签

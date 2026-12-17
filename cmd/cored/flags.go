@@ -133,10 +133,10 @@ func parseCoredFlags() (*coredFlags, *scheme.Scheme, error) {
 	fl.ReconcileInterval = flag.Duration("reconcile-interval", 0,
 		"定时巡检事件源间隔（v0.22 引擎内部源第二段，event.md 规则 10；0=关断零事件，缺省不改行为面；"+
 			"开启需 Scheme 注册 ReconcileTick——注册表是引擎内部源唯一开关）[deprecated #270 B2] 参数已迁 scheme runtime.scheduler（旗标保留解析；scheme 声明在册的叶子以 scheme 为准，改声明需重启）")
-	// 孵化器巡检闭环（issue #34）：到点汇总 runs 失败/挂起 + inbox 积压 + watchdog 日志 →
-	// [auto-audit] issue 草稿（needs-triage）+ 可选 GhIssueEvent 孵化批次事件。缺省全关/草稿/不发布。
+	// 预备器巡检闭环（issue #34）：到点汇总 runs 失败/挂起 + inbox 积压 + watchdog 日志 →
+	// [auto-audit] issue 草稿（needs-triage）+ 可选 GhIssueEvent 预备批次事件。缺省全关/草稿/不发布。
 	fl.AutoAuditInterval = flag.Duration("auto-audit-interval", 0,
-		"孵化器巡检作业间隔（issue #34；0=关断零草稿零事件，缺省不改行为面。每拍汇总 runs 失败/挂起样本+"+
+		"预备器巡检作业间隔（issue #34；0=关断零草稿零事件，缺省不改行为面。每轮汇总 runs 失败/挂起样本+"+
 			"inbox 积压+watchdog 日志→结构化优化项，经既有 gh ops issue-create 通道提 [auto-audit] issue；"+
 			"缺省 dry-run 只留草稿不写 GitHub）[deprecated #270 B2] 参数已迁 scheme runtime.scheduler（旗标保留解析；scheme 声明在册的叶子以 scheme 为准，改声明需重启）")
 	fl.AutoAuditMax = flag.Int("auto-audit-max", patrol.AutoAuditDefaultMax,
@@ -149,50 +149,50 @@ func parseCoredFlags() (*coredFlags, *scheme.Scheme, error) {
 		"seen 去重状态文件绝对路径（部署侧路径，默认 $HOME/.dsh/patrol-auto-seen.json；绝不落公开仓。"+
 			"相对路径显式拒绝）[deprecated #270 B2] 参数已迁 scheme runtime.scheduler（旗标保留解析；scheme 声明在册的叶子以 scheme 为准，改声明需重启）")
 	fl.AutoAuditRepo = flag.String("auto-audit-repo", "core_system_workservice",
-		"孵化 issue 目标仓名（--auto-audit-owner 指定 org）[deprecated #270 B2] 参数已迁 scheme runtime.scheduler（旗标保留解析；scheme 声明在册的叶子以 scheme 为准，改声明需重启）")
+		"预备 issue 目标仓名（--auto-audit-owner 指定 org）[deprecated #270 B2] 参数已迁 scheme runtime.scheduler（旗标保留解析；scheme 声明在册的叶子以 scheme 为准，改声明需重启）")
 	fl.AutoAuditOwner = flag.String("auto-audit-owner", "friddle-self-recursive-agent",
-		"孵化 issue 目标 org[deprecated #270 B2] 参数已迁 scheme runtime.scheduler（旗标保留解析；scheme 声明在册的叶子以 scheme 为准，改声明需重启）")
+		"预备 issue 目标 org[deprecated #270 B2] 参数已迁 scheme runtime.scheduler（旗标保留解析；scheme 声明在册的叶子以 scheme 为准，改声明需重启）")
 	fl.AutoAuditDryRun = flag.Bool("auto-audit-dry-run", true,
-		"草稿模式（缺省 true=只留草稿不写 GitHub）；显式 false 才经 connectops-gh issue-create 真发[deprecated #270 B2] 参数已迁 scheme runtime.scheduler（旗标保留解析；scheme 声明在册的叶子以 scheme 为准，改声明需重启）")
+		"草稿模式（缺省 true=只留草稿不写 GitHub）；显式 false 才经 connectops-gh issue-create 实际发送[deprecated #270 B2] 参数已迁 scheme runtime.scheduler（旗标保留解析；scheme 声明在册的叶子以 scheme 为准，改声明需重启）")
 	fl.AutoAuditPublish = flag.Bool("auto-audit-publish", false,
-		"真发成功后是否发布 GhIssueEvent 孵化批次事件（缺省 false=防误触发闸；dry-run 下恒不发布）[deprecated #270 B2] 参数已迁 scheme runtime.scheduler（旗标保留解析；scheme 声明在册的叶子以 scheme 为准，改声明需重启）")
+		"实际发送成功后是否发布 GhIssueEvent 预备批次事件（缺省 false=防误触发闸；dry-run 下恒不发布）[deprecated #270 B2] 参数已迁 scheme runtime.scheduler（旗标保留解析；scheme 声明在册的叶子以 scheme 为准，改声明需重启）")
 	fl.IncubatorLiveness = flag.Bool("incubator-liveness", false,
-		"孵化循环第四方活性探针（issue #128；缺省 false=零事件零外部调用。开启后每巡检拍检查 open needs-triage>0 "+
-			"且 RunState.Started 连续 2 拍不变 → 补发一次 GhIssueEvent + 显式 Escalate（有界、稳定 dedup key）；"+
+		"预备循环第四方活性探针（issue #128；缺省 false=零事件零外部调用。开启后每巡检轮检查 open needs-triage>0 "+
+			"且 RunState.Started 连续 2 轮不变 → 补发一次 GhIssueEvent + 显式 Escalate（有界、稳定 dedup key）；"+
 			"需 connectops-gh issue-list op 与 run 投影，读失败只告警零补发）")
 	fl.AdvanceInterval = flag.Duration("advance-interval", 10*time.Second,
 		"run 相位异步推进间隔（v0.26 相位推进器异步推进首段，workflow.md 规则 15；G-13 收口：缺省 10s= "+
-			"issue #332 用户裁决：相位推进量化拍 30s→10s（模拟人节奏）——单链 9 相位纯等待 ~4.5m→~1.5m，inner spawn/resume "+
-			"各步拍等待 30s→10s；相位推进语义/刹车 cooldown/maxMutationsTick 口径不动；粒度可配置（scheme "+
-			"runtime.scheduler.advanceInterval 声明在册覆盖/flag 兜底）；成本量级：tick 循环对每现势 run 单步查表推进 "+
-			"（纯内存投影+挂起面零动作），3 倍拍密≈每 run 每分钟 6 次~微秒级查表，DB 写只在真迁移时发生（逐段承接不跳步）"+
-			"——写放大只随真实迁移数走，不随拍数线性涨。 "+
+			"issue #332 用户裁决：相位推进量化轮 30s→10s（模拟人节奏）——单链 9 相位纯等待 ~4.5m→~1.5m，inner spawn/resume "+
+			"各步轮等待 30s→10s；相位推进语义/刹车 cooldown/maxMutationsTick 口径不动；粒度可配置（scheme "+
+			"runtime.scheduler.advanceInterval 声明在册覆盖/flag 兜底）；成本量级：tick 循环对每当前 run 单步查表推进 "+
+			"（纯内存投影+挂起面零动作），3 倍轮密≈每 run 每分钟 6 次~微秒级查表，DB 写只在真迁移时发生（逐段承接不跳步）"+
+			"——写放大只随真实迁移数走，不随轮数线性涨。 "+
 			"tick 驱动相位推进缺省开启——RunRecord advances 随 tick 增长、相位机走完声明序列；"+
-			"每拍对每现势 run 单步查表推进（stepByTable 复用）：落闸锚挂起、落终点锚终态、序列尾零动作停；"+
+			"每轮对每当前 run 单步查表推进（stepByTable 复用）：落闸锚挂起、落终点锚终态、序列尾零动作停；"+
 			"Verifying 出行先过 Verify 硬 gate（G-09/G-12，--verify-target 装配））[deprecated #270 B2] 参数已迁 scheme runtime.scheduler（旗标保留解析；scheme 声明在册的叶子以 scheme 为准，改声明需重启）")
 	fl.ApprovalTimeout = flag.Duration("approval-timeout", 6*time.Hour,
 		"审批挂起超时（workservice #26——AwaitingApproval 挂起无 TTL 的回收闸；缺省 6h。"+
-			"批扇出下每子 run 各挂一条审批且无人批长期悬停，inbox ApprovalNeeded 越滚越大；"+
+			"批量派发下每子 run 各挂一条审批且无人批长期悬停，inbox ApprovalNeeded 越滚越大；"+
 			"超阈值无人批→失败终态（缺口可见）+ notifyParent，history 落 approval-timeout 行。"+
 			"<=0=用引擎缺省；计数=/v1/workflows/runs approvalTimedOut）[deprecated #270 B4] 参数已迁 scheme runtime.approval（旗标保留解析；scheme 声明在册的叶子以 scheme 为准，改声明需重启）")
 	fl.WatchSource = flag.Bool("watch-source", false,
 		"connector watch 事件桥（v0.30 引擎内部源第三段，event.md 规则 12；缺省 false=关断零事件不改行为面。"+
 			"开启时装配层枚举注册表内 Watch 契约驱动，把驱动侧外部变化通道桥接进总线——source 服务侧判定恒 connector，"+
-			"watch 事件落 run 同拍即拍（workflow.md 规则 15 v0.30 段，零新开关）[deprecated #270 B3/B5] 参数已迁 scheme（旗标保留解析；scheme 声明在册的叶子以 scheme 为准，改声明需重启）")
+			"watch 事件落 run 同轮即轮（workflow.md 规则 15 v0.30 段，零新开关）[deprecated #270 B3/B5] 参数已迁 scheme（旗标保留解析；scheme 声明在册的叶子以 scheme 为准，改声明需重启）")
 	fl.MetricsSource = flag.Bool("metrics-source", false,
 		"metrics 阈值事件桥（v0.31 引擎内部源第四段，event.md 规则 13；缺省 false=关断零事件不改行为面。"+
 			"开启时装配层桥接数据面指标样本通道并按声明面阈值绑定做服务侧判定，越限自产 MetricThreshold 进总线——"+
-			"source 服务侧判定恒 metrics，metrics 事件落 run 同拍即拍（workflow.md 规则 15，零新开关）；"+
-			"阈值声明面=文档库 WorkService.observation.metrics（v0.33 数据面首段随行件；v0.47 起 apply 事件驱动热重绑——声明面落库即生效免重启，零声明=on(0) 等待态 apply 后热激活）[deprecated #270 B3/B5] 参数已迁 scheme（旗标保留解析；scheme 声明在册的叶子以 scheme 为准，改声明需重启）")
+			"source 服务侧判定恒 metrics，metrics 事件落 run 同轮即轮（workflow.md 规则 15，零新开关）；"+
+			"阈值声明面=文档库 WorkService.observation.metrics（v0.33 数据面首段随行件；v0.47 起 apply 事件驱动热重绑——声明面入库即生效免重启，零声明=on(0) 等待态 apply 后热激活）[deprecated #270 B3/B5] 参数已迁 scheme（旗标保留解析；scheme 声明在册的叶子以 scheme 为准，改声明需重启）")
 	fl.MetricsWindow = flag.Duration("metrics-window", 30*time.Second,
 		"MetricsInfo 数据面采样窗口（#141 cored 自观测探针恒定在线——每窗口产 devops 六指标：进程"+
-			"活性/uptime、/proc CPU·内存/事件归档异常计数进样本库，首拍即产 /v1/metrics 可查；"+
+			"活性/uptime、/proc CPU·内存/事件归档异常计数进样本库，首轮即产 /v1/metrics 可查；"+
 			"events.<type> 窗口采样器仍随 --metrics-source 生效；<=0=数据面关断零样本）[deprecated #270 B3/B5] 参数已迁 scheme（旗标保留解析；scheme 声明在册的叶子以 scheme 为准，改声明需重启）")
 	fl.BrakesFlag = flag.Bool("brakes", false,
 		"刹车闸（v0.32 刹车首段，workflow.md 规则 17；缺省 false=关断零刹车不改行为面。"+
 			"开启时两路生效：受理路径冷却门（同锚同 involved cooldown 窗口内触发不落 run，braked 计数可见；"+
-			"跨 involved 不互踩——防震荡语义粒度=同一对象）+推进拍变更上限（每拍每锚 run 相位变更数受生效刹车值约束，"+
-			"capped 计数可见；超限本拍零动作下拍续推）。刹车值=spec.brakes 声明收紧（宽松方向钳回强制默认——"+
+			"跨 involved 不互踩——防震荡语义粒度=同一对象）+推进轮变更上限（每轮每锚 run 相位变更数受生效刹车值约束，"+
+			"capped 计数可见；超限本轮零动作下轮续推）。刹车值=spec.brakes 声明收紧（宽松方向钳回强制默认——"+
 			"可收紧不可关闭）；文档库未挂载=全锚强制默认）")
 	fl.NotifyDedupWindow = flag.Duration("notify-dedup-window", 10*time.Minute,
 		"通知去重窗口（v0.35 KI-001 通知段——dedup.window 落地；缺省 10m=notification.md 声明面缺省。"+
@@ -207,14 +207,14 @@ func parseCoredFlags() (*coredFlags, *scheme.Scheme, error) {
 			"approval_log granted 行 judgedBy=引擎主体）+派单照常；未命中=人审（提交自产 ApprovalNeeded——"+
 			"event.md 规则 15 source=core）。批准只产派单受理投影，不 enable 任何 workflow 不自动执行代码）[deprecated #270 B4] 参数已迁 scheme runtime.approval（旗标保留解析；scheme 声明在册的叶子以 scheme 为准，改声明需重启）")
 	fl.SessionWatchInterval = flag.Duration("session-watch-interval", 10*time.Minute,
-		"会话活性 watchdog 扫描拍间隔（KI-003，event.md 规则 14 引擎内部源第六段；0=关断零事件零扫描，"+
+		"会话活性 watchdog 扫描轮间隔（KI-003，event.md 规则 14 引擎内部源第六段；0=关断零事件零扫描，"+
 			"缺省 10m=产线实证值升为出厂缺省（2026-12-10 用户裁定「默认值搞定的默认值搞定」）。开启需 Scheme 注册 SessionStalled——注册表是引擎内部源唯一开关。停滞判定→自愈固定顺序"+
 			"（第一动作=注入固定 prompt「继续」→SessionHealed）→诊断分诊（权限类 ApprovalNeeded 向上提交/人工类按 "+
 			"bind 通道上报未配置=零通知零外发/长任务 LongTaskRunning 显式汇报）→连续无效达 --heal-retry-limit 升级 Escalate）[deprecated #270 B2] 参数已迁 scheme runtime.sessionWatch（旗标保留解析；scheme 声明在册的叶子以 scheme 为准，改声明需重启）")
 	fl.HeartbeatInterval = flag.Duration("heartbeat-interval", envDuration("CORE_SYSTEM_HEARTBEAT_INTERVAL", 0),
-		"底层心跳事件源拍间隔（BUG-010，event.md 规则 18 引擎内部源第七段；缺省读 CORE_SYSTEM_HEARTBEAT_INTERVAL，"+
+		"底层心跳事件源轮间隔（BUG-010，event.md 规则 18 引擎内部源第七段；缺省读 CORE_SYSTEM_HEARTBEAT_INTERVAL，"+
 			"0=关断零事件不发，缺省不改行为面。开启需 Scheme 注册 Heartbeat——注册表是引擎内部源唯一开关。"+
-			"到点自产 Heartbeat source=core involved=自身 dedup=heartbeat:<subject>:<拍点>；level=注册表缺省投影 "+
+			"到点自产 Heartbeat source=core involved=自身 dedup=heartbeat:<subject>:<轮点>；level=注册表缺省投影 "+
 			"debug——rule 1b 只进内存队列不入归档；route=dead-letter 零分发（scheme.dispatch 表行）[deprecated #270 B2] 参数已迁 scheme runtime.sessionWatch（旗标保留解析；scheme 声明在册的叶子以 scheme 为准，改声明需重启）")
 	fl.StallThreshold = flag.Duration("stall-threshold", sessionliveness.DefaultStallThreshold,
 		"会话停滞判定阈值（KI-003；缺省 10m=event.md 规则 14② 声明缺省。updated_at 早于 now-阈值=停滞候选）[deprecated #270 B2] 参数已迁 scheme runtime.sessionWatch（旗标保留解析；scheme 声明在册的叶子以 scheme 为准，改声明需重启）")
@@ -224,7 +224,7 @@ func parseCoredFlags() (*coredFlags, *scheme.Scheme, error) {
 	// 装配，cored 只持桥口面+注入词声明；旗标=注入词单点声明，桥回填走插件装配段 env 旁路）。
 	fl.SelfHealWord = flag.String("self-heal-word", sessionliveness.DefaultHealWord,
 		"自愈第一动作注入词（v0.56；缺省「继续」——agent-session.md §7 固定 prompt 单点声明。"+
-			"真实注入执行=dsh 宿主 plugin 侧 sessionController.prompt 面（桥回填）；nil 桥=纯观测装配词形不变）[deprecated #270 B2] 参数已迁 scheme runtime.sessionWatch（旗标保留解析；scheme 声明在册的叶子以 scheme 为准，改声明需重启）")
+			"真实注入执行=dsh 宿主 plugin 侧 sessionController.prompt 面（桥回填）；nil 桥=纯观测装配形态不变）[deprecated #270 B2] 参数已迁 scheme runtime.sessionWatch（旗标保留解析；scheme 声明在册的叶子以 scheme 为准，改声明需重启）")
 	fl.RuntimeStoreDriver = flag.String("runtime-store", envOr("CORE_SYSTEM_RUNTIME_STORE", ""),
 		"运行态投影存储驱动（G-01，R-ENG §1/perf-lint-baseline.md §2.2；sqlite|memory；缺省判定= "+
 			"sqlite 当 --ops-db 给定（rt_* 表族建在 ops DB 同库），否则 memory（进程内既有语义）——"+
@@ -243,12 +243,12 @@ func parseCoredFlags() (*coredFlags, *scheme.Scheme, error) {
 		"设计文档白名单仓（v0.52 能力 A——console 屏幕 6 直接编辑设计文档 md → Apply → git commit；"+
 			"形 name=<仓工作树根>，可重复。注册仓的 *.md 进读面（权威=git HEAD）与写面（白名单→R-PUB-1 lint→"+
 			"乐观锁 baseSha 三检查 + 权限准入 + git commit 本地落盘不 push）。缺省不注册=设计文档面 503（面缺席）")
-	// issue #103：issuescan 范围与扇出并发可配（缺省保持既有行为：per_page=50、fanout 无界）。
+	// issue #103：issuescan 范围与派发并发可配（缺省保持既有行为：per_page=50、fanout 无界）。
 	fl.IssueScanPerPage = flag.Int("issuescan-per-page", workflow.DefaultIssueScanPerPage,
 		"GitHub issue 扫描每页条数（issue #103；缺省 50=ghListIssues 既有硬编码值零翻转；"+
 			"1..100，GitHub REST per_page 上限；非法值启动拒绝）[deprecated #270 B3/B5] 参数已迁 scheme（旗标保留解析；scheme 声明在册的叶子以 scheme 为准，改声明需重启）")
 	fl.FanoutConcurrency = flag.Int("fanout-concurrency", workflow.DefaultFanoutMaxConcurrent,
-		"单父 run 扇出并发上限（issue #103；缺省 0=既有 dispatchFanout 无界语义零翻转；"+
+		"单父 run 派发并发上限（issue #103；缺省 0=既有 dispatchFanout 无界语义零翻转；"+
 			"1..64=每波最多 N 条子 run 在飞、超出排队、完成一个补一个；非法值启动拒绝）")
 	fl.InstallExec = flag.String("install-exec", "mock",
 		"安装执行面：mock=模拟（缺省，mock=true 诚实标注）| docker=真拉镜像/起容器/健康探查"+
@@ -326,7 +326,7 @@ func parseCoredFlags() (*coredFlags, *scheme.Scheme, error) {
 
 	// issue #103 装配消费：旗标 → 配置准入 → workflow 包生效配置（消费面 IssueListURL / FanoutGate）。
 	// 非法值在启动期拒绝（非 0 退出）；stderr 投影生效值供进程日志核对（issue 验收 1）。
-	// #270 B5：runtime.ghIssueWatch.perPage 声明覆盖 flag 值（ FacesOver 单点——env 无兜底词形）。
+	// #270 B5：runtime.ghIssueWatch.perPage 声明覆盖 flag 值（ FacesOver 单点——env 无兜底形态）。
 	if faces := sch.FacesOver(scheme.FacesConfig{IssueScanPerPage: *fl.IssueScanPerPage}); faces.IssueScanPerPage != *fl.IssueScanPerPage {
 		*fl.IssueScanPerPage = faces.IssueScanPerPage
 	}

@@ -43,7 +43,7 @@ func TestBriefingBudgetCheckpoint363(t *testing.T) {
 	}
 	note, _ := brief["checkpointNote"].(string)
 	if !strings.Contains(note, workflow.CheckpointResumeWord) || !strings.Contains(note, "剩余") {
-		t.Fatalf("checkpoint 人话词形缺续跑/剩余: %q", note)
+		t.Fatalf("checkpoint 人话形态缺续跑/剩余: %q", note)
 	}
 
 	// 另起 run 无草稿=首次派发零翻转（不编造 checkpoint）。

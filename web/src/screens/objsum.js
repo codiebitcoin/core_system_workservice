@@ -1,11 +1,11 @@
 /* objsum.js —— issue #188 对象工作台「文字简介」客户端面（2026-11-30 用户裁决：YAML 声明上方
  * 一段 2-4 句人话——运行时 LLM 临时生成、rv 缓存、session 编辑 Apply 末步失效重生成）。
- * 运行时面：不占 Doctype、不落权威文档——纯投影；后端亦零落库（内存+localStorage 双键）。
- * 缓存键=(kind,scope,name)@rv：rv 不变即命中（内存本拍 + localStorage 跨会话）；
+ * 运行时面：不占 Doctype、不落权威文档——纯投影；后端亦零入库（内存+localStorage 双键）。
+ * 缓存键=(kind,scope,name)@rv：rv 不变即命中（内存本轮 + localStorage 跨会话）；
  * doc 变了（rv 变）→ 键自然失配 → 重生成；Apply 尾钩子（doc-chat.js / chat.js）主动清键。
  * 容量上限 LRU（键数计——超限淘汰最旧，localStorage 只清自己的键族）。
- * 诚实降级：LLM 通路缺席/失败=seed 词形（YAML 头部 `#` 注释前 5 行）+「来自声明注释」标注，
- * 绝；失败词形可重试（点「重试」重发起）。
+ * 诚实降级：LLM 通路缺席/失败=seed 形态（YAML 头部 `#` 注释前 5 行）+「来自声明注释」标注，
+ * 绝；失败形态可重试（点「重试」重发起）。
  * 纯函数（summaryCacheKey/seedBriefOf/briefStateHtml 等）node 直测口径；渲染零裸插值（全 esc）。 */
 
 import { esc } from '../core/format.js';
@@ -95,10 +95,10 @@ export function invalidateBrief(kind, scope, name) {
   }
 }
 
-/** 刷新挂起登记（key → true）：防 skeleton 期间重复并发请求（同拍多次重绘只发一次）。 */
+/** 刷新挂起登记（key → true）：防 skeleton 期间重复并发请求（同轮多次重绘只发一次）。 */
 const inflight = new Map();
 
-/* ---------- 生成通路（chatFaces.summarize 同族 LLM face；缺席=seed 词形） ---------- */
+/* ---------- 生成通路（chatFaces.summarize 同族 LLM face；缺席=seed 形态） ---------- */
 
 /** 垫底 seed：YAML 头部 `#` 注释前 5 行（现声明自带注释——免 LLM 的种子简介）。纯函数。 */
 export function seedBriefOf(content) {
@@ -120,7 +120,7 @@ function summarizeFace() {
   return f && typeof f.summarize === 'function' ? f.summarize : null;
 }
 
-/** 生成 prompt（对象 YAML 全文 + kind 语义词形；输出限定 2-4 句中文）。纯函数。 */
+/** 生成 prompt（对象 YAML 全文 + kind 语义形态；输出限定 2-4 句中文）。纯函数。 */
 export function summarizePrompt(ref, content) {
   const o = ref || {};
   return tr('请为对象 ') + String(o.kind || '') + '/' + String(o.scope || 'global') + '/' + String(o.name || '') +
@@ -130,9 +130,9 @@ export function summarizePrompt(ref, content) {
 
 /**
  * 取简介（真通路入口，屏内 fire-and-forget 调用）：
- *   缓存命中 → 直接回调；未命中 → LLM face 在=生成（成功 llm 词形，失败 seed 词形可重试）；
- *   face 缺席=seed 词形（标注「来自声明注释」）。
- * onDone(row, meta)——meta={hit:bool, face:bool}；回调后由调用方按 hash stamp 决定是否上屏。
+ *   缓存命中 → 直接回调；未命中 → LLM face 在=生成（成功 llm 形态，失败 seed 形态可重试）；
+ *   face 缺席=seed 形态（标注「来自声明注释」）。
+ * onDone(row, meta)——meta={hit:bool, face:bool}；回调后由调用方按 hash stamp 决定是否展示。
  */
 export function ensureBrief(ref, content, onDone) {
   const o = ref || {};
@@ -145,7 +145,7 @@ export function ensureBrief(ref, content, onDone) {
     if (onDone) onDone(row, { hit: false, face: false });
     return;
   }
-  if (inflight.has(key)) return; // 已在生成——本轮骨架等下一拍上屏（不并发生成）
+  if (inflight.has(key)) return; // 已在生成——本轮骨架等下一轮展示（不并发生成）
   inflight.set(key, true);
   Promise.resolve()
     .then(() => face(summarizePrompt(o, content), { kind: o.kind, scope: o.scope || 'global', name: o.name }))
@@ -157,14 +157,14 @@ export function ensureBrief(ref, content, onDone) {
     })
     .catch(() => {
       inflight.delete(key);
-      // 生成失败=失败词形可重试（不落缓存——下次打开/点重试重发起；不拿 seed 冒充 LLM 结果）
+      // 生成失败=失败形态可重试（不落缓存——下次打开/点重试重发起；不拿 seed 谎称 LLM 结果）
       if (onDone) onDone(null, { hit: false, face: true, failed: true });
     });
 }
 
 /* ---------- 渲染片（纯函数 HTML——卡头下方、YAML 声明上方插简介块） ---------- */
 
-/** 简介块 HTML（状态机：skeleton 占位 / llm 词形 / seed 标注词形 / 失败可重试）。纯函数。 */
+/** 简介块 HTML（状态机：skeleton 占位 / llm 形态 / seed 标注形态 / 失败可重试）。纯函数。 */
 export function briefStateHtml(state) {
   const s = state || {};
   if (s.pending) {
@@ -179,14 +179,14 @@ export function briefStateHtml(state) {
   }
   const b = String(s.brief || '').trim();
   if (!b) {
-    // 声明连注释都没有=诚实空态（无 seed 也无 LLM 词形）
+    // 声明连注释都没有=诚实空态（无 seed 也无 LLM 形态）
     return '<div class="obj-brief" data-obj-brief data-brief-state="empty"><span class="small faint">' +
       esc(tr('简介未生成（LLM 通道未注入，声明头部亦无注释可垫底）。')) + '</span></div>';
   }
   if (s.from === 'llm') {
     return '<div class="obj-brief" data-obj-brief data-brief-state="llm"><div class="obj-brief-text">' + esc(b) + '</div></div>';
   }
-  // seed 词形：显式标注来源=声明注释，绝
+  // seed 形态：显式标注来源=声明注释，绝
   return '<div class="obj-brief" data-obj-brief data-brief-state="seed">' +
     '<span class="obj-brief-src" title="' + esc(tr('LLM 通道未注入——简介暂以声明头部注释垫底')) + '">' + esc(tr('简介（来自声明注释）')) + '</span>' +
     '<div class="obj-brief-text">' + esc(b) + '</div></div>';

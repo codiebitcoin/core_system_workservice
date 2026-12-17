@@ -4,13 +4,13 @@
 // 请求路径上同步触碰引擎热锁（mergedRunState→RunLog.mu）与跨 kind 全量扫描
 // （objectsByKind→objects.List），welcome 首屏注水随 run 账本增长线性劣化。
 //
-// 本测试用「face 永久阻塞」假面复现同一词形（读面调用永不返回=引擎锁被占住/全量扫描
-// 滞留的等价模拟），断言 #420 同款修复词形三件事：
+// 本测试用「face 永久阻塞」假面复现同一形态（读面调用永不返回=引擎锁被占住/全量扫描
+// 滞留的等价模拟），断言 #420 同款修复形态三件事：
 //  1. 首屏红线：faces 全部永久阻塞时 GET /v1/snapshot 仍须 ≤1s 出 200 响应（旧实现=
 //     请求路径内联聚合=12s+，阻塞 face 下直接挂死）；
-//  2. 冷启动词形：快照未就绪的响应为 200 + stale:true + refreshing:true（诚实缺面，
-//     行集不编造——runs/sessions 等数据键缺席而非空清单冒充）；
-//  3. 快照词形：快面下后台首刷完成后同 handler 出全量载荷（schemeKinds/events 键在位、
+//  2. 冷启动形态：快照未就绪的响应为 200 + stale:true + refreshing:true（诚实缺面，
+//     行集不编造——runs/sessions 等数据键缺席而非空清单谎称）；
+//  3. 快照形态：快面下后台首刷完成后同 handler 出全量载荷（schemeKinds/events 键在位、
 //     stale=false、cachedAt 代际键在位），且第二次请求 ≤100ms 快投（纳秒级读锁路径）。
 package apiserver
 
@@ -74,26 +74,26 @@ func TestSnapshotFaceSlowFacesRegression(t *testing.T) {
 		WithEventLog(fakeEventLog{})))
 	defer ts.Close()
 	// 装配完成后开闸：此后 objects List 面阻塞；runs.State()（blockingRuns）恒阻塞——
-	// 后台首刷滞留在 mergedRunState（RunLog.mu 等价），快照永不就绪=稳定测冷启动词形
+	// 后台首刷滞留在 mergedRunState（RunLog.mu 等价），快照永不就绪=稳定测冷启动形态
 	//（不是竞态窗口）。
 	gate.Store(true)
 
 	body := getSnapshotBody(t, ts, time.Second)
 	if stale, _ := body["stale"].(bool); !stale {
-		t.Fatalf("阻塞词形应 stale:true（诚实缺面），got %v", body["stale"])
+		t.Fatalf("阻塞形态应 stale:true（诚实缺面），got %v", body["stale"])
 	}
 	if refreshing, _ := body["refreshing"].(bool); !refreshing {
-		t.Fatalf("冷启动词形应 refreshing:true（后台首刷在位），got %v", body["refreshing"])
+		t.Fatalf("冷启动形态应 refreshing:true（后台首刷在位），got %v", body["refreshing"])
 	}
-	// 行集不编造：数据键缺席（无 runs/sessions 键冒充空清单）。
+	// 行集不编造：数据键缺席（无 runs/sessions 键谎称空清单）。
 	for _, k := range []string{"runs", "sessions", "tasks", "objects"} {
 		if _, ok := body[k]; ok {
-			t.Fatalf("冷启动词形数据键 %s 不得编造（期望缺席，不冒充空清单）", k)
+			t.Fatalf("冷启动形态数据键 %s 不得编造（期望缺席，不谎称空清单）", k)
 		}
 	}
 }
 
-// TestSnapshotFaceCacheServes 快照词形：快面下后台首刷完成，handler 出全量载荷且快投
+// TestSnapshotFaceCacheServes 快照形态：快面下后台首刷完成，handler 出全量载荷且快投
 // （stale=false、cachedAt 代际键在位、单请求毫秒级）——welcome 首屏恢复亚秒级注水。
 func TestSnapshotFaceCacheServes(t *testing.T) {
 	sch := testCacheScheme(t)
@@ -126,9 +126,9 @@ func TestSnapshotFaceCacheServes(t *testing.T) {
 		t.Fatalf("快照载荷 schemeKinds 缺席: %v", body["schemeKinds"])
 	}
 	if _, ok := body["events"].([]any); !ok {
-		t.Fatalf("快照载荷 events 键缺席（期望空清单词形不冒充全量）: %v", body["events"])
+		t.Fatalf("快照载荷 events 键缺席（期望空清单形态不谎称全量）: %v", body["events"])
 	}
-	// 快投词形：同一 handler 连发两次，每次 ≤100ms（读锁快照投递路径）。
+	// 快投形态：同一 handler 连发两次，每次 ≤100ms（读锁快照投递路径）。
 	for i := 0; i < 2; i++ {
 		getSnapshotBody(t, ts, 100*time.Millisecond)
 	}
@@ -136,4 +136,4 @@ func TestSnapshotFaceCacheServes(t *testing.T) {
 
 // blockingAlways 装配期/被测期一律阻塞的闸已由 gated blockingObjects + blockingRuns 组合
 // 取代（见 TestSnapshotFaceSlowFacesRegression 注释——装配期放行、被测期阻塞，与
-// workflows_cache_test 同款词形）。
+// workflows_cache_test 同款形态）。

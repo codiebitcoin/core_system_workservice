@@ -28,7 +28,7 @@
 
 ## 宿主会话执行脚本补录（2026-11-30 主 agent，#140 验收补充）
 
-auto-chain 首轮映射的是 connectors/dsh；developer-system 的**会话执行宿主**（dsh 桥拉起的单轮会话宿主命令）一直是部署侧未版本化孤儿文件，本提交首次入库，sha256 与部署侧逐一核对：
+auto-chain 首轮映射的是 connectors/dsh；developer-system 的**会话执行宿主**（dsh 桥启动的单轮会话宿主命令）一直是部署侧未版本化孤儿文件，本提交首次入库，sha256 与部署侧逐一核对：
 
 | 文件 | 部署侧 sha256（前 16） |
 |---|---|

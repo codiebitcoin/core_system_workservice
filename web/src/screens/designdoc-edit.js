@@ -42,7 +42,7 @@ export function writeFocus(focus) {
   } catch { /* 隐私模式：记不住也不影响布局 */ }
 }
 
-/** 中间省略（长名两行时保留首尾可辨识词形；max=可见字符总数）。 */
+/** 中间省略（长名两行时保留首尾可辨识形态；max=可见字符总数）。 */
 export function midEllipsis(s, n) {
   const str = String(s == null ? '' : s);
   const max = Math.max(6, Number(n) || 40);
@@ -54,7 +54,7 @@ export function midEllipsis(s, n) {
 }
 
 /** 文档里的引用锚：frontmatter metadata.refs 块 + 正文里显式的对象键（纯函数）。
- * 不猜自然语言里的名字——只收词形明确的 ref，取不到就空（诚实）。 */
+ * 不猜自然语言里的名字——只收形态明确的 ref，取不到就空（诚实）。 */
 export function refsOfDoc(content) {
   const s = String(content || '');
   const { fm } = splitFrontmatter(s);
@@ -277,7 +277,7 @@ export function render(el, ctx) {
       refKey: 'designdoc|' + repo + '|' + path,
       ref: { kind: 'DesignDoc', scope: repo, name: path },
       // #12 草稿锚：助手出稿自动落 Draft（doc-edits 通路，回退 design-docs/draft），
-      // Apply 走 fromDraft——草稿人审闭环不再断裂（旧链路 LLM 出稿后草稿从未落库）。
+      // Apply 走 fromDraft——草稿人审闭环不再断裂（旧链路 LLM 出稿后草稿从未入库）。
       draftDoc: { repo, path },
       current: content,
       ctx,

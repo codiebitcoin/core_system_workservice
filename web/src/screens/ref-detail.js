@@ -94,7 +94,7 @@ export function codeReposOf(path, names) {
 }
 
 /** codeRefBlobUrl：仓内 blob 链（org/仓名口径经 chips.repoUrl；非法=空串不造外链）。
- * 走 pkg://<org>/<repo> 词形：已知仓名按默认 org 解析，注入的私有仓名也能落到同一 org，
+ * 走 pkg://<org>/<repo> 形态：已知仓名按默认 org 解析，注入的私有仓名也能落到同一 org，
  * 避免为此在前端再抄一份仓名单（真源只留 chips.REPO_NAMES + window.__CC.repoNames）。 */
 export function codeRefBlobUrl(repo, path, org) {
   const r = String(repo == null ? '' : repo).trim();
@@ -187,7 +187,7 @@ function injectedRepoOrg() {
   return String(window.__CC.repoOrg || '');
 }
 
-/** 复制路径按钮接线（#257 出口卡；headless 无 clipboard=诚实失败词形，不静默）。 */
+/** 复制路径按钮接线（#257 出口卡；headless 无 clipboard=诚实失败形态，不静默）。 */
 function wireCopyPath(node) {
   if (!node || typeof node.querySelectorAll !== 'function') return;
   node.querySelectorAll('[data-cc-copy-path]').forEach((btn) => {

@@ -1,7 +1,7 @@
 // cored-lint —— docsRoot 存量对象净入 lint（scheme.md 规则 6 checker 应用点②的命令面薄壳）。
 // 五闸引擎=internal/repository.LintDocs（与写路径同闸门清单，逐项镜像见 lint.go 头注）；
 // 本命令只做装配：--scheme 载入权威注册表 → --docs 净入全量通配 → scheme 镜像漂移闸 → 报告。
-// 纪律：纯只读（零写面零 ops DB 零 HTTP——lint 不落库不发事件，判据与 apply 引擎准入同源不旁路）。
+// 纪律：纯只读（零写面零 ops DB 零 HTTP——lint 不入库不发事件，判据与 apply 引擎准入同源不旁路）。
 //
 // 退出码：0=净入全绿（零发现）  1=有发现  2=用法/装配错（scheme 载入失败、docsRoot 不可达等）。
 // 输出：逐文件行（文本模式：VIOLATION <path> <code>: <detail>，全绿=仅汇总行；--json=机读报告），
@@ -42,7 +42,7 @@ func run() error {
 		"scheme 权威声明路径（core/scheme.yaml；缺省读环境变量 CORE_SYSTEM_SCHEME——cored 同名旗标同口径）")
 	docsRoot := flag.String("docs", "", "docsRoot 路径（净入扫描根，git 布局=导入导出格式口径）")
 	coreRepo := flag.String("core-repo", os.Getenv("CORE_SYSTEM_REPO"),
-		"core_system 概念仓根（R-TYPE-4 chain 警告闸 core:// 词形映射根；缺省读 CORE_SYSTEM_REPO——缺席=core:// 指针判不了不误报）")
+		"core_system 概念仓根（R-TYPE-4 chain 警告闸 core:// 形态映射根；缺省读 CORE_SYSTEM_REPO——缺席=core:// 指针判不了不误报）")
 	asJSON := flag.Bool("json", false, "机读报告（{files, findings, warnings, mirror}）")
 	flag.Parse()
 

@@ -32,8 +32,8 @@ func (traceDeclareSink) DeclaredTraceAnchors(kind, scope, name string) []string 
 		}
 		return out
 	case "Doc":
-		// VLM 验收报告落库词形（tracebasis.VerifyDocKey 同源键）——声明锚=检查单词表
-		// （issueRef 需 run 域回查，读侧不跨域即兴；锚=词表档位，预填后由落库面补 issue 锚）。
+		// VLM 验收报告入库形态（tracebasis.VerifyDocKey 同源键）——声明锚=检查单词表
+		// （issueRef 需 run 域回查，读侧不跨域即兴；锚=词表档位，预填后由入库面补 issue 锚）。
 		if scope == tracebasis.VerifyDocScope && strings.HasPrefix(name, tracebasis.VerifyDocName) {
 			return []string{"verifies: " + tracebasis.ChecklistRef +
 				" (sections=[" + strings.Join(tracebasis.VLMChecklistSections, ", ") + "]——VLM 检查单锚；原 issue 锚待 run 域回查补填)"}
@@ -42,7 +42,7 @@ func (traceDeclareSink) DeclaredTraceAnchors(kind, scope, name string) []string 
 	return nil
 }
 
-// traceAnchorLine 一条锚的可读行（预填词形：trace.<族>: doc@rev [sections]）。
+// traceAnchorLine 一条锚的可读行（预填形态：trace.<族>: doc@rev [sections]）。
 func traceAnchorLine(word string, r tracebasis.TraceRefDecl) string {
 	b := word + ": " + r.Doc
 	if r.Rev != "" {
@@ -54,7 +54,7 @@ func traceAnchorLine(word string, r tracebasis.TraceRefDecl) string {
 	return b
 }
 
-// traceDeclaredYAML 单对象声明预填词形（一键预填数据源——tracebasis.TraceDeclYAML 同一
+// traceDeclaredYAML 单对象声明预填形态（一键预填数据源——tracebasis.TraceDeclYAML 同一
 // 渲染单点，零第二实现漂移）；零声明=空串。
 func traceDeclaredYAML(kind, scope, name string) string {
 	_ = scope

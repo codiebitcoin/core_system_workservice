@@ -103,7 +103,7 @@ func TestVectorStoreSQLiteRoundtrip(t *testing.T) {
 	if err := store.Put("Rule/core_system/b", vi.Get("Rule/core_system/b")); err != nil {
 		t.Fatalf("put: %v", err)
 	}
-	// upsert 覆盖 + 零向量删除词形。
+	// upsert 覆盖 + 零向量删除形态。
 	if err := store.Put("Rule/core_system/a", []float32{0.5, 0.5, 0}); err != nil {
 		t.Fatalf("upsert: %v", err)
 	}
@@ -147,7 +147,7 @@ func TestFindWithEmbedder(t *testing.T) {
 	if ix.vectors.Len() != 2 {
 		t.Fatalf("向量索引应 2 条: %d", ix.vectors.Len())
 	}
-	// 词形零重合的两文档，语义轴区分检索（纯四因子下两者打分对称——语义是唯一判别器）。
+	// 形态零重合的两文档，语义轴区分检索（纯四因子下两者打分对称——语义是唯一判别器）。
 	hits := ix.Find(FindQuery{Q: "cache", K: 5})
 	if len(hits) == 0 {
 		t.Fatal("应非空")
@@ -171,7 +171,7 @@ func TestFindEmbedderAbsentDegrade(t *testing.T) {
 	// Embedder 缺席=诚实降级（四因子原样，Find 照常）。
 	hits := ix.Find(FindQuery{Q: "cache", K: 5})
 	if len(hits) == 0 || hits[0].Relevance.Sem != 0 {
-		t.Fatalf("缺席降级词形不符: %+v", hits)
+		t.Fatalf("缺席降级形态不符: %+v", hits)
 	}
 	// Embedder 失败=降级不崩。
 	ix.SetEmbedder(&fakeEmbedder{dim: 2, fail: true})
@@ -179,7 +179,7 @@ func TestFindEmbedderAbsentDegrade(t *testing.T) {
 		t.Fatal("嵌入失败应显式报错")
 	}
 	if ix.vectors.Len() != 0 {
-		t.Fatalf("失败不得冒充向量: %d", ix.vectors.Len())
+		t.Fatalf("失败不得谎称向量: %d", ix.vectors.Len())
 	}
 	hits = ix.Find(FindQuery{Q: "cache", K: 5})
 	if len(hits) == 0 || hits[0].Relevance.Sem != 0 {

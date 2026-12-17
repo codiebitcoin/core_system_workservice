@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// TestBrandClause #60 品牌条款落库：Fio=体系品牌名+agent 对象标准名；书面首次全称；
+// TestBrandClause #60 品牌条款入库：Fio=体系品牌名+agent 对象标准名；书面首次全称；
 // 命名族 Fio-<role>；品牌自我认知预插 system prompt 首行（问身份答品牌名+全称）。
 func TestBrandClause(t *testing.T) {
 	if Name != "Fio" || Full != "Fio（friddle-self-recursive-agent）" {

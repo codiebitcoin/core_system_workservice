@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// nestedSuspendFixture 父 run #1 扇出挂起（SubRuns 空——嵌套派发被 gate 拒绝的现场词形）。
+// nestedSuspendFixture 父 run #1 派发挂起（SubRuns 空——嵌套派发被 gate 拒绝的现场形态）。
 func nestedSuspendFixture(onEscalate func(RunRecord, string, string, string)) *RunLog {
 	runs := NewRunLog(&RunOptions{OnEscalate: onEscalate})
 	runs.mu.Lock()
@@ -41,7 +41,7 @@ func TestNestedSpawnBlocked291Escalates(t *testing.T) {
 		t.Fatalf("blocked-with-cause 应落轨迹: %+v", r.History)
 	}
 	if reason := <-got; !strings.Contains(reason, "占位短路") {
-		t.Fatalf("OnEscalate 应上报因由: %q", reason)
+		t.Fatalf("OnEscalate 应上报原因: %q", reason)
 	}
 	// 人批续行面可用：EscalateResume 还原 PausedFrom 回 running。
 	r2 := runAt(runs, 0)

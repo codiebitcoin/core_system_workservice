@@ -31,7 +31,7 @@ type TriageInput struct {
 	PlanName   string `json:"planName"`
 }
 
-// TriageItem WorkflowPlan 计划项（与 approvaldiff planItem 的 JSON 词形兼容：key/title/action/
+// TriageItem WorkflowPlan 计划项（与 approvaldiff planItem 的 JSON 形态兼容：key/title/action/
 // reason/risk/involved/surface/clusterTag——下游 fanout/merge 读面不区分产物来源）。
 type TriageItem struct {
 	Key        string `json:"key"`
@@ -73,7 +73,7 @@ func Triage(ctx context.Context, in TriageInput, deps Deps) (TriageResult, error
 		(deps.Out == nil || deps.Out.ReportName == "") {
 		return TriageResult{}, fmt.Errorf("page-audit triage: 缺 reportName 且无 run 号（不知道汇总哪份报告）")
 	}
-	// #274 声明面：报告名/计划名单点优先级 params 显式 > scheme verify 声明 > 缺省词形。
+	// #274 声明面：报告名/计划名单点优先级 params 显式 > scheme verify 声明 > 缺省形态。
 	reportName := deps.Out.ReportNameOr(in.ReportName, in.Run)
 	raw, err := deps.Get.Read(ctx, "VerifyReport", DefaultScope, reportName)
 	if err != nil {
@@ -156,12 +156,12 @@ func Triage(ctx context.Context, in TriageInput, deps Deps) (TriageResult, error
 		// #274 声明面：plan.write=false——只回 decision 词不落 WorkflowPlan（文档面
 		// 留痕由声明关断；decision 词照常驱动分叉边，不报错）。
 		res.Plan = ""
-		logf("page-audit triage 汇总 %s（plan 声明不落库，decision=%q）", reportName, res.Decision)
+		logf("page-audit triage 汇总 %s（plan 声明不入库，decision=%q）", reportName, res.Decision)
 		return res, nil
 	}
 	plan := renderTriagePlan(planName, workflow, in.Run, reportName, res.Decision, summary, items)
 	if err := deps.Apply.Apply(ctx, "WorkflowPlan", planName, []byte(plan)); err != nil {
-		return res, fmt.Errorf("page-audit triage: WorkflowPlan/%s 落库失败: %w", planName, err)
+		return res, fmt.Errorf("page-audit triage: WorkflowPlan/%s 入库失败: %w", planName, err)
 	}
 	res.Plan = planName
 	logf("page-audit triage 汇总 %s → %s（%d 项，decision=%q）", reportName, planName, len(items), res.Decision)
@@ -198,7 +198,7 @@ func decisionSummary(decision string, failNotes []string) string {
 	return "存在不满足项，进入修复流程（" + strings.Join(failNotes, ", ") + "）"
 }
 
-// renderTriagePlan WorkflowPlan 实体词形（行内 JSON 计划项——与既有 planDoc 读面同源）。
+// renderTriagePlan WorkflowPlan 实体形态（行内 JSON 计划项——与既有 planDoc 读面同源）。
 func renderTriagePlan(name, workflow string, run int64, reportName, decision, summary string, items []TriageItem) string {
 	var b strings.Builder
 	b.WriteString("apiVersion: core/v1\nkind: WorkflowPlan\nmetadata:\n  name: " + name +

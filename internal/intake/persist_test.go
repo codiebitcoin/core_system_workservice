@@ -1,5 +1,5 @@
 // persist_test.go —— 录入会话投影写穿透/启动恢复验收（G-01 第六类投影——intake
-// SessionRecord）：sqlite 写穿透往返（Turn 演化 upsert→重启恢复→最新词形）、包级装配锚
+// SessionRecord）：sqlite 写穿透往返（Turn 演化 upsert→重启恢复→最新形态）、包级装配锚
 // 注入（SetDefaultStore→NewEngine 拾取）、AttachStore 显式通道、nil=纯内存既有行为面。
 package intake
 
@@ -19,7 +19,7 @@ func testSch(t *testing.T) *scheme.Scheme {
 }
 
 // TestSessionWriteThroughRestore G-01 锚：Turn 演化 upsert → 重启恢复（同 Store 重开
-// Engine）→ 最新词形仍在（写入→重启→GET /v1/intake/sessions 数据仍在的 sink 侧判据）。
+// Engine）→ 最新形态仍在（写入→重启→GET /v1/intake/sessions 数据仍在的 sink 侧判据）。
 func TestSessionWriteThroughRestore(t *testing.T) {
 	sch := testSch(t)
 	path := filepath.Join(t.TempDir(), "rt.db")
@@ -54,7 +54,7 @@ func TestSessionWriteThroughRestore(t *testing.T) {
 		t.Fatalf("重启后会话应仍在: %v", err)
 	}
 	if got.Turns != 2 || got.Kind != "Proposal" {
-		t.Fatalf("恢复应取最新词形（turns=2）：%+v", got)
+		t.Fatalf("恢复应取最新形态（turns=2）：%+v", got)
 	}
 	if rows := e2.ListSessions(); len(rows) != 1 {
 		t.Fatalf("恢复清单应 1 行：%d", len(rows))
@@ -62,7 +62,7 @@ func TestSessionWriteThroughRestore(t *testing.T) {
 }
 
 // TestSetDefaultStoreInjection 包级装配锚：SetDefaultStore → NewEngine 自动挂接+恢复；
-// 收口=关断词形（nil 注入后新建 Engine 纯内存）。
+// 收口=关断形态（nil 注入后新建 Engine 纯内存）。
 func TestSetDefaultStoreInjection(t *testing.T) {
 	sch := testSch(t)
 	store, err := runtimestore.Open("sqlite", filepath.Join(t.TempDir(), "rt.db"))
@@ -87,7 +87,7 @@ func TestSetDefaultStoreInjection(t *testing.T) {
 	}
 }
 
-// TestNilStorePureMemory nil Store=既有行为面零翻转（纯内存，零落库）。
+// TestNilStorePureMemory nil Store=既有行为面零翻转（纯内存，零入库）。
 func TestNilStorePureMemory(t *testing.T) {
 	sch := testSch(t)
 	SetDefaultStore(nil)

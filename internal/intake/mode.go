@@ -16,14 +16,14 @@ package intake
 
 import "strings"
 
-// 模式词形（R-UX-16 单点声明——请求面 mode 字段与响应面 mode/routed 同源）。
+// 模式形态（R-UX-16 单点声明——请求面 mode 字段与响应面 mode/routed 同源）。
 const (
 	IntakeModeChatDirect = "chat-direct" // 直接对话（问答/澄清/授权——零通路挂载）
 	IntakeModeSubmitTask = "submit-task" // 提交任务（run/issue 通路）
 	IntakeModeEditDoc    = "edit-doc"    // 改文档/scheme（Apply 通路）
 )
 
-// modeCorrectionWords 纠正词形表（一句话纠正不改判据面——新增口头禅只扩本表）。
+// modeCorrectionWords 纠正形态表（一句话纠正不改判据面——新增口头禅只扩本表）。
 var modeCorrectionWords = map[string][]string{
 	IntakeModeChatDirect: {"这就是聊天", "纯聊天", "只是聊天", "随便聊聊", "就聊天"},
 	IntakeModeSubmitTask: {"提个任务", "提交任务", "建个任务", "帮我提", "开个任务"},
@@ -32,7 +32,7 @@ var modeCorrectionWords = map[string][]string{
 
 // RouteMode 模式判定（#407 单点）：
 //   - declared 显式声明恒优先（agent/前端已判=不覆判）；
-//   - 纠正词形次之（判错一句话纠正）；
+//   - 纠正形态次之（判错一句话纠正）；
 //   - kind 显式声明=用户已选文档路径 → edit-doc；
 //   - 其余（kind 空）=chat-direct 缺省（裸对话——入口零前置假设）。
 //
@@ -75,12 +75,12 @@ func RouteMode(declared, msg, kind string) (mode, routed string) {
 			return IntakeModeSupplyChainChange, RoutedSupplyChain
 		}
 	}
-	// #415 供给端变更子型：句式词形判定（agent/executor/供给端/改成——中英混排）。
+	// #415 供给端变更子型：句式形态判定（agent/executor/供给端/改成——中英混排）。
 	// 命中=路由专用 plan 模板（不建普通 Proposal）；declared 显式声明在上面 case 消费。
 	if _, ok := MatchSupplyChainChange(m); ok {
 		return IntakeModeSupplyChainChange, RoutedSupplyChain
 	}
-	// #422 对话创建 workflow 子型：句式词形判定（创建词 × 工作流词——中英混排）。
+	// #422 对话创建 workflow 子型：句式形态判定（创建词 × 工作流词——中英混排）。
 	// 命中=路由对象化草稿通路（Proposal/WorkflowDesign 草稿创建，不落 chat-direct）。
 	if _, ok := MatchWorkflowCreation(m); ok {
 		return IntakeModeWorkflowCreation, RoutedWorkflowCreation

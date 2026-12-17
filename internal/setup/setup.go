@@ -106,7 +106,7 @@ type Component struct {
 	Upgrade bool `json:"upgrade,omitempty"`
 }
 
-// MCPCall 一次 MCP 工具调用记录（mock=true 表示模拟调用——安装演示不真跑 docker）。
+// MCPCall 一次 MCP 工具调用记录（mock=true 表示模拟调用——安装演示不实际运行 docker）。
 type MCPCall struct {
 	Server string         `json:"server"`
 	Tool   string         `json:"tool"`
@@ -136,7 +136,7 @@ const (
 	RollbackPolicyByStep = "by-step"
 )
 
-// NormalizeRollbackPolicy 缺省 auto；未知词形显式拒绝（不静默降级成自动删容器）。
+// NormalizeRollbackPolicy 缺省 auto；未知形态显式拒绝（不静默降级成自动删容器）。
 func NormalizeRollbackPolicy(p string) (string, error) {
 	switch strings.TrimSpace(p) {
 	case "":
@@ -210,7 +210,7 @@ type State struct {
 	Running bool `json:"-"`
 }
 
-// SecretWriter 秘密落库面（secretstore.Store 满足；nil=面缺席，向导回 503）。
+// SecretWriter 秘密入库面（secretstore.Store 满足；nil=面缺席，向导回 503）。
 type SecretWriter interface {
 	Set(name, value string) error
 }
@@ -242,7 +242,7 @@ type Service struct {
 	Applier      Applier
 	Objects      ObjectReader // 全局 Provider(kind=network)/MirrorSource 读面（#250；nil=不消费）
 	Runs         RunDriver
-	Exec         Executor // 真执行面（nil=模拟执行，mock=true 诚实标注）
+	Exec         Executor // 实际执行面（nil=模拟执行，mock=true 诚实标注）
 	ExecMode     string   // 执行面模式（mock|docker；空=按 Exec 推断——#241 读面用）
 	Client       *http.Client
 	State        State
@@ -343,7 +343,7 @@ func cloneState(in State) State {
 }
 
 // ExecInfo 执行面读面投影（issue #241：页面/接口据此告诉用户「这次会不会真装」）。
-// execReady=「真执行是否就绪」：mock 恒 false（只走流程），docker 以 socket 可连为准。
+// execReady=「实际执行是否就绪」：mock 恒 false（只走流程），docker 以 socket 可连为准。
 // 只回模式枚举 + 就绪布尔 + 人话原因，不回显部署侧 socket 路径（判据：展示投影，不泄资产）。
 func (s *Service) ExecInfo() (mode string, ready bool, why string) {
 	mode = s.ExecMode
@@ -358,7 +358,7 @@ func (s *Service) ExecInfo() (mode string, ready bool, why string) {
 		return "mock", false, "部署未开 --install-exec=docker——模拟执行只走流程，不会实际安装"
 	}
 	if s.Exec == nil {
-		return "docker", false, "真执行面未装配——检查 --install-exec=docker 启动参数"
+		return "docker", false, "实际执行面未装配——检查 --install-exec=docker 启动参数"
 	}
 	if p, ok := s.Exec.(interface{ Ready() (bool, string) }); ok {
 		r, w := p.Ready()
@@ -599,9 +599,9 @@ func (s *Service) Apply(ctx context.Context, cfg ProviderCfg, target, scale stri
 	}
 	s.mu.Unlock()
 
-	// issue #241：真执行但 socket 不可用=提交前就报出来（不等第一步失败）；模拟模式不受影响。
+	// issue #241：实际执行但 socket 不可用=提交前就报出来（不等第一步失败）；模拟模式不受影响。
 	if mode, ready, why := s.ExecInfo(); mode == "docker" && !ready {
-		return s.failState(fmt.Errorf("真执行不可用：%s", why))
+		return s.failState(fmt.Errorf("实际执行不可用：%s", why))
 	}
 
 	// issue #240：组件必须是可执行规格——镜像不存在/名字空的硬阻塞项在写任何状态前就拒绝；
@@ -625,17 +625,17 @@ func (s *Service) Apply(ctx context.Context, cfg ProviderCfg, target, scale stri
 		return s.failState(fmt.Errorf("秘密库未装配（cored 缺 --secrets-db）"))
 	}
 	if err := s.Secrets.Set(SecretName, cfg.APIKey); err != nil {
-		return s.failState(fmt.Errorf("密钥落库失败——%w", err))
+		return s.failState(fmt.Errorf("密钥入库失败——%w", err))
 	}
 	if s.Applier == nil {
 		return s.failState(fmt.Errorf("apply 引擎未装配（cored 只读模式）"))
 	}
 	if err := s.applyProvider(ctx, cfg); err != nil {
-		return s.failState(fmt.Errorf("Provider 对象落库失败——%w", err))
+		return s.failState(fmt.Errorf("Provider 对象入库失败——%w", err))
 	}
 	taskName := "install-" + s.now().Format("20060102-150405")
 	if err := s.applyTask(ctx, taskName, target, scale, comps); err != nil {
-		return s.failState(fmt.Errorf("Task 对象落库失败——%w", err))
+		return s.failState(fmt.Errorf("Task 对象入库失败——%w", err))
 	}
 
 	runID := int64(0)
@@ -826,7 +826,7 @@ func (s *Service) finishFailed(failedIdx int) {
 	}
 	s.State.Phase = "Failed"
 	s.State.FinishedAt = s.stamp()
-	s.State.Running = true // 补偿动作仍在本拍执行面内
+	s.State.Running = true // 补偿动作仍在本轮执行面内
 	policy := s.State.RollbackPolicy
 	if policy == "" {
 		policy = RollbackPolicyAuto
@@ -1281,11 +1281,11 @@ func (s *Service) runStep(i int) bool {
 				result = "执行面无网络自检能力（跳过）"
 			}
 		case strings.HasSuffix(step.ID, "/selfcheck"):
-			// 只有真执行面才需要/才能验证新实例自管；模拟执行诚实跳过。
+			// 只有实际执行面才需要/才能验证新实例自管；模拟执行诚实跳过。
 			if s.ExecMode == "docker" {
 				result, err = s.selfManageCheck(ctx, comp)
 			} else {
-				result = "非真执行模式（跳过新实例自管自检）"
+				result = "非实际执行模式（跳过新实例自管自检）"
 			}
 		case strings.HasSuffix(step.ID, "/cleanup"):
 			if ue, ok := exec.(UpgradeExecutor); ok {
@@ -1335,7 +1335,7 @@ func componentOfLocked(comps []Component, id string) Component {
 	return Component{Name: name}
 }
 
-// BuildSteps 组件 → 安装步骤（三拍：取镜像 / 起服务 / 健康探查；相位词与 default-task 同名）。
+// BuildSteps 组件 → 安装步骤（三轮：取镜像 / 起服务 / 健康探查；相位词与 default-task 同名）。
 // #243 升级组件在健康后多一拍 cleanup（健康通过才清理上一版本容器）。
 func BuildSteps(comps []Component) []Step {
 	out := make([]Step, 0, len(comps)*4)

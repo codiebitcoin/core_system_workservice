@@ -3,7 +3,7 @@
  *     在途/终态=空集；
  *  2. manualControlCardHtml：常规等待态=一行「此刻发生了什么/你需不需要动手」说明，无急救按钮；
  *     卡死态=急救按钮 + 计划项/入参结构化表单（key/title/involved 分字段）+ run 号锚在位；
- *  3. fanout 零子行才给 respawn（子链在册不出重派——不双跑）；
+ *  3. fanout 零子记录才给 respawn（子流程在册不出重派——不重复执行）；
  *  4. 提交前 diff 预览：planItemPreviewWords / planItemPreviewHtml / nodeParamsPreviewWords；
  *  5. run-trace 介入点词表收录 manual-resume / manual-respawn / manual-plan-edit。
  */
@@ -33,14 +33,14 @@ test('#326 会话已死/悬挂关注=卡死态', () => {
   assert.equal(isRunStuck({ ...waitingService, suspendedFor: '31m' }), false);
 });
 
-test('#326 审批闸挂起/在途/终态/未知挂起因由=空集（不装卡）', () => {
+test('#326 审批闸挂起/在途/终态/未知挂起原因=空集（不装卡）', () => {
   assert.deepEqual(runRescueActionsOf({ status: 'suspended', phase: 'AwaitingApproval', suspendWhy: '' }), []);
   assert.deepEqual(runRescueActionsOf({ status: 'running', phase: 'Executing', suspendWhy: 'service' }), []);
   assert.deepEqual(runRescueActionsOf({ status: 'converged', phase: 'Reporting', suspendWhy: 'service' }), []);
   assert.deepEqual(runRescueActionsOf({ status: 'suspended', phase: 'Executing', suspendWhy: 'self-approve' }), []);
 });
 
-test('#326 fanout 零子行才给 respawn（子链在册不出重派——不双跑）', () => {
+test('#326 fanout 零子记录才给 respawn（子流程在册不出重派——不重复执行）', () => {
   const zero = { status: 'suspended', phase: 'Executing', suspendWhy: 'fanout', subRuns: [], suspendedFor: '3h' };
   assert.deepEqual(runRescueActionsOf(zero), ['skip', 'respawn']);
   assert.match(manualControlCardHtml(zero), /重新派发子任务/);

@@ -2,7 +2,7 @@
  * ① #/approvals/:id 必须投审批详情屏（此前被清单的 :focus 吃掉，详情页永远打不开）；
  * ② 真实待批项（pendingItems 命中）也要先出「①审核什么 ②需要对话什么 ③怎么决定」三块；
  * ③ run 页「去审批」的纯 run 号深链按 run 号唯一命中，同号不猜；
- * ④ 三类待批项（草稿/run/提案）的后果词形各自讲清，不共用一句空话。 */
+ * ④ 三类待批项（草稿/run/提案）的后果形态各自讲清，不共用一句空话。 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -43,7 +43,7 @@ test('路由：#/approvals/:id 投审批详情屏，且先于旧 :focus 清单�
   const appr = main.indexOf(".route('approvals/:id'");
   const single = main.indexOf(".route('approval/:id'");
   assert.ok(appr > 0, 'approvals/:id 已注册');
-  assert.ok(single > 0, 'approval/:id 兼容词形仍在');
+  assert.ok(single > 0, 'approval/:id 兼容形态仍在');
   assert.ok(appr < single, 'approvals/:id 位于单一入口前，先命中详情');
   assert.match(main, /lazyScreen\('approvalDetail'\)/, '投的是详情屏');
 });
@@ -52,7 +52,7 @@ test('三块：草稿讲清对象/改动/批准=Apply、驳回不生效，并给
   const it = { kind: 'draft', key: 'draft|Workflow|global|gh-issue-trigger', draft };
   const h = detailThreeBlocksHtml(it);
   for (const t of ['① 审核什么', '② 需要对话什么', '③ 怎么决定', '审什么', '对话什么']) {
-    assert.ok(h.includes(t), '三块词形在场：' + t);
+    assert.ok(h.includes(t), '三块形态在场：' + t);
   }
   assert.match(h, /Workflow\/global\/gh-issue-trigger/, '待批对象在册');
   assert.match(h, /调整开关/, '改动说明在册');

@@ -7,9 +7,9 @@
 // 本面（声明式路由首段）：从文档库 Workflow 声明推导**隐式 dispatch 行**
 // {on: <declared type>, for: "any", dispatch: workflows/<name>}，由装配层追加在显式表
 // **之后**（「dispatch 表仅做显式覆盖/优先级」——显式行在前占位，隐式行兜底；
-// for 谓词词形 owner:/scope:/any 全词汇直接可用，本面零新词形）。同事件多命中行的
-// 执行面去重由 TriggerHub.record 多目标路由承担（同目标同事件只拉起一次——显式行
-// 已路由 gh-issue-trigger 时，其自身 triggers 声明推得的隐式行不重复拉起）。
+// for 谓词形态 owner:/scope:/any 全词汇直接可用，本面零新形态）。同事件多命中行的
+// 执行面去重由 TriggerHub.record 多目标路由承担（同目标同事件只启动一次——显式行
+// 已路由 gh-issue-trigger 时，其自身 triggers 声明推得的隐式行不重复启动）。
 //
 // 消费口径与 validate_decl 闸门同源：types 未在 scheme.eventTypes 注册的声明过不了
 // apply 闸，本面不再重复校验（诚实投影声明原样）。

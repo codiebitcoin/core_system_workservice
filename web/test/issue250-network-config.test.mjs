@@ -2,7 +2,7 @@
  * ①Provider kind=network YAML 字段（proxy/dns/mirror）与一键 mihomo；
  * ②MirrorSource 独立 Kind 的 YAML 字段；
  * ③页面投影只挑 network Provider / 全部 MirrorSource，安装 env 预览同源；
- * ④三个界面的入口词形：网络页路由、Provider 抽屉 kind 选择、对象工作台 network 分支。 */
+ * ④三个界面的入口形态：网络页路由、Provider 抽屉 kind 选择、对象工作台 network 分支。 */
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -74,7 +74,7 @@ test('#250 ③页面投影：只列 network Provider + 全部 MirrorSource，env
 
 });
 
-test('#250 ④入口词形：路由/Provider 抽屉 kind/对象工作台 network 分支', () => {
+test('#250 ④入口形态：路由/Provider 抽屉 kind/对象工作台 network 分支', () => {
   const main = SRC('../src/main.js');
   assert.doesNotMatch(main, /\.route\('network'/);
   assert.doesNotMatch(main, /\['network', '镜像源 \/ 网络代理'/);

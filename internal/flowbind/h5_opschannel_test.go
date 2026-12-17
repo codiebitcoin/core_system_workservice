@@ -76,7 +76,7 @@ func TestH5UndoNoneBlocked(t *testing.T) {
 	g, sink := h5Gate(t, h5ApprovalScheme)
 	dec, err := g.BeforeInvoke("destroy", "wipe", h5Decl("code", "none", true))
 	if err == nil || dec.Allowed || dec.Reason == "" {
-		t.Fatalf("undo:none 应拦截且给因由，得 dec=%+v err=%v", dec, err)
+		t.Fatalf("undo:none 应拦截且给原因，得 dec=%+v err=%v", dec, err)
 	}
 	if len(sink.events) != 1 {
 		t.Fatalf("undo:none 应自产一条审批事件，得 %d", len(sink.events))

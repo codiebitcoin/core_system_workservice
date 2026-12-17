@@ -1,6 +1,6 @@
 // credential.go —— 写路径凭据来源闸门（用户 2026-11-23 指示：凭据脱敏放在 Provider 里面，
 // 默认走 Secret，运行时态不导出）。机械落点：Provider 对象 auth.secret.source 只允许引用式
-// 取值（provider.md 规则 2——secret:/env:/vault:/keychain: 前缀），出现非引用形态=拒绝落库。
+// 取值（provider.md 规则 2——secret:/env:/vault:/keychain: 前缀），出现非引用形态=拒绝入库。
 // 两个后端（git/sqlite）同一闸门——脱敏语义属存储写路径，不属后端实现细节。
 //
 // 边界：本闸门只挡「声明面凭据脱敏」的形态（明文直写 auth.secret.source）；真实凭据值永远
@@ -23,7 +23,7 @@ var ErrCredentialSource = errors.New("repository: 凭据来源须为引用式取
 var credentialSourcePrefixes = []string{"secret:", "env:", "vault:", "keychain:"}
 
 // checkCredentialSource kind=Provider 的写路径闸门：spec.auth.secret.source 若声明则必须为
-// 引用式前缀（非引用形态=明文凭据嫌疑，拒绝落库——宁可拒也不静默入库）。
+// 引用式前缀（非引用形态=明文凭据嫌疑，拒绝入库——宁可拒也不静默入库）。
 // #169 随行扩展：User.spec.auth.tokenRefs[] 逐条同一前缀闸（登录凭据引用式零明文——
 // builtin-user-system 登录协议的声明面形态闸；值合法性归 secretstore.Resolve 运行时面）。
 // 其余 kind 零额外校验（闸门只挂在凭据声明所在对象——脱敏放在 Provider/User 里面）。
@@ -68,7 +68,7 @@ func providerCredentialSource(doc *yaml.Node) error {
 }
 
 // userTokenRefsSource User.auth.tokenRefs[] 逐条引用式前缀闸（#169 登录协议声明面）：
-// 每条 tokenRef 须为 secret:/env:/vault:/keychain: 前缀之一——明文 token 直写=拒绝落库。
+// 每条 tokenRef 须为 secret:/env:/vault:/keychain: 前缀之一——明文 token 直写=拒绝入库。
 // tokenRefs 缺省/空=无登录凭据声明。
 func userTokenRefsSource(doc *yaml.Node) error {
 	spec := mapValue(doc, "spec")
@@ -87,7 +87,7 @@ func userTokenRefsSource(doc *yaml.Node) error {
 		if it.Kind != yaml.ScalarNode || it.Value == "" {
 			continue // 非标量/空条目形状归 scheme 准入，此处不重复判
 		}
-		ok := hasPrefix(it.Value, "connector:") // connector:<name>:<op> 实时认证词形（stand-user-system#3；不落值不解析，词形本身零明文）
+		ok := hasPrefix(it.Value, "connector:") // connector:<name>:<op> 实时认证形态（stand-user-system#3；不落值不解析，形态本身零明文）
 		if !ok {
 			for _, p := range credentialSourcePrefixes {
 				if hasPrefix(it.Value, p) {

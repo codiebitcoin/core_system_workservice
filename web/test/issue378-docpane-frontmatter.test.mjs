@@ -6,8 +6,8 @@ import { objectDocumentHtml, objectDocumentOf } from '../src/screens/object-docu
  *
  * 机械验收（与 issue 验收行一一对应）：
  *   ① 属性卡独立：frontmatter 不进正文流——docPaneHtml 出 data-doc-pane-meta 属性区
- *     （meta-header 公用组件），frontmatter 词形（name:/docType:/scope:/ownerRefs:）零上屏于正文区；
- *   ② 正文 markdown 渲染：正文区从一级标题开始，标题/粗体/代码按 markdown 词形（<h1>/<strong>/<pre><code>）；
+ *     （meta-header 公用组件），frontmatter 形态（name:/docType:/scope:/ownerRefs:）零展示于正文区；
+ *   ② 正文 markdown 渲染：正文区从一级标题开始，标题/粗体/代码按 markdown 形态（<h1>/<strong>/<pre><code>）；
  *   ③ 长文可读：正文标题 ≥3 节出锚点目录（doc-toc，data-toc-go ↔ 正文 data-h 一一对应）；
  *     短文（<3 节）零目录噪声；无 frontmatter 文档=零属性区、正文照常。
  */
@@ -29,12 +29,12 @@ const FM_DOC = [
   '---',
   '# Rule — 上下文与记忆（R-CTX）',
   '',
-  '**记忆规则。**正文一段带**粗体**词形。',
+  '**记忆规则。**正文一段带**粗体**形态。',
   '',
   '## 一、会话',
   '会话正文。',
   '## 二、工作记忆',
-  '工作记忆正文，`inline code` 词形。',
+  '工作记忆正文，`inline code` 形态。',
   '## 三、ctx 与 session',
   'ctx 正文。',
 ].join('\n');

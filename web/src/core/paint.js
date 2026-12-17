@@ -7,7 +7,7 @@
  *
  * 用法：
  *   paintWhenReady(el, ctx, () => ctx.store.tasks(), () => { 真正渲染 });
- * 语义：先画一次；若取数结果为空则订阅 store + 轮询（默认 500ms × 30 拍 ≈15s），
+ * 语义：先画一次；若取数结果为空则订阅 store + 轮询（默认 500ms × 30 轮 ≈15s），
  *       拿到非空即重画一次并停止；屏幕卸载或超时也停止（不泄漏定时器）。
  */
 export function paintWhenReady(el, ctx, pick, paint, opts = {}) {

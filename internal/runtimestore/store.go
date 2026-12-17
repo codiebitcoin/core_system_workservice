@@ -8,7 +8,7 @@
 //
 // 行结构字段直投自现有内存投影结构（workflow.TriggerRecord/RunRecord/DeliveryRecord/
 // WakeRecord、flowbind.DispatchRecord、intake.SessionRecord），**不含语义改造**：时间统一
-// 存 RFC3339Nano 文本列（opslog.stamp 同款词形），复杂字段（切片/map/结构体）存 JSON 文本列。
+// 存 RFC3339Nano 文本列（opslog.stamp 同款形态），复杂字段（切片/map/结构体）存 JSON 文本列。
 // 本包零业务语义：只追加/列举/关界（Close），不解释行内容、不发明状态机——消费方各投影
 // 面仍是权威（Store 是运行态投影的持久化面，不是账本；账本=event_log/apply_log 归档）。
 package runtimestore
@@ -36,15 +36,15 @@ type TriggerRow struct {
 	ExecJSON   string // route 目标执行绑定投影 JSON（workflow.ExecutorBinding）
 	CCExecJSON string // cc 目标执行绑定投影 JSON
 	Scope      string
-	Note       string // 调度源留痕注记（issue #264：timer 拍受理/跳过原因——空=普通事件留痕）
+	Note       string // 调度源留痕注记（issue #264：timer 轮受理/跳过原因——空=普通事件留痕）
 
 	Cursor int64 // List 填充的不透明游标（=Seq；消费方透传给下次 List 的 since）
 }
 
-// TimerStateRow timer 调度条目持久状态（issue #264：cored 重启后定时拍静默停摆的
+// TimerStateRow timer 调度条目持久状态（issue #264：cored 重启后定时轮静默停摆的
 // 恢复锚）。按时钟条目键（scope/name）一行的可重建投影：last_fire=最近一次到点投递
 // 时刻、next_due=下一次到期时刻——重启后按 last_fire+interval 续接节律，不用 now
-// 重置把重启点变成一个未声明的周期起点；next_due 同时供「下次拍」观测面直接读取。
+// 重置把重启点变成一个未声明的周期起点；next_due 同时供「下次轮」观测面直接读取。
 type TimerStateRow struct {
 	Key       string // scope/name（rt_timer_states 主键）
 	LastFire  string // RFC3339Nano
@@ -93,7 +93,7 @@ type RunQuery struct {
 	Q           string    // #393 搜索词下推：全数字=run 号 OR 词；否则对 workflow/title/involved/event_id/dedup_key 做 LIKE 包含匹配（空=不过滤）
 	Since       int64     // 游标（run > since，升序页——Since/Before 二选一）
 	Before      int64     // 反向游标（run < before，**降序**页——#313 真分页「加载更早」；输出降序，Cursor=页尾最小 run）
-	Limit       int       // ≤0=缺省 500（listLimit 词形）
+	Limit       int       // ≤0=缺省 500（listLimit 形态）
 	Slim        bool      // true=不读 history_json（列表瘦投影——轨迹重载荷走单 run trace 面）
 }
 
@@ -138,10 +138,10 @@ type WakeRow struct {
 	Cursor int64 // 不透明游标（=Wake）
 }
 
-// ServiceSpawnRow service 拉起投影行（2026-11-27 service session 裁决——直投 workflow.
+// ServiceSpawnRow service 启动投影行（2026-11-27 service session 裁决——直投 workflow.
 // ServiceSpawnRecord；Context=JSON 文本列。可演化投影：受理→会话回填→终态同 seq upsert 覆写）。
 type ServiceSpawnRow struct {
-	Seq      int64 // 拉起序号（sink 进程内单调递增，1 起）——演化主键（upsert）
+	Seq      int64 // 启动序号（sink 进程内单调递增，1 起）——演化主键（upsert）
 	Run      int64
 	Workflow string
 	Node     string
@@ -153,7 +153,7 @@ type ServiceSpawnRow struct {
 	Context  string // contextPassing.fields JSON 文本列（旧名 ContextJSON 的列名=context）
 
 	Status string // spawned|completed|failed|stale|spawn-error
-	// #247 失败证据（spawn-error 行）：机读边词 + 脱敏因由（含 addr/端口）。
+	// #247 失败证据（spawn-error 行）：机读边词 + 脱敏原因（含 addr/端口）。
 	FailureEdge string `json:"failureEdge,omitempty"`
 	Error       string `json:"error,omitempty"`
 	// Session 会话锚回执（dsh sessionId 优先，缺席=pid:<n> 降级锚；空=未回填）。
@@ -163,22 +163,22 @@ type ServiceSpawnRow struct {
 	Cursor int64 // 不透明游标（=Seq）
 }
 
-// AgentCLISpawnRow agent-cli 拉起投影行（issue #324——直投 workflow.AgentCLISpawnRecord；
+// AgentCLISpawnRow agent-cli 启动投影行（issue #324——直投 workflow.AgentCLISpawnRecord；
 // Context=JSON 文本列。可演化投影：受理→会话/登录 URL 回填→终态同 seq upsert 覆写——
 // ServiceSpawnRow 同构同语义）。
 type AgentCLISpawnRow struct {
-	Seq      int64 // 拉起序号（sink 进程内单调递增，1 起）——演化主键（upsert）
+	Seq      int64 // 启动序号（sink 进程内单调递增，1 起）——演化主键（upsert）
 	Run      int64
 	Workflow string
 	Node     string
 	Phase    string
-	Provider string // provider 词形（openai-cli——scheme 词形登记锚）
+	Provider string // provider 形态（openai-cli——scheme 形态登记锚）
 	Role     string
 	Context  string // contextPassing.fields JSON 文本列
 
 	Status string // started|completed|failed|stale
 	// 失败证据（failed 行）：机读边词（login-timeout|cli-absent|spawn-error|session-exit）
-	// + 脱敏因由——三种失败显式因由的对账锚（R-ENG-15）。
+	// + 脱敏原因——三种失败显式原因的对账锚（R-ENG-15）。
 	FailureEdge string `json:"failureEdge,omitempty"`
 	Error       string `json:"error,omitempty"`
 	// Session 会话锚回执（CLI sessionId 优先，缺席=pid:<n> 降级锚；空=未回填）；
@@ -217,7 +217,7 @@ type DispatchRow struct {
 
 // IntakeSessionRow 录入会话投影行（直投 intake.SessionRecord；Fields/Sources=JSON 文本列）。
 // 与五类流水行不同：会话是**演化态**（同 id 多轮推进）——Append=upsert（同 id 覆写最新投影），
-// 重放恢复取最新词形。
+// 重放恢复取最新形态。
 type IntakeSessionRow struct {
 	SessionID     string // 幂等主键（upsert）
 	Kind          string
@@ -239,12 +239,12 @@ type IntakeSessionRow struct {
 	Cursor int64 // 不透明游标（存储侧行序——消费方透传不解释）
 }
 
-// BlockedRow blocked 因由持久账行（#294-2：同 involved 同词形 blocked 的最近一次升级
+// BlockedRow blocked 原因持久账行（#294-2：同 involved 同形态 blocked 的最近一次升级
 // 时刻与累计次数——跨 run 沉淀账，cored 重启后经 ListBlocked 装载续账）。
 type BlockedRow struct {
-	Key      string // involved|词形归一键（主键 upsert）
+	Key      string // involved|形态归一键（主键 upsert）
 	Involved string
-	Wordform string // 归一化 blocked 因由词形（数字/时间戳已抹——同词形判定锚）
+	Wordform string // 归一化 blocked 原因形态（数字/时间戳已抹——同形态判定锚）
 	LastAt   string // RFC3339Nano 最近一次升级时刻
 	Count    int64  // 累计次数（含被去重收敛的重复）
 }
@@ -266,16 +266,16 @@ type Store interface {
 	AppendDelivery(r DeliveryRow) error
 	AppendWake(r WakeRow) error
 	AppendWakeSession(wake int64, sessionID string) error // G-08：唤醒会话锚回填（演化态就地覆写）
-	AppendServiceSpawn(r ServiceSpawnRow) error           // 2026-11-27：service 拉起投影（演化态 upsert——受理/回填/终态同 seq 覆写）
-	AppendAgentCLISpawn(r AgentCLISpawnRow) error         // issue #324：agent-cli 拉起投影（演化态 upsert——受理/会话与登录 URL 回填/终态同 seq 覆写）
+	AppendServiceSpawn(r ServiceSpawnRow) error           // 2026-11-27：service 启动投影（演化态 upsert——受理/回填/终态同 seq 覆写）
+	AppendAgentCLISpawn(r AgentCLISpawnRow) error         // issue #324：agent-cli 启动投影（演化态 upsert——受理/会话与登录 URL 回填/终态同 seq 覆写）
 	AppendDispatch(r DispatchRow) error
 	AppendIntakeSession(r IntakeSessionRow) error
 	// AppendTimerState timer 调度条目状态 upsert（issue #264——同 key 覆写最近一次
 	// last/next；进程重启由消费方装载续接调度，不把重启点当周期起点）。
 	AppendTimerState(r TimerStateRow) error
-	// AppendBlocked blocked 因由持久账 upsert（#294-2——同 key 覆写最近时刻+累加计数）。
+	// AppendBlocked blocked 原因持久账 upsert（#294-2——同 key 覆写最近时刻+累加计数）。
 	AppendBlocked(r BlockedRow) error
-	// ListBlocked blocked 因由持久账全量（恢复面装载——重启续账）。
+	// ListBlocked blocked 原因持久账全量（恢复面装载——重启续账）。
 	ListBlocked() ([]BlockedRow, error)
 
 	// DeleteWorkflowHistory 真删某 workflow 的历史投影行（run / service-spawn / dispatch）。
@@ -294,7 +294,7 @@ type Store interface {
 	// ListRunsQuery #313 runs 查询下推（workflow 维过滤 + 瘦投影）：workflow 非空=仅取该
 	// workflow 的行（SQL WHERE 下推，不再全库捞回前端再滤）；slim=true=history_json 列
 	// 不读（列表投影只留词面字段，轨迹/侧车重载荷按需走单 run trace 面）。其余语义同
-	// ListRuns（run 升序、since 游标、limit 缺省词形）。SQLite 与 Memory 双实现同语义。
+	// ListRuns（run 升序、since 游标、limit 缺省形态）。SQLite 与 Memory 双实现同语义。
 	ListRunsQuery(q RunQuery) ([]RunRow, error)
 
 	// PurgeTerminalRuns 归档终态 run（opt-44 GC）：删除 status∈终态集且 started_at<cutoff 的行，

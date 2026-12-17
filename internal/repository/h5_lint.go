@@ -120,7 +120,7 @@ func ParseToolRollbacks(raw []byte) (map[string]ToolRollbackDecl, error) {
 //   - undo:none / rollback.type=irreversible 必填 description（每次调用人审/失败后补救的依据）；
 //   - policy!=never 且 type!=irreversible 必填 description 或 docRef（严禁无文档盲目回滚）；
 //   - 非幂等（写/副作用）op 无 rollback 声明=缺口（缺省拦截的前置声明）；
-//   - 枚举值非法=缺口（词形漂移零容忍）。
+//   - 枚举值非法=缺口（形态漂移零容忍）。
 func LintToolRollback(d ToolRollbackDecl) []string {
 	var gaps []string
 	irreversible := d.Undo == "none" || d.Type == "irreversible"
@@ -177,7 +177,7 @@ type ConnectorOpsDecl struct {
 }
 
 // connectorOpsOf 从文档节点解析 ConnectorOps 声明（spec.workservice 为主，
-// spec.workserviceRef 兼容词形；ops 支持 []string 序列与单值标量）。
+// spec.workserviceRef 兼容形态；ops 支持 []string 序列与单值标量）。
 func connectorOpsOf(doc *yaml.Node, path string) ConnectorOpsDecl {
 	d := ConnectorOpsDecl{Path: path}
 	spec := mapValue(doc, "spec")

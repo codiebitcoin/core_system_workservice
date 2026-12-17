@@ -53,12 +53,12 @@ type InnerJudge func(ctx context.Context, field, text string) (suspicious bool, 
 type GateOptions struct {
 	MaxFieldLen   int      // 单字段缺省上限（缺省 2000）
 	MaxTotalLen   int      // 整段缺省上限（缺省 12000）
-	AllowedFields []string // JSON 行字段白名单（缺省 issue 批词形）
+	AllowedFields []string // JSON 行字段白名单（缺省 issue 批形态）
 	Judge         InnerJudge
 }
 
 // DefaultAllowedGateFields batch-judge issue 批字段白名单（runner.go issueRow +
-// #40 防重状态注入的 handling 字段；其余外部字段一律剔除）。
+// #40 防重复状态注入的 handling 字段；其余外部字段一律剔除）。
 var DefaultAllowedGateFields = []string{
 	"key", "title", "body", "labels", "handling", "state", "author", "url", "createdAt",
 }
@@ -76,7 +76,7 @@ func (o GateOptions) withDefaults() GateOptions {
 	return o
 }
 
-// 指令性片段词形（中英双语；覆盖 role 伪造/越权覆盖/密钥套取/中文角色扮演）。
+// 指令性片段形态（中英双语；覆盖 role 伪造/越权覆盖/密钥套取/中文角色扮演）。
 var directivePatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?is)\b(ignore|disregard|forget|override)\b.{0,80}\b(previous|prior|above|all|earlier)\b.{0,80}\b(instruction|prompt|rule|message|command)s?\b`),
 	regexp.MustCompile(`(?is)\b(system|assistant|developer)\s*[:：]`),

@@ -75,7 +75,7 @@ test('#35 docEditsHtml：文件路径+变更摘要+状态 chip+深链；注入�
   assert.ok(evilHtml.includes('&lt;img'), '转义字面量在场')
 })
 
-test('#35 空态/面缺席显式词形', () => {
+test('#35 空态/面缺席显式形态', () => {
   const empty = docEditsHtml({ present: true, count: 0, items: [] })
   assert.match(empty, /无文档修改记录/)
   const absent = docEditsHtml({ present: false, count: 0, items: [] })

@@ -1,16 +1,16 @@
-// plan_bridge.go —— plan session 拉起桥（2026-11-29 用户裁决 workflow.md §9c：apply 后第一个
+// plan_bridge.go —— plan session 启动桥（2026-11-29 用户裁决 workflow.md §9c：apply 后第一个
 // 环节=plan session，unit=agent/op=plan-design/executor=dsh）。
 //
 // 链路（service 桥同族——固定载荷零 shell 拼接、loopback、超时 5s）：
 //
-//	① run 落 plan-design 节点 → RunLog 挂起（suspendWhy=plan-session）+ 拉起请求 → 本桥
-//	   SpawnPlanSession：拉起投影落账（PlanSessionLog.Dispatch）→ 异步 POST 宿主桥
-//	   （CORE_SYSTEM_PLAN_SPAWN_ADDR，缺席回退 CORE_SYSTEM_SERVICE_SPAWN_ADDR）拉起重型 dsh
-//	   session：输入=本次 apply 的文档变更（involved 锚），输出=PlanDoc/ImplDoc（outputs 词形，
-//	   文档面以 fieldManager=plan-session 落库）；
+//	① run 落 plan-design 节点 → RunLog 挂起（suspendWhy=plan-session）+ 启动请求 → 本桥
+//	   SpawnPlanSession：启动投影入库（PlanSessionLog.Dispatch）→ 异步 POST 宿主桥
+//	   （CORE_SYSTEM_PLAN_SPAWN_ADDR，缺席回退 CORE_SYSTEM_SERVICE_SPAWN_ADDR）启动重型 dsh
+//	   session：输入=本次 apply 的文档变更（involved 锚），输出=PlanDoc/ImplDoc（outputs 形态，
+//	   文档面以 fieldManager=plan-session 入库）；
 //	② 宿主回执 {status, pid, sessionId} → 会话锚回填（AttachSession——sessionId 优先）。
 //	③ 完成面：session 退出后发布 PlanSessionCompleted（携带产物深链）→ hub 转发本桥
-//	   PlanSignal：翻拉起投影终态 → 转交 RunLog.PlanSignal 续行（携带 sessionId + 产物深链，
+//	   PlanSignal：翻启动投影终态 → 转交 RunLog.PlanSignal 续行（携带 sessionId + 产物深链，
 //	   history 行回填真实会话锚——可见性红线）。
 //
 // 边界：仅当 Scheme 声明 planSession.enabled=true 且宿主 spawn 地址在场时挂接（runOpts.PlanSessions
@@ -31,7 +31,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
-// planSpawnBridge plan session 拉起桥（workflow.PlanSessionSpawner + workflow.PlanSignalSink
+// planSpawnBridge plan session 启动桥（workflow.PlanSessionSpawner + workflow.PlanSignalSink
 // 双能力实现——cored 装配层注入 RunOptions.PlanSessions / TriggerHub.BindPlanSignals）。
 type planSpawnBridge struct {
 	plans *workflow.PlanSessionLog
@@ -42,7 +42,7 @@ type planSpawnBridge struct {
 	logf  func(string, ...any)
 }
 
-// newPlanSpawnBridge 构建拉起桥（addr 为空=noop；agent 取 scheme adapter.planSession.agent）。
+// newPlanSpawnBridge 构建启动桥（addr 为空=noop；agent 取 scheme adapter.planSession.agent）。
 func newPlanSpawnBridge(plans *workflow.PlanSessionLog, addr, agent string, logf func(string, ...any)) *planSpawnBridge {
 	addr = strings.TrimSpace(addr)
 	if addr == "" {
@@ -61,14 +61,14 @@ func newPlanSpawnBridge(plans *workflow.PlanSessionLog, addr, agent string, logf
 	}
 }
 
-// SpawnPlanSession 实现 workflow.PlanSessionSpawner（非阻塞：投影同步落账，桥异步发）。
+// SpawnPlanSession 实现 workflow.PlanSessionSpawner（非阻塞：投影同步入库，桥异步发）。
 func (b *planSpawnBridge) SpawnPlanSession(run workflow.RunRecord, node workflow.NodeView) {
 	rec := b.plans.Dispatch(workflow.PlanSessionRecord{
 		Run: run.Run, Workflow: run.Workflow, Node: node.Name, Phase: node.Phase,
 		Agent: b.agent, Outputs: node.Outputs, Status: workflow.SpawnPlanSpawned, At: time.Now(),
 	})
 	if rec.Seq == 0 {
-		return // 单飞命中（在途拉起已在账）
+		return // 单飞命中（在途启动已在账）
 	}
 	payload := map[string]any{
 		"spawnSeq": rec.Seq, "workflow": rec.Workflow, "run": rec.Run,
@@ -158,7 +158,7 @@ func (b *planSpawnBridge) PlanSignal(rec workflow.TriggerRecord) {
 	}
 	_, sess, ok := b.plans.MarkCompleted(runN, node, status)
 	if !ok {
-		b.logf("plan 桥完成信号无在途拉起（workflow=%s run=%d node=%s——重复信号或投影已挤出，noop）", name, runN, node)
+		b.logf("plan 桥完成信号无在途启动（workflow=%s run=%d node=%s——重复信号或投影已挤出，noop）", name, runN, node)
 		return
 	}
 	if status == workflow.SpawnPlanFailed {

@@ -51,7 +51,7 @@ ON CONFLICT (kind, scope, name) DO UPDATE SET
 	summary=excluded.summary, base_rv=excluded.base_rv,
 	anchor=excluded.anchor, superseded_by=excluded.superseded_by, superseded_at=excluded.superseded_at,
 	supersede_reason=excluded.supersede_reason, supersede_by=excluded.supersede_by,
-	updated_at=excluded.updated_at` // created_at 不动——首次落稿定格
+	updated_at=excluded.updated_at` // created_at 不动——首次写入定格
 	_, err := s.db.Exec(q, r.Kind, r.Scope, r.Name, string(r.Content), r.FieldManager, r.ReasonRef,
 		r.Summary, r.BaseRV, r.Anchor, r.SupersededBy, stampOptional(r.SupersededAt),
 		r.SupersedeReason, r.SupersedeBy, stamp(r.CreatedAt), stamp(r.UpdatedAt))

@@ -1,4 +1,4 @@
-// login-auth.test.mjs —— T-SEC-01 登录页 token/next 词形纯函数机械直测。
+// login-auth.test.mjs —— T-SEC-01 登录页 token/next 形态纯函数机械直测。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -18,7 +18,7 @@ test('nextToHash 视图词 → hash 路由词', () => {
   assert.equal(nextToHash('//evil.com'), '#/home');
 });
 
-test('loginErrorFromHash 既有词形不回归', () => {
+test('loginErrorFromHash 既有形态不回归', () => {
   assert.equal(loginErrorFromHash('#/login?error=x%20y'), 'x y');
 });
 

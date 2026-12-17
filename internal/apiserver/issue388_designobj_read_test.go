@@ -1,6 +1,6 @@
 // issue388_designobj_read_test.go —— #388 验收：设计仓 Doc 对象锚（kind=Doc,
 // scope=design/<repo>, name=仓内路径）经 /v1/objects 单取读面路由到 docrepo（git HEAD），
-// 不再 404/502 死链；非设计词形零翻转；失败显式 404 + 环节归因不裸 502。
+// 不再 404/502 死链；非设计形态零翻转；失败显式 404 + 环节归因不裸 502。
 package apiserver
 
 import (
@@ -28,7 +28,7 @@ spec:
     - {type: DocApplied, source: core, defaultLevel: info, route: owner-workflow}
 `
 
-// issue388Objects 普通对象源（记录 Get 入参，证明设计词形没落到 docs DB）。
+// issue388Objects 普通对象源（记录 Get 入参，证明设计形态没落到 docs DB）。
 type issue388Objects struct {
 	gets []string
 	obj  *repository.Object
@@ -45,7 +45,7 @@ func (f *issue388Objects) List(_ context.Context, _, _ string) ([]*repository.Ob
 	return nil, nil
 }
 
-// issue388DesignDocs docrepo 假面（只读最小集；err 非 nil 时原样上抛供错误映射测试）。
+// issue388DesignDocs docrepo 假面（只读最小集；err 非 nil 时原样上报供错误映射测试）。
 type issue388DesignDocs struct {
 	docs  map[string]string
 	err   error
@@ -103,16 +103,16 @@ func issue388Get(t *testing.T, ts *httptest.Server, path string) (int, map[strin
 	return resp.StatusCode, out
 }
 
-// 三词形（index 锚 %2F / console query / 冒号形）全部命中同一份设计仓文档，且零 docs DB 读。
+// 三形态（index 锚 %2F / console query / 冒号形）全部命中同一份设计仓文档，且零 docs DB 读。
 func TestIssue388DesignDocObjectRead(t *testing.T) {
 	const body = "# Rule — 文档规则\n\nR-DOC-1 终态展示\n"
 	dd := &issue388DesignDocs{docs: map[string]string{"core_design/rule/rule_doc.md": body}}
 	objs := &issue388Objects{}
 	ts := issue388Server(t, objs, dd)
 	for _, path := range []string{
-		"/v1/objects/Doc/design%2Fcore_design/rule%2Frule_doc.md",       // 装配上下文锚词形
+		"/v1/objects/Doc/design%2Fcore_design/rule%2Frule_doc.md",       // 装配上下文锚形态
 		"/v1/objects/Doc/rule%2Frule_doc.md?scope=design%2Fcore_design", // console api.object()
-		"/v1/objects/Doc/design%3Acore_design/rule%3Arule_doc.md",       // 冒号兼容词形
+		"/v1/objects/Doc/design%3Acore_design/rule%3Arule_doc.md",       // 冒号兼容形态
 		"/v1/objects/DesignDoc/design%2Fcore_design/rule%2Frule_doc.md", // #350 写面同族 kind
 	} {
 		code, out := issue388Get(t, ts, path)
@@ -127,10 +127,10 @@ func TestIssue388DesignDocObjectRead(t *testing.T) {
 		}
 	}
 	if len(objs.gets) != 0 {
-		t.Fatalf("设计词形不应落 docs DB 读面，实际 calls=%v", objs.gets)
+		t.Fatalf("设计形态不应落 docs DB 读面，实际 calls=%v", objs.gets)
 	}
 	if len(dd.reads) != 4 {
-		t.Fatalf("设计词形应走 docrepo 读面 4 次，实际 calls=%v", dd.reads)
+		t.Fatalf("设计形态应走 docrepo 读面 4 次，实际 calls=%v", dd.reads)
 	}
 }
 
@@ -174,7 +174,7 @@ func TestIssue388DesignDocReadFailures(t *testing.T) {
 	}
 }
 
-// 非设计词形零翻转：普通对象照走 docs DB；越界设计词形也不碰 docrepo（防双解码穿越）。
+// 非设计形态零翻转：普通对象照走 docs DB；越界设计形态也不碰 docrepo（防双解码穿越）。
 func TestIssue388NonDesignUnchanged(t *testing.T) {
 	dd := &issue388DesignDocs{docs: map[string]string{"core_design/rule/rule_doc.md": "design body"}}
 	objs := &issue388Objects{obj: &repository.Object{Kind: "Workflow", Scope: "global",
@@ -189,13 +189,13 @@ func TestIssue388NonDesignUnchanged(t *testing.T) {
 		t.Fatalf("普通对象应走 docs DB 一次: %v", objs.gets)
 	}
 
-	// 越界 ../ 在词形解析期拒绝 → 不达 docrepo。
+	// 越界 ../ 在形态解析期拒绝 → 不达 docrepo。
 	objs.obj = nil
 	code, _ = issue388Get(t, ts, "/v1/objects/Doc/design%2Fcore_design/..%2Fetc%2Fpasswd.md")
 	if code != http.StatusNotFound {
-		t.Fatalf("越界词形应 404，得 %d", code)
+		t.Fatalf("越界形态应 404，得 %d", code)
 	}
 	if len(dd.reads) != 0 {
-		t.Fatalf("越界词形不应触 docrepo: %v", dd.reads)
+		t.Fatalf("越界形态不应触 docrepo: %v", dd.reads)
 	}
 }

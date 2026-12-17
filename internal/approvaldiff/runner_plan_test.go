@@ -1,6 +1,6 @@
-// runner_plan_test.go —— #6 batch-judge 计划落库 → fanout 读源 → join 后 merge 汇聚的真数据面验收。
-// 用 httptest 冒充 OpenAI 兼容网关，验证 Runner 产出的 WorkflowPlan 实体词形与
-// fanout launcher 的 items 行解析契约一致，且 merge 节点读回子 run 终态并落汇总稿。
+// runner_plan_test.go —— #6 batch-judge 计划入库 → fanout 读源 → join 后 merge 汇聚的真数据面验收。
+// 用 httptest 谎称 OpenAI 兼容网关，验证 Runner 产出的 WorkflowPlan 实体形态与
+// fanout launcher 的 items 行解析契约一致，且 merge 节点读回子 run 终态并落汇总草稿。
 package approvaldiff
 
 import (
@@ -50,7 +50,7 @@ func (s *planRepoStub) Write(_ context.Context, o *repository.Object, _, _ strin
 func (s *planRepoStub) Watch(context.Context) (<-chan string, error) { return make(chan string), nil }
 func (s *planRepoStub) Close() error                                 { return nil }
 
-// fakeLLM 按 system 提示词分派 judge / merge 两段词形（OpenAI 兼容 chat 响应）。
+// fakeLLM 按 system 提示词分派 judge / merge 两段形态（OpenAI 兼容 chat 响应）。
 func fakeLLM(t *testing.T) *httptest.Server {
 	t.Helper()
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -66,10 +66,10 @@ func fakeLLM(t *testing.T) *httptest.Server {
 		}
 		sys := req.Messages[0].Content
 		content := `{"decision":"worth_fixing","summary":"两条同根因","items":[` +
-			`{"key":"5","title":"执行面空转","action":"fix","risk":"low"},` +
-			`{"key":"6","title":"零回评","action":"defer","reason":"与5同根因合并","risk":"low"}]}`
-		if strings.Contains(sys, "交叉汇总 agent") {
-			content = `{"decision":"release","summary":"两条子链均完成"}`
+			`{"key":"5","title":"执行面空运行","action":"fix","risk":"low"},` +
+			`{"key":"6","title":"零回帖","action":"defer","reason":"与5同根因合并","risk":"low"}]}`
+		if strings.Contains(sys, "聚合汇总 agent") {
+			content = `{"decision":"release","summary":"两条子流程均完成"}`
 		}
 		out, _ := json.Marshal(map[string]any{"choices": []any{
 			map[string]any{"message": map[string]string{"content": content}},
@@ -97,15 +97,15 @@ spec:
 		t.Fatalf("Provider 写入失败: %v", err)
 	}
 	memo := workflow.NewRunMemo()
-	memo.Set(77, "op:issue-list", `[{"key":"5","title":"执行面空转"},{"key":"6","title":"零回评"}]`)
+	memo.Set(77, "op:issue-list", `[{"key":"5","title":"执行面空运行"},{"key":"6","title":"零回帖"}]`)
 	return &Runner{
 		G:    &Generator{Repo: repo, Timeout: 2 * time.Second, Logf: func(string, ...any) {}},
 		Memo: memo, Runs: runs,
 	}
 }
 
-// TestJudgePlanPersistedAndFanoutReadable 批量合判产物落库（WorkflowPlan）+ 行词形与
-// fanout launcher 的 items 解析契约一致（"- {json}" 行）+ defers 理由入账（回评内容源）。
+// TestJudgePlanPersistedAndFanoutReadable 批量研判产物入库（WorkflowPlan）+ 行形态与
+// fanout launcher 的 items 解析契约一致（"- {json}" 行）+ defers 理由入账（回帖内容源）。
 func TestJudgePlanPersistedAndFanoutReadable(t *testing.T) {
 	repo := newPlanRepoStub()
 	r := judgeTestRunner(t, repo, nil)
@@ -116,7 +116,7 @@ func TestJudgePlanPersistedAndFanoutReadable(t *testing.T) {
 	}
 	o, err := repo.Get(context.Background(), "WorkflowPlan", "global", "plan-run77")
 	if err != nil {
-		t.Fatalf("WorkflowPlan 实体未落库（fanout 读源缺口）: %v", err)
+		t.Fatalf("WorkflowPlan 实体未入库（fanout 读源缺口）: %v", err)
 	}
 	gotDecision, _, items, ok := parsePlanDoc(string(o.Content))
 	if !ok || gotDecision != "worth_fixing" || len(items) != 2 {
@@ -144,7 +144,7 @@ func TestJudgePlanPersistedAndFanoutReadable(t *testing.T) {
 	}
 }
 
-// TestMergeResultsAggregatesChildren join 后汇聚节点读子 run 终态、对照计划落汇总稿，
+// TestMergeResultsAggregatesChildren join 后汇聚节点读子 run 终态、对照计划落汇总草稿，
 // 并产出 release 判断词驱动发版判断边（默认空词=跳过发版）。
 func TestMergeResultsAggregatesChildren(t *testing.T) {
 	repo := newPlanRepoStub()
@@ -167,10 +167,10 @@ func TestMergeResultsAggregatesChildren(t *testing.T) {
 			ReceivedAt: time.Now(), Route: "workflows/gh-issue-trigger", ParentRun: 77},
 			workflow.ExecutorBinding{Executor: workflow.ExecWorkflow, Target: "gh-issue-trigger"})
 	}
-	// issue #281 发版判据收紧：fix 子链必须已登记真实 commit 才构成 release 证据。
+	// issue #281 发版判据收紧：fix 子流程必须已登记真实 commit 才构成 release 证据。
 	runs.RecordCommits(1, []workflow.RunCommitRef{{SHA: "a1b2c3dfix1", Message: "fix #5"}})
 	r := judgeTestRunner(t, repo, runs)
-	// issue #281 语义：release 判据=commit 支撑的 converged 修复链；本 fixture 子链
+	// issue #281 语义：release 判据=commit 支撑的 converged 修复链；本 fixture 子流程
 	// 未推进到 converged 终态（聚合测试只验读面），LLM 单方 release 被判据收口为空词。
 	decision, err := r.runMerge(workflow.RunRecord{Run: 77, Workflow: "gh-issue-trigger",
 		Involved: "Repository/global/core_system_workservice"}, workflow.NodeView{Name: "merge-results", Op: "merge-results"})
@@ -179,15 +179,15 @@ func TestMergeResultsAggregatesChildren(t *testing.T) {
 	}
 	sum, err := repo.Get(context.Background(), "DocumentDiff", "global", "inneragent-merge-results-run77")
 	if err != nil {
-		t.Fatalf("汇总稿未落库: %v", err)
+		t.Fatalf("汇总草稿未入库: %v", err)
 	}
 	if docDecision(string(sum.Content)) != decision {
-		t.Fatalf("汇总稿 decision 回读不一致: 稿=%q 返回=%q", docDecision(string(sum.Content)), decision)
+		t.Fatalf("汇总草稿 decision 回读不一致: 稿=%q 返回=%q", docDecision(string(sum.Content)), decision)
 	}
 	if !strings.Contains(string(sum.Content), "run1") || !strings.Contains(string(sum.Content), "run2") {
-		t.Fatalf("汇总稿应汇聚全部子 run 终态:\n%s", sum.Content)
+		t.Fatalf("汇总草稿应汇聚全部子 run 终态:\n%s", sum.Content)
 	}
 	if strings.Contains(string(sum.Content), "run0") {
-		t.Fatalf("汇总稿不应混入父 run 自身:\n%s", sum.Content)
+		t.Fatalf("汇总草稿不应混入父 run 自身:\n%s", sum.Content)
 	}
 }

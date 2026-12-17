@@ -1,5 +1,5 @@
 // routes_users.go —— builtin-user-system 基础协议路由（#169 用户提报：登录/绑定/
-// 通知管理三面的 HTTP 投影；internal/usersys 判定+文档面 Apply 落库+既有发布面留痕）。
+// 通知管理三面的 HTTP 投影；internal/usersys 判定+文档面 Apply 入库+既有发布面留痕）。
 //
 // 端点（登录面读恒开——会话 cookie HttpOnly；绑定/偏好读面恒开，写面随 --allow-apply 同门）：
 //
@@ -10,7 +10,7 @@
 //	POST /v1/users/bindings               创建绑定（一个渠道一种绑定——冲突 409）
 //	DELETE /v1/users/bindings/{kind}      撤销绑定（在册才撤；不在册=404）
 //	GET  /v1/users/notify-prefs           本人通知偏好
-//	PUT  /v1/users/notify-prefs           编辑本人偏好（词形闸 400；写面门控同 apply）
+//	PUT  /v1/users/notify-prefs           编辑本人偏好（形态闸 400；写面门控同 apply）
 package apiserver
 
 import (
@@ -31,20 +31,20 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// WithUsers 注入用户系统三面（usersys.Ledger + UsersStore 文档落库 + 凭据期望/主体投影；
+// WithUsers 注入用户系统三面（usersys.Ledger + UsersStore 文档入库 + 凭据期望/主体投影；
 // ledger/store 任一 nil=面缺席 503——与既有可选面同口径：面注册但能力缺席，关断口径可见）。
 // refs 产物=usersys.Expectation（Values=secret:/env: 解析值集；ConnectorRefs=connector:
-// 词形实时引用——stand-user-system#3，判定在 Ledger.LoginRefs，face 缺席=一律不命中）。
+// 形态实时引用——stand-user-system#3，判定在 Ledger.LoginRefs，face 缺席=一律不命中）。
 func WithUsers(l *usersys.Ledger, st UsersStore, refs func(user string) usersys.Expectation, me func(user string) *usersys.Account) Option {
 	return func(o *options) { o.usersLedger = l; o.usersStore = st; o.usersRefs = refs; o.usersMe = me }
 }
 
-// NewUsersStore 三面文档落库口面构造（cored 装配注入；零旁路——写路径恒走 apply 管线）。
+// NewUsersStore 三面文档入库口面构造（cored 装配注入；零旁路——写路径恒走 apply 管线）。
 func NewUsersStore(objects ObjectSource, applier Applier, pub PublisherFace, sch *scheme.Scheme) UsersStore {
 	return &userDocStore{objects: objects, applier: applier, pub: pub, sch: sch}
 }
 
-// UsersStore 三面文档落库口面（userDocStore 满足；接口化便于测试注入假体）。
+// UsersStore 三面文档入库口面（userDocStore 满足；接口化便于测试注入假体）。
 type UsersStore interface {
 	UpsertBinding(name string, b usersys.Binding) error
 	ListBindings() ([]usersys.Binding, error)
@@ -65,7 +65,7 @@ type userDocStore struct {
 
 func (u *userDocStore) ctx() context.Context { return context.Background() }
 
-// bindingYAML 组 UserBinding 对象原文（声明面词形；凭据零明文——ref 只出引用词）。
+// bindingYAML 组 UserBinding 对象原文（声明面形态；凭据零明文——ref 只出引用词）。
 func (u *userDocStore) bindingYAML(name string, b usersys.Binding) string {
 	return fmt.Sprintf(`apiVersion: core/v1
 kind: UserBinding
@@ -289,7 +289,7 @@ func registerUsersRoutes(d *deps, mux *http.ServeMux) {
 			sess, err = ledger.LoginRefs(store, user, req.Cred, now(), expected.Values, expected.ConnectorRefs)
 		}
 		if err != nil && errorsIs(err, usersys.ErrNoCredentials) && expected.NoCredReason != "" {
-			// issue #436 缺口成因透传：主体不在册/声明未落库分立成词（errors.Is 判定
+			// issue #436 缺口成因透传：主体不在册/声明未入库分立成词（errors.Is 判定
 			// 零翻转——下方 env-token 直通与 503 投影口径不变）。
 			err = fmt.Errorf("%w: %s", err, expected.NoCredReason)
 		}
@@ -299,7 +299,7 @@ func registerUsersRoutes(d *deps, mux *http.ServeMux) {
 			// #307：usersys 未声明凭据（ErrNoCredentials——部署没给 User.auth.tokenRefs）时，
 			// 内置 env-token 可作登录凭据直通（与写面鉴权闸同一 token、同一 cookie 通道）——
 			// 「token 登录」从此真的被服务端消费（#283 token 会话写权准入的登录半边收口）。
-			// token 鉴权关断的部署（authToken 空）不给假登录：原样回 503（前端词形提示免鉴权）。
+			// token 鉴权关断的部署（authToken 空）不给假登录：原样回 503（前端形态提示免鉴权）。
 			if root.Account == "" && (portal.Type == "" || portal.Type == "builtin") && errorsIs(err, usersys.ErrNoCredentials) &&
 				d.o.authToken != "" && strings.TrimSpace(cred) == d.o.authToken {
 				setCoreTokenCookie(w, d.o.authToken)
@@ -568,8 +568,8 @@ func meAccount(o *options, sess *usersys.LoginSession) usersys.Account {
 // EnvTokenSubject env-token 会话的合成主体名（#307——token 会话在 users/me 可见可显）。
 const EnvTokenSubject = "user/global/env-token"
 
-// envTokenMeAccount env-token 会话主体投影（token 在账=全权会话——写闸三通道同源词形）。
-// token 本身不携带角色账——global/admin 与写面准入词形一致（middleware_auth 过闸即可写）。
+// envTokenMeAccount env-token 会话主体投影（token 在账=全权会话——写闸三通道同源形态）。
+// token 本身不携带角色账——global/admin 与写面准入形态一致（middleware_auth 过闸即可写）。
 func envTokenMeAccount() usersys.Account {
 	return usersys.Account{
 		User:       EnvTokenSubject,
@@ -589,7 +589,7 @@ func prefsObjName(user string) string {
 	return "np-" + anchorTail(user)
 }
 
-// parseBindingDoc UserBinding 对象原文 → 投影行（声明面词形）。
+// parseBindingDoc UserBinding 对象原文 → 投影行（声明面形态）。
 func parseBindingDoc(raw []byte) (usersys.Binding, error) {
 	var doc struct {
 		Metadata struct {
@@ -705,7 +705,7 @@ func (u *userDocStore) currentRV(kind, scope, name string) int64 {
 	}
 	o, err := u.objects.Get(u.ctx(), kind, scope, name)
 	if err != nil || o == nil {
-		return 0 // 创建（rv=0）；读失败=乐观锁不设防（apply 引擎同拍冲突兜底）
+		return 0 // 创建（rv=0）；读失败=乐观锁不设防（apply 引擎同轮冲突兜底）
 	}
 	return o.ResourceVersion
 }

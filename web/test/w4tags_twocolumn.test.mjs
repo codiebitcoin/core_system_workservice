@@ -115,7 +115,7 @@ test('#76 三源严格去重：同对象索引 ∪ 对象 ref ∪ 正文 frontma
   assert.deepEqual(tagResourcesOf(indexDocs, objs, cached, 'nope'), []);
 });
 
-test('#76 详情页 scope/service/分类/关键词可组合（复用 objects 过滤词形）', () => {
+test('#76 详情页 scope/service/分类/关键词可组合（复用 objects 过滤形态）', () => {
   const cats = schemeCategories(DOC_TYPES);
   const docs = [
     { kind: 'Task', scope: 's', name: 't1', title: '任务一', tags: ['console'] },
@@ -135,7 +135,7 @@ test('#76 详情页 scope/service/分类/关键词可组合（复用 objects 过
   assert.deepEqual(names({ ...base, categories: ['design', 'runtime'] }),
     ['b1', 'd1', 'd2', 'g1', 't1', 't2']);
   assert.deepEqual(names({ ...base, scope: 's' }), ['g1', 't1']);
-  assert.deepEqual(names({ ...base, service: 'alpha' }), ['t2'], '归属走 serviceOfScope 同款词形');
+  assert.deepEqual(names({ ...base, service: 'alpha' }), ['t2'], '归属走 serviceOfScope 同款形态');
   assert.deepEqual(names({ ...base, scope: 's', service: 's', q: 'g1' }), ['g1'], '三条件可组合');
   assert.deepEqual(names({ ...base, categories: ['runtime'], scope: 's' }), ['d1', 'd2']);
 

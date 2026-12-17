@@ -26,7 +26,7 @@ func TestRetry42EscalatePauseAndResume(t *testing.T) {
 	runs.opts.OnEscalate = func(run RunRecord, reason, target, notify string) {
 		reports = append(reports, escalateNote{run: run, reason: reason, target: target, notify: notify})
 	}
-	// 第 1 拍：退避计数 1；第 2 拍：耗尽 → 升级暂停。
+	// 第 1 轮：退避计数 1；第 2 轮：耗尽 → 升级暂停。
 	runs.Advance()
 	runs.Advance()
 	r := runAt(runs, 0)
@@ -51,7 +51,7 @@ func TestRetry42EscalatePauseAndResume(t *testing.T) {
 	}
 }
 
-// TestRetry42EscalateFinishTick finish-tick：升级拍只记 pending 不停；下一拍入口才暂停。
+// TestRetry42EscalateFinishTick finish-tick：升级轮只记 pending 不停；下一轮入口才暂停。
 func TestRetry42EscalateFinishTick(t *testing.T) {
 	runs := NewRunLog(nil)
 	retry42EscalateSeed(t, runs, OnFailedView{MaxAttempts: 1}, OnEscalateView{Action: "finish-tick"})
@@ -59,12 +59,12 @@ func TestRetry42EscalateFinishTick(t *testing.T) {
 	runs.Advance() // 升级=记 pending
 	middle := runAt(runs, 0)
 	if Phase(middle.Phase) == Paused || middle.Retry.EscalatePending == "" {
-		t.Fatalf("finish-tick 升级拍应仍原相位+待停标记: %+v", middle)
+		t.Fatalf("finish-tick 升级轮应仍原相位+待停标记: %+v", middle)
 	}
-	runs.Advance() // 下一拍入口收口
+	runs.Advance() // 下一轮入口收口
 	r := runAt(runs, 0)
 	if Phase(r.Phase) != Paused || r.Status != RunSuspended || r.Retry.EscalatePending != "" {
-		t.Fatalf("下拍应暂停且清 pending: %+v", r)
+		t.Fatalf("下轮应暂停且清 pending: %+v", r)
 	}
 	if !runs.EscalateResume(r.Run) {
 		t.Fatalf("finish-tick 暂停也应可 Resume")

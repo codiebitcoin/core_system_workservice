@@ -77,7 +77,7 @@ const SCREEN_LOADERS = Object.freeze({
   system: () => loadWorkspaceScreen(import('./screens/system.js')),
   editor: () => loadWorkspaceScreen(import('./screens/editor.js')),
   designdocEdit: () => loadWorkspaceScreen(import('./screens/designdoc-edit.js')),
-  /* #280 设计文档功能巡检落稿屏（异常/优化/失效分 scope 核对 → 草稿）。 */
+  /* #280 设计文档功能巡检写入屏（异常/优化/失效分 scope 核对 → 草稿）。 */
   designInspection: () => loadWorkspaceScreen(import('./screens/design-inspection.js')),
   chat: () => loadWorkspaceScreen(import('./screens/chat.js')),
   headlessChat: () => loadWorkspaceScreen(import('./screens/headless_chat.js')),
@@ -136,13 +136,13 @@ if (typeof window !== 'undefined') {
  * 业务控制台=占位级（后续 ServiceAgent 登录的业务面，先不加东西）。
  * Batch 3 IA 重构（2026-11-26 全页扫描——以人为本 4 主线 + 系统底层折叠）：
  *   主线四入口按用户心智（首页/工作与流程/Agent 辅助/文档与资产），研发钻取面收进
- *   「系统底层」折叠组（默认收起）。标签存源词形（中文原文）——locale 切换靠
+ *   「系统底层」折叠组（默认收起）。标签存源形态（中文原文）——locale 切换靠
  *   sidebarHtml 渲染期 tr(label) 现译。 */
 /* 三级菜单树（2026-11-26 四次裁决：学 dsh 原生侧栏——一级=分组头可折叠，二级=条目，
- * 三级=缩进子组；语言切换挪顶栏右上角）。标签存源词形；icon=单色 glyph。 */
+ * 三级=缩进子组；语言切换挪顶栏右上角）。标签存源形态；icon=单色 glyph。 */
 /* #207（2026-12-01 用户裁决）两级路由：#/chat = 会话 list 全屏页（默认落点）；点条目
  * 才进详情（#/session/<id>）。侧栏「会话」入口直接落 list，不再拼默认 agent 深链——
- * 旧的 #/chat/<agent>（如 core-headless）仍可用，按「agent 词形=list」归并（见 chat.render）。 */
+ * 旧的 #/chat/<agent>（如 core-headless）仍可用，按「agent 形态=list」归并（见 chat.render）。 */
 /* T-UI-01（2026-12-04 用户裁决）侧栏压减：19 项 → ~8 组。主线入口不再逐页平铺——
  *   开始 / 总览 / 工作流（工作与流程+流程运行+提案）/ 待处理（Agent 辅助+事件管控）/
  *   资产（文档与资产+设计文档+对象工作台+Skill+Provider+连接）/
@@ -152,10 +152,10 @@ if (typeof window !== 'undefined') {
  *   L1=人最常用（≤5 项平铺：开始/总览/待处理/工作与流程/流程运行——概览待办审批运行置顶）；
  *   L2=常用（提案/事件管控/会话——次高频工作入口一组）；
  *   L3=折叠两组（「资料」「系统」，默认折叠——低频运维面不淹首屏）。
- * 词形沿用 #288 人话化清理结果不回退；路由词全保留（深链零变化）；折叠复用 foldState。 */
+ * 形态沿用 #288 人话化清理结果不回退；路由词全保留（深链零变化）；折叠复用 foldState。 */
 /* #391（2026-12-08 页面审计 #/home 判决）侧栏分组名去工程分面词（R-UX-3）：
  *   「工作面」是「X面」类分面词、「收纳」是工程行话——分组头改人话（常用/资料/系统）；
- *   L1 平铺与条目词形不动（深链零变化、折叠行为不变、折叠键与 data-fold 同步更名）。 */
+ *   L1 平铺与条目形态不动（深链零变化、折叠行为不变、折叠键与 data-fold 同步更名）。 */
 /* #389（2026-12-09 用户裁决）：
  *   1) 「工作与流程」更名「任务中心」；
  *   2) 新增一级 tab「Workflow」——聚合 workflow 相关注册表（在册 workflow 清单/新建/
@@ -248,10 +248,10 @@ const NAV_TREE = [
 let curLevel = 'sys';
 try { curLevel = (typeof localStorage !== 'undefined' && localStorage.getItem('cc.level')) || 'sys'; } catch { /* ignore */ }
 
-/* #116/#157 工作台切换：品牌行副标题随当前工作台现译（按钮词形反映当前工作台），
+/* #116/#157 工作台切换：品牌行副标题随当前工作台现译（按钮形态反映当前工作台），
  * 切换入口=#157 品牌行下拉；状态沿用 cc.level，刷新记忆；切回 sys 恢复原导航树。 */
 const WORKBENCH_LABEL = Object.freeze({ sys: '系统工作台', devops: 'devops 工作台', dev: 'dev 工作台', deploy: '部署视图' });
-/* #157：未来新增工作台自动进菜单后，按钮词形须与菜单同源——未登记 WORKBENCH_LABEL 的
+/* #157：未来新增工作台自动进菜单后，按钮形态须与菜单同源——未登记 WORKBENCH_LABEL 的
  * 新 level 回退到 NAV_TREE 的 sec.label，不再错误落回「系统工作台」。 */
 function workbenchLabel(level) {
   const sec = navTree().find((s) => s.level === level);
@@ -268,7 +268,7 @@ function paintWorkbenchLabel() {
 }
 
 /* #116 左栏整栏收起：窄条 icon-only，状态 localStorage 记忆；
- * 收起时 nav 项保留 title（原生 hover 浮出词形），点侧栏箭头即展开。 */
+ * 收起时 nav 项保留 title（原生 hover 浮出形态），点侧栏箭头即展开。 */
 let sideCollapsed = typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 700px)').matches;
 try {
   const savedSide = typeof localStorage !== 'undefined' ? localStorage.getItem('cc.sideCollapsed') : null;
@@ -338,7 +338,7 @@ function themeControlHtml() {
 function topbarRightInnerHtml() {
   /* 连接态只剩一个绿点；状态词收进 hover tooltip（paintConn 维护 title/aria-label）。
    * #254：登录态槽位——#292：登录态探测是异步的，首帧不再直出「登录」按钮
-   * （已登录首帧绿点+登录并存=词形矛盾）；探测结果由 paintAuthControl 注水：
+   * （已登录首帧绿点+登录并存=形态矛盾）；探测结果由 paintAuthControl 注水：
    * 已登录=用户名+退出；未登录=显式「登录」入口；探测失败=保持登录入口。 */
   return '<button class="lamp off" type="button" data-conn-lamp-top></button>' +
     '<span class="topbar-auth" data-auth-slot hidden><button type="button" class="topbar-link" data-go="login">' +
@@ -388,7 +388,7 @@ function closeWorkbenchMenu(root) {
   if (toggle) toggle.setAttribute('aria-expanded', 'false');
 }
 
-/* 侧栏条目行（icon+词形+可选徽标；#116 title 供收起态 hover；nav-text 供窄条隐藏词形）。
+/* 侧栏条目行（icon+形态+可选徽标；#116 title 供收起态 hover；nav-text 供窄条隐藏形态）。
  * #318 口径 tooltip：待处理徽标数=GET /v1/inbox approvals.pending（含挂起 run 闸/派单待批/
  * 待批提案/草稿待审+escalate 停等 run）；进页看到的「待你处理 N 件」清单与徽标同一投影
  * （inbox 行集逐行归类计数）——差异只可能来自快照与读面的时间差，不另立口径。 */
@@ -440,7 +440,7 @@ function sidebarHtml() {
 }
 
 function sideFootHtml() {
-  // L-01：侧栏底角状态灯退役（顶栏单灯保留）。#158：底角=品牌+版本词形
+  // L-01：侧栏底角状态灯退役（顶栏单灯保留）。#158：底角=品牌+版本形态
   // `Fio vX.Y.Z (短sha)`（构建注入；缺席=「dev 未注入」），点击复制完整版本串。
   const info = versionInfo();
   return '<div class="side-foot">' +
@@ -449,7 +449,7 @@ function sideFootHtml() {
     '</div>';
 }
 
-/** #158 侧栏底角版本注水：构建注入值先上屏，再读 GET /v1/version 以运行期真值回填
+/** #158 侧栏底角版本注水：构建注入值先展示，再读 GET /v1/version 以运行期真值回填
  * （部署后 bin 版本优先；读失败/未注入=保留构建值或诚实「dev 未注入」）。
  * #258：构建 commit 与运行期 commit 不同=部署未对齐——顶部黄条显式提示，不静默。 */
 async function hydrateBuildVersion(root) {
@@ -578,7 +578,7 @@ function paintNav(route) {
 }
 
 /* 屏包装（params 注入+当前 route 记录+导航高亮；#142 页面名只由屏内 screenHead 出一份）。
- * F-02 错误边界：屏渲染抛错=显式错误卡（屏名+错误词形），导航照常 paintNav——
+ * F-02 错误边界：屏渲染抛错=显式错误卡（屏名+错误形态），导航照常 paintNav——
  * 不再静默卡 loading/整屏崩溃导航残留在上一页（loop-87 审计 F-02 收口）。 */
 /* 屏渲染代际：懒加载 import 期间用户已换路由 → 丢弃过期结果（不把 A 屏画到 B 路由）。 */
 let screenGen = 0;
@@ -762,7 +762,7 @@ export function mount(root, opts = {}) {
   shellWindow?.addEventListener?.('hashchange', () => setMobileNav(false));
   shellWindow?.matchMedia?.('(max-width: 900px)')?.addEventListener?.('change', () => setMobileNav(false));
   paintSideCollapsed(root); // #116：首帧套用记忆的左栏收起态（刷新不回弹）
-  void bootstrapAuth(root, ctx); // #254：SSO 配置 + 登录态注水（401=未登录词形）
+  void bootstrapAuth(root, ctx); // #254：SSO 配置 + 登录态注水（401=未登录形态）
   void hydrateBuildVersion(root); // #158：底角版本先构建注入、再运行期回读
   // 页面 title 首帧即品牌名（不只在 locale 切换后才写——#60 品牌面固化）。
   try { document.title = BRAND; } catch { /* 无 document 环境 */ }
@@ -1065,11 +1065,11 @@ export function mount(root, opts = {}) {
     .route('doc/:kind/:scope/:name', lazyScreen('editor'))
     /* #207 两级路由（2026-12-01 用户裁决）：#/chat=list 全屏页（默认落点，不再重定向拼 :agent）；
      * 详情页=#/session/:id 或 #/chat/<会话 uuid>（对话转录+composer 全宽，无侧栏）。
-     * #/chat/<agent 词形>（如 core-headless）归并到 list——默认入口先见 list。 */
+     * #/chat/<agent 形态>（如 core-headless）归并到 list——默认入口先见 list。 */
     /* #207 追补（2026-12-02 用户令）：list 与详情**路由分家**——
      *   #/chatlist[/:agent] = 会话 list（一级，canonical）
      *   #/session/:id      = 会话详情（二级，完整转录）
-     * 旧 #/chat 与 #/chat/<agent> 只做归并跳转（agent 词形 → /chatlist/<agent>，
+     * 旧 #/chat 与 #/chat/<agent> 只做归并跳转（agent 形态 → /chatlist/<agent>，
      * 会话 uuid → 详情），不再作为 list/详情入口出现在地址栏。 */
     .route('chatlist', lazyScreen('chat'))
     .route('chatlist/:agent', lazyScreen('chat'))

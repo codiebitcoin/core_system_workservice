@@ -1,5 +1,5 @@
-// larkapproval_test.go —— issue #287 验收单测：词形解析（非裁决零误伤）/编排全链
-// （在册→权限→幂等→落账→回执）/权限拒绝（非绑定人/主体不明/皆缺不猜）。
+// larkapproval_test.go —— issue #287 验收单测：形态解析（非裁决零误伤）/编排全链
+// （在册→权限→幂等→入库→回执）/权限拒绝（非绑定人/主体不明/皆缺不猜）。
 package larkapproval
 
 import (
@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// TestParse 词形解析：接受词形全收；非裁决词形零误伤（普通聊天/近似词形不进裁决）。
+// TestParse 形态解析：接受形态全收；非裁决形态零误伤（普通聊天/近似形态不进裁决）。
 func TestParse(t *testing.T) {
 	ok := []struct {
 		in, action, id, reason string
@@ -24,14 +24,14 @@ func TestParse(t *testing.T) {
 			t.Fatalf("%q 应解析为裁决", c.in)
 		}
 		if cmd.Action != c.action || cmd.ID != c.id || cmd.Reason != c.reason {
-			t.Fatalf("%q 解析词形不符: %+v", c.in, cmd)
+			t.Fatalf("%q 解析形态不符: %+v", c.in, cmd)
 		}
 	}
 	miss := []string{
 		"", "hello",
 		"approve 42",             // 无斜杠=普通句（零误伤）
-		"/approve",               // 无 id=词形不全
-		"/approves 42",           // 近似词形不误伤
+		"/approve",               // 无 id=形态不全
+		"/approves 42",           // 近似形态不误伤
 		"请 /approve 42 一下谢谢",    // 非行首（中缀提及不触发——飞书里转发/引用场景）
 		"/approve  42 多空格后 id=42", // 双空白仍可（TrimSpace 兜住）——不在此列
 	}
@@ -42,7 +42,7 @@ func TestParse(t *testing.T) {
 	}
 }
 
-// testOrch 在册+权限+落账全通的编排桩（各用例按需覆盖注入面）。
+// testOrch 在册+权限+入库全通的编排桩（各用例按需覆盖注入面）。
 func testOrch(applied *[]ApplyRequest) *Orchestrator {
 	return &Orchestrator{
 		Lookup: func(id string) (Target, bool) {
@@ -74,7 +74,7 @@ func testOrch(applied *[]ApplyRequest) *Orchestrator {
 	}
 }
 
-// TestHandleApprove 全链：在册+绑定人回复 → 落账（console:approve + lark:approve + 主体）+ 批准回执。
+// TestHandleApprove 全链：在册+绑定人回复 → 入库（console:approve + lark:approve + 主体）+ 批准回执。
 func TestHandleApprove(t *testing.T) {
 	var applied []ApplyRequest
 	o := testOrch(&applied)
@@ -83,16 +83,16 @@ func TestHandleApprove(t *testing.T) {
 		t.Fatalf("应批准并回执: %+v", r)
 	}
 	if len(applied) != 1 {
-		t.Fatalf("应落账一次: %+v", applied)
+		t.Fatalf("应入库一次: %+v", applied)
 	}
 	req := applied[0]
 	if req.Kind != "Proposal" || req.Name != "p-1" || req.FieldManager != FieldManagerApprove ||
 		req.ReasonRef != ReasonRefApprove+":风险可控" || req.Subject != "friddle" {
-		t.Fatalf("落账词形不符（与 console 审批屏同管线 + lark 溯源）: %+v", req)
+		t.Fatalf("入库形态不符（与 console 审批屏同管线 + lark 溯源）: %+v", req)
 	}
 }
 
-// TestHandleReject 驳回词形对称（console:reject + lark:reject）。
+// TestHandleReject 驳回形态对称（console:reject + lark:reject）。
 func TestHandleReject(t *testing.T) {
 	var applied []ApplyRequest
 	o := testOrch(&applied)
@@ -101,7 +101,7 @@ func TestHandleReject(t *testing.T) {
 		t.Fatalf("应驳回: %+v", r)
 	}
 	if applied[0].FieldManager != FieldManagerReject || applied[0].ReasonRef != ReasonRefReject {
-		t.Fatalf("驳回落账词形不符: %+v", applied[0])
+		t.Fatalf("驳回入库形态不符: %+v", applied[0])
 	}
 }
 
@@ -109,12 +109,12 @@ func TestHandleReject(t *testing.T) {
 func TestHandlePermissionDenied(t *testing.T) {
 	var applied []ApplyRequest
 	o := testOrch(&applied)
-	// ① 非绑定人：绑定给 friddle，alice 回复 → 拒绝且零落账。
+	// ① 非绑定人：绑定给 friddle，alice 回复 → 拒绝且零入库。
 	r := o.Handle("ou-other", "/approve 42")
 	if r.OK || applied != nil {
-		t.Fatalf("非绑定人应拒绝且零落账: %+v %+v", r, applied)
+		t.Fatalf("非绑定人应拒绝且零入库: %+v %+v", r, applied)
 	}
-	// ② 主体不明：open_id 反查不到 User → 拒绝不落账。
+	// ② 主体不明：open_id 反查不到 User → 拒绝不入库。
 	r = o.Handle("ou-unknown", "/approve 42")
 	if r.OK || applied != nil {
 		t.Fatalf("主体不明应拒绝: %+v", r)
@@ -134,7 +134,7 @@ func TestHandlePermissionDenied(t *testing.T) {
 	}
 }
 
-// TestHandleIdempotent 重复裁决幂等拒绝：既有判定在先 → 不再落账、不改判。
+// TestHandleIdempotent 重复裁决幂等拒绝：既有判定在先 → 不再入库、不改判。
 func TestHandleIdempotent(t *testing.T) {
 	var applied []ApplyRequest
 	o := testOrch(&applied)
@@ -150,7 +150,7 @@ func TestHandleIdempotent(t *testing.T) {
 	}
 }
 
-// TestHandleLookupMiss id 不在册：拒绝不猜（不发明对象键、零落账）。
+// TestHandleLookupMiss id 不在册：拒绝不猜（不发明对象键、零入库）。
 func TestHandleLookupMiss(t *testing.T) {
 	var applied []ApplyRequest
 	o := testOrch(&applied)
@@ -160,13 +160,13 @@ func TestHandleLookupMiss(t *testing.T) {
 	}
 }
 
-// TestHandleApplyFail 落账失败：回执失败文案（可重试、状态未变）、。
+// TestHandleApplyFail 入库失败：回执失败文案（可重试、状态未变）、。
 func TestHandleApplyFail(t *testing.T) {
 	o := testOrch(nil)
 	o.Apply = func(ApplyRequest) error { return fmt.Errorf("cored 不可达") }
 	r := o.Handle("ou-owner", "/approve 42")
 	if r.OK || r.Message == "" {
-		t.Fatalf("落账失败应回执失败: %+v", r)
+		t.Fatalf("入库失败应回执失败: %+v", r)
 	}
 }
 

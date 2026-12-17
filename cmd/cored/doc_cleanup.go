@@ -3,7 +3,7 @@
 // 原则（2026-12-05 用户令「资源占用是清理问题不是留痕问题」）：
 //   - 留痕默认全量保存；
 //   - scheme 开关 `spec.runtime.artifactCleanup.enabled` 默认为 false（关闭）——未显式开启时
-//     cored 启动拍与周期 ticker 均不自动删除任何 DocumentDiff / WorkflowPlan / SessionLog / DriftReport；
+//     cored 启动轮与周期 ticker 均不自动删除任何 DocumentDiff / WorkflowPlan / SessionLog / DriftReport；
 //   - 开启后按 scheme 声明的 retentionDays / interval / keepPerKind 清理陈旧产物与 raw transcript
 //     （A 类账本 apply_log / event_log / doc_history 永不删）。
 package main
@@ -19,7 +19,7 @@ import (
 )
 
 // docCleanupInterval 清理周期（#270 B1 收拢 R-DOC-11 既有声明面——scheme
-// runtime.artifactCleanup.interval 声明在册 > env 兜底 > 24h。env 词形
+// runtime.artifactCleanup.interval 声明在册 > env 兜底 > 24h。env 形态
 // CORE_SYSTEM_DOC_CLEANUP_INTERVAL 兼容窗口内继续生效（仅限 scheme 未声明 interval 时），
 // 下下批删除 env 分支）。
 func docCleanupInterval(sch *scheme.Scheme) time.Duration {
@@ -73,7 +73,7 @@ func startDocCleanup(repo repository.Repository, sch *scheme.Scheme) string {
 		}
 		logf("文档清理%s完成 workflow=%s kinds=%d deleted=%d retentionDays=%d", when, cfg.Workflow, len(results), del, cfg.RetentionDays)
 	}
-	go run("启动拍")
+	go run("启动轮")
 	interval := docCleanupInterval(sch)
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
@@ -84,7 +84,7 @@ func startDocCleanup(repo repository.Repository, sch *scheme.Scheme) string {
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				run("周期拍")
+				run("周期轮")
 			}
 		}
 	}()

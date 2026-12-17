@@ -15,14 +15,14 @@ import (
 	"strings"
 )
 
-// hostPathCoreRe 宿主文件系统绝对路径核心词形（#400 律三单点：本文件两处（泄露判定
+// hostPathCoreRe 宿主文件系统绝对路径核心形态（#400 律三单点：本文件两处（泄露判定
 // 带边界前缀 / 剥离替换裸核）此前逐字手抄同一正则——新增根目录词只改本行）。
 var hostPathCoreRe = regexp.MustCompile(`/(?:home|root|var|tmp|etc|opt|srv|usr|data|mnt|Users)/[^\s）)」】"',;]+`)
 
 var (
 	// internalLeakRes 命中任一模式即视作含内部存储/命令/路径细节，对外响应必须脱敏。
 	internalLeakRes = []*regexp.Regexp{
-		// MariaDB/MySQL/SQLite 驱动错误码与典型 SQL 错误词形
+		// MariaDB/MySQL/SQLite 驱动错误码与典型 SQL 错误形态
 		regexp.MustCompile(`Error\s+\d{4}\s*\([0-9A-Z]{5}\)`),
 		regexp.MustCompile(`(?i)\b(SQLSTATE|Unknown column|Unknown table|no such table|no such column|SQLITE_[A-Z_]+|database is locked|syntax error near)\b`),
 		regexp.MustCompile(`(?i)\b(SELECT|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM|ALTER\s+TABLE|CREATE\s+TABLE)\b`),
@@ -34,7 +34,7 @@ var (
 		regexp.MustCompile(`(?i)\bfatal:\s*(not a git repository|path\b|bad revision|ambiguous argument)`),
 		regexp.MustCompile(`\bexit status \d+\b`),
 		// 宿主文件系统绝对路径（排除 /v1/、/static/、/console、/healthz、/#/ 等公开 HTTP 路径）
-		// #400 单点：核心词形=hostPathCoreRe 同源（此处仅加词边界前缀复合）。
+		// #400 单点：核心形态=hostPathCoreRe 同源（此处仅加词边界前缀复合）。
 		regexp.MustCompile(`(?:^|[\s（(「【"'=:,])` + hostPathCoreRe.String()),
 		// 数据库连接串 / DSN
 		regexp.MustCompile(`@tcp\([^)]+\)|(?:mysql|mariadb|postgres|postgresql|sqlite)://[^\s]+`),

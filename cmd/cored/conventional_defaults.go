@@ -17,7 +17,7 @@ import (
 // conventionalRepoNames 仓库自动发现词表（顺序=语义优先级；verify-target 取 workservice）。
 var conventionalRepoNames = []string{"core_design", "core_system_instance", "core_system_workservice", "connectops-gh"}
 
-// firstExisting 返回候选中第一个存在者（目录或文件——出站可执行/地址文件是文件词形）；
+// firstExisting 返回候选中第一个存在者（目录或文件——出站可执行/地址文件是文件形态）；
 // 全缺席=空串。
 func firstExisting(cands ...string) string {
 	for _, c := range cands {
@@ -31,7 +31,7 @@ func firstExisting(cands ...string) string {
 	return ""
 }
 
-// expandHome ~ 展开（部署词形常见 ~/.dsh/...）。
+// expandHome ~ 展开（部署形态常见 ~/.dsh/...）。
 func expandHome(p string) string {
 	if strings.HasPrefix(p, "~/") {
 		if h, err := os.UserHomeDir(); err == nil {
@@ -81,12 +81,12 @@ func (fl *coredFlags) applyConventionalDefaults() []string {
 			}
 		}
 	}
-	// ④ 出站执行面：约定 ~/bin/lark-cli（固定子命令词形 outbound --envelope——部署实证值升缺省；
-	// 旗标出厂缺省词形 "mock" 视同未配置——真实执行面可推导时升真桥，零部署=回 mock 诚实标注）。
+	// ④ 出站执行面：约定 ~/bin/lark-cli（固定子命令形态 outbound --envelope——部署实证值升缺省；
+	// 旗标出厂缺省形态 "mock" 视同未配置——真实执行面可推导时升真桥，零部署=回 mock 诚实标注）。
 	if exec := firstExisting(expandHome("~/bin/lark-cli")); exec != "" {
 		if strings.TrimSpace(*fl.OutboundExec) == "" || strings.TrimSpace(*fl.OutboundExec) == "mock" {
 			*fl.OutboundExec = exec + " outbound --envelope"
-			notes = append(notes, fmt.Sprintf("outbound-exec=%s（约定缺省，原出厂词形 mock）", *fl.OutboundExec))
+			notes = append(notes, fmt.Sprintf("outbound-exec=%s（约定缺省，原出厂形态 mock）", *fl.OutboundExec))
 		}
 	}
 	// ⑤ 四仓自动发现：显式旗标已声明的 name 跳过（显式优先）。

@@ -1,10 +1,10 @@
 // diffscope332.go —— 被审 diff 差异化检查面（issue #332 verify 提速第三招）：
-// 被审变更文件集全为文档类（无 .go/.js/.ts 等代码文件）时，build 类检查词形整行跳过
+// 被审变更文件集全为文档类（无 .go/.js/.ts 等代码文件）时，build 类检查形态整行跳过
 // ——纯文档修复链 verify 不再吃 build 类检查的
 // 编译/构建时长（文档链 verify 预期 ~2m→~30s）。
 //
 // 输入面：audit op 入参新可选词 changedFiles（被审变更文件相对路径集——装配层从
-// DocumentDiff/planItem 读面挂接；缺席=差异化关断零翻转，全量检查照旧）。判定纯词形
+// DocumentDiff/planItem 读面挂接；缺席=差异化关断零翻转，全量检查照旧）。判定纯形态
 // 后缀匹配，零外部调用。
 package codeaudit
 
@@ -14,7 +14,7 @@ import (
 )
 
 // codeFileExts 代码文件扩展词表（#332：.go/.js/.ts/.sh 等——含主流工程代码面；大小写
-// 不敏感；.tsx/.jsx/.mjs/.cjs 等派生词形同算代码）。
+// 不敏感；.tsx/.jsx/.mjs/.cjs 等派生形态同算代码）。
 var codeFileExts = map[string]bool{
 	".go": true, ".js": true, ".mjs": true, ".cjs": true, ".jsx": true,
 	".ts": true, ".tsx": true, ".sh": true, ".bash": true, ".py": true,
@@ -30,7 +30,7 @@ func DocOnlyDiff(files []string) bool {
 	for _, f := range files {
 		f = strings.TrimSpace(f)
 		if f == "" {
-			continue // 空白词形不是文件——不计入判定面
+			continue // 空白形态不是文件——不计入判定面
 		}
 		valid = true
 		if codeFileExts[strings.ToLower(filepath.Ext(f))] {
@@ -41,7 +41,7 @@ func DocOnlyDiff(files []string) bool {
 }
 
 // isBuildClassCheck 判定一条检查是否 build 类（#332 差异化跳过对象）：checker 引用或
-// 规则词含 build 类词形（build/compile/vet/test/lint-build 家族——编译/构建/类型检查面；
+// 规则词含 build 类形态（build/compile/vet/test/lint-build 家族——编译/构建/类型检查面；
 // 纯文本 lint（personal-info/metadatainfo 等）不属此类，文档链照常跑）。
 func isBuildClassCheck(checker, rule string) bool {
 	for _, w := range []string{"build", "compile", "-vet", "vet-", "gotest", "typecheck", "tsc"} {
@@ -53,7 +53,7 @@ func isBuildClassCheck(checker, rule string) bool {
 }
 
 // filterBuildChecksForDocOnly 纯文档 diff 的差异化剔除：build 类检查整行出列并列 Skipped
-// （词形显式可见——「因纯文档 diff 跳过」≠「零发现」）。返回剔除后的待审集与跳过行集。
+// （形态显式可见——「因纯文档 diff 跳过」≠「零发现」）。返回剔除后的待审集与跳过行集。
 func filterBuildChecksForDocOnly(entries []checkEntry) ([]checkEntry, []Skipped) {
 	kept := make([]checkEntry, 0, len(entries))
 	skipped := []Skipped{}

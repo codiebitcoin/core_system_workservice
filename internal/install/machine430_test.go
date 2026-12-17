@@ -1,5 +1,5 @@
-// machine430_test.go —— #430 machine 维度留痕：安装台账 Provider/Machine 字段 +
-// run trace machineOffline 侧车投影 + offline 词形。
+// machine430_test.go —— #430 machine 维度留痕：安装登记表 Provider/Machine 字段 +
+// run trace machineOffline 侧车投影 + offline 形态。
 package install
 
 import (
@@ -16,7 +16,7 @@ func TestLedgerRecord_MachineFields(t *testing.T) {
 	}
 	raw, err := json.Marshal(rec)
 	if err != nil {
-		t.Fatalf("台账行序列化: %v", err)
+		t.Fatalf("登记表行序列化: %v", err)
 	}
 	line := string(raw)
 	if !strings.Contains(line, `"provider":"n77"`) || !strings.Contains(line, `"machine":"ssh://friddle@10.10.32.77"`) {
@@ -33,9 +33,9 @@ func TestLedgerAppendContains_MachineRecord(t *testing.T) {
 	path := t.TempDir() + "/ledger.jsonl"
 	if _, err := LedgerAppend(path, MarketLedgerRecord{At: "t", Key: "k", Kind: "component-install",
 		Package: "p", Source: "m", Provider: "n77", Machine: "ssh://h"}); err != nil {
-		t.Fatalf("落账: %v", err)
+		t.Fatalf("入库: %v", err)
 	}
 	if !LedgerContains(path, "k") {
-		t.Fatal("machine 维度台账行应可被在账判定命中")
+		t.Fatal("machine 维度登记表行应可被在账判定命中")
 	}
 }

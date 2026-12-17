@@ -1,20 +1,20 @@
-// bind345.go —— issue #345：judge 识别「需人工裁决/需裁决/待裁决」词形 → 产生
-// bind-friddle 审批项（draft:Proposal/global/bind-friddle-...），防裸 defer 空转，
-// 并在批准/驳回后按裁决收敛（批准→携带所选方案下发修复链；驳回→不再重复产稿与空转）。
+// bind345.go —— issue #345：judge 识别「需人工裁决/需裁决/待裁决」形态 → 产生
+// bind-friddle 审批项（draft:Proposal/global/bind-friddle-...），防裸 defer 空运行，
+// 并在批准/驳回后按裁决收敛（批准→携带所选方案下发修复链；驳回→不再重复产稿与空运行）。
 //
 // 病灶（#336 实证）：issue 正文待办明写「需人工裁决分叉策略」，但审批中心 pending=0、
-// judge 连续 8+ 拍裸 defer（「无闸命中；保持 open 等待外部输入」），裁决请求从未进入
-// 审批面。本文件补齐判定/计划层单点闸与 Proposal 草稿词形编解码：
-//   - NeedsHumanRuling：识别「需人工裁决/需裁决/待裁决」等词形（含待办清单），忽略
-//     引号内元讨论词形（防误杀讨论该词形本身的 bug fix），defer 理由命中必拦；
+// judge 连续 8+ 轮裸 defer（「无闸命中；保持 open 等待外部输入」），裁决请求从未进入
+// 审批面。本文件补齐判定/计划层单点闸与 Proposal 草稿形态编解码：
+//   - NeedsHumanRuling：识别「需人工裁决/需裁决/待裁决」等形态（含待办清单），忽略
+//     引号内元讨论形态（防误杀讨论该形态本身的 bug fix），defer 理由命中必拦；
 //   - ExtractRulingOptions：优先消费 judge 输出 options，其次从正文解析选项枚举，
 //     缺席按场景给出可执行选项（如分叉策略：以本地为准强推 / rebase 远端 / 双向保留）；
-//   - guardBindFriddle：在 runJudge 防重闸之后、guardSilentDefer 之前运行——
+//   - guardBindFriddle：在 runJudge 防重复闸之后、guardSilentDefer 之前运行——
 //     ① 已批准 Proposal → 升级 fix 并携带所选方案；
-//     ② 已驳回 Proposal/ApprovalLog → 保持 defer（带不改码依据，不重产稿、不空转）；
-//     ③ 已有待批草稿/提案 → 幂等保持 pending（不重复落稿、不刷屏回评）；
+//     ② 已驳回 Proposal/ApprovalLog → 保持 defer（带不改码依据，不重产稿、不空运行）；
+//     ③ 已有待批草稿/提案 → 幂等保持 pending（不重复写入、不刷屏回帖）；
 //     ④ 命中需人工裁决/bind 且尚无审批项 → 必落 draft:Proposal/global/bind-friddle-...
-//     到 Drafts（审批中心与 /v1/inbox 同拍可见），禁止裸 defer 空转。
+//     到 Drafts（审批中心与 /v1/inbox 同轮可见），禁止裸 defer 空运行。
 package approvaldiff
 
 import (
@@ -41,10 +41,10 @@ const (
 )
 
 // BindApprovalLookup 审批判定账面查询钩子（装配层注入 opslog.QueryApprovals；nil=仅读 Repo/Drafts）。
-// 用于识别直接 DELETE /v1/drafts 弃稿驳回的记录，避免下一拍重产草稿。
+// 用于识别直接 DELETE /v1/drafts 弃稿驳回的记录，避免下一轮重产草稿。
 type BindApprovalLookup func(ctx context.Context, objKey string) (decision, reason string, ok bool)
 
-// humanRulingPhrases 需人工裁决词形表（#345 修法 1/3 单源口径）。
+// humanRulingPhrases 需人工裁决形态表（#345 修法 1/3 单源口径）。
 var humanRulingPhrases = []string{
 	"需人工裁决",
 	"需要人工裁决",
@@ -59,11 +59,11 @@ var humanRulingPhrases = []string{
 	"需friddle裁决",
 }
 
-// bindReasonSignalRe judge 理由中的 bind / 需人工裁决词形。
+// bindReasonSignalRe judge 理由中的 bind / 需人工裁决形态。
 var bindReasonSignalRe = regexp.MustCompile(`(?i)needs-friddle|judge:\s*bind|bind-friddle|@friddle|需人工裁决|需要人工裁决|待人工裁决|请人工裁决|需裁决|待裁决|请裁决|等待人工裁决|等待用户裁决`)
 
-// quotedSpanRe 引号/反引号包裹片段（剥除后做正文非引用检测，防止「issue 中『需人工裁决』词形」
-// 这类讨论词形本身而非请求裁决的 bug issue 被误拦截）。
+// quotedSpanRe 引号/反引号包裹片段（剥除后做正文非引用检测，防止「issue 中『需人工裁决』形态」
+// 这类讨论形态本身而非请求裁决的 bug issue 被误拦截）。
 var quotedSpanRe = regexp.MustCompile("「[^」\n]{1,80}」|『[^』\n]{1,80}』|\"[^\"\n]{1,80}\"|`[^`\n]{1,80}`")
 
 // optionClauseRe 正文内联选项句式（如「分叉策略：A / B / C」「选项：A、B、C」）。
@@ -114,7 +114,7 @@ func BindFriddleProposalName(repo, key string) string {
 	return BindFriddleNamePrefix + rs + "-" + slugKey(k)
 }
 
-// BindFriddleApprovalID 返回 draft:Proposal/global/<name> 词形（与 approval_log / #345 先例同源）。
+// BindFriddleApprovalID 返回 draft:Proposal/global/<name> 形态（与 approval_log / #345 先例同源）。
 func BindFriddleApprovalID(name string) string {
 	return "draft:Proposal/global/" + strings.TrimSpace(name)
 }
@@ -124,11 +124,11 @@ func IsBindFriddleProposalName(name string) bool {
 	return strings.HasPrefix(strings.TrimSpace(name), BindFriddleNamePrefix)
 }
 
-// NeedsHumanRuling 识别 issue 标题/正文（含待办清单）或 judge 理由中的「需人工裁决/需裁决/待裁决」词形。
+// NeedsHumanRuling 识别 issue 标题/正文（含待办清单）或 judge 理由中的「需人工裁决/需裁决/待裁决」形态。
 // 返回 (裁决点摘要, 是否命中)。
-//   - reason 命中 bind/裁决词形（含 needs-friddle / judge: bind / 需人工裁决 等）→ 必命中；
-//   - 正文/标题逐行去引号后命中需裁决词形 → 必命中（返回该待办/句子作为裁决点摘要）；
-//   - isDefer=true 且理由含「等待外部输入/外部输入」同时正文存在裁决词形 → 兜底命中（禁裸 defer 空转）。
+//   - reason 命中 bind/裁决形态（含 needs-friddle / judge: bind / 需人工裁决 等）→ 必命中；
+//   - 正文/标题逐行去引号后命中需裁决形态 → 必命中（返回该待办/句子作为裁决点摘要）；
+//   - isDefer=true 且理由含「等待外部输入/外部输入」同时正文存在裁决形态 → 兜底命中（禁裸 defer 空运行）。
 func NeedsHumanRuling(title, body, reason string, isDefer bool) (string, bool) {
 	if pt, ok := findRulingLine(body); ok {
 		return pt, true
@@ -144,7 +144,7 @@ func NeedsHumanRuling(title, body, reason string, isDefer bool) (string, bool) {
 		}
 		return pt, true
 	}
-	// defer 项若理由写「等待外部输入/外部输入」且原文任处（含加粗/引号）出现裁决词形，仍按需裁决收敛。
+	// defer 项若理由写「等待外部输入/外部输入」且原文任处（含加粗/引号）出现裁决形态，仍按需裁决收敛。
 	if isDefer && (strings.Contains(r, "等待外部输入") || strings.Contains(r, "外部输入")) {
 		combined := title + "\n" + body
 		for _, p := range humanRulingPhrases {
@@ -165,7 +165,7 @@ func findRulingLine(text string) (string, bool) {
 		if line == "" {
 			continue
 		}
-		// 去掉引号内元讨论词形与 markdown 加粗星号后再匹配。
+		// 去掉引号内元讨论形态与 markdown 加粗星号后再匹配。
 		stripped := strings.ReplaceAll(quotedSpanRe.ReplaceAllString(line, " "), "**", "")
 		for _, p := range humanRulingPhrases {
 			if strings.Contains(stripped, p) {
@@ -270,9 +270,9 @@ func sanitizeLintSafe(s string) string {
 
 // RenderBindFriddleProposal 生成合 Proposal scheme 与 R-PUB-1 lint 的 bind-friddle 审批草稿 YAML。
 // 草稿预置 status=approved：待审态驻留 draft.Store（/v1/drafts 与 /v1/inbox pending 可见）；
-// 审批人批准（fromDraft apply console:approve）一次落库即翻 approved 触发修复链，避免二次审批；
-// 审批人驳回时由前端/接口翻 status=rejected + decisionReason 后 apply console:reject 落库留痕并回评。
-// #380：正文确定性（同 repo+issue 同词形逐字节一致）——指纹（core/dedup-fp）由前端/减产闸
+// 审批人批准（fromDraft apply console:approve）一次入库即翻 approved 触发修复链，避免二次审批；
+// 审批人驳回时由前端/接口翻 status=rejected + decisionReason 后 apply console:reject 入库留痕并回帖。
+// #380：正文确定性（同 repo+issue 同形态逐字节一致）——指纹（core/dedup-fp）由前端/减产闸
 // 按同一 Fingerprint 函数现算，不写进正文（写了反而因 label 缺席/补齐造成两形指纹漂移）。
 func RenderBindFriddleProposal(meta BindFriddleMeta) string {
 	name := strings.TrimSpace(meta.Name)
@@ -332,7 +332,7 @@ func RenderBindFriddleProposal(meta BindFriddleMeta) string {
 	b.WriteString("  summary: |\n" + indentBlock(sumBuf.String(), "    "))
 	b.WriteString("  acceptance:\n")
 	b.WriteString("    - \"人工选择裁决方案并批准后，按所选方案派发修复链执行\"\n")
-	b.WriteString("    - \"若驳回，自动回评驳回原因到来源 issue 并终止 defer 空转\"\n")
+	b.WriteString("    - \"若驳回，自动回帖驳回原因到来源 issue 并终止 defer 空运行\"\n")
 	b.WriteString("  impact: " + quoteYAML(fmt.Sprintf("%s (run #%d)", sanitizeLintSafe(meta.Involved), meta.Run)) + "\n")
 	b.WriteString("  priority: high\n")
 	b.WriteString("  proposer: " + BindFriddleProposer + "\n")
@@ -403,7 +403,7 @@ func (m BindFriddleMeta) EffectiveChoice() string {
 	return "批准默认方案"
 }
 
-// bindFriddleState bind-friddle 审批项的现势状态。
+// bindFriddleState bind-friddle 审批项的当前状态。
 type bindFriddleState int
 
 const (
@@ -426,7 +426,7 @@ func (r *Runner) bindDrafts() *draft.Store {
 	return nil
 }
 
-// lookupBindFriddleState 查某个 (repo, key) 对应 bind-friddle 审批项现势（Repo > Drafts > ApprovalLookup）。
+// lookupBindFriddleState 查某个 (repo, key) 对应 bind-friddle 审批项当前（Repo > Drafts > ApprovalLookup）。
 func (r *Runner) lookupBindFriddleState(ctx context.Context, propName string) (bindFriddleState, BindFriddleMeta) {
 	objKey := "Proposal/global/" + propName
 	if repo := r.planRepo(); repo != nil {
@@ -473,7 +473,7 @@ func (r *Runner) lookupBindFriddleState(ctx context.Context, propName string) (b
 	return bindStateNone, BindFriddleMeta{Name: propName}
 }
 
-// isGuardDeferred 判该项是否已由防重硬闸（在途/zero-commit-gap/handled）收敛——此类项不重产 bind。
+// isGuardDeferred 判该项是否已由防重复硬闸（在途/zero-commit-gap/handled）收敛——此类项不重产 bind。
 func isGuardDeferred(it planItem, st *issueHandlingState) bool {
 	if st != nil && ((st.Handled && !st.Reopened) || st.Merged || st.ExtFixed || len(st.InFlight) > 0) {
 		return true
@@ -484,12 +484,12 @@ func isGuardDeferred(it planItem, st *issueHandlingState) bool {
 	return false
 }
 
-// guardBindFriddle #345 核心防空转闸（runJudge 防重后、guardSilentDefer 前执行）：
+// guardBindFriddle #345 核心防空运行闸（runJudge 防重复后、guardSilentDefer 前执行）：
 //  1. 已批准 bind-friddle Proposal → 升级 fix 并携带所选方案（按裁决派修复链）；
-//  2. 已驳回 bind-friddle Proposal/ApprovalLog → 保持 defer（带不改码依据，不重产稿、不空转）；
-//  3. 已有待批草稿 → 幂等保持 pending（不重复落稿、不刷屏）；
+//  2. 已驳回 bind-friddle Proposal/ApprovalLog → 保持 defer（带不改码依据，不重产稿、不空运行）；
+//  3. 已有待批草稿 → 幂等保持 pending（不重复写入、不刷屏）；
 //  4. 命中「需人工裁决/需裁决/待裁决」或 action=bind 且尚无审批项 → 必落
-//     draft:Proposal/global/bind-friddle-...，禁止裸 defer 空转。
+//     draft:Proposal/global/bind-friddle-...，禁止裸 defer 空运行。
 func (r *Runner) guardBindFriddle(ctx context.Context, run workflow.RunRecord, items []planItem, meta map[string]batchIssueMeta, states map[string]*issueHandlingState, repo string) (created, approved, rejected int) {
 	if r == nil || len(items) == 0 {
 		return 0, 0, 0
@@ -533,7 +533,7 @@ func (r *Runner) guardBindFriddle(ctx context.Context, run workflow.RunRecord, i
 			it.BindProposal = "Proposal/global/" + propName
 			it.BindDecision = "rejected"
 			it.BindChoice = reason
-			it.Reason = fmt.Sprintf("bind-friddle 人工裁决已驳回（不改码依据：%s；提案 %s）；无需改码，停止 defer 空转", reason, it.BindProposal)
+			it.Reason = fmt.Sprintf("bind-friddle 人工裁决已驳回（不改码依据：%s；提案 %s）；无需改码，停止 defer 空运行", reason, it.BindProposal)
 			rejected++
 			continue
 		case bindStatePending:
@@ -551,7 +551,7 @@ func (r *Runner) guardBindFriddle(ctx context.Context, run workflow.RunRecord, i
 			continue
 		}
 
-		// ② 尚无审批项：检查 LLM bind 判定 或 正文/标题/理由中的「需人工裁决/需裁决/待裁决」词形。
+		// ② 尚无审批项：检查 LLM bind 判定 或 正文/标题/理由中的「需人工裁决/需裁决/待裁决」形态。
 		m := meta[it.Key]
 		rulingPoint, matched := NeedsHumanRuling(m.Title, m.Body, it.Reason, it.Action == "defer")
 		if !matched && !it.BindFriddle {
@@ -640,8 +640,8 @@ func ensureBindReason(orig, approvalID, rulingPoint string, pendingExisting bool
 	return prefix + "；" + base
 }
 
-// childItemBindFallback #345 批准派发子链兜底：当 bind-friddle 批准后启动 sub:plan-item 子 run，
-// 若进程重启或并发窗口导致 runMemo.planItem 未命中，从已落库的 approved Proposal 还原 fix 计划项。
+// childItemBindFallback #345 批准派发子流程兜底：当 bind-friddle 批准后启动 sub:plan-item 子 run，
+// 若进程重启或并发窗口导致 runMemo.planItem 未命中，从已入库的 approved Proposal 还原 fix 计划项。
 func (r *Runner) childItemBindFallback(ctx context.Context, run workflow.RunRecord) *planItem {
 	repo := r.planRepo()
 	if repo == nil {

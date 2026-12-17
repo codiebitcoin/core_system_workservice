@@ -1,5 +1,5 @@
 // run_started246_test.go —— issue #246：TimerTick run startedAt 零值的读面退化口径
-// （startedAtSource/hungMinutes）在内存面与持久分页面同词形。
+// （startedAtSource/hungMinutes）在内存面与持久分页面同形态。
 package apiserver
 
 import (
@@ -120,7 +120,7 @@ func TestRunsPayloadStartedAtRecord246(t *testing.T) {
 }
 
 // TestRunsPayloadHungWithoutHistory246 挂起 run 的 history 无有效 at 时 hungMinutes/
-// suspendedFor 均缺席，不得用 startedAt 冒充挂死锚（旧 timer run 的 startedAt 可能
+// suspendedFor 均缺席，不得用 startedAt 谎称挂死锚（旧 timer run 的 startedAt 可能
 // 为零值或远早于挂起，正是 #246 天文数字的来源）。
 func TestRunsPayloadHungWithoutHistory246(t *testing.T) {
 	now := time.Now().UTC()
@@ -134,6 +134,6 @@ func TestRunsPayloadHungWithoutHistory246(t *testing.T) {
 		t.Fatalf("#246 history 无有效 at 不应投影 hungMinutes: %v", item)
 	}
 	if _, ok := item["suspendedFor"]; ok {
-		t.Fatalf("#246 history 无有效 at 不应投影 suspendedFor（不以 startedAt 冒充）: %v", item)
+		t.Fatalf("#246 history 无有效 at 不应投影 suspendedFor（不以 startedAt 谎称）: %v", item)
 	}
 }

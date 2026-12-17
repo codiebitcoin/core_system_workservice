@@ -2,12 +2,12 @@
 //
 // 一条链路：读设计文档 HEAD 正文 → 分 scope 机械核对（全部确定性检查，零臆造）→
 // 产出 findings（category ∈ 异常|优化|失效，scope ∈ engine|ui|docs|connector，每条带证据）
-// + sectionMarkdown（「功能巡检」节词形——词形对齐 page-audit 审计面）。
+// + sectionMarkdown（「功能巡检」节形态——形态对齐 page-audit 审计面）。
 //
 // 三条纪律（与 internal/pageaudit 同源）：
-//  1. 判定必须有证据：每条 finding 记实测词形（链接目标/对象键/报告名）；拿不出证据=不产 finding。
+//  1. 判定必须有证据：每条 finding 记实测形态（链接目标/对象键/报告名）；拿不出证据=不产 finding。
 //  2. 不编造：VerifyReport 读不了=跳过该报告（不计入），绝不把「读不到」写成「无异常」。
-//  3. 落稿走既有草稿闸：sectionMarkdown 由 console 侧 POST /v1/design-docs/draft 落草稿、
+//  3. 写入走既有草稿闸：sectionMarkdown 由 console 侧 POST /v1/design-docs/draft 落草稿、
 //     人审 apply——本面只产稿，不直写 HEAD。
 package apiserver
 
@@ -25,7 +25,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docrepo"
 )
 
-// 巡检词形（对齐既有 audit 面：三分类×四 scope）。
+// 巡检形态（对齐既有 audit 面：三分类×四 scope）。
 const (
 	inspCatAbnormal  = "异常" // 功能有异常（审计 fail / 证据缺席）
 	inspCatSuggest   = "优化" // 可优化（低严重度发现 / 结构建议）
@@ -37,29 +37,29 @@ const (
 	inspSectionTitle = "功能巡检"
 )
 
-// inspFinding 单条巡检发现（JSON 上屏 + 落稿词形同源）。
+// inspFinding 单条巡检发现（JSON 展示 + 写入形态同源）。
 type inspFinding struct {
 	Category   string `json:"category"`            // 异常|优化|失效
 	Scope      string `json:"scope"`               // engine|ui|docs|connector
-	Evidence   string `json:"evidence"`            // 实测证据（词形/计数/报告名）
-	Suggestion string `json:"suggestion"`          // 建议（落稿正文用）
+	Evidence   string `json:"evidence"`            // 实测证据（形态/计数/报告名）
+	Suggestion string `json:"suggestion"`          // 建议（写入正文用）
 	RefReport  string `json:"refReport,omitempty"` // VerifyReport 对象键（可复核）
 }
 
-// inspOrder 分类展示序：异常→优化→失效（词形与 issue #280 验收口径一致）。
+// inspOrder 分类展示序：异常→优化→失效（形态与 issue #280 验收口径一致）。
 var inspOrder = map[string]int{inspCatAbnormal: 0, inspCatSuggest: 1, inspCatInvalid: 2}
 
-// inspLinkRe markdown 链接词形 [text](target)。
+// inspLinkRe markdown 链接形态 [text](target)。
 var inspLinkRe = regexp.MustCompile(`\[([^\]]*)\]\(([^)\s]+)\)`)
 
-// inspRefRe 显式对象键词形 Kind/scope/name（词形明确的才核对——不猜自然语言）。
+// inspRefRe 显式对象键形态 Kind/scope/name（形态明确的才核对——不猜自然语言）。
 var inspRefRe = regexp.MustCompile(`\b(Workflow|ConnectorOps)/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?\b`)
 
 
 // inspMaxReports 单文档巡检搬运的 VerifyReport 上限（低频核对面，防止大清单拖屏）。
 const inspMaxReports = 8
 
-// inspDocRefRepo 设计文档跨仓链接识别仓根词形（"repo/path.md"）——文件清单按全路径+文件名双口径解析。
+// inspDocRefRepo 设计文档跨仓链接识别仓根形态（"repo/path.md"）——文件清单按全路径+文件名双口径解析。
 func inspLinkResolves(target string, files []docrepo.File, docRepo, docPath string) bool {
 	t := strings.TrimSpace(target)
 	if t == "" || strings.HasPrefix(t, "http://") || strings.HasPrefix(t, "https://") ||
@@ -70,7 +70,7 @@ func inspLinkResolves(target string, files []docrepo.File, docRepo, docPath stri
 	if t == "" {
 		return true
 	}
-	// 相对引用（./ ../ 无前缀同名）统一走同目录 Clean 对账；其余按仓根词形。
+	// 相对引用（./ ../ 无前缀同名）统一走同目录 Clean 对账；其余按仓根形态。
 	if strings.HasPrefix(t, "./") || strings.HasPrefix(t, "../") || !strings.Contains(t, "/") {
 		dir := ""
 		if i := strings.LastIndex(docPath, "/"); i >= 0 {
@@ -88,7 +88,7 @@ func inspLinkResolves(target string, files []docrepo.File, docRepo, docPath stri
 		return false
 	}
 	candidates := map[string]bool{t: true}
-	// 仓根词形：首段=仓名
+	// 仓根形态：首段=仓名
 	if parts := strings.SplitN(t, "/", 2); len(parts) == 2 && parts[0] == docRepo {
 		candidates[parts[1]] = true
 	}
@@ -105,7 +105,7 @@ func inspLinkResolves(target string, files []docrepo.File, docRepo, docPath stri
 	return false
 }
 
-// inspObjectNames 现势对象键集合（"scope/name" 与裸 "name" 双口径；读失败=空集=不判失效）。
+// inspObjectNames 当前对象键集合（"scope/name" 与裸 "name" 双口径；读失败=空集=不判失效）。
 func inspObjectNames(ctx context.Context, objects ObjectSource, kind string) map[string]bool {
 	if objects == nil {
 		return nil
@@ -209,7 +209,7 @@ func designInspectionPayload(ctx context.Context, designDocs DesignDocs, objects
 		}
 	}
 
-	// engine|connector/失效：显式对象键词形 vs 现势对象清点（在册口径双验）。
+	// engine|connector/失效：显式对象键形态 vs 当前对象清点（在册口径双验）。
 	for _, ref := range inspRefRe.FindAllString(content, -1) {
 		kind := strings.SplitN(ref, "/", 2)[0]
 		var set map[string]bool
@@ -228,13 +228,13 @@ func designInspectionPayload(ctx context.Context, designDocs DesignDocs, objects
 		}
 		if !set[key] && !set[bare] && !set["global/"+bare] {
 			findings = append(findings, inspFinding{
-				Category: inspCatInvalid, Scope: scope, Evidence: "对象键现势清点解析不到: " + ref,
-				Suggestion: "核对 " + ref + " 是否已更名/下线——设计文档声明与现势对象对账不一致",
+				Category: inspCatInvalid, Scope: scope, Evidence: "对象键当前清点解析不到: " + ref,
+				Suggestion: "核对 " + ref + " 是否已更名/下线——设计文档声明与当前对象对账不一致",
 			})
 		}
 	}
 
-	// ui/异常+优化：最新 VerifyReport 搬运（page-audit 面词形同源——fail/missing→异常，P2→优化）。
+	// ui/异常+优化：最新 VerifyReport 搬运（page-audit 面形态同源——fail/missing→异常，P2→优化）。
 	reports := inspReadVerifyReports(ctx, objects)
 	for _, r := range reports {
 		key := "VerifyReport/" + strings.TrimPrefix(r.Scope+"/", "/") + r.Name
@@ -261,12 +261,12 @@ func designInspectionPayload(ctx context.Context, designDocs DesignDocs, objects
 		}
 	}
 
-	// docs/优化：功能巡检节缺席=建议落稿（本面产出的 sectionMarkdown 即落稿词形）。
+	// docs/优化：功能巡检节缺席=建议写入（本面产出的 sectionMarkdown 即写入形态）。
 	if !strings.Contains(content, inspSectionTitle) {
 		findings = append(findings, inspFinding{
 			Category: inspCatSuggest, Scope: inspScopeDocs,
 			Evidence: "文档正文无「" + inspSectionTitle + "」节",
-			Suggestion: "按本面生成的「" + inspSectionTitle + "」节落稿（异常/优化/失效三分类 + scope 标注 + 建议）",
+			Suggestion: "按本面生成的「" + inspSectionTitle + "」节写入（异常/优化/失效三分类 + scope 标注 + 建议）",
 		})
 	}
 
@@ -296,7 +296,7 @@ func itoa(n int) string {
 	return string(b)
 }
 
-// inspectionSectionMarkdown 「功能巡检」节落稿词形（异常/优化/失效三分类 + scope 标注 + 建议）。
+// inspectionSectionMarkdown 「功能巡检」节写入形态（异常/优化/失效三分类 + scope 标注 + 建议）。
 // 纯函数——console 测试直投；零发现=「巡检核对未见异常」。
 func inspectionSectionMarkdown(findings []inspFinding) string {
 	var b strings.Builder

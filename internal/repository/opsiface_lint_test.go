@@ -64,7 +64,7 @@ func opsIfaceHas(fs []Finding, code, part string) bool {
 	return false
 }
 
-// fixture 词形（对齐在册契约：systems/builtin/connector/interfaces/gh-issue.yaml 同构）。
+// fixture 形态（对齐在册契约：systems/builtin/connector/interfaces/gh-issue.yaml 同构）。
 func ifaceDoc(name, protoDoc, ops string) string {
 	return "apiVersion: core/v1\nkind: Interface\nmetadata: {name: " + name + ", scope: builtin}\nspec:\n  version: v1\n  invocation: api\n  protocolDoc: \"" + protoDoc + "\"\n  ops:\n" + ops + "status: {}\n"
 }
@@ -93,7 +93,7 @@ func svcDoc(name, spec string) string {
 }
 
 func protoDocFile(name, iface string) string {
-	return "---\ntitle: " + name + " 代码协议（OpsProtocol）\ndocType: OpsProtocol\nmetadata:\n  interface: \"Interface/builtin/connector/" + iface + "\"\n---\n# " + name + " 代码协议\n\n## channels\n\n| 通道 | invocation |\n|---|---|\n| api | api |\n\n## protocol\n\n- 回执词形见契约。\n"
+	return "---\ntitle: " + name + " 代码协议（OpsProtocol）\ndocType: OpsProtocol\nmetadata:\n  interface: \"Interface/builtin/connector/" + iface + "\"\n---\n# " + name + " 代码协议\n\n## channels\n\n| 通道 | invocation |\n|---|---|\n| api | api |\n\n## protocol\n\n- 回执形态见契约。\n"
 }
 
 func ifaceGHOps() string {
@@ -228,16 +228,16 @@ func TestOpsIfaceR2Requires(t *testing.T) {
 	if len(fs) != 0 {
 		t.Fatalf("provides 满足者可达时零发现，得 %+v", fs)
 	}
-	// requires 引用词形态（Interface/... 全 ref）与 provides/implements 裸名同源归一。
+	// requires 引用形态（Interface/... 全 ref）与 provides/implements 裸名同源归一。
 	files = base()
 	files["systems/builtin-stat/system.yaml"] = svcDoc("builtin-stat", "spec:\n  requires:\n    - {interface: Interface/builtin/connector/session-stats, level: must}\n")
 	fs, _ = opsIfaceLint(t, files)
 	if len(fs) != 0 {
-		t.Fatalf("requires ref 词形应按归一命中满足者，得 %+v", fs)
+		t.Fatalf("requires ref 形态应按归一命中满足者，得 %+v", fs)
 	}
 }
 
-// TestOpsIfaceR2InvalidProvideNotSatisfier provides impl 词形非法=（R2
+// TestOpsIfaceR2InvalidProvideNotSatisfier provides impl 形态非法=（R2
 // 「provides ∧ impl 合法」——与写路径 ListIfaceSatisfiers 过滤同口径）。
 func TestOpsIfaceR2InvalidProvideNotSatisfier(t *testing.T) {
 	fs, _ := opsIfaceLint(t, map[string]string{
@@ -245,14 +245,14 @@ func TestOpsIfaceR2InvalidProvideNotSatisfier(t *testing.T) {
 		"systems/builtin-gh/system.yaml":               svcDoc("builtin-gh", "spec:\n  provides:\n    - {interface: gh-issue, impl: carrier}\n  requires:\n    - {interface: gh-issue, level: must}\n"),
 	})
 	if !opsIfaceHas(fs, "provides-lexeme", "carrier") {
-		t.Fatalf("provides impl 词形闸未检出: %+v", fs)
+		t.Fatalf("provides impl 形态闸未检出: %+v", fs)
 	}
 	if !opsIfaceHas(fs, "requires-unsatisfied", "gh-issue") {
 		t.Fatalf("非法 impl 不应满足 must 依赖: %+v", fs)
 	}
 }
 
-// TestOpsIfaceShape 形状闸：invocation 词形 / provides impl 词形 / requires level 词形。
+// TestOpsIfaceShape 形状闸：invocation 形态 / provides impl 形态 / requires level 形态。
 func TestOpsIfaceShape(t *testing.T) {
 	badIface := strings.Replace(ifaceDoc("gh-issue", "x", ifaceGHOps()), "invocation: api", "invocation: carrier-pigeon", 1)
 	fs, _ := opsIfaceLint(t, map[string]string{
@@ -261,17 +261,17 @@ func TestOpsIfaceShape(t *testing.T) {
 		"systems/builtin-gh/system.yaml":               svcDoc("builtin-gh", "spec:\n  provides:\n    - {interface: gh-issue, impl: carrier}\n  requires:\n    - {interface: gh-issue, level: sometimes}\n"),
 	})
 	if !opsIfaceHas(fs, "iface-invocation", "carrier-pigeon") {
-		t.Fatalf("invocation 词形闸未检出: %+v", fs)
+		t.Fatalf("invocation 形态闸未检出: %+v", fs)
 	}
 	if !opsIfaceHas(fs, "provides-lexeme", "carrier") {
-		t.Fatalf("provides impl 词形闸未检出: %+v", fs)
+		t.Fatalf("provides impl 形态闸未检出: %+v", fs)
 	}
 	if !opsIfaceHas(fs, "requires-level", "sometimes") {
-		t.Fatalf("requires level 词形闸未检出: %+v", fs)
+		t.Fatalf("requires level 形态闸未检出: %+v", fs)
 	}
 }
 
-// TestParseServiceIfaceBodySpec md 体 spec 块解析（frontmatter 无 spec 的存量词形）。
+// TestParseServiceIfaceBodySpec md 体 spec 块解析（frontmatter 无 spec 的存量形态）。
 func TestParseServiceIfaceBodySpec(t *testing.T) {
 	sd, err := ParseServiceIfaceDecl([]byte(svcDoc("builtin-x", "spec:\n  requires:\n    - {interface: gh-issue, level: must}\n  provides:\n    - {ops: gitfs, provider: gitfs}\n")))
 	if err != nil {
@@ -280,7 +280,7 @@ func TestParseServiceIfaceBodySpec(t *testing.T) {
 	if len(sd.Requires) != 1 || sd.Requires[0].Interface != "gh-issue" || sd.Requires[0].Level != "must" {
 		t.Fatalf("requires 投影不符: %+v", sd)
 	}
-	if len(sd.Provides) != 0 { // ops 型 provides 非接口词形——不在投影内
+	if len(sd.Provides) != 0 { // ops 型 provides 非接口形态——不在投影内
 		t.Fatalf("ops 型 provides 不应入接口投影: %+v", sd)
 	}
 }

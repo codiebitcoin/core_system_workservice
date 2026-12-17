@@ -39,7 +39,7 @@ func TestTraceDeclareSinkZeroProjection(t *testing.T) {
 func TestTraceDeclaredYAMLWordShape(t *testing.T) {
 	y := traceDeclaredYAML("Workflow", "builtin", "agent-release")
 	if !strings.Contains(y, "trace:") || !strings.Contains(y, "verifies:") || !strings.Contains(y, "designRev") {
-		t.Fatalf("预填词形不符: %q", y)
+		t.Fatalf("预填形态不符: %q", y)
 	}
 	if got := traceDeclaredYAML("Workflow", "global", "unknown"); got != "" {
 		t.Fatalf("零声明须空串: %q", got)

@@ -2,7 +2,7 @@
 //   ① timer 父 run involved=Repository/global/gh-issue-trigger#326（末段=workflow 名）——
 //      外链仓名不得取末段；以关联账行内可信锚/服务端可信 repo 为准（core_system_workservice）；
 //   ② 关联账无任何可信锚=不渲染外链（显式缺席，不猜仓零编造）；
-//   ③ 子 run involved=Repository/global/core_system_workservice#n（真仓名词形）——直取不受影响。
+//   ③ 子 run involved=Repository/global/core_system_workservice#n（真仓名形态）——直取不受影响。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runIssueAnchorOf, wfNodeExternalArtifacts } from '../src/screens/wf-artifacts.js';
@@ -14,7 +14,7 @@ const PARENT_RUN = {
   involved: 'Repository/global/gh-issue-trigger#326',
   status: 'converged',
   subRuns: [{ run: 29709, itemKey: '326', status: 'converged' }],
-  // run 视图注水后 run.relations 随体（服务端 trace 面）——父 run 落账 Repo=workflow 名词形。
+  // run 视图注水后 run.relations 随体（服务端 trace 面）——父 run 入库 Repo=workflow 名形态。
   relations: { issues: [{ repo: 'gh-issue-trigger', number: 326, key: '326',
     involved: 'Repository/global/core_system_workservice#326' }] },
 };
@@ -58,7 +58,7 @@ test('#374 父 run 无任何可信仓名锚=不渲染外链（不猜仓）', () 
   assert.deepEqual(wfNodeExternalArtifacts(bare, { op: 'feedback', name: 'issue-feedback' }), []);
 });
 
-test('#374 关联图落账 Repo=workflow 名行不再产出 404 外链，锚可信时改指真仓', () => {
+test('#374 关联图入库 Repo=workflow 名行不再产出 404 外链，锚可信时改指真仓', () => {
   const trace = {
     run: PARENT_RUN,
     relations: { issues: [{ repo: 'gh-issue-trigger', number: 326, key: '326',
@@ -69,7 +69,7 @@ test('#374 关联图落账 Repo=workflow 名行不再产出 404 外链，锚可�
   assert.ok(!html.includes('/gh-issue-trigger/issues/'), '不得再产出 workflow 名仓段外链');
 });
 
-test('#374 关联图无锚=落账行保编号但无外链', () => {
+test('#374 关联图无锚=入库行保编号但无外链', () => {
   const bare = Object.assign({}, PARENT_RUN, { relations: undefined });
   const trace = {
     run: bare,

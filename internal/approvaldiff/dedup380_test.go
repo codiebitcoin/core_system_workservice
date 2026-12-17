@@ -1,7 +1,7 @@
-// dedup380_test.go —— issue #380 锚测：同内容提案去重（内容指纹 + 源头减产 + 台账半边）。
-// ① 指纹跨端同词形（与 web/src/core/fingerprint.js proposalFingerprintOf 互证向量）；
+// dedup380_test.go —— issue #380 锚测：同内容提案去重（内容指纹 + 源头减产 + 登记表半边）。
+// ① 指纹跨端同形态（与 web/src/core/fingerprint.js proposalFingerprintOf 互证向量）；
 // ② 同名提案已挂起（submitted 在册/待批草稿）→ guardProposalDedup 机械收敛 defer；
-// ③ 同名提案已 apply（ProposalAppliedLookup 台账）→ 收敛且理由固化台账词形；
+// ③ 同名提案已 apply（ProposalAppliedLookup 登记表）→ 收敛且理由固化登记表形态；
 // ④ 查询面缺席/异名/fix 项 → 零翻转（不误伤）。
 package approvaldiff
 
@@ -15,7 +15,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 )
 
-// Test380FingerprintStable 内容指纹稳定词形（跨端互证向量——JS 侧同输入同值）。
+// Test380FingerprintStable 内容指纹稳定形态（跨端互证向量——JS 侧同输入同值）。
 func Test380FingerprintStable(t *testing.T) {
 	got := Fingerprint("Proposal", "global", "bind-friddle-core_system_workservice-380",
 		"apiVersion: core/v1\nkind: Proposal")
@@ -54,11 +54,11 @@ func Test380GuardConvergesOnPendingDraft(t *testing.T) {
 		t.Fatalf("同名待批草稿应收敛 1 项: n=%d", n)
 	}
 	if !strings.Contains(items[0].Reason, "同类提案滤重") || !strings.Contains(items[0].Reason, propName) {
-		t.Fatalf("理由应固化滤重词形与提案名: %s", items[0].Reason)
+		t.Fatalf("理由应固化滤重形态与提案名: %s", items[0].Reason)
 	}
 }
 
-// Test380GuardConvergesOnLedger 同名提案已 apply（台账命中）→ 收敛且词形带「已 apply 台账」。
+// Test380GuardConvergesOnLedger 同名提案已 apply（登记表命中）→ 收敛且形态带「已 apply 登记表」。
 func Test380GuardConvergesOnLedger(t *testing.T) {
 	ctx := context.Background()
 	repo := "core_system_workservice"
@@ -68,14 +68,14 @@ func Test380GuardConvergesOnLedger(t *testing.T) {
 	items := []planItem{{Key: "381", Action: "defer", Reason: "judge: defer | 依据: x",
 		Involved: "Repository/global/" + repo + "#381"}}
 	if n := r.guardProposalDedup(ctx, items, nil, nil, lookup, repo); n != 1 {
-		t.Fatalf("台账命中应收敛 1 项: n=%d", n)
+		t.Fatalf("登记表命中应收敛 1 项: n=%d", n)
 	}
-	if !strings.Contains(items[0].Reason, "已 apply 台账") || !strings.Contains(items[0].Reason, "rv=3") {
-		t.Fatalf("理由应标台账半边与行摘要: %s", items[0].Reason)
+	if !strings.Contains(items[0].Reason, "已 apply 登记表") || !strings.Contains(items[0].Reason, "rv=3") {
+		t.Fatalf("理由应标登记表半边与行摘要: %s", items[0].Reason)
 	}
 }
 
-// Test380GuardConvergesOnSubmittedObject 同名提案已落库且 status=submitted（待批对象在册）→ 收敛。
+// Test380GuardConvergesOnSubmittedObject 同名提案已入库且 status=submitted（待批对象在册）→ 收敛。
 func Test380GuardConvergesOnSubmittedObject(t *testing.T) {
 	ctx := context.Background()
 	repo := "core_system_workservice"
@@ -124,7 +124,7 @@ func Test380GuardNoFalsePositive(t *testing.T) {
 	}
 }
 
-// fakeLedger380 台账替身（最小 ProposalAppliedLookup 实现）。
+// fakeLedger380 登记表替身（最小 ProposalAppliedLookup 实现）。
 type fakeLedger380 struct{ m map[string]string }
 
 func (f *fakeLedger380) AppliedProposalNames(_ context.Context) (map[string]string, error) {

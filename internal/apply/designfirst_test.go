@@ -2,7 +2,7 @@
 // ① 闸缺席（DesignDocs nil）/非目标 kind/程序化写（Subject nil）=零翻转放行；
 // ② Workflow 无 designRef → DesignFirstError（锚 concepts/workflow.md）；
 // ③ spec.designRef 指向在册文档 → 放行；指向不在册文档 → 拒绝；
-// ④ DesignAck=true 确认重放 → 缺席也放行（tunable designAck 同词形）。
+// ④ DesignAck=true 确认重放 → 缺席也放行（tunable designAck 同形态）。
 package apply
 
 import (
@@ -54,7 +54,7 @@ func TestDesignFirstWorkflowMissingRefRejected(t *testing.T) {
 		t.Fatalf("缺席 designRef 应 DesignFirstError, got %v", err)
 	}
 	if dfe.Repo != "core_design" || dfe.Path != "concepts/workflow.md" {
-		t.Fatalf("锚词形不符: %s/%s", dfe.Repo, dfe.Path)
+		t.Fatalf("锚形态不符: %s/%s", dfe.Repo, dfe.Path)
 	}
 	if err = designFirstCheck("Scheme", []byte("spec: {}"), designFirstFixture, false, httpSubject); !errors.As(err, &dfe) {
 		t.Fatalf("Scheme 同闸应拒绝, got %v", err)
@@ -80,7 +80,7 @@ func TestDesignFirstAbsentTargetRejected(t *testing.T) {
 		t.Fatalf("指向不在册文档应拒绝, got %v", err)
 	}
 	if dfe.Path != "concepts/absent.md" || dfe.Repo != "core_design" {
-		t.Fatalf("解析词形不符: %s/%s", dfe.Repo, dfe.Path)
+		t.Fatalf("解析形态不符: %s/%s", dfe.Repo, dfe.Path)
 	}
 }
 

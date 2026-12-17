@@ -2,7 +2,7 @@
  * 双 mount（弹窗 showSettingsScheme / 详情页内嵌 mountSchemeView）共用 schemeViewHtml；
  * 版型=左结构化 / 右文字版：左侧分组 details **默认全部折叠**（逐个点击展开——「东西这么多，
  * 展开看死人」），右侧 scheme YAML 落自适应高度只读 textarea；
- * 值映射：bool→开关词形，ref 词形（Kind/scope/name）→ data-go 链接 chip（跳对象文档页 doc/:kind/:scope/:name）；
+ * 值映射：bool→开关形态，ref 形态（Kind/scope/name）→ data-go 链接 chip（跳对象文档页 doc/:kind/:scope/:name）；
  * 「编辑」动作=把 {kind,scope,name} 写 sessionStorage.__CC_CHAT_EDIT_TARGET__ 后跳 #/chat——
  * chat.js 侧 editTargetFromWindow 兜底读同一 key，即进 w4chat-edit 编辑文档模式。 */
 
@@ -47,7 +47,7 @@ export function flattenSchemeFields(tree, prefix = '', out = [], depth = 0) {
   return out;
 }
 
-/** ref 词形判据：Kind/scope/name（Kind 大写驼峰、scope 小写词、name 宽松）——命中才画跳转链接。 */function refRouteOf(value) {
+/** ref 形态判据：Kind/scope/name（Kind 大写驼峰、scope 小写词、name 宽松）——命中才画跳转链接。 */function refRouteOf(value) {
   const s = String(value == null ? '' : value);
   const m = s.match(/^([A-Z][A-Za-z0-9]+)\/([a-z0-9][a-z0-9-]*)\/([A-Za-z0-9][A-Za-z0-9._-]*)$/);
   if (!m) return null;
@@ -55,7 +55,7 @@ export function flattenSchemeFields(tree, prefix = '', out = [], depth = 0) {
   return { route: 'doc/' + m.slice(1).map(seg).join('/'), ref: s };
 }
 
-/** 字段值渲染：ref 词形→链接 chip（点击跳对象文档）；其余走 schemeValue 映射纯文本。 */
+/** 字段值渲染：ref 形态→链接 chip（点击跳对象文档）；其余走 schemeValue 映射纯文本。 */
 function valueNodeHtml(value, cls, caption) {
   const ref = refRouteOf(value);
   if (ref) {
@@ -207,7 +207,7 @@ export function wireChatEditEntry(root) {
 }
 
 /** 「编辑」入口单源（2026-12-17 用户裁决：默认所有文档/scheme 编辑走 chat 对话界面）：
- * 主钮=编辑（data-obj-chat-edit 词形，staged 一次性投递 → #/chat edit-doc 三段式；
+ * 主钮=编辑（data-obj-chat-edit 形态，staged 一次性投递 → #/chat edit-doc 三段式；
  * Apply 前 scheme validate 必经——服务端 apply 准入即 scheme 校验，错误逐字段回显）；
  * 降级钮=表单编辑（原 /edit 路由，btn-ghost）。 */
 export function editEntryHtml(ref) {

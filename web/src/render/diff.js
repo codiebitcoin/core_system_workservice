@@ -9,7 +9,7 @@ import { t as tr } from '../core/i18n.js';
 
 /**
  * 行级 diff：返回 [{t:'+'|'-'|' ' , s:行文本}, …]（含 gap 折行 {t:'gap'}）。
- * 两侧一致=单条 '（无差异）' 上下文行（诚实空 diff 词形）。
+ * 两侧一致=单条 '（无差异）' 上下文行（诚实空 diff 形态）。
  */
 export function diffLines(oldStr, newStr) {
   const parts = libDiffLines(String(oldStr == null ? '' : oldStr), String(newStr == null ? '' : newStr));
@@ -43,7 +43,7 @@ function compress(rows) {
   return out;
 }
 
-/** diff 行 → HTML（±着色；maxLines 截断并标注总行数——词形诚实）。 */
+/** diff 行 → HTML（±着色；maxLines 截断并标注总行数——形态诚实）。 */
 export function renderDiff(lines, maxLines = 200) {
   const cap = Number(maxLines) || 200;
   const html = lines.slice(0, cap).map((l) => {

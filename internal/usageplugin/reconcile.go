@@ -8,7 +8,7 @@
 //  2. env 残留 LegacyTokenEnv（MAGPIE_GATEWAY_KEY）同名裸键=告警，提示运维按
 //     docs/secret-ref-migration.md 从 cored.env 清理（真机 env 清理由运维面做）。
 //
-// 对账只读：零写库、零出网、零明文——告警词形只含键名/引用名，绝不含取到的值。
+// 对账只读：零写库、零出网、零明文——告警形态只含键名/引用名，绝不含取到的值。
 package usageplugin
 
 import (
@@ -19,7 +19,7 @@ import (
 )
 
 // ReconcileSecret 启动对账（装配层在秘密库就绪后调用；getenv 缺省 os.Getenv，测试可注入）。
-// 返回告警词形清单（空=对账全绿）；秘密库缺席（store=nil）本身即一条告警——secret: 引用
+// 返回告警形态清单（空=对账全绿）；秘密库缺席（store=nil）本身即一条告警——secret: 引用
 // 无部署侧查询口=缺口可见，不静默。
 func ReconcileSecret(store connectors.SecretStore, getenv func(string) string) []string {
 	if getenv == nil {

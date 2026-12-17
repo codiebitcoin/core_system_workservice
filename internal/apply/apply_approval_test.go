@@ -91,7 +91,7 @@ func newApprovalWorld(t *testing.T, schemeYAML string) *approvalWorld {
 	return w
 }
 
-// mustObject 构造写对象（kind/scope/name 从文档投影；本组测试只走拒绝路径不落库）。
+// mustObject 构造写对象（kind/scope/name 从文档投影；本组测试只走拒绝路径不入库）。
 func mustObject(t *testing.T, content []byte) *repository.Object {
 	t.Helper()
 	var doc struct {

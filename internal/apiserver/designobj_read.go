@@ -1,6 +1,6 @@
-// designobj_read.go —— 设计仓 Doc 对象读取面（issue #388）：console/RAG 锚词形
-// `Doc/design/<repo>/<path>`（contextidx.DesignDocScope 索引词形；兼容 `design:<repo>`
-// 与 `rule:rule_doc.md` 冒号词形）不在 docs DB 主表——读到 /v1/objects 时按 repo/path
+// designobj_read.go —— 设计仓 Doc 对象读取面（issue #388）：console/RAG 锚形态
+// `Doc/design/<repo>/<path>`（contextidx.DesignDocScope 索引形态；兼容 `design:<repo>`
+// 与 `rule:rule_doc.md` 冒号形态）不在 docs DB 主表——读到 /v1/objects 时按 repo/path
 // 路由到 docrepo 读面（与 #350 写面同源，git HEAD 权威），不是 404/502 死链。
 //
 // 失败一律显式 404 + 环节归因（读面未装配 / 仓未注册 / HEAD 无文件 / 路径越权），
@@ -17,17 +17,17 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docrepo"
 )
 
-// designObjScopePrefix 设计仓 Doc 的 scope 词形（权威=contextidx.DesignDocScope）；
-// designObjScopeColon 兼容 issue #388 报告里的 `design:<repo>` 冒号词形。
+// designObjScopePrefix 设计仓 Doc 的 scope 形态（权威=contextidx.DesignDocScope）；
+// designObjScopeColon 兼容 issue #388 报告里的 `design:<repo>` 冒号形态。
 const (
 	designObjScopePrefix = "design/"
 	designObjScopeColon  = "design:"
 )
 
-// designObjKey 设计仓 Doc 对象键 → (repo, path)。非设计词形/越界词形一律 ok=false，
+// designObjKey 设计仓 Doc 对象键 → (repo, path)。非设计形态/越界形态一律 ok=false，
 // 交回普通对象读面（workservice 仓与 docs DB 文档零翻转）。
-// 双层解码已由 net/http 完成：%2F → "/"（URL 段整段编码），%3A → ":"（冒号词形）；
-// 这里只做词形归一（":" / "\" → "/"）——不再二次 decodeURIComponent（防双解码穿越）。
+// 双层解码已由 net/http 完成：%2F → "/"（URL 段整段编码），%3A → ":"（冒号形态）；
+// 这里只做形态归一（":" / "\" → "/"）——不再二次 decodeURIComponent（防双解码穿越）。
 func designObjKey(kind, scope, name string) (repo, path string, ok bool) {
 	if kind != "Doc" && kind != "DesignDoc" {
 		return "", "", false
@@ -45,7 +45,7 @@ func designObjKey(kind, scope, name string) (repo, path string, ok bool) {
 		return "", "", false
 	}
 	path = strings.TrimSpace(name)
-	path = strings.ReplaceAll(path, ":", "/") // 冒号词形 rule:rule_doc.md → 仓内路径
+	path = strings.ReplaceAll(path, ":", "/") // 冒号形态 rule:rule_doc.md → 仓内路径
 	path = strings.ReplaceAll(path, "\\", "/")
 	path = strings.TrimPrefix(path, "/")
 	if path == "" || strings.HasSuffix(path, "/") || strings.Contains(path, "..") ||

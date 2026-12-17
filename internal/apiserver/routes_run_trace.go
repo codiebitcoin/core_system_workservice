@@ -27,17 +27,17 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// bindVerdictRe #285 bind 判决词形：plan 项 reason 命中 judge: bind / needs-friddle = 人工裁决项
-// （w6rule_inject.go §3 bind 注入词形同源——自动化面不动作，等 needs-friddle 人工裁决）。
+// bindVerdictRe #285 bind 判决形态：plan 项 reason 命中 judge: bind / needs-friddle = 人工裁决项
+// （w6rule_inject.go §3 bind 注入形态同源——自动化面不动作，等 needs-friddle 人工裁决）。
 var bindVerdictRe = regexp.MustCompile(`(?i)judge:\s*bind|needs-friddle|bind-friddle`)
 
 // projectRunSpecSidecar 把 rt_run_records.SpecJSON 侧车字段解包到持久分页/追踪载荷上，
-// 保证环外历史 run 与内存环 run 具备相同的可观测字段集。
+// 保证运行环外历史 run 与内存环 run 具备相同的可观测字段集。
 func projectRunSpecSidecar(item map[string]any, specJSON string) {
 	projectRunSpecSidecarInto(item, specJSON, false)
 }
 
-// projectRunSpecSidecarSlim #313 列表瘦投影词形：只投轻量词面字段（approvalMode/suspendWhy/
+// projectRunSpecSidecarSlim #313 列表瘦投影形态：只投轻量词面字段（approvalMode/suspendWhy/
 // agent/deliveryStatus/fanoutPlan/parentRun/subRuns/nodeParams），重载荷（llmSnapshots/
 // interventions/nodeArtifacts/rawSessions/relations）不投影——单 run trace 面按需取。
 func projectRunSpecSidecarSlim(item map[string]any, specJSON string) {
@@ -78,7 +78,7 @@ func projectRunSpecSidecarInto(item map[string]any, specJSON string, slim bool) 
 			item["subRuns"] = sr
 		}
 	}
-	// #430 machine-offline 失败域标注投影（run 卡可见——machine 失联=offline 终态词形，
+	// #430 machine-offline 失败域标注投影（run 卡可见——machine 失联=offline 终态形态，
 	// 无自动续跑；轻词面随 slim 投影走；标注必带 machine 标，schema 见 scheme.MachineOfflineMark）。
 	if v := spec["machineOffline"]; v != "" && v != "null" {
 		var mk scheme.MachineOfflineMark
@@ -93,9 +93,9 @@ func projectRunSpecSidecarInto(item map[string]any, specJSON string, slim bool) 
 		var snaps []workflow.LLMSnapshot
 		if json.Unmarshal([]byte(v), &snaps) == nil && len(snaps) > 0 {
 			item["llmSnapshots"] = snaps
-			// #294-4 item4 cacheWhy 读面：run 级投影末次装配命中词形（contextPack 缺席的
+			// #294-4 item4 cacheWhy 读面：run 级投影末次装配命中形态（contextPack 缺席的
 			// 旧代 run 不投影键——诚实缺席；此前的「contextPack 全 null 无读面」至此有 per-run
-			// 词形可对账，命中率聚合在 /v1/context/cache-tune stats）。
+			// 形态可对账，命中率聚合在 /v1/context/cache-tune stats）。
 			for i := len(snaps) - 1; i >= 0; i-- {
 				if w, ok := snaps[i].ContextPack["cacheWhy"].(string); ok && w != "" {
 					item["cacheWhy"] = w
@@ -108,7 +108,7 @@ func projectRunSpecSidecarInto(item map[string]any, specJSON string, slim bool) 
 		var ivs []workflow.HumanIntervention
 		if json.Unmarshal([]byte(v), &ivs) == nil && len(ivs) > 0 {
 			// #417 安全口径：gotty URL 不进公开读面——SanitizeInterventions 脱敏单点
-			// （auth-terminal 词形只留「已投递终端」事实；真 URL 只走会话/页面投递）。
+			// （auth-terminal 形态只留「已投递终端」事实；真 URL 只走会话/页面投递）。
 			item["interventions"] = workflow.SanitizeInterventions(ivs)
 		}
 	}
@@ -137,7 +137,7 @@ func projectRunSpecSidecarInto(item map[string]any, specJSON string, slim bool) 
 			item["relations"] = rel
 		}
 	}
-	// #353 节点终态判词投影（节点卡直接展示判词与因由——复盘不再走 history/宿主日志考古）。
+	// #353 节点终态判定结论投影（节点卡直接展示判定结论与原因——复盘不再走 history/宿主日志考古）。
 	if v := spec["nodeVerdicts"]; v != "" && v != "null" {
 		var nv []workflow.NodeVerdict
 		if json.Unmarshal([]byte(v), &nv) == nil && len(nv) > 0 {
@@ -208,7 +208,7 @@ func registerRunTraceRoutes(d *deps, mux *http.ServeMux) {
 			"rawSessions":    rawSessions,
 			"relations":      relations,
 			"nodeParams":     rec.NodeParams,   // #278 修改下一步入参覆盖（run 视图回显）
-			"nodeVerdicts":   rec.NodeVerdicts, // #353 节点终态判词（节点卡直接展示判词与因由）
+			"nodeVerdicts":   rec.NodeVerdicts, // #353 节点终态判定结论（节点卡直接展示判定结论与原因）
 		}
 		projectFailure(runItem, rec)
 		projectHung(runItem, rec, time.Now().UTC())
@@ -234,7 +234,7 @@ func registerRunTraceRoutes(d *deps, mux *http.ServeMux) {
 
 	// POST /v1/workflows/runs/{run}/title —— 人工重命名 run 任务名（issue #339 追加 UE 规则 2
 	// ——右键「重命名」写面）。RunTitleFace 可选能力缺席（旧投影面）=405 代际判别器；
-	// 重命名落 titleSource=manual（自动补名永不覆盖人工词），写穿透随 run upsert 落库。
+	// 重命名落 titleSource=manual（自动补名永不覆盖人工词），写穿透随 run upsert 入库。
 	mux.HandleFunc("POST /v1/workflows/runs/{run}/title", func(w http.ResponseWriter, r *http.Request) {
 		renamer, ok := d.runs.(workflow.RunTitleFace)
 		if !ok {
@@ -437,7 +437,7 @@ func runRecordFromStoreRow(r runtimestore.RunRow) workflow.RunRecord {
 		Brakes: brk, History: hist, TriggerSeq: r.TriggerSeq, EventID: r.EventID,
 		Type: r.Type, DedupKey: r.DedupKey, Route: r.Route, Owner: r.Owner,
 		Target: r.Target, Involved: r.Involved, StartedAt: startedAt, SessionID: r.SessionID,
-		Title: r.Title, // #339 任务名随归档读档词形
+		Title: r.Title, // #339 任务名随归档读档形态
 	}
 	var spec map[string]string
 	if json.Unmarshal([]byte(r.SpecJSON), &spec) == nil {
@@ -461,7 +461,7 @@ func runRecordFromStoreRow(r runtimestore.RunRow) workflow.RunRecord {
 		_ = json.Unmarshal([]byte(spec["nodeVerdicts"]), &rec.NodeVerdicts)
 		_ = json.Unmarshal([]byte(spec["rawSessions"]), &rec.RawSessions)
 		_ = json.Unmarshal([]byte(spec["relations"]), &rec.Relations)
-		_ = json.Unmarshal([]byte(spec["nodeParams"]), &rec.NodeParams) // #278 入参覆盖随恢复词形
+		_ = json.Unmarshal([]byte(spec["nodeParams"]), &rec.NodeParams) // #278 入参覆盖随恢复形态
 	}
 	_ = json.Unmarshal([]byte(r.VerifyJSON), &rec.Verify)
 	return rec
@@ -707,8 +707,8 @@ func collectRunDocsAndRawSessions(ctx context.Context, rec workflow.RunRecord, o
 	return arts, raws
 }
 
-// traceRepoTrust #374：involved 词形末段是否可信为仓名。gh-issue-trigger 父 run 的 involved
-// =Repository/global/<workflow 名>#<n>（timer/触发词形）——末段是 workflow 名不是份数（仓名），
+// traceRepoTrust #374：involved 形态末段是否可信为仓名。gh-issue-trigger 父 run 的 involved
+// =Repository/global/<workflow 名>#<n>（timer/触发形态）——末段是 workflow 名不是份数（仓名），
 // 拿它拼 GitHub 外链必 404（r/29708 实证）。判据：末段 == run 的 workflow 名（去路径基名）
 // =不可信；其余 Repository 锚末段（子 run 引擎直派的真仓名）可信。
 func traceRepoTrust(repoSeg, wfName string) bool {
@@ -758,7 +758,7 @@ func collectRunRelations(ctx context.Context, rec workflow.RunRecord, arts []wor
 			return
 		}
 		seenIssue[k] = true
-		// #374：URL 只对可信仓名拼（involved 末段=workflow 名的落账行不再产出 404 外链）。
+		// #374：URL 只对可信仓名拼（involved 末段=workflow 名的入库行不再产出 404 外链）。
 		if it.URL == "" && it.Repo != "" && it.Number > 0 && ghOwner != "" && traceRepoTrust(it.Repo, rec.Workflow) {
 			if strings.Contains(it.Repo, "/") {
 				it.URL = fmt.Sprintf("https://github.com/%s/issues/%d", it.Repo, it.Number)
@@ -769,8 +769,8 @@ func collectRunRelations(ctx context.Context, rec workflow.RunRecord, arts []wor
 		issues = append(issues, it)
 	}
 	for _, it := range rec.Relations.Issues {
-		// #374：历史落账的 Repo 可能是 timer 父 run involved 末段（workflow 名词形，gh-issue-trigger
-		// 词形）——不可信时先按行内 Involved 锚重解；仍不可得=清空 Repo（不拼 404 外链，编号仍留痕）。
+		// #374：历史入库的 Repo 可能是 timer 父 run involved 末段（workflow 名形态，gh-issue-trigger
+		// 形态）——不可信时先按行内 Involved 锚重解；仍不可得=清空 Repo（不拼 404 外链，编号仍留痕）。
 		if !traceRepoTrust(it.Repo, rec.Workflow) {
 			if r1, _, ok := workflow.ParseInvolvedIssue(it.Involved); ok && traceRepoTrust(r1, rec.Workflow) {
 				it.Repo = r1
@@ -783,9 +783,9 @@ func collectRunRelations(ctx context.Context, rec workflow.RunRecord, arts []wor
 	if repo, num, ok := workflow.ParseInvolvedIssue(rec.Involved); ok && traceRepoTrust(repo, rec.Workflow) {
 		addIssue(workflow.RunIssueRef{Repo: repo, Number: num, Key: strconv.FormatInt(num, 10), Involved: rec.Involved})
 	}
-	// 子链 itemKey 补全父 run issue 维度。
-	// #374：baseRepo 只取可信仓名锚——involved 末段=workflow 名（gh-issue-trigger 词形）时
-	// 不猜仓（baseRepo 空 → 子链 issue 只留编号不拼外链）；可靠来源=落账里任一行内 Involved 锚。
+	// 子流程 itemKey 补全父 run issue 维度。
+	// #374：baseRepo 只取可信仓名锚——involved 末段=workflow 名（gh-issue-trigger 形态）时
+	// 不猜仓（baseRepo 空 → 子流程 issue 只留编号不拼外链）；可靠来源=入库里任一行内 Involved 锚。
 	baseRepo := ""
 	if r0, _, ok := workflow.ParseInvolvedIssue(rec.Involved); ok && traceRepoTrust(r0, rec.Workflow) {
 		baseRepo = r0
@@ -827,7 +827,7 @@ func collectRunRelations(ctx context.Context, rec workflow.RunRecord, arts []wor
 					Title    string `json:"title"`
 					Action   string `json:"action"`
 					Involved string `json:"involved"`
-					// #285 bind 判决可见：plan 项 reason（judge: bind / needs-friddle 词形）随行投影。
+					// #285 bind 判决可见：plan 项 reason（judge: bind / needs-friddle 形态）随行投影。
 					Reason string `json:"reason"`
 				}
 				if json.Unmarshal([]byte(strings.TrimPrefix(s, "- ")), &m) == nil && m.Key != "" {
@@ -835,7 +835,7 @@ func collectRunRelations(ctx context.Context, rec workflow.RunRecord, arts []wor
 					if r1, _, ok := workflow.ParseInvolvedIssue(m.Involved); ok {
 						repo = r1
 					}
-					// #285 bind 判定：defer 项 reason 命中 judge: bind / needs-friddle 词形=人工裁决项。
+					// #285 bind 判定：defer 项 reason 命中 judge: bind / needs-friddle 形态=人工裁决项。
 					isBind := m.Action == "defer" && bindVerdictRe.MatchString(m.Reason)
 					addIssue(workflow.RunIssueRef{Repo: repo, Key: m.Key, Title: m.Title, Action: m.Action, Involved: m.Involved, Reason: m.Reason, Bind: isBind})
 				}

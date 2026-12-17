@@ -5,7 +5,7 @@
 // + §6 第二段前缀稳定；R-CTX-4 三段式 Session。
 //
 // 本文件是**纯新增装配能力**，零改动既有 Go 文件：cmd/cored 既有的 apiserver /
-// routes_sessions.go 契约面保持原样（G-14 的诚实降级词形不动），本装配器经独立
+// routes_sessions.go 契约面保持原样（G-14 的诚实降级形态不动），本装配器经独立
 // ctx37 回环面（ctx37_serve.go）供 dsh 宿主插件读取并真注入会话。
 //
 // 诚实纪律：只有拿到真实 contextidx 索引才生成 degraded=false 的装配包；索引缺席
@@ -36,7 +36,7 @@ const (
 	ctx37DefaultBudget = 30000
 )
 
-// ctx37Pack 第一段交付第二段的背景包（对外 JSON 词形对齐 context.md §3）。
+// ctx37Pack 第一段交付第二段的背景包（对外 JSON 形态对齐 context.md §3）。
 type ctx37Pack struct {
 	APIVersion     string         `json:"apiVersion"`
 	Kind           string         `json:"kind"`

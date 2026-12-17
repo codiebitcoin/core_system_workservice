@@ -1,7 +1,7 @@
 // issue307_token_session_test.go —— #307 token 登录态消费链路收口锚测：
 // ① POST /v1/users/login 在 usersys 未声明凭据时认内置 env-token（直通=Set-Cookie core_token）；
 // ② GET /v1/users/me 凭 core_token cookie 投影 env-token 会话主体（右上角登录态可显）；
-// ③ GET /v1/auth/status 出 tokenAuth/tokenAuthed 词形（前端分辨「token 被消费」与「免鉴权部署」）；
+// ③ GET /v1/auth/status 出 tokenAuth/tokenAuthed 形态（前端分辨「token 被消费」与「免鉴权部署」）；
 // ④ token 会话写面准入（cookie 过闸——不再 401「会话未登录」）。
 package apiserver
 
@@ -103,7 +103,7 @@ func Test307UsersMeConsumesTokenCookie(t *testing.T) {
 	var acct map[string]any
 	_ = json.NewDecoder(resp.Body).Decode(&acct)
 	if acct["user"] != EnvTokenSubject || acct["authSource"] != "env-token" {
-		t.Fatalf("token 会话主体词形不符: %v", acct)
+		t.Fatalf("token 会话主体形态不符: %v", acct)
 	}
 	// 无 cookie=仍 401。
 	bare, err := http.Get(srv.URL + "/v1/users/me")
@@ -167,7 +167,7 @@ func Test307TokenSessionWriteAdmission(t *testing.T) {
 	login := issue307Login(t, srv, "sekrit")
 	c := cookieNamed(login, CoreTokenCookie)
 	login.Body.Close()
-	// 写面带 cookie：过 401 闸（后续 handler 的 4xx 校验词形=放行证据——同 middleware 测试口径）。
+	// 写面带 cookie：过 401 闸（后续 handler 的 4xx 校验形态=放行证据——同 middleware 测试口径）。
 	req, _ := http.NewRequest("POST", srv.URL+"/v1/apply", strings.NewReader("{}"))
 	req.Header.Set("Content-Type", "application/json")
 	req.AddCookie(c)

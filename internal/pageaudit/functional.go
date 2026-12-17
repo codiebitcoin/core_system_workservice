@@ -1,4 +1,4 @@
-// functional.go —— #328 功能性审计声明面词形与执行面对齐：
+// functional.go —— #328 功能性审计声明面形态与执行面对齐：
 //   - auditKind: visual | functional | both（缺省 both，既有视觉审计零回归）
 //   - navSequence: []{route, expectState, expectActions} → FlowSpec
 //   - stateProbe: []string（控制注入 metrics 的引擎侧状态键：suspendWhy/grantEvents/pendingApprovals/nodeReached 等）
@@ -18,14 +18,14 @@ const (
 	AuditKindBoth       = "both"
 )
 
-// NavStep 功能审计动线单步声明（#328 navSequence 的词形，与 FlowStep 对齐）。
+// NavStep 功能审计动线单步声明（#328 navSequence 的形态，与 FlowStep 对齐）。
 type NavStep struct {
 	Route         string `json:"route" yaml:"route"`
 	ExpectState   string `json:"expectState,omitempty" yaml:"expectState,omitempty"`
 	ExpectActions string `json:"expectActions,omitempty" yaml:"expectActions,omitempty"`
 }
 
-// normalizeAuditKind 归一 auditKind 词形（缺省/非法值一律 both，保住既有视觉审计零回归）。
+// normalizeAuditKind 归一 auditKind 形态（缺省/非法值一律 both，保住既有视觉审计零回归）。
 func normalizeAuditKind(k string) string {
 	switch strings.ToLower(strings.TrimSpace(k)) {
 	case AuditKindVisual:
@@ -164,7 +164,7 @@ func (s *ServerState) ToPromptMapWithProbes(probes []string) map[string]any {
 	for _, raw := range probes {
 		switch strings.ToLower(strings.TrimSpace(raw)) {
 		case "suspendwhy":
-			out["挂起因由"] = full["挂起因由"]
+			out["挂起原因"] = full["挂起原因"]
 		case "grantevents", "releaseevents":
 			out["已发生放行事件"] = full["已发生放行事件"]
 		case "pendingapprovals":

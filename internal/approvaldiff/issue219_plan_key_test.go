@@ -5,7 +5,7 @@
 //   - failedChainRuns 只认可解析的 issue 锚（involved#<n> / 纯数字 fanout 尾段）；
 //     截断乱码尾段（06-18）与整仓父波无锚失败 run 走 orphanFailedRuns 独立上报；
 //   - 失败链 briefing 行带 involved/dedup 原文锚（judge 能对上号）；
-//   - runJudge 落库前闸：items[].key ∉ 批内 issue 键集 → 判决不可解析，不落库不扇出。
+//   - runJudge 入库前闸：items[].key ∉ 批内 issue 键集 → 判决不可解析，不入库不派发。
 package approvaldiff
 
 import (
@@ -25,7 +25,7 @@ import (
 // Test219FailedChainRejectsGarbledAnchor 乱码 fanout 尾段与无锚失败 run 不得进 issue 面。
 func Test219FailedChainRejectsGarbledAnchor(t *testing.T) {
 	runs := &stubRuns40{runs: []workflow.RunRecord{
-		// run 793 形状：无 involved 锚，dedup 尾段是日期/截断词形（06-18）而非 issue 号。
+		// run 793 形状：无 involved 锚，dedup 尾段是日期/截断形态（06-18）而非 issue 号。
 		{Run: 793, Status: "failed", DedupKey: "fanout:792:06-18",
 			History: []workflow.HistoryRow{{On: workflow.EdgeInnerTimeout}}},
 		// 终止/重派截断：involved 只有整仓，无 #<n>。
@@ -37,7 +37,7 @@ func Test219FailedChainRejectsGarbledAnchor(t *testing.T) {
 	}}
 	failed := failedChainRuns(runs)
 	if _, has := failed["06-18"]; has {
-		t.Fatalf("乱码 fanout 尾段不得冒充 issue 键: %+v", failed)
+		t.Fatalf("乱码 fanout 尾段不得谎称 issue 键: %+v", failed)
 	}
 	if len(failed) != 1 || len(failed["219"]) != 1 {
 		t.Fatalf("只有 involved#219 可解析锚应进失败面: %+v", failed)
@@ -82,12 +82,12 @@ func Test219ValidatePlanKeys(t *testing.T) {
 		}
 	}
 	if err := validatePlanKeys([]planItem{{Key: "219"}}, nil); err == nil {
-		t.Fatal("批键集缺席应 fail-closed 拒绝，不得冒充通过")
+		t.Fatal("批键集缺席应 fail-closed 拒绝，不得谎称通过")
 	}
 }
 
 // Test219RunJudgeRejectsOutOfBatchKeys 端到端：judge 输出 06-18 计划 → 失败收敛，
-// WorkflowPlan 不落库（无扇出读源）。
+// WorkflowPlan 不入库（无派发读源）。
 func Test219RunJudgeRejectsOutOfBatchKeys(t *testing.T) {
 	repo := newPlanRepoStub()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -111,7 +111,7 @@ spec:
 	}, "test", "issue219"); err != nil {
 		t.Fatalf("Provider 写入失败: %v", err)
 	}
-	stubGH40(t, `[]`, `[]`) // REST 回评面桩：零外呼
+	stubGH40(t, `[]`, `[]`) // REST 回帖面桩：零外呼
 	memo := workflow.NewRunMemo()
 	memo.Set(793, "op:issue-list", `[{"key":"211","title":"a"},{"key":"219","title":"b"}]`)
 	r := &Runner{
@@ -125,6 +125,6 @@ spec:
 		t.Fatalf("越界 key 应失败收敛（判决不可解析），得 err=%v", err)
 	}
 	if _, gerr := repo.Get(context.Background(), "WorkflowPlan", "global", "plan-run793"); gerr == nil {
-		t.Fatal("越界判决不得落库（否则 fanout 会按乱码 key 扇出）")
+		t.Fatal("越界判决不得入库（否则 fanout 会按乱码 key 派发）")
 	}
 }

@@ -42,7 +42,7 @@ func TestDesignDocsApplyProvenance(t *testing.T) {
 	if !ok || histProv["core/trigger-run"] != "28477" || histProv["core/trigger-issue"] == "" {
 		t.Fatalf("apply_log provenance 投影: %v", row)
 	}
-	// 越词 apply 400 拒（词形校验不静默归一）
+	// 越词 apply 400 拒（形态校验不静默归一）
 	code, body = postDesignDoc(t, ts, "/v1/design-docs/apply", map[string]any{
 		"repo": "core_design", "path": "concepts/bad.md", "baseSha": "",
 		"content": "# bad\n", "fieldManager": "console:editor", "triggerRun": "run-abc",
@@ -54,7 +54,7 @@ func TestDesignDocsApplyProvenance(t *testing.T) {
 
 // #335 缺口 1 + 缺口 2 #3 端到端闭环：rule-gap 提案落草稿 → fromDraft=true apply（不手工重复
 // 填 trigger*）→ 侧车 metadata.labels + apply_log 均自动落触发源三元组，且侧车 metadatainfo
-// 原有 tags/importance 词形不回归。
+// 原有 tags/importance 形态不回归。
 func TestLessonGapDraftApplyAutoProvenance(t *testing.T) {
 	ts, docs, drafts := designDocsServer(t)
 	sink := &lessongap.DraftProposalSink{Repo: "core_design", Docs: docs, Drafts: drafts}
@@ -92,7 +92,7 @@ func TestLessonGapDraftApplyAutoProvenance(t *testing.T) {
 	}
 	tags, imp, metaOK := repository.ParseSidecarMeta(side.ContentStr)
 	if !metaOK || len(tags) == 0 || imp <= 0 || imp > 100 {
-		t.Fatalf("侧车 R-CTX metadatainfo 词形回归: ok=%v tags=%v imp=%d\n%s", metaOK, tags, imp, side.ContentStr)
+		t.Fatalf("侧车 R-CTX metadatainfo 形态回归: ok=%v tags=%v imp=%d\n%s", metaOK, tags, imp, side.ContentStr)
 	}
 	// 2. apply_log 留痕反查触发源三元组
 	code, body = get(t, ts, "/v1/design-docs/history/core_design/"+lessongap.DefaultTargetDoc)

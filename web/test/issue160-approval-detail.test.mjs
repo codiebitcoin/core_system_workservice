@@ -133,7 +133,7 @@ test('#160 接线：路由注册 + tips 零命中 + spacing token 化', () => {
   assert.match(comp, /\.dash-row \{[\s\S]*?padding: var\(--sp-3\) var\(--sp-4\)/, '待批框内边距取 token');
 });
 
-test('#160+2026-12-04 已收口 run 兜底：不在待批清单时给 run 现势与运行详情深链', () => {
+test('#160+2026-12-04 已收口 run 兜底：不在待批清单时给 run 当前与运行详情深链', () => {
   const html = runFallbackHtml({ run: 10998, workflow: 'builtin-devops-core', phase: 'Verifying', status: 'failed', involved: 'Workflow/global/core-system-developer-loop', startedAt: new Date().toISOString() }, '10998');
   assert.match(html, /审批 run #10998/, '标题写 run 号');
   assert.ok(html.includes('data-go="wf/builtin-devops-core/r/10998"'), '可点去运行详情');

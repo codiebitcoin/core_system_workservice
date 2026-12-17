@@ -168,11 +168,11 @@ func TestW4AttributionProjectionStructured(t *testing.T) {
 	}
 	for _, k := range []string{"used_effective", "queried_irrelevant", "missed_in_phase1"} {
 		if _, ok := m[k]; !ok {
-			t.Fatalf("JSON 缺归因词形键 %s: %s", k, b)
+			t.Fatalf("JSON 缺归因形态键 %s: %s", k, b)
 		}
 	}
 	if strings.Contains(string(b), "invented") {
-		t.Fatalf("闭合集外词形不得投影: %s", b)
+		t.Fatalf("闭合集外形态不得投影: %s", b)
 	}
 }
 

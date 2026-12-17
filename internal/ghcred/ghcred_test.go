@@ -39,7 +39,7 @@ func TestSecretRefResolution(t *testing.T) {
 		t.Fatalf("sourceNote 应标明 secretRef 通路，得 %q", note)
 	}
 	if strings.Contains(note, "env 降级") {
-		t.Fatalf("secretRef 通路不得冒充 env 降级，得 %q", note)
+		t.Fatalf("secretRef 通路不得谎称 env 降级，得 %q", note)
 	}
 
 	// 裸名归一（secretRef: cored-gh-token）走同一 secret: 通路。
@@ -62,7 +62,7 @@ func TestSecretRefMissingFailsExplicit(t *testing.T) {
 		t.Fatalf("secretRef 解析失败应显式报错且不回退 env，得 tok=%q err=%v", tok, err)
 	}
 	if !strings.Contains(err.Error(), "secretRef=secret:missing-token") {
-		t.Fatalf("错误须带因由 secretRef，得 %v", err)
+		t.Fatalf("错误须带原因 secretRef，得 %v", err)
 	}
 }
 

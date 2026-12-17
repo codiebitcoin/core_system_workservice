@@ -85,7 +85,7 @@ type Browser struct {
 	release  func() // chrome 并发闸归还口（Launch 注入；Close 成功路径归还一次）
 }
 
-// LaunchOptions 拉起参数（宽高缺省 1280×900——控制台设计基准；WAIT 由调用方控制）。
+// LaunchOptions 启动参数（宽高缺省 1280×900——控制台设计基准；WAIT 由调用方控制）。
 type LaunchOptions struct {
 	ExecPath string
 	Width    int

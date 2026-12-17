@@ -1,7 +1,7 @@
 // ghissues_face.go —— gh 议题展示读面（issue #213：console gh issue 展示消费接口）。
 //
 // 设计口径（R-ENG-11 解耦）：console 只消费 ConnectorOps/global/connectops-gh 的
-// issue-display 规范化词形 {number,title,state,body,url,labels,author,updatedAt}，
+// issue-display 规范化形态 {number,title,state,body,url,labels,author,updatedAt}，
 // 不直连 GitHub REST/gh 私有字段（html_url/user.login/updated_at 等）。读面 GET 恒开
 // （与 /v1/code-audit/findings 同族：只读投影、零写面）；评论回写走 issue-comment，
 // 与 POST /v1/connectops/{name}/{op} 同一权限门（ops/connectops-gh × call，fail-closed）。
@@ -31,7 +31,7 @@ const (
 	ghIssueConnectorName = "connectops-gh"
 	// ghIssueDisplayOp 展示投影 op（契约=Interface/builtin/connector/gh-issue）。
 	ghIssueDisplayOp = "issue-display"
-	// ghIssueCommentOp 回评 op（写面）。
+	// ghIssueCommentOp 回帖 op（写面）。
 	ghIssueCommentOp = "issue-comment"
 	// ghIssueDefaultRepo 缺省议题仓（用户视角默认看工作服务仓自身议题）。
 	ghIssueDefaultRepo = "core_system_workservice"
@@ -59,7 +59,7 @@ func ghIssueConnector() (connectors.OpsConnector, error) {
 // 注入与空白——repo 参数只进 /repos/{owner}/{repo}/... 路径段）。
 var ghRepoPartRE = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
 
-// ghIssueParams repo 词形解析：支持 owner/repo 或裸 repo（owner 由连接器 config.owner
+// ghIssueParams repo 形态解析：支持 owner/repo 或裸 repo（owner 由连接器 config.owner
 // 注入）；两段均非空才收，缺省/畸形=显式 400（不猜仓名）。
 func ghIssueParams(repo string) (map[string]any, error) {
 	repo = strings.TrimSpace(repo)
@@ -70,19 +70,19 @@ func ghIssueParams(repo string) (map[string]any, error) {
 	if i := strings.Index(repo, "/"); i >= 0 {
 		owner, name := strings.TrimSpace(repo[:i]), strings.TrimSpace(repo[i+1:])
 		if !ghRepoPartRE.MatchString(owner) || !ghRepoPartRE.MatchString(name) || owner == "." || owner == ".." || name == "." || name == ".." {
-			return nil, fmt.Errorf("repo 词形非法: %s（应为 owner/repo 或 repo）", repo)
+			return nil, fmt.Errorf("repo 形态非法: %s（应为 owner/repo 或 repo）", repo)
 		}
 		p["owner"], p["repo"] = owner, name
 		return p, nil
 	}
 	if !ghRepoPartRE.MatchString(repo) || repo == "." || repo == ".." {
-		return nil, fmt.Errorf("repo 词形非法: %s（应为 owner/repo 或 repo）", repo)
+		return nil, fmt.Errorf("repo 形态非法: %s（应为 owner/repo 或 repo）", repo)
 	}
 	p["repo"] = repo
 	return p, nil
 }
 
-// ghIssueInvoke 经注册表实现执行一次 op（带单拍时限；op 声明集前置校验由调用方做）。
+// ghIssueInvoke 经注册表实现执行一次 op（带单轮时限；op 声明集前置校验由调用方做）。
 func ghIssueInvoke(ctx context.Context, c connectors.OpsConnector, op string, params map[string]any) ([]byte, error) {
 	raw, err := json.Marshal(params)
 	if err != nil {
@@ -102,13 +102,13 @@ func ghIssueNumber(raw string) int {
 	return n
 }
 
-// registerGHIssueRoutes gh 议题展示读面 + 回评写面注册。
+// registerGHIssueRoutes gh 议题展示读面 + 回帖写面注册。
 //
 //	GET  /v1/gh/issues?repo=&limit=            list（issue-display 列表态，数组）
 //	GET  /v1/gh/issues/{number}?repo=          detail（issue-display 单条态，对象）
 //	POST /v1/gh/issues/{number}/comments       comment（issue-comment；权限门 fail-closed）
 //
-// 读面恒开（只读投影）；回评写面随 perm 注入判定（零值系统仅 DefaultAdmin 字面量可过）。
+// 读面恒开（只读投影）；回帖写面随 perm 注入判定（零值系统仅 DefaultAdmin 字面量可过）。
 func registerGHIssueRoutes(mux *http.ServeMux, perm *permission.System, o *options) {
 	mux.HandleFunc("GET /v1/gh/issues", func(w http.ResponseWriter, r *http.Request) {
 		repo := r.URL.Query().Get("repo")

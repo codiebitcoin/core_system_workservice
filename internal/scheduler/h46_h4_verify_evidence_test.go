@@ -42,7 +42,7 @@ func h46EndedHeartbeat(t *testing.T, ops *opslog.SQLiteStore, session, task stri
 }
 
 // ① 证据源缺席（nil）：会话 ended 也不得 done；缺口落 status + ApprovalNeeded 人注意；
-// 下拍幂等不刷第二条事件（dedup 窗口）。
+// 下轮幂等不刷第二条事件（dedup 窗口）。
 func TestH46SessionEndWithoutVerifySourceDowngrades(t *testing.T) {
 	ctx, repo, s, ops := newReceiptFixture(t)
 	s.SetVerifySource(nil) // 显式模拟装配缺席
@@ -71,14 +71,14 @@ func TestH46SessionEndWithoutVerifySourceDowngrades(t *testing.T) {
 
 	s.Tick(ctx) // 同缺口重复观察：写面等值免写，事件同因聚合
 	if got := drain(t, ch); len(got) != 0 {
-		t.Fatalf("下拍不得重复刷缺证据事件，得 %+v", got)
+		t.Fatalf("下轮不得重复刷缺证据事件，得 %+v", got)
 	}
 	if st2 := h46Status(t, ctx, repo, "self-recursive-core", "h46-no-source"); st2.Phase != st.Phase {
 		t.Fatalf("缺口态应稳定，得 %q", st2.Phase)
 	}
 }
 
-// ② Verify 判定未通过（OK=false）：即便附带 Note，也不得冒充 done。
+// ② Verify 判定未通过（OK=false）：即便附带 Note，也不得谎称 done。
 func TestH46VerifyFailedNotDone(t *testing.T) {
 	ctx, repo, s, ops := newReceiptFixture(t)
 	s.SetVerifySource(stubVerifySource{evidence: VerifyEvidence{OK: false, Note: "验收未通过：check-x"}})
@@ -186,7 +186,7 @@ func TestH46RuntimeVerifySourceProjection(t *testing.T) {
 	}
 	// 查询失败=显式错误（调用侧降级，不静默通过）。
 	if _, err := (RuntimeVerifySource{Store: h46RunLister{err: context.Canceled}}).VerifyForTask(ctx, "scope/t", "s"); err == nil {
-		t.Fatal("run 存储失败应上抛供降级注记")
+		t.Fatal("run 存储失败应上报供降级注记")
 	}
 }
 

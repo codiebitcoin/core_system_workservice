@@ -1,7 +1,7 @@
 /* fingerprint.js —— 内容指纹（#380 同内容提案去重的跨端单点）：
  * proposalFingerprintOf(kind, scope, name, body) = sha256(kind + "/" + scope + "/" + name +
  * "\n" + body) 前 16 hex——与后端 approvaldiff.Fingerprint（internal/approvaldiff/dedup380.go）
- * 同算法同词形，「badge 同类 N 条」的合并域与后端减产判据同一把尺（不发明第二套哈希）。
+ * 同算法同形态，「badge 同类 N 条」的合并域与后端减产判据同一把尺（不发明第二套哈希）。
  *
  * 纯 JS sha256（同步——审批屏渲染路径无 await）：审批中心是纯函数渲染域，WebCrypto 的
  * subtle.digest 是异步且 Node 直测环境无 window——不用。实现按 FIPS 180-4 标准流程，
@@ -69,7 +69,7 @@ export function sha256Hex(message) {
   return [h0, h1, h2, h3, h4, h5, h6, h7].map((x) => ('00000000' + x.toString(16)).slice(-8)).join('');
 }
 
-/** proposalFingerprintOf 目标文档对象键 + 提案正文 → 内容指纹（16 hex；后端同词形）。
+/** proposalFingerprintOf 目标文档对象键 + 提案正文 → 内容指纹（16 hex；后端同形态）。
  * 输入空白按空串参与——零值指纹是合法指纹（与 Go 侧 Fingerprint 同纪律）。 */
 export function proposalFingerprintOf(kind, scope, name, body) {
   const s = (v) => String(v == null ? '' : v).trim();

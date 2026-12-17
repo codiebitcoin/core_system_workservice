@@ -1,13 +1,13 @@
 /* approval-revise.js —— #357 复议屏（2026-12-08 用户裁决）：审批卡「复议」=对提案内容
- * 的协商修改入口（不是通用编辑器——「编辑器」词形已退役），点击进入「文档 + LLM 编辑」界面：
+ * 的协商修改入口（不是通用编辑器——「编辑器」形态已退役），点击进入「文档 + LLM 编辑」界面：
  *   左侧：提案目标文档当前全文（可编辑——工作副本手改；diff 视图保留）；
  *   右栏：LLM 对话窗——审批人自然语言下修改指令，LLM 出修订稿（docFix 契约同款，
- *          宿主 __CC.chatFaces.docFix → coreFaces 内置会话面兜底；两处缺席=显式缺席词形）；
+ *          宿主 __CC.chatFaces.docFix → coreFaces 内置会话面兜底；两处缺席=显式缺席形态）；
  *   修订确认（写入草稿）→ 回审批卡：diff 更新为新稿 vs 基线，再走 批准（=Apply）/驳回；
  *   复议留痕：LLM 指令原文写进草稿 summary（GET /v1/drafts 回读 → 审批卡「上次修改」+
- *   批准确认框/落地回执词形；批准=console:approve 落 apply_log，来源可审计）。
+ *   批准确认框/落地回执形态；批准=console:approve 落 apply_log，来源可审计）。
  * 写通路唯一：只走既有 POST /v1/drafts（console:revise 稿）——零旁路；apply 仍由审批卡
- * 批准动作消费（本屏不直接 Apply——批准=两步 dry-run→确认，词形不变）。
+ * 批准动作消费（本屏不直接 Apply——批准=两步 dry-run→确认，形态不变）。
  * 页面结构零依赖宿主 CSS——面板用内联 style 自洽渲染。 */
 
 import { esc, trunc } from '../core/format.js';
@@ -18,7 +18,7 @@ import { toast } from './modal.js';
 import { pendingItems } from './approvals-model.js';
 import { sessionReadonly, readonlyGateHtml } from './approvals.js';
 
-/** LLM 修改指令 → 修订稿提示词（纯函数，node 直测）：复用 #289 docFix 词形——
+/** LLM 修改指令 → 修订稿提示词（纯函数，node 直测）：复用 #289 docFix 形态——
  * 意图 + 对象锚 + 正文基线，只要求回全文。 */
 export function revisePromptOf(intent, ref) {
   const r = ref && typeof ref === 'object' ? ref : {};
@@ -29,7 +29,7 @@ export function revisePromptOf(intent, ref) {
 }
 
 /** 工作副本草稿词（纯函数，node 直测）：#357 复议留痕——指令原文进 summary（截断 180），
- * fieldManager 固定 console:revise（审批卡「上次修改」/批准回执同源词形）。 */
+ * fieldManager 固定 console:revise（审批卡「上次修改」/批准回执同源形态）。 */
 export function reviseSummaryOf(intent) {
   return '复议修改指令：' + trunc(String(intent || ''), 180);
 }
@@ -63,7 +63,7 @@ function apSubjectOf(it) {
   return String(d.kind || '') + '/' + String(d.scope || 'global') + '/' + String(d.name || '');
 }
 
-/** 复议面板 HTML（可测词形）：左=文档全文 textarea + diff 计数；右=LLM 指令窗 + 留痕说明。 */
+/** 复议面板 HTML（可测形态）：左=文档全文 textarea + diff 计数；右=LLM 指令窗 + 留痕说明。 */
 export function revisePaneHtml(it) {
   const d = (it && it.draft) || {};
   const ro = sessionReadonly();
@@ -123,7 +123,7 @@ export function bindRevisePane(ctx, it, root = document) {
       docTa.readOnly = false;
       draftExists = true;
     } else if (faceR && faceR.ok && faceR.data && faceR.data.content != null) {
-      docTa.value = String(faceR.data.content); // 无稿=对象现值起步（批准即创建语义对称）
+      docTa.value = String(faceR.data.content); // 无草稿=对象现值起步（批准即创建语义对称）
       docTa.readOnly = false;
     } else {
       docTa.value = '';

@@ -13,11 +13,11 @@ import (
 	"time"
 )
 
-// BuildSteps 三拍形状：每组件 pull/up/health，相位词取 default-task 词汇（Executing/Verifying）。
+// BuildSteps 三轮形状：每组件 pull/up/health，相位词取 default-task 词汇（Executing/Verifying）。
 func TestBuildStepsPhases(t *testing.T) {
 	steps := BuildSteps([]Component{{Name: "cored", Image: "img:1", Ports: []int{36711}}})
 	if len(steps) != 3 {
-		t.Fatalf("每组件三拍，实得 %d", len(steps))
+		t.Fatalf("每组件三轮，实得 %d", len(steps))
 	}
 	if steps[0].ID != "cored/pull" || steps[1].ID != "cored/up" || steps[2].ID != "cored/health" {
 		t.Fatalf("步骤 id 形状不符：%v %v %v", steps[0].ID, steps[1].ID, steps[2].ID)

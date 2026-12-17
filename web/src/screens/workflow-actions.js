@@ -1,10 +1,10 @@
 /* workflow-actions.js —— workflow 手动触发按钮 + 设计文档展示（后端 POST /v1/workflows/{name}/runs 已就绪，
- * run 类型=ManualRun、source 由后端标 ManualRun，前端只出「触发源=手动」词形）。
+ * run 类型=ManualRun、source 由后端标 ManualRun，前端只出「触发源=手动」形态）。
  * 两条行为分支（用户裁决）：
  *   ① timer / 无事件触发：点按钮=确认免（confirm-free）直触 POST → runId + run 详情深链 + 状态 chip；
  *   ② 声明了事件触发（entryEvents/eventTypes）：点按钮=小面板（modal 复用 htmlModal）——勾选声明事件类型
  *      + 可选 involved（Kind/scope/name）/ level / dedupKey → 提交 POST body {eventType, involved, level, dedupKey}。
- * 错误词形：401=api 层统一跳登录；403=显式拒绝（原因原样上屏）；404=workflow 不在册。
+ * 错误形态：401=api 层统一跳登录；403=显式拒绝（原因原样展示）；404=workflow 不在册。
  * 设计文档面：canonical=concepts/workflow.md（designdoc 路由已存在）+ 名称匹配的 WorkflowDesign 对象清单
  * + 三段式 edit path 一句话说明。依赖单向：本模块只读 parts/chips/modal/i18n 叶子件，不被它们反引用。 */
 import { esc } from '../core/format.js';
@@ -77,7 +77,7 @@ export function wfManualRunOutcomeHtml(name, r) {
     (noTxt ? chipGo(tr('看 run 详情'), wfRunRouteOf(name, noTxt), 'acc', true, tr('去这次 run 的详情')) : '');
 }
 
-/** 401/403/404 人话映射（401 已由 api 层统一跳登录——此处仍出兜底词形）。 */
+/** 401/403/404 人话映射（401 已由 api 层统一跳登录——此处仍出兜底形态）。 */
 export function wfManualRunErrorOf(r) {
   const st = Number(r && r.status) || 0;
   const reason = String((r && (r.error || (r.data && (r.data.error || r.data.reason)))) || '');
@@ -113,7 +113,7 @@ export async function runManualTrigger(ctx, name, payload = {}, btn = null, resu
   return r;
 }
 
-/** 事件触发型的小面板（复用 htmlModal drawer 词形）。 */
+/** 事件触发型的小面板（复用 htmlModal drawer 形态）。 */
 export function openManualRunPanel(wf, ctx, name) {
   const form = document.createElement('div');
   form.innerHTML = manualRunPanelHtml(wf);

@@ -6,7 +6,7 @@
 // 已删）改为 **release 域 op**——workflow 的 gh-release 节点（unit=connectops）执行时拍一发一：
 //   - git-push：一拍导出（enumerate→写树→有变化才 commit→remote 声明才 push；幂等=水位
 //     无变化零提交零推送）；过滤=scheme docTypes 声明唯一真相源（category=runtime 缺省排除）。
-//   - release-publish：复合发布 op（gh-release 节点声明词形）=①git-push ②委托 connectops-gh
+//   - release-publish：复合发布 op（gh-release 节点声明形态）=①git-push ②委托 connectops-gh
 //     的 release-create（注册表晚期绑定——gh 域逻辑零复制）。gh 连接器缺席=显式失败不静默。
 //
 // 配置：ConnectorOps/global/connectops-docs spec.config {dir, remote}（声明值；dir=导出目标
@@ -60,7 +60,7 @@ func (c *Connector) Type() string { return TypeName }
 // Version 契约实现。
 func (c *Connector) Version() string { return Version }
 
-// Ops op 集（gh-release 节点声明词形=release-publish；git-push 可独立声明为纯推送节点）。
+// Ops op 集（gh-release 节点声明形态=release-publish；git-push 可独立声明为纯推送节点）。
 func (c *Connector) Ops() []string { return []string{"git-push", "release-publish"} }
 
 // ApplyConfig registry 可配置契约（装配层从 ConnectorOps spec.config 现读注入；dir 变更=重建
@@ -173,7 +173,7 @@ func (c *Connector) push(ctx context.Context, releaseTarget string) (repository.
 }
 
 // dailyTag 日 tag 派生（2026-11-28 用户裁决「默认1天做多1个」——v<UTC YYYY.MM.DD>；同日
-// 幂等由 releaseExists 在册检查承担，一天至多一个真发版）。
+// 幂等由 releaseExists 在册检查承担，一天至多一个实际发送版）。
 func dailyTag() string {
 	return "v" + time.Now().UTC().Format("2006.01.02")
 }

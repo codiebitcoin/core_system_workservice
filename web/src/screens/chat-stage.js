@@ -17,7 +17,7 @@ export const STAGE_LABELS = ['背景装配', '预更新草稿', '属性回整'];
 export function stageTabModel(input) {
   const i = input && typeof input === 'object' ? input : {};
   const stages = deriveStageState(i);
-  /* #137：label 可由 scheme 的 stages[].label 驱动（前端零硬编码）；缺席回退基线词形。 */
+  /* #137：label 可由 scheme 的 stages[].label 驱动（前端零硬编码）；缺席回退基线形态。 */
   const labels = Array.isArray(i.labels) && i.labels.length === 3 ? i.labels : STAGE_LABELS;
   const scheme = Array.isArray(i.scheme) ? i.scheme : [];
   return [1, 2, 3].map((n) => {
@@ -41,7 +41,7 @@ export function stageTabModel(input) {
 export function stageBodyHtml(tab) {
   if (!tab) return '<div class="small faint">' + esc(tr('本阶段暂无可展开的过程或产物。')) + '</div>';
   const head = '<div class="chat-stage-detail">' + esc(tab.detail || tr('本阶段暂无记录。')) + '</div>';
-  /* #137：独立会话锚诚实上屏——scheme 未声明/宿主未派生=显式「未派生」。 */
+  /* #137：独立会话锚诚实展示——scheme 未声明/宿主未派生=显式「未派生」。 */
   const sess = tab.sessionId
     ? '<div class="small faint mono" data-cc-stage-session>本段会话：' + esc(tab.sessionId) + '</div>'
     : '<div class="small faint" data-cc-stage-session-off>本段未派生独立会话</div>';
@@ -62,7 +62,7 @@ export function stageBodyHtml(tab) {
   return head + sess + renderStageDocs(tab.artifacts);
 }
 
-/** #233 紧凑用时（13m / 1h 5m / 45s）——状态条「已用」词形（const 箭头=不进 80 函数基线）。 */
+/** #233 紧凑用时（13m / 1h 5m / 45s）——状态条「已用」形态（const 箭头=不进 80 函数基线）。 */
 export const elapsedCompact = (ms) => {
   const total = Math.max(0, Math.floor(Number(ms) || 0));
   if (total < 60000) return Math.round(total / 1000) + 's';
@@ -89,7 +89,7 @@ export function stageTabsHtml(tabs, activeN, cmd, status) {
     ? tr('{n} 步完成').replace('{n}', String(done)) + ' ✓ · ' + cmd.text
     : tr('{n} 步完成').replace('{n}', String(done)) + ' ✓';
   /* #233：统一状态条（进行中 · 第 X/3 步 · 已用 13m + 停止/继续；失败=原因+重试）。
-   * 状态由调用方按真实节点推导（status 缺席=旧词形，既有测试/嵌入面零破坏）。 */
+   * 状态由调用方按真实节点推导（status 缺席=旧形态，既有测试/嵌入面零破坏）。 */
   const st = status && typeof status === 'object' ? status : null;
   let statusHtml = '';
   if (st) {

@@ -21,7 +21,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 )
 
-// DesignDocKind 设计文档索引条目的 kind 段（与 docrepo.ObjectKey 首段同词形）。
+// DesignDocKind 设计文档索引条目的 kind 段（与 docrepo.ObjectKey 首段同形态）。
 const DesignDocKind = "DesignDoc"
 
 // DesignFile 设计文档清单行（docrepo.File 的窄口投影，装配层适配注入）。
@@ -36,10 +36,10 @@ type DesignSource interface {
 	Read(repo, path string) ([]byte, error)
 }
 
-// DesignDocScope 设计文档索引 scope 词形（scope=design/<repo>，issue #200 声明面）。
+// DesignDocScope 设计文档索引 scope 形态（scope=design/<repo>，issue #200 声明面）。
 func DesignDocScope(repo string) string { return "design/" + strings.TrimSpace(repo) }
 
-// DesignDocName 索引 name=仓内相对路径（与 docrepo ObjectKey 尾段同词形，含多级目录）。
+// DesignDocName 索引 name=仓内相对路径（与 docrepo ObjectKey 尾段同形态，含多级目录）。
 func DesignDocName(path string) string { return strings.ReplaceAll(strings.TrimSpace(path), "\\", "/") }
 
 // designIndexedPath 收录规则、概念、连接器设计与系统文档。
@@ -75,7 +75,7 @@ func ParseDesignDoc(repo, path string, content []byte) *Doc {
 	if d.Title == "" {
 		d.Title = designTitleFromPath(name)
 	}
-	// 路径分类 tag（rule/concepts/systems——装配器 ruleRefs 名字词形同源）。
+	// 路径分类 tag（rule/concepts/systems——装配器 ruleRefs 名字形态同源）。
 	d.Tags = append(d.Tags, Tag{Tag: strings.Split(name, "/")[0], TagType: "area"})
 	// frontmatter docType tag（rule_eng.md docType: Rule → doc:rule）。
 	if dt := designFrontDocType(content); dt != "" {
@@ -96,7 +96,7 @@ func designTitleFromPath(path string) string {
 	return strings.TrimSuffix(base, ".md")
 }
 
-// designFrontDocType frontmatter docType 词形（小写化；缺席=空）。
+// designFrontDocType frontmatter docType 形态（小写化；缺席=空）。
 func designFrontDocType(content []byte) string {
 	root, _, _, ok := splitFront(content)
 	if !ok {
@@ -106,8 +106,8 @@ func designFrontDocType(content []byte) string {
 }
 
 // salientKeywords 索引期正文要点抽取（#208-A 扩展）：每个 ##/### 小节标题 + 其后前两行非空正文，
-// 另加全文扫描两类硬约束词——①条款号（R-XXX-n 词形，含分段 token）；②数字约束（「800 行」等
-// 数量+单位对，token 化后与查询词形对齐）。只进索引字段，find 零正文扫描红线不破。
+// 另加全文扫描两类硬约束词——①条款号（R-XXX-n 形态，含分段 token）；②数字约束（「800 行」等
+// 数量+单位对，token 化后与查询形态对齐）。只进索引字段，find 零正文扫描红线不破。
 func salientKeywords(content []byte) []string {
 	lines := strings.Split(string(content), "\n")
 	var b strings.Builder
@@ -140,8 +140,8 @@ func salientKeywords(content []byte) []string {
 	return dedupTokens(out)
 }
 
-// clauseKeywords 全文条款号抽取（R-ENG-7 词形）：小写整 id + 分段 token——查询
-// 「R-ENG-7」经 Tokenize 切成 r/eng/7，两端词形对齐才可命中。
+// clauseKeywords 全文条款号抽取（R-ENG-7 形态）：小写整 id + 分段 token——查询
+// 「R-ENG-7」经 Tokenize 切成 r/eng/7，两端形态对齐才可命中。
 var clauseRe = regexp.MustCompile(`R-[A-Z]{2,8}-\d+`)
 
 func clauseKeywords(text string) []string {
@@ -299,7 +299,7 @@ func (ix *Index) putDesignDoc(d *Doc) {
 	ix.shards.invalidateTagChanges(previous, d)
 }
 
-// docKey 与 Doc.Key 同词形（Remove 侧无 Doc 实例时用）。
+// docKey 与 Doc.Key 同形态（Remove 侧无 Doc 实例时用）。
 func docKey(kind, scope, name string) string { return kind + "/" + scope + "/" + name }
 
 // splitDesignInvolved DesignDoc/<repo>/<path> 拆解（path 含多级 / ，不能用 splitInvolved 尾段当 name）。

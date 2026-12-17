@@ -83,7 +83,7 @@ func TestDefaultSchemes(t *testing.T) {
 func TestMemoryPartitionBudgetAndExpiry(t *testing.T) {
 	ctx := context.Background()
 	// 2026-12-17 完全体切换后默认 TTL=43200——本测试针对 basic 配额语义，显式构造
-	// basic Memory（不依赖默认方案词形）。
+	// basic Memory（不依赖默认方案形态）。
 	e := Effective{Ref: "WorkScheme/global/default", MemoryRef: "MemoryScheme/global/default",
 		Memory: Memory{Enabled: true, Sources: []string{"history", "CtxCache", "session_writeback"},
 			MaxChars: 5000, TTLMinutes: 10080, MaxLessons: 5}}
@@ -174,7 +174,7 @@ func TestNamedMemoryImportAfterRestart(t *testing.T) {
 }
 
 // TestFullMemoryRecall 完全体（mode: full）装配面：相关性门槛过滤 + 概念/规则锚随包 +
-// maxDocs 词形（2026-12-17 用户令「基础方案 + 完全体方案并存」）。
+// maxDocs 形态（2026-12-17 用户令「基础方案 + 完全体方案并存」）。
 func TestFullMemoryRecall(t *testing.T) {
 	ctx := context.Background()
 	obj := func(kind, name string, tags string) *repository.Object {
@@ -196,11 +196,11 @@ func TestFullMemoryRecall(t *testing.T) {
 	if !strings.Contains(text, "DesignDoc/global/ui-pack") {
 		t.Fatalf("ui 命中缺席: %q", text)
 	}
-	// 门槛词形：storage 包与「界面」任务零相关，minRelevance=35 下不该入正文段。
+	// 门槛形态：storage 包与「界面」任务零相关，minRelevance=35 下不该入正文段。
 	if strings.Contains(text, "storage-pack") {
 		t.Fatalf("零相关条目越过门槛: %q", text)
 	}
-	// basic 词形回归：同索引同白名单，零相关白名单条目仍随包（既有口径零翻转）。
+	// basic 形态回归：同索引同白名单，零相关白名单条目仍随包（既有口径零翻转）。
 	basic := e
 	basic.Memory = Memory{Enabled: true, Sources: []string{"CtxCache"}, MaxChars: 5000, TTLMinutes: 10080}
 	btext, _ := basic.Recall(ctx, historySource{}, ix, "", "界面装配怎么改", "", []string{"DesignDoc/global/ui-pack"}, time.Now().UTC())

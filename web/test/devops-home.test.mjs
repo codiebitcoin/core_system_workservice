@@ -134,7 +134,7 @@ test('发送=scheme 调用：create 带 {agent,scope} → send → 进会话屏'
   }
 });
 
-test('空消息不发；创建失败显式词形（不静默）', async () => {
+test('空消息不发；创建失败显式形态（不静默）', async () => {
   const prev = globalThis.window;
   let created = 0;
   globalThis.window = {

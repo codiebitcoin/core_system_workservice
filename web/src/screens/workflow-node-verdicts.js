@@ -1,8 +1,8 @@
 /* workflow-node-verdicts.js —— #353 产物面可复盘拆分件（workflow-parts 行数守护 R-ENG-7
  * 的拆分件，零 DOM 依赖——node 单测机械直测口径）：
- *   - wfNodeVerdictsHtml：run.nodeVerdicts 按节点过滤出「节点判词」卡（word 徽标+因由
- *     mono 全文——判据「每节点判了什么、为什么」直接在节点卡可读，不再 history/日志考古）；
- *   - wfNodeBriefingRef：briefing 输入面侧车锚（run<N>-<node>-briefing 词形）——派发会话
+ *   - wfNodeVerdictsHtml：run.nodeVerdicts 按节点过滤出「节点判定结论」卡（word 徽标+原因
+ *     mono 全文——判据「每节点判定内容、为什么」直接在节点卡可读，不再 history/日志考古）；
+ *   - wfNodeBriefingRef：briefing 输入面侧车锚（run<N>-<node>-briefing 形态）——派发会话
  *     当时的 briefing/contextPack/job 全文留档入口；
  *   - wfNodeRawSessionRefClean：会话实录锚。 */
 
@@ -18,7 +18,7 @@ const VERDICT_KIND = {
   'service-failed': 'danger',
 };
 
-/** #353 节点终态判词行（run.nodeVerdicts 按 node.key/name 双词形匹配，与 llmSnapshots
+/** #353 节点终态判定结论行（run.nodeVerdicts 按 node.key/name 双形态匹配，与 llmSnapshots
  * 同款匹配口径）：缺席=空串。 */
 export function wfNodeVerdictsHtml(run, node) {
   const list = Array.isArray(run && run.nodeVerdicts) ? run.nodeVerdicts : [];
@@ -36,10 +36,10 @@ export function wfNodeVerdictsHtml(run, node) {
     (v.note ? '<pre class="mono small kx-white-space-pre-wrap kx-word-break-break-word kx-margin-4px-0-0 kx-background-rgba-0-0-0-03 kx-border-radius-6px kx-padding-6px">' + esc(String(v.note)) + '</pre>' : '') +
     '</div>').join('');
   return '<div class="mt-15" data-rn-verdicts="' + esc(key || name) + '"><div class="panel-h">' +
-    esc(tr('节点判词（终态判定与因由）')) + '</div>' + body + '</div>';
+    esc(tr('节点判定结论（终态判定与原因）')) + '</div>' + body + '</div>';
 }
 
-/** #353 briefing 输入面侧车锚（run.rawSessions[] 中 run<N>-<node>-briefing 词形）：
+/** #353 briefing 输入面侧车锚（run.rawSessions[] 中 run<N>-<node>-briefing 形态）：
  * 派发会话当时看到什么（briefing/contextPack/job 全文）——节点抽屉「输入面」层展开入口。
  * 匹配同 #331 会话锚口径（node.key 优先、name 兜底）；缺席=null。 */
 export function wfNodeBriefingRef(run, node) {
@@ -51,8 +51,8 @@ export function wfNodeBriefingRef(run, node) {
     ((key && String(rs.node || '') === key) || (name && String(rs.node || '') === name))) || null;
 }
 
-/** #331 会话实录锚（剔除 #353 briefing 词形——briefing 是输入面留痕不是会话实录，
- * 两词形互）。 */
+/** #331 会话实录锚（剔除 #353 briefing 形态——briefing 是输入面留痕不是会话实录，
+ * 两形态互）。 */
 export function wfNodeRawSessionRefClean(run, node) {
   const list = (Array.isArray(run && run.rawSessions) ? run.rawSessions : [])
     .filter((rs) => rs && !/-briefing$/.test(String(rs.docName || '')));
@@ -62,7 +62,7 @@ export function wfNodeRawSessionRefClean(run, node) {
   return list.find((rs) => rs && ((key && String(rs.node || '') === key) || (name && String(rs.node || '') === name))) || null;
 }
 
-/** #353 字节词形（briefing 侧车大小标注）。 */
+/** #353 字节形态（briefing 侧车大小标注）。 */
 export function fmtVerdictBytes(n) {
   const v = Number(n) || 0;
   if (v >= 1048576) return (v / 1048576).toFixed(1) + 'MB';
@@ -70,7 +70,7 @@ export function fmtVerdictBytes(n) {
   return v + 'B';
 }
 
-/** #353 时刻词形（判词行——RFC3339Nano 前 19 位人读）。 */
+/** #353 时刻形态（判定结论行——RFC3339Nano 前 19 位人读）。 */
 export function fmtVerdictTime(at) {
   return String(at || '').slice(0, 19).replace('T', ' ');
 }

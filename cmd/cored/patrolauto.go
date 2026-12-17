@@ -1,9 +1,9 @@
-// patrolauto.go —— 孵化器巡检闭环（issue #34）装配半边：把 cored 既有的 run 投影环与
+// patrolauto.go —— 预备器巡检闭环（issue #34）装配半边：把 cored 既有的 run 投影环与
 // ops DB 事件归档喂给 patrol.Engine，按显式旗标挂定时任务，产出 [auto-audit] issue 草稿
-// 与（可选）GhIssueEvent 孵化批次事件。
+// 与（可选）GhIssueEvent 预备批次事件。
 //
 // 保守默认（防误触发——issue #34 曾被 judge 判 defer 的根因）：interval=0 关断、dry-run
-// 草稿、PublishEvents=false。真发+事件需部署侧显式双开；状态文件只落部署侧绝对路径。
+// 草稿、PublishEvents=false。实际发送+事件需部署侧显式双开；状态文件只落部署侧绝对路径。
 // 只在本文件做装配，不改 workflow/approvaldiff/web 任何行为面。
 package main
 
@@ -24,10 +24,10 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
-// autoAuditRoundTimeout 单轮巡检上限（采集+提 issue 走 gh CLI 常规秒级；超时=显式失败，下一拍重试）。
+// autoAuditRoundTimeout 单轮巡检上限（采集+提 issue 走 gh CLI 常规秒级；超时=显式失败，下一轮重试）。
 const autoAuditRoundTimeout = 60 * time.Second
 
-// autoAuditRunSampleCap 单轮纳入的 run 样本上限（只读现势环，防异常大环撑爆 body）。
+// autoAuditRunSampleCap 单轮纳入的 run 样本上限（只读当前环，防异常大环撑爆 body）。
 const autoAuditRunSampleCap = 50
 
 // autoAuditWatchdogTypes 看门狗/活性日志类型集（与 scheme.yaml eventTypes 行同源；
@@ -44,7 +44,7 @@ var autoAuditInboxClasses = map[string]bool{
 
 // openIncubationIssues 经 connectops-gh issue-list op 读 open needs-triage issue 号码
 // （升序可复现，客户端再按 state/labels 过滤一遍防连接器忽略筛选参数）。连接器/op 缺席、
-// 调用或回执解析失败=显式 error，调用方只告警、本拍零补发（不因读失败伪造停滞）。
+// 调用或回执解析失败=显式 error，调用方只告警、本轮零补发（不因读失败伪造停滞）。
 func openIncubationIssues(ctx context.Context, owner, repo string) ([]int64, error) {
 	c, ok := connectors.LookupOpsConnector("connectops-gh")
 	if !ok || !connectors.HasOp(c, "issue-list") {
@@ -96,7 +96,7 @@ func openIncubationIssues(ctx context.Context, owner, repo string) ([]int64, err
 	return refs, nil
 }
 
-// setupAutoAuditPatrol 装配孵化器巡检作业；返回 stderr 装配锚词形。
+// setupAutoAuditPatrol 装配预备器巡检作业；返回 stderr 装配锚形态。
 // 参数均为 cored 既有装配件（bus/run 投影/ops DB/旗标桶）——零新 HTTP face、零新 store。
 func setupAutoAuditPatrol(fl *coredFlags, bus *eventbus.Bus, store *opslog.SQLiteStore, runs *workflow.RunLog) string {
 	interval := *fl.AutoAuditInterval
@@ -113,7 +113,7 @@ func setupAutoAuditPatrol(fl *coredFlags, bus *eventbus.Bus, store *opslog.SQLit
 	if !*fl.AutoAuditDryRun {
 		c, ok := connectors.LookupOpsConnector("connectops-gh")
 		if !ok || !connectors.HasOp(c, "issue-create") {
-			return "no-connector(connectops-gh/issue-create 未装配——真发不静默降级为草稿)"
+			return "no-connector(connectops-gh/issue-create 未装配——实际发送不静默降级为草稿)"
 		}
 		sink = &patrol.OpsIssueSink{Connector: c}
 		sinkWord = "gh-ops(issue-create)"
@@ -136,11 +136,11 @@ func setupAutoAuditPatrol(fl *coredFlags, bus *eventbus.Bus, store *opslog.SQLit
 		Opts: opts, Seen: seen, Sink: sink,
 		Bus: bus, // dry-run/events=off 时 Engine.Round 内双重闸挡住发布
 		Logf: func(f string, a ...any) {
-			fmt.Fprintf(os.Stderr, "cored: 孵化巡检 "+f+"\n", a...)
+			fmt.Fprintf(os.Stderr, "cored: 预备巡检 "+f+"\n", a...)
 		},
 	}
 	// 采集纯函数：run 投影环 + ops DB event_log 归档 → 快照（只读，零写面）；任何读失败
-	// 只记可见 stderr 注记，样本降级为空——下一拍照常到点，不因单源缺口停摆。
+	// 只记可见 stderr 注记，样本降级为空——下一轮照常到点，不因单源缺口停摆。
 	collect := func(now time.Time) patrol.AuditSnapshot {
 		snap := patrol.AuditSnapshot{At: now}
 		if runs != nil {
@@ -163,7 +163,7 @@ func setupAutoAuditPatrol(fl *coredFlags, bus *eventbus.Bus, store *opslog.SQLit
 			}
 			logs, err := store.QueryEvents(opslog.EventQuery{Since: now.Add(-window), Limit: opslog.MaxEventLimit})
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "cored: 孵化巡检事件归档读取失败（watchdog/inbox 样本缺席，下一拍重试）: %v\n", err)
+				fmt.Fprintf(os.Stderr, "cored: 预备巡检事件归档读取失败（watchdog/inbox 样本缺席，下一轮重试）: %v\n", err)
 			} else {
 				inboxCount := map[string]int{}
 				for _, l := range logs {
@@ -191,12 +191,12 @@ func setupAutoAuditPatrol(fl *coredFlags, bus *eventbus.Bus, store *opslog.SQLit
 	probeWord := "off"
 	var probe *patrol.IncubationProbe
 	if fl.IncubatorLiveness != nil && *fl.IncubatorLiveness {
-		probe = patrol.NewIncubationProbe(opts.Repo, 0, bus) // 0=缺省 2 拍停滞判据
+		probe = patrol.NewIncubationProbe(opts.Repo, 0, bus) // 0=缺省 2 轮停滞判据
 		probeWord = "on"
 	}
-	// 巡检是常驻保险丝：cored 进程退出即止（与 patrol ticker 同款生命周期，零新退场面）。
+	// 巡检是常驻保险机制：cored 进程退出即止（与 patrol ticker 同款生命周期，零新退场面）。
 	go func() {
-		defer func() { _ = recover() }() // 任何 panic 不拖垮 cored，下一拍照常到点
+		defer func() { _ = recover() }() // 任何 panic 不拖垮 cored，下一轮照常到点
 		tk := time.NewTicker(interval)
 		defer tk.Stop()
 		for now := range tk.C {
@@ -206,25 +206,25 @@ func setupAutoAuditPatrol(fl *coredFlags, bus *eventbus.Bus, store *opslog.SQLit
 			if probe == nil {
 				continue
 			}
-			// 活性判据：started 锚 + open needs-triage 计数。任一采集失败=本拍零补发，
-			// 不因读缺口伪造停滞（缺口只记 stderr，下一拍照常到点）。
+			// 活性判据：started 锚 + open needs-triage 计数。任一采集失败=本轮零补发，
+			// 不因读缺口伪造停滞（缺口只记 stderr，下一轮照常到点）。
 			started := int64(0)
 			if runs != nil {
 				started = runs.State().Started
 			}
 			refs, err := openIncubationIssues(context.Background(), opts.Owner, opts.Repo)
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "cored: 孵化活性探针 issue-list 读取失败（本拍零补发）: %v\n", err)
+				fmt.Fprintf(os.Stderr, "cored: 预备活性探针 issue-list 读取失败（本轮零补发）: %v\n", err)
 				refs = nil
 			}
 			res, err := probe.Observe(patrol.IncubationSnapshot{
 				At: now, Started: started, OpenNeedsTriage: len(refs), IssueRefs: refs,
 			})
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "cored: 孵化活性探针出站失败（缺口可见）: %v\n", err)
+				fmt.Fprintf(os.Stderr, "cored: 预备活性探针出站失败（缺口可见）: %v\n", err)
 			}
 			if res.Revived || res.Escalated {
-				fmt.Fprintf(os.Stderr, "cored: 孵化活性探针停滞补发：%s\n", res.Reason)
+				fmt.Fprintf(os.Stderr, "cored: 预备活性探针停滞补发：%s\n", res.Reason)
 			}
 		}
 	}()

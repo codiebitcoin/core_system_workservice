@@ -14,7 +14,7 @@ test('块骨架：未读数前显「现读…」，不填 0', () => {
   const html = hostMetricBlockHtml();
   assert.match(html, /data-host-metrics/, '挂载容器在册');
   assert.match(html, /本机资源现读…/);
-  assert.doesNotMatch(html, />0%</, '不画假 0 冒充机器空闲');
+  assert.doesNotMatch(html, />0%</, '不画假 0 谎称机器空闲');
 });
 
 test('读数四格带单位：CPU 一位小数 / 内存 used-total / 网速 / 时长不裸秒', () => {
@@ -34,7 +34,7 @@ test('读数四格带单位：CPU 一位小数 / 内存 used-total / 网速 / �
   assert.match(cells, /61%/, '磁盘占用在册（个人最常被撑爆的一项）');
   assert.match(cells, /120 GB \/ 196\.6 GB/, '磁盘 used/total 带单位');
   assert.doesNotMatch(cells, /GB · \//, '根分区不显示裸 /');
-  assert.doesNotMatch(cells, /300\.046|277636/, '原始浮点不直接上屏');
+  assert.doesNotMatch(cells, /300\.046|277636/, '原始浮点不直接展示');
 });
 
 test('读失败/不可用各自成态：501 说不可用，其余报 HTTP 码且转义', () => {

@@ -30,7 +30,7 @@ internal/
                  #268 mariadb=每 sqlite 库对应一个 MariaDB database：--docs-db→docs、
                  --ops-db→ops、--secrets-db→secrets；DSN 亦可 CORE_SYSTEM_DB_DSN 统一给）
   apply/         唯一写路径：scheme 准入→权限准入→乐观锁→git commit + ops DB 双写 + DocApplied 必发
-  draft/         草稿缓存（编辑与发布分离：代改代审先落稿，apply 落真实差异后清空）
+  draft/         草稿缓存（编辑与发布分离：代改代审先写入，apply 落真实差异后清空）
   eventbus/      事件队列：dedupKey 聚合、dispatch 路由、死信
   workflow/      Workflow 引擎（v0.8 吸收 Loop：触发规则+态机+刹车+成本，A41）
   permission/    权限系统 v0.9（Role/Group 对象装载 + 请求级主体 Check + A44 硬规则）
@@ -58,7 +58,7 @@ internal/workflow/ Workflow 引擎（v0.8 吸收 Loop：触发规则+态机+刹�
 
 **单一真相**：迁移后上表三行源码只改独立仓；主仓对应路径为 git submodule（只 pin commit，禁改源码）。漂移对账=`git submodule status` 三 pin 干净 + 各仓 `MIGRATION.sha256` 全 OK。
 
-**clone 后初始化**：`git submodule update --init --recursive`（CI/build 同此步，随后 `go build ./... && go vet ./... && go test ./...`；非 Mac 开发机跑测试需带 `CORE_SYSTEM_SCHEME=<本机>/core_design/core/scheme.yaml`——测试缺省词形是 Mac 布局绝对路径，env 覆盖为既有契约）。三条 submodule 均为**不带 go.mod 的 Go 源码镜像**，纳入主仓同一 Go module 编译；自带 go.mod 会让主仓 `./...` 跳过该包、破坏编译，不要加。
+**clone 后初始化**：`git submodule update --init --recursive`（CI/build 同此步，随后 `go build ./... && go vet ./... && go test ./...`；非 Mac 开发机跑测试需带 `CORE_SYSTEM_SCHEME=<本机>/core_design/core/scheme.yaml`——测试缺省形态是 Mac 布局绝对路径，env 覆盖为既有契约）。三条 submodule 均为**不带 go.mod 的 Go 源码镜像**，纳入主仓同一 Go module 编译；自带 go.mod 会让主仓 `./...` 跳过该包、破坏编译，不要加。
 
 ## 会话附件与 Office 预览
 
@@ -96,7 +96,7 @@ corectl tick          # = 发布 ReconcileTick（系统事件触发 core-workflo
 
 审批信号族（`ApprovalNeeded` / `ApprovalGranted` / `ApprovalRejected`）是 run 域迁移事件，不是新对账触发。定向口径：
 
-- **`run`（事件投影为 `targetRun`）> 0 是一等锚**：按 run 序号直接定位并只作用该 run，调用方**不必**知道 `involved` 的 `Workflow/<scope>/<name>` 三段词形；`involved` 省略/空/非该词形均不阻断定向（per-run 批准语义上完全成立）。仅当 `involved` 恰为合法 Workflow 锚时，退化为一致性校验——与命中 run 的 `workflow` 不符=不作用。
+- **`run`（事件投影为 `targetRun`）> 0 是一等锚**：按 run 序号直接定位并只作用该 run，调用方**不必**知道 `involved` 的 `Workflow/<scope>/<name>` 三段形态；`involved` 省略/空/非该形态均不阻断定向（per-run 批准语义上完全成立）。仅当 `involved` 恰为合法 Workflow 锚时，退化为一致性校验——与命中 run 的 `workflow` 不符=不作用。
 - **`run` = 0（缺省）**：仍按 `involved=Workflow/<scope>/<name>` 寻径，作用于该锚最新挂起 run；空/非锚 involved=零作用（旧口径不变）。
 - **缺口可见**：结构性零作用（无锚 / `targetRun` 无此挂起 run / 锚不符 / 无迁移边）累加 `signalMissed`（`GET /v1/workflows/runs` 可查），并由 cored 回执一条 `level=warn` 事件（`dedupKey`=原事件 ID）+ stderr 告警。批准不再静默丢失、挂到 6h 审批超时闸被误判为「人未批」。
 
@@ -111,14 +111,14 @@ corectl tick          # = 发布 ReconcileTick（系统事件触发 core-workflo
 
 `GET /v1/doc-history/{kind}/{name}?scope=s` 的逐次账按 **每版一行** 记账（R-DOC-7 规则 4）：
 凡产生新 `resourceVersion` 的写——普通 apply、`fromDraft` 稿→面、回滚式改写——都在同一事务内
-落一行 `rev=新 rv` / `fieldManager=本次写者` / `at=落库时刻` / `content=该版正文逐字节`。
+落一行 `rev=新 rv` / `fieldManager=本次写者` / `at=入库时刻` / `content=该版正文逐字节`。
 因此对象现值 rv=N 时账面恰有 rev=1..N 全行，不存在「最新一次改动查不到」的缺口。
 
-明确不落账的写路径（口径边界，均**未产生新版本**，不属漏账）：
+明确不入库的写路径（口径边界，均**未产生新版本**，不属漏账）：
 - `noop`（幂等重入：内容规范文本与现行一致）与 `conflict`（乐观锁失败）：无新版本产生；
 - 种子导入（`SeedFromLayout`）：导入对象自**导入版本**起算一行（`fieldManager=seed:import`），
   导入前的历史版本正文布局未提供，不伪造占位行；
-- 删除（`delete`）：被删版本在写入时已落账，删除不再重复插同 rev 行（历史库无账行时补兜底行）。
+- 删除（`delete`）：被删版本在写入时已入库，删除不再重复插同 rev 行（历史库无账行时补兜底行）。
 
 元数据显示：`创建` 取逐次账最早一行时刻，`最近提交` 取最新一行时刻/写者（账按 rev 降序返回），
 两端不取反，避免「创建晚于最近提交」的时间线倒挂（issue #23）。

@@ -1,5 +1,5 @@
-// plansession_adapter_test.go —— issue #52：Scheme adapter planSession 声明投影（词形
-// {enabled, agent, outputs}）——缺席/损坏=ok=false 零翻转，不把空声明冒充点亮。
+// plansession_adapter_test.go —— issue #52：Scheme adapter planSession 声明投影（形态
+// {enabled, agent, outputs}）——缺席/损坏=ok=false 零翻转，不把空声明谎称点亮。
 package scheme
 
 import "testing"

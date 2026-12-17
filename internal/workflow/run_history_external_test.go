@@ -28,7 +28,7 @@ func TestAppendHistoryExternalRollbackRow(t *testing.T) {
 	got := runs.State().Runs[0]
 	last := got.History[len(got.History)-1]
 	if last.On != "rollback" || last.Note != "已回滚 2 项（容器 1 / 镜像 1）" {
-		t.Fatalf("history 行词形不符：%+v", last)
+		t.Fatalf("history 行形态不符：%+v", last)
 	}
 	if last.From != last.To || last.From != got.Phase {
 		t.Fatalf("回滚留痕不应伪造相位迁移：%+v phase=%s", last, got.Phase)

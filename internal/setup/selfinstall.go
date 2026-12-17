@@ -24,7 +24,7 @@ import (
 // SelfImageRepo CI 构建的公开镜像（.github/workflows/build-image.yml push 的同一仓库）。
 const SelfImageRepo = "ghcr.io/friddle-self-recursive-agent/cored"
 
-// DigestResolver 镜像 digest 读面（DockerExec 实现；nil=无真执行面，模板只能用 tag）。
+// DigestResolver 镜像 digest 读面（DockerExec 实现；nil=无实际执行面，模板只能用 tag）。
 type DigestResolver interface {
 	ImageDigest(ctx context.Context, image string) (string, error)
 }
@@ -34,7 +34,7 @@ type DigestResolver interface {
 func SelfInstallTemplate(digest string) Component {
 	digest = strings.TrimSpace(digest)
 	image := SelfImageRepo + ":latest"
-	why := "本系统自身（cored + sqlite 文档库）：镜像来自 CI 产物，latest 可能漂移——真执行面会解析 digest"
+	why := "本系统自身（cored + sqlite 文档库）：镜像来自 CI 产物，latest 可能漂移——实际执行面会解析 digest"
 	if digest != "" {
 		image = SelfImageRepo + "@" + digest
 		why = "本系统自身（cored + sqlite 文档库）：镜像已固定到 CI 产物 digest " + shortDigest(digest)
@@ -46,7 +46,7 @@ func SelfInstallTemplate(digest string) Component {
 		// 宿主端口 36711（CORE_SYSTEM_ADDR=0.0.0.0:36711）；容器内同端口。
 		Ports:         []int{36711},
 		ContainerPort: 36711,
-		// 三个数据卷（容器路径 /data/{docs,ops,scheme}）+ Docker socket（真执行面）。
+		// 三个数据卷（容器路径 /data/{docs,ops,scheme}）+ Docker socket（实际执行面）。
 		// 命名卷跨升级保留；不把数据放在容器可写层里。
 		Volumes: []string{
 			"cored-docs:/data/docs",
@@ -58,7 +58,7 @@ func SelfInstallTemplate(digest string) Component {
 			"TZ=Asia/Shanghai",
 			"CORE_SYSTEM_ADDR=0.0.0.0:36711",
 		},
-		// 必需旗标与手工 compose 同源（#243 issue 原文）：文档库/ops/秘密库/真执行/scheme。
+		// 必需旗标与手工 compose 同源（#243 issue 原文）：文档库/ops/秘密库/实际执行/scheme。
 		Command: []string{
 			"--docs", "/data/docs",
 			"--docs-backend", "sqlite",
@@ -144,7 +144,7 @@ func (s *Service) Upgrade(ctx context.Context) (State, error) {
 	taskName := "upgrade-" + s.now().Format("20060102-150405")
 	if s.Applier != nil {
 		if err := s.applyTask(ctx, taskName, target, scale, comps); err != nil {
-			return s.failState(fmt.Errorf("升级 Task 对象落库失败——%w", err))
+			return s.failState(fmt.Errorf("升级 Task 对象入库失败——%w", err))
 		}
 	}
 	runID := int64(0)

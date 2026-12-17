@@ -4,7 +4,7 @@
 // RunLog.OnRunBatch 钩子（引擎锁内收集、锁外回调）→ eventpub.PublishAs 主干发布：
 // type=RunBatchDone、involved=Workflow/<scope>/<name>（scope 取 run.Owner，越词兜底
 // global——circuit_broken.go 同口径）、dedup=run-batch:<n>（terminalCount 倍数——事件账
-// 同批聚合防重发）。发布失败=非权威 stderr 可见，不翻转计数（终态账面在 run 投影/runs
+// 同批聚合防重复发）。发布失败=非权威 stderr 可见，不翻转计数（终态账面在 run 投影/runs
 // 查询面权威在案，事件仅分析链可见性——workflow-session-analysis route 定向）。
 package main
 
@@ -32,7 +32,7 @@ func runBatchDoneHook(bus *eventbus.Bus, sch *scheme.Scheme, logf func(string, .
 		if _, err := pub.PublishAs(eventpub.Request{
 			Type:     "RunBatchDone",
 			Involved: "Workflow/" + scope + "/" + lastRun.Workflow,
-			Note:     "每 " + fmt.Sprint(workflow.RunBatchSize) + " 条 run 终态批量上报：进程内累计终态 " + fmt.Sprint(terminalCount) + " 条（终态词形 converged/failed——cancelled/rejected 落 failed 计入）",
+			Note:     "每 " + fmt.Sprint(workflow.RunBatchSize) + " 条 run 终态批量上报：进程内累计终态 " + fmt.Sprint(terminalCount) + " 条（终态形态 converged/failed——cancelled/rejected 落 failed 计入）",
 			DedupKey: fmt.Sprintf("run-batch:%d", terminalCount),
 		}, eventpub.SourceSystem); err != nil && logf != nil {
 			logf("RunBatchDone 事件发布失败（非权威，终态账面在 run 投影）: %v", err)

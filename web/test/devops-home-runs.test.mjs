@@ -4,7 +4,7 @@
 //
 // 三个锚：① 域过滤（devops 域 run 显示、core/其他域 run 不显示；workflow 对象
 //   scope/labels 声明优先，内置名单只做兜底）；② 行点击就地展开、location.hash 不变；
-//   ③ 空态诚实词形。
+//   ③ 空态诚实形态。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -120,7 +120,7 @@ test('入口卡点击=滚到内嵌块（不路由）；shell 里内嵌块槽位�
 
 /* ---------- ③ 空态 ---------- */
 
-test('空态诚实：devops 域无 run 或全被过滤掉时给显式词形', () => {
+test('空态诚实：devops 域无 run 或全被过滤掉时给显式形态', () => {
   const empty = devopsRunsHtml([], []);
   assert.match(empty, /devops 域暂无 workflow 运行记录/);
   const filtered = devopsRunsHtml([{ workflow: 'gh-issue-trigger', run: 1, status: 'failed' }], []);

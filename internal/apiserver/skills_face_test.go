@@ -1,4 +1,4 @@
-// skills_face_test.go —— #261 控制台 Skill 面词形：
+// skills_face_test.go —— #261 控制台 Skill 面形态：
 // 清单/单条/草稿只读；落盘与启停走 --allow-apply + global/write 权限门；dry-run 只投影步骤。
 package apiserver
 

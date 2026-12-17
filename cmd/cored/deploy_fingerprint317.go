@@ -5,7 +5,7 @@
 // 部署面从仓 install.sh 安装；本文件=部署面启动时对账装置——cored 启动即按同一清单逐文件
 // sha256 对账（~/bin vs 仓内），漂移即告警日志（缺口可见；不阻断启动零翻转）。
 //
-// 红线自检：清单=connectors/dsh/install.sh 同一份 ARTIFACTS 词形（声明面单一事实——两处
+// 红线自检：清单=connectors/dsh/install.sh 同一份 ARTIFACTS 形态（声明面单一事实——两处
 // 逐文件同口径）；代码只做通用解释器（对 deploy 面/仓面两路径逐文件 hash 对比，无业务分支）。
 package main
 
@@ -19,7 +19,7 @@ import (
 )
 
 // deployFingerprintArtifacts317 #317 指纹对账清单——与 connectors/dsh/install.sh 的
-// ARTIFACTS 同一份词形（部署安装与启动巡检逐文件同口径；增删文件两处同步改）。
+// ARTIFACTS 同一份形态（部署安装与启动巡检逐文件同口径；增删文件两处同步改）。
 var deployFingerprintArtifacts317 = []string{
 	"service-session.mjs",
 	"service-session.sh",
@@ -47,7 +47,7 @@ func fileSHA256Hex256(path string) (string, error) {
 func repoHostArtifactsDir317() string {
 	if v := strings.TrimSpace(os.Getenv("CORE_SYSTEM_HOST_ARTIFACTS_REPO_DIR")); v != "" {
 		// 显式 env 指向非目录/不存在路径 → 不可解析=零对账（诚实缺席，不猜路径；
-		// 包装层落跳过词形，比矩阵四连缺席噪声更可见）。
+		// 包装层落跳过形态，比矩阵四连缺席噪声更可见）。
 		if st, err := os.Stat(v); err == nil && st.IsDir() {
 			return v
 		}
@@ -82,7 +82,7 @@ func checkDeployFingerprint317(logf func(string, ...any)) bool {
 }
 
 // fingerprint317Report 对账矩阵：部署面 vs 仓内逐文件 sha256 比对，drifted=true 有任一
-// 漂移/缺席；日志词形「[deploy-fingerprint]」（巡检锚）。目录参数化——测试可注入隔离夹具。
+// 漂移/缺席；日志形态「[deploy-fingerprint]」（巡检锚）。目录参数化——测试可注入隔离夹具。
 func fingerprint317Report(logf func(string, ...any), deployDir, repoDir string) bool {
 	drifted := false
 	for _, name := range deployFingerprintArtifacts317 {
@@ -113,7 +113,7 @@ func fingerprint317Report(logf func(string, ...any), deployDir, repoDir string) 
 	return drifted
 }
 
-// short317 hash 前十六位（对账日志词形——与 install.sh 打印前缀同宽）。
+// short317 hash 前十六位（对账日志形态——与 install.sh 打印前缀同宽）。
 func short317(hexHash string) string {
 	if len(hexHash) > 16 {
 		return hexHash[:16]

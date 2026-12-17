@@ -1,6 +1,6 @@
 /* issue474-dev-header-once.test.mjs —— #474 dev 工作台双页头修复验收：
  * 页头「dev 工作台/正在跑什么…」只渲染一次——screenHead 只在 devShellHtml（壳层），
- * renderDevHtml（注水体）零 screenHead；壳+注水拼接后 h1 词形全集恰好一次。 */
+ * renderDevHtml（注水体）零 screenHead；壳+注水拼接后 h1 形态全集恰好一次。 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setLocale } from '../src/core/i18n.js';

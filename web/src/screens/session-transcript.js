@@ -148,7 +148,7 @@ export function parseSessionTurns(model) {
       uncaptured: false, uncapturedReason: '', sessionMeta };
   }
   // 2026-12-17 用户实证（run761「会话输入」未捕获正文）：briefing 留档（spec.briefing/
-  // contextPackText，#353）无 prompt/transcript 词形——结构化字段转轮次呈现，不再「未捕获」。
+  // contextPackText，#353）无 prompt/transcript 形态——结构化字段转轮次呈现，不再「未捕获」。
   const briefing = m.briefing && typeof m.briefing === 'object' ? m.briefing : null;
   if (briefing) {
     const bTurns = [];

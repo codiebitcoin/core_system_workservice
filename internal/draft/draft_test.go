@@ -44,7 +44,7 @@ func TestPutGetRoundTripAndCopyIsolation(t *testing.T) {
 	s := NewStore(nil)
 	d := draftOf("core-headless", 2)
 	if err := s.Put(d); err != nil {
-		t.Fatalf("落稿: %v", err)
+		t.Fatalf("写入: %v", err)
 	}
 	got, err := s.Get("Agent", "global", "core-headless")
 	if err != nil {
@@ -59,7 +59,7 @@ func TestPutGetRoundTripAndCopyIsolation(t *testing.T) {
 	if bytes.Equal(again.Content, got.Content) {
 		t.Fatal("Get 应返回副本（缓存正文被读面污染）")
 	}
-	// 落稿侧同源隔离：传入对象后续改动不回写缓存。
+	// 写入侧同源隔离：传入对象后续改动不回写缓存。
 	d.Content[0] = '#'
 	third, _ := s.Get("Agent", "global", "core-headless")
 	if third.Content[0] == '#' {
@@ -99,7 +99,7 @@ func TestListSortedAndDiscard(t *testing.T) {
 	s := NewStore(nil)
 	for _, n := range []string{"zed", "alpha", "mid"} {
 		if err := s.Put(draftOf(n, 1)); err != nil {
-			t.Fatalf("落稿 %s: %v", n, err)
+			t.Fatalf("写入 %s: %v", n, err)
 		}
 	}
 	list := s.List()
@@ -176,10 +176,10 @@ func TestPutDeleteWriteThrough(t *testing.T) {
 	f := &fakePersistence{}
 	s := NewStore(&Options{Persistence: f})
 	if err := s.Put(draftOf("core-headless", 2)); err != nil {
-		t.Fatalf("落稿: %v", err)
+		t.Fatalf("写入: %v", err)
 	}
 	if len(f.puts) != 1 || f.puts[0] != "Agent/global/core-headless" {
-		t.Fatalf("落稿应写穿一次: %+v", f.puts)
+		t.Fatalf("写入应写穿一次: %+v", f.puts)
 	}
 	time.Sleep(2 * time.Millisecond)
 	if err := s.Put(draftOf("core-headless", 5)); err != nil { // 覆稿=写穿 upsert
@@ -194,10 +194,10 @@ func TestPutDeleteWriteThrough(t *testing.T) {
 	if len(f.dels) != 1 || f.dels[0] != "Agent/global/core-headless" {
 		t.Fatalf("弃稿应写穿删除: %+v", f.dels)
 	}
-	// 写穿失败=落稿失败（可见即已持久：内存不动，重启恢复不丢稿也不多稿）。
+	// 写穿失败=写入失败（可见即已持久：内存不动，重启恢复不丢稿也不多稿）。
 	f.failPut = true
 	if err := s.Put(draftOf("blocked", 1)); err == nil {
-		t.Fatal("写穿失败应上抛")
+		t.Fatal("写穿失败应上报")
 	}
 	if s.Len() != 0 {
 		t.Fatalf("写穿失败内存不应入稿: Len=%d", s.Len())
@@ -230,7 +230,7 @@ func TestRestoreFromPersistence(t *testing.T) {
 		t.Fatalf("恢复稿回读: %v %+v", err, got)
 	}
 	if !got.CreatedAt.Equal(created) || !got.UpdatedAt.Equal(updated) {
-		t.Fatalf("恢复应保留落稿时间戳: %+v", got)
+		t.Fatalf("恢复应保留写入时间戳: %+v", got)
 	}
 	// 整表替换语义：恢复前在内存的稿不留（恢复后内存态=持久化面现态，确定性）。
 	if err := s.Put(draftOf("pre-restore", 1)); err != nil {
@@ -261,7 +261,7 @@ func TestSupersedeConvergesAnchor(t *testing.T) {
 		d := draftOf(n, 1)
 		d.Anchor = anchor
 		if err := s.Put(d); err != nil {
-			t.Fatalf("落稿 %s: %v", n, err)
+			t.Fatalf("写入 %s: %v", n, err)
 		}
 	}
 	other := draftOf("other", 1)
@@ -356,7 +356,7 @@ func TestSupersedeWriteThrough(t *testing.T) {
 	}
 	f.failPut = true
 	if _, _, err := s.Supersede(anchor, "Agent", "global", "p-4", "op", "r"); err == nil {
-		t.Fatal("写穿失败应上抛")
+		t.Fatal("写穿失败应上报")
 	}
 	p3, _ := s.Get("Agent", "global", "p-3")
 	if p3.Stale() {
@@ -364,7 +364,7 @@ func TestSupersedeWriteThrough(t *testing.T) {
 	}
 }
 
-// TestPutPreservesAnchorWhenOmitted 省略 anchor 的再次落稿不拆掉既有同源锚（旧客户端兼容）。
+// TestPutPreservesAnchorWhenOmitted 省略 anchor 的再次写入不拆掉既有同源锚（旧客户端兼容）。
 func TestPutPreservesAnchorWhenOmitted(t *testing.T) {
 	s := NewStore(nil)
 	first := draftOf("a", 1)
@@ -403,7 +403,7 @@ func TestSupersedeReactivationWriteFailureKeepsStale(t *testing.T) {
 	}
 	f.failPut = true
 	if _, _, err := s.Supersede(anchor, "Agent", "global", "p-2", "op", "r"); err == nil {
-		t.Fatal("激活写穿失败应上抛")
+		t.Fatal("激活写穿失败应上报")
 	}
 	p2, _ = s.Get("Agent", "global", "p-2")
 	if !p2.Stale() {

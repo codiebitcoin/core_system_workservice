@@ -29,7 +29,7 @@
 | 层 | 职责 | 在本仓的落点 |
 |---|---|---|
 | **意图层**（intent） | Goal / 命令 / Event：说清「要什么」 | 不实现意图；本仓只提供读写面：`scheme`（声明载入）、`repository`/`docrepo`（文档存取）、`draft`/`apply`（唯一写路径）、`eventbus`/`eventpub`（信号） |
-| **Agent 层** | 理解意图、路由到 Scheme、处理异常与升级；LLM 只在这层 | 本仓**不内置 LLM agent 本体**；通过 `cmd/cored` 的 service/plan/fanout 桥把 session 拉起交给宿主（dsh），并以 `agentctx`（ContextPack 装配）、`sessiontools`（只读工具闸）、`outbound`（exec 出站）提供边界能力 |
+| **Agent 层** | 理解意图、路由到 Scheme、处理异常与升级；LLM 只在这层 | 本仓**不内置 LLM agent 本体**；通过 `cmd/cored` 的 service/plan/fanout 桥把 session 启动交给宿主（dsh），并以 `agentctx`（ContextPack 装配）、`sessiontools`（只读工具闸）、`outbound`（exec 出站）提供边界能力 |
 | **Scheme 层**（scheme） | 确定性步骤图：触发 → 步骤 → 失败策略（声明式、可审） | `workflow`（触发、态机、相位推进、fanout/join/terminate）、`scheduler`（并发/租约/冲突）、`flowbind`（节点→执行面绑定）、`approvaldiff`/`proposal`（判决与提案） |
 | **代码层**（code） | 幂等执行：get/plan/apply/verify/undo | `connectors/*`（驱动与 Ops）、`nodeexecute`（节点执行）、`hostprog`（宿主监护）、`usersys`、`metricsinfo`、`watchsrc`/`ghwatch`/`patrol` 等事件源 |
 
@@ -41,7 +41,7 @@
 |---|---|---|
 | 文档面 | 存意图与约束，不执行动作 | 权威在 `core_design` / docs DB；本仓 `repository`/`docrepo` 只做存取与校验 |
 | 控制面 | 校验存取文档、调度收敛，不干活 | `cmd/cored` 装配：`scheme` → `apply` → `eventbus` → `workflow` → `scheduler` → `apiserver` |
-| 执行面 | 收敛意图、驱动外部系统，不定义意图 | `connectors/*`、`nodeexecute`、service/ops 桥（session 与 op 真执行） |
+| 执行面 | 收敛意图、驱动外部系统，不定义意图 | `connectors/*`、`nodeexecute`、service/ops 桥（session 与 op 实际执行） |
 | 观测面 | 让人看得见，不反向改状态 | `metricsinfo`、`opslog`、`runtimestore`、`apiserver` 只读路由、`web/` 控制台 |
 
 ## 3. 核心数据流
@@ -64,9 +64,9 @@ connectops-gh issue-list / connector watch
  workflow run（runtimestore 投影：status=triggered → running；source/trigger 锚留痕）
         │  advance（装配层定时驱动，单步迁移查表 from+on→to）
         ▼
- 节点执行：service 节点 → 拉起 agent session（service_bridge）
+ 节点执行：service 节点 → 启动 agent session（service_bridge）
           connectops 节点 → 调 ConnectorOps op（ops_bridge）
-          fanout/join → 批量分诊与交叉汇总
+          fanout/join → 批量分诊与聚合汇总
         │  挂起/恢复：审批信号（ApprovalNeeded/Granted/Rejected）、service/op 回执
         ▼
  run 投影（runtimestore）→ apiserver `/v1/workflows/runs`、`/v1/triggers`、`/v1/events`
@@ -81,7 +81,7 @@ connectops-gh issue-list / connector watch
   `status=running` 只证明已推进到声明序列下一相位（`internal/workflow/run.go` 头注）。
 - **相位推进是查表**：`advance` 只做单步迁移（`from + on → to`），未命中=零动作停（保持 running，
   诚实投影）；序列尾/终态不迁移。
-- **挂起缺口可见**：service/connectops 节点未回执时 run 保持挂起；失败走显式 error 词形，
+- **挂起缺口可见**：service/connectops 节点未回执时 run 保持挂起；失败走显式 error 形态，
   不静默续行（`service_bridge.go` / `ops_bridge.go` 头注）。
 - **审批信号不是新对账**：`ApprovalNeeded/Granted/Rejected` 是 run 域迁移事件，按 `targetRun`
   或 `involved=Workflow/<scope>/<name>` 定向，不另起 run（`internal/workflow/run.go`）。
@@ -154,10 +154,10 @@ tracked `.md` 全量对账，缺侧车=lint 红（不允许静默放过）。改
 ### R-ENG-9 数据零编造
 
 - **规则**：一切展示/投影/统计/报告/产物面，缺省=只呈现真实存在的数据；没有数据就诚实显示没有。
-  禁止假模板卡、假历史账、幽灵词条、占位假数字；空态不得冒充有内容。
+  禁止假模板卡、假历史账、幽灵词条、占位假数字；空态不得谎称有内容。
 - **本仓落点**：
   - 投影/统计只来自真实账目源（`opslog`、`runtimestore`、`eventbus` 归档、对象库），不推算、不脑补；
-  - 缺席=显式空态/`null`/「缺席」词形（如 `apiserver` 未装配能力返回 503，run 无节点=零投影）；
+  - 缺席=显式空态/`null`/「缺席」形态（如 `apiserver` 未装配能力返回 503，run 无节点=零投影）；
   - LLM/判决产物只依据真实输入，被审物不可读=显式占位（`approvaldiff` 的 subject 占位先例）；
   - 修复方向=修数据链（投影注册/心跳回写/快照字段补全），**不是**展示侧造数兜底。
 - **判据**：任一展示数值可溯源到真实账目源；展示层零硬编码示例数据/零 mock 充数（fixtures 仅测试）；
@@ -169,8 +169,8 @@ tracked `.md` 全量对账，缺侧车=lint 红（不允许静默放过）。改
   （`_fixNNN/`、`patch-work/`、`stash-dir/` 等）。仓库工作树=唯一事实源；历史只住 git 与 sqlite 账。
 - **本仓落点**：开发在 `worktrees/issue-<N>` 隔离分支进行，改动直接 commit；临时文件只进仓库内
   `tmp/` 且不入库、用完即删（R-ENG-8）；不建仓外补丁目录再倒灌。
-- **checker**：agent 侧自查（`git rev-parse --show-toplevel` 确认在仓内；仓外零补丁词形目录）。
-- **判据**：仓外零 `_fix*`/`patch*` 词形目录；每笔落仓修改有 git commit 锚；历史可由 git log /
+- **checker**：agent 侧自查（`git rev-parse --show-toplevel` 确认在仓内；仓外零补丁形态目录）。
+- **判据**：仓外零 `_fix*`/`patch*` 形态目录；每笔落仓修改有 git commit 锚；历史可由 git log /
   sqlite 账双面回查。
 
 相关但不在本 issue 三条内的邻近约束：R-ENG-6（agent 分支与 worktree 规约）、R-ENG-8（临时文件规约）、
@@ -245,7 +245,7 @@ cmd/cored（唯一装配点，import 全部实现包）
 秘密库 / 文档库 / 上下文索引）→ EventBus → 写路径 Apply（permission/draft/scheduler/docrepo）→
 Workflow（RunLog / Advancer / TriggerHub 与各桥）→ 事件源（ghwatch/patrol/heartbeat/watchsrc/
 metricsrc/timersched/sessionliveness）→ APIServer（读面 + 可选写面）→ hostprog 监护 → 恢复扫描。
-任一装配失败=启动失败（显式），不降级冒充。
+任一装配失败=启动失败（显式），不降级谎称。
 
 ## 6. 扩展指南（新代码放哪）
 
@@ -264,7 +264,7 @@ ConnectorOps 通道实现按「谁能内嵌进 cored」划一条线，语义按�
    编译进 cored（当前：ldap-cli / feishu / mail / k8s / docker / ssh / pve / onedev 等 builtin 面）。
 2. **非 builtin 的 ConnectorOps 实现代码不进 cored binary**——包括以 submodule / import /
    进程托管等方式间接内嵌；但其**调用不限 http 一条路**：Ops 双通道（cli|http）均合法——
-   **cli 通道=cored 进程内经本机命令行调用外部工具**（connectops-gh cli 模式即此词形），
+   **cli 通道=cored 进程内经本机命令行调用外部工具**（connectops-gh cli 模式即此形态），
    http 通道=独立 pod 服务消费。通道选择是 ConnectorOps `mode` 声明值（R-ENG-4：改声明
    免改代码），不是架构红线。
 3. **判定依据是归属不是前缀**："不是只有 stand-*"。任何归属为外部业务系统的 ConnectorOps
@@ -275,7 +275,7 @@ ConnectorOps 通道实现按「谁能内嵌进 cored」划一条线，语义按�
    stand-user-system#4 拆除，作为本规则首个整改项。
 | 新 HTTP 面 | `internal/apiserver/routes_*.go` + `web/src/screens/` 对应屏 | 只读缺省；写只经 apply；缺席=503/405 显式 |
 | 新文档/对象类型 | 先改 `core_design/core/scheme.yaml`（声明），再在本仓消费 | 本仓不定义类型；`scheme.ValidateDoc` 即准入 |
-| 新前端页面 | `web/src/screens/<name>.js` + `web/src/main.js` 注册路由 | 人话词形（R-UX）；空态诚实；测试进 `web/test/` |
+| 新前端页面 | `web/src/screens/<name>.js` + `web/src/main.js` 注册路由 | 人话形态（R-UX）；空态诚实；测试进 `web/test/` |
 
 ## 7. 阅读顺序（新人/agent）
 

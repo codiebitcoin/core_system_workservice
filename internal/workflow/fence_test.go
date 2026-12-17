@@ -2,7 +2,7 @@ package workflow
 
 import "testing"
 
-// fence_test.go —— #458 围栏收敛面单点纯映射测试（workflow.md 规则 24 机读词形）。
+// fence_test.go —— #458 围栏收敛面单点纯映射测试（workflow.md 规则 24 机读形态）。
 
 func TestFenceDomainForms(t *testing.T) {
 	cases := []struct{ scope, want string }{
@@ -23,7 +23,7 @@ func TestFenceDomainForms(t *testing.T) {
 func TestFenceNoteNamesWorkflowAndScope(t *testing.T) {
 	note := FenceNote("core-system-developer-loop", "devops")
 	if note == "" || !containsFence(note, "core-system-developer-loop") || !containsFence(note, "devops") {
-		t.Fatalf("FenceNote 未携 workflow/scope 词形: %q", note)
+		t.Fatalf("FenceNote 未携 workflow/scope 形态: %q", note)
 	}
 	if !containsFence(note, "#458") {
 		t.Fatalf("FenceNote 未锚规则出处: %q", note)
@@ -32,7 +32,7 @@ func TestFenceNoteNamesWorkflowAndScope(t *testing.T) {
 
 func TestWFEdgesFencedWordForm(t *testing.T) {
 	if WFEdgesFenced() != "WFEdgesFenced" || EdgeFenced != "wf-fenced" {
-		t.Fatalf("围栏注记词形漂移: event=%s row=%s", WFEdgesFenced(), EdgeFenced)
+		t.Fatalf("围栏注记形态漂移: event=%s row=%s", WFEdgesFenced(), EdgeFenced)
 	}
 }
 
@@ -48,6 +48,6 @@ func containsFence(s, sub string) bool {
 func TestFenceNoteNamesWorkflowAndScope2(t *testing.T) {
 	note := FenceNote("core-system-developer-loop", "devops")
 	if !containsFence(note, "core-system-developer-loop") || !containsFence(note, "devops") || !containsFence(note, "#458") {
-		t.Fatalf("FenceNote 词形缺锚: %q", note)
+		t.Fatalf("FenceNote 形态缺锚: %q", note)
 	}
 }

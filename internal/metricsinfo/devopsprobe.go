@@ -1,7 +1,7 @@
 // devopsprobe.go —— cored 自观测探针（#141 devops 六指标数据面生产者）：本机进程活性/
 // 运行时长/资源占用（/proc 自读）+ 事件归档 level>=warn 计数，样本进既有 metricsStore
 // （零新机制）。数据面零信号面依赖——异常计数由装配层注入窄查询函数，本包不 import
-// 总线/注册表/审计面；缺样本诚实空态（/proc 读不到或查询失败=本拍不落该样本，不补零）。
+// 总线/注册表/审计面；缺样本诚实空态（/proc 读不到或查询失败=本轮不落该样本，不补零）。
 package metricsinfo
 
 import (
@@ -30,7 +30,7 @@ var DevopsMetricIDs = []string{
 }
 
 // AbnormalCountFunc 异常事件窗口计数（装配层注入——event_log 归档的同源窄查询；
-// since 零值=进程起至今全量）。查询失败=调用方本拍零样本。
+// since 零值=进程起至今全量）。查询失败=调用方本轮零样本。
 type AbnormalCountFunc func(since time.Time) (int, error)
 
 // DevopsProbe 自观测探针（装配层持有；零值不可用，经 NewDevopsProbe 构建）。
@@ -68,14 +68,14 @@ func (p *DevopsProbe) WindowLabel() string {
 	return p.window.String()
 }
 
-// Run 采样主循环：首拍即产（页面打开即有真实样本，不等一个窗口），此后每窗口一拍；
+// Run 采样主循环：首轮即产（页面打开即有真实样本，不等一个窗口），此后每窗口一拍；
 // ctx 取消退场。关断面零样本（机械判别器同 Sampler 口径）。
 func (p *DevopsProbe) Run(ctx context.Context) {
 	if !p.Enabled() {
 		return
 	}
 	now := time.Now()
-	p.tick(now, time.Time{}) // 首拍全量对账（进程起至今）
+	p.tick(now, time.Time{}) // 首轮全量对账（进程起至今）
 	tk := time.NewTicker(p.window)
 	defer tk.Stop()
 	var since time.Time
@@ -84,19 +84,19 @@ func (p *DevopsProbe) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case t := <-tk.C:
-			p.tick(t, since) // 增量窗口（查询失败不中断——下一拍重试）
+			p.tick(t, since) // 增量窗口（查询失败不中断——下一轮重试）
 			since = t
 		}
 	}
 }
 
 // tick 一拍产六指标样本（各指标独立成态，缺源不落不补零）：
-//   - up/status：本拍跑通即进程存活（本机=进程活性；k8s phase 词形仅部署侧变体）
+//   - up/status：本轮跑通即进程存活（本机=进程活性；k8s phase 形态仅部署侧变体）
 //   - runtime：真实 uptime 秒数（now - started）
 //   - cpu/memory：/proc 自读（平均占用%/RSS MiB）；读不到=不落样本
 //   - abnormal：事件归档 level>=warn 窗口计数，每条事件一条 value=1 样本
 //     （agg=count 即事件条数——与 GET /v1/events 事件行同源不两套账）；
-//     环形界 ringCap 内保留最新，超出不无限扇出。
+//     环形界 ringCap 内保留最新，超出不无限派发。
 func (p *DevopsProbe) tick(now, since time.Time) {
 	if !p.Enabled() {
 		return
@@ -116,10 +116,10 @@ func (p *DevopsProbe) tick(now, since time.Time) {
 	}
 	n, err := p.abnormal(since)
 	if err != nil || n <= 0 {
-		return // 查询失败/零事件=本拍零异常样本
+		return // 查询失败/零事件=本轮零异常样本
 	}
 	if n > ringCap {
-		n = ringCap // 进程内环形界——不无限扇出
+		n = ringCap // 进程内环形界——不无限派发
 	}
 	for i := 0; i < n; i++ {
 		p.store.Record(Sample{Metric: MetricServiceAbnormal, Value: 1, Window: label})

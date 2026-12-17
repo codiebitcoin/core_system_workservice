@@ -27,7 +27,7 @@ type Event struct {
 	Decision string // 判断词（可选——2026-11-28 workflow 分叉裁决「跳过这一步可以在workflow做分叉」：完成回执携带的分叉边词——resume 时查表 (phase, decision) 命中即沿判断边走，未命中=纯续行机械 advance 兜底；词须在该 workflow 迁移表声明）
 	// #217 结构化改动账（可选——session_writeback 回整升列的传输载体：会话完成回执
 	// filesTouched[]/verdict/lessons[] 三词随 ServiceSessionCompleted 携带，装配层桥转交
-	// 回写触发点落账。零校验透传（内容面信任=执行会话输出投影；读侧诚实投影不编造）。
+	// 回写触发点入库。零校验透传（内容面信任=执行会话输出投影；读侧诚实投影不编造）。
 	FilesTouched []string
 	Verdict      string   // done|blocked（空=未声明）
 	Lessons      []string // 仓级教训（build 前先 go mod tidy 等——repo 键聚合去重上限 10）
@@ -48,7 +48,7 @@ type Options struct {
 	// 正式数值随 Scheme.dispatch/Workflow 冷却期接入校准）。
 	DedupWindow time.Duration
 	// TypeDedupWindows 按事件类型覆盖 DedupWindow（缺省=空，全类型走 DedupWindow）。
-	// 点火类事件（LoopRequested 自循环拉起）同源窗口需长于通用窗口防点火风暴——
+	// 点火类事件（LoopRequested 自循环启动）同源窗口需长于通用窗口防点火风暴——
 	// 类型命中且 >0 即用本值，其余回退 DedupWindow；零值行为面零翻转。
 	TypeDedupWindows map[string]time.Duration
 	// SubscriberBuffer 单订阅方频道缓冲（缺省 16；满=慢消费者，事件转死信——可丢语义）。
@@ -175,7 +175,7 @@ func (b *Bus) Publish(e *Event) error {
 	if e.Scope == "" {
 		// metadata.scope 强制回填（BUG-010，event.md 规则 19①）：显式声明优先，缺席按
 		// involvedRef 所属 scope 派生（服务侧回填，禁止无 scope 的野事件）；派生不出合法
-		// 四层词（畸形 involved/空 involved）=兜底 global——保守词形不炸旧发布链。
+		// 四层词（畸形 involved/空 involved）=兜底 global——保守形态不炸旧发布链。
 		e.Scope = eventscope.FromInvolved(e.Involved)
 	}
 
@@ -184,7 +184,7 @@ func (b *Bus) Publish(e *Event) error {
 	if last, ok := b.lastDup[e.DedupKey]; ok && now.Sub(last.at) < last.window {
 		// issue #230：窗口内同因聚合是正常防风暴，但「被吞」本身必须可见——记累计数
 		// + 最近事件锚（/v1/triggers 的 dedupDropped/dedupDrops 投影）。不写 event_log：
-		// 归档=真正发布事件，聚合丢弃只在观测面显式留痕，避免把未投递事件冒充成事实。
+		// 归档=真正发布事件，聚合丢弃只在观测面显式留痕，避免把未投递事件谎称成事实。
 		b.dedupDropped++
 		b.dedupRecent = append(b.dedupRecent, DedupDrop{
 			Type: e.Type, Source: e.Source, Involved: e.Involved, DedupKey: e.DedupKey, At: e.At,

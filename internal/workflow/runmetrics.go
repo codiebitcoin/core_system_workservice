@@ -5,7 +5,7 @@
 // 超 budget）④ 相关性（注入块 0–100 分布/低相关占比/产物复用率）。
 //
 // 单一投影函数 BuildRunMetrics 供三面共用：rt_run_records metrics 侧车（runToRow）、
-// runs 列表载荷、run 详情 trace。纯函数零 IO——缺席显式缺口词形，不回填不编造。
+// runs 列表载荷、run 详情 trace。纯函数零 IO——缺席显式缺口形态，不回填不编造。
 package workflow
 
 import (
@@ -103,7 +103,7 @@ type DurationMetrics struct {
 	Stations    []StationDuration `json:"stations,omitempty"`
 	Retries     int               `json:"retries,omitempty"`    // service/inner/ops retry 行数
 	RetryMS     int64             `json:"retryMs,omitempty"`    // 重试行到下一迁移的间隔合计
-	SlowChains  []string          `json:"slowChains,omitempty"` // 超 budget 相位词形
+	SlowChains  []string          `json:"slowChains,omitempty"` // 超 budget 相位形态
 }
 
 // ContextMetrics 族3：预制上下文大小聚合。
@@ -136,11 +136,11 @@ type RunMetrics struct {
 	Duration  DurationMetrics  `json:"duration"`
 	Context   ContextMetrics   `json:"context"`
 	Relevance RelevanceMetrics `json:"relevance"`
-	Gaps      []string         `json:"gaps,omitempty"`      // 采集失败显式缺口词形
+	Gaps      []string         `json:"gaps,omitempty"`      // 采集失败显式缺口形态
 	UpdatedAt string           `json:"updatedAt,omitempty"` // 投影时刻（纯读投影=查询时刻）
 }
 
-// usageFromSnapshot 兼容两代词形：优先 #354 usage 结构，退 #282 tokens 映射。
+// usageFromSnapshot 兼容两代形态：优先 #354 usage 结构，退 #282 tokens 映射。
 func usageFromSnapshot(s LLMSnapshot) (LLMUsage, bool) {
 	if s.Usage != nil && s.Usage.Source != "" {
 		return *s.Usage, true
@@ -178,7 +178,7 @@ func usageFromSnapshot(s LLMSnapshot) (LLMUsage, bool) {
 	return u, true
 }
 
-// Tier 调用点 tier 词形（装配面可得才写；LLMSnapshot 未带 tier 时从 Usage 取）。
+// Tier 调用点 tier 形态（装配面可得才写；LLMSnapshot 未带 tier 时从 Usage 取）。
 func (s LLMSnapshot) Tier() string {
 	if s.Usage != nil {
 		return s.Usage.Tier
@@ -393,7 +393,7 @@ func BuildRunMetrics(r RunRecord, now time.Time) RunMetrics {
 		}
 	}
 
-	// ── 显式缺口词形：采集失败不编造数值 ───────────────────────
+	// ── 显式缺口形态：采集失败不编造数值 ───────────────────────
 	if len(r.LLMSnapshots) == 0 {
 		m.Gaps = append(m.Gaps, "无 LLM 调用快照——token/上下文/相关性均无可采样点（不是 0）")
 	} else {
@@ -457,9 +457,9 @@ func addStation(m *DurationMetrics, name string, d time.Duration) {
 	m.Stations = append(m.Stations, StationDuration{Station: name, Count: 1, ElapsedMS: d.Milliseconds()})
 }
 
-// stationOf 由迁移行词形归站位（词表随 history.on 已有值，零新造词）。
+// stationOf 由迁移行形态归站位（词表随 history.on 已有值，零新造词）。
 // #367：交付尾段（Reporting 收束→fanout join→repo-push→关闭对账）单列「交付尾段」站位——
-// #364 实证该段占全链 50%+ 耗时（等批次节拍/等合并拍/等关闭拍），混进「其它」则分段
+// #364 实证该段占全链 50%+ 耗时（等批次节拍/等合并轮/等关闭轮），混进「其它」则分段
 // 曲线永远看不到大头，回归（converged→push P50 ≤10m）不可测。
 func stationOf(h HistoryRow) string {
 	switch h.On {

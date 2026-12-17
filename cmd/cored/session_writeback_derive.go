@@ -1,7 +1,7 @@
 // session_writeback_derive.go —— #217 会话完成改动账生产面（装配器指令 → 宿主日志解析 →
 // git 兜底）。committed 面的 wbRecordSessionWriteback 消费完成回执三词（FilesTouched/Verdict/
 // Lessons）；宿主 service-session.mjs 目前只回传 decision/level——三词缺席时本文件负责把它们
-// 从可验证事实面补齐，避免「结构化回写」在活体上零行：
+// 从可验证事实面补齐，避免「结构化回写」在实际上零行：
 //
 //	① filesTouched：解析会话日志末尾的机读行（装配器 prompt 已声明格式）；缺席=git 分支
 //	   agent/issue-<N> 相对 main 的真实 diff 兜底（记录实际提交面，不靠自由文本猜）；
@@ -35,7 +35,7 @@ var wbLineRe = map[string]*regexp.Regexp{
 	"lessons": regexp.MustCompile(`(?i)^\s*[-*]?\s*lessons?\s*[:：]\s*(.*)$`),
 }
 
-// wbDecisionRe [decision:done]/[decision:blocked] 标记（宿主 completion 回传同源词形）。
+// wbDecisionRe [decision:done]/[decision:blocked] 标记（宿主 completion 回传同源形态）。
 var wbDecisionRe = regexp.MustCompile(`\[decision:([A-Za-z0-9_-]+)\]`)
 
 // enrichSessionWriteback 完成回执三词缺席时从会话日志/git 补齐（返回拷贝，不改入参）。
@@ -184,7 +184,7 @@ func normalizeWritebackVerdict(v string) string {
 	return ""
 }
 
-// involvedRepoAndIssue Repository/<scope>/<repo>#<n> → (repo, n)；非 Repository 词形=空。
+// involvedRepoAndIssue Repository/<scope>/<repo>#<n> → (repo, n)；非 Repository 形态=空。
 func involvedRepoAndIssue(involved string) (string, string) {
 	s := strings.TrimSpace(involved)
 	if !strings.HasPrefix(s, "Repository/") {
@@ -204,7 +204,7 @@ func involvedRepoAndIssue(involved string) (string, string) {
 }
 
 // sessionDevRoot 开发目录根（env CORE_SYSTEM_DEV_ROOT 优先；缺省
-// ~/Project/self-recursive-agent，与 ServiceDesc 作业定义同词形）。
+// ~/Project/self-recursive-agent，与 ServiceDesc 作业定义同形态）。
 func sessionDevRoot() string {
 	if v := strings.TrimSpace(os.Getenv("CORE_SYSTEM_DEV_ROOT")); v != "" {
 		return v

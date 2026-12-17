@@ -2,7 +2,7 @@ import { SETTINGS_SECTIONS } from '../src/core/settings-sections.js';
 /* issue262-devops-metric-nav.test.mjs —— #262 magpie-metric 归 devops 工作台：
  * ① NAV_TREE 归属：sys 侧栏无「LLM 指标」，devops items 有且唯一；
  * ② 老深链 #/magpie-metric 路由保留，paintNav 按 NAV_TREE 切到 devops；
- * ③ devops tab 条（SRE 页与 LLM 指标页同源）——active/aria 词形；
+ * ③ devops tab 条（SRE 页与 LLM 指标页同源）——active/aria 形态；
  * ④ 归属表文档存在（面 ↔ 工作台），避免后续继续随手塞。 */
 
 import { test } from 'node:test';

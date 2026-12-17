@@ -14,7 +14,7 @@ kind: Scheme
 metadata:
   name: default
   scope: builtin
-  tags: ["domain:scheme"]   # 检索元数据（P2 顶层 metadata.tags——type:value 词形，conventions.context.tagModel）
+  tags: ["domain:scheme"]   # 检索元数据（P2 顶层 metadata.tags——type:value 形态，conventions.context.tagModel）
 spec:
   version: core/v1
 
@@ -33,15 +33,15 @@ spec:
              conventions: "?{status, cascade}",
              # tag 词表注册（V-16：/v1/scheme/kinds 直出 spec.metadata.tagTypes——前端
              # tagVocabFromKinds 现读，#/tags 分组唯一真源；零假词表=词表只住 scheme）。
-             # 两式并存：前缀域键（type:value 词形前缀→显示名）+ 存量裸 tag 精确映射
-             # （2026-11-28 前旧打标的裸词形——词形迁移完成前由词表兜住分组）。
+             # 两式并存：前缀域键（type:value 形态前缀→显示名）+ 存量裸 tag 精确映射
+             # （2026-11-28 前旧打标的裸形态——形态迁移完成前由词表兜住分组）。
              metadata: {tagTypes: {domain: domain, mech: mech, surface: surface, lifecycle: lifecycle, doc: doc,
                                    workflow: domain, scheme: domain, connectops-gh: domain, deepseek: domain,
                                    acceptance: lifecycle, bug: lifecycle, delivery: lifecycle,
                                    audit: mech, fix: mech, issue-feedback: mech,
                                    console: surface, ux: surface, session-page: surface, chat: surface, style: surface,
                                    doc-alignment: doc, docs: doc}}}
-      rules: [禁止多Scheme在一个文件(导入除外,落库必拆单文件,R-DOC-8), 改已支持Scheme值免改代码/值不支持或改Scheme契约必触发代码改动(R-ENG-4)]
+      rules: [禁止多Scheme在一个文件(导入除外,入库必拆单文件,R-DOC-8), 改已支持Scheme值免改代码/值不支持或改Scheme契约必触发代码改动(R-ENG-4)]
 
     - kind: Scope                     # #170 C1：Scope=可注册命名空间（引擎一等对象）
       builtin: true
@@ -172,7 +172,7 @@ spec:
         config: "?map"                               # 逻辑声明（endpointRef 等，A46）
         auth: "?{provider: ref}"
         ops: "[]string"                              # ⊆ WorkService.tools（Lint）
-        flow: "?{nodes: []{name: !string, phase: ?string, title: ?string, unit: connectops|agent|service|gate, op: ?string, connector: ?string, provider: ?string, model: ?string, modelTier: ?low|standard|high, refDocs: ?[]ref, refRules: ?[]ref, refTags: ?[]string, tagRules: ?[]ref, tools: ?[]string, service: ?string, contextPassing: ?{previousRound: ?bool, fields: ?[]string}, permissionRole: ?ref, entryEvents: ?[]string}}"   # 节点流转骨架（workflow.md §1.3 执行模型·2026-11-27 用户裁决）：执行单元三型 connectops|agent|service（gate=控制节点非执行单元；旧 session 词形退役）——agent=判断执行单元点进即配（默认 LLM provider/model/modelTier、ref 文档 refDocs、ref 规则 refRules、默认 ref tag refTags、tag 规则 tagRules、随身工具 tools），service=调用目标系统且 service 内部用自己 agent 执行（contextPassing 必传上一轮详细上下文；permissionRole 权限随文档授予 P7），多入口 entryEvents。缺失/骨架态的 ConnectorOps 可直接拉出代码开发任务由 developer-system 实现
+        flow: "?{nodes: []{name: !string, phase: ?string, title: ?string, unit: connectops|agent|service|gate, op: ?string, connector: ?string, provider: ?string, model: ?string, modelTier: ?low|standard|high, refDocs: ?[]ref, refRules: ?[]ref, refTags: ?[]string, tagRules: ?[]ref, tools: ?[]string, service: ?string, contextPassing: ?{previousRound: ?bool, fields: ?[]string}, permissionRole: ?ref, entryEvents: ?[]string}}"   # 节点流转骨架（workflow.md §1.3 执行模型·2026-11-27 用户裁决）：执行单元三型 connectops|agent|service（gate=控制节点非执行单元；旧 session 形态退役）——agent=判断执行单元点进即配（默认 LLM provider/model/modelTier、ref 文档 refDocs、ref 规则 refRules、默认 ref tag refTags、tag 规则 tagRules、随身工具 tools），service=调用目标系统且 service 内部用自己 agent 执行（contextPassing 必传上一轮详细上下文；permissionRole 权限随文档授予 P7），多入口 entryEvents。缺失/骨架态的 ConnectorOps 可直接拉出代码开发任务由 developer-system 实现
 
     - kind: Workflow                 # v0.8 吸收 Workflow；2026-11-27 裁决：内置为 core-system-developer-loop（研发迭代主干，出厂默认不启动）+ default-task（通用任务相位机，Session Agent 可 ref globalRule），配置下沉至 Scheme Adapter 层
       builtin: true
@@ -189,8 +189,8 @@ spec:
         entryPoints: "?[]{node: ?string, phase: ?string, enabled: ?bool, events: ?[]string, docTypes: ?[]string, description: ?string}"   # 多节点触发入口（如节点 1 监听日志/Event 从头走；节点 4 doc-apply 监听用户对话修改文档或发现 Bug 产出临时 BugDoc 触发 DocApplied 直接切入走 developer-system->验收->deploy-system->最后一步删 BugDoc 回写 InSync）
         systemBindings: "?{developerSystem: ?{service: ?string, resolution: ?default|install|import, templateRef: ?string, connector: ?string, op: ?string, permissionRole: ?ref, conventions: ?map}, deploySystem: ?{service: ?string, resolution: ?default|install|import, templateRef: ?string, connector: ?string, op: ?string, permissionRole: ?ref, envs: ?[]string, requireProdApproval: ?bool}}"   # 绑定 developer-system 与 deploy-system（逐层询问：默认开源习惯 default / 模板安装 install / 导入外部系统 import）；permissionRole=builtin developer_system/deploy_system 权限随文档授予（P7——Role.permissions {scope,actions} 条目，2026-11-27 用户裁决）
         verification: "?{mode: both|code|agent|human, connector: ?string, op: ?string, onFail: ?retry-develop|block|ask, conditions: ?[]{id: ?string, kind: ?code|test|agent|probe|custom, title: ?string, command: ?string, required: ?bool}}"   # 节点 6 验收配置（怎么验收+可自定义验收条件清单）
-        approvalDiff: "?{enabled: ?bool (=true), agent: ?string (=ops_core_inner_agent), provider: ?string (=openai-default)}"   # 审批判决文档（2026-11-28 用户裁定：审批裁定走小内置 agent[调 LLM]整理 DocumentDiff——人审挂起即生成「改了什么」判决文档落库，run/审批视图现读展示）
-        executorPerNode: "phases[].executor: ?dsh|inner (=dsh)"   # 执行通路逐节点声明（2026-11-28 用户裁定「doc-apply 的审批以及部分服务运行起来可以使用内置的 agent 来做润滑剂。即低智商要求的可以使用内置 agent」：inner=内置轻量 agent（ops_core_inner_agent 词形——引擎内直调 Provider 不拉 session，低智商环节零拉起开销）；dsh=重型通路缺省
+        approvalDiff: "?{enabled: ?bool (=true), agent: ?string (=ops_core_inner_agent), provider: ?string (=openai-default)}"   # 审批判决文档（2026-11-28 用户裁定：审批裁定走小内置 agent[调 LLM]整理 DocumentDiff——人审挂起即生成「改了什么」判决文档入库，run/审批视图现读展示）
+        executorPerNode: "phases[].executor: ?dsh|inner (=dsh)"   # 执行通路逐节点声明（2026-11-28 用户裁定「doc-apply 的审批以及部分服务运行起来可以使用内置的 agent 来做润滑剂。即低智商要求的可以使用内置 agent」：inner=内置轻量 agent（ops_core_inner_agent 形态——引擎内直调 Provider 不拉 session，低智商环节零启动开销）；dsh=重型通路缺省
         ingest: "{dedup: {window}, group: {by, max}, filterLevels}"
         connector: "?ref (=<同名 ConnectorOps>)"        # 默认绑定的 ConnectorOps（缺省同名；apply 时开始实现节点流转）
         phases: "[]Phase"                              # 声明正向主线步序（支持字符串或富节点声明：{name, phase, title, unit, entryEvents, connector, op, provider, model, modelTier, refDocs, refRules, refTags, tagRules, tools, service, contextPassing, permissionRole, config}——unit 三型见 flow 注）；异常终态 Failed 与挂起态 Paused 属侧轨态，禁止放在线性 phases 末尾
@@ -242,7 +242,7 @@ spec:
         proposer: "!string"                  # 提出人（主体标识：人/agent/自动化节点——审计回链 apply_log.subject）
         origin: "?console|agent|api|cli"     # 提交入口（console 只是入口之一；缺省由提交面回填，纯审计不参与判定）
         status: "!draft|submitted|approved|rejected|landed"  # 状态闭合集（迁移纪律=写面主体：draft=本地草稿未入册→submitted=提交待审→approved|rejected=判定→landed=产物落盘回写；checker=枚举闭合集，迁移序=主体纪律）
-        landing: "?{target: doc|task, ref: ?string, docsUpdate: ?bool}"  # 产物指针（批准后执行体落点声明：doc=docsRoot 对象草稿 / task=部署侧任务文件；产物真实落盘=apply-workflow agent 真实拉起段，declared-deferred；docsUpdate=派工须随行更新受影响现有文档，缺省 true——不回写文档不得 landed）
+        landing: "?{target: doc|task, ref: ?string, docsUpdate: ?bool}"  # 产物指针（批准后执行体落点声明：doc=docsRoot 对象草稿 / task=部署侧任务文件；产物真实落盘=apply-workflow agent 真实启动段，declared-deferred；docsUpdate=派工须随行更新受影响现有文档，缺省 true——不回写文档不得 landed）
 
     - kind: Provider                 # 账号包（含 OpenAIProvider：账号/base地址/模型分级映射）
       builtin: true
@@ -282,7 +282,7 @@ spec:
       storage: global/user-bindings/<name>.yaml
       spec:
         user: "!ref"                             # 被绑用户锚（global/users/<name>）
-        kind: "dsh-token|ldap|sso|web-session"   # 绑定渠道词形（dsh-token=builtin 唯一登录方式；ldap/sso=演进带；web-session=控制台会话）
+        kind: "dsh-token|ldap|sso|web-session"   # 绑定渠道形态（dsh-token=builtin 唯一登录方式；ldap/sso=演进带；web-session=控制台会话）
         ref: "?string"                           # 渠道引用（dsh-token=secret: 引用词；ldap/sso=provider 目录条目；凭据零明文）
         boundBy: "?string"                       # 绑定主体（igniter/console/agent——审计留痕）
       status: {active: bool, boundAt: timestamp, revokedAt: "?timestamp"}
@@ -331,7 +331,7 @@ spec:
         steps: "[]{id, connector: opsRef, op, args, rollback?: {policy: never|auto|ask|optional, type: irreversible|code|agent|human, description: string, docRef?: ref, inverseOp?: op}}"
         params: "[]string"
         onFailure: "{retry, backoff, rollbackPolicy?: never|auto|ask|by-step, then: escalate}"
-      rules: [禁止多Scheme在一个文件(导入除外,落库必拆单文件,R-DOC-8), 改值与行为描述免改代码/值不支持或契约改动必触发代码改动(R-ENG-4), 回滚区分要不要回滚与四类回滚方式(irreversible|code|agent|human)并强制回滚文档描述]
+      rules: [禁止多Scheme在一个文件(导入除外,入库必拆单文件,R-DOC-8), 改值与行为描述免改代码/值不支持或契约改动必触发代码改动(R-ENG-4), 回滚区分要不要回滚与四类回滚方式(irreversible|code|agent|human)并强制回滚文档描述]
 
     - kind: Template                  # 统一模具×五层 appliesTo（2026-11-26 裁决：模板=要求集，Ref 语义非实际系统；resolver 自动选型，解析不了逐层询问；含 workflow 层模板 workflow.md §9b）
       builtin: true
@@ -353,12 +353,12 @@ spec:
       spec:
         target: "!string"                                  # 审批对象键 kind/scope/name
         run: "?int"                                        # 触发 run 序号
-        agent: "?string (=ops_core_inner_agent)"           # 判决小 agent 词形
+        agent: "?string (=ops_core_inner_agent)"           # 判决小 agent 形态
         provider: "?string (=openai-default)"              # LLM 账号包（low 档模型）
         changed: "?string"                                 # 变更概量（行数对比/新对象）
         verdict: "?string"                                 # 判决正文（人话：改了什么/为什么/影响面/风险）
       status: {}
-    - kind: WorkflowPlan             # 批量执行计划实体（2026-11-28 用户令「issuse是一批的。judge判断哪些要下发」——batch-judge 产出；fanout launcher 的读源+重启回读锚；每项一子 run，action=fix 下发修复链|defer 回评链解释为什么不做）
+    - kind: WorkflowPlan             # 批量执行计划实体（2026-11-28 用户令「issuse是一批的。judge判断哪些要下发」——batch-judge 产出；fanout launcher 的读源+重启回读锚；每项一子 run，action=fix 下发修复链|defer 回帖链解释不做原因）
       builtin: true
       storage: "global/workflow-plans/<name>.yaml"
       spec:
@@ -366,7 +366,7 @@ spec:
         run: "?int"                                        # 产出 run 序号（幂等锚 plan-run<N>）
         node: "?string"                                    # 产出节点名（batch-judge）
         decision: "?string"                                # 判断词（worth_fixing|ignore——分叉边驱动）
-        summary: "?string"                                 # 合判一句话汇总（子链 briefing 的 judge 输入）
+        summary: "?string"                                 # 研判一句话汇总（子流程 briefing 的 judge 输入）
         items: "?[]{key: string, title: ?string, action: string(fix|defer), reason: ?string, risk: ?string, involved: ?string}"   # 计划项（key=issue 号；involved=Repository/<repo>#<n> 子 run 溯源锚）
       status: {}
     - kind: Skill                    # 工具使用缓存
@@ -431,8 +431,8 @@ spec:
     - {name: ImplDoc,        mandatory: required, category: design,  exportDefault: true,  sections: [how, mapping],                writers: [agent],              appliesTo: ServiceInstance, admission: normal}
     - {name: VerifyDoc,      mandatory: required, category: design,  exportDefault: true,  sections: [guarantees, probes],          writers: [agent, "role:owner"], appliesTo: ServiceInstance, admission: normal}
     - {name: DriftReport,    mandatory: auto,     category: runtime, exportDefault: false, sections: [drifts, actions],             writers: [workflow-engine],    appliesTo: ServiceInstance, admission: normal}
-    - {name: DocumentDiff,   mandatory: optional, category: runtime, exportDefault: false, sections: [changes, verdict],            writers: [workflow-engine],    appliesTo: ServiceInstance, admission: normal}   # 审批判决文档（2026-11-28 用户裁定 ops_core_inner_agent：审批裁定走小内置 agent[调 LLM]整理 DocumentDiff 生成 Diff 文档——改了什么/为什么/影响面；同名幂等防重）
-    - {name: WorkflowPlan,   mandatory: optional, category: runtime, exportDefault: false, sections: [items],                       writers: [workflow-engine],    appliesTo: Workflow, admission: normal}   # 批量执行计划实体（2026-11-28 用户令「judge判断哪些要下发」：batch-judge 产出 fix/defer 项集——fanout launcher 读源，defer 项回评链解释为什么不做；同名幂等防重）
+    - {name: DocumentDiff,   mandatory: optional, category: runtime, exportDefault: false, sections: [changes, verdict],            writers: [workflow-engine],    appliesTo: ServiceInstance, admission: normal}   # 审批判决文档（2026-11-28 用户裁定 ops_core_inner_agent：审批裁定走小内置 agent[调 LLM]整理 DocumentDiff 生成 Diff 文档——改了什么/为什么/影响面；同名幂等防重复）
+    - {name: WorkflowPlan,   mandatory: optional, category: runtime, exportDefault: false, sections: [items],                       writers: [workflow-engine],    appliesTo: Workflow, admission: normal}   # 批量执行计划实体（2026-11-28 用户令「judge判断哪些要下发」：batch-judge 产出 fix/defer 项集——fanout launcher 读源，defer 项回帖链解释不做原因；同名幂等防重复）
     - {name: Runbook,        mandatory: optional, category: design,  exportDefault: true,  sections: [],                            writers: [human],              appliesTo: ServiceInstance, admission: normal}
     - {name: Requirements,   mandatory: required, category: design,  exportDefault: true,  sections: [archive],                     writers: [human],              appliesTo: core_system 存档, admission: strict}
     - {name: PlanDoc,        mandatory: required, category: runtime, exportDefault: false, sections: [intent, steps],               writers: [agent],              appliesTo: ServiceInstance, admission: normal}
@@ -441,7 +441,7 @@ spec:
     - {name: StateModel,     mandatory: default,  category: design,  exportDefault: true,  sections: [objects, transitions],        writers: [human, "role:owner"], appliesTo: ServiceDesc, admission: normal}   # 业务对象状态词表+迁移表（闭合集+主体纪律；R-BIZ-1）——common-business-system 约束层（concepts/business-system.md §4.1）
     - {name: Finance,        mandatory: default,  category: design,  exportDefault: true,  sections: [budget, gates],               writers: [human, "role:owner"], appliesTo: ServiceDesc, admission: normal}   # 预算科目+闸门规则（现状数字禁手填，只许从流水推导——R-BIZ-2）——common-business-system 约束层
     - {name: BugDoc,         mandatory: optional, category: runtime, exportDefault: false, sections: [repro, impact, fix],          writers: [agent, human],         appliesTo: ServiceInstance, admission: normal}   # 运行期临时 bug 文档（发现 bug 不改设计时也可触发 BugDoc 走流程；总结最后一步 Reporting 删除 BugDoc 并回写 InSync；默认不导出，由数据库导出配置项控制）
-    - {name: CodeDiffReport, mandatory: optional, category: runtime, exportDefault: false, sections: [changes, verdict],            writers: [workflow-engine],      appliesTo: Workflow, admission: normal}   # 文档↔代码影响面报告（#451）——needs-code-update|no-code-impact 结论落账
+    - {name: CodeDiffReport, mandatory: optional, category: runtime, exportDefault: false, sections: [changes, verdict],            writers: [workflow-engine],      appliesTo: Workflow, admission: normal}   # 文档↔代码影响面报告（#451）——needs-code-update|no-code-impact 结论入库
     # mandatory=注册级；Service 可加严；Builtin 无特殊档
 
   # ============================================================
@@ -458,23 +458,23 @@ spec:
   #   - 每条 Event 必带 metadata.scope（四层 Scope），且派发与消费强制校验 event.metadata.scope ∈ agent.spec.eventScopes。
   # ============================================================
   eventTypes:
-    # ExternalChanged（event.md 规则 12 v0.30 watch 桥首段）：装配层驱动 connectors.Watch 契约通道自产——source 服务侧判定恒 connector，dedupKey=驱动侧因由声明（<obj>:<change>:hash 投影），detail 不进总线；落 run 同拍即拍（workflow.md 规则 15 v0.30 段）。
+    # ExternalChanged（event.md 规则 12 v0.30 watch 桥首段）：装配层驱动 connectors.Watch 契约通道自产——source 服务侧判定恒 connector，dedupKey=驱动侧原因声明（<obj>:<change>:hash 投影），detail 不进总线；落 run 同轮即轮（workflow.md 规则 15 v0.30 段）。
     - {type: ExternalChanged,  source: connector, defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "<obj>:<change>:hash", route: owner-workflow}
-    # MetricThreshold（event.md 规则 13 v0.31 阈值桥首段）：装配层阈值桥数据面样本通道服务侧判定自产——source 服务侧判定恒 metrics，dedupKey=<metric>:<window>（同指标同窗口越限聚合防风暴）；阈值判定是服务侧动作（数据面只产样本不带判定）；落 run 同拍即拍（workflow.md 规则 15）。
+    # MetricThreshold（event.md 规则 13 v0.31 阈值桥首段）：装配层阈值桥数据面样本通道服务侧判定自产——source 服务侧判定恒 metrics，dedupKey=<metric>:<window>（同指标同窗口越限聚合防风暴）；阈值判定是服务侧动作（数据面只产样本不带判定）；落 run 同轮即轮（workflow.md 规则 15）。
     - {type: MetricThreshold,  source: metrics,   defaultLevel: warn,  tier: attention, visibility: default-visible, dedup: "<metric>:<window>",   route: owner-workflow}
-    - {type: DocApplied,       source: core,      defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "apply 落库必发；engine 自写豁免",     route: owner-workflow}
+    - {type: DocApplied,       source: core,      defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "apply 入库必发；engine 自写豁免",     route: owner-workflow}
     # SessionDocEdited（issue #35 docface）：会话内 dsh edit/write 成功修改文档/侧车的留痕事件——
     # involved=Session/cored/<id>（既有会话锚），dedupKey=sessiondoc:<session>:<repo>/<path>:<newContentHash8>
-    # （同内容重入聚合、实质变更各成一行）；design-repo 文件同拍进草稿缓存待审（DocReview 行），
+    # （同内容重入聚合、实质变更各成一行）；design-repo 文件同轮进草稿缓存待审（DocReview 行），
     # Apply 前不触 docsRoot——「会话直改=草稿进审、经 Apply 才生效」双轨口径。
     - {type: SessionDocEdited, source: agent,     defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "sessiondoc:<session>:<repo>/<path>:<hash>", route: dead-letter}
-    - {type: CodeDiffReport,   source: engine,    defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "codediff:<anchor>:<rv>", route: workflows/doc-update-loop}   # 经典文档更新链判断面（#451）：needs-code-update|no-code-impact 结论落账
+    - {type: CodeDiffReport,   source: engine,    defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "codediff:<anchor>:<rv>", route: workflows/doc-update-loop}   # 经典文档更新链判断面（#451）：needs-code-update|no-code-impact 结论入库
     - {type: DocDeleted,       source: human,     defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "doc-deleted:<obj>",   route: dead-letter}   # 对象删除（DELETE /v1/objects 面——2026-11-26 假数据清理批；involved=被删对象锚；删除已成事实事件 best-effort，账面=doc_history 终态行+apply_log deleted）；bug 生命周期 §9a「修复后删临时 BugDoc」即走此词
     - {type: DriftFixed,       source: engine,    defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "<workflow>:<tick>",       route: observation-bus}
     - {type: ApprovalNeeded,   source: "permission|core|authreq",defaultLevel: warn, tier: attention, visibility: default-visible, dedup: "<rule>:<obj>",    route: notification/*}
-    - {type: AgentQuestionAsked, source: core,       defaultLevel: warn,  tier: attention, visibility: default-visible, dedup: "agent-question:<callId>", route: notification/*}   # 智能体提问挂账自产（human-collab.md §4 透传缺口收口，2026-12-17 用户令——提问也要到得了 user 通知流；绑定=会话 bind 用户/任务属主；作答走 /v1/agent-questions/{callId}/answer 同一写路径）   # 双产源：permission=人审档拒绝路径（v0.21）；core=Proposal 提交高危分流自产（v0.51，dedup=proposal:<obj>——concepts/proposal.md 规则 5）；authreq=AgentAuthReq 授权申请提交自产（human-collab.md §4 透传缺口收口，dedup=authreq:<obj>，绑定 grantee/角色持有者——agent 对 agent 的申请也要到得了 user）
-    - {type: ApprovalGranted,  source: human,     defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "approval:<obj>",      route: dead-letter}   # 审批通过信号（workflow.md 规则 13 / proposal.md）：involved 支持 Workflow/<scope>/<name>（run 闸锚续行）、Proposal/<scope>/<name>（提案批准落账与派单）及草稿审批锚；dispatch 派发面无目标
-    - {type: ApprovalRejected, source: human,     defaultLevel: warn,  tier: attention, visibility: default-visible, dedup: "approval:<obj>",      route: notification/*}   # 驳回=通知主路送达（2026-12-17 用户令：未批准则 run/chat 停在闸口无法下一步——被驳回这件事必须到 user：提案提出人/run 属主经 notification 链+收件箱同 ApprovalNeeded 词形收知；dispatch 派发面无目标不另起新 run）
+    - {type: AgentQuestionAsked, source: core,       defaultLevel: warn,  tier: attention, visibility: default-visible, dedup: "agent-question:<callId>", route: notification/*}   # 智能体提问挂起登记自产（human-collab.md §4 透传缺口收口，2026-12-17 用户令——提问也要到得了 user 通知流；绑定=会话 bind 用户/任务属主；作答走 /v1/agent-questions/{callId}/answer 同一写路径）   # 双产源：permission=人审档拒绝路径（v0.21）；core=Proposal 提交高危分流自产（v0.51，dedup=proposal:<obj>——concepts/proposal.md 规则 5）；authreq=AgentAuthReq 授权申请提交自产（human-collab.md §4 透传缺口收口，dedup=authreq:<obj>，绑定 grantee/角色持有者——agent 对 agent 的申请也要到得了 user）
+    - {type: ApprovalGranted,  source: human,     defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "approval:<obj>",      route: dead-letter}   # 审批通过信号（workflow.md 规则 13 / proposal.md）：involved 支持 Workflow/<scope>/<name>（run 闸锚续行）、Proposal/<scope>/<name>（提案批准入库与派单）及草稿审批锚；dispatch 派发面无目标
+    - {type: ApprovalRejected, source: human,     defaultLevel: warn,  tier: attention, visibility: default-visible, dedup: "approval:<obj>",      route: notification/*}   # 驳回=通知主路送达（2026-12-17 用户令：未批准则 run/chat 停在闸口无法下一步——被驳回这件事必须到 user：提案提出人/run 属主经 notification 链+收件箱同 ApprovalNeeded 形态收知；dispatch 派发面无目标不另起新 run）
     - {type: Escalate,         source: engine,    defaultLevel: error, tier: attention, visibility: default-visible, dedup: "<workflow>:<reason>",     route: owner-workflow+root+notification/*, wake: true}   # owner-workflow 收到后按其 onEscalate 策略决定暂停
     - {type: Heartbeat,        source: "agent|core", defaultLevel: debug, tier: infra,  visibility: default-hidden,  dedup: "heartbeat:<subject>:<window>", route: dead-letter}   # 周期正常心跳底层事件（event.md 规则 18）：默认不展示（default-hidden），仅调试显式开启 showInfra 时可见
     - {type: HeartbeatLost,    source: core,      defaultLevel: error, tier: attention, visibility: default-visible, dedup: "<agent>",             route: parent-agent+notification/*}
@@ -485,23 +485,23 @@ spec:
     - {type: inspection-hang,  source: engine,    defaultLevel: warn,  tier: attention, visibility: default-visible, dedup: "<workflow>:<reason>", route: owner-workflow}
     - {type: ServiceAbnormal,  source: metrics,   defaultLevel: warn,  tier: attention, visibility: default-visible, dedup: "<service>:<window>",  route: owner-workflow}
     - {type: SrePageRequested, source: human,     defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "sre-page:<at>",       route: owner-workflow}   # 定时巡检到点（底层节拍 tier=infra，默认不展示 default-hidden；event.md 规则 18）
-    - {type: LoopRequested,    source: human,     defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "<loop>:<round>",       route: root-agent, wake: true}   # CLI/API 请求跑一轮自循环（corectl loop；R-UX-8）：事件→wake 桥→宿主拉起 core-headless 会话；source 服务侧恒 human
+    - {type: LoopRequested,    source: human,     defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "<loop>:<round>",       route: root-agent, wake: true}   # CLI/API 请求跑一轮自循环（corectl loop；R-UX-8）：事件→wake 桥→宿主启动 core-headless 会话；source 服务侧恒 human
     - {type: ChatTaskSubmitted, source: core,      defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "chattask:<session>:<hash8>", route: workflows/default-task}   # default-task v2 chat M2 直达（#451）：chat 任务模式提交的临时任务（routeRecord 随 note）
     - {type: TaskStateChanged, source: core,      defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "task:<id>:<phase>",   route: observation-bus}   # 多任务调度状态变迁（concepts/task-scheduler.md）：queued/ready/running/verifying/done/failed/blocked；任务中心实时刷新
-    - {type: TaskCancelRequested, source: human,  defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "task-cancel:<id>", route: scheduler}   # 任务取消请求（concepts/task-scheduler.md；involved=Task/<scope>/<name>）：调度器每拍扫归档→非 running 直接 canceled；running 注记等自然结束
+    - {type: TaskCancelRequested, source: human,  defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "task-cancel:<id>", route: scheduler}   # 任务取消请求（concepts/task-scheduler.md；involved=Task/<scope>/<name>）：调度器每轮扫归档→非 running 直接 canceled；running 注记等自然结束
     - {type: TaskConflictResolved, source: human, defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "task-conflict:<id>:<choice>", route: scheduler}   # Apply 关口冲突裁决（BUG-013：detail=abort-current|pause-first）：调度器据裁决放弃当前任务或让位在先任务
     # 会话活性事件族（KI-003，event.md 规则 14/18；引擎内部源六段=装配层 watchdog 自产，source 恒 core）
     - {type: SessionStalled,   source: core,      defaultLevel: error, tier: attention, visibility: default-visible, dedup: "session:<id>",        route: root-agent+notification/*}   # 停滞判定态=SuspectedStall（判定词与事件词分立：事件名=SessionStalled 与 HeartbeatLost 同族）；自愈固定顺序第一步=注入「继续」
     - {type: SessionHealed,    source: core,      defaultLevel: info,  tier: infra,     visibility: default-hidden,  dedup: "session-heal:<id>",   route: dead-letter}   # 注入「继续」后心跳恢复——底层恢复事实默认不展示（tier=infra, default-hidden）
     - {type: LongTaskRunning,  source: core,      defaultLevel: info,  tier: infra,     visibility: default-hidden,  dedup: "longtask:<id>",       route: dead-letter}   # 长任务显式化（有进展心跳=不判停滞，tier=infra 默认折叠/不混入异常流）
     - {type: BugReport,        source: "core|agent", defaultLevel: error, tier: attention, visibility: default-visible, dedup: "bug:<sess>:<sig>", route: workflows/core-system-developer-loop}   # 运行期 bug 上报（workflow.md §1/§9a）：统一进 core-system-developer-loop 首节点（监听日志event→agent判断→审批→doc apply→developer-system→验收→deploy-system）
-    - {type: GhIssueEvent,     source: connector, defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "gh-issue:<repo>:<num>", route: workflows/gh-issue-trigger}   # GitHub Issue 事件（新开/重开/被标注，connectops-gh watch 桥自产，workflow.md §9c）：进 gh-issue-trigger（agent 判断→文档更新→发版→issue 回评闭环）
-    - {type: GhReleaseEvent,   source: connector, defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "gh-release:<repo>:<tag>", route: workflows/sybran-release-update}   # GitHub Release 到货（2026-11-28 用户裁定「有Release最新版本[Report的Event]→触发更新」：gh-release 节点 release-publish 真发后 ops 桥自产——tag 未声明跳过不发=无版可报不编造；进**用户自有 workflow** sybran-release-update 派发 sybran-test-agent 更新——第三方工作流（非内置 reconcile 锚；2026-11-27 通用架构裁决「内置+第三方统一走文档描述→scheme→代码」的首条用户自有声明）
+    - {type: GhIssueEvent,     source: connector, defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "gh-issue:<repo>:<num>", route: workflows/gh-issue-trigger}   # GitHub Issue 事件（新开/重开/被标注，connectops-gh watch 桥自产，workflow.md §9c）：进 gh-issue-trigger（agent 判断→文档更新→发版→issue 回帖闭环）
+    - {type: GhReleaseEvent,   source: connector, defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "gh-release:<repo>:<tag>", route: workflows/sybran-release-update}   # GitHub Release 到货（2026-11-28 用户裁定「有Release最新版本[Report的Event]→触发更新」：gh-release 节点 release-publish 实际发送后 ops 桥自产——tag 未声明跳过不发=无版可报不编造；进**用户自有 workflow** sybran-release-update 派发 sybran-test-agent 更新——第三方工作流（非内置 reconcile 锚；2026-11-27 通用架构裁决「内置+第三方统一走文档描述→scheme→代码」的首条用户自有声明）
     # ServiceSessionCompleted（workflow.md §1.3·2026-11-27 session 裁决「builtin 的 service 的 agent 可以用 session 来解决。突破下限制」）：service 节点执行 session 完成信号——部署侧 session 退出后经事件注入面发布（involved=Workflow/<scope>/<name> 寻径；level=error|fatal=失败退出不续行）；run 域迁移事件不是新对账触发（dispatch 无目标；workservice serviceexec.go：service 挂起 run 沿表续行+会话锚随续行行回填）。
     - {type: ServiceSessionCompleted, source: "core|agent", defaultLevel: info, tier: domain, visibility: default-visible, dedup: "service-session:<workflow>:<run>:<node>", route: dead-letter}
     # 用户系统事件族（#169 用户提报：登录/绑定/通知偏好账面留痕，involved=User/global/builtin-user）
     - {type: UserLogin,   source: "core|agent", defaultLevel: info, tier: domain, visibility: default-visible, dedup: "user-login:<user>:<window>", route: dead-letter}   # 登录成功（token 校验过→会话 cookie；source=core 服务侧判定；失败不留此行——失败走 UserLoginFailed，原因细节零泄漏）
-    - {type: UserLoginFailed, source: "core|agent", defaultLevel: warn, tier: domain, visibility: default-visible, dedup: "user-login-failed:<user>:<window>", route: dead-letter}   # 登录失败审计留痕（不泄漏原因细节——词形=unauthorized 一类粗粒度词）
+    - {type: UserLoginFailed, source: "core|agent", defaultLevel: warn, tier: domain, visibility: default-visible, dedup: "user-login-failed:<user>:<window>", route: dead-letter}   # 登录失败审计留痕（不泄漏原因细节——形态=unauthorized 一类粗粒度词）
     - {type: UserBindingChanged, source: "core|agent", defaultLevel: info, tier: domain, visibility: default-visible, dedup: "user-binding:<user>:<binding>", route: dead-letter}   # 绑定关系变化（创建/撤销——UserBinding 账面变迁留痕）
     - {type: NotificationPrefsChanged, source: "core|agent", defaultLevel: info, tier: domain, visibility: default-visible, dedup: "notify-prefs:<user>", route: dead-letter}   # 通知偏好变更（NotificationPreference Apply/编辑后留痕——路由裁剪依据随之可见）
 
@@ -512,7 +512,7 @@ spec:
     - {on: ExternalChanged,  for: "owner:*",        dispatch: owner-workflow}
     - {on: MetricThreshold,  for: "owner:*",        dispatch: owner-workflow}
     - {on: DocApplied,       for: "owner:*",        dispatch: owner-workflow}   # 多节点第二入口：用户对话或手动修改文档触发 DocApplied 时，core-system-developer-loop 经 entryPoints 从节点 4 (doc-apply / Planning) 直接切入流向 developer-system→验收→deploy-system
-    - {on: DocDeleted,       for: "any",            dispatch: dead-letter}   # 删除已落账（doc_history/apply_log）——事件仅可见性；dispatch 无目标 dead-letter 兜底
+    - {on: DocDeleted,       for: "any",            dispatch: dead-letter}   # 删除已入库（doc_history/apply_log）——事件仅可见性；dispatch 无目标 dead-letter 兜底
     - {on: DriftFixed,       for: "any",            dispatch: observation-bus}
     - {on: ApprovalNeeded,   for: "any",            dispatch: notification/*}
     - {on: ApprovalGranted,  for: "any",            dispatch: dead-letter}   # 审批信号族：run 域迁移事件（workflow.md 规则 13）——dispatch 派发面无目标，不另起新 run
@@ -525,7 +525,7 @@ spec:
     - {on: TemplateFound,    for: "any",            dispatch: workflows/deploy-system-workflow}
     - {on: SessionClosed,    for: "owner:instance", dispatch: instance-docs}
     - {on: ReconcileTick,    for: "any",            dispatch: workflows/core-system-developer-loop}   # 巡检到点→一次全量对账 run（对账锚=core-system-developer-loop）；v0.29 事件驱动推进源首段
-    - {on: LoopRequested,    for: "any",            dispatch: root-agent}   # CLI 触发自循环（R-UX-8）：wake 桥按白名单转发宿主 /wake/spawn，由部署侧 loop 命令拉起 core-headless 会话
+    - {on: LoopRequested,    for: "any",            dispatch: root-agent}   # CLI 触发自循环（R-UX-8）：wake 桥按白名单转发宿主 /wake/spawn，由部署侧 loop 命令启动 core-headless 会话
     - {on: TaskStateChanged, for: "any",            dispatch: observation-bus}   # 任务状态变迁=观测事实（任务中心/事件流消费）
     - {on: TaskCancelRequested, for: "any",         dispatch: dead-letter}   # 取消请求由调度器归档扫描消费（非派发面）——dead-letter 兜底可见
     - {on: TaskConflictResolved, for: "any",        dispatch: dead-letter}   # 冲突裁决同上（调度器扫描面）
@@ -534,7 +534,7 @@ spec:
     - {on: LongTaskRunning,  for: "any",            dispatch: dead-letter}   # 长任务显式汇报=进展事实（有进展心跳=不判停滞）；dead-letter 观测兜底可见
     - {on: BugReport,        for: "any",            dispatch: workflows/core-system-developer-loop, cc: root-agent}   # 运行期异常统一进 core-system-developer-loop
     - {on: GhIssueEvent,     for: "owner:stand-user-system", dispatch: workflows/sybran-stand-user-install}   # stand-user-system 落地安装（2026-11-30 用户令：GhIssueEvent involved=Repository/stand-user-system→本 workflow 派发 sybran-test-agent 装 LDAP+导入服务+建用户 friddle.l——表序首行胜出，owner 谓词精确分流，不扰 gh-issue-trigger 主路）
-    - {on: GhIssueEvent,     for: "any",            dispatch: workflows/gh-issue-trigger, cc: root-agent}   # GitHub Issue 事件进 gh-issue-trigger（workflow.md §9c——定时整理+事件即时双入口）
+    - {on: GhIssueEvent,     for: "any",            dispatch: workflows/gh-issue-trigger, cc: root-agent}   # GitHub Issue 事件进 gh-issue-trigger（workflow.md §9c——定时巡检+事件即时双入口）
     - {on: GhReleaseEvent,   for: "any",            dispatch: workflows/sybran-release-update, cc: root-agent}   # GitHub Release 到货进 sybran-release-update（2026-11-28 用户自有 workflow——发布→更新派发闭环）
     - {on: "*",              for: "scope:builtin/*", dispatch: workflows/builtin-root}
     - {on: "*",              for: "any",            dispatch: dead-letter}   # 死信必须可见（词汇=hub 合成死信/eventbus routed_to 同一词）
@@ -559,15 +559,15 @@ spec:
     taskScheduler:                  # 多任务并发调度（concepts/task-scheduler.md；无关任务并发、相关任务串行；可调）
       enabled: true
       maxConcurrent: 10             # 全局并发上限（可调）——2026-11-29 一波 6 并发：10 留出队列余量
-      perService: 6                 # 同服务并发上限——6 条 developer 子链可并行
+      perService: 6                 # 同服务并发上限——6 条 developer 子流程可并行
       perRepo: 6                    # 同仓并发（worktree/合并安全；可调）——6 worktree 并行，冲突仍走 serialize-overlap + Apply 闸
-    ghIssueWatch:                   # GitHub Issue 事件源内置化（2026-11-30 用户裁决「gh 改成 cored 内置 scheme 读取配置；cored 自动拉起 event；再调用 connectOps 的命令或 cli 获得完整数据；service systemctl 管理的都去掉」）：cored 内部 timer 按 interval 轮询 connectops-gh issue-list，新开/重开 needs-triage issue 自产 GhIssueEvent 进总线（source=connector、dedupKey=gh-issue:<repo>:<num> 与外部桥同词形零旁路）；外部 gh-watch systemd 服务不再需要。任一键缺席/间隔非法/连接器缺席=不启动（cored 启动锚 stderr 可见）。
+    ghIssueWatch:                   # GitHub Issue 事件源内置化（2026-11-30 用户裁决「gh 改成 cored 内置 scheme 读取配置；cored 自动启动 event；再调用 connectOps 的命令或 cli 获得完整数据；service systemctl 管理的都去掉」）：cored 内部 timer 按 interval 轮询 connectops-gh issue-list，新开/重开 needs-triage issue 自产 GhIssueEvent 进总线（source=connector、dedupKey=gh-issue:<repo>:<num> 与外部桥同形态零旁路）；外部 gh-watch systemd 服务不再需要。任一键缺席/间隔非法/连接器缺席=不启动（cored 启动锚 stderr 可见）。
       interval: 1m                  # 轮询间隔（Go duration）
       repos: [core_system_workservice]
       label: needs-triage           # 只产带此标签的 issue（空=不过滤）
       state: open                   # issue 状态过滤
       seenPath: ~/.dsh/gh-watch-seen.json   # 幂等账（与外部 gh-watch 同文件可迁移；部署侧绝对路径）
-      maxPerPoll: 20                # 单轮最多发布事件数（首次启动防重放风暴）
+      maxPerPoll: 20                # 单轮最多发布事件数（首次启动防重复放风暴）
       strategy: independent-first
       conflictPolicy: serialize-overlap   # dependsOn 交叠 / touches 交叠 / exclusive 同值 → 串行/阻塞
       applyConflictGate: "ask(pause-first|abort-current)"   # 两个并发任务在 Apply 关口冲突拦截：第一个任务 Apply 后，第二个任务判断有无实质冲突；有冲突直接询问暂停第一个任务(pause-first)还是放弃当前任务(abort-current)
@@ -583,16 +583,16 @@ spec:
     permission:                     # 权限模式四态（2026-12-10 用户裁定，concepts/permission.md 规则 6）
       mode: auto                    # auto|pass|deny|ask——缺省 auto（agent 自评，高敏且档>=3 升级 ask）
       authLevel: 1                  # 敏感档 1..5——1=绝大部分操作不敏感（默认直给零摩擦）；5=几乎每个动作升级问人
-      defaultPosture: allow-all     # 兼容旧词形（默认直给：所有权限直接给——日常动作零审批摩擦）
-      escalationGate: popup         # 兼容旧词形（唯一强制闸：显式越权请求默认弹窗授权，内建默认不依赖配置）
-      escalationRequest: "{sandbox_permissions: string, justification: string}"   # 兼容旧词形（danger-full-access 等）；justification 随审计账留存
+      defaultPosture: allow-all     # 兼容旧形态（默认直给：所有权限直接给——日常动作零审批摩擦）
+      escalationGate: popup         # 兼容旧形态（唯一强制闸：显式越权请求默认弹窗授权，内建默认不依赖配置）
+      escalationRequest: "{sandbox_permissions: string, justification: string}"   # 兼容旧形态（danger-full-access 等）；justification 随审计账留存
     workflows:
       default: core-system-developer-loop
       builtin: [core-system-developer-loop, default-task]
       factoryEnabledDefault: false  # core-system-developer-loop 出厂默认不启动（core-system 自我迭代显式开启；对外业务项目默认关闭，经 developer-system/deploy-system 逐层询问绑定后按需启用）；default-task 为通用任务相位状态机
       immutableNodes: true          # 内置 core-system-developer-loop 主干节点拓扑锁定（不可删除、不可增删/重排节点，但全节点参数/Adapter 在 Scheme 与文档层可配置）
       undeletable: true             # 内置核心工作流禁止删除
-      aliases:                      # Scheme Adapter 历史词形兼容映射（旧名自动映射至 core-system-developer-loop 或 default-task，不再作为独立 workflow 存在）
+      aliases:                      # Scheme Adapter 历史形态兼容映射（旧名自动映射至 core-system-developer-loop 或 default-task，不再作为独立 workflow 存在）
         core-workflow: core-system-developer-loop
         bug-lifecycle: core-system-developer-loop
         bug-workflow: core-system-developer-loop
@@ -652,7 +652,7 @@ spec:
     storage:
       docs: "sqlite docs DB=默认权威（--docs-backend 缺省 sqlite；--docs-db 必配；doc 表 (kind,scope,name) 键+resourceVersion 乐观锁；单写者队列/WAL）+ 本地 storage；git 布局=导出/公开格式（周期导出+commit+push 远程，历史=快照非逐次账；root 不得选 git）。迁移：--docs 旧布局根空库一次性种子导入保留 rv，非空库不导入=幂等；兼容期非 root 可显式 --docs-backend git。逐次正文历史=doc_history 账表（GET /v1/doc-history + rev-content 可查）；Repository 接口同一套写语义"
       docsExport:
-        configSource: "sqlite docs_export_config 表（初值从 scheme.docTypes[].exportDefault 派生落库，可通过 GET/PUT /v1/docs-export/config 与控制台「文档导出配置」独立修改——禁止在导出器代码中硬编码过滤某类型）"
+        configSource: "sqlite docs_export_config 表（初值从 scheme.docTypes[].exportDefault 派生入库，可通过 GET/PUT /v1/docs-export/config 与控制台「文档导出配置」独立修改——禁止在导出器代码中硬编码过滤某类型）"
         includeRuntimeDocs: false   # 默认不导出 category=runtime（exportDefault=false）的运行时文档（BugDoc/DriftReport/PlanDoc/SessionLog）
         excludeDocTypes: [BugDoc, DriftReport, PlanDoc, SessionLog]
         excludeKinds: []

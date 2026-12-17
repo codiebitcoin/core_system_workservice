@@ -1,4 +1,4 @@
-// requires430_test.go —— #430 requires remote 型：词形准入 / ssh 探活 / offline 词形 /
+// requires430_test.go —— #430 requires remote 型：形态准入 / ssh 探活 / offline 形态 /
 // 结构化 gap 动作。
 package scheme
 
@@ -18,7 +18,7 @@ func TestValidateRequiresRemote(t *testing.T) {
 		t.Fatalf("缺 name 应拒绝，got %v", err)
 	}
 	if err := ValidateRequires([]RequireDecl{{Type: RequireTypeRemote, Name: "n77", Endpoint: "10.10.32.77"}}); err == nil || !strings.Contains(err.Error(), "ssh://") {
-		t.Fatalf("endpoint 非 ssh 词形应拒绝，got %v", err)
+		t.Fatalf("endpoint 非 ssh 形态应拒绝，got %v", err)
 	}
 	// 未知 type 依旧 fail-closed（词表扩展后仍闭合）。
 	err := ValidateRequires([]RequireDecl{{Type: "teleport", Name: "x"}})
@@ -63,10 +63,10 @@ func TestProbeRequiresRemote(t *testing.T) {
 	if len(blocking) != 0 || len(advisory) != 1 {
 		t.Fatalf("解析器缺席应只提示: blocking=%v advisory=%v", blocking, advisory)
 	}
-	// ⑤ 不通=阻塞且带 machine-offline 词形（无自动续跑）。
+	// ⑤ 不通=阻塞且带 machine-offline 形态（无自动续跑）。
 	blocking, _ = ProbeRequires([]RequireDecl{{Type: RequireTypeRemote, Name: "n77", Endpoint: "ssh://127.0.0.1:1"}}, HostProbe{})
 	if len(blocking) != 1 || !strings.Contains(blocking[0], FailureMachineOffline) {
-		t.Fatalf("不通应阻塞并带 offline 词形，got %v", blocking)
+		t.Fatalf("不通应阻塞并带 offline 形态，got %v", blocking)
 	}
 	// ⑥ level=optional 只记录不阻塞。
 	blocking, _ = ProbeRequires([]RequireDecl{{Type: RequireTypeRemote, Name: "n77", Endpoint: "ssh://127.0.0.1:1", Level: RequireLevelOptional}}, HostProbe{})

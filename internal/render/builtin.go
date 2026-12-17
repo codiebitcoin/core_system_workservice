@@ -5,8 +5,8 @@
 //                           （assets 列 01-*.png…）；diff=verdict：与同 target 上一版逐页对比
 //  3. document-diff-reader —— DocumentDiff 判决文档 → markdown 人读稿
 //
-// 词形权威：issue #394 裁决评论「内置三个 renderer」。渲染器只读对象原文（Getter 注入），
-// 零写路径、零网络；asset 只产 URI 词形引用，文件本体由 apiserver 受控文件服务出（--asset-root 白名单）。
+// 形态权威：issue #394 裁决评论「内置三个 renderer」。渲染器只读对象原文（Getter 注入），
+// 零写路径、零网络；asset 只产 URI 形态引用，文件本体由 apiserver 受控文件服务出（--asset-root 白名单）。
 package render
 
 import (
@@ -40,7 +40,7 @@ func RegisterBuiltin(reg *Registry, g Getter) error {
 
 // ---------------------------------------------------------------- yaml-tree
 
-// yamlTreeRenderer 全 kind 兜底：yaml 原文 → structured-tree（JSON 词形的结构树投影）。
+// yamlTreeRenderer 全 kind 兜底：yaml 原文 → structured-tree（JSON 形态的结构树投影）。
 type yamlTreeRenderer struct {
 	g Getter
 }
@@ -76,8 +76,8 @@ func (y *yamlTreeRenderer) Render(ctx context.Context, ref Ref, format string, _
 
 // ---------------------------------------------------------------- pageaudit-report
 
-// paReport VerifyReport 对象词形（与 internal/pageaudit.Report 对齐的局部投影——
-// 不 import pageaudit：渲染面只认 yaml 词形，不背引擎依赖）。
+// paReport VerifyReport 对象形态（与 internal/pageaudit.Report 对齐的局部投影——
+// 不 import pageaudit：渲染面只认 yaml 形态，不背引擎依赖）。
 type paReport struct {
 	Metadata struct {
 		Name   string            `yaml:"name"`
@@ -136,7 +136,7 @@ func (p *pageAuditRenderer) Render(ctx context.Context, ref Ref, format string, 
 		return nil, err
 	}
 
-	// 截图 gallery：assets 只列 URI 词形（file://<abs>），文件本体走 /v1/assets 受控服务。
+	// 截图 gallery：assets 只列 URI 形态（file://<abs>），文件本体走 /v1/assets 受控服务。
 	assets := screenshotAssets(rep)
 
 	var prev *paReport
@@ -196,7 +196,7 @@ func parsePAReport(content []byte) (*paReport, error) {
 	}
 	var rep paReport
 	if err := json.Unmarshal(b, &rep); err != nil {
-		return nil, fmt.Errorf("render: VerifyReport 词形解析失败: %w", err)
+		return nil, fmt.Errorf("render: VerifyReport 形态解析失败: %w", err)
 	}
 	return &rep, nil
 }

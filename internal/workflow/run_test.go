@@ -1,4 +1,4 @@
-// run_test.go —— 对账 run 投影面验收（引擎主体第三段 v0.15——真实拉起第一子段；
+// run_test.go —— 对账 run 投影面验收（引擎主体第三段 v0.15——真实启动第一子段；
 // v0.23 相位推进器首段——迁移判定=声明序列单调前进；v0.25 显式迁移表首段——判定器=声明表
 // 查表）：锚解析纯映射（对账锚→core-workflow、直接引用→builtin 注册表/平台对象可见）+
 // run 环容量/丢最旧/dropped 可见 + 受理即启动口径（builtin=running/第二相位、object=triggered
@@ -59,7 +59,7 @@ func TestResolveRunAnchor(t *testing.T) {
 // TestStartRunRouteAlias issue #54 派发/默认启用段：对账锚 owner-workflow 解析到 core-workflow，
 // scheme 别名把 core-workflow 映射到 core-system-developer-loop 后，DocApplied 的 entry:DocApplied
 // 入口边落在 developer-loop 本体（doc-apply/Planning 切入→advance 到 Executing），enabled 判定锚
-// 同目标（出厂关断=disabled 拦）；无别名=旧词形零翻转。
+// 同目标（出厂关断=disabled 拦）；无别名=旧形态零翻转。
 func TestStartRunRouteAlias(t *testing.T) {
 	rec := func() TriggerRecord {
 		return TriggerRecord{Seq: 1, Type: "DocApplied", EventID: "ev-alias", ReceivedAt: time.Now(), Route: "owner-workflow"}
@@ -86,7 +86,7 @@ func TestStartRunRouteAlias(t *testing.T) {
 		r.History[1].On != EdgeAdvance || r.History[1].To != string(Executing) {
 		t.Fatalf("入口边+advance 轨迹不符: %+v", r.History)
 	}
-	// ② 无别名=旧词形零翻转（对账锚 core-workflow，无 entry 边，受理首步 Idle→Analyzing）。
+	// ② 无别名=旧形态零翻转（对账锚 core-workflow，无 entry 边，受理首步 Idle→Analyzing）。
 	plain := NewRunLog(&RunOptions{})
 	plain.StartRun(rec(), bind)
 	pr := plain.State().Runs
@@ -500,7 +500,7 @@ func TestApprovalResumeFromGateSequence(t *testing.T) {
 	}
 }
 
-// L61-02 触发路径 enabled honoring（v0.58b——E3 余量段收口，workflow.md §1 语义零新词形）：
+// L61-02 触发路径 enabled honoring（v0.58b——E3 余量段收口，workflow.md §1 语义零新形态）：
 // enabled=false 锚触发留痕仍在、run 不落（disabled 计数可见）；enabled=true/未声明/判定缺席
 // （ok=false）=放行既有行为面；precedence=系统层 override 优先（字典序首个）→ global 本体 →
 // 零对象=缺省启用；在途 run 迁移判定不受开关作用（ResumeSignal 零改动）。
@@ -580,7 +580,7 @@ func TestStartRunEnabledGate(t *testing.T) {
 	}
 }
 
-// L61-02b EnabledOf 纯映射验收（precedence 三态+缺省词形+损坏文档防御）。
+// L61-02b EnabledOf 纯映射验收（precedence 三态+缺省形态+损坏文档防御）。
 func TestEnabledOfPrecedence(t *testing.T) {
 	obj := func(scope string, enabled string) EnabledObject {
 		c := "apiVersion: core/v1\nkind: Workflow\nmetadata:\n  name: wf\n  scope: " + scope + "\nspec:\n"
@@ -603,11 +603,11 @@ func TestEnabledOfPrecedence(t *testing.T) {
 	}
 }
 
-// #473 spec.enabled=false 门拦自动触发 + 显式声明优先（生产实证劈叉：Workflow/global/
+// #473 spec.enabled=false 门禁拦截自动触发 + 显式声明优先（生产实证劈叉：Workflow/global/
 // gh-issue-trigger spec.enabled=false 但 GhIssueEvent 照常出 run）——表驱动：
 //   ① enabled=false + 事件入口（GhIssueEvent）→ run 不落、disabled 计数可见（触发留痕仍在）；
 //   ② enabled=true → 事件照落；
-//   ③ enabled=false + timer 源 → 同门拦（spec.enabled=kind 级总开关，事件/timer 统一口径）；
+//   ③ enabled=false + timer 源 → 同门禁拦截（spec.enabled=kind 级总开关，事件/timer 统一口径）；
 //   ④ enabled=false + manual 源 → 放行（显式主体意图），Reason=disabled-rule-manual；
 //   ⑤ EnabledOf 显式声明优先：系统层未声明对象不再遮蔽 global 本体显式 enabled=false（劈叉根因）；
 //   ⑥ 在途 run 收尾不受开关作用（enabled=false 翻转后既有 run 迁移判定照走——已落轮次保留）。
@@ -625,22 +625,22 @@ func TestStartRunEnabledGateIssue473(t *testing.T) {
 	gated := NewRunLog(&RunOptions{EnabledRules: EnabledFunc(func(name string) (bool, bool) { return false, true })})
 	gated.StartRunOutcome(eventRec(), bind)
 	if st := gated.State(); len(st.Runs) != 0 || st.Disabled != 1 {
-		t.Fatalf("① enabled=false 事件入口应门拦（run 零落∧disabled 可见）: %+v", st)
+		t.Fatalf("① enabled=false 事件入口应门禁拦截（run 零落∧disabled 可见）: %+v", st)
 	}
 	gated.StartRunOutcome(timerRec(), bind)
 	if st := gated.State(); len(st.Runs) != 0 || st.Disabled != 2 {
-		t.Fatalf("③ enabled=false timer 源应同门拦: %+v", st)
+		t.Fatalf("③ enabled=false timer 源应同门禁拦截: %+v", st)
 	}
 	out := gated.StartRunOutcome(manualRec(), bind)
 	if !out.Accepted || out.Reason != StartReasonDisabledManual || len(gated.State().Runs) != 1 {
-		t.Fatalf("④ manual 显式意图应放行且带 disabled-rule-manual 词形: out=%+v st=%+v", out, gated.State())
+		t.Fatalf("④ manual 显式意图应放行且带 disabled-rule-manual 形态: out=%+v st=%+v", out, gated.State())
 	}
 	on := NewRunLog(&RunOptions{EnabledRules: EnabledFunc(func(name string) (bool, bool) { return true, true })})
 	on.StartRunOutcome(eventRec(), bind)
 	if st := on.State(); len(st.Runs) != 1 || st.Disabled != 0 {
 		t.Fatalf("② enabled=true 事件照落: %+v", st)
 	}
-	// ⑤ 显式声明优先：模具态系统层对象（未声明 enabled）不遮蔽 global 本体显式 false。
+	// ⑤ 显式声明优先：模板态系统层对象（未声明 enabled）不遮蔽 global 本体显式 false。
 	obj := func(scope, enabled string) EnabledObject {
 		c := "apiVersion: core/v1\nkind: Workflow\nmetadata:\n  name: gh-issue-trigger\n  scope: " + scope + "\nspec:\n"
 		if enabled != "" {
@@ -669,8 +669,8 @@ func TestStartRunEnabledGateIssue473(t *testing.T) {
 
 // TestApprovalModeAuto —— 审批策略投影（2026-11-26「Workflow 可设置 Agent 节点是否自动级别」）：
 // spec.approval.mode=auto 的对象源 run——(1) ApprovalMode 投影随行；(2) 受理首步落闸锚不挂起
-// （auto=闸锚自动通过）；(3) ApprovalNeeded 提升对 auto run 零动作；(4) 词形白名单——非 auto
-// 词形一律 human 缺省（挂起语义保持）。
+// （auto=闸锚自动通过）；(3) ApprovalNeeded 提升对 auto run 零动作；(4) 形态白名单——非 auto
+// 形态一律 human 缺省（挂起语义保持）。
 func TestApprovalModeAuto(t *testing.T) {
 	const seq = `apiVersion: core/v1
 kind: Workflow
@@ -726,13 +726,13 @@ spec:
 	if got := auto.State().Runs[0]; got.Status != RunRunning {
 		t.Fatalf("auto run 提升后应保持 running: %+v", got)
 	}
-	// 词形白名单：mode=manual（非 auto 词形）→ human 缺省——落闸锚挂起。
+	// 形态白名单：mode=manual（非 auto 形态）→ human 缺省——落闸锚挂起。
 	human := mk(DocsSpecs{Lookup: lookup})
 	human.StartRun(TriggerRecord{Seq: 3, EventID: "e3", Type: "DocApplied", ReceivedAt: time.Now(),
 		Route: "workflows/human-wf"}, ExecutorBinding{Executor: ExecWorkflow, Target: "human-wf"})
 	h := human.State().Runs[0]
 	if h.ApprovalMode != "" {
-		t.Fatalf("非 auto 词形应缺省空（human）: %+v", h.ApprovalMode)
+		t.Fatalf("非 auto 形态应缺省空（human）: %+v", h.ApprovalMode)
 	}
 	if h.Phase != string(AwaitingApproval) || h.Status != RunSuspended {
 		t.Fatalf("human run 落闸锚应挂起: phase=%s status=%s", h.Phase, h.Status)

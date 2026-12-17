@@ -45,7 +45,7 @@ test('run 统计卡：真实四族条形（token 三元组/分节点/相位/上�
   assert.match(html, /width:100%/); // 条形宽度按最大值归一
 });
 
-test('旧代 run 无 metrics：#369 三态=早于采集启用词形，', () => {
+test('旧代 run 无 metrics：#369 三态=早于采集启用形态，', () => {
   const html = runStatsCardHtml({ run: 1 });
   assert.match(html, /该 run 早于指标采集启用——无历史数据/);
   assert.doesNotMatch(html, /0 \/ 0 \/ 0/);
@@ -77,7 +77,7 @@ test('welcome 空态：窗口内无可聚合的运行（不是 0）', () => {
   assert.doesNotMatch(html, /0 字节/);
 });
 
-test('现读失败=显式降级词形（runMetricBarsHtml 零指标不编造，#369 三态）', () => {
+test('现读失败=显式降级形态（runMetricBarsHtml 零指标不编造，#369 三态）', () => {
   const html = runMetricBarsHtml({ metrics: { tokens: {}, context: {}, relevance: {} } });
   assert.match(html, /token 三元组：暂无（run 起跑后尚无完成 LLM 调用，完成后自动填充）/);
   assert.match(html, /预制上下文：暂无/);

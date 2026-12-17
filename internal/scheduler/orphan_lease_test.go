@@ -1,7 +1,7 @@
 // orphan_lease_test.go —— 孤儿租约认领回归锚（L84-01）：
-// 场景=loop-82/83 活体实证的缺口：cored 重启后进程内 leases 清零，仓库里 running 任务成
-// 孤儿（attempts 恒 0、lastAction 恒「拉起中（spawn）」、永不回收也永不重拉）。锚=重启后的
-// 新调度器实例首拍把归档里的 running 判定认领为租约起点，TTL 到点走既有 ready 回收路。
+// 场景=loop-82/83 实际实证的缺口：cored 重启后进程内 leases 清零，仓库里 running 任务成
+// 孤儿（attempts 恒 0、lastAction 恒「启动中（spawn）」、永不回收也永不重拉）。锚=重启后的
+// 新调度器实例首轮把归档里的 running 判定认领为租约起点，TTL 到点走既有 ready 回收路。
 package scheduler
 
 import (
@@ -37,7 +37,7 @@ func TestAdoptOrphanLeases_RecoverRunningAfterRestart(t *testing.T) {
 	t.Cleanup(func() { _ = ops.Close() })
 	ctx := context.Background()
 
-	// 重启前的旧进程：拉起任务 → status=running 写面 + running 事件归档（可回查的审计事实）。
+	// 重启前的旧进程：启动任务 → status=running 写面 + running 事件归档（可回查的审计事实）。
 	old := New(repo, eventbus.NewBus(&eventbus.Options{Ops: ops}), sch, ops, ops, Options{Sessions: ops})
 	writeTaskObject(t, ctx, repo, "self-recursive-core", "orphan-probe", "queued", "")
 	obj, err := repo.Get(ctx, "Task", "self-recursive-core", "orphan-probe")
@@ -48,9 +48,9 @@ func TestAdoptOrphanLeases_RecoverRunningAfterRestart(t *testing.T) {
 		t.Fatalf("running 写面: %v", err)
 	}
 	old.publishState("self-recursive-core/orphan-probe", PhaseRunning)
-	time.Sleep(20 * time.Millisecond) // 归档落库（异步 append）
+	time.Sleep(20 * time.Millisecond) // 归档入库（异步 append）
 
-	// 重启后的新进程：进程内租约清零（leases 空）——首拍应从归档认领。
+	// 重启后的新进程：进程内租约清零（leases 空）——首轮应从归档认领。
 	fresh := New(repo, eventbus.NewBus(&eventbus.Options{Ops: ops}), sch, ops, ops, Options{Sessions: ops})
 	if len(fresh.leases) != 0 {
 		t.Fatalf("新进程租约应清零（重启口径），实得 %d", len(fresh.leases))
@@ -61,7 +61,7 @@ func TestAdoptOrphanLeases_RecoverRunningAfterRestart(t *testing.T) {
 	adopted := fresh.adopted
 	fresh.mu.Unlock()
 	if !adopted {
-		t.Fatalf("首拍应扫档认领（adopted=true）")
+		t.Fatalf("首轮应扫档认领（adopted=true）")
 	}
 	if !leased {
 		t.Fatalf("孤儿 running 未被认领为租约（缺口复现）")
@@ -109,7 +109,7 @@ func mustGet(t *testing.T, ctx context.Context, repo *repository.SQLiteRepo, sco
 // L87-01 + 规则12（2026-11-28）：跨域 running（本库归档无 running 判定=另一实例判定面）
 // 由 watchLeases 的 rv 真相源认领——租约起点=首见 now（全 TTL 观察窗，
 // loop-87 的误判 failed 根因=用陈旧归档 ts 当租约起点，now 锚已消除）。语义升级锚：
-// authority 对他 core 拉起的 running 不再「保守悬挂」，rv 停更超 TTL 照常回收（issue #1）。
+// authority 对他 core 启动的 running 不再「保守悬挂」，rv 停更超 TTL 照常回收（issue #1）。
 func TestAdoptOrphanLeases_CrossDomainRunningNotAdopted(t *testing.T) {
 	sch := func(t *testing.T) *scheme.Scheme {
 		t.Helper()
@@ -139,7 +139,7 @@ func TestAdoptOrphanLeases_CrossDomainRunningNotAdopted(t *testing.T) {
 	adopted := fresh.adopted
 	fresh.mu.Unlock()
 	if !adopted {
-		t.Fatalf("首拍应扫档（adopted=true）")
+		t.Fatalf("首轮应扫档（adopted=true）")
 	}
 	if !leased {
 		t.Fatalf("跨域 running 应由 watchLeases 认领（规则12 账目真相源——不再保守悬挂，issue #1）")

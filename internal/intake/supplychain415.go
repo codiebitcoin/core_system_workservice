@@ -3,13 +3,13 @@
 // 缺口收口（对照 issue 正文）：
 //  1. #407 三模式（chat-direct/submit-task/edit-doc）无「供给端变更」子型——句式
 //     「把 workflow X 的 agent/executor 改成 Y」应路由专用 plan 模板，不建普通 Proposal；
-//  2. market 检索动作词形 market-lookup——读 fio_market index.json（serves 意图标签 +
+//  2. market 检索动作形态 market-lookup——读 fio_market index.json（serves 意图标签 +
 //     关键词匹配），候选组件清单进对话；
-//  3. market 命中多个候选的询问词形 choose-component——列表 + 默认项，用户点选后继续。
+//  3. market 命中多个候选的询问形态 choose-component——列表 + 默认项，用户点选后继续。
 //
 // plan 模板（固定五步，顺序即路由承诺）：
 //
-//	market-lookup → choose-component → component-install（#416 安装单钩子，本单留词形空实现）
+//	market-lookup → choose-component → component-install（#416 安装单钩子，本单留形态空实现）
 //	→ workflow-ref-change（改 workflow spec.<slot> ref）→ paired-apply（成对 Apply）。
 //
 // 判错可一句话纠正：子型只吃明确句式词表（agent/executor/供给端/改成），判错即回
@@ -27,22 +27,22 @@ import (
 	"time"
 )
 
-// 词形与路由词（#415 单点声明——RouteMode 消费面与本文件同源）。
+// 形态与路由词（#415 单点声明——RouteMode 消费面与本文件同源）。
 const (
 	IntakeModeSupplyChainChange = "supply-chain-change" // 供给端变更子型
 	RoutedSupplyChain           = "supply-chain"        // 路由去向词（专用 plan 模板通路）
 
-	// plan 模板五步词形（顺序即路由承诺）。
-	PlanStepMarketLookup      = "market-lookup"       // market 检索动作词形
-	PlanStepChooseComponent   = "choose-component"    // 候选>1 的结构化询问词形
-	PlanStepComponentInstall  = "component-install"   // 组件安装钩子（#416——本单词形占位）
+	// plan 模板五步形态（顺序即路由承诺）。
+	PlanStepMarketLookup      = "market-lookup"       // market 检索动作形态
+	PlanStepChooseComponent   = "choose-component"    // 候选>1 的结构化询问形态
+	PlanStepComponentInstall  = "component-install"   // 组件安装钩子（#416——本单形态占位）
 	PlanStepWorkflowRefChange = "workflow-ref-change" // 改 workflow spec.<slot> ref
 	PlanStepPairedApply       = "paired-apply"        // 成对 Apply
 
 	// MarketIndexURL fio_market index.json 拉取源（装配面可覆写——测试注入）。
 	MarketIndexURL = "https://raw.githubusercontent.com/friddle-self-recursive-agent/fio_market/main/index.json"
 
-	// Slot 词形（workflow 供给端插槽）。
+	// Slot 形态（workflow 供给端插槽）。
 	SlotAgent    = "agent"
 	SlotExecutor = "executor"
 )
@@ -61,7 +61,7 @@ var changeVerbs = []string{"改成", "换成", "改为", "切换为", "切到", 
 //	组 1（中文主语序）：[把|将] [workflow X] 的 <slot> <动词> Y
 //	组 2（英文语序）：change|switch|set [workflow] X's <slot> to|into Y
 //
-// X 捕获组可空（不带名=默认当前 workflow——词形即口径，消费面补名）。
+// X 捕获组可空（不带名=默认当前 workflow——形态即口径，消费面补名）。
 var (
 	supplyChangeZhRe = regexp.MustCompile(
 		`(?i)(?:把|将)\s*(?:workflow\s*|工作流\s*)?([\p{Han}\w\-\.@/]*)\s*的?\s*(agent|executor|智能体|执行器|执行端|供给端)\s*(?:改成|换成|改为|切换为|切到|换作|变更为|to|into|->|→)\s*(.+)`)
@@ -69,7 +69,7 @@ var (
 		`(?i)(?:change|switch|set)\s+(?:workflow\s+)?([\w\-\.@/]+)'?s?\s+(agent|executor)\s+(?:to|into)\s+(.+)`)
 )
 
-// SupplyChangeIntent 一条供给端变更意图（词形解析产物）。
+// SupplyChangeIntent 一条供给端变更意图（形态解析产物）。
 type SupplyChangeIntent struct {
 	Workflow string `json:"workflow,omitempty"` // 目标 workflow 名（空=默认当前）
 	Slot     string `json:"slot"`               // agent | executor
@@ -77,7 +77,7 @@ type SupplyChangeIntent struct {
 	Raw      string `json:"raw,omitempty"`      // 原句（留痕）
 }
 
-// MatchSupplyChainChange 句式词形判定（中英混排）：命中=供给端变更子型。
+// MatchSupplyChainChange 句式形态判定（中英混排）：命中=供给端变更子型。
 // 判据单点：slot 词表 + 变更动词词表 + 正则两组——新增句式只扩本文件词表。
 func MatchSupplyChainChange(msg string) (*SupplyChangeIntent, bool) {
 	m := strings.TrimSpace(msg)
@@ -101,7 +101,7 @@ func MatchSupplyChainChange(msg string) (*SupplyChangeIntent, bool) {
 	return nil, false
 }
 
-// normalizeSlot 插槽词形归一（中英混排 → agent|executor）。
+// normalizeSlot 插槽形态归一（中英混排 → agent|executor）。
 func normalizeSlot(w string) string {
 	low := strings.ToLower(strings.TrimSpace(w))
 	for slot, words := range slotWords {
@@ -124,9 +124,9 @@ func cleanTarget(s string) string {
 	return strings.TrimSpace(s)
 }
 
-/* ---------------------------------------------------------------- market-lookup 词形 */
+/* ---------------------------------------------------------------- market-lookup 形态 */
 
-// MarketItem fio_market index.json 单条目（词形同源——字段缺席不编造）。
+// MarketItem fio_market index.json 单条目（形态同源——字段缺席不编造）。
 type MarketItem struct {
 	Name        string   `json:"name"`
 	Category    string   `json:"category,omitempty"`
@@ -140,14 +140,14 @@ type MarketItem struct {
 	Serves      []string `json:"serves,omitempty"` // serves 意图标签（匹配面一等字段）
 }
 
-// MarketIndex fio_market index.json 顶层词形。
+// MarketIndex fio_market index.json 顶层形态。
 type MarketIndex struct {
 	SchemaVersion int          `json:"schemaVersion"`
 	UpdatedAt     string       `json:"updatedAt,omitempty"`
 	Items         []MarketItem `json:"items"`
 }
 
-// MarketCandidate 一条 market 候选组件（choose-component 询问词形选项同源）。
+// MarketCandidate 一条 market 候选组件（choose-component 询问形态选项同源）。
 type MarketCandidate struct {
 	Name        string   `json:"name"`
 	Type        string   `json:"type,omitempty"`
@@ -182,7 +182,7 @@ func fetchMarketIndex(ctx context.Context) (*MarketIndex, error) {
 	return &idx, nil
 }
 
-// marketLookup market 检索动作词形（#415 缺口 2）：按 serves 意图标签 + 关键词
+// marketLookup market 检索动作形态（#415 缺口 2）：按 serves 意图标签 + 关键词
 // 匹配 index 条目，返回候选清单（score 降序，并列保原序稳定）。零命中=空清单
 // （诚实缺席不编造——消费面回「market 无候选」词）。
 func marketLookup(ctx context.Context, fetch func(context.Context) (*MarketIndex, error), intent *SupplyChangeIntent) ([]MarketCandidate, error) {
@@ -211,7 +211,7 @@ func marketLookup(ctx context.Context, fetch func(context.Context) (*MarketIndex
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Score > out[j].Score })
 	if len(out) > 0 {
-		out[0].Default = true // 默认项=列表首位（choose-component 词形口径）
+		out[0].Default = true // 默认项=列表首位（choose-component 形态口径）
 	}
 	return out, nil
 }
@@ -267,14 +267,14 @@ func matchScore(it MarketItem, keywords []string) int {
 	return score
 }
 
-/* ---------------------------------------------------------------- plan 模板词形 */
+/* ---------------------------------------------------------------- plan 模板形态 */
 
-// PlanStep plan 模板单步（词形即步骤；hook=true=外部装配单钩子位）。
+// PlanStep plan 模板单步（形态即步骤；hook=true=外部装配单钩子位）。
 type PlanStep struct {
 	Name   string `json:"name"`
 	Title  string `json:"title"`
 	Detail string `json:"detail,omitempty"`
-	Hook   bool   `json:"hook,omitempty"` // #416 component-install 钩子位（本单词形占位）
+	Hook   bool   `json:"hook,omitempty"` // #416 component-install 钩子位（本单形态占位）
 }
 
 // RefChange workflow ref 改写意图（paired-apply 的成对面之一）。
@@ -285,7 +285,7 @@ type RefChange struct {
 	To    string `json:"to"`    // 换成什么（候选组件名/用户指定词）
 }
 
-// ComponentAsk choose-component 结构化询问词形（#415 缺口 3——候选>1 时出）。
+// ComponentAsk choose-component 结构化询问形态（#415 缺口 3——候选>1 时出）。
 type ComponentAsk struct {
 	Question string            `json:"question"`
 	Options  []MarketCandidate `json:"options"`
@@ -297,7 +297,7 @@ type SupplyChangePlan struct {
 	Steps      []PlanStep          `json:"steps"`
 	Intent     *SupplyChangeIntent `json:"intent,omitempty"`
 	Candidates []MarketCandidate   `json:"candidates,omitempty"`
-	Ask        *ComponentAsk       `json:"ask,omitempty"` // 候选>1 的询问词形
+	Ask        *ComponentAsk       `json:"ask,omitempty"` // 候选>1 的询问形态
 	RefChanges []RefChange         `json:"refChanges,omitempty"`
 	ApplyPair  []string            `json:"applyPair,omitempty"` // 成对 Apply 清单
 	Note       string              `json:"note,omitempty"`
@@ -308,13 +308,13 @@ func supplyChangePlan() []PlanStep {
 	return []PlanStep{
 		{Name: PlanStepMarketLookup, Title: "market 检索", Detail: "读 fio_market index.json（serves 意图标签+关键词匹配）出候选组件清单"},
 		{Name: PlanStepChooseComponent, Title: "组件点选", Detail: "候选>1 出结构化询问（列表+默认项），用户点选后继续"},
-		{Name: PlanStepComponentInstall, Title: "组件安装", Detail: "component-install 钩子（#416 安装单接线——本单词形占位，空实现）", Hook: true},
+		{Name: PlanStepComponentInstall, Title: "组件安装", Detail: "component-install 钩子（#416 安装单接线——本单形态占位，空实现）", Hook: true},
 		{Name: PlanStepWorkflowRefChange, Title: "改 workflow ref", Detail: "workflow spec.<slot> ref 指向选中组件"},
 		{Name: PlanStepPairedApply, Title: "成对 Apply", Detail: "workflow ref 改写与组件对象成对 Apply（不落半边）"},
 	}
 }
 
-// supplyChainTurn 供给端变更子型一轮（Turn 消费面）：词形解析 → market-lookup →
+// supplyChainTurn 供给端变更子型一轮（Turn 消费面）：形态解析 → market-lookup →
 // choose-component 询问（候选>1）→ plan 模板出对话。零文档会话挂载（不建普通 Proposal）。
 func (e *Engine) supplyChainTurn(ctx context.Context, req TurnRequest, intent *SupplyChangeIntent) *TurnResponse {
 	resp := &TurnResponse{Mode: IntakeModeSupplyChainChange, Routed: RoutedSupplyChain,
@@ -324,7 +324,7 @@ func (e *Engine) supplyChainTurn(ctx context.Context, req TurnRequest, intent *S
 
 	cands, err := marketLookup(ctx, e.MarketFetch, intent)
 	if err != nil {
-		plan.Note = fmt.Sprintf("market-lookup 未命中通路（%v）——候选空清单，词形照出（诚实缺席不编造）", err)
+		plan.Note = fmt.Sprintf("market-lookup 未命中通路（%v）——候选空清单，形态照出（诚实缺席不编造）", err)
 	} else {
 		plan.Candidates = cands
 		switch {
@@ -343,7 +343,7 @@ func (e *Engine) supplyChainTurn(ctx context.Context, req TurnRequest, intent *S
 	}
 	chosen := intent.Target
 	if len(cands) > 0 {
-		chosen = cands[0].Name // 默认项（用户点选后由后续轮覆写——词形即口径）
+		chosen = cands[0].Name // 默认项（用户点选后由后续轮覆写——形态即口径）
 	}
 	plan.RefChanges = []RefChange{{
 		Kind: "Workflow", Name: intent.Workflow,

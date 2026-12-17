@@ -17,7 +17,7 @@ import (
 )
 
 // fakePushConnector 记录每次 Invoke 的 params（验单支 only 收窄）并可注入失败。
-// push=true 时按 connector 语义真做 merge+push（#222 交付核对需要 origin 真落地）。
+// push=true 时按 connector 语义真做 merge+push（#222 交付核对需要 origin 实际落地）。
 type fakePushConnector struct {
 	calls [][]byte
 	err   error
@@ -145,7 +145,7 @@ func TestRepoPushOneRebaseConflictDefers(t *testing.T) {
 		t.Fatalf("冲突支结果=%+v，欲 Deferred=true Merged=false", res)
 	}
 	if !strings.Contains(res.Reason, "rebase 冲突") || !strings.Contains(res.Reason, "advance.go") {
-		t.Fatalf("defer 因由应含 rebase 冲突与冲突文件，得 %q", res.Reason)
+		t.Fatalf("defer 原因应含 rebase 冲突与冲突文件，得 %q", res.Reason)
 	}
 	if len(fake.calls) != 0 {
 		t.Fatalf("rebase 冲突不得调用连接器（不挂批不半并），实际 %d 次", len(fake.calls))
@@ -180,8 +180,8 @@ func TestRepoPushOneIsolatedInvoke(t *testing.T) {
 	}
 }
 
-// #222：connector 回执成功但没真落地 origin（push 静默 no-op/网络假成功）→ 交付缺口显式
-// 暴露（Gap/Deferred，note 带 [delivery-gap]），不得计 merged 冒充成功。
+// #222：connector 回执成功但没实际落地 origin（push 静默 no-op/网络假成功）→ 交付缺口显式
+// 暴露（Gap/Deferred，note 带 [delivery-gap]），不得计 merged 谎称成功。
 func TestRepoPushOneDeliveryGap(t *testing.T) {
 	f := newRepoPushFixture(t)
 	fake := &fakePushConnector{} // 回执 pushed=true，但未真 merge/push
@@ -191,14 +191,14 @@ func TestRepoPushOneDeliveryGap(t *testing.T) {
 		t.Fatalf("假成功应判交付缺口: %+v", res)
 	}
 	if !strings.Contains(res.Reason, "[delivery-gap]") || !strings.Contains(res.Reason, "local-only") {
-		t.Fatalf("缺口因由应带 [delivery-gap]/local-only: %q", res.Reason)
+		t.Fatalf("缺口原因应带 [delivery-gap]/local-only: %q", res.Reason)
 	}
 	if got := repoPushDeliveryStatus([]repoBranchResult{res}); got != workflow.DeliveryLocalOnly {
 		t.Fatalf("有 commit 未落地应投影 local-only，得 %q", got)
 	}
 }
 
-// #222：子链零提交（分支缺席/分支 tip 已在基线）——无可交付面，跳过 connector 且不计
+// #222：子流程零提交（分支缺席/分支 tip 已在基线）——无可交付面，跳过 connector 且不计
 // 合并/defer（不触 retry-develop，也不误报 delivery-gap）。
 func TestRepoPushOneZeroCommitSkips(t *testing.T) {
 	f := newRepoPushFixture(t)
@@ -215,7 +215,7 @@ func TestRepoPushOneZeroCommitSkips(t *testing.T) {
 	if got := repoPushDeliveryStatus([]repoBranchResult{res}); got != workflow.DeliveryNone {
 		t.Fatalf("零提交支 deliveryStatus 应 none，得 %q", got)
 	}
-	// 分支完全缺席（失败子链）同口径：不调用 connector、不误报缺口。
+	// 分支完全缺席（失败子流程）同口径：不调用 connector、不误报缺口。
 	res2 := b.repoPushOne(f.work, "main", "agent/issue-404", "repo-push", map[string]any{"dir": f.work}, fake)
 	if !res2.Skipped || res2.Gap || len(fake.calls) != 0 {
 		t.Fatalf("缺席分支应 Skipped 且零调用: %+v calls=%d", res2, len(fake.calls))
@@ -246,7 +246,7 @@ func TestRepoPushOneMergedLocalUnpushedSelfHeals(t *testing.T) {
 }
 
 // #222 真缺口面：本地已并但 push 通路坏了（远端不可达）——补推失败必须显式暴露
-// [delivery-gap]/local-only，不得静默跳过冒充成功。
+// [delivery-gap]/local-only，不得静默跳过谎称成功。
 func TestRepoPushOneMergedLocalUnpushedGap(t *testing.T) {
 	f := newRepoPushFixture(t)
 	gitT(t, f.work, "merge", "--no-ff", "-m", "merge C (unpushed)", "agent/issue-C")
@@ -259,7 +259,7 @@ func TestRepoPushOneMergedLocalUnpushedGap(t *testing.T) {
 		t.Fatalf("补推失败应判交付缺口（不得静默跳过）: %+v", res)
 	}
 	if !strings.Contains(res.Reason, "[delivery-gap]") || !strings.Contains(res.Reason, "local-only") {
-		t.Fatalf("缺口因由应带 [delivery-gap]/local-only: %q", res.Reason)
+		t.Fatalf("缺口原因应带 [delivery-gap]/local-only: %q", res.Reason)
 	}
 }
 
@@ -292,7 +292,7 @@ func TestRepoPushOneInvokeErrorDefers(t *testing.T) {
 	}
 }
 
-// 冲突 defer 回评（issue #48 req2）：defer 支回评带「进下一批处理 / issue 保持 open」
+// 冲突 defer 回帖（issue #48 req2）：defer 支回帖带「进下一批处理 / issue 保持 open」
 // 且账源=op:repo-push 全文；全绿无 defer 不注入（零翻转）。
 func TestEnrichFeedbackBodyRepoPushDefer(t *testing.T) {
 	memo := workflow.NewRunMemo()
@@ -300,16 +300,16 @@ func TestEnrichFeedbackBodyRepoPushDefer(t *testing.T) {
 	run := workflow.RunRecord{Run: 77}
 	base := "原有模板句"
 	if got := b.enrichFeedbackBody(run, base); got != base {
-		t.Fatalf("无账不得改写回评，得 %q", got)
+		t.Fatalf("无账不得改写回帖，得 %q", got)
 	}
 	memo.Set(77, "op:repo-push", `{"merged":["agent/issue-1"],"deferred":["agent/issue-2（rebase 冲突（advance.go））"],"pushed":true}`)
 	got := b.enrichFeedbackBody(run, base)
 	if !strings.Contains(got, "进下一批处理") || !strings.Contains(got, "issue 保持 open") || !strings.Contains(got, "agent/issue-2") || !strings.Contains(got, "advance.go") {
-		t.Fatalf("defer 回评应带进下一批处理/issue 保持 open/冲突明细，得 %q", got)
+		t.Fatalf("defer 回帖应带进下一批处理/issue 保持 open/冲突明细，得 %q", got)
 	}
 	memo.Set(77, "op:repo-push", `{"merged":["agent/issue-1"],"deferred":[],"pushed":true}`)
 	if got := b.enrichFeedbackBody(run, base); got != base {
-		t.Fatalf("全绿（无 defer）不得注入冲突回评，得 %q", got)
+		t.Fatalf("全绿（无 defer）不得注入冲突回帖，得 %q", got)
 	}
 }
 
@@ -326,7 +326,7 @@ func TestRepoPushPartitionAndTriage(t *testing.T) {
 		{Branch: "agent/issue-3", Merged: true, SHA: "def5678"},
 	}
 	merged, deferred := repoPushPartition(rs)
-	// #129：合并支带 @<sha> 落地证据（回评带 SHA——零提交不得冒充已处理）。
+	// #129：合并支带 @<sha> 落地证据（回帖带 SHA——零提交不得谎称已处理）。
 	if len(merged) != 2 || merged[0] != "agent/issue-1@abc1234" || merged[1] != "agent/issue-3@def5678" {
 		t.Fatalf("merged=%v（欲带 @sha）", merged)
 	}
@@ -350,9 +350,9 @@ func TestRepoPushPartitionAndTriage(t *testing.T) {
 	}
 }
 
-// Test129EnrichFeedbackBodyFixChainWords #129 建议②：fix 回评词形区分——带 commitSha 账
+// Test129EnrichFeedbackBodyFixChainWords #129 建议②：fix 回帖形态区分——带 commitSha 账
 // =「修复链已落地（converged，commit=<sha>）」；零提交=「已下发修复链（终态 failed，零
-// 提交）」显式缺口（不得再发旧「已下发自动修复链」handled 词形冒充）。
+// 提交）」显式缺口（不得再发旧「已下发自动修复链」handled 形态谎称）。
 func Test129EnrichFeedbackBodyFixChainWords(t *testing.T) {
 	memo := workflow.NewRunMemo()
 	b := &opsRunBridge{memo: memo}
@@ -362,30 +362,30 @@ func Test129EnrichFeedbackBodyFixChainWords(t *testing.T) {
 	memo.Set(901, "commitSha", "abc1234")
 	got := b.enrichFeedbackBody(run, base)
 	if !strings.Contains(got, "修复链已落地") || !strings.Contains(got, "commit=abc1234") {
-		t.Fatalf("converged 修复链回评应带 commit SHA 落地词形: %q", got)
+		t.Fatalf("converged 修复链回帖应带 commit SHA 落地形态: %q", got)
 	}
 	if strings.Contains(got, "终态 failed") {
-		t.Fatalf("converged 链不得带失败词形: %q", got)
+		t.Fatalf("converged 链不得带失败形态: %q", got)
 	}
-	// 零提交（无 commitSha 账）：失败链词形——judge 侧不认作 handled。
+	// 零提交（无 commitSha 账）：失败链形态——judge 侧不认作 handled。
 	memo.Set(902, "planItem", map[string]any{"action": "fix", "key": "112", "title": "t"})
 	got2 := b.enrichFeedbackBody(workflow.RunRecord{Run: 902, ParentRun: 900}, base)
 	if !strings.Contains(got2, "已下发修复链（终态 failed，零提交）") || !strings.Contains(got2, "无 commit 落地") {
-		t.Fatalf("零提交链回评应为失败链词形: %q", got2)
+		t.Fatalf("零提交链回帖应为失败链形态: %q", got2)
 	}
 	if strings.Contains(got2, "已下发自动修复链") || strings.Contains(got2, "commit=") {
-		t.Fatalf("零提交链不得冒充 handled/落地词形: %q", got2)
+		t.Fatalf("零提交链不得谎称 handled/落地形态: %q", got2)
 	}
-	// 词形与 judge 判据同源回归：失败词形命中 hasFixChainFailMarker 且不得被判落地。
+	// 形态与 judge 判据同源回归：失败形态命中 hasFixChainFailMarker 且不得被判落地。
 	if !approvaldiff.HasFixChainFailMarker(got2) || approvaldiff.HasFixChainCommitMarker(got2) {
-		t.Fatalf("零提交词形应命中失败链判据（judge 侧同源）: %q", got2)
+		t.Fatalf("零提交形态应命中失败链判据（judge 侧同源）: %q", got2)
 	}
 	if !approvaldiff.HasFixChainCommitMarker(got) || approvaldiff.HasFixChainFailMarker(got) {
-		t.Fatalf("落地词形应命中 commit 判据且不命中失败链判据: %q", got)
+		t.Fatalf("落地形态应命中 commit 判据且不命中失败链判据: %q", got)
 	}
 }
 
-// Test129EnrichFeedbackBodyDeferUnchanged defer 回评词形零翻转（#129 只改 fix 分支）。
+// Test129EnrichFeedbackBodyDeferUnchanged defer 回帖形态零翻转（#129 只改 fix 分支）。
 func Test129EnrichFeedbackBodyDeferUnchanged(t *testing.T) {
 	memo := workflow.NewRunMemo()
 	b := &opsRunBridge{memo: memo}
@@ -393,6 +393,6 @@ func Test129EnrichFeedbackBodyDeferUnchanged(t *testing.T) {
 	memo.Set(903, "planItem", map[string]any{"action": "defer", "reason": "在途滤重"})
 	got := b.enrichFeedbackBody(run, "模板句")
 	if !strings.Contains(got, "本次未下发修复") || strings.Contains(got, "终态 failed") || strings.Contains(got, "commit=") {
-		t.Fatalf("defer 回评词形应零翻转: %q", got)
+		t.Fatalf("defer 回帖形态应零翻转: %q", got)
 	}
 }

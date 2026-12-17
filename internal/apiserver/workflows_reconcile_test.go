@@ -2,7 +2,7 @@
 // §1.29）：聚合面行集 `reconcile` 键（骨架 rv ↔ 绑定 apply 行 rv 对账 chain 三词）+
 // `executionFlow`（骨架节点接线投影）+ `executionDigest`（产物 digest 单点真相）+
 // `executionHistory`（apply_log 对象链深链参数）；对账三件联动：execution.skeleton /
-// reconcile.lastBindRv / executionHistory 同源可查。派单行 nodes 载荷随行断言（拉起投影面）。
+// reconcile.lastBindRv / executionHistory 同源可查。派单行 nodes 载荷随行断言（启动投影面）。
 package apiserver
 
 import (
@@ -151,7 +151,7 @@ spec: {workservice: workflow-engine, workflow: flow-probe, ops: [flow]}
 }
 
 func TestWorkflowsReconcileAbsent(t *testing.T) {
-	// 对象缺席：reconcile 面缺席=execution 照实 unbound（缺口词形在 execution 侧）。
+	// 对象缺席：reconcile 面缺席=execution 照实 unbound（缺口形态在 execution 侧）。
 	sch := testSchemeRaw(t, wfFaceFixture)
 	repo, err := repository.NewGit(t.TempDir(), sch, nil)
 	if err != nil {
@@ -204,7 +204,7 @@ func TestWorkflowsReconcileFaceMissingServesRows(t *testing.T) {
 }
 
 func TestDispatchesPayloadNodesKey(t *testing.T) {
-	// 派单行 nodes 键恒在（拉起投影面——workflow-runtime.md §11.2 第三段）。
+	// 派单行 nodes 键恒在（启动投影面——workflow-runtime.md §11.2 第三段）。
 	dl := flowbind.NewDispatchLog(nil)
 	dl.Dispatch(flowbind.DispatchRecord{Agent: flowbind.DispatchAgent, Status: flowbind.DispatchAccepted,
 		AutoLevel: flowbind.DispatchAutoLevel, Action: "created", Kind: flowbind.DispatchKindWorkflow,

@@ -1,8 +1,8 @@
 /* issue284-bind.test.mjs —— issue #284 bind 项裁决入口：
- * ① isBindItem 判定词形（needs-friddle/judge: bind/@friddle——ParseRulePlanJSON 落稿词形）；
+ * ① isBindItem 判定形态（needs-friddle/judge: bind/@friddle——ParseRulePlanJSON 写入形态）；
  * ② bindItemsOf：WorkflowPlan plan-run<N> 最新一份出 bind 卡，旧世代不翻账，已裁决出队；
  * ③ bind 判决卡渲染批准下发/驳回按钮，且携带 issue 锚；
- * ④ dedupKey 词形=console-bind-decision:<plan>:<key>:<decision>（事件账留痕同源）。 */
+ * ④ dedupKey 形态=console-bind-decision:<plan>:<key>:<decision>（事件账留痕同源）。 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -12,7 +12,7 @@ import { itemHtml, sessionWriteCap } from '../src/screens/approvals.js';
 
 const planYaml = (n, items) => 'apiVersion: core/v1\nkind: WorkflowPlan\nmetadata:\n  name: plan-run' + n + '\n  scope: global\nspec:\n  workflow: gh-issue-trigger\n  run: ' + n + '\n  decision: ignore\n  summary: x\n  items:\n' + items.map((it) => '    - ' + JSON.stringify(it) + '\n').join('');
 
-test('isBindItem 判定词形（defer ∧ needs-friddle/judge: bind）', () => {
+test('isBindItem 判定形态（defer ∧ needs-friddle/judge: bind）', () => {
   assert.equal(isBindItem({ action: 'defer', reason: 'needs-friddle + @friddle 人工裁决（自动化面不动作）；judge: bind | 依据: 基础架构' }), true);
   assert.equal(isBindItem({ action: 'defer', reason: '已有修复链在跑' }), false);
   assert.equal(isBindItem({ action: 'fix', reason: 'needs-friddle' }), false);
@@ -50,6 +50,6 @@ test('bind 判决卡渲染批准下发/驳回按钮（携带 issue 号锚）', (
   sessionWriteCap.state = 'unknown';
 });
 
-test('dedupKey 词形稳定（事件账留痕与发布同源）', () => {
+test('dedupKey 形态稳定（事件账留痕与发布同源）', () => {
   assert.equal(bindDecisionDedupKey('plan-run26597', '269', 'approve'), 'console-bind-decision:plan-run26597:269:approve');
 });

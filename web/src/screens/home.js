@@ -94,8 +94,8 @@ function autoGrow(ta) {
   ta.style.height = Math.min(ta.scrollHeight, max) + 'px';
 }
 
-/** 新会话创建失败 → 原因词形（纯函数，node 直测；#289：405/403 不再裸报数字——
- * 405=只读禁写（token 会话写面关断），403=权限拒绝；建议词形随行）。 */
+/** 新会话创建失败 → 原因形态（纯函数，node 直测；#289：405/403 不再裸报数字——
+ * 405=只读禁写（token 会话写面关断），403=权限拒绝；建议形态随行）。 */
 export function sessionCreateErrorWordOf(status) {
   const s = Number(status) || 0;
   if (s === 405) return tr('新会话创建失败（405）——只读会话禁写：请登录或使用读写凭据后再对话');
@@ -130,7 +130,7 @@ export async function submitHome(el, ctx) {
   }
   if (!sid) {
     if (btn) btn.disabled = false;
-    // #289：失败词形带原因（405=只读禁写等）——不再裸「新会话创建失败（405）」。
+    // #289：失败形态带原因（405=只读禁写等）——不再裸「新会话创建失败（405）」。
     const reason = sessionCreateErrorWordOf(crStatus);
     note(el, reason || (tr('新会话创建失败') + '（' + (crStatus || tr('网络')) +
       (createError ? ' · ' + createError : '') + '）'));

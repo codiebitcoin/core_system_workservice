@@ -3,9 +3,9 @@
  * 背景：会话屏与首页对话框都读 window.__CC.chatFaces（dsh agent runtime 注入）。
  * 独立部署（cored 自己出 /console）时该面缺席——首页发不出去、#/chat 永远空列表。
  * core 侧新增 /v1/chat/*（internal/sessionchat），本文件把同一套方法名映射过去，
- * 上屏代码零改动：faces.sessions/create/send/transcript/state 词形与返回 {status,data} 一致。
+ * 展示代码零改动：faces.sessions/create/send/transcript/state 形态与返回 {status,data} 一致。
  *
- * 诚实口径：core 面缺席（老部署 404）时照旧返回 status=404，由既有降级词形显示
+ * 诚实口径：core 面缺席（老部署 404）时照旧返回 status=404，由既有降级形态显示
  * 「会话暂不可读（404）」，不假装可用。 */
 
 import { listQuery } from './paged-list.js';
@@ -36,11 +36,11 @@ function suggestDocument(sid, text) {
 }
 
 /* ── #289 文档页「AI 修文档」通道（docFix）core 兜底 ──
- * 病根（2026-12-06 实测 token 会话 #/doc/VerifyReport/...）：docFix 契约只有宿主注入词形
+ * 病根（2026-12-06 实测 token 会话 #/doc/VerifyReport/...）：docFix 契约只有宿主注入形态
  * （window.__CC.chatFaces.docFix），core 侧 /v1/chat/* 面缺席该方法——「请求 AI 建议」
  * 恒灰置，「AI 通道未注入」。修法：coreFaces 补 docFix（create→send→轮询 transcript 取
- * 助手回复全文），与宿主词形同签名（intent, ref) => Promise<string>）；写面被拒（403/405
- * 只读会话）=显式错误词形抛出，不装可用。 */
+ * 助手回复全文），与宿主形态同签名（intent, ref) => Promise<string>）；写面被拒（403/405
+ * 只读会话）=显式错误形态抛出，不装可用。 */
 
 /** docFix 提示词（纯函数，node 直测）：修改意图+对象锚+正文基线——要求只回全文建议。 */
 export function docFixPromptOf(intent, ref) {
@@ -51,7 +51,7 @@ export function docFixPromptOf(intent, ref) {
     String(r.base || '');
 }
 
-/** 转录 → 最后一条助手文本（纯函数，node 直测）：events[] 里取末条 assistant/text 词形；
+/** 转录 → 最后一条助手文本（纯函数，node 直测）：events[] 里取末条 assistant/text 形态；
  * 结构不认识=空串。 */
 export function docFixTextOf(data) {
   const evs = (data && Array.isArray(data.events)) ? data.events : [];
@@ -69,7 +69,7 @@ export function docFixTextOf(data) {
   return '';
 }
 
-/** docFix 写面拒绝 → 错误词形（403/405 只读会话同 #283 口径——不裸 405）。 */
+/** docFix 写面拒绝 → 错误形态（403/405 只读会话同 #283 口径——不裸 405）。 */
 export function docFixDeniedError(status) {
   const s = Number(status) || 0;
   if (s === 403) return new Error('AI 修文档被拒（403）——只读会话无写权，请登录后使用');
@@ -106,7 +106,7 @@ export function coreFaces() {
       'POST', target || {}),
     /* #289：文档页「AI 修文档」core 兜底（宿主 docFix 缺席时编辑器 AI tab 可用）。
      * 通路=create 会话→send 提示词→轮询 transcript 等助手回复（上限 ~30s）；写面被拒
-     * （403/405）=显式错误词形（docFixDeniedError）。 */
+     * （403/405）=显式错误形态（docFixDeniedError）。 */
     docFix: async (intent, ref) => {
       const cr = await request('/v1/chat/sessions', 'POST', {});
       if (cr.status !== 200 || !cr.data || !cr.data.sessionId) throw docFixDeniedError(cr.status);

@@ -1,13 +1,13 @@
 /* issue357-approval-revise.test.mjs —— #357 审批卡「编辑器」按钮更名「复议」+ 文档+LLM
  * 编辑界面锚测（2026-12-08 用户裁决，审批中心实测后）：
- *   ① 审批卡三按钮词形=批准（=Apply）/忽略/复议；「编辑器」按钮词形退役（通用编辑器≠协商修改入口）；
+ *   ① 审批卡三按钮形态=批准（=Apply）/忽略/复议；「编辑器」按钮形态退役（通用编辑器≠协商修改入口）；
  *   ② 复议入口接线：data-ap-revise → #/approval-revise/<item.key> 深链；路由已注册且不被
  *      approval/:id 吞；main.js 屏加载器在册；
  *   ③ 复议界面（revisePaneHtml）：左=提案目标文档全文（textarea 可编辑，基线 diff 计数），
- *      右=LLM 指令窗（docFix 通道）+ 确认写入草稿 + 留痕词形；
+ *      右=LLM 指令窗（docFix 通道）+ 确认写入草稿 + 留痕形态；
  *   ④ 留痕纯函数：reviseSummaryOf=「复议修改指令：<原文>」（截断 180）+ fieldManager=console:revise；
  *      draftLastSaveNoteOf=草稿摘要回读（缺席=空串不编造）；
- *   ⑤ revisePromptOf 与 #289 docFix 词形同款（意图+对象锚+正文基线，只回全文）；
+ *   ⑤ revisePromptOf 与 #289 docFix 形态同款（意图+对象锚+正文基线，只回全文）；
  *   ⑥ 详情屏判读区「复议这份提案」入口在册；
  *   ⑦ 只读会话：审批卡/复议窗不出假按钮（readonlyGateHtml 同款）。
  * 零 DOM 纯函数直测 + 最小 document 桩（照 approval-detail-three-blocks 测试口径）。 */
@@ -56,17 +56,17 @@ const draft = {
 };
 const draftItem = { kind: 'draft', key: 'draft|Workflow|global|gh-issue-trigger', draft };
 
-test('① 审批卡词形：三按钮=批准/忽略/复议；「编辑器」按钮退役', () => {
+test('① 审批卡形态：三按钮=批准/忽略/复议；「编辑器」按钮退役', () => {
   sessionWriteCap.state = 'ok';
   const html = itemHtml(ctxOf(), draftItem, 0, false, true);
   assert.match(html, /data-ap-approve/);
-  assert.match(html, />批准</, '按钮词形=批准（2026-12-17 用户令：黑话词形退役）');
+  assert.match(html, />批准</, '按钮形态=批准（2026-12-17 用户令：黑话形态退役）');
   assert.match(html, /data-ap-ignore/);
   assert.match(html, /data-ap-revise/);
-  assert.match(html, />复议</, '按钮词形=复议');
-  assert.doesNotMatch(html, /data-go=[^>]*>编辑器</, '「编辑器」按钮词形退役');
+  assert.match(html, />复议</, '按钮形态=复议');
+  assert.doesNotMatch(html, /data-go=[^>]*>编辑器</, '「编辑器」按钮形态退役');
   assert.doesNotMatch(html, /<button[^>]*>编辑器</);
-  // 复议深链带整段编码 item.key（与 approvalDetailRouteOf 同词形）。
+  // 复议深链带整段编码 item.key（与 approvalDetailRouteOf 同形态）。
   assert.match(html, new RegExp('data-ap-revise-key="' + encodeURIComponent(draftItem.key)));
   assert.equal(approvalDetailRouteOf(draftItem), 'approval/' + encodeURIComponent(draftItem.key));
 });
@@ -80,7 +80,7 @@ test('② 复议入口接线 + 路由注册（approval-revise/:id 不被 approva
   assert.ok(detail > 0);
   // router.matchSegs 字面段全等：approval-revise 首段 ≠ approval 字面段——本测固化该口径。
   const { matchSegs } = (() => {
-    // 直接 import 会引入 ESM 缓存——改从源码断言词形（纯函数另有 Go/前端各自锚）。
+    // 直接 import 会引入 ESM 缓存——改从源码断言形态（纯函数另有 Go/前端各自锚）。
     return { matchSegs: null };
   })();
   assert.match(src('src/core/router.js'), /字面段须全等/);
@@ -88,27 +88,27 @@ test('② 复议入口接线 + 路由注册（approval-revise/:id 不被 approva
   let went = '';
   const ctx = ctxOf({ go: (r) => { went = r; } });
   const div = typeof document === 'undefined' ? null : document.createElement('div');
-  if (!div) return; // 无 DOM 环境：接线词形以源码锚固化（下方 grep 断言）
-  assert.match(src('src/screens/approvals.js'), /ctx\.go\('approval-revise\/' \+ key\)/, '接线词形在册');
+  if (!div) return; // 无 DOM 环境：接线形态以源码锚固化（下方 grep 断言）
+  assert.match(src('src/screens/approvals.js'), /ctx\.go\('approval-revise\/' \+ key\)/, '接线形态在册');
 });
 
-test('③ 复议界面词形：左=提案目标文档全文；右=LLM 指令窗+确认写入草稿+留痕说明', () => {
+test('③ 复议界面形态：左=提案目标文档全文；右=LLM 指令窗+确认写入草稿+留痕说明', () => {
   const html = revisePaneHtml(draftItem);
   assert.match(html, /data-revise-doc/, '左侧文档全文 textarea');
   assert.match(html, /提案目标文档/);
   assert.match(html, /data-revise-intent/, '右侧 LLM 指令窗');
   assert.match(html, /data-revise-ask/, '请求 LLM 修订稿按钮');
   assert.match(html, /data-revise-accept/, '确认修订——写入草稿按钮');
-  assert.match(html, /留痕：写入草稿时，修改指令原文随稿进 summary/, '留痕词形');
+  assert.match(html, /留痕：写入草稿时，修改指令原文随稿进 summary/, '留痕形态');
   assert.match(html, /data-revise-diffstat/, '基线 diff 计数');
-  assert.match(html, /Workflow\/global\/gh-issue-trigger/, '提案目标锚上屏');
+  assert.match(html, /Workflow\/global\/gh-issue-trigger/, '提案目标锚展示');
 });
 
-test('④ 留痕纯函数：summary=指令原文词形；缺席回读=空串不编造', () => {
+test('④ 留痕纯函数：summary=指令原文形态；缺席回读=空串不编造', () => {
   assert.equal(reviseSummaryOf('把这条规则改成 X'), '复议修改指令：把这条规则改成 X');
   const long = reviseSummaryOf('长'.repeat(400));
   assert.ok(long.length <= '复议修改指令：'.length + 180 + 1, '指令截断 180（+省略号）；实际 ' + long.length);
-  assert.ok(long.endsWith('…'), '截断带省略号词形');
+  assert.ok(long.endsWith('…'), '截断带省略号形态');
   assert.equal(REVISE_FIELD_MANAGER, 'console:revise');
   assert.equal(draftLastSaveNoteOf({ summary: '调整开关', fieldManager: 'console:revise' }),
     '摘要：调整开关（fieldManager=console:revise）');
@@ -116,7 +116,7 @@ test('④ 留痕纯函数：summary=指令原文词形；缺席回读=空串不�
   assert.equal(draftLastSaveNoteOf(null), '');
 });
 
-test('⑤ revisePromptOf 与 #289 docFix 词形同款（意图+对象锚+正文基线）', () => {
+test('⑤ revisePromptOf 与 #289 docFix 形态同款（意图+对象锚+正文基线）', () => {
   const p = revisePromptOf('补充 X 节', { kind: 'Rule', scope: 'global', name: 'r1', base: 'ABC' });
   assert.match(p, /Rule\/global\/r1/);
   assert.match(p, /修改意图=补充 X 节/);

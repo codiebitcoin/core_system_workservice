@@ -1,10 +1,10 @@
 // fanout340c_pseudo_normalize_test.go —— #340 三段回归（计划面伪锚归一）：二段只盖
 // NestedChildStarted 绑定面，而 run 28705-28712 世代实证壳项经由 fanout 派发面
 // （dedup_key=fanout:<parent>:ref-dev-flow）原样下发——键=ref-dev-flow 伪锚、action/
-// surface 全空、involved=ConnectorOps 自引用，子链会话第 10-12 次同型 blocked。
-// 回归点：①派发面壳项+父链含真锚 → 注入实体且键归一整型 issue 号；②派发面壳项+全链
+// surface 全空、involved=ConnectorOps 自引用，子流程会话第 10-12 次同型 blocked。
+// 回归点：①派发面壳项+父流程含实体锚 → 注入实体且键归一整型 issue 号；②派发面壳项+全链
 // 无锚 → action=defer 明确口径项（不阻断）；③绑定面无计划回退+全链无锚 → 同款 defer
-// （二段「必然上溯得了真锚」前提证伪面）；④真计划/真实体零翻转。
+// （二段「必然上溯得了实体锚」前提证伪面）；④真计划/真实体零翻转。
 package main
 
 import (
@@ -16,8 +16,8 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
-// Test340FanoutPseudoShellAnchorInject 派发面壳项+父链含 Repository 锚 → 实体注入、
-// involved 归位真锚、键归一整型 issue 号（briefing.planItem 拿到非空 action/实体）。
+// Test340FanoutPseudoShellAnchorInject 派发面壳项+父流程含 Repository 锚 → 实体注入、
+// involved 归位实体锚、键归一整型 issue 号（briefing.planItem 拿到非空 action/实体）。
 func Test340FanoutPseudoShellAnchorInject(t *testing.T) {
 	body := "## 现象\n派发面伪锚壳项。\n## 验收\n- planItem.action=fix"
 	srv := withGHAPITestBase(t, func(w http.ResponseWriter, req *http.Request) {
@@ -37,13 +37,13 @@ func Test340FanoutPseudoShellAnchorInject(t *testing.T) {
 	memo.Set(50, "planItems", []fanItem{{Key: "ref-dev-flow", Involved: "ConnectorOps/global/core-system-developer-loop"}})
 	specs := b.LaunchChildRuns(workflow.RunRecord{Run: 50, Involved: "ConnectorOps/global/core-system-developer-loop"}, workflow.NodeView{})
 	if len(specs) != 1 {
-		t.Fatalf("应扇出 1 项，实际 %d", len(specs))
+		t.Fatalf("应派发 1 项，实际 %d", len(specs))
 	}
 	if specs[0].Key != "340" {
 		t.Fatalf("派发键应归一为整型 issue 号 340，实际 %q", specs[0].Key)
 	}
 	if specs[0].Involved != "Repository/global/core_system_workservice#340" {
-		t.Fatalf("派发 involved 应归位真锚，实际 %q", specs[0].Involved)
+		t.Fatalf("派发 involved 应归位实体锚，实际 %q", specs[0].Involved)
 	}
 	if v, _ := specs[0].Payload["action"].(string); v != "fix" {
 		t.Fatalf("派发 payload action 应=fix，实际 %v", specs[0].Payload["action"])
@@ -70,7 +70,7 @@ func Test340FanoutPseudoShellNoAnchorDefer(t *testing.T) {
 	memo.Set(60, "planItems", []fanItem{{Key: "ref-dev-flow", Involved: "ConnectorOps/global/core-system-developer-loop"}})
 	specs := b.LaunchChildRuns(workflow.RunRecord{Run: 60, Involved: "ConnectorOps/global/core-system-developer-loop"}, workflow.NodeView{})
 	if len(specs) != 1 {
-		t.Fatalf("应扇出 1 项，实际 %d", len(specs))
+		t.Fatalf("应派发 1 项，实际 %d", len(specs))
 	}
 	if v, _ := specs[0].Payload["action"].(string); v != "defer" {
 		t.Fatalf("无锚壳项派发 payload action 应=defer，实际 %v", specs[0].Payload["action"])
@@ -79,12 +79,12 @@ func Test340FanoutPseudoShellNoAnchorDefer(t *testing.T) {
 		t.Fatalf("派发 reason 应写明无 Repository 锚与 skip 口径，实际 %q", r)
 	}
 	if specs[0].Involved != "ConnectorOps/global/core-system-developer-loop" {
-		t.Fatalf("无锚 involved 应保持现状词形，实际 %q", specs[0].Involved)
+		t.Fatalf("无锚 involved 应保持现状形态，实际 %q", specs[0].Involved)
 	}
 }
 
 // Test340NestedFallbackNoAnchorDefer 绑定面无计划回退+全链无锚（锚对象在册放行后的
-// 证伪面——二段注释前提「必然上溯得了真锚」不成立）→ action=defer 明确口径项。
+// 证伪面——二段注释前提「必然上溯得了实体锚」不成立）→ action=defer 明确口径项。
 func Test340NestedFallbackNoAnchorDefer(t *testing.T) {
 	srv := withGHAPITestBase(t, func(w http.ResponseWriter, req *http.Request) {
 		t.Error("无锚链不应发起 gh 直读")
@@ -127,7 +127,7 @@ func Test340RealPlanZeroFlip(t *testing.T) {
 	memo.Set(80, "planItems", []fanItem{real})
 	specs := b.LaunchChildRuns(workflow.RunRecord{Run: 80, Involved: "Repository/global/core_system_workservice#340"}, workflow.NodeView{})
 	if len(specs) != 1 {
-		t.Fatalf("应扇出 1 项，实际 %d", len(specs))
+		t.Fatalf("应派发 1 项，实际 %d", len(specs))
 	}
 	if specs[0].Key != "337" || specs[0].Payload["title"] != real.Title {
 		t.Fatalf("真计划项应零翻转，实际 key=%q payload=%v", specs[0].Key, specs[0].Payload)

@@ -101,7 +101,7 @@ func TestImplicitDispatchRulesShape(t *testing.T) {
 		t.Fatalf("隐式行数=2（去重+无声明零行），got=%v", rules)
 	}
 	if rules[0].On != "GhIssueEvent" || rules[0].For != "any" || rules[0].Dispatch != "workflows/a" {
-		t.Fatalf("隐式行词形不符：%+v", rules[0])
+		t.Fatalf("隐式行形态不符：%+v", rules[0])
 	}
 	if rules[1].Dispatch != "workflows/a" {
 		t.Fatalf("第二条隐式行不符：%+v", rules[1])

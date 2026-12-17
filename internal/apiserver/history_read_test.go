@@ -1,6 +1,6 @@
 // history_read_test.go —— 对象应用史投影面 HTTP 验收（v0.38 console 读面第三段，cored-bridge.md §2
 // `GET /v1/history/{kind}/{name}?scope=`）：apply_log 行的 rv 降序投影、obj 精确过滤、limit 收敛、
-// face 缺席 503、方法分立（非 GET → 405 兜底）、真实 apply 流水端到端（引擎落账→读面可查）。
+// face 缺席 503、方法分立（非 GET → 405 兜底）、真实 apply 流水端到端（引擎入库→读面可查）。
 package apiserver
 
 import (

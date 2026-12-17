@@ -48,7 +48,7 @@ func TestEmitAuthReqSubmittedOnCreate(t *testing.T) {
 		t.Fatal("create 应自产 ApprovalNeeded（human-collab.md §3.1 一事实一事件）")
 	}
 
-	// update（判定翻转 approved/rejected）不产——等人事实已决，通知由判定账承担。
+	// update（判定翻转 approved/rejected）不产——等待人工事实已决，通知由判定账承担。
 	e.emitAuthReqSubmitted(obj, "update")
 	select {
 	case ev := <-sub:

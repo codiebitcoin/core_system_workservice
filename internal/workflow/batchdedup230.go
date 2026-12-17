@@ -1,6 +1,6 @@
 // batchdedup230.go —— 批触发事件的 ingest 分组口径（issue #230）。
 //
-// 活体（2026-12-01 17:37）：巡检用 corectl 发了一条无 issue 尾段的批触发事件
+// 实际（2026-12-01 17:37）：巡检用 corectl 发了一条无 issue 尾段的批触发事件
 // `Repository/global/<repo>`（dedupKey=batch-incubator-… 唯一），2 分钟内零新 run。
 // 原父 run 级 join（issue #227）只按 workflow+仓库+窗口判定：窗口内只要有在途
 // gh-issue-trigger 父 run，任何第二入口都只落 batch-join。对「同一批 issue 的两个
@@ -15,7 +15,7 @@
 //   - 放行受理时对称落一行 `batch-accepted ... run=N`（受理侧此前零日志——现场只能看到
 //     「没有任何行」，分不清没到/被吞/起了 run；受理行带 run 序号可直接回指 runs 查询面）；
 //   - 有 issue 锚（Repository/<scope>/<repo>#N）的事件保持 #227 join 口径不变；
-//   - timer 入口（involved 非 Repository 词形）保持 #227 join 口径不变。
+//   - timer 入口（involved 非 Repository 形态）保持 #227 join 口径不变。
 package workflow
 
 import (
@@ -35,7 +35,7 @@ type BatchDedupDrop struct {
 	At       time.Time `json:"at"`
 }
 
-// batchRepoInvolved 是否为「只有仓库锚、没有 issue 尾段」的批触发词形。
+// batchRepoInvolved 是否为「只有仓库锚、没有 issue 尾段」的批触发形态。
 // 例：Repository/global/core_system_workservice（批事件）→ true；
 // Repository/global/core_system_workservice#230（单 issue）→ false。
 func batchRepoInvolved(involved string) bool {
@@ -44,7 +44,7 @@ func batchRepoInvolved(involved string) bool {
 }
 
 // batchEventCandidate 是否为 #230 口径的批触发事件（gh-issue-trigger 锚、非子 run、
-// 无 issue 尾段的 Repository 词形）。分组闸与现场受理行共用同一判据——两处词形必须
+// 无 issue 尾段的 Repository 形态）。分组闸与现场受理行共用同一判据——两处形态必须
 // 同源，否则会出现「闸按批事件吞、日志按非批事件放」的错位观测。
 func batchEventCandidate(wf string, rec TriggerRecord) bool {
 	return wf == ghIssueTriggerWorkflow && rec.ParentRun == 0 && batchRepoInvolved(rec.Involved)

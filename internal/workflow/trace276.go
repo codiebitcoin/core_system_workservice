@@ -1,8 +1,8 @@
 // trace276.go —— #276 workflow run 全留痕数据模型与写穿透原语：
 //
 //	① 每个节点产出物（NodeArtifact：含 defer 决策文档、身份命名 DocumentDiff、WorkflowPlan、SessionLog）；
-//	② 人工介入点一等节点（HumanIntervention：审批通过/驳回/代批/授权记忆放行/自审批/转人工/超时/escalation 答复）；
-//	③ 原始会话对话落稿引用（RawSessionRef：SessionLog 原文存 docs DB，不摘要不加工）；
+//	② 人工介入点一等节点（HumanIntervention：审批通过/驳回/代批/授权记忆放行/自动审批/转人工/超时/escalation 答复）；
+//	③ 原始会话对话写入引用（RawSessionRef：SessionLog 原文存 docs DB，不摘要不加工）；
 //	④ run 关联图（RunRelations：commits + issues，随 run upsert 持久化到 SpecJSON 侧车）。
 package workflow
 
@@ -24,8 +24,8 @@ const (
 	InterventionApprovalTimeout   = "approval-timeout"
 	InterventionEscalateAnswer    = "escalation-answer"
 
-	// #417 auth-terminal 干预投递词形（connectops-codex Intervention/input-auth-terminal
-	// 同源词形——console 收到即弹 gotty 终端 iframe 子页）。
+	// #417 auth-terminal 干预投递形态（connectops-codex Intervention/input-auth-terminal
+	// 同源形态——console 收到即弹 gotty 终端 iframe 子页）。
 	InterventionAuthTerminal = "auth-terminal"
 
 	// SignalEscalateAnswered 人工回答 escalation 的事件类型名（scheme.eventTypes 注册）。
@@ -47,7 +47,7 @@ type HumanIntervention struct {
 	Content     string `json:"content,omitempty"`     // 批了什么/答了什么（原文保留）
 	EventID     string `json:"eventId,omitempty"`     // 关联事件 ID（可深链 #/event/<id>）
 	DocRef      string `json:"docRef,omitempty"`      // 关联判决/答复文档锚（如 DocumentDiff/global/...）
-	// #417 auth-terminal 投递词形（仅 kind=auth-terminal 携带）：gotty URL 只走会话/页面
+	// #417 auth-terminal 投递形态（仅 kind=auth-terminal 携带）：gotty URL 只走会话/页面
 	// 投递——公开读面（run trace/issue/日志）必须经 SanitizeInterventions 脱敏
 	// （R-PUB 运行时分离：URL 不进公开 issue/日志面，留痕只留「已投递终端」事实）。
 	URL  string `json:"url,omitempty"`  // gotty 终端 URL（带凭据/token——脱敏面见 SanitizeInterventions）
@@ -66,7 +66,7 @@ type NodeArtifact struct {
 	At      string `json:"at,omitempty"`
 }
 
-// RawSessionRef service/agent 原始会话对话落稿锚（正文存 docs DB 的 SessionLog 对象）。
+// RawSessionRef service/agent 原始会话对话写入锚（正文存 docs DB 的 SessionLog 对象）。
 type RawSessionRef struct {
 	Resume     *AgentResumeRef `json:"resume,omitempty"`
 	Node       string          `json:"node,omitempty"`
@@ -98,7 +98,7 @@ type RunIssueRef struct {
 	Key    string `json:"key,omitempty"`
 	Title  string `json:"title,omitempty"`
 	Action string `json:"action,omitempty"` // fix | defer
-	// #285 bind 判决可见：plan 项判断理由（含 judge: bind / needs-friddle 词形）随行，
+	// #285 bind 判决可见：plan 项判断理由（含 judge: bind / needs-friddle 形态）随行，
 	// 前端 runBindVerdictsHtml 据此出「bind 需人工裁决」行 + approvals 裁决入口（联动 #284）。
 	Reason   string `json:"reason,omitempty"`
 	Bind     bool   `json:"bind,omitempty"` // true=judge:bind→needs-friddle 人工裁决项
@@ -290,7 +290,7 @@ func recordArtifactOnRun(run *RunRecord, art NodeArtifact) {
 	run.NodeArtifacts = append(run.NodeArtifacts, art)
 }
 
-// RecordRawSession 向指定 run 登记一条原始会话对话落稿（按 docName 幂等去重）并写穿透。
+// RecordRawSession 向指定 run 登记一条原始会话对话写入（按 docName 幂等去重）并写穿透。
 func (r *RunLog) RecordRawSession(runID int64, ref RawSessionRef) bool {
 	if r == nil || runID <= 0 || strings.TrimSpace(ref.DocName) == "" {
 		return false
@@ -339,13 +339,13 @@ func (r *RunLog) RecordRawSession(runID int64, ref RawSessionRef) bool {
 		run.NodeArtifacts = append(run.NodeArtifacts, art)
 	}
 	if r.opts.Store != nil {
-		persistAppend("run 原始会话落稿登记", r.opts.Store.AppendRun(runToRow(*run)))
+		persistAppend("run 原始会话写入登记", r.opts.Store.AppendRun(runToRow(*run)))
 	}
 	return true
 }
 
 // HasCommits 指定 run 是否已登记关联 commit（issue #281 发版判据读面：merge-results
-// 发版前验证子链有真实 commit；run 不在册=false=证据缺席）。
+// 发版前验证子流程有真实 commit；run 不在册=false=证据缺席）。
 func (r *RunLog) HasCommits(runID int64) bool {
 	if r == nil || runID <= 0 {
 		return false
@@ -414,14 +414,14 @@ func (r *RunLog) RecordCommits(runID int64, commits []RunCommitRef) bool {
 	return changed
 }
 
-// RecordCommitsRollup 向指定 run 登记关联 commit 并沿子链归属链上卷（issue #341）：
+// RecordCommitsRollup 向指定 run 登记关联 commit 并沿子流程归属链上卷（issue #341）：
 // service 桥会话完成提取的分支 commit 只落在真正执行 developer-system 的嵌套子 run
 // （如 fanout 子 run 的 dev-flow 引用子 run），而发版判据/滤重判据读的链锚是 fanout
 // 子 run 本身（chainsWithCommits→HasCommits、judge briefing）——commit 不上卷则链锚
 // Relations.Commits 恒空，converged 链被误标 zero-commit-gap，release 词永不发出，
-// repo-push 节点永不可达：本地 commit 搁浅、judge 误滤重（run 28720/28721 活体实证）。
+// repo-push 节点永不可达：本地 commit 搁浅、judge 误滤重（run 28720/28721 实际实证）。
 // 上卷沿 SubRuns 归属链逐级 RecordCommits（按 sha 幂等去重，零重复登记）；无祖先=与
-// RecordCommits 同词形。
+// RecordCommits 同形态。
 func (r *RunLog) RecordCommitsRollup(runID int64, commits []RunCommitRef) bool {
 	changed := r.RecordCommits(runID, commits)
 	for _, anc := range r.ancestorRunIDs(runID, rollupMaxDepth) {

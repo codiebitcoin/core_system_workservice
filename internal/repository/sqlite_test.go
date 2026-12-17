@@ -269,7 +269,7 @@ spec:
 }
 
 // TestSQLiteUserTokenRefsCredentialGate（#169 登录协议声明面闸）：User.auth.tokenRefs[]
-// 逐条引用式前缀闸——明文 token 直写=拒绝落库；secret:/env: 引用=放行（值只住部署侧
+// 逐条引用式前缀闸——明文 token 直写=拒绝入库；secret:/env: 引用=放行（值只住部署侧
 // secretstore）。闸门挂在写路径（sqlite 后端），git 后端同一 checkCredentialSource 函数。
 func TestSQLiteUserTokenRefsCredentialGate(t *testing.T) {
 	r, _ := newSQLiteRepo(t)
@@ -326,7 +326,7 @@ func TestSQLiteConcurrentWritesSerial(t *testing.T) {
 	wg.Wait()
 	ags, err := r.List(ctx, "Agent", "global")
 	if err != nil || len(ags) != 8 {
-		t.Fatalf("并发写落库数=%d err=%v", len(ags), err)
+		t.Fatalf("并发写入库数=%d err=%v", len(ags), err)
 	}
 }
 

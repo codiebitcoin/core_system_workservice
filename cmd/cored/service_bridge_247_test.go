@@ -1,5 +1,5 @@
 // service_bridge_247_test.go —— issue #247：spawn 桥投递前 1s 活性探测。addr 指向已关闭
-// 端口时不再伪装 spawned 空壳/空转 3 次退避，而是落 spawn-error + failureEdge 并立即
+// 端口时不再伪装 spawned 空壳/空运行 3 次退避，而是落 spawn-error + failureEdge 并立即
 // Escalate；同 run+node 连续 2 次即满足失败终态判据。
 package main
 
@@ -17,7 +17,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
-// waitSpawnStatus 轮询拉起投影直到最新记录命中 status（goroutine 异步落账）。
+// waitSpawnStatus 轮询启动投影直到最新记录命中 status（goroutine 异步入库）。
 func waitSpawnStatus(t *testing.T, spawns *workflow.ServiceSpawnLog, status string, n int) workflow.ServiceSpawnState {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
@@ -29,7 +29,7 @@ func waitSpawnStatus(t *testing.T, spawns *workflow.ServiceSpawnLog, status stri
 		time.Sleep(10 * time.Millisecond)
 	}
 	st := spawns.State()
-	t.Fatalf("等待第 %d 条拉起记录 status=%s 超时，got=%+v", n, status, st.Records)
+	t.Fatalf("等待第 %d 条启动记录 status=%s 超时，got=%+v", n, status, st.Records)
 	return st
 }
 
@@ -62,16 +62,16 @@ func TestServiceSpawnBridgeUnreachable247(t *testing.T) {
 		t.Fatalf("#247 failureEdge 应为 spawn-unreachable，got=%q", rec.FailureEdge)
 	}
 	if rec.Session != "" {
-		t.Fatalf("#247 不可达记录不应带会话锚（不伪装已拉起），got=%q", rec.Session)
+		t.Fatalf("#247 不可达记录不应带会话锚（不伪装已启动），got=%q", rec.Session)
 	}
 	if !strings.Contains(rec.Error, addr) || !strings.Contains(rec.Error, "不可达") {
-		t.Fatalf("#247 Error 应带 addr 与不可达因由，got=%q", rec.Error)
+		t.Fatalf("#247 Error 应带 addr 与不可达原因，got=%q", rec.Error)
 	}
 	if escalated.Load() != 1 {
 		t.Fatalf("#247 首次不可达应立即 Escalate 一次，got=%d", escalated.Load())
 	}
 	if got, _ := edgeSeen.Load().(string); got != "spawn-unreachable" {
-		t.Fatalf("#247 Escalate failureEdge 词形不符，got=%q", got)
+		t.Fatalf("#247 Escalate failureEdge 形态不符，got=%q", got)
 	}
 
 	// 重试再派发：单飞不吞（spawn-error 非在途态），连续计数=2。
@@ -204,8 +204,8 @@ func TestServiceSpawnBridgeAddrFileRefresh247(t *testing.T) {
 }
 
 // TestServiceSpawnBridgeAddrFileSelfHeal247 探测通过而 addr 文件停在旧端口时原子回写：
-// 本拍读数仍展示回写前文件值（repaired=true 留痕），下一拍才回到 consistent=true；
-// 文件权限 0600、内容=活性 addr（端口漂移在发现当拍自愈，cored 重启读得到活端口）。
+// 本轮读数仍展示回写前文件值（repaired=true 留痕），下一轮才回到 consistent=true；
+// 文件权限 0600、内容=活性 addr（端口漂移在发现当轮自愈，cored 重启读得到活端口）。
 func TestServiceSpawnBridgeAddrFileSelfHeal247(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -235,10 +235,10 @@ func TestServiceSpawnBridgeAddrFileSelfHeal247(t *testing.T) {
 		t.Fatalf("#247 探测到活端口而文件陈旧应回写并报 repaired=true，got=%v", h)
 	}
 	if got, _ := h["fileAddr"].(string); got != dead {
-		t.Fatalf("#247 自愈拍仍应展示回写前 fileAddr=%q，got=%q", dead, got)
+		t.Fatalf("#247 自愈轮仍应展示回写前 fileAddr=%q，got=%q", dead, got)
 	}
 	if consistent, _ := h["consistent"].(bool); consistent {
-		t.Fatalf("#247 自愈拍的一致性应基于回写前观测（false），got=%v", h)
+		t.Fatalf("#247 自愈轮的一致性应基于回写前观测（false），got=%v", h)
 	}
 	raw, err := os.ReadFile(addrFile)
 	if err != nil {
@@ -256,7 +256,7 @@ func TestServiceSpawnBridgeAddrFileSelfHeal247(t *testing.T) {
 	}
 	h2 := b.BridgeHealth()
 	if consistent, _ := h2["consistent"].(bool); !consistent {
-		t.Fatalf("#247 回写后下一拍应 consistent=true，got=%v", h2)
+		t.Fatalf("#247 回写后下一轮应 consistent=true，got=%v", h2)
 	}
 	if repaired, _ := h2["repaired"].(bool); repaired {
 		t.Fatalf("#247 文件已一致时不应再报 repaired，got=%v", h2)

@@ -1,5 +1,5 @@
 // issue136-chat-batch.test.mjs —— #136 会话屏一批机械验收（零 DOM，纯函数 + 源码锚）。
-// ①已结束词形三处一致+EN；②图片入口/绑定/样式/词条清零；③字阶降档；
+// ①已结束形态三处一致+EN；②图片入口/绑定/样式/词条清零；③字阶降档；
 // ④引用条常驻右栏第三栏；⑤#207 两级路由：侧栏清单形态退场，list 页承接（详情页无侧栏）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -10,7 +10,7 @@ import { toolHtml } from '../src/screens/chat-views.js'
 const src = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 const en = () => JSON.parse(src('../src/core/locales/en.json'))
 
-test('① 中断词形：转录行/工具行/停止提示/子任务全改「已结束」，EN 同步 Ended', () => {
+test('① 中断形态：转录行/工具行/停止提示/子任务全改「已结束」，EN 同步 Ended', () => {
   assert.equal(turnTailOf('interrupted').word, '已结束')
   assert.equal(turnTailOf({ kind: 'aborted', reason: { kind: 'disposed' } }).cls, 'stopped', 'class 语义保留')
   assert.equal(noticeTitle(triggerOf({ kind: 'subagent-settled', stopReason: 'aborted' })), '子智能体任务已结束')

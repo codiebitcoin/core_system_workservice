@@ -1,9 +1,9 @@
-// sessionchat423_test.go —— 会话确认 → Proposal/WorkflowDesign 落库回归（issue #423）：
+// sessionchat423_test.go —— 会话确认 → Proposal/WorkflowDesign 入库回归（issue #423）：
 //
-//	① 确认词形表（确认/可以/提交/就这样/同意/落库/apply——中英混排）；
-//	② 全链：创建句式 → workflow-creation 草稿挂会话 → 确认词形 → Generate 三重
-//	   dry-run → 非 dry-run Apply 落库 → 会话绑 target + assistant/object 留痕；
-//	③ 预检未过=草稿保留不落库（不落半边不谎报）；
+//	① 确认形态表（确认/可以/提交/就这样/同意/入库/apply——中英混排）；
+//	② 全链：创建句式 → workflow-creation 草稿挂会话 → 确认形态 → Generate 三重
+//	   dry-run → 非 dry-run Apply 入库 → 会话绑 target + assistant/object 留痕；
+//	③ 预检未过=草稿保留不入库（不落半边不谎报）；
 //	④ 通道缺席（Intake nil）=纯聊天照旧（既有行为面零翻转）。
 package sessionchat
 
@@ -25,12 +25,12 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 )
 
-// fakeApplier Apply 引擎替身（dry-run 恒过；真 Apply 记账——断言落库面）。
+// fakeApplier Apply 引擎替身（dry-run 恒过；真 Apply 记账——断言入库面）。
 type fakeApplier struct {
 	mu      sync.Mutex
 	applied []*repository.Object
-	failMsg string // 非 dry-run 时返回的错误（预检过/落库失败词形断言用）
-	denyDry bool   // dry-run 失败（预检未过词形断言用）
+	failMsg string // 非 dry-run 时返回的错误（预检过/入库失败形态断言用）
+	denyDry bool   // dry-run 失败（预检未过形态断言用）
 }
 
 func (f *fakeApplier) Apply(_ context.Context, o *repository.Object, opt apply.Options) (*apply.Result, error) {
@@ -123,11 +123,11 @@ func evTexts(sess map[string]any, typ string) []string {
 	return out
 }
 
-// TestConfirmWords #423 确认词形表（单点判）。
+// TestConfirmWords #423 确认形态表（单点判）。
 func TestConfirmWords(t *testing.T) {
-	for _, w := range []string{"确认", "可以，就这样提交", "提交吧", "就这样", "同意", "落库", "apply"} {
+	for _, w := range []string{"确认", "可以，就这样提交", "提交吧", "就这样", "同意", "入库", "apply"} {
 		if !isConfirmWord(w) {
-			t.Fatalf("确认词形 %q 未命中", w)
+			t.Fatalf("确认形态 %q 未命中", w)
 		}
 	}
 	for _, w := range []string{"今天天气怎么样", "我想创建一个工作流", ""} {
@@ -137,7 +137,7 @@ func TestConfirmWords(t *testing.T) {
 	}
 }
 
-// TestSessionDraftToApplyFullChain #423 全链：创建句式 → 草稿挂会话 → 确认 → 落库留痕。
+// TestSessionDraftToApplyFullChain #423 全链：创建句式 → 草稿挂会话 → 确认 → 入库留痕。
 func TestSessionDraftToApplyFullChain(t *testing.T) {
 	ap := &fakeApplier{}
 	svc, _ := objTestSvc(t, ap)
@@ -164,7 +164,7 @@ func TestSessionDraftToApplyFullChain(t *testing.T) {
 		t.Fatalf("草稿轮 assistant 事件缺席")
 	}
 
-	// 第 2 轮：确认词形 → GenerateWorkflow 物化 Workflow + 同批 Proposal 留痕。
+	// 第 2 轮：确认形态 → GenerateWorkflow 物化 Workflow + 同批 Proposal 留痕。
 	r2 := postMessage(t, svc, id, "确认")
 	if r2["channel"] != "object" {
 		t.Fatalf("确认轮未走对象通路: %v", r2)
@@ -181,20 +181,20 @@ func TestSessionDraftToApplyFullChain(t *testing.T) {
 	}
 	ap.mu.Unlock()
 	if n != 2 || applied == nil || trace == nil {
-		t.Fatalf("Apply 落库次数=%d want 2（Workflow 物化 + Proposal 留痕同批）", n)
+		t.Fatalf("Apply 入库次数=%d want 2（Workflow 物化 + Proposal 留痕同批）", n)
 	}
 	if applied.Kind != draft["kind"] || applied.Name != draft["name"] {
-		t.Fatalf("落库对象与草稿指针不同源: %s/%s vs %v", applied.Kind, applied.Name, draft)
+		t.Fatalf("入库对象与草稿指针不同源: %s/%s vs %v", applied.Kind, applied.Name, draft)
 	}
 	if !strings.Contains(string(applied.Content), "fio-market 的 issues") {
-		t.Fatalf("落库 YAML 未带目标诉求: %s", applied.Content)
+		t.Fatalf("入库 YAML 未带目标诉求: %s", applied.Content)
 	}
-	// #425 模板示例值红线：两个落库对象都不得含示例词形（proposer/console-operator
+	// #425 模板示例值红线：两个入库对象都不得含示例形态（proposer/console-operator
 	// 缺省主体、summary/acceptance 必须来自用户原话）。
 	for _, o := range []*repository.Object{applied, trace} {
 		for _, bad := range []string{"深色主题", "WCAG"} {
 			if strings.Contains(string(o.Content), bad) {
-				t.Fatalf("落库对象 %s/%s 含模板示例值 %q（红线）: %s", o.Kind, o.Name, bad, o.Content)
+				t.Fatalf("入库对象 %s/%s 含模板示例值 %q（红线）: %s", o.Kind, o.Name, bad, o.Content)
 			}
 		}
 	}
@@ -205,7 +205,7 @@ func TestSessionDraftToApplyFullChain(t *testing.T) {
 	// 留痕：草稿消费掉 + 会话绑目标对象 + assistant/object 事件。
 	sess = getSession(t, svc, id)
 	if sess["draft"] != nil {
-		t.Fatal("落库后草稿应被消费")
+		t.Fatal("入库后草稿应被消费")
 	}
 	tgt, _ := sess["target"].(map[string]any)
 	if tgt == nil || tgt["kind"] != applied.Kind || tgt["name"] != applied.Name {
@@ -225,7 +225,7 @@ func TestSessionDraftToApplyFullChain(t *testing.T) {
 	}
 }
 
-// TestSessionDraftPreflightFailKeepsDraft #423 预检未过=草稿保留不落库（不谎报）。
+// TestSessionDraftPreflightFailKeepsDraft #423 预检未过=草稿保留不入库（不谎报）。
 func TestSessionDraftPreflightFailKeepsDraft(t *testing.T) {
 	ap := &fakeApplier{denyDry: true}
 	svc, _ := objTestSvc(t, ap)
@@ -237,15 +237,15 @@ func TestSessionDraftPreflightFailKeepsDraft(t *testing.T) {
 	n := len(ap.applied)
 	ap.mu.Unlock()
 	if n != 0 {
-		t.Fatalf("预检未过仍落库 %d 次", n)
+		t.Fatalf("预检未过仍入库 %d 次", n)
 	}
 	sess := getSession(t, svc, id)
 	if sess["draft"] == nil {
 		t.Fatal("预检未过草稿应保留")
 	}
 	reply := strings.Join(evTexts(sess, "assistant/message"), " ")
-	if !strings.Contains(reply, "未落库") {
-		t.Fatalf("回话须如实注记未落库: %s", reply)
+	if !strings.Contains(reply, "未入库") {
+		t.Fatalf("回话须如实注记未入库: %s", reply)
 	}
 }
 

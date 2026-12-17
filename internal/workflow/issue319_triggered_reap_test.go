@@ -2,7 +2,7 @@ package workflow
 
 // issue #319 triggered 超时收割测试：受理未起跑 run（status=triggered，零 phase/零
 // session）超 SweepStuckTTL 无推进=终态缺口——落 failed 收口，不无限占 timer 互斥
-//（run35 实证：triggered 5h40m 挡死全 loop timer 拍点）。收割不走 dryRun/apply 闸
+//（run35 实证：triggered 5h40m 挡死全 loop timer 轮点）。收割不走 dryRun/apply 闸
 //（triggered 无在途执行态可丢）；幂等=翻终态后不再进收割支。
 
 import (
@@ -23,7 +23,7 @@ func seedTriggeredRow(t *testing.T, st runtimestore.Store, run int64, wf, starte
 	}
 }
 
-// 持久层收割：stale triggered→failed（词形 sweep-triggered）；fresh triggered 不动；幂等。
+// 持久层收割：stale triggered→failed（形态 sweep-triggered）；fresh triggered 不动；幂等。
 func TestIssue319SweepStoreReapsStaleTriggered(t *testing.T) {
 	st, err := runtimestore.Open("sqlite", "")
 	if err != nil {
@@ -72,7 +72,7 @@ func TestIssue319SweepStoreReapsStaleTriggered(t *testing.T) {
 	}
 }
 
-// 环版收割：恢复自持久层的 stale triggered run 在 SweepStaleSuspended 里同样收口并回写。
+// 运行环收割：恢复自持久层的 stale triggered run 在 SweepStaleSuspended 里同样收口并回写。
 func TestIssue319SweepRingReapsStaleTriggered(t *testing.T) {
 	st, err := runtimestore.Open("sqlite", "")
 	if err != nil {
@@ -84,7 +84,7 @@ func TestIssue319SweepRingReapsStaleTriggered(t *testing.T) {
 	rl := NewRunLog(&RunOptions{Store: st}) // 启动恢复→stale triggered 入环
 	_, swept := rl.SweepStaleSuspended(30*time.Minute, now, false)
 	if swept < 1 {
-		t.Fatalf("环版应收割 stale triggered：swept=%d", swept)
+		t.Fatalf("运行环应收割 stale triggered：swept=%d", swept)
 	}
 	rows, _ := st.ListRuns(100, 0)
 	for _, r := range rows {

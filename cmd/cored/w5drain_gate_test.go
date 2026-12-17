@@ -54,7 +54,7 @@ func w5drainSeedSpawn(t *testing.T, store runtimestore.Store, seq, run int64, se
 	}
 }
 
-// TestW5DrainGateActiveRefusesSwap 有在跑 service 会话=拒绝换装；终态翻转后=静止点放行。
+// TestW5DrainGateActiveRefusesSwap 有在跑 service 会话=拒绝替换部署；终态翻转后=静止点放行。
 func TestW5DrainGateActiveRefusesSwap(t *testing.T) {
 	store := w5drainTestStore(t)
 	w5drainSeedSpawn(t, store, 1, 253, "pid:99999999", workflow.SpawnSpawned)
@@ -85,7 +85,7 @@ func TestW5DrainGateActiveRefusesSwap(t *testing.T) {
 	}
 }
 
-// TestW5DrainGateQuietPointAndFailClosed 零在途=放行；状态源不可知=拒绝（不把查不到冒充静止）。
+// TestW5DrainGateQuietPointAndFailClosed 零在途=放行；状态源不可知=拒绝（不把查不到谎称静止）。
 func TestW5DrainGateQuietPointAndFailClosed(t *testing.T) {
 	now := time.Now()
 	quiet := DecideW5Drain([]W5DrainSession{}, false, now)
@@ -121,7 +121,7 @@ func TestW5DrainGateWaitUntilQuiet(t *testing.T) {
 	}
 }
 
-// TestW5DrainGateWaitTimeout 超时仍在途=拒绝换装（reason 显式带超时字样）。
+// TestW5DrainGateWaitTimeout 超时仍在途=拒绝替换部署（reason 显式带超时字样）。
 func TestW5DrainGateWaitTimeout(t *testing.T) {
 	opts := W5DrainWaitOptions{
 		Query: func() ([]W5DrainSession, bool, error) {
@@ -166,7 +166,7 @@ func TestW5DrainRecoveryReceiptMissingIdempotent(t *testing.T) {
 	}
 	for _, a := range actions {
 		if a.Type == "ServiceSessionCompleted" {
-			t.Fatal("红线：disposed 被冒充为完成回执")
+			t.Fatal("红线：disposed 被谎称为完成回执")
 		}
 	}
 
@@ -297,7 +297,7 @@ func TestW5DrainNoticeNormalization(t *testing.T) {
 	}
 }
 
-// TestW5DrainHTTPGateAndNotify HTTP 面：在途=409 拒绝换装；终态=200 静止点；通知幂等 201→200。
+// TestW5DrainHTTPGateAndNotify HTTP 面：在途=409 拒绝替换部署；终态=200 静止点；通知幂等 201→200。
 func TestW5DrainHTTPGateAndNotify(t *testing.T) {
 	db := filepath.Join(t.TempDir(), "rt.db")
 	t.Setenv(W5DrainEnvDB, db)
@@ -342,7 +342,7 @@ func TestW5DrainHTTPGateAndNotify(t *testing.T) {
 	}
 	code, body := notify()
 	if code != http.StatusCreated || body["completed"] != false {
-		t.Fatalf("SIGTERM 通知未如实落账：HTTP %d body=%v", code, body)
+		t.Fatalf("SIGTERM 通知未如实入库：HTTP %d body=%v", code, body)
 	}
 	code, body = notify()
 	if code != http.StatusOK || body["duplicate"] != true {

@@ -1,10 +1,10 @@
 // approve.go —— lark-cli approve/reject 子命令（issue #287：飞书回复裁决的 CLI 入口）。
 //
-// 词形：lark-cli approve <审批id> [理由...] [--from-open-id <openid>]
+// 形态：lark-cli approve <审批id> [理由...] [--from-open-id <openid>]
 //       lark-cli reject  <审批id> [理由...] [--from-open-id <openid>]
 //
-// 编排走 internal/larkapproval Orchestrator（词形解析/在册/权限/幂等/落账/回执全链），
-// 落账经 cored POST /v1/apply fromDraft=true——与 console 审批屏同管线
+// 编排走 internal/larkapproval Orchestrator（形态解析/在册/权限/幂等/入库/回执全链），
+// 入库经 cored POST /v1/apply fromDraft=true——与 console 审批屏同管线
 // （fieldManager=console:approve|console:reject，reasonRef=lark:approve|lark:reject，
 // subject=飞书回复人 open_id 反查 User）。飞书事件接收侧（机器人收回复）以此命令为
 // 执行面——部署侧事件接收器接线（lark-cli event consume → 本命令）为部署环境轮。
@@ -32,7 +32,7 @@ func httpDoCtx(ctx context.Context, method, url string) ([]byte, error) {
 	return httpDo(req)
 }
 
-// httpDoBody 携体请求（POST /v1/apply；非 2xx=显式错误——apply 拒绝词形随回执）。
+// httpDoBody 携体请求（POST /v1/apply；非 2xx=显式错误——apply 拒绝形态随回执）。
 func httpDoBody(ctx context.Context, method, url string, body []byte) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, method, url, bytes.NewReader(body))
 	if err != nil {
@@ -57,11 +57,11 @@ func runApprove(ctx context.Context, op string, args []string, o approveOpts, co
 		action = larkapproval.ActionReject
 	}
 	if len(args) == 0 || strings.TrimSpace(args[0]) == "" {
-		emitErr(fmt.Errorf("缺审批 id（词形: lark-cli %s <审批id> [理由...]）", op))
+		emitErr(fmt.Errorf("缺审批 id（形态: lark-cli %s <审批id> [理由...]）", op))
 		return
 	}
 	text := "/" + action + " " + strings.TrimSpace(strings.Join(args, " "))
-	text = strings.ReplaceAll(text, "\n", " ") // 理由可含空白；换行折断为单行词形
+	text = strings.ReplaceAll(text, "\n", " ") // 理由可含空白；换行折断为单行形态
 	orch := &larkapproval.Orchestrator{
 		Lookup:      coredLookup(ctx, cored),
 		ResolveUser: coredResolveUser(ctx, cored),
@@ -74,8 +74,8 @@ func runApprove(ctx context.Context, op string, args []string, o approveOpts, co
 }
 
 // coredLookup id 在册查册（cored 查询面装配）：
-//   - 对象键词形（含 /，剥 draft: 前缀）→ GET /v1/objects/{kind}/{name} 在册验证；
-//   - run 锚词形（approval-needed:<run> / 裸 run 号）→ GET /v1/inbox：事件侧 run 深链
+//   - 对象键形态（含 /，剥 draft: 前缀）→ GET /v1/objects/{kind}/{name} 在册验证；
+//   - run 锚形态（approval-needed:<run> / 裸 run 号）→ GET /v1/inbox：事件侧 run 深链
 //     在册 ∧ pending 批准投影唯一 → 映射为该投影对象键；多 pending=歧义拒绝不猜。
 //
 // assignee 取批准投影绑定主体（权限判据——仅绑定人有效；空=未绑定，owner 兜底）。
@@ -92,7 +92,7 @@ func coredLookup(ctx context.Context, cored string) func(string) (larkapproval.T
 			}
 			return t, true
 		}
-		// run 锚词形：inbox 批准投影行集映射。
+		// run 锚形态：inbox 批准投影行集映射。
 		raw, err := httpDoCtx(ctx, http.MethodGet, cored+"/v1/inbox")
 		if err != nil {
 			return larkapproval.Target{}, false
@@ -136,7 +136,7 @@ func coredLookup(ctx context.Context, cored string) func(string) (larkapproval.T
 }
 
 // coredResolveUser 飞书回复人 open_id → User 名（GET /v1/objects/User 反查
-// spec.feishuAccountId——判定主体=真人词形，审计）。
+// spec.feishuAccountId——判定主体=真人形态，审计）。
 func coredResolveUser(ctx context.Context, cored string) func(string) (string, bool) {
 	return func(openID string) (string, bool) {
 		if strings.TrimSpace(openID) == "" {
@@ -193,7 +193,7 @@ func coredHistory(ctx context.Context, cored string) func(string) (string, strin
 	}
 }
 
-// coredApply 落账（POST /v1/apply fromDraft=true——console 审批屏同管线；零 content/rv，
+// coredApply 入库（POST /v1/apply fromDraft=true——console 审批屏同管线；零 content/rv，
 // 差异以草稿缓存为准）。subject=飞书回复人 User + 角色断言（与 user-bind 同约定缺省
 // role/global/admin——权限只由文档面 Role 对象授予）。
 func coredApply(ctx context.Context, cored, subjectRol string) func(larkapproval.ApplyRequest) error {

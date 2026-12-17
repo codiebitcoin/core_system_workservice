@@ -64,7 +64,7 @@ type LaneSnapshot struct {
 	Waiting []WaitRow `json:"waiting"`
 }
 
-// QueueSnapshot 队列现势快照（lanes 按 repo 排序，waiting 按入队时刻排序，blocked 按时刻排序）。
+// QueueSnapshot 队列当前快照（lanes 按 repo 排序，waiting 按入队时刻排序，blocked 按时刻排序）。
 type QueueSnapshot struct {
 	Lanes   []LaneSnapshot `json:"lanes"`
 	Blocked []BlockedRow   `json:"blocked"`
@@ -187,7 +187,7 @@ func (q *MergeQueue) dropWaitLocked(lane *mergeLane, task string, since time.Tim
 	}
 }
 
-// dropReserved 令牌释放/取消时清写集预留（同任务多拍只清第一笔——队列内 taskId 唯一约定）。
+// dropReserved 令牌释放/取消时清写集预留（同任务多轮只清第一笔——队列内 taskId 唯一约定）。
 func (q *MergeQueue) dropReserved(lane *mergeLane, task string) {
 	for i, r := range lane.reserved {
 		if r.task == task {
@@ -214,7 +214,7 @@ func writeSetOverlap(a, b []string) string {
 	return ""
 }
 
-// State 队列现势快照（拷贝返回，稳定排序——机械对账锚点）。
+// State 队列当前快照（拷贝返回，稳定排序——机械对账锚点）。
 func (q *MergeQueue) State() QueueSnapshot {
 	if q == nil {
 		return QueueSnapshot{}
@@ -233,7 +233,7 @@ func (q *MergeQueue) State() QueueSnapshot {
 }
 
 // ClearBlocked 人裁决后移除 blocked 行（pause-first/abort-current 由装配层依裁决调用；
-// 本方法只清账，不代替人做决定）。
+// 本方法只清理挂起，不代替人做决定）。
 func (q *MergeQueue) ClearBlocked(taskID string) int {
 	if q == nil {
 		return 0

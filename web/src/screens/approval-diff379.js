@@ -6,7 +6,7 @@
  * 逐项 diff 这半边由本件补齐）。
  *
  * 职责（三条，供 approvals.js / approvals-dedup380.js 消费）：
- *   ① proposalDiffHtml —— 提案卡内联 diff 区骨架（目标文档词形条 + 注水占位）；
+ *   ① proposalDiffHtml —— 提案卡内联 diff 区骨架（目标文档形态条 + 注水占位）；
  *      数据由 hydrateProposalDiff 原位回填（审批屏渲染域无 await）。
  *   ② hydrateProposalDiff —— 逐份关联草稿现读（GET 稿 working vs GET 面 base）→
  *      ±对照 diff 区；面缺席（纯新增）=「新增内容预览」而非空白；稿全缺席（快照行/
@@ -14,8 +14,8 @@
  *   ③ proposalFullDiffModal —— 卡内「点开全文对照」弹窗（#371 htmlModal 同族：弹窗内
  *      diff 块 + Markdown 全文，不离开审批上下文；同键连点复用已开弹窗防串台）。
  *
- * 数据源锚：同目标多链共享同一目标文档稿——稿锚来自 proposal.draftObjs（#318 投影）
- * ∪ 草稿 anchor=本提案对象键（draft.AnchorKey 词形：显式 anchor 优先，空=对象键退化）
+ * 数据源锚：同目标多个子流程共享同一目标文档稿——稿锚来自 proposal.draftObjs（#318 投影）
+ * ∪ 草稿 anchor=本提案对象键（draft.AnchorKey 形态：显式 anchor 优先，空=对象键退化）
  * 反查 store.drafts；与草稿审批卡 hydrateDiff 同一对读法（零自建第二套口径）。
  * 写面零变更：本件只读（drafts/objects 两路 GET），批准/驳回仍走既有 Apply 判定通路。 */
 
@@ -26,22 +26,22 @@ import { renderMarkdown } from '../render/md.js';
 import { t as tr } from '../core/i18n.js';
 import { htmlModal } from './modal.js';
 
-/** 提案对象键（与 approvals.js itemHtml/判定链同词形——data-ap-pdiff/data-ap-prop 同域）。 */
+/** 提案对象键（与 approvals.js itemHtml/判定链同形态——data-ap-pdiff/data-ap-prop 同域）。 */
 export function proposalKeyOf(p) {
   const o = p && typeof p === 'object' ? p : {};
   return 'proposal|' + String(o.scope || 'global') + '|' + String(o.name || '');
 }
 
-/** 目标文档锚词形（chip 文案）：外链原样截断；对象键形 Kind/scope/name；缺席=「目标文档未声明」
- * （R-ENG-9 缺项不占位、也不编造词形）。 */
+/** 目标文档锚形态（chip 文案）：外链原样截断；对象键形 Kind/scope/name；缺席=「目标文档未声明」
+ * （R-ENG-9 缺项不占位、也不编造形态）。 */
 export function proposalTargetLabel(t) {
   if (!t) return tr('目标文档未声明');
   return String(t.target || '');
 }
 
-/** 提案对象（含 proposalDetailCache 注水面）→ landing 词形条（去重保序，可单测）。
+/** 提案对象（含 proposalDetailCache 注水面）→ landing 形态条（去重保序，可单测）。
  * 来源优先级：landing.ref（后端 proposalRow 投影）→ spec.landing.ref → 旧词 landingRef；
- * 对象键形 Kind/scope/name 才当锚（自由文/外链只出词形不出假深链）。 */
+ * 对象键形 Kind/scope/name 才当锚（自由文/外链只出形态不出假深链）。 */
 export function proposalTargetsOf(p) {
   const o = p && typeof p === 'object' ? p : {};
   const landing = (o.landing && typeof o.landing === 'object') ? o.landing : ((o.spec && o.spec.landing) || {});
@@ -60,9 +60,9 @@ export function proposalTargetsOf(p) {
   return out;
 }
 
-/** 提案项 → 关联草稿键清单（{kind,scope,name}，去重保序，可单测）——同目标多链共享同一
+/** 提案项 → 关联草稿键清单（{kind,scope,name}，去重保序，可单测）——同目标多个子流程共享同一
  * 目标文档稿：来源=proposal.draftObjs（#318 供 run 卡的草稿投影）→ 草稿 anchor=本提案
- * 对象键（draft.AnchorKey 词形）反查 store.drafts。 */
+ * 对象键（draft.AnchorKey 形态）反查 store.drafts。 */
 export function proposalDraftTargetsOf(ctx, it) {
   const p = (it && it.proposal) || {};
   const selfKey = 'Proposal/' + String(p.scope || 'global') + '/' + String(p.name || '');
@@ -93,7 +93,7 @@ export function splitFrontmatterOf(content) {
   return { front: m[1], body: text.slice(m[0].length) };
 }
 
-/** diff 块头（目标词形 + 增删统计 chips / 新增内容预览 badge）。 */
+/** diff 块头（目标形态 + 增删统计 chips / 新增内容预览 badge）。 */
 function diffHeadHtml(t, stats, isNew) {
   return '<div class="d-flex gap-2 align-items-center flex-wrap mb-1">' +
     '<span class="mono small">' + esc(trunc(proposalTargetLabel(t), 64)) + '</span>' +
@@ -102,7 +102,7 @@ function diffHeadHtml(t, stats, isNew) {
     '</div>';
 }
 
-/** 单目标 diff 块（面在=±对照；面缺席/404=新增内容预览；面读失败=诚实词形，不假造）。 */
+/** 单目标 diff 块（面在=±对照；面缺席/404=新增内容预览；面读失败=诚实形态，不假造）。 */
 function targetDiffHtml(t, working, base, faceOk, faceStatus) {
   if (!faceOk) {
     if (Number(faceStatus) === 404) {
@@ -127,7 +127,7 @@ function targetDiffHtml(t, working, base, faceOk, faceStatus) {
   return diffHeadHtml(t, diffStats(lines), false) + renderDiff(lines, 26);
 }
 
-/** 卡内联 diff 区骨架（同步出——注水前占位词形）。data-ap-pdiff 键=提案对象键。 */
+/** 卡内联 diff 区骨架（同步出——注水前占位形态）。data-ap-pdiff 键=提案对象键。 */
 export function proposalDiffHtml(it) {
   const p = (it && it.proposal) || {};
   const targets = proposalTargetsOf(p);
@@ -216,7 +216,7 @@ export function proposalFullDiffModal(ctx, it) {
         const faceOk = !!(faceR && faceR.ok && faceR.data && faceR.data.content != null);
         const base = faceOk ? String(faceR.data.content) : '';
         if (working.trim()) blocks.push(targetDiffHtml(anchor, working, base, faceOk));
-      } catch { /* 单稿失败不挡整窗——卡内联区已有失败词形 */ }
+      } catch { /* 单稿失败不挡整窗——卡内联区已有失败形态 */ }
     }
     // 正文预览不带 YAML 模板头（2026-12-17 用户令「不要显示模板格式」）。
     const rawBody = String(p.content || '').trim();

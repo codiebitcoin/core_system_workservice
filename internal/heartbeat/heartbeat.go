@@ -46,7 +46,7 @@ func New(bus *eventbus.Bus, sch *scheme.Scheme, interval time.Duration) *Ticker 
 }
 
 // Enabled 心跳源是否开启：interval>0 ∧ 类型已注册（注册表闸门前置——未注册即不启动，
-// 声明先行的机械落点）。调用方据 stderr 报告开启/未开启因由。
+// 声明先行的机械落点）。调用方据 stderr 报告开启/未开启原因。
 func (t *Ticker) Enabled() bool {
 	if t == nil || t.interval <= 0 || t.bus == nil || t.sch == nil {
 		return false
@@ -76,12 +76,12 @@ func (t *Ticker) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case now := <-tk.C:
-			_ = t.tick(now) // 发布失败不中断心跳（可丢语义，event.md §1——下一拍照常到点）
+			_ = t.tick(now) // 发布失败不中断心跳（可丢语义，event.md §1——下一轮照常到点）
 		}
 	}
 }
 
-// tick 到点自产一条心跳事件（拍点时刻显式注入，测试可重放同拍验证聚合口径）。
+// tick 到点自产一条心跳事件（轮点时刻显式注入，测试可重放同轮验证聚合口径）。
 func (t *Ticker) tick(now time.Time) error {
 	et, err := t.sch.LookupEventType(EventType)
 	if err != nil {
@@ -92,12 +92,12 @@ func (t *Ticker) tick(now time.Time) error {
 		Source:   EventSource,
 		Involved: EventInvolved,
 		At:       now,
-		// 拍点即因由（patrol 同款口径）：同拍重放窗口聚合、跨拍不聚合——周期心跳语义
-		// 不被总线去重窗口吞没（dedup 模板 heartbeat:<subject>:<window> 的 <window>=拍点）。
+		// 轮点即原因（patrol 同款口径）：同轮重放窗口聚合、跨轮不聚合——周期心跳语义
+		// 不被总线去重窗口吞没（dedup 模板 heartbeat:<subject>:<window> 的 <window>=轮点）。
 		DedupKey: "heartbeat:" + Subject + ":" + now.UTC().Format(time.RFC3339Nano),
 		Level:    et.DefaultLevel, // 注册表缺省投影（Heartbeat→debug；rule 1b 不入归档）
 		// metadata.scope 强制回填（BUG-010 规则 19）：involved scope 段=global，
-		// 总线 Publish 缺席推导兜底同词——此处显式定形使拍面判据可直读。
+		// 总线 Publish 缺席推导兜底同词——此处显式定形使轮面判据可直读。
 		Scope: "global",
 	}
 	return t.bus.Publish(&evt)

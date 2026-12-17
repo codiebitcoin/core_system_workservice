@@ -4,10 +4,10 @@
  * §19.3 变更：
  *   · 审批区一等行源=挂起 runs（status=suspended ∨ phase=AwaitingApproval）——行尾
  *     「批准继续 / 驳回终止」经 POST /core-console/event-pub 发布 ApprovalGranted /
- *     ApprovalRejected（involved=Workflow/<scope>/<workflow> 三段词形）；批准=run 沿
+ *     ApprovalRejected（involved=Workflow/<scope>/<workflow> 三段形态）；批准=run 沿
  *     声明相位序列续行，驳回=run 终态 Failed（confirm 文案写明）。
- *   · 循环卡「触发事件」接 LoopRequested 点火通路（发布中 disabled；成功=chip 词形+3s
- *     后重跑 hydrateLoop；失败=显式错误词形）。
+ *   · 循环卡「触发事件」接 LoopRequested 点火通路（发布中 disabled；成功=chip 形态+3s
+ *     后重跑 hydrateLoop；失败=显式错误形态）。
  *   · 核心 Agent 行下注会话活性（GET /v1/sessions，60s 模块级缓存——本文件自持）。
  *   · 收件箱统计卡在快照缺席（null/undefined）时整卡不渲染（不是显示「—」）。
  * 零自建状态——一切来自 store（/v1/snapshot 基线 + patch 增量）；循环卡=GET /v1/loop/current
@@ -15,11 +15,11 @@
  * #94（2026-11-29）：
  *   · 区一在跑判定改非终态闭合集 isTerminalRun（workflow-parts 导出，与后端
  *     terminalRunStatus 同源）——此前裸排 done/failed/canceled 漏 converged，8 条里 7 条
- *     终态幽灵冒充在跑；徽章出真实 status 词（RUN_CLS 色）+相位注记，终态词不再被相位名
- *     冒充；slice 前在途优先排序（suspended→running→其余）——挂死 run 不被挤出名额。
+ *     终态幽灵谎称在跑；徽章出真实 status 词（RUN_CLS 色）+相位注记，终态词不再被相位名
+ *     谎称；slice 前在途优先排序（suspended→running→其余）——挂死 run 不被挤出名额。
  *   · 区二归档行与审批中心同口径（pendingItems kind=event——Escalate 升级风暴/终态 run
  *     归档行出队，不再把 Escalate 当「最近需要的审批」主行）；挂起卡经 runTerminalIn
- *     现势终态出队（终态 run 不挂不可能决策，#57 案 B 同口径）。
+ *     当前终态出队（终态 run 不挂不可能决策，#57 案 B 同口径）。
  * #195（2026-11-30 用户裁决「这个界面真的很丑」——普通人视角重排）：
  *   · 空态收敛为单行灰字注记（不再占独立通栏巨卡）；循环空态给「点火下一轮」主按钮，
  *     终端命令只进 hover 提示；
@@ -43,7 +43,7 @@ import { isTerminalRun, RUN_CLS } from './workflow-parts.js';
  * 与首页胶囊/侧栏徽标同一响应同一函数（pendingCountOf），不再本页自算另一口径。 */
 import { pendingCountOf as inboxPendingCountOf, inboxTotalOf, refreshPendingInbox, cachedPendingInbox } from '../core/pending-counts.js';
 
-/* ── F-05：任务相位读取兼容扁平词形（/v1/tasks 简表 t.phase 与详情 t.status.phase 双词形）── */
+/* ── F-05：任务相位读取兼容扁平形态（/v1/tasks 简表 t.phase 与详情 t.status.phase 双形态）── */
 function taskPhaseOf(x) {
   const s = x && x.status;
   return String((s && (s.phase || s)) || (x && x.phase) || '');
@@ -56,7 +56,7 @@ function dashEmpty(text) {
   return '<div class="dash-empty">' + esc(text) + '</div>';
 }
 
-/* #194 卡结构单一词形：全站 card 标准头=card-h + h-title（头高/基线/padding 同源）。
+/* #194 卡结构单一形态：全站 card 标准头=card-h + h-title（头高/基线/padding 同源）。
  * #195 重排后仍保留的卡（循环正常态）一律走此头行。 */
 function cardHead(title, right) {
   return '<div class="card-h"><span class="h-title">' + esc(tr(title)) + '</span>' +
@@ -78,11 +78,11 @@ function loopCardHtml(data) {
     '<div class="card-b">' +
     '<div class="report-loop-top">' + chip(tr('当前循环'), 'acc') + chips +
     '<span class="report-loop-acts"><span data-ignite-note></span>' +
-    '<button class="btn btn-secondary sm" data-ignite="1" title="' + esc(tr('事件通路点火（命令：corectl loop）——点按拉起下一轮')) + '">' + esc(tr('触发事件')) + '</button></span>' +
+    '<button class="btn btn-secondary sm" data-ignite="1" title="' + esc(tr('事件通路点火（命令：corectl loop）——点按启动下一轮')) + '">' + esc(tr('触发事件')) + '</button></span>' +
     '</div></div></div>';
 }
 
-/* 点火按钮（LoopRequested → 桥接面拉起循环；§19.3 接 eventPub 通路）。 */
+/* 点火按钮（LoopRequested → 桥接面启动循环；§19.3 接 eventPub 通路）。 */
 function bindIgnite(el, ctx) {
   const btn = el.querySelector('[data-ignite]');
   if (!btn) return;
@@ -98,7 +98,7 @@ function bindIgnite(el, ctx) {
     });
     if (!el.isConnected) return;
     if (r && r.ok) {
-      if (note) note.innerHTML = chip(tr('已注入 LoopRequested（queue 语义——桥接面拉起循环）'), 'ok');
+      if (note) note.innerHTML = chip(tr('已注入 LoopRequested（queue 语义——桥接面启动循环）'), 'ok');
       setTimeout(() => { if (el.isConnected) hydrateLoop(el, ctx); }, 3000);
     } else {
       btn.disabled = false;
@@ -110,7 +110,7 @@ function bindIgnite(el, ctx) {
   });
 }
 
-/* 循环卡注水（现读不缓存——失败=降级词形；tasks.js 报告屏同槽位复用）。 */
+/* 循环卡注水（现读不缓存——失败=降级形态；tasks.js 报告屏同槽位复用）。 */
 export async function hydrateLoop(el, ctx) {
   const box = el.querySelector('[data-loop-box]');
   if (!box) return;
@@ -124,7 +124,7 @@ export async function hydrateLoop(el, ctx) {
     /* #195：空态=单行注记 + 卡内主按钮（发 LoopRequested，走既有事件通路）；命令只进提示。 */
     box.innerHTML = '<div class="dash-loop-idle">' + dashEmpty(tr('当前无进行中循环')) +
       '<span class="dash-loop-acts"><span data-ignite-note></span>' +
-      '<button class="btn btn-primary sm" data-ignite="1" title="' + esc(tr('事件通路点火（命令：corectl loop）——点按拉起下一轮')) + '">' +
+      '<button class="btn btn-primary sm" data-ignite="1" title="' + esc(tr('事件通路点火（命令：corectl loop）——点按启动下一轮')) + '">' +
       esc(tr('点火下一轮')) + '</button></span></div>';
     bindIgnite(el, ctx);
     return;
@@ -185,7 +185,7 @@ function zoneHead(label, route, note) {
     (route ? chipGo(tr('全部'), route, 'mute', false) : '') + '</div>';
 }
 
-/* ── 区一：正在跑的 Workflows（snapshot.runs 活体；空态显式；scope 收窄——F-10） ──
+/* ── 区一：正在跑的 Workflows（snapshot.runs 实际；空态显式；scope 收窄——F-10） ──
  * #94 终态闭合集过滤（isTerminalRun 单点——不再裸排词表漏 converged）；slice 前在途
  * 优先排序（suspended→running→其余）：8 个名额终态幽灵占满时，挂死 run 仍稳定在前。
  * 导出仅供 w6wel_ 单测直测（既有测试 home.js heroComposerHtml 同风格）。 */
@@ -211,14 +211,14 @@ export function runningWorkflowsHtml(ctx, scope) {
     const st = statusOf(r);
     const started = r.startedAt ? (relAge(r.startedAt) || '') : '';
     const route = r.workflow ? 'wf/' + encodeURIComponent(wf) + '/r/' + encodeURIComponent(String(r.run != null ? r.run : '')) : 'workflows';
-    /* #339 任务名优先：title 在=主标题为任务名（workflow+#run 降级小字）；缺席=旧词形回退
+    /* #339 任务名优先：title 在=主标题为任务名（workflow+#run 降级小字）；缺席=旧形态回退
      * workflow@target 单点（runTitleHtml/runDisplayTitle）。 */
     const rowTitle = runTitleHtml(r, 26) ||
       ('<b class="mono">' + esc(trunc(runDisplayTitle(r), 26)) + '</b>');
     return '<div class="dash-row" data-go="' + esc(route) + '" role="link">' +
       '<div class="dr-main">' + rowTitle + '</div>' +
       /* #94：徽章=真实 status 词（非终态才在本区；RUN_CLS 上色），相位只作注记——
-       * 不再拿相位名（Executing/Feedback）冒充运行状态。 */
+       * 不再拿相位名（Executing/Feedback）谎称运行状态。 */
       '<div class="dr-side">' + chip(st, RUN_CLS[st] || 'mute') +
       (st !== phase && phase !== '—' ? '<span class="small faint">' + esc(trunc(phase, 14)) + '</span>' : '') +
       /* service 节点挂起面（2026-11-27 session 裁决）：suspendWhy=service → service 会话执行中
@@ -248,7 +248,7 @@ function prioOf(r) {
  * 发布 ApprovalRejected，run 终态 Failed——confirm 文案写明）。其后保留草稿行 ∪ 审批
  * 中心同口径归档/提案行（#94：ApprovalNeeded/Proposal——Escalate 不再当审批主行）。 */
 
-/* run → 审批 involved 的 owner scope（involved 词形 Workflow/<scope>/<name> 优先，缺=global）。 */
+/* run → 审批 involved 的 owner scope（involved 形态 Workflow/<scope>/<name> 优先，缺=global）。 */
 function runOwnerScope(r) {
   const inv = String((r && (r.involved || r.route || '')) || '');
   const m = /^Workflow\/([^/\s]+)\//.exec(inv);
@@ -290,7 +290,7 @@ function pendingRunRowHtml(x, infoHtml = '') {
     '</div></div>';
 }
 
-/* 就地批闸（confirmModal→eventPub→行消隐+快照重基；失败=toast 显式词形——2026-11-28 弹窗裁决，
+/* 就地批闸（confirmModal→eventPub→行消隐+快照重基；失败=toast 显式形态——2026-11-28 弹窗裁决，
  * style.md §3.3：原生 confirm/alert 禁用）。 */
 function bindApprovalGates(el, ctx) {
   const act = async (btn, type) => {
@@ -301,7 +301,7 @@ function bindApprovalGates(el, ctx) {
     const key = btn.getAttribute('data-appr-key') || run;
     const grant = type === 'ApprovalGranted';
     /* 审批项具名弹窗：批准/驳回前在 modal 里列明本 run 的具体内容——挂起原因、
-     * 已更新文档、待审草稿（全名）、闸前判断摘要——不再只有「确认继续？」盲批词形。 */
+     * 已更新文档、待审草稿（全名）、闸前判断摘要——不再只有「确认继续？」盲批形态。 */
     const r0 = (ctx.store.runs() || []).find((x) => x && String(x.run) === String(run) &&
       String(x.workflow || x.wf || '') === String(wf));
     const info = approvalInfoInLedger(ctx, wf, scope, run,
@@ -348,12 +348,12 @@ function bindApprovalGates(el, ctx) {
     });
     if (r && r.ok) {
       const row = btn.closest('[data-appr-row]');
-      // V-15：就地批闸后显示结果与已决台账指引（不静默消失）
+      // V-15：就地批闸后显示结果与已决登记表指引（不静默消失）
       if (row) {
         row.innerHTML = '<div class="dr-main">' +
           chip(grant ? tr('已批准（ApprovalGranted 已发布）') : tr('已驳回（ApprovalRejected 已发布）'), 'ok') +
-          '<span class="small faint">' + esc(tr('判定已落审批台账——快照重基后行集刷新。')) + '</span></div>' +
-          '<div class="dr-side">' + chipGo(tr('查看已决台账 →'), 'approvals', 'acc', true, tr('审批页已决台账')) + '</div>';
+          '<span class="small faint">' + esc(tr('判定已落审批登记表——快照重基后行集刷新。')) + '</span></div>' +
+          '<div class="dr-side">' + chipGo(tr('查看已决登记表 →'), 'approvals', 'acc', true, tr('审批页已决登记表')) + '</div>';
       }
       ctx.api.snapshot().then((s) => { if (s && s.ok) ctx.store.init(s.data); });
     } else {
@@ -416,7 +416,7 @@ export function pendingApprovalsHtml(ctx, scope) {
       title: d.kind + '/' + (d.scope || 'global') + '/' + d.name, tag: tr('草稿') }));
   /* #94：归档行与审批中心同口径（pendingItems kind=event）——只出 ApprovalNeeded 行
    *（Escalate 升级是会话/事件页的事，不再当「最近需要的审批」主行；#88 升级风暴不再
-   * 挤占审批区）；终态 run 关联的归档行 join 现势出队（eventRunTerminal 同款过滤）。
+   * 挤占审批区）；终态 run 关联的归档行 join 当前出队（eventRunTerminal 同款过滤）。
    * Proposal 行从审批中心投影（runs/drafts 已在上面一等行/草稿行出过，防双行）。 */
   const ledgerEvs = ledger.filter((it) => it.kind === 'event');
   const ledgerProps = ledger.filter((it) => it.kind === 'proposal');
@@ -448,7 +448,7 @@ export function pendingApprovalsHtml(ctx, scope) {
 let AG_SESS = { list: null, at: 0 };
 const AG_SESS_TTL_MS = 60000;
 
-/* 会话行集缓存（60s；失败不缓存失败态——返回 null，下一拍重读）。 */
+/* 会话行集缓存（60s；失败不缓存失败态——返回 null，下一轮重读）。 */
 async function sessionsCached(ctx) {
   if (AG_SESS.list && Date.now() - AG_SESS.at < AG_SESS_TTL_MS) return AG_SESS.list;
   const r = await ctx.api.sessions();
@@ -464,7 +464,7 @@ function sessStateCls(st) {
   return st === 'escalated' ? 'esc' : (st === 'running' ? 'acc' : (st === 'suspected-stall' ? 'warn' : 'mute'));
 }
 
-/* 命中判据：sessionId 含 agent 名，或 involved/route/agent 词形含名。 */
+/* 命中判据：sessionId 含 agent 名，或 involved/route/agent 形态含名。 */
 function sessHitOf(list, name) {
   const byId = list.find((s) => String((s && s.sessionId) || '').includes(name));
   if (byId) return byId;
@@ -489,7 +489,7 @@ function sessLiveHtml(hit) {
     (sub ? '<span class="small faint">' + esc(sub) + '</span>' : '');
 }
 
-/* Agent 行会话活性注水（现读缓存；失败=诚实降级词形）。 */
+/* Agent 行会话活性注水（现读缓存；失败=诚实降级形态）。 */
 async function hydrateAgentLive(el, ctx) {
   const slots = el.querySelectorAll('[data-agent-live]');
   if (!slots.length) return;
@@ -637,10 +637,10 @@ export function renderService(el, ctx) {
         ? tr('ServiceDesc 在册——agents=') + (agents.join(', ') || '—')
         : tr('ServiceDesc 在册——正文暂不可读（agents 解析缺席）'))
       : tr('ServiceDesc 不在快照中');
-  })().catch(() => { /* 注记词形保持现读中 */ });
+  })().catch(() => { /* 注记形态保持现读中 */ });
 }
 
-/* ── #354 per-workflow 日汇总卡（GET /v1/metrics/workflows 现读；失败=显式降级词形）── */
+/* ── #354 per-workflow 日汇总卡（GET /v1/metrics/workflows 现读；失败=显式降级形态）── */
 /** 纯投影：聚合载荷 → 日汇总行 HTML（可 node 直测；缺席字段一律「无记录」不是 0）。 */
 export function workflowMetricsCardHtml(payload, tr0) {
   const t = tr0 || tr;

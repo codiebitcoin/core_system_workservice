@@ -29,7 +29,7 @@ func (s *deliverStub) Send(_ context.Context, _ workflow.DeliveryRecord) error {
 	return s.fail
 }
 
-// 编译期保险丝：签名必须匹配 workflow.Outbound（契约漂移此处即炸）。
+// 编译期保险机制：签名必须匹配 workflow.Outbound（契约漂移此处即炸）。
 var _ workflow.Outbound = (*deliverStub)(nil)
 
 // TestDeliveriesOutboundKeysAndFlip 新代载荷键 + 出站翻转经 HTTP 全流程可见：

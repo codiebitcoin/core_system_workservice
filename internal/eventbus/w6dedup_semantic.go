@@ -1,8 +1,8 @@
 // w6dedup_semantic.go —— issue #88 Escalate 风暴的语义去重内核（新文件，零改 eventbus.go）。
 //
 // 背景：巡检发出的 Escalate dedupKey 形如 inspection-hang-run253-1795901259（run 号
-// + unix 秒），每次都是新键，总线 5s/10m 窗口永不命中 → 同因告警逐拍新增归档行。
-// 本文件把「因由」与「时间」拆开：
+// + unix 秒），每次都是新键，总线 5s/10m 窗口永不命中 → 同因告警逐轮新增归档行。
+// 本文件把「原因」与「时间」拆开：
 //   - 语义稳定键 escalate:<type>:<involved>:<reason>——同因在窗口内只放行一次；
 //   - 时间戳降级为事件附带字段（EventMeta.ReportedAt，不再参与键计算）；
 //   - 同因重复不新增行、不派发，只在聚合账上 Deduped 递增（可见可查）。
@@ -29,7 +29,7 @@ const (
 	StableKeyPrefix = "escalate:"
 	// DefaultSemanticWindow 缺省同因窗口（与 cored --notify-dedup-window 缺省 10m 同量级）。
 	DefaultSemanticWindow = 10 * time.Minute
-	// fallbackReason 无法从原始键抽出因由时的保守占位（仍稳定，不引入时间戳）。
+	// fallbackReason 无法从原始键抽出原因时的保守占位（仍稳定，不引入时间戳）。
 	fallbackReason = "unspecified"
 )
 
@@ -39,12 +39,12 @@ var uniqueSeq uint64
 // ErrNoBase 语义总线未装底层总线（显式错误，不静默丢事件）。
 var ErrNoBase = errors.New("eventbus: 语义总线缺底层总线")
 
-// patrolDedupRe 巡检 dedup 词解析：<因由>[-r(未)n]-<unix秒>（兼容 run253 与 r253）。
+// patrolDedupRe 巡检 dedup 词解析：<原因>[-r(未)n]-<unix秒>（兼容 run253 与 r253）。
 // 例：inspection-hang-run253-1795901259 → reason=inspection-hang、ts=1795901259。
 var patrolDedupRe = regexp.MustCompile(`^(.+?)(?:-r(?:un)?\d+)?-(\d{9,13})$`)
 
-// ParsePatrolDedup 从巡检原始 dedup 键拆出（因由，时间）。ok=false 表示无时间戳可拆——
-// 调用方仍可用原始词做因由，但绝不把时间戳留在语义键里。
+// ParsePatrolDedup 从巡检原始 dedup 键拆出（原因，时间）。ok=false 表示无时间戳可拆——
+// 调用方仍可用原始词做原因，但绝不把时间戳留在语义键里。
 func ParsePatrolDedup(raw string) (reason string, at time.Time, ok bool) {
 	s := strings.TrimSpace(raw)
 	m := patrolDedupRe.FindStringSubmatch(s)
@@ -63,7 +63,7 @@ func EscalateStableKey(typ, involved, reason string) string {
 	return StableKeyPrefix + typ + ":" + involved + ":" + reason
 }
 
-// StableReasonOf 解析原始 dedup 键得到稳定因由：显式 reason 优先（巡检侧已改稳定键时
+// StableReasonOf 解析原始 dedup 键得到稳定原因：显式 reason 优先（巡检侧已改稳定键时
 // 直接传 service-hang/fanout-hang），否则从带时间戳的旧键前缀抽取；两者皆空=保守占位。
 func StableReasonOf(raw, reason string) string {
 	if r := strings.TrimSpace(reason); r != "" {
@@ -103,7 +103,7 @@ func CanonicalDedupKey(e *Event, reason string) (string, time.Time) {
 }
 
 // EventMeta 事件的附带字段（不进语义键）。ReportedAt=原 dedup 键内的时间戳降级落点，
-// Reason=稳定因由；EventID=代表行 id（聚合不新增行时仍可回指）。
+// Reason=稳定原因；EventID=代表行 id（聚合不新增行时仍可回指）。
 type EventMeta struct {
 	EventID    string
 	Reason     string
@@ -198,7 +198,7 @@ func (s *SemanticBus) Publish(e *Event, reason string) (*SemanticResult, error) 
 
 	if err := s.Base.Publish(e); err != nil {
 		s.mu.Lock()
-		delete(s.agg, key) // 发布失败不留假账（下一拍可重试）
+		delete(s.agg, key) // 发布失败不留假账（下一轮可重试）
 		s.mu.Unlock()
 		return nil, err
 	}

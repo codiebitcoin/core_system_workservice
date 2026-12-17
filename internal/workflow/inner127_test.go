@@ -133,7 +133,7 @@ func TestInner127RetryBackoffExponential(t *testing.T) {
 }
 
 // TestInner127DispatchGateBounded --fanout-concurrency 复用为 inner LLM 派发上限：
-// 6 条同拍子链 inner 调用在飞不超过 2，且全部执行（超额排队不丢）。
+// 6 条同轮子流程 inner 调用在飞不超过 2，且全部执行（超额排队不丢）。
 func TestInner127DispatchGateBounded(t *testing.T) {
 	prev := CurrentIssueScan()
 	if err := ConfigureIssueScan(IssueScanOptions{PerPage: prev.PerPage, FanoutMaxConcurrent: 2}); err != nil {
@@ -191,7 +191,7 @@ func TestInner127NoReplyRetryThenFail(t *testing.T) {
 		t.Fatalf("重派后应保持 inner 挂起，得 %s/%s", last.Status, last.SuspendWhy)
 	}
 	if h, ok := w5svcHistRow(last, EdgeInnerRetry); !ok || !strings.Contains(h.Note, "重派") {
-		t.Fatalf("超时应落 inner-retry 行（Note=重派因由），得 %+v", h)
+		t.Fatalf("超时应落 inner-retry 行（Note=重派原因），得 %+v", h)
 	}
 	if got := runs.State().InnerRetried; got != 1 {
 		t.Fatalf("InnerRetried 应 1，得 %d", got)

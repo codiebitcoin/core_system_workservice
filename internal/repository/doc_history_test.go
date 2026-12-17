@@ -48,7 +48,7 @@ func TestSQLiteHistoryCaptureOnContentChange(t *testing.T) {
 		t.Fatalf("fieldManager 应为该版写者（r3←fm-3 r2←fm-2 r1←fm-1），得 %q/%q/%q", hs[0].FieldManager, hs[1].FieldManager, hs[2].FieldManager)
 	}
 	if hs[0].AppliedAt.IsZero() || hs[1].AppliedAt.IsZero() || hs[2].AppliedAt.IsZero() {
-		t.Fatal("appliedAt 应在册（落库时刻）")
+		t.Fatal("appliedAt 应在册（入库时刻）")
 	}
 	// 清单不含正文：Bytes=该版正文字节长度（与 rev-content 同 rev 实取正文交叉对账）。
 	for i, rv := range []int64{3, 2, 1} {
@@ -94,7 +94,7 @@ func TestSQLiteRollbackWriteLandsHistoryRow(t *testing.T) {
 		{0, agentYAML("rb", ""), "corectl"},
 		{1, agentYAML("rb", "\n  extra: 1"), "console:doc-chat"},
 		{2, agentYAML("rb", "\n  extra: 2"), "probe-cleanup"},
-		// 回滚写：正文退回 v2 词形，rv=3→4（issue #23 实证的那次回滚）。
+		// 回滚写：正文退回 v2 形态，rv=3→4（issue #23 实证的那次回滚）。
 		{3, agentYAML("rb", "\n  extra: 1"), "agent:rollback"},
 	}
 	for i, s := range steps {
@@ -144,7 +144,7 @@ func TestSQLiteRollbackWriteLandsHistoryRow(t *testing.T) {
 		t.Fatalf("rev4 正文应与现行一致，err=%v", err)
 	}
 	if !strings.Contains(c4, "extra: 1") || strings.Contains(c4, "extra: 2") {
-		t.Fatalf("rev4 正文应是回滚后的 v2 词形，得 %.80q", c4)
+		t.Fatalf("rev4 正文应是回滚后的 v2 形态，得 %.80q", c4)
 	}
 }
 
@@ -158,7 +158,7 @@ func TestSQLiteRevContentFromDocHistory(t *testing.T) {
 	// rv=1/2=历史行正文逐字节（该次时点原文，rv 反写行在册；与现面分立=点行 diff 判据）。
 	c1, err := r.RevContent(ctx, "Agent", "global", "h1", 1)
 	if err != nil || !strings.Contains(c1, "resourceVersion: 1") || strings.Contains(c1, "extra: 1") {
-		t.Fatalf("r1 应为第一版快照（无 v2 词形），err=%v 得 %.80q", err, c1)
+		t.Fatalf("r1 应为第一版快照（无 v2 形态），err=%v 得 %.80q", err, c1)
 	}
 	c2, err := r.RevContent(ctx, "Agent", "global", "h1", 2)
 	if err != nil || !strings.Contains(c2, "resourceVersion: 2") || !strings.Contains(c2, "extra: 1") {
@@ -173,7 +173,7 @@ func TestSQLiteRevContentFromDocHistory(t *testing.T) {
 	if err != nil || c3 != string(cur.Content) {
 		t.Fatalf("r3 应与现行正文逐字节恒等，err=%v", err)
 	}
-	// 快照缺席=ErrRevNotFound 分立词形。
+	// 快照缺席=ErrRevNotFound 分立形态。
 	if _, err := r.RevContent(ctx, "Agent", "global", "h1", 9); !errors.Is(err, ErrRevNotFound) {
 		t.Fatalf("r9 应 ErrRevNotFound，得 %v", err)
 	}
@@ -185,7 +185,7 @@ func TestSQLiteRevContentFromDocHistory(t *testing.T) {
 	if _, err := r.RevContent(ctx, "Nope", "global", "h1", 1); !errors.Is(err, ErrNotRegistered) {
 		t.Fatalf("野对象应 ErrNotRegistered，得 %v", err)
 	}
-	// 数据源词形标注。
+	// 数据源形态标注。
 	if got := r.Source(); got != "sqlite-doc-history" {
 		t.Fatalf("Source 应 sqlite-doc-history，得 %q", got)
 	}

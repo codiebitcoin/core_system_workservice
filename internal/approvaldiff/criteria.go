@@ -1,6 +1,6 @@
 // criteria.go —— 文档更新审批六判据（R-ENG-10）判决面接线（2026-11-29 用户裁决 / workservice #46）。
 //
-// 权威源=core_design/rule/rule_eng.md 的 R-ENG-10 条目；本文件只持有判据名与判定词形，
+// 权威源=core_design/rule/rule_eng.md 的 R-ENG-10 条目；本文件只持有判据名与判定形态，
 // 判决文档引用规则名、不复制六判据全文——防双源漂移（R-ENG-10 用法条）。
 // agent 自批判决与人审挂起判决共用同一张逐项判定表（"agent 自批与人工批同表"）。
 package approvaldiff
@@ -13,7 +13,7 @@ const criteriaRuleRef = "R-ENG-10 实现对账六判据（rule_eng）"
 // sixCriteriaKeys 六判据名（键；权威释义见 criteriaRuleRef，本处只列名）。
 var sixCriteriaKeys = []string{"完善", "解耦", "可自动化运行", "可用", "可扩展", "以人为本"}
 
-// 判定词形（闭合集；判决文档逐项给词——关联规则 23 DocumentDiff 留痕）。
+// 判定形态（闭合集；判决文档逐项给词——关联规则 23 DocumentDiff 留痕）。
 const (
 	critMet     = "满足"
 	critUnmet   = "不满足"
@@ -26,7 +26,7 @@ const (
 func criteriaPrompt() string {
 	return "按 " + criteriaRuleRef + " 六判据逐项判定：" +
 		strings.Join(sixCriteriaKeys, "/") +
-		"（仅判据名；权威释义见该规则，本处不复制全文）。逐项给判定词形：" +
+		"（仅判据名；权威释义见该规则，本处不复制全文）。逐项给判定形态：" +
 		critMet + "|" + critUnmet + "|" + critUnknown + "。"
 }
 
@@ -84,7 +84,7 @@ func isCritKey(s string) bool {
 	return false
 }
 
-// normalizeCritMap 归一化 JSON criteria 对象（只收六判据键；非法词形落 critUnknown 失败收敛）。
+// normalizeCritMap 归一化 JSON criteria 对象（只收六判据键；非法形态落 critUnknown 失败收敛）。
 func normalizeCritMap(m map[string]string) map[string]string {
 	if len(m) == 0 {
 		return nil
@@ -99,8 +99,8 @@ func normalizeCritMap(m map[string]string) map[string]string {
 	return out
 }
 
-// parseCritRows 从文本行抽判定词形（「判据 | 判定」行——判决文档幂等回读与人审判决文本解析共用）。
-// 只认六判据名 + 闭合词形；散文/噪声行跳过，不编造。
+// parseCritRows 从文本行抽判定形态（「判据 | 判定」行——判决文档幂等回读与人审判决文本解析共用）。
+// 只认六判据名 + 闭合形态；散文/噪声行跳过，不编造。
 func parseCritRows(text string) map[string]string {
 	out := map[string]string{}
 	for _, line := range strings.Split(text, "\n") {
@@ -111,7 +111,7 @@ func parseCritRows(text string) map[string]string {
 		raw := strings.TrimSpace(p[1])
 		v := normalizeCritVerdict(raw)
 		if v == critUnknown && raw != critUnknown {
-			continue // 非闭合词形行=噪声
+			continue // 非闭合形态行=噪声
 		}
 		out[normalizeCritKey(p[0])] = v
 	}

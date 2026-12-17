@@ -20,7 +20,7 @@ import (
 )
 
 // taskCancelEvent / taskConflictResolved 取消与裁决事件类型（corectl 只产事件，判定在 cored
-// 调度器——每拍扫 eventLog；词形与 scheduler 包常量同源）。TaskCancelRequested 当前 scheme
+// 调度器——每轮扫 eventLog；形态与 scheduler 包常量同源）。TaskCancelRequested 当前 scheme
 // 未注册时 POST /v1/events 返回 404 注册闸门错——缺口可见，注册即通（不改代码）。
 const (
 	taskCancelEvent      = "TaskCancelRequested"
@@ -77,7 +77,7 @@ func (a *app) cmdTaskDetail(args []string) int {
 	id := args[len(args)-1]
 	scope, name, ok := strings.Cut(id, "/")
 	if !ok || scope == "" || name == "" {
-		fmt.Fprintln(a.err, "错误：任务 ID 词形=<scope>/<name>（如 self-recursive-core/fix-gate-123）")
+		fmt.Fprintln(a.err, "错误：任务 ID 形态=<scope>/<name>（如 self-recursive-core/fix-gate-123）")
 		return 2
 	}
 	raw, err := a.request(http.MethodGet, "/v1/tasks/"+url.PathEscape(scope)+"/"+url.PathEscape(name), nil)
@@ -88,12 +88,12 @@ func (a *app) cmdTaskDetail(args []string) int {
 }
 
 // cmdTaskSubmit 提交任务：POST /v1/apply kind=Task（与桌面/console 同一条 apply 链——零旁路；
-// kind 词形强制 Task，frontmatter 声明不符=拒绝）。
+// kind 形态强制 Task，frontmatter 声明不符=拒绝）。
 func (a *app) cmdTaskSubmit(args []string) int {
 	fs := flag.NewFlagSet("task submit", flag.ContinueOnError)
 	fs.SetOutput(a.err)
 	file := fs.String("f", "", "任务文件（- = stdin）")
-	dry := fs.Bool("dry-run", false, "只准入校验，不落库")
+	dry := fs.Bool("dry-run", false, "只准入校验，不入库")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -130,14 +130,14 @@ func (a *app) cmdTaskSubmit(args []string) int {
 	if a.jsonOut {
 		return a.emit(raw)
 	}
-	fmt.Fprintf(a.out, "已提交任务 %s/%s（kind=Task，apply 同链；调度器下拍选取）\n", fscope, fname)
+	fmt.Fprintf(a.out, "已提交任务 %s/%s（kind=Task，apply 同链；调度器下轮选取）\n", fscope, fname)
 	fmt.Fprintln(a.out, strings.TrimSpace(string(raw)))
 	fmt.Fprintln(a.out, "查看：corectl tasks | corectl task "+fscope+"/"+fname)
 	return 0
 }
 
 // cmdTaskCancel 取消任务：POST /v1/events type=TaskCancelRequested involved=Task/<scope>/<name>
-// （调度器每拍扫描 eventLog → 非 running 直接 canceled / running 注记后自然结束迁移）。
+// （调度器每轮扫描 eventLog → 非 running 直接 canceled / running 注记后自然结束迁移）。
 func (a *app) cmdTaskCancel(args []string) int {
 	if len(args) == 0 {
 		fmt.Fprintln(a.err, "用法：corectl task cancel <scope>/<name>")
@@ -146,7 +146,7 @@ func (a *app) cmdTaskCancel(args []string) int {
 	id := args[len(args)-1]
 	scope, name, ok := strings.Cut(id, "/")
 	if !ok || scope == "" || name == "" {
-		fmt.Fprintln(a.err, "错误：任务 ID 词形=<scope>/<name>")
+		fmt.Fprintln(a.err, "错误：任务 ID 形态=<scope>/<name>")
 		return 2
 	}
 	raw, err := a.request(http.MethodPost, "/v1/events", eventBody{
@@ -161,7 +161,7 @@ func (a *app) cmdTaskCancel(args []string) int {
 	if a.jsonOut {
 		return a.emit(raw)
 	}
-	fmt.Fprintf(a.out, "已发布取消请求 %s（involved=Task/%s/%s；调度器每拍扫描迁移 canceled）\n", taskCancelEvent, scope, name)
+	fmt.Fprintf(a.out, "已发布取消请求 %s（involved=Task/%s/%s；调度器每轮扫描迁移 canceled）\n", taskCancelEvent, scope, name)
 	fmt.Fprintln(a.out, strings.TrimSpace(string(raw)))
 	fmt.Fprintln(a.out, "查看：corectl task "+scope+"/"+name)
 	return 0
@@ -178,7 +178,7 @@ func resetTaskStatusAt(content, actor string, now time.Time) string {
 	if actor == "" {
 		actor = "unknown"
 	}
-	// 抓上一次失败原因（lastError / error / reason 三种常见词形）
+	// 抓上一次失败原因（lastError / error / reason 三种常见形态）
 	prev := ""
 	for _, re := range []*regexp.Regexp{
 		regexp.MustCompile(`(?m)^\s*lastError:\s*"?([^"\n]*)"?\s*$`),
@@ -223,7 +223,7 @@ func (a *app) cmdTaskContinue(args []string) int {
 	id := args[len(args)-1]
 	scope, name, ok := strings.Cut(id, "/")
 	if !ok || scope == "" || name == "" {
-		fmt.Fprintln(a.err, "错误：任务 ID 词形=<scope>/<name>")
+		fmt.Fprintln(a.err, "错误：任务 ID 形态=<scope>/<name>")
 		return 2
 	}
 	raw, err := a.request(http.MethodGet, "/v1/objects/Task/"+name+"?scope="+scope, nil)
@@ -241,7 +241,7 @@ func (a *app) cmdTaskContinue(args []string) int {
 		return fail(a, fmt.Errorf("任务 %s/%s 无正文，无法重投", scope, name))
 	}
 	// 关键（2026-12-04 实证）：同内容重投 rv 不变 = no-op，调度器看不到任何变化，任务永远不动。
-	// 真正「重新拉起」=把 status 复位（phase→ready、attempts→0），让调度器下一拍重新排队；
+	// 真正「重新启动」=把 status 复位（phase→ready、attempts→0），让调度器下一轮重新排队；
 	// 不改 spec（任务内容不变），只表达「再来一次」。
 	actor := "corectl"
 	if a.subject.User != "" {
@@ -260,14 +260,14 @@ func (a *app) cmdTaskContinue(args []string) int {
 	}); err != nil {
 		return fail(a, err)
 	}
-	// 补一拍 tick：调度器每拍热读任务——只 apply 不改调度节拍的实现里，这一拍是「马上看一眼」。
+	// 补一拍 tick：调度器每轮热读任务——只 apply 不改调度节拍的实现里，这一拍是「马上看一眼」。
 	_, _ = a.request(http.MethodPost, "/v1/events", eventBody{
 		Type:     "ReconcileTick",
 		Involved: "Task/" + scope + "/" + name,
 		DedupKey: fmt.Sprintf("task-continue:%s/%s:%d", scope, name, time.Now().UnixNano()),
 		Subject:  &a.subject,
 	})
-	fmt.Fprintf(a.out, "已重投任务 %s/%s（rv %d → 状态复位 ready/attempts=0，调度器下一拍重新排队）\n", scope, name, cur.ResourceVersion)
+	fmt.Fprintf(a.out, "已重投任务 %s/%s（rv %d → 状态复位 ready/attempts=0，调度器下一轮重新排队）\n", scope, name, cur.ResourceVersion)
 	fmt.Fprintln(a.out, "若仍失败，先看根因：corectl task "+scope+"/"+name+"（日志尾行/错误码）")
 	return 0
 }
@@ -399,7 +399,7 @@ func (a *app) cmdApply(args []string) int {
 	scope := fs.String("scope", "", "对象 scope（缺省读 frontmatter）")
 	name := fs.String("name", "", "对象 name（缺省读 frontmatter）")
 	rv := fs.Int64("rv", 0, "乐观锁 resourceVersion")
-	dry := fs.Bool("dry-run", false, "只准入校验，不落库")
+	dry := fs.Bool("dry-run", false, "只准入校验，不入库")
 	designAck := fs.Bool("design-ack", false, "design 先行闸确认词（#277）")
 	fm := fs.String("field-manager", "corectl", "fieldManager（审计）")
 	var tf triggerFlags
@@ -667,7 +667,7 @@ func (a *app) cmdLoop(args []string) int {
 	if a.jsonOut {
 		return a.emit(raw)
 	}
-	fmt.Fprintln(a.out, "已发布系统事件 LoopRequested（事件→wake 桥→宿主拉起自循环）")
+	fmt.Fprintln(a.out, "已发布系统事件 LoopRequested（事件→wake 桥→宿主启动自循环）")
 	fmt.Fprintln(a.out, strings.TrimSpace(string(raw)))
 	fmt.Fprintln(a.out, "查看：corectl wakes | corectl events --type LoopRequested")
 	return 0
@@ -721,7 +721,7 @@ func (a *app) inflightRuns() (int, bool) {
 			return *v.Inflight, true
 		}
 	}
-	// 退化：全量面 + 字节词形计数（结构的全量响应可能被截断）。
+	// 退化：全量面 + 字节形态计数（结构的全量响应可能被截断）。
 	raw, err = a.request(http.MethodGet, "/v1/workflows/runs", nil)
 	if err != nil {
 		return 0, false

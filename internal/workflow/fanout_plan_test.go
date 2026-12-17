@@ -1,5 +1,5 @@
-// fanout_plan_test.go —— #6 批量合判计划扇出（unit=workflow + fanout:{from,key}）真接线验收：
-//  1. FanoutLauncher 挂接后父 run 扇出节点挂起（fanout-spawn）并为每条计划项建子 run
+// fanout_plan_test.go —— #6 批量研判计划派发（unit=workflow + fanout:{from,key}）实际接线验收：
+//  1. FanoutLauncher 挂接后父 run 派发节点挂起（fanout-spawn）并为每条计划项建子 run
 //     （parentRun 锚 / sub:plan-item 入口 / 项键幂等 dedup）；
 //  2. 全部子 run 终态后父 join 沿 fanout-complete 续行，子会话锚回填 SubRuns[].Session；
 //  3. 子 run 在 SubRuns 回填前已终态（锁外派发竞态）时 join 不丢信号。
@@ -59,7 +59,7 @@ func (s *signalOpsRunner) RunOp(run RunRecord, node NodeView) {
 	s.runs.OpsSignal(run.Run, run.Workflow, "ok:"+node.Op, true, "")
 }
 
-// planLauncher 计划项（batch-judge 产物词形）执行桥替身——派发在锁外 goroutine，故读侧加锁。
+// planLauncher 计划项（batch-judge 产物形态）执行桥替身——派发在锁外 goroutine，故读侧加锁。
 type planLauncher struct {
 	mu    sync.Mutex
 	items []ChildRunSpec
@@ -137,7 +137,7 @@ func TestFanoutPlanSpawnAndJoin(t *testing.T) {
 	})
 	runs.opts.ConnectOpsRunner = &signalOpsRunner{runs: runs} // 子 run Feedback 交付节点即时回执
 	parent := fanStartParent(t, runs)
-	runs.Advance() // 落扇出节点：挂起 + 锁外派发
+	runs.Advance() // 落派发节点：挂起 + 锁外派发
 
 	all := waitSubRuns(t, runs, parent.Run, 2)
 	// 子会话锚（developer-system session）写入子 run 投影，join 时随终态上行到父 SubRuns。
@@ -178,7 +178,7 @@ func TestFanoutPlanSpawnAndJoin(t *testing.T) {
 		}
 	}
 	if len(children) != 2 {
-		t.Fatalf("父 run 应扇出 2 条子 run，得 %v", children)
+		t.Fatalf("父 run 应派发 2 条子 run，得 %v", children)
 	}
 	bound := launcher.bindings()
 	for _, id := range children {
@@ -209,7 +209,7 @@ func TestFanoutPlanSpawnAndJoin(t *testing.T) {
 			joined = true
 			break
 		}
-		time.Sleep(2 * time.Millisecond) // 等锁外 ops 回执 goroutine 落账
+		time.Sleep(2 * time.Millisecond) // 等锁外 ops 回执 goroutine 入库
 	}
 	if !joined {
 		t.Fatalf("全子 run 终态后父 run 应 join 续行 Reporting，得 %s/%s %+v", pr.Phase, pr.Status, pr.SubRuns)
@@ -243,7 +243,7 @@ func (l *earlyLauncher) LaunchChildRuns(run RunRecord, _ NodeView) []ChildRunSpe
 	if !ok {
 		return nil
 	}
-	// #228：交付节点 Runner 挂接后回执经锁外 goroutine 落账——轮询至子 run 终态，
+	// #228：交付节点 Runner 挂接后回执经锁外 goroutine 入库——轮询至子 run 终态，
 	// 保持「早于父 SubRuns 回填已终态」的竞态前提。
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
@@ -269,7 +269,7 @@ func TestFanoutLateAttachDoesNotLoseJoin(t *testing.T) {
 	all := waitSubRuns(t, runs, parent.Run, 1)
 	pr := runs.State().Runs[0]
 	if pr.Status != RunRunning || pr.Phase != "Reporting" {
-		t.Fatalf("子 run 早终态后回填应同拍完成 join，得 %s/%s %+v", pr.Phase, pr.Status, pr.SubRuns)
+		t.Fatalf("子 run 早终态后回填应同轮完成 join，得 %s/%s %+v", pr.Phase, pr.Status, pr.SubRuns)
 	}
 	if len(all) < 2 || all[1].Status != RunConverged {
 		t.Fatalf("提前终态的子 run 应在账 converged：%+v", all)

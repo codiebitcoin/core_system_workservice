@@ -26,7 +26,7 @@ func TestInstallArgvTable(t *testing.T) {
 	}
 	hint := InstallHint("docker", "linux", look)
 	if strings.Contains(hint, ";") || strings.Contains(hint, "&&") {
-		t.Fatalf("hint 不应携带 shell 复合词形: %q", hint)
+		t.Fatalf("hint 不应携带 shell 复合形态: %q", hint)
 	}
 }
 

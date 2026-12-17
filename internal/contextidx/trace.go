@@ -17,7 +17,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 )
 
-// TraceEntry trace 聚合行（implements/implemented_by/verified_by 共用词形；stale/resolved
+// TraceEntry trace 聚合行（implements/implemented_by/verified_by 共用形态；stale/resolved
 // 键恒在=代际判别器——false 显式投影）。
 type TraceEntry struct {
 	Doc       string   `json:"doc"`                 // 对端文档 kind/scope/name（可解析时）或声明原文
@@ -27,7 +27,7 @@ type TraceEntry struct {
 	Resolved  bool     `json:"resolved"`            // 对端是否解析到索引在册对象（未解析=悬空声明如实标注）
 }
 
-// TraceReport 单文档双向 trace 聚合（B11 判据词形）。Declared=#189 空态可操作化投影：
+// TraceReport 单文档双向 trace 聚合（B11 判据形态）。Declared=#189 空态可操作化投影：
 // 在册但零声明（Implements/ImplementedBy/VerifiedBy 三族全空）时携带「可派生的设计锚」
 // 清单（据可查的声明来源，如 builtin workflow 的权威设计章）——前端据此画「未声明设计
 // 关联——[去声明]」可操作空态而非 0 条假空；有声明=零值。
@@ -43,7 +43,7 @@ type TraceReport struct {
 }
 
 // DeclareSink #189 空态可派生锚的声明投影面（装配层注入——据可查的「本对象可声明哪些
-// 设计锚」清单；nil/未命中=零投影。contextidx 不感知 tracebasis，词形仅 []string）。
+// 设计锚」清单；nil/未命中=零投影。contextidx 不感知 tracebasis，形态仅 []string）。
 type DeclareSink interface {
 	DeclaredTraceAnchors(kind, scope, name string) []string
 }
@@ -69,7 +69,7 @@ func (ix *Index) Trace(kind, scope, name string) (TraceReport, bool) {
 		rep.Implements = append(rep.Implements, ix.resolveEntry(ref))
 	}
 	for _, ref := range d.Trace.Verifies {
-		rep.VerifiedBy = append(rep.VerifiedBy, ix.resolveEntry(ref)) // verifies 词形与 implements 同构（对端=上游）
+		rep.VerifiedBy = append(rep.VerifiedBy, ix.resolveEntry(ref)) // verifies 形态与 implements 同构（对端=上游）
 	}
 	// definedBy（R-TYPE-4）：Scheme bundle 五上游指针与 implements/verifies 同构入词族——
 	// 逐条解析对端、复用 designRev stale 派生（指针无 designRev 槽=stale 恒 false，机制同源）。
@@ -188,7 +188,7 @@ func staleRev(rev string, upRV int64) bool {
 	}
 	n, err := strconv.ParseInt(strings.TrimSpace(rev), 10, 64)
 	if err != nil {
-		return false // sha 词形/非数值=机械判不了（诚实降级，不猜）
+		return false // sha 形态/非数值=机械判不了（诚实降级，不猜）
 	}
 	return n < upRV
 }
@@ -201,7 +201,7 @@ func (ix *Index) rvOf(refDoc string) int64 {
 	return 0
 }
 
-// lookupRef 声明原文 → 索引对象：kind/scope/name 精确键；否则尾段名匹配（路径词形
+// lookupRef 声明原文 → 索引对象：kind/scope/name 精确键；否则尾段名匹配（路径形态
 // "systems/x/desc.md" → 名 desc；索引键序首个命中——确定性）。
 func (ix *Index) lookupRef(ref string) (*Doc, bool) {
 	if ref == "" {
@@ -228,7 +228,7 @@ func (ix *Index) lookupRef(ref string) (*Doc, bool) {
 	return nil, false
 }
 
-// splitKindScopeName "Kind/Scope/Name" 三段 → Get 入参（段数≠3 返回零值词形=不命中）。
+// splitKindScopeName "Kind/Scope/Name" 三段 → Get 入参（段数≠3 返回零值形态=不命中）。
 func splitKindScopeName(ref string) (string, string, string) {
 	parts := strings.Split(ref, "/")
 	if len(parts) < 3 {
@@ -258,7 +258,7 @@ func refMatches(ref string, keys []string) bool {
 	return false
 }
 
-// nameAliases 对象的别名键（同名跨 scope 的悬空声明兜底——如按裸 name 声明的旧词形）。
+// nameAliases 对象的别名键（同名跨 scope 的悬空声明兜底——如按裸 name 声明的旧形态）。
 func nameAliases(d *Doc) []string {
 	return []string{d.Name}
 }

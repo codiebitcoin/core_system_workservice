@@ -1,5 +1,5 @@
-// run_signal_verify291_test.go —— #291 根因⑥回归：blocked 子链不再白跑 verify 会话——
-// 上游回执 Decision=blocked 且落点为 verify 族 service 节点时，verify 短路落账（Verify
+// run_signal_verify291_test.go —— #291 根因⑥回归：blocked 子流程不再白跑 verify 会话——
+// 上游回执 Decision=blocked 且落点为 verify 族 service 节点时，verify 短路入库（Verify
 // 判定投影+history 注记+显式失败终态），不派发 verify 会话。
 package workflow
 
@@ -74,7 +74,7 @@ func TestVerifyShortCircuitNotOnDoneUpstream(t *testing.T) {
 		Type: SignalServiceDone, Involved: "Workflow/global/dev-loop", TargetRun: last.Run,
 		At: time.Now(), ReceivedAt: time.Now(),
 	}, "sess-develop-2")
-	runs.Advance() // 机械 advance 兜底迁移（无判断词=纯续行，下拍沿表走）
+	runs.Advance() // 机械 advance 兜底迁移（无判断词=纯续行，下轮沿表走）
 	got := runs.State().Runs[len(runs.State().Runs)-1]
 	if got.Status != RunSuspended || got.SuspendWhy != SuspendService || got.Phase != "Verifying" {
 		t.Fatalf("done 上游应照常落 verify 挂起，得 %s/%s/%s", got.Phase, got.Status, got.SuspendWhy)

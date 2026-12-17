@@ -85,7 +85,7 @@ func (o Options) committed(obj Object) {
 }
 
 // GitRepo 文档库 git 后端。一个实例对应一个文档库根目录；写路径全部经
-// 单 goroutine 串行队列（并发调用安全，落库顺序=入队顺序）。
+// 单 goroutine 串行队列（并发调用安全，入库顺序=入队顺序）。
 type GitRepo struct {
 	root string
 	sch  *scheme.Scheme
@@ -163,7 +163,7 @@ func (r *GitRepo) git(ctx context.Context, args ...string) (string, error) {
 }
 
 // gitRaw 同 git 但返回未修剪 stdout（rev-content 快照读面用——blob 原字节含文末换行，
-// TrimSpace 会削掉文末换行破坏逐字节恒等判据）；第二返回值=修剪词形（既有调用点零迁移）。
+// TrimSpace 会削掉文末换行破坏逐字节恒等判据）；第二返回值=修剪形态（既有调用点零迁移）。
 func (r *GitRepo) gitRaw(ctx context.Context, args ...string) (string, string, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = r.root
@@ -288,7 +288,7 @@ func (r *GitRepo) List(_ context.Context, kind, scope string) ([]*Object, error)
 }
 
 // ErrRevNotFound 历史 rv 快照缺席（apiserver RevContentFace 404 分立判定源——与对象缺席
-// ErrNotFound 分立：对象在册但该 rv 无对应落库提交=快照缺席）。
+// ErrNotFound 分立：对象在册但该 rv 无对应入库提交=快照缺席）。
 var ErrRevNotFound = errors.New("repository: 历史 rv 快照缺席")
 
 // RevContent 历史版本正文读面（v0.63 rev-content diff 面，console-adoption.md §1.40——
@@ -298,7 +298,7 @@ var ErrRevNotFound = errors.New("repository: 历史 rv 快照缺席")
 // 本读面不承判定流水**）。快照语义=该对象「最新携带该 rv 反写行的提交」时点正文（git log --
 // 文件限定=对象自身历史∪手编 docsRoot 通道提交；手编保 rv 修改属于该 rv 状态）。读面零副作用
 // 零写路径；读走 git 裸库（不走写队列——历史快照不可变）。ErrRevNotFound → HTTP 404（与对象
-// 缺席分立）；noop 行不产提交、篡改文档不产 rv → 快照缺席恒可达=诚实词形。
+// 缺席分立）；noop 行不产提交、篡改文档不产 rv → 快照缺席恒可达=诚实形态。
 func (r *GitRepo) RevContent(ctx context.Context, kind, scope, name string, rv int64) (string, error) {
 	k, err := r.sch.Lookup(kind)
 	if err != nil {
@@ -314,7 +314,7 @@ func (r *GitRepo) RevContent(ctx context.Context, kind, scope, name string, rv i
 	// 候选=该对象自身历史∪手编 docsRoot 通道提交）。rv 语义=「该 rv 快照=最新携带该 rv
 	// 反写行的提交时点正文」——手编保 rv 修改属于该 rv 状态（HEAD 读面=文件现值同口径，
 	// diff 对现读面才真实）；最新在前=首个 blob 命中即定。blob 校验=rv 从快照自身元数据读
-	// （提交消息不含 rv——防消息词形漂移后错配）。
+	// （提交消息不含 rv——防消息形态漂移后错配）。
 	out, err := r.git(ctx, "log", "--format=%H", "--max-count=1000", "--", rel)
 	if err != nil {
 		return "", fmt.Errorf("repository: 历史 log %s: %w", key, err)
@@ -336,7 +336,7 @@ func (r *GitRepo) RevContent(ctx context.Context, kind, scope, name string, rv i
 		sha = ""
 	}
 	if sha == "" {
-		return "", fmt.Errorf("%w: %s r%d（无含该 rv 反写行的落库提交）", ErrRevNotFound, key, rv)
+		return "", fmt.Errorf("%w: %s r%d（无含该 rv 反写行的入库提交）", ErrRevNotFound, key, rv)
 	}
 	blob, _, err := r.gitRaw(ctx, "show", sha+":"+rel)
 	if err != nil {
@@ -360,7 +360,7 @@ func blobRV(raw string) int64 {
 	return m.RV
 }
 
-// Source face 词形标注（与 sqlite 后端
+// Source face 形态标注（与 sqlite 后端
 // "sqlite-doc-history" 分立：本面=git 裸库提交考古，内容版本权威=仓库文件历史）。
 func (r *GitRepo) Source() string { return "git-backend" }
 

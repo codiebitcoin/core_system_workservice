@@ -13,7 +13,7 @@
 //	core cert -dir /data/certs revoke -serial 1A2B... -reason leaked
 //	core cert -dir /data/certs list-revoked
 //
-// CA 词形：-dir 下 ca.crt/ca.key 在场=加载（外部指定 CA：把现成 PEM 放进该目录即可）；
+// CA 形态：-dir 下 ca.crt/ca.key 在场=加载（外部指定 CA：把现成 PEM 放进该目录即可）；
 // 缺席=自签生成（ECDSA P-256，CA 有效期 99 年）。
 package main
 

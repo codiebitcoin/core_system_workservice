@@ -43,7 +43,7 @@ test('w6misc #89 ①-b：详情屏 #/prop/:name 同款收口（同一 renderer�
   assert.match(html, /已批准/);
 });
 
-test('w6misc #89 ②：显式收口时刻出相对时间+原时刻标题，不拿创建时刻冒充', () => {
+test('w6misc #89 ②：显式收口时刻出相对时间+原时刻标题，不拿创建时刻谎称', () => {
   const decidedAt = new Date(Date.now() - 3 * 3600 * 1000).toISOString();
   const html = htmlOf([{ name: 'p-timed', status: 'approved', decidedAt }]);
   assert.match(html, /已批准/);

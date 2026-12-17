@@ -1,11 +1,11 @@
 // docinsync476_test.go —— #476 doc 环（doc-insync-loop）验收：
 //   ① 注册面：builtinSet 在册（IsBuiltin/undeletable 判据）、发行面=builtin-optional
 //     （出厂 enabled=false——BuiltinDefaultDisabled=true）、设计锚声明在册（tracebasis）；
-//   ② enabled 门拦词形（复用 #473 TestStartRunEnabledGateIssue473 口径）：出厂关断下
-//     DocApplied 事件入口门拦（run 零落∧disabled 计数可见）、manual 显式意图放行带
-//     disabled-rule-manual 词形；
+//   ② enabled 门禁拦截形态（复用 #473 TestStartRunEnabledGateIssue473 口径）：出厂关断下
+//     DocApplied 事件入口门禁拦截（run 零落∧disabled 计数可见）、manual 显式意图放行带
+//     disabled-rule-manual 形态；
 //   ③ 相位机：DocApplied → entry:DocApplied 切入 doc-apply → 受理首步 advance 落
-//     dev-flow → 逐拍 Advance 推进 report-archive → 序列尾零动作停（InSync 归档锚）；
+//     dev-flow → 逐轮 Advance 推进 report-archive → 序列尾零动作停（InSync 归档锚）；
 //     manual 入口无 entry 边=受理首步落 doc-apply（手动入口同环）；
 //   ④ 接线：dispatch 多目标路由——DocApplied 命中 owner-workflow 行与 doc-insync-loop 行
 //     各拉各的（同事件双目标、同目标去重一次——issue 环/环互不依赖的机读实证）。
@@ -58,32 +58,32 @@ func Test476DocInsyncLoopRegistration(t *testing.T) {
 }
 
 func Test476DocInsyncLoopEnabledGate(t *testing.T) {
-	// 出厂关断（零 EnabledRules 注入=BuiltinDefaultDisabled 兜底）：事件入口门拦。
+	// 出厂关断（零 EnabledRules 注入=BuiltinDefaultDisabled 兜底）：事件入口门禁拦截。
 	gated := NewRunLog(&RunOptions{})
 	gated.StartRunOutcome(docLoopEventRec(1), docLoopBind)
 	if st := gated.State(); len(st.Runs) != 0 || st.Disabled != 1 {
-		t.Fatalf("② 出厂关断 DocApplied 事件入口应门拦（run 零落∧disabled 可见）: %+v", st)
+		t.Fatalf("② 出厂关断 DocApplied 事件入口应门禁拦截（run 零落∧disabled 可见）: %+v", st)
 	}
-	// manual=显式主体意图放行（显式 spec.enabled=false 时带 disabled-rule-manual 词形）。
+	// manual=显式主体意图放行（显式 spec.enabled=false 时带 disabled-rule-manual 形态）。
 	gatedOff := NewRunLog(&RunOptions{EnabledRules: EnabledFunc(func(name string) (bool, bool) { return false, true })})
 	out := gatedOff.StartRunOutcome(docLoopManualRec(2), docLoopBind)
 	if !out.Accepted || out.Reason != StartReasonDisabledManual || len(gatedOff.State().Runs) != 1 {
-		t.Fatalf("② manual 应放行且带 disabled-rule-manual 词形: out=%+v st=%+v", out, gatedOff.State())
+		t.Fatalf("② manual 应放行且带 disabled-rule-manual 形态: out=%+v st=%+v", out, gatedOff.State())
 	}
 	// 出厂关断下 manual 同放行（无 EnabledRules 注入=BuiltinDefaultDisabled 兜底分支，
-	// manual 免门拦受理照常）。
+	// manual 免门禁拦截受理照常）。
 	out2 := gated.StartRunOutcome(docLoopManualRec(5), docLoopBind)
 	if !out2.Accepted || len(gated.State().Runs) != 1 {
 		t.Fatalf("② 出厂关断下 manual 应放行: out=%+v st=%+v", out2, gated.State())
 	}
-	// 显式 enabled=false 同门拦（#473 spec.enabled 语义——doc 环与 issue 环开关各自独立，
+	// 显式 enabled=false 同门禁拦截（#473 spec.enabled 语义——doc 环与 issue 环开关各自独立，
 	// gh-issue-trigger 开关不影响本环判定锚）。
 	off := NewRunLog(&RunOptions{EnabledRules: EnabledFunc(func(name string) (bool, bool) {
 		return name != "doc-insync-loop", true // doc 环=false，其余（issue 环）=true
 	})})
 	off.StartRunOutcome(docLoopEventRec(3), docLoopBind)
 	if st := off.State(); len(st.Runs) != 0 || st.Disabled != 1 {
-		t.Fatalf("② spec.enabled=false 事件入口应门拦: %+v", st)
+		t.Fatalf("② spec.enabled=false 事件入口应门禁拦截: %+v", st)
 	}
 	// enabled=true：事件照落（安装者显式开启面）。
 	on := NewRunLog(&RunOptions{EnabledRules: EnabledFunc(func(name string) (bool, bool) { return true, true })})
@@ -103,7 +103,7 @@ func Test476DocInsyncLoopPhaseMachine(t *testing.T) {
 	}
 	r.Advance() // dev-flow → report-archive
 	if run = r.State().Runs[0]; run.Phase != string(PhaseReportArchive) {
-		t.Fatalf("③ 逐拍推进应到 report-archive: phase=%s", run.Phase)
+		t.Fatalf("③ 逐轮推进应到 report-archive: phase=%s", run.Phase)
 	}
 	r.Advance() // 序列尾零动作停（收敛终态——归档回 InSync 锚）
 	if run = r.State().Runs[0]; run.Phase != string(PhaseReportArchive) || run.Status != RunConverged {

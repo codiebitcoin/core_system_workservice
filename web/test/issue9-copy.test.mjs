@@ -1,5 +1,5 @@
-/* issue9-copy.test.mjs —— #9 R-UX-3 §1/§2：「面」字族工程黑话与裸端点词形不入界面文案；
- * zh 源词形改人话，en 词典同步（不得再写 face/unmounted）。 */
+/* issue9-copy.test.mjs —— #9 R-UX-3 §1/§2：「面」字族工程黑话与裸端点形态不入界面文案；
+ * zh 源形态改人话，en 词典同步（不得再写 face/unmounted）。 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -21,7 +21,7 @@ test('负责文件的界面文案零「面」字族工程词：转录/对话/业
   }
 });
 
-test('en 词典同步：新 zh 词形有对应人话英译，旧 face/unmounted 词形已清', () => {
+test('en 词典同步：新 zh 形态有对应人话英译，旧 face/unmounted 形态已清', () => {
   setLocale('en');
   try {
     assert.equal(tr('转录暂不可读（'), 'Transcript unreadable (');
@@ -30,7 +30,7 @@ test('en 词典同步：新 zh 词形有对应人话英译，旧 face/unmounted 
     assert.equal(tr('对话功能尚未就绪——暂时无法显示转录或发送消息。'),
       'Chat is not available yet — transcripts and sending are temporarily unavailable.');
     assert.equal(tr('（当前值暂不可读：'), '(current value unreadable: ');
-    assert.equal(tr('转录面暂不可读（'), '转录面暂不可读（', '旧词形不再在册');
+    assert.equal(tr('转录面暂不可读（'), '转录面暂不可读（', '旧形态不再在册');
     const dict = src('../src/core/i18n-en.js');
     for (const w of ['Transcript face', 'Transcript face unreadable', 'Own chat face',
       '(face current value', '(face value', 'Transcript & delivery faces', 'Transcript face not mounted']) {

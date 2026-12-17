@@ -8,7 +8,7 @@
  *
  * 作答走 chatFaces.answerQuestion(sessionId, callId, answers)；宿主旧版未接线时降级到
  * POST /core-console/chat-answer（同一载荷，服务端负责转 host userQuestions.answer）。
- * 两条通路都缺席=显式错误词形，绝不把「普通消息发送」冒充成「已回答」。
+ * 两条通路都缺席=显式错误形态，绝不把「普通消息发送」谎称成「已回答」。
  *
  * 纯函数（questionsOfToolCall / questionResultOf / pendingQuestionsFromTranscript /
  * answerPayloadOf）零 DOM——node 单测机械直测；render/bind 只做投影与动作装配。 */
@@ -277,10 +277,10 @@ export function invalidateQuestions() { Q.at = 0; Q.status = 'idle'; Q.rows = []
 /* ── 双来源合并（2026-12-17 用户令「人机协同 → 智能体提问」一个面板读全）──
  * 来源 A：宿主/会话转录折叠（既有 loadPendingQuestions 通路）；
  * 来源 B：cored /v1/agent-questions（ConnectOps Agent Interface webhook 上报的持久账）。
- * B 行词形 {callId,sessionId,sessionTitle,questions,...}；与 A 行按 callId 去重（A 优先——
+ * B 行形态 {callId,sessionId,sessionTitle,questions,...}；与 A 行按 callId 去重（A 优先——
  * 转录是权威原文）。B 行 openBrowser=true 时详情亮「打开终端续行」入口（agentTerminalRoute）。 */
 
-/** cored 持久账清单 → 行词形（缺席/404/503=空数组+reason，不炸面板）。 */
+/** cored 持久账清单 → 行形态（缺席/404/503=空数组+reason，不炸面板）。 */
 export function connectorRowsOf(data) {
   const v = responseValue(data);
   const items = Array.isArray(v && v.items) ? v.items : [];
@@ -369,7 +369,7 @@ export function answerPayloadOf(row, picks) {
 /** 提交答案（chatFaces.answerQuestion 优先；旧宿主降级 POST /core-console/chat-answer；
  * cored 行（source=connector）或两宿主通路都缺席时走 POST /v1/agent-questions/{callId}/answer
  * ——该面同时负责 connector 续行（webhook reply）与 session 续行（sessionchat 链）。
- * 返回 {ok, resumed, error}；所有通路都缺席=显式错误，绝不冒充已回答。 */
+ * 返回 {ok, resumed, error}；所有通路都缺席=显式错误，绝不谎称已回答。 */
 export async function submitQuestionAnswer(faces, row, answers) {
   const src = faces || (typeof window !== 'undefined' && window.__CC && window.__CC.chatFaces) || null;
   if (!row || !row.callId) return { ok: false, error: tr('问题锚缺席——不能提交') };
@@ -406,8 +406,8 @@ export async function submitQuestionAnswer(faces, row, answers) {
 }
 
 /** cored 统一作答面：POST /v1/agent-questions/{callId}/answer。
- * 响应词形 {ok, resumed, sessionResume|connectorResume, answerText}；resumed=false 时带
- * resumeError（诚实可见——答案已落账，续行缺口不掩盖）。 */
+ * 响应形态 {ok, resumed, sessionResume|connectorResume, answerText}；resumed=false 时带
+ * resumeError（诚实可见——答案已入库，续行缺口不掩盖）。 */
 export async function submitCoreAnswer(callId, answers, sessionId) {
   try {
     const res = await fetch('/v1/agent-questions/' + encodeURIComponent(String(callId)) + '/answer', {
@@ -459,7 +459,7 @@ export function humanQuestionOf(raw, opts = {}) {
   return s;
 }
 
-/** 会话深链词形 `session/<id>`（与 router 的 #/session/:id 同源）。
+/** 会话深链形态 `session/<id>`（与 router 的 #/session/:id 同源）。
  * 空 id=空串——调用侧据此不渲染死链（2026-12-03 需求：无会话时降级，不造假跳转）。 */
 export function sessionLinkOf(sessionId) {
   const id = String(sessionId == null ? '' : sessionId).trim();
@@ -492,7 +492,7 @@ export function questionDetailHtml(row) {
   const sessionHtml = sessionRoute
     ? '<span class="lk mono" data-go="' + esc(sessionRoute) + '" title="' + esc(tr('打开原会话查看上下文')) + '">' + esc(sid) + '</span>'
     : '<span class="mono" title="' + esc(tr('这条询问没有关联会话，暂时不能跳转')) + '">' + esc(tr('会话未知')) + '</span>';
-  /* connector 行词形：来源徽章 +（defaultOpenBrowser=true）打开终端续行入口。 */
+  /* connector 行形态：来源徽章 +（defaultOpenBrowser=true）打开终端续行入口。 */
   const srcChip = row.source === 'connector'
     ? chip(row.connector || tr('连接器'), 'mute') + (row.agent ? ' ' + chip(row.agent, 'mute') : '')
     : '';

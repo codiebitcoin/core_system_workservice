@@ -1,4 +1,4 @@
-// w7scan_options.go —— issue #103 issuescan 扫描范围 / fanout 扇出并发上限可配（纯配置面 + 消费辅助，零 IO）。
+// w7scan_options.go —— issue #103 issuescan 扫描范围 / fanout 派发并发上限可配（纯配置面 + 消费辅助，零 IO）。
 //
 // 背景（issue #103 正文 2026-11-29 实核）：
 //   - internal/approvaldiff/runner.go ghListIssues 把 per_page=50 写死，扫描范围只能改代码；
@@ -32,11 +32,11 @@ const (
 
 	// IssueScanPerPageMax GitHub REST issues 列表 per_page 硬上限（超过会被 API 钳回 100）。
 	IssueScanPerPageMax = 100
-	// FanoutMaxConcurrentMax 扇出并发防风暴硬上限（0=无界，正值 1..64）。
+	// FanoutMaxConcurrentMax 派发并发防风暴硬上限（0=无界，正值 1..64）。
 	FanoutMaxConcurrentMax = 64
 )
 
-// IssueScanOptions 扫描范围 + 扇出并发旋钮（装配层两个旗标的唯一投影结构）。
+// IssueScanOptions 扫描范围 + 派发并发旋钮（装配层两个旗标的唯一投影结构）。
 // 字段 named per the issue contract: PerPage / FanoutMaxConcurrent。
 type IssueScanOptions struct {
 	PerPage             int `json:"perPage"`             // GitHub issues 列表每页条数（1..100，缺省 50）
@@ -108,7 +108,7 @@ func IssueListURL(repo string) string {
 	return fmt.Sprintf("https://api.github.com/repos/%s/issues?state=open&per_page=%d", repo, CurrentIssueScan().PerPage)
 }
 
-// FanoutGate 扇出并发闸（消费辅助：dispatchFanout 在 StartChildRun 前 Acquire、建完 Release）。
+// FanoutGate 派发并发闸（消费辅助：dispatchFanout 在 StartChildRun 前 Acquire、建完 Release）。
 // limit<=0 = 无界直通（缺省，既有行为零翻转）；limit>0 = 同父 run 最多 limit 条在飞，超出排队。
 // 幂等 Release（多余 Release 不使计数变负 / 不破坏后续 Acquire）。
 type FanoutGate struct {

@@ -1,14 +1,14 @@
 /* session-log-view.js —— #333 SessionLog raw 会话页重构与「会话」维度清单。
  *
- * 用户六点裁决（2026-12-07，28477 走查）：
+ * 用户六点裁决（2026-12-07，28477 检查）：
  *   1. 会话正文（prompt/回复/工具循环）按对话轮次渲染；metadata/run/node 折叠为页头徽章；
- *      pid 锚无正文的显式「未捕获正文」态（对齐 #331/#312 词形，不渲染 YAML）；
+ *      pid 锚无正文的显式「未捕获正文」态（对齐 #331/#312 形态，不渲染 YAML）；
  *   2. 去文档编辑结构——无「正文/原文」双 tab、无右侧三面板（草稿/历史/AI 修文档）；
  *      保留：页头（run/workflow/node/phase 可点跳 run）、会话正文、ref 关联区；
  *   3. raw/已结束会话默认只读禁 AI 修改、不渲染 Apply 面板；显式解锁须填审计原因留痕；
  *   4. 默认视图=格式化会话视图；scheme YAML 收进底部「原始数据」折叠块（不作首屏）；
  *   5. SessionLog raw 从文档库/对象维度分离，统一归入「会话」入口（#/chatlist），支持按 run/节点过滤；
- *   6. 消费落稿时写入的结构化 spec.refs（run/workflow/node/phase/involved/issue/commits/docs）
+ *   6. 消费写入时写入的结构化 spec.refs（run/workflow/node/phase/involved/issue/commits/docs）
  *      渲染格式化关联区，点击跳 run/doc/issue，不再从文件名猜 run 号。
  *
  * 纯函数零 DOM（node --test 直测）；所有动态文本经 esc 或 renderMarkdown 消毒。 */
@@ -22,13 +22,13 @@ export { parseSessionTurns, sessionLogTurnsHtml } from './session-transcript.js'
 import { t as tr } from '../core/i18n.js';
 import { htmlModal } from './modal.js';
 import { agentTerminalRoute } from '../core/agent-terminal-route.js';
-/* #359 装配上下文折叠与锚词形链接化原语（R-ENG-7 拆分——依赖单向：本模块 ← session-log-ctxpack）。 */
+/* #359 装配上下文折叠与锚形态链接化原语（R-ENG-7 拆分——依赖单向：本模块 ← session-log-ctxpack）。 */
 import {
   objRouteFromInvolved,
   primeDesignDocIndex,
   designDocIndexReady,
 } from './session-log-ctxpack.js';
-/* #359 ④ re-export：锚测/同族模块经本门面取词形（session-log-view 仍是 SessionLog 页唯一入口）。 */
+/* #359 ④ re-export：锚测/同族模块经本门面取形态（session-log-view 仍是 SessionLog 页唯一入口）。 */
 export { estimateTokens, primeDesignDocIndex } from './session-log-ctxpack.js';
 
 const TERMINAL_STATUSES = new Set(['completed', 'ended', 'failed', 'done', 'converged', 'canceled', 'error']);
@@ -46,7 +46,7 @@ export function isTerminalSessionStatus(status, capturedAt) {
   const s = String(status || '').trim().toLowerCase();
   if (ACTIVE_STATUSES.has(s)) return false;
   if (TERMINAL_STATUSES.has(s)) return true;
-  // 历史 raw SessionLog 在会话退出后才落稿，缺 status 但有 capturedAt（或已落库）均按已结束只读处理。
+  // 历史 raw SessionLog 在会话退出后才写入，缺 status 但有 capturedAt（或已入库）均按已结束只读处理。
   return true;
 }
 
@@ -123,7 +123,7 @@ export function parseSessionLog(yamlText, ref) {
     ? rawRefs.docs.map(normalizeDocRef).filter(Boolean)
     : [];
   const issue = normalizeIssueRef(rawRefs && rawRefs.issue, involved);
-  const runTitle = String((rawRefs && rawRefs.title) || '').trim(); // #359 run 任务名（落稿随行）
+  const runTitle = String((rawRefs && rawRefs.title) || '').trim(); // #359 run 任务名（写入随行）
 
   return {
     ref: {
@@ -168,7 +168,7 @@ export function sessionLogStatusChipHtml(status) {
 }
 
 /** 渲染结构化 ref 关联区（点击跳 run/workflow/issue/commit/doc，#333 ⑥）。
- * #359 ②④：锚词形行链接化可点（hover title 全名），截断只影响显示词形；无路由=纯文本不编造。 */
+ * #359 ②④：锚形态行链接化可点（hover title 全名），截断只影响显示形态；无路由=纯文本不编造。 */
 export function sessionLogRefsHtml(model) {
   const m = model || {};
   const refs = m.refs || {};
@@ -200,7 +200,7 @@ export function sessionLogRefsHtml(model) {
       esc(label) + '</a>' : chip(label, 'acc');
     issueHtml = '<div class="sesslog-ref-chips">' + link + '</div>';
   } else if (refs.involved) {
-    // #359：involved 词形行链接化（结构化锚→对象工作台），纯文本降级兜底不编造。
+    // #359：involved 形态行链接化（结构化锚→对象工作台），纯文本降级兜底不编造。
     const invGo = objRouteFromInvolved(refs.involved);
     issueHtml = '<div class="sesslog-ref-chips">' + (invGo
       ? chipGo(refs.involved, invGo, 'mute', true, refs.involved)
@@ -228,7 +228,7 @@ export function sessionLogRefsHtml(model) {
     ? '<div class="sesslog-docs">' + docs.map((d) => {
       const label = d.kind + '/' + d.name;
       const route = docRoute(d.kind, d.scope || 'global', d.name);
-      // #359：截断只影响显示词形——title 恒出全名，点击路由带全名直达。
+      // #359：截断只影响显示形态——title 恒出全名，点击路由带全名直达。
       return '<div class="sesslog-doc">' + chipGo(trunc(label, 34), route, 'acc', true, label) +
         '<button type="button" class="btn btn-ghost sm" data-session-doc="' + esc(JSON.stringify(d)) +
         '" aria-label="' + esc(tr('预览') + ' ' + label) + '">' + esc(tr('预览')) + '</button></div>';
@@ -237,7 +237,7 @@ export function sessionLogRefsHtml(model) {
 
   const legacyNote = m.hasStructuredRefs
     ? ''
-    : '<div class="small faint mt-2">' + esc(tr('旧版落稿未写入 spec.refs——当前仅展示结构化元数据字段。')) + '</div>';
+    : '<div class="small faint mt-2">' + esc(tr('旧版写入未写入 spec.refs——当前仅展示结构化元数据字段。')) + '</div>';
 
   return '<section class="card sesslog-refs-card" data-sesslog-refs>' +
     '<div class="card-h"><span class="h-title">' + esc(tr('相关资料')) + '</span></div>' +
@@ -253,7 +253,7 @@ export function sessionLogRefsHtml(model) {
 
 /** 渲染完整 raw SessionLog 格式化页面 HTML（纯函数，#333 ①②③④⑥）。
  * #359 ③：标题带 run 任务名（issue 锚人读名）——优先显式传入的 runTitle（trace 载荷
- * run.title=#339 全链路任务名），缺席由 issue 锚合成「#N <repo>」，都不在=回退既有词形。 */
+ * run.title=#339 全链路任务名），缺席由 issue 锚合成「#N <repo>」，都不在=回退既有形态。 */
 export function sessionLogViewHtml(model, rawYaml, opts) {
   const m = model || {};
   const o = opts || {};
@@ -460,14 +460,14 @@ export async function renderSessionLogScreen(el, ctx, ref) {
 
   const cached = ctx && ctx.store && typeof ctx.store.cachedDoc === 'function'
     ? ctx.store.cachedDoc('SessionLog', scope, name, ref.rv) : null;
-  // #359 ③：run 任务名现读（旧代落稿无 refs.title 时的兜底——trace 读面缺席/失败=留空，
-  // 由 issue 锚合成兜底；新代落稿 refs.title 随文即有，不额外发请求）。
+  // #359 ③：run 任务名现读（旧代写入无 refs.title 时的兜底——trace 读面缺席/失败=留空，
+  // 由 issue 锚合成兜底；新代写入 refs.title 随文即有，不额外发请求）。
   let painted = false;
   if (cached && cached.content) {
     painted = true;
     paint(cached.content, ref.rv || 0, '');
   }
-  // #359 ②：设计仓文档索引现读（装配块锚词形 → designdoc 精确路由）——新装填且屏还在=重绘补链接。
+  // #359 ②：设计仓文档索引现读（装配块锚形态 → designdoc 精确路由）——新装填且屏还在=重绘补链接。
   if (!designDocIndexReady() && ctx && ctx.api) {
     primeDesignDocIndex(ctx.api).then((filled) => {
       if (filled && painted && el.isConnected &&

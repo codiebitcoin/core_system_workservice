@@ -24,10 +24,10 @@ test('#187 左文档/右会话双栏结构保持（标准 session 右栏不回�
   assert.match(html, /data-objs-text/, '修改意图 composer 在场');
 });
 
-test('#187 ContextPack 超长背景折叠：>600 字行只留摘要词形+details 全文', () => {
+test('#187 ContextPack 超长背景折叠：>600 字行只留摘要形态+details 全文', () => {
   const pack = '【系统装配背景·ContextPack rev=1】' + '背景条目。'.repeat(200);
   const html = rowsHtmlOf([{ kind: 'assistant', seq: 1, text: pack }]);
-  assert.match(html, /背景长文（点开看全文）/, '折叠摘要词形在场');
+  assert.match(html, /背景长文（点开看全文）/, '折叠摘要形态在场');
   assert.match(html, /<details class="chat-fold dc-fold">/, 'details 折叠结构在场');
   assert.match(html, /【系统装配背景·ContextPack rev=1】/, '预览以摘要开头（trunc 截断在场）');
   assert.ok(!/背景条目。{120}/.test(html.replace(/<\/details>[\s\S]*$/, '')), 'details 之前正文不整段倾倒');

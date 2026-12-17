@@ -12,7 +12,7 @@
  *   ② 对象 ref 携带的 tags（spec.metadata.tags / metadata.tags / tags）；
  *   ③ docCache 命中正文 frontmatter 解析（预取窗口，沿用诚实注脚口径）。
  *
- * 分类过滤（#75）：词形来自 scheme docTypes.category 投影（category=runtime 或
+ * 分类过滤（#75）：形态来自 scheme docTypes.category 投影（category=runtime 或
  * exportDefault=false → 运行时；其余含缺席 = design 保守默认可见），前端零硬编码
  * docType 名单；设计默认勾选、运行时默认不勾选。投影源可为 snapshot.docTypes /
  * snapshot.scheme.docTypes / kinds 行内 docTypes / GET /v1/scheme 的 docTypes 字段。
@@ -262,7 +262,7 @@ export function parseTagQuery(hash) {
   };
 }
 
-/** 详情页路由（data-go 词形，去 '#'；router 剥查询串仍落 tags 屏，刷新可恢复）。 */
+/** 详情页路由（data-go 形态，去 '#'；router 剥查询串仍落 tags 屏，刷新可恢复）。 */
 export function detailRouteOf(tag, state = {}) {
   const p = new URLSearchParams();
   p.set('tag', String(tag || ''));
@@ -329,7 +329,7 @@ export function tagResourcesOf(indexDocs, objs, cached, tag) {
   });
 }
 
-/** 详情页过滤管线：分类（scheme 投影）→ scope/service/关键词（复用 objects.js filterObjectRefs 同款词形）。 */
+/** 详情页过滤管线：分类（scheme 投影）→ scope/service/关键词（复用 objects.js filterObjectRefs 同款形态）。 */
 export function detailRowsOf(indexDocs, objs, cached, state, cats, ctx) {
   const all = tagResourcesOf(indexDocs, objs, cached, state.tag);
   const byCategory = filterByCategory(all, cats, state.categories);
@@ -337,7 +337,7 @@ export function detailRowsOf(indexDocs, objs, cached, state, cats, ctx) {
   return filterObjectRefs(byCategory, { scope: state.scope, service: state.service, q: state.q }, svc);
 }
 
-/** 过滤条选项从该 tag 的全量资源取（过滤切换不缩窄选项；scope 原词、service 归属系统词形）。 */
+/** 过滤条选项从该 tag 的全量资源取（过滤切换不缩窄选项；scope 原词、service 归属系统形态）。 */
 export function filterOptionsOf(rows, ctx) {
   const uniq = (a) => Array.from(new Set(a.filter((x) => !!x).map(String))).sort();
   return {
@@ -495,7 +495,7 @@ export function humanSummaryOf(row, tag, cats) {
   return tr('挂载了 #') + String(tag || '') + tr(' 的') + (kind ? humanWord(kind) : tr('')) + tr('对象');
 }
 
-/* ---------- #162 详情页两组过滤 tab（纯函数——同一状态词形） ---------- */
+/* ---------- #162 详情页两组过滤 tab（纯函数——同一状态形态） ---------- */
 
 /** 详情页过滤条：docType tab（全部/设计/运行时）+ service tab（全部归属/各归属），
  * 外加 scope 下拉 + 关键词；每一维都 patch 同一 detailRouteOf 状态，与 tag 条件叠加，

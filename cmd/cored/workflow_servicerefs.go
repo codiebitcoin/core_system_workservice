@@ -5,7 +5,7 @@ import (
 )
 
 // workflowServiceRefs Workflow 声明原文 → unit=service|connectops 节点引用的 service
-// 锚集（去重保序）。词形=workflow.md §1.3 节点声明（标量相位行无 unit——只有富节点可携
+// 锚集（去重保序）。形态=workflow.md §1.3 节点声明（标量相位行无 unit——只有富节点可携
 // unit/service）；connectops 节点可携 service（执行宿主）——其 requires 同闸（#212 R3
 // 「workflow service/connectops 节点引用 service+op」）。
 // 与 workflow 包 parsePhaseNode 同字段投影（声明面单源——字段漂移由 scheme 声明闸拦）。

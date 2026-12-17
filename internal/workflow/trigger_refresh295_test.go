@@ -37,7 +37,7 @@ func TestIssue295RefreshDispatchRoutesRunBatchDone(t *testing.T) {
 	h.BindRuns(runs)
 	h.WireExecutor(ExecWorkflow)
 
-	// 装配拍：只有显式表（无 workflow-session-analysis）——对象尚未注册。
+	// 装配轮：只有显式表（无 workflow-session-analysis）——对象尚未注册。
 	explicit := []scheme.DispatchRule{{On: "DocApplied", For: "owner:*", Dispatch: "owner-workflow"}}
 	stop := h.AttachDispatch(b, explicit)
 	defer stop()
@@ -106,7 +106,7 @@ func TestIssue295UnroutedEventGetsSignalMissReceipt(t *testing.T) {
 		t.Fatalf("零命中回执应=1 条，得 %d", len(signalMissReceipts))
 	}
 	if signalMissReceipts[0].route != DeadLetterRoute || signalMissReceipts[0].reason == "" {
-		t.Fatalf("回执词形不符: %+v", signalMissReceipts[0])
+		t.Fatalf("回执形态不符: %+v", signalMissReceipts[0])
 	}
 	// 对照：命中行的事件不计数不回执（scope=other 命中 for 谓词）。
 	publishType(t, b, "RunBatchDone", "Workflow/other/other-wf")
@@ -166,7 +166,7 @@ func TestIssue295FallbackDeadLetterRowDoesNotShadow(t *testing.T) {
 		}
 	}
 
-	// ③ LoopRequested：显式 root-agent 行在前（单行投影语义不变），但隐式 workflow 行同拍多目标产 run。
+	// ③ LoopRequested：显式 root-agent 行在前（单行投影语义不变），但隐式 workflow 行同轮多目标产 run。
 	dl := h.Resolve("LoopRequested", "Workflow/global/workflow-session-analysis")
 	if !dl.Matched || dl.Route != "root-agent" {
 		t.Fatalf("显式行在前投影语义不应翻: %+v", dl)

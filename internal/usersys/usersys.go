@@ -6,8 +6,8 @@
 // 三个 kind 注册 + UserLogin/UserLoginFailed/UserBindingChanged/NotificationPrefsChanged
 // 四个事件类型注册）。本包=三面的进程内账本与判定，HTTP 投影在 apiserver/routes_users.go。
 //
-// 凭据红线：token 只以引用词形（secret:/env: 或 connector:<name>:<op> 实时认证）声明在
-// User.auth.tokenRefs，secret:/env: 登录校验经 SecretFace.Resolve 取值比对、connector: 词形
+// 凭据红线：token 只以引用形态（secret:/env: 或 connector:<name>:<op> 实时认证）声明在
+// User.auth.tokenRefs，secret:/env: 登录校验经 SecretFace.Resolve 取值比对、connector: 形态
 // 登录时实时调 connector op（stand-user-system#3）——值永不回显、永不入日志/事件（失败事件只记
 // unauthorized 粗粒度词，原因细节零泄漏）。会话可经 ops DB 保存，原始票据只交给客户端。
 // 账面事实（登录/绑定/偏好）继续落文档面/事件归档。
@@ -25,13 +25,13 @@ import (
 	"time"
 )
 
-// 凭据引用前缀（与 repository credential 闸同源词形；provider.md 规则 2）。
+// 凭据引用前缀（与 repository credential 闸同源形态；provider.md 规则 2）。
 const (
 	RefSecret   = "secret:"
 	RefEnv      = "env:"
 	RefVault    = "vault:"
 	RefKeychain = "keychain:"
-	// RefConnector 实时认证引用词形前缀（connector:<name>:<op>，如 connector:connectops-ldap:user-auth
+	// RefConnector 实时认证引用形态前缀（connector:<name>:<op>，如 connector:connectops-ldap:user-auth
 	// ——stand-user-system#3）：登录时不取值比对，而是携带候选凭据实时调该 connector op，
 	// 非 error=认证通过。缺席/报错=fail-closed 一律不命中（绝不 fallback 放行）。
 	RefConnector = "connector:"
@@ -43,27 +43,27 @@ type SecretResolver interface {
 	Resolve(source string) (string, error)
 }
 
-// TokenRefSource 登录凭据引用清单口面：返回 User.spec.auth.tokenRefs 声明（引用词形）。
+// TokenRefSource 登录凭据引用清单口面：返回 User.spec.auth.tokenRefs 声明（引用形态）。
 // 实现侧从文档面 User 对象现读——声明面是唯一权威，本包不缓存。
 type TokenRefSource interface {
 	TokenRefs(ctx interface{ Done() <-chan struct{} }, user string) ([]string, error)
 }
 
-// ConnectorAuthFace connector: 词形实时认证口面（cored 装配侧实现——cli 通道调 connector
+// ConnectorAuthFace connector: 形态实时认证口面（cored 装配侧实现——cli 通道调 connector
 // op；stand-user-system#3）。user=登录主体尾名（LDAP 侧即 uid），password=候选凭据（即弃，
 // 零日志零回显）。nil error=认证通过；任何 error=不通过（缺口由登录失败粗粒度词承担）。
 type ConnectorAuthFace interface {
 	Auth(ctx context.Context, connector, op, user, password string) error
 }
 
-// Expectation 登录凭据期望集（refs 装配口面产物）：Values=secret:/env: 词形解析后的值集
-// （Login 原口径）；ConnectorRefs=connector: 词形原始引用（实时认证——不解析成值）。
+// Expectation 登录凭据期望集（refs 装配口面产物）：Values=secret:/env: 形态解析后的值集
+// （Login 原口径）；ConnectorRefs=connector: 形态原始引用（实时认证——不解析成值）。
 type Expectation struct {
 	Values        [][]string
 	ConnectorRefs []string
 	// NoCredReason 期望集为空时的缺口成因（issue #436：登录面 ErrNoCredentials 只报
-	// 「tokenRefs 缺席」把「主体不在册」与「声明未落库」混为一词——装配侧据此字段透传
-	// 具体缺口词，排障一眼可辨；空串=维持原词形）。仅修饰 ErrNoCredentials 文本，
+	// 「tokenRefs 缺席」把「主体不在册」与「声明未入库」混为一词——装配侧据此字段透传
+	// 具体缺口词，排障一眼可辨；空串=维持原形态）。仅修饰 ErrNoCredentials 文本，
 	// errors.Is 判定与 env-token 直通零翻转。
 	NoCredReason string
 }
@@ -78,12 +78,12 @@ var (
 	ErrNoCredentials = errors.New("usersys: 部署未声明登录凭据（User.auth.tokenRefs 缺席）")
 	// ErrNoUser 目标用户不在文档面。
 	ErrNoUser = errors.New("usersys: 用户不在册")
-	// ErrBadBinding 绑定请求词形越界（kind 枚举外/user 锚不符）。
-	ErrBadBinding = errors.New("usersys: 绑定词形不合声明")
+	// ErrBadBinding 绑定请求形态越界（kind 枚举外/user 锚不符）。
+	ErrBadBinding = errors.New("usersys: 绑定形态不合声明")
 	// ErrBindingConflict 一个渠道一种绑定（同 user+kind 在册=冲突显式拒绝，scheme rules 同词）。
 	ErrBindingConflict = errors.New("usersys: 该渠道绑定已在册（一个渠道一种绑定——冲突显式拒绝）")
-	// ErrBadPrefs 偏好词形越界（渠道枚举外/minLevel 枚举外/时段格式错）。
-	ErrBadPrefs = errors.New("usersys: 通知偏好词形不合声明")
+	// ErrBadPrefs 偏好形态越界（渠道枚举外/minLevel 枚举外/时段格式错）。
+	ErrBadPrefs = errors.New("usersys: 通知偏好形态不合声明")
 )
 
 // BindingKind 绑定渠道词汇（scheme.yaml UserBinding spec.kind 同源枚举）。
@@ -120,7 +120,7 @@ type LoginSession struct {
 type Binding struct {
 	Name    string `json:"name"`    // 对象名（ub-<user>-<kind>）
 	User    string `json:"user"`    // 被绑用户锚（global/users/<name>）
-	Kind    string `json:"kind"`    // 渠道词形
+	Kind    string `json:"kind"`    // 渠道形态
 	Ref     string `json:"ref"`     // 渠道引用（凭据零明文——引用词或目录条目词）
 	BoundBy string `json:"boundBy"` // 绑定主体留痕
 	Active  bool   `json:"active"`
@@ -163,7 +163,7 @@ type Ledger struct {
 	idleTTL     time.Duration
 	bindings    map[string]*Binding // name → 绑定投影
 	prefs       map[string]*Prefs   // name → 偏好投影
-	connector   ConnectorAuthFace   // connector: 词形实时认证面（nil=词形一律不命中，fail-closed）
+	connector   ConnectorAuthFace   // connector: 形态实时认证面（nil=形态一律不命中，fail-closed）
 }
 
 // Store 三面写通路口面（apiserver 侧装配：绑定为 UserBinding 对象 Apply、偏好为
@@ -220,7 +220,7 @@ func WithSessionTTL(d time.Duration) Option {
 	}
 }
 
-// WithConnectorAuth 注入 connector: 词形实时认证面（nil=零动作——该词形一律不命中，
+// WithConnectorAuth 注入 connector: 形态实时认证面（nil=零动作——该形态一律不命中，
 // fail-closed 不 fallback 放行）。
 func WithConnectorAuth(f ConnectorAuthFace) Option {
 	return func(l *Ledger) { l.connector = f }
@@ -254,8 +254,8 @@ func (l *Ledger) Login(st Store, user string, got string, now time.Time, expecte
 }
 
 // LoginRefs 登录判定（stand-user-system#3 扩展）：Values 同 Login 原口径（解析值比对）；
-// ConnectorRefs=connector:<name>:<op> 词形——got 为空不外呼；逐条实时调 ConnectorAuthFace，
-// 任一 nil error=命中。face 缺席/op 词形不合规/调用报错=该条不命中（fail-closed，绝不
+// ConnectorRefs=connector:<name>:<op> 形态——got 为空不外呼；逐条实时调 ConnectorAuthFace，
+// 任一 nil error=命中。face 缺席/op 形态不合规/调用报错=该条不命中（fail-closed，绝不
 // fallback 放行）；凭据零日志零回显——失败事件只记粗粒度词，connector 报错细节不进事件。
 func (l *Ledger) LoginRefs(st Store, user string, got string, now time.Time, expected [][]string, connectorRefs []string) (*LoginSession, error) {
 	return l.loginRefs(st, user, got, now, expected, connectorRefs, "")
@@ -289,7 +289,7 @@ func (l *Ledger) loginRefs(st Store, user string, got string, now time.Time, exp
 		for _, ref := range connectorRefs {
 			name, op, ok := SplitConnectorRef(ref)
 			if !ok {
-				continue // 词形不合规=该条不命中
+				continue // 形态不合规=该条不命中
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), connectorAuthTimeout)
 			var err error
@@ -326,7 +326,7 @@ func (l *Ledger) loginRefs(st Store, user string, got string, now time.Time, exp
 // connectorAuthTimeout 单条 connector 实时认证上限（LDAP bind 常规秒级；超时=不命中不重试）。
 const connectorAuthTimeout = 15 * time.Second
 
-// SplitConnectorRef 解析 connector:<name>:<op> 词形（stand-user-system#3）；name/op 均非空
+// SplitConnectorRef 解析 connector:<name>:<op> 形态（stand-user-system#3）；name/op 均非空
 // 才合规（不合规=不命中，fail-closed）。
 func SplitConnectorRef(ref string) (name, op string, ok bool) {
 	if !strings.HasPrefix(ref, RefConnector) {
@@ -485,13 +485,13 @@ func secretEqual(a, b string) bool {
 // ───────────────────────── 绑定面 ─────────────────────────
 
 // CreateBinding 建绑定（一个渠道一种绑定：同 user+kind 在册=ErrBindingConflict）。
-// 词形闸：kind 枚举外=ErrBadBinding；user 锚须与登录主体一致（builtin v0 只能绑自己）。
+// 形态闸：kind 枚举外=ErrBadBinding；user 锚须与登录主体一致（builtin v0 只能绑自己）。
 func (l *Ledger) CreateBinding(st Store, user, kind, ref, boundBy string, now time.Time) (*Binding, error) {
 	if !BindingKind[kind] {
 		return nil, fmt.Errorf("%w: kind=%q 不在词汇（dsh-token|ldap|sso|web-session）", ErrBadBinding, kind)
 	}
 	if user == "" || !strings.HasPrefix(user, "user/") {
-		return nil, fmt.Errorf("%w: user 锚须为 user/<scope>/<name> 词形（实得 %q）", ErrBadBinding, user)
+		return nil, fmt.Errorf("%w: user 锚须为 user/<scope>/<name> 形态（实得 %q）", ErrBadBinding, user)
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -569,7 +569,7 @@ func bindingName(user, kind string) string {
 
 // ───────────────────────── 通知偏好面 ─────────────────────────
 
-// SetPrefs 落/改通知偏好（渠道/等级词形闸；对齐 NotificationPreference 声明）。
+// SetPrefs 落/改通知偏好（渠道/等级形态闸；对齐 NotificationPreference 声明）。
 func (l *Ledger) SetPrefs(st Store, user string, p Prefs, now time.Time) (*Prefs, error) {
 	if len(p.Channels) == 0 {
 		return nil, fmt.Errorf("%w: channels 空（至少启用一个渠道）", ErrBadPrefs)
@@ -580,7 +580,7 @@ func (l *Ledger) SetPrefs(st Store, user string, p Prefs, now time.Time) (*Prefs
 		}
 	}
 	if p.MinLevel == "" {
-		p.MinLevel = "info" // 声明缺省词形（=info）
+		p.MinLevel = "info" // 声明缺省形态（=info）
 	}
 	if !PrefsLevel[p.MinLevel] {
 		return nil, fmt.Errorf("%w: minLevel=%q 不在词汇（debug|info|warn|error|fatal）", ErrBadPrefs, p.MinLevel)
@@ -627,7 +627,7 @@ func (l *Ledger) ReloadPrefs(rows []Prefs) {
 }
 
 // RouteAllowed 用户级路由裁剪判定（notification.md route.to 解析到人后按偏好裁剪）：
-// 偏好缺席=缺省放行（builtin 单用户零偏好不吞通知——诚实缺省词形）；在册=渠道须启用
+// 偏好缺席=缺省放行（builtin 单用户零偏好不吞通知——诚实缺省形态）；在册=渠道须启用
 // 且等级达 minLevel；静默窗内只放 error|fatal。
 func (l *Ledger) RouteAllowed(user, channel, level string, now time.Time) bool {
 	p, ok := l.PrefsOf(user)
@@ -658,7 +658,7 @@ func prefsName(user string) string {
 	return fmt.Sprintf("np-%s", parts[len(parts)-1])
 }
 
-// validateQuietHours 静默窗词形（HH:MM 两个；都空=不静默；只给一端=词形错）。
+// validateQuietHours 静默窗形态（HH:MM 两个；都空=不静默；只给一端=形态错）。
 func validateQuietHours(from, to string) error {
 	if from == "" && to == "" {
 		return nil
@@ -728,8 +728,8 @@ func ParseRefs(res SecretResolver, refs []string) [][]string {
 	return out
 }
 
-// SplitRefs tokenRefs 声明分拣（stand-user-system#3）：connector: 词形→实时引用清单，
-// 其余→secretstore 解析路径（secret:/env: 既有词形零翻转）。
+// SplitRefs tokenRefs 声明分拣（stand-user-system#3）：connector: 形态→实时引用清单，
+// 其余→secretstore 解析路径（secret:/env: 既有形态零翻转）。
 func SplitRefs(refs []string) (plain, connectorRefs []string) {
 	for _, r := range refs {
 		if strings.HasPrefix(r, RefConnector) {

@@ -1,6 +1,6 @@
 // watchdog_test.go —— 规则12 watchdog 三段接线机械锚（workservice issue #1）：
-// ①rv 停更判停滞（租约超 TTL）②attempts+1 重拉并留痕「第 N/M 次拉起」③重拉耗尽
-// failed + TaskStalled(error) + Escalate，诊断锚随同拍 status 落面（#/task/:id）。
+// ①rv 停更判停滞（租约超 TTL）②attempts+1 重拉并留痕「第 N/M 次启动」③重拉耗尽
+// failed + TaskStalled(error) + Escalate，诊断锚随同轮 status 落面（#/task/:id）。
 package scheduler
 
 import (
@@ -56,7 +56,7 @@ func drain(t *testing.T, ch <-chan eventbus.Event) []eventbus.Event {
 	}
 }
 
-// ①+②：rv 停更超租约 → ready 自动重拉，attempts+1 且 lastAction 留「第 N/M 次拉起」；
+// ①+②：rv 停更超租约 → ready 自动重拉，attempts+1 且 lastAction 留「第 N/M 次启动」；
 // 重拉段不产 error 事件（rule12：救活了静默继续）。
 func TestWatchdogStallRepullsWithAttemptTrace(t *testing.T) {
 	clock := time.Unix(1795860000, 0)
@@ -80,7 +80,7 @@ func TestWatchdogStallRepullsWithAttemptTrace(t *testing.T) {
 	if st.Phase != PhaseReady || st.Attempts != 1 {
 		t.Fatalf("停滞应回收 ready 且 attempts+1，得 phase=%s attempts=%d", st.Phase, st.Attempts)
 	}
-	if !strings.Contains(st.LastAction, "第 1/2 次拉起") {
+	if !strings.Contains(st.LastAction, "第 1/2 次启动") {
 		t.Fatalf("lastAction 应留重拉次数，得 %q", st.LastAction)
 	}
 	if len(drain(t, chans[eventTypeTaskStalled])) != 0 || len(drain(t, chans[eventTypeEscalate])) != 0 {

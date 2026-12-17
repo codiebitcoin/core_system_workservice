@@ -30,7 +30,7 @@ func TestI36ParseAcceptLanguage(t *testing.T) {
 		{"en-US,en;q=0.9,zh;q=0.8", English},
 		{"zh-CN,zh;q=0.9,en;q=0.8", Default},
 		{"en;q=0.2,zh;q=0.9", Default},   // q 值降序（不能按出现次序抢）
-		{"fr-FR,fr;q=0.9", Default},      // 未注册词形→默认
+		{"fr-FR,fr;q=0.9", Default},      // 未注册形态→默认
 		{"en;q=0,zh;q=0.5", Default},     // q=0 明确拒绝
 		{"en;q=bogus,zh;q=0.8", Default}, // 畸形 q 值整项丢弃
 		{"*", Default},                   // 通配符

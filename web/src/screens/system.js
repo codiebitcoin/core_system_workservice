@@ -4,14 +4,14 @@
  * 此前 taskScheduler 并发调整只能 SSH 改 scheme-runtime.yaml + 手动重启。本页通路：
  *   ① 调度并发面板：GET /v1/scheme/tunable 三值表单（maxConcurrent/perService/perRepo，
  *      注释行=字段说明）——保存=POST /v1/scheme/tunable 既有写面（只带差异叶子）；
- *   ② 「保存并重启」按钮：GET /v1/system/restart 预读（running run 数+supervisor 词形）
+ *   ② 「保存并重启」按钮：GET /v1/system/restart 预读（running run 数+supervisor 形态）
  *      → 二次确认弹窗（展示将中断的 running run 数——破坏性动作不静默）
  *      → 保存配置 → POST /v1/system/restart → 轮询 /v1/version commit 变化确认
  *      新进程就绪 → 重读配置展示新值生效；
- *   ③ admin-only：角色判定复用既有主体词形（X-Core-Subject 同源——
+ *   ③ admin-only：角色判定复用既有主体形态（X-Core-Subject 同源——
  *      explicitSubjectJson/defaultSubjectJson），roles 含 global/admin 才可见面板；
- *      服务端同闸兜底（403 词形原样呈现，前端判定只是入口可见性）。
- * 数据纪律：零前端自建状态；409 no-supervisor=诚实词形（「需手动拉起」）。 */
+ *      服务端同闸兜底（403 形态原样呈现，前端判定只是入口可见性）。
+ * 数据纪律：零前端自建状态；409 no-supervisor=诚实形态（「需手动启动」）。 */
 
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
@@ -27,14 +27,14 @@ import { CORE_SCHEME_REF, schemeButton, schemePreviewButton, showSettingsScheme 
 
 export const SYSTEM_ROUTE = 'system';
 
-/* ---------- admin 角色判定（复用既有主体词形——与 api.js 请求头同源零双源） ---------- */
+/* ---------- admin 角色判定（复用既有主体形态——与 api.js 请求头同源零双源） ---------- */
 
-/** isAdminRoles 纯函数：roles 数组含 global/admin（带 role/ 前缀词形同认）。 */
+/** isAdminRoles 纯函数：roles 数组含 global/admin（带 role/ 前缀形态同认）。 */
 export function isAdminRoles(roles) {
   return (Array.isArray(roles) ? roles : []).some((r) => String(r).replace(/^role\//, '') === 'global/admin');
 }
 
-/** isAdminSubjectJson 纯函数：主体 JSON（显式注入/登录记忆/操作员缺省同词形）→ admin 判定。
+/** isAdminSubjectJson 纯函数：主体 JSON（显式注入/登录记忆/操作员缺省同形态）→ admin 判定。
  *  解析失败=非 admin（fail-closed 不猜）。 */
 export function isAdminSubjectJson(jsonStr) {
   try {
@@ -61,8 +61,8 @@ const concurrencyFields = {
   perRepo: ['每个仓库', '同一代码仓库可同时运行的任务数。设为 1 时，该仓库内的任务逐个运行。'],
 };
 
-/** 面板 HTML（纯函数，node 直测）。data=GET /v1/scheme/tunable 载荷；opts.error=读取失败词形；
- *  opts.admin=false=非 admin 词形（面板整体不可见——admin-only 纪律）。 */
+/** 面板 HTML（纯函数，node 直测）。data=GET /v1/scheme/tunable 载荷；opts.error=读取失败形态；
+ *  opts.admin=false=非 admin 形态（面板整体不可见——admin-only 纪律）。 */
 export function concurrencyPanelHtml(data, opts = {}) {
   if (opts.admin === false) {
     return '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('调度并发')) + '</span></div>' +
@@ -137,15 +137,15 @@ export function diffConcurrency(base, now) {
   return out;
 }
 
-/** 二次确认弹窗正文（纯函数——展示将中断的 running run 数与 supervisor 词形）。 */
+/** 二次确认弹窗正文（纯函数——展示将中断的 running run 数与 supervisor 形态）。 */
 export function restartConfirmBody(runningRuns, supervised, changes) {
   const changed = Object.keys(changes || {});
-  return esc(tr('这是一次破坏性动作：cored 将优雅退出并由 start-cored.sh 拉起，')) + '\n' +
+  return esc(tr('这是一次破坏性动作：cored 将优雅退出并由 start-cored.sh 启动，')) + '\n' +
     esc(tr('将中断 ') + String(Number(runningRuns) || 0) + tr(' 个 running run（在途 LLM 调用一并终止）。')) + '\n' +
     esc(tr('重启前已逐 run 落 on=config-restart 留痕（Actor=user）供恢复后对账。')) + '\n' +
     (supervised
-      ? esc(tr('外部 supervisor 在场——退出后自动拉起，轮询 /v1/version commit 确认就绪。'))
-      : esc(tr('警告：无外部 supervisor——退出后需手动拉起（SSH 跑 start-cored.sh）。'))) +
+      ? esc(tr('外部 supervisor 在场——退出后自动启动，轮询 /v1/version commit 确认就绪。'))
+      : esc(tr('警告：无外部 supervisor——退出后需手动启动（SSH 跑 start-cored.sh）。'))) +
     (changed.length ? '\n' + esc(tr('将保存：') + changed.map((k) => k + '=' + String(changes[k])).join(', ')) : '');
 }
 
@@ -225,7 +225,7 @@ export function render(el, ctx) {
  * 三层口径（唯一权威，随本页静态在册 + GET /v1/scheme/tunable 现读活值）：
  *   ① 启动项=flag（只有最基础的启动命令才是 flag；env 可作 flag 缺省——部署事实）；
  *   ② 行为参数=必须 scheme 声明（runGovernance/pageAudit/notify/connectops/nodeExecute/
- *      innerJudge——2026-12-17 起 env 词形 CORE_SYSTEM_* 全部作废，cored 不读 env）；
+ *      innerJudge——2026-12-17 起 env 形态 CORE_SYSTEM_* 全部作废，cored 不读 env）；
  *   ③ 保留 env=凭据与外部服务锚（秘密不进 scheme/git——GH_TOKEN/MAGPIE_GATEWAY_KEY/
  *      FEISHU_*、CORE_SECRETS_DB、AUTH_TOKEN/AUTH_GRANTS_FILE 等部署事实）。 */
 const RUNTIME_SCHEMA_LEAVES = [
@@ -240,8 +240,8 @@ const RUNTIME_SCHEMA_LEAVES = [
   ['runGovernance.service.budget.default', '会话预算缺省档（缺省 60m）'],
   ['runGovernance.service.budget.large', '大件档会话预算（缺省 120m）'],
   ['runGovernance.sprint.enabled', '冲刺模式总开关（缺省 false）'],
-  ['runGovernance.sprint.tickInterval', '冲刺期扫描拍间隔（缺省 5m）'],
-  ['runGovernance.sprint.fanoutMaxConcurrent', '冲刺期扇出并发上限（缺省 6）'],
+  ['runGovernance.sprint.tickInterval', '冲刺期扫描轮间隔（缺省 5m）'],
+  ['runGovernance.sprint.fanoutMaxConcurrent', '冲刺期派发并发上限（缺省 6）'],
   ['runGovernance.ingest.semanticDedup', 'Escalate 语义 dedup 总线（缺省 false；改后需重启）'],
   ['runGovernance.debug.fanoutJoin', 'fanout join 诊断日志（缺省 false；改后需重启）'],
   ['runGovernance.debug.sweep', 'sweep 扫描诊断（缺省 false；改后需重启）'],
@@ -279,7 +279,7 @@ export async function mountRuntimeConfig(slot, ctx, admin) {
   const r = await ctx.api.request('v1/scheme/tunable', { signal: ctx.signal });
   if (!slot.isConnected || ctx.signal?.aborted) return;
   const values = (r.ok && r.data && r.data.values) || {};
-  // tunable GET values 词形=段→叶子点路径键（"sweep.apply"）——平铺非嵌套。
+  // tunable GET values 形态=段→叶子点路径键（"sweep.apply"）——平铺非嵌套。
   const valOf = (path) => {
     const i = path.indexOf('.');
     const sec = path.slice(0, i), leaf = path.slice(i + 1);
@@ -297,7 +297,7 @@ export async function mountRuntimeConfig(slot, ctx, admin) {
     '<tr><td class="mono small">' + esc(e) + '</td><td class="small">' + esc(d) + '</td></tr>').join('');
   slot.innerHTML = '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('运行配置权威清单')) + '</span>' +
     '<span class="h-right">' + (admin ? schemeButton(tr('查看核心 Scheme')) : '') + '</span></div><div class="card-b">' +
-    '<div class="small faint mb-1">' + esc(tr('三类配置各有各的入口：启动命令只管把进程拉起来；日常行为参数都在核心配置里改（本页列出的每一项都可以在这里看到当前生效值）；只有凭据类秘密才用环境变量注入。')) + '</div>' +
+    '<div class="small faint mb-1">' + esc(tr('三类配置各有各的入口：启动命令只管把进程启动来；日常行为参数都在核心配置里改（本页列出的每一项都可以在这里看到当前生效值）；只有凭据类秘密才用环境变量注入。')) + '</div>' +
     '<h3 class="sec-title">' + esc(tr('① 行为参数（在核心配置里声明与调整）')) + '</h3>' +
     '<div class="table-responsive"><table class="tbl"><thead><tr><th>' + esc(tr('配置项')) + '</th><th>' + esc(tr('说明')) + '</th><th>' + esc(tr('当前生效值')) + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
     '<h3 class="sec-title mt-2">' + esc(tr('② 启动项（flag——基础启动命令）')) + '</h3>' +
@@ -430,13 +430,13 @@ async function saveOnly(el, ctx) {
   const changes = collectChanges(el);
   if (!Object.keys(changes).length) { setNote(el, tr('无变更字段——未发送请求')); return; }
   const r = await saveTunable(el, ctx, changes);
-  if (r.ok) await paint(el, ctx, tr('已保存并热生效（') + Object.keys(changes).join(', ') + tr('）——调度器每拍现读，下一拍生效零重启'));
+  if (r.ok) await paint(el, ctx, tr('已保存并热生效（') + Object.keys(changes).join(', ') + tr('）——调度器每轮现读，下一轮生效零重启'));
 }
 
 /** 保存并重启：预读（running 数）→ 确认弹窗 → 保存 → POST restart → 轮询 commit → 重读展示新值。 */
 async function saveAndRestart(el, ctx) {
   const changes = collectChanges(el);
-  // 预读：running run 数 + supervisor 词形。
+  // 预读：running run 数 + supervisor 形态。
   const pre = await ctx.api.systemRestartPreview();
   if (!el.isConnected) return;
   if (!pre.ok) {
@@ -445,8 +445,8 @@ async function saveAndRestart(el, ctx) {
   }
   const pd = pre.data || {};
   if (pd.supervised === false) {
-    // 无 supervisor=诚实报「需手动拉起」——不发重启请求。
-    setNote(el, tr('无外部 supervisor（') + 'CORE_SYSTEM_RESTART_SUPERVISED' + tr(' 缺席）——本机退出后无人拉起，需手动重启（SSH 跑 start-cored.sh）'), true);
+    // 无 supervisor=诚实报「需手动启动」——不发重启请求。
+    setNote(el, tr('无外部 supervisor（') + 'CORE_SYSTEM_RESTART_SUPERVISED' + tr(' 缺席）——本机退出后无人启动，需手动重启（SSH 跑 start-cored.sh）'), true);
     return;
   }
   const ok = await confirmModal({
@@ -458,7 +458,7 @@ async function saveAndRestart(el, ctx) {
   if (!ok) return;
   if (Object.keys(changes).length) {
     const sr = await saveTunable(el, ctx, changes);
-    if (!sr.ok) return; // 保存失败=中止重启（错误词已上屏）
+    if (!sr.ok) return; // 保存失败=中止重启（错误词已展示）
   }
   // 记录重启前 commit（轮询判据——缺席=空串走面恢复降级判据）。
   let prevCommit = '';
@@ -477,7 +477,7 @@ async function saveAndRestart(el, ctx) {
   const done = await pollVersionCommit(() => ctx.api.version(), prevCommit);
   if (!el.isConnected) return;
   if (!done.ok) {
-    setNote(el, tr('重启等待超时（90s）——commit 未变化/面未恢复。请检查 start-cored.sh 是否拉起新进程；配置已保存。'), true);
+    setNote(el, tr('重启等待超时（90s）——commit 未变化/面未恢复。请检查 start-cored.sh 是否启动新进程；配置已保存。'), true);
     return;
   }
   const after = await ctx.api.request('v1/scheme/tunable');

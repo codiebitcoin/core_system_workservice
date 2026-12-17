@@ -1,5 +1,5 @@
-// closeaccount226_test.go —— issue #226 验收④：父链 merge 汇总「关闭账」。
-// 与 ops 桥同源判据：fix 子链 converged 且非 defer=已 close；defer/failed/无子链留 open 有因。
+// closeaccount226_test.go —— issue #226 验收④：父流程 merge 汇总「关闭账」。
+// 与 ops 桥同源判据：fix 子流程 converged 且非 defer=已 close；defer/failed/无子流程留 open 有因。
 package approvaldiff
 
 import (
@@ -21,7 +21,7 @@ func TestCloseAccountFixDeferFailedAndMissing(t *testing.T) {
 		"",
 	}, "\n")
 	got := closeAccount(items, children)
-	want := "关闭账：close 1 条[#226(run201)]；留 open 3 条[#227(defer: 需求不明确，待用户确认) #228(修复链失败) #229(无子链：未下发/未收敛)]"
+	want := "关闭账：close 1 条[#226(run201)]；留 open 3 条[#227(defer: 需求不明确，待用户确认) #228(修复链失败) #229(无子流程：未下发/未收敛)]"
 	if got != want {
 		t.Fatalf("关闭账不符\n got=%s\nwant=%s", got, want)
 	}
@@ -41,7 +41,7 @@ func TestCloseAccountClusterMembersAndOrphanChild(t *testing.T) {
 		"run303 status=converged phase=Feedback involved=Repository/global/core_system_workservice#242 note=完成",
 	}, "\n")
 	got := closeAccount(items, children)
-	// 簇员各自入账；子链在册但计划缺席的 #242 也要入账（不静默吞掉）。
+	// 簇员各自入账；子流程在册但计划缺席的 #242 也要入账（不静默吞掉）。
 	want := "关闭账：close 2 条[#240(run301) #242(run303)]；留 open 1 条[#241(defer: 同簇计划项为 defer)]"
 	if got != want {
 		t.Fatalf("簇关闭账不符\n got=%s\nwant=%s", got, want)
@@ -50,6 +50,6 @@ func TestCloseAccountClusterMembersAndOrphanChild(t *testing.T) {
 
 func TestCloseAccountEmpty(t *testing.T) {
 	if got := closeAccount(nil, ""); got != "关闭账：close 0 条；留 open 0 条" {
-		t.Fatalf("空账词形不符: %s", got)
+		t.Fatalf("空账形态不符: %s", got)
 	}
 }

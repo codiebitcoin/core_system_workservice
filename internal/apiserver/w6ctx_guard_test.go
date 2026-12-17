@@ -78,7 +78,7 @@ func TestW6CtxEmptyIndexIsHonestEmpty(t *testing.T) {
 	}
 }
 
-// ② 正常：索引有标签文档 → 200 且标签词形回到 /v1/context/index 投影（#/tags 权威源）。
+// ② 正常：索引有标签文档 → 200 且标签形态回到 /v1/context/index 投影（#/tags 权威源）。
 func TestW6CtxNormalIndexCarriesTags(t *testing.T) {
 	ts := w6ctxServer(t, nil, w6ctxIndex(t, ctxFixture()))
 	code, out := ctxGet(t, ts.URL+"/v1/context/index")
@@ -105,7 +105,7 @@ func TestW6CtxNormalIndexCarriesTags(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatalf("索引投影应带 domain:notify 标签词形，得 %v", tags)
+		t.Fatalf("索引投影应带 domain:notify 标签形态，得 %v", tags)
 	}
 }
 
@@ -155,7 +155,7 @@ func TestW6CtxTypedNilWithoutObjectsIsUnavailable(t *testing.T) {
 	}
 }
 
-// 根因形态②：带类型 nil 注入但文档库已挂载 → 兜底重建权威索引，#/tags 拿到真实标签词形。
+// 根因形态②：带类型 nil 注入但文档库已挂载 → 兜底重建权威索引，#/tags 拿到真实标签形态。
 func TestW6CtxTypedNilFallbackRestoresTags(t *testing.T) {
 	var nilIx *contextidx.Index
 	ts := w6ctxServer(t, ctxFixture(), nilIx)

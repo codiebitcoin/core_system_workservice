@@ -2,7 +2,7 @@
 //
 //	GET /v1/render/adapters                        能力矩阵（kind → adapters → outputs/diff）
 //	GET /v1/render/{kind}/{scope}/{name}           统一渲染出口（?format=markdown|html|structured-tree&diff=prev；
-//	                                               未注册 kind=400 词形闸；对象缺席/无适配器/格式缺席=404 诚实缺席；
+//	                                               未注册 kind=400 形态闸；对象缺席/无适配器/格式缺席=404 诚实缺席；
 //	                                               非 GET 方法由 ServeMux 405）
 //	GET /v1/assets/{path...}                       受控文件服务（--asset-root 白名单 + 路径穿越闸；缺省根
 //	                                               /home/friddle/core-ops/page-audit）
@@ -73,7 +73,7 @@ func registerRenderRoutes(d *deps, mux *http.ServeMux) {
 			return
 		}
 		mm := reg.Matrix()
-		// kind → adapters 投影（["*"]=兜底词形原样透出，前端按最特异分发）。
+		// kind → adapters 投影（["*"]=兜底形态原样透出，前端按最特异分发）。
 		byKind := map[string][]string{}
 		for _, c := range mm {
 			for _, k := range c.Kinds {
@@ -93,9 +93,9 @@ func registerRenderRoutes(d *deps, mux *http.ServeMux) {
 			return
 		}
 		kind, scope, name := r.PathValue("kind"), r.PathValue("scope"), r.PathValue("name")
-		// Scheme 词形闸：未注册 kind（含 docType 词表）=400——不发明兜底（issue #394 裁决词形）。
+		// Scheme 形态闸：未注册 kind（含 docType 词表）=400——不发明兜底（issue #394 裁决形态）。
 		if d.sch != nil && !d.sch.ReadAdmitted(kind) {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "kind 未注册（scheme 词形闸）", "kind": kind})
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "kind 未注册（scheme 形态闸）", "kind": kind})
 			return
 		}
 		q := r.URL.Query()
@@ -108,7 +108,7 @@ func registerRenderRoutes(d *deps, mux *http.ServeMux) {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "对象存储未配置（cored 缺 --docs）"})
 			return
 		}
-		// 先取对象（缺席=404 诚实词形，先于适配器判定——对象不存在与适配器缺席分开说）。
+		// 先取对象（缺席=404 诚实形态，先于适配器判定——对象不存在与适配器缺席分开说）。
 		obj, err := d.objects.Get(r.Context(), kind, scope, name)
 		if err != nil {
 			writeObjErr(w, err)

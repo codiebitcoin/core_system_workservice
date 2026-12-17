@@ -40,7 +40,7 @@ func TestAgentModeRulesNeverCountedAsCodeFindings(t *testing.T) {
 	// agent/human 行在整个 audit 面零 findings 产出（本断言= res.Findings 已空 + skipped 满）。
 }
 
-// TestHumanModeRulesSkipped 同口径补 human 词形。
+// TestHumanModeRulesSkipped 同口径补 human 形态。
 func TestHumanModeRulesSkipped(t *testing.T) {
 	c := New()
 	res := invokeAudit(t, c, map[string]any{

@@ -61,7 +61,7 @@ test('#114 用户可见位零机制腔（R-UX-3 防复发新增串）', () => {
     lines.forEach((ln) => {
       if (!/tr\(|screenHead\(|sec-title|h-title/.test(ln)) return;
       if (/^\s*(\/\*|\*|\/\/)/.test(ln)) return; // 注释行豁免
-      for (const w of ['投影', '快照聚合', 'patch 增量', 'GET /v1/', '∪', '零缓存', '单一写者', '归档行', '词形']) {
+      for (const w of ['投影', '快照聚合', 'patch 增量', 'GET /v1/', '∪', '零缓存', '单一写者', '归档行', '形态']) {
         if (ln.includes(w)) {
           const lit = ln.slice(Math.max(0, ln.indexOf(w) - 30), ln.indexOf(w) + 40);
           assert.ok(!/tr\(|h-title|screenHead\(|sec-title/.test(ln.slice(Math.max(0, ln.indexOf(w) - 60), ln.indexOf(w))) || ln.includes("'"), w + ' 疑似入串: ' + lit);
@@ -69,7 +69,7 @@ test('#114 用户可见位零机制腔（R-UX-3 防复发新增串）', () => {
       }
     });
   }
-  assert.doesNotMatch(miscSrc, /tr\('[^']*(?:投影|上屏|落库|词形)/, 'misc 屏内串零机制腔');
-  assert.doesNotMatch(tagsSrc, /tr\('[^']*(?:投影|上屏|落库|词形)/, 'tags 屏内串零机制腔');
-  assert.doesNotMatch(wfManageSrc, /tr\('[^']*(?:投影|上屏|落库|词形)/, 'manage 屏内串零机制腔');
+  assert.doesNotMatch(miscSrc, /tr\('[^']*(?:投影|展示|入库|形态)/, 'misc 屏内串零机制腔');
+  assert.doesNotMatch(tagsSrc, /tr\('[^']*(?:投影|展示|入库|形态)/, 'tags 屏内串零机制腔');
+  assert.doesNotMatch(wfManageSrc, /tr\('[^']*(?:投影|展示|入库|形态)/, 'manage 屏内串零机制腔');
 });

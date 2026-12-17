@@ -2,7 +2,7 @@
 // 多进程共享同一 docs SQLite 库时（authority/执行体各自 --allow-apply 的真实部署形态），
 // applyWrite 的现行行读取必须与翻页写入同事务（BEGIN IMMEDIATE 起事务即持写锁——读改写
 // 原子）。SELECT 事务外时跨进程 read-modify-write TOCTOU：同基 rv 双写双行（rv 不前进）/
-// rv 回退/已删行复活（loop-88 rev10 双写同基 rv 双行活体实证）。防御对称锚：Git 后端以
+// rv 回退/已删行复活（loop-88 rev10 双写同基 rv 双行实际实证）。防御对称锚：Git 后端以
 // HEAD 为基准天然防跨进程竞；SQLite 后端修复后同判。
 // 本文件自带 DSN/建库辅助（不依赖被测文件符号以外的改动——须能在修复前 HEAD 上编译，
 // 作红/绿对照锚；修复前：竞败者持陈旧基线照样提交成功=同基双行；修复后：败者必得
@@ -88,7 +88,7 @@ func TestSQLiteCrossProcImmediateLockShape(t *testing.T) {
 	}
 }
 
-// TestSQLiteCrossProcWriteLostUpdate L88-01 竞速锚（双实例活体竞速）：两 repo 实例并发
+// TestSQLiteCrossProcWriteLostUpdate L88-01 竞速锚（双实例实际竞速）：两 repo 实例并发
 // 同基写入同一对象——不变量=rev=1 历史行至多一行、rv 不回退、败者必 conflict/busy
 // （409 重读收敛），绝不出现「败者持陈旧基线照样提交成功」（loop-88 rev10 双写同基双行）。
 func TestSQLiteCrossProcWriteLostUpdate(t *testing.T) {

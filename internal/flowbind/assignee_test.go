@@ -1,5 +1,5 @@
 // assignee_test.go —— 审批落到具体用户（req-approval-bind-user-feishu）单测：
-// 派单批准投影随行 Assignee/AssigneeBasis/Channel；无解析面=未绑定（不匿名冒充）。
+// 派单批准投影随行 Assignee/AssigneeBasis/Channel；无解析面=未绑定（不匿名谎称）。
 package flowbind
 
 import (
@@ -34,7 +34,7 @@ func TestApprovalAttachAssignee(t *testing.T) {
 		t.Fatalf("proposal 审批绑定=%+v（期望 friddle/proposal-proposer/im/feishu）", got)
 	}
 	if got := st.Records[1]; got.Assignee != "" || got.AssigneeBasis != AssigneeBasisNone || got.Channel != "im/feishu" {
-		t.Fatalf("无解析结果=未绑定（不匿名冒充），got=%+v", got)
+		t.Fatalf("无解析结果=未绑定（不匿名谎称），got=%+v", got)
 	}
 }
 

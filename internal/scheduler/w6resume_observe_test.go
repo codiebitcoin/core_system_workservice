@@ -40,7 +40,7 @@ func TestW6ResumeObserveLedgerAliveStates(t *testing.T) {
 	if !v.Known || !v.Ended || v.State != opslog.SessionStateEnded || !v.Fresh {
 		t.Fatalf("ended 视图应带事实载荷: %+v", v)
 	}
-	// 无行=未知（Known=false，绝不把查不到冒充活或完成）。
+	// 无行=未知（Known=false，绝不把查不到谎称活或完成）。
 	if v := ObserveW6ResumeSession(rows, "s-unknown", now, window); v.Known || v.Ended || v.Fresh {
 		t.Fatalf("无行视图应全零值: %+v", v)
 	}

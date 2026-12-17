@@ -6,7 +6,7 @@ import { esc } from '../core/format.js';
 import { chip } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
 
-/** Go duration（含纳秒精度）折成「xx 分 xx 秒」；非时长词形（相对时间/—）原样返回。 */
+/** Go duration（含纳秒精度）折成「xx 分 xx 秒」；非时长形态（相对时间/—）原样返回。 */
 export function humanDurationOf(v) {
   const s = String(v == null ? '' : v).trim();
   if (!s) return '';
@@ -39,8 +39,8 @@ export function filterRunsOf(rows, filter = '', q = '') {
   return (Array.isArray(rows) ? rows : []).filter((r) => {
     if (f && String((r && (r.workflow || r.name)) || '') !== f) return false;
     if (!key) return true;
-    /* #393 搜索止血：hay 补 run 号（r.run/r.no 双词形 + '#N' 词形）与 title（服务端 q 下推
-     * 同词形）——「搜 #142」「搜 workflow 名」「搜 title」都能命中所见行，不再只匹配 involved/phase。 */
+    /* #393 搜索止血：hay 补 run 号（r.run/r.no 双形态 + '#N' 形态）与 title（服务端 q 下推
+     * 同形态）——「搜 #142」「搜 workflow 名」「搜 title」都能命中所见行，不再只匹配 involved/phase。 */
     const runNo = r && (r.run != null ? r.run : (r.no != null ? r.no : ''));
     const hay = [r && (r.workflow || r.name), r && r.involved, r && r.phase, r && (r.status || r.state),
       r && r.title, runNo, runNo != null && runNo !== '' ? '#' + String(runNo) : '']
@@ -77,7 +77,7 @@ function humanSecs(sec) {
   return h + tr(' 小时') + (r ? ' ' + r + tr(' 分钟') : '');
 }
 
-/** Go duration 词形（15m0s / 1h2m / 90s）→ 秒。 */
+/** Go duration 形态（15m0s / 1h2m / 90s）→ 秒。 */
 function gateSecs(txt) {
   const s = String(txt || '');
   let total = 0, hit = false;
@@ -93,8 +93,8 @@ function gateSecs(txt) {
   return Number.isFinite(n) ? n : 0;
 }
 
-/** 关注原因人话化（后端词形「相位 Executing 停留 16m14.027989356s（阈值 15m0s）」→
- * 「Executing 停了 16 分钟（提醒线 15 分钟）」）。非该词形原样返回——零编造。 */
+/** 关注原因人话化（后端形态「相位 Executing 停留 16m14.027989356s（阈值 15m0s）」→
+ * 「Executing 停了 16 分钟（提醒线 15 分钟）」）。非该形态原样返回——零编造。 */
 export function attnHumanOf(reason) {
   const s = String(reason == null ? '' : reason).trim();
   const m = /^相位\s+(\S+)\s+停留\s+([0-9hms.]+)\s*（阈值\s*([^）]+)）$/.exec(s);

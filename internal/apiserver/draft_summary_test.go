@@ -28,7 +28,7 @@ func TestSessionDraftGate(t *testing.T) {
 	}
 }
 
-// TestSessionDraftGateRefConflict 回答≠直接落库（R-SESSION-1 / req-ask-answer-ref-conflict-gate）：
+// TestSessionDraftGateRefConflict 回答≠直接入库（R-SESSION-1 / req-ask-answer-ref-conflict-gate）：
 // fromAnswer 稿必须声明已比对 ref 且无冲突；未比对=409、带冲突=409 且回冲突条款；齐备=放行。
 func TestSessionDraftGateRefConflict(t *testing.T) {
 	summary := "按回答修订：对齐既有条款；影响=仅本文档。"
@@ -58,7 +58,7 @@ func TestSessionDraftGateRefConflict(t *testing.T) {
 	}
 }
 
-// TestDesignDocSessionDraftGateHTTP 会话产稿 HTTP 面：无 PLAN 409；附 PLAN+中文小结落稿并可读回小结。
+// TestDesignDocSessionDraftGateHTTP 会话产稿 HTTP 面：无 PLAN 409；附 PLAN+中文小结写入并可读回小结。
 func TestDesignDocSessionDraftGateHTTP(t *testing.T) {
 	ts, _, _ := designDocsServer(t)
 	payload := map[string]any{
@@ -77,7 +77,7 @@ func TestDesignDocSessionDraftGateHTTP(t *testing.T) {
 	payload["summary"] = "改了什么：新增三段式口径；为什么：对齐 session.md；影响：仅本文档。"
 	code, body = postDesignDoc(t, ts, "/v1/design-docs/draft", payload)
 	if code != http.StatusOK || body["action"] != "staged" {
-		t.Fatalf("会话稿落稿应 200: %d %v", code, body)
+		t.Fatalf("会话稿写入应 200: %d %v", code, body)
 	}
 	code, body = get(t, ts, "/v1/design-docs/draft/core_design/concepts/probe.md")
 	if code != http.StatusOK || body["summary"] != payload["summary"] {
@@ -123,28 +123,28 @@ func TestDesignDocSessionDraftGateHTTP(t *testing.T) {
 }
 
 // TestDesignDocApplyRefConflictGate 响应「无冲突才 apply」（R-SESSION-1）：直接携内容的
-// apply 与落稿同一口径——未声明已比对=409；带冲突=409 且回冲突条款；无冲突才落库。
+// apply 与写入同一口径——未声明已比对=409；带冲突=409 且回冲突条款；无冲突才入库。
 func TestDesignDocApplyRefConflictGate(t *testing.T) {
 	ts, _, _ := designDocsServer(t)
 	payload := map[string]any{
 		"repo": "core_design", "path": "concepts/probe-apply.md", "baseSha": "",
-		"content": "# 探针\n回答直落库\n", "fieldManager": "chat:session", "fromAnswer": true,
+		"content": "# 探针\n回答直入库\n", "fieldManager": "chat:session", "fromAnswer": true,
 	}
 	code, body := postDesignDoc(t, ts, "/v1/design-docs/apply", payload)
 	if code != http.StatusConflict || !strings.Contains(body["error"].(string), "ref-check-missing") {
-		t.Fatalf("回答直落库未过 ref 判定应 409: %d %v", code, body)
+		t.Fatalf("回答直入库未过 ref 判定应 409: %d %v", code, body)
 	}
 	payload["refCheck"] = map[string]any{"checked": true, "conflicts": []any{
 		map[string]any{"ref": "core_design/rule/rule_doc.md#R-DOC-8", "clause": "单文件单 Scheme", "answer": "合并两个 Scheme"},
 	}}
 	code, body = postDesignDoc(t, ts, "/v1/design-docs/apply", payload)
 	if code != http.StatusConflict || body["refConflicts"] == nil {
-		t.Fatalf("回答直落库带 ref 冲突应 409 且回条款: %d %v", code, body)
+		t.Fatalf("回答直入库带 ref 冲突应 409 且回条款: %d %v", code, body)
 	}
 	payload["refCheck"] = map[string]any{"checked": true}
 	code, body = postDesignDoc(t, ts, "/v1/design-docs/apply", payload)
 	if code != http.StatusOK || body["action"] != "create" {
-		t.Fatalf("回答直落库已比对且无冲突应 200: %d %v", code, body)
+		t.Fatalf("回答直入库已比对且无冲突应 200: %d %v", code, body)
 	}
 }
 

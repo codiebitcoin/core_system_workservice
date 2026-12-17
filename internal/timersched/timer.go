@@ -1,23 +1,23 @@
 // Package timersched —— Workflow triggers.timer 调度源（issue #171）。
 //
-// 声明面：Workflow spec.triggers.timer 词形 {enabled, interval, cron, resync}
+// 声明面：Workflow spec.triggers.timer 形态 {enabled, interval, cron, resync}
 // （scheme.yaml Workflow spec 声明、standard-workflow.md 模板、concepts/workflow.md 规则 6
-// 「timer.resync 是 level-triggered 保险丝」同源）。历史缺口：声明被 validate_decl 接受
+// 「timer.resync 是 level-triggered 保险机制」同源）。历史缺口：声明被 validate_decl 接受
 // 但无任何调度器消费——timer 来源 run 永不产生（静默缺口，#171 实证：gh-issue-trigger/
 // agent-release/builtin-devops-core 等存量声明零 run）。
 //
 // 本调度器（最小实现）：cored 装配层定时 tick（30s 步长）扫描文档库全部 Workflow 对象的
-// spec.triggers.timer 声明，enabled ∧ interval>0 的条目按 interval 到点**定向**拉起一次
+// spec.triggers.timer 声明，enabled ∧ interval>0 的条目按 interval 到点**定向**启动一次
 // timer 来源 run——直投 RunSink.StartRun（Route=workflows/<name>，Executor=workflow），
 // 不经 dispatch 表（避开 #173 表序首行胜出 shadowing：timer run 归属恒是声明它的
 // workflow 本体，不该被其它 GhIssueEvent 行截走）。run 记录 Source=timer（trigger.go
-// Source 词表既有词形），Type=TimerTick（留痕类型投影词形——非总线事件，不进 event_log
-// 主干；直投是装配层拉起面与 scheduler spawn 桥同族的装配行为，事件零旁路红线不破：
+// Source 词表既有形态），Type=TimerTick（留痕类型投影形态——非总线事件，不进 event_log
+// 主干；直投是装配层启动面与 scheduler spawn 桥同族的装配行为，事件零旁路红线不破：
 // 不经总线就没有旁路可言，run 投影面照常记账可查）。
 //
 // 关断纪律（与 patrol/ghwatch 同范式）：任一判据缺席（repo/runs 未挂接、无 enabled
-// 声明）=不启动，stderr 装配锚可见不静默。cron 词形声明接受但本段按 interval 生效
-// （cron 解析器缺席=诚实降级，声明面零翻转；resync 同词形记录不消费）。
+// 声明）=不启动，stderr 装配锚可见不静默。cron 形态声明接受但本段按 interval 生效
+// （cron 解析器缺席=诚实降级，声明面零翻转；resync 同形态记录不消费）。
 //
 // 重启恢复（issue #264）：进程内 last-fire 账不再随重启清零。每个条目的 last/next
 // 落 runtimestore.rt_timer_states（同 key upsert），启动 Scan 装载 last 续接节律——
@@ -44,11 +44,11 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Source timer 来源 run 的 source 审计值（workflow/trigger.go Source 词表既有词形；
+// Source timer 来源 run 的 source 审计值（workflow/trigger.go Source 词表既有形态；
 // TriggerRecord.Source=timer——run 视图来源列可读）。
 const Source = "timer"
 
-// TickType timer 来源 run 的触发类型投影词形（非总线事件类型；run 视图 type 列可读，
+// TickType timer 来源 run 的触发类型投影形态（非总线事件类型；run 视图 type 列可读，
 // 与 GhIssueEvent/ReconcileTick 同列展示）。
 const TickType = "TimerTick"
 
@@ -65,7 +65,7 @@ const (
 type TimerDecl struct {
 	Enabled  bool          // 显式 enabled:true 才生效（缺省关断——保守不发明行为面）
 	Interval time.Duration // 到点间隔（非法/缺席=条目不生效，stderr 可见）
-	Cron     string        // cron 词形原文（本段接受不解析——按 interval 生效，诚实降级）
+	Cron     string        // cron 形态原文（本段接受不解析——按 interval 生效，诚实降级）
 	Resync   time.Duration // 巡检兜底声明（记录不消费——declared-deferred）
 }
 
@@ -114,7 +114,7 @@ type RunSink interface {
 	StartRun(rec workflow.TriggerRecord, b workflow.ExecutorBinding)
 }
 
-// TriggerSink timer 拍留痕落点（issue #264）：到点后无论是否建 run 都落一条触发留痕。
+// TriggerSink timer 轮留痕落点（issue #264）：到点后无论是否建 run 都落一条触发留痕。
 type TriggerSink interface {
 	RecordTimerTick(rec workflow.TriggerRecord, note string)
 }
@@ -145,10 +145,10 @@ type Scheduler struct {
 	runs      RunSink
 	triggers  TriggerSink
 	state     StateStore
-	runStore  RunRowReader // #263 定时拍×在途批互斥读面（nil=闸关断）
+	runStore  RunRowReader // #263 定时轮×在途批互斥读面（nil=闸关断）
 	escalator Escalator
-	// sprintLookup 冲刺模式拍间隔读面（issue #413 第 7 项；nil=冲刺关断零翻转）：
-	// 返回 (冲刺拍间隔, 冲刺开启)。开启时批父 workflow（gh-issue-trigger/batch-incubator*）
+	// sprintLookup 冲刺模式轮间隔读面（issue #413 第 7 项；nil=冲刺关断零翻转）：
+	// 返回 (冲刺轮间隔, 冲刺开启)。开启时批父 workflow（gh-issue-trigger/batch-incubator*）
 	// 的声明 interval 被收窄到该值（只收窄不放大——声明更短以声明为准）。
 	sprintLookup func() (time.Duration, bool)
 	logf         func(string, ...any)
@@ -163,8 +163,8 @@ type Scheduler struct {
 type timerEntry struct {
 	scope, name string
 	decl        TimerDecl
-	last        time.Time // 最后一次到点投递拍（重启由 rt_timer_states 续接）
-	overdueSent bool      // 本轮逾期已发 Escalate（下一拍到点后复位）
+	last        time.Time // 最后一次到点投递轮（重启由 rt_timer_states 续接）
+	overdueSent bool      // 本轮逾期已发 Escalate（下一轮到点后复位）
 }
 
 // New 构建 timer 调度源。logf=nil=stderr 缺省；now 缺省 time.Now（测试注入）。
@@ -192,7 +192,7 @@ func (s *Scheduler) SetStateStore(st StateStore) {
 // SetEscalator 挂接逾期告警发布面（issue #264；nil=只落 stderr）。
 func (s *Scheduler) SetEscalator(e Escalator) { s.escalator = e }
 
-// RunRowReader run 投影读面（#263 定时拍×在途批互斥；runtimestore.Store 满足——
+// RunRowReader run 投影读面（#263 定时轮×在途批互斥；runtimestore.Store 满足——
 // 只依赖 ListRuns 最小面，避免反向依赖）。nil=不做互斥判定（保持可测试/最小装配）。
 type RunRowReader interface {
 	ListRuns(limit int, since int64) ([]runtimestore.RunRow, error)
@@ -203,11 +203,11 @@ type RunRowReader interface {
 func (s *Scheduler) SetRunStore(rs RunRowReader) { s.runStore = rs }
 
 // SetSprintLookup 挂接冲刺模式读面（issue #413 第 7 项；nil=冲刺关断零翻转——既有
-// 30m 声明节律原样生效）。装配层传 scheme.RunGovernance 的 sprint 段投影；每拍 Scan
-// 现读（scheme 热替换后下一拍生效零重启）。
+// 30m 声明节律原样生效）。装配层传 scheme.RunGovernance 的 sprint 段投影；每轮 Scan
+// 现读（scheme 热替换后下一轮生效零重启）。
 func (s *Scheduler) SetSprintLookup(f func() (time.Duration, bool)) { s.sprintLookup = f }
 
-// sprintIntervalOf 生效拍间隔（冲刺收窄单点；decl=解析后的声明间隔，wf=workflow 名）。
+// sprintIntervalOf 生效轮间隔（冲刺收窄单点；decl=解析后的声明间隔，wf=workflow 名）。
 // 冲刺关断/读面缺席/非批父 workflow=decl 原样（不破坏现有 30min 缺省）。
 func (s *Scheduler) sprintIntervalOf(decl time.Duration, wf string) time.Duration {
 	if s.sprintLookup == nil || !batchParentWorkflow(wf) {
@@ -220,8 +220,8 @@ func (s *Scheduler) sprintIntervalOf(decl time.Duration, wf string) time.Duratio
 	return sprintAt
 }
 
-// batchParentWorkflow 在途批父词形（#263）：batch-incubator* 孵化批与 gh-issue-trigger
-// 触发 workflow 的非终态 run 在场=定时拍让路（孵化事件触发链保持原样——merge 逻辑出题面）。
+// batchParentWorkflow 在途批父形态（#263）：batch-incubator* 预备批与 gh-issue-trigger
+// 触发 workflow 的非终态 run 在场=定时轮让路（预备事件触发链保持原样——merge 逻辑出题面）。
 func batchParentWorkflow(w string) bool {
 	return strings.HasPrefix(w, "batch-incubator") || w == "gh-issue-trigger"
 }
@@ -243,9 +243,9 @@ func runRowTerminal(r runtimestore.RunRow) bool {
 	return false
 }
 
-// timerInFlightReason #263 互斥判据：本 workflow 存在非终态 run（timer 批或事件孵化同
+// timerInFlightReason #263 互斥判据：本 workflow 存在非终态 run（timer 批或事件预备同
 // workflow——在途即让路），或在途批父（batch-incubator* / gh-issue-trigger）非终态 run
-// 在场。返回人话原因（空=无在途，可拍）。
+// 在场。返回人话原因（空=无在途，可轮）。
 func (s *Scheduler) timerInFlightReason(wf string) string {
 	if s.runStore == nil {
 		return ""
@@ -286,7 +286,7 @@ func (s *Scheduler) restoreStatesLocked() {
 	}
 	rows, err := s.state.ListTimerStates()
 	if err != nil {
-		// 不置 restored：下一拍 Scan 重试，避免启动瞬间读库失败把持久 last 丢掉。
+		// 不置 restored：下一轮 Scan 重试，避免启动瞬间读库失败把持久 last 丢掉。
 		s.logf("timer 状态恢复失败：%v（扫描每 %s 重试；恢复前按进程内新账起算）", err, tickStep)
 		return
 	}
@@ -299,7 +299,7 @@ func (s *Scheduler) restoreStatesLocked() {
 	}
 }
 
-// persistEntryLocked 把条目 last/next 落库（调用方持 s.mu；失败只注记不中断调度）。
+// persistEntryLocked 把条目 last/next 入库（调用方持 s.mu；失败只注记不中断调度）。
 func (s *Scheduler) persistEntryLocked(e *timerEntry, last, next time.Time) {
 	if s.state == nil {
 		return
@@ -311,7 +311,7 @@ func (s *Scheduler) persistEntryLocked(e *timerEntry, last, next time.Time) {
 		UpdatedAt: stamp(s.now()),
 	}
 	if err := s.state.AppendTimerState(row); err != nil {
-		s.logf("timer 状态落库失败 workflow=%s/%s：%v（调度继续，下一拍重试）", e.scope, e.name, err)
+		s.logf("timer 状态入库失败 workflow=%s/%s：%v（调度继续，下一轮重试）", e.scope, e.name, err)
 	}
 }
 
@@ -324,7 +324,7 @@ func (s *Scheduler) Scan() int {
 
 	objs, err := s.repo.List(context.Background(), "Workflow", "")
 	if err != nil {
-		s.logf("timer 调度源扫描失败：%v（本拍沿用既有条目集）", err)
+		s.logf("timer 调度源扫描失败：%v（本轮沿用既有条目集）", err)
 		return s.count()
 	}
 	seen := map[string]bool{}
@@ -334,19 +334,19 @@ func (s *Scheduler) Scan() int {
 		if !ok {
 			continue // 未声明/关断/interval 非法=不入账（既有条目保留——文档瞬时态不抖账）
 		}
-		decl.Interval = s.sprintIntervalOf(decl.Interval, o.Name) // #413 第 7 项：冲刺拍收窄（批父 workflow）
+		decl.Interval = s.sprintIntervalOf(decl.Interval, o.Name) // #413 第 7 项：冲刺轮收窄（批父 workflow）
 		seen[key] = true
 		s.mu.Lock()
 		if e, ok := s.entries[key]; ok {
 			if e.decl.Interval != decl.Interval {
-				// interval 热更新：next 随声明重算并落库，避免旧 next 误导观测面。
+				// interval 热更新：next 随声明重算并入库，避免旧 next 误导观测面。
 				e.decl = decl
 				s.persistEntryLocked(e, e.last, e.last.Add(decl.Interval))
 			} else {
 				e.decl = decl
 			}
 		} else {
-			// 首次入账：有持久状态则按 last 续接（issue #264）；否则以当前拍起算（首个
+			// 首次入账：有持久状态则按 last 续接（issue #264）；否则以当前轮起算（首个
 			// interval 自入账起算——调度可预期，不即席抢跑）。
 			last := s.now()
 			if row, ok := s.saved[key]; ok {
@@ -391,7 +391,7 @@ func (s *Scheduler) LogNext() int {
 		return entries[i].scope+"/"+entries[i].name < entries[j].scope+"/"+entries[j].name
 	})
 	if len(entries) == 0 {
-		s.logf("timer next=none（无 enabled 声明；扫描每 %s 重试，声明落库后自动入账）", tickStep)
+		s.logf("timer next=none（无 enabled 声明；扫描每 %s 重试，声明入库后自动入账）", tickStep)
 		return 0
 	}
 	for _, e := range entries {
@@ -401,7 +401,7 @@ func (s *Scheduler) LogNext() int {
 }
 
 // Run 调度主循环（ctx 取消即退场，幂等可重启）：每 tickStep 一拍——扫描刷新条目集 +
-// 到点判定拉起。任一拍失败不中断循环（可丢语义——下一拍重扫）。启动后立即补判一拍：
+// 到点判定启动。任一拍失败不中断循环（可丢语义——下一轮重扫）。启动后立即补判一拍：
 // 重启时若已越过 next_due，不等 30s 即接上（issue #264 建议 4）。
 func (s *Scheduler) Run(ctx context.Context) {
 	s.Scan()
@@ -419,7 +419,7 @@ func (s *Scheduler) Run(ctx context.Context) {
 	}
 }
 
-// tick 到点判定：now-last ≥ interval 即投递（last=入账/上次投递拍点）。逾期 >1.5×interval
+// tick 到点判定：now-last ≥ interval 即投递（last=入账/上次投递轮点）。逾期 >1.5×interval
 // 先发一次 Escalate（本轮一次，到点投递后复位）——进程挂起/调度循环卡住不再静默。
 func (s *Scheduler) tick(now time.Time) {
 	type overdue struct {
@@ -452,7 +452,7 @@ func (s *Scheduler) tick(now time.Time) {
 	}
 }
 
-// escalateOverdue 逾期未投递 → Escalate（issue #264 建议 3）。dedupKey 含 last 拍点：
+// escalateOverdue 逾期未投递 → Escalate（issue #264 建议 3）。dedupKey 含 last 轮点：
 // 同一段逾期只报一次，重启后 last 未变化也不会重复炸；到点投递后 last 前移，下一段新键。
 func (s *Scheduler) escalateOverdue(scope, name string, last, now time.Time, interval time.Duration) {
 	overdue := now.Sub(last)
@@ -492,11 +492,11 @@ func (s *Scheduler) publishTimerSkip(scope, name string, now time.Time, reason s
 	}
 }
 
-// fire 定向拉起一条 timer 来源 run（直投 RunSink——Route=workflows/<name>，不经
+// fire 定向启动一条 timer 来源 run（直投 RunSink——Route=workflows/<name>，不经
 // dispatch 表；发布失败只注记不中断调度，可丢语义同 patrol）。无论受理/跳过都落一条
 // 触发留痕（issue #264 建议 2）。
 func (s *Scheduler) fire(e *timerEntry, now time.Time) {
-	// 先落 last/next：即使随后受理面崩溃，重启也按本拍到点续接（触发留痕在受理后落，
+	// 先落 last/next：即使随后受理面崩溃，重启也按本轮到点续接（触发留痕在受理后落，
 	// 两者时间差=一次进程内同步调用，可接受；缺 trace 时仍能从 next_due 看出调度活过）。
 	s.mu.Lock()
 	decl := e.decl
@@ -517,9 +517,9 @@ func (s *Scheduler) fire(e *timerEntry, now time.Time) {
 		Route:      "workflows/" + name,
 	}
 	b := workflow.ExecutorBinding{Executor: workflow.ExecWorkflow, Target: name, Wired: true}
-	// #263 定时拍×在途批互斥：同 workflow 非终态 run 或在途批父（batch-incubator*/gh-issue-trigger）
-	// 在场=本拍让路——可见跳过（触发留痕 note=skipped:已有在途批 + info 事件），不静默丢拍。
-	// 互斥判定只拦「本拍拉起」，last/next 已先行落库——节律不漂移。
+	// #263 定时轮×在途批互斥：同 workflow 非终态 run 或在途批父（batch-incubator*/gh-issue-trigger）
+	// 在场=本轮让路——可见跳过（触发留痕 note=skipped:已有在途批 + info 事件），不静默丢轮。
+	// 互斥判定只拦「本轮启动」，last/next 已先行入库——节律不漂移。
 	if reason := s.timerInFlightReason(name); reason != "" {
 		note := "skipped:已有在途批(" + reason + ")"
 		s.logf("timer 互斥跳过：workflow=%s/%s %s（dedup=%s）", scope, name, reason,
@@ -553,7 +553,7 @@ func (s *Scheduler) fire(e *timerEntry, now time.Time) {
 		extra = "（cron 声明按 interval 生效——cron 解析缺席诚实降级）"
 	}
 	// 本行=调度源已投递（受理结果另由 note 标明）：引擎受理面还有互斥/刹车/去重闸
-	//（issue #263 timer×在途孵化批互斥、v0.32 冷却门），措辞
+	//（issue #263 timer×在途预备批互斥、v0.32 冷却门），措辞
 	// 与留痕互相矛盾。
 	s.logf("timer 调度源：到点投递 workflow=%s/%s interval=%s outcome=%s next=%s%s",
 		scope, name, decl.Interval, note, stamp(now.Add(decl.Interval)), extra)
@@ -568,7 +568,7 @@ func (s *Scheduler) State() []EntryState {
 	for _, e := range s.entries {
 		next := e.last.Add(e.decl.Interval)
 		if next.Before(now) {
-			next = now // 入账后首个 interval 未到点前，next=last+interval（零值 last 由 Add 兜底为远期，钳到 now 呈现「待首拍」）
+			next = now // 入账后首个 interval 未到点前，next=last+interval（零值 last 由 Add 兜底为远期，钳到 now 呈现「待首轮」）
 		}
 		out = append(out, EntryState{Scope: e.scope, Name: e.name,
 			Interval: e.decl.Interval, Last: e.last, Next: next})
@@ -579,7 +579,7 @@ func (s *Scheduler) State() []EntryState {
 	return out
 }
 
-// stamp RFC3339Nano UTC（与 runtimestore 时间列同词形）。
+// stamp RFC3339Nano UTC（与 runtimestore 时间列同形态）。
 func stamp(t time.Time) string {
 	if t.IsZero() {
 		return ""

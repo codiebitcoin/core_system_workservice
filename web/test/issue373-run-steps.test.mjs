@@ -1,5 +1,5 @@
 // issue373-run-steps.test.mjs —— #373 gh-issue-trigger run 详情页去杂机械单测：
-//   ① 外链产物（GitHub 回评）只在 run 级出一次——不再逐节点复读（r/29708 五节点各挂一条实证）；
+//   ① 外链产物（GitHub 回帖）只在 run 级出一次——不再逐节点复读（r/29708 五节点各挂一条实证）；
 //   ② 节点行一行式 ≤5 元素（相位 chip/通道词/note 原文不占行——进详情抽屉）；
 //   ③ 流程步骤按处理人分组排序（组头=处理人：connectops/agent/workflow/gate/service）；
 //   ④ 详情卡默认摘要（关键产物在默认面），执行日志原文/透明面板默认折叠（details 内）。
@@ -16,7 +16,7 @@ const storeOf = (events = []) => ({ events: () => events });
 
 const RUN = {
   run: 29708, workflow: 'gh-issue-trigger',
-  // 本单锚测外链只出一次的排布词形——仓名解析单点归 #374（这里给真仓锚保证锚测独立成立）。
+  // 本单锚测外链只出一次的排布形态——仓名解析单点归 #374（这里给真仓锚保证锚测独立成立）。
   involved: 'Repository/global/core_system_workservice#326',
   status: 'converged', phase: 'Feedback',
   history: [
@@ -37,7 +37,7 @@ const LINKS = wfNodeHistoryLinks(RUN, wfNodesByPhase(NODES));
 
 test('#373 ① 外链产物只在 run 级出一次', () => {
   const html = wfRunStepsArtifactsHtml(RUN, NODES, LINKS, [], {}, storeOf());
-  const n = (html.match(/回评（外链）/g) || []).length;
+  const n = (html.match(/回帖（外链）/g) || []).length;
   assert.equal(n, 1, '同一外链 chip 全页只出现 1 次，得 ' + n);
   assert.ok(html.includes('data-run-external-artifacts'), 'run 级外链产物区在位');
   assert.ok(html.includes('core_system_workservice/issues/326'), '外链指向真仓');
@@ -72,6 +72,6 @@ test('#373 ④ 详情卡默认摘要：执行日志/透明面板默认折叠', (
   const links = { hit: new Set(), lastAt: new Map(), sessionOf: new Map() };
   const html = wfNodeDrawerHtml(RUN, node, links, [], {});
   assert.ok(html.includes('data-rn-drawer-full'), '展开全文 details 在位');
-  assert.ok(html.includes('<details'), '折叠词形在位');
+  assert.ok(html.includes('<details'), '折叠形态在位');
   assert.ok(html.includes('① 结果文档（关键产物）'), '关键产物在默认面');
 });

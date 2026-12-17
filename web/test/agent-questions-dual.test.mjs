@@ -1,5 +1,5 @@
 /* agent-questions-dual.test.mjs —— 人机协同·智能体提问双来源合并与统一作答面（2026-12-17）。
- * ① connectorRowsOf：cored /v1/agent-questions 载荷 → 行词形（settled 剔除、锚保留）；
+ * ① connectorRowsOf：cored /v1/agent-questions 载荷 → 行形态（settled 剔除、锚保留）；
  * ② mergeQuestionRows：callId 去重、session 行优先；
  * ③ submitCoreAnswer / submitQuestionAnswer（connector 行）→ POST /v1/agent-questions/{callId}/answer；
  * ④ questionDetailHtml：connector 行亮「打开终端续行」入口（openBrowser+terminalRoute 在场）。 */
@@ -65,7 +65,7 @@ test('connector 行作答走 POST /v1/agent-questions/{callId}/answer', async ()
     assert.equal(calls.length, 1);
     assert.match(calls[0], /\/v1\/agent-questions\/call-c1\/answer POST/);
     assert.match(calls[0], /"answers":\[\{"id":"q1","selected":\["staging"\]\}\]/);
-    // resumed=false → 诚实续行缺口词形。
+    // resumed=false → 诚实续行缺口形态。
     globalThis.fetch = async (path) => {
       if (path === '/v1/agent-questions/call-c1/answer') {
         return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, resumed: false, answerText: 't', resumeError: 'worker 未等到' }) };

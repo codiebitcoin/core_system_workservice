@@ -13,7 +13,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
-// TestJudgeHandlingStatusTimeoutStillReachesChat #231 回归：处理状态查询（逐 issue 回评/
+// TestJudgeHandlingStatusTimeoutStillReachesChat #231 回归：处理状态查询（逐 issue 回帖/
 // 重开/commit 落地 git）必须有独立预算；预算到点后保留部分状态继续判，LLM 仍然发车并
 // 产出 WorkflowPlan。原先该段无界，git 卡住时 judge 只留 enter/inner-retry，chat 永不开始。
 func TestJudgeHandlingStatusTimeoutStillReachesChat(t *testing.T) {
@@ -34,7 +34,7 @@ spec:
 		t.Fatal(err)
 	}
 
-	// 两个 issue，命中带 commit 的修复回评 → 会走 commitLandState；假 git 卡住。
+	// 两个 issue，命中带 commit 的修复回帖 → 会走 commitLandState；假 git 卡住。
 	comments := `[{"body":"gh-issue-trigger 自动修复链已处理该 issue（converged，commit=deadbeef）","created_at":"2026-12-02T00:00:00Z"}]`
 	stubGH40(t, comments, `[]`)
 	root := t.TempDir()
@@ -49,7 +49,7 @@ spec:
 	t.Setenv("PATH", bin)
 
 	memo := workflow.NewRunMemo()
-	memo.Set(231, "op:issue-list", `[{"key":"5","title":"执行面空转"},{"key":"6","title":"零回评"}]`)
+	memo.Set(231, "op:issue-list", `[{"key":"5","title":"执行面空运行"},{"key":"6","title":"零回帖"}]`)
 	var logs []string
 	g := &Generator{
 		Repo: repo, Timeout: 2 * time.Second,

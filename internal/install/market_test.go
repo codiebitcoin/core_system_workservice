@@ -38,7 +38,7 @@ items:
     description: gh issue/仓库操作连接器
 `
 
-// marketServer 本地 market 假源（index + 组件仓 clone 的 git 词形替换——Runner 注入不真 clone）。
+// marketServer 本地 market 假源（index + 组件仓 clone 的 git 形态替换——Runner 注入不真 clone）。
 func marketServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
@@ -49,7 +49,7 @@ func marketServer(t *testing.T) *httptest.Server {
 	return httptest.NewServer(mux)
 }
 
-// fakeRunner 记录命令词（不真执行——git clone 只记词）；遇到要读组件仓的步骤由 fixture 目录供料。
+// fakeRunner 记录命令词（不实际执行——git clone 只记词）；遇到要读组件仓的步骤由 fixture 目录供料。
 func fakeRunner(log *[]string, cloneDir func(name string) string) Runner {
 	return func(ctx context.Context, dir, name string, args ...string) ([]byte, error) {
 		*log = append(*log, name+" "+strings.Join(args, " "))
@@ -92,7 +92,7 @@ spec:
 	return dir
 }
 
-// TestComponentInstallHappyPath 全链走查：lookup→clone→落位（依赖树逐项回执）→落账。
+// TestComponentInstallHappyPath 全链检查：lookup→clone→落位（依赖树逐项回执）→入库。
 func TestComponentInstallHappyPath(t *testing.T) {
 	srv := marketServer(t)
 	defer srv.Close()
@@ -102,7 +102,7 @@ func TestComponentInstallHappyPath(t *testing.T) {
 	in := New(Options{
 		Execute:    true,
 		SkipRuntime: true,
-		SkipObjects: true, // cored 缺席——对象落位面另测；本测断言依赖树+台账链
+		SkipObjects: true, // cored 缺席——对象落位面另测；本测断言依赖树+登记表链
 		CloneRoot:  root,
 		IndexURL:   srv.URL + "/index.json",
 		LedgerPath: filepath.Join(root, "ledger.jsonl"),
@@ -130,7 +130,7 @@ func TestComponentInstallHappyPath(t *testing.T) {
 		}
 	}
 	if !cloneHit {
-		t.Fatalf("应有 https 词形 clone 命令: %v", log)
+		t.Fatalf("应有 https 形态 clone 命令: %v", log)
 	}
 	tree := kinds["requires-tree"]
 	if tree.Status != "done" || !strings.Contains(tree.Detail, "cli:codex") {
@@ -138,10 +138,10 @@ func TestComponentInstallHappyPath(t *testing.T) {
 	}
 	ledger := kinds["ledger"]
 	if ledger.Status != "done" || !strings.Contains(ledger.Detail, "v0.1.0") {
-		t.Fatalf("落账步回执不符: %+v", ledger)
+		t.Fatalf("入库步回执不符: %+v", ledger)
 	}
 	if !LedgerContains(filepath.Join(root, "ledger.jsonl"), "connectops-codex") {
-		t.Fatal("台账应在账（HasComponent 探活缺省实现）")
+		t.Fatal("登记表应在账（HasComponent 探活缺省实现）")
 	}
 }
 
@@ -173,7 +173,7 @@ func TestComponentInstallLookupMiss(t *testing.T) {
 	}
 }
 
-// TestComponentInstallDryRun 干跑：只出计划不落动作（缺省词形）。
+// TestComponentInstallDryRun 干跑：只出计划不落动作（缺省形态）。
 func TestComponentInstallDryRun(t *testing.T) {
 	srv := marketServer(t)
 	defer srv.Close()

@@ -1,7 +1,7 @@
 // nodeexecute_ops_tools.go —— 系统运维域 nodeExecute 工具集（issue #446，2026-12-09 用户令
 // 「系统运维域独立出来一套 nodeExecute 来的工具集」）。
 //
-// 现状盘点：selfupgrade（selfupgrade372.go 派发面）、patrol（patrolauto.go 孵化器巡检 +
+// 现状盘点：selfupgrade（selfupgrade372.go 派发面）、patrol（patrolauto.go 预备器巡检 +
 // patrol.Ticker）、hostmetrics（/v1/host-metrics face 直挂）、timersched（main.go 装配段）
 // 等运维语义散在 cmd/cored 各装配段/专用桥——本文件把它们的**探活/读数面**收拢为一张
 // 声明化 builtin 表：每个工具 = 一条 opsNodeExecuteToolDecl（name/op/requires/副作用等级
@@ -9,8 +9,8 @@
 // 节点 unit=nodeExecute 按名（node.NodeExecute=<name>，node.Op=<op>）即可消费。
 //
 // 边界（语义零翻转，迁移=收拢+注册）：
-//   - 只收拢**只读探活/读数**词形（probe/sample）；既有派发/触发面（#372 升级派发、
-//     patrol 巡检闭环、timer 到点拉起）原样保留——本表不接管、不改写任何既有行为；
+//   - 只收拢**只读探活/读数**形态（probe/sample）；既有派发/触发面（#372 升级派发、
+//     patrol 巡检闭环、timer 到点启动）原样保留——本表不接管、不改写任何既有行为；
 //   - accessor（timersched/patrol 的运行时读面）由装配段注入；缺席=执行时显式报
 //     「未挂接（装配缺席）」——诚实缺口，不编造读数；
 //   - 全部动作无副作用、无出站——与 #372 安全边界同纪律（出站零动作）。
@@ -28,12 +28,12 @@ import (
 )
 
 // opsNodeExecuteToolDecl 运维域工具声明条目（每个工具一个 op；单动作对象——NodeExecuteOps
-// 词形同概念文档 §1）。
+// 形态同概念文档 §1）。
 type opsNodeExecuteToolDecl struct {
 	Name       string // NodeExecuteOps 名（unit=nodeExecute 节点按名消费）
-	Op         string // op 词形
+	Op         string // op 形态
 	Desc       string // 一句话用途（观测面/文档对齐用）
-	Requires   string // 依赖词形（cli=本机 git/bin；builtin=纯进程内；accessor=装配段注入读面）
+	Requires   string // 依赖形态（cli=本机 git/bin；builtin=纯进程内；accessor=装配段注入读面）
 	SideEffect string // 副作用等级（none=只读探活/读数）
 	Action     nodeexecute.BuiltinAction
 }
@@ -56,7 +56,7 @@ var (
 func setOpsTimersProbe(p opsTimersProbe) { opsTimersRead = p }
 func setOpsPatrolProbe(p opsPatrolProbe) { opsPatrolRead = p }
 
-// opsToolDeps 运维工具集装配依赖（nil 字段=env/缺省词形兜底或显式缺口）。
+// opsToolDeps 运维工具集装配依赖（nil 字段=env/缺省形态兜底或显式缺口）。
 type opsToolDeps struct {
 	SelfUpgrade *selfUpgradeConfig372 // nil=selfUpgradeConfig372Of()（env 现读）
 	Logf        func(string, ...any)
@@ -81,7 +81,7 @@ func opsNodeExecuteToolDecls(deps opsToolDeps) []opsNodeExecuteToolDecl {
 		},
 		{
 			Name: "timersched", Op: "probe",
-			Desc:       "workflow timer 调度源探活：在册 timer 声明数与装配状态词（不触发扫描不拉起）",
+			Desc:       "workflow timer 调度源探活：在册 timer 声明数与装配状态词（不触发扫描不启动）",
 			Requires:   "accessor",
 			SideEffect: "none",
 			Action: func(_ context.Context, _ string, _ json.RawMessage) (json.RawMessage, error) {
@@ -108,7 +108,7 @@ func opsNodeExecuteToolDecls(deps opsToolDeps) []opsNodeExecuteToolDecl {
 	}
 }
 
-// opsSelfUpgradeProbeAction selfupgrade/probe builtin 动作（只读：env 词形配置现读或注入；
+// opsSelfUpgradeProbeAction selfupgrade/probe builtin 动作（只读：env 形态配置现读或注入；
 // repo 缺席=behind 判定缺席如实上报，不猜测检出位置——#372 同口径）。
 func opsSelfUpgradeProbeAction(deps opsToolDeps) nodeexecute.BuiltinAction {
 	return func(_ context.Context, _ string, _ json.RawMessage) (json.RawMessage, error) {

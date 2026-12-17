@@ -283,7 +283,7 @@ func (c *Connector) invokeHTTP(ctx context.Context, cfg Config, store connectors
 // NotifyParams notify-send 入参（text 优先；否则 subject+body 组合）。
 //
 // 接收方三态（优先级自上而下，全部缺席=显式失败不猜）：
-//  1. to {type,id}（规范词形；type 缺省=config.defaultToType）；
+//  1. to {type,id}（规范形态；type 缺省=config.defaultToType）；
 //  2. feishu_account_id/feishu_account_type（也接受 camelCase 别名）；
 //  3. email/mobile/name（经通讯录换 open_id）。
 //

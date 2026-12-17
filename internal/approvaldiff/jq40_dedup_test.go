@@ -1,13 +1,13 @@
-// jq40_dedup_test.go —— issue #40 judge 防重扇出回归（2026-11-29 批次3）：
-//   - briefing 处理状态注入：有修复链回评/在途 fanout 锚的 issue 带 handled 标记，
+// jq40_dedup_test.go —— issue #40 judge 防重复派发回归（2026-11-29 批次3）：
+//   - briefing 处理状态注入：有修复链回帖/在途 fanout 锚的 issue 带 handled 标记，
 //     重开后状态清零（handled-reopened）；
-//   - 在途扇出 dedup：runs 投影 fanout:<parent>:<n> 未收敛 → handled；已收敛 → 不拦；
-//   - 防越轨收敛：judge 对 handled 项判 fix 且无 re-fix 词形 → 机械改 defer；
+//   - 在途派发 dedup：runs 投影 fanout:<parent>:<n> 未收敛 → handled；已收敛 → 不拦；
+//   - 防越轨收敛：judge 对 handled 项判 fix 且无 re-fix 形态 → 机械改 defer；
 //     明确 re-fix 理由（重开/修没修对…）→ 放行；
-//   - 回评记录 REST 判定（httptest 桩：标记词命中、reopened 晚于回评=清零）。
+//   - 回帖记录 REST 判定（httptest 桩：标记词命中、reopened 晚于回帖=清零）。
 //
 // 注：#40 的「修完自动关闭」（auto-close）部分经用户明示**不实现**（issue 保持 open）——
-// 本组测试只覆盖防重半边。
+// 本组测试只覆盖防重复半边。
 package approvaldiff
 
 import (
@@ -51,7 +51,7 @@ func Test40InFlightFanoutStatus(t *testing.T) {
 		t.Fatalf("suspended 也算在途: %+v", st["23"])
 	}
 	if st["24"].Handled || st["25"].Handled {
-		t.Fatalf("收敛/失败终态不应拦重复扇出: %+v %+v", st["24"], st["25"])
+		t.Fatalf("收敛/失败终态不应拦重复派发: %+v %+v", st["24"], st["25"])
 	}
 	if st["30"].Handled || st["30"].Status != "open" {
 		t.Fatalf("无处理记录 issue 应为 open: %+v", st["30"])
@@ -65,17 +65,17 @@ func Test40GuardHandledFixes(t *testing.T) {
 		"30": {Key: "30", Status: "open"},
 	}
 	items := []planItem{
-		{Key: "22", Action: "fix", Reason: "值得修"},                    // 无 re-fix 词形 → 收敛 defer
-		{Key: "23", Action: "fix", Reason: "issue 重开后修没修对，需 re-fix"}, // 重开+re-fix 词形 → 放行
+		{Key: "22", Action: "fix", Reason: "值得修"},                    // 无 re-fix 形态 → 收敛 defer
+		{Key: "23", Action: "fix", Reason: "issue 重开后修没修对，需 re-fix"}, // 重开+re-fix 形态 → 放行
 		{Key: "30", Action: "fix", Reason: "新缺口"},                    // open → 不动
-		{Key: "22", Action: "defer", Reason: "已有回评"},                 // defer → 不动
+		{Key: "22", Action: "defer", Reason: "已有回帖"},                 // defer → 不动
 	}
 	n := guardHandledFixes(items, states)
 	if n != 1 {
 		t.Fatalf("应恰收敛 1 项，得 %d", n)
 	}
-	if items[0].Action != "defer" || !strings.Contains(items[0].Reason, "防重扇出") {
-		t.Fatalf("#22 应机械改 defer 且理由固化防重依据: %+v", items[0])
+	if items[0].Action != "defer" || !strings.Contains(items[0].Reason, "防重复派发") {
+		t.Fatalf("#22 应机械改 defer 且理由固化防重复依据: %+v", items[0])
 	}
 	if items[1].Action != "fix" {
 		t.Fatalf("重开+明确 re-fix 理由应放行: %+v", items[1])
@@ -102,10 +102,10 @@ func Test40AnnotateIssueBatch(t *testing.T) {
 	if _, ok := rows[1]["handling"]; ok {
 		t.Fatalf("open 项不应带 handling 字段: %v", rows[1])
 	}
-	if !strings.Contains(string(out), "默认 defer") || !strings.Contains(string(out), "已下发自动修复链") == false && !strings.Contains(string(out), "回评") {
+	if !strings.Contains(string(out), "默认 defer") || !strings.Contains(string(out), "已下发自动修复链") == false && !strings.Contains(string(out), "回帖") {
 		t.Fatalf("状态清单应可读呈现 defer 依据:\n%s", out)
 	}
-	// 不可解析词形原样透传。
+	// 不可解析形态原样透传。
 	if got := annotateIssueBatch([]byte("not-json"), states); string(got) != "not-json" {
 		t.Fatalf("不可解析批应原样透传: %q", got)
 	}
@@ -132,8 +132,8 @@ func stubGH40(t *testing.T, comments, events string) {
 func Test40GhIssueFixStateReopenClears(t *testing.T) {
 	fixAt := "2026-11-29T15:05:00Z"
 	// body 与 I/examples/workflows/gh-issue-trigger.yaml issue-feedback 节点同源——
-	// 词形漂移会让 handled 判据静默失灵，故桩里直接用现行模板原文。
-	// #129：现行模板已带 commit=<sha> 落地词形——带 SHA 的回评才算 handled 证据。
+	// 形态漂移会让 handled 判据静默失灵，故桩里直接用现行模板原文。
+	// #129：现行模板已带 commit=<sha> 落地形态——带 SHA 的回帖才算 handled 证据。
 	fixBody := "gh-issue-trigger 自动修复链已处理该 issue（converged，commit=abc1234；执行留痕见 run 卡与 DocumentDiff）。"
 	stubGH40(t, fmt.Sprintf(`[{"body":%q,"created_at":%q}]`, fixBody, fixAt),
 		`[{"event":"reopened","created_at":"2026-11-29T18:00:00Z"}]`)
@@ -141,7 +141,7 @@ func Test40GhIssueFixStateReopenClears(t *testing.T) {
 	g := &Generator{} // Repo 缺席 → 不补 org 前缀；URL 走 httptest 桩
 	lastFix, chainFailed, reopened, ok := g.ghIssueFixState(context.Background(), "core_system_workservice", "22")
 	if !ok || lastFix.IsZero() || chainFailed || !reopened {
-		t.Fatalf("带 SHA 回评+重开应判 handled-reopened: ok=%v lastFix=%v chainFailed=%v reopened=%v", ok, lastFix, chainFailed, reopened)
+		t.Fatalf("带 SHA 回帖+重开应判 handled-reopened: ok=%v lastFix=%v chainFailed=%v reopened=%v", ok, lastFix, chainFailed, reopened)
 	}
 	// 经 handlingStatuses 全链：重开清零 → 默认动作放空（重开即重修）。
 	r := &Runner{G: g, Runs: &stubRuns40{}}
@@ -157,7 +157,7 @@ func Test40GhIssueFixStateReopenClears(t *testing.T) {
 
 func Test40GhIssueFixStateMarkerAndReopenOrder(t *testing.T) {
 	fixAt := "2026-11-29T15:05:00Z"
-	// #129：现行词形带 commit=<sha> 落地证据（handled 判据须看 commit/push 落地）。
+	// #129：现行形态带 commit=<sha> 落地证据（handled 判据须看 commit/push 落地）。
 	mark := fmt.Sprintf(`[{"body":%q,"created_at":%q}]`, fixCommentMarker+"（converged，commit=abc1234）", fixAt)
 	cases := []struct {
 		name     string
@@ -167,10 +167,10 @@ func Test40GhIssueFixStateMarkerAndReopenOrder(t *testing.T) {
 		wantFail bool
 		wantReop bool
 	}{
-		{name: "回评后重开", comments: mark, events: `[{"event":"reopened","created_at":"2026-11-29T18:00:00Z"}]`, wantFix: true, wantFail: false, wantReop: true},
-		{name: "重开在回评前", comments: mark, events: `[{"event":"reopened","created_at":"2026-11-29T12:00:00Z"}]`, wantFix: true, wantFail: false, wantReop: false},
-		{name: "无标记回评", comments: `[{"body":"普通讨论","created_at":"2026-11-29T15:05:00Z"}]`, events: `[]`, wantFix: false, wantFail: false, wantReop: false},
-		{name: "早期词形兼容", comments: fmt.Sprintf(`[{"body":"已下发自动修复链（converged，commit=abc1234）","created_at":%q}]`, fixAt), events: `[]`, wantFix: true, wantFail: false, wantReop: false},
+		{name: "回帖后重开", comments: mark, events: `[{"event":"reopened","created_at":"2026-11-29T18:00:00Z"}]`, wantFix: true, wantFail: false, wantReop: true},
+		{name: "重开在回帖前", comments: mark, events: `[{"event":"reopened","created_at":"2026-11-29T12:00:00Z"}]`, wantFix: true, wantFail: false, wantReop: false},
+		{name: "无标记回帖", comments: `[{"body":"普通讨论","created_at":"2026-11-29T15:05:00Z"}]`, events: `[]`, wantFix: false, wantFail: false, wantReop: false},
+		{name: "早期形态兼容", comments: fmt.Sprintf(`[{"body":"已下发自动修复链（converged，commit=abc1234）","created_at":%q}]`, fixAt), events: `[]`, wantFix: true, wantFail: false, wantReop: false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -187,16 +187,16 @@ func Test40GhIssueFixStateMarkerAndReopenOrder(t *testing.T) {
 	}
 }
 
-// Test129FailedChainFeedbackNotHandled #129 核心：失败链回评（终态 failed/零提交）不得
-// 判 handled——run379 教训（#108/#112/#114 失败链回评反成已处理证据，issue 永久锁死）。
+// Test129FailedChainFeedbackNotHandled #129 核心：失败链回帖（终态 failed/零提交）不得
+// 判 handled——run379 教训（#108/#112/#114 失败链回帖反成已处理证据，issue 永久锁死）。
 func Test129FailedChainFeedbackNotHandled(t *testing.T) {
 	fixAt := "2026-11-30T04:47:00Z"
 	cases := []struct {
 		name string
 		body string
 	}{
-		{"零提交词形", "gh-issue-trigger **已下发修复链（终态 failed，零提交）**: 本链未能完成修复（无 commit 落地，不构成已处理依据）。"},
-		{"旧词形无SHA", "gh-issue-trigger 自动修复链已处理该 issue（执行留痕见 run 卡与 DocumentDiff）。"},
+		{"零提交形态", "gh-issue-trigger **已下发修复链（终态 failed，零提交）**: 本链未能完成修复（无 commit 落地，不构成已处理依据）。"},
+		{"旧形态无SHA", "gh-issue-trigger 自动修复链已处理该 issue（执行留痕见 run 卡与 DocumentDiff）。"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -204,7 +204,7 @@ func Test129FailedChainFeedbackNotHandled(t *testing.T) {
 			g := &Generator{}
 			lastFix, chainFailed, reopened, ok := g.ghIssueFixState(context.Background(), "repo", "108")
 			if !ok || lastFix.IsZero() || !chainFailed || reopened {
-				t.Fatalf("失败链回评应判 chainFailed: ok=%v lastFix=%v chainFailed=%v reopened=%v", ok, lastFix, chainFailed, reopened)
+				t.Fatalf("失败链回帖应判 chainFailed: ok=%v lastFix=%v chainFailed=%v reopened=%v", ok, lastFix, chainFailed, reopened)
 			}
 			// 全链：失败链 → failed-chain 状态（非 handled），suggest 放空可正常下发。
 			r := &Runner{G: g, Runs: &stubRuns40{}}
@@ -221,7 +221,7 @@ func Test129FailedChainFeedbackNotHandled(t *testing.T) {
 	}
 }
 
-// Test129FailedChainBriefingAnnotated 失败链在 briefing 呈现层明示「不算已处理，可正常下发」。
+// Test129FailedChainBriefingAnnotated 失败链在 briefing 展示层明示「不算已处理，可正常下发」。
 func Test129FailedChainBriefingAnnotated(t *testing.T) {
 	batch := []byte(`[{"key":"108","title":"a"},{"key":"112","title":"b"}]`)
 	states := map[string]*issueHandlingState{
@@ -293,18 +293,18 @@ func Test129FailedChainRunsProjection(t *testing.T) {
 	if st["108"].Handled || st["108"].Status != "failed-chain" || len(st["108"].FailedRuns) != 1 {
 		t.Fatalf("runs 失败终态应判 failed-chain（REST 缺席同判）: %+v", st["108"])
 	}
-	// 已 handled（带 SHA 回评）不被失败行翻转。
+	// 已 handled（带 SHA 回帖）不被失败行翻转。
 	g := &Generator{}
 	stubGH40(t, fmt.Sprintf(`[{"body":"自动修复链已处理（converged，commit=abc1234）","created_at":"2026-11-30T05:00:00Z"}]`), `[]`)
 	st2 := (&Runner{G: g, Runs: runs}).handlingStatuses(context.Background(),
 		workflow.RunRecord{Run: 400, Involved: "Repository/global/core_system_workservice"}, []string{"108"})
 	if !st2["108"].Handled || st2["108"].FailedChain {
-		t.Fatalf("带 SHA 落地回评应优先 handled，不被失败行翻转: %+v", st2["108"])
+		t.Fatalf("带 SHA 落地回帖应优先 handled，不被失败行翻转: %+v", st2["108"])
 	}
 }
 
 func Test40BatchRowsWordShapeUnchanged(t *testing.T) {
-	// ghListIssues 的 issueRow 词形（key/title/labels/body）经 annotate 后保留原字段——
+	// ghListIssues 的 issueRow 形态（key/title/labels/body）经 annotate 后保留原字段——
 	// judge briefing 兼容面回归（2026-11-29 #40）。
 	batch := []byte(`[{"key":"22","title":"t","labels":["needs-triage"],"body":"b"}]`)
 	out := annotateIssueBatch(batch, map[string]*issueHandlingState{})

@@ -1,5 +1,5 @@
 // run_signal_session_test.go —— #5 执行面红线：service 会话完成回执须把真 sessionId
-// 回填到 run 投影（GET /v1/workflows/runs 的 sessionId 不再恒空），并对子链宿主事件
+// 回填到 run 投影（GET /v1/workflows/runs 的 sessionId 不再恒空），并对子流程宿主事件
 // involved=Repository/<repo>#<N>（无 Workflow 锚但有 run 定向锚）做兼容续行。
 package workflow
 
@@ -59,7 +59,7 @@ func TestServiceSignalBackfillsRunSessionID(t *testing.T) {
 
 func TestServiceSignalChildInvolvedByTargetRun(t *testing.T) {
 	runs, last := newServiceSuspendedRun(t)
-	// 子链 session 完成事件的 involved 原样回传 spawn 载荷（Repository/global/<repo>#<N>），
+	// 子流程 session 完成事件的 involved 原样回传 spawn 载荷（Repository/global/<repo>#<N>），
 	// 无 Workflow 锚；run 序号锚仍在，不应因此永久挂起。
 	runs.ServiceSignal(TriggerRecord{
 		Type: SignalServiceDone, Involved: "Repository/global/core_system_workservice#41", TargetRun: last.Run,
@@ -67,7 +67,7 @@ func TestServiceSignalChildInvolvedByTargetRun(t *testing.T) {
 	}, "sess-child-7")
 	got := runs.State().Runs[len(runs.State().Runs)-1]
 	if got.Status != RunRunning || got.SessionID != "sess-child-7" {
-		t.Fatalf("带 run 锚的子链完成事件应续行并回填会话，得 %s/%q", got.Status, got.SessionID)
+		t.Fatalf("带 run 锚的子流程完成事件应续行并回填会话，得 %s/%q", got.Status, got.SessionID)
 	}
 	// 无锚又无 run 序号=零作用（防御面不动）。
 	runs2, _ := newServiceSuspendedRun(t)

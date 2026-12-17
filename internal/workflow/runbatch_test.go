@@ -39,10 +39,10 @@ func TestRunBatchMigrationCountedOnce(t *testing.T) {
 		r.mu.Lock()
 		idx := findRing(r, id)
 		r.ring[idx].Status = RunRunning
-		r.runBatchSweepLocked(&q) // 先登记非终态上拍（未知锚受理即败=首见终态不计——本测试先显式置 running）
+		r.runBatchSweepLocked(&q) // 先登记非终态上轮（未知锚受理即败=首见终态不计——本测试先显式置 running）
 		r.ring[idx].Status = RunFailed
-		r.runBatchSweepLocked(&q) // 本拍扫描：非终态→failed 迁移
-		r.runBatchSweepLocked(&q) // 同拍重复扫描=零重复计（prev==cur 跳过）
+		r.runBatchSweepLocked(&q) // 本轮扫描：非终态→failed 迁移
+		r.runBatchSweepLocked(&q) // 同轮重复扫描=零重复计（prev==cur 跳过）
 		r.mu.Unlock()
 		for _, n := range q {
 			r.opts.OnRunBatch(n.TerminalCount, n.LastRun)
@@ -63,7 +63,7 @@ func TestRunBatchMigrationCountedOnce(t *testing.T) {
 }
 
 // TestRunBatchRestoreFirstSeenNotCounted 启动恢复历史终态行首见
-// 带 Store 恢复后首拍扫描（历史行已终态）不发批量事件、不累计计数。
+// 带 Store 恢复后首轮扫描（历史行已终态）不发批量事件、不累计计数。
 func TestRunBatchRestoreFirstSeenNotCounted(t *testing.T) {
 	st := newTestStore(t)
 	rec := batchTimerRec(1)
@@ -79,7 +79,7 @@ func TestRunBatchRestoreFirstSeenNotCounted(t *testing.T) {
 	r := NewRunLog(&RunOptions{Store: st, OnRunBatch: func(int64, RunRecord) { calls++ }})
 	var q []RunBatchNote
 	r.mu.Lock()
-	r.runBatchSweepLocked(&q) // 恢复首拍：历史终态行首见=登记不计数
+	r.runBatchSweepLocked(&q) // 恢复首轮：历史终态行首见=登记不计数
 	r.mu.Unlock()
 	if len(q) != 0 || calls != 0 {
 		t.Fatalf("恢复历史行首见不计（q=%d calls=%d）", len(q), calls)
@@ -98,7 +98,7 @@ func findRing(r *RunLog, id int64) int {
 	return -1
 }
 
-// TestRunBatchNilHookZeroSweep nil 钩子=零扫描零翻转：迁移落定也不累计计数不发词形。
+// TestRunBatchNilHookZeroSweep nil 钩子=零扫描零翻转：迁移落定也不累计计数不发形态。
 func TestRunBatchNilHookZeroSweep(t *testing.T) {
 	r := NewRunLog(&RunOptions{RingSize: 64}) // OnRunBatch=nil
 	id := acceptRun(t, r, 1)
@@ -108,7 +108,7 @@ func TestRunBatchNilHookZeroSweep(t *testing.T) {
 	r.runBatchSweepLocked(&q)
 	r.mu.Unlock()
 	if len(q) != 0 {
-		t.Fatalf("nil 钩子零扫描零翻转，got %d 条词形", len(q))
+		t.Fatalf("nil 钩子零扫描零翻转，got %d 条形态", len(q))
 	}
 	if r.runBatchTerminals != 0 {
 		t.Fatalf("nil 钩子不应累计终态计数，got %d", r.runBatchTerminals)

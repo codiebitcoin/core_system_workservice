@@ -2,10 +2,10 @@
 // agent 执行单元支持 openai CLI（codex 类）作为 LLM provider——含登录 URL 触发展示与
 // DSH/scheme 全功能面接入）。
 //
-// 词形：节点 phases 行 {unit: agent, provider: openai-cli}（executor 缺省=dsh 重型通路
-// 同族词形——executor=inner 归 InnerAgent 面，不落本面）。run 推进落到本词形节点时 run
+// 形态：节点 phases 行 {unit: agent, provider: openai-cli}（executor 缺省=dsh 重型通路
+// 同族形态——executor=inner 归 InnerAgent 面，不落本面）。run 推进落到本形态节点时 run
 // **挂起在该节点**（status=suspended，suspendWhy=agent-cli，history 行 on=agentcli-spawn），
-// 锁外派发拉起请求——装配层桥（cored agentcli_bridge）按节点声明拉起 openai CLI 子进程
+// 锁外派发启动请求——装配层桥（cored agentcli_bridge）按节点声明启动 openai CLI 子进程
 // 会话：登录态检测→未登录触发登录并把登录 URL 透出（OpenAILoginRequired 事件→console
 // 通知/审批卡带可点 URL + run 事件流）→轮询登录完成→CLI 会话执行（refDocs/refRules/
 // contextPassing/permissionRole 随载荷注入，语义与 DSH agent 同）→退出经注入面发布
@@ -14,16 +14,16 @@
 // 判断分叉（2026-11-28 分叉裁决）同 ServiceSignal：会话结论末行 [decision:词] 标记随完成
 // 信号回传，命中判断边立即走+落点钩子派发；不输出=机械 advance 兜底。
 //
-// 三种失败显式因由（R-ENG-15 不静默——#299 不空等同口径）：
+// 三种失败显式原因（R-ENG-15 不静默——#299 不空等同口径）：
 //   - 未登录且登录等待超时 → agentcli-login-timeout 失败终态行（Note=「等待 openai 登录
-//     超时」因由，父 join 按失败如实计）；
-//   - CLI 缺席（宿主命令不可执行）→ agentcli-error 挂起态失败因由（桥侧投影显式 failed，
+//     超时」原因，父 join 按失败如实计）；
+//   - CLI 缺席（宿主命令不可执行）→ agentcli-error 挂起态失败原因（桥侧投影显式 failed，
 //     超时闸兜底落终态）；
-//   - 会话退出非零码 → 完成信号 level=error，拉起投影翻 failed，run 保持挂起缺口可见。
+//   - 会话退出非零码 → 完成信号 level=error，启动投影翻 failed，run 保持挂起缺口可见。
 //
 // 零翻转口径（与 ServiceSpawns/PlanSessions/InnerAgent 同范式）：RunOptions.OpenAICLISpawns
-// 缺席（nil）=既有行为面零翻转——openai-cli 词形节点照旧纯查表推进，不挂起不拉起（装配层
-// 显式挂接才生效）。http 通道（Responses API 直连）scheme 词形预留（provider 值域注释），
+// 缺席（nil）=既有行为面零翻转——openai-cli 形态节点照旧纯查表推进，不挂起不启动（装配层
+// 显式挂接才生效）。http 通道（Responses API 直连）scheme 形态预留（provider 值域注释），
 // 本面只接 mode=cli 第一实现（issue 需求 2 通道口径）。
 package workflow
 
@@ -36,35 +36,35 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/runtimestore"
 )
 
-// openai CLI provider 词形（节点声明 provider 值域——scheme.yaml ConnectorOps flow 节点
+// openai CLI provider 形态（节点声明 provider 值域——scheme.yaml ConnectorOps flow 节点
 // provider 注记与 Workflow phases 注记同步登记）。
 const (
-	// ProviderOpenAICLI openai CLI（codex 类）本机子进程通道词形——unit=agent 节点声明
-	// provider: openai-cli 即走本面（mode=cli 第一实现；http 通道词形预留）。
+	// ProviderOpenAICLI openai CLI（codex 类）本机子进程通道形态——unit=agent 节点声明
+	// provider: openai-cli 即走本面（mode=cli 第一实现；http 通道形态预留）。
 	ProviderOpenAICLI = "openai-cli"
 )
 
-// agent-cli 挂起/拉起/续行词形。
+// agent-cli 挂起/启动/续行形态。
 const (
-	// SuspendAgentCLI 挂起因由词（RunRecord.SuspendWhy）——openai CLI 会话执行中，与
+	// SuspendAgentCLI 挂起原因词（RunRecord.SuspendWhy）——openai CLI 会话执行中，与
 	// service/plan-session/inner-agent 挂起区分（审批挂起归 ResumeSignal 管辖）。
 	SuspendAgentCLI = "agent-cli"
 
-	// EdgeAgentCLISpawn 落点迁移行词形（history on——迁移+挂起一体留痕）；
-	// EdgeAgentCLIResume 完成续行行词形（history on——SessionID=真实会话锚回执）；
-	// EdgeAgentCLIRetry 挂起超时自动重试行词形（同 service-retry 语义——重试留痕即
-	// 计数锚）；EdgeAgentCLITimeout 登录等待/会话无回执超时的失败终态行词形；
-	// EdgeAgentCLIError CLI 缺席/执行错误的失败终态行词形。
+	// EdgeAgentCLISpawn 落点迁移行形态（history on——迁移+挂起一体留痕）；
+	// EdgeAgentCLIResume 完成续行行形态（history on——SessionID=真实会话锚回执）；
+	// EdgeAgentCLIRetry 挂起超时自动重试行形态（同 service-retry 语义——重试留痕即
+	// 计数锚）；EdgeAgentCLITimeout 登录等待/会话无回执超时的失败终态行形态；
+	// EdgeAgentCLIError CLI 缺席/执行错误的失败终态行形态。
 	EdgeAgentCLISpawn   = "agentcli-spawn"
 	EdgeAgentCLIResume  = "agentcli-resume"
 	EdgeAgentCLIRetry   = "agentcli-retry"
 	EdgeAgentCLITimeout = "agentcli-timeout"
 	EdgeAgentCLIError   = "agentcli-error"
 
-	// SpawnAgentCLIStarted 拉起已受理
+	// SpawnAgentCLIStarted 启动已受理
 	// SpawnAgentCLICompleted CLI 会话完成（宿主完成信号回填——run 已可续行）；
 	// SpawnAgentCLIFailed 会话失败退出（run 保持挂起——缺口可见）；
-	// SpawnAgentCLIStale 在途拉起投影已被超时重试收口（死会话——解除单飞锁）。
+	// SpawnAgentCLIStale 在途启动投影已被超时重试收口（死会话——解除单飞锁）。
 	SpawnAgentCLIStarted   = "started"
 	SpawnAgentCLICompleted = "completed"
 	SpawnAgentCLIFailed    = "failed"
@@ -126,7 +126,7 @@ func agentCLIAttemptFailed(history []HistoryRow, phase string) bool {
 
 // agentCLINodeOf 相位 → openai CLI provider 的 agent 执行单元节点（纯查投影）：判据=
 // unit=agent ∧ executor≠inner（inner 归轻量面）∧ provider=openai-cli。provider 缺省
-// （空）=DSH 既有通路不命中本面——旧词形零翻转。
+// （空）=DSH 既有通路不命中本面——旧形态零翻转。
 func agentCLINodeOf(nodes []NodeView, phase string) (NodeView, bool) {
 	for _, n := range nodes {
 		if n.Phase == phase && n.Unit == "agent" && n.Executor != "inner" && strings.TrimSpace(n.Provider) == ProviderOpenAICLI {
@@ -143,7 +143,7 @@ func (r *RunLog) agentCLISpawner(node NodeView) AgentCLISpawner {
 	return r.opts.OpenAICLISpawns
 }
 
-// AgentCLISpawner run 域 openai CLI agent 节点会话拉起面（可选能力——RunOptions.
+// AgentCLISpawner run 域 openai CLI agent 节点会话启动面（可选能力——RunOptions.
 // OpenAICLISpawns 挂接；nil=零翻转）。实现须**非阻塞**（Advance/StartRun 锁内收集、
 // 锁外派发）且**不得回调 RunLog**（进程内投影面；会话锚回执与完成信号走独立入口）。
 // 节点投影携带 provider/role/contextFields——桥据此组装 CLI 会话（登录检测/URL 透出/
@@ -152,37 +152,37 @@ type AgentCLISpawner interface {
 	SpawnAgentCLI(run RunRecord, node NodeView)
 }
 
-// AgentCLISignalSink openai CLI 完成信号面（hub 可选挂接——装配层桥实现：翻拉起投影
+// AgentCLISignalSink openai CLI 完成信号面（hub 可选挂接——装配层桥实现：翻启动投影
 // 终态后转交 RunLog.AgentCLISignal 续行并携带会话锚与判断词）。非阻塞契约同族（锁内转发）。
 type AgentCLISignalSink interface {
 	AgentCLISignal(rec TriggerRecord, session string)
 }
 
-// AgentCLISpawnRetirer 可选能力：agent-cli 挂起超时重试前把该 run+node 的在途拉起投影
+// AgentCLISpawnRetirer 可选能力：agent-cli 挂起超时重试前把该 run+node 的在途启动投影
 // 翻 SpawnAgentCLIStale 收口，解除单飞锁（ServiceSpawnRetirer 同款——否则重试派发会被
 // Dispatch 单飞幂等吞掉只留 retry 轨迹不重拉）。接口缺席=零翻转。
 type AgentCLISpawnRetirer interface {
 	RetireStaleAgentCLISpawn(run int64, node string) bool
 }
 
-// AgentCLISpawnRecord 一条 agent-cli 会话拉起投影（观测面非账本，账本=event_log 归档
+// AgentCLISpawnRecord 一条 agent-cli 会话启动投影（观测面非账本，账本=event_log 归档
 // + run 投影 history 行）。Session=真实会话锚回执（CLI sessionId 优先，缺席=pid:<n>
-// 降级锚——G-08 同词形；空=未回填诚实缺席）。LoginURL=登录透出锚（桥触发登录流程时
+// 降级锚——G-08 同形态；空=未回填诚实缺席）。LoginURL=登录透出锚（桥触发登录流程时
 // 回填——run 视图/事件流同源展示，可点完成认证）。
 type AgentCLISpawnRecord struct {
-	Seq      int64    // 拉起序号（本 sink 进程内单调递增，1 起）
+	Seq      int64    // 启动序号（本 sink 进程内单调递增，1 起）
 	Run      int64    // 来源 run 序号（可回指 GET /v1/workflows/runs）
 	Workflow string   // workflow 锚名
 	Node     string   // 落点节点名（spec.phases 富声明 name）
 	Phase    string   // 落点相位锚（run.Phase 同词域）
-	Provider string   // provider 词形（openai-cli——scheme 词形登记锚）
+	Provider string   // provider 形态（openai-cli——scheme 形态登记锚）
 	Role     string   // permissionRole 锚（P7 权限随文档；空=未声明）
 	Context  []string // contextPassing.fields（上一轮上下文声明字段——随载荷透传）
 	Status   string   // started|completed|failed|stale（完成/失败由宿主完成信号回填）
 	Session  string   // 会话锚回执（CLI sessionId 优先，缺席=pid:<n> 降级锚；空=未回填）
 	LoginURL string   // 登录 URL（未登录触发登录时回填——可点完成认证；空=未触发/已登录）
 	// FailureEdge 失败机读边词（login-timeout|cli-absent|spawn-error|session-exit——三种
-	// 失败显式因由的对账锚）；Error=脱敏后的因由。原始错误是审计主证据。
+	// 失败显式原因的对账锚）；Error=脱敏后的原因。原始错误是审计主证据。
 	FailureEdge string `json:"failureEdge,omitempty"`
 	Error       string `json:"error,omitempty"`
 	At          time.Time
@@ -190,21 +190,21 @@ type AgentCLISpawnRecord struct {
 
 // AgentCLISpawnState 查询快照（AgentCLISpawnLog.State() 返回值）。
 type AgentCLISpawnState struct {
-	Spawned int64                 // 累计拉起受理（含已被环挤出的）
+	Spawned int64                 // 累计启动受理（含已被环挤出的）
 	Dropped int64                 // 环溢出丢弃计数（可观测）
-	Records []AgentCLISpawnRecord // 环内拉起投影（旧→新）
+	Records []AgentCLISpawnRecord // 环内启动投影（旧→新）
 }
 
-// AgentCLISpawnOptions 拉起投影环可调项（零值可用）。
+// AgentCLISpawnOptions 启动投影环可调项（零值可用）。
 type AgentCLISpawnOptions struct {
-	// RingSize 拉起环容量（缺省 128）：溢出丢最旧、dropped 计数可见。
+	// RingSize 启动环容量（缺省 128）：溢出丢最旧、dropped 计数可见。
 	RingSize int
 	// Store 运行态投影存储挂接（R-ENG §1 可选能力——nil=纯内存零翻转）。挂接后写穿透
 	// （受理/回填/终态每次变更同步 Append——可演化投影 upsert 同 seq 覆写）。
 	Store runtimestore.Store
 }
 
-// AgentCLISpawnRow 存储行词形（runtimestore.AppendAgentCLISpawn 消费——与
+// AgentCLISpawnRow 存储行形态（runtimestore.AppendAgentCLISpawn 消费——与
 // ServiceSpawnRow 同构；装配层 sqlite.go 落表列集一致）。
 type AgentCLISpawnRow struct {
 	Seq         int64    `json:"seq"`
@@ -223,7 +223,7 @@ type AgentCLISpawnRow struct {
 	At          string   `json:"at"`
 }
 
-// AgentCLISpawnLog agent-cli 拉起投影的进程内落点（AgentCLISpawner 缺省实现；并发安全；
+// AgentCLISpawnLog agent-cli 启动投影的进程内落点（AgentCLISpawner 缺省实现；并发安全；
 // 与 ServiceSpawnLog 同构——无出站机器，出站由装配层包装注入）。
 type AgentCLISpawnLog struct {
 	opts AgentCLISpawnOptions
@@ -235,7 +235,7 @@ type AgentCLISpawnLog struct {
 	dropped int64
 }
 
-// NewAgentCLISpawnLog 构建拉起投影落点（RingSize<=0=缺省 128；Store 缺席=纯内存）。
+// NewAgentCLISpawnLog 构建启动投影落点（RingSize<=0=缺省 128；Store 缺席=纯内存）。
 func NewAgentCLISpawnLog(opts *AgentCLISpawnOptions) *AgentCLISpawnLog {
 	s := &AgentCLISpawnLog{}
 	if opts != nil {
@@ -247,7 +247,7 @@ func NewAgentCLISpawnLog(opts *AgentCLISpawnOptions) *AgentCLISpawnLog {
 	return s
 }
 
-// SpawnAgentCLI 记一条拉起投影（AgentCLISpawner 缺省实现——同 run 同节点重复受理=noop
+// SpawnAgentCLI 记一条启动投影（AgentCLISpawner 缺省实现——同 run 同节点重复受理=noop
 // 单飞，Advance 挂起面天然幂等，此防御兜底人为重放）。
 func (s *AgentCLISpawnLog) SpawnAgentCLI(run RunRecord, node NodeView) {
 	s.Dispatch(AgentCLISpawnRecord{
@@ -257,7 +257,7 @@ func (s *AgentCLISpawnLog) SpawnAgentCLI(run RunRecord, node NodeView) {
 	})
 }
 
-// Dispatch 记一条拉起投影（环满丢最旧，dropped 计数可见）。返回落账后的存储词形
+// Dispatch 记一条启动投影（环满丢最旧，dropped 计数可见）。返回入库后的存储形态
 // （Seq=受理序号——桥异步回执会话锚/登录 URL 回填的定位锚；单飞命中=返回零值记录，
 // Seq=0 判别）。
 func (s *AgentCLISpawnLog) Dispatch(rec AgentCLISpawnRecord) AgentCLISpawnRecord {
@@ -270,7 +270,7 @@ func (s *AgentCLISpawnLog) Dispatch(rec AgentCLISpawnRecord) AgentCLISpawnRecord
 	return s.appendLocked(rec)
 }
 
-// RecordSpawnError 直接落一条失败投影（CLI 缺席/拉起不可达——投递根本没发生，不写
+// RecordSpawnError 直接落一条失败投影（CLI 缺席/启动不可达——投递根本没发生，不写
 // started 空壳再翻词）。单飞语义同 Dispatch：同 run+node 已有在途 started=noop。
 func (s *AgentCLISpawnLog) RecordSpawnError(rec AgentCLISpawnRecord, failureEdge, errText string) AgentCLISpawnRecord {
 	s.mu.Lock()
@@ -284,7 +284,7 @@ func (s *AgentCLISpawnLog) RecordSpawnError(rec AgentCLISpawnRecord, failureEdge
 	return s.appendLocked(rec)
 }
 
-// inFlightLocked 同 run+node 是否已有在途拉起（单飞判据；调用方持 s.mu）。
+// inFlightLocked 同 run+node 是否已有在途启动（单飞判据；调用方持 s.mu）。
 func (s *AgentCLISpawnLog) inFlightLocked(run int64, node string) bool {
 	for i := range s.ring {
 		if s.ring[i].Run == run && s.ring[i].Node == node && s.ring[i].Status == SpawnAgentCLIStarted {
@@ -310,13 +310,13 @@ func (s *AgentCLISpawnLog) appendLocked(rec AgentCLISpawnRecord) AgentCLISpawnRe
 	}
 	s.ring = append(s.ring, rec)
 	if s.opts.Store != nil {
-		_ = s.opts.Store.AppendAgentCLISpawn(agentCLISpawnToRow(rec)) // 写穿透失败=观测面降级（不炸拉起主链）
+		_ = s.opts.Store.AppendAgentCLISpawn(agentCLISpawnToRow(rec)) // 写穿透失败=观测面降级（不炸启动主链）
 	}
 	return s.ring[len(s.ring)-1]
 }
 
 // AttachSession 会话锚回执回填（装配层桥异步调用——CLI sessionId 优先，缺席=pid:<n>
-// 降级锚；未命中只注记不翻转——G-08 同口径）。loginURL 非空同拍回填登录透出锚。
+// 降级锚；未命中只注记不翻转——G-08 同口径）。loginURL 非空同轮回填登录透出锚。
 func (s *AgentCLISpawnLog) AttachSession(seq int64, sess, loginURL string) bool {
 	sess = strings.TrimSpace(sess)
 	loginURL = strings.TrimSpace(loginURL)
@@ -346,7 +346,7 @@ func (s *AgentCLISpawnLog) AttachSession(seq int64, sess, loginURL string) bool 
 }
 
 // MarkCompleted 完成信号回填（装配层桥在 OpenAICLISessionCompleted 到达时调用——按
-// run+节点定位在途拉起并翻终态词形）。返回被翻词形的记录拷贝与会话锚（桥转交
+// run+节点定位在途启动并翻终态形态）。返回被翻形态的记录拷贝与会话锚（桥转交
 // RunLog.AgentCLISignal 作续行 history 的会话锚）；未命中/重复信号=false noop。
 func (s *AgentCLISpawnLog) MarkCompleted(run int64, node, status string) (AgentCLISpawnRecord, string, bool) {
 	s.mu.Lock()
@@ -363,7 +363,7 @@ func (s *AgentCLISpawnLog) MarkCompleted(run int64, node, status string) (AgentC
 	return AgentCLISpawnRecord{}, "", false
 }
 
-// RetireStaleAgentCLISpawn 把 run+node 的在途拉起投影翻 SpawnAgentCLIStale 收口（超时
+// RetireStaleAgentCLISpawn 把 run+node 的在途启动投影翻 SpawnAgentCLIStale 收口（超时
 // 重试派发前调用——死会话投影不再占单飞锁，随后的 Dispatch 才能真正受理新会话）。
 func (s *AgentCLISpawnLog) RetireStaleAgentCLISpawn(run int64, node string) bool {
 	s.mu.Lock()
@@ -390,7 +390,7 @@ func (s *AgentCLISpawnLog) State() AgentCLISpawnState {
 	return AgentCLISpawnState{Spawned: s.spawned, Dropped: s.dropped, Records: rs}
 }
 
-// agentCLISpawnToRow 投影 → 存储行词形（At=RFC3339Nano——persist.go 既有时间词形）。
+// agentCLISpawnToRow 投影 → 存储行形态（At=RFC3339Nano——persist.go 既有时间形态）。
 func agentCLISpawnToRow(rec AgentCLISpawnRecord) runtimestore.AgentCLISpawnRow {
 	return runtimestore.AgentCLISpawnRow{
 		Seq: rec.Seq, Run: rec.Run, Workflow: rec.Workflow, Node: rec.Node, Phase: rec.Phase,
@@ -400,8 +400,8 @@ func agentCLISpawnToRow(rec AgentCLISpawnRecord) runtimestore.AgentCLISpawnRow {
 	}
 }
 
-// agentCLISpawnContextJSON contextPassing.fields → JSON 文本列（空=nil 列词形 '[]' 由
-// 存储面归一；json.Marshal 失败=空数组词形诚实降级，不炸拉起主链）。
+// agentCLISpawnContextJSON contextPassing.fields → JSON 文本列（空=nil 列形态 '[]' 由
+// 存储面归一；json.Marshal 失败=空数组形态诚实降级，不炸启动主链）。
 func agentCLISpawnContextJSON(fields []string) string {
 	if len(fields) == 0 {
 		return "[]"
@@ -426,10 +426,10 @@ const SignalAgentCLIDone = "OpenAICLISessionCompleted"
 
 // agentCLIGateLocked 停留门（与 fanout/inner/serviceGate 同族缺口收口——#330 病灶形）：
 // openai CLI agent 节点经审批边（judge 自判放行/人批 ResumeSignal）或判断词查表到达（这两
-// 路不走 landAfterAdvanceLocked）时，run 驻留在该相位而落点判定只在 advance 步命中——下一拍
+// 路不走 landAfterAdvanceLocked）时，run 驻留在该相位而落点判定只在 advance 步命中——下一轮
 // advance 直接把节点机械跳过。本门=驻留即补 landing：当前相位=provider=openai-cli 的 agent
 // 节点 ∧ History 无落点行（To==本相位的 agentcli-spawn）→ 挂起+锁外派发；会话完成
-// AgentCLISignal 续行回本相位后本门放行（History 标记防重）沿表 advance 离开。受理首步钩子
+// AgentCLISignal 续行回本相位后本门放行（History 标记防重复）沿表 advance 离开。受理首步钩子
 // 与 landAfterAdvanceLocked 落点、retry 回退落点均已留 To==本相位行——门零重复派发。调用方
 // 持 r.mu；OpenAICLISpawns 缺席=零翻转（返回 nil 既有行为面不变）。
 func (r *RunLog) agentCLIGateLocked(run *RunRecord) *spawnReq {
@@ -462,18 +462,18 @@ func (r *RunLog) agentCLITimeoutOf() time.Duration {
 }
 
 // AgentCLISignal openai CLI 会话完成信号的 run 域续行判定（issue #324——hub 按可选能力接口
-// AgentCLISignalSink 转发，cored 装配的桥在翻完拉起投影终态后转交本入口并携带会话锚）。
+// AgentCLISignalSink 转发，cored 装配的桥在翻完启动投影终态后转交本入口并携带会话锚）。
 // 匹配口径与 ServiceSignal 同款：信号按 involved=Workflow 对象引用寻径，作用于该锚**最新
-// 挂起 run**（TargetRun>0=定向覆盖）中 SuspendWhy=agent-cli 的现势 run；命中=沿轨迹落续行
-// 行（on=agentcli-resume，SessionID=会话锚回执——G-08 done+agentSession 口径，非空时同拍
-// 回填 run.SessionID #5 红线）、status 翻回 running（SuspendWhy 清空），下拍 Advance 沿表
+// 挂起 run**（TargetRun>0=定向覆盖）中 SuspendWhy=agent-cli 的当前 run；命中=沿轨迹落续行
+// 行（on=agentcli-resume，SessionID=会话锚回执——G-08 done+agentSession 口径，非空时同轮
+// 回填 run.SessionID #5 红线）、status 翻回 running（SuspendWhy 清空），下轮 Advance 沿表
 // 续行。decision 判断词（2026-11-28 分叉裁决——CLI 会话结论末行 [decision:词] 标记随完成
 // 信号回传，语义同 OpsSignal/ServiceSignal：命中判断边立即走+落点钩子派发；未命中/未携带=
 // 机械 advance 兜底）。level=error|fatal=失败退出：落 agentcli-error 行后 run 保持挂起缺口
-// 可见。session 参数=拉起投影回执的会话锚（空=诚实缺席
-// 续行行不带会话锚不编造）；involved 无 Workflow 锚但带 TargetRun 的（子链 CLI 会话完成事件
+// 可见。session 参数=启动投影回执的会话锚（空=诚实缺席
+// 续行行不带会话锚不编造）；involved 无 Workflow 锚但带 TargetRun 的（子流程 CLI 会话完成事件
 // involved 常为 Repository/<repo>#<N>——spawn 载荷 involved 原样回传）按定向 run 序号匹配，
-// 防子 run 因锚词形不符永久挂起。
+// 防子 run 因锚形态不符永久挂起。
 func (r *RunLog) AgentCLISignal(rec TriggerRecord, session string) {
 	if !isAgentCLISignalType(rec.Type) {
 		return
@@ -523,7 +523,7 @@ func (r *RunLog) AgentCLISignal(rec TriggerRecord, session string) {
 		histAppend(run, run.Phase, run.Phase, EdgeAgentCLIResume)
 		if session != "" {
 			run.History[len(run.History)-1].SessionID = session
-			run.SessionID = session // #5：run 投影回填真会话锚（持久写穿透在下方同拍落行）
+			run.SessionID = session // #5：run 投影回填真会话锚（持久写穿透在下方同轮落行）
 		}
 		if n := note2Summary(rec.Decision); n != "" {
 			run.History[len(run.History)-1].Note = truncateRunNote(n)
@@ -551,8 +551,8 @@ func (r *RunLog) AgentCLISignal(rec TriggerRecord, session string) {
 
 // AgentCLILoginTimeout openai CLI 登录等待超时的失败终态（引擎侧收口点——装配层桥在登录
 // 轮询超阈值时调用）：定位 run 的 agent-cli 挂起态 → history 落 agentcli-timeout 行
-// （Note=「等待 openai 登录超时」显式因由——R-ENG-15 不静默/#299 不空等）→ status=failed、
-// SuspendWhy 清空 → 写穿透 + 通知父 run join（不永久卡父链）。非 agent-cli 挂起/run 已终态
+// （Note=「等待 openai 登录超时」显式原因——R-ENG-15 不静默/#299 不空等）→ status=failed、
+// SuspendWhy 清空 → 写穿透 + 通知父 run join（不永久卡父流程）。非 agent-cli 挂起/run 已终态
 // =false。
 func (r *RunLog) AgentCLILoginTimeout(runID int64, node, reason string) bool {
 	r.mu.Lock()
@@ -581,8 +581,8 @@ func (r *RunLog) AgentCLILoginTimeout(runID int64, node, reason string) bool {
 }
 
 // AttachAgentCLISessionID 会话锚同步回填（装配层桥宿主回执到手即调——plan 面
-// AttachPlanSessionID 同款：末条 agentcli-spawn 行 + run 投影同拍回填，可见性红线——
-// run 卡 sessionId 不再是空转空词）。非 agent-cli 挂起/锚空=false noop。
+// AttachPlanSessionID 同款：末条 agentcli-spawn 行 + run 投影同轮回填，可见性红线——
+// run 卡 sessionId 不再是空运行空词）。非 agent-cli 挂起/锚空=false noop。
 func (r *RunLog) AttachAgentCLISessionID(run int64, session string) bool {
 	session = strings.TrimSpace(session)
 	if session == "" {

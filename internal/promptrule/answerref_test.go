@@ -5,12 +5,12 @@ import (
 	"testing"
 )
 
-// 判据（req-ask-answer-ref-conflict-gate）：「回答≠直接落库」规则必须是一段可下发的
+// 判据（req-ask-answer-ref-conflict-gate）：「回答≠直接入库」规则必须是一段可下发的
 // 提示词原文（不是代码分支）——含 ref 比对、冲突条款、拦下与无冲突才 apply 四要素。
 func TestAnswerRefConflictRulePrompt(t *testing.T) {
 	rule := AnswerRefConflictRule()
 	for _, want := range []string{
-		"回答≠直接落库",
+		"回答≠直接入库",
 		"ref 冲突判定",
 		"规则文档",
 		"现有设计文档",

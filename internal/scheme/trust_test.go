@@ -1,4 +1,4 @@
-// trust_test.go —— BUG-014 / issue #43 scheme adapter 词形投影验收。
+// trust_test.go —— BUG-014 / issue #43 scheme adapter 形态投影验收。
 package scheme
 
 import "testing"
@@ -51,14 +51,14 @@ func TestParseTrustGatePolicy(t *testing.T) {
 			t.Fatalf("未点亮声明被误判为闸门: %+v ok=%v", p, ok)
 		}
 	}
-	// 设计文档词形（enabled+mode+verifierRef+onReject）
+	// 设计文档形态（enabled+mode+verifierRef+onReject）
 	p, ok := ParseTrustGatePolicy(map[string]any{
 		"enabled": true, "mode": "agent", "verifierRef": "connectops-code-audit/verify-external", "onReject": "ask",
 	})
 	if !ok || !p.Enabled || p.Mode != "agent" || p.OnReject != "ask" || p.VerifierRef == "" {
-		t.Fatalf("设计词形解析失败: %+v ok=%v", p, ok)
+		t.Fatalf("设计形态解析失败: %+v ok=%v", p, ok)
 	}
-	// 实施要点词形（直接 mode + skipFor）；缺省 mode/onReject 走保守值
+	// 实施要点形态（直接 mode + skipFor）；缺省 mode/onReject 走保守值
 	p, ok = ParseTrustGatePolicy(map[string]any{
 		"mode": "whatever", "skipFor": []any{"connectops-internal", "provider/local"},
 	})
@@ -72,7 +72,7 @@ func TestParseTrustGatePolicy(t *testing.T) {
 	// workflow adapter 兜底入口（scheme.yaml 未注册该行时零翻转）
 	sch := loadCoreScheme(t)
 	if p, ok := sch.TrustGateAdapter(); ok || p.Enabled {
-		t.Fatalf("scheme.yaml 未声明 adapter.trustGate 时不应冒充点亮：%+v ok=%v", p, ok)
+		t.Fatalf("scheme.yaml 未声明 adapter.trustGate 时不应谎称点亮：%+v ok=%v", p, ok)
 	}
 	// 从 workflow spec 整体取
 	w, ok := WorkflowTrustGate(map[string]any{"trustGate": map[string]any{"enabled": true, "mode": "code"}})

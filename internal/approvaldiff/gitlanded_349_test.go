@@ -55,7 +55,7 @@ func TestResolveRepoDirCodeRepoMapping349(t *testing.T) {
 		t.Fatalf("仓名→检出目录覆写未生效: dir=%q ok=%v", dir, ok)
 	}
 
-	// 映射在案但目录不存在：显式缺口，不回退裸名拼路径冒充该仓检出。
+	// 映射在案但目录不存在：显式缺口，不回退裸名拼路径谎称该仓检出。
 	SetRepoDirResolver(func(string) (string, bool) { return "", false })
 	if dir, ok := ResolveRepoDir("ghost"); ok || dir != "" {
 		t.Fatalf("映射目录缺席应显式缺口: dir=%q ok=%v", dir, ok)

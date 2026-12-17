@@ -1,5 +1,5 @@
 // issue137-session-scheme.test.mjs —— #137 三段式会话落地/scheme 全景可配机械验收。
-// ① 词形：背景装配/预更新草稿/属性回整；旧「预算执行」前端清零；
+// ① 形态：背景装配/预更新草稿/属性回整；旧「预算执行」前端清零；
 // ② scheme 可见可编辑：composer/canEditDoc/LLM/结构/特殊要求/独立会话 id；
 // ③ 表现由 scheme 驱动：段标签 + composer 显隐（S1/S3 off、S2 on）；
 // ④ S1 结构化上下文文档三块（基础命令/Index/TagCtxShard）；S3 DocDiff 改前→改后；
@@ -18,7 +18,7 @@ import { stageTabModel, stageBodyHtml } from '../src/screens/chat-stage.js'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const read = (p) => readFileSync(path.join(here, '..', p), 'utf8')
 
-test('① 词形清零：三段=背景装配/预更新草稿/属性回整；旧词前端源码不再出现', () => {
+test('① 形态清零：三段=背景装配/预更新草稿/属性回整；旧词前端源码不再出现', () => {
   assert.deepEqual(DEFAULT_STAGE_SCHEME.map((s) => s.label), ['背景装配', '预更新草稿', '属性回整'])
   for (const f of ['src/screens/chat-stage.js', 'src/screens/session-stages.js', 'src/screens/chat.js']) {
     const src = read(f)
@@ -34,14 +34,14 @@ test('② scheme 可见可编辑：三段字段全量入表单', () => {
     }
   }
   const html = stageSchemeEditorHtml(DEFAULT_STAGE_SCHEME[0], 1)
-  assert.match(html, /off（禁插对话）/, 'composer 开关词形')
+  assert.match(html, /off（禁插对话）/, 'composer 开关形态')
   assert.match(html, /允许改文档/, 'canEditDoc 开关在册')
   assert.match(html, /系统提示词/)
   assert.match(html, /特殊要求/)
   const card = renderStagesCard(normalizeSessionConfig({ config: { scheme: DEFAULT_STAGE_SCHEME } }),
     [{ n: 1, name: '第一段·背景装配', done: true, chunks: [] }], [], true, new Set([1]))
   assert.match(card, /data-stage-scope-scheme/, 'scope 覆盖 JSON 编辑面在册（business-scope 增量）')
-  assert.match(card, /scope 覆盖（JSON/, 'scope 覆盖词形可读')
+  assert.match(card, /scope 覆盖（JSON/, 'scope 覆盖形态可读')
   assert.match(card, />Scheme</, 'Agent 流程卡=Scheme 编辑面显式标注')
 })
 
@@ -111,14 +111,14 @@ test('⑥ S1 可改文档锚 + 独立段会话诚实标注', () => {
     scheme,
   })[0]
   const body = stageBodyHtml(tab)
-  assert.match(body, /本段会话：sess-s1/, 'scheme.sessionId 上屏')
-  assert.match(body, /编辑上下文文档（草稿→Apply）/, 'S1 允许改文档=真链接')
+  assert.match(body, /本段会话：sess-s1/, 'scheme.sessionId 展示')
+  assert.match(body, /编辑上下文文档（草稿→Apply）/, 'S1 允许改文档=实体链接')
   assert.match(body, /data-go="doc\/ContextPack\/global\/ctx-run412"/, '深链到文档编辑路由')
   const noSessScheme = scheme.map((x) => ({ ...x, sessionId: '' }))
   const noSession = stageBodyHtml(stageTabModel({ ctxReady: true, scheme: noSessScheme })[0])
   assert.match(noSession, /未派生独立会话/, '空 sessionId=诚实残余标注，')
   const noDoc = stageBodyHtml(stageTabModel({ ctxReady: true, scheme: normalizeStageSchemeList([{ id: 's1', label: '背景装配', composer: 'off', canEditDoc: true }]) })[0])
-  assert.match(noDoc, /尚无 ContextPack 文档可打开/, '无稿=显式空态，不旁路造稿')
+  assert.match(noDoc, /尚无 ContextPack 文档可打开/, '无草稿=显式空态，不旁路造稿')
   // 真实 ContextPack chunks 多为来源对象（Doc/ServiceDesc），并非 ContextPack 类型——首块来源仍可打开编辑。
   const generic = stageBodyHtml(stageTabModel({
     ctxReady: true,

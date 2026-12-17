@@ -1,6 +1,6 @@
 // provider_machine_test.go —— #430 machine 子类型声明面单测：
 // 解析（ParseProviderMachineDecl）/ 准入（ValidateProviderSubtypeSpec——未知 type
-// fail-closed、明文 secretRef 拒绝）/ ssh 端点词形 / remote 引用校验 / offline 词形。
+// fail-closed、明文 secretRef 拒绝）/ ssh 端点形态 / remote 引用校验 / offline 形态。
 package scheme
 
 import (
@@ -46,14 +46,14 @@ func TestValidateProviderSubtypeSpec_FailClosedUnknownType(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "不在注册表") {
 		t.Fatalf("未知 type 应 fail-closed，got %v", err)
 	}
-	// 注册后可解析（P3 扩展点——词形可见而非静默）。
+	// 注册后可解析（P3 扩展点——形态可见而非静默）。
 	RegisterProviderSubtype("gpu-machine")
 	if err := ValidateProviderSubtypeSpec(map[string]any{"type": "gpu-machine"}); err != nil {
 		t.Fatalf("注册后的自定义子类型应可解析，got %v", err)
 	}
 	// 既有子类型词（存量 Provider kind: openai）零翻转。
 	if err := ValidateProviderSubtypeSpec(map[string]any{"kind": "openai"}); err != nil {
-		t.Fatalf("存量 kind 词形不应被拦，got %v", err)
+		t.Fatalf("存量 kind 形态不应被拦，got %v", err)
 	}
 	// 双声明不一致=显式错误。
 	if err := ValidateProviderSubtypeSpec(map[string]any{"type": "machine", "kind": "openai"}); err == nil {
@@ -124,7 +124,7 @@ func TestProbeSSH_TCPListener(t *testing.T) {
 	if err := ProbeSSH("ssh://h", time.Second, func(network, addr string, d time.Duration) (net.Conn, error) {
 		return nil, errDialStub
 	}); err == nil || !strings.Contains(err.Error(), "ssh 探活") {
-		t.Fatalf("注入 dial 失败应透出探活词形，got %v", err)
+		t.Fatalf("注入 dial 失败应透出探活形态，got %v", err)
 	}
 }
 
@@ -148,7 +148,7 @@ func itoa(n int) string {
 
 func TestValidateRemoteRefs(t *testing.T) {
 	refs := []RemoteRef{{Provider: "n77"}}
-	// 解析器缺席=词形过（不误杀）。
+	// 解析器缺席=形态过（不误杀）。
 	if err := ValidateRemoteRefs(refs, nil); err != nil {
 		t.Fatalf("lookup 缺席应放行，got %v", err)
 	}
@@ -166,7 +166,7 @@ func TestValidateRemoteRefs(t *testing.T) {
 	if err := ValidateRemoteRefs(refs, func(string) (string, bool) { return ProviderSubtypeMachine, true }); err != nil {
 		t.Fatalf("指向 machine Provider 应过，got %v", err)
 	}
-	// 空 provider=词形拒绝。
+	// 空 provider=形态拒绝。
 	if err := ValidateRemoteRefs([]RemoteRef{{}}, nil); err == nil || !strings.Contains(err.Error(), "缺 provider") {
 		t.Fatalf("空 provider 应拒绝，got %v", err)
 	}
@@ -176,11 +176,11 @@ func TestRemoteRefsOfSpec(t *testing.T) {
 	spec := map[string]any{"remote": map[string]any{"provider": "n77"}}
 	refs := RemoteRefsOfSpec(spec)
 	if len(refs) != 1 || refs[0].Provider != "n77" {
-		t.Fatalf("map 词形解析错: %+v", refs)
+		t.Fatalf("map 形态解析错: %+v", refs)
 	}
 	spec = map[string]any{"remote": []any{map[string]any{"provider": "a"}, map[string]any{"provider": "b"}}}
 	if refs = RemoteRefsOfSpec(spec); len(refs) != 2 || refs[1].Provider != "b" {
-		t.Fatalf("[] 词形解析错: %+v", refs)
+		t.Fatalf("[] 形态解析错: %+v", refs)
 	}
 	if refs = RemoteRefsOfSpec(nil); refs != nil {
 		t.Fatal("空 spec 应零投影")
@@ -193,7 +193,7 @@ func TestMachineOfflineWordForm(t *testing.T) {
 		t.Fatalf("合法标注构造失败: %v", err)
 	}
 	if mk.WordForm != FailureMachineOffline {
-		t.Fatalf("词形错: %+v", mk)
+		t.Fatalf("形态错: %+v", mk)
 	}
 	if _, err := NewMachineOfflineMark("", "", "", ""); err == nil {
 		t.Fatal("缺 machine 名应拒绝——offline 必带 machine 标")

@@ -7,7 +7,7 @@
 //   - logout：生成 authentik end-session URL
 //
 // 与 core 控制台登录同源：ConnectOps 的 op 与 HTTP 路由（/v1/auth/*）复用同一个
-// usersys.Authentik 认证源实现——协议/凭据口径零复制。凭据只以 secret:/env: 引用词形
+// usersys.Authentik 认证源实现——协议/凭据口径零复制。凭据只以 secret:/env: 引用形态
 // 出现在 ConnectorOps spec.config（clientSecretRef），运行时经 connectors.ResolveSecret
 // 取值；声明面/params/result 永不携带明文。
 //

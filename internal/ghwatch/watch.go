@@ -1,21 +1,21 @@
 // Package ghwatch —— GitHub Issue 事件源内置化（2026-11-30 用户裁决：
-// 「gh 改成 cored 内置 scheme 读取配置。cored 自动拉起 event。在调用 gh-connect 的命令获得。
+// 「gh 改成 cored 内置 scheme 读取配置。cored 自动启动 event。在调用 gh-connect 的命令获得。
 // 其中循环肯定是 workflow 自己内部遍历 event 来的。其中有修改、记录 timer、触发 event、
 // 再调用 connectOps 的命令或 cli 获得完整数据。service systemctl 管理的都去掉」）。
 //
 // 职责边界（与外部 gh-watch 桥同语义、零引擎旁路）：
 //   - scheme 读取配置：spec.runtime.ghIssueWatch（interval/repos/label/state/seenPath/
-//     owner/maxPerPoll/pollTimeout/mode）——不读则不启动（关断=零轮询零事件，规则 10 保险丝同款）；
+//     owner/maxPerPoll/pollTimeout/mode）——不读则不启动（关断=零轮询零事件，规则 10 保险机制同款）；
 //   - 内部 timer 到点触发：patrol.Ticker/heartbeat 同款装配范式；
 //   - 数据经 connectops 契约：connectors.LookupOpsConnector("connectops-gh") Invoke
 //     "issue-list"（cli 或 http 由 ConnectorOps config.mode 声明——声明值注入零明文）；
 //   - 事件进总线同一条主干：source=connector（scheme eventTypes GhIssueEvent 行 source
 //     声明同源——服务侧判定审计事实）、dedupKey=gh-issue:<repo>:<num>（scheme 行同源）、
-//     involved=Repository/global/<repo>#<num>（watch 桥同词形）；进程内存幂等集 +
+//     involved=Repository/global/<repo>#<num>（watch 桥同形态）；进程内存幂等集 +
 //     可选 seen 文件持久化（重启不重放老 issue）。
 //
-// 断流修复（issue #175）：per-repo 错误隔离（单 repo 失败不再饿死整拍——旧实现循环内
-// 整体 return 是断流点）+ 每拍终了无条件 seen 落盘（部分成功拍重启零重放）+ 每拍观测锚
+// 断流修复（issue #175）：per-repo 错误隔离（单 repo 失败不再饿死整轮——旧实现循环内
+// 整体 return 是断流点）+ 每轮终了无条件 seen 落盘（部分成功轮重启零重放）+ 每轮观测锚
 // 与连续全失败升级告警（Stats() 可查——断流进行中可见、恢复即报）。详见 watch_stats.go。
 // 关断纪律：connectops-gh 缺席 / issue-list 不在声明集 / scheme 未注册 GhIssueEvent /
 // runtime.ghIssueWatch 缺席——任一即不启动，缺口经 stderr 装配锚可见（fail-closed）。
@@ -50,7 +50,7 @@ const EventSource = "connector"
 // ConnectorName 数据面连接器（cored 不 import 连接器仓——经注册表契约取用）。
 const ConnectorName = "connectops-gh"
 
-// DedupKey scheme GhIssueEvent 行声明词形 gh-issue:<repo>:<num>。
+// DedupKey scheme GhIssueEvent 行声明形态 gh-issue:<repo>:<num>。
 func DedupKey(repo string, number int) string {
 	return fmt.Sprintf("gh-issue:%s:%d", repo, number)
 }
@@ -65,9 +65,9 @@ type Config struct {
 	Owner    string   `json:"owner,omitempty" yaml:"owner,omitempty"`       // org（连接器 config.owner 已注入时可不填）
 	// MaxPerPoll 单轮最多发布事件数（防首次启动重放风暴；0=缺省 20）。
 	MaxPerPoll int `json:"maxPerPoll,omitempty" yaml:"maxPerPoll,omitempty"`
-	// PollTimeout 单拍数据面时限（Go duration；0=缺省 30s——cli 通道零自超时、http 通道
-	// client 超时随声明可长可短，单拍无界=挂死整个轮询 ticker（#205 连拍失败根因半边）；
-	// 到点取消=本拍显式失败下一拍照常，间隔节奏不丢拍）。
+	// PollTimeout 单轮数据面时限（Go duration；0=缺省 30s——cli 通道零自超时、http 通道
+	// client 超时随声明可长可短，单轮无界=挂死整个轮询 ticker（#205 连轮失败根因半边）；
+	// 到点取消=本轮显式失败下一轮照常，间隔节奏不丢轮）。
 	PollTimeout string `json:"pollTimeout,omitempty" yaml:"pollTimeout,omitempty"`
 	// SecretRef GH 凭据声明引用（issue #329：secretRef: cored-gh-token——经 provider/secrets-db
 	// 解析，零裸 env 依赖；空=兼容期 env 降级）。
@@ -120,8 +120,8 @@ func ghIssueWatchConfig(runtime map[string]any) (Config, bool) {
 }
 
 // DeriveOwner 从 ghwatch 的 repo 列表推导 owner（issue #329：params/config.owner 未声明时，
-// repo 词形 owner/repo 的前段即 org；裸 repo 名无 owner 信息=空串，交 connector config.owner
-// 兜底，不再因缺 owner 空转）。生产形如 friddle-self-recursive-agent/core_system_workservice。
+// repo 形态 owner/repo 的前段即 org；裸 repo 名无 owner 信息=空串，交 connector config.owner
+// 兜底，不再因缺 owner 空运行）。生产形如 friddle-self-recursive-agent/core_system_workservice。
 func DeriveOwner(repos []string) string {
 	for _, r := range repos {
 		parts := strings.SplitN(strings.TrimSpace(r), "/", 2)
@@ -246,7 +246,7 @@ type Watcher struct {
 	st pollStatsAccum // 断流观测累计（issue #175——Stats() 投影源）
 }
 
-// pollStatsAccum 跨拍累计（w.mu 保护）。
+// pollStatsAccum 跨轮累计（w.mu 保护）。
 type pollStatsAccum struct {
 	Polls         int64
 	Events        int64
@@ -352,8 +352,8 @@ func (w *Watcher) save() {
 	_ = os.Rename(tmp, w.state)
 }
 
-// PollBudget 单拍数据面时限（#205：cli 通道零自超时、http 通道 client 超时随声明面漂移——
-// 单拍无界=挂死轮询 ticker 零食入；缺省 30s 给足 issue-list 常规秒级余量，显式声明可覆盖）。
+// PollBudget 单轮数据面时限（#205：cli 通道零自超时、http 通道 client 超时随声明面漂移——
+// 单轮无界=挂死轮询 ticker 零食入；缺省 30s 给足 issue-list 常规秒级余量，显式声明可覆盖）。
 func (w *Watcher) PollBudget() time.Duration {
 	if strings.TrimSpace(w.cfg.PollTimeout) == "" {
 		return 30 * time.Second
@@ -365,18 +365,18 @@ func (w *Watcher) PollBudget() time.Duration {
 	return d
 }
 
-// PollOnce 一轮扫描发布（返回本拍新产事件 dedupKey；兼容签名——内部走带统计实现）。
-// 发布失败不落 seen——下拍重试该条；per-repo 错误隔离（单 repo 失败注记继续）；
-// 每拍终了无条件 seen 落盘；单拍受 PollBudget 限幅（#205）。
+// PollOnce 一轮扫描发布（返回本轮新产事件 dedupKey；兼容签名——内部走带统计实现）。
+// 发布失败不落 seen——下轮重试该条；per-repo 错误隔离（单 repo 失败注记继续）；
+// 每轮终了无条件 seen 落盘；单轮受 PollBudget 限幅（#205）。
 func (w *Watcher) PollOnce(ctx context.Context) ([]string, error) {
 	keys, _, err := w.PollOnceTyped(ctx)
 	return keys, err
 }
 
-// Run 常驻轮询（ctx 取消退场）。两套韧性面并存：#205 连败熔断退避（连拍全失败≥3 跳拍
+// Run 常驻轮询（ctx 取消退场）。两套韧性面并存：#205 连败熔断退避（连轮全失败≥3 跳轮
 // interval×2^k 封顶 10min，成功归零，失败行旁挂 channelDiagnosis 通道事实）+
-// #175 per-repo 隔离观测锚（每拍摘要 polled/new/seen/filtered + per-repo 错误；
-// 断流进行中每拍升级告警；恢复即报 recovered）。
+// #175 per-repo 隔离观测锚（每轮摘要 polled/new/seen/filtered + per-repo 错误；
+// 断流进行中每轮升级告警；恢复即报 recovered）。
 func (w *Watcher) Run(ctx context.Context, logf func(string, ...any)) {
 	if logf == nil {
 		logf = func(string, ...any) {}
@@ -402,29 +402,29 @@ func (w *Watcher) Run(ctx context.Context, logf func(string, ...any)) {
 			t0 = time.Now()
 			keys, ps, err := w.PollOnceTyped(ctx)
 			if ps.Recovered {
-				logf("ghwatch: 断流恢复（连续失败 %d 拍后本拍恢复；新产 %d 条）", ps.PrevFail, ps.New)
+				logf("ghwatch: 断流恢复（连续失败 %d 轮后本轮恢复；新产 %d 条）", ps.PrevFail, ps.New)
 			}
 			if err != nil || len(ps.Errors) > 0 {
 				failStreak++
 				if failStreak == 3 {
-					logf("ghwatch: 连败 %d 拍=熔断退避（跳拍 interval×2^k 封顶 10min；通道面 %s）", failStreak, w.credDiagnosis())
+					logf("ghwatch: 连败 %d 轮=熔断退避（跳轮 interval×2^k 封顶 10min；通道面 %s）", failStreak, w.credDiagnosis())
 				}
-				logf("ghwatch: 本拍失败（连败 %d；通道面 %s）: %v", failStreak, w.credDiagnosis(), err)
+				logf("ghwatch: 本轮失败（连败 %d；通道面 %s）: %v", failStreak, w.credDiagnosis(), err)
 			} else {
 				failStreak = 0
 			}
 			if ps.ConsecFail > 0 {
-				// 断流进行中：升级告警锚（每拍可见——不再静默吞拍）。
-				logf("ghwatch: 连续 %d 拍全 repo 失败（事件源断流进行中，repo=%v）: %v",
+				// 断流进行中：升级告警锚（每轮可见——不再静默吞轮）。
+				logf("ghwatch: 连续 %d 轮全 repo 失败（事件源断流进行中，repo=%v）: %v",
 					ps.ConsecFail, w.Stats().RepoFailLast, ps.Errors)
 				continue
 			}
 			if err != nil || len(ps.Errors) > 0 {
-				logf("ghwatch: 本拍部分失败（new=%d polled=%d errors=%v；下拍重试失败项）: %v",
+				logf("ghwatch: 本轮部分失败（new=%d polled=%d errors=%v；下轮重试失败项）: %v",
 					ps.New, ps.Polled, ps.Errors, err)
 			}
 			if ps.New > 0 {
-				logf("ghwatch: 本拍发布 %d 条（polled=%d seen跳过=%d 过滤=%d）: %v",
+				logf("ghwatch: 本轮发布 %d 条（polled=%d seen跳过=%d 过滤=%d）: %v",
 					ps.New, ps.Polled, ps.SeenSkips, ps.Filtered, keys)
 			}
 		}
@@ -432,7 +432,7 @@ func (w *Watcher) Run(ctx context.Context, logf func(string, ...any)) {
 }
 
 // channelDiagnosis 连接器通道事实一行（缺口自证零网络探查——执行面：mode 声明词 +
-// gh CLI 是否在 PATH + GH_TOKEN env 是否在场；只出事实词形零值不落日志，provider.md 规则 2）。
+// gh CLI 是否在 PATH + GH_TOKEN env 是否在场；只出事实形态零值不落日志，provider.md 规则 2）。
 // 本进程 env 即 cored 进程 env——cli 报 http 误导的根因在这里一眼可见。
 func channelDiagnosis() string {
 	mode := ""
@@ -458,7 +458,7 @@ func channelDiagnosis() string {
 }
 
 // credDiagnosis 通道事实 + 凭据面来源（#329：secretRef 正规通路 / env 降级注记显式可见；
-// token 值永不落日志——只出来源词形）。
+// token 值永不落日志——只出来源形态）。
 func (w *Watcher) credDiagnosis() string {
 	base := channelDiagnosis()
 	_, note, err := w.cred.Token()

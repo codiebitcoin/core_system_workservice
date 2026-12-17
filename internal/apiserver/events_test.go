@@ -155,7 +155,7 @@ func TestEventsInjectValidationGates(t *testing.T) {
 }
 
 func TestEventsInjectPermissionDomainSeparate(t *testing.T) {
-	perm := permission.NewLoadedSystem() // #455：装载=内置 seed 在册（global/admin 词形可判）
+	perm := permission.NewLoadedSystem() // #455：装载=内置 seed 在册（global/admin 形态可判）
 	if err := perm.LoadObjects([]permission.ObjectDoc{
 		{Kind: "Role", Name: "ev-publisher", Scope: "global", Content: []byte(evPublisherRole)},
 		{Kind: "Role", Name: "fixture-dev", Scope: "global", Content: []byte(fixtureDevRole)},

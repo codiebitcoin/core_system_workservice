@@ -1,6 +1,6 @@
 // rebind.go apply 事件驱动热重绑（v0.47，event.md 规则 13 注记；console-adoption.md §1.18
 // R-4）：阈值声明面的生效面收口——装配期一次枚举（v0.33/v0.45 段）只是初值，此后绑定表随
-// apply 落库热替换，免重启。触发面=DocApplied（与 apply 落库同一条总线主干零旁路——落库
+// apply 入库热替换，免重启。触发面=DocApplied（与 apply 入库同一条总线主干零旁路——入库
 // 必发，apply.md rule 1），involved kind=WorkService 精确过滤（阈值声明面只在 WorkService
 // 对象 observation.metrics——其他对象 apply 零无效重枚举）。重绑目标=最新面：连续变更积压
 // 排干后一次重枚举（合并语义——不逐事件重做）；枚举失败=保旧表+告警回调+下次 apply 重试

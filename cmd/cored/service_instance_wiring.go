@@ -11,7 +11,7 @@
 //
 // 边界：repo 缺席=零翻转（诚实缺席不编造实例）；ServiceDesc 解析缺席=不写（不知道 scope
 // 不发明）；写失败只 stderr 注记不翻转 spawn/续行（登记是附带动作非闸门——wbRecordSessionWriteback
-// 同口径）。同拍并发 upsert 以乐观锁冲突重读一次兜底，仍冲突=放弃本拍（下一拍心跳再续）。
+// 同口径）。同轮并发 upsert 以乐观锁冲突重读一次兜底，仍冲突=放弃本轮（下一轮心跳再续）。
 package main
 
 import (
@@ -29,7 +29,7 @@ import (
 type instanceRegistrar func(rec workflow.ServiceSpawnRecord, session string) error
 
 // serviceInstanceDoc ServiceInstance 现实面文档形状（status.lastHeartbeat/lastSession/
-// lastRun/lastWorkflow 为本接线面的真账键——attention/健康探针读同一词形）。
+// lastRun/lastWorkflow 为本接线面的真账键——attention/健康探针读同一形态）。
 type serviceInstanceDoc struct {
 	APIVersion string `yaml:"apiVersion"`
 	Kind       string `yaml:"kind"`
@@ -105,13 +105,13 @@ func serviceDescAnchor(repo repository.Repository, service string) (scope string
 	return scope, agentRefs, scope != ""
 }
 
-// upsertServiceInstance spawn 受理/回执的现实面落账（issue #392）：实例缺席=新建（phase=
+// upsertServiceInstance spawn 受理/回执的现实面入库（issue #392）：实例缺席=新建（phase=
 // Running，fieldManager=spawn-bridge，lastHeartbeat=此刻）；在册=只续 status（lastHeartbeat/
 // lastSession/lastRun/lastWorkflow）不动 spec/labels 声明面。写失败=错误返回（调用方注记
 // 不翻转派发）。
 func upsertServiceInstance(repo repository.Repository, service, session string, rec workflow.ServiceSpawnRecord) error {
 	if repo == nil {
-		return nil // 零翻转：库缺席=诚实缺席（不发明实例冒充现实）
+		return nil // 零翻转：库缺席=诚实缺席（不发明实例谎称现实）
 	}
 	scope, agentRefs, ok := serviceDescAnchor(repo, service)
 	if !ok {
@@ -141,7 +141,7 @@ func upsertServiceInstance(repo repository.Repository, service, session string, 
 		}
 		return b
 	}
-	// 读-改-写（乐观锁随 RV——冲突=重读一次，仍冲突=放弃本拍，下一拍心跳再续）。
+	// 读-改-写（乐观锁随 RV——冲突=重读一次，仍冲突=放弃本轮，下一轮心跳再续）。
 	for attempt := 0; attempt < 2; attempt++ {
 		existing, err := repo.Get(ctx, "ServiceInstance", scope, service)
 		if err != nil || existing == nil {

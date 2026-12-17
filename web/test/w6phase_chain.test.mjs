@@ -1,4 +1,4 @@
-// w6phase_chain.test.mjs —— #87 相位链拓扑机械锚（run255 活体）：
+// w6phase_chain.test.mjs —— #87 相位链拓扑机械锚（run255 实际）：
 // ① 父/子 phases 顺序拼接按相位词去重保序（Planning 4/7 归一）；
 // ② 终态相位（声明表最后相位）在链上并标（终态）；
 // ③ 阶段序号连续、零重复编号；
@@ -10,7 +10,7 @@ import {
   wfPhaseChain, phaseGraphHtml, wfRunSpecNodes, wfRunNodesGraphHtml,
 } from '../src/screens/workflow-parts.js'
 
-// run255 观测：父链 6 站 ∪ 子链 4 站顺序拼接（Planning 重复两处），终态 Feedback 被截在 run.phases 之外。
+// run255 观测：父流程 6 站 ∪ 子流程 4 站顺序拼接（Planning 重复两处），终态 Feedback 被截在 run.phases 之外。
 const R255 = [
   'Idle', 'Analyzing', 'AwaitingApproval', 'Planning', 'Reporting', 'Releasing',
   'Planning', 'Executing', 'Verifying', 'Deploying',
@@ -89,7 +89,7 @@ test('w6phase ⑥run 详情节点链：run.nodes 截断按声明表末相位补�
   const run = { workflow: 'gh-issue-trigger', run: 255, phase: 'Feedback', status: 'converged', history: [] }
   const wf = { spec: { phases: DECL } }
   const truncated = wfRunSpecNodes({ ...run, nodes: [{ name: 'a', phase: 'Idle' }, { name: 'b', phase: 'Planning' }] }, wf)
-  assert.ok(truncated.some((n) => n.phase === 'Feedback'), '子链落点缺席时按声明表补终态节点')
+  assert.ok(truncated.some((n) => n.phase === 'Feedback'), '子流程落点缺席时按声明表补终态节点')
   assert.equal(truncated.find((n) => n.phase === 'Feedback').title, '终态', '仅相位词+终态标题，不编造节点细节')
   const html = wfRunNodesGraphHtml(run, truncated, null)
   const seqs = seqOf(html, 'data-rn-seq')

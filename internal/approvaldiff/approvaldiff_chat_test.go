@@ -39,7 +39,7 @@ func TestChatTransient502Backoff(t *testing.T) {
 	}
 }
 
-// TestChatTransientLimitEscalates 重试上限产 Escalate 失败词形（绝不静默编造/退进程）。
+// TestChatTransientLimitEscalates 重试上限产 Escalate 失败形态（绝不静默编造/退进程）。
 func TestChatTransientLimitEscalates(t *testing.T) {
 	attempts := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -54,12 +54,12 @@ func TestChatTransientLimitEscalates(t *testing.T) {
 		t.Fatalf("attempts=%d，要上限 %d", attempts, chatAttempts)
 	}
 	if !strings.Contains(got, "Escalate") || !strings.Contains(got, "判决不编造") {
-		t.Fatalf("上限后=%q，要 Escalate + 不编造词形", got)
+		t.Fatalf("上限后=%q，要 Escalate + 不编造形态", got)
 	}
 }
 
 // TestChatBodyCodeZeroEmptyIsTransient HTTP 200 但 body=code:0 + 空 reply 同样归一瞬态，
-// 不能因为状态码绿就当成功（网关病征的第二种词形）。
+// 不能因为状态码绿就当成功（网关病征的第二种形态）。
 func TestChatBodyCodeZeroEmptyIsTransient(t *testing.T) {
 	attempts := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -94,6 +94,6 @@ func TestChatNonTransientNoRetry(t *testing.T) {
 		t.Fatalf("attempts=%d，非瞬态不重试", attempts)
 	}
 	if !strings.Contains(got, "响应不可解析") {
-		t.Fatalf("got=%q，要不可解析失败词形", got)
+		t.Fatalf("got=%q，要不可解析失败形态", got)
 	}
 }

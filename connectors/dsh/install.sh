@@ -4,9 +4,9 @@
 #   ./install.sh              # 安装到 ~/bin（缺省）
 #   DEST=/path ./install.sh   # 显式目标目录
 # 语义：
-#   ① 已装文件与仓内一致 → skip（幂等，不无谓换装）；
+#   ① 已装文件与仓内一致 → skip（幂等，不无谓替换部署）；
 #   ② 已装文件与仓内不一致 → 先留 .bak-<前16hash> 再覆盖（部署侧手工热改可回溯——
-#      .bak-312 同词形；不留痕的覆盖=热改丢失）；
+#      .bak-312 同形态；不留痕的覆盖=热改丢失）；
 #   ③ 装完打印逐文件 sha256 对账行（人工可核；机器对账走 cored 启动指纹巡检）。
 # 配套：cored 启动时按 fingerprints317 对账部署面（漂移=告警日志，缺口可见）。
 set -euo pipefail
@@ -30,4 +30,4 @@ for f in $ARTIFACTS; do
   install -m 755 "$SRC/$f" "$DEST/$f"
   echo "install: $f 已安装 sha256=${want:0:16} → $DEST/$f"
 done
-echo "install: 完成（部署面已对齐仓内 pin；指纹对账=cored 启动巡检日志 fingerprints317 词形）"
+echo "install: 完成（部署面已对齐仓内 pin；指纹对账=cored 启动巡检日志 fingerprints317 形态）"

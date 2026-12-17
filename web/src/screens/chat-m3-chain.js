@@ -5,7 +5,7 @@
  * ——用户在 chat 里能看到文档改动引发的下游全链」。
  *
  * 数据面：GET /v1/events（DocApplied / CodeDiffReport 归档行）+ GET /v1/runs（doc-update-loop
- * 子链）——本模块只做**已发生事实的投影**，不猜结论不编造链接：缺席段显式「等待」词形；
+ * 子流程）——本模块只做**已发生事实的投影**，不猜结论不编造链接：缺席段显式「等待」形态；
  * 结论只取事件 Decision 字段的 needs-code-update|no-code-impact 两值；builtin-devops-core
  * 链接只在结论=needs-code-update 且子 run 在册时出现（有 run 号才给深链）。
  *
@@ -39,7 +39,7 @@ export function normalizeChainAnchor(events, runs, docHref) {
   };
 }
 
-/** 单步词形（等待/进行中/已完成——不把缺席冒充完成）。 */
+/** 单步形态（等待/进行中/已完成——不把缺席谎称完成）。 */
 function stepHtml(label, state, detail) {
   const cls = state === 'done' ? 'ok' : state === 'active' ? 'warn' : 'mute';
   return '<span class="mini-row"><span class="h-title">' + esc(label) + '</span> ' +

@@ -100,7 +100,7 @@ export function render(el, ctx) {
   // 2026-12-17 用户实证「Agent 会话点进去看不到 session」：dsh service 会话（developer-system
   // 等）不是 sessionchat chat 会话——/v1/chat/sessions 404。回落查 SessionLog 原始归档
   // （run 页 rawSessions 卡同源），转录渲染零分叉。归档名候选：chip 深链带 logs=（服务器
-  // 落稿词形 session-raw-run<N>-<node> 优先），缺席退化 session-raw-<sid> 两试（不编造）。
+  // 写入形态 session-raw-run<N>-<node> 优先），缺席退化 session-raw-<sid> 两试（不编造）。
   const logCandidates = (() => {
     try {
       const q = new URLSearchParams(String(globalThis.location?.hash || '').split('?')[1] || '');

@@ -9,11 +9,11 @@
 // 门的两轴（判定器纯函数，注入点=DeliveryOptions.PhaseGate——送达面零 RunLog 耦合，
 // 装配层经 NotifyPhaseGate 接线）：
 //  1. **人注意终态族**（事件轴）：ApprovalNeeded（审批提升=相位机停在闸锚等人）、
-//     Escalate（升级=相位处置权移交）、HeartbeatLost（心跳丢失=agent 现势终态故障）——
+//     Escalate（升级=相位处置权移交）、HeartbeatLost（心跳丢失=agent 当前终态故障）——
 //     三型是 builtin dispatch 表通知族权威行（scheme.yaml dispatch），天然相位终态/人注意
 //     事实，恒放行（builtin 本体不动——闸不稀释既有通知路由语义）；
 //  2. **run 相位终态背书**（run 轴）：其余事件（DocApplied 等进度事实）放行须 involved
-//     owner 的现势 run 相位已达终态——序列尾（Report 相位完成=推进拍落地）或终点锚
+//     owner 的当前 run 相位已达终态——序列尾（Report 相位完成=推进轮落地）或终点锚
 //     （failed=RunFailed 迁移终点语义）。无 run/相位未投影/中途/挂起=无终态证据，一律拦
 //     （fail-closed：无证据不通知——apply ≠ 阶段完成）。
 //
@@ -62,7 +62,7 @@ func NotifyPushTypes() map[string]bool {
 var notifyTerminalTypes = map[string]bool{
 	"ApprovalNeeded": true, // 审批提升：相位机停在闸锚等人（run 域挂起面同源词汇）
 	"Escalate":       true, // 升级：处置权移交（onEscalate 策略面同源词汇）
-	"HeartbeatLost":  true, // 心跳丢失：agent 现势终态故障（error 级人注意事实）
+	"HeartbeatLost":  true, // 心跳丢失：agent 当前终态故障（error 级人注意事实）
 	"SessionStalled": true, // 会话停滞（KI-003，v0.54 收编）：人注意活性终态事实——notification.md 规则 5 声明面同源（恒放行，cc 旁路 bind 通知受理）
 }
 
@@ -71,9 +71,9 @@ func NotifyTerminalType(typ string) bool { return notifyTerminalTypes[typ] }
 
 // PhaseTerminal run 相位终态判定（run 轴判别器）：
 //   - status=failed：终点锚（RunFailed 即迁移终点语义，run.go 落点口径）——终态；
-//   - status=running ∧ phase=声明序列尾：推进拍走满声明序列（Report 相位完成）——终态；
+//   - status=running ∧ phase=声明序列尾：推进轮走满声明序列（Report 相位完成）——终态；
 //   - 其余（triggered 无相位投影/suspended 闸锚挂起/running 中途）：无终态证据——非终态
-//     （挂起面等人事实已由 ApprovalNeeded 事件轴承载，run 轴不重复放行）。
+//     （挂起面等待人工事实已由 ApprovalNeeded 事件轴承载，run 轴不重复放行）。
 func (rec RunRecord) PhaseTerminal() bool {
 	if rec.Status == RunFailed {
 		return true
@@ -85,10 +85,10 @@ func (rec RunRecord) PhaseTerminal() bool {
 	return false
 }
 
-// TerminalRunFor owner 的现势 run（环内该 owner 最新一条）与其相位终态判定。
-// 环内无该 owner 的 run → ok=false（无 run 证据面）。扫描旧→新取末条命中=现势 run
-// （与 ResumeSignal「锚最新 run=现势 run」同一口径，维度换成 owner）。
-// 须在锁内调用（RunLog.mu）——导出包装 TerminalRunOf 加锁后调用本方法。
+// TerminalRunFor owner 的当前 run（环内该 owner 最新一条）与其相位终态判定。
+// 环内无该 owner 的 run → ok=false（无 run 证据面）。扫描旧→新取末条命中=当前 run
+// （与 ResumeSignal「锚最新 run=当前 run」同一口径，维度换成 owner）。
+// 须在锁内调用（RunLog.mu）——导产出包装 TerminalRunOf 加锁后调用本方法。
 func (r *RunLog) terminalRunForLocked(owner string) (RunRecord, bool) {
 	for i := len(r.ring) - 1; i >= 0; i-- {
 		if r.ring[i].Owner == owner {
@@ -98,7 +98,7 @@ func (r *RunLog) terminalRunForLocked(owner string) (RunRecord, bool) {
 	return RunRecord{}, false
 }
 
-// TerminalRunOf owner 的现势 run 相位终态判定（并发安全查询包装）。
+// TerminalRunOf owner 的当前 run 相位终态判定（并发安全查询包装）。
 // owner 解析口径=ownerOf（involved scope 根 systems/<s>→<s>）——与 run 落点留痕的 Owner
 // 字段同源（rec.Owner=命中行谓词的解析值）。
 func (r *RunLog) TerminalRunOf(owner string) (RunRecord, bool) {
@@ -108,7 +108,7 @@ func (r *RunLog) TerminalRunOf(owner string) (RunRecord, bool) {
 }
 
 // NotifyPhaseGate 装配层缺省阶段门（两轴判定器，见包注释）：人注意终态族放行；其余事件查
-// involved owner 现势 run 相位终态背书。runs=nil=无 run 证据面 → 非终态族一律拦
+// involved owner 当前 run 相位终态背书。runs=nil=无 run 证据面 → 非终态族一律拦
 // （fail-closed——只读装配/无 run 面部署下进度事实零通知，与 KI-001 根因 4 同口径）。
 // 返回值直接注入 DeliveryOptions.PhaseGate；nil 参数返回的谓词对终态族仍放行
 // （人注意事实不因 run 面缺席而静默——HeartbeatLost 在无 run 面部署同样要送到人）。

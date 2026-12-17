@@ -1,4 +1,4 @@
-// designdoc_apply_test.go —— issue #350 回归：DesignDoc 草稿 apply 全链（draft→apply→落稿
+// designdoc_apply_test.go —— issue #350 回归：DesignDoc 草稿 apply 全链（draft→apply→写入
 // 设计仓 git 假面成功→清稿）+ 真野 kind 仍被拒（野对象闸语义保持）。
 package apply
 
@@ -13,7 +13,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/permission"
 )
 
-// fakeDesignApplier 设计文档落稿假面（记录请求；sha 恒 "head1"=命中乐观锁基准）。
+// fakeDesignApplier 设计文档写入假面（记录请求；sha 恒 "head1"=命中乐观锁基准）。
 type fakeDesignApplier struct {
 	readErr  error
 	lastReq  docrepo.ApplyRequest
@@ -56,7 +56,7 @@ func designEngine(t *testing.T, da DesignDocApplier) *Engine {
 
 const designDraftBody = "# 规则补全草稿\n\n<!-- provenance: issue=350 -->\n"
 
-// TestDesignDocDraftApplyChain 全链：draft → ApplyDraft → docrepo 假面落稿成功 → 清稿。
+// TestDesignDocDraftApplyChain 全链：draft → ApplyDraft → docrepo 假面写入成功 → 清稿。
 func TestDesignDocDraftApplyChain(t *testing.T) {
 	fa := &fakeDesignApplier{action: "update"}
 	e := designEngine(t, fa)
@@ -74,7 +74,7 @@ func TestDesignDocDraftApplyChain(t *testing.T) {
 		t.Fatalf("action=%s, 要 update", res.Action)
 	}
 	if fa.lastReq.Repo != "core_design" || fa.lastReq.Path != "concepts/rule/rule_ctx.md" {
-		t.Fatalf("落稿目标漂移: %+v", fa.lastReq)
+		t.Fatalf("写入目标漂移: %+v", fa.lastReq)
 	}
 	if string(fa.lastReq.Content) != designDraftBody {
 		t.Fatalf("正文漂移: %q", fa.lastReq.Content)
@@ -125,11 +125,11 @@ func TestDesignDocDraftApplyRejectKeepsDraft(t *testing.T) {
 	}
 }
 
-// TestDesignDocFaceMissingGivesWayOut 装配缺席：DesignDocs 无落稿能力 → 拒绝并给出去路。
+// TestDesignDocFaceMissingGivesWayOut 装配缺席：DesignDocs 无写入能力 → 拒绝并给出去路。
 func TestDesignDocFaceMissingGivesWayOut(t *testing.T) {
 	fa := &fakeDesignApplier{action: "update"}
 	e := designEngine(t, fa)
-	e.DesignDocs = lister{} // 仅清单读面、无落稿能力=装配缺席
+	e.DesignDocs = lister{} // 仅清单读面、无写入能力=装配缺席
 	if err := e.Drafts.Put(&draft.Draft{Kind: docrepo.DraftKind, Scope: "r", Name: "a.md", Content: []byte(designDraftBody), FieldManager: "console:approve"}); err != nil {
 		t.Fatalf("Put: %v", err)
 	}

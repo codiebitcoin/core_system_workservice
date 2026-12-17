@@ -2,7 +2,7 @@
  * 权威：D systems/builtin/deploy-system/deploy-design.md §rollout（healthGate/versionGate）、
  * I impl/deploy-system.md §7（healthprobe / version op 结果形状）。
  *
- * 两个 op 都由 W connectors/deployhealth 执行；本文件只把调用结果归一成可上屏视图，
+ * 两个 op 都由 W connectors/deployhealth 执行；本文件只把调用结果归一成可展示视图，
  * 不造请求、不补值、不把"没证据"当通过（对齐 independence.md：unverified 是独立结论）。
  * 路由只作声明：main.js 本波由其他 agent 占用，本文件不修改任何既有路由/屏幕文件。 */
 

@@ -2,7 +2,7 @@
 //
 // 根因：runs face 默认只回引擎内存环（容量 256，旧 run 被挤出席），持久层
 // rt_run_records 才是全量账（启动装载/写穿透已有）。console 审批页 pendingItems 的
-// kind='run' 卡唯一带批准按钮，读本面——环外 suspended/AwaitingApproval run 缺席即不可批，
+// kind='run' 卡唯一带批准按钮，读本面——运行环外 suspended/AwaitingApproval run 缺席即不可批，
 // 494/508 挂死 2h 的现场签名。
 //
 // 修法：默认读面 = 持久投影为基线 ∪ 内存热数据覆盖（同 run 号内存行优先）；source=store
@@ -45,8 +45,8 @@ func listAllRunRows(store RunRecordStore) ([]runtimestore.RunRow, error) {
 }
 
 // mergedRunState 内存 run 环 ∪ 持久 rt_run_records 合并投影（#182）：
-//   - 持久行=全量基线（环外历史/跨进程 run 不再缺席）；
-//   - 内存行=热数据覆盖（同 run 号以环内最新词形为准——推进/审批/会话回填不落旧值）；
+//   - 持久行=全量基线（运行环外历史/跨进程 run 不再缺席）；
+//   - 内存行=热数据覆盖（同 run 号以环内最新形态为准——推进/审批/会话回填不落旧值）；
 //   - 按 run 升序重排（runsPayload 的旧→新序契约不变）。
 //
 // store 缺席/读失败=内存基线原样返回（读面降级不吞环内数据——与 face 503 防御面同口径）。

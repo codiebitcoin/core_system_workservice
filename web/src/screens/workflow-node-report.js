@@ -10,10 +10,10 @@ import { t as tr } from '../core/i18n.js';
 function kebabName(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
 export const engineInnerDocName = (node, runNo) => 'inneragent-' + kebabName(node) + '-run' + Number(runNo || 0);
 
-/* #273 落稿真值词形（与 internal/approvaldiff/runner.go slugKey/anchorSlug 同源对齐）：
- * inner agent 落稿名=inneragent-<node.Name>-<slugKey(run.Involved)>（run 形 -run<N> 仅 merge 用）；
+/* #273 写入真值形态（与 internal/approvaldiff/runner.go slugKey/anchorSlug 同源对齐）：
+ * inner agent 写入名=inneragent-<node.Name>-<slugKey(run.Involved)>（run 形 -run<N> 仅 merge 用）；
  * doc-apply 计划项稿=inneragent-<node.Name>-<anchorSlug(involved,run)>-<slugKey(item.Key)>。
- * 前端推导两词形都给，在册校验只留真在册——词形缺席。 */
+ * 前端推导两形态都给，在册校验只留真在册——形态缺席。 */
 
 /** Go slugKey 同源：小写、保留 [a-z0-9.]、其余折叠单 '-'、40 字符闸、首尾 "-." 剔除、空=item。 */
 export function slugKeyOf(k) {
@@ -42,12 +42,12 @@ export function anchorSlugOf(involved, runNo) {
   return out || 'run' + Number(runNo || 0);
 }
 
-/** inner agent 锚命名落稿名（runInner 单点）：inneragent-<node 原词>-<slugKey(involved)>。 */
+/** inner agent 锚命名写入名（runInner 单点）：inneragent-<node 原词>-<slugKey(involved)>。 */
 export function innerAgentAnchorDocName(node, involved) {
   return 'inneragent-' + String(node || '').trim() + '-' + slugKeyOf(involved);
 }
 
-/** doc-apply 计划项落稿名：inneragent-<node>-<anchorSlug>-<slugKey(itemKey)>。 */
+/** doc-apply 计划项写入名：inneragent-<node>-<anchorSlug>-<slugKey(itemKey)>。 */
 export function innerAgentPlanItemDocName(node, involved, runNo, itemKey) {
   return 'inneragent-' + String(node || '').trim() + '-' + anchorSlugOf(involved, runNo) + '-' + slugKeyOf(itemKey);
 }
@@ -74,7 +74,7 @@ export const WF_NODE_REPORT_RULES = [
   { face: 'agent', test: (n) => !n.unit && String(n.executor).toLowerCase() === 'inner' },
   { face: 'nodeExecute', test: (n) => !n.unit && /^(repo-)?push|release|deploy/.test(String(n.name).toLowerCase()) },
 ];
-/** 节点报告面判别（纯函数）：声明规则顺序命中；agent 判据先于 judge 词形说明见规则表。 */
+/** 节点报告面判别（纯函数）：声明规则顺序命中；agent 判据先于 judge 形态说明见规则表。 */
 export function wfNodeReportFace(node) {
   const n = node || {};
   const norm = { unit: String(n.unit || '').toLowerCase(), name: String(n.name || n.key || ''), phase: String(n.phase || ''), executor: String(n.executor || '') };
@@ -113,7 +113,7 @@ export function wfNodeHistoryRows(run, node) {
 function sessionChipHtml(sid) {
   const s = String(sid || '');
   if (!/^session[-_]/i.test(s)) {
-    return '<span class="small faint">' + esc(tr('运行 session 锚缺席——agent 未拉起会话或旧代 run 未记录（不编造转录）。')) + '</span>';
+    return '<span class="small faint">' + esc(tr('运行 session 锚缺席——agent 未启动会话或旧代 run 未记录（不编造转录）。')) + '</span>';
   }
   return chipGo(tr('运行 session ') + trunc(s, 28), 'session/' + encodeURIComponent(s), 'acc', true, tr('实时转录（只读）'));
 }

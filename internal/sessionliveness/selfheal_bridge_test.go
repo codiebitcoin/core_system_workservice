@@ -1,5 +1,5 @@
 // selfheal_bridge_test.go —— v0.56 R-10 自愈注入桥真实接线单测（agent-session.md §7/§8：
-// 注入停滞→watchdog 第一动作=sessionController.prompt 注入「继续」（healed-by-beat 词形留痕）
+// 注入停滞→watchdog 第一动作=sessionController.prompt 注入「继续」（healed-by-beat 形态留痕）
 // ∧失败继续上报绝不静默∧纯观测部署（healed-self）回归不破∧判定面自续租禁入）。
 package sessionliveness
 
@@ -37,14 +37,14 @@ func (f *fakeBridge) Bounce(sessionID string) error {
 func (f *fakeBridge) InjectWord() string { return f.word }
 
 // L58-01 桥接线：注入停滞→第一动作经桥注入固定词「继续」∧注入受理落观测续租行
-// （phase 词=inject-continue 等价词形：last_action 前缀注入）∧恢复=会话侧真实推进心跳
-// （healed-by-beat 词形——attempts 清零+SessionHealed）∧纯观测词形（无桥）回归不破。
+// （phase 词=inject-continue 等价形态：last_action 前缀注入）∧恢复=会话侧真实推进心跳
+// （healed-by-beat 形态——attempts 清零+SessionHealed）∧纯观测形态（无桥）回归不破。
 func TestSelfHealBridgeInjectsContinue(t *testing.T) {
 	h := newHarness(t, time.Minute, 10*time.Minute)
 	br := &fakeBridge{word: DefaultHealWord}
 	h.w.SetSelfHealBridge(br)
 	if h.w.SelfHealV != br {
-		t.Fatal("SetSelfHealBridge 未装配（SelfHealV 词形缺席）")
+		t.Fatal("SetSelfHealBridge 未装配（SelfHealV 形态缺席）")
 	}
 	if err := h.w.Beat(Heartbeat{SessionID: "s1"}); err != nil {
 		t.Fatal(err)
@@ -63,14 +63,14 @@ func TestSelfHealBridgeInjectsContinue(t *testing.T) {
 		t.Fatalf("注入受理观测续租行缺席：%+v", hb)
 	}
 	if h.emitted(TypeSessionHealed) {
-		t.Fatal("注入受理即记 SessionHealed=冒充恢复（恢复判据=会话侧真实推进心跳）")
+		t.Fatal("注入受理即记 SessionHealed=谎称恢复（恢复判据=会话侧真实推进心跳）")
 	}
 	// 会话侧真实推进心跳（source=watchdog 不可经 HTTP 面——此处直注 Beat）→ healed-by-beat。
 	if err := h.w.Beat(Heartbeat{SessionID: "s1", Phase: "phase-advance", Source: "session"}); err != nil {
 		t.Fatal(err)
 	}
 	if !h.emitted(TypeSessionHealed) {
-		t.Fatal("恢复后 SessionHealed 未在账（healed-by-beat 词形缺席）")
+		t.Fatal("恢复后 SessionHealed 未在账（healed-by-beat 形态缺席）")
 	}
 	hb, _ = h.reg.get("s1")
 	if hb.HealAttempts != 0 {
@@ -78,8 +78,8 @@ func TestSelfHealBridgeInjectsContinue(t *testing.T) {
 	}
 }
 
-// L58-02 失败绝不静默：桥 Bounce 失败→stderr 告警词形（self-heal-inject-failed 处置留痕）
-// ∧行态保持 suspected-stall（attempts=0，下一拍重试第一动作=重试不是跳步）。
+// L58-02 失败绝不静默：桥 Bounce 失败→stderr 告警形态（self-heal-inject-failed 处置留痕）
+// ∧行态保持 suspected-stall（attempts=0，下一轮重试第一动作=重试不是跳步）。
 func TestSelfHealBridgeFailureKeepsReporting(t *testing.T) {
 	h := newHarness(t, time.Minute, 10*time.Minute)
 	br := &fakeBridge{word: DefaultHealWord, failN: 2}
@@ -97,19 +97,19 @@ func TestSelfHealBridgeFailureKeepsReporting(t *testing.T) {
 	failLeft := br.failN
 	br.mu.Unlock()
 	if failLeft != 0 {
-		t.Fatalf("失败注入未被重试消耗（剩余=%d——下一拍重试第一动作语义破缺）", failLeft)
+		t.Fatalf("失败注入未被重试消耗（剩余=%d——下一轮重试第一动作语义破缺）", failLeft)
 	}
 	h.advance(2 * time.Minute)
-	h.w.SweepOnce() // 第三拍注入成功
+	h.w.SweepOnce() // 第三轮注入成功
 	br.mu.Lock()
 	okCalls := len(br.calls)
 	br.mu.Unlock()
 	if okCalls != 1 {
-		t.Fatalf("成功注入次数=%d（期望 1——失败两拍后第三拍成功）", okCalls)
+		t.Fatalf("成功注入次数=%d（期望 1——失败两轮后第三轮成功）", okCalls)
 	}
 }
 
-// L58-03 纯观测回归不破：无桥（SetSelfHealBridge 未调用）→ SelfHeal=nil 装配词形不变
+// L58-03 纯观测回归不破：无桥（SetSelfHealBridge 未调用）→ SelfHeal=nil 装配形态不变
 // （判定事件在账、零注入、healed-self 恢复判定照旧）。
 func TestNoBridgePureObserveUnchanged(t *testing.T) {
 	h := newHarness(t, time.Minute, 10*time.Minute)
@@ -121,12 +121,12 @@ func TestNoBridgePureObserveUnchanged(t *testing.T) {
 	}
 	hb, _ := h.reg.get("s1")
 	if hb.Phase == "inject-continue" {
-		t.Fatal("纯观测装配不得有注入词形落行")
+		t.Fatal("纯观测装配不得有注入形态落行")
 	}
 	h.advance(2 * time.Minute)
 	_ = h.w.Beat(Heartbeat{SessionID: "s1"}) // 自行恢复
 	if !h.emitted(TypeSessionHealed) {
-		t.Fatal("纯观测恢复判定破缺（healed-self 词形缺席）")
+		t.Fatal("纯观测恢复判定破缺（healed-self 形态缺席）")
 	}
 }
 

@@ -1,5 +1,5 @@
 // counts_window_test.go EventCountsSince 窗口口径单测（v0.45 装配段）：半开窗 (since, now]
-// ——端点瞬刻归上一窗，相邻窗零重叠（E7 半开窗纪律同口径）；since 零值=全量（首拍对账
+// ——端点瞬刻归上一窗，相邻窗零重叠（E7 半开窗纪律同口径）；since 零值=全量（首轮对账
 // 口径不变）。设计依据：cored-bridge.md v0.33 自观测采样器（查询投影即样本）+ v0.45 窗口
 // 口径对齐。
 package opslog
@@ -31,13 +31,13 @@ func TestEventCountsSinceHalfOpenWindow(t *testing.T) {
 		}
 	}
 
-	// 首拍全量口径：since 零值 → 全部行（含端点 evt-0）。
+	// 首轮全量口径：since 零值 → 全部行（含端点 evt-0）。
 	full, err := s.EventCountsSince(time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if full["DocApplied"] != 3 {
-		t.Fatalf("首拍全量 DocApplied = %d, 要 3", full["DocApplied"])
+		t.Fatalf("首轮全量 DocApplied = %d, 要 3", full["DocApplied"])
 	}
 
 	// 半开窗 (since, now]：端点 evt-0（ts==since）归上一窗，不计入本窗——相邻窗零重叠。

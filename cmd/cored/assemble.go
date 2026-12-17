@@ -43,7 +43,7 @@ import (
 func metricsSamplePump(in <-chan metricsinfo.Sample) <-chan metricsrc.Sample {
 	out := make(chan metricsrc.Sample)
 	go func() {
-		for smp := range in { // 反压即丢由数据面扇出侧承担（订阅缓冲满即丢）——此处直投
+		for smp := range in { // 反压即丢由数据面分发侧承担（订阅缓冲满即丢）——此处直投
 			out <- metricsrc.Sample{Metric: smp.Metric, Value: smp.Value, Window: smp.Window}
 		}
 		close(out)
@@ -55,7 +55,7 @@ func metricsSamplePump(in <-chan metricsinfo.Sample) <-chan metricsrc.Sample {
 // permission 包不反向依赖存储层：这里把文档对象投影成它的装载输入。
 // workflowDocLookup 对象声明表解析首段（v0.27）装配侧查找：按 workflow 锚名在文档库全
 // scope 取 Workflow 对象原文（List 跨 scope 通配；global 同名优先——作用域覆盖语义的确定性
-// 投影）。零缓存：每次现读（git 后端权威，apply 落库即生效）。未挂库/未命中=nil。
+// 投影）。零缓存：每次现读（git 后端权威，apply 入库即生效）。未挂库/未命中=nil。
 func workflowDocLookup(repo repository.Repository) func(string) ([]byte, bool) {
 	return func(name string) ([]byte, bool) {
 		objs := workflowDocObjects(repo, name)
@@ -74,7 +74,7 @@ func workflowDocLookup(repo repository.Repository) func(string) ([]byte, bool) {
 // workflowEnabledResolver 规则开关判定面（v0.58b enabled honoring——E3 余量段收口）装配侧
 // 注入：按 workflow 锚名取文档库对象行集 → workflow.EnabledOf 生效值纯映射（系统层 override
 // 优先字典序首个 → global 本体 → 零对象=缺省启用——与 /v1/workflows 聚合面 effectiveObject
-// 同 precedence 口径，判定面与聚合面无双源漂移）。零缓存=apply 落库即生效（Specs 同款热装载
+// 同 precedence 口径，判定面与聚合面无双源漂移）。零缓存=apply 入库即生效（Specs 同款热装载
 // 语义天然跟随）。未命中=ok=false 放行（builtin 锚零对象=注册表缺省启用；缺口可见不静默拦）。
 func workflowEnabledResolver(repo repository.Repository) workflow.EnabledResolver {
 	return workflow.EnabledFunc(func(name string) (bool, bool) {
@@ -179,7 +179,7 @@ func envDuration(key string, def time.Duration) time.Duration {
 	return 0
 }
 
-// envDurationValid 环境变量时长词形前置校验（空/未设=合法；不可解析=false——调用方拒绝
+// envDurationValid 环境变量时长形态前置校验（空/未设=合法；不可解析=false——调用方拒绝
 // 启动，与 --flag 解析失败同口径的可见失败）。
 func envDurationValid(key string) bool {
 	raw := strings.TrimSpace(os.Getenv(key))
@@ -194,7 +194,7 @@ func (r *repoSpecs) String() string     { return strings.Join(*r, ",") }
 func (r *repoSpecs) Set(v string) error { *r = append(*r, v); return nil }
 
 // apiserverOpts 可选能力装配（九参构建签名零迁移；空=零可选面零行为翻转）。
-// parseAssetRoots --asset-root 逗号分隔词形解析（空段丢弃；全空=缺省出厂根由 apiserver 兜）。
+// parseAssetRoots --asset-root 逗号分隔形态解析（空段丢弃；全空=缺省出厂根由 apiserver 兜）。
 func parseAssetRoots(raw string) []string {
 	var out []string
 	for _, p := range strings.Split(raw, ",") {
@@ -254,7 +254,7 @@ func apiserverOpts(metricsFace apiserver.MetricsFace, secrets *secretstore.Store
 // {sessionId, word, source:"cored-watchdog"}；宿主 plugin 装配段启 listener（127.0.0.1，
 // env 同址回填 CORE_SYSTEM_SELFHEAL_ADDR）——经 sessionController.prompt(mode=queue) 注入
 // 固定 prompt「继续」（红线：只对已判停滞会话注入固定词，不新增任何自动任务/自动执行面）。
-// 超时=err 返回（watchdog 侧照实上报绝不静默——下一拍重试第一动作）。
+// 超时=err 返回（watchdog 侧照实上报绝不静默——下一轮重试第一动作）。
 type selfHealHTTPBridge struct {
 	addr string
 	word string
@@ -300,8 +300,8 @@ func (b *selfHealHTTPBridge) InjectWord() string { return b.word }
 // unregistered 不启动）；interval=0 关断零事件零扫描（缺省不改行为面）。与注入面同一条主干
 // 零旁路。SelfHeal 真实接线（v0.56 R-10）：桥=dsh 宿主 plugin 侧 sessionController.prompt 面，
 // cored 经 env（CORE_SYSTEM_SELFHEAL_ADDR——宿主 loopback HTTP 面）回填；桥缺席（env 未设）=
-// 纯观测装配词形不变；注入失败=err 返回照实上报绝不静默；会话侧回执心跳（source=session
-// phase=inject-continue）非续租——恢复判据=会话侧真实推进心跳。返回 watchdog 与装配锚词形。
+// 纯观测装配形态不变；注入失败=err 返回照实上报绝不静默；会话侧回执心跳（source=session
+// phase=inject-continue）非续租——恢复判据=会话侧真实推进心跳。返回 watchdog 与装配锚形态。
 func setupSessionWatchdog(store *opslog.SQLiteStore, bus *eventbus.Bus, sch *scheme.Scheme,
 	interval, threshold time.Duration, healLimit int, selfHealWord string) (*sessionliveness.Watchdog, string) {
 	heartbeatStore := struct {
@@ -357,9 +357,9 @@ func bindServiceSessionAnchor(bridge *serviceSpawnBridge, liveness *sessionliven
 // startWatchSource connector watch 事件桥装配（v0.30 引擎内部源第三段，event.md 规则 12）：
 // 装配层枚举注册表内 Watch 契约驱动（connectors.Providers——依赖方向不反转：驱动住连接器仓
 // 经契约层注册，cored 只消费契约通道），把驱动侧外部变化通道桥接进总线（source 服务侧判定恒
-// connector；类型注册闸门前置；level=注册表缺省投影；dedupKey=驱动侧因由声明）。旗标关断
-// （缺省）=零驱动零事件，缺省不改行为面；watch 事件落 run 同拍即拍（workflow.md 规则 15
-// v0.30 段——拍面驱动源集合扩展，零新开关）。返回装配锚词形。
+// connector；类型注册闸门前置；level=注册表缺省投影；dedupKey=驱动侧原因声明）。旗标关断
+// （缺省）=零驱动零事件，缺省不改行为面；watch 事件落 run 同轮即轮（workflow.md 规则 15
+// v0.30 段——轮面驱动源集合扩展，零新开关）。返回装配锚形态。
 func startWatchSource(flagOn bool, bus *eventbus.Bus, sch *scheme.Scheme) string {
 	state := "off"
 	if !flagOn {
@@ -396,8 +396,8 @@ func startWatchSource(flagOn bool, bus *eventbus.Bus, sch *scheme.Scheme) string
 // 信号面不持数据面，装配层持两者经样本通道适配。阈值声明面=文档库
 // WorkService.observation.metrics 告警面（v0.33 随行件：判定谓词落声明面——服务侧桥只判定
 // 不发明；逐对象 involved=WorkService/<name> 源级绑定锚）。旗标关断（缺省）=零样本源零事件，
-// 缺省不改行为面；metrics 事件落 run 同拍即拍（workflow.md 规则 15——拍面驱动源集合扩展，
-// 零新开关）。返回（信号面锚词形/数据面锚词形/样本库/读面）。
+// 缺省不改行为面；metrics 事件落 run 同轮即轮（workflow.md 规则 15——轮面驱动源集合扩展，
+// 零新开关）。返回（信号面锚形态/数据面锚形态/样本库/读面）。
 func startMetricsPlane(flagOn bool, window time.Duration, bus *eventbus.Bus, sch *scheme.Scheme,
 	repo repository.Repository, store *opslog.SQLiteStore) (string, string, *metricsinfo.Store, apiserver.MetricsFace, error) {
 	metricsState := "off"
@@ -408,7 +408,7 @@ func startMetricsPlane(flagOn bool, window time.Duration, bus *eventbus.Bus, sch
 	metricsFace := apiserver.MetricsFace(metricsStore)
 	started := time.Now()
 	// 异常计数数据源与 GET /v1/events 同源：event_log 归档 + visibility 过滤 + level>=warn
-	// （error/fatal 均在内）；查询失败=本拍零样本。窄函数注入，数据面不反向依赖审计面。
+	// （error/fatal 均在内）；查询失败=本轮零样本。窄函数注入，数据面不反向依赖审计面。
 	abnormal := func(since time.Time) (int, error) {
 		if store == nil {
 			return 0, errors.New("ops DB 未装配（异常计数数据源缺席）")
@@ -452,7 +452,7 @@ func startMetricsPlane(flagOn bool, window time.Duration, bus *eventbus.Bus, sch
 		return "unregistered", metricsPlaneState, metricsStore, metricsFace, nil
 	}
 	// 阈值声明面绑定（v0.33 首段；v0.45 装配段收编 BindWorkservice 一步投影；v0.47 起
-	// 装配期枚举只是初值——apply 事件驱动热重绑，声明面落库即生效免重启）：文档库 WorkService
+	// 装配期枚举只是初值——apply 事件驱动热重绑，声明面入库即生效免重启）：文档库 WorkService
 	// 对象 observation.metrics 告警面 → 桥阈值绑定；逐对象 involved=WorkService/<scope>/<name>
 	//（involvedRef kind/scope/name 三段同构——owner/scope 谓词与 console 事件详情对象链可解析）。
 	// 零声明/身份不完整=零绑定初值（合法等待态——apply 热激活，no-source 终态退场）。
@@ -484,7 +484,7 @@ func startMetricsPlane(flagOn bool, window time.Duration, bus *eventbus.Bus, sch
 	go metricsBridge.Run(metricsCtx)
 	metricsrc.StartRebind(metricsCtx, bus, metricsBridge, enumMetrics, metricsrc.RebindHooks{
 		Applied: func(n int) {
-			fmt.Fprintf(os.Stderr, "cored: metrics 阈值热重绑 n=%d（DocApplied×WorkService→绑定表替换——v0.47 声明面落库即生效免重启）\n", n)
+			fmt.Fprintf(os.Stderr, "cored: metrics 阈值热重绑 n=%d（DocApplied×WorkService→绑定表替换——v0.47 声明面入库即生效免重启）\n", n)
 		},
 		Failed: func(err error) {
 			fmt.Fprintf(os.Stderr, "cored: metrics 阈值热重绑失败（保旧表+下次 apply 重试自愈）: %v\n", err)
@@ -522,7 +522,7 @@ func assembleSetup(fl *coredFlags, secrets *secretstore.Store, applier apiserver
 		if fl.InstallSocket != nil && *fl.InstallSocket != "" {
 			socket = *fl.InstallSocket
 		}
-		svc.Exec = setup.NewDockerExec(socket) // #238：真执行面（缺省 mock）
+		svc.Exec = setup.NewDockerExec(socket) // #238：实际执行面（缺省 mock）
 		svc.ExecMode = "docker"                // #241：读面暴露 mock|docker（只回模式，不回显 socket）
 		fmt.Fprintf(os.Stderr, "cored: 安装执行面=docker（socket=%s，零 shell——Engine API）\n", socket)
 	}
@@ -588,14 +588,14 @@ func userObject(repo userObjectSource, user string) (*repository.Object, error) 
 	return repo.Get(ctx, "User", "global", name)
 }
 
-// userTokenRefsFn 登录凭据期望集解析（User.spec.auth.tokenRefs 现读——secret:/env: 引用词形
-// 经 secretstore.Resolve 取值；connector:<name>:<op> 词形不解析成值，原词随 ConnectorRefs
+// userTokenRefsFn 登录凭据期望集解析（User.spec.auth.tokenRefs 现读——secret:/env: 引用形态
+// 经 secretstore.Resolve 取值；connector:<name>:<op> 形态不解析成值，原词随 ConnectorRefs
 // 下传 Ledger.LoginRefs 实时认证（stand-user-system#3）。声明缺席/解析失败=空集）。
 func userTokenRefsFn(repo userObjectSource, resolver usersys.SecretResolver) func(string) usersys.Expectation {
 	return func(user string) usersys.Expectation {
 		o, err := userObject(repo, user)
 		if err != nil || o == nil {
-			// issue #436 缺口成因透传：主体不在册≠「读面断链」——词形据实分立（errors.Is
+			// issue #436 缺口成因透传：主体不在册≠「读面断链」——形态据实分立（errors.Is
 			// ErrNoCredentials 判定与 #307 env-token 直通零翻转）。
 			if errors.Is(err, repository.ErrNotFound) {
 				return usersys.Expectation{NoCredReason: fmt.Sprintf("登录主体 %s 不在册（User 对象缺席——非 tokenRefs 读面缺口）", user)}
@@ -619,8 +619,8 @@ func userTokenRefsFn(repo userObjectSource, resolver usersys.SecretResolver) fun
 		var values [][]string
 		if len(plain) > 0 {
 			if resolver == nil {
-				// 秘密库缺席=secret:/env: 引用不可解析（缺口走登录失败/无凭据词形，不 panic）；
-				// connector: 词形不受影响——实时认证不经秘密库。
+				// 秘密库缺席=secret:/env: 引用不可解析（缺口走登录失败/无凭据形态，不 panic）；
+				// connector: 形态不受影响——实时认证不经秘密库。
 				values = [][]string{{""}}
 			} else {
 				values = usersys.ParseRefs(resolver, plain)
@@ -652,7 +652,7 @@ func userAccountFn(repo userObjectSource) func(string) *usersys.Account {
 }
 
 // authentikConfigFn SSO 声明现读（User/global/builtin-user spec.auth.idp——scheme 声明面；
-// group→role 映射表即 idp.groupRoles）。缺席=显式缺口（503 词形可见，不猜测端点）。
+// group→role 映射表即 idp.groupRoles）。缺席=显式缺口（503 形态可见，不猜测端点）。
 func authentikConfigFn(repo userObjectSource) func() (*usersys.AuthentikConfig, error) {
 	return func() (*usersys.AuthentikConfig, error) {
 		o, err := userObject(repo, "user/global/"+usersys.LoginSubject)
@@ -700,7 +700,7 @@ func workflowFenceScopeLookup(repo repository.Repository) func(string) (string, 
 
 // serviceFenceRoles workflow 声明执行链的主体断言 role 集现读（#458 围栏③档——workflow
 // spec.agent → AgentRefName 归一 → Agent 对象 spec.roles 现读；缺席/未声明=空=程序化通路
-// 无围栏面语义不收窄）。与 grant_memory.subjectRoles 同源同词形（对象库读面各取所需，
+// 无围栏面语义不收窄）。与 grant_memory.subjectRoles 同源同形态（对象库读面各取所需，
 // 归一单点=workflow.AgentRefName 零双源）。
 func serviceFenceRoles(repo repository.Repository, wf string) []string {
 	if repo == nil || wf == "" {

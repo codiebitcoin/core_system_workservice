@@ -118,7 +118,7 @@ func w5AuditLines(t *testing.T, root, profile string) []aliveAudit {
 	return out
 }
 
-// TestW5AliveFakeMtimeNeverImpersonates 共享 SESS 新鲜文件 + 被 touch 的陈旧心跳都不得冒充 alive。
+// TestW5AliveFakeMtimeNeverImpersonates 共享 SESS 新鲜文件 + 被 touch 的陈旧心跳都不得谎称 alive。
 func TestW5AliveFakeMtimeNeverImpersonates(t *testing.T) {
 	t0 := time.Date(2026, 11, 29, 9, 0, 0, 0, time.UTC)
 	root := t.TempDir()
@@ -141,10 +141,10 @@ func TestW5AliveFakeMtimeNeverImpersonates(t *testing.T) {
 		t.Fatalf("无心跳判定: %v", err)
 	}
 	if s1.Alive || s1.Reason != "no-heartbeat" {
-		t.Fatalf("共享 SESS 新鲜文件不得冒充 alive：%+v", s1)
+		t.Fatalf("共享 SESS 新鲜文件不得谎称 alive：%+v", s1)
 	}
 
-	// 陈旧内容 + mtime touch 到当前拍：仍按内容 at 判死。
+	// 陈旧内容 + mtime touch 到当前轮：仍按内容 at 判死。
 	hbPath := w5WriteHeartbeat(t, root, "core-headless", Heartbeat{Profile: "core-headless", Seq: 7, At: t0.Add(-2 * time.Hour)})
 	if err := os.Chtimes(hbPath, t0, t0); err != nil {
 		t.Fatal(err)
@@ -154,7 +154,7 @@ func TestW5AliveFakeMtimeNeverImpersonates(t *testing.T) {
 		t.Fatalf("假 mtime 判定: %v", err)
 	}
 	if s2.Alive || s2.Reason != "stale-heartbeat" || s2.Age != 2*time.Hour {
-		t.Fatalf("touch mtime 不应冒充推进：%+v", s2)
+		t.Fatalf("touch mtime 不应谎称推进：%+v", s2)
 	}
 	// 两段停滞（先无心跳、后假 mtime）：各发一轮，共四条。
 	if len(sink.events) != 4 {
@@ -189,7 +189,7 @@ func TestW5AliveSeqStallAndEpisodeDedup(t *testing.T) {
 
 	s1, err := w.EvaluateAt(t0)
 	if err != nil || !s1.Alive || s1.Reason != "heartbeat-advanced" || len(sink.events) != 0 {
-		t.Fatalf("首拍新鲜心跳应活且零事件：%+v err=%v events=%d", s1, err, len(sink.events))
+		t.Fatalf("首轮新鲜心跳应活且零事件：%+v err=%v events=%d", s1, err, len(sink.events))
 	}
 
 	// 内容不变，mtime 再新也不算推进。
@@ -201,12 +201,12 @@ func TestW5AliveSeqStallAndEpisodeDedup(t *testing.T) {
 
 	s3, err := w.EvaluateAt(t0.Add(20 * time.Minute))
 	if err != nil || s3.Alive || s3.Reason != "seq-stalled" || len(sink.events) != 2 {
-		t.Fatalf("同段重拍不得刷事件：%+v err=%v events=%d", s3, err, len(sink.events))
+		t.Fatalf("同段重轮不得刷事件：%+v err=%v events=%d", s3, err, len(sink.events))
 	}
 	if lines := w5AuditLines(t, root, "core-headless"); len(lines) != 3 ||
 		lines[0].Reason != "heartbeat-advanced" || lines[1].Reason != "seq-stalled" ||
 		len(lines[1].Published) != 2 || len(lines[2].Published) != 0 {
-		t.Fatalf("审计未逐拍留痕/去重：%+v", lines)
+		t.Fatalf("审计未逐轮留痕/去重：%+v", lines)
 	}
 
 	// seq 推进+时间前进 → 复活；下一段停滞重新发一轮（同语义键）。
@@ -221,7 +221,7 @@ func TestW5AliveSeqStallAndEpisodeDedup(t *testing.T) {
 		t.Fatalf("新停滞段应再发一轮：%+v err=%v events=%d", s5, err, len(sink.events))
 	}
 	if sink.events[2].DedupKey != sink.events[0].DedupKey || sink.events[3].DedupKey != sink.events[1].DedupKey {
-		t.Fatal("dedup 语义键跨段必须稳定（不含拍点）")
+		t.Fatal("dedup 语义键跨段必须稳定（不含轮点）")
 	}
 	if lines := w5AuditLines(t, root, "core-headless"); len(lines) != 5 || lines[4].Alive {
 		t.Fatalf("复活/再停未留痕：%+v", lines)
@@ -235,7 +235,7 @@ func TestW5AliveSeqStallAndEpisodeDedup(t *testing.T) {
 	}
 }
 
-// TestW5AliveProfileIsolation 别的 profile 的心跳/目录不得冒充本 profile；路径穿越被拒。
+// TestW5AliveProfileIsolation 别的 profile 的心跳/目录不得谎称本 profile；路径穿越被拒。
 func TestW5AliveProfileIsolation(t *testing.T) {
 	t0 := time.Date(2026, 11, 29, 9, 0, 0, 0, time.UTC)
 	root := t.TempDir()
@@ -259,7 +259,7 @@ func TestW5AliveProfileIsolation(t *testing.T) {
 		t.Fatalf("内容 profile 不符应判死：%+v err=%v", s, err)
 	}
 
-	// 路径穿越被拒（不能写进别的 profile 目录冒充）。
+	// 路径穿越被拒（不能写进别的 profile 目录谎称）。
 	if ValidAliveProfile("../developer-system") || ValidAliveProfile("a/../b") || ValidAliveProfile("") {
 		t.Fatal("白名单必须拒绝路径穿越/空 profile")
 	}
@@ -311,14 +311,14 @@ func TestW5AliveCorruptStateFailsClosedAndAlerts(t *testing.T) {
 	if lines := w5AuditLines(t, root, "core-headless"); len(lines) != 1 || lines[0].Reason != "state-unreadable" {
 		t.Fatalf("状态缺口未留痕：%+v", lines)
 	}
-	// 损坏状态被重建：下拍按修好的基线判（同内容 seq=9 不再冒充新推进）。
+	// 损坏状态被重建：下轮按修好的基线判（同内容 seq=9 不再谎称新推进）。
 	s2, err := w.EvaluateAt(t0.Add(time.Minute))
 	if err != nil || s2.Alive || s2.Reason != "seq-stalled" || len(sink.events) != 4 {
 		t.Fatalf("重建状态后应继续判死：%+v err=%v events=%d", s2, err, len(sink.events))
 	}
 }
 
-// TestW5AliveDisabledAndRun 关断面：ctx 已取消零评估；Run 周期拍照常留痕。
+// TestW5AliveDisabledAndRun 关断面：ctx 已取消零评估；Run 周期轮照常留痕。
 func TestW5AliveDisabledAndRun(t *testing.T) {
 	t0 := time.Now()
 	root := t.TempDir()
@@ -337,12 +337,12 @@ func TestW5AliveDisabledAndRun(t *testing.T) {
 		}
 		select {
 		case <-deadline:
-			t.Fatal("周期拍未执行")
+			t.Fatal("周期轮未执行")
 		case <-time.After(2 * time.Millisecond):
 		}
 	}
 	if s := w.LastStatus(); s.Alive || s.Reason != "no-heartbeat" || s.At.Before(t0) {
-		t.Fatalf("周期拍判定异常：%+v", s)
+		t.Fatalf("周期轮判定异常：%+v", s)
 	}
 }
 
@@ -408,7 +408,7 @@ func TestW5AliveDeployHeartbeatAtomicAndSeq(t *testing.T) {
 			}
 		}
 	}
-	// Go 评估器与 shell 写入端契约一致：首拍读 shell 心跳应判活。
+	// Go 评估器与 shell 写入端契约一致：首轮读 shell 心跳应判活。
 	w := NewAliveWatcher(root, "core-headless", w5AliveSch(t, w5AliveSchemeYAML), &w5AliveSink{}, 0)
 	if s, err := w.Evaluate(); err != nil || !s.Alive || s.Seq != 2 {
 		t.Fatalf("Go 评估器应认 shell 心跳：%+v err=%v", s, err)
@@ -458,7 +458,7 @@ func TestW5AliveDeployProbeStallDedupAndIsolation(t *testing.T) {
 	_ = os.Chtimes(hbPath, t0.Add(2*time.Hour), t0.Add(2*time.Hour))
 	f := run(t0Epoch + 7200)
 	if f["alive"] != "0" || f["reason"] != "stale-heartbeat" || f["seq"] != "4" {
-		t.Fatalf("假 mtime 不得冒充：%+v", f)
+		t.Fatalf("假 mtime 不得谎称：%+v", f)
 	}
 	raw, err := os.ReadFile(log)
 	if err != nil || !strings.Contains(string(raw), "SessionStalled") || !strings.Contains(string(raw), "ApprovalNeeded") {
@@ -471,7 +471,7 @@ func TestW5AliveDeployProbeStallDedupAndIsolation(t *testing.T) {
 	run(t0Epoch + 10800)
 	raw2, _ := os.ReadFile(log)
 	if strings.Count(string(raw2), "\n") != 2 {
-		t.Fatalf("同段重拍不得刷事件：%s", raw2)
+		t.Fatalf("同段重轮不得刷事件：%s", raw2)
 	}
 
 	// seq 推进 + 时间新鲜 → 活；随后同 seq 再停滞 → 新段事件。
@@ -512,10 +512,10 @@ func TestW5AliveDeployProbeStallDedupAndIsolation(t *testing.T) {
 		t.Fatalf("跨 profile 不得串活：%+v", f)
 	}
 
-	// 留痕：每拍一行 JSONL（含未发事件段）。
+	// 留痕：每轮一行 JSONL（含未发事件段）。
 	audit := filepath.Join(root, AliveProfilesDir, "core-headless", "loop-alive-probe-audit.jsonl")
 	lines, err := os.ReadFile(audit)
 	if err != nil || strings.Count(string(lines), "\n") != 6 {
-		t.Fatalf("探针审计应逐拍留痕 6 行（跨 profile 探针写各自目录）：%s err=%v", lines, err)
+		t.Fatalf("探针审计应逐轮留痕 6 行（跨 profile 探针写各自目录）：%s err=%v", lines, err)
 	}
 }

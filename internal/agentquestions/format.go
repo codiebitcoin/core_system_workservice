@@ -1,6 +1,6 @@
 // format.go —— 答案批 → 结构化文本（供 workflow 续行 / session 注入；纯函数）。
 //
-// 词形目标（人读+机读双可用）：
+// 形态目标（人读+机读双可用）：
 //
 //	[decision:answer_to_pending_question] call=<callId>
 //	1. <题面>（header）
@@ -23,7 +23,7 @@ import (
 type AnswerLine struct {
 	ID      string
 	Text    string
-	Missing bool // 未作答（跳过=不产生答案，不冒充默认选）
+	Missing bool // 未作答（跳过=不产生答案，不谎称默认选）
 }
 
 // questionOf 按 id 找题（缺席=nil）。
@@ -103,14 +103,14 @@ func AnswerText(rec *Record, answers []AnswerItem) string {
 	return b.String()
 }
 
-// Validate 校验答案批：逐题唯一命名且 id 对得上账内题（错配/缺题=错误词形）。
-// answers 空=错误（无答案不落账——零假答）。
+// Validate 校验答案批：逐题唯一命名且 id 对得上账内题（错配/缺题=错误形态）。
+// answers 空=错误（无答案不入库——零假答）。
 func Validate(rec *Record, answers []AnswerItem) error {
 	if rec == nil {
 		return fmt.Errorf("询问不在账")
 	}
 	if len(answers) == 0 {
-		return fmt.Errorf("答案为空——不落账")
+		return fmt.Errorf("答案为空——不入库")
 	}
 	seen := map[string]bool{}
 	for _, a := range answers {

@@ -1,7 +1,7 @@
 // runmetrics_test.go —— issue #354 workflow metric 体系四族起步验收锚。
 // ① token 三元组+node×op×model 下钻（usage 现采）② 分层耗时（phase/station/retry）
 // ③ ctxPack 大小/分块/超 budget ④ 相关性分布/低相关占比/artifact 复用率
-// + 显式缺口词形（采集失败不编造）+ 侧车 JSON 往返。
+// + 显式缺口形态（采集失败不编造）+ 侧车 JSON 往返。
 package workflow
 
 import (
@@ -114,10 +114,10 @@ func Test354ContextAndRelevanceFamily(t *testing.T) {
 func Test354GapsExplicitNotZero(t *testing.T) {
 	m := BuildRunMetrics(RunRecord{Run: 1, Status: RunFailed}, time.Now().UTC())
 	if m.Tokens.Calls != 0 || m.Tokens.TotalTokens != 0 {
-		t.Fatalf("零快照不应冒充 token 0：%+v", m.Tokens)
+		t.Fatalf("零快照不应谎称 token 0：%+v", m.Tokens)
 	}
 	if len(m.Gaps) < 2 {
-		t.Fatalf("缺样应出显式缺口词形（≥2），得 %v", m.Gaps)
+		t.Fatalf("缺样应出显式缺口形态（≥2），得 %v", m.Gaps)
 	}
 }
 
@@ -127,7 +127,7 @@ func Test354UsageFromResponseBody(t *testing.T) {
 		t.Fatalf("usage 解析失配: %+v ok=%v", u, ok)
 	}
 	if _, ok := UsageFromResponseBody([]byte(`{"choices":[]}`)); ok {
-		t.Fatal("无 usage 的响应不得冒充已采")
+		t.Fatal("无 usage 的响应不得谎称已采")
 	}
 }
 

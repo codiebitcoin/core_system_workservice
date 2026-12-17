@@ -48,7 +48,7 @@ func snapshotPayload(d *deps) map[string]any {
 	})
 	// runs 摘要（face 缺席=null；State() 同一查询——摘要=行集有界
 	// 全量走 GET /v1/workflows/runs）。#182：与 runs face 同源合并持久投影——审批页
-	// pendingItems 读快照 runs 建 run 卡，环外挂起 run 不得缺席（否则不可批）。
+	// pendingItems 读快照 runs 建 run 卡，运行环外挂起 run 不得缺席（否则不可批）。
 	out["runs"] = faceOrNil(d.runs != nil, func() any {
 		return runsSummary(mergedRunState(d.runs, o.runStore))
 	})
@@ -82,16 +82,16 @@ func snapshotPayload(d *deps) map[string]any {
 		}
 		return items
 	})
-	// metrics：数据面指标清单（face 缺席=null——与 /v1/metrics 恒注册空投影词形分立：
+	// metrics：数据面指标清单（face 缺席=null——与 /v1/metrics 恒注册空投影形态分立：
 	// 快照面缺席=缺席）。
 	out["metrics"] = faceOrNil(o.metrics != nil, func() any { return metricsItems(o.metrics) })
 	// codeAudit：connectops-code-audit 只读 findings 投影。
 	out["codeAudit"] = codeAuditSnapshotPayload()
 	// usagePlugin：#202 devops usage plugin 开关镜像（恒在场——缺省关由 plugin 自身保证；
-	// 只投影开关/声明词形，绝不带 token 值）。
+	// 只投影开关/声明形态，绝不带 token 值）。
 	out["usagePlugin"] = usagePluginSnapshot(usagePluginOf(d))
 	// writeGate：#185 写面同门投影（--allow-apply=apply face 装配即开）——前端删除/Apply 等
-	// 写动作按钮按此置灰，与后端 405 同源词形；只报开关态，不携带任何凭据。
+	// 写动作按钮按此置灰，与后端 405 同源形态；只报开关态，不携带任何凭据。
 	out["writeGate"] = map[string]any{"open": d.applier != nil, "hint": "--allow-apply"}
 	return out
 }
@@ -99,7 +99,7 @@ func snapshotPayload(d *deps) map[string]any {
 // eventsRowsSnapshot 事件归档最近窗投影（G-02 聚合完整性——GET /v1/events 同一行投影
 // 构造器 eventRowOf 零双源；默认视窗隐藏 infra 分层、50 行有界窗；读失败=空清单）。
 func eventsRowsSnapshot(eventLog EventLogFace, sch *scheme.Scheme) []map[string]any {
-	// issue #437 nil 闸：sch 缺席=空清单（与「读失败=空清单」同词形——可见性过滤面缺席，
+	// issue #437 nil 闸：sch 缺席=空清单（与「读失败=空清单」同形态——可见性过滤面缺席，
 	// 不编造 tier/visibility 词）。
 	if sch == nil {
 		return []map[string]any{}
@@ -204,7 +204,7 @@ func runsSummary(st workflow.RunState) map[string]any {
 // 无过滤参数——首屏全量口径）。#356：runs 非终态投影同面聚合（与 GET /v1/tasks 的
 // #184 union 同一函数——两读面单源，快照首屏 run 行不再缺席；faces 缺席=零 union ）。
 func tasksRowsSnapshot(objects ObjectSource, sch *scheme.Scheme, runs RunFace, runStore RunRecordStore) []taskRow {
-	// issue #437 nil 闸：sch 缺席=空简表（与 kind 未注册同词形）。
+	// issue #437 nil 闸：sch 缺席=空简表（与 kind 未注册同形态）。
 	if sch == nil {
 		return []taskRow{}
 	}
@@ -219,7 +219,7 @@ func tasksRowsSnapshot(objects ObjectSource, sch *scheme.Scheme, runs RunFace, r
 	for _, o := range objs {
 		row := taskRowOf(o.Name, o.Scope, o.ResourceVersion, o.Content)
 		if row.Source == "" {
-			row.Source = taskSourceTask // 既有源 chip 显式化（#184 聚合扩源代际词形）
+			row.Source = taskSourceTask // 既有源 chip 显式化（#184 聚合扩源代际形态）
 		}
 		rows = append(rows, row)
 	}

@@ -63,7 +63,7 @@ func TestRunTraceEndpointFullLinkageAndHistoryNote(t *testing.T) {
 	runID := out.RunID
 	runs.RecordArtifact(runID, workflow.NodeArtifact{
 		Node: "batch-judge", Phase: "Analyzing", Kind: "WorkflowPlan",
-		Name: "plan-run1", Role: "defer", Summary: "defer 判定落稿",
+		Name: "plan-run1", Role: "defer", Summary: "defer 判定写入",
 	})
 	runs.RecordCommits(runID, []workflow.RunCommitRef{{
 		SHA: "1234567890abcdef", Repo: "core_system_workservice",

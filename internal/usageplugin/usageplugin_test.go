@@ -142,7 +142,7 @@ func TestReadSummaryNoConnectorHonestEmpty(t *testing.T) {
 	}
 }
 
-// 协议词形 {sessions,tokens:{in,out},byModel,durationP50/P95,stopReasons} 逐字投影；
+// 协议形态 {sessions,tokens:{in,out},byModel,durationP50/P95,stopReasons} 逐字投影；
 // window 缺省 24h，scope 空串不下发。
 func TestReadSummaryOKProtocolShape(t *testing.T) {
 	inv := &fakeInvoker{raw: []byte(`{"sessions":7,"tokens":{"in":120,"out":80},` +
@@ -163,7 +163,7 @@ func TestReadSummaryOKProtocolShape(t *testing.T) {
 		t.Fatalf("只走 session-summary 只读 op，得 %v", inv.calls)
 	}
 	if inv.last["window"] != DefaultWindow || inv.last["scope"] != "devops" {
-		t.Fatalf("入参词形失配: %v", inv.last)
+		t.Fatalf("入参形态失配: %v", inv.last)
 	}
 }
 

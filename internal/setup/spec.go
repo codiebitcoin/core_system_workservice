@@ -2,7 +2,7 @@
 //
 // 现象：向导第 4 步的组件清单是 LLM 编的文案——镜像不存在（fio/cored:latest）、容器内
 // 端口与宿主端口混为一谈（nginx 容器内 80，宿主 18099→18099 必然 connection reset）、
-// 没有卷/环境变量/健康路径，页面也没有就地改参数的入口。真执行第一步就挂。
+// 没有卷/环境变量/健康路径，页面也没有就地改参数的入口。实际执行第一步就挂。
 //
 // 本文件把「推荐」收成可执行规格：
 //   - 镜像可探测（Docker Engine /distribution，缺省不假装校验过）；
@@ -27,7 +27,7 @@ const (
 	ImageStateUnknown = "unknown"
 )
 
-// ImageProber 镜像存在性探测面（DockerExec 实现；nil=没有真执行面，一律 unknown）。
+// ImageProber 镜像存在性探测面（DockerExec 实现；nil=没有实际执行面，一律 unknown）。
 type ImageProber interface {
 	ImageExists(ctx context.Context, image string) (bool, error)
 }
@@ -72,7 +72,7 @@ func NormalizeComponents(ctx context.Context, comps []Component, probe ImageProb
 		c.ExtraHosts, c.Warnings = normalizeExtraHosts(c.ExtraHosts, c.Warnings)
 		c.ExtraNetworks, c.Warnings = normalizeExtraNetworks(c.ExtraNetworks, c.NetworkMode, c.Warnings)
 
-		// 镜像预检：只在有真执行面时探测；无探测面=unknown（诚实缺口，不编造 ok）。
+		// 镜像预检：只在有实际执行面时探测；无探测面=unknown（诚实缺口，不编造 ok）。
 		switch {
 		case c.Image == "":
 			c.ImageState = ImageStateUnknown
@@ -298,7 +298,7 @@ func (s *Service) portFreeFor(ctx context.Context) func(int) bool {
 	}
 }
 
-// normalizeComponents 服务内统一入口：有真执行面才探测镜像，端口预检始终做（本机监听）。
+// normalizeComponents 服务内统一入口：有实际执行面才探测镜像，端口预检始终做（本机监听）。
 func (s *Service) normalizeComponents(ctx context.Context, comps []Component) ([]Component, []string) {
 	var probe ImageProber
 	if p, ok := s.Exec.(ImageProber); ok {

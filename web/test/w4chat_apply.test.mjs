@@ -42,7 +42,7 @@ test('schemeFieldsOf/applySchemeValues：只取真标量、手调后重算；不
   assert.deepEqual(schemeFieldsOf(''), [])
 })
 
-test('schemeDiffHtml：红绿差异词形 + 展开手调锚（复用 renderDiff）', () => {
+test('schemeDiffHtml：红绿差异形态 + 展开手调锚（复用 renderDiff）', () => {
   const html = schemeDiffHtml({ schemeLines: diffLines('  version: core/v1\n', '  version: core/v2\n') })
   assert.match(html, /chat-scheme/)
   assert.match(html, /data-cc-scheme-expand/, 'modal 展开锚')

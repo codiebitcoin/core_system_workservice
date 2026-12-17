@@ -46,10 +46,10 @@ func TestPlanSessionPayloadVisible(t *testing.T) {
 	if planSessionPayload(workflow.RunRecord{}) != nil {
 		t.Fatal("无 plan-design 节点的 run 不应投影 planSession 面")
 	}
-	// sessionId 空转：history 无锚/run 无锚=诚实缺席（不编造会话）。
+	// sessionId 空运行：history 无锚/run 无锚=诚实缺席（不编造会话）。
 	r.SessionID = ""
 	r.History[2].SessionID = ""
 	if got := planSessionPayload(r)["sessionId"]; got != "" {
-		t.Fatalf("sessionId 空转应为空，得 %v", got)
+		t.Fatalf("sessionId 空运行应为空，得 %v", got)
 	}
 }

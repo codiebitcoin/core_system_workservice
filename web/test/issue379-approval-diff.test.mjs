@@ -1,10 +1,10 @@
 /* issue379-approval-diff.test.mjs —— #379 锚测：审批项必须逐项展示各自 diff。
- * ① proposalDiffHtml：提案卡 diff 区骨架恒出（目标词形 + 点开全文+diff 入口；landing
+ * ① proposalDiffHtml：提案卡 diff 区骨架恒出（目标形态 + 点开全文+diff 入口；landing
  *    缺席=「目标文档未声明」不编造）；
  * ② proposalTargetsOf：landing.ref / spec.landing.ref / landingRef 三源去重取锚，
- *    非对象键词形/外链不当内链锚；
+ *    非对象键形态/外链不当内链锚；
  * ③ proposalDraftTargetsOf：draftObjs 直取 ∪ 草稿 anchor=提案对象键反查（draft.AnchorKey
- *    同词形）——同目标多链共享同一目标文档稿锚；
+ *    同形态）——同目标多个子流程共享同一目标文档稿锚；
  * ④ hydrateProposalDiff：稿+面双读 → ±对照 diff 区；面 404（纯新增）=「新增内容预览」
  *    而非空白；稿全缺席=提案正文预览半边——任何路径不给空白、
  * ⑤ 卡面接线源码锚：提案卡强制 diff 区 + 详情页同源 + 同类组条成员 chip 逐链 diff。
@@ -30,14 +30,14 @@ const propItem = (name, extra = {}) => ({
     summary: '目标文档补全', content: 'apiVersion: core/v1\nkind: Proposal\nspec:\n  title: x\n', ...extra },
 });
 const TARGET_YAML = '---\napiVersion: core/v1\nkind: Rule\nmetadata:\n  name: rule_ctx\nspec:\n  rules: []\n';
-const TARGET_NEW = TARGET_YAML + '\n### 补充条款（rule-gap 自动提案）\n\n- 防重口径\n';
+const TARGET_NEW = TARGET_YAML + '\n### 补充条款（rule-gap 自动提案）\n\n- 防重复口径\n';
 const storeOf = (drafts = []) => ({
   runs: () => [], events: () => [], drafts: () => drafts, proposals: () => [],
   inbox: () => null, objects: () => [],
 });
 const ctxOf = (drafts, api) => ({ store: storeOf(drafts), params: {}, go() {}, api });
 
-test('#379 ① 提案卡 diff 区骨架恒出：目标词形 + 点开全文+diff 入口；landing 缺席=未声明词形', () => {
+test('#379 ① 提案卡 diff 区骨架恒出：目标形态 + 点开全文+diff 入口；landing 缺席=未声明形态', () => {
   const html = proposalDiffHtml(propItem('p-a'));
   assert.match(html, /改动内容（diff）/, 'diff 区标题在卡（强制面——没有无 diff 的提案卡）');
   assert.match(html, /data-ap-pdiff="proposal\|global\|p-a"/, '注水锚=提案对象键');
@@ -59,15 +59,15 @@ test('#379 ② proposalTargetsOf 三源取锚去重；非对象键/外链不当�
   assert.equal(ts.length, 1, '同锚去重');
   assert.equal(ts[0].target, 'DesignDoc/repo/rule/rule_ctx.md');
   assert.deepEqual(proposalTargetsOf({ landing: { target: 'task', ref: '只写 issue 号的散文' } }), [],
-    '非对象键词形不当锚（诚实不解析）');
+    '非对象键形态不当锚（诚实不解析）');
   const ext = proposalTargetsOf({ landing: { target: 'commit', ref: 'https://git.example/c/abc' } });
   assert.equal(ext.length, 1);
-  assert.equal(ext[0].external, true, '外链只出词形不出假深链');
+  assert.equal(ext[0].external, true, '外链只出形态不出假深链');
   assert.equal(proposalTargetsOf({ spec: { landing: { ref: 'DesignDoc/repo/rule/rule_ctx.md' } } }).length, 1,
     'spec.landing.ref 旧词同源');
 });
 
-test('#379 ③ proposalDraftTargetsOf：draftObjs 直取 ∪ 草稿 anchor=提案对象键反查（同目标多链共享稿锚）', () => {
+test('#379 ③ proposalDraftTargetsOf：draftObjs 直取 ∪ 草稿 anchor=提案对象键反查（同目标多个子流程共享稿锚）', () => {
   const it = propItem('bind-friddle-x', {
     draftObjs: [{ kind: 'DesignDoc', scope: 'repo', name: 'rule/rule_ctx.md' }],
   });
@@ -78,7 +78,7 @@ test('#379 ③ proposalDraftTargetsOf：draftObjs 直取 ∪ 草稿 anchor=提�
   const ts = proposalDraftTargetsOf(ctxOf(drafts), it);
   assert.equal(ts.length, 1, '同目标稿锚去重合一');
   assert.deepEqual(ts[0], { kind: 'DesignDoc', scope: 'repo', name: 'rule/rule_ctx.md' });
-  // 无 draftObjs 快照行：仅凭 anchor 反查也能拿到同一份目标文档稿（多链共享同一稿——
+  // 无 draftObjs 快照行：仅凭 anchor 反查也能拿到同一份目标文档稿（多个子流程共享同一稿——
   // 四条 rule_ctx 链各自 diff 的数据源就在这里）。
   const ts2 = proposalDraftTargetsOf(ctxOf(drafts), propItem('bind-friddle-y', {
     name2: undefined,
@@ -93,7 +93,7 @@ test('#379 ④ hydrateProposalDiff：±对照/面 404=新增内容预览/稿缺�
     const el = { innerHTML: '', querySelector(sel) { return sel.includes('proposal|global|p-a') ? this.box : null; }, box: { innerHTML: '' } };
     return el;
   };
-  // ④a 面 404（纯新增）→ 新增内容预览词形（非空白）。
+  // ④a 面 404（纯新增）→ 新增内容预览形态（非空白）。
   {
     const el = host();
     const ctx = ctxOf([d], {
@@ -101,7 +101,7 @@ test('#379 ④ hydrateProposalDiff：±对照/面 404=新增内容预览/稿缺�
       object: async () => ({ ok: false, status: 404, error: 'not found' }),
     });
     await hydrateProposalDiff(ctx, propItem('p-a', { draftObjs: [d] }), el);
-    assert.match(el.box.innerHTML, /新增内容预览/, '面 404=新增内容预览词形');
+    assert.match(el.box.innerHTML, /新增内容预览/, '面 404=新增内容预览形态');
     assert.match(el.box.innerHTML, /补充条款/, '预览含稿正文（不空白）');
     assert.doesNotMatch(el.box.innerHTML, /diff 现读中/, '注水完成（占位词退场）');
   }
@@ -125,7 +125,7 @@ test('#379 ④ hydrateProposalDiff：±对照/面 404=新增内容预览/稿缺�
       object: async () => ({ ok: true, data: { content: TARGET_YAML } }),
     });
     await hydrateProposalDiff(ctx, propItem('p-a'), el);
-    assert.match(el.box.innerHTML, /提案正文预览/, '稿缺席=正文预览词形');
+    assert.match(el.box.innerHTML, /提案正文预览/, '稿缺席=正文预览形态');
     assert.match(el.box.innerHTML, /title: x/, '正文内容可见（不空白）');
   }
 });
@@ -145,5 +145,5 @@ test('#379 ⑤ 卡面接线源码锚：提案卡强制 diff 区 + 详情页同�
     items: [propItem('m-a'), propItem('m-b')],
   }]);
   assert.match(bar, /data-ap-dup-diff="proposal\|global\|m-a"/, '成员 chip 携带成员键');
-  assert.match(bar, /点开看该条 diff/, '成员 diff 词形在条');
+  assert.match(bar, /点开看该条 diff/, '成员 diff 形态在条');
 });

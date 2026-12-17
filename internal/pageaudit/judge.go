@@ -18,7 +18,7 @@ type Judger interface {
 	Judge(ctx context.Context, system, user string, images []string) (string, error)
 }
 
-// CrossScreenMarker 检查单中需要流程级跨屏证据的条款标注词形（#327 盲区 2）。
+// CrossScreenMarker 检查单中需要流程级跨屏证据的条款标注形态（#327 盲区 2）。
 const CrossScreenMarker = "[需跨屏证据]"
 
 // Checklist 缺省检查单摘要（对照 rule/rule_ux.md；params.checklist 可覆盖）。
@@ -28,7 +28,7 @@ var Checklist = []string{
 	"R-UX-6 首屏：主信息占最大版面；无「次级固定栏占首屏一半且不可收纳」；无无出处的大字数字宫格",
 	"R-UX-11 列表页：tab 分层 + 主轴左右双栏；正文不被挤成逐字换行（列宽塌陷）；孤儿 chip/换行溢出视为缺陷；教条 tips 不入页",
 	"R-UX-4 渲染：文档/YAML 默认渲染成可读视图（字段卡/正文），裸 YAML 转储不作首屏",
-	"R-UX-15 状态一致性：UI 展示的运行/挂起/审批态必须与服务端引擎实时事实一致（证据：stateProbe 注入值 vs 截图词形；如服务端已记录 grant-memory 或 ApprovalGranted 放行且待审批项数=0，页面不得仍显示可人工介入的 suspended 挂起态或伪待审批提示）；违反=P0",
+	"R-UX-15 状态一致性：UI 展示的运行/挂起/审批态必须与服务端引擎实时事实一致（证据：stateProbe 注入值 vs 截图形态；如服务端已记录 grant-memory 或 ApprovalGranted 放行且待审批项数=0，页面不得仍显示可人工介入的 suspended 挂起态或伪待审批提示）；违反=P0",
 	"R-UX-16 审批与操作动线可达性 [需跨屏证据]：待处理态（suspended/failed/waiting）页面首屏必须提供直接可达的处理入口或深链（如「去审批 →」/#/approvals/<run>/失败→重试·日志），且与「待处理」徽标联动，沿关键动线（挂起 run→审批完成；issue→消费状态）跳转后链路不断裂；主操作不可达（如无审批入口）按 P0 判定",
 	"R-UX-17 功能空态密度与折叠：空态必须单行折叠为紧凑计数摘要或内联弱化提示，未达节点不得逐个占位，不得以多张大块空态卡片铺满首屏挤压主信息（「空态洪水」）；空态洪水类违反=P1，不得降级 P2",
 }
@@ -38,7 +38,7 @@ func IsCrossScreenCheck(item string) bool {
 	return strings.Contains(item, CrossScreenMarker)
 }
 
-// JudgeVerdict VLM 回执（严格词形）。
+// JudgeVerdict VLM 回执（严格形态）。
 type JudgeVerdict struct {
 	Verdict  string         `json:"verdict"`
 	Findings []JudgeFinding `json:"findings"`
@@ -133,7 +133,7 @@ func FlowJudgePromptWithProbes(flow FlowSpec, steps []FlowStepEvidence, checklis
 	return sys, b.String()
 }
 
-// ParseVerdict 解析 VLM 回执（容错：剥代码块、取首个 JSON 对象；词形不合规=错误；
+// ParseVerdict 解析 VLM 回执（容错：剥代码块、取首个 JSON 对象；形态不合规=错误；
 // 强制执行严重度底线防降级：主操作不可达/状态一致性矛盾=P0、空态洪水≥P1）。
 func ParseVerdict(raw string) (JudgeVerdict, error) {
 	s := strings.TrimSpace(raw)

@@ -85,7 +85,7 @@ func TestApplyTriggerLabelsPersistMetadataAndApplyLog(t *testing.T) {
 	}
 	gotMeta, err := ExtractTriggerLabels(stored.Content)
 	if err != nil {
-		t.Fatalf("回读落库 metadata.labels 失败: %v", err)
+		t.Fatalf("回读入库 metadata.labels 失败: %v", err)
 	}
 	if gotMeta[LabelTriggerRun] != "28886" || gotMeta[LabelTriggerIssue] != "Repository/global/core_system_workservice#336" || gotMeta[LabelLessonRepeat] != "2" {
 		t.Fatalf("对象 metadata.labels 未落全: %+v\ncontent:\n%s", gotMeta, string(stored.Content))
@@ -126,7 +126,7 @@ spec:
 		t.Fatalf("apply_log reason_ref 未保留原前缀+附加触发元数据: %q", rows2[0].ReasonRef)
 	}
 
-	// 3. 非法词形拒绝（ErrTriggerLabelInvalid）
+	// 3. 非法形态拒绝（ErrTriggerLabelInvalid）
 	badContent := []byte(`apiVersion: core/v1
 kind: Agent
 metadata:

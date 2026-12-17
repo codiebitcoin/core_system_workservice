@@ -1,7 +1,7 @@
-// issue390_test.go —— #390 验收：audit chromium 认证注入 + 401 词形。
+// issue390_test.go —— #390 验收：audit chromium 认证注入 + 401 形态。
 //
 // 带凭据=页面渲染成功路径；无凭据=明确「审计会话缺认证凭据（401）——检查 auditAuth 配置」
-// 词形（Enumerate 错误面 + Run 逐页 finding 面）。真实浏览器端到端（本机无 chrome=skip）。
+// 形态（Enumerate 错误面 + Run 逐页 finding 面）。真实浏览器端到端（本机无 chrome=skip）。
 package pageaudit
 
 import (
@@ -17,7 +17,7 @@ import (
 func Test390BootstrapTokenCookie(t *testing.T) {
 	t.Setenv(EnvAuthTokenName, "  tok-abc123  ")
 	if got := BootstrapTokenCookie(); got != CoreTokenCookieName+"=tok-abc123" {
-		t.Fatalf("bootstrap cookie 词形不符: %q", got)
+		t.Fatalf("bootstrap cookie 形态不符: %q", got)
 	}
 	t.Setenv(EnvAuthTokenName, "")
 	if got := BootstrapTokenCookie(); got != "" {
@@ -28,7 +28,7 @@ func Test390BootstrapTokenCookie(t *testing.T) {
 func Test390AuthMissingFindingWordForm(t *testing.T) {
 	f := AuthMissingFinding("#/home", "命中登录页（hash=#/login）")
 	if !strings.Contains(f.What, "审计会话缺认证凭据（401）") || !strings.Contains(f.What, "auditAuth") {
-		t.Fatalf("401 词形不符: %s", f.What)
+		t.Fatalf("401 形态不符: %s", f.What)
 	}
 	if f.Severity != "P0" || f.Dimension != "auth" {
 		t.Fatalf("应 P0/auth: %+v", f)
@@ -111,7 +111,7 @@ func Test390WithoutCredentialReports401WordForm(t *testing.T) {
 	srv := loginGateServer()
 	defer srv.Close()
 
-	// Run 逐页面：登录页命中 → auth P0 finding，词形含「401」与「auditAuth」。
+	// Run 逐页面：登录页命中 → auth P0 finding，形态含「401」与「auditAuth」。
 	res, err := Run(context.Background(), Input{
 		BaseURL:     srv.URL,
 		Routes:      []string{"#/home"},
@@ -129,15 +129,15 @@ func Test390WithoutCredentialReports401WordForm(t *testing.T) {
 	}
 	if len(res.Findings) != 1 || res.Findings[0].Dimension != "auth" ||
 		!strings.Contains(res.Findings[0].What, "审计会话缺认证凭据（401）") {
-		t.Fatalf("应报 auth/401 词形: %+v", res.Findings)
+		t.Fatalf("应报 auth/401 形态: %+v", res.Findings)
 	}
 
-	// Enumerate 面：显式 401 词形错误（不再落「路由清单为空」歧义）。
+	// Enumerate 面：显式 401 形态错误（不再落「路由清单为空」歧义）。
 	_, err = Enumerate(context.Background(), Input{
 		BaseURL: srv.URL, Crawl: true, WaitMs: 300,
 	}, Deps{})
 	if err == nil || !strings.Contains(err.Error(), "审计会话缺认证凭据（401）") || !strings.Contains(err.Error(), "auditAuth") {
-		t.Fatalf("enumerate 应报 401 词形: %v", err)
+		t.Fatalf("enumerate 应报 401 形态: %v", err)
 	}
 }
 

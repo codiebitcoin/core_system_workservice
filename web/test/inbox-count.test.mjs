@@ -36,7 +36,7 @@ function ctxOf(tag) {
   return { store };
 }
 
-test('收件箱计数 = 清单同一过滤函数的长度（52 条 raw 投影不再冒充待办）', () => {
+test('收件箱计数 = 清单同一过滤函数的长度（52 条 raw 投影不再谎称待办）', () => {
   const ctx = ctxOf('t-parity');
   const list = pendingItems(ctx);
   assert.equal(list.length, 6, '2 稿 + 2 挂起 run + 1 待批提案 + 1 审批事件');
@@ -64,7 +64,7 @@ test('死稿出队：草稿不存在后清单与计数同步除名（不再挂�
   assert.ok(!pendingItems(ctx).some((it) => it.key === draftKey(dead)), '草稿不存在的条目不再出现');
 });
 
-test('isDeadDraftResult：只认 404 / ErrNoDraft 词形，网络与 5xx ', () => {
+test('isDeadDraftResult：只认 404 / ErrNoDraft 形态，网络与 5xx ', () => {
   assert.equal(isDeadDraftResult({ ok: false, status: 404, error: 'draft: 草稿不存在' }), true);
   assert.equal(isDeadDraftResult({ ok: false, status: 0, error: 'draft: 草稿不存在' }), true);
   assert.equal(isDeadDraftResult({ ok: false, status: 500, error: 'internal error' }), false);

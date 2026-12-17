@@ -70,7 +70,7 @@ func TestAgentScopeGateJudge(t *testing.T) {
 				t.Fatalf("Judge(%q)=%v 期望 %v（%s）", c.scope, got, c.want, c.comment)
 			}
 			if !got && reason != c.reason {
-				t.Fatalf("拦截因由=%q 期望 %q", reason, c.reason)
+				t.Fatalf("拦截原因=%q 期望 %q", reason, c.reason)
 			}
 		})
 	}
@@ -113,7 +113,7 @@ func TestAgentScopeGateAllowEmitsBlocked(t *testing.T) {
 type stubIsolation map[string]string
 
 func (s stubIsolation) Isolation(scope string) string {
-	// 与 Scheme.Isolation 同口径：先整词，miss 回退顶层段（子树词形 finance/ledger → finance）。
+	// 与 Scheme.Isolation 同口径：先整词，miss 回退顶层段（子树形态 finance/ledger → finance）。
 	for _, k := range []string{scope, strings.SplitN(scope, "/", 2)[0]} {
 		if v, ok := s[k]; ok {
 			return v

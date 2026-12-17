@@ -2,10 +2,10 @@
 // 全链回归（issue #425，apiserver 面因为 sessionchat↔apiserver 互相依赖放本包）：
 //
 //	句式（创建 workflow 专门处理 X）→ chat 草稿会话（字段=用户原话）→「确认」→
-//	GenerateWorkflow（原话 spec + 三重 dry-run 真闸门）→ apply.Engine+git repo 落库 →
+//	GenerateWorkflow（原话 spec + 三重 dry-run 真闸门）→ apply.Engine+git repo 入库 →
 //	GET /v1/objects/Workflow/global/<名> 可读（issue 复现里是 404）+ GET /v1/workflows
-//	清单可见 + Proposal 留痕同批 + spec 词形断言（GhIssueEvent+timer+keywordMatch+
-//	judge/回评相位）+ 模板示例值红线（无「深色主题」/WCAG 示例词形）。
+//	清单可见 + Proposal 留痕同批 + spec 形态断言（GhIssueEvent+timer+keywordMatch+
+//	judge/回帖相位）+ 模板示例值红线（无「深色主题」/WCAG 示例形态）。
 package apiserver
 
 import (
@@ -121,15 +121,15 @@ func TestIssue425WorkflowCreationMaterializesWorkflowObject(t *testing.T) {
 		t.Fatalf("/v1/workflows 清单无新 workflow %s: %.400s", name, raw)
 	}
 
-	// ⑤ 文档库底层词形断言：spec 由 goal 生成合法词形（fio-market-issues 同形）。
+	// ⑤ 文档库底层形态断言：spec 由 goal 生成合法形态（fio-market-issues 同形）。
 	wf, err := repo.Get(nil, "Workflow", "global", name)
 	if err != nil {
 		t.Fatalf("repo.Get Workflow: %v", err)
 	}
 	content := string(wf.Content)
-	for _, frag := range []string{"GhIssueEvent", "keywordMatch", "timer", "judge", "回评", "fio-market"} {
+	for _, frag := range []string{"GhIssueEvent", "keywordMatch", "timer", "judge", "回帖", "fio-market"} {
 		if !strings.Contains(content, frag) {
-			t.Fatalf("Workflow spec 缺词形 %q: %s", frag, content)
+			t.Fatalf("Workflow spec 缺形态 %q: %s", frag, content)
 		}
 	}
 	for _, bad := range []string{"深色主题", "WCAG"} {
@@ -138,7 +138,7 @@ func TestIssue425WorkflowCreationMaterializesWorkflowObject(t *testing.T) {
 		}
 	}
 
-	// ⑥ Proposal 留痕同批落库（字段=用户原话投影，非模板示例）。
+	// ⑥ Proposal 留痕同批入库（字段=用户原话投影，非模板示例）。
 	props, err := repo.List(nil, "Proposal", "global")
 	if err != nil {
 		t.Fatalf("repo.List Proposal: %v", err)

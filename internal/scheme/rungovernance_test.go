@@ -24,7 +24,7 @@ func TestRunGovernanceDefaultsZeroFlip(t *testing.T) {
 		t.Fatalf("缺省=%+v，期望 %+v", got, want)
 	}
 	if got.SweepApply || got.IngestSemanticDedup {
-		t.Errorf("安全词形缺省应为 false：apply=%v dedup=%v", got.SweepApply, got.IngestSemanticDedup)
+		t.Errorf("安全形态缺省应为 false：apply=%v dedup=%v", got.SweepApply, got.IngestSemanticDedup)
 	}
 	if got.SweepStuckTTL != 6*time.Hour || got.NodeExecuteTimeout != 5*time.Minute {
 		t.Errorf("缺省 TTL/预算不符：%v/%v", got.SweepStuckTTL, got.NodeExecuteTimeout)
@@ -32,7 +32,7 @@ func TestRunGovernanceDefaultsZeroFlip(t *testing.T) {
 }
 
 func TestRunGovernanceSchemeDeclaration(t *testing.T) {
-	// 2026-12-17 用户令：env 词形作废——声明生效、未声明字段落缺省（不读 env）。
+	// 2026-12-17 用户令：env 形态作废——声明生效、未声明字段落缺省（不读 env）。
 	s := govScheme(t, `apiVersion: v1
 kind: Scheme
 metadata: {name: t, version: "1"}
@@ -54,9 +54,9 @@ spec:
 	if got.SweepArchiveDays != 3 {
 		t.Errorf("archiveDays=%d，期望 3", got.SweepArchiveDays)
 	}
-	// 未声明字段=缺省（不读 env——env 词形作废）。
+	// 未声明字段=缺省（不读 env——env 形态作废）。
 	if got.SweepApply {
-		t.Errorf("apply 应落安全缺省 false（env 词形已作废）")
+		t.Errorf("apply 应落安全缺省 false（env 形态已作废）")
 	}
 	if got.NodeExecuteTimeout != 10*time.Minute {
 		t.Errorf("nodeExecute.timeout=%v，期望 10m", got.NodeExecuteTimeout)
@@ -64,7 +64,7 @@ spec:
 }
 
 func TestRunGovernanceNilSchemePureDefaults(t *testing.T) {
-	// 2026-12-17 用户令：nil scheme=纯缺省（零 env 读点——env 词形作废）。
+	// 2026-12-17 用户令：nil scheme=纯缺省（零 env 读点——env 形态作废）。
 	var s *Scheme
 	got := s.RunGovernance()
 	want := RunGovernanceDefaults()
@@ -87,7 +87,7 @@ spec:
 `)
 	got := s.RunGovernance()
 	if got.SweepStuckTTL != 6*time.Hour {
-		t.Errorf("词形残缺应回落缺省：%v", got.SweepStuckTTL)
+		t.Errorf("形态残缺应回落缺省：%v", got.SweepStuckTTL)
 	}
 	if got.SweepArchiveDays != 0 {
 		t.Errorf("archiveDays=0 是合法声明（关归档），得到 %d", got.SweepArchiveDays)
@@ -149,7 +149,7 @@ spec:
 	if got := s.RunGovernance().ServiceSuspendTimeout; got != 60*time.Minute {
 		t.Fatalf("scheme 声明 ServiceSuspendTimeout=%v，期望 60m", got)
 	}
-	// 词形残缺回落缺省。
+	// 形态残缺回落缺省。
 	s2 := govScheme(t, `apiVersion: v1
 kind: Scheme
 metadata: {name: t, version: "1"}
@@ -161,7 +161,7 @@ spec:
       service: {suspendTimeout: "not-a-duration"}
 `)
 	if got := s2.RunGovernance().ServiceSuspendTimeout; got != 30*time.Minute {
-		t.Fatalf("残缺词形回落=%v，期望 30m（#413 缺省）", got)
+		t.Fatalf("残缺形态回落=%v，期望 30m（#413 缺省）", got)
 	}
 }
 
@@ -195,7 +195,7 @@ spec:
       service: {probeInterval: "not-a-duration"}
 `)
 	if got := s2.RunGovernance().ServiceProbeInterval; got != 5*time.Minute {
-		t.Fatalf("残缺词形回落=%v，期望 5m", got)
+		t.Fatalf("残缺形态回落=%v，期望 5m", got)
 	}
 	// 同段 suspendTimeout 与 probeInterval 互不干扰（声明独立性）。
 	s3 := govScheme(t, `apiVersion: v1

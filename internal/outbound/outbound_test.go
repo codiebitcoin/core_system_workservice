@@ -137,7 +137,7 @@ func TestSendTimeout(t *testing.T) {
 	}
 }
 
-// TestRender 人话渲染（issue #286 ④）：确定性（同投影两次渲染恒等）+ 四段词形在位
+// TestRender 人话渲染（issue #286 ④）：确定性（同投影两次渲染恒等）+ 四段形态在位
 // （subject=[cored] <类型>；事由/来源/责任人/溯源；审批类带 /approve 指引）。
 func TestRender(t *testing.T) {
 	a, b := testEnvelope(), testEnvelope()

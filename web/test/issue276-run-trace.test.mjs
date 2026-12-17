@@ -1,5 +1,5 @@
 // issue276-run-trace.test.mjs —— #276 workflow run 全留痕视图机械单测：
-//   ① 触发溯源（为什么触发 + 失败因由）；
+//   ① 触发溯源（为什么触发 + 失败原因）；
 //   ② 人工介入点独立节点行（审批/代批/授权记忆/答复，含主体+时间+内容）；
 //   ③ 节点产物可见（含 defer 判定文档 + raw SessionLog）；
 //   ④ 结构化关联图（commit+文件+GitHub 链接 / issue+链接 / 产出文档 / 子 run）；
@@ -304,7 +304,7 @@ test('#285 ⑥ wfRunStepsArtifactsHtml：四件套同屏（产物单点映射 + 
   // 产物只出现一次（不再全节点重复错挂）——以可点链接（href）计数：一个产物一枚 chip。
   assert.equal((html.match(/doc\/WorkflowPlan\/global\/plan-run26597/g) || []).length, 1);
   assert.equal((html.match(/doc\/DocumentDiff\/global\/inneragent-merge-results-run26597/g) || []).length, 1);
-  // 收敛 run 不残留 Idle 徽标词（相位 chip 的 Idle 词形是声明原文，徽标必须是中文）。
+  // 收敛 run 不残留 Idle 徽标词（相位 chip 的 Idle 形态是声明原文，徽标必须是中文）。
   assert.match(html, /未到达/);
   assert.match(html, /已走过/);
 });
@@ -361,7 +361,7 @@ test('#282 ③ runStatsCardHtml：详情顶部统计卡——时长+token 总量
   assert.match(empty, />—</, '无记录=破折号（#326）');
 });
 
-test('#282 ④ wfRunsHtml 列表：token 列（求和/无记录）+ 挂起等待时长词形', () => {
+test('#282 ④ wfRunsHtml 列表：token 列（求和/无记录）+ 挂起等待时长形态', () => {
   const taskIdx = new Map();
   const html = wfRunsHtml([R282_RUN, { ...R282_RUN, run: 2, status: 'suspended', suspendWhy: '', startedAt: '2026-12-05T22:00:00Z' }], taskIdx, []);
   assert.match(html, /tok 4,600/);

@@ -1,7 +1,7 @@
-// approval_audit.go —— 自审批判决的审计留痕钩子（workservice #30 来源语义+审批视图修复）。
+// approval_audit.go —— 自动审批判决的审计留痕钩子（workservice #30 来源语义+审批视图修复）。
 //
-// judge.go 自身已把机器判决 DocumentDiff（inneragent-approval-run<N>）落库——落失败=判决
-// 返回 error=失败收敛回人审（缺落账=判决无效，闸锚不真判）。本钩子补齐两处观测面缺口：
+// judge.go 自身已把机器判决 DocumentDiff（inneragent-approval-run<N>）入库——落失败=判决
+// 返回 error=失败收敛回人审（缺入库=判决无效，闸锚不实际判决）。本钩子补齐两处观测面缺口：
 //
 //	① approval_log 行：agent 判决进审批独立账（JudgedBy=agent:ops_core_inner_agent，
 //	   ReasonRef=判决 DocumentDiff 名——run 卡可链，corectl approvals --by agent 可过滤）；
@@ -28,9 +28,9 @@ const AgentJudgeID = "agent:ops_core_inner_agent"
 // approvalVerdictHook 构造 OnApprovalVerdict 钩子（RunLog 锁外调用——不持 run 锁）。
 func approvalVerdictHook(bus *eventbus.Bus, sch *scheme.Scheme, store *opslog.SQLiteStore, logf func(string, ...any)) func(workflow.RunRecord, workflow.ApprovalVerdict) {
 	return func(run workflow.RunRecord, v workflow.ApprovalVerdict) {
-		// 与 ApprovalVerdictDone 同一判定口径（风险超限/不可解析=不批准）——事件词形与真实迁移一致。
+		// 与 ApprovalVerdictDone 同一判定口径（风险超限/不可解析=不批准）——事件形态与真实迁移一致。
 		// 2026-12-01：SelfJudged（判据外 medium/low 自判放行）不再被 maxRisk 覆盖——三处闸同源
-		// （approval.go 迁移闸 / 本事件词形闸 / judge.go 判决）统一认该标记；high 不置位仍拒。
+		// （approval.go 迁移闸 / 本事件形态闸 / judge.go 判决）统一认该标记；high 不置位仍拒。
 		granted := v.Granted && (v.SelfJudged || !workflow.RiskExceeds(v.Risk, run.ApprovalPolicy.MaxRiskLevel))
 		decision, typ := opslog.DecisionRejected, "ApprovalRejected"
 		if granted {
@@ -48,7 +48,7 @@ func approvalVerdictHook(bus *eventbus.Bus, sch *scheme.Scheme, store *opslog.SQ
 				Obj: involved, Decision: decision, JudgedBy: AgentJudgeID,
 				FieldManager: "workflow:approve", ReasonRef: v.DocName,
 			}); err != nil {
-				logf("自审批判决留痕 approval_log 落账失败（非权威，审计缺口可见）: %v", err)
+				logf("自动审批判决留痕 approval_log 入库失败（非权威，审计缺口可见）: %v", err)
 			}
 		}
 
@@ -59,7 +59,7 @@ func approvalVerdictHook(bus *eventbus.Bus, sch *scheme.Scheme, store *opslog.SQ
 				Type: typ, Involved: involved,
 				DedupKey: fmt.Sprintf("approval-judge:%d", run.Run),
 			}, eventpub.SourceAgent); err != nil {
-				logf("自审批判决 %s 事件发布失败（非权威，审计缺口可见）: %v", typ, err)
+				logf("自动审批判决 %s 事件发布失败（非权威，审计缺口可见）: %v", typ, err)
 			}
 		}
 	}

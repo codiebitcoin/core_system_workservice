@@ -1,4 +1,4 @@
-// opsrun_test.go —— connectops 节点真执行面验收（2026-11-28 用户裁定「做成workflow的一个节点。
+// opsrun_test.go —— connectops 节点实际执行面验收（2026-11-28 用户裁定「做成workflow的一个节点。
 // 即gh-release包括git push/release[scheme调用]」——opsrun.go）：落点挂起（suspendWhy=connectops
 // + on=connectops-run）→ 回执续行（on=connectops-resume + Note 摘要）/ 失败留挂起
 // （on=connectops-error）；零翻转口径=Runner 缺席时非交付节点纯查表推进，交付类 op
@@ -43,7 +43,7 @@ func TestOpsNodeSuspendResume(t *testing.T) {
 	st := runs.State()
 	last := st.Runs[len(st.Runs)-1]
 	if last.Phase != "Deploying" || last.Status != RunSuspended || last.SuspendWhy != SuspendOps {
-		t.Fatalf("connectops 落点相位/状态/因由=%s/%s/%s，欲 Deploying/suspended/connectops", last.Phase, last.Status, last.SuspendWhy)
+		t.Fatalf("connectops 落点相位/状态/原因=%s/%s/%s，欲 Deploying/suspended/connectops", last.Phase, last.Status, last.SuspendWhy)
 	}
 	h := last.History[len(last.History)-1]
 	if h.On != EdgeOpsRun {
@@ -54,7 +54,7 @@ func TestOpsNodeSuspendResume(t *testing.T) {
 		!strings.Contains(h.Evidence, `"repo":"core_system_workservice"`) {
 		t.Fatalf("落点行应带派发锚证据，得 %q", h.Evidence)
 	}
-	// 派发=出锁 goroutine（非阻塞契约）——轮询等待受理落账。
+	// 派发=出锁 goroutine（非阻塞契约）——轮询等待受理入库。
 	deadline := time.Now().Add(2 * time.Second)
 	for len(runner.snapshot()) == 0 {
 		if time.Now().After(deadline) {
@@ -183,7 +183,7 @@ func TestOpsDeliveryNodeMidChainFailsClosed(t *testing.T) {
 	}
 	runs := NewRunLog(&RunOptions{Specs: SpecFunc(func(string) SpecView { return spec })})
 	runs.StartRun(opsRunRec(), ExecutorBinding{Executor: ExecWorkflow, Target: "workflows/dev-loop"})
-	runs.Advance() // 受理首步落 Verifying（非交付节点），本拍 Verifying→Feedback（交付落点）
+	runs.Advance() // 受理首步落 Verifying（非交付节点），本轮 Verifying→Feedback（交付落点）
 	st := runs.State()
 	last := st.Runs[len(st.Runs)-1]
 	if last.Phase != "Feedback" || last.Status != RunFailed {
@@ -342,17 +342,17 @@ func TestServiceNodeFirstStepSuspend(t *testing.T) {
 	st := runs.State()
 	last := st.Runs[len(st.Runs)-1]
 	if last.Phase != "Reporting" || last.Status != RunSuspended || last.SuspendWhy != SuspendService {
-		t.Fatalf("service 首步落点相位/状态/因由=%s/%s/%s，欲 Reporting/suspended/service", last.Phase, last.Status, last.SuspendWhy)
+		t.Fatalf("service 首步落点相位/状态/原因=%s/%s/%s，欲 Reporting/suspended/service", last.Phase, last.Status, last.SuspendWhy)
 	}
 	deadline := time.Now().Add(2 * time.Second)
 	for len(spawner.seen) == 0 {
 		if time.Now().After(deadline) {
-			t.Fatalf("拉起面未派发（2s 超时）")
+			t.Fatalf("启动面未派发（2s 超时）")
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
 	if spawner.seen[0].node.Service != "sybran-test-agent" {
-		t.Fatalf("拉起未按 service 声明派发：%+v", spawner.seen[0].node)
+		t.Fatalf("启动未按 service 声明派发：%+v", spawner.seen[0].node)
 	}
 }
 
@@ -404,7 +404,7 @@ func TestServiceDecisionBranch(t *testing.T) {
 	}
 }
 
-// 未携带 decision=机械 advance 兜底（默认路径不动——advance 边=默认跳过发版词形）。
+// 未携带 decision=机械 advance 兜底（默认路径不动——advance 边=默认跳过发版形态）。
 func TestServiceNoDecisionDefaultAdvance(t *testing.T) {
 	spec := SpecView{
 		Phases: []string{"Idle", "Verifying", "Released", "Reporting"},

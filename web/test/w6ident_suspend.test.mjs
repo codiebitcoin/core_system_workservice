@@ -33,7 +33,7 @@ test('w6ident ②isApprovalGate：只有审批族闸相位才给审批入口', (
   assert.equal(isApprovalGate({ phase: 'AwaitingApproval', status: 'running', suspendWhy: '' }), true)
   for (const why of ['service', 'fanout', 'connectops', 'inner-agent', 'nodeExecute', 'mystery']) {
     assert.equal(isApprovalGate(SUSPENDED(why)), false, why + ' 挂起不是审批闸')
-    // 即便相位写成 AwaitingApproval，非审批原因也不放行（防冒充续行）
+    // 即便相位写成 AwaitingApproval，非审批原因也不放行（防谎称续行）
     assert.equal(isApprovalGate(SUSPENDED(why, { phase: 'AwaitingApproval' })), false,
       why + ' 带 AwaitingApproval 相位仍不可批')
   }
@@ -113,7 +113,7 @@ test('w6ident 悬挂时长：只取后端投影，缺席不编造', () => {
   assert.doesNotMatch(suspendDiagHtml(SUSPENDED('fanout')), /悬挂：\s*9h/, '无投影不造时长')
 })
 
-test('w6ident 恢复入口词形：service 说明重挂/失败收口，不给伪造续行交互', () => {
+test('w6ident 恢复入口形态：service 说明重挂/失败收口，不给伪造续行交互', () => {
   const rec = suspendRecoveryOf(SUSPENDED('service', { sessionId: 'task-123', sessionState: 'disposed' }))
   assert.equal(rec.gate, false)
   assert.match(rec.note, /重挂|失败收口/)

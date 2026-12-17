@@ -43,7 +43,7 @@ const (
 )
 
 // W7OwnerSpecOwnerResolver 第二层：从文档库 Workflow 对象读 spec.owner（零缓存现读——
-// apply 落库即生效；未命中/解析失败=空串缺席顺延 root-agent，不静默 panic）。
+// apply 入库即生效；未命中/解析失败=空串缺席顺延 root-agent，不静默 panic）。
 // 复用 assemble.go 的 workflowDocLookup（global 同名优先，判定面/聚合面无双源漂移）。
 func W7OwnerSpecOwnerResolver(repo repository.Repository) workflow.SpecOwnerResolver {
 	lookup := workflowDocLookup(repo)

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # R-DOC-8 单文件单 Scheme 检查（rule/rule_doc.md）：
 #   自己保存的权威 .yaml 文件严禁出现多个 Scheme / TaskScheme 对象（禁止多 Scheme 在一个文件）；
-#   外部导入目录（imports/ 或 *.import.yaml）除外，但落库后必须拆为单文件单 Scheme。
+#   外部导入目录（imports/ 或 *.import.yaml）除外，但入库后必须拆为单文件单 Scheme。
 set -euo pipefail
 cd "${1:-$(dirname "$0")/..}"
 

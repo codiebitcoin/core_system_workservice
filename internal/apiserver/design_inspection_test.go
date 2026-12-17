@@ -1,7 +1,7 @@
 // design_inspection_test.go —— #280 功能巡检核对面机械回归：
 // ① 三分类×scope 核对确定性（链接失效/对象键失效/VerifyReport 搬运/巡检节建议）；
 // ② 证据纪律
-// ③ 落稿词形（sectionMarkdown 异常→优化→失效 + [scope] 标注 + 建议）；
+// ③ 写入形态（sectionMarkdown 异常→优化→失效 + [scope] 标注 + 建议）；
 // ④ 路由接线（503 未装配 / 404 文档缺席）。
 package apiserver
 
@@ -66,7 +66,7 @@ func inspFixtureDocs() *fakeDocs {
 			},
 			"core_design/workflows/clean.md": {
 				Repo: "core_design", Path: "workflows/clean.md", Sha: "a3",
-				ContentStr: "# clean\n\n零外部引用。\n\n## 功能巡检\n\n上一轮已落稿。\n",
+				ContentStr: "# clean\n\n零外部引用。\n\n## 功能巡检\n\n上一轮已写入。\n",
 			},
 		},
 	}
@@ -119,11 +119,11 @@ func TestDesignInspectionCategoriesAndScopes(t *testing.T) {
 	if p.Summary.Counts["异常"] < 2 { // fail=1 + missing=1 两条款
 		t.Fatalf("异常计数应对齐 VerifyReport 搬运，实得 %+v", p.Summary.Counts)
 	}
-	// 落稿词形：异常节在前、[scope] 标注、建议句在场。
+	// 写入形态：异常节在前、[scope] 标注、建议句在场。
 	if !strings.Contains(p.Section, "## 功能巡检") || !strings.Contains(p.Section, "### 异常") ||
 		!strings.Contains(p.Section, "### 优化") || !strings.Contains(p.Section, "### 失效") ||
 		!strings.Contains(p.Section, "[ui]") || !strings.Contains(p.Section, "[connector]") {
-		t.Fatalf("落稿词形不符（三分类+scope 标注）: %s", p.Section)
+		t.Fatalf("写入形态不符（三分类+scope 标注）: %s", p.Section)
 	}
 	if strings.Index(p.Section, "### 异常") > strings.Index(p.Section, "### 失效") {
 		t.Fatalf("分类序应异常→优化→失效: %s", p.Section)

@@ -6,7 +6,7 @@
  * （对象=rv 乐观锁 409=提示刷新；设计文档=baseSha 乐观锁）。docFix 契约插件侧缺席（诚实不依赖）。纯函数 node 直测。
  * #279：通路改走 core-faces「宿主优先、core 兜底」——独立部署宿主面缺席不再恒「通路未注入」
  * （病根：旧直读 window.__CC.chatFaces 恒 null，设计文档编辑页 send 永不达会话面）；失败回执
- * （notice/error / turn/error）显式上屏，不再静默无限转圈。 */
+ * （notice/error / turn/error）显式展示，不再静默无限转圈。 */
 import { approveDesign,isApplyCommand } from './design-apply-policy.js';
 import { esc, trunc, relAge } from '../core/format.js';
 import { chip } from '../render/chips.js';
@@ -30,7 +30,7 @@ function faces() {
   return resolveChatFaces();
 }
 
-/** 助手回复 → 最后一个 ```yaml/``` 代码块（提取失败=空串由调用方诚实词形）。 */
+/** 助手回复 → 最后一个 ```yaml/``` 代码块（提取失败=空串由调用方诚实形态）。 */
 export function extractYamlBlock(text) {
   const s = String(text || '');
   const blocks = [...s.matchAll(/```(?:yaml|yml)?\s*\n([\s\S]*?)```/g)].map((m) => m[1]);
@@ -96,7 +96,7 @@ export function transcriptRows(events) {
     } else if (e.type === 'turn/end') {
       rows.push({ kind: 'tail', seq: e.seq, tail: turnTailOf(d.reason, 0) });
     } else if (e.type === 'notice/error' || e.type === 'turn/error') {
-      // #279 会话级可观测：结构性失败回执（core sessionchat LLM 失败=notice/error）显式上屏，
+      // #279 会话级可观测：结构性失败回执（core sessionchat LLM 失败=notice/error）显式展示，
       // 不再静默无限转圈。
       rows.push({ kind: 'error', seq: e.seq, text: String(d.message || d.error || tr('agent 回复失败（原因见会话记录）')) });
     }
@@ -117,7 +117,7 @@ export function rowsHtmlOf(rows) {
         ? '<details class="chat-fold dc-fold"><summary><span class="ex-chev">▸</span>' + esc(tr('思考')) + '</summary><div class="ex-body">' + esc(r.reasoning) + '</div></details>'
         : '';
       // #187 对象工作台右栏=标准 session：超长背景文本（ContextPack 原文倾倒）折叠——
-      // 气泡里只留一句摘要词形 + 可展开全文，不再整屏大段无结构文字。
+      // 气泡里只留一句摘要形态 + 可展开全文，不再整屏大段无结构文字。
       let body = '';
       if (r.text) {
         body = r.text.length > 600
@@ -389,7 +389,7 @@ export function openDocChat(opts) {
             fieldManager: 'console:doc-chat',
             reasonRef: 'doc-chat:' + o.ref.name,
             summary: tr('对话修改草稿：') + o.ref.kind + '/' + (o.ref.scope || 'global') + '/' + o.ref.name,
-            designAck: !!o.designAck, // #316：design 先行确认词（调用方按闸 kind 传入；缺省 false 词形不变）
+            designAck: !!o.designAck, // #316：design 先行确认词（调用方按闸 kind 传入；缺省 false 形态不变）
           });
         }
         if (r && r.ok) {

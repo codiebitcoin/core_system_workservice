@@ -1,6 +1,6 @@
 /* taskdetail.test.mjs —— issue #2 任务详情细粒度进度锚 + issue #9 tasks.js 人话文案：
  * 进度字段只从既有 Task.status.lastAction/lastError 解析，running 心跳时间戳刷新可见；
- * 详情 DOM 真出「日志尾行/错误码/最近执行心跳」，缺席不编造。 */
+ * 详情 DOM 实际发出「日志尾行/错误码/最近执行心跳」，缺席不编造。 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -21,12 +21,12 @@ test('#2 progressOf：runner 心跳 three tags 解析（尾行/错误码/心跳�
   assert.equal(failed.errorCode, '502(code=0/empty)');
   assert.equal(failed.logTail, 'boom');
 
-  const plain = progressOf({ status: { phase: 'running', lastAction: '拉起中（spawn）', lastError: '' } });
+  const plain = progressOf({ status: { phase: 'running', lastAction: '启动中（spawn）', lastError: '' } });
   assert.deepEqual(plain, { heartbeatAt: '', logTail: '', errorCode: '' });
 });
 
 test('#2 taskProgressRows：running 无心跳的是「尚未收到执行心跳」而非编造时刻', () => {
-  const rows = taskProgressRows({ status: { phase: 'running', lastAction: '拉起中（spawn）' } });
+  const rows = taskProgressRows({ status: { phase: 'running', lastAction: '启动中（spawn）' } });
   assert.deepEqual(rows.map((r) => r[0]), ['最近执行心跳']);
   assert.match(rows[0][1], /尚未收到执行心跳/);
 
@@ -35,12 +35,12 @@ test('#2 taskProgressRows：running 无心跳的是「尚未收到执行心跳�
   assert.deepEqual(hbRows.map((r) => r[0]), ['日志尾行', '错误码', '最近执行心跳']);
   assert.match(hbRows[0][1], /STEP 7 error code=700/);
   assert.match(hbRows[1][1], /700/);
-  // 相对当前时刻锚定两拍（固定旧日期会随时间流逝同判「Nd 前」——测试自身的时间炸弹）。
+  // 相对当前时刻锚定两轮（固定旧日期会随时间流逝同判「Nd 前」——测试自身的时间炸弹）。
   const old = taskProgressRows({ status: { phase: 'running', lastAction: recentAction(HB_OLD) } })[2][1];
   assert.notEqual(hbRows[2][1], old, '心跳时间随执行推进刷新（相对时刻不同）');
 });
 
-test('#2 任务详情真出日志尾行/错误码/心跳（非纯函数假象——render 落 DOM）', () => {
+test('#2 任务详情实际发出日志尾行/错误码/心跳（非纯函数假象——render 落 DOM）', () => {
   const t = {
     scope: 'self-recursive-core', name: 'detail-probe',
     spec: { title: '详情探针' },

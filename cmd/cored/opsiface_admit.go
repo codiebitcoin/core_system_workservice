@@ -18,9 +18,9 @@ import (
 //   - ServiceDesc 准入（R2）：写路径校验本对象 requires level=must 项有满足者
 //     （provides∨implements 可达）——缺=ErrSpecInvalid 同族拒绝（400 直达作者）；
 //   - Workflow 准入（R3）：service/connectops 节点引用的 ServiceDesc 其 must requires
-//     未满足=拒绝（声明期故障前移——调度面不再空转到运行时才暴露接口缺位）。
+//     未满足=拒绝（声明期故障前移——调度面不再空运行到运行时才暴露接口缺位）。
 //
-// 满足者枚举=对象库现读（零缓存——apply 落库即生效，workflowDocLookup 同口径）。
+// 满足者枚举=对象库现读（零缓存——apply 入库即生效，workflowDocLookup 同口径）。
 // 库不可达/缺席 kind=零满足者诚实判定。
 
 // opsIfaceConnectorAdmit ConnectorOps implements 闸（R1/R4 声明面）：implements 须对上
@@ -31,7 +31,7 @@ func opsIfaceConnectorAdmit(repo repository.Repository) func([]byte) error {
 	return func(raw []byte) error {
 		od, err := repository.ParseConnectorOpsDecl(raw)
 		if err != nil {
-			return fmt.Errorf("ConnectorOps 接口标注不可解析（R1 准入——implements/ops 词形须可机读）: %w", err)
+			return fmt.Errorf("ConnectorOps 接口标注不可解析（R1 准入——implements/ops 形态须可机读）: %w", err)
 		}
 		if len(od.Implements) == 0 {
 			return nil // 无实现标注=无闸域
@@ -59,7 +59,7 @@ func opsIfaceServiceAdmit(repo repository.Repository) func([]byte) error {
 	return func(raw []byte) error {
 		sd, err := repository.ParseServiceIfaceDecl(raw)
 		if err != nil {
-			return fmt.Errorf("ServiceDesc 接口标注不可解析（R2 准入——requires/provides 词形须可机读）: %w", err)
+			return fmt.Errorf("ServiceDesc 接口标注不可解析（R2 准入——requires/provides 形态须可机读）: %w", err)
 		}
 		if len(sd.Requires) == 0 {
 			return nil // 无依赖声明=无闸域

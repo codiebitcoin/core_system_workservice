@@ -5,7 +5,7 @@
  *
  * 机械验收：①左/中/右三栏各就位；②左右各有 expand 按钮（切 class 不重绘中栏）；
  * ③左侧原文件 HEAD 只读；④右侧 metadata/ref/相关性三块，相关性取服务端 score 不前端造；
- * ⑤引用锚只收明确词形，不把自然语言猜成 ref。
+ * ⑤引用锚只收明确形态，不把自然语言猜成 ref。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -36,7 +36,7 @@ spec: {}
 用 Provider/global/feishu 发通知；也提到 standalone 单词 provider 不应算引用。
 `;
 
-test('focusClass：左/右焦点词形闭合，未知值=默认三栏', () => {
+test('focusClass：左/右焦点形态闭合，未知值=默认三栏', () => {
   assert.equal(focusClass('left'), 'focus-left');
   assert.equal(focusClass('right'), 'focus-right');
   assert.equal(focusClass(''), '');
@@ -97,7 +97,7 @@ test('CSS 与接线断言：展开只切 class；中栏挂载 doc-chat；相关�
   assert.match(css, /\.ddedit-grid\.focus-left \.ddedit-right/, '左展开时右栏收起');
   assert.match(css, /\.ddedit-grid\.focus-right \.ddedit-right \{ grid-column: 3/, '右展开时右栏显式占第 3 列（display:none 不占位）');
   assert.match(css, /\.ddedit-grid\.focus-right \.ddedit-mid \{ grid-column: 2/, '右展开时中栏留在第 2 列');
-  assert.match(css, /\.ddedit-rel-row \.tiny\.faint/, '只有因由行换行——score/链接 chip 不再被撑满整行');
+  assert.match(css, /\.ddedit-rel-row \.tiny\.faint/, '只有原因行换行——score/链接 chip 不再被撑满整行');
   assert.match(css, /\.dc-acts \[hidden\] \{ display: none/, '未运行的停止按钮必须真隐藏');
   assert.match(css, /\.ddedit-left table \{ min-width:/, '窄栏表格横向滚动，不把中文挤成单字行');
   const src = readFileSync(new URL('../src/screens/designdoc-edit.js', import.meta.url), 'utf8');
@@ -110,7 +110,7 @@ test('CSS 与接线断言：展开只切 class；中栏挂载 doc-chat；相关�
 
 /* ---------- 2026-12-04 布局优化（req-designdoc-edit-layout）机械验收 ---------- */
 
-test('midEllipsis：长名中间省略，短名原样；不把首尾可辨识词形丢掉', () => {
+test('midEllipsis：长名中间省略，短名原样；不把首尾可辨识形态丢掉', () => {
   assert.equal(midEllipsis('short', 44), 'short');
   const long = 'DesignDoc/global/' + 'very-long-name-'.repeat(6) + '.md';
   const cut = midEllipsis(long, 40);
@@ -146,7 +146,7 @@ test('panelHtml：空态 3 示例 chip + placeholder 一行 + 发送主按钮/�
   assert.match(html, /class="btn btn-primary sm" data-dc-send>发送/, '发送=实心主按钮');
   assert.match(html, /class="btn btn-secondary sm" data-dc-preview disabled/, '对比=次按钮且无 diff 时 disabled');
   assert.match(html, /<div class="dc-empty">/, '空态不是白板');
-  assert.match(transcriptHtml({ rows: [], samples }), /data-dc-sample=/, '无消息时转录区仍展示示例');
+  assert.match(transcriptHtml({ rows: [], samples }), /data-dc-sample=/, '无消息时转录区仍展示例');
   assert.equal(transcriptHtml({ rows: [{ kind: 'user', text: 'hi' }] }).includes('dc-empty'), false, '有消息时不再显示空态');
 });
 

@@ -23,7 +23,7 @@ func TestSidecarSeedParses(t *testing.T) {
 	}
 	for _, tg := range tags {
 		if tg.TagType != "domain" {
-			t.Fatalf("#176 派生 tags 应 domain 词形: %+v", tg)
+			t.Fatalf("#176 派生 tags 应 domain 形态: %+v", tg)
 		}
 	}
 	if _, delta, ok2 := repository.BumpSidecarImportance(seed, 5); !ok2 || delta != 5 {

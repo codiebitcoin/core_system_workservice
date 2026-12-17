@@ -1,10 +1,10 @@
 // dispatch_refresh.go —— dispatch 表热刷新装配桥（issue #295）：workflow 对象（/v1/apply
-// 创建）apply 落库后，其 spec.triggers.events.types 推导的隐式 dispatch 行必须随对象进表，
+// 创建）apply 入库后，其 spec.triggers.events.types 推导的隐式 dispatch 行必须随对象进表，
 // 否则 route=workflows/<name> 不在订阅集合——引擎产的事件（如 RunBatchDone）停在总线，
 // 0 条 TriggerRecord，分析链零触发（对照组：daily-page-audit 的 timer 源直投 RunSink 不经
 // dispatch 表，所以 timer 触发一直正常——通路差异即此）。
 //
-// 触发面=DocApplied（与 apply 落库同一条总线主干零旁路，apply.md rule 1；involved=
+// 触发面=DocApplied（与 apply 入库同一条总线主干零旁路，apply.md rule 1；involved=
 // Kind/Scope/Name 三段——kind=Workflow 前缀精确过滤，其他对象 apply 零无效重推导）。
 // 重推导目标=最新面：连续变更积压排干后一次重推导（合并语义——不逐事件重做）；推导失败=
 // 保旧表+stderr 锚可见+下次 apply 重试自愈（metricsrc.StartRebind 同款 declared 语义）。

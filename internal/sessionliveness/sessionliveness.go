@@ -12,7 +12,7 @@
 // state=suspected-stall），事件类型词=SessionStalled（进总线的一等事件，注册表 dedup=
 // session:<id>）；恢复事件=SessionHealed；长任务显式汇报=LongTaskRunning。判定与处置每一步
 // 都落心跳行（状态词）+合成事件（事件词），可查询可回指；处置失败继续上报绝不静默重试
-// （发布错误逐条 stderr 告警——不中断 watchdog，下一拍重扫）。
+// （发布错误逐条 stderr 告警——不中断 watchdog，下一轮重扫）。
 package sessionliveness
 
 import (
@@ -94,7 +94,7 @@ type Watchdog struct {
 	Registry     Registry
 	Bus          *eventbus.Bus
 	Sch          *scheme.Scheme
-	Interval0    time.Duration    // 扫描拍间隔（--session-watch-interval；0=关断；导出经 Interval()）
+	Interval0    time.Duration    // 扫描轮间隔（--session-watch-interval；0=关断；导出经 Interval()）
 	ThresholdV   time.Duration    // 停滞阈值（--stall-threshold；缺省 DefaultStallThreshold）
 	HealLimitV   int              // 连续自愈无效升级阈值（--heal-retry-limit；缺省 2）
 	SelfHeal     SelfHeal         // 自愈第一动作执行面（nil=只判定不上报处置——纯观测装配）
@@ -102,7 +102,7 @@ type Watchdog struct {
 	Diagnose     Diagnose         // 诊断面（nil=分诊默认人工上报路）
 	NotifyWindow time.Duration    // 人工上报去重窗口（缺省=Threshold——同停滞窗至多一封）
 	Now          func() time.Time // 测试时钟注入（缺省 time.Now）
-	// EntryTTL 僵尸心跳进程内条目保留期（G-04③；≤0=缺省 defaultEntryTTL 24h——每拍 sweep
+	// EntryTTL 僵尸心跳进程内条目保留期（G-04③；≤0=缺省 defaultEntryTTL 24h——每轮 sweep
 	// 附带清扫行缺席或超期无 beat 的会话条目，防长期运行 map 无界增长）。
 	EntryTTL time.Duration
 	onEvent  func(typ, session string, err error) // 装配锚回调（stderr 报告；测试断言）
@@ -149,9 +149,9 @@ func (w *Watchdog) SetSelfHealBridge(b SelfHealBridge) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.selfHealBridge = b
-	w.SelfHealV = b // 查询/测试词形
+	w.SelfHealV = b // 查询/测试形态
 	if b != nil {
-		w.SelfHeal = w.injectViaBridge // 装配面词形统一：注入一律走桥路由
+		w.SelfHeal = w.injectViaBridge // 装配面形态统一：注入一律走桥路由
 	}
 }
 
@@ -163,7 +163,7 @@ func (w *Watchdog) selfHealFn() SelfHeal {
 	return w.SelfHeal
 }
 
-// injectViaBridge 桥路由注入（真实接线词形——第一动作=宿主 sessionController.prompt 注入
+// injectViaBridge 桥路由注入（真实接线形态——第一动作=宿主 sessionController.prompt 注入
 // 「继续」；成功=观测续租落行（phase=inject-continue 由 markStalled/retryInject 落）+SessionHealed
 // 判据仍=会话侧真实推进心跳；失败=err 返回照实上报绝不静默）。
 func (w *Watchdog) injectViaBridge(sessionID string) error {
@@ -171,7 +171,7 @@ func (w *Watchdog) injectViaBridge(sessionID string) error {
 	b := w.selfHealBridge
 	w.mu.Unlock()
 	if b == nil {
-		return fmt.Errorf("sessionliveness: 会话 %s 自愈桥未装配（纯观测词形不可注入）", sessionID)
+		return fmt.Errorf("sessionliveness: 会话 %s 自愈桥未装配（纯观测形态不可注入）", sessionID)
 	}
 	word := b.InjectWord()
 	if err := b.Bounce(sessionID); err != nil {
@@ -179,7 +179,7 @@ func (w *Watchdog) injectViaBridge(sessionID string) error {
 		return err
 	}
 	// 注入受理≠恢复——watchdog 侧观测续租落行（不触发 SessionHealed：恢复判据=会话侧
-	// 真实推进心跳，agent-session.md §7 恢复词形）。
+	// 真实推进心跳，agent-session.md §7 恢复形态）。
 	if err := w.BeatSource(sessionID, "注入固定 prompt「"+word+"」（自愈第一动作·受理）"); err != nil {
 		// 续租落行失败不阻断（注入已受理）——stderr 告警继续（观测面可重建）。
 		log.Printf("sessionliveness: 会话 %s 注入受理续租落行失败: %v", sessionID, err)
@@ -207,7 +207,7 @@ func (w *Watchdog) Enabled() bool {
 	return err == nil
 }
 
-// Interval 扫描拍间隔（查询面 watchdog 投影用；未构建=零值）。
+// Interval 扫描轮间隔（查询面 watchdog 投影用；未构建=零值）。
 func (w *Watchdog) Interval() time.Duration {
 	if w == nil {
 		return 0
@@ -359,12 +359,12 @@ func (w *Watchdog) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-tk.C:
-			w.sweep() // 发布/处置失败不中断 watchdog（可丢语义，event.md §1——下一拍重扫续上报）
+			w.sweep() // 发布/处置失败不中断 watchdog（可丢语义，event.md §1——下一轮重扫续上报）
 		}
 	}
 }
 
-// SweepOnce 单次扫描（测试与探针手动驱动入口；生产走 Run 定时拍）。
+// SweepOnce 单次扫描（测试与探针手动驱动入口；生产走 Run 定时轮）。
 func (w *Watchdog) SweepOnce() { w.sweep() }
 
 func (w *Watchdog) sweep() {
@@ -372,20 +372,20 @@ func (w *Watchdog) sweep() {
 	// 停滞候选=updated_at 早于 now-threshold 的行（含 live 长期未续租与已 suspected 行）。
 	stale, err := w.Registry.StaleSessionHeartbeats(now.Add(-w.ThresholdV), 0)
 	if err != nil {
-		log.Printf("sessionliveness: 停滞扫描失败（下一拍重试）: %v", err)
+		log.Printf("sessionliveness: 停滞扫描失败（下一轮重试）: %v", err)
 		return
 	}
 	// 诊断面只看尚处停滞的行；healed 行 updated_at 已续租自然出池。
 	for _, h := range stale {
 		w.handleStale(h, now)
 	}
-	w.gcStaleEntries(now) // 僵尸条目清扫（G-04③——每拍附带，读失败下拍重试）
+	w.gcStaleEntries(now) // 僵尸条目清扫（G-04③——每轮附带，读失败下轮重试）
 }
 
 // gcStaleEntries 僵尸心跳条目清扫（G-04③：进程内五账 counts/attempts/rounds/prevStalled/
 // escalNoted 永不 GC 会随会话消亡无界增长）。判据：心跳行缺席 ∨ updated_at 早于
 // now-EntryTTL（缺省 24h；部署侧 EntryTTL 调窗，探针缩窗复现「陈旧心跳 30m 后消失」）。
-// 清扫只摘进程内账（ops 行=审计事实不动）；读失败整拍跳过（可丢语义，下拍重扫）。
+// 清扫只摘进程内账（ops 行=审计事实不动）；读失败整轮跳过（可丢语义，下轮重扫）。
 func (w *Watchdog) gcStaleEntries(now time.Time) {
 	rows, err := w.Registry.AllSessionHeartbeats(0)
 	if err != nil {
@@ -441,7 +441,7 @@ func (w *Watchdog) handleStale(h opslog.SessionHeartbeat, now time.Time) {
 	// 终态退出（2026-11-26 F-09/attention.md 口径——watchdog 会话终态退出规则）：会话已终结
 	// （state=ended，调度器 done 判定与 agentSession 回填源）即退出停滞处置——终态会话不再
 	// 合成 SessionStalled/不再升级不再续报（level-triggered：已决/终态退出待办，不拿
-	// append-only 历史重复计数当待办）。留痕=行态已终，事件面零新增（下拍扫描自然出池）。
+	// append-only 历史重复计数当待办）。留痕=行态已终，事件面零新增（下轮扫描自然出池）。
 	if h.State == opslog.SessionStateEnded {
 		return
 	}
@@ -453,10 +453,10 @@ func (w *Watchdog) handleStale(h opslog.SessionHeartbeat, now time.Time) {
 		// 已判定未恢复：按固定顺序处置。
 		w.treat(h, stalledFor, now)
 	case opslog.SessionStateHealed:
-		// healed 行停滞=再次失活：回 live 口径重新判定（上一轮自愈成功后再度停滞是新因由）。
+		// healed 行停滞=再次失活：回 live 口径重新判定（上一轮自愈成功后再度停滞是新原因）。
 		w.markStalled(h, stalledFor)
 	case opslog.SessionStateEscalated:
-		// 已升级：停自动处置——继续上报但不逐拍重发（G-04④ 状态去重：每升级幕至多一条
+		// 已升级：停自动处置——继续上报但不逐轮重发（G-04④ 状态去重：每升级幕至多一条
 		// escalated-stall-note；恢复重置后再度升级可再报——留痕不静默与防事件风暴并重）。
 		if w.noteEscalatedOnce(h.SessionID) {
 			w.emitLongTaskStalledNote(h, stalledFor)
@@ -477,8 +477,8 @@ func (w *Watchdog) markStalled(h opslog.SessionHeartbeat, stalledFor time.Durati
 	if sh := w.selfHealFn(); sh != nil { // G-04②：执行面读取经锁（与桥装配回填并发）
 		if err := sh(h.SessionID); err != nil {
 			// 处置失败继续上报，绝不静默重试：失败上报事件 + stderr 告警；行态保持 suspected
-			// （HealAttempts=0，下一拍 treat 重试第一动作——注入未成功留痕=重试，不是跳步）。
-			log.Printf("sessionliveness: 会话 %s 注入「继续」失败（下一拍重试上报）: %v", h.SessionID, err)
+			// （HealAttempts=0，下一轮 treat 重试第一动作——注入未成功留痕=重试，不是跳步）。
+			log.Printf("sessionliveness: 会话 %s 注入「继续」失败（下一轮重试上报）: %v", h.SessionID, err)
 			w.emit(w.buildDetailEvent(TypeSessionStalled, h, stalledFor,
 				"自愈注入失败（继续上报）"), h.SessionID, "self-heal-inject-failed")
 			return
@@ -535,7 +535,7 @@ func (w *Watchdog) retryInject(h opslog.SessionHeartbeat, stalledFor time.Durati
 		return // 纯观测装配（无自愈执行面）——判定事件已在账
 	}
 	if err := sh(h.SessionID); err != nil {
-		log.Printf("sessionliveness: 会话 %s 注入「继续」失败（继续上报，下一拍重试）: %v", h.SessionID, err)
+		log.Printf("sessionliveness: 会话 %s 注入「继续」失败（继续上报，下一轮重试）: %v", h.SessionID, err)
 		w.emit(w.buildDetailEvent(TypeSessionStalled, h, stalledFor,
 			"自愈注入失败（继续上报）"), h.SessionID, "self-heal-inject-failed")
 		return
@@ -568,7 +568,7 @@ func (w *Watchdog) escalate(h opslog.SessionHeartbeat, stalledFor time.Duration,
 }
 
 // noteEscalatedOnce escalated 续停滞上报许可（G-04④ 状态去重：true=本幕尚未上报，取走
-// 上报权；false=已上报，本拍静默跳过）。恢复（Beat/Heal）或新升级（escalate）重置。
+// 上报权；false=已上报，本轮静默跳过）。恢复（Beat/Heal）或新升级（escalate）重置。
 func (w *Watchdog) noteEscalatedOnce(sessionID string) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -719,7 +719,7 @@ func (w *Watchdog) Heartbeats(limit int) ([]SessionView, error) {
 	return out, nil
 }
 
-// SessionView 查询面投影行（state 词=DB 词形：suspected-stall 判定态词=SuspectedStall）。
+// SessionView 查询面投影行（state 词=DB 形态：suspected-stall 判定态词=SuspectedStall）。
 type SessionView struct {
 	SessionID    string     `json:"sessionId"`
 	State        string     `json:"state"`
@@ -738,7 +738,7 @@ type SessionView struct {
 func (w *Watchdog) updateState(sessionID, state string, mutate func(*opslog.SessionHeartbeat)) {
 	rows, err := w.Registry.AllSessionHeartbeats(0)
 	if err != nil {
-		log.Printf("sessionliveness: 行态更新读取失败（下一拍重试）: %v", err)
+		log.Printf("sessionliveness: 行态更新读取失败（下一轮重试）: %v", err)
 		return
 	}
 	for _, h := range rows {
@@ -755,7 +755,7 @@ func (w *Watchdog) updateState(sessionID, state string, mutate func(*opslog.Sess
 			mutate(&h)
 		}
 		if err := w.Registry.UpsertSessionHeartbeat(h); err != nil {
-			log.Printf("sessionliveness: 行态更新落盘失败（下一拍重试）: %v", err)
+			log.Printf("sessionliveness: 行态更新落盘失败（下一轮重试）: %v", err)
 		}
 		return
 	}

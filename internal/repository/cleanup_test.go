@@ -75,7 +75,7 @@ func TestCleanupRuntimeDocsKeepsNewest200(t *testing.T) {
 	if _, err := r.Get(ctx, "DocumentDiff", "global", "inneragent-approval-run100"); err == nil {
 		t.Fatal("最旧行应已删除（run100 及更早）")
 	} else if !strings.Contains(err.Error(), "not found") && !strings.Contains(err.Error(), "不存在") && !strings.Contains(err.Error(), "NotFound") {
-		t.Fatalf("缺席错误词形异常: %v", err)
+		t.Fatalf("缺席错误形态异常: %v", err)
 	}
 	// 账本面：删除不抹考古——被删版本在 doc_history 终态行保留（issue #23 每版一行口径；
 	// A 类账绝不随清理消失，R-DOC-11 规则 6 红线）。
@@ -121,7 +121,7 @@ func TestCleanupRetentionOverrideAndUnderWatermark(t *testing.T) {
 			t.Fatalf("SessionLog 未超水位应零动作: %+v", res)
 		}
 	}
-	// 显式覆盖水位=2 → 保留最新 2 条（MinAge=-1 关地板——种子行都是新行）。
+	// 显式覆盖水位=2 → 保留最新 2 条（MinAge=-1 关地板——种子记录都是新行）。
 	if _, err := r.CleanupRuntimeDocs(CleanupOptions{Retention: map[string]int{"SessionLog": 2},
 		MinAge: -1, Logf: func(string, ...any) {}}); err != nil {
 		t.Fatal(err)

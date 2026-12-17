@@ -1,17 +1,17 @@
 // fanout_bridge.go —— 批量 fan-out 执行桥（2026-11-28 用户令「issuse是一批的。judge判断哪些
-// 要下发。然后启动多个文档apply…agent继续下发agent任务。走多链条。最后交叉汇总」——
-// fanout.go 第四词形的装配半边）。
+// 要下发。然后启动多个文档apply…agent继续下发agent任务。走多个子流程条。最后聚合汇总」——
+// fanout.go 第四形态的装配半边）。
 //
 // 链路：run 落 unit=workflow ∧ fanout 节点 → 引擎挂起（suspendWhy=fanout）→ 本桥
 // LaunchChildRuns：读执行计划（batch-judge 产物——run 上下文账 planItems 优先，
-// miss=WorkflowPlan 实体 plan-run<N> 回读——重启丢账仍可扇出）→ 每项一子 run
-// （entry:sub:plan-item 锚切入子链 Planning；involved=项溯源锚 Repository/<repo>#<n>）；
-// 子 run 建成即 ChildStarted 绑定计划项到子 run 上下文账（planItem 键——子链 apply-doc/
+// miss=WorkflowPlan 实体 plan-run<N> 回读——重启数据丢失仍可派发）→ 每项一子 run
+// （entry:sub:plan-item 锚切入子流程 Planning；involved=项溯源锚 Repository/<repo>#<n>）；
+// 子 run 建成即 ChildStarted 绑定计划项到子 run 上下文账（planItem 键——子流程 apply-doc/
 // developer-system 会话的输入实体）。计划零项=FanoutZero 显式放行（父 run 不挂死）。
 //
-// 边界：本桥只扇出不执行（子链执行=inner runner/service 桥/connectops 桥各自执行面）；
-// fix 与 defer 项都扇出——defer 项在子链内走 defer 判断边直达回评（不做也有反馈），
-// 扇出面不裁项（裁项=judge 的权，本桥只读计划）。
+// 边界：本桥只派发不执行（子流程执行=inner runner/service 桥/connectops 桥各自执行面）；
+// fix 与 defer 项都派发——defer 项在子流程内走 defer 判断边直达回帖（不做也有反馈），
+// 派发面不裁项（裁项=judge 的权，本桥只读计划）。
 package main
 
 import (
@@ -26,8 +26,8 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
-// fanItem 执行计划项（WorkflowPlan spec.items 词形——与 approvaldiff.planItem 同源 JSON 键，
-// 本桥独立词形零跨包依赖）。
+// fanItem 执行计划项（WorkflowPlan spec.items 形态——与 approvaldiff.planItem 同源 JSON 键，
+// 本桥独立形态零跨包依赖）。
 type fanItem struct {
 	Key        string      `json:"key"`
 	Title      string      `json:"title,omitempty"`
@@ -36,17 +36,17 @@ type fanItem struct {
 	Risk       string      `json:"risk,omitempty"`
 	Involved   string      `json:"involved,omitempty"`
 	Surface    string      `json:"surface,omitempty"`    // ui|docs|engine（#197 面判别——#216 聚类键）
-	ClusterTag string      `json:"clusterTag,omitempty"` // #216 聚类标签（面词形——装配器检索同面规则一次）
+	ClusterTag string      `json:"clusterTag,omitempty"` // #216 聚类标签（面形态——装配器检索同面规则一次）
 	Cluster    []fanMember `json:"cluster,omitempty"`    // #216 同簇全部 issue（首项=簇头）
 
 	// #340 实体注入面（嵌套 ref:* 回退计划项专用——briefing.planItem 拿到非空实体而非裸键）：
 	Repo    string `json:"repo,omitempty"`    // involved 锚解析出的仓词（owner/repo 或裸 repo）
-	Number  int64  `json:"number,omitempty"`  // involved issue 号（>0 时键已归一为整型词形）
+	Number  int64  `json:"number,omitempty"`  // involved issue 号（>0 时键已归一为整型形态）
 	Summary string `json:"summary,omitempty"` // issue 正文摘要（截断——briefing.issue 仍有全文）
 	Verify  string `json:"verify,omitempty"`  // issue 验收段原文（正文「验收」标题段；缺席=空词不编造）
 
-	// #386 页级 fanout 锚（fanout.from=page-audit:routes 时注入——每子链只审计一页）：
-	// 页面锚随 planItem 进子链 briefing，audit-pages 节点按 route 单页审计。
+	// #386 页级 fanout 锚（fanout.from=page-audit:routes 时注入——每子流程只审计一页）：
+	// 页面锚随 planItem 进子流程 briefing，audit-pages 节点按 route 单页审计。
 	Route         string `json:"route,omitempty"`
 	ExpectState   string `json:"expectState,omitempty"`
 	ExpectActions string `json:"expectActions,omitempty"`
@@ -60,11 +60,11 @@ type fanMember struct {
 	Reason   string `json:"reason,omitempty"`
 }
 
-// fanoutBridge 扇出执行桥（workflow.FanoutLauncher + workflow.ChildBindLauncher 双能力）。
+// fanoutBridge 派发执行桥（workflow.FanoutLauncher + workflow.ChildBindLauncher 双能力）。
 type fanoutBridge struct {
 	runs   *workflow.RunLog                       // FanoutZero 放行面（构造后注入——解环同款）
 	lookup func(int64) (workflow.RunRecord, bool) // run 投影读缝（测试注入；nil=直读 runs.RunOf——#340 二段锚上溯）
-	repo   repository.Repository                  // WorkflowPlan 实体回读（重启丢账后的读源）
+	repo   repository.Repository                  // WorkflowPlan 实体回读（重启数据丢失后的读源）
 	memo   *workflow.RunMemo                      // run 上下文账（planItems 现读 + 子 run planItem 绑定写）
 	logf   func(string, ...any)
 }
@@ -76,24 +76,24 @@ func (b *fanoutBridge) LaunchChildRuns(run workflow.RunRecord, node workflow.Nod
 		logf = func(string, ...any) {}
 	}
 	items := b.planItems(run)
-	// #386 页级 fanout（用户裁决方向 enumerate-pages → 每页一个 audit-pages 子链）：
+	// #386 页级 fanout（用户裁决方向 enumerate-pages → 每页一个 audit-pages 子流程）：
 	// fanout.from=page-audit:routes 时读 enumerate 落 run 上下文账的路由清单，一页一项——
-	// 每项带页面锚 route/expectState/expectActions（#340 实体注入同款），子链只审该页。
-	// 非该词形的 fanout 节点零翻转（原样读执行计划）。
+	// 每项带页面锚 route/expectState/expectActions（#340 实体注入同款），子流程只审该页。
+	// 非该形态的 fanout 节点零翻转（原样读执行计划）。
 	if node.Fanout != nil && node.Fanout.From == routeMemoKey {
 		if pg := b.pageRouteItems(run, node); len(pg) > 0 {
 			items = pg
 		}
 	}
 	if len(items) == 0 {
-		logf("fanout 桥计划零项（run=%d——judge 未产出可扇出计划，父 run FanoutZero 放行）", run.Run)
+		logf("fanout 桥计划零项（run=%d——judge 未产出可派发计划，父 run FanoutZero 放行）", run.Run)
 		return nil
 	}
 	// #340 三段（2026-12-07 run 28705-28712 世代实证）：计划面伪锚壳项在派发前归一——
-	// 键=ref:*/ref-* 伪锚词形、action 空、involved 非 Repository 锚的项原样派发=子链会话
-	// blocked 空转（第 10-12 次同型）。先沿父链上溯真锚（≤6 跳含 run.ParentRun）注入实体、
+	// 键=ref:*/ref-* 伪锚形态、action 空、involved 非 Repository 锚的项原样派发=子流程会话
+	// blocked 空运行（第 10-12 次同型）。先沿父流程上溯实体锚（≤6 跳含 run.ParentRun）注入实体、
 	// 键归一整型 issue 号；全链无锚=改写为 action=defer 的明确口径项（issue-judge 现行
-	// 「不下发也要反馈」词形），不再留空壳。真计划（实体在册）零翻转。
+	// 「不下发也要反馈」形态），不再留空壳。真计划（实体在册）零翻转。
 	items = b.normalizePseudoShellItems(run, items)
 	workflowName := ""
 	entry := "sub:plan-item"
@@ -138,20 +138,20 @@ func (b *fanoutBridge) LaunchChildRuns(run workflow.RunRecord, node workflow.Nod
 			Payload:  m,
 		})
 	}
-	logf("fanout 桥扇出 %d 项（run=%d workflow=%s entry=%s plan-item fix=%d defer=%d）", len(specs), run.Run, workflowName, entry, countFan(items, "fix"), countFan(items, "defer"))
+	logf("fanout 桥派发 %d 项（run=%d workflow=%s entry=%s plan-item fix=%d defer=%d）", len(specs), run.Run, workflowName, entry, countFan(items, "fix"), countFan(items, "defer"))
 	return specs
 }
 
 // clusterDirective 簇会话指令（随 planItem 载荷进 briefing——作业定义按簇头 key 建
-// worktree 后仍知道簇内其余 issue 要逐个独立修）。#291 根因④：worktree/branch 词形与
-// ops 桥 audit 精化同源单点——整型 issue 号=issue-<N> 既有词形；ref:* 伪键=ref-<消毒键>
+// worktree 后仍知道簇内其余 issue 要逐个独立修）。#291 根因④：worktree/branch 形态与
+// ops 桥 audit 精化同源单点——整型 issue 号=issue-<N> 既有形态；ref:* 伪键=ref-<消毒键>
 // （不再生成宿主不可能落地的整型指令）。
 func clusterDirective(n int) string {
-	return fmt.Sprintf("同簇 %d 个 issue：逐个修复——每个 issue 用独立 worktree 与独立 branch（词形：整型 issue 号=worktrees/issue-<该 issue 号> 与 agent/issue-<该 issue 号>；非整型 ref 键=worktrees/ref-<该键> 与 agent/ref-<该键>）、独立 commit（message 首行=fix: <issue 标题> #<issue号>）；一项失败不阻塞其余，逐项给出 commit/验证证据/阻塞点。", n)
+	return fmt.Sprintf("同簇 %d 个 issue：逐个修复——每个 issue 用独立 worktree 与独立 branch（形态：整型 issue 号=worktrees/issue-<该 issue 号> 与 agent/issue-<该 issue 号>；非整型 ref 键=worktrees/ref-<该键> 与 agent/ref-<该键>）、独立 commit（message 首行=fix: <issue 标题> #<issue号>）；一项失败不阻塞其余，逐项给出 commit/验证证据/阻塞点。", n)
 }
 
 // fanLaunchItems judge 计划项 → 子 run 计划项（#216）：已有 cluster 的原样保留；存量单 issue
-// fix 项按 surface 并簇（≤5/簇，超限拆批）；defer 项逐 issue 单列（回评解释链零成本）。
+// fix 项按 surface 并簇（≤5/簇，超限拆批）；defer 项逐 issue 单列（回帖解释链零成本）。
 func fanLaunchItems(items []fanItem) []fanItem {
 	const maxCluster = 5
 	groups := map[string][]fanItem{}
@@ -238,7 +238,7 @@ func (b *fanoutBridge) ChildStarted(parentRun, childRun int64, item workflow.Chi
 	if m == nil {
 		m = map[string]any{}
 	}
-	m["key"] = item.Key // 键随绑定补全（payload 缺 key 时子链仍可判）
+	m["key"] = item.Key // 键随绑定补全（payload 缺 key 时子流程仍可判）
 	// JSON 往返归一（#216：cluster 载荷可能由 []fanMember 等具体切片写入；briefing/ops 读侧
 	// 按 []any/map[string]any 读——不归一则类型断言静默失败、簇员原文不注入）。
 	if raw, err := json.Marshal(m); err == nil {
@@ -249,50 +249,50 @@ func (b *fanoutBridge) ChildStarted(parentRun, childRun int64, item workflow.Chi
 	}
 	b.memo.Set(childRun, "planItem", m)
 	b.memo.Set(childRun, "parentRun", parentRun)
-	// #386 页级隔离：页锚随绑定落子 run 的 page-audit:routes 账——子链 audit-pages 节点
+	// #386 页级隔离：页锚随绑定落子 run 的 page-audit:routes 账——子流程 audit-pages 节点
 	// （routesFromMemo: true）只读本页路由，单页预算小、失败页可增量补跑。
 	if rt, _ := m["route"].(string); rt != "" {
 		b.memo.Set(childRun, routeMemoKey, []string{rt})
 	}
 }
 
-// isRepoAnchorInvolved involved 是否 Repository/<repo>#<n> 词形（嵌套链锚上溯判据）。
+// isRepoAnchorInvolved involved 是否 Repository/<repo>#<n> 形态（嵌套链锚上溯判据）。
 func isRepoAnchorInvolved(inv string) bool {
 	_, _, ok := involvedRepoIssue(inv)
 	return ok && strings.Contains(inv, "#")
 }
 
-// isPseudoRefKey 伪锚键词形判定（#340 三段）：ref:* 裸键（LLM 计划伪锚原词形）与
-// ref-* 清洗词形（RefSafeKey 后、dispatchNested "ref:"+node.Name 合成键）——非整型
+// isPseudoRefKey 伪锚键形态判定（#340 三段）：ref:* 裸键（LLM 计划伪锚原形态）与
+// ref-* 清洗形态（RefSafeKey 后、dispatchNested "ref:"+node.Name 合成键）——非整型
 // issue 号、非真实实体键。整型 issue 号等真实键零命中。
 func isPseudoRefKey(k string) bool {
 	k = strings.TrimSpace(k)
 	return strings.HasPrefix(k, "ref:") || strings.HasPrefix(k, "ref-")
 }
 
-// pseudoRefShell 伪锚壳项判定（#340 三段）：键=伪锚词形 ∧ action 空 ∧ involved 非
-// Repository 锚 ∧ 实体注入字段全缺——原样派发必然子链会话 blocked 空转的词形。
+// pseudoRefShell 伪锚壳项判定（#340 三段）：键=伪锚形态 ∧ action 空 ∧ involved 非
+// Repository 锚 ∧ 实体注入字段全缺——原样派发必然子流程会话 blocked 空运行的形态。
 func pseudoRefShell(it fanItem) bool {
 	return isPseudoRefKey(it.Key) && strings.TrimSpace(it.Action) == "" &&
 		!isRepoAnchorInvolved(it.Involved) && it.Repo == "" && it.Number <= 0
 }
 
 // noAnchorDeferItem 伪锚壳项无 Repository 锚时的明确口径项（#340 三段——不阻断会话）：
-// action=defer（issue-judge 现行「不下发也要回评反馈」词形，fix|defer 二词形之一），
-// reason 写明无锚因由与会话口径（回评说明即可、不得 blocked 空转/不得自造目标）；
-// 键与 involved 保持现状词形。
+// action=defer（issue-judge 现行「不下发也要回帖反馈」形态，fix|defer 二形态之一），
+// reason 写明无锚原因与会话口径（回帖说明即可、不得 blocked 空运行/不得自造目标）；
+// 键与 involved 保持现状形态。
 func noAnchorDeferItem(it fanItem) fanItem {
 	it.Action = "defer"
 	it.Title = "无 Repository 锚的伪锚触发（" + strings.TrimSpace(it.Key) + "）——skip：不下发修复链"
-	it.Reason = "无 Repository/<repo>#<n> 真锚（父链上溯 ≤6 跳含 run.ParentRun 均无真锚；" +
-		"触发锚=" + strings.TrimSpace(it.Involved) + " 为自引用/对象词形）——按 judge 现行 defer 词形裁决 skip：" +
-		"不构成 develop 目标，不下发修复链；直接回评说明无锚因由（verdict=done 带 skip 结论），" +
-		"不得 blocked 空转、不得自造实现与验证条件。"
+	it.Reason = "无 Repository/<repo>#<n> 实体锚（父流程上溯 ≤6 跳含 run.ParentRun 均无实体锚；" +
+		"触发锚=" + strings.TrimSpace(it.Involved) + " 为自引用/对象形态）——按 judge 现行 defer 形态裁决 skip：" +
+		"不构成 develop 目标，不下发修复链；直接回帖说明无锚原因（verdict=done 带 skip 结论），" +
+		"不得 blocked 空运行、不得自造实现与验证条件。"
 	return it
 }
 
 // normalizePseudoShellItems 计划面伪锚壳项派发前归一（#340 三段——fanout 派发面）：
-// 壳项先沿父链上溯真锚注入实体（键归一整型 issue 号）；全链无锚=改写 action=defer
+// 壳项先沿父流程上溯实体锚注入实体（键归一整型 issue 号）；全链无锚=改写 action=defer
 // 明确口径项。非壳项（真实体/已有 action）零翻转。
 func (b *fanoutBridge) normalizePseudoShellItems(run workflow.RunRecord, items []fanItem) []fanItem {
 	out := make([]fanItem, 0, len(items))
@@ -314,7 +314,7 @@ func (b *fanoutBridge) normalizePseudoShellItems(run workflow.RunRecord, items [
 
 // AllowNestedSpawn 实现 workflow.NestedSpawnGate（#291 根因①占位短路，2026-12-05 用户令
 // 「修第一条即可回收绝大部分浪费」）：父 run 无执行计划且 involved 上溯 4 层仍无 Repository
-// 锚（Proposal/Workflow 词形——briefing.issue 恒缺席，会话必然诚实 blocked=空转）→ 拒绝
+// 锚（Proposal/Workflow 形态——briefing.issue 恒缺席，会话必然诚实 blocked=空运行）→ 拒绝
 // 派发，引擎不建子 run 不拉会话、父 run 升级挂起待人裁决。诚实缺席语义有 #174 先例。
 func (b *fanoutBridge) AllowNestedSpawn(parent workflow.RunRecord, item workflow.ChildRunSpec) (bool, string) {
 	if item.UseParentEvent && parent.EventID != "" {
@@ -331,17 +331,17 @@ func (b *fanoutBridge) AllowNestedSpawn(parent workflow.RunRecord, item workflow
 		return true, "" // 上溯得 Repository 锚=单 issue 直触发合法回退面
 	}
 	// 2026-12-06 用户令「一堆 subagent 停下来的。启动吧」：非 Repository 锚但锚对象真实在册
-	// （ConnectorOps/Proposal/Workflow 词形——根因② objectSpecBrief 能把对象 spec 真实背景
+	// （ConnectorOps/Proposal/Workflow 形态——根因② objectSpecBrief 能把对象 spec 真实背景
 	// 内联进 briefing）=会话不再盲转，放行（回退计划项以对象为背景）；锚对象不存在=真占位，
 	// 维持拒绝派发（诚实缺席，#174 同语义）。
 	if inv != "" && b.anchorObjectExists(inv) {
 		return true, ""
 	}
-	return false, fmt.Sprintf("nested-ref 占位短路（#291 根因①）：父 run=%d 无执行计划且 involved 上溯 4 层无 Repository 锚（词形=%q）且锚对象不在册——此前此处合成占位 planItem 派发空转会话（111/114 会话 blocked、~97%% token 全损）；现不派发会话，待人补真计划或人工裁决后 EscalateResume", parent.Run, inv)
+	return false, fmt.Sprintf("nested-ref 占位短路（#291 根因①）：父 run=%d 无执行计划且 involved 上溯 4 层无 Repository 锚（形态=%q）且锚对象不在册——此前此处合成占位 planItem 派发空运行会话（111/114 会话 blocked、~97%% token 全损）；现不派发会话，待人补真计划或人工裁决后 EscalateResume", parent.Run, inv)
 }
 
-// anchorObjectExists 锚对象在册判定（involved 三/四段锚 → 对象键现查；查询面缺席或锚词形
-// 解析不了=false=拒绝派发的诚实缺席面）。词形 ConnectorOps|Proposal|Workflow/<scope>/<name>。
+// anchorObjectExists 锚对象在册判定（involved 三/四段锚 → 对象键即时查询；查询面缺席或锚形态
+// 解析不了=false=拒绝派发的诚实缺席面）。形态 ConnectorOps|Proposal|Workflow/<scope>/<name>。
 func (b *fanoutBridge) anchorObjectExists(inv string) bool {
 	if b.repo == nil {
 		return false
@@ -360,17 +360,17 @@ func (b *fanoutBridge) anchorObjectExists(inv string) bool {
 }
 
 // nestedAnchor 嵌套链 involved 锚上溯（#340 二段：嵌套链中间层 involved 是 ConnectorOps/
-// Workflow 词形——真锚只在 gh-issue-trigger fanout 父 run 的 involved 上。一段版只读 memo
+// Workflow 形态——实体锚只在 gh-issue-trigger fanout 父 run 的 involved 上。一段版只读 memo
 // planItem.involved，而该键会被上一代 NestedChildStarted 写入 ConnectorOps 壳——上溯永远
 // 失败（run 28686/28690 世代实证）。现逐跳直读祖先 run 投影 involved（b.runs.RunOf），
-// memo planItem 只认 Repository 真锚（ConnectorOps 词形不作锚、不据此编造字段）；链上游
-// 走 memo parentRun、缺席回退 run 投影 ParentRun。取不到=返回现状词形且 repo=false 诚实缺席）。
+// memo planItem 只认 Repository 实体锚（ConnectorOps 形态不作锚、不据此编造字段）；链上游
+// 走 memo parentRun、缺席回退 run 投影 ParentRun。取不到=返回现状形态且 repo=false 诚实缺席）。
 func (b *fanoutBridge) nestedAnchor(parent workflow.RunRecord) (string, bool) {
 	inv := parent.Involved
 	cur := parent.Run
 	for depth := 0; depth < 6 && !isRepoAnchorInvolved(inv); depth++ {
 		// #340 二段：祖先 run 投影 involved 直读（dispatchNested 继承链会把 ConnectorOps/
-		// Workflow 词形逐层下传——真锚只在 gh-issue-trigger fanout 父 run 的 involved 上）
+		// Workflow 形态逐层下传——实体锚只在 gh-issue-trigger fanout 父 run 的 involved 上）
 		if rec, ok := b.runOf(cur); ok {
 			if isRepoAnchorInvolved(rec.Involved) {
 				return rec.Involved, true
@@ -415,7 +415,7 @@ func (b *fanoutBridge) runOf(id int64) (workflow.RunRecord, bool) {
 
 // NestedChildStarted 内联引用嵌套 run 的计划项绑定（2026-12-05 监控轮实证缺口）：绑定额=
 // 父 run 执行计划（memo planItems 优先、WorkflowPlan plan-run<N> 回读）首项（含 involved
-// Repository 锚——子 run involved 是 Workflow 词形，briefing.issue 靠它回补 issue 原文）；
+// Repository 锚——子 run involved 是 Workflow 形态，briefing.issue 靠它回补 issue 原文）；
 // 多于一顶=clusterIssues 全量随行（单会话顺序修，与 #216 同口径）。
 func (b *fanoutBridge) NestedChildStarted(parentRun workflow.RunRecord, childRun int64, item workflow.ChildRunSpec) {
 	if b.memo == nil {
@@ -429,35 +429,35 @@ func (b *fanoutBridge) NestedChildStarted(parentRun workflow.RunRecord, childRun
 	items := b.planItems(parentRun)
 	if len(items) == 0 {
 		// 回退：父 run 自身即计划（单 issue 直触发——involved Repository/<repo>#<n> + note），
-		// judge/plan 面尚未落 WorkflowPlan 实体时不得放空——planItem 缺席=会话诚实 blocked=空转。
+		// judge/plan 面尚未落 WorkflowPlan 实体时不得放空——planItem 缺席=会话诚实 blocked=空运行。
 		// （非 Repository 锚的占位合成已由 AllowNestedSpawn 在派发前短路；但锚对象在册的
-		// ConnectorOps 自引用链会放行——上溯仍可能取不到真锚，见下。）
+		// ConnectorOps 自引用链会放行——上溯仍可能取不到实体锚，见下。）
 		inv, ok := b.nestedAnchor(parentRun)
 		fb := fanItem{Key: item.Key, Involved: inv,
 			Title:  "父 run 触发目标（" + inv + "）",
 			Reason: "嵌套引用链无独立计划实体——按 involved 锚执行"}
 		// #340 实体注入（2026-12-07 run 28585-28589 世代实证）：回退项此前 action/surface
 		// 全空且键=ref:* 裸键——会话按既有 blocked 纪律（「action/surface 全空的 ref:dev-flow
-		// 空锚不构成 develop 目标」）必然诚实 blocked=fix 链零 commit 空转。现把 involved
+		// 空锚不构成 develop 目标」）必然诚实 blocked=fix 链零 commit 空运行。现把 involved
 		// issue 的实体（号/标题/正文摘要/期望 diff 面/验收条件）注入计划项字段；键归一为
-		// 整型 issue 号（分支词形 agent/issue-<N> 可落地）。锚不可解析/gh 直读失败=字段
+		// 整型 issue 号（分支形态 agent/issue-<N> 可落地）。锚不可解析/gh 直读失败=字段
 		// 如实缺席（不编造——#174 同语义），会话既有纪律原样守门不放松。
-		// #340 三段（2026-12-07 run 28705-28712 世代实证）：二段的「必然上溯得了真锚」
+		// #340 三段（2026-12-07 run 28705-28712 世代实证）：二段的「必然上溯得了实体锚」
 		// 前提被证伪——锚对象在册（ConnectorOps 自引用）放行后全链仍无 Repository 锚，
 		// 回退项落成 action/surface 全空壳（第 10-12 次同型 blocked）。无锚时改写为
-		// action=defer 明确口径项，不留空壳让会话 blocked 空转。
+		// action=defer 明确口径项，不留空壳让会话 blocked 空运行。
 		if !ok {
 			fb = noAnchorDeferItem(fb)
 		}
 		items = []fanItem{b.enrichRefFallback(fb)}
 	} else if _, _, ok := involvedRepoIssue(items[0].Involved); !ok {
 		// #340 二段（2026-12-07 run 28686/28690 世代实证）：子项有「计划」但首项 involved 是
-		// ConnectorOps 词形壳项——绑定链照走、锚解析失败、action/surface 如实缺席，会话依旧
-		// blocked。沿父链上溯真锚（Repository/<repo>#<n>），把 issue 实体注入壳项并把子项
-		// involved 归位真锚（ConnectorOps 词形不作锚、不据此编造字段）；真计划（首项已含
+		// ConnectorOps 形态壳项——绑定链照走、锚解析失败、action/surface 如实缺席，会话依旧
+		// blocked。沿父流程上溯实体锚（Repository/<repo>#<n>），把 issue 实体注入壳项并把子项
+		// involved 归位实体锚（ConnectorOps 形态不作锚、不据此编造字段）；真计划（首项已含
 		// Repository 锚）零翻转。
-		// #340 三段：上溯仍取不到真锚且首项是伪锚壳词形=同款改写 action=defer 明确口径
-		// 项（非伪锚词形的真实计划项不动——尊重计划面原词）。
+		// #340 三段：上溯仍取不到实体锚且首项是伪锚壳形态=同款改写 action=defer 明确口径
+		// 项（非伪锚形态的真实计划项不动——尊重计划面原词）。
 		if inv, oka := b.nestedAnchor(parentRun); oka {
 			shell := items[0]
 			shell.Involved = inv
@@ -466,7 +466,7 @@ func (b *fanoutBridge) NestedChildStarted(parentRun workflow.RunRecord, childRun
 			items[0] = noAnchorDeferItem(items[0])
 		}
 	}
-	// 计划项全量随行（子链自身 fanout launcher 读 planItems 复用——逐 issue 子链绑定由
+	// 计划项全量随行（子流程自身 fanout launcher 读 planItems 复用——逐 issue 子流程绑定由
 	// ChildStarted 既有路径承接）
 	if rawAll, err := json.Marshal(items); err == nil {
 		var normAll []fanItem
@@ -509,9 +509,9 @@ func (b *fanoutBridge) NestedChildStarted(parentRun workflow.RunRecord, childRun
 	}
 	b.memo.Set(childRun, "parentRun", parentRun.Run)
 	// #291 根因③：judge 判定正文唯一写点=approvaldiff runner memo planSummary（批内 fanout
-	// 前已落账），但嵌套 ref:* 子链 fanout 前不跑 approvaldiff——子链 briefing/ops 读
-	// run.ParentRun 的 planSummary 恒缺席（judge 键缺失=会话不知道父链判了什么）。沿
-	// parentRun 账上溯 ≤4 层取最近非空 planSummary 透传回填子 run 账（briefing 读侧同拍
+	// 前已入库），但嵌套 ref:* 子流程 fanout 前不跑 approvaldiff——子流程 briefing/ops 读
+	// run.ParentRun 的 planSummary 恒缺席（judge 键缺失=会话不知道父流程判定内容）。沿
+	// parentRun 账上溯 ≤4 层取最近非空 planSummary 透传回填子 run 账（briefing 读侧同轮
 	// 补「本 run 账直读」——上溯结果就地取用，不再依赖隔层 ParentRun 命中）。
 	for cur, depth := parentRun.Run, 0; depth < 4; depth++ {
 		if s := b.memo.GetString(cur, "planSummary"); s != "" {
@@ -528,7 +528,7 @@ func (b *fanoutBridge) NestedChildStarted(parentRun workflow.RunRecord, childRun
 }
 
 // enrichRefFallback 嵌套 ref:* 回退计划项 → 实体注入项（#340）：involved 锚解析
-// Repository/<repo>#<n> 成功时——键归一整型 issue 号（worktree/branch 词形
+// Repository/<repo>#<n> 成功时——键归一整型 issue 号（worktree/branch 形态
 // worktrees/issue-<N> / agent/issue-<N> 直接可落地，键卫生在源头闭合）、action=fix、
 // surface=issue 全文面判别（workflow.SurfaceOf——ui/docs/engine 缺省 engine）、
 // summary/verify=issue 正文摘要与验收段。解析失败=原样返回（诚实缺席）。
@@ -539,12 +539,12 @@ func (b *fanoutBridge) enrichRefFallback(fb fanItem) fanItem {
 	}
 	fb.Repo, fb.Number = repo, num
 	if n := strconv.FormatInt(num, 10); n != "" && n != fb.Key {
-		fb.Key = n // 键=issue 号：派生分支名 agent/issue-<N> 合法且与会话自绕词形同源
+		fb.Key = n // 键=issue 号：派生分支名 agent/issue-<N> 合法且与会话自绕形态同源
 	}
 	fb.Action = "fix"
 	text := ghIssueText(b.repo, repo, num)
 	if text == "" {
-		return fb // gh 直读失败：锚词形在场、正文如实缺席（briefing.issue 路各自上报因由）
+		return fb // gh 直读失败：锚形态在场、正文如实缺席（briefing.issue 路各自上报原因）
 	}
 	if i := strings.Index(text, "\n"); i > 0 {
 		fb.Title = strings.TrimSpace(text[:i]) // "#<n> <标题>" 首行
@@ -612,7 +612,7 @@ func issueVerifySection(text string) string {
 }
 
 // planItems 执行计划读取（run 上下文账 planItems 优先——judge 同进程刚产出；miss=
-// WorkflowPlan 实体 plan-run<N> 回读——重启丢账后 launcher 独立成扇）。
+// WorkflowPlan 实体 plan-run<N> 回读——重启数据丢失后 launcher 独立成扇）。
 func (b *fanoutBridge) planItems(run workflow.RunRecord) []fanItem {
 	if b.memo != nil {
 		if v, ok := b.memo.Get(run.Run, "planItems"); ok {
@@ -641,7 +641,7 @@ func (b *fanoutBridge) planItems(run workflow.RunRecord) []fanItem {
 	}
 }
 
-// decodeItems 上下文账值 → 计划项（JSON 往返——approvaldiff.planItem 词形独立化）。
+// decodeItems 上下文账值 → 计划项（JSON 往返——approvaldiff.planItem 形态独立化）。
 func decodeItems(v any) []fanItem {
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -674,8 +674,8 @@ func parsePlanItems(content string) []fanItem {
 }
 
 // pageRouteItems #386 页级 fanout：enumerate 落 run 上下文账（page-audit:routes）的路由清单
-// → 每页一项 fanItem。键=路由清洗词形（git ref 合法），载荷带页面锚 route/expectState/
-// expectActions（来自节点 params.navSequence，同路由匹配）——子链 briefing/audit-pages 读回
+// → 每页一项 fanItem。键=路由清洗形态（git ref 合法），载荷带页面锚 route/expectState/
+// expectActions（来自节点 params.navSequence，同路由匹配）——子流程 briefing/audit-pages 读回
 // 只审该页；一页失败不拖垮整站（join 记失败页），失败页可按键增量补跑。
 func (b *fanoutBridge) pageRouteItems(run workflow.RunRecord, node workflow.NodeView) []fanItem {
 	if b.memo == nil {
@@ -700,7 +700,7 @@ func (b *fanoutBridge) pageRouteItems(run workflow.RunRecord, node workflow.Node
 		out = append(out, fanItem{
 			Key: key, Action: "fix", Involved: run.Involved,
 			Title:         "审计页面 " + rt,
-			ClusterTag:    key, // 每页独立一子链（fanLaunchItems 按非空 ClusterTag 原样透传，不再并簇）
+			ClusterTag:    key, // 每页独立一子流程（fanLaunchItems 按非空 ClusterTag 原样透传，不再并簇）
 			Route:         rt,
 			ExpectState:   a.ExpectState,
 			ExpectActions: a.ExpectActions,
@@ -757,8 +757,8 @@ func decodeRoutes(v any) []string {
 	return out
 }
 
-// pageRouteKey 路由 → git ref 合法子链键（#340 词形卫生同源 RefSafeKey）：
-// "#/workflows?x=1" → "page-workflows-x-1"，去重防子链键碰撞与非法分支名。
+// pageRouteKey 路由 → git ref 合法子流程键（#340 形态卫生同源 RefSafeKey）：
+// "#/workflows?x=1" → "page-workflows-x-1"，去重防子流程键碰撞与非法分支名。
 func pageRouteKey(route string) string {
 	s := strings.TrimSpace(route)
 	s = strings.TrimPrefix(s, "#")
@@ -773,7 +773,7 @@ func pageRouteKey(route string) string {
 	return workflow.RefSafeKey("page-" + s)
 }
 
-// itemPayload 计划项 → 子 run 载荷（透传留痕——map 词形供上下文绑定与查询面）。
+// itemPayload 计划项 → 子 run 载荷（透传留痕——map 形态供上下文绑定与查询面）。
 func itemPayload(it fanItem) map[string]any {
 	b, err := json.Marshal(it)
 	if err != nil {

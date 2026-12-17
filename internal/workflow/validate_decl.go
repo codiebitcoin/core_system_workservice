@@ -2,7 +2,7 @@
 // validate scheme了吗？没有就实现下」——apply.md 准入闸 ③b）。
 //
 // 为什么要有：scheme.ValidateDoc 结构准入（字段形状/枚举）过 ≠ 声明可用——**跨字段一致性**
-// 无闸时坏声明照落库，run 受理即卡死（2026-11-28 实证：sybran-release-update rv1 phases 缺
+// 无闸时坏声明照入库，run 受理即卡死（2026-11-28 实证：sybran-release-update rv1 phases 缺
 // 起点 Idle、run#127 phase=Reporting/status=triggered 永久卡壳）。本闸在写路径拦：
 //
 //	① phases 声明必填（有 transitions/entryPoints/nodes 而无 phases=拒——无表可查无落点可判）；
@@ -59,11 +59,11 @@ type declSemantics struct {
 	} `yaml:"spec"`
 }
 
-// 合法执行单元词汇（§1.3 三型+workflow 词形+gate 控制节点；session 已退役——§1.3 裁决；
+// 合法执行单元词汇（§1.3 三型+workflow 形态+gate 控制节点；session 已退役——§1.3 裁决；
 // nodeExecute=node-execute.md v2 独立执行面，与 connectops 零复用）。
 var validUnits = map[string]bool{"connectops": true, "nodeExecute": true, "agent": true, "service": true, "workflow": true, "gate": true}
 
-// connectops 三通道词形（interface|cli|http；空=interface builtin 默认）。
+// connectops 三通道形态（interface|cli|http；空=interface builtin 默认）。
 var validDispatch = map[string]bool{"": true, "interface": true, "cli": true, "http": true}
 
 // 合法审批策略词（空=human 缺省）。
@@ -152,22 +152,22 @@ func ValidateDecl(raw []byte, sch *scheme.Scheme) error {
 			}
 		case "connectops":
 			if nv.Connector == "" || nv.Op == "" {
-				add("节点 %s unit=connectops 缺 connector/op 声明（执行面按声明查注册表——缺席即显式失败空转）", nv.Name)
+				add("节点 %s unit=connectops 缺 connector/op 声明（执行面按声明查注册表——缺席即显式失败空运行）", nv.Name)
 			}
 			if !validDispatch[nv.Dispatch] {
 				add("节点 %s dispatch=%q 不在 interface|cli|http（三通道互斥）", nv.Name, nv.Dispatch)
 			}
 		case "nodeExecute":
 			if nv.NodeExecute == "" || nv.Op == "" {
-				add("节点 %s unit=nodeExecute 缺 nodeExecute/op 声明（执行面按名查三型对象——缺席即显式失败空转）", nv.Name)
+				add("节点 %s unit=nodeExecute 缺 nodeExecute/op 声明（执行面按名查三型对象——缺席即显式失败空运行）", nv.Name)
 			}
 		case "service":
 			if nv.Service == "" {
-				add("节点 %s unit=service 缺 service 声明（拉起面按 service 锚解析）", nv.Name)
+				add("节点 %s unit=service 缺 service 声明（启动面按 service 锚解析）", nv.Name)
 			}
 		case "workflow":
 			if nv.Fanout == nil && nv.Workflow == "" {
-				add("节点 %s unit=workflow 既缺 fanout 声明（扇出计划键 from/key）也缺 workflow 引用目标（内联引用词形——两者皆缺即纯查表空转）", nv.Name)
+				add("节点 %s unit=workflow 既缺 fanout 声明（派发计划键 from/key）也缺 workflow 引用目标（内联引用形态——两者皆缺即纯查表空运行）", nv.Name)
 			}
 		}
 	}
@@ -182,8 +182,8 @@ func ValidateDecl(raw []byte, sch *scheme.Scheme) error {
 			if !phaseSet[t.From] {
 				add("transitions[%d] from=%q 未在 phases 声明（查表必空）", i, t.From)
 			}
-			// to 侧豁免 "Failed"：F-04 终点锚（驳回边合法目标——run.Phase=Failed 终态词形，
-			// 引擎 ResumeSignal/收束判定专治；活体教训 2026-11-28 语义闸首拍即拦了存量驳回边）。
+			// to 侧豁免 "Failed"：F-04 终点锚（驳回边合法目标——run.Phase=Failed 终态形态，
+			// 引擎 ResumeSignal/收束判定专治；实际教训 2026-11-28 语义闸首轮即拦了存量驳回边）。
 			if !phaseSet[t.To] && t.To != "Failed" {
 				add("transitions[%d] to=%q 未在 phases 声明（落点不可达；Failed 终点锚豁免）", i, t.To)
 			}
@@ -200,7 +200,7 @@ func ValidateDecl(raw []byte, sch *scheme.Scheme) error {
 			add("entryPoints[%d] node=%q 不在节点名集/相位集（入口不可达）", i, ep.Node)
 		}
 		if len(ep.Events) == 0 {
-			add("entryPoints[%d] 缺 events（入口事件词形——无事件则永不受理）", i)
+			add("entryPoints[%d] 缺 events（入口事件形态——无事件则永不受理）", i)
 		}
 	}
 

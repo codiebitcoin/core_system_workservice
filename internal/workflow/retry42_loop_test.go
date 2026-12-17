@@ -53,7 +53,7 @@ func retry42BackToVerifying(t *testing.T, runs *RunLog) {
 	runs.mu.Unlock()
 }
 
-// TestRetry42RetryLoopAndBriefing retry-develop 循环：两拍回退到 Executing，loopCount 递增，
+// TestRetry42RetryLoopAndBriefing retry-develop 循环：两轮回退到 Executing，loopCount 递增，
 // history 行 on=retry-develop 且 briefing 带失败上下文（note/command/auditId/轮次）。
 func TestRetry42RetryLoopAndBriefing(t *testing.T) {
 	runs := NewRunLog(nil)
@@ -174,7 +174,7 @@ func TestRetry42NoRetryEdgeFallback(t *testing.T) {
 	}
 }
 
-// TestRetry42BackoffWindowHolds H2 退避窗口内下拍不重审（gate 不被重复调用），到期后再入。
+// TestRetry42BackoffWindowHolds H2 退避窗口内下轮不重审（gate 不被重复调用），到期后再入。
 func TestRetry42BackoffWindowHolds(t *testing.T) {
 	runs := NewRunLog(nil)
 	retry42Seed(t, runs, VerificationView{Mode: "both", OnFail: "block", Conditions: []VerifyConditionView{{ID: "lint", Command: "audit", Required: true}}},
@@ -185,7 +185,7 @@ func TestRetry42BackoffWindowHolds(t *testing.T) {
 		return VerifyVerdict{OK: false, Note: "违规"}
 	})
 	if n := runs.Advance(); n != 0 || calls != 1 {
-		t.Fatalf("首拍卡 Verify：n=%d calls=%d", n, calls)
+		t.Fatalf("首轮卡 Verify：n=%d calls=%d", n, calls)
 	}
 	if r := runAt(runs, 0); r.Retry.RetryAfter == "" || r.Retry.FailureAttempts != 1 {
 		t.Fatalf("应落退避截止+计数: %+v", r.Retry)

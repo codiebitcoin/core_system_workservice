@@ -49,12 +49,12 @@ type taskRow struct {
 	DependsOn       []string `json:"dependsOn"`
 	LastAction      string   `json:"lastAction,omitempty"`
 	LastError       string   `json:"lastError,omitempty"`
-	// #16 关联面顶层镜像（扁平快照行兼容——前端两种词形都读得到）：
+	// #16 关联面顶层镜像（扁平快照行兼容——前端两种形态都读得到）：
 	Agent     string      `json:"agent,omitempty"`
 	OwnerRefs []string    `json:"ownerRefs,omitempty"`
 	Spec      taskRowSpec `json:"spec"`
 	// #184 聚合扩源（新载荷键=代际判别器）：source chip（task|run|approval 闭合集——
-	// Task 对象行恒 task，显式词形便于前端标注行来源）+ run 深链锚 + 挂起细分。
+	// Task 对象行恒 task，显式形态便于前端标注行来源）+ run 深链锚 + 挂起细分。
 	Source      string `json:"source,omitempty"`
 	Run         int64  `json:"run,omitempty"`
 	WorkflowRef string `json:"workflowRef,omitempty"`
@@ -63,7 +63,7 @@ type taskRow struct {
 
 // sortTasks 确定性投影：phase 活动态优先（running/verifying 在前）→ priority 权重 →
 // scope/name 字典序（跨 scope 枚举顺序不稳定面收敛，与 proposals 面 rv 降序同口径——
-// 任务面按现势排序更贴任务中心语义）。
+// 任务面按当前排序更贴任务中心语义）。
 func sortTasks(rows []taskRow) {
 	sort.SliceStable(rows, func(i, j int) bool { return taskListKey(rows[i]) < taskListKey(rows[j]) })
 }
@@ -93,7 +93,7 @@ func taskRowOf(name, scope string, rv int64, content []byte) taskRow {
 	r.Attempts, r.AgentSession = st.Attempts, st.AgentSession
 	r.LastAction, r.LastError = st.LastAction, st.LastError
 	// #16 关联面：最强字段 spec.agent + ownerRefs 回投（顶层镜像与嵌套 spec 同值，
-	// 快照扁平行与嵌套行两词形前端均可直读）。
+	// 快照扁平行与嵌套行两形态前端均可直读）。
 	r.Agent, r.OwnerRefs = spec.Agent, spec.OwnerRefs
 	r.Spec = taskRowSpec{
 		Title: spec.Title, Summary: spec.Summary, Source: spec.Source, SourceRef: spec.SourceRef,

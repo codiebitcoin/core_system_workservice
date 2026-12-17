@@ -1,6 +1,6 @@
 /* router.js —— hash 路由（#/seg/seg）。纯解析/匹配函数与 DOM 装配分离——前者机械直测。
- * 路径段整段单次编码（%2F 形——task id / designdoc path 同词形）：先按 '/' 切段再逐段解码。
- * 词形兼容旧 console 全量路由：#/welcome #/obj(/:kind(/:scope/:name)) #/events #/event/:id
+ * 路径段整段单次编码（%2F 形——task id / designdoc path 同形态）：先按 '/' 切段再逐段解码。
+ * 形态兼容旧 console 全量路由：#/welcome #/obj(/:kind(/:scope/:name)) #/events #/event/:id
  * #/tasks #/task/:id #/report #/doc/:name #/doc/:kind/:scope/:name #/chat/:agent #/session/:id
  * #/headless/:sid（#51 run→session 下钻执行会话）
  * #/approvals #/inbox #/proposals #/workflows #/wf/:name(/r/:n) #/tree #/docs
@@ -17,7 +17,7 @@ import { routeCandidatesOf } from './trace.js';
 
 /* 需参数裸路径的人话出口（键=裸路径首段；只在「已注册模式的前缀命中」时启用——
  * 不给未注册路由编造出口）。#/chat 的常规落点是显式 chat 路由（#207 起=会话 list 全屏页），
- * 此处保留同词形出口供「只注册 chat/:agent」的嵌入宿主/兜底路径使用。 */
+ * 此处保留同形态出口供「只注册 chat/:agent」的嵌入宿主/兜底路径使用。 */
 const PARAM_EXITS = {
   chat: { go: 'chat', label: '进入会话' },
   session: { go: 'chat', label: '回会话' },
@@ -38,7 +38,7 @@ const ROUTE_LABELS = {
   approval: '审批详情',
   proposals: '提案', workflows: '流程运行', docs: '文档与资产', tags: '标签', audit: '审计报告',
   connectors: '连接层', tree: '对象树', deploy: '部署状态',
-  /* #466：alias 词形（canonical 落点人话名——建议项与路由表同源） */
+  /* #466：alias 形态（canonical 落点人话名——建议项与路由表同源） */
   'dev-home': 'dev 工作台', 'deploy-view': '部署视图',
 };
 
@@ -123,7 +123,7 @@ export function createRouter(opts = {}) {
   }
 
   /** 裸路径「缺参数」诊断：segs 是某已注册模式的前缀且下一段为 :param → 报缺失参数名；
-   * 完全不相干的词形仍走未知路径。 */
+   * 完全不相干的形态仍走未知路径。 */
   function missingParamOf(segs) {
     for (const r of routes) {
       const ps = r.pattern.split('/');

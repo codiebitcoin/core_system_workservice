@@ -8,7 +8,7 @@
 //
 //	POST   /v1/chat/sessions                     建档（id=sc-<ts>-<rand>）
 //	GET    /v1/chat/sessions                     清单（id/title/updatedAt/lastMessage）
-//	GET    /v1/chat/sessions/{id}                转录（dsh 事件词形——前端同一套 mapTranscript）
+//	GET    /v1/chat/sessions/{id}                转录（dsh 事件形态——前端同一套 mapTranscript）
 //	GET    /v1/chat/sessions/{id}/state          状态
 //	POST   /v1/chat/sessions/{id}/messages       发一条 → 调 Provider 的 /chat/completions → 追加两事件
 //
@@ -48,7 +48,7 @@ import (
 // maxEvents 单会话事件上限（超出丢最旧——内存与转录体积可控）。
 const maxEvents = 200
 
-// Event dsh 会话事件词形（前端 chat-nodes.mapTranscript 直读：seq/type/time/data）。
+// Event dsh 会话事件形态（前端 chat-nodes.mapTranscript 直读：seq/type/time/data）。
 type Event struct {
 	Seq  int            `json:"seq"`
 	Type string         `json:"type"`
@@ -81,7 +81,7 @@ type Knowledge struct {
 	Error     string   `json:"error,omitempty"` // 声明缺席/解析失败=显式原因（不静默降级成无知识）
 }
 
-// QuestionAnswerItem 一条问题的答案（与 dsh ask_user_question 答案批同词形）。
+// QuestionAnswerItem 一条问题的答案（与 dsh ask_user_question 答案批同形态）。
 // selected=选项 label 列表；custom=自定义补充（二者可并存）。
 type QuestionAnswerItem struct {
 	ID       string   `json:"id"`
@@ -203,10 +203,10 @@ type Session struct {
 	Agent         string         `json:"agent,omitempty"`     // 绑定 Agent 名（空=普通会话）
 	Scope         string         `json:"scope,omitempty"`     // 知识内核 scope（如 devops）
 	Knowledge     *Knowledge     `json:"knowledge,omitempty"` // 注入口径（nil=未注入）
-	// #419 预装配词形（prefilledFirstMessage 目标预填 + ContextPack 候选——随会话持久化）。
+	// #419 预装配形态（prefilledFirstMessage 目标预填 + ContextPack 候选——随会话持久化）。
 	Prefill     *SessionPrefill       `json:"prefill,omitempty"`
 	Attachments map[string]Attachment `json:"attachments,omitempty"`
-	// #423 会话内对象草稿指针（确认词形据此落库——nil=无草稿；随会话持久化）。
+	// #423 会话内对象草稿指针（确认形态据此入库——nil=无草稿；随会话持久化）。
 	Draft        *SessionDraft           `json:"draft,omitempty"`
 	Review       *SessionReview          `json:"review,omitempty"`
 	ModeDecision *ModeDecision           `json:"modeDecision,omitempty"`
@@ -254,13 +254,13 @@ type Service struct {
 	// ChatWorkflows 点名触发 workflow 面（R17——chat 直触发通路；nil=通道缺席）。
 	ChatWorkflows ChatWorkflowRunner
 
-	// Intake 对话录入引擎（#423 会话确认→对象落库通路——nil=提交通道缺席，纯聊天照旧）。
+	// Intake 对话录入引擎（#423 会话确认→对象入库通路——nil=提交通道缺席，纯聊天照旧）。
 	Intake            *intake.Engine
 	WorkflowAuthoring *WorkflowAuthoring
 	ModeSources       func(context.Context, Mode) ([]WorkflowSource, error)
 
 	// ChatTasks ChatTaskSubmitted 发布面（#451 default-task v2 chat M2 直达——nil=通道
-	// 关断，任务句式回执诚实词形不派单；装配=eventpub.Publisher.PublishAs 桥）。
+	// 关断，任务句式回执诚实形态不派单；装配=eventpub.Publisher.PublishAs 桥）。
 	ChatTasks ChatTaskPublisher
 	// BugReports BugReport 事件发布面（2026-12-17「chat 可以触发提交 bug」——nil=通道
 	// 关断；装配=eventpub.Publisher.PublishAs 桥，dispatch=workflows/cored-bug-report）。
@@ -528,7 +528,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 			return
 		}
 		res := map[string]any{"sessionId": out.ID, "title": out.Title,
-			"target": out.Target, "prefill": out.Prefill, // #419 预装配词形随会话读面
+			"target": out.Target, "prefill": out.Prefill, // #419 预装配形态随会话读面
 			"draft": out.Draft, "workflowAuthoring": out.Workflow, // #423 对象草稿指针随会话读面（对话→对象留痕）
 			"events": out.Events, "state": map[string]any{"sessionId": out.ID, "running": false, "archived": false,
 				"source": "core-sessionchat", "target": out.Target, "workflowAuthoring": out.Workflow != nil}}
@@ -698,7 +698,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 			mode, decision = s.routeMessage(r.Context(), mode, text)
 		}
 		// #423 对象通路拦截（先于模型账号解析——对象通路零 LLM 依赖）：创建句式建草稿 /
-		// 确认词形落库（命中=本轮不调 LLM——词形即口径；未命中照旧纯聊天）。
+		// 确认形态入库（命中=本轮不调 LLM——形态即口径；未命中照旧纯聊天）。
 		s.mu.Lock()
 		var acted bool
 		var objReply string
@@ -770,8 +770,8 @@ func (s *Service) Register(mux *http.ServeMux) {
 
 
 		// R17 chat 直触发 workflow（先于任务句式判定——点名命令确定性最高，遵循 ChatMode
-		// AllowsTask 能力闸）：命中命令词形即拦，不调 LLM。对象缺席/被闸拒绝=回执如实原因
-		// （不冒充已启动）；无名=用法提示。
+		// AllowsTask 能力闸）：命中命令形态即拦，不调 LLM。对象缺席/被闸拒绝=回执如实原因
+		// （不谎称已启动）；无名=用法提示。
 		if !suggestion && mode.AllowsTask() && chatWorkflowCommandLike(text) {
 			wfName, _ := ParseChatWorkflowCommand(text)
 			runner := s.ChatWorkflows
@@ -817,7 +817,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 		// #451 default-task v2 chat M2 直达（第二拦截段，先于模型账号解析——任务通路零 LLM
 		// 依赖）：任务提交句式 × 发布面在挂 → ChatTaskSubmitted 进总线（route=
 		// workflows/default-task，chat-direct 相位序列无审批闸直达执行）。事件发布失败=
-		// 通道关断词形回执（不假装派单、不降级纯聊天——缺口可见）。
+		// 通道关断形态回执（不假装派单、不降级纯聊天——缺口可见）。
 		if !suggestion && mode.AllowsTask() && IsTaskSubmission(text) {
 			s.mu.Lock()
 			eventId, ok := s.publishChatTask(sess, text)
@@ -903,7 +903,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 			start["memory"] = usage
 		}
 		// debug 模式：显式落记忆观测事件（完全体/基础方案是否 work 的主动验证面——
-		// 命中来源锚、缓存词形、用量与记忆正文预览逐项在账，不编造）。
+		// 命中来源锚、缓存形态、用量与记忆正文预览逐项在账，不编造）。
 		if policy != nil && decision != nil && decision.Mode == "debug" {
 			s.appendEvent(sess, "memory/debug", map[string]any{
 				"turn": turn, "usage": usage, "anchors": usage.Sources,
@@ -984,7 +984,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 }
 
 // AnswerQuestion 由外部（如 /v1/agent-questions/{callId}/answer）直接回灌答案到 core 会话并触发续行。
-// answers 词形=agentquestions.AnswerItem 同构（id/selected/custom——两包零互相 import）。
+// answers 形态=agentquestions.AnswerItem 同构（id/selected/custom——两包零互相 import）。
 func (s *Service) AnswerQuestion(ctx context.Context, sessionID, callID string, answers []agentquestions.AnswerItem) (map[string]any, int) {
 	s.mu.Lock()
 	sess := s.sessions()[strings.TrimSpace(sessionID)]
@@ -1173,7 +1173,7 @@ func (s *Service) titleOf(ctx context.Context, cfg resolvedCfg, first string) st
 }
 
 // cleanTitle 规整模型回的标题：去引号/空白/前缀/句末标点，超长按 24 字收口。
-// 纯函数——模型爱加「标题：」「"」这类包装，统一在这里剥掉（不把噪声带上屏）。
+// 纯函数——模型爱加「标题：」「"」这类包装，统一在这里剥掉（不把噪声带展示）。
 func cleanTitle(raw string) string {
 	t := strings.TrimSpace(raw)
 	if i := strings.IndexAny(t, "\n\r"); i >= 0 {

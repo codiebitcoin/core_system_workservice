@@ -4,7 +4,7 @@
 //
 //	kind: Provider
 //	spec:
-//	  type: machine                       # 子类型（与既有 kind 词形同位兼容：type|kind 任一）
+//	  type: machine                       # 子类型（与既有 kind 形态同位兼容：type|kind 任一）
 //	  endpoint: ssh://friddle@10.10.32.77 # ssh 端点（首版探活=TCP 22 可达即 healthy）
 //	  labels: {role: worker}
 //	  auth: {secretRef: "secret:machine/b-token"}   # 引用式取值（credential 前缀闸同口径）
@@ -13,13 +13,13 @@
 // 纪律：
 //   - 子类型词表是**开放扩展点**（Provider.type 子类型注册表）：内置 machine|daemon，
 //     插件可 RegisterProviderSubtype 注册新解析词；声明了未知子类型=fail-closed 拒绝
-//     （词形可见——不猜、不静默放行）。
+//     （形态可见——不猜、不静默放行）。
 //   - auth.secretRef 只认引用式前缀（secret:/env:/vault:/keychain:——repository
-//     credential 前缀闸同一集合）；明文=拒绝落库（provider.md 规则 2）。
+//     credential 前缀闸同一集合）；明文=拒绝入库（provider.md 规则 2）。
 //   - 失败域（#426 精化②）：无高可用，机器失联=其上 session/run 一律标 offline，
-//     词形 machine-offline（终态词——诚实呈现，不带自动续跑魔法）。
+//     形态 machine-offline（终态词——诚实呈现，不带自动续跑魔法）。
 //
-// 本件只做声明→结构与词形准入（纯函数）；ssh 执行器、daemon、回传在 P1b/P2。
+// 本件只做声明→结构与形态准入（纯函数）；ssh 执行器、daemon、回传在 P1b/P2。
 package scheme
 
 import (
@@ -31,7 +31,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Provider 子类型词形（内置闭合集；开放注册见 RegisterProviderSubtype）。
+// Provider 子类型形态（内置闭合集；开放注册见 RegisterProviderSubtype）。
 const (
 	ProviderSubtypeMachine = "machine"
 	ProviderSubtypeDaemon  = "daemon"
@@ -45,14 +45,14 @@ var builtinProviderSubtypes = map[string]bool{
 	ProviderSubtypeDaemon:  true,
 	ProviderSubtypeProxy:   true,
 	// 既有 Provider 子类型词（default_scheme Provider spec.kind 闭合集——存量词继续可解析，
-	// machine/daemon=既有词形扩展非另起炉灶，#426 精化①）。
+	// machine/daemon=既有形态扩展非另起炉灶，#426 精化①）。
 	"llm": true, "openai": true, "im": true, "email": true,
 	"cloud": true, "network": true, "generic": true,
 }
 
 // RegisterProviderSubtype 注册自定义 Provider 子类型词（P3 扩展点，#430 先声明面落地：
 // scheme 准入对未知 type=fail-closed——只有注册过的词才可解析）。空名/重复=panic 免谈
-// （注册发生在进程装配期，词形错误即开发错误）。
+// （注册发生在进程装配期，形态错误即开发错误）。
 func RegisterProviderSubtype(name string) {
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -66,12 +66,12 @@ func ProviderSubtypeKnown(name string) bool {
 	return builtinProviderSubtypes[strings.TrimSpace(name)]
 }
 
-// providerSubtypeOf 从 spec 取子类型词（type 与既有 kind 词形同位兼容——Provider spec
-// 既有声明用 kind: llm|openai|…，#426 设计词形写 type: machine；两者任一非空即子类型声明，
+// providerSubtypeOf 从 spec 取子类型词（type 与既有 kind 形态同位兼容——Provider spec
+// 既有声明用 kind: llm|openai|…，#426 设计形态写 type: machine；两者任一非空即子类型声明，
 // 双声明不一致=显式错误，不猜优先级）。
 func providerSubtypeOf(spec map[string]any) (string, error) { return ProviderSubtypeOf(spec) }
 
-// ProviderSubtypeOf 导出读面（apply 闸/读面投影共用——双声明不一致=错误词形）。
+// ProviderSubtypeOf 导出读面（apply 闸/读面投影共用——双声明不一致=错误形态）。
 func ProviderSubtypeOf(spec map[string]any) (string, error) {
 	str := func(k string) string {
 		v, _ := spec[k].(string)
@@ -92,7 +92,7 @@ func ProviderSubtypeOf(spec map[string]any) (string, error) {
 // MachineDaemonConfig Provider spec.daemon 可选配置投影（#426 精化①：daemon 型才有；
 // P1a 只做声明解析，不接线 daemon 执行面）。
 type MachineDaemonConfig struct {
-	Mode  string `yaml:"mode" json:"mode"`   // pull|push（缺省词形校验见 ValidateProviderSubtypeSpec）
+	Mode  string `yaml:"mode" json:"mode"`   // pull|push（缺省形态校验见 ValidateProviderSubtypeSpec）
 	Spool string `yaml:"spool" json:"spool"` // 容量词（100MB 等，透传消费侧解释）
 }
 
@@ -111,7 +111,7 @@ type ProviderMachineDecl struct {
 }
 
 // ParseProviderMachineDecl Provider 文档原文 → machine 型声明投影。
-// 返回 ok=false 的情形：非 Provider 文档 / 未声明子类型 / 非 machine|daemon 词形
+// 返回 ok=false 的情形：非 Provider 文档 / 未声明子类型 / 非 machine|daemon 形态
 func ParseProviderMachineDecl(content []byte) (ProviderMachineDecl, bool) {
 	spec := SpecOfYAMLDoc(content)
 	if spec == nil {
@@ -129,8 +129,8 @@ func ParseProviderMachineDecl(content []byte) (ProviderMachineDecl, bool) {
 	return decl, true
 }
 
-// ValidateProviderSubtypeSpec Provider 子类型词形准入（写路径闸——未知 type fail-closed；
-// machine 型 endpoint/secretRef 词形在此闸）。spec 为文档 spec 段；纯函数。
+// ValidateProviderSubtypeSpec Provider 子类型形态准入（写路径闸——未知 type fail-closed；
+// machine 型 endpoint/secretRef 形态在此闸）。spec 为文档 spec 段；纯函数。
 func ValidateProviderSubtypeSpec(spec map[string]any) error {
 	if spec == nil {
 		return nil
@@ -140,37 +140,37 @@ func ValidateProviderSubtypeSpec(spec map[string]any) error {
 		return err
 	}
 	if sub == "" {
-		return nil // 未声明子类型=既有 LLM/账号包词形，零翻转
+		return nil // 未声明子类型=既有 LLM/账号包形态，零翻转
 	}
 	if !ProviderSubtypeKnown(sub) {
-		return fmt.Errorf("Provider 子类型 type=%q 不在注册表（内置 machine|daemon；自定义子类型须 RegisterProviderSubtype 注册后可解析——未知 type fail-closed，词形可见拒绝）", sub)
+		return fmt.Errorf("Provider 子类型 type=%q 不在注册表（内置 machine|daemon；自定义子类型须 RegisterProviderSubtype 注册后可解析——未知 type fail-closed，形态可见拒绝）", sub)
 	}
 	if sub == ProviderSubtypeProxy {
 		endpoint, _ := spec["endpoint"].(string)
 		return ValidateProxyEndpoint(endpoint)
 	}
 	if sub != ProviderSubtypeMachine {
-		return nil // daemon 型的 daemon 段接线在 P1b；声明词形此处已过注册表闸
+		return nil // daemon 型的 daemon 段接线在 P1b；声明形态此处已过注册表闸
 	}
 	decl, err := decodeSpecSubsetErr(spec)
 	if err != nil {
 		return fmt.Errorf("Provider spec.machine 段不可解析: %w", err)
 	}
 	if _, err := ParseSSHEndpoint(decl.Endpoint); err != nil {
-		return fmt.Errorf("Provider type=machine 的 endpoint=%q 不合法: %v（词形 ssh://[user@]host[:port]）", decl.Endpoint, err)
+		return fmt.Errorf("Provider type=machine 的 endpoint=%q 不合法: %v（形态 ssh://[user@]host[:port]）", decl.Endpoint, err)
 	}
 	if ref := strings.TrimSpace(decl.Auth.SecretRef); ref != "" && !isReferenceFormSource(ref) {
-		return fmt.Errorf("Provider type=machine 的 auth.secretRef=%q 须为引用式取值（secret:/env:/vault:/keychain: 前缀——明文凭据拒绝落库，provider.md 规则 2）", ref)
+		return fmt.Errorf("Provider type=machine 的 auth.secretRef=%q 须为引用式取值（secret:/env:/vault:/keychain: 前缀——明文凭据拒绝入库，provider.md 规则 2）", ref)
 	}
 	if decl.Daemon != nil {
 		if m := strings.TrimSpace(decl.Daemon.Mode); m != "" && m != "pull" && m != "push" {
-			return fmt.Errorf("Provider type=machine 的 daemon.mode=%q 不在词形 [pull|push]", m)
+			return fmt.Errorf("Provider type=machine 的 daemon.mode=%q 不在形态 [pull|push]", m)
 		}
 	}
 	return nil
 }
 
-// ───────────────────────── ssh 端点词形 ─────────────────────────
+// ───────────────────────── ssh 端点形态 ─────────────────────────
 
 // SSHEndpoint ssh:// 端点投影。
 type SSHEndpoint struct {
@@ -183,7 +183,7 @@ type SSHEndpoint struct {
 func ParseSSHEndpoint(endpoint string) (SSHEndpoint, error) {
 	e := strings.TrimSpace(endpoint)
 	if !strings.HasPrefix(e, "ssh://") {
-		return SSHEndpoint{}, fmt.Errorf("端点须为 ssh:// 词形，got %q", endpoint)
+		return SSHEndpoint{}, fmt.Errorf("端点须为 ssh:// 形态，got %q", endpoint)
 	}
 	rest := strings.TrimPrefix(e, "ssh://")
 	user := ""
@@ -238,17 +238,17 @@ func ProbeSSH(endpoint string, timeout time.Duration, dial func(network, addr st
 
 // ───────────────────────── remote 引用字段 ─────────────────────────
 
-// RemoteRef 安装面/ConnectOps/agent 节点声明的 remote 引用（#430 P1a 词形②）：
+// RemoteRef 安装面/ConnectOps/agent 节点声明的 remote 引用（#430 P1a 形态②）：
 //
 //	remote: {provider: <machine provider name>}
 //
-// 指向的 Provider 必须**存在且 type=machine**——否则词形可见拒绝（不猜指向）。
+// 指向的 Provider 必须**存在且 type=machine**——否则形态可见拒绝（不猜指向）。
 type RemoteRef struct {
 	Provider string `yaml:"provider" json:"provider"`
 }
 
-// RemoteRefsOfSpec 从 spec 解析 remote 引用（map 单引用与 []map 多引用两词形；
-// 缺省/形不合规=空集，形态错误归 ValidateRemoteRefs 词形闸面）。
+// RemoteRefsOfSpec 从 spec 解析 remote 引用（map 单引用与 []map 多引用两形态；
+// 缺省/形不合规=空集，形态错误归 ValidateRemoteRefs 形态闸面）。
 func RemoteRefsOfSpec(spec map[string]any) []RemoteRef {
 	if spec == nil {
 		return nil
@@ -288,13 +288,13 @@ func RemoteRefsOfSpec(spec map[string]any) []RemoteRef {
 // name → (子类型词, 在册与否)。nil=解析器缺席（探活/校验面只提示不误杀）。
 type MachineProviderLookup func(name string) (subtype string, ok bool)
 
-// ValidateRemoteRefs remote 引用词形+语义准入（#430 词形②）：指向 Provider 存在且
-// type=machine。lookup 缺席=只做词形（provider 非空），不误杀——存在性判定留给装配面。
+// ValidateRemoteRefs remote 引用形态+语义准入（#430 形态②）：指向 Provider 存在且
+// type=machine。lookup 缺席=只做形态（provider 非空），不误杀——存在性判定留给装配面。
 func ValidateRemoteRefs(refs []RemoteRef, lookup MachineProviderLookup) error {
 	var errs []string
 	for i, r := range refs {
 		if strings.TrimSpace(r.Provider) == "" {
-			errs = append(errs, fmt.Sprintf("remote[%d] 缺 provider（词形 remote: {provider: <machine provider name>}）", i))
+			errs = append(errs, fmt.Sprintf("remote[%d] 缺 provider（形态 remote: {provider: <machine provider name>}）", i))
 			continue
 		}
 		if lookup == nil {
@@ -315,29 +315,29 @@ func ValidateRemoteRefs(refs []RemoteRef, lookup MachineProviderLookup) error {
 	return fmt.Errorf("remote 引用不合法（%d 项）：%s", len(errs), strings.Join(errs, "；"))
 }
 
-// ───────────────────────── 失败域词形：machine-offline ─────────────────────────
+// ───────────────────────── 失败域形态：machine-offline ─────────────────────────
 
-// FailureMachineOffline machine 失联失败域词形（#426 精化②：无高可用，失联=offline——
+// FailureMachineOffline machine 失联失败域形态（#426 精化②：无高可用，失联=offline——
 // 明确终态或可见挂起，**无自动续跑**；daemon 重连=重新注册，续跑由人/工作流显式决定）。
 const FailureMachineOffline = "machine-offline"
 
-// MachineOfflineMark session/run 的 machine-offline 标注（留痕词形——写进 rt_run_records
+// MachineOfflineMark session/run 的 machine-offline 标注（留痕形态——写进 rt_run_records
 // SpecJSON 侧车键 machineOffline / session 标注字段；读面 projectRunSpecSidecar 同键投影）。
 type MachineOfflineMark struct {
-	WordForm string `json:"wordForm"`           // 恒 machine-offline（留痕词形锚）
+	WordForm string `json:"wordForm"`           // 恒 machine-offline（留痕形态锚）
 	Machine  string `json:"machine"`            // machine Provider 名（标注必填——offline 必带 machine 标）
 	Endpoint string `json:"endpoint,omitempty"` // 失联端点（ssh://…——对账探活面）
 	Provider string `json:"provider,omitempty"` // 引用它的 Provider 名（=Machine 时省）
 	Since    string `json:"since,omitempty"`    // RFC3339 失联判定时刻
-	Detail   string `json:"detail,omitempty"`   // 判定因由（探活错误词——不编造）
+	Detail   string `json:"detail,omitempty"`   // 判定原因（探活错误词——不编造）
 }
 
-// NewMachineOfflineMark 构造 offline 标注（WordForm 恒定词形，machine 必填——无 machine
-// 标的 offline 是假词形，拒绝构造）。
+// NewMachineOfflineMark 构造 offline 标注（WordForm 恒定形态，machine 必填——无 machine
+// 标的 offline 是假形态，拒绝构造）。
 func NewMachineOfflineMark(machine, endpoint, since, detail string) (MachineOfflineMark, error) {
 	machine = strings.TrimSpace(machine)
 	if machine == "" {
-		return MachineOfflineMark{}, fmt.Errorf("machine-offline 标注缺 machine 名——offline 必带 machine 标（词形 %q）", FailureMachineOffline)
+		return MachineOfflineMark{}, fmt.Errorf("machine-offline 标注缺 machine 名——offline 必带 machine 标（形态 %q）", FailureMachineOffline)
 	}
 	return MachineOfflineMark{
 		WordForm: FailureMachineOffline,
@@ -371,7 +371,7 @@ func decodeSpecSubset(spec map[string]any, out any) error {
 	return yamlUnmarshal(raw, out)
 }
 
-// decodeSpecSubsetErr 同 decodeSpecSubset（保留错误词形——准入面用，不吞错）。
+// decodeSpecSubsetErr 同 decodeSpecSubset（保留错误形态——准入面用，不吞错）。
 func decodeSpecSubsetErr(spec map[string]any) (ProviderMachineDecl, error) {
 	var decl ProviderMachineDecl
 	raw, err := yamlMarshal(spec)

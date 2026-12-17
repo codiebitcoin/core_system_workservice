@@ -1,7 +1,7 @@
 /* llmpanel-node.js —— issue #201 节点×快照的纯函数小面（workflow-parts 行数守护 R-ENG-7
  * 的拆分件，零 DOM 依赖——node 单测机械直测口径）：
  *   - nodeSnapshotsOf：run.llmSnapshots 按节点过滤（key 精确优先，同名 name 回退一次——
- *     引擎写侧落 node.name 词形，key 同名多节点带 # 后缀）；
+ *     引擎写侧落 node.name 形态，key 同名多节点带 # 后缀）；
  *   - wfNodeDeclaredRefs：节点声明 ref 集合归一（globalRuleRefs/ruleRefs/refDocs/refRules）。 */
 
 /** run.llmSnapshots → 本节点快照行。 */
@@ -10,7 +10,7 @@ export function nodeSnapshotsOf(run, node) {
   const hits = rows.filter((s) => s && (s.node || '') === node.key);
   if (hits.length) return hits;
   if (!node.key) return [];
-  // 同名多节点（key 带 # 后缀）回退按 name 匹配一次——引擎写侧落 name 词形。
+  // 同名多节点（key 带 # 后缀）回退按 name 匹配一次——引擎写侧落 name 形态。
   const hit = rows.find((s) => s && (s.node || '') === node.name);
   return hit ? [hit] : [];
 }

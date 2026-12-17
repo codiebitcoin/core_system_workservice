@@ -1,9 +1,9 @@
 /* tui01-nav-pending.test.mjs —— T-UI-01（2026-12-04）机械回归：
  * ① 待处理计数单一事实源（pending-counts.js：GET /v1/inbox 口径 + 30s 缓存共享）；
- * ② 侧栏重组压减（19 项 → ~8 组，路由词零变化，子组折叠复用 foldState 词形）；
+ * ② 侧栏重组压减（19 项 → ~8 组，路由词零变化，子组折叠复用 foldState 形态）；
  * ③ #/docs、#/obj 默认 scope=all（无显式投影不再落字母序首个 scope）；
  * ④ Provider 只读页带「编辑」入口（复用 #/obj/Provider/<scope>/<name> 路由）；
- * ⑤ 全站零「（降级）」「（规则 1）」黑话上屏。 */
+ * ⑤ 全站零「（降级）」「（规则 1）」黑话展示。 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -93,14 +93,14 @@ test('侧栏系统组仅包含系统树、事件和标签', () => {
   assert.ok(!/💬|⑃|⧉/.test(treeSrc[0]), 'NAV 内零豆腐块字形');
 });
 
-test('T-UI-01 全站源码零豆腐块字形 / 零黑话上屏', () => {
+test('T-UI-01 全站源码零豆腐块字形 / 零黑话展示', () => {
   const files = ['src/main.js', 'src/screens/home.js', 'src/screens/objects.js',
     'src/core/ux11.js', 'src/screens/welcome.js'];
   for (const f of files) {
     const s = read('web/' + f);
     assert.ok(!/💬|⑃|⧉/.test(s), f + ' 零豆腐块字形');
-    assert.ok(!s.includes('（降级）'), f + ' 零「（降级）」上屏');
-    assert.ok(!s.includes('（规则 1）'), f + ' 零「（规则 1）」上屏');
-    assert.ok(!s.includes('原首页对话入口'), f + ' 零内部黑话上屏');
+    assert.ok(!s.includes('（降级）'), f + ' 零「（降级）」展示');
+    assert.ok(!s.includes('（规则 1）'), f + ' 零「（规则 1）」展示');
+    assert.ok(!s.includes('原首页对话入口'), f + ' 零内部黑话展示');
   }
 });

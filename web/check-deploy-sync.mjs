@@ -69,8 +69,8 @@ const deployedDir = process.env.CORE_CONSOLE_WEB_DIST
   : path.join(pluginRoot, 'core_system', 'web', 'dist');
 const deployedBundle = appBundleOf(deployedDir);
 
-/** 对账清单：标记取源码里真实存在的词形（minify 只压语法/空白，字符串字面量原样保留）。
- * expect=present：该 issue 的实现产物必须出现；expect=absent：退役的词形必须消失。
+/** 对账清单：标记取源码里真实存在的形态（minify 只压语法/空白，字符串字面量原样保留）。
+ * expect=present：该 issue 的实现产物必须出现；expect=absent：退役的形态必须消失。
  * 每条都可由对应 web/test/*.test.mjs 复核，不发明清单外的 issue 状态。 */
 const CHECKS = Object.freeze([
   { issue: 77, title: '首页孤立图片按钮退役', token: 'data-home-img', expect: 'absent', test: 'w7home_no_image.test.mjs' },
@@ -78,7 +78,7 @@ const CHECKS = Object.freeze([
   { issue: 107, title: 'console 自有业务首页入口', token: 'home-entries', expect: 'present', test: 'home.test.mjs' },
   { issue: 107, title: '构建版本/commit 读面', token: 'v1/version', expect: 'present', test: 'routes_version_test.go' },
   { issue: 107, title: 'deploy-system 导航入口', token: 'deploy-status', expect: 'present', test: 'deploy-status.test.mjs' },
-  { issue: 158, title: '构建版本注入 + 侧栏底角版本词形（Fio vX.Y.Z (短sha)）', token: 'data-build-ver', expect: 'present', test: 'issue158-version.test.mjs' },
+  { issue: 158, title: '构建版本注入 + 侧栏底角版本形态（Fio vX.Y.Z (短sha)）', token: 'data-build-ver', expect: 'present', test: 'issue158-version.test.mjs' },
   { issue: 162, title: 'tag 点开对象清单 + service/docType 两组 tab + 人话摘要', token: 'data-service-tab=', expect: 'present', test: 'issue162-tags-tabs.test.mjs' },
   { issue: 163, title: '设计文档「修改文档」主通路入口', token: 'data-dd-chatfix', expect: 'present', test: 'issue163-designdoc-chat.test.mjs' },
   { issue: 147, title: 'run 详情单画布工作台——2026-12-05 用户令已删画布，闸反转为 absent 防回潮', token: 'data-rc-stage', expect: 'absent', test: 'run-canvas.test.mjs' },
@@ -86,7 +86,7 @@ const CHECKS = Object.freeze([
   { issue: 136, title: '会话屏一批：已停止→已结束/清图片框/字号/引用右栏/列表可收起', token: 'data-cc-refs', expect: 'present', test: 'issue136-chat-batch.test.mjs' },
   { issue: 234, title: '会话发送态（disabled/loading/失败可见）+ 成功才清草稿 + 列表行复制深链', token: 'chat-li-copy', expect: 'present', test: 'issue234-chat-send.test.mjs' },
   { issue: 239, title: '内置会话详情页隐藏 dsh 专有 chrome（Agent 流程/步数/预算）', token: 'data-cc-builtin', expect: 'present', test: 'issue239-builtin-chrome.test.mjs' },
-  { issue: 235, title: '对话上下文引用上屏：ContextPack 摘要卡 + 空态原因', token: 'data-cc-ctx-summary', expect: 'present', test: 'issue235-ctx-summary.test.mjs' },
+  { issue: 235, title: '对话上下文引用展示：ContextPack 摘要卡 + 空态原因', token: 'data-cc-ctx-summary', expect: 'present', test: 'issue235-ctx-summary.test.mjs' },
   { issue: 152, title: 'run 节点类型化交互报告（纵向同一组件按 unit 出报告）', token: 'data-rn-report', expect: 'present', test: 'issue152-run-node-report.test.mjs' },
   { issue: 244, title: 'Publishing 派发失败证据可展开（connector/op/params/HTTP 错误）', token: 'data-wf-fail-evidence', expect: 'present', test: 'issue244-publish-evidence.test.mjs' },
   { issue: 242, title: '安装失败回滚 + 从失败步重试（已回滚计数/重试按钮）', token: 'data-act="retry"', expect: 'present', test: 'issue242-setup-rollback.test.mjs' },
@@ -95,11 +95,11 @@ const CHECKS = Object.freeze([
   { issue: 137, title: '三段式 scheme 全景可配（composer/canEditDoc/LLM/结构/特殊要求）', token: 'data-stage-scheme-composer', expect: 'present', test: 'issue137-session-scheme.test.mjs' },
   { issue: 137, title: 'S1 结构化上下文文档（基础命令/Index/TagCtxShard）', token: 'data-ctxdoc', expect: 'present', test: 'issue137-session-scheme.test.mjs' },
   { issue: 137, title: '禁插对话段 composer 显隐（S1/S3 off、S2 on）', token: 'data-cc-composer-off', expect: 'present', test: 'issue137-session-scheme.test.mjs' },
-  { issue: 137, title: '旧「预算执行」词形退役', token: '预算执行', expect: 'absent', test: 'issue137-session-scheme.test.mjs' },
-  { issue: 137, title: '旧「属性回整」词形退役', token: '属性回整', expect: 'absent', test: 'issue137-session-scheme.test.mjs' },
+  { issue: 137, title: '旧「预算执行」形态退役', token: '预算执行', expect: 'absent', test: 'issue137-session-scheme.test.mjs' },
+  { issue: 137, title: '旧「属性回整」形态退役', token: '属性回整', expect: 'absent', test: 'issue137-session-scheme.test.mjs' },
   { issue: 243, title: '内置自装模板置顶 + 已装机器升级（停机窗口确认）', token: 'data-cc-setup-self', expect: 'present', test: 'issue243-setup-self-install.test.mjs' },
   { issue: 240, title: '推荐组件可执行规格（镜像可校验/容器端口分列/卷环境健康路径/就地编辑）', token: 'data-cc-setup-spec', expect: 'present', test: 'issue240-setup-spec.test.mjs' },
-  { issue: 241, title: '初始化向导执行模式条（模拟/真执行一眼可辨 + 不可用原因提前摊开）', token: 'data-cc-setup-exec', expect: 'present', test: 'issue241-setup-exec.test.mjs' },
+  { issue: 241, title: '初始化向导执行模式条（模拟/实际执行一眼可辨 + 不可用原因提前摊开）', token: 'data-cc-setup-exec', expect: 'present', test: 'issue241-setup-exec.test.mjs' },
   { issue: 250, title: '全局镜像源/网络代理配置页 + Provider kind=network 抽屉', token: 'data-cc-network', expect: 'present', test: 'issue250-network-config.test.mjs' },
   { issue: 249, title: '自安装模板网络配置（extraHosts/代理 env/额外网络，安装前可改 + 装后自检）', token: 'data-cc-setup-network', expect: 'present', test: 'issue249-setup-network.test.mjs' },
   { issue: 248, title: '自安装容器带宿主 docker 组 + 装完自检新实例可自管（execReady）', token: 'data-cc-setup-selfmanage', expect: 'present', test: 'issue248-setup-docker-group.test.mjs' },

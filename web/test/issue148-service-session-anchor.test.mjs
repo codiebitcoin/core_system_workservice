@@ -1,7 +1,7 @@
 // issue148-service-session-anchor.test.mjs —— #148 执行期 service 会话可见机械锚：
 // ① 纯函数：service-spawns 投影按 run+node 取锚（含宿主日志路径/状态，多条取最新 Seq，
 //    缺席皆空）——执行期抽屉据此读转录、锚缺席据此示日志路径兜底；
-// ② 源码锚：runScreen 注水器确实查询 serviceSpawns 且以锚 sid 为转录源、兜底词形在场；
+// ② 源码锚：runScreen 注水器确实查询 serviceSpawns 且以锚 sid 为转录源、兜底形态在场；
 //    api.js 暴露 service-spawns 面。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

@@ -16,17 +16,17 @@ test('#371 草稿行：行内简介 + 查看全文（弹窗锚）+ 编辑器入�
   assert.match(html, /重排文档库为三栏/); // 行内简介直显
   assert.match(html, /data-go="doc\/Proposal\/global\/proposal-7cdf139d"/); // 详情入口保留
   assert.match(html, /在编辑器打开/);
-  assert.doesNotMatch(html, /打开编辑器</); // 旧主链接词形退役（「在编辑器打开」带前缀不算）
+  assert.doesNotMatch(html, /打开编辑器</); // 旧主链接形态退役（「在编辑器打开」带前缀不算）
 });
 
-test('#371 runDocsSectionHtml：待审草稿 chip 仍在（展开区词形不变）', () => {
+test('#371 runDocsSectionHtml：待审草稿 chip 仍在（展开区形态不变）', () => {
   const info = { drafts: ['Proposal/global/proposal-7cdf139d'], draftObjs: [DRAFT], docs: [], judge: '' };
   const html = runDocsSectionHtml(info, 'k1');
   assert.match(html, /待审草稿 1 份/);
   assert.match(html, /data-ap-docs="k1"/);
 });
 
-test('#371 openDraftFullModal：正文进弹窗（data-cc-modal 容器）；写面缺席=诚实词形', async () => {
+test('#371 openDraftFullModal：正文进弹窗（data-cc-modal 容器）；写面缺席=诚实形态', async () => {
   if (typeof document === 'undefined') return; // node 直测无 DOM=跳过 DOM 断言
   const host = document.createElement('div');
   host.className = 'cc-app';

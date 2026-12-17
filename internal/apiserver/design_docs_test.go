@@ -1,6 +1,6 @@
 // design_docs_test.go —— 设计文档面 HTTP 契约验收（v0.52 能力 A——cored-bridge.md §2.4）：
 // 清单/单文档读面（HEAD 权威+最近提交）、白名单外 403、HEAD 缺席 404、apply dry-run 零副作用、
-// 真落库（git commit 在仓+DocApplied 事件+apply_log ok 行）、陈旧基线 409、lint 未过 400 携违规、
+// 真入库（git commit 在仓+DocApplied 事件+apply_log ok 行）、陈旧基线 409、lint 未过 400 携违规、
 // 无主写入 400、fromDraft 取稿/清稿、草稿 upsert/弃稿、未注册仓 404、写面关断 405。
 package apiserver
 
@@ -183,7 +183,7 @@ func TestDesignDocsApplyFlow(t *testing.T) {
 	if code != http.StatusOK || body["action"] != "dry-run" {
 		t.Fatalf("dry-run: %d %v", code, body)
 	}
-	// ② 真落库：git commit 在仓 + DocApplied + ok 行。
+	// ② 真入库：git commit 在仓 + DocApplied + ok 行。
 	code, body = postDesignDoc(t, ts, "/v1/design-docs/apply", map[string]any{
 		"repo": "core_design", "path": "concepts/probe.md", "baseSha": "",
 		"content": "# 探针文档\n", "fieldManager": "console:editor", "reasonRef": "console:apply",
@@ -207,13 +207,13 @@ func TestDesignDocsApplyFlow(t *testing.T) {
 	if row["result"] != "ok" || row["fieldManager"] != "console:editor" {
 		t.Fatalf("史面行: %v", row)
 	}
-	// ③ 落稿→fromDraft apply→稿清空（rule 6）。
+	// ③ 写入→fromDraft apply→稿清空（rule 6）。
 	code, body = postDesignDoc(t, ts, "/v1/design-docs/draft", map[string]any{
 		"repo": "core_design", "path": "concepts/probe.md", "content": "# 探针文档\n改\n",
 		"fieldManager": "console:editor:designdoc",
 	})
 	if code != http.StatusOK || body["action"] != "staged" {
-		t.Fatalf("落稿: %d %v", code, body)
+		t.Fatalf("写入: %d %v", code, body)
 	}
 	sha := ""
 	if code, body = get(t, ts, "/v1/design-docs/core_design/concepts/probe.md"); code == http.StatusOK {
@@ -315,7 +315,7 @@ func TestDesignDocsDraftDiscard(t *testing.T) {
 	if code, _ := postDesignDoc(t, ts, "/v1/design-docs/draft", map[string]any{
 		"repo": "core_design", "path": "a.md", "content": "x\n", "fieldManager": "f",
 	}); code != http.StatusOK {
-		t.Fatalf("落稿前置失败: %d", code)
+		t.Fatalf("写入前置失败: %d", code)
 	}
 	req, err := http.NewRequest(http.MethodDelete, ts.URL+"/v1/design-docs/draft/core_design/a.md", nil)
 	if err != nil {
@@ -375,7 +375,7 @@ func TestDesignDocCleanupRejectsChangedDraft(t *testing.T) {
 }
 
 // TestDesignDocsApplyEmptyContentGuard —— #301 哨兵：apply 缺 content / 草稿空正文
-// 显式 400 拒绝（错误词含「缺 content」），不落空文件；GET 对存量 bytes:0 文档给检测词形。
+// 显式 400 拒绝（错误词含「缺 content」），不落空文件；GET 对存量 bytes:0 文档给检测形态。
 func TestDesignDocsApplyEmptyContentGuard(t *testing.T) {
 	ts, _, _ := designDocsServer(t)
 	// ① apply 无 content → 400 词含「缺 content」；读面 404=空文件未落盘。
@@ -391,7 +391,7 @@ func TestDesignDocsApplyEmptyContentGuard(t *testing.T) {
 	if code, _ = get(t, ts, "/v1/design-docs/core_design/concepts/empty.md"); code != http.StatusNotFound {
 		t.Fatalf("拒绝后不应落盘（读面实得 %d）", code)
 	}
-	// ② 落稿面拒空稿（draft.valid 空稿拒绝——apply 面空正文闸是同一缺口的纵深防御）。
+	// ② 写入面拒空稿（draft.valid 空稿拒绝——apply 面空正文闸是同一缺口的纵深防御）。
 	code, _ = postDesignDoc(t, ts, "/v1/design-docs/draft", map[string]any{
 		"repo": "core_design", "path": "concepts/empty.md", "content": "",
 		"fieldManager": "console:editor:designdoc",
@@ -399,11 +399,11 @@ func TestDesignDocsApplyEmptyContentGuard(t *testing.T) {
 	if code != http.StatusBadRequest {
 		t.Fatalf("落空稿应 400（实得 %d）", code)
 	}
-	// ③ 存量 bytes:0 文档（fixture 仓直种）：GET 带「empty」检测词形（清理入口）。
+	// ③ 存量 bytes:0 文档（fixture 仓直种）：GET 带「empty」检测形态（清理入口）。
 	code, body = get(t, ts, "/v1/design-docs/core_design/concepts/legacy-empty.md")
 	if code == http.StatusOK {
 		if _, ok := body["empty"]; !ok {
-			t.Fatalf("bytes:0 文档 GET 应带 empty 检测词形: %v", body)
+			t.Fatalf("bytes:0 文档 GET 应带 empty 检测形态: %v", body)
 		}
 	}
 }

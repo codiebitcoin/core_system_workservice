@@ -10,11 +10,11 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 )
 
-// TestLiveAssemblerPack 活体装配诊断（env CORE_DIAG_LIVE=1 才跑）：
+// TestLiveAssemblerPack 实际装配诊断（env CORE_DIAG_LIVE=1 才跑）：
 // 用真实索引+文档库跑 agentctx.Pack 六维（#198 上下文生效直接证据）。
 func TestLiveAssemblerPack(t *testing.T) {
 	if os.Getenv("CORE_DIAG_LIVE") != "1" {
-		t.Skip("非活体诊断模式")
+		t.Skip("非实际诊断模式")
 	}
 	sch, err := scheme.LoadFile("/home/friddle/Project/self-recursive-agent/core_design/core/scheme.yaml")
 	if err != nil {

@@ -99,7 +99,7 @@ type Violation struct {
 var (
 	lintIPRe     = regexp.MustCompile(`([0-9]{1,3}\.){3}[0-9]{1,3}`)
 	lintIPAllow  = regexp.MustCompile(`127\.0\.0\.1|0\.0\.0\.0|255\.255\.255\.255|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.`)
-	lintPathRe   = regexp.MustCompile(`(?:^|[\s（(「【"'[])(?:` + repository.SanitizePathPattern + `)`) // #400 单点声明 // #267：路径词形须以词边界起始——『owner-workflow/root/通知』这类列举分隔斜杠不是部署路径
+	lintPathRe   = regexp.MustCompile(`(?:^|[\s（(「【"'[])(?:` + repository.SanitizePathPattern + `)`) // #400 单点声明 // #267：路径形态须以词边界起始——『owner-workflow/root/通知』这类列举分隔斜杠不是部署路径
 	lintIdentRe  = regexp.MustCompile(`code27\.cn|bigmodel|GLM_CODING|DEEPSEEK_API_KEY|DASHSCOPE_API_KEY|MOONSHOT_API_KEY|glm-[0-9]`)
 	lintTruncate = 80
 )
@@ -115,7 +115,7 @@ func Lint(content []byte) []Violation {
 				return
 			}
 			if allow != nil && allow.MatchString(line) {
-				return // 整行含白名单词形=合规示例（personal-info.sh 行级过滤同口径）
+				return // 整行含白名单形态=合规示例（personal-info.sh 行级过滤同口径）
 			}
 			text := line[loc[0]:loc[1]]
 			if len(text) > lintTruncate {
@@ -181,7 +181,7 @@ type Set struct {
 // 依赖方向：docrepo 不 import 存储/权限实现——经窄口面注入（flowbind/watchsrc 同款范式）。
 type Engine struct {
 	Bus  EventSink // DocApplied 发布（nil=不发布不报错——可丢语义 event.md §1）
-	Ops  AuditSink // apply_log 审计行（nil=不落账不推荐——ops-log.md）
+	Ops  AuditSink // apply_log 审计行（nil=不入库不推荐——ops-log.md）
 	Perm PermFace  // 权限判定（permission.md 机读——写设计文档=高危）
 	// Domain 写权限域（permission.md 动作域词汇：core/* 资源域，scheme.yaml Role spec 声明随行）。
 	Domain string
@@ -192,7 +192,7 @@ type EventSink interface {
 	Publish(e *eventbus.Event) error
 }
 
-// AuditSink 审计落账窄口面（opslog.SQLiteStore 满足）。
+// AuditSink 审计入库窄口面（opslog.SQLiteStore 满足）。
 type AuditSink interface {
 	AppendApply(l opslog.ApplyLog) error
 }
@@ -275,9 +275,9 @@ func ObjectKey(repo, path string) string { return "DesignDoc/" + repo + "/" + pa
 // 白名单校验（读/写共用同一闸）
 // ─────────────────────────────────────────────────────────────────────────────
 
-// ValidateDocPath 设计文档路径词形预检（对外——生成端提案前自检用；#462）。
-// 与读写共用同一把白名单尺：只校验路径词形（相对干净/.md/不落 .git），
-// 仓注册由 validatePath（Set.repo）负责；坏词形=ErrForbidden，生成端据此不产提案。
+// ValidateDocPath 设计文档路径形态预检（对外——生成端提案前自检用；#462）。
+// 与读写共用同一把白名单尺：只校验路径形态（相对干净/.md/不落 .git），
+// 仓注册由 validatePath（Set.repo）负责；坏形态=ErrForbidden，生成端据此不产提案。
 func ValidateDocPath(path string) error {
 	if path == "" {
 		return ErrInvalid
@@ -419,7 +419,7 @@ func (s *Set) ReadVersion(repoName, path, prefix string) (*Doc, error) {
 }
 
 // ReadSidecar 侧车只读（R-DOC-6 `<md路径>.metadatainfo`——2026-11-28 用户裁决 metadatainfo
-// 上屏：console 元数据 header 组件数据源）。白名单面只收 .md，侧车走本口面：
+// 展示：console 元数据 header 组件数据源）。白名单面只收 .md，侧车走本口面：
 // 仅 `*.md.metadatainfo` 单一后缀放行（仓注册+路径穿越+.git 拒绝同 validatePath 口径），
 // 零写路径（read 只读 HEAD）。
 func (s *Set) ReadSidecar(repoName, path string) (*Doc, error) {
@@ -505,17 +505,17 @@ type ApplyRequest struct {
 	Content      []byte // 新正文（fromDraft 时由装配层从草稿取）
 	FieldManager string // 必填（apply.md rule 2 同语义）
 	ReasonRef    string // 审计回链（console:apply 等）
-	// #335 缺口 2：触发源三元组（run/event/issue）——apply 请求携带，引擎写入时校验词形，
+	// #335 缺口 2：触发源三元组（run/event/issue）——apply 请求携带，引擎写入时校验形态，
 	// 落 apply_log 留痕行（audit）；侧车 metadata.labels 落档在装配层（apiserver apply handler）。
 	Provenance Provenance
-	DryRun     bool                // 零副作用预检（与真执行同闸门）
+	DryRun     bool                // 零副作用预检（与实际执行同闸门）
 	Subject    *permission.Subject // 请求级主体（nil=ErrNoEngine 侧兜底拒绝——HTTP 匿名不享受本地信任）
 }
 
-// Result 一次 Apply 的结果（commit 仅真实落库时在册；noop/dry-run=nil）。
+// Result 一次 Apply 的结果（commit 仅真实入库时在册；noop/dry-run=nil）。
 type Result struct {
 	Action string  // create | update | noop | dry-run
-	Sha    string  // 落库后 HEAD blob sha（noop/dry-run=现 HEAD sha；将创建的 dry-run=""）
+	Sha    string  // 入库后 HEAD blob sha（noop/dry-run=现 HEAD sha；将创建的 dry-run=""）
 	Commit *Commit // 新提交（message 自动生成）
 	Event  *eventbus.Event
 }
@@ -541,7 +541,7 @@ func (s *Set) apply(ctx context.Context, req ApplyRequest, validate func(repo, p
 	if req.Repo == "" || req.Path == "" {
 		return nil, ErrInvalid
 	}
-	if err := req.Provenance.Validate(); err != nil { // #335 触发源词形校验（越词 apply 400 拒）
+	if err := req.Provenance.Validate(); err != nil { // #335 触发源形态校验（越词 apply 400 拒）
 		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
 	s.mu.Lock()
@@ -578,14 +578,14 @@ func (s *Set) apply(ctx context.Context, req ApplyRequest, validate func(repo, p
 	if d, err := s.dirty(r, req.Path); err == nil && d {
 		return nil, ErrDirty
 	}
-	// R-PUB-1 lint（白名单后、落库前——坏内容不落公开仓）。
+	// R-PUB-1 lint（白名单后、入库前——坏内容不落公开仓）。
 	if vs := Lint(req.Content); len(vs) > 0 {
 		return nil, &LintError{Violations: vs}
 	}
 	if req.BaseSha != curSha {
 		return nil, &ConflictError{Repo: req.Repo, Path: req.Path, Expected: req.BaseSha, Current: curSha}
 	}
-	// dry-run：零副作用（不提交不落 ok 行不发事件），返回与真执行一致的准入结论+现版本。
+	// dry-run：零副作用（不提交不落 ok 行不发事件），返回与实际执行一致的准入结论+现版本。
 	if req.DryRun {
 		return &Result{Action: "dry-run", Sha: curSha}, nil
 	}
@@ -622,7 +622,7 @@ func (s *Set) apply(ctx context.Context, req ApplyRequest, validate func(repo, p
 	}
 	newSha, err := r0gitCtx(ctx, r.Root, "rev-parse", "HEAD:"+req.Path)
 	if err != nil {
-		return nil, fmt.Errorf("%w: 落库后读新 blob sha 失败: %v", ErrGit, errTail(err))
+		return nil, fmt.Errorf("%w: 入库后读新 blob sha 失败: %v", ErrGit, errTail(err))
 	}
 	commit := &Commit{Sha: shortSha(newSha)}
 	if log, err := r0gitCtx(ctx, r.Root, "log", "-1", "--format=%H%x1f%s%x1f%aI", "--", req.Path); err == nil {

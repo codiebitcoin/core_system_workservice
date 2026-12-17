@@ -20,7 +20,7 @@ func TestJudgeOnlyRowFlag(t *testing.T) {
 	if judgeOnlyRowFlag(row(devHist, "")) {
 		t.Fatalf("经 AwaitingApproval 的执行行不应判仅判定")
 	}
-	// 侧车：子 run 在册=保留（侧车值=JSON 字符串词形——persist.go mustJSON 同源）
+	// 侧车：子 run 在册=保留（侧车值=JSON 字符串形态——persist.go mustJSON 同源）
 	spec := `{"subRuns":"[{\"run\":10,\"status\":\"spawned\"}]"}`
 	if judgeOnlyRowFlag(row(judgeHist, spec)) {
 		t.Fatalf("侧车 subRuns 在册应保留")
@@ -45,13 +45,13 @@ func TestJudgeOnlyRowFlag(t *testing.T) {
 	}
 }
 
-// TestApplyJudgeOnlyMeta proposal judge-run-visibility：载荷根元数据词形（mode 原样随行 +
+// TestApplyJudgeOnlyMeta proposal judge-run-visibility：载荷根元数据形态（mode 原样随行 +
 // collapse 态 hidden 计数；非 collapse 恒 hidden=0）。
 func TestApplyJudgeOnlyMeta(t *testing.T) {
 	p := map[string]any{"runs": []map[string]any{
 		{"run": int64(1), "judgeOnly": true},
 		{"run": int64(2), "judgeOnly": false},
-		{"run": int64(3)}, // 键缺席（default-visible 瘦行词形）
+		{"run": int64(3)}, // 键缺席（default-visible 瘦行形态）
 	}}
 	applyJudgeOnlyMeta(p, true, "default-hidden")
 	meta, _ := p["judgeOnly"].(map[string]any)

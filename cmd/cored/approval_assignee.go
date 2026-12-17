@@ -22,7 +22,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// approvalChannel 审批通知通道（Notification/global/workflow-im 同源词形）。
+// approvalChannel 审批通知通道（Notification/global/workflow-im 同源形态）。
 const approvalChannel = "im/feishu"
 
 // roleHolderRef 缺省人审角色（Role/global/admin——builtin 不可删，用户面首个持有者）。
@@ -196,7 +196,7 @@ func roleHolderOf(ctx context.Context, repo repository.Repository) (string, stri
 	return best, flowbind.AssigneeBasisRoleHolder
 }
 
-// hasRoleRef roles 声明是否含指定 Role（接受 role/global/admin 与裸 global/admin 词形）。
+// hasRoleRef roles 声明是否含指定 Role（接受 role/global/admin 与裸 global/admin 形态）。
 func hasRoleRef(roles []string, want string) bool {
 	bare := strings.TrimPrefix(want, "role/")
 	for _, r := range roles {

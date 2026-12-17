@@ -5,15 +5,15 @@
 //
 // 三个设计态子面（用户令 D）：
 //
-//	designDoc  该 kind 的设计文档（词形约定或 KindReg.designRef 显式指定；name=N 时对象
+//	designDoc  该 kind 的设计文档（形态约定或 KindReg.designRef 显式指定；name=N 时对象
 //	           spec.designRef 优先——workflow 详情页直显自己的设计文档正文）
 //	template   scheme 模板面=KindReg 声明本身（spec/fields 字段表+widgets——scheme 结构
 //	           设计+全部参数可见，不另造第二真相）
-//	example    示例实例（examples/ 词形；只读参照，不参与 docApply）
+//	example    示例实例（examples/ 形态；只读参照，不参与 docApply）
 //
-// 词形约定（design-facet 真源判据，零缓存现读 design repo HEAD）：
+// 形态约定（design-facet 真源判据，零缓存现读 design repo HEAD）：
 //
-//	设计文档=basename ∈ {<kind>.md, <kind>-design.md}，或 KindReg.designRef 显式词形；
+//	设计文档=basename ∈ {<kind>.md, <kind>-design.md}，或 KindReg.designRef 显式形态；
 //	示例    =basename ∈ {<kind>.example.md, example-<kind>.md} 或路径含 examples/ 且含 kind；
 //	补齐建议=concepts/<kind>.md（设计）/ examples/<kind>.md（示例）——前端直接链
 //	designdoc 编辑器按该路径起草（apply baseSha=""=预期创建）。
@@ -76,7 +76,7 @@ func registerSchemeDesignRoutes(mux *http.ServeMux, sch designFacetScheme, desig
 			"kinds": rows,
 		})
 	})
-	// 单 kind 分面：设计态（designDoc 正文+template+example）与运行时态（现势对象清点）分立。
+	// 单 kind 分面：设计态（designDoc 正文+template+example）与运行时态（当前对象清点）分立。
 	mux.HandleFunc("GET /v1/scheme/design-facets/{kind}", func(w http.ResponseWriter, r *http.Request) {
 		kind := r.PathValue("kind")
 		if designDocs == nil {
@@ -99,7 +99,7 @@ func registerSchemeDesignRoutes(mux *http.ServeMux, sch designFacetScheme, desig
 	})
 }
 
-// designRefOfKind KindReg.designRef 显式词形 → (repo, path)。裸路径=core_design 仓缺省；
+// designRefOfKind KindReg.designRef 显式形态 → (repo, path)。裸路径=core_design 仓缺省；
 // #锚 剥离（正文读整篇，锚留给前端跳转）。
 func designRefOfKind(k scheme.Kind, files []docrepo.File) (string, string) {
 	ref := strings.TrimSpace(k.DesignRef)
@@ -109,7 +109,7 @@ func designRefOfKind(k scheme.Kind, files []docrepo.File) (string, string) {
 	return parseDesignRefWord(ref, files)
 }
 
-// isKnownRepoWord 首段是否注册仓词形（以 design repo 文件集在册仓名为准——零注册表猜测：
+// isKnownRepoWord 首段是否注册仓形态（以 design repo 文件集在册仓名为准——零注册表猜测：
 // "concepts/scheme.md" 首段 concepts 不是仓；"core_design/x.md" 首段是）。
 func isKnownRepoWord(s string, files []docrepo.File) bool {
 	if s == "" || strings.Contains(s, ".") {
@@ -124,7 +124,7 @@ func isKnownRepoWord(s string, files []docrepo.File) bool {
 }
 
 // designRefOfObject 对象 spec.designRef → (repo, path)（workflow 详情页直显自己的设计文档——
-// 对象级显式词形优先于 kind 词形约定；非法/缺席=空）。对象正文=yaml 原文现读（零缓存）。
+// 对象级显式形态优先于 kind 形态约定；非法/缺席=空）。对象正文=yaml 原文现读（零缓存）。
 func designRefOfObject(o *repository.Object, files []docrepo.File) (string, string) {
 	ref := designRefWord(o)
 	if ref == "" {
@@ -133,7 +133,7 @@ func designRefOfObject(o *repository.Object, files []docrepo.File) (string, stri
 	return parseDesignRefWord(ref, files)
 }
 
-// designRefWord 对象 spec.designRef 原词（诊断上屏——未解析也可见；正文 yaml 现读）。
+// designRefWord 对象 spec.designRef 原词（诊断展示——未解析也可见；正文 yaml 现读）。
 func designRefWord(o *repository.Object) string {
 	if o == nil {
 		return ""
@@ -149,8 +149,8 @@ func designRefWord(o *repository.Object) string {
 	return strings.TrimSpace(doc.Spec.DesignRef)
 }
 
-// parseDesignRefWord 词形 core_design/<path>#<锚> 或裸 <path> → (repo, path)。
-// 首段=注册仓词形（在册仓名）才按仓拆，否则整词=core_design 仓内路径。
+// parseDesignRefWord 形态 core_design/<path>#<锚> 或裸 <path> → (repo, path)。
+// 首段=注册仓形态（在册仓名）才按仓拆，否则整词=core_design 仓内路径。
 func parseDesignRefWord(ref string, files []docrepo.File) (string, string) {
 	ref = strings.TrimSpace(strings.SplitN(ref, "#", 2)[0])
 	repo, p := "core_design", ref
@@ -160,7 +160,7 @@ func parseDesignRefWord(ref string, files []docrepo.File) (string, string) {
 	return repo, strings.TrimPrefix(p, "/")
 }
 
-// matchDesignDoc kind 设计文档词形匹配（显式 designRef 已由调用方先行；此处=约定回退）。
+// matchDesignDoc kind 设计文档形态匹配（显式 designRef 已由调用方先行；此处=约定回退）。
 func matchDesignDoc(kind string, files []docrepo.File) *docrepo.File {
 	lk := strings.ToLower(kind)
 	prim := map[string]bool{lk + ".md": true, lk + "-design.md": true}
@@ -187,7 +187,7 @@ func matchDesignDoc(kind string, files []docrepo.File) *docrepo.File {
 	return fallback
 }
 
-// matchExampleDoc kind 示例实例词形匹配（examples/ 目录优先，basename 双词形兜底）。
+// matchExampleDoc kind 示例实例形态匹配（examples/ 目录优先，basename 双形态兜底）。
 func matchExampleDoc(kind string, files []docrepo.File) *docrepo.File {
 	lk := strings.ToLower(kind)
 	prim := map[string]bool{lk + ".example.md": true, "example-" + lk + ".md": true, lk + "-example.md": true}
@@ -233,7 +233,7 @@ func designCoverageRow(k scheme.Kind, files []docrepo.File) map[string]any {
 	return row
 }
 
-// findFile 精确 path 命中（designRef 显式词形直查）。
+// findFile 精确 path 命中（designRef 显式形态直查）。
 func findFile(repo, p string, files []docrepo.File) *docrepo.File {
 	for i := range files {
 		if files[i].Repo == repo && files[i].Path == p {
@@ -343,7 +343,7 @@ func designFacetPayload(ctx context.Context, k scheme.Kind, name, scope string, 
 			}
 		}
 	}
-	// 运行时态：现势对象清点（count+最新 8 名——清点面，不倒正文）。
+	// 运行时态：当前对象清点（count+最新 8 名——清点面，不倒正文）。
 	payload["runtime"] = map[string]any{"count": 0, "names": []string{}}
 	if objects != nil {
 		objs, err := objects.List(ctx, k.Name, "")

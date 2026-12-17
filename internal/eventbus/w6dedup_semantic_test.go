@@ -1,5 +1,5 @@
 // w6dedup_semantic_test.go —— issue #88 后端语义去重验收（新文件）：
-// ① 巡检时间戳键拆成稳定因由+降级时间字段；② 同因 30 条→1 行归档/1 次投递、Deduped=29；
+// ① 巡检时间戳键拆成稳定原因+降级时间字段；② 同因 30 条→1 行归档/1 次投递、Deduped=29；
 // ③ 不同因/不同 involved 不合并；④ 非 Escalate 口径零变化；⑤ 窗口过期后再放行。
 package eventbus
 
@@ -104,7 +104,7 @@ func TestW6DedupSameCause30ToOneRowWithCount(t *testing.T) {
 		t.Fatalf("时间戳降级字段丢失: %+v ok=%v", m, ok)
 	}
 	if m.Reason != "service-hang" {
-		t.Fatalf("稳定因由附带字段=%q", m.Reason)
+		t.Fatalf("稳定原因附带字段=%q", m.Reason)
 	}
 }
 
@@ -161,7 +161,7 @@ func TestW6DedupNonEscalateAndWindowExpiry(t *testing.T) {
 		t.Fatalf("窗口过期应重新放行 r=%+v err=%v", r, err)
 	}
 	if len(arc.rows) != 3 {
-		t.Fatalf("归档行数=%d，要 3（两条 ApprovalGranted + 跨窗两拍 Escalate 中的新行）", len(arc.rows))
+		t.Fatalf("归档行数=%d，要 3（两条 ApprovalGranted + 跨窗两轮 Escalate 中的新行）", len(arc.rows))
 	}
 }
 

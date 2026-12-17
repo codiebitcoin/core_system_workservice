@@ -45,7 +45,7 @@ test('sessionRowHtml：清单行裸 uuid 不现，LLM 名在册；归档行带 d
   const row = sessionRowHtml({ sessionId: 's-1', title: '找文档', running: true }, '', new Map())
   const shown = /class="chat-sess-id">([^<]*)</.exec(row)
   assert.ok(shown && shown[1].includes('找文档') && !shown[1].includes('s-1'), '行面文本出 LLM 名不出裸 id')
-  assert.match(row, /chat-dot live/, '运行中词形保持')
+  assert.match(row, /chat-dot live/, '运行中形态保持')
   const fallback = sessionRowHtml({ sessionId: UUID, title: UUID }, '', new Map())
   assert.match(fallback, /会话/, '裸 uuid 行降级为「会话」')
   const idText = /class="chat-sess-id">([^<]*)</.exec(fallback)

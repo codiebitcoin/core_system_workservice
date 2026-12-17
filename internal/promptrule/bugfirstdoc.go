@@ -4,8 +4,8 @@ package promptrule
 // 「有 bug → 先查设计文档/规则是否有问题（或修正或补充）→ 文档过关后再修改代码」——
 // chat 会话与 gh-issue-trigger 判定 agent 同一顺序，不是仅人工/巡检侧纪律）。
 //
-// 权威词形三处一致（单一定义源=rule_doc.md R-DOC-12）：
-//   - 「文档已核/已修 <doc>」/「文档无需改 <doc>」——核对注记词形；
+// 权威形态三处一致（单一定义源=rule_doc.md R-DOC-12）：
+//   - 「文档已核/已修 <doc>」/「文档无需改 <doc>」——核对注记形态；
 //   - 「设计文档核对结果」——提单描述句式（在册文档名 + 结论：修正/补充/无需改）；
 //   - 矛盾=修文档、缺席=先补文档框架——第一步判定口径。
 func BugFirstDocRule() string {
@@ -37,5 +37,5 @@ func DocLayeringRule() string {
 		"讲「是什么/该是什么」→ core_system（concepts/、rule/、core/scheme.yaml 声明面）；" +
 		"讲「怎么做/做到没有」→ core_system_instance（runtime/、impl/、acceptance/<主题>/）；" +
 		"可执行连接驱动 → 各 connectops-<概念> 仓（R-ENG-3 命名 connectops-<concept>）。" +
-		"一句话跨两面=拆两份、各进对应仓、互相留指针（词形同源）；修文档本身走 Apply/两仓 publish 纪律。\n"
+		"一句话跨两面=拆两份、各进对应仓、互相留指针（形态同源）；修文档本身走 Apply/两仓 publish 纪律。\n"
 }

@@ -31,11 +31,11 @@ test('#478 stripHtml：富文本摘要→纯文本；纯文本原样通过', asy
 test('#478 draftLastSaveNoteOf 摘要经 stripHtml——弹窗/回执不再字面渲染 HTML', async () => {
   const { draftLastSaveNoteOf } = await import('../src/screens/approvals.js');
   const note = draftLastSaveNoteOf({
-    summary: '</div><div style="line-height:1.55">摘要：修 #466 路由词形',
+    summary: '</div><div style="line-height:1.55">摘要：修 #466 路由形态',
     fieldManager: 'console:revise',
   });
-  assert.ok(!/[<>]/.test(note), '回执词形零标签');
-  assert.match(note, /^摘要：/, '前缀词形保留');
+  assert.ok(!/[<>]/.test(note), '回执形态零标签');
+  assert.match(note, /^摘要：/, '前缀形态保留');
 });
 
 test('#478 审批弹窗聚焦批注、禁止叠开、允许遮罩取消与 Esc 退出', async (t) => {
@@ -81,5 +81,5 @@ test('#478 审批弹窗聚焦批注、禁止叠开、允许遮罩取消与 Esc �
 test('#478 人话：批注/按组弹窗「已处理的自动跳过」——零「已决成员」黑话', () => {
   const ap = src('src/screens/approvals.js');
   assert.ok(!ap.includes('已决成员自动跳过'), '黑话清零');
-  assert.match(ap, /已处理的自动跳过/, '人话词形在册');
+  assert.match(ap, /已处理的自动跳过/, '人话形态在册');
 });

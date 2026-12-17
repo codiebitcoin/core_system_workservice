@@ -15,7 +15,7 @@ package workflow
 
 import "fmt"
 
-// EdgeGrantOutcome 授权记忆结局回写/失效的轨迹行词（失效必有痕：行注记连败代次与降级词形）。
+// EdgeGrantOutcome 授权记忆结局回写/失效的轨迹行词（失效必有痕：行注记连败代次与降级形态）。
 const EdgeGrantOutcome = "grant-outcome"
 
 // grantOutcomeSweepLocked 授权记忆终态结局回写扫描（调用方持 r.mu——与其他 sweep 同点
@@ -54,7 +54,7 @@ func (r *RunLog) grantOutcomeSweepLocked(escQ *[]escalateNote, touched *[]int) {
 			last.Note = reason
 			*escQ = append(*escQ, escalateNote{run: *run, reason: reason,
 				target: run.OnFailed.EscalateTarget(), notify: run.OnEscalate.Notify})
-			*touched = append(*touched, i) // 轨迹行随写穿透落账
+			*touched = append(*touched, i) // 轨迹行随写穿透入库
 		}
 	}
 }
@@ -69,6 +69,6 @@ func runHistHas(run *RunRecord, on string) bool {
 	return false
 }
 
-// grantOutcomeFailureLimit 引擎侧连败阈值词形（记账阈值权威在 GrantStore.GrantOutcomeFailureLimit
-// ——引擎只回写结局不判阈值；此值仅用于轨迹行注记词形，两处需一致）。
+// grantOutcomeFailureLimit 引擎侧连败阈值形态（记账阈值权威在 GrantStore.GrantOutcomeFailureLimit
+// ——引擎只回写结局不判阈值；此值仅用于轨迹行注记形态，两处需一致）。
 const grantOutcomeFailureLimit = 2

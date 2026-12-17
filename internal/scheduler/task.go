@@ -94,7 +94,7 @@ func (s Spec) HasRefs() bool {
 		len(s.Touches.Objects) > 0 || len(s.Touches.Exclusive) > 0
 }
 
-// Status Task.status 现势投影。
+// Status Task.status 当前投影。
 type Status struct {
 	Phase        string
 	Attempts     int
@@ -104,7 +104,7 @@ type Status struct {
 	LastError    string
 }
 
-// taskDecl 解析宿主（宽松；refs 容忍字符串/映射两种词形——scheme 声明 ref 但既有文档两栖）。
+// taskDecl 解析宿主（宽松；refs 容忍字符串/映射两种形态——scheme 声明 ref 但既有文档两栖）。
 type taskDecl struct {
 	Metadata struct {
 		Name      string `yaml:"name"`
@@ -156,7 +156,7 @@ func Parse(content []byte) (Spec, Status, bool) {
 		return Spec{}, Status{}, false
 	}
 	// 新建 Task 的 status 为空=合法初始态（P2：status 只由调度器写，用户不写 status）——
-	// 归一为 queued 参选；空相位不跳过（跳过=新任务永不被调度的死锁，2026-11-26 活体实证）。
+	// 归一为 queued 参选；空相位不跳过（跳过=新任务永不被调度的死锁，2026-11-26 实际实证）。
 	// 非 Task 内容已由 scheme 准入挡住，此处宽松读面不承担 kind 判别。
 	phase := strings.TrimSpace(d.Status.Phase)
 	if phase == "" {
@@ -252,7 +252,7 @@ type statusPatch struct {
 func WriteStatus(content []byte, p statusPatch) (out []byte, changed bool, err error) {
 	// md 形态（--- 围栏）=Task 对象常态（layout.md §3：身份字段住 frontmatter 顶层）——
 	// 只改 frontmatter 内的 status，围栏与正文逐字节保留；丢失围栏=仓库按裸 yaml 解析要求
-	// metadata 区而拒绝（2026-11-26 活体实证：重编码整文导致写面恒失败）。
+	// metadata 区而拒绝（2026-11-26 实际实证：重编码整文导致写面恒失败）。
 	// 裸 yaml 形态（身份住 metadata 区）走整文重编码（status 在根级、与 metadata 同级）。
 	front, body, isMD := splitFrontmatter(string(content))
 	var root yaml.Node

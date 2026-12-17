@@ -201,7 +201,7 @@ test('#210 ②：多 tab + 计数徽标 + 两面板独立（默认 0 询问落�
   });
 });
 
-test('#210 ②③：宿主会话投影有待答问题→默认询问 tab，题面/选项/会话锚上屏', async () => {
+test('#210 ②③：宿主会话投影有待答问题→默认询问 tab，题面/选项/会话锚展示', async () => {
   await withDom(async () => {
     const events = [call(), pendingResult()];
     globalThis.window = { __CC: { chatFaces: {

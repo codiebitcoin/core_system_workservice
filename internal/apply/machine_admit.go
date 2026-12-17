@@ -1,10 +1,10 @@
 // machine_admit.go —— #430 remote 声明面准入（apply 闸 ③b 同族）：
-//   - Provider 对象：子类型词形闸（scheme.ValidateProviderSubtypeSpec——machine/daemon
-//     内置+注册表扩展；未知 type fail-closed；machine 型 endpoint/secretRef 词形在此）；
-//   - 任意 kind 的 spec.remote: {provider: <name>} 引用闸（#430 词形②）：指向 Provider
-//     存在且 type=machine，否则词形可见拒绝（ErrSpecInvalid——400 直达作者）。
+//   - Provider 对象：子类型形态闸（scheme.ValidateProviderSubtypeSpec——machine/daemon
+//     内置+注册表扩展；未知 type fail-closed；machine 型 endpoint/secretRef 形态在此）；
+//   - 任意 kind 的 spec.remote: {provider: <name>} 引用闸（#430 形态②）：指向 Provider
+//     存在且 type=machine，否则形态可见拒绝（ErrSpecInvalid——400 直达作者）。
 //
-// dry-run 与真执行同闸门（与 admitRequires 同阶段同口径）。
+// dry-run 与实际执行同闸门（与 admitRequires 同阶段同口径）。
 package apply
 
 import (
@@ -21,7 +21,7 @@ func (e *Engine) admitMachineDecl(ctx context.Context, o *repository.Object, spe
 	if spec == nil {
 		return nil
 	}
-	// ① Provider 对象：子类型词形闸（未知 type fail-closed；machine endpoint/secretRef）。
+	// ① Provider 对象：子类型形态闸（未知 type fail-closed；machine endpoint/secretRef）。
 	if o != nil && o.Kind == "Provider" {
 		if err := scheme.ValidateProviderSubtypeSpec(spec); err != nil {
 			return err
@@ -40,7 +40,7 @@ func (e *Engine) admitMachineDecl(ctx context.Context, o *repository.Object, spe
 		return nil
 	}
 	if e.Repo == nil {
-		// 读面缺席=不误杀（与 RequiresResolver 缺席同口径——词形已过，存在性判定留装配面）。
+		// 读面缺席=不误杀（与 RequiresResolver 缺席同口径——形态已过，存在性判定留装配面）。
 		return nil
 	}
 	lookup := e.machineProviderLookup(o)
@@ -67,7 +67,7 @@ func (e *Engine) machineProviderLookup(o *repository.Object) scheme.MachineProvi
 			if decl, ok := scheme.ParseProviderMachineDecl(obj.Content); ok {
 				return decl.Subtype, true
 			}
-			// 在册但非 machine|daemon 词形：读子类型词返回（remote 闸据此拒绝非 machine 引用）。
+			// 在册但非 machine|daemon 形态：读子类型词返回（remote 闸据此拒绝非 machine 引用）。
 			if spec := scheme.SpecOfYAMLDoc(obj.Content); spec != nil {
 				if sub, err := scheme.ProviderSubtypeOf(spec); err == nil && sub != "" {
 					return sub, true

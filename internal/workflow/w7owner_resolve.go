@@ -1,6 +1,6 @@
 // w7owner_resolve.go —— issue #102 派发执行体 owner 四层兜底解析（纯决策面）。
 //
-// 背景（issue #102 活体）：DocApplied 命中 `owner:* → owner-workflow` 行后，若 involved 无 owner
+// 背景（issue #102 实际）：DocApplied 命中 `owner:* → owner-workflow` 行后，若 involved 无 owner
 // 锚（如 Doc/devops/devops-service-design），执行体解析不出 owner → 事件只被订阅者消费，
 // 零 run 静默丢弃。本文件把「派发执行体解析失败一律向上兜底，不得静默终止」落为一条
 // **纯函数解析链**，与 hub/run/deliver/wake/advance 零耦合（不改它们一行）：
@@ -11,7 +11,7 @@
 //	第四层 root-agent 绑定用户（role/global/admin → status.holders[]
 //	                          → 用户通知通道；cc 旁路）               → fallback 的 cc 面
 //
-// 纪律（逐条对齐 issue #102 正文 + 2026-11-29 06:4xZ 回评）：
+// 纪律（逐条对齐 issue #102 正文 + 2026-11-29 06:4xZ 回帖）：
 //  1. 前两层任一命中=primary，不误兜底（有 owner 的 DocApplied 仍走 owner-workflow）；
 //  2. 前两层全缺=向上兜底到 root-agent（第三层），FallbackUsed=true、Target=root-agent、
 //     DispatchPath=fallback， execution 投影显示真实兜底目标与 wired 接线态（不再只显 unbound）；
@@ -114,7 +114,7 @@ type OwnerLayerTrace struct {
 	Basis  string `json:"basis"`           // OwnerBasis* 之一
 	Value  string `json:"value,omitempty"` // 命中值（缺席层为空）
 	Status string `json:"status"`          // hit|absent|skipped
-	Note   string `json:"note,omitempty"`  // 缺席/跳过因由（诚实投影）
+	Note   string `json:"note,omitempty"`  // 缺席/跳过原因（诚实投影）
 }
 
 // OwnerResolution 四层兜底解析结果（唯一权威出口；JSON 键可直接挂 /v1/triggers 投影）。
@@ -128,7 +128,7 @@ type OwnerResolution struct {
 	Channels     []string          `json:"channels,omitempty"`    // 兜底 cc：holder 的通知通道（未配置诚实空）
 	HonestEmpty  bool              `json:"honestEmpty,omitempty"` // 绑定用户/通道缺席=诚实零外发仅页面可见
 	Wired        bool              `json:"wired"`                 // 最终目标执行面接线态（真实接线，非 unbound 占位）
-	Warn         string            `json:"warn,omitempty"`        // 显式告警（零外发言明 / dead-letter 因由）
+	Warn         string            `json:"warn,omitempty"`        // 显式告警（零外发言明 / dead-letter 原因）
 	Layers       []OwnerLayerTrace `json:"layers,omitempty"`      // 四层轨迹（可下钻兜底路径）
 }
 

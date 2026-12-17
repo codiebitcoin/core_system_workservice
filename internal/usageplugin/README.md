@@ -1,7 +1,7 @@
 # usageplugin —— session-stats/v1 运行面消费（issue #214）
 
 本包是 devops usage 追踪 plugin 的运行侧最小面：经 `connectops-magpie` 的只读
-ConnectorOps 消费 `Interface/builtin/connector/session-stats`。声明终稿与回执词形的
+ConnectorOps 消费 `Interface/builtin/connector/session-stats`。声明终稿与回执形态的
 权威源在 core_design：
 
 - `systems/builtin/connector/interfaces/session-stats.yaml`（契约 op 面）
@@ -9,7 +9,7 @@ ConnectorOps 消费 `Interface/builtin/connector/session-stats`。声明终稿�
 
 ## 消费的 op
 
-| op | 用途 | 读面 | 回执词形 |
+| op | 用途 | 读面 | 回执形态 |
 |---|---|---|---|
 | `session-summary` | console 会话统计窗口汇总 | `GET /v1/usage/summary?window=&scope=` | `{sessions, tokens:{in,out}, byModel, durationP50/P95, stopReasons}` |
 | `session-usage` | 单会话用量分组/深链 | `GET /v1/usage/session?ref=` | `{promptTokens, completionTokens, totalTokens, model, elapsedMs}` |

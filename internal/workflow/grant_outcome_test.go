@@ -1,6 +1,6 @@
 // grant_outcome_test.go —— 授权记忆结局账机读锚（issue #293）：
 // grant 放行 run 终态回写 outcome 账；同键连败 2 次→记忆自动失效+Escalate 回人审；
-// 下一同键请求拒绝放行（挂起询问）；成功清账/人工再批重建；同 run 回写幂等。
+// 下一同键请求拒绝放行（挂起询问）；成功清理挂起/人工再批重建；同 run 回写幂等。
 package workflow
 
 import "testing"
@@ -77,7 +77,7 @@ func TestGrantOutcomeConsecutiveFailInvalidatesEscalates(t *testing.T) {
 		t.Fatal("连败达阈值应自动失效记忆行")
 	}
 	if !grantHistHas(r, out2.RunID, EdgeGrantOutcome) {
-		t.Fatal("失效拍应落 grant-outcome 轨迹行（失效必有痕）")
+		t.Fatal("失效轮应落 grant-outcome 轨迹行（失效必有痕）")
 	}
 
 	// 第 3 次同键请求：Check 未命中（记忆已失效）→ 拒绝放行=挂起询问回人审。
@@ -87,7 +87,7 @@ func TestGrantOutcomeConsecutiveFailInvalidatesEscalates(t *testing.T) {
 	}
 }
 
-// TestGrantOutcomeSuccessRebuilds 成功清账 + 人工再批重建：失效后人工 Grant 重建记忆、
+// TestGrantOutcomeSuccessRebuilds 成功清理挂起 + 人工再批重建：失效后人工 Grant 重建记忆、
 // 后续成功回写清零连败计数（半途一败不误杀）。
 func TestGrantOutcomeSuccessRebuilds(t *testing.T) {
 	g := newStubGrants()
@@ -95,7 +95,7 @@ func TestGrantOutcomeSuccessRebuilds(t *testing.T) {
 	r := NewRunLog(grantOpts(g, nil))
 	r.opts.Authorizations = g
 
-	// 1 败（阈值下）→ 成功 run：清账；再 1 败仍不失效（成功重建了连败余量）。
+	// 1 败（阈值下）→ 成功 run：清理挂起；再 1 败仍不失效（成功重建了连败余量）。
 	out1 := grantRun(t, r, 1)
 	grantFailTerminal(t, r, out1.RunID)
 	r.Advance()
@@ -108,7 +108,7 @@ func TestGrantOutcomeSuccessRebuilds(t *testing.T) {
 	grantFailTerminal(t, r, out3.RunID)
 	r.Advance()
 	if _, ok := g.grants["grant-wf|workflow.trigger:ghissueevent"]; !ok {
-		t.Fatal("成功清账后再 1 败不应失效记忆（阈值从零起算）")
+		t.Fatal("成功清理挂起后再 1 败不应失效记忆（阈值从零起算）")
 	}
 
 	// 连败 2 失效 → 人工再批（既有批准通路 Grant）→ 记忆重建，同键再触发放行。
@@ -136,7 +136,7 @@ func TestGrantOutcomeWritebackIdempotent(t *testing.T) {
 	out := grantRun(t, r, 1)
 	grantFailTerminal(t, r, out.RunID)
 	for i := 0; i < 3; i++ {
-		r.Advance() // 同一失败 run 多拍重扫（引擎终态回写幂等的真实触发面）
+		r.Advance() // 同一失败 run 多轮重扫（引擎终态回写幂等的真实触发面）
 	}
 	if _, ok := g.grants["grant-wf|workflow.trigger:ghissueevent"]; !ok {
 		t.Fatal("同 run 重复回写不得放大计数提前失效记忆")

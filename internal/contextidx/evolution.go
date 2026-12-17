@@ -2,7 +2,7 @@
 // Δ_emp 经验项 + 三类归因结构化投影）。
 //
 // 设计依据：concepts/context.md §1.2③、§6 规则 7/10；rule/rule_ctx.md R-CTX-4/7；
-// acceptance/bugs/bug.md BUG-006。红线：本包是**纯读侧派生**——不落库、不写对象正文、
+// acceptance/bugs/bug.md BUG-006。红线：本包是**纯读侧派生**——不入库、不写对象正文、
 // 不改 scheme；演化状态是进程内可丢弃可重建的派生面，权威仍是 repository 对象面。
 //
 // 公式闭合：
@@ -38,7 +38,7 @@ const (
 	WeightLocalTag = 5.0
 )
 
-// AttributionKind 第三段归因闭合集（rule/rule_ctx.md 三词形，不自造第四类）。
+// AttributionKind 第三段归因闭合集（rule/rule_ctx.md 三形态，不自造第四类）。
 type AttributionKind string
 
 const (
@@ -47,12 +47,12 @@ const (
 	AttributionMissedInPhase1    AttributionKind = "missed_in_phase1"
 )
 
-// TaskRef 任务身份（w_div 输入：与既往任务求 Relevance 的虚文档词形）。
+// TaskRef 任务身份（w_div 输入：与既往任务求 Relevance 的虚文档形态）。
 // Key 缺省时按 Title+Tags+Scope 派生稳定键（同标题同 tag=同任务，不重复计分）。
 type TaskRef struct {
 	Key   string   `json:"key,omitempty"`
 	Title string   `json:"title"`
-	Tags  []string `json:"tags,omitempty"` // "tagType:tag" / "tag" 词形（与 FindQuery.Tags 同口径）
+	Tags  []string `json:"tags,omitempty"` // "tagType:tag" / "tag" 形态（与 FindQuery.Tags 同口径）
 	Scope string   `json:"scope,omitempty"`
 }
 
@@ -94,7 +94,7 @@ type Attribution struct {
 	Local  bool            `json:"local,omitempty"`  // true=本条只升局部 tagRelevance，不进全局 Δ_emp
 }
 
-// AttributionReport 三类归因的结构化投影（JSON 键与词形一一对应——审计面直出）。
+// AttributionReport 三类归因的结构化投影（JSON 键与形态一一对应——审计面直出）。
 type AttributionReport struct {
 	UsedEffective     []Attribution `json:"used_effective"`
 	QueriedIrrelevant []Attribution `json:"queried_irrelevant"`
@@ -118,7 +118,7 @@ func ProjectAttributions(in []Attribution) AttributionReport {
 	return rep
 }
 
-// JSON 人读/审计投影（键名=R-CTX-7 原始词形，不做驼峰改写）。
+// JSON 人读/审计投影（键名=R-CTX-7 原始形态，不做驼峰改写）。
 func (r AttributionReport) JSON() []byte {
 	b, _ := json.Marshal(r) // 全为基本类型——不会失败
 	return b
@@ -321,7 +321,7 @@ func (e *EvolutionState) Delta(docKey string) float64 {
 	return e.delta[docKey]
 }
 
-// LocalTagRelevance 局部 tagRelevance 读数（docKey|tagKey 词形；未归因=0）。
+// LocalTagRelevance 局部 tagRelevance 读数（docKey|tagKey 形态；未归因=0）。
 // 只属于缓存派生面——不进 Importance、不写对象正文（局部/全局严格解耦）。
 func (e *EvolutionState) LocalTagRelevance(docKey, tagKey string) float64 {
 	if e == nil {

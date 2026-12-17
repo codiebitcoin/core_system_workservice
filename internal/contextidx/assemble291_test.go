@@ -1,4 +1,4 @@
-// assemble291_test.go —— #291 根因⑤回归：contextPack cacheKey 去时间化 + CacheWhy 词形。
+// assemble291_test.go —— #291 根因⑤回归：contextPack cacheKey 去时间化 + CacheWhy 形态。
 // 旧键含记忆账尾（~4 分钟翻新时间分量）→代内同输入缓存全失效；新键=tags#docTypes#ver，
 // 记忆账尾变化不再翻键；CacheWhy=hit/miss/degraded 可观测。
 package contextidx

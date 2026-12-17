@@ -1,6 +1,6 @@
 // issue393_q_test.go —— issue #393 运行记录搜索恒 0 条回归：RunQuery.Q 搜索词下推
 // （workflow 名/run 号/title/involved 全库匹配，不再受前端窗口限制）——SQLite 与 memory
-// 双实现同词形。
+// 双实现同形态。
 package runtimestore
 
 import (
@@ -46,7 +46,7 @@ func TestListRunsQueryQWorkflowName(t *testing.T) {
 		if len(rows) != 1 || rows[0].Run != 29768 {
 			t.Fatalf("%s workflow 名搜索不符: %+v", drv, rows)
 		}
-		// run 号词形直接命中。
+		// run 号形态直接命中。
 		rows, err = s.ListRunsQuery(RunQuery{Q: "29768", Limit: 10, Slim: true})
 		if err != nil {
 			t.Fatalf("%s run 号搜索: %v", drv, err)

@@ -7,7 +7,7 @@
 //
 // 设计依据：concepts/context.md（0–100 全局相关性/按 Tag 分片）、rule_doc.md R-DOC-9、
 // acceptance/bugs/bug.md B2/B5/B11。数据面=contextidx.Index 内存索引（读侧派生，
-// 零 DocType、零落库、零写路径）；face 缺席=503 防御面；旧构建（路由未注册）经兜底
+// 零 DocType、零入库、零写路径）；face 缺席=503 防御面；旧构建（路由未注册）经兜底
 // handler 405=代际判别器（/v1/attention 行文风格）。
 package apiserver
 
@@ -40,7 +40,7 @@ func registerContextRoutes(d *deps, mux *http.ServeMux) {
 	ctxIdx := w6ctxResolveFace(d)
 	// 索引投影面：GET /v1/context/index?scope=&tagType= → {count, docs:[{kind,scope,name,
 	// title,importance,tags[],stale?}]}。scope=前缀同域过滤（段边界）；tagType=该类型有打标的
-	// 条目；stale=trace 派生过期（下游设计 rv 推进——B11 读侧词形，零写路径）。
+	// 条目；stale=trace 派生过期（下游设计 rv 推进——B11 读侧形态，零写路径）。
 	mux.HandleFunc("GET /v1/context/index", w6ctxGuard(func(w http.ResponseWriter, r *http.Request) {
 		if !w6ctxFaceUsable(ctxIdx) {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "上下文索引面未接线（contextidx 未装配——读侧派生面缺席）"})
@@ -51,8 +51,8 @@ func registerContextRoutes(d *deps, mux *http.ServeMux) {
 	}))
 	// TopK 检索面：GET /v1/context/find?q=&tags=&k= → {count, hits:[{kind,scope,name,score,
 	// relevance:{tag,aff,kw,scope},why}]}。query-doc 由 q/tags 输入虚构（与在册对象同公式）；
-	// tags 词形=逗号分隔 "tagType:tag" 或裸 "tag"；k 缺省 10、>50 收敛 50（防拖库同口径）；
-	// score 一律 0–100 一位小数（B2 标度词形）。
+	// tags 形态=逗号分隔 "tagType:tag" 或裸 "tag"；k 缺省 10、>50 收敛 50（防拖库同口径）；
+	// score 一律 0–100 一位小数（B2 标度形态）。
 	mux.HandleFunc("GET /v1/context/find", w6ctxGuard(func(w http.ResponseWriter, r *http.Request) {
 		if !w6ctxFaceUsable(ctxIdx) {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "上下文索引面未接线（contextidx 未装配——读侧派生面缺席）"})
@@ -70,7 +70,7 @@ func registerContextRoutes(d *deps, mux *http.ServeMux) {
 			k = 50
 		}
 		hits := ctxIdx.Find(contextidx.FindQuery{Q: q.Get("q"), Tags: tags, K: k})
-		// 命中行扁平投影（kind/scope/name/score/relevance/why——载荷词形与对象面同构）。
+		// 命中行扁平投影（kind/scope/name/score/relevance/why——载荷形态与对象面同构）。
 		rows := make([]map[string]any, 0, len(hits))
 		for _, h := range hits {
 			rows = append(rows, map[string]any{
@@ -80,7 +80,7 @@ func registerContextRoutes(d *deps, mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"count": len(rows), "hits": rows})
 	}))
-	// 相关性调试面：GET /v1/context/relevance?a=&b=（kind/scope/name 词形）→ {a,b,score,
+	// 相关性调试面：GET /v1/context/relevance?a=&b=（kind/scope/name 形态）→ {a,b,score,
 	// breakdown:{tag,aff,kw,scope}}。参数不全=400；任一对象不在索引=404（与 objects 面缺席
 	// 分立同口径——）。
 	mux.HandleFunc("GET /v1/context/relevance", w6ctxGuard(func(w http.ResponseWriter, r *http.Request) {
@@ -90,7 +90,7 @@ func registerContextRoutes(d *deps, mux *http.ServeMux) {
 		}
 		a, b := r.URL.Query().Get("a"), r.URL.Query().Get("b")
 		if a == "" || b == "" {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "缺 a/b 查询参数（词形 kind/scope/name）"})
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "缺 a/b 查询参数（形态 kind/scope/name）"})
 			return
 		}
 		rep, err := ctxIdx.RelevanceByKey(a, b)
@@ -111,7 +111,7 @@ func registerContextRoutes(d *deps, mux *http.ServeMux) {
 		}
 		segs := strings.Split(strings.TrimPrefix(r.URL.Path, "/v1/trace/"), "/")
 		if len(segs) < 3 || segs[0] == "" || segs[len(segs)-1] == "" {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "trace 键不全（词形 /v1/trace/{kind}/{scope}/{name}）"})
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "trace 键不全（形态 /v1/trace/{kind}/{scope}/{name}）"})
 			return
 		}
 		kind := segs[0]
@@ -136,7 +136,7 @@ func registerContextRoutes(d *deps, mux *http.ServeMux) {
 		}
 		kind := strings.TrimPrefix(r.URL.Path, "/v1/docchain/")
 		if kind == "" || strings.Contains(kind, "/") {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "词形 /v1/docchain/{kind}"})
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "形态 /v1/docchain/{kind}"})
 			return
 		}
 		rep, ok := ctxIdx.DocChain(kind)
@@ -144,7 +144,7 @@ func registerContextRoutes(d *deps, mux *http.ServeMux) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "该 kind 无 Scheme bundle 声明上游链（缺席≠断裂——链未声明）", "kind": kind})
 			return
 		}
-		// 链行投影 + 在场链正文预载（截断注记诚实降级——不把大文件冒充全文）。
+		// 链行投影 + 在场链正文预载（截断注记诚实降级——不把大文件谎称全文）。
 		links := make([]map[string]any, 0, len(rep.Links))
 		for _, l := range rep.Links {
 			row := map[string]any{"role": l.Role, "field": l.Field, "pointer": l.Pointer,

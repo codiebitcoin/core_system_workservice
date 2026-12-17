@@ -4,8 +4,8 @@
  *   ① 读声明（GET /v1/metric-system）：docker 部署形态、标准安装步骤、指标示例；
  *   ② 建/更新 magpie-metric-system-instance（走唯一 apply 通路，rv 乐观锁）；
  *   ③ 一键安装（POST /v1/connectops/magpie/install）与指标查询
- *      （GET /v1/connectops/magpie/metric-query）——失败显式展示 steps/rollback 与 403 词形。
- * 写面开关由 ConnectorOps config.writeEnabled 决定，本页不绕过（关闭=403 是验收词形）。 */
+ *      （GET /v1/connectops/magpie/metric-query）——失败显式展示 steps/rollback 与 403 形态。
+ * 写面开关由 ConnectorOps config.writeEnabled 决定，本页不绕过（关闭=403 是验收形态）。 */
 
 import { esc } from '../core/format.js';
 import { chip, emptyBox, kv, screenHead } from '../render/chips.js';
@@ -170,7 +170,7 @@ function showInstall(el, norm) {
   slot.innerHTML = installResultHtml(norm);
 }
 
-/** 页面入口（screenOf 包装调用）：读声明 → 首拍查一次指标；动作全部走既有 API 面。 */
+/** 页面入口（screenOf 包装调用）：读声明 → 首轮查一次指标；动作全部走既有 API 面。 */
 export function render(el, ctx) {
   el.innerHTML = '<div class="view-inner workspace-page" data-cc-magpie-metric="1"><div data-mm-body>' +
     screenHead(tr('LLM 指标'), tr('注水中…'), '') + devopsTabsHtml(METRIC_ROUTE) +

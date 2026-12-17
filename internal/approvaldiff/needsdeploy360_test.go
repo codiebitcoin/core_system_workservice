@@ -3,7 +3,7 @@
 // 验收（issue 原文）：
 //   1. 运行时类修复（commit 触碰 internal/workflow|cmd/cored|web/src）在产线未更新期间
 //      保持 open（标 needs-deploy）；
-//   2. 部署完成后下一拍自动回评+关闭，不再 reopen；
+//   2. 部署完成后下一轮自动回帖+关闭，不再 reopen；
 //   3. 纯仓内产物（文档/测试）维持 #259 merge 即关现状（零翻转）；
 //   4. reopen 洗牌抑制：needs-deploy 挂起项被重开 → judge 词面明示重派在途同链。
 package approvaldiff
@@ -18,7 +18,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
-// fakeGit360 commit 文件集取证桩（git show --name-only 词形——#360 分型判据源；
+// fakeGit360 commit 文件集取证桩（git show --name-only 形态——#360 分型判据源；
 // gitBounded 以 `git -C <dir> show …` 调用——扫描参数表定位 show，不按下标）。
 func fakeGit360(t *testing.T, show string) {
 	t.Helper()
@@ -65,7 +65,7 @@ func Test360RuntimeFaceTouched(t *testing.T) {
 	if touched, checked := commitTouchesRuntimeFaces(context.Background(), "core_system_workservice", "abc1234"); !checked || touched {
 		t.Fatalf("纯仓内产物不应触碰运行时面，得 touched=%v checked=%v", touched, checked)
 	}
-	// 目录前缀词形：internal/workflowx 不算（防前缀吞并邻名）。
+	// 目录前缀形态：internal/workflowx 不算（防前缀吞并邻名）。
 	fakeGit360(t, "internal/workflowx/other.go\n")
 	if touched, checked := commitTouchesRuntimeFaces(context.Background(), "core_system_workservice", "abc1234"); !checked || touched {
 		t.Fatalf("邻名目录不应触碰，得 touched=%v checked=%v", touched, checked)
@@ -81,7 +81,7 @@ func Test360RuntimeFaceTouched(t *testing.T) {
 }
 
 // Test360NeedsDeployHoldsClose 运行时类修复在产线未更新期间保持 open（标 needs-deploy）：
-// merged commit 触碰运行时面且无 deploy 实证 → 回评待办+打标签，不关闭（验收 1）。
+// merged commit 触碰运行时面且无 deploy 实证 → 回帖待办+打标签，不关闭（验收 1）。
 func Test360NeedsDeployHoldsClose(t *testing.T) {
 	fakeGit360(t, "internal/workflow/persist.go\n")
 	var closed, commented, labeled []string
@@ -116,14 +116,14 @@ func Test360NeedsDeployHoldsClose(t *testing.T) {
 		t.Fatalf("产线未更新期间不得关闭 issue，closed=%v", closed)
 	}
 	if len(commented) != 1 || !strings.Contains(commented[0], "needs-deploy") || !strings.Contains(commented[0], "abc1234") {
-		t.Fatalf("应回评 needs-deploy 待办词形（锚定 commit），comments=%v", commented)
+		t.Fatalf("应回帖 needs-deploy 待办形态（锚定 commit），comments=%v", commented)
 	}
 	if len(labeled) != 1 || labeled[0] != "360|needs-deploy" {
 		t.Fatalf("应打 needs-deploy 标签，labels=%v", labeled)
 	}
 }
 
-// Test360DeployEvidenceReleasesClose 部署完成后下一拍自动回评+关闭（验收 2）：
+// Test360DeployEvidenceReleasesClose 部署完成后下一轮自动回帖+关闭（验收 2）：
 // GhDeployEvent 锚定该 commit（dedup 尾段前缀匹配）→ 原关闭路放行。
 func Test360DeployEvidenceReleasesClose(t *testing.T) {
 	fakeGit360(t, "cmd/cored/main.go\n")
@@ -212,7 +212,7 @@ func Test360ReopenShuffleSuppressed(t *testing.T) {
 	batch := []byte(`[{"key":"360","title":"close-on-merge"}]`)
 	out := string(annotateIssueBatch(batch, st))
 	if !strings.Contains(out, "重派在途同链") || !strings.Contains(out, "重新全量判定") {
-		t.Fatalf("briefing 应明示重派在途同链抑制词形:\n%s", out)
+		t.Fatalf("briefing 应明示重派在途同链抑制形态:\n%s", out)
 	}
 }
 
@@ -224,30 +224,30 @@ func Test360NeedsDeployBriefingAnnotated(t *testing.T) {
 		"361": {Key: "361", Status: "open"},
 	}
 	out := string(annotateIssueBatch(batch, states))
-	if !strings.Contains(out, "needs-deploy") || !strings.Contains(out, "产线无换装实证") || !strings.Contains(out, "deploy 待办") {
+	if !strings.Contains(out, "needs-deploy") || !strings.Contains(out, "产线无替换部署实证") || !strings.Contains(out, "deploy 待办") {
 		t.Fatalf("needs-deploy 词面应明示挂起语义:\n%s", out)
 	}
 }
 
-// Test360DeployEvidenceWordForm GhDeployEvent 词形解析单点（发词方 cmd/cored 与读词方
-// 同源——词形漂移即测试红）；dedup 缺 commit 尾段时以 Relations.Commits 兜底匹配。
+// Test360DeployEvidenceWordForm GhDeployEvent 形态解析单点（发词方 cmd/cored 与读词方
+// 同源——形态漂移即测试红）；dedup 缺 commit 尾段时以 Relations.Commits 兜底匹配。
 func Test360DeployEvidenceWordForm(t *testing.T) {
 	if _, _, ok := ghDeployEvent360(workflow.RunRecord{Type: "GhDeployEvent", DedupKey: "gh-deploy:redis:abc"}); ok {
-		t.Fatal("非运行时面 kind 不得冒充 deploy 证据")
+		t.Fatal("非运行时面 kind 不得谎称 deploy 证据")
 	}
 	if _, _, ok := ghDeployEvent360(workflow.RunRecord{Type: "GhIssueEvent", DedupKey: "gh-deploy:cored:abc"}); ok {
-		t.Fatal("非 GhDeployEvent 类型不得冒充 deploy 证据")
+		t.Fatal("非 GhDeployEvent 类型不得谎称 deploy 证据")
 	}
 	k, c, ok := ghDeployEvent360(workflow.RunRecord{Type: "GhDeployEvent", DedupKey: "gh-deploy:cored:abc1234ffff"})
 	if !ok || k != "cored" || !sameCommit360(c, "abc1234") {
-		t.Fatalf("词形解析应命中 cored/abc1234，得 k=%q c=%q ok=%v", k, c, ok)
+		t.Fatalf("形态解析应命中 cored/abc1234，得 k=%q c=%q ok=%v", k, c, ok)
 	}
-	// 旧词形兜底：dedup 无 commit 尾段 → Relations.Commits 匹配。
+	// 旧形态兜底：dedup 无 commit 尾段 → Relations.Commits 匹配。
 	runs := &deployRuns360{runs: []workflow.RunRecord{{
 		Type: "GhDeployEvent", DedupKey: "gh-deploy:console",
 		Relations: workflow.RunRelations{Commits: []workflow.RunCommitRef{{SHA: "abc1234ffffffff"}}},
 	}}}
 	if ok, _, _ := DeployEvidenceFor(runs, "abc1234"); !ok {
-		t.Fatal("旧词形兜底（Relations.Commits 匹配）应命中")
+		t.Fatal("旧形态兜底（Relations.Commits 匹配）应命中")
 	}
 }

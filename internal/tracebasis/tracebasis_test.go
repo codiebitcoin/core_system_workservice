@@ -41,7 +41,7 @@ func TestRuleDocKeyWordShape(t *testing.T) {
 		t.Fatalf("rule/rule_ux.md → rule-ux，得 %q", got)
 	}
 	if got := RuleDocKey("rule/rule_doc.md"); got != "rule-doc" {
-		t.Fatalf("下划线词形归一：得 %q", got)
+		t.Fatalf("下划线形态归一：得 %q", got)
 	}
 	if got := RuleDocKey("concepts/workflow.md"); got != "" {
 		t.Fatalf("非规则族=空（不编造对象键）：得 %q", got)
@@ -96,7 +96,7 @@ func TestVerifyDocDeclaredWordShape(t *testing.T) {
 	if d2.Verifies[1].Rev != "" {
 		t.Fatalf("rev 缺席不得写对齐 rv：%+v", d2.Verifies[1])
 	}
-	// 非 issue 词形=零声明（不伪造 trace）。
+	// 非 issue 形态=零声明（不伪造 trace）。
 	if !VerifyDocDeclared("Workflow/global/verify-vlm-frontend", "7").Empty() {
 		t.Fatal("非 issue 锚不得派生验收声明")
 	}
@@ -112,7 +112,7 @@ func TestBuiltinWorkflowDeclaredAnchors(t *testing.T) {
 			t.Fatalf("%s 设计锚声明缺席：%+v", n, d)
 		}
 		if d.Verifies[0].Doc != BuiltinDoc || d.Verifies[0].Rev != "69" {
-			t.Fatalf("%s 锚词形错（应 concepts/workflow.md@69）：%+v", n, d.Verifies[0])
+			t.Fatalf("%s 锚形态错（应 concepts/workflow.md@69）：%+v", n, d.Verifies[0])
 		}
 		if len(d.Verifies[0].Sections) == 0 {
 			t.Fatalf("%s 应带权威章节锚：%+v", n, d.Verifies[0])
@@ -161,6 +161,6 @@ func TestTraceDeclYAMLParsableByTraceIn(t *testing.T) {
 func TestVerifyDocKeyWordShape(t *testing.T) {
 	scope, name := VerifyDocKey(5)
 	if scope != "global" || name != "acceptance-run5" {
-		t.Fatalf("验收报告键词形不符：%s/%s", scope, name)
+		t.Fatalf("验收报告键形态不符：%s/%s", scope, name)
 	}
 }

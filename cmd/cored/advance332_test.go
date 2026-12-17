@@ -7,9 +7,9 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 )
 
-// TestAdvanceInterval10s332 issue #332 用户裁决钉面：相位推进量化拍 30s→10s。
+// TestAdvanceInterval10s332 issue #332 用户裁决钉面：相位推进量化轮 30s→10s。
 // 权威声明面=core/scheme.yaml runtime.scheduler.advanceInterval（scheme 声明 > flag 值，
-// #270 B2 单点）；本测试真载仓库 scheme.yaml 断言声明词形=10s，并断言 nil scheme 覆写
+// #270 B2 单点）；本测试真载仓库 scheme.yaml 断言声明形态=10s，并断言 nil scheme 覆写
 // 透传（粒度可配置、缺省零翻转语义不破）。
 func TestAdvanceInterval10s332(t *testing.T) {
 	sch, err := scheme.LoadFile("../../core_system/core/scheme.yaml")

@@ -1,15 +1,15 @@
 // dispatch.go —— apply-workflow agent 派单面（v0.50，R-8——workflow-runtime.md §8+§11.2）。
 // 设计依据：instance 仓 runtime/workflow-runtime.md §8（workflow 落地=专用 agent
 // apply-workflow，AUTOLEVEL=ask 默认）+ §11.1 落地形态二分（骨架+节点接线=cored 确定性
-// 机械面；实现代码=apply-workflow agent 面）+ §11.2 拉起形态首段（骨架物化即派单受理投影）
-// + agent-session.md §2（AUTOLEVEL：ask=「问不问」的数据面在册——批准/拉起动作面随真实
-// 拉起段落地）。
+// 机械面；实现代码=apply-workflow agent 面）+ §11.2 启动形态首段（骨架物化即派单受理投影）
+// + agent-session.md §2（AUTOLEVEL：ask=「问不问」的数据面在册——批准/启动动作面随真实
+// 启动段落地）。
 //
 // 触发接线：物化器一次真实物化动作（created|updated——骨架新建/更新，即「该版本实现未落」
 // 的机械签名）→ 记一条对 apply-workflow 锚的派单受理投影；noop（幂等重入零差异）/skipped
 // （非本物化器所有面）不派单——无新实现可做，不制造噪音。
 //
-// 诚实投影（wake.go 同构）：**派单受理 ≠ agent 会话已拉起**（真实拉起=dsh 会话挂载/
+// 诚实投影（wake.go 同构）：**派单受理 ≠ agent 会话已启动**（真实启动=dsh 会话挂载/
 // agent-session 域，declared-deferred）——本面只证明「骨架→agent 派单接口面已接线」。
 // 观测面非账本：持久态=骨架对象本体（聚合面 execution.skeleton=true）+ apply_log 审计
 // （workflow:bind 行）；本面=受理投影（环有界；挂接 Store 后写穿透 rt_dispatch_records
@@ -31,7 +31,7 @@ import (
 const (
 	// DispatchAgent 派单目标锚（builtin 专用 agent——concepts/workflow.md §1.2）。
 	DispatchAgent = "apply-workflow"
-	// DispatchAccepted 受理状态词（与 workflow.WakeAccepted 同语义族：受理投影，非拉起）。
+	// DispatchAccepted 受理状态词（与 workflow.WakeAccepted 同语义族：受理投影，非启动）。
 	DispatchAccepted = "accepted"
 	// DispatchAutoLevel 派单 autoLevel 数据。2026-12-02 用户令「autoLevel 是 auto 这种解 bug
 	// 先全自动吧」：解 bug 的骨架派单（kind=workflow）默认 auto=不挂待批；提案派单仍 ask。
@@ -59,10 +59,10 @@ type DispatchRecord struct {
 	Acceptance []string // 验收标准（spec.acceptance——Goal.acceptance 同词汇）
 	Priority   string   // 优先级（spec.priority）
 	Proposer   string   // 提出人（spec.proposer）
-	RV         int64    // 落库后 resourceVersion（实现侧 diff 基线）
+	RV         int64    // 入库后 resourceVersion（实现侧 diff 基线）
 	EventID    string   // 关联 DocApplied 回执 id（apply 来源链——可回指 event_log）
-	// v0.55 节点接线载荷（kind=workflow 行——拉起投影面首件，workflow-runtime.md §11.2 第三段：
-	// 派单受理行=apply-workflow 的拉起输入面；节点清单=骨架 spec.flow.nodes 投影单点真相，
+	// v0.55 节点接线载荷（kind=workflow 行——启动投影面首件，workflow-runtime.md §11.2 第三段：
+	// 派单受理行=apply-workflow 的启动输入面；节点清单=骨架 spec.flow.nodes 投影单点真相，
 	// 聚合面 reconcile.executionFlow 消费同一投影零硬编码）。
 	Nodes []Node
 	At    time.Time // 受理时刻
@@ -105,7 +105,7 @@ type DispatchLog struct {
 	opts DispatchOptions
 
 	// Approvals ask 批准动作面伴生投影（v0.56 R-10——workflow-runtime.md §11.4 第一段；
-	// nil=静默零投影——旧装配兼容）。Dispatch 同拍调用 Approvals.Attach（受理即挂批准投影）。
+	// nil=静默零投影——旧装配兼容）。Dispatch 同轮调用 Approvals.Attach（受理即挂批准投影）。
 	Approvals *SyncApprovals
 
 	mu       sync.Mutex
@@ -148,7 +148,7 @@ func NewDispatchLog(opts *DispatchOptions) *DispatchLog {
 }
 
 // Dispatch 记一条派单受理投影（环满丢最旧，dropped 计数可见）。ask 批准动作面（v0.56
-// R-10）：受理同拍挂一条 pending 批准投影（autoLevel=ask 的派单默认挂批准——approval.go）。
+// R-10）：受理同轮挂一条 pending 批准投影（autoLevel=ask 的派单默认挂批准——approval.go）。
 func (d *DispatchLog) Dispatch(rec DispatchRecord) {
 	d.mu.Lock()
 	d.seq++
@@ -160,14 +160,14 @@ func (d *DispatchLog) Dispatch(rec DispatchRecord) {
 	}
 	approvals := d.Approvals
 	d.ring = append(d.ring, rec)
-	// 写穿透（R-ENG §1）：受理词形同步 Append（受理即终态——同 seq 重放 noop；锁内同步
-	// 落库与投影同序，失败只注记不翻转投影行为——persistAppend）。
+	// 写穿透（R-ENG §1）：受理形态同步 Append（受理即终态——同 seq 重放 noop；锁内同步
+	// 入库与投影同序，失败只注记不翻转投影行为——persistAppend）。
 	if d.opts.Store != nil {
 		persistAppend("派单受理", d.opts.Store.AppendDispatch(dispatchToRow(rec)))
 	}
 	d.mu.Unlock()
 	if approvals != nil {
-		approvals.Attach(rec) // ask 批准投影同拍（受理≠拉起；批准=Apply 判定）
+		approvals.Attach(rec) // ask 批准投影同轮（受理≠启动；批准=Apply 判定）
 	}
 }
 

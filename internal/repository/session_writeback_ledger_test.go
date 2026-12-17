@@ -26,10 +26,10 @@ func TestSessionWritebackStructuredLedger(t *testing.T) {
 	}
 	got := rows[0]
 	if got.Verdict != "done" {
-		t.Fatalf("verdict 未落账: %+v", got)
+		t.Fatalf("verdict 未入库: %+v", got)
 	}
 	if len(got.FilesTouched) != 2 || got.FilesTouched[0] != "internal/repository/session_config.go" {
-		t.Fatalf("filesTouched 未落账: %+v", got.FilesTouched)
+		t.Fatalf("filesTouched 未入库: %+v", got.FilesTouched)
 	}
 	if len(got.Lessons) != 2 { // 空项剔除+trim（lessons 清洗=脏词不入账）
 		t.Fatalf("lessons 清洗不符（2 条真词）: %+v", got.Lessons)
@@ -37,17 +37,17 @@ func TestSessionWritebackStructuredLedger(t *testing.T) {
 	if got.RepoOf() != "core_system_workservice" {
 		t.Fatalf("repo 键解析不符: %q", got.RepoOf())
 	}
-	// 文档级 Resource=<repo>/<path> 词形 repo 键=首段（与过滤词域同源）
+	// 文档级 Resource=<repo>/<path> 形态 repo 键=首段（与过滤词域同源）
 	if (SessionWriteback{Resource: "core_design/concepts/session.md"}).RepoOf() != "core_design" {
 		t.Fatalf("doc 级 repo 键不符")
 	}
 }
 
-// #217 既有 DB 升列：无三列旧库（手工建旧词形表）经 ensure 幂等补列，旧行读回=零值诚实缺席。
+// #217 既有 DB 升列：无三列旧库（手工建旧形态表）经 ensure 幂等补列，旧行读回=零值诚实缺席。
 func TestSessionWritebackLegacyDBUpgrade(t *testing.T) {
 	r, _ := newSQLiteRepo(t)
 	ctx := context.Background()
-	// 模拟旧库：先按旧词形重建表（ensure 已建新词形——DROP IF EXISTS 容忍首建缺席）。
+	// 模拟旧库：先按旧形态重建表（ensure 已建新形态——DROP IF EXISTS 容忍首建缺席）。
 	if _, err := r.db.Exec(`DROP TABLE IF EXISTS session_writeback`); err != nil {
 		t.Fatalf("drop: %v", err)
 	}
@@ -69,7 +69,7 @@ func TestSessionWritebackLegacyDBUpgrade(t *testing.T) {
 	if rows[0].Verdict != "" || len(rows[0].FilesTouched) != 0 || len(rows[0].Lessons) != 0 {
 		t.Fatalf("旧行应诚实缺席零值: %+v", rows[0])
 	}
-	// 新行照常全量落账（升列后写侧在位）
+	// 新行照常全量入库（升列后写侧在位）
 	if err := r.AppendSessionWriteback(ctx, SessionWriteback{Resource: "r2", Verdict: "blocked",
 		FilesTouched: []string{"a.go"}, Lessons: []string{"l1"}}); err != nil {
 		t.Fatalf("append after upgrade: %v", err)

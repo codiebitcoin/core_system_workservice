@@ -120,7 +120,7 @@ func TestDiffJSONAddRemoveReplace(t *testing.T) {
 	if !reflect.DeepEqual(got, newDoc) {
 		t.Fatalf("应用 patch 后应收敛新值：%v vs %v（ops=%v）", got, newDoc, ops)
 	}
-	// 词形闭集校验：remove/add/replace 各一。
+	// 形态闭集校验：remove/add/replace 各一。
 	kinds := map[string]int{}
 	for _, op := range ops {
 		kinds[op.Op]++

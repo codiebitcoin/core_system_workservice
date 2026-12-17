@@ -8,7 +8,7 @@
 // 读写分离（issue #255 红线）：
 //   - 读：session-* / metric-query / health —— 只读 GET，零写；
 //   - 写：install —— 必须 config.writeEnabled=true 才放行；关闭时返回 ErrWriteDisabled，
-//     HTTP 面映射为 403（词形可见，不是静默空转）。
+//     HTTP 面映射为 403（形态可见，不是静默空运行）。
 //
 // secret 口径（provider.md 规则 2/6）：token 一律引用式取值（tokenEnv / webKeyEnv），
 // 声明面零明文；构建可在无凭证下安全完成，真实取值推迟到 Invoke/Probe。
@@ -488,7 +488,7 @@ func (c *Connector) sessionOp(ctx context.Context, op string, params map[string]
 var safeImageRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,200}$`)
 
 // installComponent 把安装配置投影成 setup 执行面组件（与 #240 组件规格同源）。
-// env 的 secret:/env: 引用在此解析为真实值（容器 env 不落引用词形；失败=显式缺口）。
+// env 的 secret:/env: 引用在此解析为真实值（容器 env 不落引用形态；失败=显式缺口）。
 func (c *Connector) installComponent() (setup.Component, error) {
 	cfg := c.snapshot()
 	env, err := resolveEnv(cfg.Env, lookupSecretStore())

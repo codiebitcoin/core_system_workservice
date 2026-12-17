@@ -91,7 +91,7 @@ func TestManualRunAccepted(t *testing.T) {
 	}
 	if face.rec.Route != "workflows/daily-page-audit" || face.rec.Source != "manual" ||
 		face.rec.Involved != "Workflow/global/daily-page-audit" {
-		t.Fatalf("触发记录词形不对: %+v", face.rec)
+		t.Fatalf("触发记录形态不对: %+v", face.rec)
 	}
 	if face.rec.DedupKey == "" {
 		t.Fatal("缺 dedupKey（重放锚）")

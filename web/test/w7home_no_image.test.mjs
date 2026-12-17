@@ -1,6 +1,6 @@
 /* w7home_no_image.test.mjs —— 批次7 / #77「#/home 删除孤立的图片按钮」机械验收
  * （分配头误标为 #96：GitHub #96 实为拆仓/submodule，#77 才是本需求；已按内容实施）。
- * ① home.js 源码零 data-home-img / home-img / bindImage / file input 代码词形；
+ * ① home.js 源码零 data-home-img / home-img / bindImage / file input 代码形态；
  * ② render() 与 welcome 复用的 heroComposerHtml() DOM 零图片按钮，示例 chips + 发送仍在；
  * ③ home.css 零 .home-img 死样式；.home-tool 仍服务示例 chips（不是死样式，不得误删）；
  * ④ #136 会话屏 composer 图片入口退役后，en.json 共用残键同步清零（#77 时保留的会话键此时已无消耗）。 */
@@ -27,7 +27,7 @@ function homeEl() {
   }
 }
 
-test('w7home：home.js 图片按钮 DOM/事件/绑定词形清零', () => {
+test('w7home：home.js 图片按钮 DOM/事件/绑定形态清零', () => {
   const src = srcOf('../src/screens/home.js')
   for (const token of ['data-home-img', 'home-img', 'bindImage', 'type="file"', 'accept="image/']) {
     assert.equal(src.includes(token), false, `home.js 残留图片入口代码：${token}`)

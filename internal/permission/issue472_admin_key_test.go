@@ -6,9 +6,9 @@ import (
 )
 
 // #472 生产权限拒判回归：文档面 Role 对象以短名 `admin` 在册（metadata.name=admin，
-// permissions={scope: global, actions:['*']}、spec.on 挂载），主体断言却是词形
+// permissions={scope: global, actions:['*']}、spec.on 挂载），主体断言却是形态
 // global/admin（env-token 投影 / User 文档 roles）与 role/admin（Group 绑定）——
-// 装载键与断言词形劈叉致快照 roles=1 但判定全脱靶，写面全线 denied。
+// 装载键与断言形态劈叉致快照 roles=1 但判定全脱靶，写面全线 denied。
 func TestAdminShortNameDocAdmitsGlobalAdminAssertion(t *testing.T) {
 	doc := `apiVersion: core/v1
 kind: Role
@@ -36,11 +36,11 @@ spec:
 	if _, ok := snap.Roles["admin"]; ok {
 		t.Fatal("短名键不应另立（键劈叉=断言脱靶根因）")
 	}
-	// env-token 投影断言词形
+	// env-token 投影断言形态
 	if err := s.Check(Subject{User: "user/global/env-token", Roles: []string{"global/admin"}}, "global", "write", ByRole); err != nil {
 		t.Fatalf("global/admin 断言应放行 global 写: %v", err)
 	}
-	// User 文档 roles 词形（role/ 前缀）
+	// User 文档 roles 形态（role/ 前缀）
 	if err := s.Check(Subject{User: "user/global/friddle", Roles: []string{"role/global/admin"}}, "systems/self-recursive-core/instances/x", "write", ByRole); err != nil {
 		t.Fatalf("role/global/admin 断言应放行系统实例写: %v", err)
 	}
@@ -59,17 +59,17 @@ spec:
 	if err := s.Check(Subject{User: "user/global/op", Groups: []string{"core-operators"}}, "global", "write", ByRole); err != nil {
 		t.Fatalf("组绑定 role/admin 应规整命中内置键: %v", err)
 	}
-	// 两词形同时在册=同一对象 dedupe，不报授权歧义
+	// 两形态同时在册=同一对象 dedupe，不报授权歧义
 	both := []ObjectDoc{
 		{Kind: "Role", Name: "admin", Scope: "global", Content: []byte(doc)},
 		{Kind: "Role", Name: builtinAdminKey, Scope: "global", Content: []byte(builtinAdminRoleDoc)},
 	}
 	s2 := &System{}
 	if err := s2.LoadObjects(both); err != nil {
-		t.Fatalf("admin 两词形在册应 dedupe 不报错: %v", err)
+		t.Fatalf("admin 两形态在册应 dedupe 不报错: %v", err)
 	}
 	if got := len(s2.Snapshot().Roles); got != 1 {
-		t.Fatalf("两词形应收敛为一对象：roles=%d", got)
+		t.Fatalf("两形态应收敛为一对象：roles=%d", got)
 	}
 	// 匿名仍拒
 	err := s.Check(Subject{}, "global", "write", ByRole)

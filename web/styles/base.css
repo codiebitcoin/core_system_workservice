@@ -183,7 +183,7 @@ body:has(> [data-core-console]) { margin: 0; }
   display: flex; align-items: center; gap: 8px; color: var(--text-3);
   font-size: var(--fs-micro); flex-shrink: 0;
 }
-/* #158 侧栏底角版本词形（Fio vX.Y.Z (短sha)，小字 mono；点击复制完整版本串）。 */
+/* #158 侧栏底角版本形态（Fio vX.Y.Z (短sha)，小字 mono；点击复制完整版本串）。 */
 .cc-app .side-foot-ver {
   border: 0; background: transparent; padding: 0; margin: 0;
   font-family: var(--mono); font-size: var(--fs-micro); line-height: 1.4;
@@ -192,7 +192,7 @@ body:has(> [data-core-console]) { margin: 0; }
 }
 .cc-app .side-foot-ver:hover { color: var(--accent); }
 
-/* #116 品牌行工作台切换 + 左栏整栏收起（窄条 icon-only；词形靠 nav title 原生 hover 浮出）。 */
+/* #116 品牌行工作台切换 + 左栏整栏收起（窄条 icon-only；形态靠 nav title 原生 hover 浮出）。 */
 .cc-app .logo-text { min-width: 0; }
 .cc-app button.logo-sub {
   border: 0; background: transparent; padding: 0; min-width: 0;
@@ -384,7 +384,7 @@ body:has(> [data-core-console]) { margin: 0; }
 /* 人话徽标（主词恒人话；英文原名降次级徽章） */
 .cc-app .chip.hw-orig { opacity: .75; margin-left: 2px; }
 
-/* ---------- 布局工具类（R-UX-17，bootstrap 同名词形；token 驱动零裸值） ----------
+/* ---------- 布局工具类（R-UX-17，bootstrap 同名形态；token 驱动零裸值） ----------
  * inline style 清零的承接面：页内对齐/间距/宽度一律用这些类，不再写 style="..."。
  * 间距档=--sp-1/2/3/4（4/8/12/16px）。 */
 .cc-app .w-100 { width: 100%; }
@@ -425,7 +425,7 @@ body:has(> [data-core-console]) { margin: 0; }
 .cc-app .w-140 { width: 140px; }
 .cc-app .w-170 { width: 170px; }
 .cc-app .w-110 { width: 110px; }
-/* 上边距+虚线分隔（run/card 尾注词形两档） */
+/* 上边距+虚线分隔（run/card 尾注形态两档） */
 .cc-app .kit-divided { margin-top: var(--sp-2); border-top: 1px dashed var(--border); padding-top: var(--sp-2); }
 .cc-app .kit-divided-tight { margin-top: var(--sp-15); border-top: 1px dashed var(--border); padding-top: var(--sp-15); }
 .cc-app .pre-line { white-space: pre-line; }

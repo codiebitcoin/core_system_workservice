@@ -587,7 +587,7 @@
   content: ""; flex: 1; height: 1px; background: var(--border);
 }
 
-/* ---------- ui/kit.js 组件库门面（R-UX-17）：kit-tabs 词形（chat-stage-tabs 同族 token） ---------- */
+/* ---------- ui/kit.js 组件库门面（R-UX-17）：kit-tabs 形态（chat-stage-tabs 同族 token） ---------- */
 .cc-app .kit-tabs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
 .cc-app .kit-tab {
   display: inline-flex; align-items: center; gap: 6px;

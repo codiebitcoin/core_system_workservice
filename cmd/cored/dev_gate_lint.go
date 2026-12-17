@@ -1,6 +1,6 @@
 // dev_gate_lint.go —— developer-system 作业闸声明 lint（issue #70/#72 对账面，2026-11-29）。
 //
-// 背景（#70/#72 活体教训 run239）：developer-system 的 develop 作业（ServiceDesc
+// 背景（#70/#72 实际教训 run239）：developer-system 的 develop 作业（ServiceDesc
 // spec.ops[].job 声明面——service_bridge.go serviceJobLookup 同源）必须携带三道闸，
 // 缺任何一道=声明漂移：
 //
@@ -8,9 +8,9 @@
 //	   才算完成——不是只靠 workflow Verifying 相位事后审计；
 //	② push 失败=不 converged（#72）：job 文本须显式要求 push 失败时不得 [decision:done]、
 //	   如实报 [decision:blocked]——分支不推 origin，repo-push 分诊器看不见，main 漏并；
-//	③ 交付闸词形（#72）：job 文本须声明 [decision:done]/[decision:blocked] 词形，
+//	③ 交付闸形态（#72）：job 文本须声明 [decision:done]/[decision:blocked] 形态，
 //	   且 push 回执缺失禁止 done——引擎侧 decision 词（inneragent.go/serviceexec.go 分叉
-//	   口径）消费的判断边全靠会话结尾这个词形。
+//	   口径）消费的判断边全靠会话结尾这个形态。
 //
 // 边界：纯声明面 lint（只读 job 文本，不执行任何命令）；命中=LintDeveloperJob 返回缺口
 // 列表，不翻转任何运行行为——装配层（serviceJobLookup 出口 / apiserver ServiceDesc 写入面）
@@ -37,14 +37,14 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// devGateRequire 三道闸的判定词料（会话语料人写不机器生成——按关键词族匹配，允许等价词形）。
+// devGateRequire 三道闸的判定词料（会话语料人写不机器生成——按关键词族匹配，允许等价形态）。
 type devGateRequire struct {
 	ID    string     // 闸锚名（审计表/报告用）
 	Title string     // 人读标题
 	Any   [][]string // 关键词族：每族任一命中即算该族在场；全部族命中=闸在场
 }
 
-// developerGateReqs #70/#72 三道闸的词料表（op=develop 专用；acceptance 作业只要求③词形）。
+// developerGateReqs #70/#72 三道闸的词料表（op=develop 专用；acceptance 作业只要求③形态）。
 var developerGateReqs = []devGateRequire{
 	{
 		ID:    "build-gate",
@@ -62,7 +62,7 @@ var developerGateReqs = []devGateRequire{
 	},
 	{
 		ID:    "delivery-gate",
-		Title: "交付闸词形 [decision:done]/[decision:blocked]（#72）",
+		Title: "交付闸形态 [decision:done]/[decision:blocked]（#72）",
 		Any: [][]string{
 			{"[decision:done]", "[decision:blocked]", "decision:done", "decision:blocked"},
 		},
@@ -70,7 +70,7 @@ var developerGateReqs = []devGateRequire{
 }
 
 // LintDeveloperJob developer-system ServiceDesc spec.ops[].job 闸声明 lint：
-// op=develop 逐道核对三闸；其余 op（acceptance 等）只核对③交付闸词形。
+// op=develop 逐道核对三闸；其余 op（acceptance 等）只核对③交付闸形态。
 // 返回缺口列表（空=三闸齐备）；service 名非 developer 系=不适用（返回 nil）。
 func LintDeveloperJob(service, op, job string) []string {
 	if !isDeveloperService(service) || strings.TrimSpace(job) == "" {
@@ -99,7 +99,7 @@ func isDeveloperService(service string) bool {
 }
 
 // devServiceDescDoc ServiceDesc 声明面最小投影（只读 name/spec.ops[].op|job——
-// 与 serviceJobLookup 的同名字段同源，不引入新词形）。
+// 与 serviceJobLookup 的同名字段同源，不引入新形态）。
 type devServiceDescDoc struct {
 	Name string `yaml:"name"`
 	Spec struct {
@@ -226,7 +226,7 @@ func LintDeveloperServiceDescFile(path string) []string {
 
 // gateHit 词料族匹配：族内任一命中即该族在场；**全部族命中**才算该闸在场
 // （AND across families / OR within family——与 devGateRequire.Any 注释同义；未来
-// 「必须同时出现两个词形」的闸可直接加族，不会退化成「任一命中即过」）。
+// 「必须同时出现两个形态」的闸可直接加族，不会退化成「任一命中即过」）。
 func gateHit(lower string, fams [][]string) bool {
 	if len(fams) == 0 {
 		return false

@@ -1,7 +1,7 @@
 // persist.go —— 运行态投影写穿透/启动恢复的行转换与装载件（R-ENG 任务书 §1 消费侧——
 // workflow 四类投影 TriggerRecord/RunRecord/DeliveryRecord/WakeRecord ↔ runtimestore 行）。
 // 设计依据：写穿透=内存照旧工作（State()/查询语义零变化——读仍走内存），每次变更同步
-// Append（sync 落库；落库失败只注记 stderr 不翻转投影行为——Store 是持久化面非权威，
+// Append（sync 入库；入库失败只注记 stderr 不翻转投影行为——Store 是持久化面非权威，
 // 内存投影面仍是权威）；启动恢复=New 时装载历史行续接序号/游标（sqlite 为权威续接，
 // memory 空启动=零行）。行字段直投自内存结构：时间=RFC3339Nano 文本列，复杂字段
 // （执行绑定/相位序列/迁移表/刹车值）=JSON 文本列。
@@ -19,7 +19,7 @@ import (
 // restorePage 恢复面分页步长（与 runtimestore listLimit 缺省同值——分页循环消费）。
 const restorePage = 500
 
-// stampNano RFC3339Nano 文本列词形（UTC 归一——排序字面序=时序）。
+// stampNano RFC3339Nano 文本列形态（UTC 归一——排序字面序=时序）。
 func stampNano(t time.Time) string {
 	if t.IsZero() {
 		return ""
@@ -77,9 +77,9 @@ func triggerFromRow(r runtimestore.TriggerRow) TriggerRecord {
 	return rec
 }
 
-// runToRow 对账 run → 行（可演化投影——upsert 语义，恢复取最新词形；会话锚/Verify 判定
-// 随演化词形同行覆写——G-08/G-09 写穿透面）。spec 侧车列携 approvalMode+suspendWhy
-// （2026-11-27 service session 裁决——挂起因由随恢复词形保留）。
+// runToRow 对账 run → 行（可演化投影——upsert 语义，恢复取最新形态；会话锚/Verify 判定
+// 随演化形态同行覆写——G-08/G-09 写穿透面）。spec 侧车列携 approvalMode+suspendWhy
+// （2026-11-27 service session 裁决——挂起原因随恢复形态保留）。
 func runToRow(run RunRecord) runtimestore.RunRow {
 	archivedNodes := run.TraceNodes
 	if len(archivedNodes) == 0 {
@@ -105,18 +105,18 @@ func runToRow(run RunRecord) runtimestore.RunRow {
 			"retry": mustJSON(run.Retry),
 			// issue #201：LLM 调用前透明快照（prompt/contextPack/refs）——侧车 JSON 随 run upsert。
 			"llmSnapshots": mustJSON(run.LLMSnapshots),
-			// issue #276：全留痕四面（人工介入点/显式节点产物/原始会话落稿/关联图）随 run upsert 写穿透。
+			// issue #276：全留痕四面（人工介入点/显式节点产物/原始会话写入/关联图）随 run upsert 写穿透。
 			"interventions": mustJSON(run.Interventions),
 			"nodeArtifacts": mustJSON(run.NodeArtifacts),
 			"planArtifacts": mustJSON(run.PlanArtifacts),
 			"traceNodes":    mustJSON(archivedNodes),
 			"rawSessions":   mustJSON(run.RawSessions),
 			"relations":     mustJSON(run.Relations),
-			// #278 修改下一步入参覆盖（phase→JSON 原文）随 run upsert，恢复取最新词形。
+			// #278 修改下一步入参覆盖（phase→JSON 原文）随 run upsert，恢复取最新形态。
 			"nodeParams": mustJSON(run.NodeParams),
 			// #339 任务名代际标记（manual=人工重命名——自动补名永不覆盖；空=自动生成）。
 			"titleSource": run.TitleSource,
-			// #353 节点终态判词（结构化入稿——随 run upsert 覆写，恢复取最新词形）。
+			// #353 节点终态判定结论（结构化入稿——随 run upsert 覆写，恢复取最新形态）。
 			"nodeVerdicts": mustJSON(run.NodeVerdicts),
 			// #417 引导态（guided-wait/auth-terminal 投递——随 run upsert 覆写）。
 			"guidedState": mustJSON(run.Guided),
@@ -127,7 +127,7 @@ func runToRow(run RunRecord) runtimestore.RunRow {
 			"onEscalate": mustJSON(run.OnEscalate), "rollback": mustJSON(run.Rollback),
 		}),
 		Title:       run.Title,             // #339 任务名随行（读侧空=回退 workflow@target）
-		HistoryJSON: mustJSON(run.History), // F-04 运行轨迹写穿透（空轨迹=null 词形）
+		HistoryJSON: mustJSON(run.History), // F-04 运行轨迹写穿透（空轨迹=null 形态）
 		TriggerSeq:  run.TriggerSeq, EventID: run.EventID, Type: run.Type,
 		DedupKey: run.DedupKey, Route: run.Route, Owner: run.Owner, Target: run.Target,
 		Involved: run.Involved, StartedAt: stampNano(run.StartedAt),
@@ -187,7 +187,7 @@ func runFromRow(r runtimestore.RunRow) RunRecord {
 		NodeVerdicts:  parseJSONT[[]NodeVerdict](spec["nodeVerdicts"]),
 		Guided:        parseJSONT[*GuidedState](spec["guidedState"]),
 	}
-	_ = json.Unmarshal([]byte(spec["nodeParams"]), &run.NodeParams) // #278 入参覆盖随恢复词形
+	_ = json.Unmarshal([]byte(spec["nodeParams"]), &run.NodeParams) // #278 入参覆盖随恢复形态
 	_ = json.Unmarshal([]byte(spec["subRuns"]), &run.SubRuns)
 	_ = json.Unmarshal([]byte(r.PhasesJSON), &run.Phases)
 	_ = json.Unmarshal([]byte(r.TransitionsJSON), &run.Transitions)
@@ -224,7 +224,7 @@ func parseJSONT[T any](s string) T {
 	return v
 }
 
-// verifyToJSON Verify 判定 → JSON 文本列（nil=空列——未审词形）。
+// verifyToJSON Verify 判定 → JSON 文本列（nil=空列——未审形态）。
 func verifyToJSON(v *VerifyVerdict) string {
 	if v == nil {
 		return ""
@@ -232,14 +232,14 @@ func verifyToJSON(v *VerifyVerdict) string {
 	return mustJSON(*v)
 }
 
-// verifyFromJSON JSON 文本列 → Verify 判定（空/不可解析=nil——未审词形，诚实降级不编造）。
+// verifyFromJSON JSON 文本列 → Verify 判定（空/不可解析=nil——未审形态，诚实降级不编造）。
 func verifyFromJSON(s string) *VerifyVerdict {
 	if s == "" {
 		return nil
 	}
 	var v VerifyVerdict
 	if err := json.Unmarshal([]byte(s), &v); err != nil {
-		return nil // 列不可解析=未审词形（诚实降级，不编造判定）
+		return nil // 列不可解析=未审形态（诚实降级，不编造判定）
 	}
 	return &v
 }
@@ -266,7 +266,7 @@ func deliveryFromRow(r runtimestore.DeliveryRow) DeliveryRecord {
 	}
 }
 
-// wakeToRow 唤醒投影 → 行（受理即终态——INSERT OR IGNORE 幂等重放 noop；会话锚空=受理词形）。
+// wakeToRow 唤醒投影 → 行（受理即终态——INSERT OR IGNORE 幂等重放 noop；会话锚空=受理形态）。
 func wakeToRow(w WakeRecord) runtimestore.WakeRow {
 	return runtimestore.WakeRow{
 		Wake: w.Wake, Agent: w.Agent, Origin: w.Origin, Status: w.Status, Level: w.Level,
@@ -284,7 +284,7 @@ func wakeFromRow(r runtimestore.WakeRow) WakeRecord {
 	}
 }
 
-// serviceSpawnToRow service 拉起投影 → 行（可演化投影——受理/回填/终态 upsert 同 seq 覆写）。
+// serviceSpawnToRow service 启动投影 → 行（可演化投影——受理/回填/终态 upsert 同 seq 覆写）。
 func serviceSpawnToRow(s ServiceSpawnRecord) runtimestore.ServiceSpawnRow {
 	return runtimestore.ServiceSpawnRow{
 		Seq: s.Seq, Run: s.Run, Workflow: s.Workflow, Node: s.Node, Phase: s.Phase,
@@ -294,7 +294,7 @@ func serviceSpawnToRow(s ServiceSpawnRecord) runtimestore.ServiceSpawnRow {
 	}
 }
 
-// serviceSpawnFromRow 行 → service 拉起投影（恢复装载；context 列空/损坏=空字段——诚实降级）。
+// serviceSpawnFromRow 行 → service 启动投影（恢复装载；context 列空/损坏=空字段——诚实降级）。
 func serviceSpawnFromRow(r runtimestore.ServiceSpawnRow) ServiceSpawnRecord {
 	rec := ServiceSpawnRecord{
 		Seq: r.Seq, Run: r.Run, Workflow: r.Workflow, Node: r.Node, Phase: r.Phase,
@@ -382,14 +382,14 @@ func loadWakeRows(s runtimestore.Store) []runtimestore.WakeRow {
 	}
 }
 
-// loadServiceSpawnRows 全量装载 service 拉起行（2026-11-27 service session 裁决恢复面）。
+// loadServiceSpawnRows 全量装载 service 启动行（2026-11-27 service session 裁决恢复面）。
 func loadServiceSpawnRows(s runtimestore.Store) []runtimestore.ServiceSpawnRow {
 	var out []runtimestore.ServiceSpawnRow
 	var since int64
 	for {
 		rows, err := s.ListServiceSpawns(restorePage, since)
 		if err != nil {
-			log.Printf("workflow: service 拉起投影恢复装载失败（恢复降级——启动续接缺口可见）: %v", err)
+			log.Printf("workflow: service 启动投影恢复装载失败（恢复降级——启动续接缺口可见）: %v", err)
 			return out
 		}
 		out = append(out, rows...)
@@ -400,10 +400,10 @@ func loadServiceSpawnRows(s runtimestore.Store) []runtimestore.ServiceSpawnRow {
 	}
 }
 
-// persistAppend 写穿透落库（失败只注记 stderr——Store 非权威，投影行为不因落库失败翻转）。
+// persistAppend 写穿透入库（失败只注记 stderr——Store 非权威，投影行为不因入库失败翻转）。
 func persistAppend(what string, err error) {
 	if err != nil {
-		log.Printf("workflow: %s 写穿透落库失败（非权威，投影行为不受影响）: %v", what, err)
+		log.Printf("workflow: %s 写穿透入库失败（非权威，投影行为不受影响）: %v", what, err)
 	}
 }
 

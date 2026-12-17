@@ -1,7 +1,7 @@
 // stale_test.go —— AwaitingApproval 僵尸 run 回收闸验收（issue #33）：
-// rejected/invalid 超 24h 终态化（因由如实留痕）/ 无记录超 72h NeedsHuman 保持挂起且不重复 /
-// 活体不误杀（pending/granted/未到阈值/非人审挂起/判定失败）/ 只读报告零改动 / 阈值可调 /
-// Advance 拍自动扫面与锁外上报钩子。
+// rejected/invalid 超 24h 终态化（原因如实留痕）/ 无记录超 72h NeedsHuman 保持挂起且不重复 /
+// 实际不误杀（pending/granted/未到阈值/非人审挂起/判定失败）/ 只读报告零改动 / 阈值可调 /
+// Advance 轮自动扫面与锁外上报钩子。
 package workflow
 
 import (
@@ -25,7 +25,7 @@ func lookupConst(s ApprovalState, err error) StaleApprovalLookup {
 	return func(string) (ApprovalState, error) { return s, err }
 }
 
-// TestStaleReapRejectedFinalize 审批 rejected 且挂起 ≥24h → 终态 failed，因由如实留痕。
+// TestStaleReapRejectedFinalize 审批 rejected 且挂起 ≥24h → 终态 failed，原因如实留痕。
 func TestStaleReapRejectedFinalize(t *testing.T) {
 	runs := NewRunLog(nil)
 	seedStaleRun(t, runs, 30*time.Hour, "")
@@ -44,11 +44,11 @@ func TestStaleReapRejectedFinalize(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatalf("终态化应留 stale-approval-timeout 轨迹行（如实因由）：%+v", r.History)
+		t.Fatalf("终态化应留 stale-approval-timeout 轨迹行（如实原因）：%+v", r.History)
 	}
 	d := rep.Decisions[0]
 	if d.Approval != ApprovalRejected || d.Action != StaleFail || !d.Applied || d.Reason == "" {
-		t.Fatalf("判定行=%+v（欲 rejected/fail/applied/有因由）", d)
+		t.Fatalf("判定行=%+v（欲 rejected/fail/applied/有原因）", d)
 	}
 }
 
@@ -77,7 +77,7 @@ func TestStaleReapNeedHumanOnce(t *testing.T) {
 	if !rep.Decisions[0].Applied || !hasHistoryEdge(r, EdgeStaleNeedHuman) {
 		t.Fatalf("首次应落上报标记：%+v", r.History)
 	}
-	// 第二拍：已上报过的 run 归入 keep（不再计数也不重复上报）——History 标记一次性去重。
+	// 第二轮：已上报过的 run 归入 keep（不再计数也不重复上报）——History 标记一次性去重。
 	rep2 := runs.ReapStale(time.Now(), lookupConst(ApprovalNone, nil), DefaultStaleThresholds(), true)
 	if rep2.NeedHuman != 0 || rep2.Decisions[0].Action != StaleKeep || rep2.Decisions[0].Applied {
 		t.Fatalf("重复扫面不应重复上报：rep2=%+v", rep2)
@@ -108,7 +108,7 @@ func TestStaleReapDryRun(t *testing.T) {
 	}
 }
 
-// TestStaleReapNoFalsePositive 活体/非管辖面一律 keep（不误杀）。
+// TestStaleReapNoFalsePositive 实际/非管辖面一律 keep（不误杀）。
 func TestStaleReapNoFalsePositive(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -123,7 +123,7 @@ func TestStaleReapNoFalsePositive(t *testing.T) {
 		{"rejected 未到 24h", 2 * time.Hour, "", ApprovalRejected, nil, StaleKeep},
 		{"无记录未到 72h", 48 * time.Hour, "", ApprovalNone, nil, StaleKeep},
 		{"判定失败保守（按无记录→只报 NeedsHuman 不终态）", 80 * time.Hour, "", ApprovalNone, errors.New("db down"), "need-human"},
-		{"非人审挂起（自审批）", 80 * time.Hour, SuspendSelfApprove, ApprovalRejected, nil, ""},
+		{"非人审挂起（自动审批）", 80 * time.Hour, SuspendSelfApprove, ApprovalRejected, nil, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -163,7 +163,7 @@ func TestStaleReapCustomThresholds(t *testing.T) {
 	}
 }
 
-// TestStaleReapAdvanceHook Advance 拍自动扫面并在锁外触发 NeedsHuman 上报钩子（一次性）。
+// TestStaleReapAdvanceHook Advance 轮自动扫面并在锁外触发 NeedsHuman 上报钩子（一次性）。
 func TestStaleReapAdvanceHook(t *testing.T) {
 	runs := NewRunLog(&RunOptions{
 		StaleApproval: StaleApprovalOptions{Get: lookupConst(ApprovalNone, nil)},

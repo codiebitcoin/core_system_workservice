@@ -63,14 +63,14 @@ func TestPrefillAndContextPack(t *testing.T) {
 
 	prefill, _ := out["prefill"].(map[string]any)
 	if prefill == nil {
-		t.Fatal("prefill 词形缺席")
+		t.Fatal("prefill 形态缺席")
 	}
 	if prefill["firstMessage"] != "我想创建一个工作流：每日巡检" {
 		t.Fatalf("目标预填失败: %v", prefill["firstMessage"])
 	}
 	pack, _ := out["contextPack"].(map[string]any)
 	if pack == nil {
-		t.Fatal("contextPack 词形缺席")
+		t.Fatal("contextPack 形态缺席")
 	}
 	// 清单摘要只含 Workflow 条目（不混其他 kind）。
 	wfs := toStrings(pack["workflows"])
@@ -113,10 +113,10 @@ func TestPrefillDefaultsAndZeroFlip(t *testing.T) {
 	if refs := toStrings(pack["refs"]); len(refs) == 0 {
 		t.Fatal("缺席注记不应吞掉 refs 词表")
 	}
-	// 零开关：既有创建行为零翻转（无 prefill 词形）。
+	// 零开关：既有创建行为零翻转（无 prefill 形态）。
 	out2 := createSession(t, svc, `{}`)
 	if _, has := out2["prefill"]; has {
-		t.Fatalf("零开关不应出预装配词形: %v", out2["prefill"])
+		t.Fatalf("零开关不应出预装配形态: %v", out2["prefill"])
 	}
 }
 

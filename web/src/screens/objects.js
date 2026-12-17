@@ -1,10 +1,10 @@
 import { bindDocPaneToc } from './docs-pane.js';
 /* objects.js —— 通用对象工作台（R-UX-10 2026-11-28 内容优先：内容 → 相关任务与会话 →
  * 标签 / 适用规则 → 操作；scheme=按钮弹窗按需——人不主动看 scheme，需要修改时才看，修改主通路=对话）。
- * 语义移植旧 console-obj.js（代码全部重写为 ESM+库）。缺片显式「无」不装假（诚实空态词形）。
+ * 语义移植旧 console-obj.js（代码全部重写为 ESM+库）。缺片显式「无」不装假（诚实空态形态）。
  * 单一真相：对象枚举/kinds=快照（store）；对象正文=docCache(rv 缓存)+api.object 现读。
  * 规则命中=确定性纯函数 rulesFor()（tag/kind/scope/正文引用四路——命中来源显式标注；
- * 零命中=「无适用规则」诚实空态；规则索引缺席=降级词形）。
+ * 零命中=「无适用规则」诚实空态；规则索引缺席=降级形态）。
  * 安全红线：一切动态文本 esc/或经 md 渲染管线；零原文直插。 */
 
 import { draftEvidence, showModeSources } from './policy-sources.js';
@@ -13,7 +13,7 @@ import { listPagerHtml, listQuery, listRoute, listStateOf } from '../core/paged-
 import { bindDesignFacet } from './design-facet.js';
 import { openRunConfigPreview, runConfigButton } from './run-config-preview.js';
 import { chip, chipGo, kv, emptyBox, screenHead, kindBadge, objRoute, objectBrowseRoute, docRoute, repoLinkChip, tagRoute, sessionTargetOf } from '../render/chips.js';
-export { sessionTargetOf }; // #16 会话词形路由共享入口（tasks.js 同口径，避免跨屏 import 偏序）
+export { sessionTargetOf }; // #16 会话形态路由共享入口（tasks.js 同口径，避免跨屏 import 偏序）
 import { loadYaml, renderMarkdown, rawDisclosure, splitFrontmatter, yamlTextView, yamlToCards, dumpYaml } from '../render/md.js';
 import { paintMetaHeader, isGitAddressedRef } from '../render/meta-header.js';
 import { htmlModal, confirmModal } from './modal.js';
@@ -49,7 +49,7 @@ import { renderArchivedWorkflow } from './archived-workflow.js';
 import { permissionCardHtml } from './agent-permission.js';
 import { agentOverviewHtml, bindAgentOverview } from './agent-overview.js';
 /* #316：通用新建/确认闸单点在 objects-create-gate.js（R-ENG-7 拆分——新建分类/骨架/
- * apply 载荷/确认词/错误词形全部单源；本文件消费并 re-export 既有测试契约词形）。 */
+ * apply 载荷/确认词/错误形态全部单源；本文件消费并 re-export 既有测试契约形态）。 */
 import {
   applyPayloadOf, objectSkeleton, buildCreatePrompt, createDraftOf, createPreviewHtml,
   objectCreateChatHtml, openObjectCreate, openObjectCreateChat, openDocCreateModal as gateOpenDocCreateModal,
@@ -63,10 +63,10 @@ export {
   applyPayloadOf, objectSkeleton, buildCreatePrompt, createDraftOf, createPreviewHtml,
   objectCreateChatHtml, openObjectCreate, openObjectCreateChat,
 };
-/* #123 对话入口经 applyPayloadOf 写 apply：调用词形 applyPayloadOf({ ...m, rv: 0 }, …, preAckOf(node))
+/* #123 对话入口经 applyPayloadOf 写 apply：调用形态 applyPayloadOf({ ...m, rv: 0 }, …, preAckOf(node))
  * 单源在 objects-create-gate.js openObjectCreateChat——本文件 re-export 保既有 import 契约。 */
 
-/** #114 共享新建弹窗（实现单源在 objects-create-gate.js——词形 wrapper 保跨屏 import 契约）。 */
+/** #114 共享新建弹窗（实现单源在 objects-create-gate.js——形态 wrapper 保跨屏 import 契约）。 */
 export function openDocCreateModal(rootEl, ctx, onCreated) {
   return gateOpenDocCreateModal(rootEl, ctx, onCreated);
 }
@@ -81,11 +81,11 @@ import { isReportArchiveObject, renderReportArchiveScreen } from './report-archi
 /* ---------- 相关任务与会话（#16 五处断链修复：数据全在，匹配规则断裂） ----------
  * 确定性纯函数（机械直测），按优先级多路命中：
  *   ① spec.agent == objKey（最强关联字段——此前被 taskRow 投影丢弃）
- *   ② ownerRefs 反查 / 任务键 agentSession hint（<scope>/<task>——非 sessionId 词形）
+ *   ② ownerRefs 反查 / 任务键 agentSession hint（<scope>/<task>——非 sessionId 形态）
  *   ③ 事件 involved == objKey 反查（involved 锚被涉对象，执行者不在其中——并查 run.agent）
  *   ④ Agent.status.currentSession → 会话卡（读对象自身 status）
  *   ⑤ 文本兜底（spec.title/summary/source/sourceRef 已回投——此前全 undefined）。
- * 零编造——不在册=诚实空态；sessionId 词形判别决定 chip 路由（hint 链任务、真会话链 session）。 */
+ * 零编造——不在册=诚实空态；sessionId 形态判别决定 chip 路由（hint 链任务、真会话链 session）。 */
 
 /** 任务键 hint（非 session-* 且含 /）提及 objKey——大小写不敏感，整串/末段双口径。 */
 function taskHintMentions(sess, low) {
@@ -94,7 +94,7 @@ function taskHintMentions(sess, low) {
   return s === low || s.endsWith('/' + low) || s.includes(low);
 }
 
-/** 相关任务行匹配（纯函数）：五路命中任一即入列；行=可点任务 + 按词形路由的会话/任务 chip。 */
+/** 相关任务行匹配（纯函数）：五路命中任一即入列；行=可点任务 + 按形态路由的会话/任务 chip。 */
 export function relatedTasksOf(name, tasks) {
   const n = String(name || '').trim();
   if (!n) return [];
@@ -131,7 +131,7 @@ export function relatedTasksOf(name, tasks) {
   return out.sort((a, b) => (b.self ? 1 : 0) - (a.self ? 1 : 0)).slice(0, 8);
 }
 
-/** 相关 run 行匹配（纯函数）：#16 ③ involved 被涉对象 ∪ agent 执行者（执行者词形此前缺席）。 */
+/** 相关 run 行匹配（纯函数）：#16 ③ involved 被涉对象 ∪ agent 执行者（执行者形态此前缺席）。 */
 export function relatedRunsOf(name, runs) {
   const n = String(name || '').toLowerCase();
   if (!n || n.length < 4) return [];
@@ -179,7 +179,7 @@ export function currentSessionOf(content) {
   return String(id || '').trim();
 }
 
-/* ---------- #17 CRUD 纯逻辑（node 直测：骨架/保存载荷/删除二次确认词形） ---------- */
+/* ---------- #17 CRUD 纯逻辑（node 直测：骨架/保存载荷/删除二次确认形态） ---------- */
 
 
 /** 删除二次确认：输入名与对象名逐字相等才放行（大小写/空白不猜）。 */
@@ -228,12 +228,12 @@ async function workflowDeleteImpactNow(ref, ctx) {
     try {
       const proj = await loadSchemeProjection(ctx.api);
       if (proj) im = workflowDeleteImpactOf(ref, Object.assign({}, ctx, { schemeProjection: proj }));
-    } catch { /* 投影读失败=保持「未读到」诚实词形 */ }
+    } catch { /* 投影读失败=保持「未读到」诚实形态 */ }
   }
   return im;
 }
 
-/** #185 删除影响面 HTML（确认弹层正文——在途 run/路由指向逐条上屏；非 Workflow=空串）。 */
+/** #185 删除影响面 HTML（确认弹层正文——在途 run/路由指向逐条展示；非 Workflow=空串）。 */
 export function workflowDeleteNoticeHtml(ref, impact) {
   if (!ref || String(ref.kind || '') !== 'Workflow') return '';
   const im = impact || {};
@@ -257,7 +257,7 @@ function objWriteOpenOf(ctx) {
   return !wg || wg.open !== false;
 }
 
-/** #185 删除按钮（danger 形；写面关断=置灰 + title 注记，与后端 405 同源词形）。 */
+/** #185 删除按钮（danger 形；写面关断=置灰 + title 注记，与后端 405 同源形态）。 */
 export function objDeleteBtnHtml(ref, ctx) {
   const open = objWriteOpenOf(ctx);
   const title = open
@@ -280,7 +280,7 @@ function frontRegionOf(content) {
   return { head: '', region: s, tail: '' };
 }
 
-/** 读正文里的显式评分；缺席/越界= null（不把 0 冒充未评分，也不把坏值冒充有效分）。 */
+/** 读正文里的显式评分；缺席/越界= null（不把 0 谎称未评分，也不把坏值谎称有效分）。 */
 export function humanScoreOf(content) {
   const { region } = frontRegionOf(content);
   const lines = region.split('\n');
@@ -341,11 +341,11 @@ export function traceRowsOf(report) {
   return out;
 }
 
-/** 追踪文档键 → 对象工作台路由（三段键可点；路径词形不猜，落地纯 chip）。 */
+/** 追踪文档键 → 对象工作台路由（三段键可点；路径形态不猜，落地纯 chip）。 */
 export function traceDocRoute(doc) {
   const parts = String(doc || '').split('/');
   if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return '';
-  if (!/^[A-Z]/.test(parts[0]) || /\.(md|yaml|json)$/i.test(parts[2])) return ''; // 路径词形不猜路由
+  if (!/^[A-Z]/.test(parts[0]) || /\.(md|yaml|json)$/i.test(parts[2])) return ''; // 路径形态不猜路由
   return objRoute(parts[0], parts[1], parts[2]);
 }
 
@@ -426,7 +426,7 @@ export function chainPanelHtml(report) {
           ? '<button type="button" class="btn btn-chip sm" data-chain-open="' + x.i + '" title="' +
             esc(tr('点开这份上游文档')) + '">' + esc(tr('打开')) + '</button>'
           : '')
-        : chip(tr('判不了（' + tr('目标词形不可解析或根缺席') + '）'), 'mute'));
+        : chip(tr('判不了（' + tr('目标形态不可解析或根缺席') + '）'), 'mute'));
     const ptr = '<span class="mono small faint">' + esc(trunc(x.pointer, 96)) + '</span>';
     return '<div class="mini-row" data-chain-row="' + esc(x.role) + '"><div class="mr-main"><div><span class="small faint">' +
       esc(x.label) + '</span> · ' + ptr + ' ' + badge + '</div>' +
@@ -465,7 +465,7 @@ async function hydrateDocChain(el, ctx, ref) {
 
 const PHASE_CHIP = {
   running: ['正在做', 'acc'], verifying: ['验证中', 'acc'],
-  queued: ['排队中', 'mute'], ready: ['待启动', 'mute'], pending: ['等待拉起', 'mute'],
+  queued: ['排队中', 'mute'], ready: ['待启动', 'mute'], pending: ['等待启动', 'mute'],
   blocked: ['受阻', 'warn'], failed: ['失败', 'esc'], done: ['已完成', 'ok'],
   converged: ['已收敛', 'ok'], executing: ['执行中', 'acc'], suspended: ['挂起', 'warn'],
   canceled: ['已取消', 'mute'],
@@ -667,8 +667,8 @@ function rulePanel(res) {
 
 function opsPanel(ref, content) {
   // 代码 ref 直达仓库（2026-11-26 用户裁决——内部仓与外部仓都可 [ref] 打开代码仓库地址）。
-  // N-02 接线补充：connector.download 词形（pkg://<仓>/<子路径>）优先——对象 connector 声明
-  // 携带真实仓库路径；缺失=scope/name 词形降级（仓家族名才出 chip，不编造外链）。
+  // N-02 接线补充：connector.download 形态（pkg://<仓>/<子路径>）优先——对象 connector 声明
+  // 携带真实仓库路径；缺失=scope/name 形态降级（仓家族名才出 chip，不编造外链）。
   // R-UX-10：编辑器/所属 scope 已前置到内容卡与相关卡头部——操作片只剩仓库直达。
   let downloadRef = '';
   const m = /download:\s*"?(pkg:\/\/[^"\s}]+)/.exec(String(content || ''));
@@ -694,7 +694,7 @@ function schemePanel(kindReg, content) {
     (yamlText ? yamlTextView(yamlText, tr('kind 定义（YAML 纯文本）')) : tr('<div class="ob-empty">该 kind 无字段声明（spec 缺席）。</div>'));
 }
 
-/** #143 详情弹窗：结构化声明 → 紧凑多列字段卡（短值同行、子键拍平、无重复标题行）。
+/** #143 详情弹窗：结构化声明 → 紧凑多列字段卡（短值同行、子键轮平、无重复标题行）。
  * 解析失败/空=诚实空态。 */
 export function schemeCardsHtml(content) {
   const html = yamlToCards(content, { flat: true });
@@ -769,9 +769,9 @@ export function contentPanel(kind, name, content, ref) {
 
 /* ---------- #188 文字简介（YAML 上方——运行时 LLM 生成 / rv 缓存 / Apply 尾失效） ----------
  * 缓存/生成通路/诚实降级全在 objsum.js 单点（同族 docFix 口径）；本屏只管插位与重试接线：
- * 缓存命中=直接渲染；未命中=骨架占位 + ensureBrief 异步回填（hash stamp 防路由漂移误上屏）。 */
+ * 缓存命中=直接渲染；未命中=骨架占位 + ensureBrief 异步回填（hash stamp 防路由漂移误展示）。 */
 
-/** 简介取值 + 上屏（渲染后调；stamp=location.hash——路由已变即丢弃，同 hydrateDoc 口径）。 */
+/** 简介取值 + 展示（渲染后调；stamp=location.hash——路由已变即丢弃，同 hydrateDoc 口径）。 */
 function hydrateBrief(el, ref, content) {
   if (!isYamlBriefEligible(ref.kind, ref.name, content)) return;
   const slot = el.querySelector('[data-panel="obj-brief"]');
@@ -784,7 +784,7 @@ function hydrateBrief(el, ref, content) {
   });
 }
 
-/** 简介块重试接线（失败词形点重试=清 inflight 后重发起——objsum 侧不落失败缓存，直发即可）。 */
+/** 简介块重试接线（失败形态点重试=清 inflight 后重发起——objsum 侧不落失败缓存，直发即可）。 */
 function bindBriefRetry(el, ref, content) {
   const btn = el.querySelector('[data-obj-brief-retry]');
   if (!btn) return;
@@ -795,7 +795,7 @@ function bindBriefRetry(el, ref, content) {
   });
 }
 
-/** 简介块首屏词形（缓存命中=成品；未命中=骨架占位——markdown 散文=空串不插）。 */
+/** 简介块首屏形态（缓存命中=成品；未命中=骨架占位——markdown 散文=空串不插）。 */
 function briefPanelHtml(ref, content) {
   if (!isYamlBriefEligible(ref.kind, ref.name, content)) return '';
   return briefStateHtml({ pending: true });
@@ -815,7 +815,7 @@ async function hydrateDoc(el, ctx, ref) {
   return content;
 }
 
-/** 规则文档族懒取（Rule kind 在册=逐份现读上限 12；缺席=degraded 降级词形——不再永卡「判定中」）。 */
+/** 规则文档族懒取（Rule kind 在册=逐份现读上限 12；缺席=degraded 降级形态——不再永卡「判定中」）。 */
 async function hydrateRules(el, ctx) {
   const stamp = typeof location !== 'undefined' ? location.hash : '';
   const ruleRefs = ctx.store.refs('Rule').slice(0, 12);
@@ -926,7 +926,7 @@ async function hydrateProviderRefs(el, ctx, ref) {
   } catch { /* 引用面板是只读旁路面：异常不挡对象工作台主链 */ }
 }
 
-/** M22 追踪卡现读（GET /v1/trace/…；缺席=诚实降级，不把读失败冒充「无声明」）。 */
+/** M22 追踪卡现读（GET /v1/trace/…；缺席=诚实降级，不把读失败谎称「无声明」）。 */
 async function hydrateTrace(el, ctx, ref) {
   void hydrateProviderRefs(el, ctx, ref);   // Provider 页的引用面板（旁路面，失败不挡主面）
   const slot = el.querySelector('[data-obj-trace]');
@@ -1336,7 +1336,7 @@ function renderScreen(el, ctx, ref) {
   if (cached) { hydrateBrief(el, ref, content); bindBriefRetry(el, ref, content); }
   // #143 「详情 / 字段卡」→ 紧凑多列字段卡弹窗（YAML 对象；markdown 散文无此钮——structurePanel 留 textview 空态）。
   if (cached && !isMarkdownDoc(ref.kind, ref.name)) bindDetailModal(el, ref.kind, ref.name, content);
-  // 元数据 header（2026-11-28 用户裁决：metadatainfo 侧车上屏——tag/创建/提交人/refs 公用组件）。
+  // 元数据 header（2026-11-28 用户裁决：metadatainfo 侧车展示——tag/创建/提交人/refs 公用组件）。
   paintMetaHeader(el.querySelector('[data-meta-header-slot]'), ctx, ref, cached ? content : '');
   const chatBtn = el.querySelector('[data-obj-chatfix]');
   if (chatBtn) chatBtn.addEventListener('click', async () => {
@@ -1444,7 +1444,7 @@ async function deleteCurrentObject(el, ctx, ref) {
 /** 页上 Apply（手改最后手段的一等入口）：rv 期望随行，409 显式冲突不静默重基；
  * 成功后本对象 docCache 失效 + 快照现读 + 整屏重绘。
  * #316：design-first 闸 kind（Workflow/Scheme）确认词随 apply 上行；409 design-first
- * 给设计文档落稿出口（与新建/对话新建同款交互），版本冲突词形分立不再混报。 */
+ * 给设计文档写入出口（与新建/对话新建同款交互），版本冲突形态分立不再混报。 */
 async function pageApply(el, ctx, ref) {
   const ta = el.querySelector('[data-obj-apply-text]');
   if (!ta) return;
@@ -1510,7 +1510,7 @@ export function crudMsg(el, text) {
   if (slot) slot.innerHTML = crudNoticeHtml();
 }
 
-/** 写成功后现读快照（docCache 失效+规则/归属索引清空+快照现读——切换器与快照同拍收敛）；
+/** 写成功后现读快照（docCache 失效+规则/归属索引清空+快照现读——切换器与快照同轮收敛）；
  * objects-create-gate.js 新建域复用（hooks 注入——模块态不复制）。gate 的 refreshSnapshot
  * 委托本函数（零第二写路径）。 */
 export async function refreshSnapshot(ctx) {
@@ -1522,7 +1522,7 @@ export async function refreshSnapshot(ctx) {
 }
 
 
-/* #316：新建域 hooks 注入（规则/归属索引清空随快照现读同拍——模块态单源）。 */
+/* #316：新建域 hooks 注入（规则/归属索引清空随快照现读同轮——模块态单源）。 */
 snapshotHooks = {
   beforeSnapshotReread: () => {
     rulesPending.clear();
@@ -1561,8 +1561,8 @@ export function docCrudMsg(rootEl, text) {
 
 /* ---------- #15 对象切换器：四维过滤 + 搜索 + 分页 + 显式截断 + 声明排序 ----------
  * 纯函数先行（node 直测）：服务归属从正文 ownerRefs（ServiceDesc/ServiceInstance）读，
- * 正文未载/缺席按 scope 词形降级并显式标注；排序按 scheme kind 桶序 + name 字典序，
- * 不再吃 Go map 键序。硬上限 PICKER_CAP=500：到顶显式「还有 N 个」词形，零静默截断。 */
+ * 正文未载/缺席按 scope 形态降级并显式标注；排序按 scheme kind 桶序 + name 字典序，
+ * 不再吃 Go map 键序。硬上限 PICKER_CAP=500：到顶显式「还有 N 个」形态，零静默截断。 */
 export const PICKER_PAGE = 20;
 export const PICKER_CAP = 500;
 
@@ -1619,7 +1619,7 @@ export function serviceOfDoc(content) {
     let name = '';
     if (typeof r === 'string') {
       const parts = r.split('/');
-      // 三段对象键 <Kind>/<scope>/<name> 与两段 <scope>/<name> 两词形（后者无 Kind 不猜归属）。
+      // 三段对象键 <Kind>/<scope>/<name> 与两段 <scope>/<name> 两形态（后者无 Kind 不猜归属）。
       if (parts.length >= 3 && /^Service(Desc|Instance)$/.test(parts[0])) {
         kind = parts[0];
         name = parts[parts.length - 1];
@@ -1967,7 +1967,7 @@ export function objlistSearchOf(rows, q, serviceOf) {
 }
 
 /** 清单过滤。
- * 分类（#75）另走 f.categories：缺省 ['design']，运行时默认不展示；词形由 scheme 投影注入。 */
+ * 分类（#75）另走 f.categories：缺省 ['design']，运行时默认不展示；形态由 scheme 投影注入。 */
 export function objlistFilters(p, state) {
   const a = p || {};
   const b = state || {};
@@ -2116,7 +2116,7 @@ export function objlistScreenHtml(view, filters) {
   const kinds = [...new Set([f.kind, ...(v.kinds || []).map((row) => row.value)].filter((kind) => kind && !separateObjectKind(kind)))];
   const services = [...new Set([f.service, ...(v.services || []).map((row) => row.value)].filter(Boolean))];
   const scopeVals = (f.scopeValues && f.scopeValues.length) ? f.scopeValues : (v.scopes || []);
-  // #123：分页=上一页/下一页 + 计数词形；裸「1/16」清零；在册计数全屏只出这一处。
+  // #123：分页=上一页/下一页 + 计数形态；裸「1/16」清零；在册计数全屏只出这一处。
   const pager = v.server ? (v.pager + '<p class="small faint">' + esc(tr('在册 ') + v.registered +
     tr(' 个 · 匹配 ') + (v.total ?? '…') + tr(' · 本页 ') + v.rows.length + tr(' 条')) + '</p>') : ('<div class="obj-pager">' +
     '<button type="button" class="btn btn-chip sm" data-objs-page="prev"' + (v.page <= 1 ? ' disabled' : '') + '>' + esc(tr('上一页')) + '</button>' +
@@ -2233,7 +2233,7 @@ export function objEditScreenHtml(ref, content, edit, session, relatedHtml, brie
   const draftChips = s.drafts.length ? s.drafts.map((d, i) =>
     '<button type="button" class="btn btn-chip sm' + (i === s.active ? ' active' : '') + '" data-objs-draft="' + i + '">' + esc(tr('草稿 ') + (i + 1)) + '</button>').join(' ') : '';
   // #186 会话编辑面板重排（普通人视角）：单 tab 折叠（只有一个视图时不出 tab 条 chrome）、
-  // 输入全宽、发送/停止同排等高右对齐、草稿计数带词形（0 条不占位）、
+  // 输入全宽、发送/停止同排等高右对齐、草稿计数带形态（0 条不占位）、
   // disabled Apply 通栏灰条退役——无变更时 dock 收成一行细字条，有变更才展开主行动条。
   const right = '<div class="doc-collab">' +
     '<div class="agent-workspace-heading"><h2>' + esc(tr('对话编辑')) + '</h2>' +
@@ -2256,7 +2256,7 @@ export function objEditScreenHtml(ref, content, edit, session, relatedHtml, brie
 /** 路由入口：#/objlist（别名命中 ctx.route=objlist）= 清单屏；#/obj/:kind/:scope/:name = 单对象编辑。
  * opts.focusQ=搜索即时重绘后把光标还给搜索框（避免逐字输入丢焦点）。 */
 export function renderList(el, ctx, opts) {
-  // 离开编辑屏=停会话轮询（避免后台定时器在清单屏空转）。
+  // 离开编辑屏=停会话轮询（避免后台定时器在清单屏空运行）。
   objSessionState.forEach((s) => { if (s.timer) { clearInterval(s.timer); s.timer = null; } });
   const shared = sharedScopeOf();
   if (shared !== undefined && !(ctx && ctx.params && ctx.params.scope)) listUiState.scope = shared;
@@ -2567,7 +2567,7 @@ export async function renderEditor(el, ctx, ref) {
       '<section class="workspace-surface scheme-design-section" data-mode-sources></section>');
     void showModeSources(el,ctx,ref,loadYaml(display)?.spec || {});
   }
-  /* Scheme 展示组件 mount：YAML 现解析（坏 YAML=诚实词形），结构化行=flattenSchemeFields。 */
+  /* Scheme 展示组件 mount：YAML 现解析（坏 YAML=诚实形态），结构化行=flattenSchemeFields。 */
   const svMount = el.querySelector('[data-scheme-view-mount]');
   if (svMount) {
     const svTree = loadYaml(display);
@@ -2604,7 +2604,7 @@ export async function renderEditor(el, ctx, ref) {
 }
 
 /** #304：Scheme 编辑器侧栏「可调字段元信息」注水（GET /v1/scheme/tunable——独立页退役后
- * 同一面数据复用为元信息提示）。失败=诚实错误词形原位呈现。 */
+ * 同一面数据复用为元信息提示）。失败=诚实错误形态原位呈现。 */
 async function hydrateTunableMeta(el, ctx) {
   const slot = el.querySelector('[data-scheme-tunable-meta]');
   if (!slot || !ctx || !ctx.api || typeof ctx.api.request !== 'function') return;
@@ -2640,7 +2640,7 @@ function paintEditorPanel(el, ctx, ref, st) {
   if (draftsBox) {
     const chips = session.drafts.map((d, i) =>
       '<button type="button" class="btn btn-chip sm' + (i === session.active ? ' active' : '') + '" data-objs-draft="' + i + '">' + esc(tr('草稿 ') + (i + 1)) + '</button>').join(' ');
-    // #186：重绘路径与首绘同词形——计数带单位（0 条不渲染）、无变更=dock 细条不出 disabled 主按钮。
+    // #186：重绘路径与首绘同形态——计数带单位（0 条不渲染）、无变更=dock 细条不出 disabled 主按钮。
     draftsBox.innerHTML = (session.drafts.length
       ? '<span class="draft-count small faint" data-objs-draft-n>' + esc(session.drafts.length + tr(' 条草稿')) + '</span>' : '') + chips +
       (session.changed ? '<div class="mt-2 mh-220 kit-scroll">' + renderDiff(session.lines, 40) + '</div>' : '');
@@ -2758,7 +2758,7 @@ async function applySessionDraft(el, ctx, ref, st) {
   const session = objSessionModelOf(st.rows, st.cur, st.active, st.saved, st.format);
   if (!session.changed) return;
   /* #304/#316：design 先行闸 kind（Workflow/Scheme）同款确认词（applyAckBodyHtml 单源——
-   * 词形/缺省锚统一在 objects-create-gate.js）。勾选框状态在 confirmModal 落 DOM 后读。 */
+   * 形态/缺省锚统一在 objects-create-gate.js）。勾选框状态在 confirmModal 落 DOM 后读。 */
   const ackBody = applyAckBodyHtml(ref.kind);
   let designAck = false;
   const confirmP = confirmModal({
@@ -2788,7 +2788,7 @@ async function applySessionDraft(el, ctx, ref, st) {
   const msg = (t) => { const n = el.querySelector('[data-objs-msg]'); if (n) n.textContent = String(t || ''); };
   if (!r.ok) {
     let m = tr('Apply 失败：') + String(r.error || r.status) + (r.status === 409 ? tr('（版本已变——请重新进页面）') : '');
-    /* #304/#316：design-first 409=给出设计文档落稿出口（全闸 kind 同款），不静默。 */
+    /* #304/#316：design-first 409=给出设计文档写入出口（全闸 kind 同款），不静默。 */
     if (r.status === 409 && r.data && r.data.reason === 'design-first') {
       const dd = (r.data.designDoc && (r.data.designDoc.repo + '/' + r.data.designDoc.path)) || designDocDefaultFor(ref.kind);
       m = tr('design 先行：') + String(ref.kind) + tr(' 改动默认必须先触发改设计文档——') +
@@ -2800,7 +2800,7 @@ async function applySessionDraft(el, ctx, ref, st) {
   }
   const saved = tr('已保存版本 ') + String(r.data?.rv ?? '') +
     (r.data?.schemeUpdated ? ' · ' + tr('scheme 已热刷新（Replace 内存态）') : '');
-  invalidateBrief(ref.kind, ref.scope || 'global', ref.name); // #188：Apply 落库=doc 变更——简介缓存末步失效，重进按新 rv 重生成
+  invalidateBrief(ref.kind, ref.scope || 'global', ref.name); // #188：Apply 入库=doc 变更——简介缓存末步失效，重进按新 rv 重生成
   st.drafts = []; st.active = 0; st.rows = []; st.saved = '';
   await renderEditor(el, ctx, ref);
   msg(saved);
@@ -2923,7 +2923,7 @@ async function createProvider(el, ctx, slot) {
 }
 
 /** Agent 默认 Provider 绑定（scheme Agent spec.defaultProvider）——R-UX-10 二次收紧：
- * 默认=只读现势一行（值+修改按钮）；表单编辑收「修改绑定」弹窗（手改降级通路）。
+ * 默认=只读当前一行（值+修改按钮）；表单编辑收「修改绑定」弹窗（手改降级通路）。
  * 现读对象 YAML defaultProvider 行→下拉选在册 Provider→apply 更新（rv 乐观锁）。 */
 async function hydrateAgentProviderBinding(el, ctx, ref) {
   const slot = el.querySelector('[data-agent-binding]');

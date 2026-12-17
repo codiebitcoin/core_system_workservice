@@ -1,9 +1,9 @@
 // parentbatch227.go —— gh-issue-trigger 父 run 级去重与批次指纹（issue #227）。
 //
-// 活体（2026-12-01 13:21:45Z）：GhIssueEvent 即时入口与 timer resync 同时到点，各自起
-// 一个父 run（945/946），再各自扇出同一批 issue 的子链（#221 同时有 966/967 两条子 run）。
+// 实际（2026-12-01 13:21:45Z）：GhIssueEvent 即时入口与 timer resync 同时到点，各自起
+// 一个父 run（945/946），再各自派发同一批 issue 的子流程（#221 同时有 966/967 两条子 run）。
 // 事件级 dedup（scheme ingest.dedup window=10m）只按单 issue 键去重，不覆盖父 run；
-// 父 run 的 DedupKey 仍是单 issue 词形，观测面也看不出两父是否同批。
+// 父 run 的 DedupKey 仍是单 issue 形态，观测面也看不出两父是否同批。
 //
 // 本节补两个确定性面：
 //   - 父 run 级去重：同 workflow（gh-issue-trigger）+ 同仓库 + 窗口内在途父 run 已存在时，
@@ -42,7 +42,7 @@ func (r *RunLog) parentDedupWindow() time.Duration {
 }
 
 // repoAnchorOfInvolved involved → Repository/<scope>/<repo> 仓库锚（去掉 #<issue> 尾段）。
-// 非 Repository 词形（timer run 的 Workflow/global/...）返回空串=仓库未知。
+// 非 Repository 形态（timer run 的 Workflow/global/...）返回空串=仓库未知。
 func repoAnchorOfInvolved(involved string) string {
 	if !strings.HasPrefix(involved, "Repository/") {
 		return ""
@@ -71,7 +71,7 @@ func (r *RunLog) joinGhIssueBatchLocked(wf string, rec TriggerRecord) (int64, st
 	}
 	// issue #230：无 issue 尾段的 Repository 批事件不参与父 run join——它的分组键是自身
 	// dedupKey（不同键=不同批次）；先由 dedupBatchEventLocked 分桶，再到这里放行/吞掉。
-	// timer 入口（involved=Workflow/...，非 Repository 词形）仍按 #227 join 在途父 run。
+	// timer 入口（involved=Workflow/...，非 Repository 形态）仍按 #227 join 在途父 run。
 	if batchRepoInvolved(rec.Involved) {
 		return 0, ""
 	}

@@ -4,11 +4,11 @@
 // 毫秒级 200。根因=聚合链在请求路径上同步触碰引擎热锁（TriggerHub.mu/RunLog.mu）与
 // 全量扫描；引擎写路径锁内 IO 滞留时所有 State() 读面无限期阻塞。
 //
-// 本测试用「face 永久阻塞」假面复现同一词形（读面调用永不返回=引擎锁被占住的等价模拟），
-// 断言修复词形三件事：
+// 本测试用「face 永久阻塞」假面复现同一形态（读面调用永不返回=引擎锁被占住的等价模拟），
+// 断言修复形态三件事：
 //  1. 死锁回归红线：face 全部永久阻塞时 GET /v1/workflows 仍须 ≤1s 出响应（旧实现=挂死）；
-//  2. 冷启动词形：超预算响应为 200 + stale:true + 行集不编造（count=0）；
-//  3. 快照词形：后台首刷完成（快面）后同 handler 出全量载荷（count>0 且 stale=false）。
+//  2. 冷启动形态：超预算响应为 200 + stale:true + 行集不编造（count=0）；
+//  3. 快照形态：后台首刷完成（快面）后同 handler 出全量载荷（count>0 且 stale=false）。
 package apiserver
 
 import (
@@ -42,7 +42,7 @@ func (f blockingObjects) List(_ context.Context, _, _ string) ([]*repository.Obj
 	return nil, nil
 }
 
-// blockingRuns run 投影面永久阻塞（State() 同 RunLog.mu——产线挂死同款词形）。
+// blockingRuns run 投影面永久阻塞（State() 同 RunLog.mu——产线挂死同款形态）。
 type blockingRuns struct{}
 
 func (blockingRuns) State() workflow.RunState {
@@ -50,7 +50,7 @@ func (blockingRuns) State() workflow.RunState {
 	return workflow.RunState{}
 }
 
-// blockingEventLog 分组计数面永久阻塞（GroupEvents 全量扫描——产线挂死第二词形）。
+// blockingEventLog 分组计数面永久阻塞（GroupEvents 全量扫描——产线挂死第二形态）。
 type blockingEventLog struct{}
 
 func (blockingEventLog) QueryEvents(opslog.EventQuery) ([]opslog.EventLog, error) {
@@ -122,21 +122,21 @@ func TestWorkflowsFaceDeadlockRegression(t *testing.T) {
 		fakeTriggers{}, blockingRuns{}, nil, nil, nil,
 		WithEventLog(blockingEventLog{}), WithApplyLog(blockingApplyLog{})))
 	defer ts.Close()
-	gate.Store(true) // 装配完成即开闸：此后读面全部阻塞（被测词形）
+	gate.Store(true) // 装配完成即开闸：此后读面全部阻塞（被测形态）
 
 	// 阻塞闸已开（gate.Store(true)）：后台首刷滞留在阻塞 face 里——保证断言时快照确实未就绪
-	//（测的是死锁词形不是竞态窗口）。
+	//（测的是死锁形态不是竞态窗口）。
 
 	body := getWorkflowsBody(t, ts, time.Second)
 	if stale, _ := body["stale"].(bool); !stale {
-		t.Fatalf("阻塞词形应 stale:true（诚实缺面），got %v", body)
+		t.Fatalf("阻塞形态应 stale:true（诚实缺面），got %v", body)
 	}
 	if cnt, _ := body["count"].(float64); int(cnt) != 0 {
-		t.Fatalf("阻塞词形行集不得编造（count 期望 0），got %v", body["count"])
+		t.Fatalf("阻塞形态行集不得编造（count 期望 0），got %v", body["count"])
 	}
 }
 
-// TestWorkflowsFaceSnapshotServes 快照词形：faces 正常时后台首刷完成，handler 出全量载荷
+// TestWorkflowsFaceSnapshotServes 快照形态：faces 正常时后台首刷完成，handler 出全量载荷
 // （count>0、stale=false、cachedAt 代际键在位）——console workflows 清单页恢复毫秒级可用。
 func TestWorkflowsFaceSnapshotServes(t *testing.T) {
 	sch := testCacheScheme(t)
@@ -163,7 +163,7 @@ func TestWorkflowsFaceSnapshotServes(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	if cnt, _ := body["count"].(float64); int(cnt) <= 0 {
-		t.Fatalf("快照词形应含行集（count>0），got %v", body["count"])
+		t.Fatalf("快照形态应含行集（count>0），got %v", body["count"])
 	}
 	if _, ok := body["cachedAt"]; !ok {
 		t.Fatalf("快照载荷缺 cachedAt 代际键")
@@ -181,5 +181,5 @@ func (blockingApplyLog) QueryApplies(string, int) ([]opslog.ApplyLog, error) {
 	return nil, nil
 }
 
-// 防御性编译闸：refreshing 词形字段不被意外删除（冷启动 stale 词形的对子键）。
+// 防御性编译闸：refreshing 形态字段不被意外删除（冷启动 stale 形态的对子键）。
 var _ = atomic.Bool{}

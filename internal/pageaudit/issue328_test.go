@@ -1,5 +1,5 @@
 // issue328_test.go —— #328 功能性审计规则化落地的完整锚测：
-// ① auditKind / navSequence / stateProbe 声明面词形归一与过滤；
+// ① auditKind / navSequence / stateProbe 声明面形态归一与过滤；
 // ② 28368 functional 审计回归稳定报出两条 P0（R-UX-15 已放行仍显示挂起 + R-UX-16 无审批入口）；
 // ③ 既有 visual 审计不回归（auditKind 缺省 both、visual 仅视觉判据且不抢显式 flows）。
 package pageaudit
@@ -118,7 +118,7 @@ func TestIssue328_StateProbeFiltering(t *testing.T) {
 
 	// 只探测 suspendWhy 与 grantEvents → 不应泄露未请求的 pendingApprovals / nodeReached。
 	part := metricsJSONForProbe(m, []string{"suspendWhy", "grantEvents"})
-	if !strings.Contains(part, "挂起因由") || !strings.Contains(part, "已发生放行事件") || !strings.Contains(part, "grant-memory") {
+	if !strings.Contains(part, "挂起原因") || !strings.Contains(part, "已发生放行事件") || !strings.Contains(part, "grant-memory") {
 		t.Fatalf("stateProbe 应注入请求的键:\n%s", part)
 	}
 	if strings.Contains(part, "待审批项数") || strings.Contains(part, "节点到达数") {
@@ -127,7 +127,7 @@ func TestIssue328_StateProbeFiltering(t *testing.T) {
 
 	// 全四键探测 → 四项全出。
 	full := metricsJSONForProbe(m, []string{"suspendWhy", "grantEvents", "pendingApprovals", "nodeReached"})
-	for _, want := range []string{"挂起因由", "已发生放行事件", "待审批项数", "节点到达数"} {
+	for _, want := range []string{"挂起原因", "已发生放行事件", "待审批项数", "节点到达数"} {
 		if !strings.Contains(full, want) {
 			t.Fatalf("stateProbe 完整探测缺少 %q:\n%s", want, full)
 		}
@@ -257,7 +257,7 @@ render();
 	if !gotStateP0 || !gotActionP0 {
 		t.Fatalf("functional 28368 回归缺 P0（stateP0=%v actionP0=%v），findings=%+v", gotStateP0, gotActionP0, res.Findings)
 	}
-	for _, want := range []string{"挂起因由", "已发生放行事件", "grant-memory", "待审批项数", "节点到达数", "R-UX-15", "R-UX-16", "R-UX-17"} {
+	for _, want := range []string{"挂起原因", "已发生放行事件", "grant-memory", "待审批项数", "节点到达数", "R-UX-15", "R-UX-16", "R-UX-17"} {
 		if !strings.Contains(judge.user, want) {
 			t.Fatalf("functional VLM 提示词缺 %q:\n%s", want, judge.user)
 		}

@@ -1,5 +1,5 @@
 // transcript-map.test.mjs —— 会话屏 v4（C 批）纯函数锚：转录映射（mapTranscript/blocksOf）、
-// 增量分派（nextBatch/nodeKey）、steer|queue 判别（modeForState）、活体行词形（liveRowHtml）、
+// 增量分派（nextBatch/nodeKey）、steer|queue 判别（modeForState）、实际行形态（liveRowHtml）、
 // 会话行分组与未读（sessionRowHtml/dayGroupOf/sessionsHtml）、空态示例（emptyStateHtml）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -43,7 +43,7 @@ test('mapTranscript：compact-checkpoint 不渲染 ∧ 非 user 源=notice 行 �
 
 /* ---------- D 批（2026-11-27：chat-ds.md 对账锚） ---------- */
 
-test('D1 轮触发行：turn/start 后首条注入=trigger 词形（tool-jobs→后台任务状态更新）', () => {
+test('D1 轮触发行：turn/start 后首条注入=trigger 形态（tool-jobs→后台任务状态更新）', () => {
   const nodes = mapTranscript([
     { seq: 1, type: 'turn/start', data: { turn: 1 } },
     { seq: 2, type: 'user/message', data: { source: { kind: 'tool-jobs', form: 'notice', summary: 'bash (sleep 120) finished [status: completed]' }, content: [{ type: 'text', text: 'background job j1 finished [status: completed]. Output:\nALL DONE' }] } },
@@ -79,7 +79,7 @@ test('D2 注入行：notice form 摘要 ≤120 ∧ producer 标签', () => {
   assert.equal(n.producer, 'my-plug')
 })
 
-test('D3 轮汇总：已完成，用时 ∧ 失败/停止/max-tokens 词形', () => {
+test('D3 轮汇总：已完成，用时 ∧ 失败/停止/max-tokens 形态', () => {
   const nodes = mapTranscript([
     { seq: 1, type: 'turn/start', data: { turn: 1 }, time: 1000 },
     { seq: 2, type: 'assistant/message', data: { content: [{ type: 'text', text: 'hi' }] }, time: 2000 },
@@ -88,7 +88,7 @@ test('D3 轮汇总：已完成，用时 ∧ 失败/停止/max-tokens 词形', ()
   const tail = nodes.find((n) => n.kind === 'turntail')
   assert.ok(tail, 'turn/end → turntail 节点')
   assert.equal(tail.durationMs, 104000)
-  assert.ok(turnTailOf(tail.reason, tail.durationMs).word.includes('已完成，用时'), '词形=已完成，用时')
+  assert.ok(turnTailOf(tail.reason, tail.durationMs).word.includes('已完成，用时'), '形态=已完成，用时')
   assert.equal(turnTailOf('complete', 104000).word, '已完成，用时 1分44秒')
   assert.equal(turnTailOf('complete', 500).word, '已完成', '<1s 无用时段')
   assert.equal(turnTailOf('interrupted', 0).word, '已结束')
@@ -109,7 +109,7 @@ test('D4 待办：todo/write → todo 节点 ∧ {done}/{total} 模型', () => {
   assert.deepEqual(todoModel(null), { rows: [], done: 0, total: 0, active: '' })
 })
 
-test('D5+病根：tool/result 结果词形=message.content 块 ∧ error→失败态 ∧ meta.stopped→已结束', () => {
+test('D5+病根：tool/result 结果形态=message.content 块 ∧ error→失败态 ∧ meta.stopped→已结束', () => {
   const nodes = mapTranscript([
     { seq: 1, type: 'tool/call', data: { callId: 'c1', name: 'bash', arguments: '{"command":"ls"}' } },
     { seq: 2, type: 'tool/result', data: { callId: 'c1', message: { role: 'tool', content: [{ type: 'text', text: 'file1\nfile2' }] } } },
@@ -122,7 +122,7 @@ test('D5+病根：tool/result 结果词形=message.content 块 ∧ error→失�
   ])
   const byId = Object.fromEntries(nodes.filter((n) => n.kind === 'tool').map((n) => [n.summary, n]))
   assert.equal(byId['ls'].state, 'ok')
-  assert.equal(byId['ls'].result, 'file1\nfile2', '结果词形=message.content 块（2026-11-27 执行中卡死病根）')
+  assert.equal(byId['ls'].result, 'file1\nfile2', '结果形态=message.content 块（2026-11-27 执行中卡死病根）')
   assert.equal(byId['x'].state, 'error')
   assert.equal(byId['sleep'].state, 'stopped')
   assert.equal(byId['exit3'].state, 'error', 'bash 退出码≠0=失败态（上游 terminalFailed 同族）')
@@ -146,7 +146,7 @@ test('D6/D7 专名标题+关键参数摘要+meta 计数', () => {
   assert.equal(metaSummary('web_fetch', { statusCode: 200 }), 'HTTP 200')
 })
 
-test('D10 用量：usage 求和 ∧ 明细词形', () => {
+test('D10 用量：usage 求和 ∧ 明细形态', () => {
   const u = { inputTokens: 100, outputTokens: 40, cacheReadTokens: 10, cacheWriteTokens: 1, reasoningTokens: 7 }
   assert.equal(usageTotal(u), 151)
   assert.equal(usageTotal(null), 0)
@@ -164,7 +164,7 @@ test('D13 时钟：当天 HH:MM ∧ 同年 M月D日 ∧ 跨年 Y年M月D日', ()
   assert.equal(formatClock(0, now.getTime()), '')
 })
 
-test('blocksOf：text/reasoning 拼接 ∧ tool-call 参数词形（string 透传/object 序列化）', () => {
+test('blocksOf：text/reasoning 拼接 ∧ tool-call 参数形态（string 透传/object 序列化）', () => {
   const b = blocksOf([
     { type: 'text', text: 'a' }, { type: 'text', text: 'b' },
     { type: 'reasoning', text: 'r' },
@@ -209,20 +209,20 @@ test('modeForState：running=true→steer（立即注入）∧ 其余→queue（
   assert.equal(modeForState('x'), 'queue')
 })
 
-/* ---------- C-03 活体行词形 ---------- */
+/* ---------- C-03 实际行形态 ---------- */
 
-test('liveRowHtml：非 running=空 ∧ running 带工具词形+耗时 ∧ queueDepth chip', () => {
+test('liveRowHtml：非 running=空 ∧ running 带工具形态+耗时 ∧ queueDepth chip', () => {
   assert.equal(liveRowHtml(null), '')
   assert.equal(liveRowHtml({ running: false }), '')
   const live = liveRowHtml({ running: true, currentTool: 'read', currentToolSince: Date.now() - 5000, queueDepth: 2 })
-  assert.ok(live.includes('chat-live'), '活体行容器词形')
+  assert.ok(live.includes('chat-live'), '实际行容器形态')
   assert.ok(live.includes('read'), '工具名在册')
-  assert.ok(live.includes('秒'), '耗时词形在册')
+  assert.ok(live.includes('秒'), '耗时形态在册')
   assert.ok(live.includes('排队 2'), '队列深度 chip')
   const steer = liveRowHtml({ running: true, steerDepth: 1 })
-  assert.ok(steer.includes('追加 1'), 'steer 深度 chip（词形=追加，黑话「插话/steer」不上界面）')
+  assert.ok(steer.includes('追加 1'), 'steer 深度 chip（形态=追加，黑话「插话/steer」不上界面）')
   const bare = liveRowHtml({ running: true })
-  assert.ok(bare.includes('深度求索中'), '无工具=深度求索中泛词形（D 批上游对齐）')
+  assert.ok(bare.includes('深度求索中'), '无工具=深度求索中泛形态（D 批上游对齐）')
 })
 
 /* ---------- C-06 会话行（未读点/分组） ---------- */
@@ -236,40 +236,40 @@ test('dayGroupOf：today（今日历日内）∧ earlier（更旧/无效值）',
   assert.equal(dayGroupOf(0, now), 'earlier')
 })
 
-test('sessionRowHtml：active 词形 ∧ 未读点（updatedAt>highwater 且非当前）∧ 运行中 chip', () => {
+test('sessionRowHtml：active 形态 ∧ 未读点（updatedAt>highwater 且非当前）∧ 运行中 chip', () => {
   const now = Date.now()
   const s = { sessionId: 's-1', updatedAt: now - 60000, running: true, blank: false }
   const row = sessionRowHtml(s, '', new Map())
   assert.ok(row.includes('data-sess-pick="s-1"'), 'pick 锚')
   assert.ok(row.includes('chat-dot live'), '运行中=live 点')
-  assert.ok(row.includes('运行中'), '运行中 chip 词形')
+  assert.ok(row.includes('运行中'), '运行中 chip 形态')
   const unread = sessionRowHtml({ sessionId: 's-2', updatedAt: now, running: false, blank: false }, 's-1', new Map())
   assert.ok(unread.includes('chat-dot unread'), '未读=accent 点')
   const seen = sessionRowHtml({ sessionId: 's-3', updatedAt: now, running: false, blank: false }, 's-1', new Map([['s-3', now + 1]]))
-  assert.ok(seen.includes('chat-dot"'), '已见=默认点（无 unread 词形）')
+  assert.ok(seen.includes('chat-dot"'), '已见=默认点（无 unread 形态）')
   const active = sessionRowHtml({ sessionId: 's-4', updatedAt: now, running: false, blank: false }, 's-4', new Map())
-  assert.ok(active.includes(' active'), '当前会话 active 词形')
+  assert.ok(active.includes(' active'), '当前会话 active 形态')
 })
 
-test('sessionsHtml：today/earlier 分组头 ∧ 空清单诚实词形', () => {
+test('sessionsHtml：today/earlier 分组头 ∧ 空清单诚实形态', () => {
   const now = Date.now()
   const html = sessionsHtml([
     { sessionId: 'new', updatedAt: now - 60000 },
     { sessionId: 'old', updatedAt: now - 40 * 24 * 3600 * 1000 },
   ], '', new Map())
-  assert.ok(html.includes('今天') && html.includes('更早'), '分组头词形')
+  assert.ok(html.includes('今天') && html.includes('更早'), '分组头形态')
   assert.ok(html.includes('data-sess-pick="new"') && html.includes('data-sess-pick="old"'), '两行都在')
-  assert.ok(sessionsHtml([], '', new Map()).includes('还没有会话'), '空清单词形')
+  assert.ok(sessionsHtml([], '', new Map()).includes('还没有会话'), '空清单形态')
   assert.ok(sessionsHtml(null, '', new Map()).includes('还没有会话'))
 })
 
 /* ---------- C-10 空态示例 ---------- */
 
-test('emptyStateHtml：问候 + 示例 chips（三问 + 更多示例，data-cc-sample 真实可发词形）', () => {
+test('emptyStateHtml：问候 + 示例 chips（三问 + 更多示例，data-cc-sample 真实可发形态）', () => {
   const html = emptyStateHtml()
   const hits = html.match(/data-cc-sample/g) || []
   assert.equal(hits.length, 11, '示例 chips=三问 3 + 更多示例 8')
-  assert.ok(html.includes('chat-empty-hi'), '问候词形')
+  assert.ok(html.includes('chat-empty-hi'), '问候形态')
 })
 
 /* ---------- 2026-11-27 bug 回归锚 ---------- */

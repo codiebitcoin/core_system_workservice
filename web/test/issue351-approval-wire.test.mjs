@@ -2,9 +2,9 @@
  * ① api.eventPub 双通路——直连部署先打 POST v1/events（主体随请求体声明）；404/405
  *   才回退宿主 /core-console/event-pub；权限拒绝/载荷错误不换通道（不静默）。
  * ② escalate-pause 挂起 run（suspendWhy=escalate ∧ phase=Paused）被审批面认领：
- *   isApprovalGate=true → pendingItems 计数含该态 → run 详情审批区出待批词形+批准按钮，
- *   不再写「本 run 没有审批闸」误导词形。
- * ③ welcome 批闸动作显式回执：成功=行翻转+已决台账指引；失败=红字+引擎因由（源码锚）。 */
+ *   isApprovalGate=true → pendingItems 计数含该态 → run 详情审批区出待批形态+批准按钮，
+ *   不再写「本 run 没有审批闸」误导形态。
+ * ③ welcome 批闸动作显式回执：成功=行翻转+已决登记表指引；失败=红字+引擎原因（源码锚）。 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -17,7 +17,7 @@ import { setLocale } from '../src/core/i18n.js';
 setLocale('zh');
 const read = (p) => readFileSync(new URL('../src/' + p, import.meta.url), 'utf8');
 
-/* escalate-pause 挂起 run（run 29100 词形：builtin-devops-core 升级挂起等人工裁决）。 */
+/* escalate-pause 挂起 run（run 29100 形态：builtin-devops-core 升级挂起等人工裁决）。 */
 const escRun = {
   run: 29100, workflow: 'builtin-devops-core', owner: 'global',
   status: 'suspended', phase: 'Paused', suspendWhy: 'escalate',
@@ -89,23 +89,23 @@ test('#351 escalate-pause 挂起被审批面认领：isApprovalGate=true + pendi
   assert.equal(String(runItems[0].run.run), '29100');
 });
 
-test('#351 run 详情审批区：escalate-pause 出待批词形+批准按钮，不再写「没有审批闸」', () => {
+test('#351 run 详情审批区：escalate-pause 出待批形态+批准按钮，不再写「没有审批闸」', () => {
   const a = runApprovalStateOf(escRun, storeOf());
   assert.equal(a.state, 'pending');
   assert.equal(a.canAct, true);
   const html = runApprovalSectionHtml(escRun, storeOf());
   assert.match(html, /批准继续/);
-  assert.equal(html.includes('本 run 没有审批闸'), false, '误导词形只对真无闸 run 显示');
-  assert.match(html, /升级挂起待批/, 'escalate 词形给出「批准后会发生什么」指引');
-  // 非闸 run 仍如实显示无闸词形
+  assert.equal(html.includes('本 run 没有审批闸'), false, '误导形态只对真无闸 run 显示');
+  assert.match(html, /升级挂起待批/, 'escalate 形态给出「批准后会发生什么」指引');
+  // 非闸 run 仍如实显示无闸形态
   const plain = { run: 1, workflow: 'timer-wf', owner: 'global', status: 'running', phase: 'Plan' };
   assert.match(runApprovalSectionHtml(plain, storeOf([], [plain])), /没有审批闸/);
 });
 
-test('#351 源码锚：welcome 批闸成功=行翻转+台账指引、失败=红字因由；api 双通路接线', () => {
+test('#351 源码锚：welcome 批闸成功=行翻转+登记表指引、失败=红字原因；api 双通路接线', () => {
   const welcome = read('screens/welcome.js');
   assert.match(welcome, /已批准（ApprovalGranted 已发布）/, '成功回执=行翻转');
-  assert.match(welcome, /批准失败/, '失败=显式红词形，禁止静默');
+  assert.match(welcome, /批准失败/, '失败=显式红形态，禁止静默');
   assert.match(welcome, /ctx\.api\.eventPub\(\{\s*type,\s*involved/, '批闸动作走 eventPub（双通路已接线）');
   const api = read('core/api.js');
   assert.match(api, /request\('v1\/events'/, 'eventPub 直连 v1/events 优先');

@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// TestRouteMode #407 对话三模式（R-UX-16）：入口默认裸对话；显式声明恒优先；纠正词形
+// TestRouteMode #407 对话三模式（R-UX-16）：入口默认裸对话；显式声明恒优先；纠正形态
 // 一句话改判；kind 显式=edit-doc；kind 空=chat-direct（禁止默认挂改文档 session）。
 func TestRouteMode(t *testing.T) {
 	cases := []struct {

@@ -140,7 +140,7 @@ test('workflowStudioHtml & buildWorkflowYaml：执行单元三型、节点可加
   assert.equal(cfg.immutableNodes, false, '节点拓扑可加删（我要加节点/去掉验收节点）')
   assert.equal(cfg.undeletable, true, '内置禁止删除')
   assert.equal(cfg.bugDocPolicy, 'invalidate', '临时 BugDoc 默认策略为标记失效归档')
-  // 执行单元三型（connectops/agent/service + gate 控制节点；旧 session 词形退役）
+  // 执行单元三型（connectops/agent/service + gate 控制节点；旧 session 形态退役）
   const byName = Object.fromEntries(cfg.phases.map((n) => [n.name, n]))
   assert.equal(byName['doc-apply'].unit, 'agent', 'doc-apply=判断执行单元 agent')
   assert.equal(byName['developer-system'].unit, 'service', 'developer-system=service 调目标系统')
@@ -170,7 +170,7 @@ test('workflowStudioHtml & buildWorkflowYaml：执行单元三型、节点可加
   assert.match(html, /data-node-tbody/, '设计表行集可重渲染')
   // 相位链图（多起点/条件分叉边/侧轨虚线）
   assert.match(html, /wf-graph/, '相位链=图渲染')
-  assert.match(html, /wf-graph-elabel/, '条件分叉边带 on 词形标签')
+  assert.match(html, /wf-graph-elabel/, '条件分叉边带 on 形态标签')
   assert.match(html, /entry:DocApplied/, '入口条件边标签')
   assert.match(html, /worth_fixing/, 'LLM 判断分支标签')
   assert.match(html, /retry-develop/, '验收打回分支标签')

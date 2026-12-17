@@ -1,7 +1,7 @@
 // issue463_envtoken_subject_test.go —— #463 回归：env-token 会话主体投影。
 //
 // 生产面 bug：env-token（core_token cookie / Bearer）请求过统一认证闸却拿不到
-// X-Core-Subject 角色投影——审批批准 DesignDoc 落稿（core/design-docs write）与
+// X-Core-Subject 角色投影——审批批准 DesignDoc 写入（core/design-docs write）与
 // workflow 停用（global write）双双被拒。修复后 token 在账=全权会话
 // （user/global/env-token + global/admin，与 envTokenMeAccount 口径同源）。
 package apiserver

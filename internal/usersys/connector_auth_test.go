@@ -1,7 +1,7 @@
-// connector_auth_test.go —— stand-user-system#3 回归：tokenRefs connector: 词形实时认证。
+// connector_auth_test.go —— stand-user-system#3 回归：tokenRefs connector: 形态实时认证。
 // 覆盖：命中（非 error=会话签发）、connector 报错=401 不 fallback、face 缺席=fail-closed、
-// 词形不合规不外呼、got 空=不外呼、与 secret:/env: 词形共存零翻转、SplitRefs 分拣、
-// SplitConnectorRef 词形闸。
+// 形态不合规不外呼、got 空=不外呼、与 secret:/env: 形态共存零翻转、SplitRefs 分拣、
+// SplitConnectorRef 形态闸。
 package usersys
 
 import (
@@ -63,10 +63,10 @@ func TestLoginConnectorRefErrorIsUnauthorized(t *testing.T) {
 		nil, []string{RefConnector + "connectops-ldap:user-auth"}); !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("connector 报错=401 fail-closed，实得 %v", err)
 	}
-	// 绝不 fallback 放行：多词形全不命中仍拒绝
+	// 绝不 fallback 放行：多形态全不命中仍拒绝
 	if _, err := l.LoginRefs(st, "user/global/builtin-user", "pw", time.Now(),
 		nil, []string{RefConnector + "connectops-ldap:user-auth", RefConnector + "other:op"}); !errors.Is(err, ErrUnauthorized) {
-		t.Fatalf("多词形全败应 401，实得 %v", err)
+		t.Fatalf("多形态全败应 401，实得 %v", err)
 	}
 }
 
@@ -84,14 +84,14 @@ func TestLoginConnectorRefWordShape(t *testing.T) {
 	fc := &fakeConnectorAuth{allow: map[string]error{"connectops-ldap/user-auth": nil}}
 	l := New(WithConnectorAuth(fc))
 	now := time.Now()
-	// 词形不合规=不外呼不命中
+	// 形态不合规=不外呼不命中
 	for _, bad := range []string{"connector:nocolon", "connector:a:b:c", "connector::op", "connector:name:"} {
 		if _, err := l.LoginRefs(st, "user/global/builtin-user", "pw", now, nil, []string{bad}); !errors.Is(err, ErrUnauthorized) {
-			t.Fatalf("词形 %q 应不命中，实得 %v", bad, err)
+			t.Fatalf("形态 %q 应不命中，实得 %v", bad, err)
 		}
 	}
 	if len(fc.calls) != 0 {
-		t.Fatalf("不合规词形不得外呼: %v", fc.calls)
+		t.Fatalf("不合规形态不得外呼: %v", fc.calls)
 	}
 	// got 空=不外呼（且两清单全空/值全空→ErrNoCredentials 语义保持）
 	if _, err := l.Login(st, "user/global/builtin-user", "", now, nil); !errors.Is(err, ErrNoCredentials) {
@@ -115,7 +115,7 @@ func TestLoginConnectorRefCoexistsWithSecretEnv(t *testing.T) {
 	vals, conn := SplitRefs(refs)
 	// secret 值命中路径零翻转
 	if _, err := l.LoginRefs(st, "user/global/builtin-user", "val-console", now, ParseRefs(res{}, vals), conn); err != nil {
-		t.Fatalf("secret:/env: 既有词形应零翻转: %v", err)
+		t.Fatalf("secret:/env: 既有形态应零翻转: %v", err)
 	}
 	// secret 未命中但 connector 命中
 	fc.allow["connectops-ldap/user-auth"] = nil
@@ -131,11 +131,11 @@ func TestLoginConnectorRefCoexistsWithSecretEnv(t *testing.T) {
 
 func TestSplitConnectorRef(t *testing.T) {
 	if n, op, ok := SplitConnectorRef("connector:connectops-ldap:user-auth"); !ok || n != "connectops-ldap" || op != "user-auth" {
-		t.Fatalf("合规词形解析错: %q %q %v", n, op, ok)
+		t.Fatalf("合规形态解析错: %q %q %v", n, op, ok)
 	}
 	for _, bad := range []string{"secret:x", "env:y", "connector:", "connector:a", "connector:a:b:c", "connector::op"} {
 		if _, _, ok := SplitConnectorRef(bad); ok {
-			t.Fatalf("词形 %q 应不合规", bad)
+			t.Fatalf("形态 %q 应不合规", bad)
 		}
 	}
 }

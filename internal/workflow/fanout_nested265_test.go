@@ -1,11 +1,11 @@
-// fanout_nested265_test.go —— issue #265：fanout-spawn 后嵌套子 run 不落库断点修复验收。
+// fanout_nested265_test.go —— issue #265：fanout-spawn 后嵌套子 run 不入库断点修复验收。
 //
 // 两面：
-//  1. 落库断言：嵌套/扇出 spawn 后子 run 行在挂接 Store 可 list（parentRun 锚在行上，
-//     父 run SubRuns 随写穿透落库）——启动恢复 loadRunRows 读得到子链；
-//  2. 重启恢复：同一 Store 重建 RunLog 后子 run 行仍可 list、父子链关系完整；
+//  1. 入库断言：嵌套/派发 spawn 后子 run 行在挂接 Store 可 list（parentRun 锚在行上，
+//     父 run SubRuns 随写穿透入库）——启动恢复 loadRunRows 读得到子流程；
+//  2. 重启恢复：同一 Store 重建 RunLog 后子 run 行仍可 list、父子流程关系完整；
 //  3. 断点补面：子 run 受理被拒（StartReason*）不再静默——父 run 升级挂起
-//     （blocked-with-cause=fanout-deferred 词形 + OnEscalate 上报）。
+//     （blocked-with-cause=fanout-deferred 形态 + OnEscalate 上报）。
 package workflow
 
 import (
@@ -41,8 +41,8 @@ func listRuns265(t *testing.T, s runtimestore.Store) []runtimestore.RunRow {
 	return rows
 }
 
-// TestNestedChildPersisted265AndRestart 落库断言 + 重启恢复：嵌套 spawn 后子 run 行在
-// store 可 list（parentRun 锚随行），进程重建（NewRunLog 同 Store）后子链不丢——重启后
+// TestNestedChildPersisted265AndRestart 入库断言 + 重启恢复：嵌套 spawn 后子 run 行在
+// store 可 list（parentRun 锚随行），进程重建（NewRunLog 同 Store）后子流程不丢——重启后
 // 子 run 续行推进仍能 join 父 run。
 func TestNestedChildPersisted265AndRestart(t *testing.T) {
 	store, err := runtimestore.Open("sqlite", "")
@@ -62,7 +62,7 @@ func TestNestedChildPersisted265AndRestart(t *testing.T) {
 		t.Fatalf("子 run parentRun 应=%d，得 %d", parent.Run, child.ParentRun)
 	}
 
-	// 落库断言①：子 run 行在 store 可 list，parentRun 锚随行。
+	// 入库断言①：子 run 行在 store 可 list，parentRun 锚随行。
 	rows := listRuns265(t, store)
 	var childRow, parentRow *runtimestore.RunRow
 	for i := range rows {
@@ -74,13 +74,13 @@ func TestNestedChildPersisted265AndRestart(t *testing.T) {
 		}
 	}
 	if childRow == nil {
-		t.Fatalf("嵌套子 run %d 行未落库（#265 断点复现）", child.Run)
+		t.Fatalf("嵌套子 run %d 行未入库（#265 断点复现）", child.Run)
 	}
 	if parentRow == nil {
-		t.Fatalf("父 run %d 行未落库", parent.Run)
+		t.Fatalf("父 run %d 行未入库", parent.Run)
 	}
 
-	// 重启恢复：同 Store 重建 RunLog——子/父行均可恢复，父子链关系在。
+	// 重启恢复：同 Store 重建 RunLog——子/父行均可恢复，父子流程关系在。
 	reborn := NewRunLog(&RunOptions{Specs: nestedSpecs(), Store: store})
 	st2 := reborn.State()
 	var rparent, rchild *RunRecord
@@ -94,7 +94,7 @@ func TestNestedChildPersisted265AndRestart(t *testing.T) {
 		}
 	}
 	if rparent == nil || rchild == nil {
-		t.Fatalf("重启恢复后父子行缺失：parent=%v child=%v", rparent != nil, rchild != nil)
+		t.Fatalf("重启恢复后父子记录缺失：parent=%v child=%v", rparent != nil, rchild != nil)
 	}
 	if rchild.ParentRun != parent.Run {
 		t.Fatalf("重启后子 run parentRun 锚应保留，得 %d", rchild.ParentRun)
@@ -103,7 +103,7 @@ func TestNestedChildPersisted265AndRestart(t *testing.T) {
 		t.Fatalf("重启后父 run SubRuns 应回填子 run %d: %+v", child.Run, rparent.SubRuns)
 	}
 
-	// 重启后子链可续：子 run 推进至 converged → 通知父 run join（fanout-complete 续行）。
+	// 重启后子流程可续：子 run 推进至 converged → 通知父 run join（fanout-complete 续行）。
 	for i := 0; i < 10; i++ {
 		reborn.Advance()
 		if idx := index265(reborn, child.Run); idx >= 0 && reborn.State().Runs[idx].Status == RunConverged {
@@ -117,7 +117,7 @@ func TestNestedChildPersisted265AndRestart(t *testing.T) {
 	}
 	rp := reborn.State().Runs[index265(reborn, parent.Run)]
 	if rp.Status != RunRunning || rp.Phase != "Reporting" {
-		t.Fatalf("重启后子链 join 应续行父 run Reporting/running: %+v", rp)
+		t.Fatalf("重启后子流程 join 应续行父 run Reporting/running: %+v", rp)
 	}
 }
 
@@ -132,7 +132,7 @@ func index265(runs *RunLog, id int64) int {
 	return -1
 }
 
-// disabledChildRules 开关判定面：developer-loop 锚 enabled=false（子 run 受理被拒词形）。
+// disabledChildRules 开关判定面：developer-loop 锚 enabled=false（子 run 受理被拒形态）。
 type disabledChildRules struct{}
 
 func (disabledChildRules) Enabled(name string) (bool, bool) {
@@ -141,7 +141,7 @@ func (disabledChildRules) Enabled(name string) (bool, bool) {
 
 // TestNestedChildRejected265Escalates 子 run 受理被拒（enabled=false 锚拦阻）不再静默：
 // 此前 StartChildRun 失败=静默 return，父 run join 永挂零留痕（run 25170-25237 实证的
-// 断点词形）。现升级挂起：SuspendWhy=escalate、blocked-with-cause 含 fanout-deferred +
+// 断点形态）。现升级挂起：SuspendWhy=escalate、blocked-with-cause 含 fanout-deferred +
 // 受理拒绝词、OnEscalate 上报，且 store 不留孤儿子 run 行。
 func TestNestedChildRejected265Escalates(t *testing.T) {
 	store, err := runtimestore.Open("sqlite", "")
@@ -164,7 +164,7 @@ func TestNestedChildRejected265Escalates(t *testing.T) {
 	select {
 	case reason := <-got:
 		if !strings.Contains(reason, "fanout-deferred") || !strings.Contains(reason, StartReasonDisabled) {
-			t.Fatalf("升级因由应含 fanout-deferred + 拒绝词 %q，得 %q", StartReasonDisabled, reason)
+			t.Fatalf("升级原因应含 fanout-deferred + 拒绝词 %q，得 %q", StartReasonDisabled, reason)
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("子 run 受理被拒未升级上报（静默断点仍在）")
@@ -191,7 +191,7 @@ func (fanLauncher265) LaunchChildRuns(run RunRecord, node NodeView) []ChildRunSp
 }
 
 // TestFanoutChildRejected265Escalates fanout 路径同断点补面：子 run 全部受理失败=父 run
-// 升级挂起（fanout-deferred 因由）。
+// 升级挂起（fanout-deferred 原因）。
 func TestFanoutChildRejected265Escalates(t *testing.T) {
 	got := make(chan string, 1)
 	runs := NewRunLog(&RunOptions{
@@ -214,7 +214,7 @@ func TestFanoutChildRejected265Escalates(t *testing.T) {
 	select {
 	case reason := <-got:
 		if !strings.Contains(reason, "fanout-deferred") || !strings.Contains(reason, StartReasonDisabled) {
-			t.Fatalf("升级因由应含 fanout-deferred + 拒绝词: %q", reason)
+			t.Fatalf("升级原因应含 fanout-deferred + 拒绝词: %q", reason)
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("fanout 子 run 全部受理失败未升级上报")

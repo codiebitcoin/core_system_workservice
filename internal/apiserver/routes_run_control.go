@@ -3,7 +3,7 @@
 //     respawn=重派本节点 session）；审批闸挂起显式拒绝（批准走既有 ApprovalGranted 通路）
 //   - POST /v1/workflows/runs/{run}/node-params    修改下一步入参（phase→JSON；旧值→新值落痕）
 //   - POST /v1/workflows/runs/{run}/plan-items     修改下一步计划项（WorkflowPlan plan-run<N>
-//     计划项面编辑 + run 上下文账 planItems 同拍覆写 + 介入点落痕）后按表放行（respawn/skip）
+//     计划项面编辑 + run 上下文账 planItems 同轮覆写 + 介入点落痕）后按表放行（respawn/skip）
 //
 // 权限与门控（与 apply/delete/manual-run 同口径）：--allow-apply 写面边界 + write×global
 // 过 *permission.System（X-Core-Subject 主体解析，admin 角色默认可用）。全部动作经引擎
@@ -37,7 +37,7 @@ type RunNodeParamsFace interface {
 	NodeParamsOf(runID int64) map[string]string
 }
 
-// WithRunMemo 注入 run 上下文账（#278 计划项编辑后同拍覆写 planItems——重派/续行会话的
+// WithRunMemo 注入 run 上下文账（#278 计划项编辑后同轮覆写 planItems——重派/续行会话的
 // briefing 读源；nil=计划项只落文档库，memo 侧不覆写，诚实降级）。
 func WithRunMemo(m *workflow.RunMemo) Option {
 	return func(o *options) { o.runMemo = m }
@@ -61,7 +61,7 @@ func controlWriteGate(d *deps, w http.ResponseWriter, r *http.Request) (*permiss
 	return sub, true
 }
 
-// controlActor 主体 → 留痕 actor 词形（主体缺席=console-operator 显式词形，不留空壳）。
+// controlActor 主体 → 留痕 actor 形态（主体缺席=console-operator 显式形态，不留空壳）。
 func controlActor(sub *permission.Subject, fallback string) string {
 	if sub != nil {
 		if id := sub.ID(); id != "" {
@@ -74,7 +74,7 @@ func controlActor(sub *permission.Subject, fallback string) string {
 	return "console-operator"
 }
 
-// parseRunPathValue run 路径参数解析（正整数；坏词形已写 400）。
+// parseRunPathValue run 路径参数解析（正整数；坏形态已写 400）。
 func parseRunPathValue(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	runID, err := strconv.ParseInt(strings.TrimSpace(r.PathValue("run")), 10, 64)
 	if err != nil || runID <= 0 {
@@ -213,17 +213,17 @@ func registerRunControlRoutes(d *deps, mux *http.ServeMux) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 			return
 		}
-		// 写穿透走既有 apply 引擎（同一写面/审计账 apply_log 落痕；fieldManager=console 主体词形）。
+		// 写穿透走既有 apply 引擎（同一写面/审计账 apply_log 落痕；fieldManager=console 主体形态）。
 		newObj := &repository.Object{Kind: "WorkflowPlan", Scope: defaultStr(obj.Scope, "global"), Name: planName,
 			ResourceVersion: obj.ResourceVersion, Content: []byte(strings.Join(items, "\n") + "\n")}
 		if _, err := d.applier.Apply(ctx, newObj, apply.Options{
 			FieldManager: "console-operator", ReasonRef: "manual-plan-edit:run" + fmt.Sprint(runID),
 			Subject: sub,
 		}); err != nil {
-			writeJSON(w, http.StatusForbidden, map[string]any{"error": "计划项落库被拒（apply 判定）: " + err.Error()})
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "计划项入库被拒（apply 判定）: " + err.Error()})
 			return
 		}
-		// run 上下文账同拍覆写 planItems（重派/续行会话 briefing 读源——人改后的为准）。
+		// run 上下文账同轮覆写 planItems（重派/续行会话 briefing 读源——人改后的为准）。
 		if d.o != nil && d.o.runMemo != nil {
 			if parsed := planItemsFromLines(items); parsed != nil {
 				d.o.runMemo.Set(runID, "planItems", parsed)
@@ -289,7 +289,7 @@ func rewritePlanItem(content, key string, item []byte) (string, string, []string
 	return oldLine, newLine, out, nil
 }
 
-// planItemsFromLines 行集 → memo planItems 词形（[]map[string]any——fanout 桥 decodeItems
+// planItemsFromLines 行集 → memo planItems 形态（[]map[string]any——fanout 桥 decodeItems
 // 同源 JSON 键；不可解析项跳过=诚实降级不编造）。
 func planItemsFromLines(lines []string) []map[string]any {
 	out := make([]map[string]any, 0, len(lines))
@@ -309,7 +309,7 @@ func planItemsFromLines(lines []string) []map[string]any {
 	return out
 }
 
-// diffSummary 旧值→新值摘要（留痕 Content 词形）。
+// diffSummary 旧值→新值摘要（留痕 Content 形态）。
 func diffSummary(oldLine, newLine string) string {
 	switch {
 	case oldLine == "" && newLine == "":

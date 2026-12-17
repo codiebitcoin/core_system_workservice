@@ -9,7 +9,7 @@ metadata:
   revision: 1
   domains: [platform]
 spec:
-  goal: builtin-deploy-system 的只读 op 实现代码源：healthprobe 逐条执行静态 argv 判据并回传观测值，version 回读版本命令输出供版本可见/换装去抖；零部署锚点，渠道绑定值属部署侧私域。
+  goal: builtin-deploy-system 的只读 op 实现代码源：healthprobe 逐条执行静态 argv 判据并回传观测值，version 回读版本命令输出供版本可见/替换部署去抖；零部署锚点，渠道绑定值属部署侧私域。
   origin:
     repo: friddle-self-recursive-agent/build-deploy-system
     layout: source-mirror          # 纯 Go 源码镜像（无 go.mod）；主仓以 submodule 引入同一 module

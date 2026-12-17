@@ -2,7 +2,7 @@
  *
  * 用户裁决（2026-12-02）：镜像源=独立 Kind MirrorSource；网络代理=Provider kind=network。
  * 本文件只做「对象 YAML 组装 / 解析 / 页面投影」，不碰 DOM——对象页、Provider 抽屉、
- * 网络配置页共用同一份词形，零第二套字段名。
+ * 网络配置页共用同一份形态，零第二套字段名。
  */
 
 import yaml from 'js-yaml';

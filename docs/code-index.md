@@ -33,7 +33,7 @@
 
 | 目录 | 一句话职责 | 关键文件 |
 |---|---|---|
-| `cmd/cored` | Core 常驻进程：装载 Scheme → 装配 Repository/Apply/EventBus/Workflow/Scheduler/APIServer 与各事件源；缺省只读，`--allow-apply` 才开写面（63 个 `.go`） | `main.go`（启动/装配顺序）、`flags.go`（全部部署锚参数）、`assemble.go`（装配辅助件：样本通道/权限投影/旗标）、`service_bridge.go`（service 节点拉起 agent session）、`ops_bridge.go`（connectops 节点执行 op）、`fanout_bridge.go`（批量 fan-out 分诊）、`plan_bridge.go`（plan session 拉起）、`design_index.go`（设计文档仓 → RAG）、`agentctx.go`（agent 执行前 ContextPack 装配）、`verify_gate.go`（Verifying 相位硬 gate）、`session_writeback_derive.go`（会话完成回写三词补齐）、`repopush_batch.go`（repo-push 合批冲突分诊）、`w6resume_scan.go`（重启后 lazy 恢复扫描）、`dev_gate_lint.go`（developer-system 作业闸声明 lint）、`version.go`（`cored version` 子命令） |
+| `cmd/cored` | Core 常驻进程：装载 Scheme → 装配 Repository/Apply/EventBus/Workflow/Scheduler/APIServer 与各事件源；缺省只读，`--allow-apply` 才开写面（63 个 `.go`） | `main.go`（启动/装配顺序）、`flags.go`（全部部署锚参数）、`assemble.go`（装配辅助件：样本通道/权限投影/旗标）、`service_bridge.go`（service 节点启动 agent session）、`ops_bridge.go`（connectops 节点执行 op）、`fanout_bridge.go`（批量 fan-out 分诊）、`plan_bridge.go`（plan session 启动）、`design_index.go`（设计文档仓 → RAG）、`agentctx.go`（agent 执行前 ContextPack 装配）、`verify_gate.go`（Verifying 相位硬 gate）、`session_writeback_derive.go`（会话完成回写三词补齐）、`repopush_batch.go`（repo-push 合批冲突分诊）、`w6resume_scan.go`（重启后 lazy 恢复扫描）、`dev_gate_lint.go`（developer-system 作业闸声明 lint）、`version.go`（`cored version` 子命令） |
 | `cmd/cored-lint` | docsRoot 存量对象**净入 lint**：路径注册 / 可解析 / 身份一致 / spec 准入 / 凭据来源形态五闸 + scheme 镜像漂移闸；纯只读，exit 0/1/2 | `main.go`（薄壳，五闸引擎在 `internal/repository/lint.go`） |
 | `cmd/corectl` | 控制台功能的命令行同源投影（读面/Apply/Event 触发）；只走既有 `/v1/*`，不直连 DB、不新增写路径 | `main.go`、`corectl_publish.go`、`corectl_tasks.go`、`corectl_delete.go` |
 | `cmd/igniter` | 点火器骨架：装载 `core/` → 启动 cored → 退出；**当前为 skeleton（TODO，exit 2）**，冷启动以 cored 为主 | `main.go` |
@@ -69,7 +69,7 @@
 
 | 包 | 一句话职责 | 关键文件 |
 |---|---|---|
-| `approvaldiff` | 审批判决文档生成器（batch-judge / approval-judge）：判决、去重、in-flight 合并、join 快照、LLM 快照、gh 回评 | `approvaldiff.go`、`judge.go`、`criteria.go`、`runner.go`、`ghops.go`、`llm_snapshot.go`、`inflight111.go`、`dedup40.go`、`joinsnapshot.go`、`trustgate_bridge.go` |
+| `approvaldiff` | 审批判决文档生成器（batch-judge / approval-judge）：判决、去重、in-flight 合并、join 快照、LLM 快照、gh 回帖 | `approvaldiff.go`、`judge.go`、`criteria.go`、`runner.go`、`ghops.go`、`llm_snapshot.go`、`inflight111.go`、`dedup40.go`、`joinsnapshot.go`、`trustgate_bridge.go` |
 | `proposal` | 提案分流/派单：内容类 Proposal 独立审核闸、查重合并、审批分流、派工 | `proposal.go`、`judge.go`、`watcher.go` |
 
 ### 2.4 上下文
@@ -85,7 +85,7 @@
 |---|---|---|
 | `scheme` | 载入/校验 `core/scheme.yaml`：类型注册、spec 准入 `ValidateDoc`、scope 注册表、trust 声明 | `scheme.go`、`validate.go`、`scope_registry.go`、`trust.go`、`trustgate.go` |
 | `apply` | 文档面唯一写路径：scheme 准入 → 权限准入 → `repository.Write`（乐观锁/幂等）→ 必发 `DocApplied` | `apply.go`、`mergequeue.go` |
-| `draft` | 草稿缓存：代改代审先落稿（无 Revision/无事件），apply 落库后清空；可选 ops DB 持久化 | `draft.go` |
+| `draft` | 草稿缓存：代改代审先写入（无 Revision/无事件），apply 入库后清空；可选 ops DB 持久化 | `draft.go` |
 | `permission` | 权限系统：Role/Group 对象装载与请求级 `Check`（权限只绑 role；默认 global/admin 全权限） | `permission.go`、`objects.go`、`refresh.go` |
 | `refresolve` | 声明式 Ref 运行时解析：逻辑声明 → owning system 返回真实地址 | `ref.go` |
 | `tracebasis` | 设计追踪 ref 回写通路的共享声明基线（trace 双端结构的单点真相） | `tracebasis.go` |
@@ -111,7 +111,7 @@
 
 | 包 | 一句话职责 | 关键文件 |
 |---|---|---|
-| `hostprog` | 宿主程序监护器：按 `scheme runtime.hostPrograms` 拉起/守护宿主（dsh 依赖方向反转：core 为主） | `hostprog.go` |
+| `hostprog` | 宿主程序监护器：按 `scheme runtime.hostPrograms` 启动/守护宿主（dsh 依赖方向反转：core 为主） | `hostprog.go` |
 | `sessionliveness` | 会话活性面：心跳注册 + watchdog 停滞判定 → 自愈 → 分诊上报 → 合成事件 | `sessionliveness.go` |
 | `heartbeat` | 底层周期心跳事件源：`Heartbeat`（tier=infra / visibility=default-hidden） | `heartbeat.go` |
 | `timersched` | Workflow `triggers.timer` 调度源：interval/cron/resync，到点触发对应 workflow | `timer.go` |
@@ -126,7 +126,7 @@
 
 | 包 | 一句话职责 | 关键文件 |
 |---|---|---|
-| `metricsinfo` | MetricsInfo 数据面：进程内样本库 + 查询投影 + 订阅扇出 + devops 自观测探针 | `metricsinfo.go`、`sampler.go`、`devopsprobe.go`、`w6att_attention.go` |
+| `metricsinfo` | MetricsInfo 数据面：进程内样本库 + 查询投影 + 订阅分发 + devops 自观测探针 | `metricsinfo.go`、`sampler.go`、`devopsprobe.go`、`w6att_attention.go` |
 | `usageplugin` | devops usage 追踪小 plugin（可开关、缺省关）：消费作业/run 账，经 connectops-magpie 只读三 op 展示 session 统计 | `plugin.go`、`declaration.go` |
 | `webdistsync` | 前端 dist 同步闸纯判定核心（源码上线≠部署面更新）：构建产物与 dsh 挂载 dist 的一致性判定 | `sync.go` |
 
@@ -150,11 +150,11 @@ minify 关闭；`dist/` 是构建产物，**不入库**）。样式入口在 `we
 | 路径 | 职责 | 关键文件 |
 |---|---|---|
 | `web/src/main.js` | 前端唯一入口：注册全部路由、装配 store/API/WS、启动渲染 | `main.js` |
-| `web/src/core/` | 与屏无关的基础设施 | `router.js`（hash 路由）、`store.js`（状态）、`api.js`（`/v1/*` 客户端）、`ws.js`（事件流）、`format.js`、`theme.js`、`i18n.js`/`i18n-en.js`/`locales/en.json`、`brand.js`、`human-words.js`/`ux-words.js`/`ux11.js`（人话词形）、`trace.js`、`scope-state.js`、`session-lifecycle.js`、`fio-intro.js` |
+| `web/src/core/` | 与屏无关的基础设施 | `router.js`（hash 路由）、`store.js`（状态）、`api.js`（`/v1/*` 客户端）、`ws.js`（事件流）、`format.js`、`theme.js`、`i18n.js`/`i18n-en.js`/`locales/en.json`、`brand.js`、`human-words.js`/`ux-words.js`/`ux11.js`（人话形态）、`trace.js`、`scope-state.js`、`session-lifecycle.js`、`fio-intro.js` |
 | `web/src/render/` | 通用渲染组件 | `md.js`（Markdown）、`diff.js`（diff）、`chips.js`（对象/tag chip）、`refs.js`（引用展开）、`meta-header.js`（元数据头） |
 | `web/src/screens/` | 各页面（56 个 `.js`，按下列能力分簇） | 见 §3.2 |
 | `web/styles/` | 样式分层 | `base.css`、`components.css`、`screens.css`、`chat.css`、`home.css`、`theme-dsh.css` |
-| `web/test/` | 前端行为/词形回归 | `home.test.mjs`、`chat-*.test.mjs`、`workflows*.test.mjs` 等 |
+| `web/test/` | 前端行为/形态回归 | `home.test.mjs`、`chat-*.test.mjs`、`workflows*.test.mjs` 等 |
 | `web/check-deploy-sync.mjs` | dist 与部署挂载一致性检查脚本 | `check-deploy-sync.mjs` |
 
 ### 3.2 screens 分簇
@@ -182,7 +182,7 @@ minify 关闭；`dist/` 是构建产物，**不入库**）。样式入口在 `we
 | `connectors/codeaudit` | 代码审计 Ops（Verify 相位硬 gate 的 `connectops-code-audit` 后端） | `codeaudit.go`、`backend.go` |
 | `connectors/jev` | 判定域 `connectops-jev`（judge 经 connectops 到 jev） | `jev.go` |
 | `connectors/http` | 通用 HTTP 探针/调用驱动 | `http.go` |
-| `connectors/dsh` | 独立仓 `build-developer-system` 的镜像位：dsh 执行器宿主脚本（agent session 拉起、任务 spawn、自循环点火）；Go 驱动源码在独立仓，本仓 checkout 只含脚本与迁移账 | `service-session.mjs`、`service-session.sh`、`task-spawn.sh`、`ignite-loop.sh`、`MIGRATION.md` |
+| `connectors/dsh` | 独立仓 `build-developer-system` 的镜像位：dsh 执行器宿主脚本（agent session 启动、任务 spawn、自循环点火）；Go 驱动源码在独立仓，本仓 checkout 只含脚本与迁移账 | `service-session.mjs`、`service-session.sh`、`task-spawn.sh`、`ignite-loop.sh`、`MIGRATION.md` |
 | `connectors/deployhealth` | 独立仓 `build-deploy-system` 的镜像位：deploy `healthprobe`/`version` 只读 op 的导入清单；Go 驱动源码在独立仓 | `service.yaml`、`system.yaml`、`MIGRATION.md` |
 
 ## 5. `deploy/` —— 部署脚本（submodule）
@@ -191,8 +191,8 @@ minify 关闭；`dist/` 是构建产物，**不入库**）。样式入口在 `we
 
 | 脚本 | 一句话职责 |
 |---|---|
-| `selfupdate_core.sh` | 自更新参考实现：`pull --ff-only → build（带 commit 戳）→ md5 比对 → 换装（.bak/原子 mv）→ restart → 探针`；默认 dry-run |
-| `core-watchdog.sh` | core 看门狗：版本自收敛（六仓 pull + 重建换装）与不在位拉起 |
+| `selfupdate_core.sh` | 自更新参考实现：`pull --ff-only → build（带 commit 戳）→ md5 比对 → 替换部署（.bak/原子 mv）→ restart → 探针`；默认 dry-run |
+| `core-watchdog.sh` | core 看门狗：版本自收敛（六仓 pull + 重建替换部署）与不在位启动 |
 | `gh-watch-run.sh` | gh-watch 常驻包装（token/地址环境注入、seen 状态幂等） |
 | `web-dist-sync.sh` | 前端 dist 同步闸执行体（构建产物 → dsh 挂载 dist） |
 | `w5alive-heartbeat.sh` / `w5alive-watchdog-probe.sh` | 自循环 headless 会话心跳写入 / 活性探针（profile 隔离） |

@@ -1,6 +1,6 @@
 /* run-title.js —— run 任务名展示单点（issue #339）。
  * 取名回退链：run.title（创建时落盘/人工重命名）→ workflow@target（involved/target 兜底）
- * ——裸 run id/技术词形不作主标题（追加 UE 规则 1：不展示无意义的东西）。
+ * ——裸 run id/技术形态不作主标题（追加 UE 规则 1：不展示无意义的东西）。
  * 右键「重命名」（追加 UE 规则 2）：带 data-run-title/data-run 属性的元素右键弹出重命名
  * 弹窗，改名经 POST /v1/workflows/runs/{run}/title 落盘（titleSource=manual——自动补名
  * 永不覆盖人工词），成功后快照重基全链路生效。 */
@@ -34,7 +34,7 @@ export function runManualBadge(r) {
     ? ' <span class="chip mute tiny">' + esc(tr('已手动重命名')) + '</span>' : '';
 }
 
-/** 主标题 + 次要小字 HTML（列表行/主标题共用词形；带右键重命名锚属性）。 */
+/** 主标题 + 次要小字 HTML（列表行/主标题共用形态；带右键重命名锚属性）。 */
 export function runTitleHtml(r, maxMain = 28) {
   const main = runDisplayTitle(r);
   if (!main) return '';

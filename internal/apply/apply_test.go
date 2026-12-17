@@ -121,7 +121,7 @@ func TestApplyRejectsWildKind(t *testing.T) {
 	if w.commits(t) != 0 {
 		t.Fatal("被拒写入不得产生提交")
 	}
-	// dry-run 同样过闸门（准入结论与真执行一致）。
+	// dry-run 同样过闸门（准入结论与实际执行一致）。
 	dr, err := w.engine.Apply(ctx, &repository.Object{
 		Kind: "Unicorn", Name: "rainbow", Scope: "global", Content: []byte("kind: Unicorn\n"),
 	}, Options{FieldManager: "agent:x", DryRun: true})
@@ -308,7 +308,7 @@ func TestApplyConflictRecover(t *testing.T) {
 	}
 }
 
-// TestApplyDryRunZeroSideEffect dry-run：准入结论与真执行一致，零副作用（无提交/无审计行/无事件）。
+// TestApplyDryRunZeroSideEffect dry-run：准入结论与实际执行一致，零副作用（无提交/无审计行/无事件）。
 func TestApplyDryRunZeroSideEffect(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
@@ -320,7 +320,7 @@ func TestApplyDryRunZeroSideEffect(t *testing.T) {
 	if err != nil || res.Action != "dry-run" || res.RV != 0 || res.Event != nil {
 		t.Fatalf("dry-run（缺席）不符: %+v err=%v", res, err)
 	}
-	// 落库后 → dry-run 返回现版本。
+	// 入库后 → dry-run 返回现版本。
 	if _, err := w.engine.Apply(ctx, &repository.Object{Kind: "Agent", Name: "a", Scope: "global",
 		Content: agentYAML("a", "")}, fm); err != nil {
 		t.Fatal(err)
@@ -428,9 +428,9 @@ spec:
         permissions: "[]{scope: 'global|systems/<n>/*'!, actions: [read|write|approve|call|publish|*]!}"
 `
 
-// TestApplySpecAdmission spec 结构准入：坏对象写入口拦截（⑬E 收口——授权面兜底升为闸门拦截）。
+// TestApplySpecAdmission spec 结构准入：坏对象写入口拦截（⑬E 收口——授权面兜底升为闸门禁拦截截）。
 // 缺必填段/枚举外值 → ErrSpecInvalid + denied 审计行 + 零提交零事件；dry-run 同闸门；
-// 准入先于幂等——直写入库的坏内容同内容重入仍拒绝（不 noop）；好对象放行并照常落库发事件。
+// 准入先于幂等——直写入库的坏内容同内容重入仍拒绝（不 noop）；好对象放行并照常入库发事件。
 func TestApplySpecAdmission(t *testing.T) {
 	dir := t.TempDir()
 	ops, err := opslog.OpenSQLite("")
@@ -520,7 +520,7 @@ func TestApplySpecAdmission(t *testing.T) {
 			t.Fatalf("事件回执与订阅收到的应同源: %s vs %s", res.Event.ID, e.ID)
 		}
 	default:
-		t.Fatal("好对象落库应发 DocApplied")
+		t.Fatal("好对象入库应发 DocApplied")
 	}
 	if n, _ := ops.CountApply("ok"); n != 1 {
 		t.Fatalf("ok 行 = %d, 要 1", n)

@@ -3,7 +3,7 @@
 // deploy 视图健康探针「读面未接入·未验证」的落点：声明×实例对账（ServiceDesc ×
 // ServiceInstance 文档库真账）+ 桥活性（WithServiceSpawnHealth 注入的 BridgeHealth 现读）+
 // 心跳存活判定（实例 status.lastHeartbeat 在新鲜窗口内=healthy）。零发明：实例缺席/心跳陈旧/
-// 桥不可达都如实投影，healthy 与否全部带词形与因由。
+// 桥不可达都如实投影，healthy 与否全部带形态与原因。
 package apiserver
 
 import (
@@ -27,7 +27,7 @@ type instanceHealthRow struct {
 	Why           string `json:"why"`
 }
 
-// serviceInstanceRow 单实例行（心跳新鲜度词形可解释）。
+// serviceInstanceRow 单实例行（心跳新鲜度形态可解释）。
 type serviceInstanceRow struct {
 	Name          string `json:"name"`
 	LastHeartbeat string `json:"lastHeartbeat,omitempty"`
@@ -36,12 +36,12 @@ type serviceInstanceRow struct {
 	Why           string `json:"why,omitempty"`
 }
 
-// instanceStaleAfter 心跳新鲜窗口（缺省 30min——spawn 会话受理/完成即续拍，超窗=实例
+// instanceStaleAfter 心跳新鲜窗口（缺省 30min——spawn 会话受理/完成即续轮，超窗=实例
 // 现实面沉默，healthy=false 缺口可见）。
 const instanceStaleAfter = 30 * time.Minute
 
 // serviceHealthView 声明×实例对账投影（纯函数：objects 缺席=nil 行集；bridgeHealth 可 nil
-// ——桥缺席词形如实投影）。每 ServiceDesc 一行：无实例=Healthy=false（#392
+// ——桥缺席形态如实投影）。每 ServiceDesc 一行：无实例=Healthy=false（#392
 // attention 判据同源）；有实例=任一实例心跳新鲜即 Healthy=true。
 func serviceHealthView(objects ObjectSource, bridgeHealth func() map[string]any, now time.Time) map[string]any {
 	bridge := map[string]any{"reachable": false, "present": false}
@@ -102,7 +102,7 @@ func serviceHealthView(objects ObjectSource, bridgeHealth func() map[string]any,
 }
 
 // instanceRowOf 单实例心跳新鲜度判定（status.lastHeartbeat 解析；缺席/不可解析=不新鲜，
-// 因由随行——不拿查询时刻冒充心跳）。
+// 原因随行——不拿查询时刻谎称心跳）。
 func instanceRowOf(in *repository.Object, now time.Time) serviceInstanceRow {
 	row := serviceInstanceRow{Name: in.Name}
 	var doc struct {

@@ -1,4 +1,4 @@
-// lint_docchain_test.go —— R-TYPE-4 存量面警告闸测试：断裂检出、缺席≠断裂、两词形、
+// lint_docchain_test.go —— R-TYPE-4 存量面警告闸测试：断裂检出、缺席≠断裂、两形态、
 // 非 Scheme 对象零卷入；警告与主 findings 分列（P1 不阻断语义）。
 package repository
 
@@ -36,7 +36,7 @@ metadata: {name: dev}
 spec: {name: dev}
 `) // 非 Scheme 对象零卷入
 
-	t.Run("断裂检出+缺席不报+两词形", func(t *testing.T) {
+	t.Run("断裂检出+缺席不报+两形态", func(t *testing.T) {
 		// self:// 目标缺席一条（ghost-validate.yaml）→ 恰一警告；conceptRef core:// 命中零警告；
 		// docRef 指向 md 文件不在 walk 域但文件在盘=命中零警告。
 		mkDocsTarget := filepath.Join(root, "scheme", "Workflow", "scheme.doc.md")
@@ -65,7 +65,7 @@ spec: {name: dev}
 			t.Fatalf("缺席≠断裂: warns=%v err=%v", warns, err)
 		}
 	})
-	t.Run("core 仓根缺席=core 词形判不了零误报", func(t *testing.T) {
+	t.Run("core 仓根缺席=core 形态判不了零误报", func(t *testing.T) {
 		// self:// 断裂仍判（docsRoot 在场）；core:// 断裂因根缺席不误报（判不了的不判）。
 		root3 := t.TempDir()
 		mk(root3, "core/scheme.yaml", "kind: Scheme\nmetadata: {name: default}\nspec: {version: core/v1, conceptRef: \"core://concepts/ghost.md\", kinds: [{kind: W, storage: \"x/<name>.yaml\"}]}\n")

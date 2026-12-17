@@ -7,7 +7,7 @@
 //	connector-install --repo github.com/friddle/chrome-driverless --execute
 //
 // 缺省干跑（只出计划/命令）；--execute 才 clone/build/docker run/apply。
-// 退出码：0=全部按计划完成；1=有失败项；2=用法/词形错误。
+// 退出码：0=全部按计划完成；1=有失败项；2=用法/形态错误。
 package main
 
 import (
@@ -33,8 +33,8 @@ func run(args []string, stdout, stderr *os.File) int {
 	from := fs.String("from", "", "含 requires 的 YAML 文件（ConnectorOps/Workflow/service.yaml）")
 	require := fs.String("require", "", "直接给 requires YAML 列表（- {type: cli, name: docker.io}）")
 	repo := fs.String("repo", "", "直接装一个 connectOps 仓（github.<owner>/<repo>）")
-	execute := fs.Bool("execute", false, "真执行（缺省干跑只出计划）")
-	skipRuntime := fs.Bool("skip-runtime", false, "不拉起 docker 容器")
+	execute := fs.Bool("execute", false, "实际执行（缺省干跑只出计划）")
+	skipRuntime := fs.Bool("skip-runtime", false, "不启动 docker 容器")
 	skipObjects := fs.Bool("skip-objects", false, "不 apply 声明对象")
 	cloneRoot := fs.String("clone-root", "", "connectOps clone 根目录")
 	binDir := fs.String("bin-dir", "", "CLI 二进制安装目录")
@@ -107,7 +107,7 @@ func collect(from, inline, repo string) ([]scheme.RequireDecl, error) {
 		}
 		got := scheme.RequiresOfSpec(map[string]any{"requires": list})
 		if len(got) == 0 {
-			return nil, fmt.Errorf("--require 列表为空/词形不可解析")
+			return nil, fmt.Errorf("--require 列表为空/形态不可解析")
 		}
 		rs = append(rs, got...)
 	}

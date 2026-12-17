@@ -34,18 +34,18 @@ func TestGrantStoreOutcomeLedger(t *testing.T) {
 	if inv := s.RecordOutcome("wf-a", "workflow.trigger:devplan", 103, false); inv {
 		t.Fatal("记忆行已失效后再败不应再回执 invalidated")
 	}
-	// 人工再批重建 + 成功清账：半途一败不误杀。
+	// 人工再批重建 + 成功清理挂起：半途一败不误杀。
 	s.Grant("wf-a", "workflow.trigger:devplan", 7, "human")
 	if inv := s.RecordOutcome("wf-a", "workflow.trigger:devplan", 104, true); inv {
 		t.Fatal("成功回写不应触发失效")
 	}
 	if inv := s.RecordOutcome("wf-a", "workflow.trigger:devplan", 105, false); inv {
-		t.Fatal("成功清账后 1 败不应触发失效（阈值从零起算）")
+		t.Fatal("成功清理挂起后 1 败不应触发失效（阈值从零起算）")
 	}
 	if ok, _ := s.Check("wf-a", "workflow.trigger:devplan", 7); !ok {
-		t.Fatal("成功清账后记忆应延续")
+		t.Fatal("成功清理挂起后记忆应延续")
 	}
-	// 失效落盘语义：持久化文件下同键失效状态随 save 落账（重建仅经人批 Grant 通路）。
+	// 失效落盘语义：持久化文件下同键失效状态随 save 入库（重建仅经人批 Grant 通路）。
 	s2 := NewGrantStore("")
 	s2.Grant("wf-b", "workflow.trigger:x", 1, "human")
 	s2.RecordOutcome("wf-b", "workflow.trigger:x", 201, false)

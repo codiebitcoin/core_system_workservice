@@ -25,8 +25,8 @@ func (emptyObjects) Get(_ context.Context, _, _, _ string) (*repository.Object, 
 	return nil, repository.ErrNotFound
 }
 
-// TestInboxOrphanProposalHonestLink #155：ApprovalNeeded 指向未落库 Proposal（intake
-// prop-<hash> 孤儿）时 inbox 行不造对象深链——显式「不在册」词形 + 链接降级事件详情。
+// TestInboxOrphanProposalHonestLink #155：ApprovalNeeded 指向未入库 Proposal（intake
+// prop-<hash> 孤儿）时 inbox 行不造对象深链——显式「不在册」形态 + 链接降级事件详情。
 func TestInboxOrphanProposalHonestLink(t *testing.T) {
 	sch := &scheme.Scheme{}
 	log := flowbind.NewApprovalLog(nil)
@@ -55,7 +55,7 @@ func TestInboxOrphanProposalHonestLink(t *testing.T) {
 		if strings.Contains(dg, "prop-e52-b") {
 			found = true
 			if !strings.Contains(dg, "不在册") {
-				t.Fatalf("#155 孤儿条目应显式「不在册」词形: %s", dg)
+				t.Fatalf("#155 孤儿条目应显式「不在册」形态: %s", dg)
 			}
 			if lk != "#/event/ev-orphan" {
 				t.Fatalf("#155 孤儿条目链接应降级事件详情，得 %q", lk)

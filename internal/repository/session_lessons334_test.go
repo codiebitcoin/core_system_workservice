@@ -9,16 +9,16 @@ import (
 func Test334LessonSemanticCollapse(t *testing.T) {
 	rows := []SessionWriteback{
 		{Resource: "repo/cmd/a.go", Lessons: []string{
-			"第 8 次同型 ref:dev-flow 空锚触发（action/surface 全空、仅 issue 散文、diff/approval 未注入真内容），父链应修实体注入",
+			"第 8 次同型 ref:dev-flow 空锚触发（action/surface 全空、仅 issue 散文、diff/approval 未注入真内容），父流程应修实体注入",
 			"build 前先 go mod tidy",
 		}},
 		{Resource: "repo/cmd/b.go", Lessons: []string{
-			"第 10 次同型 ref:dev-flow 空锚触发（action/surface/risk 全空、仅 issue 散文、plan/diff 未注入真内容），父链应修实体注入",
+			"第 10 次同型 ref:dev-flow 空锚触发（action/surface/risk 全空、仅 issue 散文、plan/diff 未注入真内容），父流程应修实体注入",
 			"build 前先 go mod tidy",
 			"worktree 先补符号链接",
 		}},
 		{Resource: "repo/cmd/c.go", Lessons: []string{
-			"第 9 次同型 ref:dev-flow 空锚触发（action/surface 全空、仅 issue 散文、approval 未注入真内容），父链应修实体注入",
+			"第 9 次同型 ref:dev-flow 空锚触发（action/surface 全空、仅 issue 散文、approval 未注入真内容），父流程应修实体注入",
 		}},
 	}
 	stats := AggregateLessonStatsByRepo(rows)["repo"]
@@ -51,8 +51,8 @@ func Test334MetaLessonCap(t *testing.T) {
 	var rows []SessionWriteback
 	texts := []string{
 		"系统自身消费环缺陷 meta 教训一，空锚复读",
-		"系统自身消费环缺陷 meta 教训二，父链未修",
-		"系统自身消费环缺陷 meta 教训三，防重缺失",
+		"系统自身消费环缺陷 meta 教训二，父流程未修",
+		"系统自身消费环缺陷 meta 教训三，防重复缺失",
 		"系统自身消费环缺陷 meta 教训四，引擎闸误判",
 		"系统自身消费环缺陷 meta 教训五，重复下发",
 	}
@@ -72,8 +72,8 @@ func Test334MetaLessonCap(t *testing.T) {
 }
 
 func Test334SimilarLessonPure(t *testing.T) {
-	if !SimilarLesson("第 8 次同型空锚触发，父链应修 planItem 实体注入",
-		"第 10 次同型空锚触发，父链应修 planItem 真实体注入") {
+	if !SimilarLesson("第 8 次同型空锚触发，父流程应修 planItem 实体注入",
+		"第 10 次同型空锚触发，父流程应修 planItem 真实体注入") {
 		t.Fatal("近同文应判相似")
 	}
 	if SimilarLesson("build 前先 go mod tidy", "worktree 先补符号链接") {

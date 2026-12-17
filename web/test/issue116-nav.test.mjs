@@ -2,7 +2,7 @@ import { SETTINGS_SECTIONS } from '../src/core/settings-sections.js';
 /* issue116-nav.test.mjs —— #116/#157 导航/路由接线的机械回归：
  * ① devops 工作台 level 与 devops-sre 侧栏条目；② SRE 路由注册（复用已交付模块）；
  * ③ 左栏整栏收起（localStorage 记忆 + CSS 窄条 + hover title）；
- * ④ #157 品牌行下拉工作台切换（全工作台可达 + cc.level 记忆 + 按钮词形反映当前工作台）。
+ * ④ #157 品牌行下拉工作台切换（全工作台可达 + cc.level 记忆 + 按钮形态反映当前工作台）。
  * 源码断言（与 brand.test.mjs 同族）——不依赖 DOM，bundle 不 minify 故标记原样落产物。 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -46,7 +46,7 @@ test('#116 左栏整栏收起：toggle + localStorage 记忆 + 窄条 CSS + hove
   assert.match(css, /\.side-collapsed \.sidebar \{ width: var\(--side-w-collapsed\)/);
 });
 
-test('#157 品牌行下拉切换：全工作台可达 + cc.level 记忆 + 当前工作台词形', () => {
+test('#157 品牌行下拉切换：全工作台可达 + cc.level 记忆 + 当前工作台形态', () => {
   const main = read('web/src/main.js');
   assert.match(main, /data-workbench-toggle/);
   assert.match(main, /data-workbench-label/);
@@ -77,10 +77,10 @@ test('#157 下拉菜单覆盖全部工作台（sys/devops/dev/deploy），未来
   for (const sec of ctx.tree) assert.ok(ctx.html.includes('data-level="' + sec.level + '"'), '下拉菜单缺工作台: ' + sec.level);
   assert.equal((ctx.html.match(/class="wb-menu-item/g) || []).length, ctx.tree.length, '菜单项数 === 一级 NAV_TREE 长度');
   assert.ok(ctx.html.includes('class="wb-menu-item active" data-level="devops"'), '当前工作台高亮');
-  assert.ok(ctx.html.includes('系统工作台'), 'sys 用「系统工作台」词形而非品牌词');
+  assert.ok(ctx.html.includes('系统工作台'), 'sys 用「系统工作台」形态而非品牌词');
 });
 
-test('#116 新增词形有 EN 译（缺译回退语义不破坏）', () => {
+test('#116 新增形态有 EN 译（缺译回退语义不破坏）', () => {
   const en = JSON.parse(read('web/src/core/locales/en.json'));
   for (const k of ['devops 工作台', '切换工作台', '展开左栏', '收起左栏', '部署视图']) {
     assert.ok(typeof en[k] === 'string' && en[k].length > 0, k + ' 应有 EN 译');

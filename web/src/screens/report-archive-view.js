@@ -1,13 +1,13 @@
 /* report-archive-view.js —— #358 归档报告只读人读视图 + 会话发散入口。
  *
- * 用户裁决（2026-12-08 VLM 走查 / issue #358）：
+ * 用户裁决（2026-12-08 VLM 检查 / issue #358）：
  *   1. report-archive 归档产物 = 只读真相源：机器 YAML 收进「原文」折叠，默认出人读报告卡
  *      （执行结论 / 做了什么 / 结果 / 下一步建议）；Apply / 改判 / 草稿 / 历史 / AI 修文档
  *      编辑族 UI 一律不出现（改判仅引擎侧权限，不在页面暴露）；
  *   2. 报告是发散入口而非文档修改入口：内嵌 run 卡 / SessionLog 跳转 / 关联 DocumentDiff
  *      清单（去重）/ 发散会话清单；「以此报告为上下文发起新会话」把报告正文 + 关联产物 +
  *      run 锚注入新会话首条消息，并把新会话 target 绑定回原报告（relation 回链）；
- *   3. 报告 run 归属读 spec.run（不猜名字前缀），旧代同名词形也能正确归属。
+ *   3. 报告 run 归属读 spec.run（不猜名字前缀），旧代同名形态也能正确归属。
  *
  * 纯函数零 DOM（node --test 直测）；所有动态文本经 esc / renderMarkdown 消毒。
  * 依赖单向：本模块 ← editor.js（editor 只做分流）；不反向依赖 editor。 */
@@ -18,7 +18,7 @@ import { renderMarkdown, loadYaml } from '../render/md.js';
 import { chatFaces } from '../core/core-faces.js';
 import { t as tr } from '../core/i18n.js';
 
-/** 归档报告词形：inneragent-report-archive[-run<N> | -<anchorSlug>]（新旧两代均认）。 */
+/** 归档报告形态：inneragent-report-archive[-run<N> | -<anchorSlug>]（新旧两代均认）。 */
 const REPORT_NAME_RE = /^inneragent-report-archive(?:-|$)/i;
 
 /** 是否归档报告产物（editor 分流单点；只认 DocumentDiff + 名前缀，不误伤同类稿）。 */
@@ -160,7 +160,7 @@ export function reportArchiveViewHtml(model, rawYaml, opts) {
       ? chipGo('run #' + runNo + (phase ? ' · ' + phase : ''), runRoute, 'acc', false, tr('运行详情 / 链路图'))
       : '<span class="small faint">' + esc(tr('无 run 归属（旧代产物缺 spec.run）')) + '</span>') + '</div>';
 
-  // ② SessionLog 跳转（developer / verify 各一，带节点词形；docName 来自 trace.rawSessions）。
+  // ② SessionLog 跳转（developer / verify 各一，带节点形态；docName 来自 trace.rawSessions）。
   const rawSessions = Array.isArray(trace.rawSessions) ? trace.rawSessions : [];
   const sessSeen = new Set();
   const sessItems = rawSessions.filter((s) => s && typeof s === 'object' && String(s.docName || '').trim())
@@ -257,7 +257,7 @@ async function diverge(ctx, model, relatedDocs, onDone) {
   const sid = cr && cr.status === 200 && cr.data && cr.data.sessionId ? String(cr.data.sessionId) : '';
   if (!sid) return tr('新会话创建失败（') + String((cr && (cr.status || cr.error)) || '—') + tr('）。');
   const text = divergenceContextTextOf(model, { relatedDocs });
-  try { await f.send(sid, text); } catch { /* 首条失败也保留会话与回链，词形照实提示 */ }
+  try { await f.send(sid, text); } catch { /* 首条失败也保留会话与回链，形态照实提示 */ }
   if (ctx && ctx.api && typeof ctx.api.bindSessionTarget === 'function') {
     try {
       await ctx.api.bindSessionTarget(sid, {

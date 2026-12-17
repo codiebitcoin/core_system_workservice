@@ -34,11 +34,11 @@ spec:
 }
 
 func TestNotifyOverNilSchemePureBaseline(t *testing.T) {
-	// 2026-12-17 用户令「没有 env 不读 env」：nil scheme=flag 基线原样（env 词形作废）。
+	// 2026-12-17 用户令「没有 env 不读 env」：nil scheme=flag 基线原样（env 形态作废）。
 	var s *Scheme
 	got := s.NotifyOver(NotifyConfig{DedupWindow: 10 * time.Minute})
 	if got.PushEvents != "" {
-		t.Errorf("env 词形应作废（PushEvents 应落基线空）：%+v", got)
+		t.Errorf("env 形态应作废（PushEvents 应落基线空）：%+v", got)
 	}
 	if got.DedupWindow != 10*time.Minute {
 		t.Errorf("flag 基线被错误覆盖：%+v", got)
@@ -72,7 +72,7 @@ spec:
 	if got.OutboundTimeout != 90*time.Second {
 		t.Errorf("outbound 投影不符：%+v", got)
 	}
-	// scheme 声明在册逐字段覆盖（pageAudit/connectops 均声明——env 词形已作废）。
+	// scheme 声明在册逐字段覆盖（pageAudit/connectops 均声明——env 形态已作废）。
 	if got.PageAuditDir != "/var/evidence" {
 		t.Errorf("pageAudit.evidenceDir 声明未生效：%q", got.PageAuditDir)
 	}
@@ -82,10 +82,10 @@ spec:
 }
 
 func TestFacesOverNilSchemePureBaseline(t *testing.T) {
-	// 2026-12-17 用户令：nil scheme=基线原样（connectops/nodeExecute env 词形作废）。
+	// 2026-12-17 用户令：nil scheme=基线原样（connectops/nodeExecute env 形态作废）。
 	var s *Scheme
 	got := s.FacesOver(FacesConfig{})
 	if got.ConnectOpsRun != "" || got.NodeExecuteRun != "" {
-		t.Errorf("env 词形应作废（应落基线空）：%+v", got)
+		t.Errorf("env 形态应作废（应落基线空）：%+v", got)
 	}
 }

@@ -7,7 +7,7 @@ import (
 
 // nameSeg 与 internal/repository 的寻址闸门同形（`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`）。
 // 2026-12-04 事故：计划项键是对象锚（DocumentDiff/global/landing-opt-32-…）时，
-// 旧 slugKey 保留大写 → 文档名被闸门判死 → apply-doc 整批落稿失败。
+// 旧 slugKey 保留大写 → 文档名被闸门判死 → apply-doc 整批写入失败。
 var repoNameSeg = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`)
 
 func TestSlugKeyAlwaysAddressable(t *testing.T) {

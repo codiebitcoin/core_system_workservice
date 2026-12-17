@@ -65,7 +65,7 @@ func TestMergeSessionSchemeScopeOverride(t *testing.T) {
 	override := []SessionStageScheme{{
 		ID: "s2", Label: "业务任务执行", Composer: "on", CanEditDoc: true,
 		LLM:       SessionStageLLM{Provider: "openai-2", ModelTier: "high", SystemPrompt: "使用业务术语表", RuleRefs: []string{"business-scope/glossary.md"}},
-		Structure: []string{"业务术语", "审批档位"}, Special: "domain 词形", Scope: "business-scope",
+		Structure: []string{"业务术语", "审批档位"}, Special: "domain 形态", Scope: "business-scope",
 	}}
 	merged, err := MergeSessionScheme(base, override)
 	if err != nil {
@@ -97,7 +97,7 @@ func TestMergeSessionSchemeScopeOverride(t *testing.T) {
 	}
 }
 
-// scheme 持久化：三段参数与 scope 覆盖经 SQLite 落库回读；非法覆盖写=拒绝且不污染现存行。
+// scheme 持久化：三段参数与 scope 覆盖经 SQLite 入库回读；非法覆盖写=拒绝且不污染现存行。
 func TestSessionConfigSchemePersists(t *testing.T) {
 	r, _ := newSQLiteRepo(t)
 	ctx := context.Background()

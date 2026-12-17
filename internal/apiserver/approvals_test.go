@@ -1,7 +1,7 @@
 // approvals_test.go —— 审批判定账面 HTTP 契约验收（v0.46 审批独立账，ops-log.md §2 v0.46
 // 注记 + console-adoption.md §1.17）：批准 granted 钩子（console:approve fromDraft 非 dry-run）、
-// noop 幂等重入照落、dry-run 不落、驳回 rejected 钩子（DELETE 弃稿零文档面动作仍落账）、
-// 读面投影/过滤、face 缺席 503、双账并存（apply_log 同拍在册）、非批准面 FM 不落账。
+// noop 幂等重入照落、dry-run 不落、驳回 rejected 钩子（DELETE 弃稿零文档面动作仍入库）、
+// 读面投影/过滤、face 缺席 503、双账并存（apply_log 同轮在册）、非批准面 FM 不入库。
 package apiserver
 
 import (
@@ -70,11 +70,11 @@ func approvalsCount(t *testing.T, ts *httptest.Server, query string) int {
 }
 
 // TestApprovalGrantedHookLedger 批准=console:approve fromDraft apply 成功 → granted 行
-// （rv=落库 rv、judged_by=请求主体、approval_id=draft:<键>）；apply_log ok 行同拍在册（双账并存）。
+// （rv=入库 rv、judged_by=请求主体、approval_id=draft:<键>）；apply_log ok 行同轮在册（双账并存）。
 func TestApprovalGrantedHookLedger(t *testing.T) {
 	ts, ops := approvalServer(t)
 	if code, _ := post(t, ts, "/v1/drafts", agentDraftBody("core-headless", 0)); code != http.StatusOK {
-		t.Fatal("落稿失败")
+		t.Fatal("写入失败")
 	}
 	code, body := postAuth(t, ts, "/v1/apply", map[string]any{
 		"kind": "Agent", "scope": "global", "name": "core-headless", "fromDraft": true,
@@ -104,14 +104,14 @@ func TestApprovalGrantedHookLedger(t *testing.T) {
 		t.Fatalf("granted 行投影: %v", r)
 	}
 	if r["rv"] != float64(1) {
-		t.Fatalf("granted 行 rv=%v, 要 1（落库后版本）", r["rv"])
+		t.Fatalf("granted 行 rv=%v, 要 1（入库后版本）", r["rv"])
 	}
 	if r["judgedBy"] != "agent:test" {
 		t.Fatalf("judged_by=%v, 要 agent:test（请求主体 ID）", r["judgedBy"])
 	}
 	// noop 幂等重入照落：同稿重提（baseRV=1 面上现值）→ action=noop → granted 行 rv=面上现值。
 	if code, _ := post(t, ts, "/v1/drafts", agentDraftBody("core-headless", 1)); code != http.StatusOK {
-		t.Fatal("落稿失败")
+		t.Fatal("写入失败")
 	}
 	code, body = postAuth(t, ts, "/v1/apply", map[string]any{
 		"kind": "Agent", "scope": "global", "name": "core-headless", "fromDraft": true,
@@ -121,11 +121,11 @@ func TestApprovalGrantedHookLedger(t *testing.T) {
 		t.Fatalf("noop apply = %d %v", code, body)
 	}
 	if n, err := ops.CountApprovals(opslog.DecisionGranted); err != nil || n != 2 {
-		t.Fatalf("noop 后 granted 行=%d err=%v, 要 2（判定发生了，零变更可落——照落账）", n, err)
+		t.Fatalf("noop 后 granted 行=%d err=%v, 要 2（判定发生了，零变更可落——照入库）", n, err)
 	}
-	// dry-run 预检不落账：预检非判定。
+	// dry-run 预检不入库：预检非判定。
 	if code, _ := post(t, ts, "/v1/drafts", agentDraftBody("dry", 0)); code != http.StatusOK {
-		t.Fatal("落稿失败")
+		t.Fatal("写入失败")
 	}
 	code, _ = postAuth(t, ts, "/v1/apply", map[string]any{
 		"kind": "Agent", "scope": "global", "name": "dry", "fromDraft": true, "dryRun": true,
@@ -135,18 +135,18 @@ func TestApprovalGrantedHookLedger(t *testing.T) {
 		t.Fatalf("dry-run = %d", code)
 	}
 	if n, err := ops.CountApprovals(opslog.DecisionGranted); err != nil || n != 2 {
-		t.Fatalf("dry-run 后 granted 行=%d err=%v, 要 2（dry-run 零判定零落账）", n, err)
+		t.Fatalf("dry-run 后 granted 行=%d err=%v, 要 2（dry-run 零判定零入库）", n, err)
 	}
-	// 非 fromDraft（直接落库）不落账：审批屏判定识别键只在 fromDraft 通路。
+	// 非 fromDraft（直接入库）不入库：审批屏判定识别键只在 fromDraft 通路。
 	code, _ = postAuth(t, ts, "/v1/apply", map[string]any{
 		"kind": "Agent", "scope": "global", "name": "direct", "content": agentDraftBody("direct", 0)["content"],
 		"fieldManager": ApproveFieldManager,
 	})
 	if code != http.StatusOK {
-		t.Fatalf("直接落库 = %d", code)
+		t.Fatalf("直接入库 = %d", code)
 	}
 	if n, err := ops.CountApprovals(opslog.DecisionGranted); err != nil || n != 2 {
-		t.Fatalf("直接落库后 granted 行=%d err=%v, 要 2（非审批屏动作零判定行）", n, err)
+		t.Fatalf("直接入库后 granted 行=%d err=%v, 要 2（非审批屏动作零判定行）", n, err)
 	}
 	// 降级直写（decisionFallback=true）=显式判定：裸写无标记不判定，带标记落 granted 行。
 	code, _ = postAuth(t, ts, "/v1/apply", map[string]any{
@@ -163,8 +163,8 @@ func TestApprovalGrantedHookLedger(t *testing.T) {
 	}
 }
 
-// TestApprovalFallbackDirectWriteLedger 已决提案重复批准走 fromDraft→404→现势直写降级，
-// 判定账必须随行落 granted（此前只在 fromDraft 通路落账——「批准 ok 仍显示待批」根因）。
+// TestApprovalFallbackDirectWriteLedger 已决提案重复批准走 fromDraft→404→当前直写降级，
+// 判定账必须随行落 granted（此前只在 fromDraft 通路入库——「批准 ok 仍显示待批」根因）。
 func TestApprovalFallbackDirectWriteLedger(t *testing.T) {
 	ts, ops := approvalServer(t)
 	code, _ := postAuth(t, ts, "/v1/apply", map[string]any{
@@ -185,20 +185,20 @@ func TestApprovalFallbackDirectWriteLedger(t *testing.T) {
 }
 
 // TestApprovalRejectedHookLedger 驳回=DELETE 弃稿成功 → rejected 行（rv=0）；文档面零变化；
-// 弃稿后读面无稿；幂等 404 不落账。
+// 弃稿后读面无草稿；幂等 404 不入库。
 func TestApprovalRejectedHookLedger(t *testing.T) {
 	ts, ops := approvalServer(t)
 	// 先落一个对象（作为面基准），再提案变更并驳回——面内容零变化。
 	if code, _ := post(t, ts, "/v1/drafts", agentDraftBody("rej", 0)); code != http.StatusOK {
-		t.Fatal("落稿失败")
+		t.Fatal("写入失败")
 	}
 	if code, _ := postAuth(t, ts, "/v1/apply", map[string]any{
 		"kind": "Agent", "scope": "global", "name": "rej", "fromDraft": true, "fieldManager": "agent:confirm",
 	}); code != http.StatusOK {
-		t.Fatal("基准落库失败")
+		t.Fatal("基准入库失败")
 	}
 	if n, err := ops.CountApprovals(""); err != nil || n != 0 {
-		t.Fatalf("agent:confirm 落库不应落审批账: %d err=%v", n, err)
+		t.Fatalf("agent:confirm 入库不应落审批账: %d err=%v", n, err)
 	}
 	// 变更提案 → 驳回。
 	if code, _ := post(t, ts, "/v1/drafts", map[string]any{
@@ -207,7 +207,7 @@ func TestApprovalRejectedHookLedger(t *testing.T) {
 		"fieldManager":        "agent/dev-agent",
 		"baseResourceVersion": 1,
 	}); code != http.StatusOK {
-		t.Fatal("变更提案落稿失败")
+		t.Fatal("变更提案写入失败")
 	}
 	req, _ := http.NewRequest(http.MethodDelete, ts.URL+"/v1/drafts/Agent/rej?scope=global", nil)
 	req.Header.Set(SubjectHeader, authHeader("human:reviewer"))
@@ -219,9 +219,9 @@ func TestApprovalRejectedHookLedger(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("弃稿 = %d", resp.StatusCode)
 	}
-	// 弃稿后读面无稿 + 对象面内容零变化（驳回≠反落库）。
+	// 弃稿后读面无草稿 + 对象面内容零变化（驳回≠反入库）。
 	if code, _ := get(t, ts, "/v1/drafts/Agent/rej?scope=global"); code != http.StatusNotFound {
-		t.Fatalf("弃稿后应无稿: %d", code)
+		t.Fatalf("弃稿后应无草稿: %d", code)
 	}
 	code, body := get(t, ts, "/v1/objects/Agent/rej?scope=global")
 	if code != http.StatusOK {
@@ -239,7 +239,7 @@ func TestApprovalRejectedHookLedger(t *testing.T) {
 	if r["decision"] != "rejected" || r["rv"] != float64(0) || r["judgedBy"] != "human:reviewer" {
 		t.Fatalf("rejected 行投影: %v", r)
 	}
-	// 幂等 404（本就无稿）不落账。
+	// 幂等 404（本就无草稿）不入库。
 	req, _ = http.NewRequest(http.MethodDelete, ts.URL+"/v1/drafts/Agent/ghost?scope=global", nil)
 	resp, err = http.DefaultClient.Do(req)
 	if err != nil {
@@ -247,10 +247,10 @@ func TestApprovalRejectedHookLedger(t *testing.T) {
 	}
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusNotFound {
-		t.Fatalf("无稿弃稿 = %d, 要 404", resp.StatusCode)
+		t.Fatalf("无草稿弃稿 = %d, 要 404", resp.StatusCode)
 	}
 	if n, err := ops.CountApprovals(opslog.DecisionRejected); err != nil || n != 1 {
-		t.Fatalf("rejected 行=%d err=%v, 要 1（幂等无判定不落账）", n, err)
+		t.Fatalf("rejected 行=%d err=%v, 要 1（幂等无判定不入库）", n, err)
 	}
 }
 

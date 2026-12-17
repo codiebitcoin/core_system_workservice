@@ -6,7 +6,7 @@
 //     dsh 会话 id/宿主进程锚由装配层桥回执获得，引擎侧只承接落环+写穿透）。
 //
 // 会话锚语义（诚实投影）：SessionID=装配侧桥回执提供的锚（宿主 sessionId 优先；缺席=宿主
-// 进程句柄 pid:<n> 词形——受理已发生∧拉起已受理的最小非空锚；空串=未回填）。
+// 进程句柄 pid:<n> 形态——受理已发生∧启动已受理的最小非空锚；空串=未回填）。
 package workflow
 
 // SessionID 字段语义随 RunRecord/WakeRecord（run.go/wake.go）——本文件只放关联行为与
@@ -36,7 +36,7 @@ func (r *RunLog) AttachSessionID(eventID, sessionID string) bool {
 }
 
 // AttachSessionID 回填唤醒会话锚（G-08）：按 eventID 命中环内最新唤醒投影，就地覆写
-// SessionID 并写穿透（AppendWakeSession 演化回填——受理词形 IGNORE 幂等不覆盖回填）。
+// SessionID 并写穿透（AppendWakeSession 演化回填——受理形态 IGNORE 幂等不覆盖回填）。
 // 命中返回 true；未命中=false。
 func (w *WakeLog) AttachSessionID(eventID, sessionID string) bool {
 	if eventID == "" || sessionID == "" {
@@ -59,7 +59,7 @@ func (w *WakeLog) AttachSessionID(eventID, sessionID string) bool {
 }
 
 // AttachReceipt 回填唤醒桥宿主投递回执（issue #49 accepted≠spawned 诚实口径）：按 eventID
-// 命中环内最新唤醒投影，就地覆写 Receipt（受理词形 status=accepted 不变，回执另列）。
+// 命中环内最新唤醒投影，就地覆写 Receipt（受理形态 status=accepted 不变，回执另列）。
 // 命中返回 true；未命中（事件未落唤醒投影/环已挤出）=false（缺口可见，调用方 stderr 注记）。
 // 瞬时光照不写 store——进程重启=未观测回执，（会话锚才持久化）。
 func (w *WakeLog) AttachReceipt(eventID, receipt string) bool {
@@ -77,13 +77,13 @@ func (w *WakeLog) AttachReceipt(eventID, receipt string) bool {
 	return false
 }
 
-// LoopType loop 会话关联的事件类型锚（自循环拉起=LoopRequested——scheme.dispatch root-agent
+// LoopType loop 会话关联的事件类型锚（自循环启动=LoopRequested——scheme.dispatch root-agent
 // 行触发源；/v1/loop/current 读面判别词，routes 侧同字面消费零双源）。
 const LoopType = "LoopRequested"
 
 // LoopSession 最近 loop run 的会话关联投影（/v1/loop/current 读面 accessor）：环内尾向
 // 扫描最近一条 LoopRequested run。ok=false=环内无 loop run（无数据→face 侧 null 不编造）。
-// SessionID 空=loop run 在册但会话锚未回填（唤醒桥缺席/拉起未受理——face 侧 null 同词形）。
+// SessionID 空=loop run 在册但会话锚未回填（唤醒桥缺席/启动未受理——face 侧 null 同形态）。
 func (r *RunLog) LoopSession() (RunRecord, bool) {
 	st := r.State()
 	for i := len(st.Runs) - 1; i >= 0; i-- {

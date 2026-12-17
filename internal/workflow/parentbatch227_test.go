@@ -1,6 +1,6 @@
 // parentbatch227_test.go —— issue #227 验收：同一批 issue 双入口不再双父 run。
 //
-// 判别器（对齐 issue 验收「连续两个入口触发，只有 1 个父 run + 1 套子链」）：
+// 判别器（对齐 issue 验收「连续两个入口触发，只有 1 个父 run + 1 套子流程」）：
 //   - 同 workflow + 同仓库 + 窗口内第二入口 → 只有 1 个父 run，父 run history 落 batch-join；
 //   - timer 入口（involved 无仓库锚）同样 join 窗口内在途父 run；
 //   - 异仓库/窗口外/子 run/关断窗口 → 不拦（既有行为面不翻转）；

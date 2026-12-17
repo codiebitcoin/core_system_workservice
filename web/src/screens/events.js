@@ -42,7 +42,7 @@ export function parseEventQuery(hash) {
   };
 }
 
-/** 状态 → data-go 词形（去 '#'；默认 sort=level 不落串，深链可回放）。 */
+/** 状态 → data-go 形态（去 '#'；默认 sort=level 不落串，深链可回放）。 */
 export function eventListRoute(state = {}) {
   const p = new URLSearchParams();
   ['type', 'scope', 'level', 'source', 'q', 'object', 'cursor'].forEach((k) => {
@@ -68,7 +68,7 @@ function isHighLevel(g) {
   return (lv === 'error' || lv === 'critical' || lv === 'fatal') ? 1 : 0;
 }
 
-/** raw 引号清理：只去首尾成对引号（'"session-…"' → 'session-…'——词形面不漏存储器噪声）。 */
+/** raw 引号清理：只去首尾成对引号（'"session-…"' → 'session-…'——形态面不漏存储器噪声）。 */
 function clean(x) { return String(x == null ? '' : x).replace(/^"+|"+$/g, ''); }
 
 function levelChip(e) {
@@ -76,7 +76,7 @@ function levelChip(e) {
   return chip(lv, LEVEL_CLS[lv] || 'mute');
 }
 
-/** involved → 可点 chip 串（Kind/scope/name 与 '#/' 词形可点，其余纯文本）。 */
+/** involved → 可点 chip 串（Kind/scope/name 与 '#/' 形态可点，其余纯文本）。 */
 function involvedHtml(e, incident) {
   const s = clean(e && e.involved);
   if (!s) return chip('involved：—', 'mute');
@@ -155,7 +155,7 @@ function eventRow(e) {
 }
 
 /* #88 同因折叠：分组键=type+involved+level（与「同类同对象同等级」口径一致），
- * Escalate 再取稳定因由细分——巡检键里的 run 号/时间戳先剥离，故同因 30 条能合，
+ * Escalate 再取稳定原因细分——巡检键里的 run 号/时间戳先剥离，故同因 30 条能合，
  * service-hang 与 fanout-hang 不会误合。权重兼容服务端聚合字段：count=合并后条数、
  * deduped=被合并数（1+deduped）；字段缺席=1（老快照零变化）。时间戳只用于
  * 「最近/最早」显示，绝不入分组键。 */
@@ -316,7 +316,7 @@ export function eventSourceOptions(rows) {
   return ordered.map((v) => ({ value: v, count: counts.get(v) || 0 }));
 }
 
-/** 来源 tab（辅助轴第 2 层）：全部 + 来源（计数 chip）；主词人话，未登记词形回退原名。 */
+/** 来源 tab（辅助轴第 2 层）：全部 + 来源（计数 chip）；主词人话，未登记形态回退原名。 */
 export function eventSourceTabsHtml(active = '', options = null) {
   const cur = String(active || '');
   const opts = Array.isArray(options) && options.length ? options : eventSourceOptions([]);
@@ -365,7 +365,7 @@ export function eventWaterRowHtml(state = {}, counts = {}, scopeOptions = []) {
 }
 
 /** 发事件表单（R-UX-11 标准页面写动作位）：type=scheme.eventTypes 词表直出（声明序）；
- * involved/level/dedupKey 可选——字段与 POST /v1/events 同词形；source 恒由服务侧判定。 */
+ * involved/level/dedupKey 可选——字段与 POST /v1/events 同形态；source 恒由服务侧判定。 */
 export function eventPublishFormHtml(types = []) {
   const list = (Array.isArray(types) ? types : []).map((x) => String(x || '').trim()).filter(Boolean);
   const typeOpts = list.map((v) => '<option value="' + esc(v) + '">' + esc(v) + '</option>').join('');
@@ -392,7 +392,7 @@ async function publishEvent(ctx, payload) {
 }
 
 /** 发事件动作接线（直连 v1/events / 宿主 event-pub 双通路——source=human 恒服务端判定）。
- * 成功=回执 chip（id/来源）+ 清宽窗缓存让下一拍现读；失败=显式词形可重试；前端不伪造事件行。 */
+ * 成功=回执 chip（id/来源）+ 清宽窗缓存让下一轮现读；失败=显式形态可重试；前端不伪造事件行。 */
 function bindPublish(el, ctx, refresh) {
   const btn = el.querySelector('[data-pub-submit]');
   if (!btn || btn.disabled) return;

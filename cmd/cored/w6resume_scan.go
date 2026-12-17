@@ -1,6 +1,6 @@
 // w6resume_scan.go —— issue #90 重启后 lazy 全局恢复扫描（自动装配：启动后一次 + 周期增量）。
 //
-// 与 #82（w5drain_*）的关系：#82 提供「换装前排空闸 + 手动 /w5drain/recover 扫描面」，
+// 与 #82（w5drain_*）的关系：#82 提供「替换部署前排空闸 + 手动 /w5drain/recover 扫描面」，
 // 本文件补 #90 缺的那一半——**不需要人工 corectl 操作**：读同一运行态投影（runtimestore），
 // 用同一幂等账（w5drain ledger / W5DrainNoticeKey）、同一回执缺失事件（Escalate），
 // 启动后自动扫一次、之后按周期增量重扫；重扫因账本键恒同而零重复上报。
@@ -49,7 +49,7 @@ const (
 	W6ResumeBootKind        = "w6resume-boot"  // 账本 kind：启动扫描标记（与 #82 的 boot 键区分）
 )
 
-// W6ResumeCandidate 一条恢复候选（未终态 service 挂起 run + 最新在途拉起投影 + 启动时间比对）。
+// W6ResumeCandidate 一条恢复候选（未终态 service 挂起 run + 最新在途启动投影 + 启动时间比对）。
 type W6ResumeCandidate struct {
 	Run        int64
 	Workflow   string
@@ -70,7 +70,7 @@ func CollectW6ResumeCandidates(runs []runtimestore.RunRow, spawns []runtimestore
 	for _, s := range spawns {
 		status := strings.ToLower(strings.TrimSpace(s.Status))
 		if status != strings.ToLower(workflow.SpawnSpawned) && status != "" {
-			continue // completed|failed=终态投影——不算在途拉起
+			continue // completed|failed=终态投影——不算在途启动
 		}
 		if cur, ok := latest[s.Run]; !ok || s.Seq > cur.Seq {
 			latest[s.Run] = s
@@ -136,7 +136,7 @@ type W6ResumeAction struct {
 //
 // 优先级：本启动会话→跳过；真实完成已回执→跳过；未完成通知→receipt-missing；
 // 锚可证活→reattach；其余（死锚/disposed/不可证活）→receipt-missing（disposed≠done）。
-// 留痕复用 W5DrainNoticeKey(kind,workflow,run,node,session) —— #82 已处理的同键动作本拍不再产出，
+// 留痕复用 W5DrainNoticeKey(kind,workflow,run,node,session) —— #82 已处理的同键动作本轮不再产出，
 // 重扫/重启天然幂等（同 kind 同锚同会话恒同键）。
 func DecideW6Resume(cands []W6ResumeCandidate, ledger *W5DrainLedger, anchorAlive func(string) bool, now time.Time) ([]W6ResumeAction, error) {
 	actions := []W6ResumeAction{}
@@ -194,7 +194,7 @@ func DecideW6Resume(cands []W6ResumeCandidate, ledger *W5DrainLedger, anchorAliv
 				return nil, fmt.Errorf("w6resume 恢复留痕 %s: %w", rec.Key, err)
 			}
 			if !added {
-				continue // #82 或上拍已按同键处理——重复扫描幂等零动作
+				continue // #82 或上轮已按同键处理——重复扫描幂等零动作
 			}
 		}
 		actions = append(actions, a)
@@ -253,7 +253,7 @@ func (r W6ResumeReport) SentCount() int {
 }
 
 // W6ResumeTick 一次完整扫描：读全量投影→收集候选→判定留痕→出站 Escalate。
-// store=nil=状态源不可知（诚实降级：零候选零动作，note 写明，绝不把查不到冒充已恢复）。
+// store=nil=状态源不可知（诚实降级：零候选零动作，note 写明，绝不把查不到谎称已恢复）。
 func W6ResumeTick(store runtimestore.Store, ledger *W5DrainLedger, anchorAlive func(string) bool,
 	eventURL string, hc *http.Client, bootAt, now time.Time) (W6ResumeReport, error) {
 	rep := W6ResumeReport{
@@ -262,7 +262,7 @@ func W6ResumeTick(store runtimestore.Store, ledger *W5DrainLedger, anchorAlive f
 		RedLine: "disposed≠done：未发 ServiceSessionCompleted，未改 run 状态；缺口交 #79 超时闸收口",
 	}
 	if store == nil {
-		rep.Note = "运行态 DB 未装配——状态不可知，本拍零动作（不把查不到冒充已恢复）"
+		rep.Note = "运行态 DB 未装配——状态不可知，本轮零动作（不把查不到谎称已恢复）"
 		return rep, nil
 	}
 	runs, err := listW5DrainRuns(store)
@@ -386,20 +386,20 @@ func w6resumeLoop(db string) {
 }
 
 func w6resumeTickLogged(store runtimestore.Store, ledger *W5DrainLedger, sessions scheduler.SessionSource, eventURL string, bootAt time.Time) {
-	now := time.Now() // 本拍统一时钟（扫描判定与心跳新鲜度同源）
+	now := time.Now() // 本轮统一时钟（扫描判定与心跳新鲜度同源）
 	rep, err := W6ResumeTick(store, ledger, w6resumeLoadAlive(sessions, now), eventURL, nil, bootAt, now)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "cored: w6resume 扫描失败（下拍续扫）: %v\n", err)
+		fmt.Fprintf(os.Stderr, "cored: w6resume 扫描失败（下轮续扫）: %v\n", err)
 		return
 	}
 	fmt.Printf("CORED_W6RESUME_TICK candidates=%d reattach=%d receiptMissing=%d sent=%d\n",
 		rep.Candidates, rep.ReattachCount(), rep.ReceiptMissingCount(), rep.SentCount())
 }
 
-// w6resumeLoadAlive 每拍装载一次会话心跳账本，合成可注入 alive 判定：
+// w6resumeLoadAlive 每轮装载一次会话心跳账本，合成可注入 alive 判定：
 // pid 锚（#82 kill(pid,0)）或 session 锚（scheduler 观测面）任一可证活=true。
-// 查询失败=空行集（诚实降级：不可证活，宁报缺口）——绝不把「查不到」冒充存活。
-// now=本拍统一时钟（与 W6ResumeTick 同源——不各自 time.Now()，避免测试固定时钟/生产拍点
+// 查询失败=空行集（诚实降级：不可证活，宁报缺口）——绝不把「查不到」谎称存活。
+// now=本轮统一时钟（与 W6ResumeTick 同源——不各自 time.Now()，避免测试固定时钟/生产轮点
 // 两份时间导致心跳新鲜度误判）。
 func w6resumeLoadAlive(sessions scheduler.SessionSource, now time.Time) func(string) bool {
 	rows := []opslog.SessionHeartbeat{}

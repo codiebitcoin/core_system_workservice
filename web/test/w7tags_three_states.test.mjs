@@ -50,7 +50,7 @@ test('#95 三态注脚 DOM 锚：loading 不报故障/失败带原因+重试/ok 
   assert.ok(!ok.includes('data-w4tags-index-error'));
   assert.ok(!ok.includes('data-w4tags-retry'));
 
-  assert.ok(tagFaceNoteHtml(LOADING, true, true).includes('标签关联资源汇总中'), '详情页 loading 词形');
+  assert.ok(tagFaceNoteHtml(LOADING, true, true).includes('标签关联资源汇总中'), '详情页 loading 形态');
   assert.ok(tagRetryHtml().includes('data-w4tags-retry="1"'));
 });
 
@@ -76,7 +76,7 @@ test('#95 空态 DOM 锚：真空才断言「暂无标签」，失败/未加载�
   assert.ok(tagEmptyHtml('ok', 'right').includes('该类型下暂无标签'));
 });
 
-test('#95 列表屏：索引 503 + 三源零命中时错误注脚与未知空态都上屏，假空态清零', () => {
+test('#95 列表屏：索引 503 + 三源零命中时错误注脚与未知空态都展示，假空态清零', () => {
   const html = tagListHtml([], {}, {}, '', faceOf(ERR));
   assert.ok(html.includes('data-w4tags-index-error="503"'));
   assert.ok(html.includes('标签索引暂不可读（503）'));

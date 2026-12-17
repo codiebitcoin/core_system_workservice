@@ -1,9 +1,9 @@
 package main
 
 // issue #306 回归锚——R-DOC-6/R-DOC-8 checker 引用链断（lint-json-bridge.sh 在 cmd/cored/
-// 不在 verify-target 根，cwd 相对词形每拍 exec exit 2 → 同 findings 三拍超预算）：
+// 不在 verify-target 根，cwd 相对形态每轮 exec exit 2 → 同 findings 三轮超预算）：
 // ①桥定位锚可执行文件目录（部署约定「同目录部署」），cwd 无桥不再断链；
-// ②脚本/桥缺席=显式「checker 脚本缺失」warn finding 并跳过该 checker（不空转重试）；
+// ②脚本/桥缺席=显式「checker 脚本缺失」warn finding 并跳过该 checker（不空运行重试）；
 // ③lintTemplate 对桥缺席返空模板。
 
 import (
@@ -16,7 +16,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
-// docScheme 带 R-DOC-6 code 行的 scheme（与 internal/setup/default_scheme.yaml ruleChecks 同词形）。
+// docScheme 带 R-DOC-6 code 行的 scheme（与 internal/setup/default_scheme.yaml ruleChecks 同形态）。
 func docScheme(schemeDir string) *scheme.Scheme {
 	return &scheme.Scheme{
 		Source: filepath.Join(schemeDir, "scheme.yaml"),
@@ -39,7 +39,7 @@ func TestIssue306BridgeAnchorExecutableDir(t *testing.T) {
 	exeDir := filepath.Dir(exe)
 	bridge := filepath.Join(exeDir, lintJSONBridge)
 	if _, err := os.Stat(bridge); err != nil {
-		// go test 二进制旁通常无桥——落一份（测试结束不移除：同目录部署词形的静态伴生件）。
+		// go test 二进制旁通常无桥——落一份（测试结束不移除：同目录部署形态的静态伴生件）。
 		src, err := os.ReadFile(filepath.Join("lint-json-bridge.sh"))
 		if err != nil {
 			t.Fatalf("仓内桥不可达: %v", err)
@@ -90,7 +90,7 @@ func TestIssue306BridgeMissingExplicitFinding(t *testing.T) {
 
 	cfg := verifyGateConfig{sch: docScheme(schemeDir), schemeDir: schemeDir}
 	if tmpl := lintTemplate(cfg, "metadatainfo.sh"); tmpl != "" {
-		t.Fatalf("桥缺席仍注册模板（冒充可执行）: %s", tmpl)
+		t.Fatalf("桥缺席仍注册模板（谎称可执行）: %s", tmpl)
 	}
 	vg := newVerifyGate(verifyGateConfig{sch: docScheme(schemeDir), target: root, schemeDir: schemeDir})
 	if vg == nil {
@@ -105,10 +105,10 @@ func TestIssue306BridgeMissingExplicitFinding(t *testing.T) {
 	}
 	mf := missing[0]
 	if mf.Severity != "warn" {
-		t.Fatalf("缺失词形应为 warn（不触发修复循环空转）: %+v", mf)
+		t.Fatalf("缺失形态应为 warn（不触发修复循环空运行）: %+v", mf)
 	}
 	if !strings.Contains(mf.Message, "checker 脚本缺失") {
-		t.Fatalf("缺失词形不符（期望「checker 脚本缺失」）: %+v", mf)
+		t.Fatalf("缺失形态不符（期望「checker 脚本缺失」）: %+v", mf)
 	}
 	if mf.Rule != "R-DOC-6" {
 		t.Fatalf("缺失 finding 未回锚 ruleId: %+v", mf)
@@ -116,7 +116,7 @@ func TestIssue306BridgeMissingExplicitFinding(t *testing.T) {
 }
 
 // TestIssue306ScriptMissingExplicitFinding 脚本缺席（桥在）→ 「checker 脚本缺失」warn
-// finding 指向缺席脚本路径，checker 不送审（#306 防回归②——脚本面缺席同词形显式化）。
+// finding 指向缺席脚本路径，checker 不送审（#306 防回归②——脚本面缺席同形态显式化）。
 func TestIssue306ScriptMissingExplicitFinding(t *testing.T) {
 	root := t.TempDir()
 	schemeDir := writeLintScripts(t, root) // lint/ 目录在、metadatainfo.sh 不落
@@ -141,16 +141,16 @@ func TestIssue306ScriptMissingExplicitFinding(t *testing.T) {
 	}
 	kept, missing := vg.preflightMissingCheckers(vg.cfg.ruleCheckChecks())
 	if len(kept) != 0 || len(missing) != 1 {
-		t.Fatalf("剔除/合成词形不符: kept=%d missing=%+v", len(kept), missing)
+		t.Fatalf("剔除/合成形态不符: kept=%d missing=%+v", len(kept), missing)
 	}
 	if missing[0].Severity != "warn" || !strings.Contains(missing[0].Message, "checker 脚本缺失") ||
 		!strings.Contains(missing[0].File, "metadatainfo.sh") {
-		t.Fatalf("缺失词形/路径锚不符: %+v", missing[0])
+		t.Fatalf("缺失形态/路径锚不符: %+v", missing[0])
 	}
 }
 
 // TestIssue306NoExecFailureSpam 端到端：桥缺席时 Verify 全程不产生「执行失败」error
-// finding（三拍预算不再被同词形 error 吃满），缺失以单条 warn finding 收口。
+// finding（三轮预算不再被同形态 error 吃满），缺失以单条 warn finding 收口。
 func TestIssue306NoExecFailureSpam(t *testing.T) {
 	root := t.TempDir()
 	schemeDir := writeLintScripts(t, root, "metadatainfo.sh")
@@ -180,7 +180,7 @@ func TestIssue306NoExecFailureSpam(t *testing.T) {
 	}
 	for _, f := range verdict.Findings {
 		if strings.Contains(f.Message, "执行失败") {
-			t.Fatalf("仍产生执行失败 error finding（#306 空转词形未消）: %+v", f)
+			t.Fatalf("仍产生执行失败 error finding（#306 空运行形态未消）: %+v", f)
 		}
 	}
 }

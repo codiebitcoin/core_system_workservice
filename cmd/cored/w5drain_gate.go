@@ -7,15 +7,15 @@
 // 接口（仅回环，部署侧自更新/watchdog 在 systemctl restart 前调用）：
 //
 //	GET  /w5drain/healthz                        装配锚
-//	GET  /w5drain/status?db=&lockDir=            现势在途 service 会话数 + 放行判定（只读，200 带 decision）
-//	POST /w5drain/gate?wait=30s&db=&lockDir=     排空闸：在途>0 或状态不可知=409 拒绝换装；静止点=200 放行
+//	GET  /w5drain/status?db=&lockDir=            当前在途 service 会话数 + 放行判定（只读，200 带 decision）
+//	POST /w5drain/gate?wait=30s&db=&lockDir=     排空闸：在途>0 或状态不可知=409 拒绝替换部署；静止点=200 放行
 //	POST /w5drain/notify                         宿主/会话优雅退出前通知（exitCode+signal+completed，幂等留痕）
 //	GET  /w5drain/recover                        重启后 lazy 全局恢复扫描预览（dry-run，零写账零出站）
-//	POST /w5drain/recover                        真扫+幂等留痕+回执缺失事件出站（绝不发完成回执）
+//	POST /w5drain/recover                        实际扫描+幂等留痕+回执缺失事件出站（绝不发完成回执）
 //
 // 判定纪律：宁拒不降级——状态源不可知（无 DB 且无锁目录/读失败）时 decision.allow=false，
-// 不把「查不到」冒充「已静止」；在途快照含所有未终态 service 拉起投影（pid 死但投影未翻终态
-// 也算 unresolved，须先经 /w5drain/recover 收口，不得静默换装）。
+// 不把「查不到」谎称「已静止」；在途快照含所有未终态 service 启动投影（pid 死但投影未翻终态
+// 也算 unresolved，须先经 /w5drain/recover 收口，不得静默替换部署）。
 package main
 
 import (
@@ -146,7 +146,7 @@ func ListW5DrainSessions(store runtimestore.Store, lockDir string, now time.Time
 				continue // 坏锁=不计数
 			}
 			if err := syscall.Kill(lk.PID, 0); err != nil && err != syscall.EPERM {
-				continue // 死 pid 陈旧锁=plugin 下次会自动清，不阻塞换装
+				continue // 死 pid 陈旧锁=plugin 下次会自动清，不阻塞替换部署
 			}
 			key := strings.TrimSpace(lk.Key)
 			if key == "" {
@@ -176,7 +176,7 @@ func ListW5DrainSessions(store runtimestore.Store, lockDir string, now time.Time
 	return out, nil
 }
 
-// W5DrainDecision 排空判定（allow=false 一律拒绝换装；reason 显式留痕，不静默）。
+// W5DrainDecision 排空判定（allow=false 一律拒绝替换部署；reason 显式留痕，不静默）。
 type W5DrainDecision struct {
 	Allow    bool             `json:"allow"`
 	Reason   string           `json:"reason"`
@@ -196,12 +196,12 @@ func DecideW5Drain(sessions []W5DrainSession, degraded bool, now time.Time) W5Dr
 	}
 	switch {
 	case degraded:
-		d.Reason = "state-unknown（状态源不可知——fail-closed 拒绝换装，不把查不到冒充静止）"
+		d.Reason = "state-unknown（状态源不可知——fail-closed 拒绝替换部署，不把查不到谎称静止）"
 	case len(sessions) > 0:
-		d.Reason = "active-service-sessions（在途 service 会话未排空——拒绝换装，先等静止点/显式收口）"
+		d.Reason = "active-service-sessions（在途 service 会话未排空——拒绝替换部署，先等静止点/显式收口）"
 	default:
 		d.Allow = true
-		d.Reason = "quiet-point（无在途 service 会话——允许换装/重启）"
+		d.Reason = "quiet-point（无在途 service 会话——允许替换部署/重启）"
 		d.QuietAt = d.At
 	}
 	return d
@@ -215,7 +215,7 @@ type W5DrainWaitOptions struct {
 	Sleep   func(time.Duration)
 }
 
-// WaitForW5DrainQuiet 轮询到静止点：期间任一拍源不可知=立即拒绝（不拿旧快照冒充新快照）；
+// WaitForW5DrainQuiet 轮询到静止点：期间任一拍源不可知=立即拒绝（不拿旧快照谎称新快照）；
 // 超时=返回最后一拍拒绝判定（正文带 reason，调用方 409）；ctx 取消=返回 ctx.Err。
 func WaitForW5DrainQuiet(ctx context.Context, opts W5DrainWaitOptions) (W5DrainDecision, error) {
 	if opts.Query == nil {
@@ -398,7 +398,7 @@ func (rt *w5drainRuntime) sources(r *http.Request) (runtimestore.Store, string, 
 	}
 	if store == nil && lockDir == "" {
 		degraded = true
-		note = "未配置运行态 DB 与 service spawn 锁目录——状态不可知，fail-closed 拒绝换装"
+		note = "未配置运行态 DB 与 service spawn 锁目录——状态不可知，fail-closed 拒绝替换部署"
 	}
 	return store, lockDir, note, degraded
 }
@@ -460,7 +460,7 @@ func w5drainGateHandler(w http.ResponseWriter, r *http.Request) {
 	if !d.Allow {
 		writeW5DrainJSON(w, http.StatusConflict, map[string]any{
 			"ok": false, "decision": d,
-			"hint": "禁止换装/重启；等静止点后重试或先 POST /w5drain/recover 收口孤儿会话",
+			"hint": "禁止替换部署/重启；等静止点后重试或先 POST /w5drain/recover 收口孤儿会话",
 		})
 		return
 	}

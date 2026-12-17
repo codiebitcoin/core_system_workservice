@@ -1,5 +1,5 @@
 // scheme_design_test.go —— scheme 设计分面读面契约验收（issue #277 验收 1/2/3）：
-// 覆盖盘点（缺哪补哪：missing+suggested / 词形约定命中 / designRef 显式优先）、单 kind 分面
+// 覆盖盘点（缺哪补哪：missing+suggested / 形态约定命中 / designRef 显式优先）、单 kind 分面
 // （设计态三子面+运行时态清点分立）、对象级 spec.designRef 直显（workflow 详情页直显正文）、
 // kind 未注册 404、面未装配 503。
 package apiserver
@@ -80,7 +80,7 @@ func facetGet(t *testing.T, ts *httptest.Server, path string) (int, map[string]a
 	return rec.Code, m
 }
 
-// ① 覆盖盘点：词形约定命中 + 缺哪补哪（missing 携 suggestedPath）。
+// ① 覆盖盘点：形态约定命中 + 缺哪补哪（missing 携 suggestedPath）。
 func TestDesignFacetsCoverage(t *testing.T) {
 	ts := designFacetsServer(t)
 	code, m := facetGet(t, ts, "/v1/scheme/design-facets")
@@ -96,11 +96,11 @@ func TestDesignFacetsCoverage(t *testing.T) {
 	// Workflow：concepts/workflow.md 约定命中；example 缺→missing 携建议路径。
 	wf := byKind["Workflow"]
 	if wf["designDoc"] == nil {
-		t.Fatalf("Workflow designDoc 未命中约定词形: %v", wf)
+		t.Fatalf("Workflow designDoc 未命中约定形态: %v", wf)
 	}
 	missing, _ := wf["missing"].([]any)
 	if len(missing) != 1 || missing[0].(map[string]any)["face"] != "example" {
-		t.Fatalf("Workflow missing 词形不符: %v", wf["missing"])
+		t.Fatalf("Workflow missing 形态不符: %v", wf["missing"])
 	}
 	if missing[0].(map[string]any)["suggestedPath"] != "examples/Workflow.md" {
 		t.Fatalf("suggestedPath 不符: %v", missing[0])
@@ -113,10 +113,10 @@ func TestDesignFacetsCoverage(t *testing.T) {
 	if task["designDoc"] != nil {
 		t.Fatalf("Task 不该有设计文档: %v", task["designDoc"])
 	}
-	// Scheme：designRef 显式词形直查（concepts/scheme-ref.md）。
+	// Scheme：designRef 显式形态直查（concepts/scheme-ref.md）。
 	sc := byKind["Scheme"]
 	if sc["designDoc"] == nil {
-		t.Fatalf("Scheme designRef 显式词形未生效: %v", sc)
+		t.Fatalf("Scheme designRef 显式形态未生效: %v", sc)
 	}
 	// summary 汇总与行集一致（Scheme 显式 + Workflow 约定=2；night-audit-design.md 不落任何 kind）。
 	sum, _ := m["summary"].(map[string]any)
@@ -187,7 +187,7 @@ func TestDesignFacetObjectDesignRef(t *testing.T) {
 	m := designFacetPayload(context.Background(), k, "night-audit", "", files, set, objs)
 	obj, _ := m["object"].(map[string]any)
 	if obj == nil || obj["designRef"] != "core_design/systems/devops/docs/night-audit-design.md" {
-		t.Fatalf("object.designRef 词形未透出: %v", m["object"])
+		t.Fatalf("object.designRef 形态未透出: %v", m["object"])
 	}
 	dd, _ := obj["designDoc"].(map[string]any)
 	if dd == nil || !strings.Contains(str(dd["content"]), "对象级 designRef 命中") {

@@ -63,7 +63,7 @@ func NewDockerExec(socket string) *DockerExec {
 	return &DockerExec{Socket: socket, Timeout: 180 * time.Second}
 }
 
-// Ready 执行面就绪探针（issue #241：提交前先告诉用户「真执行到底通不通」）。
+// Ready 执行面就绪探针（issue #241：提交前先告诉用户「实际执行到底通不通」）。
 // 只看「socket 在不在、连不连得上」——不拉镜像、不读 Engine 信息；错误翻成人话提示，
 // 不回显配置里的自定义 socket 路径（部署侧资产不外投，只给标准挂载路径）。
 func (d *DockerExec) Ready() (bool, string) {

@@ -1,7 +1,7 @@
 /* issue255-magpie-metric.test.mjs —— #255 LLM 指标页机械验收：
  * ①声明读面归一：docker 部署形态（PascalCase/camelCase）/安装计划；
  * ②metric-query 归一：字段与单位显式，空样本诚实 empty（不伪造 token）；
- * ③install 归一：403=write-disabled 词形可见、502=steps/rollback 保留；
+ * ③install 归一：403=write-disabled 形态可见、502=steps/rollback 保留；
  * ④页面入口：路由/侧栏/API 方法/纯函数 HTML 含建实例与一键安装按钮。 */
 
 import { test } from 'node:test';
@@ -78,7 +78,7 @@ test('#255 ②metric-query：单位显式、空态诚实、窗口词表同源', 
   assert.equal(normalizeMetric({ ok: false, status: 502, error: 'magpie 回 401' }).state, 'error');
 });
 
-test('#255 ③install：写面关=403 词形可见；失败保留步骤/回滚', () => {
+test('#255 ③install：写面关=403 形态可见；失败保留步骤/回滚', () => {
   assert.match(WRITE_DISABLED_REASON, /writeEnabled=false/);
   const denied = normalizeInstall({ ok: false, status: 403, error: '写面未开启', data: { code: 'write-disabled' } });
   assert.equal(denied.state, 'write-disabled');

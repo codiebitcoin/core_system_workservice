@@ -3,18 +3,18 @@
 //
 // 四件口径（读 issue body 字段口径，全部从既有 run 留痕投影，零新采集机制）：
 //  1. 审计误报率：verify 硬闸卡下的 run 被人工复核推翻放行（误报）比例——
-//     分母=verify 卡过（VerifyVerdict 未放行或 verify-blocked/retry-develop 判词）的 run 数，
+//     分母=verify 卡过（VerifyVerdict 未放行或 verify-blocked/retry-develop 判定结论）的 run 数，
 //     分子=其中被人工放行（approval-granted/manual-resume/grant-remembered/escalation-answer
 //     介入点）的 run 数。人工复核标记回灌：介入点即复核标记，随 run 留痕天然在账。
 //  2. 修复一次通过率：进入 verify 的 run（VerifyVerdict 在案或 history 有 Verifying 退出边）
-//     首过比例——首过=退出 Verifying 后无 retry-develop/verify-blocked 判词、不重入 Verifying。
+//     首过比例——首过=退出 Verifying 后无 retry-develop/verify-blocked 判定结论、不重入 Verifying。
 //  3. 每 issue 平均成本：run.Relations.Issues 锚（gh-issue-trigger 链天然带 issue 号）分摊
 //     token 与时长——按 issue 聚合 runs/tokens/duration，再出均值。
 //  4. 站位耗时跨 run 聚合：BuildRunMetrics.Duration.Stations（单 run 分账）升为跨 run
 //     分布（count/合计/P50/P95，毫秒）。
 //
-// 失败聚类：终态 failed run 按 failureReason 词形聚类（verify 拒/spawn 失败/合并冲突/
-// 预算超时/其它），词表=既有判词/迁移边词，零新造词；每 run 一因（优先级取首命中）。
+// 失败聚类：终态 failed run 按 failureReason 形态聚类（verify 拒/spawn 失败/合并冲突/
+// 预算超时/其它），词表=既有判定结论/迁移边词，零新造词；每 run 一因（优先级取首命中）。
 // 缺样诚实空态：任一维度零样本则该字段缺席（omitempty）。
 package apiserver
 
@@ -42,7 +42,7 @@ type workflowBusinessMetrics struct {
 	AvgDurationPerIssueMs int64        `json:"avgDurationPerIssueMs,omitempty"`
 	// 站位耗时跨 run 分布
 	Stations           []stationAggRow `json:"stations,omitempty"`
-	// 失败聚类（failureReason 词形计数）
+	// 失败聚类（failureReason 形态计数）
 	Failures           int             `json:"failures,omitempty"`       // 终态 failed run 数
 	FailureClusters    []clusterRow    `json:"failureClusters,omitempty"`
 }
@@ -65,13 +65,13 @@ type stationAggRow struct {
 	P95MS     int64  `json:"p95Ms,omitempty"`
 }
 
-// clusterRow 失败聚类行（failureReason 词形 → 计数）。
+// clusterRow 失败聚类行（failureReason 形态 → 计数）。
 type clusterRow struct {
 	Reason string `json:"reason"`
 	Count  int    `json:"count"`
 }
 
-// 人工放行介入词形（误报率分子——复核标记回灌的词域，全为既有 Intervention* 词）。
+// 人工放行介入形态（误报率分子——复核标记回灌的词域，全为既有 Intervention* 词）。
 var humanPassWords = map[string]bool{
 	workflow.InterventionApprovalGranted:  true,
 	workflow.InterventionGrantRemembered:  true,
@@ -79,7 +79,7 @@ var humanPassWords = map[string]bool{
 	"manual-resume":                       true,
 }
 
-// verify 卡词形（verify 拒判词——既有 NodeVerdict.Word 词域）。
+// verify 卡形态（verify 拒判定结论——既有 NodeVerdict.Word 词域）。
 var verifyBlockWords = map[string]bool{"verify-blocked": true, "retry-develop": true}
 
 // businessAccum 单 workflow 业务维度累加器（aggregateWorkflowMetrics 每桶一个）。
@@ -101,7 +101,7 @@ func newBusinessAccum() *businessAccum {
 // observeRun 吃一个 run（含其 BuildRunMetrics 投影）入业务维度累加。全维度零样本时
 // 累加器保持零值——聚合端据此整体缺席（诚实空态）。
 func (b *businessAccum) observeRun(r workflow.RunRecord, m workflow.RunMetrics) {
-	// 判词集合（一次遍历收集，聚类与 verify 口径共用）。
+	// 判定结论集合（一次遍历收集，聚类与 verify 口径共用）。
 	words := map[string]bool{}
 	blocked := r.Verify != nil && !r.Verify.OK
 	for _, nv := range r.NodeVerdicts {
@@ -168,7 +168,7 @@ func (b *businessAccum) observeRun(r workflow.RunRecord, m workflow.RunMetrics) 
 	}
 }
 
-// failureClusterOf 失败原因词形聚类（词表=既有判词/迁移边词，零新造词）。
+// failureClusterOf 失败原因形态聚类（词表=既有判定结论/迁移边词，零新造词）。
 func failureClusterOf(r workflow.RunRecord, words map[string]bool) string {
 	if words["verify-blocked"] || words["retry-develop"] || (r.Verify != nil && !r.Verify.OK) {
 		return "verify 拒"

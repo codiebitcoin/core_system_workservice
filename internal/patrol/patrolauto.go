@@ -1,6 +1,6 @@
-// patrolauto.go —— 孵化器巡检闭环（issue #34）：核心自循环把「runs 失败/挂起样本 +
+// patrolauto.go —— 预备器巡检闭环（issue #34）：核心自循环把「runs 失败/挂起样本 +
 // inbox 积压 + watchdog 日志」汇总为结构化优化项，按 [auto-audit] 前缀生成 issue 草稿，
-// 经既有 gh ops 通道（connectops-gh 的 issue-create op）提交，并把孵化批次事件按
+// 经既有 gh ops 通道（connectops-gh 的 issue-create op）提交，并把预备批次事件按
 // GhIssueEvent 同通路发进总线供 gh-issue-trigger 下一批消化。
 //
 // 防刷/防误触发四闸（issue #34 建议 3，缺省全关——本文件零主动副作用）：
@@ -9,11 +9,11 @@
 //	② 48h 去重：SeenStore 以「去重签名→最近提交时刻」落部署侧状态文件（默认 $HOME/.dsh，
 //	   绝不落公开仓），窗口内同签名不重复提；
 //	③ 单轮上限：MaxPerRound 可配，候选按签名排序逐条过闸，超限留到下轮；
-//	④ 草稿优先：缺省 IssueSink=DraftOnlySink（只留草稿不写 GitHub）；真发须装配层显式
+//	④ 草稿优先：缺省 IssueSink=DraftOnlySink（只留草稿不写 GitHub）；实际发送须装配层显式
 //	   注入 OpsIssueSink + PublishEvents，且事件只在拿到真实 issue 号后发（无号不编造）。
 //
-// 与既有 patrol.go（ReconcileTick 定时拍）同族不同物：patrol.go 是「到点事件源」，
-// 本文件是「到点巡检作业」——消费拍面产出的观测样本，产出 issue 草稿/批次事件。
+// 与既有 patrol.go（ReconcileTick 定时轮）同族不同物：patrol.go 是「到点事件源」，
+// 本文件是「到点巡检作业」——消费轮面产出的观测样本，产出 issue 草稿/批次事件。
 package patrol
 
 import (
@@ -36,13 +36,13 @@ import (
 
 // 契约常量（与 scheme.yaml eventTypes 行同源；事件只走既有通路，零新类型声明）。
 const (
-	// AutoAuditPrefix issue 标题前缀（防重+人工可识别；judge 侧据此走保守 defer 策略）。
+	// AutoAuditPrefix issue 标题前缀（防重复+人工可识别；judge 侧据此走保守 defer 策略）。
 	AutoAuditPrefix = "[auto-audit]"
-	// AutoAuditLabel 优化 issue 标签（与 gh-watch 监听标签同词形）。
+	// AutoAuditLabel 优化 issue 标签（与 gh-watch 监听标签同形态）。
 	AutoAuditLabel = "needs-triage"
-	// AutoAuditEventType 孵化批次事件类型（=gh-issue-trigger 入口事件同通路）。
+	// AutoAuditEventType 预备批次事件类型（=gh-issue-trigger 入口事件同通路）。
 	AutoAuditEventType = "GhIssueEvent"
-	// AutoAuditEventSource 事件来源标注（core=引擎自身巡检产；与 gh-watch 桥的 connector 同类型同 dedup 词形）。
+	// AutoAuditEventSource 事件来源标注（core=引擎自身巡检产；与 gh-watch 桥的 connector 同类型同 dedup 形态）。
 	AutoAuditEventSource = "core"
 
 	// AutoAuditDefaultDedup 缺省去重窗口=48h（issue #34 建议 3）。
@@ -112,7 +112,7 @@ type OptimizationItem struct {
 	Evidence  []string // 证据行（只写样本里有的词，零编造）
 }
 
-// IssueDraft issue 草稿（草稿面；真发与事件发布由 Engine 决定）。
+// IssueDraft issue 草稿（草稿面；实际发送与事件发布由 Engine 决定）。
 type IssueDraft struct {
 	Owner     string
 	Repo      string
@@ -131,7 +131,7 @@ type IssueRef struct {
 	Draft     bool
 }
 
-// IssueSink issue 提交口（唯一写 GitHub 的接缝；缺省实现不写网，真发实现注入既有 gh ops 通道）。
+// IssueSink issue 提交口（唯一写 GitHub 的接缝；缺省实现不写网，实际发送实现注入既有 gh ops 通道）。
 type IssueSink interface {
 	CreateIssue(ctx context.Context, d IssueDraft) (IssueRef, error)
 }
@@ -145,7 +145,7 @@ type AuditOptions struct {
 	DedupWindow   time.Duration // 去重窗（<=0=缺省 AutoAuditDefaultDedup=48h）
 	StatePath     string        // seen 状态文件路径（空=部署侧 $HOME/.dsh 缺省）
 	Labels        []string      // 附加标签（needs-triage 恒含）
-	PublishEvents bool          // 真发成功后是否发 GhIssueEvent 批次事件（缺省 false）
+	PublishEvents bool          // 实际发送成功后是否发 GhIssueEvent 批次事件（缺省 false）
 }
 
 func (o AuditOptions) normalized() AuditOptions {
@@ -534,7 +534,7 @@ func (s *DraftOnlySink) Snapshot() []IssueDraft {
 	return append([]IssueDraft{}, s.Drafts...)
 }
 
-// OpsIssueSink 真发提交口（装配层显式注入才生效）：经既有 gh ops 通道的 connectops-gh
+// OpsIssueSink 实际发送提交口（装配层显式注入才生效）：经既有 gh ops 通道的 connectops-gh
 // issue-create op 提交；本包不新建 HTTP 客户端、不直连 GitHub（调用/协议全走连接器）。
 type OpsIssueSink struct {
 	Connector connectors.OpsConnector // connectops-gh 实例（注册表取用；nil=显式失败不静默）
@@ -545,7 +545,7 @@ type OpsIssueSink struct {
 // 零本地真实 HTTP/写 GitHub。
 func (s *OpsIssueSink) CreateIssue(ctx context.Context, d IssueDraft) (IssueRef, error) {
 	if s == nil || s.Connector == nil {
-		return IssueRef{}, errors.New("OpsIssueSink 缺 connectops-gh 连接器（真发未装配）")
+		return IssueRef{}, errors.New("OpsIssueSink 缺 connectops-gh 连接器（实际发送未装配）")
 	}
 	if !connectors.HasOp(s.Connector, "issue-create") {
 		return IssueRef{}, errors.New("connectops-gh 未声明 issue-create op")
@@ -604,7 +604,7 @@ type RoundResult struct {
 }
 
 // Round 执行一轮：构建优化项 → 48h 去重 → 单轮上限 → 提 issue → 记账 → 可选发批次事件。
-// 单项失败（提 issue/记账/事件）只记不中断——巡检是保险丝，下一拍照常到点。
+// 单项失败（提 issue/记账/事件）只记不中断——巡检是保险机制，下一轮照常到点。
 func (e *Engine) Round(ctx context.Context, snap AuditSnapshot) RoundResult {
 	res := RoundResult{}
 	if e == nil || e.Seen == nil || e.Sink == nil {
@@ -642,14 +642,14 @@ func (e *Engine) Round(ctx context.Context, snap AuditSnapshot) RoundResult {
 		ref, err := e.Sink.CreateIssue(ctx, draft)
 		if err != nil {
 			res.Errors = append(res.Errors, "提 issue 失败（签名 "+item.Signature+"）: "+err.Error())
-			continue // 不记账：下一拍重试（失败不是去重成功）
+			continue // 不记账：下一轮重试（失败不是去重成功）
 		}
 		res.Submitted++
 		res.Drafts = append(res.Drafts, draft)
 		marked = append(marked, item.Signature)
 		if o.PublishEvents && !ref.Draft && ref.Number > 0 && e.Bus != nil {
 			if err := e.publishBatchEvent(draft, ref, now); err != nil {
-				res.Errors = append(res.Errors, "孵化批次事件发布失败（issue #"+fmt.Sprint(ref.Number)+"）: "+err.Error())
+				res.Errors = append(res.Errors, "预备批次事件发布失败（issue #"+fmt.Sprint(ref.Number)+"）: "+err.Error())
 			} else {
 				res.Events++
 			}
@@ -661,14 +661,14 @@ func (e *Engine) Round(ctx context.Context, snap AuditSnapshot) RoundResult {
 		}
 	}
 	if e.Logf != nil {
-		e.Logf("孵化巡检一轮：候选=%d 提交=%d 跳过=%d 事件=%d 错误=%d",
+		e.Logf("预备巡检一轮：候选=%d 提交=%d 跳过=%d 事件=%d 错误=%d",
 			res.Candidates, res.Submitted, res.Skipped, res.Events, len(res.Errors))
 	}
 	return res
 }
 
-// publishBatchEvent 发孵化批次事件（GhIssueEvent 同通路）：involved=Repository/global/<repo>#<num>，
-// dedup=gh-issue:<repo>:<num>（与 scheme.yaml eventTypes 行同词形——与 gh-watch 桥同拍聚合防双触发）。
+// publishBatchEvent 发预备批次事件（GhIssueEvent 同通路）：involved=Repository/global/<repo>#<num>，
+// dedup=gh-issue:<repo>:<num>（与 scheme.yaml eventTypes 行同形态——与 gh-watch 桥同轮聚合防双触发）。
 func (e *Engine) publishBatchEvent(d IssueDraft, ref IssueRef, at time.Time) error {
 	evt := eventbus.Event{
 		Type:     AutoAuditEventType,

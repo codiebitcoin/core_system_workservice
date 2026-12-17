@@ -1,4 +1,4 @@
-// deliver.go —— notification 送达投影面（引擎主体第四段 v0.16——真实拉起第二子段；
+// deliver.go —— notification 送达投影面（引擎主体第四段 v0.16——真实启动第二子段；
 // v0.17 收尾：受理后的真实通道出站挂接——送达状态机 accepted→sent/failed）。
 // 事件语义锚（concepts/event.md）：notification/<通道> 族目标（route 主路与 cc 旁路）
 // 在执行面=notification 且装配层已登记接线（TriggerHub.WireExecutor(ExecNotification)）时，
@@ -90,7 +90,7 @@ type DeliveryState struct {
 	Sent       int64            // 累计出站成功（v0.17）
 	Failed     int64            // 累计出站失败（v0.17）
 	Dropped    int64            // 环溢出丢弃计数（可观测）
-	Gated      int64            // 累计阶段门拦阻（v0.35 KI-001——非相位终态事实不进通知面；新载荷键=代际判别器）
+	Gated      int64            // 累计阶段门禁拦截阻（v0.35 KI-001——非相位终态事实不进通知面；新载荷键=代际判别器）
 	Filtered   int64            // 累计等级过滤（v0.35 minLevel——低于声明的下限不进通知面；新载荷键=代际判别器）
 	Deduped    int64            // 累计去重聚合（v0.35 dedup.window——窗口内同 dedupKey 至多一封，其余计此可查询；新载荷键=代际判别器）
 	Deliveries []DeliveryRecord // 环内送达投影（旧→新）
@@ -140,7 +140,7 @@ type DeliveryOptions struct {
 	// 判别器：同 dedupKey 窗口内 N 次注入 → 实发 1、deduped=N-1（KI-001 §6）。
 	DedupWindow time.Duration
 	// Store 运行态投影存储挂接（R-ENG §1 可选能力——nil=纯内存既有行为面零翻转）。挂接后
-	// 写穿透（受理/出站起跑/出站终态翻转同步 upsert——送达是可演化投影，恢复取最新词形）
+	// 写穿透（受理/出站起跑/出站终态翻转同步 upsert——送达是可演化投影，恢复取最新形态）
 	// + 启动恢复（New 时装载历史行续接 seq/accepted 与环内最近投影；门链计数/gate 窗口键
 	// 面不恢复=重启重置——窗口语义可接受偏差）。读面零变化。
 	Store runtimestore.Store
@@ -153,7 +153,7 @@ type DeliveryOptions struct {
 	// AssigneeChannel 通配绑定落人后的通道投影真值（issue #286 ①：notification/* 落到
 	// 具体用户时通道不再是诚实但不可路由的 "*"，而投影为装配声明的真值——cored 装配
 	// approvalChannel="im/feishu"；空=不投影=既有行为面零翻转。未绑定/具体通道绑定
-	// 保留原词形——"*" 仍是「未绑定」的诚实词形）。
+	// 保留原形态——"*" 仍是「未绑定」的诚实形态）。
 	AssigneeChannel string
 	// RetryAttempts 单条送达总尝试次数上限（issue #286 ②：failed 指数退避重试收敛；
 	// 含首次，<=0 → DefaultRetryAttempts=3。1=不重试——显式回退 v0.17 一次尝试口径）。
@@ -184,7 +184,7 @@ type DeliveryLog struct {
 	sent     int64
 	failed   int64
 	dropped  int64
-	gated    int64                // 阶段门拦阻计数（v0.35）
+	gated    int64                // 阶段门禁拦截阻计数（v0.35）
 	filtered int64                // 等级过滤计数（v0.35）
 	deduped  int64                // 去重聚合计数（v0.35）
 	lastDup  map[string]time.Time // dedupKey → 窗口内最近放行受理时刻（DedupWindow>0 时维护）
@@ -198,7 +198,7 @@ type DeliveryLog struct {
 
 // NewDeliveryLog 构建送达投影落点（Outbound=nil 时零 goroutine，v0.16 语义不变）。
 // 挂有 Store 时先做启动恢复（R-ENG §1——装载历史行填环内最近 RingSize 条、seq/accepted
-// 续接为行数口径；sent/failed 计数从恢复行词形重推——诚实口径只认装载窗内行）。
+// 续接为行数口径；sent/failed 计数从恢复行形态重推——诚实口径只认装载窗内行）。
 func NewDeliveryLog(opts *DeliveryOptions) *DeliveryLog {
 	d := &DeliveryLog{}
 	if opts != nil {
@@ -349,16 +349,16 @@ func (d *DeliveryLog) acceptDeliveryLocked(rec TriggerRecord, b ExecutorBinding,
 		Level: rec.Level, Route: rec.Route, Owner: rec.Owner, At: rec.ReceivedAt,
 		Assignee: user, AssigneeBasis: basis,
 	}
-	// 通道投影真值（issue #286 ①）：通配绑定（notification/* 词形；Wildcard 既有词形 "*"）
+	// 通道投影真值（issue #286 ①）：通配绑定（notification/* 形态；Wildcard 既有形态 "*"）
 	// 落到具体用户 → 投影装配声明的真通道（im/feishu 可路由）；未绑定/具体通道绑定保留
-	// 原词形（"*"=未绑定的诚实词形）。
+	// 原形态（"*"=未绑定的诚实形态）。
 	proj.Channel = b.Target
 	if user != "" && d.opts.AssigneeChannel != "" &&
 		(proj.Channel == Wildcard || strings.HasSuffix(proj.Channel, "/*")) {
 		proj.Channel = d.opts.AssigneeChannel
 	}
 	d.ring = append(d.ring, proj)
-	// 写穿透（R-ENG §1）：受理词形同步 upsert（出站终态翻转随后续 attempt/finish 落库）。
+	// 写穿透（R-ENG §1）：受理形态同步 upsert（出站终态翻转随后续 attempt/finish 入库）。
 	if d.opts.Store != nil {
 		persistAppend("送达受理", d.opts.Store.AppendDelivery(deliveryToRow(proj)))
 	}
@@ -381,7 +381,7 @@ func (d *DeliveryLog) outboundLoop() {
 // dispatch 执行真实出站（per-Send 超时独立派生：Close 不打断在途——在途等完成）。
 // 重试收敛（issue #286 ②）：失败按指数退避重试（backoff×2^(n-1) 封顶 RetryMaxWait），
 // 至多 RetryAttempts 次尝试；逐次留账（Attempts 进位 + Error 记最近失败原因），终态只在
-// 成功或尝试耗尽时翻转。退避等待可被 Close 取消（取消=留账 failed 不再重试——停机不空转）。
+// 成功或尝试耗尽时翻转。退避等待可被 Close 取消（取消=留账 failed 不再重试——停机不空运行）。
 // panic 兜底=判 failed（注入实现缺陷不拖垮 sink）。
 func (d *DeliveryLog) dispatch(proj DeliveryRecord) {
 	defer func() {
@@ -420,7 +420,7 @@ func (d *DeliveryLog) dispatch(proj DeliveryRecord) {
 }
 
 // attempt 出站起跑进位（attempts=真实尝试次数；投影已被环挤出=无处可记，只留结果计数；
-// 写穿透——起跑词形同步 upsert，R-ENG §1）。
+// 写穿透——起跑形态同步 upsert，R-ENG §1）。
 func (d *DeliveryLog) attempt(seq int64) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -436,7 +436,7 @@ func (d *DeliveryLog) attempt(seq int64) {
 }
 
 // noteError 重试间留账（issue #286 ②：逐次留账 Error=最近失败原因；Status 不翻转——
-// 终态由 finish 落。写穿透：中间词形同步 upsert，R-ENG §1）。
+// 终态由 finish 落。写穿透：中间形态同步 upsert，R-ENG §1）。
 func (d *DeliveryLog) noteError(seq int64, err error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -465,11 +465,11 @@ func (d *DeliveryLog) finish(seq int64, err error) {
 			d.ring[i].Status = status
 			d.ring[i].CompletedAt = time.Now()
 			// Error 只在失败时写入（issue #286 ②：重试收敛成功的送达保留最后一次失败
-			// 留账——「试了 3 次才成」可查；成功不留账词形不清空既有 Error）。
+			// 留账——「试了 3 次才成」可查；成功不留账形态不清空既有 Error）。
 			if text != "" {
 				d.ring[i].Error = text
 			}
-			// 写穿透（R-ENG §1）：出站终态词形同步 upsert（可演化投影——恢复取终态）。
+			// 写穿透（R-ENG §1）：出站终态形态同步 upsert（可演化投影——恢复取终态）。
 			if d.opts.Store != nil {
 				persistAppend("送达终态", d.opts.Store.AppendDelivery(deliveryToRow(d.ring[i])))
 			}

@@ -1,7 +1,7 @@
-/* chat-refs.js —— 对话引用条 + 详情弹窗（2026-11-27 B 批，chat-ds.md §二：用户点名词形）。
+/* chat-refs.js —— 对话引用条 + 详情弹窗（2026-11-27 B 批，chat-ds.md §二：用户点名形态）。
  * B1 引用抽取（纯函数）：转录节点收集①ref 三段词 Kind/scope/name②工具 args 与消息文本中的
  * 文件路径③ContextPack chunks（索引候选）——去重保序封顶。
- * B2 引用条：图2 词形 chip=路径名+[打开] pill；空=整条不渲染。
+ * B2 引用条：图2 形态 chip=路径名+[打开] pill；空=整条不渲染。
  * B3 详情弹窗：obj→api.object 直读 content（markdown 渲染+frontmatter chips+深链）；file→
  * design-docs 仓树按 path 匹配直读，未命中=诚实降级。
  * B4：chunks 与引用条同源合流（「上下文」组）。
@@ -18,15 +18,15 @@ import { looksLikeCodePath, codeRefHintHtml } from './ref-detail.js';
 
 /* ---------- B1：引用抽取（纯函数） ---------- */
 
-/** 文件路径词形判定（保守：含 / 或已知扩展名；无空白；≤160 字；末段须带字母扩展名——
- * 2026-11-27 活体纠偏：纯数字段词形（HTTP 码串 200/200/405）不是路径，拒绝）。 */
+/** 文件路径形态判定（保守：含 / 或已知扩展名；无空白；≤160 字；末段须带字母扩展名——
+ * 2026-11-27 实际纠偏：纯数字段形态（HTTP 码串 200/200/405）不是路径，拒绝）。 */
 export function looksLikePath(s) {
   const t = String(s || '').trim().replace(/[),.;:」』）】]+$/, '');
   if (!t || t.length > 160 || /\s/.test(t) || t.includes('`') || t.includes('*')) return false;
   if (/[“”'"<>|\\]/.test(t)) return false;
   if (!/[A-Za-z]/.test(t)) return false; // 全数字/符号串拒绝
   if (/^(?:~\/|\.{1,2}\/|(?:[\w@.-]+\/)+)[\w@.-]+$/.test(t)) {
-    // 目录词形须至少一段含字母；末段带字母扩展名（open 面需要文件）或首段是家/相对根
+    // 目录形态须至少一段含字母；末段带字母扩展名（open 面需要文件）或首段是家/相对根
     const segs = t.split('/');
     const last = segs[segs.length - 1];
     if (!/\.[A-Za-z][A-Za-z0-9]{0,7}$/.test(last) && !/^(?:~\/|\.{1,2}\/)/.test(t)) return false;
@@ -147,7 +147,7 @@ const refChipHtml = (r, i, group) => {
     '<span class="chat-ref-open">' + esc(tr('打开')) + '</span></button>';
 };
 
-/** 引用条 HTML（#292 词形；零引用=空串整条不渲染）：
+/** 引用条 HTML（#292 形态；零引用=空串整条不渲染）：
  * 按类型分组（上下文候选/文档类/对象类/文件），标题带数量、chip 出类型+名称——裸数字按钮堆收口。 */
 export function refsStripHtml(refs) {
   const r = refs && typeof refs === 'object' ? refs : {};
@@ -157,7 +157,7 @@ export function refsStripHtml(refs) {
   if (!docs.length && !files.length && !chunks.length) return '';
   const groups = [];
   /* #137 验收 2：右栏 ref 优先「上下文 item」组（ContextPack chunks 结构化候选），
-   * 转录引用组其后——第一段装配产物先上屏，不让普通引用挤占首屏。 */
+   * 转录引用组其后——第一段装配产物先展示，不让普通引用挤占首屏。 */
   if (chunks.length) {
     groups.push('<span class="chat-refs-h">' + esc(tr('上下文候选（{n}）').replace('{n}', String(chunks.length))) + '</span>' +
       chunks.map((x, i) => refChipHtml(x, i, 'chunk')).join(''));
@@ -231,7 +231,7 @@ async function fetchFileContent(ctxc, ref, tree) {
   return { ok: true, content, repo: hit.repo, path: hit.path };
 }
 
-/** 文件类型 → 展示词形（R-UX-17「都要支持」批，2026-12-17）：
+/** 文件类型 → 展示形态（R-UX-17「都要支持」批，2026-12-17）：
  * md/yaml 前置文档=markdown 渲染（frontmatter 剥离）；xml/代码/日志=md-code-block 代码卡
  * （语言标签=扩展名）；未知=markdown 降级。零裸 pre。 */
 const CODE_EXT_RE = /\.(xml|json|yaml|yml|sh|py|js|mjs|ts|go|log|out|txt|conf|ini|toml)$/i;
@@ -255,7 +255,7 @@ function fileExtOf(path) {
 
 function renderDocBody(content, metaRef) {
   // R-UX-10：正文先行——frontmatter 不占首屏（原文折叠可查；scheme=对话修改通路）。
-  // 元数据 header（2026-11-28）：metadatainfo 侧车上屏（弹窗内点击走全仓 data-go 委托）。
+  // 元数据 header（2026-11-28）：metadatainfo 侧车展示（弹窗内点击走全仓 data-go 委托）。
   const meta = (metaRef && metaRef.kind) || (metaRef && metaRef.scope != null) || (metaRef && metaRef.name)
     ? frontMetaOf(content, metaRef && metaRef.kind, metaRef && metaRef.scope, metaRef && metaRef.name) : frontMetaOf(content);
   return metaHeaderHtml(meta, {}) +
@@ -343,7 +343,7 @@ export function mountRefs(el, ctxc) {
       body.innerHTML = '<div class="small faint">' + esc(tr('现读失败（') + String((e && e.message) || e) + tr('）')) + '</div>';
     }
   };
-  // issue #64：阶段 chunks/chip、文档内 ref 点击统一复用本弹窗（不新造交互词形）；
+  // issue #64：阶段 chunks/chip、文档内 ref 点击统一复用本弹窗（不新造交互形态）；
   // preventDefault 表示已接管，调用方（session-stages）据此决定是否降级路由深链。
   el.addEventListener('cc:open-ref', (ev) => {
     if (!ev.detail || typeof ev.detail !== 'object') return;
@@ -371,13 +371,13 @@ export function mountRefs(el, ctxc) {
     if (rail) rail.classList.toggle('has-refs', !!(slot && slot.innerHTML));
     if (!treeTried && ctxc.api && typeof ctxc.api.designDocs === 'function') {
       treeTried = true;
-      ctxc.api.designDocs().then((r) => { if (r && (r.ok || r.status === 200)) tree = r.data || r; }).catch(() => { /* 仓树缺席=降级词形 */ });
+      ctxc.api.designDocs().then((r) => { if (r && (r.ok || r.status === 200)) tree = r.data || r; }).catch(() => { /* 仓树缺席=降级形态 */ });
     }
   };
   return paint;
 }
 
-/** 内联 code 文件提及分类（B3 联动：path 词形 code → 可点 chip）。浏览器侧 DOM pass。 */
+/** 内联 code 文件提及分类（B3 联动：path 形态 code → 可点 chip）。浏览器侧 DOM pass。 */
 export function classifyMentions(root) {
   if (!root || typeof root.querySelectorAll !== 'function') return root;
   root.querySelectorAll('.chat-md code:not(.md-mention)').forEach((c) => {

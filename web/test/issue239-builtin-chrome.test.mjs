@@ -65,7 +65,7 @@ test('#239 内置会话：三段槽清空（无 Agent 流程/0 步完成），�
   const host = fakeStageEl();
   paintStageTabs(host.el);
   assert.match(host.slot.innerHTML, /data-stage-bar/, '宿主会话保留阶段条');
-  assert.match(host.slot.innerHTML, /步完成/, '宿主会话保留步数词形');
+  assert.match(host.slot.innerHTML, /步完成/, '宿主会话保留步数形态');
   assert.equal(host.slot.hidden, false);
   assert.equal(host.el.attrs['data-cc-builtin'], undefined, '宿主会话不落内置标记');
 });
@@ -99,5 +99,5 @@ test('#239 内置会话：资源零引用=空态（不写 ×0）；有引用照�
   resetChat();
   const host = fakeStageEl();
   paintDock(host.el);
-  assert.equal(host.count.textContent, '×0', '宿主会话保持既有 ×0 词形');
+  assert.equal(host.count.textContent, '×0', '宿主会话保持既有 ×0 形态');
 });

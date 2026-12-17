@@ -41,7 +41,7 @@ func TestNotifyGateNilOptions(t *testing.T) {
 func TestNotifyGatePhaseGate(t *testing.T) {
 	SetNotifyPushTypes([]string{"ApprovalNeeded", "Escalate", "HeartbeatLost", "SessionStalled", "DocApplied", "RunFailed"})
 	runs := NewRunLog(nil)
-	// owner=s 的现势 run：序列尾 Report（相位终态——推进拍落地形态）。
+	// owner=s 的当前 run：序列尾 Report（相位终态——推进轮落地形态）。
 	tail := RunRecord{Workflow: "dev-delivery", Owner: "s", Status: RunRunning,
 		Phases: []string{"Analyze", "Gate", "Report"}, Phase: "Report"}
 	// 中途 run：running ∧ phase≠尾 → 非终态。
@@ -119,7 +119,7 @@ func TestNotifyGateOwnerResolution(t *testing.T) {
 	d := NewDeliveryLog(&DeliveryOptions{PhaseGate: NotifyPhaseGate(runs)})
 	// owner=s 终态 run 背书 owner=s 的 apply。
 	d.Deliver(gateRec("DocApplied", "apply:s:1", "info", "ServiceInstance/systems/s/i"), gateBinding(), OriginRoute)
-	// 其他 owner（global）无现势终态 run → 拦。
+	// 其他 owner（global）无当前终态 run → 拦。
 	d.Deliver(gateRec("DocApplied", "apply:g:1", "info", "Role/global/r"), gateBinding(), OriginRoute)
 	st := d.State()
 	if st.Accepted != 1 || st.Gated != 1 {
@@ -128,7 +128,7 @@ func TestNotifyGateOwnerResolution(t *testing.T) {
 }
 
 // TestNotifyMinLevel minLevel 等级下限（v0.35 落地）：低于下限零受理零投影 filtered 计数
-// 可见；达标照常受理；空下限=不过滤；未知等级词形。
+// 可见；达标照常受理；空下限=不过滤；未知等级形态。
 func TestNotifyMinLevel(t *testing.T) {
 	d := NewDeliveryLog(&DeliveryOptions{MinLevel: "warn"})
 	d.Deliver(gateRec("Escalate", "k:debug", "debug", "Workflow/global/w"), gateBinding(), OriginRoute)
@@ -213,7 +213,7 @@ func TestNotifyGateHubEndToEnd(t *testing.T) {
 	}
 	stop := hub.AttachDispatch(bus, rules)
 	defer stop()
-	// 注入 apply 事件（同管线零旁路）——路由命中 notification 行但阶段门拦。
+	// 注入 apply 事件（同管线零旁路）——路由命中 notification 行但阶段门禁拦截。
 	bus.Publish(&eventbus.Event{Type: "DocApplied", DedupKey: "apply:x:9", Level: "info",
 		Involved: "ServiceInstance/systems/s/i"})
 	deadline := time.Now().Add(2 * time.Second)
@@ -228,7 +228,7 @@ func TestNotifyGateHubEndToEnd(t *testing.T) {
 		t.Fatalf("事件应照常留痕 received=1: %+v", hub.State())
 	}
 	if st.Accepted != 0 || st.Gated != 1 || len(st.Deliveries) != 0 {
-		t.Fatalf("apply 事件应门拦 accepted=0 gated=1 零投影: %+v", st)
+		t.Fatalf("apply 事件应门禁拦截 accepted=0 gated=1 零投影: %+v", st)
 	}
 }
 

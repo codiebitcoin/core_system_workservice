@@ -109,7 +109,7 @@ export function nodeSessionHtml(node, enabled, result) {
     '</div>';
 }
 
-/** developer 产物片行（程序名 / run 锚 / 会话 / 状态；机器账词形原样）。 */
+/** developer 产物片行（程序名 / run 锚 / 会话 / 状态；机器账形态原样）。 */
 export function artifactsHtml(rows) {
   const list = Array.isArray(rows) ? rows : artifactsOf(rows);
   if (!list.length) return emptyBox(tr('暂无开发产物'), '');

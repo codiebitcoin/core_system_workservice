@@ -41,7 +41,7 @@ spec:
     - {name: Goal, mandatory: required, sections: [intent, acceptance], writers: [human], appliesTo: ServiceDesc, admission: normal}
     - {name: ImplDoc, mandatory: required, sections: [how, mapping], writers: [agent], appliesTo: ServiceInstance, admission: normal}
   eventTypes:
-    - {type: DocApplied, source: core, defaultLevel: info, dedup: "apply 落库必发；engine 自写豁免", route: owner-workflow}
+    - {type: DocApplied, source: core, defaultLevel: info, dedup: "apply 入库必发；engine 自写豁免", route: owner-workflow}
     - {type: HeartbeatLost, source: core, defaultLevel: error, dedup: "<agent>", route: parent-agent}
   dispatch:
     - {on: DocApplied, for: "owner:*", dispatch: owner-workflow}

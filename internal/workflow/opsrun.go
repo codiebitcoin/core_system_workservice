@@ -1,22 +1,22 @@
-// opsrun.go —— connectops 节点真执行面（2026-11-28 用户裁定「git提交这个不是功能。删掉功能。
+// opsrun.go —— connectops 节点实际执行面（2026-11-28 用户裁定「git提交这个不是功能。删掉功能。
 // 做成workflow的一个节点。即gh-release包括git push/release[scheme调用]」——workflow.md §1.3）。
 //
 // 语义：run 推进落到 unit=connectops 节点（gh-release / verify / issue-comment …）时，run
 // **挂起在该节点**（status=suspended，suspendWhy=connectops，history 行 on=connectops-run），
-// 同拍把节点投影交给装配层 ConnectOpsRunner（锁内收集锁外派发——ServiceSpawner 同款非阻塞
+// 同轮把节点投影交给装配层 ConnectOpsRunner（锁内收集锁外派发——ServiceSpawner 同款非阻塞
 // 契约）：实现侧按 node.Connector 解析 ops 连接器（connectors 注册表）→ Invoke(node.Op,
 // node.Params+run 溯源派生参数) → 完成回执直接续行（进程内调用 RunLog.OpsSignal——完成源在
 // 同进程，不走事件注入面；service 完成源在宿主进程故走事件，两路径各自的诚实边界）。
 //
 // 这是 connectops 执行单元从 declared-deferred（纯查表机械推进——runs 41-43 九相位 converged
-// 零真实执行，#5 空转实证）变真实通路的落点：op 调用即效果（connector.md 规则 11 工具调用域），
+// 零真实执行，#5 空运行实证）变真实通路的落点：op 调用即效果（connector.md 规则 11 工具调用域），
 // 失败=显式失败留挂起（connectops-error 行+note，缺口可见不静默——service 失败同口径），续行后
 // 机械推进沿声明表走 advance 边。
 //
 // 零翻转口径（与 ServiceSpawns/VerifyGate 同范式）：RunOptions.ConnectOpsRunner 缺席（nil）=
 // 非交付类 connectops 节点（查表/审计类——issue-list/audit…）照旧纯查表推进，不挂起不调用
 // （装配层显式挂接才生效）。交付类 op（issue-comment/issue-close/repo-push/release-publish）
-// 例外：#228 起 fail-closed——外部世界零变化不得冒充 converged（见 IsDeliveryOp）。
+// 例外：#228 起 fail-closed——外部世界零变化不得谎称 converged（见 IsDeliveryOp）。
 package workflow
 
 import (
@@ -27,24 +27,24 @@ import (
 
 // connectops 信号/挂起词族（与 serviceexec.go 同构——新载荷键=代际判别器）。
 const (
-	// SignalOpsDone ops 完成回执词形（进程内直接续行用——非总线事件类型，不经 scheme 注册；
+	// SignalOpsDone ops 完成回执形态（进程内直接续行用——非总线事件类型，不经 scheme 注册；
 	// 留痕在 run history 行 on=connectops-resume / connectops-error）。
 	SignalOpsDone = "ConnectOpsCompleted"
-	// SuspendOps 挂起因由词（RunRecord.SuspendWhy——connectops=op 执行中）。
+	// SuspendOps 挂起原因词（RunRecord.SuspendWhy——connectops=op 执行中）。
 	SuspendOps = "connectops"
-	// EdgeOpsRun ops 落点迁移行词形（history on——迁移+挂起一体留痕）。
+	// EdgeOpsRun ops 落点迁移行形态（history on——迁移+挂起一体留痕）。
 	EdgeOpsRun = "connectops-run"
-	// EdgeOpsResume op 完成续行行词形（history on——Note=结果摘要）。
+	// EdgeOpsResume op 完成续行行形态（history on——Note=结果摘要）。
 	EdgeOpsResume = "connectops-resume"
-	// EdgeOpsError op 失败行词形（history on——Note=显式错误；run 保持挂起，缺口可见）。
+	// EdgeOpsError op 失败行形态（history on——Note=显式错误；run 保持挂起，缺口可见）。
 	EdgeOpsError = "connectops-error"
-	// EdgeOpsRetry 挂起超时自动重试行词形（history on——Note=重试因由；run 保持挂起，
+	// EdgeOpsRetry 挂起超时自动重试行形态（history on——Note=重试原因；run 保持挂起，
 	// 同相位再派发一次 RunOp；兼作下一次超时判定的计时锚）。
 	EdgeOpsRetry = "connectops-retry"
-	// EdgeOpsTimeout 重试后仍挂死的失败终态行词形（history on——Note=缺口可见，父 join
+	// EdgeOpsTimeout 重试后仍挂死的失败终态行形态（history on——Note=缺口可见，父 join
 	// 按失败如实计）。
 	EdgeOpsTimeout = "connectops-timeout"
-	// EdgeOpsFatal 确定性失败终态行词形（#259：无 worktree/零 diff 等错误重试无意义——
+	// EdgeOpsFatal 确定性失败终态行形态（#259：无 worktree/零 diff 等错误重试无意义——
 	// 不进入 connectops-retry 梯子，error 行后立即终态，父 join 按失败如实计）。
 	EdgeOpsFatal = "connectops-fatal"
 )
@@ -81,7 +81,7 @@ func opsEvidenceParams(params map[string]any) map[string]any {
 	return out
 }
 
-// opsEvidenceJSON 证据对象 → 稳定 JSON 文本（失败只降级空串，不炸主环）。
+// opsEvidenceJSON 证据对象 → 稳定 JSON 文本（失败只降级空串，不炸运行环）。
 func opsEvidenceJSON(v any) string {
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -155,12 +155,12 @@ const opsSuspendTimeout = 15 * time.Minute
 // opsMaxRetries connectops 挂起超时自动重试次数（超阈值重试一次→再挂=失败终态）。
 const opsMaxRetries = 1
 
-// opsDeliveryOps 交付类 op 集合（#228 2026-12-01 活体：129 个 Feedback-converged run 零回评、
+// opsDeliveryOps 交付类 op 集合（#228 2026-12-01 实际：129 个 Feedback-converged run 零回帖、
 // GitHub 零评论——cored 启动缺 CORE_SYSTEM_CONNECTOPS_RUN 时旧「零翻转」口径让交付节点不做
 // 任何事也照样 converged，run 显示成功而外部世界零变化）。集合内 op 有外部世界副作用：
-// 回评/关闭 issue、推分支、发版——执行面缺席必须显式失败，不得静默收敛。
+// 回帖/关闭 issue、推分支、发版——执行面缺席必须显式失败，不得静默收敛。
 var opsDeliveryOps = map[string]bool{
-	"issue-comment":   true, // GitHub issue 回评（Feedback 闭环）
+	"issue-comment":   true, // GitHub issue 回帖（Feedback 闭环）
 	"issue-close":     true, // GitHub issue 关闭
 	"repo-push":       true, // git push 修复分支并入基线
 	"release-publish": true, // docs git push + github release 复合发布
@@ -169,7 +169,7 @@ var opsDeliveryOps = map[string]bool{
 // IsDeliveryOp 是否交付类 op（外部世界副作用；connectops 执行面缺席时 fail-closed 判据）。
 func IsDeliveryOp(op string) bool { return opsDeliveryOps[strings.TrimSpace(op)] }
 
-// opsNoPathNote 交付类 op 无作业通路的缺口注记（StartRun 首步落点与 Advance 落点同源词形）。
+// opsNoPathNote 交付类 op 无作业通路的缺口注记（StartRun 首步落点与 Advance 落点同源形态）。
 func opsNoPathNote(op string) string {
 	return "交付类 op " + op + " 无作业通路：ConnectOpsRunner 未挂接（CORE_SYSTEM_CONNECTOPS_RUN 缺席）——外部世界零变化，显式失败（#228）"
 }

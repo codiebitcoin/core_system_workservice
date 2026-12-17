@@ -23,13 +23,13 @@ const defaultWorkflowTitles = {
 };
 
 /** 列表三区（§19.3）：在册注册表（GET /v1/workflows 现读）∪ 运行记录（GET /v1/workflows/runs
- * 现读+快照 runs 聚合并显去重）∪ 模板三卡。快照不带 workflows 键=旧假空态根因——此处全部走活体面。 */
+ * 现读+快照 runs 聚合并显去重）∪ 模板三卡。快照不带 workflows 键=旧假空态根因——此处全部走实际面。 */
 export function listScreen(el, ctx) {
   const qp = new URLSearchParams((hashOf().split('?')[1]) || '');
   const state = { rows: [], attention: [], filter: qp.get('wf') || '', q: '', err: '', loading: true, page: Math.max(1, Number(qp.get('page')) || 1), size: Number(qp.get('size')) === 50 ? 50 : 25,
-    // #376 清理 job tab：tab 位 + 历史名/截断元数据 + 清理台账（本页会话留痕）。
+    // #376 清理 job tab：tab 位 + 历史名/截断元数据 + 清理登记表（本页会话留痕）。
     tab: ['list', 'cleanup'].includes(qp.get('tab')) ? qp.get('tab') : 'runs', cleanup: { hist: [], scanCapped: false, scanned: null }, ledger: [], reg: [],
-    // proposal judge-run-visibility：仅判定 run 默认可见性（服务端证据+scheme 词形随载荷根
+    // proposal judge-run-visibility：仅判定 run 默认可见性（服务端证据+scheme 形态随载荷根
     // judgeOnly 投影；collapse=true 时本页默认收起仅判定运行——本会话内 toggle 展开不持久）。
     judgeCollapse: false, judgeMode: '', showJudgeOnly: false };
   const snapRuns = ctx.store.runs().slice(0, 8); // 快照聚合 recent（并显去重——缺键=空数组不装假）
@@ -191,7 +191,7 @@ export function listScreen(el, ctx) {
   paintTabs();
   /* #376 清理 job tab 体：历史名清单（名称/关联 run 数/最近出现）逐项+批量清理（复用
    * data-wf-hist-del 委托——confirmModal 二次确认在 workflows.js 单点）、扫描截断统计、
-   * 清理台账（本页会话留痕：何时/清了什么/多少条）。 */
+   * 清理登记表（本页会话留痕：何时/清了什么/多少条）。 */
   const paintCleanup = () => {
     const slot = el.querySelector('[data-wf-cleanup]');
     if (!slot) return;
@@ -244,14 +244,14 @@ export function listScreen(el, ctx) {
         '</div>'
       : '';
     const ledgerHtml = state.ledger.length
-      ? '<div class="mt-25" data-wf-cleanup-ledger ><div class="panel-h">' + esc(tr('清理台账（本页留痕）')) + '</div>' +
+      ? '<div class="mt-25" data-wf-cleanup-ledger ><div class="panel-h">' + esc(tr('清理登记表（本页留痕）')) + '</div>' +
         state.ledger.slice().reverse().map((l) => '<div class="small mono faint">' + esc(l.at + ' · ' + l.name +
           ' · run ' + l.purged + ' / service ' + l.spawns + ' / 派单 ' + l.dispatches) + '</div>').join('') + '</div>'
-      : '<div class="small faint mt-25">' + esc(tr('清理动作留痕：本页执行的清理会记录在台账（何时/清了什么/多少条）。')) + '</div>';
+      : '<div class="small faint mt-25">' + esc(tr('清理动作留痕：本页执行的清理会记录在登记表（何时/清了什么/多少条）。')) + '</div>';
     slot.innerHTML = '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('历史记录清理')) + '</span>' +
       '<span class="h-right">' + (c.hist.length ? chip(c.hist.length + tr(' 个历史名'), 'warn') : chip(tr('无待清理'), 'ok')) + '</span></div>' +
       '<div class="card-b">' +
-      '<div class="small faint mb-2">' + esc(tr('历史名=仅存在于运行记录、无在册定义的名字。清理=真删该名下运行时历史投影（run/service 拉起/派单记录），二次确认，不可恢复。')) + '</div>' +
+      '<div class="small faint mb-2">' + esc(tr('历史名=仅存在于运行记录、无在册定义的名字。清理=真删该名下运行时历史投影（run/service 启动/派单记录），二次确认，不可恢复。')) + '</div>' +
       '<div class="table-responsive"><table class="tbl"><thead><tr><th>' + esc(tr('名称')) + '</th><th>' + esc(tr('关联 run 数')) + '</th><th>' + esc(tr('最近出现')) + '</th><th></th></tr></thead><tbody>' +
       histRows + '</tbody></table></div>' +
       (c.hist.length ? '<div class="mt-2"><button type="button" class="btn btn-ghost btn-danger sm" data-wf-cleanup-batch>' + esc(tr('批量清理全部历史名（') + c.hist.length + tr(' 个）')) + '</button></div>' : '') +
@@ -281,12 +281,12 @@ export function listScreen(el, ctx) {
             purged: Number(d.purged) || 0, spawns: Number(d.spawns) || 0, dispatches: Number(d.dispatches) || 0 });
         }
       }
-      toast(esc(tr('批量清理完成——台账已记录，清单重读中…')), 'accent');
+      toast(esc(tr('批量清理完成——登记表已记录，清单重读中…')), 'accent');
       void loadReg();
     });
     paintTabs();
   };
-  /* 注册表现读（活体面——不再读快照 workflows 键；2026-12-02 起 HTTP 按需——不随 WS 帧重绘） */
+  /* 注册表现读（实际面——不再读快照 workflows 键；2026-12-02 起 HTTP 按需——不随 WS 帧重绘） */
   const loadReg = async () => {
     const slot = el.querySelector('[data-wf-reg]');
     const r = await ctx.api.workflows();
@@ -419,7 +419,7 @@ export function listScreen(el, ctx) {
 }
 
 /** 删单条运行记录（2026-12-02 用户令「运行时也可以删除」）：二次确认 + 后端在途闸
- * （409 人话原样上屏）+ 行数回执 toast。真删=环+rt_run_records+该 run 的 service 拉起行。 */
+ * （409 人话原样展示）+ 行数回执 toast。真删=环+rt_run_records+该 run 的 service 启动行。 */
 export function deleteRunFlow(runNo, ctx) {
   if (!runNo) return;
   (async () => {
@@ -429,7 +429,7 @@ export function deleteRunFlow(runNo, ctx) {
       initialFocus: '[data-run-del-input]',
       title: tr('删除运行记录（不可恢复）'),
       body: esc(tr('将真删运行记录 ')) + '<b class="mono">#' + esc(runNo) + '</b>' +
-        esc(tr('（运行时投影 + 该 run 的 service 拉起行）。事件账本不动；在途 run 不能删。')) +
+        esc(tr('（运行时投影 + 该 run 的 service 启动行）。事件账本不动；在途 run 不能删。')) +
         '<div class="mt-2"><label for="run-delete-confirmation">' + esc(tr('输入运行编号')) +
         ' <b class="mono">' + esc(runNo) + '</b></label></div>' +
         '<input class="inp mono w-100 mt-2" id="run-delete-confirmation" data-run-del-input  />',

@@ -1,6 +1,6 @@
 // subject_source.go —— permission.md 规则 8：主体头的注入权归认证层。
 //
-// 请求上下文承载「主体来源」词形：cert/session=认证层注入的结论，local-trust=无认证装配
+// 请求上下文承载「主体来源」形态：cert/session=认证层注入的结论，local-trust=无认证装配
 // 的本地信任模式（单机调试）。客户端可伪造 header/body，但伪造不了 Go request context——
 // 认证层注入主体时同步标注来源，下游 subjectFrom 据此决定「认证结论优先」还是
 // 「显式声明仅在本地信任生效」，并随审计行落列（谁判的链条从主体来源开始）。
@@ -11,7 +11,7 @@ import (
 	"net/http"
 )
 
-// 主体来源闭合词表（审计列 subject-source 词形）。
+// 主体来源闭合词表（审计列 subject-source 形态）。
 const (
 	SubjectSourceCert       = "cert"
 	SubjectSourceSession    = "session"

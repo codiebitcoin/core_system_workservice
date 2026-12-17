@@ -3,7 +3,7 @@
 // 与 ConnectorOps 概念/执行层面**零复用**：ConnectorOps 强调「连接」（三通道接入 + 必填
 // ConnectorScheme 契约）；NodeExecuteOps 强调「执行」（节点现场跑动作，引擎内派发，无对外
 // 接入通道/授权协议）。本包只承载执行 + 产物归档/复用，workflow 侧经 NodeExecuteRunner
-// 可选挂接（nil=零翻转），词形 unit: nodeExecute。
+// 可选挂接（nil=零翻转），形态 unit: nodeExecute。
 //
 // 三型：builtin=引擎内置动作；generated=缺动作→developer-system 自实现→自编译→产物拉回
 // 归档 storages/node-executes/<name>/<sha>（幂等复用，sha 入 run 留痕）；script=bash/python/
@@ -26,7 +26,7 @@ import (
 	"sync"
 )
 
-// 三型实现词形。
+// 三型实现形态。
 const (
 	ImplBuiltin   = "builtin"
 	ImplGenerated = "generated"
@@ -35,14 +35,14 @@ const (
 	ImplBootstrap = "bootstrap"
 )
 
-// schemeMode 词形（缺省 optional，由系统决定是否跳过 scheme）。
+// schemeMode 形态（缺省 optional，由系统决定是否跳过 scheme）。
 const (
 	ModeRequired = "required"
 	ModeOptional = "optional"
 	ModeSkip     = "skip"
 )
 
-// sandbox 词形（script 型执行位置）。
+// sandbox 形态（script 型执行位置）。
 const (
 	SandboxWorktree = "worktree"
 	SandboxTmpdir   = "tmpdir"

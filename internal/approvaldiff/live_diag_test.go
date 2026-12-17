@@ -14,7 +14,7 @@ import (
 // 用真实 provider 配置（openai-default@sqlite）+ 真秘密库走一次 chat，打印全链错误。
 func TestLiveChatDiag(t *testing.T) {
 	if os.Getenv("CORE_DIAG_LIVE") != "1" {
-		t.Skip("非活体诊断模式")
+		t.Skip("非实际诊断模式")
 	}
 	dbPath := os.Getenv("CORE_DOCS_DB")
 	if dbPath == "" {

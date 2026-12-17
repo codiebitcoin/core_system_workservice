@@ -1,4 +1,4 @@
-// devopsprobe_test.go —— cored 自观测探针单测（#141）：六指标首拍即产/真实 uptime/
+// devopsprobe_test.go —— cored 自观测探针单测（#141）：六指标首轮即产/真实 uptime/
 // /proc 资源自读/异常与事件行同源（一条事件一条样本，agg=count 即条数）/查询失败
 // 零样本/关断面零样本。
 package metricsinfo
@@ -10,14 +10,14 @@ import (
 	"time"
 )
 
-// TestDevopsProbeFirstTick 首拍即产六指标（页面打开即有真实样本，不等一个窗口）；
+// TestDevopsProbeFirstTick 首轮即产六指标（页面打开即有真实样本，不等一个窗口）；
 // runtime=真实 uptime，up/status=进程活性 1，异常计数=事件条数（agg=count 语义）。
 func TestDevopsProbeFirstTick(t *testing.T) {
 	st := NewStore()
 	started := time.Now().Add(-5 * time.Minute)
 	p := NewDevopsProbe(st, 30*time.Second, started, func(since time.Time) (int, error) {
 		if !since.IsZero() {
-			t.Fatalf("首拍 since 应零值（全量对账），实际 %v", since)
+			t.Fatalf("首轮 since 应零值（全量对账），实际 %v", since)
 		}
 		return 3, nil
 	})
@@ -28,11 +28,11 @@ func TestDevopsProbeFirstTick(t *testing.T) {
 	done := make(chan struct{})
 	go func() { p.Run(ctx); close(done) }()
 	cancel()
-	<-done // 首拍同步完成，goroutine 随即退场
+	<-done // 首轮同步完成，goroutine 随即退场
 
 	for _, id := range []string{MetricServiceUp, MetricServiceStatus, MetricServiceRuntime, MetricServiceAbnormal} {
 		if got := st.Count(id); got == 0 {
-			t.Fatalf("首拍指标 %s 无样本（页面会空态）", id)
+			t.Fatalf("首轮指标 %s 无样本（页面会空态）", id)
 		}
 	}
 	up, ok := st.Query(Query{Metric: MetricServiceUp, Agg: AggLast})
@@ -64,7 +64,7 @@ func TestDevopsProbeFirstTick(t *testing.T) {
 	}
 }
 
-// TestDevopsProbeIncrementalAndFailure 增量窗口只投本窗口事件；查询失败=本拍零异常样本
+// TestDevopsProbeIncrementalAndFailure 增量窗口只投本窗口事件；查询失败=本轮零异常样本
 // 其余指标照常产（各指标独立成态）。
 func TestDevopsProbeIncrementalAndFailure(t *testing.T) {
 	st := NewStore()

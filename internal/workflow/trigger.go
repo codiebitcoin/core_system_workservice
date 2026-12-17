@@ -1,15 +1,15 @@
 // trigger.go —— 触发骨架（dispatch 接线：第一段 v0.11 订阅留痕 → 第二段 v0.12 订阅面动态化
 // → 第三段 v0.13 引擎主体第一段：owner 解析激活 + 派发决策可查询
 // → 第四段 v0.14 引擎主体第二段：派发执行投影——route/cc 目标 → 执行面绑定可查询
-// → 第五段 v0.15 引擎主体第三段（真实拉起第一子段）：workflow 触发面接线——
+// → 第五段 v0.15 引擎主体第三段（真实启动第一子段）：workflow 触发面接线——
 // route 目标执行面=workflow 且装配层已登记（WireExecutor+BindRuns）时，留痕推进为一次
 // 对账 run 投影（run.go；查询面 /v1/workflows/runs）
-// → 第六段 v0.16 引擎主体第四段（真实拉起第二子段）：notification 送达面接线——
+// → 第六段 v0.16 引擎主体第四段（真实启动第二子段）：notification 送达面接线——
 // 执行面=notification 的绑定（route 主路与 cc 旁路，origin 维度留痕）且装配层已登记
 // （WireExecutor+BindDeliveries）时，留痕推进为一条送达投影（deliver.go；查询面
 // /v1/notifications/deliveries）→ 第四段收尾 v0.17：受理后真实通道出站挂接（送达状态机
 // accepted→sent/failed，deliver.go）
-// → 第七段 v0.18 引擎主体第五段（真实拉起第三子段）：agent 唤醒面接线——
+// → 第七段 v0.18 引擎主体第五段（真实启动第三子段）：agent 唤醒面接线——
 // 执行面=agent 的绑定（route 主路与 cc 旁路，origin 维度留痕）且装配层已登记
 // （WireExecutor+BindAgents）时，留痕推进为一条唤醒投影（wake.go；查询面 /v1/agents/wakes）
 // → 第八段 v0.24 挂起-恢复首段：审批信号族 run 域迁移——审批信号按可选能力接口 ResumeSink
@@ -23,16 +23,16 @@
 // → 第九段（issue #173）：dispatch **多目标路由**——留痕投影仍取表序首行（/v1/triggers
 // 单行投影语义不变），但派发执行面按 resolveAll 全命中行序执行：owner 谓词分流行与 any
 // 兜底行（及隐式 workflow 子订阅行，ImplicitDispatchRules 追加在显式表后）各自路由到
-// 各自目标，同目标同事件去重一次（显式行优先占位——隐式行不再重复拉起）。
+// 各自目标，同目标同事件去重一次（显式行优先占位——隐式行不再重复启动）。
 // **派发决策面可查询**（Resolve / GET /v1/triggers/resolve）：对当前表快照回答「这一事件
 // 若到达会路由到哪」——纯决策（零事件注入、零留痕、零派发），命中行投影 route/cc/for/owner/row
 // + execution 投影（route/cc 目标的执行面绑定：映射表 execFor 家族收编，未知目标=unbound
 // 缺口可见不静默吞并；wired=执行面接线态，装配层登记前恒 false——诚实投影）。
 // 触发引擎主体剩余面（相位态机→刹车→冷却→minLevel、通知重试/降级/静默窗口、agent 真实
-// 拉起）declared-deferred（cored-bridge.md §2.3）——决策面回答「路由到哪 + 谁来执行」，
+// 启动）declared-deferred（cored-bridge.md §2.3）——决策面回答「路由到哪 + 谁来执行」，
 // workflow 面把触发推进为对账 run 起点（v0.15），notification 面把绑定推进为送达受理投影
 // （v0.16，route+cc 双路），agent 面把绑定推进为唤醒受理投影（v0.18，route+cc 双路），
-// 真实拉起/相位推进仍 deferred。
+// 真实启动/相位推进仍 deferred。
 package workflow
 
 import (
@@ -68,7 +68,7 @@ const (
 
 // ExecutorBinding route/cc 目标的执行面绑定投影（引擎主体第二段 v0.14——纯映射不执行）。
 // 决策面回答「路由到哪」之后的下一问「谁来执行」：绑定=执行面种类+锚点+接线态，
-// 真实拉起（workflow 触发/notification 送达/agent 唤醒）仍属引擎主体余量。
+// 真实启动（workflow 触发/notification 送达/agent 唤醒）仍属引擎主体余量。
 type ExecutorBinding struct {
 	Executor string `json:"executor"` // 执行面种类（Exec* 之一；空串=无目标，如空 cc）
 	Target   string `json:"target"`   // 执行面锚点投影（通道名/workflow 名/agent 前缀；none/unbound 按映射行语义）
@@ -117,14 +117,14 @@ type TriggerRecord struct {
 	ReplayOf            int64           // 人工重放的失败 run 序号
 	ReplayWorkflowScope string          // 原运行的实际声明作用域（防同名定义变化）
 	// #352 嵌套子 run 任务名继承锚：父 run 的确定性任务名（"#345 <issue 标题>"）。
-	// 嵌套 ref 链的 briefing 带 issue 锚但 run.Involved 可能是 Workflow 词形——issue 标题缓存
-	// 冷 + 异步补名缺席时，子 run 取不到人读名、hero 回退 workflow@target 技术词形。继承父名
+	// 嵌套 ref 链的 briefing 带 issue 锚但 run.Involved 可能是 Workflow 形态——issue 标题缓存
+	// 冷 + 异步补名缺席时，子 run 取不到人读名、hero 回退 workflow@target 技术形态。继承父名
 	// 是零网络零缓存的确定性取名（同 issue 人读名），仅 ParentRun>0 生效。
 	TitleHint string
 	Decision  string // 判断词（2026-11-28 workflow 分叉裁决——完成回执携带的分叉边词；进程内 handoff 面不落留痕行：判定在 resume 时同步消费）
 	// #217 结构化改动账（2026-12-01——完成回执 filesTouched[]/verdict/lessons[] 三词；
 	// service 桥在 MarkCompleted 后转交 wbRecord 落 session_writeback 改动账。留痕行不落
-	// （同 Decision 口径：进程内 handoff 同拍消费）。
+	// （同 Decision 口径：进程内 handoff 同轮消费）。
 	FilesTouched []string
 	Verdict      string
 	Lessons      []string
@@ -137,10 +137,10 @@ type TriggerRecord struct {
 	Transcript     string
 	// PlanArtifacts plan session 完成回执产物深链（2026-11-29 workflow.md §9c——事件注入面
 	// 随 PlanSessionCompleted 携带 PlanDoc/ImplDoc 原文链接；空=诚实缺席，run 视图仍投影声明
-	// outputs）。终态文档对象以 fieldManager=plan-session 落库，此处只承载可下钻锚。
+	// outputs）。终态文档对象以 fieldManager=plan-session 入库，此处只承载可下钻锚。
 	PlanArtifacts []PlanArtifact
 
-	// Note 调度源留痕注记（issue #264）：timer 拍无论是否建 run 都落一条 trigger 行，
+	// Note 调度源留痕注记（issue #264）：timer 轮无论是否建 run 都落一条 trigger 行，
 	// 本字段记受理结果/跳过原因（如 accepted run=123 / skipped:timer-skip）——「没触发」
 	// 与「触发了但没建 run」在 rt_trigger_records 上不再同形。普通事件留痕为空。
 	Note string
@@ -178,7 +178,7 @@ type TriggerState struct {
 	Dropped      int64    // 环溢出丢弃计数（可观测）
 	ScopeBlocked int64    // scope 闸拦截计数（BUG-010 派发闸——新载荷键=代际判别器；拦截不投递但可见）
 	// DedupDropped/DedupDrops 总线窗口去重丢弃观测（issue #230——事件因同 DedupKey
-	// 被聚合时不能无声无息：累计数+最近事件锚随查询面可见；event_log 仍只记真发布事件）。
+	// 被聚合时不能无声无息：累计数+最近事件锚随查询面可见；event_log 仍只记实际发送布事件）。
 	DedupDropped int64                `json:"dedupDropped"`
 	DedupDrops   []eventbus.DedupDrop `json:"dedupDrops,omitempty"`
 	// DispatchMissed dispatch 表全未命中（dead-letter）累计数（issue #295——路由缺口
@@ -204,15 +204,15 @@ type TriggerHub struct {
 	cancels        []func()
 	bus            *eventbus.Bus         // 订阅总线锚（State 读窗口去重丢弃观测；Attach/AttachDispatch 挂接）
 	rules          []scheme.DispatchRule // dispatch 表快照（AttachDispatch 挂接；裸 Attach 为空=留痕不标 route）
-	wired          map[string]bool       // 执行面接线态（WireExecutor 登记；缺省全 false=真实拉起 deferred）
+	wired          map[string]bool       // 执行面接线态（WireExecutor 登记；缺省全 false=真实启动 deferred）
 	runs           RunSink               // workflow 触发面 run 投影落点（BindRuns 挂接；nil=不推进 run）
 	deliver        DeliverySink          // notification 送达面送达投影落点（BindDeliveries 挂接；nil=不推进送达）
 	wakes          WakeSink              // agent 唤醒面唤醒投影落点（BindAgents 挂接；nil=不推进唤醒）
-	advance        EventAdvanceSink      // 事件驱动推进面落点（v0.29 BindEventAdvance 挂接；nil=事件拍缺席——推进总闸关断）
+	advance        EventAdvanceSink      // 事件驱动推进面落点（v0.29 BindEventAdvance 挂接；nil=事件轮缺席——推进总闸关断）
 	gate           ScopeGate             // agent 投递 scope 闸（BUG-010 BindScopeGate 挂接；nil=全放行既有行为面）
-	svcSignals     ServiceSignalSink     // service 完成信号面（2026-11-27 BindServiceSignals 挂接；nil=信号不续行——拉起面缺席同窗）
+	svcSignals     ServiceSignalSink     // service 完成信号面（2026-11-27 BindServiceSignals 挂接；nil=信号不续行——启动面缺席同窗）
 	planSignals    PlanSignalSink        // plan session 完成信号面（2026-11-29 workflow.md §9c BindPlanSignals 挂接；nil=信号不续行）
-	cliSignals     AgentCLISignalSink    // openai CLI 完成信号面（issue #324 BindAgentCLISignals 挂接；nil=信号不续行——拉起面缺席同窗）
+	cliSignals     AgentCLISignalSink    // openai CLI 完成信号面（issue #324 BindAgentCLISignals 挂接；nil=信号不续行——启动面缺席同窗）
 }
 
 // SourceEngineInternal 引擎内部源事件的 source 审计值（event.md 规则 10 服务侧判定口径——
@@ -230,16 +230,16 @@ const SourceConnectorWatch = "connector"
 const SourceMetricsThreshold = "metrics"
 
 // SourceTimerTick timer 调度源留痕的 source 审计值（issue #264；与 timersched.Source
-// 同字面，跨包回归钉住）。timer 拍直投 RunSink，但同样落一条触发留痕——入口不再无账。
+// 同字面，跨包回归钉住）。timer 轮直投 RunSink，但同样落一条触发留痕——入口不再无账。
 const SourceTimerTick = "timer"
 
-// TypeTimerTick timer 调度拍留痕类型（与 timersched.TickType 同字面，跨包回归钉住）。
+// TypeTimerTick timer 调度轮留痕类型（与 timersched.TickType 同字面，跨包回归钉住）。
 const TypeTimerTick = "TimerTick"
 
-// beatSources 事件拍驱动源集合（引擎装配的内部源——workflow.md 规则 15：v0.29 core=
+// beatSources 事件轮驱动源集合（引擎装配的内部源——workflow.md 规则 15：v0.29 core=
 // 定时巡检 ReconcileTick，v0.30 connector=watch 桥接源 ExternalChanged，v0.31 metrics=
 // 阈值桥接源 MetricThreshold；其余引擎内部源随各自声明面扩展顺延一行即入）。注入通道
-// （source 服务侧判定恒 human）与权限自产（permission）不在拍面——来源维度分立
+// （source 服务侧判定恒 human）与权限自产（permission）不在轮面——来源维度分立
 // （v0.29 判别器措辞收窄：注入通道本就恒 human）。
 var beatSources = map[string]bool{
 	SourceEngineInternal:   true,
@@ -334,7 +334,7 @@ func (h *TriggerHub) AttachDispatch(bus *eventbus.Bus, rules []scheme.DispatchRu
 	return h.Attach(bus, types...)
 }
 
-// RefreshDispatch dispatch 表热刷新（issue #295——workflow 对象 /v1/apply 落库后的隐式
+// RefreshDispatch dispatch 表热刷新（issue #295——workflow 对象 /v1/apply 入库后的隐式
 // 子订阅行随 apply 进表，免重启）：替换表快照 ∧ 增订新出现的类型（既有订阅去重不重挂——
 // Attach 对已订类型幂等；退订消失类型不做——留痕面零旁路语义照旧，多余订阅只多留痕不多派发）。
 // 装配层在 DocApplied（kind=Workflow 前缀过滤）后重推导 ImplicitDispatchRules 并调用本面；
@@ -386,7 +386,7 @@ func (h *TriggerHub) drain(ch <-chan eventbus.Event) {
 }
 
 // appendLocked 追加一条留痕（调用方持 h.mu；seq/received/环挤出/写穿透单点收口）。
-// 普通事件与调度源直投拍（RecordTimerTick）共用，保证序号与持久化同序。
+// 普通事件与调度源直投轮（RecordTimerTick）共用，保证序号与持久化同序。
 func (h *TriggerHub) appendLocked(rec TriggerRecord) TriggerRecord {
 	if rec.ReceivedAt.IsZero() {
 		rec.ReceivedAt = time.Now()
@@ -400,14 +400,14 @@ func (h *TriggerHub) appendLocked(rec TriggerRecord) TriggerRecord {
 	}
 	h.ring = append(h.ring, rec)
 	// 写穿透（R-ENG §1）：留痕同步 Append 至挂接的 Store（幂等——同 seq 重放 noop；
-	// 锁内同步落库=留痕与 Store 同序，落库失败只注记不翻转投影行为——persistAppend）。
+	// 锁内同步入库=留痕与 Store 同序，入库失败只注记不翻转投影行为——persistAppend）。
 	if h.opts.Store != nil {
 		persistAppend("触发留痕", h.opts.Store.AppendTrigger(triggerToRow(rec)))
 	}
 	return rec
 }
 
-// RecordTimerTick 记录一次 timer 调度拍（issue #264）——timer 入口直投 RunSink 不经
+// RecordTimerTick 记录一次 timer 调度轮（issue #264）——timer 入口直投 RunSink 不经
 // Trigger 骨架，历史账上恒零 timer 行：调度器到点后无论是否建 run 都调本方法落一条
 // Source=timer/Type=TimerTick 留痕，note 记受理结果或跳过原因。这样「进程停了没触发」
 // 与「触发了但被互斥/刹车闸拦下」在 /v1/triggers 与 rt_trigger_records 上可区分。
@@ -438,7 +438,7 @@ func (h *TriggerHub) record(e eventbus.Event) {
 }
 
 // recordLocked 收到留痕锁内主体（调用方持 h.mu——record 包装层锁外回调回执钩子）。
-// 返回落账留痕与「派发零命中」判定（DispatchMissed 计数在锁内累加）。
+// 返回入库留痕与「派发零命中」判定（DispatchMissed 计数在锁内累加）。
 func (h *TriggerHub) recordLocked(e eventbus.Event) (TriggerRecord, bool) {
 	all := h.resolveAllDecisionLocked(e.Type, e.Involved)
 	// issue #295：表挂接后全命中行数为空（dead-letter）= 路由缺口——计数+回执，不静默。
@@ -458,13 +458,13 @@ func (h *TriggerHub) recordLocked(e eventbus.Event) (TriggerRecord, bool) {
 		SessionID: e.SessionID, TranscriptPath: e.TranscriptPath, Transcript: e.Transcript, // #331 会话 transcript 引用/正文透传
 	}
 	rec = h.appendLocked(rec)
-	// 真实拉起第一子段（v0.15）：workflow 触发面已接线（WireExecutor 登记 + BindRuns 挂接）
+	// 真实启动第一子段（v0.15）：workflow 触发面已接线（WireExecutor 登记 + BindRuns 挂接）
 	// 时，route 目标执行面=workflow 的留痕推进为一次对账 run 投影（v0.23 相位推进器首段：
-	// 受理即启动——引擎单步迁移判定随受理同拍完成；v0.25 显式迁移表首段：判定器=声明表
+	// 受理即启动——引擎单步迁移判定随受理同轮完成；v0.25 显式迁移表首段：判定器=声明表
 	// 查表，run.go stepByTable；后续推进/挂起-恢复已落 v0.24，异步推进 deferred）。
 	// 同步调用：sink 契约=非阻塞进程内投影（run.go RunSink），锁内调用保 run 与留痕同序。
 	// 多目标路由（issue #173）：全命中行序执行，同事件同目标去重一次（显式表序在前的行
-	// 先占位——隐式 workflow 子订阅行对已被显式行路由的目标不再重复拉起）。
+	// 先占位——隐式 workflow 子订阅行对已被显式行路由的目标不再重复启动）。
 	landed := false
 	routed := map[string]bool{}
 	for _, dd := range all {
@@ -487,18 +487,18 @@ func (h *TriggerHub) recordLocked(e eventbus.Event) (TriggerRecord, bool) {
 		routed[target] = true
 		landed = true
 	}
-	// 事件驱动推进源首段（v0.29——巡检拍与推进拍合一，workflow.md 规则 15 v0.29 段）：引擎
-	// 内部源事件落 run 的同拍对该拍现势 run 全量执行一次单步推进（与定时拍同一查表落点——
-	// 判定器零改动，只加驱动源；本拍新落 run 参与本拍——全量口径不含特判，受理首步与事件拍
-	// 是两条独立口径的拍步）。拍的三重闸：①落了 run（未落 run 的事件不拍）；②source ∈ 拍面
+	// 事件驱动推进源首段（v0.29——巡检轮与推进轮合一，workflow.md 规则 15 v0.29 段）：引擎
+	// 内部源事件落 run 的同轮对该轮当前 run 全量执行一次单步推进（与定时轮同一查表落点——
+	// 判定器零改动，只加驱动源；本轮新落 run 参与本轮——全量口径不含特判，受理首步与事件轮
+	// 是两条独立口径的轮步）。轮的三重闸：①落了 run（未落 run 的事件不轮）；②source ∈ 轮面
 	// 驱动源集合 beatSources（引擎装配的内部源审计事实——v0.29=core 巡检、v0.30+connector
-	// watch 桥；注入通道恒 human 与权限自产 permission 不拍，source 维度分立）；③装配
+	// watch 桥；注入通道恒 human 与权限自产 permission 不轮，source 维度分立）；③装配
 	// 层已挂接（BindEventAdvance 只在推进总闸开启时调用——事件驱动源不旁路总闸，关断语义
-	// 组合声明面先定）。锁内同步调用：与留痕/run 同序（确定性——新落 run 同拍即得第二拍步）。
+	// 组合声明面先定）。锁内同步调用：与留痕/run 同序（确定性——新落 run 同轮即得第二轮步）。
 	if landed && beatSources[rec.Source] && h.advance != nil {
 		h.advance.Advance()
 	}
-	// 真实拉起第二子段（v0.16）：notification 送达面已接线（WireExecutor 登记 +
+	// 真实启动第二子段（v0.16）：notification 送达面已接线（WireExecutor 登记 +
 	// BindDeliveries 挂接）时，执行面=notification 的绑定推进为一条送达投影——route 主路与
 	// cc 旁路双路收编（origin 维度留痕；通知本身即旁路语义，单 sink 双路，deliver.go 口径）。
 	// 同一锁内推进：送达与留痕/run 同序；非 notification 执行面与未接线态不推进（单登记不生效）。
@@ -515,7 +515,7 @@ func (h *TriggerHub) recordLocked(e eventbus.Event) (TriggerRecord, bool) {
 			}
 		}
 	}
-	// 真实拉起第三子段（v0.18）：agent 唤醒面已接线（WireExecutor 登记 + BindAgents 挂接）
+	// 真实启动第三子段（v0.18）：agent 唤醒面已接线（WireExecutor 登记 + BindAgents 挂接）
 	// 时，执行面=agent 的绑定推进为一条唤醒投影——route 主路与 cc 旁路双路收编（origin
 	// 维度留痕，与送达面同口径；wake.go）。同一锁内推进：唤醒与留痕/run/送达同序；
 	// 非 agent 执行面与未接线态不推进（单登记不生效）。
@@ -555,24 +555,24 @@ func (h *TriggerHub) recordLocked(e eventbus.Event) (TriggerRecord, bool) {
 	}
 	// service 完成信号族（2026-11-27 service session 裁决——serviceexec.go）：ServiceSessionCompleted
 	// 是 run 域迁移事件**不是新对账触发**（审批信号族同口径，不另起 run）——hub 按独立面
-	// BindServiceSignals 转发给装配层桥（桥在翻完拉起投影终态后转交 RunLog.ServiceSignal 并
-	// 携带会话锚）。缺席=信号不续行（拉起面缺席同窗口径）；锁内转发与留痕/run 同序。
+	// BindServiceSignals 转发给装配层桥（桥在翻完启动投影终态后转交 RunLog.ServiceSignal 并
+	// 携带会话锚）。缺席=信号不续行（启动面缺席同窗口径）；锁内转发与留痕/run 同序。
 	if h.svcSignals != nil && isServiceSignalType(rec.Type) {
 		h.svcSignals.ServiceSignal(rec)
 	}
 	// plan session 完成信号族（2026-11-29 workflow.md §9c）：PlanSessionCompleted 是 run 域
 	// 迁移事件不是新对账触发（service 信号族同口径）——hub 独立面 BindPlanSignals 转发给装配
-	// 层桥（桥翻完拉起投影终态后转交 RunLog.PlanSignal 并携带 dsh sessionId + 产物深链）。
-	// 缺席=信号不续行（拉起面缺席同窗口径）。
+	// 层桥（桥翻完启动投影终态后转交 RunLog.PlanSignal 并携带 dsh sessionId + 产物深链）。
+	// 缺席=信号不续行（启动面缺席同窗口径）。
 	if h.planSignals != nil && isPlanSessionSignalType(rec.Type) {
 		h.planSignals.PlanSignal(rec)
 	}
 	// openai CLI 会话完成信号族（issue #324 feat(agent)）：OpenAICLISessionCompleted 是 run
 	// 域迁移事件不是新对账触发（service 信号族同口径）——hub 独立面 BindAgentCLISignals
-	// 转发给装配层桥（桥翻完拉起投影终态后转交 RunLog.AgentCLISignal 并携带会话锚）。
-	// 缺席=信号不续行（拉起面缺席同窗口径）。
+	// 转发给装配层桥（桥翻完启动投影终态后转交 RunLog.AgentCLISignal 并携带会话锚）。
+	// 缺席=信号不续行（启动面缺席同窗口径）。
 	if h.cliSignals != nil && isAgentCLISignalType(rec.Type) {
-		h.cliSignals.AgentCLISignal(rec, "") // 会话锚由桥在翻拉起投影终态后携带（service 信号族同构——MarkCompleted 返回 sess 转交）
+		h.cliSignals.AgentCLISignal(rec, "") // 会话锚由桥在翻启动投影终态后携带（service 信号族同构——MarkCompleted 返回 sess 转交）
 	}
 	return rec, missed
 }
@@ -594,7 +594,7 @@ func (h *TriggerHub) WireExecutor(kinds ...string) {
 }
 
 // BindRuns 挂接 workflow 触发面的 run 投影落点（引擎主体第三段 v0.15）。挂接本身不翻转
-// wired——真实拉起的接线判定=装配层**同时**登记 WireExecutor(ExecWorkflow)（机械判别器：
+// wired——真实启动的接线判定=装配层**同时**登记 WireExecutor(ExecWorkflow)（机械判别器：
 // 决策投影 wired 翻转 ∧ run 面出现）。幂等；nil=解除挂接。须在 AttachDispatch 前调用
 // （事件开始流入后无接线窗口）。sink 契约见 RunSink（非阻塞、不回调 hub）。
 func (h *TriggerHub) BindRuns(sink RunSink) {
@@ -604,8 +604,8 @@ func (h *TriggerHub) BindRuns(sink RunSink) {
 }
 
 // BindServiceSignals 挂接 service 完成信号面（2026-11-27 service session 裁决——装配层桥
-// 实现 ServiceSignalSink：翻拉起投影终态+转交 RunLog.ServiceSignal 续行）。幂等；nil=解除
-// 挂接（信号不续行——拉起面缺席同窗口径）。须在 AttachDispatch 前调用（事件开始流入后
+// 实现 ServiceSignalSink：翻启动投影终态+转交 RunLog.ServiceSignal 续行）。幂等；nil=解除
+// 挂接（信号不续行——启动面缺席同窗口径）。须在 AttachDispatch 前调用（事件开始流入后
 // 无接线窗口）；锁内转发与留痕/run 同序（非阻塞契约同族）。
 func (h *TriggerHub) BindServiceSignals(sink ServiceSignalSink) {
 	h.mu.Lock()
@@ -614,8 +614,8 @@ func (h *TriggerHub) BindServiceSignals(sink ServiceSignalSink) {
 }
 
 // BindPlanSignals 挂接 plan session 完成信号面（2026-11-29 workflow.md §9c——装配层桥实现
-// PlanSignalSink：翻拉起投影终态+转交 RunLog.PlanSignal 续行）。幂等；nil=解除挂接（信号不续行
-// ——拉起面缺席同窗口径）。须在 AttachDispatch 前调用；锁内转发与留痕/run 同序。
+// PlanSignalSink：翻启动投影终态+转交 RunLog.PlanSignal 续行）。幂等；nil=解除挂接（信号不续行
+// ——启动面缺席同窗口径）。须在 AttachDispatch 前调用；锁内转发与留痕/run 同序。
 func (h *TriggerHub) BindPlanSignals(sink PlanSignalSink) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -623,8 +623,8 @@ func (h *TriggerHub) BindPlanSignals(sink PlanSignalSink) {
 }
 
 // BindAgentCLISignals 挂接 openai CLI 完成信号面（issue #324 feat(agent)——装配层桥实现
-// AgentCLISignalSink：翻拉起投影终态+转交 RunLog.AgentCLISignal 续行）。幂等；nil=解除挂接
-// （信号不续行——拉起面缺席同窗口径）。须在 AttachDispatch 前调用；锁内转发与留痕/run 同序。
+// AgentCLISignalSink：翻启动投影终态+转交 RunLog.AgentCLISignal 续行）。幂等；nil=解除挂接
+// （信号不续行——启动面缺席同窗口径）。须在 AttachDispatch 前调用；锁内转发与留痕/run 同序。
 func (h *TriggerHub) BindAgentCLISignals(sink AgentCLISignalSink) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -632,7 +632,7 @@ func (h *TriggerHub) BindAgentCLISignals(sink AgentCLISignalSink) {
 }
 
 // BindDeliveries 挂接 notification 送达面的送达投影落点（引擎主体第四段 v0.16）。挂接本身
-// 不翻转 wired——真实拉起的接线判定=装配层**同时**登记 WireExecutor(ExecNotification)
+// 不翻转 wired——真实启动的接线判定=装配层**同时**登记 WireExecutor(ExecNotification)
 // （机械判别器：决策投影 wired 翻转 ∧ 送达面出现）。幂等；nil=解除挂接。须在 AttachDispatch
 // 前调用（事件开始流入后无接线窗口）。sink 契约见 DeliverySink（非阻塞、不回调 hub）。
 func (h *TriggerHub) BindDeliveries(sink DeliverySink) {
@@ -642,7 +642,7 @@ func (h *TriggerHub) BindDeliveries(sink DeliverySink) {
 }
 
 // BindAgents 挂接 agent 触发面的唤醒投影落点（引擎主体第五段 v0.18）。挂接本身不翻转
-// wired——真实拉起的接线判定=装配层**同时**登记 WireExecutor(ExecAgent)
+// wired——真实启动的接线判定=装配层**同时**登记 WireExecutor(ExecAgent)
 // （机械判别器：决策投影 wired 翻转 ∧ 唤醒面出现，与 run/送达面同口径）。幂等；nil=解除
 // 挂接。须在 AttachDispatch 前调用（事件开始流入后无接线窗口）。sink 契约见 WakeSink
 // （非阻塞、不回调 hub）。
@@ -654,9 +654,9 @@ func (h *TriggerHub) BindAgents(sink WakeSink) {
 
 // BindEventAdvance 挂接事件驱动推进面（v0.29 事件驱动推进源首段，workflow.md 规则 15
 // v0.29 段）。**挂接时机=装配层推进总闸开启时**（--advance-interval>0）——总闸关断=
-// 不挂接=事件拍缺席（事件驱动源不旁路总闸：推进=一个行为面一个总闸，关断语义单一可预期；
-// 巡检-only 部署行为面零翻转）。事件拍的三重闸另两者在 hub.record 内（落了 run ∧
-// source ∈ beatSources 拍面驱动源集合——v0.29 core 巡检、v0.30 connector watch 桥）。幂等；
+// 不挂接=事件轮缺席（事件驱动源不旁路总闸：推进=一个行为面一个总闸，关断语义单一可预期；
+// 巡检-only 部署行为面零翻转）。事件轮的三重闸另两者在 hub.record 内（落了 run ∧
+// source ∈ beatSources 轮面驱动源集合——v0.29 core 巡检、v0.30 connector watch 桥）。幂等；
 // nil=解除挂接。须在 AttachDispatch 前调用（同 Bind* 口径——事件
 // 开始流入后无接线窗口）。sink 契约见 EventAdvanceSink（非阻塞、不回调 hub）。
 func (h *TriggerHub) BindEventAdvance(sink EventAdvanceSink) {
@@ -710,7 +710,7 @@ func (h *TriggerHub) Resolve(typ, involved string) DispatchDecision {
 // isFallbackDeadLetterRow 通配死信兜底行判定（issue #295 第二段——2026-12-06 115 实证）：
 // 显式表尾的 {on: "*", for: "any", dispatch: dead-letter}（「死信必须可见」兜底行）在表序上
 // 先于隐式子订阅行，首行胜出语义把所有未显式声明的事件吞进 matched=true 的死信行——隐式行
-// 永不命中、dispatchMissed 恒 0（缺口被兜底行吞掉不静默反而不可见）。本面把该词形行判为
+// 永不命中、dispatchMissed 恒 0（缺口被兜底行吞掉不静默反而不可见）。本面把该形态行判为
 // **兜底**：不参与命中（视为无行），让解析落合成死信（Matched=false Row=-1）或顺延命中
 // 后面的隐式行；显式单类型死信行（ApprovalGranted 等语义声明行）不受影响照常命中。
 func isFallbackDeadLetterRow(r scheme.DispatchRule) bool {
@@ -766,7 +766,7 @@ func (h *TriggerHub) resolveAllDecisionLocked(typ, involved string) []DispatchDe
 
 // execFor route/cc 目标 → 执行面绑定（映射表，引擎主体第二段 v0.14；纯函数——接线态由 hub 覆写）。
 // 词汇表按**家族**收编（通用性：新目标落已知家族即自动映射；扩展性：新家族在此登记一行；
-// 解耦：映射只投影不执行，真实拉起=引擎主体余量）：
+// 解耦：映射只投影不执行，真实启动=引擎主体余量）：
 //
 //	dead-letter             → none         死信无执行，观测兜底可见（event.md rule 4）
 //	notification/<channel>  → notification 通道投影（*=全部已绑通道）

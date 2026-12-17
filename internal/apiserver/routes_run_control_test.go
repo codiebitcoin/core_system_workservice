@@ -2,8 +2,8 @@
 //  1. 只读部署 405 / 匿名主体 403（X-Core-Subject admin 主体校验对齐既有写面）；
 //  2. manual-resume skip 放行续行端到端：挂起 run → POST → 引擎翻 running + history
 //     on=manual-resume 行 + manual-resume 介入点（介入动作→留痕断言）；
-//  3. plan-items 编辑：WorkflowPlan 计划项改写落库（apply 走既有引擎）+ run 上下文账
-//     planItems 同拍覆写（重派会话 briefing 读源=人改后的内容）+ manual-plan-edit 介入点；
+//  3. plan-items 编辑：WorkflowPlan 计划项改写入库（apply 走既有引擎）+ run 上下文账
+//     planItems 同轮覆写（重派会话 briefing 读源=人改后的内容）+ manual-plan-edit 介入点；
 //  4. node-params 编辑：旧值→新值落痕 + run 投影入参覆盖。
 package apiserver
 
@@ -24,7 +24,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
-// rcSpec 单 service 节点表（同 workflow.manual_control_test 词形——挂起面可复现）。
+// rcSpec 单 service 节点表（同 workflow.manual_control_test 形态——挂起面可复现）。
 var rcSpec = workflow.SpecView{
 	Phases: []string{"Idle", "Executing", "Reporting"},
 	Transitions: []workflow.TransitionRow{
@@ -36,7 +36,7 @@ var rcSpec = workflow.SpecView{
 	},
 }
 
-// fakeControlApplier apply 引擎替身（捕获写穿透对象——计划项落库断言）。
+// fakeControlApplier apply 引擎替身（捕获写穿透对象——计划项入库断言）。
 type fakeControlApplier struct{ objs []*repository.Object }
 
 func (f *fakeControlApplier) Apply(_ context.Context, o *repository.Object, _ apply.Options) (*apply.Result, error) {
@@ -47,7 +47,7 @@ func (f *fakeControlApplier) ApplyDraft(context.Context, string, string, string,
 	return &apply.Result{}, nil
 }
 
-// rcSpawner service 拉起投影替身（挂起面成立的前提——spawner 挂接才落 service 挂起）。
+// rcSpawner service 启动投影替身（挂起面成立的前提——spawner 挂接才落 service 挂起）。
 type rcSpawner struct{}
 
 func (rcSpawner) SpawnFromRun(workflow.RunRecord, workflow.NodeView) {}
@@ -71,7 +71,7 @@ func rcSuspendedRun(t *testing.T) (*workflow.RunLog, int64) {
 	return nil, 0
 }
 
-// rcPlanKind 测试 scheme 追加的 WorkflowPlan kind 词形（计划项面在册前提）。
+// rcPlanKind 测试 scheme 追加的 WorkflowPlan kind 形态（计划项面在册前提）。
 const rcPlanKind = `
     - kind: WorkflowPlan
       builtin: true
@@ -122,7 +122,7 @@ func rcPost(t *testing.T, ts *httptest.Server, path, body string, subject string
 	return resp.StatusCode, m
 }
 
-// adminSubject admin 主体词形（fixture-admin Role 命中 write×global）。
+// adminSubject admin 主体形态（fixture-admin Role 命中 write×global）。
 const adminSubject = `{"user":"alice","roles":["fixture-admin"]}`
 
 func TestRunControlReadOnly405(t *testing.T) {
@@ -179,7 +179,7 @@ func TestRunManualResumeSkipEndToEnd(t *testing.T) {
 	if !foundRow || !foundIv {
 		t.Fatalf("留痕缺席（row=%v iv=%v）: %+v", foundRow, foundIv, hitRun.Interventions)
 	}
-	// 放行续行端到端：下拍推进按声明表走。
+	// 放行续行端到端：下轮推进按声明表走。
 	rl.Advance()
 	for _, r := range rl.State().Runs {
 		if r.Run == runID && r.Phase != "Reporting" {
@@ -229,15 +229,15 @@ func TestRunPlanItemsEdit(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("plan-items 应 200，得 %d %v", code, body)
 	}
-	// 落库断言：apply 引擎收到改写后的 WorkflowPlan（人改后的内容在库）。
+	// 入库断言：apply 引擎收到改写后的 WorkflowPlan（人改后的内容在库）。
 	if len(ap.objs) != 1 {
-		t.Fatalf("计划项未走 apply 落库（objs=%d）", len(ap.objs))
+		t.Fatalf("计划项未走 apply 入库（objs=%d）", len(ap.objs))
 	}
 	content := string(ap.objs[0].Content)
 	if !strings.Contains(content, "item2-人改") || !strings.Contains(content, "repo#33") || strings.Contains(content, "item2-old") {
-		t.Fatalf("落库内容不是人改后的词形: %s", content)
+		t.Fatalf("入库内容不是人改后的形态: %s", content)
 	}
-	// run 上下文账 planItems 同拍覆写（重派会话 briefing 读源）——借 fanout 桥读面验证词形。
+	// run 上下文账 planItems 同轮覆写（重派会话 briefing 读源）——借 fanout 桥读面验证形态。
 	// memo 经 WithRunMemo 注入；这里直接用 trace 读面断言介入点落痕（旧值→新值可溯）。
 	tr := httpGet(t, ts, fmt.Sprintf("/v1/workflows/runs/%d/trace", runID))
 	ivs, _ := tr["interventions"].([]any)
@@ -285,10 +285,10 @@ func httpGet(t *testing.T, ts *httptest.Server, path string) map[string]any {
 	return m
 }
 
-// rcBlockingSpawner 阻塞拉起替身（heal-413 回归：桥内阻塞 30s——模拟 prod 实证 run 30200
+// rcBlockingSpawner 阻塞启动替身（heal-413 回归：桥内阻塞 30s——模拟 prod 实证 run 30200
 // POST manual-resume {"action":"respawn"} curl 15s 无响应 HTTP 000 的桥内等会话/等锁）。
 type rcBlockingSpawner struct {
-	armed   int32  // 原子旗：armed 后 SpawnFromRun 才阻塞（挂起面搭建期的首次拉起不阻塞）
+	armed   int32  // 原子旗：armed 后 SpawnFromRun 才阻塞（挂起面搭建期的首次启动不阻塞）
 	entered int32  // 原子计数：进入 SpawnFromRun 的次数（异步落地断言）
 }
 
@@ -299,7 +299,7 @@ func (b *rcBlockingSpawner) SpawnFromRun(workflow.RunRecord, workflow.NodeView) 
 	}
 }
 
-// rcBlockingSuspendedRun 同 rcSuspendedRun，但拉起面替换为阻塞替身（挂起面成立前提同款）。
+// rcBlockingSuspendedRun 同 rcSuspendedRun，但启动面替换为阻塞替身（挂起面成立前提同款）。
 func rcBlockingSuspendedRun(t *testing.T) (*workflow.RunLog, int64, *rcBlockingSpawner) {
 	t.Helper()
 	sp := &rcBlockingSpawner{}
@@ -320,10 +320,10 @@ func rcBlockingSuspendedRun(t *testing.T) (*workflow.RunLog, int64, *rcBlockingS
 }
 
 // TestRunManualResumeRespawnFastReturn heal-413 回归：respawn 动作投递后 handler 必须
-// 快返回（200），绝不因拉起桥阻塞而挂住 HTTP（动作受理=留痕+状态落环即回包；派发异步）。
+// 快返回（200），绝不因启动桥阻塞而挂住 HTTP（动作受理=留痕+状态落环即回包；派发异步）。
 func TestRunManualResumeRespawnFastReturn(t *testing.T) {
 	rl, runID, sp := rcBlockingSuspendedRun(t)
-	atomic.StoreInt32(&sp.armed, 1) // 挂起面已立——此后拉起才阻塞（模拟桥内等会话）
+	atomic.StoreInt32(&sp.armed, 1) // 挂起面已立——此后启动才阻塞（模拟桥内等会话）
 	ts, _, _ := rcServer(t, rl, true)
 	done := make(chan struct{})
 	var code int

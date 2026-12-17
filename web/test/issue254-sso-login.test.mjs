@@ -1,7 +1,7 @@
 /* issue254-sso-login.test.mjs —— #254 SSO 登录页机械验收：
  * ①#/login 页两种登录入口（authentik SSO 主按钮 + builtin token 备选）与错误词；
  * ②回执 → X-Core-Subject 主体只挑 user/roles/groups；登录记忆/退出清理；
- * ③路由/顶栏接线与 API 端点词形（源码可判定标记——部署同步闸同锚）。 */
+ * ③路由/顶栏接线与 API 端点形态（源码可判定标记——部署同步闸同锚）。 */
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

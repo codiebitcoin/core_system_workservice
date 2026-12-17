@@ -127,7 +127,7 @@ func w7refHash(prefix, raw string) string {
 	return prefix + hex.EncodeToString(sum[:])[:12]
 }
 
-// w7refCanonicalType 规范化词形：自然语言归一到词表，未知词形一律落 builtin:ref（不把
+// w7refCanonicalType 规范化形态：自然语言归一到词表，未知形态一律落 builtin:ref（不把
 // 「github session」这类散装文本混进 type 字段）。
 func w7refCanonicalType(raw string) string {
 	k := strings.ToLower(strings.TrimSpace(raw))

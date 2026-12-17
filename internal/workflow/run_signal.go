@@ -13,7 +13,7 @@ import (
 // v0.25 显式迁移表首段起批准/驳回迁移判定走声明表查表（stepByTable，规则 14：批准/驳回
 // 边=表行先例，物化随 spec 携带在 run 投影上）：
 // 审批信号族事件按 involved=Workflow 对象引用寻径，作用于该锚**最新 run**（环内该锚
-// 最大 Run 序号=现势 run）。判定三层：审批提升=相位落闸锚挂起（声明无闸锚=零动作）；
+// 最大 Run 序号=当前 run）。判定三层：审批提升=相位落闸锚挂起（声明无闸锚=零动作）；
 // 批准=查表命中审批边（闸锚 on=ApprovalGranted）续行（恢复，status 翻回 running）；
 // 驳回=查表命中驳回边（闸锚 on=ApprovalRejected → 终点锚 Failed，非相邻行）终态。
 // 零动作防御面：非审批信号族/involved 非 Workflow 引用（未携带 targetRun 时）/相位未投影
@@ -22,15 +22,15 @@ import (
 // 缺口可见（issue #65）：TargetRun>0 时 run 序号=一等锚（involved 退化为可选一致性校验），
 // 结构性零作用（无锚/目标 run 不存在/锚不符/无迁移边）累加 SignalMissed 并回调 OnSignalMissed，
 // 不再静默吞掉批准（run 挂到审批超时闸被误判为「人未批」）。
-// 幂等同拍：审批提升对已挂起 run 重复到达=零动作（已是闸锚挂起态）。
+// 幂等同轮：审批提升对已挂起 run 重复到达=零动作（已是闸锚挂起态）。
 func (r *RunLog) ResumeSignal(rec TriggerRecord) {
 	action, ok := approvalSignal(rec.Type)
 	if !ok {
 		return
 	}
 	// 定向锚提升为一等锚（issue #65）：TargetRun>0 时按 run 序号定位，involved 不再是
-	// 通行前置——per-run 批准不应强制调用方知道 Workflow/<scope>/<name> 词形。involved
-	// 若恰为合法 Workflow 锚则退化为一致性校验（锚不符=不作用）；空/非锚词形=跳过锚比对，
+	// 通行前置——per-run 批准不应强制调用方知道 Workflow/<scope>/<name> 形态。involved
+	// 若恰为合法 Workflow 锚则退化为一致性校验（锚不符=不作用）；空/非锚形态=跳过锚比对，
 	// 只按序号定位。TargetRun=0 保持既有 involved 寻径口径（无锚=零作用，但回执可见不静默）。
 	target := rec.TargetRun
 	var name string
@@ -44,11 +44,11 @@ func (r *RunLog) ResumeSignal(rec TriggerRecord) {
 		}
 	}
 	r.mu.Lock()
-	var judgeQ []spawnReq // 审批提升触发的真判决派发（出锁后 dispatch）
+	var judgeQ []spawnReq // 审批提升触发的实际判决决派发（出锁后 dispatch）
 	var grantQ []grantReq // T-SEC-01b 人工批准授权记账（锁内收集、出锁 Grant——实现侧可走文件 IO）
-	var missReason string // 零作用因由（出锁后上报，缺口可见不静默）
+	var missReason string // 零作用原因（出锁后上报，缺口可见不静默）
 	var hit bool          // 命中并完成迁移（命中即 return，defer 据此决定是否上报 miss）
-	var needQ []RunRecord // issue #168：审批信号迁移后的新挂起闸锚（出锁同拍上报 ApprovalNeeded）
+	var needQ []RunRecord // issue #168：审批信号迁移后的新挂起闸锚（出锁同轮上报 ApprovalNeeded）
 	defer func() {
 		r.collectApprovalNeededLocked(&needQ)
 		r.mu.Unlock()
@@ -127,7 +127,7 @@ func (r *RunLog) ResumeSignal(rec TriggerRecord) {
 			continue // 相位未投影（未声明 phases 的 object 源）无从迁移
 		}
 		switch action {
-		case "suspend": // 审批提升：相位落闸锚挂起（终态/已挂起=零动作；声明无闸锚=零动作；auto 盲放行不挂起；agent 挂 judge=真判决）
+		case "suspend": // 审批提升：相位落闸锚挂起（终态/已挂起=零动作；声明无闸锚=零动作；auto 盲放行不挂起；agent 挂 judge=实际判决决）
 			if r.gateAutoPass(run.ApprovalMode) {
 				return
 			}
@@ -144,16 +144,16 @@ func (r *RunLog) ResumeSignal(rec TriggerRecord) {
 			}
 		case "resume": // 批准：查表命中审批边（闸锚 on=ApprovalGranted）沿表续行（非挂起态=继续扫描更旧 run——同锚最新 run 已终态时不挡旧挂起 run 的恢复；表无批准边=零动作防御）
 			// escalate-pause 恢复在环扫描前段（相位投影检查之前——重启恢复行无 phases）。
-			// #146 批闸闭环：定向批准落在扇出挂起父 run（suspendWhy=fanout）时，批准事件
+			// #146 批闸闭环：定向批准落在派发挂起父 run（suspendWhy=fanout）时，批准事件
 			// 必须驱动 fanout resume——把该父 run 名下闸锚挂起的子 run 沿各自声明表的批准边
-			// 续行（幂等），并在全部子 run 终态时同拍完成 join。此前批准只作用 AwaitingApproval
-			// 本尊，父 run 的子链无人续跑、15m+ 停留 suspended（run412 活体）。
+			// 续行（幂等），并在全部子 run 终态时同轮完成 join。此前批准只作用 AwaitingApproval
+			// 本尊，父 run 的子流程无人续跑、15m+ 停留 suspended（run412 实际）。
 			if run.Status == RunSuspended && run.SuspendWhy == SuspendFanout {
 				if r.resumeFanoutApprovalsLocked(run) {
 					hit = true
 					return
 				}
-				missReason = fmt.Sprintf("run %d 扇出挂起无闸锚子 run 可续行", run.Run)
+				missReason = fmt.Sprintf("run %d 派发挂起无闸锚子 run 可续行", run.Run)
 				continue
 			}
 			if run.Status != RunSuspended || Phase(run.Phase) != AwaitingApproval {
@@ -199,7 +199,7 @@ func (r *RunLog) ResumeSignal(rec TriggerRecord) {
 			run.Status = RunRunning              // 闸锚续行落点非闸锚（序列无连续闸锚防御：若落闸锚再挂起）
 			r.clearApprovalNeededLocked(run.Run) // #168(5)：离开闸锚即清旧挂起代次（重挂=新代次重新上报）
 			// T-SEC-01b 人工批准记账（出锁回调——Grant 实现侧可走文件 IO）：人批=授权记忆
-			// 落账（同键 rv 变更后重批=本通路刷新）。声明关闭（firstGrantMemory=false）不记。
+			// 入库（同键 rv 变更后重批=本通路刷新）。声明关闭（firstGrantMemory=false）不记。
 			if r.opts.Authorizations != nil && firstGrantMemoryEnabled(run.ApprovalPolicy) {
 				grantQ = append(grantQ, grantReq{wf: run.Workflow, action: grantActionFor(run.Workflow, run.Type)})
 			}
@@ -242,22 +242,22 @@ func (r *RunLog) ResumeSignal(rec TriggerRecord) {
 			r.clearApprovalNeededLocked(run.Run) // #168(5)：驳回终态清旧代次（run 重挂=新代次）
 			r.notifyParentLocked(run)            // 子 run 驳回终态→父 join（#6）
 		}
-		// 写穿透（R-ENG §1）：审批信号迁移同步 upsert（可演化投影——恢复取迁移后词形）。
+		// 写穿透（R-ENG §1）：审批信号迁移同步 upsert（可演化投影——恢复取迁移后形态）。
 		if r.opts.Store != nil {
 			persistAppend("run 迁移", r.opts.Store.AppendRun(runToRow(*run)))
 		}
 		hit = true
-		return // 只作用现势 run（最新命中即返回）
+		return // 只作用当前 run（最新命中即返回）
 	}
 	if target > 0 && missReason == "" {
 		missReason = fmt.Sprintf("targetRun=%d 无匹配挂起 run（不在环内或相位未投影）", target)
 	}
 }
 
-// resumeFanoutApprovalsLocked #146 扇出批准续行内核（调用方持 r.mu）：批准信号定向到
+// resumeFanoutApprovalsLocked #146 派发批准续行内核（调用方持 r.mu）：批准信号定向到
 // fanout 挂起父 run 时，把其名下所有闸锚（AwaitingApproval）挂起的子 run 沿各自声明表的
 // ApprovalGranted 边续行；已续行/终态子 run 零动作（幂等——重复批准不重复迁移），全子 run
-// 终态则同拍完成父 join。返回是否有迁移发生（无动作=调用方继续扫描更旧 run / 报 miss）。
+// 终态则同轮完成父 join。返回是否有迁移发生（无动作=调用方继续扫描更旧 run / 报 miss）。
 func (r *RunLog) resumeFanoutApprovalsLocked(parent *RunRecord) bool {
 	changed := false
 	for i := range r.ring {
@@ -267,7 +267,7 @@ func (r *RunLog) resumeFanoutApprovalsLocked(parent *RunRecord) bool {
 		}
 		next, ok := stepByTable(child.Transitions, child.Phase, SignalResume)
 		if !ok {
-			continue // 子链无批准边=零动作防御（不即兴越迁）
+			continue // 子流程无批准边=零动作防御（不即兴越迁）
 		}
 		histAppend(child, child.Phase, next, SignalResume)
 		child.Phase = next
@@ -276,13 +276,13 @@ func (r *RunLog) resumeFanoutApprovalsLocked(parent *RunRecord) bool {
 			child.Status = RunSuspended // 连续闸锚防御
 		}
 		if r.opts.Store != nil {
-			persistAppend("run 扇出子 run 批准续行", r.opts.Store.AppendRun(runToRow(*child)))
+			persistAppend("run 派发子 run 批准续行", r.opts.Store.AppendRun(runToRow(*child)))
 		}
 		changed = true
 	}
 	if r.fanoutCompleteLocked(parent) {
 		if r.opts.Store != nil {
-			persistAppend("run 扇出批准 join 续行", r.opts.Store.AppendRun(runToRow(*parent)))
+			persistAppend("run 派发批准 join 续行", r.opts.Store.AppendRun(runToRow(*parent)))
 		}
 		changed = true
 	}
@@ -302,19 +302,19 @@ func (r *RunLog) reportSignalMiss(rec TriggerRecord, reason string) {
 }
 
 // ServiceSignal service 完成信号的 run 域续行判定（2026-11-27 service session 裁决——
-// serviceexec.go；hub 按可选能力接口 ServiceSignalSink 转发，cored 装配的桥在翻完拉起投影
+// serviceexec.go；hub 按可选能力接口 ServiceSignalSink 转发，cored 装配的桥在翻完启动投影
 // 终态后转交本入口并携带会话锚）。匹配口径与 ResumeSignal 同款：service 信号族事件按
 // involved=Workflow 对象引用寻径，作用于该锚**最新挂起 run**（TargetRun>0=定向覆盖）中
-// SuspendWhy=service 的现势 run；命中=沿轨迹落续行行（on=service-resume，SessionID=会话锚
-// 回执——真实会话锚在续行行留痕）、status 翻回 running（SuspendWhy 清空），下拍 Advance
-// 沿表续行（落点若又是 service 节点=下拍再挂起再拉起——developer-system→verify 链式通路）。
+// SuspendWhy=service 的当前 run；命中=沿轨迹落续行行（on=service-resume，SessionID=会话锚
+// 回执——真实会话锚在续行行留痕）、status 翻回 running（SuspendWhy 清空），下轮 Advance
+// 沿表续行（落点若又是 service 节点=下轮再挂起再启动——developer-system→verify 链式通路）。
 // 零动作防御面：非本族事件/involved 非 Workflow 引用/锚无 run/非 service 挂起态（含审批
 // 挂起——approval 归 ResumeSignal 管辖）/已续行（重复完成信号幂等 noop）一律原样保留。
-// session 参数=拉起投影回执的会话锚（空=诚实缺席，续行行不带会话锚不编造）；非空时
-// 同拍回填 run.SessionID（#5 执行面红线——run 卡 sessionId 不再是空转空词，查询面
+// session 参数=启动投影回执的会话锚（空=诚实缺席，续行行不带会话锚不编造）；非空时
+// 同轮回填 run.SessionID（#5 执行面红线——run 卡 sessionId 不再是空运行空词，查询面
 // GET /v1/workflows/runs 与 history 行同源可见）。involved 无 Workflow 锚但带 TargetRun
-// 的（子链 service 会话完成事件 involved 常为 Repository/<repo>#<N>——spawn 载荷 involved
-// 原样回传）按定向 run 序号匹配，防子 run 因锚词形不符永久挂起。
+// 的（子流程 service 会话完成事件 involved 常为 Repository/<repo>#<N>——spawn 载荷 involved
+// 原样回传）按定向 run 序号匹配，防子 run 因锚形态不符永久挂起。
 func (r *RunLog) ServiceSignal(rec TriggerRecord, session string) {
 	if !isServiceSignalType(rec.Type) {
 		return
@@ -354,7 +354,7 @@ func (r *RunLog) ServiceSignal(rec TriggerRecord, session string) {
 		histAppend(run, run.Phase, run.Phase, EdgeServiceSpawnResume)
 		if session != "" {
 			run.History[len(run.History)-1].SessionID = session
-			run.SessionID = session // #5：run 投影回填真会话锚（持久写穿透在下方同拍落行）
+			run.SessionID = session // #5：run 投影回填真会话锚（持久写穿透在下方同轮落行）
 		}
 		run.Status = RunRunning
 		run.SuspendWhy = ""
@@ -366,9 +366,9 @@ func (r *RunLog) ServiceSignal(rec TriggerRecord, session string) {
 			if next, ok := stepByTable(run.Transitions, run.Phase, d); ok && next != run.Phase {
 				run.History = append(run.History, HistoryRow{From: run.Phase, To: next, On: d, At: stampNano(time.Now())})
 				run.Phase = next
-				// #291 根因⑥：blocked 子链不再白跑 verify 会话——上游（develop/执行会话）
+				// #291 根因⑥：blocked 子流程不再白跑 verify 会话——上游（develop/执行会话）
 				// 回执 verdict=blocked 时落点恰为 verify 族 service 节点（verify/acceptance/
-				// audit），无产物可验：verify 短路落账（Verify 判定投影+history 注记+显式失败
+				// audit），无产物可验：verify 短路入库（Verify 判定投影+history 注记+显式失败
 				// 终态、父 join 如实计），不派发 verify 会话（此前白跑一个必 blocked 的会话，
 				// token 全损）。
 				if isBlockedDecisionWord(d) && verifyShortCircuitNode(run, next) {
@@ -389,7 +389,7 @@ func (r *RunLog) ServiceSignal(rec TriggerRecord, session string) {
 				}
 			}
 		}
-		// 写穿透（R-ENG §1）：续行同步 upsert（可演化投影——恢复取续行后词形）。
+		// 写穿透（R-ENG §1）：续行同步 upsert（可演化投影——恢复取续行后形态）。
 		if r.opts.Store != nil {
 			persistAppend("run service 续行", r.opts.Store.AppendRun(runToRow(*run)))
 		}
@@ -407,7 +407,7 @@ func (r *RunLog) OpsSignal(run int64, workflowName, note string, ok bool, decisi
 }
 
 // OpsSignalEvidence 带失败/派发证据的 connectops 回执（issue #244：失败即证据）。语义同
-// OpsSignal；evidence=history 行结构化证据（connector/op/params/原始错误），空=既有词形。
+// OpsSignal；evidence=history 行结构化证据（connector/op/params/原始错误），空=既有形态。
 func (r *RunLog) OpsSignalEvidence(run int64, workflowName, note, evidence string, ok bool, decision string) {
 	r.mu.Lock()
 	var spawn *spawnReq
@@ -450,7 +450,7 @@ func (r *RunLog) OpsSignalEvidence(run int64, workflowName, note, evidence strin
 				}
 			}
 		}
-		// 写穿透（R-ENG §1）：回执同步 upsert（可演化投影——恢复取回执后词形；失败态同样留账）。
+		// 写穿透（R-ENG §1）：回执同步 upsert（可演化投影——恢复取回执后形态；失败态同样留账）。
 		if r.opts.Store != nil {
 			persistAppend("run connectops 回执", r.opts.Store.AppendRun(runToRow(*rg)))
 		}
@@ -460,7 +460,7 @@ func (r *RunLog) OpsSignalEvidence(run int64, workflowName, note, evidence strin
 
 // OpsFatalEvidence 确定性失败回执（#259：无 worktree/零 diff 等错误重试一百次仍是零改动）。
 // 与 OpsSignalEvidence(false) 的区别=**不进重试梯**：先落 connectops-error 保留显式错误，
-// 同拍落 connectops-fatal 终态行并翻 failed；父 join 按失败如实计，不再等 15min
+// 同轮落 connectops-fatal 终态行并翻 failed；父 join 按失败如实计，不再等 15min
 // connectops-retry + 15min connectops-timeout。调用方=装配层桥（ops_bridge 无 worktree 分支）。
 func (r *RunLog) OpsFatalEvidence(run int64, workflowName, note, evidence string) {
 	r.mu.Lock()
@@ -492,7 +492,7 @@ func (r *RunLog) OpsFatalEvidence(run int64, workflowName, note, evidence string
 	}
 }
 
-// isBlockedDecisionWord 判断词是否 blocked 族（#291 根因⑥——会话回执 verdict/decision 词形
+// isBlockedDecisionWord 判断词是否 blocked 族（#291 根因⑥——会话回执 verdict/decision 形态
 // 归一：normalizeWritebackVerdict 同族词 blocked/block/failed/failure；大小写不敏感）。
 func isBlockedDecisionWord(d string) bool {
 	return strings.Contains(strings.ToLower(d), "blocked")

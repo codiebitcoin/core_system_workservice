@@ -2,13 +2,13 @@
 // database docs 一一对应）。同接口同语义：resourceVersion 乐观锁（显式事务=InnoDB 行锁/
 // 事务承担 sqlite 立即事务的读改写原子职责）、串行写队列（Go 侧单 goroutine，与存储
 // 引擎无关）、doc_history 逐次账、SeedFromLayout 空库种子导入、doc_cleanup（R-DOC-11）、
-// Watch 进程内扇出——全部经 SQLiteRepo 同一实现，差异只在：
+// Watch 进程内派发——全部经 SQLiteRepo 同一实现，差异只在：
 //   - 连接：go-sql-driver/mysql（sqlcompat.Open 追加 multiStatements/utf8mb4）；
-//   - DDL：显式 MariaDB 词形（TEXT 无 DEFAULT → 短列 VARCHAR；AUTOINCREMENT →
+//   - DDL：显式 MariaDB 形态（TEXT 无 DEFAULT → 短列 VARCHAR；AUTOINCREMENT →
 //     AUTO_INCREMENT；CREATE INDEX IF NOT EXISTS MariaDB 10.1+ 原生支持）；
-//   - 升列幂等判据：MariaDB duplicate column 报错词形 `Duplicate column name`（大小写
+//   - 升列幂等判据：MariaDB duplicate column 报错形态 `Duplicate column name`（大小写
 //     不敏感匹配与 sqlite 同口径）；
-//   - DML 词形：sqlcompat 方言层翻译（upsert/INSERT IGNORE/FROM DUAL/LENGTH 等）。
+//   - DML 形态：sqlcompat 方言层翻译（upsert/INSERT IGNORE/FROM DUAL/LENGTH 等）。
 //
 // database 选择：DSN 尾段即 database（部署侧预建 docs/ops/secrets 三库+cored 账号——
 // issue 对应关系段；缺库=驱动连接错误可见不静默，本层不代建 database）。
@@ -75,7 +75,7 @@ func OpenMariaDB(dsn string, sch *scheme.Scheme, opts *Options, seedRoot string)
 	return r, nil
 }
 
-// migrateMariaDB 幂等建表（MariaDB 词形——与 sqlite migrate 同一表族同列集）：
+// migrateMariaDB 幂等建表（MariaDB 形态——与 sqlite migrate 同一表族同列集）：
 //   - TEXT 列不得带 DEFAULT → 短列 VARCHAR(1024)（键列 255——复合主键 InnoDB 索引长度
 //     3072B 限额内）、正文 MEDIUMTEXT；
 //   - INTEGER PRIMARY KEY AUTOINCREMENT → INT NOT NULL AUTO_INCREMENT PRIMARY KEY；
@@ -117,7 +117,7 @@ CREATE INDEX IF NOT EXISTS doc_history_key ON doc_history(kind, scope, name, rev
 }
 
 // duplicateColumnErr 存储后端「列已存在」报错判据（升列幂等——sqlite "duplicate column"
-// 与 MariaDB "Duplicate column name" 双词形统一收口）。
+// 与 MariaDB "Duplicate column name" 双形态统一收口）。
 func duplicateColumnErr(err error) bool {
 	if err == nil {
 		return false

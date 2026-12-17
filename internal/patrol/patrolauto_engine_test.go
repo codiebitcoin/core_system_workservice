@@ -1,5 +1,5 @@
 // patrolauto_engine_test.go —— 巡检作业编排测试：草稿缺省零事件/48h 去重/单轮上限/
-// 真发回执才发 GhIssueEvent 同通路/ops 通道 payload/失败不记账。
+// 实际发送回执才发 GhIssueEvent 同通路/ops 通道 payload/失败不记账。
 package patrol
 
 import (
@@ -87,7 +87,7 @@ func TestAutoAuditEngineCapsPerRound(t *testing.T) {
 	}
 }
 
-// TestAutoAuditEnginePublishesBatchEvent 真发回执 + PublishEvents=on → GhIssueEvent 同通路。
+// TestAutoAuditEnginePublishesBatchEvent 实际发送回执 + PublishEvents=on → GhIssueEvent 同通路。
 func TestAutoAuditEnginePublishesBatchEvent(t *testing.T) {
 	eng, ch, cancel := autoAuditEngine(t, &stubSink{ref: IssueRef{Number: 42, URL: "https://github.com/x/y/issues/42"}},
 		AuditOptions{PublishEvents: true, Owner: "org", Repo: "repo", MaxPerRound: 1})
@@ -115,11 +115,11 @@ func TestAutoAuditEnginePublishesBatchEvent(t *testing.T) {
 			t.Errorf("source/level=%s/%s", ev.Source, ev.Level)
 		}
 	case <-time.After(time.Second):
-		t.Fatal("未收到孵化批次事件")
+		t.Fatal("未收到预备批次事件")
 	}
 }
 
-// TestAutoAuditEnginePublishOff 真发回执但 PublishEvents=off → 零事件（防误触发显式闸）。
+// TestAutoAuditEnginePublishOff 实际发送回执但 PublishEvents=off → 零事件（防误触发显式闸）。
 func TestAutoAuditEnginePublishOff(t *testing.T) {
 	eng, ch, cancel := autoAuditEngine(t, &stubSink{ref: IssueRef{Number: 7}}, AuditOptions{})
 	defer cancel()
@@ -137,7 +137,7 @@ func TestAutoAuditEnginePublishOff(t *testing.T) {
 	}
 }
 
-// TestAutoAuditEngineFailureNotMarkedSeen 提 issue 失败不记账：下一拍重试（失败≠去重成功）。
+// TestAutoAuditEngineFailureNotMarkedSeen 提 issue 失败不记账：下一轮重试（失败≠去重成功）。
 func TestAutoAuditEngineFailureNotMarkedSeen(t *testing.T) {
 	sink := &stubSink{err: errors.New("gh 不可用")}
 	eng, _, cancel := autoAuditEngine(t, sink, AuditOptions{})
@@ -153,7 +153,7 @@ func TestAutoAuditEngineFailureNotMarkedSeen(t *testing.T) {
 	sink.err = nil
 	res2 := eng.Round(context.Background(), snap)
 	if res2.Submitted != 1 {
-		t.Fatalf("失败不记账，下一拍应重试提交：%+v", res2)
+		t.Fatalf("失败不记账，下一轮应重试提交：%+v", res2)
 	}
 }
 
@@ -174,7 +174,7 @@ func (f *fakeOpsConnector) Invoke(_ context.Context, op string, p []byte) ([]byt
 	return f.res, f.err
 }
 
-// TestAutoAuditOpsIssueSinkPayload 真发口经既有 gh ops 通道 issue-create：payload 字段正确、
+// TestAutoAuditOpsIssueSinkPayload 实际发送口经既有 gh ops 通道 issue-create：payload 字段正确、
 // op 正确、回执无号显式报错（不伪造批次事件锚）。全程假连接器零本地 HTTP。
 func TestAutoAuditOpsIssueSinkPayload(t *testing.T) {
 	fake := &fakeOpsConnector{res: []byte(`{"number":99,"html_url":"http://x/99"}`)}

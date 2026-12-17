@@ -49,8 +49,8 @@ export function runApprovalStateOf(run, store) {
       .includes(String(h.on || ''))));
   const lastGateRow = gateRows[gateRows.length - 1] || null;
   // #351：escalate-pause 挂起 run（suspendWhy=escalate ∧ phase=Paused）是审批闸——
-  // isApprovalGate 已认领（run-identity），此处 state=pending 走标准待批词形与动作按钮，
-  // 不再落「无审批闸」误导词形（该词形只对真无闸 run 显示）。
+  // isApprovalGate 已认领（run-identity），此处 state=pending 走标准待批形态与动作按钮，
+  // 不再落「无审批闸」误导形态（该形态只对真无闸 run 显示）。
   const escalated = String(r.suspendWhy || '').trim().toLowerCase() === 'escalate' &&
     String(r.phase || '') === 'Paused';
   let state = 'none';           // none=无闸；pending=待批；granted；rejected
@@ -77,7 +77,7 @@ export function runApprovalSectionHtml(run, store, tr0) {
   const t = tr0 || ((k) => k);
   const r = run || {};
   const a = runApprovalStateOf(r, store);
-  // #351：escalate 词形在 HTML 层同样现读（state 判定与展示共用同一判据单点）。
+  // #351：escalate 形态在 HTML 层同样现读（state 判定与展示共用同一判据单点）。
   const escalated = String(r.suspendWhy || '').trim().toLowerCase() === 'escalate' &&
     String(r.phase || '') === 'Paused';
   const no = String(r.run != null ? r.run : (r.no != null ? r.no : ''));

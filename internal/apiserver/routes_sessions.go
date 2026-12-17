@@ -1,12 +1,12 @@
 // routes_sessions.go —— 会话上下文契约面（G-14：会话页可读 ContextPack/TagCtxShard/
 // takeBudget 且可编辑分叉——前后端契约面；R-UX-3 用户明确要求）。
 //
-//	GET  /v1/sessions/{id}/context          会话上下文投影（ContextPack 词形 + 分片 + 策略）
+//	GET  /v1/sessions/{id}/context          会话上下文投影（ContextPack 形态 + 分片 + 策略）
 //	PUT  /v1/sessions/{id}/context          编辑分叉（takeBudget/tagSig 保守覆盖；写前快照、可撤销）
 //	POST /v1/sessions/{id}/context/revert   撤销（恢复最近一次写前快照）
 //
 // 载体判定（G-14 任务书要求先探明）：TagCtxShard/ContextPack 在本仓=contextidx 包的
-// **进程内派生物**（零 DocType、零落库、删掉可重建——contextidx.go 红线行），非 docs DB
+// **进程内派生物**（零 DocType、零入库、删掉可重建——contextidx.go 红线行），非 docs DB
 // 对象——故编辑分叉不走 drafts/apply 两步写通路，落本文件保守 PUT 面：
 //   - 写前快照：每次 PUT 前≈当前覆盖压入撤销栈（≤10 层），POST revert 弹栈恢复；
 //   - 可撤销：revert 后 revision 单调推进（乐观锁观察者可见变更，不静默回跳）；
@@ -33,7 +33,7 @@ import (
 )
 
 // 会话上下文策略缺省（context.md §3 ContextPolicy.budget/packLimits/cache 声明值——
-// 本代 ContextPolicy 对象未落地，先以常量缺省承载契约面；落地后改读对象面零词形变化）。
+// 本代 ContextPolicy 对象未落地，先以常量缺省承载契约面；落地后改读对象面零形态变化）。
 const (
 	DefaultTakeBudget = 30000 // takeBudget 缺省（ContextPack.spec.query.takeBudget 设计示例值）
 	MinTakeBudget     = 2000  // ContextPolicy.budget.minTakeTokens
@@ -42,7 +42,7 @@ const (
 	MaxTagsTotal      = 20    // ContextPolicy.packLimits.maxTagsTotal（总计 ≤20）
 	ShardMaxTokens    = 6000  // ContextPolicy.cache.shardMaxTokens（分片大小）
 	CtxChunkK         = 12    // chunks 候选投影 TopK（读面收敛——防拖库同口径）
-	MaxTagKeyLen      = 128   // 单 tagKey 长度上限（tagType:tag 词形）
+	MaxTagKeyLen      = 128   // 单 tagKey 长度上限（tagType:tag 形态）
 	MaxNoteLen        = 512   // 分叉备注长度上限
 	MaxSessionIDLen   = 128   // 会话锚长度上限
 	CtxRevertDepth    = 10    // 撤销栈深度（写前快照层数上限）
@@ -52,9 +52,9 @@ const (
 // sessionCtxOverride 会话上下文覆盖（编辑分叉的落点——进程内运行态，重启即失）。
 type sessionCtxOverride struct {
 	TakeBudget int64     `json:"takeBudget"`       // 提取预算（0–100 标度外的 token 数——context.md §3）
-	TagSig     []string  `json:"tagSig,omitempty"` // 受限 tag 集（"tagType:tag" 词形，与 /v1/context/find tags 同形）
+	TagSig     []string  `json:"tagSig,omitempty"` // 受限 tag 集（"tagType:tag" 形态，与 /v1/context/find tags 同形）
 	Note       string    `json:"note,omitempty"`   // 分叉备注（人读）
-	By         string    `json:"by,omitempty"`     // 写者词形（fieldManager 惯例，如 console:web）
+	By         string    `json:"by,omitempty"`     // 写者形态（fieldManager 惯例，如 console:web）
 	Revision   int64     `json:"revision"`         // 会话内单调递增（乐观锁基准；revert 亦推进）
 	UpdatedAt  time.Time `json:"updatedAt"`        // 最近覆盖时刻（UTC）
 }
@@ -175,7 +175,7 @@ func registerSessionCtxRoutes(d *deps, mux *http.ServeMux) {
 		}
 		tags, badTag := normalizeTagSig(req.TagSig)
 		if badTag != "" {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "tagSig 词形非法: " + badTag + "（tagType:tag；总 ≤" + strconv.Itoa(MaxTagsTotal) + "、每 tagType ≤" + strconv.Itoa(MaxTagsPerType) + "）"})
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "tagSig 形态非法: " + badTag + "（tagType:tag；总 ≤" + strconv.Itoa(MaxTagsTotal) + "、每 tagType ≤" + strconv.Itoa(MaxTagsPerType) + "）"})
 			return
 		}
 		if len(req.Note) > MaxNoteLen {
@@ -233,7 +233,7 @@ func sessionCtxPayload(d *deps, store *sessionCtxStore, id, q string) map[string
 			}
 		}
 	}
-	// 生效值：覆盖 > q 派生 > 缺省（tagSigSource 标来源——装配面词形与覆盖词形分立）。
+	// 生效值：覆盖 > q 派生 > 缺省（tagSigSource 标来源——装配面形态与覆盖形态分立）。
 	takeBudget := int64(DefaultTakeBudget)
 	tags := []string{}
 	tagSigSource := "none"
@@ -255,7 +255,7 @@ func sessionCtxPayload(d *deps, store *sessionCtxStore, id, q string) map[string
 		indexKnown = true
 	}
 	// chunks：索引 TopK 候选投影（/v1/context/find 同一查询同一公式——有 q 或 tag 才检索；
-	// 本代无三段式装配器，degraded 恒 true 诚实标注——context.md 规则 1/13 降级词形）。
+	// 本代无三段式装配器，degraded 恒 true 诚实标注——context.md 规则 1/13 降级形态）。
 	chunks := []map[string]any{}
 	if q != "" || len(tags) > 0 {
 		query := contextidx.FindQuery{Q: q, Tags: tags, K: CtxChunkK}
@@ -326,7 +326,7 @@ func sessionCtxPayload(d *deps, store *sessionCtxStore, id, q string) map[string
 	}
 	// #261：已启用 global skill 投影（停用即从本面板消失——与 agent ContextPack 注入段同源）。
 	skills := sessionSkillRows(d.o.skills)
-	// pack：ContextPack 词形契约投影。
+	// pack：ContextPack 形态契约投影。
 	pack := map[string]any{
 		"takeBudget":        takeBudget,
 		"takeBudgetDefault": int64(DefaultTakeBudget),
@@ -341,7 +341,7 @@ func sessionCtxPayload(d *deps, store *sessionCtxStore, id, q string) map[string
 		"emptyReason":       emptyReason,
 		"emptyHint":         emptyHint,
 		"degraded":          true,
-		"degradedReason":    "本代无 Agent Flow 装配器——chunks=索引 TopK 候选投影（context.md 检索序第一段词形），非会话真实装配包",
+		"degradedReason":    "本代无 Agent Flow 装配器——chunks=索引 TopK 候选投影（context.md 检索序第一段形态），非会话真实装配包",
 	}
 	out := map[string]any{
 		"sessionId": id, "session": sess, "pack": pack,
@@ -387,7 +387,7 @@ type ctxIndexMetaFace interface {
 	Version() int64
 }
 
-// truncateRunes 按 rune 截断（超长查询词形——UTF-8 多字节不切坏）。
+// truncateRunes 按 rune 截断（超长查询形态——UTF-8 多字节不切坏）。
 func truncateRunes(s string, n int) string {
 	if n <= 0 {
 		return ""
@@ -399,7 +399,7 @@ func truncateRunes(s string, n int) string {
 	return string(r[:n])
 }
 
-// ctxChunkTokens chunk token 粗估（与 cmd/cored ctx37TokenEstimate 同词形：rune/2+1；
+// ctxChunkTokens chunk token 粗估（与 cmd/cored ctx37TokenEstimate 同形态：rune/2+1；
 // 空 digest=0——不编造 token）。
 func ctxChunkTokens(digest string) int64 {
 	n := len([]rune(digest))
@@ -409,8 +409,8 @@ func ctxChunkTokens(digest string) int64 {
 	return int64(n/2 + 1)
 }
 
-// splitTagKey tagKey 拆解（"tagType:tag" 词形；裸 tag=type 侧空——/v1/context/find
-// tags 参数同词形，shard.go shardPseudoDoc 同款切分口径）。
+// splitTagKey tagKey 拆解（"tagType:tag" 形态；裸 tag=type 侧空——/v1/context/find
+// tags 参数同形态，shard.go shardPseudoDoc 同款切分口径）。
 func splitTagKey(key string) (string, string) {
 	typ, tag, found := strings.Cut(key, ":")
 	if !found {
@@ -419,7 +419,7 @@ func splitTagKey(key string) (string, string) {
 	return typ, tag
 }
 
-// tagSigRows 受限 tag 集投影（[{tagType,tag,tagKey}]——UI chips 直用词形）。
+// tagSigRows 受限 tag 集投影（[{tagType,tag,tagKey}]——UI chips 直用形态）。
 func tagSigRows(tags []string) []map[string]any {
 	rows := make([]map[string]any, 0, len(tags))
 	for _, key := range tags {

@@ -4,7 +4,7 @@ import "testing"
 
 // issue #284 附带数据 bug：簇成员 title 被簇头（首项）覆盖——plan-run26597 实测 ui 簇里
 // #282/#273 的 title 都显示成 #283 的标题。根因：judge 的 cluster 成员常只有 key
-// （["5","6"] 词形），expandClusterItems 旧实现 m.Title=="" 时保留簇头的 c.Title，
+// （["5","6"] 形态），expandClusterItems 旧实现 m.Title=="" 时保留簇头的 c.Title，
 // withIssueMeta 又只在空时回填——簇员全部顶着簇头标题。修后：m.Title 无条件落
 // （空=清空），由 issue 批元数据回填本项自己的 title。
 func TestExpandClusterMemberTitleNotHeadOverwritten(t *testing.T) {

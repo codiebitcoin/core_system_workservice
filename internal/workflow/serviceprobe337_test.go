@@ -1,11 +1,11 @@
 // serviceprobe337_test.go —— issue #337 service 挂起 pid 探活先行探针验收（对齐 w5svc
-// #79 阈值闸测试词形）：
+// #79 阈值闸测试形态）：
 //  1. 挂起超 probeInterval（5m 缺省）∧ 在途投影带 pid:<n> 锚 ∧ pid 已死 → 提前 service-retry
 //     （早于阈值闸——不等满 suspendTimeout）；重试额度耗尽 → 提前 service-timeout 终态；
 //  2. 进程在场（signal 0 可达）= 零边——阈值闸与探针都不作用（活会话零翻转）；
 //  3. 锚缺席（投影未回填）/ 非 pid 锚（session-*）/ 投影读面缺席 / 挂起未超 probeInterval
 //     = 探针零作用
-//  4. 探活死词形随轨迹行 Evidence 落账（死因由可机读回查）；
+//  4. 探活死形态随轨迹行 Evidence 入库（死原因可机读回查）；
 //  5. probeInterval 可配（scheme runGovernance.service.probeInterval > opts > 缺省 5m）。
 package workflow
 
@@ -24,7 +24,7 @@ func scheme337Probe(interval time.Duration) *scheme.Scheme {
 	src := "apiVersion: v1\nkind: Scheme\nmetadata: {name: t, version: \"1\"}\nspec:\n  version: \"1\"\n  kinds: [{kind: Scheme, storage: git}]\n  runtime:\n    runGovernance:\n      service: {probeInterval: " + interval.String() + "}\n"
 	s, err := scheme.Load([]byte(src))
 	if err != nil {
-		panic(err) // 测试词形固定——装载失败即测试作者错误
+		panic(err) // 测试形态固定——装载失败即测试作者错误
 	}
 	return s
 }
@@ -39,11 +39,11 @@ func svc337DeadPid(t *testing.T) (pid int, anchor string) {
 	_ = f.Close()
 	attr := &os.ProcAttr{Files: []*os.File{nil, nil, nil}}
 	if len(os.Args) == 0 {
-		t.Fatal("os.Args 空——测试进程词形异常")
+		t.Fatal("os.Args 空——测试进程形态异常")
 	}
 	p, err := os.StartProcess("/bin/sleep", []string{"sleep", "60"}, attr)
 	if err != nil {
-		t.Skipf("测试环境无法拉起子进程（跳过死 pid 判据）: %v", err)
+		t.Skipf("测试环境无法启动子进程（跳过死 pid 判据）: %v", err)
 	}
 	pid = p.Pid
 	_ = p.Kill()
@@ -52,7 +52,7 @@ func svc337DeadPid(t *testing.T) (pid int, anchor string) {
 	return pid, "pid:" + strconv.Itoa(pid)
 }
 
-// svc337LivePid 用测试进程自身 pid 当活体（signal 0 恒可达——活着）。
+// svc337LivePid 用测试进程自身 pid 当实际（signal 0 恒可达——活着）。
 func svc337LivePid(t *testing.T) (pid int, anchor string) {
 	t.Helper()
 	pid = os.Getpid()
@@ -67,7 +67,7 @@ func svc337Recs(run int64, node, anchor string) func() []ServiceSpawnRecord {
 }
 
 // Test337DeadPidProbeEarlyRetry 主链路：挂起 6m（<阈值 20m）∧ pid 已死 → 探针先行收口
-// service-retry（不等满阈值）；再死 → 提前 service-timeout 终态（Evidence 带死因由）。
+// service-retry（不等满阈值）；再死 → 提前 service-timeout 终态（Evidence 带死原因）。
 func Test337DeadPidProbeEarlyRetry(t *testing.T) {
 	_, deadAnchor := svc337DeadPid(t)
 	spawner := &fakeSpawner{}
@@ -76,7 +76,7 @@ func Test337DeadPidProbeEarlyRetry(t *testing.T) {
 	runs.StartRun(w5svcRec("t337-dead"), ExecutorBinding{Executor: ExecWorkflow, Target: "workflows/w5svc-dev"})
 	runs.Advance() // Executing service 落点挂起+首拉
 	if len(spawner.seen) != 1 {
-		t.Fatalf("首次拉起应 1 次，得 %d", len(spawner.seen))
+		t.Fatalf("首次启动应 1 次，得 %d", len(spawner.seen))
 	}
 	runN := runAt(runs, 0).Run
 	records["k"] = svc337Recs(runN, "developer-system", deadAnchor)
@@ -94,10 +94,10 @@ func Test337DeadPidProbeEarlyRetry(t *testing.T) {
 		t.Fatal("死会话应落 service-retry 行（探针先行）")
 	}
 	if !strings.Contains(h.Note, "探活") || !strings.Contains(h.Note, "#337") {
-		t.Fatalf("重试行 Note 应带探活词形，得 %q", h.Note)
+		t.Fatalf("重试行 Note 应带探活形态，得 %q", h.Note)
 	}
 	if !strings.Contains(h.Evidence, "已死") {
-		t.Fatalf("重试行 Evidence 应带死因由，得 %q", h.Evidence)
+		t.Fatalf("重试行 Evidence 应带死原因，得 %q", h.Evidence)
 	}
 	if got := runs.State().ServiceProbeRetried; got != 1 {
 		t.Fatalf("ServiceProbeRetried 应 1，得 %d", got)
@@ -117,7 +117,7 @@ func Test337DeadPidProbeEarlyRetry(t *testing.T) {
 	}
 	th, ok := w5svcHistRow(last, EdgeServiceTimeout)
 	if !ok || !strings.Contains(th.Note, "探活") || !strings.Contains(th.Evidence, "已死") {
-		t.Fatalf("终态应带探活死词形，得 %+v", th)
+		t.Fatalf("终态应带探活死形态，得 %+v", th)
 	}
 	if got := runs.State().ServiceTimedOut; got != 1 {
 		t.Fatalf("ServiceTimedOut 应 1，得 %d", got)
@@ -234,7 +234,7 @@ func Test337ProbeIntervalConfigurable(t *testing.T) {
 	}
 }
 
-// Test337ProbeIntervalDeclaredScheme 词形声明 probeInterval=dead pid 在 90s 即被收口
+// Test337ProbeIntervalDeclaredScheme 形态声明 probeInterval=dead pid 在 90s 即被收口
 // （<阈值；声明面热读生效）。
 func Test337ProbeIntervalDeclaredScheme(t *testing.T) {
 	_, deadAnchor := svc337DeadPid(t)
@@ -266,8 +266,8 @@ func (s *orderingRetiringSpawner) RetireStaleServiceSpawn(run int64, node string
 
 // Test337OnServiceDeadProbeOrderingAndFinalRetire #337 验收：
 //  1. 探活判死重试：OnServiceDeadProbe 严格先于 RetireStaleServiceSpawn 与 SpawnFromRun（防新会话覆写死会话日志）；
-//  2. 重试额度尽直接终态：OnServiceDeadProbe 先落稿、随后 RetireStaleServiceSpawn 收口旧投影，ServiceProbeTimedOut=1；
-//  3. 回调 panic 隔离不崩引擎主环。
+//  2. 重试额度尽直接终态：OnServiceDeadProbe 先写入、随后 RetireStaleServiceSpawn 收口旧投影，ServiceProbeTimedOut=1；
+//  3. 回调 panic 隔离不崩引擎运行环。
 func Test337OnServiceDeadProbeOrderingAndFinalRetire(t *testing.T) {
 	deadPID, deadAnchor := svc337DeadPid(t)
 	var order []string
@@ -287,13 +287,13 @@ func Test337OnServiceDeadProbeOrderingAndFinalRetire(t *testing.T) {
 	})
 	runs.StartRun(w5svcRec("t337-order"), ExecutorBinding{Executor: ExecWorkflow, Target: "workflows/w5svc-dev"})
 	runs.Advance() // 首次落点 spawn
-	order = nil    // 清首次 spawn，聚焦重试与终态拍序
+	order = nil    // 清首次 spawn，聚焦重试与终态轮序
 
 	w5svcAgeAnchor(t, runs, 0, 6*time.Minute)
 	runs.Advance() // 死 pid 提前重试
 	wantRetry := "dead-probe:developer-system,retire:developer-system,spawn:developer-system"
 	if got := strings.Join(order, ","); got != wantRetry {
-		t.Fatalf("重试拍序错误（死会话落稿必须先于 retire/spawn）：got=%q want=%q", got, wantRetry)
+		t.Fatalf("重试轮序错误（死会话写入必须先于 retire/spawn）：got=%q want=%q", got, wantRetry)
 	}
 	if len(gotOutcomes) != 1 || !gotOutcomes[0].Dead || gotOutcomes[0].PID != deadPID || gotOutcomes[0].Anchor != deadAnchor {
 		t.Fatalf("回调 ProbeOutcome 应携带真实锚与 pid: %+v", gotOutcomes)
@@ -302,13 +302,13 @@ func Test337OnServiceDeadProbeOrderingAndFinalRetire(t *testing.T) {
 		t.Fatalf("重试后计数错误: probeRetried=%d probeTimedOut=%d", runs.State().ServiceProbeRetried, runs.State().ServiceProbeTimedOut)
 	}
 
-	// 重试后仍死：终态拍序=先 dead-probe 落稿、后 retire 收口旧投影（不再 spawn）；ServiceProbeTimedOut 累加。
+	// 重试后仍死：终态轮序=先 dead-probe 写入、后 retire 收口旧投影（不再 spawn）；ServiceProbeTimedOut 累加。
 	order = nil
 	w5svcAgeAnchor(t, runs, 0, 6*time.Minute)
 	runs.Advance()
 	wantFinal := "dead-probe:developer-system,retire:developer-system"
 	if got := strings.Join(order, ","); got != wantFinal {
-		t.Fatalf("终态拍序错误（落稿后应 retire 旧投影且不 spawn）：got=%q want=%q", got, wantFinal)
+		t.Fatalf("终态轮序错误（写入后应 retire 旧投影且不 spawn）：got=%q want=%q", got, wantFinal)
 	}
 	if runs.State().ServiceProbeTimedOut != 1 || runs.State().ServiceTimedOut != 1 {
 		t.Fatalf("死会话终态计数应双账一致: probeTimedOut=%d timedOut=%d", runs.State().ServiceProbeTimedOut, runs.State().ServiceTimedOut)
@@ -335,7 +335,7 @@ func Test337OnServiceDeadProbeOrderingAndFinalRetire(t *testing.T) {
 
 // Test337ThresholdTimeoutRecordsAliveVsAbsentDiagnosis #337 验收 1（死进程 vs 丢回执分账）：
 // 进程在场（alive pid）等满阈值收口时，ServiceProbeTimedOut=0、ServiceTimedOut=1，
-// 且轨迹 Evidence 明确带 threshold-timeout + 进程在场词形（辅助直判「活着但丢回执」）。
+// 且轨迹 Evidence 明确带 threshold-timeout + 进程在场形态（辅助直判「活着但丢回执」）。
 func Test337ThresholdTimeoutRecordsAliveVsAbsentDiagnosis(t *testing.T) {
 	aliveAnchor := "pid:" + strconv.Itoa(os.Getpid())
 	spawner := &fakeSpawner{}
@@ -348,7 +348,7 @@ func Test337ThresholdTimeoutRecordsAliveVsAbsentDiagnosis(t *testing.T) {
 	runs.StartRun(w5svcRec("t337-alive-to"), ExecutorBinding{Executor: ExecWorkflow, Target: "workflows/w5svc-dev"})
 	runs.Advance()
 
-	// 超阈值 11m，但 pid 仍在场 → 走阈值闸重试，Evidence 记录「在场」定因词形。
+	// 超阈值 11m，但 pid 仍在场 → 走阈值闸重试，Evidence 记录「在场」定因形态。
 	w5svcAgeAnchor(t, runs, 0, 11*time.Minute)
 	runs.Advance()
 	if h, ok := w5svcHistRow(runAt(runs, 0), EdgeServiceRetry); !ok || !strings.Contains(h.Evidence, "threshold-timeout:") || !strings.Contains(h.Evidence, "在场") {

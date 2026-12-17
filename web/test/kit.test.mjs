@@ -7,7 +7,7 @@ import {
   chip, chipGo, card, emptyBox, screenHead, modal, confirmModal, toast,
 } from '../src/ui/kit.js';
 
-test('R-UX-17 kit.btn：四变体词形 + 文案 tr + attrs 透传', () => {
+test('R-UX-17 kit.btn：四变体形态 + 文案 tr + attrs 透传', () => {
   assert.match(btn('保存', { variant: 'primary' }), /class="btn btn-primary sm"/);
   assert.match(btn('取消', { variant: 'secondary' }), /class="btn btn-secondary sm"/);
   assert.match(btn('删除', { variant: 'ghost' }), /class="btn btn-ghost sm"/);
@@ -67,7 +67,7 @@ test('R-UX-17 审计闸（全 src 扫描）：静态 inline style=0；动态几�
   assert.ok(dynamicLeft <= 15, `动态定位白名单膨胀：${dynamicLeft} > 15`);
 });
 
-test('R-UX-17 拆分闸：screens 超 1000 行=债台账在册，禁止新增（只减不增）', () => {
+test('R-UX-17 拆分闸：screens 超 1000 行=债登记表在册，禁止新增（只减不增）', () => {
   const dir = new URL('../src/screens/', import.meta.url).pathname;
   const DEBT = new Set(['objects.js', 'approvals.js', 'workflow-parts.js']); // 2990/2335/1049 行——待拆
   const over = [];
@@ -76,9 +76,9 @@ test('R-UX-17 拆分闸：screens 超 1000 行=债台账在册，禁止新增（
     const n = readFileSync(dir + f, 'utf8').split('\n').length;
     if (n > 1000) over.push(f);
   }
-  for (const f of over) assert.ok(DEBT.has(f), `${f} 超 1000 行且不在债台账——先拆组件再加行`);
+  for (const f of over) assert.ok(DEBT.has(f), `${f} 超 1000 行且不在债登记表——先拆组件再加行`);
   for (const f of DEBT) {
     const n = readFileSync(dir + f, 'utf8').split('\n').length;
-    assert.ok(n <= 3100, `${f} 行数 ${n} 超出台账上限 3100——拆分前置不新增`);
+    assert.ok(n <= 3100, `${f} 行数 ${n} 超出登记表上限 3100——拆分前置不新增`);
   }
 });

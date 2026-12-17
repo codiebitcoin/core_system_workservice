@@ -22,14 +22,14 @@ func TestResumeSignalTargetRun(t *testing.T) {
 	if r := runAt(runs, 1); r.Phase != string(Executing) || r.Status != RunRunning {
 		t.Fatalf("无 target 应恢复最新挂起 run #2: {phase=%s, status=%s}", r.Phase, r.Status)
 	}
-	// 目标不存在=零动作（不回落最新——定向词形的失败面必须显式无动作）。
+	// 目标不存在=零动作（不回落最新——定向形态的失败面必须显式无动作）。
 	runs.ResumeSignal(TriggerRecord{Type: SignalResume, Involved: "Workflow/global/core-workflow", TargetRun: 99})
 	if r := runAt(runs, 1); r.Phase != string(Executing) {
 		t.Fatalf("不存在 target 应零动作: {phase=%s}", r.Phase)
 	}
 }
 
-// issue #65：仅凭 run 号定向（involved 省略/非锚）也应生效——run226 批准丢失活体回归。
+// issue #65：仅凭 run 号定向（involved 省略/非锚）也应生效——run226 批准丢失实际回归。
 func TestResumeSignalTargetRunWithoutInvolved(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
@@ -82,7 +82,7 @@ func TestResumeSignalMissVisible(t *testing.T) {
 				t.Fatalf("应记一次零作用: SignalMissed=%d", got)
 			}
 			if len(reasons) != 1 || reasons[0] == "" {
-				t.Fatalf("应回执一条有因由的 miss: %+v", reasons)
+				t.Fatalf("应回执一条有原因的 miss: %+v", reasons)
 			}
 			if r := runAt(runs, 0); r.Status != RunSuspended {
 				t.Fatalf("零作用不得迁移 run: status=%s", r.Status)

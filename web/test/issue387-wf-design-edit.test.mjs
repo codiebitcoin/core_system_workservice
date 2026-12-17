@@ -2,7 +2,7 @@
  * 用户裁决（2026-12-09）：workflow 定义页（#/wf/{name}）与 Workflow 对象页都给「编辑设计」按钮
  * （直达设计文档编辑器：对话修改+diff+人审 Apply，designRef 指回文档 → design-first 投影 scheme）；
  * YAML 全文只在定义页「scheme 声明」只读折叠出现一处，手改入口降级收起；
- * 按钮按 approvalGate 策略鉴权（human 档需审批，词形沿用 scheme 适配器）。
+ * 按钮按 approvalGate 策略鉴权（human 档需审批，形态沿用 scheme 适配器）。
  * 纯函数直测 + 源码锚（既有 #316/#277 通路零翻转）。 */
 
 import { test } from 'node:test';
@@ -20,7 +20,7 @@ const NEW_SRC = SRC('../src/screens/wf-design-edit.js');
 const WF_SRC = SRC('../src/screens/workflows.js');
 const OBJ_SRC = SRC('../src/screens/objects.js');
 
-test('#387 ①锚解析：designRef 原词与 designfirst.go 同词形（裸路径/in 仓路径/# 锚）', () => {
+test('#387 ①锚解析：designRef 原词与 designfirst.go 同形态（裸路径/in 仓路径/# 锚）', () => {
   const docs = [{ repo: 'core_design', path: 'concepts/workflow.md' }, { repo: 'other_repo', path: 'docs/x.md' }];
   assert.deepEqual(parseWfDesignRef('concepts/workflow.md', docs), { repo: 'core_design', path: 'concepts/workflow.md' });
   assert.deepEqual(parseWfDesignRef('core_design/systems/devops/docs/gh-issue-trigger-design.md#§3', docs),
@@ -49,9 +49,9 @@ test('#387 ②approvalGate 鉴权：human 档需审批（缺省收口），auto/
   assert.equal(wfDesignGateOf({ approval: { mode: 'human' } }).needsApproval, true);
   assert.equal(wfDesignGateOf({}).mode, 'human', 'spec 缺席=approvalGate 缺省 human');
   assert.equal(wfDesignGateOf({ approval: { mode: 'auto' } }).needsApproval, false);
-  assert.equal(wfDesignGateOf({ approvalGate: { mode: 'agent' } }).mode, 'agent', '适配器词形直接判读');
+  assert.equal(wfDesignGateOf({ approvalGate: { mode: 'agent' } }).mode, 'agent', '适配器形态直接判读');
   const chip = wfDesignGateChipHtml({ approval: { mode: 'human' } });
-  assert.match(chip, /approvalGate · human 档需审批/, '词形沿用 approvalGate（非自造权限词）');
+  assert.match(chip, /approvalGate · human 档需审批/, '形态沿用 approvalGate（非自造权限词）');
   assert.match(chip, /data-wf-design-gate="human"/);
   const btn = wfDesignEditBtnHtml('gh-issue-trigger', 'concepts/workflow.md', { approval: { mode: 'human' } });
   assert.match(btn, /data-wf-design-edit/, '两页同词位按钮');

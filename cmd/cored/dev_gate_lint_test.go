@@ -10,7 +10,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 )
 
-// devJobFull #70/#72 三闸齐备的 develop 作业文本（词形取自 I/examples/developer-system/
+// devJobFull #70/#72 三闸齐备的 develop 作业文本（形态取自 I/examples/developer-system/
 // system.yaml spec.ops[develop].job 实物——lint 必须对在册声明零缺口）。
 const devJobFull = `开发作业：
 1. git worktree add worktrees/issue-<N> -b agent/issue-<N>。
@@ -30,7 +30,7 @@ func TestLintDeveloperJobGateByGate(t *testing.T) {
 	}{
 		{"缺 build 闸", strings.ReplaceAll(devJobFull, "build 验证：/usr/local/go/bin/go build ./... && /usr/local/go/bin/go vet ./...（有 *_test.go 再跑 go test ./...），全绿才算完成。", "跳过验证环节，直接提交。"), "build-gate"},
 		{"缺 push 闸", devJobWithoutPush(), "push-gate"},
-		{"缺交付闸词形", strings.ReplaceAll(strings.ReplaceAll(devJobFull, "[decision:done]", "完成标记"), "[decision:blocked]", "阻塞标记"), "delivery-gate"},
+		{"缺交付闸形态", strings.ReplaceAll(strings.ReplaceAll(devJobFull, "[decision:done]", "完成标记"), "[decision:blocked]", "阻塞标记"), "delivery-gate"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -42,7 +42,7 @@ func TestLintDeveloperJobGateByGate(t *testing.T) {
 	}
 }
 
-// devJobWithoutPush 抹掉全部 push 族词形（含两处「push 回执」）的漂移样例。
+// devJobWithoutPush 抹掉全部 push 族形态（含两处「push 回执」）的漂移样例。
 func devJobWithoutPush() string {
 	s := strings.ReplaceAll(devJobFull, "git push", "git 推送")
 	s = strings.ReplaceAll(s, "push 回执", "分支回执")
@@ -57,10 +57,10 @@ func TestLintDeveloperJobScopeAndAcceptance(t *testing.T) {
 		t.Fatalf("空作业应不适用（nil），得到 %v", got)
 	}
 	if got := LintDeveloperJob("developer-system", "acceptance", "全部通过输出 [decision:done]"); len(got) != 0 {
-		t.Fatalf("验收作业只需交付闸词形，得到 %v", got)
+		t.Fatalf("验收作业只需交付闸形态，得到 %v", got)
 	}
 	if got := LintDeveloperJob("developer-system", "acceptance", "全部通过就算完成"); len(got) != 1 || !strings.Contains(got[0], "delivery-gate") {
-		t.Fatalf("验收作业缺词形应单缺口 delivery-gate，得到 %v", got)
+		t.Fatalf("验收作业缺形态应单缺口 delivery-gate，得到 %v", got)
 	}
 	// builtin ServiceDesc 同名族同账（D/systems/builtin/developer-system）。
 	builtin := LintDeveloperJob("builtin-developer-system", "develop", devJobFull)
@@ -111,7 +111,7 @@ func TestLintDeveloperServiceDesc(t *testing.T) {
 		"[decision:done]，任一不通过 [decision:blocked]。", "逐条核对。")
 	got := LintDeveloperServiceDesc([]byte(drift))
 	if len(got) != 2 || !strings.Contains(strings.Join(got, "|"), "op=develop") || !strings.Contains(strings.Join(got, "|"), "op=acceptance") {
-		t.Fatalf("双 op 漂移应各报一处（develop build + acceptance 词形），得到 %v", got)
+		t.Fatalf("双 op 漂移应各报一处（develop build + acceptance 形态），得到 %v", got)
 	}
 	if got := LintDeveloperServiceDesc([]byte("name: deploy-system\nspec: {}\n")); got != nil {
 		t.Fatalf("非 developer 系文档应不适用（nil），得到 %v", got)
@@ -140,7 +140,7 @@ func TestLintDeveloperServiceDescFile(t *testing.T) {
 // TestLintDeveloperServiceDescRealDeclaration 对账锚：直接 lint I 仓在册声明实物
 // （examples/developer-system/system.yaml，#70/#72 三闸文本载体）。载体已从「flow-map
 // 嵌块标量」修为块序列+块标量规范形态——本测试钉死「机读可达且三闸零缺口」，防止
-// 回归到「文本在但运行时 ops=0」的假合规。兄弟仓缺席=跳过，不把环境差异冒充为声明漂移。
+// 回归到「文本在但运行时 ops=0」的假合规。兄弟仓缺席=跳过，不把环境差异谎称为声明漂移。
 func TestLintDeveloperServiceDescRealDeclaration(t *testing.T) {
 	real := filepath.Join("..", "..", "..", "core_system_instance", "examples", "developer-system", "system.yaml")
 	if _, err := os.Stat(real); err != nil {
@@ -169,7 +169,7 @@ func (r gateRepo) Close() error                                 { return nil }
 
 // TestServiceJobLookupWithGatesRealDeclaration #70/#72 运行时消费锚：在册 YAML
 // 经 serviceJobLookupWithGates（与 lint 同源的逐文档投影）必须解析出 ops（>0），
-// develop 作业三闸文本机读可达，且「未 push=不 converged」词形在场。漂移样本文本
+// develop 作业三闸文本机读可达，且「未 push=不 converged」形态在场。漂移样本文本
 // 仍可派发但缺口显式返回（写入即验不翻转运行行为）；非法载体 ok=false + parse 缺口
 // （静默 ops=0 Regression 被钉死）。
 func TestServiceJobLookupWithGatesRealDeclaration(t *testing.T) {

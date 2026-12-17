@@ -151,7 +151,7 @@ export async function remarkConfirmModal(options = {}) {
 }
 
 /** 草稿 Apply 的 reasonRef 批注携带（纯函数）：批注在场=「console:approve · 批注：<note>」；
- * 豁免空批注=既有词形不变。 */
+ * 豁免空批注=既有形态不变。 */
 export function approveReasonRefOf(note) {
   const n = remarkOfText(note);
   return n ? 'console:approve · 批注：' + n : 'console:approve';

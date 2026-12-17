@@ -21,7 +21,7 @@ func TestGhIssueTriggerEventDrivenPickup330(t *testing.T) {
 		t.Fatalf("读取 default_scheme.yaml: %v", err)
 	}
 	s := string(raw)
-	// ① 事件行：GhIssueEvent → workflows/gh-issue-trigger（dedup 词形与 ghwatch 同源）。
+	// ① 事件行：GhIssueEvent → workflows/gh-issue-trigger（dedup 形态与 ghwatch 同源）。
 	if !strings.Contains(s, `dedup: "gh-issue:<repo>:<num>", route: workflows/gh-issue-trigger`) {
 		t.Fatal("GhIssueEvent 事件行应直投 workflows/gh-issue-trigger（事件驱动接单）——声明漂移会把新 issue 接单退回 hourly timer")
 	}

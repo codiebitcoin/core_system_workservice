@@ -132,7 +132,7 @@ export function runFallbackHtml(run, id) {
   return '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('审批 run #') + n) + '</span>' +
     '<span class="h-right">' + chipGo(tr('去运行详情'), route, 'acc', true, tr('打开该 run 的节点与轨迹')) + '</span></div>' +
     '<div class="card-b"><div class="small faint">' +
-    esc(tr('该审批已不在待批清单——可能已批准/驳回，或 run 已终态；下面是这条 run 的现势。')) +
+    esc(tr('该审批已不在待批清单——可能已批准/驳回，或 run 已终态；下面是这条 run 的当前。')) +
     '</div>' + kv(rows) + '</div></div>';
 }
 
@@ -155,7 +155,7 @@ function lineOf(k, vHtml) {
   return '<div class="small mt-1"><span class="faint">' + esc(k) + '</span> ' + vHtml + '</div>';
 }
 
-/** #364 多行人读摘要上屏：段界 \n 用 pre-line 保留（含 \n\n 段间空行），不折叠成一坨。
+/** #364 多行人读摘要展示：段界 \n 用 pre-line 保留（含 \n\n 段间空行），不折叠成一坨。
  * 不截断——六段【标签】须各自独立成行、一眼分段；esc 后的换行仍是文本节点，由 CSS 还原。 */
 function summaryLineOf(k, text) {
   return '<div class="small mt-1"><span class="faint">' + esc(k) + '</span>' +
@@ -272,7 +272,7 @@ export function detailThreeBlocksHtml(it) {
     '<div class="small faint">' + esc(tr('判读这张待批项')) +
       (subject ? ' · <span class="mono">' + esc(subject) + '</span>' : '') + '</div>' +
     // #454 permission.md 规则 9：头部信息条——申请方（谁在请求）→ 裁决方（谁在批，当前登录
-    // 主体）+ 理由原文。数据缺席=「未见账」诚实词形，不编造申请方。
+    // 主体）+ 理由原文。数据缺席=「未见账」诚实形态，不编造申请方。
     adjudicatorHtml(applicantTextOf(applicantRowOf(it))) +
     applicantLineHtml(applicantRowOf(it)) +
     justificationLineHtml(applicantRowOf(it)) +

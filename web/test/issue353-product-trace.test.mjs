@@ -1,10 +1,10 @@
 /* issue353-product-trace.test.mjs —— #353 产物面可复盘机械锚（判据：仅凭产物能还原流程）：
- * ① P0 快照响应面：responseAbsent 显式因由词形 + finishReason + usage token 三元组在
+ * ① P0 快照响应面：responseAbsent 显式原因形态 + finishReason + usage token 三元组在
  *    Prompt tab 渲染（normalize 归一三字段）；
- * ② P1 节点终态判词：wfNodeVerdictsHtml 按 node.key/name 匹配出判词卡（word 徽标+因由
+ * ② P1 节点终态判定结论：wfNodeVerdictsHtml 按 node.key/name 匹配出判定结论卡（word 徽标+原因
  *    mono 全文）；缺席=空串不装卡；
- * ③ P1 briefing 输入面侧车：wfNodeBriefingRef 命中 run<N>-<node>-briefing 词形且
- *    会话实录锚（wfNodeRawSessionRef 剔除 briefing 词形）；抽屉带「输入面」层；
+ * ③ P1 briefing 输入面侧车：wfNodeBriefingRef 命中 run<N>-<node>-briefing 形态且
+ *    会话实录锚（wfNodeRawSessionRef 剔除 briefing 形态）；抽屉带「输入面」层；
  * ④ P2 验收证据结构化：runVerifyEvidenceHtml 逐条 ✓/△/✗ 行 + pass/warn/fail 计数徽标；
  *    无 verify 投影=空串。 */
 import { test } from 'node:test';
@@ -27,41 +27,41 @@ test('#353 P0 响应面：responseAbsent/finishReason/usage 归一并在 Prompt 
     finishReason: 'stop',
     usage: { promptTokens: 1200, completionTokens: 340, totalTokens: 1540, source: 'openai-usage' },
   }]);
-  assert.equal(rows[0].responseAbsent.includes('网关瞬态'), true, '缺席因由归一在场');
-  assert.equal(rows[0].finishReason, 'stop', '结束因由归一在场');
+  assert.equal(rows[0].responseAbsent.includes('网关瞬态'), true, '缺席原因归一在场');
+  assert.equal(rows[0].finishReason, 'stop', '结束原因归一在场');
   assert.equal(rows[0].usage.totalTokens, 1540, 'usage 归一在场');
   const html = llmPanelHtml(rows);
   assert.match(html, /响应缺席/, '缺席徽标在场');
-  assert.match(html, /网关瞬态/, '失败因由全文在场');
-  assert.match(html, /finish_reason/, '结束因由标注在场');
+  assert.match(html, /网关瞬态/, '失败原因全文在场');
+  assert.match(html, /finish_reason/, '结束原因标注在场');
   assert.match(html, /1,540/, 'token 用量千分位在场');
 });
 
-test('#353 P1 节点判词：word 徽标+因由全文随节点卡；缺席=空串', () => {
+test('#353 P1 节点判定结论：word 徽标+原因全文随节点卡；缺席=空串', () => {
   const run = { nodeVerdicts: [
     { node: 'develop', phase: 'Executing', word: 'service-failed',
       note: 'service 无可读 issue 原文（core_system_workservice#353 三路全空）', at: '2026-12-08T09:00:00Z' },
   ] };
   const html = wfNodeVerdictsHtml(run, NODE);
-  assert.match(html, /节点判词/, '标题在场');
+  assert.match(html, /节点判定结论/, '标题在场');
   assert.match(html, /service-failed/, '判别词在场');
-  assert.match(html, /三路全空/, '因由全文在场');
+  assert.match(html, /三路全空/, '原因全文在场');
   assert.match(html, /data-rn-verdicts/, '机读锚在场');
-  assert.equal(wfNodeVerdictsHtml({ nodeVerdicts: [] }, NODE), '', '无判词=空串不装卡');
-  assert.equal(wfNodeVerdictsHtml(run, { key: 'verify', name: 'verify' }), '', '他节点判词不串卡');
+  assert.equal(wfNodeVerdictsHtml({ nodeVerdicts: [] }, NODE), '', '无判定结论=空串不装卡');
+  assert.equal(wfNodeVerdictsHtml(run, { key: 'verify', name: 'verify' }), '', '他节点判定结论不串卡');
 });
 
-test('#353 P1 briefing 侧车：briefing 词形独立成面、', () => {
+test('#353 P1 briefing 侧车：briefing 形态独立成面、', () => {
   const run = { rawSessions: [
     { node: 'develop', docKind: 'SessionLog', docScope: 'global', docName: 'run123-develop-briefing', bytes: 2048 },
     { node: 'develop', docKind: 'SessionLog', docScope: 'global', docName: 'session-raw-run123-develop' },
   ] };
   const brief = wfNodeBriefingRef(run, NODE);
   assert.ok(brief, 'briefing 锚命中');
-  assert.match(brief.docName, /-briefing$/, '词形收口');
+  assert.match(brief.docName, /-briefing$/, '形态收口');
   const raw = wfNodeRawSessionRef(run, NODE);
   assert.ok(raw, '会话实录锚仍命中');
-  assert.equal(/-briefing$/.test(raw.docName), false, '实录锚不再吞 briefing 词形');
+  assert.equal(/-briefing$/.test(raw.docName), false, '实录锚不再吞 briefing 形态');
   assert.equal(wfNodeBriefingRef({ rawSessions: [] }, NODE), null, '缺席=null');
 });
 
@@ -86,5 +86,5 @@ test('#353 P2 验收证据：逐条 ✓/△/✗ + 计数徽标；无 verify=空�
     { rule: 'r-eng-2', severity: 'error', file: 'b.go', line: 9, message: '硬编码' },
   ] } });
   assert.match(failHtml, /<b class="mono">r-eng-2<\/b>/, 'error 行在场');
-  assert.match(failHtml, /验收未通过/, '红词形在场');
+  assert.match(failHtml, /验收未通过/, '红形态在场');
 });

@@ -1,9 +1,9 @@
-// issue303-run-view.test.mjs —— #303 run 视图整页走查 8 项修复源码锚（DOM 外机械锚，零渲染依赖）：
+// issue303-run-view.test.mjs —— #303 run 视图整页检查 8 项修复源码锚（DOM 外机械锚，零渲染依赖）：
 // ① 删除运行记录入「…」菜单（红色破坏性动作不再裸露）+ deleteRunFlow 输入 run 号逐字确认；
 // ② 归档 run 深链回退：内存环未命中 → 回源 workflowRunTrace 读档整页重绘（+「归档读档」徽标）；
-// ③ 父 run 聚合子链产物摘要（data-run-sub-arts + 逐子 run trace 懒取）。
+// ③ 父 run 聚合子流程产物摘要（data-run-sub-arts + 逐子 run trace 懒取）。
 // 注：画布/列表切换单向失效、推进等 4 tab 静默无响应、画布默认 38% 缩放、外链 chip 死链
-//     已随 8d9c8ff 运行画布退役 / 外链 target=_blank 在 main 消解——走查时部署面停在 d387845 旧产物。
+//     已随 8d9c8ff 运行画布退役 / 外链 target=_blank 在 main 消解——检查时部署面停在 d387845 旧产物。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -19,8 +19,8 @@ test('#303 ①：删除运行记录收进「…」菜单 + run 号逐字确认�
   assert.match(body, /data-wf-run-menu-pop/, '菜单浮层锚在场（默认收起）')
   assert.match(body, /data-wf-run-menu-pop hidden/, '浮层默认隐藏——不与 converged run 同屏裸露红钮')
   assert.match(body, /aria-controls="run-actions"/, '菜单按钮无障碍标注')
-  // 删除项仍在菜单内（终态才渲染的同一委托词形）
-  assert.match(body, /data-wf-run-del=/, '删除项词形保留（走全局 deleteRunFlow 委托）')
+  // 删除项仍在菜单内（终态才渲染的同一委托形态）
+  assert.match(body, /data-wf-run-del=/, '删除项形态保留（走全局 deleteRunFlow 委托）')
   const del = delFn()
   assert.match(del, /data-run-del-input/, '确认弹层带 run 号输入框')
   assert.match(del, /okBtn\.disabled = true/, '确认键默认禁用（不逐字匹配不放行）')

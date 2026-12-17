@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// gateStub 可编程 gate 假体（按调用序出判定——卡→放行两拍语义锚）。
+// gateStub 可编程 gate 假体（按调用序出判定——卡→放行两轮语义锚）。
 type gateStub struct {
 	verdicts []VerifyVerdict
 	calls    int
@@ -37,7 +37,7 @@ func TestVerifyGateBlocksRun(t *testing.T) {
 	runs.opts.OnVerifyBlocked = func(run RunRecord, v VerifyVerdict) { blocked = append(blocked, run) }
 
 	if n := runs.Advance(); n != 0 {
-		t.Fatalf("卡 Verify 拍应零迁移，得 %d", n)
+		t.Fatalf("卡 Verify 轮应零迁移，得 %d", n)
 	}
 	r := runAt(runs, 0)
 	if r.Phase != string(Verifying) || r.Status != RunRunning {
@@ -52,9 +52,9 @@ func TestVerifyGateBlocksRun(t *testing.T) {
 	if len(blocked) != 1 || blocked[0].Run != r.Run {
 		t.Fatalf("Escalate 上报应一次且携 run：%v", blocked)
 	}
-	// 修复后（gate 放行判定）下拍即过——重审通过放行到后继相位。
+	// 修复后（gate 放行判定）下轮即过——重审通过放行到后继相位。
 	if n := runs.Advance(); n != 1 {
-		t.Fatalf("放行拍应迁移 1 步，得 %d", n)
+		t.Fatalf("放行轮应迁移 1 步，得 %d", n)
 	}
 	if r := runAt(runs, 0); r.Phase != string(Reporting) || !r.Verify.OK {
 		t.Fatalf("放行后应 {Reporting} 且判定 OK：{phase=%s, ok=%v}", r.Phase, r.Verify != nil && r.Verify.OK)
@@ -73,7 +73,7 @@ func TestVerifyGateNilPassthrough(t *testing.T) {
 	}
 	r := runAt(runs, 0)
 	if r.Phase != string(Reporting) || r.Verify != nil {
-		t.Fatalf("无 gate 不写判定投影（诚实词形）: {phase=%s, verify=%v}", r.Phase, r.Verify)
+		t.Fatalf("无 gate 不写判定投影（诚实形态）: {phase=%s, verify=%v}", r.Phase, r.Verify)
 	}
 }
 
@@ -92,7 +92,7 @@ func TestVerifyGateVerdictPersists(t *testing.T) {
 	runs.ring[len(runs.ring)-1].Phase = string(Verifying) // 直达 Verify 前置态
 	runs.mu.Unlock()
 	if n := runs.Advance(); n != 0 {
-		t.Fatalf("卡 Verify 拍应零迁移，得 %d", n)
+		t.Fatalf("卡 Verify 轮应零迁移，得 %d", n)
 	}
 	// 重启恢复（同 Store 重开 RunLog——G-01 重启恢复判据的 workflow 侧锚）。
 	runs2 := NewRunLog(&RunOptions{Store: store})

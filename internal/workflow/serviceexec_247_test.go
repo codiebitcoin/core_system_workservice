@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// TestServiceSpawnErrorStreak247 spawn-error 带 failureEdge/因由；连续计数在非错误行
+// TestServiceSpawnErrorStreak247 spawn-error 带 failureEdge/原因；连续计数在非错误行
 // （completed/stale）处重置；同 run+node 连续 2 次即满足失败终态判据。
 func TestServiceSpawnErrorStreak247(t *testing.T) {
 	spawns := NewServiceSpawnLog(nil)
@@ -16,10 +16,10 @@ func TestServiceSpawnErrorStreak247(t *testing.T) {
 		Service: "developer-system", Op: "develop", Status: SpawnSpawned,
 	})
 	if rec1.Seq == 0 {
-		t.Fatal("#247 首次受理应落账")
+		t.Fatal("#247 首次受理应入库")
 	}
 	if !spawns.MarkSpawnError(rec1.Seq, "spawn-unreachable", "127.0.0.1:40417 connection refused") {
-		t.Fatal("#247 在途拉起应可翻 spawn-error")
+		t.Fatal("#247 在途启动应可翻 spawn-error")
 	}
 	if got := spawns.SpawnErrorStreak(7, "developer-system"); got != 1 {
 		t.Fatalf("#247 首次 spawn-error 连续计数=1，got=%d", got)
@@ -29,7 +29,7 @@ func TestServiceSpawnErrorStreak247(t *testing.T) {
 		t.Fatalf("#247 状态应为 spawn-error，got=%q", st.Records[0].Status)
 	}
 	if st.Records[0].FailureEdge != "spawn-unreachable" || st.Records[0].Error == "" {
-		t.Fatalf("#247 应落 failureEdge/因由，got=%+v", st.Records[0])
+		t.Fatalf("#247 应落 failureEdge/原因，got=%+v", st.Records[0])
 	}
 	// spawn-error 不占单飞锁：重试必须能落新投影（否则「重派只留痕不重拉」）。
 	rec2 := spawns.Dispatch(ServiceSpawnRecord{

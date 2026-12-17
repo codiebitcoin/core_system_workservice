@@ -1,14 +1,14 @@
-/* session-log-ctxpack.js —— #359 SessionLog 页装配上下文折叠与锚词形链接化原语。
+/* session-log-ctxpack.js —— #359 SessionLog 页装配上下文折叠与锚形态链接化原语。
  *
  * 从 session-log-view.js 单向拆分（R-ENG-7 ≤800 行红线，session-log-list.js 同模式）：
  *   - 依赖单向：本模块 → core/render（无环）；session-log-view.js ← 本模块；
  *   - 纯函数零 DOM（node --test 直测）；
- *   - 模块态仅设计文档索引一处（GET /v1/design-docs 现读缓存——锚词形 → designdoc 精确路由）。
+ *   - 模块态仅设计文档索引一处（GET /v1/design-docs 现读缓存——锚形态 → designdoc 精确路由）。
  *
  * 职责（#359 四缺陷之①②）：
- *   ① 装配上下文块识别（ContextPack 词形/session-raw 前缀）与「上下文包」折叠条渲染；
- *   ② 锚词形（Kind/scope/name、rule/*、concepts/*、systems/* 路径、·Kind name 注解）→
- *      对象工作台/设计文档路由；无路由词形纯文本降级，不编造跳转。 */
+ *   ① 装配上下文块识别（ContextPack 形态/session-raw 前缀）与「上下文包」折叠条渲染；
+ *   ② 锚形态（Kind/scope/name、rule/*、concepts/*、systems/* 路径、·Kind name 注解）→
+ *      对象工作台/设计文档路由；无路由形态纯文本降级，不编造跳转。 */
 
 import { esc, trunc } from '../core/format.js';
 import { chip, chipGo, docRoute, objRoute } from '../render/chips.js';
@@ -16,10 +16,10 @@ import { t as tr } from '../core/i18n.js';
 
 /* ---------- ① 装配上下文块识别（#359 P1：装配原文直出淹没对话） ---------- */
 
-/** 装配上下文块识别词形（#359）：SessionLog transcript 首轮「用户」消息=宿主注入的 ContextPack
+/** 装配上下文块识别形态（#359）：SessionLog transcript 首轮「用户」消息=宿主注入的 ContextPack
  * 原文（R-SESSION-1 规则+connector 清单+docType 概念+规则文档 id…数百行），不是人打的话。
- * 识别口径取宿主注入词形锚——双保险：
- *   ①【ContextPack 标记行】（宿主模板词形：装配上下文/RAG 检索）；
+ * 识别口径取宿主注入形态锚——双保险：
+ *   ①【ContextPack 标记行】（宿主模板形态：装配上下文/RAG 检索）；
  *   ②【session-raw: 前缀】（ArchiveShell 会话级注入口径，session_raw_archive.go 包装 session prompt 同源）。
  * 两口径都不命中=真实用户输入，原样保留不折叠（不误伤人话）。 */
 export const CTXPACK_HEADER_RE = /【装配上下文[^\n】]*】/;
@@ -34,7 +34,7 @@ export function estimateTokens(text) {
   return Math.max(1, Math.round(cjk + rest / 4));
 }
 
-/* ---------- 设计文档索引（锚词形 → designdoc 路由） ---------- */
+/* ---------- 设计文档索引（锚形态 → designdoc 路由） ---------- */
 
 let designDocIndex = { byPath: new Map(), byBase: new Map(), fetched: false };
 const DESIGN_DOC_PREFIX_REPO = {
@@ -48,7 +48,7 @@ export function designDocIndexReady() {
 }
 
 /** 现读设计仓文档索引（fire-and-forget；返回 true=本次新装填——调用方可重绘补链接）。
- * 索引缺席（cored 缺 --design-repo）=走已知前缀兜底，词形不失链。 */
+ * 索引缺席（cored 缺 --design-repo）=走已知前缀兜底，形态不失链。 */
 export async function primeDesignDocIndex(api) {
   if (!api || typeof api.request !== 'function') return false;
   const files = [];
@@ -77,7 +77,7 @@ export async function primeDesignDocIndex(api) {
   return true;
 }
 
-/** 文档路径词形 → designdoc 路由（索引精确/basename 唯一命中；缺席走已知前缀兜底；无落点=''）。 */
+/** 文档路径形态 → designdoc 路由（索引精确/basename 唯一命中；缺席走已知前缀兜底；无落点=''）。 */
 export function designDocRouteFor(path) {
   const p = String(path || '').trim();
   if (!p || /\s/.test(p)) return '';
@@ -88,11 +88,11 @@ export function designDocRouteFor(path) {
   return repo ? 'designdoc/' + repo + '/' + encodeURIComponent(p) : '';
 }
 
-/* ---------- ② 锚词形路由与链接化（#359 P1：检索命中的文档行不可点） ---------- */
+/* ---------- ② 锚形态路由与链接化（#359 P1：检索命中的文档行不可点） ---------- */
 
-/** 装配上下文块内锚词形 → 控制台路由（纯函数）：
- *   - Kind/scope/name 三段对象词形 → 对象工作台；
- *   - rule/*、concepts/*、systems/* 等路径词形 → designdoc 路由（索引精确命中优先）；
+/** 装配上下文块内锚形态 → 控制台路由（纯函数）：
+ *   - Kind/scope/name 三段对象形态 → 对象工作台；
+ *   - rule/*、concepts/*、systems/* 等路径形态 → designdoc 路由（索引精确命中优先）；
  *   - 其它（id 名/hash/短词）=无路由（纯文本，不编造跳转）。 */
 export function ctxAnchorRoute(token) {
   const s = String(token || '').trim();
@@ -101,14 +101,14 @@ export function ctxAnchorRoute(token) {
   const segs = s.split('/').filter(Boolean);
   if (segs.length >= 3) {
     if (/^[A-Z][A-Za-z0-9]*$/.test(segs[0])) return objRoute(segs[0], segs[1], segs.slice(2).join('/'));
-    return designDocRouteFor(s); // 路径词形（systems/**.md 等）→ 设计文档
+    return designDocRouteFor(s); // 路径形态（systems/**.md 等）→ 设计文档
   }
-  if (/^[A-Z][A-Za-z0-9]*$/.test(segs[0])) return ''; // Kind 词形缺 scope/name=不编造
+  if (/^[A-Z][A-Za-z0-9]*$/.test(segs[0])) return ''; // Kind 形态缺 scope/name=不编造
   if (segs.length === 2 && /\.md$/i.test(s)) return designDocRouteFor(s); // rule/rule_eng.md 同族
   return '';
 }
 
-/** involved 锚词形（Kind/scope/name）→ 对象工作台路由（不匹配=空串不编造）。 */
+/** involved 锚形态（Kind/scope/name）→ 对象工作台路由（不匹配=空串不编造）。 */
 export function objRouteFromInvolved(s) {
   const r = String(s || '').trim();
   const m = /^([A-Za-z][A-Za-z0-9]*)\/([^/\s]+)\/([^/\s]+)$/.exec(r);
@@ -124,12 +124,12 @@ export function ctxAnchorHtml(token) {
     : '<span class="chip mute tiny">' + esc(trunc(label, 64)) + '</span>';
 }
 
-/** 锚词形 token 正则（行首/标点后起）：三段对象词形 / rule|concepts 路径词形。 */
+/** 锚形态 token 正则（行首/标点后起）：三段对象形态 / rule|concepts 路径形态。 */
 export const ANCHOR_TOKEN_RE = /(?:^|[\s（(【,，;；:：])([A-Za-z][A-Za-z0-9_]*\/[^\s（）()【】,，;；:：]*\/[^\s（）()【】,，;；:：]+|rule\/[^\s（）()【】,，;；:：]+|concepts\/[^\s（）()【】,，;；:：]+)/;
 
 /** 装配上下文块行 → 行内锚链接化（纯函数，全部转义后拼装）：
- * ① 路径/对象锚词形（rule/*、Kind/scope/name）→ ctxAnchorRoute；
- * ② 注解词形「·<Kind> <name>」（如 ·ConnectorOps connectops-docs）→ 对象工作台
+ * ① 路径/对象锚形态（rule/*、Kind/scope/name）→ ctxAnchorRoute；
+ * ② 注解形态「·<Kind> <name>」（如 ·ConnectorOps connectops-docs）→ 对象工作台
  * ③ 都不命中=原样转义文本（裸 id/短词不编造跳转）。 */
 export const CTX_ANNOTATION_RE = /·\s*([A-Z][A-Za-z0-9]*)\s+([^\s·—）)，,；;】]+)/;
 
@@ -152,7 +152,7 @@ export function linkifyCtxLine(ln) {
   return esc(s);
 }
 
-/** 文本行内锚词形 → 控制台路由 chip（已转义；无路由 token=原样转义文本）。 */
+/** 文本行内锚形态 → 控制台路由 chip（已转义；无路由 token=原样转义文本）。 */
 export function linkifyAnchorLine(ln) {
   const s = String(ln || '');
   const m = ANCHOR_TOKEN_RE.exec(s);
@@ -164,7 +164,7 @@ export function linkifyAnchorLine(ln) {
   return esc(s.slice(0, i)) + chipGo(trunc(token, 64), go, 'llm', true, token) + esc(s.slice(i + token.length));
 }
 
-/** 锚词形行（清单行）→ 链接化行 HTML（行整体路由=整行可点；行内锚=锚 chip 可点；
+/** 锚形态行（清单行）→ 链接化行 HTML（行整体路由=整行可点；行内锚=锚 chip 可点；
  * 两者都不命中=转义文本截断展示）。 */
 export function anchorRowHtml(ln, idx) {
   const s = String(ln || '').trim();
@@ -184,7 +184,7 @@ export function anchorRowHtml(ln, idx) {
 
 /* ---------- ① 折叠条渲染（「上下文包」条） ---------- */
 
-/** 装配上下文块正文 → 折叠条 HTML（summary=行数/估算 tokens；内部锚词形行链接化可点——
+/** 装配上下文块正文 → 折叠条 HTML（summary=行数/估算 tokens；内部锚形态行链接化可点——
  * #359 缺陷②同口径覆盖装配块内清单）。 */
 export function ctxPackBannerHtml(turn) {
   const lines = String(turn.text || '').split('\n');

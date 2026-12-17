@@ -1,4 +1,4 @@
-// llm_response353_test.go —— #353 P0 锚测：LLM 响应面（正文/结束因由/显式缺席因由）
+// llm_response353_test.go —— #353 P0 锚测：LLM 响应面（正文/结束原因/显式缺席原因）
 // 与 usage 同点现采进调用前快照——judge 为什么这么判，从产物即可复盘。
 package approvaldiff
 
@@ -32,7 +32,7 @@ func (s *responseRunStub) AttachLLMResponse(run int64, node, kind, response, fin
 	return true
 }
 
-// 成功回执：正文+finish_reason 同点落账。
+// 成功回执：正文+finish_reason 同点入库。
 func Test353ResponseAndFinishReasonLandedAtCallPoint(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("content-type", "application/json")
@@ -54,15 +54,15 @@ func Test353ResponseAndFinishReasonLandedAtCallPoint(t *testing.T) {
 	}
 	rc := stub.responses[0]
 	if rc.node != "batch-judge" || rc.kind != "judge" || rc.response != "判决：fix 下发" || rc.finishReason != "stop" || rc.absent != "" {
-		t.Fatalf("响应面词形不符：%+v", rc)
+		t.Fatalf("响应面形态不符：%+v", rc)
 	}
 }
 
-// 失败回执：显式缺席因由落账（「有 prompt 无下文」不再是无记录哑面）。
+// 失败回执：显式缺席原因入库（「有 prompt 无下文」不再是无记录哑面）。
 func Test353FailureAbsentWhyLanded(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("content-type", "application/json")
-		fmt.Fprint(w, `{"code":0,"choices":[]}`) // 瞬态词形——重试尽后返回失败
+		fmt.Fprint(w, `{"code":0,"choices":[]}`) // 瞬态形态——重试尽后返回失败
 	}))
 	defer srv.Close()
 
@@ -74,13 +74,13 @@ func Test353FailureAbsentWhyLanded(t *testing.T) {
 	ctx := r.withUsage(context.Background(), run, node, "judge", "m")
 	out, err := g.chatErr(ctx, providerCfg{BaseURL: srv.URL, Model: "m"}, "m", "sys", "user")
 	if out == "" && err == nil {
-		t.Fatalf("失败词形应非空")
+		t.Fatalf("失败形态应非空")
 	}
 	if len(stub.responses) == 0 {
-		t.Fatalf("失败因由应落账（响应面缺席必须有因由）")
+		t.Fatalf("失败原因应入库（响应面缺席必须有原因）")
 	}
 	last := stub.responses[len(stub.responses)-1]
 	if last.response != "" || last.absent == "" {
-		t.Fatalf("失败词形应为显式缺席因由：%+v", last)
+		t.Fatalf("失败形态应为显式缺席原因：%+v", last)
 	}
 }

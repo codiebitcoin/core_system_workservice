@@ -1,4 +1,4 @@
-// timerstate264_test.go —— issue #264：timer 条目状态 last/next 落库重启续接，
+// timerstate264_test.go —— issue #264：timer 条目状态 last/next 入库重启续接，
 // 触发留痕 note（受理/跳过原因）无损往返。
 package runtimestore
 

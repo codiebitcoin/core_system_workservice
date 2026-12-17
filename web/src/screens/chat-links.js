@@ -57,7 +57,7 @@ export function sessBacklinksHtml(store, sessionId, opts) {
   const loginHelp = /^https?:\/\//i.test(loginUrl)
     ? '<div class="small" data-session-provider-login>' + esc(tr('此运行正在等待授权。')) + ' ' +
       safeLink(tr('打开登录链接'), loginUrl) + '</div>' : '';
-  // 任务背景卡（R-UX-10：任务 title/相位/summary/来源 workflow 节点描述——不是裸 id 词形）
+  // 任务背景卡（R-UX-10：任务 title/相位/summary/来源 workflow 节点描述——不是裸 id 形态）
   const taskCards = tasks.map((t) =>
     '<div class="mini-row"><div class="mr-main"><div>' +
     (t.phase ? '<span class="chip acc tiny">' + esc(t.phase) + '</span> ' : '') +
@@ -74,12 +74,12 @@ export function sessBacklinksHtml(store, sessionId, opts) {
     esc(trunc(String(e.type || ''), 26)) + '</span>').join(' ');
   if (!taskCards && !evChips && !runActions && !loginHelp && !auditLink) {
     /* #232：会话详情头部已有可操作的目标对象入口（未绑定 · 点此选择），不再叠加
-     * 「无在册关联」死词形；其他调用面（无 opts）保持既有诚实空态。 */
+     * 「无在册关联」死形态；其他调用面（无 opts）保持既有诚实空态。 */
     if (opts && opts.unbound === false) return '';
     return '<div class="small faint" data-sess-backlinks="1">' + esc(tr('无在册关联——这是独立会话。')) + '</div>';
   }
   return '<div data-sess-backlinks="1">' + runActions + loginHelp + auditLink +
-    (taskCards ? '<div class="small faint mb-1">' + esc(tr('执行的任务（本会话由任务拉起——背景如下）')) + '</div>' + taskCards : '') +
+    (taskCards ? '<div class="small faint mb-1">' + esc(tr('执行的任务（本会话由任务启动——背景如下）')) + '</div>' + taskCards : '') +
     (evChips ? '<div class="small" style="margin-top:' + (taskCards ? '8' : '0') + 'px"><span class="faint">' + esc(tr('关联事件：')) + '</span> ' + evChips + '</div>' : '') +
     '</div>';
 }

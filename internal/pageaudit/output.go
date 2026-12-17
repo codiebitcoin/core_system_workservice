@@ -2,7 +2,7 @@
 //
 // 本包不 import scheme（依赖方向：cored 装配层把 scheme.VerifyOutput() 解析成本结构
 // 注入 Deps）——pageaudit 只认声明产物，不认声明来源。nil Deps.Out=包内缺省（现行为
-// 面零翻转）；字段零值=该面未声明回退缺省词形，用 HasWord 区分「显式声明」与「未声明」。
+// 面零翻转）；字段零值=该面未声明回退缺省形态，用 HasWord 区分「显式声明」与「未声明」。
 package pageaudit
 
 import (
@@ -12,17 +12,17 @@ import (
 
 // OutputDecls verify 报告输出声明（scheme.VerifyOutput 解析产物；见 scheme/verifyoutput.go）。
 type OutputDecls struct {
-	// ReportWrite page-audit/run 是否落 VerifyReport 对象（false=只产出不落库）。
+	// ReportWrite page-audit/run 是否落 VerifyReport 对象（false=只产出不入库）。
 	// 零值 false 语义陷阱：声明确省=true，故此处用 *bool 承载「未声明=缺省 true」。
 	ReportWrite *bool
-	// ReportName 声明的 VerifyReport 名（已展开 {run}；空=未声明，用 in.ReportName > 包内缺省词形）。
+	// ReportName 声明的 VerifyReport 名（已展开 {run}；空=未声明，用 in.ReportName > 包内缺省形态）。
 	ReportName string
 	// ReportTemplate 声明的形状模板引用（HasTemplate=true 才生效——显式空串=不写 template 字段）。
 	ReportTemplate string
 	HasTemplate    bool
 	// PlanWrite triage 是否落 WorkflowPlan 对象（同 ReportWrite 的 *bool 语义）。
 	PlanWrite *bool
-	// PlanName 声明的 WorkflowPlan 名（已展开；空=未声明回退缺省词形）。
+	// PlanName 声明的 WorkflowPlan 名（已展开；空=未声明回退缺省形态）。
 	PlanName string
 	// Verdicts 结论词表（闭合；nil=包内缺省词表）。
 	Verdicts []string
@@ -44,7 +44,7 @@ func (o *OutputDecls) PlanWriteFace() bool {
 	return *o.PlanWrite
 }
 
-// ReportNameOr 报告名解析：params 显式 > scheme 声明 > 缺省词形（单点优先级）。nil 接收者=缺省。
+// ReportNameOr 报告名解析：params 显式 > scheme 声明 > 缺省形态（单点优先级）。nil 接收者=缺省。
 func (o *OutputDecls) ReportNameOr(explicit string, run int64) string {
 	if n := strings.TrimSpace(explicit); n != "" {
 		return n
@@ -58,7 +58,7 @@ func (o *OutputDecls) ReportNameOr(explicit string, run int64) string {
 	return "verify-report"
 }
 
-// PlanNameOr 计划名解析：params 显式 > scheme 声明 > 缺省词形。nil 接收者=缺省。
+// PlanNameOr 计划名解析：params 显式 > scheme 声明 > 缺省形态。nil 接收者=缺省。
 func (o *OutputDecls) PlanNameOr(explicit string, run int64, reportName string) string {
 	if n := strings.TrimSpace(explicit); n != "" {
 		return n

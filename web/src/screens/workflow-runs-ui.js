@@ -1,6 +1,6 @@
 /* workflow-runs-ui.js —— #154 运行记录一层 workflow tab + 真分页器（纯函数，node 直测）。
- * 从 workflows.js 拆出（R-ENG-7 #55 ≤800 行纪律）；词形：tab=名称+运行中徽标、「全部」恢复不过滤、
- * 分页器=上一页/下一页+计数词形+每页 25/50 可选。 */
+ * 从 workflows.js 拆出（R-ENG-7 #55 ≤800 行纪律）；形态：tab=名称+运行中徽标、「全部」恢复不过滤、
+ * 分页器=上一页/下一页+计数形态+每页 25/50 可选。 */
 
 import { esc, trunc, relAge } from '../core/format.js';
 import { runDisplayTitle } from './run-title.js';
@@ -60,7 +60,7 @@ export function wfPageSlice(rows, page, size) {
   return { rows: all.slice(start, start + (Number(size) || 25)), page: p, pages };
 }
 
-/** 分页/过滤态 → URL 查询串词形（默认态=空串，深链可回放）。 */
+/** 分页/过滤态 → URL 查询串形态（默认态=空串，深链可回放）。 */
 export function wfRunsQuery(filter, page, size) {
   const qp = new URLSearchParams();
   if (filter) qp.set('wf', String(filter));

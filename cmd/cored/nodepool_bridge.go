@@ -1,15 +1,15 @@
 // nodepool_bridge.go —— R17 节点池选桥（workflow.PoolAgentResolver 装配实现）。
 //
-// 词形：phases 富节点 {unit: agent, pool: pool/<name>, selector: selector/<name>}。
+// 形态：phases 富节点 {unit: agent, pool: pool/<name>, selector: selector/<name>}。
 // Pool/Selector 都是文档对象（concepts/pool.md / concepts/selector.md）：
 //   - Pool：global/pools/<name>（spec.members ref 清单 + status.members 健康观测位）；
 //   - Selector：global/selectors/<name>（spec.filter/strategy——缺省 selector/default，
-//     builtin 出厂词形不落库=零对象即默认规则，按 selector.md 规则 2 缺省链执行）。
+//     builtin 出厂形态不入库=零对象即默认规则，按 selector.md 规则 2 缺省链执行）。
 //
-// 解析：现读文档库（零缓存——apply 落库即生效），选型走 workflow.SelectPoolMember 纯函数
+// 解析：现读文档库（零缓存——apply 入库即生效），选型走 workflow.SelectPoolMember 纯函数
 // （filter→strategy→fallback；round 游标=进程内计数，同候选同请求同序可离线重放）。
-// 成员 ref 归一为 agent 名（agent/<name>、Agent/global/<name>、裸名——agentRefName 同族词形）。
-// 池/选择器对象缺席或候选空=ok=false（引擎侧诚实空锚+轨迹缺口注记，不冒充已派单）。
+// 成员 ref 归一为 agent 名（agent/<name>、Agent/global/<name>、裸名——agentRefName 同族形态）。
+// 池/选择器对象缺席或候选空=ok=false（引擎侧诚实空锚+轨迹缺口注记，不谎称已派单）。
 package main
 
 import (
@@ -45,7 +45,7 @@ func (b *poolAgentBridge) Select(pool, selector string) (string, string, bool) {
 	defer cancel()
 	poolName, poolScope, ok := objectRefName(pool)
 	if !ok {
-		return "", "pool 词形非法：" + pool, false
+		return "", "pool 形态非法：" + pool, false
 	}
 	poolObj, err := b.repo.Get(ctx, "Pool", poolScope, poolName)
 	if err != nil {
@@ -74,12 +74,12 @@ func (b *poolAgentBridge) Select(pool, selector string) (string, string, bool) {
 	}
 	agent := agentRefWord(ref)
 	if agent == "" {
-		return "", "成员 ref 非 agent 词形：" + ref, false
+		return "", "成员 ref 非 agent 形态：" + ref, false
 	}
 	return agent, reason, true
 }
 
-// objectRefName 对象引用词形 → (name, scope)：pool/<name>、Pool/global/<name>、global/<name>、
+// objectRefName 对象引用形态 → (name, scope)：pool/<name>、Pool/global/<name>、global/<name>、
 // 裸名（scope=global）。kind 前缀大小写不敏感（pool/Pool 同词）。非法=ok=false。
 func objectRefName(v string) (string, string, bool) {
 	s := strings.TrimSpace(v)
@@ -94,16 +94,16 @@ func objectRefName(v string) (string, string, bool) {
 		if strings.EqualFold(parts[0], "global") {
 			return parts[1], "global", true
 		}
-		return parts[1], "global", true // pool/<name> 词形——v1 只认 global scope 池
+		return parts[1], "global", true // pool/<name> 形态——v1 只认 global scope 池
 	case 3:
-		// Pool/global/<name> 全词形：中段=scope
+		// Pool/global/<name> 全形态：中段=scope
 		return parts[2], parts[1], true
 	}
 	return "", "", false
 }
 
 // agentRefWord 成员 ref → agent 名：agent/<name>、Agent/global/<name>、agent:global/<name>、
-// 裸名；取末段（workflow.agentRefName 同族词形）。空/无名词形=空串。
+// 裸名；取末段（workflow.agentRefName 同族形态）。空/无名形态=空串。
 func agentRefWord(v string) string {
 	s := strings.TrimSpace(v)
 	if s == "" {

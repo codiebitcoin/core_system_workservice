@@ -1,7 +1,7 @@
 // w6resume_scan_test.go —— issue #90 lazy 全局恢复扫描验收：
 //  1. 死会话检测：disposed/opaque 死锚→receipt-missing Escalate
 //  2. 活锚跳过：pid 锚可证活 / 会话账本 live→reattach，零出站；
-//  3. 重启重扫幂等：同账本两拍 + 重开账本再拍→零重复事件；
+//  3. 重启重扫幂等：同账本两轮 + 重开账本再轮→零重复事件；
 //  4. 、无 completed=true 留痕
 //  5. 启动时间比对：本启动会话跳过、真完成回执跳过；
 //  6. 候选过滤 + #82 账本键去重。
@@ -165,7 +165,7 @@ func TestW6ResumeSessionLedgerLiveSkipped(t *testing.T) {
 	}
 }
 
-// TestW6ResumeRestartRescanIdempotent 同账本两拍 + 重开账本（模拟进程重启）再拍→零重复事件。
+// TestW6ResumeRestartRescanIdempotent 同账本两轮 + 重开账本（模拟进程重启）再轮→零重复事件。
 func TestW6ResumeRestartRescanIdempotent(t *testing.T) {
 	store := w6resumeStore(t)
 	bootAt := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
@@ -240,7 +240,7 @@ func TestW6ResumeNoFakeCompletion(t *testing.T) {
 		t.Fatalf("未完成通知应原样带退出事实并报缺口: %+v", a)
 	}
 	if strings.Contains(fmt.Sprint(payloads()), "ServiceSessionCompleted") {
-		t.Fatalf("disposed 不得冒充完成: %+v", payloads())
+		t.Fatalf("disposed 不得谎称完成: %+v", payloads())
 	}
 
 	// ② 真完成已回执（completed=true）：跳过，零出站。
@@ -275,7 +275,7 @@ func TestW6ResumeNoFakeCompletion(t *testing.T) {
 	}
 }
 
-// TestW6ResumeBootTimeGate 本进程启动后新拉起的会话跳过（不由 lazy 面重复处置）。
+// TestW6ResumeBootTimeGate 本进程启动后新启动的会话跳过（不由 lazy 面重复处置）。
 func TestW6ResumeBootTimeGate(t *testing.T) {
 	store := w6resumeStore(t)
 	bootAt := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
@@ -333,7 +333,7 @@ func TestW6ResumeCollectFilters(t *testing.T) {
 	}
 }
 
-// TestW6ResumeStateSourceUnknown 状态源不可知=零动作（不把查不到冒充已恢复）。
+// TestW6ResumeStateSourceUnknown 状态源不可知=零动作（不把查不到谎称已恢复）。
 func TestW6ResumeStateSourceUnknown(t *testing.T) {
 	url, hc, payloads := w6resumeSink(t)
 	rep, err := W6ResumeTick(nil, OpenMustW6Ledger(t, ""), W5DrainAnchorAlive, url, hc, time.Now(), time.Now())

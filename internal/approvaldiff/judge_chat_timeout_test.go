@@ -40,11 +40,11 @@ spec:
 	}, "test", "judge-chat-timeout"); err != nil {
 		t.Fatal(err)
 	}
-	// 回评/事件外呼走桩（零 GitHub 外呼）；本用例只验证 chat 段预算。
+	// 回帖/事件外呼走桩（零 GitHub 外呼）；本用例只验证 chat 段预算。
 	stubGH40(t, `[]`, `[]`)
 
 	memo := workflow.NewRunMemo()
-	memo.Set(231, "op:issue-list", `[{"key":"5","title":"执行面空转"}]`)
+	memo.Set(231, "op:issue-list", `[{"key":"5","title":"执行面空运行"}]`)
 	var mu sync.Mutex
 	var logs []string
 	g := &Generator{

@@ -88,7 +88,7 @@ func TestDraftProposalSink(t *testing.T) {
 		dr.got.Name != DefaultTargetDoc || !strings.Contains(string(dr.got.Content), "空锚不得自造验证条件") {
 		t.Fatalf("draft mismatch: %+v", dr.got)
 	}
-	// 目标文档已合入该条款后再次 Propose：不重复落稿且返回 applied=true（触发记忆降权）
+	// 目标文档已合入该条款后再次 Propose：不重复写入且返回 applied=true（触发记忆降权）
 	docs.content = string(dr.got.Content)
 	dr.got = nil
 	applied2, err2 := sink.Propose(context.Background(), ProposalFor(
@@ -109,14 +109,14 @@ func TestProposalForTitleIsNotTarget(t *testing.T) {
 	if !strings.Contains(sup.Clause, title) || !strings.Contains(sup.Clause, "条款正文") {
 		t.Fatalf("标题与正文应整段退为条款: %q", sup.Clause)
 	}
-	// 合法 .md 路径仍照旧解析（不误伤既有 rule-gap@<doc>: 词形）。
+	// 合法 .md 路径仍照旧解析（不误伤既有 rule-gap@<doc>: 形态）。
 	ok := ProposalFor("rule-gap@docs/custom.md: 条款正文", docrepo.Provenance{})
 	if ok.TargetDoc != "docs/custom.md" || ok.Clause != "条款正文" {
 		t.Fatalf("合法自定义目标被误退: %+v", ok)
 	}
 }
 
-// #462 生成端白名单预检：目标路径词形不合=defer，不产草稿（坏提案不进审批流）。
+// #462 生成端白名单预检：目标路径形态不合=defer，不产草稿（坏提案不进审批流）。
 func TestDraftProposalSinkBadPathDefers(t *testing.T) {
 	docs := &fakeDocs{content: "# rule\n"}
 	dr := &fakeDrafts{}

@@ -21,7 +21,7 @@ import { chipGo, involvedRoute } from '../render/chips.js';
 /* ── 裁决方（谁在批）── */
 
 /** 当前登录主体（X-Core-Subject 写面头同源——cc.subject 由 login.js rememberSubject 写入）。
- * 缺席=单操作员缺省词形（与后端 controlActor 的 console-operator 缺省对齐，不编造人名）。 */
+ * 缺席=单操作员缺省形态（与后端 controlActor 的 console-operator 缺省对齐，不编造人名）。 */
 export function currentSubject() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem('cc.subject') || 'null'); } catch { s = null; }
@@ -45,7 +45,7 @@ export function adjudicatorHtml(applicantText) {
 
 /* ── 申请方回捞（纯函数）── */
 
-/** 申请方主体词形（apply_log subject 列：user 优先，断言次之，匿名=anonymous）。 */
+/** 申请方主体形态（apply_log subject 列：user 优先，断言次之，匿名=anonymous）。 */
 export function applicantSubjectOf(row) {
   const r = row && typeof row === 'object' ? row : {};
   const s = String(r.subject || '').trim();
@@ -53,8 +53,8 @@ export function applicantSubjectOf(row) {
   return s;
 }
 
-/** 申请方来源词形：draft.fieldManager（agent:editor / console:… / judge:…）→
- * 事件 source 字段 → apply_log.fieldManager——permission/core/human/proposal:auto 族词形直投。 */
+/** 申请方来源形态：draft.fieldManager（agent:editor / console:… / judge:…）→
+ * 事件 source 字段 → apply_log.fieldManager——permission/core/human/proposal:auto 族形态直投。 */
 export function applicantSourceOf(row) {
   const r = row && typeof row === 'object' ? row : {};
   const cands = [r.fieldManager, r.source, r.writer].map((v) => String(v == null ? '' : v).trim());
@@ -72,8 +72,8 @@ export function applicantJustificationOf(row) {
   return '';
 }
 
-/** 一行申请方描述（主体 + 来源拼接；两者皆缺=空串——调用方出「未见账」诚实词形）。 */
-/** 来源词人话（2026-12-17 用户令「修复各种用词黑化」）：(apply) 这类机器词形不上屏。 */
+/** 一行申请方描述（主体 + 来源拼接；两者皆缺=空串——调用方出「未见账」诚实形态）。 */
+/** 来源词人话（2026-12-17 用户令「修复各种用词黑化」）：(apply) 这类机器形态不展示。 */
 const SOURCE_HUMAN = {
   apply: '系统自动受理',
   draft: '人工起草',
@@ -157,7 +157,7 @@ export function justificationLineHtml(row) {
 }
 
 /** 对象应用史回捞申请方（#454 口径：subject 列回捞——GET /v1/history/{kind}/{name} 现读；
- * 首个带 subject 的行=最近一次判定主体）。网络/缺席=空串（调用方保留「未见账」词形）。 */
+ * 首个带 subject 的行=最近一次判定主体）。网络/缺席=空串（调用方保留「未见账」形态）。 */
 export async function fetchApplicantFromHistory(api, kind, scope, name) {
   if (!api || typeof api.request !== 'function') return null;
   try {
@@ -248,7 +248,7 @@ export function grantedAgeOf(row) {
   return at ? (relAge(at) || '') : '';
 }
 
-/** 授权有效期词形（permission.md 规则 6/7，#457 三态落地）：
+/** 授权有效期形态（permission.md 规则 6/7，#457 三态落地）：
  * -1=永久（仅人工吊销/rv 变更失效）；0=一批一效（不记忆）；>0=时长窗——按 expiresAt 出
  * 「还剩 Xh/Xm」或「已过期」。授权行字段缺席=空串（不编造有效期）。 */
 export function grantExpiryText(row, nowMs) {
@@ -270,7 +270,7 @@ export function grantExpiryText(row, nowMs) {
   return tr('还剩 ') + Math.round(leftSec / 86400) + (en ? 'd' : ' 天');
 }
 
-/** 授权有效期一行（授权账面展示——空词形=零行，不占版面）。 */
+/** 授权有效期一行（授权账面展示——空形态=零行，不占版面）。 */
 export function grantExpiryHtml(row, nowMs) {
   const text = grantExpiryText(row, nowMs);
   if (!text) return '';

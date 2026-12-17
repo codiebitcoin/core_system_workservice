@@ -16,14 +16,14 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// 面判别词形（#193 DeriveTags 归一：ui 优先，其次 docs，缺省 engine）。
+// 面判别形态（#193 DeriveTags 归一：ui 优先，其次 docs，缺省 engine）。
 const (
 	SurfaceUI     = "ui"
 	SurfaceDocs   = "docs"
 	SurfaceEngine = "engine"
 )
 
-// VLM 分支声明词形（verify-vlm-frontend 模具实例）。
+// VLM 分支声明形态（verify-vlm-frontend 模具实例）。
 const (
 	VLMWorkflowRef  = "verify-vlm-frontend"
 	VLMExecutor     = "dsh"
@@ -34,8 +34,8 @@ const (
 // 本次 issue 验收条款由调用方经 AcceptanceTrace.Checklist 追加——逐条结论可审计）。
 var VLMChecklistIDs = []string{"R-UX-3", "R-UX-4", "R-UX-11", "R-UX-12"}
 
-// SurfaceOf 文本 → 面（#193 DeriveTags 词形：ui 命中优先，其次 docs，缺省 engine）。
-// 空文本=engine（诚实缺省，不把判不了的 UI 冒充 engine 放行——由调用方带 issue 原文）。
+// SurfaceOf 文本 → 面（#193 DeriveTags 形态：ui 命中优先，其次 docs，缺省 engine）。
+// 空文本=engine（诚实缺省，不把判不了的 UI 谎称 engine 放行——由调用方带 issue 原文）。
 func SurfaceOf(text string) string {
 	tags := contextidx.DeriveTags(text)
 	for _, t := range tags {
@@ -62,7 +62,7 @@ type VerifyBranch struct {
 }
 
 // SelectVerifyBranch 面 → verify 分支（纯判定）。surface=ui（含 ui/mixed）→ VLM 分支；
-// engine/docs/未知→code 分支（零翻转）。issueRef=验收条款追加锚（原 issue 词形，空=只固定四条）。
+// engine/docs/未知→code 分支（零翻转）。issueRef=验收条款追加锚（原 issue 形态，空=只固定四条）。
 func SelectVerifyBranch(surface, issueRef string) VerifyBranch {
 	if surface != SurfaceUI {
 		return VerifyBranch{Surface: orDefault(surface, SurfaceEngine), Kind: "code", OnFail: EdgeRetryDevelop}

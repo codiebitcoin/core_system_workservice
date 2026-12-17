@@ -4,13 +4,13 @@
 // （AUTOLEVEL：ask=Planning 完成后挂起→ApprovalNeeded→上级批/驳回）+ agent-session.md §7
 // 自愈链 ApprovalNeeded（引擎内部源：权限分诊路——v0.54 既有注册类型，不新增）。
 //
-// 触发接线：派单受理（v0.50 既有 sink.Dispatch）同拍记一条 pending 批准投影（审批同步器=
+// 触发接线：派单受理（v0.50 既有 sink.Dispatch）同轮记一条 pending 批准投影（审批同步器=
 // autoLevel=ask 的派单默认挂批准——受红线 a 约束：不 enable workflow、不自动执行代码，
-// 本面只做「批准动作面投影」，真实拉起/执行仍 observe）。人批/驳回=Apply 判定（红线 1）：
-// fieldManager=workflow:approve|workflow:reject 的 ok 行按 obj 匹配 → 同拍翻转为 approved|rejected。
+// 本面只做「批准动作面投影」，真实启动/执行仍 observe）。人批/驳回=Apply 判定（红线 1）：
+// fieldManager=workflow:approve|workflow:reject 的 ok 行按 obj 匹配 → 同轮翻转为 approved|rejected。
 //
-// 诚实投影（受理≠拉起同构）：approved 派单投影 ≠ spawn 已拉起——spawn 接线随 agent-session
-// 域真实拉起段落地（declared-deferred）。观测面非账本：进程内投影环，持久态=apply_log
+// 诚实投影（受理≠启动同构）：approved 派单投影 ≠ spawn 已启动——spawn 接线随 agent-session
+// 域真实启动段落地（declared-deferred）。观测面非账本：进程内投影环，持久态=apply_log
 // 审计（workflow:approve 行）+骨架对象本体+dispatches 受理行。
 //
 // 解耦口径：零新写路径零旁路（apply_log 行集=既有账面；判定=内存匹配）；sink 装配层注入
@@ -37,14 +37,14 @@ const (
 )
 
 // DecisionApprove/DecisionReject 派单批准/驳回动作（v0.58——§11.5 动作面 console 动作化）：
-// Apply 判定溯源串常量的动作对（常量本身=v0.56 既有判定词汇，零新词形零旁路——动作面只是
+// Apply 判定溯源串常量的动作对（常量本身=v0.56 既有判定词汇，零新形态零旁路——动作面只是
 // 把「构造同串 Apply」的调用形态单点化，字面量散用=漂移温床）。
 const (
 	DecisionApprove = "approve" // 批准动作→ Apply fieldManager=workflow:approve
 	DecisionReject  = "reject"  // 驳回动作→ Apply fieldManager=workflow:reject
 )
 
-// v0.58a 判定主体分族（console-adoption.md §1.33 缺口收口——活体实证 GAP-Q60-2）：
+// v0.58a 判定主体分族（console-adoption.md §1.33 缺口收口——实际实证 GAP-Q60-2）：
 // kind=proposal 派单行的动作=提案判定通路（console:approve|console:reject——proposalFlip 既有
 // fromDraft 判定串，字段归属对象=Proposal），kind=workflow 派单行=骨架对象族（workflow:* 判定串
 // ——骨架 ConnectorOps 对象）。两族同一判定词汇（approve|reject），判定源族收口见
@@ -54,10 +54,10 @@ const (
 	ProposalApprovalRejecter = "console:reject"  // 提案驳回判定串（对称扩展——apiserver RejectFieldManager 同值）
 )
 
-// DecisionJudgmentFamilies 判定溯源串族（v0.58a 判定源族收口——批准投影 Sync 匹配词形的
-// 单点声明；返回批准态词形：approved|rejected，非判定串=零值不判定）。两族=两类判定主体
+// DecisionJudgmentFamilies 判定溯源串族（v0.58a 判定源族收口——批准投影 Sync 匹配形态的
+// 单点声明；返回批准态形态：approved|rejected，非判定串=零值不判定）。两族=两类判定主体
 // 的动作词汇（wf 派单动作=骨架对象族 workflow:*；proposal 派单动作=提案判定通路 console:*），
-// 判定词汇同一（approve|reject）零新词形——族=溯源串前缀域，非新增判定面。
+// 判定词汇同一（approve|reject）零新形态——族=溯源串前缀域，非新增判定面。
 func DecisionJudgmentFamilies() map[string]string {
 	return map[string]string{
 		ApprovalManager:          ApprovalApproved, // workflow:approve → approved
@@ -71,12 +71,12 @@ func DecisionJudgmentFamilies() map[string]string {
 // 本函数只拼既有写路径的载荷字段：对象键=matchingKeyOf（kind=workflow 派单→骨架 ConnectorOps
 // 对象、kind=proposal 派单→Proposal 对象；与 apply_log 判定行 Obj 同键=Sync 精确匹配零模糊），
 // fieldManager=workflow:approve|workflow:reject 判定溯源串，resourceVersion=批准投影行 rv
-// （派单落库后版本=乐观锁基线——同一派单行的同拍 diff 基线），content 零变更提交（批准判定
+// （派单入库后版本=乐观锁基线——同一派单行的同轮 diff 基线），content 零变更提交（批准判定
 // 只需成功事实，键已含对象身份——v0.57 loop-59 探针实证零 content noop 行照落照判定）。
 // 本函数零 HTTP 零引擎依赖——调用方（console 写路由）拿载荷走既有 /v1/apply 通路。
 func DecisionAction(r ApprovalRecord, decision string) (ApplyActionInput, bool) {
 	if decision != DecisionApprove && decision != DecisionReject {
-		return ApplyActionInput{}, false // 非判定动作=零输入（动作面不发明写词形）
+		return ApplyActionInput{}, false // 非判定动作=零输入（动作面不发明写形态）
 	}
 	fm := ApprovalManager
 	if decision == DecisionReject {
@@ -111,7 +111,7 @@ type ApplyActionInput struct {
 	ResourceVersion int64  `json:"resourceVersion,omitempty"`
 }
 
-// dispatchApprovalKey 批准投影与派单受理行的同拍关联键（matchingKeyOf 同源）。
+// dispatchApprovalKey 批准投影与派单受理行的同轮关联键（matchingKeyOf 同源）。
 func dispatchApprovalKey(rec DispatchRecord) string {
 	return matchingKeyOf(rec)
 }
@@ -139,7 +139,7 @@ func ApprovalKeyOf(rec DispatchRecord) string { return matchingKeyOf(rec) }
 //   - explicit：装配层显式指定
 //   - none：未解析出用户
 const (
-	AssigneeBasisNone             = ""                  // 未绑定（零值——不匿名冒充）
+	AssigneeBasisNone             = ""                  // 未绑定（零值——不匿名谎称）
 	AssigneeBasisProposalProposer = "proposal-proposer" // 提案提出人
 	AssigneeBasisTaskOwner        = "task-owner"        // 任务 owner
 	AssigneeBasisRoleHolder       = "role-holder"       // 角色持有者
@@ -150,7 +150,7 @@ const (
 // 的动作面数据；审批判定=Apply——apply_log 审计账为准，本投影=观测面）。
 //
 // req-approval-bind-user-feishu：挂起行随行 Assignee/AssigneeBasis/Channel 三键——审批详情页
-// 能看出「挂谁头上 / 哪个通道」；空 Assignee=未绑定（诚实缺席，不匿名冒充已指派）。
+// 能看出「挂谁头上 / 哪个通道」；空 Assignee=未绑定（诚实缺席，不匿名谎称已指派）。
 type ApprovalRecord struct {
 	Seq        int64     // 投影序号（本 sink 进程内单调递增，1 起）
 	Kind       string    // 派单源种类（workflow|proposal——DispatchKindWorkflow 同词汇）
@@ -158,17 +158,17 @@ type ApprovalRecord struct {
 	Scope      string    // 对象 scope
 	Connector  string    // 骨架对象名（kind=workflow）
 	Proposal   string    // proposal 锚名（kind=proposal）
-	State      string    // pending|approved|rejected（翻转=Apply 判定同拍——apply_log 行集匹配）
+	State      string    // pending|approved|rejected（翻转=Apply 判定同轮——apply_log 行集匹配）
 	AutoLevel  string    // 派单 autoLevel（ask——agent-session.md §2 级别数据面）
-	RV         int64     // 派单落库后版本（实现侧 diff 基线——dispatches 行 rv 同源）
+	RV         int64     // 派单入库后版本（实现侧 diff 基线——dispatches 行 rv 同源）
 	EventID    string    // DocApplied 回执（来源链可回指）
 	ApprovalID string    // 审批对象键（approval_log approval_id 同词汇：draft:<kind>/<scope>/<name> 形——对象族=kind=ConnectorOps）
 	JudgedBy   string    // 判定主体（apply_log 行 subject；pending=空）
 	JudgedAt   time.Time // 判定时刻（apply_log 行 ts；pending=零值）
-	At         time.Time // 投影记录时刻（派单受理同拍）
+	At         time.Time // 投影记录时刻（派单受理同轮）
 	// req-approval-bind-user-feishu 审批主体三键（挂起行可见性——审批详情页「挂谁头上 /
 	// 哪个通道」）：
-	Assignee      string `json:"assignee,omitempty"`      // 绑定用户（空=未绑定，不匿名冒充已指派）
+	Assignee      string `json:"assignee,omitempty"`      // 绑定用户（空=未绑定，不匿名谎称已指派）
 	AssigneeBasis string `json:"assigneeBasis,omitempty"` // 绑定依据（AssigneeBasis* 词汇；空=未绑定）
 	Channel       string `json:"channel,omitempty"`       // 通知通道（如 im/feishu；空=未声明）
 }
@@ -239,7 +239,7 @@ func (a *ApprovalLog) State() ApprovalState {
 }
 
 // SyncApprovals ask 批准投影同步器（派单面装配的审批同步器——workflow-runtime.md §11.4）。
-// Attach（监听 Dispatch sink 同拍记 pending 投影）+ Sync（apply_log 行集 → 判定翻转投影——
+// Attach（监听 Dispatch sink 同轮记 pending 投影）+ Sync（apply_log 行集 → 判定翻转投影——
 // 红线 1 机械落点：批准/驳回=Apply 判定，零新写路径）。判定规则：fieldManager=workflow:approve
 // → approved / workflow:reject → rejected；同一对象多行取 ts 最大=最新判定；subject=判定主体、
 // ts=判定时刻投影随行。
@@ -248,8 +248,8 @@ type SyncApprovals struct {
 	mu  sync.Mutex
 
 	// JudgmentSource 既有判定账本查询（可选；nil=纯既有行为）。Append 新挂起行时按 matchingKeyOf
-	// 重扫：派单受理（DocApplied→派单）晚于判定落账的异步窗口里，apply_log 已有 console:approve
-	// ok 行，而当时 pending 投影还不存在——单拍 Sync 零命中，之后无重扫即永久幽灵待批。
+	// 重扫：派单受理（DocApplied→派单）晚于判定入库的异步窗口里，apply_log 已有 console:approve
+	// ok 行，而当时 pending 投影还不存在——单轮 Sync 零命中，之后无重扫即永久幽灵待批。
 	// 注入后 Attach 当场按账本翻转，零新写路径（Sync 唯一落点）。
 	JudgmentSource interface {
 		QueryApplies(obj string, limit int) ([]opslog.ApplyLog, error)
@@ -266,15 +266,15 @@ type SyncApprovals struct {
 	Resolve func(involved string) (user, basis string)
 }
 
-// Attach 派单受理同拍记 pending 批准投影（DispatchLog.Dispatch 的同步伴生；autoLevel=ask
+// Attach 派单受理同轮记 pending 批准投影（DispatchLog.Dispatch 的同步伴生；autoLevel=ask
 // 的派单默认挂批准——approval 记录=dispatch 记录的投影面分身）。nil 接收器=静默。
 func (s *SyncApprovals) Attach(rec DispatchRecord) {
 	if s == nil || s.Log == nil {
 		return
 	}
 	// 2026-12-02 用户令：autoLevel=auto 的派单全自动——不挂待批（原恒挂，解 bug 派单每次
-	// 都堆一条 ApprovalNeeded 挡住拉起，实证「派单待批 verify-vlm-frontend · autoLevel=ask」）。
-	// 只有 ask 才挂批准投影；auto 直接放行（拉起动作面照旧由调度器/宿主判定）。
+	// 都堆一条 ApprovalNeeded 挡住启动，实证「派单待批 verify-vlm-frontend · autoLevel=ask」）。
+	// 只有 ask 才挂批准投影；auto 直接放行（启动动作面照旧由调度器/宿主判定）。
 	if strings.EqualFold(strings.TrimSpace(rec.AutoLevel), "auto") {
 		return
 	}
@@ -286,7 +286,7 @@ func (s *SyncApprovals) Attach(rec DispatchRecord) {
 		ApprovalID: approvalIDOf(rec), At: time.Now(),
 		Assignee: user, AssigneeBasis: basis, Channel: s.Channel,
 	})
-	// 异步窗口自愈（2026-12-16）：判定落账先于派单受理时，单拍 Sync 零命中；新挂起行
+	// 异步窗口自愈（2026-12-16）：判定入库先于派单受理时，单轮 Sync 零命中；新挂起行
 	// 当场按 apply_log 既有判定行收敛（零发明——只认判定族 ok/noop 行，错配/denied 不翻转）。
 	if s.JudgmentSource != nil {
 		if rows, err := s.JudgmentSource.QueryApplies(matchingKeyOf(rec), 5); err == nil && len(rows) > 0 {
@@ -296,7 +296,7 @@ func (s *SyncApprovals) Attach(rec DispatchRecord) {
 }
 
 // bindOf 解析一条派单的绑定用户（Assignee 优先，Resolve 兜底；空=未绑定）。
-// 解析面缺席=零绑定（既有装配零翻转——不匿名冒充已指派）。
+// 解析面缺席=零绑定（既有装配零翻转——不匿名谎称已指派）。
 func (s *SyncApprovals) bindOf(rec DispatchRecord) (string, string) {
 	if s == nil {
 		return "", AssigneeBasisNone
@@ -311,7 +311,7 @@ func (s *SyncApprovals) bindOf(rec DispatchRecord) (string, string) {
 	return normalizeAssignee(user, basis)
 }
 
-// normalizeAssignee 绑定词形规整：空用户=未绑定（依据清零，不出现「有依据无主体」假词形）。
+// normalizeAssignee 绑定形态规整：空用户=未绑定（依据清零，不出现「有依据无主体」假形态）。
 func normalizeAssignee(user, basis string) (string, string) {
 	user = strings.TrimSpace(user)
 	if user == "" {
@@ -324,7 +324,7 @@ func normalizeAssignee(user, basis string) (string, string) {
 }
 
 // ApprovalBinding involved 键 → 绑定用户/依据/通道（审批详情与通知寻址共用同一解析面）。
-// Resolve 缺席或返回空用户=未绑定（诚实词形，调用方不得猜默认人）。
+// Resolve 缺席或返回空用户=未绑定（诚实形态，调用方不得猜默认人）。
 func (s *SyncApprovals) ApprovalBinding(involved string) (user, basis, channel string) {
 	channel = ""
 	if s == nil {
@@ -372,8 +372,8 @@ func (s *SyncApprovals) Sync(rows []opslog.ApplyLog) int {
 			continue // 已终态且判定行不新于现投影判定=幂等（重复行集零重复翻转）
 		}
 		// 原地翻转（观测面=apply_log 账本事实的实时投影——判定行替换 pending 行，不双行并存：
-		// pending 与 approved 并存=同一待办双计数的假词形）。rv/判定词随判定行（v0.57 spawn
-		// 声明投影的 rv 基线=批准 Apply 落库后版本——接线声明与账本行同源零硬编码）。
+		// pending 与 approved 并存=同一待办双计数的假形态）。rv/判定词随判定行（v0.57 spawn
+		// 声明投影的 rv 基线=批准 Apply 入库后版本——接线声明与账本行同源零硬编码）。
 		r.State = state
 		r.JudgedBy = row.Subject
 		r.JudgedAt = row.Ts
@@ -384,13 +384,13 @@ func (s *SyncApprovals) Sync(rows []opslog.ApplyLog) int {
 	return n
 }
 
-// SyncOnce 一次同步（装配层派单查询面/watchdog 拍触发；生产由 main 装配注入 applyLog 行源）。
+// SyncOnce 一次同步（装配层派单查询面/watchdog 轮触发；生产由 main 装配注入 applyLog 行源）。
 // rows=apply_log 行集（obj 精确查询按挂起键逐行拉取由调用方聚合——本方法只做匹配判定）。
 func (s *SyncApprovals) SyncOnce(rows []opslog.ApplyLog) int {
 	return s.Sync(rows)
 }
 
-// ApproveIdle 批准投影是否无挂起待决（真实词形——零挂起≠停摆；/v1/inbox watchdog
+// ApproveIdle 批准投影是否无挂起待决（真实形态——零挂起≠停摆；/v1/inbox watchdog
 // 投影用）。nil 接收器=空闲（无投影面即无挂起）。
 func (s *SyncApprovals) ApproveIdle() bool {
 	if s == nil || s.Log == nil {
@@ -413,20 +413,20 @@ func (s *SyncApprovals) State() ApprovalState {
 	return s.Log.State()
 }
 
-// ApprovalSpawnDeclaration spawn 接线声明投影（v0.57，workflow-runtime.md §11.7——拉起投影
-// 面末段：ask 批准动作面（§11.5）→ spawn 接线声明 → 真实拉起（agent-session 域 deferred）。
+// ApprovalSpawnDeclaration spawn 接线声明投影（v0.57，workflow-runtime.md §11.7——启动投影
+// 面末段：ask 批准动作面（§11.5）→ spawn 接线声明 → 真实启动（agent-session 域 deferred）。
 // 单一真相=approved 批准投影行（人批=Apply workflow:approve ok 行——apply_log 账本事实）；
-// 本纯函数零新零旁路零写面，approved 行缺席=声明缺席（诚实词形，不发明）。
+// 本纯函数零新零旁路零写面，approved 行缺席=声明缺席（诚实形态，不发明）。
 //
-// **红线 a 机械锚**：wired 恒 false——真实拉起=dsh 会话挂载（agent-session.md §3），本声明
-// 面零拉起执行器零自动触发；接线缺席=缺口可见（wired=true 而无执行面=静默缺口，本面禁此词形）。
+// **红线 a 机械锚**：wired 恒 false——真实启动=dsh 会话挂载（agent-session.md §3），本声明
+// 面零启动执行器零自动触发；接线缺席=缺口可见（wired=true 而无执行面=静默缺口，本面禁此形态）。
 func ApprovalSpawnDeclaration(r ApprovalRecord) SpawnDeclaration {
 	if r.State != ApprovalApproved {
 		return SpawnDeclaration{} // 未批准（pending/rejected）=零声明（接线面未进入）
 	}
 	return SpawnDeclaration{
 		Declared:   true,
-		Wired:      false, // 真实拉起接线=agent-session 域 declared-deferred（诚实词形）
+		Wired:      false, // 真实启动接线=agent-session 域 declared-deferred（诚实形态）
 		Target:     DispatchAgent,
 		ApprovalID: r.ApprovalID,
 		RV:         r.RV,
@@ -434,13 +434,13 @@ func ApprovalSpawnDeclaration(r ApprovalRecord) SpawnDeclaration {
 	}
 }
 
-// SpawnDeclaration spawn 接线声明（approved 派单行的 spawn 键——接线声明词形，非拉起事实）。
+// SpawnDeclaration spawn 接线声明（approved 派单行的 spawn 键——接线声明形态，非启动事实）。
 type SpawnDeclaration struct {
 	Declared   bool   `json:"declared"`   // approved 批准投影=接线声明在册
-	Wired      bool   `json:"wired"`      // 恒 false=真实拉起接线 deferred（红线 a 机械锚）
-	Target     string `json:"target"`     // 拉起目标锚（apply-workflow——§8 专用 agent）
+	Wired      bool   `json:"wired"`      // 恒 false=真实启动接线 deferred（红线 a 机械锚）
+	Target     string `json:"target"`     // 启动目标锚（apply-workflow——§8 专用 agent）
 	ApprovalID string `json:"approvalId"` // 批准投影键（判据回链 approvals.records）
-	RV         int64  `json:"rv"`         // 骨架落库后版本（实现侧 diff 基线随行）
+	RV         int64  `json:"rv"`         // 骨架入库后版本（实现侧 diff 基线随行）
 	EventID    string `json:"eventId"`    // DocApplied 回执（来源链可回指）
 }
 
@@ -470,7 +470,7 @@ type InboxRow struct {
 	Kind    string `json:"kind"`    // 深链对象 kind（events 类=空——详情路由按 eventId）
 	Name    string `json:"name"`    // 对象名
 	Scope   string `json:"scope"`   // 对象 scope
-	Digest  string `json:"digest"`  // 摘要（标题/事件类型+involved——页面展示词形）
+	Digest  string `json:"digest"`  // 摘要（标题/事件类型+involved——页面展示形态）
 	EventID string `json:"eventId"` // 事件锚（events 类）
 	At      string `json:"at"`      // 归档/更新时刻（RFC3339，现读面原值）
 	Link    string `json:"link"`    // console 深链路由（#/…——规则 6 页面兜底入口；操作面=编辑器/审批/提案详情）
@@ -501,7 +501,7 @@ const (
 const InboxClassApprovalNeeded = inboxApprovalNeeded
 
 // InboxClassProposal / InboxClassDocReview 待批提案与草稿待审类导出常量（issue #283——
-// 审批待办计数与审批屏同源：计数消费方不再各自硬编码类词，判定词形单点同源）。
+// 审批待办计数与审批屏同源：计数消费方不再各自硬编码类词，判定形态单点同源）。
 const (
 	InboxClassProposal  = inboxProposal
 	InboxClassDocReview = inboxDocReview
@@ -525,7 +525,7 @@ func InboxPendingCount(items []InboxRow) int {
 }
 
 // inboxDigestOf 事件行 digest 单点拼装（loop-61 队列 1——needsHuman 类 Escalate 行 digest
-// 尾随空串收口）：词形=`<Type> · <Involved>`；involved 缺席（空/纯空白）=降级词形
+// 尾随空串收口）：形态=`<Type> · <Involved>`；involved 缺席（空/纯空白）=降级形态
 // `<Type> · （involved 缺席）`——尾随分隔符不再悬空，页面展示可读性收口。纯展示面：
 // EventID 深链与判定分类零变更（机读判据不变）。
 func inboxDigestOf(eventType, involved string) string {

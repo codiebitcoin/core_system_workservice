@@ -1,4 +1,4 @@
-// requires_test.go —— 依赖声明 requires 的词形与宿主探活（2026-12-03 用户裁决）机械判别。
+// requires_test.go —— 依赖声明 requires 的形态与宿主探活（2026-12-03 用户裁决）机械判别。
 package scheme
 
 import (
@@ -35,9 +35,9 @@ func TestValidateRequires_Words(t *testing.T) {
 		{"cli 缺名", RequireDecl{Type: RequireTypeCLI, Level: RequireLevelMust}, "缺 name"},
 		{"connectOps 带前缀", RequireDecl{Type: RequireTypeConnectOps, Name: "github.com/friddle/chrome-driverless"}, ""},
 		{"connectOps 裸名", RequireDecl{Type: RequireTypeConnectOps, Name: "chrome-driverless"}, "github. 前缀"},
-		{"interface 旧词形", RequireDecl{Type: RequireTypeInterface, Interface: "interface/ops"}, ""},
-		{"未知 type", RequireDecl{Type: "network", Name: "x"}, "不在词形"},
-		{"未知 level", RequireDecl{Type: RequireTypeCLI, Name: "go", Level: "urgent"}, "不在词形"},
+		{"interface 旧形态", RequireDecl{Type: RequireTypeInterface, Interface: "interface/ops"}, ""},
+		{"未知 type", RequireDecl{Type: "network", Name: "x"}, "不在形态"},
+		{"未知 level", RequireDecl{Type: RequireTypeCLI, Name: "go", Level: "urgent"}, "不在形态"},
 	}
 	for _, c := range cases {
 		err := ValidateRequires([]RequireDecl{c.r})

@@ -12,7 +12,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
-// landLLMSnapshot 写侧单点（Runner）：调用方只传原文，脱敏/截断/落账全在下游。
+// landLLMSnapshot 写侧单点（Runner）：调用方只传原文，脱敏/截断/入库全在下游。
 // #294-4 item4：ContextPack 装配面挂接时随快照落 contextPack（含 cacheWhy）——此前本路径
 // 恒传 nil=llmSnapshots.contextPack 全 null 无读面（生产实证）。
 func (r *Runner) landLLMSnapshot(run workflow.RunRecord, node workflow.NodeView, kind, prompt, user, model string) {
@@ -23,7 +23,7 @@ func (r *Runner) landLLMSnapshot(run workflow.RunRecord, node workflow.NodeView,
 	landLLMSnapshot(r.Runs, run, node, kind, prompt, user, model, r.providerName(), cp)
 }
 
-// providerName Provider 账号锚（缺省词形与 provider() 同源——审计面显示用了哪个账号）。
+// providerName Provider 账号锚（缺省形态与 provider() 同源——审计面显示用了哪个账号）。
 func (r *Runner) providerName() string {
 	if r == nil || r.G == nil {
 		return ""

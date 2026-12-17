@@ -1,6 +1,6 @@
 // repopush_batch.go —— repo-push 并发分支合并分诊（issue #48：单分支冲突挂死全批）。
 //
-// 根因（run 182 活体实证）：ops_bridge 把本批全部 agent/issue-N 一次交给 repo-push，
+// 根因（run 182 实际实证）：ops_bridge 把本批全部 agent/issue-N 一次交给 repo-push，
 // 连接器逐支 --no-ff 合并、遇首支内容冲突即整批中止返回 error → connectops-error →
 // 父 run 挂起（Releasing）——14 条已修成果被 1 条冲突扣留；且并发分支基线=批次开始时
 // 的 main，顺序合并时 main 已被前序分支推进，零 rebase 步骤把基线漂移直接变成内容冲突。
@@ -9,12 +9,12 @@
 //
 //	① 逐支：先在该分支 worktree 内 git rebase 基线（漂移在合并前消解；rebase 冲突
 //	   才是真内容冲突）→ 再以单支 only 调连接器合并（单支失败只影响自己）；
-//	② 冲突分诊：冲突支 defer（回评带冲突文件摘要、issue 保持 open 待下批/重修），
+//	② 冲突分诊：冲突支 defer（回帖带冲突文件摘要、issue 保持 open 待下批/重修），
 //	   其余照常 merge+push——批次不再因单支冲突挂死；
 //	③ 有 defer 且在 maxRetryLoops 内 → 回执带 retry-develop 判断词供 workflow 接 loop
 //	   （声明无该边=机械 advance 兜底，不翻转既有行为面）；超限 defer 下批。
 //
-// 边界：只在 run 锚定了本批子链（SubRuns）且声明了本地检出 dir 时接管；否则交还原
+// 边界：只在 run 锚定了本批子流程（SubRuns）且声明了本地检出 dir 时接管；否则交还原
 // ops_bridge 的单次 Invoke 路径（零翻转）。零 rebase 捷径：worktree 缺席=诚实降级，
 // 回执恒 ok=true（分诊优于挂批），defer 事实随 note/memo 如实留痕。
 package main
@@ -49,9 +49,9 @@ type repoBranchResult struct {
 	Merged    bool
 	Deferred  bool
 	Gap       bool   // #222：connector 回执成功但 commit 未落地 origin（local-only 交付缺口）
-	Skipped   bool   // #222：子链零提交（分支缺席/tip 已在基线）——无交付面
-	Reason    string // defer 因由（冲突文件摘要/显式错误——入回评与 run note）
-	SHA       string // 合并/推送落地的 commit SHA（#129——fix 回评带 SHA：零提交≠已处理，防重判据须看落地）
+	Skipped   bool   // #222：子流程零提交（分支缺席/tip 已在基线）——无交付面
+	Reason    string // defer 原因（冲突文件摘要/显式错误——入回帖与 run note）
+	SHA       string // 合并/推送落地的 commit SHA（#129——fix 回帖带 SHA：零提交≠已处理，防重复判决据须看落地）
 	Commit    string // #222：本支 tip commit（合并前取——connector 并后删本地支，事后不可再取）
 	Delivered bool   // #222：tip 已落地 origin（origin/<base> 可达或 origin/<branch> 指向同 SHA）
 }
@@ -81,7 +81,7 @@ func (b *opsRunBridge) repoPushBatch(run workflow.RunRecord, node workflow.NodeV
 	}
 	if len(branches) == 0 {
 		// 兜底：装配层拿到的 RunRecord 可能还没带 subRuns（投影滞后）——按本地检出里
-		// prefix 前缀的在制分支补全，否则父链 Releasing 会"空跑"一次 repo-push，
+		// prefix 前缀的在制分支补全，否则父流程 Releasing 会"空跑"一次 repo-push，
 		// 分支留在本地而 issue 永远关不掉（run 1079 实证：#137/#156 的 fix 提交都在
 		// agent/issue-137|156，父 run converged@Releasing 却什么都没并）。
 		branches = listIssueBranches(dir, prefix)
@@ -157,7 +157,7 @@ func (b *opsRunBridge) repoPushBatch(run workflow.RunRecord, node workflow.NodeV
 	b.reportDeployEvent(run, params)
 	b.closeLandedAfterPush(context.Background(), connectors.DispatchInterface, node, run)
 	// #222：回执续行（ok=true）——交付缺口不再靠挂起态拖延，而由引擎 converged 闸按
-	// deliveryStatus=local-only 显式落 failed+[delivery-gap]（责任缺口可见，父链 join 可计）。
+	// deliveryStatus=local-only 显式落 failed+[delivery-gap]（责任缺口可见，父流程 join 可计）。
 	b.done(run, truncateNote(note), true, decision)
 	return true
 }
@@ -169,12 +169,12 @@ func (b *opsRunBridge) repoPushOne(dir, base, branch, op string, params map[stri
 	defer cancel()
 
 	// #222：合并前取本支 tip（connector 并后会 -d 本地支/remove worktree——事后不可再取）。
-	// 分支缺席=子链零提交（失败链）——无交付面，跳过 connector（不触 retry-develop）。
+	// 分支缺席=子流程零提交（失败链）——无交付面，跳过 connector（不触 retry-develop）。
 	if tip, err := repoPushGit(ctx, dir, "rev-parse", "--verify", branch); err == nil {
 		res.Commit = strings.TrimSpace(tip)
 	} else {
 		res.Skipped = true
-		res.Reason = "子链零提交（分支缺席，无 commit 可交付）"
+		res.Reason = "子流程零提交（分支缺席，无 commit 可交付）"
 		return res
 	}
 
@@ -204,13 +204,13 @@ func (b *opsRunBridge) repoPushOne(dir, base, branch, op string, params map[stri
 	// #222 零净提交判定（rebase 后口径）：分支存在但 tip 已在基线=会话未产出改动。
 	// 但「已在本地基线」≠「已交付」——若 tip 未落地 origin（上一拍合并后 push 失败/静默
 	// no-op），先桥侧补推一次再核对：推得动=本轮无新增合并但历史提交已落地（skipped，
-	// 不算缺口）；推不动=local-only 缺口显式暴露（重试不静默冒充成功）。
+	// 不算缺口）；推不动=local-only 缺口显式暴露（重试不静默谎称成功）。
 	if cnt, err := repoPushGit(ctx, dir, "rev-list", "--count", base+".."+branch); err == nil && strings.TrimSpace(cnt) == "0" {
 		if repoPushDelivered(ctx, dir, base, branch, res.Commit) {
 			// 本支无净提交（tip 已在 origin）——无交付面；基线补推归有提交的支/connector。
 			res.Skipped = true
 			res.Commit = ""
-			res.Reason = "子链零提交（tip 已在 origin/" + base + "，无净改动可交付）"
+			res.Reason = "子流程零提交（tip 已在 origin/" + base + "，无净改动可交付）"
 			return res
 		}
 		// 上一拍已并入本地 base、push 未落地/静默失败：桥侧补推（分支证据 + 基线）。
@@ -221,7 +221,7 @@ func (b *opsRunBridge) repoPushOne(dir, base, branch, op string, params map[stri
 		if repoPushDelivered(ctx, dir, base, branch, res.Commit) {
 			res.Skipped = true
 			res.Delivered = true // 桥侧补推成功=历史提交已落地，不算缺口
-			res.Reason = "子链零净提交（上一拍合并已补推 origin/" + base + "）"
+			res.Reason = "子流程零净提交（上一拍合并已补推 origin/" + base + "）"
 			return res
 		}
 		res.Gap = true
@@ -251,9 +251,9 @@ func (b *opsRunBridge) repoPushOne(dir, base, branch, op string, params map[stri
 		// origin 落地事实判缺口（推得动=已交付；推不动=local-only 显式暴露）。
 		return repoPushKeepEvidence(ctx, dir, base, branch, res)
 	}
-	// ③ #222 交付核对分两步：connector 回执成功 ≠ 真并入基线 ≠ 真落地 origin。
+	// ③ #222 交付核对分两步：connector 回执成功 ≠ 真并入基线 ≠ 实际落地 origin。
 	// (a) 真并入：tip 必须是本地 base 的祖先（静默 no-op 的 connector 会回执成功却没合并）；
-	// (b) 真落地：tip 被 origin/<base> 包含或 origin/<branch> 指向同 SHA。
+	// (b) 实际落地：tip 被 origin/<base> 包含或 origin/<branch> 指向同 SHA。
 	// 先核对 (a)：回执成功却未并入=静默 no-op，判缺口。
 	if _, merr := repoPushGit(ctx, dir, "merge-base", "--is-ancestor", res.Commit, base); merr != nil {
 		res.Gap = true
@@ -266,7 +266,7 @@ func (b *opsRunBridge) repoPushOne(dir, base, branch, op string, params map[stri
 	if repoPushBaseAhead(ctx, dir, base) {
 		repoPushPublishBase(ctx, dir, base)
 	}
-	repoPushPublishBranch(ctx, dir, branch, res.Commit) // 分支证据面：子链 commit 有对应 origin 分支
+	repoPushPublishBranch(ctx, dir, branch, res.Commit) // 分支证据面：子流程 commit 有对应 origin 分支
 	res.Delivered = repoPushDelivered(ctx, dir, base, branch, res.Commit)
 	if !res.Delivered {
 		res.Gap = true
@@ -281,7 +281,7 @@ func (b *opsRunBridge) repoPushOne(dir, base, branch, op string, params map[stri
 	return res
 }
 
-// repoPushKeepEvidence 合并不了（冲突/失败）时的证据保全（#222）：子链 commit 必须有对应
+// repoPushKeepEvidence 合并不了（冲突/失败）时的证据保全（#222）：子流程 commit 必须有对应
 // origin 分支——即使本轮不能合并，也先把本支 tip 推到 origin（不悬在 worktree）；本地 base
 // 若已压着上一拍「已并未推」的提交，顺带补推。推不动且 origin 无该 commit 才是真交付缺口。
 func repoPushKeepEvidence(ctx context.Context, dir, base, branch string, res repoBranchResult) repoBranchResult {
@@ -302,7 +302,7 @@ func repoPushKeepEvidence(ctx context.Context, dir, base, branch string, res rep
 	return res
 }
 
-// repoPushPublishBranch 把本支 tip 推到 origin/<branch>（#222 证据面：子链 commit 必须有
+// repoPushPublishBranch 把本支 tip 推到 origin/<branch>（#222 证据面：子流程 commit 必须有
 // 对应 origin 分支——即使合并冲突也先在 origin 留支，不悬在 worktree）。幂等：远端已是
 // 该 tip=零动作；返回是否已同 SHA。
 func repoPushPublishBranch(ctx context.Context, dir, branch, commit string) bool {
@@ -367,7 +367,7 @@ func repoPushLocalMergedOnly(ctx context.Context, dir, base, commit string) bool
 	return err != nil
 }
 
-// repoPushShortSHA 短 SHA 词形（回执可读；短于 7 位原样，不编造）。
+// repoPushShortSHA 短 SHA 形态（回执可读；短于 7 位原样，不编造）。
 func repoPushShortSHA(s string) string {
 	s = strings.TrimSpace(s)
 	if len(s) > 7 {
@@ -413,15 +413,15 @@ func repoPushHasGap(results []repoBranchResult) bool {
 func repoPushPartition(results []repoBranchResult) (merged, deferred []string) {
 	for _, r := range results {
 		if r.Skipped {
-			continue // #222：零提交子链无交付面——不计合并/defer（不触 retry-develop）
+			continue // #222：零提交子流程无交付面——不计合并/defer（不触 retry-develop）
 		}
 		if r.Gap {
-			continue // #222：交付缺口单独入 note（不混入内容冲突 defer 词形）
+			continue // #222：交付缺口单独入 note（不混入内容冲突 defer 形态）
 		}
 		if r.Deferred {
 			deferred = append(deferred, r.Branch+"（"+r.Reason+"）")
 		} else {
-			merged = append(merged, r.Branch+"@"+r.SHA) // #129：SHA 随支入账（回评带落地证据）
+			merged = append(merged, r.Branch+"@"+r.SHA) // #129：SHA 随支入账（回帖带落地证据）
 		}
 	}
 	return merged, deferred
@@ -438,7 +438,7 @@ func repoPushGaps(results []repoBranchResult) []string {
 	return out
 }
 
-// repoPushSkipped 零提交子链（分支缺席/无净改动）——note 如实列数。
+// repoPushSkipped 零提交子流程（分支缺席/无净改动）——note 如实列数。
 func repoPushSkipped(results []repoBranchResult) []string {
 	var out []string
 	for _, r := range results {
@@ -535,10 +535,10 @@ func listIssueBranches(dir, prefix string) []string {
 // resolvePushParams repo-push 参数缺口上卷（#341 后续：release 判定已通、push 调用缺
 // dir/number——两键都不在节点声明里，也不该由 LLM 发明）：
 //
-//   - dir：--code-repo name=path 本地检出映射按 repo 名（声明值 → involved 词形，批触发
-//     批词形 Repository/<scope>/<repo> 无 #n 尾段也认）解析；映射缺席=保持缺席——连接器
-//     「缺 dir（本地检出位置未声明——显式缺口不猜测）」词形原样保留，不猜路径。
-//   - number：链锚 issue 号（优先级 Relations/issues → involved #n 词形 → SubRuns 数值
+//   - dir：--code-repo name=path 本地检出映射按 repo 名（声明值 → involved 形态，批触发
+//     批形态 Repository/<scope>/<repo> 无 #n 尾段也认）解析；映射缺席=保持缺席——连接器
+//     「缺 dir（本地检出位置未声明——显式缺口不猜测）」形态原样保留，不猜路径。
+//   - number：链锚 issue 号（优先级 Relations/issues → involved #n 形态 → SubRuns 数值
 //     itemKey 首个）；全缺席=保持缺席（不编造 issue 号）。
 func (b *opsRunBridge) resolvePushParams(run workflow.RunRecord, params map[string]any) {
 	if _, has := params["dir"]; !has && len(b.codeRepos) > 0 {
@@ -557,7 +557,7 @@ func (b *opsRunBridge) resolvePushParams(run workflow.RunRecord, params map[stri
 	}
 }
 
-// pushRepoName run.Involved → 仓库名（带 #n 词形走 involvedRepoIssue；批触发词形
+// pushRepoName run.Involved → 仓库名（带 #n 形态走 involvedRepoIssue；批触发形态
 // Repository/<scope>/<repo> 无 #n 尾段=取末段仓库名——repo-push 是批域 op，仓库名即解析目标）。
 func pushRepoName(involved string) string {
 	if repo, _, ok := involvedRepoIssue(involved); ok {
@@ -571,8 +571,8 @@ func pushRepoName(involved string) string {
 }
 
 // pushChainIssueNumber 链锚 issue 号解析（首命中即返回；全缺席=0 不编造）：
-// ① run.Relations.issues 在册号；② involved #<n> 词形；③ SubRuns 数值 itemKey（扇出
-// 子链键=issue 号既有词形）首个。
+// ① run.Relations.issues 在册号；② involved #<n> 形态；③ SubRuns 数值 itemKey（派发
+// 子流程键=issue 号既有形态）首个。
 func pushChainIssueNumber(run workflow.RunRecord) int64 {
 	for _, is := range run.Relations.Issues {
 		if is.Number > 0 {

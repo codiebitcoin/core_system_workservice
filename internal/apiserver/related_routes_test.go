@@ -133,7 +133,7 @@ func TestRelatedRoutesFourLegs(t *testing.T) {
 		t.Fatalf("related 应 200，得 %d: %v", code, body)
 	}
 	if body["key"] != "Task/global/req-approval-bind-user-feishu" {
-		t.Fatalf("key 词形异常: %v", body["key"])
+		t.Fatalf("key 形态异常: %v", body["key"])
 	}
 	declared, _ := body["declared"].([]any)
 	if len(declared) != 1 {

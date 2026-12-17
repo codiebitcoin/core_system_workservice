@@ -1,5 +1,5 @@
 // apply_trigger_336_test.go —— #336 待修 3：POST /v1/apply 携带结构化触发元数据 labels
-// 的 HTTP 准入（合法落 metadata.labels + apply_log，非法词形 400 拒）测试。
+// 的 HTTP 准入（合法落 metadata.labels + apply_log，非法形态 400 拒）测试。
 package apiserver
 
 import (

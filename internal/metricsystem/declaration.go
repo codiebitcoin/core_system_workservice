@@ -27,7 +27,7 @@ const (
 	PageID       = "magpie-metric"
 	OpInstall    = "install"
 	OpMetric     = "metric-query"
-	// MetricEndpoint 一键查询入口（GET；window/groupBy 查询参数与 op 入参同词形）。
+	// MetricEndpoint 一键查询入口（GET；window/groupBy 查询参数与 op 入参同形态）。
 	MetricEndpoint = "/v1/connectops/magpie/metric-query"
 	// HealthEndpoint 网关健康入口（GET）。
 	HealthEndpoint = "/v1/connectops/magpie/health"

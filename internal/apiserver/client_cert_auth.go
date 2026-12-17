@@ -24,7 +24,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/certauth"
 )
 
-// timeNow 判定时钟（包级变量——测试可拨快进验过期词形）。
+// timeNow 判定时钟（包级变量——测试可拨快进验过期形态）。
 var timeNow = time.Now
 
 // mustSetHeaderJSON 主体 JSON 化落头（marshal 失败=静默跳过——头缺席照走匿名判定拒绝）。
@@ -69,7 +69,7 @@ func WithClientCertAuth(ca *certauth.CA, rv *certauth.Revocations) Option {
 }
 
 // certSubjectInject 主体注入（innermost——mux 前最后一层）。证书认证成功时在响应头留
-// X-Core-Authenticated-By: client-cert（调试可见；不改变业务响应词形）。
+// X-Core-Authenticated-By: client-cert（调试可见；不改变业务响应形态）。
 func certSubjectInject(next http.Handler, ca *certauth.CA, rv *certauth.Revocations) http.Handler {
 	if ca == nil {
 		return next

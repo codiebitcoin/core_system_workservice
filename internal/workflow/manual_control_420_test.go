@@ -33,14 +33,14 @@ func TestManualResumeBusyLockFastReturn(t *testing.T) {
 			t.Fatalf("锁被占住时动作不应受理: %+v", out)
 		}
 		if !out.Busy {
-			t.Fatalf("锁被占住时应回 Busy 词形: %+v", out)
+			t.Fatalf("锁被占住时应回 Busy 形态: %+v", out)
 		}
 	case <-time.After(time.Second):
 		t.Fatalf("ManualResume 锁忙时 1s 未返回——HTTP handler 会被挂死（issue #420 死锁回归）")
 	}
 	close(release)
 
-	// 锁释放后重试：正常受理（respawn 派发受理词形）。
+	// 锁释放后重试：正常受理（respawn 派发受理形态）。
 	out := r.ManualResume(id, "respawn", "console-operator:carol", "")
 	if !out.Applied {
 		t.Fatalf("锁释放后 respawn 未受理: %+v", out)
@@ -48,8 +48,8 @@ func TestManualResumeBusyLockFastReturn(t *testing.T) {
 }
 
 // TestSweepStaleSuspendedBusyLockSkipsTick sweep goroutine 存活性红线：run 锁被占住时
-// SweepStaleSuspended 必须有界返回（跳过本拍），不得把 sweep goroutine 卡死——
-// prod 实证：sweep 拍静默停止（候选=0 假象），超阈 suspended run 永不收敛。
+// SweepStaleSuspended 必须有界返回（跳过本轮），不得把 sweep goroutine 卡死——
+// prod 实证：sweep 轮静默停止（候选=0 假象），超阈 suspended run 永不收敛。
 func TestSweepStaleSuspendedBusyLockSkipsTick(t *testing.T) {
 	r := mcRunLog(t, &mcSpawnCapture{})
 	_ = mcSuspendServiceRun(t, r)

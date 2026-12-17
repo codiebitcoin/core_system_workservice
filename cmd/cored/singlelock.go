@@ -1,18 +1,18 @@
 // singlelock.go —— cored 单实例锁（2026-12-04 事故后根治项）。
 //
-// 事故：某处在反复拉起 cored，实例数从 1 涨到 8 个、再到 31 个；每个实例各带一个
+// 事故：某处在反复启动 cored，实例数从 1 涨到 8 个、再到 31 个；每个实例各带一个
 // 任务调度器读同一个 sqlite 库 → 同一文档被派 N 遍（run 号涨到 9963、主机 load 442/317）。
-// 人工 kill 只是治标：杀掉 31 个，立刻又有新的被拉起。
+// 人工 kill 只是治标：杀掉 31 个，立刻又有新的被启动。
 //
 // 根治：启动即抢 `~/.dsh/cored.lock` 的排他 flock；抢不到说明**已有实例在跑**，
-// 打印持有者 pid 后**以 0 退出**（不是错误：这是守护重复拉起时的正常拒绝）。
+// 打印持有者 pid 后**以 0 退出**（不是错误：这是守护重复启动时的正常拒绝）。
 // 单实例由此在机制上成立，无论谁来拉。
 //
 // 关闭：CORE_SYSTEM_SINGLE_INSTANCE=0（排障时允许并存，默认开启）。
 //
 // #361（2026-12-08）死 pid 残留锁：锁内 pid 只是给人读的备注（锁本体是 flock，
 // 进程死时内核自动释放），但 SIGKILL 后来不及擦掉备注——人先看 pid 会误判「实例在跑」。
-// 两层配合：cored 抢到锁时把残留 pid 以 stale-lock-reaped 词形喊出来并覆盖；
+// 两层配合：cored 抢到锁时把残留 pid 以 stale-lock-reaped 形态喊出来并覆盖；
 // 优雅退出（SIGTERM/SIGINT）时 release 清空备注；SIGKILL 场景靠 start-cored.sh
 // 启动前的 stale-lock 闸删文件兜底。
 package main
@@ -79,7 +79,7 @@ func acquireSingleInstance(path string) (release func(), err error) {
 		return nil, fmt.Errorf("已有实例在跑（pid=%s，锁=%s）", holder, path)
 	}
 	// 抢到锁=锁本体已无活持有者：锁内若还有 pid，必为前一次 SIGKILL 的残留备注。
-	// 词形告警 + 覆盖（#361：不让死 pid 冒充「有实例在跑」误导运维）。
+	// 形态告警 + 覆盖（#361：不让死 pid 谎称「有实例在跑」误导运维）。
 	var staleBuf [32]byte
 	if n, _ := f.ReadAt(staleBuf[:], 0); n > 0 {
 		if stale := strings.TrimSpace(string(staleBuf[:n])); stale != "" {

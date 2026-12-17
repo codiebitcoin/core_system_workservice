@@ -1,5 +1,5 @@
-// docchain_test.go —— R-TYPE-4 docChain 判定原语表驱动测试：全命中（core:// 与 self:// 两词形）、
-// 断裂、指针缺席（缺席≠断裂）、词形不识别/根缺席=判不了、路径穿越拒绝。
+// docchain_test.go —— R-TYPE-4 docChain 判定原语表驱动测试：全命中（core:// 与 self:// 两形态）、
+// 断裂、指针缺席（缺席≠断裂）、形态不识别/根缺席=判不了、路径穿越拒绝。
 package scheme
 
 import (
@@ -38,7 +38,7 @@ func TestDocChainTable(t *testing.T) {
 		wantRoles  map[string]string // role→期望词（present|broken|absent|unjudgeable）
 	}{
 		{
-			name: "全命中-两词形混用",
+			name: "全命中-两形态混用",
 			kind: "Workflow",
 			refs: map[string]string{
 				ChainRoleConcept:  "core://concepts/workflow.md",
@@ -75,7 +75,7 @@ func TestDocChainTable(t *testing.T) {
 			wantRoles: map[string]string{ChainRoleSchemeDc: "present", ChainRoleConcept: "absent"},
 		},
 		{
-			name:  "词形不识别=判不了不断裂",
+			name:  "形态不识别=判不了不断裂",
 			kind:  "Workflow",
 			refs:  map[string]string{ChainRoleConcept: "https://example.com/x.md"},
 			roots: roots, wantDecl: true, wantBroken: 0,

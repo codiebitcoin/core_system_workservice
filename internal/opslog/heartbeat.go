@@ -12,7 +12,7 @@ import (
 
 // SessionHeartbeat session_heartbeat 表一行（ops-log.md §2 KI-003 心跳账面）：会话活性租约
 // 的 ops 侧权威投影——心跳即 upsert（进程内计数在 sessionliveness 包，DB 行=可查询面）。
-// 状态词闭合集：state=live（现势）/suspected-stall（判定态词=SuspectedStall，event.md 规则 14b
+// 状态词闭合集：state=live（当前）/suspected-stall（判定态词=SuspectedStall，event.md 规则 14b
 // ——判定词≠事件词）/long-task（长任务显式化）/healed（自愈恢复留痕）/escalated（自愈无效升级）/
 // ended（会话终结——G-08 SessionEnded 语义 DB 落点：真实会话终结信号，调度器 done 判定源）。
 type SessionHeartbeat struct {
@@ -31,7 +31,7 @@ type SessionHeartbeat struct {
 // 心跳状态词闭合集（sessionliveness/watchdog 与读面共用；词汇=agent-session.md §7）。
 const (
 	SessionStateLive           = "live"
-	SessionStateSuspectedStall = "suspected-stall" // 判定态词=SuspectedStall（下划线形=DB 词形）
+	SessionStateSuspectedStall = "suspected-stall" // 判定态词=SuspectedStall（下划线形=DB 形态）
 	SessionStateLongTask       = "long-task"
 	SessionStateHealed         = "healed"
 	SessionStateEscalated      = "escalated"

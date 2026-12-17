@@ -1,8 +1,8 @@
 // enumerate.go —— 页面枚举执行面（nodeExecute builtin page-audit/enumerate 的实现）。
 //
 // 为什么单独一个动作：daily-page-audit 的 enumerate-pages 节点原本是 unit=agent+executor=dsh，
-// 引擎没有 dsh 执行面——节点落点即空转，页面清单永远只有声明里手写的那几条。本动作把
-// 「枚举」变成真执行：起渲染面 → 打开控制台 → 从侧栏 [data-go] 与站内 #/ 链接抓路由，
+// 引擎没有 dsh 执行面——节点落点即空运行，页面清单永远只有声明里手写的那几条。本动作把
+// 「枚举」变成实际执行：起渲染面 → 打开控制台 → 从侧栏 [data-go] 与站内 #/ 链接抓路由，
 // 并把声明 routes 与抓取结果并集去重（声明=必须审计项，抓取=新页自动纳入）。
 //
 // 纪律：抓不到就显式失败（缺 baseURL/没抓到任何站内入口），不返回伪造清单；本动作只枚举，
@@ -18,7 +18,7 @@ import (
 )
 
 // crawlRoutesJS 站内路由抓取（与 Run 的内联版同源；抽成常量防两处漂移）。
-// 取侧栏 [data-go] 与 a[href^="#/"]，统一归一为 "#/..." 词形（控制台 data-go 存的是
+// 取侧栏 [data-go] 与 a[href^="#/"]，统一归一为 "#/..." 形态（控制台 data-go 存的是
 // 路由词不带斜杠，如 "home"/"workflows"——旧实现按「必须含 /」过滤，结果全被丢掉），
 // 去重保序，上限 80 条防单页炸量；外链（http(s)://）不纳入审计清单。
 const crawlRoutesJS = `(function(){var s={},out=[];
@@ -36,7 +36,7 @@ const crawlRoutesJS = `(function(){var s={},out=[];
 	return out.slice(0,80);})()`
 
 // Enumerate 枚举待审计路由（声明 ∪ 渲染面抓取；声明优先保序）。
-// 返回的每一项都是可直接交给 page-audit/run 的 routes 词形（"#/..." 或绝对 URL）。
+// 返回的每一项都是可直接交给 page-audit/run 的 routes 形态（"#/..." 或绝对 URL）。
 func Enumerate(ctx context.Context, in Input, deps Deps) ([]string, error) {
 	logf := deps.Logf
 	if logf == nil {
@@ -81,7 +81,7 @@ func Enumerate(ctx context.Context, in Input, deps Deps) ([]string, error) {
 	if err := b.Navigate(ctx, in.BaseURL, time.Duration(in.WaitMs)*time.Millisecond); err != nil {
 		return nil, fmt.Errorf("page-audit enumerate 打开控制台失败（%s）: %w", in.BaseURL, err)
 	}
-	// #390 登录页探测：渲染面被 #325/#347 认证闸拦在门外（匿名/凭据失效）→ 显式 401 词形，
+	// #390 登录页探测：渲染面被 #325/#347 认证闸拦在门外（匿名/凭据失效）→ 显式 401 形态，
 	// 不落到「路由清单为空」的下游歧义失败。
 	if lp := b.ProbeLogin(ctx); lp.Login {
 		return nil, fmt.Errorf("page-audit enumerate %w（%s）", ErrAuditAuthMissing, lp.LoginEvidence())

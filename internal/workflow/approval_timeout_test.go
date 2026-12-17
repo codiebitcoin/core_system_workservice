@@ -1,5 +1,5 @@
 // approval_timeout_test.go —— issue #26 审批挂起超时回收闸验收：
-// AwaitingApproval 挂起无 TTL 的清理（批扇出下垃圾审批在 inbox 无限堆积）——落闸锚行
+// AwaitingApproval 挂起无 TTL 的清理（批量派发下垃圾审批在 inbox 无限堆积）——落闸锚行
 // 起算超阈值 → 失败终态（缺口可见）+ approval-timeout 留痕 + notifyParent + 计数可查询；
 // 阈值内/无落闸锚行/不可解析起算点=零翻转（不误杀在途审批）。
 package workflow
@@ -41,13 +41,13 @@ func TestApprovalSuspendedTooLong(t *testing.T) {
 }
 
 // TestApprovalTimeoutGateClosesStaleSuspendedRun 超时闸闭环：闸锚挂起超阈值 → Advance
-// 落失败终态 + approval-timeout 留痕 + SuspendWhy 清空 + 计数可见；后续拍不再重复计数。
+// 落失败终态 + approval-timeout 留痕 + SuspendWhy 清空 + 计数可见；后续轮不再重复计数。
 func TestApprovalTimeoutGateClosesStaleSuspendedRun(t *testing.T) {
 	runs := NewRunLog(&RunOptions{ApprovalSuspendTimeout: time.Minute})
 	seedAdvance(t, runs, "workflows/core-workflow", "core-workflow", AwaitingApproval, RunSuspended)
 	runs.mu.Lock()
 	run := &runs.ring[len(runs.ring)-1]
-	run.SuspendWhy = SuspendSelfApprove // 自审批窗口同样受 TTL 回收（judge 死=不永久挂死）
+	run.SuspendWhy = SuspendSelfApprove // 自动审批窗口同样受 TTL 回收（judge 死=不永久挂死）
 	run.History = append(run.History, HistoryRow{From: "Planning", To: string(AwaitingApproval),
 		On: SignalSuspend, At: stampNano(time.Now().Add(-2 * time.Minute))})
 	runs.mu.Unlock()
@@ -68,7 +68,7 @@ func TestApprovalTimeoutGateClosesStaleSuspendedRun(t *testing.T) {
 	if n := runs.State().ApprovalTimedOut; n != 1 {
 		t.Fatalf("超时计数应=1: n=%d", n)
 	}
-	// 终态后续拍零动作，计数不滚。
+	// 终态后续轮零动作，计数不滚。
 	runs.Advance()
 	if n := runs.State().ApprovalTimedOut; n != 1 {
 		t.Fatalf("终态不应重复计数: n=%d", n)

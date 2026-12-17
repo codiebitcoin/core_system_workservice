@@ -1,6 +1,6 @@
 /* issue142-level-tabs.test.mjs —— #157 收口回归（原 #142 tab 行硬约束随 tab 退役改写）：
  * ① [data-level-tabs] / level-tab 整排退场——渲染后的 shellHtml 顶栏零 tab 元素；
- * ② 工作台切换入口收进品牌行下拉（data-workbench-menu），按钮词形反映当前工作台；
+ * ② 工作台切换入口收进品牌行下拉（data-workbench-menu），按钮形态反映当前工作台；
  * ③ 页面名/面包屑永不进切换入口（继承 #142 硬约束）——main.js 不再调 crumbLabel；
  * ④ #138 双标题退场：页面名只由屏内 screenHead 出一份。
  * 源码断言（与 issue116-nav.test.mjs 同族）：隔离作用域求值，不引 jsdom/不触发挂载副作用。 */
@@ -41,10 +41,10 @@ test('#157 顶栏零 level-tab 元素（shellHtml 渲染后断言）', () => {
   assert.ok(topbar[0].includes('topbar-right'), 'topbar 仅保留右侧连接灯/语言切换');
 });
 
-test('#157 工作台切换收进品牌行下拉：按钮词形 + 菜单容器在场', () => {
+test('#157 工作台切换收进品牌行下拉：按钮形态 + 菜单容器在场', () => {
   const html = shell();
   assert.ok(html.includes('data-workbench-toggle'), '品牌行切换按钮在场');
-  assert.ok(html.includes('data-workbench-label'), '当前工作台词形位在场');
+  assert.ok(html.includes('data-workbench-label'), '当前工作台形态位在场');
   assert.ok(html.includes('data-workbench-menu'), '下拉菜单容器在场');
   assert.ok(html.includes('aria-expanded="false"'), '下拉初始收起');
   assert.match(MAIN, /const WORKBENCH_LABEL = Object\.freeze\(\{ sys: '系统工作台', devops: 'devops 工作台'/);
@@ -53,13 +53,13 @@ test('#157 工作台切换收进品牌行下拉：按钮词形 + 菜单容器在
   assert.match(MAIN, /navTree\(\)\.map\(/, '菜单唯一数据源=一级 NAV_TREE');
 });
 
-test('#157 页面名/深链词形不进切换入口（#142 硬约束继承）', () => {
+test('#157 页面名/深链形态不进切换入口（#142 硬约束继承）', () => {
   assert.ok(!MAIN.includes('crumbLabel('), 'main.js 不应再调用 crumbLabel');
   assert.ok(!MAIN.includes('data-topbar-crumb'), '顶栏面包屑节点应退场');
   const menuSrc = MAIN.match(/function workbenchMenuItemsHtml\(\) \{[\s\S]*?\n\}/);
   assert.ok(menuSrc, '菜单项源码应可定位');
   for (const pageLabel of ['SRE 服务监控', '运行详情', '文档编辑器', '任务详情', '工作流']) {
-    assert.ok(!menuSrc[0].includes(pageLabel), '页面级词形混入下拉菜单: ' + pageLabel);
+    assert.ok(!menuSrc[0].includes(pageLabel), '页面级形态混入下拉菜单: ' + pageLabel);
   }
 });
 

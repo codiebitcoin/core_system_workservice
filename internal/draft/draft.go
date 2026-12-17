@@ -1,9 +1,9 @@
 // Package draft 草稿缓存——编辑的家（core_design/concepts/apply.md §1/§6 rule 6）：
-// 代改代审的改动先落草稿，不触碰文档面（无 Revision/无事件）；apply 落库那一刻才算数。
+// 代改代审的改动先落草稿，不触碰文档面（无 Revision/无事件）；apply 入库那一刻才算数。
 // 落点：进程内存为底（单进程单写者）；持久化面可选装配（Persistence）——--ops-db 持久化
-// 部署时落稿/弃稿写穿 ops DB draft 表 + 启动恢复（ops-log.md §2），缺省纯内存语义不变。
+// 部署时写入/弃稿写穿 ops DB draft 表 + 启动恢复（ops-log.md §2），缺省纯内存语义不变。
 // 语义锚：草稿可查/可弃，apply 后清空；同对象键覆盖=最新代改稿；baseResourceVersion=
-// 落稿时读到的文档面版本（apply-draft 的乐观锁期望值，冲突保留草稿待重整）。
+// 写入时读到的文档面版本（apply-draft 的乐观锁期望值，冲突保留草稿待重整）。
 package draft
 
 import (
@@ -32,7 +32,7 @@ var (
 
 // Persistence 草稿持久化面（消费方接口）：draft 包不依赖具体存储——由装配方注入实现
 // （v1 落点=ops DB draft 表，ops-log.md §2；本包与存储实现保持叶子解耦，映射在装配层）。
-// 语义=写穿缓存：Put/Delete 先持久化后落内存（持久化成功才算落稿成功——重启恢复不丢稿）。
+// 语义=写穿缓存：Put/Delete 先持久化后落内存（持久化成功才算写入成功——重启恢复不丢稿）。
 type Persistence interface {
 	// PutDraft 写穿一条草稿（upsert，同键覆盖；CreatedAt 定格由调用方保证）。
 	PutDraft(d *Draft) error
@@ -48,19 +48,19 @@ type Options struct {
 	Persistence Persistence
 }
 
-// Draft 一条待确认的代改稿（草稿不是文档面：落库前无 Revision 语义，BaseRV 只是依据版本）。
+// Draft 一条待确认的代改稿（草稿不是文档面：入库前无 Revision 语义，BaseRV 只是依据版本）。
 type Draft struct {
 	Kind         string
 	Scope        string
 	Name         string
 	Content      []byte // 文档原文（yaml 或 md+frontmatter），apply 时按存储层语义解析
-	FieldManager string // 代改者（落稿溯源；apply 落库时另按写路径 rule 2 校验其自身 fieldManager）
+	FieldManager string // 代改者（写入溯源；apply 入库时另按写路径 rule 2 校验其自身 fieldManager）
 	ReasonRef    string // 指向 DriftReport/Event/工单（审计回链）
 	Summary      string // LLM 中文小结（session.md §4：改了什么/为什么/影响——人话，不是裸 diff）
-	BaseRV       int64  // 落稿所基于的文档面 resourceVersion（0=预期创建）
+	BaseRV       int64  // 写入所基于的文档面 resourceVersion（0=预期创建）
 	// Anchor 同源锚（req-proposal-discuss-and-reapply）：这份稿属于哪条来源意图（如
 	// Proposal/<scope>/<name>）；空=按对象键 kind/scope/name 退化。同 anchor 多稿 apply 前
-	// 必须收敛为一份——supersede 显式作废或 kept 稿落库时写路径自动作废。
+	// 必须收敛为一份——supersede 显式作废或 kept 稿入库时写路径自动作废。
 	Anchor string
 	// SupersededBy 非空=已作废（stale）：保留稿的对象键（物理保留可审计，apply 面 409 拒绝）。
 	SupersededBy    string
@@ -92,8 +92,8 @@ func (d *Draft) AnchorKey() string {
 // Stale 已作废稿（supersededBy 非空）——apply 面据此 409，读面据此显示「已作废」。
 func (d *Draft) Stale() bool { return d != nil && d.SupersededBy != "" }
 
-// valid 键全 + 无主拒绝 + 空稿拒绝（空草稿无落库意义——apply.md rule 1「空草稿=无操作」
-// 的反向闸门：落稿面直接拒绝无内容的稿，apply 面的 noop 只来自「稿与面一致」）。
+// valid 键全 + 无主拒绝 + 空稿拒绝（空草稿无入库意义——apply.md rule 1「空草稿=无操作」
+// 的反向闸门：写入面直接拒绝无内容的稿，apply 面的 noop 只来自「稿与面一致」）。
 func (d *Draft) valid() bool {
 	return d.Kind != "" && d.Scope != "" && d.Name != "" &&
 		d.FieldManager != "" && len(d.Content) > 0
@@ -125,8 +125,8 @@ func NewStore(opts *Options) *Store {
 	return s
 }
 
-// Put 落稿（upsert）：同对象键覆盖=最新代改稿。首次落稿定格 CreatedAt，覆盖只动 UpdatedAt。
-// 持久化面在位时先写穿后落内存（持久化失败=落稿失败、内存不动——可见即已持久）。
+// Put 写入（upsert）：同对象键覆盖=最新代改稿。首次写入定格 CreatedAt，覆盖只动 UpdatedAt。
+// 持久化面在位时先写穿后落内存（持久化失败=写入失败、内存不动——可见即已持久）。
 func (s *Store) Put(d *Draft) error {
 	return s.put(d, false)
 }
@@ -147,7 +147,7 @@ func (s *Store) put(d *Draft, ifAbsent bool) error {
 		return ErrAlreadyStaged
 	}
 	now := time.Now().UTC()
-	// 新落稿=重新激活：同一对象键再次落稿是新一轮编辑意图，旧的 superseded 留痕不阻止
+	// 新写入=重新激活：同一对象键再次写入是新一轮编辑意图，旧的 superseded 留痕不阻止
 	// 用户改完再 apply；需要长期作废的稿由 anchor supersede 在 apply 前后重新标回。
 	d.SupersededBy = ""
 	d.SupersededAt = time.Time{}
@@ -166,14 +166,14 @@ func (s *Store) put(d *Draft, ifAbsent bool) error {
 	d.UpdatedAt = now
 	if s.p != nil {
 		if err := s.p.PutDraft(d.clone()); err != nil {
-			return fmt.Errorf("draft: 写穿落稿: %w", err)
+			return fmt.Errorf("draft: 写穿写入: %w", err)
 		}
 	}
 	s.m[d.key()] = d.clone()
 	return nil
 }
 
-// Get 读单条草稿（含正文）；无稿 → ErrNoDraft。
+// Get 读单条草稿（含正文）；无草稿 → ErrNoDraft。
 func (s *Store) Get(kind, scope, name string) (*Draft, error) {
 	if s == nil {
 		return nil, ErrNoStore
@@ -202,7 +202,7 @@ func (s *Store) List() []*Draft {
 	return out
 }
 
-// Delete 弃稿（人裁不通过=弃；apply 成功后也走本方法清空——apply.md rule 6）。无稿 → ErrNoDraft。
+// Delete 弃稿（人裁不通过=弃；apply 成功后也走本方法清空——apply.md rule 6）。无草稿 → ErrNoDraft。
 func (s *Store) Delete(kind, scope, name string) error {
 	return s.DeleteAt(kind, scope, name, time.Time{})
 }
@@ -291,7 +291,7 @@ func (s *Store) Supersede(anchor, keepKind, keepScope, keepName, by, reason stri
 		nd.UpdatedAt = now
 		if s.p != nil {
 			if err := s.p.PutDraft(nd.clone()); err != nil {
-				// 已写穿的稿保持持久；本次返回已完成部分，失败如实上抛（缓存可重建，不静默）。
+				// 已写穿的稿保持持久；本次返回已完成部分，失败如实上报（缓存可重建，不静默）。
 				return len(out), out, fmt.Errorf("draft: 写穿作废 %s: %w", k, err)
 			}
 		}

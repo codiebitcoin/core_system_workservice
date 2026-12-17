@@ -48,7 +48,7 @@ func TestBuildDocSixCriteriaSameTable(t *testing.T) {
 	agent := approvalVerdictDoc(workflow.RunRecord{Run: 46}, "Workflow/global/doc-apply", approvalJudgeDocName(46),
 		workflow.ApprovalPolicy{AutoCriteria: "准则", MaxRiskLevel: "low"}, "approve",
 		workflow.ApprovalVerdict{Granted: true, Risk: "low", Criteria: crit}, "标题")
-	// 同表判定：两路文档解析出的六判据词形必须一致（不比缩进字面——两文档前缀缩进不同）。
+	// 同表判定：两路文档解析出的六判据形态必须一致（不比缩进字面——两文档前缀缩进不同）。
 	hg, ag := parseCritRows(human), parseCritRows(agent)
 	if len(hg) != len(crit) || len(ag) != len(crit) {
 		t.Fatalf("自批/人审判决文档六判据项数不等: human=%v agent=%v", hg, ag)
@@ -63,7 +63,7 @@ func TestBuildDocSixCriteriaSameTable(t *testing.T) {
 	}
 }
 
-// TestBuildDocSixCriteriaPendingFallback 人审判决文本无逐项词形时填「人审待判」占位。
+// TestBuildDocSixCriteriaPendingFallback 人审判决文本无逐项形态时填「人审待判」占位。
 func TestBuildDocSixCriteriaPendingFallback(t *testing.T) {
 	doc := buildDoc(workflow.RunRecord{Run: 47}, "Workflow/global/doc-apply", "docdiff-x-run47",
 		"（待批稿缺席）", "", "")

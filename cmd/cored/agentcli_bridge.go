@@ -1,28 +1,28 @@
-// agentcli_bridge.go —— openai CLI agent 会话拉起桥（issue #324 feat(agent)——agent 执行
+// agentcli_bridge.go —— openai CLI agent 会话启动桥（issue #324 feat(agent)——agent 执行
 // 单元支持 openai CLI（codex 类）作为 LLM provider；service 桥同族范式）。
 //
 // 链路（固定载荷零 shell 拼接、loopback、超时 5s——service/plan 桥同红线）：
 //
 //	① run 落 provider=openai-cli 的 unit=agent 节点 → RunLog 挂起（suspendWhy=agent-cli）
-//	   + 拉起请求 → 本桥 SpawnAgentCLI：拉起投影落账（AgentCLISpawnLog.Dispatch）→ 异步
+//	   + 启动请求 → 本桥 SpawnAgentCLI：启动投影入库（AgentCLISpawnLog.Dispatch）→ 异步
 //	   POST 宿主桥（CORE_SYSTEM_AGENTCLI_SPAWN_ADDR，缺席回退 CORE_SYSTEM_SERVICE_SPAWN_ADDR）
-//	   拉起 openai CLI 子进程会话；
+//	   启动 openai CLI 子进程会话；
 //	② 宿主回执 {status, pid, sessionId, loginUrl} → 会话锚/登录 URL 回填（AttachSession
-//	   ——CLI sessionId 优先，缺席=pid:<n> 降级锚 G-08 同词形）；loginUrl 非空=宿主侧检测到
+//	   ——CLI sessionId 优先，缺席=pid:<n> 降级锚 G-08 同形态）；loginUrl 非空=宿主侧检测到
 //	   未登录已触发登录流程——run 事件流 OpenAILoginRequired 已由宿主发布（本桥只落投影
 //	   透出锚）
 //	③ 完成面：CLI 会话退出后宿主经注入面发布 OpenAICLISessionCompleted（[decision:词] 随
-//	   Decision 携带）→ hub 转发本桥 AgentCLISignal：翻拉起投影终态 → 转交
+//	   Decision 携带）→ hub 转发本桥 AgentCLISignal：翻启动投影终态 → 转交
 //	   RunLog.AgentCLISignal 续行（携带会话锚，history 行回填真实会话锚——G-08 口径）。
 //
 // 登录超时闸（#299 不空等——issue 需求 1④）：登录等待超阈值（缺省 20min=agent-cli 挂起
 // 闸同窗；CORE_SYSTEM_AGENTCLI_LOGIN_TIMEOUT 可配）本桥直接调 RunLog.AgentCLILoginTimeout
-// 落失败终态（Note=「等待 openai 登录超时」显式因由）——宿主轮询无回执不永久挂起。
-// CLI 缺席/拉起不可达：投影显式 failed（failureEdge=cli-absent|spawn-error），随后的挂起
+// 落失败终态（Note=「等待 openai 登录超时」显式原因）——宿主轮询无回执不永久挂起。
+// CLI 缺席/启动不可达：投影显式 failed（failureEdge=cli-absent|spawn-error），随后的挂起
 // 超时闸兜底落终态（缺口可见不静默，R-ENG-15）。
 //
 // 边界：仅当 CORE_SYSTEM_AGENTCLI_SPAWN_ADDR 显式配置时挂接（runOpts.OpenAICLISpawns 非零
-// 才有挂起面——缺席=零翻转，openai-cli 词形节点照旧纯查表推进）。出站不执行任何命令，
+// 才有挂起面——缺席=零翻转，openai-cli 形态节点照旧纯查表推进）。出站不执行任何命令，
 // 命令由宿主侧配置（service 桥同红线）；token/凭据零明文——宿主侧按 secret 引用解析。
 package main
 
@@ -46,7 +46,7 @@ import (
 // agent-cli 挂起闸同窗；轮询期也在本窗内计）。
 const agentCLILoginTimeoutDefault = 20 * time.Minute
 
-// agentCLIBridge openai CLI 拉起桥（workflow.AgentCLISpawner + workflow.AgentCLISignalSink
+// agentCLIBridge openai CLI 启动桥（workflow.AgentCLISpawner + workflow.AgentCLISignalSink
 // 双能力实现——cored 装配层注入 RunOptions.OpenAICLISpawns / TriggerHub.BindAgentCLISignals）。
 type agentCLIBridge struct {
 	spawns *workflow.AgentCLISpawnLog
@@ -66,7 +66,7 @@ func (b *agentCLIBridge) RetireStaleAgentCLISpawn(run int64, node string) bool {
 	return b.spawns.RetireStaleAgentCLISpawn(run, node)
 }
 
-// newAgentCLIBridge 构建拉起桥（addr 为空=零翻转不挂接——main.go 闸面判）。
+// newAgentCLIBridge 构建启动桥（addr 为空=零翻转不挂接——main.go 闸面判）。
 func newAgentCLIBridge(spawns *workflow.AgentCLISpawnLog, runs *workflow.RunLog, addr string, logf func(string, ...any)) *agentCLIBridge {
 	addr = strings.TrimSpace(addr)
 	if addr != "" && !strings.HasPrefix(addr, "http://") && !strings.HasPrefix(addr, "https://") {
@@ -117,8 +117,8 @@ func (b *agentCLIBridge) probeBridge() (string, error) {
 	return addr, nil
 }
 
-// SpawnAgentCLI 实现 workflow.AgentCLISpawner（非阻塞：拉起投影与桥投递均在 goroutine 内
-// 落账——探测先行，不可达时不落 started 空壳直接 spawn-error，#247 service 桥同范式）。
+// SpawnAgentCLI 实现 workflow.AgentCLISpawner（非阻塞：启动投影与桥投递均在 goroutine 内
+// 入库——探测先行，不可达时不落 started 空壳直接 spawn-error，#247 service 桥同范式）。
 func (b *agentCLIBridge) SpawnAgentCLI(run workflow.RunRecord, node workflow.NodeView) {
 	req := workflow.AgentCLISpawnRecord{
 		Run: run.Run, Workflow: run.Workflow, Node: node.Name, Phase: node.Phase,
@@ -142,7 +142,7 @@ func (b *agentCLIBridge) SpawnAgentCLI(run workflow.RunRecord, node workflow.Nod
 		}
 		rec := b.spawns.Dispatch(req)
 		if rec.Seq == 0 {
-			return // 单飞命中（在途拉起已在账）
+			return // 单飞命中（在途启动已在账）
 		}
 		payload := map[string]any{
 			"spawnSeq": rec.Seq, "workflow": rec.Workflow, "run": rec.Run,
@@ -174,7 +174,7 @@ func (b *agentCLIBridge) SpawnAgentCLI(run workflow.RunRecord, node workflow.Nod
 			// 桥不可达：投影显式 failed（failureEdge=spawn-error）——缺口可见不静默，
 			// 挂起超时闸兜底落终态。
 			b.spawns.RecordSpawnError(req, "spawn-error", err.Error())
-			b.logf("agent-cli 桥调用失败（workflow=%s run=%d node=%s）: %v——拉起投影显式 failed，挂起超时闸兜底", rec.Workflow, rec.Run, rec.Node, err)
+			b.logf("agent-cli 桥调用失败（workflow=%s run=%d node=%s）: %v——启动投影显式 failed，挂起超时闸兜底", rec.Workflow, rec.Run, rec.Node, err)
 			return
 		}
 		defer resp.Body.Close()
@@ -193,7 +193,7 @@ func (b *agentCLIBridge) SpawnAgentCLI(run workflow.RunRecord, node workflow.Nod
 		}
 		loginURL := strings.TrimSpace(ack.LoginURL)
 		if loginURL != "" {
-			// 登录 URL 透出锚随投影落账（run 视图/事件流同源展示）；登录等待超时簿记
+			// 登录 URL 透出锚随投影入库（run 视图/事件流同源展示）；登录等待超时簿记
 			// 从本回执起算（#299 不空等——超阈值显式失败终态）。
 			b.mu.Lock()
 			b.noteLoginWait(rec.Run, rec.Node)
@@ -216,12 +216,12 @@ func (b *agentCLIBridge) noteLoginWait(run int64, node string) {
 	b.loginWaits[loginWaitKey(run, node)] = time.Now()
 }
 
-// loginWaitKey run+node 簿记键（与投影定位同词形）。
+// loginWaitKey run+node 簿记键（与投影定位同形态）。
 func loginWaitKey(run int64, node string) string { return fmt.Sprintf("%d:%s", run, node) }
 
 // LoginWaitOverdue 登录等待超时扫描（宿主挂起闸兜底的显式化前置——宿主回执
 // loginRequired/loginUrl 后超阈值仍未收到完成信号 → 显式失败终态「等待 openai 登录超时」，
-// 不空等 20min 挂起超时的笼统词形）。返回本拍收口的 (run,node) 清单；返回后簿记清除。
+// 不空等 20min 挂起超时的笼统形态）。返回本轮收口的 (run,node) 清单；返回后簿记清除。
 // runs 缺席=零扫描（装配序防御）。
 func (b *agentCLIBridge) LoginWaitOverdue() [][2]any {
 	b.mu.Lock()
@@ -298,11 +298,11 @@ func (b *agentCLIBridge) AgentCLISignal(rec workflow.TriggerRecord, session stri
 	if rec.Level == "error" || rec.Level == "fatal" {
 		status = workflow.SpawnAgentCLIFailed // 失败退出：run 保持挂起（缺口可见）
 	}
-	// 会话锚（CLI sessionId 优先，缺席=pid:<n> 降级锚——G-08 同词形）随续行行回填。
-	// hub 转发入口无锚（进程内 handoff 面不落 TriggerRecord），锚权威=拉起投影回执。
+	// 会话锚（CLI sessionId 优先，缺席=pid:<n> 降级锚——G-08 同形态）随续行行回填。
+	// hub 转发入口无锚（进程内 handoff 面不落 TriggerRecord），锚权威=启动投影回执。
 	_, sess, ok := b.spawns.MarkCompleted(runN, node, status)
 	if !ok {
-		b.logf("agent-cli 桥完成信号无在途拉起（workflow=%s run=%d node=%s——重复信号或投影已挤出，noop）", name, runN, node)
+		b.logf("agent-cli 桥完成信号无在途启动（workflow=%s run=%d node=%s——重复信号或投影已挤出，noop）", name, runN, node)
 		return
 	}
 	if sess == "" && session != "" {

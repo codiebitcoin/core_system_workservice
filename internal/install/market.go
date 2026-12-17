@@ -1,6 +1,6 @@
-// market.go —— #416 component-install 执行面：market 条目→下载→落位→落账。
+// market.go —— #416 component-install 执行面：market 条目→下载→落位→入库。
 //
-// 词形（requires）：
+// 形态（requires）：
 //
 //	requires:
 //	  - {type: component, from: market, key: connectops-codex}
@@ -8,15 +8,15 @@
 // 全链四步（每步落 Step 回执，失败不静默——与 cli/connectOps 安装同口径）：
 //  1. market-lookup：GET fio_market index.json（缺省 raw.githubusercontent 主分支），
 //     按 key 查条目（name 精确匹配）；查无=显式 failed（不猜来源）。
-//  2. download：git clone 条目 package（github.<owner>/<repo> 词形）到 CloneRoot；
+//  2. download：git clone 条目 package（github.<owner>/<repo> 形态）到 CloneRoot；
 //     查无本地仓=clone、已有=.git fetch+pull --ff-only（幂等，ensureClone 同面）。
 //  3. 落位：
 //     - scheme/声明对象：组件仓 service.yaml spec.objects 逐份经 cored POST /v1/apply
-//     进 scheme 装配面（复用 connectOps install 的 applyObjects 词形）；
+//     进 scheme 装配面（复用 connectOps install 的 applyObjects 形态）；
 //     - CLI 依赖树：组件 scheme requires 里的 cli/auth 依赖树逐项安装——复用 #406
-//     install-cli 词形（Installer.Run 递归），树形展开逐项回执（connectops-codex 的
+//     install-cli 形态（Installer.Run 递归），树形展开逐项回执（connectops-codex 的
 //     codex→gotty→tmux 树是首个实弹样例）。
-//  4. 落账：安装台账（LedgerRecord：何时/装了什么/哪来的）追加写 JSONL
+//  4. 入库：安装登记表（LedgerRecord：何时/装了什么/哪来的）追加写 JSONL
 //     （缺省 ~/.dsh/install-ledger.jsonl）——幂等审计面，装配层 HasComponent 探活消费。
 package install
 
@@ -39,7 +39,7 @@ import (
 // DefaultMarketIndexURL fio_market 索引缺省地址（#416 验收锚）。
 const DefaultMarketIndexURL = "https://raw.githubusercontent.com/friddle-self-recursive-agent/fio_market/main/index.json"
 
-// MarketItem index.json 条目投影（index.schema.md 同词形；serves=#416 新增意图标签）。
+// MarketItem index.json 条目投影（index.schema.md 同形态；serves=#416 新增意图标签）。
 type MarketItem struct {
 	Name        string   `json:"name" yaml:"name"`
 	Category    string   `json:"category" yaml:"category"`
@@ -109,7 +109,7 @@ func LookupComponent(idx *MarketIndex, key string) *MarketItem {
 type OptionsComponent struct {
 	IndexURL   string       // market index.json 地址（缺省 DefaultMarketIndexURL）
 	HTTP       *http.Client // 索引拉取 client（nil=15s 超时）
-	LedgerPath string       // 安装台账 JSONL 路径（缺省 ~/.dsh/install-ledger.jsonl）
+	LedgerPath string       // 安装登记表 JSONL 路径（缺省 ~/.dsh/install-ledger.jsonl）
 	Now        func() time.Time
 }
 
@@ -118,13 +118,13 @@ func (in *Installer) componentOpts() OptionsComponent {
 	return OptionsComponent{IndexURL: in.opt.IndexURL, HTTP: in.opt.HTTP, LedgerPath: in.opt.LedgerPath, Now: in.opt.Now}
 }
 
-// MarketLedgerRecord 安装台账一行（何时/装了什么/哪来的——审计面）。#430 machine 维度：
+// MarketLedgerRecord 安装登记表一行（何时/装了什么/哪来的——审计面）。#430 machine 维度：
 // Provider/Machine 字段——remote 型安装/探活留痕时记下目标 machine Provider 名与端点
 // （缺席=非 machine 维度安装，零翻转）。
 type MarketLedgerRecord struct {
 	At       string   `json:"at"`                 // RFC3339
 	Key      string   `json:"key"`                // market 条目名
-	Kind     string   `json:"kind"`               // component-install（执行面词形）
+	Kind     string   `json:"kind"`               // component-install（执行面形态）
 	Package  string   `json:"package"`            // 来源仓（github.<owner>/<repo>）
 	Version  string   `json:"version"`            // 条目版本
 	Digest   string   `json:"digest,omitempty"`   // 条目 digest（在账即存）
@@ -134,7 +134,7 @@ type MarketLedgerRecord struct {
 	Machine  string   `json:"machine,omitempty"`  // #430：machine 端点（ssh://…——对账探活面）
 }
 
-// LedgerAppend 追加一条台账（路径缺省 ~/.dsh/install-ledger.jsonl；目录自动创建）。
+// LedgerAppend 追加一条登记表（路径缺省 ~/.dsh/install-ledger.jsonl；目录自动创建）。
 func LedgerAppend(path string, rec MarketLedgerRecord) (string, error) {
 	if strings.TrimSpace(path) == "" {
 		path = DefaultLedgerPath()
@@ -157,7 +157,7 @@ func LedgerAppend(path string, rec MarketLedgerRecord) (string, error) {
 	return path, nil
 }
 
-// DefaultLedgerPath 台账缺省路径（~/.dsh/install-ledger.jsonl）。
+// DefaultLedgerPath 登记表缺省路径（~/.dsh/install-ledger.jsonl）。
 func DefaultLedgerPath() string {
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
 		return filepath.Join(home, ".dsh", "install-ledger.jsonl")
@@ -165,7 +165,7 @@ func DefaultLedgerPath() string {
 	return "install-ledger.jsonl"
 }
 
-// LedgerContains 台账在账判定（#416 HasComponent 探活的缺省实现——key+package 命中即在账）。
+// LedgerContains 登记表在账判定（#416 HasComponent 探活的缺省实现——key+package 命中即在账）。
 func LedgerContains(path, key string) bool {
 	if strings.TrimSpace(path) == "" {
 		path = DefaultLedgerPath()
@@ -186,7 +186,7 @@ func LedgerContains(path, key string) bool {
 	return false
 }
 
-// installComponent #416 component 型执行面：market-lookup→download→落位→落账。
+// installComponent #416 component 型执行面：market-lookup→download→落位→入库。
 func (in *Installer) installComponent(ctx context.Context, rep *Report, r scheme.RequireDecl) {
 	key := strings.TrimSpace(r.Key)
 	if key == "" {
@@ -228,11 +228,11 @@ func (in *Installer) installComponent(ctx context.Context, rep *Report, r scheme
 	lookup.Detail = item.Package + " " + item.Version
 	rep.Steps = append(rep.Steps, lookup)
 
-	// ② download（git clone；release tar 词形=条目 digest 在账后的后续扩展，现期 clone 为主通路）
+	// ② download（git clone；release tar 形态=条目 digest 在账后的后续扩展，现期 clone 为主通路）
 	repo := scheme.NormalizeGithubRepo(item.Package)
 	if repo == "" {
 		rep.Steps = append(rep.Steps, Step{Kind: "clone", Target: item.Package, Status: "failed",
-			Detail: "条目 package 不是 github.<owner>/<repo> 词形——下载无从落位"})
+			Detail: "条目 package 不是 github.<owner>/<repo> 形态——下载无从落位"})
 		return
 	}
 	dir := filepath.Join(in.opt.CloneRoot, lastSeg(repo))
@@ -248,7 +248,7 @@ func (in *Installer) installComponent(ctx context.Context, rep *Report, r scheme
 	clone.Detail = truncate(string(out), 240)
 	rep.Steps = append(rep.Steps, clone)
 
-	// ③a 落位：scheme/声明对象 → 装配面（cored apply——复用 connectOps install 词形）
+	// ③a 落位：scheme/声明对象 → 装配面（cored apply——复用 connectOps install 形态）
 	if mf, mfErr := ReadServiceManifest(filepath.Join(dir, "service.yaml")); mfErr == nil {
 		if in.opt.MarketItem != nil {
 			in.build(ctx, rep, dir, mf)
@@ -275,10 +275,10 @@ func (in *Installer) installComponent(ctx context.Context, rep *Report, r scheme
 			Detail: "组件仓无 service.yaml（" + mfErr.Error() + "）——对象落位跳过"})
 	}
 
-	// ③b 落位：CLI 依赖树逐项安装（#406 install-cli 词形递归——codex→gotty→tmux 树逐项回执）
+	// ③b 落位：CLI 依赖树逐项安装（#406 install-cli 形态递归——codex→gotty→tmux 树逐项回执）
 	if deps := RequiresFromDir(dir); len(deps) > 0 {
 		rep.Steps = append(rep.Steps, Step{Kind: "requires-tree", Target: key,
-			Action: fmt.Sprintf("依赖树 %d 项逐项安装（install-cli 同词形）", len(deps)), Status: "done",
+			Action: fmt.Sprintf("依赖树 %d 项逐项安装（install-cli 同形态）", len(deps)), Status: "done",
 			Detail: depsWord(deps)})
 		depRep, err := in.Run(ctx, deps)
 		if depRep != nil {
@@ -291,7 +291,7 @@ func (in *Installer) installComponent(ctx context.Context, rep *Report, r scheme
 		}
 	}
 
-	// ④ 落账（安装台账：何时/装了什么/哪来的）
+	// ④ 入库（安装登记表：何时/装了什么/哪来的）
 	now := co.Now
 	if now == nil {
 		now = time.Now
@@ -320,8 +320,8 @@ func (in *Installer) lookupMarket(ctx context.Context, indexURL, key string) (*M
 	return LookupComponent(idx, key), nil
 }
 
-// ensureCloneHTTPS https 词形 clone（市场条目走 https 公库；ensureClone 的 ssh 词形保留给
-// connectOps 私仓通路——两词形不混用）。
+// ensureCloneHTTPS https 形态 clone（市场条目走 https 公库；ensureClone 的 ssh 形态保留给
+// connectOps 私仓通路——两形态不混用）。
 func (in *Installer) ensureCloneHTTPS(ctx context.Context, dir, repo string) ([]byte, error) {
 	if st, err := os.Stat(filepath.Join(dir, ".git")); err == nil && st.IsDir() {
 		if out, err := in.opt.Runner(ctx, dir, "git", "fetch", "--all", "--prune"); err != nil {

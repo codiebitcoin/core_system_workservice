@@ -45,7 +45,7 @@ func w6RuleDir(t *testing.T) string {
 func TestW6RulePromptGatesAndDirectB(t *testing.T) {
 	src := RulePromptSource{DocsRoot: w6RuleDir(t)}
 	node := workflow.NodeView{Name: "batch-judge", GlobalRuleRefs: []string{"rule/rule_eng", "rule/issue-judge"}}
-	sys, err := JudgeSystemPromptWithRules("你是批量合判 judge。", node, src)
+	sys, err := JudgeSystemPromptWithRules("你是批量研判 judge。", node, src)
 	if err != nil {
 		t.Fatalf("规则注入不应失败: %v", err)
 	}
@@ -58,21 +58,21 @@ func TestW6RulePromptGatesAndDirectB(t *testing.T) {
 			t.Errorf("prompt 缺关键判据 %q", want)
 		}
 	}
-	if !strings.HasPrefix(sys, "你是批量合判 judge。") {
+	if !strings.HasPrefix(sys, "你是批量研判 judge。") {
 		t.Fatalf("原 system prompt 应保留在前: %s", sys[:80])
 	}
 }
 
 // TestJudgePromptCarriesBugFirstDocRule #448（R-DOC-12 单测锚）：Runner.judgePromptWithRules
-// 在规则正文注入后追加文档先行规则词形与文档分层规则词形——判定 agent 拿到的 system prompt
+// 在规则正文注入后追加文档先行规则形态与文档分层规则形态——判定 agent 拿到的 system prompt
 // 必须含修法顺序（先文档后代码）、提单口径（设计文档核对结果）与判仓分层（R-ENG-23/R-DOC-5）。
 func TestJudgePromptCarriesBugFirstDocRule(t *testing.T) {
 	r := &Runner{G: &Generator{Logf: func(string, ...any) {}}}
-	// issue-judge 正文经 docsRoot 注入（w6 既有 fixture）；#448 规则词形随 prompt 常驻不依赖该正文。
+	// issue-judge 正文经 docsRoot 注入（w6 既有 fixture）；#448 规则形态随 prompt 常驻不依赖该正文。
 	ruleSrc := w6RuleDir(t)
 	t.Setenv("CORE_DOCS_ROOT", ruleSrc)
 	node := workflow.NodeView{Name: "batch-judge", GlobalRuleRefs: []string{"rule/rule_eng", "rule/issue-judge"}}
-	sys, err := r.judgePromptWithRules(context.Background(), "你是批量合判 judge。", node)
+	sys, err := r.judgePromptWithRules(context.Background(), "你是批量研判 judge。", node)
 	if err != nil {
 		t.Fatalf("规则注入不应失败: %v", err)
 	}
@@ -89,7 +89,7 @@ func TestJudgePromptCarriesBugFirstDocRule(t *testing.T) {
 
 // TestW6RulePromptHonestDegradation 无 issue-judge ref → 原 prompt + 诚实降级声明。
 func TestW6RulePromptHonestDegradation(t *testing.T) {
-	base := "你是批量合判 judge。"
+	base := "你是批量研判 judge。"
 	node := workflow.NodeView{Name: "batch-judge", GlobalRuleRefs: []string{"rule/rule_eng", "rule/rule_doc"}, RuleRefs: []string{"rule/rule_ux"}}
 	sys, err := JudgeSystemPromptWithRules(base, node, RulePromptSource{DocsRoot: w6RuleDir(t)})
 	if err != nil {
@@ -99,7 +99,7 @@ func TestW6RulePromptHonestDegradation(t *testing.T) {
 		t.Fatalf("无规则应诚实降级声明: %s", sys)
 	}
 	if strings.Contains(sys, "直接 B") || strings.Contains(sys, "【规则正文探针") {
-		t.Fatalf("无规则不得冒充注入: %s", sys)
+		t.Fatalf("无规则不得谎称注入: %s", sys)
 	}
 	if node.Name != "batch-judge" || len(RuleRefsOf(node)) != 3 {
 		t.Fatalf("RuleRefsOf 应合并去重: %+v", RuleRefsOf(node))
@@ -178,7 +178,7 @@ func TestW6RuleVerdictWordsConsumed(t *testing.T) {
 	}
 	if !strings.Contains(items[1].Reason, "建议关闭（系统不自动关 issue") ||
 		!strings.Contains(items[2].Reason, "needs-friddle + @friddle") {
-		t.Fatalf("close/bind 建议词形缺失: %+v", items)
+		t.Fatalf("close/bind 建议形态缺失: %+v", items)
 	}
 	lines := JudgeVerdictLines(items)
 	if len(lines) != 4 || !strings.Contains(lines[3], "judge: fix | 依据: 无闸命中") {
@@ -190,7 +190,7 @@ func TestW6RuleVerdictWordsConsumed(t *testing.T) {
 }
 
 // TestW6RuleRunJudgeWired runner.go 单点接线真生效：LLM 收到的 system prompt 带规则正文，
-// blacklist 裁决落计划实体 reason（系统不自动关 issue——归一 defer + 回评建议）。
+// blacklist 裁决落计划实体 reason（系统不自动关 issue——归一 defer + 回帖建议）。
 func TestW6RuleRunJudgeWired(t *testing.T) {
 	var seenSys string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -247,7 +247,7 @@ spec:
 	}
 	o, err := repo.Get(context.Background(), "WorkflowPlan", "global", "plan-run96")
 	if err != nil {
-		t.Fatalf("计划实体未落库: %v", err)
+		t.Fatalf("计划实体未入库: %v", err)
 	}
 	_, _, items, ok := parsePlanDoc(string(o.Content))
 	if !ok || len(items) != 1 || items[0].Action != "defer" {

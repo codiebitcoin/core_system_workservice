@@ -11,8 +11,8 @@
 #   ② 真实部署绝对路径（/root/、/home/<user>/）
 #   ③ 个人网络标识（内网域名/个人域名）与 provider 选型残留
 #      （bigmodel、code27.cn、glm-<数字> 模型名、绑定账号的 *_API_KEY 变量名）
-#   ④ 个人邮箱地址（RFC5322 词形）
-# 排除：.git/、lint/ 自身、friddle_decision.md（R-PUB-2 台账，gitignore）
+#   ④ 个人邮箱地址（RFC5322 形态）
+# 排除：.git/、lint/ 自身、friddle_decision.md（R-PUB-2 登记表，gitignore）
 
 set -u
 set -f   # noglob：--include=*.md 等模式不随 cwd 误展开
@@ -33,7 +33,7 @@ EMAIL_RE='[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
 # 复现同一 findings、retry 预算每轮白耗）。空格分隔目录名/通配模式（grep --exclude-dir
 # 语义=按目录名匹配，支持 glob——`*.bak-*` 覆盖 dist.bak-* 等历史构建备份）。
 # 整体覆盖：环境变量 PUB_SCAN_EXCLUDE_DIRS（空格分隔；未设=用默认清单）。
-# 其中 acceptance=验收台账（既有豁免）；requirements=原始要求原话存档（口语存档不改写，
+# 其中 acceptance=验收登记表（既有豁免）；requirements=原始要求原话存档（口语存档不改写，
 # 2026-11-27 裁定豁免机械扫描；是否改写存档待用户裁）；tmp=R-ENG-8 永不提交。
 DEFAULT_EXCLUDE_DIRS='.git .playwright-mcp shots lint node_modules acceptance tmp requirements worktrees dist .dist build out coverage vendor target .next .output .cache *.bak-*'
 EXCLUDE_DIRS="${PUB_SCAN_EXCLUDE_DIRS:-$DEFAULT_EXCLUDE_DIRS}"

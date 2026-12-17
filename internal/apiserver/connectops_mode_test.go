@@ -71,7 +71,7 @@ func TestConnectOpsPermissionModeGate(t *testing.T) {
 		ts := newModeServer(t, "ask", 5)
 		resp, out := postConnectops(t, ts, "connectops-perm-probe", "ping", unauthorized)
 		if resp.StatusCode != http.StatusConflict || out["needApproval"] != true {
-			t.Fatalf("ask/档5 应产 ApprovalNeeded 词形（409）: %d %v", resp.StatusCode, out)
+			t.Fatalf("ask/档5 应产 ApprovalNeeded 形态（409）: %d %v", resp.StatusCode, out)
 		}
 		if out["mode"] != "ask" || out["authLevel"] != float64(5) {
 			t.Fatalf("回执缺 mode/authLevel 审计锚: %v", out)

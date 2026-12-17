@@ -35,7 +35,7 @@ func registerStaleReapRoute(d *deps, mux *http.ServeMux) {
 		fail := r.URL.Query().Get("fail") == "true"
 		rep := reaper.ReapStale(time.Now(), staleApprovalLookupOf(d), workflow.DefaultStaleThresholds(), fail)
 		// 事件留痕（锁外、逐 Applied 行走同一发布链）：need-human=已上报行；fail=终态化
-		// 审计行——两者均发 NeedsHuman（已注册类型）并带 run 序号锚，dedupKey 防重放重复。
+		// 审计行——两者均发 NeedsHuman（已注册类型）并带 run 序号锚，dedupKey 防重复放重复。
 		// 发布失败不翻转回收结果（与 approval_log 账面非权威同口径），如实列 eventsFailed。
 		var events []string
 		var eventsFailed []string
@@ -64,7 +64,7 @@ func registerStaleReapRoute(d *deps, mux *http.ServeMux) {
 
 // staleApprovalLookupOf 组装修面判定回调：approval_log 最近判定优先（rv/时刻降序）+ 对象
 // 现值兜底（等待对象已删除=invalid）。查询失败一律回传 error（引擎保守按无记录处理——
-// 不误杀活体审批）。
+// 不误杀实际审批）。
 func staleApprovalLookupOf(d *deps) workflow.StaleApprovalLookup {
 	return func(involved string) (workflow.ApprovalState, error) {
 		if d.o != nil && d.o.approval != nil {

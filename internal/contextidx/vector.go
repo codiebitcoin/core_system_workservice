@@ -14,7 +14,7 @@ package contextidx
 //     缺席=与既有四因子分数逐位一致——零回归）；S_sem=cosine(q,d)×100（0–100 同标度）。
 //
 // 纪律：向量是派生数据（读侧缓存，非账本）；embed 失败/维度漂移=诚实缺席（零值不入榜
-// 计算时）；查询面与索引面同一 Embedder（双通道同词形零漂移）。
+// 计算时）；查询面与索引面同一 Embedder（双通道同形态零漂移）。
 
 import (
 	"context"
@@ -82,7 +82,7 @@ func (v *VectorIndex) LoadFrom(store *SQLiteVectorStore) error {
 	return nil
 }
 
-// Cosine32 余弦相似度 ∈ [0,1]（负值截 0——相关性词形非相似度度量；零范数/维度漂移=0
+// Cosine32 余弦相似度 ∈ [0,1]（负值截 0——相关性形态非相似度度量；零范数/维度漂移=0
 // 诚实缺席）。O(dim) 单遍。
 func Cosine32(a, b []float32) float64 {
 	if len(a) == 0 || len(a) != len(b) {
@@ -111,7 +111,7 @@ type SQLiteVectorStore struct {
 	db *sql.DB
 }
 
-// NewSQLiteVectorStore 打开/建表（dsn=sqlite 文件路径；:memory:=测试词形）。
+// NewSQLiteVectorStore 打开/建表（dsn=sqlite 文件路径；:memory:=测试形态）。
 func NewSQLiteVectorStore(dsn string) (*SQLiteVectorStore, error) {
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {

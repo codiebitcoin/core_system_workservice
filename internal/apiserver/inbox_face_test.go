@@ -93,7 +93,7 @@ func TestInboxFaceProjection(t *testing.T) {
 	if body.Approvals.Pending != 2 {
 		t.Fatalf("批准挂起=%d（期望 2——#283 items 同源计数）", body.Approvals.Pending)
 	}
-	// 四类词形至少 NeedsHuman/ApprovalNeeded 在册（机械判定=读面现读自分类）。
+	// 四类形态至少 NeedsHuman/ApprovalNeeded 在册（机械判定=读面现读自分类）。
 	if body.Classes["NeedsHuman"] < 1 || body.Classes["ApprovalNeeded"] < 1 {
 		t.Fatalf("分类计数=%v", body.Classes)
 	}
@@ -144,9 +144,9 @@ func TestHeartbeatWatchdogSourceRejected(t *testing.T) {
 	}
 }
 
-// L59-03 spawn 接线声明投影面（v0.57——workflow-runtime.md §11.7 拉起投影面末段）：派单行
-// spawn 键恒在（代际判别器）；零值=`{declared:false,wired:false}` 诚实缺席词形；approved
-// 批准投影 → `{declared:true, wired:false, target:apply-workflow}`（接线声明≠拉起——红线 a）。
+// L59-03 spawn 接线声明投影面（v0.57——workflow-runtime.md §11.7 启动投影面末段）：派单行
+// spawn 键恒在（代际判别器）；零值=`{declared:false,wired:false}` 诚实缺席形态；approved
+// 批准投影 → `{declared:true, wired:false, target:apply-workflow}`（接线声明≠启动——红线 a）。
 func TestDispatchFaceSpawnDeclaration(t *testing.T) {
 	// 派单面须随 --allow-apply 装配（WithDispatchFace）——双面装配 server（newSpawnServer）。
 	ts2, sy2, dl2 := newSpawnServer(t)
@@ -164,7 +164,7 @@ func TestDispatchFaceSpawnDeclaration(t *testing.T) {
 		t.Fatalf("派单行数=%d", body.Count)
 	}
 	if body.Dispatches[0].Spawn.Declared || body.Dispatches[0].Spawn.Wired {
-		t.Fatalf("pending 行 spawn=%+v（期望 declared=false wired=false——接线缺席词形）", body.Dispatches[0].Spawn)
+		t.Fatalf("pending 行 spawn=%+v（期望 declared=false wired=false——接线缺席形态）", body.Dispatches[0].Spawn)
 	}
 	if body.Dispatches[0].Approval.State != flowbind.ApprovalPending {
 		t.Fatalf("approval=%+v（期望 pending）", body.Dispatches[0].Approval)
@@ -184,7 +184,7 @@ func TestDispatchFaceSpawnDeclaration(t *testing.T) {
 		t.Fatalf("approved 行 spawn=%+v（期望 declared=true wired=false target=apply-workflow rv=2 approvalId 同键）", sp)
 	}
 	if sp.EventID != "" {
-		t.Fatalf("spawn 声明 eventId=%q（期望空——判定行不复制派单载荷，接线声明=零拉起事实）", sp.EventID)
+		t.Fatalf("spawn 声明 eventId=%q（期望空——判定行不复制派单载荷，接线声明=零启动事实）", sp.EventID)
 	}
 	if body2.Dispatches[0].Approval.State != flowbind.ApprovalApproved {
 		t.Fatalf("approval=%+v（期望 approved）", body2.Dispatches[0].Approval)
@@ -253,8 +253,8 @@ func newSpawnServer(t *testing.T) (*httptest.Server, *flowbind.SyncApprovals, *f
 }
 
 // L59-06 denied 判定行随行同步（v0.57 补口——投影与账本行集同形）：workflow:approve 行被
-// 准入拒绝（apply.ErrDenied）→ denied 行照落 apply_log（引擎 audit 权威）∧ 投影面同拍收到
-// denied 行（Sync 匹配判定零翻转——denied 不判定，投影词形保持真实态不静默分叉）。
+// 准入拒绝（apply.ErrDenied）→ denied 行照落 apply_log（引擎 audit 权威）∧ 投影面同轮收到
+// denied 行（Sync 匹配判定零翻转——denied 不判定，投影形态保持真实态不静默分叉）。
 func TestApplyDeniedJudgmentRowSynced(t *testing.T) {
 	sch, err := scheme.Load([]byte(inboxFixture))
 	if err != nil {
@@ -325,7 +325,7 @@ func TestInboxPendingRowsInItems(t *testing.T) {
 		t.Fatalf("挂起行未进行集（items=%d——幽灵计数缺口未收口）", len(body.Items))
 	}
 	if pendRow.Name != "wf-a" || pendRow.Digest == "" || pendRow.Link != "#/wf/wf-a" {
-		t.Fatalf("挂起行投影=%+v（期望 name=wf-a link=#/wf/wf-a digest 派单待批词形）", pendRow)
+		t.Fatalf("挂起行投影=%+v（期望 name=wf-a link=#/wf/wf-a digest 派单待批形态）", pendRow)
 	}
 	// 计数=行数（同源不翻倍）。
 	anCount := 0

@@ -259,10 +259,10 @@ test('workflow sources link to the original Issue and exact Event', () => {
   assert.doesNotMatch(fromEvent, /查看来源 Issue/);
 });
 
-test('R-UX-17 版型一致：未执行步骤=run-node 卡词形（skipped tone + compact），裸 ul 退役', () => {
+test('R-UX-17 版型一致：未执行步骤=run-node 卡形态（skipped tone + compact），裸 ul 退役', () => {
   const src = readFileSync(new URL('../src/screens/workflow-run-detail.js', import.meta.url), 'utf8');
   assert.match(src, /run-node-list-compact/, '未执行步骤走 compact run-node 卡');
   assert.match(src, /data-node-tone="skipped"/, 'skipped 色调在册');
   assert.match(src, /未到达/, '状态徽标=未到达');
-  assert.doesNotMatch(src, /'<ul>' \+ unvisited/, '裸 ul 词形退役');
+  assert.doesNotMatch(src, /'<ul>' \+ unvisited/, '裸 ul 形态退役');
 });

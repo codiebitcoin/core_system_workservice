@@ -1,4 +1,4 @@
-// nodeexecuterun.go —— nodeExecute 节点真执行面（core_design/concepts/node-execute.md v2）。
+// nodeexecuterun.go —— nodeExecute 节点实际执行面（core_design/concepts/node-execute.md v2）。
 //
 // 与 connectops 执行面（opsrun.go）**零复用**的独立执行单元：落 unit=nodeExecute 节点即
 // 挂起（suspendWhy=nodeExecute，history 行 on=nodeExecute-run），锁外派发 NodeExecuteRunner
@@ -16,15 +16,15 @@ import (
 
 // nodeExecute 信号/挂起词族（与 opsrun.go 同构——新载荷键=代际判别器，不复用 connectops 词）。
 const (
-	// SignalNodeExecuteDone 完成回执词形（进程内直接续行用——非总线事件类型）。
+	// SignalNodeExecuteDone 完成回执形态（进程内直接续行用——非总线事件类型）。
 	SignalNodeExecuteDone = "NodeExecuteCompleted"
-	// SuspendNodeExecute 挂起因由词（RunRecord.SuspendWhy——节点现场执行中）。
+	// SuspendNodeExecute 挂起原因词（RunRecord.SuspendWhy——节点现场执行中）。
 	SuspendNodeExecute = "nodeExecute"
-	// EdgeNodeExecuteRun 落点迁移行词形（history on——迁移+挂起一体留痕）。
+	// EdgeNodeExecuteRun 落点迁移行形态（history on——迁移+挂起一体留痕）。
 	EdgeNodeExecuteRun = "nodeExecute-run"
-	// EdgeNodeExecuteResume 完成续行行词形（history on——Note=结果摘要/sha）。
+	// EdgeNodeExecuteResume 完成续行行形态（history on——Note=结果摘要/sha）。
 	EdgeNodeExecuteResume = "nodeExecute-resume"
-	// EdgeNodeExecuteError 失败行词形（history on——Note=显式错误；run 保持挂起）。
+	// EdgeNodeExecuteError 失败行形态（history on——Note=显式错误；run 保持挂起）。
 	EdgeNodeExecuteError = "nodeExecute-error"
 )
 

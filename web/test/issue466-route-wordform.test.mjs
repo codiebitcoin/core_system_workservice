@@ -1,8 +1,8 @@
-/* issue466-route-wordform.test.mjs —— #466 路由词形收敛验收：
+/* issue466-route-wordform.test.mjs —— #466 路由形态收敛验收：
  * ① alias 重定向在册：#/overview→home、dev-home→dev-overview（DEV_ROUTE）、
  *    deploy-view→deploy-status——手输深链可达，不再 404；
  * ② 404 建议项与真实路由表同源（routeCandidatesOf 消费 routes patterns，零手写清单）；
- * ③ 建议词形人话（ROUTE_LABELS 覆盖 alias 词形）。 */
+ * ③ 建议形态人话（ROUTE_LABELS 覆盖 alias 形态）。 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -22,26 +22,26 @@ test('#466 alias 重定向：overview→home / dev-home→DEV_ROUTE / deploy-vie
   assert.match(m, /\.route\('deploy-view', \(\) => router\.go\('deploy-status'\)\)/, 'deploy-view alias→deploy-status');
 });
 
-test('#466 alias 命中：router.resolve 认 overview 词形（不再未知路径）', () => {
+test('#466 alias 命中：router.resolve 认 overview 形态（不再未知路径）', () => {
   const r = createRouter();
   let hit = 0;
   r.route('welcome', () => {});
   r.route('overview', () => {});
   const res = r.resolve(['overview']);
-  assert.ok(res, '#/overview 解析命中（词形收敛后不再 404）');
+  assert.ok(res, '#/overview 解析命中（形态收敛后不再 404）');
   hit = res ? 1 : 0;
   assert.equal(hit, 1);
 });
 
-test('#466 404 建议项从路由表生成：patterns 传入即候选（含 alias 词形标签）', () => {
+test('#466 404 建议项从路由表生成：patterns 传入即候选（含 alias 形态标签）', () => {
   const labels = { welcome: '总览', overview: '总览', workflows: '流程运行', 'dev-home': 'dev 工作台' };
   const cands = routeCandidatesOf(['ovrview'], ['welcome', 'overview', 'workflows', 'wf/:name'], {}, labels);
   const gos = cands.map((c) => c.go);
-  assert.ok(gos.includes('overview'), '相似词形 overview 进候选（路由表同源）');
+  assert.ok(gos.includes('overview'), '相似形态 overview 进候选（路由表同源）');
   assert.ok(cands.every((c) => typeof c.label === 'string' && c.label), '候选带人话标签');
 });
 
-test('#466 ROUTE_LABELS 覆盖 alias 词形（dev-home/deploy-view 人话名）', () => {
+test('#466 ROUTE_LABELS 覆盖 alias 形态（dev-home/deploy-view 人话名）', () => {
   const r = src('src/core/router.js');
   assert.match(r, /overview: 'Welcome'/,);
   assert.match(r, /'dev-home': 'dev 工作台'/);

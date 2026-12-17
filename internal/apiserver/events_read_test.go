@@ -62,7 +62,7 @@ func TestEventsArchiveOrderAndProjection(t *testing.T) {
 	}
 	defer store.Close()
 	base := time.Now().UTC().Add(-time.Hour)
-	// 三行乱序落库：A(最旧) B(最新) C(中间)——读面要最新优先（ts 降序）。
+	// 三行乱序入库：A(最旧) B(最新) C(中间)——读面要最新优先（ts 降序）。
 	rows := []opslog.EventLog{
 		{Ts: base, EventID: "evt-a", Type: "DocApplied", Source: "apply", Involved: "Rule/global/r-1", DedupKey: "apply:Rule/global/r-1:1", Severity: "info", RoutedTo: "owner-workflow"},
 		{Ts: base.Add(2 * time.Minute), EventID: "evt-b", Type: "Escalate", Source: "human", Involved: "Agent/global/x", DedupKey: "esc:x", Severity: "error", RoutedTo: "root-agent"},

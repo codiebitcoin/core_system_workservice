@@ -245,7 +245,7 @@ func TestApplyLifecycle(t *testing.T) {
 		t.Fatalf("乐观锁 409 形不达: %v", err)
 	}
 
-	// ⑤ lint 未过 → 400 形携违规（不落库不提交）。
+	// ⑤ lint 未过 → 400 形携违规（不入库不提交）。
 	before = commitCount(t, root)
 	_, err = s.Apply(ctx, ApplyRequest{Repo: "core_design", Path: "concepts/probe.md",
 		Content: []byte("# probe\n去 10.9.8.7\n"), BaseSha: res2.Sha, FieldManager: "console:editor",

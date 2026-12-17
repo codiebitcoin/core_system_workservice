@@ -1,6 +1,6 @@
 // circuit.go —— Workflow 熔断闸（T-ENG-01，workflow.md §9f——熔断闸引擎消费面）。
 //
-// 声明面：Workflow spec.circuitBreaker 词形 {maxConsecutiveFailures (=3), action:
+// 声明面：Workflow spec.circuitBreaker 形态 {maxConsecutiveFailures (=3), action:
 // pause|escalate (=escalate), cooldown (?duration, 缺省 30m)}——scheme.yaml Workflow spec
 // 既有声明，本面把它接进引擎执行面（声明不再是「只写不读」的纸面词）。
 //
@@ -11,7 +11,7 @@
 //     （StartReason=circuit-broken，触发留痕仍在、run 不落；事件来源照常——只闸 timer 直投
 //     入口）+ Escalate 上报（involved=Workflow/<scope>/<name>、level=warn、
 //     dedupKey=circuit-broken:<workflow>:<generation>——同代次只发一次，风暴抑制走事件账
-//     dedup 窗口外再不重发）；run history 落 circuit-broken 轨迹行（被抑制拍回指最近终态
+//     dedup 窗口外再不重发）；run history 落 circuit-broken 轨迹行（被抑制轮回指最近终态
 //     run，跳过不静默——timerskip263 同款可见性口径）；
 //   - cooldown 冷却窗（缺省 30m）过后半开：放行**一拍** timer 试探；试探 run 收束=复位
 //     计数退出熔断；试探 run 失败=重新熔断（generation+1——事件 dedupKey 换代，冷却窗重计）。
@@ -41,7 +41,7 @@ type CircuitBreakerSpec struct {
 	Cooldown               time.Duration // 冷却窗（窗后半开试探一拍）
 }
 
-// 熔断处置动作词汇（CircuitBreakerSpec.Action；scheme.yaml 词形 pause|escalate）。
+// 熔断处置动作词汇（CircuitBreakerSpec.Action；scheme.yaml 形态 pause|escalate）。
 const (
 	CircuitActionPause    = "pause"    // 只抑制 timer 触发（不上报）
 	CircuitActionEscalate = "escalate" // 抑制 + Escalate 上报（缺省）
@@ -106,23 +106,23 @@ type circuitStatePerWorkflow struct {
 	generation int       // 熔断代次（每次进入熔断+1——事件 dedupKey 换代，同代只上报一次）
 }
 
-// CircuitBreakNote 一次进入熔断态的上报词形（OnCircuitBroken 钩子载荷——装配层转
+// CircuitBreakNote 一次进入熔断态的上报形态（OnCircuitBroken 钩子载荷——装配层转
 // Escalate 事件发布：involved=Workflow/<scope>/<name>、level=warn、dedup=dedupKey）。
 type CircuitBreakNote struct {
 	Workflow   string // workflow 锚名（workflows/<name> 名段）
 	Scope      string // 事件 involved scope 段（装配层越词兜底 global——approvalNeededHook 同口径）
 	Generation int    // 熔断代次
 	DedupKey   string // circuit-broken:<workflow>:<generation>
-	Reason     string // 人读因由（连续失败计数/半开复断）
+	Reason     string // 人读原因（连续失败计数/半开复断）
 }
 
 // Involved 事件 involvedRef 投影（Workflow/<scope>/<name> 三段锚——approvalNeededHook 同款，
-// 绝不用 run.Involved 子链词形）。
+// 绝不用 run.Involved 子流程形态）。
 func (n CircuitBreakNote) Involved() string {
 	return "Workflow/" + n.Scope + "/" + n.Workflow
 }
 
-// circuitBreakNoteLocked 熔断进入/复断上报词形拼装（调用方持 r.mu；action=escalate 才回非零）。
+// circuitBreakNoteLocked 熔断进入/复断上报形态拼装（调用方持 r.mu；action=escalate 才回非零）。
 func circuitBreakNoteLocked(wf string, st *circuitStatePerWorkflow, cb CircuitBreakerSpec, reason string) *CircuitBreakNote {
 	if cb.Action != CircuitActionEscalate {
 		return nil
@@ -161,7 +161,7 @@ func itoa(v int) string {
 // circuitObserveLocked 熔断计数观测（调用方持 r.mu；熔断闸未挂接=零账零作用——基线保护）。
 // failed=true：连续失败累加；达阈值（或半开试探失败）→ 进入/复断熔断态（generation+1）。
 // failed=false（run 收束）：计数复位+退出熔断/半开（§9f「连续成功即复位」）。
-// 进入熔断态返回上报词形（action=escalate 时）——调用方锁外回调 OnCircuitBroken。
+// 进入熔断态返回上报形态（action=escalate 时）——调用方锁外回调 OnCircuitBroken。
 func (r *RunLog) circuitObserveLocked(wf string, failed bool, now time.Time, cb CircuitBreakerSpec) *CircuitBreakNote {
 	if !r.opts.CircuitBreaker.Enabled || wf == "" {
 		return nil
@@ -203,8 +203,8 @@ func (r *RunLog) circuitObserveLocked(wf string, failed bool, now time.Time, cb 
 }
 
 // circuitGateLocked timer 受理闸判（调用方持 r.mu）：熔断态=抑制；冷却窗过后半开=放行
-// **本拍**试探（halfOpen 置位——试探 run 终态前后续 timer 拍仍被抑制，一次只放一拍）。
-// 返回 (抑制, 熔断态)——抑制=true 时调用方落 circuit-broken 受理词形（触发留痕仍在）。
+// **本轮**试探（halfOpen 置位——试探 run 终态前后续 timer 轮仍被抑制，一次只放一拍）。
+// 返回 (抑制, 熔断态)——抑制=true 时调用方落 circuit-broken 受理形态（触发留痕仍在）。
 func (r *RunLog) circuitGateLocked(wf string, now time.Time, cb CircuitBreakerSpec) bool {
 	if !r.opts.CircuitBreaker.Enabled || wf == "" {
 		return false
@@ -214,16 +214,16 @@ func (r *RunLog) circuitGateLocked(wf string, now time.Time, cb CircuitBreakerSp
 		return false
 	}
 	if now.Sub(st.brokenAt) < cb.Cooldown {
-		return true // 冷却窗内：timer 拍抑制
+		return true // 冷却窗内：timer 轮抑制
 	}
 	if !st.halfOpen {
-		st.halfOpen = true // 半开：本拍放行试探
+		st.halfOpen = true // 半开：本轮放行试探
 		return false
 	}
 	return true // 已有试探在途：一次只放一拍
 }
 
-// circuitSweepLocked 每拍全环扫描（调用方持 r.mu——Advance 收口处调用）：与上一拍观测的
+// circuitSweepLocked 每轮运行环全量扫描（调用方持 r.mu——Advance 收口处调用）：与上一拍观测的
 // 状态词对照，捕捉 RunFailed（失败累加）与 RunConverged（收束复位）迁移——run_signal/
 // serviceexec/stale/terminate 等各失败落点同汇于此（不逐点插桩，单一判定面零漏点）。
 // 启动恢复的历史终态行首见即登记（不计入——熔断只看本进程内的连续失败序列）。
@@ -251,7 +251,7 @@ func (r *RunLog) circuitSweepLocked(q *[]CircuitBreakNote) {
 	}
 }
 
-// EdgeCircuitBroken 熔断轨迹行词（run history on=——timer 拍被熔断闸抑制/进入熔断的可见性锚）。
+// EdgeCircuitBroken 熔断轨迹行词（run history on=——timer 轮被熔断闸抑制/进入熔断的可见性锚）。
 const EdgeCircuitBroken = "circuit-broken"
 
 // isTimerSourceRun 是否 timer 直投来源 run（Source=timer 或 Type=TimerTick——trigger.go/
@@ -266,7 +266,7 @@ func isTimerSourceRun(rec TriggerRecord) bool {
 	return strings.TrimSpace(rec.Type) == TypeTimerTick
 }
 
-// circuitSuppressHistoryLocked 被抑制拍的 run history 留痕（调用方持 r.mu）：回指该 workflow
+// circuitSuppressHistoryLocked 被抑制轮的 run history 留痕（调用方持 r.mu）：回指该 workflow
 // 最近一条 run（熔断正是它失败的后果），落 circuit-broken 轨迹行——跳过不静默（timerskip263
 // 同款可见性口径；环内该锚零 run=无从留痕，circuitBroken 计数仍可查）。
 func (r *RunLog) circuitSuppressHistoryLocked(wf string, rec TriggerRecord) {
@@ -277,7 +277,7 @@ func (r *RunLog) circuitSuppressHistoryLocked(wf string, rec TriggerRecord) {
 		}
 		run.History = append(run.History, HistoryRow{From: run.Phase, To: run.Phase, On: EdgeCircuitBroken,
 			At:   stampNano(rec.ReceivedAt),
-			Note: "timer 拍被熔断闸抑制（run 不落——冷却窗内）"})
+			Note: "timer 轮被熔断闸抑制（run 不落——冷却窗内）"})
 		if r.opts.Store != nil {
 			persistAppend("run 熔断抑制留痕", r.opts.Store.AppendRun(runToRow(*run)))
 		}

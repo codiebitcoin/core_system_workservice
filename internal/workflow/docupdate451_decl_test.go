@@ -1,6 +1,6 @@
 // docupdate451_decl_test.go —— #451 权威实例 YAML 对账：default-task v2（chat 直达
 // chat-direct 序列）与 doc-update-loop（DocWatch→CodeDiffReport→builtin-devops-core 引用）
-// 真节点/真边在册——防止「引擎有能力、权威 workflow 没声明」导致空转（standalone 检出缺
+// 真节点/真边在册——防止「引擎有能力、权威 workflow 没声明」导致空运行（standalone 检出缺
 // 实例仓则 skip）。
 package workflow
 
@@ -133,7 +133,7 @@ func TestDocUpdateLoopDeclWiresChain(t *testing.T) {
 	if !sawNeeds || !sawNoImpact {
 		t.Fatalf("doc-update-loop 缺判断词迁移边: needs-code-update=%v no-code-impact=%v（判断词必须同现于 outputs 与迁移行）", sawNeeds, sawNoImpact)
 	}
-	// 引用面：Executing 相位节点引用 builtin-devops-core（富节点词形）。
+	// 引用面：Executing 相位节点引用 builtin-devops-core（富节点形态）。
 	sawRef := false
 	for _, pn := range doc.Spec.Phases {
 		var m struct {

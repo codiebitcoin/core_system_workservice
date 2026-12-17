@@ -54,7 +54,7 @@ type ObjectSource interface {
 // Applier 写路径（apply.Engine 的口面；接口化便于测试注入假引擎）。
 type Applier interface {
 	Apply(ctx context.Context, o *repository.Object, opt apply.Options) (*apply.Result, error)
-	// ApplyDraft 稿→面落库（cored-bridge.md §2.2：POST /v1/apply + fromDraft=true 的引擎侧）。
+	// ApplyDraft 稿→面入库（cored-bridge.md §2.2：POST /v1/apply + fromDraft=true 的引擎侧）。
 	ApplyDraft(ctx context.Context, kind, scope, name string, opt apply.Options) (*apply.Result, error)
 }
 
@@ -78,7 +78,7 @@ type TriggerFace interface {
 	Resolve(typ, involved string) workflow.DispatchDecision
 }
 
-// RunFace 对账 run 投影查询口面（workflow.RunLog 满足；引擎主体第三段 v0.15——真实拉起
+// RunFace 对账 run 投影查询口面（workflow.RunLog 满足；引擎主体第三段 v0.15——真实启动
 // 第一子段：workflow 触发面接线，run=触发面→workflow 域的执行留痕起点投影）。
 type RunFace interface {
 	State() workflow.RunState
@@ -109,21 +109,21 @@ type RunReaperFace interface {
 }
 
 // DeliveryFace 送达投影查询口面（workflow.DeliveryLog 满足；引擎主体第四段 v0.16——真实
-// 拉起第二子段：notification 送达面接线，delivery=notification 族绑定→送达域的受理投影；
+// 启动第二子段：notification 送达面接线，delivery=notification 族绑定→送达域的受理投影；
 // v0.17 收尾——出站注入后 status 翻转 sent/failed 与出站留痕随 State 一并出）。
 type DeliveryFace interface {
 	State() workflow.DeliveryState
 }
 
-// WakeFace 唤醒投影查询口面（workflow.WakeLog 满足；引擎主体第五段 v0.18——真实拉起
+// WakeFace 唤醒投影查询口面（workflow.WakeLog 满足；引擎主体第五段 v0.18——真实启动
 // 第三子段：agent 触发面接线，wake=`<p>-agent` 族绑定→agent 域的受理投影）。
 type WakeFace interface {
 	State() workflow.WakeState
 }
 
 // DispatchFace 派单受理投影查询口面（flowbind.DispatchLog 满足；v0.50 R-8——workflow-runtime
-// §11.2 拉起形态首段：骨架物化即派单，dispatch=骨架→apply-workflow agent 派单接口面的受理
-// 投影；受理≠拉起——真实拉起 declared-deferred）。
+// §11.2 启动形态首段：骨架物化即派单，dispatch=骨架→apply-workflow agent 派单接口面的受理
+// 投影；受理≠启动——真实启动 declared-deferred）。
 type DispatchFace interface {
 	State() flowbind.DispatchState
 }
@@ -152,8 +152,8 @@ type ApplyLogFace interface {
 }
 
 // ApprovalLogFace 审批判定账面口面（v0.46 审批独立账——ops-log.md §2 v0.46 注记；
-// opslog.SQLiteStore 满足。写半边=批准/驳回判定落账（apiserver 写钩子），读半边=
-// GET /v1/approvals 查询投影；账面非权威，写路径结果不因落账失败翻转）。
+// opslog.SQLiteStore 满足。写半边=批准/驳回判定入库（apiserver 写钩子），读半边=
+// GET /v1/approvals 查询投影；账面非权威，写路径结果不因入库失败翻转）。
 type ApprovalLogFace interface {
 	AppendApproval(l opslog.ApprovalLog) error
 	QueryApprovals(q opslog.ApprovalQuery) ([]opslog.ApprovalLog, error)
@@ -166,21 +166,21 @@ type ApprovalLogFace interface {
 
 // RevContentFace 历史 rv 正文读面口面（v0.63 rev-content diff 面——历史 tab「点行 diff 上一版」
 // 余量收口的读半边；实现=repository.GitRepo「git-backend」与 repository.SQLiteRepo
-// 「sqlite-doc-history」双后端分立词形）。语义=按对象键与目标 rv 取**该次时点**的权威正文快照
+// 「sqlite-doc-history」双后端分立形态）。语义=按对象键与目标 rv 取**该次时点**的权威正文快照
 // （git 后端权威=仓库文件历史提交考古；sqlite 后端权威=doc_history 逐次账——R-DOC-7 规则 4，
-// 周期 git 导出快照不得冒充逐次历史）；face 缺席=503 防御面（旧代兜底 405=代际判别器恒成立）。
+// 周期 git 导出快照不得谎称逐次历史）；face 缺席=503 防御面（旧代兜底 405=代际判别器恒成立）。
 // 具体方法不占冻结 Repository 签名（QueryApplies 口面同款约定，compile 期断言在 New 尾注记）。
 type RevContentFace interface {
-	// RevContent 取对象键 (kind, scope, name) 在 rv 时点的正文快照。找不到该 rv 的落库快照
+	// RevContent 取对象键 (kind, scope, name) 在 rv 时点的正文快照。找不到该 rv 的入库快照
 	// → ErrRevNotFound（HTTP 404，与对象缺席分立）；读面零副作用。
 	RevContent(ctx context.Context, kind, scope, name string, rv int64) (string, error)
-	// Source 数据源词形标注（响应 source 字段据实回显——git 裸库考古=「git-backend」、
+	// Source 数据源形态标注（响应 source 字段据实回显——git 裸库考古=「git-backend」、
 	// doc_history 逐次账=「sqlite-doc-history」；）。
 	Source() string
 }
 
 // WithRevContent 注入历史 rv 正文读面（v0.63 rev-content diff 面——历史 tab 点行 diff 上一版
-// 读半边；git/sqlite 后端各按其数据源装配，词形分立见 Source）。
+// 读半边；git/sqlite 后端各按其数据源装配，形态分立见 Source）。
 func WithRevContent(f RevContentFace) Option {
 	return func(o *options) { o.revContent = f }
 }
@@ -241,7 +241,7 @@ type options struct {
 	dispatch            DispatchFace
 	serviceSpawns       ServiceSpawnFace
 	serviceSpawnHealth  func() map[string]any
-	cliSpawns           AgentCLISpawnFace // issue #324：openai CLI 拉起投影读面（nil=面缺席 503 防御面）
+	cliSpawns           AgentCLISpawnFace // issue #324：openai CLI 启动投影读面（nil=面缺席 503 防御面）
 	inbox               InboxFace
 	designDocs          DesignDocs
 	managedObjects      *objectmanager.Manager
@@ -257,9 +257,9 @@ type options struct {
 	usage               *usageplugin.Plugin            // #202 devops usage plugin 运行期门（nil=缺省关实例，零网络）
 	runStore            RunRecordStore                 // #182 run 持久投影读面（rt_run_records 分页全量—nil=面缺席只回内存）
 	manualRun           ManualRunFace                  // 人工触发 run（POST /v1/workflows/{name}/runs；nil=路由不注册）
-	runMemo             *workflow.RunMemo              // #278 run 上下文账（计划项编辑后 planItems 同拍覆写；nil=只落文档库）
+	runMemo             *workflow.RunMemo              // #278 run 上下文账（计划项编辑后 planItems 同轮覆写；nil=只落文档库）
 	// #169 builtin-user-system 基础协议三面：Ledger=登录/绑定/偏好判定+会话账本；
-	// store=文档面落库（UserBinding/NotificationPreference/User.lastSeen + 事件发布）；
+	// store=文档面入库（UserBinding/NotificationPreference/User.lastSeen + 事件发布）；
 	// refs=登录凭据期望集解析（User.auth.tokenRefs 现读）；me=主体投影（display/roles）。
 	usersLedger        *usersys.Ledger
 	usersStore         UsersStore
@@ -295,7 +295,7 @@ type options struct {
 	clientCertCA          *certauth.CA
 	clientCertRevocations *certauth.Revocations
 	// issue #297 双面并存：HTTP/HTTPS 实际监听地址（装配层注入；nil=healthz 不带 faces——
-	// 旧词形零翻转）。健康探针双面都报：k8s readiness/liveness 与控制台一眼可见两面端口。
+	// 旧形态零翻转）。健康探针双面都报：k8s readiness/liveness 与控制台一眼可见两面端口。
 	facesInfo func() map[string]any
 	// issue #394 渲染面：registry（nil=objects 非 nil 时 builtin 三 renderer 缺省装配）与
 	// 受控文件服务白名单根（nil=出厂根 /home/friddle/core-ops/page-audit）。
@@ -309,7 +309,7 @@ type options struct {
 }
 
 // WithFaceInfo 注入 HTTP/HTTPS 双面监听地址（issue #297——GET /healthz 响应落 faces；
-// nil=面关闭，单 HTTP 面旧词形零翻转）。
+// nil=面关闭，单 HTTP 面旧形态零翻转）。
 func WithFaceInfo(httpAddr, httpsAddr string) Option {
 	return func(o *options) {
 		o.facesInfo = func() map[string]any {
@@ -374,18 +374,18 @@ func WithApprovalLog(f ApprovalLogFace) Option {
 }
 
 // WithDispatchFace 注入派单受理投影口面（v0.50 R-8——`GET /v1/agents/dispatches` 读面；
-// workflow-runtime.md §11.2 拉起形态首段）。
+// workflow-runtime.md §11.2 启动形态首段）。
 func WithDispatchFace(f DispatchFace) Option {
 	return func(o *options) { o.dispatch = f }
 }
 
-// ServiceSpawnFace service 拉起投影查询口面（2026-11-27 service session 裁决——run 落
-// unit=service 节点挂起+session 拉起投影；workflow.ServiceSpawnLog 满足）。
+// ServiceSpawnFace service 启动投影查询口面（2026-11-27 service session 裁决——run 落
+// unit=service 节点挂起+session 启动投影；workflow.ServiceSpawnLog 满足）。
 type ServiceSpawnFace interface {
 	State() workflow.ServiceSpawnState
 }
 
-// WithServiceSpawnFace 注入 service 拉起投影口面（`GET /v1/workflows/service-spawns` 读面；
+// WithServiceSpawnFace 注入 service 启动投影口面（`GET /v1/workflows/service-spawns` 读面；
 // nil=面缺席 503 防御面同口径）。
 func WithServiceSpawnFace(f ServiceSpawnFace) Option {
 	return func(o *options) { o.serviceSpawns = f }
@@ -397,14 +397,14 @@ func WithServiceSpawnHealth(f func() map[string]any) Option {
 	return func(o *options) { o.serviceSpawnHealth = f }
 }
 
-// AgentCLISpawnFace openai CLI 拉起投影查询口面（issue #324 feat(agent)——run 落
-// provider=openai-cli 的 unit=agent 节点挂起+CLI 会话拉起投影（含登录 URL 透出锚）；
+// AgentCLISpawnFace openai CLI 启动投影查询口面（issue #324 feat(agent)——run 落
+// provider=openai-cli 的 unit=agent 节点挂起+CLI 会话启动投影（含登录 URL 透出锚）；
 // workflow.AgentCLISpawnLog 满足）。
 type AgentCLISpawnFace interface {
 	State() workflow.AgentCLISpawnState
 }
 
-// WithAgentCLISpawnFace 注入 openai CLI 拉起投影口面（`GET /v1/workflows/agent-cli-spawns`
+// WithAgentCLISpawnFace 注入 openai CLI 启动投影口面（`GET /v1/workflows/agent-cli-spawns`
 // 读面；nil=面缺席 503 防御面同口径）。
 func WithAgentCLISpawnFace(f AgentCLISpawnFace) Option {
 	return func(o *options) { o.cliSpawns = f }
@@ -445,7 +445,7 @@ func WithManagedObjects(m *objectmanager.Manager) Option {
 // WithAgentEventScopes 注入 Agent 事件 scope 声明解析面（BUG-010 消费闸——
 // `GET /v1/events?agent=<锚>` 逐行过 flowbind.AgentScopeGate 同一判定；flowbind 派发闸
 // 与本面共用同一 Resolver 实例零双源）。nil=消费闸缺席：agent 参数 503（面注册但能力
-// 缺席，与事件归档面缺席同口径词形）。
+// 缺席，与事件归档面缺席同口径形态）。
 func WithAgentEventScopes(r flowbind.AgentEventScopes) Option {
 	return func(o *options) { o.agentScopes = r }
 }
@@ -485,7 +485,7 @@ type deps struct {
 	deliveries  DeliveryFace
 	wakes       WakeFace
 	publisher   PublisherFace
-	logApproval func(opslog.ApprovalLog) // 审批判定账面落账（nil 账面=空操作）
+	logApproval func(opslog.ApprovalLog) // 审批判定账面入库（nil 账面=空操作）
 	o           *options                 // 可选能力 face（缺席=503/空投影防御面）
 	renderReg   *render.Registry         // issue #394 渲染注册表（nil=503 诚实缺席）
 }
@@ -519,7 +519,7 @@ type deps struct {
 //	                                     rv 降序；limit）
 //	GET /v1/rev-content/{kind}/{name}?scope=s&rv=N 历史 rv 正文投影（v0.63 rev-content diff 面
 //	                                     §1.40：git=裸库考古 / sqlite=doc_history 逐次账——source
-//	                                     词形分立标注；face 缺席 503）
+//	                                     形态分立标注；face 缺席 503）
 //	GET /v1/doc-history/{kind}/{name}?scope=s 逐次正文翻页清单（R-DOC-7 规则 4 doc_history 落地面：
 //	                                     rev/翻页时刻/写者/字节数，不含正文——sqlite 后端装配；
 //	                                     face 缺席 503）
@@ -530,12 +530,12 @@ type deps struct {
 //	GET /v1/approvals                    审批判定账面查询面（v0.46 审批独立账：approval_log
 //	                                     rv 降序；decision/obj/limit）
 //	GET /v1/drafts                      草稿清单（瘦身；查询面恒开）
-//	GET /v1/drafts/{kind}/{name}?scope=s 单条草稿（含正文；无稿 → 404）
-//	POST /v1/drafts                     落稿（upsert；写面开关门控）
+//	GET /v1/drafts/{kind}/{name}?scope=s 单条草稿（含正文；无草稿 → 404）
+//	POST /v1/drafts                     写入（upsert；写面开关门控）
 //	DELETE /v1/drafts/{kind}/{name}?scope=s 弃稿（写面开关门控）
 //	GET /v1/triggers                    触发骨架查询面（dispatch 接线：表驱动订阅+留痕；恒开，§2.3）
 //	GET /v1/triggers/resolve            派发决策查询面（v0.13 决策投影+v0.14 执行绑定投影；恒开，§2.3）
-//	GET /v1/workflows/runs              对账 run 投影面（v0.15 真实拉起第一子段：workflow 触发面接线；恒开，§2.3）
+//	GET /v1/workflows/runs              对账 run 投影面（v0.15 真实启动第一子段：workflow 触发面接线；恒开，§2.3）
 //	GET /v1/notifications/deliveries    送达投影面（v0.16 送达面接线；v0.17 出站状态机 sent/failed；恒开，§2.3）
 //	GET /v1/agents/wakes                唤醒投影面（v0.18 引擎主体第五段：agent 触发面接线；恒开，§2.3）
 //	GET /v1/agents/dispatches           派单受理投影面（v0.50 R-8：骨架物化即派单——workflow-runtime §11.2；恒开）
@@ -566,7 +566,7 @@ type deps struct {
 // docHistory 为 nil（逐次正文历史清单口面未接线——git 后端不装配）时 GET /v1/doc-history/*
 // 返回 503。
 // approval 为 nil（审批判定账面口面未接线）时 GET /v1/approvals 返回 503 且批准/驳回写钩子
-// 零落账（账面缺席=无判定行，写路径语义不变——账面非权威，可重建）。
+// 零入库（账面缺席=无判定行，写路径语义不变——账面非权威，可重建）。
 // metrics 未注入（数据面未装配）时 /v1/metrics 返回空投影（关断口径缺省可见——与 405
 // 代际判别器分立：本面恒注册，装配与否只见投影丰瘠）。
 func New(sch *scheme.Scheme, objects ObjectSource, applier Applier, drafts DraftStaging, triggers TriggerFace, runs RunFace, deliveries DeliveryFace, wakes WakeFace, publisher PublisherFace, opts ...Option) http.Handler {
@@ -581,13 +581,13 @@ func New(sch *scheme.Scheme, objects ObjectSource, applier Applier, drafts Draft
 	if o.grants == nil {
 		o.grants = NewGrantStore(strings.TrimSpace(os.Getenv("CORE_SYSTEM_AUTH_GRANTS_FILE")))
 	}
-	// logApproval 账面非权威落账：失败只注记 stderr，不翻转写路径结果（ops-log.md §2 v0.46）。
+	// logApproval 账面非权威入库：失败只注记 stderr，不翻转写路径结果（ops-log.md §2 v0.46）。
 	logApproval := func(l opslog.ApprovalLog) {
 		if o.approval == nil {
 			return
 		}
 		if err := o.approval.AppendApproval(l); err != nil {
-			log.Printf("apiserver: approval_log 落账失败（非权威，写路径不受影响）: %v", err)
+			log.Printf("apiserver: approval_log 入库失败（非权威，写路径不受影响）: %v", err)
 		}
 	}
 	d := &deps{
@@ -646,7 +646,7 @@ func New(sch *scheme.Scheme, objects ObjectSource, applier Applier, drafts Draft
 	registerWorkflowMetricsRoute(d, mux) // #354 GET /v1/metrics/workflows（per-workflow 四族聚合+日曲线）
 	registerW7RefRoutes(d, mux)          // #101 结构化 ref 读面（GET /v1/refs、/v1/refs/apply——零写）
 	registerRelatedRoutes(d, mux)        // 反向关联读面（GET /v1/objects/{kind}/{name}/related——文档/运行/事件/决策）
-	registerW7RefCacheRoutes(d, mux)     // 对外 ref 缓存面（GET /v1/refs/cache[/detail]——lark_doc:url 词形，2026-12-01）
+	registerW7RefCacheRoutes(d, mux)     // 对外 ref 缓存面（GET /v1/refs/cache[/detail]——lark_doc:url 形态，2026-12-01）
 	registerStreamRoutes(d, mux)         // snapshot 聚合快照 + /v1/stream WebSocket（v0.66）
 	registerRenderRoutes(d, mux)         // #394 渲染面（/v1/render/adapters、/v1/render/{kind}/…、/v1/assets）
 	registerServiceHealthRoutes(d, mux)  // #392 服务实例现实面健康读面（GET /v1/service/health）

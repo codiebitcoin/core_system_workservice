@@ -1,7 +1,7 @@
 /* issue249-setup-network.test.mjs —— #249 自安装模板支持 extraHosts/env 注入。
  * 验收锚：① 组件模型/规格行能看见 extraHosts 与额外网络；② 第 4 步有网络配置面板，
  * 缺省空、安装前可改，值会合并进自装组件并先过服务端复验；③ extraHosts/代理 env 的
- * 词形与后端 JSON 字段同形（不是页面另造一套）。 */
+ * 形态与后端 JSON 字段同形（不是页面另造一套）。 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

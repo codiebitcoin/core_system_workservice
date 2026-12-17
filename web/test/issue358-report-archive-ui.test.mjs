@@ -1,6 +1,6 @@
 /* issue358-report-archive-ui.test.mjs —— #358 归档报告只读人读视图 + 会话发散入口锚测。
  * 零 DOM 纯函数直测：
- *   ① 归档报告词形识别（新旧两代名都认，非 DocumentDiff 不误伤）；
+ *   ① 归档报告形态识别（新旧两代名都认，非 DocumentDiff 不误伤）；
  *   ② run 归属只读 spec.run（不猜名字前缀）+ 执行结论切「做了什么/结果/下一步建议」；
  *   ③ 只读人读卡：无 Apply/改判/草稿/历史/AI 修文档编辑族 UI，YAML 折叠「原文」；
  *   ④ 四类跳转齐备（run / SessionLog / 关联 DocumentDiff 去重 / 议题）+ 发散按钮；
@@ -51,7 +51,7 @@ const TRACE = {
   relations: { issues: [{ repo: 'core_system_workservice', number: 358, title: '归档报告只读化' }] },
 };
 
-test('#358 ① 归档报告词形识别（新旧两代）', () => {
+test('#358 ① 归档报告形态识别（新旧两代）', () => {
   assert.equal(isReportArchiveObject({ kind: 'DocumentDiff', name: 'inneragent-report-archive-run29283' }), true);
   assert.equal(isReportArchiveObject({ kind: 'DocumentDiff', name: 'inneragent-report-archive-workflow-global-builtin-devops-core' }), true, '旧代锚名仍认');
   assert.equal(isReportArchiveObject({ kind: 'DocumentDiff', name: 'inneragent-doc-apply-run29283' }), false, '其它 inner 稿不误伤');
@@ -83,7 +83,7 @@ test('#358 ③ 只读卡无编辑族 UI + YAML 折叠原文', () => {
   }
   assert.match(html, /<details class="ra-raw"/, '机器 YAML 折叠进原文');
   assert.match(html, /原文（归档 YAML · 只读）/);
-  assert.match(html, /做了什么/, '人读段上屏');
+  assert.match(html, /做了什么/, '人读段展示');
 });
 
 test('#358 ④ 四类跳转齐备 + 发散按钮', () => {

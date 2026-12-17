@@ -3,11 +3,11 @@
  * UI 只放问题不放答案；前两问答词锚 brand.md 自我认知条款，agent 现答经 context.find 取——答案与文档同源不漂移。
  * 旧功能示例移入「更多示例」折叠：默认态不渲染三问之外的 chips，功能示例不丢。 */
 
-/** 品牌化问候（替换旧「有什么可以帮忙的？」功能视角词形）。 */
+/** 品牌化问候（替换旧「有什么可以帮忙的？」功能视角形态）。 */
 export const FIO_HI = '你好，我是 Fio';
 export const FIO_SUB = '关注你的系统、跑工作流、迭代项目——说需求就好';
 
-/** 默认态三问（chip 显示词形兼真实可发提示；点击填入 composer，由 agent 现答）。 */
+/** 默认态三问（chip 显示形态兼真实可发提示；点击填入 composer，由 agent 现答）。 */
 export const FIO_QUESTIONS = [
   'Fio 是啥？',
   'Fio 能怎么帮你关注系统？',

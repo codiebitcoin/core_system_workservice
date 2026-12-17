@@ -1,6 +1,6 @@
 /* issue186-session-panel.test.mjs —— #186 会话编辑面板重排机械回归：
  * 单 tab 折叠（tab 条 chrome 不再出现）/ 输入全宽 / 发送=primary、停止=ghost danger 同排 /
- * 草稿计数带词形（0 条不占位，不出裸数字）/ 无变更 dock 收敛细条（disabled 通栏 Apply 退役）。 */
+ * 草稿计数带形态（0 条不占位，不出裸数字）/ 无变更 dock 收敛细条（disabled 通栏 Apply 退役）。 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -31,14 +31,14 @@ test('#186 输入全宽 + 发送/停止同排等高（primary / ghost danger）'
   assert.doesNotMatch(m[0], /data-objs-send[^>]*btn-chip/, '发送不再是裸 chip');
 });
 
-test('#186 草稿计数带词形；0 草稿整行不渲染（裸 0 退役）', () => {
+test('#186 草稿计数带形态；0 草稿整行不渲染（裸 0 退役）', () => {
   const withDraft = objEditScreenHtml(ref, base, gate, objSessionModelOf(rows, base, 0), '');
-  assert.match(withDraft, /data-objs-draft-n>1 条草稿</, '计数=「N 条草稿」带单位词形');
+  assert.match(withDraft, /data-objs-draft-n>1 条草稿</, '计数=「N 条草稿」带单位形态');
   const noDraft = objEditScreenHtml(ref, base, gate, objSessionModelOf([], base), '');
   assert.doesNotMatch(noDraft, /data-objs-draft-n/, '0 条不出计数节点');
   assert.doesNotMatch(noDraft, /data-objs-apply>/, '无变更不渲染 Apply 主按钮');
   assert.match(noDraft, /data-objs-apply-empty/, '无变更=dock 收敛为提示细条');
-  assert.match(noDraft, /无变更——编辑后 Apply/, '提示词形在场');
+  assert.match(noDraft, /无变更——编辑后 Apply/, '提示形态在场');
 });
 
 test('对象详情只展示编辑入口，独立编辑页才显示对话输入', () => {

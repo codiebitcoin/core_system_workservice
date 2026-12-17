@@ -4,7 +4,7 @@
 //    firstIntent 首轮意图截断；兼读宿主 projections.values；裸 uuid 永不作面名）
 // ② sessionLabel / sessionRowTitle / sessionRowHtml 经纯函数自动上行（各屏零改动）
 // ③ 首轮改名即时可见：WS patch → store.subscribe → refreshSessionsSoon → refreshSessions
-//    每次都重绘清单（无需重进页面，改名下一拍即见）
+//    每次都重绘清单（无需重进页面，改名下一轮即见）
 // ④ 详情元数据（sessionMetaHtml 复制 ID 锚）保留在详情面
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -43,7 +43,7 @@ test('#135 ① sessionTitle：首轮 user 意图（firstIntent）末位兜底—
   assert.equal(sessionTitle({ summary: UUID, firstIntent: '意图兜底' }), '意图兜底')
 })
 
-test('#135 ① sessionTitle：宿主 projections.values 投影词形可读（dsh 会话清单真词形）', () => {
+test('#135 ① sessionTitle：宿主 projections.values 投影形态可读（dsh 会话清单真形态）', () => {
   assert.equal(
     sessionTitle({ projections: { values: { title: '修复 #80 节点产物' } } }),
     '修复 #80 节点产物',
@@ -98,7 +98,7 @@ test('#135 ② sessionsHtml：多字段投影行渲染不回归（今天/更早/
   assert.match(html, /更早/)
 })
 
-test('#135 ③ 首轮改名即时可见：refreshSessions 每拍按宿主数据重绘（WS patch 锚）', async () => {
+test('#135 ③ 首轮改名即时可见：refreshSessions 每轮按宿主数据重绘（WS patch 锚）', async () => {
   const box = { innerHTML: '', querySelectorAll() { return [] } }
   const el = {
     querySelector(sel) { return sel === '[data-cc-sessions]' ? box : null },
@@ -114,7 +114,7 @@ test('#135 ③ 首轮改名即时可见：refreshSessions 每拍按宿主数据�
   await refreshSessions(el, f)
   assert.match(box.innerHTML, /旧标题/, '首绘：旧名')
   await refreshSessions(el, f)
-  assert.match(box.innerHTML, /LLM 改名后的简介/, 'WS patch 改名到账→同拍重绘，无需重进页面')
+  assert.match(box.innerHTML, /LLM 改名后的简介/, 'WS patch 改名到账→同轮重绘，无需重进页面')
   assert.doesNotMatch(box.innerHTML, /旧标题/)
 })
 

@@ -1,7 +1,7 @@
 // face.go —— 本机资源只读面（GET /v1/host-metrics）。
 //
 // 归属：builtin-deploy-metric（声明在 core_system/systems/builtin/deploy-metric）。
-// 口径、错误词形、单例采集器全部随模块走——通用读路由只挂一个 handler，不再散落
+// 口径、错误形态、单例采集器全部随模块走——通用读路由只挂一个 handler，不再散落
 // 插件的业务语义（2026-12-04 用户令：功能拆解时该属于哪个模块的实现就落在哪个模块）。
 //
 // 单例理由：CPU/网络速率=两次采样差值，进程内必须保留上一次采样（按请求 new 一个

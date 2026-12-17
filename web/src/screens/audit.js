@@ -2,7 +2,7 @@
  * 实测依据：POST /v1/connectops/connectops-code-audit/findings 受 G-03 fail-closed 权限门
  * 拦截（匿名/只读代理恒 403 且代理只放 GET）→ 后端新增只读投影 GET /v1/code-audit/findings
  * （+ snapshot.codeAudit 摘要），数据直取 connectops-code-audit 进程内 LRU（含 Verify gate），
- * 零写面、零假发现、零冒充通过。纯函数 renderAuditPayload 零 DOM——node 单测直测。
+ * 零写面、零假发现、零谎称通过。纯函数 renderAuditPayload 零 DOM——node 单测直测。
  *
  * #122 重做（用户裁决 banner+行式；R-UX-3/11）：
  * - 每行身份=审核对象（人话名+kind 徽标+可点深链），内部 auditId 降次级——任一行可答「审的是什么」；
@@ -26,7 +26,7 @@ function ruleDocGo(rule) {
   return 'designdoc/' + encodeURIComponent('core_design') + '/' + encodeURIComponent('rule/' + doc + '.md');
 }
 
-/** 审核对象人话投影：target 绝对路径末段=人话名（仓/服务名）；缺席=诚实空态不拿 auditId 冒充对象。 */
+/** 审核对象人话投影：target 绝对路径末段=人话名（仓/服务名）；缺席=诚实空态不拿 auditId 谎称对象。 */
 function objectNameOf(a) {
   const target = String((a && a.target) || '').replace(/\/+$/, '');
   if (!target) return '';

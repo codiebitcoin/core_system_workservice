@@ -25,7 +25,7 @@ export function loadRetryHtml(word, retryKey) {
     esc(String(retryKey || '')) + '">' + esc(tr('重试')) + '</button></div>';
 }
 
-/** 超时判别（纯函数）：loadRace 的 reject 统一收敛为「读取超时」词形。 */
+/** 超时判别（纯函数）：loadRace 的 reject 统一收敛为「读取超时」形态。 */
 export function isLoadTimeout(e) {
   return String((e && e.message) || e) === 'timeout';
 }

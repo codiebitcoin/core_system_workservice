@@ -16,8 +16,8 @@
 //     **所有面**：只写 origin=workflow-bind 标注的对象（自己物化的骨架），人/agent 已写的
 //     ConnectorOps 实现零盲写；单对象失败=stderr 告警继续其余（保旧面，不打死写路径）。
 //   - Dispatch（dispatch.go）：派单受理投影（v0.50 R-8）——一次真实物化动作（created|updated）
-//     即一条对 apply-workflow 锚的派单受理投影（workflow-runtime.md §11.2 拉起形态首段：
-//     受理≠拉起，真实拉起 declared-deferred）。
+//     即一条对 apply-workflow 锚的派单受理投影（workflow-runtime.md §11.2 启动形态首段：
+//     受理≠启动，真实启动 declared-deferred）。
 //
 // 解耦口径：本包只依赖 apply/repository 既有面，零新写路径零旁路——绑定物化=一次普通
 // apply（引擎准入+rv 乐观锁+DocApplied+审计账全量继承）。
@@ -97,7 +97,7 @@ func phaseNode(n yaml.Node) (Node, bool) {
 		if n.Value == "" {
 			return Node{}, false
 		}
-		return Node{Name: n.Value, Unit: "agent"}, true // 退役词形 session→agent（2026-11-27 枚举收编）
+		return Node{Name: n.Value, Unit: "agent"}, true // 退役形态 session→agent（2026-11-27 枚举收编）
 	}
 	if n.Kind == yaml.MappingNode {
 		var out Node
@@ -150,7 +150,7 @@ func phaseNode(n yaml.Node) (Node, bool) {
 			return Node{}, false
 		}
 		if out.Unit == "" {
-			out.Unit = "agent" // 执行单元缺省（退役词形 session→agent——现行枚举 connectops|agent|service|gate）
+			out.Unit = "agent" // 执行单元缺省（退役形态 session→agent——现行枚举 connectops|agent|service|gate）
 		}
 		return out, true
 	}
@@ -248,7 +248,7 @@ func Skeleton(b Binding) []byte {
 
 // Materializer 绑定物化器（装配层持有；DocApplied×Workflow 热路径 + Ensure 存量枚举复用）。
 // Dispatch=派单投影落点（v0.50 R-8，装配层注入；nil=静默零派单）——一次真实物化动作
-// （created|updated）即一条对 apply-workflow 锚的派单受理投影（§11.2 拉起形态首段；
+// （created|updated）即一条对 apply-workflow 锚的派单受理投影（§11.2 启动形态首段；
 // noop/skipped 不派单——无新实现可做）。
 type Materializer struct {
 	Repo     repository.Repository
@@ -278,7 +278,7 @@ func originOf(content []byte) string {
 // 比对（异=rv 乐观锁更新、同=noop）/ 在册非本物化器所有=零盲写跳过。
 // 返回 (action, error)：action ∈ created|updated|noop|skipped。
 // created/updated 成功即派单（v0.50 R-8 §11.2）：骨架物化=「该版本实现未落」的机械签名 →
-// apply-workflow 锚派单受理投影（rv=落库后版本、eventId=DocApplied 回执——实现侧 diff 基线
+// apply-workflow 锚派单受理投影（rv=入库后版本、eventId=DocApplied 回执——实现侧 diff 基线
 // 与来源链可回指）；noop（幂等重入）/skipped（非本物化器所有面）不派单。
 func (m *Materializer) Ensure(ctx context.Context, scope, name string, wfContent []byte) (string, error) {
 	b, ok := Resolve(scope, name, wfContent)
@@ -342,7 +342,7 @@ func (m *Materializer) dispatch(res *apply.Result, action string, b Binding) {
 	if res.Event != nil {
 		eventID = res.Event.ID
 	}
-	// v0.55 节点接线载荷：派单行随骨架节点清单（拉起输入面首件——apply-workflow 消费）。
+	// v0.55 节点接线载荷：派单行随骨架节点清单（启动输入面首件——apply-workflow 消费）。
 	m.Dispatch.Dispatch(DispatchRecord{
 		Agent: DispatchAgent, Status: DispatchAccepted, AutoLevel: DispatchAutoLevel,
 		Action: action, Kind: DispatchKindWorkflow, Workflow: b.Workflow, Scope: b.Scope,

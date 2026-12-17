@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { stageTabModel, stageTabsHtml } from '../src/screens/chat.js'
 
-test('stageTabModel：三阶段词形固定；ctxReady=tab1 完成、running=tab2 进行中、回整账=tab3 完成', () => {
+test('stageTabModel：三阶段形态固定；ctxReady=tab1 完成、running=tab2 进行中、回整账=tab3 完成', () => {
   const early = stageTabModel({ ctxReady: false, running: false, writebacks: [] })
   assert.deepEqual(early.map((s) => s.n), [1, 2, 3])
   assert.deepEqual(early.map((s) => s.label), ['背景装配', '预更新草稿', '属性回整'])

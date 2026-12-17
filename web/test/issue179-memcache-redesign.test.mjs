@@ -17,7 +17,7 @@ const m = normalizeContext({
 
 test('#179 记忆卡：tag+缓存态徽标+「系统替你记住」叙事', () => {
   const html = renderSessionCtx(m);
-  assert.match(html, /记忆：/, '记忆卡头词形在场');
+  assert.match(html, /记忆：/, '记忆卡头形态在场');
   assert.match(html, /缓存新鲜/, '新鲜徽标在场');
   assert.match(html, /已过期待重建/, 'stale 徽标=人话（非裸 stale）');
   assert.match(html, /系统替你记住了 3 份相关内容/, '叙事行在场');

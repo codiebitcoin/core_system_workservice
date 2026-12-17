@@ -5,29 +5,29 @@ import (
 	"testing"
 )
 
-// w7lines_split_test.go —— #100 分行律机械闸：活体样例（concept-visibility 结果注记）
+// w7lines_split_test.go —— #100 分行律机械闸：实际样例（concept-visibility 结果注记）
 // 一段墙 → 一项一行；幂等；空/单事项零翻转；引用串逐条；长度兜底；NeedsLineSplit 判定。
 
-const w7LiveWall = `V 批 22/22 销项完成：core_system_workservice agent/concept-visibility 三提交（495d366 V 批全量 / b177997 merge 57e71a8 S 批 / f349675 index 清理）; 待合并队列落地：web npm test 70 pass 0 fail；Playwright 活体 16/16 pass 0 pageerror；Verify 通过（R-TYPE-3 code=personal-info+max-file-lines+connectops audit unbound 显式、agent=独立 verifier verdict:pass、human=待用户）；V-18 两条路径实测后端-前端直调 403 fail-closed → 后端新增 GET /v1/code-audit/findings 只读投影（snapshot.codeAudit）；落地需合并 agent/concept-visibility→main 并重建 cored 后端只读面才生效`
+const w7LiveWall = `V 批 22/22 销项完成：core_system_workservice agent/concept-visibility 三提交（495d366 V 批全量 / b177997 merge 57e71a8 S 批 / f349675 index 清理）; 待合并队列落地：web npm test 70 pass 0 fail；Playwright 实际 16/16 pass 0 pageerror；Verify 通过（R-TYPE-3 code=personal-info+max-file-lines+connectops audit unbound 显式、agent=独立 verifier verdict:pass、human=待用户）；V-18 两条路径实测后端-前端直调 403 fail-closed → 后端新增 GET /v1/code-audit/findings 只读投影（snapshot.codeAudit）；落地需合并 agent/concept-visibility→main 并重建 cored 后端只读面才生效`
 
 func TestW7LinesLiveWall(t *testing.T) {
 	got := SplitLines(w7LiveWall)
 	if !NeedsLineSplit(w7LiveWall) {
-		t.Fatal("活体一段墙必须被 NeedsLineSplit 判违规")
+		t.Fatal("实际一段墙必须被 NeedsLineSplit 判违规")
 	}
 	if NeedsLineSplit(got) {
 		t.Fatalf("拆分后仍判违规（幂等失败）：\n%s", got)
 	}
 	lines := strings.Split(got, "\n")
 	if len(lines) < 8 {
-		t.Fatalf("活体应拆成 ≥8 行，得 %d 行：\n%s", len(lines), got)
+		t.Fatalf("实际应拆成 ≥8 行，得 %d 行：\n%s", len(lines), got)
 	}
 	for _, want := range []string{
 		"495d366 V 批全量",
 		"b177997 merge 57e71a8 S 批",
 		"f349675 index 清理",
 		"待合并队列落地：web npm test 70 pass 0 fail",
-		"Playwright 活体 16/16 pass 0 pageerror",
+		"Playwright 实际 16/16 pass 0 pageerror",
 		"agent=独立 verifier verdict:pass",
 		"human=待用户",
 		"落地需合并 agent/concept-visibility→main 并重建 cored 后端只读面才生效",
@@ -73,8 +73,8 @@ func TestW7LinesIdempotentAndZeroFlip(t *testing.T) {
 }
 
 func TestW7LinesEnumAndSemicolon(t *testing.T) {
-	got := SplitLines("做了三件事：1. 提交修复 2. 跑通测试 3. 写回回评")
-	want := "做了三件事：\n1. 提交修复\n2. 跑通测试\n3. 写回回评"
+	got := SplitLines("做了三件事：1. 提交修复 2. 跑通测试 3. 写回回帖")
+	want := "做了三件事：\n1. 提交修复\n2. 跑通测试\n3. 写回回帖"
 	if got != want {
 		t.Errorf("枚举序号拆行：want %q got %q", want, got)
 	}

@@ -63,7 +63,7 @@ func TestArchiveServiceSessionRawPreservesVerbatimTranscript(t *testing.T) {
 	docName := sessionRawDocName(runRec.Run, "developer-system")
 	obj, err := repo.Get(context.Background(), "SessionLog", "global", docName)
 	if err != nil || obj == nil {
-		t.Fatalf("raw SessionLog 未落库: err=%v", err)
+		t.Fatalf("raw SessionLog 未入库: err=%v", err)
 	}
 	var parsed struct {
 		Kind string `yaml:"kind"`
@@ -107,9 +107,9 @@ func TestStartDocCleanupDefaultOffByScheme(t *testing.T) {
 	}
 }
 
-/* ---------- #312 pid 锚会话 transcript 落稿锚测 ---------- */
+/* ---------- #312 pid 锚会话 transcript 写入锚测 ---------- */
 
-// makeSidecar 把 dsh 会话导出 jsonl 压成 zstd 侧车（宿主 service-session.mjs 同产物词形）。
+// makeSidecar 把 dsh 会话导出 jsonl 压成 zstd 侧车（宿主 service-session.mjs 同产物形态）。
 func makeSidecar(t *testing.T, path string, jsonl string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -137,8 +137,8 @@ func makeSidecar(t *testing.T, path string, jsonl string) {
 func dshSessionJsonlForTest() string {
 	return strings.Join([]string{
 		`{"type":"session","id":"s-abc","cwd":"/home/x/repo"}`,
-		`{"type":"user/message","data":{"content":[{"type":"text","text":"请修复 #312 的落稿缺口"}]}}`,
-		`{"type":"assistant/message","data":{"message":{"content":[{"type":"reasoning","text":"先看落稿面"},{"type":"tool-call","name":"bash","arguments":"{\"command\":\"go test ./...\"}"},{"type":"text","text":"已补 transcript 捕获并全绿"}]}}}`,
+		`{"type":"user/message","data":{"content":[{"type":"text","text":"请修复 #312 的写入缺口"}]}}`,
+		`{"type":"assistant/message","data":{"message":{"content":[{"type":"reasoning","text":"先看写入面"},{"type":"tool-call","name":"bash","arguments":"{\"command\":\"go test ./...\"}"},{"type":"text","text":"已补 transcript 捕获并全绿"}]}}}`,
 		`{"type":"usage","data":{"tokens":1}}`,
 		"",
 	}, "\n")
@@ -148,21 +148,21 @@ func TestExtractDshSessionTranscriptPidPairs(t *testing.T) {
 	tr := extractDshSessionTranscript([]byte(dshSessionJsonlForTest()))
 	for _, want := range []string{
 		"<!-- dsh session id=s-abc",
-		"【user】\n请修复 #312 的落稿缺口",
+		"【user】\n请修复 #312 的写入缺口",
 		"【assistant】",
-		"（思考）先看落稿面",
+		"（思考）先看写入面",
 		"⚙ bash {\"command\":\"go test ./...\"}",
 		"已补 transcript 捕获并全绿",
 	} {
 		if !strings.Contains(tr, want) {
-			t.Fatalf("transcript 缺词形 %q:\n%s", want, tr)
+			t.Fatalf("transcript 缺形态 %q:\n%s", want, tr)
 		}
 	}
 	// 无关事件（usage）不入 transcript
 	if strings.Contains(tr, "tokens") {
 		t.Fatalf("非对话事件混入 transcript:\n%s", tr)
 	}
-	// 空/坏输入=空串（调用方落显式未捕获词形）
+	// 空/坏输入=空串（调用方落显式未捕获形态）
 	if extractDshSessionTranscript([]byte("not-json\n")) != "" {
 		t.Fatal("坏 jsonl 应得空 transcript")
 	}
@@ -188,7 +188,7 @@ func TestArchiveServiceSessionRawPidAnchorTranscriptCaptured(t *testing.T) {
 	tag := serviceSessionTag(spawnRec)
 	// ① dsh 会话侧车（pid 锚 transcript 来源）
 	makeSidecar(t, filepath.Join(home, "logs", "service-"+tag+".session.jsonl.zstd"), dshSessionJsonlForTest())
-	// ② 首轮 prompt 落盘（service-session.mjs 同词形）
+	// ② 首轮 prompt 落盘（service-session.mjs 同形态）
 	if err := os.MkdirAll(filepath.Join(home, ".dsh"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestArchiveServiceSessionRawPidAnchorTranscriptCaptured(t *testing.T) {
 
 	obj, err := repo.Get(context.Background(), "SessionLog", "global", sessionRawDocName(1, "developer-system"))
 	if err != nil || obj == nil {
-		t.Fatalf("pid 锚 SessionLog 未落库: err=%v", err)
+		t.Fatalf("pid 锚 SessionLog 未入库: err=%v", err)
 	}
 	var parsed struct {
 		Spec struct {
@@ -220,7 +220,7 @@ func TestArchiveServiceSessionRawPidAnchorTranscriptCaptured(t *testing.T) {
 	if parsed.Spec.Format != "raw" {
 		t.Fatalf("侧车在场必须 format=raw，得 %q", parsed.Spec.Format)
 	}
-	if !strings.Contains(parsed.Spec.Transcript, "请修复 #312 的落稿缺口") ||
+	if !strings.Contains(parsed.Spec.Transcript, "请修复 #312 的写入缺口") ||
 		!strings.Contains(parsed.Spec.Transcript, "已补 transcript 捕获并全绿") {
 		t.Fatalf("transcript 缺 prompt/response 对:\n%s", parsed.Spec.Transcript)
 	}
@@ -228,7 +228,7 @@ func TestArchiveServiceSessionRawPidAnchorTranscriptCaptured(t *testing.T) {
 		t.Fatalf("prompt/侧车路径元数据缺席: %+v", parsed.Spec)
 	}
 	if parsed.Spec.TranscriptNote != "" {
-		t.Fatalf("已捕获不得带未捕获词形: %q", parsed.Spec.TranscriptNote)
+		t.Fatalf("已捕获不得带未捕获形态: %q", parsed.Spec.TranscriptNote)
 	}
 	if got := runs.State().Runs[0].RawSessions[0]; got.Bytes <= 0 || got.SessionID != "pid:134822" {
 		t.Fatalf("run.RawSessions 回填不符: %+v", got)
@@ -256,10 +256,10 @@ func TestArchiveServiceSessionRawPidAnchorUncapturedExplicit(t *testing.T) {
 	spawnRec := workflow.ServiceSpawnRecord{Run: runRec.Run, Workflow: runRec.Workflow, Node: "developer-system", Phase: "Executing"}
 	b.archiveServiceSessionRaw(runRec, spawnRec, "pid:99")
 
-	// 全源缺席也必须落稿（显式未捕获词形），不再静默缺席。
+	// 全源缺席也必须写入（显式未捕获形态），不再静默缺席。
 	obj, err := repo.Get(context.Background(), "SessionLog", "global", sessionRawDocName(runRec.Run, "developer-system"))
 	if err != nil || obj == nil {
-		t.Fatalf("全源缺席时 SessionLog 也应落稿（显式未捕获词形）: err=%v", err)
+		t.Fatalf("全源缺席时 SessionLog 也应写入（显式未捕获形态）: err=%v", err)
 	}
 	var parsed struct {
 		Spec struct {
@@ -273,18 +273,18 @@ func TestArchiveServiceSessionRawPidAnchorUncapturedExplicit(t *testing.T) {
 		t.Fatal(err)
 	}
 	if parsed.Spec.Format == "raw" || strings.TrimSpace(parsed.Spec.Raw) != "" || strings.TrimSpace(parsed.Spec.Transcript) != "" {
-		t.Fatalf("无源不得冒充 raw: %+v", parsed.Spec)
+		t.Fatalf("无源不得谎称 raw: %+v", parsed.Spec)
 	}
 	if !strings.HasPrefix(parsed.Spec.TranscriptNote, "transcript 未捕获（原因：") {
-		t.Fatalf("缺显式未捕获词形: %q", parsed.Spec.TranscriptNote)
+		t.Fatalf("缺显式未捕获形态: %q", parsed.Spec.TranscriptNote)
 	}
 }
 
-/* ---------- #331 真实 session-* 锚 service 会话 transcript 落稿锚测 ---------- */
+/* ---------- #331 真实 session-* 锚 service 会话 transcript 写入锚测 ---------- */
 
 // TestArchiveServiceSessionRawRealSessionAnchorTranscriptCaptured #331 核心回归：
 // 宿主 service-session.mjs 对所有 service 会话锚都落侧车，旧口径只认 pid 锚读侧车导致真实
-// session-* 锚 transcript 恒不落稿（run 详情只读会话恒空）。真实锚必须同样从侧车捕获正文。
+// session-* 锚 transcript 恒不写入（run 详情只读会话恒空）。真实锚必须同样从侧车捕获正文。
 func TestArchiveServiceSessionRawRealSessionAnchorTranscriptCaptured(t *testing.T) {
 	sch := loadDefaultSchemeForTest(t)
 	repo, err := repository.OpenSQLite(filepath.Join(t.TempDir(), "docs.db"), sch, nil, "")
@@ -311,7 +311,7 @@ func TestArchiveServiceSessionRawRealSessionAnchorTranscriptCaptured(t *testing.
 
 	obj, err := repo.Get(context.Background(), "SessionLog", "global", sessionRawDocName(1, "developer-system"))
 	if err != nil || obj == nil {
-		t.Fatalf("真实 session-* 锚 SessionLog 未落库: err=%v", err)
+		t.Fatalf("真实 session-* 锚 SessionLog 未入库: err=%v", err)
 	}
 	var parsed struct {
 		Spec struct {
@@ -328,7 +328,7 @@ func TestArchiveServiceSessionRawRealSessionAnchorTranscriptCaptured(t *testing.
 	if parsed.Spec.Format != "raw" {
 		t.Fatalf("侧车在场必须 format=raw，得 %q", parsed.Spec.Format)
 	}
-	if !strings.Contains(parsed.Spec.Transcript, "请修复 #312 的落稿缺口") ||
+	if !strings.Contains(parsed.Spec.Transcript, "请修复 #312 的写入缺口") ||
 		!strings.Contains(parsed.Spec.Transcript, "已补 transcript 捕获并全绿") {
 		t.Fatalf("真实 session-* 锚 transcript 缺 prompt/response 对:\n%s", parsed.Spec.Transcript)
 	}
@@ -336,7 +336,7 @@ func TestArchiveServiceSessionRawRealSessionAnchorTranscriptCaptured(t *testing.
 		t.Fatalf("真实 session-* 锚 transcriptPath 缺席（侧车来源未记）: %+v", parsed.Spec)
 	}
 	if parsed.Spec.TranscriptNote != "" {
-		t.Fatalf("已捕获不得带未捕获词形: %q", parsed.Spec.TranscriptNote)
+		t.Fatalf("已捕获不得带未捕获形态: %q", parsed.Spec.TranscriptNote)
 	}
 	if got := runs.State().Runs[0].RawSessions[0]; got.SessionID != "session-aa6d2b92-4a0c-40eb-b713-473ae7b9f8a6" {
 		t.Fatalf("run.RawSessions 回填 sessionId 不符: %+v", got)
@@ -357,14 +357,14 @@ func TestArchiveServiceSessionRawRealSessionAnchorDshStoreFallback(t *testing.T)
 		t.Fatalf("dsh 会话存储兜底未捕获 transcript: path=%q note=%q", p, note)
 	}
 	if !strings.Contains(tr, "已补 transcript 捕获并全绿") || note != "" {
-		t.Fatalf("兜底 transcript 内容/词形不符: tr=%q note=%q", tr, note)
+		t.Fatalf("兜底 transcript 内容/形态不符: tr=%q note=%q", tr, note)
 	}
 	if !strings.Contains(p, sid) {
 		t.Fatalf("兜底来源路径未记真实 sid: %q", p)
 	}
 }
 
-// TestSessionDshStoreCandidatesRejectsTraversal #331 安全：会话锚词形非法（含 / 或 .. 穿越）
+// TestSessionDshStoreCandidatesRejectsTraversal #331 安全：会话锚形态非法（含 / 或 .. 穿越）
 // 不得进 Glob 候选，杜绝路径注入。
 func TestSessionDshStoreCandidatesRejectsTraversal(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
@@ -416,11 +416,11 @@ func TestArchiveServiceSessionRawReceiptPathAndLLMSnapshot(t *testing.T) {
 	}
 	b.archiveServiceSessionRawWithReceipt(runRec, spawnRec, rec.SessionID, rec)
 
-	// ① SessionLog 落稿验证
+	// ① SessionLog 写入验证
 	docName := sessionRawDocName(1, "developer-system")
 	obj, err := repo.Get(context.Background(), "SessionLog", "global", docName)
 	if err != nil || obj == nil {
-		t.Fatalf("SessionLog 未落库: err=%v", err)
+		t.Fatalf("SessionLog 未入库: err=%v", err)
 	}
 	var parsed struct {
 		Spec struct {
@@ -435,12 +435,12 @@ func TestArchiveServiceSessionRawReceiptPathAndLLMSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	if parsed.Spec.Format != "raw" || parsed.Spec.TranscriptPath != receiptSidecar {
-		t.Fatalf("回执 transcriptPath 未优先落稿: %+v", parsed.Spec)
+		t.Fatalf("回执 transcriptPath 未优先写入: %+v", parsed.Spec)
 	}
 	if !strings.Contains(parsed.Spec.Transcript, "已补 transcript 捕获并全绿") {
 		t.Fatalf("transcript 正文缺席: %q", parsed.Spec.Transcript)
 	}
-	// ② LLM 透明面板快照落账验证（service-session 含 prompt + response + SessionLog ref）
+	// ② LLM 透明面板快照入库验证（service-session 含 prompt + response + SessionLog ref）
 	snaps := runs.State().Runs[0].LLMSnapshots
 	if len(snaps) != 1 {
 		t.Fatalf("期望 1 条 service-session LLM 快照，得 %d", len(snaps))
@@ -474,8 +474,8 @@ func TestArchiveServiceSessionRawReceiptPathAndLLMSnapshot(t *testing.T) {
 	}
 }
 
-// TestArchiveServiceSessionRawUncapturedStillLandsLLMSnapshot #331：无正文时显式未捕获词形
-// 同样落 LLM 快照（透明面板见显式词形而非「旧代 run 未留快照」）。
+// TestArchiveServiceSessionRawUncapturedStillLandsLLMSnapshot #331：无正文时显式未捕获形态
+// 同样落 LLM 快照（透明面板见显式形态而非「旧代 run 未留快照」）。
 func TestArchiveServiceSessionRawUncapturedStillLandsLLMSnapshot(t *testing.T) {
 	sch := loadDefaultSchemeForTest(t)
 	repo, err := repository.OpenSQLite(filepath.Join(t.TempDir(), "docs.db"), sch, nil, "")
@@ -501,7 +501,7 @@ func TestArchiveServiceSessionRawUncapturedStillLandsLLMSnapshot(t *testing.T) {
 		t.Fatalf("全源缺席也应落显式未捕获 LLM 快照，得 %d", len(snaps))
 	}
 	if !strings.HasPrefix(snaps[0].Response, sessionTranscriptUncapturedPrefix) {
-		t.Fatalf("无正文时 LLM 快照 response 应为显式未捕获词形，得 %q", snaps[0].Response)
+		t.Fatalf("无正文时 LLM 快照 response 应为显式未捕获形态，得 %q", snaps[0].Response)
 	}
 }
 
@@ -559,7 +559,7 @@ func TestServiceSignalEndToEndTranscriptAndSnapshot331(t *testing.T) {
 	}, eventpub.SourceAgent); err != nil {
 		t.Fatalf("发布 ServiceSessionCompleted 失败: %v", err)
 	}
-	// 异步 bus 派发，短轮询等完成落账
+	// 异步 bus 派发，短轮询等完成入库
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		r := runs.State().Runs[0]
@@ -570,7 +570,7 @@ func TestServiceSignalEndToEndTranscriptAndSnapshot331(t *testing.T) {
 	}
 	r := runs.State().Runs[0]
 	if len(r.RawSessions) == 0 || r.RawSessions[0].SessionID != "session-e2e-331" {
-		t.Fatalf("run.RawSessions 未落账或未升级真实 sessionId: %+v", r.RawSessions)
+		t.Fatalf("run.RawSessions 未入库或未升级真实 sessionId: %+v", r.RawSessions)
 	}
 	if len(r.LLMSnapshots) == 0 || !strings.Contains(r.LLMSnapshots[0].Response, "已补 transcript 捕获并全绿") || !strings.Contains(r.LLMSnapshots[0].Prompt, "E2E prompt #331") {
 		t.Fatalf("run.LLMSnapshots 未落 prompt+回复: %+v", r.LLMSnapshots)
@@ -580,7 +580,7 @@ func TestServiceSignalEndToEndTranscriptAndSnapshot331(t *testing.T) {
 	}
 	obj, err := repo.Get(context.Background(), "SessionLog", "global", sessionRawDocName(331, "developer-system"))
 	if err != nil || obj == nil || !strings.Contains(string(obj.Content), "已补 transcript 捕获并全绿") {
-		t.Fatalf("SessionLog 正文未落库: err=%v", err)
+		t.Fatalf("SessionLog 正文未入库: err=%v", err)
 	}
 }
 
@@ -636,7 +636,7 @@ func TestArchiveServiceSessionRawWritesStructuredRefs333(t *testing.T) {
 	docName := sessionRawDocName(runRec.Run, "developer-system")
 	obj, err := repo.Get(context.Background(), "SessionLog", "global", docName)
 	if err != nil || obj == nil {
-		t.Fatalf("SessionLog 未落库: err=%v", err)
+		t.Fatalf("SessionLog 未入库: err=%v", err)
 	}
 	// scheme 校验必须放行新 spec.refs 与 spec.status 字段。
 	k, err := sch.Lookup("SessionLog")
@@ -677,10 +677,10 @@ func TestArchiveServiceSessionRawWritesStructuredRefs333(t *testing.T) {
 	}
 }
 
-/* ---------- #359 run 任务名随落稿入档锚测 ---------- */
+/* ---------- #359 run 任务名随写入归档锚测 ---------- */
 
-// TestArchiveSessionLogRefsCarriesRunTitle #359 ③：落稿 refs.title=run 任务名（#339 人读名）
-// ——会话页标题带任务名不再只读「节点 · run #N」；缺席=词形不出。
+// TestArchiveSessionLogRefsCarriesRunTitle #359 ③：写入 refs.title=run 任务名（#339 人读名）
+// ——会话页标题带任务名不再只读「节点 · run #N」；缺席=形态不出。
 func TestArchiveSessionLogRefsCarriesRunTitle(t *testing.T) {
 	sch := loadDefaultSchemeForTest(t)
 	repo, err := repository.OpenSQLite(filepath.Join(t.TempDir(), "docs.db"), sch, nil, "")
@@ -698,7 +698,7 @@ func TestArchiveSessionLogRefsCarriesRunTitle(t *testing.T) {
 		t.Fatalf("StartRunOutcome 失败: %+v", out)
 	}
 	runRec := runs.State().Runs[0]
-	// #339 任务名回填（SetTitle 同词形——自动补名面/人工重命名都会落 ring Title）。
+	// #339 任务名回填（SetTitle 同形态——自动补名面/人工重命名都会落 ring Title）。
 	if !runs.SetTitle(runRec.Run, "#359 SessionLog 页样式四缺陷") {
 		t.Fatalf("SetTitle 未命中 run #%d", runRec.Run)
 	}
@@ -723,7 +723,7 @@ func TestArchiveSessionLogRefsCarriesRunTitle(t *testing.T) {
 	docName := sessionRawDocName(runRec.Run, "developer-system")
 	obj, err := repo.Get(context.Background(), "SessionLog", "global", docName)
 	if err != nil || obj == nil {
-		t.Fatalf("raw SessionLog 未落库: err=%v", err)
+		t.Fatalf("raw SessionLog 未入库: err=%v", err)
 	}
 	var parsed struct {
 		Spec struct {
@@ -740,7 +740,7 @@ func TestArchiveSessionLogRefsCarriesRunTitle(t *testing.T) {
 		t.Fatalf("refs.run 不符: got=%d want=%d", parsed.Spec.Refs.Run, runRec.Run)
 	}
 	if parsed.Spec.Refs.Title != "#359 SessionLog 页样式四缺陷" {
-		t.Fatalf("refs.title 未随落稿入档: got=%q", parsed.Spec.Refs.Title)
+		t.Fatalf("refs.title 未随写入归档: got=%q", parsed.Spec.Refs.Title)
 	}
 }
 

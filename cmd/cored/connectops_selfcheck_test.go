@@ -54,7 +54,7 @@ func selfCheckScheme(t *testing.T) *scheme.Scheme {
 }
 
 // TestConnectOpsStartupCheckEscalatesDeliveryDecl connectops=off + 交付节点声明 → Escalate
-// error（level 可拉起 root agent；dedup 键稳定且列出声明节点）。
+// error（level 可启动 root agent；dedup 键稳定且列出声明节点）。
 func TestConnectOpsStartupCheckEscalatesDeliveryDecl(t *testing.T) {
 	t.Setenv("CORE_SYSTEM_CONNECTOPS_RUN", "")
 	bus := eventbus.NewBus(nil)
@@ -83,7 +83,7 @@ func TestConnectOpsStartupCheckEscalatesDeliveryDecl(t *testing.T) {
 
 // TestConnectOpsStartupCheckSilentWhenOn 执行面已挂接 = 零事件（自检不制造噪声）。
 func TestConnectOpsStartupCheckSilentWhenOn(t *testing.T) {
-	// 2026-12-17 env→scheme 迁移：开关读 scheme runtime.connectops.run（env 词形作废——
+	// 2026-12-17 env→scheme 迁移：开关读 scheme runtime.connectops.run（env 形态作废——
 	// notifyfaces.go「没有 env 不读 env」用户令），测试同口径改走 scheme 声明。
 	onScheme := strings.Replace(connectOpsSelfCheckScheme, "spec:\n",
 		"spec:\n  runtime:\n    connectops: {run: \"on\"}\n", 1)

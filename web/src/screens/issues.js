@@ -2,7 +2,7 @@
  * issue 的展示」）。
  *
  * 契约边界（R-ENG-11 解耦）：本屏只消费后端 /v1/gh/issues* 返回的 issue-display
- * 规范化词形 {number,title,state,body,url,labels,author,updatedAt}——不直连 gh CLI、
+ * 规范化形态 {number,title,state,body,url,labels,author,updatedAt}——不直连 gh CLI、
  * 不读 html_url/user.login/updated_at 等 gh 私有字段；换仓后端（GitLab 等）实现同一
  * Interface gh-issue 后，本屏零改。
  *
@@ -21,7 +21,7 @@ import { t as tr } from '../core/i18n.js';
 /** 缺省议题仓（用户视角默认看工作服务仓自身；可在屏内切换 owner/repo）。 */
 export const DEFAULT_ISSUE_REPO = 'friddle-self-recursive-agent/core_system_workservice';
 
-/** repo 词形归一（去空白；空=缺省仓——路由层不把空段当合法仓名）。 */
+/** repo 形态归一（去空白；空=缺省仓——路由层不把空段当合法仓名）。 */
 export function issueRepoOf(raw) {
   const s = String(raw == null ? '' : raw).trim();
   return s || DEFAULT_ISSUE_REPO;
@@ -43,7 +43,7 @@ export function normalizeIssue(raw) {
   };
 }
 
-/** 状态色：open=ok / closed=mute / 其他=warn（词形不翻译，GitHub 原词上屏）。 */
+/** 状态色：open=ok / closed=mute / 其他=warn（形态不翻译，GitHub 原词展示）。 */
 export function issueStateClass(state) {
   const s = String(state || '').toLowerCase();
   if (s === 'open') return 'ok';
@@ -156,7 +156,7 @@ export function issueErrorHtml(res, repo, number) {
 export function issuesShellHtml(repo) {
   const r = issueRepoOf(repo);
   return '<div class="view-inner">' +
-    screenHead(tr('议题'), tr('查看 GitHub 议题：标题、状态、标签、作者与更新时间；可进入详情回评'),
+    screenHead(tr('议题'), tr('查看 GitHub 议题：标题、状态、标签、作者与更新时间；可进入详情回帖'),
       chipGo(tr('刷新'), issueRoute(r), 'mute', true, tr('重新读取议题'))) +
     '<form class="card" data-gh-repo-form><div class="card-b row gap">' +
     '<label class="small" for="issue-repo">' + esc(tr('仓库')) + '</label>' +
@@ -170,7 +170,7 @@ export function issuesShellHtml(repo) {
 export function issueDetailShellHtml(repo, number) {
   const r = issueRepoOf(repo);
   return '<div class="view-inner">' +
-    screenHead(tr('议题详情'), tr('查看议题正文并回评，评论会发到 GitHub'),
+    screenHead(tr('议题详情'), tr('查看议题正文并回帖，评论会发到 GitHub'),
       chipGo(tr('全部议题'), issueRoute(r), 'mute', false) + ' ' + chip(r, 'mute')) +
     '<div data-gh-body>' + skeletonRows(3) + '</div>' +
     '<div class="card" data-gh-comment-card hidden><div class="card-h"><span class="h-title">' + esc(tr('评论')) + '</span></div>' +

@@ -1,12 +1,12 @@
 // repo-link.test.mjs —— repoUrl/repoLinkChip 映射锚（N-02：代码 ref 直达仓库地址）。
-// 内部仓家族（裸名/pkg://）与对外 github 词形双路；不匹配=空串不编造外链。
+// 内部仓家族（裸名/pkg://）与对外 github 形态双路；不匹配=空串不编造外链。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 globalThis.window = { __CC: {} };
 const { repoUrl, repoLinkChip } = await import('../src/render/chips.js');
 
-test('repoUrl：pkg:// 词形 → blob/main 路径', () => {
+test('repoUrl：pkg:// 形态 → blob/main 路径', () => {
   assert.equal(repoUrl('pkg://connectops-mail/mail'),
     'https://github.com/friddle-self-recursive-agent/connectops-mail/blob/main/mail');
   assert.equal(repoUrl('pkg://org/repo/src/x.go'),
@@ -22,7 +22,7 @@ test('repoUrl：git:// 与裸仓名家族 → 默认 org 仓', () => {
     'https://github.com/friddle-self-recursive-agent/core_system_dsh_plugin');
 });
 
-test('repoUrl：github.com 词形透传 https 化（对外仓可用）', () => {
+test('repoUrl：github.com 形态透传 https 化（对外仓可用）', () => {
   assert.equal(repoUrl('github.com/deepseek-ai/deepseek-harness'),
     'https://github.com/deepseek-ai/deepseek-harness');
   assert.equal(repoUrl('github.com/org/repo/docs/a.md#L3'),

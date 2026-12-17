@@ -59,7 +59,7 @@ func TestCtx37AssembleRealPack(t *testing.T) {
 		t.Fatalf("真实装配失败: %v", err)
 	}
 	if pack.Degraded || pack.APIVersion != "context.core/v1" || pack.Kind != "ContextPack" {
-		t.Fatalf("装配包词形错误: %+v", pack)
+		t.Fatalf("装配包形态错误: %+v", pack)
 	}
 	if pack.Revision != 1 || pack.SessionID != "s-real" {
 		t.Fatalf("revision/session 错误: rev=%d sid=%s", pack.Revision, pack.SessionID)
@@ -105,7 +105,7 @@ func TestCtx37PrefixStableAcrossTurns(t *testing.T) {
 		t.Fatalf("prefix 三路注入不完整: %q", before)
 	}
 	// 行为规则必须随会话 prefix 下发（req-ask-answer-ref-conflict-gate：不能只靠代码硬编码）。
-	if !strings.Contains(before, "回答≠直接落库") || !strings.Contains(before, "R-SESSION-1") {
+	if !strings.Contains(before, "回答≠直接入库") || !strings.Contains(before, "R-SESSION-1") {
 		t.Fatalf("prefix 缺回答 ref 冲突判定提示词: %q", before)
 	}
 	// bug 处置文档先行必须随会话 prefix 下发（#448，R-DOC-12：chat 各模式同一顺序）。
@@ -159,11 +159,11 @@ func TestCtx37RecapCandidate(t *testing.T) {
 	w := httptest.NewRecorder()
 	ctx37RecapWriteHandler(w, httptest.NewRequest(http.MethodPost, "/ctx37/recap", bytes.NewBufferString(body)))
 	if w.Code != http.StatusOK {
-		t.Fatalf("回整候选落账失败: %d %s", w.Code, w.Body.String())
+		t.Fatalf("回整候选入库失败: %d %s", w.Code, w.Body.String())
 	}
 	var row ctx37Recap
 	if err := json.Unmarshal(w.Body.Bytes(), &row); err != nil || row.Applied || row.SessionID != "s-recap" {
-		t.Fatalf("候选词形错误: %+v err=%v", row, err)
+		t.Fatalf("候选形态错误: %+v err=%v", row, err)
 	}
 	w2 := httptest.NewRecorder()
 	ctx37RecapReadHandler(w2, httptest.NewRequest(http.MethodGet, "/ctx37/recap?session=s-recap", nil))

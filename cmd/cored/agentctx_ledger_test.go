@@ -45,7 +45,7 @@ func TestAgentCtxLedgerInjection(t *testing.T) {
 		t.Fatalf("装配器/记忆读源/改动账读源缺席")
 	}
 	// ix=nil → Pack nil（降级零翻转）——改动账段拼在 Pack 内，须带真索引才出 prompt。
-	// 直接走 Pack 的拼装段不可达时，验 glue 层过滤与聚合词形：
+	// 直接走 Pack 的拼装段不可达时，验 glue 层过滤与聚合形态：
 	mems := a.mem("Repository/global/core_system_workservice#217")
 	if len(mems) != 2 { // 跨仓噪声被过滤
 		t.Fatalf("记忆过滤不符 n=%d: %+v", len(mems), mems)
@@ -70,7 +70,7 @@ func TestAgentCtxLedgerPromptSection(t *testing.T) {
 	a := newAgentCtxAssembler(ix, fake, nil)
 	pack := a.Pack("Repository/global/core_system_workservice#217", "session_writeback 结构化")
 	if pack == nil {
-		t.Fatal("Pack nil（空索引 Degraded 应出包）")
+		t.Fatal("Pack nil（空索引 Degraded 应产出包）")
 	}
 	prompt, _ := pack["prompt"].(string)
 	if !strings.Contains(prompt, "上次本仓改动账") {

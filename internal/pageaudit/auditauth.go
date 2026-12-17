@@ -3,7 +3,7 @@
 //
 // 认证机制选择（对齐 internal/apiserver/middleware_auth.go 的三通道受理）：cookie
 // core_token=<t>（服务端 requestToken 第二通道）。选 cookie 而非 ?token= URL 参数：
-//   - SPA hash 路由逐页导航不重复带参数、URL 不落 token（历史记录/报告词形零明文）；
+//   - SPA hash 路由逐页导航不重复带参数、URL 不落 token（历史记录/报告形态零明文）；
 //   - 服务端对页面 GET ?token= 命中即 Set-Cookie——cookie 是该闸的会话载体，注入一次全站生效。
 //
 // 凭据来源：bootstrap token（运行实例自身启动 env CORE_SYSTEM_AUTH_TOKEN）——本机审计
@@ -18,16 +18,16 @@ import (
 	"strings"
 )
 
-// EnvAuthTokenName bootstrap token 环境变量名（与 apiserver.EnvAuthTokenName 同一词形；
-// 本包不 import apiserver——apiserver 反向依赖 pageaudit，环。改动须两处同拍）。
+// EnvAuthTokenName bootstrap token 环境变量名（与 apiserver.EnvAuthTokenName 同一形态；
+// 本包不 import apiserver——apiserver 反向依赖 pageaudit，环。改动须两处同轮）。
 const EnvAuthTokenName = "CORE_SYSTEM_AUTH_TOKEN"
 
-// CoreTokenCookieName 内置 token 模式的浏览器 cookie 名（与 apiserver.CoreTokenCookie 同词形）。
+// CoreTokenCookieName 内置 token 模式的浏览器 cookie 名（与 apiserver.CoreTokenCookie 同形态）。
 const CoreTokenCookieName = "core_token"
 
-// BootstrapTokenCookie 从运行实例自身 bootstrap token 组鉴权 cookie 词形
+// BootstrapTokenCookie 从运行实例自身 bootstrap token 组鉴权 cookie 形态
 //（"core_token=<t>"）；token 未设=空串（鉴权关断部署，匿名即可达，无需注入）。
-// token 值只进 CDP Network.setCookie，不进日志/报告/错误词形。
+// token 值只进 CDP Network.setCookie，不进日志/报告/错误形态。
 func BootstrapTokenCookie() string {
 	tok := strings.TrimSpace(os.Getenv(EnvAuthTokenName))
 	if tok == "" {
@@ -36,7 +36,7 @@ func BootstrapTokenCookie() string {
 	return CoreTokenCookieName + "=" + tok
 }
 
-// AuditAuthSpec 审计会话认证声明词形（enumerate-pages / audit-pages params 增设位）：
+// AuditAuthSpec 审计会话认证声明形态（enumerate-pages / audit-pages params 增设位）：
 //
 //	auditAuth: {tokenRef: secret:page-audit/console-token}
 //
@@ -47,10 +47,10 @@ type AuditAuthSpec struct {
 	TokenRef string `json:"tokenRef,omitempty" yaml:"tokenRef,omitempty"`
 }
 
-// ErrAuditAuthMissing 认证失败显式词形（401/登录页命中时返回——取代笼统「未渲染」）。
+// ErrAuditAuthMissing 认证失败显式形态（401/登录页命中时返回——取代笼统「未渲染」）。
 var ErrAuditAuthMissing = errors.New("审计会话缺认证凭据（401）——检查 auditAuth 配置")
 
-// AuthMissingFinding 认证失败判定词形（逐页报告 finding 版）。
+// AuthMissingFinding 认证失败判定形态（逐页报告 finding 版）。
 func AuthMissingFinding(route, evidence string) JudgeFinding {
 	return JudgeFinding{
 		Dimension: "auth", Severity: "P0",
@@ -86,7 +86,7 @@ func (b *Browser) ProbeLogin(ctx context.Context) LoginProbe {
 	return p
 }
 
-// LoginEvidence 探测 → 证据词形（不含任何凭据明文）。
+// LoginEvidence 探测 → 证据形态（不含任何凭据明文）。
 func (p LoginProbe) LoginEvidence() string {
 	return fmt.Sprintf("命中登录页（hash=%s，可见文本 %d 字符）——认证闸拦截匿名渲染面", p.Hash, p.TextLen)
 }

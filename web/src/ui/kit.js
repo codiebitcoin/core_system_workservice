@@ -10,7 +10,7 @@ import { t as tr } from '../core/i18n.js';
 import { chip, chipGo, card, emptyBox, skeletonRows, screenHead, kindBadge, kv } from '../render/chips.js';
 import { htmlModal, confirmModal, toast } from '../screens/modal.js';
 
-/* ---------- button 四变体（style.md §3.1；Bootstrap 词形 + sm 尺寸） ----------
+/* ---------- button 四变体（style.md §3.1；Bootstrap 形态 + sm 尺寸） ----------
  * variant: primary（主操作，每屏至多一个）| secondary（次操作）| ghost（行内小操作）| chip（品牌帽）。 */
 export function btn(label, { variant = 'secondary', sm = true, attrs = '', title = '', icon = '' } = {}) {
   const cls = 'btn ' + ({ primary: 'btn-primary', secondary: 'btn-secondary', ghost: 'btn-ghost', chip: 'btn-chip' }[variant] || 'btn-secondary') + (sm ? ' sm' : '');
@@ -47,7 +47,7 @@ export function select({ name = '', options = [], attrs = '' } = {}) {
       esc(o.label != null ? o.label : o.value) + '</option>').join('') + '</select>';
 }
 
-/* ---------- tabs（词形与 chat-stage-tabs 同族；active 由调用方标）。 */
+/* ---------- tabs（形态与 chat-stage-tabs 同族；active 由调用方标）。 */
 export function tabs(items, active = '') {
   return '<div class="kit-tabs">' + (items || []).map((it) =>
     '<button type="button" class="kit-tab' + (it.id === active ? ' on' : '') + '" data-kit-tab="' + esc(it.id) + '"' +

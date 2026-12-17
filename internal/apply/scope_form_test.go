@@ -1,4 +1,4 @@
-// scope_form_test.go —— scope 词形准入（R-SCOPE-1，2026-12-03 作用域梳理）机械判别。
+// scope_form_test.go —— scope 形态准入（R-SCOPE-1，2026-12-03 作用域梳理）机械判别。
 //
 // 判据：四层物化词（builtin / global / <system> / <system>/<instance>）放行；
 // 两类历史误形（路径形 `systems/<s>`、前缀拼形 `builtin-<s>`）拒绝，且**只**拒这两类
@@ -33,7 +33,7 @@ func TestValidateScopeForm_RejectsPathForm(t *testing.T) {
 		t.Fatalf("错误要可 errors.Is 归因: %v", err)
 	}
 	if !strings.Contains(err.Error(), "stand-user-system") {
-		t.Fatalf("报错要给正确词形提示，got %v", err)
+		t.Fatalf("报错要给正确形态提示，got %v", err)
 	}
 }
 

@@ -1,6 +1,6 @@
 // context_face_test.go —— 上下文读面四路由 HTTP 验收（v0.65 context P0 数据面 + trace 1:N，
 // BUG-002/005/011——B2/B5/B11 判据；测试锚 L81-01 系随包内单测共续）：
-// 200 载荷词形（count/docs、count/hits、a/b/score/breakdown、implements/implemented_by/
+// 200 载荷形态（count/docs、count/hits、a/b/score/breakdown、implements/implemented_by/
 // verified_by）、参数缺省/非法 400、对象缺席 404、face 缺席 503 防御面、旧构建 405 代际
 // 判别器、文档无 trace 段=空聚合 200 不 404。
 package apiserver
@@ -52,7 +52,7 @@ func ctxMD(kind, scope, name, fm string, rv ...int64) *repository.Object {
 }
 
 // ctxFixture 1 设计（rv=3）+ 2 实现（一篇对齐 designRev=3、一篇过期 designRev=2）+ 1 验证
-// + 1 无 trace 文档 + 1 无关文档——B11 全词形覆盖。
+// + 1 无 trace 文档 + 1 无关文档——B11 全形态覆盖。
 func ctxFixture() *ctxFakeSrc {
 	return &ctxFakeSrc{objs: []*repository.Object{
 		ctxMD("Rule", "core_system", "design-doc", "name: design-doc\nimportance: 90\ntrace:\n  requires: [impl-a]", 3),
@@ -234,7 +234,7 @@ func TestTraceRouteWordShape(t *testing.T) {
 		}
 	}
 	if !staleSeen || !syncedSeen {
-		t.Fatalf("stale 派生词形异常（应 stale 与 synced 并存）：%v", implBy)
+		t.Fatalf("stale 派生形态异常（应 stale 与 synced 并存）：%v", implBy)
 	}
 	// N 端正向：impl-a 查 implements。
 	code, out = ctxGet(t, ts.URL+"/v1/trace/Rule/core_system/impl-a")
@@ -247,7 +247,7 @@ func TestTraceRouteWordShape(t *testing.T) {
 	}
 	e0, _ := impl[0].(map[string]any)
 	if e0["doc"] != "Rule/core_system/design-doc" {
-		t.Fatalf("implements.doc 词形异常：%v", e0)
+		t.Fatalf("implements.doc 形态异常：%v", e0)
 	}
 	if e0["designRev"] != "3" {
 		t.Fatalf("designRev 应透传：%v", e0)
@@ -258,7 +258,7 @@ func TestTraceRouteWordShape(t *testing.T) {
 		t.Fatalf("无 trace 段应 200 空聚合，得 %d", code)
 	}
 	if n, _ := out["implements"].([]any); len(n) != 0 {
-		t.Fatalf("空聚合词形异常：%v", out)
+		t.Fatalf("空聚合形态异常：%v", out)
 	}
 	code, _ = ctxGet(t, ts.URL+"/v1/trace/Rule/nowhere/ghost")
 	if code != http.StatusNotFound {

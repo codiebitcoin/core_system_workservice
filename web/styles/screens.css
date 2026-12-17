@@ -325,7 +325,7 @@
 .cc-app .wf-run.wf-attn { border-left: 2px solid var(--warn); }
 .cc-app .wf-attn-banner { color: var(--text-2); }
 
-/* ── 元数据 header（2026-11-28 用户裁决：metadatainfo 侧车上屏公用组件 render/meta-header.js）──
+/* ── 元数据 header（2026-11-28 用户裁决：metadatainfo 侧车展示公用组件 render/meta-header.js）──
  * DeepSeek token 纪律（style.md）：边框 alpha 阶梯/既有档位，零裸色值新增。 */
 .cc-app .meta-header { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; margin-bottom: 2px;
   background: var(--ds-bg-subtle, rgba(0, 0, 0, 0.02)); border: 1px solid rgba(0, 0, 0, 0.06); border-radius: 10px; }

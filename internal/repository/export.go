@@ -2,7 +2,7 @@
 // 周期快照形态，不是逐次写账本；逐次正文账=doc_history，见 sqlite.go）。
 //
 // 2026-11-28 用户裁决「git提交这个不是功能。删掉功能。做成workflow的一个节点。即gh-release
-// 包括git push/release[scheme调用]」：**导出不再是常驻定时器功能**（旧 Run 定时拍+docs_export_config
+// 包括git push/release[scheme调用]」：**导出不再是常驻定时器功能**（旧 Run 定时轮+docs_export_config
 // 独立配置面已删）——导出作为 release 域 op 的实现机制保留（connectops-docs 的 git-push /
 // release-publish，装配在 cmd/cored），只在 workflow 节点执行时拍一发一（gh-release 节点=
 // docs git push + release 一步走）。设计依据沿用：instance 仓 runtime/docs-export.md（水位
@@ -104,7 +104,7 @@ type Exporter struct {
 	lastSkippedUnsanitized int // enumerate 脱敏跳过计数（同锁串行读取）
 }
 
-// NewExporter 构建导出器（dir 必填；remote 可选）。不在此建目录/初始化 git（首次 Export 拍
+// NewExporter 构建导出器（dir 必填；remote 可选）。不在此建目录/初始化 git（首次 Export 轮
 // 惰性就绪——目标树缺失属导出面可自愈态，非装配错误）。
 func NewExporter(repo Repository, sch *scheme.Scheme, dir, remote string) (*Exporter, error) {
 	if repo == nil {
@@ -123,11 +123,11 @@ func NewExporter(repo Repository, sch *scheme.Scheme, dir, remote string) (*Expo
 	return &Exporter{repo: repo, sch: sch, dir: abs, remote: strings.TrimSpace(remote)}, nil
 }
 
-// ExportResult 单拍导出投影（stderr 装配锚与测试判据）。
+// ExportResult 单轮导出投影（stderr 装配锚与测试判据）。
 type ExportResult struct {
 	Objects            int    // 本次快照对象数
 	HighWater          int64  // 对象 rv 高水位（提交消息 rv=<high-water> 同源）
-	Committed          bool   // 本拍是否产生 commit（水位相同=幂等零提交）
+	Committed          bool   // 本轮是否产生 commit（水位相同=幂等零提交）
 	Pushed             bool   // 是否已 push（remote 未配置=恒 false）
 	Commit             string // commit 短 sha（未提交=空）
 	SkippedUnsanitized int    // 内容脱敏闸命中而跳过的对象数（R-PUB-1；发现行打 stderr）
@@ -142,7 +142,7 @@ type exportItem struct {
 // Export 执行一拍导出：全量对象按 layout 目录即对象规范写目标工作树 → 有变化才
 // git add -A + commit（消息 export: <RFC3339> rv=<高水位> objects=<n>）→ remote 已配置才 push。
 // 返回 Committed=false + nil err=工作树与快照一致（幂等零提交零推送；变更判定=git status
-// 空判——同水位重复导出零提交，同时侧车/外部落件随下拍收编）。
+// 空判——同水位重复导出零提交，同时侧车/外部落件随下轮收编）。
 func (e *Exporter) Export(ctx context.Context) (ExportResult, error) {
 	return e.export(ctx, nil)
 }
@@ -215,7 +215,7 @@ func (e *Exporter) export(ctx context.Context, allowed map[string]bool) (ExportR
 	res.Committed, res.Commit = true, sha
 	if e.remote != "" {
 		if _, err := e.git(ctx, "push", e.remote, "HEAD"); err != nil {
-			// commit 已落、push 未遂：报错回装配层（只告警不崩——下拍重试 push 或人工介入；
+			// commit 已落、push 未遂：报错回装配层（只告警不崩——下轮重试 push 或人工介入；
 			// no force-push——冲突=人工介入不自动覆盖，docs-export.md §4）。
 			return res, fmt.Errorf("repository: 导出 push %s: %w", e.remote, err)
 		}
@@ -304,7 +304,7 @@ func (e *Exporter) enumerate(ctx context.Context, allowed map[string]bool) ([]ex
 }
 
 // lastSkippedUnsanitized 最近一次 enumerate 的脱敏跳过计数（enumerate 与 Export 同锁串行，
-// Export 拍内回填 ExportResult）。
+// Export 轮内回填 ExportResult）。
 
 // extractObjectDocType 从对象正文（YAML 或 Markdown frontmatter）提取 docType 声明。
 func extractObjectDocType(raw []byte) string {
@@ -337,7 +337,7 @@ func extractObjectDocType(raw []byte) string {
 	return doc.Spec.DocType
 }
 
-// splitCSV 逗号分隔串→切片（空=空切片；两侧空白修剪）——session_config.go 与导出过滤共用词形。
+// splitCSV 逗号分隔串→切片（空=空切片；两侧空白修剪）——session_config.go 与导出过滤共用形态。
 func splitCSV(s string) []string {
 	if strings.TrimSpace(s) == "" {
 		return []string{}

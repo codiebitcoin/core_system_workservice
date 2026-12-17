@@ -11,7 +11,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
 )
 
-// L58-05 派单受理同拍挂批准投影：Dispatch→pending 行（ApprovalID=ConnectorOps/<scope>/<conn>
+// L58-05 派单受理同轮挂批准投影：Dispatch→pending 行（ApprovalID=ConnectorOps/<scope>/<conn>
 // 同键；autoLevel=ask 数据面）。
 func TestDispatchAttachesApproval(t *testing.T) {
 	log := NewApprovalLog(nil)
@@ -23,21 +23,21 @@ func TestDispatchAttachesApproval(t *testing.T) {
 		Connector: "wf-a", RV: 1, At: time.Now()})
 	st := log.State()
 	if len(st.Records) != 1 {
-		t.Fatalf("批准投影行数=%d（期望 1——受理同拍挂 pending）", len(st.Records))
+		t.Fatalf("批准投影行数=%d（期望 1——受理同轮挂 pending）", len(st.Records))
 	}
 	r := st.Records[0]
 	if r.State != ApprovalPending || r.AutoLevel != "ask" {
-		t.Fatalf("投影词形=%s/%s（期望 pending/ask）", r.State, r.AutoLevel)
+		t.Fatalf("投影形态=%s/%s（期望 pending/ask）", r.State, r.AutoLevel)
 	}
 	if r.ApprovalID != "ConnectorOps/global/wf-a" {
 		t.Fatalf("批准对象键=%s（期望 ConnectorOps/global/wf-a——apply_log Obj 同键精确对上）", r.ApprovalID)
 	}
 	if !syncA.ApproveIdle() == false {
-		t.Fatal("挂起待决时 ApproveIdle 应为 false（watchdog 真实词形）")
+		t.Fatal("挂起待决时 ApproveIdle 应为 false（watchdog 真实形态）")
 	}
 }
 
-// 2026-12-16 异步窗口回归：判定落账先于派单受理（DocApplied→派单 11ms 差），
+// 2026-12-16 异步窗口回归：判定入库先于派单受理（DocApplied→派单 11ms 差），
 // Attach 当场按 apply_log 重扫收敛——不再留下「已批准仍显示待批」幽灵投影。
 func TestDispatchAttachRescansJudgment(t *testing.T) {
 	log := NewApprovalLog(nil)
@@ -55,7 +55,7 @@ func TestDispatchAttachRescansJudgment(t *testing.T) {
 		t.Fatalf("投影行数=%d，要 1", len(st.Records))
 	}
 	if st.Records[0].State != ApprovalApproved {
-		t.Fatalf("挂起投影词形=%s，期望 approved（判定早于受理——当场收敛）", st.Records[0].State)
+		t.Fatalf("挂起投影形态=%s，期望 approved（判定早于受理——当场收敛）", st.Records[0].State)
 	}
 	if !syncA.ApproveIdle() {
 		t.Fatal("收敛后 ApproveIdle 应为 true")
@@ -111,13 +111,13 @@ func TestSyncApprovalsFlipByApplyRows(t *testing.T) {
 		}
 	}
 	if got["wf-a"] != ApprovalApproved || got["wf-b"] != ApprovalRejected {
-		t.Fatalf("判定词形=%v（期望 wf-a=approved wf-b=rejected）", got)
+		t.Fatalf("判定形态=%v（期望 wf-a=approved wf-b=rejected）", got)
 	}
 	if judgedBy != "console-operator" {
 		t.Fatalf("判定主体=%q（apply_log subject 投影缺席）", judgedBy)
 	}
 	if rejected != "wf-b" {
-		t.Fatalf("驳回词形错位: %s", rejected)
+		t.Fatalf("驳回形态错位: %s", rejected)
 	}
 	if !syncA.ApproveIdle() {
 		t.Fatal("全终态后 ApproveIdle 应为 true")
@@ -175,8 +175,8 @@ func TestBuildInboxClasses(t *testing.T) {
 }
 
 // L61-01 needsHuman 类 Escalate 行 digest 尾随空串收口（loop-61 队列 1——§1.25 收件箱
-// 展示面余量）：involved 缺席（空/纯空白）→ 降级词形 `<Type> · （involved 缺席）`——无尾随
-// 分隔符悬空；involved 在册 → 既有词形 `<Type> · <Involved>` 不变；EventID 深链照旧
+// 展示面余量）：involved 缺席（空/纯空白）→ 降级形态 `<Type> · （involved 缺席）`——无尾随
+// 分隔符悬空；involved 在册 → 既有形态 `<Type> · <Involved>` 不变；EventID 深链照旧
 // （机读判据不变——纯展示面零判定语义）。ApprovalNeeded 行同款拼装随行（单点 helper）。
 func TestBuildInboxDigestWithoutInvolved(t *testing.T) {
 	now := time.Date(2026, 11, 27, 10, 0, 0, 0, time.UTC)
@@ -192,16 +192,16 @@ func TestBuildInboxDigestWithoutInvolved(t *testing.T) {
 		got[it.EventID] = it.Digest
 	}
 	if d := got["e-empty"]; d != "Escalate · （involved 缺席）" {
-		t.Fatalf("Escalate involved 缺席 digest=%q（期望降级词形——尾随分隔符不得悬空）", d)
+		t.Fatalf("Escalate involved 缺席 digest=%q（期望降级形态——尾随分隔符不得悬空）", d)
 	}
 	if d := got["e-blank"]; d != "NeedsHuman · （involved 缺席）" {
-		t.Fatalf("NeedsHuman involved 纯空白 digest=%q（期望降级词形）", d)
+		t.Fatalf("NeedsHuman involved 纯空白 digest=%q（期望降级形态）", d)
 	}
 	if d := got["e-ok"]; d != "Escalate · Session/cored/s1" {
-		t.Fatalf("Escalate involved 在册 digest=%q（期望既有词形不变）", d)
+		t.Fatalf("Escalate involved 在册 digest=%q（期望既有形态不变）", d)
 	}
 	if d := got["e-ap"]; d != "ApprovalNeeded · （involved 缺席）" {
-		t.Fatalf("ApprovalNeeded involved 缺席 digest=%q（期望同款降级词形）", d)
+		t.Fatalf("ApprovalNeeded involved 缺席 digest=%q（期望同款降级形态）", d)
 	}
 	// 机读判据不变：EventID 深链照旧（事件详情兜底路由）。
 	for _, it := range box.Items {
@@ -222,9 +222,9 @@ func TestBuildInboxDigestWithoutInvolved(t *testing.T) {
 	}
 }
 
-// L59-01 spawn 接线声明投影（workflow-runtime.md §11.7——拉起投影面末段）：approved 批准
+// L59-01 spawn 接线声明投影（workflow-runtime.md §11.7——启动投影面末段）：approved 批准
 // 投影行 → {declared:true, wired:false, target:apply-workflow}；pending/rejected 行=零声明
-// （零值键恒在）；wired 恒 false=真实拉起 deferred 的机械锚（红线 a——本面零拉起执行器）。
+// （零值键恒在）；wired 恒 false=真实启动 deferred 的机械锚（红线 a——本面零启动执行器）。
 func TestApprovalSpawnDeclaration(t *testing.T) {
 	approved := ApprovalRecord{Kind: DispatchKindWorkflow, Workflow: "wf-a", Scope: "global",
 		Connector: "wf-a", State: ApprovalApproved, AutoLevel: DispatchAutoLevel, RV: 2,
@@ -268,16 +268,16 @@ func TestSpawnDeclarationFromApplyLogOnly(t *testing.T) {
 		t.Fatalf("apply_log 判定行 spawn 声明=%+v（期望 declared=true wired=false target=apply-workflow——判定权威=apply_log 行）", decl)
 	}
 	if decl.RV != 2 || st.Records[0].EventID != "" {
-		t.Fatalf("声明载荷=%+v（rv=%d 应=判定行 rv；eventId 应空——Sync 不复制派单载荷，声明面零拉起事实）", decl, decl.RV)
+		t.Fatalf("声明载荷=%+v（rv=%d 应=判定行 rv；eventId 应空——Sync 不复制派单载荷，声明面零启动事实）", decl, decl.RV)
 	}
 }
 
 // ───────────────── v0.58 派单批准动作面 console 动作化（§11.5 动作面——console-adoption §1.33） ─────────────────
 
 // L60-01 动作判定串单点真相：DecisionAction 拼装=既有写路径判定溯源串（workflow:approve|
-// workflow:reject——红线 1 机械落点零新词形）；对象键=matchingKeyOf 同键（kind=workflow 派单→
+// workflow:reject——红线 1 机械落点零新形态）；对象键=matchingKeyOf 同键（kind=workflow 派单→
 // 骨架 ConnectorOps 对象 / kind=proposal 派单→Proposal 对象）；rv=批准投影行 rv（乐观锁基线=
-// 派单落库后版本）；未知动作=零输入（动作面不发明写词形）。
+// 派单入库后版本）；未知动作=零输入（动作面不发明写形态）。
 func TestDecisionActionInputs(t *testing.T) {
 	wf := ApprovalRecord{Kind: DispatchKindWorkflow, Workflow: "wf-a", Scope: "global",
 		Connector: "wf-a", RV: 7, ApprovalID: "ConnectorOps/global/wf-a"}
@@ -301,7 +301,7 @@ func TestDecisionActionInputs(t *testing.T) {
 		t.Fatal("reject 动作应产输入")
 	}
 	// v0.58a 判定主体分族：proposal 派单行动作=提案判定通路（console:reject——fromDraft 翻转稿
-	// 判定串；活体实证 GAP-Q60-2 收口——判定串与 console 动作面同串=判定行可被族表命中）。
+	// 判定串；实际实证 GAP-Q60-2 收口——判定串与 console 动作面同串=判定行可被族表命中）。
 	if inR.Kind != "Proposal" || inR.Name != "p1" || inR.FieldManager != ProposalApprovalRejecter {
 		t.Fatalf("proposal 驳回对象=%+v（期望 Proposal/global/p1 × console:reject——提案判定通路同串）", inR)
 	}
@@ -310,7 +310,7 @@ func TestDecisionActionInputs(t *testing.T) {
 		t.Fatalf("proposal 批准判定串=%+v（期望 console:approve——提案判定通路同串）", inP)
 	}
 	if _, ok := DecisionAction(wf, "spawn"); ok {
-		t.Fatal("非判定动作（spawn）不得产输入——动作面零发明写词形（零拉起执行器红线 a）")
+		t.Fatal("非判定动作（spawn）不得产输入——动作面零发明写形态（零启动执行器红线 a）")
 	}
 }
 
@@ -342,7 +342,7 @@ func TestDecisionActionFeedsSync(t *testing.T) {
 
 // L60-06（v0.58a 判定源族收口——GAP-Q60-2 回归锚）：proposal 派单行挂起 × console:approve
 // 判定行（提案判定通路，fromDraft 翻转稿同串）→ 投影 approved ∧ spawn 声明随行（declared=true
-// ∧ wired 恒 false）。收口前该词形=恒 pending 恒零值（活体实证）——本测漂移即红。
+// ∧ wired 恒 false）。收口前该形态=恒 pending 恒零值（实际实证）——本测漂移即红。
 func TestProposalDispatchConsoleFamilySync(t *testing.T) {
 	log := NewApprovalLog(nil)
 	syncA := &SyncApprovals{Log: log}

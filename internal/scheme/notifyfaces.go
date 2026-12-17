@@ -7,10 +7,10 @@
 //
 // 取值优先级：scheme 声明 > flag 值——Over 族以调用方现值为基线，声明在册叶子逐字段覆盖
 // （2026-12-17 用户令「没有 env 不读 env」：env 兜底兼容窗口关闭——本文件零 env 读点，
-// env 词形作废；未声明的行为值落 flag 基线/缺省）。消费点全部装配期/每次调用读——数据面
+// env 形态作废；未声明的行为值落 flag 基线/缺省）。消费点全部装配期/每次调用读——数据面
 // 无热刷新诉求的字段如实随 tunable hotReload:false 标注。
 //
-// 词形（scheme.yaml runtime.notify / 注释同源）：
+// 形态（scheme.yaml runtime.notify / 注释同源）：
 //
 //	notify:       {dedupWindow: 10m, minLevel: "", pushEvents: "", wake: {cooldown: 1m, types: ""}}
 //	              （minLevel 空=不过滤；pushEvents 逗号清单，空=默认不推送任何事件；
@@ -19,7 +19,7 @@
 //	ghIssueWatch: {watchSource: false, perPage: <DefaultIssueScanPerPage>}
 //	outbound:     {timeout: 60s}
 //	pageAudit:    {evidenceDir: ""}            # 空=pageaudit 包内缺省临时目录
-//	connectops:   {run: "off"}                 # "on" 才挂接交付类执行面（fail-closed 词形保留）
+//	connectops:   {run: "off"}                 # "on" 才挂接交付类执行面（fail-closed 形态保留）
 //	nodeExecute:  {run: "off"}                 # "on" 才挂接 nodeExecute 执行单元
 package scheme
 
@@ -35,7 +35,7 @@ type NotifyConfig struct {
 	MinLevel     string        // 空=不过滤（debug|info|warn|error|fatal）
 	PushEvents   string        // 逗号清单；空=默认不推送任何事件（2026-12-04 用户令）
 	WakeCooldown time.Duration // 唤醒点火节流（0=关闭节流）
-	WakeTypes    string        // 唤醒拉起白名单逗号清单；空=回退 eventTypes[].wake 声明
+	WakeTypes    string        // 唤醒启动白名单逗号清单；空=回退 eventTypes[].wake 声明
 }
 
 // FacesConfig 面/能力开关与采样生效配置（runtime.metrics/ghIssueWatch/outbound/pageAudit/
@@ -48,7 +48,7 @@ type FacesConfig struct {
 	OutboundTimeout  time.Duration
 	PageAuditDir     string
 	// PageAuditMaxChrome pageAudit.maxChrome：chrome 并发闸上限（>0 生效；0=缺省 2——
-	// proposal 无、2026-12-17 env 词形 CORE_SYSTEM_PAGEAUDIT_MAX_CHROME 作废后的声明词形）。
+	// proposal 无、2026-12-17 env 形态 CORE_SYSTEM_PAGEAUDIT_MAX_CHROME 作废后的声明形态）。
 	PageAuditMaxChrome int
 	ConnectOpsRun      string // "on"|"off"
 	NodeExecuteRun     string // "on"|"off"
@@ -66,7 +66,7 @@ func (s *Scheme) NotifyOver(base NotifyConfig) NotifyConfig {
 	}
 	out := base
 	if v, ok := durationLeaf(rt, "dedupWindow"); ok {
-		out.DedupWindow = v // ≤0 词形=不去重是合法声明；duration 词形非负即可
+		out.DedupWindow = v // ≤0 形态=不去重是合法声明；duration 形态非负即可
 	}
 	if v, ok := stringLeaf(rt, "minLevel"); ok {
 		out.MinLevel = v // 空串=不过滤是合法声明
@@ -116,7 +116,7 @@ func (s *Scheme) FacesOver(base FacesConfig) FacesConfig {
 			base.PageAuditDir = v // 空串=包内缺省临时目录是合法声明
 		}
 		if v, ok := intLeaf(m, "maxChrome"); ok && v > 0 {
-			base.PageAuditMaxChrome = v // ≤0 词形非法=落缺省（不覆盖）
+			base.PageAuditMaxChrome = v // ≤0 形态非法=落缺省（不覆盖）
 		}
 	}
 	if m, ok := s.Spec.Runtime["connectops"].(map[string]any); ok {
@@ -132,7 +132,7 @@ func (s *Scheme) FacesOver(base FacesConfig) FacesConfig {
 	return base
 }
 
-// envOrDefault env 词形兜底（trim 后非空才取——空=回落基线）。
+// envOrDefault env 形态兜底（trim 后非空才取——空=回落基线）。
 func envOrDefault(key, def string) string {
 	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
 		return v
@@ -140,7 +140,7 @@ func envOrDefault(key, def string) string {
 	return def
 }
 
-// envDurationOr env duration 词形兜底（词形非法回落基线）。
+// envDurationOr env duration 形态兜底（形态非法回落基线）。
 func envDurationOr(key string, def time.Duration) time.Duration {
 	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
 		if d, err := time.ParseDuration(v); err == nil {

@@ -5,10 +5,10 @@
 //
 // 本文件：在 inner judge system prompt 装配点（globalRuleRefs 注入同位）追加一段
 // Agent 声明 refs 的文档正文注入：
-//   - 解析词形：ref="kind/name"（kind 大小写宽松——rule→Rule；Workflow/ 前缀=派单锚非
+//   - 解析形态：ref="kind/name"（kind 大小写宽松——rule→Rule；Workflow/ 前缀=派单锚非
 //     文档，跳过不注入）；
 //   - 解析域：docs DB（global → core_system → core_design → core 依次试探）；
-//   - 去重：与节点 globalRuleRefs/ruleRefs 已注入词形重叠=跳过（同正文不注两遍）；
+//   - 去重：与节点 globalRuleRefs/ruleRefs 已注入形态重叠=跳过（同正文不注两遍）；
 //   - 缺席：stderr warn + 跳过该项——**绝不 fail-closed**（与 issue-judge 正文 fail-closed
 //     相反：refs 是增强面不是闸面，缺文档不能挂起判决链）。
 package approvaldiff
@@ -25,11 +25,11 @@ import (
 )
 
 // innerAgentName 判决内置 agent 声明名缺省（refs 读取锚——Agent/global/<name>；对象名
-// 受 layout.md §2 小写中划线规则约束，下划线词形是 brand 词不是对象名）。
+// 受 layout.md §2 小写中划线规则约束，下划线形态是 brand 词不是对象名）。
 const innerAgentName = "ops-core-inner-agent"
 
 // refsAgentName refs 消费锚解析（runtime.innerJudge.agent 声明 > 缺省
-// ops-core-inner-agent——2026-12-17 用户令「没有 env 不读 env」：env 词形作废。
+// ops-core-inner-agent——2026-12-17 用户令「没有 env 不读 env」：env 形态作废。
 // 部署侧按生效名 apply Agent 对象即喂判决 refs，缺席=零注入）。
 func refsAgentName() string {
 	if v, ok := innerJudgeAgentDeclared(); ok && v != "" {
@@ -46,7 +46,7 @@ type agentRefsDecl struct {
 	} `yaml:"spec"`
 }
 
-// agentRefKind ref 词形 → docs DB kind（大小写宽松：rule/Rule→Rule；未知词形原样大写首字
+// agentRefKind ref 形态 → docs DB kind（大小写宽松：rule/Rule→Rule；未知形态原样大写首字
 // 换试——scheme 注册闸在 Repo.Get 内兜底，未注册 kind=读失败按缺席处理）。
 func agentRefKind(ref string) string {
 	k := ref[:strings.Index(ref, "/")]
@@ -61,7 +61,7 @@ func agentRefKind(ref string) string {
 }
 
 // AgentRefsSection 装配 Agent.spec.refs 注入段（无可注入项=空串——零翻转）。
-// injected=已注入 ref 词形清单（globalRuleRefs+ruleRefs——去重锚）；logf=nil=stderr。
+// injected=已注入 ref 形态清单（globalRuleRefs+ruleRefs——去重锚）；logf=nil=stderr。
 func AgentRefsSection(ctx context.Context, repo repository.Repository, agent string, injected []string, logf func(format string, args ...any), authorize func(context.Context, *repository.Object) context.Context) string {
 	if repo == nil || strings.TrimSpace(agent) == "" {
 		return ""
@@ -97,7 +97,7 @@ func AgentRefsSection(ctx context.Context, repo repository.Repository, agent str
 		}
 		i := strings.Index(ref, "/")
 		if i <= 0 || i == len(ref)-1 {
-			logf("agent=%s ref 词形非法（kind/name）：%q——跳过", agent, ref)
+			logf("agent=%s ref 形态非法（kind/name）：%q——跳过", agent, ref)
 			continue
 		}
 		kind, name := agentRefKind(ref), ref[i+1:]

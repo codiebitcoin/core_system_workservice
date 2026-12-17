@@ -126,7 +126,7 @@ func TestVerifyChain_ForeignCA(t *testing.T) {
 	}
 }
 
-// TestMapCertToSubject CN→user、O→groups、OU→roles 映射规则（k8s 词形）。
+// TestMapCertToSubject CN→user、O→groups、OU→roles 映射规则（k8s 形态）。
 func TestMapCertToSubject(t *testing.T) {
 	ca, _ := newTestCA(t)
 	pemCrt, _, _, _ := ca.IssueClientCert(Identity{

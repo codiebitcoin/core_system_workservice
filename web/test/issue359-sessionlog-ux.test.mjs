@@ -1,12 +1,12 @@
-/* issue359-sessionlog-ux.test.mjs —— #359 SessionLog 页样式四缺陷修复锚测（run29283 走查）。
+/* issue359-sessionlog-ux.test.mjs —— #359 SessionLog 页样式四缺陷修复锚测（run29283 检查）。
  * 零 DOM 纯函数直测：
  *   ①【P1】装配上下文直出淹没对话——transcript 首轮「用户」消息=ContextPack 原文时折叠为
  *      「上下文包（N 行 / 约 X tokens）」可展开条（data-sesslog-ctxpack），正文不整包直出；
- *      真实用户输入（无装配词形）不折叠不误伤；
- *   ②【P1】检索命中的文档行不可点——锚词形行（Kind/scope/name、rule/*、concepts/*、
- *      systems/* 路径）链接化 data-go 可点；无路由词形纯文本降级不编造；
+ *      真实用户输入（无装配形态）不折叠不误伤；
+ *   ②【P1】检索命中的文档行不可点——锚形态行（Kind/scope/name、rule/*、concepts/*、
+ *      systems/* 路径）链接化 data-go 可点；无路由形态纯文本降级不编造；
  *   ③【P2】标题无任务名——标题带 run 任务名（refs.title / 显式 runTitle / issue 锚合成）；
- *   ④【P2】关联文档链接截断不可辨——截断只影响显示词形，title 恒出全名、路由带全名。 */
+ *   ④【P2】关联文档链接截断不可辨——截断只影响显示形态，title 恒出全名、路由带全名。 */
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -25,7 +25,7 @@ const t = (s) => String(s);
 
 const CTXPACK_PROMPT = `【装配上下文（RAG 检索，cacheKey=docs|ui#sessionlog#378）·全文用 context.find 按查】
 
-【回答先过 ref 冲突判定（R-SESSION-1）】落稿前必须按顺序做 ref 比对。
+【回答先过 ref 冲突判定（R-SESSION-1）】写入前必须按顺序做 ref 比对。
 
 【相关文档·id 标题 简述】
 - connectops-docs ·ConnectorOps connectops-docs
@@ -84,10 +84,10 @@ test('#359 ① transcript 首轮=ContextPack 原文时折叠为上下文包条�
   const parsed = parseSessionTurns(model);
   const html = sessionLogTurnsHtml(parsed, model);
 
-  // 折叠条在场：data-sesslog-ctxpack + 行数/估算 tokens 摘要词形
+  // 折叠条在场：data-sesslog-ctxpack + 行数/估算 tokens 摘要形态
   assert.ok(html.includes('data-sesslog-ctxpack'), '应渲染上下文包折叠条');
   assert.ok(html.includes('data-sesslog-ctxpack-summary'), '折叠条应有 summary 锚');
-  assert.ok(/上下文包（/.test(html), '折叠条摘要应含「上下文包（」人话词形');
+  assert.ok(/上下文包（/.test(html), '折叠条摘要应含「上下文包（」人话形态');
   assert.ok(/tokens）/.test(html), '折叠条摘要应含估算 tokens');
 
   // 原文不再整包直出：R-SESSION-1 条款长句不在首屏裸文（只在展开体内允许——details 内容默认不可见）
@@ -107,13 +107,13 @@ test('#359 ① session-raw: 前缀首轮同样折叠（ArchiveShell 注入口径
   assert.ok(html.includes('data-sesslog-ctxpack'), 'session-raw 前缀轮也应折叠为上下文包条');
 });
 
-test('#359 ① 真实用户输入（无装配词形）不折叠——保留首轮指令卡', () => {
+test('#359 ① 真实用户输入（无装配形态）不折叠——保留首轮指令卡', () => {
   const model = { prompt: '请修复 #359 样式缺陷', transcript: '【assistant】\n好的。', raw: '' };
   const parsed = parseSessionTurns(model);
   assert.equal(parsed.turns[0].ctxPack, undefined, '普通输入不标 ctxPack');
   assert.equal(parsed.turns[0].text, '请修复 #359 样式缺陷');
   const html = sessionLogTurnsHtml(parsed, model);
-  assert.ok(!html.includes('data-sesslog-ctxpack'), '无装配词形不得出现折叠条');
+  assert.ok(!html.includes('data-sesslog-ctxpack'), '无装配形态不得出现折叠条');
 });
 
 test('#359 ① estimateTokens 数量级口径（中文≈1 字 1 token，非中文≈4 字符 1 token）', () => {
@@ -122,7 +122,7 @@ test('#359 ① estimateTokens 数量级口径（中文≈1 字 1 token，非中�
   assert.ok(estimateTokens(CTXPACK_PROMPT) > 100, '数百行装配包估算>100');
 });
 
-/* ---------- ② 锚词形链接化 ---------- */
+/* ---------- ② 锚形态链接化 ---------- */
 
 test('#359 ② refs.involved 锚链接化为可点 chip（data-go 路由）', () => {
   const model = parseSessionLog(SAMPLE_YAML_WITH_CTXPACK, { kind: 'SessionLog', scope: 'global', name: 's1' });
@@ -130,11 +130,11 @@ test('#359 ② refs.involved 锚链接化为可点 chip（data-go 路由）', ()
   // 结构化 issue 在场 → issue chips 为主；involved 兜底行不出现。改用无 issue 样例验兜底行。
   const noIssue = parseSessionLog(SAMPLE_YAML_WITH_CTXPACK.replace(/involved: .*#359/, 'involved: Workflow/global/builtin-devops-core').replace(/\n {4}issue:\n(?: {6}.*\n)+/, '\n'), { kind: 'SessionLog', scope: 'global', name: 's2' });
   const html2 = sessionLogRefsHtml(noIssue);
-  assert.ok(html2.includes('data-go="obj/Workflow/global/builtin-devops-core"'), 'involved 对象词形应带对象工作台路由');
+  assert.ok(html2.includes('data-go="obj/Workflow/global/builtin-devops-core"'), 'involved 对象形态应带对象工作台路由');
 });
 
 test('#359 ② 装配上下文块内文档/对象锚行可点（rule/*、systems/*、Kind/scope/name）', async () => {
-  // 现读设计文档索引（装配块内路径词形 → designdoc 精确路由；GET /v1/design-docs 同词形）
+  // 现读设计文档索引（装配块内路径形态 → designdoc 精确路由；GET /v1/design-docs 同形态）
   await primeDesignDocIndex({
     request: async (p) => (p === 'v1/design-docs' ? {
       ok: true,
@@ -151,7 +151,7 @@ test('#359 ② 装配上下文块内文档/对象锚行可点（rule/*、systems
 
   assert.ok(html.includes('data-go="designdoc/core_design/rule%2Frule_eng.md"'), 'rule/rule_eng.md 应链接化到设计文档（索引精确命中）');
   assert.ok(html.includes('data-go="designdoc/devops/systems%2Fdevops%2Fdocs%2Fverify-vlm-frontend-design.md"'), 'systems 路径应链接化');
-  assert.ok(html.includes('data-go="obj/ConnectorOps/global/connectops-docs"'), 'Kind/scope/name 三段对象词形应链接化');
+  assert.ok(html.includes('data-go="obj/ConnectorOps/global/connectops-docs"'), 'Kind/scope/name 三段对象形态应链接化');
 });
 
 test('#359 ② 索引缺席时已知前缀兜底（rule/* → core_design），歧义 basename 不猜', async () => {
@@ -172,18 +172,18 @@ test('#359 ② 设计文档面缺席=前缀兜底仍工作（cored 缺 --design-
   assert.ok(html.includes('data-go="designdoc/core_design/rule%2Frule_eng.md"'), '前缀兜底路由在场');
 });
 
-test('#359 ② 无路由词形（裸 id/短词）纯文本降级，不编造跳转', () => {
+test('#359 ② 无路由形态（裸 id/短词）纯文本降级，不编造跳转', () => {
   const model = { prompt: '【装配上下文】\n- opt-04-docs-kinds-all-count ·观察\n- wf-doc-converge', transcript: '', raw: '' };
   const parsed = parseSessionTurns(model);
   const html = sessionLogTurnsHtml(parsed, model);
-  assert.ok(html.includes('data-sesslog-ctxpack'), '装配词形折叠条在场');
+  assert.ok(html.includes('data-sesslog-ctxpack'), '装配形态折叠条在场');
   assert.ok(!html.includes('data-go="obj/'), '裸 id 无路由不编造对象跳转');
-  assert.ok(html.includes('wf-doc-converge'), '词形保留可读');
+  assert.ok(html.includes('wf-doc-converge'), '形态保留可读');
 });
 
 /* ---------- ③ 标题带任务名 ---------- */
 
-test('#359 ③ 标题含任务名：refs.title 随落稿入档（新代落稿）', () => {
+test('#359 ③ 标题含任务名：refs.title 随写入归档（新代写入）', () => {
   const model = parseSessionLog(SAMPLE_YAML_WITH_CTXPACK, { kind: 'SessionLog', scope: 'global', name: 's1' });
   assert.equal(model.runTitle, '#359 ux(sessionlog): SessionLog 页样式四缺陷修复');
   const html = sessionLogViewHtml(model, SAMPLE_YAML_WITH_CTXPACK, {});
@@ -195,17 +195,17 @@ test('#359 ③ 标题任务名兜底：显式 runTitle（trace 读面）优先�
   const model = parseSessionLog(SAMPLE_YAML_WITH_CTXPACK, { kind: 'SessionLog', scope: 'global', name: 's1' });
   const html = sessionLogViewHtml(model, '', { runTitle: '#359 会话页样式四缺陷' });
   assert.ok(html.includes('#359 会话页样式四缺陷'), '显式 runTitle 优先于 refs.title');
-  // issue 锚合成：无 title 落稿的旧代文档也有 repo#N 人读词形
+  // issue 锚合成：无 title 写入的旧代文档也有 repo#N 人读形态
   const legacy = parseSessionLog(SAMPLE_YAML_WITH_CTXPACK.replace(/ {4}title: .*\n/, ''), { kind: 'SessionLog', scope: 'global', name: 's3' });
   assert.equal(legacy.runTitle, '');
   const htmlLegacy = sessionLogViewHtml(legacy, '', {});
-  assert.ok(htmlLegacy.includes('core_system_workservice#359'), '旧代落稿由 issue 锚合成任务词形');
+  assert.ok(htmlLegacy.includes('core_system_workservice#359'), '旧代写入由 issue 锚合成任务形态');
 });
 
-test('#359 ③ 无 run 无 issue 也不塌：回退既有词形（node · run #N / 文档名）', () => {
+test('#359 ③ 无 run 无 issue 也不塌：回退既有形态（node · run #N / 文档名）', () => {
   const bare = parseSessionLog('apiVersion: core/v1\nkind: SessionLog\nmetadata: {name: x}\nspec: {node: verify, run: 7}', { kind: 'SessionLog', scope: 'global', name: 'x' });
   const html = sessionLogViewHtml(bare, '', {});
-  assert.ok(/<h1 class="sesslog-title">verify · run #7<\/h1>/.test(html), '回退词形保持');
+  assert.ok(/<h1 class="sesslog-title">verify · run #7<\/h1>/.test(html), '回退形态保持');
 });
 
 /* ---------- ④ 关联文档截断可辨 ---------- */
@@ -214,7 +214,7 @@ test('#359 ④ 关联文档 chip：显示截断但 title 恒全名、路由带�
   const model = parseSessionLog(SAMPLE_YAML_WITH_CTXPACK, { kind: 'SessionLog', scope: 'global', name: 's1' });
   const html = sessionLogRefsHtml(model);
   const longName = 'inneragent-doc-apply-connectops-feishu-core-design-concepts-sessionlog-md';
-  assert.ok(html.includes('title="DocumentDiff/' + longName + '"'), 'hover title 恒出全名（kind/name 全词形）');
+  assert.ok(html.includes('title="DocumentDiff/' + longName + '"'), 'hover title 恒出全名（kind/name 全形态）');
   assert.ok(html.includes('data-go="doc/DocumentDiff/global/' + encodeURIComponent(longName) + '"'), '路由带全名直达');
-  assert.ok(html.includes('DocumentDiff/inneragent-doc-apply-…'), '显示词形截断防撑爆布局');
+  assert.ok(html.includes('DocumentDiff/inneragent-doc-apply-…'), '显示形态截断防撑爆布局');
 });

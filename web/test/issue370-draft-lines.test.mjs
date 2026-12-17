@@ -1,6 +1,6 @@
 // issue370-draft-lines.test.mjs —— #370 Proposal/草稿正文分行结构 + 设计段非空校验：
 // ① 多条需求逐条独立成行（1) 2) 3) 各起一行）、多条用户消息分段（空行）；
-// ② 对话无设计产出=拒绝落稿并提示补设计（不落空稿）；
+// ② 对话无设计产出=拒绝写入并提示补设计（不落空稿）；
 // ③ WorkflowDesign yaml requirements 同样套用分行。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -25,7 +25,7 @@ test('#370 ① 多条用户消息各占一段（空行分隔）', () => {
   assert.match(out, /1\) a\n2\) b/);
 });
 
-test('#370 ② 设计段=助手正文；无助手正文=拒绝落稿（不落空稿）', () => {
+test('#370 ② 设计段=助手正文；无助手正文=拒绝写入（不落空稿）', () => {
   assert.equal(designTextOf(['方案 A', '方案 B 补充']), '方案 A\n\n方案 B 补充');
   const blocked = draftLandingBlockReasonOf([{ kind: 'user', text: '需求' }]);
   assert.match(String(blocked), /尚无设计产出/);

@@ -1,6 +1,6 @@
 // Package i18n —— 双语层后端第一段（#36）：Accept-Language → context → 译词。
 //
-// 词形纪律（与前段 web/src/core/i18n.js 同源）：默认中文源词形（zh 恒等），英文查词典，
+// 形态纪律（与前段 web/src/core/i18n.js 同源）：默认中文源形态（zh 恒等），英文查词典，
 // 缺译回退中文键本身。词典本体=web/src/core/locales/en.json
 // （JSON 单源，前端 bundle/测试/本包对照消费），本包只读不写。
 package i18n
@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-// 支持的语言词形（未注册/不认识的一律回默认 zh——不炸运行态，与 setLocale 同口径）。
+// 支持的语言形态（未注册/不认识的一律回默认 zh——不炸运行态，与 setLocale 同口径）。
 const (
 	Default  = "zh"
 	English  = "en"
@@ -24,7 +24,7 @@ type localeKey struct{}
 
 type dictKey struct{}
 
-// FromContext 取请求语言；无注入/空值=默认中文源词形。
+// FromContext 取请求语言；无注入/空值=默认中文源形态。
 func FromContext(ctx context.Context) string {
 	if ctx == nil {
 		return Default
@@ -44,7 +44,7 @@ func WithLocale(ctx context.Context, locale string) context.Context {
 }
 
 // ParseAcceptLanguage 解析 Accept-Language 头（RFC 9110 q 值降序，q=0 排除；同 q 按出现次序）：
-// en/en-* → en；zh/zh-* → zh；未注册词形（fr/ja/…）或空头 → 默认 zh。头畸形/全排除 → 默认 zh。
+// en/en-* → en；zh/zh-* → zh；未注册形态（fr/ja/…）或空头 → 默认 zh。头畸形/全排除 → 默认 zh。
 func ParseAcceptLanguage(header string) string {
 	type candidate struct {
 		lang string
@@ -73,7 +73,7 @@ func ParseAcceptLanguage(header string) string {
 		}
 		base := strings.ToLower(strings.SplitN(tag, "-", 2)[0])
 		if base != English && base != Default {
-			continue // 未注册词形跳过，让后续 en/zh 候选仍可命中
+			continue // 未注册形态跳过，让后续 en/zh 候选仍可命中
 		}
 		cs = append(cs, candidate{lang: base, q: q})
 	}
@@ -92,7 +92,7 @@ func Handler(next http.Handler) http.Handler {
 	})
 }
 
-// normalize 词形归一：en-*/zh-* → en/zh；未注册/空 → 默认 zh。
+// normalize 形态归一：en-*/zh-* → en/zh；未注册/空 → 默认 zh。
 func normalize(locale string) string {
 	base := strings.ToLower(strings.TrimSpace(strings.SplitN(locale, "-", 2)[0]))
 	if base == English || base == Default {
@@ -101,7 +101,7 @@ func normalize(locale string) string {
 	return fallback
 }
 
-// T 词形解析：zh 恒等；en 查词典命中即译，缺译回退键本身。
+// T 形态解析：zh 恒等；en 查词典命中即译，缺译回退键本身。
 func T(ctx context.Context, s string) string {
 	if FromContext(ctx) != English {
 		return s

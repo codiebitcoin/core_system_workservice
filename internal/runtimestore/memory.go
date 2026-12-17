@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// runRowMatchesQ #393 搜索词匹配（内存实现，与 SQLite LIKE 下推同词形）：全数字=run 号
+// runRowMatchesQ #393 搜索词匹配（内存实现，与 SQLite LIKE 下推同形态）：全数字=run 号
 // 精确 OR；否则 workflow/title/involved/event_id/dedup_key 包含匹配（大小写不敏感）。
 func runRowMatchesQ(r RunRow, qq string) bool {
 	if n, err := strconv.ParseInt(qq, 10, 64); err == nil && n > 0 && r.Run == n {
@@ -36,7 +36,7 @@ type MemoryStore struct {
 	deliver     []DeliveryRow
 	wakes       []WakeRow
 	spawns      []ServiceSpawnRow
-	cliSpawns   []AgentCLISpawnRow // issue #324：agent-cli 拉起投影（同 seq upsert 演化面）
+	cliSpawns   []AgentCLISpawnRow // issue #324：agent-cli 启动投影（同 seq upsert 演化面）
 	dispatch    []DispatchRow
 	sessions    map[string]IntakeSessionRow
 	sessOrder   []int64 // 会话插入序（rowid 模拟——游标分页语义与 sqlite 对齐）
@@ -80,7 +80,7 @@ func (m *MemoryStore) ListTimerStates() ([]TimerStateRow, error) {
 	return out, nil
 }
 
-// AppendBlocked blocked 因由持久账 upsert（#294-2——同 key 覆写）。
+// AppendBlocked blocked 原因持久账 upsert（#294-2——同 key 覆写）。
 func (m *MemoryStore) AppendBlocked(r BlockedRow) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -91,7 +91,7 @@ func (m *MemoryStore) AppendBlocked(r BlockedRow) error {
 	return nil
 }
 
-// ListBlocked blocked 因由持久账全量（key 升序——恢复面装载）。
+// ListBlocked blocked 原因持久账全量（key 升序——恢复面装载）。
 func (m *MemoryStore) ListBlocked() ([]BlockedRow, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -145,7 +145,7 @@ func (m *MemoryStore) AppendDelivery(r DeliveryRow) error {
 	return nil
 }
 
-// AppendWake 追加唤醒投影（同 wake 重放 noop；session_id 非空=演化回填词形——
+// AppendWake 追加唤醒投影（同 wake 重放 noop；session_id 非空=演化回填形态——
 // 受理行已在账时就地覆写会话锚，与 sqlite AppendWakeSession 同语义合并面）。
 func (m *MemoryStore) AppendWake(r WakeRow) error {
 	m.mu.Lock()
@@ -153,7 +153,7 @@ func (m *MemoryStore) AppendWake(r WakeRow) error {
 	for i := range m.wakes {
 		if m.wakes[i].Wake == r.Wake {
 			if r.SessionID != "" {
-				m.wakes[i].SessionID = r.SessionID // 演化回填（受理词形不变，只补会话锚）
+				m.wakes[i].SessionID = r.SessionID // 演化回填（受理形态不变，只补会话锚）
 			}
 			return nil
 		}
@@ -163,7 +163,7 @@ func (m *MemoryStore) AppendWake(r WakeRow) error {
 }
 
 // AppendWakeSession 回填唤醒会话锚（同 wake 行就地覆写 session_id；行缺席=noop——与
-// sqlite 驱动同口径，受理未落库时回填无锚可挂）。
+// sqlite 驱动同口径，受理未入库时回填无锚可挂）。
 func (m *MemoryStore) AppendWakeSession(wake int64, sessionID string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -189,7 +189,7 @@ func (m *MemoryStore) AppendDispatch(r DispatchRow) error {
 	return nil
 }
 
-// AppendServiceSpawn service 拉起投影（同 seq upsert 覆写——受理/会话回填/终态演化面；
+// AppendServiceSpawn service 启动投影（同 seq upsert 覆写——受理/会话回填/终态演化面；
 // 2026-11-27 service session 裁决）。
 func (m *MemoryStore) AppendServiceSpawn(r ServiceSpawnRow) error {
 	m.mu.Lock()
@@ -204,7 +204,7 @@ func (m *MemoryStore) AppendServiceSpawn(r ServiceSpawnRow) error {
 	return nil
 }
 
-// AppendAgentCLISpawn agent-cli 拉起投影（同 seq upsert 覆写——受理/会话与登录 URL 回填/
+// AppendAgentCLISpawn agent-cli 启动投影（同 seq upsert 覆写——受理/会话与登录 URL 回填/
 // 终态演化面；issue #324）。
 func (m *MemoryStore) AppendAgentCLISpawn(r AgentCLISpawnRow) error {
 	m.mu.Lock()
@@ -219,7 +219,7 @@ func (m *MemoryStore) AppendAgentCLISpawn(r AgentCLISpawnRow) error {
 	return nil
 }
 
-// ListAgentCLISpawns agent-cli 拉起行集（seq 升序；issue #324 恢复面）。
+// ListAgentCLISpawns agent-cli 启动行集（seq 升序；issue #324 恢复面）。
 func (m *MemoryStore) ListAgentCLISpawns(limit int, since int64) ([]AgentCLISpawnRow, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -309,11 +309,11 @@ func (m *MemoryStore) ListRunsQuery(q RunQuery) ([]RunRow, error) {
 		if q.Status != "" && r.Status != q.Status { // #338 状态维过滤
 			continue
 		}
-		if qq := strings.TrimSpace(q.Q); qq != "" && !runRowMatchesQ(r, qq) { // #393 搜索词下推（与 SQL 实现同词形）
+		if qq := strings.TrimSpace(q.Q); qq != "" && !runRowMatchesQ(r, qq) { // #393 搜索词下推（与 SQL 实现同形态）
 			continue
 		}
 		if q.Slim {
-			r.HistoryJSON = "" // 瘦投影：轨迹不投影（与 SQLite slim 词形同——空=零轨迹）
+			r.HistoryJSON = "" // 瘦投影：轨迹不投影（与 SQLite slim 形态同——空=零轨迹）
 		}
 		r.Cursor = r.Run
 		out = append(out, r)
@@ -374,7 +374,7 @@ func (m *MemoryStore) ListWakes(limit int, since int64) ([]WakeRow, error) {
 	return out, nil
 }
 
-// ListServiceSpawns service 拉起行集（seq 升序；2026-11-27 service session 裁决恢复面）。
+// ListServiceSpawns service 启动行集（seq 升序；2026-11-27 service session 裁决恢复面）。
 func (m *MemoryStore) ListServiceSpawns(limit int, since int64) ([]ServiceSpawnRow, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -484,7 +484,7 @@ func (m *MemoryStore) DeleteWorkflowHistory(workflow string) (HistoryPurge, erro
 	return out, nil
 }
 
-// DeleteRun 内存实现（同语义：按 run 号过滤 run 表与 service 拉起表）。
+// DeleteRun 内存实现（同语义：按 run 号过滤 run 表与 service 启动表）。
 func (m *MemoryStore) DeleteRun(run int64) (HistoryPurge, error) {
 	var out HistoryPurge
 	if m == nil || run <= 0 {

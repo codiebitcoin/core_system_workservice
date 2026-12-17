@@ -27,7 +27,7 @@ export const PAGE_DECL = Object.freeze({
 });
 
 /** build 闸指标声明（与 system.yaml spec.concepts.metrics 逐字对齐）。
- * id=查询 metric 词；zone=页面分区；agg=聚合口径；label=上屏名。 */
+ * id=查询 metric 词；zone=页面分区；agg=聚合口径；label=展示名。 */
 export const DEV_METRICS = Object.freeze([
   Object.freeze({ id: 'build-gate.last', zone: 'build', label: '最近 build 闸', agg: 'last', window: '', ok: 'pass' }),
   Object.freeze({ id: 'build-gate.fail', zone: 'build', label: 'build 失败计数', agg: 'count', window: '', ok: 0 }),
@@ -91,7 +91,7 @@ export function normalizeQueryResult(res) {
   return { state: 'ok', status: 200, value: v, raw: data };
 }
 
-/** build 闸读数判读（声明面词形闭集，零状态机）：
+/** build 闸读数判读（声明面形态闭集，零状态机）：
  * build-gate.last 期望 pass（1=最近一次 build/vet/test 全绿）；其余值诚实直读不翻译。
  * 失败计数期望 0；计数>0=有失败记录（显示数值，不推导「当前是坏的」）。 */
 export function gateReadOf(spec, result) {

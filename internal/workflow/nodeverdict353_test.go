@@ -1,7 +1,7 @@
-// nodeverdict353_test.go —— #353 产物面可复盘锚测（判据：仅凭产物能回答「每节点判了什么/
+// nodeverdict353_test.go —— #353 产物面可复盘锚测（判据：仅凭产物能回答「每节点判定内容/
 // 依据什么输入/LLM 花了多少 token/重试了几次/为什么」）。
-// 锚面：① 响应回填（正文/结束因由/显式缺席因由三词形+幂等+恢复词形）；② finish_reason/
-// 正文解析；③ 节点判词落账（同 node×word 覆写+写穿透恢复）；④ verify pass 证据稿
+// 锚面：① 响应回填（正文/结束原因/显式缺席原因三形态+幂等+恢复形态）；② finish_reason/
+// 正文解析；③ 节点判定结论入库（同 node×word 覆写+写穿透恢复）；④ verify pass 证据稿
 // （绿时 findings 非空+ConditionLines 逐条 ✓）；⑤ usage/finishReason 联合解析。
 package workflow
 
@@ -16,12 +16,12 @@ func startRun353(t *testing.T, r *RunLog) int64 {
 	return r.State().Runs[len(r.State().Runs)-1].Run
 }
 
-// ① P0：响应正文回填（脱敏+hash）、结束因由在案。
+// ① P0：响应正文回填（脱敏+hash）、结束原因在案。
 func TestAttachLLMResponseLandsBodyAndFinishReason(t *testing.T) {
 	r := NewRunLog(nil)
 	runNo := startRun353(t, r)
 	if !r.AttachLLMSnapshot(runNo, NewLLMSnapshot("batch-judge", "Analyzing", "judge-issues-batch", "judge", "p", "u", "m", "prov", nil, nil)) {
-		t.Fatalf("快照落账失败")
+		t.Fatalf("快照入库失败")
 	}
 	if !r.AttachLLMResponse(runNo, "batch-judge", "judge",
 		"判决正文 token=ghp_abcdefghijklmnopqrstuv", "stop", "") {
@@ -35,17 +35,17 @@ func TestAttachLLMResponseLandsBodyAndFinishReason(t *testing.T) {
 		t.Fatalf("响应正文脱敏失败：%q", got.Response)
 	}
 	if len(got.ResponseHash) != 64 || got.ResponseAbsent != "" || got.FinishReason != "stop" {
-		t.Fatalf("响应面词形不符：hash=%q absent=%q finish=%q", got.ResponseHash, got.ResponseAbsent, got.FinishReason)
+		t.Fatalf("响应面形态不符：hash=%q absent=%q finish=%q", got.ResponseHash, got.ResponseAbsent, got.FinishReason)
 	}
-	// 幂等：已收口快照的正文不被失败词形覆盖。
+	// 幂等：已收口快照的正文不被失败形态覆盖。
 	if r.AttachLLMResponse(runNo, "batch-judge", "judge", "", "", "调用失败——第二次") {
-		t.Fatalf("已收口快照不应被失败词形覆盖")
+		t.Fatalf("已收口快照不应被失败形态覆盖")
 	}
 	runs2 := r.State().Runs
 	if runs2[len(runs2)-1].LLMSnapshots[len(runs2[len(runs2)-1].LLMSnapshots)-1].ResponseAbsent != "" {
-		t.Fatalf("正文被失败词形污染")
+		t.Fatalf("正文被失败形态污染")
 	}
-	// 恢复词形：nodeVerdicts/响应面随 run 行往返不丢。
+	// 恢复形态：nodeVerdicts/响应面随 run 行往返不丢。
 	back := runFromRow(runToRow(r.State().Runs[len(r.State().Runs)-1]))
 	bg := back.LLMSnapshots[len(back.LLMSnapshots)-1]
 	if bg.Response == "" || bg.FinishReason != "stop" {
@@ -53,20 +53,20 @@ func TestAttachLLMResponseLandsBodyAndFinishReason(t *testing.T) {
 	}
 }
 
-// ① P0：显式缺席因由词形（守卫重试后成功正文覆盖临时缺席——终态真相优先）。
+// ① P0：显式缺席原因形态（守卫重试后成功正文覆盖临时缺席——终态真相优先）。
 func TestAttachLLMResponseAbsentWhyThenSuccessOverrides(t *testing.T) {
 	r := NewRunLog(nil)
 	runNo := startRun353(t, r)
 	r.AttachLLMSnapshot(runNo, NewLLMSnapshot("verify-acceptance", "Verifying", "acceptance", "inner", "p", "", "m", "prov", nil, nil))
 	if !r.AttachLLMResponse(runNo, "verify-acceptance", "inner", "", "", "调用失败——attempt=1 超时") {
-		t.Fatalf("缺席因由落账失败")
+		t.Fatalf("缺席原因入库失败")
 	}
 	got := r.State().Runs[len(r.State().Runs)-1].LLMSnapshots
 	last := got[len(got)-1]
 	if last.ResponseAbsent == "" || last.Response != "" {
-		t.Fatalf("缺席词形不符：%+v", last)
+		t.Fatalf("缺席形态不符：%+v", last)
 	}
-	// 重试成功=正文覆盖缺席词形。
+	// 重试成功=正文覆盖缺席形态。
 	if !r.AttachLLMResponse(runNo, "verify-acceptance", "inner", "验收通过", "stop", "") {
 		t.Fatalf("重试正文回填失败")
 	}
@@ -90,7 +90,7 @@ func TestFinishReasonAndReplyFromBody(t *testing.T) {
 	if reply := ReplyFromResponseBody(body); reply != "ok" {
 		t.Fatalf("正文解析失败：%q", reply)
 	}
-	// reasoning 兜底词形。
+	// reasoning 兜底形态。
 	rb := []byte(`{"choices":[{"message":{"content":"","reasoning_content":"思考链"},"finish_reason":"length"}]}`)
 	if fr := FinishReasonFromResponseBody(rb); fr != "length" {
 		t.Fatalf("finish_reason=length 解析失败：%q", fr)
@@ -106,38 +106,38 @@ func TestFinishReasonAndReplyFromBody(t *testing.T) {
 	}
 }
 
-// ③ P1：节点判词落账（landNodeVerdict 锁内词形+RecordNodeVerdict 外部口+同 node×word 覆写）。
+// ③ P1：节点判定结论入库（landNodeVerdict 锁内形态+RecordNodeVerdict 外部口+同 node×word 覆写）。
 func TestNodeVerdictLandsAndRoundTrips(t *testing.T) {
 	r := NewRunLog(nil)
 	runNo := startRun353(t, r)
 	if !r.RecordNodeVerdict(runNo, NodeVerdict{Node: "verify-acceptance", Word: "verify-blocked", Note: "findings=1"}) {
-		t.Fatalf("判词落账失败")
+		t.Fatalf("判定结论入库失败")
 	}
-	// 同 node×word 覆写留最新词形。
+	// 同 node×word 覆写留最新形态。
 	r.RecordNodeVerdict(runNo, NodeVerdict{Node: "verify-acceptance", Word: "verify-blocked", Note: "findings=0（重审过）"})
 	// 不同 word 共存。
 	r.RecordNodeVerdict(runNo, NodeVerdict{Node: "verify-acceptance", Word: "retry-develop", Note: "第 1 轮回退"})
 	nv := r.State().Runs[len(r.State().Runs)-1].NodeVerdicts
 	if len(nv) != 2 {
-		t.Fatalf("判词条数不符：%+v", nv)
+		t.Fatalf("判定结论条数不符：%+v", nv)
 	}
 	if nv[0].Word != "verify-blocked" || nv[0].Note != "findings=0（重审过）" {
-		t.Fatalf("覆写未留最新词形：%+v", nv[0])
+		t.Fatalf("覆写未留最新形态：%+v", nv[0])
 	}
 	if nv[0].At == "" {
 		t.Fatalf("at 引擎补齐缺失：%+v", nv[0])
 	}
-	// 恢复词形。
+	// 恢复形态。
 	back := runFromRow(runToRow(r.State().Runs[len(r.State().Runs)-1]))
 	if len(back.NodeVerdicts) != 2 || back.NodeVerdicts[1].Word != "retry-develop" {
-		t.Fatalf("恢复丢判词：%+v", back.NodeVerdicts)
+		t.Fatalf("恢复丢判定结论：%+v", back.NodeVerdicts)
 	}
-	// 防御：run 不在环/无锚判词=false。
+	// 防御：run 不在环/无锚判定结论=false。
 	if r.RecordNodeVerdict(99999, NodeVerdict{Node: "x", Word: "y"}) {
 		t.Fatalf("不在环应 false")
 	}
 	if r.RecordNodeVerdict(runNo, NodeVerdict{Node: "", Word: "y"}) || r.RecordNodeVerdict(runNo, NodeVerdict{Node: "x"}) {
-		t.Fatalf("无锚判词应 false")
+		t.Fatalf("无锚判定结论应 false")
 	}
 	// PhaseNodeOf：节点投影在案=节点名，缺席=相位词。
 	run := RunRecord{Phase: "Verifying", Nodes: []NodeView{{Name: "verify-acceptance", Phase: "Verifying"}}}

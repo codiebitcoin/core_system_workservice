@@ -1,7 +1,7 @@
 // surfaceverify_test.go —— issue #197 验收机械锚：
 //   - UI 类 issue → VLM 分支（executor=dsh / workflow ref=verify-vlm-frontend / 检查单=rule_ux.md）
 //   - engine 类 issue → code 分支
-//   - VLM fail 出路=retry-develop（既有判断边词形）
+//   - VLM fail 出路=retry-develop（既有判断边形态）
 //   - 验收报告 trace 逐条列 R-UX 条款 + verifies=<原 issue>（可审计）
 package workflow
 
@@ -74,7 +74,7 @@ func TestSelectVerifyBranchEngineZeroFlip(t *testing.T) {
 			t.Errorf("surface=%q 应走 code 分支（零翻转），得 %+v", surface, b)
 		}
 		if b.Executor != "" || b.WorkflowRef != "" || b.ChecklistRef != "" || len(b.Checklist) != 0 {
-			t.Errorf("code 分支不得冒充 VLM 词形：%+v", b)
+			t.Errorf("code 分支不得谎称 VLM 形态：%+v", b)
 		}
 		if b.OnFail != EdgeRetryDevelop {
 			t.Errorf("code 分支 onFail 仍为 retry-develop（既有口径）：%+v", b)

@@ -189,7 +189,7 @@ func shardPseudoDoc(tagKey string) *Doc {
 	}
 }
 
-// Stats 分片缓存观测（count/stale 词形——console ctx 面后续段数据源）。
+// Stats 分片缓存观测（count/stale 形态——console ctx 面后续段数据源）。
 func (c *ShardCache) Stats() (total, stale int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

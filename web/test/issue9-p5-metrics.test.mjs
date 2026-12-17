@@ -12,23 +12,23 @@ test('#9 P1-5 tokens>0 仍可见（预算占用是有用信息）', () => {
   assert.match(html, /约 456 tokens/);
 });
 
-test('#9 P1-5 tokens=0/缺席：整段不出——「约 0 tokens」「tokens —」两词形都绝迹', () => {
+test('#9 P1-5 tokens=0/缺席：整段不出——「约 0 tokens」「tokens —」两形态都绝迹', () => {
   for (const tokens of [0, null, undefined]) {
     const html = ctxSummaryHtml({
       query: { text: '', tags: [] }, tokens,
       chunks: [{ kind: 'Doc', name: 'a-doc', score: 1.2, why: '命中' }],
     });
-    assert.ok(!/tokens/.test(html), 'tokens=' + tokens + ' 时零 tokens 词形');
+    assert.ok(!/tokens/.test(html), 'tokens=' + tokens + ' 时零 tokens 形态');
   }
 });
 
-test('#9 P1-5 实现术语上屏转译：用户语言在版面，原词形只进 title', () => {
+test('#9 P1-5 实现术语展示转译：用户语言在版面，原形态只进 title', () => {
   const html = ctxSummaryHtml({
     query: { text: '', tags: [] }, tokens: 10,
     chunks: [{ kind: 'Doc', name: 'a-doc', score: 1.2, why: '命中' }],
   });
   const plain = html.replace(/<[^>]+>/g, ' ');
-  assert.match(plain, /以上是本轮对话找到的参考内容/, '用户语言上屏');
+  assert.match(plain, /以上是本轮对话找到的参考内容/, '用户语言展示');
   assert.ok(!/TopK|装配包|候选检索/.test(plain), '实现术语不占用户版面');
-  assert.match(html, /title="[^"]*候选检索 · 索引 TopK/, '原词形收进 title 不静默抹掉');
+  assert.match(html, /title="[^"]*候选检索 · 索引 TopK/, '原形态收进 title 不静默抹掉');
 });

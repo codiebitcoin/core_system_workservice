@@ -1,4 +1,4 @@
-// w5svc_timeout_test.go —— issue #79 service 节点挂起超时收口闸验收（对齐 #27 connectops 闸词形）：
+// w5svc_timeout_test.go —— issue #79 service 节点挂起超时收口闸验收（对齐 #27 connectops 闸形态）：
 //  1. 超时→service-retry 自动重试一次（新会话）→再挂→service-timeout 失败终态+notifyParent；
 //  2. 未超时零边 / 阈值可配（<=0 走缺省 20min）/ ServiceSpawns 缺席零翻转；
 //  3. 幂等（终态后 advance 不再加行不重复派发不重复计数）；
@@ -47,7 +47,7 @@ func w5svcDone(run int64, decision string) TriggerRecord {
 }
 
 // w5svcAgeAnchor 把 run（环内下标 idx）末条起跑锚（service-spawn/service-retry/retry-develop）
-// 拨老 age——与 ageOpsAnchor 同手法（测试不 sleep 主环）。
+// 拨老 age——与 ageOpsAnchor 同手法（测试不 sleep 运行环）。
 func w5svcAgeAnchor(t *testing.T, runs *RunLog, idx int, age time.Duration) {
 	t.Helper()
 	runs.mu.Lock()
@@ -99,13 +99,13 @@ func TestW5SvcSuspendTimeoutRetryThenFail(t *testing.T) {
 	spawner := &fakeSpawner{}
 	runs := NewRunLog(&RunOptions{Specs: SpecFunc(func(string) SpecView { return w5svcDevSpec }), ServiceSpawns: spawner})
 	runs.StartRun(w5svcRec("w5svc-t1"), ExecutorBinding{Executor: ExecWorkflow, Target: "workflows/w5svc-dev"})
-	runs.Advance() // Analyzing→Executing：service 落点挂起+首次拉起
+	runs.Advance() // Analyzing→Executing：service 落点挂起+首次启动
 	last := runAt(runs, 0)
 	if last.Status != RunSuspended || last.SuspendWhy != SuspendService {
 		t.Fatalf("落点应 service 挂起，得 %s/%s/%s", last.Phase, last.Status, last.SuspendWhy)
 	}
 	if len(spawner.seen) != 1 {
-		t.Fatalf("首次拉起应派发 1 次，得 %d", len(spawner.seen))
+		t.Fatalf("首次启动应派发 1 次，得 %d", len(spawner.seen))
 	}
 
 	// 未超时（锚龄 1min < 缺省 30min）→ 零边（不重试不终态不添行）。
@@ -125,7 +125,7 @@ func TestW5SvcSuspendTimeoutRetryThenFail(t *testing.T) {
 		t.Fatalf("未超时不应再派发，得 %d", len(spawner.seen))
 	}
 
-	// 超阈值 → service-retry：run 保持挂起、新拉起派发（新会话）、锚重新计时。
+	// 超阈值 → service-retry：run 保持挂起、新启动派发（新会话）、锚重新计时。
 	w5svcAgeAnchor(t, runs, 0, serviceSuspendTimeout+time.Minute)
 	runs.Advance()
 	last = runAt(runs, 0)
@@ -133,12 +133,12 @@ func TestW5SvcSuspendTimeoutRetryThenFail(t *testing.T) {
 		t.Fatalf("重试后应保持 service 挂起，得 %s/%s", last.Status, last.SuspendWhy)
 	}
 	if h, ok := w5svcHistRow(last, EdgeServiceRetry); !ok || !strings.Contains(h.Note, "respawn") {
-		t.Fatalf("超时应落 service-retry 行（Note=因由），得 %+v", h)
+		t.Fatalf("超时应落 service-retry 行（Note=原因），得 %+v", h)
 	}
 	if len(spawner.seen) != 2 {
-		t.Fatalf("重试应再派发拉起（共 2 次），得 %d", len(spawner.seen))
+		t.Fatalf("重试应再派发启动（共 2 次），得 %d", len(spawner.seen))
 	}
-	// #413 第 3 项：自动 respawn 一等介入点留痕（auto-respawn，词形沿用 manual-respawn）。
+	// #413 第 3 项：自动 respawn 一等介入点留痕（auto-respawn，形态沿用 manual-respawn）。
 	sawAuto := false
 	for _, iv := range last.Interventions {
 		if iv.Kind == InterventionAutoRespawn && iv.Actor == "workflow-engine" {
@@ -224,7 +224,7 @@ func TestW5SvcSuspendTimeoutCustomThresholdAndZeroFlip(t *testing.T) {
 	}
 }
 
-// 父/子链声明（docs 对象源）：父 Planning=unit=workflow 内联引用（engine 原生嵌套），
+// 父/子流程声明（docs 对象源）：父 Planning=unit=workflow 内联引用（engine 原生嵌套），
 // 子 Analyzing→Executing(unit=service)——子 run 挂起超时后父 join 应按失败如实计。
 const w5svcParentDoc = `apiVersion: core/v1
 kind: Workflow
@@ -255,7 +255,7 @@ spec:
 
 // TestW5SvcTimeoutParentJoinNotStuck 子 run service 挂起超时→失败终态→notifyParent：父 run
 // 沿 fanout-complete 续行（SubRuns 行如实翻 failed——，run253/254/262
-// 父链活体口径）。
+// 父流程实际口径）。
 func TestW5SvcTimeoutParentJoinNotStuck(t *testing.T) {
 	docs := map[string]string{"w5svc-parent": w5svcParentDoc, "w5svc-sub": w5svcSubDoc}
 	specs := DocsSpecs{Lookup: func(name string) ([]byte, bool) {
@@ -281,7 +281,7 @@ func TestW5SvcTimeoutParentJoinNotStuck(t *testing.T) {
 	if child.Run == 0 {
 		t.Fatal("嵌套子 run 未建成")
 	}
-	runs.Advance() // 子 run Analyzing→Executing：service 挂起+拉起
+	runs.Advance() // 子 run Analyzing→Executing：service 挂起+启动
 	child = runs.State().Runs[1]
 	if child.Status != RunSuspended || child.SuspendWhy != SuspendService {
 		t.Fatalf("子 run 应 service 挂起，得 %s/%s/%s", child.Phase, child.Status, child.SuspendWhy)
@@ -317,7 +317,7 @@ func TestW5SvcTimeoutParentJoinNotStuck(t *testing.T) {
 }
 
 // TestW5SvcTimeoutNotConflicWithRetryDevelop 与 #39 retry-develop 不冲突：验收失败打回
-// developer-system（service 节点）——回退落点正常挂起+重修拉起；改写后的 retry-develop 行
+// developer-system（service 节点）——回退落点正常挂起+重修启动；改写后的 retry-develop 行
 // 计起跑锚（计时连续不误杀不漏判）；重试与完成回执互不干扰；全程零超时终态。
 func TestW5SvcTimeoutNotConflicWithRetryDevelop(t *testing.T) {
 	spec := SpecView{
@@ -363,7 +363,7 @@ func TestW5SvcTimeoutNotConflicWithRetryDevelop(t *testing.T) {
 		t.Fatal("回退轨迹行应 on=retry-develop")
 	}
 	if len(spawner.seen) != 3 {
-		t.Fatalf("回退落 service 节点应派发重修拉起（共 3 次），得 %d", len(spawner.seen))
+		t.Fatalf("回退落 service 节点应派发重修启动（共 3 次），得 %d", len(spawner.seen))
 	}
 
 	// 回退后的 service 挂起超时照常走闸（起跑锚=改写后的 retry-develop 行——不漏判）；
@@ -417,7 +417,7 @@ func TestW5SvcTimeoutForkJoinNoResidue(t *testing.T) {
 		t.Fatalf("decision 续行应落 Deploying 挂起，得 %s/%s/%s", last.Phase, last.Status, last.SuspendWhy)
 	}
 	if len(spawner.seen) != 3 {
-		t.Fatalf("Deploying 落点应派发拉起（Executing/Verifying/Deploying 共 3 次），得 %d", len(spawner.seen))
+		t.Fatalf("Deploying 落点应派发启动（Executing/Verifying/Deploying 共 3 次），得 %d", len(spawner.seen))
 	}
 	// 新相位独立计时：只拨老 Deploying 锚（旧相位 service-spawn 行不被误用）。
 	w5svcAgeAnchor(t, runs, 0, serviceSuspendTimeout+time.Minute)
@@ -445,7 +445,7 @@ func TestW5SvcTimeoutForkJoinNoResidue(t *testing.T) {
 	}
 }
 
-// TestW5SvcTimeoutCompleteBeatsRetry 完成回执先到=续行生效：锚已超阈值但完成信号先于推进拍
+// TestW5SvcTimeoutCompleteBeatsRetry 完成回执先到=续行生效：锚已超阈值但完成信号先于推进轮
 // 到达——run 已不在 service 挂起态，闸不再作用（不误杀在途回执）。
 func TestW5SvcTimeoutCompleteBeatsRetry(t *testing.T) {
 	spawner := &fakeSpawner{}
@@ -477,7 +477,7 @@ func TestW5SvcTimeoutAnchorScopedPerRun(t *testing.T) {
 	runs := NewRunLog(&RunOptions{Specs: SpecFunc(func(string) SpecView { return w5svcDevSpec }), ServiceSpawns: spawner})
 	runs.StartRun(w5svcRec("w5svc-t8a"), ExecutorBinding{Executor: ExecWorkflow, Target: "workflows/w5svc-dev"})
 	runs.StartRun(w5svcRec("w5svc-t8b"), ExecutorBinding{Executor: ExecWorkflow, Target: "workflows/w5svc-dev"})
-	runs.Advance() // 两 run 同拍各自落 Executing 挂起+拉起
+	runs.Advance() // 两 run 同轮各自落 Executing 挂起+启动
 	if len(spawner.seen) != 2 {
 		t.Fatalf("两 run 应各派发一次（共 2），得 %d", len(spawner.seen))
 	}
@@ -503,47 +503,47 @@ func TestW5SvcTimeoutAnchorScopedPerRun(t *testing.T) {
 	}
 }
 
-// TestServiceRetryRespawnsAfterRetire #126 回归：service 挂起超时重试必须伴随真实重拉起
+// TestServiceRetryRespawnsAfterRetire #126 回归：service 挂起超时重试必须伴随真实重启动
 // （新 spawn seq/新在途投影），不能被同 run+node 单飞锁吞掉。死 pid 投影先翻 stale 收口，
-// 重试派发才真正受理新会话——杜绝「service-retry 只留轨迹不重拉、父链 fanout 永久悬挂」。
+// 重试派发才真正受理新会话——杜绝「service-retry 只留轨迹不重拉、父流程 fanout 永久悬挂」。
 func TestServiceRetryRespawnsAfterRetire(t *testing.T) {
 	spawns := NewServiceSpawnLog(nil)
 	runs := NewRunLog(&RunOptions{Specs: SpecFunc(func(string) SpecView { return w5svcDevSpec }), ServiceSpawns: spawns})
 	runs.StartRun(w5svcRec("w6svc126-respawn"), ExecutorBinding{Executor: ExecWorkflow, Target: "workflows/w5svc-dev"})
-	runs.Advance() // Analyzing→Executing：落 service 挂起+首次拉起
+	runs.Advance() // Analyzing→Executing：落 service 挂起+首次启动
 
 	st := spawns.State()
 	if len(st.Records) != 1 || st.Records[0].Status != SpawnSpawned {
-		t.Fatalf("首次拉起投影不符: %+v", st.Records)
+		t.Fatalf("首次启动投影不符: %+v", st.Records)
 	}
 	first := st.Records[0]
 	if !spawns.AttachSession(first.Seq, "pid:1738605") { // cored 重启被杀的死 pid 锚
 		t.Fatal("会话锚回填失败")
 	}
 
-	// 锚拨老 → 超时重试：旧死会话投影翻 stale，重试拉起落新 seq（不再被单飞 dedup）。
+	// 锚拨老 → 超时重试：旧死会话投影翻 stale，重试启动落新 seq（不再被单飞 dedup）。
 	w5svcAgeAnchor(t, runs, 0, serviceSuspendTimeout+time.Minute)
 	runs.Advance()
 
 	st = spawns.State()
 	if len(st.Records) != 2 {
-		t.Fatalf("重试必须真实重拉起（新投影），得 %d 条: %+v", len(st.Records), st.Records)
+		t.Fatalf("重试必须真实重启动（新投影），得 %d 条: %+v", len(st.Records), st.Records)
 	}
 	if st.Records[0].Status != SpawnStale {
 		t.Fatalf("旧死会话投影应翻 stale 收口，得 %s", st.Records[0].Status)
 	}
 	if st.Records[1].Status != SpawnSpawned || st.Records[1].Seq <= first.Seq {
-		t.Fatalf("新拉起应为新的在途 seq，得 %+v", st.Records[1])
+		t.Fatalf("新启动应为新的在途 seq，得 %+v", st.Records[1])
 	}
 	// 完成信号收口到新投影（不误伤已 stale 的旧投影）。
 	if rec, _, ok := spawns.MarkCompleted(first.Run, first.Node, SpawnCompleted); !ok || rec.Seq != st.Records[1].Seq {
-		t.Fatalf("完成应命中新拉起投影: ok=%v rec=%+v", ok, rec)
+		t.Fatalf("完成应命中新启动投影: ok=%v rec=%+v", ok, rec)
 	}
 }
 
 // TestSweepThresholdForServiceFollowsGovernance 2026-12-07 诊断（run 28540/28541）：service
 // 挂起的 sweep 阈值须与挂起闸同源放宽——闸放宽而 sweep 不放=只换谁杀 run（sweep 自 run
-// StartedAt 起算，重试刷新不了）。缺省 20m<30m base=零翻转；声明 60m→70m（+10m 保险丝）。
+// StartedAt 起算，重试刷新不了）。缺省 20m<30m base=零翻转；声明 60m→70m（+10m 保险机制）。
 func TestSweepThresholdForServiceFollowsGovernance(t *testing.T) {
 	base := 30 * time.Minute
 	if got := sweepThresholdFor(base, "service", scheme.RunGovernanceConfig{}); got != base {
@@ -553,6 +553,6 @@ func TestSweepThresholdForServiceFollowsGovernance(t *testing.T) {
 		t.Fatalf("缺省 20m service sweep=%v，期望 base=%v（零翻转）", got, base)
 	}
 	if got := sweepThresholdFor(base, "service", scheme.RunGovernanceConfig{ServiceSuspendTimeout: 60 * time.Minute}); got != 70*time.Minute {
-		t.Fatalf("声明 60m service sweep=%v，期望 70m（+10m 溢出保险丝）", got)
+		t.Fatalf("声明 60m service sweep=%v，期望 70m（+10m 溢出保险机制）", got)
 	}
 }

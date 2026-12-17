@@ -1,5 +1,5 @@
 // h5_mergequeue_test.go —— M14 合并队列可证伪单测：同仓串行/异仓并行、写集冲突 blocked
-// （人可见，不是静默排队）、回调冲突落账、取消退队、clear 账由人裁决。
+// （人可见，不是静默排队）、回调冲突入库、取消退队、clear 账由人裁决。
 package apply
 
 import (
@@ -132,7 +132,7 @@ func TestH5MergeQueueWriteSetOverlapBlocked(t *testing.T) {
 		t.Fatalf("blocked 账不可见/不准确：%+v", st.Blocked)
 	}
 	if q.ClearBlocked("second") != 1 || len(q.State().Blocked) != 0 {
-		t.Fatal("人裁决清账失败")
+		t.Fatal("人裁决清理挂起失败")
 	}
 	close(release)
 	if err := <-done; err != nil {

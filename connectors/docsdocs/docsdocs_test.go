@@ -1,6 +1,6 @@
 // docsdocs_test.go —— connectops-docs 验收（2026-11-28 用户裁决「做成workflow的一个节点。
 // 即gh-release包括git push/release[scheme调用]」）：ApplyConfig 声明注入、dir 缺席=显式缺口、
-// git-push 真拍（真 sqlite docs 库+真 git 树——水位无变化幂等零提交）、release-publish 委托
+// git-push 真轮（真 sqlite docs 库+真 git 树——水位无变化幂等零提交）、release-publish 委托
 // connectops-gh 缺席=显式失败不静默。
 package docsdocs
 
@@ -74,7 +74,7 @@ func TestApplyConfigAndGitPush(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(res), `"Committed":true`) {
-		t.Fatalf("首拍应产生提交: %s", res)
+		t.Fatalf("首轮应产生提交: %s", res)
 	}
 	// 幂等：水位无变化=零提交。
 	res2, err := c.Invoke(ctx, "git-push", nil)
@@ -82,7 +82,7 @@ func TestApplyConfigAndGitPush(t *testing.T) {
 		t.Fatal(err)
 	}
 	if strings.Contains(string(res2), `"Committed":true`) {
-		t.Fatalf("同水位第二拍应零提交: %s", res2)
+		t.Fatalf("同水位第二轮应零提交: %s", res2)
 	}
 	// op 不在声明集=显式错误。
 	if _, err := c.Invoke(ctx, "nope", nil); err == nil {
@@ -103,7 +103,7 @@ func TestReleasePublishGhAbsentFailsExplicit(t *testing.T) {
 	}
 }
 
-// fakeGH 日 tag 策略测试替身（connectops-gh 词形——release-list 在册/release-create 记账）。
+// fakeGH 日 tag 策略测试替身（connectops-gh 形态——release-list 在册/release-create 记账）。
 type fakeGH struct {
 	existing []string
 	created  []string
@@ -132,7 +132,7 @@ func (f *fakeGH) Invoke(ctx context.Context, op string, params []byte) ([]byte, 
 	return nil, fmt.Errorf("op %s 未路由", op)
 }
 
-// 日 tag 策略（2026-11-28 用户裁决「默认1天做多1个」）：tag 缺席派生 v<UTC 日期>——不在册=release-create 真发（派生 tag 回填）。
+// 日 tag 策略（2026-11-28 用户裁决「默认1天做多1个」）：tag 缺席派生 v<UTC 日期>——不在册=release-create 实际发送（派生 tag 回填）。
 func TestReleasePublishDailyTagPolicy(t *testing.T) {
 	ctx := context.Background()
 	remote := t.TempDir()
@@ -167,7 +167,7 @@ func TestReleasePublishDailyTagPolicy(t *testing.T) {
 	if len(f1.created) != 0 {
 		t.Fatalf("当日已发不应 create: %v", f1.created)
 	}
-	// ②当日未发 → 派生 tag 真发。
+	// ②当日未发 → 派生 tag 实际发送。
 	f2 := &fakeGH{existing: []string{"v0.1.0"}}
 	connectors.RegisterOpsConnector(f2)
 	c2 := New(repo, sch)
@@ -179,7 +179,7 @@ func TestReleasePublishDailyTagPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(res2), today) || len(f2.created) != 1 || f2.created[0] != today {
-		t.Fatalf("当日未发应派生 tag 真发: res=%s created=%v", res2, f2.created)
+		t.Fatalf("当日未发应派生 tag 实际发送: res=%s created=%v", res2, f2.created)
 	}
 }
 

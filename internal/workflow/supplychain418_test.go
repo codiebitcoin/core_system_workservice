@@ -2,11 +2,11 @@ package workflow
 
 import "testing"
 
-// #418 executor ref 词形测试：解析/fail-closed/节点投影。
+// #418 executor ref 形态测试：解析/fail-closed/节点投影。
 func TestParseExecutorRef418(t *testing.T) {
 	scope, name, err := ParseExecutorRef("provider-ops/global/connectops-codex")
 	if err != nil || scope != "global" || name != "connectops-codex" {
-		t.Fatalf("标准词形应解析: %v %s %s", err, scope, name)
+		t.Fatalf("标准形态应解析: %v %s %s", err, scope, name)
 	}
 	for _, bad := range []string{"", "dsh", "provider-ops/global", "provider-ops/global/", "connector-ops/global/x"} {
 		if _, _, err := ParseExecutorRef(bad); err == nil {
@@ -25,9 +25,9 @@ func TestResolveExecutorRef418(t *testing.T) {
 	if err := ResolveExecutorRef(ref, func(string) (bool, string) { return true, "" }); err != nil {
 		t.Fatalf("在册应过: %v", err)
 	}
-	// 词形错=拒绝（解析器在也不救）
+	// 形态错=拒绝（解析器在也不救）
 	if err := ResolveExecutorRef("dsh", func(string) (bool, string) { return true, "" }); err == nil {
-		t.Fatal("非 ref 词形应拒绝")
+		t.Fatal("非 ref 形态应拒绝")
 	}
 }
 
@@ -48,15 +48,15 @@ spec:
 `)
 	refs := ExecutorRefOfSpec(raw)
 	if len(refs) != 1 || refs[0] != "provider-ops/global/devops-plan" {
-		t.Fatalf("ref 词形应被投影: %v", refs)
+		t.Fatalf("ref 形态应被投影: %v", refs)
 	}
-	// 旧标量词形兼容：Executor 面仍有词（planNodeOf 判据 Executor != "inner" 不翻转）
+	// 旧标量形态兼容：Executor 面仍有词（planNodeOf 判据 Executor != "inner" 不翻转）
 	nodes := DocsSpecs{Lookup: func(string) ([]byte, bool) { return raw, true }}.ResolveSpec("wf").Nodes
 	if len(nodes) != 3 {
 		t.Fatalf("三节点应全投影: %+v", nodes)
 	}
 	if nodes[0].ExecutorRef != "provider-ops/global/devops-plan" || nodes[0].Executor != "provider-ops/global/devops-plan" {
-		t.Fatalf("ref 词形投影不符: %+v", nodes[0])
+		t.Fatalf("ref 形态投影不符: %+v", nodes[0])
 	}
 	if nodes[1].Executor != "inner" || nodes[1].ExecutorRef != "" {
 		t.Fatalf("inner 标量应透传: %+v", nodes[1])
@@ -75,12 +75,12 @@ func TestSupplyChain418(t *testing.T) {
 	}
 	items := SupplyChainOfSpec(spec)
 	if err := ValidateSupplyChain(items); err != nil {
-		t.Fatalf("合法词形应过: %v", err)
+		t.Fatalf("合法形态应过: %v", err)
 	}
 	if len(items) != 2 || items[0].Component != "connectops-codex" {
 		t.Fatalf("解析不符: %+v", items)
 	}
-	// 词形错误
+	// 形态错误
 	if err := ValidateSupplyChain([]SupplyChainItem{{Component: ""}, {Component: "x", Pin: "abc"}}); err == nil {
 		t.Fatal("缺 component/坏 pin 应拒绝")
 	}

@@ -1,4 +1,4 @@
-# Submodule 迁移台账（issue #140 / 原 #96 纠偏重开）
+# Submodule 迁移登记表（issue #140 / 原 #96 纠偏重开）
 
 > 按 #96 原方案执行：先代码完全一致迁移（逐文件 sha256 证据），再把主仓对应目录换成 git submodule（pin 迁移 commit），独立仓为代码源、主仓禁改源码。
 

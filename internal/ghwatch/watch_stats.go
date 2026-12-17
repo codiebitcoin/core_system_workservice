@@ -1,17 +1,17 @@
 // watch_stats.go —— 断流修复与观测锚（issue #175）。
 //
-// 断流根因（#175 活体排查，2026-12-01 复核：现场 event_log GhIssueEvent=214、seen 账
+// 断流根因（#175 实际排查，2026-12-01 复核：现场 event_log GhIssueEvent=214、seen 账
 // 已连续记账——历史断流形态发生在下述两个结构缺口的组合窗口）：
-//  1. **单 repo 失败饿死整拍**：旧 PollOnce 循环内整体 return err——排序靠前的 repo
-//     出错即整体中断，后续 repo 本拍不扫（断流点：一个 repo 的连接器抖动=全部 repo
+//  1. **单 repo 失败饿死整轮**：旧 PollOnce 循环内整体 return err——排序靠前的 repo
+//     出错即整体中断，后续 repo 本轮不扫（断流点：一个 repo 的连接器抖动=全部 repo
 //     停摆，且无「哪个 repo 断了」的可见性）；
-//  2. **save 缺席窗口**：seen 落盘只在全 repo 成功后执行——部分成功拍（已发布事件）
+//  2. **save 缺席窗口**：seen 落盘只在全 repo 成功后执行——部分成功轮（已发布事件）
 //     的 seen 账不落盘，进程重启即重放已产事件（总线窗口去重兜住重复事件，但 seen↔
 //     event_log 一致性破口：重启窗口内 seen 缺行——#175 观察到的「seen 账仅 1 条」
-//     即此词形）。
+//     即此形态）。
 //
-// 修复：per-repo 错误隔离 + 每拍终了无条件 save + 每拍观测锚（polled/new/seen/filtered/
-// per-repo errors——断流可归因）+ 连续全失败拍升级告警、恢复即报 recovered。
+// 修复：per-repo 错误隔离 + 每轮终了无条件 save + 每轮观测锚（polled/new/seen/filtered/
+// per-repo errors——断流可归因）+ 连续全失败轮升级告警、恢复即报 recovered。
 package ghwatch
 
 import (
@@ -24,28 +24,28 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventbus"
 )
 
-// pollStats 单拍扫描统计（观测锚载荷）。
+// pollStats 单轮扫描统计（观测锚载荷）。
 type pollStats struct {
-	Repos      int      // 本拍声明 repo 数
+	Repos      int      // 本轮声明 repo 数
 	Polled     int      // issue-list 返回条数（label 过滤前）
-	New        int      // 本拍新产事件数
+	New        int      // 本轮新产事件数
 	SeenSkips  int      // 已 seen 跳过数
 	Filtered   int      // label 过滤数
 	MaxCapped  bool     // maxPerPoll 截断发生
 	Errors     []string // per-repo 错误注记（repo: err 原文）
-	FullFail   bool     // 全 repo 失败（本拍零扫描成功）
-	Recovered  bool     // 本拍自连续失败中恢复（ConsecFail 归零拍）
-	PrevFail   int      // 恢复拍的前连续失败数（Recovered=true 时有值）
-	ConsecFail int      // 拍后连续全失败计数（断流进行中判据）
+	FullFail   bool     // 全 repo 失败（本轮零扫描成功）
+	Recovered  bool     // 本轮自连续失败中恢复（ConsecFail 归零轮）
+	PrevFail   int      // 恢复轮的前连续失败数（Recovered=true 时有值）
+	ConsecFail int      // 轮后连续全失败计数（断流进行中判据）
 }
 
 // Stats 断流观测投影（并发安全快照；诊断面可挂）。
 type Stats struct {
-	Polls        int64    // 累计拍数
+	Polls        int64    // 累计轮数
 	Events       int64    // 累计新产事件
 	LastNew      int      // 最近一拍新产数
 	LastPolled   int      // 最近一拍扫描条数
-	ConsecFail   int      // 当前连续全失败拍数（>0=断流进行中）
+	ConsecFail   int      // 当前连续全失败轮数（>0=断流进行中）
 	LastError    string   // 最近一条错误注记原文（空=无）
 	RepoFailLast []string // 最近一拍失败 repo 列表
 }
@@ -62,12 +62,12 @@ func (w *Watcher) Stats() Stats {
 }
 
 // PollOnceTyped 带统计的扫描发布。per-repo 隔离：单 repo 失败注记后继续；单条发布失败
-// 注记继续（不落 seen——下拍重试该条）；每拍终了无条件 save。
+// 注记继续（不落 seen——下轮重试该条）；每轮终了无条件 save。
 func (w *Watcher) PollOnceTyped(ctx context.Context) ([]string, pollStats, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.st.Polls++
-	// #205 单拍数据面时限（与 per-repo 隔离共存：超时=本拍各 repo 均报错注记，照常落盘）。
+	// #205 单轮数据面时限（与 per-repo 隔离共存：超时=本轮各 repo 均报错注记，照常落盘）。
 	ctx, cancel := context.WithTimeout(ctx, w.PollBudget())
 	defer cancel()
 	state := w.cfg.State
@@ -117,7 +117,7 @@ func (w *Watcher) PollOnceTyped(ctx context.Context) ([]string, pollStats, error
 			}
 			et, err := w.sch.LookupEventType(EventType)
 			if err != nil {
-				return out, ps, err // 注册表闸门（Enabled 已挡，防御性再断——结构性错误直接上抛）
+				return out, ps, err // 注册表闸门（Enabled 已挡，防御性再断——结构性错误直接上报）
 			}
 			e := eventbus.Event{
 				Type:     EventType,
@@ -156,6 +156,6 @@ func (w *Watcher) PollOnceTyped(ctx context.Context) ([]string, pollStats, error
 	w.st.Events += int64(ps.New)
 	w.st.lastNew = ps.New
 	w.st.lastPolled = ps.Polled
-	w.save() // 每拍终了无条件落盘（部分成功拍 seen 也落——重启零重放，#175 缺口 2 消除）
+	w.save() // 每轮终了无条件落盘（部分成功轮 seen 也落——重启零重放，#175 缺口 2 消除）
 	return out, ps, firstErr
 }

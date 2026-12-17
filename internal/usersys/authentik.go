@@ -6,10 +6,10 @@
 // 边界（与 builtin token 面的关系）：builtin 单用户 + token 授权路径原样保留（单机自用不强制
 // 登录）；本文件只新增一条主体来源——外部 IdP 证明身份后写**现有** usersys 会话账本
 // （Ledger.LoginExternal，零新会话存储）。凭据口径沿用 tokenRefs：client_secret 只以
-// secret:/env: 引用词形出现在声明面，运行时经 SecretResolver 取值，值永不回显/入日志/事件。
+// secret:/env: 引用形态出现在声明面，运行时经 SecretResolver 取值，值永不回显/入日志/事件。
 //
 // 协议：OIDC 授权码 + PKCE(S256) + state + nonce（state/nonce/verifier 只落服务端进程内存，
-// 一次性消费、10 分钟过期）。authorize / token / userinfo 端点按 authentik 词形派生：
+// 一次性消费、10 分钟过期）。authorize / token / userinfo 端点按 authentik 形态派生：
 //
 //	{issuer}/application/o/authorize/
 //	{issuer}/application/o/token/
@@ -37,7 +37,7 @@ import (
 )
 
 // Authentik 认证源错误（HTTP/连接器投影：ErrAuthConfig→503、ErrAuthState→400、
-// ErrAuthExchange→502——错误词形可见，不静默降级本地信任）。
+// ErrAuthExchange→502——错误形态可见，不静默降级本地信任）。
 var (
 	ErrAuthConfig   = errors.New("usersys: authentik 配置缺席或不完整")
 	ErrAuthState    = errors.New("usersys: authentik state 无效/过期（重新发起登录）")
@@ -49,7 +49,7 @@ var (
 var DefaultAuthScopes = []string{"openid", "profile", "email", "groups"}
 
 // AuthentikConfig 认证源声明（User.spec.auth.idp 或 ConnectorOps spec.config 同形）。
-// 凭据字段一律引用词形（secret:/env:）——明文出现在声明面=拒绝执行。
+// 凭据字段一律引用形态（secret:/env:）——明文出现在声明面=拒绝执行。
 type AuthentikConfig struct {
 	Issuer            string            `json:"issuer"`                      // authentik 基址（http://203.0.113.x:9000 或 .../application/o/<slug>/）
 	ClientID          string            `json:"clientId,omitempty"`          // OIDC client id（非秘密；与 clientIdRef 二选一）
@@ -156,7 +156,7 @@ func NewAuthentik(resolver SecretResolver, cfg AuthentikConfig) *Authentik {
 	}
 }
 
-// Configure 声明面热注入（User/ConnectorOps 对象现读时调用；并发安全原子换装）。
+// Configure 声明面热注入（User/ConnectorOps 对象现读时调用；并发安全原子替换部署）。
 func (a *Authentik) Configure(cfg AuthentikConfig) {
 	cfg = normalizeAuthConfig(cfg)
 	a.mu.Lock()
@@ -501,7 +501,7 @@ func groupsClaim(m map[string]any, claim string) []string {
 	return out
 }
 
-// authErrorWord token/userinfo 错误体摘要（只出 error/error_description 词形，绝不回显请求
+// authErrorWord token/userinfo 错误体摘要（只出 error/error_description 形态，绝不回显请求
 // 表单或凭据；解析不了=HTTP 状态词兜底）。
 func authErrorWord(body []byte) string {
 	var e struct {

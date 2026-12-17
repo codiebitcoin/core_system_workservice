@@ -2,9 +2,9 @@
 //
 // 覆盖四闸：①读面值投影（fixture scheme 带 spec.runtime.taskScheduler 段——关键坑
 // 防线：runtime 段必须在 spec 之下，读面 Spec.Runtime 同源）；②只读部署 405（applier
-// 缺席）带「只读」词形；③白名单+类型+越界 400 且原文件不动；④写闭环：备份落盘 +
-// YAML 精改只动白名单叶子 + 原子写 + sch.Replace 内存热刷新（scheduler 每拍 ConfigOf
-// 现读——下一拍生效零重启的用户令「scheme 中如何修改 6 个核心开发的并发……用浏览器操作」）。
+// 缺席）带「只读」形态；③白名单+类型+越界 400 且原文件不动；④写闭环：备份落盘 +
+// YAML 精改只动白名单叶子 + 原子写 + sch.Replace 内存热刷新（scheduler 每轮 ConfigOf
+// 现读——下一轮生效零重启的用户令「scheme 中如何修改 6 个核心开发的并发……用浏览器操作」）。
 package apiserver
 
 import (
@@ -138,7 +138,7 @@ func TestSchemeTunableGetProjection(t *testing.T) {
 	}
 }
 
-// ② 只读部署（applier 缺席）：POST=405 带「只读」词形；GET writable=false 带原因。
+// ② 只读部署（applier 缺席）：POST=405 带「只读」形态；GET writable=false 带原因。
 func TestSchemeTunableReadOnly405(t *testing.T) {
 	ts, _, _ := newTunableServer(t, false)
 	rec := tunablePost(t, ts, map[string]any{"values": map[string]any{"taskScheduler": map[string]any{"perRepo": 10}}})
@@ -248,7 +248,7 @@ func TestSchemeTunableDesignFirstGate(t *testing.T) {
 	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &got)
 	if got.Reason != "design-first" || got.DesignDoc.Path != "concepts/scheme.md" {
-		t.Fatalf("409 词形不符: %s", rec.Body.String())
+		t.Fatalf("409 形态不符: %s", rec.Body.String())
 	}
 	if b, err := os.ReadFile(src); err != nil || bytes.Contains(b, []byte("perRepo: 10")) {
 		t.Fatalf("闸拦截后原文件不该被改: err=%v", err)

@@ -74,7 +74,7 @@ func TestTickerPublishesHeartbeat(t *testing.T) {
 		t.Fatalf("metadata.scope 应为 global（involved 派生回填），得 %q", got.Scope)
 	}
 	if !strings.HasPrefix(got.DedupKey, "heartbeat:"+Subject+":") {
-		t.Fatalf("dedup 词形 %q 期望 heartbeat:<subject>:<window>", got.DedupKey)
+		t.Fatalf("dedup 形态 %q 期望 heartbeat:<subject>:<window>", got.DedupKey)
 	}
 	if got.Level != "debug" {
 		t.Fatalf("level=注册表缺省投影应 debug（rule 1b 不入归档），得 %q", got.Level)
@@ -95,6 +95,6 @@ func TestTickerRunStopsOnCancel(t *testing.T) {
 		t.Fatal("Run 应随 ctx 取消退场")
 	}
 	if n := len(bus.DeadLetters()); n < 2 {
-		t.Fatalf("10ms 拍内 30ms 应至少发 2 拍，死信=%d", n)
+		t.Fatalf("10ms 轮内 30ms 应至少发 2 轮，死信=%d", n)
 	}
 }

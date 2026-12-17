@@ -22,7 +22,7 @@ const (
 	TrustGateBlockedEvent   = "TrustGateBlocked"
 )
 
-// builtinTrustEventTypes 代码内建注册项（scheme 未声明时的兜底，缺省词形保守可见）。
+// builtinTrustEventTypes 代码内建注册项（scheme 未声明时的兜底，缺省形态保守可见）。
 var builtinTrustEventTypes = map[string]*scheme.EventType{
 	TrustGateSanitizedEvent: {
 		Type: TrustGateSanitizedEvent, Source: SourceAgent, DefaultLevel: "warn",

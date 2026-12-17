@@ -5,7 +5,7 @@
 //	① 声明源=builtin 注册表 + 文档库 Workflow 对象（跨 scope 枚举——builtin 本体与
 //	   override 同名并存；override 语义见 concepts/workflow.md §1：builtin 本体不动，
 //	   系统层同名覆盖 origin 标注 override-of-builtin）；
-//	② 现势源=run 投影环（每锚最新 run 的 phase/status——「当前相位」；无 run=null 诚实空态）；
+//	② 当前源=run 投影环（每锚最新 run 的 phase/status——「当前相位」；无 run=null 诚实空态）；
 //	③ 计数源=event_log 归档分组 × dispatch 决议（每 (type,involved) 组解析一次，
 //	   workflow.RunAnchor 与 run 投影同一锚解析函数——聚合无双源）。计数口径=归档行经
 //	   派发决议路由到该锚的触发量（含冷却窗内被拦阻的触发——braked 不落 run 环，诚实口径
@@ -124,7 +124,7 @@ type wfDfOut struct {
 	Reports   []string `json:"reports,omitempty"`
 }
 
-// wfRow 聚合面单行：一个 workflow 锚的声明∪现势∪计数投影。
+// wfRow 聚合面单行：一个 workflow 锚的声明∪当前∪计数投影。
 type wfRow struct {
 	Name             string              `json:"name"`
 	Title            string              `json:"title,omitempty"`
@@ -132,13 +132,13 @@ type wfRow struct {
 	Phases           []string            `json:"phases"`     // 生效相位序列（override 声明优先；未声明 builtin 命中=注册表序列）
 	Objects          []wfObjectRow       `json:"objects"`    // 本体+override（global 在前，其余 scope 字典序）
 	Effective        *wfEffective        `json:"effective"`  // 生效 override（无 override=null——builtin 本体生效）
-	Latest           *wfLatest           `json:"latest"`     // 现势 run（环内最新；无 run=null）
+	Latest           *wfLatest           `json:"latest"`     // 当前 run（环内最新；无 run=null）
 	RunsTotal        int64               `json:"runsTotal"`
 	Runs24h          int64               `json:"runs24h"`
 	PendingApprovals int                 `json:"pendingApprovals"`
 	Execution        *wfExecution        `json:"execution"`      // 执行模型绑定面（v0.49 R-7——workflow-runtime.md §11.1；cored-bridge.md §2 execution 键=代际判别器）
 	Reconcile        *flowbind.Reconcile `json:"reconcile"`      // 构建生效链判别面（v0.55 R-9——console-adoption.md §1.29；新载荷键=代际判别器）
-	Dist             string              `json:"dist,omitempty"` // 发行面级别（#405：builtin-default|builtin-optional|project——安装器 default 拉起/optional enabled=false/project 不输出判据；新载荷键=代际判别器）
+	Dist             string              `json:"dist,omitempty"` // 发行面级别（#405：builtin-default|builtin-optional|project——安装器 default 启动/optional enabled=false/project 不输出判据；新载荷键=代际判别器）
 }
 
 // wfExecution 决策面 execution 投影（connector.md 规则 6：未绑定=缺口可见不静默）。
@@ -204,7 +204,7 @@ func parseWfObject(raw []byte, rv int64, scope string) wfObjectRow {
 }
 
 // anchorRunCounts 归档分组 × dispatch 决议 → 每锚触发计数（③ 计数源；since 零值=全量窗）。
-// 返回 (每锚计数, 扫描行数, capped)。查询失败=错误上抛（计数面诚实：不出半数字）。
+// 返回 (每锚计数, 扫描行数, capped)。查询失败=错误上报（计数面诚实：不出半数字）。
 func anchorRunCounts(triggers TriggerFace, eventLog EventLogFace, since time.Time) (map[string]int64, int64, bool, error) {
 	if triggers == nil || eventLog == nil {
 		return map[string]int64{}, 0, false, nil // face 缺席=计数缺面（诚实缺数字，不 panic）
@@ -264,7 +264,7 @@ func collectWorkflowRowsWithScheme(ctx context.Context, sch *scheme.Scheme, obje
 		}
 		return n
 	}
-	// ② 现势源：run 环内每锚最新 run（Runs 旧→新，后写覆盖；旧别名锚自动归并至标准名）。
+	// ② 当前源：run 环内每锚最新 run（Runs 旧→新，后写覆盖；旧别名锚自动归并至标准名）。
 	latest := map[string]workflow.RunRecord{}
 	pending := map[string]int{}
 	if runs != nil {
@@ -323,7 +323,7 @@ func collectWorkflowRowsWithScheme(ctx context.Context, sch *scheme.Scheme, obje
 	// 行集=声明对象名 ∪ builtin 注册表（scheme 声明优先，无声明回退代码默认；#476 起
 	// 代码注册表恒并集——scheme builtin 清单只列 builtin-default 级时，builtinSet 在册的
 	// optional 级 builtin 本体（如 doc-insync-loop）也照出行集，specSource=builtin、
-	// Dist=builtin-optional、出厂 enabled=false 投影如实可见） ∪ 现势 run 锚。
+	// Dist=builtin-optional、出厂 enabled=false 投影如实可见） ∪ 当前 run 锚。
 	names := map[string]bool{}
 	builtins := sch.BuiltinWorkflows()
 	if len(builtins) == 0 {

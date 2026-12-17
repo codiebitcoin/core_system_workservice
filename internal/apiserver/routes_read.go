@@ -43,7 +43,7 @@ func registerReadRoutes(d *deps, mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"metrics": items, "total": len(items)})
 	})
-	// 本机资源指标：面由模块自持（internal/hostmetrics.Face——口径/单例/错误词形随
+	// 本机资源指标：面由模块自持（internal/hostmetrics.Face——口径/单例/错误形态随
 	// builtin-deploy-metric 走）。本处只注册路由，不持有采集器状态（R-ENG-12）。
 	mux.Handle("GET /v1/host-metrics", hostmetrics.NewFace())
 	mux.HandleFunc("GET /v1/metrics/query", func(w http.ResponseWriter, r *http.Request) {
@@ -91,7 +91,7 @@ func registerReadRoutes(d *deps, mux *http.ServeMux) {
 				"result": a.Result, "fieldManager": a.FieldManager, "subject": a.Subject,
 				"reasonRef": a.ReasonRef,
 				// #454 申请方投影三键：subject（判定主体——申请方来源）/fieldManager（来源
-				// permission/core/human/proposal:auto… 词形）/reasonRef（理由原文指向）。
+				// permission/core/human/proposal:auto… 形态）/reasonRef（理由原文指向）。
 				// denial 行必带 subject（opslog §2 契约）——审批页申请方标注从这行回捞，
 				// 不按字段缺席编造申请方。
 				"policyDecisions": a.PolicyDecisions,
@@ -102,12 +102,12 @@ func registerReadRoutes(d *deps, mux *http.ServeMux) {
 	})
 	// 历史 rv 正文投影面（v0.63 rev-content diff 面，§1.40——历史 tab「点行 diff 上一版」余量
 	// 收口的读半边）：`GET /v1/rev-content/{kind}/{name}?scope=s&rv=N` 按对象键+目标 rv 取该
-	// 次时点权威正文快照。双后端分立词形：git 后端=裸库
+	// 次时点权威正文快照。双后端分立形态：git 后端=裸库
 	// 提交考古（concepts/revision.md §3 git=内容版本权威）；sqlite 后端=doc_history 逐次账
-	// （R-DOC-7 规则 4——周期 git 导出快照不得冒充逐次历史）。只读 GET 零副作用；
+	// （R-DOC-7 规则 4——周期 git 导出快照不得谎称逐次历史）。只读 GET 零副作用；
 	// face 缺席=503 防御面（旧装配——诚实降级非 200 假面）；旧构建 405=代际判别器；
-	// 对象键不可解析/缺席 → 400/404 分立；rv 缺席或不可解析 → 400；该 rv 无落库快照 → 404
-	// ErrRevNotFound 分立词形。
+	// 对象键不可解析/缺席 → 400/404 分立；rv 缺席或不可解析 → 400；该 rv 无入库快照 → 404
+	// ErrRevNotFound 分立形态。
 	mux.HandleFunc("GET /v1/rev-content/{kind}/{name}", func(w http.ResponseWriter, r *http.Request) {
 		if revContent == nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "历史 rv 正文读面未接线（face 缺席——旧装配诚实降级）"})
@@ -118,7 +118,7 @@ func registerReadRoutes(d *deps, mux *http.ServeMux) {
 		rawRV := r.URL.Query().Get("rv")
 		rv, err := strconv.ParseInt(rawRV, 10, 64)
 		if err != nil || rv <= 0 {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": fmt.Sprintf("rv 必须为正整数（乐观锁词形），得 %q", rawRV)})
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": fmt.Sprintf("rv 必须为正整数（乐观锁形态），得 %q", rawRV)})
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
@@ -143,7 +143,7 @@ func registerReadRoutes(d *deps, mux *http.ServeMux) {
 	// 逐次正文历史清单投影面（R-DOC-7 规则 4 doc_history 落地面——`GET /v1/doc-history/
 	// {kind}/{name}?scope=s`）：逐次翻页行集（rev 降序：rev/翻页时刻/写者/正文字节数——
 	// 不含正文，正文经 GET /v1/rev-content?rv=N 点取）。与 GET /v1/history（apply_log 审计
-	// 流水——谁/何时/rv/结果，ops-log.md §2 双轨分工）词形分立：审计面管操作流水，本面管
+	// 流水——谁/何时/rv/结果，ops-log.md §2 双轨分工）形态分立：审计面管操作流水，本面管
 	// 逐次正文翻页账。只读 GET 零副作用；face 缺席=503（git 后端不装配：git 历史=周期导出
 	// 快照非逐次账——）；kind 未注册=404；scope 不合模板=400；对象缺席=404（与在册
 	// 无翻页史=空清单 200 分立）；旧构建（路由未注册）经兜底 handler 405=代际判别器。
@@ -190,7 +190,7 @@ func registerReadRoutes(d *deps, mux *http.ServeMux) {
 	})
 	// 审批判定账面查询面（v0.46 审批独立账，ops-log.md §2 v0.46 注记——`GET /v1/approvals`）：
 	// 数据源=ops DB approval_log（审批判定独立账：批准 granted/驳回 rejected——apply_log 承
-	// 落库流水，本账承"谁在何时对哪条提案做了什么判定"；驳回=弃稿零文档面动作也落行）。
+	// 入库流水，本账承"谁在何时对哪条提案做了什么判定"；驳回=弃稿零文档面动作也落行）。
 	// decision/obj 精确过滤+rv 降序+limit 收敛（≤500 防拖库同口径）。只读 GET；face 缺席=503
 	// （防御面，装配层随 ops DB 恒注入）；旧构建（路由未注册）经兜底 handler 405=代际判别器。
 	mux.HandleFunc("GET /v1/approvals", func(w http.ResponseWriter, r *http.Request) {
@@ -223,7 +223,7 @@ func registerReadRoutes(d *deps, mux *http.ServeMux) {
 		}
 		// #318 判定主体计数（全量口径，与 stats.granted/rejected 同一权威——本页账行
 		// limit 窗口是收敛窗不是全集，主体筛选 chips 计数不再按窗口行集自拼）：键=judgedBy
-		// 原词（空=anonymous——账面行 judged_by 全空口径与读面投影同词形）。
+		// 原词（空=anonymous——账面行 judged_by 全空口径与读面投影同形态）。
 		by, err := approval.CountApprovalsBy()
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
@@ -234,7 +234,7 @@ func registerReadRoutes(d *deps, mux *http.ServeMux) {
 	})
 	// 任务队列读面（concepts/task-scheduler.md §7——cored-bridge.md §2 `GET /v1/tasks`）：
 	// 数据源=文档库 Task 对象（零缓存现读）；列表=status 投影简表（?phase= 闭合集过滤+
-	// ?scope= 枚举收窄，现势→priority→scope/name 确定性投影）；详情=spec+status 投影+content
+	// ?scope= 枚举收窄，当前→priority→scope/name 确定性投影）；详情=spec+status 投影+content
 	// 原文。只读 GET 恒开（objects 缺席=503；kind 未注册=404——scheme 闸门语义与 proposals 面
 	// 同口径）；status 写面不在此（P2 只由调度器/执行体写），任务提交/取消走 apply/events 既有写链。
 	mux.HandleFunc("GET /v1/tasks", func(w http.ResponseWriter, r *http.Request) {
@@ -270,7 +270,7 @@ func registerReadRoutes(d *deps, mux *http.ServeMux) {
 		for _, o := range objs {
 			row := taskRowOf(o.Name, o.Scope, o.ResourceVersion, o.Content)
 			if row.Source == "" {
-				row.Source = taskSourceTask // 既有源 chip 显式化（#184 聚合扩源代际词形）
+				row.Source = taskSourceTask // 既有源 chip 显式化（#184 聚合扩源代际形态）
 			}
 			if !matches(row) {
 				continue // phase 过滤
@@ -334,9 +334,9 @@ func registerReadRoutes(d *deps, mux *http.ServeMux) {
 	// 调试暴露面（JSON body，subject 过权限门 fail-closed 后才 Invoke——域=ops/<name> ×
 	// call，无效/无权 subject=403；handler 体见 connectops_face.go）。
 	registerConnectOpsRoutes(mux, o.perm, o) // #458 起 o 携 fenceScopeResolver——ops call 判定挂 workflow 围栏收敛
-	// gh 议题展示读面（issue #213——console 消费 connectops-gh/issue-display 规范化词形；
-	// GET 只读投影恒开，POST 回评与 ops 调试面同权限门 fail-closed；handler 体见 ghissues_face.go）。
-	registerGHIssueRoutes(mux, o.perm, o) // 同上——gh 回评 call 判定同围栏口径（零双源）
+	// gh 议题展示读面（issue #213——console 消费 connectops-gh/issue-display 规范化形态；
+	// GET 只读投影恒开，POST 回帖与 ops 调试面同权限门 fail-closed；handler 体见 ghissues_face.go）。
+	registerGHIssueRoutes(mux, o.perm, o) // 同上——gh 回帖 call 判定同围栏口径（零双源）
 	// 上下文读面（v0.65 context P0 数据面 + trace 1:N 追踪——context_face.go）：四路由全 GET
 	// 恒开（/v1/context/index|find|relevance + /v1/trace/{kind}/{scope}/{name}）；face 缺席=503
 	// 防御面；旧构建（路由未注册）经兜底 handler 405=代际判别器。

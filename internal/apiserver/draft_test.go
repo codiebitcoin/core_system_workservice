@@ -1,5 +1,5 @@
 // draft_test.go —— 草稿面 HTTP 契约验收（cored-bridge.md §2.2）：
-// 读面恒开（空=0）、写面缺省 405、落稿 upsert、读单含正文、弃稿、
+// 读面恒开（空=0）、写面缺省 405、写入 upsert、读单含正文、弃稿、
 // fromDraft 闭环（create→清稿→404；冲突 409 保留稿；fromDraft 约束 400）。
 package apiserver
 
@@ -97,7 +97,7 @@ func TestDraftReadFaceAlwaysOn(t *testing.T) {
 	}
 	code, body = post(t, ts2, "/v1/drafts", draftBody("a", 0))
 	if code != http.StatusMethodNotAllowed {
-		t.Fatalf("写面关：落稿 = %d %v, 要 405", code, body)
+		t.Fatalf("写面关：写入 = %d %v, 要 405", code, body)
 	}
 	code, _ = del(t, ts2, "/v1/drafts/Agent/a?scope=global")
 	if code != http.StatusMethodNotAllowed {
@@ -109,14 +109,14 @@ func TestDraftReadFaceAlwaysOn(t *testing.T) {
 	}
 }
 
-// TestDraftStagingLifecycle 落稿→查→覆→弃 全生命周期（机械可验载荷形状）。
+// TestDraftStagingLifecycle 写入→查→覆→弃 全生命周期（机械可验载荷形状）。
 func TestDraftStagingLifecycle(t *testing.T) {
 	ts := draftServer(t)
 
-	// 落稿 → staged。
+	// 写入 → staged。
 	code, body := post(t, ts, "/v1/drafts", draftBody("ci", 3))
 	if code != http.StatusOK || body["action"] != "staged" || body["baseResourceVersion"] != float64(3) {
-		t.Fatalf("落稿 = %d %v", code, body)
+		t.Fatalf("写入 = %d %v", code, body)
 	}
 	// 清单瘦身：无 content，含 baseResourceVersion/fieldManager。
 	code, body = get(t, ts, "/v1/drafts")
@@ -171,7 +171,7 @@ func TestDraftStagingLifecycle(t *testing.T) {
 	}
 }
 
-// TestDraftValidationErrors 落稿校验：无主/缺键/空稿 → 400（ErrInvalid）。
+// TestDraftValidationErrors 写入校验：无主/缺键/空稿 → 400（ErrInvalid）。
 func TestDraftValidationErrors(t *testing.T) {
 	ts := draftServer(t)
 	cases := []struct {
@@ -205,7 +205,7 @@ func TestDraftValidationErrors(t *testing.T) {
 			t.Fatalf("%s = %d %v, 要 400", c.label, code, body)
 		}
 	}
-	// 落稿面不做 scheme 校验（编辑面与存储闸门解耦）：wild kind 草稿可落，
+	// 写入面不做 scheme 校验（编辑面与存储闸门解耦）：wild kind 草稿可落，
 	// apply-draft 时被闸门拒绝 → 404。
 	wild := draftBody("rainbow", 0)
 	wild["kind"] = "Unicorn"
@@ -231,9 +231,9 @@ func TestDraftValidationErrors(t *testing.T) {
 func TestFromDraftApplyClosedLoop(t *testing.T) {
 	ts := draftServer(t)
 
-	// ① 落稿（BaseRV=0=将创建）→ fromDraft apply → create rv=1 + DocApplied 回执。
+	// ① 写入（BaseRV=0=将创建）→ fromDraft apply → create rv=1 + DocApplied 回执。
 	if code, _ := post(t, ts, "/v1/drafts", draftBody("core-headless", 0)); code != http.StatusOK {
-		t.Fatal("落稿失败")
+		t.Fatal("写入失败")
 	}
 	code, body := postAuth(t, ts, "/v1/apply", map[string]any{
 		"kind": "Agent", "scope": "global", "name": "core-headless", "fromDraft": true, "fieldManager": "agent:confirm",
@@ -257,7 +257,7 @@ func TestFromDraftApplyClosedLoop(t *testing.T) {
 	}
 	// ③ 无主 fromDraft → 400（写路径 rule 2）。
 	if code, _ := post(t, ts, "/v1/drafts", draftBody("ci", 0)); code != http.StatusOK {
-		t.Fatal("落稿失败")
+		t.Fatal("写入失败")
 	}
 	code, _ = post(t, ts, "/v1/apply", map[string]any{
 		"kind": "Agent", "scope": "global", "name": "ci", "fromDraft": true,
@@ -280,7 +280,7 @@ func TestFromDraftApplyClosedLoop(t *testing.T) {
 	if code != http.StatusBadRequest {
 		t.Fatalf("fromDraft+resourceVersion = %d, 要 400", code)
 	}
-	// ⑤ 正常落库后稿清空（noop 路径由引擎级测试覆盖）。
+	// ⑤ 正常入库后稿清空（noop 路径由引擎级测试覆盖）。
 	code, body = postAuth(t, ts, "/v1/apply", map[string]any{
 		"kind": "Agent", "scope": "global", "name": "ci", "fromDraft": true, "fieldManager": "agent:confirm",
 	})
@@ -303,10 +303,10 @@ func TestDraftSupersedeEndpoint(t *testing.T) {
 		return b
 	}
 	if code, _ := post(t, ts, "/v1/drafts", mk("a")); code != http.StatusOK {
-		t.Fatalf("落稿 a = %d", code)
+		t.Fatalf("写入 a = %d", code)
 	}
 	if code, _ := post(t, ts, "/v1/drafts", mk("b")); code != http.StatusOK {
-		t.Fatalf("落稿 b = %d", code)
+		t.Fatalf("写入 b = %d", code)
 	}
 	// 读面回显 anchor（清单与单条同源）。
 	_, body := get(t, ts, "/v1/drafts")
@@ -350,7 +350,7 @@ func TestDraftSupersedeEndpoint(t *testing.T) {
 		body["supersedeReason"] != "discuss-reapply" || body["anchor"] != "Proposal/global/p" {
 		t.Fatalf("作废稿读面不符: %d %v", code, body)
 	}
-	// stale 稿 fromDraft apply → 409 + superseded:true（不落库、稿保留）。
+	// stale 稿 fromDraft apply → 409 + superseded:true（不入库、稿保留）。
 	code, body = postAuth(t, ts, "/v1/apply", map[string]any{
 		"kind": "Agent", "scope": "global", "name": "b", "fromDraft": true, "fieldManager": "agent:confirm",
 	})
@@ -368,7 +368,7 @@ func TestDraftSupersedeEndpoint(t *testing.T) {
 	}
 }
 
-// TestDraftSupersedeWriteFaceOff 写面关闭时 supersede 与落稿同门控（405）。
+// TestDraftSupersedeWriteFaceOff 写面关闭时 supersede 与写入同门控（405）。
 func TestDraftSupersedeWriteFaceOff(t *testing.T) {
 	sch, _ := scheme.Load([]byte(fixture))
 	ts := httptest.NewServer(New(sch, nil, nil, draft.NewStore(nil), nil, nil, nil, nil, nil))

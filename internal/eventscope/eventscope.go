@@ -66,7 +66,7 @@ func FromInvolved(involved string) string {
 //     <p>/*        → 前缀式子树命中（scope == <p> 或 <p>/ 前缀——路径=scope，子树含根）
 //     其余         → 精确等值
 //
-// patterns 空=零命中（调用方决定保守缺省——本包不做缺省语义，缺省词形属闸门声明面）。
+// patterns 空=零命中（调用方决定保守缺省——本包不做缺省语义，缺省形态属闸门声明面）。
 func Match(patterns []string, scope string) bool {
 	for _, p := range patterns {
 		if p == Wildcard {

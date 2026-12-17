@@ -95,7 +95,7 @@ func TestExecForMapping(t *testing.T) {
 }
 
 // TestWireExecutorFlip 接线态投影：缺省恒 false（诚实投影——执行计划可查 ≠ 执行面已在位）；
-// WireExecutor 登记后仅该执行面翻 true（机械判别器：真实拉起落地轮的翻转锚点）；留痕同投影。
+// WireExecutor 登记后仅该执行面翻 true（机械判别器：真实启动落地轮的翻转锚点）；留痕同投影。
 func TestWireExecutorFlip(t *testing.T) {
 	b := eventbus.NewBus(nil)
 	h := NewTriggerHub(nil)
@@ -171,9 +171,9 @@ func TestResolveDecisionExecProjection(t *testing.T) {
 	}
 }
 
-// ═══════════ 引擎主体第三段（v0.15：真实拉起第一子段——workflow 触发面接线+对账 run 投影） ═══════════
+// ═══════════ 引擎主体第三段（v0.15：真实启动第一子段——workflow 触发面接线+对账 run 投影） ═══════════
 
-// TestWorkflowFaceWiring workflow 触发面接线（真实拉起第一子段）：
+// TestWorkflowFaceWiring workflow 触发面接线（真实启动第一子段）：
 // 装配层双登记（BindRuns + WireExecutor(ExecWorkflow)）后，route 目标执行面=workflow 的
 // 留痕推进为一次对账 run 投影（对账锚→core-workflow；直接引用→builtin/平台对象可见）；
 // 其余执行面（notification/agent/none）不产生 run；单登记（只 BindRuns 未 WireExecutor）

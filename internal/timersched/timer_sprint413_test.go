@@ -1,4 +1,4 @@
-// timer_sprint413_test.go —— issue #413 第 7 项回归：冲刺模式拍间隔收窄。
+// timer_sprint413_test.go —— issue #413 第 7 项回归：冲刺模式轮间隔收窄。
 //   - sprint 开启 ∧ 批父 workflow（gh-issue-trigger/batch-incubator*）→ 声明 interval 收窄到冲刺间隔；
 //   - 非批父 workflow / 冲刺关断 / 声明已更短 → 声明 interval 原样（不破坏现有 30min 缺省）。
 package timersched
@@ -34,10 +34,10 @@ func TestSprintNarrowsBatchParentTick(t *testing.T) {
 		{Kind: "Workflow", Scope: "global", Name: "other-wf", Content: wfDoc("{enabled: true, interval: 30m}")},
 	})
 	if e := entries["global/gh-issue-trigger"]; e.decl.Interval != 5*time.Minute {
-		t.Fatalf("冲刺期 gh-issue-trigger 拍应收窄 5m，得 %s", e.decl.Interval)
+		t.Fatalf("冲刺期 gh-issue-trigger 轮应收窄 5m，得 %s", e.decl.Interval)
 	}
 	if e := entries["global/batch-incubator-x"]; e.decl.Interval != 5*time.Minute {
-		t.Fatalf("冲刺期批孵化 workflow 拍应收窄 5m，得 %s", e.decl.Interval)
+		t.Fatalf("冲刺期批预备 workflow 轮应收窄 5m，得 %s", e.decl.Interval)
 	}
 	if e := entries["global/other-wf"]; e.decl.Interval != 30*time.Minute {
 		t.Fatalf("非批父 workflow 不收窄，得 %s", e.decl.Interval)

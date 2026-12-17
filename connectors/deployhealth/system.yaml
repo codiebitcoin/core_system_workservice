@@ -29,7 +29,7 @@ spec:
       params: {context: map}
       idempotent: true
       job: |-
-        回读 versionArgv 输出并随部署结论上屏；判据缺席=显式缺口，不猜测版本。
+        回读 versionArgv 输出并随部署结论展示；判据缺席=显式缺口，不猜测版本。
   instances:
     - name: local
       agentRefs: [agent/dsh]

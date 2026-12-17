@@ -40,7 +40,7 @@ func (f *fakeObjSrc) List(_ context.Context, kind, _ string) ([]*repository.Obje
 func TestInboxApprovalsPendingCountsProposal(t *testing.T) {
 	content := "---\napiVersion: core/v1\nkind: Proposal\nmetadata: {name: prop-45, scope: global}\nspec:\n  title: 待批提案\n  status: submitted\n---\n正文\n"
 	if _, ok := proposal.Parse([]byte(content)); !ok {
-		t.Fatalf("夹具 Proposal 解析失败——词形漂移")
+		t.Fatalf("夹具 Proposal 解析失败——形态漂移")
 	}
 	objs := &fakeObjSrc{objs: []*repository.Object{{Kind: "Proposal", Scope: "global", Name: "prop-45", Content: []byte(content)}}}
 	sch := &scheme.Scheme{}

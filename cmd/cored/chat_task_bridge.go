@@ -12,9 +12,9 @@
 //	   既有表驱动受理 → default-task v2 chat-direct 相位序列（无审批闸；安全兜底=
 //	   brakes+写面闸+maxRiskLevel——免的是人工放行不是纪律）。
 //
-// 关断纪律（规则 10 保险丝）：publisher 缺席（--allow-apply 未开）/ scheme 未注册
+// 关断纪律（规则 10 保险机制）：publisher 缺席（--allow-apply 未开）/ scheme 未注册
 // ChatTaskSubmitted ——任一即 PublishChatTask 返回 false，chat 侧回执「通道未接线」诚实
-// 词形（缺口可见，不假装派单）；装配锚 stderr 一条可见。
+// 形态（缺口可见，不假装派单）；装配锚 stderr 一条可见。
 package main
 
 import (
@@ -34,7 +34,7 @@ type chatTaskBridge struct {
 func newChatTaskBridge(pub *eventpub.Publisher, sch *scheme.Scheme, logf func(string, ...any)) *chatTaskBridge {
 	if pub == nil || sch == nil {
 		if logf != nil {
-			logf("cored: chat 任务直达通道=off（publisher/scheme 缺席——任务句式回执「通道未接线」诚实词形）")
+			logf("cored: chat 任务直达通道=off（publisher/scheme 缺席——任务句式回执「通道未接线」诚实形态）")
 		}
 		return nil
 	}
@@ -51,7 +51,7 @@ func newChatTaskBridge(pub *eventpub.Publisher, sch *scheme.Scheme, logf func(st
 }
 
 // PublishChatTask sessionchat.ChatTaskPublisher 实现：发布一条 chat 任务直达事件。
-// ok=false=关断词形（publisher/类型缺席/总线拒绝——调用方如实回执，不降级纯聊天）。
+// ok=false=关断形态（publisher/类型缺席/总线拒绝——调用方如实回执，不降级纯聊天）。
 func (b *chatTaskBridge) PublishChatTask(sessionID, text string) (string, bool) {
 	if b == nil || b.pub == nil {
 		return "", false
@@ -67,7 +67,7 @@ func (b *chatTaskBridge) PublishChatTask(sessionID, text string) (string, bool) 
 	}, sessionchat.ChatTaskSource)
 	if err != nil {
 		if b.logf != nil {
-			b.logf("cored: chat 任务直达发布失败 session=%s: %v（通道关断词形——chat 侧回执如实）", sessionID, err)
+			b.logf("cored: chat 任务直达发布失败 session=%s: %v（通道关断形态——chat 侧回执如实）", sessionID, err)
 		}
 		return "", false
 	}

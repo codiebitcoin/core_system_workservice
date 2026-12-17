@@ -1,7 +1,7 @@
 // Package pageaudit —— 页面审计执行面（nodeExecute builtin 动作 page-audit/run 的实现）。
 //
 // 一条链路：起渲染面（chrome-headless-shell + CDP）→ 逐路由导航 → 量化指标 + 截图
-// → 规则判定（确定性，可复现）+ VLM 判定（视觉，看设计符合度）→ VerifyReport 对象落库。
+// → 规则判定（确定性，可复现）+ VLM 判定（视觉，看设计符合度）→ VerifyReport 对象入库。
 //
 // 三条纪律：
 //  1. 判定必须有证据：规则命中记实测数值，VLM 命中记截图里可指认的元素；两样都没有=evidence_missing。
@@ -35,7 +35,7 @@ const (
 	DefaultScope         = "global"
 	// OriginLabel 报告对象 labels.core/origin（判定产物来源，可据此筛 page-audit 出的报告）。
 	OriginLabel = "page-audit"
-	// JudgeCallTimeout VLM 单页判定上限（缺省 15m——词形对齐 workflow.innerSuspendTimeout
+	// JudgeCallTimeout VLM 单页判定上限（缺省 15m——形态对齐 workflow.innerSuspendTimeout
 	// 的 15min 闸：给足网关瞬态重试+长尾推理的合法窗口；调用上限 ctx 取消仍立即中断）。
 	JudgeCallTimeout = 15 * time.Minute
 )
@@ -74,7 +74,7 @@ type Input struct {
 	// ServerStates 显式按路由注入的服务端引擎状态（#327 盲区 3：优先于 Deps.State 实时查询；
 	// 便于测试与回放指定 run 快照，生产运行时可由 Deps.State 实时读取）。
 	ServerStates map[string]*ServerState `json:"serverStates,omitempty"`
-	// AuditKind 审计面词形（#328）：visual|functional|both，缺省 both。
+	// AuditKind 审计面形态（#328）：visual|functional|both，缺省 both。
 	// visual=仅视觉判据；functional=状态一致性/动线可达/空态密度三判据 + 动线多屏；
 	// both=两类全跑（既有调用方不传此参数→行为与 #327 一致，visual 审计零回归）。
 	AuditKind string `json:"auditKind,omitempty"`
@@ -87,7 +87,7 @@ type Input struct {
 	StateProbe []string `json:"stateProbe,omitempty"`
 }
 
-// Applier 对象落库面（cored 装配层用 repository.Write 实现；nil=只产出不落库）。
+// Applier 对象入库面（cored 装配层用 repository.Write 实现；nil=只产出不入库）。
 type Applier interface {
 	Apply(ctx context.Context, kind, name string, content []byte) error
 }
@@ -97,7 +97,7 @@ type Deps struct {
 	Judge  Judger
 	Apply  Applier
 	Get    ObjectGetter        // 汇总读面（page-audit/triage 读 VerifyReport；nil=汇总显式失败）
-	State  ServerStateProvider // 引擎侧状态查询面（#327 盲区 3：run 挂起因由/放行事件/待审批数/节点到达数）
+	State  ServerStateProvider // 引擎侧状态查询面（#327 盲区 3：run 挂起原因/放行事件/待审批数/节点到达数）
 	Logf   func(string, ...any)
 	Chrome string // 显式 chrome 路径（空=FindChrome）
 	// Out verify 输出声明投影（#274：cored 装配层把 scheme.VerifyOutput() 解析注入；
@@ -118,7 +118,7 @@ type Result struct {
 	P2       int            `json:"p2"`
 	Findings []JudgeFinding `json:"findings"`
 	// Done/Total 取消时的部分进度（预算到点 ctx 取消 → nodeExecute-error 回执带
-	// progress={done,total} 词形的数据源——triage 判断「预算不足」vs「页面真失败」）。
+	// progress={done,total} 形态的数据源——triage 判断「预算不足」vs「页面真失败」）。
 	// 正常完成时 Done==Total==Pages。
 	Done  int  `json:"done"`
 	Total int  `json:"total"`
@@ -165,7 +165,7 @@ type Report struct {
 }
 
 // metricsJS 页面量化指标（纯 DOM 计算，零网络；返回对象由 CDP returnByValue 取回）。
-// #327 扩展：采 UI 挂起态展示词形、审批/处理入口可达性、可见未折叠空态区块数与面积占比。
+// #327 扩展：采 UI 挂起态展示形态、审批/处理入口可达性、可见未折叠空态区块数与面积占比。
 const metricsJS = `(function(){
   var vw=window.innerWidth, vh=window.innerHeight;
   var de=document.documentElement, bd=document.body;
@@ -427,7 +427,7 @@ func Run(ctx context.Context, in Input, deps Deps) (Result, error) {
 		in.EvidenceDir = filepath.Join(os.TempDir(), "page-audit")
 	}
 	// 2026-12-17：声明面（scheme runtime.pageAudit.evidenceDir）支持 ~ 前缀——展开为用户
-	// 家目录（与 ghIssueWatch.seenPath 同口径；R-PUB-1 lint 拦 /home/ 词形，声明面用 ~ 表达）。
+	// 家目录（与 ghIssueWatch.seenPath 同口径；R-PUB-1 lint 拦 /home/ 形态，声明面用 ~ 表达）。
 	if strings.HasPrefix(in.EvidenceDir, "~") {
 		if home, herr := os.UserHomeDir(); herr == nil {
 			in.EvidenceDir = filepath.Join(home, strings.TrimPrefix(in.EvidenceDir, "~"))
@@ -502,7 +502,7 @@ func Run(ctx context.Context, in Input, deps Deps) (Result, error) {
 	for i, route := range routes {
 		if ctx.Err() != nil {
 			// 预算到点（调用上限 ctx 取消）：带「已完成 N/M 页」的部分进度失败返回——
-			// 截图已在 evidence 目录留档，不浪费；回执词形含 progress={done,total}，
+			// 截图已在 evidence 目录留档，不浪费；回执形态含 progress={done,total}，
 			// 让 run 在预算内自报失败收敛（不等 sweep 兜底粗杀）。
 			res.Total = totalTargets
 			res.Cancelled = true
@@ -523,7 +523,7 @@ func Run(ctx context.Context, in Input, deps Deps) (Result, error) {
 			logf("page-audit 第 %d 页导航失败 %s: %v", i+1, route, err)
 			continue
 		}
-		// #390 登录页探测：认证闸拦下匿名渲染面 → 显式「缺认证凭据（401）」词形，
+		// #390 登录页探测：认证闸拦下匿名渲染面 → 显式「缺认证凭据（401）」形态，
 		// 不落「页面几乎无内容」的白屏歧义判负。
 		if lp := b.ProbeLogin(ctx); lp.Login {
 			page.Verdict = "fail"
@@ -563,7 +563,7 @@ func Run(ctx context.Context, in Input, deps Deps) (Result, error) {
 		if !in.NoVLM && deps.Judge != nil && len(png) > 0 {
 			sys, user := JudgePrompt(route, metricsJSONForProbe(m, in.StateProbe), ChecklistForKind(in.AuditKind, in.Checklist))
 			// VLM 单页判定用派生 ctx：随调用上限取消立即中断（预算到点不再等一页判完），
-			// 但自带独立上限 JudgeCallTimeout——对齐既有 15min 闸词形（workflow.innerSuspendTimeout），
+			// 但自带独立上限 JudgeCallTimeout——对齐既有 15min 闸形态（workflow.innerSuspendTimeout），
 			// 不误杀网关瞬态重试/长尾推理的合法窗口（单页判定不被整场预算缩到秒级）。
 			jctx, jcancel := context.WithTimeout(ctx, JudgeCallTimeout)
 			out, jerr := deps.Judge.Judge(jctx, sys, user, []string{base64.StdEncoding.EncodeToString(png)})
@@ -613,16 +613,16 @@ func Run(ctx context.Context, in Input, deps Deps) (Result, error) {
 	}
 	res.YAML = buf
 	if deps.Out != nil && !deps.Out.ReportWriteFace() {
-		// #274 声明面：report.write=false——只产出不落库（产物 YAML 随回执可见，
+		// #274 声明面：report.write=false——只产出不入库（产物 YAML 随回执可见，
 		// 文档面留痕由声明关断，不报错）。
-		logf("page-audit 报告声明不落库（verify.report.write=false）%s（pages=%d）", report.Metadata.Name, res.Pages)
+		logf("page-audit 报告声明不入库（verify.report.write=false）%s（pages=%d）", report.Metadata.Name, res.Pages)
 		return res, nil
 	}
 	if deps.Apply != nil {
 		if err := deps.Apply.Apply(ctx, "VerifyReport", report.Metadata.Name, buf); err != nil {
-			return res, fmt.Errorf("VerifyReport 落库失败（%s）: %w", report.Metadata.Name, err)
+			return res, fmt.Errorf("VerifyReport 入库失败（%s）: %w", report.Metadata.Name, err)
 		}
-		logf("page-audit 报告已落库 %s（pages=%d ok=%d fail=%d p0=%d p1=%d p2=%d）",
+		logf("page-audit 报告已入库 %s（pages=%d ok=%d fail=%d p0=%d p1=%d p2=%d）",
 			report.Metadata.Name, res.Pages, res.OK, res.Fail, res.P0, res.P1, res.P2)
 	}
 	return res, nil

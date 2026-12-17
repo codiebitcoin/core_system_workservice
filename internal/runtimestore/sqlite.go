@@ -4,7 +4,7 @@
 // 面，与 ops 账本表 event_log/apply_log 分域）；幂等建表迁移=R-ENG-2（CREATE TABLE IF
 // NOT EXISTS，可重建可无损打开既有库）。
 // 追加幂等：五类流水行=INSERT OR IGNORE（同 (kind,id) 重放 noop——事件可重语义的存储侧
-// 投影）；会话=INSERT OR REPLACE（演化态 upsert，恢复取最新词形）。
+// 投影）；会话=INSERT OR REPLACE（演化态 upsert，恢复取最新形态）。
 package runtimestore
 
 import (
@@ -25,7 +25,7 @@ const DriverName = "sqlite"
 
 // SQLiteStore 运行态投影存储（单写者连接池）。issue #268：mariadb 后端同型同语义
 // （ops 库内 rt_* 表族 ↔ database ops 的 rt_*）——DML 经 sqlcompat 方言层翻译
-// （INSERT IGNORE/REPLACE INTO/rowid→id），DDL 双词形（mariadb.go）。
+// （INSERT IGNORE/REPLACE INTO/rowid→id），DDL 双形态（mariadb.go）。
 type SQLiteStore struct {
 	db      *sqlcompat.DB
 	backend sqlcompat.Backend
@@ -237,7 +237,7 @@ CREATE TABLE IF NOT EXISTS rt_timer_states (
 		return fmt.Errorf("runtimestore: 建表: %w", err)
 	}
 	// 既有 DB 无损升列（opslog 同款口径——幂等：duplicate column 容忍；历史行缺省空=未回填/未审，
-	// 读侧零值词形诚实投影不回填写面）：
+	// 读侧零值形态诚实投影不回填写面）：
 	//   rt_run_records.session_id   —— G-08 loop 会话关联（唤醒桥受理回执回填）；
 	//   rt_run_records.verify_json  —— G-09/G-12 Verify 硬 gate 判定投影（卡 Verify 证据随行）；
 	//   rt_wake_records.session_id  —— G-08 loop 会话关联（/v1/loop/current 读面）。
@@ -291,7 +291,7 @@ func (s *SQLiteStore) ListTimerStates() ([]TimerStateRow, error) {
 	return out, rows.Err()
 }
 
-// AppendBlocked blocked 因由持久账 upsert（#294-2——同 key 覆写最近时刻+计数）。
+// AppendBlocked blocked 原因持久账 upsert（#294-2——同 key 覆写最近时刻+计数）。
 func (s *SQLiteStore) AppendBlocked(r BlockedRow) error {
 	const q = `INSERT OR REPLACE INTO rt_blocked_ledger (blocked_key, involved, wordform, last_at, count)
 VALUES (?,?,?,?,?)`
@@ -301,7 +301,7 @@ VALUES (?,?,?,?,?)`
 	return nil
 }
 
-// ListBlocked blocked 因由持久账全量（key 升序——恢复面装载）。
+// ListBlocked blocked 原因持久账全量（key 升序——恢复面装载）。
 func (s *SQLiteStore) ListBlocked() ([]BlockedRow, error) {
 	rows, err := s.db.Query(`SELECT blocked_key, involved, wordform, last_at, count FROM rt_blocked_ledger ORDER BY blocked_key ASC`)
 	if err != nil {
@@ -334,7 +334,7 @@ VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
 
 // AppendRun 追加/更新对账 run（INSERT OR REPLACE——run 是**可演化投影**：受理落环后随
 // 推进迁移/审批信号迁移/会话回填/Verify 判定就地翻转相位与状态，写穿透同 run id 覆写最新
-// 词形，恢复取终态）。
+// 形态，恢复取终态）。
 func (s *SQLiteStore) AppendRun(r RunRow) error {
 	const q = `INSERT OR REPLACE INTO rt_run_records
 (run, workflow, spec_source, phases_json, transitions_json, phase, status, brakes_json, title, trigger_seq, event_id, type, dedup_key, route, owner, target, involved, started_at, session_id, verify_json, spec_json, history_json)
@@ -350,7 +350,7 @@ WHERE NOT EXISTS (SELECT 1 FROM rt_removed_runs WHERE run = ?)`
 }
 
 // AppendDelivery 追加/更新送达投影（INSERT OR REPLACE——送达是**可演化投影**：受理后随
-// 出站起跑/终态翻转就地更新 attempts/status/completed_at，写穿透同 delivery id 覆写最新词形）。
+// 出站起跑/终态翻转就地更新 attempts/status/completed_at，写穿透同 delivery id 覆写最新形态）。
 func (s *SQLiteStore) AppendDelivery(r DeliveryRow) error {
 	const q = `INSERT OR REPLACE INTO rt_delivery_records
 (delivery, channel, origin, status, trigger_seq, event_id, type, dedup_key, level, route, owner, target, at, attempts, completed_at, error)
@@ -365,7 +365,7 @@ VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
 }
 
 // AppendWake 追加唤醒投影（同 wake 重放 noop；会话锚回填走 upsert 语义——
-// session_id 非空的覆写词形经 AppendWakeSession，受理词形仍 IGNORE 幂等）。
+// session_id 非空的覆写形态经 AppendWakeSession，受理形态仍 IGNORE 幂等）。
 func (s *SQLiteStore) AppendWake(r WakeRow) error {
 	const q = `INSERT OR IGNORE INTO rt_wake_records
 (wake, agent, origin, status, level, trigger_seq, event_id, type, dedup_key, route, owner, at, session_id)
@@ -379,7 +379,7 @@ VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
 }
 
 // AppendWakeSession 回填唤醒会话锚（G-08 loop 会话关联——同 wake 行就地覆写 session_id；
-// 受理词形已落、仅补会话锚的演化面。行缺席=幂等 noop（受理未落库时回填无锚可挂））。
+// 受理形态已落、仅补会话锚的演化面。行缺席=幂等 noop（受理未入库时回填无锚可挂））。
 func (s *SQLiteStore) AppendWakeSession(wake int64, sessionID string) error {
 	const q = `UPDATE rt_wake_records SET session_id = ? WHERE wake = ?`
 	if _, err := s.db.Exec(q, sessionID, wake); err != nil {
@@ -388,7 +388,7 @@ func (s *SQLiteStore) AppendWakeSession(wake int64, sessionID string) error {
 	return nil
 }
 
-// AppendServiceSpawn service 拉起投影（INSERT OR REPLACE——同 seq upsert 覆写：受理→会话
+// AppendServiceSpawn service 启动投影（INSERT OR REPLACE——同 seq upsert 覆写：受理→会话
 // 回填→终态可演化投影，2026-11-27 service session 裁决）。
 func (s *SQLiteStore) AppendServiceSpawn(r ServiceSpawnRow) error {
 	const q = `INSERT OR REPLACE INTO rt_service_spawns
@@ -402,7 +402,7 @@ VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
 	return nil
 }
 
-// AppendAgentCLISpawn agent-cli 拉起投影（INSERT OR REPLACE——同 seq upsert 覆写：受理→
+// AppendAgentCLISpawn agent-cli 启动投影（INSERT OR REPLACE——同 seq upsert 覆写：受理→
 // 会话/登录 URL 回填→终态可演化投影，issue #324）。
 func (s *SQLiteStore) AppendAgentCLISpawn(r AgentCLISpawnRow) error {
 	const q = `INSERT OR REPLACE INTO rt_agentcli_spawns
@@ -416,7 +416,7 @@ VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
 	return nil
 }
 
-// ListAgentCLISpawns agent-cli 拉起行集（seq 升序；since=游标；恢复面——issue #324）。
+// ListAgentCLISpawns agent-cli 启动行集（seq 升序；since=游标；恢复面——issue #324）。
 func (s *SQLiteStore) ListAgentCLISpawns(limit int, since int64) ([]AgentCLISpawnRow, error) {
 	rows, err := s.db.Query(`SELECT seq, run, workflow, node, phase, provider, role, context, status, failure_edge, error, session, login_url, at FROM rt_agentcli_spawns WHERE seq > ? ORDER BY seq ASC LIMIT ?`, since, listLimit(limit))
 	if err != nil {
@@ -451,7 +451,7 @@ VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
 }
 
 // AppendIntakeSession 追加/更新录入会话（INSERT OR REPLACE——演化态 upsert，同 id 覆写
-// 最新投影；恢复取最新词形）。
+// 最新投影；恢复取最新形态）。
 func (s *SQLiteStore) AppendIntakeSession(r IntakeSessionRow) error {
 	const q = `INSERT OR REPLACE INTO rt_intake_sessions
 (session_id, kind, scope, name, proposer, turns, gen_version, asking_field, ready, last_dry_run_ok, field_error_cnt, reason_ref, fields_json, sources_json, created_at, updated_at)
@@ -493,12 +493,12 @@ func (s *SQLiteStore) ListRuns(limit int, since int64) ([]RunRow, error) {
 
 // ListRunsQuery #313 下推查询：workflow 维过滤 + 瘦投影（slim=不读 history_json 列——
 // 重载荷按需走单 run trace 面，列表只回词面字段）。语义同 ListRuns（run 升序、游标、
-// limit 缺省词形）；q.Workflow 空=不过滤（全量口径零翻转）。mariadb 后端经 sqlcompat
-// 方言层同型翻译（列名/占位符词形不变）。
+// limit 缺省形态）；q.Workflow 空=不过滤（全量口径零翻转）。mariadb 后端经 sqlcompat
+// 方言层同型翻译（列名/占位符形态不变）。
 func (s *SQLiteStore) ListRunsQuery(q RunQuery) ([]RunRow, error) {
 	histCol := `history_json`
 	if q.Slim {
-		histCol = `''` // 瘦投影：轨迹列不读（扫表带宽大头；'[]' 语义由载荷层词形兜底）
+		histCol = `''` // 瘦投影：轨迹列不读（扫表带宽大头；'[]' 语义由载荷层形态兜底）
 	}
 	sel := `SELECT run, workflow, spec_source, phases_json, transitions_json, phase, status, brakes_json, title, trigger_seq, event_id, type, dedup_key, route, owner, target, involved, started_at, session_id, verify_json, spec_json, ` + histCol
 	from := ` FROM rt_run_records WHERE run > ?`
@@ -529,7 +529,7 @@ func (s *SQLiteStore) ListRunsQuery(q RunQuery) ([]RunRow, error) {
 		from += ` AND status = ?`
 		args = append(args, q.Status)
 	}
-	if qq := strings.TrimSpace(q.Q); qq != "" { // #393 搜索词下推：全数字=run 号 OR 词形（29768 直接命中）；
+	if qq := strings.TrimSpace(q.Q); qq != "" { // #393 搜索词下推：全数字=run 号 OR 形态（29768 直接命中）；
 		// 否则对 workflow/title/involved/event_id/dedup_key 做包含匹配（daily-page-audit 按
 		// workflow 名命中——窗口外 run 不再因前端只拉 100 条而「搜索恒 0 条」）。
 		like := "%" + likeEscape(qq) + "%"
@@ -606,7 +606,7 @@ func (s *SQLiteStore) ListWakes(limit int, since int64) ([]WakeRow, error) {
 	return out, rows.Err()
 }
 
-// ListServiceSpawns service 拉起行集（seq 升序；since=游标；2026-11-27 恢复面）。
+// ListServiceSpawns service 启动行集（seq 升序；since=游标；2026-11-27 恢复面）。
 func (s *SQLiteStore) ListServiceSpawns(limit int, since int64) ([]ServiceSpawnRow, error) {
 	rows, err := s.db.Query(`SELECT seq, run, workflow, node, phase, service, op, agent, role, context, status, failure_edge, error, session, at FROM rt_service_spawns WHERE seq > ? ORDER BY seq ASC LIMIT ?`, since, listLimit(limit))
 	if err != nil {
@@ -679,7 +679,7 @@ func boolInt(b bool) int {
 	return 0
 }
 
-// historyCol 运行轨迹列兜底（F-04——空列归 '[]' 字面词形：null=缺席语义、[]=声明为空，
+// historyCol 运行轨迹列兜底（F-04——空列归 '[]' 字面形态：null=缺席语义、[]=声明为空，
 // 消费方可 len，与 run 相位载荷形状归一口径一致）。
 func historyCol(s string) string {
 	if s == "" {

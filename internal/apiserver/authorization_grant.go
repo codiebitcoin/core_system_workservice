@@ -52,7 +52,7 @@ type GrantRecord struct {
 	Fence int    `json:"fence,omitempty"`
 	Scope string `json:"scope,omitempty"` // ③档记录 grant 时刻 workflow 对象 scope（可查注记——域漂移=重新询问）
 	// #515 授权溯源半边：授权发生时的 run 会话锚（「因为哪个 session」——permission.md 规则 9
-	// 申请方/来源标注的落账面）。空=未声明（诚实缺席，不编造）；workflow 锚恒在（键半边）。
+	// 申请方/来源标注的入库面）。空=未声明（诚实缺席，不编造）；workflow 锚恒在（键半边）。
 	Session string `json:"session,omitempty"`
 }
 
@@ -194,7 +194,7 @@ func (s *GrantStore) records() []GrantRecord {
 }
 
 // FenceDomainOf workflow scope → 收敛面域（路径形）——#458 ②段③档（单 workflow 收敛）
-// 的域派生单点；同词形转译（与 workflow.FenceDomain 同词汇表）。
+// 的域派生单点；同形态转译（与 workflow.FenceDomain 同词汇表）。
 func FenceDomainOf(scope string) string { return workflow.FenceDomain(scope) }
 
 // Mutate 单键记忆行定点改写（#458 围栏档位补记用——Grant 主字段外零新写路径；
@@ -296,6 +296,6 @@ func (s *GrantStore) RecordOutcome(workflow, action string, runID int64, ok bool
 		delete(s.grants, k)
 		s.save()
 	}
-	delete(s.conFails, k) // 失效即清账：人工再批后从零起算，不携带旧败
+	delete(s.conFails, k) // 失效即清理挂起：人工再批后从零起算，不携带旧败
 	return had
 }

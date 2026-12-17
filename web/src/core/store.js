@@ -60,7 +60,7 @@ export function createStore() {
   }
 
   const api = {
-    /** 快照是否就绪（未 init 前=骨架词形）。 */
+    /** 快照是否就绪（未 init 前=骨架形态）。 */
     get isReady() { return !!state; },
     /** 建基线（整段快照——首连/patch 失败回退/降级轮询共用同一入口）。 */
     init(snapshot) {

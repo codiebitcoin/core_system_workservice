@@ -120,6 +120,6 @@ func Test453_LocalTrustKeepsExplicitDeclarations(t *testing.T) {
 		t.Fatalf("本地信任显式头应回退生效: %+v", sub2)
 	}
 	if strings.Contains(sub.SourceID(), "@") {
-		t.Fatalf("本地信任审计词形维持既有主体: %q", sub.SourceID())
+		t.Fatalf("本地信任审计形态维持既有主体: %q", sub.SourceID())
 	}
 }

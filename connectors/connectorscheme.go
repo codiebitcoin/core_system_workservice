@@ -17,7 +17,7 @@ import (
 	"strings"
 )
 
-// 通道词形（ConnectorScheme.channel 与执行器 dispatch 共用；CLI 为第三方接入通道，
+// 通道形态（ConnectorScheme.channel 与执行器 dispatch 共用；CLI 为第三方接入通道，
 // scheme 的 channel 只声明 interface|http——CLI 复用 interface 契约的 in/out 形状）。
 const (
 	SchemeChannelInterface = "interface"
@@ -28,7 +28,7 @@ const (
 	DispatchHTTP      = "http"
 )
 
-// ValidDispatch dispatch 词形是否合法（interface|cli|http）。
+// ValidDispatch dispatch 形态是否合法（interface|cli|http）。
 func ValidDispatch(d string) bool {
 	switch d {
 	case DispatchInterface, DispatchCLI, DispatchHTTP:
@@ -81,7 +81,7 @@ type ConnectorScheme struct {
 	Returns map[string]map[string]string `json:"returns,omitempty" yaml:"returns,omitempty"`
 }
 
-// primitiveShape 形状基元（其余词形按具名类型去 Returns 对账）。
+// primitiveShape 形状基元（其余形态按具名类型去 Returns 对账）。
 func primitiveShape(t string) bool {
 	switch strings.TrimSpace(t) {
 	case "string", "int", "integer", "bool", "boolean", "float", "number", "any", "object",
@@ -334,7 +334,7 @@ func namedShapeMismatch(name string, fields map[string]string, raw json.RawMessa
 	return strings.Join(errs, "；")
 }
 
-// shapeMismatch 单值形状判别（primitive 粗粒度；未知词形按具名对象判——不深入递归）。
+// shapeMismatch 单值形状判别（primitive 粗粒度；未知形态按具名对象判——不深入递归）。
 func shapeMismatch(shape string, raw json.RawMessage) string {
 	s := strings.TrimSpace(shape)
 	first := strings.TrimSpace(string(raw))

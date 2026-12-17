@@ -11,13 +11,13 @@
 //     "*/30 * * * *"）。事件驱动 1m 轮询（scheme runtime.ghIssueWatch.interval=1m）不动——
 //     新 issue 接单仍走事件，全量重扫只是 level-triggered 兜底。
 //
-//  2. 生产检出修改路径（在哪改/何时生效）：115 生产 instance 检出面按上述词形改
-//     gh-issue-trigger.yaml 后经巡检轮 /v1/apply 落库即生效（timersched 每拍现扫文档库
-//     全部 Workflow 对象声明——落库即接管节律，重启不丢：last/next 续接在
+//  2. 生产检出修改路径（在哪改/何时生效）：115 生产 instance 检出面按上述形态改
+//     gh-issue-trigger.yaml 后经巡检轮 /v1/apply 入库即生效（timersched 每轮现扫文档库
+//     全部 Workflow 对象声明——入库即接管节律，重启不丢：last/next 续接在
 //     runtimestore.rt_timer_states，issue #264 机制）。
 //
 // 本文件同时给出引擎侧推荐值常量（RecommendedRescanInterval）与接受度闸：调度器本就接受
-// 任意合法 duration（ParseTimerDecl time.ParseDuration），30m 词形零代码即生效——常量的
+// 任意合法 duration（ParseTimerDecl time.ParseDuration），30m 形态零代码即生效——常量的
 // 价值是给部署侧 diff/巡检一个单一回锚，避免「1h 是不是故意配的」这类二义。
 package timersched
 
@@ -28,6 +28,6 @@ import "time"
 // 漏事件 issue 最多延迟 30m 入链）。
 const RecommendedRescanInterval = 30 * time.Minute
 
-// RecommendedRescanCron 与推荐节律同源的 cron 词形（timersched 按 interval 生效、cron
+// RecommendedRescanCron 与推荐节律同源的 cron 形态（timersched 按 interval 生效、cron
 // 接受不解析——诚实降级口径下 cron 只是声明面可读性锚，但两词打架仍误导人读面，故同锚）。
 const RecommendedRescanCron = "*/30 * * * *"

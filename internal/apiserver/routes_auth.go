@@ -10,7 +10,7 @@
 //
 // 登录态=usersys 现有会话账本（零新会话存储）；登录后主体进 X-Core-Subject（见
 // withSessionSubject——带票请求在未显式携带主体头时由会话注入 user/groups/roles）。
-// 错误词形可见：配置缺口 503、state 无效 400、IdP 兑换失败 502——不静默降级匿名。
+// 错误形态可见：配置缺口 503、state 无效 400、IdP 兑换失败 502——不静默降级匿名。
 package apiserver
 
 import (
@@ -52,7 +52,7 @@ func authnFor(d *deps) (*usersys.Authentik, error) {
 	return a, nil
 }
 
-// authErrStatus SSO 错误 → HTTP 状态码（词形可见；不把 IdP 失败伪装成本地拒绝）。
+// authErrStatus SSO 错误 → HTTP 状态码（形态可见；不把 IdP 失败伪装成本地拒绝）。
 func authErrStatus(err error) int {
 	switch {
 	case errorsIs(err, usersys.ErrAuthConfig), errorsIs(err, usersys.ErrSessionUnavailable):
@@ -137,7 +137,7 @@ func registerAuthRoutes(d *deps, mux *http.ServeMux) {
 			if tokenAuthenticated(r, d.o.authToken) {
 				out["tokenAuthed"] = true
 				// #472：env-token 会话=已认证会话（口径与写闸一致——tokenAuthed=true 而
-				// authenticated=false 的自相矛盾词形不再出账；控制台写面能力判定据此放行）。
+				// authenticated=false 的自相矛盾形态不再出账；控制台写面能力判定据此放行）。
 				out["authenticated"] = true
 				out["user"] = EnvTokenSubject
 				out["authSource"] = "env-token"
@@ -252,7 +252,7 @@ func registerAuthRoutes(d *deps, mux *http.ServeMux) {
 // #463：env-token 通道同样在认证层投影主体——token 在账（Bearer/core_token cookie/?token=）
 // 即全权会话（与 envTokenMeAccount 的 /v1/users/me 口径同源），合成 user/global/env-token
 // 主体并带 global/admin 角色；否则 env-token 请求过闸却拿不到角色投影，权限闸对
-// core/design-docs 与 global 写面全线拒判（审批落稿与 workflow 停用双双断裂）。
+// core/design-docs 与 global 写面全线拒判（审批写入与 workflow 停用双双断裂）。
 // usersys 会话票在场时优先（更具体的会话语义）；两者皆缺=匿名。
 func withSessionSubject(next http.Handler, ledger *usersys.Ledger, me func(string) *usersys.Account, token string,
 	projectRoles ...func(context.Context, *usersys.LoginSession) []string) http.Handler {
@@ -275,7 +275,7 @@ func withSessionSubject(next http.Handler, ledger *usersys.Ledger, me func(strin
 						}
 						// #472：会话主体角色缺位时按 env-token 口径补投影——会话在账即已过统一
 						// 认证闸（与写面同权），若 User 文档面 spec.roles 缺席/投影失败致 roles
-						// 空，写面判定将拿到「有 ID 无角色」主体（denied write，#472 生产词形）。
+						// 空，写面判定将拿到「有 ID 无角色」主体（denied write，#472 生产形态）。
 						// token 同样在账=全权会话（#463 口径同源）——roles 按内置投影补齐，
 						// 用户身份保持会话原值（审计留痕不换人）。
 						if len(subj.Roles) == 0 && tokenAuthenticated(r, token) {
@@ -301,7 +301,7 @@ func withSessionSubject(next http.Handler, ledger *usersys.Ledger, me func(strin
 				subj := subjectRequest{User: a.User, Roles: append([]string{}, a.Roles...), Groups: append([]string{}, a.Groups...)}
 				if raw, err := json.Marshal(subj); err == nil {
 					r.Header.Set(SubjectHeader, string(raw))
-					r = withSubjectSource(r, SubjectSourceSession) // 同 session 来源词形下传审计列
+					r = withSubjectSource(r, SubjectSourceSession) // 同 session 来源形态下传审计列
 				}
 			}
 		}

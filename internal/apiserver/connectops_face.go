@@ -7,7 +7,7 @@
 // 不做即兴写动作。
 //
 // 权限门（G-03 fail-closed，权限门契约 subject 三段必须 check）：subject 解析后先过权限
-// 判定再 Invoke——资源域=ops/<name> × 动作=call（permission.md §1 资源域词形 {scope:
+// 判定再 Invoke——资源域=ops/<name> × 动作=call（permission.md §1 资源域形态 {scope:
 // "ops/onedev-ci", actions: [call]}；Role 对象按 ops/<name> 授权 call）。装配未注入权限
 // 系统=零值系统（空授权面——仅 DefaultAdmin 字面量兜底；进程级本地信任不兜底 HTTP 匿名
 // 请求，与 apply 写面同口径）；无效/无权 subject → 403，Invoke 不达（先拒后调）。
@@ -36,7 +36,7 @@ import (
 // connectopsBodyMax 调试面请求体上限（1MiB——audit params 体量：target+checks/ruleChecks 投影）。
 const connectopsBodyMax = 1 << 20
 
-// connectops 资源域词形（permission.md §1 资源域：{scope: "ops/<name>", actions: [call]}
+// connectops 资源域形态（permission.md §1 资源域：{scope: "ops/<name>", actions: [call]}
 // ——Role.Holds 资源域形态精确比对，与 events publish 域分立同范式：ops call 权限不产生
 // 对象 write，对象 write 不产生 ops call）。
 const (
@@ -218,8 +218,8 @@ func registerConnectOpsRoutes(mux *http.ServeMux, perm *permission.System, o *op
 		if sys == nil {
 			sys = &permission.System{}
 		}
-		// ①段判定（#458 起=查表 ∩ workflow 围栏收敛）：请求携带 workflow 词形（subject.workflow
-		// 头/体词形——节点 agent 随执行链声明）时，agent.role ∩ workflow.scope 收敛后再判 call；
+		// ①段判定（#458 起=查表 ∩ workflow 围栏收敛）：请求携带 workflow 形态（subject.workflow
+		// 头/体形态——节点 agent 随执行链声明）时，agent.role ∩ workflow.scope 收敛后再判 call；
 		// 越 scope 条目不参与判定=403 注记可查（不静默）；无围栏面=既有判定零翻转。
 		callScope := connectOpsDomainPrefix + canonical
 		fenced := *subject
@@ -227,7 +227,7 @@ func registerConnectOpsRoutes(mux *http.ServeMux, perm *permission.System, o *op
 
 		// #456 四态判定入口（permission.md 规则 6）：显式注入 mode/authLevel 时，ops 调用点
 		// 先按 CheckMode 判定——pass 跳过 role 查表直接放行；deny 全拒；ask/auto 高敏动作
-		// 产 ApprovalNeeded 词形并复用 GrantStore 记忆键（同 workflow 同动作已批且未过期=放行）。
+		// 产 ApprovalNeeded 形态并复用 GrantStore 记忆键（同 workflow 同动作已批且未过期=放行）。
 		// 缺省未注入=既有 role/fence 判定零翻转。判定行含 mode/authLevel/结论（规则 3 留痕）。
 		modeGateActive := false
 		if o.permMode != "" {
@@ -294,7 +294,7 @@ func registerConnectOpsRoutes(mux *http.ServeMux, perm *permission.System, o *op
 				writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
 				return
 			}
-			// issue #255：写面关闭=403（词形可见，不静默降级）；安装失败=502 且带步骤/回滚记录。
+			// issue #255：写面关闭=403（形态可见，不静默降级）；安装失败=502 且带步骤/回滚记录。
 			if errors.Is(err, magpie.ErrWriteDisabled) {
 				writeJSON(w, http.StatusForbidden, map[string]any{"error": err.Error(), "code": "write-disabled"})
 				return

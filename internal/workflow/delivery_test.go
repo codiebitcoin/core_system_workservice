@@ -1,7 +1,7 @@
-// delivery_test.go —— 交付证据闸验收（issue #222：repo-push 回归——子链 commit 停 Local
-// 未 push、父链仍 converged 的第 N 次复发）。
+// delivery_test.go —— 交付证据闸验收（issue #222：repo-push 回归——子流程 commit 停 Local
+// 未 push、父流程仍 converged 的第 N 次复发）。
 //
-// 三个锚：①父链停在 repo-push 节点相位而 history 无成功回执 → 不落 converged，显式
+// 三个锚：①父流程停在 repo-push 节点相位而 history 无成功回执 → 不落 converged，显式
 // failed/[delivery-gap]；②成功回执在册 → 正常 converged 且 deliveryStatus 不降级；
 // ③默认跳过发版（Reporting 收束，未到 repo-push 相位）→ 零翻转。
 package workflow
@@ -36,13 +36,13 @@ func deliveryRepoPushRun() RunRecord {
 	}
 }
 
-// 父链 Releasing 收束但 repo-push 从未执行（ConnectOpsRunner 缺席/节点静默 no-op）——
-// 不得冒充 converged：显式 failed + [delivery-gap] 行，deliveryStatus=none。
+// 父流程 Releasing 收束但 repo-push 从未执行（ConnectOpsRunner 缺席/节点静默 no-op）——
+// 不得谎称 converged：显式 failed + [delivery-gap] 行，deliveryStatus=none。
 func TestDeliveryGapBlocksConverged(t *testing.T) {
 	runs := NewRunLog(nil)
 	seedDeliveryRun(runs, deliveryRepoPushRun())
 	if n := runs.Advance(); n != 0 {
-		t.Fatalf("交付缺口收束拍应零迁移计数，得 %d", n)
+		t.Fatalf("交付缺口收束轮应零迁移计数，得 %d", n)
 	}
 	r := runAt(runs, 0)
 	if r.Status != RunFailed || r.Phase != "Releasing" {
@@ -67,7 +67,7 @@ func TestDeliveryEvidenceAllowsConverged(t *testing.T) {
 	run.History = []HistoryRow{{From: "Releasing", To: "Releasing", On: EdgeOpsResume, Note: "repo-push 分诊：合并 2 支（pushed）"}}
 	seedDeliveryRun(runs, run)
 	if n := runs.Advance(); n != 0 {
-		t.Fatalf("收束拍应零迁移计数，得 %d", n)
+		t.Fatalf("收束轮应零迁移计数，得 %d", n)
 	}
 	r := runAt(runs, 0)
 	if r.Status != RunConverged || r.Phase != "Releasing" {
@@ -90,7 +90,7 @@ func TestDeliveryLocalOnlyBlocksConvergedEvenWithResume(t *testing.T) {
 	run.History = []HistoryRow{{From: "Releasing", To: "Releasing", On: EdgeOpsResume, Note: "repo-push 回执成功（未落地）"}}
 	seedDeliveryRun(runs, run)
 	if n := runs.Advance(); n != 0 {
-		t.Fatalf("交付缺口收束拍应零迁移计数，得 %d", n)
+		t.Fatalf("交付缺口收束轮应零迁移计数，得 %d", n)
 	}
 	r := runAt(runs, 0)
 	if r.Status != RunFailed || r.Phase != "Releasing" {
@@ -117,38 +117,38 @@ func TestDeliveryGateSkipsBeforeRepoPushPhase(t *testing.T) {
 	run.SubRuns = []SubRunRef{{Run: 851, ItemKey: "230", Status: SubRunConverged}}
 	seedDeliveryRun(runs, run)
 	if n := runs.Advance(); n != 0 {
-		t.Fatalf("收束拍应零迁移计数，得 %d", n)
+		t.Fatalf("收束轮应零迁移计数，得 %d", n)
 	}
 	r := runAt(runs, 0)
 	if r.Status != RunConverged {
 		t.Fatalf("未到 repo-push 相位应正常 converged（零翻转），得 %+v", r)
 	}
 	if r.DeliveryStatus != DeliveryNone {
-		t.Fatalf("无交付证据的父链收束应投影 none，得 %q", r.DeliveryStatus)
+		t.Fatalf("无交付证据的父流程收束应投影 none，得 %q", r.DeliveryStatus)
 	}
 }
 
-// SetDeliveryStatus 词形闸 + 写穿透投影（越轨词形拒绝；合法值可查）。
+// SetDeliveryStatus 形态闸 + 写穿透投影（越轨形态拒绝；合法值可查）。
 func TestSetDeliveryStatus(t *testing.T) {
 	runs := NewRunLog(nil)
 	run := deliveryRepoPushRun()
 	run.Phase = "Reporting"
 	seedDeliveryRun(runs, run)
 	if runs.SetDeliveryStatus(845, "bogus") {
-		t.Fatal("越轨词形应拒绝")
+		t.Fatal("越轨形态应拒绝")
 	}
 	if !runs.SetDeliveryStatus(845, DeliveryLocalOnly) {
-		t.Fatal("合法词形应写入")
+		t.Fatal("合法形态应写入")
 	}
 	if got := runAt(runs, 0).DeliveryStatus; got != DeliveryLocalOnly {
 		t.Fatalf("deliveryStatus=%q，欲 %q", got, DeliveryLocalOnly)
 	}
 	if runs.SetDeliveryStatus(999, DeliveryPushed) {
-		t.Fatal("环外 run 应返回 false（诚实缺席）")
+		t.Fatal("运行环外 run 应返回 false（诚实缺席）")
 	}
 }
 
-// runHistoryOn 轨迹 on 词形列表（断言辅助）。
+// runHistoryOn 轨迹 on 形态列表（断言辅助）。
 func runHistoryOn(r RunRecord) []string {
 	out := make([]string, 0, len(r.History))
 	for _, h := range r.History {

@@ -3,12 +3,12 @@
 # 绝不碰在跑实例——scripts/test-start-cored.sh #361 同款隔离纪律）。
 #
 # 六测：
-#   T1 版本已对齐 → aligned noop（不构建不换装不重启，verdict=ok）
+#   T1 版本已对齐 → aligned noop（不构建不替换部署不重启，verdict=ok）
 #   T2 dry-run（默认） → 版本落后但不动二进制（verdict=ok，bin 未换）
-#   T3 apply 全绿 → 构建+原子换装+restart+READY 探针双判据命中 → verdict=ok 且 bin 已换新
+#   T3 apply 全绿 → 构建+原子替换部署+restart+READY 探针双判据命中 → verdict=ok 且 bin 已换新
 #   T4 探针失败（api 不可达）→ 自动回滚 .bak + 非零退出（escalate 语义）
-#   T5 冷却窗 → 同窗二拍 SKIPPED（cooldown）
-#   T6 单飞 → 在途二拍 SKIPPED（inflight）
+#   T5 冷却窗 → 同窗二轮 SKIPPED（cooldown）
+#   T6 单飞 → 在途二轮 SKIPPED（inflight）
 set -u
 SCRIPT=$(readlink -f "${1:-$(dirname "$0")/cored-self-upgrade.sh}")
 TMP=$(mktemp -d)
@@ -105,7 +105,7 @@ grep -q "dry-run" <<<"$S2" && [ "$rc" = "0" ] && ok "T2 dry-run 显式声明（r
 [ "$(md5sum "$TMP/bin-t2" | cut -d' ' -f1)" = "$OLD_MD5" ] && ok "T2 dry-run 不动二进制" || bad "T2 dry-run 换了二进制"
 grep -q "版本落后" "$ST/cored-self-upgrade.log" 2>/dev/null && ok "T2 留痕含版本落后行" || bad "T2 缺版本落后留痕"
 
-# ── T3 apply 全绿 → 换装+探针双判据 → ok 且 bin 已换新 ──
+# ── T3 apply 全绿 → 替换部署+探针双判据 → ok 且 bin 已换新 ──
 ST=$(mk_state t3)
 cp "$TMP/bin-old" "$TMP/bin-t3"
 # 目标 commit：origin/main 前进一个提交（模拟合并后的新修复）
@@ -127,7 +127,7 @@ S3=$(CORE_ROOT="$TMP" CORED_REPO="$TMP/repo" CORED_BIN="$TMP/bin-t3" CORE_GO="$T
 grep -q "READY+版本实证" "$ST/cored-self-upgrade.log" 2>/dev/null && ok "T3 READY+版本实证双判据留痕" || bad "T3 缺双判据留痕（out=$S3）"
 grep -q "verdict=ok" <<<"$S3" && [ "$rc" = "0" ] && ok "T3 verdict=ok（rc=0）" || bad "T3 未收敛 ok（rc=$rc out=$S3）"
 NEWSHA=$("$TMP/bin-t3" 2>/dev/null | sed -n 's/.*commit=\([^ ]*\).*/\1/p')
-[ "$(printf '%s' "$NEWSHA")" = "$SHA1" ] && ok "T3 线上 bin 已换到目标 commit" || bad "T3 bin 未换装（commit=$NEWSHA）"
+[ "$(printf '%s' "$NEWSHA")" = "$SHA1" ] && ok "T3 线上 bin 已换到目标 commit" || bad "T3 bin 未替换部署（commit=$NEWSHA）"
 ls "$TMP"/bin-t3.bak-selfup-* >/dev/null 2>&1 && ok "T3 .bak 留档在案" || bad "T3 无 .bak 留档"
 
 # ── T4 探针失败（api 不可达）→ 自动回滚 + 非零退出 ──
@@ -140,29 +140,29 @@ S4=$(CORE_ROOT="$TMP" CORED_REPO="$TMP/repo" CORED_BIN="$TMP/bin-t4" CORE_GO="$T
      CORED_SELFUPGRADE_READY=2 CORED_SELFUPGRADE_COOLDOWN=0 \
      SELFUPGRADE_APPLY=1 bash "$SCRIPT" 2>&1); rc=$?
 [ "$rc" != "0" ] && ok "T4 失败显式非零退出（escalate 语义）" || bad "T4 失败仍退出 0"
-grep -q "PROBE FAIL" "$ST/cored-self-upgrade.log" 2>/dev/null && ok "T4 探针失败词形留痕" || bad "T4 缺失败词形"
+grep -q "PROBE FAIL" "$ST/cored-self-upgrade.log" 2>/dev/null && ok "T4 探针失败形态留痕" || bad "T4 缺失败形态"
 grep -q "回滚完成" "$ST/cored-self-upgrade.log" 2>/dev/null && ok "T4 自动回滚 .bak 留痕" || bad "T4 未回滚"
 [ "$(md5sum "$TMP/bin-t4" | cut -d' ' -f1)" = "$OLD_MD5" ] && ok "T4 现版已还原" || bad "T4 现版未还原"
 T4V=$(cut -f2 "$ST/cored-self-upgrade.result" 2>/dev/null)
 [ "$T4V" = "failed" ] && ok "T4 结果 verdict=failed" || bad "T4 结果 verdict 异常: $T4V"
 
-# ── T5 冷却窗：同窗二拍 SKIPPED ──
+# ── T5 冷却窗：同窗二轮 SKIPPED ──
 ST=$(mk_state t5)
 printf '%s\n' "$(date +%s)" > "$ST/cored-self-upgrade.last"
 CORE_ROOT="$TMP" CORED_REPO="$TMP/repo" CORED_BIN="$TMP/bin-old" CORE_GO="$TMP/fake-go" \
   CORED_SELFUPGRADE_STATE="$ST" CORED_SELFUPGRADE_COOLDOWN=1800 bash "$SCRIPT" >"$TMP/o5" 2>&1
-grep -q "冷却窗内" "$TMP/o5" && ok "T5 冷却窗二拍 SKIPPED" || bad "T5 冷却窗未拦截"
+grep -q "冷却窗内" "$TMP/o5" && ok "T5 冷却窗二轮 SKIPPED" || bad "T5 冷却窗未拦截"
 CORE_ROOT="$TMP" CORED_REPO="$TMP/repo" CORED_BIN="$TMP/bin-old" CORE_GO="$TMP/fake-go" \
   CORED_SELFUPGRADE_STATE="$ST" CORED_SELFUPGRADE_COOLDOWN=0 bash "$SCRIPT" >"$TMP/o5b" 2>&1
 grep -q "aligned\|dry-run" "$TMP/o5b" && ok "T5 冷却窗 0=关断放行" || bad "T5 冷却窗关断不生效"
 
-# ── T6 单飞：在途二拍 SKIPPED ──
+# ── T6 单飞：在途二轮 SKIPPED ──
 ST=$(mk_state t6)
 mkdir -p "$ST"
 CORE_ROOT="$TMP" CORED_REPO="$TMP/repo" CORED_BIN="$TMP/bin-old" CORE_GO="$TMP/fake-go" \
   CORED_SELFUPGRADE_STATE="$ST" CORED_SELFUPGRADE_COOLDOWN=0 bash "$SCRIPT" >"$TMP/h1.log" 2>&1 &
 h1=$!
-# 立刻二拍：flock 被首拍持有 → inflight 跳过（首拍 aligned 很快结束，用慢桩拖住它）
+# 立刻二轮：flock 被首轮持有 → inflight 跳过（首轮 aligned 很快结束，用慢桩拖住它）
 cat > "$TMP/slow-bin" <<'STUB'
 #!/bin/bash
 sleep 3
@@ -171,7 +171,7 @@ STUB
 chmod +x "$TMP/slow-bin"
 CORE_ROOT="$TMP" CORED_REPO="$TMP/repo" CORED_BIN="$TMP/slow-bin" CORE_GO="$TMP/fake-go" \
   CORED_SELFUPGRADE_STATE="$ST" CORED_SELFUPGRADE_COOLDOWN=0 bash "$SCRIPT" >"$TMP/h2.log" 2>&1
-grep -q "已有升级在途" "$TMP/h2.log" && ok "T6 在途二拍 SKIPPED（单飞）" || bad "T6 单飞未拦截"
+grep -q "已有升级在途" "$TMP/h2.log" && ok "T6 在途二轮 SKIPPED（单飞）" || bad "T6 单飞未拦截"
 wait "$h1" 2>/dev/null
 
 echo "=== $pass passed, $fail failed ==="

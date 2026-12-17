@@ -136,13 +136,13 @@ func Tail(s string, n int) string {
 // Render 人话渲染（issue #286 ④：消息体不再是调试 dump——一眼看清【什么事 · 涉及谁 ·
 // 要不要做 · 怎么做】）。subject=[cored] <类型>；body 四段：事由（一句话）/来源与责任人/
 // 行动指引（审批类带 /approve /reject 指令用法，id=dedupKey approval-needed 段——与
-// #287 飞书回复裁决同源词形）/溯源要点（事件 id、送达序号、受理时刻——可回指查询面）。
+// #287 飞书回复裁决同源形态）/溯源要点（事件 id、送达序号、受理时刻——可回指查询面）。
 // 幂等确定性：同投影渲染结果恒相同。
 func Render(env *connectors.OutboundEnvelope) {
 	typ := strings.TrimSpace(env.Type)
 	env.Subject = "[cored] " + typ
 	var b strings.Builder
-	// 事由：事件类型本身是最高密度词形（ApprovalNeeded=需要你审批；Escalate=升级上报）。
+	// 事由：事件类型本身是最高密度形态（ApprovalNeeded=需要你审批；Escalate=升级上报）。
 	purpose := "需要你知悉"
 	if _, ok := approvalNeededID(env); ok {
 		purpose = "需要你审批" // 审批类：一句话点明等待动作（issue #286 ④）
@@ -165,7 +165,7 @@ func Render(env *connectors.OutboundEnvelope) {
 		b.WriteString("责任人: 未绑定（不猜默认人）\n")
 	}
 	// 行动指引：审批类事件带可操作指令（issue #287 最小闭环——通知即审批入口；
-	// id=dedupKey approval-needed 段，与飞书回复裁决词形同源）。
+	// id=dedupKey approval-needed 段，与飞书回复裁决形态同源）。
 	if id, ok := approvalNeededID(env); ok {
 		fmt.Fprintf(&b, "行动: 回复 /approve %s 批准，/reject %s 驳回（仅绑定人有效）\n", id, id)
 	}
@@ -176,7 +176,7 @@ func Render(env *connectors.OutboundEnvelope) {
 }
 
 // approvalNeededID 审批类事件 → 可回复的审批 id（dedupKey approval-needed:<id> 段；
-// 非该词形=非审批类，零指引不误伤）。
+// 非该形态=非审批类，零指引不误伤）。
 func approvalNeededID(env *connectors.OutboundEnvelope) (string, bool) {
 	// #400 键解析单点（workflow.RunOfApprovalNeededDedup——构造/解析同源，不再手抄前缀）。
 	if run, ok := workflow.RunOfApprovalNeededDedup(env.DedupKey); ok {

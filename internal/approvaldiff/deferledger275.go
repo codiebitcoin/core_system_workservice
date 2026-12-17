@@ -5,10 +5,10 @@
 // 后续节点自觉，界面无从回答「为什么不处理」。本账补齐两半：
 //   - 机械判决快照：defer 判定（apply-doc defer 项 / judge 无批可判）不调 LLM 也要留
 //     判决快照（kind=defer——判决由上游 batch-judge LLM 产出、本节点继承转发，快照词面
-//     明示继承词形）
-//   - 专用 defer 账：按 (involved 锚, 计划项) 键的累积搁置账（DocumentDiff 词形——
-//     scheme 已注册 kind，不扩散注册面）。同一 issue 连续多拍 defer 时 count 递增，
-//     判定文档/产物摘要/history 附「重复搁置第 N 拍」——「反复受理但不推进」的静默
+//     明示继承形态）
+//   - 专用 defer 账：按 (involved 锚, 计划项) 键的累积搁置账（DocumentDiff 形态——
+//     scheme 已注册 kind，不扩散注册面）。同一 issue 连续多轮 defer 时 count 递增，
+//     判定文档/产物摘要/history 附「重复搁置第 N 轮」——「反复受理但不推进」的静默
 //     循环在 run 视图与 docs DB 双面可见（issue 期望 3）。
 // 账读写失败一律降级为 logf 留痕、不阻断 defer 主链（收束优先，账是增强面）。
 package approvaldiff
@@ -28,10 +28,10 @@ import (
 // deferLedgerMaxRuns 账内 run 留痕条数上限（尾向保留——账文档不随反复 defer 无界膨胀）。
 const deferLedgerMaxRuns = 20
 
-// deferCountRe 账文档 deferCount 词形（deferLedgerBump 回读解析）。
+// deferCountRe 账文档 deferCount 形态（deferLedgerBump 回读解析）。
 var deferCountRe = regexp.MustCompile(`(?m)^\s*deferCount:\s*(\d+)\s*$`)
 
-// deferLedgerDocName 专用 defer 账文档名（DocumentDiff 词形、与判定稿同锚同项键——
+// deferLedgerDocName 专用 defer 账文档名（DocumentDiff 形态、与判定稿同锚同项键——
 // 同一 (锚, 项) 恒映射同一份账，跨 run 跨重启累积）。
 func deferLedgerDocName(run workflow.RunRecord, item *planItem) string {
 	return "inneragent-defer-ledger-" + anchorSlug(run.Involved, run.Run) + "-" + slugKey(item.Key)
@@ -51,7 +51,7 @@ func (r *Runner) deferLedgerRead(ctx context.Context, run workflow.RunRecord, it
 	return obj, n
 }
 
-// deferLedgerBump 账 +1 并写回（返回新计数；0=账读写失败已降级——调用方不追加词形）。
+// deferLedgerBump 账 +1 并写回（返回新计数；0=账读写失败已降级——调用方不追加形态）。
 // 幂等：当前 run 已在账留痕=同一 run 的重放，回读现计数不重复 +1。
 func (r *Runner) deferLedgerBump(ctx context.Context, run workflow.RunRecord, item *planItem) int {
 	obj, prev := r.deferLedgerRead(ctx, run, item)
@@ -98,7 +98,7 @@ func (r *Runner) deferLedgerBump(ctx context.Context, run workflow.RunRecord, it
 	return count
 }
 
-// isLedgerBenign 账写回的可忽略词形（已存在=并发首写竞态赢了别家、乐观锁冲突=并发
+// isLedgerBenign 账写回的可忽略形态（已存在=并发首写竞态赢了别家、乐观锁冲突=并发
 // +1 竞态——账在即可，下一次 defer 会再 +1）。
 func isLedgerBenign(err error) bool {
 	if err == nil || errors.Is(err, repository.ErrAlreadyExists) {
@@ -108,16 +108,16 @@ func isLedgerBenign(err error) bool {
 	return errors.As(err, &ce)
 }
 
-// deferRepeatSuffix 重复搁置词形（count≤1=首次，空串——判定文档/产物摘要共用单点）。
+// deferRepeatSuffix 重复搁置形态（count≤1=首次，空串——判定文档/产物摘要共用单点）。
 func deferRepeatSuffix(count int) string {
 	if count <= 1 {
 		return ""
 	}
-	return fmt.Sprintf("（重复搁置第 %d 拍——累计账 inneragent-defer-ledger）", count)
+	return fmt.Sprintf("（重复搁置第 %d 轮——累计账 inneragent-defer-ledger）", count)
 }
 
-// landDeferVerdictSnapshot 机械判决快照落账（#275：defer 不调 LLM 也留判决快照——
-// 直落包级 landLLMSnapshot，provider/model 显式继承词形）。
+// landDeferVerdictSnapshot 机械判决快照入库（#275：defer 不调 LLM 也留判决快照——
+// 直落包级 landLLMSnapshot，provider/model 显式继承形态）。
 func landDeferVerdictSnapshot(r *Runner, run workflow.RunRecord, node workflow.NodeView, verdict, reason string) {
 	if r == nil {
 		return

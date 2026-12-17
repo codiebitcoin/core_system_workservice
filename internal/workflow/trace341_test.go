@@ -2,8 +2,8 @@
 // 分支 commit 必须沿 SubRuns 归属链上卷到 fanout 子 run 与批次父 run——否则链锚
 // Relations.Commits 恒空（chainsWithCommits→HasCommits 读 fanout 子 run），release 词
 // 永不发出、repo-push 不可达，本地 commit 搁浅、judge 误标 zero-commit-gap（run
-// 28720/28721 活体实证）。锚：①上卷后祖先链 HasCommits 全真；②按 sha 幂等零重复；
-// ③无祖先链=与 RecordCommits 同词形（不上卷不外溢）；④持久化恢复后祖先仍在册。
+// 28720/28721 实际实证）。锚：①上卷后祖先链 HasCommits 全真；②按 sha 幂等零重复；
+// ③无祖先链=与 RecordCommits 同形态（不上卷不外溢）；④持久化恢复后祖先仍在册。
 package workflow
 
 import (
@@ -47,7 +47,7 @@ func TestRecordCommitsRollupAncestors341(t *testing.T) {
 	runs := NewRunLog(nil)
 	a, b, c := seedRollupChain341(t, runs)
 	cref := RunCommitRef{SHA: "3a6d5a93feed3410", Repo: "core_system_workservice", Branch: "agent/issue-331",
-		Message: "fix(workflow): service 会话 transcript 落稿", Files: []string{"cmd/cored/service_bridge.go"}}
+		Message: "fix(workflow): service 会话 transcript 写入", Files: []string{"cmd/cored/service_bridge.go"}}
 	if !runs.RecordCommitsRollup(c, []RunCommitRef{cref}) {
 		t.Fatal("RecordCommitsRollup 应返回 true")
 	}

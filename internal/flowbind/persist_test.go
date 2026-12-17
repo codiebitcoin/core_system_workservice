@@ -24,7 +24,7 @@ func TestDispatchStoreRoundTripRestore(t *testing.T) {
 		Action: "created", Kind: DispatchKindWorkflow, Workflow: "probe-wf", Scope: "global",
 		Connector: "probe-conn", Acceptance: []string{"a1"}, Nodes: []Node{{Name: "n1", Unit: "session"}},
 		RV: 3, EventID: "ev-d1", At: time.Now()})
-	_ = store.Close() // 模拟重启（写穿透已同步落库）
+	_ = store.Close() // 模拟重启（写穿透已同步入库）
 
 	store2, err := runtimestore.Open("sqlite", path)
 	if err != nil {

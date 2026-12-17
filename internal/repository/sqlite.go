@@ -31,12 +31,12 @@ import (
 	_ "modernc.org/sqlite" // 纯 Go sqlite 驱动（与 ops DB 同驱动；cored 单写者串行）
 )
 
-// SQLiteRepo 文档库 SQL 后端（sqlite 与 mariadb 双词形——issue #268：--docs-backend
+// SQLiteRepo 文档库 SQL 后端（sqlite 与 mariadb 双形态——issue #268：--docs-backend
 // mariadb 同接口实现，docs.db ↔ database docs）。写路径全部经单 goroutine 串行队列
 // （与 GitRepo 同范式）；文件库连接池放开为读侧并行（WAL 读者不阻塞写者；写者互斥由
 // busy_timeout 兜底——单写者语义由串行队列保证，池只在读路径并行）；内存库恒串行
 // （:memory: 每连接=独立库，池>1 即分裂）。mariadb 后端 DML 经 sqlcompat 方言层翻译
-// （upsert/INSERT IGNORE/FROM DUAL 等词形单点可测），DDL 显式双词形（mariadb.go）。
+// （upsert/INSERT IGNORE/FROM DUAL 等形态单点可测），DDL 显式双形态（mariadb.go）。
 type SQLiteRepo struct {
 	db       *sqlcompat.DB
 	maxConns int // 读连接池上限（1=内存库串行；>1=文件库 WAL 读侧并行——G-15 机械判据锚）
@@ -49,9 +49,9 @@ type SQLiteRepo struct {
 	done chan struct{}
 
 	mu   sync.Mutex
-	subs map[chan string]struct{} // Watch 订阅扇出（进程内写直通知——无外部进程可改库）
+	subs map[chan string]struct{} // Watch 订阅分发（进程内写直通知——无外部进程可改库）
 
-	backend sqlcompat.Backend // 存储后端词形（sqlite|mariadb——DDL/迁移分流锚）
+	backend sqlcompat.Backend // 存储后端形态（sqlite|mariadb——DDL/迁移分流锚）
 }
 
 // OpenSQLite 打开（必要时建表）文档库 sqlite 后端。dbPath 为空 → 进程内存库（仅探针/测试；
@@ -224,7 +224,7 @@ func (r *SQLiteRepo) serve(req *writeReq) {
 
 // Delete 实现 ObjectDeleter（串行队列同通道；expectRV>0=乐观锁期望）。
 // 删除=现行行移除 + doc_history 终态兜底行（rev=被删 rv、正文=库内原文；仅当该 rv 尚无账
-// 行时补——每版一行的新口径下被删版本在写入时已落账，不重复插） +
+// 行时补——每版一行的新口径下被删版本在写入时已入库，不重复插） +
 // ops apply_log "deleted" 行 + watch 广播——删除也是账面动作（R-DOC-7 规则 4；
 // workflow.md §9a bug 文档修复后删除即走此通路）。
 func (r *SQLiteRepo) Delete(kind, scope, name string, expectRV int64, fieldManager, reasonRef string) (int64, error) {
@@ -265,7 +265,7 @@ func (r *SQLiteRepo) applyDelete(req *writeReq) (int64, error) {
 	}
 	var storedRV int64
 	var storedCanon string
-	// L88-02（loop-88 A 象修复同拍）：现行行读取移入立即事务——删除判定的读与删原子；
+	// L88-02（loop-88 A 象修复同轮）：现行行读取移入立即事务——删除判定的读与删原子；
 	// 跨进程写面在本事务持锁期间不得插入翻页/复活行。
 	tx, terr := r.db.Begin()
 	if terr != nil {
@@ -419,7 +419,7 @@ func (r *SQLiteRepo) applyWrite(req *writeReq) (int64, string, error) {
 		o.Kind, o.Scope, o.Name).Scan(&storedCanon, &storedRV)
 	switch {
 	case err == nil:
-		// 库内存的是落库后的完整原文（含 resourceVersion）；幂等比对用去 rv 规范文本。
+		// 库内存的是入库后的完整原文（含 resourceVersion）；幂等比对用去 rv 规范文本。
 		cur, cerr := canonicalWithoutRV([]byte(storedCanon))
 		if cerr != nil {
 			_ = tx.Rollback()
@@ -466,11 +466,11 @@ func (r *SQLiteRepo) applyWrite(req *writeReq) (int64, string, error) {
 	if err != nil {
 		return 0, "", err
 	}
-	// 权威落库 + 逐次正文历史捕获同事务（事务上方已开——SELECT 与写入原子，loop-88 A 象
+	// 权威入库 + 逐次正文历史捕获同事务（事务上方已开——SELECT 与写入原子，loop-88 A 象
 	// 修复）：每次「产生新版本」的写（create/update，含回滚/fromDraft 等特殊语义的 apply）
 	// 都把本次产生的新版本正文落 doc_history 一行——
-	//   rev=本次产生的新 resourceVersion、正文=落库原文逐字节、field_manager=本次写者、
-	//   applied_at=落库时刻（issue #23：旧口径只记「被替换版本」导致当前版本 rv 在逐次账
+	//   rev=本次产生的新 resourceVersion、正文=入库原文逐字节、field_manager=本次写者、
+	//   applied_at=入库时刻（issue #23：旧口径只记「被替换版本」导致当前版本 rv 在逐次账
 	//   缺席——回滚写 rv=4 查无对应行；改为每版一行后「每次改动都有一行账」，回滚写同样
 	//   落 rev=4 行，账面不再断环）。
 	// 再 upsert 现行行；任一步失败同滚——不产生「现行已翻页、历史缺席该 rv 行」的缺口。
@@ -489,7 +489,7 @@ ON CONFLICT (kind, scope, name) DO UPDATE SET
 	content=excluded.content, resource_version=excluded.resource_version, updated_at=excluded.updated_at`,
 		o.Kind, o.Scope, o.Name, string(out), newRV, stampNow()); err != nil {
 		_ = tx.Rollback()
-		return 0, "", fmt.Errorf("repository: docs DB 落库: %w", err)
+		return 0, "", fmt.Errorf("repository: docs DB 入库: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, "", fmt.Errorf("repository: docs DB 提交: %w", err)

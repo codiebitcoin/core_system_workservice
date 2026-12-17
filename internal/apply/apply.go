@@ -43,7 +43,7 @@ var ErrDraftChanged = errors.New("apply: 草稿已变更，请重新读取")
 
 type Options struct {
 	ExpectedDraftUpdatedAt string
-	DryRun                 bool   // 零副作用 + 与真执行一致的准入判定（v1 计划=准入+现版本，语义 diff 归 LLM，A33）
+	DryRun                 bool   // 零副作用 + 与实际执行一致的准入判定（v1 计划=准入+现版本，语义 diff 归 LLM，A33）
 	Force                  bool   // 预留：跳过待审区直达（跨系统提案场景；v1 未接线）
 	FieldManager           string // 必填（rule 2）
 	ReasonRef              string // 指向 DriftReport/Event/工单（审计回链）
@@ -52,25 +52,25 @@ type Options struct {
 	// nil=引擎缺省 fallback（e.Subject 进程级本地信任：程序化调用如 bootstrap/工作流自写）。
 	Subject *permission.Subject
 	// DesignAck design 先行闸确认词（issue #277 三批②）：true=人已确认（tunable designAck
-	// 同词形），对象 spec.designRef 缺席也放行。仅 HTTP 写面判定（Subject 非 nil）生效。
+	// 同形态），对象 spec.designRef 缺席也放行。仅 HTTP 写面判定（Subject 非 nil）生效。
 	DesignAck bool
 	// TriggerLabels #336 结构化触发元数据 labels（core/trigger-run / trigger-event /
 	// trigger-issue / trigger-kind / lesson-repeat）：经校验后写入对象 metadata.labels
 	// 并随 reasonRef 落 apply_log 留痕。
 	TriggerLabels map[string]string
-	// AutoValidate 落库后自动 validate 开关（2026-12-17 用户令——autovalidate.go）：
+	// AutoValidate 入库后自动 validate 开关（2026-12-17 用户令——autovalidate.go）：
 	// 非 nil=请求级覆盖（chat/页面开关接口——chat 会话可开关这个）；nil=scheme 配置面缺省
-	// （runtime.apply.autoValidate，缺省 true）。语义=有 validate 定义的 kind 落库后默认
+	// （runtime.apply.autoValidate，缺省 true）。语义=有 validate 定义的 kind 入库后默认
 	// 跑一次内置 validate 工具并把报告落 Proposal（chat/agent session 同路径）。
 	AutoValidate *bool
 }
 
 // Result 一次 Apply 的结果。
 type Result struct {
-	RV            int64             // 落库后 resourceVersion（noop=现版本；dry-run=现版本，缺席=0）
+	RV            int64             // 入库后 resourceVersion（noop=现版本；dry-run=现版本，缺席=0）
 	Action        string            // create | update | noop；dry-run 恒为 "dry-run"
 	Event         *eventbus.Event   // DocApplied 回执（noop/dry-run 无差异=nil，apply.md §3）
-	Warning       string            // 非阻断写面警告（Task 关联锚全空）——落库照常，回执携带（#144）
+	Warning       string            // 非阻断写面警告（Task 关联锚全空）——入库照常，回执携带（#144）
 	TriggerLabels map[string]string // #336 生效的结构化触发元数据标签（缺席=nil）
 	SchemeUpdated bool
 }
@@ -89,7 +89,7 @@ type Engine struct {
 	// 本字段退化为程序化调用的缺省 fallback（cored 本地信任面=显式开启时持 DefaultAdmin）。
 	Subject permission.Subject
 	// Drafts 草稿缓存（apply.md §1 编辑与发布分离）。nil=无草稿面（只读部署不受影响）；
-	// 配置后 ApplyDraft 从缓存取稿走同一三步闸门，成功落库即清稿。
+	// 配置后 ApplyDraft 从缓存取稿走同一三步闸门，成功入库即清稿。
 	Drafts *draft.Store
 	// SpecSemantics kind→声明语义校验器（2026-11-28 用户令「apply 文档的时候 validate scheme
 	// 了吗？没有就实现下」——准入闸 ③b：结构准入过≠声明可用，跨字段一致性在此闸）。注册制
@@ -104,18 +104,18 @@ type Engine struct {
 	// nil=未知→auth 依赖只提示不阻塞）。
 	SecretResolve func(source string) (string, error)
 	// SupplyChainResolver #418 workflow spec.supplyChain 在账判定（组件+pin——装配层接
-	// market 索引缓存/安装台账；nil=未知→只提示不阻塞，词形校验仍是权威闸）。
+	// market 索引缓存/安装登记表；nil=未知→只提示不阻塞，形态校验仍是权威闸）。
 	SupplyChainResolver func(component, pin string) (bool, string)
-	// ExecutorRefLookup #418 节点 executor ref 词形在册判定（供给端组件对象读面；nil=未知→
-	// fail-closed 提示不阻塞——ref 解析器缺席按词形校验放行，命中判定留给装配面）。
+	// ExecutorRefLookup #418 节点 executor ref 形态在册判定（供给端组件对象读面；nil=未知→
+	// fail-closed 提示不阻塞——ref 解析器缺席按形态校验放行，命中判定留给装配面）。
 	ExecutorRefLookup func(ref string) (bool, string)
 	// DesignDocs design 先行闸读面（issue #277 三批②——internal/apply/designfirst.go）：
 	// kind∈{Workflow,Scheme} 的 HTTP 写对象须 spec.designRef 在册且指向设计仓现存文档，
-	// 缺席=409 design-first（Options.DesignAck=true 确认重放；tunable designAck 同词形）。
+	// 缺席=409 design-first（Options.DesignAck=true 确认重放；tunable designAck 同形态）。
 	// nil=闸缺席零翻转。
 	DesignDocs DesignLister
 	// draftLocks 同 anchor 草稿 apply 串行闸（req-proposal-discuss-and-reapply）：stale 检查 →
-	// 落库 → 自动作废必须原子，防两个不同对象同 anchor 的 ApplyDraft 同时通过 stale 检查双落。
+	// 入库 → 自动作废必须原子，防两个不同对象同 anchor 的 ApplyDraft 同时通过 stale 检查双落。
 	draftLocks    sync.Map // anchor string -> *sync.Mutex
 	schemeRefresh sync.Mutex
 }
@@ -161,7 +161,7 @@ func taskRefWarning(kind string, content []byte) string {
 }
 
 // prepareTriggerMetadata #336 触发元数据前置处理：校验 Options.TriggerLabels 并并入对象
-// metadata.labels；再提取校验正文所携触发标签；最终合并成 reasonRef 回链词形落 apply_log。
+// metadata.labels；再提取校验正文所携触发标签；最终合并成 reasonRef 回链形态落 apply_log。
 func prepareTriggerMetadata(o *repository.Object, opt Options) (*repository.Object, Options, map[string]string, error) {
 	if err := ValidateTriggerLabels(opt.TriggerLabels); err != nil {
 		return nil, opt, nil, err
@@ -185,7 +185,7 @@ func prepareTriggerMetadata(o *repository.Object, opt Options) (*repository.Obje
 	return &obj, opt, combined, nil
 }
 
-// finishWithWarning 落库收尾 + 非阻断写面警告（Apply / ApplyDraft 同一口径）。
+// finishWithWarning 入库收尾 + 非阻断写面警告（Apply / ApplyDraft 同一口径）。
 func (e *Engine) finishWithWarning(objKey string, rv int64, action string, o *repository.Object, triggerLabels map[string]string, schemeUpdated bool) (*Result, error) {
 	res, err := e.finish(objKey, rv, action, o.Content)
 	if err != nil {
@@ -220,7 +220,7 @@ func (e *Engine) Apply(ctx context.Context, o *repository.Object, opt Options) (
 		return nil, err
 	}
 
-	// ③ dry-run：零副作用（不发事件、不落审计），返回与真执行一致的准入结论 + 现版本。
+	// ③ dry-run：零副作用（不发事件、不落审计），返回与实际执行一致的准入结论 + 现版本。
 	// 语义 diff 计划（哪里变了/是否冲突/合并提案）= LLM 语义活（A33），v1 不做字段级合并。
 	if opt.DryRun {
 		cur, err := e.Repo.Get(ctx, o.Kind, o.Scope, o.Name)
@@ -233,7 +233,7 @@ func (e *Engine) Apply(ctx context.Context, o *repository.Object, opt Options) (
 		return &Result{RV: cur.ResourceVersion, Action: "dry-run", Warning: taskRefWarning(o.Kind, o.Content), TriggerLabels: trigLabels}, nil
 	}
 
-	// ④ 乐观锁落库（串行队列=事务边界；幂等去 rv 规范比对在存储层）。
+	// ④ 乐观锁入库（串行队列=事务边界；幂等去 rv 规范比对在存储层）。
 	rv, action, err := e.Repo.Write(ctx, o, opt.FieldManager, opt.ReasonRef)
 	if err != nil {
 		// conflict 审计行由 repository 落（它持有现库版本）；其余错误透传。
@@ -243,7 +243,7 @@ func (e *Engine) Apply(ctx context.Context, o *repository.Object, opt Options) (
 	if ferr != nil {
 		return nil, ferr
 	}
-	// ⑤ 落库后自动 validate（2026-12-17 用户令——autovalidate.go）：有 validate 定义的 kind
+	// ⑤ 入库后自动 validate（2026-12-17 用户令——autovalidate.go）：有 validate 定义的 kind
 	// 默认一跑内置 validate 工具，报告落 Proposal（chat/agent session 同路径；失败不阻断原对象）。
 	e.AutoValidateAfterApply(ctx, o, rv, action, opt)
 	// ⑥ 人机协同透传（human-collab.md §3 规则 1——一事实一事件一通知）：AgentAuthReq 提交
@@ -253,7 +253,7 @@ func (e *Engine) Apply(ctx context.Context, o *repository.Object, opt Options) (
 	return res, nil
 }
 
-// ApplyDraft 稿→面落库（apply.md §1「人确定后调用 apply 命令」）：取草稿差异走同一三步闸门，
+// ApplyDraft 稿→面入库（apply.md §1「人确定后调用 apply 命令」）：取草稿差异走同一三步闸门，
 // 以草稿 BaseRV 为乐观锁期望值——文档面前移则 Conflict（草稿保留，后写者重读后重整草稿）；
 // 成功（create|update|noop）即清稿（rule 6「apply 后清空」）；无草稿 → draft.ErrNoDraft。
 func (e *Engine) ApplyDraft(ctx context.Context, kind, scope, name string, opt Options) (*Result, error) {
@@ -274,7 +274,7 @@ func (e *Engine) ApplyDraft(ctx context.Context, kind, scope, name string, opt O
 	if err != nil {
 		return nil, err // ErrNoDraft 原样透传（读面映射 404）
 	}
-	// 同 anchor 串行（req-proposal-discuss-and-reapply）：stale 检查→落库→自动作废在同一
+	// 同 anchor 串行（req-proposal-discuss-and-reapply）：stale 检查→入库→自动作废在同一
 	// 锚锁内，两个不同对象同 anchor 的 ApplyDraft 不会同时通过 stale 检查双落。锁后重读：
 	// 等锁期间同源 kept 稿可能已把本稿作废/清稿。
 	unlock := e.lockDraftAnchor(d.AnchorKey())
@@ -298,7 +298,7 @@ func (e *Engine) ApplyDraft(ctx context.Context, kind, scope, name string, opt O
 	if kind == docrepo.DraftKind {
 		return e.applyDesignDocDraft(ctx, objKey, d, opt)
 	}
-	// 稿即写者输入：内容=草稿正文，期望版本=落稿所基于的文档面版本。
+	// 稿即写者输入：内容=草稿正文，期望版本=写入所基于的文档面版本。
 	o := &repository.Object{Kind: kind, Scope: scope, Name: name, ResourceVersion: d.BaseRV, Content: d.Content}
 
 	o, opt, trigLabels, err := prepareTriggerMetadata(o, opt)
@@ -310,7 +310,7 @@ func (e *Engine) ApplyDraft(ctx context.Context, kind, scope, name string, opt O
 		return nil, err // 拒绝路径不清稿：稿仍在，改正后再落
 	}
 	if opt.DryRun {
-		// 零副作用：不清稿、不落库，返回与真执行一致的准入结论 + 现版本。
+		// 零副作用：不清稿、不入库，返回与实际执行一致的准入结论 + 现版本。
 		cur, err := e.Repo.Get(ctx, kind, scope, name)
 		if err != nil {
 			if errors.Is(err, repository.ErrNotFound) {
@@ -326,23 +326,23 @@ func (e *Engine) ApplyDraft(ctx context.Context, kind, scope, name string, opt O
 		return nil, err // Conflict：草稿保留（乐观锁语义，apply.md §3「后写者重读」）
 	}
 	schemeUpdated := e.refreshScheme(ctx, o, action)
-	// 同源锚自动收敛（req-proposal-discuss-and-reapply）：kept 稿成功落库后，同 anchor 其余
+	// 同源锚自动收敛（req-proposal-discuss-and-reapply）：kept 稿成功入库后，同 anchor 其余
 	// 未终态稿一律标 stale——同源多稿只可能一份生效，不依赖 UI 先调 supersede。先作废后清稿：
-	// 作废失败如实上抛且 kept 稿保留，重试幂等（落库 noop→再收敛→清稿），不静默留活旧稿。
+	// 作废失败如实上报且 kept 稿保留，重试幂等（入库 noop→再收敛→清稿），不静默留活旧稿。
 	if _, _, serr := e.Drafts.Supersede(d.AnchorKey(), kind, scope, name,
 		opt.FieldManager, "apply:"+objKey); serr != nil {
-		return nil, fmt.Errorf("apply: 落库成功（rv=%d action=%s）但同 anchor 自动作废失败: %w", rv, action, serr)
+		return nil, fmt.Errorf("apply: 入库成功（rv=%d action=%s）但同 anchor 自动作废失败: %w", rv, action, serr)
 	}
 	// rule 6「apply 后清空」：create/update/noop 都算 apply 已确认（noop=稿与面一致，
-	// 空差异无操作不落库不发事件，但稿已被确认消费）。清稿失败=落库成功但缓存脏，如实上抛。
+	// 空差异无操作不入库不发事件，但稿已被确认消费）。清稿失败=入库成功但缓存脏，如实上报。
 	if err := e.Drafts.Delete(kind, scope, name); err != nil {
-		return nil, fmt.Errorf("apply: 落库成功（rv=%d action=%s）但清稿失败: %w", rv, action, err)
+		return nil, fmt.Errorf("apply: 入库成功（rv=%d action=%s）但清稿失败: %w", rv, action, err)
 	}
 	res, ferr := e.finishWithWarning(objKey, rv, action, o, trigLabels, schemeUpdated)
 	if ferr != nil {
 		return nil, ferr
 	}
-	// ⑤ 落库后自动 validate（autovalidate.go——与 Apply 同口径）。
+	// ⑤ 入库后自动 validate（autovalidate.go——与 Apply 同口径）。
 	e.AutoValidateAfterApply(ctx, o, rv, action, opt)
 	// ⑥ 人机协同透传（human-collab.md §3）：AgentAuthReq 提交自产 ApprovalNeeded（同 Apply）。
 	e.emitAuthReqSubmitted(o, action)
@@ -378,7 +378,7 @@ func (e *Engine) admit(ctx context.Context, objKey string, o *repository.Object,
 	if opt.Subject != nil {
 		sub = *opt.Subject // 请求级主体：非 nil 即按请求判定（空主体照判，匿名不享受 fallback）
 	}
-	// ① Scheme 准入：野对象拒绝（concepts/core.md：未注册 kind 不落库）。
+	// ① Scheme 准入：野对象拒绝（concepts/core.md：未注册 kind 不入库）。
 	if e.Sch == nil {
 		return fmt.Errorf("%w: scheme 注册表未配置", ErrNotRegistered)
 	}
@@ -404,7 +404,7 @@ func (e *Engine) admit(ctx context.Context, objKey string, o *repository.Object,
 	}
 
 	// ③ spec 结构准入（v0.14）：对象文档 spec 区须过该 kind 注册声明（scheme.yaml 机读子集；
-	// R-TYPE：声明即规则，checker 在 scheme 包 ValidateDoc）。dry-run 与真执行同闸门（准入结论一致）；
+	// R-TYPE：声明即规则，checker 在 scheme 包 ValidateDoc）。dry-run 与实际执行同闸门（准入结论一致）；
 	// 准入先于幂等比对——坏内容即使与库内现存一致也拒绝（现存对象由声明校验器验证全合规）。
 	// 解析失败不在此判（存储层 ErrContent 管辖）。⑬E 收口：坏对象从授权面兜底升为写入口拦截。
 	if err := scheme.ValidateDoc(k, o.Content); err != nil {
@@ -413,7 +413,7 @@ func (e *Engine) admit(ctx context.Context, objKey string, o *repository.Object,
 	}
 	// ③b 声明语义准入（2026-11-28 用户令——结构过≠声明可用：Workflow phases/transitions/
 	// nodes/entryPoints/triggers 五面一致性；run#127 卡 triggered 实证缺口）。校验器注册制
-	// （装配层注入——apply 不感知域语义）；拒绝词形与 ③ 同类 ErrSpecInvalid（400 直达作者）。
+	// （装配层注入——apply 不感知域语义）；拒绝形态与 ③ 同类 ErrSpecInvalid（400 直达作者）。
 	e.specSemanticsMu.RLock()
 	vf := e.SpecSemantics[o.Kind]
 	e.specSemanticsMu.RUnlock()
@@ -437,22 +437,22 @@ func (e *Engine) admit(ctx context.Context, objKey string, o *repository.Object,
 			return fmt.Errorf("%w: %v", ErrSpecInvalid, err)
 		}
 	}
-	// ③b' #430 machine 声明面准入：Provider 子类型词形（未知 type fail-closed）+
-	// spec.remote 引用闸（指向 Provider 在册且 type=machine——否则词形可见拒绝）。
+	// ③b' #430 machine 声明面准入：Provider 子类型形态（未知 type fail-closed）+
+	// spec.remote 引用闸（指向 Provider 在册且 type=machine——否则形态可见拒绝）。
 	if err := e.admitMachineDecl(ctx, o, specOfRaw(o.Content)); err != nil {
 		e.audit(opt, objKey, 0, "denied", err.Error(), sub)
 		return fmt.Errorf("%w: %v", ErrSpecInvalid, err)
 	}
 	// ③c Scope/KindView 声明语义准入（#170 C1/C2）：Scope 注册表引用 + (scope,kind)
-	// 字段视图绑定；defaults 注入在此完成（准入后、落库前，dry-run 同口径零副作用）。
+	// 字段视图绑定；defaults 注入在此完成（准入后、入库前，dry-run 同口径零副作用）。
 	if err := e.admitScope(o); err != nil {
 		e.audit(opt, objKey, 0, "denied", err.Error(), sub)
 		return fmt.Errorf("%w: %v", ErrSpecInvalid, err)
 	}
 	// ③d design 先行闸（issue #277 三批②——designfirst.go）：kind∈{Workflow,Scheme} 的
 	// HTTP 写对象须 spec.designRef 在册且指向设计仓现存文档，缺席=409 design-first；
-	// DesignAck=true 确认重放（tunable designAck 同词形）；程序化写（Subject nil）豁免。
-	// dry-run 与真执行同闸门（准入结论一致）。
+	// DesignAck=true 确认重放（tunable designAck 同形态）；程序化写（Subject nil）豁免。
+	// dry-run 与实际执行同闸门（准入结论一致）。
 	if err := designFirstCheck(o.Kind, o.Content, e.DesignDocs, opt.DesignAck, opt.Subject); err != nil {
 		e.audit(opt, objKey, 0, "denied", err.Error(), sub)
 		return err
@@ -460,7 +460,7 @@ func (e *Engine) admit(ctx context.Context, objKey string, o *repository.Object,
 	return nil
 }
 
-// finish 落库后的收尾：DocApplied 必发（apply.md rule 1；noop 无差异不发——防自我唤醒循环）。
+// finish 入库后的收尾：DocApplied 必发（apply.md rule 1；noop 无差异不发——防自我唤醒循环）。
 // fieldManager 白名单豁免（Workflow 自写回执抑制）随 workflow 引擎接入（declared-deferred）。
 func (e *Engine) finish(objKey string, rv int64, action string, content []byte) (*Result, error) {
 	res := &Result{RV: rv, Action: action}
@@ -486,7 +486,7 @@ func (e *Engine) finish(objKey string, rv int64, action string, content []byte) 
 	}
 	if e.Bus != nil {
 		if err := e.Bus.Publish(&evt); err != nil {
-			return nil, fmt.Errorf("apply: DocApplied 发布失败（落库已成功 rv=%d）: %w", rv, err)
+			return nil, fmt.Errorf("apply: DocApplied 发布失败（入库已成功 rv=%d）: %w", rv, err)
 		}
 	}
 	res.Event = &evt
@@ -526,10 +526,10 @@ func (e *Engine) emitApprovalNeeded(kind, objKey string, opt Options) {
 
 // emitAuthReqSubmitted AgentAuthReq 授权申请提交的自产事件（human-collab.md §4 透传缺口
 // 收口——2026-12-17 用户令「agent 对 agent 的申请也要到得了 user」）：AgentAuthReq 对象
-// create（提交即落库形态）时自产 ApprovalNeeded（source=authreq，dedup=authreq:<obj>——
-// 同申请待审窗口聚合防风暴），主路 notification/* 送达 grantee/角色持有者（绑定词形与
+// create（提交即入库形态）时自产 ApprovalNeeded（source=authreq，dedup=authreq:<obj>——
+// 同申请待审窗口聚合防风暴），主路 notification/* 送达 grantee/角色持有者（绑定形态与
 // ApprovalNeeded 同族——assigneeBasis=role-holder/explicit 解析单点不双建）。
-// 判定后（approved/rejected 翻转=update）不产——等人事实已决，通知链由判定账承担。
+// 判定后（approved/rejected 翻转=update）不产——等待人工事实已决，通知链由判定账承担。
 // 类型注册闸门前置（未注册即不发布）；发布失败不改变提交事实（可丢语义）。
 func (e *Engine) emitAuthReqSubmitted(o *repository.Object, action string) {
 	if e.Bus == nil || e.Sch == nil || o == nil || o.Kind != "AgentAuthReq" || action != "create" {

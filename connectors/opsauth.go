@@ -1,7 +1,7 @@
 // opsauth.go —— ConnectorOps HTTP 通道默认授权协议（core_design/concepts/node-execute.md v2 §1③）。
 //
 // 协议：Authorization: sig v1=<HMAC-SHA256(key, token+"."+unix_ts+"."+ops_scheme_name)>。
-// key=初始化命令默认生成（cmd/connector-init --http --key <生成>）；时间窗 ±5min 防重放；
+// key=初始化命令默认生成（cmd/connector-init --http --key <生成>）；时间窗 ±5min 防重复放；
 // ops_scheme_name 绑定防跨 scheme 重放。本文件只实现签名/验签/重放闸的**纯逻辑**，
 // 通道侧 HTTP 客户端见 opschannel.go，服务端参考实现见 signed_handler.go。
 //
@@ -22,13 +22,13 @@ import (
 )
 
 const (
-	// SigPrefix 授权头词形（sig v1=<hex mac>）。
+	// SigPrefix 授权头形态（sig v1=<hex mac>）。
 	SigPrefix = "sig v1="
 	// OpsTokenHeader op token 头（签名输入第一段；不敏感，随请求明文）。
 	OpsTokenHeader = "X-Ops-Token"
 	// OpsTimestampHeader unix 秒时间戳头（签名输入第二段；服务端据此做 ±skew 窗）。
 	OpsTimestampHeader = "X-Ops-Ts"
-	// DefaultSigSkew 默认时间窗（±5min，防重放）。
+	// DefaultSigSkew 默认时间窗（±5min，防重复放）。
 	DefaultSigSkew = 5 * time.Minute
 	// SigningKeyBytes 生成 key 的随机字节数（32B=256bit）。
 	SigningKeyBytes = 32

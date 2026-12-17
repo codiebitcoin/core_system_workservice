@@ -2,7 +2,7 @@
  * ① 来源/级别 tab 从左侧辅助轴上提，落在作用域水位行之下的结构化 tab 块（不再散排 chips）；
  * ② 两层 tab 视觉规格统一（同高/同圆角/计数徽标同位）+ 层间分隔；
  * ③ 来源 tab 计数徽标准确、级别 tab=全部/error/fatal/warn/info，选中互斥/键盘可达；
- * ④ 类型筛选仍留在过滤条右侧已选条件区（与 tab 层联动，不丢既有词形）。 */
+ * ④ 类型筛选仍留在过滤条右侧已选条件区（与 tab 层联动，不丢既有形态）。 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -60,5 +60,5 @@ test('#382 ④：类型筛选仍在过滤条右侧已选条件区（与 tab 层�
   assert.match(html, /data-evsel="scope"/, '作用域下拉在水位行（tab 挂其下）');
   assert.match(html, /ev-water-chips/, '已选条件区在场');
   assert.match(html, /data-act="ev-type" data-type=""/, '类型 chip 可清除（右侧保留）');
-  assert.match(html, /类型：ServiceSessionCompleted/, '类型筛选词形保留');
+  assert.match(html, /类型：ServiceSessionCompleted/, '类型筛选形态保留');
 });

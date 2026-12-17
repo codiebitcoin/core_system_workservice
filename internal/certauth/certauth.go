@@ -35,13 +35,13 @@ import (
 // MaxValidity client cert 有效期上限：99 年（用户裁决——不设 1 年上限，最长 99 年）。
 const MaxValidity = 99 * 365 * 24 * time.Hour
 
-// ErrValidation 证书面错误词形（签发参数越界/CA 缺席/吊销判定）。
+// ErrValidation 证书面错误形态（签发参数越界/CA 缺席/吊销判定）。
 var ErrValidation = errors.New("certauth: 参数或证书校验失败")
 
 // Identity 签发请求主体（CN/O/OU 三段——与映射规则同形）。
 type Identity struct {
 	User   string   // → CN
-	Groups []string // → O（organizations/groups SAN 词形等价承载）
+	Groups []string // → O（organizations/groups SAN 形态等价承载）
 	Roles  []string // → OU
 }
 
@@ -245,7 +245,7 @@ func (c *CA) VerifyChain(leaf *x509.Certificate, now time.Time) error {
 
 // Revocation 吊销账目行（JSON 落盘；audit 留痕=reason+revokedAt）。
 type Revocation struct {
-	Serial    string `json:"serial"` // 十六进制大写（x509 SerialNumber.Hex() 词形）
+	Serial    string `json:"serial"` // 十六进制大写（x509 SerialNumber.Hex() 形态）
 	Reason    string `json:"reason,omitempty"`
 	RevokedAt string `json:"revokedAt"` // RFC3339
 }
@@ -389,7 +389,7 @@ func dedupe(in []string) []string {
 	return out
 }
 
-// SplitCSV 逗号分隔清单解析（CLI --groups/--roles 词形：a,b,c）。
+// SplitCSV 逗号分隔清单解析（CLI --groups/--roles 形态：a,b,c）。
 func SplitCSV(s string) []string {
 	out := []string{}
 	for _, p := range strings.Split(s, ",") {
@@ -400,5 +400,5 @@ func SplitCSV(s string) []string {
 	return out
 }
 
-// serialToHex serial 十六进制大写词形（x509.SerialNumber 惯例——Text(16)+大写）。
+// serialToHex serial 十六进制大写形态（x509.SerialNumber 惯例——Text(16)+大写）。
 func serialToHex(s *big.Int) string { return strings.ToUpper(s.Text(16)) }

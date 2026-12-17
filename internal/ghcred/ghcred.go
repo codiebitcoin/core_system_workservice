@@ -24,7 +24,7 @@ const (
 	DefaultSecretRef = "secret:cored-gh-token"
 	// EnvFallbackVar 兼容期裸 env 名（仅在声明面缺 secretRef 时回退）。
 	EnvFallbackVar = "GH_TOKEN"
-	// EnvDegradeNote env 降级注记词形。
+	// EnvDegradeNote env 降级注记形态。
 	EnvDegradeNote = "env 降级（GH_TOKEN；声明面缺 secretRef）"
 )
 
@@ -53,7 +53,7 @@ func NormalizeRef(ref string) string {
 
 // Token 取一次凭据，返回 (token, sourceNote, err)：
 //   - sourceNote 标明取用通路（secretRef=<ref> / env 降级注记）；成功时非空。
-//   - err 非空即显式失败（R-ENG-15）——调用方不得拿空 token 冒充可用。
+//   - err 非空即显式失败（R-ENG-15）——调用方不得拿空 token 谎称可用。
 func (r Resolver) Token() (string, string, error) {
 	getenv := r.Getenv
 	if getenv == nil {
@@ -97,7 +97,7 @@ func SecretRefFromRuntime(runtime map[string]any) string {
 }
 
 // DefaultRepoFromRuntime 从 scheme spec.runtime.ghIssueWatch 推导缺省 owner 与首个 repo（#329：
-// params/config.owner 未声明时由 ghwatch 的 owner 或 repos 中 owner/repo 词形推导，不空转）。
+// params/config.owner 未声明时由 ghwatch 的 owner 或 repos 中 owner/repo 形态推导，不空运行）。
 func DefaultRepoFromRuntime(runtime map[string]any) (owner, repo string) {
 	if runtime == nil {
 		return "", ""

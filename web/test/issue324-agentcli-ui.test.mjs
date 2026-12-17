@@ -2,7 +2,7 @@
 // ① agent-cli 挂起独立成族（不是审批闸、不给批准/驳回入口）；
 // ② 登录 URL 透出（run.loginUrl）在挂起诊断里渲染为可点链接
 // ③ run 事件流 OpenAILoginRequired（note=登录 URL）映射成 agent-cli-login 介入点，
-//    非 http 词形不编造链接。
+//    非 http 形态不编造链接。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -56,7 +56,7 @@ test('issue324 ③run 事件流 OpenAILoginRequired→agent-cli-login 介入点�
   assert.ok(hit, '登录事件应映射为介入点')
   assert.equal(hit.loginUrl, url)
   assert.equal(hit.actor, 'openai-cli')
-  // 非 http 词形（退化 note）=诚实处只有文本，loginUrl 空不编造链接。
+  // 非 http 形态（退化 note）=诚实处只有文本，loginUrl 空不编造链接。
   const bad = runInterventionsOf(run, { events: () => [
     { type: 'OpenAILoginRequired', run: 324, note: 'not-a-url', ts: '2026-12-07T00:00:01Z', eventId: 'evt-bad' },
   ] }, {})

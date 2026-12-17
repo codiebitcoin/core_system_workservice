@@ -1,5 +1,5 @@
 // perf32_merge_snapshot_test.go —— issue #32：N 项计划下 merge-results 只读 join 快照，
-// 零 Runs.State() 现查；快照内容进汇总输入；快照缺席诚实降级旧现查路径（零翻转）。
+// 零 Runs.State() 即时查询；快照内容进汇总输入；快照缺席诚实降级旧即时查询路径（零翻转）。
 package approvaldiff
 
 import (
@@ -49,7 +49,7 @@ func perf32MergeEnv(t *testing.T, n int, reader ChildRunReader) (*Runner, *planR
 			captured = req.Messages[1].Content
 		}
 		out, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"message": map[string]string{
-			"content": `{"decision":"release","summary":"N 项子链全部收敛"}`,
+			"content": `{"decision":"release","summary":"N 项子流程全部收敛"}`,
 		}}}})
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(out)
@@ -95,14 +95,14 @@ func perf32Snapshot(n int) workflow.ChildOutcomeSnapshot {
 			Run: int64(i + 2), ItemKey: fmt.Sprint(i + 1), Status: workflow.SubRunConverged,
 			Phase: "Reporting", Involved: fmt.Sprintf("Repository/global/issue#%d", i+1),
 			Decision: map[bool]string{true: "defer", false: "fix"}[i%2 == 0],
-			Summary:  fmt.Sprintf("perf32 子链 %d 摘要", i+1),
+			Summary:  fmt.Sprintf("perf32 子流程 %d 摘要", i+1),
 		})
 	}
 	return snap
 }
 
 // TestPerf32MergeZeroStateQuery N=13 计划下 join 快照命中：merge 不调用 Runs.State()，
-// 汇总输入含全部子项结构化终态，汇总稿落库且 decision 还原正确。
+// 汇总输入含全部子项结构化终态，汇总草稿入库且 decision 还原正确。
 func TestPerf32MergeZeroStateQuery(t *testing.T) {
 	const n = 13
 	stub := &countingRunReader{snap: perf32Snapshot(n), hasSnap: true}
@@ -113,7 +113,7 @@ func TestPerf32MergeZeroStateQuery(t *testing.T) {
 		t.Fatalf("merge 应产出 release，得 %q err=%v", decision, err)
 	}
 	if stub.stateCalls != 0 {
-		t.Fatalf("join 快照命中时 merge 不应现查 Runs.State()，实测调用 %d 次", stub.stateCalls)
+		t.Fatalf("join 快照命中时 merge 不应即时查询 Runs.State()，实测调用 %d 次", stub.stateCalls)
 	}
 	for i := 0; i < n; i++ {
 		want := fmt.Sprintf("run%d status=converged phase=Reporting", i+2)
@@ -126,7 +126,7 @@ func TestPerf32MergeZeroStateQuery(t *testing.T) {
 	}
 	sum, err := repo.Get(context.Background(), "DocumentDiff", "global", "inneragent-merge-results-run77")
 	if err != nil || docDecision(string(sum.Content)) != "release" {
-		t.Fatalf("汇总稿 decision 回读失败: err=%v\n%s", err, func() string {
+		t.Fatalf("汇总草稿 decision 回读失败: err=%v\n%s", err, func() string {
 			if sum == nil {
 				return ""
 			}
@@ -135,24 +135,24 @@ func TestPerf32MergeZeroStateQuery(t *testing.T) {
 	}
 	for i := 0; i < n; i++ {
 		if !strings.Contains(string(sum.Content), fmt.Sprintf("run%d ", i+2)) {
-			t.Fatalf("汇总稿未汇聚子项 %d:\n%s", i+2, sum.Content)
+			t.Fatalf("汇总草稿未汇聚子项 %d:\n%s", i+2, sum.Content)
 		}
 	}
-	// #226 验收④：汇总稿必须带确定性关闭账（fix=close / defer 留 open 有因）。
+	// #226 验收④：汇总草稿必须带确定性关闭账（fix=close / defer 留 open 有因）。
 	if !strings.Contains(string(sum.Content), "关闭账：close 6 条") ||
 		!strings.Contains(string(sum.Content), "留 open 7 条") {
-		t.Fatalf("汇总稿缺关闭账（#226）:\n%s", sum.Content)
+		t.Fatalf("汇总草稿缺关闭账（#226）:\n%s", sum.Content)
 	}
 }
 
-// TestPerf32MergeFallsBackWithoutSnapshot 快照缺席时诚实降级旧 Runs.State() 现查：
-// 子链仍完整汇聚，零翻转（既有 merge 行为面不变）。
+// TestPerf32MergeFallsBackWithoutSnapshot 快照缺席时诚实降级旧 Runs.State() 即时查询：
+// 子流程仍完整汇聚，零翻转（既有 merge 行为面不变）。
 func TestPerf32MergeFallsBackWithoutSnapshot(t *testing.T) {
 	legacy := workflow.RunState{Runs: []workflow.RunRecord{
 		{Run: 1, ParentRun: 77, Status: workflow.RunConverged, Phase: "Reporting", Involved: "Repository/global/x",
 			History: []workflow.HistoryRow{{Note: "修复完成"}}},
 		{Run: 2, ParentRun: 77, Status: workflow.RunFailed, Phase: "Drafting", Involved: "Repository/global/y",
-			History: []workflow.HistoryRow{{Note: "子链失败"}}},
+			History: []workflow.HistoryRow{{Note: "子流程失败"}}},
 		{Run: 3, ParentRun: 99, Status: workflow.RunConverged, Phase: "Reporting"}, // 非本父 run，须过滤
 	}}
 	stub := &countingRunReader{legacy: legacy}
@@ -163,7 +163,7 @@ func TestPerf32MergeFallsBackWithoutSnapshot(t *testing.T) {
 		t.Fatalf("降级路径 merge 应仍产出 release，得 %q err=%v", decision, err)
 	}
 	if stub.stateCalls == 0 {
-		t.Fatal("快照缺席时应降级现查 Runs.State()（零翻转）")
+		t.Fatal("快照缺席时应降级即时查询 Runs.State()（零翻转）")
 	}
 	if !strings.Contains(*captured, "run1 status=converged") || !strings.Contains(*captured, "run2 status=failed") {
 		t.Fatalf("降级路径应汇聚本父 run 全部子项:\n%s", *captured)
@@ -173,7 +173,7 @@ func TestPerf32MergeFallsBackWithoutSnapshot(t *testing.T) {
 	}
 	sum, err := repo.Get(context.Background(), "DocumentDiff", "global", "inneragent-merge-results-run77")
 	if err != nil || !strings.Contains(string(sum.Content), "run1 ") {
-		t.Fatalf("降级路径汇总稿落库失败: err=%v", err)
+		t.Fatalf("降级路径汇总草稿入库失败: err=%v", err)
 	}
 }
 
@@ -239,7 +239,7 @@ func TestPerf32SnapshotReadProjection(t *testing.T) {
 	if len(lines) != 2 {
 		t.Fatalf("应一行一项，得 %d 行: %q", len(lines), got)
 	}
-	if !strings.Contains(lines[0], "run2 status=converged phase=Reporting involved=Repository/global/issue#1 note=decision:defer perf32 子链 1 摘要") {
+	if !strings.Contains(lines[0], "run2 status=converged phase=Reporting involved=Repository/global/issue#1 note=decision:defer perf32 子流程 1 摘要") {
 		t.Fatalf("快照投影词面错误: %q", lines[0])
 	}
 }

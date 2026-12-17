@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // R-DOC-6 / R-CTX-7 元数据侧车生成器：为每篇 .md 生成 <name>.md.metadatainfo
-// （缺则补，默认不覆盖；支持结构化触发元数据 labels 词形——core/trigger-run /
+// （缺则补，默认不覆盖；支持结构化触发元数据 labels 形态——core/trigger-run /
 // core/trigger-event / core/trigger-issue / core/trigger-kind / core/lesson-repeat）。
 //
 // 用法：
@@ -15,7 +15,7 @@ import { pathToFileURL } from 'node:url'
 
 const SKIP_DIRS = new Set(['.git', 'node_modules', '.playwright-mcp', 'shots', 'worktrees'])
 
-// R-CTX-7 / #335/#336 结构化触发元数据 labels 闭合词形（与 docrepo/provenance.go 同源）。
+// R-CTX-7 / #335/#336 结构化触发元数据 labels 闭合形态（与 docrepo/provenance.go 同源）。
 export const TRIGGER_LABEL_RULES = {
   'core/trigger-run': { re: /^[0-9]{1,18}$/, hint: '须纯数字 run 序号' },
   'core/trigger-event': { re: /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/, hint: '字母数字起，容 _ . : -' },
@@ -80,7 +80,7 @@ function escapeYAMLQuoted(v) {
   return String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 }
 
-// validateTriggerLabels 校验 labels 词形；越词返回错误数组（空=合法）。
+// validateTriggerLabels 校验 labels 形态；越词返回错误数组（空=合法）。
 export function validateTriggerLabels(labels) {
   const errs = []
   for (const [rawK, rawV] of Object.entries(labels || {})) {
@@ -88,7 +88,7 @@ export function validateTriggerLabels(labels) {
     const v = String(rawV ?? '').trim()
     if (!k || !v) continue
     if (!GENERIC_LABEL_KEY_RE.test(k)) {
-      errs.push(`label 键词形非法: ${JSON.stringify(k)}`)
+      errs.push(`label 键形态非法: ${JSON.stringify(k)}`)
       continue
     }
     if (/[\r\n]/.test(v)) {
@@ -97,7 +97,7 @@ export function validateTriggerLabels(labels) {
     }
     const rule = TRIGGER_LABEL_RULES[k]
     if (rule && !rule.re.test(v)) {
-      errs.push(`${k} 词形非法（${rule.hint}）: ${JSON.stringify(v)}`)
+      errs.push(`${k} 形态非法（${rule.hint}）: ${JSON.stringify(v)}`)
     }
   }
   return errs
@@ -404,7 +404,7 @@ export function parseCLIArgs(argv) {
     if (a === '--label' || a.startsWith('--label=')) {
       const kv = a === '--label' ? (argv[++i] || '') : a.slice('--label='.length)
       const eq = kv.indexOf('=')
-      if (eq <= 0) throw new Error(`--label 须为 k=v 词形: ${JSON.stringify(kv)}`)
+      if (eq <= 0) throw new Error(`--label 须为 k=v 形态: ${JSON.stringify(kv)}`)
       opts.labels[kv.slice(0, eq).trim()] = unquote(kv.slice(eq + 1))
       continue
     }
@@ -424,7 +424,7 @@ export function parseCLIArgs(argv) {
 export function runCLI(argv) {
   const opts = parseCLIArgs(argv)
   const cliErrs = validateTriggerLabels(opts.labels)
-  if (cliErrs.length > 0) throw new Error(`触发元数据词形非法: ${cliErrs.join('; ')}`)
+  if (cliErrs.length > 0) throw new Error(`触发元数据形态非法: ${cliErrs.join('; ')}`)
 
   const rel = (p) => path.relative(opts.root, p).split(path.sep).join('/')
   const files = opts.files.length > 0

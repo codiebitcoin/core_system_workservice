@@ -5,7 +5,7 @@ import { t, getLocale, setLocale, onLocaleChange, dictOf , ensureLocale } from '
 /* #260：EN 词典改为按需装载——测试先显式预载，再跑原有断言。 */
 await ensureLocale('en');
 
-test('zh 恒等：源词形直返（测试与降级双语义）', () => {
+test('zh 恒等：源形态直返（测试与降级双语义）', () => {
   setLocale('zh');
   assert.equal(t('任务中心'), '任务中心');
   assert.equal(t('Not in dict'), 'Not in dict');
@@ -24,7 +24,7 @@ test('en 缺译：诚实回退键本身', () => {
   setLocale('zh');
 });
 
-test('setLocale 未注册词形=忽略（不炸运行态）', () => {
+test('setLocale 未注册形态=忽略（不炸运行态）', () => {
   const before = getLocale();
   setLocale('fr');
   assert.equal(getLocale(), before);

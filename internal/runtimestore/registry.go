@@ -55,7 +55,7 @@ func Drivers() []string {
 
 func init() {
 	// 内置驱动注册（sqlite.go / memory.go 各自 init 同款范式——此处收口亦可，单点声明
-	// 便于「内置=sqlite|memory」的词形对账）。
+	// 便于「内置=sqlite|memory」的形态对账）。
 	Register("sqlite", openSQLite)
 	Register("memory", openMemory)
 }

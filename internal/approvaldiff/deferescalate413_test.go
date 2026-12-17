@@ -1,7 +1,7 @@
 // deferescalate413_test.go —— issue #413 第 2(b) 回归：同单 defer≥2 自动升级（换策略重入）。
 //   - 账面计数 <2 → 零升级（滤重 defer 原样保留）；
-//   - 计数 ≥2 且理由带 [zero-commit-gap] → 机械改 fix + [defer-escalate] 词形 + 账留痕；
-//   - 在途/handled 类 defer（无滤重词形）不升级；升级幂等（不叠加词形）。
+//   - 计数 ≥2 且理由带 [zero-commit-gap] → 机械改 fix + [defer-escalate] 形态 + 账留痕；
+//   - 在途/handled 类 defer（无滤重形态）不升级；升级幂等（不叠加形态）。
 package approvaldiff
 
 import (
@@ -23,7 +23,7 @@ func bumpLedgerN(t *testing.T, repo repository.Repository, n int) {
 	t.Helper()
 	for i := 0; i < n; i++ {
 		r, run := escalateTestRunner(repo, int64(41300+i))
-		run.Involved = "Repository/global/core_system_workservice#413" // 账键按子链锚词形
+		run.Involved = "Repository/global/core_system_workservice#413" // 账键按子流程锚形态
 		item := &planItem{Key: "413", Action: "defer", Reason: "在途收敛"}
 		item.Involved = "Repository/global/core_system_workservice#413"
 		if got := r.deferLedgerBump(context.Background(), run, item); got != i+1 {
@@ -34,7 +34,7 @@ func bumpLedgerN(t *testing.T, repo repository.Repository, n int) {
 
 func TestDeferEscalationBelowThresholdNoop(t *testing.T) {
 	repo := newMemPlanRepo()
-	bumpLedgerN(t, repo, 1) // 仅 1 拍搁置
+	bumpLedgerN(t, repo, 1) // 仅 1 轮搁置
 	r, run := escalateTestRunner(repo, 41399)
 	items := []planItem{{Key: "413", Action: "defer",
 		Reason:   "judge 已收敛稿未落码滤重：issue #413 近期修复链已 converged 但零 commit（run9(zero-commit-gap)）——[zero-commit-gap] 不重复下发",
@@ -49,7 +49,7 @@ func TestDeferEscalationBelowThresholdNoop(t *testing.T) {
 
 func TestDeferEscalationUpgradesRepeatedGap(t *testing.T) {
 	repo := newMemPlanRepo()
-	bumpLedgerN(t, repo, 2) // 两拍搁置在账
+	bumpLedgerN(t, repo, 2) // 两轮搁置在账
 	r, run := escalateTestRunner(repo, 41399)
 	items := []planItem{{Key: "413", Action: "defer",
 		Reason:   "judge 已收敛稿未落码滤重：issue #413 近期修复链已 converged 但零 commit（run9(zero-commit-gap)）——[zero-commit-gap] 不重复下发",
@@ -60,15 +60,15 @@ func TestDeferEscalationUpgradesRepeatedGap(t *testing.T) {
 	it := items[0]
 	if it.Action != "fix" || !strings.Contains(it.Reason, deferEscalateMarker) ||
 		!strings.Contains(it.Reason, "deferCount=2") {
-		t.Fatalf("升级词形不符: action=%s reason=%s", it.Action, it.Reason)
+		t.Fatalf("升级形态不符: action=%s reason=%s", it.Action, it.Reason)
 	}
 	// 账文档留 escalated 行（issue 状态记录双面可见）
 	obj, err := repo.Get(context.Background(), "DocumentDiff", "global",
 		"inneragent-defer-ledger-repository-global-core-system-workservice-413-413")
 	if err != nil || !strings.Contains(string(obj.Content), "escalated: run41399") {
-		t.Fatalf("升级留痕未落账: err=%v", err)
+		t.Fatalf("升级留痕未入库: err=%v", err)
 	}
-	// 幂等：已带升级词形的项不重复改写
+	// 幂等：已带升级形态的项不重复改写
 	reason := it.Reason
 	if n := r.guardDeferEscalation(context.Background(), run, items, "core_system_workservice"); n != 0 ||
 		items[0].Reason != reason {

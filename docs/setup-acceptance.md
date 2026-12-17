@@ -8,7 +8,7 @@
 
 ## 前置
 - 干净机器（或清空 `/srv/cored`），docker 可用。
-- 若是「真执行」验收，部署需带 `--install-exec=docker` 且挂载 `/var/run/docker.sock`。
+- 若是「实际执行」验收，部署需带 `--install-exec=docker` 且挂载 `/var/run/docker.sock`。
 
 ## 步骤与判据
 
@@ -19,7 +19,7 @@
 | ③ | 第 2 步「解析指南」 | 一段人话总结 + 4–8 条动词开头的落地步骤；追问恰好两问 | 通 |
 | ④ | 第 3 步选目标与规模 | 选项具体可点；未选齐时「下一步」不可点 | 通 |
 | ⑤ | 第 4 步「推荐组件」 | 每个组件都有：可拉取的镜像、容器内端口、宿主端口（且未占用）、卷、健康路径；页面可就地改 | 未通（#240） |
-| ⑥ | 点「提交安装」 | 头部显示执行模式（模拟/真执行）；真执行时步骤 `mock=false` 且 result 是真实命令输出 | 未通（#241） |
+| ⑥ | 点「提交安装」 | 头部显示执行模式（模拟/实际执行）；实际执行时步骤 `mock=false` 且 result 是真实命令输出 | 未通（#241） |
 | ⑦ | 装完 | `curl :36711/v1/version` 有版本；`#/home` 可打开；`#/chat` 发一句话能进 `#/session/<id>` 并拿到回复 | 部分（本系统自身未由页面装出：#243） |
 | ⑧ | 故意失败一次（镜像不存在/端口占用） | 失败步标红 + lastError 原文；已起的容器被回滚（页面显示「已回滚 N 项（容器 X / 镜像 Y）」）；有「重试这一步」；run history 有 rollback 行 | 已实现（#242；单测覆盖，真机 docker 待复验） |
 | ⑨ | 装完看 `#/workflows` | 有 `default-task` 的安装 run（involved=Task/global/install-*），可点进详情看相位历史 | 通（#237） |
@@ -38,7 +38,7 @@
 
 ## 证据 · 2026-12-02（commit 7206f2b 部署，<部署主机IP>）
 
-- ①-④ 通过；页头固定显示「执行模式：真执行（Docker Engine API）」（#241 落地：`/v1/setup/state`
+- ①-④ 通过；页头固定显示「执行模式：实际执行（Docker Engine API）」（#241 落地：`/v1/setup/state`
   返回 `execMode=docker/execReady=true`）。
 - ⑤ 通过（#240 落地）：推荐条目带 `containerPort`、`healthPath`、`volumes`、`command`，
   逐项标「镜像可拉取」；nginx 的 80/443 被占被自动剔除并给出人话提示；「组件参数」可就地改 JSON

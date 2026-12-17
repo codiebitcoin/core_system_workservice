@@ -236,7 +236,7 @@ func TestBuiltinAdminIsSnapshotObject(t *testing.T) {
 	if len(admin.Permissions) != 1 || admin.Permissions[0].Scope != "*" || len(admin.Permissions[0].Actions) != 1 || admin.Permissions[0].Actions[0] != "*" {
 		t.Fatalf("内置 admin 授权面应为 */*: %+v", admin.Permissions)
 	}
-	// 断言词形两可（role/global/admin / global/admin）同路径命中快照对象：
+	// 断言形态两可（role/global/admin / global/admin）同路径命中快照对象：
 	// 对象域（系统/实例/保留值）、资源域串、任意未注册域全域放行——放行依据=快照条目。
 	for _, domain := range []string{"developer-system", "developer-system/i1", "global", "builtin", "ops/onedev-ci", "任意未注册域"} {
 		for _, ref := range []string{"role/" + DefaultAdmin, DefaultAdmin} {
@@ -259,7 +259,7 @@ func TestBuiltinAdminIsSnapshotObject(t *testing.T) {
 }
 
 // TestExplicitAdminDocWinsOverSeed（#455）：文档面显式提供 admin 对象=以文档面为准（seed
-// 让位，对象唯一性）——部署面 global/roles/admin.yaml 词形（metadata.name=admin）与其
+// 让位，对象唯一性）——部署面 global/roles/admin.yaml 形态（metadata.name=admin）与其
 // 自定义授权条目照常生效，seed 不复制出第二份 admin。
 func TestExplicitAdminDocWinsOverSeed(t *testing.T) {
 	s := &System{}
@@ -276,15 +276,15 @@ spec:
 		t.Fatalf("显式 admin 对象装载应成功: %v", err)
 	}
 	snap := s.Snapshot()
-	// #472：短名 admin 规整为内置键——快照键=global/admin（断言与键同词形，键劈叉即判定脱靶）。
+	// #472：短名 admin 规整为内置键——快照键=global/admin（断言与键同形态，键劈叉即判定脱靶）。
 	if len(snap.Roles) != 1 || snap.Roles[DefaultAdmin] == nil || snap.Roles["admin"] != nil {
-		t.Fatalf("显式在册=无 seed 复制（唯一 admin 对象，键=规整词形）: %v", snap.Roles)
+		t.Fatalf("显式在册=无 seed 复制（唯一 admin 对象，键=规整形态）: %v", snap.Roles)
 	}
 	if !snap.Roles[DefaultAdmin].HoldsOn("agent/core-headless") || len(snap.Roles[DefaultAdmin].Permissions) != 2 {
 		t.Fatalf("文档面授权面应原样生效: %+v", snap.Roles[DefaultAdmin])
 	}
 	// 文档面授权照常判定（文档面为准=权限面可运营，不回退内置全权）。
-	// 断言词形两可：短名 role/admin（#472 规整）与内置词形 global/admin 同键命中。
+	// 断言形态两可：短名 role/admin（#472 规整）与内置形态 global/admin 同键命中。
 	if err := s.Check(Subject{User: "u", Roles: []string{"role/admin"}}, "global", "write", ByRole); err != nil {
 		t.Fatalf("显式 admin 命中应放行: %v", err)
 	}

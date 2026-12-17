@@ -2,7 +2,7 @@
 //
 // RunLog.OnCircuitBroken 钩子（引擎锁内收集、锁外回调）→ eventpub.PublishAs 主干发布：
 // type=Escalate、involved=Workflow/<scope>/<name>（CircuitBreakNote.Involved——绝不用 run
-// 子链词形）、level=warn、dedup=circuit-broken:<workflow>:<generation>（同代次引擎只回调
+// 子流程形态）、level=warn、dedup=circuit-broken:<workflow>:<generation>（同代次引擎只回调
 // 一次+事件账 dedup 双保险；复断=换代重报）。发布失败=非权威 stderr 可见，不翻转抑制语义
 // （熔断事实在 run history circuit-broken 轨迹行+runs 查询面 circuitBroken 计数权威在案）。
 package main

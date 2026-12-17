@@ -60,7 +60,7 @@ func TestChromeGateRespectsCtxCancel(t *testing.T) {
 }
 
 func TestMaxChromeFromScheme(t *testing.T) {
-	// 2026-12-17 用户令「没有 env 不读 env」：上限词形=scheme runtime.pageAudit.maxChrome。
+	// 2026-12-17 用户令「没有 env 不读 env」：上限形态=scheme runtime.pageAudit.maxChrome。
 	mk := func(v any) *scheme.Scheme {
 		s := &scheme.Scheme{}
 		s.Spec.Runtime = map[string]any{"pageAudit": map[string]any{"maxChrome": v}}
@@ -70,7 +70,7 @@ func TestMaxChromeFromScheme(t *testing.T) {
 	if n := maxChromeFromScheme(); n != 4 {
 		t.Fatalf("声明=4 解析得 %d", n)
 	}
-	ApplyScheme(mk(0)) // ≤0 词形非法=落缺省
+	ApplyScheme(mk(0)) // ≤0 形态非法=落缺省
 	if n := maxChromeFromScheme(); n != defaultMaxChrome {
 		t.Fatalf("非法声明应落缺省，得 %d", n)
 	}

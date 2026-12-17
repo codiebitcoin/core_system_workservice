@@ -124,7 +124,7 @@ func TestRestartAcceptedWithSnapshotAndTrace(t *testing.T) {
 	}
 	for _, hrow := range runs.history {
 		if hrow.on != "config-restart" {
-			t.Fatalf("留痕 on 词形应=config-restart，得 %q", hrow.on)
+			t.Fatalf("留痕 on 形态应=config-restart，得 %q", hrow.on)
 		}
 		if !contains(hrow.note, "Actor=admin-op") {
 			t.Fatalf("留痕应带 Actor=admin-op：%q", hrow.note)
@@ -133,7 +133,7 @@ func TestRestartAcceptedWithSnapshotAndTrace(t *testing.T) {
 	select {
 	case got := <-shutdownGot:
 		if got != "console:scheme-save" {
-			t.Fatalf("shutdown 应收到因由词，得 %q", got)
+			t.Fatalf("shutdown 应收到原因词，得 %q", got)
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("shutdown 未被触发（异步退出段缺席）")
@@ -154,7 +154,7 @@ func TestRestartPreflightGetZeroSideEffect(t *testing.T) {
 	var body map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &body)
 	if body["runningRuns"] != float64(1) || body["supervised"] != true {
-		t.Fatalf("预读词形不符：%v", body)
+		t.Fatalf("预读形态不符：%v", body)
 	}
 	if len(runs.history) != 0 {
 		t.Fatal("GET 预读零副作用（不落留痕）")

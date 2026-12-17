@@ -1,6 +1,6 @@
 // Package jev —— connectops-jev：判定域 OpsConnector（2026-11-28 用户裁定「judge要支持
 // connectOps到jev来做判断，默认connectOpsJev。还是一样的习惯」——workflow.md §1.3 判断分叉
-// 判定域缺省词形）。
+// 判定域缺省形态）。
 //
 // 职责：workflow 分叉的判定通路——judge 节点声明 unit=connectops + connector=connectops-jev
 // + op=judge 时，ops 桥经本连接器调判定端点，result JSON 的 decision 字段=判断词
@@ -31,7 +31,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/connectors"
 )
 
-// TypeName 注册名（=ConnectorOps 对象名 connectops-jev——2026-11-28 用户裁定缺省词形）。
+// TypeName 注册名（=ConnectorOps 对象名 connectops-jev——2026-11-28 用户裁定缺省形态）。
 const TypeName = "connectops-jev"
 
 // Version 实现版本（协议演进只加不改）。
@@ -64,7 +64,7 @@ func (c *Connector) SetSecretStore(s connectors.SecretStore) {
 }
 
 // token 凭据解析单点：secretRef 声明面引用优先（ResolveSecret 前缀闸），缺席才回退
-// tokenEnv 兼容降级（R-ENG-15 禁 env 直读配置——env 词形保留仅为存量声明兼容，缺口显式）。
+// tokenEnv 兼容降级（R-ENG-15 禁 env 直读配置——env 形态保留仅为存量声明兼容，缺口显式）。
 func (c *Connector) token() (string, error) {
 	c.mu.Lock()
 	cfg := c.cfg
@@ -115,7 +115,7 @@ func (c *Connector) Version() string { return Version }
 // Ops op 集（judge=判定 op——result.decision 即判断词）。
 func (c *Connector) Ops() []string { return []string{"judge"} }
 
-// ApplyConfig registry 可配置契约（ConnectorOps spec.config 声明值注入——并发安全原子换装）。
+// ApplyConfig registry 可配置契约（ConnectorOps spec.config 声明值注入——并发安全原子替换部署）。
 func (c *Connector) ApplyConfig(raw []byte) error {
 	var cfg Config
 	if len(raw) > 0 {

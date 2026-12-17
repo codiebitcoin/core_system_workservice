@@ -1,7 +1,7 @@
 // inner_judge231_test.go —— issue #231 inner judge 守卫判据：独立 per-call 超时（scheme
 // runtime.innerJudge.timeout 声明可收紧——2026-12-17 用户令「没有 env 不读 env」，测试
 // 收紧改走 SetScheme 声明注入）+ 超时 Escalate error 事件
-// （dedupKey=inner-judge-timeout:<run>:<attempt>）+ 新 context 重试一次后收敛失败词形。
+// （dedupKey=inner-judge-timeout:<run>:<attempt>）+ 新 context 重试一次后收敛失败形态。
 package approvaldiff
 
 import (
@@ -24,7 +24,7 @@ func (s *memEventSink) Publish(e *eventbus.Event) error {
 	return nil
 }
 
-// withInnerJudgeTimeout scheme 声明注入（runtime.innerJudge.timeout——env 词形作废后的
+// withInnerJudgeTimeout scheme 声明注入（runtime.innerJudge.timeout——env 形态作废后的
 // 测试收紧单点；Cleanup 归 nil 防跨用例泄漏）。
 func withInnerJudgeTimeout(t *testing.T, d time.Duration) {
 	t.Helper()
@@ -51,7 +51,7 @@ func TestJudgeChatGuardedTimesOutAndEscalates(t *testing.T) {
 	out := g.judgeChatGuarded(context.Background(), 42, cfg, "sys", "user", "user")
 	elapsed := time.Since(start)
 	if !strings.Contains(out, "inner judge") || !strings.Contains(out, "独立超时") {
-		t.Fatalf("终态应为失败词形（不编造判决）：%s", out)
+		t.Fatalf("终态应为失败形态（不编造判决）：%s", out)
 	}
 	if elapsed >= 2*time.Second {
 		t.Fatalf("独立超时应收敛（两次 150ms + 少许开销），实际 %s", elapsed)
@@ -62,7 +62,7 @@ func TestJudgeChatGuardedTimesOutAndEscalates(t *testing.T) {
 	for i, want := range []string{"inner-judge-timeout:42:1", "inner-judge-timeout:42:2"} {
 		e := sink.events[i]
 		if e.DedupKey != want || e.Level != "error" || e.Type != "Escalate" {
-			t.Fatalf("事件 %d 词形不符（want dedup=%s）：%+v", i, want, e)
+			t.Fatalf("事件 %d 形态不符（want dedup=%s）：%+v", i, want, e)
 		}
 	}
 }
@@ -71,7 +71,7 @@ func TestInnerJudgeTimeoutParsing(t *testing.T) {
 	g := &Generator{}
 	withInnerJudgeTimeout(t, 3*time.Second)
 	if got := g.innerJudgeTimeout(); got != 3*time.Second {
-		t.Fatalf("scheme 声明词形应生效: %s", got)
+		t.Fatalf("scheme 声明形态应生效: %s", got)
 	}
 	SetScheme(nil) // 声明缺席=显式注入下一级
 	g.InnerJudgeTimeout = 90 * time.Second
@@ -84,7 +84,7 @@ func TestInnerJudgeTimeoutParsing(t *testing.T) {
 	}
 }
 
-// TestChatErrWordformUnchanged 既有 chat 消费方词形不翻——chatErr 重构后 chat 包装词形同源。
+// TestChatErrWordformUnchanged 既有 chat 消费方形态不翻——chatErr 重构后 chat 包装形态同源。
 func TestChatErrWordformUnchanged(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusBadGateway)
@@ -95,6 +95,6 @@ func TestChatErrWordformUnchanged(t *testing.T) {
 	cfg := providerCfg{BaseURL: srv.URL, Model: "stub"}
 	out := g.chat(context.Background(), cfg, "m", "s", "u")
 	if !strings.Contains(out, "LLM 调用失败") {
-		t.Fatalf("chat 失败词形应保持：%s", out)
+		t.Fatalf("chat 失败形态应保持：%s", out)
 	}
 }

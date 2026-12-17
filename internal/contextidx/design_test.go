@@ -148,7 +148,7 @@ func TestBuildDesignDocsFindAndAssemble(t *testing.T) {
 		t.Fatalf("R-ENG-7「800 行」未切进索引关键词（find 零正文扫描红线）: %v", d.Keywords)
 	}
 	if !hasChunk([]ChunkRef{{Name: d.Name}}, "rule/rule_eng.md") {
-		t.Fatal("name 词形非仓内路径")
+		t.Fatal("name 形态非仓内路径")
 	}
 
 	// 验收①：800 行关键词检索 → rule_eng.md 第一名。
@@ -171,7 +171,7 @@ func TestBuildDesignDocsFindAndAssemble(t *testing.T) {
 		t.Fatalf("装配器 Rules 段缺设计文档锚: %+v", pack.Rules)
 	}
 	if !strings.Contains(pack.Prompt, "rule_eng.md") {
-		t.Fatalf("装配 prompt 未含规则锚词形: %s", pack.Prompt)
+		t.Fatalf("装配 prompt 未含规则锚形态: %s", pack.Prompt)
 	}
 }
 

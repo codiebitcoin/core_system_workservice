@@ -8,7 +8,7 @@ import {
   taskRefRoute, taskIssueUrl, taskRelatedHtml, render,
 } from '../src/screens/tasks.js';
 
-const LIVE_WALL = 'V 批 22/22 销项完成：core_system_workservice agent/concept-visibility 三提交（495d366 V 批全量 / b177997 merge 57e718a S 批 / f349675 index 清理）待合并队列落地；web npm test 70 pass 0 fail；Playwright 活体 16/16 pass 0 pageerror；Verify 通过（R-TYPE-3 verdict:pass）；落地需合并 agent/concept-visibility→main 并重建 cored 后端只读面才生效';
+const LIVE_WALL = 'V 批 22/22 销项完成：core_system_workservice agent/concept-visibility 三提交（495d366 V 批全量 / b177997 merge 57e718a S 批 / f349675 index 清理）待合并队列落地；web npm test 70 pass 0 fail；Playwright 实际 16/16 pass 0 pageerror；Verify 通过（R-TYPE-3 verdict:pass）；落地需合并 agent/concept-visibility→main 并重建 cored 后端只读面才生效';
 
 test('#144 人话小结：一句人话从 status 投影，机器账流水不进主视图', () => {
   const s = lastActionSummary({ status: { phase: 'done', lastAction: LIVE_WALL } });
@@ -18,7 +18,7 @@ test('#144 人话小结：一句人话从 status 投影，机器账流水不进�
   assert.ok(!s.includes('pageerror'), '测试明细不进小结');
   assert.ok(s.length < 40, '小结是一句人话，不成墙');
   assert.equal(lastActionSummary({ status: {} }), '暂无进展');
-  assert.equal(lastActionSummary({ status: { lastAction: '拉起中（spawn）' } }), '拉起中（spawn）', '短动作原样保真');
+  assert.equal(lastActionSummary({ status: { lastAction: '启动中（spawn）' } }), '启动中（spawn）', '短动作原样保真');
 });
 
 test('#144 结构化账：提交/测试/验收/待办分节，commit sha 可点深链', () => {

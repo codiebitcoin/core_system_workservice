@@ -1,4 +1,4 @@
-// issue390_auditauth_test.go —— #390：resolveAuditAuth 优先级与 bootstrap 缺省词形。
+// issue390_auditauth_test.go —— #390：resolveAuditAuth 优先级与 bootstrap 缺省形态。
 package main
 
 import (
@@ -37,26 +37,26 @@ func Test390ResolveAuditAuthPriority(t *testing.T) {
 		t.Fatalf("authSecret 解析失败: %v", err)
 	}
 	if in.AuthCookie != "core_token=from-secret" {
-		t.Fatalf("authSecret 词形不符: %q", in.AuthCookie)
+		t.Fatalf("authSecret 形态不符: %q", in.AuthCookie)
 	}
 
-	// ③ auditAuth.tokenRef 引用式（#390 新词形）。
+	// ③ auditAuth.tokenRef 引用式（#390 新形态）。
 	in = pageaudit.Input{AuditAuth: &pageaudit.AuditAuthSpec{TokenRef: "secret:page-audit/console-token"}}
 	if err := resolveAuditAuth(&in, deps); err != nil {
 		t.Fatalf("auditAuth.tokenRef 解析失败: %v", err)
 	}
 	if in.AuthCookie != "core_token=from-secret" {
-		t.Fatalf("tokenRef 词形不符: %q", in.AuthCookie)
+		t.Fatalf("tokenRef 形态不符: %q", in.AuthCookie)
 	}
 
-	// ③b tokenRef 解析裸 token → 组 core_token cookie 词形。
+	// ③b tokenRef 解析裸 token → 组 core_token cookie 形态。
 	store2 := mapStore{"raw/tok": "raw-boot-tok"}
 	in = pageaudit.Input{AuditAuth: &pageaudit.AuditAuthSpec{TokenRef: "secret:raw/tok"}}
 	if err := resolveAuditAuth(&in, builtinDeps{Secrets: store2}); err != nil {
 		t.Fatalf("裸 token 解析失败: %v", err)
 	}
 	if in.AuthCookie != "core_token=raw-boot-tok" {
-		t.Fatalf("裸 token 应组 cookie 词形: %q", in.AuthCookie)
+		t.Fatalf("裸 token 应组 cookie 形态: %q", in.AuthCookie)
 	}
 
 	// ④ 缺省=运行实例自身 bootstrap token。

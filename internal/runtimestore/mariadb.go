@@ -3,10 +3,10 @@
 // （runtimestore.Store）同语义：追加幂等（INSERT IGNORE）、可演化 upsert（REPLACE INTO）、
 // 序号续接、DeleteWorkflowHistory/DeleteRun/PurgeTerminalRuns 全通。差异：
 //   - 连接：go-sql-driver/mysql；
-//   - DDL 显式 MariaDB 词形；流水表主键=Go 侧序号直投（BIGINT PK，非自增——与 sqlite
+//   - DDL 显式 MariaDB 形态；流水表主键=Go 侧序号直投（BIGINT PK，非自增——与 sqlite
 //     INTEGER PRIMARY KEY 同语义）；
 //   - rowid：rt_intake_sessions 显式自增 id 列（AUTO_INCREMENT 副键——sqlite rowid 的
-//     落库序语义对齐；REPLACE 删旧插新 id 重排，与 sqlite REPLACE 语义一致，游标分页
+//     入库序语义对齐；REPLACE 删旧插新 id 重排，与 sqlite REPLACE 语义一致，游标分页
 //     口径不变）；
 //   - 单写者：连接池=1（Go 侧串行队列同口径；InnoDB 行锁兜底跨进程残余并发）。
 package runtimestore
@@ -42,7 +42,7 @@ func openMariaDB(dsn string) (Store, error) {
 	return s, nil
 }
 
-// migrateMariaDB 幂等建表（MariaDB 词形——与 sqlite migrate 同表族同列集）。
+// migrateMariaDB 幂等建表（MariaDB 形态——与 sqlite migrate 同表族同列集）。
 func (s *SQLiteStore) migrateMariaDB() error {
 	const ddl = `
 CREATE TABLE IF NOT EXISTS rt_trigger_records (
@@ -202,7 +202,7 @@ CREATE TABLE IF NOT EXISTS rt_timer_states (
 	}
 	// 既有 DB 无损升列（issue #348——与 sqlite migrate 同构、幂等；1060 duplicate column
 	// 容忍，历史行 title 缺省空串=未回填，读侧零值诚实投影不回填写面）。
-	// 口径：后续每给 sqlite migrate 的升列清单追加一项，须同步在此登记 MariaDB 词形
+	// 口径：后续每给 sqlite migrate 的升列清单追加一项，须同步在此登记 MariaDB 形态
 	// （VARCHAR(1024)≈TEXT 定长安全上界；DEFAULT 与 sqlite 同值）。
 	for _, col := range []struct{ table, name, ddl string }{
 		{"rt_run_records", "title", `ALTER TABLE rt_run_records ADD COLUMN title VARCHAR(1024) NOT NULL DEFAULT ''`},

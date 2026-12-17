@@ -6,7 +6,7 @@
  * 列表 chip 有界 ≤24）——语义移植旧 console-md.js（代码全部重写）。
  * 裸 YAML 转储恒为折叠次级（rawDisclosure——首屏禁裸转储）。
  * 2026-11-27 D11：代码块头横幅（语言标签|缺省「代码块」+复制+自动换行）——上游 ui-primitives
- * CodeBlock/CodeToolbar 词形；复制/换行走类名事件委托（chat.js 屏侧绑定），零 data:* 注入面。 */
+ * CodeBlock/CodeToolbar 形态；复制/换行走类名事件委托（chat.js 屏侧绑定），零 data:* 注入面。 */
 
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
@@ -21,7 +21,7 @@ marked.setOptions({ gfm: true, breaks: true, async: false });
 const PURIFY_CFG = {
   ALLOWED_TAGS: ['a', 'p', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'figure', 'figcaption',
     'blockquote', 'pre', 'code', 'em', 'strong', 'del', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'span', 'img', 'button'],
-  ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'type', 'class', 'target', 'rel'], // class 放行=组件词形（md-tbl/md-code-block/md-h…）不被剥——R-UX-17 渲染组件化前提
+  ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'type', 'class', 'target', 'rel'], // class 放行=组件形态（md-tbl/md-code-block/md-h…）不被剥——R-UX-17 渲染组件化前提
   ALLOW_DATA_ATTR: false,
   // URI 白名单沿用 DOMPurify 默认（http(s)/mailto/相对——javascript:/data: 默认已封）。
 };
@@ -51,7 +51,7 @@ export function mdCodeBlock(text, lang) {
     '<pre class="md-pre"><code>' + esc(String(text == null ? '' : text)) + '</code></pre></div>';
 }
 
-/** marked 15 renderer.code 覆写（token 词形 {text, lang}）。 */
+/** marked 15 renderer.code 覆写（token 形态 {text, lang}）。 */
 marked.use({
   renderer: {
     code(tok) {
@@ -59,7 +59,7 @@ marked.use({
       return mdCodeBlock(t.text, t.lang);
     },
     /* 表格覆写（2026-12-17 用户裁决：转录表格必须走 md-tbl 组件——width:100% 跟随 parent，
-     * 不再落 marked 默认裸 <table>（裸表窄缩不自适应，实测 95px/610px））。token 词形
+     * 不再落 marked 默认裸 <table>（裸表窄缩不自适应，实测 95px/610px））。token 形态
      * {header:[{text}], rows:[[{text}]]}；文本经 inline(esc()) 转义，与手写表通道同口径。 */
     /* 链接（2026-12-17「页面打开」批）：外链=新开页（target=_blank，页面打开类型）；
      * 内部 #/ 路由走默认 a（data-go/同源跳转不受影响）。 */
@@ -89,7 +89,7 @@ marked.use({
   },
 });
 
-/* ---------- 行内格式（minimalRender 用——输入恒为已转义文本，只做词形包装） ---------- */
+/* ---------- 行内格式（minimalRender 用——输入恒为已转义文本，只做形态包装） ---------- */
 function inline(s) {
   let out = String(s)
     .replace(/`([^`]+)`/g, '<code class="md-code">$1</code>')
@@ -215,7 +215,7 @@ export function renderMarkdown(src, resolveRef, { codeBlocks = false } = {}) {
       } } : undefined);
     } catch { raw = ''; }
     const clean = codeBlocks ? sanitizeWithCodeBlocks(raw) : sanitizeHtml(raw);
-    return clean || minimalRender(s); // 全滤空=降级纯转义（词形不丢）
+    return clean || minimalRender(s); // 全滤空=降级纯转义（形态不丢）
   }
   return minimalRender(s);
 }
@@ -307,15 +307,15 @@ function inlineCardHtml(key, v) {
     '</div><div class="md-card-v">' + inlineVal(v) + '</div></div>';
 }
 
-/** YAML → 字段卡 HTML（解析失败/空=空串——调用方显式空态词形）。
- * opts.flat（#143 对象页详情弹窗）：紧凑行卡+子键拍平同行（metadata 一行 name+scope+rv）；
+/** YAML → 字段卡 HTML（解析失败/空=空串——调用方显式空态形态）。
+ * opts.flat（#143 对象页详情弹窗）：紧凑行卡+子键轮平同行（metadata 一行 name+scope+rv）；
  * 默认形态不变（editor 正文辅助视图等调用点零影响）。 */
 export function yamlToCards(src, opts) {
   const tree = loadYaml(src);
   if (!tree || !Object.keys(tree).length) return '';
   const keys = Object.keys(tree);
   if (opts && opts.flat) {
-    // 拍平单键包裹（顶层仅 metadata → metadata.name 行卡直接叫 name，少一层重复标题）。
+    // 轮平单键包裹（顶层仅 metadata → metadata.name 行卡直接叫 name，少一层重复标题）。
     const flat = keys.length === 1 && tree[keys[0]] && typeof tree[keys[0]] === 'object' &&
       !Array.isArray(tree[keys[0]]) ? tree[keys[0]] : tree;
     return Object.keys(flat).map((k) => inlineCardHtml(k, flat[k])).join('');

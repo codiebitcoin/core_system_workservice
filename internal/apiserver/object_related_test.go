@@ -30,7 +30,7 @@ status:
 `)
 	row := taskRowOf("impl-issue-16", "global", 7, raw)
 	if row.Spec.Agent != "core-headless" || row.Agent != "core-headless" {
-		t.Fatalf("spec.agent 顶层/嵌套双词形均需回投：%+v", row)
+		t.Fatalf("spec.agent 顶层/嵌套双形态均需回投：%+v", row)
 	}
 	if len(row.Spec.OwnerRefs) != 2 || row.OwnerRefs[0] != "global/core-headless" {
 		t.Fatalf("ownerRefs（metadata+spec 归一）需回投：%+v", row.OwnerRefs)

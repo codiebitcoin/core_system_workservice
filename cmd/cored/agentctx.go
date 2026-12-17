@@ -33,7 +33,7 @@ type agentCtxAssembler struct {
 	// (provider, use-case key) → 模板正文；命中即优先于 legacy skills 注入段。
 	ptmpl func(provider, key string) (string, bool)
 	// #335 缺口 1 记忆降权对账面（可 nil=零翻转）：rule-gap 提案合入目标文档后，
-	// 读目标文档核对已承载条款，自动从记忆注入面降权移除，避免每拍重学。
+	// 读目标文档核对已承载条款，自动从记忆注入面降权移除，避免每轮重学。
 	lessonDocRepo string
 	lessonDocs    lessongap.DocReader
 	// memCfg 完全体记忆方案热读面（可 nil=basic 缺省 k=8）——MemoryScheme mode=full 时
@@ -67,7 +67,7 @@ func newAgentCtxAssembler(ix *contextidx.Index, repo repository.Repository, sch 
 	a := &agentCtxAssembler{ix: ix, sch: sch}
 	if mf, ok := repo.(memoryFetcher); ok && mf != nil {
 		// #217（2026-12-01 用户令「读取记忆部分」修复）：账尾 20 读 + **按 involved 仓库过滤**
-		// ——同仓记忆优先注入，跨仓噪声不占注入位（Resource 词形=<repo>/<path>）。
+		// ——同仓记忆优先注入，跨仓噪声不占注入位（Resource 形态=<repo>/<path>）。
 		// #334：单 run 记忆条数上限 10→5，且 lessons 跨行语义 collapse（同义只留首条+
 		// repeat 计数可见）——meta 教训不再反复复读污染任务上下文。
 		a.mem = func(involved string) []contextidx.MemoryItem {
@@ -110,9 +110,9 @@ func newAgentCtxAssembler(ix *contextidx.Index, repo repository.Repository, sch 
 	return a
 }
 
-// repoKeyOfInvolved involved 词形 → repo 键（Repository/<scope>/<repo>[#n] → <repo>；
+// repoKeyOfInvolved involved 形态 → repo 键（Repository/<scope>/<repo>[#n] → <repo>；
 // scope=global/builtin 两词域都认——与 service 桥 repoNameOfRef 同构取末段；
-// #217 改动账聚合键——与 SessionWriteback.RepoOf 同词域）。非 Repository 词形=空。
+// #217 改动账聚合键——与 SessionWriteback.RepoOf 同词域）。非 Repository 形态=空。
 func repoKeyOfInvolved(involved string) string {
 	if involved == "" || !strings.HasPrefix(involved, "Repository/") {
 		return ""
@@ -128,7 +128,7 @@ func repoKeyOfInvolved(involved string) string {
 	return strings.TrimSpace(tail)
 }
 
-// deriveDocTypes ③ docType 判别：文本中出现已知 kind/docType 词形即纳入（词表=scheme kind
+// deriveDocTypes ③ docType 判别：文本中出现已知 kind/docType 形态即纳入（词表=scheme kind
 // 与运行时文档族并集的子集——机读化留待 scheme docTypes 映射表，#198 验收后接线）。
 func deriveDocTypes(text string) []string {
 	t := " " + strings.ToLower(text) + " "
@@ -166,7 +166,7 @@ func (a *agentCtxAssembler) assembleK() int {
 	return 8
 }
 
-// Pack 一次装配 → payload 词形（nil=装配缺席零翻转）。
+// Pack 一次装配 → payload 形态（nil=装配缺席零翻转）。
 // 六维（2026-11-30 用户令扩展）：①tagSig 检索 ②缓存 ③docType 概念 ④记忆召回
 // ⑤规则文档 ⑥全局工具+Provider/ConnectorOps index+设计文档 ref（执行 agent 知道
 // 有什么工具可用、哪些系统在册、设计文档在哪）。
@@ -376,7 +376,7 @@ func (a *agentCtxAssembler) Pack(involved, contextText string) map[string]any {
 	}
 }
 
-// globalToolsIndex ⑥ 全局工具目录词形（sessiontools 单一真相源；"名：描述"行）。
+// globalToolsIndex ⑥ 全局工具目录形态（sessiontools 单一真相源；"名：描述"行）。
 func globalToolsIndex() []string {
 	rows := sessiontools.GlobalReadOnlyTools()
 	out := make([]string, 0, len(rows))
@@ -503,7 +503,7 @@ func relevantDesignRefs(ix *contextidx.Index, query string, tags []string, k int
 	return out
 }
 
-// skillTopicGroups #334 任务/技能主题词表（scheme refTags 词形的最小通用映射：不硬编码技能名；
+// skillTopicGroups #334 任务/技能主题词表（scheme refTags 形态的最小通用映射：不硬编码技能名；
 // 新增主题=加一行，不改装配代码分支）。
 var skillTopicGroups = map[string][]string{
 	"bugfix":       {"fix", "bug", "修复", "缺陷", "perf", "性能", "panic"},

@@ -6,7 +6,7 @@ import (
 )
 
 // TestJudgeOnlyVisibility proposal judge-run-visibility：spec.runtime.runGovernance.
-// judgeOnlyVisibility 词形解析与收起语义单点（JudgeOnlyCollapse）。
+// judgeOnlyVisibility 形态解析与收起语义单点（JudgeOnlyCollapse）。
 func TestJudgeOnlyVisibility(t *testing.T) {
 	mk := func(rt map[string]any) *Scheme {
 		s := &Scheme{}
@@ -31,10 +31,10 @@ func TestJudgeOnlyVisibility(t *testing.T) {
 			t.Fatalf("default-visible 不应收起")
 		}
 	})
-	t.Run("残缺词形=fail-open 保留记录", func(t *testing.T) {
+	t.Run("残缺形态=fail-open 保留记录", func(t *testing.T) {
 		c := mk(map[string]any{"runGovernance": map[string]any{"judgeOnlyVisibility": "banana"}}).RunGovernance()
 		if c.JudgeOnlyCollapse() {
-			t.Fatalf("残缺词形应 fail-open 不收起")
+			t.Fatalf("残缺形态应 fail-open 不收起")
 		}
 		if c.JudgeOnlyVisibility != "banana" {
 			t.Fatalf("声明原词应原样随行（读面判语义）：vis=%q", c.JudgeOnlyVisibility)
@@ -55,7 +55,7 @@ func TestJudgeOnlyVisibility(t *testing.T) {
 			t.Fatalf("同段共存应互不牵连：%+v", c)
 		}
 	})
-	t.Run("nil scheme=env 兜底缺省照旧（本字段无 env 词形）", func(t *testing.T) {
+	t.Run("nil scheme=env 兜底缺省照旧（本字段无 env 形态）", func(t *testing.T) {
 		var s *Scheme
 		c := s.RunGovernance()
 		if !c.JudgeOnlyCollapse() {

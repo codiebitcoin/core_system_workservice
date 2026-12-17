@@ -50,7 +50,7 @@ test('#36 缺译诚实账：missingKeys 与 en.json 单源对照，缺多少报�
   tctx.diagnostic(`#36 诚实账：屏内字面中文键 ${keys.length} 条，已翻 ${keys.length - missing.length} 条，缺译 ${missing.length} 条（回退中文键本身）`);
 });
 
-test('#36 缺译回退语义：命中即译，缺译/未注册词形回退键本身', () => {
+test('#36 缺译回退语义：命中即译，缺译/未注册形态回退键本身', () => {
   setLocale('en');
   try {
     assert.equal(t('文档修改'), 'Document edits');

@@ -1,5 +1,5 @@
 // selfloop_autostart_test.go —— issue #165：自循环启动自检的「已有活会话」判据——
-// service session 不算自循环（验收 3）、跨重启陈旧心跳不算活、瞬时回执算已拉起。
+// service session 不算自循环（验收 3）、跨重启陈旧心跳不算活、瞬时回执算已启动。
 package main
 
 import (
@@ -35,7 +35,7 @@ func TestSelfLoopActiveDistinguishesServiceAndStale(t *testing.T) {
 		wakes bool
 		want  bool
 	}{
-		{name: "无账无唤醒=未拉起"},
+		{name: "无账无唤醒=未启动"},
 		{
 			name: "service session（长任务+taskName）不算自循环",
 			rows: []opslog.SessionHeartbeat{{
@@ -50,12 +50,12 @@ func TestSelfLoopActiveDistinguishesServiceAndStale(t *testing.T) {
 			want: false,
 		},
 		{
-			name: "本次启动后的活 root-agent 会话=已拉起",
+			name: "本次启动后的活 root-agent 会话=已启动",
 			rows: []opslog.SessionHeartbeat{live("session-loop-live", boot.Add(time.Second))},
 			want: true,
 		},
 		{
-			name:  "唤醒投影瞬时回执=已拉起",
+			name:  "唤醒投影瞬时回执=已启动",
 			wakes: true,
 			want:  true,
 		},

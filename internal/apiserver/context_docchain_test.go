@@ -1,5 +1,5 @@
 // context_docchain_test.go —— GET /v1/docchain/{kind} 面验收（R-TYPE-4 / P1 警告态）：
-// bundle 定位 + 断裂计数 + content 预载（点开必真开）；无 bundle=404 诚实缺席；词形错=400。
+// bundle 定位 + 断裂计数 + content 预载（点开必真开）；无 bundle=404 诚实缺席；形态错=400。
 package apiserver
 
 import (
@@ -84,14 +84,14 @@ func TestDocChainRoute(t *testing.T) {
 			t.Fatalf("code=%d want 404", code)
 		}
 	})
-	t.Run("词形错=400", func(t *testing.T) {
+	t.Run("形态错=400", func(t *testing.T) {
 		code, _ := ctxGet(t, ts.URL+"/v1/docchain/Rule/extra")
 		if code != http.StatusBadRequest {
 			t.Fatalf("code=%d want 400", code)
 		}
 	})
 	t.Run("断裂行broken标记", func(t *testing.T) {
-		// 覆盖断裂词形：加一个坏 bundle（同 kind 第二声明——按键序取首个，故用独立索引）。
+		// 覆盖断裂形态：加一个坏 bundle（同 kind 第二声明——按键序取首个，故用独立索引）。
 		src, _, _ := chainSrc(t)
 		src.objs = []*repository.Object{{Kind: "Scheme", Scope: "builtin", Name: "default",
 			Content: []byte(`kind: Scheme

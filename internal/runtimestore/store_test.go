@@ -1,6 +1,6 @@
 // store_test.go —— 运行态投影存储验收（R-ENG §1）：sqlite 往返（写入→重开→恢复→序号
 // 续接）、五类流水幂等重放、会话 upsert 演化、memory 幂等、并发 Append 安全（-race）、
-// 注册表 Open（内置驱动名/未知驱动词形）。
+// 注册表 Open（内置驱动名/未知驱动形态）。
 package runtimestore
 
 import (
@@ -66,7 +66,7 @@ func TestSQLiteRoundTripRestoreSeq(t *testing.T) {
 }
 
 // TestMemoryIdempotentAndUpsert memory 驱动：五类流水幂等 + 会话 upsert 演化（恢复取
-// 最新词形）。
+// 最新形态）。
 func TestMemoryIdempotentAndUpsert(t *testing.T) {
 	s, err := Open("memory", "")
 	if err != nil {
@@ -79,7 +79,7 @@ func TestMemoryIdempotentAndUpsert(t *testing.T) {
 	if len(trs) != 2 {
 		t.Fatalf("memory 幂等重放应 noop（2 行），得 %d", len(trs))
 	}
-	// 会话 upsert：同 id 两轮推进 → 一行最新词形（id 取独立锚——不与 mustAppendAll 撞行）。
+	// 会话 upsert：同 id 两轮推进 → 一行最新形态（id 取独立锚——不与 mustAppendAll 撞行）。
 	sess := IntakeSessionRow{SessionID: "sess-upsert", Kind: "Proposal", Turns: 1, FieldsJSON: "{}", SourcesJSON: "{}"}
 	if err := s.AppendIntakeSession(sess); err != nil {
 		t.Fatal(err)
@@ -93,7 +93,7 @@ func TestMemoryIdempotentAndUpsert(t *testing.T) {
 	if err != nil || len(rows) != 3 { // sess-1/sess-2（mustAppendAll）+ sess-upsert 单行
 		t.Fatalf("会话应 upsert 不增行：%v %v", rows, err)
 	}
-	// 找出 upsert 锚行验证最新词形（游标=首轮插入序）。
+	// 找出 upsert 锚行验证最新形态（游标=首轮插入序）。
 	var up *IntakeSessionRow
 	for i := range rows {
 		if rows[i].SessionID == "sess-upsert" {
@@ -101,7 +101,7 @@ func TestMemoryIdempotentAndUpsert(t *testing.T) {
 		}
 	}
 	if up == nil || up.Turns != 3 || !up.Ready {
-		t.Fatalf("恢复应取最新词形：%v", rows)
+		t.Fatalf("恢复应取最新形态：%v", rows)
 	}
 	// 游标分页（插入序）——从 sess-1 游标之后翻一页。
 	var s1 *IntakeSessionRow
@@ -184,7 +184,7 @@ func TestRegistryOpen(t *testing.T) {
 
 // TestSQLiteSessionAndVerifyColumns G-08/G-09 列往返：run 行 session_id/verify_json 与
 // wake 行 session_id 写入→重开→恢复无损（升列幂等——重复打开不炸）；唤醒会话锚回填
-// （AppendWakeSession 就地覆写，受理词形 IGNORE 幂等不覆盖回填）。
+// （AppendWakeSession 就地覆写，受理形态 IGNORE 幂等不覆盖回填）。
 func TestSQLiteSessionAndVerifyColumns(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "runtime.db")
 	s, err := Open("sqlite", path)
@@ -214,7 +214,7 @@ func TestSQLiteSessionAndVerifyColumns(t *testing.T) {
 	if runs[0].SessionID != "loop-sess-1" || runs[0].VerifyJSON == "" {
 		t.Fatalf("run session/verify 列应往返无损：%v", runs[0])
 	}
-	// 唤醒会话锚回填：受理词形（无 session）先落，回填后就地覆写。
+	// 唤醒会话锚回填：受理形态（无 session）先落，回填后就地覆写。
 	if err := s2.AppendWake(WakeRow{Wake: 2, Agent: "root"}); err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +283,7 @@ func mustAppendAll(t *testing.T, s Store, seqs ...int64) {
 	}
 }
 
-// itoa 极小整数转串（测试锚固定词形用）。
+// itoa 极小整数转串（测试锚固定形态用）。
 func itoa(n int64) string {
 	if n == 0 {
 		return "0"

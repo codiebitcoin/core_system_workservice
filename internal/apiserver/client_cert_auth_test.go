@@ -133,7 +133,7 @@ func getStatus(t *testing.T, c *http.Client, url string) (int, string) {
 }
 
 // TestClientCert_AuthenticatedWritePasses 证书请求过写面 token 闸（非 401——闸放行后由
-// 权限面按映射主体判定，本测只断言鉴权层放行词形）。
+// 权限面按映射主体判定，本测只断言鉴权层放行形态）。
 func TestClientCert_AuthenticatedWritePasses(t *testing.T) {
 	url, ca := mtlsHarness(t, nil)
 	client, _ := clientWithCert(t, ca, certauth.Identity{User: "alice", Groups: []string{"ops"}, Roles: []string{"admin"}}, time.Hour)
@@ -201,7 +201,7 @@ func TestClientCert_NoCertStillGated(t *testing.T) {
 	}
 }
 
-// TestClientCert_Revoked 吊销 serial=未认证拒绝（401 词形带 serial）。
+// TestClientCert_Revoked 吊销 serial=未认证拒绝（401 形态带 serial）。
 func TestClientCert_Revoked(t *testing.T) {
 	ca := mtlsCA(t)
 	dir := t.TempDir()

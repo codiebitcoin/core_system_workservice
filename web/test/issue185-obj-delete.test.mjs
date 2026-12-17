@@ -45,7 +45,7 @@ test('#185 影响面：run 全量/在途计数 + scheme dispatch 路由引用（
   assert.equal(other.runCount, 1, '按 workflow 名精确反查');
 });
 
-test('#185 确认弹层正文：run 数/在途/路由指向逐条上屏；非 Workflow=空串', () => {
+test('#185 确认弹层正文：run 数/在途/路由指向逐条展示；非 Workflow=空串', () => {
   const html = workflowDeleteNoticeHtml(ref, workflowDeleteImpactOf(ref, {
     store: { runs: () => runs, get: () => null }, schemeProjection: scheme,
   }));
@@ -82,7 +82,7 @@ test('#185 源码锚：danger 删除钮/逐字确认/reasonRef/objlist 保留 sc
   assert.equal(deleteNameMatches('gh-issue-trigger', 'gh-issue-trigger'), true);
 });
 
-test('#185 i18n en 齐：删除路径词形全部有英文', () => {
+test('#185 i18n en 齐：删除路径形态全部有英文', () => {
   const en = JSON.parse(readFileSync(new URL('../src/core/locales/en.json', import.meta.url), 'utf8'));
   const keys = [
     '删除', '删除对象', '删除本对象（需输入对象名二次确认）', '将永久删除 ',
@@ -111,7 +111,7 @@ test('#185 删除入口挂真实路由屏：renderEditor 注入按钮并绑定�
   const off = objDeleteBtnHtml(ref, { store: closed });
   assert.match(off, /data-obj-delete/, '写面关断仍出按钮（置灰）');
   assert.match(off, / disabled/, '写面关断=置灰');
-  assert.match(off, /写面关断（--allow-apply 未开启）/, 'title 与后端 405 同源词形');
+  assert.match(off, /写面关断（--allow-apply 未开启）/, 'title 与后端 405 同源形态');
 
   const open = objDeleteBtnHtml(ref, { store: { writeGate: () => ({ open: true }) } });
   assert.doesNotMatch(open, / disabled/, '写面开=可点');

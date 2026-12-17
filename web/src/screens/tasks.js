@@ -1,5 +1,5 @@
 /* 任务中心与任务详情。任务状态由调度器写入（Task.status）：
- *   ① 分组=确定性纯函数 groupTasks()（正在做/等人/卡住/完成/排队——人话词形固定）；
+ *   ① 分组=确定性纯函数 groupTasks()（正在做/等人/卡住/完成/排队——人话形态固定）；
  *   ② 读取失败时显示降级状态；
  *   ③ #356 语义分账：会话（session）不是任务——不进任务状态列，本页单独「会话」
  *      栏目（sessionsOf/sessionRowHtml，读 GET /v1/sessions 活性投影）；run 行主标题
@@ -15,13 +15,13 @@ import { expandBlock } from '../render/refs.js';
 import { t as tr } from '../core/i18n.js';
 import { w7SplitLines, w7ResultNoteHtml } from '../core/i18n-en.js';
 
-/* ---------- 相位人话词形（禁 run #N/session id 当主标题——标题取 spec.title/name） ---------- */
+/* ---------- 相位人话形态（禁 run #N/session id 当主标题——标题取 spec.title/name） ---------- */
 const PHASE_VIEW = {
   running: { label: tr('正在做'), chip: 'acc' },
   verifying: { label: tr('验证中'), chip: 'acc' },
   queued: { label: tr('排队中'), chip: 'mute' },
   ready: { label: tr('待启动'), chip: 'mute' },
-  pending: { label: tr('等待拉起'), chip: 'mute' },
+  pending: { label: tr('等待启动'), chip: 'mute' },
   blocked: { label: tr('受阻'), chip: 'warn' },
   failed: { label: tr('失败'), chip: 'esc' },
   done: { label: tr('已完成'), chip: 'ok' },
@@ -30,7 +30,7 @@ const PHASE_VIEW = {
 export function statusOf(t) {
   const s = (t && t.status) || {};
   // 扁平顶层字段兜底（F-05——/v1/tasks 简表与快照 tasks 行是扁平 phase/attempts/…投影，
-  // 无 status 包裹）：t.status 缺席键时逐键回退顶层字段——两词形同屏兼容，不编造缺省值。
+  // 无 status 包裹）：t.status 缺席键时逐键回退顶层字段——两形态同屏兼容，不编造缺省值。
   const flat = (k) => (s[k] != null ? s[k] : (t ? t[k] : undefined));
   return {
     phase: flat('phase'), attempts: flat('attempts'),
@@ -68,7 +68,7 @@ export function progressOf(t) {
   };
 }
 
-/** 任务详情的进度键值行：缺席字段不占位；running 无心跳=诚实空态词形。 */
+/** 任务详情的进度键值行：缺席字段不占位；running 无心跳=诚实空态形态。 */
 export function taskProgressRows(t) {
   const p = progressOf(t);
   const s = statusOf(t);
@@ -92,7 +92,7 @@ export function phaseChip(t) {
 
 /* ---------- 分组（确定性纯函数——机械直测口径） ----------
  * 正在做=running/verifying；排队=queued/ready 与未知相位；完成=done（canceled 同组徽如实）；
- * blocked/failed 再分：原因命中审批词形=等人，否则=卡住。 */
+ * blocked/failed 再分：原因命中审批形态=等人，否则=卡住。 */
 export function humanWait(t) {
   const s = statusOf(t);
   return /审批|批准|待审|等待人|approval|approve/i.test(String(s.lastError || '') + ' ' + String(s.lastAction || ''));
@@ -123,7 +123,7 @@ export function taskIdOf(t) {
   if (t.taskId) return String(t.taskId);
   return (t.scope || 'global') + '/' + String(t.name || '');
 }
-/** 任务详情深链（与 ctx.go('task/'+encodeURIComponent(id)) 同词形；router 侧补 '#/' 前缀）。 */
+/** 任务详情深链（与 ctx.go('task/'+encodeURIComponent(id)) 同形态；router 侧补 '#/' 前缀）。 */
 export function taskHref(t) { return 'task/' + encodeURIComponent(taskIdOf(t)); }
 export function taskTitle(t) {
   const spec = specOf(t);
@@ -133,13 +133,13 @@ export function taskTitle(t) {
 /* ---------- #356 run 行任务名（runTitleOf） ----------
  * run 源行的主标题=run 任务名（issue #339——创建时落盘的 r.title）：
  * title 缺席=workflow@target 回退（与 run-title.js runDisplayTitle 同一口径，
- * 本地独立词形避免跨模块改动漂移）；裸 run #N/技术记账名不作主标题。
- * opt-41 反例自证：name 前缀 run<N> 的行 Title 曾用 `run<N> · <wf>` 机械词形——
- * 有 #339 任务名却不上屏，任务名与 run 号两见其人。 */
+ * 本地独立形态避免跨模块改动漂移）；裸 run #N/技术记账名不作主标题。
+ * opt-41 反例自证：name 前缀 run<N> 的行 Title 曾用 `run<N> · <wf>` 机械形态——
+ * 有 #339 任务名却不展示，任务名与 run 号两见其人。 */
 export function runTitleOf(t) {
   const title = String((t && t.title) || '').trim();
-  // 旧代机械记账词形（`run<N> · <wf>`——#184 服务端旧词，存量快照仍可能携带）视同无名，
-  // 新代服务端已不产该词形（tasks_union runTitleOfRow）。
+  // 旧代机械记账形态（`run<N> · <wf>`——#184 服务端旧词，存量快照仍可能携带）视同无名，
+  // 新代服务端已不产该形态（tasks_union runTitleOfRow）。
   if (title && !/^run\d+ · /.test(title) && title !== String(t && t.name || '')) return title;
   const wf = String((t && t.scope) || '');
   const run = t && t.run != null ? String(t.run) : '';
@@ -298,14 +298,14 @@ export function taskRelatedHtml(t) {
       if (url) return '<a class="chip mute tiny click lk" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer" title="' + esc(url) + '">' + esc(ref) + '</a>';
       const route = taskRefRoute(ref);
       if (route) return chipGo(ref, route, 'mute', true, tr('相关文档'));
-      return chip(ref, 'mute'); // 未知词形=纯文本
+      return chip(ref, 'mute'); // 未知形态=纯文本
     }).join(' ') + '</div>'
     : '';
   return declared + '<div data-task-related="' + esc(taskIdOf(t)) + '"><div class="small faint">' +
     esc(tr('正在读取文档 / 运行 / 决策…')) + '</div></div>';
 }
 
-/** 计数 chip（三组共用同一词形：标题 + 数字）。 */
+/** 计数 chip（三组共用同一形态：标题 + 数字）。 */
 function relCount(n) {
   return '<span class="chip mute tiny">' + esc(String(Number(n) || 0)) + '</span>';
 }
@@ -404,13 +404,13 @@ export function relatedGroupsHtml(d) {
 /* ---------- 取消通路（§19.3）：发布 TaskCancelRequested——归档器处理 ---------- */
 const cancelReq = new Set(); // 本页会话内已发布取消请求的任务 id（内存反馈态——权威投影仍以快照为准）
 
-/** 可取消判定：status 缺席（状态未知=调度器未写 status 或简表投影——诚实词形）或 phase ∈ queued/pending。 */
+/** 可取消判定：status 缺席（状态未知=调度器未写 status 或简表投影——诚实形态）或 phase ∈ queued/pending。 */
 function cancellable(t) {
   const phase = String(statusOf(t).phase || '');
   return !phase || phase === 'queued' || phase === 'pending';
 }
 
-/** 取消按钮词形（行尾/详情通用）。已发布过=chip 反馈，按钮收起。 */
+/** 取消按钮形态（行尾/详情通用）。已发布过=chip 反馈，按钮收起。 */
 function cancelBtnHtml(t) {
   const id = taskIdOf(t);
   if (cancelReq.has(id)) return chip(tr('取消请求已发布'), 'warn');
@@ -418,7 +418,7 @@ function cancelBtnHtml(t) {
   return '<button class="btn btn-ghost btn-danger sm" data-task-cancel="' + esc(id) + '">' + esc(tr('取消')) + '</button>';
 }
 
-/** 发布 TaskCancelRequested → 成功=行尾 chip + 快照重读（store 权威投影跟进）；失败=toast 显式词形
+/** 发布 TaskCancelRequested → 成功=行尾 chip + 快照重读（store 权威投影跟进）；失败=toast 显式形态
  * （2026-11-28 弹窗裁决——style.md §3.3：原生 confirm/alert 禁用）。 */
 async function requestCancel(el, ctx, t) {
   const name = String((t && t.name) || '');
@@ -476,8 +476,8 @@ export function depChips(deps, defaultKind = '') {
   }).join(' ');
 }
 
-/** 行主区=真链接（R-UX 链接语义：中键新标签/复制深链/键盘 Tab+Enter/读屏器可达）——
- *  href '#/task/<encoded id>' 与详情路由同词形；动作区（对话 chip/取消按钮）置于 <a> 外，
+/** 行主区=实体链接（R-UX 链接语义：中键新标签/复制深链/键盘 Tab+Enter/读屏器可达）——
+ *  href '#/task/<encoded id>' 与详情路由同形态；动作区（对话 chip/取消按钮）置于 <a> 外，
  *  避免交互元素嵌套。取消按钮仍由 data-task-cancel 局部监听接管。 */
 export function taskRow(t, returnTo = '') {
   const id = taskIdOf(t);
@@ -488,7 +488,7 @@ export function taskRow(t, returnTo = '') {
   const sess = String(s.agentSession || s.sessionId || '').trim();
   const unknown = !String(s.phase || '');
   // #356：run 源行主标题=run 任务名（#339 title；缺席=workflow@target 回退）——
-  // `run<N> · <wf>` 机械词形退役，run 号由 id chip 与次行锚承担（只改词形不删锚）。
+  // `run<N> · <wf>` 机械形态退役，run 号由 id chip 与次行锚承担（只改形态不删锚）。
   const isRun = String(t && t.source || '') === 'run' || String(t && t.source || '') === 'approval';
   const title = isRun && runTitleOf(t) ? runTitleOf(t) : taskTitle(t);
   return '<div class="task-row">' +
@@ -513,9 +513,9 @@ export function taskRow(t, returnTo = '') {
  * 完成指的是任务/run 的状态，会话不是任务完成与否的判据。本页把会话单独一个栏目：
  *   - sessionsOf()=store.sessions() 直读投影（零前端自建状态；行=SessionView 活性行）；
  *   - 行态=state 原词（live/long-task/suspected-stall/escalated/healed/ended——
- *     调度器/活性账词形）
+ *     调度器/活性账形态）
  *   - 在册会话行=可点深链（sessionTargetOf——#16 同一判据）；深链按 sessionId 主键去重。
- * 数据缺席（face 未装配=store.sessions() 空）=显式词形，不装「无会话」也不混任务列。 */
+ * 数据缺席（face 未装配=store.sessions() 空）=显式形态，不装「无会话」也不混任务列。 */
 export function sessionsOf(store) {
   const rows = (store && typeof store.sessions === 'function' ? store.sessions() : []) || [];
   const seen = new Set();
@@ -532,7 +532,7 @@ function sessionTitleOf(x) {
   return String((x && x.taskName) || '').trim() || String((x && x.sessionId) || '');
 }
 
-/** 会话行（与任务行同卡片词形：主区真链接 + 状态 chip + 心跳时刻）。
+/** 会话行（与任务行同卡片形态：主区实体链接 + 状态 chip + 心跳时刻）。
  *  state 词=活性账原词（welcome.js sessStateCls 同色映射）；ended=静默收口。 */
 export function sessionRowHtml(x) {
   const sid = String((x && x.sessionId) || '').trim();
@@ -557,7 +557,7 @@ export function sessionRowHtml(x) {
 }
 
 /** #431 任务中心主面子卡骨架（纯函数）：标题+计数 chip+行区（rows=已装配 HTML 串）。
- *  空=显式空态词形（不装「无」也不空白）。 */
+ *  空=显式空态形态（不装「无」也不空白）。 */
 export function taskDimCardHtml(opts) {
   const o = opts || {};
   const n = Number(o.count) || 0;
@@ -571,7 +571,7 @@ export function taskDimCardHtml(opts) {
 }
 
 /** #431 提案行（与「常用→提案」同源投影 store.proposals()——只做摘要行不复制编辑面）：
- *  行主区=真链接到提案页详情（prop/:name 同词形）；缺席字段不占位。 */
+ *  行主区=实体链接到提案页详情（prop/:name 同形态）；缺席字段不占位。 */
 export function proposalRow(p) {
   const x = p || {};
   const name = String(x.name || '').trim();
@@ -625,7 +625,7 @@ export function domainSummaryCardsHtml(ctx) {
     '</div>';
 }
 
-/** 任务中心（分组固定词形——正在做/等人/卡住/完成/排队）。 */
+/** 任务中心（分组固定形态——正在做/等人/卡住/完成/排队）。 */
 async function tasksScreen(el, ctx) {
   const { q = '', phase = '', cursor = '' } = listStateOf();
   const filters = { q, phase, cursor };
@@ -676,7 +676,7 @@ function tasksScreenPaint(el, ctx, page, filters = {}) {
     : '';
   const body = GROUPS.filter((grp) => g[grp.id]?.length || (grp.id === 'waiting' && apPending > 0)).map((grp) => {
     const rows = g[grp.id] || [];
-    // opt-35：卡住组一次拉起（失败任务批量重投）——单条要点 N 次，批量一个按钮。
+    // opt-35：卡住组一次启动（失败任务批量重投）——单条要点 N 次，批量一个按钮。
     const bulk = (grp.id === 'stuck' && rows.length > 1)
       ? '<button type="button" class="btn btn-ghost sm" data-task-continue-all="' + esc(grp.id) + '">' + esc(tr('全部继续（') + rows.length + tr(' 条）')) + '</button> '
       : '';
@@ -767,8 +767,8 @@ function taskEvRow(e) {
 }
 
 /** 生命周期时间线现读（GET /v1/events?involved=Task/<id>——归档权威直查，非快照 50 行窗；
- * 失败/空=显式词形不装内容）。 */
-/** 反向关联异步注水（一次读面取四组；旧后端缺面=显式错误词形，不假装空）。 */
+ * 失败/空=显式形态不装内容）。 */
+/** 反向关联异步注水（一次读面取四组；旧后端缺面=显式错误形态，不假装空）。 */
 async function hydrateTaskRelated(box, ctx, t) {
   if (!box) return;
   const id = taskIdOf(t);
@@ -806,7 +806,7 @@ async function hydrateTaskTimeline(box, ctx, id) {
 }
 
 /** 任务详情。 */
-/* continueTask 继续一个失败任务（=重投一次）：按现有正文重新 apply（rv 递增），调度器下一拍重派。
+/* continueTask 继续一个失败任务（=重投一次）：按现有正文重新 apply（rv 递增），调度器下一轮重派。
  * 与 CLI `corectl task continue <scope>/<name>` 同语义；不改 status（status 是系统写面）。 */
 async function continueTask(ctx, id, btn) {
   const cut = String(id || '').indexOf('/');
@@ -822,7 +822,7 @@ async function continueTask(ctx, id, btn) {
     const content = String(data.content || '');
     if (!content.trim()) throw new Error(tr('任务正文为空，无法重投'));
     const rv = Number(data.resourceVersion || data.rv || 0);
-    // 同内容重投=no-op（rv 不变，调度器看不到）——必须复位 status 才算「重新拉起」。
+    // 同内容重投=no-op（rv 不变，调度器看不到）——必须复位 status 才算「重新启动」。
     // opt-34：重投要可审计——保留上次失败原因与触发入口，写进 continueLog。
     const prevErr = (() => {
       const m = /^\s*(?:lastError|error|lastReason):\s*"?([^"\n]*)"?\s*$/m.exec(content);
@@ -839,7 +839,7 @@ async function continueTask(ctx, id, btn) {
     const w = await ctx.api.apply({ kind: 'Task', scope, name, resourceVersion: rv, content: reset,
       fieldManager: 'console:task-continue', reasonRef: 'task-continue:' + scope + '/' + name });
     if (!w || !w.ok) throw new Error((w && w.error) || tr('重投失败'));
-    btn.textContent = tr('已重投（等调度器下一拍）');
+    btn.textContent = tr('已重投（等调度器下一轮）');
   } catch (e) {
     btn.disabled = false;
     btn.textContent = (e && e.message) ? String(e.message).slice(0, 40) : tr('重投失败');
@@ -919,14 +919,14 @@ function taskDetailScreen(el, ctx, id, fetched) {
   if (deps.length) rows.push([tr('依赖'), depChips(deps, 'task')]);
   if (cancelReq.has(taskIdOf(t))) rows.push([tr('取消'), chip(tr('取消请求已发布'), 'warn')]);
   // 最近动作结构化卡四源：①人话小结 + 分节账（提交/测试/验收/待办）+ 原始回执折叠
-  // ②lastError ③关联会话现势（快照心跳行——不在册=诚实注记）④生命周期时间线（归档直查异步注水）。
+  // ②lastError ③关联会话当前（快照心跳行——不在册=诚实注记）④生命周期时间线（归档直查异步注水）。
   const lastA = String(s.lastAction || '').trim();
   const lastE = String(s.lastError || '').trim();
   const sessLive = sessId ? (ctx.store.sessions() || []).find((x) => String((x && x.sessionId) || '') === sessId) : null;
   const sessLiveHtml = sessId ?
     '<div class="mini-row">' +
       '<span class="w-ev-dot" data-level="' + esc(/escalated|suspected-stall/.test(String(sessLive && sessLive.state)) ? 'error' : 'info') + '"></span>' +
-      '<div class="mr-main"><div>' + esc(tr('关联会话现势')) + ' ' +
+      '<div class="mr-main"><div>' + esc(tr('关联会话当前')) + ' ' +
         (sessLive
           ? chip(String(sessLive.state || tr('在册')), /escalated|suspected-stall/.test(String(sessLive.state)) ? 'esc' : 'acc')
           : chip(tr('不在心跳在册'), 'mute')) +
@@ -954,7 +954,7 @@ function taskDetailScreen(el, ctx, id, fetched) {
       chip(tr('关联文档 / 运行 / 问题'), 'mute') + '</div><div class="card-b">' +
       taskRelatedHtml(t) + '</div></div>' +
     '<div class="card mt-3"><div class="card-h"><span class="h-title">' + esc(tr('最近动作')) + '</span>' +
-      chip(tr('结果 · 会话现势 · 生命周期时间线'), 'mute') + '</div><div class="card-b">' +
+      chip(tr('结果 · 会话当前 · 生命周期时间线'), 'mute') + '</div><div class="card-b">' +
       resultHtml + sessLiveHtml +
       '<div class="small faint mt-15">' + esc(tr('生命周期（事件归档现读）')) + '</div>' +
       '<div data-task-tl="' + esc(taskIdOf(t)) + '"><div class="small faint">' + esc(tr('现读中…')) + '</div></div>' +

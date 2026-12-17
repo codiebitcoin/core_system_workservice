@@ -1,12 +1,12 @@
 /* approvals.js —— 审批 + 收件箱。待审区=草稿缓存（store.drafts——DocReview 类同源）
  * ∪ ApprovalNeeded 归档事件行（已批的不出现）。批准=两步（dry-run 预检 → 确认 Apply，
- * fieldManager=console:approve）；驳回=本地忽略（弃稿通路待后端词形，显式注记不装假）。
+ * fieldManager=console:approve）；驳回=本地忽略（弃稿通路待后端形态，显式注记不装假）。
  * diff 注水=稿 content（GET /v1/drafts/{kind}/{name}）vs 面现值（GET /v1/objects）现读。
  * 已决记录=GET /v1/approvals 现读不缓存（缺席=诚实降级注记，零 4xx 假装成功）。
  * 收件箱=快照 inbox 投影（四类汇总+计数+深链）；「待你处理」计数与清单同读 pendingItems
  * 单点（#20——welcome 大屏不再另数 inbox.items）。
- * #57 两案：①Proposal 判定 fromDraft 草稿缺席→现势直写降级（status 翻转不依赖草稿）；
- * ②run 已终态（converged/failed 等）的挂起卡/归档行 join 现势出队，不再挂不可能决策；
+ * #57 两案：①Proposal 判定 fromDraft 草稿缺席→当前直写降级（status 翻转不依赖草稿）；
+ * ②run 已终态（converged/failed 等）的挂起卡/归档行 join 当前出队，不再挂不可能决策；
  * 判定死路同错超 2 次转 NeedsHuman 上报（不静默 toast 完事）。 */
 
 import { esc, trunc, relAge, stripHtml } from '../core/format.js';
@@ -46,7 +46,7 @@ import {
 import { proposalDupBarHtml, proposalDupDecision } from './approvals-dedup380.js';
 import { remarkConfirmModal, approveReasonRefOf } from './approval-remark.js'; // #8 批注必填+LLM 生成
 /* #379 审批项逐项 diff 域（拆分件 approval-diff379.js——提案卡强制 diff 区/新增全文预览/
- * 全文+diff 弹窗；本屏消费同词形 re-export）。 */
+ * 全文+diff 弹窗；本屏消费同形态 re-export）。 */
 import { proposalDiffHtml, hydrateProposalDiff, proposalFullDiffModal } from './approval-diff379.js';
 /* #454 申请方/裁决方/授权分面（permission.md 规则 9——申请方标注 + 规则 7 授权独立弹窗）。 */
 import {
@@ -64,7 +64,7 @@ export {
   proposalFpOf, proposalDupGroupsOf, proposalDupPrimaryOf,
 } from './approvals-model.js';
 
-/* #380 同类提案 UI 域（R-ENG-7 拆分件——approvals-dedup380.js；本屏消费同词形 re-export）。 */
+/* #380 同类提案 UI 域（R-ENG-7 拆分件——approvals-dedup380.js；本屏消费同形态 re-export）。 */
 export { proposalDupBarHtml, proposalDupDecision } from './approvals-dedup380.js';
 /* #379 逐项 diff 域（拆分件 approval-diff379.js——同款 re-export 纪律）。 */
 export { proposalDiffHtml, hydrateProposalDiff, proposalFullDiffModal,
@@ -79,13 +79,13 @@ function apKeyOf(d) {
  * 病根（2026-12-05 实测）：token 只读会话下审批屏照常渲染「批准/驳回」假按钮——点击一律
  * 403 空 body 静默失败，卡片停留 submitted。修法：审批屏按会话真实权限呈现——先探针
  * （dry-run apply 一次，403/405=写面拒绝），只读会话不再渲染可点击按钮，改出明确
- * 「只读会话无批准权」提示。探针失败（网络/超时）=unknown 保留按钮（错误词形可见，不装死）。 */
+ * 「只读会话无批准权」提示。探针失败（网络/超时）=unknown 保留按钮（错误形态可见，不装死）。 */
 
 /** 会话写权态（模块级——探针一次，本会话内复用；unknown=未探/探失败）。 */
 export const sessionWriteCap = { state: 'unknown', reason: '' };
 
 /** 探针回执 → 写权态（纯函数，node 直测）：403=权限不足/只读会话；405=写面关断；
- * 401 分词形（#307）：凭据在账=「权限不足」，无凭据=「未登录」；其余（ok/400/404/409=闸门
+ * 401 分形态（#307）：凭据在账=「权限不足」，无凭据=「未登录」；其余（ok/400/404/409=闸门
  * 放行到校验层）=可写。 */
 export function writeCapOf(res, hasCredential = false) {
   const s = Number((res && res.status) != null ? res.status : ((res && res.ok) ? 200 : 0));
@@ -96,23 +96,23 @@ export function writeCapOf(res, hasCredential = false) {
       ? { state: 'readonly', reason: '凭据在账仍被拒（401）——token 权限不足或只读会话，非未登录' }
       : { state: 'readonly', reason: '会话未登录（401）——只读浏览，无判定写权' };
   }
-  if (s === 0) return { state: 'unknown', reason: '写权探针未达（网络）——按钮保留，判定失败词形可见' };
+  if (s === 0) return { state: 'unknown', reason: '写权探针未达（网络）——按钮保留，判定失败形态可见' };
   return { state: 'ok', reason: '' };
 }
 
-/** 当前是否只读会话（unknown 不拦——错误词形兜底，不因探针失败禁用可用面）。 */
+/** 当前是否只读会话（unknown 不拦——错误形态兜底，不因探针失败禁用可用面）。 */
 export function sessionReadonly() { return sessionWriteCap.state === 'readonly'; }
 
-/** 只读会话操作区替代词形（替换批准/驳回按钮——不给假按钮）。 */
+/** 只读会话操作区替代形态（替换批准/驳回按钮——不给假按钮）。 */
 export function readonlyGateHtml() {
   return '<div class="dh-actions mt-25">' +
     chip(tr('只读会话无批准权'), 'warn') +
     '<span class="small faint">' + esc(tr('当前会话为只读（token 浏览/未登录写权）——批准/驳回不可用；请登录或使用读写凭据后再判定。')) + '</span></div>';
 }
 
-/** 写权探针（每会话一次；dry-run apply 不落任何对象——400/404 校验词形即证明写通路在）。
+/** 写权探针（每会话一次；dry-run apply 不落任何对象——400/404 校验形态即证明写通路在）。
  * 探完原位重绘；Node（无 document）只探不绘。
- * #307：凭据在账（主体头来源）时 401 走「权限不足」词形——不再一律咬定「未登录」。 */
+ * #307：凭据在账（主体头来源）时 401 走「权限不足」形态——不再一律咬定「未登录」。 */
 let writeCapProbed = false;
 export function probeWriteCap(ctx) {
   if (writeCapProbed || !ctx || !ctx.api || typeof ctx.api.apply !== 'function') return;
@@ -128,7 +128,7 @@ export function probeWriteCap(ctx) {
   }).catch(() => { sessionWriteCap.state = 'unknown'; });
 }
 
-/** #307：登录成功后重置写权探针（下一拍 approvals 渲染即带新凭据重探）——
+/** #307：登录成功后重置写权探针（下一轮 approvals 渲染即带新凭据重探）——
  * 登录前的 401 只读黄条不再残留整个 SPA 会话。 */
 export function resetWriteCapProbe() {
   writeCapProbed = false;
@@ -175,7 +175,7 @@ export function apHumanTitleOf(it) {
     const tn = String(r.title || '').trim();
     const name = tn || AP_HUMAN_NAMES[r.workflow] || String(r.workflow || tr('工作流'));
     // #168：同锚多 run（#484/#492）必须一眼分得清——标题带 run 号，脚注仍留内部锚。
-    // #318：escalate 停等 run 标题加「升级停等」词形（与闸锚挂起一眼分开——批准语义不同：
+    // #318：escalate 停等 run 标题加「升级停等」形态（与闸锚挂起一眼分开——批准语义不同：
     // 闸锚=续行闸后相位；escalate=还原 PausedFrom 相位恢复执行）。
     const no = r.run != null && String(r.run) !== '' ? ' #' + String(r.run) : '';
     const isEsc = String(r.phase || '') === 'Paused' && String(r.suspendWhy || '') === 'escalate';
@@ -269,25 +269,25 @@ export function apAgeOf(it) {
 export function apRowHtml(it, selected = false) {
   if (!it) return '';
   const age = apAgeOf(it);
-  // #462：路径词形不合的坏草稿在待审行即标注，不再让用户批准后才见裸错误。
+  // #462：路径形态不合的坏草稿在待审行即标注，不再让用户批准后才见裸错误。
   const badPath = it.kind === 'draft' && draftPathWordFormBad(it.draft);
   return '<button type="button" class="ap-row' + (selected ? ' active' : '') + '" data-ap-sel="' + esc(it.key) + '"' +
     (selected ? ' aria-current="true"' : '') + '>' +
     '<span class="ap-row-title">' + esc(trunc(apHumanTitleOf(it), 48)) + '</span>' +
     '<span class="ap-row-meta">' + chip(apKindLabelOf(it), 'mute') +
-    (badPath ? chip(tr('路径词形不合'), 'warn') : '') +
+    (badPath ? chip(tr('路径形态不合'), 'warn') : '') +
     (age ? '<span class="ap-row-age small faint">' + esc(age) + '</span>' : '') + '</span></button>';
 }
 
 /* ── 审批信息面（2026-11-27 三次裁决「批准啥？approve 至少要展示更新了哪些文档」）──
  * 待批行/卡不得只有裸按钮：①本 run 窗口内已更新文档（DocApplied 事件归集）②待 apply
  * 文档稿（草稿缓存——批准将落哪些文档）③闸前判断摘要（ApprovalNeeded 事件 summary=
- * agent 判定词形——LLM 整理的信息随事件词形携带；缺席=诚实注记不编造）。 */
+ * agent 判定形态——LLM 整理的信息随事件形态携带；缺席=诚实注记不编造）。 */
 
 export function runApprovalInfoOf(store, wf, scope, run, startedAt) {
   const anchor = 'Workflow/' + String(scope || 'global') + '/' + String(wf || '');
   const events = store.events() || [];
-  // #168 run 一等锚优先：同锚多 run 时按 run 号精确取本 run 的 ApprovalNeeded（引擎挂起同拍
+  // #168 run 一等锚优先：同锚多 run 时按 run 号精确取本 run 的 ApprovalNeeded（引擎挂起同轮
   // 自产、involved=Workflow 锚、run=<N>），缺席才退化为 Workflow 锚匹配（兼容老事件）——
   // 不再因同锚旧 run（如 #484）先入而把判断摘要错配到当前 run（#492）。
   const no = String(run == null ? '' : run);
@@ -304,7 +304,7 @@ export function runApprovalInfoOf(store, wf, scope, run, startedAt) {
   const drAll = (store.drafts() || [])
     .filter((d) => d && d.kind && d.name && !draftProdExcludeReason(d, store)); // #85 同生产清单口径
   /* #307：本 run 相关稿对象（锚显式指向本 run 的优先；无锚稿=既有首5口径保留——welcome
-   * 紧凑面共用本词形，不翻行为）。 */
+   * 紧凑面共用本形态，不翻行为）。 */
   const drObjs = drAll
     .filter((d) => {
       const a = draftRunAnchorOf(d);
@@ -317,7 +317,7 @@ export function runApprovalInfoOf(store, wf, scope, run, startedAt) {
   return { judge: ev ? String(ev.summary || ev.note || '') : '', docs, drafts: drs, draftObjs: drObjs };
 }
 
-/** 紧凑信息面词形（welcome 总览卡共用——只出 chips/判断摘要，不带内联文稿区）。 */
+/** 紧凑信息面形态（welcome 总览卡共用——只出 chips/判断摘要，不带内联文稿区）。 */
 export function runApprovalInfoHtml(info) {
   const parts = [];
   if (info.docs && info.docs.length) {
@@ -340,8 +340,8 @@ export function apDocsKeyOf(r) {
   return 'apdocs-' + apVerdictKeyOf(r, verdictAnchorOf(r));
 }
 
-/** #307 审批文稿区词形（内容在上、动作在下）：待批稿全文（Markdown 渲染）内联上屏——
- * 审批人不跳转即可读到要批的东西；「已更新」篇=已落库文档 chips（点开只读编辑器）。
+/** #307 审批文稿区形态（内容在上、动作在下）：待批稿全文（Markdown 渲染）内联展示——
+ * 审批人不跳转即可读到要批的东西；「已更新」篇=已入库文档 chips（点开只读编辑器）。
  * 无待批稿=诚实说明（不编造文稿）。hydrateRunDocs 负责正文注水。 */
 export function runDocsSectionHtml(info, key) {
   const head = [];
@@ -368,7 +368,7 @@ export function runDocsSectionHtml(info, key) {
 }
 
 /** #371 草稿全文弹窗：点对象名/「查看全文」→ htmlModal 渲染草稿全文（Markdown），
- * 不跳详情页——审批人批前不离开审批卡上下文。正文不可读=诚实词形（不作审批依据）。 */
+ * 不跳详情页——审批人批前不离开审批卡上下文。正文不可读=诚实形态（不作审批依据）。 */
 export async function openDraftFullModal(ctx, d) {
   const scope = (d && (d.scope || 'global')) || 'global';
   const name = String((d && d.name) || '');
@@ -396,7 +396,7 @@ export async function openDraftFullModal(ctx, d) {
   return modal;
 }
 
-/** #371 草稿行内嵌简介词形：对象名 chip（点开=全文弹窗）+ 行内简介（draft.summary，
+/** #371 草稿行内嵌简介形态：对象名 chip（点开=全文弹窗）+ 行内简介（draft.summary，
  * 五段人读结构折叠进弹窗）+「查看全文」主链接 +「在编辑器打开」保留为次要小字。 */
 export function draftRowInlineHtml(d) {
   const o = d || {};
@@ -422,7 +422,7 @@ function draftObjsMapOf(info) {
 }
 
 /** #307 文稿区注水：待批稿全文（GET /v1/drafts/... → Markdown 渲染）与已更新文档
- * （GET /v1/objects/... 只读渲染）逐份上屏。稿缺席/不可读=「不作审批依据」展开说明——
+ * （GET /v1/objects/... 只读渲染）逐份展示。稿缺席/不可读=「不作审批依据」展开说明——
  * 零响应死点不再出现。 */
 export async function hydrateRunDocs(ctx, key, info, root = document) {
   if (!ctx || !ctx.api || typeof root.querySelector !== 'function') return;
@@ -468,7 +468,7 @@ export async function hydrateRunDocs(ctx, key, info, root = document) {
     else docLinks.push('<span class="mono small">' + esc(trunc(String(ref), 44)) + '</span>');
   }
   if (docs.length) {
-    blocks.push('<div class="mt-2"><span class="chip ok tiny">已更新 ' + docs.length + tr(' 篇（已落库，只读查看）</span> ') +
+    blocks.push('<div class="mt-2"><span class="chip ok tiny">已更新 ' + docs.length + tr(' 篇（已入库，只读查看）</span> ') +
       docLinks.join('、') + '</div>');
   }
   if (!blocks.length) {
@@ -487,7 +487,7 @@ export async function hydrateRunDocs(ctx, key, info, root = document) {
 }
 
 /** 事件行→Workflow 锚（§19 R3 批闸语义：run 恢复唯一人工通路=对 Workflow 锚发
- * ApprovalGranted/ApprovalRejected——involved 首段非 Workflow 词形=无锚，按钮置灰诚实注记）。 */
+ * ApprovalGranted/ApprovalRejected——involved 首段非 Workflow 形态=无锚，按钮置灰诚实注记）。 */
 function wfAnchorOf(ev) {
   const first = String((ev && ev.involved) || '').split(',')[0].trim();
   return /^Workflow\/[^/\s]+\/[^/\s]+$/.test(first) ? first : '';
@@ -528,7 +528,7 @@ export function matchesApprovalFocus(it, focus) {
 /** run 审批卡的任务/会话直达（R-UX-9 §3 + console-ui §16）：只认 run 真有的字段——
  *  agentSession（真 sessionId→#/session/:id；任务键 hint→#/task/:id）与 involved 中的
  *  Task/<scope>/<name>（经 involvedRoute 验形→#/task/scope%2Fname）。缺失=空串不渲染
- *  （绝不伪造链接）；路由与 chipGo 复用 render/chips.js 词形。 */
+ *  （绝不伪造链接）；路由与 chipGo 复用 render/chips.js 形态。 */
 export function runLinkChipsHtml(run) {
   if (!run || typeof run !== 'object') return '';
   const seen = new Set();
@@ -591,7 +591,7 @@ function aggGroupHtml(ctx, groups, selIt) {
 
 /* ── #318 批量判定（issue 期望 5）：同批待审项成组出「按组批准/驳回」──
  * bar=组头一行（同批 N 件 · 组锚 + 按组批准/驳回按钮）；组批准逐成员走单卡同一条发布链
- * （pubGateDecision 同词形 ApprovalGranted/Rejected + run 号定向，dedupKey 逐成员稳定键——
+ * （pubGateDecision 同形态 ApprovalGranted/Rejected + run 号定向，dedupKey 逐成员稳定键——
  * 幂等，部分成员已决时自动跳过），结果逐成员 toast 汇总；零新写路径（事件账同源）。 */
 
 /** 组批准条（count≥2 才出；members=组员 key 列表，'||' 连接——key 自身含 '|'）。 */
@@ -632,7 +632,7 @@ export function batchMembersOf(memberKeys) {
 }
 
 
-/** 逐成员发布（单卡同链同词形）；返回 {granted, rejected, skipped, failed}——toast 汇总一次。
+/** 逐成员发布（单卡同链同形态）；返回 {granted, rejected, skipped, failed}——toast 汇总一次。
  * #8 批注必填：组判定共用同一批注（note 随每件 run 的判定载荷入审批账）。 */
 export async function batchDecision(ctx, memberKeys, grant, note) {
   const keys = batchMembersOf(memberKeys);
@@ -690,7 +690,7 @@ export function approvalDetailLinkHtml(it) {
   return route ? copyLinkBtn(route, '') : '';
 }
 
-/** 卡片标题词形：有详情路由=可点链接（点进去看详情）；无路由=纯文本（不造假链接）。 */
+/** 卡片标题形态：有详情路由=可点链接（点进去看详情）；无路由=纯文本（不造假链接）。 */
 export function apTitleHtml(it, title) {
   const route = approvalDetailRouteOf(it);
   const t = esc(String(title || ''));
@@ -709,7 +709,7 @@ export function itemHtml(ctx, it, idx, focused = false, selected = true) {
     esc(apInternalIdOf(it)) + extra + '</div>';
   if (it.kind === 'run') {
     // F-09 ①：挂起 Workflow run 行（总览审批区同源——批准/驳回=对 Workflow 锚发布
-    // ApprovalGranted/ApprovalRejected；锚词形与 §19 R3 批闸语义同源）。
+    // ApprovalGranted/ApprovalRejected；锚形态与 §19 R3 批闸语义同源）。
     // 审批信息面（三次裁决）：批准前展示已更新文档/待批稿/闸前判断摘要——不再裸按钮。
     const r = it.run;
     const a0 = verdictAnchorOf(r);
@@ -728,10 +728,10 @@ export function itemHtml(ctx, it, idx, focused = false, selected = true) {
         copyLinkBtn('wf/' + encodeURIComponent(String(r.workflow || '')) + (no ? '/r/' + encodeURIComponent(no) : '')) +
         '</div></div></div>';
     }
-    // #318 escalate-pause 停等卡：相位=Paused（侧轨）+ suspendWhy=escalate——升级原因随卡上屏
-    // （history 尾行 escalate-pause note=引擎上报词形；缺席=诚实「原因未见账」不编造）。
+    // #318 escalate-pause 停等卡：相位=Paused（侧轨）+ suspendWhy=escalate——升级原因随卡展示
+    // （history 尾行 escalate-pause note=引擎上报形态；缺席=诚实「原因未见账」不编造）。
     // 批准=ApprovalGranted（引擎 EscalateResume 还原 PausedFrom 相位续行）；驳回=ApprovalRejected
-    // 落失败终态（terminate_face 词形族）。动作按钮与闸锚 run 同链（data-ap-grant/reject）。
+    // 落失败终态（terminate_face 形态族）。动作按钮与闸锚 run 同链（data-ap-grant/reject）。
     if (String(r.phase || '') === 'Paused' && String(r.suspendWhy || '') === 'escalate') {
       const hist = Array.isArray(r.history) ? r.history : [];
       let escNote = '';
@@ -797,7 +797,7 @@ export function itemHtml(ctx, it, idx, focused = false, selected = true) {
       '</div>' +
       // opt-32：闸锚批准的后果与不可回滚性必须写清（驳回=进终态，没有后悔药）。
       '<div class="small faint kit-divided-tight">' +
-        esc(tr('批准后：这条工作流会从当前等待点继续往下执行——可能派发任务、拉起会话或触发下一轮。')) +
+        esc(tr('批准后：这条工作流会从当前等待点继续往下执行——可能派发任务、启动会话或触发下一轮。')) +
       '</div>' +
       '<div class="small faint">' +
         esc(tr('驳回后：这条运行会立即终止并标记为失败，不能恢复；要重来只能重新发起一次新的运行。')) +
@@ -852,7 +852,7 @@ export function itemHtml(ctx, it, idx, focused = false, selected = true) {
         ? '<div class="small faint mt-1">' + esc(tr('验收：')) + esc(p.acceptance.slice(0, 3).join('；')) + '</div>' : '') +
       (p.impact ? '<div class="small faint mt-05">' + esc(tr('影响面：') + trunc(String(p.impact), 120)) + '</div>' : '') +
       // #379 强制 diff 区（每张提案卡必有：改动前后对照/新增全文预览——「看不出区别」根因收口）。
-      // 骨架同步出（目标词形+点开全文+diff 入口），对照块由 hydrateProposalDiff 现读回填。
+      // 骨架同步出（目标形态+点开全文+diff 入口），对照块由 hydrateProposalDiff 现读回填。
       proposalDiffHtml(it) +
       // opt-26（方案 A，保留 #89 的诚实占位）：缺项不逐条占位，卡片底部汇总一行。
       (function () {
@@ -925,7 +925,7 @@ export function itemHtml(ctx, it, idx, focused = false, selected = true) {
     // 授权申请卡（2026-12-17 二次澄清：AgentAuthReq=agent 对 agent 的申请——**独立判定链**，
     // 与文档 proposal 不复用：卡面显示申请方 agent → 被授权方 agent + 权限键 + 理由；
     // 批准/驳回=apply kind AgentAuthReq + fieldManager console:approve|console:reject
-    // （apiserver 审批账同款落账词形），失败显式 toast，无静默降级。
+    // （apiserver 审批账同款入库形态），失败显式 toast，无静默降级。
     const a = it.authreq || {};
     const who = [a.applicant, a.grantee].filter(Boolean).join(' → ');
     return '<div class="card ap-item"' + hl + '><div class="card-h">' +
@@ -940,7 +940,7 @@ export function itemHtml(ctx, it, idx, focused = false, selected = true) {
       (a.permission ? '<div class="small"><b>' + esc(tr('申请权限键：')) + '</b> <span class="mono">' + esc(a.permission) + '</span></div>' : '') +
       (a.reason ? '<div class="small faint mt-1">' + esc(trunc(a.reason, 300)) + '</div>' : '') +
       '<div class="small faint kit-divided-tight mt-1">' +
-        esc(tr('批准=向被授权方授予该权限（授权键落账）；驳回=申请入账不授权。本判定只关于权限，不推进任何工作流。')) +
+        esc(tr('批准=向被授权方授予该权限（授权键入库）；驳回=申请入账不授权。本判定只关于权限，不推进任何工作流。')) +
       '</div>' +
       (sessionReadonly() ? readonlyGateHtml() :
       '<div class="dh-actions mt-2">' +
@@ -950,7 +950,7 @@ export function itemHtml(ctx, it, idx, focused = false, selected = true) {
       '</div></div></div>';
   }
   if (it.kind === 'bind') {
-    // #284 bind 判决项卡（needs-friddle 人工裁决入口——批准下发/驳回走既有审批信号词形
+    // #284 bind 判决项卡（needs-friddle 人工裁决入口——批准下发/驳回走既有审批信号形态
     // ResumeSignal：ApprovalGranted/ApprovalRejected + run 号定向，dedupKey 留痕防重复）。
     const b = it.bind || {};
     return '<div class="card ap-item"' + hl + '><div class="card-h">' +
@@ -986,18 +986,18 @@ export function itemHtml(ctx, it, idx, focused = false, selected = true) {
   return '<div class="card ap-item" data-ap-item="' + esc(apKeyOf(d)) + '"' + hl + '>' +
     '<div class="card-h">' + apTitleHtml(it, apHumanTitleOf(it)) +
     '<span class="h-right">' + chip(apKindLabelOf(it), 'mute') + ' ' + kindBadge(d.kind) +
-    (draftPathWordFormBad(d) ? chip(tr('路径词形不合'), 'warn') : '') + ' ' +
+    (draftPathWordFormBad(d) ? chip(tr('路径形态不合'), 'warn') : '') + ' ' +
     chip(tr('来源：') + String(d.fieldManager || '—').split(':').pop() + '（' + String(d.fieldManager || '—') + '）', 'mute') + ' ' + approvalDetailLinkHtml(it) + '</span></div>' +
     '<div class="card-b">' +
     '<div class="small faint mono"><span class="lk" data-go="' + esc(docRoute(d.kind, scope, d.name)) + '">' +
     esc(apInternalIdOf(it)) + '</span></div>' +
-    // #454 规则 9：申请方（fieldManager=来源词形）→ 裁决方（当前登录主体）+ 理由/摘要原文。
+    // #454 规则 9：申请方（fieldManager=来源形态）→ 裁决方（当前登录主体）+ 理由/摘要原文。
     adjudicatorHtml(applicantTextOf(applicantRowOf(it))) +
     applicantLineHtml(applicantRowOf(it)) +
     justificationLineHtml(applicantRowOf(it)) +
     '<div data-apdiff="' + esc(apKeyOf(d)) + '"><div class="small faint">diff 现读中…</div></div>' +
     // #283 只读会话：草稿批准按钮同样不出假面（批准=Apply 写面，只读必 403）。
-    // #357（2026-12-08 用户裁决）：审批卡三按钮 批准（=Apply）/忽略/复议——「编辑器」词形退役；
+    // #357（2026-12-08 用户裁决）：审批卡三按钮 批准（=Apply）/忽略/复议——「编辑器」形态退役；
     // 复议=文档 + LLM 编辑界面（对提案内容协商修改——修改-再判），不是通用编辑器。
     (sessionReadonly() ? readonlyGateHtml() :
     '<div class="dh-actions mt-25">' +
@@ -1016,13 +1016,13 @@ export function refreshPendingCount(ctx) {
   el.querySelector('b').textContent = String(pendingItems(ctx).length);
 }
 
-/** 草稿正文 404（=草稿不存在）判据：只认 404 或后端 ErrNoDraft 词形——网络/5xx 。 */
+/** 草稿正文 404（=草稿不存在）判据：只认 404 或后端 ErrNoDraft 形态——网络/5xx 。 */
 export function isDeadDraftResult(r) {
   return !!r && !r.ok && (Number(r.status) === 404 || String(r.error || '').includes('草稿不存在'));
 }
 
 /** Proposal spec.status 机械翻转（与后端 proposal.FlipStatus 同形——行锚定缩进+status:+词，
- * 不碰散文/注释；零命中=null 诚实失败，不编造判定词形）。 */
+ * 不碰散文/注释；零命中=null 诚实失败，不编造判定形态）。 */
 export function flipProposalStatus(content, from, to) {
   if (!content || from === to) return null;
   const reEsc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -1032,7 +1032,7 @@ export function flipProposalStatus(content, from, to) {
 }
 
 /** Proposal 正文 spec.status 现读（行锚定=与 flipProposalStatus 同源；零命中=空串诚实缺席，
- * 不把散文/注释里的 status: 冒充提案状态）。 */
+ * 不把散文/注释里的 status: 谎称提案状态）。 */
 export function proposalStatusOf(content) {
   if (!content) return '';
   const m = /^[ \t]+status:[ \t]*([A-Za-z][A-Za-z0-9_-]*)[ \t]*$/m.exec(String(content));
@@ -1042,9 +1042,9 @@ export function proposalStatusOf(content) {
 /** Proposal 判定终态（闭合集的子集——submitted/draft 不是已决；status 缺席=非已决）。 */
 const PROPOSAL_TERMINAL = ['approved', 'rejected', 'landed'];
 
-/** 案 A 降级（#57）：fromDraft 草稿缺席→对象现势直写——GET 现读 content+rv，机械翻转
+/** 案 A 降级（#57）：fromDraft 草稿缺席→对象当前直写——GET 现读 content+rv，机械翻转
  * spec.status，带 console:approve|reject 直写 apply（本例人工通路）。现读失败/形态漂移
- * =诚实失败，不盲写、不冒充成功。
+ * =诚实失败，不盲写、不谎称成功。
  * 已决幂等（2026-12-16）：对象已是目标终态→noop 成功（零写入、零新判定账）；已是别的
  * 终态→显式冲突（禁止反向翻转）；只有非终态且形态吻合才机械翻转落写。 */
 export async function applyDecisionDirect(ctx, target, decision) {
@@ -1056,7 +1056,7 @@ export async function applyDecisionDirect(ctx, target, decision) {
   const cur = await ctx.api.object(kind, scope, name);
   if (!cur || !cur.ok || !cur.data) {
     return { ok: false, status: cur && cur.status,
-      error: tr('对象现势暂不可读（') + String((cur && (cur.error || cur.status)) || tr('网络')) + tr('）——无法降级判定') };
+      error: tr('对象当前暂不可读（') + String((cur && (cur.error || cur.status)) || tr('网络')) + tr('）——无法降级判定') };
   }
   const data = cur.data;
   const content = String(data.content || '');
@@ -1083,7 +1083,7 @@ export async function applyDecisionDirect(ctx, target, decision) {
 
 /** 判定死路同错计数（#57——不静默 toast 完事）：同锚同错第 3 次（超 2 次）自动转
  * NeedsHuman 事件上报（involved=判定锚、dedupKey 同错防风暴）；发布失败
- * 下一拍同错再试。成功即清计数——不跨成功累计。返回 true=已触发/已上报。 */
+ * 下一轮同错再试。成功即清计数——不跨成功累计。返回 true=已触发/已上报。 */
 export function noteDecisionDeadEnd(ctx, anchor, errText) {
   const a = String(anchor || 'unknown');
   const err = String(errText || 'unknown');
@@ -1092,7 +1092,7 @@ export function noteDecisionDeadEnd(ctx, anchor, errText) {
   deadEndCounts.set(k, n);
   if (n <= 2) return false;
   if (needsHumanReported.has(k)) return true;
-  needsHumanReported.add(k); // 同步置位=同错不重复风暴（发布失败回退，下一拍再试）
+  needsHumanReported.add(k); // 同步置位=同错不重复风暴（发布失败回退，下一轮再试）
   const api = ctx && ctx.api;
   if (!api || typeof api.eventPub !== 'function') return true;
   try {
@@ -1133,7 +1133,7 @@ async function hydrateDiff(ctx, d, root = document, onGone = null) {
   const dr = draftR.data && typeof draftR.data === 'object' ? draftR.data : {};
   const working = String(dr.content || '');
   // #85 正文级来源核验（#146 结构化）：快照层无标记、GET 现读才暴露的 writer/fieldManager/
-  // label 探针来源字段现读即出队；正文词形只做提示，不再凭「探针自述」字样把真稿出队。
+  // label 探针来源字段现读即出队；正文形态只做提示，不再凭「探针自述」字样把真稿出队。
   if (draftR.ok && probeEvidenceOf({ ...d, ...dr })) {
     probeDrafts.add(draftKey(d));
     rerender(); // 正文级核验未过即整屏重绘（清单+判读+计数同出队；详情屏传自己的收口号）
@@ -1169,7 +1169,7 @@ async function hydrateDiff(ctx, d, root = document, onGone = null) {
 /** 判决文档注水（2026-11-28 用户裁定 ops_core_inner_agent：审批裁定走小内置 agent 整理
  * DocumentDiff 生成 Diff 文档——引擎人审挂起即生成）。名字解析：d.run 携带=per-run 名
  * docdiff-<kind>-<name>-run<N> 优先（每次挂起各自一份——幂等域=run），旧名不带 run 后缀
- * 回退（历史档）；在册=渲染判决正文；全缺席=诚实词形（生成中/未生成，不编造）。 */
+ * 回退（历史档）；在册=渲染判决正文；全缺席=诚实形态（生成中/未生成，不编造）。 */
 export function verdictDocNames(d) {
   const base = 'docdiff-' + String(d.kind + '-' + d.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   return (d.run != null && d.run !== '' && Number(d.run) > 0 ? [base + '-run' + Number(d.run), base] : [base]);
@@ -1177,7 +1177,7 @@ export function verdictDocNames(d) {
 
 /** 判决锚=run.Involved（后端 Generator.OnApprovalSuspended 消费的权威键——勿用卡头 r.workflow：
  * 编排器 core-workflow ≠ 挂起对象 gh-issue-trigger，用错=判决名必然 404）。involved 形
- * `Workflow/global/gh-issue-trigger`（可带后续逗号段），解析三段对象键；非 Workflow 词形
+ * `Workflow/global/gh-issue-trigger`（可带后续逗号段），解析三段对象键；非 Workflow 形态
  * 回退卡头 r.workflow。 */
 export function verdictAnchorOf(r) {
   const inv = String((r && r.involved) || '').split(',')[0].trim();
@@ -1218,7 +1218,7 @@ async function hydrateVerdict(ctx, d, root = document) {
       const vm = raw.match(/verdict:\s*\|\n([\s\S]*?)(?:\n  [a-zA-Z]|\n\w|$)/);
       const cm = raw.match(/changed:\s*"?([^"\n]+)"?/);
       const verdict = vm ? vm[1].trim() : raw;
-      // #146：正文词形只做加分提示——真实判决引用「探针自述」做核对说明照常上屏。
+      // #146：正文形态只做加分提示——真实判决引用「探针自述」做核对说明照常展示。
       const bodyHint = probeHintOf(hit.data);
       vbox.innerHTML = '<div class="card kx-border-1px-solid-var-ds-accent kx-margin-top-8px"><div class="card-h"><span class="h-title">' +
         esc(tr('Diff 判决 · ops_core_inner_agent')) + '</span><span class="h-right">' + esc(cm ? cm[1] : '') + '</span></div>' +
@@ -1241,7 +1241,7 @@ export function hydrateApprovalDetail(ctx, it, root = document, onGone = null) {
   if (it.kind === 'draft') { hydrateDiff(ctx, it.draft, root, onGone); return; }
   if (it.kind === 'run') {
     // #318 escalate 停等 run：判决文档/待批文稿注水不适用（升级不是稿审）——跳过，避免
-    // 「判决文档尚未生成」的误导词形挂在升级卡上。
+    // 「判决文档尚未生成」的误导形态挂在升级卡上。
     const isEsc = String(it.run.phase || '') === 'Paused' && String(it.run.suspendWhy || '') === 'escalate';
     if (isEsc) return;
     const a = verdictAnchorOf(it.run);
@@ -1257,7 +1257,7 @@ export function hydrateApprovalDetail(ctx, it, root = document, onGone = null) {
   }
 }
 
-/** 批准（两步：dry-run 预检 → 人确认 → fromDraft 落库，fieldManager=console:approve）。 */
+/** 批准（两步：dry-run 预检 → 人确认 → fromDraft 入库，fieldManager=console:approve）。 */
 async function approve(ctx, d, btn) {
   const anchor = String(d.kind) + '/' + String(d.scope || 'global') + '/' + String(d.name);
   btn.disabled = true;
@@ -1273,7 +1273,7 @@ async function approve(ctx, d, btn) {
     toast(esc(tr('批准前自检未通过（') + String(dry.error || dry.status) + tr('）——未作任何更改，草稿已保留。')), 'error');
     return;
   }
-  // #357：起草稿后的修改回执要在「批准=Apply」动作面可读——dry-run 通过即附 lastSave 词形。
+  // #357：起草稿后的修改回执要在「批准=Apply」动作面可读——dry-run 通过即附 lastSave 形态。
   const lastSave = draftLastSaveNoteOf(d);
   const cur = dry.data && dry.data.rv != null ? Number(dry.data.rv) : null;
   const expect = d.baseResourceVersion != null ? Number(d.baseResourceVersion) : null;
@@ -1362,14 +1362,14 @@ async function approveDocumentGroup(ctx, button) {
   }
 }
 
-/** #357 复议留痕回读词形（纯函数，node 直测）：草稿摘要缺席=空串（不编造）；
+/** #357 复议留痕回读形态（纯函数，node 直测）：草稿摘要缺席=空串（不编造）；
  * 摘要在=「摘要：…（fieldManager=xxx）」——批准回执/确认框与审批卡「上次修改」同源。 */
 export function draftLastSaveNoteOf(d) {
   const s = stripHtml(String((d && d.summary) || '').trim()); // #478：上游摘要可能带富文本 HTML——纯文本化再入弹窗/回执
   if (!s) return '';
   const fm = String((d && d.fieldManager) || '');
-  // #384（R-UX-15）：五段摘要按生成面词形整块透传（\n\n 段间空行保留）——不在回执词形里
-  // 把多段折叠成一行；审批详情「上次修改」注脚容器已 pre-line（#364 同拍）。
+  // #384（R-UX-15）：五段摘要按生成面形态整块透传（\n\n 段间空行保留）——不在回执形态里
+  // 把多段折叠成一行；审批详情「上次修改」注脚容器已 pre-line（#364 同轮）。
   return tr('摘要：') + s + (fm ? tr('（fieldManager=') + fm + '）' : '');
 }
 
@@ -1379,7 +1379,7 @@ export function draftLastSaveNoteOf(d) {
  * （2026-11-28 弹窗裁决——style.md §3.3）。 */
 /** rejectWithEdit 驳回前编辑具体内容（2026-12-02 用户令「拒绝前端要可以编辑具体内容」）：
  * 摊开被批对象正文为可编辑 textarea——可「存草稿并驳回」（改动落草稿，后续仍能 Apply）或
- * 原样驳回。返回所选动作及编辑内容。anchor 词形=Kind/scope/name。 */
+ * 原样驳回。返回所选动作及编辑内容。anchor 形态=Kind/scope/name。 */
 async function rejectWithEdit(ctx, anchor, runNo) {
   const parts = String(anchor || '').split('/');
   if (parts.length < 3) return { action: 'reject' }; // 锚不完整=没有可编辑对象，交回原驳回路径
@@ -1443,7 +1443,7 @@ async function pubGateDecision(ctx, btn, grant) {
       toast(esc(tr('已存草稿（可稍后 Apply）——继续驳回该 run。')), 'accent');
     }
   }
-  // #318 escalate 停等 run 的确认词形二分：批准=「恢复执行」（引擎 EscalateResume 还原
+  // #318 escalate 停等 run 的确认形态二分：批准=「恢复执行」（引擎 EscalateResume 还原
   // PausedFrom 相位），与闸锚挂起的「继续往下执行」语义分开——人批前知道自己批的是什么。
   const isEscRun = (() => {
     const runNo0 = Number(btn.getAttribute('data-ap-run') || 0) || 0;
@@ -1506,9 +1506,9 @@ async function pubGateDecision(ctx, btn, grant) {
  * fieldManager=console:approve|console:reject（apiserver 落 approval_log + 随行发布
  * ApprovalGranted/Rejected——与草稿批准同一条 Apply 链零旁路；失败=alert 显式）。
  * #57 案 A：fromDraft 草稿缺席=通路选型死路（判定不该以草稿缓存为前置）——自动降级为
- * 对象现势直写（content 全文+rv+翻转 spec.status，本例人工通路同款）。 */
+ * 对象当前直写（content 全文+rv+翻转 spec.status，本例人工通路同款）。 */
 /** 提案 Apply 判定核（#380 单点；approvals-dedup380.js 同类组判定共用——拆分件经本出口
- * 复用同一条链，判定通路/降级/死路计数/出队零复制）。返回 true=落账成功。 */
+ * 复用同一条链，判定通路/降级/死路计数/出队零复制）。返回 true=入库成功。 */
 export async function proposalDecisionApply(ctx, p, decision) {
   const isApprove = decision === 'approve';
   const fm = isApprove ? 'console:approve' : 'console:reject';
@@ -1521,9 +1521,9 @@ export async function proposalDecisionApply(ctx, p, decision) {
     ...target, fromDraft: true,
     fieldManager: fm, reasonRef: 'console:' + decision + ':' + String(p.name || ''),
   });
-  // 草稿缺席降级：fromDraft 失败且词形含「草稿不存在」→现势直写（不依赖草稿缓存）。
+  // 草稿缺席降级：fromDraft 失败且形态含「草稿不存在」→当前直写（不依赖草稿缓存）。
   if ((!r || !r.ok) && isDeadDraftResult(r)) {
-    toast(esc(tr('草稿缺席——转对象现势直写判定（不依赖草稿缓存）。')), 'accent');
+    toast(esc(tr('草稿缺席——转对象当前直写判定（不依赖草稿缓存）。')), 'accent');
     r = await applyDecisionDirect(ctx, target, decision);
   }
   if (!r || !r.ok) {
@@ -1534,7 +1534,7 @@ export async function proposalDecisionApply(ctx, p, decision) {
       ((r && r.terminal) ? tr('终态不翻转。') : tr('提案状态未翻转，可重试。'))), 'error');
     return false;
   }
-  clearDecisionDeadEnd(anchor); // 判定落账（含幂等 noop）即清同错计数
+  clearDecisionDeadEnd(anchor); // 判定入库（含幂等 noop）即清同错计数
   ignored.add(key);
   if (r && r.noop) toast(esc(String(r.note || tr('提案已判定——幂等跳过，未重复写入'))), 'accent');
   ctx.api.snapshot().then((s) => { if (s.ok) ctx.store.init(s.data); apRerender(ctx); });
@@ -1559,15 +1559,15 @@ async function proposalDecision(ctx, p, decision, btn) {
   if (!ok) return false;
   const card = btn.closest('.ap-item');
   if (card) card.remove();
-  return true; // #380 同类判定链消费成功词形（单卡调用方零翻转——返回值被忽略）
+  return true; // #380 同类判定链消费成功形态（单卡调用方零翻转——返回值被忽略）
 }
 
 /* ── 授权申请判定链（2026-12-17 二次澄清：AgentAuthReq=agent 对 agent 的申请——
  * 独立函数独立通路，**不与文档 proposal 链复用**：对象 kind 恒 AgentAuthReq、卡面/确认词
  * /失败词全部自述「授权」，判定只关于权限不推进任何工作流。写面仍走 Apply 闸
- * （fieldManager=console:approve|reject——审批账落账同款词形），这是机械通路不是链复用）。 */
+ * （fieldManager=console:approve|reject——审批账入库同款形态），这是机械通路不是链复用）。 */
 
-/** 授权申请判定核：返回 true=落账成功。fromDraft 优先；草稿缺席=显式失败（不静默降级——
+/** 授权申请判定核：返回 true=入库成功。fromDraft 优先；草稿缺席=显式失败（不静默降级——
  * 授权判定宁可失败重来，不做内容盲写）。 */
 export async function authreqDecisionApply(ctx, a, decision) {
   const isApprove = decision === 'approve';
@@ -1584,12 +1584,12 @@ export async function authreqDecisionApply(ctx, a, decision) {
     return false;
   }
   ignored.add(key);
-  toast(esc(isApprove ? tr('已批准授权——权限授予被申请方（授权键随 apply 落账）') : tr('已驳回授权申请——不授权，判定入账')), 'accent');
+  toast(esc(isApprove ? tr('已批准授权——权限授予被申请方（授权键随 apply 入库）') : tr('已驳回授权申请——不授权，判定入账')), 'accent');
   ctx.api.snapshot().then((st) => { if (st.ok) ctx.store.init(st.data); apRerender(ctx); });
   return true;
 }
 
-/** 授权申请判定（确认弹层——词形完全自述「授权」，与提案判定弹层分开）。 */
+/** 授权申请判定（确认弹层——形态完全自述「授权」，与提案判定弹层分开）。 */
 async function authreqDecision(ctx, a, decision, btn) {
   const isApprove = decision === 'approve';
   const confirmed = await confirmModal({
@@ -1613,7 +1613,7 @@ async function authreqDecision(ctx, a, decision, btn) {
 }
 
 /** #345 bind-friddle 裁决：批准=fromDraft apply status=approved；驳回=翻 status=rejected +
- * decisionReason 后 apply。后端 DocApplied×Proposal 消费闭环（派修复/回评原因）。 */
+ * decisionReason 后 apply。后端 DocApplied×Proposal 消费闭环（派修复/回帖原因）。 */
 export async function bindFriddleDecision(ctx, b, name, decision, btn, chosenOption) {
   const isApprove = decision === 'approve';
   const dr = await ctx.api.draft('Proposal', name, 'global');
@@ -1623,7 +1623,7 @@ export async function bindFriddleDecision(ctx, b, name, decision, btn, chosenOpt
   }
   let source = String(dr.data.content || '');
   const rv = Number(dr.data.baseResourceVersion || 0) || 0;
-  // #345：用户在审批卡上选定的方案写回草稿 selectedOption（批准时随 fromDraft apply 落库，
+  // #345：用户在审批卡上选定的方案写回草稿 selectedOption（批准时随 fromDraft apply 入库，
   // 后端 bindWatcher 按所选方案派发修复链；未选=沿用草稿首个可选项）。
   const choice = String(chosenOption || '').trim();
   if (isApprove && choice) {
@@ -1653,7 +1653,7 @@ export async function bindFriddleDecision(ctx, b, name, decision, btn, chosenOpt
   }
   const confirmed = await confirmModal({
     title: isApprove ? tr('批准 bind-friddle 裁决') : tr('驳回 bind-friddle 裁决'),
-    body: esc((isApprove ? tr('确认按所选方案批准并派发修复链？') : tr('确认驳回该裁决点？驳回原因将回评到来源 issue。')) +
+    body: esc((isApprove ? tr('确认按所选方案批准并派发修复链？') : tr('确认驳回该裁决点？驳回原因将回帖到来源 issue。')) +
       ' <b class="mono">' + esc(name) + '</b>'),
     confirmText: isApprove ? tr('批准') : tr('驳回'),
     danger: !isApprove,
@@ -1677,7 +1677,7 @@ export async function bindFriddleDecision(ctx, b, name, decision, btn, chosenOpt
   btn.disabled = false;
   btn.textContent = isApprove ? tr('批准下发') : tr('驳回');
   if (!r || !r.ok) {
-    toast(esc(tr('裁决落库失败（') + String((r && (r.error || r.status)) || tr('网络')) + tr('）——提案未生效，可重试。')), 'error');
+    toast(esc(tr('裁决入库失败（') + String((r && (r.error || r.status)) || tr('网络')) + tr('）——提案未生效，可重试。')), 'error');
     return;
   }
   ignored.add(String((b && b.key) || ('bind|' + name)));
@@ -1706,10 +1706,10 @@ export function flipBindFriddleStatus(content, to, reason) {
   return out.replace(/^(\s+selectedOption:\s*.*)$/m, '$1\n    decisionReason: "' + safe + '"');
 }
 
-/* #284 bind 判决动作：批准下发/驳回=既有审批信号词形（ApprovalGranted/ApprovalRejected，
+/* #284 bind 判决动作：批准下发/驳回=既有审批信号形态（ApprovalGranted/ApprovalRejected，
  * ResumeSignal 同源——involved=计划项 involved（Repository 锚）∧ run 号定向到产生该 bind
  * 的工作流 run；dedupKey=bindDecisionDedupKey（事件账留痕——防重复发布，下世代 judge/人
- * 经事件账读裁决）。失败=显式 toast 带原因词形（#283 同口径）。 */
+ * 经事件账读裁决）。失败=显式 toast 带原因形态（#283 同口径）。 */
 async function bindDecision(ctx, it, decision, btn, chosenOption) {
   const b = (it && it.bind) || {};
   const isApprove = decision === 'approve';
@@ -1717,7 +1717,7 @@ async function bindDecision(ctx, it, decision, btn, chosenOption) {
   const involved = String(b.involved || anchor || ('Repository/global/gh-issue-trigger#' + String(b.issue || '')));
   const no = Number(b.run) || 0;
   // #345：bind-friddle 审批项走 Proposal 草稿 apply 通路（批准=fromDraft apply status=approved，
-  // 驳回=翻 status=rejected + decisionReason 后 apply——后端 bindWatcher 按裁决派修复/回评原因）。
+  // 驳回=翻 status=rejected + decisionReason 后 apply——后端 bindWatcher 按裁决派修复/回帖原因）。
   const propAnchor = String(b.proposal || '');
   const propName = propAnchor.startsWith('draft:Proposal/global/')
     ? propAnchor.slice('draft:Proposal/global/'.length)
@@ -1748,7 +1748,7 @@ async function bindDecision(ctx, it, decision, btn, chosenOption) {
     toast(esc(tr('bind 裁决发布失败（') + String((r && (r.error || r.status)) || tr('网络')) + tr('）——未装成功，可重试。')), 'error');
     return;
   }
-  ignored.add(String(it.key)); // 本地出队（服务端留痕=dedupKey 已在账，bindItemsOf 同拍除名）
+  ignored.add(String(it.key)); // 本地出队（服务端留痕=dedupKey 已在账，bindItemsOf 同轮除名）
   const card = btn.closest('.ap-item');
   if (card) card.remove();
   apRerender(ctx);
@@ -1759,19 +1759,19 @@ async function bindDecision(ctx, it, decision, btn, chosenOption) {
 /** 已决记录页大小（翻页窗口）。 */
 export const LEDGER_PAGE_SIZE = 20;
 
-/** 状态过滤词形集合（闭合集；''=全部）。 */
+/** 状态过滤形态集合（闭合集；''=全部）。 */
 export function ledgerDecisions() { return ['', 'granted', 'rejected']; }
 
-/** 过滤词形归一（闭合集外回落 ''=全部——不发明第四态）。 */
+/** 过滤形态归一（闭合集外回落 ''=全部——不发明第四态）。 */
 export function ledgerDecisionOf(v) {
   const s = String(v == null ? '' : v);
   return ledgerDecisions().includes(s) ? s : '';
 }
 
 /* ── #477 词 tab 过滤：已决记录分 type 过滤（2026-12-17 用户令「已决也要分 type：文档审批 /
- * 权限 / 智能体提问」——与待批面同款分型，同词形不同面）── */
+ * 权限 / 智能体提问」——与待批面同款分型，同形态不同面）── */
 
-/** 词 tab 闭合集（''=全部；词形=人话，与待批面同款分型）。工作流决策=run 闸批；
+/** 词 tab 闭合集（''=全部；形态=人话，与待批面同款分型）。工作流决策=run 闸批；
  * 其他=兜底（闭合集封闭，不发明第八词）。 */
 export function ledgerWords() { return ['', '文档审批', '权限', '智能体提问', '工作流决策', '其他']; }
 
@@ -1805,8 +1805,8 @@ export function ledgerWordFilterRows(rows, word) {
 export function authLedgerRowsOf(data) {
   const grants = (data && Array.isArray(data.grants)) ? data.grants : [];
   return grants.map((g) => ({
-    auth: true,               // 词形归一标记（ledgerWordOf → '授权'）
-    decision: 'granted',      // 授权账只记放行行（驳回的 ask 不落账——诚实缺席）
+    auth: true,               // 形态归一标记（ledgerWordOf → '授权'）
+    decision: 'granted',      // 授权账只记放行行（驳回的 ask 不入库——诚实缺席）
     ts: g.grantedAt || '',
     judgedBy: g.grantedBy || 'anonymous',
     workflow: g.workflow || '',
@@ -1821,7 +1821,7 @@ export function authLedgerRowsOf(data) {
 }
 
 /* ── #515b 每型不同的询问（为每个类型展示不同的询问——2026-12-17 用户令「为了人」）：
- * 已决行不再统一 kv 词形——授权问「谁想要什么权限、因为哪条流程」；提案问「改动落不落」；
+ * 已决行不再统一 kv 形态——授权问「谁想要什么权限、因为哪条流程」；提案问「改动落不落」；
  * run 批问「闸口放不放行」；设计稿问「照不照稿生效」。ask=这句话在问你什么，effect=判定后果。 */
 export function ledgerAskOf(x) {
   const r = (x && typeof x === 'object') ? x : {};
@@ -1861,7 +1861,7 @@ export function ledgerAskOf(x) {
     return {
       ask: tr('设计稿确认：') + name + tr(' 是否照此稿生效'),
       effect: ok
-        ? tr('已批准——按稿落库生效。')
+        ? tr('已批准——按稿入库生效。')
         : tr('已驳回——保持面现值，稿不入档。'),
     };
   }
@@ -1871,7 +1871,7 @@ export function ledgerAskOf(x) {
   };
 }
 
-/** 行集过滤（decision 词形见 ledgerDecisionOf；ts 降序假设由服务端保证——本面不再排序）。 */
+/** 行集过滤（decision 形态见 ledgerDecisionOf；ts 降序假设由服务端保证——本面不再排序）。 */
 export function ledgerFilterRows(rows, decision) {
   const d = ledgerDecisionOf(decision);
   const arr = Array.isArray(rows) ? rows : [];
@@ -1914,7 +1914,7 @@ export function ledgerJudgementOf(x) {
     const name = wf.split('/').pop() || wf;
     const sys = String(r.system || '');
     const what = String(r.action || '');
-    const statusWord = ({ recorded: tr('生效中'), expired: tr('已过期'), stale: tr('对象已改版·失效'), legacy: tr('旧词形·待复授'), unverified: tr('未核') })[String(r.status || '')] || String(r.status || '');
+    const statusWord = ({ recorded: tr('生效中'), expired: tr('已过期'), stale: tr('对象已改版·失效'), legacy: tr('旧形态·待复授'), unverified: tr('未核') })[String(r.status || '')] || String(r.status || '');
     let result = statusWord;
     if (r.expiresAt) result += '·' + tr('至 ') + String(r.expiresAt).replace('T', ' ').slice(0, 19);
     else result += '·' + tr('永久（仅撤销/改版失效）');
@@ -1977,7 +1977,7 @@ export function ledgerDetailFields(x) {
 }
 
 /** 已决记录（现读不缓存；缺席=诚实降级）。#180：状态过滤 chips+统计 / 翻页 / 行点击
- * 只读详情展开（账面全字段，无审批按钮——判定已决不重开）。视图态（过滤词形/页码/展开键）
+ * 只读详情展开（账面全字段，无审批按钮——判定已决不重开）。视图态（过滤形态/页码/展开键）
  * 挂容器 data-* 属性——重绘不丢态、深链无关。 */
 let ledgerView = { decision: '', who: '', word: '', page: 0, open: '' }; // who=判定主体过滤 tab（2026-12-05 用户令）；word=#477 词 tab 过滤
 
@@ -1988,7 +1988,7 @@ async function hydrateLedger(ctx) {
   const DECISIONS = ledgerDecisions();
   const labelOf = { '': tr('全部'), granted: tr('批准'), rejected: tr('驳回') };
   const size = LEDGER_PAGE_SIZE;
-  /* #515 授权账并行现读：授权记录并入已决面（缺席/读面缺口=空集——授权词形 0 计，诚实降级）。 */
+  /* #515 授权账并行现读：授权记录并入已决面（缺席/读面缺口=空集——授权形态 0 计，诚实降级）。 */
   const [r, ar] = await Promise.all([
     ctx.api.approvals(500, { decision: ledgerView.decision, offset: 0 }),
     (typeof ctx.api.authorizations === 'function') ? ctx.api.authorizations() : Promise.resolve(null),
@@ -2000,7 +2000,7 @@ async function hydrateLedger(ctx) {
   }
   const approvals = (r.data && Array.isArray(r.data.approvals)) ? r.data.approvals : [];
   const authRows = authLedgerRowsOf(ar && ar.ok ? ar.data : null);
-  const all = approvals.concat(authRows); // #515 授权行并入全集（分型词形在 ledgerWordOf 收口）
+  const all = approvals.concat(authRows); // #515 授权行并入全集（分型形态在 ledgerWordOf 收口）
   const stats = ledgerStatsOf(r.data && r.data.stats, all, ledgerView.decision);
   if (authRows.length && !ledgerView.decision) stats.granted += authRows.length; // 授权行计入批准侧（审批账 stats 不含授权账）
   const ledgerTotal = document.querySelector('[data-ap-ledger-count]');
@@ -2010,7 +2010,7 @@ async function hydrateLedger(ctx) {
   }
   // 判定主体 tab（2026-12-05 用户令：按 judgedBy 归组计数——人批的/agent 批的/谁决策一目了然）。
   // #318 计数口径与全集同源：stats.by（服务端全量 GROUP BY judgedBy）优先；旧后端/夹具
-  // 无该键才回退本页账行窗口自拼（降级词形「仅统计已载 N 条」——不再冒充全集）。
+  // 无该键才回退本页账行窗口自拼（降级形态「仅统计已载 N 条」——不再谎称全集）。
   const rawBy = (r.data && r.data.stats && r.data.stats.by && typeof r.data.stats.by === 'object')
     ? r.data.stats.by : null;
   const windowCounted = !rawBy;
@@ -2028,7 +2028,7 @@ async function hydrateLedger(ctx) {
   const whoTotal = [...whoCounts.values()].reduce((a, b) => a + b, 0);
   const baseRows = ledgerFilterRows(all, ledgerView.decision)
     .filter((x) => !ledgerView.who || String(x.judgedBy || 'anonymous') === ledgerView.who);
-  // #477 词 tab：在判定/主体过滤之上再按词形筛；chip 计数与当前上层过滤集同源（相加=总数）。
+  // #477 词 tab：在判定/主体过滤之上再按形态筛；chip 计数与当前上层过滤集同源（相加=总数）。
   const rows = ledgerWordFilterRows(baseRows, ledgerView.word);
   const pages = ledgerPageCount(rows, size);
   if (ledgerView.page >= pages) ledgerView.page = pages - 1;
@@ -2052,7 +2052,7 @@ async function hydrateLedger(ctx) {
     const on = ledgerView.word === w;
     const cnt = w === '' ? baseRows.length : baseRows.filter((x) => ledgerWordOf(x) === w).length;
     return '<button type="button" class="btn btn-chip sm' + (on ? ' active' : '') + '" data-ap-word="' + esc(w) +
-      '" title="' + esc(tr('按类型词形过滤已决记录')) + '">' + esc(w === '' ? tr('全部') : w) + ' ' + cnt + '</button>';
+      '" title="' + esc(tr('按类型形态过滤已决记录')) + '">' + esc(w === '' ? tr('全部') : w) + ' ' + cnt + '</button>';
   }).join(' ');
   const whoChips = whoList.map((w) => {
     const on = ledgerView.who === w;
@@ -2164,8 +2164,8 @@ function inboxHtml(ctx) {
   if (!items.length && !Number(inbox.total)) {
     return tr('<div class="card"><div class="card-h"><span class="h-title">收件箱</span></div><div class="card-b"><div class="small faint">收件箱为空（零待办）。</div></div></div>');
   }
-  /* #245 终态不清账：已失效（所属 run 已落终态）= 读面对账掉的死账，只报数不进待办；
-   * 人能看到「为什么这里只有 1 条」而不是以为丢账（数字来自 /v1/inbox 的 stale 字段）。 */
+  /* #245 终态不清理挂起：已失效（所属 run 已落终态）= 读面对账掉的死账，只报数不进待办；
+   * 人能看到「为什么这里只有 1 条」而不是以为数据丢失（数字来自 /v1/inbox 的 stale 字段）。 */
   const staleN = Number((inbox && inbox.stale) || 0);
   return '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('收件箱')) + '</span>' +
     (staleN > 0 ? '<span class="h-right">' + chip(tr('已失效 ') + staleN, 'mute', true, 'title="' + esc(tr('所属 run 已结束，不再计入待办')) + '"') + '</span>' : '') +
@@ -2347,14 +2347,14 @@ function approvalsScreen(el, ctx) {
   const qs = questionState();
   const qN = questionCount(qs.rows);
   // #210：定位深链按命中项的决策域落 tab；用户手选优先；否则有询问先看询问，
-  // 0 询问落权限域（R-UX-11 §5：0 计数项不作默认选中——两域都空时落权限域词形）。
+  // 0 询问落权限域（R-UX-11 §5：0 计数项不作默认选中——两域都空时落权限域形态）。
   const tab = focus ? (focusMatched.length ? focusDomain : domainTab)
     : (['questions', 'permission', 'workflow', 'ledger'].includes(apTab) ? apTab : (qN > 0 ? 'questions' : domainTab));
   const qsel = (qs.rows.find((r) => r.key === apQSel) || qs.rows[0] || null);
 
   const banner = items.length || focus || sessionReadonly() ? '<div class="ap-banner" data-ap-banner>' +
     (items.length ? '<div class="small faint">' + esc(tr('非生产来源的草稿与判决已隔离，不作为审批依据')) + '</div>' : '') +
-    // #283 只读会话：banner 一处明示（卡片按钮已替换为提示词形）。
+    // #283 只读会话：banner 一处明示（卡片按钮已替换为提示形态）。
     (sessionReadonly()
       ? '<div class="small kit-warn">' + esc(tr('只读会话无批准权') + '（' + (sessionWriteCap.reason || '写面拒绝') + '）——审批动作不可用，请登录或使用读写凭据。') + '</div>'
       : '') +
@@ -2442,7 +2442,7 @@ function approvalsScreen(el, ctx) {
   // 判据注水只针对当前判读对象（右栏唯一容器——不点开就能读到判决/差异）。
   hydrateApprovalDetail(ctx, selIt, el);
   if (tab === 'permission') hydrateSelectedProposal(ctx, el, selIt);
-  // #379：提案项强制 diff 区注水（右栏判读对象+左栏主卡都补——多链各自 diff 可见；
+  // #379：提案项强制 diff 区注水（右栏判读对象+左栏主卡都补——多个子流程各自 diff 可见；
   // 同类组收敛后左栏只出主卡，右栏判读对象即主卡，四链实证的「看不出区别」两面同补）。
   if (selIt && selIt.kind === 'proposal') hydrateProposalDiff(ctx, selIt, el);
   el.querySelectorAll('[data-ap-pdiff-full]').forEach((x) => {
@@ -2455,7 +2455,7 @@ function approvalsScreen(el, ctx) {
     });
   });
   hydrateLedger(ctx);
-  probeWriteCap(ctx); // #283：写权探针一次，只读会话按钮换提示词形后原位重绘
+  probeWriteCap(ctx); // #283：写权探针一次，只读会话按钮换提示形态后原位重绘
   if (focus && matched.length && (tab === 'permission' || tab === 'workflow')) {
     const hit = el.querySelector('[data-ap-focused="1"]');
     if (hit && hit.scrollIntoView) hit.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -2485,7 +2485,7 @@ function approvalsScreen(el, ctx) {
     });
   });
   bindApprovalActions(ctx, el);
-  // 询问 tab：行选择 + 就地作答；成功回填后重抓会话投影（问题已销账=清单同拍消失）。
+  // 询问 tab：行选择 + 就地作答；成功回填后重抓会话投影（问题已销账=清单同轮消失）。
   bindQuestionActions(ctx, el, qs, (key) => { apQSel = key; approvalsScreen(el, ctx); }, () => {
     apQSel = '';
     approvalsScreen(el, ctx);
@@ -2531,7 +2531,7 @@ export function bindApprovalActions(ctx, root) {
   root.querySelectorAll('[data-ap-reject]').forEach((btn) => {
     btn.addEventListener('click', () => pubGateDecision(ctx, btn, false));
   });
-  // F-09 ②：Proposal 判定按钮（data-ap-prop + decision 词形——Apply console:approve|reject 通路）。
+  // F-09 ②：Proposal 判定按钮（data-ap-prop + decision 形态——Apply console:approve|reject 通路）。
   const propById = new Map((ctx.store.proposals() || [])
     .filter((p) => p && p.name)
     .map((p) => ['proposal|' + String(p.scope || 'global') + '|' + String(p.name), p]));
@@ -2541,7 +2541,7 @@ export function bindApprovalActions(ctx, root) {
       if (p) proposalDecision(ctx, p, String(btn.getAttribute('data-ap-prop-decision') || 'approve'), btn);
     });
   });
-  // #284：bind 判决按钮（批准下发/驳回——事件留痕词形见 bindDecision）。
+  // #284：bind 判决按钮（批准下发/驳回——事件留痕形态见 bindDecision）。
   const bindByKey = new Map(pendingItems(ctx).filter((x) => x.kind === 'bind').map((x) => [x.key, x]));
   root.querySelectorAll('[data-ap-bind]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -2554,7 +2554,7 @@ export function bindApprovalActions(ctx, root) {
       }
     });
   });
-  // 授权申请判定按钮（独立链——data-ap-authreq + decision 词形）。
+  // 授权申请判定按钮（独立链——data-ap-authreq + decision 形态）。
   const authreqByKey = new Map(pendingItems(ctx).filter((x) => x.kind === 'authreq').map((x) => [x.key, x]));
   root.querySelectorAll('[data-ap-authreq]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -2634,7 +2634,7 @@ export function bindApprovalActions(ctx, root) {
   root.querySelectorAll('[data-ap-revise]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const key = String(btn.getAttribute('data-ap-revise-key') || '');
-      if (key) ctx.go('approval-revise/' + key); // key 已整段编码（与 approvalDetailRouteOf 同词形）
+      if (key) ctx.go('approval-revise/' + key); // key 已整段编码（与 approvalDetailRouteOf 同形态）
     });
   });
   // #307：审批文稿区 chip 开/收（点「已更新 N 篇 / 待审草稿 N 份」展开全文区——零响应死点不再）。

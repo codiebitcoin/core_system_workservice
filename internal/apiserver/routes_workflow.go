@@ -34,7 +34,7 @@ func registerWorkflowRoutes(d *deps, mux *http.ServeMux) {
 	dispatch := o.dispatch
 	serviceSpawns := o.serviceSpawns
 	serviceSpawnHealth := o.serviceSpawnHealth
-	cliSpawns := o.cliSpawns // issue #324：openai CLI 拉起投影读面
+	cliSpawns := o.cliSpawns // issue #324：openai CLI 启动投影读面
 	eventLog := o.eventLog
 	applyLog := o.applyLog
 	runStore := o.runStore // #182 持久投影读面
@@ -79,8 +79,8 @@ func registerWorkflowRoutes(d *deps, mux *http.ServeMux) {
 			"execution": map[string]any{"route": d.Exec, "cc": d.CCExec},
 		})
 	})
-	// 对账 run 投影面（§2.3 v0.15 引擎主体第三段——真实拉起第一子段：workflow 触发面接线；
-	// v0.23 相位推进器首段：受理即启动——引擎单步迁移判定随受理同拍完成，builtin run
+	// 对账 run 投影面（§2.3 v0.15 引擎主体第三段——真实启动第一子段：workflow 触发面接线；
+	// v0.23 相位推进器首段：受理即启动——引擎单步迁移判定随受理同轮完成，builtin run
 	// phase=声明第二相位∧status=running；v0.25 显式迁移表首段：载荷新增 transitions=物化
 	// 声明表行投影（新载荷键=代际判别器）；v0.26 异步推进首段：载荷新增 advances=累计异步
 	// 推进计数（新载荷键=代际判别器）；v0.28 对象源相位投影与判定接线：object 源 run 相位/
@@ -123,7 +123,7 @@ func registerWorkflowRoutes(d *deps, mux *http.ServeMux) {
 			return
 		}
 		// #246 trigger_seq 事件时刻兜底：startedAt 零值时按「history 首条 at →
-		// trigger_seq 对应事件时刻 → unknown」退化，不拿查询时刻冒充起始时刻。
+		// trigger_seq 对应事件时刻 → unknown」退化，不拿查询时刻谎称起始时刻。
 		triggerAt := triggerRecordAt(triggers)
 		// proposal judge-run-visibility：仅判定 run 列表默认可见性（scheme 每次请求现读——
 		// sch.Replace 后下一请求生效零重启）。collapse=true（default-hidden 或未配置）时
@@ -134,16 +134,16 @@ func registerWorkflowRoutes(d *deps, mux *http.ServeMux) {
 		judgeOnlyCollapse := judgeGov.JudgeOnlyCollapse()
 		// #338：默认路径（无 source）自动等价 source=store——console 每次进页拖 168MB
 		// 的根因是内存环全脂投影吞掉 #313 的瘦投影/分页参数。取舍：store 已是全量账且
-		// 支持过滤下推，内存环唯一不可替代的价值是「在途 run 的低延迟热词形」——故默认
+		// 支持过滤下推，内存环唯一不可替代的价值是「在途 run 的低延迟热形态」——故默认
 		// 路径=store 瘦分页 ∪ 内存环**在途**（非终态）run 热覆盖；全量脂投影仅显式
-		// full=1（旧合并读面原样保留，显式逃逸阀）。source=store 显式词形语义不变。
+		// full=1（旧合并读面原样保留，显式逃逸阀）。source=store 显式形态语义不变。
 		// #182 持久投影读面（?source=store&since=&limit=&workflow=&full=）：内存 run 环容量有限只留
 		// 新代，持久层 rt_run_records 才是全量账（启动装载已有，写穿透已有）——
-		// 读面分页读全量，run 升序、since 游标、next 游栀随行；面缺席=400 显式词形不静默。
+		// 读面分页读全量，run 升序、since 游标、next 游栀随行；面缺席=400 显式形态不静默。
 		// #313：?workflow=<name>=store 侧下推过滤（详情页不再拉全库前端自滤）；默认瘦投影
 		// （history/llmSnapshots/rawSessions/interventions/nodeArtifacts/relations 不投影——
-		// 详情按需走 /v1/workflows/runs/{run}/trace 单 run 面），full=1 显式回全量词形。
-		// #338：pageSize=limit 别名（既有调用词形不破）；run=<n>/status=<s> 维下推。
+		// 详情按需走 /v1/workflows/runs/{run}/trace 单 run 面），full=1 显式回全量形态。
+		// #338：pageSize=limit 别名（既有调用形态不破）；run=<n>/status=<s> 维下推。
 		srcStore := r.URL.Query().Get("source") == "store"
 		defaultStore := r.URL.Query().Get("source") == "" && r.URL.Query().Get("full") != "1"
 		if (srcStore || defaultStore) && runStore != nil {
@@ -161,7 +161,7 @@ func registerWorkflowRoutes(d *deps, mux *http.ServeMux) {
 				since = n
 			}
 			limit := 500
-			// #338 pageSize=limit 别名（console 列表调用既有词形下推用）；两者同现=limit 优先。
+			// #338 pageSize=limit 别名（console 列表调用既有形态下推用）；两者同现=limit 优先。
 			limitRaw := r.URL.Query().Get("limit")
 			if limitRaw == "" {
 				limitRaw = r.URL.Query().Get("pageSize")
@@ -191,7 +191,7 @@ func registerWorkflowRoutes(d *deps, mux *http.ServeMux) {
 			if len(qSearch) > 64 {
 				qSearch = qSearch[:64] // 搜索词有界（防 LIKE 长词拖库）
 			}
-			// #313 workflow 维过滤 + 瘦投影词形（full=1=显式全量；瘦投影默认开）。
+			// #313 workflow 维过滤 + 瘦投影形态（full=1=显式全量；瘦投影默认开）。
 			// before=N=反向真分页（降序页，run<N——「加载更早」；与 since 互斥，before 优先）。
 			wfName := strings.TrimSpace(r.URL.Query().Get("workflow"))
 			full := r.URL.Query().Get("full") == "1"
@@ -242,7 +242,7 @@ func registerWorkflowRoutes(d *deps, mux *http.ServeMux) {
 						if statusFilter != "" && rr.Status != statusFilter {
 							continue
 						}
-						// #393 搜索词兜底过滤（旧 store 无下推能力时的内存匹配——同词形）。
+						// #393 搜索词兜底过滤（旧 store 无下推能力时的内存匹配——同形态）。
 						if qSearch != "" && !legacyRowMatchesQ(rr, qSearch) {
 							continue
 						}
@@ -319,8 +319,8 @@ func registerWorkflowRoutes(d *deps, mux *http.ServeMux) {
 				}
 				rows = tail
 			}
-			// #338 默认路径（无 source）补充内存环在途 run 热覆盖——store 写穿透有落库
-			// 延迟，推进中的 run 以环内词形为准（终态 run 环外挤出席，store 基线已覆盖）。
+			// #338 默认路径（无 source）补充内存环在途 run 热覆盖——store 写穿透有入库
+			// 延迟，推进中的 run 以环内形态为准（终态 run 运行环外挤出席，store 基线已覆盖）。
 			if defaultStore && before == 0 {
 				payload := runsStorePayloadSlimWith(rows, triggerAt, !full)
 				applyJudgeOnlyRows(payload, rows, judgeOnlyCollapse)
@@ -336,9 +336,9 @@ func registerWorkflowRoutes(d *deps, mux *http.ServeMux) {
 			return
 		}
 		// #182 默认读面=内存环 ∪ 持久投影（持久为基线、内存覆盖热数据）——console
-		// 审批页读本面建 run 卡，环外 suspended/AwaitingApproval run 不得缺席。
+		// 审批页读本面建 run 卡，运行环外 suspended/AwaitingApproval run 不得缺席。
 		// #338：本面仅存于两条兜底路——full=1 显式全量脂（逃逸阀原样）；或 runStore
-		// 未接线的降级（此时瘦投影在载荷层裁重键，词形同 store 瘦面）。
+		// 未接线的降级（此时瘦投影在载荷层裁重键，形态同 store 瘦面）。
 		st := mergedRunState(runs, runStore)
 		payload := runsPayloadWith(st, triggerAt)
 		applyJudgeOnlyMeta(payload, judgeOnlyCollapse, judgeOnlyMode)
@@ -347,14 +347,14 @@ func registerWorkflowRoutes(d *deps, mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, payload)
 	})
-	// service 拉起投影面（2026-11-27 service session 裁决「builtin 的 service 的 agent 可以用
+	// service 启动投影面（2026-11-27 service session 裁决「builtin 的 service 的 agent 可以用
 	// session 来解决。突破下限制」——workflow.md §1.3）：run 落 unit=service 节点挂起
-	// （suspendWhy=service）+ 为 service 的 agent 开执行 session 的拉起投影逐条可查
-	// （run/节点/服务/op/agent/上下文字段/状态/会话锚）。拉起投影出现 ≠ session 已执行完毕
+	// （suspendWhy=service）+ 为 service 的 agent 开执行 session 的启动投影逐条可查
+	// （run/节点/服务/op/agent/上下文字段/状态/会话锚）。启动投影出现 ≠ session 已执行完毕
 	// （诚实投影与 run/唤醒面同口径）。face 缺席=503（防御面）；旧构建 405 兜底=代际判别器。
 	mux.HandleFunc("GET /v1/workflows/service-spawns", func(w http.ResponseWriter, _ *http.Request) {
 		if serviceSpawns == nil {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "service 拉起投影面未接线（ServiceSpawner 未挂接——零翻转口径）"})
+			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "service 启动投影面未接线（ServiceSpawner 未挂接——零翻转口径）"})
 			return
 		}
 		st := serviceSpawns.State()
@@ -369,14 +369,14 @@ func registerWorkflowRoutes(d *deps, mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, payload)
 	})
-	// openai CLI 拉起投影面（issue #324 feat(agent)——agent 执行单元支持 openai CLI 作为
+	// openai CLI 启动投影面（issue #324 feat(agent)——agent 执行单元支持 openai CLI 作为
 	// LLM provider）：run 落 provider=openai-cli 的 unit=agent 节点挂起（suspendWhy=agent-cli）
-	// + openai CLI 会话拉起投影逐条可查（run/节点/provider/上下文字段/状态/会话锚/**登录
-	// URL 透出锚**——登录 URL 随投影在案，console/事件流同源展示可点完成认证）。拉起投影
-	// 出现 ≠ CLI 会话已执行完毕（诚实投影与 service 拉起面同口径）。face 缺席=503（防御面）。
+	// + openai CLI 会话启动投影逐条可查（run/节点/provider/上下文字段/状态/会话锚/**登录
+	// URL 透出锚**——登录 URL 随投影在案，console/事件流同源展示可点完成认证）。启动投影
+	// 出现 ≠ CLI 会话已执行完毕（诚实投影与 service 启动面同口径）。face 缺席=503（防御面）。
 	mux.HandleFunc("GET /v1/workflows/agent-cli-spawns", func(w http.ResponseWriter, _ *http.Request) {
 		if cliSpawns == nil {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "openai CLI 拉起投影面未接线（OpenAICLISpawns 未挂接——零翻转口径）"})
+			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "openai CLI 启动投影面未接线（OpenAICLISpawns 未挂接——零翻转口径）"})
 			return
 		}
 		st := cliSpawns.State()
@@ -384,7 +384,7 @@ func registerWorkflowRoutes(d *deps, mux *http.ServeMux) {
 			"spawned": st.Spawned, "dropped": st.Dropped, "records": st.Records,
 		})
 	})
-	// 送达投影面（§2.3 v0.16 引擎主体第四段——真实拉起第二子段：notification 送达面接线；
+	// 送达投影面（§2.3 v0.16 引擎主体第四段——真实启动第二子段：notification 送达面接线；
 	// v0.17 收尾：受理后的真实通道出站挂接——status 翻转 accepted→sent/failed + 出站留痕）：
 	// 执行面=notification 且装配层已接线的绑定（route 主路与 cc 旁路，origin 维度留痕）推进为
 	// 一条送达投影（送达已受理+通道投影；出站注入后异步翻转终态，未注入恒 accepted）。
@@ -399,10 +399,10 @@ func registerWorkflowRoutes(d *deps, mux *http.ServeMux) {
 		st := deliveries.State()
 		writeJSON(w, http.StatusOK, deliveriesPayload(st))
 	})
-	// 唤醒投影面（§2.3 v0.18 引擎主体第五段——真实拉起第三子段：agent 触发面接线）：
+	// 唤醒投影面（§2.3 v0.18 引擎主体第五段——真实启动第三子段：agent 触发面接线）：
 	// 执行面=agent（`<p>-agent` 族：root-agent/parent-agent）且装配层已接线的绑定（route
 	// 主路与 cc 旁路，origin 维度留痕）推进为一条唤醒投影（唤醒已受理+agent 锚投影；
-	// 唤醒投影出现 ≠ agent 会话已拉起——诚实投影与 run/送达面同口径）。Escalate→root-agent
+	// 唤醒投影出现 ≠ agent 会话已启动——诚实投影与 run/送达面同口径）。Escalate→root-agent
 	// 行的机械观察点。旧构建（face 缺席）经兜底 handler 返回 405=代际判别器（runs/送达面
 	// 同口径）。
 	mux.HandleFunc("GET /v1/agents/wakes", func(w http.ResponseWriter, _ *http.Request) {
@@ -413,13 +413,13 @@ func registerWorkflowRoutes(d *deps, mux *http.ServeMux) {
 		st := wakes.State()
 		writeJSON(w, http.StatusOK, wakesPayload(st))
 	})
-	// 派单受理投影面（v0.50 R-8——workflow-runtime.md §11.2 拉起形态首段；v0.51 扩展=第二触发源
+	// 派单受理投影面（v0.50 R-8——workflow-runtime.md §11.2 启动形态首段；v0.51 扩展=第二触发源
 	// Proposal 批准派单）：骨架物化动作（created|updated——「该版本实现未落」的机械签名，kind=workflow）
-	// 与 Proposal 批准落库（action=approved，kind=proposal——concepts/proposal.md 规则 2）→
+	// 与 Proposal 批准入库（action=approved，kind=proposal——concepts/proposal.md 规则 2）→
 	// apply-workflow 锚派单受理投影；noop/skipped 不派单（无新实现可做）。载荷 {count, accepted,
 	// dropped, dispatches}，行含 kind/agent/status/autoLevel/action/锚/rv/eventId（kind=workflow 行含
 	// workflow/connector；kind=proposal 行含 proposal/title/summary/acceptance/priority/proposer——
-	// 键恒在投影，空值=不适用）。**派单受理 ≠ agent 会话已拉起**（诚实投影与 wake 面同口径：真实拉起=
+	// 键恒在投影，空值=不适用）。**派单受理 ≠ agent 会话已启动**（诚实投影与 wake 面同口径：真实启动=
 	// dsh 会话挂载/agent-session 域，declared-deferred）；进程内环（观测面非账本——持久态=骨架对象
 	// execution.skeleton=true+apply_log 审计+Proposal 状态机，重启归零=幂等重入不重复派单）。
 	// face 缺席=503（防御面，装配层 --allow-apply 随 flowbind/proposal 注入）；旧构建（路由未注册）
@@ -434,19 +434,19 @@ func registerWorkflowRoutes(d *deps, mux *http.ServeMux) {
 	})
 	// 当前/最近一轮自循环投影面（v0.66 R-ENG §3——`GET /v1/loop/current`）：**只读聚合
 	// 不发明状态机**。数据锚=wakes face 最近一条 LoopRequested 唤醒投影（wake.go——自循环
-	// 拉起=LoopRequested 事件经 dispatch 表 root-agent 行推进的唤醒受理，corectl loop /
+	// 启动=LoopRequested 事件经 dispatch 表 root-agent 行推进的唤醒受理，corectl loop /
 	// wake 桥同源）；seq/startedAt/eventId/wake 行=该锚直投（无 wake 数据=字段 null 不编造）；
 	// G-08 读面补强（event 详情↔最近 loop↔session 链）：
 	//   - run/phase：runs face 环内回指该 wake 的真实 RunRecord（EventID 同源优先；兜底=
 	//     对账循环锚 core-workflow 最近 run——「最近一次 loop 的 run 相位」投影，不发明新
-	//     run）；phase=run 相位顶层词形（console 当前循环卡读词）。runs face 缺席/无命中=null。
+	//     run）；phase=run 相位顶层形态（console 当前循环卡读词）。runs face 缺席/无命中=null。
 	//   - agent：wake 行 agent 锚直投（root/parent 等 <p>-agent 前缀段）。
-	//   - session：dsh 会话 id——真实拉起=agent-session 域 declared-deferred（本构建无循环
+	//   - session：dsh 会话 id——真实启动=agent-session 域 declared-deferred（本构建无循环
 	//     会话数据源：intake 会话是录入会话——恒 null ）。
 	//   - agentSession：run involved 解析为 Task 对象时回填 status.agentSession（G-08
 	//     「Task 无真实 sessionId 回填」的读面半边——真实回填链；非 Task/对象缺席/未回填=null）。
 	// status 机械判定词：有 LoopRequested 唤醒投影=running（唤醒已受理——真实循环态机
-	// deferred 不发明 idle 判据，idle=词形预留）、无任何 wake 数据=unknown。face 缺席=
+	// deferred 不发明 idle 判据，idle=形态预留）、无任何 wake 数据=unknown。face 缺席=
 	// status unknown+字段 null。只读 GET 恒开；旧构建（路由未注册）经
 	// 兜底 handler 405=代际判别器。
 	mux.HandleFunc("GET /v1/loop/current", func(w http.ResponseWriter, r *http.Request) {
@@ -465,12 +465,12 @@ func registerWorkflowRoutes(d *deps, mux *http.ServeMux) {
 			"startedAt":    nil,
 			"eventId":      nil,
 			"wake":         nil,
-			"session":      nil, // dsh 会话 id：真实拉起 deferred——无数据源恒 null 不编造（见路由注）
+			"session":      nil, // dsh 会话 id：真实启动 deferred——无数据源恒 null 不编造（见路由注）
 			"agentSession": nil, // run involved→Task status.agentSession 回填链（G-08）——无链=null
 			"run":          nil, // 最近真实 RunRecord 投影（EventID 同源优先/core-workflow 兜底）——无命中=null
-			"phase":        nil, // run 相位顶层词形（console 当前循环卡读词）
+			"phase":        nil, // run 相位顶层形态（console 当前循环卡读词）
 			"agent":        nil, // wake 行 agent 锚直投
-			// issue #49：宿主拉起回执（accepted≠spawned）——无回执=null 。
+			// issue #49：宿主启动回执（accepted≠spawned）——无回执=null 。
 			"spawnStatus": nil,
 			"status":      "unknown",
 		}
@@ -505,7 +505,7 @@ func registerWorkflowRoutes(d *deps, mux *http.ServeMux) {
 	})
 	// workflow 运行管理聚合面（v0.37 console 读面第二段，E3——cored-bridge.md §2
 	// `GET /v1/workflows`）：三源同投（① 声明=builtin 注册表+文档库 Workflow 对象；
-	// ② 现势=run 环每锚最新 run 的相位/状态；③ 计数=event_log 归档分组 × dispatch 决议，
+	// ② 当前=run 环每锚最新 run 的相位/状态；③ 计数=event_log 归档分组 × dispatch 决议，
 	// workflow.RunAnchor 与 run 投影同一锚解析）。只读 GET；旧构建（路由未注册）经兜底
 	// handler 405=代际判别器。投影/构造细节见 workflows_face.go。
 	// DELETE /v1/workflows/{name}/history —— 真删某 workflow 的运行时历史投影
@@ -542,10 +542,10 @@ func registerWorkflowRoutes(d *deps, mux *http.ServeMux) {
 		})
 	})
 	// DELETE /v1/runs/{run} —— 真删单条运行记录（2026-12-02 用户令「运行时也可以删除」）。
-	// 词形：run 号即 rt_run_records 主键（全局单调）；只清运行时投影（环 + rt_run_records
-	// + 该 run 的 service 拉起行），event_log/apply_log 审计账本不动。
+	// 形态：run 号即 rt_run_records 主键（全局单调）；只清运行时投影（环 + rt_run_records
+	// + 该 run 的 service 启动行），event_log/apply_log 审计账本不动。
 	// 在途闸：环内命中且非终态=409（删掉执行中投影会让引擎与读面对不上，人话拒绝而不是假删）；
-	// 环外/终态=放行；删完两处皆零行=404「run 不在册」。
+	// 运行环外/终态=放行；删完两处皆零行=404「run 不在册」。
 	mux.HandleFunc("DELETE /v1/runs/{run}", func(w http.ResponseWriter, r *http.Request) {
 		if d.applier == nil {
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "运行记录删除是写面（需 cored --allow-apply）"})
@@ -572,7 +572,7 @@ func registerWorkflowRoutes(d *deps, mux *http.ServeMux) {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "运行记录删除被权限判定拒绝: " + err.Error()})
 			return
 		}
-		// 在途闸（环内命中才判；环外=历史行，直接删）
+		// 在途闸（环内命中才判；运行环外=历史行，直接删）
 		if st, ok2 := runs.(interface{ State() workflow.RunState }); ok2 {
 			for _, rr := range st.State().Runs {
 				if rr.Run != id {
@@ -599,7 +599,7 @@ func registerWorkflowRoutes(d *deps, mux *http.ServeMux) {
 	})
 	// issue #420 P0 回归修复：聚合链（引擎双热锁 TriggerHub.mu/RunLog.mu + 全量扫描）移出
 	// 请求路径——快照后台单只 goroutine 刷新（先刷后歇，阻塞滞留在后台），handler 快照快投
-	// （≤100ms 红线；冷启动超预算=stale:true 诚实缺面词形）。构造器/词形单点见 workflows_cache.go。
+	// （≤100ms 红线；冷启动超预算=stale:true 诚实缺面形态）。构造器/形态单点见 workflows_cache.go。
 	wfCache := newWorkflowsCache(d.sch, objects, runs, triggers, eventLog, applyLog)
 	mux.HandleFunc("GET /v1/workflows", func(w http.ResponseWriter, r *http.Request) {
 		wfCache.serveWorkflowsFace(w, d.sch, objects, runs, triggers, eventLog, applyLog)
@@ -701,7 +701,7 @@ func triggerRecordAt(triggers TriggerFace) func(int64) (time.Time, bool) {
 }
 
 // resolveRunStartedAt #246 读面起始时刻退化：record → history（最早有效轨迹）→
-// trigger（trigger_seq 事件时刻）→ unknown。不拿查询时刻冒充起始，不重写持久值。
+// trigger（trigger_seq 事件时刻）→ unknown。不拿查询时刻谎称起始，不重写持久值。
 func resolveRunStartedAt(r workflow.RunRecord, triggerAt func(int64) (time.Time, bool)) (time.Time, string) {
 	started, source := workflow.EffectiveStartedAt(r)
 	if source != "unknown" || triggerAt == nil {
@@ -713,7 +713,7 @@ func resolveRunStartedAt(r workflow.RunRecord, triggerAt func(int64) (time.Time,
 	return time.Time{}, "unknown"
 }
 
-// formatRunStartedAt 起始时刻载荷词形：缺席=null（诚实空，不再投影 0001-01-01）。
+// formatRunStartedAt 起始时刻载荷形态：缺席=null（诚实空，不再投影 0001-01-01）。
 func formatRunStartedAt(t time.Time) any {
 	if t.IsZero() {
 		return nil
@@ -723,7 +723,7 @@ func formatRunStartedAt(t time.Time) any {
 
 // projectHung #246 挂起读面同源口径（巡检/页面共用）：lastSuspendedAt=进入当前挂起态
 // 的 history 时刻；hungMinutes=挂起分钟数（一位小数，>20min 判 hung）。非挂起/时间源
-// 缺席=不投影键，不编造 0 分钟冒充已判。
+// 缺席=不投影键，不编造 0 分钟谎称已判。
 func projectHung(item map[string]any, r workflow.RunRecord, now time.Time) {
 	if r.Status != workflow.RunSuspended {
 		return
@@ -748,7 +748,7 @@ func runsPayloadWith(st workflow.RunState, triggerAt func(int64) (time.Time, boo
 	attention := make([]map[string]any, 0) // #31 关注报告：超阈值 run 自动上榜
 	now := time.Now().UTC()                // 在途 run 的时间轴以查询时刻为观测点
 	for _, r := range st.Runs {
-		// #246 起始时刻读面兜底：零值不投影 0001-01-01，也不拿查询时刻冒充——
+		// #246 起始时刻读面兜底：零值不投影 0001-01-01，也不拿查询时刻谎称——
 		// history→trigger→unknown 依次退化并标来源；时间轴计算复用同一锚。
 		started, startedSource := resolveRunStartedAt(r, triggerAt)
 		if !started.IsZero() {
@@ -792,13 +792,13 @@ func runsPayloadWith(st workflow.RunState, triggerAt func(int64) (time.Time, boo
 				"autoCriteria": r.ApprovalPolicy.AutoCriteria, "maxRiskLevel": r.ApprovalPolicy.MaxRiskLevel,
 			},
 			"suspendWhy": r.SuspendWhy, // 挂起细分（self-approve|service|inner-agent|fanout|空=人审）
-			// issue #26：批扇出 parentRun/subRuns 投影——审批中心按 parentRun 聚合视图的读面锚
+			// issue #26：批量派发 parentRun/subRuns 投影——审批中心按 parentRun 聚合视图的读面锚
 			// （同一父批下的子 run 各挂一条 AwaitingApproval，靠 parentRun 合并展示/整批操作）。
 			"parentRun": r.ParentRun,
 			"subRuns":   r.SubRuns,
 			// F-04 运行轨迹投影（2026-11-26：静态迁移规则表 transitions 与运行轨迹 history
 			// 分离——UI 节点图按 history 标绿已走过的真实节点，静态表不再当事件时间线展示。
-			// 零轨迹=nil 词形缺席语义）。新载荷键=代际判别器。
+			// 零轨迹=nil 形态缺席语义）。新载荷键=代际判别器。
 			"history": historyRowsPayload(r.History),
 			// issue #201 run 节点透明面板：LLM 调用前快照（prompt/contextPack/refs/model）——
 			// 零快照=旧代 run，nil 缺席。新载荷键=代际判别器。
@@ -811,18 +811,18 @@ func runsPayloadWith(st workflow.RunState, triggerAt func(int64) (time.Time, boo
 			"nodeArtifacts":  r.NodeArtifacts,
 			"rawSessions":    r.RawSessions,
 			"relations":      r.Relations,
-			"nodeVerdicts":   r.NodeVerdicts, // #353 节点终态判词（节点卡直接展示判词与因由）
+			"nodeVerdicts":   r.NodeVerdicts, // #353 节点终态判定结论（节点卡直接展示判定结论与原因）
 			// 2026-11-29 workflow.md §9c：plan session 对话/产物可见面——sessionId 取自
 			// plan 轨迹行（headless_chat 下钻锚），outputs=声明产物类型，artifacts=回执深链
 			// （PlanDoc/ImplDoc 原文）。无 plan 节点的 run=nil 缺席，不编造。
 			"planSession": planSessionPayload(r),
 			// Verify 判定随行（G-09/G-12 已在留痕——nil=未审不投影键）。
-			// proposal judge-run-visibility：仅判定证据词形（在途/子 run/失败恒 false——
+			// proposal judge-run-visibility：仅判定证据形态（在途/子 run/失败恒 false——
 			// 判定单点=workflow.IsJudgeOnlyRun；收起语义由载荷根 judgeOnly.collapse 承载）。
 			"judgeOnly": workflow.IsJudgeOnlyRun(r),
 		}
-		// #151 失败原因上屏：failed run 头部显式失败原因——history 轨迹终态行（超时族/
-		// 无作业通路等 Note 词）合成一句人话，相位图灰点不再冒充「还在分析」
+		// #151 失败原因展示：failed run 头部显式失败原因——history 轨迹终态行（超时族/
+		// 无作业通路等 Note 词）合成一句人话，相位图灰点不再谎称「还在分析」
 		//（键在才在——非失败轨迹零键，代际判别器口径）。
 		projectFailure(item, r)
 		// #31 时间轴投影（startedAt/history 时间戳聚合——UI 不再肉眼对 events）。
@@ -842,11 +842,11 @@ func runsPayloadWith(st workflow.RunState, triggerAt func(int64) (time.Time, boo
 	return map[string]any{
 		"count": len(items), "started": st.Started, "dropped": st.Dropped,
 		"advances":             st.Advances, // v0.26 异步推进首段：累计推进 run·步计数（新载荷键=代际判别器）
-		"braked":               st.Braked,   // v0.32 刹车首段：累计冷却门拦阻触发数（新载荷键=代际判别器）
-		"capped":               st.Capped,   // v0.32 刹车首段：累计推进拍上限拦阻 run·步数（新载荷键=代际判别器）
+		"braked":               st.Braked,   // v0.32 刹车首段：累计冷却门禁拦截阻触发数（新载荷键=代际判别器）
+		"capped":               st.Capped,   // v0.32 刹车首段：累计推进轮上限拦阻 run·步数（新载荷键=代际判别器）
 		"disabled":             st.Disabled, // v0.58b enabled honoring：累计 enabled=false 锚拦阻触发数（新载荷键=代际判别器）
 		"entryFiltered":        st.EntryFiltered,
-		"selfApproved":         st.SelfApproved,         // 2026-11-28 #4：累计自审批真判消费数
+		"selfApproved":         st.SelfApproved,         // 2026-11-28 #4：累计自动审批实际判决消费数
 		"approvalTimedOut":     st.ApprovalTimedOut,     // issue #26：累计审批挂起超时终态数（TTL 回收闸）
 		"serviceTimedOut":      st.ServiceTimedOut,      // issue #79/#337：累计 service 挂起超时终态数（含探活提前终态）
 		"serviceProbeRetried":  st.ServiceProbeRetried,  // issue #337：累计 pid 探活死会话提前重试数（死进程早收口监控位）
@@ -855,7 +855,7 @@ func runsPayloadWith(st workflow.RunState, triggerAt func(int64) (time.Time, boo
 		// issue #230：批事件按 dedupKey 分组吞掉的重复入口（不同键=不同批→各起 run；同键才吞）。
 		"batchDeduped": st.BatchDeduped,
 		"batchDedups":  st.BatchDedups,
-		// issue #263：timer 拍撞在途孵化批被互斥闸跳过的累计数（跳过不静默——run 卡片
+		// issue #263：timer 轮撞在途预备批被互斥闸跳过的累计数（跳过不静默——run 卡片
 		// 的 timer-skip 轨迹行与本计数两面可回指）。
 		"timerSkipped": st.TimerSkipped,
 		// #31 关注报告：悬挂>30min / 单相位>15min 的 run 自动上榜（前端横幅取本键）。
@@ -916,7 +916,7 @@ func truncateRecoveryNote(note string) string {
 	return note
 }
 
-// projectFailure #151/#244 失败原因与证据投影（内存环与持久分页两面共用一个词形）：
+// projectFailure #151/#244 失败原因与证据投影（内存环与持久分页两面共用一个形态）：
 // 失败行 Note=人话原因+时刻；Evidence=connector/op/params/原始错误（空=旧代 run 无证据，
 // 不投影键）。
 func projectFailure(item map[string]any, r workflow.RunRecord) {
@@ -933,7 +933,7 @@ func projectFailure(item map[string]any, r workflow.RunRecord) {
 }
 
 // failureReasonOf #151 失败原因合成（history 末段向前找终态/缺口行：超时族/重试词/
-// 无作业通路等 Note 非空行——人话因由 + 边词 + 时刻；非失败轨迹=空不投影键）。
+// 无作业通路等 Note 非空行——人话原因 + 边词 + 时刻；非失败轨迹=空不投影键）。
 func failureReasonOf(r workflow.RunRecord) (string, string) {
 	h, ok := failureRowOf(r)
 	if !ok {
@@ -973,8 +973,8 @@ func runsStorePayload(rows []runtimestore.RunRow) map[string]any {
 	return runsStorePayloadWith(rows, nil)
 }
 
-// runsStorePayloadSlimWith #313 瘦投影开关包装（slim=true=列表词形——重载荷字段不投影，
-// 单 run 详情按需走 /v1/workflows/runs/{run}/trace；slim=false=既有全量词形零翻转）。
+// runsStorePayloadSlimWith #313 瘦投影开关包装（slim=true=列表形态——重载荷字段不投影，
+// 单 run 详情按需走 /v1/workflows/runs/{run}/trace；slim=false=既有全量形态零翻转）。
 func runsStorePayloadSlimWith(rows []runtimestore.RunRow, triggerAt func(int64) (time.Time, bool), slim bool) map[string]any {
 	if !slim {
 		return runsStorePayloadWith(rows, triggerAt)
@@ -995,10 +995,10 @@ func runsStorePayloadSlimWith(rows []runtimestore.RunRow, triggerAt func(int64) 
 			"triggerSeq": r.TriggerSeq, "eventId": r.EventID, "type": r.Type,
 			"dedupKey": r.DedupKey, "route": r.Route, "owner": r.Owner,
 			"target": r.Target, "involved": r.Involved, "sessionId": r.SessionID,
-			// #339 run 任务名（title 列轻键——列表词形恒出，空=旧代 run 前端回退 workflow@target）。
+			// #339 run 任务名（title 列轻键——列表形态恒出，空=旧代 run 前端回退 workflow@target）。
 			"title":     r.Title,
 			"startedAt": formatRunStartedAt(started), "startedAtSource": startedSource,
-			// #313 瘦投影代际判别器：键恒在=true——消费方可判「列表=词形，详情走 trace 面」。
+			// #313 瘦投影代际判别器：键恒在=true——消费方可判「列表=形态，详情走 trace 面」。
 			"slim": true,
 		}
 		if v := r.PhasesJSON; v != "" && v != "null" {
@@ -1025,7 +1025,7 @@ func runsStorePayloadSlimWith(rows []runtimestore.RunRow, triggerAt func(int64) 
 }
 
 // runSlimHeavyKeys #338 瘦投影重载荷键集（history/llmSnapshots/rawSessions/interventions/
-// nodeArtifacts/relations——列表词形一律不出，详情按需走单 run trace 面）。
+// nodeArtifacts/relations——列表形态一律不出，详情按需走单 run trace 面）。
 var runSlimHeavyKeys = []string{"history", "llmSnapshots", "rawSessions", "interventions", "nodeArtifacts", "relations"}
 
 // judgeOnlyRowFlag proposal judge-run-visibility：持久行 judgeOnly 证据现算——history 轨迹 +
@@ -1061,9 +1061,9 @@ func judgeOnlyRowFlag(r runtimestore.RunRow) bool {
 }
 
 // applyJudgeOnlyRows proposal judge-run-visibility：collapse 态下给 store 分页载荷逐行补
-// judgeOnly 证据词形（items 与 rows 同序对齐——调用点在 mergeInflightRunItems 之前；
+// judgeOnly 证据形态（items 与 rows 同序对齐——调用点在 mergeInflightRunItems 之前；
 // 热覆盖在途行 merge 自带 judgeOnly=false——在途 run 恒非仅判定）。非 collapse 态零键
-// （default-visible=完整列表，行词形不添噪）。
+// （default-visible=完整列表，行形态不添噪）。
 func applyJudgeOnlyRows(p map[string]any, rows []runtimestore.RunRow, collapse bool) {
 	if !collapse {
 		return
@@ -1081,7 +1081,7 @@ func applyJudgeOnlyRows(p map[string]any, rows []runtimestore.RunRow, collapse b
 	}
 }
 
-// applyJudgeOnlyMeta proposal judge-run-visibility：载荷根补可见性元数据（mode=声明词形
+// applyJudgeOnlyMeta proposal judge-run-visibility：载荷根补可见性元数据（mode=声明形态
 // 原样——空=未配置；collapse=本请求生效语义；hidden=collapse 态下被标仅判定的行数）。
 // 消费方读根键判「默认收起 + 收起多少」，不再各自解析 scheme。
 func applyJudgeOnlyMeta(p map[string]any, collapse bool, mode string) {
@@ -1098,7 +1098,7 @@ func applyJudgeOnlyMeta(p map[string]any, collapse bool, mode string) {
 }
 
 // slimRunsPayload #338 载荷层瘦投影（runStore 未接线的降级路）：对已构建的 runs 载荷
-// 逐行裁掉重载荷键并打 slim 代际判别器——词形与 store 瘦面同（消费方不猜）。
+// 逐行裁掉重载荷键并打 slim 代际判别器——形态与 store 瘦面同（消费方不猜）。
 func slimRunsPayload(p map[string]any) map[string]any {
 	items, _ := p["runs"].([]map[string]any)
 	for _, m := range items {
@@ -1112,9 +1112,9 @@ func slimRunsPayload(p map[string]any) map[string]any {
 }
 
 // mergeInflightRunItems #338 默认路径的内存环在途覆盖：环内非终态（或命中 status 过滤）
-// run 以环内热词形覆盖 store 基线行（写穿透有落库延迟，推进中的 phase/status 环内最新）；
+// run 以环内热形态覆盖 store 基线行（写穿透有入库延迟，推进中的 phase/status 环内最新）；
 // workflow/run 维过滤同样适用。终态 run 不参与（环容量有限早被挤出席，store 基线已覆盖
-// ——这就是「内存环只留在途 run」的取舍：全量账归 store，环只贡献低延迟热词形）。
+// ——这就是「内存环只留在途 run」的取舍：全量账归 store，环只贡献低延迟热形态）。
 func mergeInflightRunItems(p map[string]any, runs RunFace, wfName string, runFilter int64, statusFilter string, triggerAt func(int64) (time.Time, bool)) {
 	if runs == nil {
 		return
@@ -1231,7 +1231,7 @@ func runsStorePayloadBefore(rows []runtimestore.RunRow, slim bool, hasMore bool,
 }
 
 // runsStorePayloadWith 带 #246 起始时刻退化口径的持久分页载荷（handler 注入 trigger
-// 环查询；内存面与持久面共用同一 resolveRunStartedAt/projectHung 词形）。
+// 环查询；内存面与持久面共用同一 resolveRunStartedAt/projectHung 形态）。
 func runsStorePayloadWith(rows []runtimestore.RunRow, triggerAt func(int64) (time.Time, bool)) map[string]any {
 	items := make([]map[string]any, 0, len(rows))
 	for _, r := range rows {
@@ -1282,7 +1282,7 @@ func runsStorePayloadWith(rows []runtimestore.RunRow, triggerAt func(int64) (tim
 			}
 		}
 		projectRunSpecSidecar(item, r.SpecJSON) // #276：持久面同步投影侧车字段（人工介入/产物/rawSessions/关联图/llmSnapshots/subRuns）
-		projectFailure(item, rr)                // #244：持久分页面同词形
+		projectFailure(item, rr)                // #244：持久分页面同形态
 		projectHung(item, rr, time.Now().UTC())
 		items = append(items, item)
 	}
@@ -1326,7 +1326,7 @@ func metricsPayload(r workflow.RunRecord, now time.Time) workflow.RunMetrics {
 	return workflow.BuildRunMetrics(r, now)
 }
 
-// llmSnapshotsPayload run LLM 透明快照投影（issue #201——零快照=nil 缺席词形，前端注记「旧代 run 未留快照」）。
+// llmSnapshotsPayload run LLM 透明快照投影（issue #201——零快照=nil 缺席形态，前端注记「旧代 run 未留快照」）。
 func llmSnapshotsPayload(rows []workflow.LLMSnapshot) []workflow.LLMSnapshot {
 	if len(rows) == 0 {
 		return nil
@@ -1377,7 +1377,7 @@ const (
 	attentionPhaseAfter   = 15 * time.Minute
 )
 
-// terminalRunStatus run 终态词形（引擎词汇 failed/converged + 恢复面兼容别名；其余=在途）。
+// terminalRunStatus run 终态形态（引擎词汇 failed/converged + 恢复面兼容别名；其余=在途）。
 func terminalRunStatus(st string) bool {
 	return workflow.IsTerminalRunStatus(st) // #398/#400 单点声明（补 cancelled/error——此处曾缺 cancelled）
 }
@@ -1386,7 +1386,7 @@ func terminalRunStatus(st string) bool {
 // lastTransitionAt=末次真实迁移时刻（无有效 history=null 缺席，不编造）；
 // totalElapsed=起始到观测点耗时（终态=末次迁移，在途=查询时刻）；
 // phaseElapsed=逐相位停留（history.from 计退出前停留，在途当前相位计至今，同名累计）；
-// suspendedFor=当前挂起时长；reasons=超阈值理由。时间源缺席=诚实空词形，不伪造耗时。
+// suspendedFor=当前挂起时长；reasons=超阈值理由。时间源缺席=诚实空形态，不伪造耗时。
 func runTimeMetrics(r workflow.RunRecord, now time.Time) (map[string]any, []string) {
 	type timedRow struct {
 		row workflow.HistoryRow
@@ -1473,7 +1473,7 @@ func runTimeMetrics(r workflow.RunRecord, now time.Time) (map[string]any, []stri
 	out["phaseElapsed"] = phaseList
 
 	// 悬挂时长：当前挂起态=进入挂起态的 history 末条有效时刻至今（#246 同源口径）。
-	// history 无有效 at=unknown，不用 startedAt 冒充——旧 run 的 startedAt 可能为零值
+	// history 无有效 at=unknown，不用 startedAt 谎称——旧 run 的 startedAt 可能为零值
 	// 或远早于挂起，会把「挂起多久」算成天文数字；>20min 判定同走 HungDuration。
 	if r.Status == workflow.RunSuspended {
 		since := workflow.LastSuspendedAt(r)
@@ -1518,7 +1518,7 @@ func deliveriesPayload(st workflow.DeliveryState) map[string]any {
 		"count": len(items), "accepted": st.Accepted, "sent": st.Sent, "failed": st.Failed,
 		"dropped": st.Dropped,
 		// v0.35 通知门链三计数（KI-001——新载荷键=代际判别器，键恒在口径）：
-		// gated=阶段门拦阻（非相位终态事实）；filtered=minLevel 等级过滤；deduped=窗口去重聚合。
+		// gated=阶段门禁拦截阻（非相位终态事实）；filtered=minLevel 等级过滤；deduped=窗口去重聚合。
 		"gated": st.Gated, "filtered": st.Filtered, "deduped": st.Deduped,
 		"deliveries": items,
 	}
@@ -1552,7 +1552,7 @@ func wakesPayload(st workflow.WakeState) map[string]any {
 // inbox=批准投影面——行随行 approval/spawn 键，face 缺席=零值）。
 func dispatchesPayload(st flowbind.DispatchState, inbox InboxFace) map[string]any {
 	items := make([]map[string]any, 0, len(st.Records))
-	// v0.56 ask 批准动作面（workflow-runtime.md §11.5——拉起投影面第三段）：派单行随行
+	// v0.56 ask 批准动作面（workflow-runtime.md §11.5——启动投影面第三段）：派单行随行
 	// approval 键。
 	approvalIdx := map[string]string{}
 	spawnIdx := map[string]flowbind.SpawnDeclaration{}
@@ -1577,15 +1577,15 @@ func dispatchesPayload(st flowbind.DispatchState, inbox InboxFace) map[string]an
 			"proposal": d.Proposal, "title": d.Title, "summary": d.Summary,
 			"acceptance": d.Acceptance, "priority": d.Priority, "proposer": d.Proposer,
 			"rv": d.RV, "eventId": d.EventID,
-			// v0.55 节点接线载荷（拉起投影面首件，workflow-runtime.md §11.2 第三段——
-			// apply-workflow 拉起输入=骨架节点清单；kind=proposal 行空值=不适用）。
+			// v0.55 节点接线载荷（启动投影面首件，workflow-runtime.md §11.2 第三段——
+			// apply-workflow 启动输入=骨架节点清单；kind=proposal 行空值=不适用）。
 			"nodes": d.Nodes,
-			// v0.56 ask 批准动作面（拉起投影面第三段，workflow-runtime.md §11.5）：
-			// state=pending|approved|rejected（approved≠spawn 已拉起——真实执行仍 observe）。
+			// v0.56 ask 批准动作面（启动投影面第三段，workflow-runtime.md §11.5）：
+			// state=pending|approved|rejected（approved≠spawn 已启动——真实执行仍 observe）。
 			"approval": map[string]any{"state": approvalIdx[matchingKeyOfRecord(d)], "approvalId": matchingKeyOfRecord(d)},
-			// v0.57 spawn 接线声明投影（拉起投影面末段，workflow-runtime.md §11.7——零值键
+			// v0.57 spawn 接线声明投影（启动投影面末段，workflow-runtime.md §11.7——零值键
 			// =代际判别器）：approved 批准投影行 → {declared:true, wired:false, target, …}
-			// 接线声明词形（approved≠拉起——真实拉起=agent-session 域 deferred，红线 a）。
+			// 接线声明形态（approved≠启动——真实启动=agent-session 域 deferred，红线 a）。
 			"spawn": spawnPayload(spawnIdx[matchingKeyOfRecord(d)]),
 			"at":    d.At.UTC().Format(time.RFC3339Nano),
 		})
@@ -1596,7 +1596,7 @@ func dispatchesPayload(st flowbind.DispatchState, inbox InboxFace) map[string]an
 }
 
 // spawnPayload spawn 接线声明 → 载荷行（/v1/agents/dispatches spawn 键——键恒在=代际判别器；
-// 零值声明=接线缺席 `{declared:false, wired:false}` 诚实词形——pending/rejected 行或批准投影
+// 零值声明=接线缺席 `{declared:false, wired:false}` 诚实形态——pending/rejected 行或批准投影
 // 面缺席照落零值）。
 func spawnPayload(d flowbind.SpawnDeclaration) map[string]any {
 	return map[string]any{
@@ -1606,7 +1606,7 @@ func spawnPayload(d flowbind.SpawnDeclaration) map[string]any {
 }
 
 // legacyRowMatchesQ #393 搜索词兜底匹配（旧 runStore 无下推能力时的内存过滤——与
-// runtimestore SQLite/memory 实现同词形：全数字=run 号 OR 词；否则五词段包含匹配）。
+// runtimestore SQLite/memory 实现同形态：全数字=run 号 OR 词；否则五词段包含匹配）。
 func legacyRowMatchesQ(rr runtimestore.RunRow, qq string) bool {
 	if n, err := strconv.ParseInt(qq, 10, 64); err == nil && n > 0 && rr.Run == n {
 		return true

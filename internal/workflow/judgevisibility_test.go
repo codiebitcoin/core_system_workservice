@@ -24,19 +24,19 @@ func TestIsJudgeOnlyRun(t *testing.T) {
 			t.Fatalf("达标样本应判仅判定")
 		}
 	})
-	t.Run("close 词形直迁=仅判定", func(t *testing.T) {
+	t.Run("close 形态直迁=仅判定", func(t *testing.T) {
 		rec := judgeOnlyRunFixture()
 		rec.History[2].On = "close"
 		if !IsJudgeOnlyRun(rec) {
-			t.Fatalf("close 词形应判仅判定")
+			t.Fatalf("close 形态应判仅判定")
 		}
 	})
-	t.Run("直迁边词缺席但节点判词命中=仅判定", func(t *testing.T) {
+	t.Run("直迁边词缺席但节点判定结论命中=仅判定", func(t *testing.T) {
 		rec := judgeOnlyRunFixture()
 		rec.History[2].On = EdgeAdvance
 		rec.NodeVerdicts = []NodeVerdict{{Node: "judge", Word: "ignore"}}
 		if !IsJudgeOnlyRun(rec) {
-			t.Fatalf("节点判词兜底证据应判仅判定")
+			t.Fatalf("节点判定结论兜底证据应判仅判定")
 		}
 	})
 	t.Run("在途/失败/挂起=保留", func(t *testing.T) {
@@ -97,7 +97,7 @@ func TestIsJudgeOnlyRun(t *testing.T) {
 			t.Fatalf("执行面产物应保留")
 		}
 	})
-	t.Run("人工介入/会话落稿=保留", func(t *testing.T) {
+	t.Run("人工介入/会话写入=保留", func(t *testing.T) {
 		rec := judgeOnlyRunFixture()
 		rec.Interventions = []HumanIntervention{{Kind: "approval"}}
 		if IsJudgeOnlyRun(rec) {
@@ -106,7 +106,7 @@ func TestIsJudgeOnlyRun(t *testing.T) {
 		rec = judgeOnlyRunFixture()
 		rec.RawSessions = []RawSessionRef{{Node: "dev"}}
 		if IsJudgeOnlyRun(rec) {
-			t.Fatalf("会话落稿应保留")
+			t.Fatalf("会话写入应保留")
 		}
 	})
 	t.Run("无直达轨迹/无判决证据=保留", func(t *testing.T) {
@@ -119,7 +119,7 @@ func TestIsJudgeOnlyRun(t *testing.T) {
 		rec.History[2].On = EdgeAdvance
 		rec.NodeVerdicts = nil
 		if IsJudgeOnlyRun(rec) {
-			t.Fatalf("无判决词形证据应保留")
+			t.Fatalf("无判决形态证据应保留")
 		}
 	})
 }

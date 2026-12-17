@@ -14,6 +14,6 @@ func TestRunOf340(t *testing.T) {
 		t.Fatalf("RunOf(5) 应返回环内投影，实际 ok=%v %+v", ok, got)
 	}
 	if _, ok := runs.RunOf(6); ok {
-		t.Fatal("环外 run 应缺席（ok=false）")
+		t.Fatal("运行环外 run 应缺席（ok=false）")
 	}
 }

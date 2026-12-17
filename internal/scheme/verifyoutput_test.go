@@ -4,7 +4,7 @@ import (
 	"testing"
 )
 
-// #274 verify 报告输出声明（spec.runtime.verify 段）——缺省零翻转 / 声明覆盖 / 命名词形展开 / 词表闭合。
+// #274 verify 报告输出声明（spec.runtime.verify 段）——缺省零翻转 / 声明覆盖 / 命名形态展开 / 词表闭合。
 
 func TestVerifyOutputDefaults(t *testing.T) {
 	var nilSch *Scheme
@@ -13,13 +13,13 @@ func TestVerifyOutputDefaults(t *testing.T) {
 		t.Fatalf("缺省必须零翻转（write=true 双面）：report=%v plan=%v", c.ReportWrite, c.PlanWrite)
 	}
 	if c.ReportNameWord != "verify-report-run{run}" || c.PlanNameWord != "plan-run{run}" {
-		t.Fatalf("缺省命名词形不符：report=%q plan=%q", c.ReportNameWord, c.PlanNameWord)
+		t.Fatalf("缺省命名形态不符：report=%q plan=%q", c.ReportNameWord, c.PlanNameWord)
 	}
 	if c.ReportTemplate != "VerifyReport/global/builtin-verify-report" {
 		t.Fatalf("缺省模板引用不符：%q", c.ReportTemplate)
 	}
 	if c.ExpandReportName(25894) != "verify-report-run25894" || c.ExpandPlanName(25894) != "plan-run25894" {
-		t.Fatalf("缺省词形展开不符：report=%q plan=%q", c.ExpandReportName(25894), c.ExpandPlanName(25894))
+		t.Fatalf("缺省形态展开不符：report=%q plan=%q", c.ExpandReportName(25894), c.ExpandPlanName(25894))
 	}
 	// 无 run 号：去占位段保幂等词根（不产出含 {run} 字面的名字）。
 	if n := c.ExpandReportName(0); n != "verify-report" {
@@ -48,7 +48,7 @@ func TestVerifyOutputDeclared(t *testing.T) {
 		t.Fatalf("声明 write=false 未生效：report=%v plan=%v", c.ReportWrite, c.PlanWrite)
 	}
 	if c.ExpandReportName(7) != "audit-7" || c.ExpandPlanName(7) != "triage-plan-7" {
-		t.Fatalf("声明词形展开不符：report=%q plan=%q", c.ExpandReportName(7), c.ExpandPlanName(7))
+		t.Fatalf("声明形态展开不符：report=%q plan=%q", c.ExpandReportName(7), c.ExpandPlanName(7))
 	}
 	if c.ReportTemplate != "" {
 		t.Fatalf("显式空模板应保留（不写 template 字段）：%q", c.ReportTemplate)
@@ -76,12 +76,12 @@ func TestVerifyOutputPartialDeclaredKeepsDefaults(t *testing.T) {
 	if len(c.Verdicts) != 4 {
 		t.Fatalf("词表未声明应回缺省 4 词：%v", c.Verdicts)
 	}
-	// 脏词形（空串名/全空 verdicts）不覆盖缺省。
+	// 脏形态（空串名/全空 verdicts）不覆盖缺省。
 	s.Spec.Runtime["verify"] = map[string]any{
 		"report": map[string]any{"name": "  "}, "verdicts": []any{"", "  "},
 	}
 	c = s.VerifyOutput()
 	if c.ReportNameWord != "verify-report-run{run}" || len(c.Verdicts) != 4 {
-		t.Fatalf("脏词形应回缺省：name=%q verdicts=%v", c.ReportNameWord, c.Verdicts)
+		t.Fatalf("脏形态应回缺省：name=%q verdicts=%v", c.ReportNameWord, c.Verdicts)
 	}
 }

@@ -1,4 +1,4 @@
-// install.go —— connectops-magpie 写面 install（issue #255）：docker 拉起 / http 健康探查。
+// install.go —— connectops-magpie 写面 install（issue #255）：docker 启动 / http 健康探查。
 //
 // 标准安装流程（与 #242 同口径）：
 //
@@ -28,7 +28,7 @@ type InstallStep struct {
 	DurationMs int64  `json:"durationMs"`
 }
 
-// ContainerInfo 已拉起容器的只读投影（不暴露 Docker Engine 内部字段）。
+// ContainerInfo 已启动容器的只读投影（不暴露 Docker Engine 内部字段）。
 type ContainerInfo struct {
 	Name  string `json:"name"`
 	Image string `json:"image"`
@@ -141,7 +141,7 @@ func (c *Connector) installDocker(ctx context.Context, cfg Config, window string
 	}
 	ex := setup.NewDockerExec(cfg.DockerSocket)
 	if ok, why := ex.Ready(); !ok {
-		return fmt.Errorf("真执行不可用：%s", why)
+		return fmt.Errorf("实际执行不可用：%s", why)
 	}
 	comp, err := c.installComponent()
 	if err != nil {

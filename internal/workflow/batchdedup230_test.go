@@ -64,7 +64,7 @@ func Test230SameBatchDedupKeySwallowedVisible(t *testing.T) {
 		t.Fatalf("最近被吞锚应可见：%+v", st.BatchDedups)
 	}
 	if got := st.BatchDedups[0]; got.Key != "batch-incubator-1796146700" || got.Type != "GhIssueEvent" {
-		t.Fatalf("被吞锚词形不符：%+v", got)
+		t.Fatalf("被吞锚形态不符：%+v", got)
 	}
 }
 
@@ -104,7 +104,7 @@ func Test230IssueAnchoredStillJoins(t *testing.T) {
 
 // 验收句 3（现场可见性）：17:37 的复盘痛点是「日志里什么都没有」。受理侧必须留
 // batch-accepted 行且带 run 序号，丢弃侧留 dropped: dedup-group 行——两条行互斥，
-// 三条现场路径（事件没到 / 被分组吞 / 已受理 run=N）才可判。同时校验词形不放大：
+// 三条现场路径（事件没到 / 被分组吞 / 已受理 run=N）才可判。同时校验形态不放大：
 // 单 issue 事件与 timer 入口不落批事件行。
 func Test230BatchAcceptAndDropLogLines(t *testing.T) {
 	var buf bytes.Buffer
@@ -139,7 +139,7 @@ func Test230BatchAcceptAndDropLogLines(t *testing.T) {
 		}
 	}
 
-	// 词形不放大：单 issue 锚与 timer 入口不落批事件的两条行。
+	// 形态不放大：单 issue 锚与 timer 入口不落批事件的两条行。
 	buf.Reset()
 	single := batch230Rec("gh-issue:core_system_workservice:230", t0)
 	single.Involved = "Repository/global/core_system_workservice#230"
@@ -202,6 +202,6 @@ func Test230BatchEventsThroughHubEachDedupKeyStartsRun(t *testing.T) {
 		t.Fatalf("被吞必须可见：batchDeduped=%d drops=%+v", st.BatchDeduped, st.BatchDedups)
 	}
 	if got := st.BatchDedups[0]; got.Key != "batch-incubator-300" || got.Involved != "Repository/global/core_system_workservice" {
-		t.Fatalf("被吞锚词形不符：%+v", got)
+		t.Fatalf("被吞锚形态不符：%+v", got)
 	}
 }

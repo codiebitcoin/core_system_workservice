@@ -109,7 +109,7 @@ func TestOpsWrapperReadCommentCloseNoEnv(t *testing.T) {
 	if err != nil || !strings.Contains(string(out), `"number":329`) {
 		t.Fatalf("issue-list 失败: out=%s err=%v", out, err)
 	}
-	// 读：issue-get（兼容字符串 number 词形）
+	// 读：issue-get（兼容字符串 number 形态）
 	out, err = w.Invoke(ctx, "issue-get", []byte(`{"repo":"repo-b","number":"329"}`))
 	if err != nil || !strings.Contains(string(out), "去 env 化") {
 		t.Fatalf("issue-get 失败: out=%s err=%v", out, err)

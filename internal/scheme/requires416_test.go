@@ -2,11 +2,11 @@ package scheme
 
 import "testing"
 
-// #416 component 型 requires 词形准入与探活测试。
+// #416 component 型 requires 形态准入与探活测试。
 func TestValidateRequiresComponent416(t *testing.T) {
 	ok := []RequireDecl{{Type: RequireTypeComponent, From: "market", Key: "connectops-codex"}}
 	if err := ValidateRequires(ok); err != nil {
-		t.Fatalf("component+market+key 词形应过: %v", err)
+		t.Fatalf("component+market+key 形态应过: %v", err)
 	}
 	// from 缺省=market
 	if err := ValidateRequires([]RequireDecl{{Type: RequireTypeComponent, Key: "connectops-codex"}}); err != nil {
@@ -51,7 +51,7 @@ func TestRequireGapsComponent416(t *testing.T) {
 	}
 	g := gaps[0]
 	if g.Action != GapActionInstallComponent || g.Name != "connectops-codex" || g.Type != "component" {
-		t.Fatalf("gap 词形不符（action=component-install，name=key）: %+v", g)
+		t.Fatalf("gap 形态不符（action=component-install，name=key）: %+v", g)
 	}
 }
 

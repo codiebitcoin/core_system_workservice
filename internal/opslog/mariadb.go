@@ -1,7 +1,7 @@
 // mariadb.go —— ops DB MariaDB 后端（issue #268：ops.db ↔ database ops 一一对应）。
 // 同接口同语义：opslog.Store 冻结签名不变、append-only 账表、幂等升列。差异：
 //   - 连接：go-sql-driver/mysql（sqlcompat.Open 追加 multiStatements/utf8mb4）；
-//   - DDL 显式 MariaDB 词形（TEXT 无 DEFAULT → VARCHAR/MEDIUMTEXT；CREATE INDEX IF
+//   - DDL 显式 MariaDB 形态（TEXT 无 DEFAULT → VARCHAR/MEDIUMTEXT；CREATE INDEX IF
 //     NOT EXISTS MariaDB 10.1+ 原生）；
 //   - rowid：apply_log/event_log 显式自增 id 列（append-only 插入序=归档序，与 sqlite
 //     rowid 语义对齐；DML 里 ORDER BY rowid 经 sqlcompat 翻译为 ORDER BY id）；
@@ -32,7 +32,7 @@ func OpenMariaDB(dsn string) (*SQLiteStore, error) {
 	return s, nil
 }
 
-// migrateMariaDB 幂等建表（MariaDB 词形——与 sqlite migrate 同表族同列集 + id 序列列）。
+// migrateMariaDB 幂等建表（MariaDB 形态——与 sqlite migrate 同表族同列集 + id 序列列）。
 func (s *SQLiteStore) migrateMariaDB() error {
 	const ddl = `
 CREATE TABLE IF NOT EXISTS apply_log (

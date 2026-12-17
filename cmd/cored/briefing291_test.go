@@ -1,6 +1,6 @@
-// briefing291_test.go —— #291 根因②回归：briefing.issue 注入对 Proposal/Workflow 词形锚
+// briefing291_test.go —— #291 根因②回归：briefing.issue 注入对 Proposal/Workflow 形态锚
 // 的对象 spec 内联（involvedRepoIssue 只认 `<repo>#<int>`——Proposal/Workflow 锚此前恒缺席，
-// 会话诚实 blocked 空转）。取不到对象/spec 全空=诚实缺席留空不编造（#174 同语义）。
+// 会话诚实 blocked 空运行）。取不到对象/spec 全空=诚实缺席留空不编造（#174 同语义）。
 package main
 
 import (
@@ -39,12 +39,12 @@ func (f *fakeSpec291Repo) Watch(ctx context.Context) (<-chan string, error) {
 	return nil, errors.New("不在册")
 }
 
-// TestBriefingIssueProposalAnchor Proposal 词形 planItem 锚 → 对象 spec 内联进 brief.issue。
+// TestBriefingIssueProposalAnchor Proposal 形态 planItem 锚 → 对象 spec 内联进 brief.issue。
 func TestBriefingIssueProposalAnchor(t *testing.T) {
 	b := &serviceSpawnBridge{
 		repo: &fakeSpec291Repo{objs: map[string]*repository.Object{
 			"Proposal/global/audit-fix": {Kind: "Proposal", Name: "audit-fix", Content: []byte(
-				"apiVersion: core/v1\nkind: Proposal\nspec:\n  title: 修审批漏推\n  goal: 审批后自动回评\n  acceptance: 回评在册\n")},
+				"apiVersion: core/v1\nkind: Proposal\nspec:\n  title: 修审批漏推\n  goal: 审批后自动回帖\n  acceptance: 回帖在册\n")},
 		}},
 		memo: workflow.NewRunMemo(),
 	}
@@ -54,7 +54,7 @@ func TestBriefingIssueProposalAnchor(t *testing.T) {
 	if !ok || issue == "" {
 		t.Fatal("Proposal 锚 briefing.issue 应内联对象 spec，实际缺席")
 	}
-	for _, word := range []string{"Proposal/audit-fix", "修审批漏推", "审批后自动回评", "acceptance: 回评在册"} {
+	for _, word := range []string{"Proposal/audit-fix", "修审批漏推", "审批后自动回帖", "acceptance: 回帖在册"} {
 		if !strings.Contains(issue, word) {
 			t.Fatalf("issue 缺 %q: %q", word, issue)
 		}
@@ -74,20 +74,20 @@ func TestBriefingIssueObjectMissing(t *testing.T) {
 	}
 }
 
-// TestObjectSpecBriefWordForms 词形门：非 Proposal/Workflow 词形不读；spec 全空=空串。
+// TestObjectSpecBriefWordForms 形态门：非 Proposal/Workflow 形态不读；spec 全空=空串。
 func TestObjectSpecBriefWordForms(t *testing.T) {
 	f := &fakeSpec291Repo{objs: map[string]*repository.Object{
 		"Repository/global/foo": {Kind: "Repository", Name: "foo", Content: []byte("spec:\n  title: t\n")},
 		"Proposal/global/empty": {Kind: "Proposal", Name: "empty", Content: []byte("spec:\n  proposer: console:friddle\n")},
 	}}
 	if out := objectSpecBrief(f, "Repository/global/foo"); out != "" {
-		t.Fatalf("Repository 词形: %q", out)
+		t.Fatalf("Repository 形态: %q", out)
 	}
 	if out := objectSpecBrief(f, "Proposal/global/empty"); out != "" {
 		t.Fatalf("spec 字段全空=诚实缺席: %q", out)
 	}
 	if out := objectSpecBrief(f, "not-an-object-key"); out != "" {
-		t.Fatalf("非法键词形=空: %q", out)
+		t.Fatalf("非法键形态=空: %q", out)
 	}
 	if out := objectSpecBrief(nil, "Proposal/global/x"); out != "" {
 		t.Fatalf("repo 缺席=空: %q", out)

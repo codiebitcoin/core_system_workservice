@@ -5,7 +5,7 @@
 //
 // 职责：run 落人审闸锚（AwaitingApproval 挂起）时——读审批对象现值（基线）与待批稿
 // （工作值）→ 调 openai 兼容小模型（Provider low 档）整理人话判决（改了什么/为什么/影响面/
-// 风险）→ DocumentDiff 文档落库（workflow-engine writer；同名幂等防重）。
+// 风险）→ DocumentDiff 文档入库（workflow-engine writer；同名幂等防重复）。
 //
 // 声明面：scheme docTypes DocumentDiff + Workflow.spec.approval.diffSummary（core_design）；
 // 本包=ops_core_inner_agent 的 builtin 实现（装配层挂接 RunOptions.DiffSummarizer）。
@@ -56,7 +56,7 @@ type Generator struct {
 	// eventbus.Bus 同形——nil=只落 trace 不发布）。装配层注入。
 	Events EventPublisher
 	// InnerJudgeTimeout inner judge 单次调用独立超时（issue #231 防御面；<=0=缺省 60s；
-	// scheme runtime.innerJudge.timeout 声明最优先——env 词形 2026-12-17 起作废）。
+	// scheme runtime.innerJudge.timeout 声明最优先——env 形态 2026-12-17 起作废）。
 	InnerJudgeTimeout time.Duration
 }
 
@@ -76,7 +76,7 @@ func (g *Generator) ghToken() (string, string, error) {
 const innerJudgeTimeoutDefault = 60 * time.Second
 
 // innerJudgeTimeout 解析生效超时：runtime.innerJudge.timeout 声明 > 显式注入 > 缺省 60s
-// （2026-12-17 用户令「没有 env 不读 env」：env 词形作废；测试收紧走 SetScheme 声明）。
+// （2026-12-17 用户令「没有 env 不读 env」：env 形态作废；测试收紧走 SetScheme 声明）。
 func (g *Generator) innerJudgeTimeout() time.Duration {
 	if d, ok := innerJudgeTimeoutDeclared(); ok && d > 0 {
 		return d
@@ -124,7 +124,7 @@ func (g *Generator) OnApprovalSuspended(run workflow.RunRecord, objKey string) {
 	}
 	ctx := context.Background()
 	docName := diffDocNameForRun(kind, name, run.Run)
-	// 幂等：同 run 同对象判决已在册=跳过（防重——引擎不重试但部署重启可能重挂；幂等域=
+	// 幂等：同 run 同对象判决已在册=跳过（防重复——引擎不重试但部署重启可能重挂；幂等域=
 	// run——2026-11-28 用户裁定「还是审批为空」纠偏：旧的不带 run 后缀一对象一名让后续
 	// 全部 idempotent-skip，新挂起的待批稿永远读到首份陈旧判决——per-run 各自一份）。
 	if _, err := g.Repo.Get(ctx, "DocumentDiff", "global", docName); err == nil {
@@ -139,7 +139,7 @@ func (g *Generator) OnApprovalSuspended(run workflow.RunRecord, objKey string) {
 		g.trace("write-fail obj=" + objKey + " err=" + err.Error())
 		return
 	}
-	g.Logf("approvaldiff: 判决文档已落库 %s（obj=%s）", docName, objKey)
+	g.Logf("approvaldiff: 判决文档已入库 %s（obj=%s）", docName, objKey)
 }
 
 // trace 部署探针：stderr=socketpair 黑洞（authority cored）——判决链路取证走文件尾随。
@@ -157,7 +157,7 @@ func osOpenAppend(path string) (*os.File, error) {
 	return os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
 }
 
-// summarize 读双值+调 LLM（任一步失败=诚实缺席词形，不编造）。
+// summarize 读双值+调 LLM（任一步失败=诚实缺席形态，不编造）。
 func (g *Generator) summarize(ctx context.Context, kind, scope, name string) (base, working, verdict string) {
 	base = readBase(g.Repo, ctx, kind, scope, name)
 	g.trace("base-read len=" + fmt.Sprint(len(base)))
@@ -184,14 +184,14 @@ func (g *Generator) complete(ctx context.Context, cfg providerCfg, model, sys, u
 func (g *Generator) completeDefault(ctx context.Context, cfg providerCfg, model, sys, user, effortDefault string) string {
 	out, err := g.chatErrEffort(ctx, cfg, model, sys, user, effortDefault)
 	if err != nil {
-		g.trace("escalate 网关瞬态上限（attempts=" + fmt.Sprint(chatAttempts) + "）：返回失败词形不编造")
+		g.trace("escalate 网关瞬态上限（attempts=" + fmt.Sprint(chatAttempts) + "）：返回失败形态不编造")
 		return "（LLM 调用失败——" + err.Error() + "；网关瞬态 502/code=0 空 reply 重试 " +
 			fmt.Sprint(chatAttempts) + " 次仍不可用，已升级 Escalate；判决不编造）"
 	}
 	return out
 }
 
-// reasoningEffortEnv reasoning_effort 的 env 兜底词形（scheme 缺席时生效；置 off/none/default=显式关断注入）。
+// reasoningEffortEnv reasoning_effort 的 env 兜底形态（scheme 缺席时生效；置 off/none/default=显式关断注入）。
 const reasoningEffortEnv = "CORE_SYSTEM_LLM_REASONING_EFFORT"
 
 // reasoningEffortFor #421 优先级解析：Provider config.reasoningEfforts[<model>]（model 级）>
@@ -218,8 +218,8 @@ func reasoningEffortFor(cfg providerCfg, model, effortDefault string) string {
 	return strings.ToLower(strings.TrimSpace(eff))
 }
 
-// ModelOverride taskModelMapping[op] 真网关模型名（tier 词形网关不认——ops_core_inner_agent
-// 词形映射在 Provider 对象 taskModelMapping，部署侧 apply 配置）。
+// ModelOverride taskModelMapping[op] 真网关模型名（tier 形态网关不认——ops_core_inner_agent
+// 形态映射在 Provider 对象 taskModelMapping，部署侧 apply 配置）。
 func (g *Generator) ModelOverride(op string) (string, bool) {
 	if op == "" || g.Repo == nil {
 		return "", false
@@ -239,7 +239,7 @@ func (g *Generator) callLLM(ctx context.Context, base, working, kind, name strin
 	}
 	sys := brand.WithSelf("你是审批辅助小 agent（ops_core_inner_agent）。对比文档基线与待批稿，用中文人话总结：1) 改了什么（逐条、具体）；2) 为什么要改（若可判断）；3) 影响面与风险（有无删改关键约束/权限/验收判据）。" +
 		criteriaPrompt() +
-		"正文末尾另起一段，每行按「判据 | 判定」给出六判据逐项词形（只给词形，不复制判据释义）。不超过 300 字，只依据给出的两份文本，不编造。")
+		"正文末尾另起一段，每行按「判据 | 判定」给出六判据逐项形态（只给形态，不复制判据释义）。不超过 300 字，只依据给出的两份文本，不编造。")
 	user := fmt.Sprintf("对象：%s/%s\n\n【基线（现值）】\n%s\n\n【待批稿】\n%s", kind, name, clip(base, 6000), clip(working, 6000))
 	return g.chat(ctx, cfg, cfg.Model, sys, user)
 }
@@ -266,7 +266,7 @@ func transientReply(status int, body []byte) bool {
 func (g *Generator) chat(ctx context.Context, cfg providerCfg, model, sys, user string) string {
 	out, err := g.chatErr(ctx, cfg, model, sys, user)
 	if err != nil {
-		g.trace("escalate 网关瞬态上限（attempts=" + fmt.Sprint(chatAttempts) + "）：返回失败词形不编造")
+		g.trace("escalate 网关瞬态上限（attempts=" + fmt.Sprint(chatAttempts) + "）：返回失败形态不编造")
 		return "（LLM 调用失败——" + err.Error() + "；网关瞬态 502/code=0 空 reply 重试 " +
 			fmt.Sprint(chatAttempts) + " 次仍不可用，已升级 Escalate；判决不编造）"
 	}
@@ -274,17 +274,17 @@ func (g *Generator) chat(ctx context.Context, cfg providerCfg, model, sys, user 
 }
 
 // chatErr chat 的显式错误形态（issue #231：调用方——inner judge 守卫——需要区分
-// 「调用失败」与「拿到失败词形正文」，才能识别超时并重试）。
+// 「调用失败」与「拿到失败形态正文」，才能识别超时并重试）。
 func (g *Generator) chatErr(ctx context.Context, cfg providerCfg, model, sys, user string) (string, error) {
 	return g.chatErrEffort(ctx, cfg, model, sys, user, "")
 }
 
 // chatErrEffort chatErr 的 reasoning_effort 声明形态（#421）：effort 走
 // reasoningEffortFor 解析（scheme > env > 调用面缺省），解析为空词=不注入（吃模型缺省档）。
-// 「off/none/default」词形=显式关断，同样不注入。
+// 「off/none/default」形态=显式关断，同样不注入。
 func (g *Generator) chatErrEffort(ctx context.Context, cfg providerCfg, model, sys, user, effort string) (string, error) {
 	payload := map[string]any{
-		"model": model, // taskModelMapping[op] 真名优先（cfg.Model=low 档兜底；旧词形忽略 model 参数已修）
+		"model": model, // taskModelMapping[op] 真名优先（cfg.Model=low 档兜底；旧形态忽略 model 参数已修）
 		"messages": []map[string]string{
 			{"role": "system", "content": sys},
 			{"role": "user", "content": user},
@@ -296,10 +296,10 @@ func (g *Generator) chatErrEffort(ctx context.Context, cfg providerCfg, model, s
 	}
 	body, status, err := g.chatHTTP(ctx, cfg, payload)
 	if err != nil {
-		emitLLMFailure(ctx, err.Error()+"（status=0 传输/重试尽）") // #353：失败因由入快照，不留哑面
+		emitLLMFailure(ctx, err.Error()+"（status=0 传输/重试尽）") // #353：失败原因入快照，不留哑面
 		return "", err
 	}
-	emitLLMUsage(ctx, body) // #353：成功回执=响应正文/结束因由/usage 三面同点现采（usage 缺席不阻断）
+	emitLLMUsage(ctx, body) // #353：成功回执=响应正文/结束原因/usage 三面同点现采（usage 缺席不阻断）
 	reply, perr := parseChatReply(body)
 	if perr != nil {
 		emitLLMFailure(ctx, fmt.Sprintf("LLM 响应%s（status=%d）", perr.Error(), status))
@@ -312,7 +312,7 @@ func (g *Generator) chatErrEffort(ctx context.Context, cfg providerCfg, model, s
 // CORE_SYSTEM_INNER_JUDGE_TIMEOUT / 缺省 60s——与 http client Timeout 互相独立，provider
 // 挂死/上下文装配卡死也按时收敛）+ 超时 Escalate error 事件（dedupKey=
 // inner-judge-timeout:<run>:<attempt>，可见不静默）+ 新 client/新 context 重试一次。
-// chatHTTP 每次调用本就新建 http.Client——「fresh client」由既有词形天然满足，
+// chatHTTP 每次调用本就新建 http.Client——「fresh client」由既有形态天然满足，
 // fresh context=每 attempt 独立 WithTimeout 派生。
 func (g *Generator) judgeChatGuarded(ctx context.Context, run int64, cfg providerCfg, model, sys, user string) string {
 	timeout := g.innerJudgeTimeout()
@@ -347,7 +347,7 @@ func (g *Generator) judgeChatGuarded(ctx context.Context, run int64, cfg provide
 			return out
 		}
 		if !timedOut {
-			g.trace("chat-fail run=" + fmt.Sprint(run) + " attempt=" + fmt.Sprint(attempt) + " err=" + err.Error() + "（非超时——失败词形交调用方收敛）")
+			g.trace("chat-fail run=" + fmt.Sprint(run) + " attempt=" + fmt.Sprint(attempt) + " err=" + err.Error() + "（非超时——失败形态交调用方收敛）")
 			return "（LLM 调用失败——" + err.Error() + "；网关瞬态 502/code=0 空 reply 重试 " +
 				fmt.Sprint(chatAttempts) + " 次仍不可用，已升级 Escalate；判决不编造）"
 		}
@@ -361,7 +361,7 @@ func (g *Generator) judgeChatGuarded(ctx context.Context, run int64, cfg provide
 func (g *Generator) escalateInnerJudgeTimeout(run int64, attempt int, timeout time.Duration) {
 	dedup := fmt.Sprintf("inner-judge-timeout:%d:%d", run, attempt)
 	g.trace("inner-judge-timeout run=" + fmt.Sprint(run) + " attempt=" + fmt.Sprint(attempt) +
-		" timeout=" + timeout.String() + " dedup=" + dedup + (map[bool]string{true: "（attempt=1——换新 context 重试一次）", false: "（终炸——失败词形返回）"})[attempt == 1])
+		" timeout=" + timeout.String() + " dedup=" + dedup + (map[bool]string{true: "（attempt=1——换新 context 重试一次）", false: "（终炸——失败形态返回）"})[attempt == 1])
 	if g.Events == nil {
 		return
 	}
@@ -405,10 +405,10 @@ func (g *Generator) ChatVision(ctx context.Context, op, sys, user string, images
 	}
 	body, status, err := g.chatHTTP(ctx, cfg, payload)
 	if err != nil {
-		emitLLMFailure(ctx, err.Error()+"（status=0 传输/重试尽）") // #353：VLM 失败因由入快照
+		emitLLMFailure(ctx, err.Error()+"（status=0 传输/重试尽）") // #353：VLM 失败原因入快照
 		return "", err
 	}
-	emitLLMUsage(ctx, body) // #353：VLM 成功回执同点现采（正文/结束因由/usage）
+	emitLLMUsage(ctx, body) // #353：VLM 成功回执同点现采（正文/结束原因/usage）
 	reply, perr := parseChatReply(body)
 	if perr != nil {
 		emitLLMFailure(ctx, fmt.Sprintf("VLM 回执%s（status=%d，model=%s）", perr.Error(), status, model))
@@ -418,7 +418,7 @@ func (g *Generator) ChatVision(ctx context.Context, op, sys, user string, images
 }
 
 // parseChatReply 从 chat 响应体取正文（content 空时兜底 reasoning_content——reasoning 模型
-// 把结论写在 reasoning_content，magpie group/* 活体验证；不兜底=空回复死循环 inner-retry）。
+// 把结论写在 reasoning_content，magpie group/* 实际验证；不兜底=空回复死循环 inner-retry）。
 func parseChatReply(body []byte) (string, error) {
 	var out struct {
 		Code    int `json:"code"`
@@ -559,7 +559,7 @@ func (g *Generator) provider() (providerCfg, error) {
 		return providerCfg{}, fmt.Errorf("Provider/%s 缺 config.baseUrl", pn)
 	}
 	g.trace("provider-read base=" + d.Spec.Config.BaseURL + " secret=" + d.Spec.Auth.Secret.Source)
-	// 模型名解析顺序：taskModelMapping["ops_core_inner_agent"]（真实网关模型名——tier 词形
+	// 模型名解析顺序：taskModelMapping["ops_core_inner_agent"]（真实网关模型名——tier 形态
 	// 是全系统语义，网关不认）> modelTiers.low > models[0] > flash-tier 兜底。
 	model := ""
 	if m, ok := d.Spec.Config.TaskModelMapping["ops_core_inner_agent"]; ok {
@@ -581,7 +581,7 @@ func (g *Generator) provider() (providerCfg, error) {
 	return cfg, nil
 }
 
-// buildDoc 组装 DocumentDiff 对象（yaml 对象+verdict 正文；锚=target@rv+run+agent 词形）。
+// buildDoc 组装 DocumentDiff 对象（yaml 对象+verdict 正文；锚=target@rv+run+agent 形态）。
 func buildDoc(run workflow.RunRecord, objKey, docName, verdict, base, working string) string {
 	changed := "—"
 	if base != "" && working != "" && base != working {
@@ -589,7 +589,7 @@ func buildDoc(run workflow.RunRecord, objKey, docName, verdict, base, working st
 	} else if base == "" && working != "" {
 		changed = "新对象（基线缺席）"
 	}
-	crit := parseCritRows(verdict) // 人审判决文本里的六判据逐项词形；缺席=人审待判占位
+	crit := parseCritRows(verdict) // 人审判决文本里的六判据逐项形态；缺席=人审待判占位
 	if len(crit) == 0 {
 		crit = pendingCriteria()
 	}
@@ -639,7 +639,7 @@ func diffDocNameForRun(kind, name string, run int64) string {
 	return fmt.Sprintf("docdiff-%s-run%d", base, run)
 }
 
-// approvalJudgeDocName 自审批真判决 DocumentDiff 名（2026-11-28 #4：inneragent-approval-run<N>
+// approvalJudgeDocName 自动审批实际判决决 DocumentDiff 名（2026-11-28 #4：inneragent-approval-run<N>
 // ——同名幂等；per-run 隔离，与 inneragent-<node>-run<N> 润滑剂产物分域）。
 func approvalJudgeDocName(run int64) string {
 	return fmt.Sprintf("inneragent-approval-run%d", run)
@@ -671,8 +671,8 @@ func clip(s string, n int) string {
 	return s[:n] + "\n…（截断）"
 }
 
-// subjectBrief 被审物「锚+首段」词形（#294-6 item6）：首段（首个空行前）+ 总长上限裁断——
-// doc-apply 落稿输入只需要点，同对象全文逐 run 重复内联改经 context.find 按查。空文本=空串。
+// subjectBrief 被审物「锚+首段」形态（#294-6 item6）：首段（首个空行前）+ 总长上限裁断——
+// doc-apply 写入输入只需要点，同对象全文逐 run 重复内联改经 context.find 按查。空文本=空串。
 func subjectBrief(s string, n int) string {
 	s = strings.TrimSpace(s)
 	if s == "" {

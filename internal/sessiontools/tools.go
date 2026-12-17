@@ -34,7 +34,7 @@ const (
 )
 
 // global 只读工具集（session.md §3 三路注入中的「工具使用」+ builtin RAG 查询面）。
-// 名称与 cored 读面端点同词形（/v1/objects/ServiceDesc、/v1/context/find…）——注入即可查。
+// 名称与 cored 读面端点同形态（/v1/objects/ServiceDesc、/v1/context/find…）——注入即可查。
 var globalReadOnly = []Tool{
 	{Name: "servicedesc.list", Kind: KindRead, Desc: "查 ServiceDesc 货架：每个系统提供什么能力"},
 	{Name: "interface.list", Kind: KindRead, Desc: "查 Interface 货架：系统对外接口"},
@@ -69,7 +69,7 @@ func GlobalReadOnlyTools() []Tool { return cloneTools(globalReadOnly) }
 // ExecTools 执行类工具集（仅 headless；返回副本）。
 func ExecTools() []Tool { return cloneTools(execTools) }
 
-// ValidProfile 词形合法判定。
+// ValidProfile 形态合法判定。
 func ValidProfile(p Profile) bool { return p == ProfileChat || p == ProfileHeadless }
 
 // VisibleTools 权限档可见工具集（机械闸的单一真相源）：

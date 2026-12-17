@@ -21,8 +21,8 @@ import (
 
 // Get 读取单个文档对象。
 // #309 读面统一（存库现读兜底）：读路径只校验 scope 形——kind 注册闸属于写面（apply）；
-// 行在即可读（scheme 陈旧缺 DocumentDiff/Task 等词形时判决文档/运行时记录照读），行不在
-// 且词形未注册才给诚实 404（无此词形读面指引）。
+// 行在即可读（scheme 陈旧缺 DocumentDiff/Task 等形态时判决文档/运行时记录照读），行不在
+// 且形态未注册才给诚实 404（无此形态读面指引）。
 func (r *SQLiteRepo) Get(ctx context.Context, kind, scope, name string) (*Object, error) {
 	if !documentReadable(ctx, kind, scope) {
 		return nil, ErrNotFound
@@ -38,7 +38,7 @@ func (r *SQLiteRepo) Get(ctx context.Context, kind, scope, name string) (*Object
 		kind, scope, name).Scan(&storedKind, &storedScope, &raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		if _, lerr := r.sch.Lookup(kind); lerr != nil {
-			return nil, fmt.Errorf("%w: %s/%s/%s（kind %q 未注册且对象不在库——对象直读按存库现读，无此词形注册也无存库行）", ErrNotFound, kind, scope, name, kind)
+			return nil, fmt.Errorf("%w: %s/%s/%s（kind %q 未注册且对象不在库——对象直读按存库现读，无此形态注册也无存库行）", ErrNotFound, kind, scope, name, kind)
 		}
 		return nil, fmt.Errorf("%w: %s/%s/%s", ErrNotFound, kind, scope, name)
 	}
@@ -54,14 +54,14 @@ func (r *SQLiteRepo) Get(ctx context.Context, kind, scope, name string) (*Object
 // List 枚举对象：scope 给定则限定，scope="" 跨 scope 通配（该 kind 全部对象）。
 // 实现注记（G-15 读侧高性能）：元数据直读 doc 表列（scope/name/resource_version）构造
 // Object，不再逐行 splitDoc+YAML 解析——列=写路径身份闸门的权威投影（写入时 metadata.name/
-// scope 与对象键强一致校验、resourceVersion 同拍反写正文；种子导入同闸），列直读与既有
+// scope 与对象键强一致校验、resourceVersion 同轮反写正文；种子导入同闸），列直读与既有
 // docObject 投影逐字段等价。Content 仍随行（Repository 接口契约：调度器/索引/导出等消费方
 // 现读正文；列表瘦身面走 ListMeta——见下）。
 func (r *SQLiteRepo) List(ctx context.Context, kind, scope string) ([]*Object, error) {
 	if kind == scheme.DocumentKind && ctx.Value(documentAccessKey{}) == nil || scope != "" && !documentReadable(ctx, kind, scope) {
 		return nil, nil
 	}
-	// #309 读面词形准入：kind 或 docType 注册命中皆可枚举（未注册=诚实 404）。
+	// #309 读面形态准入：kind 或 docType 注册命中皆可枚举（未注册=诚实 404）。
 	if !r.sch.ReadAdmitted(kind) {
 		return nil, fmt.Errorf("%w: scheme: kind %q not registered（读面准入=kind/docType 注册表）", ErrNotRegistered, kind)
 	}
@@ -107,7 +107,7 @@ func (r *SQLiteRepo) ListMeta(ctx context.Context, kind, scope string) ([]*Objec
 	if kind == scheme.DocumentKind && ctx.Value(documentAccessKey{}) == nil || scope != "" && !documentReadable(ctx, kind, scope) {
 		return nil, nil
 	}
-	// #309 读面词形准入：与 List 同口径（kind 或 docType 注册命中皆可枚举）。
+	// #309 读面形态准入：与 List 同口径（kind 或 docType 注册命中皆可枚举）。
 	if !r.sch.ReadAdmitted(kind) {
 		return nil, fmt.Errorf("%w: scheme: kind %q not registered（读面准入=kind/docType 注册表）", ErrNotRegistered, kind)
 	}
@@ -245,7 +245,7 @@ VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (kind, scope, name) DO NOTHING`,
 	(kind, scope, name, rev, content, applied_at, field_manager)
 VALUES (?, ?, ?, ?, ?, ?, ?)`,
 					o.Kind, o.Scope, o.Name, o.ResourceVersion, string(o.Content), stampNow(), "seed:import"); err != nil {
-					return inserted, fmt.Errorf("repository: 种子历史落账 %s/%s/%s: %w", o.Kind, o.Scope, o.Name, err)
+					return inserted, fmt.Errorf("repository: 种子历史入库 %s/%s/%s: %w", o.Kind, o.Scope, o.Name, err)
 				}
 			}
 			inserted++
@@ -255,7 +255,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?)`,
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 逐次正文历史读面（R-DOC-7 规则 4：doc_history=逐次账——周期 git 导出快照不得冒充；
+// 逐次正文历史读面（R-DOC-7 规则 4：doc_history=逐次账——周期 git 导出快照不得谎称；
 // 读走连接池直连（G-15：文件库 WAL 读侧并行、写面串行队列单写者——读写互不阻塞））
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -268,14 +268,14 @@ type DocHistoryRow struct {
 }
 
 // History 满足 apiserver.DocHistoryFace（GET /v1/doc-history 清单读面）——语义同 DocHistory，
-// 双名词形只为不改读面装配层契约（face 方法名 History，实现主名 DocHistory 保读面同源）。
+// 双名形态只为不改读面装配层契约（face 方法名 History，实现主名 DocHistory 保读面同源）。
 func (r *SQLiteRepo) History(kind, scope, name string) ([]DocHistoryRow, error) {
 	return r.DocHistory(kind, scope, name)
 }
 
 // DocHistory 对象逐次正文历史行集（rev 降序=最新翻页在前）。对象不在册（doc 与 history
 // 双缺）→ ErrNotFound；issue #23 每版一行后新写对象恒有 rev1 起的行（含创建版），
-// 空行集仅见于修复前遗留的在册老对象（无逐次账）——零历史=合法词形。
+// 空行集仅见于修复前遗留的在册老对象（无逐次账）——零历史=合法形态。
 func (r *SQLiteRepo) DocHistory(kind, scope, name string) ([]DocHistoryRow, error) {
 	return r.DocumentHistory(context.Background(), kind, scope, name)
 }
@@ -309,7 +309,7 @@ WHERE kind=? AND scope=? AND name=? ORDER BY rev DESC`, kind, scope, name)
 		return nil, fmt.Errorf("repository: docs DB 历史枚举: %w", err)
 	}
 	if len(out) == 0 {
-		// 零历史行：修复前遗留的在册老对象=合法零词形（新写路径每版一行，
+		// 零历史行：修复前遗留的在册老对象=合法零形态（新写路径每版一行，
 		// 含创建版恒有行）；对象缺席=ErrNotFound。
 		var n int
 		if err := r.db.QueryRow(`SELECT COUNT(*) FROM doc WHERE kind=? AND scope=? AND name=?`,
@@ -326,7 +326,7 @@ WHERE kind=? AND scope=? AND name=? ORDER BY rev DESC`, kind, scope, name)
 // RevContent 历史版本正文读面（RevContentFace 契约——GET /v1/rev-content 读半边；rv 由
 // face 层验为正整数）。数据源=doc_history 逐次账（R-DOC-7 规则 4，issue #23 每版一行口径）：
 // rv=现行 → doc 表现行正文（同 rv 的 history 行亦在册，现行命中优先读 doc 省一跳）；
-// rv<现行 → doc_history 同 rev 行正文（该版落库原文逐字节）；其余 → ErrRevNotFound
+// rv<现行 → doc_history 同 rev 行正文（该版入库原文逐字节）；其余 → ErrRevNotFound
 // 读面零副作用零写路径。
 func (r *SQLiteRepo) RevContent(ctx context.Context, kind, scope, name string, rv int64) (string, error) {
 	if !documentReadable(ctx, kind, scope) {
@@ -364,7 +364,7 @@ func (r *SQLiteRepo) RevContent(ctx context.Context, kind, scope, name string, r
 	return raw, nil
 }
 
-// Source face 词形标注（与 git 后端
+// Source face 形态标注（与 git 后端
 // "git-backend" 分立：本面=doc_history 逐次账）。
 func (r *SQLiteRepo) Source() string { return "sqlite-doc-history" }
 
@@ -397,7 +397,7 @@ func (r *SQLiteRepo) Watch(ctx context.Context) (<-chan string, error) {
 	return ch, nil
 }
 
-// broadcast 向全部订阅扇出一次变更信号（非阻塞丢旧保新——与 sendChange 同口径，无 ctx 阻塞）。
+// broadcast 向全部订阅分发一次变更信号（非阻塞丢旧保新——与 sendChange 同口径，无 ctx 阻塞）。
 func (r *SQLiteRepo) broadcast(v string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

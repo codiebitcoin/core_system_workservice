@@ -30,7 +30,7 @@ type ApplyLog struct {
 	Result          string // ok | noop | denied | conflict | recover（§3 恢复对账补记）
 	PolicyDecisions string // 权限系统判定摘要（v0.9：判定方+域+动作，permission.md 规则 3 留痕）
 	ReasonRef       string // 指向 DriftReport/Event/工单
-	Provenance      string // #335 触发源三元组紧凑词形（core/trigger-run=…;core/trigger-event=…;core/trigger-issue=…；空=缺席）
+	Provenance      string // #335 触发源三元组紧凑形态（core/trigger-run=…;core/trigger-event=…;core/trigger-issue=…；空=缺席）
 }
 
 // EventLog event_log 表：一次事件收发的归档行。
@@ -63,7 +63,7 @@ const (
 )
 
 // ApprovalLog approval_log 表（ops-log.md §2 v0.46）：一次审批判定的独立账行。
-// 批准/驳回判定与 apply 落库流水（apply_log）双账并存不互斥：apply_log 回答"落了什么版本"，
+// 批准/驳回判定与 apply 入库流水（apply_log）双账并存不互斥：apply_log 回答"落了什么版本"，
 // approval_log 回答"谁在何时对哪条提案做了什么判定"——驳回（弃稿零文档面动作）只有这里有行。
 type ApprovalLog struct {
 	Ts              time.Time
@@ -72,7 +72,7 @@ type ApprovalLog struct {
 	Decision        string // granted | rejected（闭合集）
 	JudgedBy        string // 判定主体（permission.md §3 请求级主体 ID；全空=anonymous）
 	FieldManager    string // 判定来源面（console:approve / draft:delete；A44 落地后承判定方）
-	ResourceVersion int64  // granted=落库后 rv（noop 幂等重入=面上现值）；rejected=0（零文档面动作）
+	ResourceVersion int64  // granted=入库后 rv（noop 幂等重入=面上现值）；rejected=0（零文档面动作）
 	ReasonRef       string // 判定理由引用（console:approve / draft-delete）
 }
 
@@ -98,8 +98,8 @@ type Store interface {
 
 // SQLiteStore ops DB 的 SQL 实现（单写者：连接池收敛为 1，消灭 SQLITE_BUSY 面）。
 // issue #268：mariadb 后端同型同语义（ops.db ↔ database ops）——DML 经 sqlcompat 方言层
-// 翻译，DDL 双词形（mariadb.go）；apply_log/event_log 显式自增 id 列承担 sqlite rowid
-// 的落库序语义（append-only 账表，插入序=归档序）。
+// 翻译，DDL 双形态（mariadb.go）；apply_log/event_log 显式自增 id 列承担 sqlite rowid
+// 的入库序语义（append-only 账表，插入序=归档序）。
 type SQLiteStore struct {
 	db      *sqlcompat.DB
 	backend sqlcompat.Backend
@@ -342,7 +342,7 @@ func (s *SQLiteStore) CountApply(result string) (int, error) {
 	return n, nil
 }
 
-// QueryApply 按 result 取 apply_log 行（按落库序；验收探针「查询代替日志」机械取证用，
+// QueryApply 按 result 取 apply_log 行（按入库序；验收探针「查询代替日志」机械取证用，
 // 如 denied 行主体归属断言；不属于冻结接口，具体实现方法）。
 func (s *SQLiteStore) QueryApply(result string) ([]ApplyLog, error) {
 	const q = `SELECT ts, field_manager, subject, obj, resource_version, result, policy_decisions, reason_ref, provenance
@@ -381,8 +381,8 @@ func (s *SQLiteStore) CountEvent(eventType string) (int, error) {
 // 查询投影落点——事件流水窗口计数即样本；不属于冻结 Store 接口，扩展走新方法）。
 // 时间过滤在 Go 侧逐行解析（RFC3339Nano 去尾零致字面序≠时序，SQL 字符串比较有边界伪差
 // ——量级与可重建口径下全量扫描过滤足够；since 零值=全量）。窗口=半开 (since, now]
-// （v0.45 对齐 E7 半开窗纪律：端点瞬刻归上一窗——相邻窗零重叠，首拍全量口径不变）。
-// 查询失败=调用方本拍零样本。
+// （v0.45 对齐 E7 半开窗纪律：端点瞬刻归上一窗——相邻窗零重叠，首轮全量口径不变）。
+// 查询失败=调用方本轮零样本。
 func (s *SQLiteStore) EventCountsSince(since time.Time) (map[string]int, error) {
 	rows, err := s.db.Query(`SELECT ts, type FROM event_log`)
 	if err != nil {
@@ -599,8 +599,8 @@ func (s *SQLiteStore) QueryEvents(q EventQuery) ([]EventLog, error) {
 // QueryApplies apply_log 行查询（v0.38 console 读面第三段：文档编辑器历史 tab 的权威数据源
 // ——rev 流水=审计账不是 git 考古，ops-log.md §2 一次 Apply 判定的流水；不属于冻结 Store
 // 接口，扩展走新方法）。obj="kind/scope/name" 精确匹配（空=全表——调用方不传即全量，
-// 查询面恒带键，此为防御面）；排序=rv 降序、同 rv 按时刻降序（落库版本最新优先，机械
-// 对账可复现：ok 行 rv=落库后版本）；limit≤0=缺省 50，>MaxApplyLimit 收敛=读面防拖库同口径。
+// 查询面恒带键，此为防御面）；排序=rv 降序、同 rv 按时刻降序（入库版本最新优先，机械
+// 对账可复现：ok 行 rv=入库后版本）；limit≤0=缺省 50，>MaxApplyLimit 收敛=读面防拖库同口径。
 func (s *SQLiteStore) QueryApplies(obj string, limit int) ([]ApplyLog, error) {
 	const q0 = `SELECT ts, field_manager, subject, obj, resource_version, result, policy_decisions, reason_ref, provenance FROM apply_log`
 	rows, err := s.db.Query(q0)
@@ -646,7 +646,7 @@ func (s *SQLiteStore) QueryApplies(obj string, limit int) ([]ApplyLog, error) {
 
 // AppendApproval 落一条审批判定（v0.46 审批独立账：apiserver 批准/驳回写钩子共用）。
 // decision 闭合集校验（granted|rejected）；approval_id/obj 必填。账面非权威——调用方
-// （apiserver 写钩子）落账失败不翻转写路径结果，stderr 注记即可（DB 可重建）。
+// （apiserver 写钩子）入库失败不翻转写路径结果，stderr 注记即可（DB 可重建）。
 func (s *SQLiteStore) AppendApproval(l ApprovalLog) error {
 	const q = `INSERT INTO approval_log (ts, approval_id, obj, decision, judged_by, field_manager, resource_version, reason_ref)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
@@ -670,7 +670,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
 // 接口，扩展走新方法）。decision/obj 精确匹配（空=不过滤）；排序=#318（2026-12-07 用户令
 // 「已决记录要时间倒序」）=时刻降序、同刻按归档序 rowid 降序——最新判决首屏可见，机械对账
 // 可复现。旧「rv 降序」口径把 rejected 行（rv=0 恒沉底）与旧高 rv 行钉在首页，当日新判决
-// 沉底不可见——判定时刻才是「已决记录」的人话时间轴（时刻列=账面 ts，不是落库版本号）；
+// 沉底不可见——判定时刻才是「已决记录」的人话时间轴（时刻列=账面 ts，不是入库版本号）；
 // limit 同口径收敛（≤0=缺省，>MaxApplyLimit 收敛=读面防拖库）。
 func (s *SQLiteStore) QueryApprovals(q ApprovalQuery) ([]ApprovalLog, error) {
 	if q.Decision != "" && q.Decision != DecisionGranted && q.Decision != DecisionRejected {
@@ -759,7 +759,7 @@ func (s *SQLiteStore) CountApprovals(decision string) (int, error) {
 
 // CountApprovalsBy 按判定主体统计 approval_log 行数（#318 全量口径：GET /v1/approvals
 // stats.by 载荷——主体筛选 chips 计数与全集同源，不再按账行 limit 窗口自拼）。键=judgedBy
-// 原词（空=anonymous，与读面投影同词形）；降序计数、同数按主体字典序（机械可复现）。
+// 原词（空=anonymous，与读面投影同形态）；降序计数、同数按主体字典序（机械可复现）。
 func (s *SQLiteStore) CountApprovalsBy() (map[string]int, error) {
 	rows, err := s.db.Query(`SELECT judged_by, COUNT(*) FROM approval_log GROUP BY judged_by`)
 	if err != nil {
@@ -774,7 +774,7 @@ func (s *SQLiteStore) CountApprovalsBy() (map[string]int, error) {
 			return nil, fmt.Errorf("opslog: 读 approval_log 分组行: %w", err)
 		}
 		if strings.TrimSpace(who) == "" {
-			who = "anonymous" // 账面 judged_by 全空=匿名判定——与读面投影同词形（零编造）
+			who = "anonymous" // 账面 judged_by 全空=匿名判定——与读面投影同形态（零编造）
 		}
 		out[who] = n
 	}

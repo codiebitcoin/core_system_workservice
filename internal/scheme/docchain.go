@@ -1,9 +1,9 @@
 // docchain.go —— bundle 入口五上游指针的 docChain 判定原语（R-TYPE-4，scheme v2.1 P1「链路先行」）。
 //
 // 设计依据：concepts/scheme.md §5 规则 9 / rule/rule_type.md R-TYPE-4（本仓）。
-// 词形：core://<path>=core_system 仓路径；self://<path>=同 docsRoot 相对路径（五指针全可选，
+// 形态：core://<path>=core_system 仓路径；self://<path>=同 docsRoot 相对路径（五指针全可选，
 // 缺席≠断裂）。判定纯机械：逐指针声明原文 → 目标路径映射 → 在场性；任一指针声明了但查无
-// 对象=链断裂。判不准的不判：词形不识别/对应根缺席=不判断裂（诚实降级，不臆造缺口）。
+// 对象=链断裂。判不准的不判：形态不识别/对应根缺席=不判断裂（诚实降级，不臆造缺口）。
 //
 // 本文件只做判定原语（零 docsRoot 零 walk 零 lint 语义）；应用点=repository.LintDocChain
 // （存量面警告闸）与 contextidx.Index.DocChain（索引面/API 面）——同一原语，零双实现漂移。
@@ -52,14 +52,14 @@ func ChainPointersOf(spec map[string]any) map[string]string {
 	return out
 }
 
-// ChainRoots 词形→文件系统映射根（CoreRepoRoot=core:// 的 core_system 仓根；
-// DocsRoot=self:// 的 docsRoot）。缺席根=该词形判不了（不判断裂）。
+// ChainRoots 形态→文件系统映射根（CoreRepoRoot=core:// 的 core_system 仓根；
+// DocsRoot=self:// 的 docsRoot）。缺席根=该形态判不了（不判断裂）。
 type ChainRoots struct {
 	CoreRepoRoot string
 	DocsRoot     string
 }
 
-// ResolveChainPointer 指针声明原文 → 目标路径（ok=false=词形不识别或对应根缺席——判不了）。
+// ResolveChainPointer 指针声明原文 → 目标路径（ok=false=形态不识别或对应根缺席——判不了）。
 func ResolveChainPointer(pointer string, roots ChainRoots) (string, bool) {
 	p := strings.TrimSpace(pointer)
 	switch {
@@ -82,7 +82,7 @@ func ResolveChainPointer(pointer string, roots ChainRoots) (string, bool) {
 		}
 		return filepath.Join(roots.DocsRoot, filepath.FromSlash(rel)), true
 	}
-	return "", false // 词形不识别=判不了（诚实降级不猜）
+	return "", false // 形态不识别=判不了（诚实降级不猜）
 }
 
 // safeChainRel 相对路径合法性（拒绝绝对路径/.. 穿越——指针只指仓内文件）。
@@ -108,7 +108,7 @@ type ChainLink struct {
 	Present  bool   `json:"present,omitempty"` // 目标在场（文件/对象查到）
 	Target   string `json:"target,omitempty"`  // 解析到的路径（可解析时）
 	Broken   bool   `json:"broken,omitempty"`  // 链断裂（声明了但查无）
-	Note     string `json:"note,omitempty"`    // 判不了时的诚实注记（根缺席/词形不识别）
+	Note     string `json:"note,omitempty"`    // 判不了时的诚实注记（根缺席/形态不识别）
 }
 
 // ChainReport 单 kind 的上游链报告（Bundle=声明所在 Scheme bundle 标识——bundle 路径/键）。
@@ -144,7 +144,7 @@ func DocChain(kind, bundle string, refs map[string]string, roots ChainRoots, sta
 				link.Broken = true // 声明了但查无=链断裂（显式不静默）
 			}
 		} else {
-			link.Note = "目标词形不可解析或对应根缺席——判不了（诚实降级）"
+			link.Note = "目标形态不可解析或对应根缺席——判不了（诚实降级）"
 		}
 		rep.Links = append(rep.Links, link)
 	}

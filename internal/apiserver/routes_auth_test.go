@@ -205,7 +205,7 @@ func TestSSOLoginCallbackAndMe(t *testing.T) {
 	if lo["loggedOut"] != true || !strings.Contains(fmt.Sprint(lo["logoutUrl"]), "/end-session/") {
 		t.Fatalf("logout 回执=%v", lo)
 	}
-	// 退出后 me=401（词形可见，不是静默成功）。
+	// 退出后 me=401（形态可见，不是静默成功）。
 	req2, _ := http.NewRequest(http.MethodGet, ts.URL+"/v1/users/me", nil)
 	req2.AddCookie(sessCookie)
 	resp5, err := http.DefaultClient.Do(req2)
@@ -219,7 +219,7 @@ func TestSSOLoginCallbackAndMe(t *testing.T) {
 }
 
 func TestSSOConfigGapAndBadState(t *testing.T) {
-	// 未装配认证源=503 词形可见。
+	// 未装配认证源=503 形态可见。
 	ts := httptest.NewServer(New(testScheme(t), nil, nil, nil, nil, nil, nil, nil, nil,
 		WithUsers(usersys.New(), newFakeUsersStore(), nil, nil)))
 	defer ts.Close()

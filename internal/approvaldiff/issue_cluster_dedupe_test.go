@@ -1,11 +1,11 @@
-// issue_cluster_dedupe_test.go —— 簇员重复词形回归（2026-12-09 产线 run 30928 实证）：
+// issue_cluster_dedupe_test.go —— 簇员重复形态回归（2026-12-09 产线 run 30928 实证）：
 // batch-judge 12 张批判决输出 items[5].cluster=[444,442,441,440…] 而 444/442/441/440
 // 又各自作为独立 items 出现在 items[6..9]——此前 validatePlanKeys 整计划拒绝（判决
-// 不可解析，计划不落库不扇出）→ 批次全堵。
+// 不可解析，计划不入库不派发）→ 批次全堵。
 //
 // 验收判据：
 //   - cluster 成员同时作为独立 items 出现 → 自动去重（保留簇头项+cluster 数组，剔除
-//     独立重复项，日志注记 [cluster-dedupe]），不整计划拒绝，正常落库扇出；
+//     独立重复项，日志注记 [cluster-dedupe]），不整计划拒绝，正常入库派发；
 //   - key 完全不在批内 issue 键集（真越界）仍拒绝；
 //   - validatePlanKeys 拒绝后 run 级纠正提示记下，重跑时消费一次即焚。
 package approvaldiff
@@ -36,7 +36,7 @@ func TestClusterDedupeOverlap(t *testing.T) {
 		{Key: "443", Action: "fix", Cluster: []planMember{
 			{Key: "444"}, {Key: "442"}, {Key: "441"}, {Key: "440"}, {Key: "443"},
 		}},
-		// 簇员又作为独立项出现（产线实证词形）——应被剔除
+		// 簇员又作为独立项出现（产线实证形态）——应被剔除
 		{Key: "444", Action: "fix"},
 		{Key: "442", Action: "fix"},
 		{Key: "441", Action: "fix"},
@@ -72,11 +72,11 @@ func TestClusterDedupeOverlap(t *testing.T) {
 	}
 }
 
-// TestClusterDedupeRunJudgeFallsThrough 端到端：judge 输出簇员重复词形 → 去重后计划
-// 正常落库（plan-run<N> 存在），不再「判决不可解析」堵批。
+// TestClusterDedupeRunJudgeFallsThrough 端到端：judge 输出簇员重复形态 → 去重后计划
+// 正常入库（plan-run<N> 存在），不再「判决不可解析」堵批。
 func TestClusterDedupeRunJudgeFallsThrough(t *testing.T) {
 	repo := newPlanRepoStub()
-	plan := `{"decision":"worth_fixing","summary":"簇员重复词形","items":[
+	plan := `{"decision":"worth_fixing","summary":"簇员重复形态","items":[
 		{"key":"443","title":"簇头","action":"fix","risk":"low","cluster":["444","442","441","440","443"]},
 		{"key":"444","title":"d","action":"fix","risk":"low"},
 		{"key":"442","title":"c","action":"fix","risk":"low"},
@@ -115,18 +115,18 @@ spec:
 		Involved: "Repository/global/core_system_workservice"},
 		workflow.NodeView{Name: "batch-judge", Op: "judge-issues-batch"})
 	if err != nil {
-		t.Fatalf("簇员重复词形应去重后放行，得 err=%v", err)
+		t.Fatalf("簇员重复形态应去重后放行，得 err=%v", err)
 	}
 	if decision != "worth_fixing" {
 		t.Fatalf("decision=worth_fixing，得 %q", decision)
 	}
 	if _, gerr := repo.Get(context.Background(), "WorkflowPlan", "global", "plan-run30928"); gerr != nil {
-		t.Fatalf("去重后计划应正常落库: %v", gerr)
+		t.Fatalf("去重后计划应正常入库: %v", gerr)
 	}
 }
 
 // TestJudgeRetryHintOnReject 拒绝重试纠正提示：validatePlanKeys 拒绝后记 run 级提示，
-// popJudgeRetryHint 消费一次即焚；提示词形含「cluster 成员不得同时作为独立 items 出现」。
+// popJudgeRetryHint 消费一次即焚；提示形态含「cluster 成员不得同时作为独立 items 出现」。
 func TestJudgeRetryHintOnReject(t *testing.T) {
 	r := &Runner{}
 	if hint := r.popJudgeRetryHint(30928); hint != "" {
@@ -135,7 +135,7 @@ func TestJudgeRetryHintOnReject(t *testing.T) {
 	r.setJudgeRetryHint(30928)
 	hint := r.popJudgeRetryHint(30928)
 	if hint == "" || !strings.Contains(hint, "cluster 成员不得同时作为独立 items 出现") {
-		t.Fatalf("纠正提示应明示 cluster 词形约束: %q", hint)
+		t.Fatalf("纠正提示应明示 cluster 形态约束: %q", hint)
 	}
 	if again := r.popJudgeRetryHint(30928); again != "" {
 		t.Fatalf("提示应一次即焚，得 %q", again)

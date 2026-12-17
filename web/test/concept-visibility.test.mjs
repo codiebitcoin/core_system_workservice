@@ -3,7 +3,7 @@
  *   V-03:    depRoute / depChips（Task/Workflow 依赖深链）
  *   V-07:    syncBadge Running→wf/:name/r/:n 深链
  *   V-08:    REF_KINDS 补 Runbook/DriftReport/DocReview + renderMessage 死代码已删
- *   V-09:    PHASE_VIEW 补 pending 人话词形
+ *   V-09:    PHASE_VIEW 补 pending 人话形态
  *   V-10:    sessBacklinksHtml（session→Task/Event 反向回链 + 空态）
  *   V-13/14: approvals/:focus 定位匹配 + prop/:name 路由
  *   V-17:    docHistoryRowsHtml 真账行 + api.docHistory/revContent 路径契约
@@ -32,7 +32,7 @@ import { templatesSectionHtml } from '../src/screens/workflows.js';
 /* #260：EN 词典改为按需装载——测试先显式预载，再跑原有断言。 */
 await ensureLocale('en');
 
-test('V-01/14/16/18 路由词形：docs/tag/:tag、tags、prop/:name、approvals/:focus、audit', () => {
+test('V-01/14/16/18 路由形态：docs/tag/:tag、tags、prop/:name、approvals/:focus、audit', () => {
   const router = createRouter();
   ['docs', 'docs/tag/:tag', 'tags', 'proposals', 'proposals/:name', 'prop/:name', 'approvals', 'approvals/:focus', 'audit']
     .forEach((p) => router.route(p, () => {}));
@@ -60,10 +60,10 @@ test('V-01/14/16/18 路由词形：docs/tag/:tag、tags、prop/:name、approvals
 
 test('R-UX 任务行链接语义：行主区真 <a href="#/task/:id">，中键/复制深链/键盘/读屏可达，动作区不嵌套', () => {
   const t = { scope: 'global', name: 'row/link', spec: { title: '行链接' }, status: { phase: 'queued' } };
-  // 深链与 ctx.go('task/'+encodeURIComponent(id)) / router '#/' 前缀同词形（整段单次编码）。
+  // 深链与 ctx.go('task/'+encodeURIComponent(id)) / router '#/' 前缀同形态（整段单次编码）。
   assert.equal(taskHref(t), 'task/global%2Frow%2Flink');
   const html = taskRow(t);
-  assert.ok(html.includes('<a class="task-main lk" href="#/task/global%2Frow%2Flink"'), '行主区必须是真链接');
+  assert.ok(html.includes('<a class="task-main lk" href="#/task/global%2Frow%2Flink"'), '行主区必须是实体链接');
   assert.ok(html.includes('title='), '链接应有可读 title 供读屏/悬浮');
   assert.ok(html.indexOf('</a>') < html.indexOf('data-task-cancel'), '取消按钮不得嵌在 <a> 内');
   assert.ok(html.includes('class="task-acts"'), '动作区仍独立在链接外');
@@ -71,7 +71,7 @@ test('R-UX 任务行链接语义：行主区真 <a href="#/task/:id">，中键/�
   assert.equal((html.match(/<\/a>/g) || []).length, 1);
 });
 
-test('V-03 依赖深链：depRoute/depChips 覆盖 Task/Workflow 大小写与简写，未知词形不编造', () => {
+test('V-03 依赖深链：depRoute/depChips 覆盖 Task/Workflow 大小写与简写，未知形态不编造', () => {
   assert.equal(depRoute('Task/self-recursive-core/t1'), 'task/self-recursive-core%2Ft1');
   assert.equal(depRoute('task/global/upgrade-base'), 'task/global%2Fupgrade-base');
   assert.equal(depRoute('Workflow/global/dev-delivery'), 'wf/dev-delivery');
@@ -84,7 +84,7 @@ test('V-03 依赖深链：depRoute/depChips 覆盖 Task/Workflow 大小写与简
   assert.ok(!html.includes('data-go="unknown'));
 });
 
-test('V-07 syncBadge：活跃 run 返回可点 wf/:name/r/:n；终态/空=已同步（R-UX-3 单一语义词形）', () => {
+test('V-07 syncBadge：活跃 run 返回可点 wf/:name/r/:n；终态/空=已同步（R-UX-3 单一语义形态）', () => {
   const running = syncBadge([{ workflow: 'dev-delivery', run: 7, status: 'running', involved: 'Goal/global/g1' }], 'g1');
   assert.ok(running.includes('data-go="wf/dev-delivery/r/7"'));
   assert.ok(running.includes('同步中'));
@@ -101,19 +101,19 @@ test('V-08 refs.js：REF_KINDS 含 Runbook/DriftReport/DocReview 且死代码 re
   assert.ok(html.includes('data-go="obj/DocReview/core/rev1"'));
 });
 
-test('V-09 PHASE_VIEW：pending 人话词形=等待拉起 且归排队组', () => {
+test('V-09 PHASE_VIEW：pending 人话形态=等待启动 且归排队组', () => {
   const html = phaseChip({ status: { phase: 'pending' } });
-  assert.ok(html.includes('等待拉起'));
+  assert.ok(html.includes('等待启动'));
   assert.equal(groupOf({ status: { phase: 'pending' } }), 'queued');
 });
 
-test('F-05 任务扁平字段：statusOf 兼容 /v1/tasks 简表 t.phase 顶层词形', () => {
-  const flat = { scope: 'self-recursive-core', name: 'console-audit-20261126', phase: 'running', lastAction: '拉起中（spawn）', attempts: 2 };
+test('F-05 任务扁平字段：statusOf 兼容 /v1/tasks 简表 t.phase 顶层形态', () => {
+  const flat = { scope: 'self-recursive-core', name: 'console-audit-20261126', phase: 'running', lastAction: '启动中（spawn）', attempts: 2 };
   assert.equal(statusOf(flat).phase, 'running');
-  assert.equal(statusOf(flat).lastAction, '拉起中（spawn）');
+  assert.equal(statusOf(flat).lastAction, '启动中（spawn）');
   assert.equal(groupOf(flat), 'doing');
   assert.ok(phaseChip(flat).includes('正在做'));
-  // 混合词形：t.status 存在但缺 phase 键 → 顶层 phase 兜底
+  // 混合形态：t.status 存在但缺 phase 键 → 顶层 phase 兜底
   const hybrid = { name: 'x', status: { lastAction: '写面' }, phase: 'verifying' };
   assert.equal(statusOf(hybrid).phase, 'verifying');
   assert.equal(statusOf(hybrid).lastAction, '写面');
@@ -185,7 +185,7 @@ test('V-17 editor 历史真账：docHistoryRowsHtml 渲染 + createApi 端点路
   assert.ok(html.includes('task-scheduler'));
   assert.ok(html.includes('3280 B'));
   assert.ok(html.includes('data-rev-peek="5"'));
-  assert.ok(docHistoryRowsHtml([]).includes('暂无历史记录')); // #45 黑话清零：doc_history 翻页行词形改人话
+  assert.ok(docHistoryRowsHtml([]).includes('暂无历史记录')); // #45 黑话清零：doc_history 翻页行形态改人话
 
   const seen = [];
   const origFetch = globalThis.fetch;
@@ -234,7 +234,7 @@ test('V-18 audit.js：renderAuditPayload 真实 findings/unbound/skipped + XSS �
 test('V-20 Template 由在册对象构成', () => {
   const emptyCtx = { store: { refs: () => [], runs: () => [] } };
   const emptyHtml = templatesSectionHtml(emptyCtx);
-  assert.ok(emptyHtml.includes('暂无流程模板')); // R-UX-3 黑话清零：假卡退役词形改人话
+  assert.ok(emptyHtml.includes('暂无流程模板')); // R-UX-3 黑话清零：假卡退役形态改人话
   assert.ok(!emptyHtml.includes('实例化'), '不得残留 disabled 假实例化按钮');
 
   const realCtx = {

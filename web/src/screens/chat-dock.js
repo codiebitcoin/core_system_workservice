@@ -134,7 +134,7 @@ export function ctxSummaryHtml(summary) {
       '</span>';
   }).join('');
   return '<button type="button" class="chat-ctx-card" data-cc-ctx-summary-card data-cc-dock-drawer' +
-    /* #9 P1-5：实现术语（候选检索/索引 TopK/装配包）转译成用户语言上屏；原词形收进
+    /* #9 P1-5：实现术语（候选检索/索引 TopK/装配包）转译成用户语言展示；原形态收进
      * title（排障/深查仍可达——不静默抹掉，只是不占用户版面）。 */
     ' title="' + esc(tr('候选检索 · 索引 TopK——非真实装配包')) + '">' +
     '<span class="chat-ctx-head">' + esc(head) + '</span>' +

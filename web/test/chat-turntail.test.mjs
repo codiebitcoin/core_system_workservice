@@ -1,6 +1,6 @@
 // chat-turntail.test.mjs —— turn/end reason 归一化修复（2026-11-28：会话账 reason=嵌套对象
 // {kind:'completed'} 被 naive String() 成 "[object Object]" 恒画「处理失败」——真 completed/aborted
-// 词形全错。session-9bc0f53f 实证：后端 completed、UI 处理失败。
+// 形态全错。session-9bc0f53f 实证：后端 completed、UI 处理失败。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { normalizeTurnReason, turnTailOf } from '../src/screens/chat-nodes.js'

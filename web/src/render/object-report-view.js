@@ -1,12 +1,12 @@
 /* object-report-view.js —— issue #394 产物消费面通用报告视图（console 同构 adapter registry）。
  *
- * 设计词形（issue #394 裁决评论「3. 前端同构」）：
- *   - console 建与后端同词形的 registry（ES module map：adapterId → 组件），按
+ * 设计形态（issue #394 裁决评论「3. 前端同构」）：
+ *   - console 建与后端同形态的 registry（ES module map：adapterId → 组件），按
  *     GET /v1/render/adapters 能力矩阵分发；ObjectReportView 只认 capability 不认 kind；
  *   - 截图 gallery / verdict 趋势 diff（diff=prev）为首批两个 builtin 视图；
  *   - 无适配器 = 回退宿主视图（editor raw 面兜底）。
  *
- * 纯函数零业务状态；动态文本经 esc 消毒；asset 只认 file:// 词形并改写到受控
+ * 纯函数零业务状态；动态文本经 esc 消毒；asset 只认 file:// 形态并改写到受控
  * /v1/assets/ 服务路径（白名单根由服务端把关，前端不猜根）。
  */
 
@@ -20,7 +20,7 @@ export const ADAPTER_VIEWS = new Map();
 /** 内置：pageaudit-report（markdown + 截图 gallery + verdict diff 趋势行）。 */
 ADAPTER_VIEWS.set('pageaudit-report', (payload, opts) => pageAuditHtml(payload, opts));
 
-/** 内置兜底：markdown / 文本直渲染（document-diff-reader 与未知 adapter 同走此词形）。 */
+/** 内置兜底：markdown / 文本直渲染（document-diff-reader 与未知 adapter 同走此形态）。 */
 ADAPTER_VIEWS.set('default', (payload) => {
   const mime = String((payload && payload.mime) || '');
   const body = String((payload && payload.body) || '');
@@ -39,14 +39,14 @@ function reportMarkdown(body) {
   return '<div class="table-responsive" data-md-render="1">' + renderMarkdown(body) + '</div>';
 }
 
-/** file:// asset URI → 受控服务路径（/v1/assets/<rel>；非 file:// 词形原样缺席不猜）。 */
+/** file:// asset URI → 受控服务路径（/v1/assets/<rel>；非 file:// 形态原样缺席不猜）。 */
 export function assetSrc(uri) {
   const u = String(uri || '');
   if (!u.startsWith('file://')) return '';
   return '/v1/assets/' + u.slice('file://'.length).replace(/^\/+/, '');
 }
 
-/** 截图 gallery html（assets 词形：{uri, mime, name}；file:// 只产受控路径 img）。 */
+/** 截图 gallery html（assets 形态：{uri, mime, name}；file:// 只产受控路径 img）。 */
 export function assetGalleryHtml(assets) {
   const list = Array.isArray(assets) ? assets : [];
   const imgs = list.map((a) => {

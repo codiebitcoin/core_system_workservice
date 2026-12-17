@@ -19,7 +19,7 @@ test('默认视图=纯文本 textarea 全文 + 「共 N 行」投影（打开即
     const html = contentPanel(kind, name, SAMPLE)
     assert.match(html, /<textarea[^>]*readonly/, kind + ' 默认=只读 textarea 纯文本全文')
     assert.match(html, /doc-linecount/, kind + ' 行数徽标在场')
-    assert.ok(html.includes('共 ') && (html.includes(' 行')), kind + ' 「共 N 行」词形')
+    assert.ok(html.includes('共 ') && (html.includes(' 行')), kind + ' 「共 N 行」形态')
     assert.ok(html.includes('apiVersion: core/v1'), kind + ' scheme 原文全文在场（滚动看全）')
     assert.ok(html.includes('data-obj-detail'), kind + ' 「详情」入口在场（结构化降级为按需）')
   }
@@ -39,7 +39,7 @@ test('schemeCardsHtml：详情=紧凑行卡（短值合并同行，label: value 
   const html = schemeCardsHtml(SAMPLE)
   assert.match(html, /data-scheme-cards/, '详情字段卡容器（多列网格锚）')
   assert.match(html, /md-card-inline/, '紧凑行卡（非大卡）')
-  assert.match(html, /md-inline-kv/, '子键拍平同行：name/scope/resourceVersion 一行')
+  assert.match(html, /md-inline-kv/, '子键轮平同行：name/scope/resourceVersion 一行')
   assert.match(html, /md-inline-k[^>]*>name</, 'metadata.name 行内键')
   assert.match(html, /gh-issue-trigger/, '值在场')
   assert.ok(!html.includes('<img src=x'), '零原文直插')
@@ -56,7 +56,7 @@ test('schemeCardsHtml：全 kind 通用 + 诚实空态', () => {
   }
   assert.match(schemeCardsHtml('bad: [unclosed'), /不可解析/, '坏 YAML=诚实空态')
   assert.match(schemeCardsHtml(''), /不可解析/, '空=诚实空态')
-  assert.equal(schemeCardsHtml(''), schemeCardsHtml('bad: [unclosed'), '空态词形统一')
+  assert.equal(schemeCardsHtml(''), schemeCardsHtml('bad: [unclosed'), '空态形态统一')
 })
 
 test('yamlToCards 默认形态不变（editor 辅助视图等调用点零影响）', () => {

@@ -35,7 +35,7 @@ func TestRevContentSnapshotAcrossRevisions(t *testing.T) {
 		t.Fatal(err)
 	}
 	want1 := string(got1.Content)
-	// rv2=update（语义差异：autoLevel 词形变化——canonical 比对必判 update）
+	// rv2=update（语义差异：autoLevel 形态变化——canonical 比对必判 update）
 	if _, _, err := r.Write(ctx, &Object{Kind: "Agent", Name: n, Scope: "global", ResourceVersion: 1,
 		Content: agentYAML(n, "-v2")}, "console:editor", "edit"); err != nil {
 		t.Fatalf("rv2 update: %v", err)
@@ -60,7 +60,7 @@ func TestRevContentSnapshotAcrossRevisions(t *testing.T) {
 		t.Errorf("rv1/rv2 快照应分立（diff 面可查）")
 	}
 	if !strings.Contains(rev2, "auto-v2") || strings.Contains(rev1, "auto-v2") {
-		t.Errorf("rv 词形应随提交时点分立：rv1 无 v2 词形、rv2 有——rev1=%q rev2=%q", rev1, rev2)
+		t.Errorf("rv 形态应随提交时点分立：rv1 无 v2 形态、rv2 有——rev1=%q rev2=%q", rev1, rev2)
 	}
 	// L40-③ noop 零提交：同内容重写 → rv 恒=2，rv=3 诚实缺席
 	if rv, action, err := r.Write(ctx, &Object{Kind: "Agent", Name: n, Scope: "global", ResourceVersion: 2,
@@ -68,7 +68,7 @@ func TestRevContentSnapshotAcrossRevisions(t *testing.T) {
 		t.Fatalf("noop 复跑应 rv=2 noop，得 rv=%d action=%s err=%v", rv, action, err)
 	}
 	if _, err := r.RevContent(ctx, "Agent", "global", n, 3); err == nil || !strings.Contains(err.Error(), "快照缺席") {
-		t.Errorf("rv=3（无落库提交）应 ErrRevNotFound 词形，得 %v", err)
+		t.Errorf("rv=3（无入库提交）应 ErrRevNotFound 形态，得 %v", err)
 	}
 	// L40-④ 手编 docsRoot 通道（无 rv 反写行前进的提交）：rv=3 恒缺席（rv 反写行判据——
 	// 外来提交不改 blob rv，任何 rv 都不误配）
@@ -95,7 +95,7 @@ func TestRevContentSnapshotAcrossRevisions(t *testing.T) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git commit: %v (%s)", err, out)
 	}
-	// 外来提交不改 blob rv → rv=2 快照回退到最新携带 rv=2 的提交（=手编正文，诚实词形）
+	// 外来提交不改 blob rv → rv=2 快照回退到最新携带 rv=2 的提交（=手编正文，诚实形态）
 	if got := mustRevContent(t, r, "Agent", "global", n, 2); !strings.Contains(got, "auto-manual") {
 		t.Errorf("手编提交后 rv=2 快照应=最新携带 rv2 的提交（手编正文），得 %.80q", got)
 	}
@@ -109,7 +109,7 @@ func TestRevContentSnapshotAcrossRevisions(t *testing.T) {
 	}
 	rev3 := mustRevContent(t, r, "Agent", "global", n, 3)
 	if !strings.Contains(rev3, "auto-v3") {
-		t.Errorf("rv3 快照应含 v3 词形，得 %.80q", rev3)
+		t.Errorf("rv3 快照应含 v3 形态，得 %.80q", rev3)
 	}
 	rev2b := mustRevContent(t, r, "Agent", "global", n, 2)
 	if !strings.Contains(rev2b, "auto-manual") {
@@ -135,19 +135,19 @@ func TestRevContentKeyFilterAndErrors(t *testing.T) {
 	if !strings.Contains(revA, "name: hist-a") {
 		t.Errorf("hist-a 快照不应被 hist-b 提交串染，得 %.80q", revA)
 	}
-	// 未注册 kind / scope 缺席 / 坏对象名 → 既有 Err 词形原样透传（HTTP 面映射 404/400）
+	// 未注册 kind / scope 缺席 / 坏对象名 → 既有 Err 形态原样透传（HTTP 面映射 404/400）
 	if _, err := r.RevContent(ctx, "NoKind", "global", "x", 1); err == nil || !strings.Contains(err.Error(), "未注册") {
-		t.Errorf("未注册 kind 应 ErrNotRegistered 词形，得 %v", err)
+		t.Errorf("未注册 kind 应 ErrNotRegistered 形态，得 %v", err)
 	}
 	if _, err := r.RevContent(ctx, "Agent", "", "x", 1); err == nil || !strings.Contains(err.Error(), "显式 scope") {
-		t.Errorf("scope 缺席应 ErrScope 词形，得 %v", err)
+		t.Errorf("scope 缺席应 ErrScope 形态，得 %v", err)
 	}
 	if _, err := r.RevContent(ctx, "Agent", "global", "X_Bad", 1); err == nil || !strings.Contains(err.Error(), "命名规则") {
-		t.Errorf("坏对象名应 ErrScope 词形，得 %v", err)
+		t.Errorf("坏对象名应 ErrScope 形态，得 %v", err)
 	}
-	// 从未落库的对象 → ErrRevNotFound（非对象缺席 ErrNotFound——快照域分立词形）
+	// 从未入库的对象 → ErrRevNotFound（非对象缺席 ErrNotFound——快照域分立形态）
 	_, err := r.RevContent(ctx, "Agent", "global", "never-was", 1)
 	if err == nil || !strings.Contains(err.Error(), "快照缺席") {
-		t.Errorf("从未落库对象应 ErrRevNotFound 词形，得 %v", err)
+		t.Errorf("从未入库对象应 ErrRevNotFound 形态，得 %v", err)
 	}
 }

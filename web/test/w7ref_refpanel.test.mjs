@@ -1,5 +1,5 @@
 /* w7ref_refpanel.test.mjs —— #101 结构化 ref 关联面前端验收：
- * ①type 规范化与 id 唯一（散装词形不混进 type、裸 issue 不编造 URL）；
+ * ①type 规范化与 id 唯一（散装形态不混进 type、裸 issue 不编造 URL）；
  * ②frontmatter+yaml 投影的六字段；③issue↔doc↔workflow 双向 chip；
  * ④DocApplied 锚可点且下钻组合 apply_log 六列 + doc_history rev。 */
 import { test } from 'node:test';
@@ -48,7 +48,7 @@ const EVENTS = [
 ];
 const RUNS = [{ workflow: 'gh-issue-trigger', run: 7, phase: 'Planning', status: 'running', involved: 'Task/self-recursive-core/concept-visibility-20261126' }];
 
-test('type 规范化词形：自然语言不进 type，内置同表', () => {
+test('type 规范化形态：自然语言不进 type，内置同表', () => {
   assert.equal(w7refCanonicalType('github session'), 'gh.session');
   assert.equal(w7refCanonicalType('GH-Issue'), 'gh.issue');
   assert.equal(w7refCanonicalType('Workflow'), 'workflow');

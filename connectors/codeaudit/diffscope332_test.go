@@ -21,7 +21,7 @@ func TestDocOnlyDiff332(t *testing.T) {
 		{[]string{"b.ts", "c.js", "d.py"}, false},
 		{[]string{"x.MD", "y.txt", "z/.metadatainfo"}, true},
 		{nil, false},
-		{[]string{" "}, false}, // 全空串=无有效文件词形，判不出不差异化
+		{[]string{" "}, false}, // 全空串=无有效文件形态，判不出不差异化
 	}
 	for _, c := range cases {
 		if got := DocOnlyDiff(c.files); got != c.want {
@@ -31,7 +31,7 @@ func TestDocOnlyDiff332(t *testing.T) {
 }
 
 // TestFilterBuildChecksForDocOnly332 纯文档 diff 的差异化剔除：build 类检查整行出列并
-// 落 Skipped 留痕（可见≠冒充审过）；非 build 类照常保留。
+// 落 Skipped 留痕（可见≠谎称审过）；非 build 类照常保留。
 func TestFilterBuildChecksForDocOnly332(t *testing.T) {
 	entries := []checkEntry{
 		{rule: "R-BUILD-1", checker: "lint/build-gate.sh", severity: "error"},

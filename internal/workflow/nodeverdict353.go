@@ -1,14 +1,14 @@
-// nodeverdict353.go —— #353 节点终态判词结构化入稿（判据：产物应能还原流程）。
+// nodeverdict353.go —— #353 节点终态判定结论结构化入稿（判据：产物应能还原流程）。
 //
-// 节点进入/退出判词（verify-blocked、rollback-ask、escalate-pause、无稿收敛因由…）此前只
-// 散落在 history note 与宿主日志——复盘要走日志考古。本件给引擎一个单点落账口：
+// 节点进入/退出判定结论（verify-blocked、rollback-ask、escalate-pause、无草稿收敛原因…）此前只
+// 散落在 history note 与宿主日志——复盘要走日志考古。本件给引擎一个单点入库口：
 //   - RecordNodeVerdict：调用方传 node/word/note，时刻与会话锚引擎侧补齐；
-//   - 同 node×word 重复判定=覆写留最新词形（verify-blocked 每拍重判同款语义——终态真相
+//   - 同 node×word 重复判定=覆写留最新形态（verify-blocked 每轮重判同款语义——终态真相
 //     优先，轨迹行仍保留历史每一次）；
-//   - 写穿透随 run upsert（SpecJSON 侧车 nodeVerdicts），恢复取最新词形；
+//   - 写穿透随 run upsert（SpecJSON 侧车 nodeVerdicts），恢复取最新形态；
 //   - run 不在环=nil/false——诚实缺席不编造。
 //
-// 零翻转：全部 omitempty 词形；旧代 run 零键=读侧显式注记「无节点级判词」。
+// 零翻转：全部 omitempty 形态；旧代 run 零键=读侧显式注记「无节点级判定结论」。
 package workflow
 
 import (
@@ -16,11 +16,11 @@ import (
 	"time"
 )
 
-// nodeVerdictCap 单 run 判词条数上限（尾向保留最近 N 条——与 LLMSnapshotCap 同防膨胀口径）。
+// nodeVerdictCap 单 run 判定结论条数上限（尾向保留最近 N 条——与 LLMSnapshotCap 同防膨胀口径）。
 const nodeVerdictCap = 64
 
-// RecordNodeVerdict 记录一条节点终态判词（同 node×word 覆写、随 run upsert 写穿透）。
-// runID 不在环=false（诚实缺席）；node/word 全空=false（无锚判词不落账）。
+// RecordNodeVerdict 记录一条节点终态判定结论（同 node×word 覆写、随 run upsert 写穿透）。
+// runID 不在环=false（诚实缺席）；node/word 全空=false（无锚判定结论不入库）。
 func (r *RunLog) RecordNodeVerdict(runID int64, v NodeVerdict) bool {
 	if r == nil || runID <= 0 {
 		return false
@@ -63,13 +63,13 @@ func (r *RunLog) RecordNodeVerdict(runID int64, v NodeVerdict) bool {
 		}
 	}
 	if r.opts.Store != nil {
-		persistAppend("run 节点判词入稿", r.opts.Store.AppendRun(runToRow(*run)))
+		persistAppend("run 节点判定结论入稿", r.opts.Store.AppendRun(runToRow(*run)))
 	}
 	r.mu.Unlock()
 	return true
 }
 
-// landNodeVerdict 判词落账辅助（判定词形就地落一条——调用方持不持锁均经本函数）。
+// landNodeVerdict 判定结论入库辅助（判定形态就地落一条——调用方持不持锁均经本函数）。
 // word 词域与 history 边词同源（verify-blocked/rollback-*/escalate-*/retry-develop/…）。
 func landNodeVerdict(run *RunRecord, node, word, note string) {
 	if run == nil || strings.TrimSpace(node) == "" || strings.TrimSpace(word) == "" {
@@ -89,8 +89,8 @@ func landNodeVerdict(run *RunRecord, node, word, note string) {
 	}
 }
 
-// verifyVerdictNode Verify 相位判词的节点锚（#353）：节点投影在案取 Verifying 相位节点名，
-// 缺席=相位词（词域与 llmSnapshots.node 兼容——节点卡按 node/name 双词形匹配）。
+// verifyVerdictNode Verify 相位判定结论的节点锚（#353）：节点投影在案取 Verifying 相位节点名，
+// 缺席=相位词（词域与 llmSnapshots.node 兼容——节点卡按 node/name 双形态匹配）。
 func verifyVerdictNode(run *RunRecord) string {
 	if run != nil {
 		for _, nv := range run.Nodes {
@@ -105,8 +105,8 @@ func verifyVerdictNode(run *RunRecord) string {
 	return ""
 }
 
-// PhaseNodeOf 相位→节点名锚（#353 判词落点用）：节点投影在案取该相位节点名，缺席=相位词
-// （与 llmSnapshots.node 词域兼容——节点卡按 node/name 双词形匹配）。空相位=空串（不落账）。
+// PhaseNodeOf 相位→节点名锚（#353 判定结论落点用）：节点投影在案取该相位节点名，缺席=相位词
+// （与 llmSnapshots.node 词域兼容——节点卡按 node/name 双形态匹配）。空相位=空串（不入库）。
 func (r *RunRecord) PhaseNodeOf(phase string) string {
 	if r == nil {
 		return ""

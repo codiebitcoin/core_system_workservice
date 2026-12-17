@@ -1,5 +1,5 @@
 /* issue188-obj-brief.test.mjs —— #188 对象工作台 YAML 上方简介机械回归：
- * 简介区位于 YAML 上方、rv 缓存键、诚实降级（seed 词形标注来源）、Apply 末步失效钩子接线。 */
+ * 简介区位于 YAML 上方、rv 缓存键、诚实降级（seed 形态标注来源）、Apply 末步失效钩子接线。 */
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -19,12 +19,12 @@ test('#188 缓存键含 rv：rv 不变同键命中，rv 变即失配', () => {
   assert.notEqual(summaryCacheKey(ref.kind, ref.scope, ref.name, ref.rv), summaryCacheKey(ref.kind, ref.scope, ref.name, 4));
 });
 
-test('#188 诚实降级：LLM 缺席=seed 词形带「来自声明注释」标注，', () => {
+test('#188 诚实降级：LLM 缺席=seed 形态带「来自声明注释」标注，', () => {
   const seed = seedBriefOf(base);
   assert.equal(seed, '人话注释一行', 'seed 取自声明头部注释');
   const html = briefStateHtml({ brief: seed, from: 'seed' });
   assert.match(html, /来自声明注释/, '来源标注在场');
-  assert.match(html, /data-brief-state="seed"/, 'seed 状态词形');
+  assert.match(html, /data-brief-state="seed"/, 'seed 状态形态');
   assert.match(briefStateHtml({ brief: '', from: 'llm' }), /data-brief-state="empty"/, '无词可垫=诚实空态');
 });
 

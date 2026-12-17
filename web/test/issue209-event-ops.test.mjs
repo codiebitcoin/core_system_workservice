@@ -61,7 +61,7 @@ test('#209 ②：左栏类型 rail + 来源/级别 tab（辅助轴 ≤3 层）',
   for (const cls of ['.ev-water', '.ev-tab-row', '.ev-pub-grid']) assert.match(css, new RegExp(cls.replace('.', '\\.cc-app \\.')), cls + ' 样式在场');
 });
 
-test('#209 ③：发事件表单 type 词表直出（声明序），四字段与注入契约同词形', () => {
+test('#209 ③：发事件表单 type 词表直出（声明序），四字段与注入契约同形态', () => {
   const html = eventPublishFormHtml(['DocApplied', 'Escalate']);
   assert.match(html, /data-ev-pub/, '表单卡在场');
   assert.match(html, /<option value="DocApplied">DocApplied<\/option><option value="Escalate">Escalate<\/option>/, 'type=词表直出且保声明序');
@@ -69,7 +69,7 @@ test('#209 ③：发事件表单 type 词表直出（声明序），四字段与
   assert.match(html, /data-pub-submit/, '提交按钮在场');
   assert.match(html, /来源=人工（服务端判定）/, '来源恒服务侧判定');
   const empty = eventPublishFormHtml([]);
-  assert.match(empty, /类型词表未注入/, '词表缺席=诚实词形');
+  assert.match(empty, /类型词表未注入/, '词表缺席=诚实形态');
   assert.match(empty, /data-pub-submit disabled/, '词表缺席=提交禁用（不编造类型）');
   const src = read('screens/events.js');
   assert.match(src, /ctx\.api\.eventPub\(payload\)/, '注入动作统一走 api.eventPub（#351 双通路单点）');

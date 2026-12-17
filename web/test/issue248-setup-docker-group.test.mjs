@@ -1,6 +1,6 @@
 /* issue248-setup-docker-group.test.mjs —— #248 装出来的实例必须可自管（execReady=true）。
  * 验收锚：① 安装步骤里的 selfcheck 结论投影为「新实例可自管：是/否」；
- * ② 模拟执行不能把 mock 的 done 冒充已验证；③ 安装结果页真的渲染这条结论。 */
+ * ② 模拟执行不能把 mock 的 done 谎称已验证；③ 安装结果页真的渲染这条结论。 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -47,7 +47,7 @@ test('#248 execReady=false → 否，且带原因', () => {
   assert.match(html, /连不上 Docker Engine/);
 });
 
-test('#248 模拟执行/步骤未收口不能冒充已验证', () => {
+test('#248 模拟执行/步骤未收口不能谎称已验证', () => {
   assert.equal(selfManageOf({ execMode: 'mock', steps: [{ id: 'cored/selfcheck', status: 'done' }] }).known, false);
   assert.equal(selfManageOf({ execMode: 'docker', steps: [{ id: 'cored/selfcheck', status: 'pending' }] }).known, false);
   assert.equal(selfManageOf({ execMode: 'docker', steps: [] }).known, false);

@@ -29,9 +29,9 @@ const bodyMax = 1 << 20
 // tokenSkew 令牌提前过期窗口（避免临界时刻拿旧令牌打请求）。
 const tokenSkew = 60 * time.Second
 
-// Account 飞书账号投影（contact-resolve 结果；字段词形=声明面/控制台共用）。
+// Account 飞书账号投影（contact-resolve 结果；字段形态=声明面/控制台共用）。
 // AccountType 恒为解析出的账号类型（本实现统一用 open_id：接收方/绑定写入都按 open_id 口径，
-// 不把 email/user_id 等查询词形冒充为账号类型）。
+// 不把 email/user_id 等查询形态谎称为账号类型）。
 type Account struct {
 	OpenID      string `json:"openId"`
 	UserID      string `json:"userId,omitempty"`
@@ -53,7 +53,7 @@ type ContactQuery struct {
 	UserID string `json:"userId,omitempty"`
 }
 
-// String 查询词形（错误文本只写词形，不落具体值——值可能是个人账号）。
+// String 查询形态（错误文本只写形态，不落具体值——值可能是个人账号）。
 func (q ContactQuery) String() string {
 	switch {
 	case strings.TrimSpace(q.Email) != "":
@@ -232,7 +232,7 @@ func (c *Client) directoryFind(ctx context.Context, q ContactQuery) (Account, er
 			return u, nil
 		}
 	}
-	return Account{}, fmt.Errorf("feishu: 通讯录未找到账号（查询词形=%s；不猜、不回退到其他账号）", q.String())
+	return Account{}, fmt.Errorf("feishu: 通讯录未找到账号（查询形态=%s；不猜、不回退到其他账号）", q.String())
 }
 
 // listUsers 拉取 tenant 目录（department_id=0 根部门，分页有界）。

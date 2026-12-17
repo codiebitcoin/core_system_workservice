@@ -1,5 +1,5 @@
 // issue472_envtoken_apply_test.go —— #472 回归：env-token 会话写面同权（读面 #463 投影
-// 已生效，写面 apply 准入必须吃到同一 roles——workflow 停用/文档落稿不再拒判）。
+// 已生效，写面 apply 准入必须吃到同一 roles——workflow 停用/文档写入不再拒判）。
 //
 // 表驱动（HTTP mux 级端到端，真实 apply 引擎 + 真实权限闸）：
 //
@@ -7,7 +7,7 @@
 //	② 匿名（无凭据）→ 统一认证闸 401（无 token 部署=匿名主体照判 403，仍拒）
 //	③ 错 token → 401 照拒
 //	④ 本地信任面错误 roles 主体 → 权限闸 403 照拒（不搞全开）
-//	⑤ /v1/auth/status 口径：tokenAuthed=true ⇒ authenticated=true（#472 前自相矛盾词形）
+//	⑤ /v1/auth/status 口径：tokenAuthed=true ⇒ authenticated=true（#472 前自相矛盾形态）
 //	⑥ usersys 会话 roles 缺位 + token 在账 → 投影补齐 global/admin（#472 会话遮蔽补口）
 package apiserver
 
@@ -196,7 +196,7 @@ func Test472AuthStatusCoherent(t *testing.T) {
 	}
 }
 
-// issue472Store usersys.Store 最小假体（会话签发通路——零落库留痕）。
+// issue472Store usersys.Store 最小假体（会话签发通路——零入库留痕）。
 type issue472Store struct{}
 
 func (issue472Store) UpsertBinding(string, usersys.Binding) error { return nil }

@@ -3,7 +3,7 @@
 //  1. developer-loop 声明表 Verifying 判断分叉（advance=跳过发版→Reporting / release=批完成→Deploying）；
 //  2. unit=workflow, workflow:<name>, entryNode:<node> 落点=单实例嵌套 run（parentRun 锚回填，
 //     子 run 终态 join 后父 run 沿 fanout-complete 续行）；
-//  3. 引用循环（A 引 B、B 引 A）Apply 静态准入拒绝且错误词形可读。
+//  3. 引用循环（A 引 B、B 引 A）Apply 静态准入拒绝且错误形态可读。
 package workflow
 
 import (
@@ -150,7 +150,7 @@ func TestNestedWorkflowRunParentRunJoin(t *testing.T) {
 
 	// 驻留命中=挂起+派发（历史 From==To，非相位迁移——Advance 的 advanced 计数为 0）。
 	runs.Advance()
-	// 嵌套派发在锁外 goroutine——轮询等子 run 建成（不 sleep 主环）。
+	// 嵌套派发在锁外 goroutine——轮询等子 run 建成（不 sleep 运行环）。
 	var child RunRecord
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
@@ -162,7 +162,7 @@ func TestNestedWorkflowRunParentRunJoin(t *testing.T) {
 		time.Sleep(2 * time.Millisecond)
 	}
 	if child.Run == 0 {
-		t.Fatal("嵌套引用未建子 run（inline workflow: 词形未接线）")
+		t.Fatal("嵌套引用未建子 run（inline workflow: 形态未接线）")
 	}
 	if child.ParentRun != parent.Run {
 		t.Fatalf("子 run parentRun 锚应回填父 run %d，得 %d", parent.Run, child.ParentRun)
@@ -183,7 +183,7 @@ func TestNestedWorkflowRunParentRunJoin(t *testing.T) {
 	for i := 0; i < 10; i++ {
 		runs.Advance()
 		if runs.State().Runs[1].Status == RunConverged {
-			break // join 同拍回填父 run，及时断言（后续拍会把 Reporting 尾相位收束为 converged）
+			break // join 同轮回填父 run，及时断言（后续轮会把 Reporting 尾相位收束为 converged）
 		}
 	}
 	st := runs.State()
@@ -205,7 +205,7 @@ func TestNestedWorkflowRunParentRunJoin(t *testing.T) {
 	}
 }
 
-// TestWorkflowRefCycleRejected 引用图循环静态准入：自引与互引均被拒且错误词形含循环链；
+// TestWorkflowRefCycleRejected 引用图循环静态准入：自引与互引均被拒且错误形态含循环链；
 // 非循环 DAG 放行；unit=workflow 仅 workflow: 引用（无 fanout）的声明不再被 ValidateDecl 拒。
 func TestWorkflowRefCycleRejected(t *testing.T) {
 	const aToB = `apiVersion: core/v1
@@ -249,12 +249,12 @@ spec:
 	// 互引循环：wf-a → wf-b → wf-a 被拒，错误含可读循环链与节点名。
 	err := ValidateRefCycle([]byte(aToB), lookup)
 	if err == nil || !strings.Contains(err.Error(), "wf-a → wf-b → wf-a") || !strings.Contains(err.Error(), "ref") {
-		t.Fatalf("互引循环应被拒且错误词形可读（含循环链+节点名），得 %v", err)
+		t.Fatalf("互引循环应被拒且错误形态可读（含循环链+节点名），得 %v", err)
 	}
 	// 自引循环：wf-a → wf-a 被拒。
 	selfRef := strings.Replace(aToB, "workflow: wf-b", "workflow: wf-a", 1)
 	if err := ValidateRefCycle([]byte(selfRef), lookup); err == nil || !strings.Contains(err.Error(), "wf-a → wf-a") {
-		t.Fatalf("自引循环应被拒且错误词形可读，得 %v", err)
+		t.Fatalf("自引循环应被拒且错误形态可读，得 %v", err)
 	}
 	// 无环 DAG：wf-a → wf-b（wf-b 无引用）放行。
 	resolve["wf-b"] = bLeaf

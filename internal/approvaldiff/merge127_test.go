@@ -8,7 +8,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
-// merge127Runs join 快照桩（零现查——快照命中即走 #32 零 State 路径）。
+// merge127Runs join 快照桩（零即时查询——快照命中即走 #32 零 State 路径）。
 type merge127Runs struct{ snap workflow.ChildOutcomeSnapshot }
 
 func (s *merge127Runs) State() workflow.RunState { return workflow.RunState{} }

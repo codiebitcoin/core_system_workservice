@@ -1,5 +1,5 @@
-/* chat-views.js —— 转录节点 → HTML 词形（2026-11-27 D 批：chat.js 行数红线拆分）。
- * 上游词形依据同 chat-nodes.js（chat-ds.md 对账表）：触发行卡=D1/注入行=D2/轮汇总=D3/
+/* chat-views.js —— 转录节点 → HTML 形态（2026-11-27 D 批：chat.js 行数红线拆分）。
+ * 上游形态依据同 chat-nodes.js（chat-ds.md 对账表）：触发行卡=D1/注入行=D2/轮汇总=D3/
  * 待办=D4/工具五态+专名+meta=D5-7/用量 pill=D10/思考对齐=D12/时钟=D13。
  * 纯函数零 DOM（node 单测机械直测）；一切动态文本过 esc——零原文直插。 */
 
@@ -21,7 +21,7 @@ const FACT_KEYS = {
   trigger: '触发', kind: '类型', executionPhase: '执行阶段', runStatus: '运行状态',
 };
 
-/** 机读枚举词判定：全大写+下划线（DISPATCH_PACKAGE_READY 词形）。 */
+/** 机读枚举词判定：全大写+下划线（DISPATCH_PACKAGE_READY 形态）。 */
 const isEnumValue = (v) => /^[A-Z][A-Z0-9_]{2,}$/.test(String(v || '').trim());
 
 /** 正文文本 → 人话文本（纯函数）：形如 `key: ENUM_VALUE` 的整行转为「**标签**：人话（原名）」
@@ -88,7 +88,7 @@ export function reasoningFold(reasoning, names) {
     '<div class="ex-body">' + linkifyRefs(reasoning, names) + '</div></details>';
 }
 
-/** 用量 pill（D10）：>0 才渲染；title=明细（缓存命中族词形）。 */
+/** 用量 pill（D10）：>0 才渲染；title=明细（缓存命中族形态）。 */
 export function usagePill(usage) {
   const total = usageTotal(usage);
   if (!total) return '';
@@ -158,7 +158,7 @@ export function todoHtml(n) {
       '<div class="chat-todo-row">' + dot(r.status) + '<span>' + esc(r.content) + '</span></div>').join('') + '</div></details>';
 }
 
-/** 重试行（D8）：诚实最小词形——attempt/reason 字段缺席=只显示标题。 */
+/** 重试行（D8）：诚实最小形态——attempt/reason 字段缺席=只显示标题。 */
 export function retryHtml(n) {
   const d = (n.data && typeof n.data === 'object') ? n.data : {};
   const fail = (d.failure && typeof d.failure === 'object') ? String(d.failure.message || '') : String(d.message || '');
@@ -185,7 +185,7 @@ function stepStatusChip(status) {
 /** step 产出（文档 ref / 文件 / commit）——只报真实节点里抽到的，不编造。 */
 export function stepOutputsOf(step) {
   const s = step && typeof step === 'object' ? step : {};
-  // 只从助手回复抽文档引用（用户输入里提到的文档不是本轮产出，避免冒充）。
+  // 只从助手回复抽文档引用（用户输入里提到的文档不是本轮产出，避免谎称）。
   const docs = extractRefs((Array.isArray(s.nodes) ? s.nodes : []).filter((n) => n && n.kind === 'assistant')).docs.slice(0, 6);
   return { docs, files: Array.isArray(s.files) ? s.files : [], commits: Array.isArray(s.commits) ? s.commits : [] };
 }

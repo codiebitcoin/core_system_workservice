@@ -3,5 +3,5 @@ Workflow 创建规则
 - Workflow 对象用于运行。WorkflowDesign 或 DesignDoc 用于说明设计，并通过 spec.designRef 关联。使用本次提供的实例 Scheme 和已读取的设计版本。
 - 在生成草稿前明确名称、作用域、目标、触发方式、节点的职责和验收结果。独立运行与仅供父流程引用是不同的登记方式。子流程通过入口节点启动，其自身不订阅事件或定时触发。
 - 从 Idle 开始声明执行图。按需要声明迁移、分支的返回词和有意收束的节点。每个执行节点使用实际的 Agent、ConnectorOps、NodeExecuteOps、Service 或子 Workflow。上下游通过 outputs 和 contextPassing.fields 传递明确的产物。只有实际需要时才声明审批、重试和发布。
-- 默认草稿处于停用状态。用户明确要求启用时，预览应写清启用后的触发方式。禁止沿用与需求无关的 GitHub Issue、定时、回评或发布示例。仅定时意味着 triggers.events.types 为空，且无事件入口。
+- 默认草稿处于停用状态。用户明确要求启用时，预览应写清启用后的触发方式。禁止沿用与需求无关的 GitHub Issue、定时、回帖或发布示例。仅定时意味着 triggers.events.types 为空，且无事件入口。
 - 活动的本轮用户输入优先于已有草稿的同一项配置。保留用户未要求修改的草稿字段。缺少决定性输入时用 reply 提问，yaml 留空。不得静默填入凭据、权限授予、外部写入或未知连接器。

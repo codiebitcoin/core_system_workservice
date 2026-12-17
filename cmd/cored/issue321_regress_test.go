@@ -2,7 +2,7 @@
 // 根因①：timer 驱动父 run involved=Workflow/global/<workflow>，judge 锚补全照末段取 repo 词
 // → Repository/global/gh-issue-trigger#<n> 在 GitHub 必 404 → gh 直读恒空。
 // 回归点：①gh 直读 404 时按 Workflow 声明 issue-list params.repo 回退重读生效；
-// ②三路各有独立失败因由上报（不再是哑「全空」）。
+// ②三路各有独立失败原因上报（不再是哑「全空」）。
 package main
 
 import (
@@ -54,7 +54,7 @@ func withGHAPITestBase(t *testing.T, h http.HandlerFunc) *httptest.Server {
 }
 
 // fake321Docs 假文档库：connectops-gh owner 声明 + gh-issue-trigger workflow 声明
-// （issue-list params.repo=core_system_workservice——与生产声明同词形）。
+// （issue-list params.repo=core_system_workservice——与生产声明同形态）。
 func fake321Docs() *fake321Repo {
 	return &fake321Repo{objs: map[string]*repository.Object{
 		"ConnectorOps/global/connectops-gh": {Kind: "ConnectorOps", Name: "connectops-gh",
@@ -64,7 +64,7 @@ func fake321Docs() *fake321Repo {
 	}}
 }
 
-// TestIssueBodyReadDeclRepoFallback gh 直读 404（锚 repo 词=workflow 名，#321 生产词形）
+// TestIssueBodyReadDeclRepoFallback gh 直读 404（锚 repo 词=workflow 名，#321 生产形态）
 // → 按 Workflow 声明 issue-list params.repo 回退重读生效（原文拿到，不再三路全空死锁）。
 func TestIssueBodyReadDeclRepoFallback(t *testing.T) {
 	withGHAPITestBase(t, func(w http.ResponseWriter, req *http.Request) {
@@ -89,7 +89,7 @@ func TestIssueBodyReadDeclRepoFallback(t *testing.T) {
 }
 
 // TestIssueBodyReadDeclFallbackOff 声明缺席（workflow 对象不在册）=不回退不编造，
-// 404 因由如实上报。
+// 404 原因如实上报。
 func TestIssueBodyReadDeclFallbackOff(t *testing.T) {
 	withGHAPITestBase(t, func(w http.ResponseWriter, req *http.Request) {
 		http.NotFound(w, req)
@@ -103,12 +103,12 @@ func TestIssueBodyReadDeclFallbackOff(t *testing.T) {
 		t.Fatalf("不可达仓应诚实缺席，got %q", text)
 	}
 	if !strings.Contains(reason, "HTTP 404") || !strings.Contains(reason, "锚 repo 词疑似 workflow 名") {
-		t.Fatalf("404 因由应显式注记锚词形疑点，got %q", reason)
+		t.Fatalf("404 原因应显式注记锚形态疑点，got %q", reason)
 	}
 }
 
-// TestIssueUnreadableReasonsDistinct 三路各有独立失败因由：gh 直读/planItem 回补/对象 spec
-// 内联——每路因由词非空且互不雷同（#321 排障成本收敛）。
+// TestIssueUnreadableReasonsDistinct 三路各有独立失败原因：gh 直读/planItem 回补/对象 spec
+// 内联——每路原因词非空且互不雷同（#321 排障成本收敛）。
 func TestIssueUnreadableReasonsDistinct(t *testing.T) {
 	withGHAPITestBase(t, func(w http.ResponseWriter, req *http.Request) {
 		http.NotFound(w, req)
@@ -121,23 +121,23 @@ func TestIssueUnreadableReasonsDistinct(t *testing.T) {
 	run := workflow.RunRecord{Run: 51, Involved: "Repository/global/no-such-repo-xyz-321#999999"}
 	whys := issueUnreadableReasons(fake321Docs(), run, memo)
 	if len(whys) != 3 {
-		t.Fatalf("应三路逐路因由，got %d 路: %v", len(whys), whys)
+		t.Fatalf("应三路逐路原因，got %d 路: %v", len(whys), whys)
 	}
 	if !strings.HasPrefix(whys[0], "gh直读=") || !strings.Contains(whys[0], "HTTP 404") || !strings.Contains(whys[0], "no-such-repo-xyz-321") {
-		t.Fatalf("gh直读因由应带 404 与锚词，got %q", whys[0])
+		t.Fatalf("gh直读原因应带 404 与锚词，got %q", whys[0])
 	}
 	if !strings.HasPrefix(whys[1], "planItem回补=") || !strings.Contains(whys[1], "another-missing-repo-321") {
-		t.Fatalf("planItem 回补因由应带自身锚词（独立因由），got %q", whys[1])
+		t.Fatalf("planItem 回补原因应带自身锚词（独立原因），got %q", whys[1])
 	}
 	if !strings.HasPrefix(whys[2], "对象spec内联=") || !strings.Contains(whys[2], "非 Proposal/Workflow 不适用") {
-		t.Fatalf("对象 spec 内联因由应注记词形不适用，got %q", whys[2])
+		t.Fatalf("对象 spec 内联原因应注记形态不适用，got %q", whys[2])
 	}
 	if whys[0] == whys[1] || whys[1] == whys[2] || whys[0] == whys[2] {
-		t.Fatalf("三路因由应互不雷同: %v", whys)
+		t.Fatalf("三路原因应互不雷同: %v", whys)
 	}
 }
 
-// TestSpawnGateReasonsInFailureMessage gate 失败终态理由随三路因由（不再只说「全空」）。
+// TestSpawnGateReasonsInFailureMessage gate 失败终态理由随三路原因（不再只说「全空」）。
 func TestSpawnGateReasonsInFailureMessage(t *testing.T) {
 	withGHAPITestBase(t, func(w http.ResponseWriter, req *http.Request) {
 		http.NotFound(w, req)
@@ -160,7 +160,7 @@ func TestSpawnGateReasonsInFailureMessage(t *testing.T) {
 		t.Fatalf("#281 闸应落 failed，got=%q", st.Records[0].Status)
 	}
 	joined := strings.Join(logs, " ")
-	if !strings.Contains(joined, "三路全空，逐路因由") || !strings.Contains(joined, "HTTP 404") {
-		t.Fatalf("闸日志应随逐路因由（含 gh 直读 404），got %q", joined)
+	if !strings.Contains(joined, "三路全空，逐路原因") || !strings.Contains(joined, "HTTP 404") {
+		t.Fatalf("闸日志应随逐路原因（含 gh 直读 404），got %q", joined)
 	}
 }

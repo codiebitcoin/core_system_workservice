@@ -1,6 +1,6 @@
 // w7lines_split.go —— #100 R-UX-12 / R-ENG-11「LLM 生成内容分行律」的后处理 splitter。
 //
-// 背景（活体）：任务 self-recursive-core/concept-visibility-20261126 的结果注记把
+// 背景（实际）：任务 self-recursive-core/concept-visibility-20261126 的结果注记把
 // 22 项销项、3 个提交 sha、4 类验证、2 条路径与 1 条待办全拼在一行；pre-wrap 只折行
 // 不分条。本文件给「LLM 输出落用户可见面之前」提供确定性机械拆分（不改语义、不删内容）：
 //
@@ -13,7 +13,7 @@
 //
 // 本文件只做文本形态处理：不负责提示词注入（w6rule_inject 既有面）、不负责 UI chip
 // 路由（引用在句内时只分行不伪造可点链接——那属于 screens 层）。调用方可在任意 LLM
-// 输出写库/上屏前调用 SplitLines；NeedsLineSplit 供 UI「建议分行」提示与 lint 使用。
+// 输出写库/展示前调用 SplitLines；NeedsLineSplit 供 UI「建议分行」提示与 lint 使用。
 package approvaldiff
 
 import (
@@ -26,9 +26,9 @@ import (
 const w7MaxLineRunes = 120
 
 var (
-	// 枚举序号词形：1. / 1) / 1、/ （1） / (1) / ①..⑳；行内出现且前文是分隔符才拆。
+	// 枚举序号形态：1. / 1) / 1、/ （1） / (1) / ①..⑳；行内出现且前文是分隔符才拆。
 	w7EnumRE = regexp.MustCompile(`(?:\d{1,2}[.)、]|[（(]\d{1,2}[）)]|[①②③④⑤⑥⑦⑧⑨⑩])`)
-	// 引用词形：commit sha / URL 编码键 / #/task 深链 / Repository<repo>#n / http(s) / /v1/路由。
+	// 引用形态：commit sha / URL 编码键 / #/task 深链 / Repository<repo>#n / http(s) / /v1/路由。
 	w7RefRE = regexp.MustCompile(`(?:[0-9a-fA-F]{7,40}|[A-Za-z][A-Za-z0-9_.-]*%2F[A-Za-z0-9_.%+-]+|#/task/[A-Za-z0-9_.%+-]+|[A-Za-z][A-Za-z0-9_.-]*/[A-Za-z0-9_.-]+#[0-9]+|https?://[^ ]+|/v1/[A-Za-z0-9_/-]+)`)
 )
 
@@ -79,7 +79,7 @@ func NeedsLineSplit(raw string) bool {
 	return false
 }
 
-// w7TrimItems 去空项与首尾空白（保留语义词形，只清理分隔符留下的壳）。
+// w7TrimItems 去空项与首尾空白（保留语义形态，只清理分隔符留下的壳）。
 func w7TrimItems(parts []string) []string {
 	out := make([]string, 0, len(parts))
 	for _, p := range parts {
@@ -117,7 +117,7 @@ func w7EnumCuts(s string) []int {
 		if loc[0] == 0 {
 			continue // 行首已是独立条目的开头——不再拆
 		}
-		// 序号词形均为 ASCII 边界字符；按 rune 取前一个字符（中文标点占多字节）。
+		// 序号形态均为 ASCII 边界字符；按 rune 取前一个字符（中文标点占多字节）。
 		prev := []rune(s[:loc[0]])
 		if len(prev) == 0 {
 			continue

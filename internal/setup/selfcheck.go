@@ -55,7 +55,7 @@ func (s *Service) selfManageCheck(ctx context.Context, c Component) (string, err
 				} else if !st.ExecReady {
 					why := strings.TrimSpace(st.ExecWhy)
 					if why == "" {
-						why = "execReady=false（新实例没有可用的真执行面）"
+						why = "execReady=false（新实例没有可用的实际执行面）"
 					}
 					return "", fmt.Errorf("新实例可自管：否——execMode=%s，%s", st.ExecMode, why)
 				} else {

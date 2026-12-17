@@ -2,7 +2,7 @@ import { consoleDom, modalShown, shownToast } from './helpers/console-dom.mjs'
 /* issue163-designdoc-chat.test.mjs —— #163 设计文档工作台「修改文档」主通路：
  * 屏头显眼主按钮（非 ghost）+ 复用 doc-chat.js 原地对话（锚=repo/path）+ 文档提取/提示纯函数
  * + 注入 applyModified 走 /v1/design-docs/apply（baseSha 乐观锁、DocApplied 由后端必发）
- * + onApplied 触发本屏 HEAD 现读刷新；chatfaces 缺席诚实降级沿用既有词形。 */
+ * + onApplied 触发本屏 HEAD 现读刷新；chatfaces 缺席诚实降级沿用既有形态。 */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -54,10 +54,10 @@ test('#163→2026-12-04 接线：按钮进三栏详情页，对话管线/文档�
   assert.match(edit, /baseSha/, 'baseSha 乐观锁在场')
   assert.match(edit, /onApplied:/, 'Apply 后左右两栏 HEAD 现读刷新')
   assert.match(edit, /hydrateRelevance\(/, '右栏相关性现读')
-  assert.match(dc, /chatfaces\.js 缺席/, 'chatfaces 缺席诚实降级词形保留')
+  assert.match(dc, /chatfaces\.js 缺席/, 'chatfaces 缺席诚实降级形态保留')
   assert.match(dc, /core-faces\.js/, '#279 通路回落 core 内置会话面（宿主缺席不再恒「未注入」）')
   assert.match(dc, /host\.send === 'function' && typeof host\.create === 'function'/, '#279 宿主面命中闸=本面板所需最小方法族')
-  assert.match(dc, /notice\/error/, '#279 失败回执上屏（不静默转圈）')
+  assert.match(dc, /notice\/error/, '#279 失败回执展示（不静默转圈）')
   assert.match(dc, /o\.applyModified/, 'doc-chat 允许注入设计文档写面')
   assert.match(dc, /mounted/, 'doc-chat 支持挂载到指定容器（非 modal）')
 })

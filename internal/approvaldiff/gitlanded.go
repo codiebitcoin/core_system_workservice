@@ -1,10 +1,10 @@
-// gitlanded.go —— 回评声明 commit 的落地校验（#224 族：分支自嗨也当 handled 会把 issue 锁死）。
+// gitlanded.go —— 回帖声明 commit 的落地校验（#224 族：分支自嗨也当 handled 会把 issue 锁死）。
 //
-// 现象（2026-12-01 实测）：#185 的回评写「修复链已落地（converged，commit=7f0c1cf048e6）」，但
-// origin/main 上并没有这个提交（分支停在 agent/issue-185）。judge 侧 handled 判据只认回评词形
+// 现象（2026-12-01 实测）：#185 的回帖写「修复链已落地（converged，commit=7f0c1cf048e6）」，但
+// origin/main 上并没有这个提交（分支停在 agent/issue-185）。judge 侧 handled 判据只认回帖形态
 // → 该 issue 被判「已处理」→ 每波 defer → 既不真修也不关闭，open 数卡住不动。
 //
-// 口径：回评里的 commit 必须能在本机检出的 origin/main 上查到（branch -r --contains）；
+// 口径：回帖里的 commit 必须能在本机检出的 origin/main 上查到（branch -r --contains）；
 // 查得到但不在 main=没落地（按失败链处理，允许重新下发）；本机无该仓检出/git 报错=不判
 // （诚实降级，测试与异构环境零翻转）。
 //
@@ -31,10 +31,10 @@ const gitLandTimeout = 3 * time.Second
 // （防 gh/git 派生的子进程继承管道导致 Wait 永不返回）。
 const gitLandWaitDelay = 500 * time.Millisecond
 
-// commitShaRe 回评词形里的 commit=<sha>（7-40 位十六进制）。
+// commitShaRe 回帖形态里的 commit=<sha>（7-40 位十六进制）。
 var commitShaRe = regexp.MustCompile(`commit=([0-9a-f]{7,40})`)
 
-// commitShaOf 从回评正文取 commit sha（无=空串）。
+// commitShaOf 从回帖正文取 commit sha（无=空串）。
 func commitShaOf(body string) string {
 	m := commitShaRe.FindStringSubmatch(body)
 	if len(m) != 2 {
@@ -81,9 +81,9 @@ var repoDirResolver func(string) (string, bool)
 // SetRepoDirResolver 注入仓名→检出目录解析口径（nil=回落缺省约定）。
 func SetRepoDirResolver(fn func(string) (string, bool)) { repoDirResolver = fn }
 
-// ResolveRepoDir 统一解析入口（#349 跨仓口径收口：回评落地校验与外部修复 commit
+// ResolveRepoDir 统一解析入口（#349 跨仓口径收口：回帖落地校验与外部修复 commit
 // 实证共用同一解析——声明 commit 必须在**声明所属仓**的对象库查，不以 cored 自身仓
-// 或裸名拼路径冒充；仓名与本地目录不同名时由装配层 --code-repo 映射给出真值）。
+// 或裸名拼路径谎称；仓名与本地目录不同名时由装配层 --code-repo 映射给出真值）。
 func ResolveRepoDir(repo string) (string, bool) {
 	if repoDirResolver != nil {
 		return repoDirResolver(repo)
@@ -133,7 +133,7 @@ func commitLandState(ctx context.Context, repo, sha string) (landed, checked boo
 }
 
 // MainIssueFixCommit 在 origin/main 上查锚定 issue 的修复提交（#259：judge 拣选前自查
-// 「是否已合入」——跨批已修但未关闭的 issue 不再扇出空 worktree 子链）。
+// 「是否已合入」——跨批已修但未关闭的 issue 不再派发空 worktree 子流程）。
 //
 // 判据与 cmd/cored 的 issueFixCommitOnMain 同源：subject 含精确 "#<n>"（数字边界，防
 // #25 命中 #259）且以 fix/feat/docs 起头；merge 提交不算。返回 (sha, checked)：
@@ -146,7 +146,7 @@ func MainIssueFixCommit(ctx context.Context, repo, key string) (string, bool) {
 	}
 	// #367：解析口径收口 ResolveRepoDir（#349 单点——--code-repo name=path 装配映射优先）。
 	// 原 repoDir 直调绕过装配映射：cored --code-repo 把仓映射到非缺省约定目录时
-	// checked=false 诚实降级，#259 合并事实闸整段静默失灵（重派空转实证）。
+	// checked=false 诚实降级，#259 合并事实闸整段静默失灵（重派空运行实证）。
 	dir, ok := ResolveRepoDir(repo)
 	if !ok {
 		return "", false

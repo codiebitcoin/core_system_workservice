@@ -1,6 +1,6 @@
 // w5drain_ledger.go —— issue #82 排空闸/重启恢复的共享留痕账（JSONL 追加式，按 key 幂等）。
 //
-// 设计红线（issue #82 作者回评）：disposed ≠ done。本文件只记「观察到的事实」
+// 设计红线（issue #82 作者回帖）：disposed ≠ done。本文件只记「观察到的事实」
 // （宿主优雅退出通知 pid+exitCode+signal、reattach 意图、receipt-missing 升级），
 // 绝不写 ServiceSessionCompleted、绝不回调 RunLog.ServiceSignal、绝不把挂起 run 翻终态。
 // 每次恢复动作按 (kind, workflow, run, node, session) 键去重——重启后重复扫描不重复上报。
@@ -39,7 +39,7 @@ type W5DrainNotice struct {
 	ExitCode  *int   `json:"exitCode,omitempty"` // 真实退出码；SIGTERM 打断时 nil（不猜 0）
 	Signal    string `json:"signal,omitempty"`   // SIGTERM/SIGINT/…（优雅关闭前通知）
 	Completed bool   `json:"completed"`          // 只有显式上报 exitCode=0 且无信号且主动声明才为 true
-	Reason    string `json:"reason,omitempty"`   // 恢复判定因由（shutdown-no-completion / restart-orphan …）
+	Reason    string `json:"reason,omitempty"`   // 恢复判定原因（shutdown-no-completion / restart-orphan …）
 	Type      string `json:"type,omitempty"`     // 待发事件类型（receipt-missing=Escalate，非 ServiceSessionCompleted）
 	Level     string `json:"level,omitempty"`
 	DedupKey  string `json:"dedupKey,omitempty"`

@@ -1,16 +1,16 @@
-// service_bridge.go —— service 节点 session 拉起桥（2026-11-27 用户裁决「builtin 的 service
+// service_bridge.go —— service 节点 session 启动桥（2026-11-27 用户裁决「builtin 的 service
 // 的 agent 可以用 session 来解决。突破下限制」——workflow.md §1.3 / console-ui.md §19.8.9）。
 //
 // 链路（wake 桥同族——固定载荷零 shell 拼接、loopback、超时 5s）：
 //
 //	① run 推进落 unit=service 节点 → RunLog.landAfterAdvanceLocked 挂起（suspendWhy=service）
-//	   + 拉起请求 → 本桥 SpawnFromRun：解析 service 的 agent（ServiceDesc.instances.agentRefs
-//	   文档库现读；未命中=诚实缺席注记不编造）→ 拉起投影落账（ServiceSpawnLog.Dispatch 写穿透）
+//	   + 启动请求 → 本桥 SpawnFromRun：解析 service 的 agent（ServiceDesc.instances.agentRefs
+//	   文档库现读；未命中=诚实缺席注记不编造）→ 启动投影入库（ServiceSpawnLog.Dispatch 写穿透）
 //	   → 异步 POST 宿主 /service/spawn 桥（CORE_SYSTEM_SERVICE_SPAWN_ADDR）；
 //	② 宿主回执 {status, pid, sessionId} → 会话锚回填（AttachSession——sessionId 优先，缺席=
-//	   pid:<n> 降级锚，G-08 同词形）；
+//	   pid:<n> 降级锚，G-08 同形态）；
 //	③ 完成面：部署侧 session 退出后经事件注入面发布 ServiceSessionCompleted（scheme 注册类型）
-//	   → hub 转发本桥 ServiceSignal：定位该 run 的在途拉起投影翻终态词形（completed；error/fatal
+//	   → hub 转发本桥 ServiceSignal：定位该 run 的在途启动投影翻终态形态（completed；error/fatal
 //	   级=failed——失败不续行，run 保持挂起缺口可见）→ 转交 RunLog.ServiceSignal 续行（携带
 //	   会话锚——续行 history 行回填真实会话锚）。
 //
@@ -44,16 +44,16 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// serviceSpawnBridge service 节点 session 拉起桥（workflow.ServiceSpawner +
+// serviceSpawnBridge service 节点 session 启动桥（workflow.ServiceSpawner +
 // workflow.ServiceSignalSink 双能力实现——cored 装配层注入两处：RunOptions.ServiceSpawns /
 // TriggerHub.BindServiceSignals）。
 type serviceSpawnBridge struct {
 	spawns *workflow.ServiceSpawnLog
 	runs   *workflow.RunLog      // 完成信号续行面（构造后注入——runs 与 runOpts 循环依赖的解法）
 	repo   repository.Repository // ServiceDesc job 文本现读（develop/deploy 作业定义——2026-11-28 用户裁决「developer-system 拉代码 build 接啊」）
-	memo   *workflow.RunMemo     // run 上下文账（briefing 实体：planItem/judge 结论——子链会话的输入内容）
+	memo   *workflow.RunMemo     // run 上下文账（briefing 实体：planItem/judge 结论——子流程会话的输入内容）
 	// #217 结构化改动账回写源（构造后 SetWritebackStore 注入 SQLiteRepo 的 SessionConfigStore
-	// 面；nil=缺席零翻转——完成回执不带改动账落库，诚实缺席）。
+	// 面；nil=缺席零翻转——完成回执不带改动账入库，诚实缺席）。
 	wbStore repository.SessionConfigStore
 	// #335 缺口 1：rule-gap lesson → 文档补全提案写面（装配层注入；nil=零翻转——
 	// lessons 全进记忆面，不产提案）。
@@ -63,7 +63,7 @@ type serviceSpawnBridge struct {
 	agent   func(service string) (string, bool) // ServiceDesc.instances.agentRefs 解析（装配层注入）
 	// maxInflight 在途会话并发上限（2026-12-10 用户裁定并发收敛；<=0=不设限）。
 	maxInflight int
-	// #247 端口漂移活性校验：addr 每拍可刷新（文件即真相），投递前 1s TCP 探测。
+	// #247 端口漂移活性校验：addr 每轮可刷新（文件即真相），投递前 1s TCP 探测。
 	// envAddr=CORE_SYSTEM_SERVICE_SPAWN_ADDR 原值；addrFile=桥 addr 文件路径
 	// （CORE_SYSTEM_SERVICE_SPAWN_ADDR_FILE / 缺省 $HOME/.dsh/service-spawn.addr）。
 	mu         sync.Mutex
@@ -130,12 +130,12 @@ type sessionAnchor struct {
 // sessionRegistrar 会话锚登记面（装配层注入 sessionliveness.Watchdog.Beat；nil=缺席零翻转）。
 type sessionRegistrar func(anchor sessionAnchor) error
 
-// 编译期断言：serviceSpawnBridge 满足引擎三面（拉起/单飞收口/完成信号）。
+// 编译期断言：serviceSpawnBridge 满足引擎三面（启动/单飞收口/完成信号）。
 var _ workflow.ServiceSpawner = (*serviceSpawnBridge)(nil)
 var _ workflow.ServiceSpawnRetirer = (*serviceSpawnBridge)(nil)
 var _ workflow.ServiceSignalSink = (*serviceSpawnBridge)(nil)
 
-// newServiceSpawnBridge 构建拉起桥（addr 可为 host:port 或 http://host:port；repo/memo 可 nil
+// newServiceSpawnBridge 构建启动桥（addr 可为 host:port 或 http://host:port；repo/memo 可 nil
 // ——nil=业务实体缺席诚实降级，payload 的 briefing 只带品牌 identity，不编造 planItem/judge）。
 func newServiceSpawnBridge(spawns *workflow.ServiceSpawnLog, addr string,
 	agentLookup func(string) (string, bool), repo repository.Repository, memo *workflow.RunMemo, logf func(string, ...any)) *serviceSpawnBridge {
@@ -171,12 +171,12 @@ type bridgeProbe struct {
 	AddrFile    string // 文件路径（空=未配置/不可发现）
 	ActiveAddr  string // 本次探测成功/最后尝试的 addr（host:port）
 	Reachable   bool   // TCP 连通性（1s 超时）
-	Error       string // 探测失败因由（含各候选 addr/端口）
+	Error       string // 探测失败原因（含各候选 addr/端口）
 	FailureEdge string // 失败机读边词（spawn-unreachable）
 	// #247 addr 文件自愈留痕：探测成功后若文件缺席/停在旧端口，已按活性 addr 原子回写。
 	// Repaired=true 的这一次读数仍展示**回写前**的文件值（漂移证据不被自愈抹掉）。
 	Repaired    bool
-	RepairError string    // 回写失败因由（空=未尝试或成功）
+	RepairError string    // 回写失败原因（空=未尝试或成功）
 	CheckedAt   time.Time // 探测时刻
 }
 
@@ -276,7 +276,7 @@ func (b *serviceSpawnBridge) probeBridge() (string, error) {
 			}
 			b.mu.Unlock()
 			// #247 文件即真相：探测通过的 addr 若与文件现值不同（文件缺席/停在旧端口），
-			// 原子回写——cored 重启后仍能读到活端口，端口漂移在发现当拍自愈。
+			// 原子回写——cored 重启后仍能读到活端口，端口漂移在发现当轮自愈。
 			b.selfHealAddrFile(a, fileAddr)
 			return a, nil
 		}
@@ -357,7 +357,7 @@ func writeSpawnAddrFileAtomic(path, addr string) error {
 	return nil
 }
 
-// addrOrAbsent addr 展示词形（空=诚实缺席，不打印空串冒充端口）。
+// addrOrAbsent addr 展示形态（空=诚实缺席，不打印空串谎称端口）。
 func addrOrAbsent(addr string) string {
 	if strings.TrimSpace(addr) == "" {
 		return "(文件缺席)"
@@ -381,7 +381,7 @@ func (b *serviceSpawnBridge) healthSnapshot() (bridgeProbe, bool) {
 }
 
 // BridgeHealth 桥活性/端口一致性读面（#247：GET /v1/workflows/service-spawns 的 bridge 键；
-// 巡检/控制台一眼可见「桥端口 vs addr 文件」）。每次调用现场探测（1s 超时），不缓存冒充。
+// 巡检/控制台一眼可见「桥端口 vs addr 文件」）。每次调用现场探测（1s 超时），不缓存谎称。
 func (b *serviceSpawnBridge) BridgeHealth() map[string]any {
 	_, _ = b.probeBridge()
 	p, _ := b.healthSnapshot()
@@ -397,8 +397,8 @@ func (b *serviceSpawnBridge) BridgeHealth() map[string]any {
 		"addrFilePresent": filePresent,
 		"consistent":      consistent,
 		"reachable":       p.Reachable,
-		// #247 自愈留痕：本拍回写了 addr 文件时 repaired=true，fileAddr 仍是回写前观测值
-		// （漂移证据不被自愈抹掉）；下一拍重新探测才回到 consistent=true。
+		// #247 自愈留痕：本轮回写了 addr 文件时 repaired=true，fileAddr 仍是回写前观测值
+		// （漂移证据不被自愈抹掉）；下一轮重新探测才回到 consistent=true。
 		"repaired":     p.Repaired,
 		"checkedAt":    p.CheckedAt.Format(time.RFC3339Nano),
 		"receiptStats": b.receiptStatsSnapshot(), // #337 回执链显式监控位（死进程 vs 丢回执分账）
@@ -418,7 +418,7 @@ func (b *serviceSpawnBridge) BridgeHealth() map[string]any {
 	return out
 }
 
-// reportSpawnError #247 失败落账链：投影翻 spawn-error（带 failureEdge/因由）→ 立即
+// reportSpawnError #247 失败入库链：投影翻 spawn-error（带 failureEdge/原因）→ 立即
 // Escalate → 同 run+node 连续第 2 次即失败终态（理由带端口，父 join 不空等超时）。
 func (b *serviceSpawnBridge) reportSpawnError(rec workflow.ServiceSpawnRecord, failureEdge, errText string) {
 	errText = strings.TrimSpace(errText)
@@ -428,7 +428,7 @@ func (b *serviceSpawnBridge) reportSpawnError(rec workflow.ServiceSpawnRecord, f
 	b.afterSpawnFailure(rec, failureEdge, errText)
 }
 
-// afterSpawnFailure spawn-error 落账后的升级/连续失败收口（#247）：立即 Escalate；
+// afterSpawnFailure spawn-error 入库后的升级/连续失败收口（#247）：立即 Escalate；
 // 同 run+node 连续第 2 次即 FailureSpawn 终态。探测先行的 RecordSpawnError 与投递后
 // 失败的 MarkSpawnError 共用本面——两条路径口径一致，不各自造判据。
 func (b *serviceSpawnBridge) afterSpawnFailure(rec workflow.ServiceSpawnRecord, failureEdge, errText string) {
@@ -466,7 +466,7 @@ func (b *serviceSpawnBridge) SetContextAssembler(a func(involved, contextText st
 }
 
 // SetFenceCheck 注入 #458 service 资格围栏面（nil=缺席零翻转）。返回 (admitted, note)：
-// admitted=false 时拉起投影显式 failed（note 随 reason——围栏可查注记不静默），不派发会话。
+// admitted=false 时启动投影显式 failed（note 随 reason——围栏可查注记不静默），不派发会话。
 func (b *serviceSpawnBridge) SetFenceCheck(f func(run workflow.RunRecord, node workflow.NodeView) (bool, string)) {
 	if f == nil {
 		return
@@ -512,13 +512,13 @@ func (b *serviceSpawnBridge) SetLessonGapSink(s lessongap.ProposalSink) {
 	b.gapSink = s
 }
 
-// wbRecordSessionWriteback #217 结构化改动账落账（service session 完成回执三词：
+// wbRecordSessionWriteback #217 结构化改动账入库（service session 完成回执三词：
 // filesTouched[]/verdict/lessons[]——repo 键=完成信号 involved 的 Repository/<repo>[#n]
-// 词形解析，缺席=run involved 兜底同解析；Resource=<repo>（无 path——改动账是仓级投影非
+// 形态解析，缺席=run involved 兜底同解析；Resource=<repo>（无 path——改动账是仓级投影非
 // 文档级）。verdict 缺省 done（exit 0 完成语义——level=error 已在 MarkCompleted 前翻
 // SpawnFailed 不进本入口）；lessons 空行剔除。回写失败只注记不翻转续行（附带动作非闸门
 // ——sessionMetaWriteback 同口径）。零词（filesTouched/lessons 全空且 verdict 缺席）=不落
-// 空行冒充账目。
+// 空行谎称账目。
 func (b *serviceSpawnBridge) wbRecordSessionWriteback(rec workflow.TriggerRecord, runN int64, session string) {
 	if b.wbStore == nil {
 		return
@@ -561,7 +561,7 @@ func (b *serviceSpawnBridge) wbRecordSessionWriteback(rec workflow.TriggerRecord
 	}
 	repoName := repoNameOfRef(rec.Involved)
 	if repoName == "" {
-		// involved 非 Repository 词形（子链回传词形漂移）——按 run 拉起投影 involved 兜底解析
+		// involved 非 Repository 形态（子流程回传形态漂移）——按 run 启动投影 involved 兜底解析
 		if st := b.spawns.State(); len(st.Records) > 0 {
 			for i := len(st.Records) - 1; i >= 0; i-- {
 				if st.Records[i].Run == runN {
@@ -577,13 +577,13 @@ func (b *serviceSpawnBridge) wbRecordSessionWriteback(rec workflow.TriggerRecord
 		FilesTouched: files, Verdict: verdict, Lessons: taskLessons,
 	}
 	if err := b.wbStore.AppendSessionWriteback(context.Background(), wb); err != nil {
-		b.logf("session_writeback 改动账落账失败（run=%d repo=%s——回写是附带动作不翻转续行）: %v", runN, repoName, err)
+		b.logf("session_writeback 改动账入库失败（run=%d repo=%s——回写是附带动作不翻转续行）: %v", runN, repoName, err)
 	}
 }
 
-// repoNameOfRef Repository/<scope>/<repo>[#n] 词形 → repo 名（#217 改动账 repo 键；
+// repoNameOfRef Repository/<scope>/<repo>[#n] 形态 → repo 名（#217 改动账 repo 键；
 // scope=global/builtin 两词域都认——involved 同构 kind/scope/name 取末段；非 Repository
-// 词形=空——诚实缺席不编造）。
+// 形态=空——诚实缺席不编造）。
 func repoNameOfRef(involved string) string {
 	if involved == "" || !strings.HasPrefix(involved, "Repository/") {
 		return ""
@@ -611,8 +611,8 @@ func nonEmptyTrimmed(in []string) []string {
 }
 
 // serviceLogPath 宿主日志路径兜底（#148：宿主回执 logPath 优先，缺席=按
-// service-<wf>_<run>_<node>.log 确定性词形拼 home/logs——与部署侧宿主落盘同词形）。
-// 锚登记失败时此路径随投影落账，前端抽屉显式示缺口。
+// service-<wf>_<run>_<node>.log 确定性形态拼 home/logs——与部署侧宿主落盘同形态）。
+// 锚登记失败时此路径随投影入库，前端抽屉显式示缺口。
 func serviceLogPath(rec workflow.ServiceSpawnRecord, ackPath string) string {
 	if p := strings.TrimSpace(ackPath); p != "" {
 		return p
@@ -629,11 +629,11 @@ func serviceLogPath(rec workflow.ServiceSpawnRecord, ackPath string) string {
 // 通过后才落 spawned——#247 不再先写「spawned 空壳」再翻词）。
 func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.NodeView) {
 	// 在途并发上限（2026-12-10 用户裁定「并发降低」——50 个验收会话同飞打爆内存/load
-	// 实证）：在途 spawned 会话数达上限即不派发本轮——run 保持挂起，下一推进拍重试
+	// 实证）：在途 spawned 会话数达上限即不派发本轮——run 保持挂起，下一推进轮重试
 	// （既有 suspend/resume 语义即天然排队队列）；上限 scheme 直配
 	// runtime.spawnBridges.serviceSpawn.maxInflight（缺省 2），<=0=不设限（零翻转）。
 	if max := b.maxInflight; max > 0 && b.inflightSpawned() >= max {
-		b.logf("service 派发限流（在途=%d >= 上限=%d）——run=%d 保持挂起，下拍重试（排队不丢弃）", b.inflightSpawned(), max, run.Run)
+		b.logf("service 派发限流（在途=%d >= 上限=%d）——run=%d 保持挂起，下轮重试（排队不丢弃）", b.inflightSpawned(), max, run.Run)
 		return
 	}
 	agent, ok := b.agent(node.Service)
@@ -673,7 +673,7 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 	// develop/deploy 作业文本=ServiceDesc spec.ops[].job 声明面——宿主会话 prompt 组装源）。
 	// #70/#72「写入即验」挂接点：对象库写入面不在 cored，故在派发前现读出口即时 lint
 	// （decodeDeveloperServiceDesc + LintDeveloperJob 与文档级 lint 同源）——缺口随日志和
-	// 载荷显式留痕，绝不把缺闸文本冒充「已验作业」派发；不可机读=不注入 job 并记缺口。
+	// 载荷显式留痕，绝不把缺闸文本谎称「已验作业」派发；不可机读=不注入 job 并记缺口。
 	jobMissing := false
 	if job, gaps, ok := serviceJobLookupWithGates(b.repo, req.Service, req.Op); ok {
 		if node.Prompt != "" {
@@ -696,7 +696,7 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 		}
 	}
 	// briefing 实体随载荷（2026-11-28 E3 context 实体传递——contextPassing 字段名的真内容）：
-	// 子 run=计划项+父 judge 结论；issue 词形 involved 附原文（title+body——会话知道要修什么）。
+	// 子 run=计划项+父 judge 结论；issue 形态 involved 附原文（title+body——会话知道要修什么）。
 	brief := b.briefing(run)
 	if brief != nil {
 		payload["briefing"] = brief
@@ -711,8 +711,8 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 		if v, ok := brief["checkpointNote"]; ok {
 			payload["checkpointNote"] = v
 		}
-		// 2026-12-05：嵌套链 run.Involved 是 Workflow/ConnectorOps 词形（触发锚 Repository
-		// 真值只活在 planItem）——involved 行以 planItem 真锚覆写，会话不再被两处锚打架
+		// 2026-12-05：嵌套链 run.Involved 是 Workflow/ConnectorOps 形态（触发锚 Repository
+		// 真值只活在 planItem）——involved 行以 planItem 实体锚覆写，会话不再被两处锚打架
 		// 误导（「ConnectorOps 不是仓锚」→blocked 的最后一环）。
 		if _, ok := payload["involved"].(string); ok {
 			if pi, ok2 := brief["planItem"].(map[string]any); ok2 {
@@ -741,44 +741,44 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 	}
 	// #458 service 资格围栏（先于 issue/作业闸——资格缺口是更前置的确定性缺席）：
 	// workflow scope 只收窄「本 workflow 调该 service op」的 operator 类资格；service 内部
-	// agent 权限仍随 ServiceDesc.permissionRole（围栏不外溢进 service）。拒绝=拉起投影显式
+	// agent 权限仍随 ServiceDesc.permissionRole（围栏不外溢进 service）。拒绝=启动投影显式
 	// failed（围栏可查注记随 reason），不派发会话（#299 同款——拦截后无回执可达不留给超时
 	// 闸兜底，立即失败终态父 join 按失败如实计）。nil=缺席零翻转。
 	if b.fenceCheck != nil {
 		if admitted, note := b.fenceCheck(run, node); !admitted {
 			rec := b.spawns.Dispatch(req)
 			if rec.Seq == 0 {
-				return // 单飞命中（在途拉起已在账——不重复出站）
+				return // 单飞命中（在途启动已在账——不重复出站）
 			}
 			b.spawns.MarkCompleted(rec.Run, rec.Node, workflow.SpawnFailed)
 			reason := "service 资格被 workflow 围栏拒绝（agent.role ∩ workflow.scope 收敛后无命中条目）——" + note
 			if b.runs != nil && b.runs.FailServiceSpawn(rec.Run, rec.Phase, rec.Node, reason, "failureEdge=fence-denied workflow="+run.Workflow) {
 				b.logf("围栏资格闸→run 失败终态（run=%d node=%s workflow=%s）——父 join 按失败计（#458 规则 24）", rec.Run, rec.Node, run.Workflow)
 			}
-			b.logf("service 资格围栏拒绝（service=%s op=%s workflow=%s）：%s——不派发会话，拉起投影显式 failed", req.Service, req.Op, run.Workflow, note)
+			b.logf("service 资格围栏拒绝（service=%s op=%s workflow=%s）：%s——不派发会话，启动投影显式 failed", req.Service, req.Op, run.Workflow, note)
 			return
 		}
 	}
-	// #281 根因①：issue 词形 involved 的原文三路（gh 直读/planItem 回补/对象 spec 内联）
+	// #281 根因①：issue 形态 involved 的原文三路（gh 直读/planItem 回补/对象 spec 内联）
 	// 全空=developer 会话拿不到「修什么」只会落占位稿——不再派发（#174 同语义，缺口可见）：
-	// 拉起投影显式 failed、run 保持挂起，等 issue 可读（gh 连通/token/对象库回填）后重开。
+	// 启动投影显式 failed、run 保持挂起，等 issue 可读（gh 连通/token/对象库回填）后重开。
 	// repo 缺席=零翻转口径。
 	issueUnreadable, issueUnreadableRepo, issueUnreadableNum := false, "", int64(0)
-	issueUnreadableWhys := []string{} // #321 三路逐路因由（日志+失败终态理由随行）
+	issueUnreadableWhys := []string{} // #321 三路逐路原因（日志+失败终态理由随行）
 	if isDeveloperService(req.Service) && b.repo != nil {
 		if irRepo, irNum, hit := issueWordUnreadable(run, brief, b.memo); hit {
 			issueUnreadable, issueUnreadableRepo, issueUnreadableNum = true, irRepo, irNum
-			// #321：三路全空不再只说全空——逐路因由随日志与失败终态理由留痕（排障成本收敛）。
+			// #321：三路全空不再只说全空——逐路原因随日志与失败终态理由留痕（排障成本收敛）。
 			issueUnreadableWhys = issueUnreadableReasons(b.repo, run, b.memo)
-			b.logf("issue 原文不可读（run=%d involved=%q repo=%s#%d——三路全空，逐路因由：%s）——不派发占位稿会话，run 失败终态不空挂（issue #281 根因①；#321 因由上报；#299 拦截后无回执可达，不留给超时闸兜底）",
+			b.logf("issue 原文不可读（run=%d involved=%q repo=%s#%d——三路全空，逐路原因：%s）——不派发占位稿会话，run 失败终态不空挂（issue #281 根因①；#321 原因上报；#299 拦截后无回执可达，不留给超时闸兜底）",
 				run.Run, run.Involved, irRepo, irNum, strings.Join(issueUnreadableWhys, "；"))
 		}
 	}
-	// #332 提速第一/二招随载荷词形：
+	// #332 提速第一/二招随载荷形态：
 	//   a) lint 先行——verify gate 已留 findings 时，acceptance 会话复核范围收敛为 lint
 	//      盲区+人工视角（findings 行随载荷），不再全文重审；
-	//   b) retry 拍间会话续接——第 ≥2 轮重修派发「resume-previous-session」词形+前会话
-	//      锚，宿主 spawn 面续接前拍会话而非新 spawn。
+	//   b) retry 轮间会话续接——第 ≥2 轮重修派发「resume-previous-session」形态+前会话
+	//      锚，宿主 spawn 面续接前轮会话而非新 spawn。
 	if scope, lintFs := workflow.LintFirstAcceptance(run); scope != "" {
 		payload["acceptanceScope"] = scope
 		payload["lintFindings"] = lintFs
@@ -786,10 +786,10 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 	}
 	if word, sid, ok := workflow.SessionContinuation(run); ok {
 		payload["sessionContinue"] = map[string]any{"word": word, "previousSession": sid, "loop": run.Retry.LoopCount}
-		b.logf("会话续接词形随载荷（run=%d loop=%d word=%s prevSession=%q）", run.Run, run.Retry.LoopCount, word, sid)
+		b.logf("会话续接形态随载荷（run=%d loop=%d word=%s prevSession=%q）", run.Run, run.Retry.LoopCount, word, sid)
 	}
 	// #197 verify 相位面判别：VLM 分支（ui 类）= verify-vlm-frontend 实例指令 + rule_ux.md
-	// 检查单 + AcceptanceDoc trace 词形随载荷（宿主据此执行截图→VLM→落报告）；code 分支=
+	// 检查单 + AcceptanceDoc trace 形态随载荷（宿主据此执行截图→VLM→落报告）；code 分支=
 	// 零键。
 	if vb := b.verifyBranch(run); vb != nil {
 		payload["verifyBranch"] = vb
@@ -810,7 +810,7 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 		}
 	}
 	// #353 派发输入面全文侧车（briefing/contextPack/job——「决策基于什么输入」可审计）：
-	// 派发前落稿；三闸拦截路径亦带同一份输入面落稿（被拦截会话本会看到什么也留痕）。
+	// 派发前写入；三闸拦截路径亦带同一份输入面写入（被拦截会话本会看到什么也留痕）。
 	jobText, _ := payload["job"].(string)
 	briefGate := ""
 	if issueUnreadable {
@@ -820,23 +820,23 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 	}
 	if docName := archiveBriefing(b.repo, b.runs, run, req.Node, req.Phase, brief, briefCp, jobText, briefingNote353(briefGate)); docName != "" {
 		if briefGate != "" {
-			b.logf("briefing 输入面侧车落稿（run=%d node=%s doc=%s gate=%s——被拦截会话输入留痕 #353）", run.Run, req.Node, docName, briefGate)
+			b.logf("briefing 输入面侧车写入（run=%d node=%s doc=%s gate=%s——被拦截会话输入留痕 #353）", run.Run, req.Node, docName, briefGate)
 		} else {
-			b.logf("briefing 输入面侧车落稿（run=%d node=%s doc=%s #353）", run.Run, req.Node, docName)
+			b.logf("briefing 输入面侧车写入（run=%d node=%s doc=%s #353）", run.Run, req.Node, docName)
 		}
 	}
 	// #174 no-op 显式化：作业定义整体缺席（ServiceDesc 不可读 / spec.ops 无该 op 的 job
-	// 声明）时不再派发空作业会话静默跑完冒充 converged——拉起投影显式翻 failed（缺口
+	// 声明）时不再派发空作业会话静默跑完谎称 converged——启动投影显式翻 failed（缺口
 	// 可见），run 保持挂起等待作业声明补齐或人工终止，零无作业会话出站。
-	// #281 根因①：issue 原文不可读=不派发占位稿会话（先于作业缺席闸——缺口因由更前置）。
+	// #281 根因①：issue 原文不可读=不派发占位稿会话（先于作业缺席闸——缺口原因更前置）。
 	// #299：闸后不派会话=完成回执永不到达——run 挂在 service 相位只剩 sweep 超时兜底
 	// （27310/27322/27333 三连实证：拦截→无回执→20min stale 重试也拦截→30min 挂起超时）。
 	// 守卫拦截是确定性缺席非瞬时故障，立即落失败终态（FailServiceSpawn：status=failed +
-	// 通知父 join）——缺口词形显式在案，下一批链 issue 可读后自然重开，父链不再空等超时。
+	// 通知父 join）——缺口形态显式在案，下一批链 issue 可读后自然重开，父流程不再空等超时。
 	if issueUnreadable {
 		rec := b.spawns.Dispatch(req)
 		if rec.Seq == 0 {
-			return // 单飞命中（在途拉起已在账——不重复出站）
+			return // 单飞命中（在途启动已在账——不重复出站）
 		}
 		b.spawns.MarkCompleted(rec.Run, rec.Node, workflow.SpawnFailed)
 		reason := fmt.Sprintf("service 无可读 issue 原文（%s#%d 三路全空：%s）——不派发占位稿会话，失败终态",
@@ -844,20 +844,20 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 		if b.runs != nil && b.runs.FailServiceSpawn(rec.Run, rec.Phase, rec.Node, reason, "failureEdge=issue-unreadable involved="+run.Involved) {
 			b.logf("issue 不可读闸→run 失败终态（run=%d node=%s）——父 join 按失败计，不空等 30min 超时（#299）", rec.Run, rec.Node)
 		}
-		b.logf("service 无可读 issue 原文（service=%s op=%s involved=%s）——不派发占位稿会话，拉起投影显式 failed", rec.Service, rec.Op, run.Involved)
+		b.logf("service 无可读 issue 原文（service=%s op=%s involved=%s）——不派发占位稿会话，启动投影显式 failed", rec.Service, rec.Op, run.Involved)
 		return
 	}
 	if jobMissing && b.repo != nil {
 		rec := b.spawns.Dispatch(req)
 		if rec.Seq == 0 {
-			return // 单飞命中（在途拉起已在账——不重复出站）
+			return // 单飞命中（在途启动已在账——不重复出站）
 		}
 		b.spawns.MarkCompleted(rec.Run, rec.Node, workflow.SpawnFailed)
 		reason := fmt.Sprintf("service 无作业定义（service=%s op=%s）——不派发空作业会话，失败终态", rec.Service, rec.Op)
 		if b.runs != nil && b.runs.FailServiceSpawn(rec.Run, rec.Phase, rec.Node, reason, "failureEdge=job-missing service="+rec.Service+" op="+rec.Op) {
 			b.logf("作业缺席闸→run 失败终态（run=%d node=%s）——父 join 按失败计，不空等 30min 超时（#299）", rec.Run, rec.Node)
 		}
-		b.logf("service 无作业定义（service=%s op=%s）——不派发空作业会话，拉起投影显式 failed", rec.Service, rec.Op)
+		b.logf("service 无作业定义（service=%s op=%s）——不派发空作业会话，启动投影显式 failed", rec.Service, rec.Op)
 		return
 	}
 	go func() {
@@ -881,7 +881,7 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 		}
 		rec := b.spawns.Dispatch(req)
 		if rec.Seq == 0 {
-			return // 单飞命中（在途拉起已在账——不重复出站）
+			return // 单飞命中（在途启动已在账——不重复出站）
 		}
 		payload["spawnSeq"] = rec.Seq
 		body, err := json.Marshal(payload)
@@ -946,24 +946,24 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 		if sess == "" && ack.PID > 0 {
 			sess = fmt.Sprintf("pid:%d", ack.PID)
 		}
-		// #148 回执到手即回填投影（锚 + 宿主日志路径）——锚缺席但日志路径在场也落账，
+		// #148 回执到手即回填投影（锚 + 宿主日志路径）——锚缺席但日志路径在场也入库，
 		// 抽屉据此示「会话锚缺席（宿主日志 <path>）」诚实缺口。
 		logPath := serviceLogPath(rec, ack.LogPath)
 		b.spawns.AttachSessionMeta(rec.Seq, sess, logPath)
 		// #148 spawn 即登记：回执锚向活性账登记一次心跳——执行期 corectl sessions 可见、
 		// watchdog/resume 与前端抽屉读同一锚。真实会话锚（session-*）按原词登记；pid 降级
-		// 锚（pid:<n>）亦登记（降级词形显式带「pid 锚降级」——执行中 service 会话全程可见
-		// 口径优先，锚词形即诚实降级自证）；登记失败只 stderr 注记
+		// 锚（pid:<n>）亦登记（降级形态显式带「pid 锚降级」——执行中 service 会话全程可见
+		// 口径优先，锚形态即诚实降级自证）；登记失败只 stderr 注记
 		// 锚缺口由日志路径兜底。
 		if b.registerSession != nil && sess != "" {
 			low := strings.ToLower(sess)
 			degraded := !(strings.HasPrefix(low, "session-") || strings.HasPrefix(low, "session_"))
 			{
 				phase := "service-spawn"
-				action := fmt.Sprintf("service session 拉起 run=%d node=%s workflow=%s service=%s op=%s", rec.Run, rec.Node, rec.Workflow, rec.Service, rec.Op)
+				action := fmt.Sprintf("service session 启动 run=%d node=%s workflow=%s service=%s op=%s", rec.Run, rec.Node, rec.Workflow, rec.Service, rec.Op)
 				if degraded {
 					phase = "service-spawn(pid 锚降级)"
-					action = "service session 拉起（pid 锚降级——宿主未回 sessionId）" + action
+					action = "service session 启动（pid 锚降级——宿主未回 sessionId）" + action
 				}
 				anchor := sessionAnchor{
 					SessionID:  sess,
@@ -988,7 +988,7 @@ func (b *serviceSpawnBridge) SpawnFromRun(run workflow.RunRecord, node workflow.
 
 // RetireStaleServiceSpawn 实现 workflow.ServiceSpawnRetirer（#126）：service 挂起超时重试
 // 派发前引擎调本面把旧死会话投影翻 stale 收口，解除单飞锁——随后的 SpawnFromRun 才真正
-// 落新投影（新 seq/新 pid 锚），杜绝「retry 只留痕不重拉起」的中间态。委托 ServiceSpawnLog。
+// 落新投影（新 seq/新 pid 锚），杜绝「retry 只留痕不重启动」的中间态。委托 ServiceSpawnLog。
 // SetMaxInflight 装配层注入在途上限（scheme runtime.spawnBridges.serviceSpawn.maxInflight）。
 func (b *serviceSpawnBridge) SetMaxInflight(n int) { b.maxInflight = n }
 
@@ -997,9 +997,9 @@ func (b *serviceSpawnBridge) SetMaxInflight(n int) { b.maxInflight = n }
 // 阈值闸收口/重试，不该再占并发额度）。
 const inflightSpawnWindow = 30 * time.Minute
 
-// inflightSpawned 当前在途 spawned 会话数（拉起投影活账——完成/失败即出账；
+// inflightSpawned 当前在途 spawned 会话数（启动投影活账——完成/失败即出账；
 // 只数窗口内的活账——幽灵记录不计入，否则限流被死账顶死、队列永不放行
-// 2026-12-10 产线实证：28 条幽灵 spawned 把上限 4 顶满，仅 1 会话真跑）。
+// 2026-12-10 产线实证：28 条幽灵 spawned 把上限 4 顶满，仅 1 会话实际运行）。
 func (b *serviceSpawnBridge) inflightSpawned() int {
 	n := 0
 	cutoff := time.Now().Add(-inflightSpawnWindow)
@@ -1017,7 +1017,7 @@ func (b *serviceSpawnBridge) RetireStaleServiceSpawn(run int64, node string) boo
 }
 
 // landContextSnapshot issue #201 透明面板：service 派发的上下文快照落 run（零翻转——
-// runs 缺席/快照 sink 未注入/环未命中=不落账，读侧显式注记旧代 run ）。
+// runs 缺席/快照 sink 未注入/环未命中=不入库，读侧显式注记旧代 run ）。
 func (b *serviceSpawnBridge) landContextSnapshot(run workflow.RunRecord, node workflow.NodeView, cp map[string]any) {
 	if b.runs == nil || cp == nil {
 		return
@@ -1026,7 +1026,7 @@ func (b *serviceSpawnBridge) landContextSnapshot(run workflow.RunRecord, node wo
 	if !ok {
 		return
 	}
-	// refs=本次派发装配命中的检索锚（chunks/concepts/rules/designDocs——kind/name 词形）。
+	// refs=本次派发装配命中的检索锚（chunks/concepts/rules/designDocs——kind/name 形态）。
 	var refs []string
 	for _, key := range []string{"chunks", "concepts", "rules", "designDocs"} {
 		rows, _ := cp[key].([]contextidx.ChunkRef)
@@ -1046,7 +1046,7 @@ func (b *serviceSpawnBridge) landContextSnapshot(run workflow.RunRecord, node wo
 }
 
 // ServiceSignal 实现 workflow.ServiceSignalSink（完成信号面——hub 锁内转发，非阻塞契约）：
-// 定位该锚最新 service 挂起 run → 在途拉起投影翻终态词形 → completed 才转交 RunLog 续行
+// 定位该锚最新 service 挂起 run → 在途启动投影翻终态形态 → completed 才转交 RunLog 续行
 // （failed=run 保持挂起缺口可见）；重复信号/无匹配 run=noop 幂等。
 func (b *serviceSpawnBridge) ServiceSignal(rec workflow.TriggerRecord) {
 	if b.runs == nil {
@@ -1056,7 +1056,7 @@ func (b *serviceSpawnBridge) ServiceSignal(rec workflow.TriggerRecord) {
 	b.receipts.Received++
 	b.mu.Unlock()
 	// #337 回执链根因修补：与 RunLog.ServiceSignal 对齐——involved 非 Workflow 锚
-	// （如子链回传 Repository/<repo>#<N>）但带 TargetRun>0 时允许按定向 run 匹配，
+	// （如子流程回传 Repository/<repo>#<N>）但带 TargetRun>0 时允许按定向 run 匹配，
 	// 不再在桥侧静默 return 吞掉回执；既无 Workflow 锚又无 TargetRun 才拒收并显式留痕+计数。
 	name, hasAnchor := workflow.InvolvedWorkflowRef(rec.Involved)
 	if !hasAnchor && rec.TargetRun <= 0 {
@@ -1085,7 +1085,7 @@ func (b *serviceSpawnBridge) ServiceSignal(rec workflow.TriggerRecord) {
 			name = r.Workflow
 		}
 		// 节点名按落点相位反查节点投影（spawn 记录键=node.Name 非相位词——
-		// Executing≠developer-system；活体教训 2026-11-27：相位词直查 MarkCompleted 落空 noop）。
+		// Executing≠developer-system；实际教训 2026-11-27：相位词直查 MarkCompleted 落空 noop）。
 		node = r.Phase
 		for _, nv := range r.Nodes {
 			if nv.Phase == r.Phase && nv.Unit == "service" {
@@ -1111,7 +1111,7 @@ func (b *serviceSpawnBridge) ServiceSignal(rec workflow.TriggerRecord) {
 		b.mu.Lock()
 		b.receipts.DroppedNoSpawn++
 		b.mu.Unlock()
-		b.logf("service 桥完成信号无在途拉起（workflow=%s run=%d node=%s——重复信号或投影已挤出，noop）", name, runN, node)
+		b.logf("service 桥完成信号无在途启动（workflow=%s run=%d node=%s——重复信号或投影已挤出，noop）", name, runN, node)
 		return
 	}
 	b.mu.Lock()
@@ -1120,13 +1120,13 @@ func (b *serviceSpawnBridge) ServiceSignal(rec workflow.TriggerRecord) {
 	// #392 完成信号命中亦续一拍实例心跳（会话完成=服务现实面仍有活动——lastHeartbeat/
 	// lastRun 随行；失败/重复信号两路不喂，诚实反映活性）。
 	b.noteInstance(spawnRec, sess)
-	_ = spawnRec // 拉起投影终态词形已在账（写穿透随 MarkCompleted）——续行锚=sess
+	_ = spawnRec // 启动投影终态形态已在账（写穿透随 MarkCompleted）——续行锚=sess
 	// #331：完成回执若带真实 dsh session-* 锚，升级降级 pid 锚（或补齐空锚），
 	// 使 SessionLog、run.rawSessions 与 run.history 均锚定真实会话 id。
 	if rsid := strings.TrimSpace(rec.SessionID); rsid != "" && (sess == "" || strings.HasPrefix(sess, "pid:")) {
 		sess = rsid
 	}
-	// 解析服务名与 op，并先采集分支真实 commit（#333：落稿 SessionLog 前入 run.relations.commits，
+	// 解析服务名与 op，并先采集分支真实 commit（#333：写入 SessionLog 前入 run.relations.commits，
 	// 确保 SessionLog spec.refs.commits 写入即带真实 commit 锚）。
 	serviceName, nodeOp := "", ""
 	for _, nv := range target.Nodes {
@@ -1143,16 +1143,16 @@ func (b *serviceSpawnBridge) ServiceSignal(rec workflow.TriggerRecord) {
 		// #276 提取分支真实 commit（sha+message+files+URL）挂入 run.relations.commits。
 		if repoName, issueNo := involvedRepoAndIssue(target.Involved); repoName != "" && issueNo != "" {
 			if commits := collectBranchCommits(sessionDevRoot(), repoName, issueNo, ghOwnerOf(b.repo)); len(commits) > 0 {
-				b.runs.RecordCommitsRollup(runN, commits) // #341 上卷 + #333 落稿前入账
+				b.runs.RecordCommitsRollup(runN, commits) // #341 上卷 + #333 写入前入账
 			}
 		}
 	}
-	// #217 结构化改动账落账（会话回执三词→session_writeback；wbStore 缺席/零词=零翻转）。
+	// #217 结构化改动账入库（会话回执三词→session_writeback；wbStore 缺席/零词=零翻转）。
 	// 完成信号 involved=Workflow/global/<wf>（非源码仓锚）——回写 repo 键取 run 的触发锚
 	// （Repository/<repo>#<n>），并把宿主未回传的三词从会话日志/git 真实面补齐；非
 	// Repository 触发锚（部署/文档会话）或非 developer service（verify/deploy 会话）不落
 	// 代码改动账（避免噪声账行挤占近 5 次改动位）。
-	// #276/#331/#333 原始会话对话 raw 落稿（不摘要不加工，无论完成或失败均保存，
+	// #276/#331/#333 原始会话对话 raw 写入（不摘要不加工，无论完成或失败均保存，
 	// 同步落 prompt/回复透明快照，并写入结构化 spec.refs/spec.status）。
 	reply := b.archiveServiceSessionRawWithReceipt(target, spawnRec, sess, rec)
 	if status == workflow.SpawnFailed {
@@ -1165,7 +1165,7 @@ func (b *serviceSpawnBridge) ServiceSignal(rec workflow.TriggerRecord) {
 	// issue #330 判据①：Executing 推进条件=真写码证据。bug 类（involved 锚到 issue）的
 	// developer develop 会话回执完成但 run 关联 commit 仍为零（RecordCommits 未提取到分支
 	// diff/commit）→ 不转交续行（30s 空翻 Verifying 的病灶口）：run 保持 service 挂起，
-	// history 落 exec-evidence-gap 行（[zero-commit-gap] 词形随轨迹可见），由 #79/#299
+	// history 落 exec-evidence-gap 行（[zero-commit-gap] 形态随轨迹可见），由 #79/#299
 	// service 挂起超时闸兜底（自动重试新会话→再挂则失败终态，父 join 如实计）。
 	if status == workflow.SpawnCompleted && isDeveloperService(serviceName) && nodeOp == "develop" {
 		if repoName, issueNo := involvedRepoAndIssue(target.Involved); repoName != "" && issueNo != "" && !b.runs.HasCommits(runN) {
@@ -1209,7 +1209,7 @@ func (b *serviceSpawnBridge) ServiceSignal(rec workflow.TriggerRecord) {
 
 // serviceJobLookup ServiceDesc spec.ops[].job 作业文本解析（2026-11-28 用户裁决「都做到
 // developer/deploy-system 的 agent」——作业定义在 ServiceDesc 层不在 workflow 节点层；节点只
-// 声明 service+op）。未挂库/未命中/未声明 job=ok=false（诚实缺席——会话退化为通用词形）。
+// 声明 service+op）。未挂库/未命中/未声明 job=ok=false（诚实缺席——会话退化为通用形态）。
 func serviceJobLookup(repo repository.Repository, service, op string) (string, bool) {
 	job, _, ok := serviceJobLookupWithGates(repo, service, op)
 	return job, ok
@@ -1253,7 +1253,7 @@ func serviceJobLookupWithGates(repo repository.Repository, service, op string) (
 	return "", nil, false
 }
 
-// contextText 装配器检索文本（#216：contextPassing 字段名之外补 planItem 面词形/标题/
+// contextText 装配器检索文本（#216：contextPassing 字段名之外补 planItem 面形态/标题/
 // 聚类标签——同面簇只检索一次同面规则文档；标签缺失=如实空词）。
 func (b *serviceSpawnBridge) contextText(run workflow.RunRecord, fields []string) string {
 	var parts []string
@@ -1273,7 +1273,7 @@ func (b *serviceSpawnBridge) contextText(run workflow.RunRecord, fields []string
 // briefing 会话输入实体组装（E3 context 实体传递——contextPassing 声明字段的真内容）：
 // identity=品牌自我认知首行（#60：你是 Fio——friddle-self-recursive-agent 的系统 agent，
 // 被问及身份时按品牌名+全称回答；唯一源 internal/brand.Self）；planItem=子 run 计划项
-// （fanout 桥 ChildStarted 绑定）；judge=父 run 合判结论；issue=involved issue 词形的原文
+// （fanout 桥 ChildStarted 绑定）；judge=父 run 研判结论；issue=involved issue 形态的原文
 // （title+body——会话知道要修什么，不编造）。identity 恒在场；业务字段全空=只带 identity。
 func (b *serviceSpawnBridge) briefing(run workflow.RunRecord) map[string]any {
 	brief := map[string]any{"identity": brand.Self}
@@ -1313,7 +1313,7 @@ func (b *serviceSpawnBridge) briefing(run workflow.RunRecord) map[string]any {
 				brief["judge"] = s
 			}
 		}
-		// #291 根因③读侧：NestedChildStarted 已把父链 judge 结论透传回填到本 run 账
+		// #291 根因③读侧：NestedChildStarted 已把父流程 judge 结论透传回填到本 run 账
 		// （嵌套 ref:* 隔层链 ParentRun 直读不命中）——本 run 账直读兜底，judge 键不再缺席。
 		if _, ok := brief["judge"]; !ok {
 			if s := b.memo.GetString(run.Run, "planSummary"); s != "" {
@@ -1344,7 +1344,7 @@ func (b *serviceSpawnBridge) briefing(run workflow.RunRecord) map[string]any {
 			brief["issue"] = subj
 		}
 	}
-	// 2026-12-05：嵌套引用子 run 的 involved=Workflow 词形（无 Repository 锚）——issue 原文
+	// 2026-12-05：嵌套引用子 run 的 involved=Workflow 形态（无 Repository 锚）——issue 原文
 	// 从 planItem.involved 回补（NestedChildStarted 绑定的计划项带真实 Repository/<repo>#<n>）。
 	if _, ok := brief["issue"]; !ok && b.memo != nil {
 		if m := b.memo.GetMap(run.Run, "planItem"); m != nil {
@@ -1357,9 +1357,9 @@ func (b *serviceSpawnBridge) briefing(run workflow.RunRecord) map[string]any {
 			}
 		}
 	}
-	// #291 根因②：planItem 锚是 Proposal/Workflow 词形时（involvedRepoIssue 解析
+	// #291 根因②：planItem 锚是 Proposal/Workflow 形态时（involvedRepoIssue 解析
 	// `<repo>#<int>` 必然失败——brief["issue"] 恒缺席，会话不知道要修什么→诚实 blocked
-	// 空转），经 repository 读该对象 spec（title/summary/goal/background/acceptance）
+	// 空运行），经 repository 读该对象 spec（title/summary/goal/background/acceptance）
 	// 内联进 brief["issue"]——会话拿到「锚对象原文」等价输入。取不到（对象缺席/不可
 	// 机读）=诚实缺席留空不编造（#174 同语义）。
 	if _, ok := brief["issue"]; !ok {
@@ -1387,8 +1387,8 @@ func (b *serviceSpawnBridge) briefing(run workflow.RunRecord) map[string]any {
 		}
 	}
 	// #216 面聚类：同簇全部 issue 原文随 briefing——单会话顺序修全部簇员（逐 issue 独立
-	// worktree/branch/commit/回评，一项失败不拖其余；头 issue 已在 brief.issue）。
-	// cluster 词形=含簇头在内的全部成员（兼容早期只列其余成员的载荷——簇头去重补齐）。
+	// worktree/branch/commit/回帖，一项失败不拖其余；头 issue 已在 brief.issue）。
+	// cluster 形态=含簇头在内的全部成员（兼容早期只列其余成员的载荷——簇头去重补齐）。
 	if b.memo != nil {
 		if m := b.memo.GetMap(run.Run, "planItem"); m != nil {
 			if members, tag := clusterBriefMembers(m, b.repo); len(members) > 0 {
@@ -1411,7 +1411,7 @@ func (b *serviceSpawnBridge) briefing(run workflow.RunRecord) map[string]any {
 	return brief
 }
 
-// clusterBriefIssue 簇员 issue 原文（briefing.clusterIssues 词形——会话逐 issue 修的输入）。
+// clusterBriefIssue 簇员 issue 原文（briefing.clusterIssues 形态——会话逐 issue 修的输入）。
 type clusterBriefIssue struct {
 	Key      string `json:"key"`
 	Repo     string `json:"repo"`
@@ -1421,8 +1421,8 @@ type clusterBriefIssue struct {
 	Involved string `json:"involved,omitempty"`
 }
 
-// clusterBriefMembers planItem.cluster → 簇员原文（含簇头；词形归一由 planClusterMembers
-// 单点）。tag=clusterTag/surface 面词形（装配器检索同面规则文档一次）。
+// clusterBriefMembers planItem.cluster → 簇员原文（含簇头；形态归一由 planClusterMembers
+// 单点）。tag=clusterTag/surface 面形态（装配器检索同面规则文档一次）。
 func clusterBriefMembers(plan map[string]any, src repository.Repository) ([]clusterBriefIssue, string) {
 	members := planClusterMembers(plan)
 	if len(members) == 0 {
@@ -1475,7 +1475,7 @@ func clipRunes(s string, n int) string {
 	return string(r[:n]) + "…"
 }
 
-// verifyBranch #197 verify 相位面判别投影（载荷词形——verify/acceptance 节点拉起时随载荷）：
+// verifyBranch #197 verify 相位面判别投影（载荷形态——verify/acceptance 节点启动时随载荷）：
 // surface=ui → VLM 分支（executor=dsh / workflow ref=verify-vlm-frontend / 检查单=rule_ux.md
 // R-UX-3/4/11/12 + 本次 issue 验收条款 / acceptanceDoc trace 声明 verifies=<原 issue>）；
 // 其余面→nil。
@@ -1549,7 +1549,7 @@ func ghIssueText(src repository.Repository, repo string, number int64) string {
 	return text
 }
 
-// issueBodyRead #321 主读路（gh 直读）：REST 拉 issue 原文，失败带**因由词**（不再是哑空串
+// issueBodyRead #321 主读路（gh 直读）：REST 拉 issue 原文，失败带**原因词**（不再是哑空串
 // ——三路全空排障要先知道每路各死于什么）。锚 repo 词缺 owner 前缀时由 connectops-gh
 // config.owner 补全；直读失败且锚词恰是 workflow 名时按该 workflow 声明 issue-list
 // params.repo 回退重读（#321 根因兜底）。返回 text 非空=成功（reason 为空）。
@@ -1564,7 +1564,7 @@ func issueBodyRead(src repository.Repository, repo string, number int64) (text, 
 	if !strings.Contains(firstReason, "HTTP 404") {
 		return "", "repo=" + repo + ": " + firstReason
 	}
-	// 锚词 404——大概率是 workflow 名冒充 repo 词（#321）：按声明 params.repo 回退重读。
+	// 锚词 404——大概率是 workflow 名谎称 repo 词（#321）：按声明 params.repo 回退重读。
 	if decl, ok := declIssueRepoOf(src, repo); ok && decl != "" && decl != repo {
 		text2, r2 := ghIssueTextOnce(src, decl, number)
 		if text2 != "" {
@@ -1575,7 +1575,7 @@ func issueBodyRead(src repository.Repository, repo string, number int64) (text, 
 	return "", "repo=" + repo + ": " + firstReason
 }
 
-// ghIssueTextOnce 单次 REST 直读（零回退）。reason 逐因由：owner 缺席/网络错/HTTP 状态码
+// ghIssueTextOnce 单次 REST 直读（零回退）。reason 逐原因：owner 缺席/网络错/HTTP 状态码
 // /token 缺席（403/401 时显式注记）/响应不可解析。
 func ghIssueTextOnce(src repository.Repository, repo string, number int64) (text, reason string) {
 	if !strings.Contains(repo, "/") {
@@ -1609,7 +1609,7 @@ func ghIssueTextOnce(src repository.Repository, repo string, number int64) (text
 		note := ""
 		switch {
 		case resp.StatusCode == http.StatusNotFound:
-			note = "（repo/issue 号在 GitHub 不存在——锚 repo 词疑似 workflow 名，#321 词形）"
+			note = "（repo/issue 号在 GitHub 不存在——锚 repo 词疑似 workflow 名，#321 形态）"
 		case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
 			note = "（" + credNote + "——token 失效/越权/限频）"
 		}
@@ -1649,9 +1649,9 @@ func declIssueRepoOf(src repository.Repository, name string) (string, bool) {
 	return "", false
 }
 
-// issueUnreadableReasons #321 三路失败因由上报（gate 只说全空的排障成本收敛）：
-// 逐路给因由词——gh 直读（run.Involved 锚）、planItem 回补、对象 spec 内联。
-// 每路词形 "路名=因由"；路可读（不该被调到这里）/词形不适用也如实注记。
+// issueUnreadableReasons #321 三路失败原因上报（gate 只说全空的排障成本收敛）：
+// 逐路给原因词——gh 直读（run.Involved 锚）、planItem 回补、对象 spec 内联。
+// 每路形态 "路名=原因"；路可读（不该被调到这里）/形态不适用也如实注记。
 func issueUnreadableReasons(src repository.Repository, run workflow.RunRecord, memo *workflow.RunMemo) []string {
 	out := []string{}
 	if r, n, hit := involvedRepoIssue(run.Involved); hit && n > 0 {
@@ -1661,7 +1661,7 @@ func issueUnreadableReasons(src repository.Repository, run workflow.RunRecord, m
 			out = append(out, "gh直读=可读（与闸判定矛盾——复查 briefing 组装）")
 		}
 	} else {
-		out = append(out, "gh直读=involved 非 issue 词形不适用")
+		out = append(out, "gh直读=involved 非 issue 形态不适用")
 	}
 	planInvolved := ""
 	if memo != nil {
@@ -1676,22 +1676,22 @@ func issueUnreadableReasons(src repository.Repository, run workflow.RunRecord, m
 			out = append(out, "planItem回补=可读（与闸判定矛盾——复查 briefing 组装）")
 		}
 	} else {
-		out = append(out, "planItem回补=锚非 issue 词形不适用（involved="+planInvolved+"）")
+		out = append(out, "planItem回补=锚非 issue 形态不适用（involved="+planInvolved+"）")
 	}
 	if objectSpecBrief(src, run.Involved) != "" || objectSpecBrief(src, planInvolved) != "" {
 		out = append(out, "对象spec内联=可读（与闸判定矛盾——复查 briefing 组装）")
 	} else if kind, _, _, ok := splitObjectKey(run.Involved); ok && (kind == "Proposal" || kind == "Workflow") {
 		out = append(out, "对象spec内联=对象缺席/不可机读（"+run.Involved+"）")
 	} else {
-		out = append(out, "对象spec内联=锚词形非 Proposal/Workflow 不适用")
+		out = append(out, "对象spec内联=锚形态非 Proposal/Workflow 不适用")
 	}
 	return out
 }
 
-// objectSpecBrief #291 根因②：Proposal/Workflow 词形锚的对象 spec 内联读面——involvedRepoIssue
-// 只认 `<repo>#<int>` 词形，Proposal/<scope>/<name> 与 Workflow/<scope>/<name> 锚的 run 在
-// briefing.issue 上恒缺席（会话诚实 blocked 空转，111/114 会话根因之一）。本函数从 repository
-// 读对象 spec 的 title/summary/goal/background/acceptance 字段拼人话原文；只认这两类词形
+// objectSpecBrief #291 根因②：Proposal/Workflow 形态锚的对象 spec 内联读面——involvedRepoIssue
+// 只认 `<repo>#<int>` 形态，Proposal/<scope>/<name> 与 Workflow/<scope>/<name> 锚的 run 在
+// briefing.issue 上恒缺席（会话诚实 blocked 空运行，111/114 会话根因之一）。本函数从 repository
+// 读对象 spec 的 title/summary/goal/background/acceptance 字段拼人话原文；只认这两类形态
 // 对象缺席/不可机读/字段全空=空串（诚实缺席
 // 不编造——#174 同语义）。
 func objectSpecBrief(repo repository.Repository, involved string) string {
@@ -1700,7 +1700,7 @@ func objectSpecBrief(repo repository.Repository, involved string) string {
 	}
 	kind, scope, name, ok := splitObjectKey(involved)
 	if !ok || (kind != "Proposal" && kind != "Workflow") {
-		return "" // 非 Proposal/Workflow 词形=不读
+		return "" // 非 Proposal/Workflow 形态=不读
 	}
 	o, err := repo.Get(context.Background(), kind, scope, name)
 	if err != nil || o == nil {
@@ -1738,10 +1738,10 @@ func objectSpecBrief(repo repository.Repository, involved string) string {
 	return out
 }
 
-// issueWordUnreadable #281 根因①判别：involved 是否为 issue 词形（`<repo>#<int>`，
+// issueWordUnreadable #281 根因①判别：involved 是否为 issue 形态（`<repo>#<int>`，
 // run.Involved 或 planItem.involved 至少一路命中）且 briefing.issue 缺席（gh 直读/
 // planItem 回补/对象 spec 内联三路全空=会话拿不到原文只会落占位稿）。issue 原文在场
-// 或非 issue 词形=hit=false（照常派发，零翻转）。
+// 或非 issue 形态=hit=false（照常派发，零翻转）。
 func issueWordUnreadable(run workflow.RunRecord, brief map[string]any, memo *workflow.RunMemo) (repo string, number int64, hit bool) {
 	if _, ok := brief["issue"]; ok {
 		return "", 0, false // 原文在场=可读

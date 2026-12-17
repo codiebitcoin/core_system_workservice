@@ -1,9 +1,9 @@
-// issue343_test.go —— #343：无稿收敛因由回评路径 issue 号归一。
+// issue343_test.go —— #343：无草稿收敛原因回帖路径 issue 号归一。
 // #342 把 ghOpsNumber 归一落在 CommentIssueViaOps/CloseIssueViaOps/ghIssueGetViaOps
-// 三个装配点，但 guardSilentDefer 回评前仍以字符串 key 直传——连接器 ghParams.number
+// 三个装配点，但 guardSilentDefer 回帖前仍以字符串 key 直传——连接器 ghParams.number
 // 声明 int，字符串直传必致 params 不可解析、缺口留痕发不出。本文件锁定：
-//   - 归一三案：字符串数字（含 #n 词形）/int 直传/非法词形显式缺口；
-//   - 调用点：合法 key 归一化后回评，非法 key 跳过回评并留「不猜测」缺口日志。
+//   - 归一三案：字符串数字（含 #n 形态）/int 直传/非法形态显式缺口；
+//   - 调用点：合法 key 归一化后回帖，非法 key 跳过回帖并留「不猜测」缺口日志。
 package approvaldiff
 
 import (
@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-// TestSilentDeferIssueNumberString343 字符串数字（含 #n 词形）归一。
+// TestSilentDeferIssueNumberString343 字符串数字（含 #n 形态）归一。
 func TestSilentDeferIssueNumberString343(t *testing.T) {
 	for _, c := range []struct {
 		in   string
@@ -34,7 +34,7 @@ func TestSilentDeferIssueNumberString343(t *testing.T) {
 	}
 }
 
-// TestSilentDeferIssueNumberInt343 int/int64/float64 数值词形直传归一。
+// TestSilentDeferIssueNumberInt343 int/int64/float64 数值形态直传归一。
 func TestSilentDeferIssueNumberInt343(t *testing.T) {
 	for _, c := range []struct {
 		in   any
@@ -54,21 +54,21 @@ func TestSilentDeferIssueNumberInt343(t *testing.T) {
 	}
 }
 
-// TestSilentDeferIssueNumberInvalid343 非法词形=显式缺口（含「不猜测」纪律词），不编造 issue 号。
+// TestSilentDeferIssueNumberInvalid343 非法形态=显式缺口（含「不猜测」纪律词），不编造 issue 号。
 func TestSilentDeferIssueNumberInvalid343(t *testing.T) {
 	for _, in := range []any{"issue-336", "", "#", nil, struct{}{}} {
 		got, err := silentDeferIssueNumber(in)
 		if err == nil {
-			t.Fatalf("非法词形 %v 应显式缺口报错，got %d", in, got)
+			t.Fatalf("非法形态 %v 应显式缺口报错，got %d", in, got)
 		}
 		if !strings.Contains(err.Error(), "不猜测") {
-			t.Fatalf("非法词形 %v 缺口词形应含「不猜测」纪律词: %v", in, err)
+			t.Fatalf("非法形态 %v 缺口形态应含「不猜测」纪律词: %v", in, err)
 		}
 	}
 }
 
-// TestGuardSilentDeferCommentNormalizesNumber343 调用点回归：#n 词形 key 归一化后回评；
-// 非法 key 跳过回评并留显式缺口日志（不触达 IssueComment）。
+// TestGuardSilentDeferCommentNormalizesNumber343 调用点回归：#n 形态 key 归一化后回帖；
+// 非法 key 跳过回帖并留显式缺口日志（不触达 IssueComment）。
 func TestGuardSilentDeferCommentNormalizesNumber343(t *testing.T) {
 	var comments []string
 	var logs []string
@@ -80,18 +80,18 @@ func TestGuardSilentDeferCommentNormalizesNumber343(t *testing.T) {
 		},
 	}
 	meta := map[string]batchIssueMeta{
-		"#336": {Key: "#336", Title: "docs: 词形过期", Body: "文档描述与实现不一致"},
-		"bad":  {Key: "bad", Title: "docs: 非法号", Body: "无数值词形"},
+		"#336": {Key: "#336", Title: "docs: 形态过期", Body: "文档描述与实现不一致"},
+		"bad":  {Key: "bad", Title: "docs: 非法号", Body: "无数值形态"},
 	}
 	items := []planItem{
 		{Key: "#336", Action: "defer", Reason: "文档类，本次不下发"},
-		{Key: "bad", Action: "defer", Reason: "非法号，不应回评"},
+		{Key: "bad", Action: "defer", Reason: "非法号，不应回帖"},
 	}
 	if n := r.guardSilentDefer(context.Background(), items, meta, "core_system_workservice"); n != 0 {
 		t.Fatalf("非 bug defer 不应转 fix，得 %d", n)
 	}
 	if len(comments) != 1 || !strings.HasPrefix(comments[0], "336|") {
-		t.Fatalf("#n 词形 key 应归一为 336 后回评，非法 key 不回评，得 %v", comments)
+		t.Fatalf("#n 形态 key 应归一为 336 后回帖，非法 key 不回帖，得 %v", comments)
 	}
 	joined := strings.Join(logs, "\n")
 	if !strings.Contains(joined, "不猜测") || !strings.Contains(joined, "bad") {

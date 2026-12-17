@@ -8,7 +8,7 @@
 //	  旧键含记忆账尾 ~4 分钟翻新分量，代内缓存全失效）——命中零重检；
 //	③ docType 概念 ref：按 docType 名关键词检索概念/doctype 文档锚；
 //	④ session 记忆召回：调用方传入记忆行（session_writeback 投影），拼入注入段；
-//	⑤ 规则注入：规则文档锚（rule/ 族）随包装配——正文注入归执行通路（w6rule_inject 同源词形）。
+//	⑤ 规则注入：规则文档锚（rule/ 族）随包装配——正文注入归执行通路（w6rule_inject 同源形态）。
 //
 // 诚实纪律：ix=nil 或零命中=Degraded 显式标注，不编造；缓存键含索引 version——索引推进即自然失效。
 package contextidx
@@ -25,7 +25,7 @@ import (
 )
 
 // ChunkRef 装配包内文档锚行（kind/scope/name+score+why——run 视图据此展示「检索了什么」）。
-// #208-B 三要素：注入词形升级为 id+title+brief——agent 拿到 id/title/brief 后可用
+// #208-B 三要素：注入形态升级为 id+title+brief——agent 拿到 id/title/brief 后可用
 // context.find 只读工具调全文，不靠猜。
 type ChunkRef struct {
 	Kind  string  `json:"kind"`
@@ -50,10 +50,10 @@ type MemoryItem struct {
 	Lessons      []string `json:"lessons,omitempty"`
 }
 
-// Pack 一次装配产物（payload 词形——spawn 桥直接塞 payload["contextPack"]）。
+// Pack 一次装配产物（payload 形态——spawn 桥直接塞 payload["contextPack"]）。
 type Pack struct {
 	CacheKey    string       `json:"cacheKey"`
-	CacheWhy    string       `json:"cacheWhy,omitempty"` // 命中词形（#291 根因⑤：hit:精确键复用/hit:相关性复用/miss/degraded——装配日志可观测命中率）
+	CacheWhy    string       `json:"cacheWhy,omitempty"` // 命中形态（#291 根因⑤：hit:精确键复用/hit:相关性复用/miss/degraded——装配日志可观测命中率）
 	Tags        []string     `json:"tags,omitempty"`
 	DocTypes    []string     `json:"docTypes,omitempty"`
 	Chunks      []ChunkRef   `json:"chunks,omitempty"`
@@ -74,7 +74,7 @@ var packCache sync.Map // 键=tagSig#docTypes#ver → *cacheEntry
 
 const packCacheMax = 128
 
-// cacheEntry 缓存行（tag 词形在账——相关性复用要反查 tag 集，裸键不可判）。
+// cacheEntry 缓存行（tag 形态在账——相关性复用要反查 tag 集，裸键不可判）。
 type cacheEntry struct {
 	tags     []string
 	docTypes []string
@@ -87,7 +87,7 @@ type cacheEntry struct {
 var cacheThreshold atomic.Int64
 
 // cacheTuned 运行时已热调标记（POST /v1/context/cache-tune 置位——scheme 缺省热读让位，
-// 定时分析 workflow 的调优不被 scheme 静态值覆盖；重启回落 scheme 词形）。
+// 定时分析 workflow 的调优不被 scheme 静态值覆盖；重启回落 scheme 形态）。
 var cacheTuned atomic.Bool
 
 func init() { cacheThreshold.Store(80) }
@@ -112,7 +112,7 @@ func CacheTuned() bool { return cacheTuned.Load() }
 // CacheThreshold 当前复用门槛（读面）。
 func CacheThreshold() int { return int(cacheThreshold.Load()) }
 
-// tagRelativity tag×tag 整体相关性 ∈[0,100]（2026-12-01 用户裁决词形）：每侧逐 tag 取对侧
+// tagRelativity tag×tag 整体相关性 ∈[0,100]（2026-12-01 用户裁决形态）：每侧逐 tag 取对侧
 // 最佳单对亲和（tagAffinity——同 tag=100、连字符段 Dice 邻近），两侧均值取整体；完全同集=100。
 func tagRelativity(a, b []string) float64 {
 	if len(a) == 0 || len(b) == 0 {
@@ -137,9 +137,9 @@ func tagRelativity(a, b []string) float64 {
 	return sum / float64(len(a)+len(b))
 }
 
-// DeriveTags 面判别词形（#193 前置：issue/上下文文本 → 面标签）。
+// DeriveTags 面判别形态（#193 前置：issue/上下文文本 → 面标签）。
 // 规则=关键词命中即归面：ui（界面/前端/布局/样式/丑…）优先，其次 docs（文档/描述/规则），
-// 缺省=engine。返回 tagSig 词形（裸 tag——find 查询词形兼容）。
+// 缺省=engine。返回 tagSig 形态（裸 tag——find 查询形态兼容）。
 func DeriveTags(text string) []string {
 	t := strings.ToLower(text)
 	var out []string
@@ -177,7 +177,7 @@ func hitRefs(ix *Index, q FindQuery, k int) []ChunkRef {
 	return out
 }
 
-// anchorTitle 锚行标题词形（空=回落 name；与 name 全等时省略——不重复占注入行宽）。
+// anchorTitle 锚行标题形态（空=回落 name；与 name 全等时省略——不重复占注入行宽）。
 func anchorTitle(d Doc) string {
 	if d.Title == "" || d.Title == d.Name {
 		return ""
@@ -185,7 +185,7 @@ func anchorTitle(d Doc) string {
 	return d.Title
 }
 
-// briefOf 简要描述截断（60 rune 上限——注入行宽有界；末尾截断词形 …）。
+// briefOf 简要描述截断（60 rune 上限——注入行宽有界；末尾截断形态 …）。
 func briefOf(digest string) string {
 	d := strings.TrimSpace(digest)
 	if d == "" {
@@ -218,7 +218,7 @@ func docTypeConcepts(ix *Index, docTypes []string, perType int) []ChunkRef {
 	return out
 }
 
-// ruleRefs ⑤ 规则文档检索：q=rule 命中且名字含 rule 族词形。
+// ruleRefs ⑤ 规则文档检索：q=rule 命中且名字含 rule 族形态。
 func ruleRefs(ix *Index, k int) []ChunkRef {
 	var out []ChunkRef
 	for _, r := range hitRefs(ix, FindQuery{Q: "rule ux doc eng", K: k * 3}, k*3) {
@@ -233,7 +233,7 @@ func ruleRefs(ix *Index, k int) []ChunkRef {
 	return out
 }
 
-// anchorWord 单锚注入词形（#208-B 三要素：id · title（score）——brief；全文用 context.find 调）。
+// anchorWord 单锚注入形态（#208-B 三要素：id · title（score）——brief；全文用 context.find 调）。
 func anchorWord(prefix string, c ChunkRef) string {
 	var b strings.Builder
 	if prefix != "" {
@@ -256,10 +256,10 @@ func anchorWord(prefix string, c ChunkRef) string {
 // buildPrompt 注入段拼装（确定性中文人话——执行 agent 直接可读）。
 func buildPrompt(p *Pack) string {
 	var b strings.Builder
-	b.WriteString("【装配上下文·ContextPack（RAG 检索，缓存词形 cacheKey=")
+	b.WriteString("【装配上下文·ContextPack（RAG 检索，缓存形态 cacheKey=")
 	b.WriteString(p.CacheKey)
 	b.WriteString("）·全文用 context.find 按查】\n")
-	// 行为规则随提示词下发（单一真相源=promptrule）：回答先过 ref 冲突判定，无冲突才落稿；
+	// 行为规则随提示词下发（单一真相源=promptrule）：回答先过 ref 冲突判定，无冲突才写入；
 	// bug 处置文档先行（R-DOC-12）——执行体处理 bug 报告同一顺序（#448）。
 	b.WriteString(promptrule.AnswerRefConflictRule())
 	b.WriteString(promptrule.BugFirstDocRule())
@@ -317,7 +317,7 @@ func buildPrompt(p *Pack) string {
 }
 
 // Assemble 一次装配（①③⑤检索 + ④记忆拼装 + ②缓存）。
-// ix=nil → Degraded 空包（不 panic 不编造）；memories 可 nil（无记忆账=降级词形）。
+// ix=nil → Degraded 空包（不 panic 不编造）；memories 可 nil（无记忆账=降级形态）。
 func Assemble(ix *Index, tags, docTypes []string, memories []MemoryItem, k int) *Pack {
 	if k <= 0 {
 		k = 8
@@ -329,7 +329,7 @@ func Assemble(ix *Index, tags, docTypes []string, memories []MemoryItem, k int) 
 		ver = ix.Version()
 	}
 	// #291 根因⑤：cacheKey 去时间化——旧键含记忆账尾（memTail=session_writeback 最新 At，
-	// ~4 分钟翻新一次），代内同输入的缓存键随每次记忆落账漂移→packCache 全失效（命中率为 0）。
+	// ~4 分钟翻新一次），代内同输入的缓存键随每次记忆入库漂移→packCache 全失效（命中率为 0）。
 	// 新键=tags#docTypes#ver：静态面+索引版本决定内容，时间分量不再进键（记忆内容变化由
 	// 索引 version 推进自然失效兜底；GeneratedAt 留痕保留装配时刻可审计）。
 	key := fmt.Sprintf("%s#%s#%d", strings.Join(tags, "|"), strings.Join(docTypes, "|"), ver)
@@ -343,7 +343,7 @@ func Assemble(ix *Index, tags, docTypes []string, memories []MemoryItem, k int) 
 		}
 	}
 	// 相关性复用（tag×tag 整体相关性 ≥ 阈值——静态面 tags 模糊匹配；动态面 docTypes/
-	// 索引版本全等才可比，串账红线）。命中=回填浅拷贝（CacheWhy 记复用词形，原包不动）。
+	// 索引版本全等才可比，串账红线）。命中=回填浅拷贝（CacheWhy 记复用形态，原包不动）。
 	th := CacheThreshold()
 	var best *cacheEntry
 	var bestRel float64
@@ -400,7 +400,7 @@ func RangeCacheEntries(f func() bool) {
 }
 
 // #294-4 装配命中率计数器（进程内原子账——生产不可观测的读面半边：cacheWhy 此前只落
-// 装配日志与 pack 词形，无 /v1 统计行=命中率修复效果无法用生产数据验证）。
+// 装配日志与 pack 形态，无 /v1 统计行=命中率修复效果无法用生产数据验证）。
 var (
 	ctxAssembleTotal atomic.Int64 // Assemble 总调用数
 	ctxHitExactTotal atomic.Int64 // hit:精确键复用
@@ -469,7 +469,7 @@ func (ix *Index) AnchorsByKind(kind string, k int) []ChunkRef {
 	return out
 }
 
-// splitKey "kind/scope/name" 词形拆解（缓存键拼装侧同源词形）。
+// splitKey "kind/scope/name" 形态拆解（缓存键拼装侧同源形态）。
 func splitKey(key string) (kind, scope, name string) {
 	parts := strings.SplitN(key, "/", 3)
 	switch len(parts) {

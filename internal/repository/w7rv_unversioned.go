@@ -1,7 +1,7 @@
 // w7rv_unversioned.go —— issue #104：SQLite 后端「出厂 rv=0 对象」首次写入能力。
 //
 // 既有 SQLiteRepo.applyWrite 的盲写守卫对「库内 rv>0 + 请求 rv=0」是正确的，
-// 但它把「库内 rv=0」（出厂即落库、未经历 create 的对象）也一并拒绝，
+// 但它把「库内 rv=0」（出厂即入库、未经历 create 的对象）也一并拒绝，
 // 而携带 rv=1 又会与库内 0 冲突——Scheme/builtin/default 因此无法 Apply。
 // 本文件不修改 applyWrite，另开一个**显式准入**的写能力：仅接受库内 rv=0 的
 // 对象做一次 0→1 更新，仍走同一张 doc/doc_history 表、同一套校验与 ops 双写。
@@ -141,7 +141,7 @@ ON CONFLICT (kind, scope, name) DO UPDATE SET
 	content=excluded.content, resource_version=excluded.resource_version, updated_at=excluded.updated_at`,
 		o.Kind, o.Scope, o.Name, string(out), newRV, stampNow()); err != nil {
 		_ = tx.Rollback()
-		return 0, "", fmt.Errorf("repository: docs DB 落库: %w", err)
+		return 0, "", fmt.Errorf("repository: docs DB 入库: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, "", fmt.Errorf("repository: docs DB 提交: %w", err)

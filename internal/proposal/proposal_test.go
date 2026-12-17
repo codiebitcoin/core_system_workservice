@@ -1,7 +1,7 @@
 // proposal_test.go —— 需求提案分流/派单面验收（v0.51 能力 B——concepts/proposal.md §4/§5 +
 // console-adoption.md §1.24 L52 判据的单测锚）：解析/状态翻转、批准派单（kind=proposal 行——
 // eventId 同源）、驳回不派单、高危分流 ApprovalNeeded 自产（source=core）、低危自动批准
-// （引擎自写 proposal:auto + granted 行 + 单环两拍无自激）、draft/landed 零动作。
+// （引擎自写 proposal:auto + granted 行 + 单环两轮无自激）、draft/landed 零动作。
 package proposal
 
 import (
@@ -244,9 +244,9 @@ func TestAutoApproveLowRisk(t *testing.T) {
 	defer cancel()
 	res := mustApplyProp(t, w, "probe-prop", StatusSubmitted, "low", 0)
 	if res.Action != "create" || res.RV != 1 {
-		t.Fatalf("提交落库: %+v", res)
+		t.Fatalf("提交入库: %+v", res)
 	}
-	// 单环两拍：提交落库（rv=1）→ 引擎自写批准（rv=2）→ 派单受理（rv=2，eventId=第二拍 DocApplied）。
+	// 单环两轮：提交入库（rv=1）→ 引擎自写批准（rv=2）→ 派单受理（rv=2，eventId=第二轮 DocApplied）。
 	waitFor(t, "自动批准派单", func() bool {
 		obj, err := w.repo.Get(context.Background(), "Proposal", "global", "probe-prop")
 		if err != nil {
@@ -258,7 +258,7 @@ func TestAutoApproveLowRisk(t *testing.T) {
 	rec := sink.last()
 	if rec.Action != "approved" || rec.RV != 2 || rec.EventID == "" ||
 		rec.EventID == res.Event.ID || rec.Priority != "low" {
-		t.Fatalf("自动批准派单（eventId=第二拍 DocApplied 同源）: %+v", rec)
+		t.Fatalf("自动批准派单（eventId=第二轮 DocApplied 同源）: %+v", rec)
 	}
 	// 判定账面：granted 行 judgedBy=引擎主体 fieldManager=proposal:auto。
 	rows, err := w.ops.QueryApprovals(opslog.ApprovalQuery{})

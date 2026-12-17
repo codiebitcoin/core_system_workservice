@@ -16,8 +16,8 @@
 // 程序化调用=回归红线）。围栏在人侧调用面（HTTP 网关/②段授权记忆/service 资格）按
 // Subject ∩ FencedSubject 判定——带主体的判定面才受收敛，无主体判定面沿用既有权威。
 //
-// 解耦：引擎不感知 Role 对象库（快照判定归 permission.System）；本件只做「scope 词形→
-// 收敛面域」的纯映射与词形判交（ Role 并集展开归 permission 包快照面），装配层把
+// 解耦：引擎不感知 Role 对象库（快照判定归 permission.System）；本件只做「scope 形态→
+// 收敛面域」的纯映射与形态判交（ Role 并集展开归 permission 包快照面），装配层把
 // FencedSubject 注入各判定面。
 package workflow
 
@@ -36,7 +36,7 @@ const SignalWFEdgesFenced = "WFEdgesFenced"
 // WFEdgesFenced 事件类型导出（scheme 注册面用词——未注册=零出账零翻转，注记仍留 run 行）。
 func WFEdgesFenced() string { return SignalWFEdgesFenced }
 
-// FenceDomain 收敛面域词形归一（路径形——与 permission.domainPath 同词汇表：
+// FenceDomain 收敛面域形态归一（路径形——与 permission.domainPath 同词汇表：
 // ""/builtin→global 全局面；<system>→systems/<system>；<system>/<instance>→实例路径形
 // systems/<s>/instances/<i>；已是路径形原样）。装配层把本域交给 Role 域比对（交集判定
 // 单点在 permission.System.CheckFenced——引擎不快照不展开 Role 并集）。
@@ -55,7 +55,7 @@ func FenceDomain(scope string) string {
 	}
 }
 
-// FenceNote 越围栏注记人话（history Note/事件 note 共用同一词形——可查注记不静默）。
+// FenceNote 越围栏注记人话（history Note/事件 note 共用同一形态——可查注记不静默）。
 func FenceNote(wf, scope string) string {
 	return "workflow 围栏（" + strings.TrimSpace(wf) + " scope=" + strings.TrimSpace(scope) +
 		"）收敛：越 scope 的授权条目不参与判定（#458 规则 24——上限只许收敛，无继承无创建人投影）"

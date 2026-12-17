@@ -37,7 +37,7 @@ var assembledQuestionsStore *agentquestions.Store
 
 // connectorQuestionAnswerer 实现 apiserver.AnswerPostFunc：把格式化答案经 CLI
 // `<binary> <backend>-reply --payload-file -` 投回 worker（拉模式已 settled 即返）。
-// 返回 (res, httpCode)——200=投递成功；4xx/5xx=失败词形（账面 MarkResumed false）。
+// 返回 (res, httpCode)——200=投递成功；4xx/5xx=失败形态（账面 MarkResumed false）。
 func connectorQuestionAnswerer(ctx context.Context, rec *agentquestions.Record, answers []agentquestions.AnswerItem, text string) (map[string]any, int) {
 	if rec == nil {
 		return map[string]any{"error": "提问账缺席"}, http.StatusBadRequest
@@ -50,7 +50,7 @@ func connectorQuestionAnswerer(ctx context.Context, rec *agentquestions.Record, 
 	})
 	backend := connectorBackendOf(rec.Connector)
 	if backend == "" {
-		return map[string]any{"error": "connector 词形无法解析 backend（connectops-agent-<backend>）"}, http.StatusUnprocessableEntity
+		return map[string]any{"error": "connector 形态无法解析 backend（connectops-agent-<backend>）"}, http.StatusUnprocessableEntity
 	}
 	out, err := invokeConnectorQuestionReply(ctx, rec.Connector, backend+"-reply", payload)
 	if err != nil {
@@ -64,7 +64,7 @@ func connectorQuestionAnswerer(ctx context.Context, rec *agentquestions.Record, 
 		Pending bool           `json:"pending,omitempty"`
 	}
 	if err := json.Unmarshal(out, &result); err != nil {
-		// 非 JSON 信封=CLI 版本旧（不含 reply 分支）——诚实失败词形，不假装已续行。
+		// 非 JSON 信封=CLI 版本旧（不含 reply 分支）——诚实失败形态，不假装已续行。
 		return map[string]any{"error": "worker reply 回执不可解析（CLI 版本不含问询通路？）"}, http.StatusBadGateway
 	}
 	if result.Pending {
@@ -81,7 +81,7 @@ func connectorQuestionAnswerer(ctx context.Context, rec *agentquestions.Record, 
 	return map[string]any{"ok": true, "worker": result.Result}, http.StatusOK
 }
 
-// connectorBackendOf connectops-agent-<backend> → backend（其余词形=空串不可投递）。
+// connectorBackendOf connectops-agent-<backend> → backend（其余形态=空串不可投递）。
 func connectorBackendOf(connector string) string {
 	name := strings.TrimSpace(connector)
 	if rest, ok := strings.CutPrefix(name, "connectops-agent-"); ok && rest != "" &&

@@ -1,10 +1,10 @@
-// session_raw_archive.go —— #276 service/agent 原始会话对话 raw 落稿 + git commit 关联提取。
+// session_raw_archive.go —— #276 service/agent 原始会话对话 raw 写入 + git commit 关联提取。
 //
 // 原则（2026-12-05 用户令）：
-//   - 执行面改动了什么，`.agent` / dsh 里的 session 对话要作为原始 raw 落稿保存（不摘要、不加工），
+//   - 执行面改动了什么，`.agent` / dsh 里的 session 对话要作为原始 raw 写入保存（不摘要、不加工），
 //     存 docs DB（kind=SessionLog, scope=global, name=session-raw-run<N>-<node>），从 run 视图可展开；
-//   - 无论会话完成还是失败退出都落稿（失败会话的原始对话往往是最关键的排障证据）；
-//   - 同拍提取分支真实 commit（sha + message + files + GitHub URL）挂入 run.relations.commits。
+//   - 无论会话完成还是失败退出都写入（失败会话的原始对话往往是最关键的排障证据）；
+//   - 同轮提取分支真实 commit（sha + message + files + GitHub URL）挂入 run.relations.commits。
 package main
 
 import (
@@ -27,10 +27,10 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// rawSessionMaxBytes 单条原始对话落稿上限（4MB——常规会话 20KB~500KB 全量原样保留，仅防异常巨文件打爆 SQLite）。
+// rawSessionMaxBytes 单条原始对话写入上限（4MB——常规会话 20KB~500KB 全量原样保留，仅防异常巨文件打爆 SQLite）。
 const rawSessionMaxBytes = 4 << 20
 
-// sessionRawDocName 原始会话落稿对象名（同 run 同节点幂等锚）。
+// sessionRawDocName 原始会话写入对象名（同 run 同节点幂等锚）。
 func sessionRawDocName(runN int64, node string) string {
 	var b strings.Builder
 	for _, r := range strings.ToLower(strings.TrimSpace(node)) {
@@ -47,10 +47,10 @@ func sessionRawDocName(runN int64, node string) string {
 	return fmt.Sprintf("session-raw-run%d-%s", runN, slug)
 }
 
-// sessionTranscriptUncapturedPrefix #312 显式未捕获词形。
+// sessionTranscriptUncapturedPrefix #312 显式未捕获形态。
 const sessionTranscriptUncapturedPrefix = "transcript 未捕获（原因："
 
-// serviceSessionTag 宿主 service-session.mjs 同词形 tag（wf_run_node，非法字符→下划线）。
+// serviceSessionTag 宿主 service-session.mjs 同形态 tag（wf_run_node，非法字符→下划线）。
 // 宿主侧据此落 service-<tag>.log 与 service-<tag>.session.jsonl.zstd（#312 会话侧车）。
 func serviceSessionTag(spawnRec workflow.ServiceSpawnRecord) string {
 	raw := fmt.Sprintf("%s_%d_%s", spawnRec.Workflow, spawnRec.Run, spawnRec.Node)
@@ -75,7 +75,7 @@ func sessionTranscriptSidecarPath(spawnRec workflow.ServiceSpawnRecord) string {
 	return filepath.Join(home, "logs", "service-"+serviceSessionTag(spawnRec)+".session.jsonl.zstd")
 }
 
-// sessionPromptPath 首轮 prompt 落盘路径（service-session.mjs writeFileSync 同词形）。
+// sessionPromptPath 首轮 prompt 落盘路径（service-session.mjs writeFileSync 同形态）。
 func sessionPromptPath(spawnRec workflow.ServiceSpawnRecord) string {
 	home, err := os.UserHomeDir()
 	if err != nil || strings.TrimSpace(home) == "" {
@@ -171,7 +171,7 @@ func dshTranscriptAndReply(spawnRec workflow.ServiceSpawnRecord, sessionID strin
 			}
 		}
 		if strings.TrimSpace(tr) == "" {
-			lastNote = sessionTranscriptUncapturedPrefix + "侧车 jsonl 无 user/assistant 消息词形 " + p + "）"
+			lastNote = sessionTranscriptUncapturedPrefix + "侧车 jsonl 无 user/assistant 消息形态 " + p + "）"
 			continue
 		}
 		return p, tr, "", reply
@@ -184,7 +184,7 @@ func dshTranscriptAndReply(spawnRec workflow.ServiceSpawnRecord, sessionID strin
 
 // sessionDshStoreCandidates 真实 session-* 锚在 dsh 会话存储里的直读候选（#331 兜底）。
 // 布局=<home>/.dsh/sessions/<slug>/<sid>/session.v4.jsonl.zstd（slug 由 cwd 派生，不可猜
-// 故 Glob 一层）；sid 仅作目录名，词形校验防路径穿越（只认 [A-Za-z0-9._-]）。
+// 故 Glob 一层）；sid 仅作目录名，形态校验防路径穿越（只认 [A-Za-z0-9._-]）。
 func sessionDshStoreCandidates(sessionID string) []string {
 	home, err := os.UserHomeDir()
 	if err != nil || strings.TrimSpace(home) == "" {
@@ -219,7 +219,7 @@ func zstdDecodeBounded(data []byte) ([]byte, error) {
 	return out, nil
 }
 
-// dshEventLine 侧车 jsonl 行的最小解析面（只取 transcript 需要的词形，不猜其余）。
+// dshEventLine 侧车 jsonl 行的最小解析面（只取 transcript 需要的形态，不猜其余）。
 type dshEventLine struct {
 	Type string `json:"type"`
 	ID   string `json:"id"`
@@ -243,7 +243,7 @@ type dshEventLine struct {
 }
 
 // extractDshSessionTranscript 从 dsh 会话导出 jsonl 抽 prompt/response 对（原文直取，不摘要）：
-// user/message→【user】；assistant/message 的 reasoning/text/tool-call 分词形落行。
+// user/message→【user】；assistant/message 的 reasoning/text/tool-call 分形态落行。
 func extractDshSessionTranscript(jsonl []byte) string {
 	transcript, _ := extractDshConversation(jsonl)
 	return transcript
@@ -419,7 +419,7 @@ type sessionLogDocRef struct {
 	Role  string `yaml:"role,omitempty"`
 }
 
-// sessionLogRefs #333 SessionLog 落稿时写入的结构化 ref 面（前端直接渲染关联区，不再从名字里猜 run 号）。
+// sessionLogRefs #333 SessionLog 写入时写入的结构化 ref 面（前端直接渲染关联区，不再从名字里猜 run 号）。
 type sessionLogRefs struct {
 	Run      int64                 `yaml:"run,omitempty"`
 	Workflow string                `yaml:"workflow,omitempty"`
@@ -440,7 +440,7 @@ func buildSessionLogRefs(docName string, run workflow.RunRecord, spawnRec workfl
 		Node:     strings.TrimSpace(spawnRec.Node),
 		Phase:    strings.TrimSpace(spawnRec.Phase),
 		Involved: strings.TrimSpace(run.Involved),
-		// #359：run 任务名随落稿入档——会话页标题直接带人读任务名，不再只读「节点 · run #N」。
+		// #359：run 任务名随写入归档——会话页标题直接带人读任务名，不再只读「节点 · run #N」。
 		Title: strings.TrimSpace(run.Title),
 	}
 	if refs.Phase == "" {
@@ -527,7 +527,7 @@ func buildSessionLogRefs(docName string, run workflow.RunRecord, spawnRec workfl
 	return refs
 }
 
-// sessionLogStatusOf 从 spawnRec.Status 映射会话终态词形（#333：终态默认只读禁 AI 修改）。
+// sessionLogStatusOf 从 spawnRec.Status 映射会话终态形态（#333：终态默认只读禁 AI 修改）。
 func sessionLogStatusOf(spawnRec workflow.ServiceSpawnRecord) string {
 	switch strings.ToLower(strings.TrimSpace(string(spawnRec.Status))) {
 	case "completed", "done", "succeeded":
@@ -537,7 +537,7 @@ func sessionLogStatusOf(spawnRec workflow.ServiceSpawnRecord) string {
 	case "running", "dispatched":
 		return "running"
 	default:
-		return "ended" // 落稿动作发生在会话退出后，未显式带态按已结束记
+		return "ended" // 写入动作发生在会话退出后，未显式带态按已结束记
 	}
 }
 
@@ -664,19 +664,19 @@ func (s dshAgentSession) Conversation() (workflow.AgentConversation, error) {
 		TranscriptPath: path, Transcript: transcript, Reply: reply, TranscriptNote: note, Raw: string(raw)}, nil
 }
 
-// archiveServiceSessionRaw 把 service 会话原始对话落稿为 SessionLog 并回写 run.rawSessions（无回执附带字段的兼容入口）。
+// archiveServiceSessionRaw 把 service 会话原始对话写入为 SessionLog 并回写 run.rawSessions（无回执附带字段的兼容入口）。
 // #312：pid 锚（宿主未回 sessionId）也必须有正文——transcript（dsh 会话侧车解码）/prompt/宿主
-// 日志任一在场即落 raw；全缺仍落稿并带显式「transcript 未捕获（原因）」词形，不再静默缺席。
-// #333：落稿时同时写入结构化 spec.refs（run/workflow/node/phase/involved/issue/commits/docs）
+// 日志任一在场即落 raw；全缺仍写入并带显式「transcript 未捕获（原因）」形态，不再静默缺席。
+// #333：写入时同时写入结构化 spec.refs（run/workflow/node/phase/involved/issue/commits/docs）
 // 与 spec.status（completed/failed/ended），供会话页直接格式化展示与跳转。
 func (b *serviceSpawnBridge) archiveServiceSessionRaw(run workflow.RunRecord, spawnRec workflow.ServiceSpawnRecord, sessionID string) {
 	b.archiveServiceSessionRawWithReceipt(run, spawnRec, sessionID, workflow.TriggerRecord{})
 }
 
-// archiveServiceSessionRawWithReceipt 把 service 会话原始对话落稿为 SessionLog、回写 run.rawSessions，
-// 并同步落一条 service-session 类型的 LLM 透明快照（#331：prompt + 回复/transcript 或显式未捕获词形）。
-// #312/#331：所有 service 会话锚（真实 session-* 与 pid:*）均捕获正文；全缺仍落稿并带显式
-// 「transcript 未捕获（原因）」词形，不再静默缺席。
+// archiveServiceSessionRawWithReceipt 把 service 会话原始对话写入为 SessionLog、回写 run.rawSessions，
+// 并同步落一条 service-session 类型的 LLM 透明快照（#331：prompt + 回复/transcript 或显式未捕获形态）。
+// #312/#331：所有 service 会话锚（真实 session-* 与 pid:*）均捕获正文；全缺仍写入并带显式
+// 「transcript 未捕获（原因）」形态，不再静默缺席。
 func (b *serviceSpawnBridge) archiveServiceSessionRawWithReceipt(run workflow.RunRecord, spawnRec workflow.ServiceSpawnRecord, sessionID string, rec workflow.TriggerRecord) (replyText string) {
 	if b == nil || b.repo == nil || run.Run <= 0 {
 		return

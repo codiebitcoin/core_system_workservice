@@ -12,7 +12,7 @@
  *   B2：草稿产物「去审批」携带 draftKey 锚直达 approvalDetail；该锚经 parseHash 解码后
  *       被 findApprovalItem 精确命中（不再是裸跳 approvals 清单吃旧快照）；草稿与挂起 run
  *       同清单（pendingItems 同源）。
- *   B3：版本漂移黄条词形在场 + 一键重建通路脚本在场（部署闭环由 deploy 链出账）。
+ *   B3：版本漂移黄条形态在场 + 一键重建通路脚本在场（部署闭环由 deploy 链出账）。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -89,7 +89,7 @@ test('#452 B2 草稿锚经 parseHash 解码后被 approvalDetail 精确命中（
 test('#452 B3 版本不一致黄条在场 + 一键重建脚本在场（部署闭环由 deploy 链出账）', () => {
   const mainSrc = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.match(mainSrc, /versionDrift\(build, runtime\)/, '构建 commit 与运行 commit 比对在场');
-  assert.match(mainSrc, /版本不一致——部署未对齐/, '黄条词形在场（不静默）');
+  assert.match(mainSrc, /版本不一致——部署未对齐/, '黄条形态在场（不静默）');
   const deployDoc = readFileSync(new URL('../DEPLOY_SYNC.md', import.meta.url), 'utf8');
   assert.match(deployDoc, /rebuild-console\.sh/, '一键重建脚本在册（§6.3）');
   assert.match(deployDoc, /bump-console-pin\.sh/, 'pin 跟随脚本在册（§6.2）');

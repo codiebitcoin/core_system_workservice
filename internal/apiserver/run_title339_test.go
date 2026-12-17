@@ -1,6 +1,6 @@
 // run_title339_test.go —— issue #339 run 任务名读面验收：
 //   - slim 投影（runsStorePayloadSlimWith/before）恒带轻键 title；
-//   - 全量词形（runsPayloadWith）带 title+titleSource；
+//   - 全量形态（runsPayloadWith）带 title+titleSource；
 //   - POST /v1/workflows/runs/{run}/title 人工重命名端到端（manual 标记 + 引擎写穿透）。
 package apiserver
 
@@ -43,7 +43,7 @@ func Test339FullPayloadCarriesTitleSource(t *testing.T) {
 	p := runsPayloadWith(workflow.RunState{Runs: []workflow.RunRecord{r}}, nil)
 	item := p["runs"].([]map[string]any)[0]
 	if item["title"] != "修复审批链路" || item["titleSource"] != "manual" {
-		t.Fatalf("全量词形缺 title/titleSource: %v %v", item["title"], item["titleSource"])
+		t.Fatalf("全量形态缺 title/titleSource: %v %v", item["title"], item["titleSource"])
 	}
 	// 瘦裁降级路（slimRunsPayload）不裁 title。
 	hot := runsPayloadWith(workflow.RunState{Runs: []workflow.RunRecord{r}}, nil)
@@ -78,11 +78,11 @@ func Test339RenameTitleEndpoint(t *testing.T) {
 	var body map[string]any
 	_ = json.NewDecoder(res.Body).Decode(&body)
 	if body["title"] != "手工任务名" || body["titleSource"] != "manual" {
-		t.Fatalf("rename 响应词形不符: %v", body)
+		t.Fatalf("rename 响应形态不符: %v", body)
 	}
 	rec := rl.State().Runs[0]
 	if rec.Title != "手工任务名" || rec.TitleSource != "manual" {
-		t.Fatalf("引擎词形未落 manual: %q %q", rec.Title, rec.TitleSource)
+		t.Fatalf("引擎形态未落 manual: %q %q", rec.Title, rec.TitleSource)
 	}
 	// 空名=400；不在册 run=404。
 	req2, _ := http.NewRequest(http.MethodPost, ts.URL+"/v1/workflows/runs/"+itoa339(runNo)+"/title",

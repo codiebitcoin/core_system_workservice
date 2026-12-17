@@ -24,7 +24,7 @@ const read = (f) => readFileSync(SRC + f, 'utf8');
 
 /* ---------- ① 各屏高优声明 ---------- */
 
-test('R-UX-11 ①：重灾屏声明自己的高优信息（词形在场+锚登记）', () => {
+test('R-UX-11 ①：重灾屏声明自己的高优信息（形态在场+锚登记）', () => {
   for (const s of ['events', 'approvals', 'audit']) {
     const p = priorityOf(s);
     assert.ok(p, s + ' 必须有高优声明');
@@ -37,7 +37,7 @@ test('R-UX-11 ①：重灾屏声明自己的高优信息（词形在场+锚登�
   assert.equal(priorityZoneCls('events'), ' prio-zone', '登记屏容器获得高优 class');
 });
 
-test('#160：welcome 屏零功能 tips（#115/#138/#143 同族——纪律文案不上屏）', () => {
+test('#160：welcome 屏零功能 tips（#115/#138/#143 同族——纪律文案不展示）', () => {
   assert.equal(priorityOf('welcome'), null, 'welcome 不再声明功能 tips');
   assert.equal(priorityNoteHtml('welcome'), '', 'welcome 屏头声明条零命中');
   const ux = read('core/ux11.js');
@@ -184,7 +184,7 @@ test('R-UX-11 ④：kind/事件/相位 → 人话（词典机读断言——CI �
   assert.equal(hasHumanWord('CustomKind'), false);
 });
 
-test('R-UX-11 ④：主标题恒人话、原名降次级徽章（kindBadge 词形范式）', () => {
+test('R-UX-11 ④：主标题恒人话、原名降次级徽章（kindBadge 形态范式）', () => {
   const html = kindBadge('ServiceDesc');
   assert.match(html, /服务说明/, '主词人话');
   assert.match(html, /hw-orig[^>]*>ServiceDesc</, '原名降次级徽章');

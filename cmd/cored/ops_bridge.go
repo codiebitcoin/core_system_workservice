@@ -52,7 +52,7 @@ type opsRunBridge struct {
 	providerOfConnector func(connector string) (string, int64, bool)
 	logf                func(string, ...any)
 	// codeRepos --code-repo name=path 本地检出映射（#341 参数缺口：repo-push 的 dir
-	// 解析源——声明面/involved 都不带检出位置，映射缺席=显式缺口词形保留，不猜测路径）。
+	// 解析源——声明面/involved 都不带检出位置，映射缺席=显式缺口形态保留，不猜测路径）。
 	codeRepos map[string]string
 }
 
@@ -101,20 +101,20 @@ func (b *opsRunBridge) RunOp(run workflow.RunRecord, node workflow.NodeView) {
 	}
 	// #341 参数缺口上卷：repo-push 的 dir（本地检出）与 number（issue 号）节点声明不带——
 	// dir 从 --code-repo 映射按 repo 名解析；number 从链锚（Relations/issues → involved #n
-	// 词形 → SubRuns 数值 itemKey）解析。解析不到=保持缺席（连接器原样报显式缺口，不猜测）。
+	// 形态 → SubRuns 数值 itemKey）解析。解析不到=保持缺席（连接器原样报显式缺口，不猜测）。
 	if node.Op == "repo-push" {
 		b.resolvePushParams(run, params)
 	}
-	// 子链 worktree 精化（2026-11-28 批量 fan-out——子 run 的改动在 worktrees/issue-<N>，
+	// 子流程 worktree 精化（2026-11-28 批量 fan-out——子 run 的改动在 worktrees/issue-<N>，
 	// 审计目标若沿用声明值=审的是干净基线假通过）：子 run 且目标目录在册 → target 精化到
-	// 子链 worktree。worktree 缺席=**无改动可审**（#231 实证：run 1052/1054 的 dev 会话没建
-	// worktree，审计沿声明 target 落在干净基线上照样"通过"→ 假验收→ issue 回评了却零 commit，
-	// 循环空转）。fix 项无 worktree 一律显式失败（缺口可见），不拿基线冒充实测。
+	// 子流程 worktree。worktree 缺席=**无改动可审**（#231 实证：run 1052/1054 的 dev 会话没建
+	// worktree，审计沿声明 target 落在干净基线上照样"通过"→ 假验收→ issue 回帖了却零 commit，
+	// 循环空运行）。fix 项无 worktree 一律显式失败（缺口可见），不拿基线谎称实测。
 	if run.ParentRun > 0 && node.Op == "audit" && b.memo != nil {
 		if m := b.memo.GetMap(run.Run, "planItem"); m != nil {
 			if key, _ := m["key"].(string); key != "" {
 				if target, _ := params["target"].(string); target != "" {
-					// #291 根因④：worktree 词形走单点（整型键=issue-<N> 既有词形零翻转；
+					// #291 根因④：worktree 形态走单点（整型键=issue-<N> 既有形态零翻转；
 					// ref:* 伪键=ref-<消毒键>——此前写死 issue-<key> 对非整型键不可能落地）。
 					wt := target + "/" + worktreeWordForm(key)
 					if _, err := os.Stat(wt); err == nil {
@@ -122,7 +122,7 @@ func (b *opsRunBridge) RunOp(run workflow.RunRecord, node workflow.NodeView) {
 					} else if action, _ := m["action"].(string); action == "fix" {
 						// #259：零改动是确定性错误——重试只会重复同一条。直接终态（不落
 						// connectops-retry 15min 梯子），父 join 按失败如实计。
-						b.fatal(run, node, params, "无 worktree=无改动可审（issue "+key+" fix 项未建分支/提交，审计拒绝在基线上冒充通过）")
+						b.fatal(run, node, params, "无 worktree=无改动可审（issue "+key+" fix 项未建分支/提交，审计拒绝在基线上谎称通过）")
 						return
 					}
 				}
@@ -130,18 +130,18 @@ func (b *opsRunBridge) RunOp(run workflow.RunRecord, node workflow.NodeView) {
 		}
 	}
 	// repo-push 并发分支合并分诊（issue #48）：逐支 worktree 内 rebase 基线 → 单支 only
-	// 交连接器合并；冲突支 defer（回评带冲突摘要、issue 保持 open），其余照常 merge+push。
+	// 交连接器合并；冲突支 defer（回帖带冲突摘要、issue 保持 open），其余照常 merge+push。
 	// 原「整批一次 Invoke、首支冲突整批中止」=单冲突挂死全批（run 182 实证）——在此收口。
-	// 未接管（无子链锚定分支/缺 dir）=照旧单次 Invoke 路径，零翻转。
+	// 未接管（无子流程锚定分支/缺 dir）=照旧单次 Invoke 路径，零翻转。
 	if node.Op == "repo-push" {
 		// #48 分诊需要老式注册表连接器实例（rebase→逐支合并）；三通道连接器不在册=降级普通 Invoke 路径。
 		if c, ok := connectors.LookupOpsConnector(node.Connector); ok && b.repoPushBatch(run, node, params, c) {
 			return
 		}
 	}
-	// 回评 body 增富（2026-11-28 用户令「不做也有反馈。为什么不做」——声明 body=模板句，
-	// 执行事实随 run 上下文增富：defer 项带为什么不做/fix 项带下发事实。零编造：只写账面
-	// 有的词形，无账=原样发模板句）。#216：簇项逐 issue 各发一条 issue-comment（不是只回簇头）。
+	// 回帖 body 增富（2026-11-28 用户令「不做也有反馈。不做原因」——声明 body=模板句，
+	// 执行事实随 run 上下文增富：defer 项带不做原因/fix 项带下发事实。零编造：只写账面
+	// 有的形态，无账=原样发模板句）。#216：簇项逐 issue 各发一条 issue-comment（不是只回簇头）。
 	paramSets := []map[string]any{params}
 	if node.Op == "issue-comment" {
 		if ts := b.clusterIssueCommentParams(run, params); len(ts) > 0 {
@@ -169,10 +169,10 @@ func (b *opsRunBridge) RunOp(run workflow.RunRecord, node workflow.NodeView) {
 		results = append(results, res)
 	}
 	// 修完验证通过 → issue 主动关闭（2026-12-01 用户令「修完验证通过了 issue 主动关闭」；
-	// 旧裁决「只回评留痕保持 open」作废）：子链走 fix 路径（Verifying --advance--> Feedback =
-	// 验收已过）时，回评成功后同拍补一次 issue-close，issue 正式关闭（state=closed，
+	// 旧裁决「只回帖留痕保持 open」作废）：子流程走 fix 路径（Verifying --advance--> Feedback =
+	// 验收已过）时，回帖成功后同轮补一次 issue-close，issue 正式关闭（state=closed，
 	// state_reason 缺省 completed）；defer 路径（Planning --defer--> Feedback，从未进
-	// Verifying）只回评不关——留 open 待裁。关闭失败不回滚回评：失败行显式留痕（缺口可见）。
+	// Verifying）只回帖不关——留 open 待裁。关闭失败不回滚回帖：失败行显式留痕（缺口可见）。
 	if node.Op == "issue-comment" && fixPathVerified(run) {
 		b.closeIssuesAfterFeedback(ctx, dispatch, node, paramSets, run.Run)
 	}
@@ -200,13 +200,13 @@ func (b *opsRunBridge) RunOp(run workflow.RunRecord, node workflow.NodeView) {
 		// #360 deploy 事实产源半边：本批合并 commit 触碰运行时面 → GhDeployEvent 自产
 		// （needs-deploy 挂起项的解除证据；judge 读 runs 投影消费）。
 		b.reportDeployEvent(run, params)
-		// #372 自动升级派发（触发面 A）：合并 commit 触碰运行时行为面 → 同拍派发独立升级
-		// 执行件（构建→换装→READY→版本实证→失败回滚；CORE_SYSTEM_SELF_UPGRADE=on 装配
+		// #372 自动升级派发（触发面 A）：合并 commit 触碰运行时行为面 → 同轮派发独立升级
+		// 执行件（构建→替换部署→READY→版本实证→失败回滚；CORE_SYSTEM_SELF_UPGRADE=on 装配
 		// 才动作——缺省零翻转既有部署面零变化；flock 单飞+冷却窗双层防抖不堆单）。
 		maybeDispatchSelfUpgradeAfterPush(b, run)
 	}
-	// repo-push 成功后的关闭对账（2026-12-01 最后一脚）：子链在 Feedback 阶段关闭时，本批
-	// 分支还没合并（repo-push 在父链 Releasing 才跑）——merge 闸正确拦住不留假关；合并完成后
+	// repo-push 成功后的关闭对账（2026-12-01 最后一脚）：子流程在 Feedback 阶段关闭时，本批
+	// 分支还没合并（repo-push 在父流程 Releasing 才跑）——merge 闸正确拦住不留假关；合并完成后
 	// 必须回头把已上 main 的 issue 真关掉，否则会永远停在 open（run 1067 实证：#185/#224/#230
 	// 的 commit 已 merge 进 main，却因关闭时机早于合并而全部未关）。
 	if node.Op == "repo-push" {
@@ -220,13 +220,13 @@ func (b *opsRunBridge) RunOp(run workflow.RunRecord, node workflow.NodeView) {
 	// 调用点断开（函数保留作证据/重审参考，永不调用）；已沉淀条目由启动面 DisableProviderCache 标 stale。
 	note := truncateNote(string(res))
 	if len(results) > 1 {
-		note = fmt.Sprintf("逐 issue 回评 %d 条完成", len(results))
+		note = fmt.Sprintf("逐 issue 回帖 %d 条完成", len(results))
 	}
 	b.done(run, note, true, opsDecision(res))
 }
 
 // invokeOp 单次 op 调用（三通道分派 + ConnectorScheme 契约对账——RunOp 的单发/逐 issue
-// 回评多发放共用；失败原样返回由调用方 done(false) 显式留挂起）。
+// 回帖多发放共用；失败原样返回由调用方 done(false) 显式留挂起）。
 func (b *opsRunBridge) invokeOp(ctx context.Context, dispatch string, node workflow.NodeView, params map[string]any) ([]byte, error) {
 	contract := b.schemeFor(ctx, node)
 	raw, err := json.Marshal(params)
@@ -320,10 +320,10 @@ func (b *opsRunBridge) invokeOp(ctx context.Context, dispatch string, node workf
 	return res, nil
 }
 
-// fixPathVerified 子链是否走完 fix 路径的验收（进入过 Verifying 且最终到达 Feedback）。
+// fixPathVerified 子流程是否走完 fix 路径的验收（进入过 Verifying 且最终到达 Feedback）。
 // 判据取 run history 实际轨迹（不取声明表）：verify 通过后默认 Verifying --advance--> Feedback，
-// 走发版支线则是 Verifying→Deploying→Delivering→Feedback——两条都算验收已过（#226 验收：
-// 子链 converged + verify 通过即 close，不因是否发版而漏关）。verify 失败走 retry-develop 回
+// 走发版分支则是 Verifying→Deploying→Delivering→Feedback——两条都算验收已过（#226 验收：
+// 子流程 converged + verify 通过即 close，不因是否发版而漏关）。verify 失败走 retry-develop 回
 // Executing 或整链 failed 时不会到达 Feedback；defer 项从 Planning 直达 Feedback，轨迹里无
 // Verifying 相位——两条路在轨迹上天然可分，不需要额外决策载荷键。
 func fixPathVerified(run workflow.RunRecord) bool {
@@ -382,8 +382,8 @@ func (b *opsRunBridge) issueFixCommitOnMain(repoName string, num int64) (string,
 	return "", ""
 }
 
-// closeLandedAfterPush repo-push 成功后按子链 issue 对账关闭：只关 origin/main 上确有修复
-// 提交的（worktree 已被清理，取证改走 main 日志）。这是「子链回评早于合并」之后必须补的一脚
+// closeLandedAfterPush repo-push 成功后按子流程 issue 对账关闭：只关 origin/main 上确有修复
+// 提交的（worktree 已被清理，取证改走 main 日志）。这是「子流程回帖早于合并」之后必须补的一脚
 // （run 1067/1073 实证：#185/#224/#230/#146/#158/#172 均已 merge 进 main 却仍 open）。
 func (b *opsRunBridge) closeLandedAfterPush(ctx context.Context, dispatch string, node workflow.NodeView, run workflow.RunRecord) {
 	logf := b.logf
@@ -395,8 +395,8 @@ func (b *opsRunBridge) closeLandedAfterPush(ctx context.Context, dispatch string
 		return
 	}
 	// #360 close-on-merge 分型对账闸：运行时面修复（commit 触碰
-	// internal/workflow|cmd/cored|web/src）在产线无换装实证（GhDeployEvent 锚定该 commit）
-	// 时不关——回评 needs-deploy 待办词形并打标签，保持 open 转 deploy 待办；deploy 实证
+	// internal/workflow|cmd/cored|web/src）在产线无替换部署实证（GhDeployEvent 锚定该 commit）
+	// 时不关——回帖 needs-deploy 待办形态并打标签，保持 open 转 deploy 待办；deploy 实证
 	// 到位或纯仓内产物（文档/测试）走原关闭路（#259 对账现状保留）。与 judge 侧同一判据
 	// 单点（approvaldiff.DeployEvidenceFor/NeedsDeployByFiles），双路径零分叉。
 	runtimeDeployPending := false
@@ -420,21 +420,21 @@ func (b *opsRunBridge) closeLandedAfterPush(ctx context.Context, dispatch string
 			logf("ops 桥 推送后关闭跳过（run=%d issue=%s#%d）：origin/main 无修复提交", run.Run, repoBase, num)
 			continue
 		}
-		// #360 分型闸：运行时面修复且无 deploy 实证 → 回评待办+打标签，保持 open。
+		// #360 分型闸：运行时面修复且无 deploy 实证 → 回帖待办+打标签，保持 open。
 		// #360 ②③（close 前置校验）：实证单点 DeployEvidence360——runs 投影 deploy 事件或
-		// 产线版本（本进程 buildCommit，与 GET /v1/version 同源）任一命中 → 先回评实证词形
+		// 产线版本（本进程 buildCommit，与 GET /v1/version 同源）任一命中 → 先回帖实证形态
 		// 再走关闭路；全缺席 → needs-deploy 挂起。
 		if touched, checked := approvaldiff.CommitTouchesRuntimeFaces(ctx, repoBase, sha); checked && touched {
 			if ok, note := approvaldiff.DeployEvidence360(ctx, repoBase, sha, buildCommit, b.runs); ok {
 				commenter := node
 				commenter.Op = "issue-comment"
 				if _, err := b.invokeOp(ctx, dispatch, commenter, map[string]any{"repo": repoBase, "number": num, "body": note}); err != nil {
-					logf("ops 桥 deploy 实证回评失败（run=%d issue=%s#%d，缺口留痕）: %v", run.Run, repoBase, num, err)
+					logf("ops 桥 deploy 实证回帖失败（run=%d issue=%s#%d，缺口留痕）: %v", run.Run, repoBase, num, err)
 				}
-				logf("ops 桥 推送后关闭（run=%d issue=%s#%d commit=%s %s）：产线版本/deploy 实证在册——回评实证后关闭", run.Run, repoBase, num, sha, truncateNote(subj))
+				logf("ops 桥 推送后关闭（run=%d issue=%s#%d commit=%s %s）：产线版本/deploy 实证在册——回帖实证后关闭", run.Run, repoBase, num, sha, truncateNote(subj))
 			} else if covered, vchecked := approvaldiff.VersionCoversFix(ctx, repoBase, buildCommit, sha); vchecked && covered {
-				// #366 兜底半边：GhDeployEvent 丢拍/漏发但产线 buildCommit（与 GET /v1/version
-				// 同源）已越过修复 commit=换装事实在册——按 #360 ②③同词形回评实证后关闭
+				// #366 兜底半边：GhDeployEvent 丢轮/漏发但产线 buildCommit（与 GET /v1/version
+				// 同源）已越过修复 commit=替换部署事实在册——按 #360 ②③同形态回帖实证后关闭
 				// （VersionCoversFix 的 prodCommit=本进程 buildCommit，非自证：本桥就是
 				// repo-push 进程读面，与 deploy 事件同一事实域）。
 				commenter := node
@@ -442,18 +442,18 @@ func (b *opsRunBridge) closeLandedAfterPush(ctx context.Context, dispatch string
 				note := "【deploy-evidence】产线版本实证（#360 close-on-merge 分型）：产线 cored commit=" +
 					buildCommit + " 已含修复 commit=" + sha + "（证据=version-probe）——运行时面修复已上产线，issue 关闭。"
 				if _, err := b.invokeOp(ctx, dispatch, commenter, map[string]any{"repo": repoBase, "number": num, "body": note}); err != nil {
-					logf("ops 桥 version-probe 实证回评失败（run=%d issue=%s#%d，缺口留痕）: %v", run.Run, repoBase, num, err)
+					logf("ops 桥 version-probe 实证回帖失败（run=%d issue=%s#%d，缺口留痕）: %v", run.Run, repoBase, num, err)
 				}
-				logf("ops 桥 推送后关闭（run=%d issue=%s#%d commit=%s %s）：产线 buildCommit 实证覆盖（version-probe，#366 兜底）——回评实证后关闭", run.Run, repoBase, num, sha, truncateNote(subj))
+				logf("ops 桥 推送后关闭（run=%d issue=%s#%d commit=%s %s）：产线 buildCommit 实证覆盖（version-probe，#366 兜底）——回帖实证后关闭", run.Run, repoBase, num, sha, truncateNote(subj))
 			} else {
 				body := "【needs-deploy】修复 commit=" + sha + " 已并入 origin/main，但触碰运行时行为面" +
 					"（internal/workflow|cmd/cored|web/src）——merge≠deploy，产线未跑上新代码不关 issue" +
-					"（#360 close-on-merge 分型）。待产线换装+重启实证（deploy 事件锚定该 commit，" +
-					"/v1/version 与之对齐）后下一拍自动回评并关闭。"
+					"（#360 close-on-merge 分型）。待产线替换部署+重启实证（deploy 事件锚定该 commit，" +
+					"/v1/version 与之对齐）后下一轮自动回帖并关闭。"
 				commenter := node
 				commenter.Op = "issue-comment"
 				if _, err := b.invokeOp(ctx, dispatch, commenter, map[string]any{"repo": repoBase, "number": num, "body": body}); err != nil {
-					logf("ops 桥 needs-deploy 回评失败（run=%d issue=%s#%d，缺口留痕）: %v", run.Run, repoBase, num, err)
+					logf("ops 桥 needs-deploy 回帖失败（run=%d issue=%s#%d，缺口留痕）: %v", run.Run, repoBase, num, err)
 				}
 				labeler := node
 				labeler.Op = "issue-label"
@@ -471,14 +471,14 @@ func (b *opsRunBridge) closeLandedAfterPush(ctx context.Context, dispatch string
 		}
 		logf("ops 桥 推送后关闭完成（run=%d issue=%s#%d commit=%s %s）", run.Run, repoBase, num, sha, truncateNote(subj))
 	}
-	// runtimeDeployPending 仅作日志留痕（挂起面已逐 issue 回评+打标——本桥零额外副作用）。
+	// runtimeDeployPending 仅作日志留痕（挂起面已逐 issue 回帖+打标——本桥零额外副作用）。
 	if runtimeDeployPending {
-		logf("ops 桥 推送后对账含 needs-deploy 挂起项（deploy 实证到位后下一拍自动关闭）")
+		logf("ops 桥 推送后对账含 needs-deploy 挂起项（deploy 实证到位后下一轮自动关闭）")
 	}
 }
 
-// closeIssuesAfterFeedback 回评后逐 issue 主动关闭（node 临时换成 issue-close op，参数集沿用
-// 回评的 repo/number 定位——簇项=逐簇员各关一条）。body 不清空也不影响：连接器 issue-close
+// closeIssuesAfterFeedback 回帖后逐 issue 主动关闭（node 临时换成 issue-close op，参数集沿用
+// 回帖的 repo/number 定位——簇项=逐簇员各关一条）。body 不清空也不影响：连接器 issue-close
 // 只发 {state:closed}，多余键不透传。
 func (b *opsRunBridge) closeIssuesAfterFeedback(ctx context.Context, dispatch string, node workflow.NodeView, sets []map[string]any, runNum int64) {
 	closer := node
@@ -533,7 +533,7 @@ func issueMergedToBase(repo, sha string) bool {
 	return strings.Contains(gitOut(dir, "branch", "-r", "--contains", sha), "origin/main")
 }
 
-// run2Num 参数集里 number 的观测词形（日志用；缺键=0 不编造）。
+// run2Num 参数集里 number 的观测形态（日志用；缺键=0 不编造）。
 func run2Num(p map[string]any) int64 {
 	switch v := p["number"].(type) {
 	case int64:
@@ -546,7 +546,7 @@ func run2Num(p map[string]any) int64 {
 	return 0
 }
 
-// clusterIssueCommentParams 簇项逐 issue 回评参数集（#216）：planItem.cluster 每个成员一条
+// clusterIssueCommentParams 簇项逐 issue 回帖参数集（#216）：planItem.cluster 每个成员一条
 // issue-comment（repo/number 各自定位，body 模板同源、逐条增富）。非簇项=返回 nil（单发）。
 func (b *opsRunBridge) clusterIssueCommentParams(run workflow.RunRecord, base map[string]any) []map[string]any {
 	if b.memo == nil {
@@ -564,7 +564,7 @@ func (b *opsRunBridge) clusterIssueCommentParams(run workflow.RunRecord, base ma
 	for _, m := range members {
 		repo, num, hit := involvedRepoIssue(m.Involved)
 		if !hit || num <= 0 {
-			// 簇员 involved 缺席：按簇头 repo + 簇员 issue 号定位（不因载荷缺键漏回评）。
+			// 簇员 involved 缺席：按簇头 repo + 簇员 issue 号定位（不因载荷缺键漏回帖）。
 			num = issueNumberOf(m.Key)
 			repo = baseRepo
 		}
@@ -582,9 +582,9 @@ func (b *opsRunBridge) clusterIssueCommentParams(run workflow.RunRecord, base ma
 	return out
 }
 
-// enrichFeedbackBodyForIssue 单 issue 回评增富（簇项=本 issue 头 + 本分支 commit 落地词形；
-// commit 以开发目录 worktree 实查为准——查不到才走通用失败链词形，不编造 SHA；有 SHA 时
-// 不得再拼「终态 failed 零提交」词形，否则 judge 侧失败链判据会盖掉落地证据）。
+// enrichFeedbackBodyForIssue 单 issue 回帖增富（簇项=本 issue 头 + 本分支 commit 落地形态；
+// commit 以开发目录 worktree 实查为准——查不到才走通用失败链形态，不编造 SHA；有 SHA 时
+// 不得再拼「终态 failed 零提交」形态，否则 judge 侧失败链判据会盖掉落地证据）。
 func (b *opsRunBridge) enrichFeedbackBodyForIssue(run workflow.RunRecord, params map[string]any, body string) string {
 	if b.memo == nil {
 		return body
@@ -619,7 +619,7 @@ func (b *opsRunBridge) enrichFeedbackBodyForIssue(run workflow.RunRecord, params
 		}())
 		if sha := b.issueCommitSha(repo, num); sha != "" {
 			out := body + "\n\n**修复链已落地**（converged，commit=" + sha +
-				"；apply 落稿→developer-system 会话逐 issue 独立 branch/build/commit→connectops 审计验收），执行留痕见本 run 卡与 DocumentDiff（inneragent-*）。"
+				"；apply 写入→developer-system 会话逐 issue 独立 branch/build/commit→connectops 审计验收），执行留痕见本 run 卡与 DocumentDiff（inneragent-*）。"
 			if s := b.memo.GetString(run.ParentRun, "planSummary"); s != "" {
 				out += "\n\n批次判定：" + s
 			}
@@ -631,7 +631,7 @@ func (b *opsRunBridge) enrichFeedbackBodyForIssue(run workflow.RunRecord, params
 	return b.enrichFeedbackBody(run, body)
 }
 
-// issueCommitSha 子链 worktree 实查本 issue 分支 HEAD（#216 逐 issue 独立 commit 证据）：
+// issueCommitSha 子流程 worktree 实查本 issue 分支 HEAD（#216 逐 issue 独立 commit 证据）：
 // 只认 branch=agent/issue-<n> 的 worktree；目录/分支缺席=空词（不编造 SHA）。
 func (b *opsRunBridge) issueCommitSha(repo string, num int64) string {
 	repo = strings.TrimSpace(repo)
@@ -654,7 +654,7 @@ func (b *opsRunBridge) issueCommitSha(repo string, num int64) string {
 	if strings.TrimSpace(branch) != branchWordForm(fmt.Sprint(num)) {
 		return ""
 	}
-	// 必须确有一条锚定本 issue 的 commit（防 worktree 刚建、HEAD 仍是基线时冒充落地）。
+	// 必须确有一条锚定本 issue 的 commit（防 worktree 刚建、HEAD 仍是基线时谎称落地）。
 	subject := gitOut(dir, "log", "-1", "--format=%s")
 	if !strings.Contains(subject, fmt.Sprintf("#%d", num)) {
 		return ""
@@ -662,7 +662,7 @@ func (b *opsRunBridge) issueCommitSha(repo string, num int64) string {
 	return strings.TrimSpace(gitOut(dir, "rev-parse", "--short=12", "HEAD"))
 }
 
-// gitOut 短超时 git 只读查询（失败=空串——反馈侧诚实降级不阻塞回评）。
+// gitOut 短超时 git 只读查询（失败=空串——反馈侧诚实降级不阻塞回帖）。
 func gitOut(dir string, args ...string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -673,7 +673,7 @@ func gitOut(dir string, args ...string) string {
 	return string(out)
 }
 
-// cloneParams 参数 map 浅拷贝（逐 issue 回评各自覆写 repo/number，不串值）。
+// cloneParams 参数 map 浅拷贝（逐 issue 回帖各自覆写 repo/number，不串值）。
 func cloneParams(in map[string]any) map[string]any {
 	out := make(map[string]any, len(in))
 	for k, v := range in {
@@ -695,10 +695,10 @@ func opsDecision(res []byte) string {
 }
 
 // reportRelease release-publish 成功后的 GhReleaseEvent 自产（2026-11-28 用户裁定产源半边）：
-// 仅当 release 跳真发（result.release.tag_name 在场——tag 未声明=跳过不发，无版可报不编造）。
+// 仅当 release 跳实际发送（result.release.tag_name 在场——tag 未声明=跳过不发，无版可报不编造）。
 // 事件：source=connector（gh-release 节点经连接器产版），involved=Repository/global/<repo>，
 // dedup=gh-release:<repo>:<tag>（同 tag 聚合防重复触发）。发布失败=stderr 注记不回滚续行
-// （版已成事实；订阅方丢拍可由 release-list 对账兜底）。
+// （版已成事实；订阅方丢轮可由 release-list 对账兜底）。
 func (b *opsRunBridge) reportRelease(run workflow.RunRecord, node workflow.NodeView, params map[string]any, res []byte) {
 	if b.bus == nil {
 		return
@@ -723,16 +723,16 @@ func (b *opsRunBridge) reportRelease(run workflow.RunRecord, node workflow.NodeV
 		Level:    "info",
 	}
 	if err := b.bus.Publish(&evt); err != nil {
-		b.logf("ops 桥 GhReleaseEvent 发布失败（release=%s 已成事实，订阅方丢拍走 release-list 对账兜底）: %v", parsed.Release.TagName, err)
+		b.logf("ops 桥 GhReleaseEvent 发布失败（release=%s 已成事实，订阅方丢轮走 release-list 对账兜底）: %v", parsed.Release.TagName, err)
 	}
 }
 
 // reportDeployEvent GhDeployEvent 自产（#360 close-on-merge 分型的 deploy 事实产源半边——
-// 常驻进程族产线换装+重启实证）：仅当 repo-push 结果真实合并（merged=true）且该批 commit
+// 常驻进程族产线替换部署+重启实证）：仅当 repo-push 结果真实合并（merged=true）且该批 commit
 // 触碰运行时行为面（internal/workflow|cmd/cored|web/src——approvaldiff.NeedsDeployByFiles
 // 同一判据）时按面发布 kind=cored|console 各一条；dedup=gh-deploy:<kind>[:<commit>] 锚定
-// 换装基线 commit。发布失败=stderr 注记不回滚续行（换装已成事实；judge 读 runs 投影取
-// deploy 证据，丢拍走下一拍对账兜底）。
+// 替换部署基线 commit。发布失败=stderr 注记不回滚续行（替换部署已成事实；judge 读 runs 投影取
+// deploy 证据，丢轮走下一轮对账兜底）。
 func (b *opsRunBridge) reportDeployEvent(run workflow.RunRecord, params map[string]any) {
 	if b.bus == nil {
 		return
@@ -754,14 +754,14 @@ func (b *opsRunBridge) reportDeployEvent(run workflow.RunRecord, params map[stri
 			Level:    "info",
 		}
 		if err := b.bus.Publish(&evt); err != nil {
-			b.logf("ops 桥 GhDeployEvent 发布失败（kind=%s commit=%s 已成事实，judge 丢拍走下一拍对账兜底）: %v", kind, ref.Short, err)
+			b.logf("ops 桥 GhDeployEvent 发布失败（kind=%s commit=%s 已成事实，judge 丢轮走下一轮对账兜底）: %v", kind, ref.Short, err)
 		}
 	}
 }
 
-// deployKindForRunCommit run 关联 commit 的部署类型词形（#360：repo-push batch 合并结果
-// 触碰运行时面才产——per-branch 合并 commit 词形 cored/console 分别对应；判据与 judge 侧
-// runtimeFaceDirs 同源，词形漂移即测试红）。
+// deployKindForRunCommit run 关联 commit 的部署类型形态（#360：repo-push batch 合并结果
+// 触碰运行时面才产——per-branch 合并 commit 形态 cored/console 分别对应；判据与 judge 侧
+// runtimeFaceDirs 同源，形态漂移即测试红）。
 func deployKindForRunCommit(ref workflow.RunCommitRef, run workflow.RunRecord) string {
 	if approvaldiff.NeedsDeployByFiles(ref.Files) {
 		return "cored"
@@ -813,7 +813,7 @@ func (b *opsRunBridge) memoResult(run workflow.RunRecord, op string, res []byte)
 }
 
 // recordDelivery repo-push 单次回执 → run 交付状态投影（#222 建议③）。connector 自称
-// pushed 不足以证明落地：接入 dir 时按本 run 子链分支逐支核对 origin/<base> 包含或
+// pushed 不足以证明落地：接入 dir 时按本 run 子流程分支逐支核对 origin/<base> 包含或
 // origin/<branch> 同 SHA——有 commit 未落地=local-only（责任真空，引擎 converged 闸拒收）；
 // 分支已被 connector 清理（已并）或 dir 缺席=回退回执字段（诚实降级，不编造）。
 // 批量分诊路径在 repoPushBatch 内自行核对逐支落地并存账，本函数只兜普通 Invoke 路径。
@@ -843,7 +843,7 @@ func (b *opsRunBridge) recordDelivery(run workflow.RunRecord, res []byte, dir, b
 
 // repoPushRunDeliveryStatus 按 run.SubRuns 逐支核对 origin 落地（#222）：分支仍在本地的
 // 才可核（connector 成功并后 -d 的支=已交付，交由回执字段兜底）；全部落地=pushed，任一
-// 未落地=local-only。verified=false=无本地分支可核（已清理/零子链）。
+// 未落地=local-only。verified=false=无本地分支可核（已清理/零子流程）。
 func repoPushRunDeliveryStatus(ctx context.Context, dir, base string, run workflow.RunRecord) (string, bool) {
 	hasCommit, allDelivered := false, true
 	for _, sr := range run.SubRuns {
@@ -853,7 +853,7 @@ func repoPushRunDeliveryStatus(ctx context.Context, dir, base string, run workfl
 		branch := repoPushDefaultPrefix + "issue-" + sr.ItemKey
 		tip, err := repoPushGit(ctx, dir, "rev-parse", "--verify", branch)
 		if err != nil {
-			continue // 分支已删（已并清理）/子链零提交——无本地 commit 可核
+			continue // 分支已删（已并清理）/子流程零提交——无本地 commit 可核
 		}
 		hasCommit = true
 		if !repoPushDelivered(ctx, dir, base, branch, strings.TrimSpace(tip)) {
@@ -869,9 +869,9 @@ func repoPushRunDeliveryStatus(ctx context.Context, dir, base string, run workfl
 	return workflow.DeliveryLocalOnly, true
 }
 
-// enrichFeedbackBody 回评 body 增富（「不做也有反馈。为什么不做」）：子 run 读计划项——
-// defer=为什么不做原样反馈；fix=下发事实+执行锚（run 卡/落稿/审计）。父 run（无计划项）
-// 附交叉汇总（merge 结论——批量批注的面）。只写账面有的词形，零编造。
+// enrichFeedbackBody 回帖 body 增富（「不做也有反馈。不做原因」）：子 run 读计划项——
+// defer=不做原因原样反馈；fix=下发事实+执行锚（run 卡/写入/审计）。父 run（无计划项）
+// 附聚合汇总（merge 结论——批量批注的面）。只写账面有的形态，零编造。
 func (b *opsRunBridge) enrichFeedbackBody(run workflow.RunRecord, body string) string {
 	if b.memo == nil {
 		return body
@@ -888,15 +888,15 @@ func (b *opsRunBridge) enrichFeedbackBody(run workflow.RunRecord, body string) s
 				extra = "\n\n**本次未下发修复**（judge 判定不做「" + title + "」）：" + reason
 			}
 		case "fix":
-			// #129 防重判据区分词形：零提交的失败链回评不得冒充 handled。回评正文带
+			// #129 防重复判决据区分形态：零提交的失败链回帖不得谎称 handled。回帖正文带
 			// 终态与 commit SHA（有）或「零提交」显式缺口（无）——judge 侧 fixChainHandled
-			// 只认 commit=sha 词形，失败链不进 handled 集合，issue 自动重新可下发。
+			// 只认 commit=sha 形态，失败链不进 handled 集合，issue 自动重新可下发。
 			if sha := b.memo.GetString(run.Run, "commitSha"); sha != "" {
-				extra = "\n\n**修复链已落地**（converged，commit=" + sha + "；apply 落稿→developer-system 会话拉代码/编辑/build/提交→connectops 审计验收），执行留痕见本 run 卡与 DocumentDiff（inneragent-*）。"
+				extra = "\n\n**修复链已落地**（converged，commit=" + sha + "；apply 写入→developer-system 会话拉代码/编辑/build/提交→connectops 审计验收），执行留痕见本 run 卡与 DocumentDiff（inneragent-*）。"
 			} else {
 				if fixPathVerified(run) {
 					// #226：fix 项经验收通过却无代码提交（文档/配置类，或 worktree 未随链提交）——
-					// 不得套用 failed 词形（与紧随的 issue-close 矛盾；run 1030 实证）。
+					// 不得套用 failed 形态（与紧随的 issue-close 矛盾；run 1030 实证）。
 					extra = "\n\n**修复链已验收通过**（converged；本链无代码提交落地）：结论来自 connectops 审计验收，变更见 worktree/issue-<N> 与 run 卡 DocumentDiff（inneragent-*）。"
 				} else {
 					extra = "\n\n**已下发修复链（终态 failed，零提交）**：本链未能完成修复（无 commit 落地，不构成已处理依据）；执行留痕见本 run 卡与 DocumentDiff（inneragent-*）。"
@@ -908,9 +908,9 @@ func (b *opsRunBridge) enrichFeedbackBody(run workflow.RunRecord, body string) s
 		}
 	} else {
 		if s := b.memo.GetString(run.Run, "mergeSummary"); s != "" {
-			extra = "\n\n**批次交叉汇总**：" + s
+			extra = "\n\n**批次聚合汇总**：" + s
 		}
-		// repo-push 冲突分诊（issue #48）：defer 支回评「修复已就绪但与批次内其他修复
+		// repo-push 冲突分诊（issue #48）：defer 支回帖「修复已就绪但与批次内其他修复
 		// 冲突，进下一批处理」+ issue 保持 open——不静默扣留，也。账源=
 		// repoPushBatch 写入的 op:repo-push 全文（已在场，零新载荷键）。
 		if raw := b.memo.GetString(run.Run, "op:repo-push"); raw != "" {
@@ -928,8 +928,8 @@ func (b *opsRunBridge) enrichFeedbackBody(run workflow.RunRecord, body string) s
 	return body + extra
 }
 
-// involvedRepoIssue run.Involved 溯源派生（Repository/global/<repo>#<n> 词形——issue 域 op
-// 的 repo/number 缺省源；其余 involved 词形=不派生）。
+// involvedRepoIssue run.Involved 溯源派生（Repository/global/<repo>#<n> 形态——issue 域 op
+// 的 repo/number 缺省源；其余 involved 形态=不派生）。
 func involvedRepoIssue(involved string) (repo string, number int64, ok bool) {
 	name := involved
 	if i := strings.LastIndex(name, "/"); i >= 0 {
@@ -943,7 +943,7 @@ func involvedRepoIssue(involved string) (repo string, number int64, ok bool) {
 	n := int64(0)
 	for _, ch := range name[hi+1:] {
 		if ch < '0' || ch > '9' {
-			return "", 0, false // 非纯数字后缀（标签词形）——不派生
+			return "", 0, false // 非纯数字后缀（标签形态）——不派生
 		}
 		n = n*10 + int64(ch-'0')
 	}

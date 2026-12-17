@@ -8,7 +8,7 @@
 //
 // 纪律（与写面同一门控）：只读部署（--allow-apply 关）返回 405；写面开启时按 write×global
 // 过权限判定（与 apply/delete 同一 *permission.System、同一 X-Core-Subject 主体解析）；
-// 对象库读失败与「对象不存在」分开报（不把 IO 故障冒充 404）。手动触发是人对某个 workflow
+// 对象库读失败与「对象不存在」分开报（不把 IO 故障谎称 404）。手动触发是人对某个 workflow
 // 的运营动作，不进事件归档（运营动作不是外部事实）；run 投影/运行列表照常可见。
 package apiserver
 
@@ -36,7 +36,7 @@ func WithManualRun(f ManualRunFace) Option {
 	return func(o *options) { o.manualRun = f }
 }
 
-// isRepositoryAnchor involved 锚词形判定（Repository/<scope>/<name>[#<n>]）。
+// isRepositoryAnchor involved 锚形态判定（Repository/<scope>/<name>[#<n>]）。
 func isRepositoryAnchor(inv string) bool {
 	parts := strings.Split(inv, "/")
 	if len(parts) != 3 || parts[0] != "Repository" || strings.TrimSpace(parts[1]) == "" || strings.TrimSpace(parts[2]) == "" {
@@ -92,8 +92,8 @@ func registerManualRunRoute(d *deps, mux *http.ServeMux) {
 		if d.o != nil && d.o.perm != nil {
 			sub := subjectFrom(r, nil)
 			// #458 作业口径 3：手动 run/无 workflow 上下文=无围栏面——按 agent 自身 role 判定
-			// （上限缺席=不收窄）。主体词形显式清空 Workflow 锚（body 头携带也不采纳），围栏
-			// 解析面拿不到锚=不收窄；run 快照零围栏词形=引擎侧③档/①段全按既有权威判定。
+			// （上限缺席=不收窄）。主体形态显式清空 Workflow 锚（body 头携带也不采纳），围栏
+			// 解析面拿不到锚=不收窄；run 快照零围栏形态=引擎侧③档/①段全按既有权威判定。
 			sub.Workflow = ""
 			if err := d.o.perm.Check(*sub, "global", "write", permission.ByRole); err != nil {
 				writeJSON(w, http.StatusForbidden, map[string]any{"error": "人工触发被权限判定拒绝: " + err.Error()})
@@ -138,7 +138,7 @@ func registerManualRunRoute(d *deps, mux *http.ServeMux) {
 			scope = defaultStr(original.WorkflowScope, scope)
 		}
 		// 存在性校验：只对文档库里在册的 Workflow 开放（避免拼错名字造出一条空相位 run）。
-		// 读失败与不存在分立：ErrNotFound=404；其余 IO/存储故障=503（不把故障冒充不存在）。
+		// 读失败与不存在分立：ErrNotFound=404；其余 IO/存储故障=503（不把故障谎称不存在）。
 		if d.objects == nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "文档库未挂载——无法校验 workflow 是否存在"})
 			return
@@ -154,11 +154,11 @@ func registerManualRunRoute(d *deps, mux *http.ServeMux) {
 				return
 			}
 		}
-		// 触发锚（2026-12-05 空转根因收口）：involved 硬编码 Workflow 词形导致嵌套链全程
-		// 无 Repository 锚——briefing 无 issue 原文，developer 会话诚实 blocked=修复链全天空转。
+		// 触发锚（2026-12-05 空运行根因收口）：involved 硬编码 Workflow 形态导致嵌套链全程
+		// 无 Repository 锚——briefing 无 issue 原文，developer 会话诚实 blocked=修复链全天空运行。
 		inv := strings.TrimSpace(req.Involved)
 		if req.ReplayRun == 0 && inv != "" && !isRepositoryAnchor(inv) && !chatVisualCheckAnchor(name, inv) {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "involved 词形非法（需 Repository/<scope>/<name> 或 Repository/<scope>/<name>#<issue 号）: " + inv})
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "involved 形态非法（需 Repository/<scope>/<name> 或 Repository/<scope>/<name>#<issue 号）: " + inv})
 			return
 		}
 		now := time.Now().UTC()
@@ -203,17 +203,17 @@ func registerManualRunRoute(d *deps, mux *http.ServeMux) {
 			"accepted": true, "workflow": name, "run": out.RunID, "reason": out.Reason,
 			"replayRun": req.ReplayRun,
 			// #473 裁定：spec.enabled=false 的 workflow 人工触发=显式意图放行，但响应体如实
-			// 注明停用态（disabled-rule-manual 词形——引擎受理闸回执，口径与 enabled.go 同源）。
+			// 注明停用态（disabled-rule-manual 形态——引擎受理闸回执，口径与 enabled.go 同源）。
 			"note": disabledManualNote(out),
 		})
 	})
 }
 
 // disabledManualNote #473：受理回执 reason=disabled-rule-manual（enabled=false 锚的人工显式
-// 放行）时给出停用态注记词形；其余受理（含常规受理 reason 空）=空串零噪声。
+// 放行）时给出停用态注记形态；其余受理（含常规受理 reason 空）=空串零噪声。
 func disabledManualNote(out workflow.StartOutcome) string {
 	if out.Reason == workflow.StartReasonDisabledManual {
-		return "workflow spec.enabled=false（规则停用中）——人工显式触发放行，自动触发面（事件/timer）仍被门拦"
+		return "workflow spec.enabled=false（规则停用中）——人工显式触发放行，自动触发面（事件/timer）仍被门禁拦截"
 	}
 	return ""
 }

@@ -1,7 +1,7 @@
 // w5drain_recover.go —— issue #82 重启后 lazy 全局恢复扫描（未终态 service 挂起 run 的收口面）。
 //
-// 恢复纪律（issue #82 作者回评硬约束）：
-//  1. 扫描对象=status=suspended ∧ suspendWhy=service 且有在途 service 拉起投影的 run；
+// 恢复纪律（issue #82 作者回帖硬约束）：
+//  1. 扫描对象=status=suspended ∧ suspendWhy=service 且有在途 service 启动投影的 run；
 //  2. 会话锚可证活（pid:<n> 进程在）→ 只记 reattach 意图，、不改 run 状态
 //  3. 锚不可证活 / 宿主通知 exitCode+signal 且 completed=false → 发**回执缺失事件**
 //     （Escalate error，involved=Workflow/…），绝不发 ServiceSessionCompleted（disposed≠done）；
@@ -22,7 +22,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
-// W5DrainCandidate 一条恢复候选（未终态 service 挂起 run + 其最新在途拉起投影）。
+// W5DrainCandidate 一条恢复候选（未终态 service 挂起 run + 其最新在途启动投影）。
 type W5DrainCandidate struct {
 	Run         int64
 	Workflow    string
@@ -35,7 +35,7 @@ type W5DrainCandidate struct {
 }
 
 // CollectW5DrainCandidates 从运行态投影恢复面收集候选（纯函数，不写任何状态）。
-// suspendWhy 存在 run 的 spec_json 侧车列（internal/workflow/persist.go 同词形）。
+// suspendWhy 存在 run 的 spec_json 侧车列（internal/workflow/persist.go 同形态）。
 func CollectW5DrainCandidates(runs []runtimestore.RunRow, spawns []runtimestore.ServiceSpawnRow, now time.Time) []W5DrainCandidate {
 	_ = now
 	latest := map[int64]runtimestore.ServiceSpawnRow{}
@@ -205,7 +205,7 @@ func PublishW5DrainActions(actions []W5DrainRecoveryAction, eventURL string, hc 
 		}
 		payload, err := json.Marshal(W5DrainEventPayload{
 			Type: a.Type, Involved: a.Involved, Level: a.Level, DedupKey: a.DedupKey,
-			Reason: a.Reason + "（service 回执缺失，未冒充完成——disposed≠done）", Run: a.Run,
+			Reason: a.Reason + "（service 回执缺失，未谎称完成——disposed≠done）", Run: a.Run,
 		})
 		if err != nil {
 			r.Status, r.Error = "failed", err.Error()
@@ -280,7 +280,7 @@ func listW5DrainSpawns(store runtimestore.Store) ([]runtimestore.ServiceSpawnRow
 	return out, nil
 }
 
-// w5drainRecoverHandler 恢复面：GET=预览（临时内存账，零写零出站）；POST=真扫真留痕真出站。
+// w5drainRecoverHandler 恢复面：GET=预览（临时内存账，零写零出站）；POST=实际扫描实际留痕实际出站。
 func w5drainRecoverHandler(commit bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		store, _, note, degraded := w5drainRT.sources(r)

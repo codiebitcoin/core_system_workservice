@@ -30,7 +30,7 @@ func DistTier(name string) string {
 	return DistProject
 }
 
-// StandardDistEnabled 标准版启用判据（安装器拉起位）：default=true，其余 false
+// StandardDistEnabled 标准版启用判据（安装器启动位）：default=true，其余 false
 // （optional 出 schema 但 enabled=false；project 不输出）。
 func StandardDistEnabled(string) bool { return false }
 

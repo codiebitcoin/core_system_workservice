@@ -46,13 +46,13 @@ type Group struct {
 // Subject 判定主体（v0.9 请求级主体：HTTP 写面按请求解析携带；进程级本地信任=引擎缺省 fallback）。
 // User 是主体标识（user-system 目录侧未接前由调用方断言，审计留痕用）；
 // Roles/Groups 是主体断言的持有关系——权限本身只由文档面 Role/Group 对象授予（objects.go 装载）。
-// Source 是主体来源词形（permission.md 规则 8：cert|session=认证层注入，local-trust=本地信任
+// Source 是主体来源形态（permission.md 规则 8：cert|session=认证层注入，local-trust=本地信任
 // 模式）；只由认证层/解析面写入，客户端 header/body 无法伪造，随审计行落列。
 type Subject struct {
 	User   string
 	Groups []string
 	Roles  []string
-	// Workflow 主体所在 workflow 词形（#458 围栏解析锚——请求声明只作收敛面解析用，
+	// Workflow 主体所在 workflow 形态（#458 围栏解析锚——请求声明只作收敛面解析用，
 	// 不产生任何授权：主体恒执行链解析，声明的 roles/groups 才参与判定。空=无围栏面）。
 	Workflow string
 	Source   string
@@ -70,9 +70,9 @@ func (s Subject) ID() string {
 	return strings.Join(parts, ",")
 }
 
-// SourceID 审计列词形：认证层注入的主体附来源后缀（谁判的链条从主体来源开始，规则 8）——
+// SourceID 审计列形态：认证层注入的主体附来源后缀（谁判的链条从主体来源开始，规则 8）——
 // cert/session → "主体@cert"/"主体@session"；无后缀=local-trust（本地信任/进程级 fallback，
-// 既有词形零迁移）。来源只由认证层写入，客户端 header/body 无法伪造。
+// 既有形态零迁移）。来源只由认证层写入，客户端 header/body 无法伪造。
 func (s Subject) SourceID() string {
 	id := s.ID()
 	switch s.Source {
@@ -84,7 +84,7 @@ func (s Subject) SourceID() string {
 }
 
 // normalizeRef 引用规整：文档面惯例带 kind 前缀（role/devtools-admin、group/devtools-team），
-// 注册表键为裸名——判定前统一剥前缀（#455：内置 admin 快照键=规整后词形 global/admin，
+// 注册表键为裸名——判定前统一剥前缀（#455：内置 admin 快照键=规整后形态 global/admin，
 // 断言 role/global/admin 剥前缀即命中同一键，判定同路径）。
 func normalizeRef(ref string) string {
 	if s, ok := strings.CutPrefix(ref, "role/"); ok {
@@ -92,8 +92,8 @@ func normalizeRef(ref string) string {
 	} else if s, ok := strings.CutPrefix(ref, "group/"); ok {
 		return s
 	}
-	// #472：内置 admin 短名断言（role/admin、admin——生产 docs Group 绑定词形）与内置键
-	// 同对象同词形规整（objects.go canonicalRoleKey 同源——键与断言两侧劈叉即判定脱靶）。
+	// #472：内置 admin 短名断言（role/admin、admin——生产 docs Group 绑定形态）与内置键
+	// 同对象同形态规整（objects.go canonicalRoleKey 同源——键与断言两侧劈叉即判定脱靶）。
 	if ref == "admin" {
 		return builtinAdminKey
 	}
@@ -213,7 +213,7 @@ func (s *System) RequestCross(bSubject Subject, bScope, action string, by Judged
 }
 
 // FencedResult 收敛判定回执（#458 围栏设计——CheckFenced 消费面）：Admitted=判定结论；
-// FencedOff=越 scope 条目数（可查注记词形，0=无收敛发生）；Domain=收敛面域（路径形）。
+// FencedOff=越 scope 条目数（可查注记形态，0=无收敛发生）；Domain=收敛面域（路径形）。
 type FencedResult struct {
 	Admitted  bool
 	FencedOff int
@@ -244,7 +244,7 @@ func (s *System) CheckFenced(sub Subject, wfScope, scope, action string, by Judg
 	return FencedResult{Admitted: err == nil, FencedOff: off, Domain: domain}
 }
 
-// filterFencedRoles 主体断言 role 集 ∩ 收敛面域（保留命中围栏域的 role 词形条目）。
+// filterFencedRoles 主体断言 role 集 ∩ 收敛面域（保留命中围栏域的 role 形态条目）。
 // DefaultAdmin 字面量同样受围栏（规则 8「无字面量短路」同语义——admin 走快照内置对象）。
 func filterFencedRoles(s *System, sub Subject, domain string) (kept []string, off int) {
 	for _, r := range sub.Roles {
@@ -269,7 +269,7 @@ func scopeWithinFence(entryScope, fenceDomain string) bool {
 	return path == fenceDomain || strings.HasPrefix(path, fenceDomain+"/")
 }
 
-// roleScopeAdmits role 词形（或快照内同名 Role 对象的权限域集）是否落在收敛面域内：
+// roleScopeAdmits role 形态（或快照内同名 Role 对象的权限域集）是否落在收敛面域内：
 // 任一权限条目 scope 的子域命中围栏即 admitted——条目级判定（ ∩ workflow.scope ）。
 func (s *System) roleScopeAdmits(roleName, domain string) bool {
 	if snap := s.snap.Load(); snap != nil {
@@ -282,13 +282,13 @@ func (s *System) roleScopeAdmits(roleName, domain string) bool {
 			return false // 快照命中 role 但无条目落在围栏内=不参与（admin 字面量短路同样不绕过——规则 8）
 		}
 	}
-	// 断言词形兜底（快照未装载时按词形判——域形 role/systems/<s>/* 等）：全域 admin 词形
+	// 断言形态兜底（快照未装载时按形态判——域形 role/systems/<s>/* 等）：全域 admin 形态
 	// 越 system/instance 围栏（不放大）——与快照命中同口径。
 	return scopeWithinFence(roleName, domain)
 }
 
-// RoleTouchesDomain role 词形触达收敛面域（#458 service 资格围栏装配面消费——快照命中
-// 优先，词形兜底；与 CheckFenced 同一判定词汇表零双源）。
+// RoleTouchesDomain role 形态触达收敛面域（#458 service 资格围栏装配面消费——快照命中
+// 优先，形态兜底；与 CheckFenced 同一判定词汇表零双源）。
 func (s *System) RoleTouchesDomain(roleRef, domain string) bool {
 	return s.roleScopeAdmits(normalizeRef(roleRef), domain)
 }
@@ -333,7 +333,7 @@ func scopeMatch(pattern, domain string) bool {
 	}
 	base, ok := strings.CutSuffix(pattern, "/*")
 	if !ok {
-		return pattern == "*" // 全域条目：命中任意域（#455 admin seed 词形）
+		return pattern == "*" // 全域条目：命中任意域（#455 admin seed 形态）
 	}
 	if base == "*" {
 		return true // "*/*"=全域通配同义

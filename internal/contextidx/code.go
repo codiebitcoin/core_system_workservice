@@ -3,10 +3,10 @@
 //
 // 设计：
 //   - 热点白名单：git 近 30 天 touched 文件（近期修复真实接触面）∪ 上限 300 文件防拖库；
-//     超大文件（>800 行，R-ENG-7 红线词形）跳过——索引期零正文入索引红线不变；
+//     超大文件（>800 行，R-ENG-7 红线形态）跳过——索引期零正文入索引红线不变；
 //   - 条目=Doc/code/<repo>，name=仓内路径；keywords=路径段+顶层符号（func/type/class）+包名；
 //     title=路径；digest=包声明+文件头 doc 注释首行（简要描述）；
-//   - find 词形直查：find?q=<符号名> 命中 keywords；装配 packCache 可给 code ref
+//   - find 形态直查：find?q=<符号名> 命中 keywords；装配 packCache 可给 code ref
 //     （id=code:<repo>/<path>——详情走对象读面看文件头部注释+符号清单）。
 //
 // 诚实纪律：repo 缺席/git 不可用=0 条（不编造）；单文件失败跳过不阻断。
@@ -26,7 +26,7 @@ var codeExts = map[string]bool{
 	".go": true, ".ts": true, ".tsx": true, ".js": true, ".jsx": true, ".mjs": true, ".py": true,
 }
 
-// codeSymbolRe 顶层符号抽取（go func/type + ts/js/py function/class/def 词形）。
+// codeSymbolRe 顶层符号抽取（go func/type + ts/js/py function/class/def 形态）。
 var codeSymbolRe = regexp.MustCompile(`(?m)^(?:func|type|function|class|def)\s+([A-Za-z_][A-Za-z0-9_]*)`)
 
 // codeHotFiles 热点文件清单（git 近 30 天 touched 优先序；git 不可用=目录遍历 .go 兜底，
@@ -79,7 +79,7 @@ func ParseCodeFile(repo, path string, content []byte) *Doc {
 	}
 	lines := strings.Split(string(content), "\n")
 	if len(lines) > 800 {
-		return nil // R-ENG-7 红线词形：超限文件不进索引（索引面跳过，非判定）
+		return nil // R-ENG-7 红线形态：超限文件不进索引（索引面跳过，非判定）
 	}
 	// 顶层符号（前 400 行窗口——大文件尾部测试桩不计）
 	syms := map[string]bool{}

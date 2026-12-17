@@ -78,7 +78,7 @@ export function tagHeatHtml(tags, heat, opts) {
     }).join('') + '</div>';
 }
 
-/** 正文标题词形（h1..h6 markdown 行——跳过围栏代码块内的 #）。 */
+/** 正文标题形态（h1..h6 markdown 行——跳过围栏代码块内的 #）。 */
 const HEADING_RE = /^(#{1,6})\s+(.+?)\s*$/;
 
 /** 正文标题清单（纯函数）：level 1..6 + 文本；围栏内 # 行不算标题。 */

@@ -68,7 +68,7 @@ test('#10 打不开=可见重试出口：错误 tab 正文带重试按钮，源�
   const html = dockBodyHtml({ key: 'obj:Doc/global/x', error: '文档直读失败（网络）' }, CHAT.refs);
   assert.match(html, /data-cc-dock-retry/, '重试按钮在场');
   assert.match(html, /重试/);
-  assert.match(html, /文档直读失败/, '错误词形可见');
+  assert.match(html, /文档直读失败/, '错误形态可见');
   assert.match(dockSrc, /data-cc-dock-retry.*&gt;|data-cc-dock-retry/, '');
   assert.match(dockSrc, /loadDockTab\(el, c, active\)/, '重试按钮接线到 loadDockTab');
 });

@@ -516,7 +516,7 @@ export function bindWorkflowStudio(el, ctx, wf, usedName, onSaved) {
     const modal = createDialog({
       wide: true,
       headerActions: '<button type="button" class="btn btn-secondary sm" data-nm-cancel>' + esc(tr('取消')) + '</button>',
-      footer: '<span class="small faint">' + esc(tr('改动随「保存并 Apply 工作流配置」以 Workflow 文档对象落账')) + '</span>' +
+      footer: '<span class="small faint">' + esc(tr('改动随「保存并 Apply 工作流配置」以 Workflow 文档对象入库')) + '</span>' +
         '<button type="button" class="btn btn-ghost btn-danger sm" data-nm-del>' + esc(tr('删除节点')) + '</button>' +
         '<button type="button" class="btn btn-primary sm" data-nm-save>' + esc(tr('保存节点')) + '</button>',
     });

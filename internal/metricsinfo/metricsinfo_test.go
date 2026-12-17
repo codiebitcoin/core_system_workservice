@@ -1,6 +1,6 @@
-// MetricsInfo 数据面首段单测（v0.33）：样本保留环形界/订阅扇出每订阅者独立（多源不争抢）/
+// MetricsInfo 数据面首段单测（v0.33）：样本保留环形界/订阅分发每订阅者独立（多源不争抢）/
 // 反压即丢不阻塞生产者/查询投影最小聚合集/窗口标签过滤/
-// 自观测采样器（窗口计数即样本、首拍全量对账、metric=events.<type> 命名、查询失败零样本
+// 自观测采样器（窗口计数即样本、首轮全量对账、metric=events.<type> 命名、查询失败零样本
 // 设计依据：event.md 规则 13 数据面落点+解耦口径（数据面零信号面依赖）。
 package metricsinfo
 
@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// TestStoreRecordAndFanout 入库+扇出：每订阅者独立通道收到全量样本（多源不争抢）；空指标名
+// TestStoreRecordAndFanout 入库+派发：每订阅者独立通道收到全量样本（多源不争抢）；空指标名
 // 不入库。
 func TestStoreRecordAndFanout(t *testing.T) {
 	st := NewStore()
@@ -24,7 +24,7 @@ func TestStoreRecordAndFanout(t *testing.T) {
 				t.Fatalf("订阅 %s 收到错误样本: %+v", name, got)
 			}
 		case <-time.After(time.Second):
-			t.Fatalf("订阅 %s 未收到样本（扇出面断裂）", name)
+			t.Fatalf("订阅 %s 未收到样本（派发面断裂）", name)
 		}
 		select {
 		case got := <-ch:
@@ -110,8 +110,8 @@ func TestStoreQueryProjection(t *testing.T) {
 	}
 }
 
-// TestSamplerWindowCounts 自观测采样器：首拍全量对账（since 零值）→ metric=events.<type>
-// 窗口计数样本；次拍只计上一窗口增量；窗口标签=采样窗口投影。
+// TestSamplerWindowCounts 自观测采样器：首轮全量对账（since 零值）→ metric=events.<type>
+// 窗口计数样本；次轮只计上一窗口增量；窗口标签=采样窗口投影。
 func TestSamplerWindowCounts(t *testing.T) {
 	st := NewStore()
 	total := map[string]int{"DocApplied": 3, "MetricThreshold": 1}
@@ -119,11 +119,11 @@ func TestSamplerWindowCounts(t *testing.T) {
 	calls := 0
 	counts := func(since time.Time) (map[string]int, error) {
 		if since.IsZero() {
-			return total, nil // 首拍全量
+			return total, nil // 首轮全量
 		}
 		d := map[string]int{}
 		if calls-1 < len(deltas) {
-			d = deltas[calls-1] // calls 已含首拍
+			d = deltas[calls-1] // calls 已含首轮
 		}
 		return d, nil
 	}
@@ -132,35 +132,35 @@ func TestSamplerWindowCounts(t *testing.T) {
 		t.Fatalf("采样器开启面错误: enabled=%v window=%s", sp.Enabled(), sp.WindowLabel())
 	}
 	now := time.Unix(1700000000, 0)
-	sp.tick(now, time.Time{}) // 首拍
+	sp.tick(now, time.Time{}) // 首轮
 	if got := st.Count("events.DocApplied"); got != 1 {
-		t.Fatalf("首拍样本数=%d 期望 1", got)
+		t.Fatalf("首轮样本数=%d 期望 1", got)
 	}
 	v, ok := st.Query(Query{Metric: "events.DocApplied", Window: "2s", Agg: AggLast})
 	if !ok || v != 3 {
-		t.Fatalf("首拍窗口计数=(%v,%v) 期望 3（全量对账）", v, ok)
+		t.Fatalf("首轮窗口计数=(%v,%v) 期望 3（全量对账）", v, ok)
 	}
 	calls++
-	sp.tick(now.Add(2*time.Second), now) // 次拍：增量 2
+	sp.tick(now.Add(2*time.Second), now) // 次轮：增量 2
 	v, ok = st.Query(Query{Metric: "events.DocApplied", Window: "2s", Agg: AggCount})
 	if !ok || v != 2 {
-		t.Fatalf("两拍样本条数=(%v,%v) 期望 2", v, ok)
+		t.Fatalf("两轮样本条数=(%v,%v) 期望 2", v, ok)
 	}
 	// 阈值桥契约面（同形不同源）：样本字段直投不改造由装配层适配——此处断言数据面形态。
 	subs := st.Subscribe()
-	calls++                                                 // 第三拍前推进 calls（增量表游标——deltas[calls-1]=deltas[1]={DocApplied: 1}）
-	sp.tick(now.Add(4*time.Second), now.Add(2*time.Second)) // 第三拍：增量 1
+	calls++                                                 // 第三轮前推进 calls（增量表游标——deltas[calls-1]=deltas[1]={DocApplied: 1}）
+	sp.tick(now.Add(4*time.Second), now.Add(2*time.Second)) // 第三轮：增量 1
 	select {
 	case got := <-subs:
 		if got.Metric != "events.DocApplied" || got.Value != 1 || got.Window != "2s" {
-			t.Fatalf("扇出样本形态错误: %+v", got)
+			t.Fatalf("派发样本形态错误: %+v", got)
 		}
 	case <-time.After(time.Second):
-		t.Fatal("扇出未收到第三拍样本")
+		t.Fatal("派发未收到第三轮样本")
 	}
 }
 
-// TestSamplerDisabled 查询失败/关断=零样本（数据面照常活，本拍静默）。
+// TestSamplerDisabled 查询失败/关断=零样本（数据面照常活，本轮静默）。
 func TestSamplerDisabled(t *testing.T) {
 	st := NewStore()
 	sp := NewSampler(st, time.Second, func(time.Time) (map[string]int, error) {

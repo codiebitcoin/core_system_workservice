@@ -1,11 +1,11 @@
 /* issue380-dedup.test.mjs —— #380 锚测：同内容提案去重（内容指纹合并审批卡）。
- * ① proposalFingerprintOf 与后端 approvaldiff.Fingerprint 跨端同词形（互证向量）；
+ * ① proposalFingerprintOf 与后端 approvaldiff.Fingerprint 跨端同形态（互证向量）；
  * ② proposalDupGroupsOf：同指纹（同目标对象键+同正文）待审 Proposal ≥2 才成组，异文不成组；
  * ③ proposalDupBarHtml：≥2 出「同类 N 条」badge + 同类批准/驳回（一次）入口 + 明细 chips；
  * ④ proposalDupDecision：首成员走 Apply 判定通路一次，其余同类本地收敛出队；失败
  * ⑤ singlesHtml 源码锚：同指纹成员只出主卡（N 张 identical 卡不再占屏）；
- * ⑥ 后端减产锚：Runner.ProposalAppliedLookup 注入面 + guardProposalDedup 词形在 Go 侧
- *    （internal/approvaldiff/dedup380_test.go 逐条锚测——本文件只锚前端词形接线）。 */
+ * ⑥ 后端减产锚：Runner.ProposalAppliedLookup 注入面 + guardProposalDedup 形态在 Go 侧
+ *    （internal/approvaldiff/dedup380_test.go 逐条锚测——本文件只锚前端形态接线）。 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -39,7 +39,7 @@ function storeOf(items = []) {
 }
 const ctxOf = (items) => ({ store: storeOf(items), params: {}, go() {} });
 
-test('#380 ① 指纹跨端同词形：JS 侧向量与 Go approvaldiff.Fingerprint 互证', () => {
+test('#380 ① 指纹跨端同形态：JS 侧向量与 Go approvaldiff.Fingerprint 互证', () => {
   const fp = proposalFingerprintOf('Proposal', 'global', 'bind-friddle-core_system_workservice-380',
     'apiVersion: core/v1\nkind: Proposal');
   assert.equal(fp, '0c9cf7a02cdf28e2', '与 Go 侧互证向量一致（同输入同 16 hex）');
@@ -71,7 +71,7 @@ test('#380 ③ proposalDupBarHtml：≥2 出同类 badge + 一次判定入口 + 
   assert.match(bar, /同类批准（一次）/);
   assert.match(bar, /同类驳回（一次）/);
   assert.match(bar, /data-ap-dup-approve="proposal\|global\|p-a\|\|proposal\|global\|p-b\|\|proposal\|global\|p-c"/,
-    '组员 key 以 || 连接（复用 #318 词形）');
+    '组员 key 以 || 连接（复用 #318 形态）');
   assert.match(bar, /fp…/, '指纹尾字随条可见');
   assert.match(bar, /点开看 3 条明细/, '明细 chips 可展开');
   assert.equal(proposalDupBarHtml([{ key: 'k', fingerprint: 'x', items: [propItem('p-a')] }]), '', '单条不出组条');
@@ -99,15 +99,15 @@ test('#380 ④ proposalDupDecision：首成员走 Apply 一次，其余同类收
   ignored.clear();
   const out2 = await proposalDupDecision(failCtx, 'proposal|global|q-a||proposal|global|q-b', false);
   assert.equal(out2.applied, 0);
-  assert.equal(out2.failed, 1, '首成员失败=整体失败词形');
+  assert.equal(out2.failed, 1, '首成员失败=整体失败形态');
   ignored.clear();
 });
 
-test('#380 ⑤ singlesHtml/pendingItems 接线源码锚：同指纹只出主卡 + badge/组条词形在屏', () => {
+test('#380 ⑤ singlesHtml/pendingItems 接线源码锚：同指纹只出主卡 + badge/组条形态在屏', () => {
   const src = read('screens/approvals.js');
   assert.match(src, /proposalDupGroupsOf\(items\)/, '组条由 pendingItems 行集驱动');
   assert.match(src, /dupSeen\.has\(fp\)/, '同指纹成员不再平铺（singlesHtml 收敛）');
-  assert.match(src, /同类 '/, 'badge 词形在屏');
+  assert.match(src, /同类 '/, 'badge 形态在屏');
   assert.match(src, /data-ap-dup-approve/, '同类判定按钮接线');
   assert.match(src, /proposalDupDecision/, '组判定动作接线');
   // pendingItems 原样出全部成员（模型层不吞行——合并只发生在渲染层，行集与计数同源不翻倍）。
@@ -115,7 +115,7 @@ test('#380 ⑤ singlesHtml/pendingItems 接线源码锚：同指纹只出主卡 
   assert.equal(items.length, 2, 'pendingItems 仍出全部成员（合并=渲染层收敛，计数域不缩水）');
 });
 
-test('#380 ⑥ 指纹单点在 model 层（core/fingerprint.js 唯一哈希面）+ 后端减产词形源码锚', () => {
+test('#380 ⑥ 指纹单点在 model 层（core/fingerprint.js 唯一哈希面）+ 后端减产形态源码锚', () => {
   const modelSrc = read('screens/approvals-model.js');
   assert.match(modelSrc, /from '\.\.\/core\/fingerprint\.js'/, '指纹经 core/fingerprint.js 单点（不自造第二套哈希）');
   // 后端半边（Go 侧源码锚——同仓对账）。
@@ -124,9 +124,9 @@ test('#380 ⑥ 指纹单点在 model 层（core/fingerprint.js 唯一哈希面�
   assert.match(goSrc, /guardProposalDedup/, '源头减产闸在案');
   const wiring = readFileSync(new URL('../../internal/approvaldiff/runner.go', import.meta.url), 'utf8');
   assert.match(wiring, /guardProposalDedup\(ctx, items, r\.bindDrafts\(\), r\.planRepo\(\), r\.ProposalAppliedLookup, repo\)/,
-    'judge 落稿前接线（guardBindFriddle 之前）');
+    'judge 写入前接线（guardBindFriddle 之前）');
   const cored = readFileSync(new URL('../../cmd/cored/proposal_dedup380.go', import.meta.url), 'utf8');
-  assert.match(cored, /AppliedProposalNames/, '台账半边读面在案');
+  assert.match(cored, /AppliedProposalNames/, '登记表半边读面在案');
   // 端到端互证：同输入 JS 与 Go 侧（node 调 go 不现实——用互证向量二次锚定）。
   assert.equal(proposalFingerprintOf('Proposal', 'global', 'bind-friddle-core_system_workservice-380',
     'apiVersion: core/v1\nkind: Proposal'), '0c9cf7a02cdf28e2');

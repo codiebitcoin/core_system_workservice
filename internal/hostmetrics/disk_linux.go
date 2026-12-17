@@ -7,7 +7,7 @@ package hostmetrics
 
 import "syscall"
 
-// readDisk 根分区总量/已用（bytes）。失败=error（不落 0 冒充空盘）。
+// readDisk 根分区总量/已用（bytes）。失败=error（不落 0 谎称空盘）。
 func readDisk() (total, used uint64, err error) {
 	var st syscall.Statfs_t
 	if err := syscall.Statfs("/", &st); err != nil {

@@ -31,7 +31,7 @@ func TestRunTitleTimerTick(t *testing.T) {
 		titleBind("gh-issue-trigger"))
 	got := titleOfLatest(t, r)
 	if got.Title != "gh-issue-trigger 12-07 15:04" {
-		t.Fatalf("timer 任务名词形不符: %q", got.Title)
+		t.Fatalf("timer 任务名形态不符: %q", got.Title)
 	}
 }
 
@@ -41,7 +41,7 @@ func TestRunTitleDocApplied(t *testing.T) {
 		ReceivedAt: time.Now(), Route: "owner-workflow", Involved: "Workflow/core/core-workflow"},
 		titleBind("core-workflow"))
 	if got := titleOfLatest(t, r); got.Title != "应用 core-workflow" {
-		t.Fatalf("DocApplied 任务名词形不符: %q", got.Title)
+		t.Fatalf("DocApplied 任务名形态不符: %q", got.Title)
 	}
 }
 
@@ -58,7 +58,7 @@ func TestRunTitleIssueCacheHit(t *testing.T) {
 		titleBind("gh-issue-trigger"))
 	got := titleOfLatest(t, r)
 	if got.Title != "#339 runs 缺任务名：创建时应命名任务" {
-		t.Fatalf("issue 词形任务名不符: %q", got.Title)
+		t.Fatalf("issue 形态任务名不符: %q", got.Title)
 	}
 }
 
@@ -117,22 +117,22 @@ func TestRunTitleAsyncLLMAndManualProtection(t *testing.T) {
 }
 
 // #352 嵌套子 run 任务名：issue 锚缓存冷/缺席时继承父 run 的人读任务名，hero 不落回
-// workflow@target 技术词形（run29141 实证：fanout:29134:ref-dev-flow → 应显示 "#345 …"）。
+// workflow@target 技术形态（run29141 实证：fanout:29134:ref-dev-flow → 应显示 "#345 …"）。
 func TestRunTitleNestedInheritsParent(t *testing.T) {
 	// ① 纯函数：嵌套 + Repository 锚 + 缓存冷 + 父名 → 继承父名（不裸 #N）。
-	parent := "#345 bug(run-ux): run29141 走查"
+	parent := "#345 bug(run-ux): run29141 检查"
 	if got := deriveRunTitle(TriggerRecord{
 		Type: "sub:plan-item", ParentRun: 29134, TitleHint: parent,
 		Involved: "Repository/global/core_system_workservice#345",
 	}, "builtin-devops-core", func(repo string, num int64) (string, bool) { return "", false }); got != parent {
 		t.Fatalf("issue 锚缓存冷嵌套子 run 应继承父名: %q", got)
 	}
-	// ①b involved 退化为 Workflow 词形（真锚只在 briefing/祖先）→ 仍继承父名。
+	// ①b involved 退化为 Workflow 形态（实体锚只在 briefing/祖先）→ 仍继承父名。
 	if got := deriveRunTitle(TriggerRecord{
 		Type: "sub:plan-item", ParentRun: 29134, TitleHint: parent,
 		Involved: "Workflow/global/builtin-devops-core",
 	}, "builtin-devops-core", nil); got != parent {
-		t.Fatalf("Workflow 词形嵌套子 run 应继承父名: %q", got)
+		t.Fatalf("Workflow 形态嵌套子 run 应继承父名: %q", got)
 	}
 	// ② 子 run 自己有确定性 issue 锚名时不被父名覆盖（更具体源优先）。
 	own := "#346 另一个更具体的任务"
@@ -160,7 +160,7 @@ func TestRunTitleNestedChildViaStartChild(t *testing.T) {
 	// 父 run 先落一个确定性人读名（模拟 #339 从 issue 锚取到的 "#345 …"）。
 	r.StartRun(parentRec, titleBind("gh-issue-trigger"))
 	parentRun := titleOfLatest(t, r)
-	if !r.SetTitle(parentRun.Run, "#345 bug(run-ux): run29141 走查") {
+	if !r.SetTitle(parentRun.Run, "#345 bug(run-ux): run29141 检查") {
 		t.Fatal("父 run 置名失败")
 	}
 	parentRun = titleOfLatest(t, r)
@@ -179,7 +179,7 @@ func TestRunTitleNestedChildViaStartChild(t *testing.T) {
 			child = row
 		}
 	}
-	if child.Title != "#345 bug(run-ux): run29141 走查" {
+	if child.Title != "#345 bug(run-ux): run29141 检查" {
 		t.Fatalf("嵌套子 run 未继承父任务名: %q", child.Title)
 	}
 	// 三级嵌套（run29141 是 fanout:29134:ref-dev-flow 的再下一层引用）：孙 run 沿链继承同名。
@@ -197,7 +197,7 @@ func TestRunTitleNestedChildViaStartChild(t *testing.T) {
 			grand = row
 		}
 	}
-	if grand.Title != "#345 bug(run-ux): run29141 走查" {
+	if grand.Title != "#345 bug(run-ux): run29141 检查" {
 		t.Fatalf("孙 run 未沿链继承父任务名: %q", grand.Title)
 	}
 }
@@ -226,7 +226,7 @@ func TestRunTitlePersistRoundTrip(t *testing.T) {
 	}
 }
 
-// mustOpenStore 测试存储（内存实现——registry 同款词形）。
+// mustOpenStore 测试存储（内存实现——registry 同款形态）。
 func mustOpenStore(t *testing.T) runtimestore.Store {
 	t.Helper()
 	s, err := runtimestore.Open("sqlite", filepath.Join(t.TempDir(), "title.db"))

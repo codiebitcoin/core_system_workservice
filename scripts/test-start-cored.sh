@@ -14,7 +14,7 @@ export START_CORED_LOCK="$TMP/cored.lock" START_CORED_LOG="$TMP/start-cored.log"
 cat > "$TMP/fake-cored" <<'STUB'
 #!/bin/bash
 # #434：start-cored.sh 对齐闸会调 `cored version` 读 commit——桩按只读面处理，
-# 不写锁不占端口（否则对齐探测被误当启动，词形/计数全乱）。
+# 不写锁不占端口（否则对齐探测被误当启动，形态/计数全乱）。
 if [ "${1:-}" = version ]; then
   printf 'cored version=stub commit=%s built=stub\n' "${FAKE_CORED_SHA:-}"
   exit 0
@@ -53,15 +53,15 @@ cleanup_stubs
 echo 999999999 > "$TMP/cored.lock"
 bash "$SCRIPT" >"$TMP/o1" 2>"$TMP/e1" & p1=$!
 wait_listen && ok "T1 死 pid 锁后端口已监听" || bad "T1 未监听"
-grep -q "stale-lock-reaped" "$TMP/e1" && ok "T1 告警词形 stale-lock-reaped" || bad "T1 无词形"
-grep -q "stale-lock-reaped" "$TMP/start-cored.log" && ok "T1 词形落日志" || bad "T1 日志缺词形"
+grep -q "stale-lock-reaped" "$TMP/e1" && ok "T1 告警形态 stale-lock-reaped" || bad "T1 无形态"
+grep -q "stale-lock-reaped" "$TMP/start-cored.log" && ok "T1 形态落日志" || bad "T1 日志缺形态"
 stop_run "$p1"
 
-# === T2：活 cored 持锁 → 报错退出，不双跑 ===
+# === T2：活 cored 持锁 → 报错退出，不重复执行 ===
 cp /bin/sleep "$TMP/cored"; "$TMP/cored" 60 & holder=$!
 echo "$holder" > "$TMP/cored.lock"
 timeout 5 bash "$SCRIPT" >"$TMP/o2" 2>"$TMP/e2"; rc=$?
-[ "$rc" -eq 1 ] && grep -q "不双跑" "$TMP/e2" && ok "T2 活锁拒绝启动（rc=1 不双跑）" || bad "T2 活锁未拒绝（rc=$rc）"
+[ "$rc" -eq 1 ] && grep -q "不重复执行" "$TMP/e2" && ok "T2 活锁拒绝启动（rc=1 不重复执行）" || bad "T2 活锁未拒绝（rc=$rc）"
 kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null; rm -f "$TMP/cored.lock"
 
 # === T3：SIGKILL cored 不清锁 → 再启动自动清锁 + READY ===
@@ -73,14 +73,14 @@ dead=$(tr -d '[:space:]' < "$TMP/cored.lock" 2>/dev/null)
 kill -9 "$dead" 2>/dev/null; wait "$p3" 2>/dev/null; cleanup_stubs
 bash "$SCRIPT" >"$TMP/o3b" 2>"$TMP/e3b" & p4=$!
 wait_listen && ok "T3b SIGKILL 残留锁后端口已监听" || bad "T3b 未监听"
-grep -q "stale-lock-reaped" "$TMP/e3b" && ok "T3b 自动清锁词形" || bad "T3b 无清锁词形"
+grep -q "stale-lock-reaped" "$TMP/e3b" && ok "T3b 自动清锁形态" || bad "T3b 无清锁形态"
 stop_run "$p4"
 
-# === T4：挂死不 READY → 告警词形 + 自动重试一次即 READY ===
+# === T4：挂死不 READY → 告警形态 + 自动重试一次即 READY ===
 rm -f "$TMP/cored.lock" "$TMP/counter"
 FAKE_CORED_MODE=retry-once bash "$SCRIPT" >"$TMP/o4" 2>"$TMP/e4" & p5=$!
 wait_listen && ok "T4 重试后已监听" || bad "T4 重试后仍未监听"
-grep -q "start-cored-not-ready" "$TMP/start-cored.log" && ok "T4 告警词形 start-cored-not-ready" || bad "T4 无未就绪词形"
+grep -q "start-cored-not-ready" "$TMP/start-cored.log" && ok "T4 告警形态 start-cored-not-ready" || bad "T4 无未就绪形态"
 grep -q "retry：" "$TMP/start-cored.log" && ok "T4 自动重试一次留痕" || bad "T4 无重试留痕"
 [ "$(tr -d '[:space:]' < "$TMP/counter" 2>/dev/null)" = "2" ] && ok "T4 仅重试一次（桩计数=2）" || bad "T4 重试次数异常"
 stop_run "$p5"

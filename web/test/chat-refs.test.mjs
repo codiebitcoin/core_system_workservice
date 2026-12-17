@@ -8,7 +8,7 @@ import {
 } from '../src/screens/chat-refs.js'
 import { mdCodeBlock } from '../src/render/md.js'
 
-/* ---------- B1 路径词形 ---------- */
+/* ---------- B1 路径形态 ---------- */
 
 test('looksLikePath：相对/家目录/扩展名 ∧ 空白与杂字符拒绝', () => {
   assert.equal(looksLikePath('concepts/cli.md'), true)
@@ -60,7 +60,7 @@ test('chunkRefs：ContextPack chunks → obj 引用 ∧ 去重封顶8 ∧ score 
 
 /* ---------- B2 引用条 ---------- */
 
-test('refsStripHtml：零引用=空串 ∧ 图2 词形（名称+打开 pill）∧ 分组头', () => {
+test('refsStripHtml：零引用=空串 ∧ 图2 形态（名称+打开 pill）∧ 分组头', () => {
   assert.equal(refsStripHtml(null), '')
   assert.equal(refsStripHtml({}), '')
   const html = refsStripHtml({
@@ -70,7 +70,7 @@ test('refsStripHtml：零引用=空串 ∧ 图2 词形（名称+打开 pill）�
   })
   assert.ok(html.includes('chat-refs'), '条容器')
   assert.ok(html.includes('concepts/cli.md'))
-  assert.ok(html.includes('打开'), '图2 词形 pill')
+  assert.ok(html.includes('打开'), '图2 形态 pill')
   /* #292：分组头出人话类型+数量（文档/文件/上下文候选），裸「引用」头与裸数字按钮堆退役。 */
   assert.ok(html.includes('文档（1）'), '文档组头带数量')
   assert.ok(html.includes('文件（1）'), '文件组头带数量')
@@ -93,7 +93,7 @@ test('refTarget：g/i 解析 ∧ 越界=null ', () => {
 
 /* ---------- D11 代码块 ---------- */
 
-test('mdCodeBlock：语言标签|缺省「代码块」∧ 文本转义 ∧ 复制/换行按钮词形', () => {
+test('mdCodeBlock：语言标签|缺省「代码块」∧ 文本转义 ∧ 复制/换行按钮形态', () => {
   const html = mdCodeBlock('let x = "<b>";\nrun()', 'js')
   assert.ok(html.includes('md-code-block'), '卡容器')
   assert.ok(html.includes('>js<'), '语言标签')
@@ -105,7 +105,7 @@ test('mdCodeBlock：语言标签|缺省「代码块」∧ 文本转义 ∧ 复�
   assert.ok(plain.includes('代码块'), '缺省=代码块标签')
 })
 
-test('looksLikePath 活体纠偏：纯数字段串（HTTP 码）拒绝 ∧ 无扩展名目录段拒绝', () => {
+test('looksLikePath 实际纠偏：纯数字段串（HTTP 码）拒绝 ∧ 无扩展名目录段拒绝', () => {
   assert.equal(looksLikePath('200/200/200/405/401'), false, 'HTTP 码串不是路径')
   assert.equal(looksLikePath('189/0'), false)
   assert.equal(looksLikePath('acceptance/loop-'), false, '截断无扩展名拒绝')

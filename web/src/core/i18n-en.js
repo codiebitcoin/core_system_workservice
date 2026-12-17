@@ -7,7 +7,7 @@
 
 import enDict from './locales/en.json' with { type: 'json' };
 
-/** 词典条目数组（i18n.js 既有消费形态不变——键=中文源词形，值=英文词形）。 */
+/** 词典条目数组（i18n.js 既有消费形态不变——键=中文源形态，值=英文形态）。 */
 export const enEntries = Object.entries(enDict);
 
 /* ==================== #100 分行律（R-UX-12 / R-ENG-11）web 侧机械 splitter ====================

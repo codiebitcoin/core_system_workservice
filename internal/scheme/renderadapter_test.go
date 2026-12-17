@@ -1,4 +1,4 @@
-// renderadapter_test.go —— RenderAdapter builtin kind 词形闸测试（issue #394）。
+// renderadapter_test.go —— RenderAdapter builtin kind 形态闸测试（issue #394）。
 package scheme
 
 import "testing"
@@ -21,7 +21,7 @@ spec:
         entry: "!string"
 `
 
-// 注册闸：RenderAdapter 经 scheme.Load 注册后 Lookup 命中；未注册词形拒绝（既有闸零翻转）。
+// 注册闸：RenderAdapter 经 scheme.Load 注册后 Lookup 命中；未注册形态拒绝（既有闸零翻转）。
 func TestRenderAdapterKindGate(t *testing.T) {
 	sch, err := Load([]byte(renderAdapterFixture))
 	if err != nil {

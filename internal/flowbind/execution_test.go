@@ -1,6 +1,6 @@
 // execution_test.go —— 构建生效链判别投影单测（v0.55，R-9——console-adoption.md §1.29）：
 // chain 三词闭合集（consistent/divergent/absent）、绑定行过滤（fieldManager=workflow:bind ∧
-// reasonRef 前缀=workflow-bind:）、rv 对账（ok=落库后版本/noop=面上现值）、NodesOf 宽松解析、
+// reasonRef 前缀=workflow-bind:）、rv 对账（ok=入库后版本/noop=面上现值）、NodesOf 宽松解析、
 // digest 单点真相。纯函数面——零 IO 零时钟依赖。
 package flowbind
 

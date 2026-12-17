@@ -1,7 +1,7 @@
 package lessongap
 
 // proposal_readability_test.go —— #351 五段人读审批文案锚测：正文段（结论/改什么/
-// 为什么/证据）不出现机器 kv 词形（core/trigger-*），机器细节只进技术附注。
+// 为什么/证据）不出现机器 kv 形态（core/trigger-*），机器细节只进技术附注。
 
 import (
 	"context"
@@ -36,7 +36,7 @@ func TestProposalSummaryHumanWhy(t *testing.T) {
 	s := RenderProposalSummary(ProposalFor("rule-gap: 条款", readabilityProv))
 	why := s[strings.Index(s, "【为什么】"):strings.Index(s, "【证据】")]
 	if !strings.Contains(why, "issue #331") || !strings.Contains(why, "run 29053") {
-		t.Fatalf("为什么段须人类词形（issue #331/run 29053）: %q", why)
+		t.Fatalf("为什么段须人类形态（issue #331/run 29053）: %q", why)
 	}
 	if strings.Contains(why, "core/trigger-") || strings.Contains(why, "evt-ServiceSessionCompleted") {
 		t.Fatalf("为什么段不得出现裸 metadata 键/event id: %q", why)
@@ -62,10 +62,10 @@ func TestProposalSummaryOldWordShapeGone(t *testing.T) {
 	sup := ProposalFor("rule-gap: 条款", readabilityProv)
 	s := RenderProposalSummary(sup)
 	if strings.Contains(s, "judge rule-gap 文档补全提案：") {
-		t.Fatalf("旧机器 kv 堆砌词形必须消失: %q", s)
+		t.Fatalf("旧机器 kv 堆砌形态必须消失: %q", s)
 	}
 	if strings.Contains(s, "验收证据=") {
-		t.Fatalf("机器 kv 词形「验收证据=」须归一为人类词形: %q", s)
+		t.Fatalf("机器 kv 形态「验收证据=」须归一为人类形态: %q", s)
 	}
 }
 
@@ -124,6 +124,6 @@ func TestDraftProposeUsesReadableSummary(t *testing.T) {
 		t.Fatal("draft missing")
 	}
 	if !strings.Contains(dr.got.Summary, "【结论】") || strings.Contains(dr.got.Summary, "judge rule-gap 文档补全提案：") {
-		t.Fatalf("落稿 Summary 须为新五段词形: %q", dr.got.Summary)
+		t.Fatalf("写入 Summary 须为新五段形态: %q", dr.got.Summary)
 	}
 }

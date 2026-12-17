@@ -1,7 +1,7 @@
 import { SETTINGS_SECTIONS } from '../src/core/settings-sections.js';
 /* issue157-workbench-dropdown.test.mjs —— #157 验收回归：
  * ① 顶栏零 level-tab 元素；② 品牌行下拉列出全部工作台（未来新增自动进菜单）；
- * ③ 当前工作台在按钮词形与菜单 active 态上反映；④ cc.level localStorage 记忆；
+ * ③ 当前工作台在按钮形态与菜单 active 态上反映；④ cc.level localStorage 记忆；
  * ⑤ 点选菜单项联动侧栏树并路由到工作台首页。
  * 源码断言（与 issue116/issue142 同族）：抽 NAV_TREE/WORKBENCH_LABEL/workbenchMenuItemsHtml
  * 原文在隔离作用域求值，不引入 jsdom、不触发 main.js 的 CSS import 与挂载副作用。 */
@@ -53,7 +53,7 @@ test('#157 下拉列出全部工作台（sys/devops/dev/deploy，未来新增自
   for (const level of ['sys', 'devops', 'dev', 'deploy']) {
     assert.ok(html.includes('data-level="' + level + '"'), '工作台应可达: ' + level);
   }
-  assert.ok(!html.includes('SRE 服务监控'), '页面级词形不进下拉菜单');
+  assert.ok(!html.includes('SRE 服务监控'), '页面级形态不进下拉菜单');
 });
 
 test('#157 当前工作台在菜单 active 态上反映', () => {
@@ -65,7 +65,7 @@ test('#157 当前工作台在菜单 active 态上反映', () => {
   }
 });
 
-test('#157 未来新增工作台：按钮词形与菜单同源（未登记标签回退 NAV_TREE 词形）', () => {
+test('#157 未来新增工作台：按钮形态与菜单同源（未登记标签回退 NAV_TREE 形态）', () => {
   const fnSrc = MAIN.match(/function workbenchLabel\(level\) \{[\s\S]*?\n\}/);
   assert.ok(fnSrc, 'workbenchLabel 源码应可定位');
   const build = new Function('tr', 'navTree', 'WORKBENCH_LABEL',
@@ -73,11 +73,11 @@ test('#157 未来新增工作台：按钮词形与菜单同源（未登记标签
   const label = build((s) => s,
     () => [{ level: 'sys', label: 'Fio' }, { level: 'future', label: '未来工作台' }],
     { sys: '系统工作台' });
-  assert.equal(label('future'), '未来工作台', '未来工作台按钮词形应取 NAV_TREE 词形，不落回系统工作台');
+  assert.equal(label('future'), '未来工作台', '未来工作台按钮形态应取 NAV_TREE 形态，不落回系统工作台');
   assert.equal(label('sys'), '系统工作台', 'sys 仍用「系统工作台」');
 });
 
-test('#157 品牌行按钮反映当前工作台 + ▾ 词形 + aria-expanded', () => {
+test('#157 品牌行按钮反映当前工作台 + ▾ 形态 + aria-expanded', () => {
   assert.match(MAIN, /data-workbench-toggle/);
   assert.match(MAIN, /data-workbench-label/);
   assert.match(MAIN, /<span class="wb-caret">▾<\/span>/);

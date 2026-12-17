@@ -122,13 +122,13 @@ test('#121 ③④：双栏布局 + 不点开即见判据 + banner 唯一 + 主�
     assert.match(html, /data-ap-read/, '右栏判读面板');
     assert.equal(count(html, /data-ap-sel=/g), 2, '一行一待审');
     assert.equal(count(html, /data-ap-read/g), 1, '判读面板只有一个');
-    assert.match(html, /Issue 触发器/, '人话标题上屏');
+    assert.match(html, /Issue 触发器/, '人话标题展示');
 
     // 判据不点开即见：默认选中首项，diff 容器与骨架在右栏
     assert.equal(count(html, /data-apdiff=/g), 1, '右栏只注水当前判读对象的差异');
     assert.equal(count(html, /data-apverdict=/g), 0, '草稿项不混挂判决容器');
 
-    // 重复提示收敛：策略句全页仅 1 处（banner）。#318 起策略句换「已决记录口径」词形。
+    // 重复提示收敛：策略句全页仅 1 处（banner）。#318 起策略句换「已决记录口径」形态。
     assert.equal(count(html, /非生产来源的草稿与判决已隔离/g), 1);
     assert.equal(count(html, /已决记录按时刻倒序/g), 1);
 
@@ -156,8 +156,8 @@ test('#121 ④：定位到 run 时判据切换为判决文档，主按钮仍唯�
     assert.equal(count(html, /data-apverdict=/g), 1, '右栏切到判决文档判据');
     assert.equal(count(html, /data-apdiff=/g), 0, 'run 不混挂草稿差异');
     assert.equal(count(html, /btn btn-primary sm/g), 1, '主按钮随判读对象转移，仍唯一');
-    assert.match(html, /开发交付/, 'run 人话标题上屏');
-    assert.match(html, /工作流决策/, '决策域语义横幅上屏');
+    assert.match(html, /开发交付/, 'run 人话标题展示');
+    assert.match(html, /工作流决策/, '决策域语义横幅展示');
     await flush();
   } finally { dom.restore(); }
 });

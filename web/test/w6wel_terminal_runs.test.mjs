@@ -1,11 +1,11 @@
 /* w6wel_terminal_runs.test.mjs —— #94 总览「正在跑的 Workflows」终态幽灵收口（welcome 大屏）：
  * ① 在跑判定=非终态闭合集 isTerminalRun（workflow-parts 单点——不再裸排 done/failed/canceled
- *   漏 converged；实测 run255-261 七条 converged 冒充在跑）；
- * ② 徽章=真实 status 词 + 相位注记——相位名（Executing/Feedback）不再冒充运行状态；
+ *   漏 converged；实测 run255-261 七条 converged 谎称在跑）；
+ * ② 徽章=真实 status 词 + 相位注记——相位名（Executing/Feedback）不再谎称运行状态；
  * ③ slice(0,8) 前在途优先排序（suspended→running→其余）——挂死 run 不被终态/新行挤出；
- * ④ converged/cancelled 词形、status|state 双词域零终态混入；
+ * ④ converged/cancelled 形态、status|state 双词域零终态混入；
  * ⑤ 区二随行收口：Escalate 不再当「最近需要的审批」主行（审批中心 pendingItems 同口径）、
- *   终态 run 的挂起卡/ApprovalNeeded 归档行 join 现势出队（#57 案 B 同款）。 */
+ *   终态 run 的挂起卡/ApprovalNeeded 归档行 join 当前出队（#57 案 B 同款）。 */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -48,8 +48,8 @@ test('w6wel #94：7 条 converged + 1 条 suspended(service)——列表只剩 1
   const rows = html.match(/class="dash-row"/g) || []
   assert.equal(rows.length, 1, '终态幽灵全出队——只剩 #262 一条')
   assert.match(html, /#262/, '在途 run 在列')
-  assert.doesNotMatch(html, /#25[5-9]|#26[01]/, 'converged 终态行不再冒充在跑')
-  assert.doesNotMatch(html, /converged/, '全卡零 converged 词形')
+  assert.doesNotMatch(html, /#25[5-9]|#26[01]/, 'converged 终态行不再谎称在跑')
+  assert.doesNotMatch(html, /converged/, '全卡零 converged 形态')
   assert.match(html, /service 会话执行中/, 'service 挂起徽章仍在')
 })
 
@@ -132,7 +132,7 @@ test('w6wel #94 区二：Escalate 不再当「最近需要的审批」主行，A
   assert.doesNotMatch(html, /Escalate/, 'Escalate 升级行不再进审批区（事件页的事）')
 })
 
-test('w6wel #94 区二：终态 run 的挂起卡与 ApprovalNeeded 归档行 join 现势出队（#57 案 B 同口径）', () => {
+test('w6wel #94 区二：终态 run 的挂起卡与 ApprovalNeeded 归档行 join 当前出队（#57 案 B 同口径）', () => {
   const runs = [
     { workflow: 't-dead-appr', run: 9, status: 'converged', phase: 'AwaitingApproval', involved: 'Workflow/global/t-dead-appr' },
     { workflow: 't-dead-ev', run: 10, status: 'converged', phase: 'Feedback', involved: 'Workflow/global/t-dead-ev' },
@@ -145,8 +145,8 @@ test('w6wel #94 区二：终态 run 的挂起卡与 ApprovalNeeded 归档行 joi
   const html = pendingApprovalsHtml(ctxOf(runs, events), '')
   assert.doesNotMatch(html, /t-dead-appr/, '终态 run 不再挂「待批」不可能决策')
   assert.doesNotMatch(html, /t-ev-dead/, '终态 run 关联的 ApprovalNeeded 归档行出队')
-  assert.match(html, /data-appr-wf="t-live-appr"/, '活体挂起行保留')
-  assert.match(html, /data-go="approval\/ev%7Ct-ev-live"/, '活体关联归档行保留（直达审批详情）')
+  assert.match(html, /data-appr-wf="t-live-appr"/, '实际挂起行保留')
+  assert.match(html, /data-go="approval\/ev%7Ct-ev-live"/, '实际关联归档行保留（直达审批详情）')
 })
 
 test('w6wel #94 区二：Proposal 行随审批中心同口径浮出（scope 收窄同形）', () => {

@@ -1,6 +1,6 @@
 // issue158-version.test.mjs —— #158 版本构建注入 + 侧栏底角展示机械验收。
 // ① esbuild define/version.json 注入（package version + git 短 sha + 构建时刻）；
-// ② 前端词形 `Fio vX.Y.Z (短sha)`；缺席诚实「dev 未注入」；点击复制完整串；
+// ② 前端形态 `Fio vX.Y.Z (短sha)`；缺席诚实「dev 未注入」；点击复制完整串；
 // ③ /v1/version 运行期回读合并（injected=true 优先，缺项回退构建值）；
 // ④ cored version 同口径回读 version。
 import { test } from 'node:test'
@@ -26,7 +26,7 @@ test('① esbuild：define 注入四符号 + dist/version.json 同步产出（gi
   assert.match(src, /package\.json/, '版本号唯一源=package.json')
 })
 
-test('② 展示词形：Fio vX.Y.Z (短sha)；semver 缺席=「Fio commit 短sha」不冒「未注入」；真缺席=dev 未注入，不编造（#385 词形修正）', () => {
+test('② 展示形态：Fio vX.Y.Z (短sha)；semver 缺席=「Fio commit 短sha」不冒「未注入」；真缺席=dev 未注入，不编造（#385 形态修正）', () => {
   const full = versionLabel({ version: '0.1.0', shortCommit: 'b9b5708' })
   assert.equal(full, 'Fio v0.1.0 (b9b5708)')
   assert.equal(versionLabel({ version: 'v1.2.3', shortCommit: '' }), 'Fio v1.2.3', '已带 v 不重复')

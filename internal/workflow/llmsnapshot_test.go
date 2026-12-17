@@ -35,7 +35,7 @@ func TestNewLLMSnapshotTruncatesAndHashes(t *testing.T) {
 	long := strings.Repeat("x", LLMSnapshotPromptRunes+100)
 	s := NewLLMSnapshot("batch-judge", "Analyzing", "judge-issues-batch", "judge", long, "user 段", "m", "prov", nil, []string{" rule/issue-judge ", "", "rule/issue-judge"})
 	if !s.PromptTrunc || len([]rune(s.Prompt)) != LLMSnapshotPromptRunes {
-		t.Fatalf("截断词形不符 trunc=%v len=%d", s.PromptTrunc, len([]rune(s.Prompt)))
+		t.Fatalf("截断形态不符 trunc=%v len=%d", s.PromptTrunc, len([]rune(s.Prompt)))
 	}
 	if len(s.PromptHash) != 64 {
 		t.Fatalf("hash 应为 sha256 hex：%s", s.PromptHash)
@@ -62,7 +62,7 @@ func TestAttachLLMSnapshotRoundTripAndCap(t *testing.T) {
 	runNo := st.Runs[len(st.Runs)-1].Run
 	for i := 0; i < LLMSnapshotCap+5; i++ {
 		if !r.AttachLLMSnapshot(runNo, NewLLMSnapshot("batch-judge", "", "", "judge", "p", "u", "m", "prov", nil, nil)) {
-			t.Fatalf("第 %d 次落账失败", i)
+			t.Fatalf("第 %d 次入库失败", i)
 		}
 	}
 	rows := r.State().Runs[len(r.State().Runs)-1].LLMSnapshots
@@ -102,7 +102,7 @@ func TestRunRowLLMSnapshotsJSONRoundTrip(t *testing.T) {
 	if strings.Contains(got.Prompt, "sk-abcdef1234567890") {
 		t.Fatalf("落盘行含未脱敏 token")
 	}
-	// 旧代 run（无快照）恢复=空集——读侧显式注记缺席的词形依据。
+	// 旧代 run（无快照）恢复=空集——读侧显式注记缺席的形态依据。
 	old := runFromRow(runToRow(RunRecord{Run: 1, Workflow: "w"}))
 	if len(old.LLMSnapshots) != 0 {
 		t.Fatalf("旧代 run 不应有快照：%+v", old.LLMSnapshots)

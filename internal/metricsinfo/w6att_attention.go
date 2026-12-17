@@ -22,7 +22,7 @@ const (
 	AttentionPhaseAfter   = 15 * time.Minute
 )
 
-// TerminalRunStatus run 终态词形（引擎词汇 failed/converged + 恢复面兼容别名 +
+// TerminalRunStatus run 终态形态（引擎词汇 failed/converged + 恢复面兼容别名 +
 // 需求点名的 cancelled 拼写；其余=在途）。终态 run 早已结束，不可能还「停留」在某
 // 相位等待处置——关注投影必须短路。
 func TerminalRunStatus(st string) bool {
@@ -252,7 +252,7 @@ func attentionEvidence(r workflow.RunRecord, now time.Time) []string {
 	label := "末次迁移"
 	if anchor.IsZero() {
 		// #246 退化口径与 startedAtSource 同源：record→history 最早有效轨迹→unknown，
-		// 不把零值 startedAt 渲染成 0001-01-01 冒充证据。
+		// 不把零值 startedAt 渲染成 0001-01-01 谎称证据。
 		if started, src := workflow.EffectiveStartedAt(r); !started.IsZero() {
 			anchor = started
 			label = "起始时刻(" + src + ")"

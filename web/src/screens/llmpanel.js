@@ -1,7 +1,7 @@
 /* llmpanel.js —— issue #201 run 节点透明面板（agent/verify 节点弹窗三 tab）：
  * ① Prompt：全文 mono 展示+复制（超长截断=「展开全文」全量读 hash 原文不可得时显式注记截断）；
  * ② 上下文：contextPack 可视化（cacheKey/degraded 徽标+tagSig chips+chunks 锚列表+score——
- *    复用 sessionctx 渲染词形）；
+ *    复用 sessionctx 渲染形态）；
  * ③ Refs：本次引用的规则/文档/会话锚 chips，可深链对象工作台。
  * 透明红线：快照缺席=显式「本次调用未留快照（旧代 run）」；每次调用一行选择器。
  * 纯函数（normalizeLLMSnapshots/promptTabHtml/ctxTabHtml/refsTabHtml/llmPanelHtml）零 DOM
@@ -12,7 +12,7 @@ import { chip, chipGo, objRoute } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
 import { tabs as kitTabs } from '../ui/kit.js';
 
-/** 快照 kind 词形徽标（judge=批量合判 / inner=内置轻量 agent / service-context=service 派发装配 / service-session=service 会话实录）。 */
+/** 快照 kind 形态徽标（judge=批量研判 / inner=内置轻量 agent / service-context=service 派发装配 / service-session=service 会话实录）。 */
 const KIND_CHIP = { judge: 'acc', inner: 'ok', 'service-context': 'warn', 'service-session': 'ok' };
 
 /** runs 载荷 llmSnapshots → 视图模型。 */
@@ -90,8 +90,8 @@ export function promptBlockHtml(label, text, hash, truncated) {
 }
 
 /** #353 响应/用量面（Prompt tab 底部三行）：
- * ① 无正文但有 responseAbsent=显式失败因由行（「有 prompt 无下文」不再是无记录哑面）；
- * ② finish_reason 徽标（stop/length/tool_calls…——结束因由在案）；
+ * ① 无正文但有 responseAbsent=显式失败原因行（「有 prompt 无下文」不再是无记录哑面）；
+ * ② finish_reason 徽标（stop/length/tool_calls…——结束原因在案）；
  * ③ usage token 三元组（prompt/completion/total——真实网关计量，缺席=不冒 0）。 */
 export function responseFaceHtml(s) {
   let html = '';
@@ -100,7 +100,7 @@ export function responseFaceHtml(s) {
       '<span>' + esc(s.responseAbsent) + '</span></div>';
   }
   if (s.finishReason) {
-    html += '<div class="small faint mt-15">' + esc(tr('结束因由 finish_reason')) + '：' +
+    html += '<div class="small faint mt-15">' + esc(tr('结束原因 finish_reason')) + '：' +
       '<span class="chip mute tiny mono">' + esc(s.finishReason) + '</span></div>';
   }
   const u = s.usage;
@@ -160,7 +160,7 @@ export function ctxTabHtml(s) {
     '<div class="panel-h mt-2">' + esc(tr('概念锚（docType 检索）')) + '</div>' +
     anchorRows(s.concepts, tr('无概念锚。')) +
     '<div class="panel-h mt-2">' + esc(tr('规则文档锚')) + '</div>' +
-    anchorRows(s.rules, tr('无规则文档锚（规则未随包装配——可回评 issue 提修复建议）。')) +
+    anchorRows(s.rules, tr('无规则文档锚（规则未随包装配——可回帖 issue 提修复建议）。')) +
     '<div class="panel-h mt-2">' + esc(tr('记忆召回')) + '</div>' + memRows;
 }
 
@@ -182,7 +182,7 @@ export function llmModelSummary(s) {
   return parts.filter(Boolean).join(' · ');
 }
 
-/** ref 锚 → 深链 chip（kind/name 词形可点对象工作台；rule/<name> 词形点文档工作台；
+/** ref 锚 → 深链 chip（kind/name 形态可点对象工作台；rule/<name> 形态点文档工作台；
  * 不可解析=纯文本 chip ）。 */
 export function refChipHtml(ref) {
   const s = String(ref || '').trim();
@@ -206,7 +206,7 @@ export function refsTabHtml(s, declaredRefs) {
   const used = s.refs || [];
   const usedHtml = used.length
     ? '<div class="d-flex gap-2 flex-wrap">' + used.map(refChipHtml).join(' ') + '</div>'
-    : '<div class="small faint">' + esc(tr('本次调用无 ref 锚（规则未注入/检索未命中——正是可回评 issue 提 RAG 修复建议的缺口）。')) + '</div>';
+    : '<div class="small faint">' + esc(tr('本次调用无 ref 锚（规则未注入/检索未命中——正是可回帖 issue 提 RAG 修复建议的缺口）。')) + '</div>';
   const declared = Array.isArray(declaredRefs) ? declaredRefs.map(String).filter(Boolean) : [];
   const miss = declared.filter((d) => !used.includes(d));
   const missHtml = miss.length
@@ -221,7 +221,7 @@ export function refsTabHtml(s, declaredRefs) {
 export function llmPanelHtml(snapshots, opts = {}) {
   const list = normalizeLLMSnapshots(snapshots);
   if (!list.length) {
-    return '<div class="small faint" data-llm-absent>' + esc(tr('本次调用未留快照（旧代 run）——透明面板自本代起才落账。')) + '</div>';
+    return '<div class="small faint" data-llm-absent>' + esc(tr('本次调用未留快照（旧代 run）——透明面板自本代起才入库。')) + '</div>';
   }
   const cur = Math.min(Math.max(Number(opts.index) || 0, 0), list.length - 1);
   const s = list[cur];

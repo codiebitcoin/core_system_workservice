@@ -2,7 +2,7 @@
  * ① 消息正文 `status: DISPATCH_PACKAGE_READY` 裸枚举行 → 人话要素行（键转中文标签、值过 human-words）；
  * ② 右下 ContextPack 摘要 tokens=0/缺席 → 出「—」不出 0 假值；候选 kind 出人话（Proposal→提案）；
  * ③ 引用条按类型分组（标题+数量入组头、chip 出类型人话），内部对象路径不占版面；
- * ④ 目标对象词形走 human-words（Doc/global · 待命名 → 文档/全局 · 待命名）；
+ * ④ 目标对象形态走 human-words（Doc/global · 待命名 → 文档/全局 · 待命名）；
  * ⑤ 顶栏登录槽首帧隐藏（登录态探测有果才亮——已登录不再闪「登录」按钮）。 */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -39,7 +39,7 @@ test('#292 ②摘要卡：tokens 0/缺席出「—」不出 0；候选 kind 出�
     chunks: [{ kind: 'Proposal', scope: 'global', name: 'proposal-7cdf1', score: 0.5, why: '命中' }],
   })
   assert.ok(!/tokens/.test(html), '#9 P1-5：tokens 未统计=整段不出（「—」也是噪音）')
-  assert.doesNotMatch(html, /约 0 tokens/, '不再冒充 0 tokens')
+  assert.doesNotMatch(html, /约 0 tokens/, '不再谎称 0 tokens')
   assert.match(html, /提案/, '候选 kind 人话（Proposal→提案）')
   assert.ok(!/>Proposal</.test(html), '机读 kind 不直出')
 })
@@ -59,7 +59,7 @@ test('#292 ③引用条：类型分组标题+数量入组头，chip 出类型人
   assert.match(html, /proposal-7cdf1/, '名称保留可读')
 })
 
-test('#292 ④目标词形：人话面出「文档/全局 · 待命名」类', () => {
+test('#292 ④目标形态：人话面出「文档/全局 · 待命名」类', () => {
   assert.equal(targetDisplayLabel({ kind: 'Doc', scope: 'global', name: '' }), '文档/全局 · 待命名')
   assert.equal(targetDisplayLabel({ kind: 'Doc', scope: 'global', name: 'cli' }), '文档/全局/cli')
   assert.equal(targetDisplayLabel(null), '')

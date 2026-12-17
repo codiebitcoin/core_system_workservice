@@ -9,7 +9,7 @@
 //   - 每 kind 保留最新 N 行（rv 降序），超出部分真删。N 来源顺序：显式 Retention 注入 >
 //     环境变量 CORE_SYSTEM_DOC_RETENTION_<KIND大写> > 保守缺省（DocumentDiff=200，其余=100）。
 //     scheme DocType 尚无 retention 字段声明面（R-DOC-11 落地顺序第①步未落地）——字段
-//     落地后本面第一个接入，届时 env/缺省词形整体退役（代码内不写死类型语义，只写缺省值）。
+//     落地后本面第一个接入，届时 env/缺省形态整体退役（代码内不写死类型语义，只写缺省值）。
 //   - 年龄地板（活引用粗闸）：MinAge（缺省 24h）内 updated_at 的行即使超出 N 也不删——
 //     DocumentDiff/WorkflowPlan 为 ephemeral 例外同样吃地板（保守优先，宁少删不多删）。
 //     精确活 ownerRef/trace 引用闸属 R-DOC-11 第④步 cleanup 节点，本最小版。

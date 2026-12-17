@@ -60,7 +60,7 @@ test('runApprovalSectionHtml：待批=状态词+闸锚+去审批+两个按钮；
   assert.match(html, /data-run-approvals/, '审批区常驻容器在册')
   assert.match(html, /审批/)
   assert.match(html, /待审批/)
-  assert.match(html, /Workflow\/global\/wf/, '闸锚上屏')
+  assert.match(html, /Workflow\/global\/wf/, '闸锚展示')
   assert.match(html, /data-go="approvals\/7"/, '去审批深链')
   assert.match(html, /data-gate-act="grant"/)
   assert.match(html, /data-gate-act="reject"/)

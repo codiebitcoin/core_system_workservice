@@ -1,8 +1,8 @@
-// fanout386_pageroutes_test.go —— #386 页级 fanout（daily-page-audit 按页扇出 audit-pages 子链）：
-//  1. enumerate 落账的 routes → 每页一子 run 键、页面锚 route/expectState/expectActions 随载荷；
+// fanout386_pageroutes_test.go —— #386 页级 fanout（daily-page-audit 按页派发 audit-pages 子流程）：
+//  1. enumerate 入库的 routes → 每页一子 run 键、页面锚 route/expectState/expectActions 随载荷；
 //  2. 每页独立不并簇（ClusterTag=页键）；
 //  3. ChildStarted 把单页路由绑进子 run 的 page-audit:routes 账（audit-pages routesFromMemo 只读本页）；
-//  4. 路由键 git ref 合法、无路由零扇出。
+//  4. 路由键 git ref 合法、无路由零派发。
 package main
 
 import (
@@ -29,7 +29,7 @@ func Test386PageRouteFanout(t *testing.T) {
 	run := workflow.RunRecord{Run: 10, Involved: "Workflow/global/daily-page-audit"}
 	specs := b.LaunchChildRuns(run, node)
 	if len(specs) != 3 {
-		t.Fatalf("每页一子链：应扇出 3 项，实际 %d（%+v）", len(specs), specs)
+		t.Fatalf("每页一子流程：应派发 3 项，实际 %d（%+v）", len(specs), specs)
 	}
 
 	wantKey := map[string]bool{"page-home": true, "page-workflows": true, "page-objects": true}
@@ -40,7 +40,7 @@ func Test386PageRouteFanout(t *testing.T) {
 		}
 		got[s.Key] = s
 		if s.Workflow != "daily-page-audit-page" || s.Type != "sub:page-audit" {
-			t.Fatalf("子链 workflow/entry 应取 fanout 声明，得 %q/%q", s.Workflow, s.Type)
+			t.Fatalf("子流程 workflow/entry 应取 fanout 声明，得 %q/%q", s.Workflow, s.Type)
 		}
 		if rt, _ := s.Payload["route"].(string); rt == "" {
 			t.Fatalf("载荷缺页面锚 route：%+v", s.Payload)
@@ -73,11 +73,11 @@ func Test386PageRouteChildBind(t *testing.T) {
 	b.ChildStarted(10, 11, item)
 	routes := decodeRoutes(mustMemoGet(t, memo, 11, routeMemoKey))
 	if len(routes) != 1 || routes[0] != "#/home" {
-		t.Fatalf("子链 page-audit:routes 应只含本页，得 %v", routes)
+		t.Fatalf("子流程 page-audit:routes 应只含本页，得 %v", routes)
 	}
 	pi := memo.GetMap(11, "planItem")
 	if pi == nil {
-		t.Fatal("子链 planItem 未绑定")
+		t.Fatal("子流程 planItem 未绑定")
 	}
 	if v, _ := pi["route"].(string); v != "#/home" {
 		t.Fatalf("planItem 应带页面锚 route，得 %v", pi["route"])
@@ -90,14 +90,14 @@ func Test386PageRouteChildBind(t *testing.T) {
 func Test386PageRouteZeroAndNonPageMode(t *testing.T) {
 	memo := workflow.NewRunMemo()
 	b := &fanoutBridge{memo: memo}
-	// 无路由清单 + 无执行计划 → 零扇出
+	// 无路由清单 + 无执行计划 → 零派发
 	specs := b.LaunchChildRuns(workflow.RunRecord{Run: 20}, workflow.NodeView{
 		Fanout: &workflow.FanoutView{From: routeMemoKey},
 	})
 	if len(specs) != 0 {
-		t.Fatalf("无路由应零扇出，得 %d", len(specs))
+		t.Fatalf("无路由应零派发，得 %d", len(specs))
 	}
-	// 非页级 fanout（原词形）零翻转：仍读 planItems
+	// 非页级 fanout（原形态）零翻转：仍读 planItems
 	memo.Set(21, "planItems", []fanItem{{Key: "42", Action: "fix"}})
 	specs = b.LaunchChildRuns(workflow.RunRecord{Run: 21}, workflow.NodeView{
 		Fanout: &workflow.FanoutView{From: "plan"},

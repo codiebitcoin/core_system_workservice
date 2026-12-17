@@ -1,7 +1,7 @@
 // w5alive.go —— issue #81 自循环活性判据（watchdog 假活性修复的机读核）。
 //
 // 旧判据（deploy/core-watchdog.sh 共享 SESS 目录 find -newermt）的致命缺陷：
-// 共享目录里任何会话文件的新鲜 mtime（含挂死 service 链的 session 文件）都能冒充
+// 共享目录里任何会话文件的新鲜 mtime（含挂死 service 链的 session 文件）都能谎称
 // 「自循环 alive」，loop.log 死 2h 仍未点火。本文件把判据换成三件可证伪证据：
 //
 //	① 独立心跳文件（绝不读共享 sessions 目录，目录 mtime 零权重）；
@@ -11,8 +11,8 @@
 //
 // 停滞超阈值（缺省 40min，与 watchdog 旧 40min 阈值同口径）发 SessionStalled +
 // ApprovalNeeded 两个已注册类型事件（source=core、level=注册表缺省投影；未注册=不发明
-// 事件），dedup 语义键只由 profile 决定（不含拍点/时间，避免每小时刷事件）；同一次
-// 停滞只发一轮，seq 重新推进即复位（下一段停滞可再发）。每拍判定（含事件与因由）
+// 事件），dedup 语义键只由 profile 决定（不含轮点/时间，避免每小时刷事件）；同一次
+// 停滞只发一轮，seq 重新推进即复位（下一段停滞可再发）。每轮判定（含事件与原因）
 // 追加写 profile 私有 audit JSONL 留痕；状态文件持久化跨进程存活（重启不重置 seq 基线）。
 //
 // 零值不可用，经 NewAliveWatcher 构建；Root/Profile 非法或 Scheme/Sink 缺席 = fail-closed
@@ -52,7 +52,7 @@ const (
 
 	// AliveStalledType 停滞事件类型（scheme.yaml 注册类型；不新增类型）。
 	AliveStalledType = "SessionStalled"
-	// AliveApprovalType 同因由的人注意事件类型（scheme.yaml 注册类型）。
+	// AliveApprovalType 同原因的人注意事件类型（scheme.yaml 注册类型）。
 	AliveApprovalType = "ApprovalNeeded"
 	// AliveEventSource 服务侧判定恒 core（审计事实）。
 	AliveEventSource = "core"
@@ -77,7 +77,7 @@ type AliveStatus struct {
 	LastSeq     int64         `json:"lastSeq"`
 	HeartbeatAt time.Time     `json:"heartbeatAt"`
 	Age         time.Duration `json:"age"`
-	Published   []string      `json:"published,omitempty"` // 本拍实发事件的 dedupKey
+	Published   []string      `json:"published,omitempty"` // 本轮实发事件的 dedupKey
 	AuditPath   string        `json:"auditPath"`
 }
 
@@ -179,7 +179,7 @@ func (w *AliveWatcher) LastStatus() AliveStatus {
 }
 
 // Run 周期评估主循环（ctx 取消即退场；interval<=0=关断零评估）。
-// 单拍错误不中断下拍（可丢语义），失败因由由当拍 audit 留痕，绝不因错误伪造 alive。
+// 单轮错误不中断下轮（可丢语义），失败原因由当轮 audit 留痕，绝不因错误伪造 alive。
 func (w *AliveWatcher) Run(ctx context.Context, interval time.Duration) {
 	if w == nil || interval <= 0 || ctx == nil {
 		return
@@ -196,13 +196,13 @@ func (w *AliveWatcher) Run(ctx context.Context, interval time.Duration) {
 	}
 }
 
-// Evaluate 以当前时间做一次判定（生产拍点；显式时间版本见 EvaluateAt）。
+// Evaluate 以当前时间做一次判定（生产轮点；显式时间版本见 EvaluateAt）。
 func (w *AliveWatcher) Evaluate() (AliveStatus, error) {
 	return w.EvaluateAt(time.Now())
 }
 
 // EvaluateAt 一次活性判定：读独立心跳 → 校验 profile/seq/at → 状态推进或停滞事件 → 留痕。
-// 判死不返回 error（死亡是合法判定）；error 只代表配置/IO 失败，且当拍仍留痕 fail-closed。
+// 判死不返回 error（死亡是合法判定）；error 只代表配置/IO 失败，且当轮仍留痕 fail-closed。
 func (w *AliveWatcher) EvaluateAt(now time.Time) (AliveStatus, error) {
 	if w == nil {
 		return AliveStatus{}, errors.New("w5alive: 评估器缺席")
@@ -284,7 +284,7 @@ func (w *AliveWatcher) EvaluateAt(now time.Time) (AliveStatus, error) {
 	return status, errors.Join(stateErr, saveErr, auditErr)
 }
 
-// publishStall 发两条既有注册类型事件；dedup 语义键只由 profile 决定（不含拍点）。
+// publishStall 发两条既有注册类型事件；dedup 语义键只由 profile 决定（不含轮点）。
 // Scheme 未注册任一类型=零事件（注册表闸门前置，不发明事件）；Sink 缺席=零事件只留痕。
 func (w *AliveWatcher) publishStall(now time.Time, reason string) []string {
 	if w.Sink == nil || w.Scheme == nil {
@@ -364,7 +364,7 @@ func writeAliveState(path string, st aliveState) error {
 	return os.Rename(name, path)
 }
 
-// appendAliveAudit 每拍一行追加留痕（含未发事件的因由，缺口可查）。
+// appendAliveAudit 每轮一行追加留痕（含未发事件的原因，缺口可查）。
 func appendAliveAudit(path string, rec aliveAudit) error {
 	line, err := json.Marshal(rec)
 	if err != nil {

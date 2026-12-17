@@ -1,5 +1,5 @@
-/* router.test.mjs —— 路由词形解析单测（纯函数零 DOM）：
- * hash 切段/解码、模式匹配参数、路由解析首中。词形兼容旧 console 全量路由。 */
+/* router.test.mjs —— 路由形态解析单测（纯函数零 DOM）：
+ * hash 切段/解码、模式匹配参数、路由解析首中。形态兼容旧 console 全量路由。 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHash, matchSegs, createRouter } from '../src/core/router.js';
@@ -13,7 +13,7 @@ test('parseHash：空/裸词/深链/查询串剥除', () => {
   assert.deepEqual(parseHash(''), []);
 });
 
-test('parseHash：%2F 整段单次编码解码（task id / designdoc path 词形）', () => {
+test('parseHash：%2F 整段单次编码解码（task id / designdoc path 形态）', () => {
   assert.deepEqual(parseHash('#/task/global%2Fbuild'), ['task', 'global/build']);
   assert.deepEqual(
     parseHash('#/designdoc/core_design/rule%2Frule_ux.md'),
@@ -43,7 +43,7 @@ test('createRouter.resolve：按注册序首中', () => {
     .route('doc/:name', (el, p) => hits.push(['short', p]))
     .route('doc/:kind/:scope/:name', (el, p) => hits.push(['long', p]));
   const hit = router.resolve(['doc', 'Goal', 'global', 'north-star']);
-  assert.ok(hit, '命中长词形');
+  assert.ok(hit, '命中长形态');
   assert.deepEqual(hit.params, { kind: 'Goal', scope: 'global', name: 'north-star' });
   assert.equal(router.resolve(['doc']), null); // 无匹配
 });
@@ -55,7 +55,7 @@ test('createRouter：mount 前不触 DOM/location（node 可构造）', () => {
   assert.deepEqual(router.current.segs, []);
 });
 
-test('词形全量兼容抽样（旧 console 路由表）', () => {
+test('形态全量兼容抽样（旧 console 路由表）', () => {
   const router = createRouter();
   const table = [
     'home', 'welcome', 'obj', 'obj/:kind', 'obj/:kind/:scope/:name', 'events', 'event/:id',

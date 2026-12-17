@@ -1,6 +1,6 @@
 // deferledger275_test.go —— issue #275 回归：defer 判定产物三面收口。
 //   - llmSnapshots 留判决快照（apply-doc defer 项 / judge 无批可判两路）；
-//   - 专用 defer 账跨 run 累积计数（重复搁置第 N 拍词形落判定稿与产物摘要）；
+//   - 专用 defer 账跨 run 累积计数（重复搁置第 N 轮形态落判定稿与产物摘要）；
 //   - 同 run 重放幂等（账不重复 +1）。
 package approvaldiff
 
@@ -42,7 +42,7 @@ func deferTestRunner(repo repository.Repository, runs *deferSink, runID int64) (
 	return r, run, node
 }
 
-// defer 项：判决快照落账+ 判定稿带计数词形。
+// defer 项：判决快照入库+ 判定稿带计数形态。
 func TestDeferItemLandsVerdictSnapshotAndLedger(t *testing.T) {
 	repo := newMemPlanRepo()
 	sink := &deferSink{}
@@ -52,39 +52,39 @@ func TestDeferItemLandsVerdictSnapshotAndLedger(t *testing.T) {
 		t.Fatalf("defer 项应收束 defer: dec=%q err=%v", dec, err)
 	}
 	if len(sink.snaps) != 1 || sink.snaps[0].Kind != "defer" {
-		t.Fatalf("defer 判决快照未落账: %+v", sink.snaps)
+		t.Fatalf("defer 判决快照未入库: %+v", sink.snaps)
 	}
 	if sink.snaps[0].Provider != "" || !strings.Contains(sink.snaps[0].Model, "继承转发") {
-		t.Fatalf("快照词形应明示继承转发: %q/%q", sink.snaps[0].Model, sink.snaps[0].Provider)
+		t.Fatalf("快照形态应明示继承转发: %q/%q", sink.snaps[0].Model, sink.snaps[0].Provider)
 	}
 	obj, err := repo.Get(context.Background(), "DocumentDiff", "global", "inneragent-doc-apply-repository-global-core-system-workservice-263-263")
 	if err != nil {
 		t.Fatalf("defer 判定稿应在册: %v", err)
 	}
 	if !strings.Contains(string(obj.Content), "action: defer") || !strings.Contains(string(obj.Content), "deferCount: 1") {
-		t.Fatalf("判定稿缺 defer 词形/计数:\n%s", string(obj.Content))
+		t.Fatalf("判定稿缺 defer 形态/计数:\n%s", string(obj.Content))
 	}
 	if len(sink.artifacts) != 1 || sink.artifacts[0].Role != "defer" {
 		t.Fatalf("产物应挂 run: %+v", sink.artifacts)
 	}
 }
 
-// 同一 issue 下一拍再 defer：账累积 +1，「重复搁置第 2 拍」词形落到新 run 的产物摘要。
+// 同一 issue 下一轮再 defer：账累积 +1，「重复搁置第 2 轮」形态落到新 run 的产物摘要。
 func TestDeferRepeatRunAccumulatesCount(t *testing.T) {
 	repo := newMemPlanRepo()
 	sink := &deferSink{}
 	r, run, node := deferTestRunner(repo, sink, 27501)
 	if _, err := r.runApplyDoc(run, node); err != nil {
-		t.Fatalf("首拍 defer 失败: %v", err)
+		t.Fatalf("首轮 defer 失败: %v", err)
 	}
 	sink2 := &deferSink{}
 	r2, run2, node2 := deferTestRunner(repo, sink2, 27599) // 同锚同项、新 run
 	dec, err := r2.runApplyDoc(run2, node2)
 	if err != nil || dec != "defer" {
-		t.Fatalf("次拍 defer 应收束: %v", err)
+		t.Fatalf("次轮 defer 应收束: %v", err)
 	}
-	if len(sink2.artifacts) != 1 || !strings.Contains(sink2.artifacts[0].Summary, "重复搁置第 2 拍") {
-		t.Fatalf("次拍产物摘要应带累积词形: %+v", sink2.artifacts)
+	if len(sink2.artifacts) != 1 || !strings.Contains(sink2.artifacts[0].Summary, "重复搁置第 2 轮") {
+		t.Fatalf("次轮产物摘要应带累积形态: %+v", sink2.artifacts)
 	}
 	obj, err := repo.Get(context.Background(), "DocumentDiff", "global", "inneragent-defer-ledger-repository-global-core-system-workservice-263-263")
 	if err != nil || !strings.Contains(string(obj.Content), "deferCount: 2") || !strings.Contains(string(obj.Content), "run27599") {
@@ -98,7 +98,7 @@ func TestDeferReplayLedgerIdempotent(t *testing.T) {
 	sink := &deferSink{}
 	r, run, node := deferTestRunner(repo, sink, 27501)
 	if _, err := r.runApplyDoc(run, node); err != nil {
-		t.Fatalf("首拍失败: %v", err)
+		t.Fatalf("首轮失败: %v", err)
 	}
 	if _, err := r.runApplyDoc(run, node); err != nil {
 		t.Fatalf("重放应幂等成功: %v", err)
@@ -121,6 +121,6 @@ func TestJudgeEmptyBatchDeferLandsSnapshot(t *testing.T) {
 		t.Fatalf("空批应 defer 收束: %v", err)
 	}
 	if len(sink.snaps) != 1 || sink.snaps[0].Kind != "defer" {
-		t.Fatalf("无批可判 defer 快照未落账: %+v", sink.snaps)
+		t.Fatalf("无批可判 defer 快照未入库: %+v", sink.snaps)
 	}
 }

@@ -34,7 +34,7 @@ var (
 	// 精确四层词 builtin|global|systems/<s>|systems/<s>/instances/<i>，野 scope 拒绝；
 	// 缺席不是错误——走 involved 派生回填）。
 	ErrScope = errors.New("eventpub: scope 不在四层词汇（builtin|global|systems/<s>|systems/<s>/instances/<i>）")
-	// ErrSource 内部可信发布的来源词形越表（workservice #30 来源语义修正——机器通路只用
+	// ErrSource 内部可信发布的来源形态越表（workservice #30 来源语义修正——机器通路只用
 	// agent/connector/system，human 恒由注入通道 Publish 判定，不接受内部声明）。
 	ErrSource = errors.New("eventpub: source 越出来源词汇或不可内部声明（agent|connector|system）")
 )
@@ -53,7 +53,7 @@ const (
 // SourceVocabulary 内部可信发布可声明的来源集合（human 不在其中——防机器通路冒认真人）。
 var SourceVocabulary = map[string]bool{SourceAgent: true, SourceConnector: true, SourceSystem: true}
 
-// ValidSource 来源词形是否合法（审计面消费同一词汇，零双源）。
+// ValidSource 来源形态是否合法（审计面消费同一词汇，零双源）。
 func ValidSource(s string) bool { return SourceVocabulary[s] }
 
 // LevelVocabulary log 式等级词汇表（event.md rule 1b；与 eventbus 归一化口径一致——
@@ -74,7 +74,7 @@ type Request struct {
 	// 零校验透传到 Event.Decision，词合法性=目标 workflow 迁移表在 resume 时判定）
 	Decision string
 	// #217 结构化改动账（可缺省——session_writeback 回整三词：filesTouched[]/verdict/
-	// lessons[] 随完成信号透传 Event 同名键，装配层桥转交回写触发点落账；零校验透传）。
+	// lessons[] 随完成信号透传 Event 同名键，装配层桥转交回写触发点入库；零校验透传）。
 	FilesTouched []string
 	Verdict      string
 	Lessons      []string
@@ -131,7 +131,7 @@ func (p *Publisher) Publish(req Request, sub *permission.Subject) (*eventbus.Eve
 
 // PublishAs 进程内可信发布（workservice #30 来源语义修正）：source 由服务侧装配面显式判定
 // （agent/connector/system），不经注入通道的发布权判定——HTTP 注入面仍走 Publish 恒 human，
-// 机器通路事件（自审批判决/connector watch/系统自产）由此与真人注入可审计区分。human 词形
+// 机器通路事件（自动审批判决/connector watch/系统自产）由此与真人注入可审计区分。human 形态
 // 不接受内部声明（防机器通路冒认真人）；类型注册/level 缺省投影/scope/总线归档与 Publish 同管线。
 func (p *Publisher) PublishAs(req Request, source string) (*eventbus.Event, error) {
 	if !ValidSource(source) {
@@ -149,7 +149,7 @@ func (p *Publisher) PublishAs(req Request, source string) (*eventbus.Event, erro
 
 // PublishCodeDiffReport 经典文档更新链判断面触发事件（#451 docwatch 桥；source 恒 engine
 // ——scheme CodeDiffReport 行同源，进程内可信发布 PublishAs 同管线零旁路）。ok=false=
-// 类型未注册/总线拒绝（调用方如实关断词形，不装成功）。
+// 类型未注册/总线拒绝（调用方如实关断形态，不装成功）。
 func (p *Publisher) PublishCodeDiffReport(docAnchor, note string) (string, bool) {
 	if p == nil {
 		return "", false

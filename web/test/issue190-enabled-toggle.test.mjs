@@ -28,7 +28,7 @@ test('#190 spec.enabled 识别与翻转（嵌套同名键不误伤）', () => {
 test('#190 工作台头行出开关；点按走草稿栈（无直改通路）', () => {
   const html = objEditScreenHtml(ref, base, gate, objSessionModelOf([], base), '');
   assert.match(html, /data-objs-enabled="false"/, '开关按钮在场（现值=关）');
-  assert.match(html, /Enabled/, '开关词形在场');
+  assert.match(html, /Enabled/, '开关形态在场');
   const src = read('screens/objects.js');
   assert.match(src, /draftWithEnabledToggled\(st\.cur/, '点按=翻转草稿进草稿栈');
   assert.match(src, /st\.drafts = \[draft\]; st\.active = 0;/, '经既有 Apply 通路生效');

@@ -77,13 +77,13 @@ func TestTriageFailProducesPlanAndAdvance(t *testing.T) {
 	}
 	it := res.ItemsOut[0]
 	if it.Key != "#/approvals" || it.Action != "fix" || it.Risk != "medium" || it.Surface != "ui" {
-		t.Fatalf("计划项词形不对: %+v", it)
+		t.Fatalf("计划项形态不对: %+v", it)
 	}
 	if !strings.Contains(it.Reason, "证据：") || !strings.Contains(it.Reason, "验收：") {
 		t.Fatalf("理由缺证据/验收: %q", it.Reason)
 	}
 	if ap.kind != "WorkflowPlan" || ap.name != "plan-run42" {
-		t.Fatalf("落库词形不对: %s/%s", ap.kind, ap.name)
+		t.Fatalf("入库形态不对: %s/%s", ap.kind, ap.name)
 	}
 	for _, want := range []string{"kind: WorkflowPlan", "  decision: \n", "  items:", "\"key\":\"#/approvals\""} {
 		if !strings.Contains(string(ap.body), want) {
@@ -116,7 +116,7 @@ func TestTriageMissingReportFailsExplicitly(t *testing.T) {
 		t.Fatal("报告读不到应显式失败，不能当全合规")
 	}
 	if !strings.Contains(err.Error(), "读 VerifyReport") {
-		t.Fatalf("错误词形不含读报告缺口: %v", err)
+		t.Fatalf("错误形态不含读报告缺口: %v", err)
 	}
 }
 

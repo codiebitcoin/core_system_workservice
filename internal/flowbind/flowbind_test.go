@@ -126,7 +126,7 @@ func mustApply(t *testing.T, w *world, kind, scope, name string, rv int64, conte
 }
 
 func TestResolveBinding(t *testing.T) {
-	// 缺省同名 + 字符串相位行投影（unit 缺省 agent——退役词形 session 收编）。
+	// 缺省同名 + 字符串相位行投影（unit 缺省 agent——退役形态 session 收编）。
 	b, ok := Resolve("global", "flow-probe", []byte(`metadata: {name: flow-probe, scope: global}
 spec:
   phases:

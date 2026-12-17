@@ -87,7 +87,7 @@ func TestAnswerQuestionClosesLoop(t *testing.T) {
 	if questionIdsOf(events, "call-1") != nil {
 		t.Fatal("question still open after answer")
 	}
-	// 重复作答=404（已闭环，不冒充成功）。
+	// 重复作答=404（已闭环，不谎称成功）。
 	if rec := post(`{"callId":"call-1","answers":[{"id":"q1","selected":["A"]}]}`); rec.Code != http.StatusNotFound {
 		t.Fatalf("duplicate answer should 404, got %d", rec.Code)
 	}
@@ -166,7 +166,7 @@ func TestReferenceReplyUsesConversationTranscript(t *testing.T) {
 	svc := New("", nil, nil)
 	confidence := 0.93
 	svc.JudgeMode = func(_ context.Context, modes []string, text string) (ModeDecision, error) {
-		// install 模式（2026-12-17）加入内置五件——分类面全量词形。
+		// install 模式（2026-12-17）加入内置五件——分类面全量形态。
 		if len(modes) != 5 || text != "JEV 文档链接" {
 			t.Fatalf("mode classification got %q for %q", modes, text)
 		}
@@ -323,7 +323,7 @@ func TestSendWithoutProviderIs503(t *testing.T) {
 		t.Fatalf("缺 Provider 应 503，实得 %d：%s", rec.Code, rec.Body.String())
 	}
 	if !strings.Contains(rec.Body.String(), "Provider") {
-		t.Fatalf("错误词形应点名 Provider：%s", rec.Body.String())
+		t.Fatalf("错误形态应点名 Provider：%s", rec.Body.String())
 	}
 }
 

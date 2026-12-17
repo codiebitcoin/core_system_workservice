@@ -19,7 +19,7 @@ import {
 
 const TASKS_SRC = readFileSync(new URL('../src/screens/tasks.js', import.meta.url), 'utf8');
 
-test('#431 会话列表栏目退役：sessionSecHtml/data-task-sess 词形零出现', () => {
+test('#431 会话列表栏目退役：sessionSecHtml/data-task-sess 形态零出现', () => {
   assert.ok(!/sessionSecHtml/.test(TASKS_SRC), '会话栏目装配函数已删');
   assert.ok(!/data-task-sess/.test(TASKS_SRC), '会话注水槽位已删');
   assert.ok(!/hydrateSessionSec/.test(TASKS_SRC), '会话异步注水函数已删');
@@ -47,18 +47,18 @@ test('#431 域摘要卡=计数+跳转链接，不渲染 workflow job/session 列
   assert.ok(!html.includes('wf/'), 'workflow run 深链列表不进任务中心');
 });
 
-test('#431 taskDimCardHtml：空态=显式词形；计数 chip 如实', () => {
+test('#431 taskDimCardHtml：空态=显式形态；计数 chip 如实', () => {
   const withRows = taskDimCardHtml({ label: '提案', count: 2, rows: '<div>x</div>' });
   assert.match(withRows, /2 项/);
   const empty = taskDimCardHtml({ label: '审批待办', count: 0, empty: '零待办' });
   assert.match(empty, /零待办/);
 });
 
-test('#431 proposalRow：与提案页同源词形（标题+状态 chip+prop/:name 深链）', () => {
+test('#431 proposalRow：与提案页同源形态（标题+状态 chip+prop/:name 深链）', () => {
   const html = proposalRow({ name: 'prop-a', title: '改并发配置', status: 'submitted', summary: '把 maxConcurrent 调小' });
   assert.match(html, /改并发配置/);
   assert.match(html, /submitted/);
-  assert.match(html, /#\/prop\/prop-a/, '行主区=提案详情真链接');
+  assert.match(html, /#\/prop\/prop-a/, '行主区=提案详情实体链接');
   assert.match(html, /把 maxConcurrent 调小/, '摘要行在位');
   const noName = proposalRow({ title: '无名提案' });
   assert.match(noName, /#\/proposals/, 'name 缺席=落提案清单页（不编造深链）');

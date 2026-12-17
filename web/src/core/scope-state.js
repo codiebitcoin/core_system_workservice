@@ -4,7 +4,7 @@
 
 export const SCOPE_ALL = '';
 
-/** 共享态：undefined 未播种；'' 全部；其余为在册 scope 词形。 */
+/** 共享态：undefined 未播种；'' 全部；其余为在册 scope 形态。 */
 export const sharedScopeState = { value: undefined };
 
 /** 读取共享 scope（未播种返回 undefined，交由调用方按投影播种）。 */

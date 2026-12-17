@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// captureOps issue-list 调用捕获替身（验证 params.owner/repo 推导词形）。
+// captureOps issue-list 调用捕获替身（验证 params.owner/repo 推导形态）。
 type captureOps struct {
 	invokeFn func(op string, raw []byte) ([]byte, error)
 }
@@ -20,13 +20,13 @@ func (c *captureOps) Invoke(ctx context.Context, op string, raw []byte) ([]byte,
 }
 
 // TestDeriveOwner 用例④：issue-list owner 推导——params/config.owner 未声明时，
-// 从 ghwatch 的 repo 列表（owner/repo 词形）推导，不再因缺 owner 空转。
+// 从 ghwatch 的 repo 列表（owner/repo 形态）推导，不再因缺 owner 空运行。
 func TestDeriveOwner(t *testing.T) {
 	// 生产形如 friddle-self-recursive-agent/core_system_workservice。
 	if got := DeriveOwner([]string{"friddle-self-recursive-agent/core_system_workservice"}); got != "friddle-self-recursive-agent" {
 		t.Fatalf("owner 推导不符，得 %q", got)
 	}
-	// 多 repo 取首个带 owner 的词形。
+	// 多 repo 取首个带 owner 的形态。
 	if got := DeriveOwner([]string{"bare-repo", "org-b/second"}); got != "org-b" {
 		t.Fatalf("多 repo 应取首个带 owner，得 %q", got)
 	}

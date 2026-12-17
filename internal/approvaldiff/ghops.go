@@ -1,5 +1,5 @@
 // ghops.go —— 内置 agent 的 GitHub 数据面统一走 connectops-gh 契约（2026-11-30
-// 用户裁决「cored 自动拉起 event。在调用 gh-connect 的命令获得完整数据」）。
+// 用户裁决「cored 自动启动 event。在调用 gh-connect 的命令获得完整数据」）。
 //
 // 两个 op（连接器仓声明集同源）：issue-list=批量 open issue 全文（title/body/labels），
 // issue-get=单 issue 原文。cored 不直连 GitHub REST——channel=cli|http 由
@@ -53,9 +53,9 @@ func ghOpsParams(repo string, extra map[string]any) []byte {
 }
 
 // ghOpsNumber issue 号归一（#342：connectops-gh ghParams.number 声明是 int——judge 验收
-// 差距回评曾以字符串 "336" 直传，连接器 params 不可解析、回评发不出，阻塞 issue 关闭链）。
-// 接受 int/int64/float64/数值字符串（含 "#336" 词形）；其余词形=显式缺口错误
-// （沿用 repo-push 参数纪律词形——不猜测不编造 issue 号）。
+// 差距回帖曾以字符串 "336" 直传，连接器 params 不可解析、回帖发不出，阻塞 issue 关闭链）。
+// 接受 int/int64/float64/数值字符串（含 "#336" 形态）；其余形态=显式缺口错误
+// （沿用 repo-push 参数纪律形态——不猜测不编造 issue 号）。
 func ghOpsNumber(v any) (int, error) {
 	switch n := v.(type) {
 	case int:
@@ -71,16 +71,16 @@ func ghOpsNumber(v any) (int, error) {
 		}
 		parsed, err := strconv.Atoi(s)
 		if err != nil {
-			return 0, fmt.Errorf("number %q 非数值词形——显式缺口不猜测，不编造 issue 号", n)
+			return 0, fmt.Errorf("number %q 非数值形态——显式缺口不猜测，不编造 issue 号", n)
 		}
 		return parsed, nil
 	default:
-		return 0, fmt.Errorf("number 词形不可解析（%T）——显式缺口不猜测，不编造 issue 号", v)
+		return 0, fmt.Errorf("number 形态不可解析（%T）——显式缺口不猜测，不编造 issue 号", v)
 	}
 }
 
 // ghIssueListViaOps 批量读 open issue 全文（connectops-gh issue-list；结果原样返回供
-// runner 解析 issueRow；连接器缺席/op 缺席/调用失败=空，调用方显式缺口词形）。
+// runner 解析 issueRow；连接器缺席/op 缺席/调用失败=空，调用方显式缺口形态）。
 func ghIssueListViaOps(ctx context.Context, repo string) []byte {
 	c, ok := ghOpsConnector()
 	if !ok || !ghOpsHave(c, "issue-list") {
@@ -160,10 +160,10 @@ func LabelIssueViaOps(ctx context.Context, repo, key, label string) error {
 
 // trustedIssueAuthors rule/issue-judge.md §1 作者分流：friddle（friddle@qq.com，本地 gh
 // 创建 issue 的账号）全部无条件分析执行；其他人走完整六闸。邮箱可能不在 GitHub API 载荷
-// 中（本次实测 user.email=null），故 login=friddle 与 email=friddle@qq.com 两词形同收。
+// 中（本次实测 user.email=null），故 login=friddle 与 email=friddle@qq.com 两形态同收。
 var trustedIssueAuthors = map[string]bool{"friddle": true, "friddle@qq.com": true}
 
-// IssueAuthor 作者词形（login|email，小写归一；缺席=空）。
+// IssueAuthor 作者形态（login|email，小写归一；缺席=空）。
 type IssueAuthor struct {
 	Number int    `json:"number"`
 	Login  string `json:"login"`

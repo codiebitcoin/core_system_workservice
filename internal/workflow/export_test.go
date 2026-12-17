@@ -21,7 +21,7 @@ func newTestStore(t *testing.T) runtimestore.Store {
 	return s
 }
 
-// loopRec loop 触发留痕（LoopRequested——自循环拉起源事件；route=对账锚）。
+// loopRec loop 触发留痕（LoopRequested——自循环启动源事件；route=对账锚）。
 func loopRec(seq int64) TriggerRecord {
 	return TriggerRecord{
 		Seq: seq, EventID: "ev-loop", Type: LoopType, DedupKey: "loop:1", Source: "apply",
@@ -30,7 +30,7 @@ func loopRec(seq int64) TriggerRecord {
 }
 
 // TestAttachSessionIDLoopSession G-08 主锚：loop run/唤醒落环 → 桥回执回填 SessionID →
-// LoopSession/LoopWake accessor 非空投影（/v1/loop/current 读面判据：活体 loop+sessionId）。
+// LoopSession/LoopWake accessor 非空投影（/v1/loop/current 读面判据：实际 loop+sessionId）。
 func TestAttachSessionIDLoopSession(t *testing.T) {
 	runs := NewRunLog(nil)
 	wakes := NewWakeLog(nil)

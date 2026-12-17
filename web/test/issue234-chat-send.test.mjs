@@ -121,7 +121,7 @@ test('#234 发送中 loading + 失败草稿保留 + 原因写进会话（可不�
   assert.match(col.html, /data-cc-retry=/, '系统消息带重试');
 });
 
-test('#509 点发送即乐观清空（不等 HTTP 返回）——pending 行即时上屏', async () => {
+test('#509 点发送即乐观清空（不等 HTTP 返回）——pending 行即时展示', async () => {
   resetChat();
   const { el, ta } = fakeEl('  把这段整理成文档  ');
   let resolveSend;
@@ -131,7 +131,7 @@ test('#509 点发送即乐观清空（不等 HTTP 返回）——pending 行即�
   try {
     const p = doSend(el, { send: async () => { await gate; return { status: 200, data: {} }; } });
     assert.equal(ta.value, '', '#509：send 尚未返回，composer 已乐观清空（同步段完成）');
-    assert.equal(CHAT.pending.length, 1, 'pending 行已入账（即时上屏源）');
+    assert.equal(CHAT.pending.length, 1, 'pending 行已入账（即时展示源）');
     resolveSend();
     await p;
   } finally {
@@ -172,7 +172,7 @@ test('#234 会话列表行：右上角复制链接纯图标（#221 规范），�
   assert.match(row, /role="link" tabindex="0"/, 'div 行保留键盘语义');
   assert.match(row, /class="btn btn-ghost sm copy-link chat-li-copy"[\s\S]*?data-copy-link="session\/s-9"/,
     '复制图标在行右上角（chat-li-copy）');
-  assert.match(row, /复制链接/, '复制入口在行右上角（#307：⧉ tofu 退役改文字词形）');
+  assert.match(row, /复制链接/, '复制入口在行右上角（#307：⧉ tofu 退役改文字形态）');
   assert.doesNotMatch(row, /复制详情链接/, '不写文字按钮');
   assert.equal((row.match(/<button/g) || []).length, 1, '行内只有复制图标一个 button');
 });

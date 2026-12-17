@@ -1,4 +1,4 @@
-/* issue307-approvals-auth.test.mjs —— #307 锚测：凭据全局注入/401 词形二分/审批文稿区
+/* issue307-approvals-auth.test.mjs —— #307 锚测：凭据全局注入/401 形态二分/审批文稿区
  * 内联渲染/文稿 chip 可点/字形占位修正。纯函数 + 桩 DOM，node 直测。 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +7,7 @@ import { unauthorizedWordOf, explicitSubjectJson } from '../src/core/api.js';
 import { writeCapOf, resetWriteCapProbe, sessionWriteCap, runDocsSectionHtml, runApprovalInfoOf, apDocsKeyOf } from '../src/screens/approvals.js';
 import { copyLinkBtn } from '../src/core/trace.js';
 
-test('#307 401 词形二分：无凭据=未登录，凭据在账=权限不足', () => {
+test('#307 401 形态二分：无凭据=未登录，凭据在账=权限不足', () => {
   const anon = unauthorizedWordOf(false, '', '需要登录：?token= 或 Bearer 头');
   assert.match(anon, /未授权/);
   assert.match(anon, /需要登录/);
@@ -17,7 +17,7 @@ test('#307 401 词形二分：无凭据=未登录，凭据在账=权限不足', 
   assert.doesNotMatch(creded, /需要登录/);
 });
 
-test('#307 writeCapOf 401 随凭据在账切换词形；403/405/ok 词形不翻', () => {
+test('#307 writeCapOf 401 随凭据在账切换形态；403/405/ok 形态不翻', () => {
   assert.match(writeCapOf({ status: 401 }, false).reason, /会话未登录/);
   assert.match(writeCapOf({ status: 401 }, true).reason, /权限不足/);
   assert.equal(writeCapOf({ status: 403 }, true).state, 'readonly');
@@ -35,7 +35,7 @@ test('#307 resetWriteCapProbe：登录成功后重置 unknown——旧 401 黄�
   assert.equal(sessionWriteCap.reason, '');
 });
 
-test('#307 审批文稿区：chip 可点（toggle 锚）+ 内联容器 + 无稿说明词形', () => {
+test('#307 审批文稿区：chip 可点（toggle 锚）+ 内联容器 + 无草稿说明形态', () => {
   const key = 'apdocs-k';
   const withDrafts = runDocsSectionHtml({ docs: ['Scheme/builtin/default'], drafts: ['Proposal/global/p1'], draftObjs: [] }, key);
   assert.match(withDrafts, /data-ap-docs-toggle="apdocs-k"/);
@@ -66,14 +66,14 @@ test('#307 文稿区容器键 per-run 唯一', () => {
   assert.match(a, /^apdocs-/);
 });
 
-test('#307 字形占位修正：copyLinkBtn 不再输出 ⧉ tofu 词形', () => {
+test('#307 字形占位修正：copyLinkBtn 不再输出 ⧉ tofu 形态', () => {
   const html = copyLinkBtn('wf/x/r/1');
   assert.doesNotMatch(html, /\u29C9/);
   assert.match(html, /复制链接/);
   assert.match(html, /data-copy-link="wf\/x\/r\/1"/);
 });
 
-/* —— 桩 DOM：paintAuthControl 直测（token 会话/免鉴权部署/未登录三词形） —— */
+/* —— 桩 DOM：paintAuthControl 直测（token 会话/免鉴权部署/未登录三形态） —— */
 function fakeSlot() {
   return {
     hidden: true, isConnected: true, innerHTML: '',
@@ -95,7 +95,7 @@ test('#307 顶栏登录态：token 会话（usersMe ok）= 用户名 + 文字「
   assert.doesNotMatch(slot.innerHTML, /data-go="login"/);
 });
 
-test('#307 顶栏登录态：免鉴权部署（SSO/token 双关；旧后端 tokenAuth 缺席同词形）= 本地操作员·免登录，不再挂登录假入口', async () => {
+test('#307 顶栏登录态：免鉴权部署（SSO/token 双关；旧后端 tokenAuth 缺席同形态）= 本地操作员·免登录，不再挂登录假入口', async () => {
   const { paintAuthControl } = await import('../src/screens/login.js');
   for (const authData of [{ configured: false, tokenAuth: false }, { configured: false }]) {
     const slot = fakeSlot();
@@ -122,7 +122,7 @@ test('#307 顶栏登录态：token 鉴权在开而会话无效=真未登录（�
 });
 
 test('#307 凭据来源：localStorage 不可用=空串', () => {
-  // Node 环境无 cc.subject 写入即空串——词形保持（有 window.__CORE_SUBJECT 注入的宿主例外）。
+  // Node 环境无 cc.subject 写入即空串——形态保持（有 window.__CORE_SUBJECT 注入的宿主例外）。
   const v = explicitSubjectJson();
   assert.ok(v === '' || typeof v === 'string');
 });

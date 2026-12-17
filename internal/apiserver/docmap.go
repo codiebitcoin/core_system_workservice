@@ -1,12 +1,12 @@
 // docmap.go —— 对象 ↔ 设计文档「显式映射」面（issue #73：#/tree 点 ServiceDesc 跳错文档）。
 //
 // 根因：旧前端 treeLandingRoute 把 ServiceDesc 落点硬编码成 core_design/goal.md + repoOfScope
-// 词形猜仓；sqlite 里在册的 ServiceDesc 与设计仓 .md 是两条独立数据，没有 key 关联。本件把
+// 形态猜仓；sqlite 里在册的 ServiceDesc 与设计仓 .md 是两条独立数据，没有 key 关联。本件把
 // 关联建成**权威可派生**的一段只读数据：
 //
 //	对象 (kind,scope,name) ──scheme docTypes + 设计仓文档索引──▶ {repo, path}
 //
-// 派生口径（零 repoOfScope 词形猜仓）：
+// 派生口径（零 repoOfScope 形态猜仓）：
 //
 //	① scheme spec.docTypes 给出「哪些 docType 是设计文档（category=design）」与「哪些 kind
 //	   有设计文档（逐条 appliesTo）」；运行期文档（IsRuntimeDoc=true）与以 docType 命名的
@@ -34,7 +34,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 )
 
-// DocMapEntry 一个对象到设计仓文档的显式映射（repo+path 唯一落点，非词形推得）。
+// DocMapEntry 一个对象到设计仓文档的显式映射（repo+path 唯一落点，非形态推得）。
 type DocMapEntry struct {
 	Kind  string `json:"kind"`
 	Scope string `json:"scope"`

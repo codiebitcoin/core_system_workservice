@@ -6,12 +6,12 @@
 // 不破既有推进语义）；装配层（cored）挂接真实 gate（connectops-code-audit 连接器，
 // connectors/codeaudit 包——注册表 runtime.ruleChecks 三行投影为 audit checks 输入；被审
 // 目录=--verify-target 声明，缺席=gate 缺席且 stderr 缺口可见——不静默）。
-// 判定时机=推进拍 run 试图离开 Verifying 相位（Verifying→后继 advance 行命中）：
+// 判定时机=推进轮 run 试图离开 Verifying 相位（Verifying→后继 advance 行命中）：
 //   - gate 判定 OK（无 error 级 findings ∧ unbound 空——codeaudit.Result.OK 同口径）→ 放行，
-//     判定投影随 run 留痕（VerifyJSON 列写穿透，恢复取最新词形——卡 Verify 证据重启仍在）；
-//   - findings 非空（error 级）→ **卡 Verify 不放行**（run 相位/状态原样保留，本拍零迁移，
+//     判定投影随 run 留痕（VerifyJSON 列写穿透，恢复取最新形态——卡 Verify 证据重启仍在）；
+//   - findings 非空（error 级）→ **卡 Verify 不放行**（run 相位/状态原样保留，本轮零迁移，
 //     gated 计数可见）+ Escalate 上报（RunOptions.OnVerifyBlocked 装配钩子——cored 发布
-//     Escalate 事件进总线，走既有注册类型 root 通道；每拍重审=修复后下拍即过，审计只读幂等）。
+//     Escalate 事件进总线，走既有注册类型 root 通道；每轮重审=修复后下轮即过，审计只读幂等）。
 //
 // 与审批闸锚分立：AwaitingApproval 挂起=等人（外部信号恢复）；卡 Verify=等代码过审
 // （checker 重审恢复）——两者都是相位机的挂断面，但恢复信号源不同（审批事件 vs 重审通过），
@@ -28,9 +28,9 @@ import (
 )
 
 // VerifyVerdict Verify 相位硬 gate 的一次判定投影（R-TYPE-3 三段链回锚：auditId 可回查
-// connectops-code-audit findings op；note=卡 Verify 摘要——Escalate 事件与人读面共用词形）。
+// connectops-code-audit findings op；note=卡 Verify 摘要——Escalate 事件与人读面共用形态）。
 // #353 P2 验收证据结构化：绿/红都有逐条 findings 稿——通过时 pass 行在案（证据面不再为空），
-// 条件逐条 pass/fail 可复盘（verify-condition 词形）。
+// 条件逐条 pass/fail 可复盘（verify-condition 形态）。
 type VerifyVerdict struct {
 	OK            bool            `json:"ok"`                      // 放行判定（无 error findings ∧ unbound 空）
 	AuditID       string          `json:"auditId,omitempty"`       // 审核结果句柄（findings 回查锚）
@@ -44,7 +44,7 @@ type VerifyVerdict struct {
 
 // VerifyFinding 一条审核发现明细（rule/file/line/message——retry-develop briefing 载荷行；
 // 与 codeaudit.Finding 同锚去耦——引擎不 import 连接器，装配层投影）。
-// #353：severity 词域扩 pass（通过条件行——Rule=条件 id/命令锚，Message=通过词形；不进
+// #353：severity 词域扩 pass（通过条件行——Rule=条件 id/命令锚，Message=通过形态；不进
 // FindingLines 失败面投影，走 ConditionLines 证据面投影）。
 type VerifyFinding struct {
 	Rule     string `json:"rule"`
@@ -105,7 +105,7 @@ func (v *VerifyVerdict) Fingerprint() string {
 	return hex.EncodeToString(sum[:])[:16]
 }
 
-// FindingsSummary findings 单行摘要（升级因由/轨迹行用——上限 max 条，超出注记省略数）。
+// FindingsSummary findings 单行摘要（升级原因/轨迹行用——上限 max 条，超出注记省略数）。
 func (v *VerifyVerdict) FindingsSummary(max int) string {
 	lines := v.FindingLines(max)
 	if len(lines) == 0 {
@@ -119,7 +119,7 @@ func (v *VerifyVerdict) FindingsSummary(max int) string {
 }
 
 // VerifyGate Verify 相位硬 gate 口面（R-TYPE-3 接线）。实现须承载真实审核执行
-// （connectops-code-audit audit op——只读）；判定在推进拍锁外调用（审核执行不持 run 锁——
+// （connectops-code-audit audit op——只读）；判定在推进轮锁外调用（审核执行不持 run 锁——
 // 订阅主干/查询面不被 checker 时长阻塞）；返回判定即迁移闸：OK=false=卡 Verify。
 type VerifyGate interface {
 	Verify(run RunRecord) VerifyVerdict
@@ -218,7 +218,7 @@ func (g DeclaredVerifyGate) Verify(run RunRecord) VerifyVerdict {
 }
 
 // ConditionLines 逐条件 pass/fail 证据行投影（#353 P2——绿/红都给逐条稿；上限 max 条防
-// 载荷膨胀）。fail 行词形与 FindingLines 同构；pass 行带 ✓ 词形。
+// 载荷膨胀）。fail 行形态与 FindingLines 同构；pass 行带 ✓ 形态。
 func (v *VerifyVerdict) ConditionLines(max int) []string {
 	if v == nil || len(v.Findings) == 0 {
 		return nil
@@ -240,7 +240,7 @@ func (v *VerifyVerdict) ConditionLines(max int) []string {
 			out = append(out, row)
 		case "warn":
 			out = append(out, "△ "+f.Rule+" "+f.Message)
-		default: // error 及未知词形一律 fail 面
+		default: // error 及未知形态一律 fail 面
 			loc := f.File
 			if f.Line > 0 {
 				loc += ":" + strconv.Itoa(f.Line)
@@ -258,7 +258,7 @@ func (v *VerifyVerdict) ConditionLines(max int) []string {
 	return out
 }
 
-// boolWord 布尔词形（required 标注）。
+// boolWord 布尔形态（required 标注）。
 func boolWord(b bool) string {
 	if b {
 		return "true"

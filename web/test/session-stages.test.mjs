@@ -10,7 +10,7 @@ import { extractDocRefs } from '../src/screens/chat-refs.js';
 /* #260：EN 词典改为按需装载——测试先显式预载，再跑原有断言。 */
 await ensureLocale('en');
 
-test('normalizeSessionConfig：缺席字段归一 scheme 缺省 ∧ persistent 词形', () => {
+test('normalizeSessionConfig：缺席字段归一 scheme 缺省 ∧ persistent 形态', () => {
   const m = normalizeSessionConfig(null);
   assert.equal(m.backgroundMaxChars, 5000);
   assert.equal(m.blockAttribution, true);
@@ -53,7 +53,7 @@ test('normalizeStageChunks：ContextPack chunks → kind/scope/name/score（缺�
   assert.deepEqual(rows[1], { kind: 'Rule', scope: 'global', name: 'b.md', score: 30, why: '' });
 });
 
-test('normalizeStageArtifacts / writebackArtifacts：文档 chip 去重保序 ∧ 回整账词形', () => {
+test('normalizeStageArtifacts / writebackArtifacts：文档 chip 去重保序 ∧ 回整账形态', () => {
   const docs = normalizeStageArtifacts([
     { type: 'obj', kind: 'PlanDoc', scope: 'global', name: 'plan-a' },
     { type: 'obj', kind: 'PlanDoc', scope: 'global', name: 'plan-a' },
@@ -92,7 +92,7 @@ test('deriveStageState：chunks/产物 chip 随阶段派生（零新增后端面
   assert.equal(s[2].artifacts[0].name, '回整报告.md');
 });
 
-test('renderStagesCard：更名 Agent 流程 + 阶段 aria-expanded/chevron + chunks/产物 chip 词形', () => {
+test('renderStagesCard：更名 Agent 流程 + 阶段 aria-expanded/chevron + chunks/产物 chip 形态', () => {
   const cfg = normalizeSessionConfig(null);
   const stages = deriveStageState({
     ctxReady: true, running: false,
@@ -116,7 +116,7 @@ test('转录抽取：PlanDoc/ImplDoc 命中 ref 词表（阶段二产物 chip �
   assert.equal(normalizeStageArtifacts(refs).length, 2);
 });
 
-test('EN 词典：Agent 流程词形已注册（不再出现旧译）', () => {
+test('EN 词典：Agent 流程形态已注册（不再出现旧译）', () => {
   const d = dictOf('en');
   assert.equal(d.get('Agent 流程'), 'Agent Flow');
   assert.equal(d.get('Agent 流程现读中…'), 'Loading Agent Flow…');

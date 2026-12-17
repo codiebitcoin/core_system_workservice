@@ -64,7 +64,7 @@ func TestUpsertServiceInstanceCreatesAndRenews(t *testing.T) {
 		!strings.Contains(string(obj.Content), "lastSession: session-abc") ||
 		!strings.Contains(string(obj.Content), "descRef: ServiceDesc/dev/developer-system") ||
 		!strings.Contains(string(obj.Content), "agentRefs:") {
-		t.Fatalf("实例真账词形缺键: %s", obj.Content)
+		t.Fatalf("实例真账形态缺键: %s", obj.Content)
 	}
 	// 在册续命：二次 upsert 只续 status 不翻 RV 冲突，lastRun/lastWorkflow 随行。
 	rec2 := workflow.ServiceSpawnRecord{Run: 30001, Workflow: "bug-lifecycle", Service: "developer-system", Op: "develop"}
@@ -77,7 +77,7 @@ func TestUpsertServiceInstanceCreatesAndRenews(t *testing.T) {
 	}
 	for _, want := range []string{"lastRun: \"30001\"", "lastWorkflow: bug-lifecycle", "lastSession: session-def"} {
 		if !strings.Contains(string(obj2.Content), want) {
-			t.Fatalf("续命词形缺 %s: %s", want, obj2.Content)
+			t.Fatalf("续命形态缺 %s: %s", want, obj2.Content)
 		}
 	}
 }
@@ -87,7 +87,7 @@ func TestUpsertServiceInstanceNoDescNoInvent(t *testing.T) {
 	// ServiceDesc 缺席：不发明实例（诚实缺席——#392 不造无声明系统的现实面）。
 	rec := workflow.ServiceSpawnRecord{Run: 1, Workflow: "w", Service: "no-such-system"}
 	if err := upsertServiceInstance(repo, "no-such-system", "session-x", rec); err == nil {
-		t.Fatalf("无声明系统 upsert 应报缺席因由而非静默")
+		t.Fatalf("无声明系统 upsert 应报缺席原因而非静默")
 	}
 	if _, err := repo.Get(context.Background(), "ServiceInstance", "", "no-such-system"); err == nil {
 		t.Fatalf("无声明系统被发明了实例——违背诚实缺席")

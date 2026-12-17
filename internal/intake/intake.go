@@ -431,7 +431,7 @@ func (e *Engine) Turn(ctx context.Context, req TurnRequest) (*TurnResponse, erro
 
 	reply := composeReply(k.Name, flatW, sess, autoFilledNotes, extracted, fieldStates, missing, conflicts, nextAsk)
 
-	// 写穿透（G-01）：本轮会话投影同步 upsert（锁内同步落库与投影同序——persist.go）。
+	// 写穿透（G-01）：本轮会话投影同步 upsert（锁内同步入库与投影同序——persist.go）。
 	e.persistSessionLocked(sess)
 
 	return &TurnResponse{
@@ -568,7 +568,7 @@ func (e *Engine) Generate(ctx context.Context, req GenerateRequest) (*GenerateRe
 	scope := sess.Scope
 	name := sess.Name
 	fieldsCopy := cloneMap(sess.Fields)
-	// 写穿透（G-01）：受理/字段合并词形同步 upsert（锁内同步落库与投影同序——persist.go）。
+	// 写穿透（G-01）：受理/字段合并形态同步 upsert（锁内同步入库与投影同序——persist.go）。
 	e.persistSessionLocked(sess)
 	e.mu.Unlock()
 
@@ -683,7 +683,7 @@ func (e *Engine) Generate(ctx context.Context, req GenerateRequest) (*GenerateRe
 		s.LastDryRunOk = allOk
 		s.FieldErrorCnt = len(fieldErrors)
 		s.ReasonRef = reasonRef
-		e.persistSessionLocked(s) // 写穿透（G-01）：dry-run 判定词形同步 upsert
+		e.persistSessionLocked(s) // 写穿透（G-01）：dry-run 判定形态同步 upsert
 	}
 	e.mu.Unlock()
 

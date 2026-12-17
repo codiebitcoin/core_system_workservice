@@ -1,7 +1,7 @@
 /* issue213-gh-issue-display.test.mjs —— #213 console gh issue 展示视图机械判据：
- * ① 只消费 issue-display 规范化词形（八字段），不读 gh 私有字段（R-ENG-11）；
+ * ① 只消费 issue-display 规范化形态（八字段），不读 gh 私有字段（R-ENG-11）；
  * ② 列表/单条/空态/错误态纯函数（node 直测，零 DOM）；
- * ③ 路由/侧栏/API 三处接线在场；后端读面经 connectops-gh issue-display，回评 issue-comment
+ * ③ 路由/侧栏/API 三处接线在场；后端读面经 connectops-gh issue-display，回帖 issue-comment
  *    且权限门 fail-closed（源码对账）。 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -37,7 +37,7 @@ test('#213 展示对象=接口八字段规范化（number/labels 容错，缺席
   assert.equal(empty.author, '');
 });
 
-test('#213 repo/状态/路由词形', () => {
+test('#213 repo/状态/路由形态', () => {
   assert.equal(issueRepoOf(''), DEFAULT_ISSUE_REPO);
   assert.equal(issueRepoOf('  acme/widgets  '), 'acme/widgets');
   assert.equal(issueStateClass('open'), 'ok');
@@ -47,7 +47,7 @@ test('#213 repo/状态/路由词形', () => {
   assert.equal(issueRoute('', 0), 'issues/' + encodeURIComponent(DEFAULT_ISSUE_REPO));
 });
 
-test('#213 列表行：规范化字段上屏 + 深链，零 gh 私有字段', () => {
+test('#213 列表行：规范化字段展示 + 深链，零 gh 私有字段', () => {
   const html = issueRowHtml({
     number: 213, title: 'gh-issue 展示', state: 'open', body: '正文',
     url: 'https://github.com/a/b/issues/213', labels: ['bug'], author: 'friddle',
@@ -115,7 +115,7 @@ test('控制台移除独立议题栏目并保留 GitHub API', () => {
     assert.ok(!screen.includes(privateKey), '展示面不得消费 gh 私有字段: ' + privateKey);
   }
   assert.match(screen, /api\.ghIssues\(/, '必须经后端 gh-issue 读面');
-  assert.match(screen, /api\.ghIssueComment\(/, '回评必须经后端 issue-comment 面');
+  assert.match(screen, /api\.ghIssueComment\(/, '回帖必须经后端 issue-comment 面');
 });
 
 test('#213 后端源：issue-display 消费 + issue-comment 回写 + 权限门 fail-closed', () => {
@@ -123,7 +123,7 @@ test('#213 后端源：issue-display 消费 + issue-comment 回写 + 权限门 f
   assert.match(face, /ghIssueDisplayOp\s*=\s*"issue-display"/);
   assert.match(face, /ghIssueCommentOp\s*=\s*"issue-comment"/);
   assert.match(face, /LookupOpsConnector\(ghIssueConnectorName\)/);
-  assert.match(face, /permission\.ByRole/, '回评必须过权限门');
+  assert.match(face, /permission\.ByRole/, '回帖必须过权限门');
   assert.match(face, /connectOpsDomainPrefix\s*\+\s*ghIssueConnectorName/);
   assert.match(face, /StatusForbidden/);
   const repoRead = read('internal/apiserver/routes_read.go');

@@ -1,4 +1,4 @@
-// incubator_test.go —— issue #128 孵化活性探针：基线/滞停拍数/有界一轮/started 推进复位/
+// incubator_test.go —— issue #128 预备活性探针：基线/滞停轮数/有界一轮/started 推进复位/
 // issue 清零复位/事件键稳定（不含时间戳）/发布失败可见。
 package patrol
 
@@ -29,28 +29,28 @@ func incubSnapshot(at time.Time, started int64, open int, refs ...int64) Incubat
 	return IncubationSnapshot{At: at, Started: started, OpenNeedsTriage: open, IssueRefs: refs}
 }
 
-// TestIncubationBaselineNoEvents 首拍只建基线：不因「重启即停滞」误发。
+// TestIncubationBaselineNoEvents 首轮只建基线：不因「重启即停滞」误发。
 func TestIncubationBaselineNoEvents(t *testing.T) {
 	sink := &stubAliveSink{}
-	p := NewIncubationProbe("core_system_workservice", 0, sink) // 缺省 2 拍
+	p := NewIncubationProbe("core_system_workservice", 0, sink) // 缺省 2 轮
 	at := time.Date(2026, 11, 30, 4, 0, 0, 0, time.UTC)
 	res, err := p.Observe(incubSnapshot(at, 355, 9, 108, 112))
 	if err != nil || res.Revived || res.Escalated || res.Stalled {
-		t.Fatalf("首拍应只建基线：%+v err=%v", res, err)
+		t.Fatalf("首轮应只建基线：%+v err=%v", res, err)
 	}
 	if res.Reason != "baseline" {
 		t.Errorf("reason=%q 期望 baseline", res.Reason)
 	}
 	if len(sink.events) != 0 {
-		t.Fatalf("首拍零事件，实际 %d", len(sink.events))
+		t.Fatalf("首轮零事件，实际 %d", len(sink.events))
 	}
 	if p.StallRounds != IncubatorDefaultStallRounds {
-		t.Errorf("缺省拍数=%d", p.StallRounds)
+		t.Errorf("缺省轮数=%d", p.StallRounds)
 	}
 }
 
-// TestIncubationStallRevivesOnce 2 拍连续不变 → 补发 GhIssueEvent + Escalate，各一次；
-// 同段后续拍零新增（有界）。
+// TestIncubationStallRevivesOnce 2 轮连续不变 → 补发 GhIssueEvent + Escalate，各一次；
+// 同段后续轮零新增（有界）。
 func TestIncubationStallRevivesOnce(t *testing.T) {
 	sink := &stubAliveSink{}
 	p := NewIncubationProbe("repo", 2, sink)
@@ -59,15 +59,15 @@ func TestIncubationStallRevivesOnce(t *testing.T) {
 	if _, err := p.Observe(incubSnapshot(at, 355, 9, 108)); err != nil {
 		t.Fatal(err)
 	}
-	// 第 2 拍仍未达阈值：停滞但不发。
+	// 第 2 轮仍未达阈值：停滞但不发。
 	res, err := p.Observe(incubSnapshot(at.Add(time.Minute), 355, 9, 108))
 	if err != nil || !res.Stalled || res.Revived || res.Escalated {
-		t.Fatalf("第 2 拍（rounds=1）不应发：%+v err=%v", res, err)
+		t.Fatalf("第 2 轮（rounds=1）不应发：%+v err=%v", res, err)
 	}
-	// 第 3 拍达阈值：补发一轮。
+	// 第 3 轮达阈值：补发一轮。
 	res, err = p.Observe(incubSnapshot(at.Add(2*time.Minute), 355, 9, 108))
 	if err != nil || !res.Revived || !res.Escalated {
-		t.Fatalf("第 3 拍应补发+告警：%+v err=%v", res, err)
+		t.Fatalf("第 3 轮应补发+告警：%+v err=%v", res, err)
 	}
 	if len(sink.events) != 2 {
 		t.Fatalf("应发 2 条事件，实际 %d", len(sink.events))
@@ -89,7 +89,7 @@ func TestIncubationStallRevivesOnce(t *testing.T) {
 		t.Errorf("escalate involved/dedup=%s/%s", esc.Involved, esc.DedupKey)
 	}
 
-	// 同段后续拍：零新增（有界、去重）。
+	// 同段后续轮：零新增（有界、去重）。
 	res, err = p.Observe(incubSnapshot(at.Add(3*time.Minute), 355, 9, 108))
 	if err != nil || !res.Stalled || res.Revived || res.Escalated || len(sink.events) != 2 {
 		t.Fatalf("同段不得重发：%+v err=%v events=%d", res, err, len(sink.events))
@@ -109,12 +109,12 @@ func TestIncubationResetOnProgress(t *testing.T) {
 	if len(sink.events) != 2 {
 		t.Fatalf("首段应发 2 条，实际 %d", len(sink.events))
 	}
-	// started 推进（新 run 起来了）→ 复位，本拍零事件。
+	// started 推进（新 run 起来了）→ 复位，本轮零事件。
 	res, err := p.Observe(incubSnapshot(at.Add(4*time.Minute), 356, 9, 108))
 	if err != nil || res.Stalled || res.Revived || len(sink.events) != 2 {
 		t.Fatalf("推进应复位：%+v err=%v", res, err)
 	}
-	// 新段连续 2 拍不变 → 再发一轮，键随 started 更新。
+	// 新段连续 2 轮不变 → 再发一轮，键随 started 更新。
 	if _, err := p.Observe(incubSnapshot(at.Add(5*time.Minute), 356, 9, 108)); err != nil {
 		t.Fatal(err)
 	}
@@ -139,10 +139,10 @@ func TestIncubationNoWorkAndRebaseline(t *testing.T) {
 	if _, err := p.Observe(incubSnapshot(at.Add(time.Minute), 355, 0)); err != nil {
 		t.Fatal(err)
 	}
-	// 再来活但同 started：从零计拍，不因清零前的拍数误发。
+	// 再来活但同 started：从零计轮，不因清零前的轮数误发。
 	res, err := p.Observe(incubSnapshot(at.Add(2*time.Minute), 355, 1, 108))
 	if err != nil || !res.Stalled || res.Revived {
-		t.Fatalf("清零后重新计拍：%+v err=%v", res, err)
+		t.Fatalf("清零后重新计轮：%+v err=%v", res, err)
 	}
 	// started 回退（乱序/重启）→ 重基线零事件。
 	res, err = p.Observe(incubSnapshot(at.Add(3*time.Minute), 100, 9, 108))
@@ -166,14 +166,14 @@ func TestIncubationPublishFailureVisible(t *testing.T) {
 		t.Fatal(err)
 	}
 	res, err := p.Observe(incubSnapshot(at.Add(2*time.Minute), 355, 9))
-	if err == nil || !strings.Contains(err.Error(), "补发孵化批次事件失败") || !strings.Contains(err.Error(), "孵化停滞告警失败") {
+	if err == nil || !strings.Contains(err.Error(), "补发预备批次事件失败") || !strings.Contains(err.Error(), "预备停滞告警失败") {
 		t.Fatalf("发布失败应可见，err=%v", err)
 	}
 	if res.Revived || res.Escalated {
-		t.Fatalf("失败不得冒充已补发：%+v", res)
+		t.Fatalf("失败不得谎称已补发：%+v", res)
 	}
 	if st := p.LastStatus(); st.Revived || st.Escalated {
-		t.Errorf("lastStatus 也不得冒充：%+v", st)
+		t.Errorf("lastStatus 也不得谎称：%+v", st)
 	}
 }
 

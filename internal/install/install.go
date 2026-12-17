@@ -9,8 +9,8 @@
 //     → 把 objects/*.yaml 经 cored POST /v1/apply 注册；
 //   - 每一步都落 Step 回执（done/skipped/failed + 命令/原因），失败不静默。
 //
-// 依赖方向：本包 → internal/scheme（词形/探活）+ 标准库；不 import cored/apiserver。
-// 测试可注入 Runner（命令）与 HTTP client（cored/健康检查），不真跑 docker/git。
+// 依赖方向：本包 → internal/scheme（形态/探活）+ 标准库；不 import cored/apiserver。
+// 测试可注入 Runner（命令）与 HTTP client（cored/健康检查），不实际运行 docker/git。
 package install
 
 import (
@@ -37,8 +37,8 @@ type Options struct {
 	// ApplyObject connects an in-process installer to the normal object admission path.
 	ApplyObject  func(context.Context, string, string, string, []byte) error
 	MarketItem   *MarketItem
-	Execute      bool          // 真执行（缺省 false=只列命令）
-	SkipRuntime  bool          // 不拉起 docker 容器
+	Execute      bool          // 实际执行（缺省 false=只列命令）
+	SkipRuntime  bool          // 不启动 docker 容器
 	SkipObjects  bool          // 不 apply 声明对象
 	CloneRoot    string        // connectOps clone 根（缺省 ~/Project/self-recursive-agent）
 	BinDir       string        // CLI 二进制安装目录（缺省 ~/bin）
@@ -46,7 +46,7 @@ type Options struct {
 	FieldManager string        // apply 归因键（缺省 task:global/req-chrome-driverless-ops）
 	SubjectUser  string        // apply 主体（缺省 connector-install）
 	IndexURL     string        // #416 component 型：market index.json 地址（缺省 install.DefaultMarketIndexURL）
-	LedgerPath   string        // #416 component 型：安装台账 JSONL 路径（缺省 ~/.dsh/install-ledger.jsonl）
+	LedgerPath   string        // #416 component 型：安装登记表 JSONL 路径（缺省 ~/.dsh/install-ledger.jsonl）
 	HealthWait   time.Duration // 容器/HTTP 健康等待（缺省 30s）
 	Runner       Runner        // 命令执行（nil=exec.CommandContext）
 	HTTP         *http.Client  // HTTP client（nil=10s 超时）
@@ -145,7 +145,7 @@ func (in *Installer) Run(ctx context.Context, rs []scheme.RequireDecl) (*Report,
 			in.installComponent(ctx, rep, r) // #416 component-install 执行面
 		}
 	}
-	// 终局复探（真执行后）：所有 must cli 仍缺=失败；connectOps 在 apply 侧判定，不在本处冒充。
+	// 终局复探（实际执行后）：所有 must cli 仍缺=失败；connectOps 在 apply 侧判定，不在本处谎称。
 	if in.opt.Execute {
 		var unmet []string
 		for _, r := range rs {
@@ -163,7 +163,7 @@ func (in *Installer) Run(ctx context.Context, rs []scheme.RequireDecl) (*Report,
 			b, _ := scheme.ProbeRequires([]scheme.RequireDecl{r}, scheme.HostProbe{LookPath: in.opt.LookPath})
 			unmet = append(unmet, b...)
 		}
-		// #416 component 型终局复探：安装台账在账=满足（LedgerContains 缺省探活面）。
+		// #416 component 型终局复探：安装登记表在账=满足（LedgerContains 缺省探活面）。
 		for _, r := range rs {
 			if r.Type != scheme.RequireTypeComponent || strings.TrimSpace(r.Key) == "" {
 				continue
@@ -173,7 +173,7 @@ func (in *Installer) Run(ctx context.Context, rs []scheme.RequireDecl) (*Report,
 				continue
 			}
 			if !LedgerContains(in.opt.LedgerPath, r.Key) {
-				unmet = append(unmet, fmt.Sprintf("require component %q 未满足：安装台账无此条目（%s）", r.Key, DefaultLedgerPath()))
+				unmet = append(unmet, fmt.Sprintf("require component %q 未满足：安装登记表无此条目（%s）", r.Key, DefaultLedgerPath()))
 			}
 		}
 		rep.Satisfied = len(unmet) == 0
@@ -192,7 +192,7 @@ func (in *Installer) Run(ctx context.Context, rs []scheme.RequireDecl) (*Report,
 // installCLI 缺 → 安装命令（--execute 才跑）。
 func (in *Installer) installCLI(ctx context.Context, rep *Report, r scheme.RequireDecl) {
 	// 非 must 项不装（optional=诚实缺席降级，disable=显式关闭）——但要说清「在位/缺席」，
-	// 不能拿 ProbeRequires 的空阻塞列表冒充「已在位」。
+	// 不能拿 ProbeRequires 的空阻塞列表谎称「已在位」。
 	lv := strings.TrimSpace(r.Level)
 	if lv != "" && lv != scheme.RequireLevelMust {
 		probe := r
@@ -245,7 +245,7 @@ func (in *Installer) installCLI(ctx context.Context, rep *Report, r scheme.Requi
 func (in *Installer) installConnectOps(ctx context.Context, rep *Report, r scheme.RequireDecl) {
 	repo := scheme.NormalizeGithubRepo(r.Name)
 	if repo == "" {
-		rep.Steps = append(rep.Steps, Step{Kind: "clone", Target: r.Name, Status: "failed", Detail: "不是 github.<owner>/<repo> 词形"})
+		rep.Steps = append(rep.Steps, Step{Kind: "clone", Target: r.Name, Status: "failed", Detail: "不是 github.<owner>/<repo> 形态"})
 		return
 	}
 	dir := filepath.Join(in.opt.CloneRoot, lastSeg(repo))
@@ -332,11 +332,11 @@ func (in *Installer) build(ctx context.Context, rep *Report, dir string, mf Serv
 	rep.Steps = append(rep.Steps, step)
 }
 
-// runtime 按 service.yaml spec.runtime 拉起容器（幂等：存在→start；缺席→run）。
+// runtime 按 service.yaml spec.runtime 启动容器（幂等：存在→start；缺席→run）。
 func (in *Installer) runtime(ctx context.Context, rep *Report, dir string, mf ServiceManifest) {
 	rt := mf.Spec.Runtime
 	if !strings.EqualFold(strings.TrimSpace(rt.Kind), "docker") {
-		rep.Steps = append(rep.Steps, Step{Kind: "runtime", Target: rt.Kind, Status: "skipped", Detail: "非 docker 运行时（本安装器只拉起 docker）"})
+		rep.Steps = append(rep.Steps, Step{Kind: "runtime", Target: rt.Kind, Status: "skipped", Detail: "非 docker 运行时（本安装器只启动 docker）"})
 		return
 	}
 	name := strings.TrimSpace(rt.Container)
@@ -346,7 +346,7 @@ func (in *Installer) runtime(ctx context.Context, rep *Report, dir string, mf Se
 	step := Step{Kind: "runtime", Target: name, Status: "planned"}
 	if !in.opt.Execute {
 		step.Action = dockerRunCommand(name, rt)
-		step.Detail = "干跑：未拉起容器"
+		step.Detail = "干跑：未启动容器"
 		rep.Steps = append(rep.Steps, step)
 		return
 	}
@@ -384,7 +384,7 @@ func (in *Installer) runtime(ctx context.Context, rep *Report, dir string, mf Se
 	in.health(ctx, rep, rt)
 }
 
-// health 容器起来后等 /health 200（失败=显式 Step，不让「容器在跑」冒充「服务可用」）。
+// health 容器起来后等 /health 200（失败=显式 Step，不让「容器在跑」谎称「服务可用」）。
 func (in *Installer) health(ctx context.Context, rep *Report, rt RuntimeSpec) {
 	url := strings.TrimSpace(rt.Health.URL)
 	if url == "" {
@@ -567,7 +567,7 @@ type RuntimeSpec struct {
 	} `yaml:"health"`
 }
 
-// ReadServiceManifest 读 service.yaml（文件缺席=显式错误，不拿空清单冒充）。
+// ReadServiceManifest 读 service.yaml（文件缺席=显式错误，不拿空清单谎称）。
 func ReadServiceManifest(path string) (ServiceManifest, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {

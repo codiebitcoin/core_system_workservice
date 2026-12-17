@@ -1,6 +1,6 @@
 // runs_query313_test.go —— #313 workflow 详情页加载性能回归锚：
 //   - store 下推查询 ListRunsQuery：workflow 维过滤 + 瘦投影（SQLite/Memory 双实现同语义）；
-//   - /v1/workflows/runs?source=store&workflow=&limit=：服务端过滤 + 默认瘦投影词形
+//   - /v1/workflows/runs?source=store&workflow=&limit=：服务端过滤 + 默认瘦投影形态
 //     （history/llmSnapshots/rawSessions 等重载荷不在列表——详情按需走单 run trace 面）；
 //   - before=N 反向真分页：降序页 + hasMore/next（「加载更早」不再 since 盲翻）。
 package apiserver
@@ -109,7 +109,7 @@ func Test313RunsFaceWorkflowFilterSlimBefore(t *testing.T) {
 			}
 		}
 	}
-	// full=1 显式回全量词形（llmSnapshots 侧车随行）。
+	// full=1 显式回全量形态（llmSnapshots 侧车随行）。
 	_, fullPage := get(t, ts, "/v1/workflows/runs?source=store&workflow=daily-page-audit&limit=50&full=1")
 	fullItems, _ := fullPage["runs"].([]any)
 	found := false
@@ -121,7 +121,7 @@ func Test313RunsFaceWorkflowFilterSlimBefore(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatalf("full=1 词形应带 llmSnapshots 侧车")
+		t.Fatalf("full=1 形态应带 llmSnapshots 侧车")
 	}
 	// 反向真分页：before=60&limit=2 降序 [50,30]，hasMore=true，next=30；下页 before=30 → [10]，hasMore=false。
 	code, p1 := get(t, ts, "/v1/workflows/runs?source=store&workflow=daily-page-audit&before=60&limit=2")
@@ -150,7 +150,7 @@ func Test313RunsFaceWorkflowFilterSlimBefore(t *testing.T) {
 	}
 }
 
-// runs338Fake #338 内存环替身（在途 run 热覆盖合证——终态不参与，环只贡献在途词形）。
+// runs338Fake #338 内存环替身（在途 run 热覆盖合证——终态不参与，环只贡献在途形态）。
 type runs338Fake struct{ st workflow.RunState }
 
 func (f *runs338Fake) State() workflow.RunState { return f.st }
@@ -158,8 +158,8 @@ func (f *runs338Fake) State() workflow.RunState { return f.st }
 // Test338DefaultPathSlimFiltersVolume —— #338 回归锚：默认路径（无 source）= store 瘦分页
 // 等价 ∪ 内存环在途覆盖：
 //   - pageSize/run/workflow/status 过滤在默认路径同样下推生效（过滤后集合不含锚外 run）；
-//   - 默认词形瘦投影（history 等重载荷词形不出——168MB 量级必须被体积断言拦住）；
-//   - full=1 显式才回全量脂词形（history 词形在）。
+//   - 默认形态瘦投影（history 等重载荷形态不出——168MB 量级必须被体积断言拦住）；
+//   - full=1 显式才回全量脂形态（history 形态在）。
 func Test338DefaultPathSlimFiltersVolume(t *testing.T) {
 	store := seed313Store(t)
 	runs := &runs338Fake{st: workflow.RunState{Runs: []workflow.RunRecord{{
@@ -169,7 +169,7 @@ func Test338DefaultPathSlimFiltersVolume(t *testing.T) {
 		WithRunRecordStore(store)))
 	defer ts.Close()
 
-	// ① 默认路径瘦词形 + 体积锚：pageSize=20 全库也必须 <1MB（回归前=168MB 量级）。
+	// ① 默认路径瘦形态 + 体积锚：pageSize=20 全库也必须 <1MB（回归前=168MB 量级）。
 	code, page := get(t, ts, "/v1/workflows/runs?pageSize=20")
 	if code != 200 {
 		t.Fatalf("默认读面应 200，得 %d", code)
@@ -181,7 +181,7 @@ func Test338DefaultPathSlimFiltersVolume(t *testing.T) {
 		m, _ := it.(map[string]any)
 		for _, heavy := range []string{"history", "llmSnapshots", "rawSessions", "interventions", "nodeArtifacts", "relations"} {
 			if _, ok := m[heavy]; ok {
-				t.Fatalf("默认瘦词形不应带重载荷键 %s: %v", heavy, m)
+				t.Fatalf("默认瘦形态不应带重载荷键 %s: %v", heavy, m)
 			}
 		}
 	}
@@ -215,7 +215,7 @@ func Test338DefaultPathSlimFiltersVolume(t *testing.T) {
 		}
 	}
 
-	// ③ run 维过滤：按号下推（行级现读词形）。
+	// ③ run 维过滤：按号下推（行级现读形态）。
 	_, rp := get(t, ts, "/v1/workflows/runs?run=10")
 	if n, _ := rp["count"].(float64); n != 1 {
 		t.Fatalf("run=10 过滤应 1 行: %v", rp["count"])
@@ -227,20 +227,20 @@ func Test338DefaultPathSlimFiltersVolume(t *testing.T) {
 		t.Fatalf("status=running 应 1 行（在途 run=99）: %v", sp["count"])
 	}
 
-	// ⑤ full=1 显式才回全量脂词形（history 词形在；默认词形已证 history 词形缺席）。
+	// ⑤ full=1 显式才回全量脂形态（history 形态在；默认形态已证 history 形态缺席）。
 	code, _ = get(t, ts, "/v1/workflows/runs?full=1")
 	if code != 200 {
 		t.Fatalf("full=1 读面应 200，得 %d", code)
 	}
 	_, fp := get(t, ts, "/v1/workflows/runs?full=1")
 	if _, ok := fp["slim"].(bool); ok {
-		t.Fatalf("full=1 词形不应带 slim 判别器")
+		t.Fatalf("full=1 形态不应带 slim 判别器")
 	}
 	fullRuns, _ := fp["runs"].([]any)
 	if len(fullRuns) == 0 {
 		t.Fatalf("full=1 应有行")
 	}
 	if _, ok := fullRuns[0].(map[string]any)["history"]; !ok {
-		t.Fatalf("full=1 词形应带 history 键（全量脂面）")
+		t.Fatalf("full=1 形态应带 history 键（全量脂面）")
 	}
 }

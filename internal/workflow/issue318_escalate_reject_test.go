@@ -37,7 +37,7 @@ func TestEscalateRejectTerminal(t *testing.T) {
 	if r.Status != RunSuspended || r.SuspendWhy != SuspendEscalate || Phase(r.Phase) != Paused {
 		t.Fatalf("夹具应升级挂起: {status=%s why=%s phase=%s}", r.Status, r.SuspendWhy, r.Phase)
 	}
-	// 驳回=定向 run 号（审批屏事件同词形：involved 锚 + targetRun）。
+	// 驳回=定向 run 号（审批屏事件同形态：involved 锚 + targetRun）。
 	runs.ResumeSignal(TriggerRecord{Seq: 2, Type: "ApprovalRejected", ReceivedAt: time.Now(),
 		Involved: "Workflow/global/w1", TargetRun: 1, Actor: "console-operator", Note: "不要继续"})
 	r = runs.State().Runs[0]
@@ -53,7 +53,7 @@ func TestEscalateRejectTerminal(t *testing.T) {
 }
 
 // TestEscalateResumeStillWorks #318 对照：批准侧 EscalateResume 既有通路不回归（定向批准
-// 事件=审批屏发布的同词形——involved 锚 + targetRun）。
+// 事件=审批屏发布的同形态——involved 锚 + targetRun）。
 func TestEscalateResumeStillWorks(t *testing.T) {
 	runs := escFixture("w2")
 	if !runs.NestedSpawnBlocked(1, "占位短路（#318 夹具）") {

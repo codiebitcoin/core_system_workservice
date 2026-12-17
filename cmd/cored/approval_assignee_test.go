@@ -1,5 +1,5 @@
 // approval_assignee_test.go —— 审批绑定主体解析（req-approval-bind-user-feishu）单测：
-// 提案提出人 → Task 回落 → role holder；解析不出=空（不匿名冒充）。
+// 提案提出人 → Task 回落 → role holder；解析不出=空（不匿名谎称）。
 package main
 
 import (

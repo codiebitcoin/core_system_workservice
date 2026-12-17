@@ -1,7 +1,7 @@
-// applydoc_idempotent_test.go —— apply-doc 落稿幂等回归（2026-12-04 run 25482 事故）：
-//   - 现场同一 DocumentDiff（rv=1）已落库，inner doc-apply 再盲 create → 乐观锁 409
+// applydoc_idempotent_test.go —— apply-doc 写入幂等回归（2026-12-04 run 25482 事故）：
+//   - 现场同一 DocumentDiff（rv=1）已入库，inner doc-apply 再盲 create → 乐观锁 409
 //     （repository.ErrAlreadyExists）→ inner 失败 → sub:plan-item run 卡 Planning
-//     （inner-retry 循环）。既有「跳过落稿」判重只挡 Get 命中路径，Get 兜底缺席/并发
+//     （inner-retry 循环）。既有「跳过写入」判重只挡 Get 命中路径，Get 兜底缺席/并发
 //     竞速窗口漏网；
 //   - writeApplyDoc 单点：先读后写；Write 撞 ErrAlreadyExists 也收敛到同一跳过语义
 //     （defer/fix 两路径共用），无盲 create；
@@ -40,7 +40,7 @@ func (f *applyDocStubRepo) List(context.Context, string, string) ([]*repository.
 func (f *applyDocStubRepo) Write(_ context.Context, _ *repository.Object, _, _ string) (int64, string, error) {
 	f.writes++
 	if f.obj != nil {
-		return 0, "", repository.ErrAlreadyExists // 库里已有 → 乐观锁 409（现场词形）
+		return 0, "", repository.ErrAlreadyExists // 库里已有 → 乐观锁 409（现场形态）
 	}
 	return 1, "create", nil
 }
@@ -66,7 +66,7 @@ func TestApplyDocIdempotentSkipOnExists(t *testing.T) {
 	}
 }
 
-// 现场词形：Get 兜底缺席（非 NotFound 错误也放行到 Write）→ Write 撞 ErrAlreadyExists
+// 现场形态：Get 兜底缺席（非 NotFound 错误也放行到 Write）→ Write 撞 ErrAlreadyExists
 // → 必须收敛为跳过+成功语义，不再 409 冒泡。
 func TestApplyDocIdempotentRaceAlreadyExists(t *testing.T) {
 	for _, gerr := range []error{nil, repository.ErrNotFound, errors.New("读兜底抖动")} {
@@ -98,7 +98,7 @@ func TestApplyDocRealWriteErrorStillFails(t *testing.T) {
 type errWriteRepo struct{ *applyDocStubRepo }
 
 func (e *errWriteRepo) Write(context.Context, *repository.Object, string, string) (int64, string, error) {
-	return 0, "", fmt.Errorf("落库抖动")
+	return 0, "", fmt.Errorf("入库抖动")
 }
 
 // defer 项全链重放：文档已在库（rv=1）→ runApplyDoc 不报错不重写（inner 可续行）。
@@ -112,7 +112,7 @@ func TestApplyDocDeferReplayExistingDoc(t *testing.T) {
 	node := workflow.NodeView{Name: "doc-apply", Op: "apply-doc"}
 	out, err := r.runApplyDoc(run, node)
 	if err != nil {
-		t.Fatalf("重放已落库 defer 稿应幂等成功，得 err=%v", err)
+		t.Fatalf("重放已入库 defer 稿应幂等成功，得 err=%v", err)
 	}
 	if out != "defer" {
 		t.Fatalf("defer 项 decision 应为 defer，得 %q", out)

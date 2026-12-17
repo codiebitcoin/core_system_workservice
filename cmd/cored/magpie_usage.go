@@ -38,7 +38,7 @@ func newMagpieUsagePlugin() *usageplugin.Plugin {
 
 // reconcileUsageSecret usage plugin 凭据单源启动对账（issue #402 律五残留收口）：
 // 声明 secret: 的凭据必须能在 secretstore 命中；env 残留 MAGPIE_GATEWAY_KEY 裸键=告警。
-// 缺口可见不静默——告警走 stderr 装配锚词形，真机 env 清理由运维面执行
+// 缺口可见不静默——告警走 stderr 装配锚形态，真机 env 清理由运维面执行
 // （docs/secret-ref-migration.md）。secStore 可 nil（nil 库本身即一条告警，不 panic）。
 func reconcileUsageSecret(secStore connectors.SecretStore) {
 	for _, w := range usageplugin.ReconcileSecret(secStore, os.Getenv) {

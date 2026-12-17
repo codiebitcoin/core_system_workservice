@@ -29,7 +29,7 @@ test('#21 骨架缺席不推未绑定；bound/partial 注记零裸配置项（R-
     assert.doesNotMatch(st.note, /待接线/);
   }
   assert.match(bound.note, /引擎已接入/, 'bound=人话说明可执行');
-  assert.match(partial.note, /引擎尚未接入/, 'partial=人话说明暂不拉起');
+  assert.match(partial.note, /引擎尚未接入/, 'partial=人话说明暂不启动');
   assert.match(unbound.note, /未绑定/, 'unbound=无任何声明');
 
   const html = wfFlowNodesHtml(WF, bound);
@@ -54,10 +54,10 @@ test('#21 EN 同人话：词典键保留但渲染后零裸配置项', () => {
 test('#21 两处同源（源码锚）：detailScreen 仅一次判定，头部/段/空运行共用 execState', () => {
   const src = readFileSync(new URL('../src/screens/workflows.js', import.meta.url), 'utf8');
   const detail = src.slice(src.indexOf('function detailScreen'));
-  assert.equal((detail.match(/wfExecState\(/g) || []).length, 1, '只判定一次，无第二处另推词形');
+  assert.equal((detail.match(/wfExecState\(/g) || []).length, 1, '只判定一次，无第二处另推形态');
   assert.match(detail, /const execState = wfExecState\(wf, engineOn\)/);
   assert.match(detail, /chip\(humanWord\(execState\.state\)/, '头部徽标取同源状态（#288：出人话，不再裸 bound/unbound 枚举）');
   assert.match(detail, /wfFlowNodesHtml\(wf, execState\)/, '执行节点段取同源状态');
   assert.match(detail, /execState\.state === 'unbound' \? esc\(execState\.note\)/, '空运行说明取同源注记');
-  assert.doesNotMatch(detail, /待接线/, '陈旧「落地 agent 待接线」词形退场');
+  assert.doesNotMatch(detail, /待接线/, '陈旧「落地 agent 待接线」形态退场');
 });

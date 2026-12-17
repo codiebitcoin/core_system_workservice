@@ -39,7 +39,7 @@ func TestParseWritebackConclusion(t *testing.T) {
 	if len(files2) != 0 || verdict2 != "blocked" {
 		t.Fatalf("占位/decision 兜底不符: files=%v verdict=%q", files2, verdict2)
 	}
-	// JSON 数组词形
+	// JSON 数组形态
 	files3, _, lessons3 := parseWritebackConclusion(`filesTouched: ["a.go","b.go"]` + "\n" + `lessons: ["l1","l2"]`)
 	if len(files3) != 2 || files3[0] != "a.go" {
 		t.Fatalf("JSON files=%v", files3)

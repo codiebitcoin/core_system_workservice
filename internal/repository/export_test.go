@@ -84,13 +84,13 @@ func TestExporterCommitContentAndIdempotent(t *testing.T) {
 	dir := t.TempDir()
 	e := newExporter(t, r, dir)
 
-	// 首拍：全量快照落树 + 一个 commit（消息带对象数+rv）。
+	// 首轮：全量快照落树 + 一个 commit（消息带对象数+rv）。
 	res, err := e.Export(ctx)
 	if err != nil {
 		t.Fatalf("export: %v", err)
 	}
 	if !res.Committed || res.Objects != 2 || res.HighWater != 1 || res.Pushed {
-		t.Fatalf("首拍投影: %+v", res)
+		t.Fatalf("首轮投影: %+v", res)
 	}
 	// 文件字节=DB content 字节（逐字节，不重排）。
 	o, err := r.Get(ctx, "Agent", "global", "exp-a")
@@ -128,7 +128,7 @@ func TestExporterCommitContentAndIdempotent(t *testing.T) {
 	}
 	res3, err := e.Export(ctx)
 	if err != nil || !res3.Committed || res3.HighWater != 2 {
-		t.Fatalf("翻页拍应提交 rv=2，得 %+v err=%v", res3, err)
+		t.Fatalf("翻页轮应提交 rv=2，得 %+v err=%v", res3, err)
 	}
 	msg3 := gitIn(t, dir, "log", "-1", "--format=%s")
 	if !strings.Contains(msg3, "rv=2") {
@@ -160,7 +160,7 @@ func TestExporterPruneStaleAndKeepSidecar(t *testing.T) {
 	}
 	gitIn(t, dir, "add", "-A")
 	gitIn(t, dir, "-c", "commit.gpgsign=false", "commit", "-m", "test: sidecar 手工落件")
-	// DB 外陈旧文件（上一版残留——先随手工提交入库，导出拍删除才产生 git 变更；
+	// DB 外陈旧文件（上一版残留——先随手工提交入库，导出轮删除才产生 git 变更；
 	// 未追踪野文件删除不产生 commit=git 语义，不是导出器缺口）。
 	stale := filepath.Join(dir, "stale.yaml")
 	if err := os.WriteFile(stale, []byte("stale: true\n"), 0o644); err != nil {
@@ -170,7 +170,7 @@ func TestExporterPruneStaleAndKeepSidecar(t *testing.T) {
 	gitIn(t, dir, "-c", "commit.gpgsign=false", "commit", "-m", "test: 上一版残留入库")
 	res, err := e.Export(ctx)
 	if err != nil || !res.Committed {
-		t.Fatalf("清理拍应提交，得 %+v err=%v", res, err)
+		t.Fatalf("清理轮应提交，得 %+v err=%v", res, err)
 	}
 	if _, err := os.Stat(stale); !os.IsNotExist(err) {
 		t.Fatalf("陈旧文件应删除，err=%v", err)
@@ -231,19 +231,19 @@ func TestExportExcludesRuntimeDocTypesFromScheme(t *testing.T) {
 }
 
 // TestExportNodeOpsExecuteOpenSourceBoundary（#153 验收 1）——开源导出边界双判据：
-// ① 运行实例词形（run 产物/日志/session 沉淀——category=runtime 声明的 docTypes）零命中
+// ① 运行实例形态（run 产物/日志/session 沉淀——category=runtime 声明的 docTypes）零命中
 //
 //	导出 bundle；② 内置（design 类、exportDefault=true）节点定义完整在场。
 //
 // 结构性兜底注记：run 产物/日志权威在 ops DB（RunLog/approval_log 等），导出器只读
-// docs DB（单向 output 红线）——运行实例天然不进 bundle，本测试把 docType 词形路径
+// docs DB（单向 output 红线）——运行实例天然不进 bundle，本测试把 docType 形态路径
 // 也钉死（有人把运行实例物化成 runtime docType 时同样被 scheme 声明排除）。
 func TestExportNodeOpsExecuteOpenSourceBoundary(t *testing.T) {
 	ctx := context.Background()
 	base := strings.Replace(testScheme, "spec:\n", "spec:\n"+
 		"  docTypes:\n"+
-		"    - {name: OpsScriptRun, category: runtime}\n"+ // nodeOpsExecute 运行实例/临时脚本词形
-		"    - {name: OpsScriptDef, category: design, exportDefault: true}\n", 1) // 内置节点定义词形
+		"    - {name: OpsScriptRun, category: runtime}\n"+ // nodeOpsExecute 运行实例/临时脚本形态
+		"    - {name: OpsScriptDef, category: design, exportDefault: true}\n", 1) // 内置节点定义形态
 	sch, err := scheme.Load([]byte(base))
 	if err != nil {
 		t.Fatalf("载入 scheme: %v", err)
@@ -294,7 +294,7 @@ func TestExportNodeOpsExecuteOpenSourceBoundary(t *testing.T) {
 	}
 	for f, b := range data {
 		if strings.Contains(string(b), "run-inst") {
-			t.Fatalf("运行实例词形不进开源 bundle（#153 判据①）：%s", f)
+			t.Fatalf("运行实例形态不进开源 bundle（#153 判据①）：%s", f)
 		}
 	}
 	found := false
@@ -312,7 +312,7 @@ func TestExportNodeOpsExecuteOpenSourceBoundary(t *testing.T) {
 			return
 		}
 	}
-	t.Fatalf("runtime 词形应进排除清单（声明面派生）：%+v", cfg)
+	t.Fatalf("runtime 形态应进排除清单（声明面派生）：%+v", cfg)
 }
 
 // mustSchemeWithRuntimeDocType 测试 scheme（testScheme 基础+docTypes 声明一条 category=runtime

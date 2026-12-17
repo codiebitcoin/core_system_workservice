@@ -8,7 +8,7 @@ import (
 )
 
 func Test461SingleWaveGate(t *testing.T) {
-	// ① 有在途 fix 子链 → 整批 fix defer（单波门）。
+	// ① 有在途 fix 子流程 → 整批 fix defer（单波门）。
 	items := []planItem{
 		{Key: "1", Action: "fix"},
 		{Key: "2", Action: "fix"},
@@ -19,7 +19,7 @@ func Test461SingleWaveGate(t *testing.T) {
 	}
 	for _, it := range items[:2] {
 		if it.Action != "defer" || !strings.Contains(it.Reason, "单波门") {
-			t.Fatalf("defer 理由应带单波门词形: %+v", it)
+			t.Fatalf("defer 理由应带单波门形态: %+v", it)
 		}
 	}
 	if items[2].Reason != "不值得修" {
@@ -46,7 +46,7 @@ func Test461AnyInFlightFixChain(t *testing.T) {
 		{Run: 901, DedupKey: "fanout:900:1", Status: "running", ParentRun: 900},
 	}}}
 	if !anyInFlightFixChain(r.Runs) {
-		t.Fatal("在途 fanout 子链应判真")
+		t.Fatal("在途 fanout 子流程应判真")
 	}
 	r2 := &Runner{Runs: &stubRuns40{runs: []workflow.RunRecord{
 		{Run: 902, DedupKey: "timer:x", Status: "running"},

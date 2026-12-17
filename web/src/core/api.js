@@ -1,7 +1,7 @@
 /* api.js —— REST 读/写面 fetch 封装（base 可配——dsh 宿主代理转发 cored 同形路径）。
  * 判别联合返回：{ok:true, data} | {ok:false, status, error}——调用方按 ok 分支渲染，
- * 读失败=显式降级词形（零 4xx 假装成功、不缓存失败态——下一拍自动重读）。
- * 端点契约（与并行后端 agent/web-backend-refactor 对接词形）：
+ * 读失败=显式降级形态（零 4xx 假装成功、不缓存失败态——下一轮自动重读）。
+ * 端点契约（与并行后端 agent/web-backend-refactor 对接形态）：
  *   GET /v1/snapshot · GET /v1/stream(WS, ws.js) · GET /v1/events/{id} · GET /v1/loop/current
  *   以及既有只读 GET 面（objects/drafts/workflows/sessions/inbox/proposals/approvals/design-docs）
  *   与唯一写通路 POST /v1/apply、草稿 POST /v1/drafts。 */
@@ -34,21 +34,21 @@ export function subjectHeaderJson() {
 }
 
 /* #254：SSO 是否已配置（/v1/auth/status 首帧注水）。已配置=未登录写面不落缺省操作员，
- * 交服务端会话主体/匿名判定（退出后写面 401/403 词形可见）。 */
+ * 交服务端会话主体/匿名判定（退出后写面 401/403 形态可见）。 */
 let ssoConfigured = false;
 export function setSSOConfigured(on) { ssoConfigured = on === true; }
 export function isSSOConfigured() { return ssoConfigured; }
 
-/* T-SEC-01：401（写面/秘密面 env-token 鉴权闸拒绝）统一词形处理——提示清晰 + 跳登录页
+/* T-SEC-01：401（写面/秘密面 env-token 鉴权闸拒绝）统一形态处理——提示清晰 + 跳登录页
  * 带 next（登录后回原视图）。路径自豁免：登录态探测面（users/me、auth/status、authorizations）
- * 的 401 是「未登录」正常词形，不跳转（避免顶栏每次注水都把人拽到登录页）。 */
+ * 的 401 是「未登录」正常形态，不跳转（避免顶栏每次注水都把人拽到登录页）。 */
 export function isAuthPath(p) {
   return /v1\/users\/me|v1\/auth\/|v1\/authorizations\//.test(String(p || ''));
 }
 
-/* #283：写面拒绝错误词形单点（node 直测）。403/405 空 body 不再裸传——词形自证原因：
+/* #283：写面拒绝错误形态单点（node 直测）。403/405 空 body 不再裸传——形态自证原因：
  * 405=写面关断（--allow-apply 缺省只读）或宿主代理方法不允许；403=权限判定拒绝/只读
- * 会话无写权。服务端已给 error 词形时原样透传（不覆盖更具体的原因）。 */
+ * 会话无写权。服务端已给 error 形态时原样透传（不覆盖更具体的原因）。 */
 export function writeDeniedWordOf(status, err) {
   const e = String(err || '').trim();
   if (e) return e;
@@ -57,8 +57,8 @@ export function writeDeniedWordOf(status, err) {
   if (s === 405) return '写面未开启或方法不允许（405）——cored 缺 --allow-apply（缺省只读），未执行任何更改';
   return 'HTTP ' + s;
 }
-/* #307 401 词形二分（node 直测）：凭据在账（已登录/主体头在位）的 401=「权限不足」词形；
- * 无凭据的 401=「未登录」词形——不再把已登录却权限不足的人往登录页拽（死循环词形）。 */
+/* #307 401 形态二分（node 直测）：凭据在账（已登录/主体头在位）的 401=「权限不足」形态；
+ * 无凭据的 401=「未登录」形态——不再把已登录却权限不足的人往登录页拽（死循环形态）。 */
 export function unauthorizedWordOf(hasCredential, err, hint) {
   const e = String(err || '').trim();
   const h = String(hint || '');
@@ -71,7 +71,7 @@ export function unauthorizedWordOf(hasCredential, err, hint) {
 export function handleUnauthorized(path) {
   if (typeof location === 'undefined') return;
   if (String(location.hash || '').startsWith('#/login')) return; // 已在登录页=不重复跳
-  if (explicitSubjectJson()) return; // #307 凭据在账的 401=权限不足——不弹登录页（词形自证）
+  if (explicitSubjectJson()) return; // #307 凭据在账的 401=权限不足——不弹登录页（形态自证）
   const here = String(location.hash || '#/home').replace(/^#!?\/?/, '/');
   location.hash = '#/login?next=' + encodeURIComponent(here);
 }
@@ -87,7 +87,7 @@ export function createApi(base = '', paths = {}) {
   };
 
   /* #351 console 本地信任主体（与 events.js consoleSubject 同口径——直连部署批闸/点火
-   * 写面的主体声明；插件代理部署由宿主注入，本词形被服务端忽略）。 */
+   * 写面的主体声明；插件代理部署由宿主注入，本形态被服务端忽略）。 */
   function consoleSubjectOf() {
     if (typeof window !== 'undefined' && window.__CORE_CONSOLE_SUBJECT__ &&
         typeof window.__CORE_CONSOLE_SUBJECT__ === 'object') return window.__CORE_CONSOLE_SUBJECT__;
@@ -133,7 +133,7 @@ export function createApi(base = '', paths = {}) {
       try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text }; }
       if (!res.ok) {
         const err = data && (data.error || data.message);
-        /* T-SEC-01：401=鉴权闸拒绝（写面/秘密面未携带有效 token/会话）——错误词形带 hint，
+        /* T-SEC-01：401=鉴权闸拒绝（写面/秘密面未携带有效 token/会话）——错误形态带 hint，
          * 且非探测面自动跳登录页带 next（登录后回原视图）。 */
         if (res.status === 401 && !isAuthPath(p)) {
           const cred = !!explicitSubjectJson();
@@ -143,9 +143,9 @@ export function createApi(base = '', paths = {}) {
         }
         /* #255：失败也保留结构化回执（install 502 带 steps/rollback；403 带 code=write-disabled），
          * 页面按判别联合渲染，不再只剩一条错误串。既有调用方只读 ok/status/error，零行为翻转。 */
-        /* #283：403/405 错误必须带原因词形——空 body/裸 'HTTP 403' 是「静默失败」的根
+        /* #283：403/405 错误必须带原因形态——空 body/裸 'HTTP 403' 是「静默失败」的根
          * （2026-12-05 实测 POST /core-console/apply 403 空 body，卡片停留 submitted 无提示）。
-         * 词形判定=writeDeniedWordOf 单点（审批屏只读呈现与新会话 405 共用同一映射）。 */
+         * 形态判定=writeDeniedWordOf 单点（审批屏只读呈现与新会话 405 共用同一映射）。 */
         return { ok: false, status: res.status, error: writeDeniedWordOf(res.status, err), data };
       }
       return { ok: true, data };
@@ -172,9 +172,9 @@ export function createApi(base = '', paths = {}) {
     },
     /* #107：构建注入的版本/commit 读面（缺席=injected:false / note=版本未注入，诚实降级）。 */
     version: () => request('v1/version'),
-    /* #432 配置保存+自动重启通路：GET=重启前预读（runningRuns+supervised 词形，零副作用，
+    /* #432 配置保存+自动重启通路：GET=重启前预读（runningRuns+supervised 形态，零副作用，
      * 二次确认弹窗数据源）；POST=admin 角色闸→落 on=config-restart 留痕→202 受理→优雅退出
-     * （start-cored.sh 拉起新进程；无 supervisor=409 诚实报「需手动拉起」）。 */
+     * （start-cored.sh 启动新进程；无 supervisor=409 诚实报「需手动启动」）。 */
     systemRestartPreview: () => request('v1/system/restart'),
     systemRestart: (reasonRef) =>
       request('v1/system/restart', { method: 'POST', body: { reasonRef: String(reasonRef || 'console:system-page') } }),
@@ -184,7 +184,7 @@ export function createApi(base = '', paths = {}) {
     event: (id) => request('v1/events/' + enc(String(id == null ? '' : id))),
     loopCurrent: () => request('v1/loop/current'),
     /* ---------- 既有只读面 ---------- */
-    /* R1（§19.2）：scope 恒显式（cored 词形「写入/读取需显式 scope」——global 亦不省，
+    /* R1（§19.2）：scope 恒显式（cored 形态「写入/读取需显式 scope」——global 亦不省，
      * 省略=400「scope 与 storage 模板不相容」噪声 15 条/页+正文恒注水中）。 */
     object: (kind, scope, name, { editor = false, signal } = {}) =>
       request('v1/objects/' + enc(kind) + '/' + enc(name) + '?scope=' + enc(scope || 'global') +
@@ -241,9 +241,9 @@ export function createApi(base = '', paths = {}) {
     // opt-46③：全量 /v1/workflows/runs 实测 118 MB / 23,786 条——浏览器吃不下，页面上就
     // 显示成「0 条运行记录」。改走 store 分页读面（默认最近 200 条），够看且秒回。
     // #338：store 默认瘦投影已开（重载荷键不出——详情走 workflowRunTrace 单 run 面）；
-    // 新调用一律走 workflowRunsPage 下推词形，本词形仅为存量兼容保留。
+    // 新调用一律走 workflowRunsPage 下推形态，本形态仅为存量兼容保留。
     workflowRuns: (limit) => request('v1/workflows/runs?source=store&limit=' + (Number(limit) || 200)),
-    // #313/#338：workflowRunsPage=下推词形（workflow/run/status 维服务端过滤 + 瘦投影 +
+    // #313/#338：workflowRunsPage=下推形态（workflow/run/status 维服务端过滤 + 瘦投影 +
     // before 反向真分页）——列表/详情/按号现读一律下推，不再全库拉回前端自滤。
     workflowRunsPage: (opts) => {
       const o = opts || {};
@@ -279,13 +279,13 @@ export function createApi(base = '', paths = {}) {
     runPlanItem: (run, payload) =>
       request('v1/workflows/runs/' + enc(String(run)) + '/plan-items',
         { method: 'POST', body: (payload && typeof payload === 'object') ? payload : {} }),
-    // #148 执行期 service 拉起投影（会话锚+宿主日志路径——run 详情抽屉按 run+node 现读）
+    // #148 执行期 service 启动投影（会话锚+宿主日志路径——run 详情抽屉按 run+node 现读）
     serviceSpawns: () => request('v1/workflows/service-spawns'),
     tasks: () => request('v1/tasks'),
     taskSessions: (taskIds) => request('/core-console/task-sessions?taskIds=' + encodeURIComponent(taskIds.join(','))),
     sessions: () => request('v1/sessions'),
     session: (id) => request('v1/sessions/' + enc(String(id == null ? '' : id))),
-    /* 会话上下文契约面（G-14——routes_sessions.go：ContextPack 词形投影+编辑分叉）
+    /* 会话上下文契约面（G-14——routes_sessions.go：ContextPack 形态投影+编辑分叉）
      * #235：可选 q=最后一条用户消息文本（非空才带 ?q=；与 /v1/context/find 同一读面）。 */
     sessionContext: (id, q) => {
       const base = 'v1/sessions/' + enc(String(id == null ? '' : id)) + '/context';
@@ -345,8 +345,8 @@ export function createApi(base = '', paths = {}) {
       if (pr.by) q.set('by', String(pr.by));
       return request('v1/approvals?' + q.toString());
     },
-    /* #213 gh 议题展示读面：列表/单条走 issue-display 规范化词形（后端投影，不直连 gh）；
-     * 回评 POST 走 issue-comment（服务端 ops/connectops-gh × call 权限门 fail-closed）。 */
+    /* #213 gh 议题展示读面：列表/单条走 issue-display 规范化形态（后端投影，不直连 gh）；
+     * 回帖 POST 走 issue-comment（服务端 ops/connectops-gh × call 权限门 fail-closed）。 */
     ghIssues: (repo, limit = 20) => {
       const q = new URLSearchParams({ repo: String(repo || '') });
       q.set('limit', String(Number(limit) || 20));
@@ -388,7 +388,7 @@ export function createApi(base = '', paths = {}) {
       (scope ? '&scope=' + encodeURIComponent(String(scope)) : '')),
     usageToggle: (enabled) => request('v1/usage/toggle', { method: 'POST', body: { enabled: enabled === true } }),
     /* #255 llm-metric-system / magpie-metric-system-instance（声明读面 + magpie 指标/健康/安装）。
-     * install 写面由 ConnectorOps config.writeEnabled 控制：关闭=403（页面显示词形，不静默降级）。 */
+     * install 写面由 ConnectorOps config.writeEnabled 控制：关闭=403（页面显示形态，不静默降级）。 */
     metricSystem: () => request('v1/metric-system'),
     magpieMetric: (window, groupBy) => request('v1/connectops/magpie/metric-query?window=' +
       encodeURIComponent(String(window || '1h')) + '&groupBy=' + encodeURIComponent(String(groupBy || 'model'))),

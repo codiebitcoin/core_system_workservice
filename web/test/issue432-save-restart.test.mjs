@@ -4,8 +4,8 @@
  *   ① 系统页=调度并发三值表单（maxConcurrent/perService/perRepo）+注释行；
  *   ② 「保存并重启」按钮在位；二次确认正文展示将中断的 running run 数；
  *   ③ admin-only：非 admin 主体面板不可见（需 admin 角色）；
- *   ④ 保存只 POST 差异叶子；409 no-supervisor 诚实词形「需手动拉起」；
- *   ⑤ commit 轮询判据：commit 变化=就绪；超时=诚实失败词形；
+ *   ④ 保存只 POST 差异叶子；409 no-supervisor 诚实形态「需手动启动」；
+ *   ⑤ commit 轮询判据：commit 变化=就绪；超时=诚实失败形态；
  *   ⑥ 源码锚：api.js 两端点 + main.js 路由/导航在位。
  */
 
@@ -38,7 +38,7 @@ test('#432 admin 角色判定：global/admin 字面量与 role/ 前缀同认；�
   assert.equal(isAdminSubjectJson('not-json'), false, '坏 JSON=非 admin（不猜）');
 });
 
-test('#432 非 admin：面板不可见（需 admin 角色词形，零表单零按钮）', () => {
+test('#432 非 admin：面板不可见（需 admin 角色形态，零表单零按钮）', () => {
   const html = concurrencyPanelHtml(TUNABLE_OK, { admin: false });
   assert.match(html, /data-sys-nonadmin/);
   assert.match(html, /全局管理员权限/);
@@ -73,14 +73,14 @@ test('#432 collectConcurrencyForm/diffConcurrency：只收差异叶子；空串�
   assert.deepEqual(changes, { maxConcurrent: 3 });
 });
 
-test('#432 二次确认正文：展示将中断的 running run 数 + supervisor 词形 + 变更清单', () => {
+test('#432 二次确认正文：展示将中断的 running run 数 + supervisor 形态 + 变更清单', () => {
   const body = restartConfirmBody(2, true, { maxConcurrent: 3 });
   assert.match(body, /2 个 running run/, '将中断的 running run 数在正文');
-  assert.match(body, /config-restart/, '留痕词形告知');
-  assert.match(body, /自动拉起/, '有 supervisor=自动拉起词形');
+  assert.match(body, /config-restart/, '留痕形态告知');
+  assert.match(body, /自动启动/, '有 supervisor=自动启动形态');
   assert.match(body, /maxConcurrent=3/, '将保存的变更在正文');
   const nosup = restartConfirmBody(0, false, {});
-  assert.match(nosup, /需手动拉起/, '无 supervisor=诚实警告');
+  assert.match(nosup, /需手动启动/, '无 supervisor=诚实警告');
 });
 
 test('#432 pollVersionCommit：commit 变化=就绪；超时=诚实失败', async () => {
@@ -98,5 +98,5 @@ test('#432 源码锚：api 两端点 + 路由/导航在位；原生 confirm 零�
   assert.match(MAIN_SRC, /'system', lazyScreen\('system'\)/, '#/system 路由在位');
   assert.match(MAIN_SRC, /label: '设置', icon: '⚙', items: Object\.entries\(SETTINGS_SECTIONS\)/, '设置导航入口在位');
   assert.ok(!/window\.confirm|[^.]confirm\(/.test(SYS_SRC), '确认交互走 confirmModal（原生框禁用纪律）');
-  assert.match(SYS_SRC, /no-supervisor|需手动拉起/, '无 supervisor 诚实词形在前端前置拦截');
+  assert.match(SYS_SRC, /no-supervisor|需手动启动/, '无 supervisor 诚实形态在前端前置拦截');
 });

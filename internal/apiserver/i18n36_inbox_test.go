@@ -87,7 +87,7 @@ func TestI36InboxDigestLocale(t *testing.T) {
 	if enDigest != "Dispatch pending (wf-a · autoLevel=ask)" {
 		t.Fatalf("en digest=%q（期望短语级译文+动态锚原样）", enDigest)
 	}
-	// 机读语义零漂移：行数/深链/分类词与 zh 同拍一致。
+	// 机读语义零漂移：行数/深链/分类词与 zh 同轮一致。
 	if en.Count != zh.Count || len(en.Items) != len(zh.Items) {
 		t.Fatalf("en/zh 行数漂移: %d/%d", en.Count, zh.Count)
 	}

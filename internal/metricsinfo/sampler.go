@@ -46,7 +46,7 @@ func (s *Sampler) Run(ctx context.Context) {
 	}
 	tk := time.NewTicker(s.window)
 	defer tk.Stop()
-	var since time.Time // 零值=首拍全量对账（进程起至今——真实数据面的起点口径）
+	var since time.Time // 零值=首轮全量对账（进程起至今——真实数据面的起点口径）
 	for {
 		select {
 		case <-ctx.Done():
@@ -58,7 +58,7 @@ func (s *Sampler) Run(ctx context.Context) {
 	}
 }
 
-// WindowLabel 窗口标签口径（采样窗口的机械投影——dedupKey 因由成分二与查询窗口同源）。
+// WindowLabel 窗口标签口径（采样窗口的机械投影——dedupKey 原因成分二与查询窗口同源）。
 func (s *Sampler) WindowLabel() string {
 	if s == nil {
 		return ""
@@ -67,7 +67,7 @@ func (s *Sampler) WindowLabel() string {
 }
 
 // tick 到点产一批样本：上一窗口（自 since 起）各事件类型归档行数逐类型一条样本
-// （metric=events.<type>；首拍 since=零值=全量）。查询失败=本拍零样本。
+// （metric=events.<type>；首轮 since=零值=全量）。查询失败=本轮零样本。
 func (s *Sampler) tick(now, since time.Time) {
 	counts, err := s.counts(since)
 	if err != nil {

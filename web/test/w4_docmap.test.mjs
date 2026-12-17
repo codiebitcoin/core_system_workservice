@@ -2,7 +2,7 @@
  * ① treeLandingRoute 读显式映射，deploy-system/developer-system/self-recursive-core 落到
  *    core_system_instance/impl/<name>.md（不是 core_design/goal.md）；
  * ② 缺映射=空串（调用方渲染「未关联设计文档」，不跳错仓）；
- * ③ repoOfScope 词形猜仓已删除；④ 同源降级派生 impl 优先、歧义不猜。 */
+ * ③ repoOfScope 形态猜仓已删除；④ 同源降级派生 impl 优先、歧义不猜。 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -51,7 +51,7 @@ test('非 ServiceDesc 保持 objRoute 不变（零回归）', () => {
     'obj/Goal/deploy-system/goal');
 });
 
-test('repoOfScope 词形猜仓与 goal.md 硬编码已从落点逻辑删除', () => {
+test('repoOfScope 形态猜仓与 goal.md 硬编码已从落点逻辑删除', () => {
   assert.doesNotMatch(src, /\brepoOfScope\s*\(|\bfunction\s+repoOfScope\b/, '猜仓函数定义/调用必须移除');
   const landing = src.slice(src.indexOf('export function treeLandingRoute'), src.indexOf('/* ---------- 系统树（#/tree）'));
   assert.doesNotMatch(landing, /encodeURIComponent\(\s*['"]goal\.md|['"]goal\.md['"]\s*\)/, '树落点函数不得把 goal.md 作为落点字面量');

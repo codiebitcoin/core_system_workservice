@@ -34,7 +34,7 @@ spec:
 	if !g.SprintEnabled || g.SprintTickInterval != 3*time.Minute || g.SprintFanoutMaxConcurrent != 8 {
 		t.Fatalf("冲刺声明未生效: %+v", g)
 	}
-	// 残缺词形回落缺省。
+	// 残缺形态回落缺省。
 	s2 := govScheme(t, `apiVersion: v1
 kind: Scheme
 metadata: {name: t, version: "1"}
@@ -47,12 +47,12 @@ spec:
 `)
 	g2 := s2.RunGovernance()
 	if g2.SprintEnabled || g2.SprintTickInterval != 5*time.Minute || g2.SprintFanoutMaxConcurrent != 6 {
-		t.Fatalf("残缺词形应回落缺省: %+v", g2)
+		t.Fatalf("残缺形态应回落缺省: %+v", g2)
 	}
 }
 
 func TestSprintNilSchemePureDefaults(t *testing.T) {
-	// 2026-12-17 用户令「没有 env 不读 env」：env 词形作废——nil scheme=纯缺省。
+	// 2026-12-17 用户令「没有 env 不读 env」：env 形态作废——nil scheme=纯缺省。
 	var nilScheme *Scheme
 	if g := nilScheme.RunGovernance(); g.SprintEnabled || g.SprintTickInterval != 5*time.Minute || g.SprintFanoutMaxConcurrent != 6 {
 		t.Fatalf("nil scheme 应落纯缺省: %+v", g)

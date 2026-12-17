@@ -25,7 +25,7 @@ spec:
     - {kind: DocumentDiff, builtin: true, storage: "global/document-diffs/<name>.yaml"}
 `
 
-// fakeRenderSource ObjectSource 假账（maps 词形）。
+// fakeRenderSource ObjectSource 假账（maps 形态）。
 type fakeRenderSource struct {
 	objs map[string]*repository.Object
 	list map[string][]*repository.Object
@@ -108,7 +108,7 @@ func TestRenderObjectMarkdownAndDiff(t *testing.T) {
 	if resp2.StatusCode != 200 || !strings.Contains(b2, "diffFrom") {
 		t.Fatalf("diff=prev body=%s", b2)
 	}
-	// html 词形 + 默认 DocumentDiff markdown。
+	// html 形态 + 默认 DocumentDiff markdown。
 	resp3, _ := http.Get(ts.URL + "/v1/render/VerifyReport/global/r2?format=html")
 	defer resp3.Body.Close()
 	if !strings.Contains(readAllBody(t, resp3), "text/html") {
@@ -119,7 +119,7 @@ func TestRenderObjectMarkdownAndDiff(t *testing.T) {
 func TestRenderHonestAbsence(t *testing.T) {
 	ts := renderServer(t, renderFixtures())
 	defer ts.Close()
-	// 未注册 kind = 400 词形闸。
+	// 未注册 kind = 400 形态闸。
 	resp, _ := http.Get(ts.URL + "/v1/render/NopeKind/global/x?format=markdown")
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusBadRequest {
@@ -131,7 +131,7 @@ func TestRenderHonestAbsence(t *testing.T) {
 	if resp2.StatusCode != http.StatusNotFound {
 		t.Fatalf("对象缺席 code=%d want 404", resp2.StatusCode)
 	}
-	// 格式缺席 = 404（DocumentDiff 无 html 词形）。
+	// 格式缺席 = 404（DocumentDiff 无 html 形态）。
 	resp3, _ := http.Get(ts.URL + "/v1/render/DocumentDiff/global/d1?format=html")
 	defer resp3.Body.Close()
 	if resp3.StatusCode != http.StatusNotFound {
@@ -162,7 +162,7 @@ func TestAssetsRouteGateAndServe(t *testing.T) {
 	if resp.StatusCode != 200 || readAllBody(t, resp) != "PNGDATA" {
 		t.Fatalf("合法 asset code=%d", resp.StatusCode)
 	}
-	// 路径穿越（编码词形绕 mux 清洗）= 拒绝。
+	// 路径穿越（编码形态绕 mux 清洗）= 拒绝。
 	resp2, _ := http.Get(ts.URL + "/v1/assets/..%2F..%2Fetc%2Fpasswd")
 	defer resp2.Body.Close()
 	if resp2.StatusCode != http.StatusNotFound {

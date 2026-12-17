@@ -3,7 +3,7 @@
  * 真值链：web/esbuild.mjs 构建时以 `--define` 注入 __FIO_VERSION__ / __FIO_COMMIT__ /
  * __FIO_BUILD__ / __FIO_DESCRIBE__（package.json 版本 + git 短 sha + 构建时刻），
  * 同步写 dist/version.json 供部署侧静态读。未构建（node 直测/旧产物）时四个符号缺席，
- * versionInfo() 诚实返回空值——显示词形「dev 未注入」，绝不编造版本号或 SHA。
+ * versionInfo() 诚实返回空值——显示形态「dev 未注入」，绝不编造版本号或 SHA。
  * 运行期 GET /v1/version 是 cored 二进制的同口径读面：injected=true 时以运行期值回读
  * （部署后真实 bin 版本优先），否则保留构建注入值。 */
 
@@ -41,7 +41,7 @@ export function versionInfo() {
   };
 }
 
-/** 运行期 /v1/version 载荷归一（与 internal/apiserver/routes_version.go 同词形）。 */
+/** 运行期 /v1/version 载荷归一（与 internal/apiserver/routes_version.go 同形态）。 */
 export function normalizeVersionPayload(data) {
   const d = data && typeof data === 'object' ? data : {};
   const version = clean(d.version);
@@ -101,7 +101,7 @@ export function versionDrift(build, runtime) {
   };
 }
 
-/** 版本唯一展示词形（#385 用户裁决 2026-12-08：全站只此一处版本展示）：
+/** 版本唯一展示形态（#385 用户裁决 2026-12-08：全站只此一处版本展示）：
  * 有 semver=「Fio v0.1.0 (短sha)」；semver 缺席但 commit 已注入=「Fio commit abc1234」
  * （commit 已注入时不再冒出「未注入」误导词——旧形把 buildVersion(semver) 缺席说成版本未注入）；
  * 双缺席=「Fio dev 未注入」（#144 诚实口径：真没注入才说未注入）。 */
