@@ -25,13 +25,10 @@ import { openRefDetail } from './ref-detail.js';
 import { paintStageTabs, refreshStageTabs } from './chat-stage.js';
 import { stageComposerOf } from './session-stages.js';
 import {
-  editTargetFromWindow, stagedEditTargetOf, editPaneButtonsHtml, wireEditPanes, installPromptFromSession, prefillInstallPrompt, setChatView, applySchemeValues, loadEditDoc, paintApply, openSchemeModal, openApplyView,
+  editTargetFromWindow, stagedEditTargetOf, editPaneButtonsHtml, wireEditPanes, terminalButtonHtml, wireTerminalJump,
+  installPromptFromSession, prefillInstallPrompt, setChatView, applySchemeValues, loadEditDoc, paintApply, openSchemeModal, openApplyView,
 } from './chat-apply.js';
-import {
-  refreshSessions, refreshTranscript, bindRetry, doSend, doStop,
-} from './chat-stream.js';
-import { autoGrow, syncSendState } from './chat-stream.js';
-import { probeChatReady } from './chat-stream.js';
+import { refreshSessions, refreshTranscript, bindRetry, doSend, doStop, autoGrow, syncSendState, probeChatReady } from './chat-stream.js';
 import { mountRawSessionList } from './session-log-list.js';
 import { bindMessageFiles, fileComposerHtml, mountFileComposer } from './chat-files.js';
 
@@ -173,8 +170,7 @@ export async function paintSessionList(el, f, opts) {
     [s.title, s.name, s.lastMessage, s.sessionId].some((v) => String(v || '').toLowerCase().includes(q.toLowerCase())));
   const offset = paged ? 0 : Number(/^local-(\d+)$/.exec(cursor)?.[1]) || 0;
   const items = paged ? candidates : candidates.slice(offset, offset + 20);
-  // #206：存量死条目（非运行中且超 24h）清理 + 无 id/agent 不可用/重复行与分组口径
-  // 收在 pruneDeadSessions / sessionListRows 单点（运行中置顶）。
+  // #206：存量死条目清理+无 id/agent 不可用/重复行与分组口径，收在 pruneDeadSessions/sessionListRows 单点
   const { active, archived } = sessionListRows(pruneDeadSessions(items, Date.now()));
   const out = [];
   if (active.length) {
@@ -435,7 +431,7 @@ async function confirmApply(el, ctx) {
 /** ②/③/④ 统一事件委托（capture——先于 chat-refs / session-stages 的弹窗接管）。 */
 const WORK_WIRED = new WeakSet();
 function wireWorkspace(el, ctx) {
-  if (CHAT.editTarget) wireEditPanes(el); // 三段式折叠控制（文档/资源 expand——单源 chat-apply）
+  wireEditPanes(el); wireTerminalJump(el); // 三段式折叠 + 终端跳转（单源 chat-apply）
   if (!el || WORK_WIRED.has(el)) return;
   WORK_WIRED.add(el);
   el.addEventListener('click', (ev) => {
@@ -554,7 +550,7 @@ function dialogScreen(el, ctx) {
   /* #239：入口先按宿主面判别（独立部署无 __CC.chatFaces=core 内置会话）；清单/state
    * 到账后以 source=core-sessionchat 权威复核（宿主里拿 core 会话也隐藏 dsh chrome）。 */
   CHAT.builtin = isBuiltinSession({ hostFaces: hasHostFaces() });
-  // ③ 编辑会话目标：宿主注入（多别名）或 Scheme 组件一次性投递（sessionStorage 读完即清）；缺席=普通会话。
+  // ③ 编辑会话目标：宿主注入 或 Scheme 组件一次性投递（sessionStorage 读完即清）；缺席=普通会话。
   CHAT.editTarget = editTargetFromWindow(typeof window !== 'undefined' ? window : null) || stagedEditTargetOf();
   el.innerHTML = screenShell(can, CHAT.readOnly, CHAT.editTarget, CHAT.sessionId);
   if (CHAT.installPrompt) { prefillInstallPrompt(el, CHAT.installPrompt); CHAT.installPrompt = ''; }
@@ -579,8 +575,7 @@ function dialogScreen(el, ctx) {
     const back = /^chatlist(?:\?|$|\/[^/?]+(?:\?|$))/.test(from) ? from : 'chat';
     if (ctx2 && typeof ctx2.go === 'function') ctx2.go(back);
   });
-  // R-UX-10 二次收紧（2026-11-28）：对话修改主通路预填——他屏（wf/obj）「对话修改」按钮置
-  // __CC_CHAT_PREFILL__ 后跳转本屏，composer 预填一次即清（人审后发送——不自动发）。
+  // R-UX-10：他屏「对话修改」置 __CC_CHAT_PREFILL__ 跳本屏，composer 预填一次即清（人审后发送）
   try {
     const pre = String((typeof window !== 'undefined' && window.__CC_CHAT_PREFILL__) || '');
     if (pre) {
