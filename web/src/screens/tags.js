@@ -31,6 +31,7 @@ import { chip, chipGo, emptyBox, screenHead, kindBadge, objRoute, objectBrowseRo
 import { tagVocabFromKinds, serviceOfRef, serviceOfScope, filterObjectRefs,
   openDocCreateModal, openDocDeleteModal } from './objects.js';
 import { t as tr } from '../core/i18n.js';
+import { wireChatEditEntry } from './settings-scheme-view.js';
 
 /* ---------- 纯逻辑（node 单测直测） ---------- */
 
@@ -548,7 +549,13 @@ export function tagDetailHtml(state, rows, opts = {}, meta = {}) {
       const designRepo = r.kind === 'Doc' && r.scope?.startsWith('design/') ? r.scope.slice(7) : '';
       const route = designRepo ? 'designdoc/' + encodeURIComponent(designRepo) + '/' + encodeURIComponent(r.name)
         : objRoute(r.kind, r.scope, r.name);
-      const edit = chipGo(tr('编辑'), route + '/edit', 'mute', true, tr(designRepo ? '编辑文档' : '打开对象编辑器'));
+      /* 2026-12-17 裁决：编辑默认=chat 对话编辑（data-obj-chat-edit 单源）；
+       * design 仓文档保留 designdoc 编辑器（仓文件不走对象 Apply）。 */
+      const edit = designRepo
+        ? chipGo(tr('编辑'), route + '/edit', 'mute', true, tr('编辑文档'))
+        : '<button type="button" class="chip mute tiny click" data-obj-chat-edit=\'' +
+          esc(JSON.stringify({ kind: r.kind, scope: r.scope || 'global', name: r.name, path: r.name, label: [r.kind, r.scope || 'global', r.name].join('/') })) +
+          '\' title="' + esc(tr('编辑（chat 对话修改）')) + '">' + esc(tr('编辑')) + '</button>';
       const remove = designRepo ? '' :
         '<span class="chip esc tiny click" data-tags-del="' + esc(r.kind + '|' + (r.scope || 'global') + '|' + r.name) + '" data-tags-del-rv="' +
         esc(String(r.rv || 0)) + '" title="' + esc(tr('删除（需输入对象名二次确认）')) + '">' + esc(tr('删除')) + '</span>';
@@ -663,6 +670,7 @@ function bindFilters(el) {
 export function render(el, ctx) {
   const store = ctx.store;
   bindFilters(el);
+  wireChatEditEntry(el); // 「编辑」=chat 对话编辑（标签屏行内钮同链——单源接线）
   el.__w4tagsCtx = ctx;
   const state = parseTagQuery(typeof location !== 'undefined' ? location.hash : '');
   const stamp = typeof location !== 'undefined' ? location.hash : '';

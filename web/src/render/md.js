@@ -19,9 +19,9 @@ marked.setOptions({ gfm: true, breaks: true, async: false });
 /* sanitize 白名单：文档面常用标签 + 安全属性；ALLOW_DATA_ATTR=false（零 data:* 注入面）。
  * D11：button/type 入白名单（代码块头横幅两钮——类名驱动，零属性参数）。 */
 const PURIFY_CFG = {
-  ALLOWED_TAGS: ['a', 'p', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li',
+  ALLOWED_TAGS: ['a', 'p', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'figure', 'figcaption',
     'blockquote', 'pre', 'code', 'em', 'strong', 'del', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'span', 'img', 'button'],
-  ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'type', 'class'], // class 放行=组件词形（md-tbl/md-code-block/md-h…）不被剥——R-UX-17 渲染组件化前提
+  ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'type', 'class', 'target', 'rel'], // class 放行=组件词形（md-tbl/md-code-block/md-h…）不被剥——R-UX-17 渲染组件化前提
   ALLOW_DATA_ATTR: false,
   // URI 白名单沿用 DOMPurify 默认（http(s)/mailto/相对——javascript:/data: 默认已封）。
 };
@@ -61,6 +61,25 @@ marked.use({
     /* 表格覆写（2026-12-17 用户裁决：转录表格必须走 md-tbl 组件——width:100% 跟随 parent，
      * 不再落 marked 默认裸 <table>（裸表窄缩不自适应，实测 95px/610px））。token 词形
      * {header:[{text}], rows:[[{text}]]}；文本经 inline(esc()) 转义，与手写表通道同口径。 */
+    /* 链接（2026-12-17「页面打开」批）：外链=新开页（target=_blank，页面打开类型）；
+     * 内部 #/ 路由走默认 a（data-go/同源跳转不受影响）。 */
+    link(tok) {
+      const href = String(tok.href || '');
+      if (!/^https?:\/\//i.test(href)) return false;
+      const text = this.parser ? this.parser.parseInline(tok.tokens || []) : esc(tok.text || href);
+      return '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer" class="md-link-ext">' +
+        text + '<span class="md-link-ext-ico" aria-hidden="true">↗</span></a>';
+    },
+    /* 图片卡（2026-12-17：agent 界面截图展示类型）——![说明](src) → md-img-card
+     * figure（img lazy + figcaption 说明；点击新开原图）。 */
+    image(tok) {
+      const href = String(tok.href || '');
+      if (!href) return '';
+      const alt = String(tok.text || '');
+      return '<figure class="md-img-card"><a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' +
+        '<img src="' + esc(href) + '" alt="' + esc(alt) + '" loading="lazy"></a>' +
+        (alt ? '<figcaption>' + esc(alt) + '</figcaption>' : '') + '</figure>';
+    },
     table(tok) {
       const t = (tok && typeof tok === 'object') ? tok : { header: [], rows: [] };
       const heads = (t.header || []).map((c) => '<th>' + inline(esc(c.text == null ? '' : c.text)) + '</th>').join('');

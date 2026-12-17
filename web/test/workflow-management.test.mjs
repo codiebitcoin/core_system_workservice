@@ -44,7 +44,9 @@ test('management loads the design introduction and links declarations to the sha
     const [doc, scheme] = el.querySelectorAll('[data-wfm-body] > section');
     assert.ok(doc.hasAttribute('data-wfm-document'));
     assert.ok(scheme.hasAttribute('data-wfm-scheme'));
-    assert.match(scheme.querySelector('a').getAttribute('href'), /obj\/Workflow\/systems%2Ftest\/test-monitor\/edit/);
+    const schemeEditBtn = scheme.querySelector('[data-obj-chat-edit]');
+  assert.ok(schemeEditBtn, '编辑=chat 对话编辑钮（R-UX-18：/edit 独立页已删）');
+  assert.match(schemeEditBtn.getAttribute('data-obj-chat-edit'), /test-monitor/, 'staged 目标带对象名');
     assert.equal(scheme.querySelector('[data-wfm-action="toggle"]').textContent, '启用');
     assert.ok(scheme.querySelector('.md-layered textarea[readonly]'));
     assert.ok(scheme.querySelector('details.md-layers'));

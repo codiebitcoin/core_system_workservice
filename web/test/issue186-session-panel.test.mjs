@@ -45,7 +45,8 @@ test('对象详情只展示编辑入口，独立编辑页才显示对话输入',
   const ref = { kind: 'ChatMode', scope: 'global', name: 'example' };
   const edit = { editable: true };
   const detail = objEditScreenHtml(ref, '', edit, null, '', '', '', 'chat-design', true);
-  assert.match(detail, /data-object-edit href="#\/obj\/ChatMode\/global\/example\/edit\?from=chat-design"/);
+  assert.match(detail, /data-obj-chat-edit=.*ChatMode.*global.*example/, '编辑主钮=chat 对话编辑（staged 投递）；');
+  assert.doesNotMatch(detail, /表单编辑|data-object-edit-form/, '独立表单编辑页已删（R-UX-18 再裁决：编辑统一会话内）');
   assert.doesNotMatch(detail, /data-objs-text|data-objs-send/);
   const editing = objEditScreenHtml(ref, '', edit);
   assert.match(editing, /data-objs-text/);

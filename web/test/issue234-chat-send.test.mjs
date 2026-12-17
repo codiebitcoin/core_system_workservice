@@ -64,9 +64,9 @@ test('#234 根因回归：chat 门面必须导入 doSend/doStop（否则点击/�
   const src = readFileSync(new URL('../src/screens/chat.js', import.meta.url), 'utf8');
   assert.match(src, /refreshSessions, refreshTranscript, bindRetry, doSend, doStop/,
     '门面发送/停止符号有真实 import');
-  assert.match(src, /import \{ autoGrow, syncSendState \} from '\.\/chat-stream\.js';/,
+  assert.match(src, /doSend, doStop, autoGrow, syncSendState, probeChatReady \} from '\.\/chat-stream\.js'/,
     '输入框自适应 autoGrow 与按钮态 syncSendState 有真实 import');
-  assert.match(src, /openApplyView,\s*\n?\} from '\.\/chat-apply\.js'/, 'apply 确认符号也有 import');
+  assert.match(src, /openSchemeModal, openApplyView,/s, 'apply 确认符号也有 import');
 });
 
 test('#234 发送前校验：空文本/未就绪 disabled + title 说明；有文本才可发', () => {
