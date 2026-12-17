@@ -217,9 +217,14 @@
 .cc-app .chat-msg-user { display: flex; justify-content: flex-end; }
 .cc-app .chat-bubble {
   max-width: 85%; background: var(--accent-dim);
-  border-radius: 18px 18px 5px 18px; padding: 10px 15px;
-  white-space: pre-wrap; word-break: break-word; font-size: var(--fs-body); line-height: 1.6;
+  border-radius: 18px 18px 5px 18px; padding: 12px 16px;
+  word-break: break-word; font-size: var(--fs-body); line-height: 1.65;
 }
+/* 2026-12-17 用户实测：pre-wrap 与 markdown <p> 边距叠加=双倍空隙（长消息气泡尤其丑）——
+ * 结构交给 markdown 渲染，气泡内段落间距收紧。 */
+.cc-app .chat-bubble .chat-md p { margin: 5px 0; }
+.cc-app .chat-bubble .chat-md li { margin: 2px 0; }
+.cc-app .chat-bubble .chat-md ul, .cc-app .chat-bubble .chat-md ol { margin: 4px 0; padding-inline-start: 22px; }
 .cc-app .chat-msg-user .chat-pending { margin-top: 4px; font-size: var(--fs-micro); color: var(--text-3); }
 .cc-app .chat-msg-user .chat-err { margin-top: 6px; display: flex; align-items: center; gap: 8px; font-size: var(--fs-micro); color: var(--danger); }
 /* #234：发送失败=会话内可见系统消息（原因 + 重试），不只 toast。 */
