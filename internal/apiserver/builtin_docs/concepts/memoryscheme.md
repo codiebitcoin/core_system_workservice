@@ -25,6 +25,38 @@ spec:
 | session_writeback | Worker 按作用域、工作方案、仓库与记忆方案隔离。只读有效期内去重后的 0–20 条经验。 |
 | maxChars / ttlMinutes | 记忆总预算 1–50000 字符，有效期 1–525600 分钟。过期不再召回，历史记录保留。 |
 | writeback | 控制经验写入。对话设计稿还需要成功提交和启用元数据自动更新。 |
+| mode | `basic`（缺省，配额装配）或 `full`（完全体：CtxCache 按 Relevance Score 0–100 门槛过滤取 TopK）。 |
+| maxDocs / minRelevance | 完全体专属：CtxCache TopK（缺省 8，1–50）与装配门槛（0–100，缺省 0=不过滤）。 |
+| injectRules / injectConcepts | 完全体专属：规则文档锚与 docType 概念锚随包装配（不占白名单）。 |
+| lessonsInChat | chat 会话声明消费经验回读；chat 无 scope/work/repo 分区时仍诚实缺席。 |
+
+## 内置方案
+
+- `MemoryScheme/global/default`：基础方案（history + CtxCache 白名单简介 + 经验回读，配额语义）。
+- `MemoryScheme/global/full`：完全体方案（mode: full，maxDocs=12、minRelevance=35、规则与概念锚随包、historyTurns=10、maxChars=12000）。ChatScheme 与 WorkScheme 默认导入 full；对象缺席时以内置 full 词形兜底，创建对象后以对象为准。
+
+在 Chat 设计或工作设计展开「编辑或另存方案」即可在 default / full 间切换，或另存命名方案。
+
+```yaml
+apiVersion: core/v1
+kind: MemoryScheme
+metadata: {scope: global, name: full}
+spec:
+  type: memory
+  mode: full
+  enabled: true
+  sources: [history, CtxCache, session_writeback]
+  historyTurns: 10
+  maxChars: 12000
+  ttlMinutes: 43200
+  maxLessons: 10
+  writeback: true
+  maxDocs: 12
+  minRelevance: 35
+  injectRules: true
+  injectConcepts: true
+  lessonsInChat: false
+```
 
 ## 如何导入
 

@@ -34,7 +34,20 @@ type Memory struct {
 	TTLMinutes   int      `json:"ttlMinutes" yaml:"ttlMinutes"`
 	MaxLessons   int      `json:"maxLessons" yaml:"maxLessons"`
 	Writeback    bool     `json:"writeback" yaml:"writeback"`
+	// ── 完全体（full）扩展字段（2026-12-17 用户令「基础方案 + 完全体方案并存」）：
+	// 空 Mode 或 "basic"=既有配额装配（零翻转）；"full"=相关性排序装配——
+	// CtxCache 段按 Relevance Score(0–100) 排序取 TopK、过装配门槛，并随包装配
+	// docType 概念锚与规则文档锚（concepts/context.md RankScore 口径的召回侧落地）。
+	Mode          string `json:"mode,omitempty" yaml:"mode,omitempty"`
+	MaxDocs       int    `json:"maxDocs,omitempty" yaml:"maxDocs,omitempty"`       // full：CtxCache TopK（缺省 8；1–50）
+	MinRelevance  int    `json:"minRelevance,omitempty" yaml:"minRelevance,omitempty"` // full：装配门槛 0–100（缺省 0=不过滤）
+	InjectRules   bool   `json:"injectRules,omitempty" yaml:"injectRules,omitempty"`   // full：规则文档锚随包
+	InjectConcepts bool  `json:"injectConcepts,omitempty" yaml:"injectConcepts,omitempty"` // full：docType 概念锚随包
+	LessonsInChat bool   `json:"lessonsInChat,omitempty" yaml:"lessonsInChat,omitempty"`   // chat 会话声明消费经验回读（分区面仍按 scope/work/repo——chat 无分区=诚实缺席）
 }
+
+// Full 完全体判定（显式 mode=full；其余词形一律按既有 basic 配额装配——不猜）。
+func (m Memory) Full() bool { return m.Enabled && m.Mode == "full" }
 
 func (m Memory) Uses(name string) bool { return m.Enabled && slices.Contains(m.Sources, name) }
 
@@ -72,7 +85,7 @@ const DefaultMemory = "MemoryScheme/global/default"
 
 func Register(s *scheme.Scheme) {
 	for kind, fields := range map[string]map[string]any{
-		"MemoryScheme": {"type": "?memory", "enabled": "!bool", "sources": "[]string", "maxChars": "!int", "ttlMinutes": "!int", "maxLessons": "!int", "historyTurns": "!int", "writeback": "!bool"},
+		"MemoryScheme": {"type": "?memory", "enabled": "!bool", "sources": "[]string", "maxChars": "!int", "ttlMinutes": "!int", "maxLessons": "!int", "historyTurns": "!int", "writeback": "!bool", "mode": "?string", "maxDocs": "?int", "minRelevance": "?int", "injectRules": "?bool", "injectConcepts": "?bool", "lessonsInChat": "?bool"},
 		"RuleScheme":   {"type": "?rule", "requiredInputs": "?[]string", "requiredOutputs": "?[]string", "deniedTools": "?[]string", "refRules": "?[]ref"},
 		"ChatScheme":   {"type": "?chat", "imports": "?[]ref", "modes": "[]string", "designApply": "!confirm|direct", "stages": "!object"},
 		"WorkScheme":   {"type": "!agentwork|agent", "imports": "?[]ref", "refDocs": "?[]ref", "refRules": "?[]ref", "refTags": "?[]string", "tagRules": "?[]string", "prompt": "!string", "tools": "?[]string", "stages": "!object"},
@@ -101,6 +114,16 @@ func DefaultSpec(kind string) map[string]any {
 	}
 	return all[kind]
 }
+
+// DefaultSpecFull 完全体记忆内置词形（MemoryScheme/global/full 对象缺席时的兜底——
+// 新部署未建对象也能以 full 口径装配；对象一经创建即以对象为准）。
+func DefaultSpecFull() map[string]any {
+	var all map[string]map[string]any
+	if err := yaml.Unmarshal(defaults, &all); err != nil {
+		panic(err)
+	}
+	return all["MemorySchemeFull"]
+}
 func Read(ctx context.Context, src Reader, ref string, target any) (int64, error) {
 	k, s, n, err := Split(ref)
 	if err != nil {
@@ -115,8 +138,15 @@ func Read(ctx context.Context, src Reader, ref string, target any) (int64, error
 	if err == nil && obj != nil {
 		return obj.ResourceVersion, repository.DecodeObjectSpec(obj.Content, target)
 	}
-	if (src == nil || errors.Is(err, repository.ErrNotFound) || errors.Is(err, repository.ErrNotRegistered)) && s == "global" && n == "default" {
-		if spec := DefaultSpec(k); spec != nil {
+	if (src == nil || errors.Is(err, repository.ErrNotFound) || errors.Is(err, repository.ErrNotRegistered)) && s == "global" {
+		var spec map[string]any
+		switch {
+		case n == "default":
+			spec = DefaultSpec(k)
+		case n == "full" && k == "MemoryScheme":
+			spec = DefaultSpecFull()
+		}
+		if spec != nil {
 			b, _ := yaml.Marshal(spec)
 			return 0, yaml.Unmarshal(b, target)
 		}

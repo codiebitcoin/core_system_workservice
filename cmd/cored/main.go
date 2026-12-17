@@ -19,9 +19,12 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"gopkg.in/yaml.v3"
 
 	_ "github.com/friddle-self-recursive-agent/connectops-gh/gh" // connectops-gh 注册（init 自注册——2026-11-28 opsrun.go 执行面消费）
 	"github.com/friddle-self-recursive-agent/core_system_workservice/connectors"
@@ -539,6 +542,28 @@ func run() error {
 	var svcBridge *serviceSpawnBridge
 	asm := newAgentCtxAssembler(ctxIndex, repo, sch)
 	asm.SetProviderTemplates(providerTemplateLookup(repo))
+	// 完全体记忆方案热读（60s 缓存——MemoryScheme/global/full 对象为准，缺席=内置 full 兜底；
+	// mode=full 时 maxDocs 驱动 agent 装配 TopK。2026-12-17 用户令「完全体记忆 scheme」）。
+	var memCfgMu sync.Mutex
+	memCfgCache, memCfgAt := sessionpolicy.Memory{}, time.Time{}
+	asm.SetMemCfg(func() sessionpolicy.Memory {
+		memCfgMu.Lock()
+		defer memCfgMu.Unlock()
+		if time.Since(memCfgAt) < time.Minute {
+			return memCfgCache
+		}
+		var m sessionpolicy.Memory
+		if _, err := sessionpolicy.Read(ctx, repo, "MemoryScheme/global/full", &m); err != nil {
+			var spec map[string]any
+			if spec = sessionpolicy.DefaultSpecFull(); spec == nil {
+				return memCfgCache
+			}
+			b, _ := yaml.Marshal(spec)
+			_ = yaml.Unmarshal(b, &m)
+		}
+		memCfgCache, memCfgAt = m, time.Now()
+		return m
+	})
 	if skillStore != nil {
 		asm.skills = func() []skill.Entry {
 			rows, err := skillStore.List()

@@ -60,30 +60,43 @@ export async function savePolicy(ctx, doc, rv, before, content) {
   if (!saved.ok) throw new Error(saved.status === 409 ? tr('版本已变化，请刷新后再保存') : saved.data?.error || saved.error || tr('保存失败'));
   return true;
 }
-export async function mountMemorySettings(host, ctx, writable, saved = false) {
+export async function mountMemorySettings(host, ctx, writable, saved = false, schemeName = 'default', overrideMode) {
   host.textContent = tr('读取中…');
   try {
-    const [config, read] = await Promise.all([ctx.api.request('v1/session-policy'), ctx.api.object('MemoryScheme','global','default',{ editor:true })]);
+    const [config, read] = await Promise.all([ctx.api.request('v1/session-policy'), ctx.api.object('MemoryScheme','global',schemeName,{ editor:true })]);
     if (!config.ok || (!read.ok && read.status !== 404)) throw new Error(tr('设置暂不可读'));
     if (!host.isConnected || ctx.signal?.aborted) return;
-    const doc = read.ok ? yaml.load(read.data.content) : { apiVersion:'core/v1',kind:'MemoryScheme',metadata:{scope:'global',name:'default'},spec:config.data.defaults.MemoryScheme };
+    const fallbackSpec = schemeName === 'full' ? (config.data.defaults.MemorySchemeFull || config.data.defaults.MemoryScheme) : config.data.defaults.MemoryScheme;
+    const doc = read.ok ? yaml.load(read.data.content) : { apiVersion:'core/v1',kind:'MemoryScheme',metadata:{scope:'global',name:schemeName},spec:fallbackSpec };
     const m = doc.spec;
+    const full = overrideMode !== undefined ? overrideMode : m.mode === 'full';
     const fields = [
       ['historyTurns', '历史对话轮数', 0, 50, '最多带入多少轮近期对话。0 表示不带入历史。'],
       ['maxChars', '记忆字数上限', 1, 50000, '每次交给模型的全部记忆最多包含多少字符。'],
       ['maxLessons', '跨任务经验条数', 0, 20, '每次最多读取多少条经验。0 表示不读取。'],
       ['ttlMinutes', '记忆有效期（分钟）', 1, 525600, '读取时跳过超过这个时间的记忆。'],
+      ...(full ? [
+        ['maxDocs', '相关资料条数（TopK）', 1, 50, '完全体：按相关性排序后最多带入多少条资料。'],
+        ['minRelevance', '相关性门槛（0–100）', 0, 100, '完全体：低于该相关度的资料不进入装配。0 表示不过滤。'],
+      ] : []),
     ];
     const sources = [['history', '近期对话'], ['CtxCache', '已缓存的相关资料'], ['session_writeback', '跨任务经验']];
+    const fullChecks = [['injectRules','随包装配规则锚'],['injectConcepts','随包装配概念锚'],['lessonsInChat','对话会话消费经验回读']];
     const canSave = writable && read.data?.editable !== false;
-    const ref = 'MemoryScheme/global/default';
+    const ref = 'MemoryScheme/global/' + schemeName;
     const check = (key,label,selected) => '<label><input type="checkbox" name="' + key + '"' + (selected ? ' checked' : '') + '> ' + t(label) + '</label>';
     host.innerHTML = '<section class="settings-quick-config memory-settings"><div class="settings-object-heading"><div><h2>' +
       t('默认记忆') + '</h2><code class="settings-ref small faint">' + esc(ref) + '</code></div>' + schemeButton() + '</div>' +
       '<p class="settings-help">' + t(read.ok ? '已保存的配置' : '正在使用内置默认值') + '</p>' +
       '<form data-memory-form><fieldset class="memory-fields"' + (canSave ? '' : ' disabled') + '>' +
+      '<div class="memory-settings-group"><h3>' + t('方案') + '</h3><div class="scheme-switches">' +
+      '<label>' + t('方案') + '<select class="inp" name="schemeName">' +
+      ['default','full'].map((n) => '<option value="' + n + '"' + (n === schemeName ? ' selected' : '') + '>' + t(n === 'default' ? '基础（default）' : '完全体（full）') + '</option>').join('') +
+      '</select></label>' + check('fullMode','完全体模式',full) + '</div></div>' +
       '<div class="memory-settings-group"><h3>' + t('记忆开关') + '</h3><div class="scheme-switches">' +
       check('enabled','启用记忆',m.enabled) + check('writeback','允许保存工作经验',m.writeback) + '</div></div>' +
+      (full ? '<div class="memory-settings-group"><h3>' + t('完全体装配') + '</h3><div class="scheme-switches">' +
+      fullChecks.map(([key,label]) => check(key,label,m[key])).join('') + '</div></div>' : '') +
       '<div class="memory-settings-group"><h3>' + t('读取来源') + '</h3><div class="scheme-switches">' +
       sources.map(([key,label]) => check(key,label,m.sources?.includes(key))).join('') + '</div></div>' +
       '<div class="memory-settings-group"><h3>' + t('读取限制') + '</h3><div class="memory-grid">' +
@@ -97,6 +110,7 @@ export async function mountMemorySettings(host, ctx, writable, saved = false) {
         ['经验写回', '启用后，支持经验写回的操作可以保存新的工作经验。'],
       ]) + '</section>';
     const projection = (values) => ({ enabled: values.enabled, writeback: values.writeback, sources: values.sources,
+      ...(full ? { mode: 'full', injectRules: values.injectRules, injectConcepts: values.injectConcepts, lessonsInChat: values.lessonsInChat } : {}),
       ...Object.fromEntries(fields.map(([key]) => [key, values[key]])) });
     const sourceLabels = (values) => values?.map((key) => tr(sources.find(([id]) => id === key)?.[1] || key));
     const fieldRows = (next) => [
@@ -117,6 +131,10 @@ export async function mountMemorySettings(host, ctx, writable, saved = false) {
     const fieldset = form.querySelector('fieldset');
     let saving = false;
     const readForm = () => ({ ...m, enabled: form.elements.enabled.checked, writeback: form.elements.writeback.checked,
+      mode: form.elements.fullMode.checked ? 'full' : '',
+      injectRules: full ? form.elements.injectRules.checked : m.injectRules,
+      injectConcepts: full ? form.elements.injectConcepts.checked : m.injectConcepts,
+      lessonsInChat: full ? form.elements.lessonsInChat.checked : m.lessonsInChat,
       sources: sources.filter(([key]) => form.elements[key].checked).map(([key]) => key),
       ...Object.fromEntries(fields.map(([key]) => [key, form.elements[key].valueAsNumber])) });
     const update = () => {
@@ -125,6 +143,8 @@ export async function mountMemorySettings(host, ctx, writable, saved = false) {
       fieldset.disabled = saving;
     };
     form.oninput = update;
+    form.elements.schemeName.onchange = () => void mountMemorySettings(host, ctx, writable, false, form.elements.schemeName.value);
+    form.elements.fullMode.onchange = () => void mountMemorySettings(host, ctx, writable, false, schemeName, form.elements.fullMode.checked);
     preview.onclick = () => {
       if (preview.disabled || !form.reportValidity()) return;
       const next = readForm();
