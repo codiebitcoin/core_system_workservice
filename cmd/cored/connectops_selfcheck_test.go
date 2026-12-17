@@ -83,12 +83,19 @@ func TestConnectOpsStartupCheckEscalatesDeliveryDecl(t *testing.T) {
 
 // TestConnectOpsStartupCheckSilentWhenOn 执行面已挂接 = 零事件（自检不制造噪声）。
 func TestConnectOpsStartupCheckSilentWhenOn(t *testing.T) {
-	t.Setenv("CORE_SYSTEM_CONNECTOPS_RUN", "on")
+	// 2026-12-17 env→scheme 迁移：开关读 scheme runtime.connectops.run（env 词形作废——
+	// notifyfaces.go「没有 env 不读 env」用户令），测试同口径改走 scheme 声明。
+	onScheme := strings.Replace(connectOpsSelfCheckScheme, "spec:\n",
+		"spec:\n  runtime:\n    connectops: {run: \"on\"}\n", 1)
+	sch, err := scheme.Load([]byte(onScheme))
+	if err != nil {
+		t.Fatalf("on-scheme load: %v", err)
+	}
 	bus := eventbus.NewBus(nil)
 	ch, cancel := bus.Subscribe("Escalate")
 	defer cancel()
 
-	connectOpsStartupCheck(selfCheckRepo(connectOpsSelfCheckWorkflow), bus, selfCheckScheme(t), nil)
+	connectOpsStartupCheck(selfCheckRepo(connectOpsSelfCheckWorkflow), bus, sch, nil)
 
 	select {
 	case evt := <-ch:

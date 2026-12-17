@@ -426,6 +426,13 @@ func Run(ctx context.Context, in Input, deps Deps) (Result, error) {
 	if in.EvidenceDir == "" {
 		in.EvidenceDir = filepath.Join(os.TempDir(), "page-audit")
 	}
+	// 2026-12-17：声明面（scheme runtime.pageAudit.evidenceDir）支持 ~ 前缀——展开为用户
+	// 家目录（与 ghIssueWatch.seenPath 同口径；R-PUB-1 lint 拦 /home/ 词形，声明面用 ~ 表达）。
+	if strings.HasPrefix(in.EvidenceDir, "~") {
+		if home, herr := os.UserHomeDir(); herr == nil {
+			in.EvidenceDir = filepath.Join(home, strings.TrimPrefix(in.EvidenceDir, "~"))
+		}
+	}
 	if in.Target == "" {
 		in.Target = in.BaseURL
 	}

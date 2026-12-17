@@ -1154,7 +1154,7 @@ func (b *serviceSpawnBridge) ServiceSignal(rec workflow.TriggerRecord) {
 	// 代码改动账（避免噪声账行挤占近 5 次改动位）。
 	// #276/#331/#333 原始会话对话 raw 落稿（不摘要不加工，无论完成或失败均保存，
 	// 同步落 prompt/回复透明快照，并写入结构化 spec.refs/spec.status）。
-	b.archiveServiceSessionRawWithReceipt(target, spawnRec, sess, rec)
+	reply := b.archiveServiceSessionRawWithReceipt(target, spawnRec, sess, rec)
 	if status == workflow.SpawnFailed {
 		b.mu.Lock()
 		b.receipts.FailedExit++
@@ -1169,12 +1169,38 @@ func (b *serviceSpawnBridge) ServiceSignal(rec workflow.TriggerRecord) {
 	// service 挂起超时闸兜底（自动重试新会话→再挂则失败终态，父 join 如实计）。
 	if status == workflow.SpawnCompleted && isDeveloperService(serviceName) && nodeOp == "develop" {
 		if repoName, issueNo := involvedRepoAndIssue(target.Involved); repoName != "" && issueNo != "" && !b.runs.HasCommits(runN) {
+			// 2026-12-17 类型化交接物（用户裁定——workflow/handoff.go）：零 diff 不再一刀切拒收。
+			// verify-only（零改动重验，附核对证据）/defer-confirm（附依据）=合法零改动放行续行
+			// （后续 merge-results/zerocommit330 按无 commit 链判 defer）；code-change（含缺省
+			// 无标记）零 commit = 拒收 + 返工规则入账（重派 briefing 注入——重新给出 commit 地址）。
+			h, found := workflow.ParseHandoff(reply)
+			if found {
+				ok, why := workflow.ValidateHandoff(h, false)
+				if ok {
+					b.mu.Lock()
+					b.receipts.ZeroCommitGap++
+					b.mu.Unlock()
+					b.runs.AppendHistory(runN, "exec-evidence-gap",
+						fmt.Sprintf("[handoff:%s] 零改动交接物验收通过（证据 %d 条）——放行续行（类型化交接物契约）", h.Type, len(h.Evidence)))
+					b.logf("developer 会话零改动交接物验收通过（run=%d type=%s evidence=%d）——放行续行", runN, h.Type, len(h.Evidence))
+					b.runs.ServiceSignal(rec, sess)
+					return
+				}
+				b.logf("developer 会话交接物验收不通过（run=%d type=%s why=%s）——按 zero-commit-gap 拒收", runN, h.Type, why)
+			}
 			b.mu.Lock()
 			b.receipts.ZeroCommitGap++
 			b.mu.Unlock()
 			note := fmt.Sprintf("[zero-commit-gap] developer 会话回执无 diff/commit 产出证据（%s#%s 分支零提取）——Executing 不翻相位，保持挂起等真写码回执（issue #330 判据①；service 挂起超时闸兜底）", repoName, issueNo)
+			if found {
+				_, why := workflow.ValidateHandoff(h, false)
+				note += "；交接物验收不通过：" + why
+			}
 			b.runs.AppendHistory(runN, "exec-evidence-gap", note)
-			b.logf("developer 会话零 commit 证据（run=%d node=%s %s#%s session=%s）——不续行不翻相位，挂起等回执（issue #330 判据①）", runN, node, repoName, issueNo, sess)
+			if b.memo != nil {
+				b.memo.Set(runN, "reworkRule", workflow.ReworkRuleText(repoName, issueNo))
+			}
+			b.logf("developer 会话零 commit 证据（run=%d node=%s %s#%s session=%s）——不续行不翻相位，挂起等回执+返工规则已入账（issue #330 判据①）", runN, node, repoName, issueNo, sess)
 			return
 		}
 	}
@@ -1253,6 +1279,22 @@ func (b *serviceSpawnBridge) briefing(run workflow.RunRecord) map[string]any {
 	brief := map[string]any{"identity": brand.Self}
 	if item := nodeExecutePlanItem(run, b.memo); len(item) > 0 {
 		brief["planItem"] = item
+	}
+	// 类型化交接物契约（2026-12-17 用户裁定——workflow/handoff.go）：developer develop 会话
+	// 注入契约文本；有打回史（exec-evidence-gap）追加返工规则（重新给出 commit 地址）。
+	if b.runs != nil {
+		for _, cur := range b.runs.State().Runs {
+			if cur.Run != run.Run {
+				continue
+			}
+			for i := len(cur.History) - 1; i >= 0; i-- {
+				if cur.History[i].On == "exec-evidence-gap" {
+					brief["reworkRule"] = workflow.ReworkRuleText("", "")
+					break
+				}
+			}
+			break
+		}
 	}
 	defer func() {
 		keys := make([]string, 0, len(brief))
