@@ -1039,6 +1039,7 @@ export function mount(root, opts = {}) {
     .route('obj', lazyScreen('objects'))
     .route('obj/:kind', lazyScreen('objects'))
     .route('obj/:kind/:scope/:name', lazyScreen('objects'))
+    .route('obj/:kind/:scope/:name/edit', lazyScreen('objects', 'renderEdit'))
     .route('secrets', lazyScreen('secrets'))
     .route('work-traces', lazyScreen('workTraces'))
     .route('agent-design', lazyScreen('schemeDesign'))
