@@ -45,6 +45,21 @@ def verify_build(receipt, project, ref, sha, job):
             and int(build.get('number', 0)) > 0, 'build-not-verified')
 
 
+def resolve(task, policy):
+    """Select exactly one configured project, then authenticate its event as usual."""
+    if 'projects' not in policy:
+        return policy, selected(task, policy)
+    trigger = task.get('trigger', {})
+    if trigger.get('type') == 'BugRepairRequested':
+        candidates = [p for p in policy['projects'] if p.get('workload') == trigger.get('involved')]
+    else:
+        key = trigger.get('note', '').partition('\n')[2].strip().split('\n')[0]
+        candidates = [p for p in policy['projects'] if key in p.get('plans', {})]
+    require(len(candidates) == 1, 'no-unique-project')
+    config = candidates[0]
+    return config, selected(task, config)
+
+
 def selected(task, config):
     trigger = task.get('trigger', {})
     require(task['run'] > 0 and task['workflow'] == config['workflow'], 'wrong-workflow')
@@ -178,10 +193,17 @@ def excerpts(files, plan):
 
 def advance(project, task, plan):
     cfg, step = project.config, task['step']
-    branch = 'agent-bug-run-' + str(task['run'])
+    prefix = cfg.get('branchPrefix', 'agent-bug-run-')
+    require(prefix in ('agent-bug-run-', 'agent/bug-run-'), 'unsupported-branch')
+    branch = prefix + str(task['run'])
+    verify, release = cfg['verifyJob'], cfg['releaseJob']
+    stage = cfg.get('stageJob', release)
+    require(all(isinstance(job, str) and job.strip() for job in (verify, stage, release)),
+            'missing-job')
     base = project.fetch('master')
     binding = dict(eventId=task['trigger']['id'], projectId=cfg['project'], repo=cfg['repository'],
                    branch=branch, base=base, title=plan['title'], goal=plan['goal'],
+                   server=cfg['server'], verifyJob=verify, stageJob=stage, releaseJob=release,
                    request=plan['request'], policy=hashlib.sha256(compact(plan).encode()).hexdigest())
     if step == 'prepare':
         sources = excerpts(project.sources(base, plan), plan)
@@ -192,7 +214,6 @@ def advance(project, task, plan):
     state = task['result']
     attempt, head = state['attempt'], state['head']
     require(1 <= attempt <= 3 and re.fullmatch('[a-f0-9]{40}', head), 'invalid-attempt')
-    verify, release = cfg['verifyJob'], cfg['releaseJob']
     if head != base:
         require(project.fetch(branch) == head, 'candidate-moved')
         project.git('merge-base', '--is-ancestor', base, head)
@@ -201,11 +222,12 @@ def advance(project, task, plan):
         verify_build(state, cfg['project'], branch, head, verify)
         ref = 'test' if step == 'stage' else 'master'
         if step == 'promote':
-            verify_build(state['test'], cfg['project'], 'test', head, release)
+            verify_build(state['test'], cfg['project'], 'test', head, stage)
             require(project.fetch('test') == head, 'test-moved')
         require(project.fetch(ref) == base, 'target-moved')
-        receipt = project.publish(base, head, ref, release)
-        verify_build(receipt, cfg['project'], ref, head, release)
+        job = stage if step == 'stage' else release
+        receipt = project.publish(base, head, ref, job)
+        verify_build(receipt, cfg['project'], ref, head, job)
         state[ref] = receipt
         return dict(decision='deployed', result=state)
     require(step in ('verify', 'feedback'), 'unknown-action')
@@ -245,7 +267,7 @@ def main():
     try:
         config = json.loads(os.environ.pop('PROJECT_TASK_POLICY'))
         task = json.load(sys.stdin)
-        plan = selected(task, config)
+        config, plan = resolve(task, config)
         with tempfile.TemporaryDirectory() as folder:
             token = Path(task['credentialFiles']['oneDevToken']).read_text()
             project = Project(Path(folder), config, token)
