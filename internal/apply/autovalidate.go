@@ -11,8 +11,10 @@
 //   - 有定义 → 对象落库（create/update）后自动跑一次内置 validate 工具（=admission 同源三件套：
 //     scheme.ValidateDoc 结构校验 + specSemantics 声明语义 + docrepo.Lint 出版面）——**报告模式**
 //     （准入已在写前拦过违规，此处复核 + 收集非阻断发现，绝不默认通过）。
-//   - 报告无论通过与否都落 **Proposal**（status=submitted，走既有 proposal watcher 分流：
-//     低危自批/高危人审——chat session 与 agent session 同路径，因 hook 在引擎层，与来源会话无关）。
+//   - pass/零发现=纯日志留痕零提案（2026-12-17 用户令「scheme validate 不是权限审批」——
+//     validate 全过不是审批事项）；fail 才落 **修复工单 Proposal**（status=submitted，proposer=
+//     builtin:scheme-validate 经 watcher 信任通道直通自动批准+派单受理=**内部循环修复**，
+//     不占人审队列；病根在 scheme/validate 文件本身时由修复链另行发起对应修改提案走人审）。
 //
 // 开关（三态合成）：
 //   - scheme 配置面（scheme 可配置）：runtime.apply.autoValidate（缺省 true）与
@@ -161,38 +163,39 @@ func (e *Engine) AutoValidateAfterApply(ctx context.Context, o *repository.Objec
 	verdict, findings := e.builtinValidateRun(o, o.Content)
 	log.Printf("cored: auto-validate: %s/%s/%s rv=%d verdict=%s findings=%d (builtin=%v design=%v)",
 		o.Kind, o.Scope, o.Name, rv, verdict, len(findings), builtin, designDoc)
+	if len(findings) == 0 {
+		// 2026-12-17 用户令：pass/零发现=纯日志留痕，**零提案**——validate 全过不是审批事项，
+		// 不进权限审批队列（此前「仅作报告归档」的 pass 提案卡=纯噪音，已退役）。
+		return false
+	}
 	if !proposalEnabled {
 		return false
 	}
 	return e.emitValidateProposal(ctx, o, rv, verdict, findings)
 }
 
-// emitValidateProposal validate 报告落 Proposal（status=submitted——proposal watcher 分流：
-// 低危自批/高危人审；chat/agent session 同路径——引擎层无来源差别）。
+// emitValidateProposal validate fail 工单落 Proposal（status=submitted——watcher 信任通道：
+// proposer=builtin:scheme-validate 直通自动批准+派单受理=**内部循环修复**，不占人审队列；
+// 修复链修完 apply 闭环；若病根在 scheme/validate 文件本身，由修复链另行发起对应修改提案走人审）。
 func (e *Engine) emitValidateProposal(ctx context.Context, o *repository.Object, rv int64, verdict string, findings []validateFinding) bool {
-	name := fmt.Sprintf("validate-report-%s-%s-%s-%d",
+	name := fmt.Sprintf("validate-fix-%s-%s-%s-%d",
 		strings.ToLower(o.Kind), o.Scope, slugAutoValidateName(o.Name), rv)
 	var b strings.Builder
 	b.WriteString("apiVersion: core/v1\nkind: Proposal\nmetadata:\n  name: " + name + "\n  scope: global\n  labels: {core/origin: workflow-engine}\nspec:\n")
-	b.WriteString("  title: \"scheme validate 报告：" + o.Kind + "/" + o.Name + " rv" + fmt.Sprint(rv) + " verdict=" + verdict + "\"\n")
-	b.WriteString("  summary: \"内置 scheme validate 工具自动执行报告（apply 落库后默认一跑）——被审对象 " +
-		o.Kind + "/" + o.Scope + "/" + o.Name + "，发现 " + fmt.Sprint(len(findings)) + " 条。\"\n")
+	b.WriteString("  title: \"scheme validate 修复工单：" + o.Kind + "/" + o.Name + " rv" + fmt.Sprint(rv) + " 发现 " + fmt.Sprint(len(findings)) + " 条\"\n")
+	b.WriteString("  summary: \"内置 scheme validate 发现问题（apply 落库后自动一跑）——被审对象 " +
+		o.Kind + "/" + o.Scope + "/" + o.Name + "。本单走内部循环修复：修完 apply 闭环，不进人审；" +
+		"若病根在 scheme 定义或 validate 文件本身，另行发起对应修改提案。\"\n")
 	b.WriteString("  acceptance:\n")
-	if len(findings) == 0 {
-		b.WriteString("    - \"validate 全过（零发现）——本提案仅作报告归档\"\n")
-	} else {
-		b.WriteString("    - \"逐条核对发现并裁定：需要修复的转修复链，误报的关闭本提案\"\n")
-	}
-	b.WriteString("  impact: \"非阻断报告面（validate 不回滚已落库对象）；fail 项需人工/循环裁定\"\n")
+	b.WriteString("    - \"逐条修复发现并重跑 validate 全过；误报的查明病根（scheme 不支持/validate 文件错）并发起对应修改提案\"\n")
+	b.WriteString("  impact: \"非阻断修复面（validate 不回滚已落库对象）；修复不改动原对象意图\"\n")
 	b.WriteString("  priority: low\n")
 	b.WriteString("  proposer: \"builtin:scheme-validate\"\n")
 	b.WriteString("  status: submitted\n")
 	b.WriteString("  submittedAt: \"" + time.Now().UTC().Format("2006-01-02T15:04:05Z") + "\"\n")
-	if len(findings) > 0 {
-		b.WriteString("  findings:\n")
-		for _, f := range findings {
-			b.WriteString("    - {check: " + quoteAutoValidate(f.Check) + ", text: " + quoteAutoValidate(f.Text) + "}\n")
-		}
+	b.WriteString("  findings:\n")
+	for _, f := range findings {
+		b.WriteString("    - {check: " + quoteAutoValidate(f.Check) + ", text: " + quoteAutoValidate(f.Text) + "}\n")
 	}
 	obj := &repository.Object{Kind: "Proposal", Scope: "global", Name: name, Content: []byte(b.String())}
 	res, err := e.Apply(ctx, obj, Options{FieldManager: "builtin:scheme-validate", ReasonRef: "autovalidate:" + objKeyAutoValidate(o)})
