@@ -22,6 +22,7 @@ import { wfServiceSpawnAnchor } from './workflow-drawer.js';
 import { executionSourceText, relatedRelease, repairFollowups, runSummaryHtml, workflowNodesHtml } from './workflow-run-detail.js';
 import {
   wfAnchorOfRoute, wfClock, wfElapsed, wfAttention, phaseGraphHtml, templatesSectionHtml,
+  phaseFilteredRuns, wfPhaseRunsHtml, paintPhaseTabsHtml,
   RUN_CLS, REG_CLS, PH_CLS, isTerminalRun, runChip, phChip, wfDesignRoute,
   WF_ALIASES, SESSION_MATCH_WINDOW_MS, wfApiRows, wfApiRuns, wfApiTasks, wfTaskIndex,
   wfTaskKey, wfSessionAnchor, wfRealSession, wfHeadlessChip, wfSessionChip, wfNodeStats,
@@ -47,6 +48,7 @@ import {
 // 原导出面原样保留（main.js / events.js / 既有测试均从本文件 import）。
 export {
   wfAnchorOfRoute, wfClock, wfElapsed, wfAttention, phaseGraphHtml, templatesSectionHtml,
+  phaseFilteredRuns, wfPhaseRunsHtml, paintPhaseTabsHtml,
   wfTaskKey, wfSessionAnchor, wfRealSession, wfHeadlessChip,
   wfNodeGraphHtml, wfExecState, wfFlowNodesHtml, wfRunNodesHtml,
 } from './workflow-parts.js';
@@ -132,7 +134,7 @@ function detailScreen(el, ctx, name) {
       .sort((a, b) => (Number(b.run) || 0) - (Number(a.run) || 0));
     // proposal judge-run-visibility：仅判定 run 默认可见性（meta 随 runs 载荷根 judgeOnly 投影；
     // collapse=true（default-hidden/未配置）时本页运行列表默认收起仅判定运行——toggle 本会话
-    // 内有效；default-visible=完整列表零翻转）。before「加载更早」页同形态随行刷新。
+    // 内有效；default-visible=完整列表零翻转）。before「加载更早」页同词形随行刷新。
     let wfJudge = { collapse: false, mode: '', show: false };
     const judgeMetaOf = (res) => {
       const jo = res && res.ok && res.data && res.data.judgeOnly;
@@ -144,6 +146,11 @@ function detailScreen(el, ctx, name) {
       const h = judgeHiddenOf();
       return (h && !wfJudge.show) ? runs.filter((r) => !(r && r.judgeOnly)) : runs;
     };
+    /* 相位过滤 tab（2026-12-17 用户令）：#/workflows?wf=<name> 详情页运行记录区按相位过滤。
+     * 纯函数在 workflow-parts.js（phaseFilterState/phaseFilteredRuns/phaseTabsHtml）——本屏只持
+     * 过滤状态与重画胶水。选择仅本会话内有效（不写路由——刷新归位）。 */
+    let phaseFilter = '';
+    const phaseRunsVisible = () => phaseFilteredRuns(runsVisible(), phaseFilter);
     if (!el.isConnected || el.getAttribute('data-wf-detail-stamp') !== stamp) return;
     let sessionRows = [];
     const taskIds = [...new Set(runs.map((r) => wfTaskKey(r.involved)).filter(Boolean))];
@@ -208,7 +215,11 @@ function detailScreen(el, ctx, name) {
       [tr('生效'), wf.effective ? chip(String(wf.effective.scope || '') + ' · ' + (wf.effective.enabled ? tr('启用') : tr('停用')), wf.effective.enabled ? 'ok' : 'mute')
         : chip(enabled ? tr('启用') : tr('停用'), enabled ? 'ok' : 'mute')],
     ];
-    const runsHtml = wfRunsHtml(runsVisible(), taskIdx, sessionRows);
+    const phaseRunsHtml = () => wfPhaseRunsHtml({
+      runs: phaseRunsVisible(), phaseFilter, taskIdx, sessionRows,
+      wf, execState, tr, esc,
+      runsFallback: wfRunsHtml, emptyBoxHtml: (text) => '<div class="card"><div class="card-b"><div class="small faint">' + esc(text) + '</div></div></div>',
+    });
     const tasksHtml = wfTasksHtml(runs, taskIdx, sessionRows);
     detail.innerHTML =
       '<div class="run-hero">' +
@@ -234,25 +245,34 @@ function detailScreen(el, ctx, name) {
       '<div class="d-none" data-wf-studio-holder >' + workflowStudioHtml(wf, usedName) + '</div>' +
       (tasksHtml || (runs.length ? '<div class="small faint">' + esc(tr('运行未关联 Task 对象（触发源=Proposal/Template/其他——见运行 involved）。')) + '</div>' : '')) +
       '<div data-wf-judge-strip></div>' +
-      (runsHtml || '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('运行记录')) + '</span></div><div class="card-b"><div class="small faint">' +
+      '<div data-wf-phase-tabs></div>' +
+      (phaseRunsHtml() || '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('运行记录')) + '</span></div><div class="card-b"><div class="small faint">' +
         esc(tr('该 workflow 暂无运行记录——')) + (execState.state === 'unbound' ? esc(execState.note) : '') +
         '</div></div></div>') +
-      /* #313 真分页「加载更早」：before 反向页追加（瘦投影形态一致），到最早=按钮不画。 */
+      /* #313 真分页「加载更早」：before 反向页追加（瘦投影词形一致），到最早=按钮不画。 */
       '<div data-wf-runs-more></div>';
     bindWfNodeGraph(el, runs, taskIdx, usedName, sessionRows);
     bindManualRun(el, ctx, wf, usedName);
     /* proposal judge-run-visibility：仅判定运行收起/展开条（strip 独立于运行卡——卡片
      * 「加载更早」重画不吞按钮；toggle 本会话内有效，默认行为归 scheme 声明面）。 */
-    const paintJudgeRuns = () => {
+    /* 相位 tab 条 + 运行卡整卡重画（tab 点击/judge 切换/加载更早共用一条重画通路）。
+     * 主体在 workflow-parts.js paintPhaseTabsHtml/paintPhaseRunsCard——本屏只传 DOM 锚与重绑。 */
+    const paintRunsCard = () => {
+      const tabs = detail.querySelector('[data-wf-phase-tabs]');
       const cardH = Array.from(detail.querySelectorAll('h2.sec-title')).find((h2) => h2.textContent.indexOf(tr('运行记录')) === 0);
-      if (cardH && cardH.nextElementSibling && cardH.nextElementSibling.classList.contains('card')) {
-        const fresh = wfRunsHtml(runsVisible(), taskIdx, sessionRows) ||
-          '<div class="card"><div class="card-b"><div class="small faint">' +
-          esc(tr('窗口内运行已全部收起（仅判定）——点上方按钮展开。')) + '</div></div></div>';
-        cardH.nextElementSibling.outerHTML = fresh;
-      }
+      if (!tabs || !cardH || !cardH.nextElementSibling) return;
+      paintPhaseTabsHtml(tabs, {
+        runs: runsVisible(), wf, phaseFilter, tr, esc,
+        onClick: (name) => { phaseFilter = name; paintRunsCard(); },
+      });
+      let node = cardH.nextElementSibling;
+      if (node.hasAttribute && node.hasAttribute('data-wf-phase-tabs')) node = node.nextElementSibling;
+      if (node) node.outerHTML = phaseRunsHtml();
       paintJudgeStrip();
-      bindWfNodeGraph(el, runsVisible(), taskIdx, usedName, sessionRows);
+      bindWfNodeGraph(el, phaseRunsVisible(), taskIdx, usedName, sessionRows);
+    };
+    const paintJudgeRuns = () => {
+      paintRunsCard();
     };
     const paintJudgeStrip = () => {
       const strip = detail.querySelector('[data-wf-judge-strip]');
@@ -269,7 +289,7 @@ function detailScreen(el, ctx, name) {
       });
     };
     paintJudgeStrip();
-    // #313 「加载更早」真分页：before=页尾最小 run 反向页，追加渲染（同瘦投影形态），
+    // #313 「加载更早」真分页：before=页尾最小 run 反向页，追加渲染（同瘦投影词形），
     // 按钮随 hasMore 消失——runs 列表不再是一刀 limit 全量。
     const paintRunsMore = () => {
       const moreBox = detail.querySelector('[data-wf-runs-more]');
@@ -400,7 +420,7 @@ function detailScreen(el, ctx, name) {
         return;
       }
       await refreshSnapshotOf(ctx);
-      toast(tr('已生效：') + (toEnabled ? tr('workflow 已启用') : tr('workflow 已停用')) + tr('（引擎下一轮按新生效态受理）'), 'accent');
+      toast(tr('已生效：') + (toEnabled ? tr('workflow 已启用') : tr('workflow 已停用')) + tr('（引擎下一拍按新生效态受理）'), 'accent');
       detailScreen(el, ctx, usedName);
     });
     // #114：删除（guard 收口：undeletable 显式不可删；在途 run 显式警告；对象名逐字二次确认 + expectRV）。
@@ -480,7 +500,7 @@ function detailScreen(el, ctx, name) {
 /** 区内 ref-chip 的 data-go 点击（runScreen 局部——不走全仓委托）。 */
 /** 涉及锚→chip HTML（纯函数，零 DOM）。链接纪律（#142 假 tab 同族：不造不可达链接）：
  * ① 只有 objKinds（当前快照在册 kind）才造 obj 链接——Repository/Task 等引擎溯源伪锚不在册，造了必空；
- * ② 名字带 '#' 的锚（Repository/global/<repo>#<n>）是 run/issue 溯源形态，且 '#' 会截断 hash 路由——
+ * ② 名字带 '#' 的锚（Repository/global/<repo>#<n>）是 run/issue 溯源词形，且 '#' 会截断 hash 路由——
  *    恒渲染纯文本 chip ；title 注明「溯源锚」。
  * 返回值恒为字符串（空 involved=''）。tr 可选（缺省原词）。 */
 export function involvedRefsHtml(involved, objKinds, tr) {
@@ -832,7 +852,7 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
         const r = await ctx.api.runManualResume(runNoC, { action, note: 'console run 视图' });
         if (!r.ok) {
           btn.disabled = false;
-          toast(esc(tr('动作未受理（') + String(r.error || r.status) + tr('）——run 保持原态，原因见回执。')), 'error');
+          toast(esc(tr('动作未受理（') + String(r.error || r.status) + tr('）——run 保持原态，因由见回执。')), 'error');
           return;
         }
         toast(esc(tr('已提交')), 'accent');
@@ -928,7 +948,7 @@ export function render(el, ctx) {
         (async () => {
           const ok = await confirmModal({
             title: tr('清理历史（不可恢复）'),
-            body: esc(tr('将真删「')) + '<b class="mono">' + esc(name) + '</b>' + esc(tr('」名下的运行时历史投影（run/service 启动/派单记录）。事件账本不动，但运行时列表里会彻底消失。')) ,
+            body: esc(tr('将真删「')) + '<b class="mono">' + esc(name) + '</b>' + esc(tr('」名下的运行时历史投影（run/service 拉起/派单记录）。事件账本不动，但运行时列表里会彻底消失。')) ,
             confirmText: tr('确认删除'),
             danger: true,
           });
