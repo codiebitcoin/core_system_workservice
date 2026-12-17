@@ -38,6 +38,7 @@ func registerWorkflowRoutes(d *deps, mux *http.ServeMux) {
 	eventLog := o.eventLog
 	applyLog := o.applyLog
 	runStore := o.runStore // #182 持久投影读面
+	sch := d.sch           // 仅判定 run 可见性读面（proposal judge-run-visibility——RunGovernance 每次请求现读，Replace 后下一请求生效）
 	inbox := o.inbox
 	// 触发骨架面（cored-bridge.md §2.3；dispatch 接线：第二段 v0.12 订阅面动态化 →
 	// 第三段 v0.13 引擎主体第一段 owner 解析激活）：GET 恒开——
@@ -124,6 +125,13 @@ func registerWorkflowRoutes(d *deps, mux *http.ServeMux) {
 		// #246 trigger_seq 事件时刻兜底：startedAt 零值时按「history 首条 at →
 		// trigger_seq 对应事件时刻 → unknown」退化，不拿查询时刻冒充起始时刻。
 		triggerAt := triggerRecordAt(triggers)
+		// proposal judge-run-visibility：仅判定 run 列表默认可见性（scheme 每次请求现读——
+		// sch.Replace 后下一请求生效零重启）。collapse=true（default-hidden 或未配置）时
+		// 逐行现算 judgeOnly 证据并关掉 store Slim 读（证据需 history 轨迹——页行有界
+		// limit≤2000，代价可控）；default-visible=完整列表（声明残缺 fail-open 保留记录）。
+		judgeGov := sch.RunGovernance()
+		judgeOnlyMode := judgeGov.JudgeOnlyVisibility
+		judgeOnlyCollapse := judgeGov.JudgeOnlyCollapse()
 		// #338：默认路径（无 source）自动等价 source=store——console 每次进页拖 168MB
 		// 的根因是内存环全脂投影吞掉 #313 的瘦投影/分页参数。取舍：store 已是全量账且
 		// 支持过滤下推，内存环唯一不可替代的价值是「在途 run 的低延迟热词形」——故默认
@@ -204,7 +212,7 @@ func registerWorkflowRoutes(d *deps, mux *http.ServeMux) {
 			}
 			fetch := func(l int, cur int64, bfr int64) ([]runtimestore.RunRow, error) {
 				if qs, ok := runStore.(RunQueryStore); ok {
-					return qs.ListRunsQuery(runtimestore.RunQuery{Workflow: wfName, Run: runFilter, Status: statusFilter, Q: qSearch, Since: cur, Before: bfr, Limit: l, Slim: !full && !recovery})
+					return qs.ListRunsQuery(runtimestore.RunQuery{Workflow: wfName, Run: runFilter, Status: statusFilter, Q: qSearch, Since: cur, Before: bfr, Limit: l, Slim: !full && !recovery && !judgeOnlyCollapse})
 				}
 				// 旧实现（无下推能力）：页扫 + 内存过滤（before 反向页=取尾窗口内存裁剪——
 				// 行为不劣化于改造前）。
@@ -277,6 +285,8 @@ func registerWorkflowRoutes(d *deps, mux *http.ServeMux) {
 					}
 				}
 				payload := runsStorePayloadBefore(rows, !full, hasMore, next)
+				applyJudgeOnlyRows(payload, rows, judgeOnlyCollapse)
+				applyJudgeOnlyMeta(payload, judgeOnlyCollapse, judgeOnlyMode)
 				if recovery {
 					items, _ := payload["runs"].([]map[string]any)
 					for i, row := range rows {
@@ -313,11 +323,16 @@ func registerWorkflowRoutes(d *deps, mux *http.ServeMux) {
 			// 延迟，推进中的 run 以环内词形为准（终态 run 环外挤出席，store 基线已覆盖）。
 			if defaultStore && before == 0 {
 				payload := runsStorePayloadSlimWith(rows, triggerAt, !full)
+				applyJudgeOnlyRows(payload, rows, judgeOnlyCollapse)
 				mergeInflightRunItems(payload, runs, wfName, runFilter, statusFilter, triggerAt)
+				applyJudgeOnlyMeta(payload, judgeOnlyCollapse, judgeOnlyMode)
 				writeJSON(w, http.StatusOK, payload)
 				return
 			}
-			writeJSON(w, http.StatusOK, runsStorePayloadSlimWith(rows, triggerAt, !full))
+			payload := runsStorePayloadSlimWith(rows, triggerAt, !full)
+			applyJudgeOnlyRows(payload, rows, judgeOnlyCollapse)
+			applyJudgeOnlyMeta(payload, judgeOnlyCollapse, judgeOnlyMode)
+			writeJSON(w, http.StatusOK, payload)
 			return
 		}
 		// #182 默认读面=内存环 ∪ 持久投影（持久为基线、内存覆盖热数据）——console
@@ -326,6 +341,7 @@ func registerWorkflowRoutes(d *deps, mux *http.ServeMux) {
 		// 未接线的降级（此时瘦投影在载荷层裁重键，词形同 store 瘦面）。
 		st := mergedRunState(runs, runStore)
 		payload := runsPayloadWith(st, triggerAt)
+		applyJudgeOnlyMeta(payload, judgeOnlyCollapse, judgeOnlyMode)
 		if r.URL.Query().Get("full") != "1" {
 			payload = slimRunsPayload(payload)
 		}
@@ -801,6 +817,9 @@ func runsPayloadWith(st workflow.RunState, triggerAt func(int64) (time.Time, boo
 			// （PlanDoc/ImplDoc 原文）。无 plan 节点的 run=nil 缺席，不编造。
 			"planSession": planSessionPayload(r),
 			// Verify 判定随行（G-09/G-12 已在留痕——nil=未审不投影键）。
+			// proposal judge-run-visibility：仅判定证据词形（在途/子 run/失败恒 false——
+			// 判定单点=workflow.IsJudgeOnlyRun；收起语义由载荷根 judgeOnly.collapse 承载）。
+			"judgeOnly": workflow.IsJudgeOnlyRun(r),
 		}
 		// #151 失败原因上屏：failed run 头部显式失败原因——history 轨迹终态行（超时族/
 		// 无作业通路等 Note 词）合成一句人话，相位图灰点不再冒充「还在分析」
@@ -1008,6 +1027,75 @@ func runsStorePayloadSlimWith(rows []runtimestore.RunRow, triggerAt func(int64) 
 // runSlimHeavyKeys #338 瘦投影重载荷键集（history/llmSnapshots/rawSessions/interventions/
 // nodeArtifacts/relations——列表词形一律不出，详情按需走单 run trace 面）。
 var runSlimHeavyKeys = []string{"history", "llmSnapshots", "rawSessions", "interventions", "nodeArtifacts", "relations"}
+
+// judgeOnlyRowFlag proposal judge-run-visibility：持久行 judgeOnly 证据现算——history 轨迹 +
+// SpecJSON 侧车（parentRun/replayOf/subRuns/fanoutPlan/interventions/nodeArtifacts/rawSessions）
+// 还原 RunRecord 后走 workflow.IsJudgeOnlyRun 单点判定（证据不全=保留记录不收起）。
+func judgeOnlyRowFlag(r runtimestore.RunRow) bool {
+	var hist []workflow.HistoryRow
+	if v := r.HistoryJSON; v != "" && v != "null" {
+		_ = json.Unmarshal([]byte(v), &hist) // 坏 JSON=零轨迹（证据不全→保留）
+	}
+	rec := workflow.RunRecord{Run: r.Run, Workflow: r.Workflow, Phase: r.Phase, Status: r.Status, History: hist}
+	if v := r.SpecJSON; strings.TrimSpace(v) != "" && v != "null" {
+		var spec map[string]string
+		if json.Unmarshal([]byte(v), &spec) == nil {
+			if s := spec["parentRun"]; s != "" {
+				if n, err := strconv.ParseInt(s, 10, 64); err == nil {
+					rec.ParentRun = n
+				}
+			}
+			if s := spec["replayOf"]; s != "" {
+				if n, err := strconv.ParseInt(s, 10, 64); err == nil {
+					rec.ReplayOf = n
+				}
+			}
+			rec.FanoutPlan = spec["fanoutPlan"]
+			_ = json.Unmarshal([]byte(spec["subRuns"]), &rec.SubRuns)
+			_ = json.Unmarshal([]byte(spec["interventions"]), &rec.Interventions)
+			_ = json.Unmarshal([]byte(spec["nodeArtifacts"]), &rec.NodeArtifacts)
+			_ = json.Unmarshal([]byte(spec["rawSessions"]), &rec.RawSessions)
+		}
+	}
+	return workflow.IsJudgeOnlyRun(rec)
+}
+
+// applyJudgeOnlyRows proposal judge-run-visibility：collapse 态下给 store 分页载荷逐行补
+// judgeOnly 证据词形（items 与 rows 同序对齐——调用点在 mergeInflightRunItems 之前；
+// 热覆盖在途行 merge 自带 judgeOnly=false——在途 run 恒非仅判定）。非 collapse 态零键
+// （default-visible=完整列表，行词形不添噪）。
+func applyJudgeOnlyRows(p map[string]any, rows []runtimestore.RunRow, collapse bool) {
+	if !collapse {
+		return
+	}
+	items, _ := p["runs"].([]map[string]any)
+	for i := range items {
+		if i >= len(rows) {
+			break
+		}
+		if n, ok := items[i]["run"].(int64); !ok || n != rows[i].Run {
+			break // 序错位防御——宁可不标不误标（错位行保留可见）
+		}
+		flag := judgeOnlyRowFlag(rows[i])
+		items[i]["judgeOnly"] = flag
+	}
+}
+
+// applyJudgeOnlyMeta proposal judge-run-visibility：载荷根补可见性元数据（mode=声明词形
+// 原样——空=未配置；collapse=本请求生效语义；hidden=collapse 态下被标仅判定的行数）。
+// 消费方读根键判「默认收起 + 收起多少」，不再各自解析 scheme。
+func applyJudgeOnlyMeta(p map[string]any, collapse bool, mode string) {
+	hidden := 0
+	if collapse {
+		items, _ := p["runs"].([]map[string]any)
+		for _, m := range items {
+			if f, ok := m["judgeOnly"].(bool); ok && f {
+				hidden++
+			}
+		}
+	}
+	p["judgeOnly"] = map[string]any{"mode": mode, "collapse": collapse, "hidden": hidden}
+}
 
 // slimRunsPayload #338 载荷层瘦投影（runStore 未接线的降级路）：对已构建的 runs 载荷
 // 逐行裁掉重载荷键并打 slim 代际判别器——词形与 store 瘦面同（消费方不猜）。

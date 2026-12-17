@@ -414,7 +414,7 @@ function navItemHtml(route, label, icon, cls) {
   const badge = route === 'approvals' ? approvalBadge() : '';
   const text = esc(tr(label));
   const title = route === 'approvals'
-    ? esc(tr('数字表示待我审批的事项数'))
+    ? esc(tr('数字表示待你处理的审批与提问总数'))
     : text;
   const current = activeNavRoute(route);
   return '<a class="nav-item ' + cls + (current ? ' active' : '') + '" href="#/' + esc(route) + '" aria-label="' + text + '" title="' + title +

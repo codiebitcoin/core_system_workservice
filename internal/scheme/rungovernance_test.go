@@ -1,5 +1,5 @@
-// rungovernance_test.go —— spec.runtime.runGovernance 解析面（issue #270 B1）。
-// 覆盖：缺省值零翻转、scheme 声明 > env 兜底优先级、nil scheme env 兜底、词形残缺回落。
+// rungovernance_test.go —— spec.runtime.runGovernance 解析面（issue #270 B1；2026-12-17
+// 用户令「没有 env 不读 env」——env 兜底兼容窗口关闭，全表 scheme 声明 > 缺省单源）。
 package scheme
 
 import (
@@ -31,10 +31,8 @@ func TestRunGovernanceDefaultsZeroFlip(t *testing.T) {
 	}
 }
 
-func TestRunGovernanceSchemeOverEnv(t *testing.T) {
-	t.Setenv("CORE_SYSTEM_RUN_STUCK_TTL", "1h")
-	t.Setenv("CORE_SYSTEM_RUN_SWEEP_APPLY", "1")
-	t.Setenv("CORE_SYSTEM_NODEEXECUTE_TIMEOUT", "9m")
+func TestRunGovernanceSchemeDeclaration(t *testing.T) {
+	// 2026-12-17 用户令：env 词形作废——声明生效、未声明字段落缺省（不读 env）。
 	s := govScheme(t, `apiVersion: v1
 kind: Scheme
 metadata: {name: t, version: "1"}
@@ -56,19 +54,22 @@ spec:
 	if got.SweepArchiveDays != 3 {
 		t.Errorf("archiveDays=%d，期望 3", got.SweepArchiveDays)
 	}
-	// 未声明字段 env 兜底仍生效（兼容窗口语义）。
-	if !got.SweepApply {
-		t.Errorf("env 兜底失效：apply 应为 true（env=1）")
+	// 未声明字段=缺省（不读 env——env 词形作废）。
+	if got.SweepApply {
+		t.Errorf("apply 应落安全缺省 false（env 词形已作废）")
+	}
+	if got.NodeExecuteTimeout != 10*time.Minute {
+		t.Errorf("nodeExecute.timeout=%v，期望 10m", got.NodeExecuteTimeout)
 	}
 }
 
-func TestRunGovernanceNilSchemeEnvFallback(t *testing.T) {
-	t.Setenv("CORE_SYSTEM_RUN_RATE_MAX", "5")
-	t.Setenv("CORE_SYSTEM_RUN_RATE_WINDOW", "2m")
+func TestRunGovernanceNilSchemePureDefaults(t *testing.T) {
+	// 2026-12-17 用户令：nil scheme=纯缺省（零 env 读点——env 词形作废）。
 	var s *Scheme
 	got := s.RunGovernance()
-	if got.RunRateMax != 5 || got.RunRateWindow != 2*time.Minute {
-		t.Errorf("nil scheme env 兜底不符：%+v", got)
+	want := RunGovernanceDefaults()
+	if got != want {
+		t.Errorf("nil scheme 应落纯缺省：%+v，期望 %+v", got, want)
 	}
 }
 

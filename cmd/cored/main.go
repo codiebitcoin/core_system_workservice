@@ -53,6 +53,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/nodeexecute"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/outbound"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/pageaudit"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/patrol"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/permission"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/proposal"
@@ -208,10 +209,17 @@ func run() error {
 
 	// #270 B4：审批/内判 scheme 声明覆盖（runtime.approval——approval.timeout 全局缺省 TTL /
 	// proposalAutoApprove 分流清单；innerJudge 两叶经 approvaldiff.SetScheme 注入声明面，
-	// Generator/Runner 每次判决现读=热刷新；env 词形兜底保留在 approvaldiff 既有解析链）。
+	// Generator/Runner 每次判决现读=热刷新；env 词形 2026-12-17 用户令起作废）。
 	b4Approval := sch.ApprovalOver(scheme.ApprovalConfig{Timeout: *approvalTimeout, ProposalAutoApprove: *proposalAutoApprove})
 	*approvalTimeout, *proposalAutoApprove = b4Approval.Timeout, b4Approval.ProposalAutoApprove
 	approvaldiff.SetScheme(sch)
+
+	// 诊断开关走声明面（runGovernance.debug——2026-12-17 用户令「没有 env 不读 env」：
+	// CORE_SYSTEM_FANOUT_JOIN_DEBUG / CORE_SYSTEM_RUN_SWEEP_DEBUG env 词形作废）。
+	workflow.SetDebugFlags(sch.RunGovernance().DebugFanoutJoin, sch.RunGovernance().DebugSweep)
+
+	// pageAudit chrome 并发闸走声明面（runtime.pageAudit.maxChrome——env 词形作废）。
+	pageaudit.ApplyScheme(sch)
 
 	if sts.managed != nil {
 		stopManaged := sts.managed.Start(ctx, repo, 2*time.Second, func(err error) {

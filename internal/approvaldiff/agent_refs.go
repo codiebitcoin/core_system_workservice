@@ -28,13 +28,11 @@ import (
 // 受 layout.md §2 小写中划线规则约束，下划线词形是 brand 词不是对象名）。
 const innerAgentName = "ops-core-inner-agent"
 
-// refsAgentName refs 消费锚解析（env CORE_SYSTEM_INNER_JUDGE_AGENT > 缺省
-// ops-core-inner-agent——部署侧按此名 apply Agent 对象即喂判决 refs，缺席=零注入）。
+// refsAgentName refs 消费锚解析（runtime.innerJudge.agent 声明 > 缺省
+// ops-core-inner-agent——2026-12-17 用户令「没有 env 不读 env」：env 词形作废。
+// 部署侧按生效名 apply Agent 对象即喂判决 refs，缺席=零注入）。
 func refsAgentName() string {
-	if v, ok := innerJudgeAgentDeclared(); ok && v != "" { // #270 B4：runtime.innerJudge.agent 声明最优先
-		return v
-	}
-	if v := strings.TrimSpace(os.Getenv("CORE_SYSTEM_INNER_JUDGE_AGENT")); v != "" {
+	if v, ok := innerJudgeAgentDeclared(); ok && v != "" {
 		return v
 	}
 	return innerAgentName

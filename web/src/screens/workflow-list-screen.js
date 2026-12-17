@@ -28,7 +28,10 @@ export function listScreen(el, ctx) {
   const qp = new URLSearchParams((hashOf().split('?')[1]) || '');
   const state = { rows: [], attention: [], filter: qp.get('wf') || '', q: '', err: '', loading: true, page: Math.max(1, Number(qp.get('page')) || 1), size: Number(qp.get('size')) === 50 ? 50 : 25,
     // #376 清理 job tab：tab 位 + 历史名/截断元数据 + 清理台账（本页会话留痕）。
-    tab: ['list', 'cleanup'].includes(qp.get('tab')) ? qp.get('tab') : 'runs', cleanup: { hist: [], scanCapped: false, scanned: null }, ledger: [], reg: [] };
+    tab: ['list', 'cleanup'].includes(qp.get('tab')) ? qp.get('tab') : 'runs', cleanup: { hist: [], scanCapped: false, scanned: null }, ledger: [], reg: [],
+    // proposal judge-run-visibility：仅判定 run 默认可见性（服务端证据+scheme 词形随载荷根
+    // judgeOnly 投影；collapse=true 时本页默认收起仅判定运行——本会话内 toggle 展开不持久）。
+    judgeCollapse: false, judgeMode: '', showJudgeOnly: false };
   const snapRuns = ctx.store.runs().slice(0, 8); // 快照聚合 recent（并显去重——缺键=空数组不装假）
   const syncUrl = () => {
     if (typeof history === 'undefined' || !history.replaceState) return;
@@ -51,12 +54,16 @@ export function listScreen(el, ctx) {
     const runningOf = (name) => wfRunningCount(merged, name);
     const matches = filterRunsOf(merged, '', state.q);
     const all = sortRunsDesc(filterRunsOf(matches, state.filter));
-    const sliced = wfPageSlice(all, state.page, state.size);
+    // proposal judge-run-visibility：收起态默认滤掉仅判定运行（collapse=false=管理员声明
+    // default-visible 或服务端未投影——完整列表零翻转；展开 toggle 本会话内有效）。
+    const judgeHidden = state.judgeCollapse ? all.filter((r) => r && r.judgeOnly).length : 0;
+    const visible = judgeHidden && !state.showJudgeOnly ? all.filter((r) => !(r && r.judgeOnly)) : all;
+    const sliced = wfPageSlice(visible, state.page, state.size);
     state.page = sliced.page;
     const pages = sliced.pages;
     const shown = sliced.rows;
     if (state.loading && !all.length) return;
-    const pager = wfPagerHtml(state.page, pages, all.length, state.size, state.filter);
+    const pager = wfPagerHtml(state.page, pages, visible.length, state.size, state.filter);
     // 2026-12-01 用户令「运行记录中左右：左是 workflow，右是 run」——左 rail + 右表（R-UX-11 主轴双栏）。
     const countOf = (name) => filterRunsOf(matches, name).length;
     slot.innerHTML = '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('最近运行')) + '</span><span class="h-right">' +
@@ -68,7 +75,14 @@ export function listScreen(el, ctx) {
       // opt-46③：读失败时不能显示「0 条」——那会让用户以为数据没了。读失败就说读失败。
       (state.err
         ? chip(tr('运行记录读取失败'), 'warn')
-        : chip(all.length + tr(' 条运行记录') + (state.filter ? tr('（已过滤）') : ''), 'mute')) +
+        : chip(visible.length + tr(' 条运行记录') +
+            (judgeHidden ? tr('（已收起 ') + judgeHidden + tr(' 条仅判定）') : '') +
+            (state.filter ? tr('（已过滤）') : ''), 'mute')) +
+      (judgeHidden
+        ? '<button type="button" class="btn btn-chip sm" data-wf-show-judge title="' +
+          esc(tr('仅判定运行=judge 判「不动手」即收敛的事件父运行')) + '">' +
+          esc(state.showJudgeOnly ? tr('收起仅判定运行') : tr('显示仅判定运行（') + judgeHidden + tr(' 条）')) + '</button>'
+        : '') +
       '<input class="inp wf-run-search kx-max-width-260px kx-height-28px" data-wf-q value="' + esc(state.q) + '" placeholder="' + esc(tr('搜索运行：工作流 / 对象 / 状态')) +
       '" aria-label="' + esc(tr('搜索运行')) + '"  />' +
       (state.filter ? chipGo(tr('清除过滤：') + state.filter, 'workflows', 'warn', true, tr('清除过滤并回全表')) : '') +
@@ -97,6 +111,14 @@ export function listScreen(el, ctx) {
       state.page = Math.min(pages, Math.max(1, b.dataset.wfPage === 'next' ? state.page + 1 : state.page - 1));
       paintRuns();
     }));
+    /* proposal judge-run-visibility：仅判定运行展开/收起 toggle（本会话内有效——默认行为
+     * 归 scheme runGovernance.judgeOnlyVisibility 声明面承载，前端不落本地持久）。 */
+    const judgeBtn = slot.querySelector('[data-wf-show-judge]');
+    if (judgeBtn) judgeBtn.addEventListener('click', () => {
+      state.showJudgeOnly = !state.showJudgeOnly;
+      state.page = 1;
+      paintRuns();
+    });
     /* 行内删除按钮就地绑：行本身带 data-go（点行看详情），冒泡到 root 会先被行跳转吞掉——
      * 停止冒泡后自行跑删除流程（2026-12-02 实测：仅靠 data-nogo 拦不住行跳转）。 */
     slot.querySelectorAll('[data-wf-run-del]').forEach((b) => {
@@ -382,6 +404,11 @@ export function listScreen(el, ctx) {
       const data = r.data && typeof r.data === 'object' ? r.data : {};
       state.rows = Array.isArray(data.runs) ? data.runs : [];
       state.attention = Array.isArray(data.attention) ? data.attention : [];
+      // proposal judge-run-visibility：可见性元数据随载荷根 judgeOnly 投影（collapse=true=
+      // default-hidden 或未配置——默认收起；default-visible=完整列表）。
+      const jo = data.judgeOnly && typeof data.judgeOnly === 'object' ? data.judgeOnly : null;
+      state.judgeCollapse = !!(jo && jo.collapse === true);
+      state.judgeMode = String((jo && jo.mode) || '');
     }
     paintRuns();
     // 清理 tab 依赖运行记录（runCountOf/最近运行列）——rows 到账后重绘一次，免「清单暂不可读」。

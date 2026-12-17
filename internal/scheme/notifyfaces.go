@@ -5,11 +5,10 @@
 // B5 面/能力开关与采样：metrics.{source,window}、ghIssueWatch.{watchSource,perPage}、
 // pageAudit.evidenceDir、outbound.timeout、connectops.run、nodeExecute.run
 //
-// 取值优先级：scheme 声明 > flag 值/env 兜底——Over 族以调用方现值为基线，声明在册叶子
-// 逐字段覆盖；env 词形（CORE_SYSTEM_NOTIFY_PUSH_EVENTS / CORE_SYSTEM_WAKE_COOLDOWN /
-// CORE_SYSTEM_WAKE_TYPES / CORE_SYSTEM_PAGE_AUDIT_DIR）是本文件唯一读点（兼容窗口内
-// 未声明时兜底，下下批删除）。消费点全部装配期/每次调用读——数据面无热刷新诉求的字段
-// 如实随 tunable hotReload:false 标注。
+// 取值优先级：scheme 声明 > flag 值——Over 族以调用方现值为基线，声明在册叶子逐字段覆盖
+// （2026-12-17 用户令「没有 env 不读 env」：env 兜底兼容窗口关闭——本文件零 env 读点，
+// env 词形作废；未声明的行为值落 flag 基线/缺省）。消费点全部装配期/每次调用读——数据面
+// 无热刷新诉求的字段如实随 tunable hotReload:false 标注。
 //
 // 词形（scheme.yaml runtime.notify / 注释同源）：
 //
@@ -32,33 +31,32 @@ import (
 
 // NotifyConfig 通知面生效配置（runtime.notify 投影）。
 type NotifyConfig struct {
-	DedupWindow time.Duration // ≤0=不去重
-	MinLevel    string        // 空=不过滤（debug|info|warn|error|fatal）
-	PushEvents  string        // 逗号清单；空=默认不推送任何事件（2026-12-04 用户令）
+	DedupWindow  time.Duration // ≤0=不去重
+	MinLevel     string        // 空=不过滤（debug|info|warn|error|fatal）
+	PushEvents   string        // 逗号清单；空=默认不推送任何事件（2026-12-04 用户令）
 	WakeCooldown time.Duration // 唤醒点火节流（0=关闭节流）
-	WakeTypes   string        // 唤醒拉起白名单逗号清单；空=回退 eventTypes[].wake 声明
+	WakeTypes    string        // 唤醒拉起白名单逗号清单；空=回退 eventTypes[].wake 声明
 }
 
 // FacesConfig 面/能力开关与采样生效配置（runtime.metrics/ghIssueWatch/outbound/pageAudit/
 // connectops/nodeExecute 投影合组——各段叶子在 FacesOver 内逐字段覆盖）。
 type FacesConfig struct {
-	MetricsSource  bool
-	MetricsWindow  time.Duration
-	WatchSource    bool
+	MetricsSource    bool
+	MetricsWindow    time.Duration
+	WatchSource      bool
 	IssueScanPerPage int
-	OutboundTimeout time.Duration
-	PageAuditDir   string
-	ConnectOpsRun  string // "on"|"off"
-	NodeExecuteRun string // "on"|"off"
+	OutboundTimeout  time.Duration
+	PageAuditDir     string
+	// PageAuditMaxChrome pageAudit.maxChrome：chrome 并发闸上限（>0 生效；0=缺省 2——
+	// proposal 无、2026-12-17 env 词形 CORE_SYSTEM_PAGEAUDIT_MAX_CHROME 作废后的声明词形）。
+	PageAuditMaxChrome int
+	ConnectOpsRun      string // "on"|"off"
+	NodeExecuteRun     string // "on"|"off"
 }
 
 // NotifyOver 以 flag/env 基线为底，runtime.notify 声明在册叶子逐字段覆盖
 // （nil scheme=env 兜底口径零翻转——#270 B3 取值优先级单点）。
 func (s *Scheme) NotifyOver(base NotifyConfig) NotifyConfig {
-	// env 兜底（兼容窗口；scheme 声明在册=env 不覆盖）。
-	base.PushEvents = envOrDefault("CORE_SYSTEM_NOTIFY_PUSH_EVENTS", base.PushEvents)
-	base.WakeCooldown = envDurationOr("CORE_SYSTEM_WAKE_COOLDOWN", base.WakeCooldown)
-	base.WakeTypes = envOrDefault("CORE_SYSTEM_WAKE_TYPES", base.WakeTypes)
 	if s == nil || s.Spec.Runtime == nil {
 		return base
 	}
@@ -89,13 +87,6 @@ func (s *Scheme) NotifyOver(base NotifyConfig) NotifyConfig {
 
 // FacesOver 以 flag/env 基线为底，B5 各段声明在册叶子逐字段覆盖。
 func (s *Scheme) FacesOver(base FacesConfig) FacesConfig {
-	base.PageAuditDir = envOrDefault("CORE_SYSTEM_PAGE_AUDIT_DIR", base.PageAuditDir)
-	if envOrDefault("CORE_SYSTEM_CONNECTOPS_RUN", "") == "on" {
-		base.ConnectOpsRun = "on"
-	}
-	if envOrDefault("CORE_SYSTEM_NODEEXECUTE_RUN", "") == "on" {
-		base.NodeExecuteRun = "on"
-	}
 	if s == nil || s.Spec.Runtime == nil {
 		return base
 	}
@@ -123,6 +114,9 @@ func (s *Scheme) FacesOver(base FacesConfig) FacesConfig {
 	if m, ok := s.Spec.Runtime["pageAudit"].(map[string]any); ok {
 		if v, ok := stringLeaf(m, "evidenceDir"); ok {
 			base.PageAuditDir = v // 空串=包内缺省临时目录是合法声明
+		}
+		if v, ok := intLeaf(m, "maxChrome"); ok && v > 0 {
+			base.PageAuditMaxChrome = v // ≤0 词形非法=落缺省（不覆盖）
 		}
 	}
 	if m, ok := s.Spec.Runtime["connectops"].(map[string]any); ok {

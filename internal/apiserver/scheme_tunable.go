@@ -31,6 +31,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -40,13 +41,14 @@ import (
 
 // tunableField 白名单字段描述行（GET 投影的 fields 数组元素）。
 type tunableField struct {
-	Path      string `json:"path"`                // 全路径（spec.runtime 前缀在读面省略，词形 taskScheduler.x / runGovernance.sweep.apply）
-	Section   string `json:"-"`                   // runtime 下声明段名（Spec.Runtime 键=YAML 精改第一层）
-	LeafPath  string `json:"-"`                   // 段内点路径（"sweep.apply"——YAML 精改/回读导航）
-	Type      string `json:"type"`                // bool|int|duration
-	Min       *int   `json:"min,omitempty"`       // int 型下界（#290 taskScheduler 白名单统一 Min=1）
-	HotReload bool   `json:"hotReload"`           // true=消费点每拍/每次现读，Replace 后下一拍生效零重启
-	Desc      string `json:"desc"`                // 中文说明（与 scheme.yaml runtime 注释同源）
+	Path      string   `json:"path"`           // 全路径（spec.runtime 前缀在读面省略，词形 taskScheduler.x / runGovernance.sweep.apply）
+	Section   string   `json:"-"`              // runtime 下声明段名（Spec.Runtime 键=YAML 精改第一层）
+	LeafPath  string   `json:"-"`              // 段内点路径（"sweep.apply"——YAML 精改/回读导航）
+	Type      string   `json:"type"`           // bool|int|duration|enum
+	Enum      []string `json:"enum,omitempty"` // enum 型合法词形集（白名单外值 400 拒收）
+	Min       *int     `json:"min,omitempty"`  // int 型下界（#290 taskScheduler 白名单统一 Min=1）
+	HotReload bool     `json:"hotReload"`      // true=消费点每拍/每次现读，Replace 后下一拍生效零重启
+	Desc      string   `json:"desc"`           // 中文说明（与 scheme.yaml runtime 注释同源）
 }
 
 // tunableTaskSchedulerFields #290 可调字段白名单（唯一权威——写面只认这些叶子，
@@ -68,24 +70,31 @@ func tunableTaskSchedulerFields() []tunableField {
 }
 
 // tunableRunGovernanceFields #270 B1 运行治理可调字段（spec.runtime.runGovernance 段——
-// scheme 声明 > env 兜底 > 缺省，env 词形见 scheme.R runGovernanceEnvFallback 兼容窗口）。
+// scheme 声明 > env 兜底 > 缺省，词形见 scheme.RunGovernance 单点——2026-12-17 起零 env 读点）。
 func tunableRunGovernanceFields() []tunableField {
 	zero := 0
 	return []tunableField{
 		{Path: "runGovernance.sweep.apply", Section: "runGovernance", LeafPath: "sweep.apply", Type: "bool", HotReload: true,
-			Desc: "挂起 run 超时收敛是否真写（缺省 false=dry-run 只统计——安全词形；兼容 env CORE_SYSTEM_RUN_SWEEP_APPLY）"},
+			Desc: "挂起 run 超时收敛是否真写（缺省 false=dry-run 只统计——安全词形）"},
 		{Path: "runGovernance.sweep.archiveDays", Section: "runGovernance", LeafPath: "sweep.archiveDays", Type: "int", Min: &zero, HotReload: true,
-			Desc: "终态 run 归档天数（0=关闭归档；缺省 7。兼容 env CORE_SYSTEM_RUN_ARCHIVE_DAYS）"},
+			Desc: "终态 run 归档天数（0=关闭归档；缺省 7。2026-12-17 起 env 词形作废）"},
 		{Path: "runGovernance.sweep.stuckTTL", Section: "runGovernance", LeafPath: "sweep.stuckTTL", Type: "duration", HotReload: true,
-			Desc: "running 态 run 超此时长无推进即 sweep 候选（缺省 6h；Go duration 词形。兼容 env CORE_SYSTEM_RUN_STUCK_TTL）"},
+			Desc: "running 态 run 超此时长无推进即 sweep 候选（缺省 6h；Go duration 词形。2026-12-17 起 env 词形作废）"},
 		{Path: "runGovernance.runRate.max", Section: "runGovernance", LeafPath: "runRate.max", Type: "int", Min: &zero, HotReload: true,
-			Desc: "产出限速窗口内最多受理 run 数（0=关断限速；缺省 30。兼容 env CORE_SYSTEM_RUN_RATE_MAX）"},
+			Desc: "产出限速窗口内最多受理 run 数（0=关断限速；缺省 30。2026-12-17 起 env 词形作废）"},
 		{Path: "runGovernance.runRate.window", Section: "runGovernance", LeafPath: "runRate.window", Type: "duration", HotReload: true,
-			Desc: "产出限速滑动窗口（缺省 1m；Go duration 词形。兼容 env CORE_SYSTEM_RUN_RATE_WINDOW）"},
+			Desc: "产出限速滑动窗口（缺省 1m；Go duration 词形。2026-12-17 起 env 词形作废）"},
 		{Path: "runGovernance.nodeExecute.timeout", Section: "runGovernance", LeafPath: "nodeExecute.timeout", Type: "duration", HotReload: true,
-			Desc: "单节点执行预算（缺省 5m——page-audit 全站审计实测远超 300s，run 25673 实证；兼容 env CORE_SYSTEM_NODEEXECUTE_TIMEOUT）"},
+			Desc: "单节点执行预算（缺省 5m——page-audit 全站审计实测远超 300s，run 25673 实证）"},
+		{Path: "runGovernance.judgeOnlyVisibility", Section: "runGovernance", LeafPath: "judgeOnlyVisibility", Type: "enum",
+			Enum: []string{"default-hidden", "default-visible"}, HotReload: true,
+			Desc: "仅判定 run 列表默认可见性（default-visible=完整列表；default-hidden/未配置=控制台默认收起仅判定运行；残缺词形 fail-open 保留记录。proposal judge-run-visibility）"},
+		{Path: "runGovernance.debug.fanoutJoin", Section: "runGovernance", LeafPath: "debug.fanoutJoin", Type: "bool", HotReload: false,
+			Desc: "fanout join 诊断日志（2026-12-17 env 词形 CORE_SYSTEM_FANOUT_JOIN_DEBUG 作废——声明面单源；装配期注入，改后需重启）"},
+		{Path: "runGovernance.debug.sweep", Section: "runGovernance", LeafPath: "debug.sweep", Type: "bool", HotReload: false,
+			Desc: "sweep 扫描诊断（status/phase 分布逐轮打印；env 词形 CORE_SYSTEM_RUN_SWEEP_DEBUG 作废——声明面单源；装配期注入，改后需重启）"},
 		{Path: "runGovernance.ingest.semanticDedup", Section: "runGovernance", LeafPath: "ingest.semanticDedup", Type: "bool", HotReload: false,
-			Desc: "#88 Escalate 语义 dedup 总线挂接（缺省 false=零翻转。装配期读一次，改后需重启——非热字段如实标注。兼容 env CORE_SYSTEM_SEMANTIC_DEDUP）"},
+			Desc: "#88 Escalate 语义 dedup 总线挂接（缺省 false=零翻转。装配期读一次，改后需重启——非热字段如实标注。2026-12-17 起 env 词形作废）"},
 	}
 }
 
@@ -146,11 +155,11 @@ func tunableNotifyFacesFields() []tunableField {
 		{Path: "notify.minLevel", Section: "notify", LeafPath: "minLevel", Type: "string", HotReload: false,
 			Desc: "通知等级下限（空=不过滤；兼容 flag --notify-min-level）"},
 		{Path: "notify.pushEvents", Section: "notify", LeafPath: "pushEvents", Type: "string", HotReload: false,
-			Desc: "用户推送白名单逗号清单（空=默认不推送；兼容 env CORE_SYSTEM_NOTIFY_PUSH_EVENTS）"},
+			Desc: "用户推送白名单逗号清单（空=默认不推送）"},
 		{Path: "notify.wake.cooldown", Section: "notify", LeafPath: "wake.cooldown", Type: "duration", HotReload: false,
-			Desc: "唤醒点火节流（0=关闭；兼容 env CORE_SYSTEM_WAKE_COOLDOWN）"},
+			Desc: "唤醒点火节流（0=关闭）"},
 		{Path: "notify.wake.types", Section: "notify", LeafPath: "wake.types", Type: "string", HotReload: false,
-			Desc: "唤醒拉起白名单逗号清单（空=回退 eventTypes[].wake；兼容 env CORE_SYSTEM_WAKE_TYPES）"},
+			Desc: "唤醒拉起白名单逗号清单（空=回退 eventTypes[].wake）"},
 		{Path: "metrics.source", Section: "metrics", LeafPath: "source", Type: "bool", HotReload: false,
 			Desc: "metrics 阈值事件桥（兼容 flag --metrics-source）"},
 		{Path: "metrics.window", Section: "metrics", LeafPath: "window", Type: "duration", HotReload: false,
@@ -162,11 +171,22 @@ func tunableNotifyFacesFields() []tunableField {
 		{Path: "outbound.timeout", Section: "outbound", LeafPath: "timeout", Type: "duration", HotReload: false,
 			Desc: "单次出站超时（兼容 flag --outbound-timeout）"},
 		{Path: "pageAudit.evidenceDir", Section: "pageAudit", LeafPath: "evidenceDir", Type: "string", HotReload: false,
-			Desc: "审计证据目录——宿主部署事实，公开模板只落占位符 [runtime-only]（兼容 env CORE_SYSTEM_PAGE_AUDIT_DIR）"},
+			Desc: "审计证据目录——宿主部署事实，公开模板只落占位符 [runtime-only]"},
 		{Path: "connectops.run", Section: "connectops", LeafPath: "run", Type: "string", HotReload: false,
-			Desc: "交付类执行面挂接开关 on|off（兼容 env CORE_SYSTEM_CONNECTOPS_RUN）"},
+			Desc: "交付类执行面挂接开关 on|off"},
 		{Path: "nodeExecute.run", Section: "nodeExecute", LeafPath: "run", Type: "string", HotReload: false,
-			Desc: "nodeExecute 执行单元挂接开关 on|off（兼容 env CORE_SYSTEM_NODEEXECUTE_RUN）"},
+			Desc: "nodeExecute 执行单元挂接开关 on|off"},
+	}
+}
+
+// tunablePageAuditFields pageAudit 段可调字段（独立组——POST 按段收值，组内段必须同段）。
+func tunablePageAuditFields() []tunableField {
+	one := 1
+	return []tunableField{
+		{Path: "pageAudit.evidenceDir", Section: "pageAudit", LeafPath: "evidenceDir", Type: "string", HotReload: false,
+			Desc: "审计证据目录——宿主部署事实，公开模板只落占位符 [runtime-only]（2026-12-17 env 词形 CORE_SYSTEM_PAGE_AUDIT_DIR 作废）"},
+		{Path: "pageAudit.maxChrome", Section: "pageAudit", LeafPath: "maxChrome", Type: "int", Min: &one, HotReload: true,
+			Desc: "chrome 并发闸上限（issue #362 chromium 风暴闸；缺省 2；env 词形 CORE_SYSTEM_PAGEAUDIT_MAX_CHROME 作废——声明面单源，ApplyScheme 热刷新）"},
 	}
 }
 
@@ -179,9 +199,9 @@ func tunableApprovalInnerFields() []tunableField {
 		{Path: "approval.proposalAutoApprove", Section: "approval", LeafPath: "proposalAutoApprove", Type: "string", HotReload: false,
 			Desc: "Proposal 低危自动批准分流 priority 逗号清单（空=全人审；兼容 flag --proposal-auto-approve）"},
 		{Path: "innerJudge.agent", Section: "innerJudge", LeafPath: "agent", Type: "string", HotReload: true,
-			Desc: "判决内置 agent 声明名（每次判决现读；兼容 env CORE_SYSTEM_INNER_JUDGE_AGENT）"},
+			Desc: "判决内置 agent 声明名（每次判决现读）"},
 		{Path: "innerJudge.timeout", Section: "innerJudge", LeafPath: "timeout", Type: "duration", HotReload: true,
-			Desc: "单次判决调用独立超时（每次判决现读；兼容 env CORE_SYSTEM_INNER_JUDGE_TIMEOUT）"},
+			Desc: "单次判决调用独立超时（每次判决现读）"},
 	}
 }
 
@@ -194,6 +214,7 @@ func schemeTunableWhitelist() []tunableField {
 	all = append(all, tunableSchedulerFields()...)
 	all = append(all, tunableSessionWatchFields()...)
 	all = append(all, tunableNotifyFacesFields()...)
+	all = append(all, tunablePageAuditFields()...)
 	all = append(all, tunableApprovalInnerFields()...)
 	return append(all, tunableVerifyFields()...)
 }
@@ -225,7 +246,7 @@ func schemeTunableGet(d *deps, w http.ResponseWriter) {
 			sec = map[string]any{}
 			values[f.Section] = sec
 		}
-		sec[f.LeafPath] = tunableCoerce(tunableRuntimeLookup(d.sch, f.Section, f.LeafPath), f.Type)
+		sec[f.LeafPath] = tunableCoerce(tunableRuntimeLookup(d.sch, f.Section, f.LeafPath), f)
 	}
 	writable, reason := schemeTunableWritable(d)
 	resp := map[string]any{
@@ -261,8 +282,8 @@ func tunableRuntimeLookup(s *scheme.Scheme, section, leafPath string) any {
 
 // tunableCoerce 把声明原值按白名单类型收敛（JSON 投影友好：int 收敛为 int、bool 收敛
 // 为 bool、duration 收敛为词形字符串；缺席/类型残缺=nil ）。
-func tunableCoerce(v any, typ string) any {
-	switch typ {
+func tunableCoerce(v any, f tunableField) any {
+	switch f.Type {
 	case "bool":
 		b, ok := v.(bool)
 		if !ok {
@@ -291,6 +312,11 @@ func tunableCoerce(v any, typ string) any {
 			}
 		}
 		return nil
+	case "enum":
+		if s, ok := v.(string); ok && slices.Contains(f.Enum, strings.TrimSpace(s)) {
+			return strings.TrimSpace(s)
+		}
+		return nil
 	}
 	return nil
 }
@@ -312,9 +338,9 @@ func schemeTunableWritable(d *deps) (bool, string) {
 // runGovernance 段——键=段内点路径，如 {"sweep.apply": true}）。
 type schemeTunablePostBody struct {
 	// Values 段名→(叶子点路径→值)——白名单校验只认 schemeTunableWhitelist 全表叶子。
-	Values map[string]map[string]any `json:"values"`
-	FieldManager string `json:"fieldManager"`
-	ReasonRef    string `json:"reasonRef"`
+	Values       map[string]map[string]any `json:"values"`
+	FieldManager string                    `json:"fieldManager"`
+	ReasonRef    string                    `json:"reasonRef"`
 	// DesignAck design 先行闸回执（issue #277 C：scheme 字段改动默认必须先触发改设计文档）。
 	// true=调用方确认已先落设计文档（concepts/scheme.md——scheme 结构变更的设计真源）；
 	// 缺省 false=写面 409 拒绝（reason=design-first），前端带「设计先行」确认词形回显。
@@ -442,7 +468,7 @@ func schemeTunablePost(d *deps, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, c := range changes {
-		if got := tunableCoerce(tunableRuntimeLookup(fresh, c.field.Section, c.field.LeafPath), c.field.Type); got != c.value {
+		if got := tunableCoerce(tunableRuntimeLookup(fresh, c.field.Section, c.field.LeafPath), c.field); got != c.value {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{
 				"error": fmt.Sprintf("回读校验不符（字段 %s 落盘=%v 期望=%v）——文件已落盘但热刷新中止，请检查 %s", c.field.Path, got, c.value, bak)})
 			return
@@ -505,6 +531,16 @@ func tunableCheck(v any, f tunableField) (any, error) {
 		str = strings.TrimSpace(str)
 		if str == "" {
 			return nil, fmt.Errorf("需要非空 string")
+		}
+		return str, nil
+	case "enum": // 词形白名单（judge-run-visibility：default-hidden|default-visible——白名单外 400 拒收）
+		str, ok := v.(string)
+		if !ok {
+			return nil, fmt.Errorf("需要 string，得到 %T(%v)", v, v)
+		}
+		str = strings.TrimSpace(str)
+		if !slices.Contains(f.Enum, str) {
+			return nil, fmt.Errorf("词形非法（%q）——合法词形: %v", str, f.Enum)
 		}
 		return str, nil
 	case "duration":

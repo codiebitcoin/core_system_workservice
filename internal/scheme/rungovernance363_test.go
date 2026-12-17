@@ -29,13 +29,7 @@ spec:
 		got.ServiceBudgetLargeFiles != 5 || got.ServiceBudgetLargeMinutes != 40 || got.ServiceBudgetP75Window != 48*time.Hour {
 		t.Fatalf("scheme 声明预算档未生效: %+v", got)
 	}
-	// scheme > env：已声明字段不被 env 覆盖。
-	t.Setenv("CORE_SYSTEM_SERVICE_BUDGET_DEFAULT", "10m")
-	if got2 := s.RunGovernance().ServiceBudgetDefault; got2 != 45*time.Minute {
-		t.Fatalf("scheme 声明应压 env，得 %v", got2)
-	}
-	// env 兜底只补未声明字段（旧代 scheme 无 budget 段仍可运转）。
-	t.Setenv("CORE_SYSTEM_SERVICE_BUDGET_LARGE", "150m")
+	// 2026-12-17 用户令：env 词形作废——未声明段落纯缺省（#363 缺省 120m）。
 	empty := govScheme(t, `apiVersion: v1
 kind: Scheme
 metadata: {name: t, version: "1"}
@@ -44,7 +38,10 @@ spec:
   kinds: [{kind: Scheme, storage: git}]
   runtime: {}
 `)
-	if got3 := empty.RunGovernance().ServiceBudgetLarge; got3 != 150*time.Minute {
-		t.Fatalf("env 兜底大件预算应 150m，得 %v", got3)
+	if got3 := empty.RunGovernance().ServiceBudgetLarge; got3 != 120*time.Minute {
+		t.Fatalf("未声明大件预算应落缺省 120m，得 %v", got3)
+	}
+	if got4 := empty.RunGovernance().ServiceBudgetDefault; got4 != 60*time.Minute {
+		t.Fatalf("未声明缺省预算应 60m，得 %v", got4)
 	}
 }

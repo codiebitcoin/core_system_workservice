@@ -54,7 +54,7 @@ export function schemeTunableScreenHtml(data, opts = {}) {
       input = '<input type="checkbox" data-st-leaf="' + esc(leaf) + '" data-st-type="bool"' +
         (v === true ? ' checked' : '') + (writable ? '' : ' disabled') + ' />';
     } else {
-      input = '<input type="number" class="input" min="' + (f.min != null ? f.min : 1) + '" step="1"' +
+      input = '<input type="number" class="inp" min="' + (f.min != null ? f.min : 1) + '" step="1"' +
         ' data-st-leaf="' + esc(leaf) + '" data-st-type="int"' +
         ' value="' + (v == null ? '' : esc(String(v))) + '"' + (writable ? '' : ' disabled') + ' />';
     }
