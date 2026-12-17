@@ -180,6 +180,7 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 			DesignAck:              req.DesignAck, // #277 三批②：design 先行闸确认词
 			Subject:                resolveSubject(r, &req),
 			TriggerLabels:          req.triggerLabels(), // #336 结构化触发元数据 labels
+			AutoValidate:           req.AutoValidate,    // 2026-12-17 chat/页面开关（nil=scheme 缺省）
 		}
 		var res *apply.Result
 		if req.FromDraft {
@@ -651,6 +652,9 @@ type applyRequest struct {
 	// 确认后随请求带 designAck=true 重放。
 	DesignAck bool            `json:"designAck"`
 	Subject   *subjectRequest `json:"subject"` // 请求级主体（v0.9）；缺席回退 X-Core-Subject 头
+	// AutoValidate 落库后自动 validate 开关（2026-12-17 用户令——autovalidate.go）：
+	// chat/页面开关接口（非 nil=请求级覆盖；nil=scheme 配置面缺省 runtime.apply.autoValidate）。
+	AutoValidate *bool `json:"autoValidate,omitempty"`
 	// #336 结构化触发元数据（显式字段与 labels map 双收，写入对象 metadata.labels + apply_log）。
 	Labels       map[string]string `json:"labels,omitempty"`
 	TriggerRun   string            `json:"triggerRun,omitempty"`
