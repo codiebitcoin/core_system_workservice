@@ -133,3 +133,36 @@ func TestTranslateSystemImportsRejectsSecondScopeHost(t *testing.T) {
 		t.Fatalf("第二个 system 的同 scope 绑定应落 skipped 人读拒绝: %+v", rep.Skipped)
 	}
 }
+
+func TestTranslateSystemImportsUniqueSharedWorkflow(t *testing.T) {
+	sch, err := scheme.Load([]byte(translateScheme))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sch.Spec.Runtime = map[string]any{"workflows": map[string]any{"installed": []any{"shared"}}}
+	repo, err := repository.NewGit(t.TempDir(), sch, &repository.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	ctx := context.Background()
+	put := func(k, s, n, b string) {
+		t.Helper()
+		_, _, err := repo.Write(ctx, &repository.Object{Kind: k, Scope: s, Name: n, Content: []byte("apiVersion: core/v1\nkind: " + k + "\nmetadata: {name: " + n + ", scope: " + s + "}\n" + b + "\n")}, "test", "install")
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("ServiceDesc", "demo", "demo", "spec: {defaultWorkflows: [{name: shared}, {name: missing}]}")
+	put("Workflow", "other", "shared", "spec: {}")
+	engine := &apply.Engine{Sch: sch, Repo: repo, Perm: permission.NewLoadedSystem()}
+	rep := translateSystemImports(ctx, repo, engine, sch, "")
+	if len(rep.Skipped) != 1 || !strings.Contains(rep.Skipped[0], "missing") || rep.Workflows != 0 {
+		t.Fatal(rep)
+	}
+	put("Workflow", "third", "shared", "spec: {}")
+	rep = translateSystemImports(ctx, repo, engine, sch, "")
+	if len(rep.Skipped) != 2 || !strings.Contains(rep.Skipped[0], "不唯一") {
+		t.Fatal(rep)
+	}
+}

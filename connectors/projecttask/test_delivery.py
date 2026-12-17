@@ -1,6 +1,5 @@
 import hashlib
-import os
-import subprocess
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -22,6 +21,21 @@ class ProjectTaskTest(unittest.TestCase):
                            ('note', trigger['note']+'!'), ('dedupKey', '')]:
             with self.assertRaises(Denied):
                 selected(dict(task, trigger=dict(trigger, **{key: value})), cfg)
+
+    def test_incident_policy(self):
+        note = dict(category='bug', id='f'*32, workflow='workflows/repair', eventType='BugRepairRequested',
+                    repository=dict(ref='onedev:project:7', url='https://example.org/demo/app'),
+                    group=dict(fields=dict(reason='data-error')))
+        trigger = dict(type=note['eventType'], id='evt-one', source='connector', involved='Deployment/test/app',
+                       dedupKey='inner-devops:' + note['id'], note=json.dumps(note))
+        cfg = dict(workflow='child', parent='repair', server='https://example.org', repository='demo/app',
+                   project=7, workload=trigger['involved'], incidents={'data-error': dict(title='app')})
+        task = dict(run=2, workflow='child', trigger=trigger)
+        self.assertEqual(selected(task, cfg)['case'], note['id'])
+        for field, value in [('dedupKey', 'bad'), ('type', 'Other'), ('involved', 'Deployment/test/x'),
+                             ('source', 'human'), ('note', json.dumps(dict(note, blocked=True)))]:
+            with self.assertRaises(Denied):
+                selected(dict(task, trigger=dict(trigger, **{field: value})), cfg)
 
     def test_literal_only(self):
         for key, old in [('b', 'x'), ('a', 'x'), ('a', ''), ('../a', 'xx')]:

@@ -195,3 +195,25 @@ func TestDocMapRoutePayload(t *testing.T) {
 		t.Fatalf("面缺席应 503，实得 %d body=%s", rec2.Code, rec2.Body.String())
 	}
 }
+
+func TestDocMapDeclaredSystemAndInstance(t *testing.T) {
+	objs := &fakeDocMapObjects{rows: map[string][]*repository.Object{
+		"ServiceDesc":     {{Kind: "ServiceDesc", Scope: "shop", Name: "shop", Content: []byte("spec: {descRef: shop/docs/desc.md}")}},
+		"ServiceInstance": {{Kind: "ServiceInstance", Scope: "shop", Name: "main", Content: []byte("fields: {docs: {impl: core/systems/shop/instances/main/docs/impl.md}}")}},
+	}}
+	docs := &fakeDocMapDocs{files: []docrepo.File{{Repo: "core", Path: "shop/docs/desc.md"}, {Repo: "core", Path: "systems/shop/instances/main/docs/impl.md"}}}
+	check := func(want int) {
+		t.Helper()
+		m, err := docMapPayload(objs, docs, docMapFixtureScheme())
+		if err != nil || m["count"] != want {
+			t.Fatal(err, m)
+		}
+		links := m["byKey"].(map[string]DocMapEntry)
+		if links["ServiceInstance|shop|main"].Repo != "core" {
+			t.Fatal(links)
+		}
+	}
+	check(2)
+	docs.files = append(docs.files, docrepo.File{Repo: "another", Path: "shop/docs/desc.md"})
+	check(1)
+}
