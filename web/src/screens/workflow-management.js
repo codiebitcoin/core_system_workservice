@@ -70,24 +70,23 @@ function rowHtml(row, index) {
 }
 
 async function confirmDelete(row) {
+  const fullName = row.scope + '/' + row.name;
   const pending = confirmModal({
     title: tr('删除 Workflow'), confirmText: tr('删除'), danger: true, initialFocus: '[data-wfm-delete-name]',
     body: '<p>' + esc(tr('将永久删除此 Workflow。请输入对象名确认。')) + '</p><label class="settings-field"><code>' +
-      esc(row.scope + '/' + row.name) + '</code><input class="inp" data-wfm-delete-name autocomplete="off"></label>',
+      esc(fullName) + '</code><input class="inp" data-wfm-delete-name autocomplete="off"></label>',
   });
   const input = document.querySelector('[data-wfm-delete-name]');
   const ok = input?.closest('[data-cc-modal]')?.querySelector('[data-cc-modal-ok]');
+  const matchesName = () => {
+    const typed = input?.value.trim();
+    return typed === row.name || typed === fullName;
+  };
   if (ok) {
     ok.disabled = true;
-    // 2026-12-17 裁决修复：界面展示/提示输入的是 scope/name（如 global/pool-demo），
-    // 旧实现只认裸 name——照提示输入删除钮恒灰。改为两者皆可（trim 后逐字比对）。
-    input.addEventListener('input', () => {
-      const v = input.value.trim();
-      ok.disabled = !(v === row.name || v === row.scope + '/' + row.name);
-    });
+    input.addEventListener('input', () => { ok.disabled = !matchesName(); });
   }
-  const typed = (input?.value || '').trim();
-  return await pending && (typed === row.name || typed === row.scope + '/' + row.name);
+  return (await pending) && matchesName();
 }
 
 async function mutate(ctx, row, action) {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
 import { Window } from 'happy-dom';
+import { consoleDom, modalShown, shownToast } from './helpers/console-dom.mjs';
 import { render, workflowManagementRows } from '../src/screens/workflow-management.js';
 
 const workflow = {
@@ -57,9 +57,35 @@ test('management loads the design introduction and links declarations to the sha
   }
 });
 
-test('删除确认：scope/name 与裸名皆可通过（2026-12-17 用户实测——照提示输入 global/pool-demo 删除钮恒灰）', async () => {
-  const src = readFileSync(new URL('../src/screens/workflow-management.js', import.meta.url), 'utf8');
-  assert.match(src, /v === row\.scope \+ '\/' \+ row\.name/, '确认比对接受 scope/name 形态');
-  assert.match(src, /v === row\.name/, '裸名仍可');
-  assert.doesNotMatch(src, /input\.value !== row\.name/, '旧恒灰比对退役');
-});
+for (const [index, typed] of [[0, 'global/test-monitor'], [1, ' test-monitor ']]) {
+  test(`确认删除时使用当前输入「${typed}」，只删除所选作用域的 Workflow`, async (t) => {
+    const { window, app } = consoleDom(t);
+    const { scope, resourceVersion } = workflow.objects[index];
+    const deleted = [];
+    await render(app, { api: {
+      workflows: async () => ({ ok: true, data }),
+      schemeDesignFacet: async () => null,
+      object: async () => ({ ok: true, data: { resourceVersion } }),
+      deleteObject: async (...args) => { deleted.push(args); return { ok: true }; },
+    } });
+    app.querySelectorAll('[data-wfm-action="delete"]')[index].click();
+    const dialog = app.querySelector('[data-cc-modal]');
+    await modalShown(dialog);
+    const input = dialog.querySelector('[data-wfm-delete-name]');
+    const ok = dialog.querySelector('[data-cc-modal-ok]');
+    assert.equal(ok.disabled, true);
+    input.value = 'wrong/test-monitor';
+    input.dispatchEvent(new window.Event('input'));
+    assert.equal(ok.disabled, true);
+    input.value = typed;
+    input.dispatchEvent(new window.Event('input'));
+    assert.equal(ok.disabled, false);
+    assert.equal(deleted.length, 0);
+    ok.click();
+    await shownToast(app);
+    assert.deepEqual(deleted, [['Workflow', scope, workflow.name, resourceVersion, {
+      fieldManager: 'console:workflow-management', reasonRef: 'workflow-management:delete',
+    }]]);
+    assert.equal(app.querySelectorAll('[data-wfm-row]').length, 2);
+  });
+}
