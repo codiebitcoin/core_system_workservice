@@ -5,6 +5,7 @@
 package proposal
 
 import (
+	"bytes"
 	"context"
 	"path/filepath"
 	"sync"
@@ -269,6 +270,43 @@ func TestAutoApproveLowRisk(t *testing.T) {
 	time.Sleep(150 * time.Millisecond)
 	if n := sink.count(); n != 1 {
 		t.Fatalf("自激检出（派单 %d 行）", n)
+	}
+}
+
+// TestTrustProposerAutoApproves（2026-12-17 用户令「scheme validate 不是权限审批」）：
+// builtin:scheme-validate 的 submitted 提案经信任通道直通自动批准+派单——**AutoApprove 清单为空
+// 也放行**（内部循环修复，不占人审队列）；普通 proposer 同 priority 仍走人审（通道不带其他人）。
+func TestTrustProposerAutoApproves(t *testing.T) {
+	w := newWorld(t)
+	sink, cancel := startWatcher(t, w, nil) // 空清单=全人审——信任通道是唯一旁路
+	defer cancel()
+	content := bytes.Replace(proposalYAML("probe-vfix", StatusSubmitted, "low"),
+		[]byte("proposer: console-operator"), []byte("proposer: builtin:scheme-validate"), 1)
+	if _, err := w.engine.Apply(context.Background(), &repository.Object{
+		Kind: "Proposal", Name: "probe-vfix", Scope: "global", Content: content,
+	}, apply.Options{FieldManager: "builtin:scheme-validate"}); err != nil {
+		t.Fatalf("apply validate 工单: %v", err)
+	}
+	waitFor(t, "信任通道自动批准派单", func() bool {
+		obj, err := w.repo.Get(context.Background(), "Proposal", "global", "probe-vfix")
+		if err != nil {
+			return false
+		}
+		spec, ok := Parse(obj.Content)
+		return ok && spec.Status == StatusApproved && sink.count() == 1
+	})
+	// 通道不带其他人：普通 proposer 的 low 提案仍高危待人审（零派单零批准）。
+	mustApplyProp(t, w, "probe-human", StatusSubmitted, "low", 0)
+	time.Sleep(200 * time.Millisecond)
+	if _, err := w.repo.Get(context.Background(), "Proposal", "global", "probe-human"); err != nil {
+		t.Fatalf("普通提案应在册: %v", err)
+	}
+	obj, _ := w.repo.Get(context.Background(), "Proposal", "global", "probe-human")
+	if spec, ok := Parse(obj.Content); !ok || spec.Status != StatusSubmitted {
+		t.Fatalf("普通 proposer 不得走信任通道（应停留 submitted）: %+v", spec)
+	}
+	if n := sink.count(); n != 1 {
+		t.Fatalf("普通提案不应派单（信任通道只放行内置工具）: %d 行", n)
 	}
 }
 

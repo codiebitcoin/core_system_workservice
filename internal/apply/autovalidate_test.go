@@ -111,6 +111,18 @@ func TestAutoValidateAfterApplyGates(t *testing.T) {
 	_ = strings.TrimSpace
 }
 
+// TestAutoValidatePassEmitsNoProposal —— 2026-12-17 用户令「scheme validate 不是权限审批」：
+// pass/零发现=纯日志零提案（此前 pass 也落「仅作报告归档」提案卡=审批队列纯噪音）。
+// 钩子若仍把 pass 送 emitValidateProposal，会在 Apply 缺席处炸出——本测即回归锚。
+func TestAutoValidatePassEmitsNoProposal(t *testing.T) {
+	s, _ := scheme.Load([]byte(autoValidateScheme()))
+	e := &Engine{Sch: s} // Repo/Apply 缺席——pass 路径必须在其之前返回
+	obj := []byte("apiVersion: core/v1\nkind: Agent\nmetadata: {name: a, scope: global}\nspec: {autoLevel: all}\n")
+	if e.AutoValidateAfterApply(context.Background(), mustObj(t, obj), 1, "create", Options{}) {
+		t.Fatalf("pass/零发现应零提案零动作")
+	}
+}
+
 func TestBuiltinValidateRunPassAndFail(t *testing.T) {
 	s, _ := scheme.Load([]byte(autoValidateScheme()))
 	e := &Engine{Sch: s}

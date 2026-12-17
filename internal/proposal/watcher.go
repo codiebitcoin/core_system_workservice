@@ -33,6 +33,11 @@ type Watcher struct {
 	Dispatch    flowbind.DispatchSink // 派单投影落点（v0.50 派单面同 sink 同 face；nil=静默零派单）
 	Approvals   ApprovalLogger        // 审批账面写半边（auto-approve granted 行；nil=零落账）
 	AutoApprove []string              // 低危自动批准 priority 清单（部署侧分流配置；空=全人审——宁慢勿越）
+	// TrustProposers 内置工具提案信任通道（2026-12-17 用户令「scheme validate 不是权限审批」）：
+	// 这些 proposer 的 submitted 提案=工具自产修复工单——**绕过人审直通自动批准+派单受理**
+	// （内部循环修复：修复链修完 apply；若病根在 scheme/validate 文件本身，由修复链另行发起
+	// 对应修改提案走人审）。空=缺省 {"builtin:scheme-validate"}；显式含 "-" 词=整通道关断。
+	TrustProposers []string
 
 	// EnforceJudge=true 打开内容类 Proposal 独立审核闸（BUG-006：执行会话自总结不得直通 Apply）。
 	// Judge 必配（Store 缺席=fail closed 拒绝一切）；false=保持旧装配行为（headless 载体零影响）。
@@ -109,7 +114,7 @@ func (w *Watcher) handleLanding(ctx context.Context, scope, name, eventID string
 				return "", fmt.Errorf("proposal: %s/%s 独立审核闸拒绝: %w", scope, name, err)
 			}
 		}
-		if w.autoApproves(spec.Priority) {
+		if w.autoApproves(spec.Priority) || w.trustsProposer(spec.Proposer) {
 			return w.autoApprove(ctx, scope, name, obj, spec)
 		}
 		w.emitApprovalNeeded(fmt.Sprintf("Proposal/%s/%s", scope, name))
@@ -129,6 +134,31 @@ func (w *Watcher) autoApproves(priority string) bool {
 	}
 	for _, p := range w.AutoApprove {
 		if p == priority {
+			return true
+		}
+	}
+	return false
+}
+
+// trustProposers 信任通道清单（缺省 {"builtin:scheme-validate"}；显式 "-"=整通道关断）。
+func (w *Watcher) trustProposers() []string {
+	if len(w.TrustProposers) == 0 {
+		return []string{"builtin:scheme-validate"}
+	}
+	return w.TrustProposers
+}
+
+// trustsProposer 内置工具提案信任判定（2026-12-17 用户令：scheme validate 报告不是权限审批——
+// validate fail 走内部循环修复链，不占人审队列；pass 报告在产端已零提案）。
+func (w *Watcher) trustsProposer(proposer string) bool {
+	if proposer == "" {
+		return false
+	}
+	for _, p := range w.trustProposers() {
+		if p == "-" {
+			return false
+		}
+		if p == proposer {
 			return true
 		}
 	}
