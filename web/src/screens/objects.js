@@ -1275,7 +1275,7 @@ function renderScreen(el, ctx, ref) {
   el.innerHTML = '<div class="view-inner">' +
     screenHead(ref.name, tr('这份文件的内容和相关信息：正文、相关任务与会话，点开即看'),
       kindBadge(ref.kind) + ' ' + chip('r' + String(ref.rv || 0), 'mute') +
-      ' <button type="button" class="btn btn-chip sm" data-obj-chatfix title="' + esc(tr('对话修改：说明想改什么，Fio 会更新这份文档')) + '">' + esc(tr('对话修改')) + '</button>' +
+      ' <button type="button" class="btn btn-chip sm" data-obj-chatfix>' + esc(tr('对话修改')) + '</button>' +
       ' <button type="button" class="btn btn-chip sm" data-obj-scheme title="' + esc(tr('查看分类定义')) + '">' + esc(tr('分类定义')) + '</button>' +
       ' <button type="button" class="btn btn-chip sm" data-obj-create title="' + esc(tr('对话新建：描述需求 → AI 起草 → 确认 Apply（默认入口）')) + '">+ ' + esc(tr('新建')) + '</button>' +
       ' <button type="button" class="btn btn-chip sm" data-obj-create-form title="' + esc(tr('表单手填新建')) + '">' + esc(tr('表单新建')) + '</button>' +
@@ -2204,8 +2204,7 @@ export function objEditScreenHtml(ref, content, edit, session, relatedHtml, brie
   // #190 enabled 物理开关：Workflow 等带 spec.enabled 的声明在头行出开关（点按=翻转草稿，走 Apply 生效）
   const tg = enabledToggleModelOf(content);
   const enabledBtn = (tg.has && edit.editable) // 2026-12-17 裁决：enable/disable 上提详情最外层（只读对象不出开关）
-    ? '<button type="button" class="btn btn-chip sm" data-objs-enabled="' + tg.value + '" title="' +
-      esc(tr('点按翻转 enabled——生成草稿，确认 Apply 后生效')) + '">' + esc(tr('Enabled ') + (tg.value ? tr('开') : tr('关'))) + '</button>'
+    ? '<button type="button" class="btn btn-chip sm" data-objs-enabled="' + tg.value + '">' + esc(tr('Enabled ') + (tg.value ? tr('开') : tr('关'))) + '</button>'
     : '';
   const body = '<section class="workspace-surface object-document" data-object-document>' +
     '<header class="workspace-section-heading"><h2>' + esc(tr('正文')) + '</h2>' +
