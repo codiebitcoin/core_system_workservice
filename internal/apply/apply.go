@@ -58,6 +58,11 @@ type Options struct {
 	// trigger-issue / trigger-kind / lesson-repeat）：经校验后写入对象 metadata.labels
 	// 并随 reasonRef 落 apply_log 留痕。
 	TriggerLabels map[string]string
+	// AutoValidate 落库后自动 validate 开关（2026-12-17 用户令——autovalidate.go）：
+	// 非 nil=请求级覆盖（chat/页面开关接口——chat 会话可开关这个）；nil=scheme 配置面缺省
+	// （runtime.apply.autoValidate，缺省 true）。语义=有 validate 定义的 kind 落库后默认
+	// 跑一次内置 validate 工具并把报告落 Proposal（chat/agent session 同路径）。
+	AutoValidate *bool
 }
 
 // Result 一次 Apply 的结果。
@@ -234,7 +239,14 @@ func (e *Engine) Apply(ctx context.Context, o *repository.Object, opt Options) (
 		// conflict 审计行由 repository 落（它持有现库版本）；其余错误透传。
 		return nil, err
 	}
-	return e.finishWithWarning(objKey, rv, action, o, trigLabels, e.refreshScheme(ctx, o, action))
+	res, ferr := e.finishWithWarning(objKey, rv, action, o, trigLabels, e.refreshScheme(ctx, o, action))
+	if ferr != nil {
+		return nil, ferr
+	}
+	// ⑤ 落库后自动 validate（2026-12-17 用户令——autovalidate.go）：有 validate 定义的 kind
+	// 默认一跑内置 validate 工具，报告落 Proposal（chat/agent session 同路径；失败不阻断原对象）。
+	e.AutoValidateAfterApply(ctx, o, rv, action, opt)
+	return res, nil
 }
 
 // ApplyDraft 稿→面落库（apply.md §1「人确定后调用 apply 命令」）：取草稿差异走同一三步闸门，
@@ -322,7 +334,13 @@ func (e *Engine) ApplyDraft(ctx context.Context, kind, scope, name string, opt O
 	if err := e.Drafts.Delete(kind, scope, name); err != nil {
 		return nil, fmt.Errorf("apply: 落库成功（rv=%d action=%s）但清稿失败: %w", rv, action, err)
 	}
-	return e.finishWithWarning(objKey, rv, action, o, trigLabels, schemeUpdated)
+	res, ferr := e.finishWithWarning(objKey, rv, action, o, trigLabels, schemeUpdated)
+	if ferr != nil {
+		return nil, ferr
+	}
+	// ⑤ 落库后自动 validate（autovalidate.go——与 Apply 同口径）。
+	e.AutoValidateAfterApply(ctx, o, rv, action, opt)
+	return res, nil
 }
 
 func (e *Engine) refreshScheme(ctx context.Context, o *repository.Object, action string) bool {
