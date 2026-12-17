@@ -127,6 +127,11 @@ func usage(w io.Writer) {
   get <kind> [name] [--scope s]       对象清单/详情
   cat <kind> <name> [--scope s]       只打印对象正文
   workflows                           工作流列表/当前
+  workflow <info|run|upstream|self>   workflow-cli 子命令组（2026-12-17）：
+                                        info  [-wf n]     workflow 定义/相位/生效态
+                                        run   -run N      单条 run 全记录
+                                        upstream -run N   沿 parentRun 上溯上游链
+                                        self              env(CORED_RUN) 解析自身 run+上游链
   runs [--stale] [--fail]              运行投影（--stale=僵尸 run 扫面报告；--fail=终态化+留痕）
   triggers [--resolve --type T [--involved k/s/n]]
                                       触发链观察面（GET /v1/triggers 留痕+execution 投影；
@@ -181,6 +186,8 @@ func (a *app) dispatch(cmd string, args []string) int {
 		return a.cmdDelete(args)
 	case "workflows":
 		return a.cmdWorkflows(args)
+	case "workflow":
+		return a.cmdWorkflow(args)
 	case "runs":
 		return a.cmdRuns(args)
 	case "triggers":
