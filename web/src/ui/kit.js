@@ -51,6 +51,7 @@ export function select({ name = '', options = [], attrs = '' } = {}) {
 export function tabs(items, active = '') {
   return '<div class="kit-tabs">' + (items || []).map((it) =>
     '<button type="button" class="kit-tab' + (it.id === active ? ' on' : '') + '" data-kit-tab="' + esc(it.id) + '"' +
+    (it.attrs ? ' ' + it.attrs : '') +
     (it.title ? ' title="' + esc(it.title) + '"' : '') + '>' + esc(it.label) + '</button>').join('') + '</div>';
 }
 

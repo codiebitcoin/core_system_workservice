@@ -23,10 +23,10 @@ test('资源栏功能描述清零；ref 只列一行摘要 chip（组/名/scope�
   assert.doesNotMatch(html, /<pre|<div class="chat-md"/, '窄栏不铺正文')
 })
 
-test('refDetailHtml：结构化 YAML 走字段卡；散文走 markdown；裸原文恒折叠', () => {
+test('refDetailHtml：结构化 YAML=scheme 展示组件（R-UX-17 payload 版型）；散文走 markdown；裸原文恒折叠', () => {
   const yaml = refDetailHtml('kind: Provider\nmeta:\n  name: gh\n', { kind: 'Provider', scope: 'global', name: 'gh' })
-  assert.match(yaml, /md-cards/, '字段卡')
-  assert.match(yaml, /md-card-k/)
+  assert.match(yaml, /data-scheme-view-mount/, '声明对象=scheme 组件挂载锚（平铺字段卡退役）')
+  assert.match(yaml, /data-scheme-payload=/, '结构化载荷在册')
   assert.match(yaml, /ref-detail-id/, '类型/scope/名称身份行')
   assert.match(yaml, /md-raw/, '原文折叠可查')
   assert.doesNotMatch(yaml, /<textarea/, '裸全文不占首屏')

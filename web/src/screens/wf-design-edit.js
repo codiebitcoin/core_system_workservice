@@ -141,8 +141,7 @@ export async function bindWfDesignEdit(el, ctx, opts = {}) {
         const ok = await confirmModal({
           title: tr('编辑设计 · human 档需审批'),
           confirmText: tr('知道了，去编辑设计'),
-          body: esc(tr('该 workflow 的 approvalGate=human：设计改动需经审批后生效。') +
-            tr('接下来在设计文档里对话修改 → 对比 → 人审 Apply，改动随 designRef 指回本文，scheme 由 design-first 通路投影。')),
+          body: esc(tr('该 workflow 的 approvalGate=human：设计改动需经审批后生效。'))
         });
         if (!ok) return;
       }
