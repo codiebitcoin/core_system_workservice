@@ -58,6 +58,15 @@ marked.use({
       const t = (tok && typeof tok === 'object') ? tok : { text: tok };
       return mdCodeBlock(t.text, t.lang);
     },
+    /* 表格覆写（2026-12-17 用户裁决：转录表格必须走 md-tbl 组件——width:100% 跟随 parent，
+     * 不再落 marked 默认裸 <table>（裸表窄缩不自适应，实测 95px/610px））。token 词形
+     * {header:[{text}], rows:[[{text}]]}；文本经 inline(esc()) 转义，与手写表通道同口径。 */
+    table(tok) {
+      const t = (tok && typeof tok === 'object') ? tok : { header: [], rows: [] };
+      const heads = (t.header || []).map((c) => '<th>' + inline(esc(c.text == null ? '' : c.text)) + '</th>').join('');
+      const rows = (t.rows || []).map((row) => '<tr>' + (row || []).map((c) => '<td>' + inline(esc(c.text == null ? '' : c.text)) + '</td>').join('') + '</tr>').join('');
+      return '<table class="md-tbl"><thead><tr>' + heads + '</tr></thead><tbody>' + rows + '</tbody></table>';
+    },
   },
 });
 
