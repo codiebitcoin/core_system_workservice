@@ -390,7 +390,8 @@ function sessionPanel(raw, key, sid, receipt, node) {
     ? '<details><summary>' + esc(tr('会话步骤')) + '</summary>' +
       rawText(receipt.steps.map((step) => [step.type, step.exitCode].filter((value) => value != null).join(' · ')).join('\n')) +
       '</details>' : '';
-  const body = (sid ? (route ? chipGo(sid, route, 'llm') : '<code>' + esc(sid) + '</code>') : '') +
+  const rawCandidates = raw?.docName ? [raw.docName] : [];
+  const body = (sid ? (route ? chipGo(sid, route + '?logs=' + encodeURIComponent(rawCandidates.join(',')), 'llm') : '<code>' + esc(sid) + '</code>') : '') +
     summary + steps + commands +
     (raw?.docName ?
       '<div class="run-source" data-run-transcript="' + esc(target) + '">' + info(tr('展开读取原始会话')) + '</div>' +

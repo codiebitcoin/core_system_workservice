@@ -99,26 +99,35 @@ export function render(el, ctx) {
   }
   // 2026-12-17 用户实证「Agent 会话点进去看不到 session」：dsh service 会话（developer-system
   // 等）不是 sessionchat chat 会话——/v1/chat/sessions 404。回落查 SessionLog 原始归档
-  // （session-raw-<锚>/run 页 rawSessions 卡同源），转录渲染零分叉。
-  const paintFromSessionLog = async (docName) => {
+  // （run 页 rawSessions 卡同源），转录渲染零分叉。归档名候选：chip 深链带 logs=（服务器
+  // 落稿词形 session-raw-run<N>-<node> 优先），缺席退化 session-raw-<sid> 两试（不编造）。
+  const logCandidates = (() => {
+    try {
+      const q = new URLSearchParams(String(globalThis.location?.hash || '').split('?')[1] || '');
+      return (q.get('logs') || '').split(',').map((s) => s.trim()).filter(Boolean);
+    } catch { return []; }
+  })();
+  const paintFromSessionLog = async (docNames) => {
     try {
       const { request } = await import('../core/core-faces.js');
-      const r = await request('/v1/objects/SessionLog/global/' + encodeURIComponent(docName));
-      if (!col || !col.isConnected) return;
-      const content = (r && r.status === 200 && r.data && r.data.content) || '';
-      if (!content) {
-        col.innerHTML = '<div class="chat-empty"><div class="chat-empty-sub">' +
-          esc(tr('该执行会话暂无转录——不编造对话。')) + '</div></div>';
+      for (const docName of docNames) {
+        const r = await request('/v1/objects/SessionLog/global/' + encodeURIComponent(docName));
+        if (!col || !col.isConnected) return;
+        const content = (r && r.status === 200 && r.data && r.data.content) || '';
+        if (!content) continue;
+        const { parseSessionTurns, sessionLogTurnsHtml } = await import('./session-transcript.js');
+        const parsed = parseSessionTurns({ raw: content });
+        col.innerHTML = sessionLogTurnsHtml(parsed, { raw: content });
         return;
       }
-      const { parseSessionTurns, sessionLogTurnsHtml } = await import('./session-transcript.js');
-      const parsed = parseSessionTurns({ raw: content });
-      col.innerHTML = sessionLogTurnsHtml(parsed, { raw: content });
+      col.innerHTML = '<div class="chat-empty"><div class="chat-empty-sub">' +
+        esc(tr('该执行会话暂无转录——不编造对话。')) + '</div></div>';
     } catch {
       if (col && col.isConnected) col.innerHTML = '<div class="chat-empty"><div class="chat-empty-sub">' +
         esc(tr('原始会话归档暂不可读。')) + '</div></div>';
     }
   };
+  const docCandidates = logCandidates.length ? logCandidates : ['session-raw-' + sid];
   faces.transcript(sid, 200).then((r) => {
     if (!col || !col.isConnected) return;
     const events = (r && r.status === 200 && r.data && Array.isArray(r.data.events)) ? r.data.events : [];
@@ -128,8 +137,8 @@ export function render(el, ctx) {
       return;
     }
     // chat 会话 404/空=非 sessionchat 会话（dsh 执行体）→ SessionLog 原始归档回落。
-    void paintFromSessionLog('session-raw-' + sid);
+    void paintFromSessionLog(docCandidates);
   }).catch(() => {
-    if (col && col.isConnected) void paintFromSessionLog('session-raw-' + sid);
+    if (col && col.isConnected) void paintFromSessionLog(docCandidates);
   });
 }
