@@ -217,3 +217,26 @@ func TestDocMapDeclaredSystemAndInstance(t *testing.T) {
 	docs.files = append(docs.files, docrepo.File{Repo: "another", Path: "shop/docs/desc.md"})
 	check(1)
 }
+
+func TestDocMapAvailableOnAuthenticatedServer(t *testing.T) {
+	objects := &fakeDocMapObjects{rows: map[string][]*repository.Object{
+		"ServiceDesc": {{Kind: "ServiceDesc", Scope: "shop", Name: "shop", Content: []byte("spec: {descRef: shop/docs/desc.md}")}},
+	}}
+	docs := &fakeDocMapDocs{files: []docrepo.File{{Repo: "core", Path: "shop/docs/desc.md"}}}
+	server := New(docMapFixtureScheme(), objects, nil, nil, nil, nil, nil, nil, nil, WithDesignDocs(docs), WithAuthToken("fixture"))
+	req := httptest.NewRequest(http.MethodGet, "/v1/docmap", nil)
+	anon := httptest.NewRecorder()
+	server.ServeHTTP(anon, req)
+	if anon.Code != http.StatusUnauthorized {
+		t.Fatal(anon.Code)
+	}
+	req.Header.Set("Authorization", "Bearer fixture")
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+	var body struct {
+		ByKey map[string]DocMapEntry `json:"byKey"`
+	}
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &body) != nil || body.ByKey["ServiceDesc|shop|shop"].Path != "shop/docs/desc.md" {
+		t.Fatal(rec.Code, rec.Body.String())
+	}
+}
