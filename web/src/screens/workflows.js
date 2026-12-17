@@ -130,6 +130,20 @@ function detailScreen(el, ctx, name) {
     }
     const runs = runsAll.filter((r) => String(r && r.workflow) === usedName || String(r && r.workflow) === String(name))
       .sort((a, b) => (Number(b.run) || 0) - (Number(a.run) || 0));
+    // proposal judge-run-visibility：仅判定 run 默认可见性（meta 随 runs 载荷根 judgeOnly 投影；
+    // collapse=true（default-hidden/未配置）时本页运行列表默认收起仅判定运行——toggle 本会话
+    // 内有效；default-visible=完整列表零翻转）。before「加载更早」页同词形随行刷新。
+    let wfJudge = { collapse: false, mode: '', show: false };
+    const judgeMetaOf = (res) => {
+      const jo = res && res.ok && res.data && res.data.judgeOnly;
+      return (jo && typeof jo === 'object') ? { collapse: jo.collapse === true, mode: String(jo.mode || ''), show: wfJudge.show } : wfJudge;
+    };
+    wfJudge = judgeMetaOf(runsRes);
+    const judgeHiddenOf = () => wfJudge.collapse ? runs.filter((r) => r && r.judgeOnly).length : 0;
+    const runsVisible = () => {
+      const h = judgeHiddenOf();
+      return (h && !wfJudge.show) ? runs.filter((r) => !(r && r.judgeOnly)) : runs;
+    };
     if (!el.isConnected || el.getAttribute('data-wf-detail-stamp') !== stamp) return;
     let sessionRows = [];
     const taskIds = [...new Set(runs.map((r) => wfTaskKey(r.involved)).filter(Boolean))];
@@ -194,7 +208,7 @@ function detailScreen(el, ctx, name) {
       [tr('生效'), wf.effective ? chip(String(wf.effective.scope || '') + ' · ' + (wf.effective.enabled ? tr('启用') : tr('停用')), wf.effective.enabled ? 'ok' : 'mute')
         : chip(enabled ? tr('启用') : tr('停用'), enabled ? 'ok' : 'mute')],
     ];
-    const runsHtml = wfRunsHtml(runs, taskIdx, sessionRows);
+    const runsHtml = wfRunsHtml(runsVisible(), taskIdx, sessionRows);
     const tasksHtml = wfTasksHtml(runs, taskIdx, sessionRows);
     detail.innerHTML =
       '<div class="run-hero">' +
@@ -219,6 +233,7 @@ function detailScreen(el, ctx, name) {
       // DOM 整体挂隐藏位，「配置详情」按钮点击移入弹窗（绑定随节点保留，关闭归位）。
       '<div class="d-none" data-wf-studio-holder >' + workflowStudioHtml(wf, usedName) + '</div>' +
       (tasksHtml || (runs.length ? '<div class="small faint">' + esc(tr('运行未关联 Task 对象（触发源=Proposal/Template/其他——见运行 involved）。')) + '</div>' : '')) +
+      '<div data-wf-judge-strip></div>' +
       (runsHtml || '<div class="card"><div class="card-h"><span class="h-title">' + esc(tr('运行记录')) + '</span></div><div class="card-b"><div class="small faint">' +
         esc(tr('该 workflow 暂无运行记录——')) + (execState.state === 'unbound' ? esc(execState.note) : '') +
         '</div></div></div>') +
@@ -226,6 +241,34 @@ function detailScreen(el, ctx, name) {
       '<div data-wf-runs-more></div>';
     bindWfNodeGraph(el, runs, taskIdx, usedName, sessionRows);
     bindManualRun(el, ctx, wf, usedName);
+    /* proposal judge-run-visibility：仅判定运行收起/展开条（strip 独立于运行卡——卡片
+     * 「加载更早」重画不吞按钮；toggle 本会话内有效，默认行为归 scheme 声明面）。 */
+    const paintJudgeRuns = () => {
+      const cardH = Array.from(detail.querySelectorAll('h2.sec-title')).find((h2) => h2.textContent.indexOf(tr('运行记录')) === 0);
+      if (cardH && cardH.nextElementSibling && cardH.nextElementSibling.classList.contains('card')) {
+        const fresh = wfRunsHtml(runsVisible(), taskIdx, sessionRows) ||
+          '<div class="card"><div class="card-b"><div class="small faint">' +
+          esc(tr('窗口内运行已全部收起（仅判定）——点上方按钮展开。')) + '</div></div></div>';
+        cardH.nextElementSibling.outerHTML = fresh;
+      }
+      paintJudgeStrip();
+      bindWfNodeGraph(el, runsVisible(), taskIdx, usedName, sessionRows);
+    };
+    const paintJudgeStrip = () => {
+      const strip = detail.querySelector('[data-wf-judge-strip]');
+      if (!strip) return;
+      const h = judgeHiddenOf();
+      if (!wfJudge.collapse || !h) { strip.innerHTML = ''; return; }
+      strip.innerHTML = '<div class="mb-1 d-flex gap-2 align-items-center flex-wrap">' +
+        '<button type="button" class="btn btn-chip sm" data-wf-show-judge>' +
+        esc(wfJudge.show ? tr('收起仅判定运行') : tr('显示仅判定运行（') + h + tr(' 条）')) + '</button>' +
+        '<span class="small faint">' + esc(tr('仅判定=judge 判「不动手」即收敛的事件父运行；默认行为由 scheme runGovernance.judgeOnlyVisibility 声明。')) + '</span></div>';
+      strip.querySelector('[data-wf-show-judge]').addEventListener('click', () => {
+        wfJudge.show = !wfJudge.show;
+        paintJudgeRuns();
+      });
+    };
+    paintJudgeStrip();
     // #313 「加载更早」真分页：before=页尾最小 run 反向页，追加渲染（同瘦投影词形），
     // 按钮随 hasMore 消失——runs 列表不再是一刀 limit 全量。
     const paintRunsMore = () => {
@@ -253,11 +296,13 @@ function detailScreen(el, ctx, name) {
           runs.sort((a, b) => (Number(b.run) || 0) - (Number(a.run) || 0));
           runsNext = Number(r.data && r.data.next) || 0;
           runsHasMore = runsHasMoreOf(r);
+          wfJudge = judgeMetaOf(r); // judge-run-visibility：before 页可见性元数据随行刷新
           // 就地整卡重画（wfRunsHtml 全量重渲——绑定随之重挂）。
           const cardH = Array.from(detail.querySelectorAll('h2.sec-title')).find((h) => h.textContent.indexOf(tr('运行记录')) === 0);
           if (cardH && cardH.nextElementSibling && cardH.nextElementSibling.classList.contains('card')) {
-            cardH.nextElementSibling.outerHTML = wfRunsHtml(runs, taskIdx, sessionRows) || cardH.nextElementSibling.outerHTML;
-            bindWfNodeGraph(el, runs, taskIdx, usedName, sessionRows);
+            cardH.nextElementSibling.outerHTML = wfRunsHtml(runsVisible(), taskIdx, sessionRows) || cardH.nextElementSibling.outerHTML;
+            bindWfNodeGraph(el, runsVisible(), taskIdx, usedName, sessionRows);
+            paintJudgeStrip();
           }
           paintRunsMore();
         } catch {

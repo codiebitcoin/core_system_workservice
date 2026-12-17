@@ -56,11 +56,11 @@ const draft = {
 };
 const draftItem = { kind: 'draft', key: 'draft|Workflow|global|gh-issue-trigger', draft };
 
-test('① 审批卡词形：三按钮=批准（= Apply）/忽略/复议；「编辑器」按钮退役', () => {
+test('① 审批卡词形：三按钮=批准/忽略/复议；「编辑器」按钮退役', () => {
   sessionWriteCap.state = 'ok';
   const html = itemHtml(ctxOf(), draftItem, 0, false, true);
   assert.match(html, /data-ap-approve/);
-  assert.match(html, /批准（= Apply）/);
+  assert.match(html, />批准</, '按钮词形=批准（2026-12-17 用户令：黑话词形退役）');
   assert.match(html, /data-ap-ignore/);
   assert.match(html, /data-ap-revise/);
   assert.match(html, />复议</, '按钮词形=复议');

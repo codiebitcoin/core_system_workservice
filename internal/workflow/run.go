@@ -1571,11 +1571,11 @@ func (r *RunLog) SweepStaleSuspendedStore(threshold time.Duration, now time.Time
 	const page = 2000
 	var since int64
 	scanned := 0
-	// 诊断（CORE_SYSTEM_RUN_SWEEP_DEBUG=1）：把库里看到的 status/phase 分布打出来，
-	// 用于回答「SQL 说有 16 条、Go 扫出 0 条」这类同谓词不同结果的问题。
+	// 诊断（runGovernance.debug.sweep 声明——2026-12-17 起 env 词形作废）：把库里看到的
+	// status/phase 分布打出来，用于回答「SQL 说有 16 条、Go 扫出 0 条」这类同谓词不同结果的问题。
 	seenStatus := map[string]int{}
 	seenPhase := map[string]int{}
-	debug := os.Getenv("CORE_SYSTEM_RUN_SWEEP_DEBUG") == "1"
+	debug := diagSweep // runGovernance.debug.sweep 声明注入（SetDebugFlags 单点）
 	// 进度留痕（2026-12-04 教训：上一版首轮「无声跑」，没人能判断是没跑完还是卡死）。
 	for {
 		rows, err := list.ListRuns(page, since)

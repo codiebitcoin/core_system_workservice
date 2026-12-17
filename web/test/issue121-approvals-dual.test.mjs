@@ -140,7 +140,7 @@ test('#121 ③④：双栏布局 + 不点开即见判据 + banner 唯一 + 主�
   } finally { dom.restore(); }
 });
 
-test('#121 ④：定位到 run 时判据切换为判决文档，主按钮仍唯一', async () => {
+test('#121 ④：定位到 run 时判据切换为判决文档，主按钮仍唯一（2026-12-17 域拆分：焦点 run 落工作流决策 tab——本域只出 run，草稿归权限审批 tab）', async () => {
   const dom = fakeDom();
   try {
     const el = fakeEl();
@@ -150,11 +150,14 @@ test('#121 ④：定位到 run 时判据切换为判决文档，主按钮仍唯�
     );
     approvalsRender(el, ctxOf(store, 'dev-delivery'));
     const html = el.innerHTML;
-    assert.equal(count(html, /data-ap-sel=/g), 2, '两项都在左栏清单');
+    // 域拆分后：焦点 run=工作流决策 tab，本域清单只出 run 一行（草稿在权限审批 tab，不再混排）。
+    assert.equal(count(html, /data-ap-sel=/g), 1, '工作流决策域只出 run 一行（草稿已拆到权限审批 tab）');
+    assert.doesNotMatch(html, /Issue 触发器/, '草稿行不出现在工作流决策 tab');
     assert.equal(count(html, /data-apverdict=/g), 1, '右栏切到判决文档判据');
     assert.equal(count(html, /data-apdiff=/g), 0, 'run 不混挂草稿差异');
     assert.equal(count(html, /btn btn-primary sm/g), 1, '主按钮随判读对象转移，仍唯一');
     assert.match(html, /开发交付/, 'run 人话标题上屏');
+    assert.match(html, /工作流决策/, '决策域语义横幅上屏');
     await flush();
   } finally { dom.restore(); }
 });

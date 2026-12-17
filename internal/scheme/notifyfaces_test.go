@@ -33,12 +33,12 @@ spec:
 	}
 }
 
-func TestNotifyOverNilSchemeEnvFallback(t *testing.T) {
-	t.Setenv("CORE_SYSTEM_NOTIFY_PUSH_EVENTS", "Escalate")
+func TestNotifyOverNilSchemePureBaseline(t *testing.T) {
+	// 2026-12-17 用户令「没有 env 不读 env」：nil scheme=flag 基线原样（env 词形作废）。
 	var s *Scheme
 	got := s.NotifyOver(NotifyConfig{DedupWindow: 10 * time.Minute})
-	if got.PushEvents != "Escalate" {
-		t.Errorf("nil scheme env 兜底失效：%+v", got)
+	if got.PushEvents != "" {
+		t.Errorf("env 词形应作废（PushEvents 应落基线空）：%+v", got)
 	}
 	if got.DedupWindow != 10*time.Minute {
 		t.Errorf("flag 基线被错误覆盖：%+v", got)
@@ -46,8 +46,6 @@ func TestNotifyOverNilSchemeEnvFallback(t *testing.T) {
 }
 
 func TestFacesOverSchemeAndEnv(t *testing.T) {
-	t.Setenv("CORE_SYSTEM_PAGE_AUDIT_DIR", "/tmp/ev-from-env")
-	t.Setenv("CORE_SYSTEM_CONNECTOPS_RUN", "on")
 	s := govScheme(t, `apiVersion: v1
 kind: Scheme
 metadata: {name: t, version: "1"}
@@ -74,21 +72,20 @@ spec:
 	if got.OutboundTimeout != 90*time.Second {
 		t.Errorf("outbound 投影不符：%+v", got)
 	}
-	// scheme 声明在册=env 不覆盖（pageAudit/connectops 均声明）。
+	// scheme 声明在册逐字段覆盖（pageAudit/connectops 均声明——env 词形已作废）。
 	if got.PageAuditDir != "/var/evidence" {
-		t.Errorf("env 越权覆盖 pageAudit：%q", got.PageAuditDir)
+		t.Errorf("pageAudit.evidenceDir 声明未生效：%q", got.PageAuditDir)
 	}
 	if got.ConnectOpsRun != "off" {
-		t.Errorf("env 越权覆盖 connectops.run：%q", got.ConnectOpsRun)
+		t.Errorf("connectops.run 声明未生效：%q", got.ConnectOpsRun)
 	}
 }
 
-func TestFacesOverNilSchemeEnvFallback(t *testing.T) {
-	t.Setenv("CORE_SYSTEM_CONNECTOPS_RUN", "on")
-	t.Setenv("CORE_SYSTEM_NODEEXECUTE_RUN", "on")
+func TestFacesOverNilSchemePureBaseline(t *testing.T) {
+	// 2026-12-17 用户令：nil scheme=基线原样（connectops/nodeExecute env 词形作废）。
 	var s *Scheme
 	got := s.FacesOver(FacesConfig{})
-	if got.ConnectOpsRun != "on" || got.NodeExecuteRun != "on" {
-		t.Errorf("nil scheme env 兜底失效：%+v", got)
+	if got.ConnectOpsRun != "" || got.NodeExecuteRun != "" {
+		t.Errorf("env 词形应作废（应落基线空）：%+v", got)
 	}
 }

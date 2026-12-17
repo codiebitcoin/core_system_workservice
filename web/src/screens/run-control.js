@@ -19,11 +19,13 @@ function planEditHtml(run, t) {
   return '<div class="mt-25"><div class="panel-h">' + esc(t('修改下一步：计划项（WorkflowPlan/plan-run' + runNo + '）')) + '</div>' +
     '<div class="d-grid gap-2 mt-15 kit-mw-520">' +
     '<label class="small">' + esc(t('计划项编号')) +
-    '<input class="mono w-100 mt-05" data-plan-key placeholder="' + esc(t('如 12')) + '"></label>' +
+
+    '<input class="inp mono w-100 mt-05" data-plan-key placeholder="' + esc(t('如 12')) + '"></label>' +
     '<label class="small">' + esc(t('标题（这条计划要做什么）')) +
-    '<input class="w-100 mt-05" data-plan-title ></label>' +
+    '<input class="inp w-100 mt-05" data-plan-title></label>' +
     '<label class="small">' + esc(t('涉及对象（Repository/范围/名字#编号）')) +
-    '<input class="mono w-100 mt-05" data-plan-involved placeholder="Repository/org/repo#12"></label>' +
+    '<input class="inp mono w-100 mt-05" data-plan-involved placeholder="Repository/org/repo#12"></label>' +
+
     '</div>' +
     '<div class="mt-15"><button type="button" class="btn btn-ghost sm" data-plan-save>' + esc(t('保存计划项（保存前先看变更预览）')) + '</button></div></div>';
 }
@@ -33,9 +35,11 @@ function nodeParamsEditHtml(run, t) {
   return '<div class="mt-25"><div class="panel-h">' + esc(t('修改下一步：节点执行参数')) + '</div>' +
     '<div class="d-grid gap-2 mt-15 kit-mw-520">' +
     '<label class="small">' + esc(t('执行阶段名')) +
-    '<input class="mono w-100 mt-05" data-np-phase value="' + esc(String(run.phase || '')) + '"></label>' +
+
+    '<input class="inp mono w-100 mt-05" data-np-phase value="' + esc(String(run.phase || '')) + '"></label>' +
     '<label class="small">' + esc(t('人工补充说明（随执行一起下发）')) +
-    '<input class="w-100 mt-05" data-np-note ></label>' +
+    '<input class="inp w-100 mt-05" data-np-note></label>' +
+
     '<label class="small">' + esc(t('其他参数（JSON，可选——不确定就留空）')) +
     '<textarea class="mono small w-100 mt-05" data-np-params rows="2"  placeholder=\'{"briefNote":"…"}\'></textarea></label>' +
     '</div>' +

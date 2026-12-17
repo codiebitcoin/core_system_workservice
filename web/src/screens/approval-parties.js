@@ -39,7 +39,7 @@ export function adjudicatorHtml(applicantText) {
     esc(applicantText || tr('未见账（来源缺席）')) + '</b></span>' +
     '<span class="faint">→</span>' +
     '<span class="small"><span class="faint">' + esc(tr('裁决方')) + '</span> <b class="mono">' +
-    esc(currentSubject()) + '</b> <span class="faint small">' + esc(tr('（当前登录主体——批的是这份内容，授权键见上）')) + '</span></span>' +
+    esc(currentSubject()) + '</b> <span class="faint small">' + esc(tr('（当前登录主体）')) + '</span></span>' +
     '</div>';
 }
 
@@ -73,13 +73,35 @@ export function applicantJustificationOf(row) {
 }
 
 /** 一行申请方描述（主体 + 来源拼接；两者皆缺=空串——调用方出「未见账」诚实词形）。 */
+/** 来源词人话（2026-12-17 用户令「修复各种用词黑化」）：(apply) 这类机器词形不上屏。 */
+const SOURCE_HUMAN = {
+  apply: '系统自动受理',
+  draft: '人工起草',
+  event: '事件触发',
+  judge: '智能体判定',
+  console: '人工操作',
+  agent: '智能体',
+  timer: '定时触发',
+  permission: '权限申请（permission）',
+};
+
+/** 来源 → 人话（未登记词原样回退——不编造；带机器标点的词把原词附在括号里可核对）。 */
+export function sourceHumanOf(src) {
+  const raw = String(src || '').trim();
+  if (!raw) return '';
+  if (SOURCE_HUMAN[raw]) return SOURCE_HUMAN[raw];
+  const head = raw.split(':')[0];
+  const human = SOURCE_HUMAN[head] || raw;
+  return human === raw ? raw : human + '（' + raw + '）';
+}
+
 export function applicantTextOf(row) {
   const parts = [];
   const sub = applicantSubjectOf(row);
-  if (sub) parts.push(sub);
   const src = applicantSourceOf(row);
-  if (src) parts.push('(' + src + ')');
-  return parts.join(' ').trim();
+  if (sub) parts.push(sub);
+  if (src) parts.push('(' + sourceHumanOf(src) + ')');
+  return parts.join(' ').trim() || (src ? sourceHumanOf(src) : '');
 }
 
 /** 待批项 → 申请方候选行（纯投影，零网络）：

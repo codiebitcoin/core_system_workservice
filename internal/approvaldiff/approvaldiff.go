@@ -56,7 +56,7 @@ type Generator struct {
 	// eventbus.Bus 同形——nil=只落 trace 不发布）。装配层注入。
 	Events EventPublisher
 	// InnerJudgeTimeout inner judge 单次调用独立超时（issue #231 防御面；<=0=缺省 60s；
-	// env CORE_SYSTEM_INNER_JUDGE_TIMEOUT 恒优先——测试/部署侧收紧入口）。
+	// scheme runtime.innerJudge.timeout 声明最优先——env 词形 2026-12-17 起作废）。
 	InnerJudgeTimeout time.Duration
 }
 
@@ -75,20 +75,11 @@ func (g *Generator) ghToken() (string, string, error) {
 // 判决链路仍可收敛——重启后首调用挂死的防御面）。
 const innerJudgeTimeoutDefault = 60 * time.Second
 
-// innerJudgeTimeout 解析生效超时：env CORE_SYSTEM_INNER_JUDGE_TIMEOUT（Go duration 或
-// 纯秒数）> 显式注入 > 缺省 60s。env 非法词形=stderr 提示后走下一级（不静默吞配置错）。
+// innerJudgeTimeout 解析生效超时：runtime.innerJudge.timeout 声明 > 显式注入 > 缺省 60s
+// （2026-12-17 用户令「没有 env 不读 env」：env 词形作废；测试收紧走 SetScheme 声明）。
 func (g *Generator) innerJudgeTimeout() time.Duration {
-	if d, ok := innerJudgeTimeoutDeclared(); ok && d > 0 { // #270 B4：runtime.innerJudge.timeout 声明最优先
+	if d, ok := innerJudgeTimeoutDeclared(); ok && d > 0 {
 		return d
-	}
-	if v := strings.TrimSpace(os.Getenv("CORE_SYSTEM_INNER_JUDGE_TIMEOUT")); v != "" {
-		if d, err := time.ParseDuration(v); err == nil && d > 0 {
-			return d
-		}
-		if secs, err := strconv.Atoi(v); err == nil && secs > 0 {
-			return time.Duration(secs) * time.Second
-		}
-		g.trace("inner-judge-timeout env 词形非法（按下一级缺省解析）：" + v)
 	}
 	if g.InnerJudgeTimeout > 0 {
 		return g.InnerJudgeTimeout

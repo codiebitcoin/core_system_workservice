@@ -9,9 +9,9 @@
  *   ① proposalDiffHtml —— 提案卡内联 diff 区骨架（目标文档词形条 + 注水占位）；
  *      数据由 hydrateProposalDiff 原位回填（审批屏渲染域无 await）。
  *   ② hydrateProposalDiff —— 逐份关联草稿现读（GET 稿 working vs GET 面 base）→
- *      ±对照 diff 区；面缺席（纯新增）=「新增全文预览」而非空白；稿全缺席（快照行/
+ *      ±对照 diff 区；面缺席（纯新增）=「新增内容预览」而非空白；稿全缺席（快照行/
  *      稿已消费）=提案正文预览半边——任何一条路径都不给空白，也不假造 diff。
- *   ③ proposalFullDiffModal —— 卡内「点开全文+diff」弹窗（#371 htmlModal 同族：弹窗内
+ *   ③ proposalFullDiffModal —— 卡内「点开全文对照」弹窗（#371 htmlModal 同族：弹窗内
  *      diff 块 + Markdown 全文，不离开审批上下文；同键连点复用已开弹窗防串台）。
  *
  * 数据源锚：同目标多链共享同一目标文档稿——稿锚来自 proposal.draftObjs（#318 投影）
@@ -83,35 +83,45 @@ export function proposalDraftTargetsOf(ctx, it) {
   return out;
 }
 
-/** diff 块头（目标词形 + 增删统计 chips / 新增全文预览 badge）。 */
+/** frontmatter 剥离（2026-12-17 用户令「不要显示模板格式」）：正文预览不展示
+ * YAML 头（--- title:/status: ... ---）——那是要机器读的模板，不是给人看的；
+ * 头字段已在卡片/详情区按人话字段展示。返回 {front, body}（无头=front 空、body 原文）。 */
+export function splitFrontmatterOf(content) {
+  const text = String(content || '');
+  const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text);
+  if (!m) return { front: '', body: text };
+  return { front: m[1], body: text.slice(m[0].length) };
+}
+
+/** diff 块头（目标词形 + 增删统计 chips / 新增内容预览 badge）。 */
 function diffHeadHtml(t, stats, isNew) {
   return '<div class="d-flex gap-2 align-items-center flex-wrap mb-1">' +
     '<span class="mono small">' + esc(trunc(proposalTargetLabel(t), 64)) + '</span>' +
-    (isNew ? chip(tr('新增全文预览'), 'warn') :
+    (isNew ? chip(tr('新增内容预览'), 'warn') :
       '<span class="chip ok tiny">+' + stats.add + '</span> <span class="chip esc tiny">-' + stats.del + '</span>') +
     '</div>';
 }
 
-/** 单目标 diff 块（面在=±对照；面缺席/404=新增全文预览；面读失败=诚实词形，不假造）。 */
+/** 单目标 diff 块（面在=±对照；面缺席/404=新增内容预览；面读失败=诚实词形，不假造）。 */
 function targetDiffHtml(t, working, base, faceOk, faceStatus) {
   if (!faceOk) {
     if (Number(faceStatus) === 404) {
-      // 纯新增（对象尚未保存/未生效）：新增全文预览而非空白（#379 修法 3 明词）。
+      // 纯新增（对象尚未保存/未生效）：新增内容预览而非空白（#379 修法 3 明词）。
       return diffHeadHtml(t, { add: 0, del: 0 }, true) +
-        '<div class="small faint mb-1">' + esc(tr('（对象尚未保存——批准即创建；下方为新增全文预览）')) + '</div>' +
+        '<div class="small faint mb-1">' + esc(tr('（对象尚未保存——批准即创建；下方为新增内容预览）')) + '</div>' +
         '<div class="ap-pdiff-new kit-scrollbox">' +
-        renderMarkdown(working) + '</div>';
+        renderMarkdown(splitFrontmatterOf(working).body) + '</div>';
     }
     return diffHeadHtml(t, { add: 0, del: 0 }, false) +
       '<div class="small faint mb-15">' +
       esc(tr('面现值暂不可读——diff 留空不假造（重进即恢复）。')) + '</div>';
   }
   if (!String(base || '').trim()) {
-    // 面在但空正文=等效纯新增：新增全文预览而非空白。
+    // 面在但空正文=等效纯新增：新增内容预览而非空白。
     return diffHeadHtml(t, { add: 0, del: 0 }, true) +
-      '<div class="small faint mb-1">' + esc(tr('（对象尚未保存——批准即创建；下方为新增全文预览）')) + '</div>' +
+      '<div class="small faint mb-1">' + esc(tr('（对象尚未保存——批准即创建；下方为新增内容预览）')) + '</div>' +
       '<div class="ap-pdiff-new kit-scrollbox">' +
-      renderMarkdown(working) + '</div>';
+      renderMarkdown(splitFrontmatterOf(working).body) + '</div>';
   }
   const lines = diffLines(base, working);
   return diffHeadHtml(t, diffStats(lines), false) + renderDiff(lines, 26);
@@ -128,14 +138,14 @@ export function proposalDiffHtml(it) {
     '<div class="d-flex gap-2 align-items-center flex-wrap">' +
     '<b class="small">' + esc(tr('改动内容（diff）')) + '</b>' + targetWord +
     '<span class="lk small" data-ap-pdiff-full="' + esc(proposalKeyOf(p)) + '" role="button" tabindex="0" title="' +
-    esc(tr('点开全文+diff（弹窗）——不离开审批上下文')) + '">' + esc(tr('点开全文+diff')) + '</span>' +
+    esc(tr('点开全文对照（弹窗）——不离开审批上下文')) + '">' + esc(tr('点开全文对照')) + '</span>' +
     '</div>' +
     '<div class="small faint mt-1">' + esc(tr('diff 现读中…')) + '</div>' +
     '</div>';
 }
 
 /** 提案卡内联 diff 区注水（itemHtml 渲染域无 await——本函数异步回填）。
- * 对每份关联草稿：GET 稿（working）+ GET 面（base）→ ±对照/新增全文预览；
+ * 对每份关联草稿：GET 稿（working）+ GET 面（base）→ ±对照/新增内容预览；
  * 稿全缺席（快照行/已消费稿）=「以提案正文为准」预览半边（正文≠空时），仍不空白。 */
 export async function hydrateProposalDiff(ctx, it, root = document) {
   const p = (it && it.proposal) || {};
@@ -165,7 +175,8 @@ export async function hydrateProposalDiff(ctx, it, root = document) {
     }
   }
   if (!parts.length) {
-    const body = String(p.content || '').trim() || String(p.summary || '').trim();
+    const rawBody = String(p.content || '').trim() || String(p.summary || '').trim();
+    const body = splitFrontmatterOf(rawBody).body.trim() || rawBody; // 正文预览不带 YAML 模板头
     if (body) {
       parts.push('<div class="small faint mb-1">' +
         esc(tr('目标文档草稿暂不可读（清单行/已消费）——以下为提案正文预览：')) + '</div>' +
@@ -178,7 +189,7 @@ export async function hydrateProposalDiff(ctx, it, root = document) {
   box.innerHTML = parts.map((x) => '<div class="mt-15">' + x + '</div>').join('');
 }
 
-/** 全文+diff 弹窗（#371 htmlModal 同族——弹窗内 diff 块 + Markdown 全文）。
+/** 全文对照弹窗（#371 htmlModal 同族——弹窗内 diff 块 + Markdown 全文）。
  * 同键连点复用已开弹窗（window.__ccPropDiffModalFor——#371 同款防串台）；弹窗已关不回写。 */
 export function proposalFullDiffModal(ctx, it) {
   if (typeof document === 'undefined') return;
@@ -189,7 +200,7 @@ export function proposalFullDiffModal(ctx, it) {
   const close = () => { if (window.__ccPropDiffModalFor === key) window.__ccPropDiffModalFor = ''; };
   const title = String(p.title || '').trim() || String(p.name || '');
   const box = document.createElement('div');
-  box.innerHTML = '<div class="small faint">' + esc(tr('全文+diff 注水中…')) + '</div>';
+  box.innerHTML = '<div class="small faint">' + esc(tr('全文对照注水中…')) + '</div>';
   htmlModal({ title: trunc(title, 40) || tr('提案'), node: box, wide: true }).then(close);
   (async () => {
     const drafts = proposalDraftTargetsOf(ctx, it);
@@ -207,7 +218,9 @@ export function proposalFullDiffModal(ctx, it) {
         if (working.trim()) blocks.push(targetDiffHtml(anchor, working, base, faceOk));
       } catch { /* 单稿失败不挡整窗——卡内联区已有失败词形 */ }
     }
-    const body = String(p.content || '').trim();
+    // 正文预览不带 YAML 模板头（2026-12-17 用户令「不要显示模板格式」）。
+    const rawBody = String(p.content || '').trim();
+    const body = splitFrontmatterOf(rawBody).body.trim() || rawBody;
     const inner = (blocks.length
       ? blocks.map((x) => '<div class="mb-25">' + x + '</div>').join('')
       : '<div class="small faint mb-2">' + esc(tr('目标文档草稿暂不可读——以下为提案正文预览：')) + '</div>') +

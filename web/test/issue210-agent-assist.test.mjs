@@ -183,18 +183,21 @@ test('#210 ③（旧宿主降级）：无 answerQuestion 时 POST /core-console/
   }
 });
 
-test('#210 ②：双 tab + 计数徽标 + 两面板独立（默认 0 询问落 Workflow 审批）', async () => {
+test('#210 ②：多 tab + 计数徽标 + 两面板独立（默认 0 询问落权限审批域）', async () => {
   await withDom(async () => {
     const el = fakeEl();
     approvalsRender(el, ctxOf());
     const html = el.innerHTML;
     assert.match(html, /<h1>人机协同<\/h1>/);
     assert.match(html, /data-ap-tab="questions"/);
-    assert.match(html, /data-ap-tab="approvals"/);
+    assert.match(html, /data-ap-tab="permission"/);
+    assert.match(html, /data-ap-tab="workflow"/);
     assert.match(html, /data-ap-panel="questions"[^>]*hidden/);
-    assert.match(html, /data-ap-panel="approvals"/);
+    assert.match(html, /data-ap-panel="permission"/);
+    assert.match(html, /data-ap-panel="workflow"/);
     assert.match(html, /智能体提问<\/button>/, '询问读取完成前不显示零值');
-    assert.match(html, /data-ap-count[^>]*>.*?<b>1<\/b>/s, 'Workflow 审批计数=既有 pendingItems 口径');
+    assert.match(html, /data-ap-count[^>]*>.*?<b>1<\/b>/s, '待你处理总量=既有 pendingItems 口径（hidden 同源锚）');
+    assert.match(html, /data-ap-tab="permission"[^>]*>[\s\S]*?<b>1<\/b>/, '权限审批 tab 独立计数');
   });
 });
 

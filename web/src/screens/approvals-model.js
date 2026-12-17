@@ -252,6 +252,28 @@ export function pendingItems(ctx) {
     // 已决提案本地出队（2026-12-16）：判定成功后 ignored.add(key) 必须立即摘卡——
     // 快照刷新滞后/失败时不再留「批准 ok 了还显示待批」的幽灵卡（与草稿/事件同口径）。
     .filter((x) => !ignored.has(x.key));
+  // 2026-12-17 用户令（二次澄清）：授权申请（AgentAuthReq）=**agent 对 agent 的申请**，
+  // 独立判定链，不与 proposal（文档提案）复用同一条链——独立 kind=authreq、独立卡面、
+  // 独立判定函数（approvals.js authreqDecisionApply）；只共用权限审批 tab 的归位。
+  const authReqs = (typeof ctx.store.objects === 'function' ? ctx.store.objects() : [])
+    .filter((o) => o && o.kind === 'AgentAuthReq' && String(o.name || ''))
+    .filter((o) => ['submitted', 'pending', ''].includes(String(o.status || '').toLowerCase()))
+    .filter((o) => !ignored.has('authreq|' + String(o.scope || 'global') + '|' + String(o.name)))
+    .map((o) => ({
+      kind: 'authreq',
+      key: 'authreq|' + String(o.scope || 'global') + '|' + String(o.name),
+      authreq: {
+        scope: o.scope || 'global', name: o.name,
+        title: String(o.title || '').trim() || ('授权申请 · ' + String(o.name)),
+        summary: String(o.summary || ''), status: String(o.status || 'submitted'),
+        applicant: String((o.spec && o.spec.applicant) || o.applicant || ''),
+        grantee: String((o.spec && o.spec.grantee) || o.grantee || ''),
+        permission: String((o.spec && (o.spec.permission || o.spec.permissionKey)) || o.permission || ''),
+        reason: String((o.spec && o.spec.reason) || o.reason || ''),
+        rv: o.resourceVersion != null ? o.resourceVersion : null,
+        content: String(o.content || ''),
+      },
+    }));
   /* #245：后端 inbox 已按 run 现态对账（终态 run 的 ApprovalNeeded 行只报 stale 不进 items）。
    * 前端归档行集直接跟这份权威行集对齐——store 的 runs 只有近期窗口，靠它判「run 是否终态」
    * 对旧 run 必然判不出来（1026/1034/1035 就是这么漏在页面上的）。inbox 不可用时退回旧判据。 */
@@ -277,7 +299,20 @@ export function pendingItems(ctx) {
   const binds = (typeof ctx.store.objects === 'function')
     ? bindItemsOf(ctx.store.objects(), ctx.store.events(), ignored)
     : []; // 旧夹具/降级快照无对象清单=零 bind 卡（诚实缺席，不抛错拖垮整清单）
-  return drafts.concat(runs, props, evs, binds);
+  return drafts.concat(runs, props, authReqs, evs, binds);
+}
+
+/** 待审项 → 决策域（2026-12-17 用户令：权限的 approve 与 workflow 流程的 approve 一定要分开）。
+ *  'permission'=权限审批（proposal/draft——批准=授权写入/内容生效，裁决对象是「这份内容能否落」）；
+ *  'workflow'=工作流决策（run 闸锚/ApprovalNeeded 事件/bind 裁决——批准=推进流程，裁决对象是
+ *  「流程往哪走」）。两域在 #/approvals 拆独立 tab、独立计数，不再混排一张清单。 */
+export function domainOf(it) {
+  if (!it) return '';
+  // 2026-12-17 二次澄清：authreq（AgentAuthReq，agent 对 agent 的授权申请）单独判定链，
+  // 但归位仍在权限审批 tab（批准=授予权限，非流程推进）。
+  if (it.kind === 'authreq' || it.kind === 'proposal' || it.kind === 'draft') return 'permission';
+  if (it.kind === 'run' || it.kind === 'event' || it.kind === 'bind') return 'workflow';
+  return '';
 }
 
 /** 待审项 scope（Service 视角大屏按 scope 收窄——与清单同形，计数口径不另立）。 */
@@ -292,6 +327,7 @@ export function pendingItemScope(it) {
   if (it.kind === 'proposal') return String(it.proposal && it.proposal.scope || 'global');
   if (it.kind === 'event') return String(it.ev && it.ev.scope || '');
   if (it.kind === 'bind') return 'global'; // bind 判决项=WorkflowPlan/global 域（#284）
+  if (it.kind === 'authreq') return String(it.authreq && it.authreq.scope || 'global');
   return '';
 }
 
@@ -439,7 +475,7 @@ export function bindItemsOf(objects, events, ignoredSet) {
 export function proposalFpOf(it) {
   if (!it || it.kind !== 'proposal' || !it.proposal) return '';
   const p = it.proposal;
-  const kind = 'Proposal';
+  const kind = 'Proposal'; // 指纹只对文档提案（proposal）——authreq 独立 kind 天然不入组
   const scope = String(p.scope || 'global');
   // 指纹=同目标（kind/scope）+ 同正文词形（content 原文优先；快照行缺全文=title+summary
   // 兜底——同目标同内容的快照行也能并组）。同一提案被多波派发时对象名随波次漂移
