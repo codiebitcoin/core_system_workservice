@@ -1,30 +1,21 @@
-// chat_task_bridge.go —— default-task v2 chat M2 直达桥（issue #451，cored 装配层）。
-//
-// 链路（ghwatch/watchsrc 装配范式同族——事件进总线同一条主干零旁路）：
-//
-//	① chat 会话任务句式（sessionchat.IsTaskSubmission——R-UX-16 submit-task 判据）→
-//	   sessionchat.Service.ChatTasks（本桥 PublishChatTask）；
-//	② 本桥经 eventpub.Publisher.PublishAs（source=core 服务侧判定——审计事实非 human
-//	   注入）发布 ChatTaskSubmitted：involved=Session/cored/<id>（会话锚——下游链进展锚
-//	   回查会话转录）、dedupKey=chattask:<session>:<hash8>（scheme 行同源）、note 携
-//	   #443 routeRecord（type/tags/system/标题）；
-//	③ 总线 route=workflows/default-task（scheme dispatch ChatTaskSubmitted 行）→ 触发骨架
-//	   既有表驱动受理 → default-task v2 chat-direct 相位序列（无审批闸；安全兜底=
-//	   brakes+写面闸+maxRiskLevel——免的是人工放行不是纪律）。
-//
-// 关断纪律（规则 10 保险机制）：publisher 缺席（--allow-apply 未开）/ scheme 未注册
-// ChatTaskSubmitted ——任一即 PublishChatTask 返回 false，chat 侧回执「通道未接线」诚实
-// 形态（缺口可见，不假装派单）；装配锚 stderr 一条可见。
+// Chat 任务先按当前 Scheme 校验，再由事件总线分发并关联运行回执。
 package main
 
 import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventpub"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionchat"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
 // chatTaskBridge sessionchat → eventpub 桥（sessionchat.ChatTaskPublisher 实现）。
 type chatTaskBridge struct {
+	runs *workflow.RunLog
 	pub  *eventpub.Publisher
 	sch  *scheme.Scheme
 	logf func(string, ...any)
@@ -38,14 +29,8 @@ func newChatTaskBridge(pub *eventpub.Publisher, sch *scheme.Scheme, logf func(st
 		}
 		return nil
 	}
-	if _, err := sch.LookupEventType(sessionchat.ChatTaskEventType); err != nil {
-		if logf != nil {
-			logf("cored: chat 任务直达通道=off（%s 未注册——scheme eventTypes 缺行）", sessionchat.ChatTaskEventType)
-		}
-		return nil
-	}
-	if logf != nil {
-		logf("cored: chat 任务直达通道=on（%s → workflows/default-task chat-direct 序列；无审批闸，安全兜底=brakes+写面闸）", sessionchat.ChatTaskEventType)
+	if _, err := sch.LookupEventType(sessionchat.ChatTaskEventType); err != nil && logf != nil {
+		logf("cored: ChatTaskSubmitted 未注册，等待有效路由配置")
 	}
 	return &chatTaskBridge{pub: pub, sch: sch, logf: logf}
 }
@@ -62,7 +47,7 @@ func (b *chatTaskBridge) PublishChatTask(sessionID, text string) (string, bool) 
 		Involved:  sessionchat.ChatTaskInvolved(sessionID),
 		DedupKey:  dedup,
 		Scope:     "global",
-		Note:      sessionchat.ChatTaskNote(sessionchat.ChatTaskRouteRecord{Title: firstLineOf(text)}, text),
+		Note:      chatTaskPayload(text),
 		SessionID: sessionID,
 	}, sessionchat.ChatTaskSource)
 	if err != nil {
@@ -72,6 +57,65 @@ func (b *chatTaskBridge) PublishChatTask(sessionID, text string) (string, bool) 
 		return "", false
 	}
 	return ev.ID, true
+}
+
+func chatTaskPayload(text string) string {
+	body := workflow.RedactSecrets(strings.TrimSpace(text))
+	return sessionchat.ChatTaskNote(sessionchat.ChatTaskRouteRecord{Title: firstLineOf(body)}, body) + "\n" + body
+}
+
+// Verify the current Scheme at submission time, including after a hot reload.
+// Publishing alone does not prove that the hub accepted a workflow run.
+func (b *chatTaskBridge) SubmitChatTask(ctx context.Context, sessionID, text string) (sessionchat.TaskReceipt, error) {
+	var empty sessionchat.TaskReceipt
+	if b == nil || b.pub == nil || b.sch == nil || b.runs == nil {
+		return empty, errors.New("任务发布服务未启用")
+	}
+	if len(text) > 12<<10 {
+		return empty, errors.New("任务内容超过 12 KiB，请精简后提交")
+	}
+	if _, err := b.sch.LookupEventType(sessionchat.ChatTaskEventType); err != nil {
+		return empty, errors.New("任务未派发，当前 Scheme 缺少 ChatTaskSubmitted 事件")
+	}
+	var target string
+	for _, rule := range b.sch.DispatchRules() {
+		if rule.On == sessionchat.ChatTaskEventType && rule.For == "any" {
+			target, _ = strings.CutPrefix(rule.Dispatch, "workflows/")
+			if target == rule.Dispatch {
+				target = ""
+			}
+			break
+		}
+	}
+	if target == "" || !b.sch.WorkflowInstalled(target, false) {
+		return empty, errors.New("ChatTaskSubmitted 缺少已安装的工作流路由")
+	}
+	involved, key := sessionchat.ChatTaskInvolved(sessionID), sessionchat.ChatTaskDedupKey(sessionID, text)
+	lookup := func() sessionchat.TaskReceipt {
+		id, name, event := b.runs.ChatTaskRun(involved, key)
+		return sessionchat.TaskReceipt{EventID: event, Workflow: name, Run: id}
+	}
+	if prev := lookup(); prev.Run != 0 {
+		return prev, nil
+	}
+	id, ok := b.PublishChatTask(sessionID, text)
+	if !ok {
+		return empty, errors.New("ChatTaskSubmitted 发布失败，请核对事件总线")
+	}
+	timeout, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	tick := time.NewTicker(25 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		if got := lookup(); got.Run != 0 {
+			return got, nil
+		}
+		select {
+		case <-timeout.Done():
+			return sessionchat.TaskReceipt{EventID: id}, nil
+		case <-tick.C:
+		}
+	}
 }
 
 // PublishBugReport sessionchat.BugReportPublisher 实现：chat 缺陷反馈句式发布 BugReport 事件

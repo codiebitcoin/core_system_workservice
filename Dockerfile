@@ -49,13 +49,14 @@ RUN git init . \
   && CGO_ENABLED=0 go build -buildvcs=false -trimpath -o /out/ldap-cli ./cmd/ldap-cli
 
 FROM docker.io/library/debian:bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates nodejs npm ldap-utils openssh-client && rm -rf /var/lib/apt/lists/* && useradd -m -u 10001 cored
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates python3-minimal nodejs npm ldap-utils openssh-client && rm -rf /var/lib/apt/lists/* && useradd -m -u 10001 cored
 # #243：自装模板用命名卷 /data/{docs,ops,scheme}；空卷从镜像目录继承属主，
 # 这里先把目录 chown 给运行用户，clean machine 上页面装完 cored 才能写库/写 scheme。
 RUN mkdir -p /data/docs /data/ops /data/scheme && chown -R cored:cored /data
 COPY --from=build /out/cored /usr/local/bin/cored
 COPY --from=build /out/nodeexecute-ops /usr/local/bin/nodeexecute-ops
 COPY --from=ldap-cli /out/ldap-cli /usr/local/bin/ldap-cli
+COPY connectors/projecttask/delivery.py /opt/cored/projecttask/delivery.py
 COPY --from=web /web/dist /opt/cored/web/dist
 ENV CORED_WEB_DIST=/opt/cored/web/dist
 VOLUME ["/data/docs", "/data/ops", "/data/scheme"]

@@ -12,7 +12,7 @@
 // 口径红线（R-ENG-3 单点收口）：
 //   - 形态判定与事件发布只在 sessionchat 一处；引擎侧不 chat 形态二次判——只消费已注册
 //     事件（route 归 workflow/default-task，触发面既有表驱动零改动）；
-//   - 发布走 publisher 的 PublishAs（source=core——服务侧判定的审计事实，非 human 注入）；
+//   - 发布走 publisher 的 PublishAs（source=system——服务侧判定的审计事实，非 human 注入）；
 //   - 发布器/事件类型缺席=通道关断（回执如实形态可见，不假装已派单——诚实投影）；
 //   - 纯聊天零翻转：判定未命中（非任务句式）照旧调 LLM 回话。
 package sessionchat
@@ -28,8 +28,8 @@ import (
 // 零新类型口径——未注册=发布面拒绝，装配锚可见）。
 const ChatTaskEventType = "ChatTaskSubmitted"
 
-// ChatTaskSource 服务侧判定形态（PublishAs source=core——引擎内部源，非 human 注入）。
-const ChatTaskSource = "core"
+// ChatTaskSource 服务侧判定形态（PublishAs source=system——引擎内部源，非 human 注入）。
+const ChatTaskSource = "system"
 
 // ChatTaskSessionScopePrefix involved 会话锚前缀（与 sessionliveness.SessionScope 同形态：
 // Session/cored/<id>——下游 run 留痕、chat 下游锚读面同源）。
@@ -165,16 +165,6 @@ func firstLineClip(s string, n int) string {
 		return string(r[:n])
 	}
 	return s
-}
-
-// publishChatTask 会话任务提交出口（sessionchat451 通路半边；调用方持 s.mu 锁——
-// appendEvent 与 save 同轮）。p 缺席=通道关断（返回 false，调用方回执「任务通路未接线」
-// 诚实形态，不调 LLM 假装承接）。
-func (s *Service) publishChatTask(sess *Session, text string) (string, bool) {
-	if s.ChatTasks == nil || sess == nil {
-		return "", false
-	}
-	return s.ChatTasks.PublishChatTask(sess.ID, text)
 }
 
 // publishChatBugReport 缺陷反馈提交出口（2026-12-17「chat 可以触发提交 bug」通路半边；
