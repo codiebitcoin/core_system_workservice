@@ -12,6 +12,7 @@ import { chip } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
 import { mapTranscript, nodeKey } from './chat-nodes.js';
 import { nodeHtml } from './chat-views.js';
+import { chatFaces } from '../core/core-faces.js';
 
 export const HEADLESS_PROFILE = 'headless'; // 权限档（tool 白名单闸 headless 档=只读+执行）
 
@@ -89,7 +90,7 @@ export function render(el, ctx) {
       esc(tr('会话锚缺席——从 run 详情的会话 chip 下钻进入。')) + '</div></div>';
     return;
   }
-  const faces = (typeof window !== 'undefined' && window.__CC && window.__CC.chatFaces) || null;
+  const faces = chatFaces(); // 宿主面缺席=core 内置 /v1/chat/* 面兜底（独立部署也读转录）
   const painted = new Set();
   if (faces && typeof faces.transcript !== 'function') {
     if (col) col.innerHTML = '<div class="chat-empty"><div class="chat-empty-sub">' +
