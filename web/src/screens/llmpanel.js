@@ -10,6 +10,7 @@
 import { esc, trunc, relAge } from '../core/format.js';
 import { chip, chipGo, objRoute } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
+import { tabs as kitTabs } from '../ui/kit.js';
 
 /** 快照 kind 词形徽标（judge=批量合判 / inner=内置轻量 agent / service-context=service 派发装配 / service-session=service 会话实录）。 */
 const KIND_CHIP = { judge: 'acc', inner: 'ok', 'service-context': 'warn', 'service-session': 'ok' };
@@ -151,8 +152,8 @@ export function ctxTabHtml(s) {
     (s.degraded ? chip(tr('degraded 降级'), 'warn') : chip(tr('装配完整'), 'ok')) + '</div>' +
     (tagChips || dtChips
       ? '<div class="d-flex gap-2 flex-wrap mb-2">' +
-        (tagChips ? '<span class="small faint">' + esc(tr('tagSig')) + '：</span>' + tagChips : '') +
-        (dtChips ? '<span class="small faint">' + esc(tr('docTypes')) + '：</span>' + dtChips : '') + '</div>'
+        (tagChips ? '<span class="small faint">' + esc(tr('tagSig')) + '</span>' + tagChips : '') +
+        (dtChips ? '<span class="small faint">' + esc(tr('docTypes')) + '</span>' + dtChips : '') + '</div>'
       : '') +
     '<div class="panel-h">' + esc(tr('检索命中锚（chunks+score）')) + '</div>' +
     anchorRows(s.chunks, tr('零命中（诚实空态——不编造装配内容）。')) +
@@ -240,23 +241,35 @@ export function llmPanelHtml(snapshots, opts = {}) {
     { key: 'ctx', label: tr('上下文'), html: ctxTabHtml(s) },
     { key: 'refs', label: tr('Refs'), html: refsTabHtml(s, declared) },
   ];
-  const tabBtns = tabs.map((tb, i) => '<button type="button" class="btn ' + (i === 0 ? 'btn-primary' : 'btn-ghost') +
-    ' sm" data-llm-tab="' + tb.key + '" aria-pressed="' + (i === 0) + '">' + esc(tb.label) + '</button>').join(' ');
+  const tabBtns = kitTabs(
+    tabs.map((tb, i) => ({ id: tb.key, label: tb.label,
+      attrs: 'data-llm-tab="' + tb.key + '" aria-pressed="' + (i === 0) + '"' })),
+    tabs[0] && tabs[0].key
+  );
   return '<div data-llm-panel data-llm-cur="' + cur + '">' +
     '<div class="d-flex gap-2 flex-wrap align-items-center mb-2"><span class="small faint">' +
-    esc(tr('调用快照') + ' ' + list.length + tr(' 次') + '：</span>') + rows + '</div>' +
+    esc(tr('调用快照') + ' ' + list.length + tr(' 次') + '：') + '</span>' + rows + '</div>' +
     '<div class="d-flex gap-2 flex-wrap mb-2">' + tabBtns + '</div>' +
     '<div data-llm-body>' + tabs[0].html + '</div></div>';
 }
 
-/** 面板事件接线（runScreen 抽屉内单点）：快照切换/三 tab 切换/复制——DOM 直绑不走全仓委托。 */
+/** 面板事件接线（runScreen 抽屉内单点）：快照切换/三 tab 切换/复制——DOM 直绑不走全仓委托。
+ * 状态持久化（2026-12-17 用户实测修复）：run 详情事件轮询会整抽屉重渲染并重新 bind——
+ * 状态锁 [run节点键 → {cur,tab}]，重 bind 时恢复（否则点开「上下文」又被打回 Prompt）。 */
+const LLM_PANEL_STATE = new Map();
 export function bindLLMPanel(scopeEl, snapshots, opts = {}) {
   if (!scopeEl) return;
   const panel = scopeEl.querySelector('[data-llm-panel]');
   if (!panel) return;
   const list = normalizeLLMSnapshots(snapshots);
   if (!list.length) return;
-  const state = { cur: Math.min(Math.max(Number(opts.index) || 0, 0), list.length - 1), tab: 'prompt' };
+  const stateKey = panel.dataset.runLlm || opts.key || '';
+  const prev = stateKey ? LLM_PANEL_STATE.get(stateKey) : null;
+  const state = {
+    cur: Math.min(Math.max(Number(opts.index) || 0, 0), list.length - 1),
+    tab: 'prompt',
+    ...(prev ? { cur: Math.min(prev.cur, list.length - 1), tab: prev.tab } : {}),
+  };
   const declared = Array.isArray(opts.declaredRefs) ? opts.declaredRefs : [];
   const bodyOf = () => {
     const s = list[state.cur];
@@ -270,6 +283,10 @@ export function bindLLMPanel(scopeEl, snapshots, opts = {}) {
   };
   const paint = () => {
     panel.setAttribute('data-llm-cur', state.cur);
+    if (stateKey) {
+      if (LLM_PANEL_STATE.size > 80) LLM_PANEL_STATE.clear();
+      LLM_PANEL_STATE.set(stateKey, { cur: state.cur, tab: state.tab });
+    }
     panel.querySelectorAll('[data-llm-snap]').forEach((b) => {
       const on = Number(b.getAttribute('data-llm-snap')) === state.cur;
       b.className = 'btn ' + (on ? 'btn-primary' : 'btn-ghost') + ' sm';
@@ -277,7 +294,7 @@ export function bindLLMPanel(scopeEl, snapshots, opts = {}) {
     });
     panel.querySelectorAll('[data-llm-tab]').forEach((b) => {
       const on = b.getAttribute('data-llm-tab') === state.tab;
-      b.className = 'btn ' + (on ? 'btn-primary' : 'btn-ghost') + ' sm';
+      b.className = 'kit-tab' + (on ? ' on' : '');
       b.setAttribute('aria-pressed', on);
     });
     const body = panel.querySelector('[data-llm-body]');
