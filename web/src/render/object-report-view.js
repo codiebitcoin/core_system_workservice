@@ -27,7 +27,7 @@ ADAPTER_VIEWS.set('default', (payload) => {
   if (mime.indexOf('json') >= 0) {
     let pretty = body;
     try { pretty = JSON.stringify(JSON.parse(body), null, 2); } catch { /* 原样 */ }
-    return '<pre class="mono small" style="white-space:pre-wrap">' + esc(pretty) + '</pre>';
+    return '<pre class="mono small pre-wrap" >' + esc(pretty) + '</pre>';
   }
   if (mime.indexOf('html') >= 0) {
     return reportMarkdown('```html\n（html 输出请用「原始输出」打开）\n```');
@@ -52,9 +52,9 @@ export function assetGalleryHtml(assets) {
   const imgs = list.map((a) => {
     const src = assetSrc(a && a.uri);
     if (!src) return '';
-    return '<figure class="ra-shot" style="margin:8px 0">' +
-      '<img loading="lazy" src="' + esc(src) + '" alt="' + esc(String((a && a.name) || 'screenshot')) +
-      '" style="max-width:100%;border:1px solid var(--bd,#ddd);border-radius:6px" />' +
+    return '<figure class="ra-shot my-2" >' +
+      '<img class="kit-report-img" loading="lazy" src="' + esc(src) + '" alt="' + esc(String((a && a.name) || 'screenshot')) +
+      '"  />' +
       '<figcaption class="small faint mono">' + esc(String((a && a.name) || '')) + '</figcaption></figure>';
   }).filter(Boolean).join('');
   if (!imgs) return '';
@@ -69,7 +69,7 @@ function pageAuditHtml(payload, opts) {
     const changed = Number(diffFrom.changed || 0);
     const summary = diffFrom.summary || {};
     const p0 = Array.isArray(summary.p0) ? summary.p0 : null;
-    diffHtml = '<div class="chip ' + (changed ? 'warn' : 'ok') + '" style="margin:4px 0">' +
+    diffHtml = '<div class="chip ' + (changed ? 'warn' : 'ok') + ' my-1" >' +
       esc(tr('对比上一版')) + '：' + esc(String((diffFrom.against && diffFrom.against.run) != null ? '#' + String(diffFrom.against.run) : tr('上一版'))) +
       ' · ' + esc(changed ? (changed + tr(' 页有变化')) : tr('逐页无变化')) +
       (p0 ? ' · P0 ' + esc(String(p0[0])) + '→' + esc(String(p0[1])) : '') + '</div>';

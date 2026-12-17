@@ -628,3 +628,14 @@ body:has(> [data-core-console]) { margin: 0; }
 .cc-app .p-25 { padding: var(--sp-25); }
 .cc-app .kit-px-14 { padding-inline: 14px; }
 .cc-app .kit-py-10 { padding-block: 10px; }
+
+/* src/core+render+main 迁移承接（2026-12-17 全局清零批） */
+.cc-app .pre-wrap { white-space: pre-wrap; }
+.cc-app .break-word { word-break: break-word; }
+.cc-app .mt-15b { margin-block-start: var(--sp-15); }
+.cc-app .mt-25b { margin-block-start: var(--sp-25); }
+.cc-app .kit-chiplet { display: inline-block; padding: 2px 7px; line-height: 1; font-size: 12px; }
+.cc-app .kit-md-edit { width: 100%; font-size: 12px; line-height: 1.5; resize: vertical; white-space: pre; max-height: 320px; }
+.cc-app .kit-report-img { max-width: 100%; border: 1px solid var(--border); border-radius: 6px; }
+.cc-app .my-2 { margin-block: var(--sp-2); }
+.cc-app .my-1 { margin-block: var(--sp-1); }

@@ -56,7 +56,7 @@ test('枚举序号 / 分号 / 引用串 / 长行兜底', () => {
 
 test('#144 结果注记渲染：逐行 div + pre-wrap + XSS 转义 + 零「建议分行」提示', () => {
   const html = resultNoteHtml('提交完成；验证通过；<img src=x onerror=alert(1)>');
-  assert.match(html, /white-space:pre-wrap/);
+  assert.match(html, /pre-wrap/);
   assert.match(html, /class="w7-line"/);
   assert.ok(!html.includes('<img'), '原文必须转义');
   assert.ok(html.includes('&lt;img'), '原文字符保真转义');

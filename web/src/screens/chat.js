@@ -25,7 +25,7 @@ import { openRefDetail } from './ref-detail.js';
 import { paintStageTabs, refreshStageTabs } from './chat-stage.js';
 import { stageComposerOf } from './session-stages.js';
 import {
-  editTargetFromWindow, stagedEditTargetOf, editPaneButtonsHtml, wireEditPanes, setChatView, applySchemeValues, loadEditDoc, paintApply, openSchemeModal, openApplyView,
+  editTargetFromWindow, stagedEditTargetOf, editPaneButtonsHtml, wireEditPanes, installPromptFromSession, prefillInstallPrompt, setChatView, applySchemeValues, loadEditDoc, paintApply, openSchemeModal, openApplyView,
 } from './chat-apply.js';
 import {
   refreshSessions, refreshTranscript, bindRetry, doSend, doStop,
@@ -557,13 +557,7 @@ function dialogScreen(el, ctx) {
   // ③ 编辑会话目标：宿主注入（多别名）或 Scheme 组件一次性投递（sessionStorage 读完即清）；缺席=普通会话。
   CHAT.editTarget = editTargetFromWindow(typeof window !== 'undefined' ? window : null) || stagedEditTargetOf();
   el.innerHTML = screenShell(can, CHAT.readOnly, CHAT.editTarget, CHAT.sessionId);
-  // install 引导预填（workflow-management「连接 GitHub」→ chat install 会话）：composer 填
-  // 引导首条词，用户点发送即开始 install 流程；模式由 ChatScheme 内置 install 承载。
-  if (CHAT.installPrompt) {
-    const pre = el.querySelector('[data-cc-text]');
-    if (pre) pre.value = String(CHAT.installPrompt);
-    CHAT.installPrompt = '';
-  }
+  if (CHAT.installPrompt) { prefillInstallPrompt(el, CHAT.installPrompt); CHAT.installPrompt = ''; }
   mountContextRail(el);
   el.classList.add('route-chat');
   el.classList.remove('route-chat-list');
@@ -783,16 +777,7 @@ export function render(el, ctx) {
   const paramKey = 'session/' + rawId;
   const fresh = LAST.route !== String(ctx.route || '') || LAST.paramKey !== paramKey || LAST.locale !== getLocale();
   LAST.route = String(ctx.route || ''); LAST.paramKey = paramKey; LAST.locale = getLocale();
-  // install 引导（workflow-management「连接 GitHub」入口）：#/session/:id?mode=install&prompt=<encoded>
-  // ——router 剥 query 但 hash 原串可读；装配=预填 composer 首条引导词（install 模式 prompt）。
-  try {
-    const q = String(globalThis.location?.hash || '').split('?')[1] || '';
-    const qp = new URLSearchParams(q);
-    if (qp.get('mode') === 'install' && qp.get('prompt')) {
-      CHAT.installPrompt = qp.get('prompt');
-      history.replaceState(null, '', location.pathname + location.search + '#/session/' + rawId);
-    }
-  } catch { /* query 解析失败=无引导，普通会话 */ }
+  CHAT.installPrompt = installPromptFromSession(rawId);
   if (fresh) {
     CHAT.sessionId = rawId; // #/session/:id 与 #/chat/<uuid> 同归详情
     CHAT.readOnly = false; // 先按进行中渲染；清单到账后 applySessionLife 权威复核归档态

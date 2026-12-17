@@ -21,7 +21,7 @@ export function loadRace(p, ms) {
 /** 加载失败/超时占位（纯函数）：显式原因 + 重试按钮（retryKey 由调用方接线）。 */
 export function loadRetryHtml(word, retryKey) {
   return '<div class="chat-load-guard"><div class="small faint">' + esc(String(word || '')) + '</div>' +
-    '<button type="button" class="btn btn-secondary sm" style="margin-top:6px" data-cc-retry="' +
+    '<button type="button" class="btn btn-secondary sm mt-15"  data-cc-retry="' +
     esc(String(retryKey || '')) + '">' + esc(tr('重试')) + '</button></div>';
 }
 

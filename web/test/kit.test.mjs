@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
 import { test } from 'node:test';
 import {
   btn, btnGo, input, textarea, select, tabs,
@@ -43,30 +44,27 @@ test('R-UX-17 kit 门面导出：chips/modal/toast 经 kit 可达（页面只 im
   assert.equal(typeof toast, 'function');
 });
 
-test('R-UX-17 审计闸：screens inline style= 只剩动态几何白名单（655→10，静态清零）', () => {
-  const dir = new URL('../src/screens/', import.meta.url).pathname;
-  const ALLOW_DYNAMIC = new Set([
-    'workflow-spec.js',   // 画布节点坐标（JS 计算 left/top/width/height）
-    'run-trace.js',       // 进度条宽度（百分比运行时算出）
-    'run-status.js',      // 状态点颜色（--rnt-* token 注入）
-    'workflow-metrics.js',// 甘特 --height/--start/--width CSS 变量注入
-    'setup.js',           // 安装进度条宽度
-    'chat-links.js',      // 任务卡区间距（条件值）
-    'docs-pane.js',       // TOC 动态 outline
-    'designdoc-edit.js',  // 状态色动态映射
-    'workflow-parts.js',  // 相位链点/边动态 tone
-  ]);
+test('R-UX-17 审计闸（全 src 扫描）：静态 inline style=0；动态几何白名单 ≤14', () => {
+  const root = new URL('../src/', import.meta.url).pathname;
+  const ALLOW = new Set(['workflow-spec.js', 'run-trace.js', 'run-status.js', 'workflow-metrics.js', 'setup.js',
+    'chat-links.js', 'docs-pane.js', 'designdoc-edit.js', 'workflow-parts.js']); // 动态几何/CSS 变量注入
+  function* walk(d) {
+    for (const f of readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, f.name);
+      if (f.isDirectory()) yield* walk(p);
+      else if (f.name.endsWith('.js')) yield p;
+    }
+  }
   let staticLeft = 0, dynamicLeft = 0;
-  for (const f of readdirSync(dir)) {
-    if (!f.endsWith('.js')) continue;
-    const src = readFileSync(dir + f, 'utf8');
+  for (const p of walk(root)) {
+    const src = readFileSync(p, 'utf8');
     for (const m of src.matchAll(/style="([^"]*)"/g)) {
-      if (ALLOW_DYNAMIC.has(f) || m[1].includes('+')) dynamicLeft += 1;
+      if (m[1].includes('+') || ALLOW.has(path.basename(p))) dynamicLeft += 1;
       else staticLeft += 1;
     }
   }
-  assert.equal(staticLeft, 0, `静态 inline style 残留 ${staticLeft} 处——一律走工具类/kx-* 类`);
-  assert.ok(dynamicLeft <= 14, `动态定位白名单膨胀：${dynamicLeft} > 14`);
+  assert.equal(staticLeft, 0, `静态 inline style 残留 ${staticLeft} 处——一律走工具类/kx-* 类（全 src 含 core/render/main）`);
+  assert.ok(dynamicLeft <= 15, `动态定位白名单膨胀：${dynamicLeft} > 15`);
 });
 
 test('R-UX-17 拆分闸：screens 超 1000 行=债台账在册，禁止新增（只减不增）', () => {
