@@ -17,7 +17,7 @@ export { sessionTargetOf }; // #16 会话词形路由共享入口（tasks.js 同
 import { loadYaml, renderMarkdown, rawDisclosure, splitFrontmatter, yamlTextView, yamlToCards, dumpYaml } from '../render/md.js';
 import { paintMetaHeader, isGitAddressedRef } from '../render/meta-header.js';
 import { htmlModal, confirmModal } from './modal.js';
-import { mountSchemeView, flattenSchemeFields } from './settings-scheme-view.js';
+import { mountSchemeView, flattenSchemeFields, editEntryHtml, wireChatEditEntry } from './settings-scheme-view.js';
 import { chatFaces } from '../core/core-faces.js';
 import { openDocChat, extractYamlBlock, extractDocBlock, buildEditPrompt, buildDocEditPrompt, transcriptRows, rowsHtmlOf as chatRowsHtml } from './doc-chat.js';
 import { diffLines, renderDiff, hunksOf } from '../render/diff.js';
@@ -2188,14 +2188,10 @@ export function objEditScreenHtml(ref, content, edit, session, relatedHtml, brie
   const o = ref || {};
   const agent = o.kind === "Agent";
   const editing = edit.editable && !viewing;
-  const editLink = viewing && edit.editable ? '<a class="btn btn-primary sm" data-object-edit href="#/' +
-    esc(listRoute(objRoute(o.kind, o.scope, o.name) + '/edit', { from: editFrom || returnTo })) + '">' + esc(tr('编辑')) + '</a>' : '';
-  /* 2026-12-17 用户裁决：详情页「在会话中编辑」——跳 chat edit-doc 模式（sessionStorage 一次性投递）。 */
-  const chatEditBtn = viewing && edit.editable && o.kind && o.name
-    ? '<button type="button" class="btn btn-secondary sm" data-obj-chat-edit=\'' +
-      esc(JSON.stringify({ kind: o.kind, scope: o.scope || 'global', name: o.name, path: o.name, label: [o.kind, o.scope || 'global', o.name].join('/') })) +
-      '\'>' + esc(tr('在会话中编辑')) + '</button>'
-    : '';
+  /* 2026-12-17 用户裁决：「编辑」默认=chat 对话编辑（三段式），表单编辑器降级「表单编辑」。 */
+  const editHref = listRoute(objRoute(o.kind, o.scope, o.name) + '/edit', { from: editFrom || returnTo });
+  const editLink = viewing && edit.editable ? editEntryHtml(o) : '';
+
   const backLabel = viewing ? '返回清单' : '返回';
   const doc = objectDocumentOf(content, o.presentation || isMarkdownDoc(o.kind, o.name));
   const title = objectTitleOf(doc, o.name);
@@ -2207,13 +2203,13 @@ export function objEditScreenHtml(ref, content, edit, session, relatedHtml, brie
     : '';
   // #190 enabled 物理开关：Workflow 等带 spec.enabled 的声明在头行出开关（点按=翻转草稿，走 Apply 生效）
   const tg = enabledToggleModelOf(content);
-  const enabledBtn = (editing && tg.has)
+  const enabledBtn = (tg.has && edit.editable) // 2026-12-17 裁决：enable/disable 上提详情最外层（只读对象不出开关）
     ? '<button type="button" class="btn btn-chip sm" data-objs-enabled="' + tg.value + '" title="' +
       esc(tr('点按翻转 enabled——生成草稿，确认 Apply 后生效')) + '">' + esc(tr('Enabled ') + (tg.value ? tr('开') : tr('关'))) + '</button>'
     : '';
   const body = '<section class="workspace-surface object-document" data-object-document>' +
     '<header class="workspace-section-heading"><h2>' + esc(tr('正文')) + '</h2>' +
-    '<div class="workspace-row-actions">' + designButton + editLink + chatEditBtn + '</div></header>' +
+    '<div class="workspace-row-actions">' + designButton + editLink + '</div></header>' +
     '<div class="workspace-document"><div data-meta-header-slot></div>' + (briefHtml || '') +
     '<div data-object-presentation="' + esc(o.presentation || 'fields') + '">' +
     objectDocumentHtml(doc, o.kind === 'Doc' ? documentRefRenderer(o) : undefined) + '</div></div></section>';
@@ -2592,17 +2588,7 @@ export async function renderEditor(el, ctx, ref) {
   designBtn?.addEventListener('click', () => void openRunConfigPreview(ctx, designBtn));
   const delBtn = el.querySelector('[data-obj-delete]');
   if (delBtn) delBtn.addEventListener('click', () => deleteCurrentObject(el, ctx, ref));
-  /* 「在会话中编辑」：sessionStorage 一次性投递目标 → #/chat（chat.js stagedEditTargetOf 读）。 */
-  const chatEditBtn2 = el.querySelector('[data-obj-chat-edit]');
-  if (chatEditBtn2) chatEditBtn2.addEventListener('click', () => {
-    try {
-      const target = JSON.parse(chatEditBtn2.getAttribute('data-obj-chat-edit') || 'null');
-      if (target && typeof sessionStorage !== 'undefined') {
-        sessionStorage.setItem('__CC_CHAT_EDIT_TARGET__', JSON.stringify(target));
-        if (typeof location !== 'undefined') location.hash = '#/chat';
-      }
-    } catch { /* 目标损坏=不动 */ }
-  });
+  wireChatEditEntry(el); // 「编辑」=chat 对话编辑（单源接线——objects/tags/任意屏同链）
   paintMetaHeader(el.querySelector('[data-meta-header-slot]'), ctx, ref, content);
   hydrateKindRegs(el, ctx);
   hydrateTrace(el, ctx, ref);

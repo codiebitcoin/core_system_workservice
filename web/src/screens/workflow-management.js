@@ -2,6 +2,7 @@ import { wireWorkflowBindings, workflowBindingsHtml } from './workflow-bindings.
 import { chatFaces } from '../core/core-faces.js';
 import { esc, trunc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
+import { editEntryHtml, wireChatEditEntry } from './settings-scheme-view.js';
 import { listRoute } from '../core/paged-list.js';
 import { chip, emptyBox, objRoute } from '../render/chips.js';
 import { dumpYaml, loadYaml, rawDisclosure, splitFrontmatter, yamlLayeredHtml } from '../render/md.js';
@@ -50,10 +51,10 @@ function stateChip(row) {
 function actions(row, from, index) {
   if (!row.stored) {
     // 内置声明未落对象库时仍保留 Scheme 编辑入口（只读的是文档/代码，Scheme 可编辑设置动态性）。
-    return link(listRoute(objRoute('Workflow', row.scope, row.name) + '/edit', { from }), '编辑 Scheme');
+    return editEntryHtml({ kind: 'Workflow', scope: row.scope, name: row.name });
   }
   const canDelete = wfDeleteGuardOf(row).deletable;
-  return link(listRoute(objRoute('Workflow', row.scope, row.name) + '/edit', { from }), '编辑') +
+  return editEntryHtml({ kind: 'Workflow', scope: row.scope, name: row.name }) +
     '<button type="button" class="btn btn-chip sm" data-wfm-action="toggle" data-wfm-index="' + index + '">' +
     esc(tr(row.enabled ? '停用' : '启用')) + '</button>' +
     (canDelete ? '<button type="button" class="btn btn-ghost sm workspace-delete" data-wfm-action="delete" data-wfm-index="' +

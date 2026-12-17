@@ -639,3 +639,10 @@ body:has(> [data-core-console]) { margin: 0; }
 .cc-app .kit-report-img { max-width: 100%; border: 1px solid var(--border); border-radius: 6px; }
 .cc-app .my-2 { margin-block: var(--sp-2); }
 .cc-app .my-1 { margin-block: var(--sp-1); }
+
+/* 外链与截图卡（md.js renderer 扩展——「页面打开」+ agent 界面截图展示） */
+.cc-app .md-link-ext { color: var(--ds-link); }
+.cc-app .md-link-ext .md-link-ext-ico { font-size: 0.85em; margin-inline-start: 2px; color: var(--text-3); }
+.cc-app .md-img-card { margin: 10px 0; max-width: 100%; }
+.cc-app .md-img-card img { max-width: 100%; height: auto; display: block; border: 1px solid var(--border); border-radius: var(--rad-sm); }
+.cc-app .md-img-card figcaption { margin-top: 4px; font-size: var(--fs-micro); color: var(--text-3); }

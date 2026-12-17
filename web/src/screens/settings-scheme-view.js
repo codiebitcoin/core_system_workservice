@@ -80,7 +80,7 @@ function groupFields(rows) {
 
 /** 「在 chat 编辑文档」动作目标：ref → {kind,scope,name}；编造不出真 kind 即不画编辑钮。 */
 export function schemeEditTargetOf(ref) {
-  const m = String(ref || '').match(/^([A-Z][A-Za-z0-9]+)\/([a-z0-9][a-z0-9-]*)\/([A-Za-z0-9][A-Za-z0-9._-]*)$/);
+  const m = String(ref || '').match(/^([A-Z][A-Za-z0-9]+)\/([A-Za-z0-9][A-Za-z0-9._/-]*)\/([A-Za-z0-9][A-Za-z0-9._-]*)$/);
   return m ? { kind: m[1], scope: m[2], name: m[3], path: m[3], label: String(ref) } : null;
 }
 
@@ -175,3 +175,36 @@ export function showSettingsScheme(options) {
 export function schemeDetailsHtml(options = {}) {
   return schemeViewHtml(options);
 }
+
+/** [data-obj-chat-edit] 统一接线：sessionStorage 一次性投递 → #/chat（edit-doc 三段式）。
+ * 任何屏（objects/tags/清单行…）的 chat 编辑钮都走这里——零散落实现。 */
+export function wireChatEditEntry(root) {
+  if (!root || root.__ccChatEditWired) return;
+  root.__ccChatEditWired = true;
+  root.addEventListener('click', (ev) => {
+    const b = ev.target && ev.target.closest ? ev.target.closest('[data-obj-chat-edit]') : null;
+    if (!b || !root.contains(b)) return;
+    try {
+      const target = JSON.parse(b.getAttribute('data-obj-chat-edit') || 'null');
+      if (target && typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem('__CC_CHAT_EDIT_TARGET__', JSON.stringify(target));
+        if (typeof location !== 'undefined') location.hash = '#/chat';
+      }
+    } catch { /* 目标损坏=不动 */ }
+  });
+}
+
+/** 「编辑」入口单源（2026-12-17 用户裁决：默认所有文档/scheme 编辑走 chat 对话界面）：
+ * 主钮=编辑（data-obj-chat-edit 词形，staged 一次性投递 → #/chat edit-doc 三段式；
+ * Apply 前 scheme validate 必经——服务端 apply 准入即 scheme 校验，错误逐字段回显）；
+ * 降级钮=表单编辑（原 /edit 路由，btn-ghost）。 */
+export function editEntryHtml(ref) {
+  const t = schemeEditTargetOf([ref.kind, ref.scope || 'global', ref.name].join('/'));
+  if (!t) return '';
+  /* 2026-12-17 再裁决：唯一「编辑」=chat 对话编辑（独立 /edit 表单页已删——编辑统一会话内）；
+   * Apply 前 scheme validate 必经（服务端 apply 准入即校验，错误逐项回显）。 */
+  return '<button type="button" class="btn btn-primary sm" data-obj-chat-edit=\'' +
+    esc(JSON.stringify({ kind: ref.kind, scope: ref.scope || 'global', name: ref.name, path: ref.name, label: [ref.kind, ref.scope || 'global', ref.name].join('/') })) +
+    '\' title="' + esc(tr('编辑（chat 对话修改；保存=Apply，scheme validate 必经）')) + '">' + esc(tr('编辑')) + '</button>';
+}
+

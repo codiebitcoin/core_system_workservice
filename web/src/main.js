@@ -39,6 +39,7 @@ import { BRAND } from './core/brand.js';
 import { ATTENTION_OBJECT_ROUTE, objectBrowseRoute, tagRoute } from './core/object-browse-route.js';
 import { SETTINGS_SECTIONS, settingsSectionOf } from './core/settings-sections.js';
 import { parseAgentTerminalLocation } from './core/agent-terminal-route.js';
+import { wireChatEditEntry } from './screens/settings-scheme-view.js';
 import { versionInfo, normalizeVersionPayload, mergeVersion, versionDrift, versionLabel, fullVersionString } from './core/build-version.js';
 
 async function loadStyledScreen(screen, stylesheet) {
@@ -728,6 +729,7 @@ async function hydrateDocs() {
 
 export function mount(root, opts = {}) {
   if (!root) return null;
+  wireChatEditEntry(root); // 「编辑」=chat 对话编辑（R-UX-18 全局委托——任意屏注入的钮都接）
   root.classList.add('cc-app');
   const terminalRoute = parseAgentTerminalLocation((opts.location || root.ownerDocument.defaultView?.location)?.search);
   if (terminalRoute) {
@@ -1023,7 +1025,6 @@ export function mount(root, opts = {}) {
     .route('obj', lazyScreen('objects'))
     .route('obj/:kind', lazyScreen('objects'))
     .route('obj/:kind/:scope/:name', lazyScreen('objects'))
-    .route('obj/:kind/:scope/:name/edit', lazyScreen('objects', 'renderEdit'))
     .route('secrets', lazyScreen('secrets'))
     .route('work-traces', lazyScreen('workTraces'))
     .route('agent-design', lazyScreen('schemeDesign'))
