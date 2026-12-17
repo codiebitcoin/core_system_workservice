@@ -148,6 +148,10 @@ export function parseSessionLog(yamlText, ref) {
     transcript: String(spec.transcript || ''),
     raw: String(spec.raw || ''),
     transcriptNote: String(spec.transcriptNote || '').trim(),
+    // briefing 留档（#353——会话输入卡数据源）：结构化字段随行透传（parseSessionTurns 转
+    // 轮次呈现，2026-12-17 用户实证「会话输入未捕获正文」修复）。
+    briefing: spec.briefing && typeof spec.briefing === 'object' ? spec.briefing : null,
+    contextPackText: String(spec.contextPackText || ''),
     attachments: Array.isArray(spec.attachments) ? spec.attachments : [],
     hasStructuredRefs: !!rawRefs,
     runTitle,

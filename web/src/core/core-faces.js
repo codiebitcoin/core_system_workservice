@@ -11,7 +11,7 @@
 import { listQuery } from './paged-list.js';
 
 /** 同源请求（console 与 cored 同源；宿主场景由 __CC.chatFaces 先命中，不会走这里）。 */
-async function request(path, method = 'GET', body, signal) {
+export async function request(path, method = 'GET', body, signal) {
   try {
     const form = typeof FormData !== 'undefined' && body instanceof FormData;
     const res = await fetch(path, {

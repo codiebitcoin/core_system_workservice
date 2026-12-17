@@ -90,20 +90,45 @@ export function render(el, ctx) {
     return;
   }
   const faces = (typeof window !== 'undefined' && window.__CC && window.__CC.chatFaces) || null;
-  if (!faces || typeof faces.transcript !== 'function') {
+  const painted = new Set();
+  if (faces && typeof faces.transcript !== 'function') {
     if (col) col.innerHTML = '<div class="chat-empty"><div class="chat-empty-sub">' +
       esc(tr('转录功能本版未接入。')) + '</div></div>';
     return;
   }
-  const painted = new Set();
+  // 2026-12-17 用户实证「Agent 会话点进去看不到 session」：dsh service 会话（developer-system
+  // 等）不是 sessionchat chat 会话——/v1/chat/sessions 404。回落查 SessionLog 原始归档
+  // （session-raw-<锚>/run 页 rawSessions 卡同源），转录渲染零分叉。
+  const paintFromSessionLog = async (docName) => {
+    try {
+      const { request } = await import('../core/core-faces.js');
+      const r = await request('/v1/objects/SessionLog/global/' + encodeURIComponent(docName));
+      if (!col || !col.isConnected) return;
+      const content = (r && r.status === 200 && r.data && r.data.content) || '';
+      if (!content) {
+        col.innerHTML = '<div class="chat-empty"><div class="chat-empty-sub">' +
+          esc(tr('该执行会话暂无转录——不编造对话。')) + '</div></div>';
+        return;
+      }
+      const { parseSessionTurns, sessionLogTurnsHtml } = await import('./session-transcript.js');
+      const parsed = parseSessionTurns({ raw: content });
+      col.innerHTML = sessionLogTurnsHtml(parsed, { raw: content });
+    } catch {
+      if (col && col.isConnected) col.innerHTML = '<div class="chat-empty"><div class="chat-empty-sub">' +
+        esc(tr('原始会话归档暂不可读。')) + '</div></div>';
+    }
+  };
   faces.transcript(sid, 200).then((r) => {
-    if (!col || !col.isConnected) return; // 路由已切走=丢弃注水（与 chat.js 同 stamp 口径）
+    if (!col || !col.isConnected) return;
     const events = (r && r.status === 200 && r.data && Array.isArray(r.data.events)) ? r.data.events : [];
     const out = renderHeadlessTranscript(events, painted);
-    col.innerHTML = out.html || '<div class="chat-empty"><div class="chat-empty-sub">' +
-      esc(tr('该执行会话暂无转录——不编造对话。')) + '</div></div>';
+    if (out.html) {
+      col.innerHTML = out.html;
+      return;
+    }
+    // chat 会话 404/空=非 sessionchat 会话（dsh 执行体）→ SessionLog 原始归档回落。
+    void paintFromSessionLog('session-raw-' + sid);
   }).catch(() => {
-    if (col && col.isConnected) col.innerHTML = '<div class="chat-empty"><div class="chat-empty-sub">' +
-      esc(tr('转录内容暂不可读。')) + '</div></div>';
+    if (col && col.isConnected) void paintFromSessionLog('session-raw-' + sid);
   });
 }

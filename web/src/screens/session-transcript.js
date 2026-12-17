@@ -147,6 +147,21 @@ export function parseSessionTurns(model) {
     return { turns: turns.map((turn) => turn.role === 'user' ? userTurn(turn) : turn),
       uncaptured: false, uncapturedReason: '', sessionMeta };
   }
+  // 2026-12-17 用户实证（run761「会话输入」未捕获正文）：briefing 留档（spec.briefing/
+  // contextPackText，#353）无 prompt/transcript 词形——结构化字段转轮次呈现，不再「未捕获」。
+  const briefing = m.briefing && typeof m.briefing === 'object' ? m.briefing : null;
+  if (briefing) {
+    const bTurns = [];
+    if (normalize(briefing.identity)) bTurns.push({ role: 'system', text: '【身份】\n' + briefing.identity });
+    if (normalize(briefing.issue)) bTurns.push({ role: 'user', text: normalize(briefing.issue) });
+    if (normalize(briefing.job)) bTurns.push({ role: 'user', text: '【任务】\n' + briefing.job });
+    if (normalize(briefing.prompt)) bTurns.push({ role: 'user', text: normalize(briefing.prompt) });
+    const cp = normalize(m.contextPackText);
+    if (cp) bTurns.push({ role: 'output', text: cp });
+    if (bTurns.length) {
+      return { turns: bTurns, uncaptured: false, uncapturedReason: '', sessionMeta };
+    }
+  }
   const sid = String(m.sessionId || '').trim();
   const reason = sid.startsWith('pid:')
     ? tr('transcript 未捕获（原因：会话锚 ') + sid + tr(' 仅记录进程元数据，未捕获对话正文）')
