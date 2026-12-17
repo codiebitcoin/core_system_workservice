@@ -80,6 +80,70 @@ const agentCLISuspendTimeout = 20 * time.Minute
 // service/ops/inner 闸同口径）。
 const agentCLIMaxRetries = 1
 
+// Only an explicit, command-free model proxy failure is safe to retry early.
+// A failed invocation without a fresh receipt still follows the normal timeout.
+func agentCLIProxyRetryDue(run *RunRecord, now time.Time) bool {
+	if len(run.History) == 0 || !agentCLIAttemptFailed(run.History, run.Phase) {
+		return false
+	}
+	var failedAt time.Time
+	for i := len(run.History) - 1; i >= 0; i-- {
+		h := run.History[i]
+		if h.To != run.Phase {
+			continue
+		}
+		if h.On == EdgeAgentCLIError && failedAt.IsZero() {
+			var err error
+			failedAt, err = time.Parse(time.RFC3339Nano, h.At)
+			if err != nil || now.Sub(failedAt) < 30*time.Second {
+				return false
+			}
+		}
+		if h.On != EdgeAgentCLISpawn && h.On != EdgeAgentCLIRetry {
+			continue
+		}
+		start, err := time.Parse(time.RFC3339Nano, h.At)
+		node, ok := agentCLINodeOf(run.Nodes, run.Phase)
+		if err != nil || !ok {
+			return false
+		}
+		for j := len(run.NodeArtifacts) - 1; j >= 0; j-- {
+			a := run.NodeArtifacts[j]
+			if a.Kind != "AgentSessionReceipt" || a.Node != node.Name || a.Phase != run.Phase {
+				continue
+			}
+			at, err := time.Parse(time.RFC3339Nano, a.At)
+			if err != nil || at.Before(start) || at.After(failedAt) {
+				return false
+			}
+			return transientModelFailure(a.Summary)
+		}
+		return false
+	}
+	return false
+}
+
+func transientModelFailure(raw string) bool {
+	var r struct {
+		Status, Summary, SessionID, Decision string
+		SuccessfulCommands                   *int
+		Steps                                []struct{ Type string }
+		StepsOmitted                         int
+		Delivery                             json.RawMessage
+	}
+	if json.Unmarshal([]byte(raw), &r) != nil || r.Status != "failed" || r.SessionID == "" ||
+		r.SuccessfulCommands == nil || *r.SuccessfulCommands != 0 || r.Decision != "" ||
+		len(r.Delivery) != 0 || r.StepsOmitted != 0 || len(r.Steps) != 1 || r.Steps[0].Type != "error" {
+		return false
+	}
+	for _, code := range []string{"502", "503", "504"} {
+		if r.Summary == "Codex did not return a completed session (model proxy HTTP "+code+")" {
+			return true
+		}
+	}
+	return false
+}
+
 // agentCLISuspendedTooLong agent-cli 挂起是否超阈值（History 末条起跑锚起算——
 // agentcli-spawn / agentcli-retry 皆锚，重试后重新计时；纯查投影；无锚/时间戳不可解析=
 // 不判超时（保守防御，不误杀在途会话）。At=RFC3339Nano）。

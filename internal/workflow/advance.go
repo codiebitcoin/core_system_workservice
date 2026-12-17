@@ -292,20 +292,30 @@ func (r *RunLog) Advance() int {
 		// 如实计——notifyParentLocked）。登录等待超时由桥侧显式
 		// 经 AgentCLILoginTimeout 收口（原因更精确——「等待 openai 登录超时」），本闸兜底
 		// 其余无回执路径。OpenAICLISpawns 缺席=零翻转既有行为面（nil 闸不作用）。
-		if run.Status == RunSuspended && run.SuspendWhy == SuspendAgentCLI && agentCLISuspendedTooLong(run.History, r.agentCLITimeoutOf()) {
+		waitingForCLI := run.Status == RunSuspended && run.SuspendWhy == SuspendAgentCLI
+		proxyFailure := waitingForCLI && agentCLIProxyRetryDue(run, time.Now())
+		if waitingForCLI && (proxyFailure || agentCLISuspendedTooLong(run.History, r.agentCLITimeoutOf())) {
 			node, ok := agentCLINodeOf(run.Nodes, run.Phase)
 			if ok && agentCLIRetryCount(run.History) < agentCLIMaxRetries {
 				at := stampNano(time.Now())
-				run.History = append(run.History, HistoryRow{From: run.Phase, To: run.Phase, On: EdgeAgentCLIRetry, At: at, Note: "openai CLI 会话挂起超限（无完成回执）——旧死会话投影 stale 收口，自动重试一次（新会话，缺口可见）"})
+				note := "openai CLI 会话挂起超限（无完成回执）——旧死会话投影 stale 收口，自动重试一次（新会话，缺口可见）"
+				if proxyFailure {
+					note = "模型代理临时失败，回执确认未执行命令，等待 30 秒后重试当前节点"
+				}
+				run.History = append(run.History, HistoryRow{From: run.Phase, To: run.Phase, On: EdgeAgentCLIRetry, At: at, Note: note})
 				if r.opts.Store != nil {
 					persistAppend("run agent-cli 超时重试", r.opts.Store.AppendRun(runToRow(*run)))
 				}
 				spawnQ = append(spawnQ, spawnReq{kind: spawnKindAgentCLI, run: *run, node: node, retry: true})
 				continue
 			}
-			run.History = append(run.History, HistoryRow{From: run.Phase, To: run.Phase, On: EdgeAgentCLITimeout, At: stampNano(time.Now()), Note: "openai CLI 会话无回执：CLI 退出未发布完成信号/超时（重试后仍无回执或节点已失配）——失败终态，缺口可见"})
-			// #353 节点终态判定结论入稿：agent-cli 超时终态判定结论随 run 可复盘。
-			landNodeVerdict(run, run.PhaseNodeOf(node.Name), "agentcli-timeout", "openai CLI 会话无回执：CLI 退出未发布完成信号/超时——失败终态")
+			reason := "openai CLI 会话无回执：CLI 退出未发布完成信号/超时（重试后仍无回执或节点已失配）——失败终态，缺口可见"
+			edge := EdgeAgentCLITimeout
+			if proxyFailure {
+				reason, edge = "模型代理临时故障，自动重试次数已用完", EdgeAgentCLIError
+			}
+			run.History = append(run.History, HistoryRow{From: run.Phase, To: run.Phase, On: edge, At: stampNano(time.Now()), Note: reason})
+			landNodeVerdict(run, run.PhaseNodeOf(node.Name), edge, reason)
 			run.Status = RunFailed
 			run.SuspendWhy = ""
 			if r.opts.Store != nil {
