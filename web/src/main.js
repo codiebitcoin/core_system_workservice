@@ -948,6 +948,20 @@ export function mount(root, opts = {}) {
     const themeBtn = ev.target.closest('[data-menu-panel] [data-theme]');
     if (themeBtn) { ev.preventDefault(); setTheme(themeBtn.dataset.theme); return; }
     if (!ev.target.closest('[data-menu-panel]')) closeTopMenus();
+    /* R-UX（2026-12-17 用户裁决）：系统外链接一律 window.open 新开 tab——
+     * 不劫持同源跳转与 data-go 路由；无论标记处是否带 target。 */
+    const extA = ev.target.closest && ev.target.closest('a[href]');
+    if (extA && !extA.getAttribute('target')) {
+      const href = extA.getAttribute('href') || '';
+      if (/^https?:\/\//i.test(href)) {
+        try {
+          if (new URL(href, location.href).origin !== location.origin) {
+            ev.preventDefault();
+            window.open(extA.href, '_blank', 'noopener');
+          }
+        } catch { /* 非法 URL=交回默认行为 */ }
+      }
+    }
     /* #158 侧栏底角版本：点击复制完整版本串（含构建时刻/describe——排障可贴）。 */
     const buildVer = ev.target.closest('[data-build-ver]');
     if (buildVer) { ev.preventDefault();
