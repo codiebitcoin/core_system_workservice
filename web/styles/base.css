@@ -646,3 +646,9 @@ body:has(> [data-core-console]) { margin: 0; }
 .cc-app .md-img-card { margin: 10px 0; max-width: 100%; }
 .cc-app .md-img-card img { max-width: 100%; height: auto; display: block; border: 1px solid var(--border); border-radius: var(--rad-sm); }
 .cc-app .md-img-card figcaption { margin-top: 4px; font-size: var(--fs-micro); color: var(--text-3); }
+
+/* .row/.gap 表单行工具（全站 6+ 屏在用但从未定义——R-UX-19 扫描补齐）：
+ * 搜索/筛选一行化；输入类子元素弹性伸展。 */
+.cc-app .row { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.cc-app .row > .inp { flex: 1 1 220px; min-width: 0; }
+.cc-app .row > .btn { flex: none; }
