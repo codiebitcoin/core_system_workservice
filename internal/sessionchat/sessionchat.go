@@ -902,6 +902,15 @@ func (s *Service) Register(mux *http.ServeMux) {
 			start["versions"] = policy.Versions
 			start["memory"] = usage
 		}
+		// debug 模式：显式落记忆观测事件（完全体/基础方案是否 work 的主动验证面——
+		// 命中来源锚、缓存词形、用量与记忆正文预览逐项在账，不编造）。
+		if policy != nil && decision != nil && decision.Mode == "debug" {
+			s.appendEvent(sess, "memory/debug", map[string]any{
+				"turn": turn, "usage": usage, "anchors": usage.Sources,
+				"cacheWhy": usage.Cache, "memoryPreview": clip(memoryText, 600),
+				"mode": decision.Mode, "note": "记忆观测面——命中来源/门槛/用量逐项在账",
+			})
+		}
 		if decision != nil {
 			sess.ModeDecision = decision
 			start["modeDecision"] = decision

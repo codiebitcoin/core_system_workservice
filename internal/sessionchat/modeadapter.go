@@ -20,6 +20,10 @@ const (
 	// ModeInstall 组件安装/凭据绑定引导模式（2026-12-17 用户裁定：connectops install 流程
 	// 走 chat install 模式会话——gh token 录入经 credential.input，流程引导 prompt 由入口页注入）。
 	ModeInstall = "install"
+	// ModeDebug 记忆/上下文调试模式（2026-12-17 用户令「chat-debug-mode 的 scheme」）：
+	// 每轮显式落 memory/debug 事件（命中来源锚/cacheWhy/用量/记忆正文预览）——
+	// 主动验证记忆系统是否 work 的观测面。
+	ModeDebug = "debug"
 
 	CapabilityDocEdit         = "doc-edit"
 	CapabilityTaskCreate      = "task-create"
@@ -210,6 +214,8 @@ func defaultModes() []Mode {
 			Prompt: "先读取资料和对象规则，保留既有对象约束。新增工作流先给出可验证的草稿，等用户确认后保存。"},
 		{Name: ModeInstall, Capabilities: map[string]bool{CapabilityCredentialInput: true}, Tools: []string{ToolContextFind, ToolCredentialInput}, RefDocs: []string{"DesignDoc/cored-builtin/concepts/connector.md"},
 			Prompt: "引导用户完成组件安装与凭据绑定：核对声明面引用（secretRef），凭据只经专用输入框提交，装完用探针验证并回报结果。"},
+		{Name: ModeDebug, Capabilities: map[string]bool{}, Tools: []string{ToolContextFind}, RefDocs: []string{"DesignDoc/cored-builtin/concepts/memoryscheme.md"},
+			Prompt: "调试记忆与上下文装配：回答前先核对本轮 memory/debug 观测面（命中来源锚、装配门槛、字数用量），逐条引用命中的来源并说明为何命中；资料缺席时显式说明缺席原因，不编造来源。"},
 	}
 	for i := range modes {
 		m := &modes[i]
