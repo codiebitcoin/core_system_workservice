@@ -98,6 +98,9 @@ func judgeChatMode(ctx context.Context, driver connectors.OpsConnector, modes []
 		sessionchat.ModeDirect:  "明确要求即时直接交互，比如调用连接器、发消息、录入凭据等；不要把查文档或闲聊分到这里",
 		sessionchat.ModeTask:    "明确委托创建或运行可跟踪的工作任务或工作流；不要把询问进度当成提交任务",
 		sessionchat.ModeDocEdit: "明确要求创建、修改或确认保存文档和对象；查找或索要现有文档链接属于问答",
+		// debug 模式判据（2026-12-17 用户令「chat-debug-mode scheme + 主动测试记忆系统」）：
+		// 用户明确要求调试/验证系统自身机制——记忆命中、上下文装配、检索锚、观测细节。
+		sessionchat.ModeDebug: "明确要求调试或验证系统自身机制：记忆命中、上下文装配、检索锚、memory/debug 观测细节；只是普通询问资料不属于调试",
 	}
 	choices := make(map[string]string, len(modes))
 	for _, mode := range modes {
