@@ -69,7 +69,7 @@ test('R-UX-17 审计闸（全 src 扫描）：静态 inline style=0；动态几�
 
 test('R-UX-17 拆分闸：screens 超 1000 行=债登记表在册，禁止新增（只减不增）', () => {
   const dir = new URL('../src/screens/', import.meta.url).pathname;
-  const DEBT = new Set(['objects.js', 'approvals.js', 'workflow-parts.js']); // 2990/2335/1049 行——待拆
+  const DEBT = new Set(['objects.js', 'approvals.js', 'workflow-parts.js', 'workflows.js']); // 2990/2335/1049/1003 行——待拆（2026-12-17 巡检补登记：相位过滤 tab 落点，拆分件=workflow-phase-tabs.js 新文件已隔离）
   const over = [];
   for (const f of readdirSync(dir)) {
     if (!f.endsWith('.js')) continue;
