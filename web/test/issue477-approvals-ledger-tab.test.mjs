@@ -16,7 +16,8 @@ const src = (p) => readFileSync(WEB + p, 'utf8');
 
 test('#477 ledgerWords 闭合集 + ledgerWordOf 归一（纯函数）', async () => {
   const m = await import('../src/screens/approvals.js');
-  assert.deepEqual(m.ledgerWords(), ['', '提案', '设计文档', 'run 批', '判定']);
+  assert.deepEqual(m.ledgerWords(), ['', '授权', '提案', '设计文档', 'run 批', '判定']);
+  assert.equal(m.ledgerWordOf({ auth: true, workflow: 'global/wf1' }), '授权', '#515 授权行归「授权」词');
   assert.equal(m.ledgerWordOf({ obj: 'Proposal/global/a' }), '提案');
   assert.equal(m.ledgerWordOf({ obj: 'DesignDoc/core/x.md' }), '设计文档');
   assert.equal(m.ledgerWordOf({ obj: 'Workflow/global/wf1' }), 'run 批');

@@ -1770,13 +1770,15 @@ export function ledgerDecisionOf(v) {
 
 /* ── #477 词 tab 过滤：已决记录按「左栏分组词」同族词形筛选（提案/设计文档/run 批/判定）── */
 
-/** 词 tab 闭合集（''=全部；词形=人话，与待批左栏分组词同源——不发明第五个词）。 */
-export function ledgerWords() { return ['', '提案', '设计文档', 'run 批', '判定']; }
+/** 词 tab 闭合集（''=全部；词形=人话，与待批左栏分组词同源——不发明第六个词）。
+ * #515：「授权」类入册——授权记录（GrantStore 账）与提案判定在已决面分型分列不混排。 */
+export function ledgerWords() { return ['', '授权', '提案', '设计文档', 'run 批', '判定']; }
 
 /** 行→词归一（纯函数）：obj kind 主判据（Proposal→提案、DesignDoc→设计文档）；
  * Workflow/闸批注→run 批；其余→判定（闭合集兜底，不发明新词）。 */
 export function ledgerWordOf(x) {
   const r = (x && typeof x === 'object') ? x : {};
+  if (r.auth) return '授权'; // #515：GrantStore 授权行（auth 标记位——授权账与审批账分型）
   const kind = String(r.obj || '').split('/')[0] || '';
   const fm = String(r.fieldManager || '') + ' ' + String(r.reasonRef || '');
   if (kind === 'Proposal') return '提案';
@@ -1791,6 +1793,28 @@ export function ledgerWordFilterRows(rows, word) {
   const arr = Array.isArray(rows) ? rows : [];
   if (!ledgerWords().includes(w) || w === '') return arr.slice();
   return arr.filter((x) => ledgerWordOf(x) === w);
+}
+
+/* ── #515 授权账 → 已决记录行投影（纯函数）：授权记录与提案判定分型分列——
+ * 授权行=简单描述卡（谁→什么 system scope/数据流权限→因为哪个 workflow/session），
+ * 提案行=完整 diff+涉及文档；两型不共卡不混词。 */
+/** GET /v1/authorizations 数据 → 授权 ledger 行集（缺席/非数组=空集——不假造）。 */
+export function authLedgerRowsOf(data) {
+  const grants = (data && Array.isArray(data.grants)) ? data.grants : [];
+  return grants.map((g) => ({
+    auth: true,               // 词形归一标记（ledgerWordOf → '授权'）
+    decision: 'granted',      // 授权账只记放行行（驳回的 ask 不落账——诚实缺席）
+    ts: g.grantedAt || '',
+    judgedBy: g.grantedBy || 'anonymous',
+    workflow: g.workflow || '',
+    action: g.action || '',
+    scope: g.scope || '',
+    system: g.system || '',
+    grantedAt: g.grantedAt || '',
+    expiresAt: (g.expiresAt && String(g.expiresAt)) || '',
+    status: g.status || '',
+    session: g.session || '',
+  }));
 }
 
 /** 行集过滤（decision 词形见 ledgerDecisionOf；ts 降序假设由服务端保证——本面不再排序）。 */
@@ -1829,6 +1853,27 @@ export function ledgerStatsOf(serverStats, rows, decision) {
 /** 判定账三要素投影（2026-12-04 用户令：主题不能是裸对象键，要写「审什么/判断什么/结果」）。 */
 export function ledgerJudgementOf(x) {
   const r = (x && typeof x === 'object') ? x : {};
+  /* #515 授权行三分量：谁（grantedBy/申请主体）→ 要什么（system scope + action）→ 因为哪个 workflow/session。 */
+  if (r.auth) {
+    const wf = String(r.workflow || '');
+    const scope = String(r.scope || '');
+    const name = wf.split('/').pop() || wf;
+    const sys = String(r.system || '');
+    const what = String(r.action || '');
+    const statusWord = ({ recorded: tr('生效中'), expired: tr('已过期'), stale: tr('对象已改版·失效'), legacy: tr('旧词形·待复授'), unverified: tr('未核') })[String(r.status || '')] || String(r.status || '');
+    let result = statusWord;
+    if (r.expiresAt) result += '·' + tr('至 ') + String(r.expiresAt).replace('T', ' ').slice(0, 19);
+    else result += '·' + tr('永久（仅撤销/改版失效）');
+    return {
+      topic: tr('授权·') + name,
+      what,
+      result,
+      obj: 'Workflow/' + [scope, name].filter(Boolean).join('/'),
+      auth: true,
+      scope,
+      system: sys,
+    };
+  }
   const obj = String(r.obj || '');
   const seg = obj.split('/');
   const kind = seg[0] || '';
@@ -1852,6 +1897,19 @@ export function ledgerJudgementOf(x) {
 
 export function ledgerDetailFields(x) {
   const r = (x && typeof x === 'object') ? x : {};
+  /* #515 授权行详情=授权键全字段（谁→什么 system/scope/action→因为哪个 workflow/session→有效期）。 */
+  if (r.auth) {
+    return [
+      ['授权键', String(r.workflow || '') + ' × ' + String(r.action || '')],
+      ['申请主体', r.grantedBy || 'anonymous'],
+      ['system / scope', String(r.system || '—') + ' / ' + String(r.scope || '—')],
+      ['所属 workflow', r.workflow || '—'],
+      ['因为 session', r.session || '—（未声明）'],
+      ['授予时刻', String(r.grantedAt || '').replace('T', ' ').slice(0, 19) || '—'],
+      ['有效期至', r.expiresAt ? String(r.expiresAt).replace('T', ' ').slice(0, 19) : tr('永久（仅撤销/rv 改版失效）')],
+      ['状态', r.status || '—'],
+    ];
+  }
   return [
     ['判定流水', r.approvalId || '—'],
     ['时刻', String(r.ts || '').replace('T', ' ').slice(0, 19) || '—'],
@@ -1876,14 +1934,21 @@ async function hydrateLedger(ctx) {
   const DECISIONS = ledgerDecisions();
   const labelOf = { '': tr('全部'), granted: tr('批准'), rejected: tr('驳回') };
   const size = LEDGER_PAGE_SIZE;
-  const r = await ctx.api.approvals(500, { decision: ledgerView.decision, offset: 0 });
+  /* #515 授权账并行现读：授权记录并入已决面（缺席/读面缺口=空集——授权词形 0 计，诚实降级）。 */
+  const [r, ar] = await Promise.all([
+    ctx.api.approvals(500, { decision: ledgerView.decision, offset: 0 }),
+    (typeof ctx.api.authorizations === 'function') ? ctx.api.authorizations() : Promise.resolve(null),
+  ]);
   if (!el__isConnected(slot) || (typeof location !== 'undefined' ? location.hash : '') !== stamp) return;
   if (!r.ok) {
     slot.innerHTML = tr('<div class="small faint">审批记录暂不可读（') + esc(String(r.error || r.status)) + tr('）。</div>');
     return;
   }
-  const all = (r.data && Array.isArray(r.data.approvals)) ? r.data.approvals : [];
+  const approvals = (r.data && Array.isArray(r.data.approvals)) ? r.data.approvals : [];
+  const authRows = authLedgerRowsOf(ar && ar.ok ? ar.data : null);
+  const all = approvals.concat(authRows); // #515 授权行并入全集（分型词形在 ledgerWordOf 收口）
   const stats = ledgerStatsOf(r.data && r.data.stats, all, ledgerView.decision);
+  if (authRows.length && !ledgerView.decision) stats.granted += authRows.length; // 授权行计入批准侧（审批账 stats 不含授权账）
   const ledgerTotal = document.querySelector('[data-ap-ledger-count]');
   if (ledgerTotal && !ledgerView.decision) {
     ledgerTotal.textContent = String(stats.granted + stats.rejected);
@@ -1898,6 +1963,10 @@ async function hydrateLedger(ctx) {
   const whoCounts = new Map();
   if (rawBy) {
     Object.entries(rawBy).forEach(([w, n]) => whoCounts.set(w, Number(n) || 0));
+    all.filter((x) => x && x.auth).forEach((x) => { // #515 授权行不在审批账 GROUP BY 内——并账补计
+      const w = String(x.judgedBy || 'anonymous');
+      whoCounts.set(w, (whoCounts.get(w) || 0) + 1);
+    });
   } else {
     all.forEach((x) => { const w = String(x.judgedBy || 'anonymous'); whoCounts.set(w, (whoCounts.get(w) || 0) + 1); });
   }
@@ -1953,9 +2022,12 @@ async function hydrateLedger(ctx) {
     pageRows.map((x) => {
       const key = String(x.approvalId || (x.obj + ':' + x.ts));
       const open = ledgerView.open === key;
+      const isProp = String(x.obj || '').startsWith('Proposal/'); // #515 已决提案详情=完整 diff+涉及文档
+      const propDiffBox = isProp ? '<div class="mt-15" data-ap-ledger-pdiff="' + esc(key) + '"><div class="small faint">' + esc(tr('改动内容（diff）现读中…')) + '</div></div>' : '';
       const detail = open
         ? '<tr><td colspan="5"><div class="card"><div class="card-b">' + ledgerDetailFields(x).map((f) =>
             '<div class="small"><span class="faint">' + esc(tr(f[0])) + '</span> <span class="mono">' + esc(String(f[1])) + '</span></div>').join('') +
+          propDiffBox +
           '<div class="small faint">' + esc(tr('只读详情（已决记录不可重开判定）')) + '</div></div></div></td></tr>'
         : '';
       const jd = ledgerJudgementOf(x);
@@ -1968,6 +2040,10 @@ async function hydrateLedger(ctx) {
         '<td><button type="button" class="btn btn-chip sm" data-ap-detail="' + esc(key) + '">' + esc(open ? tr('收起') : tr('详情')) + '</button></td></tr>' + detail;
     }).join('') +
     '</tbody></table></div>';
+  // #515 已决提案详情：diff 区异步注水（现读提案对象→关联稿 vs 面现值 ±对照——#379 同一
+  // 读法零第二口径；稿已消费/缺席=提案正文预览半边，任何路径不空白不假造）。
+  pageRows.filter((x) => ledgerView.open === String(x.approvalId || (x.obj + ':' + x.ts)) && String(x.obj || '').startsWith('Proposal/'))
+    .forEach((x) => hydrateLedgerProposalDiff(ctx, x, slot));
   slot.querySelectorAll('[data-ap-dec]').forEach((b) => b.addEventListener('click', () => {
     ledgerView = { decision: ledgerDecisionOf(b.getAttribute('data-ap-dec')), who: ledgerView.who, word: ledgerView.word, page: 0, open: '' };
     hydrateLedger(ctx);
@@ -1991,6 +2067,30 @@ async function hydrateLedger(ctx) {
     ledgerView.open = ledgerView.open === k ? '' : k;
     hydrateLedger(ctx);
   }));
+}
+
+/** #515 已决提案 diff 注水（现读提案对象→#379 同一读法：关联稿 vs 面现值 ±对照/正文预览半边）。
+ * 挂在 [data-ap-ledger-pdiff] 槽位；对象读缺口=注记降级，不空白不假造。 */
+async function hydrateLedgerProposalDiff(ctx, x, root) {
+  const seg = String(x.obj || '').split('/');
+  if (seg.length < 3) return;
+  const scope = seg[seg.length - 2];
+  const name = seg[seg.length - 1];
+  const box = root && root.querySelector ? root.querySelector('[data-ap-ledger-pdiff="' + esc(String(x.approvalId || (x.obj + ':' + x.ts))) + '"]') : null;
+  if (!box) return;
+  try {
+    const o = await ctx.api.object('Proposal', scope, name);
+    if (!box.isConnected) return;
+    const p = (o && o.ok && o.data && typeof o.data === 'object') ? o.data : null;
+    if (!p) {
+      box.innerHTML = '<div class="small faint">' + esc(tr('提案对象暂不可读——diff 留空，不假造。')) + '</div>';
+      return;
+    }
+    box.innerHTML = proposalDiffHtml({ proposal: p });
+    await hydrateProposalDiff(ctx, { proposal: p }, root);
+  } catch {
+    if (box.isConnected) box.innerHTML = '<div class="small faint">' + esc(tr('diff 现读失败——留空不假造（重试即恢复）。')) + '</div>';
+  }
 }
 
 function el__isConnected(x) { return !!(x && x.isConnected); }
