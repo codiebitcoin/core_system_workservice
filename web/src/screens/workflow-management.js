@@ -194,8 +194,8 @@ async function bindGhCheck(host, ctx) {
   }
   slot.innerHTML = '<span class="chip tiny warn">' + esc(tr('GitHub 凭据未绑定')) + '</span> ' +
     '<span class="small faint">' + esc(detail || '') + '</span> ' +
-    '<button type="button" class="btn btn-primary sm" data-wfm-gh-install style="margin-left:8px">' + esc(tr('连接 GitHub')) + '</button>' +
-    '<span class="small faint" style="margin-left:8px">' + esc(tr('进入安装引导会话（install 模式），走 connectops-gh install 流程')) + '</span>';
+    '<button type="button" class="btn btn-primary sm" data-wfm-gh-install class="ml-2">' + esc(tr('连接 GitHub')) + '</button>' +
+    '<span class="small faint" class="ml-2">' + esc(tr('进入安装引导会话（install 模式），走 connectops-gh install 流程')) + '</span>';
   slot.querySelector('[data-wfm-gh-install]')?.addEventListener('click', async (ev) => {
     const btn = ev.currentTarget;
     const prompt = '请引导我完成 connectops-gh 的安装与凭据绑定（install 流程）：\n' +
@@ -248,7 +248,7 @@ async function renderDetail(el, host, ctx, scope, name) {
     pageHeading.innerHTML = workspaceHeading(row.title, link(route, '返回管理') + link(runRoute(row), '查看运行', true),
       [scope === 'global' ? tr('全局') : scope, row.title !== name ? name : '', builtin ? tr('内置') : ''].filter(Boolean).join(' · '));
     host.innerHTML = workflowBindingsHtml(declaration?.spec,row.stored && object.data.editable!==false) +
-      (needsGh ? '<div data-wfm-gh-check class="workspace-surface" style="padding:10px 14px"><span class="small faint">' + esc(tr('GitHub 凭据检测中…')) + '</span></div>' : '') +
+      (needsGh ? '<div data-wfm-gh-check class="workspace-surface" class="kit-px-14 kit-py-10"><span class="small faint">' + esc(tr('GitHub 凭据检测中…')) + '</span></div>' : '') +
       '<section class="workspace-surface" data-wfm-document><div class="workspace-section-heading"><h2>' +
       esc(tr('设计文档')) + '</h2><div class="workspace-row-actions">' +
       (builtin ? '<span class="chip tiny mute">' + esc(tr('内置 · 只读')) + '</span>' : '') +

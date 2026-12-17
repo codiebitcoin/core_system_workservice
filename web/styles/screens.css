@@ -1024,7 +1024,9 @@
   --preview-ink: #503817;
   --preview-muted: #6c542f;
   margin-inline: auto;
-  max-inline-size: 78ch;
+  /* 2026-12-17 用户裁决：设计文档纸面宽度跟随 parent 90–95% 自适应（不再钉 78ch）；
+   * 超宽屏仍给 120ch 上限防行长失控。 */
+  max-inline-size: min(95%, 120ch);
   padding: clamp(12px, 2.5vw, 24px);
   border: 1px solid var(--preview-edge);
   border-radius: var(--rad-sm);

@@ -623,3 +623,8 @@ body:has(> [data-core-console]) { margin: 0; }
 .cc-app .kit-pl-16 { padding-inline-start: 16px; }
 .cc-app .is-disabled { opacity: .55; }
 .cc-app .kit-notebox { white-space: pre-wrap; word-break: break-word; background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--rad-sm); padding: var(--sp-2) var(--sp-3); }
+.cc-app .ml-1 { margin-inline-start: var(--sp-1); }
+.cc-app .ml-15 { margin-inline-start: var(--sp-15); }
+.cc-app .p-25 { padding: var(--sp-25); }
+.cc-app .kit-px-14 { padding-inline: 14px; }
+.cc-app .kit-py-10 { padding-block: 10px; }
