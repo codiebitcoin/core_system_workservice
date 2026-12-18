@@ -94,8 +94,7 @@ export function listScreen(el, ctx) {
       '</div>' +
       (state.err ? '<div class="small faint mb-15">' + esc(tr('运行记录暂不可读（')) + esc(state.err) + esc(tr('）——下表仅概览行。')) + '</div>' : '') +
       (shown.length
-        ? '<p class="wf-scroll-hint small faint">' + esc(tr('左右滑动查看完整运行记录')) + '</p>' +
-          '<div class="table-responsive wf-table-scroll" role="region" tabindex="0" aria-label="' + esc(tr('运行记录')) + '">' +
+        ? '<div class="table-responsive wf-table-scroll" role="region" tabindex="0" aria-label="' + esc(tr('运行记录')) + '">' +
           '<table class="tbl"><thead><tr><th>#</th><th>' + esc(tr('工作流')) + '</th><th>' +
             esc(tr('状态')) + '</th><th>' + esc(tr('耗时')) + '</th><th>' + esc(tr('相位')) +
             '</th><th>' + esc(tr('开始')) + '</th><th>' + esc(tr('涉及')) + '</th></tr></thead><tbody>' +

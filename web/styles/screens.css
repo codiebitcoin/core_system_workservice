@@ -2,7 +2,7 @@
  * attention 卡/循环卡/会话双栏/设计文档双栏/树；全量走 base.css DeepSeek token）。 */
 
 /* ---------- welcome ---------- */
-.cc-app .welcome { max-width: 1180px; margin: 0 auto; padding-top: 16px; }
+.cc-app .welcome { margin: 0 auto; padding-top: 16px; }
 .cc-app .w-hello { display: flex; align-items: baseline; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
 .cc-app .w-hello h1 { font-size: var(--fs-title); font-weight: 600; }
 .cc-app .w-date { color: var(--text-3); font-size: var(--fs-small); }
@@ -47,7 +47,6 @@
  * #194：report-loop 族补标准 card-h + h-title 头行（与欢迎页其它卡同头高/标题基线）；
  * 卡体首行 padding 与 dash-row 同取 --sp-* token，消除无头 card-b 直挂造成的上缘不齐；
  * 本族间距一并收口到 token，零 magic number 漂移（R-UX-5 视觉 token 锚定）。 */
-.cc-app .report-loop { max-width: 1180px; }
 .cc-app .report-loop > .card-b { padding: var(--sp-3) var(--sp-4); }
 .cc-app .report-loop-top { display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
 .cc-app .report-loop-acts { margin-left: auto; display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
@@ -355,7 +354,7 @@
 }
 
 /* #107 部署视图：声明动作 + 真实读数（复用既有 card / mini-row / chip，仅补间距）。 */
-.cc-app .deploy-view { display: flex; flex-direction: column; gap: 14px; max-width: 980px; }
+.cc-app .deploy-view { display: flex; flex-direction: column; gap: 14px; }
 .cc-app .deploy-view .mini-row { padding: 8px 0; border-bottom: 1px solid var(--border, rgba(0,0,0,.06)); }
 .cc-app .deploy-view .mini-row:last-child { border-bottom: 0; }
 .cc-app .deploy-view .mr-main > div { line-height: 1.55; }
@@ -526,7 +525,7 @@
 .wf-rail { display: flex; flex-direction: column; gap: 2px; }
 .wf-rail-item {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  width: 100%; text-align: left; padding: 7px 10px; border: 1px solid transparent;
+  width: 100%; text-align: left; padding: 4px 8px; border: 1px solid transparent;
   border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer;
 }
 .wf-rail-item:hover { background: rgba(127, 127, 127, .10); }
@@ -681,7 +680,6 @@
 .cc-app .nav-item.nav-group { font-weight: 600; }
 
 /* ── #333 SessionLog raw 会话页与「会话」维度清单 ─────────────── */
-.cc-app .sesslog-screen { max-width: 1220px; }
 .cc-app .sesslog-head {
   padding-block: 6px 15px;
   margin-bottom: 18px;
@@ -711,7 +709,6 @@
   flex-direction: column;
   gap: 20px;
   width: 100%;
-  max-width: 800px;
   margin-inline: auto;
   padding: 12px 4px 18px;
 }
@@ -723,7 +720,7 @@
   font-weight: 650;
 }
 .cc-app .sesslog-turn-b { display: grid; min-width: 0; gap: 8px; }
-.cc-app .sesslog-role-user { width: fit-content; max-width: min(86%, 640px); align-self: flex-end; }
+.cc-app .sesslog-role-user { width: fit-content; max-width: 94%; align-self: flex-end; }
 .cc-app .sesslog-role-user .sesslog-turn-h { text-align: end; }
 .cc-app .sesslog-role-user .chat-bubble {
   max-width: 100%;
@@ -814,7 +811,7 @@
 .cc-app .sesslog-filter-sel { flex: 0 1 180px; min-width: 130px; }
 
 /* #358 report-archive 只读人读视图（归档产物=只读真相源；无 Apply/改判/编辑族 UI）。 */
-.cc-app .report-archive-screen { max-width: 1100px; margin: 0 auto; }
+.cc-app .report-archive-screen { margin: 0 auto; }
 .cc-app .ra-head { padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--border); }
 .cc-app .ra-head-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .cc-app .ra-title-row, .cc-app .ra-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -837,7 +834,7 @@
 .cc-app .ra-yaml-pre { white-space: pre-wrap; word-break: break-word; max-height: 460px; overflow: auto; margin: 8px 0 0; padding: 8px 10px; border-radius: 6px; background: rgba(0, 0, 0, .04); }
 
 /* Workflow metrics */
-.cc-app .workflow-metrics { max-width: 1440px; margin-inline: auto; }
+.cc-app .workflow-metrics { margin-inline: auto; }
 .cc-app .workflow-metrics-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-bottom: 16px; }
 .cc-app .workflow-metrics-controls label { display: grid; gap: 3px; color: var(--text-2); font-size: var(--fs-small); }
 .cc-app .workflow-metrics-controls :is(input, select) {
@@ -911,27 +908,50 @@
 
 
 /* 运行记录的列表筛选与表格各自使用可用宽度。 */
-.cc-app .wf-cleanup-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.cc-app .wf-cleanup-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .cc-app .wf-runs-split {
   display: grid; grid-template-columns: minmax(0, 190px) minmax(0, 1fr); gap: 12px; align-items: start;
 }
 .cc-app .wf-runs-main, .cc-app .wf-runs-side { min-width: 0; }
-.cc-app .wf-table-scroll { overflow-x: auto; }
-.cc-app .wf-table-scroll .tbl { min-width: 650px; }
-.cc-app .wf-table-scroll :is(th, td):nth-child(2) { min-width: 144px; }
-.cc-app .wf-table-scroll td:nth-child(2) { max-width: 268px; }
-.cc-app .wf-table-scroll td:nth-child(1),
-.cc-app .wf-table-scroll td:nth-child(4),
-.cc-app .wf-table-scroll td:nth-child(6) { white-space: nowrap; }
+/* 让标题与关联对象共享剩余空间。操作独立对齐，长标识符可以完整换行。 */
+.cc-app .wf-table-scroll { overflow-x: auto; container: runs / inline-size; }
+.cc-app .wf-table-scroll .tbl { width: 100%; min-width: 780px; table-layout: fixed; }
+.cc-app .wf-table-scroll th:first-child { width: 66px; }
+.cc-app .wf-table-scroll th:nth-child(2) { width: 30%; }
+.cc-app .wf-table-scroll th:nth-child(3) { width: 92px; }
+.cc-app .wf-table-scroll th:nth-child(4) { width: 100px; }
+.cc-app .wf-table-scroll th:nth-child(5) { width: 116px; }
+.cc-app .wf-table-scroll th:nth-child(6) { width: 76px; }
+.cc-app .wf-table-scroll td { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.cc-app .wf-table-scroll td .chip { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.cc-app .wf-run-related { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.cc-app .wf-run-refs { min-width: 0; display: flex; flex-wrap: wrap; gap: 3px; }
+.cc-app .wf-run-tools { flex: none; display: flex; align-items: center; gap: 4px; }
+@container runs (min-width: 1160px) {
+  .cc-app .wf-table-scroll td:nth-child(2) > div { display: inline; }
+  .cc-app .wf-table-scroll td:nth-child(2) > div + div { margin-inline-start: 8px; }
+}
 .cc-app .wf-run-search { width: min(260px, 100%); }
-.cc-app .wf-scroll-hint { display: none; }
+
 @media (max-width: 1050px) {
   .cc-app .wf-runs-split { grid-template-columns: minmax(0, 1fr); }
   .cc-app .wf-runs-side .wf-rail { flex-direction: row; overflow-x: auto; gap: 6px; padding-bottom: 4px; }
   .cc-app .wf-runs-side .wf-rail-item { width: auto; flex: 0 0 auto; max-width: 100%; }
 }
-@media (max-width: 650px) {
-  .cc-app .wf-scroll-hint { display: block; margin: 4px 0; }
+/* 小屏沿用同一行的链接与操作，表头保留给辅助技术。 */
+@container runs (width < 780px) {
+  .cc-app .wf-table-scroll .tbl, .cc-app .wf-table-scroll tbody { display: block; min-width: 0; }
+  .cc-app .wf-table-scroll thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .cc-app .wf-table-scroll tbody tr {
+    display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px;
+    padding: 7px 2px; border-bottom: 1px solid var(--border);
+  }
+  .cc-app .workspace-page .wf-table-scroll .tbl > tbody > tr > td {
+    min-width: 0; max-width: 100%; padding: 0; height: auto; border: 0;
+  }
+  .cc-app .wf-table-scroll td:nth-child(2) { flex: 1 1 calc(100% - 75px); }
+  .cc-app .wf-table-scroll td:last-child { flex-basis: 100%; }
+  .cc-app .wf-table-scroll td[data-label]::before { content: attr(data-label) " "; color: var(--text-3); }
 }
 
 
@@ -986,9 +1006,7 @@
   --preview-ink: #503817;
   --preview-muted: #6c542f;
   margin-inline: auto;
-  /* 2026-12-17 用户裁决：设计文档纸面宽度跟随 parent 90–95% 自适应（不再钉 78ch）；
-   * 超宽屏仍给 120ch 上限防行长失控。 */
-  max-inline-size: min(95%, 120ch);
+  max-inline-size: 100%;
   padding: clamp(12px, 2.5vw, 24px);
   border: 1px solid var(--preview-edge);
   border-radius: var(--rad-sm);

@@ -28,7 +28,7 @@
 .cc-app .dh { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
 .cc-app .dh-title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .cc-app .dh-title h1 { font-size: var(--fs-title); font-weight: 600; line-height: 1.25; }
-.cc-app .dh-sub { color: var(--text-3); font-size: var(--fs-small); margin-top: 4px; max-width: 900px; }
+.cc-app .dh-sub { color: var(--text-3); font-size: var(--fs-small); margin-top: 4px; }
 .cc-app .dh-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex: none; flex-wrap: wrap; }
 
 /* ---------- kv / 表格 / 列表行（无斑马纹；hover panel-2；分隔线 --border） ---------- */
@@ -288,7 +288,6 @@
 .cc-app .dash-status-note { color: var(--text-3); font-size: var(--fs-small); margin: var(--sp-1) 0 var(--sp-3); }
 .cc-app .zone-note { color: var(--text-3); font-size: var(--fs-micro); }
 /* #195 宽屏 top 栅格：主指标与循环卡分栏；窄屏单列退化 */
-.cc-app .dash-view { max-width: 1720px; }
 .cc-app .dash-top-grid {
   display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: var(--sp-4); align-items: start; margin-bottom: var(--sp-4);
@@ -480,7 +479,6 @@
 .cc-app .appr-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 /* ── L-05 系统树行宽收口（rv 徽紧跟对象名——不推到 1000px 外） ── */
-.cc-app .tree-box { max-width: 860px; }
 .cc-app .tree-row.leaf { max-width: 100%; }
 
 /* ── #147 run 详情单画布工作台（节点+产物+状态一画布；滚轮缩放/拖拽平移/列表兜底） ── */

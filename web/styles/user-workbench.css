@@ -94,7 +94,6 @@
 .cc-app .user-workbench {
   --user-surface: color-mix(in srgb, var(--panel) 92%, var(--accent) 8%);
   --user-line: color-mix(in srgb, var(--border) 80%, var(--accent) 20%);
-  max-width: 1320px;
   margin-inline: auto;
   padding-inline: clamp(14px, 3vw, 36px);
 }

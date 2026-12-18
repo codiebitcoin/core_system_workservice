@@ -270,9 +270,10 @@ body:has(> [data-core-console]) { margin: 0; }
 .cc-app .main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .cc-app .view {
   flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden;
-  padding: 24px 24px 64px; position: relative;
+  --view-gutter: clamp(12px, 1.5vw, 24px);
+  min-width: 0; padding: 10px var(--view-gutter) max(16px, env(safe-area-inset-bottom)); position: relative;
 }
-.cc-app .view-inner { max-width: 1460px; margin: 0 auto; min-width: 0; }
+.cc-app .view-inner { width: 100%; min-width: 0; }
 
 .cc-app .app :is(.mobile-nav-toggle, .mobile-nav-close, .mobile-nav-backdrop) { display: none; }
 .cc-app .app:has([data-cc-login]) :is(.sidebar, .mobile-nav-toggle, .ver-drift, [data-auth-slot], [data-conn-lamp-top]) {
@@ -298,7 +299,7 @@ body:has(> [data-core-console]) { margin: 0; }
   .cc-app .topbar { padding-inline: 12px; gap: 8px; }
   .cc-app .topbar-right { gap: 6px; min-width: 0; }
   .cc-app .topbar-right .topbar-auth { min-width: 0; }
-  .cc-app .view { padding: 16px 12px 40px; }
+  .cc-app .view { --view-gutter: 12px; padding-top: 8px; }
   .cc-app .ver-drift { padding: 6px 12px; }
 }
 

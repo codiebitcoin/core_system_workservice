@@ -7,13 +7,13 @@
 .cc-app .chat-screen {
   display: flex; flex-direction: column;
   height: 100%;
-  min-height: 0; max-width: 1460px; margin: 0 auto;
+  min-height: 0; margin: 0 auto;
 }
 .cc-app .chat-screen.chat-list { height: auto; }
 /* Keep the outer view stationary. Only the transcript scrolls during reading. */
 .cc-app .view:has(> .chat-detail) {
   display: flex; overflow: clip;
-  padding: 8px clamp(12px, 1.5vw, 24px) max(10px, env(safe-area-inset-bottom));
+  padding: 8px var(--view-gutter) max(10px, env(safe-area-inset-bottom));
 }
 .cc-app .chat-screen.chat-detail {
   container: session / inline-size; --chat-column: 100%; --chat-gutter: 0px;
@@ -107,7 +107,7 @@
  * list 是默认主界面：整宽单列条目（状态点+命名+末条摘要+时间+运行徽标），
  * 点击=详情路由跳转；「新会话」为顶栏主按钮。行数据与旧清单同源（#206/#135 命名口径）。 */
 .cc-app .chat-list-body {
-  flex: 1; min-height: 0; overflow-y: auto; width: 100%; max-width: 1060px;
+  flex: 1; min-height: 0; overflow-y: auto; width: 100%;
   margin: 0 auto; padding: 4px 4px 28px; display: flex; flex-direction: column; gap: 6px;
 }
 .cc-app .chat-list .chat-list-body { flex: none; overflow: visible; }
@@ -208,14 +208,14 @@
   padding: 16px 24px 24px;
   scroll-behavior: auto;
 }
-.cc-app .chat-col { width: 100%; max-width: 800px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+.cc-app .chat-col { width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
 .cc-app .chat-detail .chat-stream { padding: 12px var(--chat-gutter) 16px; overscroll-behavior: contain; }
 .cc-app .chat-detail .chat-col { max-width: var(--chat-column); gap: 16px; }
 
 /* 实际行（C-03）：正在调用 X…（已 N 秒） */
 .cc-app .chat-live {
   display: flex; align-items: center; gap: 8px; flex: none;
-  padding: 7px 12px; margin: 0 auto; width: 100%; max-width: 800px;
+  padding: 7px 12px; margin: 0 auto; width: 100%;
   border: 1px solid var(--border); border-radius: var(--rad-pill);
   background: var(--panel); color: var(--text-2); font-size: var(--fs-small);
 }
@@ -234,7 +234,13 @@
 .cc-app .chat-jump:hover { border-color: var(--accent); color: var(--accent); }
 
 /* ---------- 消息族（C-07 版型） ---------- */
-.cc-app .chat-msg-user { display: flex; justify-content: flex-end; }
+/* 发送状态跟在正文下方，不能与气泡争用行宽。 */
+.cc-app .chat-msg-user {
+  display: flex; flex-direction: column; align-items: flex-end; width: 100%; min-width: 0;
+}
+.cc-app .chat-msg-user > .chat-bubble {
+  width: max-content; max-width: 94%; min-width: 0; overflow-wrap: anywhere;
+}
 .cc-app .chat-bubble {
   max-width: 85%; background: var(--accent-dim);
   border-radius: 18px 18px 5px 18px; padding: 12px 16px;
@@ -595,7 +601,7 @@
 .cc-app .chat-stage-slot { flex: none; padding: 10px 24px 0; }
 .cc-app .chat-stage-tabs {
   display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
-  max-width: 800px; margin: 0 auto;
+  margin: 0 auto;
   border-bottom: 1px solid var(--border); padding-bottom: 6px;
 }
 .cc-app .chat-stage-tab {
@@ -617,7 +623,7 @@
 .cc-app .chat-stage-tab.on { background: var(--panel); border-color: var(--border-2); font-weight: 600; }
 .cc-app .chat-stage-mark { color: var(--ok); font-size: var(--fs-micro); }
 .cc-app .chat-stage-body {
-  max-width: 800px; margin: 6px auto 0; padding: 4px 10px;
+  margin: 6px auto 0; padding: 4px 10px;
   border: 1px solid var(--border); border-radius: var(--rad-sm);
   background: var(--panel); max-height: 150px; overflow-y: auto;
 }
@@ -625,7 +631,7 @@
 /* #124：三步徽章收成一行状态条（默认「N 步完成 ✓」，点开才现 tab/产物/终端原文）。 */
 .cc-app .chat-stage-slot { padding: 0; max-height: max(32px, 23%); overflow: auto; }
 .cc-app .chat-detail .chat-stage-tabs { max-width: none; }
-.cc-app .chat-stage-fold { max-width: 800px; margin: 0 auto; border-bottom: 1px solid var(--border); }
+.cc-app .chat-stage-fold { margin: 0 auto; border-bottom: 1px solid var(--border); }
 .cc-app .chat-stage-fold > .chat-stage-bar-sum {
   display: flex; align-items: center; gap: 8px; padding: 4px 2px;
   cursor: pointer; list-style: none; color: var(--text-2); font-size: var(--fs-small); user-select: none;
@@ -637,7 +643,7 @@
 .cc-app .chat-stage-bar-hint { margin-left: auto; font-size: var(--fs-micro); color: var(--text-3); }
 .cc-app .chat-stage-bar-body { padding: 4px 0 8px; }
 .cc-app .chat-stage-fold[open] .chat-stage-tabs { border-bottom: 0; padding-bottom: 0; }
-.cc-app .cmdgroup-raw { max-width: 800px; margin: 6px auto 0; }
+.cc-app .cmdgroup-raw { margin: 6px auto 0; }
 .cc-app .cmdgroup-raw > summary {
   font-size: var(--fs-micro); color: var(--text-3); cursor: pointer; list-style: none;
 }
@@ -650,7 +656,7 @@
 
 /* ---------- #233 三段式 step 卡：命令折叠进所属 step，产出单独成区 ---------- */
 .cc-app .chat-step {
-  max-width: 800px; margin: 10px auto 0; border: 1px solid var(--border);
+  margin: 10px auto 0; border: 1px solid var(--border);
   border-radius: var(--ds-rad-card); background: var(--panel);
 }
 .cc-app .chat-step > .chat-step-sum {
@@ -703,7 +709,7 @@
 }
 /* #233 统一状态条：进行中/失败 + 停止/继续（重试）。 */
 .cc-app .chat-status-bar {
-  max-width: 800px; margin: 8px auto 0; display: flex; align-items: center; gap: 10px;
+  margin: 8px auto 0; display: flex; align-items: center; gap: 10px;
   padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--rad-sm);
   background: var(--panel-2); font-size: var(--fs-small);
 }

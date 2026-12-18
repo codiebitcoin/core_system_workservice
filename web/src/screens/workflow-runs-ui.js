@@ -97,15 +97,15 @@ export function wfRunRowHtml(r, workflowLabel) {
   const started = r && (r.startedAt || r.at || r.ts);
   const invChips = String((r && r.involved) || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 3).map((x) => {
     const rt = involvedRoute(x);
-    return rt ? chipGo(trunc(x, 36), rt, 'mute', true, tr('去对象工作台')) : '<span class="chip mute tiny">' + esc(trunc(x, 36)) + '</span>';
+    return rt ? chipGo(x, rt, 'mute', true, tr('去对象工作台') + ' · ' + x) : '<span class="chip mute tiny">' + esc(x) + '</span>';
   }).join(' ');
   const go = wf && no != null && no !== '' ? 'wf/' + encodeURIComponent(wf) + '/r/' + encodeURIComponent(String(no)) : '';
   const attn = wfAttention(r) && Array.isArray(r.attentionReasons) ? r.attentionReasons.map(attnHumanOf).join('；') : '';
   /* #339 任务名列主文案（title 在=任务名，wf+#run 降级小字；缺席=workflow@target 回退；
    * 带 data-run-title 锚——右键重命名全屏可用）。 */
   const titleCell = r && String(r.title || '').trim()
-    ? '<div data-run-title="1" data-run="' + esc(String(no)) + '" title="' + esc(tr('右键可重命名')) + '">' + esc(trunc(String(r.title), 24)) + '</div>' +
-      '<div class="small faint mono">' + esc(trunc(wf + ' #' + String(no), 30)) + '</div>'
+    ? '<div data-run-title="1" data-run="' + esc(String(no)) + '" title="' + esc(tr('右键可重命名')) + '">' + esc(String(r.title)) + '</div>' +
+      '<div class="small faint mono">' + esc(wf + ' #' + String(no)) + '</div>'
     : '<div title="' + esc(runDisplayTitle(r) || wf) + '">' + esc(workflowLabel || runDisplayTitle(r) || wf || '—') + '</div>';
   return '<tr' + (attn ? ' class="wf-attn clickable" title="' + esc(attn) + '"' : '') + (go ? ' data-go="' + esc(go) + '" ' : '') + '>' +
     '<td class="mono small">#' + esc(String(no != null && no !== '' ? no : '—')) + '</td>' +
@@ -114,10 +114,11 @@ export function wfRunRowHtml(r, workflowLabel) {
     /* proposal judge-run-visibility：仅判定行徽标（judgeOnly 证据随服务端行投影；仅判定的
      * 事件父运行在收起态默认隐藏——本徽标只在「显示仅判定运行」展开态出现）。 */
     (r && r.judgeOnly ? ' ' + chip(tr('仅判定'), 'mute') : '') + '</td>' +
-    '<td class="small mono' + (wfAttention(r) ? ' wf-attn-txt' : '') + '">' + esc(humanDurationOf(r && (r.totalElapsed || r.elapsed)) || wfElapsed(r)) + '</td>' +
+    '<td data-label="' + esc(tr('耗时')) + '" class="small mono' + (wfAttention(r) ? ' wf-attn-txt' : '') + '">' + esc(humanDurationOf(r && (r.totalElapsed || r.elapsed)) || wfElapsed(r)) + '</td>' +
     '<td>' + phChip(r && r.phase) + '</td>' +
-    '<td class="small mono">' + esc(relAge(started) || (started ? String(started).slice(0, 16) : '—')) + '</td>' +
-    '<td class="small">' + (invChips || '<span class="faint">—</span>') + ' ' +
+    '<td data-label="' + esc(tr('开始')) + '" class="small mono">' + esc(relAge(started) || (started ? String(started).slice(0, 16) : '—')) + '</td>' +
+    '<td class="small"><div class="wf-run-related"><div class="wf-run-refs">' +
+    (invChips || '<span class="faint">—</span>') + '</div><div class="wf-run-tools">' +
     (go ? copyLinkBtn(go) : '') +
     /* 2026-12-02 用户令「运行时也可以删除」：单条删除入口收在「涉及」列尾（不新增列——
      * 新增列会把 8 列挤成竖排）。终态才给；在途=灰色留白，与后端 409 同源判据。 */
@@ -126,6 +127,7 @@ export function wfRunRowHtml(r, workflowLabel) {
         '  title="' + esc(tr('删除这条运行记录（不可恢复；事件账本不动）')) +
         '" aria-label="' + esc(tr('删除这条运行记录')) + '">✕</button>'
       : ' <span class="faint small" title="' + esc(tr('在途 run 不能删——等它收敛或失败')) + '">—</span>') +
+    '</div></div>' +
     (attn ? '<div class="small faint">' + esc(trunc(attn, 60)) + '</div>' : '') +
     wfFailureHtml(r) + '</td></tr>';
 }
