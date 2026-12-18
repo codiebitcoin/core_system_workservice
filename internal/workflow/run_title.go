@@ -41,6 +41,11 @@ func deriveRunTitle(rec TriggerRecord, wf string, issueTitle func(repo string, n
 		parentHint = strings.TrimSpace(rec.TitleHint)
 	}
 	switch rec.Type {
+	case ChatTaskEvent:
+		line, _, _ := strings.Cut(rec.Note, "\n")
+		if title, ok := strings.CutPrefix(line, "routeRecord: title="); ok && title != "" {
+			return title
+		}
 	case TypeTimerTick:
 		if !rec.ReceivedAt.IsZero() {
 			return wf + " " + rec.ReceivedAt.Format("01-02 15:04")

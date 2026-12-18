@@ -2247,6 +2247,11 @@ export function objEditScreenHtml(ref, content, edit, session, relatedHtml, brie
     '<div class="obj-drafts kx-padding-8px kx-border-top-1px-solid-var-border">' +
     (s.drafts.length ? '<span class="draft-count small faint" data-objs-draft-n>' + esc(s.drafts.length + tr(' 条草稿')) + '</span>' : '') + draftChips +
     (s.changed ? '<div class="mt-2 mh-220 kit-scroll">' + renderDiff(s.lines, 40) + '</div>' : '') + '</div>' +
+    '<details class="p-2"><summary>' + esc(tr('编辑原文')) + '</summary>' +
+    '<textarea class="inp mono w-100" rows="12" spellcheck="false" data-objs-source aria-label="' +
+    esc(tr('对象原文')) + '">' + esc(s.next || content) + '</textarea>' +
+    '<button type="button" class="btn btn-secondary sm" data-objs-preview>' +
+    esc(tr('预览原文修改')) + '</button></details>' +
     '<div class="apply-dock">' + (s.changed
       ? '<button type="button" class="btn btn-primary block" data-objs-apply>' + esc(tr('Apply') + ' · ' + s.hunks) + '</button>'
       : '<div class="small faint" data-objs-apply-empty>' + esc(tr('无变更——编辑后 Apply')) + '</div>') + '</div></div>';
@@ -2734,6 +2739,16 @@ function bindEditorSession(el, ctx, ref, st) {
     st.active = Number(b.dataset.objsDraft) || 0;
     paintEditorPanel(el, ctx, ref, st);
   }));
+  // Manual text uses the same diff, design confirmation and optimistic lock as chat drafts.
+  el.querySelector('[data-objs-preview]')?.addEventListener('click', () => {
+    const value = el.querySelector('[data-objs-source]')?.value;
+    if (!value?.trim()) { msg(tr('对象原文不能为空')); return; }
+    if (!st.saved) st.savedRV = st.baseRV;
+    st.saved = value;
+    st.active = 0;
+    paintEditorPanel(el, ctx, ref, st);
+    msg(value === st.cur ? tr('无变更') : tr('请核对差异后再保存'));
+  });
   const applyBtn = el.querySelector('[data-objs-apply]');
   if (applyBtn) applyBtn.addEventListener('click', () => void applySessionDraft(el, ctx, ref, st));
   // #190 enabled 开关：点按=翻转草稿进草稿栈（人工确认 Apply 才生效——开关无特权直改）

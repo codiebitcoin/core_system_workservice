@@ -83,6 +83,22 @@ func translateSystemImports(ctx context.Context, repo repository.Repository, app
 		}
 		return docs[i].Scope < docs[j].Scope
 	})
+	// Shared workflows are already materialized in their owning scope. Only
+	// count names explicitly installed by this Scheme and resolve unique matches.
+	installed, _ := sch.InstalledWorkflows()
+	shared := make(map[string]int)
+	if len(installed) > 0 {
+		rows, err := repo.List(ctx, "Workflow", "")
+		if err != nil {
+			rep.Skipped = append(rep.Skipped, "list Workflow: "+err.Error())
+		} else {
+			for _, row := range rows {
+				if row != nil && installed[row.Name] {
+					shared[row.Name]++
+				}
+			}
+		}
+	}
 	for _, o := range docs {
 		rep.Systems++
 		var install serviceInstallSpec
@@ -121,6 +137,14 @@ func translateSystemImports(ctx context.Context, repo repository.Repository, app
 			}
 			raw, tplScope, ok := loadWorkflowTemplate(instanceRoot, name)
 			if !ok {
+				switch shared[name] {
+				case 1:
+					continue
+				case 0:
+				default:
+					rep.Skipped = append(rep.Skipped, fmt.Sprintf("%s: 共享 Workflow/%s 归属不唯一", o.Name, name))
+					continue
+				}
 				rep.Skipped = append(rep.Skipped, fmt.Sprintf("%s: 模板缺席 %s（examples/workflows）", o.Name, name))
 				continue
 			}

@@ -195,3 +195,48 @@ func TestDocMapRoutePayload(t *testing.T) {
 		t.Fatalf("面缺席应 503，实得 %d body=%s", rec2.Code, rec2.Body.String())
 	}
 }
+
+func TestDocMapDeclaredSystemAndInstance(t *testing.T) {
+	objs := &fakeDocMapObjects{rows: map[string][]*repository.Object{
+		"ServiceDesc":     {{Kind: "ServiceDesc", Scope: "shop", Name: "shop", Content: []byte("spec: {descRef: shop/docs/desc.md}")}},
+		"ServiceInstance": {{Kind: "ServiceInstance", Scope: "shop", Name: "main", Content: []byte("fields: {docs: {impl: core/systems/shop/instances/main/docs/impl.md}}")}},
+	}}
+	docs := &fakeDocMapDocs{files: []docrepo.File{{Repo: "core", Path: "shop/docs/desc.md"}, {Repo: "core", Path: "systems/shop/instances/main/docs/impl.md"}}}
+	check := func(want int) {
+		t.Helper()
+		m, err := docMapPayload(objs, docs, docMapFixtureScheme())
+		if err != nil || m["count"] != want {
+			t.Fatal(err, m)
+		}
+		links := m["byKey"].(map[string]DocMapEntry)
+		if links["ServiceInstance|shop|main"].Repo != "core" {
+			t.Fatal(links)
+		}
+	}
+	check(2)
+	docs.files = append(docs.files, docrepo.File{Repo: "another", Path: "shop/docs/desc.md"})
+	check(1)
+}
+
+func TestDocMapAvailableOnAuthenticatedServer(t *testing.T) {
+	objects := &fakeDocMapObjects{rows: map[string][]*repository.Object{
+		"ServiceDesc": {{Kind: "ServiceDesc", Scope: "shop", Name: "shop", Content: []byte("spec: {descRef: shop/docs/desc.md}")}},
+	}}
+	docs := &fakeDocMapDocs{files: []docrepo.File{{Repo: "core", Path: "shop/docs/desc.md"}}}
+	server := New(docMapFixtureScheme(), objects, nil, nil, nil, nil, nil, nil, nil, WithDesignDocs(docs), WithAuthToken("fixture"))
+	req := httptest.NewRequest(http.MethodGet, "/v1/docmap", nil)
+	anon := httptest.NewRecorder()
+	server.ServeHTTP(anon, req)
+	if anon.Code != http.StatusUnauthorized {
+		t.Fatal(anon.Code)
+	}
+	req.Header.Set("Authorization", "Bearer fixture")
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+	var body struct {
+		ByKey map[string]DocMapEntry `json:"byKey"`
+	}
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &body) != nil || body.ByKey["ServiceDesc|shop|shop"].Path != "shop/docs/desc.md" {
+		t.Fatal(rec.Code, rec.Body.String())
+	}
+}

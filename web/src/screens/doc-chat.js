@@ -161,6 +161,11 @@ export function panelHtml(state) {
   const s = state || {};
   return '<div class="dc-meta">' + (s.refLine || '') + '</div>' +
     '<div class="dc-transcript" data-dc-transcript>' + transcriptHtml(s) + '</div>' +
+    (s.manualDoc != null ? '<details class="p-2"><summary>' + esc(tr('手动修订文档')) +
+      '</summary><textarea class="inp mono w-100" data-dc-source rows="10" spellcheck="false" aria-label="' +
+      esc(tr('设计文档全文')) + '">' + esc(s.manualDoc) + '</textarea>' +
+      '<button type="button" class="btn btn-secondary sm" data-dc-compare-source>' +
+      esc(tr('预览手动修改')) + '</button></details>' : '') +
     '<div data-dc-diff></div>' +
     '<div class="dc-composer">' +
     '<textarea class="inp" data-dc-text rows="2" placeholder="' + esc(s.placeholder || tr('修改意图（如：把 standard 模型换成 reasoning-tier）——发送后助手回修改后 YAML，对比确认即 Apply')) + '"></textarea>' +
@@ -201,6 +206,7 @@ export function openDocChat(opts) {
   let current = String(o.current || '');
   let stagedSeq = 0; // #12 已落草稿的助手回复 seq（同一回复不重复落）
   const state = {
+    manualDoc: o.draftDoc && o.applyModified ? current : null,
     rows: [], refLine: o.refLine || '', note: '', placeholder: o.placeholder || '',
     samples: Array.isArray(o.samples) ? o.samples : [],
   };
@@ -292,13 +298,15 @@ export function openDocChat(opts) {
   /** #12 助手出稿必落草稿（失败显式报错，不再静默）：
    * 通路=POST /v1/sessions/{id}/doc-edits（后端代落 Draft）→ 人审 Apply 走 fromDraft。
    * 会话面缺席/旧后端（404/405/503）回退 POST /v1/design-docs/draft；两路都失败=toast+行内报错。 */
-  const stageDraft = async () => {
+  const stageDraft = async (manual) => {
     const draftDoc = o.draftDoc && typeof o.draftDoc === 'object' ? o.draftDoc : null;
     if (!draftDoc) return 'absent';
     const lastAssistant = [...state.rows].reverse().find((r) => r.kind === 'assistant' && r.text);
-    if (!lastAssistant || (Number(lastAssistant.seq) || 0) <= stagedSeq) return 'skip';
-    let modified = '';
-    try { modified = String((o.extractApply || extractYamlBlock)(lastAssistant.text) || ''); } catch { modified = ''; }
+    let modified = manual;
+    if (manual === undefined) {
+      if (!lastAssistant || (Number(lastAssistant.seq) || 0) <= stagedSeq) return 'skip';
+      try { modified = String((o.extractApply || extractYamlBlock)(lastAssistant.text) || ''); } catch { modified = ''; }
+    }
     if (!modified || modified === current) return 'skip';
     const body = docEditDraftBody(draftDoc, modified);
     if (!body) return 'skip';
@@ -313,7 +321,7 @@ export function openDocChat(opts) {
     if (!r || !r.ok) {
       const status = r ? Number(r.status) || 0 : 0;
       if (sessionId && ![404, 405, 503].includes(status)) {
-        stagedSeq = Number(lastAssistant.seq) || 0; // 同回复不无限重试
+        if (manual === undefined) stagedSeq = Number(lastAssistant.seq) || 0; // 同回复不无限重试
         const word = tr('落草稿失败：') + String((r && r.error) || status || tr('网络')) ;
         if (msg) msg.textContent = word;
         toast(word, 'error');
@@ -329,21 +337,22 @@ export function openDocChat(opts) {
       } catch { r = { ok: false, status: 0 }; }
     }
     if (!r || !r.ok) {
-      stagedSeq = Number(lastAssistant.seq) || 0;
+      if (manual === undefined) stagedSeq = Number(lastAssistant.seq) || 0;
       const word = tr('落草稿失败：') + String((r && r.error) || (r && r.status) || tr('网络'));
       if (msg) msg.textContent = word;
       toast(word, 'error');
       return 'error';
     }
-    stagedSeq = Number(lastAssistant.seq) || 0;
+    if (manual === undefined) stagedSeq = Number(lastAssistant.seq) || 0;
     if (msg) msg.textContent = tr('草稿已保存——「对比并 Apply」走草稿审。');
     return 'ok';
   };
 
-  const showDiff = () => {
+  const showDiff = (manual) => {
     const lastAssistant = [...state.rows].reverse().find((r) => r.kind === 'assistant' && r.text);
     let modified = '';
     try { modified = (o.extractApply || extractYamlBlock)(lastAssistant ? lastAssistant.text : '') || ''; } catch { modified = ''; }
+    if (typeof manual === 'string') modified = manual;
     const diffBox = node.querySelector('[data-dc-diff]');
     if (!modified) {
       const defaultHint = o.extractApply
@@ -369,8 +378,12 @@ export function openDocChat(opts) {
       if (msg) msg.textContent = tr('正在 Apply…');
       try {
         // #12 设计文档面：apply 前确保草稿已落（doc-edits 通路）——fromDraft apply 以草稿缓存为准。
-        const staged = await stageDraft();
-        if (staged === 'error') return;
+        if (typeof manual === 'string') {
+          if (await stageDraft(modified) !== 'ok') return;
+        } else {
+          const staged = await stageDraft();
+          if (staged === 'error') return;
+        }
         // 缺省对象面走 api.apply（rv 乐观锁）；#163 设计文档面注入 applyModified（baseSha 乐观锁，
         // 写面 /v1/design-docs/apply——DocApplied 由后端 apply 管线必发）。两屏同一 diff→人审→Apply 语言。
         let r;
@@ -393,6 +406,8 @@ export function openDocChat(opts) {
           });
         }
         if (r && r.ok) {
+          const source = node.querySelector('[data-dc-source]');
+          if (source && (source.value === current || source.value === modified)) source.value = modified;
           current = modified;
           diffBox.innerHTML = '';
           updatePreviewState();
@@ -418,7 +433,18 @@ export function openDocChat(opts) {
   node.querySelector('[data-dc-text]').addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229) { ev.preventDefault(); send(); }
   });
-  node.querySelector('[data-dc-preview]').addEventListener('click', showDiff);
+  const source = node.querySelector('[data-dc-source]');
+  if (source) {
+    source.addEventListener('input', () => { node.querySelector('[data-dc-diff]').innerHTML = ''; });
+    node.querySelector('[data-dc-compare-source]').addEventListener('click', () => {
+      if (running || !source.value.trim()) {
+        node.querySelector('[data-dc-msg]').textContent = tr(running ? '请等待当前回复结束' : '文档正文不能为空');
+        return;
+      }
+      showDiff(source.value);
+    });
+  }
+  node.querySelector('[data-dc-preview]').addEventListener('click', () => showDiff());
 
   timer = setInterval(() => {
     if (!node.isConnected) { stop(); return; } // 已切屏=停轮询（中栏 DOM 由新屏接管）

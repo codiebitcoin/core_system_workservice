@@ -264,7 +264,7 @@ type Service struct {
 	ChatTasks ChatTaskPublisher
 	// BugReports BugReport 事件发布面（2026-12-17「chat 可以触发提交 bug」——nil=通道
 	// 关断；装配=eventpub.Publisher.PublishAs 桥，dispatch=workflows/cored-bug-report）。
-	BugReports     BugReportPublisher
+	BugReports    BugReportPublisher
 	AttachmentOps []AttachmentPreviewOps
 	previewSlots  chan struct{}
 }
@@ -680,7 +680,8 @@ func (s *Service) Register(mux *http.ServeMux) {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
 			return
 		}
-		if !suggestion && s.isWorkflowAuthoring(sess, text) {
+		explicitTask := !suggestion && mode.AllowsTask() && explicitTaskSubmission(text)
+		if !suggestion && !explicitTask && s.isWorkflowAuthoring(sess, text) {
 			docMode, enabled := mode.Active(ModeDocEdit)
 			if !enabled || !mode.Gate(ModeDocEdit, CapabilityDocEdit) || !mode.AllowsTool(ModeDocEdit, ToolWorkflowAuthoring) {
 				writeJSON(w, http.StatusForbidden, map[string]any{"error": "当前 ChatMode 未启用工作流创建工具"})
@@ -694,7 +695,10 @@ func (s *Service) Register(mux *http.ServeMux) {
 			return
 		}
 		var decision *ModeDecision
-		if !suggestion {
+		if explicitTask {
+			mode.Fixed = ModeTask
+			decision = &ModeDecision{Mode: ModeTask, Source: "explicit"}
+		} else if !suggestion {
 			mode, decision = s.routeMessage(r.Context(), mode, text)
 		}
 		// #423 对象通路拦截（先于模型账号解析——对象通路零 LLM 依赖）：创建句式建草稿 /
@@ -703,7 +707,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 		var acted bool
 		var objReply string
 		var objEv map[string]any
-		if !suggestion && mode.Gate("", CapabilityDocEdit) && mode.AllowsTool("", ToolDocumentEdit) {
+		if !suggestion && !explicitTask && mode.Gate("", CapabilityDocEdit) && mode.AllowsTool("", ToolDocumentEdit) {
 			acted, objReply, objEv = s.objectTurn(r.Context(), sess, text)
 		}
 		if acted {
@@ -768,7 +772,6 @@ func (s *Service) Register(mux *http.ServeMux) {
 			return
 		}
 
-
 		// R17 chat 直触发 workflow（先于任务句式判定——点名命令确定性最高，遵循 ChatMode
 		// AllowsTask 能力闸）：命中命令形态即拦，不调 LLM。对象缺席/被闸拒绝=回执如实原因
 		// （不谎称已启动）；无名=用法提示。
@@ -802,8 +805,8 @@ func (s *Service) Register(mux *http.ServeMux) {
 				sess.Title = clip(text, 24)
 			}
 			s.appendEvent(sess, "assistant/workflow", map[string]any{
-				"content":  []map[string]any{{"type": "text", "text": runReply.reply}},
-				"model":    "core-workflow-channel", "provider": "intake",
+				"content": []map[string]any{{"type": "text", "text": runReply.reply}},
+				"model":   "core-workflow-channel", "provider": "intake",
 				"workflow": runReply.workflow, "run": runReply.run,
 			})
 			s.save(sess)
@@ -820,15 +823,17 @@ func (s *Service) Register(mux *http.ServeMux) {
 		// 通道关断形态回执（不假装派单、不降级纯聊天——缺口可见）。
 		if !suggestion && mode.AllowsTask() && IsTaskSubmission(text) {
 			s.mu.Lock()
-			eventId, ok := s.publishChatTask(sess, text)
-			if !ok {
-				s.mu.Unlock()
-				writeJSON(w, http.StatusServiceUnavailable, map[string]any{
-					"error": "任务直达通道未接线（ChatTaskSubmitted 发布面缺席——default-task v2 装配面缺口）",
-					"hint":  "任务句式已判定；判错可一句话纠正（「这就是聊天」回纯聊天）",
-				})
+			submitter, sessionID := s.ChatTasks, sess.ID
+			s.mu.Unlock()
+			// Event subscribers can call back into session storage. Do not hold
+			// the session lock while awaiting an actual run receipt.
+			task, err := submitChatTask(r.Context(), submitter, sessionID, text)
+			if err != nil {
+				writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
 				return
 			}
+			reply := task.message()
+			s.mu.Lock()
 			sess.ModeDecision = decision
 			s.appendEvent(sess, "user/message", map[string]any{
 				"source":  map[string]any{"kind": "user"},
@@ -838,16 +843,15 @@ func (s *Service) Register(mux *http.ServeMux) {
 				sess.Title = clip(text, 24)
 			}
 			s.appendEvent(sess, "assistant/task", map[string]any{
-				"content": []map[string]any{{"type": "text", "text": "任务已受理（chat 直达通道——default-task chat-direct 序列执行中，无审批闸；安全兜底=刹车+写面闸）。判错可一句话纠正（「这就是聊天」）。"}},
+				"content": []map[string]any{{"type": "text", "text": reply}},
 				"model":   "core-task-channel", "provider": "intake",
-				"eventId": eventId,
+				"eventId": task.EventID, "workflow": task.Workflow, "run": task.Run,
 			})
 			s.save(sess)
 			seq := sess.Seq
 			s.mu.Unlock()
-			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "seq": seq,
-				"channel": "task", "eventId": eventId,
-				"reply": "任务已受理（chat 直达通道——default-task chat-direct 序列执行中，无审批闸；安全兜底=刹车+写面闸）。"})
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "seq": seq, "channel": "task",
+				"eventId": task.EventID, "workflow": task.Workflow, "run": task.Run, "reply": reply})
 			return
 		}
 		reply := ""

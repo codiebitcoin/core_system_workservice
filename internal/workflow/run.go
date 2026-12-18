@@ -1971,3 +1971,18 @@ func specSuspendWhyOf(row runtimestore.RunRow) string {
 	}
 	return spec["suspendWhy"]
 }
+
+// ChatTaskRun resolves a task from a trusted core event. Within a single
+// session, a repeated submission may be coalesced before the bus assigns a
+// downstream run, so retain the original event id in the receipt.
+func (r *RunLog) ChatTaskRun(involved, dedup string) (int64, string, string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := len(r.ring) - 1; i >= 0; i-- {
+		v := &r.ring[i]
+		if v.ParentRun == 0 && v.Type == ChatTaskEvent && v.Involved == involved && v.DedupKey == dedup && v.EventID != "" {
+			return v.Run, v.Workflow, v.EventID
+		}
+	}
+	return 0, "", ""
+}

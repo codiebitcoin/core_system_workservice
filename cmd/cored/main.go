@@ -1924,6 +1924,9 @@ func run() error {
 		chatBridge := newChatTaskBridge(ep, sch, func(f string, a ...any) {
 			fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
 		})
+		if chatBridge != nil {
+			chatBridge.runs = runs
+		}
 		chatSvc.AttachChatTaskPublisher(chatBridge)
 		chatSvc.AttachBugReportPublisher(chatBridge)
 	}

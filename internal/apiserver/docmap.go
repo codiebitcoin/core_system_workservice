@@ -32,6 +32,7 @@ import (
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docrepo"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
+	"gopkg.in/yaml.v3"
 )
 
 // DocMapEntry 一个对象到设计仓文档的显式映射（repo+path 唯一落点，非形态推得）。
@@ -168,6 +169,28 @@ func BuildDocMap(objs []DocMapObject, files []docrepo.File, sch *scheme.Scheme) 
 	return out
 }
 
+// Prefer a declared document over a basename heuristic. The reference must
+// resolve to a unique, indexed document, even when the repository is omitted.
+func declaredObjectDoc(kind string, data []byte) string {
+	var object struct {
+		Spec struct {
+			Desc string `yaml:"descRef"`
+		} `yaml:"spec"`
+		Fields struct {
+			Docs struct {
+				Impl string `yaml:"impl"`
+			} `yaml:"docs"`
+		} `yaml:"fields"`
+	}
+	if (kind != "ServiceDesc" && kind != "ServiceInstance") || yaml.Unmarshal(data, &object) != nil {
+		return ""
+	}
+	if kind == "ServiceDesc" {
+		return strings.TrimSpace(object.Spec.Desc)
+	}
+	return strings.TrimSpace(object.Fields.Docs.Impl)
+}
+
 // docMapPayload 现读装配：对象面 + 设计文档面 → 读面载荷 {count, entries, byKey}。
 // 面缺席/读失败返回 error。
 func docMapPayload(objects ObjectSource, designDocs DesignDocs, sch *scheme.Scheme) (map[string]any, error) {
@@ -179,6 +202,16 @@ func docMapPayload(objects ObjectSource, designDocs DesignDocs, sch *scheme.Sche
 		return nil, err
 	}
 	objs := []DocMapObject{}
+	declared := map[string]DocMapEntry{}
+	byPath := map[string][]docrepo.File{}
+	for _, file := range files {
+		if file.Repo == "" || !strings.HasSuffix(file.Path, ".md") {
+			continue
+		}
+		for _, ref := range []string{file.Path, file.Repo + "/" + file.Path} {
+			byPath[ref] = append(byPath[ref], file)
+		}
+	}
 	if objects != nil {
 		for kind := range docMapMappableKinds(sch) {
 			rows, lerr := objects.List(context.Background(), kind, "")
@@ -188,11 +221,19 @@ func docMapPayload(objects ObjectSource, designDocs DesignDocs, sch *scheme.Sche
 			for _, r := range rows {
 				if r != nil {
 					objs = append(objs, DocMapObject{Kind: kind, Scope: r.Scope, Name: r.Name})
+					if matches := byPath[declaredObjectDoc(kind, r.Content)]; len(matches) == 1 {
+						declared[docMapKey(kind, r.Scope, r.Name)] = DocMapEntry{
+							Kind: kind, Scope: r.Scope, Name: r.Name, Repo: matches[0].Repo, Path: matches[0].Path,
+						}
+					}
 				}
 			}
 		}
 	}
 	m := BuildDocMap(objs, files, sch)
+	for k, entry := range declared {
+		m[k] = entry
+	}
 	keys := make([]string, 0, len(m))
 	for k := range m {
 		keys = append(keys, k)
