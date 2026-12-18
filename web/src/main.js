@@ -26,7 +26,7 @@ import { connectStream, wsUrlOf } from './core/ws.js';
 import { snapshotQueryOf } from './core/page-data.js';
 
 import { isUuid } from './core/session-lifecycle.js';
-import { SRE_ROUTE, DEVOPS_HOME_ROUTE } from './screens/devops-sre-status.js';
+import { SRE_ROUTE, DEVOPS_HOME_ROUTE, DEVOPS_CHAT_ROUTE } from './screens/devops-sre-status.js';
 import { DEV_ROUTE } from './screens/dev-status.js';
 
 /* T-UI-01：待处理计数单一事实源——侧栏徽标读 GET /v1/inbox（模块内 30s 缓存），
@@ -1133,9 +1133,8 @@ export function mount(root, opts = {}) {
     .route('designdoc/:repo/:path', lazyScreen('designReader'))
     .route('connectors', () => router.go(objectBrowseRoute({ format: 'connection' })))
     .route('deploy-status', lazyScreen('deployStatus'))
-    /* #116：devops-sre 路由接线（模块已交付，此前只留 notes 未注册 → 未知路径）。 */
-    /* 2026-12-04：devops 工作台首页（Chat + 能干啥；会话走 devops-core-agent 的 scheme 调用）。 */
     .route(DEVOPS_HOME_ROUTE, lazyScreen('devopsHome'))
+    .route(DEVOPS_CHAT_ROUTE, lazyScreen('devopsHome', 'renderChat'))
     .route('user', lazyScreen('userWorkbench'))
     .route('user/directory', lazyScreen('userWorkbench'))
     .route('user/directory/actions/new', lazyScreen('userWorkbench'))

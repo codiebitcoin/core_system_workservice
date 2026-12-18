@@ -15,7 +15,7 @@ const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\
 test('#116 devops 工作台 level 声明 + devops-sre 侧栏入口', () => {
   const main = read('web/src/main.js');
   assert.match(main, /level: 'devops', label: 'devops 工作台'/);
-  /* 2026-12-04：devops 工作台首页改为 Chat+能干啥（devops-home），SRE 监控降为域内页面。 */
+  /* DevOps 工作台默认打开运行概览。 */
   assert.match(main, /home: 'devops-home'/);
   assert.match(main, /\['devops-home', '工作台首页', '⌂'\]/);
   assert.match(main, /\['devops-sre', 'SRE 服务监控', '◉'\]/);
@@ -25,7 +25,8 @@ test('#116 devops-sre 路由接线（模块已交付，不再落未知路径）'
   const main = read('web/src/main.js');
   assert.match(main, /devopsSre: \(\) => (?:loadWorkspaceScreen\()?import\('\.\/screens\/devops-sre\.js'\)/);
   /* 2026-12-04：路由常量与 devops-home 常量同源导入（main.js 只静态依赖这份纯常量）。 */
-  assert.match(main, /import \{ SRE_ROUTE, DEVOPS_HOME_ROUTE \} from '\.\/screens\/devops-sre-status\.js'/);
+  assert.match(main, /import \{ SRE_ROUTE, DEVOPS_HOME_ROUTE, DEVOPS_CHAT_ROUTE \} from '\.\/screens\/devops-sre-status\.js'/);
+  assert.match(main, /\.route\(DEVOPS_CHAT_ROUTE, lazyScreen\('devopsHome', 'renderChat'\)\)/);
   assert.match(main, /\.route\(SRE_ROUTE, lazyScreen\('devopsSre'\)\)/);
   const status = read('web/src/screens/devops-sre-status.js');
   assert.match(status, /export const SRE_ROUTE = 'devops-sre'/);

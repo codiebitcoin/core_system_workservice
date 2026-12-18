@@ -9,6 +9,8 @@
 | --- | --- | --- |
 | `home` / `welcome` / `tasks` / `workflows` / `approvals` / `events` / `issues` / `docs` | `sys` | 主界面入口：开始、总览、工作与流程、Agent 辅助、事件、议题、文档 |
 | `chatlist` / `tree` / `tags` / `designdoc` / `obj` / `skills` / `connectors` / `proposals` / `report` / `audit` | `sys`（系统底层） | core 的对象/文档/会话/治理钻取面 |
+| `devops-home` | `devops` | 首页展示健康状态和域内工作流，点击工作流展开运行记录 |
+| `devops-home/chat` | `devops` | 独立 Chat 栏目，集中显示运维提问、附件和知识内核状态 |
 | `devops-sre` | `devops` | SRE 服务监控（#116） |
 | `magpie-metric` | `devops` | LLM 指标：llm-metric-system 声明、建实例、一键安装、metric-query（#255/#262） |
 | `workflows` | `devops` | devops 工作台内复用同一工作流运行面（#166） |

@@ -1,14 +1,4 @@
-/* devops-home.js —— devops 工作台首页（2026-12-04 用户令：与主首页一致 = Chat + 能干啥）。
- *
- * 与 sys 首页同一套版型（问候/大 composer/入口卡），差别只有两点：
- *   ① 会话走 **devops-core-agent 的 scheme 调用**（建会话时带 {agent, scope:devops}，
- *      服务端按 Agent 声明注入知识内核：该域默认相关的流程/规则/文档/事件范围）；
- *   ② 入口卡是 devops 域的面（这台机器 / 工作流运行 / LLM 指标 / usage 追踪）。
- *
- * 纪律：
- *   - 不发空消息；创建失败/发送失败都给显式形态（不静默）。
- *   - 知识内核只显示「声明里有几个锚」；声明缺席=显式提示去声明，不假装已注入。
- *   - 体检结论与 SRE 页同源（同一个 buildHealthModel + THRESHOLDS），两页不各写一套判定。 */
+/* DevOps 工作台：首页展示运行概况，Chat 单独建会话并使用 devops-core-agent。 */
 
 import { attachmentSubmission, fileComposerHtml, lockAttachmentComposer, mountFileComposer } from './chat-files.js';
 import { esc } from '../core/format.js';
@@ -19,7 +9,8 @@ import { chatFaces } from '../core/core-faces.js';
 import { sessionRoute } from './home.js';
 import { buildHealthModel, workflowRunRoute } from './devops-sre-health.js';
 import { bindDevopsRecovery, recoveryGroups, recoveryGroupsHtml, workflowPauseHtml } from './devops-recovery.js';
-import { DEVOPS_HOME_ROUTE } from './devops-sre-status.js';
+import { runStatusWord } from './run-identity.js';
+import { DEVOPS_CHAT_ROUTE, DEVOPS_HOME_ROUTE } from './devops-sre-status.js';
 import { wfEnabledOf } from './workflow-manage.js';
 import { verdictBarHtml, RUNS_SUMMARY_URL, RUNS_WINDOW_URL, ERROR_EVENTS_URL } from './devops-sre.js';
 
@@ -29,33 +20,11 @@ export { DEVOPS_HOME_ROUTE } from './devops-sre-status.js';
 export const DEVOPS_AGENT = 'devops-core-agent';
 export const DEVOPS_SCOPE = 'devops';
 
-/** 能干啥（个人视角四条；全部指向已注册路由，零臆造页面）。 */
-export const DEVOPS_ENTRIES = Object.freeze([
-  Object.freeze({ route: 'devops-sre', title: '这台机器', sub: '查看资源用量、运行状态和异常', icon: '◉' }),
-  Object.freeze({ route: 'workflows', title: '工作流运行', sub: 'devops 域工作流与运行记录（就地查看）', icon: '⤳', inline: true }),
-  Object.freeze({ route: 'magpie-metric', title: 'LLM 指标', sub: '模型调用量/延迟/花费（magpie）', icon: '◎' }),
-  Object.freeze({ route: 'dev-overview', title: '内部交付', sub: '查看需求、开发会话、提交和 CI', icon: '⤳' }),
-]);
-
-/** 默认三问（agent 声明缺省时的诚实兜底；声明里有 defaultTasks 时页面会覆盖）。 */
 export const DEVOPS_QUESTIONS = Object.freeze([
-  '这台机器现在有没有事？磁盘和内存还够吗？',
-  '最近失败的 run 为什么这么多，先修哪个？',
-  '磁盘快满了，按 devops 的流程该怎么处置？',
+  '检查磁盘和内存用量',
+  '分析最近失败的工作流',
+  '磁盘空间不足时如何处理？',
 ]);
-
-/** 入口卡（data-go 走全局路由委托）。inline 卡不跨 scope 跳转（2026-12-04 用户裁决：
- * 默认 scope 页面非必要不互跳）——点它就地滚动到本页内嵌的「工作流运行」区块。 */
-export function entriesHtml() {
-  return '<div class="dv-entries">' + DEVOPS_ENTRIES.map((e) =>
-    (e.inline
-      ? '<div class="dv-entry" data-dv-wf-entry role="button" tabindex="0">'
-      : '<div class="dv-entry" data-go="' + esc(e.route) + '" role="link" tabindex="0">') +
-    '<span class="dv-ico" aria-hidden="true">' + esc(e.icon) + '</span>' +
-    '<span class="dv-main"><b>' + esc(tr(e.title)) + '</b>' +
-    '<span class="small faint">' + esc(tr(e.sub)) + '</span></span>' +
-    '<span class="small faint" aria-hidden="true">→</span></div>').join('') + '</div>';
-}
 
 /* ---------- 工作流运行：域内内嵌展示（不跳 #/workflows） ---------- */
 
@@ -106,97 +75,78 @@ export function devopsRunsGroups(runs, wfObjects) {
   return [...map.values()];
 }
 
-const runState = (r) => String((r && (r.status || r.state)) || 'unknown');
-const runNo = (r) => (r && (r.run != null ? r.run : (r.no != null ? r.no : '')));
+const runNo = (r) => r?.run ?? r?.no ?? '';
+const runLabel = (r) => '#' + (String(runNo(r)) || '—');
 
-/** 内嵌「工作流运行」区块（纯函数）：按 workflow 归组一行，行点击展开 run 明细。
- * 行不带 data-go——展开在本区块内完成，绝不触发跨 scope 路由。 */
-export function devopsRunsHtml(runs, wfObjects) {
+function runBadge(run) {
+  const status = run.status || run.state;
+  const tone = ['error', 'failed', 'suspended'].includes(status) ? 'warn'
+    : ['done', 'converged', 'success', 'ok'].includes(status) ? 'ok'
+    : status === 'running' ? 'acc' : 'mute';
+  return chip(runStatusWord({ ...run, status }), tone);
+}
+
+/** 一行一个工作流。最新状态与窗口内的失败总数分开展示。 */
+export function devopsRunsHtml(runs, wfObjects, unavailable = false) {
   const groups = devopsRunsGroups(runs, wfObjects);
-  if (!groups.length) {
-    return '<section class="card sre-zone" data-dv-runs-block>' +
-      '<div class="card-h"><span class="h-title">' + esc(tr('工作流运行')) + '</span>' +
-      '<span class="small faint">' + esc(tr('devops 域')) + '</span></div>' +
-      '<div class="card-b"><div class="small faint" data-dv-runs-empty>' +
-      esc(tr('devops 域暂无 workflow 运行记录')) + '</div></div></section>';
-  }
-  const workflowFor = (g) => (wfObjects || []).find((item) => wfObjName(item) === g.workflow);
-  const details = (g) => '<div class="dv-run-detail" data-dv-wf-detail="' + esc(g.workflow) + '" hidden>' +
+  const workflows = Array.isArray(wfObjects) ? wfObjects : [];
+  const details = (g, pausedWorkflow) => '<div class="dv-run-detail" data-dv-wf-detail="' + esc(g.workflow) + '" hidden>' +
     g.runs.map((r) => '<div class="mini-row"><div class="mr-main"><div>' +
-      '<b class="mono">run #' + esc(String(runNo(r) != null && runNo(r) !== '' ? runNo(r) : '—')) + '</b> ' +
-      chip(runState(r), runState(r) === 'failed' || runState(r) === 'error' ? 'warn' : 'mute') + ' ' +
+      '<b class="mono">run ' + esc(runLabel(r)) + '</b> ' +
+      runBadge(r) + ' ' +
       (r && r.phase ? '<span class="small faint">' + esc(tr('相位 ') + String(r.phase)) + '</span> ' : '') +
       (r && r.involved ? '<span class="small faint">' + esc(tr('涉及 ') + String(r.involved)) + '</span> ' : '') +
       '<a class="lk" href="#/' + esc(workflowRunRoute(g.workflow, runNo(r))) + '">' + esc(tr('查看详情')) + '</a>' +
       '</div></div></div>').join('') +
-    (workflowFor(g) && !wfEnabledOf(workflowFor(g))
-      ? '<details><summary>' + esc(tr('停用与恢复')) + '</summary>' + workflowPauseHtml(workflowFor(g)) + '</details>' : '') +
+    (pausedWorkflow
+      ? '<details><summary>' + esc(tr('停用与恢复')) + '</summary>' + workflowPauseHtml(pausedWorkflow) + '</details>' : '') +
     recoveryGroupsHtml(g.workflow, recoveryGroups(g.runs, 'failed'), 'failed') +
     recoveryGroupsHtml(g.workflow, recoveryGroups(g.runs, 'suspended'), 'suspended') + '</div>';
   const rows = groups.map((g) => {
     const latest = g.runs.reduce((a, b) => Number(runNo(a)) > Number(runNo(b)) ? a : b);
-    const workflow = workflowFor(g);
+    const workflow = workflows.find((item) => wfObjName(item) === g.workflow);
     const paused = workflow && !wfEnabledOf(workflow);
-    const pause = paused ? chip(tr('已挂起'), 'warn') + ' ' : '';
-    return '<div class="dv-run-row" data-dv-wf-row="' + esc(g.workflow) + '" role="button" tabindex="0">' +
-      '<div class="mr-main"><div><b>' + esc(g.workflow) + '</b> ' +
-      chip(runState(latest), runState(latest) === 'failed' || runState(latest) === 'error' ? 'warn' : 'mute') + ' ' +
-      (latest && latest.phase ? '<span class="small faint">' + esc(tr('相位 ') + String(latest.phase)) + '</span> ' : '') +
-      '<span class="small faint mono">run #' + esc(String(runNo(latest) != null && runNo(latest) !== '' ? runNo(latest) : '—')) + '</span> ' +
-      pause + (g.failed ? chip(tr('失败') + ' ×' + g.failed, 'warn') : '') +
-      '</div></div></div>' + details(g);
+    return '<button type="button" class="dv-run-row" data-dv-wf-row="' + esc(g.workflow) + '" aria-expanded="false">' +
+      '<span class="dv-run-name"><b>' + esc(g.workflow) + '</b>' + (paused ? chip(tr('已挂起'), 'warn') : '') + '</span>' +
+      '<span class="dv-run-meta small faint"><span class="mono">' + esc(runLabel(latest)) + '</span>' +
+      (latest.phase ? '<span>' + esc(latest.phase) + '</span>' : '') + '</span>' +
+      '<span class="dv-run-state">' + runBadge(latest) + '</span>' +
+      '<span class="dv-run-failures small">' + (g.failed ? esc(tr('近期失败')) + ' ×' + g.failed : '') + '</span>' +
+      '</button>' + details(g, paused ? workflow : null);
   }).join('');
-  return '<section class="card sre-zone" data-dv-runs-block>' +
-    '<div class="card-h"><span class="h-title">' + esc(tr('工作流运行')) + '</span>' +
-    '<span class="small faint">' + esc(tr('devops 域')) + '</span>' +
-    '<span class="small kx-margin-left-auto"><a href="#/workflows" class="faint" data-dv-runs-all>' +
-    esc(tr('在系统工作台查看全部')) + '</a></span></div>' +
-    '<div class="card-b">' + rows + '</div></section>';
+  const empty = unavailable ? tr('暂时无法读取运行记录') : tr('暂无 DevOps 工作流运行记录');
+  return '<section class="workspace-surface dv-runs" data-dv-runs-block>' +
+    '<header><h2>' + esc(tr('工作流运行')) + '</h2>' +
+    '<a class="lk small" href="#/workflows" data-dv-runs-all>' + esc(tr('查看全部')) + ' →</a></header>' +
+    (rows || '<div class="small faint" data-dv-runs-empty>' + esc(empty) + '</div>') + '</section>';
 }
 
-/** 内嵌区块交互（显式绑定，不走全局 data-go 委托）：行点击=就地展开/收起 run 明细；
- * 入口卡点击=滚到本区块；「查看全部」是显式二次跳转（href，非默认行为）。 */
 export function bindDevopsRuns(el) {
-  if (!el || !el.addEventListener) return;
   el.addEventListener('click', (ev) => {
-    const row = ev.target.closest && ev.target.closest('[data-dv-wf-row]');
-    if (row && el.contains(row)) {
-      const det = el.querySelector('[data-dv-wf-detail="' + String(row.getAttribute('data-dv-wf-row') || '').replace(/"/g, '\\"') + '"]');
-      if (det) det.hidden = !det.hidden;
-      return;
-    }
-    const entry = ev.target.closest && ev.target.closest('[data-dv-wf-entry]');
-    if (entry && el.contains(entry)) {
-      const block = el.querySelector('[data-dv-runs-block]');
-      if (block && block.scrollIntoView) block.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    const row = ev.target.closest('[data-dv-wf-row]');
+    if (!row || !el.contains(row)) return;
+    const detail = row.nextElementSibling;
+    detail.hidden = !detail.hidden;
+    row.setAttribute('aria-expanded', String(!detail.hidden));
   });
 }
 
 /** 知识内核条：Agent 声明里注入了什么（规则/流程/文档/事件各几个），缺席=显式提示。 */
-export function knowledgeChipHtml(agentRes) {
-  const ok = agentRes && agentRes.ok;
-  if (!ok) {
-    return '<div class="dv-kb" data-dv-kb="absent">' +
-      chip(tr('知识内核未接入'), 'warn') +
-      ' <span class="small faint">' + esc(tr('Agent/global/' + DEVOPS_AGENT + ' 声明不可读——会话会按普通模式回答')) + '</span></div>';
+export function knowledgeChipHtml(agentRes, spec = parseAgentSpec(agentRes?.data)) {
+  if (!agentRes?.ok) {
+    return '<div class="dv-kb" data-dv-kb="absent">' + chip(tr('知识内核未接入'), 'warn') +
+      '<span>' + esc(tr('将按普通模式回答')) + '</span></div>';
   }
-  const spec = parseAgentSpec(agentRes.data);
-  const rules = spec.rules.length;
-  const flows = spec.workflows.length;
-  const docs = spec.docs.length;
-  const scopes = spec.events.length;
-  if (!rules && !flows && !docs && !scopes) {
-    return '<div class="dv-kb" data-dv-kb="empty">' +
-      chip(tr('知识内核为空'), 'warn') +
-      ' <span class="small faint">' + esc(tr('声明里没有 globalRuleRefs/refs/docsPolicy/eventScopes 锚')) + '</span></div>';
+  const { rules, workflows, docs, events } = spec;
+  if (!rules.length && !workflows.length && !docs.length && !events.length) {
+    return '<div class="dv-kb" data-dv-kb="empty">' + chip(tr('知识内核为空'), 'warn') +
+      '<span>' + esc(tr('尚未配置流程、规则、文档或事件域')) + '</span></div>';
   }
-  return '<div class="dv-kb" data-dv-kb="ok">' + chip(tr('知识内核 · ' + DEVOPS_AGENT), 'acc') +
-    ' <span class="small faint">' +
-    esc(tr('流程 ' + flows + ' · 规则 ' + rules + ' · 文档 ' + docs + ' · 事件域 ' + scopes)) +
-    '</span>' +
-    (spec.workflows.length ? ' <span class="small faint">' + esc(spec.workflows.join('、')) + '</span>' : '') +
-    '</div>';
+  const counts = [tr('流程') + ' ' + workflows.length, tr('规则') + ' ' + rules.length,
+    tr('文档') + ' ' + docs.length, tr('事件域') + ' ' + events.length];
+  return '<div class="dv-kb" data-dv-kb="ok">' + chip(DEVOPS_AGENT, 'acc') +
+    '<span>' + esc(counts.join(' · ')) + '</span>' +
+    (workflows.length ? '<span>' + esc(workflows.join('、')) + '</span>' : '') + '</div>';
 }
 
 /** Agent content 的最小投影（与后端 composeKnowledge 同口径；解析失败=全空）。 */
@@ -227,18 +177,21 @@ export function parseAgentSpec(data) {
   return out;
 }
 
-/** 大 composer（与主首页同一套 class；placeholder 说明这是 devops 会话语境）。 */
+function sampleButtons(tasks) {
+  const list = tasks?.length ? tasks : DEVOPS_QUESTIONS;
+  return [...new Set(list)].slice(0, 6).map((task) =>
+    '<button type="button" data-dv-sample="' + esc(tr(task)) + '">' + esc(tr(task)) + '</button>').join('');
+}
+
 export function composerHtml(tasks) {
-  const list = (Array.isArray(tasks) && tasks.length ? tasks : DEVOPS_QUESTIONS).slice(0, 6);
-  const q = (s) => '<button type="button" class="home-tool" data-dv-sample="' + esc(s) + '">' + esc(tr(s)) + '</button>';
-  return '<div class="home-box dv-box" data-dv-box>' +
-    '<textarea class="home-text" data-dv-text rows="2" placeholder="' +
-    esc(tr('问这台机器、这个域的事——会带 devops 的流程与规则回答')) + '" aria-label="' + esc(tr('对话输入')) + '"></textarea>' +
-    '<div class="home-bar"><div class="home-tools"><span class="home-samples" data-dv-samples>' +
-    list.map(q).join('') + '</span></div>' +
-    '<button type="button" class="home-send" data-dv-send aria-label="' + esc(tr('发送')) + '" title="' + esc(tr('发送')) + '">' +
-    '<span aria-hidden="true">↑</span></button></div>' + fileComposerHtml() + '</div>' +
-    '<div class="home-note" data-dv-note aria-live="polite"></div>';
+  return '<div class="workspace-surface dv-box" data-dv-box>' +
+    '<textarea data-dv-text rows="2" placeholder="' + esc(tr('描述要排查的服务、告警或工作流…')) +
+    '" aria-label="' + esc(tr('对话输入')) + '"></textarea>' +
+    '<div class="dv-tools">' + fileComposerHtml() +
+    '<button type="button" class="btn btn-primary sm" data-dv-send>' + esc(tr('发送')) +
+    ' <span aria-hidden="true">↑</span></button></div></div>' +
+    '<div class="small" data-dv-note role="status"></div>' +
+    '<div class="dv-samples" data-dv-samples>' + sampleButtons(tasks) + '</div>';
 }
 
 function note(el, msg) {
@@ -288,7 +241,7 @@ export async function submitDevopsHome(el, ctx) {
     lockAttachmentComposer(el, false, upload);
     if (ta) ta.value = '';
     note(el, tr('已送达，正在打开会话…'));
-    ctx.go(sessionRoute(sid));
+    if (!ctx.signal?.aborted) ctx.go(sessionRoute(sid));
     return true;
   }
   if (btn) btn.disabled = false;
@@ -319,75 +272,56 @@ export function bindComposer(el, ctx) {
   });
 }
 
-/** 屏壳。 */
+function workbenchHead(route) {
+  const delivery = route === DEVOPS_HOME_ROUTE
+    ? '<a class="lk small" href="#/dev-overview">' + esc(tr('内部交付')) + ' ↗</a>' : '';
+  return screenHead(tr('DevOps 工作台'), '', delivery) + devopsTabsHtml(route);
+}
+
 export function shellHtml() {
-  return '<div class="view-inner workspace-page">' +
-    screenHead(tr('devops 工作台'), tr('描述要排查的问题，或查看服务监控和指标'), chip(DEVOPS_SCOPE, 'mute')) +
-    devopsTabsHtml(DEVOPS_HOME_ROUTE) +
-    /* 结论先说：体检条在输入框之上（个人打开这一页第一件事是「有没有事」，不是打字）。 */
+  return '<div class="view-inner workspace-page dv-home">' + workbenchHead(DEVOPS_HOME_ROUTE) +
     '<div data-dv-facts>' + skeletonRows(1) + '</div>' +
-    composerHtml(DEVOPS_QUESTIONS) +
-    '<div data-dv-kb-slot>' + skeletonRows(1) + '</div>' +
-    '<div data-dv-runs>' + skeletonRows(1) + '</div>' +
-    entriesHtml() + '</div>';
+    '<div data-dv-runs>' + skeletonRows(1) + '</div></div>';
 }
 
-function requester(ctx) {
-  const api = ctx && ctx.api;
-  return (path) => {
-    if (!api || typeof api.request !== 'function') {
-      return Promise.resolve({ ok: false, status: 0, error: tr('暂时无法读取数据') });
-    }
-    try {
-      const p = api.request(path);
-      const settled = p && typeof p.then === 'function' ? p : Promise.resolve(p);
-      return settled.catch((e) => ({ ok: false, status: 0, error: String((e && e.message) || e) }));
-    } catch (e) {
-      return Promise.resolve({ ok: false, status: 0, error: String((e && e.message) || e) });
-    }
-  };
+export function chatShellHtml() {
+  return '<div class="view-inner workspace-page dv-chat">' + workbenchHead(DEVOPS_CHAT_ROUTE) +
+    composerHtml() + '<div data-dv-kb-slot>' + skeletonRows(1) + '</div></div>';
 }
 
-/** 首页渲染：先出壳（可立即打字），体检/知识内核/内嵌运行块各自注水。
- * 内嵌运行块：devops 域 run 就地渲染（行内展开），不跳 #/workflows。 */
-export function render(el, ctx) {
-  if (!el) return;
+async function request(ctx, path) {
+  try {
+    return await ctx.api.request(path);
+  } catch (err) {
+    return { ok: false, status: 0, error: String(err?.message || err) };
+  }
+}
+
+export async function render(el, ctx) {
   el.innerHTML = shellHtml();
-  bindComposer(el, ctx);
-  bindDevopsRuns(el);
-  const req = requester(ctx);
-  const stamp = typeof location !== 'undefined' ? location.hash : '';
-  Promise.all([
-    req('v1/host-metrics'), req(RUNS_SUMMARY_URL), req(RUNS_WINDOW_URL), req(ERROR_EVENTS_URL),
-    req('v1/version'), req('v1/objects/Agent/' + DEVOPS_AGENT + '?scope=global'),
-    req('v1/workflows'),
-  ]).then((res) => {
-    if (typeof location !== 'undefined' && location.hash !== stamp) return;
-    const model = buildHealthModel({
-      host: res[0], summary: res[1], runs: res[2], events: res[3], version: res[4],
-    });
-    const facts = el.querySelector && el.querySelector('[data-dv-facts]');
-    if (facts) facts.innerHTML = verdictBarHtml(model);
-    const kb = el.querySelector && el.querySelector('[data-dv-kb-slot]');
-    if (kb) {
-      kb.innerHTML = knowledgeChipHtml(res[5]);
-      // agent 声明里有 defaultTasks 就用它替换示例（没有=保持内置三问）。
-      const spec = parseAgentSpec(res[5] && res[5].ok ? res[5].data : null);
-      if (spec.tasks.length) {
-        const samples = el.querySelector && el.querySelector('[data-dv-samples]');
-        if (samples) {
-          samples.innerHTML = spec.tasks.map((s) =>
-            '<button type="button" class="home-tool" data-dv-sample="' + esc(s) + '">' + esc(tr(s)) + '</button>').join('');
-        }
-      }
-    }
-    /* 工作流运行内嵌块：runs 窗口前端按域过滤（workflow 对象 scope/labels 优先，内置名单兜底）。 */
-    const slot = el.querySelector && el.querySelector('[data-dv-runs]');
-    if (slot) {
-      const wfs = (res[6] && res[6].ok && res[6].data && (res[6].data.workflows || res[6].data.items)) || [];
-      const runs = (res[2] && res[2].ok && res[2].data && (res[2].data.runs || res[2].data.items)) || [];
-      slot.innerHTML = devopsRunsHtml(runs, wfs);
-      bindDevopsRecovery(slot, ctx);
-    }
-  }).catch(() => { /* 首帧骨架保留：失败时页面仍可打字，只是没有体检条 */ });
+  const home = el.querySelector('.dv-home');
+  const [host, summary, runs, events, version, workflows] = await Promise.all([
+    'v1/host-metrics', RUNS_SUMMARY_URL, RUNS_WINDOW_URL, ERROR_EVENTS_URL, 'v1/version', 'v1/workflows',
+  ].map((path) => request(ctx, path)));
+  if (ctx.signal?.aborted || !el.contains(home)) return;
+  const model = buildHealthModel({ host, summary, runs, events, version, workflows });
+  home.querySelector('[data-dv-facts]').innerHTML = verdictBarHtml(model);
+  const slot = home.querySelector('[data-dv-runs]');
+  const wfs = workflows?.ok && (workflows.data?.workflows || workflows.data?.items);
+  const records = runs?.ok && (runs.data?.runs || runs.data?.items);
+  slot.innerHTML = devopsRunsHtml(records, wfs || [], !runs?.ok);
+  bindDevopsRuns(slot);
+  bindDevopsRecovery(slot, ctx);
+}
+
+export async function renderChat(el, ctx) {
+  el.innerHTML = chatShellHtml();
+  const chat = el.querySelector('.dv-chat');
+  bindComposer(chat, ctx);
+  const agent = await request(ctx, 'v1/objects/Agent/' + DEVOPS_AGENT + '?scope=global');
+  if (ctx.signal?.aborted || !el.contains(chat)) return;
+  // 只替换提示与示例，保留用户在加载期间输入的内容和附件。
+  const spec = parseAgentSpec(agent?.ok ? agent.data : null);
+  chat.querySelector('[data-dv-kb-slot]').innerHTML = knowledgeChipHtml(agent, spec);
+  if (spec.tasks.length) chat.querySelector('[data-dv-samples]').innerHTML = sampleButtons(spec.tasks);
 }

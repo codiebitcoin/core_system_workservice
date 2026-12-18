@@ -837,3 +837,72 @@
   .cc-app .of-layout nav.of-many > select { display: block; width: 100%; max-width: 100%; height: 40px; font-size: 16px; }
   .cc-app .of-layout nav.of-many > button { display: none; }
 }
+
+/* DevOps：五个栏目共用同一条导航，小屏允许换行。 */
+.cc-app :is(.dv-home, .dv-chat) > .dh { align-items: center; margin-bottom: 8px; }
+.cc-app .devops-tabs.ap-tabs {
+  flex-wrap: wrap; overflow: visible; gap: 0 clamp(8px, 2vw, 24px);
+  margin: 0 0 12px; border-bottom: 1px solid var(--border);
+}
+.cc-app .devops-tabs.ap-tabs .ap-tab {
+  min-height: 34px; padding: 6px 2px; flex: none; font-size: var(--fs-small);
+  border: 0; border-radius: 0; border-bottom: 2px solid transparent; background: transparent;
+}
+.cc-app .devops-tabs.ap-tabs .ap-tab[aria-selected="true"] {
+  color: var(--ds-accent-text); border-color: var(--accent); background: transparent;
+}
+@media (max-width: 359px) {
+  .cc-app .devops-tabs.ap-tabs { column-gap: 6px; }
+  .cc-app .devops-tabs.ap-tabs .ap-tab { font-size: var(--fs-micro); }
+}
+.cc-app .dv-home .sre-verdict { padding: 9px 14px; background: var(--panel); }
+.cc-app .dv-runs { margin-top: 12px; }
+.cc-app .dv-runs header, .cc-app .dv-runs [data-dv-runs-empty] { padding: 10px 14px; }
+.cc-app .dv-runs header { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cc-app .dv-runs h2 { font-size: var(--fs-body); font-weight: 650; margin: 0; }
+.cc-app .dv-run-row {
+  display: grid; grid-template-columns: 10px minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, .7fr) minmax(0, .65fr);
+  align-items: center; gap: 4px 10px; width: 100%; padding: 10px 14px; text-align: start;
+  border: 0; border-top: 1px solid var(--workspace-line); background: transparent;
+  font-size: var(--fs-small); color: var(--text); overflow-wrap: anywhere; cursor: pointer;
+}
+.cc-app .dv-run-row::before {
+  content: ""; width: 7px; height: 7px; border: solid var(--text-2); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg);
+}
+.cc-app .dv-run-row[aria-expanded="true"]::before { transform: rotate(45deg); }
+.cc-app .dv-run-row:is(:hover,[aria-expanded="true"]) { background: var(--panel-2); }
+.cc-app .dv-run-row:last-of-type[aria-expanded="false"] { border-radius: 0 0 var(--ds-rad-card) var(--ds-rad-card); }
+.cc-app :is(.dv-run-name, .dv-run-meta, .dv-kb) { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; }
+.cc-app .dv-run-failures { color: color-mix(in srgb, var(--warn) 55%, var(--text)); text-align: end; }
+.cc-app .dv-run-detail { padding: 4px 14px 8px 34px; overflow-wrap: anywhere; }
+.cc-app .dv-run-state .chip { white-space: normal; }
+@media (max-width: 680px) {
+  .cc-app .dv-run-row { grid-template-columns: 8px minmax(0, 1fr) minmax(0, 32%); padding: 8px 10px; }
+  .cc-app .dv-run-meta { grid-area: 2 / 2; }
+  .cc-app .dv-run-state { text-align: end; }
+  .cc-app .dv-run-failures { grid-area: 2 / 3; }
+  .cc-app .dv-run-detail { padding-inline: 10px; }
+}
+
+/* Chat：附件和发送共用工具行，快捷提问始终在输入区外。 */
+.cc-app .dv-box { padding: 12px 14px 8px; }
+.cc-app .dv-box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-dim); }
+.cc-app .dv-box textarea {
+  display: block; width: 100%; min-height: 3em; resize: vertical; padding: 0; border: 0; outline: 0;
+  background: transparent; font: inherit; font-size: var(--fs-body); line-height: 1.5; color: var(--text);
+}
+.cc-app .dv-box textarea::placeholder { color: var(--text-2); }
+.cc-app .dv-tools { display: flex; align-items: end; gap: 8px; margin-top: 8px; }
+.cc-app .dv-tools .chat-files-composer { min-width: 0; padding: 0; overflow-wrap: anywhere; }
+.cc-app .dv-tools .chat-files-actions { margin-left: -8px; }
+.cc-app .dv-tools .chat-files-actions .btn { color: var(--text-2); padding-inline: 8px; }
+.cc-app .dv-tools [data-dv-send] { flex: none; margin-inline-start: auto; padding-inline: 14px; }
+.cc-app .dv-chat [data-dv-note]:not(:empty) { margin-top: 6px; color: var(--text-2); overflow-wrap: anywhere; }
+.cc-app .dv-samples { display: flex; gap: 4px 18px; flex-wrap: wrap; margin-block: 8px; }
+.cc-app .dv-samples button {
+  padding: 4px 0; border: 0; background: transparent; text-align: start; overflow-wrap: anywhere;
+  font-size: var(--fs-small); color: var(--ds-link); cursor: pointer;
+}
+.cc-app .dv-samples button::before { content: "↗"; margin-inline-end: 5px; }
+.cc-app .dv-samples button:hover { text-decoration: underline; }
+.cc-app .dv-kb { padding-block: 8px; border-top: 1px solid var(--workspace-line); font-size: var(--fs-small); color: var(--text-2); overflow-wrap: anywhere; }

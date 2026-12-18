@@ -664,32 +664,6 @@
   .cc-app .ddedit-expand { display: none; }
 }
 
-/* devops 工作台首页（2026-12-04）：Chat + 能干啥（与主首页同版型；入口卡两列自适应）。 */
-.cc-app .dv-entries {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 12px; margin-top: 12px;
-}
-.cc-app .dv-entry {
-  display: flex; align-items: center; gap: 12px; padding: 14px 16px;
-  background: var(--panel); border: 1px solid var(--border);
-  border-radius: var(--rad); cursor: pointer;
-}
-.cc-app .dv-entry:hover { background: var(--panel-2); border-color: var(--accent); }
-.cc-app .dv-entry .dv-ico { font-size: 18px; color: var(--text-3); flex: none; }
-.cc-app .dv-entry .dv-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-.cc-app .dv-kb { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0 2px; }
-/* devops-home 内嵌「工作流运行」块（2026-12-04 用户裁决：不跨 scope 跳转，行内展开）。 */
-.cc-app .dv-run-row {
-  display: flex; align-items: center; padding: 8px 10px; margin: 2px 0;
-  border: 1px solid var(--border); border-radius: var(--rad);
-  cursor: pointer; background: var(--panel);
-}
-.cc-app .dv-run-row:hover { background: var(--panel-2); border-color: var(--accent); }
-.cc-app .dv-run-detail {
-  margin: 2px 0 8px; padding: 4px 10px 4px 18px;
-  border-left: 2px solid var(--border);
-}
-
 /* ── T-UI-01（2026-12-04）样式卫生 ─────────────────────────────
  * ① #/providers 字段值与说明粘连 → 行距/列距补白；
  * ② #/tasks 左空列高度收缩 → grid 行高 auto（不随邻列拉伸）；
