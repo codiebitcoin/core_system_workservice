@@ -4,6 +4,7 @@
  * 依赖单向：本模块只读 parts/runs-ui/manage 等叶子件，不被它们反引用。 */
 import { esc, fmtAbs, trunc } from '../core/format.js';
 import { humanWord } from '../core/human-words.js';
+import { runStatusWord } from './run-identity.js';
 import { chip, chipGo, screenHead } from '../render/chips.js';
 import { confirmModal, toast } from './modal.js';
 import { t as tr } from '../core/i18n.js';
@@ -22,6 +23,10 @@ const defaultWorkflowTitles = {
   'doc-insync-loop': '文档同步检查',
 };
 
+const workflowLabel = row => tr(defaultWorkflowTitles[row.workflow || row.name] || '');
+const runSearchText = row => workflowLabel(row) + ' ' +
+  runStatusWord({ ...row, status: row.status || row.state || row.phase });
+
 /** 列表三区（§19.3）：在册注册表（GET /v1/workflows 现读）∪ 运行记录（GET /v1/workflows/runs
  * 现读+快照 runs 聚合并显去重）∪ 模板三卡。快照不带 workflows 键=旧假空态根因——此处全部走实际面。 */
 export function listScreen(el, ctx) {
@@ -33,6 +38,7 @@ export function listScreen(el, ctx) {
     // judgeOnly 投影；collapse=true 时本页默认收起仅判定运行——本会话内 toggle 展开不持久）。
     judgeCollapse: false, judgeMode: '', showJudgeOnly: false };
   const snapRuns = ctx.store.runs().slice(0, 8); // 快照聚合 recent（并显去重——缺键=空数组不装假）
+  let recentRows = null;
   const syncUrl = () => {
     if (typeof history === 'undefined' || !history.replaceState) return;
     const query = new URLSearchParams(wfRunsQuery(state.filter, state.page, state.size));
@@ -49,7 +55,7 @@ export function listScreen(el, ctx) {
       ? [active.selectionStart, active.selectionEnd] : null;
     const seen = new Set();
     const merged = [];
-    for (const r of state.rows.concat(snapRuns)) {
+    for (const r of state.rows.concat(state.q && recentRows ? recentRows : [], snapRuns)) {
       const k = String((r && (r.workflow || r.name)) || '') + '#' + String(r && (r.run != null ? r.run : (r.no != null ? r.no : '')));
       if (seen.has(k)) continue;
       seen.add(k);
@@ -57,7 +63,7 @@ export function listScreen(el, ctx) {
     }
     const wfNames = wfTabNames(merged);
     const runningOf = (name) => wfRunningCount(merged, name);
-    const matches = filterRunsOf(merged, '', state.q);
+    const matches = filterRunsOf(merged, '', state.q, runSearchText);
     const all = sortRunsDesc(filterRunsOf(matches, state.filter));
     // proposal judge-run-visibility：收起态默认滤掉仅判定运行（collapse=false=管理员声明
     // default-visible 或服务端未投影——完整列表零翻转；展开 toggle 本会话内有效）。
@@ -98,7 +104,7 @@ export function listScreen(el, ctx) {
           '<table class="tbl"><thead><tr><th>#</th><th>' + esc(tr('工作流')) + '</th><th>' +
             esc(tr('状态')) + '</th><th>' + esc(tr('耗时')) + '</th><th>' + esc(tr('相位')) +
             '</th><th>' + esc(tr('开始')) + '</th><th>' + esc(tr('涉及')) + '</th></tr></thead><tbody>' +
-          shown.map((row) => wfRunRowHtml(row, tr(defaultWorkflowTitles[row.workflow || row.name] || ''))).join('') +
+          shown.map((row) => wfRunRowHtml(row, workflowLabel(row))).join('') +
           '</tbody></table></div>'
         : '<div class="small faint">' + esc(state.err
             ? tr('运行记录读取失败（') + state.err + tr('）——不是没有数据，是这一屏没读到；点右上「刷新」重试。')
@@ -403,9 +409,12 @@ export function listScreen(el, ctx) {
   const loadRuns = async () => {
     const mount = el.querySelector('[data-wf-runs]');
     const q = String(state.q || '').trim();
-    const r = await (ctx.api.workflowRunsPage
-      ? ctx.api.workflowRunsPage({ limit: 100, q: q || undefined })
-      : ctx.api.workflowRuns());
+    // 服务端只认识存储字段。保留未过滤窗口供译名和显示状态匹配，深链首次打开也补齐。
+    const [r, recent] = await Promise.all([
+      ctx.api.workflowRunsPage ? ctx.api.workflowRunsPage({ limit: 100, q: q || undefined }) : ctx.api.workflowRuns(),
+      q && recentRows === null && ctx.api.workflowRunsPage
+        ? ctx.api.workflowRunsPage({ limit: 100 }).catch(() => null) : null,
+    ]);
     if (!mount?.isConnected || ctx.signal?.aborted || q !== String(state.q || '').trim()) return;
     state.loading = false;
     if (!r.ok) {
@@ -414,6 +423,8 @@ export function listScreen(el, ctx) {
       state.err = '';
       const data = r.data && typeof r.data === 'object' ? r.data : {};
       state.rows = Array.isArray(data.runs) ? data.runs : [];
+      if (!q) recentRows = state.rows;
+      else if (recent?.ok && Array.isArray(recent.data?.runs)) recentRows = recent.data.runs;
       state.attention = Array.isArray(data.attention) ? data.attention : [];
       // proposal judge-run-visibility：可见性元数据随载荷根 judgeOnly 投影（collapse=true=
       // default-hidden 或未配置——默认收起；default-visible=完整列表）。

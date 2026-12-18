@@ -33,7 +33,7 @@ export function sortRunsDesc(rows) {
 }
 
 /** 精确 workflow 筛选 + 关键词（工作流名/涉及对象/相位/状态）组合过滤。 */
-export function filterRunsOf(rows, filter = '', q = '') {
+export function filterRunsOf(rows, filter = '', q = '', displayText = null) {
   const f = String(filter || '').trim();
   const key = String(q || '').trim().toLowerCase();
   return (Array.isArray(rows) ? rows : []).filter((r) => {
@@ -43,7 +43,7 @@ export function filterRunsOf(rows, filter = '', q = '') {
      * 同形态）——「搜 #142」「搜 workflow 名」「搜 title」都能命中所见行，不再只匹配 involved/phase。 */
     const runNo = r && (r.run != null ? r.run : (r.no != null ? r.no : ''));
     const hay = [r && (r.workflow || r.name), r && r.involved, r && r.phase, r && (r.status || r.state),
-      r && r.title, runNo, runNo != null && runNo !== '' ? '#' + String(runNo) : '']
+      r && r.title, r && displayText ? displayText(r) : '', runNo, runNo != null && runNo !== '' ? '#' + String(runNo) : '']
       .map((x) => String(x == null ? '' : x)).join(' ').toLowerCase();
     return hay.includes(key);
   });

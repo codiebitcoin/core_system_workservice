@@ -21,3 +21,31 @@ test('the responsive run row preserves long names, reference suffixes, timing la
   assert.ok(row.querySelector('[data-wf-fail-evidence][data-nogo]'));
   assert.equal(row.querySelector('test'), null);
 });
+
+test('run search keeps visible workflow and status labels after server results arrive', async t => {
+  const { app, window } = consoleDom(t);
+  const { listScreen } = await import('../src/screens/workflow-list-screen.js');
+  const controller = new window.AbortController();
+  t.after(() => controller.abort());
+  const rows = [{ workflow: 'builtin-devops-core', run: 1193, status: 'done' }];
+  const queries = [];
+  listScreen(app, {
+    signal: controller.signal, store: { runs: () => [], refs: () => [] },
+    api: {
+      async workflows() { return { ok: true, data: { workflows: [] } }; },
+      async workflowRunsPage({ q }) {
+        queries.push(q);
+        return { ok: true, data: { runs: q ? [] : rows } };
+      },
+    },
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  for (const term of ['运维处理', '已完成', '未匹配的关键词']) {
+    const input = app.querySelector('[data-wf-q]');
+    input.value = term;
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    await new Promise(resolve => setTimeout(resolve, 300));
+    assert.equal(queries.at(-1), term);
+    assert.equal(app.querySelectorAll('.wf-table-scroll tbody tr').length, term === '未匹配的关键词' ? 0 : 1);
+  }
+});
