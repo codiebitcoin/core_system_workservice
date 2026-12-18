@@ -89,6 +89,7 @@ func TestSelfUpdateJudgeBranches(t *testing.T) {
 		{"behind=upgrade", selfUpgradeProbeState{Repo: "r", Bin: "b", Target: "e24eaa5fffffffffffffffffffffffffffffffff", Behind: true, Checked: true}, "upgrade"},
 		{"aligned=current", selfUpgradeProbeState{Repo: "r", Bin: "b", Target: "e24eaa5fffffffffffffffffffffffffffffffff", Behind: false, Checked: true}, "current"},
 		{"baseline-missing=close", selfUpgradeProbeState{Repo: "r", Bin: "b", Gap: "远端基线不可读（origin/main HEAD 解析缺席）——缺席不升级"}, "close"},
+		{"binary-missing=close", selfUpgradeProbeState{Target: "e24eaa5"}, "close"},
 		{"repo-missing=close", selfUpgradeProbeState{Bin: "b", Gap: "repo 缺席"}, "close"},
 	}
 	for _, tc := range cases {
