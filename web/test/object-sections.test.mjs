@@ -41,7 +41,7 @@ test('the four independent panels keep the working fields separate from original
   assert.equal(panels[1].querySelector('code').textContent, yaml);
 });
 
-test('plain text pages keep indentation and literal markup, reset scrolling and return to the chosen page', t => {
+test('plain text starts in full, preserves indentation and literal markup and can switch to pages', t => {
   const { app, window } = consoleDom(t);
   const long = '  prompt: </code><script>alert(1)</script>' + 'x'.repeat(800);
   const lines = [...Array.from({ length: 24 }, (_, i) => '  # ' + i), long];
@@ -50,11 +50,13 @@ test('plain text pages keep indentation and literal markup, reset scrolling and 
   bindSource(app, raw);
   const find = q => app.querySelector(q);
   const text = () => find('pre').textContent;
+  assert.equal(text(), raw);
+  assert.equal(find('script'), null);
+  assert.ok(find('[data-of-pager]').hidden);
+  find('[data-of-full]').click();
   assert.equal(text(), lines.slice(0, 12).join('\n'));
   assert.ok(find('[data-of-prev]').disabled);
-  find('pre').scrollTop = 20;
   find('[data-of-next]').click();
-  assert.equal(find('pre').scrollTop, 0);
   assert.equal(text(), lines.slice(12, 24).join('\n'));
   find('select').value = '2';
   find('select').dispatchEvent(new window.Event('change'));
@@ -99,17 +101,36 @@ test('an unavailable or stale design response cannot remove the other panels', a
   assert.equal(app.querySelector('.of-original code').textContent, yaml);
 });
 
-test('the height limit contains the full text and long tokens wrap inside the panel', t => {
+test('design and raw text flow naturally without a nested scroll viewport', t => {
   const { app, window } = mountPage(t);
   const style = document.createElement('style');
   style.textContent = readFileSync(new URL('../styles/console-workspace.css', import.meta.url), 'utf8');
   document.head.append(style);
   const pre = app.querySelector('.of-original pre');
   const css = window.getComputedStyle(pre);
-  assert.equal(css.overflow, 'auto');
+  for (const block of [pre, app.querySelector('[data-of-design]')]) {
+    const style = window.getComputedStyle(block);
+    assert.ok(!style.maxHeight || style.maxHeight === 'none');
+    assert.ok(!style.height || style.height === 'auto');
+    assert.ok(!style.overflowY || style.overflowY === 'visible');
+  }
   assert.equal(css.boxSizing, 'border-box');
   assert.equal(css.maxWidth, '100%');
   const text = window.getComputedStyle(pre.querySelector('code'));
   assert.equal(text.whiteSpace, 'pre-wrap');
   assert.equal(text.overflowWrap, 'anywhere');
+});
+
+test('tracking has a brief slot and compact groups keep empty and unavailable states distinct', async t => {
+  const { app } = consoleDom(t);
+  const { tracePanelHtml, chainPanelHtml } = await import('../src/screens/objects.js');
+  app.innerHTML = objEditScreenHtml(ref, yaml, { editable: true }, null,
+    tracePanelHtml({}) + chainPanelHtml({}), '<div data-obj-brief></div>');
+  const tracking = app.querySelector('.object-document-tracking');
+  assert.ok(tracking.querySelector('[data-panel="obj-brief"] [data-obj-brief]'));
+  assert.equal(tracking.querySelectorAll('.of-record').length, 2);
+  assert.equal(tracking.querySelectorAll('.card').length, 0);
+  assert.equal(tracking.querySelector('.of-unset').open, false);
+  assert.equal(tracking.querySelectorAll('[data-chain-row]').length, 5);
+  assert.doesNotMatch(tracePanelHtml({}, { text: 'HTTP 503' }), /没有登记|0 条/);
 });

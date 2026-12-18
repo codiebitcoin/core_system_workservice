@@ -11,7 +11,7 @@ import { draftEvidence, showModeSources } from './policy-sources.js';
 import { esc, trunc } from '../core/format.js';
 import { listPagerHtml, listQuery, listRoute, listStateOf } from '../core/paged-list.js';
 import { bindDesignFacet } from './design-facet.js';
-import { designSection, showDesign, sourceSection, bindSource } from './object-sections.js';
+import { designSection, showDesign, sourceSection, bindSource, recordSection } from './object-sections.js';
 import { chip, chipGo, kv, emptyBox, screenHead, kindBadge, objRoute, objectBrowseRoute, docRoute, repoLinkChip, tagRoute, sessionTargetOf } from '../render/chips.js';
 export { sessionTargetOf }; // #16 会话形态路由共享入口（tasks.js 同口径，避免跨屏 import 偏序）
 import { loadYaml, renderMarkdown, rawDisclosure, splitFrontmatter, yamlTextView, yamlToCards, dumpYaml } from '../render/md.js';
@@ -368,12 +368,9 @@ export function tracePanelHtml(report, state) {
       return '<div class="mini-row"><div class="mr-main"><div><span class="small faint">' + esc(x.label) +
         '</span> · ' + link + ' ' + badge + rev + '</div>' + sec + '</div></div>';
     }).join('')
-    : '<div class="small faint">' + esc(tr('这份内容没有登记设计对应关系（没有记录不等于没有实现）。')) + '</div>';
-  return '<section class="card mb-3"><div class="card-h"><span class="h-title">' +
-    esc(tr('设计追踪')) + '</span><span class="h-right">' + chip(String(rows.length) + tr(' 条'), rows.length ? 'acc' : 'mute') +
-    '</span></div><div class="card-b">' +
-    (st ? '<div class="small faint mb-2">' + esc(st) + '</div>' : '') +
-    body + '</div></section>';
+    : '';
+  return recordSection(tr('设计追踪'), st ? '' : rows.length + tr(' 条'), body,
+    { empty: st || (!rows.length && tr('没有登记设计对应关系')) });
 }
 
 /* ---------- R-TYPE-4 上游链（scheme v2.1 P1：GET /v1/docchain/{kind} 的前端消费） ----------
@@ -434,11 +431,11 @@ export function chainPanelHtml(report) {
       esc(x.label) + '</span> · ' + ptr + ' ' + badge + '</div>' +
       (x.note ? '<div class="mr-sub small faint">' + esc(x.note) + '</div>' : '') + '</div></div>';
   }).join('');
-  const note = missingBundle
-    ? '<div class="small faint">' + esc(tr('该 kind 无 bundle 声明上游链。')) + '</div>' : '';
-  return '<section class="card mb-3"  data-obj-chain-panel><div class="card-h"><span class="h-title">' +
-    esc(tr('上游链')) + '</span><span class="h-right">' + chip(String(declaredCount) + tr(' 份'), declaredCount ? 'acc' : 'mute') +
-    '</span></div><div class="card-b">' + note + body + '</div></section>';
+  const content = !declaredCount
+    ? '<details class="of-unset"><summary>' + esc(tr('未声明上游文档')) + '</summary>' +
+      (missingBundle ? '<span class="faint">' + esc(tr('该 kind 无 bundle 声明上游链。')) + '</span>' : '') +
+      body + '</details>' : body;
+  return recordSection(tr('上游链'), declaredCount + tr(' 份'), content, { chain: true });
 }
 
 /** 上游链现读（GET /v1/docchain/{kind}；404=展示未声明指针；读失败不挡主链）。 */
@@ -781,8 +778,8 @@ function hydrateBrief(el, ref, content) {
   const stamp = typeof location !== 'undefined' ? location.hash : '';
   ensureBrief(ref, content, (row, meta) => {
     if (!el.isConnected || (typeof location !== 'undefined' ? location.hash : '') !== stamp) return;
-    if (meta && meta.failed) slot.innerHTML = briefStateHtml({ failed: true });
-    else slot.innerHTML = briefStateHtml(row || {});
+    slot.innerHTML = briefStateHtml(meta?.failed ? { failed: true } : row || {});
+    if (meta?.failed) bindBriefRetry(el, ref, content);
   });
 }
 
@@ -853,11 +850,8 @@ function relatedDraftsPanel(ref, ctx) {
       (summary ? '<div class="mr-sub small">' + esc(trunc(summary, 120)) + '</div>' : '') + '</div>' +
       '<span class="ws-chip">' + chipGo(tr('去审批'), 'approvals/' + encodeURIComponent(key), 'acc', true, tr('审这份草稿')) + '</span></div>';
   }).join('');
-  return '<section class="card mb-3"><div class="card-h"><span class="h-title">' +
-    esc(tr('相关草稿')) + '</span><span class="h-right">' + chip(String(mine.length) + tr(' 份'), mine.length ? 'warn' : 'mute') +
-    '</span></div><div class="card-b">' +
-    (rows || '<div class="small faint">' + esc(tr('这份内容目前没有待审草稿（改动先在会话里做预更新）。')) + '</div>') +
-    '</div></section>';
+  return recordSection(tr('相关草稿'), mine.length + tr(' 份'), rows,
+    { empty: !mine.length && tr('暂无待审草稿') });
 }
 
 /** 人工评分卡（点赞=100/点踩=0，另允许 0–100 精确打分；显式 0 vs 未评分分开显示）。 */
@@ -2216,7 +2210,7 @@ export function objEditScreenHtml(ref, content, edit, session, relatedHtml, brie
       '</summary><div data-object-history-list></div><div data-object-history-preview></div></details>' : '';
   const tracking = '<details class="workspace-surface of-panel object-document-tracking">' +
     '<summary>' + esc(tr('相关记录')) + '</summary><div class="workspace-document"><div data-meta-header-slot></div>' +
-    (briefHtml || '') + (relatedHtml || '') + history + '</div></details>';
+    (briefHtml ? '<div data-panel="obj-brief">' + briefHtml + '</div>' : '') + (relatedHtml || '') + history + '</div></details>';
   const notice = '<div data-obj-crud-msg>' + crudNoticeHtml() + '</div>';
   const restriction = !edit.editable && edit.word
     ? '<p class="small faint">' + esc([edit.word, edit.reason].filter(Boolean).join(' · ')) + '</p>' : '';
@@ -2633,10 +2627,7 @@ export async function renderEditor(el, ctx, ref) {
   hydrateTrace(el, ctx, ref);
   void hydrateDocChain(el, ctx, ref); // R-TYPE-4 上游链（P1 警告态读面——旁路面）
   bindRefSummaryModal(el, ctx);
-  const hydrateSummary = () => {
-    hydrateBrief(el, ref, content);
-    bindBriefRetry(el, ref, content);
-  };
+  const hydrateSummary = () => hydrateBrief(el, ref, content);
   const folded = el.querySelector('.object-document-tracking [data-panel="obj-brief"]')?.closest('.object-document-tracking');
   if (folded) folded.addEventListener('toggle', hydrateSummary, { once: true });
   else hydrateSummary();

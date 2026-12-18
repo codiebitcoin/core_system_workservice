@@ -57,14 +57,14 @@ export function sourceSection(source, scheme) {
   return `<details class="workspace-surface of-panel of-original"${scheme ? ' open' : ''}>
     <summary>${title}<small>${esc(tr('共 ') + lines.length + tr(' 行'))}</small></summary>
     <div class="of-tools">
-      ${total > 1 ? `<div data-of-pager>
+      ${total > 1 ? `<div data-of-pager hidden>
         <button type="button" class="btn btn-ghost sm" data-of-prev disabled>${esc(tr('上一页'))}</button>
         <select aria-label="${esc(tr('跳转到页'))}">${options}</select>
         <button type="button" class="btn btn-ghost sm" data-of-next>${esc(tr('下一页'))}</button>
-      </div><button type="button" class="btn btn-ghost sm" data-of-full>${esc(tr('查看全文'))}</button>` : ''}
+      </div><button type="button" class="btn btn-ghost sm" data-of-full>${esc(tr('分页查看'))}</button>` : ''}
       <button type="button" class="btn btn-ghost sm" data-of-copy>${esc(tr('复制原文'))}</button>
     </div>
-    <pre tabindex="0" aria-label="${title}"><code>${esc(total > 1 ? lines.slice(0, pageSize).join('\n') : source)}</code></pre>
+    <pre tabindex="0" aria-label="${title}"><code>${esc(source)}</code></pre>
   </details>`;
 }
 
@@ -94,7 +94,6 @@ export function bindSource(host, source) {
     next.disabled = start + pageSize >= lines.length;
     full.textContent = pager.hidden ? tr('分页查看') : tr('查看全文');
     pre.querySelector('code').textContent = pager.hidden ? source : lines.slice(start, start + pageSize).join('\n');
-    pre.scrollTop = 0;
   }
   prev.onclick = () => paint(Number(select.value) - 1);
   next.onclick = () => paint(Number(select.value) + 1);
@@ -103,4 +102,12 @@ export function bindSource(host, source) {
     pager.hidden = !pager.hidden;
     paint(Number(select.value));
   };
+}
+
+// A single row for empty records. Keep non-empty records and their actions inline.
+export function recordSection(title, count, body, { empty, chain = false } = {}) {
+  return `<section class="of-record"${chain ? ' data-obj-chain-panel' : ''}>
+    <h3>${esc(title)}${count ? `<small>${esc(count)}</small>` : ''}</h3>
+    <div class="of-record-body">${empty ? `<span class="faint">${esc(empty)}</span>` : body}</div>
+  </section>`;
 }

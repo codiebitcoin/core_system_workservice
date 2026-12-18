@@ -1846,6 +1846,8 @@
   "已声明的引用与工具": "Declared references and tools",
   "本轮注入资料": "Sources used this turn",
   "本轮记忆": "Memory used this turn",
+  "没有登记设计对应关系": "No design links recorded",
+  "未声明上游文档": "No upstream documents declared",
   "暂无待审草稿": "No drafts pending review",
   "无权查看草稿": "You do not have access to this draft",
   "草稿暂不可读": "Could not load the draft",
