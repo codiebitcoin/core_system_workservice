@@ -242,3 +242,118 @@
   border-bottom: 1px solid var(--line, #7775);
 }
 .project-guide-plugin p { margin: 4px 0 0; }
+
+/* Setup and usage guide */
+.cc-app .fg-page {
+  width: min(100%, 790px);
+  margin: 0 auto;
+  padding: 22px 24px 18px;
+  height: calc(100dvh - 88px);
+  min-height: 360px;
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text);
+}
+.cc-app .fg-page :is(h1,h2,p,dl,dd,fieldset) { margin: 0; }
+.cc-app .fg-page h1 { font-size: 20px; font-weight: 650; }
+.cc-app .fg-page h2 { font-size: 18px; font-weight: 650; }
+.cc-app .fg-page :is(p,small) { color: var(--text-2); }
+.cc-app .fg-page small { display: block; font-size: 12px; line-height: 1.55; }
+.cc-app .fg-page a { color: var(--text-2); font-size: 13px; text-decoration: none; }
+.cc-app .fg-page a:hover { color: var(--text); text-decoration: underline; }
+.cc-app .fg-top,.cc-app .fg-top>div,.cc-app .fg-actions,.cc-app .fg-form footer,.cc-app .fg-step,.cc-app .fg-inline,.cc-app .fg-links {
+  display: flex; align-items: center; gap: 10px;
+}
+.cc-app .fg-top,.cc-app .fg-actions,.cc-app .fg-step { justify-content: space-between; }
+.cc-app .fg-top>div,.cc-app .fg-links { gap: 18px; flex-wrap: wrap; }
+.cc-app .fg-page :where(input:not([type="checkbox"]),select,button) {
+  border: 1px solid var(--border-2);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  min-height: 38px;
+  border-radius: 10px;
+  padding: 7px 12px;
+  box-shadow: none;
+}
+.cc-app .fg-page :is(input:not([type="checkbox"]),select) { width: 100%; min-width: 0; font-size: 14px; }
+.cc-app .fg-page :is(button,summary) { cursor: pointer; }
+.cc-app .fg-page button { font-size: 13px; font-weight: 500; flex: none; }
+.cc-app .fg-page button:disabled { opacity: .55; cursor: wait; }
+.cc-app .fg-page button:hover { background: var(--panel-3); }
+.cc-app .fg-page :is(input,select,button,summary,a):focus-visible { outline: 2px solid var(--text-2); outline-offset: 2px; }
+.cc-app .fg-page :is(input:not([type="checkbox"]),select):focus { border-color: var(--text-2); outline: none; }
+.cc-app .fg-page button:is(.fg-primary,.fg-send) { background: var(--ds-btn-bg); color: var(--ds-btn-text); border-color: transparent; }
+.cc-app .fg-page button:is(.fg-primary,.fg-send):hover { background: var(--ds-btn-hover); }
+.cc-app .fg-feed { flex: 1; overflow: auto; padding: 24px 6px 20px; margin: 0 -6px; min-height: 0; overscroll-behavior: contain; }
+.cc-app .fg-welcome { margin: clamp(26px,10vh,100px) auto 36px; width: min(100%,595px); }
+.cc-app .fg-welcome h2 { font-size: 22px; letter-spacing: -.04em; margin: 14px 0 7px; }
+.cc-app .fg-welcome p { margin-bottom: 20px; }
+.cc-app .fg-welcome .fg-btn { margin-right: 12px; }
+.cc-app .fg-mark { display: inline-grid; place-items: center; flex: 0 0 32px; border: 1px solid var(--border); width: 32px; height: 32px; background: var(--panel); border-radius: 50%; }
+.cc-app .fg-welcome .fg-mark { width: 42px; height: 42px; }
+.cc-app .fg-bubble { display: flex; gap: 12px; margin: 16px 0; overflow-wrap: anywhere; line-height: 1.8; }
+.cc-app .fg-bubble>div { padding: 3px 0; white-space: pre-wrap; }
+.cc-app .fg-mine { justify-content: flex-end; }
+.cc-app .fg-mine>div { padding: 9px 16px; background: var(--panel-3); border-radius: 16px; max-width: 85%; }
+.cc-app .fg-topics { display: flex; gap: 8px; flex-wrap: wrap; margin: 22px 0 0 44px; }
+.cc-app .fg-topics button { text-align: left; }
+.cc-app .fg-topics button span:last-child { color: var(--text-3); margin-left: 10px; }
+.cc-app .fg-initial { margin-left: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.cc-app .fg-initial button { display: flex; justify-content: space-between; align-items: center; padding: 16px; font-size: 14px; border-radius: 14px; font-weight: 600; }
+.cc-app .fg-initial small { margin-top: 4px; font-weight: 400; }
+.cc-app .fg-feed .fg-links { margin: 14px 0 14px 44px; }
+.cc-app .fg-feed .fg-welcome .fg-links { margin-left: 0; }
+.cc-app .fg-feed .fg-links a { text-decoration: underline; text-decoration-color: var(--ds-border-strong); text-underline-offset: 4px; }
+.cc-app .fg-bottom { padding-top: 10px; }
+.cc-app .fg-bottom>.fg-links,.cc-app .fg-bottom>small { justify-content: center; margin-top: 9px; text-align: center; }
+.cc-app .fg-compose { display: flex; align-items: center; gap: 8px; padding: 9px; background: var(--panel); border: 1px solid var(--border-2); border-radius: 18px; box-shadow: 0 3px 13px var(--panel-2); }
+.cc-app .fg-compose:focus-within { border-color: var(--ds-border-strong); }
+.cc-app .fg-page .fg-compose input:not([type="checkbox"]) { border: 0; outline: none; }
+.cc-app .fg-page .fg-send { font-size: 20px; padding: 0; border-radius: 50%; width: 36px; min-height: 36px; }
+.cc-app .fg-dialog { color: var(--text); margin: auto; width: min(500px,calc(100vw - 30px)); max-width: none; max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--border); border-radius: 18px; background: var(--panel); box-shadow: 0 18px 80px rgba(0,0,0,.15); }
+.cc-app .fg-dialog::backdrop { background: rgba(21,23,28,.27); backdrop-filter: blur(3px); }
+.cc-app .fg-form { padding: 22px 28px 24px; }
+.cc-app .fg-step { color: var(--text-2); font-size: 13px; }
+.cc-app .fg-step button { font-size: 22px; padding: 0; width: 32px; min-height: 32px; line-height: 1; border: none; }
+.cc-app .fg-meter { display: flex; gap: 6px; margin: 9px 0 24px; }
+.cc-app .fg-meter i { height: 3px; border-radius: 4px; flex: 1; background: var(--border); }
+.cc-app .fg-meter i.on { background: var(--text); }
+.cc-app .fg-form>p { font-size: 13px; margin: 6px 0 0; }
+.cc-app .fg-fields { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; margin-top: 22px; }
+.cc-app .fg-fields label { display: grid; gap: 6px; font-size: 13px; font-weight: 500; }
+.cc-app .fg-fields :is(input,select) { font-weight: 400; }
+.cc-app .fg-fields summary { color: var(--text-2); font-size: 13px; }
+.cc-app .fg-fields details[open] summary { margin-bottom: 9px; }
+.cc-app .fg-form footer { margin-top: 26px; }
+.cc-app .fg-form footer span { flex: 1; }
+.cc-app .fg-summary,.cc-app .fg-saved { border-radius: 12px; display: grid; gap: 12px; padding: 16px; background: var(--panel-2); }
+.cc-app .fg-saved { justify-items: start; overflow-wrap: anywhere; }
+.cc-app .fg-summary { grid-template-columns: auto 1fr; font-size: 13px; }
+.cc-app .fg-summary dt { color: var(--text-2); font-weight: 400; }
+.cc-app .fg-summary dd { text-align: right; overflow-wrap: anywhere; }
+.cc-app .fg-page .fg-notice { color: #af391d; margin: 12px 0; font-size: 13px; overflow-wrap: anywhere; }
+.cc-app .fg-page .fg-progress { color: var(--text-2); }
+.cc-app .fg-group { border: none; min-width: 0; padding: 12px 0; }
+.cc-app .fg-group legend { float: none; width: auto; margin: 0; font-size: 15px; font-weight: 600; }
+.cc-app .fg-option { display: flex; gap: 12px; padding: 11px; border-bottom: 1px solid var(--border); align-items: flex-start; cursor: pointer; }
+.cc-app .fg-option:has(:checked) { background: var(--panel-2); }
+.cc-app .fg-option input { accent-color: var(--text); width: 16px; height: 16px; margin-top: 4px; flex: none; }
+.cc-app .fg-option span { min-width: 0; overflow-wrap: anywhere; }
+.cc-app .fg-option em { font-size: 12px; color: var(--text-2); margin-left: 10px; font-style: normal; }
+.cc-app .fg-plan { background: var(--panel); padding: 18px; border-radius: 14px; border: 1px solid var(--border); }
+.cc-app .fg-plan p { font-size: 13px; }
+@media(max-width:600px) {
+  .cc-app .fg-page { padding: 14px 12px; height: calc(100dvh - 88px); }
+  .cc-app .fg-form { padding: 16px 18px 20px; }
+  .cc-app .fg-form footer { gap: 6px; }
+  .cc-app .fg-form footer button { padding: 7px 10px; }
+  .cc-app .fg-initial { grid-template-columns: 1fr; gap: 8px; }
+  .cc-app .fg-initial button { padding: 11px 14px; }
+  .cc-app .fg-welcome { margin-top: 6px; }
+  .cc-app .fg-feed { padding-top: 10px; }
+  .cc-app .fg-topics,.cc-app .fg-feed .fg-links { margin-left: 0; }
+  .cc-app .fg-top>div { gap: 10px; }
+}

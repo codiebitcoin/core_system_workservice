@@ -55,8 +55,11 @@ type ProjectGuide struct {
 	GitHosts           []string
 	ConfigureSystemOne func(context.Context, string, string) error
 
-	mu   sync.Mutex
-	busy bool
+	CheckDecision  func(context.Context, string, string, string, bool) error
+	onboardingMu   sync.Mutex
+	onboardingBusy bool
+	mu             sync.Mutex
+	busy           bool
 }
 
 type guideState struct {

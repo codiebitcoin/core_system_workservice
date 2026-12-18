@@ -1840,6 +1840,9 @@ func run() error {
 	if setupSvc != nil {
 		setupSvc.ProjectGuide = assembleProjectGuide(fl, sch, setupSvc, runs)
 		if secrets != nil {
+			setupSvc.ProjectGuide.CheckDecision = func(ctx context.Context, kind, address, key string, save bool) error {
+				return checkChatDecision(ctx, secrets, kind, address, key, save)
+			}
 			setupSvc.ProjectGuide.ConfigureSystemOne = func(ctx context.Context, address, key string) error {
 				return configureChatSystemOne(ctx, secrets, address, key)
 			}

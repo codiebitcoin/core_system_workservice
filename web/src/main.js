@@ -60,6 +60,8 @@ const SCREEN_LOADERS = Object.freeze({
   home: () => import('./screens/home.js'),
   login: () => loadWorkspaceScreen(import('./screens/login.js')),
   setup: () => loadWorkspaceScreen(loadStyledScreen(import('./screens/setup.js'), import('./screens/setup-styles.js'))),
+  onboarding: () => loadWorkspaceScreen(loadStyledScreen(import('./screens/onboarding.js'), import('./screens/setup-styles.js'))),
+  guide: () => loadWorkspaceScreen(loadStyledScreen(import('./screens/guide.js'), import('./screens/setup-styles.js'))),
   projectGuide: () => loadWorkspaceScreen(loadStyledScreen(import('./screens/project-guide.js'), import('./screens/setup-styles.js'))),
   welcome: () => loadWorkspaceScreen(import('./screens/welcome.js')),
   events: () => loadWorkspaceScreen(import('./screens/events.js')),
@@ -1033,7 +1035,8 @@ export function mount(root, opts = {}) {
   router
     /* issue #221：首启初始化向导（#/setup）。默认路由落 home，由 mount 末尾的首启探测
      * 自动跳转——不把五步向导塞进侧栏当日常入口。 */
-    .route('setup', lazyScreen('projectGuide'))
+    .route('setup', lazyScreen('onboarding'))
+    .route('guide', lazyScreen('guide'))
     .route('setup/components', lazyScreen('setup'))
     .route('home', lazyScreen('home'))
     /* #254：登录页（SSO 回跳错误词 #/login?error=…；登录后回 #/home）。 */
@@ -1167,7 +1170,7 @@ export function mount(root, opts = {}) {
       const r = await fetch((BASES.api || '') + '/v1/setup/state');
       if (!r.ok) return;
       const st = await r.json();
-      if (st?.needsGuide !== true) return;
+      if (!st?.needsSetup || !st?.needsGuide || sessionStorage.getItem('setupDismissed')) return;
       const loc = opts.location || (typeof location !== 'undefined' ? location : null);
       const h = String((loc && loc.hash) || '');
       if (h === '' || h === '#/' || h === '#/home') router.go('setup');

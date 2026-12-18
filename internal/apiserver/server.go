@@ -678,8 +678,14 @@ func New(sch *scheme.Scheme, objects ObjectSource, applier Applier, drafts Draft
 					writeJSON(w, http.StatusForbidden, map[string]string{"error": "项目导入需要全局写权限"})
 					return
 				}
+				if r.URL.Path == "/v1/chat/guide/setup" {
+					guide.ServeSetup(w, r, subjectUserOf(r))
+					return
+				}
 				guide.ServeHTTP(w, r)
 			}
+			mux.HandleFunc("GET /v1/chat/guide/setup", handler)
+			mux.HandleFunc("POST /v1/chat/guide/setup", handler)
 			mux.HandleFunc("GET /v1/chat/guide", handler)
 			mux.HandleFunc("POST /v1/chat/guide", handler)
 		}

@@ -17,6 +17,7 @@ import (
 const chatSystemOneSecret = "aliyun-bailian-chat-systemone"
 
 type chatSystemOneConnection struct {
+	Endpoint  string `json:"endpoint,omitempty"`
 	Workspace string `json:"workspace"`
 	Region    string `json:"region"`
 	APIKey    string `json:"apiKey"`
@@ -25,6 +26,9 @@ type chatSystemOneConnection struct {
 func (c chatSystemOneConnection) Secret(string) (string, error) { return c.APIKey, nil }
 
 func (c chatSystemOneConnection) connector() (*aliyunsystemone.Connector, error) {
+	if c.Endpoint != "" {
+		return aliyunsystemone.NewCompatible(c.Endpoint, c.APIKey)
+	}
 	driver := aliyunsystemone.New(c, nil)
 	raw, err := json.Marshal(aliyunsystemone.Config{
 		WorkspaceID: c.Workspace, Region: c.Region, APIKeyRef: "secret:" + chatSystemOneSecret,
@@ -39,26 +43,43 @@ func (c chatSystemOneConnection) connector() (*aliyunsystemone.Connector, error)
 }
 
 func configureChatSystemOne(ctx context.Context, secrets *secretstore.Store, address, key string) error {
+	return checkChatDecision(ctx, secrets, "aliyun", address, key, true)
+}
+func checkChatDecision(ctx context.Context, secrets *secretstore.Store, kind, address, key string, save bool) error {
+	var cfg chatSystemOneConnection
 	if secrets == nil {
 		return errors.New("System One 需要秘密库")
 	}
-	u, err := url.Parse(strings.TrimSpace(address))
-	if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" || u.ForceQuery ||
-		u.RawQuery != "" || u.Fragment != "" || u.RawPath != "" || u.Path != "/compatible-mode/v1/systemone" {
-		return errors.New("请填写百炼 System One 的完整 HTTPS API 地址")
+	switch kind {
+	case "typesafe":
+		cfg = chatSystemOneConnection{Endpoint: strings.TrimSpace(address), APIKey: strings.TrimSpace(key)}
+		if cfg.Endpoint == "" {
+			return errors.New("请填写 TypeSafe 地址")
+		}
+	case "aliyun":
+		u, err := url.Parse(strings.TrimSpace(address))
+		if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" || u.ForceQuery ||
+			u.RawQuery != "" || u.Fragment != "" || u.RawPath != "" || u.Path != "/compatible-mode/v1/systemone" {
+			return errors.New("请填写百炼 System One 的完整 HTTPS API 地址")
+		}
+		host, ok := strings.CutSuffix(strings.ToLower(u.Hostname()), ".maas.aliyuncs.com")
+		workspace, region, parts := strings.Cut(host, ".")
+		if !ok || !parts || workspace == "" || strings.TrimSpace(key) == "" {
+			return errors.New("请填写百炼工作空间的 System One 地址和 API Key")
+		}
+		cfg = chatSystemOneConnection{Workspace: workspace, Region: region, APIKey: strings.TrimSpace(key)}
+	default:
+		return errors.New("请选择决策服务")
 	}
-	host, ok := strings.CutSuffix(strings.ToLower(u.Hostname()), ".maas.aliyuncs.com")
-	workspace, region, parts := strings.Cut(host, ".")
-	if !ok || !parts || workspace == "" || strings.TrimSpace(key) == "" {
-		return errors.New("请填写百炼工作空间的 System One 地址和 API Key")
-	}
-	cfg := chatSystemOneConnection{Workspace: workspace, Region: region, APIKey: strings.TrimSpace(key)}
 	driver, err := cfg.connector()
 	if err != nil {
 		return err
 	}
 	if _, err := judgeChatMode(ctx, driver, []string{sessionchat.ModeTalk, sessionchat.ModeDocEdit}, "请解释这个页面的作用。"); err != nil {
-		return errors.New("System One 连接验证失败，请核对地址和 API Key 是否开通决策模型")
+		return errors.New("JEV 连接验证失败，请核对地址、API Key 和决策模型权限")
+	}
+	if !save {
+		return nil
 	}
 	raw, err := json.Marshal(cfg)
 	if err != nil {

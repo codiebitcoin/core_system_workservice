@@ -189,7 +189,9 @@ export function render(el, ctx) {
     heroComposerHtml(undefined, { info: false }) +
     '<div class="home-chat-links"><a class="lk" href="#/chatlist">' + esc(tr('会话历史')) + '</a>' +
     '<a class="lk" href="#/report">' + esc(tr('关注报告')) + '</a>' +
-    '<a class="lk" href="#/agent-design">' + esc(tr('Agent 设计')) + '</a></div></section></div>';
+    '<a class="lk" href="#/agent-design">' + esc(tr('Agent 设计')) + '</a>' +
+    '<a class="lk" href="#/guide">' + esc(tr('使用指南')) + '</a>' +
+    '<a class="lk" href="#/setup">' + esc(tr('设置向导')) + '</a></div></section></div>';
   bindHeroComposer(el, ctx);
 
   const setup = el.querySelector?.('[data-home-setup]');
@@ -197,10 +199,10 @@ export function render(el, ctx) {
   const { signal } = ctx;
   void ctx.api.request('v1/setup/state', { signal }).then((res) => {
     const state = res?.data;
-    if (!res?.ok || !(state?.needsGuide || state?.needsSetup) || signal?.aborted || !setup.isConnected) return;
+    if (!res?.ok || !state?.needsSetup || signal?.aborted || !setup.isConnected) return;
     const reason = state.why === 'scheme-missing' ? '系统配置尚未就绪'
       : state.why === 'provider-missing' ? '模型接入尚未就绪' : '系统还有配置待完成';
-    const setupRoute = state.needsGuide ? 'setup' : 'setup/components';
+    const setupRoute = 'setup';
     setup.innerHTML = '<span>' + esc(tr(reason)) + '</span> <a class="lk" href="#/' + setupRoute + '">' +
       esc(tr('继续配置')) + '</a>';
     setup.hidden = false;

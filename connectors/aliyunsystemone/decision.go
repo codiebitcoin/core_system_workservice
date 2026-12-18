@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"regexp"
 	"strings"
@@ -44,10 +45,11 @@ type Verdict struct {
 }
 
 type Connector struct {
-	secrets connectors.SecretStore
-	client  *http.Client
-	mu      sync.RWMutex
-	config  Config
+	compatibleEndpoint, compatibleKey string
+	secrets                           connectors.SecretStore
+	client                            *http.Client
+	mu                                sync.RWMutex
+	config                            Config
 }
 
 func New(secrets connectors.SecretStore, transport http.RoundTripper) *Connector {
@@ -93,7 +95,21 @@ func (c *Connector) ApplyConfig(raw []byte) error {
 	return nil
 }
 
+// NewCompatible uses an explicit endpoint and a separate key. It never falls back
+// to the deployment's Alibaba credentials, including on a redirect.
+func NewCompatible(address, key string) (*Connector, error) {
+	u, err := url.Parse(address)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.ForceQuery || u.RawQuery != "" || u.Fragment != "" || strings.TrimSpace(key) == "" {
+		return nil, fmt.Errorf("请填写 TypeSafe 完整 HTTPS 地址和独立 API Key")
+	}
+	c := New(nil, nil)
+	c.compatibleEndpoint, c.compatibleKey = u.String(), strings.TrimSpace(key)
+	return c, nil
+}
 func (c *Connector) configuredConnection() (string, string, error) {
+	if c.compatibleEndpoint != "" {
+		return c.compatibleEndpoint, c.compatibleKey, nil
+	}
 	c.mu.RLock()
 	cfg := c.config
 	c.mu.RUnlock()

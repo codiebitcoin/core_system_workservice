@@ -706,6 +706,9 @@ func (s *Service) writeScheme() error {
 }
 
 func (s *Service) applyProvider(ctx context.Context, cfg ProviderCfg) error {
+	return s.writeProvider(ctx, cfg, SecretName, 0)
+}
+func (s *Service) writeProvider(ctx context.Context, cfg ProviderCfg, secretName string, rv int64) error {
 	yaml := fmt.Sprintf(`apiVersion: core/v1
 kind: Provider
 metadata:
@@ -727,8 +730,8 @@ spec:
       low: %q
       standard: %q
       high: %q
-`, ProviderName, SecretName, cfg.BaseURL, cfg.Model, cfg.Model, cfg.Model, cfg.Model, cfg.Model)
-	_, err := s.Applier.Apply(ctx, &repository.Object{Kind: "Provider", Scope: "global", Name: ProviderName,
+`, ProviderName, secretName, cfg.BaseURL, cfg.Model, cfg.Model, cfg.Model, cfg.Model, cfg.Model)
+	_, err := s.Applier.Apply(ctx, &repository.Object{Kind: "Provider", Scope: "global", Name: ProviderName, ResourceVersion: rv,
 		Content: []byte(yaml)}, apply.Options{FieldManager: "setup", ReasonRef: "setup/apply"})
 	return err
 }
