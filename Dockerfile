@@ -48,7 +48,12 @@ RUN git init . \
   && test "$(git rev-parse HEAD)" = "$LDAP_CLI_COMMIT" \
   && CGO_ENABLED=0 go build -buildvcs=false -trimpath -o /out/ldap-cli ./cmd/ldap-cli
 
+FROM docker.io/library/python:3.11-slim-bookworm AS monitor-tools
+COPY connectors/monitor/requirements.txt /tmp/monitor-tools.txt
+RUN pip install --no-cache-dir --only-binary=:all: --target /opt/cored/ansible -r /tmp/monitor-tools.txt
+
 FROM docker.io/library/debian:bookworm-slim
+COPY --from=monitor-tools /opt/cored/ansible /opt/cored/ansible
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates python3-minimal nodejs npm ldap-utils openssh-client && rm -rf /var/lib/apt/lists/* && useradd -m -u 10001 cored
 # #243：自装模板用命名卷 /data/{docs,ops,scheme}；空卷从镜像目录继承属主，
 # 这里先把目录 chown 给运行用户，clean machine 上页面装完 cored 才能写库/写 scheme。
