@@ -72,27 +72,17 @@ export function prefillInstallPrompt(el, promptText) {
   if (pre) pre.value = String(promptText);
 }
 
-/** 三段式编辑会话（文档 | chat | metadata[ref]）折叠控制单源（2026-12-17 用户裁决）：
- * 顶栏「文档/资源」两钮 expand——右栏默认 rail-hidden（空间不够先隐藏右），左文档列可收起。 */
+/* The shared context toggle also handles editing sessions. */
 export function editPaneButtonsHtml() {
-  return '<button type="button" class="btn btn-secondary sm" data-cc-doc-toggle aria-pressed="true" title="' + esc(tr('展开/收起左侧文档')) + '">' + esc(tr('文档')) + '</button>' +
-    '<button type="button" class="btn btn-secondary sm" data-cc-rail-toggle aria-pressed="false" title="' + esc(tr('展开/收起右侧资源')) + '">' + esc(tr('资源')) + '</button>';
+  return '<button type="button" class="btn btn-secondary sm" data-cc-doc-toggle aria-pressed="true" title="' + esc(tr('展开/收起左侧文档')) + '">' + esc(tr('文档')) + '</button>';
 }
 
 export function wireEditPanes(el) {
-  const main3 = el.querySelector('[data-cc-main]');
-  if (!main3 || !main3.classList.contains('w4chat-edit')) return;
-  const sync = (btnSel, hiddenCls) => {
-    const b = el.querySelector(btnSel);
-    if (b) b.setAttribute('aria-pressed', main3.classList.contains(hiddenCls) ? 'false' : 'true');
-  };
-  el.querySelector('[data-cc-doc-toggle]')?.addEventListener('click', () => {
-    main3.classList.toggle('doc-hidden');
-    sync('[data-cc-doc-toggle]', 'doc-hidden');
-  });
-  el.querySelector('[data-cc-rail-toggle]')?.addEventListener('click', () => {
-    main3.classList.toggle('rail-hidden');
-    sync('[data-cc-rail-toggle]', 'rail-hidden');
+  const main = el.querySelector('[data-cc-main]');
+  const button = el.querySelector('[data-cc-doc-toggle]');
+  if (!main || !button) return;
+  button.addEventListener('click', () => {
+    button.setAttribute('aria-pressed', String(!main.classList.toggle('doc-hidden')));
   });
 }
 
@@ -269,26 +259,33 @@ export function docEditsHtml(m) {
 
 /** 会话详情页右栏「文档修改」卡（数据面=GET /v1/sessions/{id}/doc-edits；读失败显式降级）。 */
 export async function mountDocEdits(el, ctx, sessionId) {
-  const box = el && el.querySelector ? el.querySelector('[data-doc-edits-panel]') : null;
-  if (!box || !sessionId) return;
-  box.hidden = false;
-  const stamp = typeof location !== 'undefined' ? location.hash : '';
-  const api = typeof window !== 'undefined' && window.__CC_CONSOLE_CTX__ ? window.__CC_CONSOLE_CTX__.api : (ctx && ctx.api);
-  if (!api || typeof api.request !== 'function') {
-    box.innerHTML = '<div class="card">' + docEditsHtml({ present: false, count: 0, items: [] }) + '</div>';
-    return;
+  if (!el?.querySelector || !sessionId) return;
+  const box = el.querySelector('[data-doc-edits-panel]');
+  const review = el.querySelector('[data-cc-review-drafts]');
+  if (!box && !review) return;
+  if (box) box.hidden = false;
+  // The standalone session has a composer but no document history panel.
+  const stamp = globalThis.location?.hash;
+  const revision = [sessionId, CHAT.lastSeq, !!CHAT.state?.running, CHAT.readOnly].join(':');
+  if (!ctx && !box && review.dataset.checked === revision) return;
+  const api = ctx?.api || globalThis.window?.__CC_CONSOLE_CTX__?.api || CHAT.ctx?.api;
+  if (review && review.dataset.session !== sessionId) {
+    review.dataset.session = sessionId;
+    review.hidden = true;
   }
   let r;
-  try { r = await api.request('v1/sessions/' + encodeURIComponent(sessionId) + '/doc-edits'); }
-  catch { r = { ok: false, status: 0 }; }
-  if ((typeof location !== 'undefined' ? location.hash : '') !== stamp) return;
-  if (!r || !r.ok) {
-    box.innerHTML = '<div class="card">' + docEditsHtml({ present: false, count: 0, items: [] }) + '</div>';
-    return;
+  try { r = await api?.request?.('v1/sessions/' + encodeURIComponent(sessionId) + '/doc-edits'); }
+  catch { r = null; }
+  if (globalThis.location?.hash !== stamp || (review && review.dataset.session !== sessionId)) return;
+  const model = normalizeDocEdits(r?.ok ? r.data : null, sessionId);
+  if (review) {
+    review.dataset.checked = r?.ok ? revision : '';
+    review.hidden = CHAT.readOnly || !model.items.some(item => item.draftPresent && item.repo && item.path);
   }
-  box.innerHTML = '<div class="card">' + docEditsHtml(normalizeDocEdits(r.data, sessionId)) + '</div>' +
+  if (!box) return;
+  box.innerHTML = '<div class="card">' + docEditsHtml(model) + '</div>' +
     '<div data-chat-m3-chain></div>';
-  void mountChainAnchor(box, api, sessionId, stamp);
+  if (r?.ok) void mountChainAnchor(box, api, sessionId, stamp || '');
 }
 
 /** #451 chat M3 下游链进展锚（CodeDiffReport→builtin-devops-core）——现读 /v1/events 与
@@ -403,20 +400,23 @@ export async function openApplyView(el, ctx, payload) {
   if (!slot) return;
   slot.innerHTML = '<div class="small faint">' + esc(tr('修改清单现读中…')) + '</div>';
   const api = (ctx && ctx.api) || null;
+  const session = CHAT.sessionId;
   let data = payload || null;
-  if (!data && api && CHAT.sessionId) {
+  if (!data && api && session) {
     try {
       const r = await api.request('v1/sessions/' + encodeURIComponent(CHAT.sessionId) + '/doc-edits');
       if (r && r.ok) data = r.data;
     } catch { /* 读失败=面缺席形态 */ }
   }
-  const model = applyModelOf(data, CHAT.sessionId);
-  CHAT.apply = { model, diffs: {}, activeKey: model.files[0] ? model.files[0].key : '', edits: {} };
-  paintApply(el);
+  if (CHAT.sessionId !== session || el.querySelector('[data-cc-apply-slot]') !== slot) return;
+  const model = applyModelOf(data, session);
   const wanted = model.files.filter((f) => f.draftPresent && f.repo && f.path);
+  const review = { model, diffs: {}, activeKey: (wanted[0] || model.files[0])?.key || '', edits: {} };
+  CHAT.apply = review;
+  paintApply(el);
   await Promise.all(wanted.map(async (f) => {
     const d = await fileDiffOf(api, f);
-    if (!CHAT.apply || el !== CHAT.el) return;
+    if (CHAT.apply !== review || el !== CHAT.el) return;
     CHAT.apply.diffs[f.key] = d;
     paintApply(el);
   }));

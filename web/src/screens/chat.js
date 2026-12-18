@@ -272,7 +272,9 @@ function composerHtmlInner(can, running) {
     esc(tr('输入消息，或询问文档和流程…')) + '"></textarea>' +
     fileComposerHtml({ actions: false }) +
     '<div class="chat-comp-actions"><div class="chat-target-bar" data-cc-target-bar></div>' +
-    chatModeDesignButtonHtml() + '<span class="chat-foot">' + esc(tr('Enter 发送 · Shift+Enter 换行')) + '</span>' +
+    chatModeDesignButtonHtml() +
+    '<button type="button" class="btn btn-secondary sm" data-cc-review-drafts hidden>Apply</button>' +
+    '<span class="chat-foot">' + esc(tr('Enter 发送 · Shift+Enter 换行')) + '</span>' +
     '<button type="button" class="chat-send" data-cc-send data-ready="' + (can ? '1' : '0') + '" data-mode="' + mode + '"' +
     ((can && running) ? '' : ' disabled') +
     ' title="' + esc(title) + '">' +
@@ -333,7 +335,7 @@ function screenShell(can, readOnly, editTarget, sessionId) {
       esc(tr('对话功能尚未就绪——暂时无法显示转录或发送消息。')) + '</div></div></div>') +
     '<div data-sess-backlinks-slot class="chat-backlinks"></div>' +
     /* #207 侧栏形态退场：旧 chat 屏左侧清单栏整段删除——详情页全宽利用（清单在 list 页）。 */
-    '<div class="chat-main' + (edit ? ' w4chat-edit rail-hidden' : '') + '" data-cc-main>' +
+    '<div class="chat-main' + (edit ? ' w4chat-edit' : '') + '" data-cc-main>' +
     '<div class="chat-stream-wrap" data-cc-streamwrap>' +
     docBody +
     '<div class="chat-stage-slot" data-cc-stage-slot>' +
@@ -352,10 +354,10 @@ function screenShell(can, readOnly, editTarget, sessionId) {
     '<div class="chat-note small faint" data-cc-composer-off hidden></div>' +
     '<div class="chat-note" data-cc-note></div>' +
     '</div></div>' +
-    /* ② 资源栏：session 页与编辑页同族，常驻右列（ref 摘要 chip 点开细节弹窗）。
+    /* ② 普通和编辑会话共用按需展开的上下文栏。
      * #136：引用条固定在本列顶部——composer 行不再被引用条挤占；零引用=槽空不占高。 */
     '<div class="chat-context-scrim" data-cc-context-close></div>' +
-    '<aside id="chat-context-panel" class="chat-right chat-dockrail" data-cc-right data-sidebar-right-tab data-dockkit-tab aria-label="' + esc(tr('会话上下文')) + '">' +
+    '<aside id="chat-context-panel" class="chat-right chat-dockrail" hidden data-cc-right data-sidebar-right-tab data-dockkit-tab aria-label="' + esc(tr('会话上下文')) + '">' +
     '<div class="chat-context-mobile-head"><strong>' + esc(tr('会话上下文')) + '</strong>' +
     '<button type="button" class="chat-context-toggle" data-cc-context-close aria-label="' + esc(tr('收起上下文')) + '">×</button></div>' +
     '<div data-turn-sources></div><div class="chat-refs-slot" data-cc-refs></div>' +
@@ -369,18 +371,20 @@ function screenShell(can, readOnly, editTarget, sessionId) {
 function mountContextRail(el) {
   const toggle = el.querySelector('[data-cc-context-toggle]');
   const detail = toggle.closest('.chat-detail');
-  const close = detail.querySelector('button[data-cc-context-close]');
+  const panel = detail.querySelector('[data-cc-right]');
+  const close = panel.querySelector('button[data-cc-context-close]');
   const setExpanded = (expanded) => {
+    panel.hidden = !expanded;
     detail.classList.toggle('context-expanded', expanded);
     toggle.setAttribute('aria-expanded', String(expanded));
-    (expanded ? close : toggle).focus();
+    (expanded ? close : toggle).focus({ preventScroll: true });
   };
   toggle.addEventListener('click', () => setExpanded(toggle.getAttribute('aria-expanded') !== 'true'));
   detail.querySelectorAll('[data-cc-context-close]').forEach((control) => {
     control.addEventListener('click', () => setExpanded(false));
   });
   detail.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && toggle.getAttribute('aria-expanded') === 'true' && toggle.offsetWidth) {
+    if (event.key === 'Escape' && toggle.getAttribute('aria-expanded') === 'true') {
       event.preventDefault();
       setExpanded(false);
     }
@@ -423,6 +427,8 @@ async function confirmApply(el, ctx) {
   if (failed.length) toast(esc(tr('部分文件保存失败：')) + esc(trunc(failed.join('; '), 180)), 'error');
   else toast(esc(tr('已确认 ')) + ok + esc(tr(' 份文件修改')), 'accent');
   if(failed.length)return;
+  const review = el.querySelector('[data-cc-review-drafts]');
+  if (review) review.hidden = true;
   CHAT.apply = null;
   setChatView(el, 'chat');
   const f2 = faces();
@@ -538,6 +544,10 @@ function dialogScreen(el, ctx) {
   el.innerHTML = screenShell(can, CHAT.readOnly, CHAT.editTarget, CHAT.sessionId);
   if (CHAT.installPrompt) { prefillInstallPrompt(el, CHAT.installPrompt); CHAT.installPrompt = ''; }
   mountContextRail(el);
+  el.querySelector('[data-cc-review-drafts]').addEventListener('click', () => {
+    // Review always opens the diff. Only the existing confirmation flow writes documents.
+    void openApplyView(el, ctx, null);
+  });
   el.classList.add('route-chat');
   el.classList.remove('route-chat-list');
   CHAT.dockTabs = []; CHAT.dockActive = ''; CHAT.stageTab = 2; CHAT.stageWritebacks = [];

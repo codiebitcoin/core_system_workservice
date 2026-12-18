@@ -1,5 +1,5 @@
 /* chat.css —— 会话屏 v4（2026-11-26 C 批）：DeepSeek 对话版型 × style.md token。
- * 三段式全高布局（顶条 / 转录 flex:1 单滚动列 / composer 与引用条同列沉底）；转录列居中 800px；
+ * 三段式全高布局（顶条 / 转录 flex:1 单滚动列 / composer 与引用条同列沉底）；转录列与输入区同宽；
  * 用户泡=右对齐 panel-2（rad-card 圆角）；助手=全宽无泡直接排（DeepSeek 式）；零 inline style
  * ——chat 域样式唯一真源（screens.css 勿再膨胀；token 全走 base.css var，裸值=0）。 */
 
@@ -10,11 +10,31 @@
   min-height: 0; max-width: 1460px; margin: 0 auto;
 }
 .cc-app .chat-screen.chat-list { height: auto; }
-.cc-app .chat-detail { container: session / inline-size; --chat-column: 760px; --chat-gutter: clamp(12px, 3vw, 32px); }
-.cc-app .chat-detail .chat-top { padding: 8px 0 12px; }
-.cc-app .chat-detail .chat-top-title .chat-h1 { font-size: clamp(20px, 2vw, 25px); line-height: 1.24; letter-spacing: -.025em; }
-.cc-app .chat-detail .chat-state-bar { padding: 0 0 14px; }
-.cc-app .chat-detail .chat-main { gap: clamp(12px, 2vw, 28px); }
+/* Keep the outer view stationary. Only the transcript scrolls during reading. */
+.cc-app .view:has(> .chat-detail) {
+  display: flex; overflow: clip;
+  padding: 8px clamp(12px, 1.5vw, 24px) max(10px, env(safe-area-inset-bottom));
+}
+.cc-app .chat-screen.chat-detail {
+  container: session / inline-size; --chat-column: 100%; --chat-gutter: 0px;
+  width: 100%; min-width: 0; max-width: none;
+}
+.cc-app .chat-detail .chat-top { padding: 0 0 6px; flex-wrap: nowrap; }
+.cc-app .chat-detail .chat-top-title {
+  display: flex; align-items: center; gap: 12px; flex: 1;
+}
+.cc-app .chat-detail .chat-top-title .chat-h1 { font-size: var(--fs-title); margin: 0; flex: none; }
+.cc-app .chat-detail :is(.chat-crumbs, .chat-sess-meta) { margin: 0; }
+.cc-app .chat-detail :is(.chat-crumbs, .chat-crumb.here, .chat-meta) {
+  min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.cc-app .chat-detail .chat-crumb.link { flex: none; }
+.cc-app .chat-detail .chat-state-bar {
+  padding: 0 0 6px; flex: none; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin;
+}
+.cc-app .chat-detail .chat-state-bar > * { flex: none; }
+.cc-app .chat-detail .chat-main { gap: 16px; }
+.cc-app .chat-detail .chat-backlinks { max-height: 12dvh; overflow: auto; }
 .cc-app .chat-top {
   display: flex; align-items: center; gap: 10px;
   padding: 10px 4px 8px; flex: none; flex-wrap: wrap;
@@ -189,8 +209,8 @@
   scroll-behavior: auto;
 }
 .cc-app .chat-col { width: 100%; max-width: 800px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
-.cc-app .chat-detail .chat-stream { padding: 18px var(--chat-gutter) 28px; }
-.cc-app .chat-detail .chat-col { max-width: var(--chat-column); gap: 20px; }
+.cc-app .chat-detail .chat-stream { padding: 12px var(--chat-gutter) 16px; overscroll-behavior: contain; }
+.cc-app .chat-detail .chat-col { max-width: var(--chat-column); gap: 16px; }
 
 /* 实际行（C-03）：正在调用 X…（已 N 秒） */
 .cc-app .chat-live {
@@ -291,7 +311,7 @@
 .cc-app .chat-more > .chat-samples { margin-top: 10px; }
 
 /* The transcript and composer share the same column edges. */
-.cc-app .chat-dock { flex: none; padding: 8px var(--chat-gutter) 12px; }
+.cc-app .chat-dock { flex: none; padding: 8px var(--chat-gutter) 0; }
 /* issue #67 ③：归档只读注记（composer 上方）。 */
 .cc-app .chat-archived {
   border: 1px solid var(--border-2); background: var(--panel); color: var(--text-3);
@@ -306,7 +326,16 @@
 }
 .cc-app .chat-comp:focus-within { border-color: color-mix(in srgb, var(--accent), var(--border-2) 65%); }
 .cc-app .chat-comp[hidden] { display: none; }
-.cc-app .chat-comp-actions { display: flex; gap: 12px; align-items: center; }
+.cc-app .chat-comp-actions { display: flex; gap: 8px; align-items: center; }
+.cc-app .chat-comp-actions > button { flex: none; }
+.cc-app .chat-detail .chat-text { max-height: min(180px, 20dvh); }
+.cc-app .chat-detail .chat-files-composer { max-height: 10dvh; overflow: auto; }
+.cc-app .chat-detail .chat-note { max-height: 8dvh; overflow: auto; overflow-wrap: anywhere; }
+.cc-app .chat-detail .chat-target-artifact { flex-wrap: nowrap; }
+.cc-app .chat-target-artifact > * { flex: none; }
+.cc-app .chat-target-artifact > .chip.ok {
+  flex: 0 1 auto; min-width: 0; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .cc-app .chat-text {
   display: block; width: 100%; min-width: 0; min-height: 54px; border: 0; resize: none;
   background: transparent; color: var(--text); font: inherit; font-size: var(--fs-body);
@@ -594,7 +623,8 @@
 }
 .cc-app .chat-stage-detail { font-size: var(--fs-micro); color: var(--text-3); margin-bottom: 6px; }
 /* #124：三步徽章收成一行状态条（默认「N 步完成 ✓」，点开才现 tab/产物/终端原文）。 */
-.cc-app .chat-stage-slot { padding: 6px 24px 0; }
+.cc-app .chat-stage-slot { padding: 0; max-height: max(32px, 23%); overflow: auto; }
+.cc-app .chat-detail .chat-stage-tabs { max-width: none; }
 .cc-app .chat-stage-fold { max-width: 800px; margin: 0 auto; border-bottom: 1px solid var(--border); }
 .cc-app .chat-stage-fold > .chat-stage-bar-sum {
   display: flex; align-items: center; gap: 8px; padding: 4px 2px;
@@ -791,14 +821,10 @@
  * 点「资源」expand；空间不够先隐藏右）。 */
 .cc-app .chat-main.w4chat-edit { display: flex; }
 .cc-app .chat-main.w4chat-edit .chat-docbody {
-  order: 0; width: min(380px, 32vw); max-height: none; margin-bottom: 0; flex: none;
-  border: 0; border-right: 1px solid var(--border); border-radius: 0;
+  width: 100%; max-height: 28%; min-height: 0; overflow: auto; margin-bottom: 6px;
 }
-.cc-app .chat-main.w4chat-edit .chat-stream-wrap { order: 1; flex: 1; min-width: 0; padding-right: 14px; }
-.cc-app .chat-main.w4chat-edit .chat-dockrail { order: 2; width: 300px; display: flex; }
-.cc-app .chat-main.w4chat-edit.rail-hidden .chat-dockrail { display: none; }
+.cc-app .chat-main.w4chat-edit .chat-stream-wrap { order: 1; }
 .cc-app .chat-main.w4chat-edit.doc-hidden .chat-docbody { display: none; }
-.cc-app .chat-main.w4chat-edit.doc-hidden .chat-stream-wrap { border-right: 0; padding-right: 0; }
 .cc-app .chat-main.w4chat-edit .chat-docbody-head .h-title { font-weight: 600; }
 .cc-app .chat-docbody {
   flex: none; width: 100%; min-width: 0; max-height: 34vh; display: flex; flex-direction: column;
@@ -863,7 +889,6 @@
 .cc-app .chat-scheme-acts { display: flex; justify-content: flex-end; padding-top: 8px; }
 
 @media (max-width: 1100px) {
-  .cc-app .chat-main.w4chat-edit .chat-dockrail { width: 240px; }
   .cc-app .chat-apply-files { width: 200px; }
 }
 
@@ -916,40 +941,56 @@
 .chat-target-artifact { margin-top: 6px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
 .cc-app .chat-detail .chat-right {
-  display: flex; align-self: flex-start; max-height: 100%; width: clamp(245px, 26vw, 304px);
+  display: flex; order: 2; height: 100%; width: clamp(260px, 24vw, 320px);
   padding: 12px; gap: 10px; border: 1px solid var(--border); border-radius: 16px;
   background: var(--panel); scrollbar-width: thin;
 }
 .cc-app .chat-detail .chat-right .chat-refs { display: grid; grid-template-columns: 1fr; padding: 0; }
 .cc-app .chat-detail .chat-right .chat-ref { width: 100%; min-width: 0; border-radius: 8px; text-align: start; }
 .cc-app .chat-detail .chat-right .chat-ref-open { margin-inline-start: auto; }
-.cc-app .chat-detail .chat-context-mobile-head, .cc-app .chat-detail .chat-top .chat-context-toggle,
-.cc-app .chat-detail .chat-context-scrim { display: none; }
+.cc-app .chat-detail .chat-right[hidden],
+.cc-app .chat-detail .chat-context-scrim,
+.cc-app .chat-detail [data-cc-review-drafts][hidden] { display: none; }
+.cc-app .chat-context-mobile-head {
+  display: flex; justify-content: space-between; align-items: center;
+  padding-bottom: 6px; border-bottom: 1px solid var(--border); font-size: var(--fs-small);
+}
+.cc-app .chat-context-mobile-head .chat-context-toggle { min-width: 32px; justify-content: center; font-size: 18px; }
+.cc-app .chat-context-toggle[aria-expanded="true"] .chat-context-chevron { transform: rotate(135deg); }
 
 @container session (max-width: 880px) {
-  .cc-app .chat-detail .chat-top .chat-context-toggle { display: inline-flex; }
   .cc-app .chat-detail .chat-right {
-    display: none; position: absolute; z-index: 8; inset: 0 0 0 auto;
-    width: min(100%, 340px); max-height: none; box-shadow: var(--shadow);
+    position: absolute; z-index: 8; inset: 0 0 0 auto;
+    width: min(100%, 340px); box-shadow: var(--shadow);
   }
-  .cc-app .chat-detail.context-expanded .chat-right { display: flex; }
   .cc-app .chat-detail.context-expanded .chat-context-scrim {
     display: block; position: absolute; z-index: 7; inset: 0; background: rgb(20 27 49 / .18);
     border-radius: 16px;
   }
-  .cc-app .chat-detail .chat-context-mobile-head {
-    display: flex; justify-content: space-between; align-items: center; padding-bottom: 8px;
-    border-bottom: 1px solid var(--border); font-size: var(--fs-small);
-  }
-  .cc-app .chat-context-mobile-head .chat-context-toggle { min-width: 34px; justify-content: center; font-size: 18px; }
+  .cc-app .chat-detail .chat-top-title { flex-wrap: wrap; gap: 0 10px; }
 }
-
-@container session (max-width: 550px) {
-  .cc-app .chat-detail .chat-stream-wrap { --chat-gutter: 0px; }
-  .cc-app .chat-detail .chat-foot { display: none; }
+@container session (max-width: 680px) {
+  .cc-app .chat-detail .chat-foot, .cc-app .chat-target-artifact > .small { display: none; }
   .cc-app .chat-detail .chat-foot + .chat-send { margin-inline-start: auto; }
+  .cc-app .chat-detail .chat-top { flex-wrap: wrap; gap: 4px; }
+  .cc-app .chat-detail .chat-top-title { flex-basis: 100%; flex-wrap: nowrap; }
+  .cc-app .chat-detail .chat-top-actions { margin-left: 0; }
+  .cc-app .chat-detail .chat-more-actions { inset-inline: 0 auto; }
+  .cc-app .chat-detail .chat-comp-actions { gap: 4px; }
+  .cc-app .chat-detail .chat-comp { padding: 8px; }
+  .cc-app .chat-apply-cols { flex-direction: column; }
+  .cc-app .chat-apply-files { width: 100%; max-height: 30%; border-right: 0; }
+  .cc-app .chat-apply-head { flex-wrap: wrap; padding: 6px; }
 }
-
+@media (max-height: 560px) {
+  .cc-app .view:has(> .chat-detail) { padding-block: 4px max(4px, env(safe-area-inset-bottom)); }
+  .cc-app .chat-detail .chat-top-title { flex-wrap: nowrap; }
+  .cc-app .chat-detail .chat-comp { padding: 5px 8px; border-radius: 14px; }
+  .cc-app .chat-detail .chat-dock { padding-top: 4px; }
+  .cc-app .chat-detail .chat-text { min-height: 32px; max-height: 12dvh; padding: 2px 4px; }
+  .cc-app .chat-detail .chat-stream { padding-block: 4px; }
+  .cc-app .chat-detail .chat-note { margin-top: 2px; }
+}
 /* #9 P1-7 状态语义：彩色运行状态徽章（span 非按钮）+ 发送/停止按钮可见文字形态。 */
 .cc-app .chat-status-badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px;
   border-radius: 999px; font-size: 12px; border: 1px solid var(--line, rgba(148, 163, 184, .35)); user-select: none; }

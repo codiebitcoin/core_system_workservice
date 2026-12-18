@@ -499,7 +499,7 @@
 .cc-app .secret-fields .settings-field { flex: 1 1 220px; min-width: 0; max-width: none; margin: 0; }
 .cc-app .secret-fields [role="status"]:not(:empty) { flex-basis: 100%; }
 
-.cc-app .workspace-page.chat-detail { max-width: 1088px; }
+.cc-app .workspace-page.chat-detail { max-width: none; }
 .cc-app .workspace-page :is(.login-title, .screen-head h1) { font-size: var(--fs-title); font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
 .cc-app .workspace-page .login-card { background: var(--panel); border-color: var(--workspace-line); border-radius: var(--ds-rad-card); }
 .cc-app .workspace-page :is(.project-guide-message, .project-guide-user) { border-color: var(--workspace-line); }
