@@ -909,6 +909,7 @@
 
 /* 运行记录的列表筛选与表格各自使用可用宽度。 */
 .cc-app .wf-cleanup-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.cc-app [data-wf-runs] > .card > .card-b { container: run-list / inline-size; }
 .cc-app .wf-runs-split {
   display: grid; grid-template-columns: minmax(0, 190px) minmax(0, 1fr); gap: 12px; align-items: start;
 }
@@ -916,26 +917,33 @@
 /* 让标题与关联对象共享剩余空间。操作独立对齐，长标识符可以完整换行。 */
 .cc-app .wf-table-scroll { overflow-x: auto; container: runs / inline-size; }
 .cc-app .wf-table-scroll .tbl { width: 100%; min-width: 780px; table-layout: fixed; }
-.cc-app .wf-table-scroll th:first-child { width: 66px; }
-.cc-app .wf-table-scroll th:nth-child(2) { width: 30%; }
-.cc-app .wf-table-scroll th:nth-child(3) { width: 92px; }
-.cc-app .wf-table-scroll th:nth-child(4) { width: 100px; }
-.cc-app .wf-table-scroll th:nth-child(5) { width: 116px; }
-.cc-app .wf-table-scroll th:nth-child(6) { width: 76px; }
+.cc-app .wf-table-scroll th:first-child { width: 58px; }
+.cc-app .wf-table-scroll th:nth-child(2) { width: 26%; }
+.cc-app .wf-table-scroll th:nth-child(3) { width: 132px; }
+.cc-app .wf-table-scroll th:nth-child(4) { width: 92px; }
+.cc-app .wf-table-scroll th:nth-child(5) { width: 110px; }
+.cc-app .wf-table-scroll th:nth-child(6) { width: 70px; }
 .cc-app .wf-table-scroll td { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .cc-app .wf-table-scroll td .chip { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .cc-app .wf-run-related { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .cc-app .wf-run-refs { min-width: 0; display: flex; flex-wrap: wrap; gap: 3px; }
 .cc-app .wf-run-tools { flex: none; display: flex; align-items: center; gap: 4px; }
-@container runs (min-width: 1160px) {
-  .cc-app .wf-table-scroll td:nth-child(2) > div { display: inline; }
+.cc-app .wf-run-refs .chip { text-align: start; }
+@container runs (min-width: 1500px) {
+  .cc-app .wf-table-scroll td:nth-child(2) > div { display: inline-block; }
   .cc-app .wf-table-scroll td:nth-child(2) > div + div { margin-inline-start: 8px; }
+}
+@container runs (width < 1100px) {
+  .cc-app .wf-table-scroll th:nth-child(3) { width: 94px; }
+  .cc-app .wf-table-scroll th:nth-child(4) { width: 74px; }
+  .cc-app .wf-table-scroll th:nth-child(5) { width: 96px; }
+  .cc-app .wf-table-scroll td .chip { padding-inline: 5px; }
 }
 .cc-app .wf-run-search { width: min(260px, 100%); }
 
-@media (max-width: 1050px) {
+@container run-list (width < 1330px) {
   .cc-app .wf-runs-split { grid-template-columns: minmax(0, 1fr); }
-  .cc-app .wf-runs-side .wf-rail { flex-direction: row; overflow-x: auto; gap: 6px; padding-bottom: 4px; }
+  .cc-app .wf-runs-side .wf-rail { flex-direction: row; overflow-x: auto; gap: 6px; padding-bottom: 4px; scrollbar-width: thin; }
   .cc-app .wf-runs-side .wf-rail-item { width: auto; flex: 0 0 auto; max-width: 100%; }
 }
 /* 小屏沿用同一行的链接与操作，表头保留给辅助技术。 */

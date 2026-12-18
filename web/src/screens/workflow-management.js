@@ -157,8 +157,10 @@ async function renderList(host, ctx) {
     return;
   }
   const draw = () => {
-    host.innerHTML = '<section class="workspace-surface"><div class="workspace-section-heading"><h2>Workflow</h2>' +
-      '<span class="small faint">' + rows.length + '</span></div>' +
+    host.innerHTML = '<section class="workspace-surface wfm-catalogue"><div class="workspace-section-heading"><h2>Workflow' +
+      '<span class="small faint">' + rows.length + '</span></h2>' +
+      '<div class="wfm-columns small faint"><span>' + esc(tr('阶段与说明')) + '</span><span>' + esc(tr('作用域')) +
+      '</span><span>' + esc(tr('操作')) + '</span></div></div>' +
       (rows.length ? '<ul class="workspace-list">' + rows.map(rowHtml).join('') + '</ul>' : emptyBox(tr('暂无 Workflow'))) + '</section>';
     bindActions(host, ctx, rows, (row, change) => {
       if (change.deleted) rows.splice(rows.indexOf(row), 1);
