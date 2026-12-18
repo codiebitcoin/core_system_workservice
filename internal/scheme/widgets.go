@@ -7,6 +7,7 @@ package scheme
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -90,6 +91,25 @@ var fieldLabels = map[string]string{
 	"phase":              "相位 (phase)",
 	"limit":              "阈值 (limit)",
 	"op":                 "比较算子 (op)",
+}
+
+// FieldEnum 从 Lookup 返回的控件树读取闭集，穿过列表时直接进入元素字段。
+func (k Kind) FieldEnum(path ...string) []string {
+	field := FieldDescriptor{Fields: k.Widgets}
+	for _, name := range path {
+		if field.Elem != nil {
+			field = *field.Elem
+		}
+		i := slices.IndexFunc(field.Fields, func(f FieldDescriptor) bool { return f.Name == name })
+		if i < 0 {
+			return nil
+		}
+		field = field.Fields[i]
+	}
+	if field.HasWildcard {
+		return nil
+	}
+	return slices.Clone(field.Enum)
 }
 
 // DescribeKindWidgets 从 Kind 注册项派生机读字段控件描述符列表（R-UX-2 单一真相）。

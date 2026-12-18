@@ -317,18 +317,19 @@ export function domainOf(it) {
 
 /** 待审项 scope（Service 视角大屏按 scope 收窄——与清单同形，计数口径不另立）。 */
 export function pendingItemScope(it) {
-  if (!it) return '';
-  if (it.kind === 'draft') return String(it.draft && it.draft.scope || 'global');
-  if (it.kind === 'run') {
-    const inv = String((it.run && (it.run.involved || it.run.route || '')) || '');
-    const m = /^Workflow\/([^/\s]+)\//.exec(inv);
-    return m ? m[1] : String((it.run && (it.run.scope || it.run.ownerScope)) || '') || 'global';
+  switch (it?.kind) {
+    case 'draft':
+    case 'proposal':
+    case 'authreq': return String(it[it.kind]?.scope || 'global');
+    case 'event': return String(it.ev?.scope || '');
+    case 'bind': return 'global';
+    case 'run': {
+      const r = it.run || {};
+      const match = /^Workflow\/([^/\s]+)\//.exec(String(r.involved || r.route || ''));
+      return match ? match[1] : String(r.scope || r.ownerScope || 'global');
+    }
+    default: return '';
   }
-  if (it.kind === 'proposal') return String(it.proposal && it.proposal.scope || 'global');
-  if (it.kind === 'event') return String(it.ev && it.ev.scope || '');
-  if (it.kind === 'bind') return 'global'; // bind 判决项=WorkflowPlan/global 域（#284）
-  if (it.kind === 'authreq') return String(it.authreq && it.authreq.scope || 'global');
-  return '';
 }
 
 /* ── #318 批量判定分组（issue 期望 5：同 dedupKey/同 involved 重复卡合并、按组批准）──

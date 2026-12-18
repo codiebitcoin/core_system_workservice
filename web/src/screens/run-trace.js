@@ -212,6 +212,21 @@ export function dispatchNoteOf(text, t = tr) {
     .replace(/派发 join 复核续行（全子 run 终态）/g, t('所有子任务均已结束，继续执行'));
 }
 
+// 与 Go collectRunInterventions 的历史事件分类一致。展示文案取 INTERVENTION_META。
+function historyIntervention(on) {
+  switch (on) {
+    case 'ApprovalGranted': return { kind: 'approval-granted', actor: 'human' };
+    case 'ApprovalRejected': return { kind: 'approval-rejected', actor: 'human' };
+    case 'grant-remembered': return { kind: on, actor: 'grant-memory' };
+    case 'approval-escalate': return { kind: 'approval-escalated', actor: 'agent:ops_core_inner_agent' };
+    case 'approval-timeout': return { kind: on, actor: 'system:timeout' };
+    case 'escalation-answer': return { kind: on, actor: 'human' };
+    case 'manual-resume':
+    case 'manual-plan-edit': return { kind: on, actor: 'console-operator' };
+    default: return null;
+  }
+}
+
 /** 2. 归一化人工介入点列表（显式 interventions ∪ run.history ∪ store events，兼容老代历史 run）。 */
 export function runInterventionsOf(run, store, trace) {
   const r = (trace && trace.run) || run || {};
@@ -246,19 +261,9 @@ export function runInterventionsOf(run, store, trace) {
   const hist = Array.isArray(r.history) ? r.history : [];
   for (const h of hist) {
     if (!h) continue;
-    const on = String(h.on || '');
-    let kind = '';
-    let decision = '';
-    let defActor = 'human';
-    if (on === 'ApprovalGranted') { kind = 'approval-granted'; decision = '批准通过'; }
-    else if (on === 'ApprovalRejected') { kind = 'approval-rejected'; decision = '驳回终止'; }
-    else if (on === 'grant-remembered') { kind = 'grant-remembered'; decision = '授权记忆放行'; defActor = 'grant-memory'; }
-    else if (on === 'approval-escalate') { kind = 'approval-escalated'; decision = '转人工审批'; defActor = 'agent:ops_core_inner_agent'; }
-    else if (on === 'approval-timeout') { kind = 'approval-timeout'; decision = '审批超时'; defActor = 'system:timeout'; }
-    else if (on === 'escalation-answer') { kind = 'escalation-answer'; decision = '人工答复'; }
-    else if (on === 'manual-resume') { kind = 'manual-resume'; decision = '手动继续'; defActor = 'console-operator'; }
-    else if (on === 'manual-plan-edit') { kind = 'manual-plan-edit'; decision = '修改下一步'; defActor = 'console-operator'; }
-    else continue;
+    const action = historyIntervention(String(h.on || ''));
+    if (!action) continue;
+    const { kind, actor } = action;
     const at = String(h.at || '');
     const dupSameTime = list.some((x) => x.at && at && x.at === at &&
       (x.kind === kind || (kind === 'approval-granted' && (x.kind === 'approval-self' || x.kind === 'approval-delegated'))));
@@ -266,9 +271,8 @@ export function runInterventionsOf(run, store, trace) {
     push({
       kind,
       phase: String(h.from || h.to || 'AwaitingApproval'),
-      actor: String(h.actor || defActor),
+      actor: String(h.actor || actor),
       at,
-      decision,
       content: String(h.note || ''),
     });
   }
@@ -279,24 +283,22 @@ export function runInterventionsOf(run, store, trace) {
     if (!e) continue;
     const eno = String(e.run != null ? e.run : (e.targetRun != null ? e.targetRun : ''));
     if (!runNo || eno !== runNo) continue;
-    const typ = String(e.type || '');
-    if (typ === 'ApprovalGranted') {
-      push({ kind: 'approval-granted', phase: 'AwaitingApproval', actor: String(e.actor || e.source || 'human'), at: String(e.ts || e.at || ''), decision: '批准通过', content: String(e.note || ''), eventId: String(e.eventId || e.id || '') });
-    } else if (typ === 'ApprovalRejected') {
-      push({ kind: 'approval-rejected', phase: 'AwaitingApproval', actor: String(e.actor || e.source || 'human'), at: String(e.ts || e.at || ''), decision: '驳回终止', content: String(e.note || ''), eventId: String(e.eventId || e.id || '') });
-    } else if (typ === 'EscalateAnswered') {
-      push({ kind: 'escalation-answer', phase: String(r.phase || ''), actor: String(e.actor || e.source || 'human'), at: String(e.ts || e.at || ''), decision: '人工答复', content: String(e.note || ''), eventId: String(e.eventId || e.id || '') });
-    } else if (typ === 'OpenAILoginRequired') {
-      // issue #324 需求 1②：openai CLI 登录 URL 透出——run 事件流渲染可点链接
-      // （note=登录 URL 全文；空=诚实缺席只留提示，不编造链接）。
-      const url = String(e.note || '').trim();
-      push({
-        kind: 'agent-cli-login', phase: String(r.phase || ''), actor: 'openai-cli',
-        at: String(e.ts || e.at || ''), decision: tr('openai 登录待完成'),
-        content: url,
-        loginUrl: /^https?:\/\//i.test(url) ? url : '',
-        eventId: String(e.eventId || e.id || ''),
-      });
+    const event = { at: String(e.ts || e.at || ''), eventId: String(e.eventId || e.id || ''),
+      actor: String(e.actor || e.source || 'human'), content: String(e.note || '') };
+    switch (e.type) {
+      case 'ApprovalGranted':
+      case 'ApprovalRejected':
+        push({ ...event, kind: historyIntervention(e.type).kind, phase: 'AwaitingApproval' });
+        break;
+      case 'EscalateAnswered':
+        push({ ...event, kind: 'escalation-answer', phase: String(r.phase || '') });
+        break;
+      case 'OpenAILoginRequired': {
+        const url = event.content.trim();
+        push({ ...event, kind: 'agent-cli-login', phase: String(r.phase || ''), actor: 'openai-cli',
+          decision: tr('openai 登录待完成'), content: url, loginUrl: /^https?:\/\//i.test(url) ? url : '' });
+        break;
+      }
     }
   }
   return list.sort((a, b) => a.at.localeCompare(b.at));

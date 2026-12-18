@@ -47,18 +47,22 @@ export function resultTextOf(data) {
 export function triggerOf(source) {
   const s = (source && typeof source === 'object') ? source : {};
   const kind = String(s.kind || '');
-  if (kind === 'tool-jobs') return { id: 'job' };
-  if (kind === 'cordis-host-runner') return { id: 'plugin' };
-  if (kind === 'schedule') return { id: 'schedule' };
-  if (kind === 'subagent-settled') return { id: 'subagent', stopReason: String(s.stopReason || '') };
-  if (kind === 'goal') return { id: 'goal' };
-  if (kind === 'agent-message') return { id: 'agent' };
-  if (kind === 'team-message') return { id: 'team' };
-  if (kind === 'webhook') return String(s.provider || '') === 'github' ? { id: 'github' } : { id: 'webhook' };
-  if (kind === 'retry') return { id: 'retry' };
-  const form = String(s.form || '');
-  if (form === 'recall' || kind === 'session-recall') return { id: 'recall' };
-  return { id: 'inject', form };
+  switch (kind) {
+    case 'tool-jobs': return { id: 'job' };
+    case 'cordis-host-runner': return { id: 'plugin' };
+    case 'subagent-settled': return { id: 'subagent', stopReason: String(s.stopReason || '') };
+    case 'agent-message': return { id: 'agent' };
+    case 'team-message': return { id: 'team' };
+    case 'webhook': return { id: String(s.provider || '') === 'github' ? 'github' : 'webhook' };
+    case 'schedule':
+    case 'retry': return { id: kind };
+    case 'goal': return { id: 'goal' };
+    case 'session-recall': return { id: 'recall' };
+    default: {
+      const form = String(s.form || '');
+      return form === 'recall' ? { id: 'recall' } : { id: 'inject', form };
+    }
+  }
 }
 
 const TRIGGER_TITLES = {
@@ -447,96 +451,104 @@ export function mapTranscript(events) {
     const data = (ev.data && typeof ev.data === 'object') ? ev.data : {};
     const seq = Number(ev.seq) || 0;
     const time = Number(ev.time) || 0;
-    if (type === 'turn/start') {
-      unexecuted = false;
-      turnStarts.set(Number(data.turn) || 0, time);
-      emittedSinceTurnStart = 0;
-      lastBoundaryTurnStart = true;
-      continue;
-    }
-    if (type === 'user/message') {
-      const src = (data.source && typeof data.source === 'object') ? data.source : null;
-      const kind = String((src && src.kind) || '');
-      if (kind === 'compact-checkpoint') continue; // 压缩检查点=替换面事件，不渲染
-      const b = blocksOf(data.content);
-      if (kind !== 'user') {
-        const tg = triggerOf(src);
-        const waking = lastBoundaryTurnStart && emittedSinceTurnStart === 0;
-        nodes.push({
-          kind: 'notice', seq, time, text: b.text, waking,
-          trigger: tg, title: noticeTitle(tg),
-          summary: noticeSummary(src), producer: producerLabel(src),
-        });
-        emittedSinceTurnStart += 1;
-        lastBoundaryTurnStart = false;
+    switch (type) {
+      case 'turn/start': {
+        unexecuted = false;
+        turnStarts.set(Number(data.turn) || 0, time);
+        emittedSinceTurnStart = 0;
+        lastBoundaryTurnStart = true;
         continue;
       }
-      nodes.push({ kind: 'user', seq, time, text: b.text, injected: false,
-        ...(Array.isArray(data.attachments) ? { attachments: data.attachments } : {}) });
-      emittedSinceTurnStart += 1;
-      lastBoundaryTurnStart = false;
-    } else if (type === 'assistant/message') {
-      const b = blocksOf(data.content);
-      if (/<\s*\/?\s*[|｜]\s*[|｜]\s*DSML\s*[|｜]\s*[|｜]\s*(?:(?:tool_|function_)?calls?|invoke|parameter)\b/i.test(b.text)) {
-        unexecuted = true;
-        continue;
-      }
-      for (const tc of b.toolCalls) order.push(tc.id);
-      // 工具轮次（只有 tool-call、无 text/reasoning）不生成助手节点——工具本身渲染
-      if (!b.text && !b.reasoning && b.toolCalls.length) { emittedSinceTurnStart += 1; lastBoundaryTurnStart = false; continue; }
-      nodes.push({ kind: 'assistant', seq, time, text: b.text, reasoning: b.reasoning, usage: data.usage ?? null });
-      emittedSinceTurnStart += 1;
-      lastBoundaryTurnStart = false;
-    } else if (type === 'assistant/task' || type === 'assistant/workflow' || type === 'assistant/object') {
-      // #451 / R17：零 LLM 直通通道回执（任务直达/workflow 直触发/对象操作）——渲染为助手回复
-      const b = blocksOf(data.content);
-      const text = b.text || String(data.reply || data.text || '');
-      if (text) {
-        nodes.push({ kind: 'assistant', seq, time, text, reasoning: '', usage: null });
-        emittedSinceTurnStart += 1;
-        lastBoundaryTurnStart = false;
-      }
-    } else if (type === 'tool/call') {
-      const id = String(data.callId || data.id || '');
-      if (!tools.has(id)) tools.set(id, { seq, time, name: String(data.name || ''), args: typeof data.arguments === 'string' ? data.arguments : JSON.stringify(data.arguments ?? data.args ?? ''), result: '', error: null, meta: null });
-      order.push(id);
-      emittedSinceTurnStart += 1;
-      lastBoundaryTurnStart = false;
-    } else if (type === 'tool/result') {
-      const id = String(data.callId || data.id || '');
-      const t = tools.get(id);
-      if (t) {
-        t.result = resultTextOf(data);
-        if (data.error && typeof data.error === 'object') t.error = { name: String(data.error.name || ''), code: String(data.error.code || '') };
-        if (data.meta && typeof data.meta === 'object') t.meta = data.meta;
-        if (!t.error && data.message && typeof data.message === 'object') {
-          const bad = Array.isArray(data.message.content)
-            && data.message.content.some((b) => b && typeof b === 'object' && b.isError === true);
-          if (bad) t.error = { name: '', code: '' };
+      case 'user/message': {
+        const src = (data.source && typeof data.source === 'object') ? data.source : null;
+        const kind = String((src && src.kind) || '');
+        if (kind === 'compact-checkpoint') continue; // 压缩检查点=替换面事件，不渲染
+        const b = blocksOf(data.content);
+        if (kind !== 'user') {
+          const tg = triggerOf(src);
+          const waking = lastBoundaryTurnStart && emittedSinceTurnStart === 0;
+          nodes.push({
+            kind: 'notice', seq, time, text: b.text, waking,
+            trigger: tg, title: noticeTitle(tg),
+            summary: noticeSummary(src), producer: producerLabel(src),
+          });
+          break;
         }
+        nodes.push({ kind: 'user', seq, time, text: b.text, injected: false,
+          ...(Array.isArray(data.attachments) ? { attachments: data.attachments } : {}) });
+        break;
       }
-    } else if (type === 'turn/end') {
-      const turn = Number(data.turn) || 0;
-      const startedAt = turnStarts.get(turn) || 0;
-      const reason = unexecuted || data.code === 'unexecuted_tool_call'
-        ? 'unexecuted_tool_call' : normalizeTurnReason(data.reason);
-      nodes.push({ kind: 'turntail', seq, time, reason, durationMs: startedAt ? Math.max(0, time - startedAt) : 0 });
-      unexecuted = false;
-      emittedSinceTurnStart = 0;
-      lastBoundaryTurnStart = false;
-    } else if (type === 'todo/write') {
-      nodes.push({ kind: 'todo', seq, time, todos: Array.isArray(data.todos) ? data.todos : [] });
-      emittedSinceTurnStart += 1;
-      lastBoundaryTurnStart = false;
-    } else if (type === 'llm/retry') {
-      nodes.push({ kind: 'retry', seq, time, data });
-      emittedSinceTurnStart += 1;
-      lastBoundaryTurnStart = false;
-    } else if (type === 'system/message' || type === 'developer/message') {
-      nodes.push({ kind: 'system', seq, time, text: String(data.text ?? data.content ?? ''), dev: type === 'developer/message' });
-      emittedSinceTurnStart += 1;
-      lastBoundaryTurnStart = false;
+      case 'assistant/message': {
+        const b = blocksOf(data.content);
+        if (/<\s*\/?\s*[|｜]\s*[|｜]\s*DSML\s*[|｜]\s*[|｜]\s*(?:(?:tool_|function_)?calls?|invoke|parameter)\b/i.test(b.text)) {
+          unexecuted = true;
+          continue;
+        }
+        for (const tc of b.toolCalls) order.push(tc.id);
+        // 工具轮次（只有 tool-call、无 text/reasoning）不生成助手节点——工具本身渲染
+        if (!b.text && !b.reasoning && b.toolCalls.length) break;
+        nodes.push({ kind: 'assistant', seq, time, text: b.text, reasoning: b.reasoning, usage: data.usage ?? null });
+        break;
+      }
+      case 'assistant/task':
+      case 'assistant/workflow':
+      case 'assistant/object': {
+        // #451 / R17：零 LLM 直通通道回执（任务直达/workflow 直触发/对象操作）——渲染为助手回复
+        const b = blocksOf(data.content);
+        const text = b.text || String(data.reply || data.text || '');
+        if (!text) continue;
+        nodes.push({ kind: 'assistant', seq, time, text, reasoning: '', usage: null });
+        break;
+      }
+      case 'tool/call': {
+        const id = String(data.callId || data.id || '');
+        if (!tools.has(id)) tools.set(id, { seq, time, name: String(data.name || ''), args: typeof data.arguments === 'string' ? data.arguments : JSON.stringify(data.arguments ?? data.args ?? ''), result: '', error: null, meta: null });
+        order.push(id);
+        break;
+      }
+      case 'tool/result': {
+        const id = String(data.callId || data.id || '');
+        const t = tools.get(id);
+        if (t) {
+          t.result = resultTextOf(data);
+          if (data.error && typeof data.error === 'object') t.error = { name: String(data.error.name || ''), code: String(data.error.code || '') };
+          if (data.meta && typeof data.meta === 'object') t.meta = data.meta;
+          if (!t.error && data.message && typeof data.message === 'object') {
+            const bad = Array.isArray(data.message.content)
+              && data.message.content.some((b) => b && typeof b === 'object' && b.isError === true);
+            if (bad) t.error = { name: '', code: '' };
+          }
+        }
+        continue;
+      }
+      case 'turn/end': {
+        const turn = Number(data.turn) || 0;
+        const startedAt = turnStarts.get(turn) || 0;
+        const reason = unexecuted || data.code === 'unexecuted_tool_call'
+          ? 'unexecuted_tool_call' : normalizeTurnReason(data.reason);
+        nodes.push({ kind: 'turntail', seq, time, reason, durationMs: startedAt ? Math.max(0, time - startedAt) : 0 });
+        unexecuted = false;
+        emittedSinceTurnStart = 0;
+        lastBoundaryTurnStart = false;
+        continue;
+      }
+      case 'todo/write': {
+        nodes.push({ kind: 'todo', seq, time, todos: Array.isArray(data.todos) ? data.todos : [] });
+        break;
+      }
+      case 'llm/retry': {
+        nodes.push({ kind: 'retry', seq, time, data });
+        break;
+      }
+      case 'system/message':
+      case 'developer/message': {
+        nodes.push({ kind: 'system', seq, time, text: String(data.text ?? data.content ?? ''), dev: type === 'developer/message' });
+        break;
+      }
+      default: continue;
     }
+    emittedSinceTurnStart += 1;
+    lastBoundaryTurnStart = false;
   }
   // callId 去重：assistant 消息里的 tool-call block 与独立 tool/call 事件可能同时携带
   // 同一 callId，不去重会渲染两个「已调用 X」节点（2026-11-27 实测）。

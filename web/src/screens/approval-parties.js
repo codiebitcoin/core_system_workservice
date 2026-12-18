@@ -112,28 +112,29 @@ export function applicantTextOf(row) {
  * - bind：reason=裁决请求原文。
  * 深捞（apply_log denial 行回捞）=异步 hydrateApplicant 单独走——这里只投在册字段。 */
 export function applicantRowOf(it) {
-  if (!it || !it.kind) return null;
-  if (it.kind === 'draft') {
-    const d = it.draft || {};
-    return { subject: d.subject || '', fieldManager: d.fieldManager || d.writer || '', source: d.source || '', summary: d.summary || '', reasonRef: d.reasonRef || '' };
+  switch (it?.kind) {
+    case 'draft': {
+      const d = it.draft || {};
+      return { subject: d.subject || '', fieldManager: d.fieldManager || d.writer || '', source: d.source || '', summary: d.summary || '', reasonRef: d.reasonRef || '' };
+    }
+    case 'run': {
+      const r = it.run || {};
+      return { subject: r.triggerActor || '', source: r.triggerSource || '', involved: r.involved || '', eventId: r.eventId || '', summary: r.suspendWhy || '' };
+    }
+    case 'proposal': {
+      const p = it.proposal || {};
+      return { subject: p.subject || '', fieldManager: p.fieldManager || p.writer || '', source: p.source || '', summary: p.summary || '' };
+    }
+    case 'event': {
+      const e = it.ev || {};
+      return { subject: e.actor || e.subject || '', source: e.source || '', involved: e.involved || '', eventId: e.eventId || '', summary: e.summary || e.digest || '' };
+    }
+    case 'bind': {
+      const b = it.bind || {};
+      return { subject: '', fieldManager: 'judge:bind', source: '', summary: b.reason || '' };
+    }
+    default: return null;
   }
-  if (it.kind === 'run') {
-    const r = it.run || {};
-    return { subject: r.triggerActor || '', source: r.triggerSource || '', involved: r.involved || '', eventId: r.eventId || '', summary: r.suspendWhy || '' };
-  }
-  if (it.kind === 'proposal') {
-    const p = it.proposal || {};
-    return { subject: p.subject || '', fieldManager: p.fieldManager || p.writer || '', source: p.source || '', summary: p.summary || '' };
-  }
-  if (it.kind === 'event') {
-    const e = it.ev || {};
-    return { subject: e.actor || e.subject || '', source: e.source || '', involved: e.involved || '', eventId: e.eventId || '', summary: e.summary || e.digest || '' };
-  }
-  if (it.kind === 'bind') {
-    const b = it.bind || {};
-    return { subject: '', fieldManager: 'judge:bind', source: '', summary: b.reason || '' };
-  }
-  return null;
 }
 
 /** 申请方一行 HTML（在册字段投影——主体/来源全缺=「未见账」不编造）。 */

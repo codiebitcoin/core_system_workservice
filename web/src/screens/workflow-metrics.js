@@ -165,7 +165,7 @@ function overviewTable(rows, options) {
     (sortKey ? (Number(b[sortKey] ?? -1) - Number(a[sortKey] ?? -1)) : 0) ||
     String(a.workflow).localeCompare(String(b.workflow)));
   const table = sorted.map(row =>
-    '<tr><th scope="row"><button type="button" class="btn btn-ghost sm" data-wm-workflow="' + esc(row.workflow) +
+    '<tr><th scope="row"><button type="button" class="btn btn-ghost sm" data-wm-action="workflow" data-wm-workflow="' + esc(row.workflow) +
       '" data-wm-scope="' + esc(row.scope) + '">' + esc(row.workflow) + '</button>' +
       '<span class="small faint"> ' + esc(scopeLabel(row.scope)) + '</span></th>' +
     '<td>' + number(row.runs) + '</td><td>' + number(row.waitingRuns) + '</td>' +
@@ -190,7 +190,7 @@ function metricChart(daily, type, selectedDay) {
     const secondary = time ? total : day.recordedCalls > 0 ? day.completionTokens : null;
     const detail = time ? 'P50 ' + numberTime(first) + ' · P95 ' + numberTime(total) :
       t('输入') + ' ' + number(first) + ' · ' + t('输出') + ' ' + number(secondary);
-    return '<button type="button" data-wm-day="' + esc(day.day) + '" aria-pressed="' + (selectedDay === day.day) +
+    return '<button type="button" data-wm-action="day" data-wm-day="' + esc(day.day) + '" aria-pressed="' + (selectedDay === day.day) +
       '" title="' + esc(day.day + ' ' + detail) + '" class="workflow-metrics-bar">' +
       '<span class="workflow-metrics-bar-stack ' + (time ? 'side-by-side' : '') + '" aria-hidden="true">' +
         '<i style="--height:' + marker(first, max) + '%"></i><i style="--height:' + marker(secondary, max) + '%"></i>' +
@@ -217,7 +217,7 @@ function detailedMetrics(row, selectedDay, days) {
         ['日期', '运行', '耗时样本', 'P50 耗时', 'P95 耗时', '输入 Token', '输出 Token', '用量覆盖'].map(label =>
           '<th scope="col">' + esc(t(label)) + '</th>').join('') +
       '</tr></thead><tbody>' +
-      days.map(d => '<tr><th scope="row"><button type="button" class="btn btn-ghost sm" data-wm-day="' +
+      days.map(d => '<tr><th scope="row"><button type="button" class="btn btn-ghost sm" data-wm-action="day" data-wm-day="' +
         esc(d.day) + '" aria-pressed="' + (d.day === selectedDay) + '">' + esc(d.day) + '</button></th><td>' +
         number(d.runs) + '</td><td>' + number(d.durationSamples) + '</td><td>' + timeCell(d, 'p50') + '</td><td>' +
         timeCell(d, 'p95') + '</td><td>' + (d.recordedCalls ? number(d.promptTokens) : '—') + '</td><td>' +
@@ -252,7 +252,7 @@ function runsTable(items, options) {
   return '<div class="workflow-metrics-table table-responsive"><table class="table table-hover"><thead><tr>' +
     ['任务', '开始', '结果', '总经过时间', '最长阶段', 'Token'].map(label => '<th scope="col">' + esc(t(label)) + '</th>').join('') +
     '</tr></thead><tbody>' +
-    items.map(run => '<tr><th scope="row"><button type="button" class="btn btn-ghost sm" data-wm-run="' + esc(run.run) + '">' +
+    items.map(run => '<tr><th scope="row"><button type="button" class="btn btn-ghost sm" data-wm-action="run" data-wm-run="' + esc(run.run) + '">' +
       esc(run.title || '#' + run.run) + '</button></th><td>' + esc(timestamp(run.startedAt, options.zone)) +
       '</td><td>' + esc(runLabel(run)) + '</td><td>' + esc(numberTime(run.elapsedMs)) + '</td><td>' +
       (run.longestPhase ? esc(phaseLabel(run.longestPhase) + ' · ' + numberTime(run.longestPhaseMs)) : '—') +
@@ -298,7 +298,7 @@ function refinedDetail(data, options) {
   const width = Math.max(1, run.elapsedMs || 1);
   const position = (value) => Math.min(100, Math.max(0, ((value - start) * 100) / width));
   const bar = (left, right) => ' style="--start:' + position(left) + '%;--width:' + (position(right) - position(left)) + '%"';
-  const spans = cells.map(segment => '<li><button class="btn btn-ghost sm" type="button" data-wm-phase="' +
+  const spans = cells.map(segment => '<li><button class="btn btn-ghost sm" type="button" data-wm-action="phase" data-wm-phase="' +
     esc(segment.phase || '') + '"><b>' + esc(segment.label) + '</b> ' +
     esc(numberTime(segment.to - segment.from)) + '</button><div class="workflow-metrics-track" aria-hidden="true"><i' +
     (segment.current ? ' class="active"' : segment.missing ? ' class="missing"' : '') +
@@ -309,7 +309,7 @@ function refinedDetail(data, options) {
     const left = dateNumber(child.startedAt);
     const right = child.endedAt ? dateNumber(child.endedAt) : left + Number(child.elapsedMs);
     const known = numeric(start) && numeric(left) && numeric(right) && numeric(child.elapsedMs);
-    return '<li><button type="button" class="btn btn-ghost sm" data-wm-run="' + esc(child.run) + '">' +
+    return '<li><button type="button" class="btn btn-ghost sm" data-wm-action="run" data-wm-run="' + esc(child.run) + '">' +
       esc(child.title || '#' + child.run) + '</button> ' + esc(runLabel(child)) +
       (known ? '<div class="workflow-metrics-track" aria-hidden="true"><i' + bar(left, right) + '></i></div>' :
         ' <span class="small faint">' + esc(t('区间无记录')) + '</span>') + '</li>';
@@ -325,7 +325,7 @@ function refinedDetail(data, options) {
     esc(encodeURIComponent(run.workflow) + '/r/' + encodeURIComponent(run.run)) + '">' + esc(t('查看完整追踪')) + '</a>' : '';
   return '<article class="card workflow-metrics-detail"><div class="card-h"><h2>' +
     esc(run.title || t('运行') + ' #' + run.run) + '</h2><div class="h-right">' + trace +
-    ' <button type="button" class="btn btn-ghost sm" data-wm-close>' + esc(t('收起详情')) + '</button></div></div>' +
+    ' <button type="button" class="btn btn-ghost sm" data-wm-action="close">' + esc(t('收起详情')) + '</button></div></div>' +
     '<div class="card-b"><p>' + esc(runLabel(run) + ' · ' + numberTime(run.elapsedMs)) + '</p>' +
     (duration.startSource === 'history' ? '<p class="small faint">' + esc(t('耗时从首条记录计')) + '</p>' : '') +
     (duration.endSource === 'transition' ? '<p class="small faint">' + esc(t('结束时间取最后一次已记录的阶段迁移')) + '</p>' : '') +
@@ -338,7 +338,7 @@ function refinedDetail(data, options) {
     '<p class="small faint">' + esc(t('输入') + ' ' + (run.recordedCalls ? number(run.promptTokens) : '—') +
       ' · ' + t('输出') + ' ' + (run.recordedCalls ? number(run.completionTokens) : '—') +
       ' · ' + t('已回执调用 / 已识别调用') + ' ' + number(run.recordedCalls) + ' / ' + number(run.eligibleCalls)) + '</p>' +
-    (calls ? '<button type="button" class="btn btn-ghost sm" data-wm-phase="">' + esc(t('全部调用')) + '</button>' +
+    (calls ? '<button type="button" class="btn btn-ghost sm" data-wm-action="phase" data-wm-phase="">' + esc(t('全部调用')) + '</button>' +
       '<div class="workflow-metrics-table table-responsive"><table class="table table-hover"><thead><tr>' + ['节点', '序号', '模型', '输入', '输出', '合计', '回执'].map(label =>
         '<th scope="col">' + esc(t(label)) + '</th>').join('') +
       '</tr></thead><tbody>' + calls + '</tbody></table></div>' : '') + '</section></div></div></article>';
@@ -378,27 +378,24 @@ export function render(el, ctx) {
       day: '', run: '' });
   });
   view.addEventListener('click', ev => {
-    const button = ev.target.closest('button');
+    const button = ev.target.closest('button[data-wm-action]');
     if (!button) return;
-    if (button.hasAttribute('data-wm-workflow')) {
-      go(ctx, { wf: button.dataset.wmWorkflow, scope: button.dataset.wmScope, day: '', run: '' });
-    } else if (button.hasAttribute('data-wm-all')) {
-      go(ctx, { wf: '', scope: '', day: '', run: '' });
-    } else if (button.hasAttribute('data-wm-day')) {
-      const day = button.dataset.wmDay;
-      go(ctx, { day: day === options.day ? '' : day, run: '' });
-    } else if (button.hasAttribute('data-wm-run')) {
-      go(ctx, { run: button.dataset.wmRun });
-    } else if (button.hasAttribute('data-wm-close')) {
-      go(ctx, { run: '' });
-    } else if (button.hasAttribute('data-wm-phase')) {
-      const phase = button.dataset.wmPhase;
-      detail.querySelectorAll('[data-wm-call-phase]').forEach(tr => { tr.hidden = !!phase && tr.dataset.wmCallPhase !== phase; });
-      detail.querySelectorAll('[data-wm-phase]').forEach(control => {
-        control.setAttribute('aria-pressed', String(control.dataset.wmPhase === phase));
-      });
-    } else if (button.hasAttribute('data-wm-more')) {
-      void loadRuns(button.dataset.wmMore);
+    const data = button.dataset;
+    switch (data.wmAction) {
+      case 'workflow': return go(ctx, { wf: data.wmWorkflow, scope: data.wmScope, day: '', run: '' });
+      case 'all': return go(ctx, { wf: '', scope: '', day: '', run: '' });
+      case 'day': return go(ctx, { day: data.wmDay === options.day ? '' : data.wmDay, run: '' });
+      case 'run': return go(ctx, { run: data.wmRun });
+      case 'close': return go(ctx, { run: '' });
+      case 'more': return void loadRuns(data.wmMore);
+      case 'phase': {
+        const phase = data.wmPhase;
+        detail.querySelectorAll('[data-wm-call-phase]').forEach(tr => { tr.hidden = !!phase && tr.dataset.wmCallPhase !== phase; });
+        detail.querySelectorAll('[data-wm-phase]').forEach(control => {
+          control.setAttribute('aria-pressed', String(control.dataset.wmPhase === phase));
+        });
+        break;
+      }
     }
   });
 
@@ -427,7 +424,7 @@ export function render(el, ctx) {
     if (response.data.degraded) notice.textContent = t('持久记录暂不可用，当前显示引擎内存记录。');
     runRows = runRows.concat(response.data.items || []);
     list.innerHTML = (runRows.length ? runsTable(runRows, options) : '<p>' + esc(t('时段内没有运行记录')) + '</p>') +
-      (response.data.hasMore ? '<button type="button" class="btn btn-secondary sm" data-wm-more="' +
+      (response.data.hasMore ? '<button type="button" class="btn btn-secondary sm" data-wm-action="more" data-wm-more="' +
         esc(response.data.nextCursor) + '">' + esc(t('加载更早运行')) + '</button>' : '');
   }
 
@@ -439,13 +436,13 @@ export function render(el, ctx) {
         String(row.scope).toLocaleLowerCase().includes(search)));
     selected = filtered.find(row => options.wf === row.workflow && (!options.scope || options.scope === row.scope));
     const choice = filtered.map(row => '<li><button type="button" class="btn sm ' +
-      (selected === row ? 'btn-secondary' : 'btn-ghost') + '" data-wm-workflow="' +
+      (selected === row ? 'btn-secondary' : 'btn-ghost') + '" data-wm-action="workflow" data-wm-workflow="' +
       esc(row.workflow) + '" data-wm-scope="' + esc(row.scope) + '" aria-pressed="' + (selected === row) +
       '">' + esc(row.workflow) + ' <span class="small faint">' + esc(scopeLabel(row.scope)) +
       ' · ' + number(row.runs) + '</span></button></li>').join('');
     result.innerHTML = statLine(data.summary || {}) + '<div class="workflow-metrics-layout">' +
       '<aside class="workflow-metrics-side" aria-label="' + esc(t('按工作流查看')) + '">' +
-      '<button type="button" class="btn btn-secondary sm" data-wm-all>' + esc(t('所有工作流')) + '</button><ul>' +
+      '<button type="button" class="btn btn-secondary sm" data-wm-action="all">' + esc(t('所有工作流')) + '</button><ul>' +
       choice + '</ul></aside><div class="workflow-metrics-main">' +
       (selected ? detailedMetrics(selected, options.day, calendarDays(selected.days || [], options, key)) +
         '<h3>' + esc(t('运行记录') + (options.day ? ' · ' + options.day : '')) +
@@ -483,7 +480,7 @@ export function render(el, ctx) {
         detail.scrollIntoView({ block: 'nearest' });
       } else {
         detail.innerHTML = '<div role="alert"><p>' + esc(t('运行详情读取失败') + ' · ' + (response.error || '')) +
-          '</p><button type="button" class="btn btn-ghost sm" data-wm-close>' + esc(t('收起详情')) + '</button></div>';
+          '</p><button type="button" class="btn btn-ghost sm" data-wm-action="close">' + esc(t('收起详情')) + '</button></div>';
       }
     });
   }

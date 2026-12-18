@@ -2499,17 +2499,7 @@ function bindRefSummaryModal(el, ctx) {
   });
 }
 
-export async function renderEditor(el, ctx, ref) {
-  // #333：raw SessionLog 统一渲染格式化会话页（去 scheme 首屏/禁 AI 修改/无 Apply 面板）。
-  if (isRawSessionLogObject(ref)) {
-    await renderSessionLogScreen(el, ctx, ref);
-    return;
-  }
-  // #358：report-archive 归档产物=只读真相源，对象工作台同样去编辑族 UI。
-  if (isReportArchiveObject(ref)) {
-    await renderReportArchiveScreen(el, ctx, ref);
-    return;
-  }
+async function readEditorObject(el, ctx, ref) {
   const stamp = typeof location !== 'undefined' ? location.hash : '';
   const current = () => el.isConnected && !ctx.signal?.aborted && (typeof location === 'undefined' || location.hash === stamp);
   const read = await ctx.api.object(ref.kind, ref.scope, ref.name, { editor: true, signal: ctx.signal });
@@ -2521,12 +2511,22 @@ export async function renderEditor(el, ctx, ref) {
   if (!current()) return;
   const draft = draftRead?.ok ? draftRead.data : null;
   if (!read.ok && !draft) {
-    if (ref.kind === 'Workflow' && read.status === 404) return renderArchivedWorkflow(el, ctx, ref);
+    if (ref.kind === 'Workflow' && read.status === 404) {
+      await renderArchivedWorkflow(el, ctx, ref);
+      return;
+    }
     const workload = read.status === 404 && workloadRef([ref.kind, ref.scope, ref.name].join('/'));
-    if (workload) return renderWorkloadHistory(el, ctx, workload);
+    if (workload) {
+      await renderWorkloadHistory(el, ctx, workload);
+      return;
+    }
     el.innerHTML = emptyBox(tr('对象读取失败'), String(read.error || read.status));
     return;
   }
+  return { read, draftRead, draft, current };
+}
+
+function prepareEditorSession(ctx, ref, { read, draft }) {
   const doc = read.data || {};
   const content = read.ok ? String(doc.content ?? (typeof read.data === 'string' ? read.data : JSON.stringify(doc, null, 2))) : '';
   const display = read.ok ? content : String(draft.content || '');
@@ -2550,37 +2550,47 @@ export async function renderEditor(el, ctx, ref) {
   const document = objectDocumentOf(display, ref.presentation || isMarkdownDoc(ref.kind, ref.name));
   st.format = document.tree ? '' : splitFrontmatter(display).fm ? 'frontmatter' : 'markdown';
   const session = objSessionModelOf(st.rows, st.cur, st.active, st.saved, st.format);
-  const from = listStateOf().from || '';
-  const validFrom = /^(?:(?:obj|objlist)(?:\/[^/?#]+)?|doc(?:\/[^/?#]+){1,3}|chat-design|agent-design|workflow-design(?:\/[^/?#]+\/[^/?#]+)?|work-traces|system\/(?:models|agents|memory|scheme))(?:\?|$)/.test(from);
-  const back = validFrom ? from : 'objlist';
-  const viewing = !ctx.objectEditing;
-  const detailRoute = objRoute(ref.kind, ref.scope, ref.name);
-  const legacyRoute = ctx.legacyObjectRoute ? docRoute(ref.kind, ref.scope, ref.name) : '';
-  const editBack = back.startsWith('doc/') ? back : listRoute(detailRoute, { from: back });
-  const chat = !!ctx.objectChat && edit.editable;
-  const review = (getContent, paste = false, base = st.saved ? st.savedRV : ref.rv) =>
-    reviewObjectChange(el, ctx, ref, st, content, getContent, base, paste);
-  if (chat) {
-    el.innerHTML = objChatScreenHtml(ref, session, editBack, listRoute(detailRoute + '/edit', { from: back }));
-    bindEditorSession(el, ctx, ref, st);
-    return;
-  }
+  return { doc, ref, st, session, edit, content, display };
+}
+
+function schemeEditorCards() {
   /* #304：Scheme 对象侧栏挂「可调字段元信息 + 设计覆盖盘点」——独立页 #/scheme-tunable
    * 退役后，白名单键「当前值/生效（热/装配期）/说明」元信息与 #277 覆盖盘点在编辑器就地呈现。 */
-  const tunableCard = ref.kind === 'Scheme'
-    ? '<section class="card mt-3"  data-scheme-tunable-card><div data-scheme-tunable-meta>' +
-      schemeTunableMetaHtml(null) + '</div></section>' +
-      '<section class="card mt-3"  data-scheme-coverage-card><div class="card-h"><span class="h-title">' +
-      esc(tr('设计覆盖盘点（每 kind：设计文档 + template + 示例）')) + '</span></div>' +
-      '<div class="card-b"><div data-scheme-coverage><div class="small faint">' + esc(tr('覆盖盘点现读中…')) + '</div></div></div></section>'
-    : '';
-  const brief = ['report', 'connection'].includes(ref.presentation) ? '' : briefPanelHtml(ref, display);
-  const related = managedObjectStatusHtml(doc.runtime) + (ref.kind === 'ChatMode' ? '' : relatedDraftsPanel(ref, ctx)) +
-    '<div data-obj-trace></div><div data-obj-chain></div>' + tunableCard;
-  el.innerHTML = viewing
-    ? objEditScreenHtml(ref, display, edit, session, related, brief, '', back, true, legacyRoute)
-    : objEditScreenHtml(ref, display, edit, session, related, brief,
-      read.ok && edit.editable ? objDeleteBtnHtml(ref, ctx) : '', editBack);
+  return '<section class="card mt-3"  data-scheme-tunable-card><div data-scheme-tunable-meta>' +
+    schemeTunableMetaHtml(null) + '</div></section>' +
+    '<section class="card mt-3"  data-scheme-coverage-card><div class="card-h"><span class="h-title">' +
+    esc(tr('设计覆盖盘点（每 kind：设计文档 + template + 示例）')) + '</span></div>' +
+    '<div class="card-b"><div data-scheme-coverage><div class="small faint">' + esc(tr('覆盖盘点现读中…')) + '</div></div></div></section>';
+}
+
+function editorExtras(el, ctx, { ref, display, content }, draftRead) {
+  switch (ref.kind) {
+    case 'ChatMode':
+      return {
+        drafts: '', cards: '',
+        mount() {
+          el.querySelector('[data-object-document]')?.insertAdjacentHTML('beforebegin', draftEvidence(ref, draftRead, content) +
+            '<section class="workspace-surface scheme-design-section" data-mode-sources></section>');
+          void showModeSources(el, ctx, ref, loadYaml(display)?.spec || {});
+        },
+      };
+    case 'Scheme':
+      return {
+        drafts: relatedDraftsPanel(ref, ctx), cards: schemeEditorCards(),
+        hydrate() {
+          void hydrateTunableMeta(el, ctx); // #304：白名单键元信息注水（GET /v1/scheme/tunable）
+          void bindSchemeCoverage(ctx, el); // #277 覆盖盘点回填（独立页迁入侧栏）
+        },
+      };
+    case 'Agent':
+      return { drafts: relatedDraftsPanel(ref, ctx), cards: '',
+        hydrate: () => bindAgentOverview(el, ctx, ref, content) };
+    default:
+      return { drafts: relatedDraftsPanel(ref, ctx), cards: '' };
+  }
+}
+
+function bindObjectFields(el, ctx, { st, display, edit, content }, viewing, review, current) {
   const fields = el.querySelector('[data-of-editor]');
   const working = !viewing && edit.editable && st.saved ? st.saved : display;
   const getContent = fields ? mountFields(fields, working, st.format, edit.editable && !viewing, review,
@@ -2604,11 +2614,9 @@ export async function renderEditor(el, ctx, ref) {
     }, { signal: ctx.signal });
   }
   if (edit.editable && !viewing) el.querySelector('[data-of-open]')?.addEventListener('click', () => review(getContent, true));
-  if (ref.kind === 'ChatMode') {
-    el.querySelector('[data-object-document]')?.insertAdjacentHTML('beforebegin', draftEvidence(ref, draftRead, content) +
-      '<section class="workspace-surface scheme-design-section" data-mode-sources></section>');
-    void showModeSources(el,ctx,ref,loadYaml(display)?.spec || {});
-  }
+}
+
+function bindObjectDetails(el, ctx, { ref, display, content }, viewing, current) {
   bindDesignPreview(el, '[data-object-document] .md-code-block');
   bindDocPaneToc(el.querySelector('[data-object-document]'));
   if (viewing && ref.presentation === 'report') {
@@ -2631,12 +2639,46 @@ export async function renderEditor(el, ctx, ref) {
   const folded = el.querySelector('.object-document-tracking [data-panel="obj-brief"]')?.closest('.object-document-tracking');
   if (folded) folded.addEventListener('toggle', hydrateSummary, { once: true });
   else hydrateSummary();
-  if (ref.kind === 'Scheme') {
-    void hydrateTunableMeta(el, ctx); // #304：白名单键元信息注水（GET /v1/scheme/tunable）
-    void bindSchemeCoverage(ctx, el); // #277 覆盖盘点回填（独立页迁入侧栏）
-  }
-  if (ref.kind === 'Agent') void bindAgentOverview(el, ctx, ref, content);
+}
 
+function renderObjectEditor(el, ctx, model, { read, draftRead, current }) {
+  const { ref, doc, display, content, edit, session, st } = model;
+  const from = listStateOf().from || '';
+  const validFrom = /^(?:(?:obj|objlist)(?:\/[^/?#]+)?|doc(?:\/[^/?#]+){1,3}|chat-design|agent-design|workflow-design(?:\/[^/?#]+\/[^/?#]+)?|work-traces|system\/(?:models|agents|memory|scheme))(?:\?|$)/.test(from);
+  const back = validFrom ? from : 'objlist';
+  const viewing = !ctx.objectEditing;
+  const detailRoute = objRoute(ref.kind, ref.scope, ref.name);
+  const legacyRoute = ctx.legacyObjectRoute ? docRoute(ref.kind, ref.scope, ref.name) : '';
+  const editBack = back.startsWith('doc/') ? back : listRoute(detailRoute, { from: back });
+  const chat = !!ctx.objectChat && edit.editable;
+  const review = (getContent, paste = false, base = st.saved ? st.savedRV : ref.rv) =>
+    reviewObjectChange(el, ctx, ref, st, content, getContent, base, paste);
+  if (chat) {
+    el.innerHTML = objChatScreenHtml(ref, session, editBack, listRoute(detailRoute + '/edit', { from: back }));
+    bindEditorSession(el, ctx, ref, st);
+    return;
+  }
+  const extras = editorExtras(el, ctx, model, draftRead);
+  const brief = ['report', 'connection'].includes(ref.presentation) ? '' : briefPanelHtml(ref, display);
+  const related = managedObjectStatusHtml(doc.runtime) + extras.drafts +
+    '<div data-obj-trace></div><div data-obj-chain></div>' + extras.cards;
+  el.innerHTML = viewing
+    ? objEditScreenHtml(ref, display, edit, session, related, brief, '', back, true, legacyRoute)
+    : objEditScreenHtml(ref, display, edit, session, related, brief,
+      read.ok && edit.editable ? objDeleteBtnHtml(ref, ctx) : '', editBack);
+  bindObjectFields(el, ctx, model, viewing, review, current);
+  extras.mount?.();
+  bindObjectDetails(el, ctx, model, viewing, current);
+  void extras.hydrate?.();
+}
+
+export async function renderEditor(el, ctx, ref) {
+  // 原始日志和归档报告有独立的只读页面，不载入编辑会话。
+  if (isRawSessionLogObject(ref)) return renderSessionLogScreen(el, ctx, ref);
+  if (isReportArchiveObject(ref)) return renderReportArchiveScreen(el, ctx, ref);
+  const data = await readEditorObject(el, ctx, ref);
+  if (!data?.current()) return;
+  renderObjectEditor(el, ctx, prepareEditorSession(ctx, ref, data), data);
 }
 
 /** #304：Scheme 编辑器侧栏「可调字段元信息」注水（GET /v1/scheme/tunable——独立页退役后

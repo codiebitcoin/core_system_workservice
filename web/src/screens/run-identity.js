@@ -80,16 +80,26 @@ export function runMissingHtml({ name = '', no = '', reason = 'missing' } = {}) 
 /** 挂起细分归一。空=人审（cored 投影契约）；未知细分一律。 */
 export function suspendKindOf(run) {
   const why = String((run && run.suspendWhy) || '').trim().toLowerCase();
-  if (why === '' || why === 'approval' || why === 'self-approve' || why === 'awaitingapproval') return 'approval';
-  if (why === 'service') return 'service';
-  if (why === 'fanout') return 'fanout';
-  if (why === 'connectops') return 'connectops';
-  if (why === 'inner-agent' || why === 'inneragent') return 'inner-agent';
-  if (why === 'nodeexecute' || why === 'node-execute') return 'nodeExecute';
-  if (why === 'escalate' || why === 'escalate-pause') return 'escalate'; // #351：升级挂起=审批对象（人批 ApprovalGranted → EscalateResume 续行）
-  if (why === 'agent-cli' || why === 'agentcli') return 'agent-cli'; // issue #324：openai CLI 会话挂起（非审批闸）
-  if (why === 'plan-session' || why === 'plan-session-spawn') return 'plan-session';
-  return 'unknown';
+  switch (why) {
+    case '':
+    case 'approval':
+    case 'self-approve':
+    case 'awaitingapproval': return 'approval';
+    case 'service':
+    case 'fanout':
+    case 'connectops': return why;
+    case 'inneragent':
+    case 'inner-agent': return 'inner-agent';
+    case 'nodeexecute':
+    case 'node-execute': return 'nodeExecute';
+    case 'escalate':
+    case 'escalate-pause': return 'escalate';
+    case 'agentcli':
+    case 'agent-cli': return 'agent-cli';
+    case 'plan-session':
+    case 'plan-session-spawn': return 'plan-session';
+    default: return 'unknown';
+  }
 }
 
 /** 审批闸唯一判据：审批族挂起，且处于 suspended 或 AwaitingApproval 相位。
@@ -128,6 +138,7 @@ export function suspendWordOf(run) {
   const kind = suspendKindOf(run);
   switch (kind) {
     case 'approval': return tr('等审批');
+    case 'escalate': return tr('升级停等');
     case 'service': return tr('service 会话挂起');
     case 'fanout': return tr(run?.subRuns?.length ? '等待子任务完成' : '正在派发子任务');
     case 'connectops': return tr('等待连接器操作');
@@ -144,6 +155,9 @@ export function suspendRecoveryOf(run) {
   const kind = suspendKindOf(run);
   const sid = String((run && run.sessionId) || '');
   switch (kind) {
+    case 'escalate':
+      if (isApprovalGate(run)) return { word: tr('去处理这条审批'), route: 'approvals', gate: true };
+      return { word: tr('升级停等'), route: '', gate: false };
     case 'approval': return { word: tr('去处理这条审批'), route: 'approvals', gate: true };
     case 'service': return {
       word: tr('查看会话活性'),

@@ -24,6 +24,7 @@ package workflow
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
@@ -59,9 +60,30 @@ type declSemantics struct {
 	} `yaml:"spec"`
 }
 
-// 合法执行单元词汇（§1.3 三型+workflow 形态+gate 控制节点；session 已退役——§1.3 裁决；
-// nodeExecute=node-execute.md v2 独立执行面，与 connectops 零复用）。
-var validUnits = map[string]bool{"connectops": true, "nodeExecute": true, "agent": true, "service": true, "workflow": true, "gate": true}
+// NodeUnits 返回编辑器与 Workflow 准入共用的执行单元。Workflow.phases 是
+// []Phase，富节点复用 ConnectorOps.flow.nodes[].unit 的枚举。旧 Scheme
+// 未描述该字段时保留原支持集。仅有声明、没有执行实现的值不能放行。
+func NodeUnits(sch *scheme.Scheme) []string {
+	supported := []string{"connectops", "nodeExecute", "agent", "service", "workflow", "gate"}
+	if sch == nil {
+		return supported
+	}
+	kind, err := sch.Lookup("ConnectorOps")
+	if err != nil {
+		return supported
+	}
+	declared := kind.FieldEnum("flow", "nodes", "unit")
+	if len(declared) == 0 {
+		return supported
+	}
+	units := make([]string, 0, len(declared))
+	for _, unit := range declared {
+		if slices.Contains(supported, unit) && !slices.Contains(units, unit) {
+			units = append(units, unit)
+		}
+	}
+	return units
+}
 
 // connectops 三通道形态（interface|cli|http；空=interface builtin 默认）。
 var validDispatch = map[string]bool{"": true, "interface": true, "cli": true, "http": true}
@@ -83,12 +105,16 @@ func ValidateDecl(raw []byte, sch *scheme.Scheme) error {
 
 	// ① 相位序列投影（标量=相位名；富节点=phase 锚）+节点集（parsePhaseNode 单点）。
 	phaseSet := map[string]bool{}
-	var nodeNames []string
+	nodeSet := map[string]bool{}
+	var nodes []NodeView
 	for i := range doc.Spec.Phases {
 		if nv, ok := parsePhaseNode(doc.Spec.Phases[i]); ok {
 			phaseSet[nv.Phase] = true
 			if nv.Name != "" {
-				nodeNames = append(nodeNames, nv.Name)
+				nodeSet[nv.Name] = true
+			}
+			if nv.Unit != "" {
+				nodes = append(nodes, nv)
 			}
 		}
 	}
@@ -98,77 +124,15 @@ func ValidateDecl(raw []byte, sch *scheme.Scheme) error {
 	}
 
 	// ② 节点语义（unit 词汇×声明完备性×相位归属）。
-	nodeSet := map[string]bool{}
-	for _, n := range nodeNames {
-		nodeSet[n] = true
-	}
-	for i := range doc.Spec.Phases {
-		nv, ok := parsePhaseNode(doc.Spec.Phases[i])
-		if !ok || nv.Unit == "" {
-			continue
-		}
-		if nv.Name == "" {
+	units := NodeUnits(sch)
+	for _, nv := range nodes {
+		switch {
+		case nv.Name == "":
 			add("富节点缺 name（相位 %s——执行单元节点必须具名）", nv.Phase)
-			continue
-		}
-		if !phaseSet[nv.Phase] {
-			add("节点 %s 相位 %s 未在 phases 声明（落点不可达——run 永不执行该节点）", nv.Name, nv.Phase)
-		}
-		if !validUnits[nv.Unit] {
-			add("节点 %s unit=%q 不在词汇 [connectops|nodeExecute|agent|service|workflow|gate]（session 已退役）", nv.Name, nv.Unit)
-			continue
-		}
-		if nv.RequireChildSuccess && (nv.Unit != "workflow" || nv.Workflow == "" || nv.Fanout != nil) {
-			add("节点 %s 的 requireChildSuccess 需要 unit=workflow 和单个 workflow 引用", nv.Name)
-		}
-		if nv.PrerequisiteRef != "" {
-			ref, qualified := strings.CutPrefix(nv.PrerequisiteRef, "NodeExecuteOps/")
-			slash := strings.LastIndexByte(ref, '/')
-			if nv.Unit == "gate" || !qualified || slash < 1 || slash == len(ref)-1 {
-				add("节点 %s 的 prerequisiteRef 需要执行节点及 NodeExecuteOps/<scope>/<name> 引用", nv.Name)
-			}
-		}
-		cliAgent := nv.Unit == "agent" && nv.Provider == ProviderOpenAICLI && nv.Connector != ""
-		if nv.AgentWorkRef != "" {
-			if nv.Unit != "agent" || !strings.HasPrefix(nv.AgentRef, "Agent/") || !strings.HasPrefix(nv.AgentWorkRef, "WorkScheme/") {
-				add("节点 %s 需要 unit=agent 和 Agent、WorkScheme 双引用", nv.Name)
-			}
-			if nv.Prompt != "" || nv.Op != "" || nv.Provider != "" || nv.Connector != "" || nv.Executor != "" || nv.ExecutorRef != "" || nv.Dispatch != "" || nv.Model != "" || nv.ModelTier != "" || len(nv.Tools)+len(nv.RefDocs)+len(nv.RefRules)+len(nv.TagRules)+len(nv.RefTags)+len(nv.Outputs) > 0 {
-				add("节点 %s 请将执行配置移入 Agent，工作指令、引用、工具与产物移入 WorkScheme", nv.Name)
-			}
-		} else if len(nv.Imports) > 0 && !cliAgent {
-			add("节点 %s 的 imports 需要 ConnectorOps Agent 或双引用", nv.Name)
-		}
-		if nv.Unit != "service" && nv.AgentWorkRef == "" && !cliAgent && (nv.AgentRef != "" || nv.Prompt != "") {
-			add("节点 %s 的 agentRef/prompt 需要 unit=service 或 ConnectorOps Agent", nv.Name)
-		}
-		if len(nv.Prompt) > 16<<10 {
-			add("节点 %s 的 prompt 超过 16 KiB", nv.Name)
-		}
-		switch nv.Unit {
-		case "agent":
-			if cliAgent && (nv.AgentRef == "" || nv.Prompt == "" || nv.Op == "" || nv.Executor == "inner" || (nv.Dispatch != "" && nv.Dispatch != "cli")) {
-				add("节点 %s 的 ConnectorOps Agent 需要 agentRef、prompt、op 和 CLI 通道", nv.Name)
-			}
-		case "connectops":
-			if nv.Connector == "" || nv.Op == "" {
-				add("节点 %s unit=connectops 缺 connector/op 声明（执行面按声明查注册表——缺席即显式失败空运行）", nv.Name)
-			}
-			if !validDispatch[nv.Dispatch] {
-				add("节点 %s dispatch=%q 不在 interface|cli|http（三通道互斥）", nv.Name, nv.Dispatch)
-			}
-		case "nodeExecute":
-			if nv.NodeExecute == "" || nv.Op == "" {
-				add("节点 %s unit=nodeExecute 缺 nodeExecute/op 声明（执行面按名查三型对象——缺席即显式失败空运行）", nv.Name)
-			}
-		case "service":
-			if nv.Service == "" {
-				add("节点 %s unit=service 缺 service 声明（启动面按 service 锚解析）", nv.Name)
-			}
-		case "workflow":
-			if nv.Fanout == nil && nv.Workflow == "" {
-				add("节点 %s unit=workflow 既缺 fanout 声明（派发计划键 from/key）也缺 workflow 引用目标（内联引用形态——两者皆缺即纯查表空运行）", nv.Name)
-			}
+		case !slices.Contains(units, nv.Unit):
+			add("节点 %s unit=%q 不在词汇 [%s]（session 已退役）", nv.Name, nv.Unit, strings.Join(units, "|"))
+		default:
+			validateNode(nv, add)
 		}
 	}
 
@@ -222,6 +186,66 @@ func ValidateDecl(raw []byte, sch *scheme.Scheme) error {
 		return nil
 	}
 	return fmt.Errorf("workflow 声明未过语义准入（%d 项）：%s", len(errs), strings.Join(errs, "；"))
+}
+
+// 单元间共用的引用约束可同时报错，单元自身的校验按 unit 互斥分派。
+func validateNode(nv NodeView, add func(string, ...any)) {
+	if nv.RequireChildSuccess && (nv.Unit != "workflow" || nv.Workflow == "" || nv.Fanout != nil) {
+		add("节点 %s 的 requireChildSuccess 需要 unit=workflow 和单个 workflow 引用", nv.Name)
+	}
+	if nv.PrerequisiteRef != "" {
+		ref, qualified := strings.CutPrefix(nv.PrerequisiteRef, "NodeExecuteOps/")
+		slash := strings.LastIndexByte(ref, '/')
+		if nv.Unit == "gate" || !qualified || slash < 1 || slash == len(ref)-1 {
+			add("节点 %s 的 prerequisiteRef 需要执行节点及 NodeExecuteOps/<scope>/<name> 引用", nv.Name)
+		}
+	}
+	cliAgent := nv.Unit == "agent" && nv.Provider == ProviderOpenAICLI && nv.Connector != ""
+	validateAgentFields(nv, cliAgent, add)
+	switch nv.Unit {
+	case "agent":
+		if cliAgent && (nv.AgentRef == "" || nv.Prompt == "" || nv.Op == "" || nv.Executor == "inner" || (nv.Dispatch != "" && nv.Dispatch != "cli")) {
+			add("节点 %s 的 ConnectorOps Agent 需要 agentRef、prompt、op 和 CLI 通道", nv.Name)
+		}
+	case "connectops":
+		if nv.Connector == "" || nv.Op == "" {
+			add("节点 %s unit=connectops 缺 connector/op 声明（执行面按声明查注册表——缺席即显式失败空运行）", nv.Name)
+		}
+		if !validDispatch[nv.Dispatch] {
+			add("节点 %s dispatch=%q 不在 interface|cli|http（三通道互斥）", nv.Name, nv.Dispatch)
+		}
+	case "nodeExecute":
+		if nv.NodeExecute == "" || nv.Op == "" {
+			add("节点 %s unit=nodeExecute 缺 nodeExecute/op 声明（执行面按名查三型对象——缺席即显式失败空运行）", nv.Name)
+		}
+	case "service":
+		if nv.Service == "" {
+			add("节点 %s unit=service 缺 service 声明（启动面按 service 锚解析）", nv.Name)
+		}
+	case "workflow":
+		if nv.Fanout == nil && nv.Workflow == "" {
+			add("节点 %s unit=workflow 既缺 fanout 声明（派发计划键 from/key）也缺 workflow 引用目标（内联引用形态——两者皆缺即纯查表空运行）", nv.Name)
+		}
+	}
+}
+
+func validateAgentFields(nv NodeView, cliAgent bool, add func(string, ...any)) {
+	if nv.AgentWorkRef != "" {
+		if nv.Unit != "agent" || !strings.HasPrefix(nv.AgentRef, "Agent/") || !strings.HasPrefix(nv.AgentWorkRef, "WorkScheme/") {
+			add("节点 %s 需要 unit=agent 和 Agent、WorkScheme 双引用", nv.Name)
+		}
+		if nv.Prompt != "" || nv.Op != "" || nv.Provider != "" || nv.Connector != "" || nv.Executor != "" || nv.ExecutorRef != "" || nv.Dispatch != "" || nv.Model != "" || nv.ModelTier != "" || len(nv.Tools)+len(nv.RefDocs)+len(nv.RefRules)+len(nv.TagRules)+len(nv.RefTags)+len(nv.Outputs) > 0 {
+			add("节点 %s 请将执行配置移入 Agent，工作指令、引用、工具与产物移入 WorkScheme", nv.Name)
+		}
+	} else if len(nv.Imports) > 0 && !cliAgent {
+		add("节点 %s 的 imports 需要 ConnectorOps Agent 或双引用", nv.Name)
+	}
+	if nv.Unit != "service" && nv.AgentWorkRef == "" && !cliAgent && (nv.AgentRef != "" || nv.Prompt != "") {
+		add("节点 %s 的 agentRef/prompt 需要 unit=service 或 ConnectorOps Agent", nv.Name)
+	}
+	if len(nv.Prompt) > 16<<10 {
+		add("节点 %s 的 prompt 超过 16 KiB", nv.Name)
+	}
 }
 
 // DeclaredWorkflowRefs lists the explicit child targets in a validated declaration.

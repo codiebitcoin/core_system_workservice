@@ -88,5 +88,5 @@ test('#240 入口接线：渲染规格编辑器 + 校验端点 + 编辑后先校
   assert.match(SRC, /componentWarningsHtml\(c\)/, '组件行渲染标黄警告');
   assert.match(SRC, /\/v1\/setup\/components\/validate/, '页面调用服务端复验端点');
   assert.match(SRC, /data-json="components"/, '有稳定草稿锚点');
-  assert.match(SRC, /act === 'validate'/, '校验按钮有处理');
+  assert.match(SRC, /case 'validate': return validateComponents\(el, ctx\)/, '校验按钮有处理');
 });

@@ -632,6 +632,16 @@ function readProvider(el) {
   };
 }
 
+function stepHtml(step, model) {
+  switch (step) {
+    case 1: return step1Html();
+    case 2: return step2Html();
+    case 3: return step3Html();
+    case 4: return step4Html(model);
+    default: return step5Html(model);
+  }
+}
+
 function paint(el, ctx) {
   if (ctx.signal?.aborted || el.isConnected === false) return;
   /* 输入中不重绘：console 每帧重渲染（store 变化触发），重绘会清空未提交的表单值
@@ -646,8 +656,7 @@ function paint(el, ctx) {
     '<p class="setup-sub">' + esc(tr('五步：配 key → 读安装指南 → 说目标与规模 → 挑组件 → 提交安装。全程在页面上，不用命令行。')) + '</p>' +
     execModeHtml(m) +
     barHtml(WIZ.step) + '</header>' +
-    (WIZ.step === 1 ? step1Html() : WIZ.step === 2 ? step2Html() : WIZ.step === 3 ? step3Html()
-      : WIZ.step === 4 ? step4Html(m) : step5Html(m)) +
+    stepHtml(WIZ.step, m) +
     '</div>';
 }
 
@@ -684,145 +693,159 @@ export function render(el, ctx) {
     if (!btn) return;
     const act = btn.getAttribute('data-act');
     WIZ.err = '';
-    if (act === 'test') {
-      WIZ.provider = readProvider(el);
-      WIZ.busy = 'test'; paint(el, ctx);
-      const r = await post('/v1/setup/llm/test', WIZ.provider);
-      WIZ.busy = '';
-      if (r.data && r.data.ok) { WIZ.test = r.data; WIZ.guide = null; }
-      else { WIZ.err = (r.data && r.data.error) || ('HTTP ' + r.status); WIZ.test = null; }
-      paint(el, ctx); return;
-    }
-    if (act === 'to-guide') { WIZ.step = 2; paint(el, ctx); return; }
-    if (act === 'guide') {
-      WIZ.busy = 'guide'; paint(el, ctx);
-      const r = await post('/v1/setup/guide', WIZ.provider);
-      WIZ.busy = '';
-      if (r.ok && r.data && (r.data.questions || r.data.summary)) { WIZ.guide = r.data; WIZ.answers = {}; }
-      else WIZ.err = (r.data && r.data.error) || ('HTTP ' + r.status);
-      paint(el, ctx); return;
-    }
-    if (act === 'to-ask') { WIZ.step = 3; paint(el, ctx); return; }
-    if (act === 'pick') {
-      WIZ.answers = WIZ.answers || {};
-      WIZ.answers[btn.getAttribute('data-field')] = btn.getAttribute('data-val');
-      paint(el, ctx); return;
-    }
-    if (act === 'recommend') {
-      const a = WIZ.answers || {};
-      WIZ.busy = 'recommend'; paint(el, ctx);
-      const r = await post('/v1/setup/recommend', Object.assign({}, WIZ.provider,
-        { target: a.target || '', scale: a.scale || '', extra: a }));
-      WIZ.busy = '';
-      if (r.ok && r.data && r.data.components) {
-        WIZ.recommend = r.data;
-        WIZ.originalComponents = JSON.parse(JSON.stringify(r.data.components));
-        WIZ.componentsDraft = '';
-        WIZ.networkDraft = null;
-        WIZ.picked = {};
-        (r.data.components || []).forEach((c) => { WIZ.picked[c.name] = true; });
-        WIZ.step = 4;
-      } else WIZ.err = (r.data && r.data.error) || ('HTTP ' + r.status);
-      paint(el, ctx); return;
-    }
-    if (act === 'toggle') {
-      const name = btn.getAttribute('data-name');
-      WIZ.picked[name] = !btn.checked;
-      paint(el, ctx); return;
-    }
-    if (act === 'validate') {
-      let draft = submitComponentsOf((WIZ.recommend && WIZ.recommend.components) || [], WIZ.componentsDraft);
-      if (draft === null) { WIZ.err = tr('组件参数不是合法 JSON 数组'); paint(el, ctx); return; }
-      if (WIZ.networkDraft) draft = applyNetworkConfig(draft, WIZ.networkDraft);
-      WIZ.busy = 'validate'; paint(el, ctx);
-      const r = await post('/v1/setup/components/validate', { components: draft });
-      WIZ.busy = '';
-      if (r.ok && r.data && r.data.components) {
-        WIZ.recommend = Object.assign({}, WIZ.recommend, { components: r.data.components });
-        WIZ.componentsDraft = '';
-        WIZ.networkDraft = null;
-        WIZ.picked = {};
-        (r.data.components || []).forEach((c) => { WIZ.picked[c.name] = true; });
-        WIZ.err = (r.data.errors && r.data.errors.length) ? r.data.errors.join('；') : '';
-      } else {
-        WIZ.err = (r.data && ((r.data.errors || []).join('；') || r.data.error)) || ('HTTP ' + r.status);
-      }
-      paint(el, ctx); return;
-    }
-    if (act === 'reset-spec') {
-      if (WIZ.originalComponents) {
-        WIZ.recommend = Object.assign({}, WIZ.recommend, { components: JSON.parse(JSON.stringify(WIZ.originalComponents)) });
-        WIZ.picked = {};
-        (WIZ.originalComponents || []).forEach((c) => { WIZ.picked[c.name] = true; });
-      }
-      WIZ.componentsDraft = '';
-      WIZ.networkDraft = null;
-      WIZ.err = '';
-      paint(el, ctx); return;
-    }
-    if (act === 'apply') {
-      // issue #241：实际执行未就绪=提交前就地报错（不等第一步失败）。
-      const h = applyHintOf(ctx.model);
-      if (h.blocked) { WIZ.err = h.text; paint(el, ctx); return; }
-      const a = WIZ.answers || {};
-      const draft = submitComponentsOf((WIZ.recommend && WIZ.recommend.components) || [], WIZ.componentsDraft);
-      if (draft === null) { WIZ.err = tr('组件参数不是合法 JSON 数组'); paint(el, ctx); return; }
-      WIZ.busy = 'apply'; paint(el, ctx);
-      const netDirty = !!WIZ.networkDraft
-        && Object.keys(WIZ.networkDraft).some((k) => String(WIZ.networkDraft[k] || '').trim());
-      let comps = (String(WIZ.componentsDraft || '').trim() || netDirty)
-        ? applyNetworkConfig(draft, WIZ.networkDraft) : draft;
-      if (String(WIZ.componentsDraft || '').trim() || netDirty) {
-        // 编辑过的参数必须先过服务端复验，不能把「看起来合理」的手填值直接送去拉取。
-        const v = await post('/v1/setup/components/validate', { components: comps });
-        if (!v.ok || !v.data || !v.data.components) {
-          WIZ.busy = '';
-          WIZ.err = (v.data && ((v.data.errors || []).join('；') || v.data.error)) || tr('组件参数校验未通过');
-          paint(el, ctx); return;
+    switch (act) {
+      case 'test': return testProvider(el, ctx);
+      case 'guide': return loadGuide(el, ctx);
+      case 'recommend': return recommendComponents(el, ctx);
+      case 'validate': return validateComponents(el, ctx);
+      case 'apply': return applyComponents(el, ctx);
+      case 'upgrade-confirm': return confirmUpgrade(el, ctx);
+      case 'retry': return retrySetup(el, ctx);
+      case 'rollback-now': return rollbackSetup(el, ctx);
+      case 'to-guide': WIZ.step = 2; break;
+      case 'to-ask': WIZ.step = 3; break;
+      case 'back-1': WIZ.step = Math.max(1, WIZ.step - 1); break;
+      case 'upgrade': WIZ.confirmUpgrade = true; break;
+      case 'upgrade-cancel': WIZ.confirmUpgrade = false; break;
+      case 'pick':
+        WIZ.answers ||= {};
+        WIZ.answers[btn.getAttribute('data-field')] = btn.getAttribute('data-val');
+        break;
+      case 'toggle':
+        WIZ.picked[btn.getAttribute('data-name')] = !btn.checked;
+        break;
+      case 'reset-spec':
+        if (WIZ.originalComponents) {
+          WIZ.recommend = { ...WIZ.recommend, components: structuredClone(WIZ.originalComponents) };
+          WIZ.picked = Object.fromEntries(WIZ.originalComponents.map(c => [c.name, true]));
         }
-        comps = v.data.components;
-        WIZ.recommend = Object.assign({}, WIZ.recommend, { components: comps });
         WIZ.componentsDraft = '';
         WIZ.networkDraft = null;
-      }
-      comps = comps.filter((c) => WIZ.picked[c.name] !== false);
-      const r = await post('/v1/setup/apply', Object.assign({}, WIZ.provider,
-        { target: a.target || '', scale: a.scale || '', components: comps,
-          rollbackPolicy: WIZ.rollbackPolicy || 'auto' }));
-      WIZ.busy = '';
-      if (r.ok) { WIZ.step = 5; startPoll(el, ctx); }
-      else WIZ.err = (r.data && r.data.error) || ('HTTP ' + r.status);
-      paint(el, ctx); return;
+        break;
+      default: return;
     }
-    if (act === 'upgrade') { WIZ.confirmUpgrade = true; paint(el, ctx); return; }
-    if (act === 'upgrade-cancel') { WIZ.confirmUpgrade = false; paint(el, ctx); return; }
-    if (act === 'upgrade-confirm') {
-      WIZ.busy = 'upgrade'; paint(el, ctx);
-      const r = await post('/v1/setup/upgrade', {});
-      WIZ.busy = '';
-      WIZ.confirmUpgrade = false;
-      if (!r.ok) WIZ.err = (r.data && r.data.error) || ('HTTP ' + r.status);
-      else { WIZ.step = 5; startPoll(el, ctx); }
-      paint(el, ctx); return;
-    }
-    if (act === 'retry') {
-      WIZ.busy = 'retry'; paint(el, ctx);
-      const r = await post('/v1/setup/retry', {});
-      WIZ.busy = '';
-      if (!r.ok) WIZ.err = (r.data && r.data.error) || ('HTTP ' + r.status);
-      else startPoll(el, ctx);
-      paint(el, ctx); return;
-    }
-    if (act === 'rollback-now') {
-      WIZ.busy = 'rollback-now'; paint(el, ctx);
-      const r = await post('/v1/setup/rollback', {});
-      WIZ.busy = '';
-      if (!r.ok) WIZ.err = (r.data && r.data.error) || ('HTTP ' + r.status);
-      else startPoll(el, ctx);
-      paint(el, ctx); return;
-    }
-    if (act === 'back-1') { WIZ.step = Math.max(1, WIZ.step - 1); paint(el, ctx); return; }
+    paint(el, ctx);
   };
+}
+
+async function testProvider(el, ctx) {
+  WIZ.provider = readProvider(el);
+  WIZ.busy = 'test'; paint(el, ctx);
+  const r = await post('/v1/setup/llm/test', WIZ.provider);
+  WIZ.busy = '';
+  if (r.data && r.data.ok) { WIZ.test = r.data; WIZ.guide = null; }
+  else { WIZ.err = (r.data && r.data.error) || ('HTTP ' + r.status); WIZ.test = null; }
+  paint(el, ctx);
+}
+
+async function loadGuide(el, ctx) {
+  WIZ.busy = 'guide'; paint(el, ctx);
+  const r = await post('/v1/setup/guide', WIZ.provider);
+  WIZ.busy = '';
+  if (r.ok && r.data && (r.data.questions || r.data.summary)) { WIZ.guide = r.data; WIZ.answers = {}; }
+  else WIZ.err = (r.data && r.data.error) || ('HTTP ' + r.status);
+  paint(el, ctx);
+}
+
+async function recommendComponents(el, ctx) {
+  const a = WIZ.answers || {};
+  WIZ.busy = 'recommend'; paint(el, ctx);
+  const r = await post('/v1/setup/recommend', Object.assign({}, WIZ.provider,
+    { target: a.target || '', scale: a.scale || '', extra: a }));
+  WIZ.busy = '';
+  if (r.ok && r.data && r.data.components) {
+    WIZ.recommend = r.data;
+    WIZ.originalComponents = JSON.parse(JSON.stringify(r.data.components));
+    WIZ.componentsDraft = '';
+    WIZ.networkDraft = null;
+    WIZ.picked = {};
+    (r.data.components || []).forEach((c) => { WIZ.picked[c.name] = true; });
+    WIZ.step = 4;
+  } else WIZ.err = (r.data && r.data.error) || ('HTTP ' + r.status);
+  paint(el, ctx);
+}
+
+async function validateComponents(el, ctx) {
+  let draft = submitComponentsOf((WIZ.recommend && WIZ.recommend.components) || [], WIZ.componentsDraft);
+  if (draft === null) { WIZ.err = tr('组件参数不是合法 JSON 数组'); paint(el, ctx); return; }
+  if (WIZ.networkDraft) draft = applyNetworkConfig(draft, WIZ.networkDraft);
+  WIZ.busy = 'validate'; paint(el, ctx);
+  const r = await post('/v1/setup/components/validate', { components: draft });
+  WIZ.busy = '';
+  if (r.ok && r.data && r.data.components) {
+    WIZ.recommend = Object.assign({}, WIZ.recommend, { components: r.data.components });
+    WIZ.componentsDraft = '';
+    WIZ.networkDraft = null;
+    WIZ.picked = {};
+    (r.data.components || []).forEach((c) => { WIZ.picked[c.name] = true; });
+    WIZ.err = (r.data.errors && r.data.errors.length) ? r.data.errors.join('；') : '';
+  } else {
+    WIZ.err = (r.data && ((r.data.errors || []).join('；') || r.data.error)) || ('HTTP ' + r.status);
+  }
+  paint(el, ctx);
+}
+
+async function applyComponents(el, ctx) {
+  // issue #241：实际执行未就绪=提交前就地报错（不等第一步失败）。
+  const h = applyHintOf(ctx.model);
+  if (h.blocked) { WIZ.err = h.text; paint(el, ctx); return; }
+  const a = WIZ.answers || {};
+  const draft = submitComponentsOf((WIZ.recommend && WIZ.recommend.components) || [], WIZ.componentsDraft);
+  if (draft === null) { WIZ.err = tr('组件参数不是合法 JSON 数组'); paint(el, ctx); return; }
+  WIZ.busy = 'apply'; paint(el, ctx);
+  const netDirty = !!WIZ.networkDraft
+    && Object.keys(WIZ.networkDraft).some((k) => String(WIZ.networkDraft[k] || '').trim());
+  let comps = (String(WIZ.componentsDraft || '').trim() || netDirty)
+    ? applyNetworkConfig(draft, WIZ.networkDraft) : draft;
+  if (String(WIZ.componentsDraft || '').trim() || netDirty) {
+    // 编辑过的参数必须先过服务端复验，不能把「看起来合理」的手填值直接送去拉取。
+    const v = await post('/v1/setup/components/validate', { components: comps });
+    if (!v.ok || !v.data || !v.data.components) {
+      WIZ.busy = '';
+      WIZ.err = (v.data && ((v.data.errors || []).join('；') || v.data.error)) || tr('组件参数校验未通过');
+      paint(el, ctx); return;
+    }
+    comps = v.data.components;
+    WIZ.recommend = Object.assign({}, WIZ.recommend, { components: comps });
+    WIZ.componentsDraft = '';
+    WIZ.networkDraft = null;
+  }
+  comps = comps.filter((c) => WIZ.picked[c.name] !== false);
+  const r = await post('/v1/setup/apply', Object.assign({}, WIZ.provider,
+    { target: a.target || '', scale: a.scale || '', components: comps,
+      rollbackPolicy: WIZ.rollbackPolicy || 'auto' }));
+  WIZ.busy = '';
+  if (r.ok) { WIZ.step = 5; startPoll(el, ctx); }
+  else WIZ.err = (r.data && r.data.error) || ('HTTP ' + r.status);
+  paint(el, ctx);
+}
+
+async function confirmUpgrade(el, ctx) {
+  WIZ.busy = 'upgrade'; paint(el, ctx);
+  const r = await post('/v1/setup/upgrade', {});
+  WIZ.busy = '';
+  WIZ.confirmUpgrade = false;
+  if (!r.ok) WIZ.err = (r.data && r.data.error) || ('HTTP ' + r.status);
+  else { WIZ.step = 5; startPoll(el, ctx); }
+  paint(el, ctx);
+}
+
+async function retrySetup(el, ctx) {
+  WIZ.busy = 'retry'; paint(el, ctx);
+  const r = await post('/v1/setup/retry', {});
+  WIZ.busy = '';
+  if (!r.ok) WIZ.err = (r.data && r.data.error) || ('HTTP ' + r.status);
+  else startPoll(el, ctx);
+  paint(el, ctx);
+}
+
+async function rollbackSetup(el, ctx) {
+  WIZ.busy = 'rollback-now'; paint(el, ctx);
+  const r = await post('/v1/setup/rollback', {});
+  WIZ.busy = '';
+  if (!r.ok) WIZ.err = (r.data && r.data.error) || ('HTTP ' + r.status);
+  else startPoll(el, ctx);
+  paint(el, ctx);
 }
 
 function startPoll(el, ctx) {

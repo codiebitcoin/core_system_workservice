@@ -164,97 +164,71 @@ export const AP_HUMAN_KINDS = {
   AgentAuthReq: '授权申请',
 };
 
-/** 待审项人话标题（左栏一行一待审的主文案）。 */
-export function apHumanTitleOf(it) {
-  if (!it) return '';
-  if (it.kind === 'draft') {
-    const d = it.draft || {};
-    return AP_HUMAN_NAMES[d.name] || String(d.summary || '').trim() || String(d.name || '');
+// 同一类待审项的标题、类型徽标和内部 ID 共用一个分派点。
+function approvalSummary(it) {
+  const label = raw => AP_HUMAN_KINDS[raw] || raw || tr('待审');
+  switch (it?.kind) {
+    case 'draft': {
+      const d = it.draft || {};
+      return {
+        title: AP_HUMAN_NAMES[d.name] || String(d.summary || '').trim() || String(d.name || ''),
+        label: label(String(d.kind || '')),
+        id: [d.kind || '', d.scope || 'global', d.name || ''].join('/'),
+      };
+    }
+    case 'run': {
+      const r = it.run || {};
+      const name = String(r.title || '').trim() || AP_HUMAN_NAMES[r.workflow] || String(r.workflow || tr('工作流'));
+      const no = r.run != null && String(r.run) !== '' ? ' #' + String(r.run) : '';
+      const escalated = r.phase === 'Paused' && r.suspendWhy === 'escalate';
+      return {
+        title: (escalated ? tr('升级停等 · ') : '') + name + no,
+        label: escalated ? tr('升级停等') : label('Workflow'),
+        id: String(r.workflow || '') + no,
+      };
+    }
+    case 'proposal': {
+      const p = it.proposal || {};
+      return {
+        title: String(p.title || '').trim() || AP_HUMAN_NAMES[p.name] || String(p.name || tr('提案')),
+        label: label('Proposal'),
+        id: 'Proposal/' + (p.scope || 'global') + '/' + (p.name || ''),
+      };
+    }
+    case 'authreq': {
+      const a = it.authreq || {};
+      const who = [a.applicant, a.grantee].filter(Boolean).join(' → ');
+      const head = tr('授权申请') + (who ? ' · ' + who : '') + (a.permission ? ' · ' + String(a.permission) : '');
+      return {
+        title: head !== tr('授权申请') ? head : String(a.title || '').trim() || String(a.name || tr('授权申请')),
+        label: label('AgentAuthReq'),
+        id: 'AgentAuthReq/' + (a.scope || 'global') + '/' + (a.name || ''),
+      };
+    }
+    case 'event': {
+      const e = it.ev || {};
+      const type = String(e.type || '');
+      return {
+        title: AP_HUMAN_KINDS[type] || type || tr('待批提醒'),
+        label: label(type),
+        id: type + (e.id != null ? ' · ' + String(e.id) : ''),
+      };
+    }
+    case 'bind': {
+      const b = it.bind || {};
+      return {
+        title: tr('bind 裁决 · #') + String(b.issue || '') + (b.title ? ' ' + String(b.title) : ''),
+        label: label('bind'),
+        id: 'WorkflowPlan/' + (b.plan || '') + '#' + (b.issue || ''),
+      };
+    }
+    default: return { title: '', label: it ? tr('待审') : '', id: '' };
   }
-  if (it.kind === 'run') {
-    const r = it.run || {};
-    // #339 任务名优先（title 在=审批人直接看出批的是什么；wf 名降级兜底）。
-    const tn = String(r.title || '').trim();
-    const name = tn || AP_HUMAN_NAMES[r.workflow] || String(r.workflow || tr('工作流'));
-    // #168：同锚多 run（#484/#492）必须一眼分得清——标题带 run 号，脚注仍留内部锚。
-    // #318：escalate 停等 run 标题加「升级停等」形态（与闸锚挂起一眼分开——批准语义不同：
-    // 闸锚=续行闸后相位；escalate=还原 PausedFrom 相位恢复执行）。
-    const no = r.run != null && String(r.run) !== '' ? ' #' + String(r.run) : '';
-    const isEsc = String(r.phase || '') === 'Paused' && String(r.suspendWhy || '') === 'escalate';
-    return (isEsc ? tr('升级停等 · ') : '') + name + no;
-  }
-  if (it.kind === 'proposal') {
-    const p = it.proposal || {};
-    return String(p.title || '').trim() || AP_HUMAN_NAMES[p.name] || String(p.name || tr('提案'));
-  }
-  if (it.kind === 'event') {
-    const ty = String((it.ev && it.ev.type) || '');
-    return AP_HUMAN_KINDS[ty] || ty || tr('待批提醒');
-  }
-  if (it.kind === 'bind') {
-    // #284 bind 判决项标题=issue 号+标题（needs-friddle 人工裁决入口）。
-    const b = it.bind || {};
-    return tr('bind 裁决 · #') + String(b.issue || '') + (b.title ? ' ' + String(b.title) : '');
-  }
-  if (it.kind === 'authreq') {
-    // 授权申请标题：谁向谁申请什么权限（agent 对 agent——独立判定链，非文档提案）。
-    const a = it.authreq || {};
-    const who = [a.applicant, a.grantee].filter(Boolean).join(' → ');
-    const head = tr('授权申请') + (who ? ' · ' + who : '') + (a.permission ? ' · ' + String(a.permission) : '');
-    return head !== tr('授权申请') ? head : (String(a.title || '').trim() || String(a.name || tr('授权申请')));
-  }
-  return '';
 }
 
-/** 待审项次级类型徽标（人话；原始内部 kind 留作 title 提示，不占主标题位）。 */
-export function apKindLabelOf(it) {
-  if (!it) return '';
-  let raw = '';
-  if (it.kind === 'draft') raw = String((it.draft && it.draft.kind) || '');
-  else if (it.kind === 'run') {
-    // #318：escalate 停等 run 类型徽标=「升级停等」（Workflow 一词留给闸锚挂起——两类批准
-    // 语义不同，行级即可分辨）。
-    const r = it.run || {};
-    if (String(r.phase || '') === 'Paused' && String(r.suspendWhy || '') === 'escalate') return tr('升级停等');
-    raw = 'Workflow';
-  }
-  else if (it.kind === 'proposal') raw = 'Proposal';
-  else if (it.kind === 'authreq') raw = 'AgentAuthReq'; // 授权申请（agent 对 agent）——独立判定链
-  else if (it.kind === 'event') raw = String((it.ev && it.ev.type) || '');
-  else if (it.kind === 'bind') raw = 'bind'; // #284：judge bind 项（needs-friddle 人工裁决）
-  return AP_HUMAN_KINDS[raw] || raw || tr('待审');
-}
-
-/** 原始内部 ID。 */
-export function apInternalIdOf(it) {
-  if (!it) return '';
-  if (it.kind === 'draft') {
-    const d = it.draft || {};
-    return String(d.kind || '') + '/' + String(d.scope || 'global') + '/' + String(d.name || '');
-  }
-  if (it.kind === 'run') {
-    const r = it.run || {};
-    const no = r.run != null && String(r.run) !== '' ? ' #' + String(r.run) : '';
-    return String(r.workflow || '') + no;
-  }
-  if (it.kind === 'proposal') {
-    const p = it.proposal || {};
-    return 'Proposal/' + String(p.scope || 'global') + '/' + String(p.name || '');
-  }
-  if (it.kind === 'authreq') {
-    const a = it.authreq || {};
-    return 'AgentAuthReq/' + String(a.scope || 'global') + '/' + String(a.name || '');
-  }
-  if (it.kind === 'bind') {
-    const b = it.bind || {}; // #284：bind 项内部锚=计划文档+issue 号（可核对）
-    return 'WorkflowPlan/' + String(b.plan || '') + '#' + String(b.issue || '');
-  }
-  if (it.kind === 'event') {
-    const e = it.ev || {};
-    return String(e.type || '') + (e.id != null ? ' · ' + String(e.id) : '');
-  }
-  return '';
-}
+export function apHumanTitleOf(it) { return approvalSummary(it).title; }
+export function apKindLabelOf(it) { return approvalSummary(it).label; }
+export function apInternalIdOf(it) { return approvalSummary(it).id; }
 
 /** 挂起时长（字段缺席=空串，不编造"刚刚"）。 */
 export function apAgeOf(it) {
@@ -271,12 +245,13 @@ export function apAgeOf(it) {
 export function apRowHtml(it, selected = false) {
   if (!it) return '';
   const age = apAgeOf(it);
+  const summary = approvalSummary(it);
   // #462：路径形态不合的坏草稿在待审行即标注，不再让用户批准后才见裸错误。
   const badPath = it.kind === 'draft' && draftPathWordFormBad(it.draft);
   return '<button type="button" class="ap-row' + (selected ? ' active' : '') + '" data-ap-sel="' + esc(it.key) + '"' +
     (selected ? ' aria-current="true"' : '') + '>' +
-    '<span class="ap-row-title">' + esc(trunc(apHumanTitleOf(it), 48)) + '</span>' +
-    '<span class="ap-row-meta">' + chip(apKindLabelOf(it), 'mute') +
+    '<span class="ap-row-title">' + esc(trunc(summary.title, 48)) + '</span>' +
+    '<span class="ap-row-meta">' + chip(summary.label, 'mute') +
     (badPath ? chip(tr('路径形态不合'), 'warn') : '') +
     (age ? '<span class="ap-row-age small faint">' + esc(age) + '</span>' : '') + '</span></button>';
 }
@@ -500,31 +475,38 @@ function wfAnchorOf(ev) {
 export function matchesApprovalFocus(it, focus) {
   const f = String(focus || '').trim();
   if (!f || !it) return false;
-  if (it.kind === 'draft' && it.draft) {
-    const d = it.draft;
-    const key = d.kind + '/' + (d.scope || 'global') + '/' + d.name;
-    return apKeyOf(d) === f || key === f || String(d.name) === f;
+  switch (it.kind) {
+    case 'draft': {
+      if (!it.draft) return false;
+      const d = it.draft;
+      const key = d.kind + '/' + (d.scope || 'global') + '/' + d.name;
+      return apKeyOf(d) === f || key === f || String(d.name) === f;
+    }
+    case 'run': {
+      if (!it.run) return false;
+      const r = it.run;
+      // #168 定位词三态：纯 run 号（approvals/492——run 页 chip 通路）、Workflow 锚、锚#号复合词。
+      return String(r.workflow || '') === f || ('Workflow/' + String(r.owner || 'global') + '/' + String(r.workflow || '')) === f ||
+        String(r.run) === f;
+    }
+    case 'proposal': {
+      if (!it.proposal) return false;
+      const p = it.proposal;
+      return String(p.name) === f || ('Proposal/' + String(p.scope || 'global') + '/' + String(p.name)) === f;
+    }
+    case 'event': {
+      if (!it.ev) return false;
+      const e = it.ev;
+      return String(e.involved || '').includes(f) || String(e.summary || '').includes(f) || String(e.dedupKey || '').includes(f);
+    }
+    case 'bind': {
+      if (!it.bind) return false;
+      // #284：定位词=issue 号 / 计划名 / bind|plan|key 复合键（审批深链可达 bind 判决项）。
+      const b = it.bind;
+      return String(b.issue || '') === f || String(b.plan || '') === f || String(it.key || '') === f;
+    }
+    default: return false;
   }
-  if (it.kind === 'run' && it.run) {
-    const r = it.run;
-    // #168 定位词三态：纯 run 号（approvals/492——run 页 chip 通路）、Workflow 锚、锚#号复合词。
-    return String(r.workflow || '') === f || ('Workflow/' + String(r.owner || 'global') + '/' + String(r.workflow || '')) === f ||
-      String(r.run) === f;
-  }
-  if (it.kind === 'proposal' && it.proposal) {
-    const p = it.proposal;
-    return String(p.name) === f || ('Proposal/' + String(p.scope || 'global') + '/' + String(p.name)) === f;
-  }
-  if (it.kind === 'event' && it.ev) {
-    const e = it.ev;
-    return String(e.involved || '').includes(f) || String(e.summary || '').includes(f) || String(e.dedupKey || '').includes(f);
-  }
-  if (it.kind === 'bind' && it.bind) {
-    // #284：定位词=issue 号 / 计划名 / bind|plan|key 复合键（审批深链可达 bind 判决项）。
-    const b = it.bind;
-    return String(b.issue || '') === f || String(b.plan || '') === f || String(it.key || '') === f;
-  }
-  return false;
 }
 
 /** run 审批卡的任务/会话直达（R-UX-9 §3 + console-ui §16）：只认 run 真有的字段——

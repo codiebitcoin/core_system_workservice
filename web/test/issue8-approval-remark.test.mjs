@@ -15,7 +15,7 @@ import {
 const remarkSrc = readFileSync(new URL('../src/screens/approval-remark.js', import.meta.url), 'utf8');
 const approvalsSrc = readFileSync(new URL('../src/screens/approvals.js', import.meta.url), 'utf8');
 const advanceSrc = readFileSync(new URL('../../internal/workflow/advance.go', import.meta.url), 'utf8');
-const runSrc = readFileSync(new URL('../../internal/workflow/run.go', import.meta.url), 'utf8');
+const runSrc = readFileSync(new URL('../../internal/workflow/start_run.go', import.meta.url), 'utf8');
 
 test('#8 批注必填判定：驳回恒必填；批准默认必填、豁免配置在场才放行', () => {
   assert.equal(remarkRequired('reject', true), true, '驳回不受豁免影响');

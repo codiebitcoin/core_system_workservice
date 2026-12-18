@@ -307,18 +307,19 @@ func annotateIssueBatch(issues []byte, states map[string]*issueHandlingState) []
 		}
 		row["handling"] = st.Status
 		line := "- issue #" + k + "："
-		if st.Reopened && st.NeedsDeploy {
+		switch {
+		case st.Reopened && st.NeedsDeploy:
 			// #360 reopen 洗牌抑制：挂起项被重开=优先重派在途同链（保留上下文），不重新全量判定。
 			line += "needs-deploy 挂起项被人重开（commit=" + st.MergedCommit + " 已在 main，只差产线替换部署）→ 优先重派在途同链而非重新全量判定；产线部署实证到位后下一轮自动回帖并关闭"
-		} else if st.Reopened {
+		case st.Reopened:
 			line += "曾有修复链回帖但 issue 已被重开（re-fix 资格恢复，可正常判定）"
-		} else if st.ExtFixed {
+		case st.ExtFixed:
 			// #323：外部修复声明验证绿——已回帖证据并关闭，不重复下发。
 			line += "外部修复声明已实证验收（commit=" + st.ExtCommit + "）→ 已回帖证据并关闭，不重复下发"
-		} else if st.ExtVerifyFailed {
+		case st.ExtVerifyFailed:
 			// #323：声明 commit 验证不绿——差距已回帖，转正常修复稿路径（可判 fix）。
 			line += "外部修复声明（commit=" + st.ExtCommit + "）verify 实证不绿，差距已回帖 → 转正常修复稿路径（可正常下发修复）"
-		} else if st.Merged {
+		case st.Merged:
 			// #259/#360：main 上已有修复提交——不建空 worktree 子 run；judge 直接关闭/跳过。
 			// #360 分型词面：触碰运行时面且无 deploy 实证=needs-deploy 挂起（保持 open 转
 			// deploy 待办），judge 不得据此判已终了；deploy 实证已到=关闭放行（本轮落地）。
@@ -335,7 +336,7 @@ func annotateIssueBatch(issues []byte, states map[string]*issueHandlingState) []
 			} else if !st.NeedsDeploy {
 				line += "（关闭缺口：下一批重试关闭）"
 			}
-		} else if st.FailedChain {
+		case st.FailedChain:
 			// #129：失败链回帖不是已处理——明示重新可下发（不拦 fix）；runs 投影
 			// 失败终态（inner/service-timeout 分类）显式入词面（建议③）。
 			line += "此前修复链终态 failed（零提交，无 commit 落地）→ 不算已处理，可正常下发修复"
@@ -348,7 +349,7 @@ func annotateIssueBatch(issues []byte, states map[string]*issueHandlingState) []
 			if len(st.InFlight) > 0 {
 				line += "（另有在途：" + strings.Join(st.InFlight, ", ") + "——在途滤重仍生效）"
 			}
-		} else {
+		default:
 			line += "已有修复链处理记录/在途派发 → 默认 defer（在途滤重，不重复下发）"
 			if len(st.InFlight) > 0 {
 				line += "（在途：" + strings.Join(st.InFlight, ", ") + "）"

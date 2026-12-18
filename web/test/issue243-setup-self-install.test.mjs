@@ -77,6 +77,6 @@ test('#243 入口接线：组件行自装徽标 + 升级面板 + 确认后实际
   assert.match(SRC, /componentSelfBadgeHtml\(c\)/, '第 4 步组件行渲染自装徽标');
   assert.match(SRC, /upgradePanelHtml\(m, WIZ\.confirmUpgrade\)/, '安装页渲染升级面板');
   assert.match(SRC, /\/v1\/setup\/upgrade/, '确认升级调用后端升级端点');
-  assert.match(SRC, /act === 'upgrade-confirm'/, '确认停机窗口有独立动作');
-  assert.match(SRC, /act === 'upgrade-cancel'/, '可取消升级');
+  assert.match(SRC, /case 'upgrade-confirm': return confirmUpgrade\(el, ctx\)/, '确认停机窗口有独立动作');
+  assert.match(SRC, /case 'upgrade-cancel': WIZ.confirmUpgrade = false/, '可取消升级');
 });

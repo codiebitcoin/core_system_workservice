@@ -7,6 +7,7 @@
  *   3. isRunStuck / runRescueActionsOf：急救刀（手动继续/重派 session）只在卡死/超时态展开。
  *   4. runNodeTimelineHtml：节点横向时间线（到达亮 / 未达灰 / 失败红 / 挂起黄），点击展开详情。
  */
+import { suspendKindOf } from './run-identity.js';
 import { esc } from '../core/format.js';
 import { chip } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
@@ -60,37 +61,29 @@ const WAIT_COPY = {
   connectops: { text: '等待连接器操作回执（自动续行）', needAction: false },
   'inner-agent': { text: '等待内部 agent 回执（自动续行）', needAction: false },
   nodeExecute: { text: '等待节点执行回执（自动续行）', needAction: false },
+  'agent-cli': { text: '等待 openai CLI 会话', needAction: false },
+  'plan-session': { text: '等待 plan session 回执', needAction: false },
+  escalate: { text: '升级停等', needAction: true },
   unknown: { text: '这条流程停住了，原因还没有标注', needAction: true },
 };
-
-/** 挂起细分归一（与 run-identity.suspendKindOf 同口径的本地轻拷贝——避免循环依赖）。 */
-function kindOf(run) {
-  const why = String((run && run.suspendWhy) || '').trim().toLowerCase();
-  if (why === '' || why === 'approval' || why === 'self-approve' || why === 'awaitingapproval') return 'approval';
-  if (why === 'service') return 'service';
-  if (why === 'fanout') return 'fanout';
-  if (why === 'connectops') return 'connectops';
-  if (why === 'inner-agent' || why === 'inneragent') return 'inner-agent';
-  if (why === 'nodeexecute' || why === 'node-execute') return 'nodeExecute';
-  return 'unknown';
-}
 
 /** 等待态一行说明：{ text, needAction, html }。html 带 data-run-wait-summary 锚。 */
 export function waitSummaryOf(run, tr0) {
   const t = tr0 || tr;
   const r = run || {};
-  const k = kindOf(r);
+  const k = suspendKindOf(r);
   const copy = k === 'fanout' && !r.subRuns?.length
     ? { text: '正在派发子任务', needAction: false }
     : WAIT_COPY[k] || WAIT_COPY.unknown;
   const tail = copy.needAction ? t('——需要你动手') : t('——无需操作');
   const auto = autoReleaseOf(r);
+  const needAction = !auto && copy.needAction;
   const text = auto ? auto.headline : t(copy.text) + tail;
   return {
     text,
-    needAction: auto ? false : copy.needAction,
+    needAction,
     autoReleased: !!auto,
-    html: '<div class="small" data-run-wait-summary data-wait-need-action="' + (copy.needAction ? '1' : '0') + '">' +
+    html: '<div class="small" data-run-wait-summary data-wait-need-action="' + (needAction ? '1' : '0') + '">' +
       esc(text) + '</div>',
   };
 }

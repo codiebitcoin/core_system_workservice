@@ -63,6 +63,26 @@ const opsInvokeTimeout = 120 * time.Second
 // opsNoteMax 回执摘要上限。
 const opsNoteMax = 220
 
+// 子流程只审实际 worktree。fix 项缺工作目录时不能用干净基线冒充验收成功。
+func (b *opsRunBridge) resolveAuditTarget(run workflow.RunRecord, params map[string]any) error {
+	if run.ParentRun <= 0 || b.memo == nil {
+		return nil
+	}
+	item := b.memo.GetMap(run.Run, "planItem")
+	key, _ := item["key"].(string)
+	target, _ := params["target"].(string)
+	if key == "" || target == "" {
+		return nil
+	}
+	wt := target + "/" + worktreeWordForm(key)
+	if _, err := os.Stat(wt); err == nil {
+		params["target"] = wt
+	} else if action, _ := item["action"].(string); action == "fix" {
+		return fmt.Errorf("无 worktree=无改动可审（issue %s fix 项未建分支/提交，审计拒绝在基线上谎称通过）", key)
+	}
+	return nil
+}
+
 // RunOp 实现 workflow.ConnectOpsRunner（非阻塞：本函数即 goroutine 体内——advance 派发层
 // 已 goroutine 包裹；回执直接调 RunLog.OpsSignal）。
 func (b *opsRunBridge) RunOp(run workflow.RunRecord, node workflow.NodeView) {
@@ -99,51 +119,22 @@ func (b *opsRunBridge) RunOp(run workflow.RunRecord, node workflow.NodeView) {
 			params["number"] = num
 		}
 	}
-	// #341 参数缺口上卷：repo-push 的 dir（本地检出）与 number（issue 号）节点声明不带——
-	// dir 从 --code-repo 映射按 repo 名解析；number 从链锚（Relations/issues → involved #n
-	// 形态 → SubRuns 数值 itemKey）解析。解析不到=保持缺席（连接器原样报显式缺口，不猜测）。
-	if node.Op == "repo-push" {
+	// 按当前操作准备参数。回执之后的动作在记录结果后分派。
+	paramSets := []map[string]any{params}
+	switch node.Op {
+	case "repo-push":
 		b.resolvePushParams(run, params)
-	}
-	// 子流程 worktree 精化（2026-11-28 批量 fan-out——子 run 的改动在 worktrees/issue-<N>，
-	// 审计目标若沿用声明值=审的是干净基线假通过）：子 run 且目标目录在册 → target 精化到
-	// 子流程 worktree。worktree 缺席=**无改动可审**（#231 实证：run 1052/1054 的 dev 会话没建
-	// worktree，审计沿声明 target 落在干净基线上照样"通过"→ 假验收→ issue 回帖了却零 commit，
-	// 循环空运行）。fix 项无 worktree 一律显式失败（缺口可见），不拿基线谎称实测。
-	if run.ParentRun > 0 && node.Op == "audit" && b.memo != nil {
-		if m := b.memo.GetMap(run.Run, "planItem"); m != nil {
-			if key, _ := m["key"].(string); key != "" {
-				if target, _ := params["target"].(string); target != "" {
-					// #291 根因④：worktree 形态走单点（整型键=issue-<N> 既有形态零翻转；
-					// ref:* 伪键=ref-<消毒键>——此前写死 issue-<key> 对非整型键不可能落地）。
-					wt := target + "/" + worktreeWordForm(key)
-					if _, err := os.Stat(wt); err == nil {
-						params["target"] = wt
-					} else if action, _ := m["action"].(string); action == "fix" {
-						// #259：零改动是确定性错误——重试只会重复同一条。直接终态（不落
-						// connectops-retry 15min 梯子），父 join 按失败如实计。
-						b.fatal(run, node, params, "无 worktree=无改动可审（issue "+key+" fix 项未建分支/提交，审计拒绝在基线上谎称通过）")
-						return
-					}
-				}
-			}
-		}
-	}
-	// repo-push 并发分支合并分诊（issue #48）：逐支 worktree 内 rebase 基线 → 单支 only
-	// 交连接器合并；冲突支 defer（回帖带冲突摘要、issue 保持 open），其余照常 merge+push。
-	// 原「整批一次 Invoke、首支冲突整批中止」=单冲突挂死全批（run 182 实证）——在此收口。
-	// 未接管（无子流程锚定分支/缺 dir）=照旧单次 Invoke 路径，零翻转。
-	if node.Op == "repo-push" {
-		// #48 分诊需要老式注册表连接器实例（rebase→逐支合并）；三通道连接器不在册=降级普通 Invoke 路径。
+		// #48 仅有旧式注册表实例时尝试逐支合并，否则走通用调用。
 		if c, ok := connectors.LookupOpsConnector(node.Connector); ok && b.repoPushBatch(run, node, params, c) {
 			return
 		}
-	}
-	// 回帖 body 增富（2026-11-28 用户令「不做也有反馈。不做原因」——声明 body=模板句，
-	// 执行事实随 run 上下文增富：defer 项带不做原因/fix 项带下发事实。零编造：只写账面
-	// 有的形态，无账=原样发模板句）。#216：簇项逐 issue 各发一条 issue-comment（不是只回簇头）。
-	paramSets := []map[string]any{params}
-	if node.Op == "issue-comment" {
+	case "audit":
+		if err := b.resolveAuditTarget(run, params); err != nil {
+			b.fatal(run, node, params, err.Error())
+			return
+		}
+	case "issue-comment":
+		// #216 同簇每条 issue 单独回帖。
 		if ts := b.clusterIssueCommentParams(run, params); len(ts) > 0 {
 			paramSets = ts
 		}
@@ -195,7 +186,8 @@ func (b *opsRunBridge) RunOp(run workflow.RunRecord, node workflow.NodeView) {
 	} else {
 		b.memoResult(run, node.Op, res)
 	}
-	if node.Op == "repo-push" {
+	switch node.Op {
+	case "repo-push":
 		base, _ := params["baseBranch"].(string)
 		b.recordDelivery(run, res, stringParam(params, "dir"), base)
 		// #360 deploy 事实产源半边：本批合并 commit 触碰运行时面 → GhDeployEvent 自产
@@ -205,15 +197,9 @@ func (b *opsRunBridge) RunOp(run workflow.RunRecord, node workflow.NodeView) {
 		// 执行件（构建→替换部署→READY→版本实证→失败回滚；CORE_SYSTEM_SELF_UPGRADE=on 装配
 		// 才动作——缺省零翻转既有部署面零变化；flock 单飞+冷却窗双层防抖不堆单）。
 		maybeDispatchSelfUpgradeAfterPush(b, run)
-	}
-	// repo-push 成功后的关闭对账（2026-12-01 最后一脚）：子流程在 Feedback 阶段关闭时，本批
-	// 分支还没合并（repo-push 在父流程 Releasing 才跑）——merge 闸正确拦住不留假关；合并完成后
-	// 必须回头把已上 main 的 issue 真关掉，否则会永远停在 open（run 1067 实证：#185/#224/#230
-	// 的 commit 已 merge 进 main，却因关闭时机早于合并而全部未关）。
-	if node.Op == "repo-push" {
+		// 子流程回帖早于父流程合并，合并成功后再对账关闭已落地的 issue。
 		b.closeLandedAfterPush(ctx, dispatch, node, run)
-	}
-	if node.Op == "release-publish" {
+	case "release-publish":
 		b.reportRelease(run, node, params, res)
 	}
 	// #449（2026-12-09 裁决）：首次成功调用后自动沉淀 Skill 缓存的通路**已停用**——服务能力

@@ -133,6 +133,7 @@ func (c *workflowsCache) serveWorkflowsFace(w http.ResponseWriter, sch *scheme.S
 	writeJSON(w, http.StatusOK, map[string]any{
 		"count": 0, "window": "24h", "scanned": int64(0), "scanCapped": false,
 		"aliases": sch.WorkflowAliases(), "adapters": sch.WorkflowAdapters(), "llm": sch.LLMRuntime(),
+		"nodeUnits":     workflow.NodeUnits(sch),
 		"connectopsRun": sch.FacesOver(scheme.FacesConfig{}).ConnectOpsRun == "on",
 		"workflows":     []map[string]any{},
 		"stale":         true, "refreshing": true, // 诚实缺面：行集不编造，后台刷新完成前每请求同形态
@@ -195,6 +196,7 @@ func buildWorkflowsPayload(ctx context.Context, sch *scheme.Scheme, objects Obje
 		// 2026-11-28 #21：connectops 引擎挂接态现读投影（与 cmd/cored 装配同一
 		// CORE_SYSTEM_CONNECTOPS_RUN=on 判据）——决策面执行状态三值（bound/partial/
 		// unbound）的引擎门输入。缺席/on 之外的取值一律 false。
+		"nodeUnits":     workflow.NodeUnits(sch),
 		"connectopsRun": sch.FacesOver(scheme.FacesConfig{}).ConnectOpsRun == "on", // #270 B5
 		"workflows":     items,
 	}

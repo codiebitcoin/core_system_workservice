@@ -499,6 +499,112 @@ function forNode(items, node, nodes) {
 
 const sessionEdges = /^(?:agentcli-(?:spawn|resume|error)|plan-session-(?:spawn|resume)|service-(?:spawn|resume))$/;
 
+function agentOutputHtml(node, run, nKey, output) {
+  const agent = involvedRoute(node.agentRef);
+  const connector = node.connector && runConfigButton(node.connector,
+    { kind: 'ConnectorOps', scope: 'global', name: node.connector, node: node.name, agentRef: node.agentRef });
+  const links = (agent ? '<a class="chip llm tiny click" href="#/' + esc(agent) + '">' + esc(node.agentRef.split('/').at(-1)) + '</a>' : '') +
+    (connector || '');
+  if (links) output = '<div class="run-node-actions">' + links + '</div>' + output;
+  if (!run.llmSnapshots?.some((s) => s.node === node.name) && node.contextFields?.length) {
+    output += details(tr('会话上下文声明'), rawText(node.contextFields.join(', ')), nKey + '-context-declaration', 'run-output');
+  }
+  return output;
+}
+
+function childWorkflowHtml(node, { nodes, subRuns, children, unresolved, childRows }) {
+  if (!node.workflow) return '';
+  const attached = subRuns.filter((item) => item.itemKey === 'ref-' + node.name ||
+    (nodes.filter((n) => n.workflow === node.workflow).length === 1 &&
+      children.get(Number(item.run))?.run?.workflow === node.workflow));
+  attached.forEach((item) => unresolved.delete(item));
+  return childRows(attached);
+}
+
+function sessionOutputsHtml(node, { run, rows, oldSessions, receipts, raw, nKey }) {
+  let output = '';
+  const ids = new Set([...rows.filter((h) => sessionEdges.test(h.on || '')).map((h) => h.sessionId), ...oldSessions, ...receipts.keys(),
+    run.phase === node.phase && /^(agent|service)$/.test(node.unit) ? run.sessionId : ''].filter(Boolean));
+  raw.forEach((item, index) => {
+    const sid = item.sessionId;
+    ids.delete(sid);
+    output += sessionPanel(item, nKey + '-raw-' + index, sid, receipts.get(sid), node.name);
+  });
+  for (const sid of ids) {
+    output += sessionPanel(null, nKey + '-session-' + sid, sid, receipts.get(sid), node.unit === 'service' ? node.name : '');
+  }
+  if (node.unit === 'service' && !raw.length && !ids.size) {
+    output += sessionPanel(null, nKey + '-live-session', '', null, node.name);
+  }
+  return output;
+}
+
+// A receipt or raw session may be archived under any unit. Keep those panels
+// independent of the extra fields specific to an agent or child workflow.
+function unitOutputHtml(node, output, context) {
+  switch (node.unit) {
+    case 'agent': return agentOutputHtml(node, context.run, context.nKey, output);
+    case 'workflow': return output + childWorkflowHtml(node, context);
+    default: return output;
+  }
+}
+
+function nodePanels(node, output, context) {
+  const { arts, triggerEvent, entryNode, leftoverEvents, nKey } = context;
+  const observedEvent = arts.some((a) => a.kind === 'NodeResult' && a.role === 'event');
+  const legacyInspect = node.op === 'inspect' && sourceFromRef(node.nodeExecute)?.name === 'kubernetes-observation';
+  if (triggerEvent && (node === entryNode || observedEvent || legacyInspect)) {
+    output = eventPanel(triggerEvent, nKey + '-trigger') + output;
+    leftoverEvents.delete(triggerEvent);
+  }
+  if (legacyInspect) {
+    output = runConfigButton('connector-k8s / logs-watch',
+      { kind: 'ConnectorOps', scope: 'stand-deploy-system', name: 'connector-k8s', monitor: true }) + output;
+  }
+  const source = node.nodeExecute && sourceFromRef(node.nodeExecute);
+  const settings = source
+    ? '<div class="run-node-settings">' + runConfigButton(tr('节点配置'), { kind: 'NodeExecuteOps', ...source }) + '</div>' : '';
+  output = unitOutputHtml(node, output, context);
+  if (!arts.some((a) => a.kind === 'NodeExecutionSource' && a.role === 'source') && node.nodeExecute) {
+    const source = sourceFromRef(node.nodeExecute);
+    if (source) output = sourcePanel(source, nKey + '-current-source') + output;
+  }
+  if (node.prerequisiteRef && !arts.some((a) => a.role === 'prerequisite-source')) {
+    output = sourcePanel(sourceFromRef(node.prerequisiteRef), nKey + '-prerequisite', tr('节点前置脚本')) + output;
+  }
+  return { output, settings };
+}
+
+function nodeHistoryHtml(node, { nodes, run, nKey, ec, rows, interventions }) {
+  let output = '';
+  if (run.llmSnapshots?.some((s) => s.node === node.name)) {
+    output += details(tr('模型与会话上下文'), '<div data-run-llm="' + esc(node.name) + '"></div>', nKey + '-model', 'run-output');
+  }
+  if (ec.length) {
+    output += details(tr('关联事件') + ' · ' + ec.length, ec.map((e, i) =>
+      eventPanel(e, nKey + '-event-' + i)).join(''), nKey + '-events', 'run-output');
+  }
+  const verdicts = wfNodeVerdictsHtml(run, node);
+  if (verdicts) output += details(tr('节点结论'), verdicts, nKey + '-verdict', 'run-output');
+  if (rows.length) output += details(tr('执行日志') + ' · ' + rows.length, stepList(rows), nKey + '-history', 'run-output');
+  const notes = forNode(interventions, node, nodes);
+  if (notes.length) output += wfRunInterventionRowsHtml(notes, tr);
+  return output;
+}
+
+function runEventsHtml(trace, leftoverEvents) {
+  let other = '';
+  if (trace?.eventNextUntil) {
+    other += '<button class="btn btn-chip" type="button" data-run-more-events="' +
+      esc(trace.eventNextUntil) + '">' + esc(tr('加载更早事件')) + '</button>';
+  }
+  if (leftoverEvents.size) {
+    other += details(tr('运行事件') + ' · ' + leftoverEvents.size, [...leftoverEvents].map((e, i) =>
+      eventPanel(e, 'run-event-' + i)).join(''), 'run-events', 'run-output');
+  }
+  return other;
+}
+
 export function workflowNodesHtml(run, trace, definition, children, store, controls, approvalActions) {
   const nodes = mergeNodes(run, trace, definition);
   const histories = run.history || [];
@@ -560,76 +666,23 @@ export function workflowNodesHtml(run, trace, definition, children, store, contr
     });
     let output = nodeOutputs.map((a, index) => renderArtifact(a, nKey + '-out-' + index)).join('');
     const conclusion = nodeOutcome(receipts, rows, node, nodes);
-    const observedEvent = arts.some((a) => a.kind === 'NodeResult' && a.role === 'event');
-    const legacyInspect = node.op === 'inspect' && sourceFromRef(node.nodeExecute)?.name === 'kubernetes-observation';
-    if (triggerEvent && (node === entryNode || observedEvent || legacyInspect)) {
-      output = eventPanel(triggerEvent, nKey + '-trigger') + output;
-      leftoverEvents.delete(triggerEvent);
-    }
-    if (legacyInspect) {
-      output = runConfigButton('connector-k8s / logs-watch',
-        { kind: 'ConnectorOps', scope: 'stand-deploy-system', name: 'connector-k8s', monitor: true }) + output;
-    }
-    const source = node.nodeExecute && sourceFromRef(node.nodeExecute);
-    const settings = source
-      ? '<div class="run-node-settings">' + runConfigButton(tr('节点配置'), { kind: 'NodeExecuteOps', ...source }) + '</div>' : '';
-    if (node.unit === 'agent') {
-      const agent = involvedRoute(node.agentRef);
-      const connector = node.connector && runConfigButton(node.connector,
-        { kind: 'ConnectorOps', scope: 'global', name: node.connector, node: node.name, agentRef: node.agentRef });
-      const links = (agent ? '<a class="chip llm tiny click" href="#/' + esc(agent) + '">' + esc(node.agentRef.split('/').at(-1)) + '</a>' : '') +
-        (connector || '');
-      if (links) output = '<div class="run-node-actions">' + links + '</div>' + output;
-      if (!run.llmSnapshots?.some((s) => s.node === node.name) && node.contextFields?.length) {
-        output += details(tr('会话上下文声明'), rawText(node.contextFields.join(', ')), nKey + '-context-declaration', 'run-output');
-      }
-    }
-    if (!arts.some((a) => a.kind === 'NodeExecutionSource' && a.role === 'source') && node.nodeExecute) {
-      const source = sourceFromRef(node.nodeExecute);
-      if (source) output = sourcePanel(source, nKey + '-current-source') + output;
-    }
-    if (node.prerequisiteRef && !arts.some((a) => a.role === 'prerequisite-source')) {
-      output = sourcePanel(sourceFromRef(node.prerequisiteRef), nKey + '-prerequisite', tr('节点前置脚本')) + output;
-    }
-    if (node.unit === 'workflow' && node.workflow) {
-      const attached = subRuns.filter((item) => item.itemKey === 'ref-' + node.name ||
-        (nodes.filter((n) => n.workflow === node.workflow).length === 1 &&
-          children.get(Number(item.run))?.run?.workflow === node.workflow));
-      attached.forEach((item) => unresolved.delete(item));
-      output += childRows(attached);
-    }
-    const ids = new Set([...rows.filter((h) => sessionEdges.test(h.on || '')).map((h) => h.sessionId), ...oldSessions, ...receipts.keys(),
-      active === node.phase && /^(agent|service)$/.test(node.unit) ? run.sessionId : ''].filter(Boolean));
-    raw.forEach((item, index) => {
-      const sid = item.sessionId;
-      ids.delete(sid);
-      output += sessionPanel(item, nKey + '-raw-' + index, sid, receipts.get(sid), node.name);
-    });
-    for (const sid of ids) {
-      output += sessionPanel(null, nKey + '-session-' + sid, sid, receipts.get(sid), node.unit === 'service' ? node.name : '');
-    }
-    if (node.unit === 'service' && !raw.length && !ids.size) {
-      output += sessionPanel(null, nKey + '-live-session', '', null, node.name);
-    }
-    if (run.llmSnapshots?.some((s) => s.node === node.name)) {
-      output += details(tr('模型与会话上下文'), '<div data-run-llm="' + esc(node.name) + '"></div>', nKey + '-model', 'run-output');
-    }
-    if (ec.length) {
-      output += details(tr('关联事件') + ' · ' + ec.length, ec.map((e, i) =>
-        eventPanel(e, nKey + '-event-' + i)).join(''), nKey + '-events', 'run-output');
-    }
-    const verdicts = wfNodeVerdictsHtml(run, node);
-    if (verdicts) output += details(tr('节点结论'), verdicts, nKey + '-verdict', 'run-output');
-    if (rows.length) output += details(tr('执行日志') + ' · ' + rows.length, stepList(rows), nKey + '-history', 'run-output');
-    const notes = forNode(interventions, node, nodes);
-    if (notes.length) output += wfRunInterventionRowsHtml(notes, tr);
-    if (node.phase === 'AwaitingApproval' && approvalActions) {
-      output += approvalActions;
-      placedApproval = true;
-    }
-    if (node.phase === 'Verifying') {
-      if (!arts.some((a) => typeof resultOf(a)?.verified === 'boolean')) output += runVerifyEvidenceHtml(run);
-      placedVerification = true;
+    const panels = nodePanels(node, output, { run, nKey, nodes, subRuns, children, unresolved, childRows,
+      arts, triggerEvent, entryNode, leftoverEvents });
+    const settings = panels.settings;
+    output = panels.output;
+    output += sessionOutputsHtml(node, { run, rows, oldSessions, receipts, raw, nKey });
+    output += nodeHistoryHtml(node, { nodes, run, nKey, ec, rows, interventions });
+    switch (node.phase) {
+      case 'AwaitingApproval':
+        if (approvalActions) {
+          output += approvalActions;
+          placedApproval = true;
+        }
+        break;
+      case 'Verifying':
+        if (!arts.some((a) => typeof resultOf(a)?.verified === 'boolean')) output += runVerifyEvidenceHtml(run);
+        placedVerification = true;
+        break;
     }
     if (running && controls) {
       output += controls;
@@ -658,14 +711,7 @@ export function workflowNodesHtml(run, trace, definition, children, store, contr
   if (!placedVerification) other += runVerifyEvidenceHtml(run);
   if (!placedControls) other += controls;
   if (!placedApproval) other += approvalActions;
-  if (trace?.eventNextUntil) {
-    other += '<button class="btn btn-chip" type="button" data-run-more-events="' +
-      esc(trace.eventNextUntil) + '">' + esc(tr('加载更早事件')) + '</button>';
-  }
-  if (leftoverEvents.size) {
-    other += details(tr('运行事件') + ' · ' + leftoverEvents.size, [...leftoverEvents].map((e, i) =>
-      eventPanel(e, 'run-event-' + i)).join(''), 'run-events', 'run-output');
-  }
+  other += runEventsHtml(trace, leftoverEvents);
   for (const item of [...commits, ...issues]) {
     const label = item.short || item.title || item.sha || (item.number && '#' + item.number);
     if (label) other += '<div>' + (/^https:\/\//i.test(item.url || '')

@@ -16,6 +16,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -116,7 +118,7 @@ func getWorkflowsBody(t *testing.T, ts *httptest.Server, max time.Duration) map[
 // 时 handler 仍须 ≤1s 出 200 响应。旧实现（请求路径内联 collectWorkflowRowsWithScheme）此
 // 用例挂死不返回。
 func TestWorkflowsFaceDeadlockRegression(t *testing.T) {
-	sch := testCacheScheme(t)
+	sch := restrictedCacheScheme(t)
 	var gate atomic.Bool
 	ts := httptest.NewServer(New(sch, blockingObjects{block: &gate}, nil, nil,
 		fakeTriggers{}, blockingRuns{}, nil, nil, nil,
@@ -128,6 +130,7 @@ func TestWorkflowsFaceDeadlockRegression(t *testing.T) {
 	//（测的是死锁形态不是竞态窗口）。
 
 	body := getWorkflowsBody(t, ts, time.Second)
+	assertNodeUnits(t, body)
 	if stale, _ := body["stale"].(bool); !stale {
 		t.Fatalf("阻塞形态应 stale:true（诚实缺面），got %v", body)
 	}
@@ -139,7 +142,7 @@ func TestWorkflowsFaceDeadlockRegression(t *testing.T) {
 // TestWorkflowsFaceSnapshotServes 快照形态：faces 正常时后台首刷完成，handler 出全量载荷
 // （count>0、stale=false、cachedAt 代际键在位）——console workflows 清单页恢复毫秒级可用。
 func TestWorkflowsFaceSnapshotServes(t *testing.T) {
-	sch := testCacheScheme(t)
+	sch := restrictedCacheScheme(t)
 	objs := &fakeObjSrc{objs: []*repository.Object{{
 		Kind: "Workflow", Name: "wf-cache-face", Scope: "global", ResourceVersion: 7,
 		Content: []byte(wfObjectYaml("wf-cache-face", "global", nil, []string{"plan", "apply"}, "")),
@@ -165,6 +168,7 @@ func TestWorkflowsFaceSnapshotServes(t *testing.T) {
 	if cnt, _ := body["count"].(float64); int(cnt) <= 0 {
 		t.Fatalf("快照形态应含行集（count>0），got %v", body["count"])
 	}
+	assertNodeUnits(t, body)
 	if _, ok := body["cachedAt"]; !ok {
 		t.Fatalf("快照载荷缺 cachedAt 代际键")
 	}
@@ -183,3 +187,17 @@ func (blockingApplyLog) QueryApplies(string, int) ([]opslog.ApplyLog, error) {
 
 // 防御性编译闸：refreshing 形态字段不被意外删除（冷启动 stale 形态的对子键）。
 var _ = atomic.Bool{}
+
+func restrictedCacheScheme(t *testing.T) *scheme.Scheme {
+	t.Helper()
+	return testSchemeRaw(t, strings.Replace(cacheTestScheme, `kind: ConnectorOps,`,
+		`kind: ConnectorOps, spec: {flow: "{nodes: []{unit: workflow|gate|future}}"},`, 1))
+}
+
+func assertNodeUnits(t *testing.T, body map[string]any) {
+	t.Helper()
+	got, ok := body["nodeUnits"].([]any)
+	if !ok || !slices.Equal(got, []any{"workflow", "gate"}) {
+		t.Fatalf("GET /v1/workflows nodeUnits: %v", body["nodeUnits"])
+	}
+}

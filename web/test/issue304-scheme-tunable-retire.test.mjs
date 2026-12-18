@@ -57,7 +57,8 @@ test('#304 ②诚实态：GET 失败=错误形态；载荷缺席=现读形态', 
 });
 
 test('#304 ③对象编辑器接线：Scheme 侧栏挂 tunable 元信息卡 + #277 覆盖盘点卡 + designAck/热刷新回执', () => {
-  assert.match(OBJECTS_SRC, /ref\.kind === 'Scheme'\s*\n\s*\? '<section class="card[^"]*"[^]*data-scheme-tunable-meta/, 'Scheme 侧栏 tunable 元信息卡');
+  assert.match(OBJECTS_SRC, /case 'Scheme':\s*return \{[^}]*cards: schemeEditorCards\(\)/, 'Scheme 分支挂载专属侧栏');
+  assert.match(OBJECTS_SRC, /function schemeEditorCards\(\) \{[^]*?data-scheme-tunable-meta/, 'Scheme 侧栏 tunable 元信息卡');
   assert.match(OBJECTS_SRC, /data-scheme-coverage-card/, '#277 覆盖盘点卡在场');
   assert.match(OBJECTS_SRC, /bindSchemeCoverage\(ctx, el\)/, '覆盖盘点回填接线');
   assert.match(OBJECTS_SRC, /hydrateTunableMeta\(el, ctx\)/, '元信息注水接线');

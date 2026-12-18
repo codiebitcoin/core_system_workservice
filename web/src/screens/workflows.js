@@ -347,7 +347,7 @@ function detailScreen(el, ctx, name) {
         toast(tr('链接已复制'), 'accent');
       } catch { toast(tr('复制失败，请手动复制地址栏链接'), 'error'); }
     });
-    bindWorkflowStudio(el, ctx, wf, usedName, () => detailScreen(el, ctx, usedName));
+    bindWorkflowStudio(el, ctx, wf, usedName, () => detailScreen(el, ctx, usedName), wfsRes?.data?.nodeUnits);
     // #114：YAML 手改=管理员降级入口（#387 唯一展示在上方只读折叠 scheme 声明里，常规编辑走设计文档）。
     const openYamlEditor = () => {
       const raw = String(wf.rawYaml || '');

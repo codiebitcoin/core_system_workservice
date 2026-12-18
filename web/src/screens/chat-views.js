@@ -288,41 +288,52 @@ export function renderTranscriptBody(nodes, opts) {
   if (opts && opts.flat === true) return rows.map((n) => nodeHtml(n, null)).join('');
   return stepGroupsOf(rows).map((s) => stepCardHtml(s, null)).join('');
 }
-/** 节点 → HTML（chat.js nodeHtml v5 权威）。 */
-export function nodeHtml(n, names) {
-  if (n.kind === 'user') {
-    const files = messageFilesHtml(n.attachments);
-    const pending = n.pending
-      ? '<div class="chat-pending">' + esc(tr('送达中…')) + '</div>'
-      : (n.injected ? '<div class="chat-pending">' + esc(tr('注入上下文')) + '</div>' : '');
-    const err = n.error
-      ? '<div class="chat-err"><span>' + esc(tr('送达失败（') + String(n.error) + tr('）')) + '</span>' +
-        '<button class="btn btn-ghost sm" data-cc-retry="' + esc(String(n.requestId || '')) + '">' + esc(tr('重试')) + '</button></div>'
-      : '';
-    return '<div class="chat-msg-user" data-node="' + esc(nodeKey(n)) + '"' + clockAttr(n) + '>' +
-      '<div class="chat-bubble">' + (n.text ? renderMarkdown(n.text) : (files ? '' : '<span class="faint">…</span>')) + files + '</div>' +
-      (pending || err ? '<div>' + pending + err + '</div>' : '') +
-      '</div>';
-  }
-  if (n.kind === 'notice') return noticeHtml(n, names);
-  if (n.kind === 'assistant') {
-    // 无正文助手节点不渲染（工具轮次已在 mapTranscript 过滤，这里是纯空流防御）。
-    if (!n.text && !n.reasoning) return '';
-    const reasoning = n.reasoning ? reasoningFold(n.reasoning, names) : '';
-    const body = n.text ? '<div class="chat-md">' + renderMarkdown(humanizeEnumLines(n.text)) + '</div>' : '';
-    return '<div class="chat-msg-ai" data-node="' + esc(nodeKey(n)) + '"' + clockAttr(n) + '>' + reasoning + body + usagePill(n.usage) + '</div>';
-  }
-  if (n.kind === 'tool') return toolHtml(n);
-  if (n.kind === 'turntail') return turnTailHtml(n);
-  if (n.kind === 'todo') return todoHtml(n);
-  if (n.kind === 'retry') return retryHtml(n);
-  /* #234：发送失败写进会话——本轮可见系统消息（原因+重试），不只 toast 一闪。 */
-  if (n.kind === 'sendfail') {
-    return '<div class="chat-sysrow chat-sendfail" data-node="' + esc(nodeKey(n)) + '">' +
-      '<span class="chat-sendfail-text">' + esc(tr('发送失败（') + String(n.error || tr('网络')) + tr('）——草稿已保留。')) + '</span>' +
-      (n.requestId ? '<button class="btn btn-ghost sm" data-cc-retry="' + esc(String(n.requestId)) + '">' + esc(tr('重试')) + '</button>' : '') +
-      '</div>';
-  }
+function userMessageHtml(n) {
+  const files = messageFilesHtml(n.attachments);
+  const pending = n.pending
+    ? '<div class="chat-pending">' + esc(tr('送达中…')) + '</div>'
+    : (n.injected ? '<div class="chat-pending">' + esc(tr('注入上下文')) + '</div>' : '');
+  const err = n.error
+    ? '<div class="chat-err"><span>' + esc(tr('送达失败（') + String(n.error) + tr('）')) + '</span>' +
+      '<button class="btn btn-ghost sm" data-cc-retry="' + esc(String(n.requestId || '')) + '">' + esc(tr('重试')) + '</button></div>'
+    : '';
+  return '<div class="chat-msg-user" data-node="' + esc(nodeKey(n)) + '"' + clockAttr(n) + '>' +
+    '<div class="chat-bubble">' + (n.text ? renderMarkdown(n.text) : (files ? '' : '<span class="faint">…</span>')) + files + '</div>' +
+    (pending || err ? '<div>' + pending + err + '</div>' : '') +
+    '</div>';
+}
+
+function assistantMessageHtml(n, names) {
+  // 无正文助手节点不渲染（工具轮次已在 mapTranscript 过滤，这里是纯空流防御）。
+  if (!n.text && !n.reasoning) return '';
+  const reasoning = n.reasoning ? reasoningFold(n.reasoning, names) : '';
+  const body = n.text ? '<div class="chat-md">' + renderMarkdown(humanizeEnumLines(n.text)) + '</div>' : '';
+  return '<div class="chat-msg-ai" data-node="' + esc(nodeKey(n)) + '"' + clockAttr(n) + '>' + reasoning + body + usagePill(n.usage) + '</div>';
+}
+
+function sendFailureHtml(n) {
+  return '<div class="chat-sysrow chat-sendfail" data-node="' + esc(nodeKey(n)) + '">' +
+    '<span class="chat-sendfail-text">' + esc(tr('发送失败（') + String(n.error || tr('网络')) + tr('）——草稿已保留。')) + '</span>' +
+    (n.requestId ? '<button class="btn btn-ghost sm" data-cc-retry="' + esc(String(n.requestId)) + '">' + esc(tr('重试')) + '</button>' : '') +
+    '</div>';
+}
+
+function systemMessageHtml(n) {
   const label = (n.dev ? tr('开发者') + ' · ' : '') + trunc(String(n.text || ''), 200);
   return '<div class="chat-sysrow" data-node="' + esc(nodeKey(n)) + '"' + clockAttr(n) + '>' + esc(label) + '</div>';
+}
+
+/** 一种转录节点对应一个渲染组件。保留未知系统消息的纯文本回退。 */
+export function nodeHtml(n, names) {
+  switch (n.kind) {
+    case 'user': return userMessageHtml(n);
+    case 'notice': return noticeHtml(n, names);
+    case 'assistant': return assistantMessageHtml(n, names);
+    case 'tool': return toolHtml(n);
+    case 'turntail': return turnTailHtml(n);
+    case 'todo': return todoHtml(n);
+    case 'retry': return retryHtml(n);
+    case 'sendfail': return sendFailureHtml(n);
+    default: return systemMessageHtml(n);
+  }
 }

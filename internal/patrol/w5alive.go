@@ -220,31 +220,30 @@ func (w *AliveWatcher) EvaluateAt(now time.Time) (AliveStatus, error) {
 
 	status := AliveStatus{At: now, Profile: w.Profile, AuditPath: auditPath}
 	var hb Heartbeat
-	if stateErr != nil {
-		status.Reason = "state-unreadable" // 基线损坏：fail-closed（不把未知 seq 当新推进）
-		// 尽力读心跳内容仅为审计与「当前 seq 已见过」基线：损坏后不把同一 seq 当新推进。
-		if raw, rerr := os.ReadFile(filepath.Join(dir, AliveHeartbeatFile)); rerr == nil {
-			var seen Heartbeat
-			if json.Unmarshal(raw, &seen) == nil {
-				status.Seq, status.HeartbeatAt = seen.Seq, seen.At
-				if seen.Seq > 0 {
-					st.LastSeq, st.LastAt = seen.Seq, seen.At
-				}
+	raw, readErr := os.ReadFile(filepath.Join(dir, AliveHeartbeatFile))
+	switch {
+	case stateErr != nil:
+		// 基线损坏时仅记录见过的 seq，不把本次心跳当成进展。
+		status.Reason = "state-unreadable"
+		if readErr == nil && json.Unmarshal(raw, &hb) == nil {
+			status.Seq, status.HeartbeatAt = hb.Seq, hb.At
+			if hb.Seq > 0 {
+				st.LastSeq, st.LastAt = hb.Seq, hb.At
 			}
 		}
-	} else if raw, err := os.ReadFile(filepath.Join(dir, AliveHeartbeatFile)); err != nil {
-		status.Reason = "no-heartbeat" // 文件缺席/不可读=死（不看共享目录、不看目录 mtime）
-	} else if err := json.Unmarshal(raw, &hb); err != nil {
+	case readErr != nil:
+		status.Reason = "no-heartbeat"
+	case json.Unmarshal(raw, &hb) != nil:
 		status.Reason = "malformed-heartbeat"
-	} else if hb.Profile != w.Profile {
-		status.Reason = "profile-mismatch" // 别的 profile 的账目
-	} else if hb.Seq <= 0 {
+	case hb.Profile != w.Profile:
+		status.Reason = "profile-mismatch"
+	case hb.Seq <= 0:
 		status.Reason = "invalid-seq"
-	} else if hb.At.IsZero() {
+	case hb.At.IsZero():
 		status.Reason = "invalid-at"
-	} else if hb.At.After(now.Add(AliveFutureSkew)) {
+	case hb.At.After(now.Add(AliveFutureSkew)):
 		status.Reason = "future-heartbeat"
-	} else {
+	default:
 		status.Seq, status.HeartbeatAt = hb.Seq, hb.At
 		status.Age = now.Sub(hb.At)
 		status.LastSeq = st.LastSeq

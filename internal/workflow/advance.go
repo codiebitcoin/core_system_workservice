@@ -764,12 +764,8 @@ type spawnReq struct {
 	backoff time.Duration // #127：inner 无回执重派的指数退避等待（<=0=立即派发，零翻转）
 }
 
-// landAfterAdvanceLocked 单步迁移落点（含 service 执行单元挂起面——2026-11-27 service
-// session 裁决；含审批判决文档触发面——2026-11-28 ops_core_inner_agent 裁决）：落点=service
-// 节点且 ServiceSpawner 已挂接 → 挂起（suspendWhy=service）+ 迁移行 on=service-spawn +
-// 返回启动请求；落点=人审闸锚且实际挂起（auto/agent 直续不触发）且 DiffSummarizer 已挂接
-// → 返回判决文档生成请求；其余落点=applyAdvanceLocked 既有语义（返回 nil）。调用方持 r.mu。
-// 两个能力面缺席（nil）=零翻转：既有行为面不变。
+// landAfterAdvanceLocked 先处理嵌套工作流与 plan，再按执行单元分派。
+// 未命中执行器时继续处理前置脚本与审批。调用方持 r.mu，派发在锁外执行。
 func (r *RunLog) landAfterAdvanceLocked(run *RunRecord, next string) *spawnReq {
 	// 第四形态 unit=workflow（2026-11-28 #6 派发 / 2026-11-29 §1.4 内联引用）：落嵌套
 	// run 节点即挂起（suspendWhy=fanout，两形态共用 join），锁外派发——fanout 经
@@ -799,104 +795,8 @@ func (r *RunLog) landAfterAdvanceLocked(run *RunRecord, next string) *spawnReq {
 			return &spawnReq{kind: spawnKindPlan, run: *run, node: node}
 		}
 	}
-	// #174 no-op 显式化：落 unit=service 节点而 ServiceSpawner 未挂接（CORE_SYSTEM_SERVICE_
-	// SPAWN_ADDR 缺席）时不再静默纯查表推进（run 谎称 converged 不可信）——显式失败终态：
-	// history 行 Note=缺口原因（「无作业通路」），父 join 按失败如实计。
-	if _, ok := serviceNodeOf(run.Nodes, next); ok && r.opts.ServiceSpawns == nil {
-		at := stampNano(time.Now())
-		run.History = append(run.History, HistoryRow{From: run.Phase, To: next, On: EdgeServiceSpawn, At: at,
-			Note: "service 执行单元无作业通路：ServiceSpawner 未挂接（runtime.spawnBridges.serviceSpawn 全缺席）——作业不执行，显式失败（#174；R-ENG-24 形态对齐）"})
-		run.Phase = next
-		run.Status = RunFailed
-		run.SuspendWhy = ""
-		r.notifyParentLocked(run) // 子 run 失败终态→父 join（fanout #6——不永久卡父 run）
-		return nil
-	}
-	if r.opts.ServiceSpawns != nil {
-		if node, ok := serviceNodeOf(run.Nodes, next); ok {
-			at := stampNano(time.Now())
-			run.History = append(run.History, HistoryRow{From: run.Phase, To: next, On: EdgeServiceSpawn, At: at})
-			run.Phase = next
-			run.Status = RunSuspended
-			run.SuspendWhy = SuspendService
-			return &spawnReq{kind: spawnKindService, run: *run, node: node}
-		}
-	}
-	// connectops 执行单元实际执行（2026-11-28 用户裁定「做成workflow的一个节点。即gh-release
-	// 包括git push/release[scheme调用]」——opsrun.go）：落 connectops 节点即挂起
-	// （suspendWhy=connectops）+ 锁外派发 RunOp（实现侧按 node.Connector 查 ops 注册表
-	// Invoke）；完成回执 OpsSignal 续行（on=connectops-resume / connectops-error）。
-	if r.opts.ConnectOpsRunner != nil {
-		if node, ok := opsNodeOf(run.Nodes, next); ok {
-			at := stampNano(time.Now())
-			run.History = append(run.History, HistoryRow{From: run.Phase, To: next, On: EdgeOpsRun, At: at,
-				Evidence: opsAnchorEvidence(node)})
-			run.Phase = next
-			run.Status = RunSuspended
-			run.SuspendWhy = SuspendOps
-			return &spawnReq{kind: spawnKindOps, run: *run, node: node}
-		}
-	}
-	// #228 交付类 op fail-closed：落 connectops 交付节点（issue-comment/issue-close/repo-push/
-	// release-publish）而 ConnectOpsRunner 未挂接（CORE_SYSTEM_CONNECTOPS_RUN 缺席）时不再
-	// 静默纯查表推进——旧「零翻转」口径对交付节点意味着「不做任何事也 converged」：run 显示
-	// 成功、issue 面零痕迹（129 个 Feedback-converged run 零回帖实证）。显式失败终态 + history
-	// 缺口注记，父 join 按失败如实计。
-	if node, ok := opsNodeOf(run.Nodes, next); ok && IsDeliveryOp(node.Op) {
-		at := stampNano(time.Now())
-		run.History = append(run.History, HistoryRow{From: run.Phase, To: next, On: EdgeOpsRun, At: at,
-			Note: opsNoPathNote(node.Op), Evidence: opsAnchorEvidence(node)})
-		run.Phase = next
-		run.Status = RunFailed
-		run.SuspendWhy = ""
-		r.notifyParentLocked(run) // 子 run 失败终态→父 join（fanout #6——不永久卡父 run）
-		return nil
-	}
-	// nodeExecute 节点现场执行（node-execute.md v2——与 connectops 零复用的独立执行面）：
-	// 落 unit=nodeExecute 节点即挂起（suspendWhy=nodeExecute）+ 锁外派发 RunNode；完成回执
-	// NodeExecuteSignal 续行（on=nodeExecute-resume / error）。nil=零翻转。
-	if node, ok := nodeExecuteNodeOf(run.Nodes, next); ok {
-		at := stampNano(time.Now())
-		if r.opts.NodeExecuteRunner != nil {
-			run.History = append(run.History, HistoryRow{From: run.Phase, To: next, On: EdgeNodeExecuteRun, At: at})
-			run.Phase = next
-			run.Status = RunSuspended
-			run.SuspendWhy = SuspendNodeExecute
-			return &spawnReq{kind: spawnKindNodeExecute, run: *run, node: node}
-		}
-		if requiresNodeExecution(node) {
-			run.History = append(run.History, HistoryRow{From: run.Phase, To: next, On: EdgeNodeExecuteError,
-				At: at, Note: "NodeExecute 执行器未启用"})
-			run.Phase = next
-			run.Status = RunFailed
-			run.SuspendWhy = ""
-			r.notifyParentLocked(run)
-			return nil
-		}
-	}
-	// issue #324 openai CLI agent 执行单元：落 provider=openai-cli 的 unit=agent 节点即挂起
-	// （suspendWhy=agent-cli）+ 迁移行 on=agentcli-spawn + 锁外派发 SpawnAgentCLI（实现侧
-	// 桥按节点声明启动 openai CLI 子进程会话——登录检测/URL 透出/上下文注入都在桥侧）；完成
-	// 回执 AgentCLISignal 续行（on=agentcli-resume，会话锚随行回填）。nil=零翻转（既有
-	// agent 节点 DSH 通路零变化——provider 空/其它形态不命中本面）。
-	if node, ok := agentCLINodeOf(run.Nodes, next); ok {
-		at := stampNano(time.Now())
-		if r.agentCLISpawner(node) != nil {
-			run.History = append(run.History, HistoryRow{From: run.Phase, To: next, On: EdgeAgentCLISpawn, At: at})
-			run.Phase = next
-			run.Status = RunSuspended
-			run.SuspendWhy = SuspendAgentCLI
-			return &spawnReq{kind: spawnKindAgentCLI, run: *run, node: node}
-		}
-		if node.Connector != "" || node.PrerequisiteRef != "" {
-			run.History = append(run.History, HistoryRow{From: run.Phase, To: next, On: EdgeAgentCLIError,
-				At: at, Note: "ConnectorOps Agent 执行器未启用"})
-			run.Phase = next
-			run.Status = RunFailed
-			run.SuspendWhy = ""
-			r.notifyParentLocked(run)
-			return nil
-		}
+	if sp, handled := r.landUnitLocked(run, next, time.Now(), false); handled {
+		return sp
 	}
 	if node, ok := nodeOfPhase(run.Nodes, next); ok && node.PrerequisiteRef != "" {
 		failNodeWithoutPrerequisiteDispatch(run, next)

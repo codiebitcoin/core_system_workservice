@@ -1,17 +1,19 @@
-/* workflow-studio.js —— R-ENG-7 零语义变化拆分：以人为本配置工作台 + OpenAIProvider 抽屉
- * + 节点细节字段组。从 workflow-config.js 原样搬移（行 281-377 / 495-1092），函数体零改动。
- * 单向依赖：本模块 → workflow-spec.js（defaultLoopSpec/buildWorkflowYaml/wfGraphHtml/UNIT_CHIP/
- * NODE_UNITS）；workflow-config.js 仅 re-export 本模块，绝不反向 import（禁止循环）。 */
-
-import { createDialog, showDialog } from '../library/dialog.js';
+/* 工作流配置表单与 Provider 抽屉。节点编辑按 Scheme 中的 unit 选择组件。 */
+import yaml from 'js-yaml';
+import { editWorkflowNode, nodeUnitOptions } from './workflow-node-editor.js';
 import { esc } from '../core/format.js';
 import { chip, chipGo, docRoute } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
-import { defaultLoopSpec, buildWorkflowYaml, wfGraphHtml, bindWfGraphHover, NODE_UNITS, UNIT_CHIP } from './workflow-spec.js';
+import { defaultLoopSpec, buildWorkflowYaml, wfGraphHtml, bindWfGraphHover, UNIT_CHIP } from './workflow-spec.js';
 import { MIHOMO_PROXY, DEFAULT_NO_PROXY, listOf, providerKindOf, networkFieldsOf, networkProviderYaml } from './network-config.js';
 /** 设计表行渲染（模块级——studio 首渲染与弹窗保存后重渲染同源）。 */
+const phaseName = n => typeof n === 'string' ? n : n?.name;
 function nodeRowHtml(n, i, defProvider) {
-  return `<tr class="clickable" data-node-edit="${esc(n.name || '')}"  title="${esc(tr('点击弹窗编辑节点细节配置'))}">` +
+  if (typeof n === 'string') {
+    return `<tr class="clickable" data-node-edit="${esc(n)}"><td class="mono small">${i + 1}. ${esc(n)}</td>` +
+      `<td>${chip(n, 'acc')}</td><td colspan="5">${esc(tr('仅声明相位'))}</td></tr>`;
+  }
+  return `<tr class="clickable" data-node-edit="${esc(n.name || '')}"  title="${esc(tr('点击编辑节点细节配置'))}">` +
     `<td class="mono small">${i + 1}. ${esc(n.name || '')}</td>` +
     `<td>${chip(n.phase || '—', 'acc')}</td>` +
     `<td><b>${esc(n.title || '')}</b></td>` +
@@ -21,109 +23,6 @@ function nodeRowHtml(n, i, defProvider) {
     `${chip('tier:' + (n.modelTier || 'standard'), n.modelTier === 'high' ? 'warn' : 'mute')}</td>` +
     `<td class="small mono">${Array.isArray(n.refRules) && n.refRules.length ? esc(n.refRules.join(', ')) : '—'}${Array.isArray(n.refTags) && n.refTags.length ? ' <span class="faint">tag:</span>' + esc(n.refTags.join(',')) : ''}</td>` +
     `</tr>`;
-}
-
-/** 节点细节字段组（unit 分型——弹窗体内复用；data-nm 词位）。 */
-function nodeFieldsHtml(n, defProvider) {
-  const u = n.unit || 'connectops';
-  const grid = (inner) => `<div  class="kx-display-grid kx-grid-template-columns-repeat-auto-fit-minmax-150px-1fr kx-gap-6px kx-margin-top-6px">${inner}</div>`;
-  const inp = (lab, key, val) => `<div><div class="small faint">${esc(lab)}</div><input class="inp mono w-100" data-nm="${key}" value="${esc(val == null ? '' : String(val))}"></div>`;
-  const base = grid(
-    inp('节点名 (name)', 'name', n.name || '') +
-    inp('相位 (phase)', 'phase', n.phase || 'Idle') +
-    `<div><div class="small faint">${esc(tr('职责说明 (title)'))}</div><input class="inp w-100" data-nm="title" value="${esc(n.title || '')}"></div>` +
-    `<div><div class="small faint">${esc(tr('执行单元 (unit)'))}</div><select class="inp w-100" data-nm="unit">${NODE_UNITS.map((x) => `<option value="${x}" ${u === x ? 'selected' : ''}>${x}${x === 'gate' ? tr('（控制节点）') : ''}</option>`).join('')}</select></div>`
-  );
-  const rows = [base];
-  if (u === 'agent') {
-    rows.push(grid(
-      inp(tr('执行方案 (agentRef)'), 'agentRef', n.agentRef || '') +
-      inp(tr('工作方案 (agentWorkRef)'), 'agentWorkRef', n.agentWorkRef || '') +
-      inp(tr('导入规则与记忆 (imports)'), 'imports', (n.imports || []).join(', ')) +
-      inp(tr('工作输入 (contextPassing.fields)'), 'inputs', (n.contextPassing?.fields || []).join(', '))
-    ));
-    rows.push('<p class="small faint">' + esc(tr('填写工作方案后，运行环境和工作内容由双引用提供。')) + ' <a class="lk" href="#/agent-design?tab=work">AgentWork规则</a></p>');
-    rows.push(grid(
-      inp('Provider', 'provider', n.provider || defProvider || 'openai-default') +
-      inp('模型档位 (modelTier low/standard/high)', 'modelTier', n.modelTier || 'standard') +
-      inp('ref 文档 (refDocs 逗号分隔)', 'refDocs', (n.refDocs || []).join(', ')) +
-      inp('ref 规则 (refRules)', 'refRules', (n.refRules || []).join(', ')) +
-      inp('默认 ref tag (refTags)', 'refTags', (n.refTags || []).join(', ')) +
-      inp('tag 规则 (tagRules)', 'tagRules', (n.tagRules || []).join(', ')) +
-      inp('随身工具 (tools)', 'tools', (n.tools || []).join(', ')) +
-      inp('入口事件 (entryEvents)', 'entryEvents', (n.entryEvents || []).join(', '))
-    ));
-  } else if (u === 'service') {
-    rows.push(grid(
-      inp('目标系统 (service)', 'service', n.service || '') +
-      inp('算子 (op)', 'op', n.op || '') +
-      inp('ConnectorOps', 'connector', n.connector || '') +
-      inp('权限 Role (permissionRole——P7 随文档授予)', 'permissionRole', n.permissionRole || '') +
-      inp('上一轮上下文字段 (contextPassing.fields)', 'ctxFields', ((n.contextPassing && n.contextPassing.fields) || []).join(', ')) +
-      `<div  class="kx-display-flex kx-align-items-end kx-padding-bottom-4px"><label class="small"><input type="checkbox" data-nm="ctxPrev" ${(!n.contextPassing || n.contextPassing.previousRound !== false) ? 'checked' : ''}> ${esc(tr('传上一轮详细上下文'))}</label></div>`
-    ));
-  } else if (u === 'connectops') {
-    rows.push(grid(
-      inp('ConnectorOps', 'connector', n.connector || '') +
-      inp('算子 (op)', 'op', n.op || '') +
-      inp('Provider', 'provider', n.provider || defProvider || 'openai-default') +
-      inp('模型档位 (modelTier)', 'modelTier', n.modelTier || 'low') +
-      inp('入口事件 (entryEvents)', 'entryEvents', (n.entryEvents || []).join(', '))
-    ));
-  } else {
-    rows.push(grid(inp('闸算子 (op)', 'op', n.op || 'approval-check')));
-  }
-  return rows.join('');
-}
-
-/** 弹窗字段组 → 节点对象（unit 分型读取——保存/切换 unit 共用）。 */
-function readNodeFields(root, base) {
-  const get = (k) => root.querySelector(`[data-nm="${k}"]`);
-  const lst = (k) => String(get(k) ? get(k).value : '').split(/[，,]+/).map((x) => x.trim()).filter(Boolean);
-  const u = get('unit') ? get('unit').value : (base.unit || 'connectops');
-  const n = {
-    ...base,
-    name: (get('name') && get('name').value.trim()) || base.name || 'node',
-    phase: (get('phase') && get('phase').value.trim()) || 'Idle',
-    title: get('title') ? get('title').value : (base.title || ''),
-    unit: u,
-  };
-  if (u !== 'agent') {
-    delete n.agentWorkRef;
-    delete n.imports;
-    if (base.unit === 'agent') delete n.agentRef;
-  }
-  if (u === 'agent') {
-    n.agentRef = get('agentRef')?.value.trim() || '';
-    n.agentWorkRef = get('agentWorkRef')?.value.trim() || '';
-    n.imports = lst('imports');
-    if (get('inputs')) n.contextPassing = { previousRound: false, ...n.contextPassing, fields: lst('inputs') };
-    n.provider = get('provider') ? get('provider').value.trim() : '';
-    n.modelTier = get('modelTier') ? get('modelTier').value.trim() : 'standard';
-    ['refDocs', 'refRules', 'refTags', 'tagRules', 'tools', 'entryEvents'].forEach((k) => { n[k] = lst(k); });
-    delete n.service;
-    if (n.agentWorkRef) {
-      for (const key of ['op','connector','provider','model','modelTier','executor','dispatch','prompt','refDocs','refRules','refTags','tagRules','tools','outputs']) delete n[key];
-    }
-  } else if (u === 'service') {
-    n.service = get('service') ? get('service').value.trim() : '';
-    n.op = get('op') ? get('op').value.trim() : '';
-    n.connector = get('connector') ? get('connector').value.trim() : '';
-    n.permissionRole = get('permissionRole') ? get('permissionRole').value.trim() : '';
-    n.contextPassing = { previousRound: Boolean(get('ctxPrev') && get('ctxPrev').checked), fields: lst('ctxFields') };
-    ['refDocs', 'refRules', 'refTags', 'tagRules', 'tools'].forEach((k) => delete n[k]);
-  } else if (u === 'connectops') {
-    n.connector = get('connector') ? get('connector').value.trim() : '';
-    n.op = get('op') ? get('op').value.trim() : '';
-    n.provider = get('provider') ? get('provider').value.trim() : '';
-    n.modelTier = get('modelTier') ? get('modelTier').value.trim() : 'low';
-    n.entryEvents = lst('entryEvents');
-    ['refDocs', 'refRules', 'refTags', 'tagRules', 'tools', 'service', 'contextPassing', 'permissionRole'].forEach((k) => delete n[k]);
-  } else {
-    n.op = get('op') ? get('op').value.trim() : 'approval-check';
-    ['refDocs', 'refRules', 'refTags', 'tagRules', 'tools', 'service', 'contextPassing', 'permissionRole', 'connector', 'provider', 'modelTier', 'entryEvents'].forEach((k) => delete n[k]);
-  }
-  return n;
 }
 
 /** 四大设计表 + 以人为本可视化配置工作台 HTML */
@@ -163,6 +62,7 @@ export function workflowStudioHtml(wf, usedName) {
   const designNodesHtml = (cfg.phases || []).map((n, i) => nodeRowHtml(n, i, cfg.provider)).join('');
 
   return `
+  <div data-wf-studio>
   <h2 class="sec-title">${esc(tr('流程设计：每一步做什么、怎么流转'))}</h2>
   <div class="card">
     <div class="card-h">
@@ -176,7 +76,7 @@ export function workflowStudioHtml(wf, usedName) {
 
   <div class="card mt-3">
     <div class="card-h">
-      <span class="h-title">${esc(tr(String((cfg.phases || []).length) + ' 节点主干设计表（点击任意行弹窗编辑节点细节配置）'))}</span>
+      <span class="h-title">${esc(tr(String((cfg.phases || []).length) + ' 节点主干设计表（点击任意行编辑节点细节配置）'))}</span>
       <div class="d-flex gap-2 align-items-center">
         <button type="button" class="btn tiny acc" data-node-add>${esc(tr('+ 添加节点'))}</button>
         <button type="button" class="btn tiny acc" data-open-provider="${esc(cfg.provider)}">${esc(tr('配置默认 OpenAIProvider (' + cfg.provider + ')'))}</button>
@@ -193,10 +93,11 @@ export function workflowStudioHtml(wf, usedName) {
     </div>
   </div>
 
+  <div data-node-editor></div>
   <div data-provider-drawer></div>
 
   <h2 class="sec-title">${esc(tr('可视化配置：改完保存即生效'))}</h2>
-  <div class="card" data-wf-studio>
+  <div class="card">
     <div class="card-h">
       <span class="h-title">${esc(usedName)} · ${esc(tr('全节点参数、自动审批、验收条件与临时 BugDoc 收尾策略配置'))}</span>
       <div>
@@ -382,11 +283,11 @@ export function workflowStudioHtml(wf, usedName) {
         <span class="small faint" data-wf-save-msg></span>
       </div>
     </div>
-  </div>`;
+  </div></div>`;
 }
 
 /** 绑定可视化配置工作台交互（增删验收条件、增删收尾动作、拉出 ConnectorOps 开发任务、打开 OpenAIProvider 配置、Apply 保存） */
-export function bindWorkflowStudio(el, ctx, wf, usedName, onSaved) {
+export function bindWorkflowStudio(el, ctx, wf, usedName, onSaved, declaredUnits) {
   const studio = el.querySelector('[data-wf-studio]');
   if (!studio) return;
   const scope = (wf && wf.primaryScope) || 'global';
@@ -424,8 +325,6 @@ export function bindWorkflowStudio(el, ctx, wf, usedName, onSaved) {
       });
     });
     cfg.postActions = acts;
-    /* 节点细节=弹窗编辑（2026-11-27 三次裁决：list 行点击弹窗，不再堆叠长卡）——
-     * 弹窗保存时直接写 cfg.phases[i]；此处不再从节点卡 DOM 收集。 */
   };
 
   const syncYamlBox = () => {
@@ -497,75 +396,73 @@ export function bindWorkflowStudio(el, ctx, wf, usedName, onSaved) {
 
   studio.querySelector('[data-wf-sync-yaml]')?.addEventListener('click', syncYamlBox);
 
-  /* 节点编辑=list 行/相位链图节点盒点击 → 弹窗细节配置（2026-11-27 三次裁决：
-   * 「不能在 list 节点上弹窗让我编辑吗」——堆叠长卡退役；unit 切换原位重渲染字段组）。 */
+  const units = nodeUnitOptions(declaredUnits);
+  const editor = studio.querySelector('[data-node-editor]');
   const repaintNodeSurfaces = () => {
     /* 设计表行集与相位链图重渲染（行/节点盒点击重新绑定） */
-    const tbl = el.querySelector('[data-node-tbody]');
+    const tbl = studio.querySelector('[data-node-tbody]');
     if (tbl) tbl.innerHTML = (cfg.phases || []).map((n, i) => nodeRowHtml(n, i, cfg.provider)).join('');
-    const graph = el.querySelector('[data-node-graph]');
+    const graph = studio.querySelector('[data-node-graph]');
     if (graph) graph.innerHTML = wfGraphHtml(cfg.phases, cfg.transitions);
     bindRowClicks();
   };
-  const openNodeModal = async (nameOrIdx) => {
-    readFormIntoCfg();
-    const idx = typeof nameOrIdx === 'number'
-      ? nameOrIdx
-      : cfg.phases.findIndex((n) => n.name === nameOrIdx);
-    if (idx < 0 || !cfg.phases[idx]) return;
-    const modal = createDialog({
-      wide: true,
-      headerActions: '<button type="button" class="btn btn-secondary sm" data-nm-cancel>' + esc(tr('取消')) + '</button>',
-      footer: '<span class="small faint">' + esc(tr('改动随「保存并 Apply 工作流配置」以 Workflow 文档对象入库')) + '</span>' +
-        '<button type="button" class="btn btn-ghost btn-danger sm" data-nm-del>' + esc(tr('删除节点')) + '</button>' +
-        '<button type="button" class="btn btn-primary sm" data-nm-save>' + esc(tr('保存节点')) + '</button>',
-    });
-    modal.setAttribute('data-nm-modal', '1');
-    const title = modal.querySelector('.modal-title');
-    const body = modal.querySelector('.modal-body');
-    const paint = (node) => {
-      title.innerHTML = '<span class="chip ' + (UNIT_CHIP[node.unit] || 'mute') + ' tiny">' +
-        esc(node.unit === 'gate' ? tr('控制节点') : (node.unit || 'connectops')) + '</span> <b class="mono">' +
-        esc(node.name || '') + '</b> · ' + esc(tr('节点细节配置'));
-      body.innerHTML = '<div data-nm-fields>' + nodeFieldsHtml(node, cfg.provider) + '</div>';
-      modal.querySelector('[data-nm="unit"]').addEventListener('change', () => {
-        const draft = readNodeFields(modal, cfg.phases[idx]);
-        cfg.phases[idx] = draft;
-        paint(cfg.phases[idx]);
-      });
+  const editNode = (idx, initial) => {
+    if (idx < 0) return;
+    const box = studio.querySelector('[data-wf-yaml]');
+    // 以当前 YAML 为基准。只改一个节点时，保留手写字段和其它工作流配置。
+    const source = box.value;
+    let doc;
+    try {
+      doc = yaml.load(source, { schema: yaml.JSON_SCHEMA });
+    } catch (err) {
+      editor.textContent = err.message;
+      return;
+    }
+    const phases = doc?.spec?.phases;
+    if (!Array.isArray(phases) || phases.length !== cfg.phases.length ||
+        (!initial && phaseName(phases[idx]) !== phaseName(cfg.phases[idx]))) {
+      editor.textContent = tr('节点列表已变化，请先检查 YAML。');
+      return;
+    }
+    const node = initial || (typeof phases[idx] === 'string'
+      ? { name: phases[idx], phase: phases[idx], title: '' } : phases[idx]);
+    const commit = draft => {
+      if (source !== box.value) {
+        editor.querySelector('[role=alert]').textContent = tr('配置已变化，请重新打开节点。');
+        return false;
+      }
+      try {
+        if (draft && JSON.stringify(draft) === JSON.stringify(phases[idx])) return true;
+        if (draft) phases[idx] = draft;
+        else phases.splice(idx, 1);
+        box.value = yaml.dump(doc, { lineWidth: -1, noRefs: true });
+        cfg.phases = phases;
+      } catch (err) {
+        editor.querySelector('[role=alert]').textContent = err.message;
+        return false;
+      }
+      repaintNodeSurfaces();
+      return true;
     };
-    paint(cfg.phases[idx]);
-    const close = await showDialog(modal);
-    if (!close) return;
-    modal.querySelector('[data-nm-cancel]').addEventListener('click', close);
-    modal.querySelector('[data-nm-save]').addEventListener('click', () => {
-      cfg.phases[idx] = readNodeFields(modal, cfg.phases[idx]);
-      close();
-      repaintNodeSurfaces();
-      syncYamlBox();
-    });
-    modal.querySelector('[data-nm-del]').addEventListener('click', () => {
-      cfg.phases.splice(idx, 1);
-      close();
-      repaintNodeSurfaces();
-      syncYamlBox();
-    });
+    editWorkflowNode(editor, { node: node.unit === 'session' ? { ...node, unit: 'agent' } : node, units, provider: cfg.provider, save: commit,
+      remove: idx < cfg.phases.length ? () => commit(null) : null });
   };
   const bindRowClicks = () => {
-    el.querySelectorAll('[data-node-edit]').forEach((row) => {
-      row.onclick = () => openNodeModal(row.getAttribute('data-node-edit') || '');
+    studio.querySelectorAll('[data-node-edit]').forEach((row, idx) => {
+      row.onclick = event => {
+        if (!event.target.closest('[data-open-provider], [data-open-conn]')) editNode(idx);
+      };
     });
-    el.querySelectorAll('[data-graph-node]').forEach((box) => {
-      box.onclick = () => openNodeModal(box.getAttribute('data-graph-node') || '');
+    studio.querySelectorAll('[data-graph-node]').forEach(box => {
+      box.onclick = () => editNode(cfg.phases.findIndex(n => phaseName(n) === box.getAttribute('data-graph-node')));
     });
-    bindWfGraphHover(el);
+    bindWfGraphHover(studio);
   };
-  el.querySelector('[data-node-add]')?.addEventListener('click', () => {
-    readFormIntoCfg();
-    cfg.phases.push({ name: 'node-' + (cfg.phases.length + 1), phase: 'Idle', title: '新节点', unit: 'connectops', provider: cfg.provider, modelTier: 'standard' });
-    repaintNodeSurfaces();
-    syncYamlBox();
-    openNodeModal(cfg.phases.length - 1);
+  const addNode = studio.querySelector('[data-node-add]');
+  addNode.disabled = !units.length;
+  addNode.addEventListener('click', () => {
+    const unit = units.includes('connectops') ? 'connectops' : units[0];
+    editNode(cfg.phases.length, { name: 'node-' + (cfg.phases.length + 1), phase: 'Idle', title: tr('新节点'), unit });
   });
   bindRowClicks();
 
@@ -606,15 +503,12 @@ export function bindWorkflowStudio(el, ctx, wf, usedName, onSaved) {
     if (typeof onSaved === 'function') onSaved();
   });
 
-  // 点击任意 Provider 徽章弹出 OpenAIProvider 配置抽屉
-  el.querySelectorAll('[data-open-provider]').forEach((btn) => {
-    btn.addEventListener('click', () => openProviderDrawer(el, ctx, btn.getAttribute('data-open-provider') || 'openai-default'));
-  });
-  el.querySelectorAll('[data-open-conn]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const cName = btn.getAttribute('data-open-conn');
-      if (cName && ctx.router) ctx.router.go(docRoute('ConnectorOps', 'global', cName));
-    });
+  // 设计表行会重绘，委托到随弹窗移动的 studio。
+  studio.addEventListener('click', event => {
+    const provider = event.target.closest('[data-open-provider]');
+    if (provider) openProviderDrawer(studio, ctx, provider.dataset.openProvider || 'openai-default');
+    const connector = event.target.closest('[data-open-conn]')?.dataset.openConn;
+    if (connector && ctx.router) ctx.router.go(docRoute('ConnectorOps', 'global', connector));
   });
 }
 

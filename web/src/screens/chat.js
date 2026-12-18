@@ -6,6 +6,7 @@ import { chip } from '../render/chips.js';
 import { t as tr, getLocale } from '../core/i18n.js';
 import { openProviderDrawer } from './workflow-config.js';
 import { isUuid, isArchived, sessionRowTitle, sessionSummary, sessionListRows, pruneDeadSessions } from '../core/session-lifecycle.js';
+import { workspaceAction } from './chat-workspace-action.js';
 import { sessBacklinksHtml } from './chat-links.js';
 import { openActiveChatRules, openChatReview, openChatSecretInput, startChatVisualCheck } from './chat-session-actions.js';
 import { loadRace, loadRetryHtml, isLoadTimeout, LOAD_TIMEOUT_MS } from '../core/load-guard.js';
@@ -435,101 +436,83 @@ function wireWorkspace(el, ctx) {
   if (!el || WORK_WIRED.has(el)) return;
   WORK_WIRED.add(el);
   el.addEventListener('click', (ev) => {
-    const hit = ev.target && ev.target.closest ? ev.target.closest(
-      '[data-cc-stage-tab], [data-cc-dock-closeall], [data-cc-dock-close], [data-cc-dock-tab],' +
-      ' [data-cc-dock-open], [data-cc-ref-g], [data-cc-stage-doc], [data-cc-stage-ref], [data-cc-doc-ref],' +
-      ' [data-cc-mention], [data-cc-apply-file], [data-cc-apply-back], [data-cc-apply-ok],' +
-      ' [data-cc-apply-expand], [data-cc-scheme-expand], [data-cc-dock-drawer],' +
-      ' [data-cc-target-open], [data-cc-active-rules], [data-cc-input-secret], [data-cc-review], [data-cc-visual-check],' +
-      ' [data-cc-chat-stop], [data-cc-chat-continue]') : null;
-    if (!hit || !el.contains(hit)) return;
-    const take = () => { ev.preventDefault(); ev.stopImmediatePropagation(); };
-    const attr = (k) => String(hit.getAttribute(k) || '');
-    if (hit.hasAttribute('data-cc-stage-tab')) {
-      CHAT.stageTab = Number(attr('data-cc-stage-tab')) || 1; paintStageTabs(el); applyComposerPolicy(el); take(); return;
-    }
-    if (hit.hasAttribute('data-cc-dock-closeall')) {
-      CHAT.dockTabs = []; CHAT.dockActive = ''; paintDock(el); take(); return;
-    }
-    if (hit.hasAttribute('data-cc-dock-close')) {
-      const key = attr('data-cc-dock-close');
-      CHAT.dockTabs = CHAT.dockTabs.filter((x) => x.key !== key);
-      if (CHAT.dockActive === key) CHAT.dockActive = CHAT.dockTabs.length ? CHAT.dockTabs[0].key : '';
-      paintDock(el); take(); return;
-    }
-    if (hit.hasAttribute('data-cc-dock-tab')) {
-      CHAT.dockActive = attr('data-cc-dock-tab'); paintDock(el); take(); return;
-    }
-    if (hit.hasAttribute('data-cc-dock-open')) {
-      const rows = [].concat(
-        (Array.isArray(CHAT.refs.docs) ? CHAT.refs.docs : []),
-        (Array.isArray(CHAT.refs.files) ? CHAT.refs.files : []),
-        (Array.isArray(CHAT.refs.chunks) ? CHAT.refs.chunks : []),
-      );
-      const ref = rows[Number(attr('data-cc-dock-open'))];
-      if (ref) void openRefDetail(ctx, ref);
-      take(); return;
-    }
-    if (hit.hasAttribute('data-cc-ref-g')) {
-      const ref = refTarget(CHAT.refs, attr('data-cc-ref-g'), attr('data-cc-ref-i'));
-      if (ref) void openRefDetail(ctx, ref);
-      take(); return;
-    }
-    if (hit.hasAttribute('data-cc-stage-doc')) {
-      void openRefDetail(ctx, { type: 'obj', kind: attr('data-cc-doc-kind') || 'Doc',
-        scope: attr('data-cc-doc-scope') || 'global', name: attr('data-cc-doc-name'),
-        label: attr('title') || attr('data-cc-doc-name') });
-      take(); return;
-    }
-    if (hit.hasAttribute('data-cc-doc-ref')) {
-      const file = attr('data-cc-doc-ref') === 'file';
-      void openRefDetail(ctx, file
-        ? { type: 'file', path: attr('data-cc-doc-path'), label: attr('data-cc-doc-path') }
-        : { type: 'obj', kind: attr('data-cc-doc-kind') || 'Doc', scope: attr('data-cc-doc-scope') || 'global',
-          name: attr('data-cc-doc-name'), label: attr('data-cc-doc-name') });
-      take(); return;
-    }
-    if (hit.hasAttribute('data-cc-mention')) {
-      const p = attr('data-cc-mention');
-      void openRefDetail(ctx, { type: 'file', path: p, label: p });
-      take(); return;
-    }
-    if (hit.hasAttribute('data-cc-apply-file')) {
-      if (CHAT.apply) { CHAT.apply.activeKey = attr('data-cc-apply-file'); paintApply(el); }
-      take(); return;
-    }
-    if (hit.hasAttribute('data-cc-apply-back')) { setChatView(el, 'chat'); take(); return; }
-    if (hit.hasAttribute('data-cc-apply-ok')) { void confirmApply(el, ctx); take(); return; }
-    if (hit.hasAttribute('data-cc-apply-expand')) {
-      const a = CHAT.apply;
-      const f = a && (a.model.files.find((x) => x.key === a.activeKey) || a.model.files[0]);
-      const d = f && a.diffs[f.key];
-      if (f && d && !d.error) {
-        void openRefDetail(ctx, { type: 'file', repo: f.repo, path: f.path, label: f.path }, d.next);
+    const target = workspaceAction(el, ev.target);
+    if (!target) return;
+    const { action, value, hit } = target;
+    const attr = key => hit.getAttribute(key) || '';
+    switch (action) {
+      case 'stage-tab':
+        CHAT.stageTab = Number(value) || 1;
+        paintStageTabs(el);
+        applyComposerPolicy(el);
+        break;
+      case 'dock-closeall':
+        CHAT.dockTabs = [];
+        CHAT.dockActive = '';
+        paintDock(el);
+        break;
+      case 'dock-close':
+        CHAT.dockTabs = CHAT.dockTabs.filter(tab => tab.key !== value);
+        if (CHAT.dockActive === value) CHAT.dockActive = CHAT.dockTabs[0]?.key || '';
+        paintDock(el);
+        break;
+      case 'dock-tab':
+        CHAT.dockActive = value;
+        paintDock(el);
+        break;
+      case 'dock-open': {
+        const rows = [CHAT.refs.docs, CHAT.refs.files, CHAT.refs.chunks].filter(Array.isArray).flat();
+        const ref = rows[Number(value)];
+        if (ref) void openRefDetail(ctx, ref);
+        break;
       }
-      take(); return;
+      case 'ref-g': {
+        const ref = refTarget(CHAT.refs, value, attr('data-cc-ref-i'));
+        if (ref) void openRefDetail(ctx, ref);
+        break;
+      }
+      case 'stage-doc':
+      case 'doc-ref': {
+        const name = attr('data-cc-doc-name');
+        const path = attr('data-cc-doc-path');
+        void openRefDetail(ctx, action === 'doc-ref' && value === 'file'
+          ? { type: 'file', path, label: path }
+          : { type: 'obj', kind: attr('data-cc-doc-kind') || 'Doc', scope: attr('data-cc-doc-scope') || 'global',
+            name, label: action === 'stage-doc' ? attr('title') || name : name });
+        break;
+      }
+      case 'mention': void openRefDetail(ctx, { type: 'file', path: value, label: value }); break;
+      case 'apply-file':
+        if (CHAT.apply) { CHAT.apply.activeKey = value; paintApply(el); }
+        break;
+      case 'apply-back': setChatView(el, 'chat'); break;
+      case 'apply-ok': void confirmApply(el, ctx); break;
+      case 'apply-expand': {
+        const a = CHAT.apply;
+        const f = a && (a.model.files.find(x => x.key === a.activeKey) || a.model.files[0]);
+        const diff = f && a.diffs[f.key];
+        if (diff && !diff.error) void openRefDetail(ctx, { type: 'file', repo: f.repo, path: f.path, label: f.path }, diff.next);
+        break;
+      }
+      case 'scheme-expand': openSchemeModal(el); break;
+      case 'chat-stop':
+      case 'chat-continue': {
+        const f = faces();
+        if (f && action === 'chat-stop') void doStop(el, f);
+        else if (f) void doSend(el, f, tr('继续'));
+        break;
+      }
+      case 'visual-check': void startChatVisualCheck(el, ctx); break;
+      case 'review': void openChatReview(ctx); break;
+      case 'input-secret': openChatSecretInput(el, ctx); break;
+      case 'active-rules': openActiveChatRules(); break;
+      case 'target-open': openTargetPicker(el, ctx); break;
+      // data-cc-dock-drawer opens the shared resource drawer.
+      case 'dock-drawer': openResourceDrawer(el, ctx); break;
+      default: return;
     }
-    if (hit.hasAttribute('data-cc-scheme-expand')) { openSchemeModal(el); take(); return; }
-    // #233 统一状态条：停止/继续（重试）按钮——走既有发送/停止通路，不另造状态机。
-    if (hit.hasAttribute('data-cc-chat-stop')) { const f = faces(); if (f) void doStop(el, f); take(); return; }
-    if (hit.hasAttribute('data-cc-chat-continue')) { const f = faces(); if (f) void doSend(el, f, tr('继续')); take(); return; }
-    if (hit.hasAttribute('data-cc-visual-check')) {
-      void startChatVisualCheck(el, ctx); take(); return;
-    }
-    if (hit.hasAttribute('data-cc-review')) {
-      void openChatReview(ctx); take(); return;
-    }
-    if (hit.hasAttribute('data-cc-input-secret')) {
-      openChatSecretInput(el, ctx); take(); return;
-    }
-    if (hit.hasAttribute('data-cc-active-rules')) {
-      openActiveChatRules(); take(); return;
-    }
-    if (hit.hasAttribute('data-cc-target-open')) {
-      openTargetPicker(el, ctx); take(); return;
-    }
-    // #124：右栏「资源 ×N」chip → 玻璃抽屉（#115 modal 口径；默认不占常驻栏）。
-    if (hit.hasAttribute('data-cc-dock-drawer')) { openResourceDrawer(el, ctx); take(); return; }
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
   }, true);
   el.addEventListener('cc:apply-confirm', (ev) => {
     void openApplyView(el, ctx, ev && ev.detail && typeof ev.detail === 'object' ? ev.detail : null);

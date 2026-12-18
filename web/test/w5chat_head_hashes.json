@@ -4,7 +4,7 @@
   "intentionalDrifts": {
     "sessionRowHtml": "#120+#124：会话行同时保留复制链接图标（data-copy-link）与 LLM 标题/摘要/深链复制按钮；其余函数仍逐字锁定 HEAD；#136：composer/屏骨架/清单开合/停止提示/图片通路退役等函数体随批更新（fixture 随批再生）",
     "loadDockTab": "#196 R-UX-3：用户可见串译人话（不冒充词族退场——降级词改用户词形），loadDockTab/applyViewHtml/fileDiffOf/refreshSessions/refreshTranscript/doStop/screenShell 函数体随批更新/docEditsHtml/mountDocEdits（fixture 随批再生）",
-    "wireWorkspace": "#233：状态条停止/继续按钮委托（复用既有 doStop/doSend，不另造状态机）",
+    "wireWorkspace": "#233：状态条停止/继续按钮委托（复用既有 doStop/doSend，不另造状态机）统一按工作区动作分派，保留原有按钮属性与优先级。",
     "stageTabsHtml": "#233：统一状态条（进行中 · 第 X/3 步 · 已用 / 失败原因 + 停止/继续/重试）",
     "applyIncremental": "#233 三段式 step 整列重绘；#239 内置会话 flat 平铺（只有对话本身）",
     "render": "#207 两级路由；#234 发送中状态复位；#233 step 重绘签名随最后节点入账（fixture 随批再生）",
@@ -188,6 +188,6 @@
     "wireEditPanes": "9de8f16943c730455e283cc24d091435aabde66b36875b9502d442ca1ad6421d",
     "wireListWorkspace": "7bef2e5a6c436f9af149bc39b6eab626f9ae459517d3507ae805b8f89bcb4f4d",
     "wireTerminalJump": "58070d2f90f47afd9c72acfd32bc6ab11bbd758a4e11e559ae68f0d7d61079f1",
-    "wireWorkspace": "1ff80e3b08cc1b90ce55424a57898a7233955ff6100e42d7a7c7b564f014b322"
+    "wireWorkspace": "dd4c7242c9d38eca43bd9821bd3363432f793e62a529cb4f6f4b0d8b8b7b71f1"
   }
 }

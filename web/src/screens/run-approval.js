@@ -6,7 +6,7 @@
 import { esc, trunc, relAge } from '../core/format.js';
 import { chip } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
-import { isApprovalGate } from './run-identity.js';
+import { isApprovalGate, suspendKindOf } from './run-identity.js';
 import { runGrantedInLedger } from './approvals-model.js';
 
 /* ---------- 运行详情·审批区（2026-12-02 用户令：「前端需要有审批，详情页里没看到」） ----------
@@ -51,15 +51,17 @@ export function runApprovalStateOf(run, store) {
   // #351：escalate-pause 挂起 run（suspendWhy=escalate ∧ phase=Paused）是审批闸——
   // isApprovalGate 已认领（run-identity），此处 state=pending 走标准待批形态与动作按钮，
   // 不再落「无审批闸」误导形态（该形态只对真无闸 run 显示）。
-  const escalated = String(r.suspendWhy || '').trim().toLowerCase() === 'escalate' &&
-    String(r.phase || '') === 'Paused';
-  let state = 'none';           // none=无闸；pending=待批；granted；rejected
-  if (gate && !granted) state = 'pending';
-  else if (escalated && !granted) state = 'pending'; // 防御：判据漂移时 escalate 仍不掉「无闸」
-  else if (latest && latest.type === 'ApprovalGranted') state = 'granted';
-  else if (latest && latest.type === 'ApprovalRejected') state = 'rejected';
-  else if (gate && granted) state = 'granted';
-  else if (lastGateRow) state = 'granted';
+  const escalated = suspendKindOf(r) === 'escalate' && r.phase === 'Paused';
+  let state;
+  if ((gate || escalated) && !granted) {
+    state = 'pending';
+  } else {
+    switch (latest?.type) {
+      case 'ApprovalGranted': state = 'granted'; break;
+      case 'ApprovalRejected': state = 'rejected'; break;
+      default: state = (gate && granted) || lastGateRow ? 'granted' : 'none';
+    }
+  }
   return {
     state,
     gate,
@@ -78,8 +80,7 @@ export function runApprovalSectionHtml(run, store, tr0) {
   const r = run || {};
   const a = runApprovalStateOf(r, store);
   // #351：escalate 形态在 HTML 层同样现读（state 判定与展示共用同一判据单点）。
-  const escalated = String(r.suspendWhy || '').trim().toLowerCase() === 'escalate' &&
-    String(r.phase || '') === 'Paused';
+  const escalated = suspendKindOf(r) === 'escalate' && r.phase === 'Paused';
   const no = String(r.run != null ? r.run : (r.no != null ? r.no : ''));
   const word = a.state === 'pending' ? t('待审批') : a.state === 'granted' ? t('已批准')
     : a.state === 'rejected' ? t('已驳回') : (a.passedGateRow ? t('已过审批闸') : t('无审批闸'));

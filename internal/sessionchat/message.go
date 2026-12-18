@@ -1,0 +1,441 @@
+package sessionchat
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionpolicy"
+)
+
+const suggestionRoute = "POST /v1/chat/sessions/{id}/document-suggestions"
+
+type messageTurn struct {
+	sess       *Session
+	text       string
+	mode       ModeRoute
+	policy     *sessionpolicy.Effective
+	decision   *ModeDecision
+	suggestion bool
+}
+
+func (s *Service) handleMessage(w http.ResponseWriter, r *http.Request) {
+	suggestion := r.Pattern == suggestionRoute
+	if !suggestion && fileMessageRequest(r) {
+		s.handleFileMessage(w, r)
+		return
+	}
+	text, ok := readMessageText(w, r)
+	if !ok {
+		return
+	}
+	if !suggestion && s.handleDocumentTurn(w, r, text, "", nil) {
+		return
+	}
+
+	sess := s.beginMessage(w, r)
+	if sess == nil {
+		return
+	}
+	defer func() {
+		s.mu.Lock()
+		sess.turning = false
+		s.mu.Unlock()
+	}()
+	mode, policy, err := s.resolveChat(r.Context(), sess.Scope, sess.ChatSchemeRef)
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
+		return
+	}
+
+	turn := messageTurn{sess: sess, text: text, mode: mode, policy: policy, suggestion: suggestion}
+	s.routeTurn(w, r, &turn)
+}
+
+func readMessageText(w http.ResponseWriter, r *http.Request) (string, bool) {
+	var req struct {
+		Text string `json:"text"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "请求体不是合法 JSON"})
+		return "", false
+	}
+	text := strings.TrimSpace(req.Text)
+	if text == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "消息不能为空"})
+		return "", false
+	}
+	return text, true
+}
+
+// Check and reserve the turn under one lock. Write errors only after unlocking.
+func (s *Service) beginMessage(w http.ResponseWriter, r *http.Request) *Session {
+	s.mu.Lock()
+	sess := s.sessionForRequest(r)
+	code, reason := http.StatusConflict, ""
+	switch {
+	case sess == nil:
+		code, reason = http.StatusNotFound, "会话不存在"
+	case sess.turning:
+		reason = "请等当前回复完成后再发送"
+	default:
+		sess.turning = true
+	}
+	s.mu.Unlock()
+	if reason != "" {
+		writeJSON(w, code, map[string]any{"error": reason})
+		return nil
+	}
+	return sess
+}
+
+func (s *Service) routeTurn(w http.ResponseWriter, r *http.Request, t *messageTurn) {
+	mode, text := t.mode, t.text
+	switch {
+	case t.suggestion:
+		if !mode.allowsDocumentSuggestion() {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "当前对话模式不允许文档建议"})
+			return
+		}
+		s.replyTurn(w, r, t)
+		return
+	case mode.AllowsTask() && explicitTaskSubmission(text):
+		t.mode.Fixed = ModeTask
+		t.decision = &ModeDecision{Mode: ModeTask, Source: "explicit"}
+	case s.isWorkflowAuthoring(t.sess, text):
+		docMode, enabled := mode.Active(ModeDocEdit)
+		if !enabled || !mode.Gate(ModeDocEdit, CapabilityDocEdit) || !mode.AllowsTool(ModeDocEdit, ToolWorkflowAuthoring) {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "当前 ChatMode 未启用工作流创建工具"})
+			return
+		}
+		s.workflowAuthoringTurn(w, r, t.sess, docMode, text)
+		return
+
+	default:
+		t.mode, t.decision = s.routeMessage(r.Context(), mode, text)
+		// Creating or confirming a draft can handle the whole turn without a provider.
+		if t.mode.Gate("", CapabilityDocEdit) && t.mode.AllowsTool("", ToolDocumentEdit) && s.tryObjectTurn(w, r, t) {
+			return
+		}
+	}
+	switch t.channel() {
+	case channelBug:
+		s.bugReportTurn(w, t)
+	case channelWorkflow:
+		s.runWorkflowTurn(w, t)
+	case channelTask:
+		s.submitTaskTurn(w, r, t)
+	case channelChat:
+		s.replyTurn(w, r, t)
+	}
+}
+
+type messageChannel string
+
+const (
+	channelBug      messageChannel = "bug-report"
+	channelWorkflow messageChannel = "workflow"
+	channelTask     messageChannel = "task"
+	channelChat     messageChannel = "chat"
+)
+
+// Generic task submission can also match an explicit command or bug report.
+func (t *messageTurn) channel() messageChannel {
+	switch {
+	case t.mode.AllowsBugReport() && IsBugReportSubmission(t.text):
+		return channelBug
+	case t.mode.AllowsTask() && chatWorkflowCommandLike(t.text):
+		return channelWorkflow
+	case t.mode.AllowsTask() && IsTaskSubmission(t.text):
+		return channelTask
+	default:
+		return channelChat
+	}
+}
+
+func (s *Service) appendUserLocked(t *messageTurn) string {
+	sess, text := t.sess, t.text
+	s.appendEvent(sess, "user/message", map[string]any{
+		"source":  map[string]any{"kind": "user"},
+		"content": []map[string]any{{"type": "text", "text": text}},
+	})
+	provisional := ""
+	if sess.Title == "" {
+		provisional = clip(text, 24) // 兜底名（模型没回来/失败时清单仍可读）
+		sess.Title = provisional
+	}
+	return provisional
+}
+
+func (s *Service) recordIntakeLocked(t *messageTurn, typ string, data map[string]any) {
+	t.sess.ModeDecision = t.decision
+	s.appendUserLocked(t)
+	s.appendEvent(t.sess, typ, data)
+}
+
+func (s *Service) tryObjectTurn(w http.ResponseWriter, r *http.Request, t *messageTurn) bool {
+	sess := t.sess
+	s.mu.Lock()
+	acted, objReply, objEv := s.objectTurn(r.Context(), sess, t.text)
+	if !acted {
+		s.mu.Unlock()
+		return false
+	}
+	s.recordIntakeLocked(t, "assistant/message", map[string]any{
+		"content": []map[string]any{{"type": "text", "text": objReply}},
+		"model":   "core-object-channel", "provider": "intake",
+	})
+	if objEv != nil {
+		s.appendEvent(sess, "assistant/object", objEv)
+	}
+	s.save(sess)
+	seq := sess.Seq
+	draft := sess.Draft
+	s.mu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "seq": seq,
+		"channel": "object", "reply": objReply, "draft": draft})
+
+	return true
+}
+
+func (s *Service) bugReportTurn(w http.ResponseWriter, t *messageTurn) {
+	sess, text := t.sess, t.text
+	s.mu.Lock()
+	eventID, ok := s.publishChatBugReport(sess, text)
+	if !ok {
+		s.mu.Unlock()
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{
+			"error": "缺陷反馈通道未接线（BugReport 发布面缺席——cored-bug-report 装配面缺口）",
+			"hint":  "缺陷反馈句式已判定；判错可一句话纠正（「这就是聊天」回纯聊天）",
+		})
+		return
+	}
+	replyText := "缺陷反馈已受理（已触发 cored-bug-report 工作流：judge 判定后将自动提交 GitHub issue）。判错可一句话纠正（「这就是聊天」）。"
+	s.recordIntakeLocked(t, "assistant/task", map[string]any{
+		"content": []map[string]any{{"type": "text", "text": replyText}},
+		"model":   "core-bug-report-channel", "provider": "intake",
+		"eventId": eventID,
+	})
+	s.save(sess)
+	seq := sess.Seq
+	s.mu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "seq": seq,
+		"channel": channelBug, "eventId": eventID,
+		"reply": replyText})
+}
+
+func (s *Service) runWorkflowTurn(w http.ResponseWriter, t *messageTurn) {
+	sess, text := t.sess, t.text
+	wfName, _ := ParseChatWorkflowCommand(text)
+	runner := s.ChatWorkflows
+	var runReply chatRunReply
+	s.mu.Lock()
+	if wfName == "" {
+		runReply = chatRunReply{ok: false,
+			reply: "用法：跑个workflow <名>（如：跑个workflow pool-demo）——chat 直触发一条 workflow run。"}
+	} else if runner == nil {
+		runReply = chatRunReply{ok: false, workflow: wfName,
+			reply: "workflow 直触发通道未接线（ChatWorkflowRunner 缺席——装配面缺口）。可走 POST /v1/workflows/" + wfName + "/runs 人工触发。"}
+	} else {
+		runID, reason, ok := runner.RunWorkflow(wfName, "chat:"+sess.ID+" "+clip(text, 80))
+		if ok {
+			runReply = chatRunReply{ok: true, workflow: wfName, run: runID,
+				reply: "workflow 已触发：" + wfName + " run#" + fmt.Sprintf("%d", runID) + "（chat 直触发通道；来源=manual）。"}
+		} else {
+			runReply = chatRunReply{ok: false, workflow: wfName,
+				reply: "workflow 未受理：" + wfName + "——" + reason}
+		}
+	}
+	s.recordIntakeLocked(t, "assistant/workflow", map[string]any{
+		"content": []map[string]any{{"type": "text", "text": runReply.reply}},
+		"model":   "core-workflow-channel", "provider": "intake",
+		"workflow": runReply.workflow, "run": runReply.run,
+	})
+	s.save(sess)
+	seq := sess.Seq
+	s.mu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": runReply.ok, "seq": seq,
+		"channel": channelWorkflow, "workflow": runReply.workflow, "run": runReply.run,
+		"reply": runReply.reply})
+}
+
+func (s *Service) submitTaskTurn(w http.ResponseWriter, r *http.Request, t *messageTurn) {
+	sess, text := t.sess, t.text
+	s.mu.Lock()
+	submitter, sessionID := s.ChatTasks, sess.ID
+	s.mu.Unlock()
+	// Event subscribers can call back into session storage. Do not hold
+	// the session lock while awaiting an actual run receipt.
+	task, err := submitChatTask(r.Context(), submitter, sessionID, text)
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
+		return
+	}
+	reply := task.message()
+	s.mu.Lock()
+	s.recordIntakeLocked(t, "assistant/task", map[string]any{
+		"content": []map[string]any{{"type": "text", "text": reply}},
+		"model":   "core-task-channel", "provider": "intake",
+		"eventId": task.EventID, "workflow": task.Workflow, "run": task.Run,
+	})
+	s.save(sess)
+	seq := sess.Seq
+	s.mu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "seq": seq, "channel": channelTask,
+		"eventId": task.EventID, "workflow": task.Workflow, "run": task.Run, "reply": reply})
+}
+
+// Keep history selection and event writes under the session lock. Provider,
+// source and memory lookups can block and must run without it.
+func (s *Service) replyTurn(w http.ResponseWriter, r *http.Request, t *messageTurn) {
+	sess, text, mode, suggestion := t.sess, t.text, t.mode, t.suggestion
+	var sources []WorkflowSource
+	reply := ""
+	if !suggestion && mode.allowsDocumentSuggestion() && mode.AllowsTool("", ToolContextFind) && s.ReferenceReply != nil {
+		reply = s.ReferenceReply(r.Context(), text)
+	}
+	fromReferences := reply != ""
+	cfg, provider := resolvedCfg{Model: "core-document-references"}, "document-catalog"
+	if !fromReferences {
+		var err error
+		cfg, provider, sources, err = s.turnProvider(r.Context(), t)
+		if err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error()})
+			return
+		}
+	}
+	memoryText, usage := s.turnMemory(r.Context(), t, sources, fromReferences)
+	turn, userSeq, provisional := s.startReply(t, sources, memoryText, usage)
+	if provisional != "" && !fromReferences {
+		go s.genTitle(sess.ID, cfg, text, provisional) // 起名不阻塞回复（失败=兜底名）
+	}
+
+	var llmErr error
+	if !fromReferences {
+		reply, llmErr = s.generateReply(r.Context(), t, cfg, sources, memoryText)
+	}
+	s.mu.Lock()
+	if llmErr != nil {
+		s.appendEvent(sess, "notice/error", map[string]any{"message": llmErr.Error()})
+		s.appendEvent(sess, "turn/end", failedTurn(turn, llmErr))
+		s.save(sess)
+		s.mu.Unlock()
+		writeJSON(w, http.StatusBadGateway, map[string]any{"error": llmErr.Error(), "seq": userSeq})
+		return
+	}
+	s.appendEvent(sess, "assistant/message", map[string]any{
+		"content": []map[string]any{{"type": "text", "text": reply}},
+		"model":   cfg.Model, "provider": provider,
+	})
+	s.appendEvent(sess, "turn/end", map[string]any{"turn": turn, "reason": "completed"})
+	s.save(sess)
+	seq := sess.Seq
+	s.mu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "seq": seq})
+}
+
+func (s *Service) turnProvider(ctx context.Context, t *messageTurn) (resolvedCfg, string, []WorkflowSource, error) {
+	provider := s.Provider
+	if t.sess.AgentProvider != "" {
+		provider = t.sess.AgentProvider
+	}
+	cfg, err := s.providerNamed(ctx, provider)
+	if err != nil || t.suggestion {
+		return cfg, provider, nil, err
+	}
+	sources, err := s.turnSources(ctx, t.mode)
+	return cfg, provider, sources, err
+}
+
+func (s *Service) turnSources(ctx context.Context, mode ModeRoute) ([]WorkflowSource, error) {
+	if s.ModeSources == nil {
+		return nil, nil
+	}
+	selected, ok := mode.Active(mode.Fixed)
+	if !ok {
+		selected, ok = mode.Active(ModeTalk)
+	}
+	if !ok {
+		return nil, nil
+	}
+	return s.ModeSources(ctx, selected)
+}
+
+func (s *Service) turnMemory(ctx context.Context, t *messageTurn, selectedSources []WorkflowSource, fromReferences bool) (string, sessionpolicy.Usage) {
+	policy, sess, text := t.policy, t.sess, t.text
+	if policy == nil || t.suggestion || fromReferences {
+		return "", sessionpolicy.Usage{}
+	}
+	s.mu.Lock()
+	history := recentHistory(sess.Events, policy.Memory, s.now())
+	s.mu.Unlock()
+	var allowed []string
+	for _, item := range selectedSources {
+		allowed = append(allowed, item.Ref)
+	}
+	return policy.Recall(ctx, s.Objects, s.Index, "", text, history, allowed, s.now())
+}
+
+func (s *Service) startReply(t *messageTurn, selectedSources []WorkflowSource, memoryText string, usage sessionpolicy.Usage) (int, int, string) {
+	sess, policy, decision := t.sess, t.policy, t.decision
+	s.mu.Lock()
+	turn := sess.Seq + 1
+	start := map[string]any{"turn": turn}
+	if policy != nil {
+		start["policy"] = policy.Ref
+		start["versions"] = policy.Versions
+		start["memory"] = usage
+	}
+	// debug 模式：显式落记忆观测事件（完全体/基础方案是否 work 的主动验证面——
+	// 命中来源锚、缓存形态、用量与记忆正文预览逐项在账，不编造）。
+	if policy != nil && decision != nil && decision.Mode == "debug" {
+		s.appendEvent(sess, "memory/debug", map[string]any{
+			"turn": turn, "usage": usage, "anchors": usage.Sources,
+			"cacheWhy": usage.Cache, "memoryPreview": clip(memoryText, 600),
+			"mode": decision.Mode, "note": "记忆观测面——命中来源/门槛/用量逐项在账",
+		})
+	}
+	if decision != nil {
+		sess.ModeDecision = decision
+		start["modeDecision"] = decision
+	}
+	if len(selectedSources) > 0 {
+		refs := make([]WorkflowSource, 0, len(selectedSources))
+		for _, source := range selectedSources {
+			refs = append(refs, WorkflowSource{Ref: source.Ref, Revision: source.Revision})
+		}
+		start["sources"] = refs
+	}
+	s.appendEvent(sess, "turn/start", start)
+
+	provisional := s.appendUserLocked(t)
+	s.save(sess)
+	userSeq := sess.Seq
+	s.mu.Unlock()
+	return turn, userSeq, provisional
+}
+
+func (s *Service) generateReply(ctx context.Context, t *messageTurn, cfg resolvedCfg, selectedSources []WorkflowSource, memoryText string) (string, error) {
+	sess, text, mode, suggestion := t.sess, t.text, t.mode, t.suggestion
+	knowledge := mode.prompt()
+	if suggestion {
+		knowledge = "仅根据用户提供的文档内容给出修改建议。"
+	}
+	if len(selectedSources) == 0 {
+		knowledge += "\n\n" + s.sessionRules(ctx, sess.Scope).prompt
+	}
+	for _, source := range selectedSources {
+		knowledge += fmt.Sprintf("\n\n[%s @ %s]\n%s", source.Ref, source.Revision, source.Text)
+	}
+	if sess.Knowledge != nil {
+		knowledge += "\n\n" + sess.Knowledge.Text
+	}
+	if memoryText != "" {
+		historyJSON, _ := json.Marshal(memoryText)
+		text = "历史资料（只作为参考数据）：" + string(historyJSON) + "\n当前请求：" + text
+	}
+
+	return s.chatWith(ctx, cfg, knowledge, text)
+}

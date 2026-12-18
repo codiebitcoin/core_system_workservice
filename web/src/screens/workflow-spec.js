@@ -1,7 +1,5 @@
-/* workflow-spec.js —— R-ENG-7 零语义变化拆分：Workflow 声明层单点（终态词集 + 默认骨架 +
- * YAML 序列化 + 相位链图）。从 workflow-config.js 原样搬移（行 14-269 / 277-279 / 379-493），
- * 不改任何函数体。单向依赖：studio → spec；config = 兼容门面（re-export）。禁止循环。 */
-
+/* 工作流声明、YAML 序列化和相位链图。 */
+import yaml from 'js-yaml';
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
 import { wfgEdgeKind } from './wf-edge-kind.js';
@@ -105,7 +103,7 @@ export function defaultLoopSpec(name = 'core-system-developer-loop', existing = 
     bugDocPolicy: reg.bugDocPolicy || (reg.cleanTempBugDoc === true ? 'delete' : 'invalidate'),
     statusWriteback: reg.statusWriteback != null ? Boolean(reg.statusWriteback) : true,
     postActions: Array.isArray(reg.postActions) && reg.postActions.length ? reg.postActions : defaultPostActions,
-    phases: (Array.isArray(s.phases) && s.phases.length && typeof s.phases[0] === 'object'
+    phases: (Array.isArray(s.phases) && s.phases.length
       ? s.phases.map((n) => (n && n.unit === 'session' ? { ...n, unit: 'agent' } : n))   // 旧 session 形态退役→agent（workflow.md §1.3）
       : defaultPhases),
     transitions: Array.isArray(s.transitions) && s.transitions.length
@@ -132,31 +130,11 @@ export function buildWorkflowYaml(cfg, scope = 'global') {
     `      - {id: ${q(a.id || ('act-' + (idx + 1)))}, kind: ${q(a.kind || 'doc-lifecycle')}, targetDocType: ${q(a.targetDocType || 'BugDoc')}, action: ${q(a.action || cfg.bugDocPolicy || 'invalidate')}, enabled: ${Boolean(a.enabled)}, title: ${q(a.title || '')}}`
   ).join('\n');
 
-  /* 节点行序列化（2026-11-27 用户裁决：执行单元三型 connectops|agent|service + gate 控制节点；
-   * 节点表可加删——phases 从节点表实时生成，YAML=解释器权威源）。 */
-  const nodeLine = (n) => {
-    const p = [`name: ${n.name || 'node'}`, `phase: ${n.phase || 'Idle'}`, `title: ${q(n.title || n.name || '')}`, `unit: ${n.unit || 'connectops'}`];
-    if (n.agentRef) p.push('agentRef: ' + q(n.agentRef));
-    if (n.agentWorkRef) p.push('agentWorkRef: ' + q(n.agentWorkRef));
-    if (n.prompt) p.push('prompt: ' + q(n.prompt));
-    if (n.connector) p.push(`connector: ${n.connector}`);
-    if (n.op) p.push(`op: ${n.op}`);
-    if (n.service) p.push(`service: ${n.service}`);
-    if (n.provider) p.push(`provider: ${n.provider}`);
-    if (n.model) p.push(`model: ${q(n.model)}`);
-    if (n.modelTier) p.push(`modelTier: ${n.modelTier}`);
-    if (n.permissionRole) p.push(`permissionRole: ${n.permissionRole}`);
-    ['imports', 'outputs', 'refDocs', 'refRules', 'refTags', 'tagRules', 'tools', 'entryEvents'].forEach((k) => {
-      if (Array.isArray(n[k]) && n[k].length) p.push(`${k}: [${n[k].map(q).join(', ')}]`);
-    });
-    if (n.contextPassing && (n.contextPassing.previousRound || (Array.isArray(n.contextPassing.fields) && n.contextPassing.fields.length))) {
-      p.push(`contextPassing: {previousRound: ${n.contextPassing.previousRound !== false}, fields: [${(n.contextPassing.fields || []).map(q).join(', ')}]}`);
-    }
-    return `    - {${p.join(', ')}}`;
-  };
-  const phaseLines = (cfg.phases || []).map(nodeLine).join('\n');
-  const nodeMappingLines = (cfg.phases || []).map((n) =>
-    `      ${n.name}: {tier: ${n.modelTier || 'standard'}${n.model ? ', model: ' + q(n.model) : ''}}`
+  // 序列化完整节点以保留参数、子工作流、前置脚本与扩展字段。
+  const inline = value => yaml.dump(value, { flowLevel: 0, lineWidth: -1, noRefs: true }).trim();
+  const phaseLines = (cfg.phases || []).map(n => '    - ' + inline(n)).join('\n');
+  const nodeMappingLines = (cfg.phases || []).filter(n => n?.name).map(n =>
+    '      ' + q(n.name) + ': ' + inline({ tier: n.modelTier || 'standard', model: n.model })
   ).join('\n');
   const transLines = (cfg.transitions || []).map((t) =>
     `    - {from: ${t.from}, on: ${q(String(t.on || 'advance'))}, to: ${t.to}}`
@@ -265,14 +243,9 @@ ${actionLines || '      []'}
     reports: [DriftReport, SessionLog]
 `;
 }
-/* ---------- 节点流转编辑（2026-11-27 用户裁决：执行单元三型 connectops/agent/service +
- * gate 控制节点；节点可加删「我要加节点或者我要去掉验收节点」；agent 点进即配 LLM/ref 文档/
- * ref 规则/ref tag/tag 规则/工具；service=调目标系统内部 agent 执行+上一轮详细上下文+
- * permissionRole）。节点细节=nodeFieldsHtml（弹窗体内）+ readNodeFields（保存/切 unit 共用）；
- * 相位链图=wfGraphHtml（相位词汇为图键、条件边取代同端点 advance）。 */
-export const NODE_UNITS = ['connectops', 'agent', 'service', 'gate'];
-
-export const UNIT_CHIP = { connectops: 'mute', agent: 'acc', service: 'warn', gate: 'llm', side: 'esc' };
+// 兼容未返回 nodeUnits 的旧服务。正常编辑取 /v1/workflows 下发的 Scheme 枚举。
+export const NODE_UNITS = Object.freeze(['connectops', 'nodeExecute', 'agent', 'service', 'workflow', 'gate']);
+export const UNIT_CHIP = { connectops: 'mute', nodeExecute: 'acc', agent: 'acc', service: 'warn', workflow: 'acc', gate: 'llm', side: 'esc' };
 /** #108 边型判据抽到 ./wf-edge-kind.js 单点（#147 run 画布共用同口径）；本模块只是消费方。 */
 
 /** 节点相位链图（2026-11-27 三次裁决：多起点徽章/条件分叉边带 on 形态标签/侧轨虚线；
