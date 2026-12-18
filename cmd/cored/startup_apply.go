@@ -45,9 +45,13 @@ func (boot *coredStartup) openDesignDocs() error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(os.Stderr, "cored: 设计文档面=on(%d:%s)（--design-repo；读面权威=git HEAD 零缓存，写面=%s——白名单 .md→R-PUB-1 lint→乐观锁 baseSha 三检查+权限准入 core/design-docs+git commit 本地落盘不 push；草稿=与对象草稿同一缓存 kind=DesignDoc——能力 A，cored-bridge.md §2.4）\n",
+		// 内部 DB 文档库（--design-docs-internal）跳过 R-PUB-1 lint：内网域名/IP/部署路径
+		// 是内部文档合法内容，无公开暴露面可保护（agent.inner/k8s/sybran 等实例）。
+		designDocs.SetPublicLint(!*boot.flags.DesignDocsInternal)
+		fmt.Fprintf(os.Stderr, "cored: 设计文档面=on(%d:%s)（--design-repo；读面权威=git HEAD 零缓存，写面=%s——白名单 .md→%s→乐观锁 baseSha 三检查+权限准入 core/design-docs+git commit 本地落盘不 push；草稿=与对象草稿同一缓存 kind=DesignDoc——能力 A，cored-bridge.md §2.4）\n",
 			len(designDocs.Names()), strings.Join(designDocs.Names(), ","),
-			map[bool]string{true: "on（引擎随 --allow-apply 装配）", false: "off（写路由 405——引擎未装配）"}[*boot.flags.AllowApply])
+			map[bool]string{true: "on（引擎随 --allow-apply 装配）", false: "off（写路由 405——引擎未装配）"}[*boot.flags.AllowApply],
+			map[bool]string{true: "R-PUB-1 lint", false: "内部库跳过 R-PUB-1 lint（--design-docs-internal）"}[!*boot.flags.DesignDocsInternal])
 		// #200 索引扩源：--design-repo 不只喂 /v1/design-docs 读面，rule/**、concepts/**、
 		// systems/**/docs/** markdown 同时并入 RAG 索引（kind=Doc，scope=design/<repo>）——
 		// rule_eng.md R-ENG-7「≤800 行」由此进 agent 上下文装配 Rules 段与关键词检索。

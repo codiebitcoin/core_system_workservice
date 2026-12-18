@@ -63,6 +63,7 @@ type coredFlags struct {
 	RuntimeDB            *string
 	VerifyTarget         *string
 	DesignRepos          repoSpecs
+	DesignDocsInternal   *bool
 	CodeRepos            repoSpecs // #218 代码索引扩源（热点源码进 RAG）
 	InstallExec          *string
 	InstallSocket        *string
@@ -238,6 +239,9 @@ func parseCoredFlags() (*coredFlags, *scheme.Scheme, error) {
 	fl.DesignRepos = repoSpecs{}
 	flag.Var(&fl.DesignRepos, "design-repo",
 		"设计文档仓 name=path（可重复——/v1/design-docs 读面+RAG 索引扩源，#200）")
+	fl.DesignDocsInternal = flag.Bool("design-docs-internal", false,
+		"设计文档面=内部 DB 文档库（agent.inner/k8s/sybran 等非公开实例）：跳过写面 R-PUB-1 lint"+
+			"（内网域名/IP/部署路径是内部文档合法内容，无公开暴露面）；缺省 false=公开仓=lint 开，行为不变")
 	fl.CodeRepos = repoSpecs{}
 	flag.Var(&fl.CodeRepos, "code-repo",
 		"设计文档白名单仓（v0.52 能力 A——console 屏幕 6 直接编辑设计文档 md → Apply → git commit；"+

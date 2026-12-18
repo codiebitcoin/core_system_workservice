@@ -171,10 +171,11 @@ type Doc struct {
 // Set 设计文档仓集合（白名单权威：仅本集合注册仓的 .md 可读可写）。
 // Apply 走单互斥串行（git 工作树/索引操作非并发安全——写路径串行化与 repository 串行队列同口径）。
 type Set struct {
-	mu     sync.Mutex
-	repos  []Repo
-	deps   *Engine
-	gitLog bool // 最近提交投影是否可查（缺省开；测试可关）
+	mu         sync.Mutex
+	repos      []Repo
+	deps       *Engine
+	gitLog     bool // 最近提交投影是否可查（缺省开；测试可关）
+	publicLint bool // 仓是否公开：true=R-PUB-1 lint 开（缺省，兼容公开仓）；false=内部 DB 文档库跳过
 }
 
 // Engine 写面依赖（--allow-apply 装配注入；nil=写面未开启 405）。
@@ -205,7 +206,7 @@ type PermFace interface {
 // NewSet 解析 --design-repo 规格清单（形 "name=path"，可重复）。
 // 仓根必须存在且是 git 仓（rev-parse 通过）——否则装配失败拒绝启动（写面依附真实仓）。
 func NewSet(specs ...string) (*Set, error) {
-	s := &Set{gitLog: true}
+	s := &Set{gitLog: true, publicLint: true} // 缺省公开仓=R-PUB-1 lint 开（兼容既有行为）
 	seen := map[string]bool{}
 	for _, spec := range specs {
 		spec = strings.TrimSpace(spec)
@@ -242,6 +243,14 @@ func NewSet(specs ...string) (*Set, error) {
 
 // BindEngine 装配层注入写面引擎（--allow-apply 装配后调用；nil=写面未开启）。
 func (s *Set) BindEngine(e *Engine) { s.mu.Lock(); s.deps = e; s.mu.Unlock() }
+
+// SetPublicLint 声明本设计文档面承载的是公开仓还是内部 DB 文档库（--design-docs-internal）：
+//   - true（缺省/公开仓）：写面跑 R-PUB-1 lint，禁止 IP/部署路径/个人标识落公开仓；
+//   - false（内部文档库）：跳过 R-PUB-1 lint——内网域名/IP/部署路径是内部文档的合法内容，
+//     无公开暴露面可保护，不应被公开仓规则拦下（agent.inner/k8s/sybran 等内部实例）。
+//
+// 其余闸门（白名单/权限/乐观锁 baseSha/工作树脏/审计/事件）两态完全相同——只切 lint 一道。
+func (s *Set) SetPublicLint(public bool) { s.mu.Lock(); s.publicLint = public; s.mu.Unlock() }
 
 // WriteEnabled 写面就绪态（引擎已装配=--design-repo ∧ --allow-apply；读面无关本态）。
 func (s *Set) WriteEnabled() bool {
@@ -578,9 +587,12 @@ func (s *Set) apply(ctx context.Context, req ApplyRequest, validate func(repo, p
 	if d, err := s.dirty(r, req.Path); err == nil && d {
 		return nil, ErrDirty
 	}
-	// R-PUB-1 lint（白名单后、入库前——坏内容不落公开仓）。
-	if vs := Lint(req.Content); len(vs) > 0 {
-		return nil, &LintError{Violations: vs}
+	// R-PUB-1 lint（白名单后、入库前——坏内容不落公开仓）。内部 DB 文档库
+	// （--design-docs-internal）无公开暴露面，跳过此闸——内网域名/IP/部署路径是合法内容。
+	if s.publicLint {
+		if vs := Lint(req.Content); len(vs) > 0 {
+			return nil, &LintError{Violations: vs}
+		}
 	}
 	if req.BaseSha != curSha {
 		return nil, &ConflictError{Repo: req.Repo, Path: req.Path, Expected: req.BaseSha, Current: curSha}

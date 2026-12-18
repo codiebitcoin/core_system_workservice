@@ -128,6 +128,47 @@ func TestLint(t *testing.T) {
 	}
 }
 
+// ── 内部库跳过 R-PUB-1 lint（--design-docs-internal） ──────────────────────────
+
+// TestInternalRepoSkipsPublicLint 内部 DB 文档库写面允许内网域名/IP/部署路径，
+// 其余闸门（乐观锁 baseSha / dry-run）照旧——公开仓缺省仍被 lint 拦（见下）。
+func TestInternalRepoSkipsPublicLint(t *testing.T) {
+	content := "# 内部文档\n构建入口 https://git.service.code27.cn/~builds\n节点 10.10.32.14:7890\n路径 /home/friddle/core-docs\n"
+	newSet := func() *Set {
+		root := fixture(t, map[string]string{"concepts/probe.md": "# seed\n"})
+		s, _ := NewSet("core=" + root)
+		s.BindEngine(engine(true, &fakeBus{}, &fakeOps{}))
+		return s
+	}
+	req := func(base string) ApplyRequest {
+		return ApplyRequest{Repo: "core", Path: "concepts/probe.md", Content: []byte(content),
+			BaseSha: base, FieldManager: "console:editor", ReasonRef: "console:apply",
+			Subject: &permission.Subject{User: "probe"}}
+	}
+	// 公开仓（缺省）：仍拦 R-PUB-1。
+	pub := newSet()
+	d, _ := pub.Read("core", "concepts/probe.md")
+	if _, err := pub.Apply(context.Background(), req(d.Sha)); err == nil {
+		t.Fatal("公开仓缺省应对内网域名/路径报 R-PUB-1 lint 错")
+	} else if _, ok := err.(*LintError); !ok {
+		t.Fatalf("公开仓错误类型应为 *LintError，得 %T: %v", err, err)
+	}
+	// 内部库：跳过 lint，其余闸门保持（正确 baseSha 通过，错误 baseSha 仍 409）。
+	in := newSet()
+	in.SetPublicLint(false)
+	if _, err := in.Apply(context.Background(), req(d.Sha)); err != nil {
+		t.Fatalf("内部库应跳过 R-PUB-1 lint 并成功写入: %v", err)
+	}
+	var ce *ConflictError
+	if _, err := in.Apply(context.Background(), req("stale-sha")); !errors.As(err, &ce) {
+		t.Fatalf("内部库乐观锁闸应仍生效（错 baseSha=409 ConflictError），得 %v", err)
+	}
+	// lint 纯函数不受开关影响（其它调用方——intake/apply——继续用同一份清单）。
+	if len(Lint([]byte(content))) == 0 {
+		t.Fatal("Lint 纯函数应仍检出内网域名/IP/路径")
+	}
+}
+
 // ── 读面（权威=HEAD） ─────────────────────────────────────────────────────────
 
 func TestReadAndList(t *testing.T) {
