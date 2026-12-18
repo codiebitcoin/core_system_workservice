@@ -18,7 +18,7 @@ func (c SSHCLIChannel) InspectWorker(ctx context.Context, tool string) (string, 
 	switch tool {
 	case "tmux":
 		raw, err := c.RunPOSIX(ctx, "set -eu\ntmux -V\n")
-		if err == nil && regexp.MustCompile(`^tmux [0-9]+\.[0-9]+[a-z]?$\n?`).Match(raw) {
+		if err == nil && regexp.MustCompile(`^tmux [0-9]+\.[0-9]+[a-z]?\n?$`).Match(raw) {
 			return strings.TrimSpace(string(raw)), nil
 		}
 	case "ansible":
@@ -43,7 +43,7 @@ func (c SSHCLIChannel) InspectWorker(ctx context.Context, tool string) (string, 
 		dir := filepath.Dir(key)
 		cmd := exec.CommandContext(ctx, "python3", "-m", "ansible.cli.adhoc", "all", "-i", c.Host+",", "-u", c.User, "-m", "ansible.builtin.ping", "--private-key", key, "-e", "ansible_port="+strconv.Itoa(c.Port), "-e", "ansible_python_interpreter=/usr/bin/python3", "--timeout", "12")
 		cmd.Dir = dir
-		cmd.Env = []string{"HOME=" + dir, "PATH=" + os.Getenv("PATH"), "PYTHONPATH=/opt/cored/ansible", "LC_ALL=C.UTF-8", "ANSIBLE_HOST_KEY_CHECKING=True", "ANSIBLE_SSH_ARGS=-F /dev/null -o ControlMaster=no -o IdentityAgent=none -o BatchMode=yes -o IdentitiesOnly=yes -o ClearAllForwardings=yes -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null -o UserKnownHostsFile=" + hosts}
+		cmd.Env = []string{"HOME=" + dir, "PATH=" + os.Getenv("PATH"), "PYTHONPATH=/opt/cored/ansible", "LC_ALL=C.UTF-8", "ANSIBLE_SSH_USETTY=false", "ANSIBLE_PIPELINING=true", "ANSIBLE_HOST_KEY_CHECKING=True", "ANSIBLE_SSH_ARGS=-F /dev/null -o ControlMaster=no -o IdentityAgent=none -o BatchMode=yes -o IdentitiesOnly=yes -o ClearAllForwardings=yes -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null -o UserKnownHostsFile=" + hosts}
 		raw, err := cmd.Output()
 		if err == nil && bytes.Contains(raw, []byte(`"ping": "pong"`)) {
 			return "pong", nil

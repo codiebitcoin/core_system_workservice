@@ -1,5 +1,6 @@
 """Read-only upstream adapters. Stdin is private. Only counts and enumerated findings leave this process."""
 import base64
+import collections
 import concurrent.futures
 import hashlib
 import json
@@ -14,7 +15,8 @@ import urllib.request
 
 NS = {"test": ("test", "dev", "test-dev", "third-test"),
       "pressure": ("pressure", "dev", "test", "test-a", "test-b", "test-dev")}
-ERRORS = (("panic", r"(?i)panic:|fatal error:|runtime error:|uncaught exception"),
+ERRORS = (("rabbitmq-access-refused", r"(?is)(?:rabbitmq|amqp).{0,500}403.{0,256}(?:not allowed|access.refused|login was refused)"),
+          ("panic", r"(?i)panic:|fatal error:|runtime error:|uncaught exception"),
           ("schema", r"(?i)Data too long for column|SQLSTATE\[22001\]|Error 1406"),
           ("database", r"(?i)deadlock found|too many connections|unknown column|duplicate entry"),
           ("network", r"(?i)connection refused|no such host|context deadline exceeded|upstream timed out"),
@@ -30,11 +32,22 @@ def allowed(env, ns):
     return token(ns) and (env == "bi" or ns in NS.get(env, ()))
 
 
-def classify(text):
+def classify(text, level=""):
+    try:
+        msg = json.loads(text) if text.lstrip().startswith("{") else {}
+        if isinstance(msg, dict):
+            level = str(msg.get("level") or msg.get("severity") or level)
+    except ValueError:
+        pass
+    level = level.upper()
+    if level in ("DEBUG", "INFO", "WARN", "WARNING", "TRACE", "NOTICE"):
+        return "unclassified"
+    if not level and re.match(r"^.{0,38}\b(?:DEBUG|INFO|TRACE|WARN)\b", text):
+        return "unclassified"
     for label, pattern in ERRORS:
         if re.search(pattern, text):
             return label
-    return "unclassified"
+    return "server-error" if level in ("ERROR", "FATAL", "CRITICAL") else "unclassified"
 
 
 def frame(text):
@@ -64,32 +77,59 @@ def request(c, path, body=None):
 def elk(env, c):
     filters = [{"range": {"@timestamp": {"gte": "now-5m", "lt": "now"}}},
                {"terms": {"kubernetes.namespace.keyword": list(NS[env])}}]
-    samples = {"top_hits": {"size": 3, "_source": ["message", "log.level"],
-                            "sort": [{"@timestamp": "desc"}]}}
-    errors = {"filter": {"bool": {"should": [
+    errors = {"bool": {"should": [
         {"match": {"message": "error fatal panic exception"}},
         {"terms": {"log.level.keyword": ["error", "ERROR", "fatal", "FATAL"]}}],
-        "minimum_should_match": 1}}, "aggs": {"samples": samples}}
-    query = {"size": 0, "track_total_hits": True, "query": {"bool": {"filter": filters}},
-             "aggs": {"namespaces": {"terms": {"field": "kubernetes.namespace.keyword", "size": 20},
-                       "aggs": {"services": {"terms": {"field": "_index", "size": 256}, "aggs": {"errors": errors}}}}}}
-    j = request(c, "/api/console/proxy?path=*%2F_search&method=POST", json.dumps(query).encode())
-    stats = dict(logs=j["hits"]["total"]["value"], indices=0, errorMatches=0, partial=bool(
-        j.get("timed_out") or j.get("_shards", {}).get("failed")))
-    findings = []
+        "minimum_should_match": 1}}
+    query = {"size": 500, "track_total_hits": True, "query": {"bool": {"filter": filters}},
+             "post_filter": errors, "_source": ["message", "log.level", "kubernetes.namespace"],
+             "sort": ["_doc"], "aggs": {"namespaces": {"terms": {"field": "kubernetes.namespace.keyword", "size": 20},
+                       "aggs": {"services": {"terms": {"field": "_index", "size": 256}}}}}}
+    path = "/api/console/proxy?path=*%2F_search%3Fscroll%3D1m&method=POST"
+    j = request(c, path, json.dumps(query).encode())
+    stats = dict(logs=0, indices=0, errorMatches=0, filtered=0, partial=False)
+    findings, totals, groups = [], collections.Counter(), collections.Counter()
     for bucket in j["aggregations"]["namespaces"]["buckets"]:
         stats["partial"] |= bool(bucket["services"].get("sum_other_doc_count"))
         for index in bucket["services"]["buckets"]:
             stats["indices"] += 1
-            n = index["errors"]["doc_count"]
-            stats["errorMatches"] += n
-            if not n:
-                continue
-            service = re.sub(r"-\d{4}\.\d{2}\.\d{2}$", "", index["key"])
-            msgs = [str(h["_source"].get("message", "")) for h in index["errors"]["samples"]["hits"]["hits"]]
-            kind = next((k for k, pat in ERRORS if any(re.search(pat, x) for x in msgs)), "unclassified")
-            if kind in ("panic", "schema") or (kind != "unclassified" and n >= 5 and n * 100 >= index["doc_count"]):
-                findings += finding(env, bucket["key"], service, kind, n, frame("\n".join(msgs)))
+            stats["logs"] += index["doc_count"]
+            totals[bucket["key"], index["key"]] += index["doc_count"]
+    scroll = ""
+    expected = j["hits"]["total"]["value"]
+    try:
+        for _ in range(32):
+            scroll = j.get("_scroll_id", scroll)
+            stats["partial"] |= bool(j.get("timed_out") or j.get("_shards", {}).get("failed"))
+            for row in j["hits"]["hits"]:
+                src = row["_source"]
+                ns = src.get("kubernetes", {}).get("namespace", "")
+                if not allowed(env, ns):
+                    continue
+                stats["errorMatches"] += 1
+                text = str(src.get("message", ""))
+                log = src.get("log")
+                rule = classify(text, log.get("level", "") if isinstance(log, dict) else "")
+                if rule == "unclassified":
+                    stats["filtered"] += 1
+                    continue
+                groups[ns, row["_index"], rule, frame(text)] += 1
+            if stats["errorMatches"] >= expected or not scroll or not j["hits"]["hits"]:
+                break
+            j = request(c, "/api/console/proxy?path=_search%2Fscroll&method=POST",
+                        json.dumps({"scroll": "1m", "scroll_id": scroll}).encode())
+    finally:
+        if scroll:
+            try:
+                request(c, "/api/console/proxy?path=_search%2Fscroll&method=DELETE",
+                        json.dumps({"scroll_id": [scroll]}).encode())
+            except Exception:
+                stats["scrollExpiredByTTL"] = True
+    stats["partial"] |= stats["errorMatches"] != expected
+    for (ns, index, rule, location), n in groups.items():
+        service = re.sub(r"-\d{4}\.\d{2}\.\d{2}$", "", index)
+        if rule in ("panic", "schema") or (n >= 5 and n * 100 >= totals[ns, index]):
+            findings += finding(env, ns, service, rule, n, location)
     return stats, findings
 
 
@@ -121,11 +161,11 @@ def clickhouse(env, c):
         return dict(status="missing-log-table", connected=True), []
     cols = request(c, "/", b"SELECT name FROM system.columns WHERE database='logs' AND table='events' FORMAT JSON")
     fields = {x["name"] for x in cols["data"]}
-    if not {"timestamp", "namespace", "service", "message"} <= fields:
+    if not {"timestamp", "namespace", "app", "level"} <= fields:
         return dict(status="unmapped-log-schema", connected=True), []
-    sql = b"""SELECT namespace,service,count() AS n,countIf(match(message, '(?i)error|fatal|panic')) AS errors
+    sql = b"""SELECT namespace,app AS service,count() AS n,countIf(upper(level) IN ('ERROR','FATAL','PANIC')) AS errors
         FROM logs.events WHERE timestamp >= now() - INTERVAL 5 MINUTE AND timestamp < now()
-        GROUP BY namespace,service LIMIT 1000 FORMAT JSON"""
+        GROUP BY namespace,app LIMIT 1000 FORMAT JSON"""
     rows = request(c, "/", sql)["data"]
     findings = []
     for row in rows:
@@ -144,19 +184,20 @@ def kubernetes(env, c):
             json.dump(c, f)
 
         def kube(*args):
-            p = subprocess.run(["kubectl", "--kubeconfig", path, "--cache-dir", d, "--request-timeout=9s", *args],
-                               capture_output=True, timeout=15)
+            p = subprocess.run(["kubectl", "--kubeconfig", path, "--cache-dir", d, "--request-timeout=16s", *args],
+                               capture_output=True, timeout=19)
             if p.returncode:
                 raise PermissionError() if b"forbidden" in p.stderr.lower() else RuntimeError()
             return p.stdout
 
         try:
-            pods = json.loads(kube("get", "pods", "-A" if env == "bi" else "-n", *([] if env == "bi" else [ns]), "-o", "json"))["items"]
             coverage = "*" if env == "bi" else ns
+            pod_path = "/api/v1/" + ("" if coverage == "*" else "namespaces/" + ns + "/") + "pods"
+            pods = json.loads(kube("get", "--raw", pod_path))["items"]
         except PermissionError:
             if env != "bi":
                 raise
-            pods = json.loads(kube("get", "pods", "-n", ns, "-o", "json"))["items"]
+            pods = json.loads(kube("get", "--raw", "/api/v1/namespaces/" + ns + "/pods"))["items"]
             coverage = ns
         stats = dict(pods=len(pods), coverage=coverage, logStreams=0, failedStreams=0, lines=0, errors=0)
         try:
@@ -165,7 +206,7 @@ def kubernetes(env, c):
             stats["metrics"] = len(metrics)
             stats["cpuMemorySamples"] = sum(1 for m in metrics for v in m.get("containers", [])
                                              if all(k in v["usage"] for k in ("cpu", "memory")))
-        except (PermissionError, RuntimeError) as e:
+        except (PermissionError, RuntimeError, subprocess.TimeoutExpired) as e:
             stats["metrics"] = "forbidden" if isinstance(e, PermissionError) else "unavailable"
         findings, streams = [], []
         for p in pods:
@@ -185,7 +226,8 @@ def kubernetes(env, c):
         def stream(t):
             namespace, pod, container, service = t
             try:
-                text = kube("logs", "-n", namespace, pod, "-c", container, "--since=5m", "--limit-bytes=524288").decode(errors="replace")
+                query = urllib.parse.urlencode(dict(container=container, sinceSeconds=300, limitBytes=524288))
+                text = kube("get", "--raw", "/api/v1/namespaces/" + namespace + "/pods/" + pod + "/log?" + query).decode(errors="replace")
                 cases = [classify(x) for x in text.splitlines()]
                 n = sum(1 for x in cases if x != "unclassified")
                 found = []
