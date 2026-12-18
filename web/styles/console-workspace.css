@@ -28,26 +28,41 @@
 .cc-app .run-detail-status .chip { font-weight: 600; padding: 4px 10px; }
 
 .cc-app .run-summary {
-  display: grid; grid-template-columns: 1.04fr 1.14fr .83fr; gap: 0;
-  margin-bottom: 32px; background: var(--run-surface); overflow: hidden;
+  display: grid; grid-template-columns: 1.3fr 1.1fr .8fr;
+  margin-bottom: 16px; background: var(--run-surface); overflow: hidden;
   border: 1px solid var(--run-line); border-radius: var(--ds-rad-card);
 }
-.cc-app .run-summary > section { min-width: 0; padding: clamp(14px, 2vw, 22px); overflow-wrap: anywhere; }
+.cc-app .run-summary > section {
+  min-width: 0; padding: 12px 16px; overflow-wrap: anywhere;
+  font-size: var(--fs-small); line-height: 1.55; font-weight: 400;
+}
 .cc-app .run-summary > section + section { border-inline-start: 1px solid var(--run-line); }
-.cc-app .run-summary h2 { margin: 0 0 8px; font-size: var(--fs-small); font-weight: 550; color: var(--text-2); }
-.cc-app .run-summary > section > p { margin: 0; font-size: 16px; line-height: 1.45; font-weight: 620; }
+.cc-app .run-summary > section > h2 { margin: 0 0 5px; font-size: var(--fs-small); font-weight: 600; color: var(--text-2); }
+.cc-app .run-summary :is(section, details) > p { margin: 0; white-space: pre-wrap; }
+.cc-app .run-summary .chat-md { font: inherit; }
+.cc-app .run-summary .chat-md :is(h1,h2,h3,h4,h5,h6) { font-size: 1em; font-weight: 600; line-height: inherit; margin: 6px 0 3px; }
+.cc-app .run-summary .chat-md > :first-child { margin-top: 0; }
+.cc-app .run-summary .chat-md > :last-child { margin-bottom: 0; }
+.cc-app .run-summary .chat-md p { margin: 0 0 4px; }
+.cc-app .run-summary .chat-md :is(pre, code) { white-space: pre-wrap; overflow-wrap: anywhere; }
+.cc-app .run-summary .chat-md :is(img, figure) { max-width: 100%; }
+.cc-app .run-summary-more { min-width: 0; }
+.cc-app .run-summary-more > summary { cursor: pointer; list-style: none; }
+.cc-app .run-summary-more > summary::-webkit-details-marker { display: none; }
+.cc-app .run-summary-preview { display: block; }
+.cc-app .run-summary-expand, .cc-app .run-summary-collapse { color: var(--ds-link); line-height: 2; }
+.cc-app .run-summary-more[open] .run-summary-preview,
+.cc-app .run-summary-more[open] .run-summary-expand,
+.cc-app .run-summary-more:not([open]) .run-summary-collapse { display: none; }
 .cc-app .run-summary-result[data-run-result="failed"] { background: color-mix(in srgb, var(--danger) 5%, var(--run-surface)); }
 .cc-app .run-summary-result[data-run-result="failed"] h2 { color: var(--danger); }
 .cc-app .run-summary-result[data-run-result="converged"] { background: color-mix(in srgb, var(--ok) 5%, var(--run-surface)); }
-.cc-app .run-summary-action .chat-md { font-size: var(--fs-small); line-height: 1.6; }
-.cc-app .run-summary-action .chat-md > p { margin: 0; }
-.cc-app .run-summary-action > .run-output { margin-top: 8px; }
 .cc-app .run-delivery-receipts { display: grid; gap: 5px; list-style: none; padding: 0; margin: 10px 0 0; }
 .cc-app .run-delivery-receipts li { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 9px; }
 .cc-app .run-delivery-followup { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
 .cc-app .run-summary-links { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
-.cc-app .run-summary-links:not(:empty) { margin-top: 9px; }
-.cc-app .run-summary-links > .faint { flex-basis: 100%; }
+.cc-app .run-summary-links:not(:empty) { margin-top: 6px; }
+.cc-app .run-summary-links > .faint { min-width: 0; font-size: var(--fs-micro); }
 .cc-app .run-incident-message { margin-block: 6px; color: var(--text-2); font-size: var(--fs-small); line-height: 1.45; white-space: pre-wrap; }
 
 .cc-app .run-flow-heading { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 5px 12px; margin-bottom: 13px; }
@@ -131,7 +146,8 @@
 .cc-app .run-menu [data-wf-run-menu-pop] > * { justify-content: flex-start; border: 0; border-radius: var(--rad-sm); background: transparent; }
 .cc-app .run-menu [data-wf-run-menu-pop] > :hover { background: var(--panel-2); }
 @media (max-width: 850px) {
-  .cc-app .run-summary { grid-template-columns: minmax(0,1fr); margin-bottom: 24px; }
+  .cc-app .run-summary { grid-template-columns: minmax(0,1fr); }
+  .cc-app .run-summary > section { padding: 10px 12px; }
   .cc-app .run-summary > section + section { border-inline-start: 0; border-block-start: 1px solid var(--run-line); }
   .cc-app .run-summary-result { grid-row: 2; }
 }
