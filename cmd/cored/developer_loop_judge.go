@@ -14,11 +14,12 @@ import (
 
 const developerLoopJudge = "core-development-judge"
 
-func judgeDeveloperLoop(repo repository.Repository, judge connectors.OpsConnector) func(context.Context, string, json.RawMessage) (json.RawMessage, error) {
+func judgeDeveloperLoop(repo repository.Repository, judge connectors.OpsConnector, _ builtinDeps) func(context.Context, string, json.RawMessage) (json.RawMessage, error) {
 	return func(ctx context.Context, op string, raw json.RawMessage) (json.RawMessage, error) {
 		var req struct {
 			Run, ReplayOf int64
 			Repository    string
+			Kind          string `json:"kind"` // 节点声明 params 摊平后的顶层词形（bridge 同款）
 			Trigger       struct{ Type, Source, Involved string }
 		}
 		if err := json.Unmarshal(raw, &req); err != nil {
@@ -26,6 +27,15 @@ func judgeDeveloperLoop(repo repository.Repository, judge connectors.OpsConnecto
 		}
 		if req.Run <= 0 {
 			return nil, fmt.Errorf("工作流判断缺少运行编号")
+		}
+		// #516 self-update 判定分支：节点 params.kind=self-update 声明进入（声明驱动，零
+		// 工作流名硬编码）。判据=共享读面 opsSelfUpgradeState（节点 params 覆写优先——
+		// repo/bin 测试可注入；缺席=env/装配缺省）：
+		//   upgrade = 线上二进制落后远端基线（含线上二进制不可读的诚实落后口径，#372 同词形）；
+		//   current = 已对齐或基线不可读（缺席不升级——零副作用直达 Reporting）；
+		//   close   = 判定分支内部错误兜底（诚实关闭并留因——对象 Analyzing 须声明 close 边）。
+		if req.Kind == selfUpdateKind {
+			return judgeSelfUpdate(raw)
 		}
 		candidate := ""
 		evidence := ""
