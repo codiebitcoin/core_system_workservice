@@ -164,3 +164,28 @@ test('noteDecisionDeadEnd：同锚同错超 2 次才上报 NeedsHuman，且同�
   clearDecisionDeadEnd(anchor);
   assert.equal(noteDecisionDeadEnd(ctx, anchor, 'draft: 草稿不存在'), false, '清计数后重新起算');
 });
+
+test('JSON、内联 YAML 和有正文的提案只切换 spec.status，保留其他内容', async () => {
+  for (const text of [
+    '{"metadata":{"status":"approved"},"spec":{"title":"账号申请","status": "submitted","landing":{"status":"draft"}}}',
+    "spec: {title: 审批, status: 'submitted'} # note\n",
+    '---\r\nspec:\r\n  status: "submitted" # 保留\r\n---\r\n# 状态\n  status: submitted\n',
+  ]) {
+    assert.equal(proposalStatusOf(text), 'submitted');
+    for (const [decision, state] of [['approve','approved'],['reject','rejected']]) {
+      let payload;
+      const ctx = { api: {
+        object: async () => ({ok:true, data:{content:text, resourceVersion:2}}),
+        apply: async body => { payload=body;return {ok:true}; },
+      }};
+      assert.equal((await applyDecisionDirect(ctx,{scope:'lab',name:'sample'},decision)).ok,true);
+      assert.equal(payload.content,text.replace('submitted',state));
+      assert.equal(payload.resourceVersion,2);
+      assert.equal(payload.decisionFallback,true);
+      assert.equal(payload.scope,'lab');
+    }
+  }
+  for(const text of ['spec: {status: submitted, status: draft}', 'spec: {details: {status: submitted}}', 'metadata: {status: submitted}']) {
+    assert.equal(flipProposalStatus(text,'submitted','approved'),null);
+  }
+});

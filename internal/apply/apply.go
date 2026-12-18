@@ -21,6 +21,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheduler"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/yamldoc"
 )
 
 // 拒绝哨兵（读面/桥按此映射状态码；存储层哨兵原样透传）。
@@ -300,6 +301,20 @@ func (e *Engine) ApplyDraft(ctx context.Context, kind, scope, name string, opt O
 	}
 	// 稿即写者输入：内容=草稿正文，期望版本=写入所基于的文档面版本。
 	o := &repository.Object{Kind: kind, Scope: scope, Name: name, ResourceVersion: d.BaseRV, Content: d.Content}
+
+	// A proposal decision must also transition a submitted draft. Do not
+	// change generic drafts, where approval just publishes the edited content.
+	if kind == "Proposal" && opt.ReasonRef == opt.FieldManager+":"+name && (opt.FieldManager == "console:approve" || opt.FieldManager == "console:reject") {
+		want := "approved"
+		if opt.FieldManager == "console:reject" {
+			want = "rejected"
+		}
+		updated, ok := yamldoc.FlipSpecStatus(o.Content, "submitted", want)
+		if !ok {
+			return nil, fmt.Errorf("%w: 请核对草稿的 spec.status，只有 submitted 可以判定", ErrDraftChanged)
+		}
+		o.Content = updated
+	}
 
 	o, opt, trigLabels, err := prepareTriggerMetadata(o, opt)
 	if err != nil {

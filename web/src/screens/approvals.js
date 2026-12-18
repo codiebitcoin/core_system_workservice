@@ -20,7 +20,8 @@ import { chip, chipGo, kv, emptyBox, screenHead, kindBadge, docRoute, involvedRo
 import { diffLines, renderDiff, diffStats } from '../render/diff.js';
 import { t as tr } from '../core/i18n.js';
 import { copyLinkBtn } from '../core/trace.js';
-import { priorityNoteHtml, aggregateBy, aggregateGroupHtml } from '../core/ux11.js';
+import { parseDocument, isScalar, isMap } from 'yaml';
+import { aggregateBy, aggregateGroupHtml } from '../core/ux11.js';
 import {
   questionState, questionCount, loadPendingQuestions, loadConnectorQuestions, mergeQuestionRows,
   agentQuestionsPanelHtml, bindQuestionActions,
@@ -1022,22 +1023,30 @@ export function isDeadDraftResult(r) {
   return !!r && !r.ok && (Number(r.status) === 404 || String(r.error || '').includes('草稿不存在'));
 }
 
-/** Proposal spec.status 机械翻转（与后端 proposal.FlipStatus 同形——行锚定缩进+status:+词，
- * 不碰散文/注释；零命中=null 诚实失败，不编造判定形态）。 */
-export function flipProposalStatus(content, from, to) {
-  if (!content || from === to) return null;
-  const reEsc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp('^([ \\t]+status:[ \\t]*)' + reEsc(from) + '([ \\t]*)$', 'm');
-  const out = String(content).replace(re, (m, a, b) => a + to + b);
-  return out === content ? null : out;
+// Resolve the path, then replace only the scalar's source span. Parsing and
+// re-serializing the whole object would change comments, JSON and Markdown.
+function statusField(content) {
+  if (typeof content !== 'string' || !content) return null;
+  const fenced = /^(?:[ \t]*(?:#[^\n]*)?\r?\n)*[ \t]*---[ \t]*\r?\n([\s\S]*?)^[ \t]*---[ \t]*\r?$/m;
+  const match = fenced.exec(content);
+  const source = match?.index === 0 ? match[1] : content;
+  const offset = content.indexOf(source);
+  const doc = parseDocument(source, { schema: 'core', logLevel: 'silent' });
+  if (doc.errors.length || !isMap(doc.contents) || !isMap(doc.get('spec', true))) return null;
+  const node = doc.getIn(['spec', 'status'], true);
+  if (!isScalar(node) || typeof node.value !== 'string' || node.anchor || !node.range) return null;
+  return { value: node.value, start: offset + node.range[0], end: offset + node.range[1] };
 }
-
-/** Proposal 正文 spec.status 现读（行锚定=与 flipProposalStatus 同源；零命中=空串诚实缺席，
- * 不把散文/注释里的 status: 谎称提案状态）。 */
+export function flipProposalStatus(content, from, to) {
+  if (from === to || !['approved', 'rejected'].includes(to)) return null;
+  const field = statusField(content);
+  if (!field || field.value !== from) return null;
+  const quote = ['"', "'"].includes(content[field.start]) ? content[field.start] : '';
+  const out = content.slice(0, field.start) + quote + to + quote + content.slice(field.end);
+  return proposalStatusOf(out) === to ? out : null;
+}
 export function proposalStatusOf(content) {
-  if (!content) return '';
-  const m = /^[ \t]+status:[ \t]*([A-Za-z][A-Za-z0-9_-]*)[ \t]*$/m.exec(String(content));
-  return m ? String(m[1]) : '';
+  return statusField(content)?.value || '';
 }
 
 /** Proposal 判定终态（闭合集的子集——submitted/draft 不是已决；status 缺席=非已决）。 */
@@ -1072,8 +1081,10 @@ export async function applyDecisionDirect(ctx, target, decision) {
       error: tr('提案已判定为 ') + status + tr('（终态）——不能反向判定为 ') + want + tr('，拒绝盲写') };
   }
   const flipped = flipProposalStatus(content, 'submitted', want);
-  if (flipped == null) {
-    return { ok: false, error: tr('对象现值 spec.status 非 submitted（或形态漂移）——拒绝盲写') };
+  if (flipped == null || rv <= 0) {
+    return { ok: false, invalid: true, error: status && status !== 'submitted'
+      ? tr('当前提案状态为 ') + status + tr('，仅可判定待审提案，拒绝盲写')
+      : tr('无法确认提案状态或版本，请检查对象原文，拒绝盲写') };
   }
   return ctx.api.apply({
     kind, scope, name, content: flipped, resourceVersion: rv,
@@ -1530,9 +1541,9 @@ export async function proposalDecisionApply(ctx, p, decision) {
   if (!r || !r.ok) {
     const err = String((r && (r.error || r.status)) || tr('网络'));
     // 已决异词=终态冲突（不可重试）——不喂死路计数，避免误转 NeedsHuman 风暴。
-    if (!(r && r.terminal)) noteDecisionDeadEnd(ctx, anchor, err);
+    if (!r?.terminal && !r?.invalid) noteDecisionDeadEnd(ctx, anchor, err);
     toast(esc(tr('提案判定失败（') + err + tr('）——') +
-      ((r && r.terminal) ? tr('终态不翻转。') : tr('提案状态未翻转，可重试。'))), 'error');
+      (r?.terminal ? tr('终态不翻转。') : r?.invalid ? tr('请刷新提案后核对。') : tr('提案状态未翻转，可重试。'))), 'error');
     return false;
   }
   clearDecisionDeadEnd(anchor); // 判定入库（含幂等 noop）即清同错计数
@@ -2409,7 +2420,6 @@ function approvalsScreen(el, ctx) {
         esc(tr('批准后申请生效，驳回后不生效。')) + '</span>') +
     '</div>';
   const approvalPanel = banner + (selIt ? domainBanner +
-    priorityNoteHtml('approvals') +
     '<div class="ap-grid">' +
       '<div class="ap-list" data-ap-list>' + rows + '</div>' +
       '<div class="ap-read" data-ap-read>' + detail + '</div>' +

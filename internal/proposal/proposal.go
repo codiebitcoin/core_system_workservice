@@ -5,7 +5,7 @@
 //
 // 三件事（零新写路径零旁路——全部写动作走 apply.Engine 同一三步闸门）：
 //   - Parse/FlipStatus：Proposal 对象 yaml 的宽松解析与状态翻转（读面不放大声明形变——写路径
-//     scheme 校验是形态权威；FlipStatus=spec.status 行的机械翻转，供引擎自写 auto-approve 用）。
+//     scheme 校验是形态权威；FlipStatus=仅修改 spec.status 标量，供引擎自写 auto-approve 用）。
 //   - Watcher：DocApplied×Proposal 订阅（flowbind.Materializer 热路径同款范式）——
 //     status=submitted ∧ 高危（priority 不在 AutoApprove 清单）→ 自产 ApprovalNeeded（source=core，
 //     dedupKey=proposal:<obj>，route notification/* 送达+审批屏待审区随行）；
@@ -22,9 +22,6 @@
 package proposal
 
 import (
-	"bytes"
-	"regexp"
-
 	"gopkg.in/yaml.v3"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/yamldoc"
@@ -108,16 +105,7 @@ func Parse(content []byte) (Spec, bool) {
 	return s, true
 }
 
-// FlipStatus 对象原文的 spec.status 机械翻转（行锚定=缩进+status:+from 精确词——不碰散文/注释；
-// 零命中=ok=false：形态漂移交 stderr/审计，不静默谎称成功）。
+// FlipStatus edits only the actual spec.status, preserving the wire format.
 func FlipStatus(content []byte, from, to string) ([]byte, bool) {
-	if from == to || len(content) == 0 {
-		return nil, false
-	}
-	re := regexp.MustCompile(`(?m)^(\s+status:\s*)` + regexp.QuoteMeta(from) + `(\s*)$`)
-	out := re.ReplaceAll(content, []byte("${1}"+to+"${2}"))
-	if bytes.Equal(out, content) {
-		return nil, false
-	}
-	return out, true
+	return yamldoc.FlipSpecStatus(content, from, to)
 }
