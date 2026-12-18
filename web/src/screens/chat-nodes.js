@@ -154,6 +154,9 @@ export function normalizeTurnReason(raw) {
 /** turn/end → 汇总形态 {word, duration, hint, cls}（上游 TurnProcessNodeView）。 */
 export function turnTailOf(reason, durationMs) {
   const r = normalizeTurnReason(reason);
+  if (r === 'unexecuted_tool_call') {
+    return { word: tr('工具调用未执行'), duration: '', hint: tr('模型没有给出有效答复，请重试。'), cls: 'failed' };
+  }
   if (r === 'interrupted' || r === 'aborted' || r === 'disposed' || r === 'cancelled' || r === 'canceled') {
     return { word: tr('已结束'), duration: '', hint: '', cls: 'stopped' };
   }
@@ -433,6 +436,8 @@ export function mapTranscript(events) {
   const order = [];
   const rows = Array.isArray(events) ? [...events] : [];
   rows.sort((a, b) => (Number(a && a.seq) || 0) - (Number(b && b.seq) || 0));
+  // Older caches and external transcripts may predate the server-side guard.
+  let unexecuted = false;
   const turnStarts = new Map(); // turn → time（D3 用时）
   let emittedSinceTurnStart = 0; // 轮首判别：turn/start 后尚未出节点→该注入词=轮触发
   let lastBoundaryTurnStart = false; // 最近边界词=turn/start 且其后零出账（无 turn/start 证据≠轮触发）
@@ -443,6 +448,7 @@ export function mapTranscript(events) {
     const seq = Number(ev.seq) || 0;
     const time = Number(ev.time) || 0;
     if (type === 'turn/start') {
+      unexecuted = false;
       turnStarts.set(Number(data.turn) || 0, time);
       emittedSinceTurnStart = 0;
       lastBoundaryTurnStart = true;
@@ -471,6 +477,10 @@ export function mapTranscript(events) {
       lastBoundaryTurnStart = false;
     } else if (type === 'assistant/message') {
       const b = blocksOf(data.content);
+      if (/<\s*\/?\s*[|｜]\s*[|｜]\s*DSML\s*[|｜]\s*[|｜]\s*(?:(?:tool_|function_)?calls?|invoke|parameter)\b/i.test(b.text)) {
+        unexecuted = true;
+        continue;
+      }
       for (const tc of b.toolCalls) order.push(tc.id);
       // 工具轮次（只有 tool-call、无 text/reasoning）不生成助手节点——工具本身渲染
       if (!b.text && !b.reasoning && b.toolCalls.length) { emittedSinceTurnStart += 1; lastBoundaryTurnStart = false; continue; }
@@ -508,7 +518,10 @@ export function mapTranscript(events) {
     } else if (type === 'turn/end') {
       const turn = Number(data.turn) || 0;
       const startedAt = turnStarts.get(turn) || 0;
-      nodes.push({ kind: 'turntail', seq, time, reason: normalizeTurnReason(data.reason), durationMs: startedAt ? Math.max(0, time - startedAt) : 0 });
+      const reason = unexecuted || data.code === 'unexecuted_tool_call'
+        ? 'unexecuted_tool_call' : normalizeTurnReason(data.reason);
+      nodes.push({ kind: 'turntail', seq, time, reason, durationMs: startedAt ? Math.max(0, time - startedAt) : 0 });
+      unexecuted = false;
       emittedSinceTurnStart = 0;
       lastBoundaryTurnStart = false;
     } else if (type === 'todo/write') {

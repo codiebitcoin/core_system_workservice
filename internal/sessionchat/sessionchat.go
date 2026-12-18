@@ -515,6 +515,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 		s.mu.Lock()
 		sess := s.sessionForRequest(r)
 		var out Session
+		var overlap int
 		if sess != nil {
 			out = *sess
 			var first int
@@ -524,13 +525,19 @@ func (s *Service) Register(mux *http.ServeMux) {
 			if since != 0 {
 				first = sort.Search(len(sess.Events), func(i int) bool { return sess.Events[i].Seq > since })
 			}
-			out.Events = append([]Event(nil), sess.Events[first:]...)
+			// Include the preceding assistant message when a cursor splits a legacy turn.
+			if first > 0 && first < len(sess.Events) && sess.Events[first].Type == "turn/end" {
+				overlap = 1
+			}
+			out.Events = append([]Event(nil), sess.Events[first-overlap:]...)
 		}
 		s.mu.Unlock()
 		if sess == nil {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "会话不存在"})
 			return
 		}
+		projectReplies(out.Events)
+		out.Events = out.Events[overlap:]
 		res := map[string]any{"sessionId": out.ID, "title": out.Title,
 			"target": out.Target, "prefill": out.Prefill, // #419 预装配形态随会话读面
 			"draft": out.Draft, "workflowAuthoring": out.Workflow, // #423 对象草稿指针随会话读面（对话→对象留痕）
@@ -971,7 +978,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 		s.mu.Lock()
 		if llmErr != nil {
 			s.appendEvent(sess, "notice/error", map[string]any{"message": llmErr.Error()})
-			s.appendEvent(sess, "turn/end", map[string]any{"turn": turn, "reason": "error"})
+			s.appendEvent(sess, "turn/end", failedTurn(turn, llmErr))
 			s.save(sess)
 			s.mu.Unlock()
 			writeJSON(w, http.StatusBadGateway, map[string]any{"error": llmErr.Error(), "seq": userSeq})
@@ -1124,7 +1131,7 @@ func (s *Service) answerSession(ctx context.Context, sess *Session, rawCallID st
 	s.mu.Lock()
 	if llmErr != nil {
 		s.appendEvent(sess, "notice/error", map[string]any{"message": llmErr.Error()})
-		s.appendEvent(sess, "turn/end", map[string]any{"turn": turn, "reason": "error"})
+		s.appendEvent(sess, "turn/end", failedTurn(turn, llmErr))
 		s.save(sess)
 		res["seq"] = sess.Seq
 		res["resumeError"] = llmErr.Error()
@@ -1293,20 +1300,30 @@ func (s *Service) chatWith(ctx context.Context, cfg resolvedCfg, knowledge, user
 	if t := strings.TrimSpace(knowledge); t != "" {
 		sys = sys + "\n\n" + t
 	}
-	return s.postChat(ctx, cfg, map[string]any{
-		"model": cfg.Model,
-		"messages": []map[string]string{
-			{"role": "system", "content": sys},
-			{"role": "user", "content": user},
-		},
-		"temperature": 0.3,
-	})
+	// This path is a text completion. Never parse model output into actions or
+	// resend the user turn through routing, task intake or document writes.
+	sys += "\n\n本轮仅支持文字答复，不能调用工具。请直接根据已有资料回答，缺少依据就说明，不得声称已执行操作。"
+	complete := func(instructions string) (string, error) {
+		return s.postChat(ctx, cfg, map[string]any{
+			"model": cfg.Model,
+			"messages": []map[string]string{
+				{"role": "system", "content": instructions},
+				{"role": "user", "content": user},
+			},
+			"temperature": 0.3,
+		})
+	}
+	reply, err := complete(sys)
+	if err != errUnexecutedCall || ctx.Err() != nil {
+		return reply, err
+	}
+	return complete(sys + "\n上一份回复请求了不可用的工具，调用没有执行。请重新用自然语言作答，勿输出调用标记或参数。")
 }
 
 // postChat OpenAI 兼容 POST /chat/completions（chat 与 genTitle 共用同一份传输/解析）。
 func (s *Service) postChat(ctx context.Context, cfg resolvedCfg, payload map[string]any) (string, error) {
 	if s.postChatHook != nil {
-		return s.postChatHook(ctx, cfg, payload)
+		return checkedReply(s.postChatHook(ctx, cfg, payload))
 	}
 	buf, _ := json.Marshal(payload)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cfg.BaseURL+"/chat/completions", bytes.NewReader(buf))
@@ -1335,20 +1352,12 @@ func (s *Service) postChat(ctx context.Context, cfg resolvedCfg, payload map[str
 		return "", fmt.Errorf("模型端点回 %d：%s", resp.StatusCode, clip(string(body), 200))
 	}
 	var out struct {
-		Choices []struct {
-			Message struct {
-				Content string `json:"content"`
-			} `json:"message"`
-		} `json:"choices"`
+		Choices []completionChoice `json:"choices"`
 	}
 	if err := json.Unmarshal(body, &out); err != nil || len(out.Choices) == 0 {
-		return "", fmt.Errorf("模型回包不可解析——%s", clip(string(body), 200))
+		return "", fmt.Errorf("模型回包不可解析")
 	}
-	text := strings.TrimSpace(out.Choices[0].Message.Content)
-	if text == "" {
-		return "", fmt.Errorf("模型回了空内容（可能是推理档 token 用尽）")
-	}
-	return text, nil
+	return out.Choices[0].reply()
 }
 
 /* ---------------------------------------------------------------- helper */

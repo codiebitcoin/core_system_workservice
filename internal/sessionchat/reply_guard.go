@@ -1,0 +1,98 @@
+package sessionchat
+
+import (
+	"encoding/json"
+	"errors"
+	"regexp"
+	"strings"
+)
+
+// The completion endpoint sends no tools. Model-generated markup is never
+// an instruction to the host, even when the named tool exists in another mode.
+var errUnexecutedCall = errors.New("模型返回了工具调用，当前对话未执行该调用，也未得到有效回复。请重试。")
+
+const unexecutedCall = "unexecuted_tool_call"
+
+var dsmlCall = regexp.MustCompile(`(?i)<\s*/?\s*[|｜]\s*[|｜]\s*DSML\s*[|｜]\s*[|｜]\s*(?:(?:tool_|function_)?calls?|invoke|parameter)\b`)
+
+func checkedReply(text string, err error) (string, error) {
+	if err != nil {
+		return "", err
+	}
+	if dsmlCall.MatchString(text) {
+		return "", errUnexecutedCall
+	}
+	return text, nil
+}
+
+func failedTurn(turn any, err error) map[string]any {
+	data := map[string]any{"turn": turn, "reason": "error"}
+	if errors.Is(err, errUnexecutedCall) {
+		data["code"] = unexecutedCall
+	}
+	return data
+}
+
+// Before validation was introduced a text completion could be persisted as
+// assistant/message + completed. Project that exact failure on reads only.
+// Preserve event IDs, audit data, cursor semantics and genuine tool events.
+func leakedReply(ev Event) bool {
+	if ev.Type != "assistant/message" {
+		return false
+	}
+	var text strings.Builder
+	add := func(block map[string]any) {
+		if block["type"] == "text" {
+			text.WriteString(StringOf(block["text"]))
+		}
+	}
+	switch blocks := ev.Data["content"].(type) {
+	case []map[string]any:
+		for _, block := range blocks {
+			add(block)
+		}
+	case []any: // Reloaded from JSON.
+		for _, raw := range blocks {
+			if block, ok := raw.(map[string]any); ok {
+				add(block)
+			}
+		}
+	}
+	return dsmlCall.MatchString(text.String())
+}
+
+func projectReplies(events []Event) {
+	for i := range events {
+		ev := &events[i]
+		if !leakedReply(*ev) {
+			continue
+		}
+		ev.Type = "notice/error"
+		ev.Data = map[string]any{"message": errUnexecutedCall.Error(), "code": unexecutedCall}
+		if i+1 < len(events) && events[i+1].Type == "turn/end" {
+			end := &events[i+1]
+			end.Data = failedTurn(end.Data["turn"], errUnexecutedCall)
+		}
+	}
+}
+
+type completionChoice struct {
+	FinishReason string `json:"finish_reason"`
+	Message      struct {
+		Content      string            `json:"content"`
+		ToolCalls    []json.RawMessage `json:"tool_calls"`
+		FunctionCall *json.RawMessage  `json:"function_call"`
+	} `json:"message"`
+}
+
+func (c completionChoice) reply() (string, error) {
+	if len(c.Message.ToolCalls) != 0 || c.Message.FunctionCall != nil ||
+		c.FinishReason == "tool_calls" || c.FinishReason == "function_call" {
+		return "", errUnexecutedCall
+	}
+	text := strings.TrimSpace(c.Message.Content)
+	if text == "" {
+		return "", errors.New("模型回了空内容（可能是推理档 token 用尽）")
+	}
+	return checkedReply(text, nil)
+}

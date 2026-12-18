@@ -58,6 +58,9 @@ func recentHistory(events []Event, m sessionpolicy.Memory, now time.Time) string
 		if e.Time < cutoff || e.Type != "user/message" && e.Type != "assistant/message" {
 			continue
 		}
+		if leakedReply(e) {
+			continue
+		}
 		if e.Type == "user/message" {
 			turns++
 		}

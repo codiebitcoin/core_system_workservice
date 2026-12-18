@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -166,8 +167,8 @@ func TestReferenceReplyUsesConversationTranscript(t *testing.T) {
 	svc := New("", nil, nil)
 	confidence := 0.93
 	svc.JudgeMode = func(_ context.Context, modes []string, text string) (ModeDecision, error) {
-		// install 模式（2026-12-17）加入内置五件——分类面全量形态。
-		if len(modes) != 5 || text != "JEV 文档链接" {
+		want := []string{ModeTalk, ModeDirect, ModeTask, ModeDocEdit, ModeInstall, ModeDebug}
+		if !slices.Equal(modes, want) || text != "JEV 文档链接" {
 			t.Fatalf("mode classification got %q for %q", modes, text)
 		}
 		return ModeDecision{Mode: ModeTalk, Source: "systemone", Confidence: &confidence}, nil

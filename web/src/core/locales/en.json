@@ -61,6 +61,8 @@
   "提示词": "Prompt",
   "撤销修改": "Reset changes",
   "文档结构": "Document structure",
+  "工具调用未执行": "Tool call did not run",
+  "模型没有给出有效答复，请重试。": "The model did not return a valid answer. Please try again.",
   "字段分组": "Field groups",
   "Scheme 编辑": "Edit Scheme",
   "Scheme 原文": "Scheme source",

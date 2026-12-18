@@ -386,16 +386,16 @@ func (s *Service) handleFileMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	reply, model, err := s.replyToFiles(r.Context(), &before, text, files)
 	s.mu.Lock()
-	reason := "completed"
+	end := map[string]any{"turn": turn, "reason": "completed"}
 	if err != nil {
-		reason = "error"
+		end = failedTurn(turn, err)
 		s.appendEvent(sess, "notice/error", map[string]any{"message": err.Error()})
 	} else {
 		s.appendEvent(sess, "assistant/message", map[string]any{
 			"content": []map[string]any{{"type": "text", "text": reply}}, "model": model, "provider": s.Provider,
 		})
 	}
-	s.appendEvent(sess, "turn/end", map[string]any{"turn": turn, "reason": reason})
+	s.appendEvent(sess, "turn/end", end)
 	s.save(sess)
 	seq := sess.Seq
 	s.mu.Unlock()
