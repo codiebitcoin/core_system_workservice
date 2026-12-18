@@ -143,7 +143,38 @@ func registerManualRunRoute(d *deps, mux *http.ServeMux) {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "文档库未挂载——无法校验 workflow 是否存在"})
 			return
 		}
-		if _, err := d.objects.Get(r.Context(), "Workflow", scope, name); err != nil {
+		// Global retains precedence. A scoped workflow visible in the definition
+		// list may also be started when its name resolves unambiguously.
+		_, lookupErr := d.objects.Get(r.Context(), "Workflow", scope, name)
+		if req.ReplayRun == 0 && errors.Is(lookupErr, repository.ErrNotFound) {
+			rows, listErr := d.objects.List(r.Context(), "Workflow", "")
+			if listErr != nil {
+				writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "无法查询工作流作用域"})
+				return
+			}
+			for _, row := range rows {
+				if row == nil || row.Name != name || row.Scope == "" {
+					continue
+				}
+				if scope != "global" && scope != row.Scope {
+					writeJSON(w, http.StatusConflict, map[string]any{"error": "多个作用域存在同名工作流"})
+					return
+				}
+				scope = row.Scope
+			}
+			if scope != "global" && d.o != nil && d.o.perm != nil {
+				sub := subjectFrom(r, nil)
+				sub.Workflow = ""
+				if err := d.o.perm.Check(*sub, scope, "call", permission.ByRole); err != nil {
+					writeJSON(w, http.StatusForbidden, map[string]any{"error": "工作流作用域没有调用权限"})
+					return
+				}
+			}
+			if scope != "global" {
+				_, lookupErr = d.objects.Get(r.Context(), "Workflow", scope, name)
+			}
+		}
+		if err := lookupErr; err != nil {
 			if errors.Is(err, repository.ErrNotFound) && req.ReplayRun > 0 && scope == "global" && workflow.IsBuiltin(name) {
 				// Built-in workflows can be replayed without a stored override.
 			} else if errors.Is(err, repository.ErrNotFound) {
@@ -167,7 +198,7 @@ func registerManualRunRoute(d *deps, mux *http.ServeMux) {
 			dedup = "manual:" + name + ":" + fmt.Sprint(now.UnixNano())
 		}
 		if inv == "" {
-			inv = "Workflow/global/" + name
+			inv = "Workflow/" + scope + "/" + name
 		}
 		note := strings.TrimSpace(req.Reason)
 		if note == "" {
@@ -179,6 +210,9 @@ func registerManualRunRoute(d *deps, mux *http.ServeMux) {
 			At: now, ReceivedAt: now,
 			Route: "workflows/" + name, For: "manual",
 			Note: note,
+		}
+		if scope != "global" {
+			rec.ReplayWorkflowScope = scope
 		}
 		if req.ReplayRun > 0 {
 			rec.Type = defaultStr(original.Type, "ManualRun")

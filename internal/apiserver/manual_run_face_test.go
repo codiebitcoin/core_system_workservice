@@ -242,3 +242,34 @@ func TestWorkflowRecoveryEvidenceIsSparse(t *testing.T) {
 		t.Fatalf("unexpected failure evidence: %v", item)
 	}
 }
+
+func TestManualRunScopedWorkflow(t *testing.T) {
+	sch := testSchemeRaw(t, wfFaceFixture)
+	repo, err := repository.NewGit(t.TempDir(), sch, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = repo.Close() })
+	const name, scope = "monitor-replay", "stand-developer-system"
+	obj := repository.Object{Kind: "Workflow", Name: name, Scope: scope,
+		Content: []byte(wfObjectYaml(name, scope, nil, []string{"Idle", "Reporting"}, ""))}
+	if _, _, err := repo.Write(t.Context(), &obj, "seed", ""); err != nil {
+		t.Fatal(err)
+	}
+	face := &fakeManualRun{out: workflow.StartOutcome{Accepted: true, RunID: 10}}
+	server := httptest.NewServer(New(sch, repo, fakeWriteApplier{}, nil, fakeTriggers{}, nil, nil, nil, nil, WithManualRun(face)))
+	defer server.Close()
+	url := server.URL + "/v1/workflows/" + name + "/runs"
+	code, body := postManualRun(t, url, "{}")
+	if code != http.StatusAccepted || face.rec.Involved != "Workflow/"+scope+"/"+name || face.rec.ReplayWorkflowScope != scope {
+		t.Fatalf("scoped manual: %d %v %+v", code, body, face.rec)
+	}
+	obj.Scope = "another-system"
+	obj.Content = []byte(wfObjectYaml(name, obj.Scope, nil, []string{"Idle", "Reporting"}, ""))
+	if _, _, err = repo.Write(t.Context(), &obj, "seed", ""); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ = postManualRun(t, url, "{}"); code != http.StatusConflict || face.calls != 1 {
+		t.Fatalf("ambiguous start: %d", code)
+	}
+}
