@@ -283,3 +283,12 @@ func TestTriggersResolve(t *testing.T) {
 		t.Fatalf("缺 --type 应 exit=2 且提示：exit=%d stderr=%s", code, errOut)
 	}
 }
+
+func TestOfflineCLIVersion(t *testing.T) {
+	t.Setenv("CORED_ADDR", "")
+	t.Setenv("HOME", t.TempDir())
+	code, out, errOut := runCLI(t, "--version")
+	if code != 0 || out != "corectl "+cliVersion+"\n" || errOut != "" {
+		t.Fatalf("unexpected version response: code=%d stdout=%q stderr=%q", code, out, errOut)
+	}
+}

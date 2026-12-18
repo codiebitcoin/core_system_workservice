@@ -35,6 +35,7 @@ RUN set -eux; \
     CGO_ENABLED=0 go build -buildvcs=false -trimpath \
       -ldflags "-s -w -X main.buildVersion=${BUILD_VERSION} -X main.buildCommit=${BUILD_COMMIT} -X main.buildTime=${BUILD_TIME}" \
       -o /out/cored ./cmd/cored; \
+    CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags "-s -w -X main.cliVersion=${BUILD_VERSION:-dev}" -o /out/corectl ./cmd/corectl; \
     CGO_ENABLED=0 go build -buildvcs=false -trimpath -o /out/nodeexecute-ops ./cmd/nodeexecute-ops
 
 FROM docker.io/library/golang:1.26-bookworm AS ldap-cli
@@ -54,6 +55,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends git ca-certific
 # 这里先把目录 chown 给运行用户，clean machine 上页面装完 cored 才能写库/写 scheme。
 RUN mkdir -p /data/docs /data/ops /data/scheme && chown -R cored:cored /data
 COPY --from=build /out/cored /usr/local/bin/cored
+COPY --from=build /out/corectl /usr/local/bin/corectl
 COPY --from=build /out/nodeexecute-ops /usr/local/bin/nodeexecute-ops
 COPY --from=ldap-cli /out/ldap-cli /usr/local/bin/ldap-cli
 COPY connectors/projecttask/delivery.py /opt/cored/projecttask/delivery.py

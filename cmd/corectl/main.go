@@ -19,7 +19,8 @@ import (
 	"time"
 )
 
-const cliVersion = "0.1.0"
+// Release builds inject web/package.json's version with -X main.cliVersion.
+var cliVersion = "dev"
 
 // stringList 可重复 flag（--role/--group）。
 type stringList []string
@@ -47,6 +48,10 @@ type app struct {
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
 func run(args []string, out, errOut io.Writer) int {
+	if len(args) == 1 && args[0] == "--version" {
+		fmt.Fprintln(out, "corectl", cliVersion)
+		return 0
+	}
 	gs := flag.NewFlagSet("corectl", flag.ContinueOnError)
 	gs.SetOutput(errOut)
 	server := gs.String("server", defaultServer(), "cored 地址（缺省读 CORED_ADDR / ~/.dsh/cored.addr）")
@@ -162,6 +167,7 @@ func usage(w io.Writer) {
   task cancel <scope>/<name>           发 TaskCancelRequested（调度器每轮扫描迁移 canceled）
 
 其他：
+  --version                            仅查看本地 CLI 版本，无需连接 cored
   version                              CLI + cored 版本
 `)
 }
