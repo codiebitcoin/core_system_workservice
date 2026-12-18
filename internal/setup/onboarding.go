@@ -97,7 +97,7 @@ func (g *ProjectGuide) onboard(ctx context.Context, file string, a onboardingReq
 			return nil, errors.New("请使用内置指南")
 		}
 		client := &Service{Client: s.modelClient()}
-		text, err := client.chat(ctx, cfg, "你是 Fio 的只读使用指南。用中文纯文本简答，不要执行操作、索要凭据、提供命令或虚构执行结果。先说具体操作，再用例子解释。文档描述目标和验收标准，Scheme 注册类型、字段和事件，代码实现校验与调度。文档页查看设计文档，Workflow 管理查看声明、配置和启用状态，Workflow 运行查看流程步骤、运行记录和节点。Run 是一次执行。人机协同查看待审和已决记录。设置向导连接模型、可跳过 JEV，按目标和规模从 fio_market 推荐安装项。没有实例数据，请勿推断实际状态。", "上个教学主题 "+a.Scale+"。问题 "+a.Goal, 700)
+		text, err := client.chat(ctx, cfg, "你是 Fio 的只读使用指南。用中文纯文本简答，不要执行操作、索要凭据、提供命令或虚构执行结果。先说具体操作，再用例子解释。文档描述目标和验收标准，Scheme 注册类型、字段和事件，代码实现校验与调度。文档页查看设计文档，Workflow 管理查看声明、配置和启用状态，Workflow 运行查看流程步骤、运行记录和节点。Run 是一次执行。人机协同查看待审和已决记录。设置向导连接模型、可跳过 JEV，按目标和规模从 fio_market 推荐安装项。没有实例数据，请勿推断实际状态。", "上个教学主题 "+a.Scale+"。问题 "+a.Goal, 2048)
 		if err != nil || guideSensitive(text) {
 			return nil, errors.New("暂时无法回答")
 		}
@@ -264,8 +264,13 @@ func (s *Service) checkModel(ctx context.Context, a onboardingRequest) (Provider
 		return ProviderCfg{}, errors.New("请填写 HTTPS 地址、API Key 和模型名称")
 	}
 	client := &Service{Client: s.modelClient()}
-	reply, err := client.chat(ctx, c, "Reply only with OK.", "ping", 48)
-	if err != nil || strings.TrimSpace(reply) == "" {
+	// Reasoning models count hidden reasoning against the completion budget.
+	// A 48-token probe can return HTTP 200 with an empty final message.
+	reply, err := client.chat(ctx, c, "Reply only with OK.", "ping", 1024)
+	if err == nil && strings.TrimSpace(reply) == "" {
+		return ProviderCfg{}, errors.New("模型已响应但没有返回文本，请重试或选择其他对话模型")
+	}
+	if err != nil {
 		return ProviderCfg{}, errors.New("模型连接失败，请核对地址、模型名称和 API Key")
 	}
 	return c, nil

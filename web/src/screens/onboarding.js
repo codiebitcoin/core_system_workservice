@@ -65,13 +65,14 @@ export function render(el,ctx) {
     el.querySelector('[data-do="open"]')?.focus({preventScroll:true});
   }
   function open(){
+    if(dialog.open)return;
     config=fresh();existing=!!state.model;step=0;skipped=false;
     drawDialog();
     if(!dialog.open)dialog.showModal();
     focusStep();
   }
   function focusStep(){
-    dialog.querySelector('select, input, [type="submit"]')?.focus({preventScroll:true});
+    dialog.querySelector('h2')?.focus({preventScroll:true});
   }
   function providerFields(){
     if(existing)return `<div class="fg-saved"><small>使用当前模型</small><strong>${esc(state.model)}</strong>${button('change','更换提供商')}</div>`;
@@ -98,7 +99,7 @@ export function render(el,ctx) {
     dialog.innerHTML=`<form class="fg-form">
       <div class="fg-step"><span>初始设置　${step+1} / 3</span><button type="button" data-do="close" aria-label="关闭设置">×</button></div>
       <div class="fg-meter" aria-hidden="true">${steps.map((_,i)=>`<i class="${i<=step?'on':''}"></i>`).join('')}</div>
-      <h2 id="fg-dialog-title">${steps[step]}</h2><p>${hints[step]}</p>
+      <h2 id="fg-dialog-title" tabindex="-1">${steps[step]}</h2><p>${hints[step]}</p>
       <div class="fg-fields">${body}</div>${notice}
       <footer>${step?button('back','上一步'):button('close','稍后设置')}<span></span>
         ${step===1?button('skip','跳过'):''}${next(step===2?'初始化并继续':'验证并继续')}</footer>
@@ -224,7 +225,9 @@ export function render(el,ctx) {
       stage=plan.stage||'goal';goal=plan.goal||'';scale=plan.scale||'';
       chosen=new Set((plan.items||[]).filter(i=>stage==='review'?i.recommended:i.selected).map(i=>i.name));
       drawChat();
-      if(first&&(!state.ready||!plan.stage))open();
+      let dismissed=false;
+      try{dismissed=sessionStorage.getItem('setupDismissed')==='1';}catch{}
+      if(first&&!dismissed&&(!state.ready||!plan.stage))open();
     }catch(e){
       if(!active())return;
       feed.innerHTML=`<div class="fg-welcome"><h2>暂时无法读取设置</h2><p>${esc(e.message)}</p>${button('retry','重试')}<a href="#/guide">查看使用指南</a></div>`;

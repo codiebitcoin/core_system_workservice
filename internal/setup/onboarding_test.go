@@ -59,6 +59,12 @@ func sampleOnboarding(dir string) *ProjectGuide {
 			body = `{"data":[{"id":"demo"},{"id":"demo"},{"id":"demo-2"}]}`
 		case "https://test.invalid/v1/chat/completions":
 			data, _ := io.ReadAll(r.Body)
+			var request struct {
+				Limit int `json:"max_tokens"`
+			}
+			if json.Unmarshal(data, &request) != nil || request.Limit < 512 {
+				return nil, errors.New("not enough room for reasoning")
+			}
 			reply := "OK"
 			if strings.Contains(string(data), "fio_market") {
 				reply = `{"summary":"建议安装巡检流程与 GitHub 插件。","items":["daily-page-audit","connectops-gh","unexpected"]}`
