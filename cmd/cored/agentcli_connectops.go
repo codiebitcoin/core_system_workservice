@@ -201,7 +201,16 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 			companion, _ := node.Params["checkoutCompanion"].(string)
 			// 分支词形=connector checkout.go 校验闭合集（developmentBranch 正则）——
 			// 回退检出沿用 agent/run-<run>（issue 归属由 commit message/planItem 载荷留痕）。
-			checkout = &codexCheckout{Repository: repo, Base: nodeCheckoutBase(node),
+			// 仓库词形=connector publicGitHubRepository 正则（owner/repo 带斜杠）——
+			// involved 锚的裸仓名经 ghOwnerOf（connectops-gh config.owner）补 org 前缀
+			//（run 2156 实证：裸名被 connector 拒「开发检出需要有效的 GitHub 仓库」）。
+			full := repo
+			if !strings.Contains(full, "/") {
+				if owner := ghOwnerOf(r.repo); owner != "" {
+					full = owner + "/" + full
+				}
+			}
+			checkout = &codexCheckout{Repository: full, Base: nodeCheckoutBase(node),
 				Branch: fmt.Sprintf("agent/run-%d", run.Run), Companion: companion}
 			inputs["checkout"] = checkout
 		}
