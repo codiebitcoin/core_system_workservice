@@ -26,6 +26,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // extFixCommitRe 外部修复声明的 commit 形态（commit=<sha> 与独立 7–40 位十六进制词均收
@@ -398,7 +399,21 @@ func firstLine(s string) string {
 		s = s[:i]
 	}
 	if len(s) > 120 {
-		s = s[:120]
+		// #544 rune 边界截断（字节中段切多字节=非法 UTF-8 进回帖词面）。
+		end := 0
+		size := 0
+		for i, c := range s {
+			w := utf8.RuneLen(c)
+			if w < 0 {
+				w = 3
+			}
+			if size+w > 120 {
+				break
+			}
+			size += w
+			end = i + len(string(c))
+		}
+		s = s[:end]
 	}
 	return s
 }

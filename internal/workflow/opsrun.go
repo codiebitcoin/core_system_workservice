@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // connectops 信号/挂起词族（与 serviceexec.go 同构——新载荷键=代际判别器）。
@@ -89,7 +90,22 @@ func opsEvidenceJSON(v any) string {
 	}
 	s := string(b)
 	if len(s) > opsEvidenceMax {
-		s = s[:opsEvidenceMax] + "…（截断）"
+		// #544 rune 边界截断（字节中段切多字节字符=非法 UTF-8，随 run 投影进
+		// 快照/merge children 后下游 yaml 解析拒收——run 2117 同族病）。
+		end := 0
+		size := 0
+		for i, c := range s {
+			w := utf8.RuneLen(c)
+			if w < 0 {
+				w = 3
+			}
+			if size+w > opsEvidenceMax {
+				break
+			}
+			size += w
+			end = i + len(string(c))
+		}
+		s = s[:end] + "…（截断）"
 	}
 	return s
 }

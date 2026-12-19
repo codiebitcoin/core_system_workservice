@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"time"
+	"unicode/utf8"
 )
 
 // EdgeInnerSpawn / EdgeInnerResume 轨迹行形态（新载荷键=代际判别器）。
@@ -276,12 +277,27 @@ func (r *RunLog) InnerDoneKeyed(runID int64, key, note, decision string) bool {
 }
 
 // truncateRunNote 注记截断（history Note 词面上限——同 opsNoteMax 口径的引擎侧形）。
+// #544：字节截断会切在多字节字符中间产出非法 UTF-8（同 run 2117 merge clip 同族病——
+// 注记随 run 投影进快照/merge children，下游 yaml 解析拒收）。改按 rune 边界截断。
 func truncateRunNote(s string) string {
 	const noteMax = 220
 	if len(s) <= noteMax {
 		return s
 	}
-	return s[:noteMax] + "…"
+	end := 0
+	size := 0
+	for i, c := range s {
+		w := utf8.RuneLen(c)
+		if w < 0 {
+			w = 3
+		}
+		if size+w > noteMax {
+			break
+		}
+		size += w
+		end = i + len(string(c))
+	}
+	return s[:end] + "…"
 }
 
 // InnerFailKeyed 内置轻量 agent 失败回执（batch-judge-regression——InnerFailureReporter
