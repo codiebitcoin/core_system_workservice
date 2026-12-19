@@ -199,8 +199,10 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 		// gh 直读失败/锚形态缺席=不出 checkout（诚实降级，会话按既有 blocked 纪律上报）。
 		if subj := ghIssueText(r.repo, repo, num); strings.TrimSpace(subj) != "" {
 			companion, _ := node.Params["checkoutCompanion"].(string)
+			// 分支词形=connector checkout.go 校验闭合集（developmentBranch 正则）——
+			// 回退检出沿用 agent/run-<run>（issue 归属由 commit message/planItem 载荷留痕）。
 			checkout = &codexCheckout{Repository: repo, Base: nodeCheckoutBase(node),
-				Branch: fmt.Sprintf("agent/issue-%d-r%d", num, run.Run), Companion: companion}
+				Branch: fmt.Sprintf("agent/run-%d", run.Run), Companion: companion}
 			inputs["checkout"] = checkout
 		}
 	}
