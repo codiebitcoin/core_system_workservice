@@ -144,7 +144,7 @@ func (r *Runner) handlingStatuses(ctx context.Context, run workflow.RunRecord, k
 	// ② 在途派发：runs 投影 dedup 锚扫描（Runs 缺席或装配层注入 typed-nil 读面=查不到=不标记）。
 	// #111：判据扩到任意非终态 run 锚（fanout 子流程锚 + involved#<n>），弥合连发波次的子流程竞态；
 	// 原 fanout-only 口径由 inFlightIssueAnchors 首分支完整保留（#40 回归零翻转）。
-	inFlight := inFlightIssueAnchorsMemo(r.Runs, r.Memo)
+	inFlight := inFlightIssueAnchorsMemo(r.Runs, r.Memo, run.Run)
 	for _, k := range keys {
 		// #231：状态查询预算到点即停，保留已查到部分继续判——不把整个 judge 拖死。
 		if err := ctx.Err(); err != nil {

@@ -49,12 +49,18 @@ func singleWaveGate(items []planItem, allInFlight bool, allowed int) int {
 }
 
 // anyInFlightFixChain 全局是否存在在途 fix 子流程（fanout:* 非终态——修复波在途的唯一判据）。
-func anyInFlightFixChain(runs ChildRunReader) bool {
+// selfRun=#544 本波父 run 序号：judging 的波次 run 自身不计在途（manual 直触发把
+// Repository/<repo>#<n> 挂在父 run involved 上、involved 恰好落 issue 锚——不排除=judge
+// 把自己当在途链，本波主题恒 defer 的自指死锁，run 2175→2176 实证）。
+func anyInFlightFixChain(runs ChildRunReader, selfRun int64) bool {
 	if !runsReadable(runs) {
 		return false
 	}
 	for _, c := range runsBoundedOrEmpty(runs).Runs {
 		if !inFlightStatus(c.Status) {
+			continue
+		}
+		if selfRun > 0 && c.Run == selfRun {
 			continue
 		}
 		if strings.HasPrefix(c.DedupKey, "fanout:") || c.ParentRun > 0 {
@@ -66,6 +72,7 @@ func anyInFlightFixChain(runs ChildRunReader) bool {
 
 // guardSingleWave461 装配面入口：allowed=scheme 直配波内并发（Runner.WaveConcurrency，
 // 装配期 scheme.GhIssueWatchWaveConcurrency 注入一次）→ 扫在途链 → 机械收敛。
-func guardSingleWave461(items []planItem, runs ChildRunReader, allowed int) int {
-	return singleWaveGate(items, anyInFlightFixChain(runs), allowed)
+// selfRun=#544 本波父 run（>0 生效；0=旧口径零翻转）。
+func guardSingleWave461(items []planItem, runs ChildRunReader, allowed int, selfRun int64) int {
+	return singleWaveGate(items, anyInFlightFixChain(runs, selfRun), allowed)
 }

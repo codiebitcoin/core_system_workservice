@@ -602,10 +602,12 @@ func (r *Runner) runJudge(run workflow.RunRecord, node workflow.NodeView) (decis
 	// 先于 #40 回帖防重复闸——在途项优先带在途形态；其余 handled 项仍走 #40 口径。
 	// #461 单波门（先于 #111）：波次串行——有在途 fix 子流程=整批 fix defer；否则波内
 	// 只放行前 WaveConcurrency 条（缺省 1=逐条串行），其余排队 defer。
-	if n := guardSingleWave461(items, r.Runs, r.WaveConcurrency); n > 0 {
+	if n := guardSingleWave461(items, r.Runs, r.WaveConcurrency, run.Run); n > 0 {
 		r.G.Logf("judge: run %d 单波门收敛 %d 项（串行纪律——全关闭才开下一波）", run.Run, n)
 	}
-	if n := guardInFlightFixes(items, inFlightIssueAnchorsMemo(r.Runs, r.Memo)); n > 0 {
+	// #544：在途锚同样排除本波父 run 自身——否则 manual 直触发波（involved=Repository/<repo>#<n>）
+	// 的 judge 恒把本波主题 defer(在途)（2175→2176 自指死锁实证）。
+	if n := guardInFlightFixes(items, inFlightIssueAnchorsMemo(r.Runs, r.Memo, run.Run)); n > 0 {
 		r.G.Logf("judge: run %d 在途滤重收敛 %d 项（在途→defer）", run.Run, n)
 	}
 	// #330 判据③补半边：「已收敛稿未落码」（窗口内 converged 零 commit 的 issue 链）同样

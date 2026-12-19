@@ -45,14 +45,14 @@ func Test461AnyInFlightFixChain(t *testing.T) {
 	r := &Runner{Runs: &stubRuns40{runs: []workflow.RunRecord{
 		{Run: 901, DedupKey: "fanout:900:1", Status: "running", ParentRun: 900},
 	}}}
-	if !anyInFlightFixChain(r.Runs) {
+	if !anyInFlightFixChain(r.Runs, 0) {
 		t.Fatal("在途 fanout 子流程应判真")
 	}
 	r2 := &Runner{Runs: &stubRuns40{runs: []workflow.RunRecord{
 		{Run: 902, DedupKey: "timer:x", Status: "running"},
 		{Run: 903, DedupKey: "fanout:900:1", Status: "converged", ParentRun: 900},
 	}}}
-	if anyInFlightFixChain(r2.Runs) {
+	if anyInFlightFixChain(r2.Runs, 0) {
 		t.Fatal("timer/终态链不应算在途 fix 链")
 	}
 }

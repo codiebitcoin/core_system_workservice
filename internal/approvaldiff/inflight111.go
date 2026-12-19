@@ -59,7 +59,7 @@ func issueOfInvolved(involved string) string {
 // 返回 key(issue 号) → 锚词列表（briefing/判决理由可读可追溯）。
 // runs 缺席（nil 或装配层 typed-nil）=空集。
 func inFlightIssueAnchors(runs ChildRunReader) map[string][]string {
-	return inFlightIssueAnchorsMemo(runs, nil)
+	return inFlightIssueAnchorsMemo(runs, nil, 0)
 }
 
 // suspendedStaleAfter 超龄 suspended 不再计在途的时效界（#459：suspended 是非终态，
@@ -83,12 +83,17 @@ func suspendedStale(c workflow.RunRecord) bool {
 
 // inFlightIssueAnchorsMemo #216 聚类兼容版：除 dedup/involved 锚外，非终态簇子 run 的
 // 全部簇员也各自算在途（否则同簇 #215 在 #216 子 run 执行期间会被下一波再下发一次）。
-func inFlightIssueAnchorsMemo(runs ChildRunReader, memo *workflow.RunMemo) map[string][]string {
+// selfRun=#544 本波父 run 序号（>0=排除自身——manual 直触发波 involved 恰落 issue 锚，
+// 不排除=judge 把本波当在途链，主题恒 defer 的自指死锁；0=旧口径零翻转）。
+func inFlightIssueAnchorsMemo(runs ChildRunReader, memo *workflow.RunMemo, selfRun int64) map[string][]string {
 	out := map[string][]string{}
 	if !runsReadable(runs) {
 		return out
 	}
 	for _, c := range runsBoundedOrEmpty(runs).Runs {
+		if selfRun > 0 && c.Run == selfRun {
+			continue
+		}
 		if !inFlightStatus(c.Status) || suspendedStale(c) { // #459：超龄 suspended 不算在途
 			continue
 		}

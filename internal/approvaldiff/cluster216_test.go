@@ -158,7 +158,7 @@ func TestClusterInFlightAnchorsCoverAllMembers(t *testing.T) {
 	runs := &stubRuns40{runs: []workflow.RunRecord{
 		{Run: 9, DedupKey: "fanout:1:216", Involved: "Repository/global/core_system_workservice#216", Status: "running", ParentRun: 1},
 	}}
-	anchors := inFlightIssueAnchorsMemo(runs, memo)
+	anchors := inFlightIssueAnchorsMemo(runs, memo, 0)
 	if len(anchors["216"]) == 0 || len(anchors["215"]) == 0 {
 		t.Fatalf("在途簇子 run 的全部簇员应各自算在途: %+v", anchors)
 	}
