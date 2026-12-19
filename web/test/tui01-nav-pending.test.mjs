@@ -16,11 +16,14 @@ import {
 const root = new URL('../../', import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), 'utf8');
 
-test('T-UI-01 pendingCountOf：approvals.pending 优先，缺席回退 classes.ApprovalNeeded，缺席=0', () => {
+test('T-UI-01 pendingCountOf：approvals.items.length 优先，缺席回退 approvals.pending，缺席=0', () => {
   assert.equal(pendingCountOf(null), 0);
   assert.equal(pendingCountOf({}), 0);
-  assert.equal(pendingCountOf({ approvals: { count: 5, pending: 3 }, classes: { ApprovalNeeded: 4 } }), 3);
-  assert.equal(pendingCountOf({ classes: { ApprovalNeeded: 4, DocReview: 2 } }), 4);
+  // #543：唯一口径=服务端投影行数 items.length；items 缺席回退 pending（同投影计数面）。
+  assert.equal(pendingCountOf({ approvals: { items: [{}, {}, {}], pending: 3, count: 9 }, classes: { ApprovalNeeded: 4 } }), 3);
+  assert.equal(pendingCountOf({ approvals: { pending: 3, count: 9 }, classes: { ApprovalNeeded: 4 } }), 3);
+  // #543 明示：approvals.count=判定账全集、classes.NeedsHuman/reports=观测报告——不进待办。
+  assert.equal(pendingCountOf({ approvals: { count: 5 }, classes: { ApprovalNeeded: 4, DocReview: 2 } }), 0);
   assert.equal(pendingCountOf({ count: 7, classes: { DocReview: 2 } }), 0);
   assert.equal(inboxTotalOf({ count: 6 }), 6);
   assert.equal(inboxTotalOf(null), 0);

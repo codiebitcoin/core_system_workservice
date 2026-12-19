@@ -13,9 +13,11 @@ setLocale('zh');
 const WEB = fileURLToPath(new URL('../', import.meta.url));
 const src = (p) => readFileSync(WEB + p, 'utf8');
 
-test('#467 pendingCountOf 单源：approvals.pending 优先，classes 回退，缺席=0', () => {
-  assert.equal(pendingCountOf({ approvals: { pending: 10 } }), 10);
-  assert.equal(pendingCountOf({ classes: { ApprovalNeeded: 7 } }), 7);
+test('#467 pendingCountOf 单源：approvals.items.length 优先，pending 回退，缺席=0（#543 判定句②改版随行）', () => {
+  assert.equal(pendingCountOf({ approvals: { items: [{}, {}, {}], pending: 10 } }), 3, '#543 唯一权威=服务端投影行数');
+  assert.equal(pendingCountOf({ approvals: { pending: 10 } }), 10, 'items 缺席回退 pending（同投影计数面）');
+  // #543：classes.ApprovalNeeded 第二口径退役——判定账全集/报告类不再可当待办数读。
+  assert.equal(pendingCountOf({ classes: { ApprovalNeeded: 7 } }), 0);
   assert.equal(pendingCountOf(null), 0);
   assert.equal(pendingCountOf({ approvals: { pending: -3 } }), 0);
 });

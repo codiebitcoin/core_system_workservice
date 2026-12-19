@@ -895,10 +895,17 @@ func inboxPayload(objects ObjectSource, drafts DraftStaging, face InboxFace, eve
 		// #283 审批待办计数与审批屏同源：pending 改为对最终行集（stale 对账+挂起行合并后）
 		// 逐行归类计数（ApprovalNeeded∧Proposal∧DocReview）——不再只数派单批准投影
 		// （st.Records），items 里的待批提案不再出现「pending=0 但待批 1 件」的两面账。
+		// #543（R-ENG-20 badge/tab/API 字段同源同值）：pending 语义单点=len(projection.Items)
+		// ——消费面（badge/tab/胶囊/详情屏）读 items.length 或 pending 恒同值；
+		// approvals.count=判定账全集（已决行含），明示不进待办
+		// （core_design concepts/notification.md §6 规则 7 判定句②）。
 		"approvals": map[string]any{"count": len(st.Records), "pending": len(projection.Items),
 			"items": projection.Items, "records": approvalsPayload(st.Records)},
 		"watchdog": map[string]any{"approvals": len(st.Records), "pending": len(projection.Items),
 			"approveIdle": face.ApproveIdle()},
+		// #543 判定句③（缓存回写代次闸时钟）：asOf=本次投影账时刻（RFC3339 UTC）——
+		// 前端缓存回写只接受 asOf 不早于当前账的载荷，旧 snapshot 晚到不得复活旧数。
+		"asOf": time.Now().UTC().Format(time.RFC3339Nano),
 	}
 }
 

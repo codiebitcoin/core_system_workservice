@@ -1,30 +1,54 @@
-/* pending-counts.js —— 待处理计数单一事实源（T-UI-01，2026-12-04）。
+/* pending-counts.js —— 待处理计数单一事实源（T-UI-01，2026-12-04；#543 消费面收口，2026-12-20）。
  *
  * 同一个「待处理」此前在 5 处有 5 个数（首页胶囊 / 总览 KPI / 审批页侧栏徽标 /
  * corectl inbox / 审批页计数）——各页自算口径（草稿数+事件数+挂起 run 各拼各的）。
- * 修法：唯一口径 = GET /v1/inbox 的 approvals.count/pending + classes.ApprovalNeeded
- * （服务端已做终态死账出队与 reports 拆桶，是最接近「人现在要批几件」的投影）。
+ * 修法：唯一口径 = GET /v1/inbox 的 approvals.items.length/pending（服务端已做终态
+ * 死账出队与 reports 拆桶，是最接近「人现在要批几件」的投影；notification.md §6 规则 7——
+ * approvals.count=判定账全集、classes.NeedsHuman/reports=观测报告，不进待办）。
  *
  * 模块内 30s 缓存共享：首页/总览/侧栏徽标读同一份响应，不每页各自拉数；
- * 拉取失败/读面缺席 = 回退 0 或调用方自己的 store 口径。 */
+ * 拉取失败/读面缺席 = 回退 0 或调用方自己的 store 口径。
+ *
+ * #543 代次闸：缓存账带 asOf（收件时间）。两类回写——snapshot 回写（rememberPendingInbox）
+ * 与 HTTP 响应（fetchPendingInbox 内部）——只接受「不早于当前缓存账」的载荷；判定动作后的
+ * 强刷（invalidate→fetch force）先取服务端新账。旧 snapshot/晚到请求不得复活旧数
+ * （core_design concepts/notification.md §6 规则 7 第三判定句）。 */
 
 const TTL_MS = 30000;
 
 let cache = { inbox: null, at: 0 };
 let inflight = null;
 
-/** 待审数（纯函数）：inbox.approvals.pending 优先（派单+run 闸挂起，服务端已对账）；
- * 缺席回退 classes.ApprovalNeeded；两者都缺席=0（不编造）。 */
+/** 载荷时间戳（#543 代次闸时钟）：inbox.asOf 优先（服务端显式账时），缺席回退本地收件
+ * 时刻 nowMs。两者都缺席 = 0（绝不判旧——无时间证据的载荷按「新」放行，保守不吞）。 */
+export function inboxAsOfOf(inbox, nowMs = 0) {
+  if (!inbox || typeof inbox !== 'object') return 0;
+  const t = Date.parse(inbox.asOf);
+  return Number.isFinite(t) ? t : (Number(nowMs) || 0);
+}
+
+/** #543 recency 判别（纯函数）：candidate 是否不早于 cache.inbox 的账时。
+ * asOf 可比时用 asOf（服务端同一时钟，跨钟漂移免疫）；候选无 asOf 时回退本地收件
+ * 时刻——同刻并列（>=）放行，早于=旧（拒绝）。无当前缓存=放行（首帧必进）。 */
+export function inboxNotOlderThan(candidate, current) {
+  if (!candidate || typeof candidate !== 'object') return false;
+  if (!current || typeof current !== 'object') return true;
+  const ct = inboxAsOfOf(current, current.__at);
+  const pt = inboxAsOfOf(candidate, candidate.__at);
+  if (ct > 0 && pt > 0) return pt >= ct;
+  if (ct === 0 && pt === 0) return true; // 双方都无时间证据——不吞（保守放行）
+  return pt >= ct;
+}
+
+/** 待审数（纯函数）：唯一权威=服务端投影行数 approvals.items.length；
+ * items 缺席回退 approvals.pending（同一次投影的计数面）；两者都缺席=0（不编造）。
+ * #543 明示：approvals.count=判定账全集、classes.NeedsHuman/reports=观测报告——不进待办。 */
 export function pendingCountOf(inbox) {
   if (!inbox || typeof inbox !== 'object') return 0;
   const ap = inbox.approvals;
   if (Array.isArray(ap?.items)) return ap.items.length;
   if (ap && typeof ap === 'object' && Number.isFinite(Number(ap.pending))) {
     return Math.max(0, Number(ap.pending));
-  }
-  const classes = inbox.classes;
-  if (classes && typeof classes === 'object' && Number.isFinite(Number(classes.ApprovalNeeded))) {
-    return Math.max(0, Number(classes.ApprovalNeeded));
   }
   return 0;
 }
@@ -47,9 +71,11 @@ export function cachedPendingInbox() { return cache.inbox; }
 export function invalidatePendingCounts() { cache = { inbox: null, at: 0 }; inflight = null; }
 
 // A page snapshot includes the same inbox as GET /v1/inbox. Older requests
-// must not restore a badge after a decision or a fresh snapshot.
+// must not restore a badge after a decision or a fresh snapshot (#543: the
+// gate is real now — an asOf older than the cached ledger is dropped).
 export function rememberPendingInbox(inbox) {
   if (!inbox || typeof inbox !== 'object') return;
+  if (!inboxNotOlderThan(inbox, cache.inbox)) return; // #543 代次闸：晚到旧账不覆盖
   cache = { inbox, at: Date.now() };
   inflight = null;
 }
@@ -65,6 +91,8 @@ export async function fetchPendingInbox(api, opts = {}) {
     try {
       const r = await api.inbox();
       const data = r && r.ok ? r.data : null;
+      // #543：响应入账走 rememberPendingInbox 同一 recency 闸——晚到旧响应不再
+      // 无条件覆盖缓存（判定后强刷 vs 旧 snapshot 并发时，旧值不得复活）。
       if (inflight === request) rememberPendingInbox(data);
     } catch { /* 读面失败=保留旧缓存 */ }
     return cache.inbox;

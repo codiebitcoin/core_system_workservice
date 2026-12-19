@@ -252,6 +252,10 @@ export function pendingItems(ctx) {
   const details = approvalDetails(ctx);
   if (!rows) return details;
   const byKey = new Map(details.map(item => [item.key, item]));
+  // #543 同源同形：服务端投影行（唯一权威账）与本地详情按 key 合并——命中=真详情行
+  // （kind=run/draft/proposal/authreq/event/bind），未命中=attention 占位行但 **key 保形**。
+  // domainOf/pendingItemScope 按 key 词形判域——占位行不再因 kind 缺失而失域，
+  // 权限/工作流 tab 计数与徽标/胶囊读同一行集（一处长度，五处同值）。
   return rows.map(row => byKey.get(row.key) || {kind:'attention', key:row.key, attention:row});
 }
 
@@ -328,7 +332,15 @@ function approvalDetails(ctx) {
  *  'workflow'=工作流决策（run 闸锚/ApprovalNeeded 事件/bind 裁决——批准=推进流程，裁决对象是
  *  「流程往哪走」）。两域在 #/approvals 拆独立 tab、独立计数，不再混排一张清单。 */
 export function domainOf(it) {
+  // #543：域判别单点按 **key 词形**（'draft|/authreq|/proposal|'=权限域，其余=工作流域）
+  // ——attention 占位行与真详情行同 key 形，两形态同域，tab 计数与徽标/胶囊不再因
+  // 「服务端投影行没落本地详情」而分家。真 kind 行判据不变（显式 kind 优先，兼容旧夹具）。
   if (it?.kind === 'attention') return /^(draft|authreq|proposal)\|/.test(it.key) ? 'permission' : 'workflow';
+  if (it && it.kind !== 'attention') {
+    const k = String(it.key || '');
+    if (k && /^(draft|authreq|proposal)\|/.test(k)) return 'permission';
+    if (k && /^(run|event|bind)\|/.test(k)) return 'workflow';
+  }
   if (!it) return '';
   // 2026-12-17 二次澄清：authreq（AgentAuthReq，agent 对 agent 的授权申请）单独判定链，
   // 但归位仍在权限审批 tab（批准=授予权限，非流程推进）。
@@ -337,9 +349,16 @@ export function domainOf(it) {
   return '';
 }
 
-/** 待审项 scope（Service 视角大屏按 scope 收窄——与清单同形，计数口径不另立）。 */
+/** 待审项 scope（Service 视角大屏按 scope 收窄——与清单同形，计数口径不另立）。
+ * #543：真详情行 key 词形='draft|<kind>|<scope>|<name>' / 'authreq|<scope>|<name>' /
+ * 'proposal|<scope>|<name>'——scope 段位随族取（draft=第 3 段，authreq/proposal=第 2 段，
+ * 与行构造单点同形）；run/event/bind 走对象投影原逻辑。本地详情行不再因对象字段
+ * 缺席而与投影行分家。attention 占位行读投影行自带 scope。 */
 export function pendingItemScope(it) {
-  if (it?.kind === 'attention') return it.attention.scope || 'global';
+  if (it?.kind === 'attention') return String(it.attention?.scope || 'global');
+  const seg = String(it?.key || '').split('|');
+  if (seg[0] === 'draft') return seg[2] || 'global';
+  if (seg[0] === 'authreq' || seg[0] === 'proposal') return seg[1] || 'global';
   switch (it?.kind) {
     case 'draft':
     case 'proposal':
