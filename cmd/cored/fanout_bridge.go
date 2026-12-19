@@ -396,7 +396,7 @@ func (b *fanoutBridge) ChildStarted(parentRun, childRun int64, item workflow.Chi
 		}
 	}
 	b.memo.Set(childRun, "planItem", m)
-	b.memo.Set(childRun, "parentRun", parentRun)
+	b.memo.Set(childRun, "parentRun", parentRun) // #544 int64 形态单点（ChildStarted 形参已是 int64；walk 读侧断言 int64 同形）
 	// #386 页级隔离：页锚随绑定落子 run 的 page-audit:routes 账——子流程 audit-pages 节点
 	// （routesFromMemo: true）只读本页路由，单页预算小、失败页可增量补跑。
 	if rt, _ := m["route"].(string); rt != "" {
