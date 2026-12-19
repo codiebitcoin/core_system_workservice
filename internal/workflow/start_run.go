@@ -190,6 +190,13 @@ func (r *RunLog) acceptStart(rec TriggerRecord, b ExecutorBinding, p *startPlan)
 	nr, inner, plan := r.newRunLocked(p, rec, b)
 	judgeQ = r.startSpawnsLocked(&nr, inner, plan, rec.ReceivedAt)
 	r.recordStartLocked(nr)
+	// #544 预绑定重放：fanout/嵌套子 run（dedupKey=fanout:<parent>:<itemKey>）建行后、
+	// 上方 defer 派发入口节点前，把 launcher 预暂存的上下文载荷重放到真实子 run 序号——
+	// 入口 inputs 冻结（agent-cli/connector-agent 派发 goroutine 内）时 memo 键已命中。
+	// （run 2075 根因：绑定此前晚于 inputs 冻结——48s blocked 空运行。）
+	if strings.HasPrefix(rec.DedupKey, "fanout:") {
+		r.pendingBindCommitLocked(nr.Run, rec.DedupKey)
+	}
 	out := StartOutcome{Accepted: true, RunID: nr.Run}
 	if p.manualOverride {
 		out.Reason = StartReasonDisabledManual

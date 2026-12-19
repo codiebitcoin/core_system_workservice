@@ -75,9 +75,25 @@ type FanoutLauncher interface {
 	LaunchChildRuns(run RunRecord, node NodeView) []ChildRunSpec
 }
 
+// ChildPrepareLauncher 子 run 上下文预绑定钩子（#544 可选能力——FanoutLauncher 附加实现）：
+// ChildContextOf 在子 run 受理（StartChildRunOutcome）**之前**调用，返回该子 run 的上下文
+// 载荷（memo 键→值，如 planItem/planSummary）；引擎暂存，建 run 行后、入口节点派发前以
+// 真实子 run 序号回调 CommitChildContext——launcher 落自己的账（RunMemo）。返回 nil=该项
+// 无预绑定（零翻转）。
+// #544 动机：嵌套/fanout 子 run 的入口节点（agent-cli/connector-agent 形态）在 acceptStart
+// 内同步冻结 prompt 输入，而 ChildBindLauncher/NestedChildStarted 此前在子 run 建成后才
+// 回调——绑定晚于输入冻结，会话拿到 missingContextFields 全缺（run 2075 实证 48s blocked
+// 空运行）。预绑定把 planItem/judge 等键在受理前备好，入口节点 inputs 构建即可命中。
+type ChildPrepareLauncher interface {
+	ChildContextOf(parent RunRecord, item ChildRunSpec) map[string]any
+	CommitChildContext(childRun int64, payload map[string]any)
+}
+
 // ChildBindLauncher 派发子 run 绑定钩子（可选能力——FanoutLauncher 附加实现）：子 run 建
 // 成功后引擎同轮回调（计划项→子 run 上下文绑定——子流程节点经 run 上下文账读回自己的计划项
 // 内容，launcher 无需预知子 run 序号）。实现须轻量非阻塞（派发 goroutine 内同步调用）。
+// #544：本钩子现在只承担「需要子 run 序号的收尾绑定」（parentRun 键等）；内容绑定走
+// ChildPrepareLauncher 预绑定面。
 type ChildBindLauncher interface {
 	ChildStarted(parentRun, childRun int64, item ChildRunSpec)
 }
@@ -175,7 +191,10 @@ func (r *RunLog) dispatchFanout(sp spawnReq) {
 				continue
 			}
 			if canBind {
-				bind.ChildStarted(run.Run, id, item) // 计划项→子 run 上下文绑定（runmemo 键 planItem）
+				// #544：内容绑定已由 pendingBindStaged→pendingBindCommit（StartChildRunOutcome
+				// 内）预重放；此处收尾绑定只补需要子 run 序号的键（parentRun 等）——launcher
+				// 实现须幂等（重复 Set 同键同值零翻转）。
+				bind.ChildStarted(run.Run, id, item)
 			}
 			// #223 观测维度（锁内读——原实现裸读 ring 存在与 Advance/终态写的数据竞争）。
 			r.mu.Lock()
@@ -323,7 +342,67 @@ func (r *RunLog) StartChildRun(parent RunRecord, item ChildRunSpec) (int64, bool
 	return id, ok
 }
 
-// StartChildRunOutcome 同 StartChildRun 并回执受理结果（#265 断点补面）：ok=false 时
+// pendingBindKey 暂存槽键（同 StartChildRunOutcome dedup 形态——单点）。
+func pendingBindKey(parent RunRecord, item ChildRunSpec) string {
+	return fmt.Sprintf("fanout:%d:%s", parent.Run, item.Key)
+}
+
+// pendingBindStaged 受理前暂存：launcher（ChildPrepareLauncher）预写子 run 上下文内容——
+// 此时子 run 序号未知，先按 dedup 键落槽。非 ChildPrepareLauncher launcher=零行为。
+// 调用方**不得持 r.mu**（launcher 回调可能重入引擎读面）。
+func (r *RunLog) pendingBindStaged(parent RunRecord, item ChildRunSpec) {
+	p, ok := r.opts.FanoutLauncher.(ChildPrepareLauncher)
+	if !ok {
+		return
+	}
+	payload := p.ChildContextOf(parent, item)
+	if payload == nil {
+		return
+	}
+	r.mu.Lock()
+	if r.pendingChildBinds == nil {
+		r.pendingChildBinds = map[string]map[string]any{}
+	}
+	r.pendingChildBinds[pendingBindKey(parent, item)] = payload
+	r.mu.Unlock()
+}
+
+// pendingBindDrop 受理失败=暂存作废（不留悬挂槽——下一拍同键重派重新暂存）。
+func (r *RunLog) pendingBindDrop(parent RunRecord, item ChildRunSpec) {
+	r.mu.Lock()
+	delete(r.pendingChildBinds, pendingBindKey(parent, item))
+	r.mu.Unlock()
+}
+
+// pendingBindCommit 建 run 行后重放暂存到真实子 run 序号（StartChildRunOutcome 收尾兜底——
+// 主重放路径在 acceptStart 内 pendingBindCommitLocked，先于入口节点 defer 派发执行）。
+func (r *RunLog) pendingBindCommit(parent RunRecord, item ChildRunSpec, childRun int64) {
+	r.mu.Lock()
+	payload, ok := r.pendingChildBinds[pendingBindKey(parent, item)]
+	delete(r.pendingChildBinds, pendingBindKey(parent, item))
+	r.mu.Unlock()
+	if !ok || payload == nil {
+		return
+	}
+	if p, can := r.opts.FanoutLauncher.(ChildPrepareLauncher); can {
+		p.CommitChildContext(childRun, payload)
+	}
+}
+
+// pendingBindCommitLocked acceptStart 锁内主重放（dedupKey 寻槽——子 run 行刚建、入口节点
+// defer 派发未启）：暂存载荷经 launcher CommitChildContext 落真实子 run 序号，槽即删。
+func (r *RunLog) pendingBindCommitLocked(childRun int64, dedupKey string) {
+	payload, ok := r.pendingChildBinds[dedupKey]
+	delete(r.pendingChildBinds, dedupKey)
+	if !ok || payload == nil {
+		return
+	}
+	if p, can := r.opts.FanoutLauncher.(ChildPrepareLauncher); can {
+		p.CommitChildContext(childRun, payload)
+	}
+}
+
+// StartChildRun 同 StartChildRun 并回执受理结果（#265 断点补面）：ok=false 时
 // why=StartReason* 受理拒绝词（或 "run-row-missing"=受理成功但行未投影——扫描落空）。
 // 实现口径：StartRun 内部再走全量受理闸（产出闸/开关/刹车/熔断/分组去重），子 run 与
 // 普通触发同闸同形态——拒绝不再静默，调用方据此升级挂起或落轨迹。
@@ -345,8 +424,12 @@ func (r *RunLog) StartChildRunOutcome(parent RunRecord, item ChildRunSpec) (int6
 			return id, true, "" // 幂等命中（重放不重复启动）
 		}
 	}
+	// #544 预绑定暂存：launcher 在受理前把内容绑定写入 pending 槽（按 item 键）；
+	// acceptStart 建 run 行后、入口节点派发（defer 队列）前同锁重放到真实子 run 序号——
+	// 入口节点 inputs 冻结时 memo 键已命中（run 2075 绑定晚于冻结的 48s blocked 根因收口）。
 	seq := r.seq + 1 // 预占（StartRun 内部再 seq++）——仅为判定，实际以 StartRun 回执为准
 	r.mu.Unlock()
+	r.pendingBindStaged(parent, item) // #544 出锁调用（launcher 回调不得持引擎锁）
 	rec := TriggerRecord{
 		Seq: seq, Type: typ, DedupKey: dedup, ReceivedAt: time.Now(),
 		Route: "workflows/" + wf, Involved: item.Involved, ParentRun: parent.Run,
@@ -366,15 +449,23 @@ func (r *RunLog) StartChildRunOutcome(parent RunRecord, item ChildRunSpec) (int6
 		if out.Reason == "" {
 			out.Reason = "start-rejected"
 		}
-		return 0, false, out.Reason
+		reason := out.Reason
+		r.pendingBindDrop(parent, item) // 受理失败=暂存作废（不留悬挂槽——重派重新暂存）
+		return 0, false, reason
 	}
+	id := out.RunID
+	// #544：暂存 → 真实子 run 序号重放（同 StartRunOutcome 返回内、入口节点 defer 派发
+	// 已在其内部完成——注意：acceptStart 的 defer 在返回前执行，故重放必须发生在
+	// StartRunOutcome 内部。pendingBindStaged 的暂存在受理闸前落，重放由 acceptStart
+	// 内联触发（见 start_run.go pendingBindCommitLocked）。此处仅兜底幂等重放路径。
+	r.pendingBindCommit(parent, item, id)
 	st := r.State()
 	for i := len(st.Runs) - 1; i >= 0; i-- {
 		if st.Runs[i].DedupKey == dedup && st.Runs[i].ParentRun == parent.Run {
 			return st.Runs[i].Run, true, ""
 		}
 	}
-	return 0, false, "run-row-missing" // 受理回执真但行未投影——入库断点如实形态
+	return id, true, ""
 }
 
 // AttachSubRuns 子 run 行集回填父 run。

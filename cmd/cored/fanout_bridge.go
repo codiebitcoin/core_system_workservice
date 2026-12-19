@@ -228,8 +228,156 @@ func mergeFanCluster(members []fanItem) fanItem {
 	return head
 }
 
+// ChildContextOf 实现 workflow.ChildPrepareLauncher（#544 预绑定——受理前备好内容载荷）：
+// fanout 路径=item.Payload 原样（LaunchChildRuns 已带全量计划项）；嵌套路径=父 run 计划
+// 回读（planItems 复数 miss→planItem 单数兜底→祖父 run plan-run<parentRun> 实体回读→
+// involved 锚回退 enrich），planSummary 沿父链上溯透传。返回的键在受理闸前落暂存槽，
+// acceptStart 建行后 CommitChildContext 以真实子 run 序号落账——入口节点 inputs 冻结时
+// memo 键已命中（run 2075 missingContextFields 全缺根因收口）。
+func (b *fanoutBridge) ChildContextOf(parent workflow.RunRecord, item workflow.ChildRunSpec) map[string]any {
+	m := item.Payload
+	if m == nil {
+		m = map[string]any{}
+	}
+	if v, ok := m["key"]; !ok || v == "" {
+		m["key"] = item.Key
+	}
+	// 嵌套引用路径（payload 空/缺 involved 实体）：按父 run 计划回读补全——与 NestedChildStarted
+	// 同一套读源（planItems 复数 → planItem 单数 → plan-run 实体 → 锚回退），保证预绑定与
+	// 收尾绑定同词形。
+	if len(item.Payload) == 0 {
+		if filled := b.nestedChildContext(parent, item); filled != nil {
+			m = filled
+		}
+	}
+	if s := b.planSummaryInherited(parent); s != "" {
+		m["judge"] = s
+	}
+	out := map[string]any{"planItem": m, "parentRun": parent.Run}
+	if raw, err := json.Marshal(m); err == nil {
+		var norm map[string]any
+		if json.Unmarshal(raw, &norm) == nil && len(norm) > 0 {
+			out["planItem"] = norm
+		}
+	}
+	return out
+}
+
+// CommitChildContext 实现 workflow.ChildPrepareLauncher（#544 重放——真实子 run 序号落账）。
+func (b *fanoutBridge) CommitChildContext(childRun int64, payload map[string]any) {
+	if b.memo == nil || childRun <= 0 {
+		return
+	}
+	for k, v := range payload {
+		b.memo.Set(childRun, k, v)
+	}
+}
+
+// nestedChildContext 嵌套子 run 上下文回读（#544——#340 二段键形缺口的读侧收口）：
+// 父 run 账 planItems（复数）优先 → 父 run 账 planItem（单数，上一代绑定残留）
+// → 祖父 run WorkflowPlan 实体（plan-run<parentRun>——run 2058 无 plan-run2058 的
+// 实证形态）→ involved 锚回退 enrich（Repository/<repo>#<n> 实体注入）。
+func (b *fanoutBridge) nestedChildContext(parent workflow.RunRecord, item workflow.ChildRunSpec) map[string]any {
+	var items []fanItem
+	if b.memo != nil {
+		if v, ok := b.memo.Get(parent.Run, "planItems"); ok {
+			items = decodeItems(v)
+		}
+		if len(items) == 0 {
+			if pi := b.memo.GetMap(parent.Run, "planItem"); pi != nil {
+				m := map[string]any{}
+				for k, v := range pi {
+					m[k] = v
+				}
+				// involved 带 Repository 锚=走 enrich（键归一整型/实体注入——gh 直读失败=
+				// 字段如实缺席但键形与 action 仍落地，与 #340 锚测同判据）。
+				if inv, _ := pi["involved"].(string); isRepoAnchorInvolved(inv) {
+					fb := fanItem{Involved: inv}
+					if k, _ := pi["key"].(string); k != "" {
+						fb.Key = k
+					}
+					return itemPayload(b.enrichRefFallback(fb))
+				}
+				return m
+			}
+		}
+	}
+	if len(items) == 0 && b.repo != nil {
+		anchor := parent
+		for depth := 0; depth < 4; depth++ {
+			o, err := b.repo.Get(context.Background(), "WorkflowPlan", "global", fmt.Sprintf("plan-run%d", anchor.Run))
+			if err == nil && o != nil {
+				if parsed := parsePlanItems(string(o.Content)); len(parsed) > 0 {
+					items = parsed
+					break
+				}
+			}
+			next := anchor.ParentRun
+			if next <= 0 || next >= anchor.Run {
+				break
+			}
+			rec, ok := b.runOf(next)
+			if !ok {
+				rec = workflow.RunRecord{Run: next}
+			}
+			anchor = rec
+		}
+	}
+	if len(items) > 0 {
+		first := items[0]
+		for _, it := range items { // 命中本子 run involved 的项优先（同父多项场景）
+			if it.Involved == parent.Involved {
+				first = it
+				break
+			}
+		}
+		m := itemPayload(first)
+		m["key"] = first.Key
+		return m
+	}
+	// 锚回退（#340 三段同形）：involved 解析 Repository 锚=实体注入项；解析失败=defer 明确
+	// 口径项（不派 blocked 空运行壳）。
+	inv := item.Involved
+	if inv == "" {
+		inv = parent.Involved
+	}
+	fb := fanItem{Key: item.Key, Involved: inv}
+	if _, num, ok := involvedRepoIssue(inv); ok && num > 0 {
+		fb = b.enrichRefFallback(fb)
+		return itemPayload(fb)
+	}
+	fb = noAnchorDeferItem(fb)
+	return itemPayload(fb)
+}
+
+// planSummaryInherited judge 结论沿父链上溯透传（#291 根因③读侧预绑定同形——≤4 层）。
+func (b *fanoutBridge) planSummaryInherited(parent workflow.RunRecord) string {
+	if b.memo == nil {
+		return ""
+	}
+	for cur, depth := parent.Run, 0; depth < 4; depth++ {
+		if s := b.memo.GetString(cur, "planSummary"); s != "" {
+			return s
+		}
+		nxt, _ := b.memo.Get(cur, "parentRun")
+		n, _ := nxt.(int64)
+		if n <= 0 {
+			if rec, ok := b.runOf(cur); ok {
+				n = rec.ParentRun
+			}
+		}
+		if n <= 0 || n >= cur {
+			break
+		}
+		cur = n
+	}
+	return ""
+}
+
 // ChildStarted 实现 workflow.ChildBindLauncher：计划项→子 run 上下文绑定（planItem 键——
 // apply-doc/developer briefing 的读源；子 run 序号此时已定，绑定零竞态）。
+// #544：内容键（planItem/judge）已由 ChildContextOf→CommitChildContext 预绑定落账；
+// 本收尾只补 parentRun 键与页级路由锚（幂等 Set 零翻转）。
 func (b *fanoutBridge) ChildStarted(parentRun, childRun int64, item workflow.ChildRunSpec) {
 	if b.memo == nil {
 		return
@@ -417,6 +565,9 @@ func (b *fanoutBridge) runOf(id int64) (workflow.RunRecord, bool) {
 // 父 run 执行计划（memo planItems 优先、WorkflowPlan plan-run<N> 回读）首项（含 involved
 // Repository 锚——子 run involved 是 Workflow 形态，briefing.issue 靠它回补 issue 原文）；
 // 多于一顶=clusterIssues 全量随行（单会话顺序修，与 #216 同口径）。
+// #544：内容键（planItem/judge）已由 ChildContextOf→CommitChildContext 在入口节点派发前
+// 预绑定落账——本函数 planItems miss 时回退读 planItem 单数与祖父 run plan-run 实体
+//（nestedChildContext 同读源），不再只剩锚壳回退；幂等重 Set 零翻转。
 func (b *fanoutBridge) NestedChildStarted(parentRun workflow.RunRecord, childRun int64, item workflow.ChildRunSpec) {
 	if b.memo == nil {
 		return
@@ -428,6 +579,20 @@ func (b *fanoutBridge) NestedChildStarted(parentRun workflow.RunRecord, childRun
 	}()
 	items := b.planItems(parentRun)
 	if len(items) == 0 {
+		// #544 读侧收口：planItems 复数 miss → planItem 单数（上一代绑定残留）→ 祖父 run
+		// plan-run 实体（nestedChildContext 同读源）——judge 计划明细不再只走锚壳回退。
+		if ctxItem := b.nestedChildContext(parentRun, item); ctxItem != nil {
+			if inv, _ := ctxItem["involved"].(string); isRepoAnchorInvolved(inv) {
+				if raw, err := json.Marshal(ctxItem); err == nil {
+					var norm map[string]any
+					if json.Unmarshal(raw, &norm) == nil && len(norm) > 0 {
+						b.memo.Set(childRun, "planItem", norm)
+						b.memo.Set(childRun, "parentRun", parentRun.Run)
+						return
+					}
+				}
+			}
+		}
 		// 回退：父 run 自身即计划（单 issue 直触发——involved Repository/<repo>#<n> + note），
 		// judge/plan 面尚未落 WorkflowPlan 实体时不得放空——planItem 缺席=会话诚实 blocked=空运行。
 		// （非 Repository 锚的占位合成已由 AllowNestedSpawn 在派发前短路；但锚对象在册的

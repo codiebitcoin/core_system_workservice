@@ -192,6 +192,17 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 		checkout = &codexCheckout{Repository: repo, Base: base, Branch: fmt.Sprintf("agent/run-%d", run.Run), Companion: companion}
 		inputs["planItem"] = plan
 		inputs["checkout"] = checkout
+	} else if repo, num, hit := involvedRepoIssue(run.Involved); hit && num > 0 && run.ParentRun > 0 && r.ops.runs != nil && len(files) == 0 {
+		// #544 检出回退：节点未声明 checkoutRepository 时按 run involved 的 Repository 锚
+		// 推导检出（run 2075 根因③——live 节点无 checkout 参数，会话 /workspace 恒空
+		// not a git repository）。修复链子 run 的 involved 恒带真实 Repository/<repo>#<n>。
+		// gh 直读失败/锚形态缺席=不出 checkout（诚实降级，会话按既有 blocked 纪律上报）。
+		if subj := ghIssueText(r.repo, repo, num); strings.TrimSpace(subj) != "" {
+			companion, _ := node.Params["checkoutCompanion"].(string)
+			checkout = &codexCheckout{Repository: repo, Base: nodeCheckoutBase(node),
+				Branch: fmt.Sprintf("agent/issue-%d-r%d", num, run.Run), Companion: companion}
+			inputs["checkout"] = checkout
+		}
 	}
 	var pack map[string]any
 	var partition string
@@ -485,8 +496,16 @@ func (r *connectorAgentRuntime) provider(ctx context.Context, node workflow.Node
 	return provider, nil
 }
 
-func globalProviderName(ref string) string {
-	ref = strings.TrimSpace(ref)
+// nodeCheckoutBase 检出基线分支（#544 回退检出读面）：声明面 checkoutBase 优先，
+// 缺省 main（与 merge repo-push baseBranch 同族词形）。
+func nodeCheckoutBase(node workflow.NodeView) string {
+	if b, _ := node.Params["checkoutBase"].(string); strings.TrimSpace(b) != "" {
+		return strings.TrimSpace(b)
+	}
+	return "main"
+}
+
+func globalProviderName(ref string) string {	ref = strings.TrimSpace(ref)
 	if prefix, rest, ok := strings.Cut(ref, "/"); ok && strings.EqualFold(prefix, "provider") {
 		ref = strings.TrimPrefix(rest, "global/")
 	}

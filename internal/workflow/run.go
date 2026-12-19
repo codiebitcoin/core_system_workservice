@@ -718,6 +718,10 @@ type RunLog struct {
 	grantOutcomeSeen       map[int64]bool                      // 授权记忆结局账已回写 run 集（issue #293——引擎侧幂等去重）
 	runBatchSeen           map[int64]string                    // 批量事件扫描面：run→上轮状态词（非终态→终态迁移捕捉——2026-12-05 用户令「每 10 条 run 结束」）
 	deliverySeen           map[int64]bool                      // #367 交付落地扫描面：run→上轮 deliveryStatus=pushed 已上报（幂等——同 run 只回调一次）
+	// #544 预绑定暂存（mu 保护）：key=fanout:<parent>:<itemKey> → launcher 预写的上下文
+	// 载荷。StartChildRunOutcome 受理前落槽，acceptStart 建 run 行后、入口节点派发前重放到
+	// 真实子 run 序号（ChildPrepareLauncher 内容绑定面——绑定不再晚于入口 inputs 冻结）。
+	pendingChildBinds map[string]map[string]any
 	runBatchTerminals      int64                               // 进程内累计 run 终态数（跨 RunBatchSize 倍数报数——runbatch.go）
 	batchSeen              map[string]time.Time                // 批事件 dedupKey → 窗口内最近受理时刻（issue #230 分组口径）
 	batchDrops             []BatchDedupDrop                    // 最近被分组去重吞掉的批事件锚（可见性，上限 batchDedupRecentCap）

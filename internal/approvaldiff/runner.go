@@ -1599,6 +1599,16 @@ func (r *Runner) runMerge(run workflow.RunRecord, node workflow.NodeView) (strin
 	if summary != "" && msum != "" && len(items) > 0 {
 		msum = summary + "；" + msum
 	}
+	// #544 blocked 链显式化：decision=blocked 的失败链单列计数（上下文缺失/无法取码的
+	// 诚实 blocked 空运行）——不再让汇总以「代码修复失败=0」静默收敛；blockedN>0 时
+	// decision 强制留空（不发版）并把缺口词写进稿面（fail-visible）。
+	blockedN := countBlockedChains(children)
+	if blockedN > 0 {
+		msum = fmt.Sprintf("[blocked-chain-gap] %d 条子链 decision=blocked（上下文缺失/无法取码的空运行，不计入完成面——需查 dev 腿接线）", blockedN) + "；" + msum
+		if decision == "release" {
+			decision = ""
+		}
+	}
 	msum = failureClass + "；" + msum
 	msum = msum + "；" + closeAccount(items, children)
 	msum = msum + "；" + pushPlan
@@ -1694,7 +1704,12 @@ func (r *Runner) childOutcomes(parent int64) string {
 
 // countChildFailures 失败分类计数（#127：把「inner 无回执」与「代码修复失败」分开）。
 // 只读子流程终态文本（快照/即时查询降级同词面），内无回执带 innerNoReplyTag 标记；未带标记的
-// failed 行=代码修复失败。避免把 LLM 出口/调度问题误记为代码未完成面。
+// failed 行=代码修复失败。#544 追加：decision=blocked 的终态链（上下文缺失/无法取码的诚实
+// blocked 空运行）单列 blockedFail——此前 failed 链只要不带 inner-no-reply 标记就统一计入
+// codeFail，而 merge 汇总的 user 文案与 decision 判定只看「converged 修复链数」，blocked 链
+// 0 commit 不会触发 release 但也不会留显式失败词（run 2075 实证 33 子流程 blocked 而
+// 汇总 decision=""=静默收敛，issue 被无限重派）。本分类让 blocked 链在稿面/日志显式可见。
+// 避免把 LLM 出口/调度问题误记为代码未完成面。
 func countChildFailures(children string) (innerNoReply, codeFail int) {
 	for _, line := range strings.Split(children, "\n") {
 		if !strings.Contains(line, "status="+workflow.SubRunFailed) {
@@ -1707,6 +1722,18 @@ func countChildFailures(children string) (innerNoReply, codeFail int) {
 		codeFail++
 	}
 	return innerNoReply, codeFail
+}
+
+// countBlockedChains #544：decision=blocked 的失败链计数（快照/即时查询降级同词面——
+// 子链结论词以「decision:」前缀落 children 行）。
+func countBlockedChains(children string) int {
+	n := 0
+	for _, line := range strings.Split(children, "\n") {
+		if strings.Contains(line, "status="+workflow.SubRunFailed) && strings.Contains(line, workflow.ChildDecisionPrefix+"blocked") {
+			n++
+		}
+	}
+	return n
 }
 
 // parseMergeJSON 汇总 JSON 解析（decision 允许空词=默认跳过发版）。

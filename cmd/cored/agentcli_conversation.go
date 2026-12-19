@@ -9,10 +9,42 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
+// directEntryFields 直入入口结构性缺席的上下文字段（#544）：run 经 entry:sub:dev-execute/
+// entry:DocApplied 等引用入口直接切入中后段节点时，plan-design/approval-gate 节点未在本
+// run 执行——plan/diff/approval 三键结构性不存在；把缺席报成 missing=把声明面缺陷伪装成
+// 会话侧问题（run 2075 missingContextFields=[judge planItem plan diff approval result]
+// 全缺实为其中三键不可达）。判据=run 未到达过产出该键的相位。
+func directEntrySkipped(run workflow.RunRecord, key string) bool {
+	switch key {
+	case "plan":
+		return !phaseVisited(run, "Designing")
+	case "diff":
+		return !phaseVisited(run, "Designing") && !phaseVisited(run, "Planning")
+	case "approval":
+		return !phaseVisited(run, "AwaitingApproval")
+	}
+	return false
+}
+
+// phaseVisited run 轨迹是否到达过指定相位（history from/to 任一命中）。
+func phaseVisited(run workflow.RunRecord, phase string) bool {
+	for _, h := range run.History {
+		if h.From == phase || h.To == phase {
+			return true
+		}
+	}
+	return false
+}
+
 func workflowAgentInputs(run workflow.RunRecord, node workflow.NodeView, memo *workflow.RunMemo) map[string]any {
 	inputs := map[string]any{"run": run.Run, "workflow": run.Workflow, "node": node.Name}
 	var missing []string
 	for _, key := range node.ContextFields {
+		// #544 直入路径结构性缺席键不进 missing（声明面与入口拓扑的矛盾如实收口——
+		// 会话不再为不可达字段背 missingContextFields 全缺词形）。
+		if directEntrySkipped(run, key) {
+			continue
+		}
 		switch key {
 		case "trigger":
 			trigger := map[string]string{"id": run.EventID, "type": run.Type, "involved": run.Involved}
