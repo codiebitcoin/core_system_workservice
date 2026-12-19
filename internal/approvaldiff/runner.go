@@ -380,7 +380,9 @@ type planMember struct {
 	Reason   string `json:"reason,omitempty"`
 }
 
-// UnmarshalJSON 簇员键形态兼容（纯 issue 号字符串或对象——LLM 输出两种都常见）。
+// UnmarshalJSON 簇员键形态兼容（纯 issue 号字符串/数字或对象——LLM 输出三种都常见；
+// run 2269 实证 cluster=[543,541,...] 纯数字形态 → "cannot unmarshal number into Go
+// value of type approvaldiff.alias" 整批判决不可解析）。
 func (m *planMember) UnmarshalJSON(b []byte) error {
 	s := strings.TrimSpace(string(b))
 	if strings.HasPrefix(s, "\"") {
@@ -389,6 +391,14 @@ func (m *planMember) UnmarshalJSON(b []byte) error {
 			return err
 		}
 		m.Key = strings.TrimSpace(key)
+		return nil
+	}
+	if len(s) > 0 && s[0] >= '0' && s[0] <= '9' {
+		var key json.Number
+		if err := json.Unmarshal(b, &key); err != nil {
+			return err
+		}
+		m.Key = strings.TrimSpace(key.String())
 		return nil
 	}
 	type alias planMember
