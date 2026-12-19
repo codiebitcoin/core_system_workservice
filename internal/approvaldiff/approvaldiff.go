@@ -25,6 +25,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/connectors"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/brand"
@@ -668,7 +669,25 @@ func clip(s string, n int) string {
 	if len(s) <= n {
 		return s
 	}
-	return s[:n] + "\n…（截断）"
+	// #544 字节截断即断 UTF-8：s[:n] 可能切在多字节字符中间，产出 invalid trailing
+	// UTF-8 octet——下游 repository yaml 解析必拒（run 2117 merge 写入失败、父 run 永卡
+	// Reporting 的实证形态）。改按 rune 截断（截断点落在字符边界）。
+	r := []rune(s)
+	// 找不超过 n 字节的最长 rune 前缀。
+	end := 0
+	size := 0
+	for i, c := range r {
+		w := utf8.RuneLen(c)
+		if w < 0 {
+			w = 3 // RuneError 展开宽度
+		}
+		if size+w > n {
+			break
+		}
+		size += w
+		end = i + 1
+	}
+	return string(r[:end]) + "\n…（截断）"
 }
 
 // subjectBrief 被审物「锚+首段」形态（#294-6 item6）：首段（首个空行前）+ 总长上限裁断——
