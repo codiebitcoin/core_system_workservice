@@ -109,6 +109,11 @@ type RunGovernanceConfig struct {
 	// 分离：后者是会话总预算，前者是「无完成回执」的失联判定。会话预算放大后本阈值须同步
 	// 放大，否则预算未到点即被收尸重派）。
 	AgentCLISuspendTimeout time.Duration
+	// SuspendedStallTimeout 挂起停滞兜底闸阈值（缺省 30m——用户裁定 2026-12-09。#544：
+	// agent-cli 形态已由分型闸收口不进本闸，但 fanout join 等无主形态的长子链（dev 50m+
+	// verify 30m+）仍会被 30m 误杀（run 2287 实证：子链 InSync 收敛前父被 stall 杀）——
+	// 声明面放大到 ≥ 最长子链预算；0/负值=走缺省）。
+	SuspendedStallTimeout time.Duration
 	// DebugFanoutJoin fanout join 诊断日志（runGovernance.debug.fanoutJoin=true 时
 	// advance join 判定逐候选打日志；缺省 false=零翻转）。
 	DebugFanoutJoin bool
@@ -146,6 +151,7 @@ func RunGovernanceDefaults() RunGovernanceConfig {
 		ServiceBudgetP75Window:    7 * 24 * time.Hour,
 		AgentCLISessionTimeout:    6 * time.Hour,
 		AgentCLISuspendTimeout:    20 * time.Minute,
+		SuspendedStallTimeout:     30 * time.Minute,
 		SprintEnabled:             false,
 		SprintTickInterval:        5 * time.Minute,
 		SprintFanoutMaxConcurrent: 6,
@@ -216,6 +222,11 @@ func (s *Scheme) RunGovernance() RunGovernanceConfig {
 			}
 			if d, ok := governanceDuration(m["suspendTimeout"]); ok && d > 0 {
 				c.AgentCLISuspendTimeout = d
+			}
+		}
+		if m, ok := rt["stall"].(map[string]any); ok { // #544 停滞兜底闸阈值（scheme 单源）
+			if d, ok := governanceDuration(m["timeout"]); ok && d > 0 {
+				c.SuspendedStallTimeout = d
 			}
 		}
 		if m, ok := rt["sprint"].(map[string]any); ok { // #413 第 7 项：冲刺模式运行参数

@@ -110,6 +110,7 @@ spec:
       runRate: {max: 100, window: 30s}
       nodeExecute: {timeout: 15m}
       agentCli: {sessionTimeout: 4h, suspendTimeout: 4h30m}
+      stall: {timeout: 90m}
       ingest: {semanticDedup: true}
 `)
 	got := s.RunGovernance()
@@ -126,6 +127,8 @@ spec:
 		IngestSemanticDedup: true,
 		// #413 第 7 项：冲刺段缺省（enabled=false 零翻转；间隔/并发是缺省值非零值）。
 		SprintEnabled: false, SprintTickInterval: 5 * time.Minute, SprintFanoutMaxConcurrent: 6,
+		// #544：停滞兜底闸（声明覆盖缺省 30m）。
+		SuspendedStallTimeout: 90 * time.Minute,
 	}
 	if got != want {
 		t.Fatalf("全段声明解析=%+v，期望 %+v", got, want)
