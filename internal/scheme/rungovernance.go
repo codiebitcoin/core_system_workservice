@@ -98,6 +98,22 @@ type RunGovernanceConfig struct {
 	// 声明残缺（非法形态）=读面按 default-visible 处理——fail-open 保留记录，不静默收起。
 	// 本字段是控制台视图语义，不是执行预算——不涉 env 形态。
 	JudgeOnlyVisibility string
+	// AgentCLISessionTimeout agent-cli（openai CLI / ConnectorOps Agent 节点）会话总预算
+	// （#544——缺省 6h；invokeContext 与 connectops-codex session.Run 的 15m 固定 deadline
+	// 会让 gpt-6.2-sol xhigh 复杂任务在检出+推理中途被掐（run 2249/2310/2331 实证），改由
+	// scheme 声明覆盖。connector 侧经 runtime envelope 的 sessionTimeout 字段透传，旧
+	// codex-ops 二进制无该字段=零反序列化影响（字段缺省 15m 由旧侧保留——灰度兼容）。
+	// 0=回落 connector 侧自身缺省 15m（旧形态）。
+	AgentCLISessionTimeout time.Duration
+	// AgentCLISuspendTimeout agent-cli 挂起失联收尸阈值（缺省 20m——与 AgentCLISessionTimeout
+	// 分离：后者是会话总预算，前者是「无完成回执」的失联判定。会话预算放大后本阈值须同步
+	// 放大，否则预算未到点即被收尸重派）。
+	AgentCLISuspendTimeout time.Duration
+	// SuspendedStallTimeout 挂起停滞兜底闸阈值（缺省 30m——用户裁定 2026-12-09。#544：
+	// agent-cli 形态已由分型闸收口不进本闸，但 fanout join 等无主形态的长子链（dev 50m+
+	// verify 30m+）仍会被 30m 误杀（run 2287 实证：子链 InSync 收敛前父被 stall 杀）——
+	// 声明面放大到 ≥ 最长子链预算；0/负值=走缺省）。
+	SuspendedStallTimeout time.Duration
 	// DebugFanoutJoin fanout join 诊断日志（runGovernance.debug.fanoutJoin=true 时
 	// advance join 判定逐候选打日志；缺省 false=零翻转）。
 	DebugFanoutJoin bool
@@ -133,6 +149,9 @@ func RunGovernanceDefaults() RunGovernanceConfig {
 		ServiceBudgetLargeFiles:   8,
 		ServiceBudgetLargeMinutes: 60,
 		ServiceBudgetP75Window:    7 * 24 * time.Hour,
+		AgentCLISessionTimeout:    6 * time.Hour,
+		AgentCLISuspendTimeout:    20 * time.Minute,
+		SuspendedStallTimeout:     30 * time.Minute,
 		SprintEnabled:             false,
 		SprintTickInterval:        5 * time.Minute,
 		SprintFanoutMaxConcurrent: 6,
@@ -195,6 +214,19 @@ func (s *Scheme) RunGovernance() RunGovernanceConfig {
 				if d, ok := governanceDuration(bm["p75Window"]); ok && d > 0 {
 					c.ServiceBudgetP75Window = d
 				}
+			}
+		}
+		if m, ok := rt["agentCli"].(map[string]any); ok { // #544 agent-cli 会话预算（scheme 单源）
+			if d, ok := governanceDuration(m["sessionTimeout"]); ok && d > 0 {
+				c.AgentCLISessionTimeout = d
+			}
+			if d, ok := governanceDuration(m["suspendTimeout"]); ok && d > 0 {
+				c.AgentCLISuspendTimeout = d
+			}
+		}
+		if m, ok := rt["stall"].(map[string]any); ok { // #544 停滞兜底闸阈值（scheme 单源）
+			if d, ok := governanceDuration(m["timeout"]); ok && d > 0 {
+				c.SuspendedStallTimeout = d
 			}
 		}
 		if m, ok := rt["sprint"].(map[string]any); ok { // #413 第 7 项：冲刺模式运行参数

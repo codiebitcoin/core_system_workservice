@@ -36,18 +36,33 @@ const (
 	stallProbeActor        = "system:stall-probe"
 )
 
-// suspendedStallTimeoutOf 生效停滞阈值（RunOptions 显式值>0 覆盖缺省；零值/负值=缺省）。
+// suspendedStallTimeoutOf 生效停滞阈值（RunOptions 显式值>0 覆盖缺省；零值/负值=scheme
+// runGovernance.stall.timeout 热读（#544——agent-cli 形态已出本闸，但 fanout join 等
+// 无主形态的长子链仍受本闸——阈值须 ≥ 最长子链预算，声明面放大；再缺省）。
 func (r *RunLog) suspendedStallTimeoutOf() time.Duration {
 	if r.opts.SuspendedStallTimeout > 0 {
 		return r.opts.SuspendedStallTimeout
+	}
+	if r.opts.Scheme != nil {
+		if d := r.opts.Scheme.RunGovernance().SuspendedStallTimeout; d > 0 {
+			return d
+		}
 	}
 	return DefaultSuspendedStallTimeout
 }
 
 // suspendedStallGateApplies 本 run 是否进停滞闸读面（调用方持 r.mu）：挂起态、非审批闸
 // 相位（人工审批窗不杀——见文件头）、终态形态排除由 Status 判据承担。
+// #544：SuspendAgentCLI 不进本闸——agent-cli 节点有自己的挂起超时闸（advance.go L295，
+// 阈值=scheme runGovernance.agentCli.suspendTimeout，预算放大后同步放大），且长 Codex
+// 会话（gpt-6.2-sol xhigh 检出+推理 50m+ 是常态）会让 fanout 父 join 的子链在无进度行
+// 阶段超 30m——兜底闸把正常在跑的子链父 run 收尸（run 2287 实证：2289 全链 InSync 收敛
+// 前父被 stall 杀，repo-push 缺席）。分型闸在册的形态由各自闸收口，本闸只管无主形态。
 func suspendedStallGateApplies(run *RunRecord) bool {
 	if run.Status != RunSuspended {
+		return false
+	}
+	if run.SuspendWhy == SuspendAgentCLI {
 		return false
 	}
 	return Phase(run.Phase) != AwaitingApproval

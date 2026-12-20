@@ -109,6 +109,8 @@ spec:
       sweep: {apply: true, archiveDays: 14, stuckTTL: 8h}
       runRate: {max: 100, window: 30s}
       nodeExecute: {timeout: 15m}
+      agentCli: {sessionTimeout: 4h, suspendTimeout: 4h30m}
+      stall: {timeout: 90m}
       ingest: {semanticDedup: true}
 `)
 	got := s.RunGovernance()
@@ -120,12 +122,48 @@ spec:
 		// #363：预算档缺省（未声明=声明面缺省，不发明零值）。
 		ServiceBudgetDefault: 60 * time.Minute, ServiceBudgetLarge: 120 * time.Minute,
 		ServiceBudgetLargeFiles: 8, ServiceBudgetLargeMinutes: 60, ServiceBudgetP75Window: 7 * 24 * time.Hour,
+		// #544：agent-cli 会话预算（声明覆盖缺省 6h；suspendTimeout 须 > sessionTimeout）。
+		AgentCLISessionTimeout: 4 * time.Hour, AgentCLISuspendTimeout: 4*time.Hour + 30*time.Minute,
 		IngestSemanticDedup: true,
 		// #413 第 7 项：冲刺段缺省（enabled=false 零翻转；间隔/并发是缺省值非零值）。
 		SprintEnabled: false, SprintTickInterval: 5 * time.Minute, SprintFanoutMaxConcurrent: 6,
+		// #544：停滞兜底闸（声明覆盖缺省 30m）。
+		SuspendedStallTimeout: 90 * time.Minute,
 	}
 	if got != want {
 		t.Fatalf("全段声明解析=%+v，期望 %+v", got, want)
+	}
+}
+
+// TestAgentCLISessionTimeoutDefaults #544：agentCli 段缺席=缺省 6h/20m 零翻转；只声明
+// sessionTimeout 时 suspendTimeout 仍走缺省 20m（叶子独立）。
+func TestAgentCLISessionTimeoutDefaults(t *testing.T) {
+	empty := govScheme(t, `apiVersion: v1
+kind: Scheme
+metadata: {name: t, version: "1"}
+spec:
+  version: "1"
+  kinds: [{kind: Scheme, storage: git}]
+`)
+	got := empty.RunGovernance()
+	if got.AgentCLISessionTimeout != 6*time.Hour || got.AgentCLISuspendTimeout != 20*time.Minute {
+		t.Fatalf("缺省应为 6h/20m，得到 %v/%v", got.AgentCLISessionTimeout, got.AgentCLISuspendTimeout)
+	}
+	onlySession := govScheme(t, `apiVersion: v1
+kind: Scheme
+metadata: {name: t2, version: "1"}
+spec:
+  version: "1"
+  kinds: [{kind: Scheme, storage: git}]
+  runtime:
+    runGovernance:
+      agentCli: {sessionTimeout: 2h}
+`)
+	if d := onlySession.RunGovernance().AgentCLISessionTimeout; d != 2*time.Hour {
+		t.Fatalf("sessionTimeout 声明应生效，得到 %v", d)
+	}
+	if d := onlySession.RunGovernance().AgentCLISuspendTimeout; d != 20*time.Minute {
+		t.Fatalf("suspendTimeout 未声明应走缺省 20m，得到 %v", d)
 	}
 }
 

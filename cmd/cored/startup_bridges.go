@@ -223,6 +223,9 @@ func (boot *coredStartup) configurePlanAndOpsBridges() {
 			opsBridge = &opsRunBridge{bus: boot.core.bus, memo: boot.workflow.runMemo, logf: func(f string, a ...any) {
 				fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
 			}}
+			// #544：agent-cli 会话预算热读面（runGovernance.agentCli.sessionTimeout——
+			// invokeContext 与 connectops-codex envelope 同源；缺省 6h）。
+			opsBridge.scheme = sch
 			if secrets != nil {
 				opsBridge.secrets = secrets
 			}

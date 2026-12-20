@@ -31,6 +31,11 @@ type connectorAgentRuntime struct {
 
 var codexRuntimeModelLabel = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$`)
 
+// agentCLISessionTimeout agent-cli 会话总预算缺省（#544——scheme
+// runGovernance.agentCli.sessionTimeout 可覆盖；缺省 6h。原 15m 固定值把
+// gpt-6.2-sol xhigh 复杂任务在检出/推理中途掐死——run 2249/2310/2331 实证）。
+const agentCLISessionTimeout = 6 * time.Hour
+
 type connectorAgentReceipt struct {
 	ResumeKey       string   `json:"resumeKey,omitempty"`
 	SessionID       string   `json:"sessionId"`
@@ -129,7 +134,12 @@ func (r *connectorAgentRuntime) invoke(run workflow.RunRecord, node workflow.Nod
 }
 
 func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workflow.RunRecord, node workflow.NodeView) (string, string, error) {
-	ctx, cancel := context.WithTimeout(parent, 15*time.Minute)
+	// #544：会话总预算走 scheme（runGovernance.agentCli.sessionTimeout，缺省 6h）——原 15m
+	// 固定值把 gpt-6.2-sol xhigh 复杂任务在检出/推理中途掐死（run 2249/2310/2331 实证）。
+	// 与 connector 侧 runtime.Run 内部 deadline 同值（envelope sessionTimeout 透传同源），
+	// 外层略放宽 2m 作为回执传输余量。
+	budget := r.sessionTimeoutOf() + 2*time.Minute
+	ctx, cancel := context.WithTimeout(parent, budget)
 	defer cancel()
 	var policy sessionpolicy.Effective
 	bound := node.AgentWorkRef != "" || len(node.Imports) > 0
@@ -390,6 +400,19 @@ type agentCLIProvider struct {
 	} `yaml:"spec"`
 }
 
+// sessionTimeoutOf agent-cli 会话总预算（#544——scheme runGovernance.agentCli.sessionTimeout
+// 热读单源，缺省 6h；0/负值=回落 connector 侧自身 15m 缺省即旧形态）。与
+// runGovernance.agentCli.suspendTimeout 分离：后者是失联收尸阈值，前者是会话总预算。
+func (r *connectorAgentRuntime) sessionTimeoutOf() time.Duration {
+	if r.ops == nil || r.ops.scheme == nil {
+		return agentCLISessionTimeout
+	}
+	if d := r.ops.scheme.RunGovernance().AgentCLISessionTimeout; d > 0 {
+		return d
+	}
+	return agentCLISessionTimeout
+}
+
 func (r *connectorAgentRuntime) prepareRuntime(ctx context.Context, node workflow.NodeView) (provider agentCLIProvider,
 	config connectorAuthConfig, private json.RawMessage, files map[string]string, err error) {
 	obj, err := r.repo.Get(ctx, "ConnectorOps", "global", node.Connector)
@@ -434,6 +457,9 @@ func (r *connectorAgentRuntime) prepareRuntime(ctx context.Context, node workflo
 		"image": config.value("chrootImage"), "auth": auth,
 		"credentialFiles": files, "proxy": provider.proxy,
 		"enableResume": config.value("terminalOp") != "",
+		// #544：会话总预算随 runtime envelope 透传（scheme runGovernance.agentCli.sessionTimeout
+		// 单源；旧 codex-ops 二进制无该字段=反序列化零影响，保留其自身 15m 缺省——灰度兼容）。
+		"sessionTimeout": r.sessionTimeoutOf().String(),
 	})
 	if err != nil {
 		return provider, config, nil, nil, fmt.Errorf("Agent Provider 运行配置无法编码")

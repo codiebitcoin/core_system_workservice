@@ -517,10 +517,17 @@ func (r *RunLog) agentCLIGateLocked(run *RunRecord) *spawnReq {
 }
 
 // agentCLITimeoutOf 生效 agent-cli 挂起超时阈值（RunOptions.AgentCLISuspendTimeout 显式
-// 值>0 覆盖缺省；零值/负值=走缺省——issue #79「可配阈值<=0 走缺省」同口径）。
+// 值>0 覆盖缺省；零值/负值=先 scheme runGovernance.agentCli.suspendTimeout 热读（#544——
+// 会话预算放大后失联阈值须同步放大，否则预算未到点即被收尸重派），再缺省——issue #79
+// 「可配阈值<=0 走缺省」同口径）。
 func (r *RunLog) agentCLITimeoutOf() time.Duration {
 	if r.opts.AgentCLISuspendTimeout > 0 {
 		return r.opts.AgentCLISuspendTimeout
+	}
+	if r.opts.Scheme != nil {
+		if d := r.opts.Scheme.RunGovernance().AgentCLISuspendTimeout; d > 0 {
+			return d
+		}
 	}
 	return agentCLISuspendTimeout
 }
