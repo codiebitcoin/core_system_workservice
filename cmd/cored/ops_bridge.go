@@ -33,6 +33,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventbus"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/objectmanager"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/skill"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 	"gopkg.in/yaml.v3"
@@ -46,6 +47,9 @@ type opsRunBridge struct {
 	bus     *eventbus.Bus     // release 完成上报面（GhReleaseEvent 自产——2026-11-28 用户裁定「有Release最新版本[Report的Event]→触发更新」的产源半边；nil=只续行不发布）
 	managed *objectmanager.Manager
 	secrets secretResolver
+	// scheme #544 运行治理热读面（runGovernance.agentCli.sessionTimeout——agent-cli 会话
+	// 总预算单源；nil=纯缺省 6h）。
+	scheme *scheme.Scheme
 	// 能力→Provider→Skill 缓存（provider.md 规则 8）：op 成功即沉淀「这个能力在这里怎么用成」；
 	// skills=nil（--skills-dir 缺席）=不沉淀；providerOfConnector=nil=不解析归属（零翻转）。
 	skills              *skill.FileStore
