@@ -34,7 +34,7 @@
 
 ## 操作契约
 
-内置 SystemLifecycleScheme 的源文件为 internal/scheme/system-lifecycle.yaml。GET /v1/system/lifecycle/scheme 返回当前采用的动作、状态、人工路径、引擎结果、执行权限与变更规则。GET /v1/concepts 提供系统和计划，GET /v1/system-facets 提供当前账号可见的状态。
+内置 SystemLifecycleScheme 的源文件为 internal/scheme/system-lifecycle.yaml。GET /v1/system/lifecycle/scheme 返回当前采用的动作、状态、人工路径、引擎结果、执行权限与变更规则。系统管理员可通过 GET /v1/concepts 查看系统状态、变更计划和依赖关系。
 
 管理 API 使用 POST /v1/system/lifecycle。先提交下列请求，检查 blockers、stages、impact、systemLoop 和 digest，随后在同一请求中附加 confirm 等于 digest。状态或对象版本改变后须重新预览。手动批准时向 /v1/system/lifecycle/advance 提交当前 ref、revision 和从 0 开始的 step。
 

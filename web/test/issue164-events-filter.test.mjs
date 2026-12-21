@@ -77,9 +77,9 @@ test('#164 ②：排序三态（级别优先 / 时间倒序 / 时间正序）', 
 });
 
 test('#164 ②：类型 tab 按注册类型表 + 频次排，scope tab global 首位', () => {
-  assert.deepEqual(eventTypeOptions(rows), ['Escalate', 'SystemChannel', 'ReconcileTick'], '频次降序');
+  assert.deepEqual(eventTypeOptions(rows), ['Escalate', 'ReconcileTick', 'SystemChannel'], '频次降序');
   assert.deepEqual(eventTypeOptions(rows, ['SystemChannel', 'ReconcileTick', 'Escalate', 'NeverSeen']),
-    ['Escalate', 'SystemChannel', 'ReconcileTick', 'NeverSeen'], '注册类型全投影，同频次按名');
+    ['Escalate', 'ReconcileTick', 'SystemChannel', 'NeverSeen'], '注册类型全投影，同频次按名');
   assert.deepEqual(eventScopeOptions(rows, [{ scope: 'systems/dev' }]),
     ['global', 'systems/ops', 'systems/dev'], 'global 恒首位');
 });

@@ -48,9 +48,10 @@
     "three-pane-batch": "三段式编辑会话批（2026-12-17）：editPaneButtonsHtml/wireEditPanes 单源下沉 chat-apply；screenShell 默认 rail-hidden",
     "typed-refs-terminal-batch": "类型化 ref 查看（xml/代码→md-code-block）+ 终端跳转单源（agentTerminalQueryOf/terminalButtonHtml/wireTerminalJump）",
     "stateChipsHtml": "#450 在原会话显示 Codex 登录入口并轮询授权状态。",
-    "console-feedback-2524": "会话跳转保留待发送消息，Apply 等待全量就绪、校验审批、分文件重试、冲突复核，统一动效与读屏反馈。"
+    "console-feedback-2524": "会话跳转保留待发送消息，Apply 等待全量就绪、校验审批、分文件重试、冲突复核，统一动效与读屏反馈。",
+    "mountDocEdits": "文档变更由 SystemChannel 统一生成计划，移除独立的文档触发链和 mountChainAnchor。"
   },
-  "count": 102,
+  "count": 101,
   "exports": [
     "RESOURCE_TAB_KEY",
     "applyIncremental",
@@ -142,9 +143,8 @@
     "markChatNotReady": "20766eed06e70b4a27f117704ce9fa4a99dd31e31e701932f1681b2bed7b221d",
     "mergeTranscriptRead": "7c54678b5db6521ba8d505ffcad08133a966867e456bdeb23d929355e7f66a36",
     "modeForState": "2c8682618ef8f0f55f671ff664ba2f9a5ccfe0fdbac64fca150d91284edace23",
-    "mountChainAnchor": "d57f97a08785e58cda1631fb793d83a378d60b8b6a91201b8cdad0fcbeaa8806",
     "mountContextRail": "dce83aa64ced5bf17b7e2a2181e658ef9e8cec24faa35f8202db584cd66cd366",
-    "mountDocEdits": "8489fbe9e1698f86f0f7d860530c794cea673909665f83bc4f4e01eff4327e6e",
+    "mountDocEdits": "f97e0ca922423ceaec674ccebd922233f721b1bb75967457cdc57f7902efc50f",
     "nearBottom": "28304005a276ff96650891e4abc282ee2230aa6da85c37d655eb2e31c115efc2",
     "nextBatch": "f98c0353a744b978cb292d9e89ead1464974c8635c26971bfe354c9fc538a115",
     "normalizeDocEdits": "b2c9afd95c528a296dc01da1a6dfefb48b527ba7bf49959120193a86c45ed9b3",

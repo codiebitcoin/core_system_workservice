@@ -10,12 +10,12 @@ import { wfTriggerPanelHtml, wfTriggerSummary, wfTriggerLabel, TRIGGER_DEMO_MAX 
 const WF_TRIGGERS = {
   spec: {
     triggers: {
-      events: { types: ['BugReport', 'MetricThreshold', 'ExternalChanged', 'ReconcileTick', 'LoopRequested', 'SystemChannel'], minLevel: 'warn' },
+      events: { types: ['BugReport', 'MetricThreshold', 'ExternalChanged', 'ReconcileTick', 'LoopRequested', 'ApprovalGranted'], minLevel: 'warn' },
       timer: { enabled: true, cron: '*/30 * * * *', interval: '30m' },
     },
     entryPoints: [
       { node: 'log-event', phase: 'Idle', enabled: true, events: ['BugReport'] },
-      { node: 'doc-apply', phase: 'Planning', enabled: true, events: ['SystemChannel'], docTypes: ['Goal', 'BugDoc'] },
+      { node: 'doc-apply', phase: 'Planning', enabled: true, events: ['ApprovalGranted'], docTypes: ['Goal', 'BugDoc'] },
     ],
   },
 }
@@ -43,8 +43,9 @@ test('w5run trigger ③④：tag 锚=入口 docTypes→docs/tag；多入口行+�
   assert.match(html, /obj\?[^"]*tag=Goal/, '入口 docTypes→tag 深链')
   assert.match(html, /obj\?[^"]*tag=BugDoc/)
   assert.match(visible, /Idle：缺陷上报/, '多入口行 1（人话事件标签）')
-  assert.match(visible, /Planning：文档修改/, '多入口行 2')
+  assert.match(visible, /Planning：审批通过/, '多入口行 2')
   assert.equal(wfTriggerLabel('BugReport'), '缺陷上报')
+  assert.equal(wfTriggerLabel('SystemChannel'), '系统变更')
   assert.equal(wfTriggerLabel('UnknownThing'), '触发样例', '未登记类型=通用人话标签（不暴露内部词）')
   assert.match(html, /\*\/30 \* \* \* \*/, '定时词=cron 原样（不编造频率）')
   assert.match(html, /w5run-trigger/, '收敛卡类锚在场')
@@ -65,9 +66,9 @@ test('w5run trigger ⑥：enabled=false 入口不进多入口行', () => {
   const html = wfTriggerPanelHtml({
     spec: {
       triggers: { events: { types: ['BugReport'] } },
-      entryPoints: [{ phase: 'Idle', enabled: false, events: ['BugReport'] }, { phase: 'Planning', events: ['SystemChannel'] }],
+      entryPoints: [{ phase: 'Idle', enabled: false, events: ['BugReport'] }, { phase: 'Planning', events: ['ApprovalGranted'] }],
     },
   })
   assert.ok(!html.includes('Idle：'), '显式禁用入口不展示')
-  assert.match(html, /Planning：文档修改/, '无 enabled 键=默认启用照常展示')
+  assert.match(html, /Planning：审批通过/, '无 enabled 键=默认启用照常展示')
 })
