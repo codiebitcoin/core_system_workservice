@@ -56,6 +56,49 @@ def frame(text):
     return m[1][:150] if m else ""
 
 
+def error_shape(value, depth=0):
+    # Only stable diagnostic fields enter the digest. Never export the input,
+    # bind values, SQL, credentials, request metadata or the normalized text.
+    if depth > 6:
+        return None
+    if isinstance(value, dict):
+        fields = ("msg", "message", "event", "op", "operation", "type", "kind", "code",
+                  "exception", "error", "err", "cause", "reason", "errorName", "errorMessage",
+                  "error_type", "grpc_code", "status", "statusCode")
+        shape = {key: error_shape(value[key], depth + 1) for key in fields if value.get(key) is not None}
+        for key in ("code", "status", "statusCode", "grpc_code"):
+            if isinstance(value.get(key), str) and re.fullmatch(r"[0-9]{1,5}", value[key]):
+                shape[key] = int(value[key])
+        return shape or sorted(value.keys())
+    if not isinstance(value, (str, int)):
+        return None
+    if isinstance(value, int):
+        return value
+    s = value[:4096].casefold()
+    s = re.sub(r"\b(?:trace|span|request|correlation|session|user|client|task|job)[_-]?id\b[\"']?\s*[:=]\s*[\"']?[^\s,;\"']+", "#", s)
+    s = re.sub(r"\b(?:bearer\s+|(?:token|password|secret|authcode)\s*[:=]\s*)[^\s,;]+", "#", s)
+    s = re.sub(r"\b\d{4}-\d\d-\d\d[t ]\d\d:\d\d:\d\d(?:\.\d+)?(?:z|[-+]\d\d:\d\d)?", "#", s)
+    s = re.sub(r"\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b|\b[0-9a-f]{12,}\b", "#", s)
+    # Preserve HTTP response classes/codes while ignoring request-specific numbers.
+    codes = re.findall(r"(?:\bhttp(?:/\d\.\d)?\s+|\bstatus(?:code)?[= :]+)([45]\d\d)\b", s)
+    s = re.sub(r"\b(?:\d{1,3}\.){3}\d{1,3}\b|0x[0-9a-f]+|\d+(?:\.\d+)?", "#", s)
+    return " ".join(s.split()) + "".join(" http-" + code for code in codes)
+
+
+def fault_site(text, rule):
+    site = frame(text)
+    if site or rule != "server-error":
+        return site
+    try:
+        obj = json.loads(text) if text.lstrip().startswith("{") else text
+    except (ValueError, RecursionError):
+        obj = text
+    shape = error_shape(obj)
+    # The version prefix distinguishes a fallback identity from a code location.
+    payload = json.dumps(shape, ensure_ascii=True, sort_keys=True, separators=(",", ":"))
+    return "sig-v1:" + hashlib.sha256(payload.encode()).hexdigest()[:32]
+
+
 def finding(env, ns, service, rule, count, location=""):
     if not allowed(env, ns) or not token(service):
         return []
@@ -114,7 +157,7 @@ def elk(env, c):
                 if rule == "unclassified":
                     stats["filtered"] += 1
                     continue
-                groups[ns, row["_index"], rule, frame(text)] += 1
+                groups[ns, row["_index"], rule, fault_site(text, rule)] += 1
             if stats["errorMatches"] >= expected or not scroll or not j["hits"]["hits"]:
                 break
             j = request(c, "/api/console/proxy?path=_search%2Fscroll&method=POST",
@@ -176,7 +219,8 @@ def read_sample(env, c):
     for item in result["items"]:
         if (item["environment"] != env or item["namespace"] not in c["collectorNamespaces"]
                 or not token(item["service"]) or not token(item["rule"]) or type(item["count"]) is not int
-                or item["count"] < 1 or not re.fullmatch(r"[A-Za-z0-9_./:-]{0,180}", item.get("frame", ""))):
+                or item["count"] < 1 or (item["rule"] == "server-error" and not item.get("frame"))
+                or not re.fullmatch(r"[A-Za-z0-9_./:-]{0,180}", item.get("frame", ""))):
             return dict(status="unsupported-observation"), []
         items.append({k: item[k] for k in ("environment", "namespace", "service", "rule", "count", "frame", "observedAt")})
     if sum(x["count"] for x in items) > stats["sampled"]:
@@ -238,7 +282,9 @@ def clickhouse(env, c):
             continue
         text = row["message_"]
         rule = classify(text, row["level_"])
-        loc = frame(text)
+        if rule == "unclassified":
+            continue
+        loc = fault_site(text, rule)
         for check in c.get("collectorChecks") or []:
             if (check["namespace"] == namespace and check["service"] == service
                     and rule == check["class"] and re.search(check["pattern"], text)):
@@ -246,8 +292,6 @@ def clickhouse(env, c):
                 if site:
                     rule, loc = check["rule"], site[0]
                     break
-        if rule == "unclassified":
-            continue
         k = namespace, service, rule, loc
         groups[k] += 1
         latest[k] = max(latest.get(k, 0), int(row["at_"]))
@@ -314,13 +358,17 @@ def kubernetes(env, c):
             try:
                 query = urllib.parse.urlencode(dict(container=container, sinceSeconds=300, limitBytes=524288))
                 text = kube("get", "--raw", "/api/v1/namespaces/" + namespace + "/pods/" + pod + "/log?" + query).decode(errors="replace")
-                cases = [classify(x) for x in text.splitlines()]
-                n = sum(1 for x in cases if x != "unclassified")
+                cases = text.splitlines()
+                groups = collections.Counter()
+                for line in cases:
+                    rule = classify(line)
+                    if rule != "unclassified":
+                        groups[rule, fault_site(line, rule)] += 1
+                n = sum(groups.values())
                 found = []
-                for rule, _ in ERRORS:
-                    count = cases.count(rule)
-                    if count and (rule in ("panic", "schema") or count >= 5 and count * 100 >= len(cases)):
-                        found += finding(env, namespace, service, rule, count, frame(text))
+                for (rule, location), count in groups.items():
+                    if rule in ("panic", "schema") or count >= 5 and count * 100 >= len(cases):
+                        found += finding(env, namespace, service, rule, count, location)
                 return len(cases), n, found, len(text.encode()) >= 524288
             except Exception:
                 return None

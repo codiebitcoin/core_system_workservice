@@ -63,6 +63,7 @@ COPY --from=build /out/cored /usr/local/bin/cored
 COPY --from=build /out/corectl /usr/local/bin/corectl
 COPY --from=build /out/nodeexecute-ops /usr/local/bin/nodeexecute-ops
 COPY --from=ldap-cli /out/ldap-cli /usr/local/bin/ldap-cli
+COPY --chmod=0755 connectors/ikuai/ikuai.py /usr/local/bin/connectops-ikuai
 COPY connectors/projecttask/delivery.py /opt/cored/projecttask/delivery.py
 COPY --from=web /web/dist /opt/cored/web/dist
 ENV CORED_WEB_DIST=/opt/cored/web/dist

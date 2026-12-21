@@ -60,3 +60,23 @@ func TestUnsupportedOutcome(t *testing.T) {
 		}
 	}
 }
+
+func TestTypedReadOnlyJudgeFailure(t *testing.T) {
+	for _, tc := range []struct {
+		op, node, note string
+		want           bool
+	}{
+		{"judge", "reader", "collector-transport step=judge stage=log cause=reset", true},
+		{"judge", "other", "collector-transport step=judge stage=log cause=reset", false},
+		{"judge", "reader", "TimeoutError", false},
+		{"verify", "reader", "collector-transport step=judge stage=log cause=reset", false},
+	} {
+		r := RunRecord{Type: timerTickType, Phase: "Check", Nodes: []NodeView{
+			{Phase: "Read", Unit: "nodeExecute", NodeExecute: "reader", Op: "collect"},
+			{Phase: "Check", Unit: "nodeExecute", NodeExecute: tc.node, Op: tc.op}},
+			History: []HistoryRow{{To: "Check", On: EdgeNodeExecuteError, Note: tc.note}}}
+		if closeCollectionError(&r) != tc.want || ExternalCollectionFailure(r) != tc.want {
+			t.Errorf("unexpected result for %+v", tc)
+		}
+	}
+}
