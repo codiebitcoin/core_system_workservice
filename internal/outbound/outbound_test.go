@@ -19,7 +19,7 @@ import (
 func testEnvelope() connectors.OutboundEnvelope {
 	return connectors.OutboundEnvelope{
 		Delivery: 7, Channel: "mail-chan", Origin: "route", TriggerSeq: 3,
-		EventID: "ev-123", Type: "DocApplied", DedupKey: "apply:Role/global/probe:7",
+		EventID: "ev-123", Type: "SystemChannel", DedupKey: "apply:Role/global/probe:7",
 		Level: "info", Route: "notification/mail-chan", Owner: "global",
 		At: "2026-11-24T00:00:00Z",
 	}
@@ -99,7 +99,7 @@ func TestSendEnvelopeStdin(t *testing.T) {
 	if back != env {
 		t.Fatalf("信封往返不一致:\n got %+v\nwant %+v", back, env)
 	}
-	if !strings.Contains(back.Subject, "DocApplied") || !strings.Contains(back.Body, "apply:Role/global/probe:7") {
+	if !strings.Contains(back.Subject, "SystemChannel") || !strings.Contains(back.Body, "apply:Role/global/probe:7") {
 		t.Fatalf("渲染应填充 subject/body: %+v", back)
 	}
 }
@@ -146,7 +146,7 @@ func TestRender(t *testing.T) {
 	if a != b {
 		t.Fatalf("渲染应确定性: %+v vs %+v", a, b)
 	}
-	wantSub := "[cored] DocApplied"
+	wantSub := "[cored] SystemChannel"
 	if a.Subject != wantSub {
 		t.Fatalf("subject 应 %q 实得 %q", wantSub, a.Subject)
 	}

@@ -36,7 +36,7 @@ func TestTriggersFaceNilReturnsUnavailable(t *testing.T) {
 		t.Fatalf("未接线应 503，得 %d", resp.StatusCode)
 	}
 	// 决策查询面同口径：未接线 → 503。
-	resp2, err := http.Get(ts.URL + "/v1/triggers/resolve?type=DocApplied&involved=Agent/global/a")
+	resp2, err := http.Get(ts.URL + "/v1/triggers/resolve?type=SystemChannel&involved=Agent/global/a")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestTriggersFaceRecordsTrace(t *testing.T) {
 	sch := testScheme(t)
 	bus := eventbus.NewBus(nil)
 	hub := workflow.NewTriggerHub(nil)
-	stop := hub.Attach(bus, "DocApplied")
+	stop := hub.Attach(bus, "SystemChannel")
 	defer stop()
 
 	ts := httptest.NewServer(New(sch, nil, nil, nil, hub, nil, nil, nil, nil))
@@ -75,13 +75,13 @@ func TestTriggersFaceRecordsTrace(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || empty.Count != 0 || empty.Received != 0 {
 		t.Fatalf("空面应 200/{count:0,received:0}，得 %d %v", resp.StatusCode, empty)
 	}
-	if len(empty.Types) != 1 || empty.Types[0] != "DocApplied" {
-		t.Fatalf("types 应=[DocApplied]，得 %v", empty.Types)
+	if len(empty.Types) != 1 || empty.Types[0] != "SystemChannel" {
+		t.Fatalf("types 应=[SystemChannel]，得 %v", empty.Types)
 	}
 
-	// 模拟 apply 落面→DocApplied 发布（同源字段：id/dedupKey 由总线归一化）。
+	// 模拟 apply 落面→SystemChannel 发布（同源字段：id/dedupKey 由总线归一化）。
 	e := eventbus.Event{
-		Type: "DocApplied", Source: "apply", Involved: "Agent/global/probe",
+		Type: "SystemChannel", Source: "apply", Involved: "Agent/global/probe",
 		DedupKey: "apply:Agent/global/probe:1", Level: "info",
 	}
 	if err := bus.Publish(&e); err != nil {
@@ -116,7 +116,7 @@ func TestTriggersFaceRecordsTrace(t *testing.T) {
 		t.Fatalf("应恰 1 条留痕：count=%d received=%d", got.Count, got.Received)
 	}
 	r := got.Records[0]
-	if r["eventId"] != e.ID || r["dedupKey"] != e.DedupKey || r["type"] != "DocApplied" {
+	if r["eventId"] != e.ID || r["dedupKey"] != e.DedupKey || r["type"] != "SystemChannel" {
 		t.Fatalf("留痕与发布回执不同源：%v vs {id:%s dedup:%s}", r, e.ID, e.DedupKey)
 	}
 	if r["seq"].(float64) != 1 || r["source"] != "apply" || r["involved"] != "Agent/global/probe" {
@@ -138,7 +138,7 @@ func TestTriggersFaceTableDrivenWiring(t *testing.T) {
 	bus := eventbus.NewBus(nil)
 	hub := workflow.NewTriggerHub(nil)
 	defer hub.AttachDispatch(bus, []scheme.DispatchRule{
-		{On: "DocApplied", For: "owner:*", Dispatch: "owner-workflow"},
+		{On: "SystemChannel", For: "owner:*", Dispatch: "owner-workflow"},
 		{On: "*", For: "scope:builtin/*", Dispatch: "workflows/builtin-root"},
 		{On: "*", For: "any", Dispatch: "dead-letter"},
 	})()
@@ -147,7 +147,7 @@ func TestTriggersFaceTableDrivenWiring(t *testing.T) {
 	defer ts.Close()
 
 	e := eventbus.Event{
-		Type: "DocApplied", Source: "apply", Involved: "Agent/global/probe",
+		Type: "SystemChannel", Source: "apply", Involved: "Agent/global/probe",
 		DedupKey: "apply:Agent/global/probe:1", Level: "info",
 	}
 	if err := bus.Publish(&e); err != nil {
@@ -178,7 +178,7 @@ func TestTriggersFaceTableDrivenWiring(t *testing.T) {
 		}
 	}
 	if len(got.Types) != 1 || got.Types[0] != "*" {
-		t.Fatalf("types 应坍缩为 [*]（判别器：≠固定 [DocApplied]），得 %v", got.Types)
+		t.Fatalf("types 应坍缩为 [*]（判别器：≠固定 [SystemChannel]），得 %v", got.Types)
 	}
 	r := got.Records[0]
 	if r["route"] != "owner-workflow" || r["for"] != "owner:*" {
@@ -199,7 +199,7 @@ func TestTriggersResolveFace(t *testing.T) {
 	bus := eventbus.NewBus(nil)
 	hub := workflow.NewTriggerHub(nil)
 	defer hub.AttachDispatch(bus, []scheme.DispatchRule{
-		{On: "DocApplied", For: "owner:*", Dispatch: "owner-workflow"},
+		{On: "SystemChannel", For: "owner:*", Dispatch: "owner-workflow"},
 		{On: "HeartbeatLost", For: "owner:agent", Dispatch: "parent-agent", CC: "notification/*"},
 		{On: "*", For: "any", Dispatch: "dead-letter"},
 	})()
@@ -241,7 +241,7 @@ func TestTriggersResolveFace(t *testing.T) {
 	if d.Matched || d.Route != "dead-letter" || d.Row != -1 || d.Owner != "global" {
 		t.Fatalf("owner 不命中：兜底行不计命中应合成死信 row=-1（issue #295）: %+v", d)
 	}
-	if c := get("/v1/triggers/resolve?type=DocApplied"); c != 200 {
+	if c := get("/v1/triggers/resolve?type=SystemChannel"); c != 200 {
 		t.Fatalf("involved 缺省应照常决策，得 %d", c)
 	}
 	if !d.Matched || d.Route != "owner-workflow" || d.Owner != "" || d.Row != 0 {
@@ -284,7 +284,7 @@ func TestTriggersExecutionProjection(t *testing.T) {
 	bus := eventbus.NewBus(nil)
 	hub := workflow.NewTriggerHub(nil)
 	defer hub.AttachDispatch(bus, []scheme.DispatchRule{
-		{On: "DocApplied", For: "owner:*", Dispatch: "owner-workflow"},
+		{On: "SystemChannel", For: "owner:*", Dispatch: "owner-workflow"},
 		{On: "HeartbeatLost", For: "owner:agent", Dispatch: "parent-agent", CC: "notification/*"},
 		{On: "Escalate", For: "any", Dispatch: "mystery-face"}, // 未知目标族=unbound 可见
 		{On: "*", For: "any", Dispatch: "dead-letter"},
@@ -309,7 +309,7 @@ func TestTriggersExecutionProjection(t *testing.T) {
 	}
 
 	// owner-workflow 行：workflow/owner 绑定，无 cc=零值绑定；装配层未登记 → wired=false。
-	c, m := get("/v1/triggers/resolve?type=DocApplied&involved=Agent/global/a")
+	c, m := get("/v1/triggers/resolve?type=SystemChannel&involved=Agent/global/a")
 	if c != 200 {
 		t.Fatalf("resolve 应 200，得 %d", c)
 	}
@@ -350,7 +350,7 @@ func TestTriggersExecutionProjection(t *testing.T) {
 
 	// 接线态翻转经端点可见（真实启动落地轮的机械判别器）：登记 workflow 面后同查询 wired=true。
 	hub.WireExecutor(workflow.ExecWorkflow)
-	if c, m = get("/v1/triggers/resolve?type=DocApplied&involved=Agent/global/a"); c != 200 {
+	if c, m = get("/v1/triggers/resolve?type=SystemChannel&involved=Agent/global/a"); c != 200 {
 		t.Fatalf("resolve 应 200，得 %d", c)
 	}
 	if binding(m, "route", "wired") != true {
@@ -359,7 +359,7 @@ func TestTriggersExecutionProjection(t *testing.T) {
 
 	// 留痕携执行计划快照（收到时刻的绑定投影随 records 可查）。
 	e := eventbus.Event{
-		Type: "DocApplied", Source: "apply", Involved: "Agent/global/probe",
+		Type: "SystemChannel", Source: "apply", Involved: "Agent/global/probe",
 		DedupKey: "apply:Agent/global/probe:1", Level: "info",
 	}
 	if err := bus.Publish(&e); err != nil {
@@ -415,7 +415,7 @@ func TestWorkflowRunsFace(t *testing.T) {
 		t.Fatalf("run 面未接线应 503，得 %d", resp.StatusCode)
 	}
 
-	// 接线后：DocApplied（owner-workflow）→ run 可查且溯源字段同源。
+	// 接线后：SystemChannel（owner-workflow）→ run 可查且溯源字段同源。
 	sch := testScheme(t)
 	bus := eventbus.NewBus(nil)
 	hub := workflow.NewTriggerHub(nil)
@@ -423,12 +423,12 @@ func TestWorkflowRunsFace(t *testing.T) {
 	hub.BindRuns(runs)
 	hub.WireExecutor(workflow.ExecWorkflow)
 	defer hub.AttachDispatch(bus, []scheme.DispatchRule{
-		{On: "DocApplied", For: "owner:*", Dispatch: "owner-workflow"},
+		{On: "SystemChannel", For: "owner:*", Dispatch: "owner-workflow"},
 	})()
 	ts2 := httptest.NewServer(New(sch, nil, nil, nil, hub, runs, nil, nil, nil))
 	defer ts2.Close()
 	e := eventbus.Event{
-		Type: "DocApplied", Source: "apply", Involved: "Agent/global/probe",
+		Type: "SystemChannel", Source: "apply", Involved: "Agent/global/probe",
 		DedupKey: "apply:Agent/global/probe:9", Level: "info",
 	}
 	if err := bus.Publish(&e); err != nil {
@@ -504,12 +504,12 @@ func TestNotificationsDeliveriesFace(t *testing.T) {
 	hub.BindDeliveries(deliver)
 	hub.WireExecutor(workflow.ExecNotification)
 	defer hub.AttachDispatch(bus, []scheme.DispatchRule{
-		{On: "DocApplied", For: "any", Dispatch: "notification/mail-chan"},
+		{On: "SystemChannel", For: "any", Dispatch: "notification/mail-chan"},
 	})()
 	ts2 := httptest.NewServer(New(sch, nil, nil, nil, hub, nil, deliver, nil, nil))
 	defer ts2.Close()
 	e := eventbus.Event{
-		Type: "DocApplied", Source: "apply", Involved: "Agent/global/probe",
+		Type: "SystemChannel", Source: "apply", Involved: "Agent/global/probe",
 		DedupKey: "apply:Agent/global/probe:9", Level: "info",
 	}
 	if err := bus.Publish(&e); err != nil {
@@ -546,7 +546,7 @@ func TestNotificationsDeliveriesFace(t *testing.T) {
 	}
 	d := got.Deliveries[0]
 	if d["channel"] != "mail-chan" || d["origin"] != "route" || d["status"] != "accepted" ||
-		d["type"] != "DocApplied" || d["level"] != "info" || d["route"] != "notification/mail-chan" ||
+		d["type"] != "SystemChannel" || d["level"] != "info" || d["route"] != "notification/mail-chan" ||
 		d["owner"] != "global" || d["eventId"] != e.ID || d["dedupKey"] != e.DedupKey {
 		t.Fatalf("送达载荷不符: %v", d)
 	}

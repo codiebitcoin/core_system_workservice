@@ -258,7 +258,7 @@ export function apRowHtml(it, selected = false) {
 }
 
 /* ── 审批信息面（2026-11-27 三次裁决「批准啥？approve 至少要展示更新了哪些文档」）──
- * 待批行/卡不得只有裸按钮：①本 run 窗口内已更新文档（DocApplied 事件归集）②待 apply
+ * 待批行/卡不得只有裸按钮：①本 run 窗口内已更新文档（SystemChannel 事件归集）②待 apply
  * 文档稿（草稿缓存——批准将落哪些文档）③闸前判断摘要（ApprovalNeeded 事件 summary=
  * agent 判定形态——LLM 整理的信息随事件形态携带；缺席=诚实注记不编造）。 */
 
@@ -274,7 +274,7 @@ export function runApprovalInfoOf(store, wf, scope, run, startedAt) {
     (peers.length === 1 && events.find((e) => e && e.type === 'ApprovalNeeded' &&
       !Number(e.run) && e.involved === anchor && (!startedAt || String(e.ts || e.at || '') >= String(startedAt))));
   const docs = events
-    .filter((e) => e && e.type === 'DocApplied')
+    .filter((e) => e && e.type === 'SystemChannel')
     .filter((e) => no && String(e.run || '') === no)
     .slice(0, 5)
     .map((e) => String(e.involved || '').split(',')[0].trim())
@@ -1675,7 +1675,7 @@ async function authreqDecision(ctx, a, decision, btn) {
 }
 
 /** #345 bind-friddle 裁决：批准=fromDraft apply status=approved；驳回=翻 status=rejected +
- * decisionReason 后 apply。后端 DocApplied×Proposal 消费闭环（派修复/回帖原因）。 */
+ * decisionReason 后 apply。后端 SystemChannel×Proposal 消费闭环（派修复/回帖原因）。 */
 export async function bindFriddleDecision(ctx, b, name, decision, btn, chosenOption) {
   const isApprove = decision === 'approve';
   const dr = await ctx.api.draft('Proposal', name, 'global');

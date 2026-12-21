@@ -1,5 +1,5 @@
 // rebind 单测（v0.47，console-adoption.md §1.18 L47-04）：绑定表热重绑语义面——
-// Rebind 换表即时生效（旧阈值→新阈值判定切换）/零绑定等待态热激活/DocApplied×WorkService
+// Rebind 换表即时生效（旧阈值→新阈值判定切换）/零绑定等待态热激活/SystemChannel×WorkService
 // 精确过滤（非 WorkService involved 不触发重枚举）/枚举失败保旧表+自愈。设计依据：
 // concepts/event.md 规则 13 热重绑注记 + cored-bridge.md v0.47 段。
 package metricsrc
@@ -20,7 +20,7 @@ func rebindTestBus(t *testing.T, fixture string) (*eventbus.Bus, *scheme.Scheme,
 	return metricsTestBus(t, fixture)
 }
 
-// recvEvent 按类型收事件（全类型订阅通道里 DocApplied 等驱动事件与桥产事件并存——
+// recvEvent 按类型收事件（全类型订阅通道里 SystemChannel 等驱动事件与桥产事件并存——
 // 断言只认目标类型，防同 involved 的驱动事件误命中）。
 func recvEvent(t *testing.T, ch <-chan eventbus.Event, wantType string) eventbus.Event {
 	t.Helper()
@@ -107,7 +107,7 @@ func TestStartRebindFilterAndCoalesce(t *testing.T) {
 	StartRebind(ctx, bus, b, enum, RebindHooks{Applied: func(n int) { applied <- n }})
 	time.Sleep(50 * time.Millisecond) // 订阅挂接窗
 	// 非 WorkService 对象 apply：不触发重枚举
-	bus.Publish(&eventbus.Event{Type: "DocApplied", Involved: "Workflow/global/dev-delivery"})
+	bus.Publish(&eventbus.Event{Type: "SystemChannel", Involved: "Workflow/global/dev-delivery"})
 	bus.Publish(&eventbus.Event{Type: "MetricThreshold", Involved: "WorkService/global/notify", Source: EventSource})
 	time.Sleep(120 * time.Millisecond)
 	select {
@@ -116,7 +116,7 @@ func TestStartRebindFilterAndCoalesce(t *testing.T) {
 	case <-time.After(50 * time.Millisecond):
 	}
 	// WorkService apply：触发重枚举+绑定表替换
-	bus.Publish(&eventbus.Event{Type: "DocApplied", Involved: "WorkService/global/notify"})
+	bus.Publish(&eventbus.Event{Type: "SystemChannel", Involved: "WorkService/global/notify"})
 	select {
 	case n := <-applied:
 		if n != 1 {
@@ -160,7 +160,7 @@ func TestStartRebindFailureKeepsOldTable(t *testing.T) {
 	failed := make(chan error, 8)
 	StartRebind(ctx, bus, b, enum, RebindHooks{Failed: func(err error) { failed <- err }})
 	time.Sleep(50 * time.Millisecond)
-	bus.Publish(&eventbus.Event{Type: "DocApplied", Involved: "WorkService/global/notify"})
+	bus.Publish(&eventbus.Event{Type: "SystemChannel", Involved: "WorkService/global/notify"})
 	select {
 	case err := <-failed:
 		if !errors.Is(err, boom) {
@@ -176,7 +176,7 @@ func TestStartRebindFailureKeepsOldTable(t *testing.T) {
 	}
 	// 自愈：下次 apply（枚举恢复）→ 新表生效
 	fail = false
-	bus.Publish(&eventbus.Event{Type: "DocApplied", Involved: "WorkService/global/notify"})
+	bus.Publish(&eventbus.Event{Type: "SystemChannel", Involved: "WorkService/global/notify"})
 	time.Sleep(150 * time.Millisecond)
 	smp <- Sample{Metric: "x", Value: 1, Window: "w2"}
 	if ev := recvEvent(t, ch, EventType); ev.Involved != "WorkService/global/new" {

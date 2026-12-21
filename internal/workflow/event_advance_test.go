@@ -39,7 +39,7 @@ func tickHub(t *testing.T, bindTick bool) (*eventbus.Bus, *TriggerHub, *RunLog) 
 	}
 	cancel := h.AttachDispatch(b, []scheme.DispatchRule{
 		{On: "ReconcileTick", For: "any", Dispatch: "workflows/core-workflow"},
-		{On: "DocApplied", For: "owner:*", Dispatch: "owner-workflow"},
+		{On: "SystemChannel", For: "owner:*", Dispatch: "owner-workflow"},
 		{On: "ExternalChanged", For: "owner:*", Dispatch: "owner-workflow"},
 		{On: "MetricThreshold", For: "owner:*", Dispatch: "owner-workflow"},
 	})
@@ -99,7 +99,7 @@ func TestEventAdvanceSecondTickBatch(t *testing.T) {
 // 受理首步——不触发事件轮（引擎内部源审计事实是轮面的判据，非类型非路由）。
 func TestEventAdvanceHumanSourceNoTick(t *testing.T) {
 	b, h, runs := tickHub(t, true)
-	pubSrc(t, b, "DocApplied", "human", "Agent/global/probe")
+	pubSrc(t, b, "SystemChannel", "human", "Agent/global/probe")
 	waitReceived(t, h, 1)
 	rs := runs.State()
 	if len(rs.Runs) != 1 || rs.Runs[0].Phase != string(Analyzing) || rs.Runs[0].Status != RunRunning {
@@ -154,7 +154,7 @@ func TestEventAdvanceMetricsTick(t *testing.T) {
 // 注入通道恒 human 与权限自产均不在轮面驱动源集合，source 维度分立）。
 func TestEventAdvancePermissionSourceNoTick(t *testing.T) {
 	b, h, runs := tickHub(t, true)
-	pubSrc(t, b, "DocApplied", "permission", "Agent/global/probe")
+	pubSrc(t, b, "SystemChannel", "permission", "Agent/global/probe")
 	waitReceived(t, h, 1)
 	if rs := runs.State(); rs.Advances != 0 {
 		t.Fatalf("权限自产事件不得触发事件轮，得 %d", rs.Advances)

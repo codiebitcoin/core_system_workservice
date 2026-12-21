@@ -20,7 +20,7 @@ func TestDispatchOnMaterialized(t *testing.T) {
 	m := &Materializer{Repo: w.repo, Apply: w.engine, Dispatch: dl}
 	ctx := context.Background()
 
-	// 创建物化 → 派单受理（created，rv=1，eventId=DocApplied 回执）。
+	// 创建物化 → 派单受理（created，rv=1，eventId=SystemChannel 回执）。
 	act, err := m.Ensure(ctx, "global", "flow-probe", wfYAML("flow-probe", "global", "", twoPhases))
 	if err != nil || act != "created" {
 		t.Fatalf("首物化: act=%s err=%v", act, err)
@@ -37,7 +37,7 @@ func TestDispatchOnMaterialized(t *testing.T) {
 		t.Fatalf("投影字段: %+v", r)
 	}
 	if r.EventID == "" {
-		t.Fatalf("eventId 缺席（DocApplied 回执应同源）: %+v", r)
+		t.Fatalf("eventId 缺席（SystemChannel 回执应同源）: %+v", r)
 	}
 	if r.At.IsZero() || time.Since(r.At) > time.Minute {
 		t.Fatalf("受理时刻异常: %+v", r)

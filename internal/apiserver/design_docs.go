@@ -1,7 +1,7 @@
 // design_docs.go —— 设计文档受限文件面（能力 A——console 屏幕 6 直接编辑设计文档 md →
 // Apply → git commit；任务书裁决路线②）。读面=docrepo（git HEAD 权威）；写面=三检查
 // （白名单 403 / R-PUB-1 lint 400 / 乐观锁 409）+ 权限准入（permission.md 机读）+ 审计
-// （apply_log 行 + DocApplied 事件 involved=DesignDoc/<repo>/<path>）。草稿=与对象草稿同一
+// （apply_log 行 + SystemChannel 事件 involved=DesignDoc/<repo>/<path>）。草稿=与对象草稿同一
 // 缓存同一持久化面（kind=DesignDoc, scope=<repo>, name=<path>——baseSha 在 apply 请求随行，
 // 草稿缓存不承载 sha）。设计依据：core_system_instance/runtime/cored-bridge.md §2.4（v0.52）。
 package apiserver
@@ -740,10 +740,8 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 		out := designApplyResult(res)
 		out["resource"] = docrepo.ObjectKey(req.Repo, req.Path)
 		out["dryRun"] = req.DryRun
-		if !req.DryRun && res.Action != "noop" && len(chats) > 0 && chats[0] != nil && chats[0].SystemFileChanged != nil {
-			if plan := chats[0].SystemFileChanged(r.Context(), req.Repo, req.Path, res.Sha); plan != "" {
-				out["changePlan"] = plan
-			}
+		if res.ChangePlan != "" {
+			out["changePlan"] = res.ChangePlan
 		}
 		// 第三段·整理复盘·元数据回写（session.md §5：apply 触发默认自动；dry-run 零副作用不回写）。
 		if !req.DryRun && res.Action != "noop" && (policy == nil || policy.Memory.Enabled && policy.Memory.Writeback) {

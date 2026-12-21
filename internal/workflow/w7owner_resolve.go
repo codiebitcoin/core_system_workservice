@@ -1,6 +1,6 @@
 // w7owner_resolve.go —— issue #102 派发执行体 owner 四层兜底解析（纯决策面）。
 //
-// 背景（issue #102 实际）：DocApplied 命中 `owner:* → owner-workflow` 行后，若 involved 无 owner
+// 背景（issue #102 实际）：业务事件命中 `owner:* → owner-workflow` 行后，若 involved 无 owner
 // 锚（如 Doc/devops/devops-service-design），执行体解析不出 owner → 事件只被订阅者消费，
 // 零 run 静默丢弃。本文件把「派发执行体解析失败一律向上兜底，不得静默终止」落为一条
 // **纯函数解析链**，与 hub/run/deliver/wake/advance 零耦合（不改它们一行）：
@@ -12,7 +12,7 @@
 //	                          → 用户通知通道；cc 旁路）               → fallback 的 cc 面
 //
 // 纪律（逐条对齐 issue #102 正文 + 2026-11-29 06:4xZ 回帖）：
-//  1. 前两层任一命中=primary，不误兜底（有 owner 的 DocApplied 仍走 owner-workflow）；
+//  1. 前两层任一命中=primary，不误兜底（有 owner 的业务事件 仍走 owner-workflow）；
 //  2. 前两层全缺=向上兜底到 root-agent（第三层），FallbackUsed=true、Target=root-agent、
 //     DispatchPath=fallback， execution 投影显示真实兜底目标与 wired 接线态（不再只显 unbound）；
 //  3. 兜底同时 cc 到 root-agent 绑定用户——解析链写死为
@@ -148,7 +148,7 @@ func ResolveOwner(req OwnerRequest, deps OwnerDeps) OwnerResolution {
 	}
 	r.Layers = append(r.Layers, OwnerLayerTrace{Basis: OwnerBasisExplicit, Status: OwnerLayerAbsent, Note: "事件/请求未携带显式 owner"})
 
-	// 第二层：workflow spec.owner（primary；有 owner 的 DocApplied 不误兜底）。
+	// 第二层：workflow spec.owner（primary；有 owner 的业务事件 不误兜底）。
 	if wf := strings.TrimSpace(req.Workflow); wf != "" && deps.SpecOwner != nil {
 		if v := strings.TrimSpace(deps.SpecOwner.OwnerOf(wf)); v != "" {
 			r.Owner, r.Basis, r.DispatchPath, r.Target = v, OwnerBasisSpecOwner, DispatchPathPrimary, v

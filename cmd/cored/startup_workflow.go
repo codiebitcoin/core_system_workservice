@@ -13,6 +13,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/approvaldiff"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventpub"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/flowbind"
+	lc "github.com/friddle-self-recursive-agent/core_system_workservice/internal/lifecycle"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/permission"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
@@ -73,6 +74,12 @@ func (boot *coredStartup) configureRunOptions() {
 	// #360 deploy 证据可查面：GhDeployEvent 的 run 记账必须超出默认环存活——judge 处理状态
 	// 查询（#231 预算 45s）依赖 runs 投影读 deploy 事实，替换部署轮与 judge 轮之间隔一整批
 	// 运行（256 深度的环会被挤掉=证据查不到、needs-deploy 恒挂起）。512=双倍既有容量。
+	if repo != nil {
+		runOpts.SystemGuard = func(rec workflow.TriggerRecord, v workflow.SpecView) string {
+			refs := append([]string{v.Scope, rec.ReplayWorkflowScope, rec.Owner, rec.Scope}, v.Services...)
+			return lc.Admission(context.Background(), repo, sch, rec.ChangeSystem, rec.Involved, rec.Type, refs...)
+		}
+	}
 	runOpts.RingSize = 512
 	runOpts.ApprovalSuspendTimeout = *boot.flags.ApprovalTimeout // issue #26：审批挂起 TTL 回收闸（<=0=引擎缺省）
 	// run 任务名（issue #339）：issue 标题缓存解析（受理同步路径零网络——缓存命中才 true）
@@ -191,8 +198,8 @@ func (boot *coredStartup) configureInnerAgent() {
 	runOpts.Brakes.Enabled = *boot.flags.BrakesFlag         // 刹车闸挂接态（缺省关断=零刹车既有行为面零翻转）
 	runOpts.CircuitBreaker.Enabled = *boot.flags.BrakesFlag // 熔断闸挂接态（T-ENG-01 §9f——与刹车闸同一装配开关：闸族一致挂接/关断）
 	// 派发别名消解面（issue #54）：对账锚 owner-workflow 解析到 core-workflow 后，按 scheme
-	// runtime.workflows.aliases 映射到标准名（core-system-developer-loop）——DocApplied 的
-	// entry:DocApplied 入口边与 enabled 判定锚落到 developer-loop 本体。闭包现读 scheme：
+	// runtime.workflows.aliases 映射到标准名（core-system-developer-loop）——SystemChannel 的
+	// 按声明匹配 入口边与 enabled 判定锚落到 developer-loop 本体。闭包现读 scheme：
 	// Scheme.Replace（apply Scheme 对象）热替换即生效，零缓存无失效窗口；缺席=旧形态零翻转。
 	runOpts.RouteAlias = func(name string) (string, bool) {
 		target, ok := sch.WorkflowAliases()[name]
@@ -340,7 +347,7 @@ func (boot *coredStartup) startDelivery() {
 	// NotifyPhaseGate（人注意终态族放行 ∧ 其余事件须 involved owner 当前 run 相位终态背书
 	// ——Report 序列尾/终点锚；无 run 面=fail-closed 拦）注入送达面；dedup 窗口缺省 10m
 	// （notification.md 声明面缺省——同因聚合防轰炸）；minLevel 缺省不过滤。
-	// apply 写入（DocApplied 等进度事实）不再触发用户通知——通知只由相位终态事实触发。
+	// apply 写入（SystemChannel 等进度事实）不再触发用户通知——通知只由相位终态事实触发。
 	// 用户推送白名单（2026-12-04「默认不推送 event」）：空=不推任何事件。
 	// #270 B3：runtime.notify.pushEvents 声明（env 形态 CORE_SYSTEM_NOTIFY_PUSH_EVENTS
 	// 兼容窗口兜底——NotifyOver 内收拢，此处只用覆盖后生效值）。
@@ -549,7 +556,7 @@ func (boot *coredStartup) subscribeDispatch() {
 	boot.workflow.runs.RecoverNodeExecutions()
 	boot.workflow.runs.RecoverNodePrerequisites()
 	// issue #295：workflow 对象 apply 入库后 dispatch 表热刷新——隐式子订阅行随对象进表
-	//（DocApplied kind=Workflow 前缀过滤驱动；启动轮初值之上免重启续接，失败保旧表自愈）。
+	//（SystemChannel kind=Workflow 前缀过滤驱动；启动轮初值之上免重启续接，失败保旧表自愈）。
 	dispatchCtx, cancelDispatchRefresh := context.WithCancel(context.Background())
 	boot.onClose(cancelDispatchRefresh)
 	startDispatchHotRefresh(dispatchCtx, bus, triggers, sch, workflowDocsFromRepo(repo),

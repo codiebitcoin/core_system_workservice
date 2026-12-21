@@ -59,7 +59,7 @@ spec:
           llmPrompt: "!string"
         tools: "[]{op, params, idempotent, undo: full|partial|none, cleanup: ?op}"
   eventTypes:
-    - {type: DocApplied, source: core, defaultLevel: info, route: owner-workflow}
+    - {type: SystemChannel, source: core, defaultLevel: info, route: owner-workflow}
 `
 
 type world struct {
@@ -270,7 +270,7 @@ spec: {enabled: true}
 	}
 }
 
-// TestEnsureAllAndHotPath 存量枚举初值 + DocApplied×Workflow 热路径（过滤+积压合并）。
+// TestEnsureAllAndHotPath 存量枚举初值 + SystemChannel×Workflow 热路径（过滤+积压合并）。
 func TestEnsureAllAndHotPath(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
@@ -290,7 +290,7 @@ func TestEnsureAllAndHotPath(t *testing.T) {
 		t.Fatalf("二次枚举动作数=%d（期望 0——幂等 noop）", n2)
 	}
 
-	// 热路径：apply 第三个 workflow → DocApplied×Workflow 命中 → 骨架出现。
+	// 热路径：apply 第三个 workflow → SystemChannel×Workflow 命中 → 骨架出现。
 	applied := make(chan int, 4)
 	errCh := make(chan []Fail, 4)
 	runCtx, cancel := context.WithCancel(ctx)
@@ -305,7 +305,7 @@ func TestEnsureAllAndHotPath(t *testing.T) {
 	case f := <-errCh:
 		t.Fatalf("热路径失败: %+v", f)
 	case <-time.After(3 * time.Second):
-		t.Fatal("热路径超时（DocApplied 未触发物化）")
+		t.Fatal("热路径超时（SystemChannel 未触发物化）")
 	}
 	if _, err := w.repo.Get(ctx, "ConnectorOps", "global", "wf-c"); err != nil {
 		t.Fatalf("热路径骨架缺席: %v", err)

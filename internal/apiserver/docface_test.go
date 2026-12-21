@@ -34,7 +34,7 @@ spec:
   kinds:
     - {kind: Scheme, builtin: true, storage: core/scheme.yaml}
   eventTypes:
-    - {type: DocApplied, source: core, defaultLevel: info, route: owner-workflow}
+    - {type: SystemChannel, source: core, defaultLevel: info, route: owner-workflow}
     - {type: SessionDocEdited, source: agent, defaultLevel: info, route: dead-letter}
 `
 
@@ -180,9 +180,9 @@ func TestDocfaceSessionDocEditsReadFace(t *testing.T) {
 	if byPath["notes.md"]["status"] != "untracked" {
 		t.Fatalf("工作区文档应仅留痕: %v", byPath["notes.md"])
 	}
-	// Apply 后：DocApplied 事件（involved=DesignDoc/...）→ 清单转 applied（批了才生效）。
+	// Apply 后：SystemChannel 事件（involved=DesignDoc/...）→ 清单转 applied（批了才生效）。
 	_, err := pub.Publish(eventpub.Request{
-		Type: "DocApplied", Involved: "DesignDoc/core_design/rule/rule.md", Level: "info",
+		Type: "SystemChannel", Involved: "DesignDoc/core_design/rule/rule.md", Level: "info",
 		Scope: "global",
 	}, &permission.Subject{User: "agent:test", Roles: []string{"role/ev-publisher"}})
 	if err != nil {

@@ -1,7 +1,7 @@
 // plansession.go —— plan session 执行面（2026-11-29 用户裁决 workflow.md §9c：apply 后第一个
 // 环节=plan session）。
 //
-// 设计裁决（issue #52 / workflow.md §9c，commit ae9b360 已落文档）：DocApplied 触发 workflow
+// 设计裁决（issue #52 / workflow.md §9c，commit ae9b360 已落文档）：ChangePlan 批准执行 workflow
 // 后不再直落 developer-system 执行——先经一个**重型 dsh 真 session**（unit=agent, op=plan-design,
 // executor=dsh）做计划与设计：输入=本次 apply 的文档变更，输出=PlanDoc（做什么/为什么/改哪些
 // 文件/风险与回滚/验收判据）+ 设计文档（ImplDoc 修订/新增）。

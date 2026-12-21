@@ -12,7 +12,7 @@
 //     Escalate（升级=相位处置权移交）、HeartbeatLost（心跳丢失=agent 当前终态故障）——
 //     三型是 builtin dispatch 表通知族权威行（scheme.yaml dispatch），天然相位终态/人注意
 //     事实，恒放行（builtin 本体不动——闸不稀释既有通知路由语义）；
-//  2. **run 相位终态背书**（run 轴）：其余事件（DocApplied 等进度事实）放行须 involved
+//  2. **run 相位终态背书**（run 轴）：其余事件（SystemChannel 等进度事实）放行须 involved
 //     owner 的当前 run 相位已达终态——序列尾（Report 相位完成=推进轮落地）或终点锚
 //     （failed=RunFailed 迁移终点语义）。无 run/相位未投影/中途/挂起=无终态证据，一律拦
 //     （fail-closed：无证据不通知——apply ≠ 阶段完成）。

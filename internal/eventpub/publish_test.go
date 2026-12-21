@@ -25,7 +25,7 @@ spec:
       storage: core/scheme.yaml
       spec: {version: string}
   eventTypes:
-    - {type: DocApplied, source: core, defaultLevel: info, dedup: "apply 入库必发；engine 自写豁免", route: owner-workflow}
+    - {type: SystemChannel, source: core, defaultLevel: info, dedup: "apply 入库必发；engine 自写豁免", route: owner-workflow}
     - {type: Escalate, source: engine, defaultLevel: error, dedup: "<workflow>:<reason>", route: root+notification}
     - {type: HeartbeatLost, source: core, defaultLevel: error, dedup: "<agent>", route: parent-agent}
 `
@@ -120,12 +120,12 @@ func TestPublishLevelDefaultAndVocabulary(t *testing.T) {
 		t.Fatalf("缺省 level 投影失败: ev=%+v err=%v", ev, err)
 	}
 	// 显式 level 透传
-	ev, err = p.Publish(Request{Type: "DocApplied", Level: "warn"}, adminSub())
+	ev, err = p.Publish(Request{Type: "SystemChannel", Level: "warn"}, adminSub())
 	if err != nil || ev.Level != "warn" {
 		t.Fatalf("显式 level 透传失败: ev=%+v err=%v", ev, err)
 	}
 	// 越词拒绝
-	if _, err := p.Publish(Request{Type: "DocApplied", Level: "loud"}, adminSub()); !errors.Is(err, ErrLevel) {
+	if _, err := p.Publish(Request{Type: "SystemChannel", Level: "loud"}, adminSub()); !errors.Is(err, ErrLevel) {
 		t.Errorf("越词 level err=%v, 要 ErrLevel", err)
 	}
 }

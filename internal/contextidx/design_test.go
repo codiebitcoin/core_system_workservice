@@ -209,7 +209,7 @@ func TestDesignDocIncrementalAndEvent(t *testing.T) {
 	go ix.Start(ctx, bus)
 	// 等订阅就绪（Start 在 goroutine 内 Subscribe），再发事件。
 	time.Sleep(10 * time.Millisecond)
-	if err := bus.Publish(&eventbus.Event{Type: "DocApplied", Involved: "DesignDoc/core_design/rule/rule_eng.md"}); err != nil {
+	if err := bus.Publish(&eventbus.Event{Type: "SystemChannel", Involved: "DesignDoc/core_design/rule/rule_eng.md"}); err != nil {
 		t.Fatalf("Publish: %v", err)
 	}
 	deadline := time.Now().Add(time.Second)
@@ -220,5 +220,5 @@ func TestDesignDocIncrementalAndEvent(t *testing.T) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	t.Fatal("DocApplied 事件未增量更新设计文档索引")
+	t.Fatal("SystemChannel 事件未增量更新设计文档索引")
 }

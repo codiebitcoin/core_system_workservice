@@ -2,7 +2,7 @@
 //
 // 取名口径（function 确定性优先）：
 //   - TimerTick → workflow 名 + 触发时刻（时间窗一眼可读）；
-//   - DocApplied → 「应用 <对象名>」（objKey 尾段——文档/动作提炼）；
+//   - SystemChannel → 「应用 <对象名>」（objKey 尾段——文档/动作提炼）；
 //   - involved 带 issue 形态（Repository/…/<repo>#<N>，gh-issue-trigger fanout 同形态）
 //     → 「#N <issue 标题>」（标题经 IssueTitle 缓存面命中才落；缓存未命中=留空交给异步补名）；
 //   - 其它 trigger 类型：从 involved/target 提炼对象名（尾段；空=留空）。
@@ -51,7 +51,7 @@ func deriveRunTitle(rec TriggerRecord, wf string, issueTitle func(repo string, n
 			return wf + " " + rec.ReceivedAt.Format("01-02 15:04")
 		}
 		return wf
-	case "DocApplied":
+	case "SystemChannel":
 		if name := involvedNameOf(rec.Involved); name != "" {
 			return "应用 " + name
 		}

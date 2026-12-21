@@ -377,6 +377,7 @@ func (s *Scheme) runtimeKind(k Kind) Kind {
 			relations["dependsOn"] = "Provider"
 		} else {
 			fields["schemeRef"] = "?ref"
+			fields["initialState"] = "?design"
 			relations["runsWith"] = "SystemScheme"
 		}
 		k.Spec = fields

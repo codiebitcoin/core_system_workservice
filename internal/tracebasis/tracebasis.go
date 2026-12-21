@@ -59,10 +59,9 @@ var VLMChecklistSections = []string{"R-UX-3", "R-UX-4", "R-UX-11", "R-UX-12"}
 // 代码回退基线）；不在册名=零声明不投影不编造——声明无实体（律一反向违规）由
 // workflows_face 对账行如实暴露，此处不发明条目）。
 var builtinDecl = map[string]TraceRefDecl{
-	"agent-release":             {Doc: BuiltinDoc, Rev: strconv.Itoa(BuiltinIssue), Sections: []string{"§9c"}}, // §9c 平台级声明 workflow 章
-	"gh-issue-trigger":          {Doc: BuiltinDoc, Rev: strconv.Itoa(BuiltinIssue), Sections: []string{"§9c"}},
+	"agent-release":              {Doc: BuiltinDoc, Rev: strconv.Itoa(BuiltinIssue), Sections: []string{"§9c"}}, // §9c 平台级声明 workflow 章
+	"gh-issue-trigger":           {Doc: BuiltinDoc, Rev: strconv.Itoa(BuiltinIssue), Sections: []string{"§9c"}},
 	"core-system-developer-loop": {Doc: BuiltinDoc, Rev: strconv.Itoa(BuiltinIssue), Sections: []string{"§1"}}, // §1 双内置基座章
-	"doc-insync-loop":            {Doc: BuiltinDoc, Rev: strconv.Itoa(BuiltinIssue), Sections: []string{"§2"}}, // #476：契约 7 loop 分类学（doc 环）设计锚
 	"default-task":               {Doc: BuiltinDoc, Rev: strconv.Itoa(BuiltinIssue), Sections: []string{"§1"}},
 }
 

@@ -237,8 +237,8 @@ func TestW4WatcherBlocksUnreviewedAndPassesIndependentVerdict(t *testing.T) {
 		t.Fatal(err)
 	}
 	store.Put(key, doc)
-	// 模拟协调重投 DocApplied（判决在提交之后到达——真实链路同形），watcher 重新判定。
-	w.bus.Publish(&eventbus.Event{Type: "DocApplied", Source: "core", Involved: key})
+	// 模拟协调重投 SystemChannel（判决在提交之后到达——真实链路同形），watcher 重新判定。
+	w.bus.Publish(&eventbus.Event{Type: "SystemChannel", Source: "core", Involved: key})
 	waitFor(t, "独立裁决后自动批准派单", func() bool {
 		o, err := w.repo.Get(context.Background(), "Proposal", "global", "merged-live")
 		if err != nil {

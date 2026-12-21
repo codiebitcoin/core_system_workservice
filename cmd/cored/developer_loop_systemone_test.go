@@ -42,7 +42,7 @@ spec:
       params: {repository: owner/app}
     - {name: close, phase: Reporting, unit: gate}
   entryPoints:
-    - {node: judge, events: [DocApplied], docTypes: [DesignDoc]}
+    - {node: judge, events: [SystemChannel], docTypes: [DesignDoc]}
   transitions:
     - {from: Idle, on: advance, to: Analyzing}
     - {from: Analyzing, on: close, to: Reporting}
@@ -104,7 +104,7 @@ spec:
 	runs := workflow.NewRunLog(&workflow.RunOptions{Specs: resolver, NodeExecuteRunner: bridge})
 	bridge.runs = runs
 	started := runs.StartRunOutcome(workflow.TriggerRecord{
-		Type: "DocApplied", Source: "manual", Route: "workflows/" + name, Involved: involved,
+		Type: "SystemChannel", Source: "manual", Route: "workflows/" + name, Involved: involved,
 	}, workflow.ExecutorBinding{Executor: workflow.ExecWorkflow, Target: name})
 	if !started.Accepted {
 		t.Fatalf("workflow start rejected: %+v", started)

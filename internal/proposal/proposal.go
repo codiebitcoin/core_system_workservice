@@ -6,11 +6,11 @@
 // 三件事（零新写路径零旁路——全部写动作走 apply.Engine 同一三步闸门）：
 //   - Parse/FlipStatus：Proposal 对象 yaml 的宽松解析与状态翻转（读面不放大声明形变——写路径
 //     scheme 校验是形态权威；FlipStatus=仅修改 spec.status 标量，供引擎自写 auto-approve 用）。
-//   - Watcher：DocApplied×Proposal 订阅（flowbind.Materializer 热路径同款范式）——
+//   - Watcher：SystemChannel×Proposal 订阅（flowbind.Materializer 热路径同款范式）——
 //     status=submitted ∧ 高危（priority 不在 AutoApprove 清单）→ 自产 ApprovalNeeded（source=core，
 //     dedupKey=proposal:<obj>，route notification/* 送达+审批屏待审区随行）；
 //     status=submitted ∧ 低危命中清单 → 引擎自写批准（fieldManager=proposal:auto，approval_log
-//     granted 行 judgedBy=引擎主体）——入库的 DocApplied 再入本 watcher → 派单（单环两轮，无自激：
+//     granted 行 judgedBy=引擎主体）——入库的 SystemChannel 再入本 watcher → 派单（单环两轮，无自激：
 //     approved 不再写面）；status=approved → 一条对 apply-workflow 锚的派单受理投影（flowbind
 //     DispatchSink 复用——同 face GET /v1/agents/dispatches，kind=proposal 行）；rejected/landed/draft
 //     零动作（rejected 不派单——proposal.md 规则 2）。

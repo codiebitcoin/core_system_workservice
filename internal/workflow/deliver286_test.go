@@ -61,7 +61,7 @@ func TestDeliver286RetryBackoff(t *testing.T) {
 	d := NewDeliveryLog(&DeliveryOptions{
 		Outbound: f, RetryAttempts: 3, RetryBackoff: time.Millisecond, RetryMaxWait: 5 * time.Millisecond,
 	})
-	d.Deliver(TriggerRecord{Seq: 1, Type: "DocApplied", Level: "info", ReceivedAt: time.Now()},
+	d.Deliver(TriggerRecord{Seq: 1, Type: "SystemChannel", Level: "info", ReceivedAt: time.Now()},
 		ExecutorBinding{Executor: ExecNotification, Target: "mail-chan"}, OriginRoute)
 	deadline := time.After(3 * time.Second)
 	for {
@@ -94,7 +94,7 @@ func TestDeliver286RetryExhausted(t *testing.T) {
 	d := NewDeliveryLog(&DeliveryOptions{
 		Outbound: stub, RetryAttempts: 2, RetryBackoff: time.Millisecond, RetryMaxWait: 2 * time.Millisecond,
 	})
-	d.Deliver(TriggerRecord{Seq: 1, Type: "DocApplied", Level: "info", ReceivedAt: time.Now()},
+	d.Deliver(TriggerRecord{Seq: 1, Type: "SystemChannel", Level: "info", ReceivedAt: time.Now()},
 		ExecutorBinding{Executor: ExecNotification, Target: "mail-chan"}, OriginRoute)
 	deadline := time.After(3 * time.Second)
 	for {
@@ -124,7 +124,7 @@ func TestDeliver286CloseCancelsBackoff(t *testing.T) {
 	d := NewDeliveryLog(&DeliveryOptions{
 		Outbound: stub, RetryAttempts: 5, RetryBackoff: time.Hour, RetryMaxWait: time.Hour,
 	})
-	d.Deliver(TriggerRecord{Seq: 1, Type: "DocApplied", Level: "info", ReceivedAt: time.Now()},
+	d.Deliver(TriggerRecord{Seq: 1, Type: "SystemChannel", Level: "info", ReceivedAt: time.Now()},
 		ExecutorBinding{Executor: ExecNotification, Target: "mail-chan"}, OriginRoute)
 	time.Sleep(50 * time.Millisecond) // 等首轮 Send 挂死进入
 	close(block)                      // 放行首轮 → 失败 → 进小时级退避

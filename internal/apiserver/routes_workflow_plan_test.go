@@ -18,7 +18,7 @@ func TestPlanSessionPayloadVisible(t *testing.T) {
 				Outputs: []string{"PlanDoc", "ImplDoc"}},
 		},
 		History: []workflow.HistoryRow{
-			{From: "Idle", To: "Planning", On: "entry:DocApplied"},
+			{From: "Idle", To: "Planning", On: "entry:SystemChannel"},
 			{From: "Planning", To: "Planning", On: workflow.EdgePlanSpawn},
 			{From: "Planning", To: "Planning", On: workflow.EdgePlanResume, SessionID: "dsh-plan-52"},
 		},

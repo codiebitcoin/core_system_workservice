@@ -54,7 +54,7 @@ func TestDeveloperLoopRoutesOnlyConfirmedActions(t *testing.T) {
 		}
 	}
 
-	doc := map[string]any{"type": "DocApplied", "source": "apply", "involved": involved}
+	doc := map[string]any{"type": "SystemChannel", "source": "apply", "involved": involved}
 	run(t, doc, 793, target, "development")
 	run(t, doc, 0, target, "close")
 	run(t, doc, 793, "example/other", "close")

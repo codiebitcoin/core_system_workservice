@@ -90,11 +90,11 @@ func TestApprovalLedgerUncoupledFromReconcile(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	// 既有不变量：apply_log(ok) ≙ event_log(DocApplied)。
+	// 既有不变量：apply_log(ok) ≙ event_log(SystemChannel)。
 	if err := s.AppendApply(ApplyLog{Obj: "Agent/global/a", Result: "ok", ResourceVersion: 1}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.AppendEvent(EventLog{EventID: "e1", Type: "DocApplied"}); err != nil {
+	if err := s.AppendEvent(EventLog{EventID: "e1", Type: "SystemChannel"}); err != nil {
 		t.Fatal(err)
 	}
 	if diff, err := s.Reconcile(); err != nil || diff != 0 {

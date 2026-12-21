@@ -515,7 +515,7 @@ func (g *Generator) chatHTTP(ctx context.Context, cfg providerCfg, payload map[s
 }
 
 // provCache provider 解析缓存（2026-11-30 用户令「获取的时候做缓存——注入一次直接用」）：
-// 键=provider 名@rv，rv 变（DocApplied 更新）即自然失效。并发安全。零容量上限（provider 个数
+// 键=provider 名@rv，rv 变（SystemChannel 更新）即自然失效。并发安全。零容量上限（provider 个数
 // 量级极小——几种账号包）。
 var provCache sync.Map
 

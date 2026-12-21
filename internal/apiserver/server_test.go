@@ -27,7 +27,7 @@ spec:
     - {kind: Scheme, builtin: true, storage: core/scheme.yaml}
     - {kind: Agent, builtin: true, storage: global/agents/<name>/agent.yaml}
   eventTypes:
-    - {type: DocApplied, source: core, defaultLevel: info, route: owner-workflow}
+    - {type: SystemChannel, source: core, defaultLevel: info, route: owner-workflow}
 `
 
 func testServer(t *testing.T) *httptest.Server {
@@ -369,7 +369,7 @@ func TestApplyEndpointClosedLoop(t *testing.T) {
 	ts := httptest.NewServer(New(sch, repo, engine, draft.NewStore(nil), nil, nil, nil, nil, nil))
 	defer ts.Close()
 
-	// 创建 → 200 create rv=1 + DocApplied 回执（请求级主体经 X-Core-Subject 头）。
+	// 创建 → 200 create rv=1 + SystemChannel 回执（请求级主体经 X-Core-Subject 头）。
 	code, body := postAuth(t, ts, "/v1/apply", map[string]any{
 		"kind": "Agent", "scope": "global", "name": "core-headless",
 		"content":      "apiVersion: core/v1\nkind: Agent\nmetadata: {name: core-headless, scope: global}\nspec: {autoLevel: all}\n",
@@ -378,8 +378,8 @@ func TestApplyEndpointClosedLoop(t *testing.T) {
 	if code != http.StatusOK || body["action"] != "create" || body["rv"] != float64(1) {
 		t.Fatalf("create = %d %v", code, body)
 	}
-	if evt, ok := body["event"].(map[string]any); !ok || evt["type"] != "DocApplied" {
-		t.Fatalf("create 应带 DocApplied 回执: %v", body)
+	if evt, ok := body["event"].(map[string]any); !ok || evt["type"] != "SystemChannel" {
+		t.Fatalf("create 应带 SystemChannel 回执: %v", body)
 	}
 	// 读面复测：GET 读出 rv=1。
 	code, body = get(t, ts, "/v1/objects/Agent/core-headless?scope=global")

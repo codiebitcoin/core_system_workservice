@@ -13,6 +13,8 @@ spec:
   schemeRef: SystemScheme/shop/production
 /sync system shop --plan
 /publish system shop --plan
+/state system shop --state=disable --plan
+/state system shop --state=predelete --plan
 /delete system shop --plan
 /replace Provider/global/elk Provider/global/clickhouse --plan
 /delete Provider/global/elk --plan
@@ -20,6 +22,6 @@ spec:
 
 每次发送一条命令。导入现有服务时，在 init 或 import 第一行之后提交 YAML 声明，或选用管理员预先通过 `--code-repo` 绑定的同名 Git 仓库。仓库导入读取已提交的 `systems/<name>/cored.json` 或 `system.yaml`。publish 将经过脱敏检查的系统声明清单提交并推送至对应 Git 分支，保留运行配置与凭据在部署环境中。部署由单独的工作流阶段负责。
 
-变更记录按顺序逐步批准。每次批准只推进一个阶段。验证工作流收敛后，兼容的 Provider 绑定可以单独批准迁移，并再次同步文档。迁移只编辑已识别的引用，保留原 Provider。尚存活动引用时无法删除它。系统删除只解除登记，保留外部服务、文档和历史。
+[系统状态与切换规则](system-lifecycle.md)决定是否执行。默认自动批准，人工模式每次只批准一个阶段。验证工作流收敛后，兼容的 Provider 绑定可以单独批准迁移，并再次同步文档。迁移只编辑已识别的引用，保留原 Provider。尚存活动引用时无法删除它。系统最终删除保留登记和历史，不销毁外部服务。
 
 `/sync system * --plan` 覆盖所有登记系统、仅有来源索引的系统和共享资源作用域。同步提取当前可核实的对象、来源、声明、依赖、事件和版本差异，按概念维护页面。受管正文经过人工编辑时，整批停止覆盖。原始正文不被改写。MariaDB 实例也可在受信任部署环境执行 `cored documents sync --scheme FILE --system '*'` 预览，再追加 `--confirm DIGEST`。CLI 通过文档事务和 ChangePlan 留痕，不向常驻进程的事件总线补发事件。

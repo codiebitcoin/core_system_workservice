@@ -50,7 +50,7 @@ func (r *RunLog) startAnchor(rec TriggerRecord) (*startPlan, bool) {
 	}
 	// 派发别名消解（issue #54）：对账锚 owner-workflow → core-workflow，scheme 别名表若把
 	// core-workflow 指向 core-system-developer-loop（runtime.workflows.default 同词），按目标名
-	// 重新解析——entry:DocApplied 入口边与 enabled 判定锚均落到 developer-loop 本体。判定在锁外
+	// 重新解析——按声明匹配 入口边与 enabled 判定锚均落到 developer-loop 本体。判定在锁外
 	// （别名闭包读 scheme 不持 r.mu），缺席/自映射=既有行为面零翻转。
 	if route := r.resolveStartRoute(rec.Route); route != rec.Route {
 		wf, source, phases, trans = resolveRunAnchor(route)
@@ -76,6 +76,25 @@ func (r *RunLog) resolveStartPlan(rec TriggerRecord) (*startPlan, string) {
 	if r.opts.Specs != nil {
 		if reason := r.applyStartSpec(p, rec); reason != "" {
 			return nil, reason
+		}
+	}
+	if r.opts.SystemGuard != nil {
+		if reason := r.opts.SystemGuard(rec, p.spec); reason != "" {
+			return nil, reason
+		}
+	}
+	if rec.ChangeSystem != "" {
+		if rec.ChangeApproval == "agent" && !containsPhase(p.phases, string(AwaitingApproval)) {
+			return nil, "agent-approval-gate-missing"
+		}
+		if p.spec.Approval.Mode == "human" {
+			p.spec.ApprovalMode = "human"
+		} else if p.spec.ApprovalMode == "" || p.spec.ApprovalMode == "auto" && rec.ChangeApproval == "agent" {
+			p.spec.ApprovalMode = rec.ChangeApproval
+			p.spec.Approval.Mode = rec.ChangeApproval
+		}
+		if rec.ChangeRisk != "" && (p.spec.Approval.MaxRiskLevel == "" || rec.ChangeRisk == "low" || p.spec.Approval.MaxRiskLevel == "high") {
+			p.spec.Approval.MaxRiskLevel = rec.ChangeRisk
 		}
 	}
 	p.pool = r.selectStartPool(p.spec.Nodes)
@@ -360,8 +379,7 @@ func (r *RunLog) firstStepLocked(p *startPlan, rec TriggerRecord) (string, strin
 	var planLand *NodeView  // plan session 落点钩子命中节点（同上——pre-advance 停步，见下方）
 	if len(phases) > 0 {
 		phase = string(phases[0]) // 受理投影=声明首相位（起点词先落，迁移判定在其上判）
-		// 多节点入口切入（2026-11-27 解释器多入口：如用户对话修改文档或临时 BugDoc 触发 DocApplied，
-		// 声明表含 on="entry:DocApplied" → 直接切入 Planning / doc-apply 节点，再顺沿 advance 进入 Executing）。
+		// 多节点入口仅按工作流声明匹配。
 		if rec.Type != "" {
 			entryTo, ok := entryPhase, entryPhase != ""
 			if !ok {

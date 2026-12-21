@@ -42,7 +42,7 @@ spec:
         status: "!draft|submitted|approved|rejected|landed"
         landing: "?{target: doc|task, ref: ?string}"
   eventTypes:
-    - {type: DocApplied, source: core, defaultLevel: info, route: owner-workflow}
+    - {type: SystemChannel, source: core, defaultLevel: info, route: owner-workflow}
     - {type: ApprovalNeeded, source: "permission|core", defaultLevel: warn, dedup: "<rule>:<obj>", route: notification/*}
 `
 
@@ -246,7 +246,7 @@ func TestAutoApproveLowRisk(t *testing.T) {
 	if res.Action != "create" || res.RV != 1 {
 		t.Fatalf("提交入库: %+v", res)
 	}
-	// 单环两轮：提交入库（rv=1）→ 引擎自写批准（rv=2）→ 派单受理（rv=2，eventId=第二轮 DocApplied）。
+	// 单环两轮：提交入库（rv=1）→ 引擎自写批准（rv=2）→ 派单受理（rv=2，eventId=第二轮 SystemChannel）。
 	waitFor(t, "自动批准派单", func() bool {
 		obj, err := w.repo.Get(context.Background(), "Proposal", "global", "probe-prop")
 		if err != nil {
@@ -258,7 +258,7 @@ func TestAutoApproveLowRisk(t *testing.T) {
 	rec := sink.last()
 	if rec.Action != "approved" || rec.RV != 2 || rec.EventID == "" ||
 		rec.EventID == res.Event.ID || rec.Priority != "low" {
-		t.Fatalf("自动批准派单（eventId=第二轮 DocApplied 同源）: %+v", rec)
+		t.Fatalf("自动批准派单（eventId=第二轮 SystemChannel 同源）: %+v", rec)
 	}
 	// 判定账面：granted 行 judgedBy=引擎主体 fieldManager=proposal:auto。
 	rows, err := w.ops.QueryApprovals(opslog.ApprovalQuery{})

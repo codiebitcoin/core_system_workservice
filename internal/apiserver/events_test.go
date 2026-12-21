@@ -19,7 +19,7 @@ import (
 
 // evFixture 注入面 fixture：注册表三类（含 defaultLevel 分诊）+ 权威表同款三行
 // （Escalate→root-agent cc notification/*、HeartbeatLost owner:agent→parent-agent、
-// DocApplied owner:*→owner-workflow）——六面 live 的最小表驱动。
+// SystemChannel owner:*→owner-workflow）——六面 live 的最小表驱动。
 const evFixture = `apiVersion: core/v1
 kind: Scheme
 metadata: {name: default, scope: builtin}
@@ -29,13 +29,13 @@ spec:
     - {kind: Scheme, builtin: true, storage: core/scheme.yaml}
     - {kind: Agent, builtin: true, storage: global/agents/<name>/agent.yaml}
   eventTypes:
-    - {type: DocApplied, source: core, defaultLevel: info, route: owner-workflow}
+    - {type: SystemChannel, source: core, defaultLevel: info, route: owner-workflow}
     - {type: Escalate, source: engine, defaultLevel: error, route: root+notification}
     - {type: HeartbeatLost, source: core, defaultLevel: error, route: parent-agent}
   dispatch:
     - {on: Escalate, for: any, dispatch: root-agent, cc: notification/*}
     - {on: HeartbeatLost, for: "owner:agent", dispatch: parent-agent, cc: notification/*}
-    - {on: DocApplied, for: "owner:*", dispatch: owner-workflow}
+    - {on: SystemChannel, for: "owner:*", dispatch: owner-workflow}
     - {on: "*", for: any, dispatch: dead-letter}
 `
 
@@ -237,10 +237,10 @@ func TestEventsInjectSixFacesLive(t *testing.T) {
 		t.Errorf("parent 锚/owner 解析不符: %v", w1)
 	}
 
-	// ③ DocApplied 注入 → run 投影 live（owner:* 行→owner-workflow 对账锚）。
-	code, out2 := postEvents(t, ts, admin, `{"type":"DocApplied","involved":"Workflow/systems/probe-ev/wf-1"}`)
+	// ③ SystemChannel 注入 → run 投影 live（owner:* 行→owner-workflow 对账锚）。
+	code, out2 := postEvents(t, ts, admin, `{"type":"SystemChannel","involved":"Workflow/systems/probe-ev/wf-1"}`)
 	if code != http.StatusOK {
-		t.Fatalf("DocApplied 注入应 200: %v", out2)
+		t.Fatalf("SystemChannel 注入应 200: %v", out2)
 	}
 	rst = runState(t, ts)
 	if rst["count"].(float64) != 1 {

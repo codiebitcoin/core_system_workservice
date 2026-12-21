@@ -1,4 +1,4 @@
-// watcher.go —— Proposal 分流/派单 watcher（v0.51 能力 B）：DocApplied×Proposal 订阅热路径
+// watcher.go —— Proposal 分流/派单 watcher（v0.51 能力 B）：SystemChannel×Proposal 订阅热路径
 // （flowbind.Materializer v0.49 同款范式——装配层 goroutine 承载，非阻塞 sink）。
 package proposal
 
@@ -55,14 +55,14 @@ func involvedRef(involved string) (kind, scope, name string, ok bool) {
 	return parts[0], parts[1], parts[2], true
 }
 
-// Start 订阅热路径（DocApplied×Proposal 精确过滤——其余对象 apply 零无效读）。阻塞调用，
+// Start 订阅热路径（SystemChannel×Proposal 精确过滤——其余对象 apply 零无效读）。阻塞调用，
 // 装配层 go 例程承载；onLanded(action)=一次分流/派单动作完成（stderr 装配锚）；onErr=单提案
 // 处理失败（保继续——单点失败不打死 watcher，下批 apply 重试自愈）。
 func (w *Watcher) Start(ctx context.Context, bus *eventbus.Bus, onLanded func(action string), onErr func(err error)) {
 	if w == nil || bus == nil {
 		return
 	}
-	ch, cancel := bus.Subscribe("DocApplied")
+	ch, cancel := bus.Subscribe("SystemChannel")
 	defer cancel()
 	for {
 		select {
@@ -170,7 +170,7 @@ func (w *Watcher) trustsProposer(proposer string) bool {
 }
 
 // autoApprove 低危自动批准（引擎自写——subject=引擎缺省 fallback cored:local；走同一三步闸门
-// 零旁路）。入库的 DocApplied 再入 watcher → dispatchApproval（单环两轮，approved 不再写面=无自激）。
+// 零旁路）。入库的 SystemChannel 再入 watcher → dispatchApproval（单环两轮，approved 不再写面=无自激）。
 func (w *Watcher) autoApprove(ctx context.Context, scope, name string, obj *repository.Object, spec Spec) (string, error) {
 	updated, ok := FlipStatus(obj.Content, StatusSubmitted, StatusApproved)
 	if !ok {
@@ -222,7 +222,7 @@ func (w *Watcher) emitApprovalNeeded(objKey string) {
 
 // dispatchApproval 批准派单（proposal.md 规则 2）：status=approved 入库即一条对 apply-workflow 锚的
 // 派单受理投影（同 face GET /v1/agents/dispatches，kind=proposal 行——载荷带提案名/目标/验收/优先级/
-// 提出人，执行体输入随行；eventId=本入库 DocApplied 回执——来源链可回指）。sink 缺席=静默。
+// 提出人，执行体输入随行；eventId=本入库 SystemChannel 回执——来源链可回指）。sink 缺席=静默。
 func (w *Watcher) dispatchApproval(scope, name string, spec Spec, rv int64, eventID string) {
 	if w.Dispatch == nil {
 		return

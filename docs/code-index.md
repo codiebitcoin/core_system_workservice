@@ -84,7 +84,7 @@
 | 包 | 一句话职责 | 关键文件 |
 |---|---|---|
 | `scheme` | 载入/校验 `core/scheme.yaml`：类型注册、spec 准入 `ValidateDoc`、scope 注册表、trust 声明 | `scheme.go`、`validate.go`、`scope_registry.go`、`trust.go`、`trustgate.go` |
-| `apply` | 文档面唯一写路径：scheme 准入 → 权限准入 → `repository.Write`（乐观锁/幂等）→ 必发 `DocApplied` | `apply.go`、`mergequeue.go` |
+| `apply` | 文档面唯一写路径：scheme 准入 → 权限准入 → `repository.Write`（乐观锁/幂等）→ 必发 `SystemChannel` | `apply.go`、`mergequeue.go` |
 | `draft` | 草稿缓存：代改代审先写入（无 Revision/无事件），apply 入库后清空；可选 ops DB 持久化 | `draft.go` |
 | `permission` | 权限系统：Role/Group 对象装载与请求级 `Check`（权限只绑 role；默认 global/admin 全权限） | `permission.go`、`objects.go`、`refresh.go` |
 | `refresolve` | 声明式 Ref 运行时解析：逻辑声明 → owning system 返回真实地址 | `ref.go` |

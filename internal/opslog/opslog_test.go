@@ -24,15 +24,15 @@ func TestOpenMemoryAndAppend(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := s.AppendEvent(EventLog{
-		Ts: time.Now(), EventID: "evt-1", Type: "DocApplied", Severity: "info", RoutedTo: "1 subscriber(s)",
+		Ts: time.Now(), EventID: "evt-1", Type: "SystemChannel", Severity: "info", RoutedTo: "1 subscriber(s)",
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if ok, err := s.CountApply("ok"); err != nil || ok != 1 {
 		t.Fatalf("ok 行 = %d err=%v", ok, err)
 	}
-	if n, err := s.CountEvent("DocApplied"); err != nil || n != 1 {
-		t.Fatalf("DocApplied 行 = %d err=%v", n, err)
+	if n, err := s.CountEvent("SystemChannel"); err != nil || n != 1 {
+		t.Fatalf("SystemChannel 行 = %d err=%v", n, err)
 	}
 	if diff, err := s.Reconcile(); err != nil || diff != 0 {
 		t.Fatalf("对账 diff=%d err=%v, 要 0", diff, err)
@@ -229,7 +229,7 @@ func TestDraftPersistenceAcrossReopen(t *testing.T) {
 	if err := s.UpsertDraft(row); err != nil {
 		t.Fatal(err)
 	}
-	// draft 表不参与 §3 对账不变量（对账对象=apply_log(ok) vs DocApplied；草稿是缓存非账）。
+	// draft 表不参与 §3 对账不变量（对账对象=apply_log(ok) vs SystemChannel；草稿是缓存非账）。
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -257,7 +257,7 @@ func TestQueryEventsOrderLimitClamp(t *testing.T) {
 	defer s.Close()
 	base := time.Now().UTC().Add(-time.Hour)
 	// 缺省 Limit（0）下落 3 行 + type 过滤命中 1：全量小库排序断言即可。
-	for i, typ := range []string{"Escalate", "DocApplied", "DocApplied"} {
+	for i, typ := range []string{"Escalate", "SystemChannel", "SystemChannel"} {
 		if err := s.AppendEvent(EventLog{
 			Ts: base.Add(time.Duration(i) * time.Minute), EventID: fmt.Sprintf("evt-%d", i),
 			Type: typ, Severity: "info",
@@ -280,7 +280,7 @@ func TestQueryEventsOrderLimitClamp(t *testing.T) {
 	for i := 0; i < MaxEventLimit+3; i++ {
 		if err := s.AppendEvent(EventLog{
 			Ts: base.Add(time.Duration(i) * time.Second), EventID: fmt.Sprintf("bulk-%d", i),
-			Type: "DocApplied",
+			Type: "SystemChannel",
 		}); err != nil {
 			t.Fatal(err)
 		}

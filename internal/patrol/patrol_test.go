@@ -39,7 +39,7 @@ spec:
       storage: core/scheme.yaml
       spec: {version: string}
   eventTypes:
-    - {type: DocApplied, source: core, defaultLevel: info, dedup: "apply", route: owner-workflow}
+    - {type: SystemChannel, source: core, defaultLevel: info, dedup: "apply", route: owner-workflow}
 `
 
 func patrolTestBus(t *testing.T, fixture string) (*eventbus.Bus, *scheme.Scheme, <-chan eventbus.Event, func()) {

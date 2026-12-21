@@ -20,7 +20,7 @@ test('事件列表每页请求 15 条归档，并保留条件及上页、下页�
   assert.equal(path.searchParams.get('view'), 'catalog');
   assert.equal(path.searchParams.get('level'), 'error');
   const rows = Array.from({ length: 15 }, (_, index) => ({
-    eventId: 'evt-' + index, type: 'DocApplied', level: 'error', involved: 'Rule/global/r',
+    eventId: 'evt-' + index, type: 'SystemChannel', level: 'error', involved: 'Rule/global/r',
   }));
   const html = eventPageResultsHtml({ ok: true, data: { events: rows, hasMore: true, nextCursor: 'next' } }, first);
   assert.match(html, /data-ev-page-count="15"/);
@@ -50,7 +50,7 @@ test('#164 ②：URL query 状态往返（深链回放，默认 sort 不落串�
 const rows = [
   { eventId: 'e1', type: 'Escalate', scope: 'global', level: 'error', involved: 'Workflow/global/w', ts: '2026-11-30T01:00:00Z' },
   { eventId: 'e2', type: 'Escalate', scope: 'systems/ops', level: 'warn', involved: 'Task/global/t', ts: '2026-11-30T02:00:00Z' },
-  { eventId: 'e3', type: 'DocApplied', scope: 'global', level: 'info', involved: 'Workflow/global/w', ts: '2026-11-30T03:00:00Z' },
+  { eventId: 'e3', type: 'SystemChannel', scope: 'global', level: 'info', involved: 'Workflow/global/w', ts: '2026-11-30T03:00:00Z' },
   { eventId: 'e4', type: 'ReconcileTick', scope: 'global', level: 'info', involved: 'Agent/global/a', ts: '2026-11-30T04:00:00Z' },
 ];
 
@@ -60,7 +60,7 @@ test('#164 ②：type/scope/level 组合过滤即时生效', () => {
   assert.deepEqual(filterEventRows(rows, { type: 'Escalate', scope: 'global' }).map((e) => e.eventId), ['e1']);
   assert.deepEqual(filterEventRows(rows, { type: 'Escalate', scope: 'global', level: 'error' }).map((e) => e.eventId), ['e1']);
   assert.deepEqual(filterEventRows(rows, { object: 'Workflow/global/w' }).map((e) => e.eventId), ['e1', 'e3']);
-  assert.deepEqual(filterEventRows(rows, { q: 'DocApplied' }).map((e) => e.eventId), ['e3']);
+  assert.deepEqual(filterEventRows(rows, { q: 'SystemChannel' }).map((e) => e.eventId), ['e3']);
   assert.deepEqual(filterEventRows(rows, { level: 'critical' }), [], '零命中=空集不编造');
 });
 
@@ -77,9 +77,9 @@ test('#164 ②：排序三态（级别优先 / 时间倒序 / 时间正序）', 
 });
 
 test('#164 ②：类型 tab 按注册类型表 + 频次排，scope tab global 首位', () => {
-  assert.deepEqual(eventTypeOptions(rows), ['Escalate', 'DocApplied', 'ReconcileTick'], '频次降序');
-  assert.deepEqual(eventTypeOptions(rows, ['DocApplied', 'ReconcileTick', 'Escalate', 'NeverSeen']),
-    ['Escalate', 'DocApplied', 'ReconcileTick', 'NeverSeen'], '注册类型全投影，同频次按名');
+  assert.deepEqual(eventTypeOptions(rows), ['Escalate', 'SystemChannel', 'ReconcileTick'], '频次降序');
+  assert.deepEqual(eventTypeOptions(rows, ['SystemChannel', 'ReconcileTick', 'Escalate', 'NeverSeen']),
+    ['Escalate', 'SystemChannel', 'ReconcileTick', 'NeverSeen'], '注册类型全投影，同频次按名');
   assert.deepEqual(eventScopeOptions(rows, [{ scope: 'systems/dev' }]),
     ['global', 'systems/ops', 'systems/dev'], 'global 恒首位');
 });

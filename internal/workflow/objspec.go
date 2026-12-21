@@ -171,6 +171,7 @@ type PlanSessionView struct {
 // +声明迁移表；2026-11-27 扩展富节点、多入口 entryPoints、agent/auto 审批、postActions 解释器声明；
 // 2026-11-27 service session 裁决再扩 Nodes 节点投影——新载荷键=代际判别器）。
 type SpecView struct {
+	Services        []string
 	BindingError    string
 	Imports         []string
 	MutableTopology bool
@@ -517,6 +518,18 @@ func (d DocsSpecs) ResolveSpec(name string) SpecView {
 			if a := agentRefName(ref); a != "" {
 				view.Agent = a
 				break
+			}
+		}
+	}
+	for _, ref := range doc.Spec.Services.Involved {
+		switch v := ref.(type) {
+		case string:
+			view.Services = append(view.Services, v)
+		case map[string]any:
+			for _, k := range []string{"ref", "system", "scope", "serviceRef"} {
+				if s, ok := v[k].(string); ok {
+					view.Services = append(view.Services, s)
+				}
 			}
 		}
 	}

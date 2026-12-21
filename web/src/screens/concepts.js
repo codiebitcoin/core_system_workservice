@@ -2,7 +2,7 @@ import { openConceptDocument } from './concept-document.js';
 import { esc } from '../core/format.js';
 
 const kinds = { registry: '注册概念', systems: '系统与方案', events: '事件路由', plans: '变更记录' };
-const actions = { sync: '反向同步文档', init: '初始化系统', import: '导入第三方服务', update: '修改声明', publish: '发布到 Git', delete: '解除登记', replace: '替换 Provider' };
+const actions = { state: '切换系统状态', sync: '反向同步文档', init: '初始化系统', import: '导入第三方服务', update: '修改声明', publish: '发布到 Git', delete: '确认删除', replace: '替换 Provider' };
 const stages = { document: '文档', development: '开发', deployment: '部署', verification: '验证', rebind: '迁移已验证的绑定' };
 const option = (v, title = v) => `<option value="${esc(v)}">${esc(title)}</option>`;
 const objectLink = (id, label = id) => `<a href="#/obj/${id.split('/').map(encodeURIComponent).join('/')}">${esc(label)}</a>`;
@@ -94,6 +94,21 @@ function detail(n, tab) {
   return `<small>${esc(n.kind)}</small><h3>${esc(n.title)}</h3><button type="button" class="cg-read" aria-haspopup="dialog" data-node="${esc(n.id)}">查看文档</button>${fields}${links('被引用', n.incoming)}${links('依赖与下属对象', n.outgoing)}`;
 }
 
+function stateRows(data) {
+  const states = data.lifecycle?.states || [];
+  const rows = (data.systems || []).filter(s => s.state);
+  if (!rows.length) return '';
+  return `<section class="cg-status"><div class="cg-bar"><h3>系统状态</h3><a href="#/designdoc/cored-builtin/concepts%2Fsystem-lifecycle.md">切换规则</a></div>
+    ` + rows.map(s => {
+    const rule = states.find(r => r.state === s.state);
+    return `<article><div><b>${esc(s.name)}</b> <span class="sys-state" data-status="${esc(s.state)}">${esc(rule?.label || '')} · ${esc(s.state)}</span> ${s.legacy ? '<small>存量登记</small>' : ''}
+      <p>${esc(s.reason || rule?.description || '')}</p></div><div class="cg-bar">
+      ${s.stateReceipt ? `<button class="btn" data-history="${esc(s.name)}">查看计划</button>` : ''}
+      ${(rule?.next || []).map(to => `<button class="btn" data-switch="${esc(to)}" data-system="${esc(s.name)}">${esc(to === 'syncing' ? (s.state === 'outofsync' ? '重试同步' : '发起同步') : states.find(r => r.state === to)?.label || to)}</button>`).join('')}
+    </div></article>`;
+  }).join('') + '</section>';
+}
+
 function planHTML(p, logged = false) {
   const sync = p.sync;
   const list = values => (values || []).map(v => `<li>${esc(v)}</li>`).join('');
@@ -105,10 +120,12 @@ function planHTML(p, logged = false) {
     ${!sync && p.documents ? `<p>新增 ${Number(p.documents.create)} · 更新 ${Number(p.documents.update)} · 不变 ${Number(p.documents.same)}</p>` : ''}
     ${p.git ? line('Git', p.git.branch + ' / ' + p.git.path + ' · ' + (p.git.commit || p.git.head)) : ''}
     ${p.scheme ? line('ChangeScheme', p.scheme) : ''}
+    ${p.ref?.startsWith('DocApply/') ? objectLink(p.ref) : '' }
+    ${p.systemLoop ? line('系统', p.systemLoop.system + ' · ' + p.systemLoop.from + ' → ' + p.systemLoop.state) + (p.stages?.length ? line('Apply 审批', p.systemLoop.mode + ' · level ' + p.systemLoop.authLevel) : '') + (p.systemLoop.reason ? line('未对齐', p.systemLoop.reason) : '') + (p.systemLoop.pending ? line('待合并', Object.keys(p.systemLoop.pending).join(' · ')) : '') : ''}
     <ul class="cg-errors">${list(p.blockers)}</ul><ul>${list(p.warnings)}${list(p.changes)}</ul>
     <details><summary>影响 ${p.systems?.length || 0} 个系统 · ${p.impact?.length || 0} 个引用</summary><ul>${list(p.systems)}${list(p.impact)}</ul></details>
-    ${(p.stages || []).map((s, i) => `<div class="cg-step">${esc(s.system)} · ${esc(stages[s.kind] || s.kind)} · ${esc(s.workflow || s.state)} ${s.run ? `<a href="#/run/${Number(s.run)}">#${Number(s.run)}</a>` : ''}
-    ${logged && i === next && !p.blockers?.length && !['AwaitingBinding', 'Blocked'].includes(s.state) ?
+    ${(p.stages || []).map((s, i) => `<div class="cg-step">${esc(s.system)} · ${esc(stages[s.kind] || s.kind)} · ${esc(s.workflow || s.state)} ${s.approvedBy ? esc("批准 · " + s.approvedBy) : ""} ${s.run ? `<a href="#/run/${Number(s.run)}">#${Number(s.run)}</a>` : ''}
+    ${logged && (!p.systemLoop || p.systemLoop.state === "syncing" && !p.systemLoop.pending) && i === next && !p.blockers?.length && !['AwaitingBinding', 'Blocked'].includes(s.state) ?
       `<button class="btn" data-step="${i}" data-ref="${esc(p.receipt)}" data-rev="${Number(p.revision)}" data-retry="${s.state === 'Failed'}">${s.state === 'Running' ? '核对运行结果' : s.state === 'Failed' ? '重试此阶段' : '批准执行此阶段'}</button>` : esc(s.state)}</div>`).join('')}
     </section>`;
 }
@@ -119,9 +136,10 @@ function controls(data) {
   const opts = values => values.map(v => option(v)).join('');
   return `<details class="cg-actions"><summary>系统操作与变更预览</summary>
     <form class="cg-form">
-    <select class="inp" name="operation" aria-label="操作">${Object.entries(actions).map(([k, v]) => option(k, v)).join('')}</select>
+    <select class="inp" name="operation" aria-label="操作">${(data.lifecycle?.operations || Object.entries(actions).map(([name,label]) => ({ name,label }))).map(o => option(o.name,o.label)).join('')}</select>
     <input class="inp" aria-label="目标" name="target" list="cg-targets" required placeholder="系统名或 Provider 引用">
     <datalist id="cg-targets">${opts([...systems, ...providers, '*'])}</datalist>
+    <select class="inp" name="state" aria-label="目标状态" hidden></select>
     <input class="inp" name="replacement" aria-label="替换为" list="cg-targets" placeholder="目标 Provider" hidden>
     <input class="inp" name="repository" aria-label="已绑定的 Git 仓库" placeholder="仓库绑定名（同系统名）" hidden>
     <select class="inp" name="scheme" aria-label="变更方案" hidden>${option('', '自动匹配变更方案')}${opts((data.nodes || []).filter(n => n.kind === 'ChangeScheme').map(n => n.id))}</select>
@@ -140,7 +158,7 @@ export async function render(el, ctx) {
   const admin = Array.isArray(data.systems) || Array.isArray(data.nodes);
   el.innerHTML = `<section class="view-inner cg"><header class="cg-bar"><h2>概念与依赖</h2>
     <span>${data.kinds?.length || 0} 个概念 · ${data.events?.length || 0} 类事件${admin ? ' · ' + (data.systems?.length || 0) + ' 个同步范围' : ''}</span><button class="btn" data-refresh>刷新</button></header>
-    ${admin ? controls(data) : '<p class="faint">登录系统管理员账号可查看跨系统依赖及变更记录。</p>'}
+    ${admin ? stateRows(data) + controls(data) : '<p class="faint">登录系统管理员账号可查看跨系统依赖及变更记录。</p>'}
     <div class="cg-bar" data-tabs>${Object.entries(kinds).filter(([k]) => admin || k === 'registry').map(([k, v]) => `<button class="btn" data-tab="${k}">${v}</button>`).join('')}</div>
     <div class="cg-grid"><aside><input class="inp" type="search" aria-label="查找" placeholder="名称、类型或作用域"><select class="inp" aria-label="按类型筛选"></select><div class="cg-list"></div></aside>
     <main><div class="cg-bar"><span>被引用 → 当前节点 → 依赖</span><button class="btn" data-zoom="-20" aria-label="缩小">−</button><button class="btn" data-zoom="20" aria-label="放大">＋</button></div>
@@ -161,7 +179,7 @@ export async function render(el, ctx) {
     $('.cg-info').scrollTop = 0;
     $('.cg-canvas').innerHTML = n ? flow(nodes, n, zoom) : '暂无关系';
     $('.cg-info').innerHTML = n ? detail(n, tab) : '';
-    if (form && n && tab === 'systems' && !pending && !preview) form.elements.target.value = n.kind === 'Provider' ? id : n.row.owner || n.row.name || '';
+    if (form && n && tab === 'systems' && !pending && !preview) { form.elements.target.value = n.kind === 'Provider' ? id : n.row.owner || n.row.name || ''; invalidate(); }
   }
   function inspect(trigger) {
     const node = nodes.get(trigger.dataset.node);
@@ -173,11 +191,11 @@ export async function render(el, ctx) {
     $(focus)?.focus({ preventScroll: true });
     return openConceptDocument(ctx, data, node, tab);
   }
-  function changeTab(key) {
+  function changeTab(key, system) {
     tab = key;
     for (const b of root.querySelectorAll('[data-tab]')) b.setAttribute('aria-pressed', String(b.dataset.tab === key));
     $('.cg-grid').hidden = key === 'plans';
-    $('[data-plans]').innerHTML = key === 'plans' ? ((data.plans || []).map(p => planHTML(p, true)).join('') || '<p>尚无变更记录</p>') : '';
+    $('[data-plans]').innerHTML = key === 'plans' ? ((data.plans || []).filter(p => !system || p.systems?.includes(system)).sort((a,b) => (b.systemLoop?.sequence || 0) - (a.systemLoop?.sequence || 0)).map(p => planHTML(p, !p.systemLoop || data.systems.some(s => s.stateReceipt === p.receipt && s.state === 'syncing'))).join('') || '<p>尚无变更记录</p>') : '';
     if (key === 'plans') return;
     nodes = graphModel(data, key);
     search.value = '';
@@ -187,14 +205,21 @@ export async function render(el, ctx) {
   search.oninput = filter.onchange = list;
   changeTab('registry');
   const reload = async key => { await render(el, ctx); if (key) el.querySelector(`[data-tab="${key}"]`)?.click(); };
-  function invalidate() {
+  function invalidate(event) {
     preview = null;
     $('[data-preview]').replaceChildren();
     const f = form.elements, op = f.operation.value;
     f.content.hidden = !['init', 'import', 'update'].includes(op);
     f.repository.hidden = f.content.hidden;
     f.replacement.hidden = op !== 'replace';
-    f.scheme.hidden = !['replace', 'update', 'delete'].includes(op);
+    f.state.hidden = op !== 'state';
+    if (op === 'state' && event?.target !== f.state && event?.target !== f.scheme) {
+      const sys = data.systems.find(s => s.name === f.target.value.trim());
+      const states = data.lifecycle?.states || [];
+      const rule = states.find(r => r.state === sys?.state);
+      f.state.innerHTML = (rule?.next || []).map(to => option(to, states.find(r => r.state === to)?.label + ' · ' + to)).join('');
+    }
+    f.scheme.hidden = op === 'state' ? f.state.value !== 'syncing' : !['replace', 'delete'].includes(op);
     $('[data-guide]').textContent = op === 'sync' ? '输入 * 预览全部系统。仅更新受管文档，遇到手工修改时停止。' :
       op === 'publish' ? '仅将声明发布到绑定的 Git 仓库。' : op === 'replace' ? '先核对能力和下游影响，再逐阶段迁移。原 Provider 将保留。' : '预览后再确认写入。';
   }
@@ -208,6 +233,11 @@ export async function render(el, ctx) {
       const result = await ctx.api.lifecycle(body);
       if (!result.ok) { out.textContent = result.data?.error || '操作失败，请重新预览'; return; }
       const p = result.data;
+      if (body.confirm && body.operation === 'state') {
+        await ctx.refreshVisibility?.();
+        await reload('plans');
+        return;
+      }
       preview = body.confirm || p.blockers?.length ? null : { ...body, confirm: p.digest };
       out.innerHTML = planHTML(p) + (preview ? '<button class="btn primary" data-confirm>确认执行此计划</button>' : '');
     } finally {
@@ -222,7 +252,7 @@ export async function render(el, ctx) {
       e.preventDefault();
       const f = form.elements, target = f.target.value.trim();
       const body = { operation: f.operation.value, task: f.task.checked, [target.startsWith('Provider/') ? 'provider' : 'system']: target };
-      for (const key of ['replacement', 'content', 'repository', 'scheme']) if (!f[key].hidden && f[key].value.trim()) body[key] = f[key].value.trim();
+      for (const key of ['replacement', 'content', 'repository', 'scheme', 'state']) if (!f[key].hidden && f[key].value.trim()) body[key] = f[key].value.trim();
       run(body);
     };
   }
@@ -233,6 +263,20 @@ export async function render(el, ctx) {
     const b = e.target.closest('button, [data-node]');
     if (!b || pending) return;
     const d = b.dataset;
+    if (d.history) {
+      changeTab('plans', d.history);
+      $('[data-plans]').scrollIntoView?.({ block: 'start' });
+    }
+    if (d.switch) {
+      $('.cg-actions').open = true;
+      form.elements.target.value = d.system;
+      form.elements.operation.value = 'state';
+      invalidate();
+      form.elements.state.value = d.switch;
+      invalidate({ target: form.elements.state });
+      $('.cg-actions').scrollIntoView?.({ block: 'center' });
+      await run({ operation: 'state', system: d.system, state: d.switch });
+    }
     if (d.tab) changeTab(d.tab);
     if (d.node) return inspect(b);
     if (d.zoom) { zoom = Math.min(220, Math.max(60, zoom + Number(d.zoom))); select(selected); }

@@ -92,7 +92,7 @@ for (const [index, typed] of [[0, 'global/test-monitor'], [1, ' test-monitor ']]
 
 test('取消删除后焦点回到原按钮，异步摘要不露出入口配置', async (t) => {
   const { app } = consoleDom(t);
-  const doc = { content: '# 规则\n\n入口声明：entryPoints:; entryEvents: [DocApplied]}\n\n监测归档事件。' };
+  const doc = { content: '# 规则\n\n入口声明：entryPoints:; entryEvents: [SystemChannel]}\n\n监测归档事件。' };
   let reads = 0;
   await render(app, { api: {
     workflows: async () => ({ ok: true, data }),

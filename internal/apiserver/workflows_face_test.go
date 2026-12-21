@@ -31,15 +31,15 @@ spec:
     - {kind: Workflow, builtin: true, storage: "global/workflows/<name>.yaml | systems/<s>/workflows/<name>.yaml"}
     - {kind: ConnectorOps, builtin: true, storage: "global/connector-ops/<name>.yaml | systems/<s>/connector-ops/<name>.yaml"}
   eventTypes:
-    - {type: DocApplied, source: core, defaultLevel: info, route: owner-workflow}
+    - {type: SystemChannel, source: core, defaultLevel: info, route: owner-workflow}
 `
 
-// fakeTriggers 固定决议触发面（测试注入：DocApplied→workflows/dev-delivery，其余 dead-letter）。
+// fakeTriggers 固定决议触发面（测试注入：SystemChannel→workflows/dev-delivery，其余 dead-letter）。
 type fakeTriggers struct{ route, executor, target string }
 
 func (f fakeTriggers) State() workflow.TriggerState { return workflow.TriggerState{} }
 func (f fakeTriggers) Resolve(typ, involved string) workflow.DispatchDecision {
-	if typ == "DocApplied" && f.route != "" {
+	if typ == "SystemChannel" && f.route != "" {
 		return workflow.DispatchDecision{Matched: true, Route: f.route, For: "any",
 			Exec: workflow.ExecutorBinding{Executor: f.executor, Target: f.target}}
 	}
@@ -69,7 +69,7 @@ func wfObjectYaml(name, scope string, enabled *bool, phases []string, origin str
 		"spec": map[string]any{
 			"services": map[string]any{"involved": []string{"system://s1"}, "mode": "act"},
 			"dataflow": map[string]any{
-				"inputs":  []map[string]any{{"events": []string{"DocApplied"}, "docs": "systems/s1/*"}},
+				"inputs":  []map[string]any{{"events": []string{"SystemChannel"}, "docs": "systems/s1/*"}},
 				"outputs": []map[string]any{{"status": "self", "reports": []string{"DriftReport"}}},
 			},
 		},
@@ -118,8 +118,8 @@ func wfFaceServer(t *testing.T) (*httptest.Server, *repository.GitRepo) {
 	ts := httptest.NewServer(New(sch, repo, nil, nil, fakeTriggers{route: "workflows/dev-delivery",
 		executor: workflow.ExecWorkflow, target: "dev-delivery"}, runLogWithRun(t), nil, nil, nil,
 		WithEventLog(fakeEventLog{
-			all:    []opslog.EventGroup{{Type: "DocApplied", Involved: "Rule/s1/impl-1", Count: 7}},
-			recent: []opslog.EventGroup{{Type: "DocApplied", Involved: "Rule/s1/impl-1", Count: 3}},
+			all:    []opslog.EventGroup{{Type: "SystemChannel", Involved: "Rule/s1/impl-1", Count: 7}},
+			recent: []opslog.EventGroup{{Type: "SystemChannel", Involved: "Rule/s1/impl-1", Count: 3}},
 		})))
 	return ts, repo
 }
@@ -129,7 +129,7 @@ func runLogWithRun(t *testing.T) *workflow.RunLog {
 	t.Helper()
 	rl := workflow.NewRunLog(nil)
 	rl.StartRun(workflow.TriggerRecord{
-		Seq: 7, EventID: "evt-wf-1", Type: "DocApplied", Involved: "Rule/s1/impl-1",
+		Seq: 7, EventID: "evt-wf-1", Type: "SystemChannel", Involved: "Rule/s1/impl-1",
 		DedupKey: "apply:Rule/systems/s1/impl-1:1", ReceivedAt: time.Now().UTC(),
 		Route: "workflows/dev-delivery",
 	}, workflow.ExecutorBinding{Executor: workflow.ExecWorkflow, Target: "dev-delivery"})

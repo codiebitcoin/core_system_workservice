@@ -29,7 +29,7 @@ const incidentLabels = {
 const failedEdge = /error|failed|timeout|blocked|rejected|unverified/i;
 const eventLabels = {
   BugRepairRequested: '缺陷修复请求', DevOpsIncidentRequested: '运维处置请求', ManualRun: '手动触发',
-  IncidentRepairLinked: '已关联后续修复', DocApplied: '文档已更新', FeedbackBuildPassed: '反馈构建通过',
+  IncidentRepairLinked: '已关联后续修复', SystemChannel: '系统变更', FeedbackBuildPassed: '反馈构建通过',
   GhIssueOpened: 'GitHub Issue', GitHubIssueOpened: 'GitHub Issue',
 };
 const nodeLabels = {

@@ -93,9 +93,7 @@ func Builtin(name string) *Spec {
 			Idle, Analyzing, AwaitingApproval, Planning, Executing, Verifying, Deploying, Reporting,
 		})
 	case "core-system-developer-loop":
-		// 2026-11-27 用户裁决：核心内置研发自循环主干（监听日志Event→Agent判断→审批/自动审批→
-		// Doc Apply→developer-system→验收→deploy-system→总结归档+回写InSync），支持多节点触发切入
-		// （如用户对话修改文档或产出临时 BugDoc 触发 DocApplied 直接从 Planning / doc-apply 节点切入）。
+		// SystemChannel is a planning input. No direct entry past approval.
 		spec := builtinSpec(name, []Phase{
 			Idle, Analyzing, AwaitingApproval, Planning, Executing, Verifying, Deploying, Reporting,
 		})
@@ -114,7 +112,7 @@ func Builtin(name string) *Spec {
 		spec.Transitions = append(kept,
 			Transition{From: Verifying, On: EdgeAdvance, To: Reporting},
 			Transition{From: Verifying, On: EdgeRelease, To: Deploying},
-			Transition{From: Idle, On: "entry:DocApplied", To: Planning},
+
 			Transition{From: Analyzing, On: "worth_fixing", To: AwaitingApproval},
 			Transition{From: Analyzing, On: "ignore", To: Reporting},
 			Transition{From: Verifying, On: "retry-develop", To: Executing},
@@ -124,19 +122,6 @@ func Builtin(name string) *Spec {
 			// 父 run join 判据满足也无处迁移=永挂 SuspendFanout（run 25704 全子 converged
 			// 父永挂实证；每轮 join 补扫也因此 stepByTable miss）。对齐 docs 声明补边。
 			Transition{From: Executing, On: EdgeFanoutComplete, To: Reporting},
-		)
-		return spec
-	case "doc-insync-loop":
-		// #476 文档消化独立环（workflow.md §2 契约 7 loop 分类学——三环互不依赖）：按供给源
-		// 分环后 doc 环只消化文档面变更——doc-apply（消费 DocApplied 事件+手动入口）→
-		// dev-flow（消化实现——引用 developer-system 流程，子 workflow 引用形态随对象声明面
-		// 落地，纯 builtin 相位机不发明执行语义）→ report-archive（归档报告回 InSync）。
-		// 发行面=builtin-optional（dist.go 单点——出厂 enabled=false，安装者显式开启；
-		// 与 issue 环 gh-issue-trigger 的 spec.enabled 互不牵连，#473 门禁拦截语义随 enabled.go
-		// 既有判定面天然生效：enabled=false 事件入口门禁拦截、manual 显式意图放行带形态）。
-		spec := builtinSpec(name, []Phase{Idle, PhaseDocApply, PhaseDevFlow, PhaseReportArchive})
-		spec.Transitions = append(spec.Transitions,
-			Transition{From: Idle, On: "entry:DocApplied", To: PhaseDocApply}, // 文档写入（Apply）即入环
 		)
 		return spec
 	case "builtin-devops-core":
@@ -202,14 +187,6 @@ func builtinSpec(name string, seq []Phase) *Spec {
 	return &Spec{Name: name, Phases: seq, Transitions: MaterializeTransitions(seq)}
 }
 
-// doc 环相位词（#476——concepts/workflow.md 契约 7：doc-apply → dev-flow → report-archive；
-// 自定义形态随声明面投影，run 留痕原样——相位词汇只加不改既有六项）。
-const (
-	PhaseDocApply      = Phase("doc-apply")      // 消费 DocApplied 事件+手动入口
-	PhaseDevFlow       = Phase("dev-flow")       // 消化实现（引用 developer-system 流程）
-	PhaseReportArchive = Phase("report-archive") // 归档报告回 InSync
-)
-
 // EdgeAdvance 推进事件名（声明表物化相邻行的 on 词——序列前进=表的特例，workflow.md 规则 14）。
 const EdgeAdvance = "advance"
 
@@ -268,7 +245,6 @@ var builtinSet = map[string]bool{
 	"builtin-devops-core":        true, // issue #166：devops 默认工作流（defaultWorkflows 对账名）
 	"runtime-artifact-cleanup":   true, // #276：运行态产物与 raw session 清理工作流（默认关闭）
 	"core-system-developer-loop": true,
-	"doc-insync-loop":            true, // #476：文档消化独立环（出厂 enabled=false——builtin-optional）
 	"core-workflow":              true,
 	"default-task":               true,
 	"simple-shot":                true,

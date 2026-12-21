@@ -253,7 +253,7 @@ type RunRecord struct {
 	// transitions 与运行轨迹 history 分离；UI 节点图按 history 标绿已走过的真实节点，
 	// 不按数组下标盲标）。行=每次真实迁移追加（受理首步/推进/批准/驳回/收束同口径）。
 	// Title run 任务名（issue #339——创建时落盘，不随相位变）：确定性源优先（issue 标题/
-	// timer 时间窗/DocApplied 对象），无确定语义源 LLM 摘要兜底（异步回填）；空=读侧回退
+	// timer 时间窗/SystemChannel 对象），无确定语义源 LLM 摘要兜底（异步回填）；空=读侧回退
 	// workflow@target。TitleSource=manual 的人工重命名永不被自动回填覆盖。新载荷键=代际判别器。
 	Title       string      `json:"title,omitempty"`
 	TitleSource string      `json:"titleSource,omitempty"` // manual=人工重命名（issue #339 追加 UE 规则；空=自动生成）
@@ -414,6 +414,7 @@ type ResumeSink interface {
 
 // RunOptions run 投影环可调项（零值可用）。
 type RunOptions struct {
+	SystemGuard      func(TriggerRecord, SpecView) string
 	ApprovalDefaults func() ApprovalPolicy
 	// RingSize run 环容量（缺省 256）：溢出丢最旧、dropped 计数可见。
 	RingSize int
@@ -456,7 +457,7 @@ type RunOptions struct {
 	// RouteAlias 对账锚别名消解面（issue #54 派发段——可选能力，缺省 nil=既有行为面零翻转）。
 	// scheme.yaml runtime.workflows.aliases 声明历史形态→标准名（如 core-workflow →
 	// core-system-developer-loop）；对账锚 owner-workflow 解析到 core-workflow 后，若别名命中
-	// 则按目标名重新解析 builtin spec——使 DocApplied 的 entry:DocApplied 多节点入口边落在
+	// 则按目标名重新解析 builtin spec——使  多节点入口边落在
 	// developer-loop 本体、enabled 判定锚同目标（出厂关断/disabled 计数如实生效）。
 	// 零缓存=每次现读（装配层闭包读 scheme，apply 入库热替换即生效）；缺席=旧形态零翻转。
 	RouteAlias func(name string) (target string, ok bool)
@@ -721,16 +722,16 @@ type RunLog struct {
 	// #544 预绑定暂存（mu 保护）：key=fanout:<parent>:<itemKey> → launcher 预写的上下文
 	// 载荷。StartChildRunOutcome 受理前落槽，acceptStart 建 run 行后、入口节点派发前重放到
 	// 真实子 run 序号（ChildPrepareLauncher 内容绑定面——绑定不再晚于入口 inputs 冻结）。
-	pendingChildBinds map[string]map[string]any
-	runBatchTerminals      int64                               // 进程内累计 run 终态数（跨 RunBatchSize 倍数报数——runbatch.go）
-	batchSeen              map[string]time.Time                // 批事件 dedupKey → 窗口内最近受理时刻（issue #230 分组口径）
-	batchDrops             []BatchDedupDrop                    // 最近被分组去重吞掉的批事件锚（可见性，上限 batchDedupRecentCap）
-	selfApproveInFlight    map[int64]bool                      // 自动审批判决在途防重复（同 run 重复挂起/重启不重复调 LLM）
-	approvalNotified       map[int64]bool                      // 已上报 ApprovalNeeded 的闸锚挂起代次（issue #168——离开闸锚即清，重挂再报）
-	lastAccepted           map[string]time.Time                // 冷却门键→最新受理时刻（刹车闸挂接时维护；v0.32）
-	blockedMu              sync.Mutex                          // #294-2 blocked 原因账并发面（独立锁——回调路径不持 r.mu）
-	blockedSeen            map[string]time.Time                // #294-2 (involved|形态)→最近升级时刻（启动自持久账装载）
-	blockedDeduped         int64                               // #294-2 窗口内同形态收敛的重复 Escalate 数（可观测）
+	pendingChildBinds   map[string]map[string]any
+	runBatchTerminals   int64                // 进程内累计 run 终态数（跨 RunBatchSize 倍数报数——runbatch.go）
+	batchSeen           map[string]time.Time // 批事件 dedupKey → 窗口内最近受理时刻（issue #230 分组口径）
+	batchDrops          []BatchDedupDrop     // 最近被分组去重吞掉的批事件锚（可见性，上限 batchDedupRecentCap）
+	selfApproveInFlight map[int64]bool       // 自动审批判决在途防重复（同 run 重复挂起/重启不重复调 LLM）
+	approvalNotified    map[int64]bool       // 已上报 ApprovalNeeded 的闸锚挂起代次（issue #168——离开闸锚即清，重挂再报）
+	lastAccepted        map[string]time.Time // 冷却门键→最新受理时刻（刹车闸挂接时维护；v0.32）
+	blockedMu           sync.Mutex           // #294-2 blocked 原因账并发面（独立锁——回调路径不持 r.mu）
+	blockedSeen         map[string]time.Time // #294-2 (involved|形态)→最近升级时刻（启动自持久账装载）
+	blockedDeduped      int64                // #294-2 窗口内同形态收敛的重复 Escalate 数（可观测）
 }
 
 // NewRunLog 构建 run 投影落点。挂有 Store 时先做启动恢复（R-ENG §1——装载历史行填环内

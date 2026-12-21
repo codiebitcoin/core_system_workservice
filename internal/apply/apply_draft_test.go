@@ -36,11 +36,11 @@ func stage(t *testing.T, ds *draft.Store, name string, baseRV int64, extra strin
 }
 
 // TestApplyDraftCreateThenClear 草稿 apply = 入库即清稿（apply.md rule 6）：
-// BaseRV=0 → create；DocApplied 必发；清稿后 fromDraft 再 apply → ErrNoDraft。
+// BaseRV=0 → create；SystemChannel 必发；清稿后 fromDraft 再 apply → ErrNoDraft。
 func TestApplyDraftCreateThenClear(t *testing.T) {
 	w, ds := draftWorld(t)
 	ctx := context.Background()
-	events, cancel := w.bus.Subscribe("DocApplied")
+	events, cancel := w.bus.Subscribe("SystemChannel")
 	defer cancel()
 
 	stage(t, ds, "core-headless", 0, "")
@@ -51,11 +51,11 @@ func TestApplyDraftCreateThenClear(t *testing.T) {
 	}
 	select {
 	case evt := <-events:
-		if evt.Type != "DocApplied" || evt.Involved != "Agent/global/core-headless" {
-			t.Fatalf("DocApplied 载荷不符: %+v", evt)
+		if evt.Type != "SystemChannel" || evt.Involved != "Agent/global/core-headless" {
+			t.Fatalf("SystemChannel 载荷不符: %+v", evt)
 		}
 	case <-time.After(time.Second):
-		t.Fatal("草稿 apply 未发 DocApplied")
+		t.Fatal("草稿 apply 未发 SystemChannel")
 	}
 	// 清稿（rule 6）：缓存空；再走 fromDraft → ErrNoDraft（区别于 noop）。
 	if err := ds.Delete("Agent", "global", "core-headless"); !errors.Is(err, draft.ErrNoDraft) {
@@ -94,7 +94,7 @@ func TestApplyDraftNoopClearsNoEvent(t *testing.T) {
 	if c := w.commits(t); c != 1 {
 		t.Fatalf("noop 不得产生提交: 提交=%d", c)
 	}
-	if n, _ := w.ops.CountEvent("DocApplied"); n != 1 {
+	if n, _ := w.ops.CountEvent("SystemChannel"); n != 1 {
 		t.Fatalf("noop 不得发事件: event_log=%d", n)
 	}
 }

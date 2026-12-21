@@ -1,4 +1,4 @@
-// bind_friddle_hook_test.go —— issue #345 执行闭环锚测：DocApplied×Proposal/bind-friddle-*
+// bind_friddle_hook_test.go —— issue #345 执行闭环锚测：SystemChannel×Proposal/bind-friddle-*
 // 的批准/驳回语义（批准=记录裁决→下一轮 judge 按已批 Proposal 转 fix；驳回=回帖原因收敛）。
 package main
 

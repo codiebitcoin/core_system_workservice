@@ -67,8 +67,8 @@ func TestDeliveryWiring(t *testing.T) {
 	h.BindDeliveries(deliver)
 	h.WireExecutor(ExecWorkflow, ExecNotification)
 	defer h.AttachDispatch(b, []scheme.DispatchRule{
-		{On: "DocApplied", For: "scope:global/*", Dispatch: "notification/mail-chan"},    // 主路通知行
-		{On: "DocApplied", For: "any", Dispatch: "owner-workflow", CC: "notification/*"}, // 对账行+旁路通知
+		{On: "SystemChannel", For: "scope:global/*", Dispatch: "notification/mail-chan"},    // 主路通知行
+		{On: "SystemChannel", For: "any", Dispatch: "owner-workflow", CC: "notification/*"}, // 对账行+旁路通知
 	})()
 
 	applyEvent(t, b, "Agent/global/probe", 1)         // scope=global → 行1 主路通知
@@ -108,7 +108,7 @@ func TestDeliveryUnwired(t *testing.T) {
 	deliver := NewDeliveryLog(nil)
 	h.BindDeliveries(deliver) // 只挂 sink，不 WireExecutor(ExecNotification)
 	defer h.AttachDispatch(b, []scheme.DispatchRule{
-		{On: "DocApplied", For: "any", Dispatch: "notification/mail-chan"},
+		{On: "SystemChannel", For: "any", Dispatch: "notification/mail-chan"},
 	})()
 
 	applyEvent(t, b, "Agent/global/probe", 1)
@@ -136,7 +136,7 @@ func TestDeliveryRing(t *testing.T) {
 	h.BindDeliveries(deliver)
 	h.WireExecutor(ExecNotification)
 	defer h.AttachDispatch(b, []scheme.DispatchRule{
-		{On: "DocApplied", For: "any", Dispatch: "notification/mail-chan"},
+		{On: "SystemChannel", For: "any", Dispatch: "notification/mail-chan"},
 	})()
 
 	for i := 1; i <= 4; i++ {
@@ -253,7 +253,7 @@ func TestDeliverOutboundSent(t *testing.T) {
 	h.BindDeliveries(deliver)
 	h.WireExecutor(ExecNotification)
 	defer h.AttachDispatch(b, []scheme.DispatchRule{
-		{On: "DocApplied", For: "any", Dispatch: "notification/mail-chan"},
+		{On: "SystemChannel", For: "any", Dispatch: "notification/mail-chan"},
 	})()
 
 	e := applyEvent(t, b, "Agent/global/probe", 1)
@@ -287,7 +287,7 @@ func TestDeliverOutboundFailed(t *testing.T) {
 	h.BindDeliveries(deliver)
 	h.WireExecutor(ExecNotification)
 	defer h.AttachDispatch(b, []scheme.DispatchRule{
-		{On: "DocApplied", For: "any", Dispatch: "notification/mail-chan"},
+		{On: "SystemChannel", For: "any", Dispatch: "notification/mail-chan"},
 	})()
 
 	applyEvent(t, b, "Agent/global/probe", 1)
@@ -332,7 +332,7 @@ func TestDeliverOutboundQueueFull(t *testing.T) {
 	h.BindDeliveries(deliver)
 	h.WireExecutor(ExecNotification)
 	defer h.AttachDispatch(b, []scheme.DispatchRule{
-		{On: "DocApplied", For: "any", Dispatch: "notification/mail-chan"},
+		{On: "SystemChannel", For: "any", Dispatch: "notification/mail-chan"},
 	})()
 
 	applyEvent(t, b, "Agent/global/probe", 1) // ① 出站协程取走并在 Send 内阻塞
@@ -357,7 +357,7 @@ func TestDeliverCloseStopSemantics(t *testing.T) {
 	deliver := NewDeliveryLog(&DeliveryOptions{Outbound: stub, OutboundWorkers: 1, RetryAttempts: 1})
 	for i := 1; i <= 3; i++ {
 		deliver.Deliver(TriggerRecord{
-			Seq: int64(i), EventID: fmt.Sprintf("ev%d", i), Type: "DocApplied",
+			Seq: int64(i), EventID: fmt.Sprintf("ev%d", i), Type: "SystemChannel",
 			DedupKey: fmt.Sprintf("k%d", i), Level: "info", ReceivedAt: time.Now(),
 		}, ExecutorBinding{Executor: ExecNotification, Target: "mail-chan"}, OriginRoute)
 	}
@@ -387,7 +387,7 @@ func TestDeliverOutboundEvicted(t *testing.T) {
 	h.BindDeliveries(deliver)
 	h.WireExecutor(ExecNotification)
 	defer h.AttachDispatch(b, []scheme.DispatchRule{
-		{On: "DocApplied", For: "any", Dispatch: "notification/mail-chan"},
+		{On: "SystemChannel", For: "any", Dispatch: "notification/mail-chan"},
 	})()
 
 	for i := 1; i <= 3; i++ {

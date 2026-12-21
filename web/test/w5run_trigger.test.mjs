@@ -10,12 +10,12 @@ import { wfTriggerPanelHtml, wfTriggerSummary, wfTriggerLabel, TRIGGER_DEMO_MAX 
 const WF_TRIGGERS = {
   spec: {
     triggers: {
-      events: { types: ['BugReport', 'MetricThreshold', 'ExternalChanged', 'ReconcileTick', 'LoopRequested', 'DocApplied'], minLevel: 'warn' },
+      events: { types: ['BugReport', 'MetricThreshold', 'ExternalChanged', 'ReconcileTick', 'LoopRequested', 'SystemChannel'], minLevel: 'warn' },
       timer: { enabled: true, cron: '*/30 * * * *', interval: '30m' },
     },
     entryPoints: [
       { node: 'log-event', phase: 'Idle', enabled: true, events: ['BugReport'] },
-      { node: 'doc-apply', phase: 'Planning', enabled: true, events: ['DocApplied'], docTypes: ['Goal', 'BugDoc'] },
+      { node: 'doc-apply', phase: 'Planning', enabled: true, events: ['SystemChannel'], docTypes: ['Goal', 'BugDoc'] },
     ],
   },
 }
@@ -65,7 +65,7 @@ test('w5run trigger ⑥：enabled=false 入口不进多入口行', () => {
   const html = wfTriggerPanelHtml({
     spec: {
       triggers: { events: { types: ['BugReport'] } },
-      entryPoints: [{ phase: 'Idle', enabled: false, events: ['BugReport'] }, { phase: 'Planning', events: ['DocApplied'] }],
+      entryPoints: [{ phase: 'Idle', enabled: false, events: ['BugReport'] }, { phase: 'Planning', events: ['SystemChannel'] }],
     },
   })
   assert.ok(!html.includes('Idle：'), '显式禁用入口不展示')

@@ -6,7 +6,7 @@
 //
 // 本文件把设计文档作为 kind=Doc、scope=design/<repo> 的索引条目并入同一 Index：
 //   - BuildDesignDocs：启动期全量并入（docrepo.Set 经窄口 DesignSource 注入，零反向依赖）；
-//   - UpsertDesignDoc/RemoveDesignDoc：DocApplied 事件增量（Start 事件跟随路#200 扩源）；
+//   - UpsertDesignDoc/RemoveDesignDoc：SystemChannel 事件增量（Start 事件跟随路#200 扩源）；
 //   - 关键词在索引期切好（标题+sidecar/frontmatter+正文 ## 小节要点），find 仍零正文扫描红线。
 //
 // 诚实纪律：设计文档缺席/不可读=索引里无该条（不编造），单份失败不阻断全量。
@@ -202,7 +202,7 @@ func (ix *Index) designSource() DesignSource {
 	return ix.designSrc
 }
 
-// BindDesignSource 装配后注入读源（供 DocApplied 增量路径——全量构建用 BuildDesignDocs 自带绑定）。
+// BindDesignSource 装配后注入读源（供 SystemChannel 增量路径——全量构建用 BuildDesignDocs 自带绑定）。
 func (ix *Index) BindDesignSource(src DesignSource) { ix.bindDesignSource(src) }
 
 // BuildDesignDocs 启动期全量并入设计文档（白名单路径过滤；单份失败跳过不阻断）。
@@ -237,7 +237,7 @@ func (ix *Index) refreshDesignDoc(src DesignSource, repo, path string) {
 	ix.UpsertDesignDoc(repo, path, content)
 }
 
-// UpsertDesignDoc 单份设计文档增量落索引（DocApplied 事件跟随路；不可解析=摘除）。
+// UpsertDesignDoc 单份设计文档增量落索引（SystemChannel 事件跟随路；不可解析=摘除）。
 func (ix *Index) UpsertDesignDoc(repo, path string, content []byte) bool {
 	if ix == nil || !designIndexedPath(path) {
 		return false

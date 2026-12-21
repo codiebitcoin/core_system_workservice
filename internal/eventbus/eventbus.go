@@ -15,6 +15,11 @@ import (
 
 // Event 事件（短生命周期数据，非文档对象；event.md §3 结构的进程内投影）。
 type Event struct {
+	Ref        string `json:"ref,omitempty"`
+	Action     string `json:"action,omitempty"`
+	Revision   string `json:"revision,omitempty"`
+	ChangePlan string `json:"changePlan,omitempty"`
+
 	ID       string
 	Type     string
 	Source   string
@@ -60,8 +65,22 @@ type Options struct {
 }
 
 // Bus 事件总线（Core 内）。Publish/Subscribe 并发安全。
+// SystemRef points to the immutable apply receipt in the event archive.
+func SystemRef(source, scope, id, involved string) string {
+	if source == "apply" {
+		return "DocApply/" + scope + "/" + id
+	}
+	return involved
+}
+func (b *Bus) OnSystemChannel(fn func(Event) string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.onChange = fn
+}
+
 type Bus struct {
-	opts Options
+	onChange func(Event) string
+	opts     Options
 
 	mu           sync.Mutex
 	lastDup      map[string]dupStamp // DedupKey → 最近发布时刻 + 该键生效窗口（逐键记窗，覆盖窗口不被全局 prune 误删）
@@ -195,6 +214,16 @@ func (b *Bus) Publish(e *Event) error {
 		b.mu.Unlock()
 		return nil // 窗口内同因事件合并（不投递不归档；防风暴）
 	}
+	var onChange func(Event) string
+	if e.Type == "SystemChannel" {
+		if e.Source == "apply" && e.Note == "" {
+			e.Note = e.Action
+		}
+		e.Ref = SystemRef(e.Source, e.Scope, e.ID, e.Involved)
+		if (e.Source == "apply" || e.Source == "system" && e.Action != "") && e.ChangePlan == "" {
+			onChange = b.onChange
+		}
+	}
 	b.lastDup[e.DedupKey] = dupStamp{at: now, window: b.dedupWindowFor(e.Type)}
 	b.pruneDupLocked(now)
 
@@ -236,6 +265,9 @@ func (b *Bus) Publish(e *Event) error {
 			Scope: e.Scope, Run: e.Run, // run 锚随行（issue #168——批闸事件定向 run 一等锚可审计）
 			Note: e.Note, // 载荷注记随行（issue #324——openai CLI 登录 URL 透出等，console 事件流同源展示）
 		})
+	}
+	if onChange != nil {
+		e.ChangePlan = onChange(*e)
 	}
 	return nil
 }

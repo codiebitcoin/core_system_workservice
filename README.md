@@ -29,7 +29,7 @@ internal/
   repository/    文档库 git | sqlite | mariadb 后端（get/apply/list/watch，串行写队列+乐观锁；
                  #268 mariadb=每 sqlite 库对应一个 MariaDB database：--docs-db→docs、
                  --ops-db→ops、--secrets-db→secrets；DSN 亦可 CORE_SYSTEM_DB_DSN 统一给）
-  apply/         唯一写路径：scheme 准入→权限准入→乐观锁→git commit + ops DB 双写 + DocApplied 必发
+  apply/         唯一写路径：scheme 准入→权限准入→乐观锁→git commit + ops DB 双写 + SystemChannel 必发
   draft/         草稿缓存（编辑与发布分离：代改代审先写入，apply 落真实差异后清空）
   eventbus/      事件队列：dedupKey 聚合、dispatch 路由、死信
   workflow/      Workflow 引擎（v0.8 吸收 Loop：触发规则+态机+刹车+成本，A41）

@@ -35,7 +35,7 @@ func TestSQLiteRoundTripRestoreSeq(t *testing.T) {
 	if len(trs) != 3 || trs[0].Seq != 1 || trs[2].Seq != 3 {
 		t.Fatalf("恢复应得 3 行升序（seq 1..3），得 %v", trs)
 	}
-	if trs[0].EventID != "evt-1" || trs[2].Type != "DocApplied" {
+	if trs[0].EventID != "evt-1" || trs[2].Type != "SystemChannel" {
 		t.Fatalf("行字段应往返无损：%v", trs)
 	}
 	runs, err := s2.ListRuns(0, 0)
@@ -135,7 +135,7 @@ func TestConcurrentAppendSafety(t *testing.T) {
 			wg.Add(1)
 			go func(seq int64) {
 				defer wg.Done()
-				_ = s.AppendTrigger(TriggerRow{Seq: seq, EventID: "evt", Type: "DocApplied"})
+				_ = s.AppendTrigger(TriggerRow{Seq: seq, EventID: "evt", Type: "SystemChannel"})
 				_ = s.AppendWake(WakeRow{Wake: seq})
 			}(int64(i))
 		}
@@ -159,7 +159,7 @@ func TestRegistryOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.AppendTrigger(TriggerRow{Seq: 1, Type: "DocApplied"}); err != nil {
+	if err := s.AppendTrigger(TriggerRow{Seq: 1, Type: "SystemChannel"}); err != nil {
 		t.Fatal(err)
 	}
 	rows, _ := s.ListTriggers(0, 0)
@@ -250,7 +250,7 @@ func TestSQLiteSessionAndVerifyColumns(t *testing.T) {
 func mustAppendAll(t *testing.T, s Store, seqs ...int64) {
 	t.Helper()
 	for _, n := range seqs {
-		if err := s.AppendTrigger(TriggerRow{Seq: n, EventID: "evt-" + itoa(n), Type: "DocApplied",
+		if err := s.AppendTrigger(TriggerRow{Seq: n, EventID: "evt-" + itoa(n), Type: "SystemChannel",
 			DedupKey: "apply:x:1", Source: "apply", Involved: "Agent/global/x", Level: "info",
 			At: "2026-11-26T00:00:00Z", ReceivedAt: "2026-11-26T00:00:00.000000001Z",
 			ExecJSON: `{"executor":"workflow","target":"probe","wired":true}`}); err != nil {

@@ -199,8 +199,8 @@ func TestRunTraceEventsRetainTriggerAndPageByRun(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	seed(opslog.EventLog{Ts: at, EventID: "trigger", Type: "DocApplied"})
-	seed(opslog.EventLog{Ts: at.Add(time.Second), EventID: "different-run", Run: 99, Type: "DocApplied"})
+	seed(opslog.EventLog{Ts: at, EventID: "trigger", Type: "SystemChannel"})
+	seed(opslog.EventLog{Ts: at.Add(time.Second), EventID: "different-run", Run: 99, Type: "SystemChannel"})
 	for i := range opslog.MaxEventLimit + 1 {
 		seed(opslog.EventLog{Ts: at.Add(time.Duration(i+2) * time.Second), EventID: fmt.Sprintf("signal-%d", i),
 			Run: 42, Type: workflow.SignalAgentCLIDone, DedupKey: fmt.Sprintf("agent-cli:42:execute:%d", i)})

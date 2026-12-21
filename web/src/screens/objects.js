@@ -1102,12 +1102,12 @@ export function refChipHtml(row) {
     '<div class="mr-sub small mono">' + esc(trunc(r.id, 76)) + '</div></div></div>';
 }
 
-/** DocApplied 事件行（involved 命中本对象）——锚可点，下钻由 history/doc_history 组装。 */
+/** SystemChannel 事件行（involved 命中本对象）——锚可点，下钻由 history/doc_history 组装。 */
 export function docAppliedRowsOf(events, ref) {
   const o = ref || {};
   const key = String(o.kind || '') + '/' + String(o.scope || 'global') + '/' + String(o.name || '');
   const low = key.toLowerCase();
-  return (events || []).filter((e) => e && e.type === 'DocApplied' &&
+  return (events || []).filter((e) => e && e.type === 'SystemChannel' &&
     String(e.involved || '').toLowerCase().includes(low)).slice(0, 12).map((e) => {
     const m = /:(\d+)$/.exec(String(e.dedupKey || ''));
     return {
@@ -1139,7 +1139,7 @@ export function applyDetailHtml(entry, histRows, detail) {
   return '<div class="small lh-18">' + kv(rows.map(([k, v]) => [k, esc(v)])) + '</div>';
 }
 
-/** ref 面板：结构化 chip + 双向关联 + DocApplied 可点锚（空态显式）。 */
+/** ref 面板：结构化 chip + 双向关联 + SystemChannel 可点锚（空态显式）。 */
 export function refPanelHtml(rows, ref, history, events, runs, state) {
   const o = ref || {};
   const issues = (rows || []).filter((r) => r.type === 'gh.issue' || r.type === 'gh.session');
@@ -1150,14 +1150,14 @@ export function refPanelHtml(rows, ref, history, events, runs, state) {
   const section = (title, body) => body ? '<div  class="small faint mt-2 mb-1">' + esc(title) + '</div>' + body : '';
   const note = (state && state.text) ? '<div class="small faint mb-2">' + esc(state.text) + '</div>' : '';
   const body = !total
-    ? '<div class="ob-empty">' + esc(tr('这份内容没有登记结构化 ref，也没有可追溯的 DocApplied（没有记录不等于没有关联）。')) + '</div>'
+    ? '<div class="ob-empty">' + esc(tr('这份内容没有登记结构化 ref，也没有可追溯的 SystemChannel（没有记录不等于没有关联）。')) + '</div>'
     : section(tr('触发我的 issue / 会话'), issues.map(refChipHtml).join('')) +
       section(tr('其它关联来源'), other.map(refChipHtml).join('')) +
       section(tr('关联的工作流运行'), runRows.map((r) =>
         '<div class="mini-row"><div class="mr-main"><div>' + chipGo(String(r.workflow || ''),
           'wf/' + encodeURIComponent(String(r.workflow || '')) + '/r/' + encodeURIComponent(String(r.run || '')), 'mute', true) +
           ' ' + chip('run #' + String(r.run == null ? '?' : r.run), 'mono') + '</div></div></div>').join('')) +
-      section(tr('文档修改（DocApplied）下钻'), applies.map((a, i) =>
+      section(tr('文档修改（SystemChannel）下钻'), applies.map((a, i) =>
         '<div class="mini-row"><div class="mr-main"><div>' + chip(tr('文档修改'), 'acc') +
         ' <b>' + esc(trunc(a.ts || a.eventId, 32)) + '</b> ' +
         (a.rv ? chip('r' + a.rv, 'mono') : chip(tr('版本未记'), 'mute')) + '</div></div>' +

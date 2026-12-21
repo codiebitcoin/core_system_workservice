@@ -7,6 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventbus"
+	lc "github.com/friddle-self-recursive-agent/core_system_workservice/internal/lifecycle"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 	"log"
 	"net/http"
 	"strconv"
@@ -100,7 +103,11 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 			return
 		}
 		kind, name := r.PathValue("kind"), r.PathValue("name")
-		// #476：builtin 注册表在册 Workflow（含 optional 级 doc-insync-loop）同受不可删除保护。
+		if kind == "ServiceDesc" && sch != nil && sch.ReadAdmitted("ChangePlan") {
+			writeJSON(w, 409, map[string]any{"error": "请使用系统变更计划。系统须先停用、再待删除，保留历史回执。"})
+			return
+		}
+		// #476：builtin 注册表在册 Workflow同受不可删除保护。
 		if kind == "Workflow" && (workflow.IsBuiltin(name) || (sch != nil && sch.IsUndeletableWorkflow(name))) {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": "内置核心工作流禁止删除 (undeletable: " + name + ")"})
 			return
@@ -142,22 +149,23 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 			writeJSON(w, 403, map[string]string{"error": "不可手动删除变更回执"})
 			return
 		}
+		if sch != nil && sch.ReadAdmitted("ChangePlan") && scheme.SystemInput(kind) {
+			states, err := lc.Statuses(r.Context(), objects)
+			s := states[lc.SystemOf(kind+"/"+scope+"/"+name)]
+			if err != nil || s.State == "delete" || s.State == "predelete" {
+				writeJSON(w, 409, lc.Map{"error": "系统冻结或状态不可读"})
+				return
+			}
+		}
 		rv, err := del.Delete(kind, scope, name, expectRV, fm, r.URL.Query().Get("reasonRef"))
 		if err != nil {
 			writeObjErr(w, err)
 			return
 		}
-		if a, ok := d.applier.(*apply.Engine); ok {
-			a.ObserveSystem(r.Context(), &repository.Object{Kind: kind, Scope: scope, Name: name}, rv, "delete")
-		}
-		// DocDeleted 事件（best-effort）：involved=被删对象锚；publisher 缺席/类型未注册只记
-		// 日志——删除已入库（doc_history+apply_log），事件缺口经日志可见。
-		if d.publisher != nil {
-			if _, perr := d.publisher.Publish(eventpub.Request{
-				Type: "DocDeleted", Involved: fmt.Sprintf("%s/%s/%s", kind, scope, name),
-				DedupKey: fmt.Sprintf("doc-deleted:%s/%s/%s", kind, scope, name),
-			}, sub); perr != nil {
-				log.Printf("[apiserver] DocDeleted 事件发布失败（%s/%s/%s）: %v", kind, scope, name, perr)
+		if d.o.bus != nil {
+			id := fmt.Sprintf("%s/%s/%s", kind, scope, name)
+			if err := d.o.bus.Publish(&eventbus.Event{Type: "SystemChannel", Source: "apply", Action: "delete", Involved: id, Revision: fmt.Sprint(rv), DedupKey: fmt.Sprintf("delete:%s:%d", id, rv)}); err != nil {
+				log.Printf("SystemChannel: %v", err)
 			}
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "kind": kind, "scope": scope, "name": name, "resourceVersion": rv})
@@ -579,6 +587,21 @@ func readObjectHandler(d *deps) http.HandlerFunc {
 		scope := r.PathValue("scope")
 		if scope == "" {
 			scope = r.URL.Query().Get("scope")
+		}
+		if kind == "DocApply" {
+			w.Header().Set("Cache-Control", "private, no-store")
+			if d.o.eventLog == nil {
+				http.NotFound(w, r)
+				return
+			}
+			rows, err := d.o.eventLog.QueryEvents(opslog.EventQuery{EventID: name, Limit: 1, ShowInfra: true})
+			if err != nil || len(rows) != 1 || rows[0].Type != "SystemChannel" || rows[0].Source != "apply" || rows[0].Scope != scope {
+				http.NotFound(w, r)
+				return
+			}
+			content, _ := json.MarshalIndent(eventRowOf(d.sch, rows[0])["document"], "", "  ")
+			writeJSON(w, 200, map[string]any{"kind": kind, "scope": scope, "name": name, "content": string(content), "readOnly": true})
+			return
 		}
 		editor := r.URL.Query().Get("view") == "editor"
 		if editor || repository.ScopedRuntimeObject(kind, scope) {

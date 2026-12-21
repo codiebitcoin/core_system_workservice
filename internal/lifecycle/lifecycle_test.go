@@ -207,8 +207,10 @@ func TestProviderEvents(t *testing.T) {
 }
 func TestChangeSchemeDocumentMode(t *testing.T) {
 	ctx, r, read := fixture(t)
-	put(t, ctx, r, initial("app"), Body("ChangeScheme", "app", "light", Map{"mode": "document", "triggers": []string{"SystemChanged"}}, nil, 0))
-	p := read().FileChange("app", "DesignDoc/app/readme", "1", "SystemChanged")
+	put(t, ctx, r, initial("app"), Body("ChangeScheme", "app", "light", Map{"mode": "document", "triggers": []string{"SystemChannel"}}, nil, 0))
+	g := read()
+	sys, _ := g.System("app")
+	p := g.RevisionPlan(sys, "DesignDoc/app/readme", "1")
 	if p.Scheme != "ChangeScheme/app/light" || len(p.Stages) != 1 || p.Stages[0].Kind != "document" {
 		t.Fatal(p)
 	}

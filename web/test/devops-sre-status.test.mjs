@@ -117,7 +117,7 @@ test('事件归一：level>=warn 逐行过滤、时间/类型/等级/involved �
     ok: true, data: {
       count: 4,
       events: [
-        { ts: '2026-11-30T08:00:00Z', type: 'DocApplied', level: 'info', involved: 'Doc/global/a' },
+        { ts: '2026-11-30T08:00:00Z', type: 'SystemChannel', level: 'info', involved: 'Doc/global/a' },
         { ts: '2026-11-30T08:01:00Z', type: 'Escalate', level: 'error', involved: 'Workflow/global/w', eventId: 'e1' },
         { ts: '2026-11-30T08:02:00Z', type: 'MetricThreshold', level: 'warn', involved: 'WorkService/global/ws' },
         { ts: '2026-11-30T08:03:00Z', type: 'HeartbeatLost', level: 'fatal', involved: 'Agent/global/a' },

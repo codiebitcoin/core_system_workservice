@@ -1,0 +1,61 @@
+apiVersion: core/v1
+kind: SystemLifecycleScheme
+metadata: {scope: builtin, name: default}
+spec:
+  inputs: [DesignDoc, Doc, ServiceDesc, ServiceInstance, SystemScheme, ChangeScheme, Workflow, Provider, Capability, ConnectorOps, Agent, Ref, WorkScheme, Repository]
+  initial: design
+  legacy: insync
+  approval: {mode: auto, authLevel: 1}
+  states:
+    - state: design
+      label: 设计中
+      execution: none
+      onChange: draft
+      next: [syncing, disable, predelete]
+      description: 可编辑和预览，首次同步须确认计划。
+    - state: insync
+      label: 已同步
+      execution: normal
+      onChange: plan
+      next: [syncing, disable]
+      description: 允许业务流程。变更先生成计划，再按策略审批执行。
+    - state: syncing
+      label: 同步中
+      execution: change
+      onChange: queue
+      next: [disable]
+      outcomes: [insync, outofsync]
+      description: 只运行当前计划的阶段，新版本合并到下一轮。
+    - state: outofsync
+      label: 未同步
+      execution: none
+      onChange: draft
+      next: [syncing, design, disable]
+      description: 查看失败原因，修正后按最新版本重新生成计划。
+    - state: disable
+      label: 已停用
+      execution: none
+      onChange: draft
+      next: [design, syncing, predelete]
+      description: 暂停新任务，已派发的工作保留回执，不强杀外部进程。
+    - state: predelete
+      label: 待删除
+      execution: none
+      onChange: ignore
+      next: [disable, delete]
+      description: 先检查依赖。可撤回到停用，或再次确认逻辑删除。
+    - state: delete
+      label: 已删除
+      execution: none
+      onChange: ignore
+      next: []
+      description: 终态，只保留登记、文档和历史。不删除仓库、数据或外部服务。
+  operations:
+    - {name: init, label: 初始化系统, handler: declaration}
+    - {name: import, label: 导入第三方服务, handler: declaration}
+    - {name: update, label: 修改声明, handler: change}
+    - {name: sync, label: 反向同步文档, handler: documents}
+    - {name: publish, label: 发布声明到 Git, handler: git}
+    - {name: state, label: 切换系统状态, handler: transition}
+    - {name: delete, label: 确认删除, handler: transition}
+    - {name: replace, label: 替换 Provider, handler: dependency}

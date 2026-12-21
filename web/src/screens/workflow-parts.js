@@ -195,7 +195,7 @@ export const TRIGGER_DEMO_MAX = 4;
 /** 内部事件类型 → 人话标签（trigger 面只给人话，不铺内部事件词；未登记=通用「触发样例」）。 */
 const TRIGGER_LABELS = {
   BugReport: tr('缺陷上报'), MetricThreshold: tr('指标越界'), ExternalChanged: tr('外部变化'),
-  ReconcileTick: tr('定时巡检'), LoopRequested: tr('循环请求'), DocApplied: tr('文档修改'),
+  ReconcileTick: tr('定时巡检'), LoopRequested: tr('循环请求'), SystemChannel: tr('系统变更'),
   ApprovalGranted: tr('审批通过'), ApprovalRejected: tr('审批驳回'),
 };
 export function wfTriggerLabel(type) {

@@ -25,7 +25,7 @@ spec:
   kinds:
     - {kind: Scheme, builtin: true, storage: core/scheme.yaml}
   eventTypes:
-    - {type: DocApplied, source: core, defaultLevel: info, route: owner-workflow}
+    - {type: SystemChannel, source: core, defaultLevel: info, route: owner-workflow}
 `
 
 // issue388Objects 普通对象源（记录 Get 入参，证明设计形态没落到 docs DB）。
