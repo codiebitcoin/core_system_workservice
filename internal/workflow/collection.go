@@ -12,7 +12,24 @@ func scheduledCollection(r RunRecord) bool {
 		return false
 	}
 	n, ok := nodeExecuteNodeOf(r.Nodes, r.Phase)
-	return ok && n.Op == "collect"
+	if !ok || n.Op != "judge" {
+		return ok && n.Op == "collect"
+	}
+	// A read-only follow-up can defer to the next timer tick only with a
+	// typed transport failure from the same sampler. Ignore ordinary failures.
+	if n.NodeExecute == "" || len(r.History) == 0 {
+		return false
+	}
+	h := r.History[len(r.History)-1]
+	if h.On != EdgeNodeExecuteError || h.To != r.Phase || !strings.Contains(h.Note, "collector-transport step=judge ") {
+		return false
+	}
+	for _, node := range r.Nodes {
+		if node.Unit == "nodeExecute" && node.Op == "collect" && node.NodeExecute == n.NodeExecute {
+			return true
+		}
+	}
+	return false
 }
 
 func closeCollectionError(r *RunRecord) bool {

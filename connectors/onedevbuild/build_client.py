@@ -21,12 +21,17 @@ class NoRedirect(HTTPRedirectHandler):
 class OneDev:
     def __init__(self, server, token):
         self.server = server
+        self.metrics = {}
         self.auth = 'Basic ' + base64.b64encode(('onedev:' + token).encode()).decode()
 
     def request(self, path, body=None):
         req = Request(self.server + path, headers={'Authorization': self.auth, 'Content-Type': 'application/json'},
                       data=json.dumps(body).encode() if body is not None else None)
-        return with_read_retry(req, self._send)
+        if body is None:
+            self.metrics['stage'] = ('log' if req.selector.startswith('/~downloads/') else
+                                     'scan' if req.selector.startswith('/~api/builds?') else
+                                     'project' if req.selector.startswith('/~api/projects/') else 'build')
+        return with_read_retry(req, self._send, metrics=self.metrics)
 
     def _send(self, req):
         with build_opener(NoRedirect()).open(req, timeout=8) as response:

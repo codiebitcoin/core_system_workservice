@@ -41,3 +41,15 @@ class ReadRetry(unittest.TestCase):
             with self.assertRaises(TimeoutError):
                 client.rebuild(dict(id=8))
             send.assert_called_once()
+
+    def test_permanent_and_slow_provider(self):
+        from ssl import SSLCertVerificationError
+        for error, label in [(URLError(SSLCertVerificationError()), "certificate"),
+                             (HTTPError("", 429, "", {"Retry-After":"60"}, None), "http-429")]:
+            send = Mock(side_effect=error)
+            metrics = {}
+            with self.assertRaises(OSError):
+                with_read_retry(self.r, send, metrics=metrics)
+            send.assert_called_once()
+            self.assertEqual(metrics["cause"], label)
+            self.assertTrue(metrics["failed"])
