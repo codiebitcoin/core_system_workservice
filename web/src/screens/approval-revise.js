@@ -15,7 +15,7 @@ import { chipGo, screenHead } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
 import { chatFaces } from '../core/core-faces.js';
 import { toast } from './modal.js';
-import { pendingItems } from './approvals-model.js';
+import { pendingItems, draftPathWordFormBad } from './approvals-model.js';
 import { sessionReadonly, readonlyGateHtml } from './approvals.js';
 
 /** LLM 修改指令 → 修订稿提示词（纯函数，node 直测）：复用 #289 docFix 形态——
@@ -116,7 +116,8 @@ export function bindRevisePane(ctx, it, root = document) {
   const loadDoc = async () => {
     const [draftR, faceR] = await Promise.all([
       ctx.api.draft(d.kind, d.name, scope),
-      ctx.api.object(d.kind, scope, d.name),
+      d.kind === 'DesignDoc' ? (draftPathWordFormBad(d) ? null : ctx.api.designDoc(scope, d.name))
+        : ctx.api.object(d.kind, scope, d.name),
     ]);
     if (draftR && draftR.ok && draftR.data && typeof draftR.data.content === 'string') {
       docTa.value = draftR.data.content;
@@ -131,11 +132,15 @@ export function bindRevisePane(ctx, it, root = document) {
       statEl.textContent = tr('目标文档暂不可读（') + String((draftR && (draftR.error || draftR.status)) || (faceR && (faceR.error || faceR.status)) || tr('网络')) + tr('）——重进即恢复。');
       return;
     }
+    if (d.kind === 'DesignDoc' && (!faceR?.ok || typeof faceR.data?.content !== 'string')) {
+      statEl.textContent = draftPathWordFormBad(d) ? tr('路径格式不正确') : tr('原文暂不可读，无法核对差异');
+      return;
+    }
     base = faceR && faceR.ok && faceR.data && faceR.data.content != null ? String(faceR.data.content) : '';
     const add = docTa.value.split('\n').filter((l) => !base.split('\n').includes(l)).length;
     const del = base.split('\n').filter((l) => !docTa.value.split('\n').includes(l)).length;
     statEl.textContent = (draftExists ? tr('编辑草稿现读') : tr('对象现值起步')) + tr(' · vs 基线 +') + add + '/-' + del +
-      (base ? '' : tr('（对象尚未保存——批准即创建）'));
+      (faceR?.ok ? '' : tr('（对象尚未保存——批准即创建）'));
   };
   loadDoc();
 
@@ -174,6 +179,7 @@ export function bindRevisePane(ctx, it, root = document) {
     const r = await ctx.api.saveDraft({
       kind: d.kind, scope, name: d.name, content: docTa.value,
       fieldManager: REVISE_FIELD_MANAGER, summary,
+      ...(d.kind === 'DesignDoc' && d.reasonRef ? {reasonRef: d.reasonRef} : {}),
       baseResourceVersion: Number(d.baseResourceVersion) || 0,
       anchor: String(d.anchor || ''),
     });

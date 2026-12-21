@@ -95,15 +95,19 @@ test('#152 nodeExecute 面：op 执行日志（history 原文：成功/失败/�
 
 test('#152 源码锚：runScreen 注入事件账与 history；拆分件经 workflow-parts re-export；行数红线', () => {
   const src = readFileSync(new URL('../src/screens/workflows.js', import.meta.url), 'utf8');
-  assert.match(src, /wfNodeDrawerHtml\(run,[\s\S]*?ctx\.store\.objects\(\),\s*\{ events: ctx\.store\.events\(\) \}/);
-  assert.match(src, /data-rn-report-session/, 'runScreen 注水报告 session/宿主日志路径');
+  const detail = readFileSync(new URL('../src/screens/workflow-run-detail.js', import.meta.url), 'utf8');
+  assert.match(src, /workflowNodesHtml\(run, runTrace[\s\S]*?runTrace\.events[\s\S]*?earlierEvents/);
+  assert.match(detail, /run\.history/, '归档轨迹用于已执行节点判定');
+  assert.match(detail, /data-run-transcript=/, '统一的运行详情支持节点会话');
+  assert.match(detail, /data-run-source=/, '统一的运行详情支持节点输入');
   const parts = readFileSync(new URL('../src/screens/workflow-parts.js', import.meta.url), 'utf8');
   assert.match(parts, /from '\.\/workflow-node-report\.js'/, '拆分件经 workflow-parts re-export');
   assert.ok(parts.split('\n').length <= 801, 'R-ENG-7 800 行红线');
   const report = readFileSync(new URL('../src/screens/workflow-node-report.js', import.meta.url), 'utf8');
   assert.match(report, /export const WF_NODE_REPORT_RULES/, '映射规则声明在报告拆分件单点');
-  const canvas = readFileSync(new URL('../src/screens/run-canvas.js', import.meta.url), 'utf8');
-  assert.match(canvas, /RC_STEP_GAP|纵向/, '同一纵向节点组件（#150 TB 布局）');
+  const canvas = readFileSync(new URL('../src/screens/workflow-run-detail.js', import.meta.url), 'utf8');
+  assert.match(canvas, /<li class="run-node.*data-node-tone=/, '每个运行节点独立展示状态');
+  assert.match(canvas, /<details data-run-node-toggle=/, '节点可展开查看输出');
   const gate = readFileSync(new URL('../check-deploy-sync.mjs', import.meta.url), 'utf8');
   assert.match(gate, /\{ issue: 152,[^\n]*token: 'data-rn-report'/, '部署同步闸含 #152 可判定标记');
   const sync = readFileSync(new URL('../DEPLOY_SYNC.md', import.meta.url), 'utf8');

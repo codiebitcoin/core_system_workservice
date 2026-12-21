@@ -172,7 +172,7 @@ export function paintMetaHeader(slot, ctx, ref, content, headInfo) {
     });
   });
   if (!ctx || !ctx.api || typeof ctx.api.docHistory !== 'function' || !ref || !ref.kind || !ref.name) return;
-  if (isGitAddressedRef(ref)) return; // 设计文档：历史在 git，别去打对象版本账（404 噪声）
+  if (ref.kind === 'AttentionReport' || isGitAddressedRef(ref)) return; // 聚合报告与 Git 文档没有对象版本记录
   const stamp = (typeof location !== 'undefined') ? location.hash : '';
   ctx.api.docHistory(ref.kind, ref.scope, ref.name).then((r) => {
     if (!slot.isConnected || (typeof location !== 'undefined' ? location.hash : '') !== stamp) return;

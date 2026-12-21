@@ -122,7 +122,7 @@ export function tunableCollectForm(root) {
  * 失败形态。失败/载荷缺席=诚实形态。 */
 export function schemeTunableMetaHtml(data, opts = {}) {
   const head = '<div class="card-h"><span class="h-title">' + esc(tr('可调字段元信息')) + '</span>' +
-    '<span class="small faint">' + esc(tr('白名单键当前值与生效形态——编辑在左侧正文 YAML，Apply 后热刷新')) + '</span></div>';
+    '<span class="small faint">' + esc(tr('在左侧 YAML 中编辑可修改的字段，应用后刷新。')) + '</span></div>';
   if (opts.error) {
     return head + '<div class="note error" data-stm-error>' +
       esc(tr('scheme 可调字段读取失败：') + opts.error) + '</div>';
@@ -144,7 +144,7 @@ export function schemeTunableMetaHtml(data, opts = {}) {
       ? '<span class="faint">' + esc(tr('（未声明=缺省）')) + '</span>'
       : '<span class="mono">' + esc(String(v)) + '</span>';
     const hot = f.hotReload
-      ? '<span class="pill" data-stm-hot title="' + esc(tr('消费点每轮/每次现读——Apply 入库 Replace 后下一轮生效零重启')) + '">' + esc(tr('热生效')) + '</span>'
+      ? '<span class="pill" data-stm-hot title="' + esc(tr('保存后从下一轮起生效，无需重启')) + '">' + esc(tr('热生效')) + '</span>'
       : '<span class="pill faint" data-stm-cold title="' + esc(tr('装配期读一次——Apply 后需重启 cored 生效')) + '">' + esc(tr('需重启')) + '</span>';
     return '<tr data-stm-row="' + esc(path) + '"><td class="mono small">' + esc(path) + '</td>' +
       '<td>' + shown + '</td><td>' + hot + '</td>' +

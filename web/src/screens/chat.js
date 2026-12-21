@@ -1,8 +1,8 @@
-import { takeOpeningDraft } from './home-opening.js';
+import { enter, pendingLabel, settledLabel } from '../library/motion.js';
+import { takeOpeningDraft, openingMessage } from './home-opening.js';
 import { composerButton } from '../ui/kit.js';
 /* Chat Session and Workflow Agent Session lists share a route. Session details use /session/:id. */
 
-import { approveDesign } from './design-apply-policy.js';
 import { esc, trunc, relAge } from '../core/format.js';
 import { chip } from '../render/chips.js';
 import { t as tr, getLocale } from '../core/i18n.js';
@@ -29,9 +29,9 @@ import { paintStageTabs, refreshStageTabs } from './chat-stage.js';
 import { stageComposerOf } from './session-stages.js';
 import {
   editTargetFromWindow, stagedEditTargetOf, editPaneButtonsHtml, wireEditPanes, terminalButtonHtml, wireTerminalJump,
-  installPromptFromSession, prefillInstallPrompt, setChatView, applySchemeValues, loadEditDoc, paintApply, openSchemeModal, openApplyView,
+  installPromptFromSession, prefillInstallPrompt, setChatView, applyProgress, readApplyFiles, confirmApply, loadEditDoc, paintApply, openSchemeModal, openApplyView,
 } from './chat-apply.js';
-import { refreshSessions, refreshTranscript, bindRetry, doSend, doStop, autoGrow, syncSendState, probeChatReady } from './chat-stream.js';
+import { applyIncremental, refreshSessions, refreshTranscript, bindRetry, doSend, doStop, autoGrow, syncSendState, probeChatReady } from './chat-stream.js';
 import { mountRawSessionList } from './session-log-list.js';
 import { bindMessageFiles, fileComposerHtml, mountFileComposer } from './chat-files.js';
 
@@ -228,6 +228,20 @@ function listScreen(el, ctx, agent) {
   else void paintSessionList(el, faces(), { agent, signal: ctx.signal });
 }
 
+async function createConversation(button, api) {
+  const label = button.textContent;
+  button.disabled = true;
+  pendingLabel(button, tr('正在创建会话…'));
+  try {
+    return await api?.create?.() || { status: 503 };
+  } catch {
+    return { status: 0 };
+  } finally {
+    button.disabled = false;
+    settledLabel(button, label);
+  }
+}
+
 /** list 屏事件委托：Provider 抽屉 + 「新会话」（建档后路由进详情页——详情页才是对话位）。 */
 const LIST_WIRED = new WeakSet();
 function wireListWorkspace(el, ctx) {
@@ -239,10 +253,9 @@ function wireListWorkspace(el, ctx) {
     const newBtn = ev.target && ev.target.closest ? ev.target.closest('[data-cc-new]') : null;
     if (newBtn && el.contains(newBtn)) {
       ev.preventDefault();
-      newBtn.disabled = true;
-      const f = faces();
-      const r = f && typeof f.create === 'function' ? await f.create() : { status: 503, data: {} };
-      newBtn.disabled = false;
+      if (newBtn.disabled) return;
+      const r = await createConversation(newBtn, faces());
+      if (!el.contains(newBtn)) return;
       if (r && r.status === 200 && r.data && r.data.sessionId) {
         CHAT.sessionId = '';
         ctx.go('session/' + encodeURIComponent(String(r.data.sessionId)));
@@ -388,50 +401,6 @@ function mountContextRail(el) {
   });
 }
 /* ========== #68 挂载与交互（浏览器侧；事件委托常驻，innerHTML 重绘不丢接线） ========== */
-async function confirmApply(el, ctx) {
-  const a = CHAT.apply;
-  const api = (ctx && ctx.api) || null;
-  if (!a || !api || typeof api.request !== 'function') {
-    toast(esc(tr('写入面未注入——确认无法保存。')), 'error');
-    return;
-  }
-  const files = a.model.files.filter((f) => {
-    const d = a.diffs[f.key];
-    return d && !d.error && d.next;
-  });
-  if (!files.length) { toast(esc(tr('没有可确认的草稿正文——未发起保存。')), 'error'); return; }
-  const sessionId=CHAT.sessionId;
-  const confirmation=await approveDesign(ctx,files.map((f)=>({path:f.repo+'/'+f.path,old:a.diffs[f.key].old,next:applySchemeValues(a.diffs[f.key].next,(a.edits||{})[f.key]||{})})),CHAT.state?.policy);
-  if(!confirmation||CHAT.apply!==a||sessionId!==CHAT.sessionId)return;
-  const failed = [];
-  let ok = 0;
-  for (const f of files) {
-    const d = a.diffs[f.key];
-    try {
-      const r = await api.request('v1/design-docs/apply', {
-        method: 'POST',
-        body: {
-          repo: f.repo, path: f.path, sessionId, ...confirmation, expectedDraftAt:d.updatedAt,
-          baseSha: d.head && d.head.sha != null ? String(d.head.sha) : '',
-          content: applySchemeValues(d.next, (a.edits || {})[f.key] || {}),
-          fieldManager: 'console:chat', reasonRef: 'chat:' + CHAT.sessionId,
-        },
-      });
-      if (r && r.ok) ok += 1;
-      else failed.push(f.path + ':' + String((r && (r.error || r.status)) || tr('网络')));
-    } catch (e) { failed.push(f.path + ':' + String((e && e.message) || e)); }
-  }
-  if (failed.length) toast(esc(tr('部分文件保存失败：')) + esc(trunc(failed.join('; '), 180)), 'error');
-  else toast(esc(tr('已确认 ')) + ok + esc(tr(' 份文件修改')), 'accent');
-  if(failed.length)return;
-  const review = el.querySelector('[data-cc-review-drafts]');
-  if (review) review.hidden = true;
-  CHAT.apply = null;
-  setChatView(el, 'chat');
-  const f2 = faces();
-  if (f2) refreshTranscript(el, f2);
-  if (CHAT.editTarget) void loadEditDoc(el, ctx, CHAT.editTarget);
-}
 /** ②/③/④ 统一事件委托（capture——先于 chat-refs / session-stages 的弹窗接管）。 */
 const WORK_WIRED = new WeakSet();
 function wireWorkspace(el, ctx) {
@@ -439,6 +408,7 @@ function wireWorkspace(el, ctx) {
   if (!el || WORK_WIRED.has(el)) return;
   WORK_WIRED.add(el);
   el.addEventListener('click', (ev) => {
+    const ctx = CHAT.ctx;
     const target = workspaceAction(el, ev.target);
     if (!target) return;
     const { action, value, hit } = target;
@@ -488,8 +458,21 @@ function wireWorkspace(el, ctx) {
       case 'apply-file':
         if (CHAT.apply) { CHAT.apply.activeKey = value; paintApply(el); }
         break;
-      case 'apply-back': setChatView(el, 'chat'); break;
-      case 'apply-ok': void confirmApply(el, ctx); break;
+      case 'apply-back':
+        if (!CHAT.apply?.busy) setChatView(el, 'chat');
+        break;
+      case 'apply-reload': {
+        const a = CHAT.apply;
+        if (!a) void openApplyView(el, ctx);
+        else if (!a.busy) void readApplyFiles(el, ctx, a, applyProgress(a).unreadable);
+        break;
+      }
+      case 'apply-ok':
+        void confirmApply(el, ctx, () => {
+          const api = faces();
+          if (api) void refreshTranscript(el, api);
+        });
+        break;
       case 'apply-expand': {
         const a = CHAT.apply;
         const f = a && (a.model.files.find(x => x.key === a.activeKey) || a.model.files[0]);
@@ -518,7 +501,7 @@ function wireWorkspace(el, ctx) {
     ev.stopImmediatePropagation();
   }, true);
   el.addEventListener('cc:apply-confirm', (ev) => {
-    void openApplyView(el, ctx, ev && ev.detail && typeof ev.detail === 'object' ? ev.detail : null);
+    void openApplyView(el, CHAT.ctx, ev && ev.detail && typeof ev.detail === 'object' ? ev.detail : null);
   });
 }
 /* ---------- 屏主体 ---------- */
@@ -591,9 +574,9 @@ function dialogScreen(el, ctx) {
 
   const newBtn = el.querySelector('[data-cc-new]');
   if (newBtn) newBtn.addEventListener('click', async () => {
-    newBtn.disabled = true;
-    const r = await f.create();
-    newBtn.disabled = false;
+    if (newBtn.disabled) return;
+    const r = await createConversation(newBtn, f);
+    if (ctx.signal?.aborted || !el.contains(newBtn)) return;
     if (r.status === 200 && r.data && r.data.sessionId) {
       /* #207 两级路由：建档=路由进新会话详情页（路由驱动状态重置，替代原地换场）。 */
       ctx.go('session/' + encodeURIComponent(String(r.data.sessionId)));
@@ -616,7 +599,13 @@ function dialogScreen(el, ctx) {
   });
   bindMessageFiles(el);
   if (sendBtn && textTa) {
+    const echo = openingMessage(CHAT.sessionId);
     const openingDraft = takeOpeningDraft(CHAT.sessionId);
+    if (echo) {
+      CHAT.pending = [echo];
+      applyIncremental(el, []);
+    }
+    enter(el.querySelector('[data-cc-tr]'));
     if (openingDraft) { textTa.value = openingDraft; autoGrow(textTa); textTa.focus(); }
     sendBtn.addEventListener('click', () => {
       if (sendBtn.dataset.mode === 'steer' && CHAT.state && CHAT.state.running === true) {

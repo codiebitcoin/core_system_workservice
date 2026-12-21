@@ -10,13 +10,12 @@ import '../styles/base.css';
 import './library/bootstrap.scss';
 import './library/theme.css';
 import '../styles/components.css';
-import '../styles/screens.css';
-import '../styles/chat.css';
 import '@xterm/xterm/css/xterm.css';
 import '../styles/agent-terminal.css';
 import '../styles/home.css';
 import '../styles/provider-tree.css';
 import '../styles/theme-dsh.css';
+import '../styles/motion.css';
 
 import { esc } from './core/format.js';
 import { createStore } from './core/store.js';
@@ -41,7 +40,7 @@ import { BRAND } from './core/brand.js';
 import { ATTENTION_OBJECT_ROUTE, objectBrowseRoute, tagRoute } from './core/object-browse-route.js';
 import { SETTINGS_SECTIONS, settingsSectionOf } from './core/settings-sections.js';
 import { parseAgentTerminalLocation } from './core/agent-terminal-route.js';
-import { wireChatEditEntry } from './screens/settings-scheme-view.js';
+import { wireChatEditEntry } from './core/chat-edit-entry.js';
 import { versionInfo, normalizeVersionPayload, mergeVersion, versionDrift, versionLabel, fullVersionString } from './core/build-version.js';
 
 async function loadStyledScreen(screen, stylesheet) {
@@ -633,7 +632,10 @@ function lazyScreen(name, exportName = 'render') {
     const gen = ++screenGen;
     const current = router.current;
     paintNav(router.current.route);
-    el.innerHTML = '<div class="view-inner"><div class="empty"><div class="small faint">' + esc(tr('正在加载…')) + '</div></div></div>';
+    // Keep the sending bubble mounted until the session screen can take over.
+    if (!(current.route === 'session' && el.querySelector?.('.home-opening'))) {
+      el.innerHTML = '<div class="view-inner"><div class="empty"><div role="status" class="small faint cc-working">' + esc(tr('正在加载…')) + '</div></div></div>';
+    }
     // opt-37：分块加载失败自动重试一次（300ms 后）——CDN/构建产物切换瞬间的 404 不该
     // 直接弹「加载失败」；仍失败才走手动重试面板。
     // #356：部署换 dist 后持旧壳的已开会话引用已删 chunk（chunk-*.js 404）曾直接
@@ -766,6 +768,13 @@ export function mount(root, opts = {}) {
   const shellWindow = opts.window || root.ownerDocument?.defaultView;
   shellWindow?.addEventListener?.('hashchange', () => setMobileNav(false));
   shellWindow?.matchMedia?.('(max-width: 900px)')?.addEventListener?.('change', () => setMobileNav(false));
+  const menu = root.querySelector('[data-workbench-menu]');
+  const prepareMetrics = ev => {
+    if (shellWindow?.navigator?.connection?.saveData || !ev.target.closest('[data-level="devops"]')) return;
+    void import('./screens/workflow-metrics.js').then(m => m.warmMetrics(api)).catch(() => {});
+  };
+  menu?.addEventListener('pointerover', prepareMetrics);
+  menu?.addEventListener('focusin', prepareMetrics);
   paintSideCollapsed(root); // #116：首帧套用记忆的左栏收起态（刷新不回弹）
   void bootstrapAuth(root, ctx); // #254：SSO 配置 + 登录态注水（401=未登录形态）
   void hydrateBuildVersion(root); // #158：底角版本先构建注入、再运行期回读

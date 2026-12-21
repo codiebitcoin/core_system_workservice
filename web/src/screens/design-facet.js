@@ -53,7 +53,7 @@ export function designFaceHtml(payload) {
     parts.push('<div class="small faint">' + esc(tr('示例实例（只读参照，不参与 Apply）——') + String(ex.repo || '') + '/' + String(ex.path || '')) + '</div>' +
       mdBlock(ex.content, ''));
   } else {
-    parts.push('<div class="small faint">' + esc(tr('示例实例缺席（examples/ 形态可补齐）。')) + '</div>');
+    parts.push('<div class="small faint">' + esc(tr('暂无示例，可在 examples/ 下补充。')) + '</div>');
   }
   return parts.join('');
 }

@@ -15,7 +15,33 @@ const results = { '': '全部结果', completed: '已结束', succeeded: '已完
 const sorts = { runs: '运行次数', duration: 'P95 耗时', token: '已记录 Token', coverage: '用量覆盖率', name: '名称' };
 const coverageNames = { '': '全部覆盖状态', complete: '已记录', partial: '部分记录', missing: '无记录' };
 const usageNames = { complete: '已记录', partial: '部分记录', limited: '保留片段', pending: '待回执', missing: '无记录' };
+// Per-client and exact query only. Drilling into an aggregate must not wait for
+// another full scan, or issue a second request for a run list already in flight.
 const viewCache = new WeakMap();
+const requests = new WeakMap();
+const freshness = 15000;
+function aggregate(api, key) {
+  const current = requests.get(api);
+  if (current?.key === key) return current.promise;
+  const promise = Promise.resolve().then(() => api.request(apiPath + '?' + key))
+    .catch(() => ({ ok: false }))
+    .then(response => {
+      if (response?.ok && response.data && requests.get(api)?.promise === promise) {
+        viewCache.set(api, { key, data: response.data, time: Date.now() });
+      }
+      return response;
+    }).finally(() => {
+      if (requests.get(api)?.promise === promise) requests.delete(api);
+    });
+  requests.set(api, { key, promise });
+  return promise;
+}
+
+export function warmMetrics(api) {
+  const key = String(metricQuery(metricOptions('')));
+  const last = viewCache.get(api);
+  if (last?.key !== key || Date.now() - last.time > freshness) void aggregate(api, key);
+}
 const dateNumber = (d) => Number(new Date(d));
 const numeric = (value) => value !== null && value !== undefined && Number.isFinite(Number(value));
 const number = (value) => numeric(value) ? Number(value).toLocaleString() : '—';
@@ -120,7 +146,7 @@ function optionsHtml(map, selected) {
 }
 
 function header(options) {
-  return screenHead(t('指标'), '', '<span data-wm-updated class="small faint"></span>') +
+  return screenHead(t('指标'), '', '<span data-wm-updated class="small faint"></span> <button type="button" class="btn btn-secondary sm" data-wm-refresh>' + esc(t('刷新')) + '</button>') +
     devopsTabsHtml(route) +
     '<form class="workflow-metrics-controls" data-wm-form>' +
       '<label>' + esc(t('时间范围')) + '<select name="range">' + optionsHtml(ranges, options.range) + '</select></label>' +
@@ -395,24 +421,23 @@ export function render(el, ctx) {
 
   let selected;
   let runRows = [];
-  let listing = false;
   async function loadRuns(before) {
     const list = view.querySelector('[data-wm-runs]');
-    if (!list || listing || !selected) return;
-    listing = true;
+    if (!list || list.hasAttribute('aria-busy') || !selected) return;
     const q = new URLSearchParams(key);
     q.set('wf', selected.workflow);
     q.set('scope', selected.scope);
     if (options.day) q.set('day', options.day);
     if (before) q.set('before', before);
     list.setAttribute('aria-busy', 'true');
-    const response = await query(apiPath + '/runs?' + q);
-    listing = false;
-    if (!live()) return;
+    const response = await query(apiPath + '/runs?' + q).catch(() => ({ ok: false }));
+    if (!live() || !list.isConnected) return;
     list.removeAttribute('aria-busy');
-    if (!response.ok || !response.data) {
+    if (!response?.ok || !response.data) {
       list.innerHTML = (runRows.length ? runsTable(runRows, options) : '') + '<p role="status">' +
-        esc(t('运行记录读取失败') + ' · ' + (response.error || '')) + '</p>';
+        esc(t('运行记录读取失败') + ' · ' + (response?.error || '')) + '</p>' +
+        '<button type="button" class="btn btn-secondary sm" data-wm-action="more" data-wm-more="' +
+        esc(before) + '">' + esc(t('重试')) + '</button>';
       return;
     }
     if (response.data.degraded) notice.textContent = t('持久记录暂不可用，当前显示引擎内存记录。');
@@ -449,22 +474,39 @@ export function render(el, ctx) {
   }
 
   if (!key) {
+    view.querySelector('[data-wm-refresh]').hidden = true;
     result.innerHTML = '<p role="alert">' + esc(t('日期范围无效，请选择起止日期，最长 367 天。')) + '</p>';
     return;
   }
-  const cached = viewCache.get(el);
-  query(apiPath + '?' + key).then(response => {
+  const cached = viewCache.get(ctx.api);
+  const matching = cached?.key === String(key);
+  const refresh = view.querySelector('[data-wm-refresh]');
+  async function update() {
+    refresh.disabled = true;
+    result.setAttribute('aria-busy', 'true');
+    notice.classList.add('cc-working');
+    notice.textContent = t('正在更新指标…');
+    const response = await aggregate(ctx.api, String(key));
     if (!live()) return;
-    if (response.ok && response.data) {
-      viewCache.set(el, { key: String(key), data: response.data });
+    refresh.disabled = false;
+    result.removeAttribute('aria-busy');
+    notice.classList.remove('cc-working');
+    notice.textContent = '';
+    if (response?.ok && response.data) {
+      runRows = [];
       show(response.data);
-    } else if (cached?.key === String(key)) {
-      show(cached.data);
+    } else if (response?.status === 401 || response?.status === 403) {
+      viewCache.delete(ctx.api);
+      result.innerHTML = '<p role="alert">' + esc(t('暂无查看指标的权限')) + '</p>';
+    } else if (result.querySelector('.workflow-metrics-layout')) {
       notice.textContent = t('读取失败，保留最近一次成功的结果。');
     } else {
-      result.innerHTML = '<p role="alert">' + esc(t('指标读取失败') + ' · ' + (response.error || '')) + '</p>';
+      result.innerHTML = '<p role="alert">' + esc(t('指标读取失败') + ' · ' + (response?.error || '')) + '</p>';
     }
-  });
+  }
+  refresh.addEventListener('click', update);
+  if (matching && Date.now() - cached.time < freshness) show(cached.data);
+  else void update();
   if (options.run) {
     detail.innerHTML = skeletonRows(3);
     query(apiPath + '/runs/' + encodeURIComponent(options.run)).then(response => {

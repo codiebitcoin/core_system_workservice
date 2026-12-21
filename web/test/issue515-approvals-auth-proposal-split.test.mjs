@@ -31,8 +31,8 @@ test('#515b 每型不同的询问：授权/提案/run 批/设计稿/判定 各�
   const runOk = m.ledgerAskOf({ obj: 'Workflow/global/wf1', decision: 'granted' });
   assert.match(runOk.effect, /继续执行/);
   const dd = m.ledgerAskOf({ obj: 'DesignDoc/core/x.md', decision: 'granted' });
-  assert.match(dd.ask, /设计稿确认/);
-  assert.match(dd.effect, /按稿入库/);
+  assert.match(dd.ask, /确认设计草稿/);
+  assert.match(dd.effect, /已批准，草稿已生效/);
   const fallback = m.ledgerAskOf({ obj: 'Task/global/t', decision: 'rejected' });
   assert.match(fallback.ask, /判定留痕/);
 });

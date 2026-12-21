@@ -5,7 +5,8 @@
  * 值映射：bool→开关形态，ref 形态（Kind/scope/name）→ data-go 链接 chip（跳对象文档页 doc/:kind/:scope/:name）；
  * 对话编辑仅在 URL 携带对象标识，正文和版本从服务端现读。 */
 
-import { listRoute } from '../core/paged-list.js';
+import { chatEditRoute } from '../core/chat-edit-entry.js';
+export { chatEditRoute, wireChatEditEntry } from '../core/chat-edit-entry.js';
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
 import { dumpYaml } from '../render/md.js';
@@ -120,7 +121,7 @@ export function schemeViewHtml({ ref, description, fields, document, route, rout
     '<div class="scheme-view-cols">' +
     '<div class="scheme-view-left">' +
     (layers ? '<div class="settings-scheme-layers">' + layers + '</div>'
-      : '<p class="small faint">' + esc(tr(compare ? '当前没有待保存的变更。' : '本组暂无可展示的字段。')) + '</p>') + '</div>' +
+      : '<p class="small faint">' + esc(tr(compare ? '当前没有待保存的变更。' : '本组暂无可显示的字段。')) + '</p>') + '</div>' +
     right + '</div></div>';
 }
 
@@ -184,26 +185,6 @@ export function mountSchemeViewPayloads(root) {
       const p = JSON.parse(el.getAttribute('data-scheme-payload') || 'null');
       if (p) mountSchemeView(el, p);
     } catch { /* 载荷损坏=留装载占位 */ }
-  });
-}
-
-export function chatEditRoute({kind, scope, name}) {
-  return listRoute('chat_edit', { kind, scope: scope || 'global', name });
-}
-
-export function wireChatEditEntry(root) {
-  if (!root || root.__ccChatEditWired) return;
-  root.__ccChatEditWired = true;
-  root.addEventListener('click', (ev) => {
-    const b = ev.target && ev.target.closest ? ev.target.closest('[data-obj-chat-edit]') : null;
-    if (ev.defaultPrevented || !b || !root.contains(b)) return;
-    try {
-      const target = JSON.parse(b.getAttribute('data-obj-chat-edit') || 'null');
-      if (target?.kind && target?.name) {
-        ev.preventDefault();
-        if (typeof location !== 'undefined') location.hash = '#/' + chatEditRoute(target);
-      }
-    } catch { /* 目标损坏=不动 */ }
   });
 }
 

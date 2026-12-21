@@ -39,7 +39,7 @@ test('#249 网络配置面板：三项都可编辑，缺省空，带稳定锚点
   assert.match(html, /data-net="extraHosts"/);
   assert.match(html, /data-net="env"/);
   assert.match(html, /data-net="extraNetworks"/);
-  assert.match(html, /magpie\.tools\.yicoson\.cn:127\.0\.0\.1/);
+  assert.match(html, /magpie\.tools\.&lt;yicoson-domain&gt;:127\.0\.0\.1/);
   assert.match(html, /网络配置（内网端点\/宿主代理）/);
   assert.match(html, /缺省空/);
   assert.match(html, /HTTPS_PROXY=/);

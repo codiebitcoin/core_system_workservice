@@ -196,7 +196,7 @@ export function wfNodeReportHtml(run, node, links, objects, facts) {
       executionRowsHtml(rows, node.key) +
       '<div class="small faint mt-1">' + esc(tr('以上为回执行原文（history.note：op 结果摘要/错误/退出码表述）；未投影字段不编造，完整命令日志见宿主日志。')) + '</div>';
   } else {
-    body = '<div class="small faint">' + esc(tr('未声明执行单元类型——按通用节点展示下方文档/会话/日志证据，不编造类型化报告。')) + '</div>';
+    body = '<div class="small faint">' + esc(tr('未声明执行单元类型，以下为节点文档、会话和日志。')) + '</div>';
   }
   return '<div class="w5run-report mt-15" data-rn-report="' + esc(face.key) + '">' +
     '<div class="panel-h">' + esc(tr('报告 · ') + tr(face.label)) + '</div>' + body + '</div>';

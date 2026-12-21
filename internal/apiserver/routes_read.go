@@ -60,6 +60,14 @@ func registerReadRoutes(d *deps, mux *http.ServeMux) {
 		}
 		v, ok := metrics.Query(metricsinfo.Query{Metric: qm, Window: qw, Agg: qa})
 		if !ok {
+			// Opt-in for the four overview indicators. Keep the legacy status for
+			// unknown metrics/aggregations and never turn missing data into zero.
+			if r.URL.Query().Get("empty") == "ok" && qw == "" &&
+				(qa == "last" && (qm == "build-gate.last" || qm == "push-receipt.last" || qm == "delivery-verdict.last") ||
+					qa == "count" && qm == "build-gate.fail") {
+				writeJSON(w, http.StatusOK, map[string]any{"metric": qm, "window": qw, "agg": qa, "state": "empty", "value": nil})
+				return
+			}
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "无投影结果（未知聚合或无同键样本）", "metric": qm, "window": qw, "agg": qa})
 			return
 		}

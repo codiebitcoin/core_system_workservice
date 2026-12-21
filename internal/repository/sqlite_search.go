@@ -36,10 +36,6 @@ func (r *SQLiteRepo) SearchContent(ctx context.Context, needle string, limit int
 	}
 	var matched int
 	params = append(params, needle)
-	if err := r.db.QueryRowContext(ctx,
-		`SELECT count(*) FROM doc WHERE `+where+` AND instr(content, ?) > 0`, params...).Scan(&matched); err != nil {
-		return nil, 0, 0, nil, fmt.Errorf("repository: 正文命中计数: %w", err)
-	}
 	// 按类型计数取全量命中（不随明细 limit 截断——「按类型：X 579」不能写成 200）。
 	byKind := map[string]int{}
 	kindRows, err := r.db.QueryContext(ctx,
@@ -55,8 +51,15 @@ func (r *SQLiteRepo) SearchContent(ctx context.Context, needle string, limit int
 			return nil, 0, 0, nil, fmt.Errorf("repository: 正文命中分类读行: %w", err)
 		}
 		byKind[k] = n
+		matched += n
 	}
 	kindRows.Close()
+	if err := kindRows.Err(); err != nil {
+		return nil, 0, 0, nil, fmt.Errorf("repository: 正文命中分类: %w", err)
+	}
+	if matched == 0 {
+		return []*Object{}, scanned, 0, byKind, nil
+	}
 
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT kind, scope, name, resource_version, content FROM doc WHERE `+where+

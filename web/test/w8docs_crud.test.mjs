@@ -12,7 +12,7 @@ const src = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 const miscSrc = src('../src/screens/misc.js');
 const tagsSrc = src('../src/screens/tags.js');
 const objSrc = src('../src/screens/objects.js');
-const wfSrc = src('../src/screens/workflows.js');
+const wfSrc = src('../src/screens/workflow-definition-screen.js');
 const wfManageSrc = src('../src/screens/workflow-manage.js');
 
 test('旧文档入口转发到具备编辑和删除的对象工作台', () => {

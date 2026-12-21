@@ -198,7 +198,7 @@ test('#333 ⑥ 验收4：结构化 spec.refs 渲染关联区（run/issue/commit/
   const legacy = parseSessionLog(noRefYaml, { kind: 'SessionLog', scope: 'global', name: 'session-raw-run99999-dev' });
   assert.equal(legacy.run, 0, '不从文件名猜 run 号');
   assert.equal(legacy.hasStructuredRefs, false);
-  assert.match(sessionLogRefsHtml(legacy), /旧版写入未写入 spec\.refs/);
+  assert.match(sessionLogRefsHtml(legacy), /旧版记录未保存 spec\.refs/);
 });
 
 test('#333 ⑤ 验收3：文档库（filterDocs）与对象列表（objlistRows）过滤 raw SessionLog；会话入口统一展示并可按 run/节点过滤', () => {

@@ -216,11 +216,28 @@ func TestBuiltinWorkflowDesignsWithoutExternalRepo(t *testing.T) {
 	t.Cleanup(ts.Close)
 	names := append(workflow.StandardDistWorkflows(), workflow.OptionalDistWorkflows()...)
 	code, list := facetGet(t, ts, "/v1/design-docs?repo="+builtinDesignRepo+"&q=workflows%2F")
-	if code != http.StatusOK || list["count"] != float64(len(names)) {
-		t.Fatalf("bundled design list: %d %v", code, list)
+	// The embedded catalog includes project workflow documents in addition to
+	// the standard distribution. Verify its entire index and each shipped name.
+	files, err := builtinDesignFiles.ReadDir("builtin_docs/workflows")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code != http.StatusOK || list["count"] != float64(len(files)) {
+		t.Fatalf("bundled design list: status %d, count %v, want %d", code, list["count"], len(files))
 	}
 	for _, name := range names {
 		path := builtinWorkflowDesignPath(name)
+		found := false
+		for _, raw := range list["docs"].([]any) {
+			row := raw.(map[string]any)
+			if row["repo"] == builtinDesignRepo && row["path"] == path {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("missing index entry for %s", path)
+		}
 		code, doc := facetGet(t, ts, "/v1/design-docs/"+builtinDesignRepo+"/"+path)
 		if code != http.StatusOK || !strings.Contains(str(doc["content"]), "# "+name) {
 			t.Fatalf("missing built-in document %s: %d %v", name, code, doc)

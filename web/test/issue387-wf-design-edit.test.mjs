@@ -17,7 +17,7 @@ import {
 
 const SRC = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 const NEW_SRC = SRC('../src/screens/wf-design-edit.js');
-const WF_SRC = SRC('../src/screens/workflows.js');
+const WF_SRC = SRC('../src/screens/workflow-definition-screen.js');
 const OBJ_SRC = SRC('../src/screens/objects.js');
 
 test('#387 ①锚解析：designRef 原词与 designfirst.go 同形态（裸路径/in 仓路径/# 锚）', () => {

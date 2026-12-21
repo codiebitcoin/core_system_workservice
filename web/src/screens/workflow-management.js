@@ -169,17 +169,36 @@ async function renderList(host, ctx) {
     });
   };
   draw();
-  const pending = rows.filter((row) => !row.spec?.description && !row.spec?.summary && !row.spec?.purpose);
-  for (let offset = 0; offset < pending.length; offset += 6) {
-    if (!host.isConnected || ctx.signal?.aborted) break;
-    await Promise.allSettled(pending.slice(offset, offset + 6).map(async (row) => {
+  // Fetch descriptions only for rows near the viewport. Preserve row identity
+  // while descriptions arrive (a delete can redraw the list in the meantime).
+  const summaries = host.querySelectorAll('[data-wfm-summary]');
+  const pending = new Map();
+  rows.forEach((row, i) => {
+    if (!row.spec?.description && !row.spec?.summary && !row.spec?.purpose && summaries[i]) pending.set(summaries[i], row);
+  });
+  async function fill(summary) {
+    const row = pending.get(summary);
+    if (!row || !summary.isConnected || ctx.signal?.aborted) return;
+    pending.delete(summary);
+    try {
       const facet = await ctx.api.schemeDesignFacet('Workflow', row.name, row.scope);
-      if (!host.isConnected || ctx.signal?.aborted) return;
+      if (!summary.isConnected || ctx.signal?.aborted) return;
       row.doc = facet?.data?.object?.designDoc;
-      const summary = host.querySelectorAll('[data-wfm-summary]')[rows.indexOf(row)];
-      if (summary) summary.textContent = description(row, row.doc);
-    }));
+      summary.textContent = description(row, row.doc);
+    } catch { /* Keep the existing row label when documentation is unavailable. */ }
   }
+  if (typeof IntersectionObserver === 'undefined') {
+    await Promise.all([...pending.keys()].map(fill));
+    return;
+  }
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) if (entry.isIntersecting) {
+      observer.unobserve(entry.target);
+      void fill(entry.target);
+    }
+  }, { rootMargin: '160px' });
+  ctx.signal?.addEventListener('abort', () => observer.disconnect(), { once: true });
+  pending.forEach((_, summary) => observer.observe(summary));
 }
 
 /** gh 绑定检测：调 connectops-gh 只读 op（issue-list 1 条）——凭据在位=绿色在册形态；

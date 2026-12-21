@@ -2,7 +2,7 @@
 // Stage references belong to session-stages and must pass through capture.
 const actions = [
   'stage-tab', 'dock-closeall', 'dock-close', 'dock-tab', 'dock-open', 'ref-g',
-  'stage-doc', 'doc-ref', 'mention', 'apply-file', 'apply-back', 'apply-ok',
+  'stage-doc', 'doc-ref', 'mention', 'apply-file', 'apply-back', 'apply-ok', 'apply-reload',
   'apply-expand', 'scheme-expand', 'chat-stop', 'chat-continue', 'visual-check',
   'review', 'input-secret', 'active-rules', 'target-open', 'dock-drawer',
 ];

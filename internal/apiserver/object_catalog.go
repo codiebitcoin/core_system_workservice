@@ -94,6 +94,10 @@ func serveObjectCatalog(w http.ResponseWriter, r *http.Request, objects ObjectSo
 	format := q.Get("format")
 	metadataOnly := (docs || browse) && tag == "" && service == "" && (!browse || search == "")
 	traces := q.Get("view") == "traces"
+	// The traces list consumes identity and revision only. Avoid loading and
+	// parsing the content of every object just to page through the references.
+	refsOnly := traces && q.Get("fields") == "refs" && search == "" && tag == "" && service == ""
+	metadataOnly = metadataOnly || refsOnly
 	rows := []objectCatalogRow{}
 	kindCounts := map[string]int{}
 	serviceCounts := map[string]int{}
@@ -196,7 +200,7 @@ func serveObjectCatalog(w http.ResponseWriter, r *http.Request, objects ObjectSo
 	}
 	count := len(rows)
 	rows, next, more := pagination.Slice(rows, page, objectCatalogKey)
-	if metadataOnly {
+	if metadataOnly && !refsOnly {
 		for i := range rows {
 			if rows[i].Kind == attentionObjectKind {
 				continue

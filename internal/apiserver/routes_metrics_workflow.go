@@ -7,9 +7,11 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/runtimestore"
@@ -113,6 +115,37 @@ func metricRunScope(run workflow.RunRecord) string {
 	return "unknown"
 }
 
+// Decode large windows in parallel. History is required for fallback timestamps
+// and durations, so the slim list projection would change the metrics. Keep the
+// original cursor order and cap auxiliary workers across all requests.
+var metricDecodeSlots = make(chan struct{}, 3)
+
+func decodeMetricRows(rows []runtimestore.RunRow) []workflow.RunRecord {
+	records := make([]workflow.RunRecord, len(rows))
+	workers := min(runtime.GOMAXPROCS(0), 4, max(1, len(rows)/64))
+	var wg sync.WaitGroup
+	decode := func(from, to int) {
+		for i := from; i < to; i++ {
+			records[i] = workflow.MetricRunFromRow(rows[i])
+		}
+	}
+	for n := 1; n < workers; n++ {
+		start, end := len(rows)*n/workers, len(rows)*(n+1)/workers
+		select {
+		case metricDecodeSlots <- struct{}{}:
+			wg.Go(func() {
+				defer func() { <-metricDecodeSlots }()
+				decode(start, end)
+			})
+		default:
+			decode(start, end)
+		}
+	}
+	decode(0, len(rows)/workers)
+	wg.Wait()
+	return records
+}
+
 func metricsRunState(d *deps, f workflowMetricQuery, before int64, wanted int) ([]workflow.RunRecord, bool) {
 	hot := workflow.RunState{}
 	if d.runs != nil {
@@ -120,7 +153,9 @@ func metricsRunState(d *deps, f workflowMetricQuery, before int64, wanted int) (
 	}
 	out := make([]workflow.RunRecord, 0, len(hot.Runs))
 	seen := make(map[int64]bool, len(hot.Runs))
+	var lastHot int64
 	for _, run := range hot.Runs {
+		lastHot = max(lastHot, run.Run)
 		seen[run.Run] = true
 		if (before == 0 || run.Run < before) && f.matches(run) {
 			out = append(out, run)
@@ -130,6 +165,12 @@ func metricsRunState(d *deps, f workflowMetricQuery, before int64, wanted int) (
 	store := d.o.runStore
 	if store == nil {
 		return out, false
+	}
+	// Do not read the latest snapshots twice. The in-memory log may have
+	// gaps after a deletion or restart, so stop at the first missing run.
+	firstHot := lastHot
+	for firstHot > 1 && seen[firstHot-1] {
+		firstHot--
 	}
 	queryStore, queryable := store.(RunQueryStore)
 	var since, descendingBefore int64
@@ -146,6 +187,7 @@ func metricsRunState(d *deps, f workflowMetricQuery, before int64, wanted int) (
 		var err error
 		if queryable {
 			rows, err = queryStore.ListRunsQuery(runtimestore.RunQuery{
+				MetricsOnly: true, SkipFrom: firstHot, SkipThrough: lastHot,
 				Workflow: f.workflow, StartedFrom: f.from, StartedTo: f.to,
 				Since: since, Before: descendingBefore, Limit: pageSize,
 			})
@@ -155,17 +197,25 @@ func metricsRunState(d *deps, f workflowMetricQuery, before int64, wanted int) (
 		if err != nil {
 			return out[:hotCount], true
 		}
+		// Keep the original page intact for cursor advancement.
+		candidates := make([]runtimestore.RunRow, 0, len(rows))
+		pastCursor := false
 		for _, row := range rows {
 			if before > 0 && row.Run >= before {
-				return out, false
+				pastCursor = true
+				break
 			}
-			if seen[row.Run] || f.workflow != "" && row.Workflow != f.workflow {
-				continue
+			if !seen[row.Run] && (f.workflow == "" || row.Workflow == f.workflow) {
+				candidates = append(candidates, row)
 			}
-			rec := workflow.RunRecordFromRow(row)
+		}
+		for _, rec := range decodeMetricRows(candidates) {
 			if f.matches(rec) {
 				out = append(out, rec)
 			}
+		}
+		if pastCursor {
+			return out, false
 		}
 		if len(rows) < pageSize || descendingBefore > 0 && len(out)-hotCount >= wanted {
 			break

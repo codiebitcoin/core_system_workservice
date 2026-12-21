@@ -26,7 +26,7 @@ export async function render(el, ctx) {
     '<div data-work-traces><p role="status">' + esc(tr('读取中…')) + '</p></div></div>';
   const host = el.querySelector('[data-work-traces]');
   const current = () => host.isConnected && !ctx.signal?.aborted;
-  const path = listQuery('v1/object-refs', { ...filters, view: 'traces', category: 'design,runtime' });
+  const path = listQuery('v1/object-refs', { ...filters, view: 'traces', fields: 'refs', category: 'design,runtime' });
   let generation = 0;
 
   async function load(message = '') {

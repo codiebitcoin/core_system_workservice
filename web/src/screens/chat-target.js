@@ -434,7 +434,7 @@ export function targetDraftPayload(target, nodes, sessionId) {
 export function draftLandingBlockReasonOf(nodes) {
   const rows = Array.isArray(nodes) ? nodes : [];
   const hasDesign = rows.some((n) => n && n.kind === 'assistant' && String(n.text || '').trim());
-  if (!hasDesign) return tr('对话尚无设计产出——请先在对话中获得方案说明再定稿（不落空稿）。');
+  if (!hasDesign) return tr('请先在对话中获得方案说明，再确认设计。');
   return null;
 }
 

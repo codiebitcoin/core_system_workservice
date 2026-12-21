@@ -49,8 +49,8 @@ test('Codex session distinguishes requested and effective reasoning', () => {
 
 test('#201 缺席形态：零快照=显式「旧代 run 未留快照」注记，', () => {
   const html = llmPanelHtml([]);
-  assert.match(html, /未留快照/, '缺席注记在场');
-  assert.match(html, /旧代 run/, '旧代形态在场');
+  assert.match(html, /未保存本次调用的快照/, '缺席注记在场');
+  assert.match(html, /旧版运行/, '旧代形态在场');
   assert.match(html, /data-llm-absent/, '机读缺席锚在场');
   const norm = normalizeLLMSnapshots(undefined);
   assert.deepEqual(norm, [], 'undefined=空集不炸');
