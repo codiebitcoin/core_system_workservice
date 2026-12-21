@@ -102,7 +102,7 @@ const res = await build({
         ).css + '\n' + readFileSync(filename, 'utf8'),
         loader: 'file',
       }));
-      builder.onLoad({ filter: /[\\/]styles[\\/](?:setup|user-workbench|console-workspace|screens|chat)\.css$/ }, ({ path: filename }) => ({
+      builder.onLoad({ filter: /[\\/]styles[\\/](?:setup|user-workbench|console-workspace|screens|chat|chat-ask)\.css$/ }, ({ path: filename }) => ({
         contents: readFileSync(filename),
         loader: 'file',
       }));
@@ -249,3 +249,11 @@ writeFileSync(path.join(dist, 'version.json'), JSON.stringify(versionPayload, nu
 console.log('[esbuild] 产物就绪：entry=' + entryFile + ' boot=' + bootName +
   (cssFile ? ' css=' + cssFile : '') + ' chunks=' + Object.keys(chunks).length +
   ' + version.json（含兼容别名 console.js/css）');
+
+// A stylesheet imported via loadStylesheet must be a URL, not a JS object
+// exported by the default CSS loader. This failed only on the real lazy route.
+for (const style of ['screens', 'chat', 'chat-ask', 'console-workspace']) {
+  if (!Object.keys(outputs).some(file => new RegExp('^' + style + '[.][a-zA-Z0-9]{8}[.]css$').test(path.basename(file)))) {
+    throw new Error('Missing lazy stylesheet ' + style);
+  }
+}
