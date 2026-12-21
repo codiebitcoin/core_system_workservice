@@ -8,6 +8,7 @@ spec:
   approval: {mode: auto, authLevel: 1}
   states:
     - state: design
+      action: 回到设计
       label: 设计中
       execution: none
       onChange: draft
@@ -20,6 +21,7 @@ spec:
       next: [syncing, disable]
       description: 允许业务流程。变更先生成计划，再按策略审批执行。
     - state: syncing
+      action: 发起同步
       label: 同步中
       execution: change
       onChange: queue
@@ -33,18 +35,21 @@ spec:
       next: [syncing, design, disable]
       description: 查看失败原因，修正后按最新版本重新生成计划。
     - state: disable
+      action: 停用
       label: 已停用
       execution: none
       onChange: draft
       next: [design, syncing, predelete]
       description: 暂停新任务，已派发的工作保留回执，不强杀外部进程。
     - state: predelete
+      action: 申请删除
       label: 待删除
       execution: none
       onChange: ignore
       next: [disable, delete]
       description: 先检查依赖。可撤回到停用，或再次确认逻辑删除。
     - state: delete
+      action: 确认逻辑删除
       label: 已删除
       execution: none
       onChange: ignore

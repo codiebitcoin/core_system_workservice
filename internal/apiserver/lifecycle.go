@@ -392,16 +392,18 @@ func (l *systemLifecycle) planInput(ctx context.Context, g *lc.Graph, e eventbus
 				break
 			}
 		case "plan":
-			// Unmigrated installations keep their existing services live until the
-			// administrator first binds or activates a system policy.
-			if sys.Legacy && !g.HasPolicy(sys) {
-				continue
-			}
 			plan := g.RevisionPlan(sys, e.Involved, e.Action+" "+e.Revision)
 			plan.Ref = e.Ref
 			plan.Loop.Actor = "system-channel"
 			if len(plan.Blockers) > 0 {
-				plan.MarkFailed(strings.Join(plan.Blockers, "；"))
+				if sys.Legacy && !g.HasPolicy(sys) {
+					// Preserve existing service availability until migration. The blocked
+					// review receipt still records each change and the missing bindings.
+					plan.Phase = "Blocked"
+					plan.Loop = nil
+				} else {
+					plan.MarkFailed(strings.Join(plan.Blockers, "；"))
+				}
 			}
 			plan.Digest = lc.Hash(plan)
 			rec := plan.Record(sys.Scope, 0)

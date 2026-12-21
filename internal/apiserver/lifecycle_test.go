@@ -139,6 +139,9 @@ spec:
 	if chat.SystemFileChanged(ctx, "code", "systems/sample/system.yaml", "abc") != "" {
 		t.Fatal("design must not enqueue work")
 	}
+	if lc.Admission(ctx, repo, sch, "", "Workflow/global/test", "ManualRun") == "" {
+		t.Fatal("global workflow escaped system binding")
+	}
 	if reason := lc.Admission(ctx, repo, sch, "", "Workflow/sample/business", "ManualRun"); reason == "" {
 		t.Fatal("design bypass")
 	}

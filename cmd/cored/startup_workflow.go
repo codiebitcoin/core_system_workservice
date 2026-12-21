@@ -75,8 +75,11 @@ func (boot *coredStartup) configureRunOptions() {
 	// 查询（#231 预算 45s）依赖 runs 投影读 deploy 事实，替换部署轮与 judge 轮之间隔一整批
 	// 运行（256 深度的环会被挤掉=证据查不到、needs-deploy 恒挂起）。512=双倍既有容量。
 	if repo != nil {
-		runOpts.SystemGuard = func(rec workflow.TriggerRecord, v workflow.SpecView) string {
+		runOpts.SystemGuard = func(rec workflow.TriggerRecord, v workflow.SpecView, name string) string {
 			refs := append([]string{v.Scope, rec.ReplayWorkflowScope, rec.Owner, rec.Scope}, v.Services...)
+			if v.Scope == "" || v.Scope == "global" {
+				refs = append(refs, "Workflow/global/"+name)
+			}
 			return lc.Admission(context.Background(), repo, sch, rec.ChangeSystem, rec.Involved, rec.Type, refs...)
 		}
 	}

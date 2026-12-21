@@ -122,13 +122,9 @@ func (g *Graph) transition(p *Plan, q Request, sys System) error {
 	if sys.Source != "ServiceDesc" || !scheme.SystemTransition(sys.State, to) {
 		return fmt.Errorf("系统不能从 %s 切换到 %s，请查看状态规则", sys.State, to)
 	}
-	p.Event = "SystemStateChanged"
+	p.Event = "SystemChannel"
 	if to == "syncing" {
-		p.Event = "SystemChannel"
 		p.Scheme = q.Scheme
-	}
-	if to == "delete" {
-		p.Event = "SystemDeleted"
 	}
 	p.Impact = g.Impact(sys.Root)
 	if to == "delete" || to == "predelete" {

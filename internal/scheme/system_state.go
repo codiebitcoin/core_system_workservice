@@ -11,6 +11,7 @@ import (
 var systemLifecycleYAML []byte
 
 type SystemStateRule struct {
+	Action      string   `json:"action,omitempty"`
 	State       string   `json:"state"`
 	Label       string   `json:"label"`
 	Next        []string `json:"next"`

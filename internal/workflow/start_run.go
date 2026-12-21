@@ -79,7 +79,7 @@ func (r *RunLog) resolveStartPlan(rec TriggerRecord) (*startPlan, string) {
 		}
 	}
 	if r.opts.SystemGuard != nil {
-		if reason := r.opts.SystemGuard(rec, p.spec); reason != "" {
+		if reason := r.opts.SystemGuard(rec, p.spec, p.wf); reason != "" {
 			return nil, reason
 		}
 	}

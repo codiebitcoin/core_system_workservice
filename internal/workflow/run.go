@@ -414,7 +414,7 @@ type ResumeSink interface {
 
 // RunOptions run 投影环可调项（零值可用）。
 type RunOptions struct {
-	SystemGuard      func(TriggerRecord, SpecView) string
+	SystemGuard      func(TriggerRecord, SpecView, string) string
 	ApprovalDefaults func() ApprovalPolicy
 	// RingSize run 环容量（缺省 256）：溢出丢最旧、dropped 计数可见。
 	RingSize int

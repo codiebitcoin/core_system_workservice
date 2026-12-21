@@ -104,7 +104,7 @@ function stateRows(data) {
     return `<article><div><b>${esc(s.name)}</b> <span class="sys-state" data-status="${esc(s.state)}">${esc(rule?.label || '')} · ${esc(s.state)}</span> ${s.legacy ? '<small>存量登记</small>' : ''}
       <p>${esc(s.reason || rule?.description || '')}</p></div><div class="cg-bar">
       ${s.stateReceipt ? `<button class="btn" data-history="${esc(s.name)}">查看计划</button>` : ''}
-      ${(rule?.next || []).map(to => `<button class="btn" data-switch="${esc(to)}" data-system="${esc(s.name)}">${esc(to === 'syncing' ? (s.state === 'outofsync' ? '重试同步' : '发起同步') : states.find(r => r.state === to)?.label || to)}</button>`).join('')}
+      ${(rule?.next || []).map(to => `<button class="btn" data-switch="${esc(to)}" data-system="${esc(s.name)}">${esc(to === 'syncing' && s.state === 'outofsync' ? '重试同步' : states.find(r => r.state === to)?.action || to)}</button>`).join('')}
     </div></article>`;
   }).join('') + '</section>';
 }
@@ -122,7 +122,7 @@ function planHTML(p, logged = false) {
     ${p.scheme ? line('ChangeScheme', p.scheme) : ''}
     ${p.ref?.startsWith('DocApply/') ? objectLink(p.ref) : '' }
     ${p.systemLoop ? line('系统', p.systemLoop.system + ' · ' + p.systemLoop.from + ' → ' + p.systemLoop.state) + (p.stages?.length ? line('Apply 审批', p.systemLoop.mode + ' · level ' + p.systemLoop.authLevel) : '') + (p.systemLoop.reason ? line('未对齐', p.systemLoop.reason) : '') + (p.systemLoop.pending ? line('待合并', Object.keys(p.systemLoop.pending).join(' · ')) : '') : ''}
-    <ul class="cg-errors">${list(p.blockers)}</ul><ul>${list(p.warnings)}${list(p.changes)}</ul>
+    <ul class="cg-errors">${list(p.blockers)}</ul><ul>${list(p.warnings)}${p.operation === 'state' ? '' : list(p.changes)}</ul>
     <details><summary>影响 ${p.systems?.length || 0} 个系统 · ${p.impact?.length || 0} 个引用</summary><ul>${list(p.systems)}${list(p.impact)}</ul></details>
     ${(p.stages || []).map((s, i) => `<div class="cg-step">${esc(s.system)} · ${esc(stages[s.kind] || s.kind)} · ${esc(s.workflow || s.state)} ${s.approvedBy ? esc("批准 · " + s.approvedBy) : ""} ${s.run ? `<a href="#/run/${Number(s.run)}">#${Number(s.run)}</a>` : ''}
     ${logged && (!p.systemLoop || p.systemLoop.state === "syncing" && !p.systemLoop.pending) && i === next && !p.blockers?.length && !['AwaitingBinding', 'Blocked'].includes(s.state) ?
@@ -217,7 +217,7 @@ export async function render(el, ctx) {
       const sys = data.systems.find(s => s.name === f.target.value.trim());
       const states = data.lifecycle?.states || [];
       const rule = states.find(r => r.state === sys?.state);
-      f.state.innerHTML = (rule?.next || []).map(to => option(to, states.find(r => r.state === to)?.label + ' · ' + to)).join('');
+      f.state.innerHTML = (rule?.next || []).map(to => option(to, (states.find(r => r.state === to)?.action || to) + ' · ' + to)).join('');
     }
     f.scheme.hidden = op === 'state' ? f.state.value !== 'syncing' : !['replace', 'delete'].includes(op);
     $('[data-guide]').textContent = op === 'sync' ? '输入 * 预览全部系统。仅更新受管文档，遇到手工修改时停止。' :
