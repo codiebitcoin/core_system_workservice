@@ -1,3 +1,4 @@
+import { readRunBugDoc, runBugDocHtml } from './workflow-bug-doc.js';
 import { detailScreen } from './workflow-definition-screen.js';
 import { esc, trunc, relAge } from '../core/format.js';
 import { runDisplayTitle } from './run-title.js';
@@ -112,7 +113,7 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
       runConfigButton(tr('查看工作流配置'), { ...schemeTarget, tab: 'scheme' }) +
       runConfigButton(tr('设计文档'), { ...schemeTarget, tab: 'design' }) +
       runConfigEditorLink(schemeTarget, tr('编辑工作流配置')) + deleteAction + '</div></div>';
-    const rawTitle = runDisplayTitle(run);
+    const rawTitle = (run.titleSource !== 'manual' && runTrace?.bugDoc?.title) || runDisplayTitle(run);
     const autoTitle = run.titleSource !== 'manual' && (rawTitle === wf || rawTitle.startsWith(wf + '@'));
     const heading = autoTitle ? wfDecl?.spec?.title || wfDecl?.title || tr('工作流运行') : rawTitle || tr('工作流运行');
     shell.innerHTML = '<div class="run-detail-toolbar">' + back + '<div class="run-detail-actions">' +
@@ -130,6 +131,7 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
       '<div class="run-detail-status">' + chip(runStatusWord(run), run.status === 'failed' ? 'danger' : isTerminalRun(run.status) ? 'ok' : 'acc') +
       (fromArchive || run.archived ? chip(tr('归档'), 'mute') : '') + '</div></header>' +
       runSummaryHtml(run, runTrace, children, releaseFollowup) +
+      runBugDocHtml(runTrace?.bugDoc) +
       workflowNodesHtml(run, runTrace && { ...runTrace,
         events: [...new Map([...(runTrace.events || []).map((e) => [e.eventId, e]), ...earlierEvents]).values()],
         eventNextUntil: nextEventPage ?? runTrace.eventNextUntil,
@@ -263,7 +265,13 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
         if (!run) showUnavailable(tr('运行留痕暂不可读'));
         return;
       }
-      runTrace = result.data;
+      runTrace = { ...result.data, bugDoc: null };
+      const snapshot = runTrace;
+      void readRunBugDoc(ctx.api, snapshot).then(doc => {
+        if (!doc || !current() || snapshot !== runTrace) return;
+        snapshot.bugDoc = doc;
+        paint();
+      });
       run = { ...run, ...runTrace.run };
       paint();
       readChildren();

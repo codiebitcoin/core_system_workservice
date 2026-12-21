@@ -1,3 +1,4 @@
+import { collectorFinding } from './workflow-bug-doc.js';
 import { esc, trunc, issueExternalURL } from '../core/format.js';
 import { chip, chipGo, docRoute, involvedRoute, safeLink } from '../render/chips.js';
 import { loadYaml, renderMarkdown } from '../render/md.js';
@@ -236,7 +237,10 @@ export function runSummaryOf(run, trace, children, followup) {
   const payload = readJSON(note);
   const incident = incidentEvidenceOf(event, payload);
   const task = typeof note === 'string' && !payload ? taskBody(note) : '';
-  const reason = payload?.group?.fields?.reason || payload?.reason || payload?.message ||
+  const finding = collectorFinding(run, event);
+  const signal = finding && [finding.environment + '/' + finding.namespace + '/' + finding.service,
+    trace?.bugDoc?.error || finding.rule, finding.count + ' ' + tr('条采集记录'), finding.observedAt].filter(Boolean).join(' · ');
+  const reason = signal || payload?.group?.fields?.reason || payload?.reason || payload?.message ||
     task || (typeof note === 'string' && !payload ? note : '');
   const problem = reason ? tr(incidentLabels[reason] || String(reason)) : tr(eventLabels[event?.type || run.type] || event?.type || run.type || '');
   let evidence = operationEvidence(run, trace);

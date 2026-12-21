@@ -978,3 +978,13 @@
   .cg .cg-grid aside:first-child { max-height:220px; }
   .cg .cg-info { border-top:1px solid var(--cg-line); }
 }
+
+.cc-app .run-bug-doc {
+  margin-block: 8px 12px; background: var(--run-surface); overflow-wrap: anywhere;
+  border: 1px solid var(--run-line); border-radius: var(--ds-rad-card);
+}
+.cc-app .run-bug-doc > summary { padding: 10px 12px; cursor: pointer; line-height: 1.6; }
+.cc-app .run-bug-doc > summary strong { margin-inline-end: 8px; color: var(--text-1); }
+.cc-app .run-bug-doc > summary code { display: inline-block; margin-inline-start: 8px; max-width: 100%; white-space: normal; }
+.cc-app .run-bug-doc > .chat-md { padding: 10px 16px 16px; border-top: 1px solid var(--run-line); overflow-x: auto; }
+.cc-app .run-bug-doc pre { white-space: pre-wrap; overflow-wrap: anywhere; }
