@@ -41,3 +41,22 @@ func TestInterruptedCollectorKeepsErrorReceipt(t *testing.T) {
 		t.Fatal("nested workflow changed")
 	}
 }
+
+func TestUnsupportedOutcome(t *testing.T) {
+	for _, tc := range []struct {
+		edge, note string
+		want       bool
+	}{
+		{"unsupported", "", true}, {EdgeOpsFatal, "不支持操作", true},
+		{EdgeNodeExecuteError, "不支持操作", false}, {EdgeOpsFatal, "transport error", false}, {"failed", "unsupported", false},
+	} {
+		r := RunRecord{Status: RunFailed, History: []HistoryRow{{On: tc.edge, Note: tc.note}, {On: EdgeChildConverged}}}
+		if UnsupportedOutcome(r) != tc.want {
+			t.Fatal(tc)
+		}
+		r.Status = RunSuspended
+		if UnsupportedOutcome(r) {
+			t.Fatal("active node suppressed")
+		}
+	}
+}
