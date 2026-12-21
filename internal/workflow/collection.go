@@ -1,6 +1,9 @@
 package workflow
 
-import "regexp"
+import (
+	"regexp"
+	"strings"
+)
 
 // A scheduled collect is a single sample. Its error is a final receipt for
 // this tick. A subsequent tick reads the last committed provider watermark.
@@ -37,6 +40,23 @@ func ExternalCollectionFailure(r RunRecord) bool {
 		case EdgeNodeExecuteRun, EdgeNodeExecuteResume, EdgeManualResume:
 			return false
 		}
+	}
+	return false
+}
+
+// UnsupportedOutcome covers both an explicit decision from a workflow node
+// and a fatal interface receipt. Ignore child completion bookkeeping, but
+// never infer the decision from untrusted errors in an arbitrary log.
+func UnsupportedOutcome(r RunRecord) bool {
+	if r.Status != RunFailed {
+		return false
+	}
+	for i := len(r.History) - 1; i >= 0; i-- {
+		h := r.History[i]
+		if h.On == EdgeChildConverged {
+			continue
+		}
+		return h.On == "unsupported" || h.On == EdgeOpsFatal && strings.HasPrefix(h.Note, "不支持")
 	}
 	return false
 }
