@@ -14,3 +14,22 @@ func (s *SQLiteStore) CollectorTrigger(event string) (TriggerRow, bool, error) {
 	}
 	return rows[0], true, nil
 }
+
+// CollectorRun is an identity lookup, including prior accepted events with the
+// same workflow and deduplication key. Never use a substring search here.
+func (s *SQLiteStore) CollectorRun(event, workflow, key string) (int64, error) {
+	var id int64
+	err := s.db.QueryRow(`SELECT COALESCE(MIN(run),0) FROM rt_run_records WHERE event_id=? OR (workflow=? AND dedup_key=?)`, event, workflow, key).Scan(&id)
+	return id, err
+}
+func (m *MemoryStore) CollectorRun(event, workflow, key string) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var first int64
+	for _, v := range m.runs {
+		if (v.EventID == event || (v.Workflow == workflow && v.DedupKey == key)) && (first == 0 || v.Run < first) {
+			first = v.Run
+		}
+	}
+	return first, nil
+}

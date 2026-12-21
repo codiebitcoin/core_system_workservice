@@ -538,7 +538,7 @@ func (s *SQLiteStore) ListRunsQuery(q RunQuery) ([]RunRow, error) {
 			from += `run = ? OR `
 			args = append(args, n)
 		}
-		from += `workflow LIKE ? ESCAPE '\' OR title LIKE ? ESCAPE '\' OR involved LIKE ? ESCAPE '\' OR event_id LIKE ? ESCAPE '\' OR dedup_key LIKE ? ESCAPE '\')`
+		from += `workflow LIKE ? ESCAPE '!' OR title LIKE ? ESCAPE '!' OR involved LIKE ? ESCAPE '!' OR event_id LIKE ? ESCAPE '!' OR dedup_key LIKE ? ESCAPE '!')`
 		for i := 0; i < 5; i++ {
 			args = append(args, like)
 		}

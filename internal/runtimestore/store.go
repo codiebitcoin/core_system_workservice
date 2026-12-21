@@ -319,8 +319,7 @@ func listLimit(limit int) int {
 	return limit
 }
 
-// likeEscape LIKE 通配转义（#393 搜索词下推——%/_/\ 字面化，ESCAPE '\' 配对）。
+// Use a portable LIKE escape for SQLite and MariaDB, independent of SQL mode.
 func likeEscape(s string) string {
-	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
-	return r.Replace(s)
+	return strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(s)
 }
