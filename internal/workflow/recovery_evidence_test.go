@@ -35,3 +35,27 @@ func TestRecoveryEvidence(t *testing.T) {
 		t.Fatal("missing proof")
 	}
 }
+
+func TestRecoveryJoinedFailure(t *testing.T) {
+	parent := RunRecord{Run: 1, Status: RunFailed, EventID: "e", Involved: "resource", SubRuns: []SubRunRef{{Run: 2, Status: SubRunFailed}}}
+	child := RunRecord{Run: 2, ParentRun: 1, Status: RunFailed, EventID: "e", Involved: "resource", History: []HistoryRow{{On: "failed"}}, Interventions: []HumanIntervention{{}}}
+	get := func(id int64) (RunRecord, bool) { return child, id == child.Run }
+	if c, ok := parent.JoinedFailure(get); !ok || !c.RecoveryIntervened() {
+		t.Fatal("manual intervention lost at join")
+	}
+	for _, change := range []func(*RunRecord){
+		func(r *RunRecord) { r.ParentRun++ }, func(r *RunRecord) { r.EventID = "x" }, func(r *RunRecord) { r.Involved = "other" },
+		func(r *RunRecord) { r.Status = RunSuspended }, func(r *RunRecord) { r.History = nil },
+	} {
+		original := child
+		change(&child)
+		if _, ok := parent.JoinedFailure(get); ok {
+			t.Fatal("unrelated child suppressed a failure")
+		}
+		child = original
+	}
+	parent.SubRuns = append(parent.SubRuns, SubRunRef{Run: 3, Status: SubRunFailed})
+	if _, ok := parent.JoinedFailure(get); ok {
+		t.Fatal("ambiguous child")
+	}
+}
