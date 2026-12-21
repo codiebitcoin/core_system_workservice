@@ -210,7 +210,8 @@ export function createApi(base = '', paths = {}) {
     drafts: () => request('v1/drafts'),
     draft: (kind, name, scope, { editor = false, signal } = {}) => {
       const query = new URLSearchParams();
-      if (scope && scope !== 'global') query.set('scope', scope);
+      // A DesignDoc scope is the repository key, including the literal "global".
+      if (scope && (kind === 'DesignDoc' || scope !== 'global')) query.set('scope', scope);
       if (editor) query.set('view', 'editor');
       return request('v1/drafts/' + enc(kind) + '/' + enc(name) + (query.size ? '?' + query : ''), { signal });
     },

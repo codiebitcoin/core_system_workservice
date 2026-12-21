@@ -17,6 +17,7 @@ import '../styles/agent-terminal.css';
 import '../styles/home.css';
 import '../styles/provider-tree.css';
 import '../styles/theme-dsh.css';
+import '../styles/motion.css';
 
 import { esc } from './core/format.js';
 import { createStore } from './core/store.js';
@@ -633,7 +634,10 @@ function lazyScreen(name, exportName = 'render') {
     const gen = ++screenGen;
     const current = router.current;
     paintNav(router.current.route);
-    el.innerHTML = '<div class="view-inner"><div class="empty"><div class="small faint">' + esc(tr('正在加载…')) + '</div></div></div>';
+    // Keep the sending bubble mounted until the session screen can take over.
+    if (!(current.route === 'session' && el.querySelector?.('.home-opening'))) {
+      el.innerHTML = '<div class="view-inner"><div class="empty"><div role="status" class="small faint cc-working">' + esc(tr('正在加载…')) + '</div></div></div>';
+    }
     // opt-37：分块加载失败自动重试一次（300ms 后）——CDN/构建产物切换瞬间的 404 不该
     // 直接弹「加载失败」；仍失败才走手动重试面板。
     // #356：部署换 dist 后持旧壳的已开会话引用已删 chunk（chunk-*.js 404）曾直接

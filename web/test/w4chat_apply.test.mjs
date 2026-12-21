@@ -69,7 +69,8 @@ test('applyViewHtml：文件列表 + 当前 diff + 确认/返回 + 右侧 expand
   assert.match(html, /草稿待审/)
   const empty = applyViewHtml({ present: false, files: [] }, {}, '')
   assert.match(empty, /没有文档修改记录/)
-  assert.match(applyViewHtml(MODEL, {}, MODEL.files[0].key), /没有可对比的草稿正文/)
+  assert.match(applyViewHtml(MODEL, {}, MODEL.files[0].key), /正在读取差异/)
+  assert.match(applyViewHtml(MODEL, {}, MODEL.files[0].key), /data-cc-apply-ok[^>]+disabled/)
 })
 
 test('detectApplyIntent：真转录里「确认修改」才切视图，按 seq 销账防轮询重入', () => {

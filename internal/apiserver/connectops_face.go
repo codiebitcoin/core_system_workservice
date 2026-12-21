@@ -101,6 +101,15 @@ func codeAuditSnapshotPayload() map[string]any {
 	}
 }
 
+func magpieReadError(w http.ResponseWriter, err error) {
+	// Never send connector endpoint details or authentication instructions to the browser.
+	if strings.Contains(err.Error(), "HTTP 401") || strings.Contains(err.Error(), "HTTP 403") {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"code": "upstream_auth", "error": "指标服务鉴权失败，请检查连接配置后刷新"})
+		return
+	}
+	writeJSON(w, http.StatusBadGateway, map[string]string{"code": "upstream_unavailable", "error": "指标服务暂不可用，请稍后重试。"})
+}
+
 // registerConnectOpsRoutes ops 调试面与代码审核只读投影路由注册（server.go New 尾段装配；
 // POST 调试面 subject 权限门 fail-closed；GET /v1/code-audit/findings 为只读投影零写面）。
 // o 携 fenceScopeResolver（#458）：请求头/体声明所在 workflow 时，ops call 判定过
@@ -129,7 +138,7 @@ func registerConnectOpsRoutes(mux *http.ServeMux, perm *permission.System, o *op
 		}
 		out, err := c.Invoke(r.Context(), "metric-query", raw)
 		if err != nil {
-			writeJSON(w, http.StatusBadGateway, map[string]any{"error": "metric-query 失败: " + err.Error()})
+			magpieReadError(w, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, json.RawMessage(out))
@@ -143,7 +152,7 @@ func registerConnectOpsRoutes(mux *http.ServeMux, perm *permission.System, o *op
 		}
 		out, err := c.Invoke(r.Context(), "health", nil)
 		if err != nil {
-			writeJSON(w, http.StatusBadGateway, map[string]any{"error": "health 失败: " + err.Error()})
+			magpieReadError(w, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, json.RawMessage(out))

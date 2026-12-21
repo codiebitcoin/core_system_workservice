@@ -769,25 +769,26 @@ function taskEvRow(e) {
     '</div>';
 }
 
-/** 生命周期时间线现读（GET /v1/events?involved=Task/<id>——归档权威直查，非快照 50 行窗；
- * 失败/空=显式形态不装内容）。 */
-/** 反向关联异步注水（一次读面取四组；旧后端缺面=显式错误形态，不假装空）。 */
+/** 按任务标识加载关联记录，失败允许单独重试。 */
 async function hydrateTaskRelated(box, ctx, t) {
   if (!box) return;
-  const id = taskIdOf(t);
-  const cut = String(id).indexOf('/');
-  const scope = cut > 0 ? String(id).slice(0, cut) : 'global';
-  const name = cut > 0 ? String(id).slice(cut + 1) : String(id);
+  box.setAttribute('aria-busy', 'true');
+  box.innerHTML = '<div class="cc-working small faint" role="status">' + esc(tr('正在读取关联记录…')) + '</div>';
+  const id = String(taskIdOf(t));
+  const cut = id.indexOf('/');
+  const [scope, name] = cut > 0 ? [id.slice(0, cut), id.slice(cut + 1)] : ['global', id];
   let r;
   try {
     r = await ctx.api.related('Task', scope, name);
   } catch (err) {
     r = { ok: false, error: String((err && err.message) || err || tr('网络异常')) };
   }
-  if (!box.isConnected) return; // 已切屏=弃投，不覆写他屏
-  if (!r || !r.ok) {
-    box.innerHTML = '<div class="small faint">' + esc(tr('反向关联读取失败：')) +
-      esc(String((r && r.error) || tr('读面缺席'))) + '</div>';
+  if (!box.isConnected || ctx.signal?.aborted) return;
+  box.removeAttribute('aria-busy');
+  if (!r?.ok) {
+    box.innerHTML = '<div class="small faint" role="alert">' + esc(tr('反向关联读取失败：')) +
+      esc(String(r?.error || tr('读面缺席'))) + ' <button class="btn btn-secondary sm" type="button">' + esc(tr('重试')) + '</button></div>';
+    box.querySelector('button').addEventListener('click', () => hydrateTaskRelated(box, ctx, t));
     return;
   }
   box.innerHTML = relatedGroupsHtml(r.data);

@@ -115,7 +115,7 @@ export function wfRunRowHtml(r, workflowLabel) {
     : '<div title="' + esc(runDisplayTitle(r) || wf) + '">' + esc(workflowLabel || runDisplayTitle(r) || wf || '—') + '</div>';
   return '<tr' + (attn ? ' class="wf-attn clickable" title="' + esc(attn) + '"' : '') + (go ? ' data-go="' + esc(go) + '" ' : '') + '>' +
     '<td class="mono small">#' + esc(String(no != null && no !== '' ? no : '—')) + '</td>' +
-    '<td class="small">' + titleCell + '</td>' +
+    '<td class="small">' + (go ? '<a class="wf-run-link" href="#/' + esc(go) + '">' + titleCell + '</a>' : titleCell) + '</td>' +
     '<td>' + runChip(r) +
     /* proposal judge-run-visibility：仅判定行徽标（judgeOnly 证据随服务端行投影；仅判定的
      * 事件父运行在收起态默认隐藏——本徽标只在「显示仅判定运行」展开态出现）。 */

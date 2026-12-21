@@ -22,6 +22,7 @@ import (
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/runtimestore"
 )
 
 const (
@@ -221,6 +222,17 @@ func relatedDocsFor(ctx context.Context, d *deps, key, selfKind, selfScope, self
 	return out
 }
 
+// Limit storage reads to candidate references. Exact matching still happens
+// after merging the hot rows, which take precedence over their persisted copies.
+type relatedRunStore struct {
+	query RunQueryStore
+	key   string
+}
+
+func (s relatedRunStore) ListRuns(limit int, since int64) ([]runtimestore.RunRow, error) {
+	return s.query.ListRunsQuery(runtimestore.RunQuery{Q: s.key, Since: since, Limit: limit, Slim: true})
+}
+
 // relatedRunsFor 运行 leg：involved 精确等于对象键（内存环 ∪ 持久投影，全量过滤后取最近 N）。
 func relatedRunsFor(d *deps, key string) relatedRuns {
 	out := relatedRuns{Items: []relatedRunRow{}}
@@ -230,6 +242,9 @@ func relatedRunsFor(d *deps, key string) relatedRuns {
 	var store RunRecordStore
 	if d.o != nil {
 		store = d.o.runStore
+	}
+	if q, ok := store.(RunQueryStore); ok {
+		store = relatedRunStore{q, key}
 	}
 	st := mergedRunState(d.runs, store)
 	type hit struct {

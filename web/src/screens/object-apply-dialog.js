@@ -1,3 +1,4 @@
+import { pendingLabel, settledLabel } from '../library/motion.js';
 import { createDialog, showDialog } from '../library/dialog.js';
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
@@ -21,7 +22,7 @@ export function declarationDiff(previous, next) {
 }
 
 // Paste → preview → explicit Apply in the same dialog. Dismissal never stages a draft.
-export async function openDeclarationDialog({ ref, original, content, format, paste, ack, signal, save, saved }) {
+export async function openDeclarationDialog({ ref, original, content, format, paste, ack, signal, save, saved, reload }) {
   const dialog = createDialog({
     wide: true,
     title: tr(paste ? '粘贴并应用' : '预览变更'),
@@ -30,7 +31,7 @@ export async function openDeclarationDialog({ ref, original, content, format, pa
         <label for="of-source">${esc(tr(format ? '完整文档' : '完整声明（YAML 或 JSON）'))}</label>
         <button class="btn btn-ghost sm" type="button" data-of-load>${esc(tr('载入当前内容'))}</button>
         <textarea id="of-source" rows="13" class="inp mono" spellcheck="false" placeholder="${esc(tr('在这里粘贴新内容'))}"></textarea>
-      </div><div data-of-diff></div><div role="alert" class="of-error"></div>`,
+      </div><div data-of-diff></div><div role="status" data-of-progress></div><div role="alert" class="of-error"></div>`,
     footer: `<button class="btn btn-ghost" type="button" data-of-cancel>${esc(tr('取消'))}</button>
       <button class="btn btn-secondary" type="button" data-of-back>${esc(tr('返回修改'))}</button>
       <button class="btn btn-primary" type="button" data-of-next></button>`,
@@ -44,10 +45,12 @@ export async function openDeclarationDialog({ ref, original, content, format, pa
   const cancel = get('[data-of-cancel]');
   const diff = get('[data-of-diff]');
   const error = get('[role=alert]');
-  let candidate, busy = false, success;
+  const progress = get('[data-of-progress]');
+  let candidate, busy = false, success, conflict = false, valid = false;
   function edit() {
     panel.hidden = false;
     back.hidden = true;
+    progress.textContent = '';
     next.textContent = tr('预览变更');
     next.disabled = false;
     error.textContent = '';
@@ -55,18 +58,20 @@ export async function openDeclarationDialog({ ref, original, content, format, pa
     source.focus();
   }
   function preview() {
+    valid = false;
     error.textContent = '';
     try {
       candidate = paste ? source.value : content();
       validateDeclaration(ref, original, candidate, format);
       if (candidate === original) throw Error(tr('内容没有变化'));
       diff.innerHTML = declarationDiff(original, candidate) + ack;
+      valid = true;
       panel.hidden = true;
       back.hidden = !paste;
-      next.textContent = tr('确认 Apply');
+      next.textContent = conflict ? tr('重新读取差异') : tr('确认 Apply');
       const check = get('[data-apply-designack]');
-      next.disabled = !!check;
-      check?.addEventListener('change', () => { next.disabled = !check.checked; });
+      next.disabled = !conflict && !!check;
+      check?.addEventListener('change', () => { next.disabled = busy || (!conflict && !check.checked); });
       get('.modal-body').scrollTop = 0;
       check?.focus({ preventScroll: true });
     } catch (e) {
@@ -96,18 +101,35 @@ export async function openDeclarationDialog({ ref, original, content, format, pa
     if (busy || signal?.aborted) return;
     if (!panel.hidden) { preview(); return; }
     const check = get('[data-apply-designack]');
-    if (check && !check.checked) return;
+    if (!conflict && (!valid || (check && !check.checked))) return;
     busy = next.disabled = back.disabled = cancel.disabled = true;
-    next.textContent = tr('正在应用…');
+    error.textContent = '';
+    const label = conflict ? tr('正在读取差异') : tr('正在应用…');
+    pendingLabel(next, label);
+    progress.textContent = label;
     try {
-      success = await save(candidate, !!check?.checked);
+      if (conflict) {
+        const latest = await reload();
+        if (signal?.aborted) return;
+        original = latest.content;
+        ref = latest.ref;
+        get('.of-target').textContent = [ref.kind, ref.scope || 'global', ref.name, 'r' + ref.rv].join(' · ');
+        conflict = false;
+        preview();
+        if (!error.textContent) progress.textContent = tr('已读取最新版本，请核对差异后重新确认');
+      } else {
+        success = await save(candidate, !!check?.checked);
+      }
     } catch (e) {
+      if (e.status === 409 && reload) conflict = true;
+      progress.textContent = '';
       error.textContent = e.message;
       error.scrollIntoView?.({ block: 'nearest' });
     } finally {
       busy = back.disabled = cancel.disabled = false;
-      next.disabled = !!check && !check.checked;
-      next.textContent = tr('确认 Apply');
+      const ackBox = get('[data-apply-designack]');
+      next.disabled = !conflict && (!valid || (!!ackBox && !ackBox.checked));
+      settledLabel(next, conflict ? tr('重新读取差异') : tr('确认 Apply'));
     }
     if (success) close();
   });

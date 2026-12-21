@@ -231,3 +231,26 @@ func TestSanitizeName(t *testing.T) {
 		t.Fatalf("sanitize=%q", got)
 	}
 }
+
+func TestConsoleSeparateWebCredential(t *testing.T) {
+	t.Setenv("MAGPIE_TEST_WEB", "web-test")
+	t.Setenv("MAGPIE_TEST_GATEWAY", "gateway-test")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer web-test" {
+			t.Error("health should use web credential")
+		}
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer srv.Close()
+	c := New(Config{BaseURL: srv.URL, WebKeyEnv: "MAGPIE_TEST_WEB", TokenEnv: "MAGPIE_TEST_GATEWAY"})
+	if _, err := c.Invoke(context.Background(), "health", nil); err != nil {
+		t.Fatal(err)
+	}
+	if c.metricsToken() != "web-test" || c.gatewayToken() != "gateway-test" {
+		t.Fatal("web and gateway credentials must remain separate")
+	}
+	t.Setenv("MAGPIE_TEST_WEB", "")
+	if c.metricsToken() != "gateway-test" {
+		t.Fatal("missing fallback")
+	}
+}

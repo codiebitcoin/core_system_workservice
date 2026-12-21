@@ -61,10 +61,11 @@ export function planHtml(plan) {
 /** 指标回执卡：totals + 维度分组 + units（单位显式）。 */
 export function metricHtml(metric, state, reason) {
   if (state === 'error') {
+    const auth = reason === '指标服务鉴权失败，请检查连接配置后刷新';
     return '<section class="card" data-mm-metric="error"><div class="card-h"><span class="h-title">' +
       esc(tr('查询结果')) + '</span></div><div class="card-b"><div class="usage-card err">' +
-      chip(tr('读取失败'), 'esc') + ' ' + esc(tr('指标服务暂不可用，请稍后重试。')) + '</div>' +
-      (reason ? '<details class="read-error-details"><summary>' + esc(tr('技术详情')) +
+      chip(tr('读取失败'), 'esc') + ' ' + esc(tr(auth ? reason : '指标服务暂不可用，请稍后重试。')) + '</div>' +
+      (reason && !auth ? '<details class="read-error-details"><summary>' + esc(tr('技术详情')) +
         '</summary><p>' + esc(reason) + '</p></details>' : '') + '</div></section>';
   }
   if (!metric) {

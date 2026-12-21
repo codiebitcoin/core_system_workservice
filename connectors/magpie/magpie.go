@@ -83,9 +83,9 @@ func lookupSecretStore() connectors.SecretStore {
 type Config struct {
 	Mode string `json:"mode"` // http | docker（install 的执行形态；读面恒 HTTP）
 	// BaseURL magpie 网关基址（读面 + 健康面）。
-	BaseURL  string `json:"baseUrl"`
+	BaseURL   string `json:"baseUrl"`
 	SecretRef string `json:"secretRef"` // 声明面凭据引用（secret:cored-magpie-key；R-ENG-15 主通路=secret 库）
-	TokenEnv string `json:"tokenEnv"` // 兼容降级：引用式凭据键名（网关 API key）——secretRef 缺席才回退
+	TokenEnv  string `json:"tokenEnv"`  // 兼容降级：引用式凭据键名（网关 API key）——secretRef 缺席才回退
 	// WebKeyEnv magpie daemon web key 的引用式键名（指标面 cookie/bearer；缺省 MAGPIE_WEB_KEY）。
 	WebKeyEnv string `json:"webKeyEnv"`
 	Timeout   int    `json:"timeout"` // 秒
@@ -368,18 +368,13 @@ func (c *Connector) gatewayToken() string {
 	return strings.TrimSpace(os.Getenv(cfg.TokenEnv))
 }
 
-// metricsToken 指标面凭据（secretRef > webKeyEnv > tokenEnv；均缺席=空串）。
+// Web 读面优先使用专用 Web 凭据。未配置时沿用网关的授权解析规则。
 func (c *Connector) metricsToken() string {
 	cfg := c.snapshot()
-	if strings.TrimSpace(cfg.SecretRef) != "" {
-		if got, err := connectors.ResolveSecret(cfg.SecretRef, lookupSecretStore(), nil); err == nil && strings.TrimSpace(got) != "" {
-			return strings.TrimSpace(got)
-		}
-	}
 	if v := strings.TrimSpace(os.Getenv(cfg.WebKeyEnv)); v != "" {
 		return v
 	}
-	return strings.TrimSpace(os.Getenv(cfg.TokenEnv))
+	return c.gatewayToken()
 }
 
 // HealthResult 健康探查回执（version 缺席=空串，不编造版本号）。
@@ -403,7 +398,7 @@ func (c *Connector) health(ctx context.Context) (*HealthResult, error) {
 	if err != nil {
 		return nil, fmt.Errorf("构造健康探查请求失败: %w", err)
 	}
-	if token := c.gatewayToken(); token != "" {
+	if token := c.metricsToken(); token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	resp, err := c.httpClient().Do(req)

@@ -441,6 +441,10 @@ export function chainPanelHtml(report) {
 /** 上游链现读（GET /v1/docchain/{kind}；404=展示未声明指针；读失败不挡主链）。 */
 async function hydrateDocChain(el, ctx, ref) {
   const slot = el.querySelector('[data-obj-chain]');
+  if (ref.kind === 'AttentionReport') {
+    if (slot) slot.hidden = true;
+    return;
+  }
   if (!slot || !ctx.api || typeof ctx.api.request !== 'function') return;
   try {
     const r = await ctx.api.request('v1/docchain/' + encodeURIComponent(String(ref.kind)));
@@ -926,6 +930,10 @@ async function hydrateProviderRefs(el, ctx, ref) {
 async function hydrateTrace(el, ctx, ref) {
   void hydrateProviderRefs(el, ctx, ref);   // Provider 页的引用面板（旁路面，失败不挡主面）
   const slot = el.querySelector('[data-obj-trace]');
+  if (ref.kind === 'AttentionReport') {
+    if (slot) slot.hidden = true;
+    return;
+  }
   if (!slot || !ctx.api || typeof ctx.api.request !== 'function') return;
   const stamp = typeof location !== 'undefined' ? location.hash : '';
   slot.innerHTML = '<div class="small faint">' + esc(tr('设计追踪读取中…')) + '</div>';
@@ -1197,7 +1205,7 @@ async function hydrateRefPanel(el, ctx, ref) {
     } catch { history = []; }
   }
   let docHist = [];
-  if (typeof ctx.api.docHistory === 'function' && !isGitAddressedRef(ref)) {
+  if (ref.kind !== 'AttentionReport' && typeof ctx.api.docHistory === 'function' && !isGitAddressedRef(ref)) {
     try {
       const r = await ctx.api.docHistory(ref.kind, ref.scope || 'global', ref.name);
       if (r && r.ok && r.data && Array.isArray(r.data.history)) docHist = r.data.history;
@@ -2205,7 +2213,7 @@ export function objEditScreenHtml(ref, content, edit, session, relatedHtml, brie
         '<div data-object-presentation="' + esc(o.presentation || 'fields') + '">' +
         objectDocumentHtml(doc, o.kind === 'Doc' ? documentRefRenderer(o) : undefined) + '</div></div>') +
       '</section>' + (structured ? sourceSection(content, false) : ''));
-  const history = o.rv && !isGitAddressedRef(o)
+  const history = o.rv && o.kind !== 'AttentionReport' && !isGitAddressedRef(o)
     ? '<details data-object-history><summary>' + esc(tr('版本记录')) +
       '</summary><div data-object-history-list></div><div data-object-history-preview></div></details>' : '';
   const tracking = '<details class="workspace-surface of-panel object-document-tracking">' +
@@ -2837,6 +2845,18 @@ function reviewObjectChange(el, ctx, ref, st, original, content, rv, paste) {
   return openDeclarationDialog({
     ref, original, content, paste, format: st.format, signal: ctx.signal,
     ack: applyAckBodyHtml(ref.kind, true),
+    reload: async () => {
+      const read = await ctx.api.object(ref.kind, ref.scope, ref.name, { editor: true, signal: ctx.signal });
+      const doc = read.data;
+      if (!read.ok || !doc || doc.editable === false || doc.source === 'design-repo' ||
+          doc.resourceVersion == null || typeof doc.content !== 'string' ||
+          (doc.draftable !== false) !== st.draftable) {
+        throw Error(tr('无法读取最新版本，请保留修改并重新打开对象'));
+      }
+      rv = Number(doc.resourceVersion);
+      ref = { ...ref, rv };
+      return { content: doc.content, ref };
+    },
     save: (next, ack) => saveObjectChange(ctx, ref, st.draftable, next, rv, ack),
     saved: async (result) => {
       if (st.timer) clearInterval(st.timer);
@@ -2853,7 +2873,7 @@ function reviewObjectChange(el, ctx, ref, st, original, content, rv, paste) {
 }
 
 export async function saveObjectChange(ctx, ref, draftable, next, rv, ack) {
-  if (ctx.signal?.aborted || Number(rv) !== Number(ref.rv)) throw Error(tr('版本不一致，请基于当前版本修改'));
+  if (ctx.signal?.aborted || Number(rv) !== Number(ref.rv)) throw Object.assign(Error(tr('版本不一致，请基于当前版本修改')), { status: 409 });
   const designAck = isDesignFirstKind(ref.kind) && ack;
   if (isDesignFirstKind(ref.kind) && !designAck) throw Error(tr('请先确认设计文档'));
   const fieldManager = 'console:obj-session';
@@ -2872,8 +2892,8 @@ export async function saveObjectChange(ctx, ref, draftable, next, rv, ack) {
       const dd = r.data.designDoc || designDocDefaultFor(ref.kind);
       throw Error(tr('请先确认设计文档') + ' #/' + designDocRouteOf(dd.repo, dd.path));
     }
-    throw Error(r.status === 409 ? tr('版本不一致，请基于当前版本修改') :
-      tr('Apply 失败：') + String(r.error || r.status));
+    if (r.status === 409) throw Object.assign(Error(tr('版本不一致，请基于当前版本修改')), { status: 409 });
+    throw Error(tr('Apply 失败：') + String(r.error || r.status));
   }
   return r;
 }

@@ -995,7 +995,8 @@ export function itemHtml(ctx, it, idx, focused = false, selected = true) {
     // 复议=文档 + LLM 编辑界面（对提案内容协商修改——修改-再判），不是通用编辑器。
     (sessionReadonly() ? readonlyGateHtml() :
     '<div class="dh-actions mt-25">' +
-    '<button class="' + approveCls + '" data-ap-approve="' + esc(apKeyOf(d)) + '">' + esc(tr('批准')) + '</button> ' +
+    '<button class="' + approveCls + '" data-ap-approve="' + esc(apKeyOf(d)) + '"' +
+      (d.kind === 'DesignDoc' ? ' disabled' : '') + '>' + esc(tr('批准')) + '</button> ' +
     '<button class="btn btn-ghost sm" data-ap-ignore="' + esc(it.key) + '">' + esc(tr('忽略')) + '</button> ' +
     '<button class="btn btn-secondary sm" data-ap-revise="' + esc(it.key) + '" data-ap-revise-key="' + esc(encodeURIComponent(it.key)) + '" title="' +
     esc(tr('文档 + LLM 编辑——对提案内容协商修改后再批')) + '">' + esc(tr('复议')) + '</button>' +
@@ -1125,7 +1126,9 @@ async function hydrateDiff(ctx, d, root = document, onGone = null) {
   const stamp = typeof location !== 'undefined' ? location.hash : '';
   const [draftR, faceR] = await Promise.all([
     ctx.api.draft(d.kind, d.name, d.scope || 'global'),
-    ctx.api.object(d.kind, d.scope || 'global', d.name),
+    d.kind === 'DesignDoc' && ctx.api.designDoc
+      ? ctx.api.designDoc(d.scope || 'global', d.name)
+      : ctx.api.object(d.kind, d.scope || 'global', d.name),
   ]);
   if ((typeof location !== 'undefined' ? location.hash : '') !== stamp) return;
   const rerender = onGone || (() => apRerender(ctx));
@@ -1156,8 +1159,18 @@ async function hydrateDiff(ctx, d, root = document, onGone = null) {
     const data = faceR.data && typeof faceR.data === 'object' ? faceR.data : {};
     base = data.content != null ? String(data.content) : '';
     baseNote = tr('基准=r') + (dr.baseResourceVersion != null ? dr.baseResourceVersion : (data.resourceVersion != null ? data.resourceVersion : '?'));
+  } else if (d.kind === 'DesignDoc') {
+    box.innerHTML = '<p role="alert">' + esc(tr('原文暂不可读，无法核对差异')) + '</p>' +
+      '<button type="button" class="btn btn-secondary sm">' + esc(tr('重试')) + '</button>';
+    box.innerHTML += '<pre class="pre-line">' + esc(working) + '</pre>';
+    box.querySelector('button').addEventListener('click', () => hydrateDiff(ctx, d, root, onGone), { once: true });
+    return;
   } else if (faceR.status !== 404) {
     base = tr('（当前值暂不可读：') + String(faceR.error || faceR.status) + '）';
+  }
+  if (d.kind === 'DesignDoc' && faceR.ok) {
+    const approve = root.querySelector('[data-ap-approve="' + apKeyOf(d) + '"]');
+    if (approve) approve.disabled = false;
   }
   const stats = diffStats(diffLines(base, working));
   const saveNote = draftLastSaveNoteOf(d); // #357：复议留痕回读——谁/何时改的，摘要+来源

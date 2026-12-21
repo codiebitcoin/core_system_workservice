@@ -8,7 +8,9 @@ import { t as tr } from '../core/i18n.js';
 import { diffLines, renderDiff, diffStats } from '../render/diff.js';
 import { renderMarkdown, splitFrontmatter, rawDisclosure } from '../render/md.js';
 import { metaHeaderHtml, frontMetaOf } from '../render/meta-header.js';
-import { htmlModal } from './modal.js';
+import { approveDesign } from './design-apply-policy.js';
+import { htmlModal, toast } from './modal.js';
+import { enter } from '../library/motion.js';
 import { CHAT } from './chat-state.js';
 
 /** ③ 文档编辑会话目标归一：宿主只给真 ref 才认；缺席=普通会话（零编造）。 */
@@ -124,12 +126,15 @@ export function schemePathOf(path) {
 
 /** ④ 会话文档修改清单 → 确认视图模型。 */
 export function applyModelOf(data, sessionId) {
-  const base = normalizeDocEdits(data, sessionId);
+  const base = normalizeDocEdits(data, sessionId, Infinity);
   return {
     present: base.present,
     sessionId: base.sessionId,
     count: base.count,
-    files: base.items.map((x) => ({ ...x, key: x.repo + '::' + x.path, scheme: schemePathOf(x.path) })),
+    files: Array.from(new Map(base.items.map(x => {
+      const key = x.repo + '::' + x.path;
+      return [key, { ...x, key, scheme: schemePathOf(x.path) }];
+    })).values()),
   };
 }
 
@@ -172,14 +177,37 @@ export function schemeDiffHtml(diff) {
 }
 
 /** ④ 确认视图：文件列表 + 当前文件 diff + scheme 差异 + 确认/返回；右侧 expand 由 dock 接管。 */
-export function applyViewHtml(model, diffs, activeKey) {
+export function applyProgress(a) {
+  const all = a.model.files.filter(f => f.draftPresent);
+  const pending = all.filter(f => !a.diffs[f.key]?.saved);
+  const missing = pending.filter(f => !a.diffs[f.key]);
+  const unreadable = pending.filter(f => a.diffs[f.key]?.error);
+  const done = all.length - pending.length;
+  const failed = pending.find(f => a.diffs[f.key]?.failure);
+  return { pending, unreadable, failed, done, total: all.length,
+    ready: !a.busy && !!pending.length && !missing.length && !unreadable.length &&
+      pending.every(f => !!(f.repo && f.path && a.diffs[f.key].next)),
+    loading: missing.length };
+}
+
+export function applyViewHtml(model, diffs, activeKey, busy = false) {
   const m = model || { present: false, files: [] };
   const files = (Array.isArray(m.files) ? m.files : []).filter(Boolean);
   const key = activeKey || (files[0] && files[0].key) || '';
   const chosen = files.find((f) => f.key === key) || files[0] || null;
   const d = chosen ? ((diffs || {})[chosen.key] || null) : null;
+  const status = applyProgress({ model: m, diffs: diffs || {}, busy });
+  const { total, loading, done, unreadable, failed } = status;
+  const progress = loading ? tr('正在读取差异') + ' ' + (total - loading) + '/' + total
+    : busy ? tr('正在应用…') + ' ' + done + '/' + total
+    : unreadable.length ? tr('部分差异无法读取')
+    : total ? tr('已应用') + ' ' + done + '/' + total : tr('没有待应用的草稿');
   const rows = files.length ? files.map((f) => {
-    const st = f.status === 'applied' ? chip(tr('已生效'), 'ok')
+    const state = diffs?.[f.key];
+    const st = f.draftPresent && !state ? chip(tr('读取中'), 'mute')
+      : state?.saving ? chip(tr('正在应用…'), 'warn')
+      : state?.error || state?.failure ? chip(tr('失败'), 'err')
+      : state?.saved || f.status === 'applied' ? chip(tr('已生效'), 'ok')
       : f.status === 'review' ? chip(tr('草稿待审'), 'warn') : chip(tr('仅留痕'), 'mute');
     return '<button type="button" class="chat-apply-file' + (chosen && f.key === chosen.key ? ' on' : '') +
       '" data-cc-apply-file="' + esc(f.key) + '"><span class="chat-apply-file-n">' + esc(trunc(f.path, 42)) + '</span>' +
@@ -187,31 +215,34 @@ export function applyViewHtml(model, diffs, activeKey) {
   }).join('') : '<div class="small faint">' + esc(tr('本次会话没有文档修改记录——确认视图无文件可显示。')) + '</div>';
   const body = d
     ? (d.error ? '<div class="small faint">' + esc(d.error) + '</div>' : renderDiff(d.lines))
-    : '<div class="small faint">' + esc(tr('这份文件没有可对比的草稿正文（草稿不可用或读取失败）。')) + '</div>';
-  const scheme = chosen && chosen.scheme && d && !d.error ? schemeDiffHtml(d) : '';
+    : '<div class="small faint">' + esc(chosen?.draftPresent ? tr('正在读取差异') : tr('这份文件没有可对比的草稿正文（草稿不可用或读取失败）。')) + '</div>';
+  const scheme = chosen && chosen.scheme && d && !d.error && !d.saved && !busy ? schemeDiffHtml(d) : '';
   return '<div class="chat-apply" data-cc-apply-view>' +
     '<div class="chat-apply-head"><span class="h-title">' + esc(tr('确认修改')) + '</span>' +
+    '<span role="status" class="' + (busy || loading ? 'cc-working' : '') + '">' + esc(progress) + '</span>' +
     '<span class="chat-apply-acts">' +
-    '<button type="button" class="btn btn-primary sm" data-cc-apply-ok>' + esc(tr('确认')) + '</button>' +
-    '<button type="button" class="btn btn-secondary sm" data-cc-apply-back>' + esc(tr('返回')) + '</button>' +
+    (unreadable.length && !loading ? '<button type="button" class="btn btn-secondary sm" data-cc-apply-reload>' + esc(tr('重新读取')) + '</button>' : '') +
+    '<button type="button" class="btn btn-primary sm" data-cc-apply-ok aria-busy="' + busy + '"' +
+    (status.ready ? '' : ' disabled') + '>' + esc(busy ? tr('处理中') : failed ? tr('重试失败项') : tr('确认')) + '</button>' +
+    '<button type="button" class="btn btn-secondary sm" data-cc-apply-back' + (busy ? ' disabled' : '') + '>' + esc(tr('返回')) + '</button>' +
     '</span></div>' +
     '<div class="chat-apply-cols"><div class="chat-apply-files" data-cc-apply-files>' + rows + '</div>' +
     '<div class="chat-apply-main" data-cc-apply-main>' +
     (chosen ? '<div class="chat-apply-path mono">' + esc(chosen.path) +
       '<button type="button" class="btn btn-ghost sm" data-cc-apply-expand>' + esc(tr('在右侧展开完整文档')) + '</button></div>' : '') +
-    body + scheme + '</div></div></div>';
+    (d?.failure && !d.error ? '<div role="alert">' + esc(d.failure) + '</div>' : '') + body + scheme + '</div></div></div>';
 }
 /* ---------- 会话文档修改清单（issue #35；纯函数零 DOM 直测） ---------- */
 
 /** GET /v1/sessions/{sessionId}/doc-edits 载荷 → 视图模型。 */
-export function normalizeDocEdits(data, sessionId) {
+export function normalizeDocEdits(data, sessionId, limit = 20) {
   const d = data && typeof data === 'object' ? data : {};
   const rows = Array.isArray(d.items) ? d.items : [];
   return {
     present: Array.isArray(d.items),
     sessionId: String(d.sessionId || sessionId || ''),
     count: Number(d.count) || 0,
-    items: rows.slice(0, 20).map((r) => {
+    items: rows.slice(0, limit).map((r) => {
       const x = r && typeof r === 'object' ? r : {};
       const draft = x.draft && typeof x.draft === 'object' ? x.draft : null;
       return {
@@ -369,6 +400,7 @@ export async function fileDiffOf(api, f) {
     out.head = head.data || null;
     out.old = head.data && head.data.content != null ? String(head.data.content) : '';
     out.next = draft.data && draft.data.content != null ? String(draft.data.content) : '';
+    if (!out.next) out.error = tr('草稿内容为空，请重新读取');
     out.lines = diffLines(out.old, out.next);
     out.schemeLines = f.scheme ? diffLines(out.old, out.next) : [];
     return out;
@@ -391,14 +423,35 @@ export function paintApply(el) {
     }
     diffs[k] = next;
   });
-  slot.innerHTML = applyViewHtml(a.model, diffs, a.activeKey);
+  const pos = slot.querySelector?.('[data-cc-apply-main]')?.scrollTop;
+  const focused = slot.ownerDocument?.activeElement;
+  const focusKey = slot.contains?.(focused) && focused?.dataset?.ccApplyFile;
+  slot.innerHTML = applyViewHtml(a.model, diffs, a.activeKey, !!a.busy);
+  if (pos && slot.querySelector('[data-cc-apply-main]')) slot.querySelector('[data-cc-apply-main]').scrollTop = pos;
+  if (focusKey) Array.from(slot.querySelectorAll('[data-cc-apply-file]')).find(b => b.dataset.ccApplyFile === focusKey)?.focus({ preventScroll: true });
 }
 
+export async function readApplyFiles(el, ctx, a, files) {
+  for (const f of files) delete a.diffs[f.key];
+  paintApply(el);
+  await Promise.all(files.map(async f => {
+    const diff = await fileDiffOf(ctx?.api, f);
+    if (CHAT.apply !== a || el !== CHAT.el || ctx?.signal?.aborted) return;
+    a.diffs[f.key] = diff;
+    paintApply(el);
+  }));
+}
+
+let reviewRequest = 0;
 export async function openApplyView(el, ctx, payload) {
+  if (CHAT.apply?.busy) return;
+  const token = ++reviewRequest;
+  CHAT.apply = null;
   setChatView(el, 'apply');
   const slot = el && el.querySelector ? el.querySelector('[data-cc-apply-slot]') : null;
   if (!slot) return;
-  slot.innerHTML = '<div class="small faint">' + esc(tr('修改清单现读中…')) + '</div>';
+  enter(slot);
+  slot.innerHTML = '<div role="status" class="small faint cc-working">' + esc(tr('修改清单现读中…')) + '</div>';
   const api = (ctx && ctx.api) || null;
   const session = CHAT.sessionId;
   let data = payload || null;
@@ -408,18 +461,84 @@ export async function openApplyView(el, ctx, payload) {
       if (r && r.ok) data = r.data;
     } catch { /* 读失败=面缺席形态 */ }
   }
-  if (CHAT.sessionId !== session || el.querySelector('[data-cc-apply-slot]') !== slot) return;
+  if (token !== reviewRequest || ctx?.signal?.aborted || CHAT.sessionId !== session || el.querySelector('[data-cc-apply-slot]') !== slot) return;
+  if (!data) {
+    slot.innerHTML = '<div role="alert">' + esc(tr('草稿暂不可读')) + '</div>' +
+      '<button type="button" class="btn btn-secondary sm" data-cc-apply-reload>' + esc(tr('重试')) + '</button> ' +
+      '<button type="button" class="btn btn-secondary sm" data-cc-apply-back>' + esc(tr('返回')) + '</button>';
+    return;
+  }
   const model = applyModelOf(data, session);
-  const wanted = model.files.filter((f) => f.draftPresent && f.repo && f.path);
+  const wanted = model.files.filter(f => f.draftPresent);
   const review = { model, diffs: {}, activeKey: (wanted[0] || model.files[0])?.key || '', edits: {} };
   CHAT.apply = review;
+  await readApplyFiles(el, ctx, review, wanted);
+}
+
+export async function confirmApply(el, ctx, refresh) {
+  const a = CHAT.apply;
+  if (!a || !ctx.api?.request || a.busy) return;
+  const progress = applyProgress(a);
+  if (!progress.ready) return;
+  const sessionId = CHAT.sessionId;
+  const current = () => !ctx.signal?.aborted && CHAT.apply === a && CHAT.sessionId === sessionId;
+  // Lock before policy lookup or the asynchronous confirmation dialog.
+  a.busy = true;
+  const batch = progress.pending.map(f => {
+    const d = a.diffs[f.key];
+    return { f, d, change: { path: f.repo + '/' + f.path, old: d.old,
+      next: applySchemeValues(d.next, a.edits?.[f.key] || {}) } };
+  });
   paintApply(el);
-  await Promise.all(wanted.map(async (f) => {
-    const d = await fileDiffOf(api, f);
-    if (CHAT.apply !== review || el !== CHAT.el) return;
-    CHAT.apply.diffs[f.key] = d;
-    paintApply(el);
-  }));
+  try {
+    const confirmation = await approveDesign(ctx, batch.map(x => x.change), CHAT.state?.policy);
+    if (!confirmation || !current()) return;
+    for (const { f, d, change } of batch) {
+      if (!current()) return;
+      d.saving = true;
+      d.failure = '';
+      paintApply(el);
+      try {
+        const r = await ctx.api.request('v1/design-docs/apply', {
+          method: 'POST',
+          body: {
+            repo: f.repo, path: f.path, sessionId, ...confirmation, expectedDraftAt: d.updatedAt,
+            baseSha: String(d.head?.sha ?? ''), content: change.next,
+            fieldManager: 'console:chat', reasonRef: 'chat:' + sessionId,
+          },
+        });
+        if (r?.ok) d.saved = true;
+        else if (r?.status === 409) {
+          d.error = tr('版本冲突，请重新读取并核对差异后确认');
+          d.failure = d.error;
+        } else d.failure = String(r?.error || r?.status || tr('网络'));
+      } catch (e) {
+        d.failure = String(e?.message || tr('网络'));
+      } finally {
+        d.saving = false;
+      }
+    }
+    if (!current()) return;
+    const failed = applyProgress(a).failed;
+    if (failed) {
+      a.activeKey = failed.key;
+      toast(esc(tr('部分文件保存失败：') + failed.path), 'error');
+      return;
+    }
+    toast(esc(tr('已确认 ') + progress.total + tr(' 份文件修改')), 'accent');
+  } catch (e) {
+    if (current()) toast(esc(e?.message || tr('无法确认修改')), 'error');
+    return;
+  } finally {
+    a.busy = false;
+    if (current()) paintApply(el);
+  }
+  const review = el.querySelector('[data-cc-review-drafts]');
+  if (review) review.hidden = true;
+  CHAT.apply = null;
+  setChatView(el, 'chat');
+  refresh?.();
+  if (CHAT.editTarget) void loadEditDoc(el, ctx, CHAT.editTarget);
 }
 
 export function openSchemeModal(el) {
@@ -427,7 +546,7 @@ export function openSchemeModal(el) {
   if (!a) return;
   const f = a.model.files.find((x) => x.key === a.activeKey) || a.model.files[0];
   const d = f && a.diffs[f.key];
-  if (!f || !d || d.error) return;
+  if (!f || !d || d.error || d.saved || a.busy) return;
   const edits = a.edits[f.key] || (a.edits[f.key] = {});
   const fields = schemeFieldsOf(d.next).map((x) => ({ ...x, value: edits[x.key] != null ? edits[x.key] : x.value }));
   const node = document.createElement('div');
@@ -459,9 +578,13 @@ export async function applyCommand(el, state, ta, note) {
   try {
     const r = await state.ctx.api.request('v1/sessions/' + encodeURIComponent(id) + '/doc-edits');
     if (id !== state.sessionId || el !== state.el) return true;
-    if (!r.ok || !applyModelOf(r.data, id).files.some((file) => file.draftPresent)) return false;
+    if (!r.ok) {
+      if (note) note.textContent = tr('草稿暂不可读');
+      return true;
+    }
+    if (!applyModelOf(r.data, id).files.some((file) => file.draftPresent)) return false;
     await openApplyView(el, state.ctx, r.data);
-    if (id === state.sessionId && el === state.el) {
+    if (id === state.sessionId && el === state.el && state.apply && applyProgress(state.apply).ready) {
       if (ta) ta.value = '';
       el.querySelector('[data-cc-apply-ok]')?.click();
     }

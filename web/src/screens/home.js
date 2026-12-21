@@ -147,7 +147,7 @@ export async function submitHome(el, ctx) {
   }
   if (ctx.signal?.aborted || ta.isConnected === false && !el.contains?.(ta)) return false;
   if (r?.status === 200 || (r?.status === 202 && r.data?.accepted && r.data?.requestId)) {
-    initial.finish(sid);
+    initial.finish(sid, r.data?.requestId);
     note(el, tr('已送达，正在打开会话…'));
     ctx.go(sessionRoute(sid));
     return true;

@@ -1,6 +1,6 @@
 /* DevOps 工作台：首页展示运行概况，Chat 单独建会话并使用 devops-core-agent。 */
 
-import { attachmentSubmission, fileComposerHtml, lockAttachmentComposer, mountFileComposer } from './chat-files.js';
+import { canSendFiles, attachmentSubmission, fileComposerHtml, lockAttachmentComposer, mountFileComposer } from './chat-files.js';
 import { esc } from '../core/format.js';
 import { chip, screenHead, skeletonRows } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
@@ -196,25 +196,26 @@ export function composerHtml(tasks) {
 
 function note(el, msg) {
   const n = el.querySelector && el.querySelector('[data-dv-note]');
-  if (n) n.textContent = String(msg || '');
+  if (n) { n.textContent = String(msg || ''); n.classList?.toggle('cc-working', !!el.querySelector('[data-dv-send]')?.hasAttribute?.('aria-busy')); }
 }
 
 /** 发送：建会话（带 agent+scope）→ 发送 → 进会话屏。与主首页同一条通路，零第二套实现。 */
+const devopsSessions = new WeakMap();
 export async function submitDevopsHome(el, ctx) {
   const ta = el.querySelector('[data-dv-text]');
   const btn = el.querySelector('[data-dv-send]');
   const text = String((ta && ta.value) || '').trim();
   const f = chatFaces();
   const upload = typeof f?.sendFiles === 'function' ? attachmentSubmission(el, text) : null;
-  if ((!text && !upload) || btn?.disabled) return false;
+  if ((!text && !upload) || btn?.hasAttribute?.('aria-busy') || ctx.signal?.aborted) return false;
   if (!f || typeof f.create !== 'function' || typeof f.send !== 'function') {
     note(el, tr('对话通路未注入，消息未发送'));
     return false;
   }
-  if (btn) btn.disabled = true;
+  if (btn) { btn.disabled = true; btn.setAttribute?.('aria-busy', 'true'); }
   lockAttachmentComposer(el, true);
-  note(el, tr('正在创建 devops 会话…'));
-  let sid = upload?.sessionId || '';
+  let sid = upload?.sessionId || devopsSessions.get(ta) || '';
+  if (!sid) note(el, tr('正在创建 devops 会话…'));
   let crStatus = 0;
   if (!sid) {
     try {
@@ -223,12 +224,14 @@ export async function submitDevopsHome(el, ctx) {
       if (crStatus === 200 && cr.data && cr.data.sessionId) sid = String(cr.data.sessionId);
     } catch { /* 下方显式失败形态 */ }
   }
+  if (ctx.signal?.aborted) return false;
   if (!sid) {
-    if (btn) btn.disabled = false;
+    if (btn) { btn.removeAttribute?.('aria-busy'); btn.disabled = !ta?.value?.trim() && !upload; }
     lockAttachmentComposer(el, false);
     note(el, tr('新会话创建失败') + '（' + (crStatus || '—') + '）');
     return false;
   }
+  if (ta) devopsSessions.set(ta, sid);
   if (upload) upload.sessionId = sid;
   note(el, tr('正在发送…'));
   let r;
@@ -237,14 +240,17 @@ export async function submitDevopsHome(el, ctx) {
   } catch (e) {
     r = { status: 0, data: { error: String((e && e.message) || e) } };
   }
-  if (r && r.status === 200) {
+  const accepted = r?.status === 200 || (r?.status === 202 && !!r.data?.accepted && !!r.data.requestId);
+  if (ctx.signal?.aborted) return accepted;
+  if (accepted) {
+    if (ta) devopsSessions.delete(ta);
     lockAttachmentComposer(el, false, upload);
     if (ta) ta.value = '';
     note(el, tr('已送达，正在打开会话…'));
     if (!ctx.signal?.aborted) ctx.go(sessionRoute(sid));
     return true;
   }
-  if (btn) btn.disabled = false;
+  if (btn) { btn.removeAttribute?.('aria-busy'); btn.disabled = !ta?.value?.trim() && !upload; }
   lockAttachmentComposer(el, false);
   note(el, tr('发送失败') + '（' + String((r && r.status) || 0) +
     ((r && r.data && r.data.error) ? ' · ' + String(r.data.error) : '') + '）');
@@ -256,10 +262,16 @@ export function bindComposer(el, ctx) {
   const ta = el.querySelector && el.querySelector('[data-dv-text]');
   const btn = el.querySelector && el.querySelector('[data-dv-send]');
   if (!ta || !btn) return;
+  const sync = () => {
+    btn.disabled = btn.hasAttribute?.('aria-busy') || (!ta.value.trim() && !canSendFiles(el));
+  };
   mountFileComposer(el, ta, {
+    changed: sync,
     enabled: () => typeof chatFaces()?.sendFiles === 'function',
     dropTarget: el.querySelector('[data-dv-box]'),
   });
+  sync();
+  ta.addEventListener('input', sync);
   ta.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229) { ev.preventDefault(); submitDevopsHome(el, ctx); }
   });
@@ -268,6 +280,7 @@ export function bindComposer(el, ctx) {
     const b = ev.target.closest && ev.target.closest('[data-dv-sample]');
     if (!b || !el.contains(b)) return;
     ta.value = String(b.getAttribute('data-dv-sample') || '');
+    sync();
     ta.focus();
   });
 }
@@ -300,6 +313,13 @@ async function request(ctx, path) {
 export async function render(el, ctx) {
   el.innerHTML = shellHtml();
   const home = el.querySelector('.dv-home');
+  const metrics = home.querySelector('[data-devops-tab="metrics/workflows"]');
+  const prefetch = () => {
+    if (!ctx.signal?.aborted) void import('./workflow-metrics.js')
+      .then(mod => mod.warmMetrics(ctx.api)).catch(() => {});
+  };
+  metrics?.addEventListener('pointerenter', prefetch, { once: true });
+  metrics?.addEventListener('focus', prefetch, { once: true });
   const [host, summary, runs, events, version, workflows] = await Promise.all([
     'v1/host-metrics', RUNS_SUMMARY_URL, RUNS_WINDOW_URL, ERROR_EVENTS_URL, 'v1/version', 'v1/workflows',
   ].map((path) => request(ctx, path)));
