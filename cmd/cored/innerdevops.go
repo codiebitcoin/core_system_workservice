@@ -107,6 +107,7 @@ func runInnerDevOpsMonitor(ctx context.Context, sch *scheme.Scheme, bus *eventbu
 // Repository URLs arrive over the worker's private stdin. Keep the runtime
 // Scheme's references intact so the deployment declaration contains no URLs.
 func innerDevOpsWorkerRuntime(runtime map[string]any, secrets secretResolver) map[string]any {
+	runtime = streamRules(runtime)
 	monitor, _ := runtime["monitor"].(map[string]any)
 	refs, _ := monitor["repositoryRefs"].(map[string]any)
 	if len(refs) == 0 || secrets == nil {

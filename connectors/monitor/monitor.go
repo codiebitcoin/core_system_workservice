@@ -15,6 +15,7 @@ import (
 var script string
 
 type Finding struct {
+	ObservedAt  string `json:"observedAt,omitempty"`
 	Environment string `json:"environment"`
 	Namespace   string `json:"namespace"`
 	Service     string `json:"service"`
