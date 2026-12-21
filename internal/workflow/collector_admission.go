@@ -68,26 +68,18 @@ func (h *TriggerHub) ReconcileCollector(event, ticket, involved, route string, n
 	if now.Sub(rec.ReceivedAt) < runs.governance().RunRateWindow {
 		return StartOutcome{Reason: StartReasonCooldown}
 	}
-	rows, err := runs.opts.Store.ListRunsQuery(runtimestore.RunQuery{Q: event, Slim: true, Limit: 1})
+	archive, ok := runs.opts.Store.(interface {
+		CollectorRun(string, string, string) (int64, error)
+	})
+	if !ok {
+		return StartOutcome{Reason: "unsupported-collector-receipts"}
+	}
+	id, err := archive.CollectorRun(event, rec.Exec.Target, rec.DedupKey)
 	if err != nil {
 		return StartOutcome{Reason: "admission-store-unavailable"}
 	}
-	if len(rows) > 0 {
-		if rows[0].EventID != event {
-			return StartOutcome{Reason: "ambiguous-run"}
-		}
-		return StartOutcome{RunID: rows[0].Run, Reason: StartReasonDedup}
-	}
-	// A prior publication with a different ID can still own this dedup key.
-	prior, err := runs.opts.Store.ListRunsQuery(runtimestore.RunQuery{Workflow: rec.Exec.Target, Q: rec.DedupKey, Slim: true, Limit: 1})
-	if err != nil {
-		return StartOutcome{Reason: "admission-store-unavailable"}
-	}
-	if len(prior) > 0 {
-		if prior[0].DedupKey != rec.DedupKey {
-			return StartOutcome{Reason: "ambiguous-run"}
-		}
-		return StartOutcome{RunID: prior[0].Run, Reason: StartReasonDedup}
+	if id > 0 {
+		return StartOutcome{RunID: id, Reason: StartReasonDedup}
 	}
 	rec.ReceivedAt = now.UTC()
 	out := runs.StartRunOutcome(rec, d.Exec)
