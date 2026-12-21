@@ -105,6 +105,19 @@ func (r *RunLog) nodeExecuteSignal(run int64, workflowName string, attempt *RunR
 		for _, artifact := range artifacts {
 			recordArtifactOnRun(rg, artifact)
 		}
+		// An explicit unsupported receipt without a declared handler is terminal.
+		// Do not hang waiting for a retry or follow the default success edge.
+		if ok && decision == "unsupported" {
+			if _, declared := stepByTable(rg.Transitions, rg.Phase, decision); !declared {
+				histAppend(rg, rg.Phase, rg.Phase, decision)
+				rg.History[len(rg.History)-1].Note = note
+				rg.Status, rg.SuspendWhy = RunFailed, ""
+				if r.opts.Store != nil {
+					persistAppend("unsupported node execution", r.opts.Store.AppendRun(runToRow(*rg)))
+				}
+				return
+			}
+		}
 		if node, found := nodeExecuteNodeOf(rg.Nodes, rg.Phase); ok && found && (requiresNodeExecution(node) || decision == "dependency-missing") {
 			edge := decision
 			if edge == "" {

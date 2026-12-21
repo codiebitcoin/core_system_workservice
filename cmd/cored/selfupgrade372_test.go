@@ -10,7 +10,7 @@
 //	⑥ on + 全条件满足=派发成功（独立进程落地 + run history 留痕行 on=self-upgrade-dispatch）；
 //	⑦ 触发面 A 判据：run 关联 commit 触碰运行时面才派发（deployKindForRunCommit 同源）、
 //	   纯仓内产物不派发
-//	⑧ 版本判据：selfUpgradeBehind372——旧 bin unknown=落后、同 commit=不落后、短 sha 前缀
+//	⑧ 版本判据：selfUpgradeBehind372——旧 bin unknown=无法判断、同 commit=不落后、短 sha 前缀
 //	   命中=不落后、二进制缺席=不可判；
 //	⑨ 结果对账：selfUpgradeResult372 读 tab 分隔结果文件（verdict 分流）。
 package main
@@ -250,7 +250,7 @@ func Test372TriggerAOnlyRuntimeFace(t *testing.T) {
 func Test372BehindMatrix(t *testing.T) {
 	dir := t.TempDir()
 	mk := func(commit string) string {
-		p := filepath.Join(dir, "bin-"+commit[:6])
+		p := filepath.Join(dir, "bin-"+commit[:min(len(commit),6)])
 		body := "#!/bin/bash\n"
 		if commit == "noversion" {
 			body += "echo unknown-cmd\n"
@@ -270,9 +270,11 @@ func Test372BehindMatrix(t *testing.T) {
 	if behind, checked := selfUpgradeBehind372(mk("d3289bf"), "d3289bf73e8dd806f8173692b934ca11abddd7a4"); !checked || behind {
 		t.Fatalf("短 sha 前缀命中判落后（behind=%v checked=%v）", behind, checked)
 	}
-	// 旧 bin 无 version=unknown=诚实落后
-	if behind, checked := selfUpgradeBehind372(mk("noversion"), "d3289bf73e8dd806f8173692b934ca11abddd7a4"); !checked || !behind {
-		t.Fatalf("unknown 未判落后（behind=%v checked=%v）", behind, checked)
+	// 缺少可靠版本不能触发升级，亦不能报已对齐。
+	for _, id := range []string{"noversion", "unknown", "d32", "not-a-hash"} {
+		if behind, checked := selfUpgradeBehind372(mk(id), "d3289bf73e8dd806f8173692b934ca11abddd7a4"); checked || behind {
+			t.Fatalf("invalid commit %q was considered comparable", id)
+		}
 	}
 	// 二进制缺席=不可判
 	if behind, checked := selfUpgradeBehind372(filepath.Join(dir, "absent"), "d3289bf73e8dd806f8173692b934ca11abddd7a4"); checked {

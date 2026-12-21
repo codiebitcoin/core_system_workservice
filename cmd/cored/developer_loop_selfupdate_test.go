@@ -4,9 +4,9 @@
 // 表），共享判定器 judgeDeveloperLoop 缺 self-update 分支——timer run 永落缺省 close，
 // close 边查表不中 → 「NodeExecute 未声明回执对应的迁移: close」挂死。本测锚定：
 //
-//  1. params.kind=self-update 分支真实产出 upgrade|current|close（词形与文档/对象声明
+//  1. params.kind=self-update 分支真实产出 upgrade|current|unsupported（词形与文档/对象声明
 //     对齐），不再落「无修复计划」缺省 close；
-//  2. 判据词形：behind=upgrade / aligned=current / 基线不可读=close 留因；
+//  2. 判据词形：behind=upgrade / aligned=current / 基线不可读=unsupported 留因；
 //  3. shared 读面 opsSelfUpgradeState：节点 params repo/bin 覆写优先（声明值优先）；
 //  4. opsSelfUpgradeState 与 selfUpgradeProbe372 缺省探针同源（零旁路声明面）。
 package main
@@ -88,9 +88,9 @@ func TestSelfUpdateJudgeBranches(t *testing.T) {
 	}{
 		{"behind=upgrade", selfUpgradeProbeState{Repo: "r", Bin: "b", Target: "e24eaa5fffffffffffffffffffffffffffffffff", Behind: true, Checked: true}, "upgrade"},
 		{"aligned=current", selfUpgradeProbeState{Repo: "r", Bin: "b", Target: "e24eaa5fffffffffffffffffffffffffffffffff", Behind: false, Checked: true}, "current"},
-		{"baseline-missing=close", selfUpgradeProbeState{Repo: "r", Bin: "b", Gap: "远端基线不可读（origin/main HEAD 解析缺席）——缺席不升级"}, "close"},
-		{"binary-missing=close", selfUpgradeProbeState{Target: "e24eaa5"}, "close"},
-		{"repo-missing=close", selfUpgradeProbeState{Bin: "b", Gap: "repo 缺席"}, "close"},
+		{"baseline-missing=unsupported", selfUpgradeProbeState{Repo: "r", Bin: "b", Gap: "远端基线不可读（origin/main HEAD 解析缺席）——缺席不升级"}, "unsupported"},
+		{"binary-missing=unsupported", selfUpgradeProbeState{Target: "e24eaa5"}, "unsupported"},
+		{"repo-missing=unsupported", selfUpgradeProbeState{Bin: "b", Gap: "repo 缺席"}, "unsupported"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

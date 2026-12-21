@@ -69,19 +69,19 @@ func judgeSelfUpdateBody(params map[string]any) json.RawMessage {
 	result := map[string]any{"repo": state.Repo, "bin": state.Bin, "target": state.Target}
 	switch {
 	case state.Target != "" && !state.Checked:
-		decision, basis = "close", "无法核对本机版本，未执行升级"
+		decision, basis = "unsupported", "不支持自动升级，本机版本无法核实"
 	case state.Target != "" && state.Behind:
 		decision, basis = "upgrade", "线上二进制落后远端基线（target="+shortSha(state.Target)+"）"
 	case state.Target != "":
 		decision, basis = "current", "版本已对齐（target="+shortSha(state.Target)+"）"
 	default:
-		// 基线不可读/检出缺席=诚实关闭（缺席不升级——零副作用收尾，因随留痕可见）。
-		decision, basis = "close", "self-update 判定缺席："+state.Gap
+		decision, basis = "unsupported", "不支持自动升级，无法核对仓库基线。"+state.Gap
 	}
+	result["checked"] = state.Checked && state.Target != ""
 	result["reason"] = basis
 	out, err := json.Marshal(map[string]any{"decision": decision, "reason": basis, "result": result})
 	if err != nil {
-		return json.RawMessage(`{"decision":"close","reason":"self-update 判定输出编码失败","result":{}}`)
+		return json.RawMessage(`{"decision":"unsupported","reason":"self-update 判定输出编码失败","result":{}}`)
 	}
 	return out
 }
