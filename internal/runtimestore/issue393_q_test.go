@@ -80,3 +80,28 @@ func TestListRunsQueryQWorkflowName(t *testing.T) {
 		}
 	}
 }
+
+func TestListRunsExactInvolved(t *testing.T) {
+	for _, drv := range []string{"sqlite", "memory"} {
+		s, err := Open(drv, filepath.Join(t.TempDir(), "rt.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.Close()
+		const key = "Task/global/one_%"
+		for i, other := range []string{key + "2", "Task/global/one-x", key} {
+			if err := s.AppendRun(RunRow{Run: int64(i + 1), Workflow: "task", Title: key, Involved: other,
+				PhasesJSON: "large", VerifyJSON: "large", SpecJSON: "spec", HistoryJSON: "history"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		metrics, err := s.ListRunsQuery(RunQuery{MetricsOnly: true, SkipFrom: 2, SkipThrough: 2})
+		if err != nil || len(metrics) != 2 || metrics[0].Run != 1 || metrics[1].Run != 3 || metrics[0].PhasesJSON != "" || metrics[0].VerifyJSON != "" || metrics[0].SpecJSON != "spec" || metrics[0].HistoryJSON != "history" {
+			t.Fatalf("%s: metrics projection %v %v", drv, metrics, err)
+		}
+		rows, err := s.ListRunsQuery(RunQuery{Involved: key, Limit: 1, Slim: true})
+		if err != nil || len(rows) != 1 || rows[0].Run != 3 {
+			t.Fatalf("%s: got %v, %v", drv, rows, err)
+		}
+	}
+}

@@ -122,3 +122,85 @@ test('Apply includes all files beyond the activity feed preview and merges repea
   const items = Array.from({length:27}, (_,i) => ({repo:'demo',path:i%26+'.md',draft:{present:true}}));
   assert.equal(applyModelOf({items},'demo').files.length, 26);
 });
+
+test('Task selection joins a single preview, starts events immediately and never reuses it on refresh', async () => {
+  const { prepareTaskRead, loadTaskDetail } = await import('../src/screens/task-reads.js');
+  let finish;
+  const paths = [];
+  const api = {
+    request(path) {
+      paths.push(path);
+      return new Promise(resolve => { finish = resolve; });
+    },
+    async events(limit, params) { paths.push(params.involved); return { ok: true }; },
+  };
+  const id = 'global/task 1';
+  prepareTaskRead(api, id);
+  prepareTaskRead(api, id);
+  const { detail, events } = loadTaskDetail(api, id);
+  assert.deepEqual(paths, ['v1/tasks/global/task%201', 'Task/global/task 1']);
+  assert.equal((await events).ok, true);
+  finish({ ok: true, data: { name: 'task 1' } });
+  assert.equal((await detail).data.name, 'task 1');
+  const refresh = loadTaskDetail(api, id);
+  assert.equal(paths.length, 4);
+  finish({ ok: false, status: 404 });
+  assert.equal((await refresh.detail).status, 404);
+});
+
+test('Failed or mismatched task previews do not hide the requested task', async () => {
+  const { prepareTaskRead, loadTaskDetail } = await import('../src/screens/task-reads.js');
+  const paths = [];
+  const api = { async request(path) { paths.push(path); return { ok: paths.length !== 1, data: path }; } };
+  prepareTaskRead(api, 'global/a');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal((await loadTaskDetail(api, 'global/a').detail).ok, true);
+  prepareTaskRead(api, 'global/a');
+  assert.equal((await loadTaskDetail(api, 'global/b').detail).data, 'v1/tasks/global/b');
+});
+
+async function approvalPreview(name, face) {
+  const { hydrateApprovalDetail } = await import('../src/screens/approvals.js');
+  const draft = { kind: 'DesignDoc', name, scope: 'global', reasonRef: 'chat:sc-source' };
+  const body = '<script>unsafe</script>\n' + 'body\n'.repeat(40) + 'draft end';
+  const reads = [];
+  const api = {
+    async draft(...args) { reads.push(args); return { ok: true, data: { ...draft, updatedAt: 'v1', content: body } }; },
+    async designDoc(...args) { reads.push(args); return face; },
+    async object() { return { ok: false }; },
+  };
+  const button = { disabled:true };
+  const box = { innerHTML:'', querySelector: () => ({ addEventListener() {} }) };
+  const root = {
+    querySelectorAll: () => [],
+    querySelector: selector => selector.startsWith('[data-apdiff') ? box : selector.startsWith('[data-ap-approve') ? button : null,
+  };
+  hydrateApprovalDetail({api}, {kind:'draft', draft}, root);
+  await new Promise(resolve => setImmediate(resolve));
+  return { button, html: box.innerHTML, reads };
+}
+
+test('Unbound chat designs show the complete draft and source without guessing a file', async () => {
+  const { button, html, reads } = await approvalPreview('topic');
+  assert.deepEqual(reads, [['DesignDoc', 'topic', 'global']]);
+  assert.match(html, /session\/sc-source/);
+  assert.match(html, /draft end/);
+  assert.doesNotMatch(html, /<script>|批准即创建/);
+  assert.equal(button.disabled, true);
+});
+
+test('Design review requires readable original and stable versions, with complete text beyond diff preview', async () => {
+  const valid = { sha:'rev', content:'old\n'.repeat(40) + 'original end' };
+  const view = await approvalPreview('rules/a.md', {ok:true, data:valid});
+  assert.deepEqual(view.reads[1], ['global','rules/a.md']);
+  assert.match(view.html, /original end/);
+  assert.match(view.html, /draft end/);
+  assert.doesNotMatch(view.html, /<script>/);
+  assert.equal(view.button.disabled, false);
+  for (const face of [{ok:false,status:403}, {ok:false,status:404}, {ok:true,data:{sha:'rev'}},
+    {ok:true,data:{content:'old'}}, {ok:true,data:{...valid,readOnly:true}}]) {
+    const blocked = await approvalPreview('rules/a.md', face);
+    assert.equal(blocked.button.disabled, true);
+    assert.match(blocked.html, /draft end/);
+  }
+});

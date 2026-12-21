@@ -4,9 +4,9 @@ import { composerButton, suggestionButton } from '../ui/kit.js';
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
 import { FIO_HI, FIO_QUESTIONS } from '../core/fio-intro.js';
-import { loadYaml } from '../render/md.js';
+import { load as loadYaml } from 'js-yaml';
 import { chatFaces } from '../core/core-faces.js';
-import { isTerminalRun } from './workflow-parts.js';
+import { isTerminalRunStatus as isTerminalRun } from './run-identity.js';
 /* T-UI-01：待审数=GET /v1/inbox 单源（与侧栏徽标/总览 KPI 同一响应同一函数）。 */
 import { pendingCountOf } from '../core/pending-counts.js';
 
@@ -44,7 +44,7 @@ export function homeInfoBarHtml(counts) {
  * 对象缺席 / 非字符串数组 / 解析失败=内置缺省三问兜底。 */
 export function defaultTasksOf(content) {
   try {
-    const doc = loadYaml(content);
+    const doc = loadYaml(String(content ?? ''), { json: true });
     const spec = (doc && typeof doc === 'object' && doc.spec && typeof doc.spec === 'object') ? doc.spec : null;
     const raw = spec && spec.defaultTasks;
     if (Array.isArray(raw)) {

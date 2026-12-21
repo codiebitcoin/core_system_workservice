@@ -6,6 +6,7 @@ package workflow
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -165,5 +166,25 @@ func Test354MetricsSidecarRoundTrip(t *testing.T) {
 	}
 	if m.Tokens.TotalTokens != 560 || m.Relevance.Injected != 6 {
 		t.Fatalf("侧车回读失配: %+v", m)
+	}
+}
+
+func TestMetricRunProjection(t *testing.T) {
+	now := time.Now().UTC()
+	r := metricRunFixture(now)
+	r.WorkflowScope, r.Title = "demo", "nightly"
+	r.LLMSnapshots[0].Prompt = "input text"
+	r.LLMSnapshots[0].Response = "output text"
+	r.LLMSnapshots = append(r.LLMSnapshots, LLMSnapshot{Model: "old", Tokens: map[string]any{"totalTokens": 123}})
+	for _, status := range []string{RunConverged, RunRunning, RunSuspended} {
+		r.Status = status
+		row := runToRow(r)
+		got := MetricRunFromRow(row)
+		if got.Title != r.Title || got.WorkflowScope != r.WorkflowScope || got.LLMSnapshots[0].Prompt != "" || got.LLMSnapshots[0].Response != "" {
+			t.Fatal("wrong list metadata or retained chat content")
+		}
+		if !reflect.DeepEqual(BuildRunMetrics(got, now), BuildRunMetrics(runFromRow(row), now)) {
+			t.Fatalf("metrics changed after projection (%s)", status)
+		}
 	}
 }

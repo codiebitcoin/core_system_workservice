@@ -237,7 +237,7 @@ export function sessionLogRefsHtml(model) {
 
   const legacyNote = m.hasStructuredRefs
     ? ''
-    : '<div class="small faint mt-2">' + esc(tr('旧版写入未写入 spec.refs——当前仅展示结构化元数据字段。')) + '</div>';
+    : '<div class="small faint mt-2">' + esc(tr('旧版记录未保存 spec.refs，仅显示已有信息。')) + '</div>';
 
   return '<section class="card sesslog-refs-card" data-sesslog-refs>' +
     '<div class="card-h"><span class="h-title">' + esc(tr('相关资料')) + '</span></div>' +

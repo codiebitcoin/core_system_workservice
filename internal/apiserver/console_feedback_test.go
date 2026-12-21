@@ -3,11 +3,13 @@ package apiserver
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/metricsinfo"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
@@ -60,9 +62,9 @@ type consoleQueryStore struct {
 func (s *consoleQueryStore) ListRunsQuery(q runtimestore.RunQuery) ([]runtimestore.RunRow, error) {
 	s.q = q
 	return []runtimestore.RunRow{
-		{Run: 1, Workflow: "persisted", Involved: q.Q},
-		{Run: 2, Workflow: "partial", Involved: q.Q + "2"},
-		{Run: 3, Workflow: "stale", Involved: q.Q},
+		{Run: 1, Workflow: "persisted", Involved: q.Involved},
+		{Run: 2, Workflow: "partial", Involved: q.Involved + "2"},
+		{Run: 3, Workflow: "stale", Involved: q.Involved},
 	}, nil
 }
 func TestConsoleRelatedRunsExact(t *testing.T) {
@@ -73,7 +75,7 @@ func TestConsoleRelatedRunsExact(t *testing.T) {
 		{Run: 4, Workflow: "hot", Involved: key},
 	}}}
 	got := relatedRunsFor(&deps{runs: hot, o: &options{runStore: store}}, key)
-	if store.q.Q != key || !store.q.Slim || got.Total != 2 || len(got.Items) != 2 || got.Items[0].Run != 4 || got.Items[1].Run != 1 {
+	if store.q.Q != "" || store.q.Involved != key || !store.q.Slim || got.Total != 2 || len(got.Items) != 2 || got.Items[0].Run != 4 || got.Items[1].Run != 1 {
 		t.Fatalf("query %+v, rows %+v", store.q, got)
 	}
 }
@@ -96,7 +98,11 @@ func TestConsoleMetricDecodeOrderAndHistory(t *testing.T) {
 			t.Fatalf("size=%d", len(got))
 		}
 		for i, row := range rows {
-			if !reflect.DeepEqual(got[i], workflow.RunRecordFromRow(row)) {
+			full := workflow.RunRecordFromRow(row)
+			now := time.Unix(1800000000, 0)
+			if got[i].Run != full.Run || metricRunScope(got[i]) != metricRunScope(full) ||
+				!reflect.DeepEqual(got[i].History, full.History) ||
+				!reflect.DeepEqual(workflow.BuildRunMetrics(got[i], now), workflow.BuildRunMetrics(full, now)) {
 				t.Fatalf("different record at %d/%d", i, n)
 			}
 		}
@@ -105,10 +111,20 @@ func TestConsoleMetricDecodeOrderAndHistory(t *testing.T) {
 
 func BenchmarkConsoleMetricDecode(b *testing.B) {
 	rows := consoleMetricRows(1000)
+	for i := range rows {
+		rows[i].SpecJSON = fmt.Sprintf("{\"workflowScope\":\"test\",\"llmSnapshots\":\"[{},{}]\",\"traceNodes\":%q}", "[{\"name\":\""+strings.Repeat("x", 4096)+"\"}]")
+	}
 	b.Run("serial", func(b *testing.B) {
 		for b.Loop() {
 			for _, r := range rows {
 				workflow.RunRecordFromRow(r)
+			}
+		}
+	})
+	b.Run("projection", func(b *testing.B) {
+		for b.Loop() {
+			for _, r := range rows {
+				workflow.MetricRunFromRow(r)
 			}
 		}
 	})

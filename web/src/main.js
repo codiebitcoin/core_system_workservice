@@ -10,8 +10,6 @@ import '../styles/base.css';
 import './library/bootstrap.scss';
 import './library/theme.css';
 import '../styles/components.css';
-import '../styles/screens.css';
-import '../styles/chat.css';
 import '@xterm/xterm/css/xterm.css';
 import '../styles/agent-terminal.css';
 import '../styles/home.css';
@@ -42,7 +40,7 @@ import { BRAND } from './core/brand.js';
 import { ATTENTION_OBJECT_ROUTE, objectBrowseRoute, tagRoute } from './core/object-browse-route.js';
 import { SETTINGS_SECTIONS, settingsSectionOf } from './core/settings-sections.js';
 import { parseAgentTerminalLocation } from './core/agent-terminal-route.js';
-import { wireChatEditEntry } from './screens/settings-scheme-view.js';
+import { wireChatEditEntry } from './core/chat-edit-entry.js';
 import { versionInfo, normalizeVersionPayload, mergeVersion, versionDrift, versionLabel, fullVersionString } from './core/build-version.js';
 
 async function loadStyledScreen(screen, stylesheet) {
@@ -770,6 +768,13 @@ export function mount(root, opts = {}) {
   const shellWindow = opts.window || root.ownerDocument?.defaultView;
   shellWindow?.addEventListener?.('hashchange', () => setMobileNav(false));
   shellWindow?.matchMedia?.('(max-width: 900px)')?.addEventListener?.('change', () => setMobileNav(false));
+  const menu = root.querySelector('[data-workbench-menu]');
+  const prepareMetrics = ev => {
+    if (shellWindow?.navigator?.connection?.saveData || !ev.target.closest('[data-level="devops"]')) return;
+    void import('./screens/workflow-metrics.js').then(m => m.warmMetrics(api)).catch(() => {});
+  };
+  menu?.addEventListener('pointerover', prepareMetrics);
+  menu?.addEventListener('focusin', prepareMetrics);
   paintSideCollapsed(root); // #116：首帧套用记忆的左栏收起态（刷新不回弹）
   void bootstrapAuth(root, ctx); // #254：SSO 配置 + 登录态注水（401=未登录形态）
   void hydrateBuildVersion(root); // #158：底角版本先构建注入、再运行期回读

@@ -6,15 +6,20 @@
  * 屏文件被其它 agent 占用，本测试只锚数据面，不修改任何 screens。 */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
+import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { loadAll } from 'js-yaml'
 import { loadYaml } from '../src/render/md.js'
 import { docRoute } from '../src/render/chips.js'
 import { createApi } from '../src/core/api.js'
 
-const D_RULE = new URL('../../../../core_system/systems/builtin/developer-system/', import.meta.url)
-const I_WF = new URL('../../../core_system_instance/examples/workflows/', import.meta.url)
+// Both sibling checkouts and nested worktrees are used in CI.
+const workspace = ['../../../', '../../../../'].map(path => new URL(path, import.meta.url))
+  .find(url => existsSync(new URL('core_system/core/scheme.yaml', url)) &&
+    existsSync(new URL('core_system_instance/examples/workflows/', url)))
+assert.ok(workspace, '需要同一工作区下的 core_system 和 core_system_instance')
+const D_RULE = new URL('core_system/systems/builtin/developer-system/', workspace)
+const I_WF = new URL('core_system_instance/examples/workflows/', workspace)
 const read = (u) => readFileSync(fileURLToPath(u), 'utf8')
 const RULES = read(new URL('verify-vlm-frontend.md', D_RULE))
 const REPORT = read(new URL('verify-vlm-report.md', D_RULE))
@@ -82,7 +87,7 @@ test('#69 AcceptanceDoc runtime 形态：不入 doc-apply/核心循环/发布导
   assert.ok(!WF.spec.entryPoints.some((e) => (e.docTypes || []).includes('AcceptanceDoc')), '不进 doc-apply 入口')
   assert.ok(!WF.spec.regression.reports.includes('AcceptanceDoc'), '不占常规 reports')
   assert.ok(!WF.spec.regression.postActions.some((a) => a.targetDocType === 'AcceptanceDoc'), '不进核心循环 postActions')
-  const scheme = read(new URL('../../../../core_system/core/scheme.yaml', import.meta.url))
+  const scheme = read(new URL('core_system/core/scheme.yaml', workspace))
   const registered = /(?:kind|name):\s*AcceptanceDoc\b/.test(scheme)
   if (!registered) {
     assert.ok(/全局禁改|待主 agent|未在该文件注册/.test(RULES + REPORT), '未注册时规则文档显式标注禁改/待注册（不谎报已生效）')
@@ -90,7 +95,7 @@ test('#69 AcceptanceDoc runtime 形态：不入 doc-apply/核心循环/发布导
 })
 
 test('#69 全配校验：新增规则侧车 + I/workflows 与 D/builtin 下全部 YAML 可解析', () => {
-  for (const dir of [I_WF, new URL('../../../../core_system/systems/builtin/developer-system/', import.meta.url)]) {
+  for (const dir of [I_WF, D_RULE]) {
     for (const f of readdirSync(fileURLToPath(dir)).filter((n) => n.endsWith('.yaml'))) {
       assert.ok(loadAll(read(new URL(f, dir))).length >= 1, f + ' YAML 可解析')
     }

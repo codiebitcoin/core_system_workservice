@@ -316,8 +316,10 @@ export async function render(el, ctx) {
   const metrics = home.querySelector('[data-devops-tab="metrics/workflows"]');
   const prefetch = () => {
     if (!ctx.signal?.aborted) void import('./workflow-metrics.js')
-      .then(mod => mod.warmMetrics(ctx.api)).catch(() => {});
+      .then(mod => { if (!ctx.signal?.aborted) mod.warmMetrics(ctx.api); }).catch(() => {});
   };
+  // Start the default 7-day read on entry. A click joins this request, even on touch.
+  if (metrics && !globalThis.navigator?.connection?.saveData) prefetch();
   metrics?.addEventListener('pointerenter', prefetch, { once: true });
   metrics?.addEventListener('focus', prefetch, { once: true });
   const [host, summary, runs, events, version, workflows] = await Promise.all([

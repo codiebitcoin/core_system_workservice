@@ -98,7 +98,7 @@ export function writeCapOf(res, hasCredential = false) {
       ? { state: 'readonly', reason: '凭据在账仍被拒（401）——token 权限不足或只读会话，非未登录' }
       : { state: 'readonly', reason: '会话未登录（401）——只读浏览，无判定写权' };
   }
-  if (s === 0) return { state: 'unknown', reason: '写权探针未达（网络）——按钮保留，判定失败形态可见' };
+  if (s === 0) return { state: 'unknown', reason: '网络异常，暂时无法核对写入权限' };
   return { state: 'ok', reason: '' };
 }
 
@@ -247,13 +247,13 @@ export function apRowHtml(it, selected = false) {
   if (!it) return '';
   const age = apAgeOf(it);
   const summary = approvalSummary(it);
-  // #462：路径形态不合的坏草稿在待审行即标注，不再让用户批准后才见裸错误。
+  // #462：路径格式不正确的坏草稿在待审行即标注，不再让用户批准后才见裸错误。
   const badPath = it.kind === 'draft' && draftPathWordFormBad(it.draft);
   return '<button type="button" class="ap-row' + (selected ? ' active' : '') + '" data-ap-sel="' + esc(it.key) + '"' +
     (selected ? ' aria-current="true"' : '') + '>' +
     '<span class="ap-row-title">' + esc(trunc(summary.title, 48)) + '</span>' +
     '<span class="ap-row-meta">' + chip(summary.label, 'mute') +
-    (badPath ? chip(tr('路径形态不合'), 'warn') : '') +
+    (badPath ? chip(tr('路径格式不正确'), 'warn') : '') +
     (age ? '<span class="ap-row-age small faint">' + esc(age) + '</span>' : '') + '</span></button>';
 }
 
@@ -340,7 +340,7 @@ export function runDocsSectionHtml(info, key) {
   return head.join(' <span class="faint">·</span> ') +
     '<div class="kit-divided" data-ap-docs="' + esc(key) + '">' +
     (hasDrafts
-      ? '<div class="small faint">' + esc(tr('待批文稿全文注水中…')) + '</div>'
+      ? '<div class="small faint">' + esc(tr('正在读取待审批的草稿…')) + '</div>'
       : '<div class="small faint">' + esc(tr('本 run 无待批草稿（已更新文档点上方 chip 展开链接）——判定依据见下方判决文档。')) + '</div>') +
     '</div>';
 }
@@ -359,7 +359,7 @@ export async function openDraftFullModal(ctx, d) {
   try {
     const r = ctx && ctx.api && typeof ctx.api.draft === 'function' ? await ctx.api.draft(kind, name, scope) : null;
     if (isDeadDraftResult(r)) {
-      bodyHtml = '<div class="small faint">' + esc(tr('草稿已隔离（apply/弃稿后残留）——不作审批依据。')) + '</div>';
+      bodyHtml = '<div class="small faint">' + esc(tr('这份草稿已处理或删除，不能用于审批。')) + '</div>';
     } else if (r && r.ok && r.data && typeof r.data.content === 'string' && r.data.content.trim()) {
       bodyHtml = '<div class="ap-doc-body kx-border-1px-solid-var-border kx-border-radius-6px kx-padding-8px">' +
         renderMarkdown(r.data.content) + '</div>';
@@ -425,7 +425,7 @@ export async function hydrateRunDocs(ctx, key, info, root = document) {
     try {
       const r = await ctx.api.draft(d.kind, d.name, scope);
       if (isDeadDraftResult(r)) {
-        bodyHtml = '<div class="small faint">' + esc(tr('草稿已隔离（apply/弃稿后残留）——不作审批依据。')) + '</div>';
+        bodyHtml = '<div class="small faint">' + esc(tr('这份草稿已处理或删除，不能用于审批。')) + '</div>';
       } else if (r && r.ok && r.data && typeof r.data.content === 'string' && r.data.content.trim()) {
         bodyHtml = '<div class="ap-doc-body kx-max-height-420px kx-overflow-auto kx-border-1px-solid-var-border kx-border-radius-6px kx-padding-8px kx-margin-top-6px">' +
           renderMarkdown(r.data.content) + '</div>';
@@ -589,7 +589,7 @@ export function batchBarHtml(groups) {
     if (g.items[0].kind === 'draft') {
       const docs = g.items.map(({draft}) => '<li>' + esc([draft.kind, draft.scope || 'global', draft.name].join('/')) +
         (draft.summary ? ' · ' + esc(stripHtml(draft.summary)) : '') + '</li>').join('');
-      const grant = sessionReadonly() ? '' : '<button class="btn btn-secondary sm" data-ap-doc-batch="' +
+      const grant = sessionReadonly() || g.items.some(item => item.draft.kind === 'DesignDoc') ? '' : '<button class="btn btn-secondary sm" data-ap-doc-batch="' +
         esc(members) + '">' + esc(tr('批准整组') + ' · ' + no) + '</button>';
       return '<section class="ap-batch" data-ap-doc-group><details><summary>' + esc(head) +
         ' · ' + no + ' ' + esc(tr('份文档')) + '</summary><ul>' + docs + '</ul></details>' + grant + '</section>';
@@ -977,14 +977,17 @@ export function itemHtml(ctx, it, idx, focused = false, selected = true) {
   }
   const d = it.draft;
   const scope = d.scope || 'global';
+  const route = d.kind === 'DesignDoc'
+    ? (draftPathWordFormBad(d) ? '' : 'designdoc/' + [scope, d.name].map(encodeURIComponent).join('/'))
+    : docRoute(d.kind, scope, d.name);
   return '<div class="card ap-item" data-ap-item="' + esc(apKeyOf(d)) + '"' + hl + '>' +
     '<div class="card-h">' + apTitleHtml(it, apHumanTitleOf(it)) +
     '<span class="h-right">' + chip(apKindLabelOf(it), 'mute') + ' ' + kindBadge(d.kind) +
-    (draftPathWordFormBad(d) ? chip(tr('路径形态不合'), 'warn') : '') + ' ' +
+    (draftPathWordFormBad(d) ? chip(tr('路径格式不正确'), 'warn') : '') + ' ' +
     chip(tr('来源：') + String(d.fieldManager || '—').split(':').pop() + '（' + String(d.fieldManager || '—') + '）', 'mute') + ' ' + approvalDetailLinkHtml(it) + '</span></div>' +
     '<div class="card-b">' +
-    '<div class="small faint mono"><span class="lk" data-go="' + esc(docRoute(d.kind, scope, d.name)) + '">' +
-    esc(apInternalIdOf(it)) + '</span></div>' +
+    '<div class="small faint mono">' + (route ? '<span class="lk" data-go="' + esc(route) + '">' +
+    esc(apInternalIdOf(it)) + '</span>' : esc(apInternalIdOf(it))) + '</div>' +
     // #454 规则 9：申请方（fieldManager=来源形态）→ 裁决方（当前登录主体）+ 理由/摘要原文。
     adjudicatorHtml(applicantTextOf(applicantRowOf(it))) +
     applicantLineHtml(applicantRowOf(it)) +
@@ -995,8 +998,8 @@ export function itemHtml(ctx, it, idx, focused = false, selected = true) {
     // 复议=文档 + LLM 编辑界面（对提案内容协商修改——修改-再判），不是通用编辑器。
     (sessionReadonly() ? readonlyGateHtml() :
     '<div class="dh-actions mt-25">' +
-    '<button class="' + approveCls + '" data-ap-approve="' + esc(apKeyOf(d)) + '"' +
-      (d.kind === 'DesignDoc' ? ' disabled' : '') + '>' + esc(tr('批准')) + '</button> ' +
+    (draftPathWordFormBad(d) ? '' : '<button class="' + approveCls + '" data-ap-approve="' + esc(apKeyOf(d)) + '"' +
+      (d.kind === 'DesignDoc' ? ' disabled' : '') + '>' + esc(tr('批准')) + '</button> ') +
     '<button class="btn btn-ghost sm" data-ap-ignore="' + esc(it.key) + '">' + esc(tr('忽略')) + '</button> ' +
     '<button class="btn btn-secondary sm" data-ap-revise="' + esc(it.key) + '" data-ap-revise-key="' + esc(encodeURIComponent(it.key)) + '" title="' +
     esc(tr('文档 + LLM 编辑——对提案内容协商修改后再批')) + '">' + esc(tr('复议')) + '</button>' +
@@ -1123,14 +1126,15 @@ export function clearDecisionDeadEnd(anchor) {
  * #20：稿已不存在（apply/弃稿后快照残留死稿）即出队——整卡移除，pendingItems 与 welcome
  * 计数同除名；不再挂「正文暂不可读（draft: 草稿不存在）——重进即恢复」无人能懂的死卡。 */
 async function hydrateDiff(ctx, d, root = document, onGone = null) {
+  const invalidPath = draftPathWordFormBad(d);
+  const isDesign = d.kind === 'DesignDoc';
   const stamp = typeof location !== 'undefined' ? location.hash : '';
   const [draftR, faceR] = await Promise.all([
     ctx.api.draft(d.kind, d.name, d.scope || 'global'),
-    d.kind === 'DesignDoc' && ctx.api.designDoc
-      ? ctx.api.designDoc(d.scope || 'global', d.name)
+    isDesign ? (invalidPath ? null : ctx.api.designDoc(d.scope || 'global', d.name))
       : ctx.api.object(d.kind, d.scope || 'global', d.name),
   ]);
-  if ((typeof location !== 'undefined' ? location.hash : '') !== stamp) return;
+  if (ctx.signal?.aborted || (typeof location !== 'undefined' ? location.hash : '') !== stamp) return;
   const rerender = onGone || (() => apRerender(ctx));
   if (isDeadDraftResult(draftR)) {
     dequeueDeadDraft(d);
@@ -1149,33 +1153,52 @@ async function hydrateDiff(ctx, d, root = document, onGone = null) {
   const box = root.querySelector('[data-apdiff="' + apKeyOf(d) + '"]');
   if (!box) return;
   if (!draftR.ok) {
-    box.innerHTML = tr('<div class="small faint">正文暂不可读（') + esc(String(draftR.error || draftR.status)) + tr('）——重进即恢复。</div>');
+    box.innerHTML = '<p role="alert">' + esc(tr('草稿暂不可读')) + '</p>' +
+      '<button type="button" class="btn btn-secondary sm">' + esc(tr('重试')) + '</button>';
+    box.querySelector?.('button')?.addEventListener('click', () => hydrateDiff(ctx, d, root, onGone), { once: true });
     hydrateVerdict(ctx, d, root); // 判决文档独立注水（稿消费后 diff 缺席——判决恰是此时最有用）
+    return;
+  }
+  if (invalidPath) {
+    // A chat title is not a repository path. Keep the draft visible, without
+    // inventing a matching filename or offering an unsafe create operation.
+    const session = /^chat:([\w.-]+)$/.exec(String(dr.reasonRef || d.reasonRef || ''))?.[1];
+    box.innerHTML = '<p role="status">' + esc(tr('这份草稿没有关联仓库文件，无法对比原文。需要先指定仓库和文件路径才能批准。')) + '</p>' +
+      (session ? chipGo(tr('查看来源对话'), sessionTargetOf(session), 'acc') : '') +
+      approvalText(tr('草稿全文'), working, true);
     return;
   }
   let base = tr('（对象尚未保存——批准即创建）');
   let baseNote = tr('基准=r?');
-  if (faceR.ok) {
+  if (faceR.ok && typeof faceR.data?.content === 'string') {
     const data = faceR.data && typeof faceR.data === 'object' ? faceR.data : {};
     base = data.content != null ? String(data.content) : '';
     baseNote = tr('基准=r') + (dr.baseResourceVersion != null ? dr.baseResourceVersion : (data.resourceVersion != null ? data.resourceVersion : '?'));
-  } else if (d.kind === 'DesignDoc') {
+    if (isDesign) baseNote = data.sha ? tr('原文版本') + ' ' + String(data.sha).slice(0, 12) : tr('原文版本未知');
+  } else if (isDesign) {
     box.innerHTML = '<p role="alert">' + esc(tr('原文暂不可读，无法核对差异')) + '</p>' +
       '<button type="button" class="btn btn-secondary sm">' + esc(tr('重试')) + '</button>';
-    box.innerHTML += '<pre class="pre-line">' + esc(working) + '</pre>';
+    box.innerHTML += approvalText(tr('草稿全文'), working, true);
     box.querySelector('button').addEventListener('click', () => hydrateDiff(ctx, d, root, onGone), { once: true });
     return;
   } else if (faceR.status !== 404) {
     base = tr('（当前值暂不可读：') + String(faceR.error || faceR.status) + '）';
   }
-  if (d.kind === 'DesignDoc' && faceR.ok) {
+  if (isDesign && faceR.data.sha && !faceR.data.readOnly && dr.updatedAt && working) {
     const approve = root.querySelector('[data-ap-approve="' + apKeyOf(d) + '"]');
-    if (approve) approve.disabled = false;
+    if (approve) {
+      reviewedDesign.set(approve, { repo: d.scope || 'global', path: d.name,
+        baseSha: faceR.data.sha, expectedDraftAt: dr.updatedAt });
+      approve.disabled = false;
+    }
   }
-  const stats = diffStats(diffLines(base, working));
+  const lines = diffLines(base, working);
+  const stats = diffStats(lines);
   const saveNote = draftLastSaveNoteOf(d); // #357：复议留痕回读——谁/何时改的，摘要+来源
   const updAt = d.updatedAt || d.ts || '';
-  box.innerHTML = renderDiff(diffLines(base, working), 26) +
+  box.innerHTML = renderDiff(lines, 26) +
+    (faceR.ok && typeof faceR.data?.content === 'string' ? approvalText(tr('原文全文'), base) : '') +
+    approvalText(tr('草稿全文'), working) +
     '<div class="small faint mt-1">' + esc(baseNote) + tr(' · 草稿 ') + working.length + tr('B vs 已保存值 ') + base.length + tr('B（现读，不缓存） · ') +
     '<span class="chip ok tiny">+' + stats.add + '</span> <span class="chip esc tiny">-' + stats.del + '</span></div>' +
     (saveNote ? '<div class="small faint mt-05 pre-line">' + esc(saveNote + (updAt ? tr(' · ') + String(updAt) : '')) + '</div>' : '') +
@@ -1274,12 +1297,32 @@ export function hydrateApprovalDetail(ctx, it, root = document, onGone = null) {
   }
 }
 
+function approvalText(title, text, open = false) {
+  return '<details data-approval-text' + (open ? ' open' : '') + '><summary>' + esc(title) +
+    '</summary><pre class="pre-line">' + esc(text) + '</pre></details>';
+}
+
+// Bind the reviewed file and draft versions to this card, never to another
+// document with the same display name or a newly mounted approval.
+const reviewedDesign = new WeakMap();
+function applyReviewed(ctx, d, btn, body) {
+  if (d.kind !== 'DesignDoc') return ctx.api.apply(body);
+  const review = reviewedDesign.get(btn);
+  if (!review || review.repo !== (d.scope || 'global') || review.path !== d.name) {
+    return { ok: false, status: 409 };
+  }
+  return ctx.api.request('v1/design-docs/apply', {
+    method: 'POST', body: { ...review, fromDraft: true, dryRun: !!body.dryRun,
+      fieldManager: body.fieldManager, reasonRef: body.reasonRef },
+  });
+}
+
 /** 批准（两步：dry-run 预检 → 人确认 → fromDraft 入库，fieldManager=console:approve）。 */
 async function approve(ctx, d, btn) {
   const anchor = String(d.kind) + '/' + String(d.scope || 'global') + '/' + String(d.name);
   btn.disabled = true;
   btn.textContent = tr('预检中…');
-  const dry = await ctx.api.apply({
+  const dry = await applyReviewed(ctx, d, btn, {
     kind: d.kind, scope: d.scope || 'global', name: d.name, fromDraft: true, dryRun: true,
     fieldManager: 'console:approve', reasonRef: 'console:approve-dry',
   });
@@ -1303,17 +1346,18 @@ async function approve(ctx, d, btn) {
     decision: 'approve',
     contextText: d.kind + '/' + d.name + (lastSave ? '\n' + lastSave : ''),
     body: '<div class="small faint mb-2">' + esc(tr('确认批准（Apply）') + d.kind + '/' + d.name +
-      tr('？dry-run 已过（rv=') + String(cur) + '）' + (lockNote ? '；' + lockNote : '') + '。</div>' +
+      (d.kind === 'DesignDoc' ? ' · ' + tr('原文版本') + ' ' + reviewedDesign.get(btn).baseSha.slice(0, 12) :
+        tr('？dry-run 已过（rv=') + String(cur) + '）' + (lockNote ? '；' + lockNote : ''))) + '。</div>' +
       (lastSave
         ? '<div class="lh-155">' + esc(lastSave) + '</div>'
-        : '<div class="small faint">' + esc(tr('（无改动说明——请看审批卡 diff 再决定）')) + '</div>')),
+        : '<div class="small faint">' + esc(tr('（无改动说明——请看审批卡 diff 再决定）')) + '</div>'),
     confirmText: tr('批准'),
   });
   if (!remarkRes || !remarkRes.ok) return;
   const approved = true;
   btn.disabled = true;
   btn.textContent = tr('保存中…');
-  const r = await ctx.api.apply({
+  const r = await applyReviewed(ctx, d, btn, {
     kind: d.kind, scope: d.scope || 'global', name: d.name, fromDraft: true,
     fieldManager: 'console:approve', reasonRef: approveReasonRefOf(remarkRes.note), // #8 批注落审批账
   });
@@ -1341,6 +1385,7 @@ async function approveDocumentGroup(ctx, button) {
     .find((value) => value.items.length === members.length && value.items[0]?.kind === 'draft');
   if (!group) { toast(esc(tr('文档组已变化，请刷新后重新确认')), 'error'); return; }
   const drafts = group.items.map((item) => item.draft);
+  if (drafts.some(draft => draft.kind === 'DesignDoc')) return;
   const applyDraft = (draft, dryRun, reasonRef) => ctx.api.apply({
     kind: draft.kind, scope: draft.scope || 'global', name: draft.name, fromDraft: true,
     expectedDraftUpdatedAt: draft.updatedAt, dryRun, fieldManager: 'console:approve', reasonRef,
@@ -1601,7 +1646,7 @@ export async function authreqDecisionApply(ctx, a, decision) {
     return false;
   }
   ignored.add(key);
-  toast(esc(isApprove ? tr('已批准授权——权限授予被申请方（授权键随 apply 入库）') : tr('已驳回授权申请——不授权，判定入账')), 'accent');
+  toast(esc(isApprove ? tr('已批准授权并保存权限记录') : tr('已驳回授权申请——不授权，判定入账')), 'accent');
   ctx.api.snapshot().then((st) => { if (st.ok) ctx.store.init(st.data); apRerender(ctx); });
   return true;
 }
@@ -1665,7 +1710,7 @@ export async function bindFriddleDecision(ctx, b, name, decision, btn, chosenOpt
   }
   const flipped = flipBindFriddleStatus(source, isApprove ? 'approved' : 'rejected', reasonText);
   if (!flipped) {
-    toast(esc(tr('bind-friddle 草稿状态翻转失败（形态漂移）——拒绝盲写。')), 'error');
+    toast(esc(tr('草稿状态已改变，请刷新后再试。')), 'error');
     return;
   }
   const confirmed = await confirmModal({
@@ -1694,7 +1739,7 @@ export async function bindFriddleDecision(ctx, b, name, decision, btn, chosenOpt
   btn.disabled = false;
   btn.textContent = isApprove ? tr('批准下发') : tr('驳回');
   if (!r || !r.ok) {
-    toast(esc(tr('裁决入库失败（') + String((r && (r.error || r.status)) || tr('网络')) + tr('）——提案未生效，可重试。')), 'error');
+    toast(esc(tr('裁决保存失败（') + String((r && (r.error || r.status)) || tr('网络')) + tr('）——提案未生效，可重试。')), 'error');
     return;
   }
   ignored.add(String((b && b.key) || ('bind|' + name)));
@@ -1862,7 +1907,7 @@ export function ledgerAskOf(x) {
     return {
       ask: tr('文档提案：') + String(r.judgedBy || 'anonymous') + tr(' 提议把改动落到 ') + name,
       effect: ok
-        ? tr('已批准——提案内容生效（文档按稿更新）；详情里有完整 diff 与涉及文档。')
+        ? tr('已批准——提案内容生效（文档按草稿更新）；详情里有完整 diff 与涉及文档。')
         : tr('已驳回——提案不生效，文档保持原样；改动意见可以重新发起提案。'),
     };
   }
@@ -1876,10 +1921,10 @@ export function ledgerAskOf(x) {
   }
   if (kind === 'DesignDoc') {
     return {
-      ask: tr('设计稿确认：') + name + tr(' 是否照此稿生效'),
+      ask: tr('确认设计草稿 ') + name + tr(' 是否按此草稿生效'),
       effect: ok
-        ? tr('已批准——按稿入库生效。')
-        : tr('已驳回——保持面现值，稿不入档。'),
+        ? tr('已批准，草稿已生效。')
+        : tr('已驳回，原文保持不变。'),
     };
   }
   return {

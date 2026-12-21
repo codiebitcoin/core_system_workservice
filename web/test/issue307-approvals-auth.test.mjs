@@ -40,7 +40,7 @@ test('#307 审批文稿区：chip 可点（toggle 锚）+ 内联容器 + 无草�
   const withDrafts = runDocsSectionHtml({ docs: ['Scheme/builtin/default'], drafts: ['Proposal/global/p1'], draftObjs: [] }, key);
   assert.match(withDrafts, /data-ap-docs-toggle="apdocs-k"/);
   assert.match(withDrafts, /data-ap-docs="apdocs-k"/);
-  assert.match(withDrafts, /待批文稿全文注水中/);
+  assert.match(withDrafts, /正在读取待审批的草稿/);
   const noDrafts = runDocsSectionHtml({ docs: [], drafts: [] }, key);
   assert.match(noDrafts, /窗口内暂无文档更新/);
   const noDraftsButDocs = runDocsSectionHtml({ docs: ['Scheme/builtin/default'], drafts: [] }, key);

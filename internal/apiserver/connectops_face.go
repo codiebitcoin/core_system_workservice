@@ -103,7 +103,7 @@ func codeAuditSnapshotPayload() map[string]any {
 
 func magpieReadError(w http.ResponseWriter, err error) {
 	// Never send connector endpoint details or authentication instructions to the browser.
-	if strings.Contains(err.Error(), "HTTP 401") || strings.Contains(err.Error(), "HTTP 403") {
+	if errors.Is(err, magpie.ErrCredential) || strings.Contains(err.Error(), "HTTP 401") || strings.Contains(err.Error(), "HTTP 403") {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"code": "upstream_auth", "error": "指标服务鉴权失败，请检查连接配置后刷新"})
 		return
 	}

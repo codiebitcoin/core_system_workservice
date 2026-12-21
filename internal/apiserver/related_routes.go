@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
@@ -138,13 +139,19 @@ func registerRelatedRoutes(d *deps, mux *http.ServeMux) {
 		}
 		key := kind + "/" + scope + "/" + name
 		out := relatedPayload{
-			Key:       key,
-			Declared:  w7refParseRefs(o.Content),
-			Docs:      relatedDocsFor(ctx, d, key, kind, scope, name),
-			Runs:      relatedRunsFor(d, key),
-			Events:    relatedEventsFor(d, key),
-			Decisions: relatedDecisionsFor(d, key),
+			Key:      key,
+			Declared: w7refParseRefs(o.Content),
 		}
+		// The three stores are independent. Keep the event and approval reads
+		// together since they can share a single ops log connection.
+		var wg sync.WaitGroup
+		wg.Go(func() { out.Runs = relatedRunsFor(d, key) })
+		wg.Go(func() {
+			out.Events = relatedEventsFor(d, key)
+			out.Decisions = relatedDecisionsFor(d, key)
+		})
+		out.Docs = relatedDocsFor(ctx, d, key, kind, scope, name)
+		wg.Wait()
 		writeJSON(w, http.StatusOK, out)
 	})
 }
@@ -230,7 +237,7 @@ type relatedRunStore struct {
 }
 
 func (s relatedRunStore) ListRuns(limit int, since int64) ([]runtimestore.RunRow, error) {
-	return s.query.ListRunsQuery(runtimestore.RunQuery{Q: s.key, Since: since, Limit: limit, Slim: true})
+	return s.query.ListRunsQuery(runtimestore.RunQuery{Involved: s.key, Since: since, Limit: limit, Slim: true})
 }
 
 // relatedRunsFor 运行 leg：involved 精确等于对象键（内存环 ∪ 持久投影，全量过滤后取最近 N）。

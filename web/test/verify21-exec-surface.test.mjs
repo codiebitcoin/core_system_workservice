@@ -52,7 +52,7 @@ test('#21 EN 同人话：词典键保留但渲染后零裸配置项', () => {
 });
 
 test('#21 两处同源（源码锚）：detailScreen 仅一次判定，头部/段/空运行共用 execState', () => {
-  const src = readFileSync(new URL('../src/screens/workflows.js', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../src/screens/workflow-definition-screen.js', import.meta.url), 'utf8');
   const detail = src.slice(src.indexOf('function detailScreen'));
   assert.equal((detail.match(/wfExecState\(/g) || []).length, 1, '只判定一次，无第二处另推形态');
   assert.match(detail, /const execState = wfExecState\(wf, engineOn\)/);

@@ -176,7 +176,11 @@ func (c *Connector) metricQueryAt(ctx context.Context, params map[string]string,
 	}
 	u.RawQuery = q.Encode()
 
-	body, status, err := c.transportDo(ctx, http.MethodGet, u.String(), c.metricsToken())
+	token, err := webCredential(cfg, u)
+	if err != nil {
+		return nil, err
+	}
+	body, status, err := c.transportDo(ctx, http.MethodGet, u.String(), token)
 	if err != nil {
 		return nil, fmt.Errorf("metric-query 读取 %s 失败（HTTP %d）: %w", u.Redacted(), status, err)
 	}

@@ -113,7 +113,7 @@ test('#125 运行记录：倒序 + 精确筛选 + 搜索 + 秒级耗时 + 元信
   assert.match(meta, /data-wf-copy-link="wf-a"/);
   assert.match(meta, /来源/);
   assert.equal((meta.match(/class="rh-meta-line"/g) || []).length, 1, '多层元信息收敛一行');
-  const flows = SRC('../src/screens/workflow-parts.js');
+  const flows = SRC('../src/screens/workflow-run-views.js');
   assert.match(flows, /class="wf-graph-scroll"/, '流程图横向可滚动，出口节点不被截断');
-  assert.match(SRC('../src/screens/workflows.js'), /wfTitleMetaHtml/, '标题元信息走单行渲染');
+  assert.match(SRC('../src/screens/workflow-definition-screen.js'), /wfTitleMetaHtml/, '标题元信息走单行渲染');
 });

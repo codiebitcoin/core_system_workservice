@@ -27,7 +27,7 @@ import {
 const SRC = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 const GATE_SRC = SRC('../src/screens/objects-create-gate.js');
 const OBJ_SRC = SRC('../src/screens/objects.js');
-const WF_SRC = SRC('../src/screens/workflows.js');
+const WF_SRC = SRC('../src/screens/workflow-definition-screen.js');
 const DOCCHAT_SRC = SRC('../src/screens/doc-chat.js');
 
 test('#316 ①闸 kind 判定与缺省锚：Workflow/Scheme 在闸，其余 kind 零翻转', () => {

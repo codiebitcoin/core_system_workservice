@@ -24,7 +24,7 @@ test('#462 路径形态判据：标题误落 name=坏，合法 .md 路径=好，
 
 test('#462 待审行：坏形态草稿标注「路径形态不合」，合法稿不误标', () => {
   const bad = apRowHtml({ kind: 'draft', key: 'draft|DesignDoc|core_design|x', draft: { kind: 'DesignDoc', scope: 'core_design', name: TITLE } });
-  assert.match(bad, /路径形态不合/);
+  assert.match(bad, /路径格式不正确/);
   const good = apRowHtml({ kind: 'draft', key: 'draft|DesignDoc|core_design|y', draft: { kind: 'DesignDoc', scope: 'core_design', name: 'rule/rule_ctx.md' } });
-  assert.doesNotMatch(good, /路径形态不合/);
+  assert.doesNotMatch(good, /路径格式不正确/);
 });

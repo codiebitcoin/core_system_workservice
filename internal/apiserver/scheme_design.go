@@ -166,6 +166,11 @@ func matchDesignDoc(kind string, files []docrepo.File) *docrepo.File {
 	prim := map[string]bool{lk + ".md": true, lk + "-design.md": true}
 	var fallback *docrepo.File
 	for i := range files {
+		// Bundled chat modes (e.g. chat-modes/task.md) describe a mode,
+		// not the identically named Scheme kind.
+		if files[i].Repo == builtinDesignRepo && strings.HasPrefix(files[i].Path, "chat-modes/") {
+			continue
+		}
 		base := strings.ToLower(path.Base(files[i].Path))
 		if prim[base] {
 			if files[i].Repo != builtinDesignRepo {

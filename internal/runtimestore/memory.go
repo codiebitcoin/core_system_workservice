@@ -294,6 +294,12 @@ func (m *MemoryStore) ListRunsQuery(q RunQuery) ([]RunRow, error) {
 		} else if r.Run <= q.Since {
 			continue
 		}
+		if q.SkipFrom > 0 && r.Run >= q.SkipFrom && r.Run <= q.SkipThrough {
+			continue
+		}
+		if q.Involved != "" && r.Involved != q.Involved {
+			continue
+		}
 		if q.Workflow != "" && r.Workflow != q.Workflow {
 			continue
 		}
@@ -311,6 +317,9 @@ func (m *MemoryStore) ListRunsQuery(q RunQuery) ([]RunRow, error) {
 		}
 		if qq := strings.TrimSpace(q.Q); qq != "" && !runRowMatchesQ(r, qq) { // #393 搜索词下推（与 SQL 实现同形态）
 			continue
+		}
+		if q.MetricsOnly {
+			r.PhasesJSON, r.TransitionsJSON, r.BrakesJSON, r.VerifyJSON = "", "", "", ""
 		}
 		if q.Slim {
 			r.HistoryJSON = "" // 瘦投影：轨迹不投影（与 SQLite slim 形态同——空=零轨迹）

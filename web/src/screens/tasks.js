@@ -1,13 +1,9 @@
-/* 任务中心与任务详情。任务状态由调度器写入（Task.status）：
- *   ① 分组=确定性纯函数 groupTasks()（正在做/等人/卡住/完成/排队——人话形态固定）；
- *   ② 读取失败时显示降级状态；
- *   ③ #356 语义分账：会话（session）不是任务——不进任务状态列，本页单独「会话」
- *      栏目（sessionsOf/sessionRowHtml，读 GET /v1/sessions 活性投影）；run 行主标题
- *      取 run 任务名（r.title，runTitleOf——与 run-title.js 同一 #339 口径）。 */
+/* Task list and detail views share the same status and navigation helpers. */
 
+import { bindTaskPreview, loadTaskDetail } from './task-reads.js';
 import { listPagerHtml, listQuery, listRoute, listStateOf } from '../core/paged-list.js';
 import { inboxDetailRoute } from '../core/pending-counts.js';
-import { pendingCountOf } from '../core/pending-counts.js'; // #467 审批等待单源计数
+import { pendingCountOf } from '../core/pending-counts.js';
 import { esc, relAge, trunc, safeHref } from '../core/format.js';
 import { confirmModal, toast } from './modal.js';
 import { copyLinkBtn } from '../core/trace.js';
@@ -493,7 +489,7 @@ export function taskRow(t, returnTo = '') {
   const isRun = String(t && t.source || '') === 'run' || String(t && t.source || '') === 'approval';
   const title = isRun && runTitleOf(t) ? runTitleOf(t) : taskTitle(t);
   return '<div class="task-row">' +
-    '<a class="task-main lk" href="#/' + esc(listRoute(taskHref(t), { from: returnTo })) + '" title="' + esc(tr('进任务详情')) + '">' +
+    '<a class="task-main lk" href="#/' + esc(listRoute(taskHref(t), { from: returnTo })) + '" data-task-open="' + esc(id) + '" title="' + esc(tr('进任务详情')) + '">' +
     '<div class="task-title"><b>' + esc(title) + '</b>' + phaseChip(t) +
     chip(id, 'mute') +
     (depList.length ? depChips(depList.slice(0, 3), 'task') + (depList.length > 3 ? chip('+' + (depList.length - 3), 'mute') : '') : '') +
@@ -732,11 +728,9 @@ function tasksScreenPaint(el, ctx, page, filters = {}) {
     ev.currentTarget.form.requestSubmit();
   });
 
-  // 行进详情=行主区真 <a href="#/task/...">（中键/复制深链/键盘/读屏原生可达）——
-  // 无需 JS 行点击绑定；行内 data-go chip 由全仓委托接管，取消按钮由下方局部监听接管。
-
-  // 取消按钮：stopPropagation——不触发行进详情；发布 TaskCancelRequested（§19.3 取消通路）
+  // Navigation stays on native links, with a separate cancellation button.
   const byId = new Map(tasks.map((x) => [taskIdOf(x), x]));
+  bindTaskPreview(el, ctx);
   el.querySelectorAll('[data-task-cancel]').forEach((btn) => {
     btn.addEventListener('click', (ev) => {
       ev.stopPropagation();
@@ -794,9 +788,9 @@ async function hydrateTaskRelated(box, ctx, t) {
   box.innerHTML = relatedGroupsHtml(r.data);
 }
 
-async function hydrateTaskTimeline(box, ctx, id) {
-  const r = await ctx.api.events(60, { involved: 'Task/' + id });
-  if (!box.isConnected) return; // 已切屏=弃投（不覆写他屏 DOM）
+async function hydrateTaskTimeline(box, ctx, id, timeline) {
+  const r = await (timeline || ctx.api.events(60, { involved: 'Task/' + id }));
+  if (!box.isConnected || ctx.signal?.aborted) return; // 已切屏=弃投（不覆写他屏 DOM）
   if (!r || !r.ok) {
     box.innerHTML = '<div class="small faint">' + esc(tr('时间线拉取失败：')) +
       esc(String((r && (r.error || r.status)) || tr('网络异常'))) + '</div>';
@@ -851,24 +845,25 @@ async function continueTask(ctx, id, btn) {
   }
 }
 
-function taskDetailScreen(el, ctx, id, fetched) {
+function taskDetailScreen(el, ctx, id, fetched, timeline) {
   const tasks = ctx.store.tasks();
   const t = fetched === undefined ? tasks.find((x) => taskIdOf(x) === String(id)) : fetched;
   const at = String(id).lastIndexOf('/');
   if (fetched === undefined && at > 0 && typeof ctx.api?.request === 'function') {
     const signal = ctx.signal;
     el.innerHTML = '<div class="view-inner workspace-page">' +
-      screenHead(tr('任务详情'), 'id=' + String(id)) +
+      screenHead(t ? taskTitle(t) : tr('任务详情'), 'id=' + String(id)) +
+      (t ? phaseChip(t) : '') +
       '<p class="small faint" data-task-detail-reading>' + esc(tr('正在读取任务…')) + '</p></div>';
     const mount = el.querySelector('[data-task-detail-reading]');
-    const path = 'v1/tasks/' + encodeURIComponent(id.slice(0, at)) + '/' + encodeURIComponent(id.slice(at + 1));
-    void ctx.api.request(path, { signal }).then((result) => {
+    const { detail, events } = loadTaskDetail(ctx.api, id, signal);
+    void detail.then(result => {
       if (signal?.aborted || !mount?.isConnected) return;
-      if (!result?.ok && result?.status !== 404 && !t) {
+      if (!result?.ok && result?.status !== 404) {
         mount.textContent = tr('任务暂不可读');
         return;
       }
-      taskDetailScreen(el, ctx, id, result?.ok ? result.data : (t || null));
+      taskDetailScreen(el, ctx, id, result?.ok ? result.data : null, events);
     });
     return;
   }
@@ -989,7 +984,7 @@ function taskDetailScreen(el, ctx, id, fetched) {
     });
   });
   const tlBox = el.querySelector('[data-task-tl]');
-  if (tlBox) hydrateTaskTimeline(tlBox, ctx, taskIdOf(t));
+  if (tlBox) hydrateTaskTimeline(tlBox, ctx, taskIdOf(t), timeline);
   hydrateTaskRelated(el.querySelector('[data-task-related]'), ctx, t);
 }
 

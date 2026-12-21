@@ -425,7 +425,7 @@ export function chainPanelHtml(report) {
           ? '<button type="button" class="btn btn-chip sm" data-chain-open="' + x.i + '" title="' +
             esc(tr('点开这份上游文档')) + '">' + esc(tr('打开')) + '</button>'
           : '')
-        : chip(tr('判不了（' + tr('目标形态不可解析或根缺席') + '）'), 'mute'));
+        : chip(tr('判不了（' + tr('目标格式无法解析或缺少根目录') + '）'), 'mute'));
     const ptr = '<span class="mono small faint">' + esc(trunc(x.pointer, 96)) + '</span>';
     return '<div class="mini-row" data-chain-row="' + esc(x.role) + '"><div class="mr-main"><div><span class="small faint">' +
       esc(x.label) + '</span> · ' + ptr + ' ' + badge + '</div>' +
@@ -1729,7 +1729,7 @@ function pickerResultsHtml(el, ctx, ref) {
   const foot = '<div class="small faint mt-2">' +
     esc(tr('显示 ') + pg.rows.length + tr(' / 匹配 ') + pg.total + tr(' / 在册 ') + objs.length) +
     (pg.hidden > 0 ? ' · ' + esc(tr('还有 ') + pg.hidden + tr(' 个未显示——用过滤缩小范围或点「加载更多」。')) : '') +
-    (pg.capped && pg.next == null ? ' · ' + esc(tr('本页最多展示 ') + PICKER_CAP + tr(' 个——请用过滤缩小范围。')) : '') +
+    (pg.capped && pg.next == null ? ' · ' + esc(tr('本页最多显示 ') + PICKER_CAP + tr(' 个——请用过滤缩小范围。')) : '') +
     '</div>' + (pg.next != null ? '<button type="button" class="btn btn-chip sm" data-pk-more>' +
       esc(tr('加载更多（还有 ') + pg.hidden + tr(' 个）')) + '</button>' : '');
   return body + foot;

@@ -126,7 +126,7 @@ func decodeMetricRows(rows []runtimestore.RunRow) []workflow.RunRecord {
 	var wg sync.WaitGroup
 	decode := func(from, to int) {
 		for i := from; i < to; i++ {
-			records[i] = workflow.RunRecordFromRow(rows[i])
+			records[i] = workflow.MetricRunFromRow(rows[i])
 		}
 	}
 	for n := 1; n < workers; n++ {
@@ -153,7 +153,9 @@ func metricsRunState(d *deps, f workflowMetricQuery, before int64, wanted int) (
 	}
 	out := make([]workflow.RunRecord, 0, len(hot.Runs))
 	seen := make(map[int64]bool, len(hot.Runs))
+	var lastHot int64
 	for _, run := range hot.Runs {
+		lastHot = max(lastHot, run.Run)
 		seen[run.Run] = true
 		if (before == 0 || run.Run < before) && f.matches(run) {
 			out = append(out, run)
@@ -163,6 +165,12 @@ func metricsRunState(d *deps, f workflowMetricQuery, before int64, wanted int) (
 	store := d.o.runStore
 	if store == nil {
 		return out, false
+	}
+	// Do not read the latest snapshots twice. The in-memory log may have
+	// gaps after a deletion or restart, so stop at the first missing run.
+	firstHot := lastHot
+	for firstHot > 1 && seen[firstHot-1] {
+		firstHot--
 	}
 	queryStore, queryable := store.(RunQueryStore)
 	var since, descendingBefore int64
@@ -179,6 +187,7 @@ func metricsRunState(d *deps, f workflowMetricQuery, before int64, wanted int) (
 		var err error
 		if queryable {
 			rows, err = queryStore.ListRunsQuery(runtimestore.RunQuery{
+				MetricsOnly: true, SkipFrom: firstHot, SkipThrough: lastHot,
 				Workflow: f.workflow, StartedFrom: f.from, StartedTo: f.to,
 				Since: since, Before: descendingBefore, Limit: pageSize,
 			})
