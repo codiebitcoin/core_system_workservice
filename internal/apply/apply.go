@@ -68,6 +68,7 @@ type Options struct {
 
 // Result 一次 Apply 的结果。
 type Result struct {
+	ChangePlan    string
 	RV            int64             // 入库后 resourceVersion（noop=现版本；dry-run=现版本，缺席=0）
 	Action        string            // create | update | noop；dry-run 恒为 "dry-run"
 	Event         *eventbus.Event   // DocApplied 回执（noop/dry-run 无差异=nil，apply.md §3）
@@ -78,10 +79,12 @@ type Result struct {
 
 // Engine 写路径引擎。文档面写入的唯一编排点——任何写端点都收敛到这里。
 type Engine struct {
-	Sch  *scheme.Scheme
-	Repo repository.Repository
-	Perm *permission.System
-	Bus  *eventbus.Bus
+	observerMu sync.RWMutex
+	observer   SystemObserver
+	Sch        *scheme.Scheme
+	Repo       repository.Repository
+	Perm       *permission.System
+	Bus        *eventbus.Bus
 	// Ops ops DB（拒绝路径审计：denied 行；ok/noop/conflict 行由 repository 双写钩子落）。
 	// nil=拒绝不落审计（不推荐：审计可追溯依赖此表，ops-log.md §2）。
 	Ops opslog.Store
@@ -200,6 +203,9 @@ func (e *Engine) finishWithWarning(objKey string, rv int64, action string, o *re
 
 // Apply 执行写路径三步闸门。幂等：同内容重入 no-op，不产生提交、不发事件。
 func (e *Engine) Apply(ctx context.Context, o *repository.Object, opt Options) (*Result, error) {
+	if o != nil && o.Kind == "ChangePlan" {
+		return nil, fmt.Errorf("ChangePlan 由内置变更引擎维护")
+	}
 	if opt.FieldManager == "" {
 		return nil, ErrNoFieldManager
 	}
@@ -246,6 +252,9 @@ func (e *Engine) Apply(ctx context.Context, o *repository.Object, opt Options) (
 	}
 	// ⑤ 入库后自动 validate（2026-12-17 用户令——autovalidate.go）：有 validate 定义的 kind
 	// 默认一跑内置 validate 工具，报告落 Proposal（chat/agent session 同路径；失败不阻断原对象）。
+	if opt.Subject != nil || o.Kind == "Provider" || e.Drafts != nil {
+		res.ChangePlan = e.ObserveSystem(ctx, o, rv, action)
+	}
 	e.AutoValidateAfterApply(ctx, o, rv, action, opt)
 	// ⑥ 人机协同透传（human-collab.md §3 规则 1——一事实一事件一通知）：AgentAuthReq 提交
 	// 自产 ApprovalNeeded（source=authreq，dedup=authreq:<obj>——声明面 672c9580），
@@ -258,6 +267,9 @@ func (e *Engine) Apply(ctx context.Context, o *repository.Object, opt Options) (
 // 以草稿 BaseRV 为乐观锁期望值——文档面前移则 Conflict（草稿保留，后写者重读后重整草稿）；
 // 成功（create|update|noop）即清稿（rule 6「apply 后清空」）；无草稿 → draft.ErrNoDraft。
 func (e *Engine) ApplyDraft(ctx context.Context, kind, scope, name string, opt Options) (*Result, error) {
+	if kind == "ChangePlan" {
+		return nil, fmt.Errorf("ChangePlan 由内置变更引擎维护")
+	}
 	if opt.FieldManager == "" {
 		return nil, ErrNoFieldManager
 	}
@@ -358,6 +370,9 @@ func (e *Engine) ApplyDraft(ctx context.Context, kind, scope, name string, opt O
 		return nil, ferr
 	}
 	// ⑤ 入库后自动 validate（autovalidate.go——与 Apply 同口径）。
+	if opt.Subject != nil || o.Kind == "Provider" || e.Drafts != nil {
+		res.ChangePlan = e.ObserveSystem(ctx, o, rv, action)
+	}
 	e.AutoValidateAfterApply(ctx, o, rv, action, opt)
 	// ⑥ 人机协同透传（human-collab.md §3）：AgentAuthReq 提交自产 ApprovalNeeded（同 Apply）。
 	e.emitAuthReqSubmitted(o, action)

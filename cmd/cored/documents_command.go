@@ -11,6 +11,9 @@ import (
 )
 
 func runDocumentsCommand(args []string) error {
+	if len(args) > 0 && args[0] == "sync" {
+		return runDocumentSync(args[1:])
+	}
 	if len(args) < 1 || args[0] != "plan" {
 		return errors.New("usage: cored documents plan -file <archive>")
 	}

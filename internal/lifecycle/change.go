@@ -1,0 +1,588 @@
+package lifecycle
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"gopkg.in/yaml.v3"
+	"slices"
+	"strings"
+)
+
+type Request struct {
+	Operation   string `json:"operation"`
+	System      string `json:"system,omitempty"`
+	Provider    string `json:"provider,omitempty"`
+	Replacement string `json:"replacement,omitempty"`
+	Scheme      string `json:"scheme,omitempty"`
+	Content     string `json:"content,omitempty"`
+	Repository  string `json:"repository,omitempty"`
+	Task        bool   `json:"task,omitempty"`
+	Confirm     string `json:"confirm,omitempty"`
+}
+type Stage struct {
+	System           string `json:"system"`
+	Kind             string `json:"kind"`
+	Workflow         string `json:"workflow,omitempty"`
+	WorkflowRevision int64  `json:"workflowRevision,omitempty" yaml:"workflowRevision,omitempty"`
+	Run              int64  `json:"run,omitempty"`
+	State            string `json:"state"`
+}
+type Plan struct {
+	Documents     Map       `json:"documents,omitempty"`
+	BindingDigest string    `json:"bindingDigest,omitempty"`
+	Operation     string    `json:"operation"`
+	Target        string    `json:"target"`
+	Event         string    `json:"event"`
+	Replacement   string    `json:"replacement,omitempty"`
+	Scheme        string    `json:"scheme,omitempty"`
+	Digest        string    `json:"digest"`
+	Phase         string    `json:"phase"`
+	Impact        []string  `json:"impact"`
+	Systems       []string  `json:"systems"`
+	Changes       []string  `json:"changes,omitempty"`
+	Blockers      []string  `json:"blockers,omitempty"`
+	Warnings      []string  `json:"warnings,omitempty"`
+	Stages        []Stage   `json:"stages,omitempty"`
+	Sync          *SyncPlan `json:"sync,omitempty"`
+	Git           *GitPlan  `json:"git,omitempty"`
+	Receipt       string    `json:"receipt,omitempty"`
+	TaskRef       string    `json:"taskRef,omitempty"`
+	objects       []*Object
+}
+
+func Body(kind, scope, name string, spec, status any, rv int64) *Object {
+	row := Map{"apiVersion": "core/v1", "kind": kind, "metadata": Map{"scope": scope, "name": name}, "spec": spec}
+	if status != nil {
+		row["status"] = status
+	}
+	raw, _ := yaml.Marshal(row)
+	return &Object{Kind: kind, Name: name, Scope: scope, Content: raw, ResourceVersion: rv}
+}
+func (p Plan) Record(scope string, rv int64) *Object {
+	spec := Map{"bindingDigest": p.BindingDigest, "operation": p.Operation, "target": p.Target, "digest": p.Digest, "impact": p.Impact, "event": p.Event, "systems": p.Systems, "changes": p.Changes, "replacement": p.Replacement}
+	if p.Scheme != "" {
+		spec["schemeRef"] = p.Scheme
+	}
+	if p.Documents != nil {
+		spec["documents"] = p.Documents
+	}
+	if p.Sync != nil {
+		spec["documents"] = Map{"digest": p.Sync.Digest, "create": p.Sync.Create, "update": p.Sync.Update, "same": p.Sync.Same}
+	}
+	if p.Git != nil {
+		spec["git"] = p.Git
+	}
+	return Body("ChangePlan", scope, "change-"+p.Digest[:24], spec, Map{"taskRef": p.TaskRef, "phase": p.Phase, "stages": p.Stages, "blockers": p.Blockers, "warnings": p.Warnings}, rv)
+}
+func (p Plan) Task(scope string, rv int64) *Object {
+	name := "change-" + p.Digest[:24]
+	phase := "blocked"
+	if p.Phase == "Completed" || p.Phase == "DocumentsSynced" || p.Phase == "Published" {
+		phase = "done"
+	} else if p.Phase == "Failed" {
+		phase = "failed"
+	}
+	return Body("Task", scope, name, Map{"title": p.Operation + " · " + p.Target, "source": "manual", "sourceRef": "ChangePlan/" + scope + "/" + name, "priority": "normal", "summary": "系统生命周期任务 · " + p.Phase, "ownerRefs": p.Impact}, Map{"phase": phase, "attempts": 1, "lastAction": p.Phase}, rv)
+}
+func (g *Graph) policy(p *Plan, requested string) {
+	var found []string
+	for _, n := range g.Nodes {
+		if n.Kind != "ChangeScheme" || n.Scope != "global" && !slices.Contains(p.Systems, n.Owner) {
+			continue
+		}
+		if slices.Contains(stringsOf(g.specs[n.ID]["triggers"]), p.Event) {
+			found = append(found, n.ID)
+		}
+	}
+	if requested != "" {
+		if !slices.Contains(found, requested) {
+			p.Blockers = append(p.Blockers, "变更方案未匹配当前事件或作用域")
+			return
+		}
+		p.Scheme = requested
+	} else if len(found) == 1 {
+		p.Scheme = found[0]
+	} else if len(found) > 1 {
+		p.Blockers = append(p.Blockers, "多个变更方案匹配，请显式选择")
+		return
+	}
+	policy := g.specs[p.Scheme]
+	for _, sys := range p.Systems {
+		bindings := Map{}
+		active := ""
+		if sysInfo, ok := g.System(sys); ok {
+			active = text(g.specs[sysInfo.Root]["schemeRef"])
+		}
+		if active != "" && !strings.Contains(active, "/") {
+			active = "SystemScheme/" + sys + "/" + active
+		}
+		if active != "" && (g.Index[active] == nil || g.Index[active].Owner != sys || g.Index[active].Kind != "SystemScheme") {
+			p.Blockers = append(p.Blockers, sys+" 的运行方案未登记")
+		}
+		for _, n := range g.Manifest(sys) {
+			if n.Kind == "SystemScheme" && (active == "" || active == n.ID) {
+				for k, v := range mapping(g.specs[n.ID]["workflows"]) {
+					if prev, ok := bindings[k]; ok && text(prev) != text(v) {
+						p.Blockers = append(p.Blockers, sys+" 的流程绑定冲突")
+					}
+					bindings[k] = v
+				}
+			}
+		}
+		for k, v := range mapping(policy["workflows"]) {
+			bindings[k] = v
+		}
+		stages := stringsOf(policy["stages"])
+		if policy["mode"] == "document" {
+			stages = []string{"document"}
+		}
+		if len(stages) == 0 {
+			stages = []string{"document", "development", "deployment", "verification"}
+		}
+		for _, k := range stages {
+			if !slices.Contains([]string{"document", "development", "deployment", "verification"}, k) {
+				p.Blockers = append(p.Blockers, "未知流程阶段 "+k)
+				continue
+			}
+			wf := text(bindings[k])
+			state := "AwaitingBinding"
+			if k == "document" && wf == "" {
+				state = "SyncRequired"
+			}
+			if wf != "" {
+				n := g.Index[wf]
+				if n == nil || n.Kind != "Workflow" || n.Scope != "global" && n.Owner != sys || g.specs[wf]["enabled"] != true {
+					p.Blockers = append(p.Blockers, sys+" 未绑定可用的 "+k+" 工作流")
+					state = "Blocked"
+				} else {
+					state = "AwaitingApproval"
+				}
+			}
+			stage := Stage{System: sys, Kind: k, Workflow: wf, State: state}
+			if n := g.Index[wf]; n != nil {
+				stage.WorkflowRevision = n.Revision
+			}
+			p.Stages = append(p.Stages, stage)
+		}
+	}
+}
+func (g *Graph) ProviderChange(from, to, event, policy string) Plan {
+	p := Plan{Operation: "replace", Target: from, Replacement: to, Event: event, Phase: "Planned", Impact: g.Impact(from)}
+	p.Systems = g.SystemsFor(append([]string{from}, p.Impact...))
+	if n := g.Index[from]; event != "ProviderDeleted" && (n == nil || n.Kind != "Provider") {
+		p.Blockers = append(p.Blockers, "来源 Provider 未登记")
+	}
+	if event == "ProviderDeleteRequested" {
+		p.Operation = "delete"
+		if len(p.Impact) > 0 {
+			p.Blockers = append(p.Blockers, "存在活动引用，先迁移再删除")
+		}
+	} else if event == "ProviderReplaceRequested" {
+		if n := g.Index[to]; n == nil || n.Kind != "Provider" || from == to {
+			p.Blockers = append(p.Blockers, "目标必须是另一已登记 Provider")
+		}
+		if slices.Contains(p.Impact, to) {
+			p.Blockers = append(p.Blockers, "目标仍依赖来源，替换会产生环")
+		}
+		if g.specs[to]["enabled"] == false || g.specs[to]["deprecated"] == true {
+			p.Blockers = append(p.Blockers, "目标 Provider 已停用或废弃")
+		}
+		contract := stringsOf(g.specs[from]["capabilityRefs"])
+		if len(contract) == 0 {
+			p.Warnings = append(p.Warnings, "尚未声明能力，必须验证读写协议与数据兼容性")
+		}
+		for _, cap := range contract {
+			if !slices.Contains(stringsOf(g.specs[to]["capabilityRefs"]), cap) || g.Index[cap] == nil {
+				p.Blockers = append(p.Blockers, "目标缺少已注册能力 "+cap)
+			}
+		}
+		for _, key := range g.Reverse[from] {
+			for _, entry := range asList(g.specs[key]["dependencies"]) {
+				d := mapping(entry)
+				if d["providerRef"] != from {
+					continue
+				}
+				cap := text(d["capabilityRef"])
+				if cap == "" {
+					continue
+				}
+				if !slices.Contains(stringsOf(g.specs[to]["capabilityRefs"]), cap) || g.Index[cap] == nil {
+					p.Blockers = append(p.Blockers, "不满足 "+key+" 所需能力 "+cap)
+					continue
+				}
+				for _, field := range []string{"version", "protocol"} {
+					if v := text(d[field]); v != "" && v != text(g.specs[cap][field]) {
+						p.Blockers = append(p.Blockers, key+" 不兼容 "+field)
+					}
+				}
+				for _, op := range stringsOf(d["operations"]) {
+					if !slices.Contains(stringsOf(g.specs[cap]["operations"]), op) {
+						p.Blockers = append(p.Blockers, key+" 缺少操作 "+op)
+					}
+				}
+			}
+		}
+	} else {
+		p.Operation = "impact"
+	}
+	if len(g.Warnings) > 0 {
+		p.Blockers = append(p.Blockers, "依赖图存在解析错误，请先核对")
+	}
+	g.policy(&p, policy)
+	if p.Operation == "replace" && len(g.Reverse[from]) > 0 {
+		for _, key := range g.Reverse[from] {
+			for _, link := range g.Index[key].Links {
+				if link.To == from {
+					p.Changes = append(p.Changes, key+" · "+link.Field+" → "+to)
+				}
+			}
+		}
+		if len(p.Systems) > 0 && len(stringsOf(g.specs[from]["capabilityRefs"])) > 0 {
+			verified := true
+			for _, sys := range p.Systems {
+				if !slices.ContainsFunc(p.Stages, func(s Stage) bool { return s.System == sys && s.Kind == "verification" }) {
+					verified = false
+				}
+			}
+			if verified {
+				p.BindingDigest = g.bindingDigest(p)
+				p.Stages = append(p.Stages, Stage{System: "global", Kind: "rebind", State: "AwaitingApproval"})
+				for _, sys := range p.Systems {
+					p.Stages = append(p.Stages, Stage{System: sys, Kind: "document", State: "SyncRequired"})
+				}
+			}
+		}
+	}
+	return p
+}
+func asList(v any) []any { x, _ := v.([]any); return x }
+func (g *Graph) FileChange(system, ref, version, event string) Plan {
+	p := Plan{Operation: "update", Target: ref, Event: event, Changes: []string{ref + " @ " + version}, Phase: "NeedsReview", Impact: g.Impact(ref)}
+	p.Systems = g.SystemsFor(p.Impact)
+	if system != "" {
+		p.Systems = unique(append(p.Systems, system))
+	}
+	g.policy(&p, "")
+	p.Digest = Hash(p)
+	return p
+}
+func (g *Graph) Plan(ctx context.Context, q Request, repos map[string]string) (Plan, error) {
+	p := Plan{Operation: q.Operation, Target: q.System, Phase: "Planned"}
+	if q.Content != "" && confidential.MatchString(q.Content) {
+		return p, errors.New("声明含敏感字段，请改用凭据引用")
+	}
+	if q.Operation == "sync" && q.System == "" {
+		return p, errors.New("请选择系统或明确指定 *")
+	}
+	if q.Content != "" && q.Operation != "init" && q.Operation != "import" && q.Operation != "update" {
+		return p, errors.New("此操作不接受声明正文")
+	}
+	sys, exists := g.bySystem[q.System]
+	if q.Provider != "" {
+		if q.Operation != "replace" && q.Operation != "delete" {
+			return p, errors.New("仅替换和删除允许指定 Provider")
+		}
+		event := "ProviderReplaceRequested"
+		if q.Operation == "delete" {
+			event = "ProviderDeleteRequested"
+		}
+		p = g.ProviderChange(q.Provider, q.Replacement, event, q.Scheme)
+	} else {
+		if q.Operation != "sync" && (!slug.MatchString(q.System) || q.System == "builtin" || q.System == "global") {
+			return p, errors.New("需要有效系统名")
+		}
+		if q.Operation != "sync" && !exists && q.Operation != "init" && q.Operation != "import" {
+			return p, errors.New("未找到目标系统")
+		}
+		p.Systems = []string{q.System}
+		switch q.Operation {
+		case "sync":
+			sp, err := g.PlanSync(q.System)
+			if err != nil {
+				return p, err
+			}
+			p.Sync = &sp
+			p.Systems = nil
+			for _, s := range sp.Systems {
+				p.Systems = append(p.Systems, s.Name)
+			}
+			p.Event = "SystemDocumentsSynced"
+			p.Blockers = append(p.Blockers, sp.Conflicts...)
+			p.Warnings = append(p.Warnings, sp.Warnings...)
+			if len(sp.Warnings) > 0 {
+				p.Blockers = append(p.Blockers, "来源解析不完整")
+			}
+		case "delete":
+			if sys.Source != "ServiceDesc" {
+				return p, errors.New("只允许解除已登记系统，保留原始来源资料")
+			}
+			p.Target = sys.Root
+			p.Event = "SystemDeleted"
+			p.Impact = g.Impact(sys.Root)
+			for _, n := range g.Manifest(q.System) {
+				if n.ID != sys.Root && n.Kind != "Doc" {
+					p.Impact = append(p.Impact, n.ID)
+				}
+			}
+			if len(p.Impact) > 0 {
+				p.Blockers = append(p.Blockers, "存在依赖或下属资源，请先迁移")
+			}
+			p.Warnings = append(p.Warnings, "仅解除系统登记，保留文档、外部服务和 Git 历史")
+		case "init", "import", "update", "publish":
+			if q.Operation == "init" && exists {
+				p.Blockers = append(p.Blockers, "系统已存在，请使用 update")
+			}
+			p.Event = "SystemChanged"
+			if q.Operation == "init" || q.Operation == "import" {
+				p.Event = "SystemImported"
+			}
+			if q.Operation == "publish" {
+				p.Event = "SystemPublished"
+			}
+			if q.Repository != "" || q.Operation == "publish" {
+				if q.Content != "" {
+					return p, errors.New("只能选择一种导入来源")
+				}
+				if q.Repository == "" {
+					q.Repository = q.System
+				}
+				dir := repos[q.Repository]
+				if dir == "" || q.Repository != q.System {
+					return p, errors.New("请先以系统名绑定 --code-repo 仓库")
+				}
+				gp, err := g.PrepareGit(ctx, q.System, dir, q.Operation == "publish")
+				if err != nil {
+					return p, err
+				}
+				p.Git = gp
+				if q.Operation != "publish" {
+					p.objects = gp.objects
+				}
+			} else if q.Content != "" {
+				var in struct {
+					Kind     string
+					Metadata struct{ Name, Scope string }
+					Spec     Map
+				}
+				if yaml.Unmarshal([]byte(q.Content), &in) != nil || in.Spec == nil {
+					return p, errors.New("请提供含 spec 的对象 YAML")
+				}
+				if in.Kind == "" {
+					in.Kind = "ServiceDesc"
+				}
+				if in.Metadata.Name == "" {
+					in.Metadata.Name = q.System
+				}
+				if in.Metadata.Scope != "" && in.Metadata.Scope != q.System {
+					return p, errors.New("输入作用域不匹配")
+				}
+				p.objects = []*Object{Body(in.Kind, q.System, in.Metadata.Name, in.Spec, nil, 0)}
+				if in.Kind != "ServiceDesc" && !exists && q.Operation != "update" {
+					p.objects = append([]*Object{initial(q.System)}, p.objects...)
+				}
+			} else if q.Operation == "init" {
+				p.objects = []*Object{initial(q.System)}
+			} else {
+				return p, errors.New("需要系统声明或已绑定的仓库")
+			}
+			// A new service has an addressable scheme from day one. Existing
+			// declarations keep their own scheme and bindings on import or update.
+			if !exists && q.Repository == "" && (q.Operation == "init" || q.Operation == "import") && len(p.objects) > 0 && p.objects[0].Kind == "ServiceDesc" {
+				var env Map
+				if yaml.Unmarshal(p.objects[0].Content, &env) != nil {
+					return p, errors.New("无法读取系统声明")
+				}
+				spec := mapping(env["spec"])
+				if text(spec["schemeRef"]) == "" {
+					ref := "SystemScheme/" + q.System + "/default"
+					var deps []Map
+					provided := false
+					for _, o := range p.objects {
+						if o.Kind == "SystemScheme" {
+							ref = ID(o)
+							provided = true
+						}
+						if o.Kind == "Provider" {
+							var obj Map
+							_ = yaml.Unmarshal(o.Content, &obj)
+							caps := stringsOf(mapping(obj["spec"])["capabilityRefs"])
+							if len(caps) == 0 {
+								deps = append(deps, Map{"providerRef": ID(o), "level": "must"})
+							}
+							for _, cap := range caps {
+								deps = append(deps, Map{"providerRef": ID(o), "capabilityRef": cap, "level": "must"})
+							}
+						}
+					}
+					spec["schemeRef"] = ref
+					p.objects[0] = Body("ServiceDesc", q.System, q.System, spec, nil, 0)
+					if !provided {
+						p.objects = append(p.objects, Body("SystemScheme", q.System, "default", Map{"dependencies": deps}, nil, 0))
+					}
+				}
+			}
+			for _, o := range p.objects {
+				if !slices.Contains([]string{"ServiceDesc", "ServiceInstance", "SystemScheme", "ChangeScheme", "Capability", "Provider", "Doc"}, o.Kind) || o.Scope != q.System || !slug.MatchString(o.Name) || o.Kind == "ServiceDesc" && o.Name != q.System {
+					return p, errors.New("不支持的对象类型或跨系统导入")
+				}
+				if confidential.Match(o.Content) {
+					return p, errors.New("对象含敏感配置，请使用凭据引用")
+				}
+				old := g.objects[ID(o)]
+				if old != nil {
+					o.ResourceVersion = old.ResourceVersion
+					if q.Operation == "import" || q.Operation == "init" {
+						if !Equivalent(old, o) {
+							p.Blockers = append(p.Blockers, ID(o)+" 已存在不同版本，请使用 update")
+						}
+					}
+				}
+				verb := "创建 "
+				if old != nil {
+					verb = "更新 "
+					if Equivalent(old, o) {
+						verb = "无变化 "
+					}
+				}
+				p.Changes = append(p.Changes, verb+ID(o))
+				p.Impact = append(p.Impact, g.Impact(ID(o))...)
+			}
+			p.Impact = unique(p.Impact)
+			p.Systems = unique(append(p.Systems, g.SystemsFor(p.Impact)...))
+			if q.Operation == "update" && len(p.objects) == 1 && p.objects[0].Kind == "Provider" {
+				o := p.objects[0]
+				p.Event = ProviderEvent(g.Object(ID(o)), o)
+				p.Target = ID(o)
+			}
+			if q.Operation == "update" {
+				g.policy(&p, q.Scheme)
+			}
+		default:
+			return p, errors.New("不支持的系统操作")
+		}
+	}
+	if len(p.Blockers) > 0 {
+		p.Phase = "Blocked"
+	}
+	revisions := map[string]int64{}
+	for _, sys := range p.Systems {
+		for _, n := range g.Manifest(sys) {
+			revisions[n.ID] = n.Revision
+		}
+	}
+	for _, id := range append([]string{p.Target, p.Replacement, p.Scheme}, p.Impact...) {
+		if n := g.Index[id]; n != nil {
+			revisions[id] = n.Revision
+		}
+	}
+	for _, step := range p.Stages {
+		if n := g.Index[step.Workflow]; n != nil {
+			revisions[n.ID] = n.Revision
+		}
+	}
+	q.Confirm = ""
+	p.Digest = Hash([]any{q, p, revisions})
+	return p, nil
+}
+func initial(name string) *Object {
+	return Body("ServiceDesc", name, name, Map{"goalRef": name + "/docs/goal.md", "descRef": name + "/docs/desc.md", "instances": []any{}}, nil, 0)
+}
+func (p Plan) Objects() []*Object         { return p.objects }
+func (g *Graph) Object(id string) *Object { return g.objects[id] }
+func Equivalent(a, b *Object) bool {
+	if a.Kind == "Doc" {
+		return string(a.Content) == string(b.Content)
+	}
+	var x, y Map
+	for o, m := range map[*Object]*Map{a: &x, b: &y} {
+		if yaml.Unmarshal(o.Content, m) != nil {
+			return false
+		}
+		delete(mapping((*m)["metadata"]), "resourceVersion")
+	}
+	return Hash(x) == Hash(y)
+}
+func Command(input string) (Request, bool, error) {
+	line, content, _ := strings.Cut(strings.TrimSpace(input), "\n")
+	q := Request{Content: strings.TrimSpace(content)}
+	for _, prefix := range []string{"/task ", "Task: ", "提交任务 ", "创建任务 "} {
+		if strings.HasPrefix(line, prefix) {
+			q.Task = true
+			line = strings.TrimSpace(strings.TrimPrefix(line, prefix))
+			break
+		}
+	}
+	a := strings.Fields(line)
+	if len(a) < 1 || !slices.Contains([]string{"/init", "/import", "/sync", "/update", "/delete", "/publish", "/replace"}, a[0]) {
+		return q, false, nil
+	}
+	q.Operation = strings.TrimPrefix(a[0], "/")
+	a = a[1:]
+	if len(a) > 0 && a[0] == "system" {
+		a = a[1:]
+	}
+	if len(a) == 0 {
+		return q, true, errors.New("用法 /" + q.Operation + " system <系统名> --plan。第三方服务可在下一行提供 YAML 声明。")
+	}
+	if strings.HasPrefix(a[0], "Provider/") {
+		q.Provider = a[0]
+	} else {
+		q.System = a[0]
+	}
+	planOnly := false
+	for _, arg := range a[1:] {
+		switch {
+		case arg == "--plan":
+			planOnly = true
+		case arg == "--task":
+			q.Task = true
+		case strings.HasPrefix(arg, "--confirm="):
+			q.Confirm = strings.TrimPrefix(arg, "--confirm=")
+		case strings.HasPrefix(arg, "--repo="):
+			q.Repository = strings.TrimPrefix(arg, "--repo=")
+		case strings.HasPrefix(arg, "--scheme="):
+			q.Scheme = strings.TrimPrefix(arg, "--scheme=")
+		case strings.HasPrefix(arg, "Provider/") && q.Operation == "replace":
+			q.Replacement = arg
+		default:
+			return q, true, fmt.Errorf("无法识别参数，请检查命令")
+		}
+	}
+	if planOnly && q.Confirm != "" {
+		return q, true, errors.New("预览与确认不能同时使用")
+	}
+	if q.Content != "" && strings.HasPrefix(q.Content, "{") {
+		var raw Map
+		if json.Unmarshal([]byte(q.Content), &raw) != nil {
+			return q, true, errors.New("无效 JSON")
+		}
+	}
+	return q, true, nil
+}
+
+func (g *Graph) System(name string) (System, bool) { sys, ok := g.bySystem[name]; return sys, ok }
+func ReadPlan(o *Object) (Plan, error) {
+	var env struct {
+		Spec   Map
+		Status Map
+	}
+	var p Plan
+	if yaml.Unmarshal(o.Content, &env) != nil || env.Spec == nil || env.Status == nil {
+		return p, errors.New("损坏的变更记录")
+	}
+	for k, v := range env.Status {
+		env.Spec[k] = v
+	}
+	env.Spec["scheme"] = env.Spec["schemeRef"]
+	b, err := json.Marshal(env.Spec)
+	if err != nil {
+		return p, err
+	}
+	if err = json.Unmarshal(b, &p); err != nil || len(p.Digest) != 64 || o.Name != "change-"+p.Digest[:24] {
+		return p, errors.New("无效变更标识")
+	}
+	p.Receipt = ID(o)
+	return p, nil
+}

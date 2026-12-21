@@ -285,3 +285,32 @@ func TestBuiltinDesignLibraryAndSchemeWithoutExternalRepo(t *testing.T) {
 		}
 	}
 }
+
+func TestDesignFacetConceptManuals(t *testing.T) {
+	sch, err := scheme.Load([]byte(designFacetsScheme + `
+    - {kind: Provider, storage: global/providers/<name>.yaml}
+    - {kind: ServiceDesc, storage: systems/<name>/system.yaml}
+  docTypes:
+    - {name: Rule, category: design}
+    - {name: Trace, category: runtime}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sch.EnableLifecycle()
+	ts := httptest.NewServer(New(sch, nil, nil, nil, nil, nil, nil, nil, nil))
+	t.Cleanup(ts.Close)
+	for _, kind := range []string{"Provider", "ServiceDesc", "Capability", "SystemScheme", "ChangePlan", "ChangeScheme", "Rule"} {
+		code, f := facetGet(t, ts, "/v1/scheme/design-facets/"+kind)
+		design, _ := f["design"].(map[string]any)
+		doc, _ := design["designDoc"].(map[string]any)
+		if code != 200 || doc["path"] != "concepts/"+strings.ToLower(kind)+".md" || str(doc["content"]) == "" {
+			t.Errorf("%s missing manual, status %d", kind, code)
+		}
+	}
+	for _, key := range []string{"Rule?name=private", "Trace"} {
+		if code, _ := facetGet(t, ts, "/v1/scheme/design-facets/"+key); code != 404 {
+			t.Errorf("%s returned %d", key, code)
+		}
+	}
+}

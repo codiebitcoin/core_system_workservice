@@ -22,6 +22,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/lifecycle"
 	"io"
 	"math/rand"
 	"net/http"
@@ -228,11 +229,13 @@ type SecretGetter interface {
 
 // Service 内置会话服务。
 type Service struct {
-	DefaultAgentRef func(context.Context) string
-	Schemes         bool
-	Index           *contextidx.Index
-	DocumentImport  *docimport.Service
-	DocumentStaging string
+	Lifecycle         func(*http.Request, lifecycle.Request) (string, error)
+	SystemFileChanged func(context.Context, string, string, string) string
+	DefaultAgentRef   func(context.Context) string
+	Schemes           bool
+	Index             *contextidx.Index
+	DocumentImport    *docimport.Service
+	DocumentStaging   string
 
 	mu       sync.Mutex
 	Dir      string

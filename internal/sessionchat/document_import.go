@@ -186,6 +186,11 @@ func (s *Service) handleDocumentTurn(w http.ResponseWriter, r *http.Request, tex
 			link := "#/obj/Doc/" + url.PathEscape(scope) + "/" + url.PathEscape(result.FirstDoc)
 			reply = fmt.Sprintf("已导入 %d 篇文档，登记 %d 个待核验 Provider、%d 张待审图片和 %d 处 Secret，跳过 %d 个辅助条目。[打开文档](%s)",
 				result.Documents, result.Providers, result.Images, result.Secrets, result.Skipped, link)
+			if result.Documents > 0 && s.SystemFileChanged != nil {
+				if ref := s.SystemFileChanged(ctx, scope, result.FirstDoc, pending.File); strings.HasPrefix(ref, "ChangePlan/") {
+					reply += " [查看系统变更](#/obj/" + ref + ")"
+				}
+			}
 			_ = os.Remove(filepath.Join(s.DocumentStaging, pending.File))
 			pending = nil
 		}

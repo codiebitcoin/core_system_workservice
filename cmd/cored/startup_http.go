@@ -23,6 +23,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventpub"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/hostprog"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/intake"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/providerhealth"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheduler"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionchat"
@@ -219,6 +220,9 @@ func (boot *coredStartup) configureChat() {
 	}
 	var questionsStore *agentquestions.Store
 	if questionsDir != "" {
+		if err := providerhealth.Current.Open(filepath.Join(filepath.Dir(questionsDir), "provider-health")); err != nil {
+			fmt.Fprintln(os.Stderr, "cored: Provider 状态目录不可写，本次运行仅在内存中记录健康状态")
+		}
 		questionsStore = agentquestions.New(questionsDir)
 		// 人机协同透传（human-collab.md §4 缺口收口——2026-12-17 用户令）：智能体提问挂起登记
 		// 自产 AgentQuestionAsked 进总线（route notification/*——声明面 registry 注册随行），
@@ -468,6 +472,7 @@ func (boot *coredStartup) serve(ctx context.Context) error {
 	opts = boot.userRunOptions(opts)
 	opts = boot.documentOptions(opts)
 	opts = boot.serviceOptions(opts)
+	opts = append(opts, apiserver.WithLifecycleRepos(boot.workflow.codeRepoDirs, &providerhealth.Current))
 	handler := observeHTTPPanics(apiserver.New(sch, boot.stores.store2, boot.apply.applier, boot.core.drafts, boot.workflow.triggers, boot.workflow.runs, boot.workflow.deliveries, boot.workflow.wakes, boot.apply.publisher, opts...),
 		&eventpub.Publisher{Sch: sch, Bus: bus})
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}

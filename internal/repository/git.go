@@ -463,6 +463,9 @@ func (r *GitRepo) applyDelete(req *writeReq) (int64, error) {
 		return 0, &ConflictError{Kind: d.kind, Scope: d.scope, Name: d.name,
 			Expected: d.expectRV, Current: meta.RV}
 	}
+	if err := r.guardGitReferences(ctx, d.kind, d.scope, d.name); err != nil {
+		return 0, err
+	}
 	if err := os.Remove(path); err != nil {
 		return 0, fmt.Errorf("repository: 删除 %s: %w", path, err)
 	}

@@ -17,6 +17,7 @@ package apply
 import (
 	"context"
 	"fmt"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docrepo"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/draft"
@@ -80,5 +81,9 @@ func (e *Engine) applyDesignDocDraft(ctx context.Context, objKey string, d *draf
 	if err := e.Drafts.Delete(d.Kind, d.Scope, d.Name); err != nil {
 		return nil, fmt.Errorf("apply: 写入成功（%s）但清稿失败: %w", res.Action, err)
 	}
-	return &Result{RV: 0, Action: res.Action, Event: res.Event, TriggerLabels: opt.TriggerLabels}, nil
+	plan := ""
+	if res.Action != "noop" {
+		plan = e.ObserveSystem(ctx, &repository.Object{Kind: d.Kind, Scope: d.Scope, Name: d.Name}, 0, res.Sha)
+	}
+	return &Result{ChangePlan: plan, RV: 0, Action: res.Action, Event: res.Event, TriggerLabels: opt.TriggerLabels}, nil
 }

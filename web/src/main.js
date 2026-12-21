@@ -77,6 +77,7 @@ const SCREEN_LOADERS = Object.freeze({
   /* 2026-12-03 用户令「provider 做 skill 缓存。按设计」——Provider 面（能力面+技能缓存只读展示）。 */
   tasks: () => loadWorkspaceScreen(import('./screens/tasks.js')),
   /* #432 系统页：调度并发面板 + 保存并重启 cored 一体按钮（admin-only）。 */
+  concepts: () => loadWorkspaceScreen(loadStyledScreen(import('./screens/concepts.js'), import('./screens/design-reader-styles.js'))),
   system: () => loadWorkspaceScreen(import('./screens/system.js')),
   editor: () => loadWorkspaceScreen(import('./screens/editor.js')),
   designdocEdit: () => loadWorkspaceScreen(import('./screens/designdoc-edit.js')),
@@ -195,6 +196,7 @@ const NAV_TREE = [
       ] },
       { label: '系统', icon: '☷', items: [
         ['tree', '系统树', '▦'],
+        ['concepts', '概念与依赖', '⎇'],
         ['events', '事件', '⚡'],
         ['tags', '标签', '#'],
       ] },
@@ -1133,6 +1135,7 @@ export function mount(root, opts = {}) {
     .route('wf/:name', lazyScreen('workflows'))
     .route('wf/:name/r/:n', lazyScreen('workflows'))
     .route('tree', lazyScreen('misc'))
+    .route('concepts', lazyScreen('concepts'))
     .route('docs', () => {
       const query = new URLSearchParams(location.hash.split('?')[1] || '');
       if (query.get('view') === 'workflows') return router.go('workflows');

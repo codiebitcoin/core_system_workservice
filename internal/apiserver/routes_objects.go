@@ -138,10 +138,17 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 		if fm == "" {
 			fm = "console:delete"
 		}
+		if kind == "ChangePlan" {
+			writeJSON(w, 403, map[string]string{"error": "不可手动删除变更回执"})
+			return
+		}
 		rv, err := del.Delete(kind, scope, name, expectRV, fm, r.URL.Query().Get("reasonRef"))
 		if err != nil {
 			writeObjErr(w, err)
 			return
+		}
+		if a, ok := d.applier.(*apply.Engine); ok {
+			a.ObserveSystem(r.Context(), &repository.Object{Kind: kind, Scope: scope, Name: name}, rv, "delete")
 		}
 		// DocDeleted 事件（best-effort）：involved=被删对象锚；publisher 缺席/类型未注册只记
 		// 日志——删除已入库（doc_history+apply_log），事件缺口经日志可见。
@@ -219,6 +226,9 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 		resp := map[string]any{
 			"resource": fmt.Sprintf("%s/%s/%s", req.Kind, req.Scope, req.Name),
 			"rv":       res.RV, "action": res.Action, "dryRun": req.DryRun,
+		}
+		if res.ChangePlan != "" {
+			resp["changePlan"] = res.ChangePlan
 		}
 		if o.managedObjects != nil && !req.DryRun {
 			if state, managed := o.managedObjects.Status(r.Context(), objectmanager.Key{Kind: req.Kind, Scope: req.Scope, Name: req.Name}); managed {

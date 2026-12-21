@@ -147,6 +147,7 @@ type SpecBody struct {
 
 // Scheme 类型注册表（core/scheme.yaml 的内存态；支持 Replace 原子热刷新）。
 type Scheme struct {
+	lifecycle  bool
 	mu         sync.RWMutex `yaml:"-" json:"-"`
 	APIVersion string       `yaml:"apiVersion" json:"apiVersion"`
 	KindName   string       `yaml:"kind" json:"kind"`
@@ -361,6 +362,28 @@ func (s *Scheme) EnableDocuments() {
 
 // runtimeKind adds database-backed Provider addresses without changing legacy global refs.
 func (s *Scheme) runtimeKind(k Kind) Kind {
+	if s.lifecycle && (k.Name == "ServiceDesc" || k.Name == "Provider") {
+		fields := maps.Clone(k.Spec)
+		if fields == nil {
+			fields = map[string]any{}
+		}
+		relations := maps.Clone(k.Relations)
+		if relations == nil {
+			relations = map[string]any{}
+		}
+		if k.Name == "Provider" {
+			fields["capabilityRefs"] = "?[]ref"
+			relations["provides"] = "Capability"
+			relations["dependsOn"] = "Provider"
+		} else {
+			fields["schemeRef"] = "?ref"
+			relations["runsWith"] = "SystemScheme"
+		}
+		k.Spec = fields
+		k.Relations = relations
+		k.Widgets = DescribeKindWidgets(k)
+	}
+
 	// Project optional session fields without mutating the persisted root scheme.
 	if s.documents && (k.Name == "Agent" || k.Name == "Workflow") {
 		fields := map[string]any{"imports": "?[]ref"}
@@ -441,6 +464,13 @@ func (s *Scheme) LookupEventType(typ string) (*EventType, error) {
 		if s.Spec.EventTypes[i].Type == typ {
 			ev := s.Spec.EventTypes[i]
 			return &ev, nil
+		}
+	}
+	if s.lifecycle {
+		for _, t := range lifecycleEvents {
+			if typ == t {
+				return &EventType{Type: typ, Source: "core", DefaultLevel: "info", Tier: "domain"}, nil
+			}
 		}
 	}
 	return nil, fmt.Errorf("scheme: 事件类型 %q 未注册", typ)
@@ -526,6 +556,20 @@ func (s *Scheme) EventTypeNames() []string {
 	out := make([]string, 0, len(s.Spec.EventTypes))
 	for _, e := range s.Spec.EventTypes {
 		out = append(out, e.Type)
+	}
+	if s.lifecycle {
+		for _, t := range lifecycleEvents {
+			found := false
+			for _, n := range out {
+				if t == n {
+					found = true
+					break
+				}
+			}
+			if !found {
+				out = append(out, t)
+			}
+		}
 	}
 	return out
 }

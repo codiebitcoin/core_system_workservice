@@ -137,6 +137,7 @@ func openStores(fl *coredFlags, sch *scheme.Scheme) (*coredStores, error) {
 	// --docs-backend 选择权威后端（缺省 sqlite=root 默认）：sqlite=docs DB 权威内容面
 	// （--docs 旧布局根作空库种子导入来源，保留 rv；非空库不导入=幂等）；git=兼容后端（显式选择）。
 	var repo repository.Repository
+	sch.EnableLifecycle()
 	managed := newManagedObjects(sch)
 	var ctxIndex *contextidx.Index
 	repoOpts := &repository.Options{Ops: store, OnCommit: managed.Invalidate}

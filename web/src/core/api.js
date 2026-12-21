@@ -312,6 +312,9 @@ export function createApi(base = '', paths = {}) {
      * 前端不落盘 token）。回执 200 不代表 token 正确（status 面读开），调用方再 probe 一次
      * 写面口径（secretsProbe）判 401 与否。 */
     authTokenVerify: (tok) => request('v1/auth/status?token=' + enc(String(tok || ''))),
+    concepts: signal => request('v1/concepts', { signal, timeout: 90000 }),
+    lifecycle: body => request('v1/system/lifecycle', { method: 'POST', body, timeout: 180000 }),
+    advanceChange: body => request('v1/system/lifecycle/advance', { method: 'POST', body, timeout: 180000 }),
     providerTree: () => request('v1/provider-tree'),
     mihomoEnsure: body => request('v1/connectops-mihomo/ensure', { method: 'POST', body, timeout: 225000 }),
     secretsProbe: () => request('v1/secrets'),

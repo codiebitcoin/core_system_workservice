@@ -929,3 +929,52 @@
 .cc-app .dv-samples button::before { content: "↗"; margin-inline-end: 5px; }
 .cc-app .dv-samples button:hover { text-decoration: underline; }
 .cc-app .dv-kb { padding-block: 8px; border-top: 1px solid var(--workspace-line); font-size: var(--fs-small); color: var(--text-2); overflow-wrap: anywhere; }
+
+/* Registered concepts and scoped dependency graph */
+.cg { --cg-line: color-mix(in srgb,var(--text) 14%,transparent); }
+.cg .cg-grid[hidden],.cg .cg-form [hidden] { display:none; }
+.cg .cg-bar,.cg .cg-form,.cg .cg-step { display:flex;align-items:center;gap:10px;flex-wrap:wrap; }
+.cg .cg-bar { margin:12px 0;color:var(--text-2);font-size:var(--fs-small); }
+.cg .cg-bar h2 { margin:0;color:var(--text); }
+.cg .cg-bar span { margin-right:auto; }
+.cg button[aria-pressed=true] { color:var(--ds-accent-text);background:color-mix(in srgb,var(--accent) 12%,var(--panel)); }
+.cg .cg-grid:not([hidden]) { display:grid;grid-template-columns:minmax(155px,18%) minmax(0,1fr) minmax(195px,24%);border:1px solid var(--cg-line);border-radius:var(--ds-rad-card);overflow:hidden;background:var(--panel); }
+.cg .cg-grid > * { min-width:0;padding:14px; }
+.cg .cg-grid aside { max-height:72vh;overflow:auto;overflow-wrap:anywhere; }
+.cg .cg-grid aside:first-child { border-right:1px solid var(--cg-line); }
+.cg .cg-info { border-left:1px solid var(--cg-line);font-size:var(--fs-small); }
+.cg .cg-info h3 { margin:4px 0 15px; }
+.cg .cg-grid .inp { width:100%;margin-bottom:8px; }
+.cg .cg-grid aside button { display:block;background:none;color:var(--text);cursor:pointer;border:0;border-radius:var(--rad-sm);width:100%;text-align:left;padding:10px;font:inherit;overflow-wrap:anywhere; }
+.cc-app .cg-document { overflow-wrap:anywhere; }
+.cc-app .cg-document .kv { grid-template-columns:minmax(0, 30%) minmax(0, 1fr); }
+.cc-app .cg-document .kv .k { white-space:normal; }
+.cc-app .cg-document > h3,.cc-app .cg-document details h3 { font-size:var(--fs-body);margin:18px 0 8px; }
+.cc-app .cg-document details { margin-top:20px;padding-top:12px;border-top:1px solid var(--border); }
+.cc-app .cg-document summary { cursor:pointer;color:var(--ds-link); }
+.cg .cg-grid aside button.cg-read { width:auto;padding:0;margin:0 0 14px;color:var(--ds-link); }
+.cg .cg-grid aside button:hover { background:var(--panel-2); }
+.cg .cg-grid aside button[aria-pressed=true] { color:var(--ds-accent-text);background:color-mix(in srgb,var(--accent) 14%,var(--panel)); }
+.cg small,.cg .cg-kv span { display:block;color:var(--text-2);font-size:var(--fs-micro); }
+.cg .cg-kv,.cg .cg-step,.cg .cg-info details { padding:10px 0;border-top:1px solid var(--cg-line); }
+.cg .cg-canvas { max-height:55vh;overflow:auto;background:radial-gradient(var(--cg-line) 1px,transparent 1px) 0 0/16px 16px var(--panel-2);border-radius:var(--rad-sm);margin-bottom:8px; }
+.cg .cg-canvas svg { display:block;min-width:600px; }
+.cg .cg-node { cursor:pointer; }
+.cg .cg-node rect { fill:var(--panel);stroke:var(--border); }
+.cg .cg-node text { font-size:12px;fill:var(--text-2); }
+.cg .cg-node text:last-child { font-weight:600;font-size:14px;fill:var(--text); }
+.cg .cg-node.focus rect,.cg .cg-node:hover rect,.cg .cg-node:focus rect { stroke:var(--accent);stroke-width:2;fill:color-mix(in srgb,var(--accent) 9%,var(--panel)); }
+.cg .cg-lines path { stroke:var(--text-3);stroke-width:1.5;fill:none; }
+.cg marker path { fill:var(--text-3); }
+.cg summary { cursor:pointer;font-weight:600; }
+.cg .cg-form { margin-top:12px; }
+.cg .cg-form .inp { max-width:100%;width:auto; }
+.cg .cg-form textarea.inp { flex-basis:100%;font-family:var(--mono); }
+.cg .cg-plan,.cg .cg-actions { padding:16px;margin:12px 0;border:1px solid var(--cg-line);border-radius:var(--ds-rad-card);overflow-wrap:anywhere;background:var(--panel); }
+.cg .cg-plan details { max-height:300px;overflow:auto;margin:10px 0; }
+.cg .cg-errors { color:var(--danger); }
+@media (max-width:960px) {
+  .cg .cg-grid { grid-template-columns:1fr; }
+  .cg .cg-grid aside:first-child { max-height:220px; }
+  .cg .cg-info { border-top:1px solid var(--cg-line); }
+}

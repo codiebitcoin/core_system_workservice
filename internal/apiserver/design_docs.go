@@ -740,6 +740,11 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 		out := designApplyResult(res)
 		out["resource"] = docrepo.ObjectKey(req.Repo, req.Path)
 		out["dryRun"] = req.DryRun
+		if !req.DryRun && res.Action != "noop" && len(chats) > 0 && chats[0] != nil && chats[0].SystemFileChanged != nil {
+			if plan := chats[0].SystemFileChanged(r.Context(), req.Repo, req.Path, res.Sha); plan != "" {
+				out["changePlan"] = plan
+			}
+		}
 		// 第三段·整理复盘·元数据回写（session.md §5：apply 触发默认自动；dry-run 零副作用不回写）。
 		if !req.DryRun && res.Action != "noop" && (policy == nil || policy.Memory.Enabled && policy.Memory.Writeback) {
 			if store, ok := objects.(repository.SessionConfigStore); ok {
