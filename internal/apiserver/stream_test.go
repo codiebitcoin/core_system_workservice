@@ -60,11 +60,11 @@ func TestSnapshotPayloadShape(t *testing.T) {
 	if kinds[0] != "Scheme" {
 		t.Fatalf("schemeKinds 首项应为注册表首 kind=Scheme，得 %v", kinds)
 	}
-	// #209：eventTypes 词表直出（声明序，fixture 仅一条 DocApplied）——发事件表单类型选项
+	// #209：eventTypes 词表直出（声明序，fixture 仅一条 SystemChannel）——发事件表单类型选项
 	// 与注册闸同源，前端不再靠观测窗猜词表。
 	types, ok := body["eventTypes"].([]any)
-	if !ok || len(types) != 1 || types[0] != "DocApplied" {
-		t.Fatalf("eventTypes 应为注册表清单 [DocApplied]，得 %v", body["eventTypes"])
+	if !ok || len(types) != 1 || types[0] != "SystemChannel" {
+		t.Fatalf("eventTypes 应为注册表清单 [SystemChannel]，得 %v", body["eventTypes"])
 	}
 	// #185 写面同门投影：未装配 apply face（本测试 New 传 nil applier）=关；hint 与后端 405 同源。
 	wg, ok := body["writeGate"].(map[string]any)
@@ -76,11 +76,11 @@ func TestSnapshotPayloadShape(t *testing.T) {
 	}
 }
 
-// TestStreamSnapshotThenPatch WS 协议验收：连接即推 snapshot；真总线事件（DocApplied×
+// TestStreamSnapshotThenPatch WS 协议验收：连接即推 snapshot；真总线事件（SystemChannel×
 // dispatch 表→run 投影变化）后收到含非空 patch 的帧（seq 单调大于快照帧）。
 func TestStreamSnapshotThenPatch(t *testing.T) {
 	sch := testScheme(t)
-	// 真 bus + 进程内存归档（apply 落面→DocApplied→订阅派发→run 投影的同一条主干）。
+	// 真 bus + 进程内存归档（apply 落面→SystemChannel→订阅派发→run 投影的同一条主干）。
 	opsDB, err := opslog.OpenSQLite("")
 	if err != nil {
 		t.Fatal(err)
@@ -91,7 +91,7 @@ func TestStreamSnapshotThenPatch(t *testing.T) {
 	runs := workflow.NewRunLog(nil)
 	hub.BindRuns(runs)
 	hub.WireExecutor(workflow.ExecWorkflow)
-	stop := hub.AttachDispatch(bus, []scheme.DispatchRule{{On: "DocApplied", For: "any", Dispatch: "workflows/probe"}})
+	stop := hub.AttachDispatch(bus, []scheme.DispatchRule{{On: "SystemChannel", For: "any", Dispatch: "workflows/probe"}})
 	defer stop()
 
 	ts := httptest.NewServer(New(sch, nil, nil, nil, hub, runs, nil, nil, nil, WithEventBus(bus)))
@@ -123,9 +123,9 @@ func TestStreamSnapshotThenPatch(t *testing.T) {
 		t.Fatalf("基线快照 runs 应为零 run 摘要，得 %v", first.Data["runs"])
 	}
 
-	// 触发一次对象 apply 同源事件（DocApplied 经真总线发布——留痕→run 投影推进）。
+	// 触发一次对象 apply 同源事件（SystemChannel 经真总线发布——留痕→run 投影推进）。
 	e := eventbus.Event{
-		Type: "DocApplied", Source: "apply", Involved: "Agent/global/probe",
+		Type: "SystemChannel", Source: "apply", Involved: "Agent/global/probe",
 		DedupKey: "apply:Agent/global/probe:1", Level: "info",
 	}
 	if err := bus.Publish(&e); err != nil {
@@ -150,7 +150,7 @@ func TestStreamSnapshotThenPatch(t *testing.T) {
 	// G-02 seq 单调锚：第二事件→第二 patch 帧，seq 严格递增（断点续传判据——消费方
 	// 丢弃 seq≤已应用帧）。
 	e2 := eventbus.Event{
-		Type: "DocApplied", Source: "apply", Involved: "Agent/global/probe2",
+		Type: "SystemChannel", Source: "apply", Involved: "Agent/global/probe2",
 		DedupKey: "apply:Agent/global/probe2:1", Level: "info",
 	}
 	if err := bus.Publish(&e2); err != nil {
@@ -235,7 +235,7 @@ spec:
     - {kind: Agent, builtin: true, storage: global/agents/<name>/agent.yaml}
     - {kind: Task, builtin: true, storage: global/tasks/<name>/task.yaml}
   eventTypes:
-    - {type: DocApplied, source: core, defaultLevel: info, route: owner-workflow}
+    - {type: SystemChannel, source: core, defaultLevel: info, route: owner-workflow}
 `
 	sch, err := scheme.Load([]byte(schRaw))
 	if err != nil {
@@ -256,7 +256,7 @@ spec:
 		Content: []byte("apiVersion: core/v1\nkind: Task\nmetadata:\n  name: agg-t\n  scope: global\nspec:\n  title: agg probe\nstatus:\n  phase: queued\n")}, "fm", ""); err != nil {
 		t.Fatal(err)
 	}
-	// 真 bus+run 面：归档一行 DocApplied + run 投影落环（events/runs 键数据源）。
+	// 真 bus+run 面：归档一行 SystemChannel + run 投影落环（events/runs 键数据源）。
 	opsDB, err := opslog.OpenSQLite("")
 	if err != nil {
 		t.Fatal(err)
@@ -267,9 +267,9 @@ spec:
 	runs := workflow.NewRunLog(nil)
 	hub.BindRuns(runs)
 	hub.WireExecutor(workflow.ExecWorkflow)
-	stop := hub.AttachDispatch(bus, []scheme.DispatchRule{{On: "DocApplied", For: "any", Dispatch: "workflows/" + workflow.ReconcileWorkflow}})
+	stop := hub.AttachDispatch(bus, []scheme.DispatchRule{{On: "SystemChannel", For: "any", Dispatch: "workflows/" + workflow.ReconcileWorkflow}})
 	defer stop()
-	e := eventbus.Event{Type: "DocApplied", Source: "apply", Involved: "Agent/global/agg-a",
+	e := eventbus.Event{Type: "SystemChannel", Source: "apply", Involved: "Agent/global/agg-a",
 		DedupKey: "agg:1", Level: "info"}
 	if err := bus.Publish(&e); err != nil {
 		t.Fatal(err)
@@ -319,7 +319,7 @@ spec:
 		t.Fatalf("tasks 简表应携 Task 行∪run 投影（#356 同面），得 %v", body["tasks"])
 	}
 	if tasks[0].(map[string]any)["title"] != "应用 agg-a" {
-		t.Fatalf("run 行标题应任务名展示（DocApplied 确定性名）：%v", tasks[0].(map[string]any)["title"])
+		t.Fatalf("run 行标题应任务名展示（SystemChannel 确定性名）：%v", tasks[0].(map[string]any)["title"])
 	}
 	// runs：摘要计数推进 + recent 行在位。
 	rs, _ := body["runs"].(map[string]any)

@@ -46,7 +46,7 @@ func TestDeliveriesOutboundKeysAndFlip(t *testing.T) {
 	hub0.BindDeliveries(dl0)
 	hub0.WireExecutor(workflow.ExecNotification)
 	defer hub0.AttachDispatch(bus0, []scheme.DispatchRule{
-		{On: "DocApplied", For: "any", Dispatch: "notification/mail-chan"},
+		{On: "SystemChannel", For: "any", Dispatch: "notification/mail-chan"},
 	})()
 	ts0 := httptest.NewServer(New(sch, nil, nil, nil, hub0, nil, dl0, nil, nil))
 	defer ts0.Close()
@@ -74,12 +74,12 @@ func TestDeliveriesOutboundKeysAndFlip(t *testing.T) {
 	hub.BindDeliveries(dl)
 	hub.WireExecutor(workflow.ExecNotification)
 	defer hub.AttachDispatch(bus, []scheme.DispatchRule{
-		{On: "DocApplied", For: "any", Dispatch: "notification/mail-chan"},
+		{On: "SystemChannel", For: "any", Dispatch: "notification/mail-chan"},
 	})()
 	ts := httptest.NewServer(New(sch, nil, nil, nil, hub, nil, dl, nil, nil))
 	defer ts.Close()
 
-	if err := bus.Publish(&eventbus.Event{Type: "DocApplied", Source: "apply",
+	if err := bus.Publish(&eventbus.Event{Type: "SystemChannel", Source: "apply",
 		Involved: "Agent/global/probe", DedupKey: "apply:probe:1", Level: "info"}); err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestDeliveriesOutboundKeysAndFlip(t *testing.T) {
 
 	// ③ 失败翻转：新事件 → 出站失败 → error 键出现。
 	stub.fail = errors.New("中继拒绝")
-	if err := bus.Publish(&eventbus.Event{Type: "DocApplied", Source: "apply",
+	if err := bus.Publish(&eventbus.Event{Type: "SystemChannel", Source: "apply",
 		Involved: "Agent/global/probe", DedupKey: "apply:probe:2", Level: "info"}); err != nil {
 		t.Fatal(err)
 	}

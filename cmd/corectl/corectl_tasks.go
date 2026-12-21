@@ -171,7 +171,9 @@ func (a *app) cmdTaskCancel(args []string) int {
 // 内容没有 phase/attempts 时原样返回（调用方据此判「重投无意义」）。
 // resetTaskStatus 复位 phase/attempts，并把「上一次为什么失败 / 谁重投的」写进 continueLog
 // （opt-34：现在重投会把 lastError 覆盖掉，审计账上看不出重投历史）。
-func resetTaskStatus(content, actor string) string { return resetTaskStatusAt(content, actor, time.Now().UTC()) }
+func resetTaskStatus(content, actor string) string {
+	return resetTaskStatusAt(content, actor, time.Now().UTC())
+}
 
 func resetTaskStatusAt(content, actor string, now time.Time) string {
 	out := content
@@ -213,7 +215,7 @@ func resetTaskStatusAt(content, actor string, now time.Time) string {
 
 // cmdTaskContinue 继续一个失败/挂起的任务（2026-12-03 用户令「可以有按钮和cli能够继续。或者解决问题后继续」）。
 //
-// 语义=**重投一次**：把任务文档按现有内容重新 apply（rv 递增 → 发 DocApplied），再补一拍 ReconcileTick，
+// 语义=**重投一次**：把任务文档按现有内容重新 apply（rv 递增 → 发 SystemChannel），再补一拍 ReconcileTick，
 // 让调度器重新看到这条任务并重派单。不改内容、不改 status（status 是系统写面），只表达「再来一次」。
 func (a *app) cmdTaskContinue(args []string) int {
 	if len(args) == 0 {

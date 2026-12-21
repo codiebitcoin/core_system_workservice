@@ -7,12 +7,12 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventbus"
 )
 
-// planLoopSpec 测试声明：DocApplied 直接切入 Planning（plan-design 节点），完成续行后
+// planLoopSpec 测试声明：PlanRequested 直接切入 Planning（plan-design 节点），完成续行后
 // advance 到 Executing（developer-system 节点）——即 issue #52 的执行链形状。
-var planLoopSpec = SpecView{
+var planLoopSpec = SpecView{MutableTopology: true,
 	Phases: []string{"Idle", "Analyzing", "AwaitingApproval", "Planning", "Executing", "Verifying", "Deploying", "Reporting"},
 	Transitions: []TransitionRow{
-		{From: "Idle", On: "entry:DocApplied", To: "Planning"},
+		{From: "Idle", On: "entry:PlanRequested", To: "Planning"},
 		{From: "Idle", On: "advance", To: "Analyzing"},
 		{From: "Analyzing", On: "advance", To: "AwaitingApproval"},
 		{From: "AwaitingApproval", On: "advance", To: "Planning"},
@@ -37,7 +37,7 @@ func (f *fakePlanSpawner) SpawnPlanSession(run RunRecord, node NodeView) {
 
 func applyRunRec() TriggerRecord {
 	return TriggerRecord{
-		Seq: 1, EventID: "ev-apply", Type: "DocApplied", DedupKey: "apply:doc:1",
+		Seq: 1, EventID: "ev-apply", Type: "PlanRequested", DedupKey: "apply:doc:1",
 		At: time.Now(), ReceivedAt: time.Now(), Route: "workflows/core-system-developer-loop",
 		Involved: "Repository/global/core_system_workservice#52",
 		Exec:     ExecutorBinding{Executor: ExecWorkflow, Target: "workflows/core-system-developer-loop"},
@@ -57,8 +57,8 @@ func TestPlanSessionApplyChainVisible(t *testing.T) {
 	if last.Phase != "Planning" || last.Status != RunSuspended || last.SuspendWhy != SuspendPlan {
 		t.Fatalf("apply 首步应停在 plan 相位挂起: %s/%s/%s", last.Phase, last.Status, last.SuspendWhy)
 	}
-	if len(last.History) < 2 || last.History[0].On != "entry:DocApplied" || last.History[0].To != "Planning" {
-		t.Fatalf("entry:DocApplied 切入 Planning 轨迹缺失: %+v", last.History)
+	if len(last.History) < 2 || last.History[0].On != "entry:PlanRequested" || last.History[0].To != "Planning" {
+		t.Fatalf("entry:PlanRequested 切入 Planning 轨迹缺失: %+v", last.History)
 	}
 	if h := last.History[len(last.History)-1]; h.On != EdgePlanSpawn || h.To != "Planning" {
 		t.Fatalf("plan 启动行 on/to=%s/%s，欲 plan-session-spawn/Planning", h.On, h.To)

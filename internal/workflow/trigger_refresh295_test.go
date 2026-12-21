@@ -38,7 +38,7 @@ func TestIssue295RefreshDispatchRoutesRunBatchDone(t *testing.T) {
 	h.WireExecutor(ExecWorkflow)
 
 	// 装配轮：只有显式表（无 workflow-session-analysis）——对象尚未注册。
-	explicit := []scheme.DispatchRule{{On: "DocApplied", For: "owner:*", Dispatch: "owner-workflow"}}
+	explicit := []scheme.DispatchRule{{On: "SystemChannel", For: "owner:*", Dispatch: "owner-workflow"}}
 	stop := h.AttachDispatch(b, explicit)
 	defer stop()
 
@@ -49,7 +49,7 @@ func TestIssue295RefreshDispatchRoutesRunBatchDone(t *testing.T) {
 		t.Fatalf("刷新前事件不应进触发管线: received=%d runs=%d", st.Received, len(runs.State().Runs))
 	}
 
-	// 对象 apply（DocApplied 触发）→ 热刷新：隐式行进表 + RunBatchDone 增订。
+	// 对象 apply（SystemChannel 触发）→ 热刷新：隐式行进表 + RunBatchDone 增订。
 	implicit := ImplicitDispatchRules([]WorkflowDoc{wfDoc("workflow-session-analysis", "RunBatchDone")})
 	h.RefreshDispatch(b, append(append([]scheme.DispatchRule{}, explicit...), implicit...))
 

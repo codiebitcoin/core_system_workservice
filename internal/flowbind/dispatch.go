@@ -60,7 +60,7 @@ type DispatchRecord struct {
 	Priority   string   // 优先级（spec.priority）
 	Proposer   string   // 提出人（spec.proposer）
 	RV         int64    // 入库后 resourceVersion（实现侧 diff 基线）
-	EventID    string   // 关联 DocApplied 回执 id（apply 来源链——可回指 event_log）
+	EventID    string   // 关联 SystemChannel 回执 id（apply 来源链——可回指 event_log）
 	// v0.55 节点接线载荷（kind=workflow 行——启动投影面首件，workflow-runtime.md §11.2 第三段：
 	// 派单受理行=apply-workflow 的启动输入面；节点清单=骨架 spec.flow.nodes 投影单点真相，
 	// 聚合面 reconcile.executionFlow 消费同一投影零硬编码）。

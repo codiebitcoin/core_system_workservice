@@ -1,6 +1,6 @@
 // w7ref_projection_test.go —— issue #101 ref 关联面 Go 验收：
 // ①frontmatter+yaml 投影的规范化类型/六字段/id 唯一；②issue↔doc↔workflow 同一索引三向投影；
-// ③DocApplied 下钻到 apply_log 行 + doc_history rev；④只读路由 GET 与 405 方法分立。
+// ③SystemChannel 下钻到 apply_log 行 + doc_history rev；④只读路由 GET 与 405 方法分立。
 package apiserver
 
 import (
@@ -112,7 +112,7 @@ func w7refFixture(t *testing.T) (*scheme.Scheme, *opslog.SQLiteStore, *w7refSrc,
 		t.Fatal(err)
 	}
 	if err := ops.AppendEvent(opslog.EventLog{
-		Ts: base.Add(2 * time.Minute), EventID: "ev-101", Type: "DocApplied",
+		Ts: base.Add(2 * time.Minute), EventID: "ev-101", Type: "SystemChannel",
 		Involved: "Task/self-recursive-core/concept-visibility-20261126", DedupKey: "apply:Task/self-recursive-core/concept-visibility-20261126:3",
 	}); err != nil {
 		t.Fatal(err)

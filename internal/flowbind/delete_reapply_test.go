@@ -1,5 +1,5 @@
 // delete_reapply_test.go —— 探针复现锚（v0.55 R-9 轮实证面）：对象删除（git rm 带外清场）后
-// DocApplied 热路径 Ensure 的语义：删除会话后 List=空、Ensure 走创建分支=created（第二次
+// SystemChannel 热路径 Ensure 的语义：删除会话后 List=空、Ensure 走创建分支=created（第二次
 // created 派单=行为面如实——跑该判据固定探针观察，不臆断）。
 package flowbind
 
@@ -24,7 +24,7 @@ spec:
     - {kind: Workflow, builtin: true, storage: "global/workflows/<name>.yaml | systems/<s>/workflows/<name>.yaml"}
     - {kind: ConnectorOps, builtin: true, storage: "global/connector-ops/<name>.yaml | systems/<s>/connector-ops/<name>.yaml"}
   eventTypes:
-    - {type: DocApplied, source: core, defaultLevel: info, route: owner-workflow}
+    - {type: SystemChannel, source: core, defaultLevel: info, route: owner-workflow}
 `
 
 func delWfDoc(name string, phases []string) []byte {

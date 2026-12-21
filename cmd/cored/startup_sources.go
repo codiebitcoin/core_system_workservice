@@ -314,7 +314,7 @@ func (boot *coredStartup) startAdvancer() error {
 	fmt.Fprintf(os.Stderr, "cored: 规则开关判定面=%s\n", enabledRulesState)
 	aliasState := "off（scheme 未声明 runtime.workflows.aliases——对账锚 core-workflow 旧形态零翻转）"
 	if len(boot.scheme.WorkflowAliases()) > 0 {
-		aliasState = "on（对账锚 owner-workflow→core-workflow 按 scheme aliases 映射到标准名——DocApplied 的 entry:DocApplied 入口边与 enabled 判定锚落 developer-loop 本体）"
+		aliasState = "on（对账锚 owner-workflow→core-workflow 按 scheme aliases 映射到标准名—— 入口边与 enabled 判定锚落 developer-loop 本体）"
 	}
 	fmt.Fprintf(os.Stderr, "cored: 派发别名消解=%s\n", aliasState)
 	fmt.Fprintf(os.Stderr, "cored: 判决文档生成面=%s（ops_core_inner_agent）\n", boot.workflow.diffAgentState)

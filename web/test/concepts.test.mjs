@@ -159,3 +159,17 @@ test('Provider 预览不请求原始配置，设计读取失败时可在弹窗�
   assert.equal(tries, 2);
   modal.querySelector('[data-cc-modal-x]').click();
 });
+
+test('state transitions follow the scheme and require a digest confirmation', async () => {
+ const w=new Window(),el=w.document.body,calls=[];
+ const data={...graph,systems:[{...graph.systems[0],state:'outofsync',reason:'验证未通过'}],lifecycle:{operations:[{name:'state',label:'切换'}],states:[{state:'outofsync',next:['syncing','disable']},{state:'syncing',label:'同步中'},{state:'disable',label:'停用'}]}};
+ try {
+ await render(el,{api:{concepts:async()=>({ok:true,data}),lifecycle:async b=>{calls.push(b);return {ok:true,data:{digest:'ok',operation:'state',target:b.system}}}}});
+ assert.match(el.textContent,/验证未通过/);
+ assert.equal(el.querySelector('[data-switch=insync]'),null);
+ el.querySelector('[data-switch=syncing]').click();
+ await new Promise(resolve=>setTimeout(resolve,0));
+ assert.deepEqual(calls,[{operation:'state',system:'app',state:'syncing'}]);
+ assert.ok(el.querySelector('[data-confirm]'));
+ }finally{await w.happyDOM.close()}
+})

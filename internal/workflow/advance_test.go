@@ -15,7 +15,7 @@ import (
 func seedAdvance(t *testing.T, runs *RunLog, route, wf string, phase Phase, status string) {
 	t.Helper()
 	runs.StartRun(TriggerRecord{
-		Seq: 1, EventID: "ev-seed", Type: "DocApplied", DedupKey: "apply:seed:1",
+		Seq: 1, EventID: "ev-seed", Type: "SystemChannel", DedupKey: "apply:seed:1",
 		ReceivedAt: time.Now(), Route: route, Owner: "global",
 	}, ExecutorBinding{Executor: ExecWorkflow, Target: wf})
 	runs.mu.Lock()
@@ -99,7 +99,7 @@ func TestAdvanceConvergedLanding(t *testing.T) {
 func TestAdvanceGuards(t *testing.T) {
 	runs := NewRunLog(nil)
 	// object 源：受理即 triggered 且相位不投影——推进零动作。
-	runs.StartRun(TriggerRecord{Seq: 1, Type: "DocApplied", ReceivedAt: time.Now(),
+	runs.StartRun(TriggerRecord{Seq: 1, Type: "SystemChannel", ReceivedAt: time.Now(),
 		Route: "workflows/deploy-system-workflow"}, ExecutorBinding{Executor: ExecWorkflow, Target: "deploy-system-workflow"})
 	// 挂起态与终态 builtin run（白盒前置）。
 	seedAdvance(t, runs, "workflows/core-workflow", "core-workflow", AwaitingApproval, RunSuspended)
@@ -201,7 +201,7 @@ func TestAdvanceFullPhasePath(t *testing.T) {
 		return VerifyVerdict{OK: true, AuditID: "audit-full", Note: "audit ok"}
 	})})
 	runs.StartRun(TriggerRecord{
-		Seq: 1, EventID: "ev-full", Type: "DocApplied", DedupKey: "apply:full:1",
+		Seq: 1, EventID: "ev-full", Type: "SystemChannel", DedupKey: "apply:full:1",
 		ReceivedAt: time.Now(), Route: "workflows/core-workflow", Owner: "global",
 	}, ExecutorBinding{Executor: ExecWorkflow, Target: "core-workflow"})
 	// 受理首步（同轮同步）：Idle→Analyzing，status=running。
@@ -262,7 +262,7 @@ func TestRunHistoryTrajectory(t *testing.T) {
 	runs := NewRunLog(&RunOptions{VerifyGate: VerifyGateFunc(func(run RunRecord) VerifyVerdict {
 		return VerifyVerdict{OK: true, AuditID: "audit-hist"}
 	})})
-	runs.StartRun(TriggerRecord{Seq: 1, Type: "DocApplied", DedupKey: "apply:hist:1",
+	runs.StartRun(TriggerRecord{Seq: 1, Type: "SystemChannel", DedupKey: "apply:hist:1",
 		ReceivedAt: time.Now(), Route: "workflows/watch-only", Owner: "global"},
 		ExecutorBinding{Executor: ExecWorkflow, Target: "watch-only"})
 	if n := runs.Advance(); n != 1 { // Analyzing→Reporting
@@ -289,7 +289,7 @@ func TestRunHistoryTrajectory(t *testing.T) {
 // AwaitingApproval→Failed 终态迁移（侧轨语义与正向收敛并存）。
 func TestRejectSideTrackUnchanged(t *testing.T) {
 	runs := NewRunLog(nil)
-	runs.StartRun(TriggerRecord{Seq: 1, Type: "DocApplied", DedupKey: "apply:rj:1",
+	runs.StartRun(TriggerRecord{Seq: 1, Type: "SystemChannel", DedupKey: "apply:rj:1",
 		ReceivedAt: time.Now(), Route: "workflows/dev-delivery", Owner: "global"},
 		ExecutorBinding{Executor: ExecWorkflow, Target: "dev-delivery"})
 	sig := func(typ string) {

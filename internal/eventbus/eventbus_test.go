@@ -28,10 +28,10 @@ func (m *memOps) Reconcile() (int, error) { return 0, nil }
 func TestDedupWindowAggregates(t *testing.T) {
 	ops := &memOps{}
 	b := NewBus(&Options{Ops: ops, DedupWindow: 200 * time.Millisecond})
-	ch, cancel := b.Subscribe("DocApplied")
+	ch, cancel := b.Subscribe("SystemChannel")
 	defer cancel()
 
-	e := Event{Type: "DocApplied", Source: "apply", Involved: "Agent/global/a", DedupKey: "apply:Agent/global/a:1"}
+	e := Event{Type: "SystemChannel", Source: "apply", Involved: "Agent/global/a", DedupKey: "apply:Agent/global/a:1"}
 	if err := b.Publish(&e); err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestSubscribeFilterAndDeadLetter(t *testing.T) {
 	defer cancel()
 
 	// 未订阅类型 → 死信（必须可见，event.md rule 4）。
-	if err := b.Publish(&Event{Type: "DocApplied", DedupKey: "k1"}); err != nil {
+	if err := b.Publish(&Event{Type: "SystemChannel", DedupKey: "k1"}); err != nil {
 		t.Fatal(err)
 	}
 	if len(b.DeadLetters()) != 1 {
@@ -193,14 +193,14 @@ func TestSubscribeCancelPublishRace(t *testing.T) {
 				return
 			default:
 			}
-			if err := b.Publish(&Event{Type: "DocApplied", DedupKey: fmt.Sprintf("race-%d", i)}); err != nil {
+			if err := b.Publish(&Event{Type: "SystemChannel", DedupKey: fmt.Sprintf("race-%d", i)}); err != nil {
 				t.Errorf("发布被拒: %v", err)
 				return
 			}
 		}
 	}()
 	for i := 0; i < 200; i++ { // 订阅/退订 200 轮与发布者并发
-		_, cancel := b.Subscribe("DocApplied")
+		_, cancel := b.Subscribe("SystemChannel")
 		cancel()
 		cancel() // 退订幂等
 	}

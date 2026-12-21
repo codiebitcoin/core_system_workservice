@@ -16,7 +16,7 @@ func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) { re
 func TestInvokeDecision(t *testing.T) {
 	t.Setenv("BAILIAN_WORKSPACE_ID", "ws_example")
 	t.Setenv("DASHSCOPE_API_KEY", "synthetic-api-key")
-	const params = `{"state":{"type":"DocApplied"},"instructions":"Evaluate the plan","choices":{"development":"Code fix","close":"No action"}}`
+	const params = `{"state":{"type":"SystemChannel"},"instructions":"Evaluate the plan","choices":{"development":"Code fix","close":"No action"}}`
 	for _, tc := range []struct {
 		name, body string
 		status     int
@@ -40,7 +40,7 @@ func TestInvokeDecision(t *testing.T) {
 					Questions map[string]choiceQuestion `json:"questions"`
 				}
 				if err := json.NewDecoder(req.Body).Decode(&body); err != nil || body.Model != "decision-model" ||
-					string(body.State) != `{"type":"DocApplied"}` || len(body.Questions) != 1 ||
+					string(body.State) != `{"type":"SystemChannel"}` || len(body.Questions) != 1 ||
 					body.Questions["route"].Type != "choice" || body.Questions["route"].Instructions != "Evaluate the plan" ||
 					body.Questions["route"].Criteria["development"] != "Code fix" || body.Questions["route"].Criteria["close"] != "No action" {
 					t.Fatalf("unexpected decision API payload: %+v (%v)", body, err)

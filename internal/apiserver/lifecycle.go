@@ -18,6 +18,9 @@ import (
 	"time"
 )
 
+func WithLifecycleWorker(ctx context.Context) Option {
+	return func(o *options) { o.lifecycleCtx = ctx }
+}
 func WithLifecycleRepos(m map[string]string, health *providerhealth.Registry) Option {
 	return func(o *options) { o.lifecycleRepos = m; o.health = health }
 }
@@ -46,6 +49,15 @@ func registerLifecycle(d *deps, mux *http.ServeMux) {
 		return
 	}
 	l := &systemLifecycle{deps: d}
+	mux.HandleFunc("GET /v1/system/lifecycle/scheme", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, lc.Map{"apiVersion": "core/v1", "kind": "SystemLifecycleScheme", "metadata": lc.Map{"scope": "builtin", "name": "default"}, "spec": scheme.LifecycleRuleset()})
+	})
+	if d.o.bus != nil {
+		d.o.bus.OnSystemChannel(l.channel)
+	}
+	if d.o.lifecycleCtx != nil && d.applier != nil && d.sch.ReadAdmitted("ChangePlan") {
+		go l.follow(d.o.lifecycleCtx)
+	}
 	mux.HandleFunc("GET /v1/concepts", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
 		if !l.admin(r) {
@@ -95,10 +107,10 @@ func registerLifecycle(d *deps, mux *http.ServeMux) {
 			}
 			return b.String(), nil
 		}
-		d.o.chat.SystemFileChanged = l.designChanged
+		d.o.chat.SystemFileChanged = l.imported
 	}
 	if a, ok := d.applier.(*apply.Engine); ok && a != nil {
-		a.SetSystemObserver(l.changed)
+
 		if d.o.health != nil {
 			d.o.health.OnTransition(func(ref string, obs providerhealth.Observation) {
 				parts := strings.Split(ref, "/")
@@ -109,7 +121,9 @@ func registerLifecycle(d *deps, mux *http.ServeMux) {
 				if obs.Status == "ok" {
 					transition = "ProviderRecovered"
 				}
-				l.changed(context.Background(), &repository.Object{Kind: "Provider", Scope: strings.Join(parts[1:len(parts)-1], "/"), Name: parts[len(parts)-1]}, obs.Revision, transition+"/"+obs.CheckedAt.Format(time.RFC3339Nano))
+				if l.o.bus != nil {
+					_ = l.o.bus.Publish(&eventbus.Event{Type: "SystemChannel", Source: "system", Action: transition, Involved: ref, Revision: fmt.Sprint(obs.Revision), DedupKey: transition + ":" + ref + ":" + obs.CheckedAt.Format(time.RFC3339Nano)})
+				}
 			})
 		}
 	}
@@ -188,6 +202,9 @@ func (l *systemLifecycle) run(r *http.Request, q lc.Request) (lc.Plan, error) {
 	} else if !errors.Is(e, repository.ErrNotFound) {
 		return p, errors.New("无法核查历史回执")
 	}
+	if p.Loop != nil {
+		p.Loop.Actor = sub.ID()
+	}
 	p.Phase = "Executing"
 	rec = p.Record(scope, 0)
 	rv, _, err := repo.Write(ctx, rec, "lifecycle:"+sub.ID(), p.Digest)
@@ -197,6 +214,9 @@ func (l *systemLifecycle) run(r *http.Request, q lc.Request) (lc.Plan, error) {
 	p.Receipt = lc.ID(rec)
 	fail := func(e error) (lc.Plan, error) {
 		p.Phase = "Failed"
+		if p.Loop != nil && p.Loop.State == "syncing" {
+			p.MarkFailed(e.Error())
+		}
 		p.Warnings = append(p.Warnings, e.Error())
 		if _, _, werr := repo.Write(ctx, p.Record(scope, rv), "lifecycle:"+sub.ID(), p.Digest); werr != nil {
 			return p, errors.New("执行异常，回执更新失败，请核对已提交版本")
@@ -215,6 +235,9 @@ func (l *systemLifecycle) run(r *http.Request, q lc.Request) (lc.Plan, error) {
 		}
 		p.Phase = "DocumentsSynced"
 	case "delete":
+		if q.Provider == "" {
+			break
+		}
 		o := g.Object(p.Target)
 		del, ok := l.objects.(repository.ObjectDeleter)
 		if o == nil || !ok {
@@ -256,7 +279,19 @@ func (l *systemLifecycle) run(r *http.Request, q lc.Request) (lc.Plan, error) {
 			p.Phase = "NeedsReview"
 		}
 	}
-	if err := l.emit(p.Event, p.Target, p.Digest); err != nil {
+	if q.Operation == "update" && len(p.Objects()) > 0 {
+		graph, err := lc.Snapshot(ctx, l.objects, l.sch)
+		if err != nil {
+			return fail(errors.New("更新后无法核查系统"))
+		}
+		for _, o := range p.Objects() {
+			if old := g.Object(lc.ID(o)); old != nil && lc.Equivalent(old, o) {
+				continue
+			}
+			p.Ref = l.planInput(ctx, graph, eventbus.Event{Involved: lc.ID(o), Ref: p.Receipt, Action: "update", Revision: p.Digest})
+		}
+	}
+	if err := l.emit(p.Event, p.Receipt, p.Digest); err != nil {
 		p.Warnings = append(p.Warnings, err.Error())
 	}
 	if q.Task {
@@ -278,103 +313,107 @@ func (l *systemLifecycle) emit(event, target, digest string) error {
 	if !ok {
 		return errors.New("未接入事件发布器")
 	}
-	_, err := publisher.PublishAs(eventpub.Request{Type: event, Involved: target, DedupKey: event + ":" + digest, Note: "ChangePlan " + digest}, eventpub.SourceSystem)
+	_, err := publisher.PublishAs(eventpub.Request{Type: "SystemChannel", Involved: target, DedupKey: event + ":" + digest, Note: event + " · ChangePlan " + digest}, eventpub.SourceSystem)
 	if err != nil {
 		return errors.New("事件未送达，请核对变更记录")
 	}
 	return nil
 }
-func (l *systemLifecycle) designChanged(ctx context.Context, repo, path, version string) string {
-	system := repo
-	parts := strings.Split(path, "/")
-	if len(parts) > 2 && parts[0] == "systems" {
-		system = parts[1]
+
+// Batch chat imports use the same channel as Apply and design-repo commits.
+func (l *systemLifecycle) imported(ctx context.Context, scope, path, version string) string {
+	if l.o.bus == nil {
+		return ""
 	}
-	return l.changed(ctx, &repository.Object{Kind: "DesignDoc", Scope: system, Name: path}, 0, version)
+	e := eventbus.Event{Type: "SystemChannel", Source: "apply", Involved: "Doc/" + scope + "/" + path, Revision: version, Action: "import", DedupKey: "import:" + scope + ":" + version}
+	if l.o.bus.Publish(&e) != nil {
+		return "导入事件未送达"
+	}
+	return e.ChangePlan
 }
-func (l *systemLifecycle) changed(ctx context.Context, o *repository.Object, rv int64, action string) string {
-	if o == nil || action == "noop" || action == "dry-run" {
+
+func (l *systemLifecycle) channel(e eventbus.Event) string {
+	kind, _, _ := strings.Cut(e.Involved, "/")
+	if !scheme.SystemInput(kind) {
 		return ""
 	}
-	switch o.Kind {
-	case "DesignDoc", "ServiceDesc", "ServiceInstance", "SystemScheme", "Provider", "Doc", "Capability", "ChangeScheme", "Workflow", "ConnectorOps", "Agent", "Ref":
-	default:
-		return ""
-	}
-	repo, ok := l.objects.(repository.Repository)
-	if !ok {
-		return ""
-	}
-	system, _, _ := strings.Cut(o.Scope, "/")
-	if o.Kind == "DesignDoc" {
-		parts := strings.Split(o.Name, "/")
-		if len(parts) > 2 && parts[0] == "systems" {
-			system = parts[1]
-		}
-	}
-	if o.Kind != "Provider" && o.Kind != "Capability" && (system == "global" || system == "builtin") {
-		return ""
-	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	ctx = repository.WithDocumentAccess(ctx, "cored-change", func(_, a string) bool { return a == "read" })
-	g, e := lc.Snapshot(ctx, l.objects, l.sch)
-	if e != nil {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	g, err := lc.Snapshot(ctx, l.objects, l.sch)
+	if err != nil {
 		return "无法建立变更计划"
 	}
-	id := lc.ID(o)
-	event := "SystemChanged"
-	scope := system
-	var p lc.Plan
-	if o.Kind == "Provider" {
-		event = "ProviderUpdated"
-		switch {
-		case action == "create":
-			event = "ProviderCreated"
-		case action == "delete":
-			event = "ProviderDeleted"
-		case strings.HasPrefix(action, "ProviderUnavailable/"), strings.HasPrefix(action, "ProviderRecovered/"):
-			if n := g.Index[id]; n == nil || n.Revision != rv {
-				return ""
+	return l.planInput(ctx, g, e)
+}
+
+func (l *systemLifecycle) planInput(ctx context.Context, g *lc.Graph, e eventbus.Event) string {
+	repo, ok := l.objects.(repository.Repository)
+	if !ok {
+		return "对象库只读"
+	}
+	key := g.ResolveSystem(lc.SystemOf(e.Involved), l.sch)
+	names := g.SystemsFor(g.Impact(e.Involved))
+	if key != "" && key != "global" && key != "builtin" {
+		names = append([]string{key}, names...)
+	}
+	seen := map[string]bool{}
+	first := ""
+	for _, name := range names {
+		name = g.ResolveSystem(name, l.sch)
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		sys, ok := g.System(name)
+		if !ok || sys.Source != "ServiceDesc" {
+			continue
+		}
+		rule, _ := scheme.SystemRule(sys.State)
+		switch rule.OnChange {
+		case "queue":
+			for _, entry := range g.Plans {
+				if entry.Receipt != sys.Receipt {
+					continue
+				}
+				a := entry.Loop
+				if a.Pending == nil {
+					a.Pending = map[string]string{}
+				}
+				a.Pending[e.Involved] = e.Ref
+				if _, _, err := repo.Write(ctx, entry.Record(sys.Scope, entry.Revision), "system-channel", e.Ref); err != nil {
+					return "新版本排队失败"
+				}
+				if first == "" {
+					first = sys.Receipt
+				}
+				break
 			}
-			event, _, _ = strings.Cut(action, "/")
-		case rv > 1:
-			if reader, ok := repo.(interface {
-				RevContent(context.Context, string, string, string, int64) (string, error)
-			}); ok {
-				if old, err := reader.RevContent(ctx, o.Kind, o.Scope, o.Name, rv-1); err == nil {
-					event = lc.ProviderEvent(&repository.Object{Scope: o.Scope, Content: []byte(old)}, o)
+		case "plan":
+			plan := g.RevisionPlan(sys, e.Involved, e.Action+" "+e.Revision)
+			plan.Ref = e.Ref
+			plan.Loop.Actor = "system-channel"
+			if len(plan.Blockers) > 0 {
+				if sys.Legacy && !g.HasPolicy(sys) {
+					// Preserve existing service availability until migration. The blocked
+					// review receipt still records each change and the missing bindings.
+					plan.Phase = "Blocked"
+					plan.Loop = nil
+				} else {
+					plan.MarkFailed(strings.Join(plan.Blockers, "；"))
 				}
 			}
-		}
-		p = g.ProviderChange(id, "", event, "")
-		p.Phase = "NeedsReview"
-		if action == "delete" {
-			p.Phase = "Completed"
-		}
-		p.Digest = lc.Hash([]any{p, rv, action})
-		scope = "global"
-	} else {
-		sys, ok := g.System(system)
-		if o.Kind == "Capability" && system == "global" {
-			p = g.FileChange("", id, fmt.Sprint(rv, "/", action), event)
-			scope = "global"
-		} else if !ok {
-			return ""
-		} else {
-			p = g.FileChange(system, id, fmt.Sprint(rv, "/", action), event)
-			scope = sys.Scope
+			plan.Digest = lc.Hash(plan)
+			rec := plan.Record(sys.Scope, 0)
+			if _, _, err := repo.Write(ctx, rec, "system-channel", e.Ref); err != nil {
+				return "无法保存系统变更计划"
+			}
+			if first == "" {
+				first = lc.ID(rec)
+			}
 		}
 	}
-	if len(p.Systems) > 1 {
-		scope = "global"
-	}
-	rec := p.Record(scope, 0)
-	if _, _, e = repo.Write(ctx, rec, "cored-change", p.Digest); e != nil {
-		return "无法保存变更计划"
-	}
-	if e = l.emit(event, id, p.Digest); e != nil {
-		return e.Error()
-	}
-	return lc.ID(rec)
+	return first
 }

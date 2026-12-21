@@ -23,7 +23,7 @@ type Repository interface {
 	List(ctx context.Context, kind, scope string) ([]*Object, error)
 	// Write 串行队列内执行：乐观锁校验 + 权威入库 + ops DB 双写。
 	// 返回 (resourceVersion, action, error)：action ∈ create|update|noop
-	// （noop=幂等重入零提交零事件；apply 管线据 action 决定 DocApplied 是否必发，concepts/apply.md rule 1）。
+	// （noop=幂等重入零提交零事件；apply 管线据 action 决定 SystemChannel 是否必发，concepts/apply.md rule 1）。
 	Write(ctx context.Context, o *Object, fieldManager, reasonRef string) (int64, string, error)
 	// Watch 变更通知（git 后端=轮询 diff 模拟；sqlite 后端=进程内写直通知——单权威在库
 	// 无外部进程可改库）。

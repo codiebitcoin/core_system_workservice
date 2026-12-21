@@ -68,16 +68,17 @@ spec:
 `
 
 // 引用目标（builtin developer-loop）文档对象——提供 entryNode=doc-apply 的 entryEvents，
-// 嵌套子 run 的切入事件由引擎解析该节点得到（entry:DocApplied → Planning）。
+// 嵌套子 run 的切入事件由引擎解析该节点得到（entry:PlanRequested → Planning）。
 const nestedTargetDoc = `apiVersion: core/v1
 kind: Workflow
 metadata: {name: core-system-developer-loop, scope: global}
 spec:
+  immutableNodes: false
   phases:
     - {name: log-event,        phase: Idle,             unit: agent}
     - {name: agent-judge,      phase: Analyzing,        unit: agent}
     - {name: approval-gate,    phase: AwaitingApproval, unit: gate}
-    - {name: doc-apply,        phase: Planning,         unit: agent, entryEvents: [DocApplied]}
+    - {name: doc-apply,        phase: Planning,         unit: agent, entryEvents: [PlanRequested]}
     - {name: developer-system, phase: Executing,        unit: agent}
     - {name: verify,           phase: Verifying,        unit: agent}
     - {name: deploy-system,    phase: Deploying,        unit: agent}
@@ -170,8 +171,8 @@ func TestNestedWorkflowRunParentRunJoin(t *testing.T) {
 	if child.Workflow != "core-system-developer-loop" {
 		t.Fatalf("嵌套子 run workflow 应为引用目标 developer-loop，得 %q", child.Workflow)
 	}
-	if child.Type != "DocApplied" {
-		t.Fatalf("entryNode=doc-apply 应解析为子 workflow 的 entry:DocApplied 切入，得 %q", child.Type)
+	if child.Type != "PlanRequested" {
+		t.Fatalf("entryNode=doc-apply 应解析为子 workflow 的 entry:PlanRequested 切入，得 %q", child.Type)
 	}
 	pr := runs.State().Runs[0]
 	if pr.Status != RunSuspended || pr.SuspendWhy != SuspendFanout || len(pr.SubRuns) != 1 {

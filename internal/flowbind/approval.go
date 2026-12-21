@@ -161,7 +161,7 @@ type ApprovalRecord struct {
 	State      string    // pending|approved|rejected（翻转=Apply 判定同轮——apply_log 行集匹配）
 	AutoLevel  string    // 派单 autoLevel（ask——agent-session.md §2 级别数据面）
 	RV         int64     // 派单入库后版本（实现侧 diff 基线——dispatches 行 rv 同源）
-	EventID    string    // DocApplied 回执（来源链可回指）
+	EventID    string    // SystemChannel 回执（来源链可回指）
 	ApprovalID string    // 审批对象键（approval_log approval_id 同词汇：draft:<kind>/<scope>/<name> 形——对象族=kind=ConnectorOps）
 	JudgedBy   string    // 判定主体（apply_log 行 subject；pending=空）
 	JudgedAt   time.Time // 判定时刻（apply_log 行 ts；pending=零值）
@@ -248,7 +248,7 @@ type SyncApprovals struct {
 	mu  sync.Mutex
 
 	// JudgmentSource 既有判定账本查询（可选；nil=纯既有行为）。Append 新挂起行时按 matchingKeyOf
-	// 重扫：派单受理（DocApplied→派单）晚于判定入库的异步窗口里，apply_log 已有 console:approve
+	// 重扫：派单受理（SystemChannel→派单）晚于判定入库的异步窗口里，apply_log 已有 console:approve
 	// ok 行，而当时 pending 投影还不存在——单轮 Sync 零命中，之后无重扫即永久幽灵待批。
 	// 注入后 Attach 当场按账本翻转，零新写路径（Sync 唯一落点）。
 	JudgmentSource interface {
@@ -441,7 +441,7 @@ type SpawnDeclaration struct {
 	Target     string `json:"target"`     // 启动目标锚（apply-workflow——§8 专用 agent）
 	ApprovalID string `json:"approvalId"` // 批准投影键（判据回链 approvals.records）
 	RV         int64  `json:"rv"`         // 骨架入库后版本（实现侧 diff 基线随行）
-	EventID    string `json:"eventId"`    // DocApplied 回执（来源链可回指）
+	EventID    string `json:"eventId"`    // SystemChannel 回执（来源链可回指）
 }
 
 // SpawnOf 批准投影 → spawn 声明（导出形——/apiserver 派单行集消费；ApprovalSpawnDeclaration

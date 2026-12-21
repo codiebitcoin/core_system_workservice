@@ -334,7 +334,7 @@ spec:
     involved: ["system://self-recursive-core"]
     mode: act
   triggers:
-    events: {types: ["DocApplied", "ExternalChanged"], minLevel: info}
+    events: {types: ["SystemChannel", "ExternalChanged"], minLevel: info}
     timer: {resync: 30m}
   onEscalate: {action: pause}
   onFailed: {backoff: 5m, maxAttempts: 3, escalate: {to: root}}

@@ -11,7 +11,7 @@ import (
 // brakeRec 构造触发留痕（involved/receivedAt 直给——冷却门键=锚+involved）。
 func brakeRec(involved string, at time.Time) TriggerRecord {
 	return TriggerRecord{
-		Seq: 1, EventID: "e-" + involved, Type: "DocApplied", DedupKey: "k-" + involved,
+		Seq: 1, EventID: "e-" + involved, Type: "SystemChannel", DedupKey: "k-" + involved,
 		Involved: involved, Level: "warn", At: at, ReceivedAt: at,
 		Route: "workflows/core-workflow", Owner: "global",
 	}

@@ -231,7 +231,7 @@ func TestDraftValidationErrors(t *testing.T) {
 func TestFromDraftApplyClosedLoop(t *testing.T) {
 	ts := draftServer(t)
 
-	// ① 写入（BaseRV=0=将创建）→ fromDraft apply → create rv=1 + DocApplied 回执。
+	// ① 写入（BaseRV=0=将创建）→ fromDraft apply → create rv=1 + SystemChannel 回执。
 	if code, _ := post(t, ts, "/v1/drafts", draftBody("core-headless", 0)); code != http.StatusOK {
 		t.Fatal("写入失败")
 	}
@@ -241,8 +241,8 @@ func TestFromDraftApplyClosedLoop(t *testing.T) {
 	if code != http.StatusOK || body["action"] != "create" || body["rv"] != float64(1) {
 		t.Fatalf("fromDraft create = %d %v", code, body)
 	}
-	if evt, ok := body["event"].(map[string]any); !ok || evt["type"] != "DocApplied" {
-		t.Fatalf("fromDraft create 应带 DocApplied 回执: %v", body)
+	if evt, ok := body["event"].(map[string]any); !ok || evt["type"] != "SystemChannel" {
+		t.Fatalf("fromDraft create 应带 SystemChannel 回执: %v", body)
 	}
 	// ② apply 后清稿：读单 404；再 fromDraft → 404（区别于 noop）。
 	code, _ = get(t, ts, "/v1/drafts/Agent/core-headless?scope=global")

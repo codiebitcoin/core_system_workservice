@@ -35,7 +35,7 @@ export function defaultLoopSpec(name = 'core-system-developer-loop', existing = 
     { name: 'log-event', phase: 'Idle', title: '1. 监听日志与 Event', unit: 'connectops', connector: collector.connector || 'connectops-log-collector', op: collector.op || 'collect-logs', provider: llm.provider || 'openai-default', modelTier: 'low', entryEvents: ['BugReport', 'MetricThreshold', 'ExternalChanged', 'ReconcileTick', 'LoopRequested'] },
     { name: 'agent-judge', phase: 'Analyzing', title: '2. Agent 判断（评估修复价值/产出方案或 BugDoc）', unit: 'agent', op: 'judge-issue', provider: llm.provider || 'openai-default', modelTier: 'high', refRules: ['rule/rule_eng', 'rule/rule_doc'] },
     { name: 'approval-gate', phase: 'AwaitingApproval', title: '3. 审批 / 自动判断审批（控制节点）', unit: 'gate', op: 'approval-check' },
-    { name: 'doc-apply', phase: 'Planning', title: '4. Doc Apply（对话改文档/BugDoc 第二切入点）', unit: 'agent', op: 'apply-doc', provider: llm.provider || 'openai-default', modelTier: 'standard', refDocs: ['goal'], refRules: ['rule/rule_doc', 'rule/rule_eng'], refTags: ['audit', 'fix'], tagRules: ['rule/tag_default'], entryEvents: ['DocApplied'] },
+    { name: 'doc-apply', phase: 'Planning', title: '4. 应用已批准的变更', unit: 'agent', op: 'apply-doc', provider: llm.provider || 'openai-default', modelTier: 'standard', refDocs: ['goal'], refRules: ['rule/rule_doc', 'rule/rule_eng'], refTags: ['audit', 'fix'], tagRules: ['rule/tag_default'] },
     { name: 'developer-system', phase: 'Executing', title: '5. developer-system 研发（service 内部 agent 执行）', unit: 'service', connector: devSys.connector || 'connectops-developer', op: devSys.op || 'develop', service: devSys.service || 'developer-system', contextPassing: { previousRound: true, fields: ['judge', 'plan', 'diff', 'approval'] }, permissionRole: 'role/developer-system-ops' },
     { name: 'verify', phase: 'Verifying', title: '6. 验收（developer-system Agent 验收 session）', unit: 'service', service: devSys.service || 'developer-system', op: 'acceptance', contextPassing: { previousRound: true, fields: ['diff', 'verifyConditions'] } },
     { name: 'deploy-system', phase: 'Deploying', title: '7. deploy-system 发版（service 内部 agent 执行）', unit: 'service', connector: depSys.connector || 'connectops-deploy', op: depSys.op || 'release', service: depSys.service || 'deploy-system', contextPassing: { previousRound: true, fields: ['verifyReport', 'release'] }, permissionRole: 'role/deploy-system-ops' },
@@ -44,7 +44,6 @@ export function defaultLoopSpec(name = 'core-system-developer-loop', existing = 
   /* 迁移表=相位链图的边（多起点/条件分叉边——判断形态=LLM 分支输出；与 YAML transitions 同源联动）。 */
   const defaultTransitions = [
     { from: 'Idle', on: 'advance', to: 'Analyzing' },
-    { from: 'Idle', on: 'entry:DocApplied', to: 'Planning' },
     { from: 'Analyzing', on: 'advance', to: 'AwaitingApproval' },
     { from: 'Analyzing', on: 'worth_fixing', to: 'AwaitingApproval' },
     { from: 'Analyzing', on: 'ignore', to: 'Reporting' },
@@ -79,8 +78,6 @@ export function defaultLoopSpec(name = 'core-system-developer-loop', existing = 
     collectorConnector: collector.connector || 'connectops-log-collector',
     collectorOp: collector.op || 'collect-logs',
     collectorQuery: collector.query || 'level>=warn',
-    docApplyEntryEnabled: true,
-    docApplyDocTypes: 'Goal, Desc, Rule, WorkflowDesign, ImplDoc, VerifyDoc, BugDoc',
     approvalMode: approval.mode || 'agent',
     approvalCriteria: approval.autoCriteria || '单测全绿、符合全局 rule_eng/rule_doc 规范且不涉及破坏性高危删库操作时自动批准放行',
     approvalMaxRisk: approval.maxRiskLevel || 'low',
@@ -119,7 +116,6 @@ export function buildWorkflowYaml(cfg, scope = 'global') {
   const rules = splitList(cfg.globalRuleRefs);
   const logEvs = splitList(cfg.logEvents);
   const logSvcs = splitList(cfg.logServices);
-  const docTypes = splitList(cfg.docApplyDocTypes);
   const q = (s) => JSON.stringify(String(s == null ? '' : s));
 
   const condLines = (cfg.conditions || []).map((c, idx) =>
@@ -178,7 +174,7 @@ ${nodeMappingLines}
       autoDevelopOnMissing: true
   triggers:
     events:
-      types: [${logEvs.concat(cfg.docApplyEntryEnabled ? ['DocApplied'] : []).map(q).join(', ')}]
+      types: [${logEvs.map(q).join(', ')}]
       minLevel: ${cfg.logMinLevel || 'warn'}
     timer:
       resync: ${q(cfg.timerInterval || '30m')}
@@ -187,7 +183,6 @@ ${nodeMappingLines}
       cron: ${q(cfg.timerCron || '*/30 * * * *')}
   entryPoints:
     - {node: log-event, phase: Idle, enabled: true, events: [${logEvs.map(q).join(', ')}], description: "入口 1：监听日志/运行期 Bug/定时巡检事件从头流转"}
-    - {node: doc-apply, phase: Planning, enabled: ${Boolean(cfg.docApplyEntryEnabled)}, events: ["DocApplied"], docTypes: [${docTypes.map(q).join(', ')}], description: "入口 2：用户对话修改文档或产出临时 BugDoc 触发 DocApplied 直接从节点 4 切入"}
   ingest:
     dedup: {window: 5m}
     group: {by: service, max: 20}

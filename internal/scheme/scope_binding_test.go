@@ -22,7 +22,7 @@ func loadBindingScopes(t *testing.T) *Scheme {
   eventTypes:
     - {type: LoopRequested, source: core, route: dead-letter, wake: true}
     - {type: Escalate, source: core, route: dead-letter, wake: true}
-    - {type: DocApplied, source: core, route: dead-letter}
+    - {type: SystemChannel, source: core, route: dead-letter}
 `)
 }
 
@@ -119,9 +119,9 @@ func TestEventTypeWakeDeclared(t *testing.T) {
 	if err != nil || !et.Wake {
 		t.Fatalf("LoopRequested 应声明 wake=true: %+v err=%v", et, err)
 	}
-	et, _ = s.LookupEventType("DocApplied")
+	et, _ = s.LookupEventType("SystemChannel")
 	if et.Wake {
-		t.Fatal("DocApplied 不应声明 wake")
+		t.Fatal("SystemChannel 不应声明 wake")
 	}
 }
 

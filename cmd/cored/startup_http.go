@@ -472,7 +472,7 @@ func (boot *coredStartup) serve(ctx context.Context) error {
 	opts = boot.userRunOptions(opts)
 	opts = boot.documentOptions(opts)
 	opts = boot.serviceOptions(opts)
-	opts = append(opts, apiserver.WithLifecycleRepos(boot.workflow.codeRepoDirs, &providerhealth.Current))
+	opts = append(opts, apiserver.WithLifecycleWorker(ctx), apiserver.WithLifecycleRepos(boot.workflow.codeRepoDirs, &providerhealth.Current))
 	handler := observeHTTPPanics(apiserver.New(sch, boot.stores.store2, boot.apply.applier, boot.core.drafts, boot.workflow.triggers, boot.workflow.runs, boot.workflow.deliveries, boot.workflow.wakes, boot.apply.publisher, opts...),
 		&eventpub.Publisher{Sch: sch, Bus: bus})
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}

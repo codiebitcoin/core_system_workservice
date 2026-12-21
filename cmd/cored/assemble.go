@@ -484,7 +484,7 @@ func startMetricsPlane(flagOn bool, window time.Duration, bus *eventbus.Bus, sch
 	go metricsBridge.Run(metricsCtx)
 	metricsrc.StartRebind(metricsCtx, bus, metricsBridge, enumMetrics, metricsrc.RebindHooks{
 		Applied: func(n int) {
-			fmt.Fprintf(os.Stderr, "cored: metrics 阈值热重绑 n=%d（DocApplied×WorkService→绑定表替换——v0.47 声明面入库即生效免重启）\n", n)
+			fmt.Fprintf(os.Stderr, "cored: metrics 阈值热重绑 n=%d（SystemChannel×WorkService→绑定表替换——v0.47 声明面入库即生效免重启）\n", n)
 		},
 		Failed: func(err error) {
 			fmt.Fprintf(os.Stderr, "cored: metrics 阈值热重绑失败（保旧表+下次 apply 重试自愈）: %v\n", err)

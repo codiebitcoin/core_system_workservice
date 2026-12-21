@@ -24,7 +24,7 @@ spec:
   kinds:
     - {kind: Workflow, builtin: true, storage: global/workflows/<name>.yaml}
   eventTypes:
-    - {type: DocApplied, source: core, defaultLevel: info, route: owner-workflow}
+    - {type: SystemChannel, source: core, defaultLevel: info, route: owner-workflow}
 `
 
 func newInboxServer(t *testing.T) (*httptest.Server, *flowbind.SyncApprovals, *opslog.SQLiteStore) {

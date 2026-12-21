@@ -7,6 +7,7 @@ apiVersion: core/v1
 kind: SystemScheme
 metadata: {scope: shop, name: production}
 spec:
+  approval: {mode: auto, authLevel: 1}
   dependencies:
     - capabilityRef: Capability/global/log-query
       providerRef: Provider/global/elk

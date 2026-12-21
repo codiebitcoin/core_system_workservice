@@ -84,7 +84,6 @@ export function workflowStudioHtml(wf, usedName) {
     </div>
     <div class="card-b ovx-auto">
       <div class="small faint mb-2">
-        ${esc(tr('入口 1（运行期日志/Bug/巡检事件）从节点 1 (Idle) 顺次流转；入口 2（对话修改设计文档或产出临时 BugDoc 触发 DocApplied）直接从节点 4 (Planning / Doc Apply) 切入，直走 developer-system → 验收 → deploy-system → 总结归档。点击任意 Provider 徽章可直接配置 OpenAIProvider 账号、Base 地址与模型分级。'))}
       </div>
       <table class="tbl">
         <thead><tr><th>节点</th><th>相位</th><th>职责说明</th><th>执行单元</th><th>ConnectorOps / 算子</th><th>OpenAIProvider / 模型分级</th><th>ref 规则 / ref tag</th></tr></thead>
@@ -188,13 +187,7 @@ export function workflowStudioHtml(wf, usedName) {
             <div class="small faint">${esc(tr('Agent 自动审批判断准则 (autoCriteria)'))}</div>
             <input class="inp w-100" data-cfg="approvalCriteria" value="${esc(cfg.approvalCriteria)}"  />
           </div>
-          <div  class="kx-margin-top-8px kx-padding-top-8px kx-border-top-1px-solid-var-ds-border">
-            <label class="d-flex align-items-center gap-2 clickable">
-              <input type="checkbox" data-cfg="docApplyEntryEnabled" ${cfg.docApplyEntryEnabled ? 'checked' : ''} />
-              <span><b>${esc(tr('启用节点 4 (Doc Apply) 多入口切入'))}</b> ${esc(tr('（对话改文档/临时 BugDoc 触发 DocApplied 直切节点 4）'))}</span>
-            </label>
-            <input class="inp mono w-100 mt-1" data-cfg="docApplyDocTypes" value="${esc(cfg.docApplyDocTypes)}"  />
-          </div>
+          <p class="small faint">系统变动由 SystemChannel 生成计划，获批后按阶段执行。</p>
         </div></div>
 
         <div class="card m-0"><div class="card-h"><span class="h-title">${esc(tr('D. 节点 5 & 7（developer-system / deploy-system 逐层绑定）'))}</span></div><div class="card-b">

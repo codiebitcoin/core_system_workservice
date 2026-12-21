@@ -4,7 +4,7 @@
 // POST /v1/apply 携带 rv=0 原被 400、rv=1 原被 409，通路对出厂对象关闭。
 // 本测试把 apply.Engine.Repo 换成 NewRVAdmissionRepo 包装（交主 agent 在装配层接线），
 // 验证 rv=0 成功 0→1、rv=1 正常 1→2、陈旧 rv 409、未知 kind 404、幂等 noop、
-// 已版本化对象 rv=0 盲写仍 400，且 DocApplied 回执与运行面 Scheme 替换照常。
+// 已版本化对象 rv=0 盲写仍 400，且 SystemChannel 回执与运行面 Scheme 替换照常。
 package apiserver
 
 import (
@@ -70,14 +70,14 @@ VALUES ('Scheme', 'builtin', 'default', ?, 0, ?)`, fixture, "2026-11-29T00:00:00
 	ts := httptest.NewServer(New(sch, repo, engine, draft.NewStore(nil), nil, nil, nil, nil, nil))
 	defer ts.Close()
 
-	// ① rv=0：原 400 的出厂对象首次写入 → 200 update rv=1 + DocApplied。
+	// ① rv=0：原 400 的出厂对象首次写入 → 200 update rv=1 + SystemChannel。
 	v2 := strings.Replace(fixture, "version: core/v1", "version: core/v2", 1)
 	code, body := postAuth(t, ts, "/v1/apply", w7rvApplyPayload(v2, 0, "w7rv:test"))
 	if code != http.StatusOK || body["rv"] != float64(1) || body["action"] != "update" {
 		t.Fatalf("出厂 rv=0 Apply: code=%d body=%v", code, body)
 	}
-	if evt, ok := body["event"].(map[string]any); !ok || evt["type"] != "DocApplied" {
-		t.Fatalf("应带 DocApplied 回执: %v", body)
+	if evt, ok := body["event"].(map[string]any); !ok || evt["type"] != "SystemChannel" {
+		t.Fatalf("应带 SystemChannel 回执: %v", body)
 	}
 	code, read := get(t, ts, "/v1/objects/Scheme/default?scope=builtin")
 	if code != http.StatusOK || !strings.Contains(read["content"].(string), "core/v2") {

@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 	"gopkg.in/yaml.v3"
 	"slices"
 	"strings"
 )
 
 type Request struct {
+	State       string `json:"state,omitempty"`
 	Operation   string `json:"operation"`
 	System      string `json:"system,omitempty"`
 	Provider    string `json:"provider,omitempty"`
@@ -22,6 +24,7 @@ type Request struct {
 	Confirm     string `json:"confirm,omitempty"`
 }
 type Stage struct {
+	ApprovedBy       string `json:"approvedBy,omitempty" yaml:"approvedBy,omitempty"`
 	System           string `json:"system"`
 	Kind             string `json:"kind"`
 	Workflow         string `json:"workflow,omitempty"`
@@ -30,25 +33,27 @@ type Stage struct {
 	State            string `json:"state"`
 }
 type Plan struct {
-	Documents     Map       `json:"documents,omitempty"`
-	BindingDigest string    `json:"bindingDigest,omitempty"`
-	Operation     string    `json:"operation"`
-	Target        string    `json:"target"`
-	Event         string    `json:"event"`
-	Replacement   string    `json:"replacement,omitempty"`
-	Scheme        string    `json:"scheme,omitempty"`
-	Digest        string    `json:"digest"`
-	Phase         string    `json:"phase"`
-	Impact        []string  `json:"impact"`
-	Systems       []string  `json:"systems"`
-	Changes       []string  `json:"changes,omitempty"`
-	Blockers      []string  `json:"blockers,omitempty"`
-	Warnings      []string  `json:"warnings,omitempty"`
-	Stages        []Stage   `json:"stages,omitempty"`
-	Sync          *SyncPlan `json:"sync,omitempty"`
-	Git           *GitPlan  `json:"git,omitempty"`
-	Receipt       string    `json:"receipt,omitempty"`
-	TaskRef       string    `json:"taskRef,omitempty"`
+	Ref           string      `json:"ref,omitempty"`
+	Loop          *SystemLoop `json:"systemLoop,omitempty"`
+	Documents     Map         `json:"documents,omitempty"`
+	BindingDigest string      `json:"bindingDigest,omitempty"`
+	Operation     string      `json:"operation"`
+	Target        string      `json:"target"`
+	Event         string      `json:"event"`
+	Replacement   string      `json:"replacement,omitempty"`
+	Scheme        string      `json:"scheme,omitempty"`
+	Digest        string      `json:"digest"`
+	Phase         string      `json:"phase"`
+	Impact        []string    `json:"impact"`
+	Systems       []string    `json:"systems"`
+	Changes       []string    `json:"changes,omitempty"`
+	Blockers      []string    `json:"blockers,omitempty"`
+	Warnings      []string    `json:"warnings,omitempty"`
+	Stages        []Stage     `json:"stages,omitempty"`
+	Sync          *SyncPlan   `json:"sync,omitempty"`
+	Git           *GitPlan    `json:"git,omitempty"`
+	Receipt       string      `json:"receipt,omitempty"`
+	TaskRef       string      `json:"taskRef,omitempty"`
 	objects       []*Object
 }
 
@@ -61,7 +66,7 @@ func Body(kind, scope, name string, spec, status any, rv int64) *Object {
 	return &Object{Kind: kind, Name: name, Scope: scope, Content: raw, ResourceVersion: rv}
 }
 func (p Plan) Record(scope string, rv int64) *Object {
-	spec := Map{"bindingDigest": p.BindingDigest, "operation": p.Operation, "target": p.Target, "digest": p.Digest, "impact": p.Impact, "event": p.Event, "systems": p.Systems, "changes": p.Changes, "replacement": p.Replacement}
+	spec := Map{"ref": p.Ref, "bindingDigest": p.BindingDigest, "operation": p.Operation, "target": p.Target, "digest": p.Digest, "impact": p.Impact, "event": p.Event, "systems": p.Systems, "changes": p.Changes, "replacement": p.Replacement}
 	if p.Scheme != "" {
 		spec["schemeRef"] = p.Scheme
 	}
@@ -74,7 +79,7 @@ func (p Plan) Record(scope string, rv int64) *Object {
 	if p.Git != nil {
 		spec["git"] = p.Git
 	}
-	return Body("ChangePlan", scope, "change-"+p.Digest[:24], spec, Map{"taskRef": p.TaskRef, "phase": p.Phase, "stages": p.Stages, "blockers": p.Blockers, "warnings": p.Warnings}, rv)
+	return Body("ChangePlan", scope, "change-"+p.Digest[:24], spec, Map{"systemLoop": p.Loop, "taskRef": p.TaskRef, "phase": p.Phase, "stages": p.Stages, "blockers": p.Blockers, "warnings": p.Warnings}, rv)
 }
 func (p Plan) Task(scope string, rv int64) *Object {
 	name := "change-" + p.Digest[:24]
@@ -91,6 +96,12 @@ func (g *Graph) policy(p *Plan, requested string) {
 	for _, n := range g.Nodes {
 		if n.Kind != "ChangeScheme" || n.Scope != "global" && !slices.Contains(p.Systems, n.Owner) {
 			continue
+		}
+		if kinds := stringsOf(g.specs[n.ID]["inputKinds"]); len(kinds) > 0 && p.Operation == "update" {
+			kind, _, _ := strings.Cut(p.Target, "/")
+			if !slices.Contains(kinds, kind) {
+				continue
+			}
 		}
 		if slices.Contains(stringsOf(g.specs[n.ID]["triggers"]), p.Event) {
 			found = append(found, n.ID)
@@ -258,20 +269,13 @@ func (g *Graph) ProviderChange(from, to, event, policy string) Plan {
 	return p
 }
 func asList(v any) []any { x, _ := v.([]any); return x }
-func (g *Graph) FileChange(system, ref, version, event string) Plan {
-	p := Plan{Operation: "update", Target: ref, Event: event, Changes: []string{ref + " @ " + version}, Phase: "NeedsReview", Impact: g.Impact(ref)}
-	p.Systems = g.SystemsFor(p.Impact)
-	if system != "" {
-		p.Systems = unique(append(p.Systems, system))
-	}
-	g.policy(&p, "")
-	p.Digest = Hash(p)
-	return p
-}
 func (g *Graph) Plan(ctx context.Context, q Request, repos map[string]string) (Plan, error) {
 	p := Plan{Operation: q.Operation, Target: q.System, Phase: "Planned"}
 	if q.Content != "" && confidential.MatchString(q.Content) {
 		return p, errors.New("声明含敏感字段，请改用凭据引用")
+	}
+	if q.State != "" && q.Operation != "state" {
+		return p, errors.New("只有状态操作可指定目标状态")
 	}
 	if q.Operation == "sync" && q.System == "" {
 		return p, errors.New("请选择系统或明确指定 *")
@@ -296,6 +300,9 @@ func (g *Graph) Plan(ctx context.Context, q Request, repos map[string]string) (P
 		if q.Operation != "sync" && !exists && q.Operation != "init" && q.Operation != "import" {
 			return p, errors.New("未找到目标系统")
 		}
+		if exists && (sys.State == "delete" || sys.State == "predelete") && q.Operation != "state" && q.Operation != "delete" {
+			return p, errors.New("待删除或已删除的系统不可变更")
+		}
 		p.Systems = []string{q.System}
 		switch q.Operation {
 		case "sync":
@@ -314,27 +321,15 @@ func (g *Graph) Plan(ctx context.Context, q Request, repos map[string]string) (P
 			if len(sp.Warnings) > 0 {
 				p.Blockers = append(p.Blockers, "来源解析不完整")
 			}
-		case "delete":
-			if sys.Source != "ServiceDesc" {
-				return p, errors.New("只允许解除已登记系统，保留原始来源资料")
+		case "state", "delete":
+			if err := g.transition(&p, q, sys); err != nil {
+				return p, err
 			}
-			p.Target = sys.Root
-			p.Event = "SystemDeleted"
-			p.Impact = g.Impact(sys.Root)
-			for _, n := range g.Manifest(q.System) {
-				if n.ID != sys.Root && n.Kind != "Doc" {
-					p.Impact = append(p.Impact, n.ID)
-				}
-			}
-			if len(p.Impact) > 0 {
-				p.Blockers = append(p.Blockers, "存在依赖或下属资源，请先迁移")
-			}
-			p.Warnings = append(p.Warnings, "仅解除系统登记，保留文档、外部服务和 Git 历史")
 		case "init", "import", "update", "publish":
 			if q.Operation == "init" && exists {
 				p.Blockers = append(p.Blockers, "系统已存在，请使用 update")
 			}
-			p.Event = "SystemChanged"
+			p.Event = "SystemChannel"
 			if q.Operation == "init" || q.Operation == "import" {
 				p.Event = "SystemImported"
 			}
@@ -431,6 +426,29 @@ func (g *Graph) Plan(ctx context.Context, q Request, repos map[string]string) (P
 					return p, errors.New("对象含敏感配置，请使用凭据引用")
 				}
 				old := g.objects[ID(o)]
+				if o.Kind == "ServiceDesc" {
+					var v Map
+					if yaml.Unmarshal(o.Content, &v) != nil || mapping(v["spec"]) == nil {
+						return p, errors.New("系统声明无效")
+					}
+					spec := mapping(v["spec"])
+					if old == nil || g.specs[ID(o)]["initialState"] == "design" {
+						spec["initialState"] = "design"
+					} else {
+						delete(spec, "initialState")
+					}
+					if old != nil {
+						var before Map
+						if yaml.Unmarshal(old.Content, &before) != nil {
+							return p, errors.New("原系统声明无效")
+						}
+						v["metadata"] = before["metadata"]
+						if status, ok := before["status"]; ok {
+							v["status"] = status
+						}
+					}
+					o.Content, _ = yaml.Marshal(v)
+				}
 				if old != nil {
 					o.ResourceVersion = old.ResourceVersion
 					if q.Operation == "import" || q.Operation == "init" {
@@ -457,7 +475,9 @@ func (g *Graph) Plan(ctx context.Context, q Request, repos map[string]string) (P
 				p.Target = ID(o)
 			}
 			if q.Operation == "update" {
-				g.policy(&p, q.Scheme)
+				if sys.Legacy || sys.Source != "ServiceDesc" {
+					g.policy(&p, q.Scheme)
+				}
 			}
 		default:
 			return p, errors.New("不支持的系统操作")
@@ -481,6 +501,9 @@ func (g *Graph) Plan(ctx context.Context, q Request, repos map[string]string) (P
 		if n := g.Index[step.Workflow]; n != nil {
 			revisions[n.ID] = n.Revision
 		}
+	}
+	if sys.Sequence > 0 {
+		revisions["systemState"] = sys.Sequence
 	}
 	q.Confirm = ""
 	p.Digest = Hash([]any{q, p, revisions})
@@ -515,7 +538,7 @@ func Command(input string) (Request, bool, error) {
 		}
 	}
 	a := strings.Fields(line)
-	if len(a) < 1 || !slices.Contains([]string{"/init", "/import", "/sync", "/update", "/delete", "/publish", "/replace"}, a[0]) {
+	if len(a) < 1 || !slices.ContainsFunc(scheme.LifecycleRuleset().Operations, func(op scheme.SystemOperation) bool { return a[0] == "/"+op.Name }) {
 		return q, false, nil
 	}
 	q.Operation = strings.TrimPrefix(a[0], "/")
@@ -542,6 +565,8 @@ func Command(input string) (Request, bool, error) {
 			q.Confirm = strings.TrimPrefix(arg, "--confirm=")
 		case strings.HasPrefix(arg, "--repo="):
 			q.Repository = strings.TrimPrefix(arg, "--repo=")
+		case strings.HasPrefix(arg, "--state="):
+			q.State = strings.TrimPrefix(arg, "--state=")
 		case strings.HasPrefix(arg, "--scheme="):
 			q.Scheme = strings.TrimPrefix(arg, "--scheme=")
 		case strings.HasPrefix(arg, "Provider/") && q.Operation == "replace":

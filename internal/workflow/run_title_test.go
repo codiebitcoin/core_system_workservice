@@ -11,7 +11,9 @@ import (
 
 // issue #339 —— run 任务名：确定性源优先、LLM 异步兜底、人工重命名保护、写穿透恢复。
 
-func titleBind(name string) ExecutorBinding { return ExecutorBinding{Executor: ExecWorkflow, Target: name} }
+func titleBind(name string) ExecutorBinding {
+	return ExecutorBinding{Executor: ExecWorkflow, Target: name}
+}
 
 // TitleOfLatest 最新 run 的任务名（环内）。
 func titleOfLatest(t *testing.T, r *RunLog) RunRecord {
@@ -27,7 +29,7 @@ func TestRunTitleTimerTick(t *testing.T) {
 	r := NewRunLog(&RunOptions{})
 	r.StartRun(TriggerRecord{Seq: 1, Type: TypeTimerTick, DedupKey: "timer:1",
 		ReceivedAt: time.Date(2026, 12, 7, 15, 4, 0, 0, time.UTC),
-		Route: "workflows/gh-issue-trigger", Involved: "Workflow/global/gh-issue-trigger"},
+		Route:      "workflows/gh-issue-trigger", Involved: "Workflow/global/gh-issue-trigger"},
 		titleBind("gh-issue-trigger"))
 	got := titleOfLatest(t, r)
 	if got.Title != "gh-issue-trigger 12-07 15:04" {
@@ -35,13 +37,13 @@ func TestRunTitleTimerTick(t *testing.T) {
 	}
 }
 
-func TestRunTitleDocApplied(t *testing.T) {
+func TestRunTitleSystemChannel(t *testing.T) {
 	r := NewRunLog(&RunOptions{})
-	r.StartRun(TriggerRecord{Seq: 1, Type: "DocApplied", DedupKey: "apply:1",
+	r.StartRun(TriggerRecord{Seq: 1, Type: "SystemChannel", DedupKey: "apply:1",
 		ReceivedAt: time.Now(), Route: "owner-workflow", Involved: "Workflow/core/core-workflow"},
 		titleBind("core-workflow"))
 	if got := titleOfLatest(t, r); got.Title != "应用 core-workflow" {
-		t.Fatalf("DocApplied 任务名形态不符: %q", got.Title)
+		t.Fatalf("SystemChannel 任务名形态不符: %q", got.Title)
 	}
 }
 
@@ -205,7 +207,7 @@ func TestRunTitleNestedChildViaStartChild(t *testing.T) {
 func TestRunTitlePersistRoundTrip(t *testing.T) {
 	store := mustOpenStore(t)
 	r := NewRunLog(&RunOptions{Store: store})
-	r.StartRun(TriggerRecord{Seq: 1, Type: "DocApplied", DedupKey: "apply:1",
+	r.StartRun(TriggerRecord{Seq: 1, Type: "SystemChannel", DedupKey: "apply:1",
 		ReceivedAt: time.Now(), Route: "owner-workflow", Involved: "Document/core/部署手册"},
 		titleBind("developer-loop"))
 	rows, err := store.ListRuns(10, 0)

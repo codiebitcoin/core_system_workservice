@@ -57,12 +57,9 @@ func TestResolveRunAnchor(t *testing.T) {
 }
 
 // TestStartRunRouteAlias issue #54 派发/默认启用段：对账锚 owner-workflow 解析到 core-workflow，
-// scheme 别名把 core-workflow 映射到 core-system-developer-loop 后，DocApplied 的 entry:DocApplied
-// 入口边落在 developer-loop 本体（doc-apply/Planning 切入→advance 到 Executing），enabled 判定锚
-// 同目标（出厂关断=disabled 拦）；无别名=旧形态零翻转。
 func TestStartRunRouteAlias(t *testing.T) {
 	rec := func() TriggerRecord {
-		return TriggerRecord{Seq: 1, Type: "DocApplied", EventID: "ev-alias", ReceivedAt: time.Now(), Route: "owner-workflow"}
+		return TriggerRecord{Seq: 1, Type: "BugReport", EventID: "ev-alias", ReceivedAt: time.Now(), Route: "owner-workflow"}
 	}
 	bind := ExecutorBinding{Executor: ExecWorkflow, Target: "owner"}
 	alias := func(name string) (string, bool) {
@@ -71,7 +68,6 @@ func TestStartRunRouteAlias(t *testing.T) {
 		}
 		return "", false
 	}
-	// ① 别名命中：run 锚落到 developer-loop，entry:DocApplied 切入点 Planning 再 advance 到 Executing。
 	aliased := NewRunLog(&RunOptions{RouteAlias: alias})
 	aliased.StartRun(rec(), bind)
 	as := aliased.State()
@@ -79,12 +75,8 @@ func TestStartRunRouteAlias(t *testing.T) {
 		t.Fatalf("别名命中应落 developer-loop: %+v", as.Runs)
 	}
 	r := as.Runs[0]
-	if r.Phase != string(Executing) || r.Status != RunRunning {
-		t.Fatalf("entry:DocApplied 应切入 Planning 并推进至 Executing: %+v", r)
-	}
-	if len(r.History) < 2 || r.History[0].On != "entry:DocApplied" || r.History[0].To != string(Planning) ||
-		r.History[1].On != EdgeAdvance || r.History[1].To != string(Executing) {
-		t.Fatalf("入口边+advance 轨迹不符: %+v", r.History)
+	if r.Phase != string(Analyzing) || r.Status != RunRunning {
+		t.Fatalf("alias bypassed plan: %+v", r.History)
 	}
 	// ② 无别名=旧形态零翻转（对账锚 core-workflow，无 entry 边，受理首步 Idle→Analyzing）。
 	plain := NewRunLog(&RunOptions{})
@@ -174,7 +166,7 @@ func TestRunLogRing(t *testing.T) {
 	runs := NewRunLog(&RunOptions{RingSize: 2})
 	h.BindRuns(runs)
 	h.WireExecutor(ExecWorkflow)
-	defer h.AttachDispatch(b, []scheme.DispatchRule{{On: "DocApplied", For: "owner:*", Dispatch: "owner-workflow"}})()
+	defer h.AttachDispatch(b, []scheme.DispatchRule{{On: "SystemChannel", For: "owner:*", Dispatch: "owner-workflow"}})()
 
 	for i := 1; i <= 4; i++ {
 		applyEvent(t, b, "Agent/global/probe", int64(i))
@@ -200,7 +192,7 @@ func TestRunLogRing(t *testing.T) {
 func TestRunStartProjection(t *testing.T) {
 	runs := NewRunLog(nil)
 	runs.StartRun(TriggerRecord{
-		Seq: 7, EventID: "ev1", Type: "DocApplied", DedupKey: "apply:x:1",
+		Seq: 7, EventID: "ev1", Type: "SystemChannel", DedupKey: "apply:x:1",
 		ReceivedAt: time.Now(), Route: "owner-workflow", Owner: "global",
 	}, ExecutorBinding{Executor: ExecWorkflow, Target: "owner"})
 	st := runs.State()
@@ -249,7 +241,7 @@ func TestRunStartProjection(t *testing.T) {
 func TestObjectRunPhasesEmptyArray(t *testing.T) {
 	runs := NewRunLog(nil)
 	runs.StartRun(TriggerRecord{
-		Seq: 3, EventID: "ev9", Type: "DocApplied", DedupKey: "apply:x:9",
+		Seq: 3, EventID: "ev9", Type: "SystemChannel", DedupKey: "apply:x:9",
 		ReceivedAt: time.Now(), Route: "workflows/deploy-system-workflow", Owner: "builtin",
 	}, ExecutorBinding{Executor: ExecWorkflow, Target: "deploy-system-workflow"})
 	r := runs.State().Runs[0]
@@ -300,7 +292,7 @@ func TestBuiltinTransitionTable(t *testing.T) {
 	if _, ok := cw.Can(Idle, SignalReject); ok {
 		t.Fatalf("非闸锚源无驳回边，不应命中")
 	}
-	if _, ok := cw.Can(AwaitingApproval, "DocApplied"); ok {
+	if _, ok := cw.Can(AwaitingApproval, "SystemChannel"); ok {
 		t.Fatalf("未知 on 不应命中（查表未命中=零迁移）")
 	}
 	// 非相邻迁移=表驱动而非序列推导的构造反证：手工 spec 声明非相邻推进行（Idle→Reporting），
@@ -393,7 +385,7 @@ func TestStepByTable(t *testing.T) {
 func TestApprovalSignalLifecycle(t *testing.T) {
 	runs := NewRunLog(nil)
 	runs.StartRun(TriggerRecord{
-		Seq: 1, EventID: "ev1", Type: "DocApplied", DedupKey: "apply:x:1",
+		Seq: 1, EventID: "ev1", Type: "SystemChannel", DedupKey: "apply:x:1",
 		ReceivedAt: time.Now(), Route: "workflows/dev-delivery", Owner: "global",
 	}, ExecutorBinding{Executor: ExecWorkflow, Target: "dev-delivery"})
 	sig := func(typ string) {
@@ -427,7 +419,7 @@ func TestApprovalSignalLifecycle(t *testing.T) {
 func TestApprovalSignalGuards(t *testing.T) {
 	start := func(runs *RunLog, route, target string) {
 		runs.StartRun(TriggerRecord{
-			Seq: 1, EventID: "ev1", Type: "DocApplied", DedupKey: "apply:x:1",
+			Seq: 1, EventID: "ev1", Type: "SystemChannel", DedupKey: "apply:x:1",
 			ReceivedAt: time.Now(), Route: route, Owner: "global",
 		}, ExecutorBinding{Executor: ExecWorkflow, Target: target})
 	}
@@ -473,8 +465,8 @@ func TestApprovalSignalGuards(t *testing.T) {
 	if r := gateLog.State().Runs[0]; r.Status != RunSuspended || r.Phase != string(AwaitingApproval) {
 		t.Fatalf("重复审批提升应幂等零动作: %+v", r)
 	}
-	sig(gateLog, "DocApplied", "Workflow/builtin/dev-delivery") // 非审批信号族零作用
-	sig(gateLog, SignalResume, "Workflow/builtin/nowhere")      // 未知锚零作用
+	sig(gateLog, "SystemChannel", "Workflow/builtin/dev-delivery") // 非审批信号族零作用
+	sig(gateLog, SignalResume, "Workflow/builtin/nowhere")         // 未知锚零作用
 	if r := gateLog.State().Runs[0]; r.Status != RunSuspended || r.Phase != string(AwaitingApproval) {
 		t.Fatalf("非审批信号族/未知锚应零作用: %+v", r)
 	}
@@ -485,7 +477,7 @@ func TestApprovalSignalGuards(t *testing.T) {
 // 批准零动作。
 func TestApprovalResumeFromGateSequence(t *testing.T) {
 	runs := NewRunLog(nil)
-	runs.StartRun(TriggerRecord{Seq: 1, Type: "DocApplied", ReceivedAt: time.Now(),
+	runs.StartRun(TriggerRecord{Seq: 1, Type: "SystemChannel", ReceivedAt: time.Now(),
 		Route: "owner-workflow"}, ExecutorBinding{Executor: ExecWorkflow, Target: "owner"})
 	sig := func(typ string) {
 		runs.ResumeSignal(TriggerRecord{Type: typ, Involved: "Workflow/builtin/core-workflow", ReceivedAt: time.Now()})
@@ -509,7 +501,7 @@ func TestStartRunEnabledGate(t *testing.T) {
 		return NewRunLog(&RunOptions{EnabledRules: res})
 	}
 	rec := func() TriggerRecord {
-		return TriggerRecord{Seq: 1, Type: "DocApplied", ReceivedAt: time.Now(), Route: "owner-workflow"}
+		return TriggerRecord{Seq: 1, Type: "SystemChannel", ReceivedAt: time.Now(), Route: "owner-workflow"}
 	}
 	bind := ExecutorBinding{Executor: ExecWorkflow, Target: "owner"}
 	obj := func(scope string, enabled string) EnabledObject {
@@ -605,12 +597,13 @@ func TestEnabledOfPrecedence(t *testing.T) {
 
 // #473 spec.enabled=false 门禁拦截自动触发 + 显式声明优先（生产实证劈叉：Workflow/global/
 // gh-issue-trigger spec.enabled=false 但 GhIssueEvent 照常出 run）——表驱动：
-//   ① enabled=false + 事件入口（GhIssueEvent）→ run 不落、disabled 计数可见（触发留痕仍在）；
-//   ② enabled=true → 事件照落；
-//   ③ enabled=false + timer 源 → 同门禁拦截（spec.enabled=kind 级总开关，事件/timer 统一口径）；
-//   ④ enabled=false + manual 源 → 放行（显式主体意图），Reason=disabled-rule-manual；
-//   ⑤ EnabledOf 显式声明优先：系统层未声明对象不再遮蔽 global 本体显式 enabled=false（劈叉根因）；
-//   ⑥ 在途 run 收尾不受开关作用（enabled=false 翻转后既有 run 迁移判定照走——已落轮次保留）。
+//
+//	① enabled=false + 事件入口（GhIssueEvent）→ run 不落、disabled 计数可见（触发留痕仍在）；
+//	② enabled=true → 事件照落；
+//	③ enabled=false + timer 源 → 同门禁拦截（spec.enabled=kind 级总开关，事件/timer 统一口径）；
+//	④ enabled=false + manual 源 → 放行（显式主体意图），Reason=disabled-rule-manual；
+//	⑤ EnabledOf 显式声明优先：系统层未声明对象不再遮蔽 global 本体显式 enabled=false（劈叉根因）；
+//	⑥ 在途 run 收尾不受开关作用（enabled=false 翻转后既有 run 迁移判定照走——已落轮次保留）。
 func TestStartRunEnabledGateIssue473(t *testing.T) {
 	eventRec := func() TriggerRecord {
 		return TriggerRecord{Seq: 1, Type: "GhIssueEvent", Source: "connector", ReceivedAt: time.Now(), Route: "workflows/gh-issue-trigger"}
@@ -657,7 +650,7 @@ func TestStartRunEnabledGateIssue473(t *testing.T) {
 	// ⑥ 在途 run 收尾不受开关作用：run 在环后翻转 enabled=false，审批提升照迁移（builtin 对账
 	// 锚同既有 TestStartRunEnabledGate ④ 口径——对象源无迁移表，迁移判定走 builtin 本体）。
 	live := NewRunLog(&RunOptions{EnabledRules: EnabledFunc(func(name string) (bool, bool) { return true, true })})
-	live.StartRun(TriggerRecord{Type: "DocApplied", ReceivedAt: time.Now(), Route: "owner-workflow"}, ExecutorBinding{Executor: ExecWorkflow, Target: "owner"})
+	live.StartRun(TriggerRecord{Type: "SystemChannel", ReceivedAt: time.Now(), Route: "owner-workflow"}, ExecutorBinding{Executor: ExecWorkflow, Target: "owner"})
 	if len(live.State().Runs) != 1 {
 		t.Fatalf("⑥ 前置 run 应在环")
 	}
@@ -712,7 +705,7 @@ spec:
 	}
 	// auto：受理首步 Idle→AwaitingApproval——不挂起（running 直续）。
 	auto := mk(DocsSpecs{Lookup: lookup})
-	auto.StartRun(TriggerRecord{Seq: 1, EventID: "e1", Type: "DocApplied", ReceivedAt: time.Now(),
+	auto.StartRun(TriggerRecord{Seq: 1, EventID: "e1", Type: "SystemChannel", ReceivedAt: time.Now(),
 		Route: "workflows/auto-wf"}, ExecutorBinding{Executor: ExecWorkflow, Target: "auto-wf"})
 	r := auto.State().Runs[0]
 	if r.ApprovalMode != "auto" {
@@ -728,7 +721,7 @@ spec:
 	}
 	// 形态白名单：mode=manual（非 auto 形态）→ human 缺省——落闸锚挂起。
 	human := mk(DocsSpecs{Lookup: lookup})
-	human.StartRun(TriggerRecord{Seq: 3, EventID: "e3", Type: "DocApplied", ReceivedAt: time.Now(),
+	human.StartRun(TriggerRecord{Seq: 3, EventID: "e3", Type: "SystemChannel", ReceivedAt: time.Now(),
 		Route: "workflows/human-wf"}, ExecutorBinding{Executor: ExecWorkflow, Target: "human-wf"})
 	h := human.State().Runs[0]
 	if h.ApprovalMode != "" {
@@ -750,7 +743,7 @@ spec:
 func TestResumeSignalScansPastTerminal(t *testing.T) {
 	runs := NewRunLog(nil)
 	mk := func(seq int64, id string) {
-		runs.StartRun(TriggerRecord{Seq: seq, EventID: id, Type: "DocApplied", ReceivedAt: time.Now(),
+		runs.StartRun(TriggerRecord{Seq: seq, EventID: id, Type: "SystemChannel", ReceivedAt: time.Now(),
 			Route: "owner-workflow", Owner: "global"}, ExecutorBinding{Executor: ExecWorkflow, Target: "owner"})
 	}
 	// run1：直接推到闸锚挂起（受理 Analyzing——提升事件落闸锚）。

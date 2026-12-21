@@ -129,7 +129,7 @@ func TestW7OwnerDeps(t *testing.T) {
 	if deps.SpecOwner == nil || deps.RoleHolders == nil || deps.UserChannels == nil || deps.Wired == nil {
 		t.Fatal("全依赖应就位")
 	}
-	res := workflow.ResolveOwner(workflow.OwnerRequest{Involved: "Doc/devops/design", EventType: "DocApplied"}, deps)
+	res := workflow.ResolveOwner(workflow.OwnerRequest{Involved: "Doc/devops/design", EventType: "SystemChannel"}, deps)
 	if res.Owner != workflow.OwnerRootAgent || res.DispatchPath != workflow.DispatchPathFallback {
 		t.Fatalf("装配后无 owner 应 root 兜底: %+v", res)
 	}
@@ -146,10 +146,10 @@ func TestW7OwnerDeps(t *testing.T) {
 
 // TestW7OwnerRequestFrom TriggerRecord+Decision → OwnerRequest 投影（含 exec 缺省）。
 func TestW7OwnerRequestFrom(t *testing.T) {
-	rec := workflow.TriggerRecord{Involved: "Doc/devops/design", Type: "DocApplied"}
+	rec := workflow.TriggerRecord{Involved: "Doc/devops/design", Type: "SystemChannel"}
 	d := workflow.DispatchDecision{Route: "owner-workflow", Exec: workflow.ExecutorBinding{Executor: workflow.ExecWorkflow, Target: "owner"}}
 	req := W7OwnerRequestFrom(rec, d, "core-workflow", "")
-	if req.Involved != "Doc/devops/design" || req.EventType != "DocApplied" || req.Workflow != "core-workflow" || req.Executor != workflow.ExecWorkflow {
+	if req.Involved != "Doc/devops/design" || req.EventType != "SystemChannel" || req.Workflow != "core-workflow" || req.Executor != workflow.ExecWorkflow {
 		t.Fatalf("投影不符: %+v", req)
 	}
 	if req.ExplicitOwner != "" {
@@ -164,7 +164,7 @@ func TestW7OwnerRequestFrom(t *testing.T) {
 
 // TestW7OwnerDispatchRequestedJSON 序列化含关键载荷键（owner/依据/兜底/execution）。
 func TestW7OwnerDispatchRequestedJSON(t *testing.T) {
-	req := workflow.OwnerRequest{Involved: "Doc/devops/design", EventType: "DocApplied"}
+	req := workflow.OwnerRequest{Involved: "Doc/devops/design", EventType: "SystemChannel"}
 	res := workflow.ResolveOwner(req, W7OwnerDeps(w7OwnerRepoFixture(), func(e string) bool { return true }))
 	view := workflow.BuildDispatchRequested(req, res, "evt-7", "owner-workflow")
 	b, err := W7OwnerDispatchRequestedJSON(view)
@@ -196,7 +196,7 @@ func TestW7OwnerPostDispatchRequested(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer ts.Close()
-	view := workflow.DispatchRequestedView{Type: "DocApplied", Owner: workflow.OwnerRootAgent,
+	view := workflow.DispatchRequestedView{Type: "SystemChannel", Owner: workflow.OwnerRootAgent,
 		DispatchPath: workflow.DispatchPathFallback}
 	if err := W7OwnerPostDispatchRequested(ts.URL, view, ts.Client()); err != nil {
 		t.Fatalf("出站应成功: %v", err)

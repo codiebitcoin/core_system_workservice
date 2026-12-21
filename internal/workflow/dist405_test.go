@@ -13,7 +13,7 @@ func TestDistTiers(t *testing.T) {
 			t.Fatalf("%s 应 builtin-default 在标准发行面", n)
 		}
 	}
-	for _, n := range []string{"cored-bug-report", "cored-self-update", "doc-insync-loop"} {
+	for _, n := range []string{"cored-bug-report", "cored-self-update"} {
 		if StandardDistEnabled(n) || DistTier(n) != DistBuiltinOptional {
 			t.Fatalf("%s 应 builtin-optional 默认关闭", n)
 		}

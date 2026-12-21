@@ -62,9 +62,9 @@ test('#209 ②：左栏类型 rail + 来源/级别 tab（辅助轴 ≤3 层）',
 });
 
 test('#209 ③：发事件表单 type 词表直出（声明序），四字段与注入契约同形态', () => {
-  const html = eventPublishFormHtml(['DocApplied', 'Escalate']);
+  const html = eventPublishFormHtml(['SystemChannel', 'Escalate']);
   assert.match(html, /data-ev-pub/, '表单卡在场');
-  assert.match(html, /<option value="DocApplied">DocApplied<\/option><option value="Escalate">Escalate<\/option>/, 'type=词表直出且保声明序');
+  assert.match(html, /<option value="SystemChannel">SystemChannel<\/option><option value="Escalate">Escalate<\/option>/, 'type=词表直出且保声明序');
   for (const f of ['type', 'involved', 'level', 'dedupKey']) assert.match(html, new RegExp('data-pub-field="' + f + '"'), f + ' 字段在场');
   assert.match(html, /data-pub-submit/, '提交按钮在场');
   assert.match(html, /来源=人工（服务端判定）/, '来源恒服务侧判定');
@@ -91,7 +91,7 @@ test('#209 ④：type/source/level 过滤与 URL 深链回放', () => {
   const rows = [
     { eventId: 'e1', type: 'Escalate', source: 'human', level: 'error' },
     { eventId: 'e2', type: 'Escalate', source: 'agent', level: 'error' },
-    { eventId: 'e3', type: 'DocApplied', source: 'human', level: 'info' },
+    { eventId: 'e3', type: 'SystemChannel', source: 'human', level: 'info' },
   ];
   assert.deepEqual(filterEventRows(rows, { source: 'human' }).map((e) => e.eventId), ['e1', 'e3']);
   assert.deepEqual(filterEventRows(rows, { type: 'Escalate', source: 'agent', level: 'error' }).map((e) => e.eventId), ['e2']);

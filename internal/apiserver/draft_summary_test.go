@@ -167,7 +167,7 @@ func (f *wbFakeDesignDocs) Apply(_ context.Context, req docrepo.ApplyRequest) (*
 }
 func (f *wbFakeDesignDocs) WriteEnabled() bool { return true }
 
-// TestSessionMetaWritebackLedger 判据「DocApplied 后属性账有行（不隐身）」：
+// TestSessionMetaWritebackLedger 判据「SystemChannel 后属性账有行（不隐身）」：
 // 回整触发后 session_writeback 落一行（资源/触发主体/会话锚/模式/增量/tag 全在册），
 // 且只碰侧车元数据（importance +5、会话 tag 并入）——不改文档正文。
 func TestSessionMetaWritebackLedger(t *testing.T) {

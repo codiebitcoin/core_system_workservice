@@ -55,7 +55,7 @@ func Test339FullPayloadCarriesTitleSource(t *testing.T) {
 
 func Test339RenameTitleEndpoint(t *testing.T) {
 	rl := workflow.NewRunLog(&workflow.RunOptions{})
-	rl.StartRun(workflow.TriggerRecord{Seq: 1, Type: "DocApplied", DedupKey: "a:1",
+	rl.StartRun(workflow.TriggerRecord{Seq: 1, Type: "SystemChannel", DedupKey: "a:1",
 		ReceivedAt: time.Now(), Route: "owner-workflow", Involved: "Document/core/手册"},
 		workflow.ExecutorBinding{Executor: workflow.ExecWorkflow, Target: "developer-loop"})
 	runNo := rl.State().Runs[0].Run

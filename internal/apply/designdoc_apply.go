@@ -7,7 +7,7 @@
 // scheme: kind "DesignDoc" not registered`），judge 规则补全提案全部写入失败。
 //
 // 修法=路由不入库：DesignDoc 草稿不入 docs DB，apply 面收敛到 docrepo 同一写路径
-// （白名单→lint→乐观锁→权限→git commit，docrepo.Apply 自带闸门与 apply_log/DocApplied），
+// （白名单→lint→乐观锁→权限→git commit，docrepo.Apply 自带闸门与 apply_log/SystemChannel），
 // 与 /v1/design-docs/apply 零第二写路径。真野 kind 仍被 admit 野对象闸拒绝（语义保持）。
 //
 // 装配：复用 engine.DesignDocs（*docrepo.Set 满足 DesignDocApplier）；缺席/能力不足=
@@ -17,7 +17,6 @@ package apply
 import (
 	"context"
 	"fmt"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docrepo"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/draft"
@@ -81,9 +80,6 @@ func (e *Engine) applyDesignDocDraft(ctx context.Context, objKey string, d *draf
 	if err := e.Drafts.Delete(d.Kind, d.Scope, d.Name); err != nil {
 		return nil, fmt.Errorf("apply: 写入成功（%s）但清稿失败: %w", res.Action, err)
 	}
-	plan := ""
-	if res.Action != "noop" {
-		plan = e.ObserveSystem(ctx, &repository.Object{Kind: d.Kind, Scope: d.Scope, Name: d.Name}, 0, res.Sha)
-	}
+	plan := res.ChangePlan
 	return &Result{ChangePlan: plan, RV: 0, Action: res.Action, Event: res.Event, TriggerLabels: opt.TriggerLabels}, nil
 }

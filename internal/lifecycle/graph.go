@@ -36,12 +36,14 @@ type Node struct {
 	Managed  bool          `json:"managed,omitempty"`
 }
 type System struct {
+	SystemStatus
 	Name   string `json:"name"`
 	Scope  string `json:"scope"`
 	Source string `json:"source"`
 	Root   string `json:"root"`
 }
 type Graph struct {
+	Lifecycle  scheme.LifecycleRules `json:"lifecycle"`
 	Plans      []PlanEntry           `json:"plans,omitempty"`
 	Kinds      []scheme.Kind         `json:"kinds"`
 	DocTypes   []scheme.DocType      `json:"docTypes,omitempty"`
@@ -89,7 +91,7 @@ func facts(s Map) []string {
 			res = append(res, fmt.Sprintf("分类 = %s · 记录数 = %d", cat, len(asList(inv["records"]))))
 		}
 	}
-	for _, f := range strings.Fields("requirementsRef goalRef descRef designRef serviceGroup domains type kind protocol version operations defaultWorkflows pages triggers stages dependencies workflows providerRef connector schemeRef capabilityRefs docs instances provides requires externalRefs phases documentType") {
+	for _, f := range strings.Fields("state requirementsRef goalRef descRef designRef serviceGroup domains type kind protocol version operations defaultWorkflows pages triggers stages dependencies workflows providerRef connector schemeRef capabilityRefs docs instances provides requires externalRefs phases documentType") {
 		v := s[f]
 		list, _ := v.([]any)
 		if list == nil {
@@ -127,7 +129,7 @@ func facts(s Map) []string {
 	return unique(res)
 }
 func Snapshot(ctx context.Context, src Reader, sch *scheme.Scheme) (*Graph, error) {
-	g := &Graph{Nodes: []*Node{}, Systems: []System{}, Kinds: sch.ListKinds(), Events: sch.EventTypeNames(), Routes: sch.DispatchRules(), Index: map[string]*Node{}, Reverse: map[string][]string{}, objects: map[string]*Object{}, specs: map[string]Map{}, bySystem: map[string]System{}, managed: map[string]string{}}
+	g := &Graph{Lifecycle: scheme.LifecycleRuleset(), Nodes: []*Node{}, Systems: []System{}, Kinds: sch.ListKinds(), Events: sch.EventTypeNames(), Routes: sch.DispatchRules(), Index: map[string]*Node{}, Reverse: map[string][]string{}, objects: map[string]*Object{}, specs: map[string]Map{}, bySystem: map[string]System{}, managed: map[string]string{}}
 	for _, name := range g.Events {
 		if typ, err := sch.LookupEventType(name); err == nil {
 			g.EventTypes = append(g.EventTypes, *typ)
@@ -190,7 +192,7 @@ func Snapshot(ctx context.Context, src Reader, sch *scheme.Scheme) (*Graph, erro
 			}
 			if k == "ServiceDesc" {
 				owner = o.Name
-				g.bySystem[owner] = System{owner, o.Scope, "ServiceDesc", id}
+				g.bySystem[owner] = System{Name: owner, Scope: o.Scope, Source: "ServiceDesc", Root: id, SystemStatus: InitialStatus(s)}
 			}
 
 			n := &Node{ID: id, Kind: k, Scope: o.Scope, Name: o.Name, Owner: owner, Revision: o.ResourceVersion, Facts: facts(s)}
@@ -205,7 +207,7 @@ func Snapshot(ctx context.Context, src Reader, sch *scheme.Scheme) (*Graph, erro
 					g.managed[id] = text(s["system"])
 					n.Owner = g.managed[id]
 				} else if a := text(s["system"]); slug.MatchString(a) && text(s["documentType"]) == "SourceIndex" {
-					sources = append(sources, System{a, o.Scope, "SourceIndex", id})
+					sources = append(sources, System{Name: a, Scope: o.Scope, Source: "SourceIndex", Root: id})
 				}
 			}
 			if !n.Managed {
@@ -223,7 +225,7 @@ func Snapshot(ctx context.Context, src Reader, sch *scheme.Scheme) (*Graph, erro
 	sort.Slice(g.Nodes, func(i, j int) bool { return g.Nodes[i].ID < g.Nodes[j].ID })
 	for owner := range shared {
 		if _, ok := g.bySystem[owner]; !ok && slug.MatchString(owner) {
-			g.bySystem[owner] = System{owner, owner, "Scope", ""}
+			g.bySystem[owner] = System{Name: owner, Scope: owner, Source: "Scope"}
 		}
 	}
 	for _, sys := range sources {
@@ -233,6 +235,21 @@ func Snapshot(ctx context.Context, src Reader, sch *scheme.Scheme) (*Graph, erro
 		}
 	}
 	for _, sys := range g.bySystem {
+		if alias := text(g.specs[sys.Root]["workflowScope"]); alias != "" && alias != "global" {
+			for _, n := range g.Nodes {
+				if n.Kind == "Workflow" && n.Scope == alias {
+					n.Owner = sys.Name
+				}
+			}
+		}
+	}
+	for key, sys := range g.bySystem {
+		if sys.Source == "ServiceDesc" {
+			for _, entry := range g.Plans {
+				sys.Observe(key, entry.Plan)
+			}
+			g.bySystem[key] = sys
+		}
 		g.Systems = append(g.Systems, sys)
 	}
 	sort.Slice(g.Systems, func(i, j int) bool { return g.Systems[i].Name < g.Systems[j].Name })

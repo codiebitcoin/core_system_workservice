@@ -44,7 +44,7 @@ spec:
         status: "!draft|submitted|approved|rejected|landed"
         landing: "?{target: doc|task, ref: ?string}"
   eventTypes:
-    - {type: DocApplied, source: core, defaultLevel: info, route: owner-workflow}
+    - {type: SystemChannel, source: core, defaultLevel: info, route: owner-workflow}
     - {type: ApprovalGranted, source: human, defaultLevel: info, dedup: "approval:<obj>", route: dead-letter}
     - {type: ApprovalRejected, source: human, defaultLevel: warn, dedup: "approval:<obj>", route: dead-letter}
 `

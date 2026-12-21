@@ -1,7 +1,7 @@
 // Package lessongap —— #335 缺口 1：judge 产出的 lessons 分类与 rule-gap 文档补全提案。
 //
 // 病灶：judge 的 lessons[] 只落 SessionLog 记忆面，同一课每轮重学、规则文档永远滞后。
-// 本包把「分类 → rule-gap 生成文档补全 diff 稿 → 走既有 DocApplied apply 通路 → 合入后
+// 本包把「分类 → rule-gap 生成文档补全 diff 稿 → 走既有 SystemChannel apply 通路 → 合入后
 // 记忆降权」做成可单测的机械解释面：
 //   - Classify/Split：显式形态前缀（rule-gap:/task-lesson:）优先，缺省关键词启发兜底；
 //   - ProposalFor：rule-gap → 目标文档（默认 rule_ctx.md）的补充条款 + provenance 三元组；
@@ -267,7 +267,7 @@ func (s *DraftProposalSink) logf(f string, a ...any) {
 }
 
 // Propose 实现 ProposalSink：产出草稿（待 designAck apply）。applied=false——降权留给
-// 真正合入事件面（DocApplied provenance 匹配后调用 DownweightLessons）。
+// 真正合入事件面（SystemChannel provenance 匹配后调用 DownweightLessons）。
 func (s *DraftProposalSink) Propose(_ context.Context, sup Supplement) (bool, error) {
 	if s == nil || s.Docs == nil || s.Drafts == nil {
 		return false, fmt.Errorf("lessongap: 提案面未装配（Docs/Drafts 缺席）——诚实不产稿")
@@ -300,13 +300,13 @@ func (s *DraftProposalSink) Propose(_ context.Context, sup Supplement) (bool, er
 	}
 	d := &draft.Draft{
 		Kind: docrepo.DraftKind, Scope: s.Repo, Name: target,
-		Content: []byte(content),
+		Content:      []byte(content),
 		FieldManager: "lessongap:proposal",
-		ReasonRef: "rule-gap:" + LessonKey(sup.Lesson),
+		ReasonRef:    "rule-gap:" + LessonKey(sup.Lesson),
 		// #351：五段人读审批文案（结论/改什么/为什么/证据/待你操作）；触发源
 		// metadata 留机器可读字段（附注段+apply labels），不挤进人读正文。
 		Summary: RenderProposalSummary(sup),
-		Anchor: "rule-gap:" + LessonKey(sup.Lesson),
+		Anchor:  "rule-gap:" + LessonKey(sup.Lesson),
 	}
 	if err := s.Drafts.Put(d); err != nil {
 		return false, fmt.Errorf("lessongap: 草稿落缓存失败（%s）: %w", target, err)

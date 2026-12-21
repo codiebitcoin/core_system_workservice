@@ -82,7 +82,7 @@ func TestAgentFaceWiring(t *testing.T) {
 	h.BindAgents(wakes)
 	h.WireExecutor(ExecWorkflow, ExecNotification, ExecAgent)
 	defer h.AttachDispatch(b, []scheme.DispatchRule{
-		{On: "DocApplied", For: "owner:*", Dispatch: "owner-workflow"},
+		{On: "SystemChannel", For: "owner:*", Dispatch: "owner-workflow"},
 		{On: "ApprovalNeeded", For: "any", Dispatch: "notification/*"},
 		{On: "Escalate", For: "any", Dispatch: "root-agent", CC: "notification/*"},                // 权威表 Escalate 行
 		{On: "HeartbeatLost", For: "owner:agent", Dispatch: "parent-agent", CC: "notification/*"}, // 权威表 HeartbeatLost 行
@@ -135,7 +135,7 @@ func TestAgentFaceWiring(t *testing.T) {
 
 	// 非 agent 事件零唤醒（workflow/notification/none 面不串）。
 	n := len(wakes.State().Wakes)
-	pub(t, b, "DocApplied", "Agent/global/probe")
+	pub(t, b, "SystemChannel", "Agent/global/probe")
 	pub(t, b, "ApprovalNeeded", "Role/global/r")
 	pub(t, b, "MysteryType", "Agent/global/probe") // 全表未命中→合成死信 none
 	waitState(t, h, 5)

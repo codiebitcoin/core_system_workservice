@@ -89,8 +89,8 @@ type ApprovalQuery struct {
 type Store interface {
 	AppendApply(l ApplyLog) error
 	AppendEvent(l EventLog) error
-	// Reconcile 对账：返回差异计数。v1 = apply_log(ok) 与 event_log(DocApplied) 的库内不变量差
-	// （每次成功 apply 恰好伴随一条 DocApplied 归档；noop 不发事件不落 ok 行）。
+	// Reconcile 对账：返回差异计数。v1 = apply_log(ok) 与 event_log(SystemChannel) 的库内不变量差
+	// （每次成功 apply 恰好伴随一条 SystemChannel 归档；noop 不发事件不落 ok 行）。
 	// git 侧对账（apply_log.count ≈ git log count，ops-log.md §3）需要文档库句柄，
 	// 由每日 verify 探针在外部执行——签名保持无参固定，不在本接口引入存储反向依赖。
 	Reconcile() (diff int, err error)
@@ -317,13 +317,13 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	return nil
 }
 
-// Reconcile 库内不变量对账：|apply_log(ok) − event_log(DocApplied)|。
-// 0 = 每笔成功 apply 恰有一条 DocApplied 归档（apply.md：apply 必发 DocApplied）。
+// Reconcile 库内不变量对账：|apply_log(ok) − event_log(SystemChannel)|。
+// 0 = 每笔成功 apply 恰有一条 SystemChannel 归档（apply.md：apply 必发 SystemChannel）。
 // git 侧对账（每日 verify 探针）在调用方比对 git log 后另行落 DriftReport。
 func (s *SQLiteStore) Reconcile() (diff int, err error) {
 	const q = `SELECT
   (SELECT COUNT(*) FROM apply_log WHERE result = 'ok') -
-  (SELECT COUNT(*) FROM event_log WHERE type = 'DocApplied')`
+  (SELECT COUNT(*) FROM event_log WHERE type = 'SystemChannel')`
 	if err := s.db.QueryRow(q).Scan(&diff); err != nil {
 		return 0, fmt.Errorf("opslog: 对账查询: %w", err)
 	}

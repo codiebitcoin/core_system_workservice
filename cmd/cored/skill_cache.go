@@ -5,8 +5,8 @@
 //	能力→Provider→Skill 缓存……**Provider 契约变更/版本升级 → 对应 Skill 默认作废**
 //	（Skill 是缓存不是真相）。
 //
-// 落点选择：Provider 是文档对象，它的契约变更只有一条可见通道——`DocApplied`（apply 入库必发，
-// schemes dispatch 表同源）。因此本文件订阅 `DocApplied`，按 `involved=Provider/<scope>/<name>`
+// 落点选择：Provider 是文档对象，它的契约变更只有一条可见通道——`SystemChannel`（apply 入库必发，
+// schemes dispatch 表同源）。因此本文件订阅 `SystemChannel`，按 `involved=Provider/<scope>/<name>`
 // 认出 Provider 变更，调 skill.FileStore.InvalidateProvider 把该 Provider 名下的缓存条目标 stale
 // （不删文件、保留证据；PromptSection 立即停止注入过期经验）。
 //
@@ -46,7 +46,7 @@ func startSkillCacheInvalidation(ctx context.Context, bus *eventbus.Bus, store *
 	if bus == nil || store == nil || !store.Configured() {
 		return
 	}
-	ch, cancel := bus.Subscribe("DocApplied")
+	ch, cancel := bus.Subscribe("SystemChannel")
 	go func() {
 		defer cancel()
 		for {

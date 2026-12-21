@@ -15,12 +15,12 @@ import (
 func TestStoreRecordAndFanout(t *testing.T) {
 	st := NewStore()
 	a, b := st.Subscribe(), st.Subscribe()
-	st.Record(Sample{Metric: "events.DocApplied", Value: 3, Window: "2s"})
+	st.Record(Sample{Metric: "events.SystemChannel", Value: 3, Window: "2s"})
 	st.Record(Sample{Metric: "", Value: 9, Window: "2s"}) // 空指标名不入库
 	for name, ch := range map[string]<-chan Sample{"a": a, "b": b} {
 		select {
 		case got := <-ch:
-			if got.Metric != "events.DocApplied" || got.Value != 3 || got.Window != "2s" {
+			if got.Metric != "events.SystemChannel" || got.Value != 3 || got.Window != "2s" {
 				t.Fatalf("订阅 %s 收到错误样本: %+v", name, got)
 			}
 		case <-time.After(time.Second):
@@ -32,11 +32,11 @@ func TestStoreRecordAndFanout(t *testing.T) {
 		default:
 		}
 	}
-	if got := st.Count("events.DocApplied"); got != 1 {
+	if got := st.Count("events.SystemChannel"); got != 1 {
 		t.Fatalf("保留计数=%d 期望 1", got)
 	}
-	if got := st.Metrics(); len(got) != 1 || got[0] != "events.DocApplied" {
-		t.Fatalf("指标清单投影=%v 期望 [events.DocApplied]", got)
+	if got := st.Metrics(); len(got) != 1 || got[0] != "events.SystemChannel" {
+		t.Fatalf("指标清单投影=%v 期望 [events.SystemChannel]", got)
 	}
 }
 
@@ -114,8 +114,8 @@ func TestStoreQueryProjection(t *testing.T) {
 // 窗口计数样本；次轮只计上一窗口增量；窗口标签=采样窗口投影。
 func TestSamplerWindowCounts(t *testing.T) {
 	st := NewStore()
-	total := map[string]int{"DocApplied": 3, "MetricThreshold": 1}
-	deltas := []map[string]int{{"DocApplied": 2}, {"DocApplied": 1}}
+	total := map[string]int{"SystemChannel": 3, "MetricThreshold": 1}
+	deltas := []map[string]int{{"SystemChannel": 2}, {"SystemChannel": 1}}
 	calls := 0
 	counts := func(since time.Time) (map[string]int, error) {
 		if since.IsZero() {
@@ -133,26 +133,26 @@ func TestSamplerWindowCounts(t *testing.T) {
 	}
 	now := time.Unix(1700000000, 0)
 	sp.tick(now, time.Time{}) // 首轮
-	if got := st.Count("events.DocApplied"); got != 1 {
+	if got := st.Count("events.SystemChannel"); got != 1 {
 		t.Fatalf("首轮样本数=%d 期望 1", got)
 	}
-	v, ok := st.Query(Query{Metric: "events.DocApplied", Window: "2s", Agg: AggLast})
+	v, ok := st.Query(Query{Metric: "events.SystemChannel", Window: "2s", Agg: AggLast})
 	if !ok || v != 3 {
 		t.Fatalf("首轮窗口计数=(%v,%v) 期望 3（全量对账）", v, ok)
 	}
 	calls++
 	sp.tick(now.Add(2*time.Second), now) // 次轮：增量 2
-	v, ok = st.Query(Query{Metric: "events.DocApplied", Window: "2s", Agg: AggCount})
+	v, ok = st.Query(Query{Metric: "events.SystemChannel", Window: "2s", Agg: AggCount})
 	if !ok || v != 2 {
 		t.Fatalf("两轮样本条数=(%v,%v) 期望 2", v, ok)
 	}
 	// 阈值桥契约面（同形不同源）：样本字段直投不改造由装配层适配——此处断言数据面形态。
 	subs := st.Subscribe()
-	calls++                                                 // 第三轮前推进 calls（增量表游标——deltas[calls-1]=deltas[1]={DocApplied: 1}）
+	calls++                                                 // 第三轮前推进 calls（增量表游标——deltas[calls-1]=deltas[1]={SystemChannel: 1}）
 	sp.tick(now.Add(4*time.Second), now.Add(2*time.Second)) // 第三轮：增量 1
 	select {
 	case got := <-subs:
-		if got.Metric != "events.DocApplied" || got.Value != 1 || got.Window != "2s" {
+		if got.Metric != "events.SystemChannel" || got.Value != 1 || got.Window != "2s" {
 			t.Fatalf("派发样本形态错误: %+v", got)
 		}
 	case <-time.After(time.Second):
@@ -167,7 +167,7 @@ func TestSamplerDisabled(t *testing.T) {
 		return nil, context.Canceled
 	})
 	sp.tick(time.Unix(1700000000, 0), time.Time{})
-	if got := st.Count("events.DocApplied"); got != 0 {
+	if got := st.Count("events.SystemChannel"); got != 0 {
 		t.Fatalf("查询失败落了样本=%d", got)
 	}
 	if NewSampler(st, 0, nil).Enabled() {

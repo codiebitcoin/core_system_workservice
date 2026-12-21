@@ -988,3 +988,11 @@
 .cc-app .run-bug-doc > summary code { display: inline-block; margin-inline-start: 8px; max-width: 100%; white-space: normal; }
 .cc-app .run-bug-doc > .chat-md { padding: 10px 16px 16px; border-top: 1px solid var(--run-line); overflow-x: auto; }
 .cc-app .run-bug-doc pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.cg-status { margin: 1rem 0; }
+.cg-status article { display:flex; gap:1rem; flex-wrap:wrap; align-items:center; justify-content:space-between; border-top:1px solid var(--ds-border); padding:.8rem 0; }
+.cg-status article p { margin:.35rem 0 0; font-size:.88rem; overflow-wrap:anywhere; }
+.sys-state { display:inline-block; padding:.18rem .52rem; border-radius:1rem; font-size:.8rem; background:color-mix(in srgb,currentColor 9%,transparent); margin:0 .4rem; }
+.sys-state[data-status=insync] { color:var(--ok); }
+.sys-state[data-status=outofsync], .sys-state[data-status=predelete] { color:var(--danger); }
+.sys-state[data-status=syncing], .sys-state[data-status=design] { color:var(--ds-accent-text); }

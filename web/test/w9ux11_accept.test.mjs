@@ -178,7 +178,7 @@ test('R-UX-11 ④：kind/事件/相位 → 人话（词典机读断言——CI �
   assert.equal(humanWord('ApprovalNeeded'), '等你批准');
   assert.equal(humanWord('AwaitingApproval'), '等你批准');
   assert.equal(humanWord('Escalate'), '升级上报');
-  assert.equal(humanWord('DocApplied'), '文档已生效');
+  assert.equal(humanWord('SystemChannel'), '系统变更');
   assert.equal(hasHumanWord('Workflow'), true);
   assert.equal(humanWord('CustomKind'), 'CustomKind', '未登记=原名（零编造）');
   assert.equal(hasHumanWord('CustomKind'), false);

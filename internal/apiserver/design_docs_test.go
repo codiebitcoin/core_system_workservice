@@ -1,6 +1,6 @@
 // design_docs_test.go —— 设计文档面 HTTP 契约验收（v0.52 能力 A——cored-bridge.md §2.4）：
 // 清单/单文档读面（HEAD 权威+最近提交）、白名单外 403、HEAD 缺席 404、apply dry-run 零副作用、
-// 真入库（git commit 在仓+DocApplied 事件+apply_log ok 行）、陈旧基线 409、lint 未过 400 携违规、
+// 真入库（git commit 在仓+SystemChannel 事件+apply_log ok 行）、陈旧基线 409、lint 未过 400 携违规、
 // 无主写入 400、fromDraft 取稿/清稿、草稿 upsert/弃稿、未注册仓 404、写面关断 405。
 package apiserver
 
@@ -32,7 +32,7 @@ spec:
   kinds:
     - {kind: Scheme, builtin: true, storage: core/scheme.yaml}
   eventTypes:
-    - {type: DocApplied, source: core, defaultLevel: info, route: owner-workflow}
+    - {type: SystemChannel, source: core, defaultLevel: info, route: owner-workflow}
 `
 
 // designDocsRole 写设计文档域 Role（core/* 资源域——scheme.yaml Role 声明词汇 v0.52 扩展）。
@@ -183,7 +183,7 @@ func TestDesignDocsApplyFlow(t *testing.T) {
 	if code != http.StatusOK || body["action"] != "dry-run" {
 		t.Fatalf("dry-run: %d %v", code, body)
 	}
-	// ② 真入库：git commit 在仓 + DocApplied + ok 行。
+	// ② 真入库：git commit 在仓 + SystemChannel + ok 行。
 	code, body = postDesignDoc(t, ts, "/v1/design-docs/apply", map[string]any{
 		"repo": "core_design", "path": "concepts/probe.md", "baseSha": "",
 		"content": "# 探针文档\n", "fieldManager": "console:editor", "reasonRef": "console:apply",
@@ -196,8 +196,8 @@ func TestDesignDocsApplyFlow(t *testing.T) {
 		t.Fatalf("commit 投影: %v", commit)
 	}
 	evt := body["event"].(map[string]any)
-	if evt["type"] != "DocApplied" || evt["dedupKey"] == "" {
-		t.Fatalf("DocApplied 同源: %v", evt)
+	if evt["type"] != "SystemChannel" || evt["dedupKey"] == "" {
+		t.Fatalf("SystemChannel 同源: %v", evt)
 	}
 	code, body = get(t, ts, "/v1/design-docs/history/core_design/concepts/probe.md")
 	if code != http.StatusOK || body["count"] != float64(1) {

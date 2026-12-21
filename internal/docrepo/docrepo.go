@@ -15,7 +15,7 @@
 //  3. 乐观锁（baseSha=打开时读到的 HEAD blob sha；与现 HEAD 不符 → 409 乐观锁冲突）。
 //
 // 高危判定（任务书 §5）：写设计文档=permission.md 机读判定（perm.Check(主体, core/design-docs, write)），
-// admin 直通=DefaultAdmin 字面量既有语义；审计=apply_log 行 + DocApplied 事件（involved=
+// admin 直通=DefaultAdmin 字面量既有语义；审计=apply_log 行 + SystemChannel 事件（involved=
 // DesignDoc/<repo>/<path>，三段同构惯例——与对象 apply 同一事件主干零旁路）。
 //
 // 红线（任务书）：不自动 push（commit 到本地仓即止）；不 enable workflow；幂等（同内容重入=noop
@@ -181,7 +181,7 @@ type Set struct {
 // Engine 写面依赖（--allow-apply 装配注入；nil=写面未开启 405）。
 // 依赖方向：docrepo 不 import 存储/权限实现——经窄口面注入（flowbind/watchsrc 同款范式）。
 type Engine struct {
-	Bus  EventSink // DocApplied 发布（nil=不发布不报错——可丢语义 event.md §1）
+	Bus  EventSink // SystemChannel 发布（nil=不发布不报错——可丢语义 event.md §1）
 	Ops  AuditSink // apply_log 审计行（nil=不入库不推荐——ops-log.md）
 	Perm PermFace  // 权限判定（permission.md 机读——写设计文档=高危）
 	// Domain 写权限域（permission.md 动作域词汇：core/* 资源域，scheme.yaml Role spec 声明随行）。
@@ -523,10 +523,11 @@ type ApplyRequest struct {
 
 // Result 一次 Apply 的结果（commit 仅真实入库时在册；noop/dry-run=nil）。
 type Result struct {
-	Action string  // create | update | noop | dry-run
-	Sha    string  // 入库后 HEAD blob sha（noop/dry-run=现 HEAD sha；将创建的 dry-run=""）
-	Commit *Commit // 新提交（message 自动生成）
-	Event  *eventbus.Event
+	ChangePlan string
+	Action     string  // create | update | noop | dry-run
+	Sha        string  // 入库后 HEAD blob sha（noop/dry-run=现 HEAD sha；将创建的 dry-run=""）
+	Commit     *Commit // 新提交（message 自动生成）
+	Event      *eventbus.Event
 }
 
 // Apply 设计文档写路径三检查（白名单→lint→乐观锁）→ git commit。幂等：同内容重入=noop
@@ -645,17 +646,18 @@ func (s *Set) apply(ctx context.Context, req ApplyRequest, validate func(repo, p
 	}
 	s.audit(dep, req, 0, "ok", "", req.Subject)
 	res := &Result{Action: action, Sha: newSha, Commit: commit}
-	// DocApplied 必发（apply.md rule 1 同语义；事件主干零旁路——三段 involved=DesignDoc/<repo>/<path>）。
+	// SystemChannel 必发（apply.md rule 1 同语义；事件主干零旁路——三段 involved=DesignDoc/<repo>/<path>）。
 	if dep.Bus != nil {
 		evt := eventbus.Event{
-			Type: "DocApplied", Source: "apply", Involved: ObjectKey(req.Repo, req.Path),
-			DedupKey: fmt.Sprintf("apply:%s:%s", ObjectKey(req.Repo, req.Path), shortSha(newSha)),
+			Type: "SystemChannel", Source: "apply", Revision: newSha, Action: action, Involved: ObjectKey(req.Repo, req.Path),
+			DedupKey: fmt.Sprintf("apply:%s:%s", ObjectKey(req.Repo, req.Path), newSha),
 			Level:    "info",
 		}
 		if err := dep.Bus.Publish(&evt); err != nil {
-			return nil, fmt.Errorf("docrepo: DocApplied 发布失败（提交已落 %s）: %w", commit.Sha, err)
+			return nil, fmt.Errorf("docrepo: SystemChannel 发布失败（提交已落 %s）: %w", commit.Sha, err)
 		}
 		res.Event = &evt
+		res.ChangePlan = evt.ChangePlan
 	}
 	return res, nil
 }
