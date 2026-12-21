@@ -6,7 +6,7 @@ import "time"
 // progress, an operator resume and a successful daemon health check are not
 // evidence that the target operation recovered.
 func VerifiedRead(r RunRecord, phase, failedAt string, checked time.Time) bool {
-	if r.Status != RunConverged || len(r.Interventions) != 0 || phase == "" {
+	if r.Status != RunConverged || r.RecoveryIntervened() || phase == "" {
 		return false
 	}
 	at, err := time.Parse(time.RFC3339Nano, failedAt)
@@ -72,4 +72,25 @@ func RecoveryVerified(target int64, interval time.Duration, first, second, third
 		last = c.At
 	}
 	return true
+}
+
+// JoinedFailure resolves a terminal join to its sole failed child. Only a
+// proven relationship can transfer ownership of recovery to that child.
+func (r RunRecord) JoinedFailure(lookup func(int64) (RunRecord, bool)) (RunRecord, bool) {
+	if lookup == nil || r.Run <= 0 || r.Status != RunFailed || len(r.SubRuns) != 1 || r.EventID == "" ||
+		r.SubRuns[0].Status != SubRunFailed || r.SubRuns[0].Run <= 0 || r.SubRuns[0].Run == r.Run {
+		return RunRecord{}, false
+	}
+	id := r.SubRuns[0].Run
+	c, ok := lookup(id)
+	if !ok || c.Run != id || c.ParentRun != r.Run || c.EventID != r.EventID || c.Involved != r.Involved ||
+		c.Status != RunFailed || len(c.History) == 0 {
+		return RunRecord{}, false
+	}
+	return c, true
+}
+
+// A join cannot bypass an intervention on the underlying failure.
+func (r RunRecord) RecoveryIntervened() bool {
+	return len(r.Interventions) != 0
 }
