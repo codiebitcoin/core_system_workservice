@@ -10,7 +10,7 @@
 //	   （scripts/cored-self-upgrade.sh，setsid 派生——鸡生蛋保险：cored 自我重启期间
 //	   脚本不随父死亡，start-cored.sh 启动新进程接续；#362 boot 重派兜底链恢复）；
 //	② 触发面 B（启动对账）：进程启动后延迟自检——线上 bin commit 落后 origin/main HEAD
-//	   （旧 bin 无 version 子命令=unknown=落后，与 #29/#360 判据同形态）即补派一次
+//	   且本机版本可核对时才补派一次
 //	   （missed/failed 升级跨重启自愈）；最近一次升级结果 failed → Escalate 事件
 //	   （回滚已由执行件完成——升级失败绝不静默）。
 //	③ 频控（issue 通路 6）：执行件自带 flock 单飞 + 冷却窗（30m 缺省）；派发面出发前
@@ -114,9 +114,9 @@ func selfUpgradeConfig372Of() selfUpgradeConfig372 {
 	return cfg
 }
 
-// selfUpgradeBehind372 线上 bin commit 是否落后目标（旧 bin 无 version 子命令=unknown=落后，
+// selfUpgradeBehind372 线上 bin commit 是否落后目标（版本未知时不自动变更，
 // timeout 兜底防旧 bin 误启常驻——#29/selfupdate_core.sh/watchdog 同形态零分叉）。
-// checked=false=线上二进制不可读。
+// checked=false 表示未取得可比较的提交号。
 func selfUpgradeBehind372(binPath, target string) (behind, checked bool) {
 	target = strings.ToLower(strings.TrimSpace(target))
 	if len(target) < 7 || binPath == "" {
@@ -126,7 +126,7 @@ func selfUpgradeBehind372(binPath, target string) (behind, checked bool) {
 		return false, false
 	}
 	out, err := exec.Command("timeout", "5s", binPath, "version").Output()
-	if err != nil && len(out) == 0 {
+	if err != nil {
 		return false, false // timeout/误启常驻被杀=不可判（unknown 由下方空串兜底）
 	}
 	cur := "unknown"
@@ -136,8 +136,9 @@ func selfUpgradeBehind372(binPath, target string) (behind, checked bool) {
 			break
 		}
 	}
-	if cur == "unknown" {
-		return true, true // 旧 bin=诚实落后（替换部署判据与 #29 同口径）
+	if len(cur) < 7 || len(cur) > 64 || len(target) > 64 ||
+		strings.Trim(cur, "0123456789abcdef") != "" || strings.Trim(target, "0123456789abcdef") != "" {
+		return false, false
 	}
 	if len(cur) > len(target) {
 		cur, target = target, cur

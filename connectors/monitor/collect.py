@@ -228,6 +228,109 @@ def read_sample(env, c):
     return dict(status="ok", logs=stats["logs"], sampled=stats["sampled"], partial=bool(stats.get("partial"))), items
 
 
+def trace_cancellations(rows, checks, select, where, names, limit):
+    """Return offsets supported by complete, scoped evidence, or retain every candidate."""
+    _, _, ts, ns, app, level, msg = names
+    excluded = set()
+    for check in checks:
+        if check.get("kind") != "client-cancellation":
+            continue
+        keys = ("namespace", "service", "traceField", "resourceField", "disconnect",
+                "acquired", "released", "completed")
+        if not all(isinstance(check.get(k), str) and check[k].strip() for k in keys):
+            raise ValueError("incomplete cancellation contract")
+        scope, service, trace, resource = (check[k] for k in keys[:4])
+        if not token(scope) or not token(service) or not all(
+                re.fullmatch(r"[a-zA-Z_]\w{0,63}", field, re.ASCII) for field in (trace, resource)):
+            raise ValueError("invalid cancellation scope")
+        pending = collections.defaultdict(list)
+        for i, row in enumerate(rows):
+            if row["app_"] != service or row["ns_"] != scope:
+                continue
+            event = cancellation_event(row["message_"])
+            key = event.get(trace)
+            if (isinstance(key, str) and re.fullmatch(r"[0-9a-zA-Z_-]{8,100}", key)
+                    and canceled_error(event) and classify(row["message_"], row["level_"]) == "server-error"):
+                pending[key].append(i)
+        if not pending or len(pending) > 32:
+            continue
+        ids = ",".join("'" + key + "'" for key in sorted(pending))
+        # Limit the correlated read independently. Truncated or failed reads
+        # cannot establish cleanup, so retain the original error observations.
+        cap = min(10000, limit * 10)
+        # Project only the evidence fields from full JSON. Arbitrary trace
+        # payloads may exceed the log reader's normal text limit.
+        fields = (trace, resource, "msg", "message", "error", "err", "level",
+                  "status", "statusCode", "http_status", "code")
+        projection = ", ".join(f"leftUTF8(JSONExtractRaw(`{msg}`, '{field}'), 2048) AS f{i}"
+                               for i, field in enumerate(fields))
+        query = (f"SELECT {projection}, `{level}` AS severity_"
+                 + where + f" AND `{ns}` = '{scope}' AND `{app}` = '{service}'"
+                 + f" AND JSONExtractString(`{msg}`, '{trace}') IN ({ids})"
+                 + f" ORDER BY `{ts}` LIMIT {cap + 1}")
+        evidence = select(query)
+        if len(evidence) > cap:
+            continue
+        groups = collections.defaultdict(list)
+        for row in evidence:
+            event = {field: json.loads(row[f"f{i}"]) for i, field in enumerate(fields)
+                     if row[f"f{i}"]}
+            key = event.get(trace)
+            if not isinstance(key, str) or key not in pending:
+                return set()
+            groups[key].append((event, row["severity_"]))
+        for key, offsets in pending.items():
+            if clean_disconnect(groups[key], check, len(offsets)):
+                excluded.update(offsets)
+    return excluded
+
+
+def cancellation_event(text):
+    try:
+        v = json.loads(text)
+        return v if isinstance(v, dict) else {}
+    except (ValueError, RecursionError):
+        return {}
+
+
+def canceled_error(event):
+    err = event.get("error") or event.get("err")
+    return isinstance(err, str) and re.fullmatch(r"(?:[^:\n]{1,120}: )?context canceled", err) is not None
+
+
+def clean_disconnect(events, check, expected):
+    acquired, released = collections.Counter(), collections.Counter()
+    disconnected = done = False
+    errors = 0
+    for event, severity in events:
+        msg = event.get("msg") or event.get("message") or ""
+        if not isinstance(msg, str):
+            return False
+        level = str(event.get("level") or severity).upper()
+        if any(re.fullmatch(r"5\d\d", str(event.get(k))) for k in ("status", "statusCode", "http_status", "code")):
+            return False
+        if (level in ("CRITICAL", "PANIC", "SEVERE", "FATAL") or
+                re.search(r"(?i)\b(?:HTTP(?:/\d\.\d)?\s+5\d\d|panic|deadline exceeded|timed out|server cancel(?:l)?ed)\b", msg)):
+            return False
+        if level == "ERROR":
+            if not canceled_error(event):
+                return False
+            errors += 1
+        if check["disconnect"] in msg:
+            disconnected = True
+        if check["completed"] in msg and disconnected:
+            done = True
+        taking, freeing = check["acquired"] in msg, check["released"] in msg
+        if taking or freeing:
+            name = event.get(check["resourceField"])
+            if taking == freeing or not isinstance(name, str) or not name:
+                return False
+            (acquired if taking else released)[name] += 1
+            if released[name] > acquired[name]:
+                return False
+    return done and bool(acquired) and acquired == released and errors == expected
+
+
 def clickhouse(env, c):
     if c.get("transport") == "observations-v1":
         return read_sample(env, c)
@@ -276,7 +379,17 @@ def clickhouse(env, c):
     partial = len(rows) > limit
     rows = rows[:limit]
     groups, latest = collections.Counter(), {}
-    for row in rows:
+    checks = c.get("collectorChecks") or []
+    excluded, unavailable = set(), False
+    if not partial and count_row.get("boundary"):
+        try:
+            excluded = trace_cancellations(rows, checks, select, where, names, limit)
+        except Exception:
+            # Never lose a real error if the evidence source is unavailable.
+            unavailable = True
+    for i, row in enumerate(rows):
+        if i in excluded:
+            continue
         namespace, service = row["ns_"], row["app_"]
         if namespace not in namespaces or not token(service):
             continue
@@ -285,7 +398,9 @@ def clickhouse(env, c):
         if rule == "unclassified":
             continue
         loc = fault_site(text, rule)
-        for check in c.get("collectorChecks") or []:
+        for check in checks:
+            if check.get("kind") == "client-cancellation":
+                continue
             if (check["namespace"] == namespace and check["service"] == service
                     and rule == check["class"] and re.search(check["pattern"], text)):
                 site = re.search(check["site"], text)
@@ -301,7 +416,12 @@ def clickhouse(env, c):
         observed = datetime.datetime.fromtimestamp(ms/1000, datetime.timezone.utc).isoformat()
         findings.append(dict(environment=env, namespace=namespace, service=service, rule=rule,
                              count=n, frame=loc, observedAt=observed))
-    return dict(logs=count, sampled=len(rows), partial=partial), findings
+    stats = dict(logs=count, sampled=len(rows), partial=partial or unavailable)
+    if excluded:
+        stats["confirmedCancellations"] = len(excluded)
+    if unavailable:
+        stats["traceEvidenceUnavailable"] = True
+    return stats, findings
 
 
 def kubernetes(env, c):

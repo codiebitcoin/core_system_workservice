@@ -201,3 +201,17 @@ func TestValidateDeclNewUnits(t *testing.T) {
 		t.Fatalf("非法 dispatch 应拒，得 %v", err)
 	}
 }
+
+func TestUnsupportedReceiptEndsWithoutSuccessOrRetry(t *testing.T) {
+	runs := NewRunLog(&RunOptions{Specs: SpecFunc(func(string) SpecView { return nodeExecSpec }), NodeExecuteRunner: &fakeNodeExecRunner{}})
+	runs.StartRun(nodeExecRunRec(), ExecutorBinding{Executor: ExecWorkflow, Target: "workflows/dev-loop"})
+	runs.Advance()
+	last := runs.State().Runs[len(runs.State().Runs)-1]
+	runs.NodeExecuteSignal(last.Run, last.Workflow, "comparison unavailable", true, "unsupported")
+	runs.Advance()
+	last = runs.State().Runs[len(runs.State().Runs)-1]
+	h := last.History[len(last.History)-1]
+	if last.Status != RunFailed || last.SuspendWhy != "" || h.On != "unsupported" || h.Note != "comparison unavailable" {
+		t.Fatalf("%s %s %+v", last.Status, last.SuspendWhy, h)
+	}
+}
