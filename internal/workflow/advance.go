@@ -100,6 +100,11 @@ func (r *RunLog) Advance() int {
 		if r.prerequisitesInFlight[run.Run] {
 			continue
 		}
+		if sp := r.retryThrottledChildLocked(run, time.Now()); sp != nil {
+			spawnQ = append(spawnQ, *sp)
+			advanced++
+			continue
+		}
 		// inner 挂起超时闸（2026-11-28 E2E 实际缺口三 + #127 无回执批量超时）：
 		// SuspendWhy=inner-agent 挂起超限=实现侧调用已死（HTTP 无 deadline/网关黑洞）。
 		// #127：超阈值先落 inner-retry 行（指数退避重派一次，重新计时）——重派留痕；

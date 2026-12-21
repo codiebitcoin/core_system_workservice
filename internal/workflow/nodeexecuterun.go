@@ -122,6 +122,9 @@ func (r *RunLog) nodeExecuteSignal(run int64, workflowName string, attempt *RunR
 		}
 		histAppend(rg, rg.Phase, rg.Phase, edge)
 		rg.History[len(rg.History)-1].Note = note
+		if !ok {
+			closeCollectionError(rg)
+		}
 		if ok {
 			rg.Status = RunRunning
 			rg.SuspendWhy = ""
@@ -159,6 +162,13 @@ func (r *RunLog) RecoverNodeExecutions() {
 	for i := range r.ring {
 		rg := &r.ring[i]
 		if rg.Status != RunSuspended || rg.SuspendWhy != SuspendNodeExecute {
+			continue
+		}
+		// A completed failure must not be replayed on restart.
+		if len(rg.History) > 0 && rg.History[len(rg.History)-1].On == EdgeNodeExecuteError {
+			if closeCollectionError(rg) && r.opts.Store != nil {
+				persistAppend("restore collection failure", r.opts.Store.AppendRun(runToRow(*rg)))
+			}
 			continue
 		}
 		node, ok := nodeExecuteNodeOf(rg.Nodes, rg.Phase)
