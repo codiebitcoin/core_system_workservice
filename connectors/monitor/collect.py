@@ -1,6 +1,7 @@
 """Read-only upstream adapters. Stdin is private. Only counts and enumerated findings leave this process."""
 import base64
 import collections
+import datetime
 import concurrent.futures
 import hashlib
 import json
@@ -19,7 +20,7 @@ ERRORS = (("rabbitmq-access-refused", r"(?is)(?:rabbitmq|amqp).{0,500}403.{0,256
           ("panic", r"(?i)panic:|fatal error:|runtime error:|uncaught exception"),
           ("schema", r"(?i)Data too long for column|SQLSTATE\[22001\]|Error 1406"),
           ("database", r"(?i)deadlock found|too many connections|unknown column|duplicate entry"),
-          ("network", r"(?i)connection refused|no such host|context deadline exceeded|upstream timed out"),
+          ("network", r"(?i)connection refused|no such host|context deadline exceeded|i/o timeout|(?:request|connection|read|write|dial|upstream|gateway|operation|client)[. _-]+(?:timed? out|timeout)\b|client\.timeout exceeded|(?:请求|连接|读|写|调用|响应)超时"),
           ("server-error", r"(?i)\b(?:ERROR|FATAL|SEVERE)\b|\bstatus[= :]+5\d\d\b"))
 FAILURES = {"CrashLoopBackOff", "ImagePullBackOff", "ErrImagePull", "CreateContainerConfigError", "OOMKilled"}
 
@@ -154,24 +155,109 @@ def grafana(env, c):
     return dict(firing=len(rows), actionable=len(findings)), findings
 
 
+def read_sample(env, c):
+    # The source and destination are operator bindings, never caller arguments.
+    url = urllib.parse.urlsplit(c["url"])
+    if (url.scheme != "https" or not url.hostname or url.username or url.fragment or url.query
+            or not c.get("password") or not c.get("collectorNamespaces")):
+        return dict(status="unsupported-log-binding"), []
+    req = urllib.request.Request(c["url"], headers={"Authorization": "Bearer " + c["password"]})
+    with urllib.request.build_opener(NoRedirect(), urllib.request.ProxyHandler({})).open(req, timeout=20) as resp:
+        result = json.loads(resp.read(2 ** 20))
+    if (result.get("environment") != env or result.get("source") != c["username"]
+            or result.get("namespaces") != c["collectorNamespaces"]):
+        return dict(status="provider-mismatch"), []
+    stats = result["stats"]
+    if stats.get("status") != "ok":
+        return dict(status="sample-unavailable"), []
+    if not all(type(stats[k]) is int and stats[k] >= 0 for k in ("logs", "sampled")) or not stats["logs"]:
+        return dict(status="empty-log-window"), []
+    items = []
+    for item in result["items"]:
+        if (item["environment"] != env or item["namespace"] not in c["collectorNamespaces"]
+                or not token(item["service"]) or not token(item["rule"]) or type(item["count"]) is not int
+                or item["count"] < 1 or not re.fullmatch(r"[A-Za-z0-9_./:-]{0,180}", item.get("frame", ""))):
+            return dict(status="unsupported-observation"), []
+        items.append({k: item[k] for k in ("environment", "namespace", "service", "rule", "count", "frame", "observedAt")})
+    if sum(x["count"] for x in items) > stats["sampled"]:
+        return dict(status="unsupported-observation"), []
+    return dict(status="ok", logs=stats["logs"], sampled=stats["sampled"], partial=bool(stats.get("partial"))), items
+
+
 def clickhouse(env, c):
-    # Only check a log table known to the deployment. Do not search business tables.
-    j = request(c, "/", b"SELECT count() AS n FROM system.tables WHERE database='logs' AND name='events' FORMAT JSON")
-    if int(j["data"][0]["n"]) == 0:
+    if c.get("transport") == "observations-v1":
+        return read_sample(env, c)
+    if c.get("transport", "direct") != "direct":
+        return dict(status="unsupported-log-binding"), []
+    # The binding supplies table/column identifiers. No SQL, URLs, or
+    # credentials are accepted from observations or workflow prompts.
+    table = c.get("collectorLogTable") or {}
+    keys = ("Database", "Table", "Timestamp", "Namespace", "Service", "Level", "Message")
+    table = {str(k).lower(): v for k, v in table.items()}
+    names = [table.get(k.lower(), "") for k in keys]
+    minutes, limit = table.get("minutes"), table.get("maxrows")
+    namespaces = list(c.get("collectorNamespaces") or ())
+    if (not all(isinstance(v,str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,99}", v) for v in names)
+            or not namespaces or not all(token(ns) for ns in namespaces)
+            or type(minutes) is not int or not 1 <= minutes <= 120
+            or type(limit) is not int or not 1 <= limit <= 5000):
+        return dict(status="unsupported-log-binding"), []
+    db, name, ts, ns, app, level, msg = names
+    def select(sql):
+        return request(c, "/", (sql + " FORMAT JSON").encode())["data"]
+    fields = {x["name"] for x in select(
+        f"SELECT name FROM system.columns WHERE database='{db}' AND table='{name}'")}
+    if not fields:
         return dict(status="missing-log-table", connected=True), []
-    cols = request(c, "/", b"SELECT name FROM system.columns WHERE database='logs' AND table='events' FORMAT JSON")
-    fields = {x["name"] for x in cols["data"]}
-    if not {"timestamp", "namespace", "app", "level"} <= fields:
+    if not set(names[2:]) <= fields:
         return dict(status="unmapped-log-schema", connected=True), []
-    sql = b"""SELECT namespace,app AS service,count() AS n,countIf(upper(level) IN ('ERROR','FATAL','PANIC')) AS errors
-        FROM logs.events WHERE timestamp >= now() - INTERVAL 5 MINUTE AND timestamp < now()
-        GROUP BY namespace,app LIMIT 1000 FORMAT JSON"""
-    rows = request(c, "/", sql)["data"]
-    findings = []
+    scope = ",".join("'" + s + "'" for s in namespaces)
+    where = (f" FROM `{db}`.`{name}` WHERE `{ns}` IN ({scope}) AND "
+             f"`{ts}` >= now() - INTERVAL {minutes} MINUTE AND `{ts}` < now()")
+    # Hold one upper bound across counts and samples, including slow reads.
+    count_row = select("SELECT count() AS n, toUnixTimestamp(now()) AS boundary" + where)[0]
+    count = int(count_row["n"])
+    if count_row.get("boundary"):
+        where = where.replace("now()", "toDateTime(%d)" % int(count_row["boundary"]))
+    if not count:
+        return dict(status="empty-log-window", logs=0), []
+    # A blank level is common for access logs. Bound the sample after
+    # filtering these rows, so they cannot evict genuine errors.
+    missing_level = (f"upper(`{level}`) = '' AND match(`{msg}`, "
+                     "'(?i)error|panic|fatal|critical|exception|deadline exceeded|timeout|timed out|超时|connection refused|no such host|deadlock|duplicate entry|status[= :]+5[0-9][0-9]')")
+    rows = select(f"SELECT `{ns}` AS ns_, `{app}` AS app_, `{level}` AS level_, "
+                  f"leftUTF8(`{msg}`,4096) AS message_, toString(toUnixTimestamp64Milli(toDateTime64(`{ts}`,3))) AS at_"
+                  + where + f" AND (upper(`{level}`) IN ('ERROR','FATAL','PANIC','CRITICAL','SEVERE') OR ({missing_level}))"
+                  + f" ORDER BY `{ts}` DESC LIMIT {limit + 1}")
+    partial = len(rows) > limit
+    rows = rows[:limit]
+    groups, latest = collections.Counter(), {}
     for row in rows:
-        if int(row["errors"]) >= 5:
-            findings += finding(env, row["namespace"], row["service"], "clickhouse-error", int(row["errors"]))
-    return dict(services=len(rows), logs=sum(int(x["n"]) for x in rows), partial=len(rows) == 1000), findings
+        namespace, service = row["ns_"], row["app_"]
+        if namespace not in namespaces or not token(service):
+            continue
+        text = row["message_"]
+        rule = classify(text, row["level_"])
+        loc = frame(text)
+        for check in c.get("collectorChecks") or []:
+            if (check["namespace"] == namespace and check["service"] == service
+                    and rule == check["class"] and re.search(check["pattern"], text)):
+                site = re.search(check["site"], text)
+                if site:
+                    rule, loc = check["rule"], site[0]
+                    break
+        if rule == "unclassified":
+            continue
+        k = namespace, service, rule, loc
+        groups[k] += 1
+        latest[k] = max(latest.get(k, 0), int(row["at_"]))
+    findings = []
+    for (namespace, service, rule, loc), n in groups.items():
+        ms = latest[(namespace, service, rule, loc)]
+        observed = datetime.datetime.fromtimestamp(ms/1000, datetime.timezone.utc).isoformat()
+        findings.append(dict(environment=env, namespace=namespace, service=service, rule=rule,
+                             count=n, frame=loc, observedAt=observed))
+    return dict(logs=count, sampled=len(rows), partial=partial), findings
 
 
 def kubernetes(env, c):
@@ -254,7 +340,7 @@ def kubernetes(env, c):
 
 def probe(t):
     name, c = t
-    kind, env = name.split("-")
+    kind, env = name.split("-", 1)
     try:
         stats, findings = {"kubernetes": kubernetes, "elk": elk, "grafana": grafana, "clickhouse": clickhouse}[kind](env, c)
         stats.setdefault("status", "ok")

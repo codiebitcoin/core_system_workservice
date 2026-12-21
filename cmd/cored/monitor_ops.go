@@ -97,6 +97,22 @@ func (b *nodeExecuteBridge) inspectMonitor(ctx context.Context, pub *eventpub.Pu
 		if err != nil || !monitorConfigMatches(driver, raw, config) {
 			return empty, errors.New("sealed monitor settings invalid")
 		}
+		if driver == "clickhouse" {
+			if config["mode"] != "read-only" {
+				return empty, errors.New("unsupported log provider mode")
+			}
+			var input map[string]any
+			if json.Unmarshal([]byte(raw), &input) != nil || input == nil {
+				return empty, errors.New("invalid provider")
+			}
+			input["collectorNamespaces"] = config["namespaces"]
+			input["collectorLogTable"] = config["logTable"]
+			data, err := json.Marshal(input)
+			if err != nil {
+				return empty, err
+			}
+			raw = string(data)
+		}
 		configs[driver+"-"+env] = json.RawMessage(raw)
 	}
 	r, err := monitor.Collect(ctx, configs)

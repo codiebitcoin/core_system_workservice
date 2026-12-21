@@ -667,7 +667,10 @@ func (r *RunLog) fanoutCompleteLocked(run *RunRecord) bool {
 			// #223 兜底：子 run 长期停在 spawned（inner-retry 死锁刷新时间戳，永不终态）——
 			// 超过 childStaleJoinTimeout 未推进即按 failed 参与 join（
 			// 父 Feedback 照实记缺口）。避免父 run 被死锁子流程无限拖尾。
-			if ref.Status == SubRunSpawned && childLastProgress(child).After(time.Time{}) {
+			// The approval controller owns its deadline. Joining early would
+			// turn a live human decision into a spurious failure.
+			waiting := child.Status == RunSuspended && child.Phase == "AwaitingApproval"
+			if ref.Status == SubRunSpawned && !waiting && childLastProgress(child).After(time.Time{}) {
 				if time.Since(childLastProgress(child)) > childStaleJoinTimeout {
 					stuck = true
 					terminalByIssue[iss] = true
