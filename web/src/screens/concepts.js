@@ -1,0 +1,292 @@
+import { openConceptDocument } from './concept-document.js';
+import { esc } from '../core/format.js';
+
+const kinds = { registry: '注册概念', systems: '系统与方案', events: '事件路由', plans: '变更记录' };
+const actions = { state: '切换系统状态', sync: '反向同步文档', init: '初始化系统', import: '导入第三方服务', update: '修改声明', publish: '发布到 Git', delete: '确认删除', replace: '替换 Provider' };
+const stages = { document: '文档', development: '开发', deployment: '部署', verification: '验证', rebind: '迁移已验证的绑定' };
+const option = (v, title = v) => `<option value="${esc(v)}">${esc(title)}</option>`;
+const objectLink = (id, label = id) => `<a href="#/obj/${id.split('/').map(encodeURIComponent).join('/')}">${esc(label)}</a>`;
+const line = (k, v) => `<div class="cg-kv"><span>${esc(k)}</span><strong>${esc(v)}</strong></div>`;
+
+// Keep the registry and live instances distinct. A dangling reference stays
+// navigable, with the declared field visible on both ends of the edge.
+export function graphModel(data, tab) {
+  const nodes = new Map();
+  const edges = [];
+  function add(id, title, kind, row) {
+    nodes.set(id, { id, title, kind, row, incoming: [], outgoing: [] });
+  }
+  if (tab === 'registry') {
+    for (const k of data.kinds || []) add(k.name, k.name, k.builtin ? '内置' : '扩展', k);
+    for (const k of data.kinds || []) {
+      for (const [key, value] of Object.entries(k.relations || {})) {
+        for (const item of (Array.isArray(value) ? value : [value])) {
+          const targets = typeof item === 'string' ? item.split(/[^A-Za-z0-9_-]+/) : [item?.kind, item?.target];
+          for (const target of targets) if (nodes.has(target)) edges.push([k.name, target, key]);
+        }
+      }
+    }
+  } else if (tab === 'events') {
+    const events = new Map((data.eventTypes || []).map(e => [e.type, e]));
+    for (const ev of data.events || []) add(ev, ev, '事件', events.get(ev) || {});
+    for (const r of data.routes || []) {
+      if (!nodes.has(r.on)) add(r.on, r.on, '事件', {});
+      if (!nodes.has(r.dispatch)) add(r.dispatch, r.dispatch, '处理入口', {});
+      edges.push([r.on, r.dispatch, r.for || 'dispatch']);
+    }
+  } else {
+    for (const s of data.systems || []) add('System/' + s.name, s.name, 'System', s);
+    for (const n of data.nodes || []) {
+      add(n.id, n.managed && n.topic ? n.topic : n.name, n.managed ? '同步文档' : n.kind, n);
+      if (n.owner) edges.push(['System/' + n.owner, n.id, n.managed ? '文档' : '包含']);
+      for (const e of n.links || []) edges.push([n.id, e.to, e.field + (e.level ? ' · ' + e.level : '')]);
+    }
+  }
+  for (const [from, to, label] of edges) {
+    for (const key of [from, to]) if (!nodes.has(key)) add(key, key, '未解析', {});
+    nodes.get(from).outgoing.push({ id: to, label });
+    nodes.get(to).incoming.push({ id: from, label });
+  }
+  return nodes;
+}
+
+function flow(nodes, node, zoom) {
+  const group = entries => {
+    const m = new Map();
+    for (const e of entries) if (!m.has(e.id)) m.set(e.id, e.label);
+    return [...m].slice(0, 12);
+  };
+  const left = group(node.incoming), right = group(node.outgoing);
+  const height = Math.max(260, Math.max(left.length, right.length) * 82 + 32);
+  const paths = [], boxes = [];
+  function box(id, x, y, label, active = false) {
+    const n = nodes.get(id);
+    const clip = (v, count) => v.length > count ? v.slice(0, count - 1) + '…' : v;
+    boxes.push(`<g class="cg-node ${active ? 'focus' : ''}" data-node="${esc(id)}" tabindex="0" role="button" aria-haspopup="dialog" aria-label="${esc(id)}" transform="translate(${x} ${y - 30})">
+      <title>${esc(id)} · ${esc(label)}</title><rect width="200" height="60" rx="9"/>
+      <text x="12" y="21">${esc(clip(n.row.managed ? n.row.owner || label : label || n.kind, 24))}</text>
+      <text x="12" y="43">${esc(clip(n.title, 23))}</text></g>`);
+  }
+  for (const [set, before] of [[left, true], [right, false]]) {
+    set.forEach(([id, label], i) => {
+      const y = height / 2 + (i - (set.length - 1) / 2) * 82;
+      const start = before ? 212 : 495, mid = start + 41;
+      const a = before ? y : height / 2, b = before ? height / 2 : y;
+      paths.push(`<path d="M${start} ${a} C${mid} ${a} ${mid} ${b} ${start + 80} ${b}" marker-end="url(#cg-arrow)"/>`);
+      box(id, before ? 12 : 578, y, label);
+    });
+  }
+  box(node.id, 295, height / 2, node.kind, true);
+  return `<svg viewBox="0 0 790 ${height}" width="${zoom}%" aria-label="依赖关系图">
+    <defs><marker id="cg-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L8 4 L0 8Z"/></marker></defs>
+    <g class="cg-lines">${paths.join('')}</g>${boxes.join('')}</svg>`;
+}
+
+function detail(n, tab) {
+  const d = n.row;
+  const links = (label, list) => list.length ? `<details open><summary>${label} · ${list.length}</summary>
+    ${list.map(e => `<button aria-haspopup="dialog" data-node="${esc(e.id)}"><small>${esc(e.label)}</small>${esc(e.id)}</button>`).join('')}</details>` : '';
+  const fields = tab === 'registry' ? `${line('存储', d.storage || '未声明')}
+    ${Object.entries(d.spec || d.fields || {}).map(([k, v]) => line(k, typeof v === 'string' ? v : JSON.stringify(v))).join('')}
+    ${Object.entries(d.relations || {}).map(([k, v]) => line(k, JSON.stringify(v))).join('')}` :
+    `${d.id ? objectLink(n.id, '打开对象 ↗') + line('作用域', d.scope) + line('当前版本', 'r' + d.revision) : ''}
+    ${d.source ? line('依据', d.source) : ''}${(d.facts || []).map(v => `<p>${esc(v)}</p>`).join('')}`;
+  return `<small>${esc(n.kind)}</small><h3>${esc(n.title)}</h3><button type="button" class="cg-read" aria-haspopup="dialog" data-node="${esc(n.id)}">查看文档</button>${fields}${links('被引用', n.incoming)}${links('依赖与下属对象', n.outgoing)}`;
+}
+
+function stateRows(data) {
+  const states = data.lifecycle?.states || [];
+  const rows = (data.systems || []).filter(s => s.state);
+  if (!rows.length) return '';
+  return `<section class="cg-status"><div class="cg-bar"><h3>系统状态</h3><a href="#/designdoc/cored-builtin/concepts%2Fsystem-lifecycle.md">切换规则</a></div>
+    ` + rows.map(s => {
+    const rule = states.find(r => r.state === s.state);
+    return `<article><div><b>${esc(s.name)}</b> <span class="sys-state" data-status="${esc(s.state)}">${esc(rule?.label || '')} · ${esc(s.state)}</span> ${s.legacy ? '<small>存量登记</small>' : ''}
+      <p>${esc(s.reason || rule?.description || '')}</p></div><div class="cg-bar">
+      ${s.stateReceipt ? `<button class="btn" data-history="${esc(s.name)}">查看计划</button>` : ''}
+      ${(rule?.next || []).map(to => `<button class="btn" data-switch="${esc(to)}" data-system="${esc(s.name)}">${esc(to === 'syncing' && s.state === 'outofsync' ? '重试同步' : states.find(r => r.state === to)?.action || to)}</button>`).join('')}
+    </div></article>`;
+  }).join('') + '</section>';
+}
+
+function planHTML(p, logged = false) {
+  const sync = p.sync;
+  const list = values => (values || []).map(v => `<li>${esc(v)}</li>`).join('');
+  const next = (p.stages || []).findIndex(s => s.state !== 'Succeeded');
+  return `<section class="cg-plan"><h3>${esc(actions[p.operation] || p.operation)} · ${esc(p.target)} ${p.replacement ? '→ ' + esc(p.replacement) : ''}</h3>
+    <div class="cg-bar"><b>${esc(p.phase)}</b> ${esc(p.event)} ${p.receipt ? objectLink(p.receipt, '查看回执 ↗') : ''} ${p.taskRef ? objectLink(p.taskRef, '查看任务 ↗') : ''}</div>
+    ${sync ? `<p>新增 ${sync.create} · 更新 ${sync.update} · 不变 ${sync.same}</p>
+      <details><summary>文档明细</summary>${sync.pages.map(x => `<p>${esc(x.action)} · ${x.action === 'create' && !p.receipt ? esc(x.ref) : objectLink(x.ref)}</p>`).join('')}</details>` : ''}
+    ${!sync && p.documents ? `<p>新增 ${Number(p.documents.create)} · 更新 ${Number(p.documents.update)} · 不变 ${Number(p.documents.same)}</p>` : ''}
+    ${p.git ? line('Git', p.git.branch + ' / ' + p.git.path + ' · ' + (p.git.commit || p.git.head)) : ''}
+    ${p.scheme ? line('ChangeScheme', p.scheme) : ''}
+    ${p.ref?.startsWith('DocApply/') ? objectLink(p.ref) : '' }
+    ${p.systemLoop ? line('系统', p.systemLoop.system + ' · ' + p.systemLoop.from + ' → ' + p.systemLoop.state) + (p.stages?.length ? line('Apply 审批', p.systemLoop.mode + ' · level ' + p.systemLoop.authLevel) : '') + (p.systemLoop.reason ? line('未对齐', p.systemLoop.reason) : '') + (p.systemLoop.pending ? line('待合并', Object.keys(p.systemLoop.pending).join(' · ')) : '') : ''}
+    <ul class="cg-errors">${list(p.blockers)}</ul><ul>${list(p.warnings)}${p.operation === 'state' ? '' : list(p.changes)}</ul>
+    <details><summary>影响 ${p.systems?.length || 0} 个系统 · ${p.impact?.length || 0} 个引用</summary><ul>${list(p.systems)}${list(p.impact)}</ul></details>
+    ${(p.stages || []).map((s, i) => `<div class="cg-step">${esc(s.system)} · ${esc(stages[s.kind] || s.kind)} · ${esc(s.workflow || s.state)} ${s.approvedBy ? esc("批准 · " + s.approvedBy) : ""} ${s.run ? `<a href="#/run/${Number(s.run)}">#${Number(s.run)}</a>` : ''}
+    ${logged && (!p.systemLoop || p.systemLoop.state === "syncing" && !p.systemLoop.pending) && i === next && !p.blockers?.length && !['AwaitingBinding', 'Blocked'].includes(s.state) ?
+      `<button class="btn" data-step="${i}" data-ref="${esc(p.receipt)}" data-rev="${Number(p.revision)}" data-retry="${s.state === 'Failed'}">${s.state === 'Running' ? '核对运行结果' : s.state === 'Failed' ? '重试此阶段' : '批准执行此阶段'}</button>` : esc(s.state)}</div>`).join('')}
+    </section>`;
+}
+
+function controls(data) {
+  const systems = (data.systems || []).map(s => s.name);
+  const providers = (data.nodes || []).filter(n => n.kind === 'Provider').map(n => n.id);
+  const opts = values => values.map(v => option(v)).join('');
+  return `<details class="cg-actions"><summary>系统操作与变更预览</summary>
+    <form class="cg-form">
+    <select class="inp" name="operation" aria-label="操作">${(data.lifecycle?.operations || Object.entries(actions).map(([name,label]) => ({ name,label }))).map(o => option(o.name,o.label)).join('')}</select>
+    <input class="inp" aria-label="目标" name="target" list="cg-targets" required placeholder="系统名或 Provider 引用">
+    <datalist id="cg-targets">${opts([...systems, ...providers, '*'])}</datalist>
+    <select class="inp" name="state" aria-label="目标状态" hidden></select>
+    <input class="inp" name="replacement" aria-label="替换为" list="cg-targets" placeholder="目标 Provider" hidden>
+    <input class="inp" name="repository" aria-label="已绑定的 Git 仓库" placeholder="仓库绑定名（同系统名）" hidden>
+    <select class="inp" name="scheme" aria-label="变更方案" hidden>${option('', '自动匹配变更方案')}${opts((data.nodes || []).filter(n => n.kind === 'ChangeScheme').map(n => n.id))}</select>
+    <label><input type="checkbox" name="task"> 创建 Task</label>
+    <button class="btn primary" type="submit">生成计划</button>
+    <textarea class="inp" name="content" rows="6" aria-label="系统声明" placeholder="粘贴 YAML 声明，或使用已绑定的 Git 仓库" hidden></textarea>
+    </form><p class="faint" data-guide></p><div data-preview aria-live="polite"></div></details>`;
+}
+
+export async function render(el, ctx) {
+  el.innerHTML = '<div class="view-inner">正在读取概念与依赖…</div>';
+  const r = await ctx.api.concepts(ctx.signal);
+  if (ctx.signal?.aborted) return;
+  if (!r.ok) { el.innerHTML = `<p class="note error">${esc(r.data?.error || '读取失败')}</p>`; return; }
+  const data = r.data;
+  const admin = Array.isArray(data.systems) || Array.isArray(data.nodes);
+  el.innerHTML = `<section class="view-inner cg"><header class="cg-bar"><h2>概念与依赖</h2>
+    <span>${data.kinds?.length || 0} 个概念 · ${data.events?.length || 0} 类事件${admin ? ' · ' + (data.systems?.length || 0) + ' 个同步范围' : ''}</span><button class="btn" data-refresh>刷新</button></header>
+    ${admin ? stateRows(data) + controls(data) : '<p class="faint">登录系统管理员账号可查看跨系统依赖及变更记录。</p>'}
+    <div class="cg-bar" data-tabs>${Object.entries(kinds).filter(([k]) => admin || k === 'registry').map(([k, v]) => `<button class="btn" data-tab="${k}">${v}</button>`).join('')}</div>
+    <div class="cg-grid"><aside><input class="inp" type="search" aria-label="查找" placeholder="名称、类型或作用域"><select class="inp" aria-label="按类型筛选"></select><div class="cg-list"></div></aside>
+    <main><div class="cg-bar"><span>被引用 → 当前节点 → 依赖</span><button class="btn" data-zoom="-20" aria-label="缩小">−</button><button class="btn" data-zoom="20" aria-label="放大">＋</button></div>
+    <div class="cg-canvas"></div><small>点击节点查看文档，关闭后继续追踪依赖。每侧最多绘制 12 个节点，详情列出全部引用。</small></main>
+    <aside class="cg-info"></aside></div><div data-plans></div></section>`;
+  const root = el.querySelector('.cg'), $ = selector => root.querySelector(selector);
+  const search = $('input[type=search]'), filter = $('.cg-grid select'), form = $('form');
+  let tab, nodes, selected, zoom = 100, pending = false, preview;
+  function list() {
+    const term = search.value.trim().toLowerCase();
+    const rows = [...nodes.values()].filter(n => (!filter.value || n.kind === filter.value) && (n.id + ' ' + n.title).toLowerCase().includes(term));
+    $('.cg-list').innerHTML = rows.map(n => `<button aria-haspopup="dialog" data-node="${esc(n.id)}" aria-pressed="${n.id === selected}">${esc(n.title)}<small>${esc(n.kind)} ${esc(n.row.owner || n.row.scope || '')}</small></button>`).join('') || '<p>没有匹配项</p>';
+  }
+  function select(id) {
+    selected = id;
+    list();
+    const n = nodes.get(id);
+    $('.cg-info').scrollTop = 0;
+    $('.cg-canvas').innerHTML = n ? flow(nodes, n, zoom) : '暂无关系';
+    $('.cg-info').innerHTML = n ? detail(n, tab) : '';
+    if (form && n && tab === 'systems' && !pending && !preview) { form.elements.target.value = n.kind === 'Provider' ? id : n.row.owner || n.row.name || ''; invalidate(); }
+  }
+  function inspect(trigger) {
+    const node = nodes.get(trigger.dataset.node);
+    if (!node || pending) return;
+    const focus = trigger.closest('.cg-list') ? '.cg-list [aria-pressed=true]' :
+      trigger.closest('.cg-info') ? '.cg-read' : '.cg-node.focus';
+    if (node.id !== selected) select(node.id);
+    // Selection rebuilds the graph. Give the dialog a live focus target for dismissal.
+    $(focus)?.focus({ preventScroll: true });
+    return openConceptDocument(ctx, data, node, tab);
+  }
+  function changeTab(key, system) {
+    tab = key;
+    for (const b of root.querySelectorAll('[data-tab]')) b.setAttribute('aria-pressed', String(b.dataset.tab === key));
+    $('.cg-grid').hidden = key === 'plans';
+    $('[data-plans]').innerHTML = key === 'plans' ? ((data.plans || []).filter(p => !system || p.systems?.includes(system)).sort((a,b) => (b.systemLoop?.sequence || 0) - (a.systemLoop?.sequence || 0)).map(p => planHTML(p, !p.systemLoop || data.systems.some(s => s.stateReceipt === p.receipt && s.state === 'syncing'))).join('') || '<p>尚无变更记录</p>') : '';
+    if (key === 'plans') return;
+    nodes = graphModel(data, key);
+    search.value = '';
+    filter.innerHTML = option('', '全部类型') + [...new Set([...nodes.values()].map(n => n.kind))].sort().map(v => option(v)).join('');
+    select(nodes.has('SystemScheme') ? 'SystemScheme' : nodes.keys().next().value);
+  }
+  search.oninput = filter.onchange = list;
+  changeTab('registry');
+  const reload = async key => { await render(el, ctx); if (key) el.querySelector(`[data-tab="${key}"]`)?.click(); };
+  function invalidate(event) {
+    preview = null;
+    $('[data-preview]').replaceChildren();
+    const f = form.elements, op = f.operation.value;
+    f.content.hidden = !['init', 'import', 'update'].includes(op);
+    f.repository.hidden = f.content.hidden;
+    f.replacement.hidden = op !== 'replace';
+    f.state.hidden = op !== 'state';
+    if (op === 'state' && event?.target !== f.state && event?.target !== f.scheme) {
+      const sys = data.systems.find(s => s.name === f.target.value.trim());
+      const states = data.lifecycle?.states || [];
+      const rule = states.find(r => r.state === sys?.state);
+      f.state.innerHTML = (rule?.next || []).map(to => option(to, (states.find(r => r.state === to)?.action || to) + ' · ' + to)).join('');
+    }
+    f.scheme.hidden = op === 'state' ? f.state.value !== 'syncing' : !['replace', 'delete'].includes(op);
+    $('[data-guide]').textContent = op === 'sync' ? '输入 * 预览全部系统。仅更新受管文档，遇到手工修改时停止。' :
+      op === 'publish' ? '仅将声明发布到绑定的 Git 仓库。' : op === 'replace' ? '先核对能力和下游影响，再逐阶段迁移。原 Provider 将保留。' : '预览后再确认写入。';
+  }
+  async function run(body) {
+    if (pending) return;
+    pending = true;
+    const out = $('[data-preview]');
+    out.textContent = '正在核对当前版本…';
+    for (const control of form.elements) control.disabled = true;
+    try {
+      const result = await ctx.api.lifecycle(body);
+      if (!result.ok) { out.textContent = result.data?.error || '操作失败，请重新预览'; return; }
+      const p = result.data;
+      if (body.confirm && body.operation === 'state') {
+        await ctx.refreshVisibility?.();
+        await reload('plans');
+        return;
+      }
+      preview = body.confirm || p.blockers?.length ? null : { ...body, confirm: p.digest };
+      out.innerHTML = planHTML(p) + (preview ? '<button class="btn primary" data-confirm>确认执行此计划</button>' : '');
+    } finally {
+      pending = false;
+      for (const control of form.elements) control.disabled = false;
+    }
+  }
+  if (form) {
+    form.oninput = invalidate;
+    invalidate();
+    form.onsubmit = e => {
+      e.preventDefault();
+      const f = form.elements, target = f.target.value.trim();
+      const body = { operation: f.operation.value, task: f.task.checked, [target.startsWith('Provider/') ? 'provider' : 'system']: target };
+      for (const key of ['replacement', 'content', 'repository', 'scheme', 'state']) if (!f[key].hidden && f[key].value.trim()) body[key] = f[key].value.trim();
+      run(body);
+    };
+  }
+  root.onkeydown = e => {
+    if (e.target.matches('g[data-node]') && ['Enter', ' '].includes(e.key)) { e.preventDefault(); inspect(e.target); }
+  };
+  root.onclick = async e => {
+    const b = e.target.closest('button, [data-node]');
+    if (!b || pending) return;
+    const d = b.dataset;
+    if (d.history) {
+      changeTab('plans', d.history);
+      $('[data-plans]').scrollIntoView?.({ block: 'start' });
+    }
+    if (d.switch) {
+      $('.cg-actions').open = true;
+      form.elements.target.value = d.system;
+      form.elements.operation.value = 'state';
+      invalidate();
+      form.elements.state.value = d.switch;
+      invalidate({ target: form.elements.state });
+      $('.cg-actions').scrollIntoView?.({ block: 'center' });
+      await run({ operation: 'state', system: d.system, state: d.switch });
+    }
+    if (d.tab) changeTab(d.tab);
+    if (d.node) return inspect(b);
+    if (d.zoom) { zoom = Math.min(220, Math.max(60, zoom + Number(d.zoom))); select(selected); }
+    if ('refresh' in d) await reload(tab);
+    if ('confirm' in d && preview) await run(preview);
+    if (d.step != null) {
+      b.disabled = true;
+      const result = await ctx.api.advanceChange({ ref: d.ref, revision: Number(d.rev), step: Number(d.step), retry: d.retry === 'true' });
+      if (result.ok) await reload('plans');
+      else { b.disabled = false; b.textContent = result.data?.error || '未执行'; }
+    }
+  };
+}

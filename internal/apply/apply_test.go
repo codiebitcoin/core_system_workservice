@@ -1,5 +1,5 @@
 // apply_test.go —— apply 管线最小闭环验收（loop-3 起点①，concepts/apply.md）：
-// 野对象/无主写入拒绝、DocApplied 落 event log、git 提交数 vs apply_log 行数对账一致、
+// 野对象/无主写入拒绝、SystemChannel 落 event log、git 提交数 vs apply_log 行数对账一致、
 // Conflict 后 recover 路径、dry-run 零副作用。
 package apply
 
@@ -29,7 +29,7 @@ spec:
     - {kind: Scheme, builtin: true, storage: core/scheme.yaml}
     - {kind: Agent, builtin: true, storage: global/agents/<name>/agent.yaml}
   eventTypes:
-    - {type: DocApplied, source: core, defaultLevel: info, route: owner-workflow}
+    - {type: SystemChannel, source: core, defaultLevel: info, route: owner-workflow}
 `
 
 func agentYAML(name, extra string) []byte {
@@ -164,12 +164,12 @@ func TestApplyRejectsMasterless(t *testing.T) {
 	}
 }
 
-// TestApplyDocAppliedEventLog DocApplied 必发（订阅方收到 + event_log 归档行）；
+// TestApplySystemChannelEventLog SystemChannel 必发（订阅方收到 + event_log 归档行）；
 // 幂等重入 noop 不发事件（防自我唤醒）；库内对账不变量 diff=0。
-func TestApplyDocAppliedEventLog(t *testing.T) {
+func TestApplySystemChannelEventLog(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
-	events, cancel := w.bus.Subscribe("DocApplied")
+	events, cancel := w.bus.Subscribe("SystemChannel")
 	defer cancel()
 
 	res, err := w.engine.Apply(ctx, &repository.Object{
@@ -184,17 +184,17 @@ func TestApplyDocAppliedEventLog(t *testing.T) {
 
 	select {
 	case evt := <-events:
-		if evt.Type != "DocApplied" || evt.Involved != "Agent/global/core-headless" || evt.Level != "info" {
-			t.Fatalf("DocApplied 载荷不符: %+v", evt)
+		if evt.Type != "SystemChannel" || evt.Involved != "Agent/global/core-headless" || evt.Level != "info" {
+			t.Fatalf("SystemChannel 载荷不符: %+v", evt)
 		}
 		if evt.ID == "" || evt.ID != res.Event.ID {
 			t.Fatalf("回执 ID 应与投递事件一致且非空: %+v vs %+v", evt, res.Event)
 		}
 	case <-time.After(time.Second):
-		t.Fatal("DocApplied 未送达订阅方")
+		t.Fatal("SystemChannel 未送达订阅方")
 	}
-	if n, err := w.ops.CountEvent("DocApplied"); err != nil || n != 1 {
-		t.Fatalf("event_log DocApplied 行 = %d err=%v, 要 1", n, err)
+	if n, err := w.ops.CountEvent("SystemChannel"); err != nil || n != 1 {
+		t.Fatalf("event_log SystemChannel 行 = %d err=%v, 要 1", n, err)
 	}
 
 	// 幂等重入：同内容 → noop，无事件、无新提交。
@@ -210,11 +210,11 @@ func TestApplyDocAppliedEventLog(t *testing.T) {
 		t.Fatalf("noop 不得发事件，收到 %+v", evt)
 	case <-time.After(120 * time.Millisecond):
 	}
-	if n, _ := w.ops.CountEvent("DocApplied"); n != 1 {
+	if n, _ := w.ops.CountEvent("SystemChannel"); n != 1 {
 		t.Fatalf("noop 后 event_log 行 = %d, 要仍 1", n)
 	}
 
-	// 库内不变量：ok 行 ↔ DocApplied 归档 一一对应。
+	// 库内不变量：ok 行 ↔ SystemChannel 归档 一一对应。
 	diff, err := w.ops.Reconcile()
 	if err != nil || diff != 0 {
 		t.Fatalf("Reconcile diff=%d err=%v, 要 0", diff, err)
@@ -448,7 +448,7 @@ func TestApplySpecAdmission(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = repo.Close() })
 	bus := eventbus.NewBus(&eventbus.Options{Ops: ops, DedupWindow: 50 * time.Millisecond})
-	received, unsub := bus.Subscribe("DocApplied")
+	received, unsub := bus.Subscribe("SystemChannel")
 	t.Cleanup(unsub)
 	engine := &Engine{
 		Sch: sch, Repo: repo, Bus: bus, Ops: ops,
@@ -520,7 +520,7 @@ func TestApplySpecAdmission(t *testing.T) {
 			t.Fatalf("事件回执与订阅收到的应同源: %s vs %s", res.Event.ID, e.ID)
 		}
 	default:
-		t.Fatal("好对象入库应发 DocApplied")
+		t.Fatal("好对象入库应发 SystemChannel")
 	}
 	if n, _ := ops.CountApply("ok"); n != 1 {
 		t.Fatalf("ok 行 = %d, 要 1", n)

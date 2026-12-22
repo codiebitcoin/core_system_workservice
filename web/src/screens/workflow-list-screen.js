@@ -22,7 +22,6 @@ const defaultWorkflowTitles = {
   'chat-page-self-check': '会话页面自检',
   'builtin-devops-core': '运维处理',
   'runtime-artifact-cleanup': '历史记录清理',
-  'doc-insync-loop': '文档同步检查',
 };
 
 const workflowLabel = row => tr(defaultWorkflowTitles[row.workflow || row.name] || '');

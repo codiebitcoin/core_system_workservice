@@ -15,9 +15,9 @@ func TestGroupEventsFiltersAndCounts(t *testing.T) {
 	defer store.Close()
 	base := time.Now().UTC().Add(-time.Hour)
 	rows := []EventLog{
-		{Ts: base, EventID: "a", Type: "DocApplied", Source: "apply", Involved: "Rule/s1/x", Severity: "info"},
-		{Ts: base.Add(time.Minute), EventID: "b", Type: "DocApplied", Source: "apply", Involved: "Rule/s1/x", Severity: "info"},
-		{Ts: base.Add(2 * time.Minute), EventID: "c", Type: "DocApplied", Source: "apply", Involved: "Rule/s1/y", Severity: "warn"},
+		{Ts: base, EventID: "a", Type: "SystemChannel", Source: "apply", Involved: "Rule/s1/x", Severity: "info"},
+		{Ts: base.Add(time.Minute), EventID: "b", Type: "SystemChannel", Source: "apply", Involved: "Rule/s1/x", Severity: "info"},
+		{Ts: base.Add(2 * time.Minute), EventID: "c", Type: "SystemChannel", Source: "apply", Involved: "Rule/s1/y", Severity: "warn"},
 		{Ts: base.Add(-30 * time.Hour), EventID: "d", Type: "Escalate", Source: "human", Involved: "Agent/global/root", Severity: "error"},
 	}
 	for _, r := range rows {
@@ -35,7 +35,7 @@ func TestGroupEventsFiltersAndCounts(t *testing.T) {
 	if len(groups) != 3 {
 		t.Fatalf("分组数=%d，要 3", len(groups))
 	}
-	if groups[0].Type != "DocApplied" || groups[0].Involved != "Rule/s1/x" || groups[0].Count != 2 {
+	if groups[0].Type != "SystemChannel" || groups[0].Involved != "Rule/s1/x" || groups[0].Count != 2 {
 		t.Errorf("计数排序首位不符: %+v", groups[0])
 	}
 	// 窗口过滤（24h 外的 Escalate 不入窗组）。
@@ -54,7 +54,7 @@ func TestGroupEventsFiltersAndCounts(t *testing.T) {
 		t.Errorf("窗组总数=%d，要 3", total)
 	}
 	// 精确过滤（type+involved）。
-	one, _, _, err := store.GroupEvents(EventQuery{Type: "DocApplied", Involved: "Rule/s1/y"})
+	one, _, _, err := store.GroupEvents(EventQuery{Type: "SystemChannel", Involved: "Rule/s1/y"})
 	if err != nil {
 		t.Fatal(err)
 	}

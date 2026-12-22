@@ -1,7 +1,7 @@
 import { consoleDom, modalShown, shownToast } from './helpers/console-dom.mjs'
 /* issue163-designdoc-chat.test.mjs —— #163 设计文档工作台「修改文档」主通路：
  * 屏头显眼主按钮（非 ghost）+ 复用 doc-chat.js 原地对话（锚=repo/path）+ 文档提取/提示纯函数
- * + 注入 applyModified 走 /v1/design-docs/apply（baseSha 乐观锁、DocApplied 由后端必发）
+ * + 注入 applyModified 走 /v1/design-docs/apply（baseSha 乐观锁、SystemChannel 由后端必发）
  * + onApplied 触发本屏 HEAD 现读刷新；chatfaces 缺席诚实降级沿用既有形态。 */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

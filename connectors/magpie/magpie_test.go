@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -23,6 +24,7 @@ func TestHealthGreenAndVersion(t *testing.T) {
 	}))
 	defer srv.Close()
 	t.Setenv("MAGPIE_GATEWAY_KEY", "test-key")
+	t.Setenv(DefaultWebKeyEnv, "")
 
 	c := New(Config{BaseURL: srv.URL, HealthPath: "/health"})
 	if err := c.Probe(context.Background()); err != nil {
@@ -51,6 +53,7 @@ func TestHealthErrorIsExplicit(t *testing.T) {
 	}))
 	defer srv.Close()
 	t.Setenv("MAGPIE_GATEWAY_KEY", "")
+	t.Setenv(DefaultWebKeyEnv, "")
 	c := New(Config{BaseURL: srv.URL})
 	_, err := c.health(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "HTTP 401") || !strings.Contains(err.Error(), "no API key") {
@@ -229,5 +232,111 @@ func TestInstallComponentSecretMissingIsExplicit(t *testing.T) {
 func TestSanitizeName(t *testing.T) {
 	if got := sanitizeName("Magpie Metric/Instance"); got != "magpie-metric-instance" {
 		t.Fatalf("sanitize=%q", got)
+	}
+}
+
+func TestConsoleSeparateWebCredential(t *testing.T) {
+	t.Setenv("MAGPIE_TEST_WEB", "web-test")
+	t.Setenv("MAGPIE_TEST_GATEWAY", "gateway-test")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer web-test" {
+			t.Error("health should use web credential")
+		}
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer srv.Close()
+	c := New(Config{BaseURL: srv.URL, WebKeyEnv: "MAGPIE_TEST_WEB", TokenEnv: "MAGPIE_TEST_GATEWAY"})
+	if _, err := c.Invoke(context.Background(), "health", nil); err != nil {
+		t.Fatal(err)
+	}
+	endpoint, _ := url.Parse(srv.URL)
+	web, _ := webCredential(c.snapshot(), endpoint)
+	gateway, _ := gatewayCredential(c.snapshot())
+	if web != "web-test" || gateway != "gateway-test" {
+		t.Fatal("web and gateway credentials must remain separate")
+	}
+	t.Setenv("MAGPIE_TEST_WEB", "")
+	if token, err := webCredential(c.snapshot(), endpoint); err != nil || token != "gateway-test" {
+		t.Fatal("missing fallback")
+	}
+}
+
+func TestManagedCredentials(t *testing.T) {
+	SetSecretStore(fakeSecrets{"llm/magpie-key": "gateway-test", "magpie-web-key": "web-test"})
+	t.Cleanup(func() { SetSecretStore(nil) })
+	t.Setenv(DefaultWebKeyEnv, "")
+	t.Setenv(DefaultTokenEnv, "wrong-env")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer web-test" || r.Header.Get("X-API-Key") != "web-test" {
+			http.Error(w, "wrong identity", 401)
+			return
+		}
+		_, _ = w.Write([]byte(`{"samples":[]}`))
+	}))
+	defer srv.Close()
+	c := New(Config{})
+	cfg := map[string]string{"baseUrl": srv.URL, "tokenRef": "secret:llm/magpie-key"}
+	apply := func() {
+		raw, _ := json.Marshal(cfg)
+		if err := c.ApplyConfig(raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	apply()
+	endpoint, _ := url.Parse(srv.URL)
+	if tok, err := webCredential(c.snapshot(), endpoint); err != nil || tok != "gateway-test" {
+		t.Fatal("usage plugin tokenRef ignored")
+	}
+	cfg["webSecretRef"] = "secret:magpie-web-key"
+	apply()
+	for _, op := range []string{"health", "metric-query"} {
+		if _, err := c.Invoke(context.Background(), op, nil); err != nil {
+			t.Fatal(op, err)
+		}
+	}
+	if tok, err := gatewayCredential(c.snapshot()); err != nil || tok != "gateway-test" {
+		t.Fatal("wrong session credential")
+	}
+	other, _ := url.Parse("https://other.example")
+	if tok, _ := webCredential(c.snapshot(), other); tok != "" {
+		t.Fatal("credential crossed origin")
+	}
+	cfg["webSecretRef"] = "secret:missing"
+	apply()
+	for _, op := range []string{"health", "metric-query"} {
+		if _, err := c.Invoke(context.Background(), op, nil); !errors.Is(err, ErrCredential) || strings.Contains(err.Error(), "missing") {
+			t.Fatalf("%s must fail closed without leaking the secret name", op)
+		}
+	}
+}
+
+func TestLegacyGatewayWebKey(t *testing.T) {
+	t.Setenv(DefaultWebKeyEnv, "")
+	SetSecretStore(fakeSecrets{"cored-magpie-key": "gateway", "magpie-web-key": "web"})
+	t.Cleanup(func() { SetSecretStore(nil) })
+	cfg := New(Config{BaseURL: "https://metrics.example", SecretRef: "secret:cored-magpie-key"}).snapshot()
+	u, _ := url.Parse(cfg.BaseURL + "/health")
+	if token, err := webCredential(cfg, u); err != nil || token != "web" {
+		t.Fatal("did not use dedicated web key")
+	}
+	if token, err := gatewayCredential(cfg); err != nil || token != "gateway" {
+		t.Fatal("gateway key changed")
+	}
+	SetSecretStore(fakeSecrets{"cored-magpie-key": "gateway"})
+	if token, err := webCredential(cfg, u); err != nil || token != "gateway" {
+		t.Fatal("lost gateway-only compatibility")
+	}
+}
+
+func TestWebAuthErrorDoesNotEchoResponse(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "private value", http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+	c := New(Config{BaseURL: srv.URL})
+	for _, op := range []string{"health", "metric-query"} {
+		if _, err := c.Invoke(context.Background(), op, nil); !errors.Is(err, ErrCredential) || strings.Contains(err.Error(), "private") {
+			t.Fatalf("%s: expected a sanitized authentication error", op)
+		}
 	}
 }

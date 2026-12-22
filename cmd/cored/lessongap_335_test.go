@@ -85,7 +85,7 @@ func TestLessonGapEndToEndProposalAndDownweight335(t *testing.T) {
 		t.Fatalf("合入前应保留未合入 lesson: %s", promptBefore)
 	}
 
-	// 3. 模拟补全稿经 apply 合入目标文档（DocApplied 触发 BuildDesignDocs 递增索引版本）→ 下一次装配自动降权移除同 lesson，task-lesson 仍在
+	// 3. 模拟补全稿经 apply 合入目标文档（SystemChannel 触发 BuildDesignDocs 递增索引版本）→ 下一次装配自动降权移除同 lesson，task-lesson 仍在
 	docs.content = string(d.Content)
 	if err := ix.BuildDesignDocs(memDesignSource335{docs: docs}); err != nil {
 		t.Fatalf("BuildDesignDocs: %v", err)

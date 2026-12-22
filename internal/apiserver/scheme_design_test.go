@@ -216,11 +216,28 @@ func TestBuiltinWorkflowDesignsWithoutExternalRepo(t *testing.T) {
 	t.Cleanup(ts.Close)
 	names := append(workflow.StandardDistWorkflows(), workflow.OptionalDistWorkflows()...)
 	code, list := facetGet(t, ts, "/v1/design-docs?repo="+builtinDesignRepo+"&q=workflows%2F")
-	if code != http.StatusOK || list["count"] != float64(len(names)) {
-		t.Fatalf("bundled design list: %d %v", code, list)
+	// The embedded catalog includes project workflow documents in addition to
+	// the standard distribution. Verify its entire index and each shipped name.
+	files, err := builtinDesignFiles.ReadDir("builtin_docs/workflows")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code != http.StatusOK || list["count"] != float64(len(files)) {
+		t.Fatalf("bundled design list: status %d, count %v, want %d", code, list["count"], len(files))
 	}
 	for _, name := range names {
 		path := builtinWorkflowDesignPath(name)
+		found := false
+		for _, raw := range list["docs"].([]any) {
+			row := raw.(map[string]any)
+			if row["repo"] == builtinDesignRepo && row["path"] == path {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("missing index entry for %s", path)
+		}
 		code, doc := facetGet(t, ts, "/v1/design-docs/"+builtinDesignRepo+"/"+path)
 		if code != http.StatusOK || !strings.Contains(str(doc["content"]), "# "+name) {
 			t.Fatalf("missing built-in document %s: %d %v", name, code, doc)
@@ -265,6 +282,35 @@ func TestBuiltinDesignLibraryAndSchemeWithoutExternalRepo(t *testing.T) {
 	for _, route := range []string{"/v1/design-docs/draft", "/v1/design-docs/apply"} {
 		if code, _ := postDesignDoc(t, ts, route, req); code != http.StatusForbidden {
 			t.Fatalf("%s returned %d for a built-in document", route, code)
+		}
+	}
+}
+
+func TestDesignFacetConceptManuals(t *testing.T) {
+	sch, err := scheme.Load([]byte(designFacetsScheme + `
+    - {kind: Provider, storage: global/providers/<name>.yaml}
+    - {kind: ServiceDesc, storage: systems/<name>/system.yaml}
+  docTypes:
+    - {name: Rule, category: design}
+    - {name: Trace, category: runtime}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sch.EnableLifecycle()
+	ts := httptest.NewServer(New(sch, nil, nil, nil, nil, nil, nil, nil, nil))
+	t.Cleanup(ts.Close)
+	for _, kind := range []string{"Provider", "ServiceDesc", "Capability", "SystemScheme", "ChangePlan", "ChangeScheme", "Rule"} {
+		code, f := facetGet(t, ts, "/v1/scheme/design-facets/"+kind)
+		design, _ := f["design"].(map[string]any)
+		doc, _ := design["designDoc"].(map[string]any)
+		if code != 200 || doc["path"] != "concepts/"+strings.ToLower(kind)+".md" || str(doc["content"]) == "" {
+			t.Errorf("%s missing manual, status %d", kind, code)
+		}
+	}
+	for _, key := range []string{"Rule?name=private", "Trace"} {
+		if code, _ := facetGet(t, ts, "/v1/scheme/design-facets/"+key); code != 404 {
+			t.Errorf("%s returned %d", key, code)
 		}
 	}
 }

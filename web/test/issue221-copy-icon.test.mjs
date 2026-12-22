@@ -78,7 +78,8 @@ test('#221 ②：详情页头卡复制=右上角纯图标（自身即详情，�
       ...ctx,
       store: { ...store, drafts: () => [draft] },
       params: { id: it.key },
-      api: { ...ctx.api, object: async () => ({ ok: false, status: 404 }) },
+      api: { ...ctx.api, draft: async () => ({ ok: true, data: { ...draft, content: 'kind: Workflow' } }),
+        object: async () => ({ ok: false, status: 404 }) },
     };
     render(el, detailCtx);
     await new Promise((r) => setTimeout(r, 0));

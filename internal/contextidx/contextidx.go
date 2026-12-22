@@ -7,7 +7,7 @@
 //
 // 红线：纯读侧派生——零 DocType、零入库、零写路径（索引与分片缓存删掉可重建，
 // 权威=repository 对象面）；索引构建 O(N) 一次 + 单对象 chunk 增量（BUG-005：
-// DocApplied 只重切更新对象自身的索引块，其余条目零重算）；find 只用索引字段
+// SystemChannel 只重切更新对象自身的索引块，其余条目零重算）；find 只用索引字段
 // （tags/keywords/scope），不全库扫正文。
 package contextidx
 
@@ -294,7 +294,7 @@ func (ix *Index) Build(ctx context.Context) error {
 	return nil
 }
 
-// UpdateObject 单对象 chunk 增量（BUG-005 核心落点：DocApplied 只重切更新对象自身的
+// UpdateObject 单对象 chunk 增量（BUG-005 核心落点：SystemChannel 只重切更新对象自身的
 // 索引块——其余条目零重算、零全量重建）。对象已删（content 不可解析或 Get 缺席）=摘除
 // 自身 chunk，并对受影响分片标 stale（G-18 删除面失效——高相关分片下次访问重建）。
 // 返回是否落索引。
@@ -350,7 +350,7 @@ func (ix *Index) PutDoc(d *Doc) bool {
 	ix.docs[d.Key()] = d
 	ix.version.Add(1)
 	ix.mu.Unlock()
-	ix.shards.invalidate(d, "DocApplied")
+	ix.shards.invalidate(d, "SystemChannel")
 	return true
 }
 
@@ -407,7 +407,7 @@ func (ix *Index) Len() int {
 	return len(ix.docs)
 }
 
-// Start DocApplied 订阅热路径（flowbind.Materializer 同款范式——事件→单对象 Get→
+// Start SystemChannel 订阅热路径（flowbind.Materializer 同款范式——事件→单对象 Get→
 // chunk 增量，零全量枚举）。阻塞调用，装配层 go 例程承载。
 func (ix *Index) Start(ctx context.Context, bus *eventbus.Bus) {
 	ix.start(ctx, bus, true)
@@ -423,7 +423,7 @@ func (ix *Index) start(ctx context.Context, bus *eventbus.Bus, includeObjects bo
 	if ix == nil || bus == nil {
 		return
 	}
-	ch, cancel := bus.Subscribe("DocApplied")
+	ch, cancel := bus.Subscribe("SystemChannel")
 	defer cancel()
 	for {
 		select {

@@ -39,6 +39,7 @@ import (
 type designFacetScheme interface {
 	ListKinds() []scheme.Kind
 	Lookup(name string) (scheme.Kind, error)
+	LookupDocType(name string) (scheme.DocType, bool)
 }
 
 // registerSchemeDesignRoutes scheme 设计分面路由注册（New() 内调用——路由表统一收口）。
@@ -84,9 +85,17 @@ func registerSchemeDesignRoutes(mux *http.ServeMux, sch designFacetScheme, desig
 			return
 		}
 		k, err := sch.Lookup(kind)
+		source := objects
 		if err != nil {
-			writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
-			return
+			// A design DocType can have its own manual without a Kind.
+			// Resolve the manual without enabling runtime object enumeration.
+			d, ok := sch.LookupDocType(kind)
+			if !ok || d.IsRuntimeDoc() || r.URL.Query().Get("name") != "" {
+				writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+				return
+			}
+			k = scheme.Kind{Name: d.Name, Storage: "docType/" + d.Name}
+			source = nil
 		}
 		files, err := designDocs.List()
 		if err != nil {
@@ -94,7 +103,7 @@ func registerSchemeDesignRoutes(mux *http.ServeMux, sch designFacetScheme, desig
 			return
 		}
 		name := strings.TrimSpace(r.URL.Query().Get("name"))
-		payload := designFacetPayload(r.Context(), k, name, strings.TrimSpace(r.URL.Query().Get("scope")), files, designDocs, objects)
+		payload := designFacetPayload(r.Context(), k, name, strings.TrimSpace(r.URL.Query().Get("scope")), files, designDocs, source)
 		writeJSON(w, http.StatusOK, payload)
 	})
 }
@@ -166,6 +175,11 @@ func matchDesignDoc(kind string, files []docrepo.File) *docrepo.File {
 	prim := map[string]bool{lk + ".md": true, lk + "-design.md": true}
 	var fallback *docrepo.File
 	for i := range files {
+		// Bundled chat modes (e.g. chat-modes/task.md) describe a mode,
+		// not the identically named Scheme kind.
+		if files[i].Repo == builtinDesignRepo && strings.HasPrefix(files[i].Path, "chat-modes/") {
+			continue
+		}
 		base := strings.ToLower(path.Base(files[i].Path))
 		if prim[base] {
 			if files[i].Repo != builtinDesignRepo {

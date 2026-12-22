@@ -85,7 +85,7 @@ func TestVerifyGateVerdictPersists(t *testing.T) {
 		return VerifyVerdict{OK: false, AuditID: "audit-p", ErrorFindings: 1, Note: "违规"}
 	})})
 	runs.StartRun(TriggerRecord{
-		Seq: 1, EventID: "ev-g", Type: "DocApplied", DedupKey: "apply:g:1",
+		Seq: 1, EventID: "ev-g", Type: "SystemChannel", DedupKey: "apply:g:1",
 		ReceivedAt: time.Now(), Route: "workflows/core-workflow", Owner: "global",
 	}, ExecutorBinding{Executor: ExecWorkflow, Target: "core-workflow"})
 	runs.mu.Lock()

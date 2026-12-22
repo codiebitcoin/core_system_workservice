@@ -11,10 +11,8 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/apply"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/approvaldiff"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docrepo"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docwatch"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventpub"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/flowbind"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/ghwatch"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/lessongap"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/permission"
@@ -244,7 +242,7 @@ func (boot *coredStartup) wireApplyEngine(ctx context.Context) {
 	})
 	// workflow 执行模型绑定面（v0.49 R-7，workflow-runtime.md §11.1——apply 即实现骨架）：
 	// 写面开启时装配（绑定物化=一次普通 apply，同闸门同审计零旁路）。存量枚举=初值
-	// （metrics 阈值桥 v0.47 同款范式）+ DocApplied×Workflow 订阅热路径（积压合并一次
+	// （metrics 阈值桥 v0.47 同款范式）+ SystemChannel×Workflow 订阅热路径（积压合并一次
 	// 枚举装到最新面；失败=保旧面+stderr 告警+下次 apply 重试自愈）。所有面=只写
 	// origin=workflow-bind 标注对象，人/agent 实现零盲写。
 	// 派单受理投影（v0.50 R-8，§11.2 启动形态首段）：一次真实物化动作（created|updated）
@@ -286,10 +284,10 @@ func (boot *coredStartup) wireApplyEngine(ctx context.Context) {
 	for _, f := range fails0 {
 		fmt.Fprintf(os.Stderr, "cored: workflow 绑定存量物化失败 %s/%s（保旧面）: %v\n", f.Scope, f.Name, f.Err)
 	}
-	fmt.Fprintf(os.Stderr, "cored: workflow 绑定=on(%d)（--allow-apply；apply 即实现骨架物化——同名/spec.connector 覆写 ConnectorOps+flow.nodes 节点接线，origin=workflow-bind 所有面；实现代码=apply-workflow agent 余量；存量初值=%d 热路径=DocApplied×Workflow 订阅）\n", n0, n0)
+	fmt.Fprintf(os.Stderr, "cored: workflow 绑定=on(%d)（--allow-apply；apply 即实现骨架物化——同名/spec.connector 覆写 ConnectorOps+flow.nodes 节点接线，origin=workflow-bind 所有面；实现代码=apply-workflow agent 余量；存量初值=%d 热路径=SystemChannel×Workflow 订阅）\n", n0, n0)
 	fmt.Fprintf(os.Stderr, "cored: workflow 派单=on（agent=apply-workflow autoLevel=ask——骨架物化即派单受理投影 GET /v1/agents/dispatches；受理≠启动，真实启动 deferred——workflow-runtime.md §11.2）\n")
 	// 需求提案分流/派单 watcher（v0.51 能力 B，concepts/proposal.md——派单面第二触发源）：
-	// DocApplied×Proposal 订阅——submitted∧高危=ApprovalNeeded 自产（source=core，event.md 规则 15）；
+	// SystemChannel×Proposal 订阅——submitted∧高危=ApprovalNeeded 自产（source=core，event.md 规则 15）；
 	// submitted∧低危命中 --proposal-auto-approve 清单=引擎自写批准（proposal:auto，granted 行随行）；
 	// approved=apply-workflow 派单受理（kind=proposal 行——载荷带提案名/目标/验收，eventId 同源）；
 	// rejected 不派单。全部写动作走 apply 引擎同一闸门；批准只产受理投影不启动（红线）。
@@ -307,7 +305,7 @@ func (boot *coredStartup) wireApplyEngine(ctx context.Context) {
 	boot.onClose(cancelProp)
 	go propWatcher.Start(propCtx, bus,
 		func(action string) {
-			fmt.Fprintf(os.Stderr, "cored: proposal 分流动作=%s（DocApplied×Proposal→审批分流/派单受理——concepts/proposal.md）\n", action)
+			fmt.Fprintf(os.Stderr, "cored: proposal 分流动作=%s（SystemChannel×Proposal→审批分流/派单受理——concepts/proposal.md）\n", action)
 		},
 		func(err error) {
 			fmt.Fprintf(os.Stderr, "cored: proposal 分流失败（保对象面，下次 apply 重试自愈）: %v\n", err)
@@ -324,10 +322,10 @@ func (boot *coredStartup) wireApplyEngine(ctx context.Context) {
 		Logf:         func(f string, a ...any) { fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...) },
 	}
 	go bindWatcher.Start(propCtx, bus)
-	fmt.Fprintf(os.Stderr, "cored: #345 bind-friddle 裁决执行面=on（DocApplied×Proposal/bind-friddle-* → 批准派修复 / 驳回回帖）\n")
+	fmt.Fprintf(os.Stderr, "cored: #345 bind-friddle 裁决执行面=on（SystemChannel×Proposal/bind-friddle-* → 批准派修复 / 驳回回帖）\n")
 	go flowMat.Start(fbCtx, bus,
 		func(n int) {
-			fmt.Fprintf(os.Stderr, "cored: workflow 绑定热路径 n=%d（DocApplied×Workflow→骨架物化/更新——apply 即实现 §11.1）\n", n)
+			fmt.Fprintf(os.Stderr, "cored: workflow 绑定热路径 n=%d（SystemChannel×Workflow→骨架物化/更新——apply 即实现 §11.1）\n", n)
 		},
 		func(fails []flowbind.Fail) {
 			for _, f := range fails {
@@ -346,24 +344,8 @@ func (boot *coredStartup) wirePublisher(ctx context.Context) {
 	// 发布权限域与 apply 写权限域分立（publish × events 资源域）；注入走与引擎内部事件
 	// 同一条总线主干（去重/订阅派发/event_log 归档零旁路）；source 服务侧判定恒 human。
 	boot.apply.publisher = &eventpub.Publisher{Sch: sch, Bus: bus, Perm: boot.apply.permSys, Semantic: boot.core.semanticBus}
-	// issue #451 经典文档更新链观察闸（default-task-design.md §6）：DocApplied→
-	// Relevance(更新文档, 代码索引条目)≥阈值标 dirty 账→CodeDiffReport 触发事件→
-	// doc-update-loop workflow（agent 判断 needs-code-update/no-code-impact，需要则
-	// 内联 builtin-devops-core）。enabled≠on=不启动（规则 10 保险机制；scheme
-	// runtime.docUpdateWatch 声明面；索引/发布面缺席=不启动 off 形态可见）。
-	if cfgDW, on := docwatch.Enabled(ghwatch.RuntimeMap(sch), sch, boot.stores.ctxIndex, bus); on {
-		if ep, okPub := boot.apply.publisher.(*eventpub.Publisher); okPub && ep != nil {
-			dw := docwatch.New(bus, boot.stores.ctxIndex, ep, cfgDW, func(f string, a ...any) {
-				fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
-			})
-			go dw.Start(ctx)
-			fmt.Fprintf(os.Stderr, "cored: docwatch=on（threshold=%d——DocApplied→dirty→CodeDiffReport→doc-update-loop）\n", dw.Threshold())
-		}
-	} else {
-		fmt.Fprintf(os.Stderr, "cored: docwatch=off（runtime.docUpdateWatch.enabled≠on 或索引缺席——文档更新链观察闸关断）\n")
-	}
 	// 设计文档写面引擎（v0.52 能力 A）：写设计文档=permission.md 机读判定（core/design-docs
-	// 资源域——scheme.yaml Role 声明词汇 core/*），审计=apply_log 行+DocApplied 事件。
+	// 资源域——scheme.yaml Role 声明词汇 core/*），审计=apply_log 行+SystemChannel 事件。
 	if designDocs != nil { // 防御：--design-repo 未注册（Set 为 nil）时零盲调——2026-11-26 实际实证 nil 接收器 panic
 		designDocs.BindEngine(&docrepo.Engine{Bus: bus, Ops: store, Perm: boot.apply.permSys, Domain: "core/design-docs"})
 		// #335 缺口 1：rule-gap lesson → 文档补全提案面挂接（草稿→apply 由 designAck 策略

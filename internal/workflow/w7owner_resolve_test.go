@@ -40,7 +40,7 @@ func ownerDepsFixture() OwnerDeps {
 // TestW7OwnerLayer1Explicit 第一层显式 owner 命中=primary、不兜底、wired 随主执行面。
 func TestW7OwnerLayer1Explicit(t *testing.T) {
 	req := OwnerRequest{Involved: "Doc/devops/design", ExplicitOwner: "Agent/systems/devops/lead",
-		EventType: "DocApplied", Executor: ExecWorkflow}
+		EventType: "SystemChannel", Executor: ExecWorkflow}
 	res := ResolveOwner(req, ownerDepsFixture())
 	if res.Owner != "Agent/systems/devops/lead" || res.Basis != OwnerBasisExplicit {
 		t.Fatalf("显式 owner 应命中第一层: %+v", res)
@@ -56,10 +56,10 @@ func TestW7OwnerLayer1Explicit(t *testing.T) {
 	}
 }
 
-// TestW7OwnerLayer2SpecOwner 第二层 spec.owner 命中=primary（有 owner 的 DocApplied 不误兜底）。
+// TestW7OwnerLayer2SpecOwner 第二层 spec.owner 命中=primary（有 owner 的 SystemChannel 不误兜底）。
 func TestW7OwnerLayer2SpecOwner(t *testing.T) {
 	req := OwnerRequest{Involved: "Doc/devops/design", Workflow: "wf-with-owner",
-		EventType: "DocApplied", Executor: ExecWorkflow}
+		EventType: "SystemChannel", Executor: ExecWorkflow}
 	res := ResolveOwner(req, ownerDepsFixture())
 	if res.Owner != "Agent/systems/devops/lead" || res.Basis != OwnerBasisSpecOwner {
 		t.Fatalf("spec.owner 应命中第二层: %+v", res)
@@ -75,7 +75,7 @@ func TestW7OwnerLayer2SpecOwner(t *testing.T) {
 // TestW7OwnerLayer3RootAgentFallback 前两层全缺=第三层 root-agent 兜底（对齐验收 1/2）。
 func TestW7OwnerLayer3RootAgentFallback(t *testing.T) {
 	req := OwnerRequest{Involved: "Doc/devops/devops-service-design", Workflow: "core-workflow",
-		EventType: "DocApplied", Executor: ExecWorkflow}
+		EventType: "SystemChannel", Executor: ExecWorkflow}
 	res := ResolveOwner(req, ownerDepsFixture())
 	if res.Owner != OwnerRootAgent || res.Basis != OwnerBasisRootAgent || res.Target != OwnerRootAgent {
 		t.Fatalf("无 owner 应兜底到 root-agent: %+v", res)
@@ -105,7 +105,7 @@ func TestW7OwnerLayer3RootAgentFallback(t *testing.T) {
 func TestW7OwnerLayer4NoHolders(t *testing.T) {
 	deps := ownerDepsFixture()
 	deps.RoleHolders = func(role string) []string { return nil } // role/global.admin 未绑定
-	req := OwnerRequest{Involved: "Doc/devops/design", EventType: "DocApplied", Executor: ExecWorkflow}
+	req := OwnerRequest{Involved: "Doc/devops/design", EventType: "SystemChannel", Executor: ExecWorkflow}
 	res := ResolveOwner(req, deps)
 	if res.DispatchPath != DispatchPathFallback || res.Owner != OwnerRootAgent {
 		t.Fatalf("绑定用户缺失仍应走 root-agent 兜底: %+v", res)
@@ -128,7 +128,7 @@ func TestW7OwnerLayer4NoHolders(t *testing.T) {
 func TestW7OwnerLayer4NoChannels(t *testing.T) {
 	deps := ownerDepsFixture()
 	deps.UserChannels = func(user string) []string { return nil }
-	req := OwnerRequest{Involved: "Doc/devops/design", EventType: "DocApplied"}
+	req := OwnerRequest{Involved: "Doc/devops/design", EventType: "SystemChannel"}
 	res := ResolveOwner(req, deps)
 	if !res.HonestEmpty || len(res.Channels) != 0 {
 		t.Fatalf("通道未配置应诚实空态: %+v", res)
@@ -143,7 +143,7 @@ func TestW7OwnerLayer4NoChannels(t *testing.T) {
 
 // TestW7OwnerNilDeps 全 nil deps=前两层缺席 + root 缺省可用 + 绑定用户诚实空（不 panic、不静默）。
 func TestW7OwnerNilDeps(t *testing.T) {
-	res := ResolveOwner(OwnerRequest{Involved: "Doc/devops/design", EventType: "DocApplied"}, OwnerDeps{})
+	res := ResolveOwner(OwnerRequest{Involved: "Doc/devops/design", EventType: "SystemChannel"}, OwnerDeps{})
 	if res.DispatchPath != DispatchPathFallback || res.Owner != OwnerRootAgent {
 		t.Fatalf("零 deps 仍应 root 兜底: %+v", res)
 	}
@@ -156,7 +156,7 @@ func TestW7OwnerNilDeps(t *testing.T) {
 func TestW7OwnerFallbackFailDeadLetter(t *testing.T) {
 	deps := ownerDepsFixture()
 	deps.RootAvailable = func() bool { return false }
-	res := ResolveOwner(OwnerRequest{Involved: "Doc/devops/design", EventType: "DocApplied"}, deps)
+	res := ResolveOwner(OwnerRequest{Involved: "Doc/devops/design", EventType: "SystemChannel"}, deps)
 	if res.DispatchPath != DispatchPathDeadLetter || res.Target != DeadLetterRoute {
 		t.Fatalf("兜底失败应 dead-letter: %+v", res)
 	}
@@ -173,7 +173,7 @@ func TestW7OwnerFallbackFailDeadLetter(t *testing.T) {
 
 // TestW7OwnerBuildDispatchRequested DispatchRequested 投影携带最终 owner 与依据（验收 2/3）。
 func TestW7OwnerBuildDispatchRequested(t *testing.T) {
-	req := OwnerRequest{Involved: "Doc/devops/design", EventType: "DocApplied", Executor: ExecWorkflow}
+	req := OwnerRequest{Involved: "Doc/devops/design", EventType: "SystemChannel", Executor: ExecWorkflow}
 	res := ResolveOwner(req, ownerDepsFixture())
 	v := BuildDispatchRequested(req, res, "evt-42", "owner-workflow")
 	if v.Owner != OwnerRootAgent || v.OwnerBasis != OwnerBasisRootAgent || !v.FallbackUsed {
@@ -195,7 +195,7 @@ func TestW7OwnerBuildDispatchRequested(t *testing.T) {
 
 // TestW7OwnerApprovalOwnerOf 审批投影与派发共用同一 owner 口径（不出现两套）。
 func TestW7OwnerApprovalOwnerOf(t *testing.T) {
-	req := OwnerRequest{Involved: "Doc/devops/design", Workflow: "wf-with-owner", EventType: "DocApplied"}
+	req := OwnerRequest{Involved: "Doc/devops/design", Workflow: "wf-with-owner", EventType: "SystemChannel"}
 	res := ResolveOwner(req, ownerDepsFixture())
 	v := ApprovalOwnerOf(res)
 	if v.Owner != "Agent/systems/devops/lead" || v.OwnerBasis != OwnerBasisSpecOwner || v.FallbackUsed {
@@ -207,7 +207,7 @@ func TestW7OwnerApprovalOwnerOf(t *testing.T) {
 func TestW7OwnerEnrichResolve(t *testing.T) {
 	d := DispatchDecision{Matched: true, Route: "owner-workflow", Row: 0,
 		Exec: ExecutorBinding{Executor: ExecWorkflow, Target: "owner", Wired: true}}
-	req := OwnerRequest{Involved: "Doc/devops/design", EventType: "DocApplied"}
+	req := OwnerRequest{Involved: "Doc/devops/design", EventType: "SystemChannel"}
 	p := EnrichResolveWithOwner(d, req, ownerDepsFixture())
 	if p.DispatchPath != DispatchPathFallback || !p.FallbackUsed || p.Owner != OwnerRootAgent {
 		t.Fatalf("兜底投影不符: %+v", p)
@@ -216,7 +216,7 @@ func TestW7OwnerEnrichResolve(t *testing.T) {
 		t.Fatalf("兜底执行投影应覆盖为 root-agent/agent/wired=true: %+v", p.Execution)
 	}
 	// primary 命中不覆盖主路执行绑定。
-	req2 := OwnerRequest{Involved: "Doc/devops/design", ExplicitOwner: "Agent/global/lead", EventType: "DocApplied"}
+	req2 := OwnerRequest{Involved: "Doc/devops/design", ExplicitOwner: "Agent/global/lead", EventType: "SystemChannel"}
 	p2 := EnrichResolveWithOwner(d, req2, ownerDepsFixture())
 	if p2.DispatchPath != DispatchPathPrimary || p2.Execution.Executor != ExecWorkflow || p2.Execution.Target != "owner" {
 		t.Fatalf("primary 不应覆盖主路执行绑定: %+v", p2)
@@ -227,10 +227,10 @@ func TestW7OwnerEnrichResolve(t *testing.T) {
 func TestW7OwnerResolveWithOwner(t *testing.T) {
 	h := NewTriggerHub(nil)
 	b := eventbus.NewBus(nil)
-	stop := h.AttachDispatch(b, []scheme.DispatchRule{{On: "DocApplied", For: "owner:*", Dispatch: "owner-workflow"}})
+	stop := h.AttachDispatch(b, []scheme.DispatchRule{{On: "SystemChannel", For: "owner:*", Dispatch: "owner-workflow"}})
 	defer stop()
 	h.WireExecutor(ExecWorkflow, ExecAgent)
-	d, p := h.ResolveWithOwner("DocApplied", "Doc/devops/design", "core-workflow", "", ownerDepsFixture())
+	d, p := h.ResolveWithOwner("SystemChannel", "Doc/devops/design", "core-workflow", "", ownerDepsFixture())
 	if !d.Matched || d.Route != "owner-workflow" {
 		t.Fatalf("原决策应不变: %+v", d)
 	}

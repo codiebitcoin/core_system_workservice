@@ -41,10 +41,10 @@ spec:
     - {name: Goal, mandatory: required, sections: [intent, acceptance], writers: [human], appliesTo: ServiceDesc, admission: normal}
     - {name: ImplDoc, mandatory: required, sections: [how, mapping], writers: [agent], appliesTo: ServiceInstance, admission: normal}
   eventTypes:
-    - {type: DocApplied, source: core, defaultLevel: info, dedup: "apply 入库必发；engine 自写豁免", route: owner-workflow}
+    - {type: SystemChannel, source: core, defaultLevel: info, dedup: "apply 入库必发；engine 自写豁免", route: owner-workflow}
     - {type: HeartbeatLost, source: core, defaultLevel: error, dedup: "<agent>", route: parent-agent}
   dispatch:
-    - {on: DocApplied, for: "owner:*", dispatch: owner-workflow}
+    - {on: SystemChannel, for: "owner:*", dispatch: owner-workflow}
     - {on: "*", for: "any", dispatch: dead-letter}    # 死信必须可见
 `
 
@@ -145,7 +145,7 @@ func TestValidationErrors(t *testing.T) {
 		{"kind重复", strings.Replace(fixture, "- kind: Agent", "- kind: Scheme", 1), `kind "Scheme" 重复注册`},
 		{"缺storage", strings.Replace(fixture, "      storage: global/agents/<name>/agent.yaml", "", 1), `kind "Agent" 缺 storage`},
 		{"docType重复", strings.Replace(fixture, "{name: ImplDoc,", "{name: Goal,", 1), `docType "Goal" 重复注册`},
-		{"dispatch缺on", strings.Replace(fixture, "{on: DocApplied,", "{onx: DocApplied,", 1), "dispatch[0] 缺 on 或 dispatch"},
+		{"dispatch缺on", strings.Replace(fixture, "{on: SystemChannel,", "{onx: SystemChannel,", 1), "dispatch[0] 缺 on 或 dispatch"},
 		{"kind字段非法", strings.Replace(fixture, "kind: Scheme", "kind: NotScheme", 1), "kind 必须为 Scheme"},
 	}
 	for _, c := range cases {

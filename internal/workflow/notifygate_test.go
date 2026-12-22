@@ -29,7 +29,7 @@ func gateBinding() ExecutorBinding {
 // 既有 v0.16/v0.17 投影测试全走本口径，此处显式锚定）。
 func TestNotifyGateNilOptions(t *testing.T) {
 	d := NewDeliveryLog(nil)
-	d.Deliver(gateRec("DocApplied", "apply:x:1", "info", "ServiceInstance/systems/s/i"), gateBinding(), OriginRoute)
+	d.Deliver(gateRec("SystemChannel", "apply:x:1", "info", "ServiceInstance/systems/s/i"), gateBinding(), OriginRoute)
 	st := d.State()
 	if st.Accepted != 1 || st.Gated != 0 || st.Filtered != 0 || st.Deduped != 0 {
 		t.Fatalf("零值选项应零门链 accepted=1 gated=0 filtered=0 deduped=0: %+v", st)
@@ -39,7 +39,7 @@ func TestNotifyGateNilOptions(t *testing.T) {
 // TestNotifyGatePhaseGate KI-001 §6 判别器（run 轴）：未完成相位的 apply 通知计数=0；
 // 终态（序列尾=Report 相位完成/终点锚 failed）=1。门只作用于通知面——gated 计数可见。
 func TestNotifyGatePhaseGate(t *testing.T) {
-	SetNotifyPushTypes([]string{"ApprovalNeeded", "Escalate", "HeartbeatLost", "SessionStalled", "DocApplied", "RunFailed"})
+	SetNotifyPushTypes([]string{"ApprovalNeeded", "Escalate", "HeartbeatLost", "SessionStalled", "SystemChannel", "RunFailed"})
 	runs := NewRunLog(nil)
 	// owner=s 的当前 run：序列尾 Report（相位终态——推进轮落地形态）。
 	tail := RunRecord{Workflow: "dev-delivery", Owner: "s", Status: RunRunning,
@@ -69,7 +69,7 @@ func TestNotifyGatePhaseGate(t *testing.T) {
 		runs.mu.Lock()
 		runs.ring = append(runs.ring, tc.rec)
 		runs.mu.Unlock()
-		d.Deliver(gateRec("DocApplied", "apply:x:1", "info", "ServiceInstance/systems/s/i"), gateBinding(), OriginRoute)
+		d.Deliver(gateRec("SystemChannel", "apply:x:1", "info", "ServiceInstance/systems/s/i"), gateBinding(), OriginRoute)
 		st := d.State()
 		if tc.want {
 			if st.Accepted != 1 || st.Gated != 0 {
@@ -87,7 +87,7 @@ func TestNotifyGatePhaseGate(t *testing.T) {
 // ——builtin dispatch 表通知族三型）恒放行，不看 run 面；无 run 面（runs=nil）下其余事件
 // 一律拦（fail-closed——无证据不通知）。
 func TestNotifyGateTerminalTypes(t *testing.T) {
-	SetNotifyPushTypes([]string{"ApprovalNeeded", "Escalate", "HeartbeatLost", "SessionStalled", "DocApplied", "RunFailed"})
+	SetNotifyPushTypes([]string{"ApprovalNeeded", "Escalate", "HeartbeatLost", "SessionStalled", "SystemChannel", "RunFailed"})
 	gate := NotifyPhaseGate(nil) // 无 run 证据面
 	for _, typ := range []string{"ApprovalNeeded", "Escalate", "HeartbeatLost"} {
 		if !NotifyTerminalType(typ) {
@@ -101,7 +101,7 @@ func TestNotifyGateTerminalTypes(t *testing.T) {
 	}
 	// 进度事实：无 run 面 → 拦（apply ≠ 阶段完成）。
 	d := NewDeliveryLog(&DeliveryOptions{PhaseGate: gate})
-	d.Deliver(gateRec("DocApplied", "apply:x:1", "info", "ServiceInstance/systems/s/i"), gateBinding(), OriginRoute)
+	d.Deliver(gateRec("SystemChannel", "apply:x:1", "info", "ServiceInstance/systems/s/i"), gateBinding(), OriginRoute)
 	if st := d.State(); st.Accepted != 0 || st.Gated != 1 {
 		t.Fatalf("无 run 面进度事实应拦 accepted=0 gated=1: %+v", st)
 	}
@@ -110,7 +110,7 @@ func TestNotifyGateTerminalTypes(t *testing.T) {
 // TestNotifyGateOwnerResolution owner 维度：门按 involved scope 根解析 owner 与 run 落点
 // Owner 字段对账（systems/<s> → <s>；跨 owner run 不背书）。
 func TestNotifyGateOwnerResolution(t *testing.T) {
-	SetNotifyPushTypes([]string{"ApprovalNeeded", "Escalate", "HeartbeatLost", "SessionStalled", "DocApplied", "RunFailed"})
+	SetNotifyPushTypes([]string{"ApprovalNeeded", "Escalate", "HeartbeatLost", "SessionStalled", "SystemChannel", "RunFailed"})
 	runs := NewRunLog(nil)
 	runs.mu.Lock()
 	runs.ring = append(runs.ring, RunRecord{Workflow: "dev-delivery", Owner: "s", Status: RunRunning,
@@ -118,9 +118,9 @@ func TestNotifyGateOwnerResolution(t *testing.T) {
 	runs.mu.Unlock()
 	d := NewDeliveryLog(&DeliveryOptions{PhaseGate: NotifyPhaseGate(runs)})
 	// owner=s 终态 run 背书 owner=s 的 apply。
-	d.Deliver(gateRec("DocApplied", "apply:s:1", "info", "ServiceInstance/systems/s/i"), gateBinding(), OriginRoute)
+	d.Deliver(gateRec("SystemChannel", "apply:s:1", "info", "ServiceInstance/systems/s/i"), gateBinding(), OriginRoute)
 	// 其他 owner（global）无当前终态 run → 拦。
-	d.Deliver(gateRec("DocApplied", "apply:g:1", "info", "Role/global/r"), gateBinding(), OriginRoute)
+	d.Deliver(gateRec("SystemChannel", "apply:g:1", "info", "Role/global/r"), gateBinding(), OriginRoute)
 	st := d.State()
 	if st.Accepted != 1 || st.Gated != 1 {
 		t.Fatalf("owner 维度背书应 accepted=1 gated=1: %+v", st)
@@ -192,7 +192,7 @@ func TestNotifyDedupWindow(t *testing.T) {
 func TestNotifyGateOrder(t *testing.T) {
 	d := NewDeliveryLog(&DeliveryOptions{PhaseGate: NotifyPhaseGate(nil), MinLevel: "warn"})
 	// info 级进度事实：等级先拦（filtered）——不进阶段门判定（gated 不计）。
-	d.Deliver(gateRec("DocApplied", "apply:x:1", "info", "ServiceInstance/systems/s/i"), gateBinding(), OriginRoute)
+	d.Deliver(gateRec("SystemChannel", "apply:x:1", "info", "ServiceInstance/systems/s/i"), gateBinding(), OriginRoute)
 	st := d.State()
 	if st.Filtered != 1 || st.Gated != 0 || st.Accepted != 0 {
 		t.Fatalf("门链顺序应 filtered=1 gated=0: %+v", st)
@@ -209,12 +209,12 @@ func TestNotifyGateHubEndToEnd(t *testing.T) {
 	hub.BindDeliveries(d)
 	hub.WireExecutor(ExecNotification)
 	rules := []scheme.DispatchRule{
-		{On: "DocApplied", For: "any", Dispatch: "notification/mail-chan"},
+		{On: "SystemChannel", For: "any", Dispatch: "notification/mail-chan"},
 	}
 	stop := hub.AttachDispatch(bus, rules)
 	defer stop()
 	// 注入 apply 事件（同管线零旁路）——路由命中 notification 行但阶段门禁拦截。
-	bus.Publish(&eventbus.Event{Type: "DocApplied", DedupKey: "apply:x:9", Level: "info",
+	bus.Publish(&eventbus.Event{Type: "SystemChannel", DedupKey: "apply:x:9", Level: "info",
 		Involved: "ServiceInstance/systems/s/i"})
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {

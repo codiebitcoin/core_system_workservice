@@ -26,7 +26,7 @@ func TestEventCountsSinceHalfOpenWindow(t *testing.T) {
 		{"evt-2", t0.Add(20 * time.Millisecond)},
 	}
 	for _, r := range rows {
-		if err := s.AppendEvent(EventLog{Ts: r.ts, EventID: r.id, Type: "DocApplied", Severity: "info"}); err != nil {
+		if err := s.AppendEvent(EventLog{Ts: r.ts, EventID: r.id, Type: "SystemChannel", Severity: "info"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -36,8 +36,8 @@ func TestEventCountsSinceHalfOpenWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if full["DocApplied"] != 3 {
-		t.Fatalf("首轮全量 DocApplied = %d, 要 3", full["DocApplied"])
+	if full["SystemChannel"] != 3 {
+		t.Fatalf("首轮全量 SystemChannel = %d, 要 3", full["SystemChannel"])
 	}
 
 	// 半开窗 (since, now]：端点 evt-0（ts==since）归上一窗，不计入本窗——相邻窗零重叠。
@@ -45,8 +45,8 @@ func TestEventCountsSinceHalfOpenWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if part["DocApplied"] != 2 {
-		t.Fatalf("半开窗 (since,now] DocApplied = %d, 要 2（端点瞬刻归上一窗）", part["DocApplied"])
+	if part["SystemChannel"] != 2 {
+		t.Fatalf("半开窗 (since,now] SystemChannel = %d, 要 2（端点瞬刻归上一窗）", part["SystemChannel"])
 	}
 
 	// 相邻两窗拼接 = 全量且零重叠：w1=(zero,t1] 含 evt-0/1，w2=(t1,t2] 含 evt-2。
@@ -60,8 +60,8 @@ func TestEventCountsSinceHalfOpenWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w2["DocApplied"] != 1 {
-		t.Fatalf("窗 (t1,t2] DocApplied = %d, 要 1", w2["DocApplied"])
+	if w2["SystemChannel"] != 1 {
+		t.Fatalf("窗 (t1,t2] SystemChannel = %d, 要 1", w2["SystemChannel"])
 	}
 
 	// 未知类型窗口=零条目。

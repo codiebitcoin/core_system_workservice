@@ -85,16 +85,21 @@ const runQuerySecond = "2006-01-02T15:04:05"
 
 // RunQuery #313 runs 下推查询参数（ListRunsQuery 用）。零值=与 ListRuns(limit,since) 同语义。
 type RunQuery struct {
-	Workflow    string    // workflow 维过滤（空=不过滤——全量口径不变）
-	StartedFrom time.Time // UTC 秒级下推预筛，调用端按精确时刻收窄
-	StartedTo   time.Time // 同上，缺起始时刻的历史行留给轨迹回退
-	Run         int64     // run 号精确过滤（>0=仅取该 run——#338 按号现读下推，不再全库拉回前端自滤）
-	Status      string    // status 维过滤（空=不过滤；#338 列表页状态筛下推）
-	Q           string    // #393 搜索词下推：全数字=run 号 OR 词；否则对 workflow/title/involved/event_id/dedup_key 做 LIKE 包含匹配（空=不过滤）
-	Since       int64     // 游标（run > since，升序页——Since/Before 二选一）
-	Before      int64     // 反向游标（run < before，**降序**页——#313 真分页「加载更早」；输出降序，Cursor=页尾最小 run）
-	Limit       int       // ≤0=缺省 500（listLimit 形态）
-	Slim        bool      // true=不读 history_json（列表瘦投影——轨迹重载荷走单 run trace 面）
+	// Metric windows need history and the snapshot sidecar, but not workflow
+	// definitions. Skip a contiguous interval already supplied by the hot log.
+	MetricsOnly           bool
+	SkipFrom, SkipThrough int64
+	Involved              string    // Exact object key for reverse links. Never a substring query.
+	Workflow              string    // workflow 维过滤（空=不过滤——全量口径不变）
+	StartedFrom           time.Time // UTC 秒级下推预筛，调用端按精确时刻收窄
+	StartedTo             time.Time // 同上，缺起始时刻的历史行留给轨迹回退
+	Run                   int64     // run 号精确过滤（>0=仅取该 run——#338 按号现读下推，不再全库拉回前端自滤）
+	Status                string    // status 维过滤（空=不过滤；#338 列表页状态筛下推）
+	Q                     string    // #393 搜索词下推：全数字=run 号 OR 词；否则对 workflow/title/involved/event_id/dedup_key 做 LIKE 包含匹配（空=不过滤）
+	Since                 int64     // 游标（run > since，升序页——Since/Before 二选一）
+	Before                int64     // 反向游标（run < before，**降序**页——#313 真分页「加载更早」；输出降序，Cursor=页尾最小 run）
+	Limit                 int       // ≤0=缺省 500（listLimit 形态）
+	Slim                  bool      // true=不读 history_json（列表瘦投影——轨迹重载荷走单 run trace 面）
 }
 
 // DeliveryRow 送达投影行（直投 workflow.DeliveryRecord）。

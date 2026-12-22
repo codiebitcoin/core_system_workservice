@@ -10,7 +10,7 @@
 //     跨服务=agent 调 agent 由节点声明 unit: agent 表达；声明面外不即兴）。
 //   - Skeleton：绑定 → 同名 ConnectorOps 对象内容（确定性：workservice=workflow-engine 宿主
 //   - workflow=<锚名> + ops=[flow] + flow.nodes + labels[core/origin]=workflow-bind 所有面标注）。
-//   - Materializer：装配期存量枚举初值 + DocApplied×Workflow 订阅热路径（metrics 阈值桥
+//   - Materializer：装配期存量枚举初值 + SystemChannel×Workflow 订阅热路径（metrics 阈值桥
 //     v0.47 同款范式）——物化走 apply.Engine 同一三步闸门（fieldManager=workflow:bind）；
 //     幂等=canonical 比对 noop 零提交；spec 变更 → rv+1 diff 可查（apply_log/ history 面）；
 //     **所有面**：只写 origin=workflow-bind 标注的对象（自己物化的骨架），人/agent 已写的
@@ -20,7 +20,7 @@
 //     受理≠启动，真实启动 declared-deferred）。
 //
 // 解耦口径：本包只依赖 apply/repository 既有面，零新写路径零旁路——绑定物化=一次普通
-// apply（引擎准入+rv 乐观锁+DocApplied+审计账全量继承）。
+// apply（引擎准入+rv 乐观锁+SystemChannel+审计账全量继承）。
 package flowbind
 
 import (
@@ -246,7 +246,7 @@ func Skeleton(b Binding) []byte {
 	return []byte(sb.String())
 }
 
-// Materializer 绑定物化器（装配层持有；DocApplied×Workflow 热路径 + Ensure 存量枚举复用）。
+// Materializer 绑定物化器（装配层持有；SystemChannel×Workflow 热路径 + Ensure 存量枚举复用）。
 // Dispatch=派单投影落点（v0.50 R-8，装配层注入；nil=静默零派单）——一次真实物化动作
 // （created|updated）即一条对 apply-workflow 锚的派单受理投影（§11.2 启动形态首段；
 // noop/skipped 不派单——无新实现可做）。
@@ -278,7 +278,7 @@ func originOf(content []byte) string {
 // 比对（异=rv 乐观锁更新、同=noop）/ 在册非本物化器所有=零盲写跳过。
 // 返回 (action, error)：action ∈ created|updated|noop|skipped。
 // created/updated 成功即派单（v0.50 R-8 §11.2）：骨架物化=「该版本实现未落」的机械签名 →
-// apply-workflow 锚派单受理投影（rv=入库后版本、eventId=DocApplied 回执——实现侧 diff 基线
+// apply-workflow 锚派单受理投影（rv=入库后版本、eventId=SystemChannel 回执——实现侧 diff 基线
 // 与来源链可回指）；noop（幂等重入）/skipped（非本物化器所有面）不派单。
 func (m *Materializer) Ensure(ctx context.Context, scope, name string, wfContent []byte) (string, error) {
 	b, ok := Resolve(scope, name, wfContent)
@@ -332,7 +332,7 @@ func sameConnectorExecution(existing, desired []byte) bool {
 	return reflect.DeepEqual(old.Spec, next.Spec)
 }
 
-// dispatch 记一条派单受理投影（物化成功后调用；sink 缺席=静默）。eventID 取 DocApplied
+// dispatch 记一条派单受理投影（物化成功后调用；sink 缺席=静默）。eventID 取 SystemChannel
 // 回执（create/update 非 nil；防御式零值容忍——回执缺席不阻派单）。
 func (m *Materializer) dispatch(res *apply.Result, action string, b Binding) {
 	if m.Dispatch == nil || res == nil {
@@ -387,14 +387,14 @@ func (m *Materializer) ensure(ctx context.Context) (int, []Fail) {
 	return n, fails
 }
 
-// Start 订阅热路径（DocApplied×Workflow 精确过滤——非 Workflow 对象 apply 零无效枚举）。
+// Start 订阅热路径（SystemChannel×Workflow 精确过滤——非 Workflow 对象 apply 零无效枚举）。
 // 连续变更积压排干合并一次全量枚举（装到最新面）；阻塞调用，装配层 go 例程承载。
 // onApplied(n)=热路径物化动作数（stderr 装配锚）；onErr=枚举/单锚失败（保旧面+下次 apply 重试自愈）。
 func (m *Materializer) Start(ctx context.Context, bus *eventbus.Bus, onApplied func(n int), onErr func(fails []Fail)) {
 	if m == nil || bus == nil {
 		return
 	}
-	ch, cancel := bus.Subscribe("DocApplied")
+	ch, cancel := bus.Subscribe("SystemChannel")
 	defer cancel()
 	for {
 		select {

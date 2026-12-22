@@ -186,7 +186,7 @@ spec:
         globalRuleRefs: "?[]ref"                       # Session / Agent 节点默认引用的全局规则集（如 [rule/rule_eng, rule/rule_doc, rule/rule_ux, rule/rule_ctx, rule/rule_pub]）
         triggers: "{events: {types: []string, minLevel: ?debug|info|warn|error|fatal, services: ?[]string, keywordMatch: ?string}, timer: {resync: ?string, enabled: ?bool, interval: ?string, cron: ?string}}"
         logSource: "?{events: ?[]string, minLevel: ?debug|info|warn|error|fatal, services: ?[]string, keywordMatch: ?string, timer: ?{enabled: ?bool, interval: ?string, cron: ?string}, collector: ?{connector: ?string, op: ?string, query: ?string, autoDevelopOnMissing: ?bool}}"   # 节点 1（监听日志与 Event 过滤+ConnectorOps 收集指定日志；缺失时可拉出代码开发任务）
-        entryPoints: "?[]{node: ?string, phase: ?string, enabled: ?bool, events: ?[]string, docTypes: ?[]string, description: ?string}"   # 多节点触发入口（如节点 1 监听日志/Event 从头走；节点 4 doc-apply 监听用户对话修改文档或发现 Bug 产出临时 BugDoc 触发 DocApplied 直接切入走 developer-system->验收->deploy-system->最后一步删 BugDoc 回写 InSync）
+        entryPoints: "?[]{node: ?string, phase: ?string, enabled: ?bool, events: ?[]string, docTypes: ?[]string, description: ?string}"   # 多节点触发入口（如节点 1 监听日志/Event 从头走；节点 4 doc-apply 监听用户对话修改文档或发现 Bug 产出临时 BugDoc 触发 SystemChannel 直接切入走 developer-system->验收->deploy-system->最后一步删 BugDoc 回写 InSync）
         systemBindings: "?{developerSystem: ?{service: ?string, resolution: ?default|install|import, templateRef: ?string, connector: ?string, op: ?string, permissionRole: ?ref, conventions: ?map}, deploySystem: ?{service: ?string, resolution: ?default|install|import, templateRef: ?string, connector: ?string, op: ?string, permissionRole: ?ref, envs: ?[]string, requireProdApproval: ?bool}}"   # 绑定 developer-system 与 deploy-system（逐层询问：默认开源习惯 default / 模板安装 install / 导入外部系统 import）；permissionRole=builtin developer_system/deploy_system 权限随文档授予（P7——Role.permissions {scope,actions} 条目，2026-11-27 用户裁决）
         verification: "?{mode: both|code|agent|human, connector: ?string, op: ?string, onFail: ?retry-develop|block|ask, conditions: ?[]{id: ?string, kind: ?code|test|agent|probe|custom, title: ?string, command: ?string, required: ?bool}}"   # 节点 6 验收配置（怎么验收+可自定义验收条件清单）
         approvalDiff: "?{enabled: ?bool (=true), agent: ?string (=ops_core_inner_agent), provider: ?string (=openai-default)}"   # 审批判决文档（2026-11-28 用户裁定：审批裁定走小内置 agent[调 LLM]整理 DocumentDiff——人审挂起即生成「改了什么」判决文档入库，run/审批视图现读展示）
@@ -462,7 +462,7 @@ spec:
     - {type: ExternalChanged,  source: connector, defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "<obj>:<change>:hash", route: owner-workflow}
     # MetricThreshold（event.md 规则 13 v0.31 阈值桥首段）：装配层阈值桥数据面样本通道服务侧判定自产——source 服务侧判定恒 metrics，dedupKey=<metric>:<window>（同指标同窗口越限聚合防风暴）；阈值判定是服务侧动作（数据面只产样本不带判定）；落 run 同轮即轮（workflow.md 规则 15）。
     - {type: MetricThreshold,  source: metrics,   defaultLevel: warn,  tier: attention, visibility: default-visible, dedup: "<metric>:<window>",   route: owner-workflow}
-    - {type: DocApplied,       source: core,      defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "apply 入库必发；engine 自写豁免",     route: owner-workflow}
+    - {type: SystemChannel,       source: core,      defaultLevel: info,  tier: domain,    visibility: default-visible, dedup: "apply 入库必发；engine 自写豁免",     route: owner-workflow}
     # SessionDocEdited（issue #35 docface）：会话内 dsh edit/write 成功修改文档/侧车的留痕事件——
     # involved=Session/cored/<id>（既有会话锚），dedupKey=sessiondoc:<session>:<repo>/<path>:<newContentHash8>
     # （同内容重入聚合、实质变更各成一行）；design-repo 文件同轮进草稿缓存待审（DocReview 行），
@@ -511,7 +511,7 @@ spec:
   dispatch:
     - {on: ExternalChanged,  for: "owner:*",        dispatch: owner-workflow}
     - {on: MetricThreshold,  for: "owner:*",        dispatch: owner-workflow}
-    - {on: DocApplied,       for: "owner:*",        dispatch: owner-workflow}   # 多节点第二入口：用户对话或手动修改文档触发 DocApplied 时，core-system-developer-loop 经 entryPoints 从节点 4 (doc-apply / Planning) 直接切入流向 developer-system→验收→deploy-system
+    - {on: SystemChannel,       for: "owner:*",        dispatch: owner-workflow}   # 多节点第二入口：用户对话或手动修改文档触发 SystemChannel 时，core-system-developer-loop 经 entryPoints 从节点 4 (doc-apply / Planning) 直接切入流向 developer-system→验收→deploy-system
     - {on: DocDeleted,       for: "any",            dispatch: dead-letter}   # 删除已入库（doc_history/apply_log）——事件仅可见性；dispatch 无目标 dead-letter 兜底
     - {on: DriftFixed,       for: "any",            dispatch: observation-bus}
     - {on: ApprovalNeeded,   for: "any",            dispatch: notification/*}
@@ -605,7 +605,7 @@ spec:
         agentJudge: "{unit: session|agent (=session), llm: ?{provider: ref (=openai-default), model: string, tier: ?low|standard|high (=high)}, globalRuleRefs: ?[]ref, criteria: ?string, outputs: [worth_fixing, ignore]}"
         sessionScheme: "{stages: []{id: s1|s2|s3, label: string, sessionId: ?string, composer: off|on, canEditDoc: bool, llm: ?{provider: ?ref, modelTier: ?low|standard|high, systemPrompt: ?string, ruleRefs: ?[]ref, fewShot: ?[]string}, outputs: ?[]string, adapters: ?[]string, structure: ?[]string, special: ?string}, scopeOverrides: ?map}"   # #137 三段式会话 scheme（builtin 基线 + scope 增量覆盖；运行时行落 session_config，GET /v1/session-scheme 读生效面）
         approvalGate: "{mode: human|agent|auto (=human), autoCriteria: ?string, maxRiskLevel: ?low|medium|high (=low), fallback: human}"
-        docApplyEntry: "{multiEntry: bool (=true), entryEvents: [DocApplied], docTypes: ?[]string (=[Goal, Desc, Rule, WorkflowDesign, ImplDoc, VerifyDoc, BugDoc]), skipPriorPhases: true}"
+        docApplyEntry: "{multiEntry: bool (=true), entryEvents: [SystemChannel], docTypes: ?[]string (=[Goal, Desc, Rule, WorkflowDesign, ImplDoc, VerifyDoc, BugDoc]), skipPriorPhases: true}"
         systemBinding: "{service: !ref, resolution: default|install|import (=default), templateRef: ?ref, connector: ?ref, op: ?string, conventions: ?{branchPrefix: string, worktreeDir: string, tmpDir: string, maxFileLines: int}}"
         verification: "{mode: both|code|agent|human (=both), connector: ?ref (=connectops-code-audit), op: ?string (=audit), conditions: []{id: string, kind: code|test|agent|probe|custom, title: string, command: ?string, required: bool}, onFail: retry-develop|block|ask (=retry-develop)}"
         reportArchive: "{bugDocPolicy: invalidate|delete|keep (=invalidate), cleanTempBugDoc: ?bool (=false), statusWriteback: bool (=true), targetPhaseOnConverge: string (=InSync), postActions: ?[]{id: string, kind: doc-lifecycle|status-writeback|notify|custom, targetDocType: ?string, action: ?invalidate|delete|keep, enabled: bool, title: string}}"
@@ -703,7 +703,7 @@ spec:
       budget: {cachePoolMaxTokens: 500000, shardMaxTokens: 6000, defaultTakeRatio: 0.3, defaultTakeMaxTokens: 60000}   # CtxCache 容量与每次拿到的 takeBudget 均可动态调整
       packLimits: {maxTagsPerType: 5, maxTagsTotal: 20}
       reuse: {mode: "tag-shard-first + asymmetric-coverage", comboCoverageThreshold: 90, algorithm: tversky-tag-coverage}   # 按单 Tag 细粒度触发 TagCtxShard + 非对称覆盖率≥90 复用
-      cache: {ttl: 7d, rebuildThreshold: 75, prewarm: true, updateFlow: "DocApplied→算 Relevance(UpdatedDoc,B)→仅≥rebuildThreshold(75) 标 stale 并触发重建（抑制写放大）"}
+      cache: {ttl: 7d, rebuildThreshold: 75, prewarm: true, updateFlow: "SystemChannel→算 Relevance(UpdatedDoc,B)→仅≥rebuildThreshold(75) 标 stale 并触发重建（抑制写放大）"}
       ui: {sessionCtxView: true, cacheExpiryEditable: true, adjustableCacheSize: true, humanReviewFactor: true}
       affinity: {interval: 6h, scale: "0-100", factors: [cooccur, decay, pin]}
     cascade:                         

@@ -10,7 +10,7 @@ import (
 )
 
 // directEntryFields 直入入口结构性缺席的上下文字段（#544）：run 经 entry:sub:dev-execute/
-// entry:DocApplied 等引用入口直接切入中后段节点时，plan-design/approval-gate 节点未在本
+// 按声明匹配 等引用入口直接切入中后段节点时，plan-design/approval-gate 节点未在本
 // run 执行——plan/diff/approval 三键结构性不存在；把缺席报成 missing=把声明面缺陷伪装成
 // 会话侧问题（run 2075 missingContextFields=[judge planItem plan diff approval result]
 // 全缺实为其中三键不可达）。判据=run 未到达过产出该键的相位。

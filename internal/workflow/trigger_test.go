@@ -12,15 +12,15 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 )
 
-// applyEvent 模拟 apply.Engine.finish 的 DocApplied 发布（同源字段投影）。
+// applyEvent 模拟 apply.Engine.finish 的 SystemChannel 发布（同源字段投影）。
 func applyEvent(t *testing.T, b *eventbus.Bus, objKey string, rv int64) eventbus.Event {
 	t.Helper()
 	e := eventbus.Event{
-		Type: "DocApplied", Source: "apply", Involved: objKey,
+		Type: "SystemChannel", Source: "apply", Involved: objKey,
 		DedupKey: fmt.Sprintf("apply:%s:%d", objKey, rv), Level: "info",
 	}
 	if err := b.Publish(&e); err != nil {
-		t.Fatalf("发布 DocApplied: %v", err)
+		t.Fatalf("发布 SystemChannel: %v", err)
 	}
 	return e
 }
@@ -44,7 +44,7 @@ func waitState(t *testing.T, h *TriggerHub, want int64) TriggerState {
 func TestTriggerHubRecordsTrace(t *testing.T) {
 	b := eventbus.NewBus(nil)
 	h := NewTriggerHub(nil) // 零值容量 256
-	stop := h.Attach(b, "DocApplied")
+	stop := h.Attach(b, "SystemChannel")
 	defer stop()
 
 	e := applyEvent(t, b, "Agent/global/probe", 1)
@@ -54,21 +54,21 @@ func TestTriggerHubRecordsTrace(t *testing.T) {
 	}
 	r := st.Records[0]
 	if r.Seq != 1 || r.EventID != e.ID || r.DedupKey != e.DedupKey ||
-		r.Type != "DocApplied" || r.Involved != "Agent/global/probe" || r.Source != "apply" {
+		r.Type != "SystemChannel" || r.Involved != "Agent/global/probe" || r.Source != "apply" {
 		t.Fatalf("留痕字段与发布回执不同源: %+v vs %+v", r, e)
 	}
 	if r.ReceivedAt.Before(r.At) {
 		t.Fatalf("receivedAt(%v) 不应早于事件 at(%v)", r.ReceivedAt, r.At)
 	}
-	if len(st.Types) != 1 || st.Types[0] != "DocApplied" {
-		t.Fatalf("订阅类型集合应=[DocApplied]，得 %v", st.Types)
+	if len(st.Types) != 1 || st.Types[0] != "SystemChannel" {
+		t.Fatalf("订阅类型集合应=[SystemChannel]，得 %v", st.Types)
 	}
 }
 
 func TestTriggerHubDedupPassthrough(t *testing.T) {
 	b := eventbus.NewBus(&eventbus.Options{DedupWindow: 200 * time.Millisecond})
 	h := NewTriggerHub(nil)
-	stop := h.Attach(b, "DocApplied")
+	stop := h.Attach(b, "SystemChannel")
 	defer stop()
 
 	e := applyEvent(t, b, "Agent/global/probe", 2)
@@ -88,7 +88,7 @@ func TestTriggerHubDedupPassthrough(t *testing.T) {
 func TestTriggerHubTypeFilter(t *testing.T) {
 	b := eventbus.NewBus(nil)
 	h := NewTriggerHub(nil)
-	stop := h.Attach(b, "DocApplied")
+	stop := h.Attach(b, "SystemChannel")
 	defer stop()
 
 	if err := b.Publish(&eventbus.Event{Type: "ExternalChanged", DedupKey: "x1"}); err != nil {
@@ -105,7 +105,7 @@ func TestTriggerHubTypeFilter(t *testing.T) {
 func TestTriggerHubUnsubscribeDrains(t *testing.T) {
 	b := eventbus.NewBus(nil)
 	h := NewTriggerHub(nil)
-	stop := h.Attach(b, "DocApplied")
+	stop := h.Attach(b, "SystemChannel")
 
 	applyEvent(t, b, "Agent/global/pre", 1)
 	waitState(t, h, 1)
@@ -126,7 +126,7 @@ func TestTriggerHubUnsubscribeDrains(t *testing.T) {
 func TestTriggerHubRingOverflow(t *testing.T) {
 	b := eventbus.NewBus(nil)
 	h := NewTriggerHub(&TriggerOptions{RingSize: 2})
-	stop := h.Attach(b, "DocApplied")
+	stop := h.Attach(b, "SystemChannel")
 	defer stop()
 
 	for i := 1; i <= 3; i++ {
@@ -148,8 +148,8 @@ func TestTriggerHubRingOverflow(t *testing.T) {
 func TestTriggerHubAttachDedup(t *testing.T) {
 	b := eventbus.NewBus(nil)
 	h := NewTriggerHub(nil)
-	stop1 := h.Attach(b, "DocApplied")
-	stop2 := h.Attach(b, "DocApplied")
+	stop1 := h.Attach(b, "SystemChannel")
+	stop2 := h.Attach(b, "SystemChannel")
 	defer stop2()
 
 	applyEvent(t, b, "Agent/global/probe", 1)
@@ -171,7 +171,7 @@ func TestTriggerHubAttachDedup(t *testing.T) {
 func TestTriggerHubPublishStateRace(t *testing.T) {
 	b := eventbus.NewBus(nil)
 	h := NewTriggerHub(&TriggerOptions{RingSize: 32})
-	stop := h.Attach(b, "DocApplied")
+	stop := h.Attach(b, "SystemChannel")
 	defer stop()
 
 	const n = 64
@@ -250,28 +250,28 @@ func waitReceived(t *testing.T, h *TriggerHub, want int64) TriggerState {
 }
 
 // TestAttachDispatchTableSet 表驱动订阅集合：on 值按表序去重；types=推导集合（判别锚：
-// types ≠ 固定 [DocApplied] 而是表行集合）。
+// types ≠ 固定 [SystemChannel] 而是表行集合）。
 func TestAttachDispatchTableSet(t *testing.T) {
 	b := eventbus.NewBus(nil)
 	h := NewTriggerHub(nil)
 	defer h.AttachDispatch(b, []scheme.DispatchRule{
-		{On: "DocApplied", For: "owner:*", Dispatch: "owner-workflow"},
+		{On: "SystemChannel", For: "owner:*", Dispatch: "owner-workflow"},
 		{On: "ExternalChanged", For: "owner:*", Dispatch: "owner-workflow"},
-		{On: "DocApplied", For: "any", Dispatch: "dead-letter"}, // 重复类型去重
+		{On: "SystemChannel", For: "any", Dispatch: "dead-letter"}, // 重复类型去重
 	})()
 
-	if got := h.State().Types; len(got) != 2 || got[0] != "DocApplied" || got[1] != "ExternalChanged" {
-		t.Fatalf("订阅集合应=[DocApplied ExternalChanged]（表序去重），得 %v", got)
+	if got := h.State().Types; len(got) != 2 || got[0] != "SystemChannel" || got[1] != "ExternalChanged" {
+		t.Fatalf("订阅集合应=[SystemChannel ExternalChanged]（表序去重），得 %v", got)
 	}
 	pub(t, b, "ExternalChanged", "ServiceInstance/developer-system/ci")
-	pub(t, b, "DocApplied", "Agent/global/probe")
+	pub(t, b, "SystemChannel", "Agent/global/probe")
 	st := waitReceived(t, h, 2)
 	// 分型计数：留痕按类型各记一条（多类型发布→订阅留痕分型）。
 	counts := map[string]int{}
 	for _, r := range st.Records {
 		counts[r.Type]++
 	}
-	if counts["DocApplied"] != 1 || counts["ExternalChanged"] != 1 {
+	if counts["SystemChannel"] != 1 || counts["ExternalChanged"] != 1 {
 		t.Fatalf("分型计数不符: %v", counts)
 	}
 }
@@ -282,7 +282,7 @@ func TestAttachDispatchWildcardCollapse(t *testing.T) {
 	b := eventbus.NewBus(nil)
 	h := NewTriggerHub(nil)
 	defer h.AttachDispatch(b, []scheme.DispatchRule{
-		{On: "DocApplied", For: "owner:*", Dispatch: "owner-workflow"},
+		{On: "SystemChannel", For: "owner:*", Dispatch: "owner-workflow"},
 		{On: "*", For: "scope:builtin/*", Dispatch: "workflows/builtin-root"},
 		{On: "*", For: "any", Dispatch: "dead-letter"},
 	})()
@@ -305,19 +305,19 @@ func TestAttachDispatchRowResolution(t *testing.T) {
 	b := eventbus.NewBus(nil)
 	h := NewTriggerHub(nil)
 	defer h.AttachDispatch(b, []scheme.DispatchRule{
-		{On: "DocApplied", For: "owner:*", Dispatch: "owner-workflow"},
+		{On: "SystemChannel", For: "owner:*", Dispatch: "owner-workflow"},
 		{On: "HeartbeatLost", For: "owner:agent", Dispatch: "parent-agent"}, // owner 解析=global≠agent → 顺延
 		{On: "*", For: "scope:builtin/*", Dispatch: "workflows/builtin-root"},
 		{On: "*", For: "any", Dispatch: "dead-letter"},
 	})()
 
-	pub(t, b, "DocApplied", "Agent/global/probe")                               // 行1
+	pub(t, b, "SystemChannel", "Agent/global/probe")                            // 行1
 	pub(t, b, "HeartbeatLost", "Agent/global/a1")                               // 行2 owner 解析不等 → 行3 scope global 不命中 → 兜底行不计命中（issue #295）=合成死信
 	pub(t, b, "SessionClosed", "Scheme/builtin/scheme")                         // 行3 scope:builtin/* 命中
 	pub(t, b, "MetricThreshold", "ServiceInstance/systems/developer-system/ci") // 行4 兜底
 	st := waitReceived(t, h, 4)
 	want := []struct{ typ, route, forSel string }{
-		{"DocApplied", "owner-workflow", "owner:*"},
+		{"SystemChannel", "owner-workflow", "owner:*"},
 		{"HeartbeatLost", "dead-letter", ""}, // 兜底行不计命中→合成死信 for 空（issue #295）
 		{"SessionClosed", "workflows/builtin-root", "scope:builtin/*"},
 		{"MetricThreshold", "dead-letter", ""}, // 同上
@@ -335,10 +335,10 @@ func TestAttachDispatchNoMatchDeadLetter(t *testing.T) {
 	b := eventbus.NewBus(nil)
 	h := NewTriggerHub(nil)
 	defer h.AttachDispatch(b, []scheme.DispatchRule{
-		{On: "DocApplied", For: "bad-predicate", Dispatch: "nowhere"}, // 畸形谓词不命中
+		{On: "SystemChannel", For: "bad-predicate", Dispatch: "nowhere"}, // 畸形谓词不命中
 	})()
 
-	pub(t, b, "DocApplied", "Agent/global/probe")
+	pub(t, b, "SystemChannel", "Agent/global/probe")
 	st := waitReceived(t, h, 1)
 	if st.Records[0].Route != DeadLetterRoute {
 		t.Fatalf("全表未命中应标 dead-letter，得 %q", st.Records[0].Route)
@@ -354,7 +354,7 @@ func TestAttachDispatchEmptyTable(t *testing.T) {
 	if got := h.State().Types; len(got) != 0 {
 		t.Fatalf("空表应零订阅，得 %v", got)
 	}
-	pub(t, b, "DocApplied", "Agent/global/probe")
+	pub(t, b, "SystemChannel", "Agent/global/probe")
 	time.Sleep(50 * time.Millisecond)
 	if got := h.State().Received; got != 0 {
 		t.Fatalf("空表不应有留痕：received=%d", got)
@@ -368,14 +368,14 @@ func TestAttachDispatchEmptyTable(t *testing.T) {
 func TestAttachDispatchUnsubscribeDrain(t *testing.T) {
 	b := eventbus.NewBus(nil)
 	h := NewTriggerHub(nil)
-	stop := h.AttachDispatch(b, []scheme.DispatchRule{{On: "DocApplied", For: "owner:*", Dispatch: "owner-workflow"}})
+	stop := h.AttachDispatch(b, []scheme.DispatchRule{{On: "SystemChannel", For: "owner:*", Dispatch: "owner-workflow"}})
 
-	pub(t, b, "DocApplied", "Agent/global/pre")
+	pub(t, b, "SystemChannel", "Agent/global/pre")
 	waitReceived(t, h, 1)
 
 	stop()
 	stop() // 总退订幂等
-	pub(t, b, "DocApplied", "Agent/global/post")
+	pub(t, b, "SystemChannel", "Agent/global/post")
 	time.Sleep(50 * time.Millisecond)
 	if got := h.State().Received; got != 1 {
 		t.Fatalf("退订后不应新增留痕：received=%d", got)

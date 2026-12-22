@@ -3,7 +3,7 @@
 // --design-repo 此前只喂 /v1/design-docs 读面，RAG 索引只枚举文档库运行时对象——
 // rule_eng.md R-ENG-7「≤800 行」因此检索不到。本桥把注册仓的 rule/**、concepts/**、
 // systems/**/docs/** markdown 作为 kind=Doc、scope=design/<repo> 并入 contextidx.Index，
-// 装配器 Rules 段与关键词检索即可命中（全量在 main.go 装配期，增量走 DocApplied 事件）。
+// 装配器 Rules 段与关键词检索即可命中（全量在 main.go 装配期，增量走 SystemChannel 事件）。
 package main
 
 import (
@@ -59,7 +59,7 @@ func (a designIndexSource) ReadTags(repo, path string) []contextidx.Tag {
 }
 
 // attachDesignIndex 装配期把 design-repo markdown 并入上下文索引（#200 索引扩源）。
-// 全量构建失败=读面降级不崩（不编造条目）；DocApplied 增量由 contextidx.Start 事件跟随路承担。
+// 全量构建失败=读面降级不崩（不编造条目）；SystemChannel 增量由 contextidx.Start 事件跟随路承担。
 func attachDesignIndex(ix *contextidx.Index, set *docrepo.Set) {
 	if ix == nil || set == nil {
 		return
@@ -70,6 +70,6 @@ func attachDesignIndex(ix *contextidx.Index, set *docrepo.Set) {
 		fmt.Fprintf(os.Stderr, "cored: 设计文档索引扩源构建失败（读面降级不崩）: %v\n", err)
 		return
 	}
-	fmt.Fprintf(os.Stderr, "cored: 设计文档索引扩源=on(%d 份 design/<repo> Doc——rule/**|concepts/**|systems/**/docs/** 进 RAG 索引；装配器 Rules 段/关键词检索可见；DocApplied 增量同步）\n",
+	fmt.Fprintf(os.Stderr, "cored: 设计文档索引扩源=on(%d 份 design/<repo> Doc——rule/**|concepts/**|systems/**/docs/** 进 RAG 索引；装配器 Rules 段/关键词检索可见；SystemChannel 增量同步）\n",
 		ix.DesignLen())
 }

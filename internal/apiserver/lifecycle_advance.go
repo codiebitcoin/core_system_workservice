@@ -1,0 +1,337 @@
+package apiserver
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/permission"
+	"log"
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/apply"
+	lc "github.com/friddle-self-recursive-agent/core_system_workservice/internal/lifecycle"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
+)
+
+type stepRequest struct {
+	Ref      string
+	Revision int64
+	Step     int
+	Retry    bool
+}
+
+// One reviewed transition per request. Polling a run never starts the next one.
+func (l *systemLifecycle) advance(w http.ResponseWriter, r *http.Request) {
+	if !l.admin(r) || l.applier == nil {
+		writeJSON(w, 403, lc.Map{"error": "需要写入权限"})
+		return
+	}
+	var q stepRequest
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&q) != nil || q.Revision < 1 {
+		writeJSON(w, 400, lc.Map{"error": "需要计划和版本"})
+		return
+	}
+	out, err := l.progress(l.context(r), subjectFrom(r, nil), q)
+	if err != nil {
+		writeJSON(w, 409, lc.Map{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, out)
+}
+
+// A nil subject denotes the internal worker. Only current committed plans
+// bearing a systemLoop are eligible. Never sweep historical NeedsReview rows.
+func (l *systemLifecycle) progress(ctx context.Context, sub *permission.Subject, q stepRequest) (lc.Map, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	repo, ok := l.objects.(repository.Repository)
+	parts := strings.Split(q.Ref, "/")
+
+	if !ok || len(parts) != 3 || parts[0] != "ChangePlan" {
+		return nil, errors.New("无效的变更记录")
+	}
+	obj, e := repo.Get(ctx, parts[0], parts[1], parts[2])
+	if e != nil || obj.ResourceVersion != q.Revision {
+		return nil, errors.New("版本已改变，请刷新")
+	}
+	p, e := lc.ReadPlan(obj)
+	if e != nil || len(p.Blockers) > 0 || q.Step < 0 || q.Step >= len(p.Stages) {
+		return nil, errors.New("阶段不可执行")
+	}
+	for i := 0; i < q.Step; i++ {
+		if p.Stages[i].State != "Succeeded" {
+			return nil, errors.New("上一步尚未通过")
+		}
+	}
+	step := &p.Stages[q.Step]
+	if step.State == "Succeeded" || step.State == "Blocked" || step.State == "Failed" && !q.Retry {
+		return nil, errors.New("阶段已结束或被阻塞")
+	}
+	actor := "auto"
+	if sub != nil {
+		actor = sub.ID()
+	} else if p.Loop == nil {
+		return nil, errors.New("历史计划不自动执行")
+	}
+	g, e := lc.Snapshot(ctx, l.objects, l.sch)
+	if e != nil {
+		return nil, errors.New("无法核查当前依赖")
+	}
+	if err := g.StageAllowed(p, *step); err != nil {
+		return nil, err
+	}
+	if p.Loop != nil && step.State != "Running" && step.State != "Dispatching" && len(p.Loop.Pending) == 0 {
+		mode, level, _ := l.sch.PermissionModeAndAuthLevel()
+		if mode == "deny" {
+			return nil, errors.New("平台权限策略禁止执行")
+		}
+		if sub == nil {
+			if l.o.perm == nil || p.Loop.Mode == "human" || !l.o.perm.CheckMode(permission.Subject{}, p.Loop.System, "apply", permission.ByAgent, permission.ModeAsk, max(level, p.Loop.Level)).Allow {
+				return nil, nil
+			}
+			if p.Loop.Mode == "agent" && step.Workflow != "" {
+				actor = "agent"
+			}
+		}
+	}
+	reason := ""
+	if step.State == "Dispatching" {
+		reason = "上次派发中断，无法确认是否已执行，请核对运行记录再重试"
+	} else if step.State == "Running" {
+		reason = fmt.Sprintf("未找到运行 #%d，可能已中断，请核对后重试", step.Run)
+		if l.runs != nil {
+			for _, row := range l.runs.State().Runs {
+				if row.Run != step.Run {
+					continue
+				}
+				switch row.Status {
+				case workflow.RunConverged:
+					reason = ""
+					step.State = "Succeeded"
+					if p.Loop != nil && step.Kind == "verification" && (row.Verify == nil || !row.Verify.OK || row.Verify.PassChecks == 0) {
+						reason = fmt.Sprintf("运行 #%d 缺少通过的验证证据", step.Run)
+					}
+				case workflow.RunFailed:
+					reason = fmt.Sprintf("%s 阶段运行 #%d 失败或已被拒绝", step.Kind, step.Run)
+				default:
+					if sub == nil {
+						return nil, nil
+					}
+					return nil, errors.New("运行尚未返回终态")
+				}
+				break
+			}
+		}
+	} else if p.Loop != nil && len(p.Loop.Pending) > 0 {
+		// Nothing from the obsolete revision is dispatched below.
+	} else if step.Kind == "rebind" {
+		objects, err := g.Rebind(p)
+		if err != nil {
+			return nil, errors.New(err.Error())
+		}
+		for _, dryRun := range []bool{true, false} {
+			for _, obj := range objects {
+				if _, err = l.applier.Apply(apply.WithChangePlan(ctx), obj, apply.Options{DryRun: dryRun, Subject: sub, DesignAck: true, FieldManager: "lifecycle:" + actor, ReasonRef: p.Receipt}); err != nil {
+					return nil, errors.New("迁移中断，请核对 " + lc.ID(obj) + " 及已写入版本，原 Provider 仍保留")
+				}
+			}
+		}
+		if err = l.emit("ProviderDependencyChanged", p.Target, p.Digest); err != nil {
+			p.Warnings = append(p.Warnings, err.Error())
+		}
+		step.State = "Succeeded"
+	} else {
+		step.ApprovedBy = actor
+		if step.Kind == "document" && step.Workflow == "" {
+			batch, ok := l.objects.(lc.Batch)
+			sp, e := g.PlanSync(step.System)
+			if !ok || e != nil || len(sp.Warnings) > 0 || sp.Apply(ctx, batch, sp.Digest) != nil {
+				reason = "同步被阻止，请核对文档差异与写入权限"
+			} else {
+				step.State = "Succeeded"
+			}
+		} else {
+			// Persist the claim before the external call. A restart cannot blindly
+			// dispatch a second job when its first response went missing.
+			step.State = "Dispatching"
+			rv, _, e := repo.Write(ctx, p.Record(obj.Scope, q.Revision), "lifecycle:"+actor, p.Digest)
+			if e != nil {
+				return nil, errors.New("派发版本冲突")
+			}
+			q.Revision = rv
+			if err := l.startStage(ctx, &p, q.Step, g, actor); err != nil {
+				reason = err.Error()
+			}
+		}
+	}
+	if reason != "" {
+		step.State = "Failed"
+		p.Warnings = append(p.Warnings, reason)
+	}
+	p.Phase = "NeedsReview"
+	if step.State == "Running" {
+		p.Phase = "Running"
+	}
+	if step.State == "Failed" {
+		p.Phase = "Failed"
+	}
+	if step.State == "Succeeded" && q.Step == len(p.Stages)-1 {
+		p.Phase = "Completed"
+		if p.Operation == "replace" && len(g.Impact(p.Target)) > 0 {
+			p.Phase = "NeedsMigration"
+		}
+		if (step.Kind == "verification" || p.BindingDigest != "") && p.Phase == "Completed" && (p.Loop == nil || len(p.Loop.Pending) == 0) {
+			if err := l.emit("ChangeVerified", p.Receipt, p.Digest); err != nil {
+				p.Warnings = append(p.Warnings, err.Error())
+			}
+		}
+	}
+	if a := p.Loop; a != nil {
+		switch {
+		case reason != "":
+			p.MarkFailed(reason)
+		case len(a.Pending) > 0 && step.State != "Running":
+			sys, _ := g.System(a.System)
+			var refs []string
+			for k, v := range a.Pending {
+				refs = append(refs, k+" @ "+v)
+			}
+			sort.Strings(refs)
+			target := strings.SplitN(refs[0], " @ ", 2)[0]
+			for _, v := range refs[1:] {
+				if strings.SplitN(v, "/", 2)[0] != strings.SplitN(target, "/", 2)[0] {
+					target = sys.Root
+					break
+				}
+			}
+			next := g.RevisionPlan(sys, target, strings.Join(refs, "；"))
+			next.Ref = p.Receipt
+			next.Loop.Actor = "system-channel"
+			if len(next.Blockers) > 0 {
+				next.MarkFailed(strings.Join(next.Blockers, "；"))
+			}
+			next.Digest = lc.Hash(next)
+			if _, _, err := repo.Write(ctx, next.Record(sys.Scope, 0), "system-channel", p.Receipt); err != nil {
+				return nil, err
+			}
+			p.Phase = "Superseded"
+		case p.Phase == "Completed":
+			p.Finish("insync", "")
+		}
+	}
+	rv, _, err := repo.Write(ctx, p.Record(obj.Scope, q.Revision), "lifecycle:"+actor, p.Digest)
+	if err != nil {
+		return nil, errors.New("阶段已处理，回执有冲突，请核查运行编号")
+	}
+	if p.TaskRef != "" {
+		if t, e := repo.Get(ctx, "Task", obj.Scope, obj.Name); e == nil {
+			_, _, e = repo.Write(ctx, p.Task(obj.Scope, t.ResourceVersion), "lifecycle:"+actor, p.Receipt)
+			if e != nil {
+				p.Warnings = append(p.Warnings, "任务回执未更新")
+			}
+		}
+	}
+	return lc.Map{"plan": p, "revision": rv}, nil
+}
+func (l *systemLifecycle) startStage(ctx context.Context, p *lc.Plan, index int, g *lc.Graph, actor string) error {
+	s := &p.Stages[index]
+	if s.Workflow == "" || l.o.manualRun == nil {
+		return errors.New("请先绑定可运行的标准工作流并重新生成计划")
+	}
+	n := g.Index[s.Workflow]
+	if n == nil || n.Kind != "Workflow" || n.Revision != s.WorkflowRevision || n.Owner != s.System && n.Scope != "global" || !g.Enabled(n.ID) {
+		return errors.New("工作流已修改或停用，需要重新规划")
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	now := time.Now().UTC()
+	rec := workflow.TriggerRecord{Type: "ManualRun", DedupKey: fmt.Sprintf("change:%s:%d:%d", p.Digest, index, s.Run), Source: "manual", Involved: p.Receipt, Level: "info", At: now, ReceivedAt: now, Route: "workflows/" + n.Name, For: "manual", Actor: actor, Note: fmt.Sprintf("%s %s %s → %s (%s)", s.System, s.Kind, p.Target, p.Replacement, p.Receipt)}
+	if p.Loop != nil {
+		rec.ChangeSystem = s.System
+		rec.ChangeApproval = p.Loop.Mode
+		rec.ChangeRisk = p.Loop.Risk
+		if rec.ChangeApproval == "human" {
+			rec.ChangeApproval = "auto"
+		} // this stage was approved by the operator
+	}
+	if n.Scope != "global" {
+		rec.ReplayWorkflowScope = n.Scope
+	}
+	out := l.o.manualRun.StartRunOutcome(rec, workflow.ExecutorBinding{Executor: workflow.ExecWorkflow, Target: n.Name})
+	if !out.Accepted || out.RunID < 1 {
+		if out.Reason == "agent-approval-gate-missing" {
+			return errors.New("Agent 审批缺少 AwaitingApproval 节点")
+		}
+		return errors.New("工作流未受理，请核查预算、授权和去重状态")
+	}
+	s.Run = out.RunID
+	s.State = "Running"
+	return nil
+}
+
+func (l *systemLifecycle) follow(ctx context.Context) {
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+	ctx = repository.WithDocumentAccess(ctx, "system-channel", func(_, a string) bool { return a == "read" || a == "write" })
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if err := l.reconcile(ctx); err != nil {
+				log.Printf("SystemChannel: %v", err)
+			}
+		}
+	}
+}
+func (l *systemLifecycle) reconcile(ctx context.Context) error {
+	states, err := lc.Statuses(ctx, l.objects)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, st := range states {
+		if st.State != "syncing" {
+			continue
+		}
+		parts := strings.Split(st.Receipt, "/")
+		if len(parts) != 3 {
+			continue
+		}
+		o, err := l.objects.Get(ctx, parts[0], parts[1], parts[2])
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		p, err := lc.ReadPlan(o)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if p.Phase == "Executing" {
+			l.mu.Lock()
+			p.MarkFailed("提交中断，请核对回执并重试")
+			if repo, ok := l.objects.(repository.Repository); ok {
+				_, _, _ = repo.Write(ctx, p.Record(o.Scope, o.ResourceVersion), "system-channel", p.Digest)
+			}
+			l.mu.Unlock()
+			continue
+		}
+		for i, s := range p.Stages {
+			if s.State == "Succeeded" {
+				continue
+			}
+			if _, err := l.progress(ctx, nil, stepRequest{Ref: p.Receipt, Revision: o.ResourceVersion, Step: i}); err != nil {
+				errs = append(errs, err)
+			}
+			break
+		}
+	}
+	return errors.Join(errs...)
+}

@@ -1,0 +1,189 @@
+package lifecycle
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
+	"slices"
+	"strings"
+)
+
+// The latest lifecycle receipt is the state authority. Historical responses
+// and user-editable declarations cannot change an active plan's outcome.
+type SystemStatus struct {
+	State    string `json:"state,omitempty"`
+	Reason   string `json:"reason,omitempty"`
+	Sequence int64  `json:"sequence,omitempty"`
+	Receipt  string `json:"stateReceipt,omitempty"`
+	Legacy   bool   `json:"legacy,omitempty"`
+}
+type SystemLoop struct {
+	System   string            `json:"system"`
+	From     string            `json:"from"`
+	State    string            `json:"state"`
+	Reason   string            `json:"reason,omitempty"`
+	Sequence int64             `json:"sequence"`
+	Mode     string            `json:"mode"`
+	Level    int               `json:"authLevel" yaml:"authLevel"`
+	Risk     string            `json:"maxRiskLevel,omitempty" yaml:"maxRiskLevel,omitempty"`
+	Actor    string            `json:"actor,omitempty"`
+	Pending  map[string]string `json:"pending,omitempty"`
+}
+
+func InitialStatus(s Map) SystemStatus {
+	rules := scheme.LifecycleRuleset()
+	if _, ok := s["initialState"]; ok {
+		return SystemStatus{State: rules.Initial}
+	}
+	return SystemStatus{State: rules.Legacy, Legacy: true}
+}
+func (s *SystemStatus) Observe(name string, p Plan) {
+	a := p.Loop
+	if a == nil || a.System != name || a.Sequence <= s.Sequence {
+		return
+	}
+	*s = SystemStatus{State: a.State, Reason: a.Reason, Sequence: a.Sequence, Receipt: p.Receipt}
+}
+func Statuses(ctx context.Context, r Reader) (map[string]SystemStatus, error) {
+	rows, err := r.List(ctx, "ChangePlan", "")
+	if err != nil {
+		return nil, err
+	}
+	m := map[string]SystemStatus{}
+	for _, o := range rows {
+		if o == nil {
+			continue
+		}
+		p, e := ReadPlan(o)
+		if e != nil || p.Loop == nil {
+			continue
+		}
+		name := p.Loop.System
+		s := m[name]
+		s.Observe(name, p)
+		m[name] = s
+	}
+	return m, nil
+}
+
+func (g *Graph) HasPolicy(sys System) bool {
+	for _, n := range g.Nodes {
+		if n.Owner == sys.Name && (n.Kind == "SystemScheme" || n.Kind == "ChangeScheme") {
+			return true
+		}
+	}
+	return false
+}
+func (g *Graph) configureLoop(p *Plan, sys System, to string) {
+	def := scheme.LifecycleRuleset().Approval
+	a := &SystemLoop{System: sys.Name, Sequence: sys.Sequence + 1, From: sys.State, State: to, Mode: def.Mode, Level: def.AuthLevel}
+	p.Loop = a
+	if to != "syncing" {
+		return
+	}
+	g.policy(p, p.Scheme)
+	id := text(g.specs[sys.Root]["schemeRef"])
+	if id == "" {
+		id = "default"
+	}
+	if !strings.Contains(id, "/") {
+		id = "SystemScheme/" + sys.Name + "/" + id
+	}
+	for _, ref := range []string{id, p.Scheme} {
+		v := mapping(g.specs[ref]["approval"])
+		if mode := text(v["mode"]); mode != "" {
+			a.Mode = mode
+		}
+		if l, ok := v["authLevel"]; ok {
+			a.Level, _ = l.(int)
+		}
+		if risk := text(v["maxRiskLevel"]); risk != "" {
+			a.Risk = risk
+		}
+	}
+	if !slices.Contains([]string{"auto", "agent", "human"}, a.Mode) || a.Level < 1 || a.Level > 5 || !slices.Contains([]string{"", "low", "medium", "high"}, a.Risk) {
+		p.Blockers = append(p.Blockers, "审批策略无效，检查 mode、authLevel 和 maxRiskLevel")
+	}
+	for _, st := range p.Stages {
+		if st.State == "AwaitingBinding" {
+			p.Blockers = append(p.Blockers, sys.Name+" 缺少 "+st.Kind+" 工作流绑定")
+		}
+	}
+	if len(p.Stages) == 0 {
+		p.Blockers = append(p.Blockers, "没有可执行阶段")
+	}
+}
+func (g *Graph) transition(p *Plan, q Request, sys System) error {
+	to := q.State
+	if q.Operation == "delete" {
+		to = "delete"
+	}
+	if sys.Source != "ServiceDesc" || !scheme.SystemTransition(sys.State, to) {
+		return fmt.Errorf("系统不能从 %s 切换到 %s，请查看状态规则", sys.State, to)
+	}
+	p.Event = "SystemChannel"
+	if to == "syncing" {
+		p.Scheme = q.Scheme
+	}
+	p.Impact = g.Impact(sys.Root)
+	if to == "delete" || to == "predelete" {
+		for _, n := range g.Manifest(sys.Name) {
+			p.Impact = append(p.Impact, g.Impact(n.ID)...)
+		}
+		p.Impact = unique(p.Impact)
+		if to == "delete" {
+			for _, id := range p.Impact {
+				if n := g.Index[id]; n != nil && n.Owner != sys.Name {
+					p.Blockers = append(p.Blockers, "请先迁移引用 "+id)
+				}
+			}
+			p.Warnings = append(p.Warnings, "逻辑删除后不能恢复。保留声明、历史、仓库与外部资源。")
+		}
+	}
+	p.Changes = []string{sys.Name + " · " + sys.State + " → " + to}
+	g.configureLoop(p, sys, to)
+	return nil
+}
+
+// An incoming revision never bypasses planning, even in automatic mode.
+func (g *Graph) RevisionPlan(sys System, target, version string) Plan {
+	p := Plan{Operation: "update", Target: target, Event: "SystemChannel", Phase: "NeedsReview", Systems: []string{sys.Name}, Changes: []string{target + " @ " + version}, Impact: g.Impact(target)}
+	g.configureLoop(&p, sys, "syncing")
+	p.Digest = Hash(p)
+	return p
+}
+func (p *Plan) MarkFailed(reason string) {
+	p.Phase = "Failed"
+	p.Finish("outofsync", reason)
+}
+func (p *Plan) Finish(to, reason string) {
+	rule, ok := scheme.SystemRule(p.Loop.State)
+	if !ok || !slices.Contains(rule.Outcomes, to) {
+		return
+	}
+	p.Loop.State = to
+	p.Loop.Reason = reason
+}
+
+func (g *Graph) StageAllowed(p Plan, s Stage) error {
+
+	if p.Loop != nil {
+		active, _ := g.System(p.Loop.System)
+		if active.Receipt != p.Receipt || active.State != "syncing" {
+			return errors.New("计划已过期或系统已暂停，请重新预览")
+		}
+	}
+	for _, name := range p.Systems {
+		sys, ok := g.System(name)
+		if !ok || sys.Source != "ServiceDesc" {
+			continue
+		}
+		rule, _ := scheme.SystemRule(sys.State)
+		if rule.Execution == "normal" && (p.Loop != nil || sys.Legacy || p.Operation == "replace") || (p.Loop != nil && name == p.Loop.System && rule.Execution == "change") {
+			continue
+		}
+		return fmt.Errorf("系统 %s 当前为 %s，禁止执行", name, sys.State)
+	}
+	return nil
+}

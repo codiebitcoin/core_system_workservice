@@ -24,7 +24,7 @@ function ctxOf(tag) {
   ];
   const events = [
     { id: tag + '-ev-appr', type: 'ApprovalNeeded', involved: 'Goal/global/n', scope: 'svc-a' },
-    { id: tag + '-ev-doc', type: 'DocApplied', involved: 'Goal/global/n' }, // 归档行=不在账
+    { id: tag + '-ev-doc', type: 'SystemChannel', involved: 'Goal/global/n' }, // 归档行=不在账
   ];
   const store = {
     drafts: () => drafts,

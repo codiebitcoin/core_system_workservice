@@ -134,7 +134,7 @@ test('wfRunNodesHtml：未到达节点不挂 Task 会话', () => {
   assert.equal((html.match(/data-go="session\/session-real"/g) || []).length, 1, '只有当前/已到节点挂会话深链')
 })
 
-test('workflowStudioHtml & buildWorkflowYaml：执行单元三型、节点可加删、双入口 DocApplied、自动审批、BugDoc 收尾可增删、OpenAIProvider 点击即配（2026-11-27 用户裁决）', () => {
+test('workflowStudioHtml & buildWorkflowYaml：执行单元三型、节点可加删、不允许 SystemChannel 直接切入、自动审批、BugDoc 收尾可增删、OpenAIProvider 点击即配（2026-11-27 用户裁决）', () => {
   const cfg = defaultLoopSpec('core-system-developer-loop', {})
   assert.equal(cfg.enabled, false, '出厂默认不自动启动')
   assert.equal(cfg.immutableNodes, false, '节点拓扑可加删（我要加节点/去掉验收节点）')
@@ -147,13 +147,13 @@ test('workflowStudioHtml & buildWorkflowYaml：执行单元三型、节点可加
   assert.equal(byName['verify'].unit, 'service', '验收=developer-system 的 Agent 验收 session')
   assert.equal(byName['verify'].op, 'acceptance')
   assert.equal(byName['deploy-system'].unit, 'service')
-  assert.equal(byName['report-archive'].unit, 'agent', 'Report 也是 agent')
-  assert.ok(byName['report-archive'].tools.length, 'Report 随身工具')
+  assert.equal(byName['report-archive'], undefined, '报告已随各节点写入，默认模板不再集中归档')
+  assert.ok(cfg.transitions.some(edge => edge.from === 'Deploying' && edge.to === 'Reporting'))
   assert.ok(byName['developer-system'].contextPassing.previousRound, 'service 节点传上一轮详细上下文')
   assert.ok(byName['doc-apply'].refDocs.length && byName['doc-apply'].refTags.length, 'agent 节点 ref 文档/ref tag 配置')
   const yaml = buildWorkflowYaml(cfg, 'global')
   assert.match(yaml, /name: core-system-developer-loop/)
-  assert.match(yaml, /on: "entry:DocApplied", to: Planning/)
+  assert.doesNotMatch(yaml, /SystemChannel/)
   assert.match(yaml, /bugDocPolicy: invalidate/)
   assert.match(yaml, /provider: openai-default/)
   assert.match(yaml, /unit: service/, 'YAML 含 service 执行单元')
@@ -171,12 +171,12 @@ test('workflowStudioHtml & buildWorkflowYaml：执行单元三型、节点可加
   // 相位链图（多起点/条件分叉边/侧轨虚线）
   assert.match(html, /wf-graph/, '相位链=图渲染')
   assert.match(html, /wf-graph-elabel/, '条件分叉边带 on 形态标签')
-  assert.match(html, /entry:DocApplied/, '入口条件边标签')
+  assert.doesNotMatch(html, /entry:SystemChannel/, '入口条件边标签')
   assert.match(html, /worth_fixing/, 'LLM 判断分支标签')
   assert.match(html, /retry-develop/, '验收打回分支标签')
   assert.match(html, /data-graph-node="doc-apply"/, '图节点盒=弹窗编辑锚')
   assert.match(html, /入口1/, '多起点：入口 1 徽章')
-  assert.match(html, /入口2/, '多起点：入口 2 徽章')
+  assert.doesNotMatch(html, /入口2/, '模板只有常规入口')
   assert.ok(!/data-graph-node="Analyzing"/.test(html.replace(/data-graph-node="log-event"/, '')), '相位词汇不作重复侧轨节点（图键=相位，节点=对象名）')
 })
 

@@ -703,7 +703,7 @@ export function detailBodyHtml(e, runs, approvalRoute) {
   });
   return '<div class="ev-head">' + esc(String(ev.type || tr('未命名事件'))) + ' ' + levelChip(ev) + ' ' + linksHtml(ev, approvalRoute) + '</div>' +
     evidence + cards +
-    (ev.type === 'DocApplied' ? '<div data-ev-doc-change></div>' : '') +
+    (ev.type === 'SystemChannel' && ev.ref?.startsWith('DocApply/') ? '<p><a href="#/obj/' + ev.ref.split('/').map(encodeURIComponent).join('/') + '">' + esc(ev.ref) + '</a></p><div data-ev-doc-change></div>' : '') +
     (rows.length ? kv(rows) : '') +
     (ev.involved ? '<div class="ev-involved">' + involvedHtml(ev, incident) + '</div>' : '') +
     triggeredHtml(ev, runs) +

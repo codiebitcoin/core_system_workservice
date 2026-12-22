@@ -271,6 +271,10 @@ func (r *SQLiteRepo) applyDelete(req *writeReq) (int64, error) {
 	if terr != nil {
 		return 0, fmt.Errorf("repository: docs DB 事务: %w", terr)
 	}
+	if err := guardReferences(tx, d.kind, d.scope, d.name); err != nil {
+		_ = tx.Rollback()
+		return 0, err
+	}
 	err := tx.QueryRow(`SELECT content, resource_version FROM doc WHERE kind=? AND scope=? AND name=?`,
 		d.kind, d.scope, d.name).Scan(&storedCanon, &storedRV)
 	if errors.Is(err, sql.ErrNoRows) {

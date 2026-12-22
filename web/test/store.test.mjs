@@ -18,7 +18,7 @@ const SNAP = {
     ],
     Rule: [{ name: 'rule_ux', scope: 'core_design', resourceVersion: 2 }],
   },
-  events: [{ id: 'e1', type: 'DocApplied', level: 'info' }],
+  events: [{ id: 'e1', type: 'SystemChannel', level: 'info' }],
   drafts: [{ kind: 'Goal', scope: 'global', name: 'north-star', fieldManager: 'console:web' }],
   tasks: { tasks: [{ name: 'build', scope: 'global', status: { phase: 'running' } }] },
 };

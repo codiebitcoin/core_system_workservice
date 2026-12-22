@@ -218,7 +218,7 @@ func TestShardThresholdInvalidation(t *testing.T) {
 		t.Fatalf("高相关分片应标 stale（Relevance≥75）：%+v", sh2)
 	}
 	if sh2.Reason == "" {
-		t.Fatal("stale 应携失效原因（DocApplied 溯源）")
+		t.Fatal("stale 应携失效原因（SystemChannel 溯源）")
 	}
 	// stale 分片下次访问重建（失效与重建解耦）。
 	sh3 := c.Get("mech", "cache")
@@ -374,7 +374,7 @@ func TestRemoveInvalidatesFindAndShards(t *testing.T) {
 	}
 }
 
-// G-18 事件跟随删除形态（Start 生产流）：DocApplied 事件×源侧已删（Get 失败）→
+// G-18 事件跟随删除形态（Start 生产流）：SystemChannel 事件×源侧已删（Get 失败）→
 // 摘 chunk + 分片失效——删除面与更新面同一条事件主干零旁路。
 func TestStartEventRemovalInvalidates(t *testing.T) {
 	src := &fakeSrc{objs: []*repository.Object{
@@ -392,8 +392,8 @@ func TestStartEventRemovalInvalidates(t *testing.T) {
 	time.Sleep(50 * time.Millisecond) // Start 订阅就绪（订阅在 goroutine 启动即注册）
 	// 删除：源移除 + 删除形态事件（involved=kind/scope/name 三段）。
 	src.remove("Rule", "core_system", "cache-doc")
-	if err := bus.Publish(&eventbus.Event{Type: "DocApplied", Involved: "Rule/core_system/cache-doc"}); err != nil {
-		t.Fatalf("DocApplied 发布失败: %v", err)
+	if err := bus.Publish(&eventbus.Event{Type: "SystemChannel", Involved: "Rule/core_system/cache-doc"}); err != nil {
+		t.Fatalf("SystemChannel 发布失败: %v", err)
 	}
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {

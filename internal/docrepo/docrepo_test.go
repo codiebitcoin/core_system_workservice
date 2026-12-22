@@ -1,6 +1,6 @@
 // docrepo_test.go —— 设计文档受限文件面单测（能力 A）：
 // 白名单闸/HEAD 读面/R-PUB-1 lint 收编/乐观锁 409/幂等 noop/工作树脏拒绝/git commit 落地+
-// DocApplied 同源+审计行/权限准入/dry-run 零副作用。判据锚：任务书机读判据的 Go 测试核。
+// SystemChannel 同源+审计行/权限准入/dry-run 零副作用。判据锚：任务书机读判据的 Go 测试核。
 package docrepo
 
 import (
@@ -232,10 +232,10 @@ func TestApplyLifecycle(t *testing.T) {
 	if res.Action != "create" || res.Commit == nil || res.Sha == "" {
 		t.Fatalf("create 结果投影错: %+v", res)
 	}
-	if len(bus.events) != 1 || bus.events[0].Type != "DocApplied" ||
+	if len(bus.events) != 1 || bus.events[0].Type != "SystemChannel" ||
 		bus.events[0].Involved != "DesignDoc/core_design/concepts/probe.md" ||
 		!strings.HasPrefix(bus.events[0].DedupKey, "apply:DesignDoc/core_design/concepts/probe.md:") {
-		t.Fatalf("DocApplied 同源判据不达: %+v", bus.events)
+		t.Fatalf("SystemChannel 同源判据不达: %+v", bus.events)
 	}
 	if len(ops.rows) != 1 || ops.rows[0].Result != "ok" || ops.rows[0].Obj != "DesignDoc/core_design/concepts/probe.md" {
 		t.Fatalf("ok 审计行不达: %+v", ops.rows)

@@ -7,7 +7,7 @@
 //
 //	doc ──metadata.refs──▶ ref(id 唯一)
 //	ref ──byID──▶ docs / applies / events / runs   （issue↔doc↔workflow 双向追溯）
-//	apply ──(kind,scope,name,rv,ts)──▶ apply_log 行 + doc_history 对应 rev（DocApplied 下钻）
+//	apply ──(kind,scope,name,rv,ts)──▶ apply_log 行 + doc_history 对应 rev（SystemChannel 下钻）
 //
 // 诚实空态：无法解析出规范类型的散装文本不编造 gh issue URL，落 builtin:ref 或干脆缺席；
 // id 由既有字段确定性派生（gh URL→gh:owner/repo#num，对象→core:kind/scope/name，
@@ -564,7 +564,7 @@ func (ix *W7RefIndex) Payload() map[string]any {
 	return map[string]any{"count": len(refs), "refs": refs, "docs": docRows}
 }
 
-// w7refApplyDetail DocApplied 下钻：apply_log 单行（obj/rv/result/fieldManager/policy_decisions/
+// w7refApplyDetail SystemChannel 下钻：apply_log 单行（obj/rv/result/fieldManager/policy_decisions/
 // reason_ref/ts/subject）+ doc_history 对应 rev 行（sqlite 后端装配时）。
 func w7refApplyDetail(applyLog ApplyLogFace, docHistory DocHistoryFace, kind, scope, name, ts string, rv int64) (map[string]any, bool, error) {
 	if applyLog == nil {

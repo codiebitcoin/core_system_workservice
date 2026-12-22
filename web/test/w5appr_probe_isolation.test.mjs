@@ -91,7 +91,7 @@ function fakeDom() {
 function fakeEl() {
   return {
     innerHTML: '', isConnected: true,
-    querySelector: () => null, querySelectorAll: () => [],
+    querySelector: sel => sel.startsWith('[data-apverdict=') ? document.querySelector(sel) : null, querySelectorAll: () => [],
     addEventListener() {}, getAttribute: () => null,
   };
 }
@@ -223,7 +223,7 @@ test('w5appr ⑦：判决结构化来源→隔离+字段证据；正文-only 探
   const dom = fakeDom();
   try {
     const store = liveStore([], [
-      { workflow: 'gh-issue-trigger', run: 262, status: 'suspended', involved: 'Workflow/global/gh-issue-trigger' },
+      { workflow: 'gh-issue-trigger', run: 262, status: 'suspended', phase: 'AwaitingApproval', suspendWhy: 'approval', involved: 'Workflow/global/gh-issue-trigger' },
     ]);
     const ctx = ctxOf(store);
     ctx.api.object = async (kind) => kind === 'DocumentDiff'
@@ -238,7 +238,7 @@ test('w5appr ⑦：判决结构化来源→隔离+字段证据；正文-only 探
 
     // 正文-only 探针字样（真实判决引用做核对）→不隔离，判决正文显示+提示徽章。
     const store2 = liveStore([], [
-      { workflow: 'gh-issue-trigger', run: 263, status: 'suspended', involved: 'Workflow/global/gh-issue-trigger' },
+      { workflow: 'gh-issue-trigger', run: 263, status: 'suspended', phase: 'AwaitingApproval', suspendWhy: 'approval', involved: 'Workflow/global/gh-issue-trigger' },
     ]);
     const ctx2 = ctxOf(store2);
     ctx2.api.object = async (kind) => kind === 'DocumentDiff'

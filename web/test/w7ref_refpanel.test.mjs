@@ -1,7 +1,7 @@
 /* w7ref_refpanel.test.mjs —— #101 结构化 ref 关联面前端验收：
  * ①type 规范化与 id 唯一（散装形态不混进 type、裸 issue 不编造 URL）；
  * ②frontmatter+yaml 投影的六字段；③issue↔doc↔workflow 双向 chip；
- * ④DocApplied 锚可点且下钻组合 apply_log 六列 + doc_history rev。 */
+ * ④SystemChannel 锚可点且下钻组合 apply_log 六列 + doc_history rev。 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -42,8 +42,8 @@ const HISTORY = [
   { ts: '2026-11-29T06:02:00Z', rv: 2, result: 'ok', fieldManager: 'console:editor', subject: 'u=tester', reasonRef: 'issue:102' },
 ];
 const EVENTS = [
-  { type: 'DocApplied', eventId: 'ev-101', ts: '2026-11-29T06:01:00Z', involved: 'Task/self-recursive-core/concept-visibility-20261126', dedupKey: 'apply:Task/self-recursive-core/concept-visibility-20261126:3' },
-  { type: 'DocApplied', eventId: 'ev-other', ts: '2026-11-29T06:03:00Z', involved: 'Task/global/other', dedupKey: 'apply:Task/global/other:1' },
+  { type: 'SystemChannel', eventId: 'ev-101', ts: '2026-11-29T06:01:00Z', involved: 'Task/self-recursive-core/concept-visibility-20261126', dedupKey: 'apply:Task/self-recursive-core/concept-visibility-20261126:3' },
+  { type: 'SystemChannel', eventId: 'ev-other', ts: '2026-11-29T06:03:00Z', involved: 'Task/global/other', dedupKey: 'apply:Task/global/other:1' },
   { type: 'TaskStateChanged', eventId: 'ev-9', ts: '2026-11-29T06:04:00Z', involved: 'Task/self-recursive-core/concept-visibility-20261126', dedupKey: ISSUE_URL },
 ];
 const RUNS = [{ workflow: 'gh-issue-trigger', run: 7, phase: 'Planning', status: 'running', involved: 'Task/self-recursive-core/concept-visibility-20261126' }];
@@ -111,13 +111,13 @@ test('双向 chip：外链浏览器打开、coreRef 内部路由、run 行可见
   assert.match(refChipHtml({ type: 'gh.issue', id: 'gh.issue:9', summary: '无地址' }), /无地址/);
 });
 
-test('DocApplied 锚只取本对象的真实事件，rv 来自 dedupKey', () => {
+test('SystemChannel 锚只取本对象的真实事件，rv 来自 dedupKey', () => {
   const rows = docAppliedRowsOf(EVENTS, REF);
   assert.equal(rows.length, 1);
   assert.equal(rows[0].eventId, 'ev-101');
   assert.equal(rows[0].rv, 3);
   const html = refPanelHtml(refRowsOf(CONTENT, HISTORY, EVENTS), REF, HISTORY, EVENTS, RUNS);
-  assert.match(html, /文档修改（DocApplied）下钻/);
+  assert.match(html, /文档修改（SystemChannel）下钻/);
   assert.match(html, /data-w7ref-apply="0"/);
   assert.match(html, /看这次 apply/);
 });
@@ -143,6 +143,6 @@ test('工作台挂点在场：ref 面板槽与现读接线存在（不改 api.js
   const src = readFileSync(new URL('../src/screens/objects.js', import.meta.url), 'utf8');
   assert.match(src, /data-obj-refs/, '对象页必须挂 ref 面板槽');
   assert.match(src, /hydrateRefPanel\(el, ctx, ref\)/, '面板必须现读 history/doc-history');
-  assert.match(src, /v1\/refs\/apply/, 'DocApplied 锚必须尝试新下钻读面（缺席时回退既有 history）');
+  assert.match(src, /v1\/refs\/apply/, 'SystemChannel 锚必须尝试新下钻读面（缺席时回退既有 history）');
   assert.match(src, /v1\/history\//, '既有 /v1/history 仍为回退读面');
 });

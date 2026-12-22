@@ -32,7 +32,7 @@ export function proposalDupBarHtml(groups) {
     const fpTail = String(g.fingerprint || '').slice(-8);
     const approveBtn = sessionReadonly() ? '' :
       '<button class="btn btn-secondary sm" data-ap-dup-approve="' + esc(members) + '" title="' +
-      esc(tr('同类批准一次：对首个成员走 Apply console:approve（同内容重复入库幂等无害），其余同类标记已批收敛')) + '">' +
+      esc(tr('批准第一条提案，其余相同提案同时标记为已批准')) + '">' +
       esc(tr('同类批准（一次）')) + '</button> ';
     const rejectBtn = sessionReadonly() ? '' :
       '<button class="btn btn-ghost btn-danger sm" data-ap-dup-reject="' + esc(members) + '" title="' +
@@ -79,7 +79,7 @@ export async function proposalDupDecision(ctx, memberKeys, grant) {
     const confirmed = await confirmModal({
       title: isApprove ? tr('同类批准（一次）') : tr('同类驳回（一次）'),
       body: esc((isApprove
-        ? tr('确认对首个同类提案批准（Apply console:approve——同内容重复入库幂等无害）？其余同类将标记已批收敛，不再逐条占卡。')
+        ? tr('确认批准第一条提案吗？相同内容只保存一次，其余同类提案将标记为已批准。')
         : tr('确认对首个同类提案驳回（Apply console:reject）？其余同类将标记已批收敛，不再逐条占卡。')) +
         ' <b class="mono">' + esc(String(head.it.proposal.name || '')) + '</b>'),
       confirmText: isApprove ? tr('批准') : tr('驳回'),

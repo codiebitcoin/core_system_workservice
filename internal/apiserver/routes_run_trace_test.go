@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -150,7 +151,7 @@ func TestRunTraceEndpointFullLinkageAndHistoryNote(t *testing.T) {
 		t.Fatalf("historyRowsPayload 必须投影 note 与 actor: %+v", hist)
 	}
 
-	// 3. GET /v1/workflows 包含默认关闭的 runtime-artifact-cleanup。
+	// Cleanup is a runtime policy. Only advertise the optional workflow if the catalog ships it.
 	wfResp, err := http.Get(ts.URL + "/v1/workflows")
 	if err != nil {
 		t.Fatal(err)
@@ -176,8 +177,12 @@ func TestRunTraceEndpointFullLinkageAndHistoryNote(t *testing.T) {
 			}
 		}
 	}
-	if !foundCleanup {
-		t.Fatal("GET /v1/workflows 缺少内置清理工作流 runtime-artifact-cleanup")
+	expectedCleanup := !sch.FactoryWorkflowCatalog() || slices.Contains(sch.BuiltinWorkflows(), workflow.BuiltinWorkflowCleanup)
+	if foundCleanup != expectedCleanup {
+		t.Fatalf("cleanup definition present=%t, catalog requires=%t", foundCleanup, expectedCleanup)
+	}
+	if len(wfBody.Workflows) == 0 {
+		t.Fatal("missing factory workflow catalog")
 	}
 }
 
@@ -194,8 +199,8 @@ func TestRunTraceEventsRetainTriggerAndPageByRun(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	seed(opslog.EventLog{Ts: at, EventID: "trigger", Type: "DocApplied"})
-	seed(opslog.EventLog{Ts: at.Add(time.Second), EventID: "different-run", Run: 99, Type: "DocApplied"})
+	seed(opslog.EventLog{Ts: at, EventID: "trigger", Type: "SystemChannel"})
+	seed(opslog.EventLog{Ts: at.Add(time.Second), EventID: "different-run", Run: 99, Type: "SystemChannel"})
 	for i := range opslog.MaxEventLimit + 1 {
 		seed(opslog.EventLog{Ts: at.Add(time.Duration(i+2) * time.Second), EventID: fmt.Sprintf("signal-%d", i),
 			Run: 42, Type: workflow.SignalAgentCLIDone, DedupKey: fmt.Sprintf("agent-cli:42:execute:%d", i)})

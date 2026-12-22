@@ -19,7 +19,7 @@ setLocale('zh') // 断言中文形态（词典缺译回退键本身，形态恒�
 const TIMER_WF = { name: 'nightly-loop', spec: { triggers: { timer: { cron: '0 3 * * *' } } } }
 const EVENT_WF = {
   name: 'doc-loop',
-  spec: { triggers: { events: { types: ['DocApplied', 'BugReport'], minLevel: 'info' } } },
+  spec: { triggers: { events: { types: ['SystemChannel', 'BugReport'], minLevel: 'info' } } },
 }
 
 function withFetchCapture(respond) {
@@ -35,7 +35,7 @@ function withFetchCapture(respond) {
 test('触发源判读：timer/无事件=直触型；声明事件类型=事件型（与 wfTriggerSummary 同源）', () => {
   assert.equal(wfHasEventTriggers(TIMER_WF), false)
   assert.equal(wfHasEventTriggers(EVENT_WF), true)
-  assert.deepEqual(wfEventTypesOf(EVENT_WF), ['DocApplied', 'BugReport'])
+  assert.deepEqual(wfEventTypesOf(EVENT_WF), ['SystemChannel', 'BugReport'])
   assert.deepEqual(wfEventTypesOf(null), [])
 })
 
@@ -64,21 +64,21 @@ test('事件 workflow → 面板列出声明事件类型；提交载荷只带非
   const html = wfManualRunBtnHtml(EVENT_WF)
   assert.match(html, /data-wf-manual-run-event="1"/, '事件型标记在册')
   const panel = manualRunPanelHtml(EVENT_WF)
-  assert.match(panel, /value="DocApplied"/, '声明事件类型 1 在面板')
+  assert.match(panel, /value="SystemChannel"/, '声明事件类型 1 在面板')
   assert.match(panel, /value="BugReport"/, '声明事件类型 2 在面板')
   assert.match(panel, /data-wf-manual-involved/, 'involved 输入在册')
   assert.match(panel, /data-wf-manual-level/, 'level 选择在册')
   assert.match(panel, /data-wf-manual-dedup/, 'dedupKey 输入在册')
-  assert.deepEqual(wfManualRunPayloadOf({ eventType: 'DocApplied', involved: 'Doc/global/a.md', level: '', dedupKey: '' }),
-    { eventType: 'DocApplied', involved: 'Doc/global/a.md' }, '空键不出（后端接受 {}）')
+  assert.deepEqual(wfManualRunPayloadOf({ eventType: 'SystemChannel', involved: 'Doc/global/a.md', level: '', dedupKey: '' }),
+    { eventType: 'SystemChannel', involved: 'Doc/global/a.md' }, '空键不出（后端接受 {}）')
   const fc = withFetchCapture((_i, _u, opts) => ({
     ok: true, status: 200, text: async () => JSON.stringify({ accepted: true, run: 7 }),
   }))
   try {
     const api = createApi()
-    await api.triggerWorkflow('doc-loop', wfManualRunPayloadOf({ eventType: 'DocApplied', involved: 'Doc/global/a.md', level: 'warn', dedupKey: 'k1' }))
+    await api.triggerWorkflow('doc-loop', wfManualRunPayloadOf({ eventType: 'SystemChannel', involved: 'Doc/global/a.md', level: 'warn', dedupKey: 'k1' }))
     assert.equal(fc.seen[0].url, '/v1/workflows/doc-loop/runs')
-    assert.deepEqual(JSON.parse(fc.seen[0].opts.body), { eventType: 'DocApplied', involved: 'Doc/global/a.md', level: 'warn', dedupKey: 'k1' })
+    assert.deepEqual(JSON.parse(fc.seen[0].opts.body), { eventType: 'SystemChannel', involved: 'Doc/global/a.md', level: 'warn', dedupKey: 'k1' })
   } finally { fc.restore() }
 })
 

@@ -57,7 +57,11 @@ test('#108 ①边型四型：judge 分叉两色、loop 回退、advance 素色�
   assert.equal(kinds.advance, 5, '正向 advance 边 5 条：' + JSON.stringify(kinds));
   assert.equal(kinds.judge, 3, '判断 judge 边 3 条（worth_fixing/ignore/ApprovalGranted——同端点 advance 被条件边取代不重复画）');
   assert.equal(kinds.loop, 1, 'retry-develop 回退边恰一条（loop 型；图例线样无 data-graph-edge 不混计）');
-  assert.equal(kinds.entry, 1, 'entry:DocApplied 入口边独立成 entry 型');
+  assert.equal(kinds.entry ?? 0, 0, '默认研发流程没有绕过变更计划的入口边');
+  const withEntry = wfGraphHtml(DEV.phases, [
+    ...DEV.transitions, { from: 'Idle', on: 'entry:sub:plan-item', to: 'Planning' },
+  ]);
+  assert.equal((withEntry.match(/class="wf-graph-edge wf-edge-entry" data-graph-edge="entry"/g) || []).length, 1, '显式声明的子流程入口单独绘制');
   assert.ok(!html.includes('wf-graph-branch'), '旧 branch 单型类退役（分型后不复用）');
 });
 

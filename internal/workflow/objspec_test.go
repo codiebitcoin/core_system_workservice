@@ -15,11 +15,11 @@ metadata: {name: document-review, scope: global}
 spec:
   phases:
     - {name: start, phase: Idle, unit: gate}
-    - {name: plan, phase: Planning, unit: gate, entryEvents: [DocApplied]}
+    - {name: plan, phase: Planning, unit: gate, entryEvents: [PlanRequested]}
     - {name: report, phase: Reporting, unit: gate}
   entryPoints:
-    - {node: plan, events: [DocApplied], docTypes: [WorkflowDesign]}
-    - {node: report, events: [DocApplied], docTypes: [VerifyDoc]}
+    - {node: plan, events: [PlanRequested], docTypes: [WorkflowDesign]}
+    - {node: report, events: [PlanRequested], docTypes: [VerifyDoc]}
   transitions:
     - {from: Idle, on: advance, to: Planning}
 `
@@ -33,7 +33,7 @@ spec:
 		{"WorkflowDesign/global/sample", "Planning"},
 		{"VerifyDoc/global/sample", "Reporting"},
 	} {
-		out := runs.StartRunOutcome(TriggerRecord{Type: "DocApplied", Involved: tc.involved, Route: "workflows/document-review"}, binding)
+		out := runs.StartRunOutcome(TriggerRecord{Type: "PlanRequested", Involved: tc.involved, Route: "workflows/document-review"}, binding)
 		if tc.phase == "" {
 			if out.Accepted || out.Reason != StartReasonEntryFiltered {
 				t.Fatalf("entry should filter %s before creating a run: %+v", tc.involved, out)
@@ -45,7 +45,7 @@ spec:
 		}
 		state := runs.State()
 		run := state.Runs[len(state.Runs)-1]
-		if len(run.History) == 0 || run.History[0].On != "entry:DocApplied" || run.History[0].To != tc.phase {
+		if len(run.History) == 0 || run.History[0].On != "entry:PlanRequested" || run.History[0].To != tc.phase {
 			t.Fatalf("entry phase for %s should be %s: %+v", tc.involved, tc.phase, run.History)
 		}
 	}
@@ -171,7 +171,7 @@ func TestObjectRunTransitionsProjected(t *testing.T) {
 	}}
 	runs := NewRunLog(&RunOptions{Specs: ds})
 	runs.StartRun(TriggerRecord{
-		Seq: 7, EventID: "ev-obj", Type: "DocApplied", DedupKey: "apply:x:7",
+		Seq: 7, EventID: "ev-obj", Type: "PlanRequested", DedupKey: "apply:x:7",
 		ReceivedAt: time.Now(), Route: "workflows/obj-probe-wf", Owner: "probe",
 	}, ExecutorBinding{Executor: ExecWorkflow, Target: "obj-probe-wf"})
 	r := runs.State().Runs[0]
@@ -205,7 +205,7 @@ func TestObjectRunTransitionsMiss(t *testing.T) {
 	} {
 		runs := NewRunLog(tc.opts)
 		runs.StartRun(TriggerRecord{
-			Seq: 1, EventID: "ev", Type: "DocApplied", DedupKey: "k",
+			Seq: 1, EventID: "ev", Type: "PlanRequested", DedupKey: "k",
 			ReceivedAt: time.Now(), Route: "workflows/nowhere", Owner: "probe",
 		}, ExecutorBinding{Executor: ExecWorkflow, Target: "nowhere"})
 		r := runs.State().Runs[0]
@@ -229,7 +229,7 @@ func TestObjectRunAdvanceStillZero(t *testing.T) {
 	}}
 	runs := NewRunLog(&RunOptions{Specs: ds})
 	runs.StartRun(TriggerRecord{
-		Seq: 1, EventID: "ev", Type: "DocApplied", DedupKey: "k",
+		Seq: 1, EventID: "ev", Type: "PlanRequested", DedupKey: "k",
 		ReceivedAt: time.Now(), Route: "workflows/obj-probe-wf", Owner: "probe",
 	}, ExecutorBinding{Executor: ExecWorkflow, Target: "obj-probe-wf"})
 	n := runs.Advance()
@@ -258,7 +258,7 @@ func TestObjectRunJudgmentWired(t *testing.T) {
 	}}
 	runs := NewRunLog(&RunOptions{Specs: ds})
 	runs.StartRun(TriggerRecord{
-		Seq: 1, EventID: "ev-wired", Type: "DocApplied", DedupKey: "apply:x:1",
+		Seq: 1, EventID: "ev-wired", Type: "PlanRequested", DedupKey: "apply:x:1",
 		ReceivedAt: time.Now(), Route: "workflows/obj-wired-wf", Owner: "probe",
 	}, ExecutorBinding{Executor: ExecWorkflow, Target: "obj-wired-wf"})
 	snap := func() RunRecord { return runs.State().Runs[0] }
@@ -307,7 +307,7 @@ func TestObjectRunJudgmentWired(t *testing.T) {
 
 	// 驳回终态：第二条 run 审批提升（running 态落闸锚）后 ApprovalRejected → 终点锚 Failed。
 	runs.StartRun(TriggerRecord{
-		Seq: 2, EventID: "ev-wired2", Type: "DocApplied", DedupKey: "apply:x:2",
+		Seq: 2, EventID: "ev-wired2", Type: "PlanRequested", DedupKey: "apply:x:2",
 		ReceivedAt: time.Now(), Route: "workflows/obj-wired-wf", Owner: "probe",
 	}, ExecutorBinding{Executor: ExecWorkflow, Target: "obj-wired-wf"})
 	runs.ResumeSignal(TriggerRecord{Type: SignalSuspend, Involved: "Workflow/global/obj-wired-wf", ReceivedAt: time.Now()})
@@ -338,7 +338,7 @@ func TestObjectRunPhasesNoTable(t *testing.T) {
 	}}
 	runs := NewRunLog(&RunOptions{Specs: ds})
 	runs.StartRun(TriggerRecord{
-		Seq: 1, EventID: "ev", Type: "DocApplied", DedupKey: "k",
+		Seq: 1, EventID: "ev", Type: "PlanRequested", DedupKey: "k",
 		ReceivedAt: time.Now(), Route: "workflows/phases-only", Owner: "probe",
 	}, ExecutorBinding{Executor: ExecWorkflow, Target: "phases-only"})
 	r := runs.State().Runs[0]
@@ -354,10 +354,10 @@ func TestObjectRunPhasesNoTable(t *testing.T) {
 }
 
 // TestCoreSystemDeveloperLoopMultiEntryAndInterpreter 验证「Workflow+Scheme 为声明层、代码为通用解释器」：
-//  1. core-system-developer-loop 富节点声明、多节点触发入口（entryPoints / entry:DocApplied）、
+//  1. core-system-developer-loop 富节点声明、多节点触发入口（entryPoints / entry:PlanRequested）、
 //     agent 自动判断审批（approval.mode=agent）、收尾 postActions（bugDocPolicy=invalidate|delete|keep）投影；
 //  2. 入口 1（BugReport）从 Idle→Analyzing 启动，经 agent 自动审批不挂起直通 Planning；
-//  3. 入口 2（DocApplied）直接从 Planning（doc-apply 节点）切入并推进至 Executing（developer-system）。
+//  3. 入口 2（PlanRequested）直接从 Planning（doc-apply 节点）切入并推进至 Executing（developer-system）。
 func TestCoreSystemDeveloperLoopMultiEntryAndInterpreter(t *testing.T) {
 	if !IsBuiltin("core-system-developer-loop") {
 		t.Fatal("core-system-developer-loop 应注册为 builtin")
@@ -366,15 +366,20 @@ func TestCoreSystemDeveloperLoopMultiEntryAndInterpreter(t *testing.T) {
 kind: Workflow
 metadata: {name: core-system-developer-loop, scope: global}
 spec:
+  immutableNodes: false
   enabled: true
+  transitions:
+    - {from: Idle, on: advance, to: Analyzing}
+    - {from: Analyzing, on: advance, to: AwaitingApproval}
+    - {from: Planning, on: advance, to: Executing}
   approval: {mode: agent, autoCriteria: "单测全绿且无高危变更自动放行"}
   entryPoints:
-    - {node: doc-apply, phase: Planning, enabled: true, events: [DocApplied]}
+    - {node: doc-apply, phase: Planning, enabled: true, events: [PlanRequested]}
   phases:
     - {name: log-event,        phase: Idle,             title: "1. 监听日志与 Event", unit: connectops}
     - {name: agent-judge,      phase: Analyzing,        title: "2. Agent 判断",      unit: agent}
     - {name: approval-gate,    phase: AwaitingApproval, title: "3. 审批/自动审批",    unit: gate}
-    - {name: doc-apply,        phase: Planning,         title: "4. Doc Apply",       unit: session, entryEvents: [DocApplied]}
+    - {name: doc-apply,        phase: Planning,         title: "4. Doc Apply",       unit: session, entryEvents: [PlanRequested]}
     - {name: developer-system, phase: Executing,        title: "5. developer-system", unit: agent}
     - {name: verify,           phase: Verifying,        title: "6. 验收",            unit: connectops}
     - {name: deploy-system,    phase: Deploying,        title: "7. deploy-system",   unit: connectops}
@@ -417,17 +422,17 @@ spec:
 		t.Fatalf("approval.mode=agent 落闸锚应自动通过保持 running: %+v", r1)
 	}
 
-	// 入口 2：DocApplied → 直接切入 Planning (节点 4 doc-apply) 并推进至 Executing (节点 5 developer-system)
+	// 入口 2：PlanRequested → 直接切入 Planning (节点 4 doc-apply) 并推进至 Executing (节点 5 developer-system)
 	runs.StartRun(TriggerRecord{
-		Seq: 2, EventID: "ev-doc-2", Type: "DocApplied", DedupKey: "apply:doc:2",
+		Seq: 2, EventID: "ev-doc-2", Type: "PlanRequested", DedupKey: "apply:doc:2",
 		ReceivedAt: time.Now(), Route: "workflows/core-system-developer-loop", Owner: "core",
 	}, ExecutorBinding{Executor: ExecWorkflow, Target: "core-system-developer-loop"})
 	r2 := runs.State().Runs[1]
 	if r2.Phase != string(Executing) || r2.Status != RunRunning {
-		t.Fatalf("入口 2 (DocApplied) 应从 Planning 切入并推进至 Executing: %+v", r2)
+		t.Fatalf("入口 2 (PlanRequested) 应从 Planning 切入并推进至 Executing: %+v", r2)
 	}
-	if len(r2.History) < 2 || r2.History[0].On != "entry:DocApplied" || r2.History[0].To != string(Planning) {
-		t.Fatalf("入口 2 轨迹应记录 entry:DocApplied 切入 Planning: %+v", r2.History)
+	if len(r2.History) < 2 || r2.History[0].On != "entry:PlanRequested" || r2.History[0].To != string(Planning) {
+		t.Fatalf("入口 2 轨迹应记录 entry:PlanRequested 切入 Planning: %+v", r2.History)
 	}
 }
 
@@ -499,7 +504,7 @@ spec:
     - {name: judge, phase: Analyzing, unit: nodeExecute, nodeExecute: core-development-judge}
     - {name: close, phase: Reporting, unit: gate}
   entryPoints:
-    - {node: judge, events: [DocApplied], docTypes: [DesignDoc]}
+    - {node: judge, events: [PlanRequested], docTypes: [DesignDoc]}
   transitions:
     - {from: Idle, on: advance, to: Analyzing}
     - {from: Analyzing, on: close, to: Reporting}
@@ -509,7 +514,7 @@ spec:
 	runs := NewRunLog(&RunOptions{Specs: resolver, NodeExecuteRunner: dispatched})
 	name := "core-system-developer-loop"
 	result := runs.StartRunOutcome(TriggerRecord{
-		Type: "DocApplied", Source: "manual", Route: "workflows/" + name, Involved: "DesignDoc/core/workflow/doc.md",
+		Type: "PlanRequested", Source: "manual", Route: "workflows/" + name, Involved: "DesignDoc/core/workflow/doc.md",
 	}, ExecutorBinding{Executor: ExecWorkflow, Target: name})
 	run, found := runs.RunOf(result.RunID)
 	if !result.Accepted || !found || run.Phase != "Analyzing" || run.SpecSource != SpecObject {

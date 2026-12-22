@@ -37,7 +37,7 @@ func TestDispatchAttachesApproval(t *testing.T) {
 	}
 }
 
-// 2026-12-16 异步窗口回归：判定入库先于派单受理（DocApplied→派单 11ms 差），
+// 2026-12-16 异步窗口回归：判定入库先于派单受理（SystemChannel→派单 11ms 差），
 // Attach 当场按 apply_log 重扫收敛——不再留下「已批准仍显示待批」幽灵投影。
 func TestDispatchAttachRescansJudgment(t *testing.T) {
 	log := NewApprovalLog(nil)
@@ -140,7 +140,7 @@ func TestBuildInboxClasses(t *testing.T) {
 		{Ts: now, EventID: "e1", Type: "NeedsHuman", Involved: "Proposal/global/p1"},
 		{Ts: now, EventID: "e2", Type: "Escalate", Involved: "Session/cored/s1"},
 		{Ts: now, EventID: "e3", Type: "ApprovalNeeded", Involved: "ConnectorOps/global/wf-a"},
-		{Ts: now, EventID: "e4", Type: "DocApplied", Involved: "Workflow/global/wf-a"}, // 非人注意类=零行
+		{Ts: now, EventID: "e4", Type: "SystemChannel", Involved: "Workflow/global/wf-a"}, // 非人注意类=零行
 	}
 	drafts := []InboxDraftRow{{Kind: "Workflow", Scope: "global", Name: "wf-a", FieldManager: "agent:probe", UpdatedAt: now.UTC().Format(time.RFC3339Nano)}}
 	proposals := []InboxProposalRow{
@@ -228,9 +228,9 @@ func TestBuildInboxDigestWithoutInvolved(t *testing.T) {
 func TestApprovalSpawnDeclaration(t *testing.T) {
 	approved := ApprovalRecord{Kind: DispatchKindWorkflow, Workflow: "wf-a", Scope: "global",
 		Connector: "wf-a", State: ApprovalApproved, AutoLevel: DispatchAutoLevel, RV: 2,
-		EventID: "evt-DocApplied-1", ApprovalID: "ConnectorOps/global/wf-a"}
+		EventID: "evt-SystemChannel-1", ApprovalID: "ConnectorOps/global/wf-a"}
 	d := ApprovalSpawnDeclaration(approved)
-	if !d.Declared || d.Wired || d.Target != DispatchAgent || d.RV != 2 || d.EventID != "evt-DocApplied-1" {
+	if !d.Declared || d.Wired || d.Target != DispatchAgent || d.RV != 2 || d.EventID != "evt-SystemChannel-1" {
 		t.Fatalf("approved 行声明=%+v（期望 declared=true wired=false target=apply-workflow rv=2）", d)
 	}
 	pending := approved

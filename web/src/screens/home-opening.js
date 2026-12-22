@@ -2,6 +2,10 @@ import { t as tr } from '../core/i18n.js';
 
 // One in-memory handoff. Never store chat drafts in browser storage.
 let draft;
+export function openingMessage(sid) {
+  if (sid && sid === draft?.sid) return draft.message;
+  return null;
+}
 export function takeOpeningDraft(sid) {
   if (!sid || sid !== draft?.sid) return '';
   const value = draft.value;
@@ -35,9 +39,9 @@ export function opening(ta, text) {
       box.parentElement?.classList.remove('home-initializing');
       ta.focus();
     },
-    finish(sid) {
+    finish(sid, requestId) {
       retry.delete(ta);
-      if (view) draft = { sid, value: ta.value };
+      if (view) draft = { sid, value: ta.value, message: { text, requestId: requestId || '', at: Date.now() } };
       else if (ta.value.trim() === text) ta.value = '';
     },
   };

@@ -1,6 +1,6 @@
 // Package apply 文档面唯一写路径（core_system/concepts/apply.md）：
 // scheme 准入（kind 注册 + spec 结构校验）→ 权限系统准入 → repository.Write（乐观锁/幂等，事务边界在存储串行队列）
-// → DocApplied 事件必发（noop/无差异不发，防自我唤醒）。
+// → SystemChannel 事件必发（noop/无差异不发，防自我唤醒）。
 // 设计依据：concepts/apply.md §1/§3/§6、concepts/revision.md、instance 仓 runtime/ops-log.md。
 package apply
 
@@ -68,9 +68,10 @@ type Options struct {
 
 // Result 一次 Apply 的结果。
 type Result struct {
+	ChangePlan    string
 	RV            int64             // 入库后 resourceVersion（noop=现版本；dry-run=现版本，缺席=0）
 	Action        string            // create | update | noop；dry-run 恒为 "dry-run"
-	Event         *eventbus.Event   // DocApplied 回执（noop/dry-run 无差异=nil，apply.md §3）
+	Event         *eventbus.Event   // SystemChannel 回执（noop/dry-run 无差异=nil，apply.md §3）
 	Warning       string            // 非阻断写面警告（Task 关联锚全空）——入库照常，回执携带（#144）
 	TriggerLabels map[string]string // #336 生效的结构化触发元数据标签（缺席=nil）
 	SchemeUpdated bool
@@ -187,8 +188,8 @@ func prepareTriggerMetadata(o *repository.Object, opt Options) (*repository.Obje
 }
 
 // finishWithWarning 入库收尾 + 非阻断写面警告（Apply / ApplyDraft 同一口径）。
-func (e *Engine) finishWithWarning(objKey string, rv int64, action string, o *repository.Object, triggerLabels map[string]string, schemeUpdated bool) (*Result, error) {
-	res, err := e.finish(objKey, rv, action, o.Content)
+func (e *Engine) finishWithWarning(ctx context.Context, objKey string, rv int64, action string, o *repository.Object, triggerLabels map[string]string, schemeUpdated bool) (*Result, error) {
+	res, err := e.finish(objKey, rv, action, o.Content, ctx.Value(changePlanKey{}) != nil)
 	if err != nil {
 		return nil, err
 	}
@@ -200,6 +201,9 @@ func (e *Engine) finishWithWarning(objKey string, rv int64, action string, o *re
 
 // Apply 执行写路径三步闸门。幂等：同内容重入 no-op，不产生提交、不发事件。
 func (e *Engine) Apply(ctx context.Context, o *repository.Object, opt Options) (*Result, error) {
+	if o != nil && o.Kind == "ChangePlan" {
+		return nil, fmt.Errorf("ChangePlan 由内置变更引擎维护")
+	}
 	if opt.FieldManager == "" {
 		return nil, ErrNoFieldManager
 	}
@@ -217,6 +221,9 @@ func (e *Engine) Apply(ctx context.Context, o *repository.Object, opt Options) (
 		return nil, err
 	}
 
+	if err := e.protectSystem(ctx, o); err != nil {
+		return nil, err
+	}
 	if err := e.admit(ctx, objKey, o, opt); err != nil {
 		return nil, err
 	}
@@ -240,12 +247,13 @@ func (e *Engine) Apply(ctx context.Context, o *repository.Object, opt Options) (
 		// conflict 审计行由 repository 落（它持有现库版本）；其余错误透传。
 		return nil, err
 	}
-	res, ferr := e.finishWithWarning(objKey, rv, action, o, trigLabels, e.refreshScheme(ctx, o, action))
+	res, ferr := e.finishWithWarning(ctx, objKey, rv, action, o, trigLabels, e.refreshScheme(ctx, o, action))
 	if ferr != nil {
 		return nil, ferr
 	}
 	// ⑤ 入库后自动 validate（2026-12-17 用户令——autovalidate.go）：有 validate 定义的 kind
 	// 默认一跑内置 validate 工具，报告落 Proposal（chat/agent session 同路径；失败不阻断原对象）。
+
 	e.AutoValidateAfterApply(ctx, o, rv, action, opt)
 	// ⑥ 人机协同透传（human-collab.md §3 规则 1——一事实一事件一通知）：AgentAuthReq 提交
 	// 自产 ApprovalNeeded（source=authreq，dedup=authreq:<obj>——声明面 672c9580），
@@ -258,6 +266,9 @@ func (e *Engine) Apply(ctx context.Context, o *repository.Object, opt Options) (
 // 以草稿 BaseRV 为乐观锁期望值——文档面前移则 Conflict（草稿保留，后写者重读后重整草稿）；
 // 成功（create|update|noop）即清稿（rule 6「apply 后清空」）；无草稿 → draft.ErrNoDraft。
 func (e *Engine) ApplyDraft(ctx context.Context, kind, scope, name string, opt Options) (*Result, error) {
+	if kind == "ChangePlan" {
+		return nil, fmt.Errorf("ChangePlan 由内置变更引擎维护")
+	}
 	if opt.FieldManager == "" {
 		return nil, ErrNoFieldManager
 	}
@@ -321,6 +332,9 @@ func (e *Engine) ApplyDraft(ctx context.Context, kind, scope, name string, opt O
 		return nil, err
 	}
 
+	if err := e.protectSystem(ctx, o); err != nil {
+		return nil, err
+	}
 	if err := e.admit(ctx, objKey, o, opt); err != nil {
 		return nil, err // 拒绝路径不清稿：稿仍在，改正后再落
 	}
@@ -353,11 +367,12 @@ func (e *Engine) ApplyDraft(ctx context.Context, kind, scope, name string, opt O
 	if err := e.Drafts.Delete(kind, scope, name); err != nil {
 		return nil, fmt.Errorf("apply: 入库成功（rv=%d action=%s）但清稿失败: %w", rv, action, err)
 	}
-	res, ferr := e.finishWithWarning(objKey, rv, action, o, trigLabels, schemeUpdated)
+	res, ferr := e.finishWithWarning(ctx, objKey, rv, action, o, trigLabels, schemeUpdated)
 	if ferr != nil {
 		return nil, ferr
 	}
 	// ⑤ 入库后自动 validate（autovalidate.go——与 Apply 同口径）。
+
 	e.AutoValidateAfterApply(ctx, o, rv, action, opt)
 	// ⑥ 人机协同透传（human-collab.md §3）：AgentAuthReq 提交自产 ApprovalNeeded（同 Apply）。
 	e.emitAuthReqSubmitted(o, action)
@@ -475,9 +490,9 @@ func (e *Engine) admit(ctx context.Context, objKey string, o *repository.Object,
 	return nil
 }
 
-// finish 入库后的收尾：DocApplied 必发（apply.md rule 1；noop 无差异不发——防自我唤醒循环）。
+// finish 入库后的收尾：SystemChannel 必发（apply.md rule 1；noop 无差异不发——防自我唤醒循环）。
 // fieldManager 白名单豁免（Workflow 自写回执抑制）随 workflow 引擎接入（declared-deferred）。
-func (e *Engine) finish(objKey string, rv int64, action string, content []byte) (*Result, error) {
+func (e *Engine) finish(objKey string, rv int64, action string, content []byte, owned bool) (*Result, error) {
 	res := &Result{RV: rv, Action: action}
 	kind, rest, _ := strings.Cut(objKey, "/")
 	scope, _, _ := strings.Cut(rest, "/")
@@ -493,18 +508,24 @@ func (e *Engine) finish(objKey string, rv int64, action string, content []byte) 
 		dedupKey = fmt.Sprintf("apply:%s:%x", objKey, sum[:6])
 	}
 	evt := eventbus.Event{
-		Type:     "DocApplied",
+		Type: "SystemChannel", Revision: fmt.Sprint(rv), Action: action,
 		Source:   "apply",
 		Involved: objKey,
 		DedupKey: dedupKey, // 同对象同版本=同因，窗口内聚合（Scheme 原文保真无 rv 字段时以内容摘要区分不同次提交）
 		Level:    "info",
 	}
+	if owned {
+		evt.ChangePlan = "parent"
+	}
 	if e.Bus != nil {
 		if err := e.Bus.Publish(&evt); err != nil {
-			return nil, fmt.Errorf("apply: DocApplied 发布失败（入库已成功 rv=%d）: %w", rv, err)
+			return nil, fmt.Errorf("apply: SystemChannel 发布失败（入库已成功 rv=%d）: %w", rv, err)
 		}
 	}
 	res.Event = &evt
+	if !owned {
+		res.ChangePlan = evt.ChangePlan
+	}
 	return res, nil
 }
 

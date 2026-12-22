@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/providerhealth"
 	"log"
 	"net/http"
 	"os"
@@ -32,7 +33,6 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/objectmanager"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/permission"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/providerhealth"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/render"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/runtimestore"
@@ -71,7 +71,7 @@ type DraftStaging interface {
 }
 
 // TriggerFace 触发骨架查询口面（workflow.TriggerHub 满足；接口化便于测试注入假面）。
-// dispatch 接线第一段（cored-bridge.md §2.3）：apply 落面→DocApplied 事件→订阅收到留痕；
+// dispatch 接线第一段（cored-bridge.md §2.3）：apply 落面→SystemChannel 事件→订阅收到留痕；
 // v0.13 增 Resolve 派发决策查询（引擎主体第一段：命中行→owner 解析→派发目标投影）；
 // v0.14 决策增执行绑定投影（引擎主体第二段：route/cc 目标→执行面 executor/target/wired）。
 type TriggerFace interface {
@@ -258,6 +258,8 @@ type options struct {
 	version             VersionInfo                    // #107 构建注入版本/commit 读面（零值=未注入，诚实缺席）
 	usage               *usageplugin.Plugin            // #202 devops usage plugin 运行期门（nil=缺省关实例，零网络）
 	runStore            RunRecordStore                 // #182 run 持久投影读面（rt_run_records 分页全量—nil=面缺席只回内存）
+	lifecycleCtx        context.Context
+	lifecycleRepos      map[string]string
 	health              *providerhealth.Registry
 	providerProbe       ProviderProbe
 	probeContext        context.Context
@@ -641,6 +643,7 @@ func New(sch *scheme.Scheme, objects ObjectSource, applier Applier, drafts Draft
 	registerObjectRoutes(d, mux) // objects / apply / secrets / drafts
 	registerProviderRoutes(d, mux)
 	registerProviderHealth(d, mux)
+	registerLifecycle(d, mux)
 	registerDocumentMediaRoutes(d, mux)
 	registerEventRoutes(d, mux) // events / attention / inbox / sessions
 	registerInnerDevOpsRoutes(d, mux)

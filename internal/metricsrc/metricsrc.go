@@ -21,7 +21,7 @@
 // 泄漏/泵 goroutine 阻塞弃收），单流+绑定表=Rebind 只换声明不碰流、O(1) 零通道抖动；事件
 // 产出语义面零变化（同判定谓词/同 dedupKey/同 involved/同主干——多绑定同键越限由总线窗口
 // 聚合，与原多源各自发布同态）。**零绑定=合法等待态**：桥挂流即运行，装配期零声明不再是
-// 不启动的终态（no-source 退场为 on(0)），apply 入库（DocApplied×WorkService）驱动
+// 不启动的终态（no-source 退场为 on(0)），apply 入库（SystemChannel×WorkService）驱动
 // StartRebind 全量重枚举热激活——阈值声明面 apply 入库即生效免重启。
 package metricsrc
 

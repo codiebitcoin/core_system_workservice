@@ -84,7 +84,11 @@ export function normalizeSystem(res) {
 /** metric-query 载荷归一：state=ok|empty|error；单位表原样保留（消费方按 units 渲染）。 */
 export function normalizeMetric(res) {
   if (!res || !res.ok) {
-    return { state: 'error', reason: String((res && res.error) || '指标读取失败'), metric: null };
+    // Older servers may include gateway URLs and setup instructions in this error.
+    const auth = res?.data?.code === 'upstream_auth' || /HTTP (?:401|403)\b/.test(String(res?.error));
+    const reason = auth ? '指标服务鉴权失败，请检查连接配置后刷新' :
+      res?.status === 502 ? '指标服务暂不可用，请稍后重试。' : String(res?.error || '指标读取失败');
+    return { state: 'error', reason, metric: null };
   }
   const d = (res.data && typeof res.data === 'object') ? res.data : {};
   const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };

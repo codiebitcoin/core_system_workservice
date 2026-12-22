@@ -2,7 +2,7 @@
 // 设计依据：R-ENG 任务书 §2（coder/websocket；本面只读）。协议：
 //
 //   - 连接即推 {type:"snapshot", data:<同 /v1/snapshot>, seq:N}；
-//   - 此后底层状态变更（总线订阅——全类型一条订阅覆盖 DocApplied/TaskStateChanged/
+//   - 此后底层状态变更（总线订阅——全类型一条订阅覆盖 SystemChannel/TaskStateChanged/
 //     ApprovalNeeded/Escalate/SessionStalled 等已注册事件族 + 定时 5s 兜底重算）推
 //     {type:"patch", patch:[<RFC6902 add/replace/remove 数组，diff.go 保守器产出>], seq:N}；
 //     patch=前后两次快照 diff（generatedAt 不参与 diff——重算时刻抖动不产生 patch 噪音）；
@@ -145,7 +145,7 @@ func (h *streamHub) join(sc *streamConn, stop chan struct{}) (int64, map[string]
 // pump 泵循环：事件信号与 5s 兜底轮驱动重算（信号合并——连发事件一次重算）。
 func (h *streamHub) pump() {
 	if h.bus != nil {
-		// 全类型订阅一条（eventbus typ=""——覆盖已注册事件族全集：DocApplied/
+		// 全类型订阅一条（eventbus typ=""——覆盖已注册事件族全集：SystemChannel/
 		// TaskStateChanged/ApprovalNeeded/Escalate/SessionStalled 等；退场随进程生命周期——
 		// 泵与面同寿命，无独立 stop 面）。
 		ch, _ := h.bus.Subscribe("")

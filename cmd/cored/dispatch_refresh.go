@@ -4,7 +4,7 @@
 // 0 条 TriggerRecord，分析链零触发（对照组：daily-page-audit 的 timer 源直投 RunSink 不经
 // dispatch 表，所以 timer 触发一直正常——通路差异即此）。
 //
-// 触发面=DocApplied（与 apply 入库同一条总线主干零旁路，apply.md rule 1；involved=
+// 触发面=SystemChannel（与 apply 入库同一条总线主干零旁路，apply.md rule 1；involved=
 // Kind/Scope/Name 三段——kind=Workflow 前缀精确过滤，其他对象 apply 零无效重推导）。
 // 重推导目标=最新面：连续变更积压排干后一次重推导（合并语义——不逐事件重做）；推导失败=
 // 保旧表+stderr 锚可见+下次 apply 重试自愈（metricsrc.StartRebind 同款 declared 语义）。
@@ -20,7 +20,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
-// workflowKindPrefix DocApplied involved 的 Workflow kind 前缀（刷新触发过滤——三段 involved
+// workflowKindPrefix SystemChannel involved 的 Workflow kind 前缀（刷新触发过滤——三段 involved
 // 惯例首段）。apply Engine.finish involved=objKey 同构。
 const workflowKindPrefix = "Workflow/"
 
@@ -31,7 +31,7 @@ func startDispatchHotRefresh(ctx context.Context, bus *eventbus.Bus, triggers *w
 	if bus == nil || triggers == nil || active == nil || docs == nil {
 		return
 	}
-	ch, cancel := bus.Subscribe("DocApplied")
+	ch, cancel := bus.Subscribe("SystemChannel")
 	deleted, cancelDeleted := bus.Subscribe("DocDeleted")
 	go func() {
 		defer cancel()

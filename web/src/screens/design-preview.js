@@ -2,7 +2,7 @@ import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
 import { loadYaml, renderMarkdown, splitFrontmatter } from '../render/md.js';
 
-export function designPreviewHtml(doc, { showPath = true, reader = false } = {}) {
+export function designPreviewHtml(doc, { showPath = true, reader = false, resolveRef } = {}) {
   if (!doc?.content) return '<p class="small faint">' + esc(tr('设计文档暂不可读')) + '</p>';
   const { body, fm } = splitFrontmatter(doc.content);
   const isRule = reader && (doc.docType || loadYaml(fm)?.docType) === 'Rule';
@@ -11,7 +11,7 @@ export function designPreviewHtml(doc, { showPath = true, reader = false } = {})
   return '<article class="run-config-document' + (reader ? ' design-doc-prose markdown-body' : '') +
     (isRule ? ' design-rule-doc' : '') + '">' +
     (showPath && label ? '<div class="run-config-path">' + esc(label) + '</div>' : '') +
-    renderMarkdown(body, undefined, { codeBlocks: true }) + '</article>';
+    renderMarkdown(body, resolveRef, { codeBlocks: true }) + '</article>';
 }
 
 async function copyCode(source) {

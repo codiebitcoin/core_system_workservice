@@ -15,7 +15,7 @@ const KINDS = {
 /** 内部事件/状态词 → 人话。 */
 const EVENTS = {
   ApprovalNeeded: '等你批准', ApprovalGranted: '已批准', ApprovalRejected: '已驳回',
-  Escalate: '升级上报', NeedsHuman: '需要人工', DocApplied: '文档已生效',
+  Escalate: '升级上报', NeedsHuman: '需要人工', SystemChannel: '系统变更',
   TaskStateChanged: '任务状态变化', BugReport: '缺陷上报', MetricThreshold: '指标越界',
   ExternalChanged: '外部变化', ReconcileTick: '定时巡检', LoopRequested: '循环请求',
   DocReviewRequested: '文档待评审', TriggerFired: '触发命中',

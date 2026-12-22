@@ -14,7 +14,7 @@ func TestResolveDecisionFace(t *testing.T) {
 	b := eventbus.NewBus(nil)
 	h := NewTriggerHub(nil)
 	stop := h.AttachDispatch(b, []scheme.DispatchRule{
-		{On: "DocApplied", For: "owner:*", Dispatch: "owner-workflow"},
+		{On: "SystemChannel", For: "owner:*", Dispatch: "owner-workflow"},
 		{On: "HeartbeatLost", For: "owner:agent", Dispatch: "parent-agent", CC: "notification/*"},
 		{On: "*", For: "scope:builtin/*", Dispatch: "workflows/builtin-root"},
 		{On: "*", For: "any", Dispatch: "dead-letter"},
@@ -34,7 +34,7 @@ func TestResolveDecisionFace(t *testing.T) {
 	if !d.Matched || d.Route != "workflows/builtin-root" || d.Row != 2 || d.Owner != "builtin" {
 		t.Fatalf("builtin 通配决策不符: %+v", d)
 	}
-	d = h.Resolve("DocApplied", "Agent/global/probe")
+	d = h.Resolve("SystemChannel", "Agent/global/probe")
 	if !d.Matched || d.Route != "owner-workflow" || d.Row != 0 || d.Owner != "global" {
 		t.Fatalf("owner:* 决策不符: %+v", d)
 	}
@@ -50,7 +50,7 @@ func TestResolveDecisionFace(t *testing.T) {
 	}
 	// 未挂表 → 无决策（route 空；owner 解析照常给出）。
 	h3 := NewTriggerHub(nil)
-	if d := h3.Resolve("DocApplied", "Agent/global/a"); d.Matched || d.Route != "" || d.Row != NoRow || d.Owner != "global" {
+	if d := h3.Resolve("SystemChannel", "Agent/global/a"); d.Matched || d.Route != "" || d.Row != NoRow || d.Owner != "global" {
 		t.Fatalf("未挂表应无决策: %+v", d)
 	}
 }
@@ -100,7 +100,7 @@ func TestWireExecutorFlip(t *testing.T) {
 	b := eventbus.NewBus(nil)
 	h := NewTriggerHub(nil)
 	defer h.AttachDispatch(b, []scheme.DispatchRule{
-		{On: "DocApplied", For: "owner:*", Dispatch: "owner-workflow"},
+		{On: "SystemChannel", For: "owner:*", Dispatch: "owner-workflow"},
 		{On: "Escalate", For: "any", Dispatch: "root-agent", CC: "notification/*"},
 	})()
 
@@ -142,7 +142,7 @@ func TestResolveDecisionExecProjection(t *testing.T) {
 	b := eventbus.NewBus(nil)
 	h := NewTriggerHub(nil)
 	defer h.AttachDispatch(b, []scheme.DispatchRule{
-		{On: "DocApplied", For: "owner:*", Dispatch: "owner-workflow"},
+		{On: "SystemChannel", For: "owner:*", Dispatch: "owner-workflow"},
 		{On: "ApprovalNeeded", For: "any", Dispatch: "notification/*"},
 		{On: "HeartbeatLost", For: "owner:agent", Dispatch: "parent-agent", CC: "notification/*"},
 		{On: "*", For: "any", Dispatch: "dead-letter"},
@@ -152,7 +152,7 @@ func TestResolveDecisionExecProjection(t *testing.T) {
 	if d.Exec.Executor != ExecAgent || d.Exec.Target != "parent" || d.CCExec.Executor != ExecNotification || d.CCExec.Target != "*" {
 		t.Fatalf("parent-agent+cc 投影不符: %+v", d)
 	}
-	d = h.Resolve("DocApplied", "Agent/global/x")
+	d = h.Resolve("SystemChannel", "Agent/global/x")
 	if d.Exec.Executor != ExecWorkflow || d.Exec.Target != "owner" || d.CCExec.Executor != "" {
 		t.Fatalf("owner-workflow 投影不符（无 cc=零值绑定）: %+v", d)
 	}
@@ -166,7 +166,7 @@ func TestResolveDecisionExecProjection(t *testing.T) {
 	}
 	h3 := NewTriggerHub(nil)
 	defer h3.AttachDispatch(b, nil)()
-	if d := h3.Resolve("DocApplied", "Agent/global/a"); d.Exec.Executor != "" || d.CCExec.Executor != "" {
+	if d := h3.Resolve("SystemChannel", "Agent/global/a"); d.Exec.Executor != "" || d.CCExec.Executor != "" {
 		t.Fatalf("未挂表应无执行计划（零值绑定）: %+v", d)
 	}
 }
@@ -185,7 +185,7 @@ func TestWorkflowFaceWiring(t *testing.T) {
 	h.BindRuns(runs)
 	h.WireExecutor(ExecWorkflow)
 	defer h.AttachDispatch(b, []scheme.DispatchRule{
-		{On: "DocApplied", For: "owner:*", Dispatch: "owner-workflow"},
+		{On: "SystemChannel", For: "owner:*", Dispatch: "owner-workflow"},
 		{On: "InstallRequested", For: "any", Dispatch: "workflows/watch-only"},
 		{On: "TemplateFound", For: "any", Dispatch: "workflows/deploy-system-workflow"}, // 非builtin=平台对象引用
 		{On: "Escalate", For: "any", Dispatch: "root-agent"},
@@ -194,7 +194,7 @@ func TestWorkflowFaceWiring(t *testing.T) {
 	})()
 
 	// 对账锚：owner-workflow → run {core-workflow, builtin, Idle 起点, triggered}。
-	pub(t, b, "DocApplied", "Agent/global/probe")
+	pub(t, b, "SystemChannel", "Agent/global/probe")
 	st := waitState(t, h, 1)
 	rs := runs.State()
 	if len(rs.Runs) != 1 {
@@ -241,8 +241,8 @@ func TestWorkflowFaceWiring(t *testing.T) {
 	// 单登记不推进（只 BindRuns 未 WireExecutor）：接线判定=两登记同时在场。
 	h2 := NewTriggerHub(nil)
 	h2.BindRuns(NewRunLog(nil))
-	defer h2.AttachDispatch(b, []scheme.DispatchRule{{On: "DocApplied", For: "owner:*", Dispatch: "owner-workflow"}})()
-	pub(t, b, "DocApplied", "Agent/global/probe")
+	defer h2.AttachDispatch(b, []scheme.DispatchRule{{On: "SystemChannel", For: "owner:*", Dispatch: "owner-workflow"}})()
+	pub(t, b, "SystemChannel", "Agent/global/probe")
 	waitState(t, h2, 1)
 	if rs := h2.runsSink().(*RunLog).State(); len(rs.Runs) != 0 {
 		t.Fatalf("未登记 wired 不应推进 run（诚实投影）: %+v", rs)
@@ -251,8 +251,8 @@ func TestWorkflowFaceWiring(t *testing.T) {
 	// 只 WireExecutor 未 BindRuns：不推进也不 panic（sink 缺席=投影面未挂）。
 	h3 := NewTriggerHub(nil)
 	h3.WireExecutor(ExecWorkflow)
-	defer h3.AttachDispatch(b, []scheme.DispatchRule{{On: "DocApplied", For: "owner:*", Dispatch: "owner-workflow"}})()
-	pub(t, b, "DocApplied", "Agent/global/probe")
+	defer h3.AttachDispatch(b, []scheme.DispatchRule{{On: "SystemChannel", For: "owner:*", Dispatch: "owner-workflow"}})()
+	pub(t, b, "SystemChannel", "Agent/global/probe")
 	waitState(t, h3, 1)
 }
 
@@ -278,7 +278,7 @@ func TestHubApprovalSignalForwarding(t *testing.T) {
 	h.BindRuns(runs)
 	h.WireExecutor(ExecWorkflow)
 	defer h.AttachDispatch(b, []scheme.DispatchRule{
-		{On: "DocApplied", For: "owner:*", Dispatch: "workflows/dev-delivery"},
+		{On: "SystemChannel", For: "owner:*", Dispatch: "workflows/dev-delivery"},
 		{On: "ApprovalNeeded", For: "any", Dispatch: "notification/*"}, // 既有行：主路送达不变
 		{On: "ApprovalGranted", For: "any", Dispatch: "dead-letter"},   // 审批信号族：dispatch 面无目标
 		{On: "ApprovalRejected", For: "any", Dispatch: "dead-letter"},
@@ -331,7 +331,7 @@ func TestHubApprovalSignalForwarding(t *testing.T) {
 	h2.BindRuns(fake)
 	h2.WireExecutor(ExecWorkflow)
 	defer h2.AttachDispatch(b, []scheme.DispatchRule{
-		{On: "DocApplied", For: "owner:*", Dispatch: "owner-workflow"},
+		{On: "SystemChannel", For: "owner:*", Dispatch: "owner-workflow"},
 		{On: "ApprovalGranted", For: "any", Dispatch: "dead-letter"}, // 审批信号到达 h2：验证无能力 sink 不转发
 	})()
 	applyEvent(t, b, "Agent/global/probe2", 2)

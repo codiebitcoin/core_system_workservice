@@ -242,7 +242,7 @@ export function render(el, ctx) {
   const snapshotOf = (k) => (store && typeof store[k] === 'function' ? store[k]() : null);
   Promise.all([
     req(metricsListUrl()),
-    ...DEV_METRICS.map((s) => req(metricsQueryUrl(s))),
+    ...DEV_METRICS.map((s) => req(metricsQueryUrl(s) + '&empty=ok')),
     req('v1/version'),
     req('v1/inner-devops/overview'),
   ]).then((results) => {

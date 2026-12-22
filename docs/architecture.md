@@ -103,7 +103,7 @@ console / corectl / 外部系统
   ③ repository.Write：乐观锁（baseResourceVersion）+ 幂等（noop 零提交零事件）
         │
         ▼
- DocApplied 事件（noop/无差异不发，防自我唤醒）→ eventbus
+ SystemChannel 事件（noop/无差异不发，防自我唤醒）→ eventbus
         │
         ├─→ contextidx 增量 upsert/remove（RAG 索引跟随）
         └─→ web console / 审计读面

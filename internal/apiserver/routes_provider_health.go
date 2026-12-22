@@ -25,23 +25,6 @@ func WithProviderProbe(ctx context.Context, probe ProviderProbe) Option {
 	return func(o *options) { o.providerProbe = probe; o.probeContext = ctx }
 }
 
-func WithProviderHealth(health *providerhealth.Registry) Option {
-	return func(o *options) { o.health = health }
-}
-
-// The caller must establish the authenticated subject before consulting roles.
-func (d *deps) providerHealthAdmin(sub *permission.Subject) bool {
-	if sub == nil || d.o.perm == nil {
-		return false
-	}
-	for _, role := range d.o.perm.ResolvedRoles(*sub) {
-		if role.Holds("*", "*") {
-			return true
-		}
-	}
-	return false
-}
-
 type healthRoute struct {
 	Agent    string `json:"agent"`
 	Proxy    string `json:"proxy,omitempty"`
@@ -123,7 +106,7 @@ func registerProviderHealth(d *deps, mux *http.ServeMux) {
 			return
 		}
 		ctx := r.Context()
-		if d.providerHealthAdmin(sub) {
+		if (&systemLifecycle{deps: d}).admin(r) {
 			ctx = repository.WithDocumentAccess(r.Context(), sub.ID(), func(_, action string) bool { return action == "read" })
 		} else if d.o.perm == nil || d.o.perm.Check(*sub, "global", "read", permission.ByRole) != nil {
 			writeJSON(w, 403, map[string]string{"error": "无读取权限"})
@@ -169,7 +152,7 @@ func registerProviderHealth(d *deps, mux *http.ServeMux) {
 			fail(400, "对象引用无效")
 			return
 		}
-		manage := d.applier != nil && d.providerHealthAdmin(sub)
+		manage := d.applier != nil && (&systemLifecycle{deps: d}).admin(r)
 		if !manage && (d.o.perm == nil || d.o.perm.Check(*sub, scope, "read", permission.ByRole) != nil) {
 			fail(403, "无读取权限")
 			return

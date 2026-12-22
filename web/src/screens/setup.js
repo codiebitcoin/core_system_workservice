@@ -382,7 +382,7 @@ export function networkConfigHtml(comps, draft) {
     '<summary>' + esc(tr('网络配置（内网端点/宿主代理）')) + '</summary>' +
     '<p class="setup-hint">' + esc(tr('给新实例填宿主侧网络：extraHosts 每行一条 host:ip；env 每行一条 K=V（如 HTTPS_PROXY=...）；extraNetworks 每行一个网络名（host 模式忽略）。缺省空。')) + '</p>' +
     '<label class="setup-field"><span>' + esc(tr('extraHosts（host:ip，每行一条）')) + '</span>' +
-    '<textarea data-net="extraHosts" rows="3" spellcheck="false" placeholder="<内网域名>:127.0.0.1">' +
+    '<textarea data-net="extraHosts" rows="3" spellcheck="false" placeholder="&lt;内网域名&gt;:127.0.0.1">' +
     esc(val('extraHosts')) + '</textarea></label>' +
     '<label class="setup-field"><span>' + esc(tr('环境变量（K=V，每行一条）')) + '</span>' +
     '<textarea data-net="env" rows="3" spellcheck="false" placeholder="HTTPS_PROXY=http://127.0.0.1:7890">' +
@@ -652,7 +652,7 @@ function paint(el, ctx) {
   const m = ctx.model || setupModelOf(null);
   if (m.initialized && WIZ.step < 5) WIZ.step = 5;
   el.innerHTML = '<div class="setup workspace-page">' +
-    '<header class="setup-head"><h1>' + esc(tr('初始化这套系统')) + '</h1>' +
+    '<header class="setup-head"><a href="#/home" class="btn btn-ghost sm">' + esc(tr('返回首页')) + '</a><h1>' + esc(tr('初始化这套系统')) + '</h1>' +
     '<p class="setup-sub">' + esc(tr('五步：配 key → 读安装指南 → 说目标与规模 → 挑组件 → 提交安装。全程在页面上，不用命令行。')) + '</p>' +
     execModeHtml(m) +
     barHtml(WIZ.step) + '</header>' +

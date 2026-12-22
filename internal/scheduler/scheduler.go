@@ -19,6 +19,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	lc "github.com/friddle-self-recursive-agent/core_system_workservice/internal/lifecycle"
 	"net/http"
 	"os"
 	"strconv"
@@ -444,6 +445,14 @@ func (s *Scheduler) dispatch(ctx context.Context, byObj map[string]*repository.O
 			continue
 		}
 		cur := TaskPhase(o.Content)
+		if d.Start && s.sch != nil && s.sch.ReadAdmitted("ChangePlan") {
+			spec, _, _ := Parse(o.Content)
+			refs := append([]string{o.Scope, spec.ScopeRef}, spec.OwnerRefs...)
+			if reason := lc.Admission(ctx, s.repo, s.sch, "", spec.SourceRef, "", append(refs, spec.Touches.Objects...)...); reason != "" {
+				d.Start = false
+				d.Reason = reason
+			}
+		}
 		// 1) phase 写面（queued/blocked→ready、→blocked；ready 保持=仅排队原因更新）。
 		if d.Phase != "" && d.Phase != cur && !CanMigrate(cur, d.Phase) {
 			continue // 闭合集外迁移拒绝（对象被并发改写等竞态——下轮重读重判）

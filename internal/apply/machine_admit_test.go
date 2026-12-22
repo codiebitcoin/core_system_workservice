@@ -25,7 +25,7 @@ spec:
     - {kind: Provider, builtin: true, storage: global/providers/<name>.yaml}
     - {kind: Agent, builtin: true, storage: global/agents/<name>.yaml}
   eventTypes:
-    - {type: DocApplied, source: core, defaultLevel: info, route: owner-workflow}
+    - {type: SystemChannel, source: core, defaultLevel: info, route: owner-workflow}
 `
 
 func newMachineWorld(t *testing.T) *world {

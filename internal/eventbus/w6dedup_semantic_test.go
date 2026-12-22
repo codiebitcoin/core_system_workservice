@@ -168,7 +168,7 @@ func TestW6DedupNonEscalateAndWindowExpiry(t *testing.T) {
 func TestW6DedupEmptyKeyNeverAggregated(t *testing.T) {
 	_, sem, _, _ := w6dedupBus(10 * time.Minute)
 	for i := 0; i < 2; i++ {
-		r, err := sem.Publish(&Event{Type: "DocApplied", Level: "info"}, "")
+		r, err := sem.Publish(&Event{Type: "SystemChannel", Level: "info"}, "")
 		if err != nil || !r.Fresh {
 			t.Fatalf("空键第 %d 封应各自放行: r=%+v err=%v", i+1, r, err)
 		}

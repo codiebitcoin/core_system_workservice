@@ -11,13 +11,13 @@ import { eventTypeRailModel, eventTypeRailHtml, sortEventGroups, groupEventRows 
 const read = (p) => readFileSync(fileURLToPath(new URL('../src/' + p, import.meta.url)), 'utf8');
 const rows = [
   { eventId: 'e1', type: 'Escalate', level: 'error', scope: 'global', involved: 'Workflow/global/w' },
-  { eventId: 'e2', type: 'DocApplied', level: 'info', scope: 'global', involved: 'Workflow/global/w' },
+  { eventId: 'e2', type: 'SystemChannel', level: 'info', scope: 'global', involved: 'Workflow/global/w' },
   { eventId: 'e3', type: 'Escalate', level: 'error', scope: 'global', involved: 'Workflow/global/w2' },
 ];
 
 test('#191 类型 rail 模型：频次降序+计数+on 选中态；「全部」首项', () => {
   const m = eventTypeRailModel(rows, [], 'Escalate');
-  assert.deepEqual(m.items.map((x) => x.type), ['Escalate', 'DocApplied'], '频次降序');
+  assert.deepEqual(m.items.map((x) => x.type), ['Escalate', 'SystemChannel'], '频次降序');
   assert.equal(m.items[0].count, 2);
   assert.equal(m.items[0].on, true);
   assert.equal(m.items[1].on, false);

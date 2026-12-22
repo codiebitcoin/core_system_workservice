@@ -28,12 +28,12 @@ test('#370 ① 多条用户消息各占一段（空行分隔）', () => {
 test('#370 ② 设计段=助手正文；无助手正文=拒绝写入（不落空稿）', () => {
   assert.equal(designTextOf(['方案 A', '方案 B 补充']), '方案 A\n\n方案 B 补充');
   const blocked = draftLandingBlockReasonOf([{ kind: 'user', text: '需求' }]);
-  assert.match(String(blocked), /尚无设计产出/);
+  assert.match(String(blocked), /请先在对话中获得方案说明/);
   const api = { saveDraft: async () => { throw new Error('不应触达写面'); } };
   return saveFinalizedDraft(api, { kind: 'Proposal', name: 'x' }, [{ kind: 'user', text: '需求' }], 'sc-1')
     .then((r) => {
       assert.equal(r.ok, false);
-      assert.match(String(r.error), /尚无设计产出/);
+      assert.match(String(r.error), /请先在对话中获得方案说明/);
       assert.equal(r.payload, null);
     });
 });

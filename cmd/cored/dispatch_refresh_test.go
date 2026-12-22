@@ -33,7 +33,7 @@ func TestDispatchRefreshUsesCommittedSchemeRoutes(t *testing.T) {
 		return nil, nil
 	}, func(string, ...any) { refreshed <- struct{}{} })
 	original.Replace(next)
-	if err := bus.Publish(&eventbus.Event{Type: "DocApplied", Involved: "Scheme/builtin/default"}); err != nil {
+	if err := bus.Publish(&eventbus.Event{Type: "SystemChannel", Involved: "Scheme/builtin/default"}); err != nil {
 		t.Fatal(err)
 	}
 	select {

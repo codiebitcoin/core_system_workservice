@@ -31,7 +31,7 @@ spec:
     - {kind: Group, builtin: true, storage: global/groups/<name>.yaml}
     - {kind: Agent, builtin: true, storage: global/agents/<name>/agent.yaml}
   eventTypes:
-    - {type: DocApplied, source: core, defaultLevel: info, route: owner-workflow}
+    - {type: SystemChannel, source: core, defaultLevel: info, route: owner-workflow}
     - {type: ApprovalNeeded, source: permission, defaultLevel: warn, dedup: "<rule>:<obj>", route: notification/*}
 `
 
@@ -46,7 +46,7 @@ spec:
     - {kind: Role, builtin: true, storage: global/roles/<name>.yaml}
     - {kind: Agent, builtin: true, storage: global/agents/<name>/agent.yaml}
   eventTypes:
-    - {type: DocApplied, source: core, defaultLevel: info, route: owner-workflow}
+    - {type: SystemChannel, source: core, defaultLevel: info, route: owner-workflow}
 `
 
 func roleYAML(name string) []byte {

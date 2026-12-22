@@ -551,7 +551,7 @@ func registerSessionDocEditRoutes(d *deps, mux *http.ServeMux) {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			return
 		}
-		// 关联面（同进程现读，零二次源）：草稿按会话溯源串筛；DocApplied 按 DesignDoc 锚筛。
+		// 关联面（同进程现读，零二次源）：草稿按会话溯源串筛；SystemChannel 按 DesignDoc 锚筛。
 		var drafts []*draft.Draft
 		if d.drafts != nil {
 			for _, x := range d.drafts.List() {
@@ -563,7 +563,7 @@ func registerSessionDocEditRoutes(d *deps, mux *http.ServeMux) {
 		}
 		var applied []opslog.EventLog
 		if d.o.eventLog != nil {
-			applied, _ = d.o.eventLog.QueryEvents(opslog.EventQuery{Type: "DocApplied", Limit: 500,
+			applied, _ = d.o.eventLog.QueryEvents(opslog.EventQuery{Type: "SystemChannel", Limit: 500,
 				HiddenTypes: d.sch.HiddenEventTypes()})
 		}
 		items := make([]map[string]any, 0, len(rows))
@@ -632,7 +632,7 @@ const inboxNeedsHumanWindow = 72 * time.Hour
 func inboxPayload(objects ObjectSource, drafts DraftStaging, face InboxFace, eventLog EventLogFace, runs RunFace, runStore RunRecordStore) map[string]any { // runStore=#245 扩展：运行环外 run 终态判读（nil=缺席保守保留）
 	var evs []opslog.EventLog
 	if eventLog != nil {
-		// 三类人注意事件各拉一窗（type 精确过滤——归档窗 DocApplied 刷屏不挤占人注意行；
+		// 三类人注意事件各拉一窗（type 精确过滤——归档窗 SystemChannel 刷屏不挤占人注意行；
 		// 半开窗语义=QueryEvents 既有 limit 口径）。NeedsHuman 族实际收敛：since=now-窗
 		// （level-triggered 口径，2026-11-26 F-09——窗外陈旧行不再注水收件箱）。
 		humanSince := time.Now().Add(-inboxNeedsHumanWindow)
@@ -1113,7 +1113,7 @@ func writePublishErr(w http.ResponseWriter, err error) {
 // scope=metadata.scope 投影——BUG-010 归档行强制携带，旧行读侧推导兜底）。
 func eventRowOf(sch *scheme.Scheme, e opslog.EventLog) map[string]any {
 	tier, visibility := eventTierOf(sch, e.Type)
-	return map[string]any{
+	row := map[string]any{
 		"ts": e.Ts.UTC().Format(time.RFC3339Nano), "eventId": e.EventID,
 		"type": e.Type, "source": e.Source, "involved": e.Involved,
 		"dedupKey": e.DedupKey, "level": e.Severity, "routedTo": e.RoutedTo,
@@ -1125,6 +1125,13 @@ func eventRowOf(sch *scheme.Scheme, e opslog.EventLog) map[string]any {
 		// 事件流/审批卡据此渲染可点 URL；空=未携带。
 		"note": e.Note,
 	}
+	if e.Type == "SystemChannel" {
+		row["ref"] = eventbus.SystemRef(e.Source, e.Scope, e.EventID, e.Involved)
+		if e.Source == "apply" {
+			row["document"] = map[string]any{"kind": "DocApply", "metadata": map[string]string{"name": e.EventID, "scope": e.Scope}, "spec": map[string]any{"target": e.Involved, "action": e.Note, "versionKey": e.DedupKey, "at": e.Ts}}
+		}
+	}
+	return row
 }
 
 // eventTierOf type→(tier, visibility) 投影（BUG-010，event.md 规则 18——注册表唯一权威；

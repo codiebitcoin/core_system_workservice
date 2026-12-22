@@ -21,7 +21,7 @@ func (c developerJudgeConnector) Invoke(_ context.Context, _ string, input []byt
 }
 
 func TestDeveloperLoopJudgeDecision(t *testing.T) {
-	const docEvent = `{"run":42,"replayOf":40,"repository":"owner/app","trigger":{"type":"DocApplied","involved":"DesignDoc/core/design"}}`
+	const docEvent = `{"run":42,"replayOf":40,"repository":"owner/app","trigger":{"type":"SystemChannel","involved":"DesignDoc/core/design"}}`
 	const opsEvent = `{"run":42,"trigger":{"type":"DevOpsIncidentRequested","source":"connector","dedupKey":"inner-devops:test","note":"{\"id\":\"test\",\"eventType\":\"DevOpsIncidentRequested\",\"category\":\"ops\",\"group\":{\"fields\":{\"reason\":\"Unhealthy\"}}}"}}`
 	repo := &fakeSpec291Repo{objs: map[string]*repository.Object{
 		"WorkflowPlan/global/plan-run40": {Content: []byte(`spec:
@@ -36,7 +36,7 @@ func TestDeveloperLoopJudgeDecision(t *testing.T) {
 		{"development from replay plan", docEvent, "development", "development", false},
 		{"verified operations", opsEvent, "operations", "operations", false},
 		{"百炼 closes matched plan", docEvent, "development", "close", false},
-		{"no matching evidence", `{"run":42,"trigger":{"type":"DocApplied"}}`, "", "close", false},
+		{"no matching evidence", `{"run":42,"trigger":{"type":"SystemChannel"}}`, "", "close", false},
 		{"unavailable 百炼", docEvent, "development", "", true},
 		{"百炼 cannot add a route", docEvent, "development", "operations", false},
 	} {

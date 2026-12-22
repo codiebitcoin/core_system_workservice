@@ -50,10 +50,10 @@ func TestIssue268DualBackendOpsFace(t *testing.T) {
 				t.Fatalf("count apply: %d %v", n, err)
 			}
 			// event_log 归档 + QueryEvents 最新优先（含 run 一等锚、scope 投影）。
-			if err := s.AppendEvent(EventLog{Ts: now, EventID: "e1", Type: "DocApplied", Source: "t", Involved: "systems/dev", DedupKey: "d1", Severity: "info", RoutedTo: "hub", Scope: "systems/dev", Run: 7}); err != nil {
+			if err := s.AppendEvent(EventLog{Ts: now, EventID: "e1", Type: "SystemChannel", Source: "t", Involved: "systems/dev", DedupKey: "d1", Severity: "info", RoutedTo: "hub", Scope: "systems/dev", Run: 7}); err != nil {
 				t.Fatalf("append event: %v", err)
 			}
-			evs, err := s.QueryEvents(EventQuery{Type: "DocApplied"})
+			evs, err := s.QueryEvents(EventQuery{Type: "SystemChannel"})
 			if err != nil || len(evs) != 1 || evs[0].Run != 7 || evs[0].Scope != "systems/dev" {
 				t.Fatalf("query events: %v %+v", err, evs)
 			}
@@ -65,7 +65,7 @@ func TestIssue268DualBackendOpsFace(t *testing.T) {
 			if err != nil || len(aps) != 1 || aps[0].ResourceVersion != 3 {
 				t.Fatalf("query approvals: %v %+v", err, aps)
 			}
-			// 对账不变量（ok=1 与 DocApplied=1 差=0）。
+			// 对账不变量（ok=1 与 SystemChannel=1 差=0）。
 			if diff, err := s.Reconcile(); err != nil || diff != 0 {
 				t.Fatalf("reconcile: diff=%d err=%v", diff, err)
 			}

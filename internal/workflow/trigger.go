@@ -93,16 +93,20 @@ type DispatchDecision struct {
 // TriggerRecord 一条收到留痕（订阅方视角；事件本体语义见 concepts/event.md——
 // 事件只触发不修改、可丢可重可乱序，留痕同样只是观测面）。
 type TriggerRecord struct {
-	Seq        int64     // 收到序号（本 hub 进程内单调递增，1 起）
-	EventID    string    // 与发布方回执同源（apply 响应 event.id / event_log.event_id）
-	Type       string    // 事件类型（Scheme.eventTypes 之一）
-	DedupKey   string    // 与发布方回执同源（apply:kind/scope/name:rv）
-	Source     string    // 来源（apply/connector/metrics/timer/manual）
-	Involved   string    // involvedRef 投影（kind/scope/name）
-	Level      string    // debug/info/warn/error/fatal（A42）
-	At         time.Time // 事件时间（发布方时钟）
-	ReceivedAt time.Time // 收到时刻（订阅方时钟；与 At 差值=总线+调度延迟观测点）
-	Route      string    // 命中 dispatch 行的 route 投影（留痕=过去的决策投影，不执行派发）；
+	// Process-local authority, deliberately excluded from event and replay input.
+	ChangeSystem   string    `json:"-" yaml:"-"`
+	ChangeApproval string    `json:"-" yaml:"-"`
+	ChangeRisk     string    `json:"-" yaml:"-"`
+	Seq            int64     // 收到序号（本 hub 进程内单调递增，1 起）
+	EventID        string    // 与发布方回执同源（apply 响应 event.id / event_log.event_id）
+	Type           string    // 事件类型（Scheme.eventTypes 之一）
+	DedupKey       string    // 与发布方回执同源（apply:kind/scope/name:rv）
+	Source         string    // 来源（apply/connector/metrics/timer/manual）
+	Involved       string    // involvedRef 投影（kind/scope/name）
+	Level          string    // debug/info/warn/error/fatal（A42）
+	At             time.Time // 事件时间（发布方时钟）
+	ReceivedAt     time.Time // 收到时刻（订阅方时钟；与 At 差值=总线+调度延迟观测点）
+	Route          string    // 命中 dispatch 行的 route 投影（留痕=过去的决策投影，不执行派发）；
 	//             全表未命中=dead-letter；未挂 dispatch 表（裸 Attach）=空
 	CC    string // 命中行的 cc 投影（旁路目标，与 Route 同一行；执行随派发 deferred）
 	For   string // 命中行的 for 谓词原文（与 Route 同一行；便于机械对账表行↔留痕）
@@ -337,7 +341,7 @@ func (h *TriggerHub) AttachDispatch(bus *eventbus.Bus, rules []scheme.DispatchRu
 // RefreshDispatch dispatch 表热刷新（issue #295——workflow 对象 /v1/apply 入库后的隐式
 // 子订阅行随 apply 进表，免重启）：替换表快照 ∧ 增订新出现的类型（既有订阅去重不重挂——
 // Attach 对已订类型幂等；退订消失类型不做——留痕面零旁路语义照旧，多余订阅只多留痕不多派发）。
-// 装配层在 DocApplied（kind=Workflow 前缀过滤）后重推导 ImplicitDispatchRules 并调用本面；
+// 装配层在 SystemChannel（kind=Workflow 前缀过滤）后重推导 ImplicitDispatchRules 并调用本面；
 // bus=nil 时只换快照不订阅（裸 Attach 部署面零翻转）。
 func (h *TriggerHub) RefreshDispatch(bus *eventbus.Bus, rules []scheme.DispatchRule) {
 	snapshot := make([]scheme.DispatchRule, len(rules))

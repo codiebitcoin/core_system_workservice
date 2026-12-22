@@ -10,7 +10,7 @@
 //   - 写：install —— 必须 config.writeEnabled=true 才放行；关闭时返回 ErrWriteDisabled，
 //     HTTP 面映射为 403（形态可见，不是静默空运行）。
 //
-// secret 口径（provider.md 规则 2/6）：token 一律引用式取值（tokenEnv / webKeyEnv），
+// secret 口径（provider.md 规则 2/6）：token 一律引用式取值（tokenRef / secretRef / webSecretRef 或环境变量名），
 // 声明面零明文；构建可在无凭证下安全完成，真实取值推迟到 Invoke/Probe。
 package magpie
 
@@ -83,9 +83,11 @@ func lookupSecretStore() connectors.SecretStore {
 type Config struct {
 	Mode string `json:"mode"` // http | docker（install 的执行形态；读面恒 HTTP）
 	// BaseURL magpie 网关基址（读面 + 健康面）。
-	BaseURL  string `json:"baseUrl"`
-	SecretRef string `json:"secretRef"` // 声明面凭据引用（secret:cored-magpie-key；R-ENG-15 主通路=secret 库）
-	TokenEnv string `json:"tokenEnv"` // 兼容降级：引用式凭据键名（网关 API key）——secretRef 缺席才回退
+	BaseURL      string `json:"baseUrl"`
+	SecretRef    string `json:"secretRef"`    // 声明面凭据引用（secret:cored-magpie-key；R-ENG-15 主通路=secret 库）
+	TokenRef     string `json:"tokenRef"`     // ConnectorOps spec.config.tokenRef (usage plugin)
+	WebSecretRef string `json:"webSecretRef"` // Optional dedicated web credential
+	TokenEnv     string `json:"tokenEnv"`     // 兼容降级：引用式凭据键名（网关 API key）——secretRef 缺席才回退
 	// WebKeyEnv magpie daemon web key 的引用式键名（指标面 cookie/bearer；缺省 MAGPIE_WEB_KEY）。
 	WebKeyEnv string `json:"webKeyEnv"`
 	Timeout   int    `json:"timeout"` // 秒
@@ -119,6 +121,9 @@ func normalize(cfg *Config) {
 		cfg.BaseURL = DefaultBaseURL
 	}
 	cfg.BaseURL = strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
+	if cfg.TokenRef != "" {
+		cfg.SecretRef = cfg.TokenRef
+	}
 	if cfg.TokenEnv == "" {
 		cfg.TokenEnv = DefaultTokenEnv
 	}
@@ -174,10 +179,10 @@ type Connector struct {
 // init 契约层自注册（缺省实例=只读 + 写面关，零配置安全构建）。
 func init() { connectors.RegisterOpsConnector(New(Config{})) }
 
-// New 构建（无凭证安全：token 只在 Invoke/Probe 时从 env 解析）。
+// New defers credential resolution until the request is issued.
 func New(cfg Config) *Connector {
 	normalize(&cfg)
-	return &Connector{cfg: cfg, hc: &http.Client{Timeout: time.Duration(cfg.Timeout) * time.Second}}
+	return &Connector{cfg: cfg, hc: magpieClient(cfg.Timeout)}
 }
 
 // ApplyConfig 声明面 config 注入（ConnectorOps spec.config；并发安全）。
@@ -188,11 +193,14 @@ func (c *Connector) ApplyConfig(raw []byte) error {
 			return fmt.Errorf("connectops-magpie: config 不可解析: %w", err)
 		}
 	}
+	if cfg.TokenRef != "" && cfg.SecretRef != "" && cfg.TokenRef != cfg.SecretRef {
+		return errors.New("magpie: conflicting tokenRef and secretRef")
+	}
 	normalize(&cfg)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.cfg = cfg
-	c.hc = &http.Client{Timeout: time.Duration(cfg.Timeout) * time.Second}
+	c.hc = magpieClient(cfg.Timeout)
 	return nil
 }
 
@@ -294,11 +302,25 @@ func (c *Connector) writeEnabled() bool {
 	return c.cfg.WriteEnabled
 }
 
+func magpieClient(timeout int) *http.Client {
+	return &http.Client{Timeout: time.Duration(timeout) * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		// X-API-Key is not stripped by net/http on cross-origin redirects.
+		if len(via) >= 10 || !sameOrigin(req.URL, via[0].URL) {
+			return errors.New("magpie: refused redirect")
+		}
+		return nil
+	}}
+}
+
+func sameOrigin(a, b *url.URL) bool {
+	return strings.EqualFold(a.Scheme, b.Scheme) && strings.EqualFold(a.Host, b.Host)
+}
+
 func (c *Connector) httpClient() *http.Client {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.hc == nil {
-		c.hc = &http.Client{Timeout: time.Duration(c.cfg.Timeout) * time.Second}
+		c.hc = magpieClient(c.cfg.Timeout)
 	}
 	return c.hc
 }
@@ -321,6 +343,9 @@ func (c *Connector) transportDo(ctx context.Context, method, target, token strin
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
 		return nil, resp.StatusCode, fmt.Errorf("读取 magpie 回执失败: %w", err)
+	}
+	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusUnauthorized {
+		return nil, resp.StatusCode, credentialError(resp.StatusCode, token)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return body, resp.StatusCode, fmt.Errorf("magpie 回 %d: %s", resp.StatusCode, clipText(errorText(body), 300))
@@ -356,30 +381,54 @@ func clipText(s string, n int) string {
 	return s[:n] + "…"
 }
 
-// gatewayToken 网关 API key（声明面 secretRef 优先，tokenEnv 兼容降级）；缺席=空串（调用方决定是否必需）。
-func (c *Connector) gatewayToken() string {
-	cfg := c.snapshot()
-	if strings.TrimSpace(cfg.SecretRef) != "" {
-		if got, err := connectors.ResolveSecret(cfg.SecretRef, lookupSecretStore(), nil); err == nil {
-			return strings.TrimSpace(got)
-		}
-		return "" // secret 引用解析失败=缺口显式（调用方报缺，不静默回 env）
+// ErrCredential deliberately excludes the secret name, value and store error.
+var ErrCredential = errors.New("magpie: credential unavailable")
+
+func credentialError(status int, token string) error {
+	if token == "" {
+		return fmt.Errorf("magpie HTTP %d (no API key): %w", status, ErrCredential)
 	}
-	return strings.TrimSpace(os.Getenv(cfg.TokenEnv))
+	return fmt.Errorf("magpie HTTP %d: %w", status, ErrCredential)
 }
 
-// metricsToken 指标面凭据（secretRef > webKeyEnv > tokenEnv；均缺席=空串）。
-func (c *Connector) metricsToken() string {
-	cfg := c.snapshot()
-	if strings.TrimSpace(cfg.SecretRef) != "" {
-		if got, err := connectors.ResolveSecret(cfg.SecretRef, lookupSecretStore(), nil); err == nil && strings.TrimSpace(got) != "" {
-			return strings.TrimSpace(got)
-		}
+func resolveRef(ref string) (string, error) {
+	token, err := connectors.ResolveSecret(ref, lookupSecretStore(), nil)
+	if err != nil || strings.TrimSpace(token) == "" {
+		return "", ErrCredential
+	}
+	return strings.TrimSpace(token), nil
+}
+
+func gatewayCredential(cfg Config) (string, error) {
+	if cfg.SecretRef != "" {
+		return resolveRef(cfg.SecretRef)
+	}
+	return strings.TrimSpace(os.Getenv(cfg.TokenEnv)), nil
+}
+
+// Use the same configuration snapshot for the destination and the secret.
+// Never send the gateway's credentials to an alternate metrics host.
+func webCredential(cfg Config, dest *url.URL) (string, error) {
+	base, err := url.Parse(cfg.BaseURL)
+	if err != nil || !sameOrigin(base, dest) {
+		return "", nil
+	}
+	if cfg.WebSecretRef != "" {
+		return resolveRef(cfg.WebSecretRef)
 	}
 	if v := strings.TrimSpace(os.Getenv(cfg.WebKeyEnv)); v != "" {
-		return v
+		return v, nil
 	}
-	return strings.TrimSpace(os.Getenv(cfg.TokenEnv))
+	// Older cored deployments bind only the gateway reference. The metric
+	// system declares a separate managed web key for this connector. Never
+	// infer that pairing for a custom key, cleartext endpoint or redirect.
+	legacy := cfg.SecretRef == "secret:cored-magpie-key" || cfg.SecretRef == "secret:magpie-gateway-key"
+	if legacy && base.Scheme == "https" && cfg.WebKeyEnv == DefaultWebKeyEnv {
+		if token, err := resolveRef("secret:magpie-web-key"); err == nil {
+			return token, nil
+		}
+	}
+	return gatewayCredential(cfg)
 }
 
 // HealthResult 健康探查回执（version 缺席=空串，不编造版本号）。
@@ -403,7 +452,12 @@ func (c *Connector) health(ctx context.Context) (*HealthResult, error) {
 	if err != nil {
 		return nil, fmt.Errorf("构造健康探查请求失败: %w", err)
 	}
-	if token := c.gatewayToken(); token != "" {
+	token, err := webCredential(cfg, req.URL)
+	if err != nil {
+		return nil, err
+	}
+	if token != "" {
+		req.Header.Set("X-API-Key", token)
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	resp, err := c.httpClient().Do(req)
@@ -439,6 +493,9 @@ func (c *Connector) health(ctx context.Context) (*HealthResult, error) {
 		if json.Unmarshal(body, &row) == nil {
 			res.Version = strings.TrimSpace(row.Version)
 		}
+	}
+	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusUnauthorized {
+		return res, credentialError(resp.StatusCode, token)
 	}
 	if !res.OK {
 		return res, fmt.Errorf("健康探查 %s 回 HTTP %d: %s", target, resp.StatusCode, clipText(errorText(body), 200))
@@ -478,7 +535,11 @@ func (c *Connector) sessionOp(ctx context.Context, op string, params map[string]
 			target += "?" + enc
 		}
 	}
-	body, _, err := c.transportDo(ctx, http.MethodGet, target, c.gatewayToken())
+	token, err := gatewayCredential(cfg)
+	if err != nil {
+		return nil, err
+	}
+	body, _, err := c.transportDo(ctx, http.MethodGet, target, token)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", op, err)
 	}

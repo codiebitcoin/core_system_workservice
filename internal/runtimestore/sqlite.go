@@ -113,6 +113,7 @@ CREATE TABLE IF NOT EXISTS rt_run_records (
 CREATE TABLE IF NOT EXISTS rt_removed_runs (
 	run INTEGER PRIMARY KEY
 );
+CREATE INDEX IF NOT EXISTS rt_run_records_involved ON rt_run_records(involved, run);
 CREATE INDEX IF NOT EXISTS rt_run_records_started_at ON rt_run_records(started_at);
 CREATE TABLE IF NOT EXISTS rt_delivery_records (
 	delivery     INTEGER PRIMARY KEY,
@@ -500,7 +501,11 @@ func (s *SQLiteStore) ListRunsQuery(q RunQuery) ([]RunRow, error) {
 	if q.Slim {
 		histCol = `''` // 瘦投影：轨迹列不读（扫表带宽大头；'[]' 语义由载荷层形态兜底）
 	}
-	sel := `SELECT run, workflow, spec_source, phases_json, transitions_json, phase, status, brakes_json, title, trigger_seq, event_id, type, dedup_key, route, owner, target, involved, started_at, session_id, verify_json, spec_json, ` + histCol
+	definition, brakes, verify := "phases_json, transitions_json", "brakes_json", "verify_json"
+	if q.MetricsOnly {
+		definition, brakes, verify = "'', ''", "''", "''"
+	}
+	sel := fmt.Sprintf(`SELECT run, workflow, spec_source, %s, phase, status, %s, title, trigger_seq, event_id, type, dedup_key, route, owner, target, involved, started_at, session_id, %s, spec_json, `, definition, brakes, verify) + histCol
 	from := ` FROM rt_run_records WHERE run > ?`
 	order := ` ORDER BY run ASC LIMIT ?`
 	args := []any{q.Since}
@@ -520,6 +525,14 @@ func (s *SQLiteStore) ListRunsQuery(q RunQuery) ([]RunRow, error) {
 	if !q.StartedTo.IsZero() {
 		from += ` AND started_at < ?`
 		args = append(args, q.StartedTo.UTC().Add(time.Second).Format(runQuerySecond))
+	}
+	if q.SkipFrom > 0 && q.SkipThrough >= q.SkipFrom {
+		from += " AND run NOT BETWEEN ? AND ?"
+		args = append(args, q.SkipFrom, q.SkipThrough)
+	}
+	if q.Involved != "" {
+		from += ` AND involved = ?`
+		args = append(args, q.Involved)
 	}
 	if q.Run > 0 { // #338 按号下推（详情按号现读不再全库窗口前端自滤）
 		from += ` AND run = ?`

@@ -14,7 +14,7 @@ metadata: {name: notify, scope: global}
 spec:
   observation:
     metrics:
-      - name: events.DocApplied
+      - name: events.SystemChannel
         query: "event_log 窗口计数（自观测采样器投影）"
         thresholds:
           - {op: gte, limit: 1}
@@ -32,7 +32,7 @@ func TestBindWorkserviceThreeSegment(t *testing.T) {
 	if src.Involved != "WorkService/global/notify" {
 		t.Fatalf("involved = %q, 要 WorkService/global/notify（三段同构）", src.Involved)
 	}
-	if len(src.Thresholds) != 1 || src.Thresholds[0].Metric != "events.DocApplied" ||
+	if len(src.Thresholds) != 1 || src.Thresholds[0].Metric != "events.SystemChannel" ||
 		src.Thresholds[0].Op != ">=" || src.Thresholds[0].Limit != 1 {
 		t.Fatalf("阈值绑定不符: %+v", src.Thresholds)
 	}

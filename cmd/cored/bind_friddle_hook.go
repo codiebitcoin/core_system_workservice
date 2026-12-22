@@ -2,8 +2,8 @@
 //
 // 链路：
 //  1. 审批中心批准/驳回 draft:Proposal/global/bind-friddle-... → POST /v1/apply fromDraft=true
-//     入库 Proposal/global/bind-friddle-...（status=approved|rejected）→ 发布 DocApplied 事件；
-//  2. bindFriddleWatcher 订阅 DocApplied×Proposal（bind-friddle-* 前缀精确过滤）：
+//     入库 Proposal/global/bind-friddle-...（status=approved|rejected）→ 发布 SystemChannel 事件；
+//  2. bindFriddleWatcher 订阅 SystemChannel×Proposal（bind-friddle-* 前缀精确过滤）：
 //     - status=approved：取所选方案 selectedOption（缺省取首个可选项），通过 RunLog.StartRunOutcome
 //     沿 gh-issue-trigger（或原 workflow）的 entry:sub:plan-item 切入派发修复子流程，并将含所选方案
 //     的 fix planItem 绑定到 runMemo，同时向原 issue 回帖已按裁决派发修复；
@@ -47,12 +47,12 @@ func (w *bindFriddleWatcher) logf(format string, args ...any) {
 	}
 }
 
-// Start 订阅 DocApplied 热路径，精确过滤 Proposal/global/bind-friddle-*。
+// Start 订阅 SystemChannel 热路径，精确过滤 Proposal/global/bind-friddle-*。
 func (w *bindFriddleWatcher) Start(ctx context.Context, bus *eventbus.Bus) {
 	if w == nil || bus == nil {
 		return
 	}
-	ch, cancel := bus.Subscribe("DocApplied")
+	ch, cancel := bus.Subscribe("SystemChannel")
 	defer cancel()
 	for {
 		select {

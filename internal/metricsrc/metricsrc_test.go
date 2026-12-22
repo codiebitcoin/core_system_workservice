@@ -42,7 +42,7 @@ spec:
       storage: core/scheme.yaml
       spec: {version: string}
   eventTypes:
-    - {type: DocApplied, source: core, defaultLevel: info, dedup: "apply", route: owner-workflow}
+    - {type: SystemChannel, source: core, defaultLevel: info, dedup: "apply", route: owner-workflow}
 `
 
 // metricsTestBus 桥测试装配：scheme 载入+总线（窗口 300ms）+全类型订阅通道。

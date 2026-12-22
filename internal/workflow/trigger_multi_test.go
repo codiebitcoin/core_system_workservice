@@ -75,12 +75,12 @@ func TestMultiTargetRoutesEachRunAndDedupesWorkflowAlias(t *testing.T) {
 	hub.BindRuns(runs)
 	hub.WireExecutor(ExecWorkflow)
 	defer hub.AttachDispatch(bus, []scheme.DispatchRule{
-		{On: "DocApplied", For: "any", Dispatch: "owner-workflow"},
-		{On: "DocApplied", For: "any", Dispatch: "workflows/secondary-review"},
-		{On: "DocApplied", For: "any", Dispatch: "workflows/primary-review"},
+		{On: "SystemChannel", For: "any", Dispatch: "owner-workflow"},
+		{On: "SystemChannel", For: "any", Dispatch: "workflows/secondary-review"},
+		{On: "SystemChannel", For: "any", Dispatch: "workflows/primary-review"},
 	})()
 
-	pub(t, bus, "DocApplied", "Rule/global/review")
+	pub(t, bus, "SystemChannel", "Rule/global/review")
 	waitReceived(t, hub, 1)
 	recorded := runs.State().Runs
 	if len(recorded) != 2 {
@@ -94,7 +94,7 @@ func TestMultiTargetRoutesEachRunAndDedupesWorkflowAlias(t *testing.T) {
 
 func TestImplicitDispatchRulesShape(t *testing.T) {
 	rules := ImplicitDispatchRules([]WorkflowDoc{
-		{Name: "a", Raw: []byte("spec:\n  triggers:\n    events:\n      types: [GhIssueEvent, DocApplied, GhIssueEvent]\n")},
+		{Name: "a", Raw: []byte("spec:\n  triggers:\n    events:\n      types: [GhIssueEvent, SystemChannel, GhIssueEvent]\n")},
 		{Name: "b", Raw: []byte("metadata:\n  name: b\n")}, // 无 triggers 声明=零行
 	})
 	if len(rules) != 2 {

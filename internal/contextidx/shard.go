@@ -1,6 +1,6 @@
 // shard.go —— TagCtxShard 按 Tag 细粒度分片缓存（context.md §3；BUG-005 B5 判据）。
 //
-// key=tagType:tag（原子触发键），value=该 tag 相关对象集+版本。DocApplied 时只对
+// key=tagType:tag（原子触发键），value=该 tag 相关对象集+版本。SystemChannel 时只对
 // Relevance(更新文档, 分片) ≥ rebuildThreshold（缺省 75，env CORE_SYSTEM_CTX_REBUILD_THRESHOLD
 // 可调）的分片标 stale（抑制写放大——弱相关分片零扰动）；stale 分片**下次访问时**重建
 // （不在事件路径上逐分片重建——失效与重建解耦，写路径零阻塞）。
@@ -40,7 +40,7 @@ type Shard struct {
 	TagKey  string    `json:"tagKey"`  // tagType:tag
 	DocKeys []string  `json:"docKeys"` // 相关对象集（按 Relevance(tag, doc) 降序）
 	Version int64     `json:"version"` // 构建时的索引版本
-	Stale   bool      `json:"stale"`   // DocApplied 阈值失效标
+	Stale   bool      `json:"stale"`   // SystemChannel 阈值失效标
 	Reason  string    `json:"reason,omitempty"`
 	BuiltAt time.Time `json:"builtAt"`
 }
@@ -71,14 +71,14 @@ func (c *ShardCache) Peek(tagType, tag string) (Shard, bool) {
 	return *sh, true
 }
 
-// Invalidate DocApplied 阈值失效（B5）：只对 Relevance(更新文档, 分片虚对象) ≥ threshold
+// Invalidate SystemChannel 阈值失效（B5）：只对 Relevance(更新文档, 分片虚对象) ≥ threshold
 // 的分片标 stale——分片虚对象=单 tag 文档（tags=[该 tag]、keywords=tag 切词），
 // 与全局公式同一标度。低相关分片零扰动（写放大抑制的机械落点）。
 func (c *ShardCache) Invalidate(updated *Doc) {
-	c.invalidate(updated, "DocApplied")
+	c.invalidate(updated, "SystemChannel")
 }
 
-// invalidate 失效内实现（cause=溯源前缀：DocApplied 更新面 / DocRemoved 删除面——G-18）。
+// invalidate 失效内实现（cause=溯源前缀：SystemChannel 更新面 / DocRemoved 删除面——G-18）。
 func (c *ShardCache) invalidate(updated *Doc, cause string) {
 	if updated == nil {
 		return

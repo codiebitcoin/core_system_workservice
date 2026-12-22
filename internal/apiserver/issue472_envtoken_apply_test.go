@@ -42,7 +42,7 @@ spec:
     - {kind: Scheme, builtin: true, storage: core/scheme.yaml}
     - {kind: Workflow, builtin: true, storage: global/workflows/<name>.yaml}
   eventTypes:
-    - {type: DocApplied, source: core, defaultLevel: info, route: owner-workflow}
+    - {type: SystemChannel, source: core, defaultLevel: info, route: owner-workflow}
 `
 	sch, err := scheme.Load([]byte(fixture472))
 	if err != nil {

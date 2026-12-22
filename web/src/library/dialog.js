@@ -33,23 +33,29 @@ export function createDialog({ title = '', body = '', footer = '', headerActions
 export async function showDialog(dialog, { initialFocus, onClose } = {}) {
   if (modalBlocked()) return null;
   const previousFocus = document.activeElement;
+  const win = dialog.ownerDocument?.defaultView;
+  const route = win?.location.hash;
   modalHost().appendChild(dialog);
   const { default: Modal } = await import('bootstrap/js/dist/modal.js').catch((err) => {
     dialog.remove();
     throw err;
   });
+  if (win?.location.hash !== route) { dialog.remove(); return null; }
   const instance = new Modal(dialog);
+  const close = () => { if (dialog.isConnected) instance.hide(); };
+  win?.addEventListener('hashchange', close);
   dialog.addEventListener('shown.bs.modal', () => {
     if (initialFocus) dialog.querySelector(initialFocus)?.focus();
   }, { once: true });
   dialog.addEventListener('hidden.bs.modal', () => {
+    win?.removeEventListener('hashchange', close);
     instance.dispose();
     dialog.remove();
-    if (previousFocus?.isConnected && typeof previousFocus.focus === 'function') previousFocus.focus();
+    if (win?.location.hash === route && previousFocus?.isConnected && typeof previousFocus.focus === 'function') previousFocus.focus();
     onClose?.();
   }, { once: true });
   instance.show();
-  return () => { if (dialog.isConnected) instance.hide(); };
+  return close;
 }
 
 export function createConfirmDialog(options = {}, { bodySuffix = '', wide = false } = {}) {

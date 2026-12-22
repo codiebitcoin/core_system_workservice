@@ -54,6 +54,9 @@ func (s *Service) handleMessage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	turn.mode, turn.policy = mode, policy
+	if !suggestion && s.lifecycleTurn(w, r, &turn) {
+		return
+	}
 	s.routeTurn(w, r, &turn)
 }
 

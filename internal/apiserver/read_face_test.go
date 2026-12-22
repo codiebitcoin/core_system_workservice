@@ -33,24 +33,24 @@ func TestEventDetailFace(t *testing.T) {
 	runs := workflow.NewRunLog(nil)
 	hub.BindRuns(runs)
 	hub.WireExecutor(workflow.ExecWorkflow)
-	stop := hub.AttachDispatch(bus, []scheme.DispatchRule{{On: "DocApplied", For: "any", Dispatch: "workflows/probe"}})
+	stop := hub.AttachDispatch(bus, []scheme.DispatchRule{{On: "SystemChannel", For: "any", Dispatch: "workflows/probe"}})
 	defer stop()
-	hub.Attach(bus, "DocApplied")
+	hub.Attach(bus, "SystemChannel")
 	ts := httptest.NewServer(New(sch, nil, nil, nil, hub, runs, nil, nil, nil, WithEventLog(opsDB)))
 	defer ts.Close()
 
-	e1 := eventbus.Event{Type: "DocApplied", Source: "apply", Involved: "Agent/global/probe",
+	e1 := eventbus.Event{Type: "SystemChannel", Source: "apply", Involved: "Agent/global/probe",
 		DedupKey: "apply:Agent/global/probe:1", Level: "info"}
 	if err := bus.Publish(&e1); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(5 * time.Millisecond) // 出窗——同键第二行可归档
-	e2 := eventbus.Event{Type: "DocApplied", Source: "apply", Involved: "Agent/global/probe",
+	e2 := eventbus.Event{Type: "SystemChannel", Source: "apply", Involved: "Agent/global/probe",
 		DedupKey: "apply:Agent/global/probe:1", Level: "info"}
 	if err := bus.Publish(&e2); err != nil {
 		t.Fatal(err)
 	}
-	e3 := eventbus.Event{Type: "DocApplied", Source: "apply", Involved: "Agent/global/other",
+	e3 := eventbus.Event{Type: "SystemChannel", Source: "apply", Involved: "Agent/global/other",
 		DedupKey: "apply:Agent/global/other:1", Level: "info"}
 	if err := bus.Publish(&e3); err != nil {
 		t.Fatal(err)
@@ -70,11 +70,11 @@ func TestEventDetailFace(t *testing.T) {
 		t.Fatalf("详情应 200，得 %d: %v", code, body)
 	}
 	ev, _ := body["event"].(map[string]any)
-	if ev == nil || ev["eventId"] != e1.ID || ev["dedupKey"] != e1.DedupKey || ev["type"] != "DocApplied" {
+	if ev == nil || ev["eventId"] != e1.ID || ev["dedupKey"] != e1.DedupKey || ev["type"] != "SystemChannel" {
 		t.Fatalf("event 直投应与发布回执同源：%v", ev)
 	}
 	// G-08 顶层形态平铺：归档行键同源直投（console 详情屏读顶层 type/level/involved/…）。
-	if body["type"] != "DocApplied" || body["involved"] != "Agent/global/probe" || body["dedupKey"] != e1.DedupKey {
+	if body["type"] != "SystemChannel" || body["involved"] != "Agent/global/probe" || body["dedupKey"] != e1.DedupKey {
 		t.Fatalf("顶层形态平铺应与归档行同源：%v", body)
 	}
 	inv, _ := body["involvedRef"].(map[string]any)

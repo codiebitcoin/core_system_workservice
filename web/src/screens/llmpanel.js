@@ -221,7 +221,7 @@ export function refsTabHtml(s, declaredRefs) {
 export function llmPanelHtml(snapshots, opts = {}) {
   const list = normalizeLLMSnapshots(snapshots);
   if (!list.length) {
-    return '<div class="small faint" data-llm-absent>' + esc(tr('本次调用未留快照（旧代 run）——透明面板自本代起才入库。')) + '</div>';
+    return '<div class="small faint" data-llm-absent>' + esc(tr('旧版运行未保存本次调用的快照。')) + '</div>';
   }
   const cur = Math.min(Math.max(Number(opts.index) || 0, 0), list.length - 1);
   const s = list[cur];

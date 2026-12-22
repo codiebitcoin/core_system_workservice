@@ -18,10 +18,12 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/runtimestore"
 )
 
 const (
@@ -137,13 +139,19 @@ func registerRelatedRoutes(d *deps, mux *http.ServeMux) {
 		}
 		key := kind + "/" + scope + "/" + name
 		out := relatedPayload{
-			Key:       key,
-			Declared:  w7refParseRefs(o.Content),
-			Docs:      relatedDocsFor(ctx, d, key, kind, scope, name),
-			Runs:      relatedRunsFor(d, key),
-			Events:    relatedEventsFor(d, key),
-			Decisions: relatedDecisionsFor(d, key),
+			Key:      key,
+			Declared: w7refParseRefs(o.Content),
 		}
+		// The three stores are independent. Keep the event and approval reads
+		// together since they can share a single ops log connection.
+		var wg sync.WaitGroup
+		wg.Go(func() { out.Runs = relatedRunsFor(d, key) })
+		wg.Go(func() {
+			out.Events = relatedEventsFor(d, key)
+			out.Decisions = relatedDecisionsFor(d, key)
+		})
+		out.Docs = relatedDocsFor(ctx, d, key, kind, scope, name)
+		wg.Wait()
 		writeJSON(w, http.StatusOK, out)
 	})
 }
@@ -221,6 +229,17 @@ func relatedDocsFor(ctx context.Context, d *deps, key, selfKind, selfScope, self
 	return out
 }
 
+// Limit storage reads to candidate references. Exact matching still happens
+// after merging the hot rows, which take precedence over their persisted copies.
+type relatedRunStore struct {
+	query RunQueryStore
+	key   string
+}
+
+func (s relatedRunStore) ListRuns(limit int, since int64) ([]runtimestore.RunRow, error) {
+	return s.query.ListRunsQuery(runtimestore.RunQuery{Involved: s.key, Since: since, Limit: limit, Slim: true})
+}
+
 // relatedRunsFor 运行 leg：involved 精确等于对象键（内存环 ∪ 持久投影，全量过滤后取最近 N）。
 func relatedRunsFor(d *deps, key string) relatedRuns {
 	out := relatedRuns{Items: []relatedRunRow{}}
@@ -230,6 +249,9 @@ func relatedRunsFor(d *deps, key string) relatedRuns {
 	var store RunRecordStore
 	if d.o != nil {
 		store = d.o.runStore
+	}
+	if q, ok := store.(RunQueryStore); ok {
+		store = relatedRunStore{q, key}
 	}
 	st := mergedRunState(d.runs, store)
 	type hit struct {

@@ -608,7 +608,7 @@ export function proposalTimeHtml(p) {
 }
 
 /** #120 已批准提案的落地进展：从 real 字段（run 号 / landing.ref / commit 外链）取锚，
- * 一跳到运行或产物对象，产物对象页再带 DocApplied/run/commit 链——两跳内可达落地。
+ * 一跳到运行或产物对象，产物对象页再带 SystemChannel/run/commit 链——两跳内可达落地。
  * 锚缺席=诚实空态，绝不画假链接。 */
 export function proposalLandingHtml(p) {
   const a = landingAnchorOf(p);

@@ -24,7 +24,7 @@ const runs = [
 ];
 const scheme = {
   dispatch: [
-    { on: 'DocApplied', for: 'owner:*', dispatch: 'gh-issue-trigger' },
+    { on: 'SystemChannel', for: 'owner:*', dispatch: 'gh-issue-trigger' },
     { on: 'MetricThreshold', for: 'any', dispatch: 'observation-bus' },
   ],
 };

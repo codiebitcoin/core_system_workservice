@@ -32,15 +32,15 @@ func TestEventCatalogueHasFifteenFilteredArchiveRowsPerPage(t *testing.T) {
 		if i < 31 {
 			note = "故障记录"
 		}
-		add(opslog.EventLog{Ts: base, EventID: fmt.Sprintf("page-%02d", i), Type: "DocApplied", Source: "human",
+		add(opslog.EventLog{Ts: base, EventID: fmt.Sprintf("page-%02d", i), Type: "SystemChannel", Source: "human",
 			Involved: "Rule/global/catalog-fixture", Severity: "error", Note: note})
 	}
-	add(opslog.EventLog{Ts: base.Add(time.Nanosecond), EventID: "page-fraction", Type: "DocApplied", Source: "human",
+	add(opslog.EventLog{Ts: base.Add(time.Nanosecond), EventID: "page-fraction", Type: "SystemChannel", Source: "human",
 		Involved: "Rule/global/catalog-fixture", Severity: "error", Note: "故障记录"})
-	add(opslog.EventLog{Ts: base.Add(time.Second), EventID: "other-source", Type: "DocApplied", Source: "system",
+	add(opslog.EventLog{Ts: base.Add(time.Second), EventID: "other-source", Type: "SystemChannel", Source: "system",
 		Involved: "Rule/global/catalog-fixture", Severity: "error", Note: "故障记录"})
 
-	filters := url.Values{"view": {"catalog"}, "type": {"DocApplied"}, "source": {"human"}, "scope": {"global"},
+	filters := url.Values{"view": {"catalog"}, "type": {"SystemChannel"}, "source": {"human"}, "scope": {"global"},
 		"object": {"CATALOG-FIXTURE"}, "q": {"故障"}, "level": {"error"}}
 	read := func() map[string]any {
 		t.Helper()

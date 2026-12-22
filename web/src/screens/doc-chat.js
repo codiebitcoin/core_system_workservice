@@ -385,7 +385,7 @@ export function openDocChat(opts) {
           if (staged === 'error') return;
         }
         // 缺省对象面走 api.apply（rv 乐观锁）；#163 设计文档面注入 applyModified（baseSha 乐观锁，
-        // 写面 /v1/design-docs/apply——DocApplied 由后端 apply 管线必发）。两屏同一 diff→人审→Apply 语言。
+        // 写面 /v1/design-docs/apply——SystemChannel 由后端 apply 管线必发）。两屏同一 diff→人审→Apply 语言。
         let r;
         if (typeof o.applyModified === 'function') {
           const state = o.draftDoc && sessionId && f?.state ? await f.state(sessionId).catch(()=>null) : null;
