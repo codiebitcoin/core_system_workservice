@@ -115,6 +115,22 @@ func resolveWorker(ctx context.Context, src sessionpolicy.Reader, scope string, 
 			return e, fmt.Errorf("%s 未提供 %s", cli, n.Op)
 		}
 	}
+	// Pin dependencies before dispatch. Only the reference and its revision are
+	// safe to show to the worker. Resolution here grants no invocation rights.
+	for _, ref := range e.Plan.ProviderRefs {
+		kind, owner, _, err := sessionpolicy.Split(ref)
+		if err != nil || kind != "Provider" || (owner != "global" && owner != scope) {
+			return e, fmt.Errorf("不可引用 %q", ref)
+		}
+		var dep struct {
+			Enabled *bool `yaml:"enabled"`
+		}
+		revision, err := sessionpolicy.Read(ctx, src, ref, &dep)
+		if err != nil || dep.Enabled != nil && !*dep.Enabled {
+			return e, fmt.Errorf("工作依赖 %s 不可用", ref)
+		}
+		e.Versions[ref] = revision
+	}
 	for _, ref := range agent.Startup.Imports {
 		cap, err := loadCapability(ctx, src, scope, ref, e.Versions)
 		if err != nil {
@@ -258,7 +274,13 @@ func (r *connectorAgentRuntime) workerContext(ctx context.Context, run workflow.
 		ix = asm.ix
 	}
 	recalled, usage := e.Recall(ctx, r.repo, ix, partition, n.Prompt, "", refs, time.Now())
-	inputs["work"] = map[string]any{"ref": work, "references": docs, "refTags": n.RefTags, "tagRules": n.TagRules, "tools": n.Tools, "startup": n.Startup, "outputs": n.Outputs, "deniedTools": e.Rules.DeniedTools, "memory": recalled}
+	providers := make(map[string]int64)
+	for ref, rev := range e.Versions {
+		if strings.HasPrefix(ref, "Provider/") {
+			providers[ref] = rev
+		}
+	}
+	inputs["work"] = map[string]any{"ref": work, "providers": providers, "refDocs": n.RefDocs, "refRules": n.RefRules, "references": docs, "refTags": n.RefTags, "tagRules": n.TagRules, "tools": n.Tools, "startup": n.Startup, "outputs": n.Outputs, "deniedTools": e.Rules.DeniedTools, "memory": recalled}
 	return partition, map[string]any{"memory": usage, "versions": e.Versions}, nil
 }
 

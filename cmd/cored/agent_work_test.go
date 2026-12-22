@@ -28,7 +28,7 @@ func TestAgentWorkRuntimeSwap(t *testing.T) {
 		f["Agent/global/"+runtime] = "{runtime: " + runtime + ", defaultProvider: Provider/global/" + runtime + ", startup: {imports: [Interface/global/context, ConnectorOps/global/tools]}}"
 		f["Provider/global/"+runtime] = "{connector: ConnectorOps/global/" + runtime + "}"
 		f["ConnectorOps/global/"+runtime] = "{mode: cli, ops: [" + runtime + "-exec]}"
-		raw := []byte("kind: Workflow\nmetadata: {scope: cored, name: qa}\nspec:\n  imports: [MemoryScheme/global/default]\n  phases:\n  - {phase: Review, name: judge, unit: agent, agentRef: Agent/global/" + runtime + ", agentWorkRef: WorkScheme/global/default, imports: [RuleScheme/cored/safe], contextPassing: {fields: [trigger]}}\n")
+		raw := []byte("kind: Workflow\nmetadata: {scope: cored, name: qa}\nspec:\n  imports: [MemoryScheme/global/full]\n  phases:\n  - {phase: Review, name: judge, unit: agent, agentRef: Agent/global/" + runtime + ", agentWorkRef: WorkScheme/global/default, imports: [RuleScheme/cored/safe], contextPassing: {fields: [trigger]}}\n")
 		if err := workflow.ValidateDecl(raw, nil); err != nil {
 			t.Fatal(err)
 		}
@@ -98,5 +98,35 @@ func TestAgentWorkExperienceReuse(t *testing.T) {
 	r.writeExperience(ctx, run, n, e, key, connectorAgentReceipt{}, `{}`)
 	if len(src.rows) != 1 {
 		t.Fatal("writeback disabled")
+	}
+}
+
+func TestAgentWorkProviderContext(t *testing.T) {
+	ctx := context.Background()
+	f := workFixture{
+		"Agent/global/dsh":        "{runtime: dsh, defaultProvider: Provider/global/model}",
+		"Provider/global/model":   "{connector: ConnectorOps/global/dsh}",
+		"ConnectorOps/global/dsh": "{mode: cli, ops: [dsh-exec]}",
+		"Provider/global/git":     "{auth: {secret: {source: secret:private}}}",
+	}
+	f["WorkScheme/sample/dev"] = `{type: agentwork, prompt: build, providerRefs: [Provider/global/git], stages: {s1: {action: assemble, label: a, outputs: [pack]}, s2: {action: execute, label: b, outputs: [result]}, s3: {action: record, label: c, outputs: [memo]}}}`
+	n := workflow.NodeView{AgentRef: "Agent/global/dsh", AgentWorkRef: "WorkScheme/sample/dev"}
+	e, err := resolveWorker(ctx, f, "sample", &n)
+	if err != nil || n.SchemeVersions["Provider/global/git"] != 1 {
+		t.Fatalf("provider binding: %v %v", err, n.SchemeVersions)
+	}
+	in := map[string]any{}
+	_, _, err = (&connectorAgentRuntime{}).workerContext(ctx, workflow.RunRecord{WorkflowScope: "sample"}, n, e, in)
+	if err != nil || strings.Contains(fmt.Sprint(in), "private") || in["work"].(map[string]any)["providers"].(map[string]int64)["Provider/global/git"] != 1 {
+		t.Fatalf("provider injection: %v %v", err, in)
+	}
+	for _, bad := range []string{"Provider/other/git", "Provider/global/missing", "Provider/global/disabled", "Doc/global/git"} {
+		f["Provider/global/disabled"] = "{enabled: false}"
+		f["WorkScheme/sample/bad"] = strings.Replace(f["WorkScheme/sample/dev"], "Provider/global/git", bad, 1)
+		n.AgentWorkRef = "WorkScheme/sample/bad"
+		n.SchemeVersions = nil
+		if _, err = resolveWorker(ctx, f, "sample", &n); err == nil {
+			t.Fatalf("accepted %s", bad)
+		}
 	}
 }

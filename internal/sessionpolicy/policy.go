@@ -60,18 +60,19 @@ type Rule struct {
 	DeniedTools     []string `json:"deniedTools,omitempty" yaml:"deniedTools"`
 }
 type Plan struct {
-	Enabled     *bool            `json:"enabled,omitempty" yaml:"enabled,omitempty"`
-	Type        string           `json:"type,omitempty" yaml:"type"`
-	Imports     []string         `json:"imports" yaml:"imports"`
-	Modes       []string         `json:"modes,omitempty" yaml:"modes"`
-	DesignApply string           `json:"designApply,omitempty" yaml:"designApply"`
-	Stages      map[string]Stage `json:"stages" yaml:"stages"`
-	Prompt      string           `json:"prompt,omitempty" yaml:"prompt"`
-	Tools       []string         `json:"tools,omitempty" yaml:"tools"`
-	RefDocs     []string         `json:"refDocs,omitempty" yaml:"refDocs"`
-	RefRules    []string         `json:"refRules,omitempty" yaml:"refRules"`
-	RefTags     []string         `json:"refTags,omitempty" yaml:"refTags"`
-	TagRules    []string         `json:"tagRules,omitempty" yaml:"tagRules"`
+	ProviderRefs []string         `json:"providerRefs,omitempty" yaml:"providerRefs"`
+	Enabled      *bool            `json:"enabled,omitempty" yaml:"enabled,omitempty"`
+	Type         string           `json:"type,omitempty" yaml:"type"`
+	Imports      []string         `json:"imports" yaml:"imports"`
+	Modes        []string         `json:"modes,omitempty" yaml:"modes"`
+	DesignApply  string           `json:"designApply,omitempty" yaml:"designApply"`
+	Stages       map[string]Stage `json:"stages" yaml:"stages"`
+	Prompt       string           `json:"prompt,omitempty" yaml:"prompt"`
+	Tools        []string         `json:"tools,omitempty" yaml:"tools"`
+	RefDocs      []string         `json:"refDocs,omitempty" yaml:"refDocs"`
+	RefRules     []string         `json:"refRules,omitempty" yaml:"refRules"`
+	RefTags      []string         `json:"refTags,omitempty" yaml:"refTags"`
+	TagRules     []string         `json:"tagRules,omitempty" yaml:"tagRules"`
 }
 type Effective struct {
 	Ref       string           `json:"ref"`
@@ -90,7 +91,7 @@ func Register(s *scheme.Scheme) {
 		"MemoryScheme": {"type": "?memory", "enabled": "!bool", "sources": "[]string", "maxChars": "!int", "ttlMinutes": "!int", "maxLessons": "!int", "historyTurns": "!int", "writeback": "!bool", "mode": "?string", "maxDocs": "?int", "minRelevance": "?int", "injectRules": "?bool", "injectConcepts": "?bool", "lessonsInChat": "?bool"},
 		"RuleScheme":   {"type": "?rule", "requiredInputs": "?[]string", "requiredOutputs": "?[]string", "deniedTools": "?[]string", "refRules": "?[]ref"},
 		"ChatScheme":   {"type": "?chat", "imports": "?[]ref", "modes": "[]string", "designApply": "!confirm|direct", "stages": "!object"},
-		"WorkScheme":   {"type": "!agentwork|agent", "imports": "?[]ref", "refDocs": "?[]ref", "refRules": "?[]ref", "refTags": "?[]string", "tagRules": "?[]string", "prompt": "!string", "tools": "?[]string", "stages": "!object"},
+		"WorkScheme":   {"type": "!agentwork|agent", "imports": "?[]ref", "providerRefs": "?[]ref", "refDocs": "?[]ref", "refRules": "?[]ref", "refTags": "?[]string", "tagRules": "?[]string", "prompt": "!string", "tools": "?[]string", "stages": "!object"},
 	} {
 		if kind != "MemoryScheme" {
 			fields["enabled"] = "?bool"
@@ -172,7 +173,17 @@ func CheckMemory(m Memory) error {
 	}
 	return nil
 }
+
 func validatePlan(k string, p Plan) error {
+	if k != "WorkScheme" && (len(p.ProviderRefs) > 0) {
+		return errors.New("Provider 引用只适用于 WorkScheme")
+	}
+	for _, ref := range p.ProviderRefs {
+		kind, _, _, err := Split(ref)
+		if err != nil || kind != "Provider" {
+			return errors.New("工作资源需要 Provider 引用")
+		}
+	}
 	acts := []string{"assemble", "draft", "reconcile"}
 	if k == "WorkScheme" {
 		// agentwork=现行 type（人话标题「AgentWork规则」）；agent=旧值兼容存量对象。

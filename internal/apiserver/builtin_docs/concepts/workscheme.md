@@ -54,3 +54,9 @@ spec:
 3. **经验写回 · Experience writeback**。成功后按记忆策略把 verdict、filesTouched 和 lessons 写入经验记录，剔除敏感信息。记录写入失败会在运行历史中说明，避免因记录失败重复执行工作。未开启写回时跳过。
 
 [Agent 运行时](#/designdoc/cored-builtin/concepts%2Fagent.md) · [记忆隔离](#/designdoc/cored-builtin/concepts%2Fmemoryscheme.md) · [对话三段](#/designdoc/cored-builtin/concepts%2Fchatscheme.md)
+
+## 运行上下文核对
+
+工作声明可用 `providerRefs` 列出本作用域或全局 Provider。运行开始和分发前会核对是否登记、启用和版本一致。执行器收到的 `work.providers` 只含引用与版本号，调用授权和凭据仍由连接器单独处理。需要探测可用性的节点可另设 `requiredProviders`。
+
+`work.refDocs` 与 `work.refRules` 保留引用顺序，正文在 `work.references`。默认文档总量为 96 KiB。建议首轮只注入任务摘要和验收要求，完整资料按需读取。引用缺失或超额时会阻止派发。工作流与工作方案若都指定记忆策略，应引用同一份 MemoryScheme。
