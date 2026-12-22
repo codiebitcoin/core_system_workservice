@@ -86,3 +86,16 @@ func TestBuiltinInitializationAndProtection(t *testing.T) {
 		}
 	}
 }
+
+func TestDeclaredBuiltinTakesPriorityOverLegacyAlias(t *testing.T) {
+	sch, err := scheme.Load(setup.DefaultScheme())
+	if err != nil {
+		t.Fatal(err)
+	}
+	wf := sch.Spec.Runtime["workflows"].(map[string]any)
+	wf["aliases"] = map[string]any{"simple-shot": "default-task", "legacy-task": "default-task"}
+	aliases := sch.WorkflowAliases()
+	if aliases["simple-shot"] != "" || aliases["legacy-task"] != "default-task" {
+		t.Fatalf("unexpected aliases %v", aliases)
+	}
+}
