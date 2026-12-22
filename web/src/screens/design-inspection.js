@@ -9,6 +9,7 @@ import { esc } from '../core/format.js';
 import { emptyBox, screenHead } from '../render/chips.js';
 import { toast } from './modal.js';
 import { t as tr } from '../core/i18n.js';
+import { withDesignOrigin } from './design-navigation.js';
 
 const enc = encodeURIComponent;
 
@@ -64,14 +65,14 @@ export function inspectionBodyHtml(payload) {
     body +
     '<button type="button" class="btn btn-primary sm" data-insp-land title="' +
     esc(tr('把「功能巡检」节并进正文并存草稿——人审后 Apply')) + '">' + esc(tr('写入为草稿')) + '</button> ' +
-    '<a class="btn btn-chip sm" href="#/designdoc/' + enc(String(p.repo || '')) + '/' + enc(String(p.path || '')) + '/edit">' +
+    '<a class="btn btn-chip sm" href="#/' + esc(withDesignOrigin('designdoc/' + enc(String(p.repo || '')) + '/' + enc(String(p.path || '')) + '/edit')) + '">' +
     esc(tr('去编辑器审阅')) + '</a>';
 }
 
 /** 屏骨架（纯函数）：head + 卡槽，载荷由 render 异步回填。 */
 export function inspectionScreenHeadHtml(repo, path) {
   return screenHead(tr('功能巡检'), tr('检查文档、界面、执行引擎和连接器，核对后可保存建议草稿。'),
-    '<a class="btn btn-secondary sm" href="#/designdoc/' + enc(repo) + '/' + enc(path) + '">' + esc(tr('返回文档')) + '</a>') +
+    '<a class="btn btn-secondary sm" href="#/' + esc(withDesignOrigin('designdoc/' + enc(repo) + '/' + enc(path))) + '">' + esc(tr('返回文档')) + '</a>') +
     '<section class="card" data-inspection-card="1"><div class="card-h"><span class="h-title">' +
     esc(String(repo || '') + '/' + String(path || '')) + '</span></div>' +
     '<div class="card-b"><div data-insp-body><div class="small faint">' + esc(tr('正在读取巡检结果…')) + '</div></div></div></section>';
@@ -123,7 +124,7 @@ export async function render(el, ctx) {
     if (ctx.signal?.aborted || !land.isConnected) return;
     if (res && res.ok) {
       toast(tr('已写入为草稿——请到编辑器审阅后 Apply'));
-      ctx.go('designdoc/' + enc(repo) + '/' + enc(path) + '/edit');
+      ctx.go(withDesignOrigin('designdoc/' + enc(repo) + '/' + enc(path) + '/edit'));
     } else {
       land.disabled = false;
       toast(tr('写入失败：') + (res && res.error ? res.error : tr('写面未开启（--allow-apply）')));

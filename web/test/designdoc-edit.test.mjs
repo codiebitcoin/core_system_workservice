@@ -1,19 +1,17 @@
-/* designdoc-edit.test.mjs —— 修改文档详情页（2026-12-04 用户令：标准 chat 三栏）。
+/* designdoc-edit.test.mjs —— 修改文档详情页
  *
- * 用户原话：「修改文档点击到修改文档详情页。chat的标准界面。左中右 左边是原文件。
- * 中间是对话。右边是metadata ref 相关性信息 其中左有按钮expand 右边右按钮expand」
- *
- * 机械验收：①左/中/右三栏各就位；②左右各有 expand 按钮（切 class 不重绘中栏）；
+ * 机械验收：①左/中/右三栏各就位；②原文件、对话可展开（切 class 不重绘中栏）；
  * ③左侧原文件 HEAD 只读；④右侧 metadata/ref/相关性三块，相关性取服务端 score 不前端造；
  * ⑤引用锚只收明确形态，不把自然语言猜成 ref。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { consoleDom } from './helpers/console-dom.mjs';
 import { setLocale } from '../src/core/i18n.js';
 import {
   focusClass, refsOfDoc, docRefsHtml, relevanceHtml, originalHtml, shellHtml, sideHtml,
-  midEllipsis, readFocus, writeFocus,
+  midEllipsis, readFocus, writeFocus, render,
 } from '../src/screens/designdoc-edit.js';
 import { panelHtml, transcriptHtml } from '../src/screens/doc-chat.js';
 
@@ -36,9 +34,10 @@ spec: {}
 用 Provider/global/feishu 发通知；也提到 standalone 单词 provider 不应算引用。
 `;
 
-test('focusClass：左/右焦点形态闭合，未知值=默认三栏', () => {
+test('focusClass：原文件/对话焦点形态闭合，未知值=默认三栏', () => {
   assert.equal(focusClass('left'), 'focus-left');
-  assert.equal(focusClass('right'), 'focus-right');
+  assert.equal(focusClass('chat'), 'focus-chat');
+  assert.equal(focusClass('right'), '');
   assert.equal(focusClass(''), '');
   assert.equal(focusClass('middle'), '');
   assert.equal(focusClass(undefined), '');
@@ -75,28 +74,80 @@ test('originalHtml：HEAD 只读原文件 + markdown 正文 + 原文折叠', () 
   assert.match(originalHtml('', ''), /正文暂不可读/);
 });
 
-test('shellHtml：三栏 + 左右 expand 按钮 + 返回深链（repo/path 整段编码）', () => {
+test('shellHtml：三栏 + 原文件与对话展开按钮 + 返回深链（repo/path 整段编码）', () => {
   const html = shellHtml('core_system_instance', 'impl/self-recursive-core.md', '');
   for (const pane of ['ddedit-left', 'ddedit-mid', 'ddedit-right']) {
     assert.ok(html.includes(pane), pane + ' 缺失');
   }
-  assert.equal((html.match(/data-dde-expand=/g) || []).length, 2, '左右各一个 expand');
+  assert.equal((html.match(/data-dde-expand=/g) || []).length, 2, '原文件和对话各一个 expand');
   assert.ok(html.includes('data-go="designdoc/core_system_instance/impl%2Fself-recursive-core.md"'), '返回工作台深链');
   assert.match(html, /ddedit-grid/, '默认三栏 class');
   assert.match(shellHtml('r', 'p.md', 'left'), /focus-left/);
-  assert.match(shellHtml('r', 'p.md', 'right'), /focus-right/);
+  assert.match(shellHtml('r', 'p.md', 'chat'), /focus-chat/);
+  assert.doesNotMatch(html, /说明想改什么|data-dde-expand="right"/);
   assert.match(sideHtml(), /data-dde-meta/);
   assert.match(sideHtml(), /data-dde-refs/);
   assert.match(sideHtml(), /data-dde-rel/);
 });
 
+test('对话展开与还原复用输入框，随长文本、换行宽度及清空调整高度', async (t) => {
+  const { window, app } = consoleDom(t);
+  t.after(() => app.replaceChildren());
+  let onResize;
+  const previous = globalThis.ResizeObserver;
+  globalThis.ResizeObserver = class {
+    constructor(cb) { onResize = cb; }
+    observe() {}
+    disconnect() {}
+  };
+  t.after(() => {
+    if (previous) globalThis.ResizeObserver = previous;
+    else delete globalThis.ResizeObserver;
+  });
+  render(app, {
+    params: { repo: 'example', path: 'doc.md' },
+    store: { get: () => [] },
+    api: {
+      designDoc: async () => ({ ok: true, data: { content: '# Example', sha: 'abcd' } }),
+      contextFind: async () => ({ ok: true, data: { hits: [] } }),
+    },
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  const grid = app.querySelector('[data-dde-grid]');
+  const button = grid.querySelector('.ddedit-mid [data-dde-expand="chat"]');
+  assert.ok(grid.querySelector('.ddedit-left [data-dde-expand="left"]'));
+  assert.equal(grid.querySelector('.ddedit-right [data-dde-expand]'), null);
+  const input = grid.querySelector('[data-dc-text]');
+  // happy-dom 没有实际排版，模拟含内边距的文字高度和上下边框。
+  let height = 176;
+  Object.defineProperties(input, {
+    clientHeight: { value: 56 }, offsetHeight: { value: 58 },
+    scrollHeight: { get: () => height },
+  });
+  const draft = '待修改的长文本'.repeat(30);
+  input.value = draft;
+  input.dispatchEvent(new window.Event('input'));
+  assert.equal(input.style.height, '178px');
+  button.click();
+  assert.ok(grid.classList.contains('focus-chat'));
+  assert.equal(button.getAttribute('aria-pressed'), 'true');
+  assert.equal(button.title, '还原三栏');
+  height = 96;
+  onResize([{ contentRect: { width: 896 } }]);
+  assert.equal(input.style.height, '98px');
+  button.click();
+  assert.equal(grid.classList.contains('focus-chat'), false);
+  assert.equal(button.getAttribute('aria-pressed'), 'false');
+  assert.equal(grid.querySelector('[data-dc-text]'), input);
+  assert.equal(input.value, draft);
+  input.value = '';
+  input.dispatchEvent(new window.Event('input'));
+  assert.equal(input.style.height, 'auto');
+});
+
 test('CSS 与接线断言：展开只切 class；中栏挂载 doc-chat；相关性走 context/find', () => {
   const css = readFileSync(new URL('../styles/screens.css', import.meta.url), 'utf8');
-  assert.match(css, /\.ddedit-grid\.focus-left/, '左展开布局在册');
-  assert.match(css, /\.ddedit-grid\.focus-right/, '右展开布局在册');
-  assert.match(css, /\.ddedit-grid\.focus-left \.ddedit-right/, '左展开时右栏收起');
-  assert.match(css, /\.ddedit-grid\.focus-right \.ddedit-right \{ grid-column: 3/, '右展开时右栏显式占第 3 列（display:none 不占位）');
-  assert.match(css, /\.ddedit-grid\.focus-right \.ddedit-mid \{ grid-column: 2/, '右展开时中栏留在第 2 列');
+  assert.match(css, /\.ddedit-grid:is\(\.focus-left, \.focus-chat\) \.ddedit-right \{ display: none/, '展开原文件或对话时收起元信息');
   assert.match(css, /\.ddedit-rel-row \.tiny\.faint/, '只有原因行换行——score/链接 chip 不再被撑满整行');
   assert.match(css, /\.dc-acts \[hidden\] \{ display: none/, '未运行的停止按钮必须真隐藏');
   assert.match(css, /\.ddedit-left table \{ min-width:/, '窄栏表格横向滚动，不把中文挤成单字行');
@@ -170,8 +221,10 @@ test('readFocus/writeFocus：展开侧记住/还原（localStorage 不可用也�
       removeItem: (k) => mem.delete(k),
     };
     assert.equal(readFocus(), '', '初始无记忆=三栏');
-    writeFocus('right');
-    assert.equal(readFocus(), 'right');
+    mem.set('ddedit-focus', 'right');
+    assert.equal(readFocus(), '', '忽略旧版的元信息展开态');
+    writeFocus('chat');
+    assert.equal(readFocus(), 'chat');
     writeFocus('');
     assert.equal(readFocus(), '', '还原=清记忆');
     globalThis.localStorage = null;
@@ -182,7 +235,7 @@ test('readFocus/writeFocus：展开侧记住/还原（localStorage 不可用也�
   }
 });
 
-test('CSS 布局验收：360/440/260 比例、统一高、中栏 flex、窄屏对话第一', () => {
+test('CSS 布局验收：360/440/260 比例、统一高、中栏 flex、窄屏保持文档顺序', () => {
   const css = readFileSync(new URL('../styles/screens.css', import.meta.url), 'utf8');
   assert.match(css, /grid-template-columns: minmax\(360px, \.95fr\) minmax\(420px, 1\.2fr\) minmax\(250px, \.7fr\)/, '实测比例在册');
   assert.match(css, /column-gap: 7px/, '1280 内容宽下三栏不被裁切');
@@ -193,12 +246,11 @@ test('CSS 布局验收：360/440/260 比例、统一高、中栏 flex、窄屏�
   assert.match(css, /\.ddedit-left-fade/, '左栏横滚渐隐提示在册');
   assert.match(css, /\.ddedit-left table \{ min-width: 420px; \}/, '窄栏表格横滚不挤碎');
   assert.match(css, /@media \(max-width: 1279px\) and \(min-width: 1101px\)[\s\S]*minmax\(240px/, '不足宽时左右降到 240 窄栏不整栏消失');
-  assert.match(css, /:not\(\.focus-left\):not\(\.focus-right\)/, '240 回退不得覆盖展开态模板');
+  const desktop = css.match(/@media \(min-width: 1101px\) \{[^@]*?\.ddedit-grid\.focus-left[\s\S]*?\n\}/)?.[0] || '';
+  assert.match(desktop, /minmax\(360px, 440px\)/, '原文件展开时保留对话');
+  assert.match(desktop, /\.ddedit-grid\.focus-chat \{[^}]*minmax\(280px, 32%\) minmax\(0, 1fr\)/, '对话展开时占用原文件以外的宽度');
   assert.match(css, /\.ddedit-expand \{ display: none; \}/, '单列时展开按钮不呈现无效语义');
-  const midBand = css.match(/@media \(max-width: 1279px\) and \(min-width: 1101px\) \{[\s\S]*?\n\}/)?.[0] || '';
-  assert.match(midBand, /\.ddedit-grid\.focus-left \{[^}]*minmax\(360px, 440px\) 0/, '窄栏带内展开左侧仍生效（不被 240 三栏模板覆盖）');
-  assert.match(midBand, /\.ddedit-grid\.focus-right \{[^}]*0 minmax\(360px, 440px\)/, '窄栏带内展开右侧仍生效（不被 240 三栏模板覆盖）');
-  assert.match(css, /@media \(max-width: 1100px\)[\s\S]*\.ddedit-grid \.ddedit-mid \{ order: -1/, '单列时对话排第一');
+  assert.doesNotMatch(css, /\.ddedit-mid \{[^}]*order:\s*-1/, '单列时按原文件、对话、元信息排列');
   assert.match(css, /\.ddedit-rel-name \{[^}]*line-clamp: 2/, '长名两行');
   assert.match(css, /\.dc-sample \{[^}]*border-radius: var\(--rad-pill\)/, '示例意图是可辨识的 chip 形态');
 });

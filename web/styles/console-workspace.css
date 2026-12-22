@@ -225,9 +225,21 @@
 .cc-app .design-doc-toolbar [data-dd-actions] { display: flex; flex-wrap: wrap; gap: 6px; }
 .cc-app .design-doc-ref { margin-block: 4px 10px; overflow-wrap: anywhere; }
 .cc-app .design-doc-ref code { min-width: 0; }
+.cc-app .dd-neighbors:not(:empty) {
+  display: inline-flex; align-items: center; gap: 4px;
+  color: var(--text-2); font-size: var(--fs-small); font-variant-numeric: tabular-nums;
+}
+.cc-app .dd-neighbors a, .cc-app .dd-neighbors button {
+  display: inline-flex; align-items: center; min-height: 28px; padding: 0 8px;
+  color: var(--text); font: inherit; background: transparent; border: 0; border-radius: var(--rad-sm);
+}
+.cc-app .dd-neighbors :is(a,button:enabled):hover { background: var(--panel-2); cursor: pointer; }
+.cc-app .dd-neighbors button:disabled { color: var(--text-3); }
+.cc-app .dd-origin { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .cc-app .design-doc-reader .workspace-document { padding: clamp(12px, 2vw, 20px); }
 @media (max-width: 640px) {
   .cc-app .design-doc-toolbar [data-dd-heading] { order: 1; flex-basis: 100%; }
+  .cc-app .design-doc-toolbar .dd-neighbors { margin-inline-start: auto; }
   .cc-app .design-doc-toolbar [data-dd-actions] { margin-inline-start: auto; }
 }
 .cc-app .settings-screen .run-detail-meta { max-inline-size: 64ch; line-height: 1.6; }

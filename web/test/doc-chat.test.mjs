@@ -111,7 +111,7 @@ test('#279 core 兜底通路 E2E：create→send→transcript 出助手回复；
       else events.push({ type: 'assistant/message', seq: events.length + 1, data: { message: { content: [{ type: 'text', text: '改好了' }] } } })
       return llmFail ? { error: '模型账号未配置' } : { ok: true }
     }
-    if (path === '/v1/chat/sessions/sc-test') return { events }
+    if (path === '/v1/chat/sessions/sc-test?since=0') return { events }
     if (path === '/v1/chat/sessions/sc-test/state') return { running: false }
     return {}
   }
