@@ -95,16 +95,18 @@ func RiskExceeds(risk, max string) bool { return riskExceeds(risk, max) }
 // 提升挂起 / 自动审批超险回退重挂 同口径）；At=RFC3339Nano。末行之后的 judgement/escalate
 // 行 To 同为 AwaitingApproval 会刷新起算点（重新等人重新计时——不误杀刚回退的人审）。
 func approvalSuspendedTooLong(hist []HistoryRow, limit time.Duration) bool {
+	at := approvalEnteredAt(hist)
+	return !at.IsZero() && time.Since(at) > limit
+}
+
+func approvalEnteredAt(hist []HistoryRow) time.Time {
 	for i := len(hist) - 1; i >= 0; i-- {
 		if hist[i].To == string(AwaitingApproval) {
-			at, err := time.Parse(time.RFC3339Nano, hist[i].At)
-			if err != nil {
-				return false // 起算点不可解析=不判超时（保守防御，不误杀）
-			}
-			return time.Since(at) > limit
+			at, _ := time.Parse(time.RFC3339Nano, hist[i].At)
+			return at
 		}
 	}
-	return false
+	return time.Time{}
 }
 
 // approvalTimeoutOf 生效审批挂起超时阈值（RunOptions 显式值>0 覆盖缺省；零值/负值=缺省）。

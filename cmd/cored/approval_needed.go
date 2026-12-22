@@ -24,11 +24,7 @@ func approvalNeededHook(bus *eventbus.Bus, sch *scheme.Scheme, logf func(string,
 		// involved 恒为 Workflow/<scope>/<name> 三段锚——绝不用 run.Involved（子流程 run 常为
 		// Repository/<repo>#<N> 无锚形态，正是 #492 审批卡锚丢的根因）。scope 按 owner 当前
 		// 取，越词/缺席兜底 global（与 approvalVerdictHook 同口径）。
-		scope := run.Owner
-		if !eventscope.Valid(scope) {
-			scope = "global"
-		}
-		involved := "Workflow/" + scope + "/" + run.Workflow
+		involved := approvalWorkflowRef(run)
 		if bus == nil || sch == nil {
 			return // 总线/注册表缺席=诚实不发布（缺口由 run 投影承载，不发明事件）
 		}
@@ -42,4 +38,12 @@ func approvalNeededHook(bus *eventbus.Bus, sch *scheme.Scheme, logf func(string,
 			logf("ApprovalNeeded 事件发布失败（非权威，挂起事实在 run 投影）: %v", err)
 		}
 	}
+}
+
+func approvalWorkflowRef(run workflow.RunRecord) string {
+	scope := run.Owner
+	if !eventscope.Valid(scope) {
+		scope = "global"
+	}
+	return "Workflow/" + scope + "/" + run.Workflow
 }

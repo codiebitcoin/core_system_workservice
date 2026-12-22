@@ -785,6 +785,7 @@ func NewRunLog(opts *RunOptions) *RunLog {
 				}
 			}
 			r.ring = runs
+			r.restoreApprovalNotifications()
 			// #367 交付落地扫描面 pre-seen：恢复装载的历史 pushed 状态
 			// 真事实（runbatch.go「首见登记不计数」同口径——重启不重放 delivery-pushed 上报）。
 			for i := range runs {

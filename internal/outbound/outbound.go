@@ -138,6 +138,11 @@ func Tail(s string, n int) string {
 // #287 飞书回复裁决同源形态）/溯源要点（事件 id、送达序号、受理时刻——可回指查询面）。
 // 幂等确定性：同投影渲染结果恒相同。
 func Render(env *connectors.OutboundEnvelope) {
+	RenderWithApproval(env, "")
+}
+
+// RenderWithApproval uses only the trusted, bounded projection for this gate.
+func RenderWithApproval(env *connectors.OutboundEnvelope, summary string) {
 	typ := strings.TrimSpace(env.Type)
 	env.Subject = "[cored] " + typ
 	var b strings.Builder
@@ -151,6 +156,12 @@ func Render(env *connectors.OutboundEnvelope) {
 		fmt.Fprintf(&b, "，通道 %s", env.Channel)
 	}
 	b.WriteString("\n")
+	if id, ok := approvalNeededID(env); ok && typ == "ApprovalNeeded" && summary != "" {
+		env.Subject = "[cored] 待审批 #" + id
+		b.Reset()
+		b.WriteString(summary)
+		b.WriteByte('\n')
+	}
 	// 来源：路由与 owner 留痕（人话短语，不再键值 dump）。
 	fmt.Fprintf(&b, "来源: 路由 %s，owner=%s，事件 %s\n", env.Route, firstNonEmptyStr(env.Owner, "未声明"), env.EventID)
 	// 责任人：绑定到人=点名；未绑定=诚实缺席（不猜默认人）。

@@ -11,6 +11,8 @@
 // 零翻转（纯内存引擎/单测既有行为面不变）。
 package workflow
 
+import "time"
+
 // collectApprovalNeededLocked 锁内扫描环内 run，收集**当前代次尚未上报**的闸锚挂起 run。
 // 调用方持 r.mu；非闸锚挂起/已续行/终态的 run 清掉上报标记（为下一轮挂起让路）。
 func (r *RunLog) collectApprovalNeededLocked(out *[]RunRecord) {
@@ -46,5 +48,46 @@ func (r *RunLog) notifyApprovalNeeded(q []RunRecord) {
 	}
 	for _, run := range q {
 		r.opts.OnApprovalNeeded(run)
+	}
+}
+
+// Rebuild the per-gate marker only from successful deliveries accepted
+// during this stay at the gate. A failed send or an older approval must not
+// silence a new request. Retry the batch if any recipient was missed.
+func (r *RunLog) restoreApprovalNotifications() {
+	if r.opts.OnApprovalNeeded == nil || r.opts.Store == nil {
+		return
+	}
+	pending := make(map[int64]time.Time)
+	for _, run := range r.ring {
+		if run.Status == RunSuspended && run.Phase == string(AwaitingApproval) {
+			if at := approvalEnteredAt(run.History); !at.IsZero() {
+				pending[run.Run] = at
+			}
+		}
+	}
+	if len(pending) == 0 {
+		return
+	}
+	last := map[int64]int64{}
+	for _, row := range loadDeliveryRows(r.opts.Store) {
+		if row.Type != SignalSuspend {
+			continue
+		}
+		id, ok := RunOfApprovalNeededDedup(row.DedupKey)
+		if !ok || pending[id].IsZero() || row.TriggerSeq < last[id] {
+			continue
+		}
+		at, err := time.Parse(time.RFC3339Nano, row.At)
+		if err != nil || at.Before(pending[id]) {
+			continue
+		}
+		if prev, seen := last[id]; !seen || prev != row.TriggerSeq {
+			last[id] = row.TriggerSeq
+			r.approvalNotified[id] = true
+		}
+		if row.Status != DeliverSent {
+			delete(r.approvalNotified, id)
+		}
 	}
 }

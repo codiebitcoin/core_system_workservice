@@ -48,7 +48,7 @@ func (o connectorOutbound) Send(ctx context.Context, rec workflow.DeliveryRecord
 		Owner: rec.Owner, Assignee: rec.Assignee, AssigneeBasis: rec.AssigneeBasis,
 		At: rec.At.UTC().Format(time.RFC3339Nano),
 	}
-	outbound.Render(&env)
+	outbound.RenderWithApproval(&env, rec.ApprovalSummary)
 	params := map[string]any{"subject": env.Subject, "body": env.Body}
 	switch {
 	case strings.TrimSpace(id) != "":

@@ -34,6 +34,6 @@ func (e execOutbound) Send(ctx context.Context, rec workflow.DeliveryRecord) err
 		AssigneeBasis: rec.AssigneeBasis,
 		At:            rec.At.UTC().Format(time.RFC3339Nano),
 	}
-	outbound.Render(&env) // 内建渲染（模板 ref 声明面 deferred）
+	outbound.RenderWithApproval(&env, rec.ApprovalSummary) // 内建渲染（模板 ref 声明面 deferred）
 	return e.cmd.Send(ctx, env)
 }
