@@ -179,8 +179,8 @@ func buildWorkflowsPayload(ctx context.Context, sch *scheme.Scheme, objects Obje
 			// 2026-11-27 Scheme 解释器声明投影（供前端全节点可视化配置器直读直编）
 			// #476：builtin 注册表在册名同 undeletable——
 			// scheme 声明与代码注册表并集，任一命中即保护。
-			"undeletable":    sch.IsUndeletableWorkflow(row.Name) || workflow.IsBuiltin(row.Name),
-			"immutableNodes": row.Name == "core-system-developer-loop",
+			"undeletable":    sch.IsUndeletableWorkflow(row.Name) || workflow.IsBuiltin(row.Name) || isBuiltinWorkflow(objects, row.Name),
+			"immutableNodes": row.Name == "core-system-developer-loop" && specMap["immutableNodes"] != false,
 			"spec":           specMap,
 			"rawYaml":        rawYaml,
 			"primaryScope":   primaryScope,

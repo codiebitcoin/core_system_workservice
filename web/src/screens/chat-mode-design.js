@@ -36,6 +36,8 @@ function modeDetailHtml(route, mode, body, guide) {
     renderMarkdown(splitFrontmatter(guide.rules).body) + '</div>' : '';
   return '<p class="small faint">' + esc(mode.name) + (mode.enabled !== undefined ? ' · ' + esc(tr(state)) : '') +
     (mode.level ? ' · ' + esc(tr('模板要求')) + ' <code>' + esc(mode.level) + '</code>' : '') + '</p>' +
+    (mode.ref?.startsWith('ChatMode/global/') || guide ? '<a class="lk" href="#/builtins?ref=' +
+      encodeURIComponent(guide ? 'Scheme/builtin/project-guide' : mode.ref) + '">' + esc(tr('查看版本与还原')) + '</a>' : '') +
     '<h3>' + esc(tr(guide ? '引导 Scheme' : '生效 Scheme')) + '</h3><pre class="md-pre"><code>' + esc(scheme) + '</code></pre>' +
     '<h3>' + esc(tr('设计文档')) + '</h3><div class="chat-md">' +
     (document ? renderMarkdown(document) : '<p class="small faint">' + esc(tr('此模式暂无可读的设计文档。')) + '</p>') + '</div>' + rules;

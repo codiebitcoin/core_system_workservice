@@ -24,8 +24,10 @@ func assembleProjectGuide(fl *coredFlags, sch *scheme.Scheme, svc *setup.Service
 			state = filepath.Join(filepath.Dir(ops), "project-guide.json")
 		}
 	}
-	sch.RegisterRuntimeKind(scheme.Kind{Name: "GuideDocument", Storage: "global/guide-docs/<name>.yaml",
-		Spec: map[string]any{"markdown": "!string", "sourcePath": "?string"}})
+	if _, err := sch.Lookup("GuideDocument"); err != nil {
+		sch.RegisterRuntimeKind(scheme.Kind{Name: "GuideDocument", Storage: "global/guide-docs/<name>.yaml",
+			Spec: map[string]any{"markdown": "!string", "sourcePath": "?string"}})
+	}
 	g := &setup.ProjectGuide{Path: state, Init: *fl.InitGuide || fl.SetupMode, Setup: svc,
 		GitHosts: strings.FieldsFunc(strings.ToLower(*fl.GuideGitHosts), func(r rune) bool { return r == ',' || r == ' ' })}
 	g.Install = func(ctx context.Context, item install.MarketItem) error {

@@ -263,6 +263,8 @@ function objWriteOpenOf(ctx) {
 
 /** #185 删除按钮（danger 形；写面关断=置灰 + title 注记，与后端 405 同源形态）。 */
 export function objDeleteBtnHtml(ref, ctx) {
+  if (ref.builtin) return '<a class="btn btn-chip sm" href="#/builtins?ref=' +
+    encodeURIComponent([ref.kind, ref.scope, ref.name].join('/')) + '">' + esc(tr('版本与还原')) + '</a>';
   const open = objWriteOpenOf(ctx);
   const title = open
     ? tr('删除本对象（需输入对象名二次确认）')
@@ -2526,7 +2528,7 @@ function prepareEditorSession(ctx, ref, { read, draft }) {
   const content = read.ok ? String(doc.content ?? (typeof read.data === 'string' ? read.data : JSON.stringify(doc, null, 2))) : '';
   const display = read.ok ? content : String(draft.content || '');
   const registration = findKindReg(ctx, ref.kind);
-  ref = { ...ref, presentation: doc.presentation || registration?.presentation,
+  ref = { ...ref, builtin: doc.builtin, presentation: doc.presentation || registration?.presentation,
     rv: Number(read.ok ? doc.resourceVersion ?? ref.rv ?? 0 : 0) };
   if (read.ok && ctx.store.cacheDoc) ctx.store.cacheDoc(ref.kind, ref.scope, ref.name, ref.rv, content);
   const edit = doc.editable === false || draft?.editable === false || doc.source === 'design-repo'

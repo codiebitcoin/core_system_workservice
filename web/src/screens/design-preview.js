@@ -6,7 +6,7 @@ export function designPreviewHtml(doc, { showPath = true, reader = false, resolv
   if (!doc?.content) return '<p class="small faint">' + esc(tr('设计文档暂不可读')) + '</p>';
   const { body, fm } = splitFrontmatter(doc.content);
   const isRule = reader && (doc.docType || loadYaml(fm)?.docType) === 'Rule';
-  const label = [doc.readOnly || doc.source === 'builtin' ? tr('随 cored 发布 · 只读') : '',
+  const label = [doc.readOnly || (doc.source === 'builtin' && doc.readOnly !== false) ? tr('随 cored 发布 · 只读') : '',
     [doc.repo, doc.path].filter(Boolean).join('/')].filter(Boolean).join(' · ');
   return '<article class="run-config-document' + (reader ? ' design-doc-prose markdown-body' : '') +
     (isRule ? ' design-rule-doc' : '') + '">' +

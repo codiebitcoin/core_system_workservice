@@ -772,6 +772,10 @@ func draftRef(d *draft.Draft) map[string]any {
 
 // writeObjErr 仓储哨兵错误 → HTTP 状态码映射（#347：500 内部存储细节落日志不透出）。
 func writeObjErr(w http.ResponseWriter, err error) {
+	if errors.Is(err, repository.ErrBuiltin) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
+		return
+	}
 	var conflict *repository.ConflictError
 	switch {
 	case errors.As(err, &conflict):

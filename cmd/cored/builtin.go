@@ -1,0 +1,197 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionchat"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionpolicy"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/setup"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
+	"gopkg.in/yaml.v3"
+)
+
+// Initial writes deliberately run before event dispatch, scheduling and indexing.
+// Existing objects win, even on a partially populated installation.
+func (boot *coredStartup) seedBuiltins(ctx context.Context) error {
+	db, ok := boot.stores.repo.(*repository.SQLiteRepo)
+	if !ok {
+		return nil
+	}
+	sch := boot.scheme
+	if _, err := sch.Lookup("GuideDocument"); err != nil {
+		sch.RegisterRuntimeKind(scheme.Kind{Name: "GuideDocument", Storage: "global/guide-docs/<name>.yaml", Spec: map[string]any{"markdown": "!string", "sourcePath": "?string"}})
+	}
+	initial := setup.DefaultScheme()
+	if boot.flags != nil && boot.flags.SchemePath != nil {
+		raw, err := os.ReadFile(*boot.flags.SchemePath)
+		if err == nil {
+			initial = raw
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	scope, root := sch.RootObjectKey()
+	if scope == "builtin" && root == "default" {
+		if err := seedObject(ctx, db, "Scheme", scope, root, initial); err != nil {
+			return err
+		}
+	}
+	save := func(kind, name string, spec any) error {
+		if _, err := sch.Lookup(kind); err != nil {
+			return nil
+		}
+		meta := map[string]any{"scope": "global", "name": name}
+		if kind == "Workflow" {
+			meta["labels"] = map[string]string{"core/origin": "builtin"}
+		}
+		raw, err := yaml.Marshal(map[string]any{"apiVersion": "core/v1", "kind": kind, "metadata": meta, "spec": spec})
+		if err != nil {
+			return err
+		}
+		return seedObject(ctx, db, kind, "global", name, raw)
+	}
+	for _, kind := range []string{"MemoryScheme", "RuleScheme", "WorkScheme", "ChatScheme"} {
+		spec := sessionpolicy.DefaultSpec(kind)
+		if err := save(kind, "default", spec); err != nil {
+			return err
+		}
+		if kind == "MemoryScheme" {
+			if err := save(kind, "full", sessionpolicy.DefaultSpecFull()); err != nil {
+				return err
+			}
+		}
+	}
+	guide := new(setup.ProjectGuide).Design()
+	for name, body := range map[string]string{"project-guide": guide.Document, "project-guide-rules": guide.Rules} {
+		if err := save("GuideDocument", name, map[string]any{"markdown": body}); err != nil {
+			return err
+		}
+	}
+	if _, err := sch.Lookup("Scheme"); err == nil && scope == "builtin" {
+		if err := seedObject(ctx, db, "Scheme", "builtin", "project-guide", []byte(guide.Scheme)); err != nil {
+			return err
+		}
+	}
+	if _, err := sch.Lookup("Workflow"); err == nil {
+		specs, err := setup.BuiltinWorkflowSpecs()
+		if err != nil {
+			return err
+		}
+		// Preserve built-in engine definitions that have no separately authored template.
+		for _, name := range []string{"default-task", "builtin-devops-core", "runtime-artifact-cleanup"} {
+			if name == "runtime-artifact-cleanup" && sch.FactoryWorkflowCatalog() && !slices.Contains(sch.BuiltinWorkflows(), name) {
+				continue
+			}
+			wf := workflow.Builtin(name)
+			specs[name] = map[string]any{"enabled": name == "default-task" || (!sch.FactoryWorkflowCatalog() && !workflow.BuiltinDefaultDisabled(name)), "phases": wf.Phases, "transitions": wf.Transitions}
+		}
+		rows, err := db.List(ctx, "Workflow", "")
+		if err != nil {
+			return err
+		}
+		existing := map[string]bool{}
+		for _, o := range rows {
+			if o.Scope != "global" {
+				existing[o.Name] = true
+			}
+		}
+		for name, spec := range specs {
+			if !sch.WorkflowInstalled(name, true) {
+				continue
+			}
+			if existing[name] {
+				if _, err := db.Get(ctx, "Workflow", "global", name); errors.Is(err, repository.ErrNotFound) {
+					continue
+				} else if err != nil {
+					return err
+				}
+			}
+			spec["immutableNodes"] = false
+			spec["undeletable"] = true
+			spec["designRef"] = "cored-builtin/workflows/" + name + "-design.md"
+			if name == "cored-bug-report" {
+				var events []string
+				for _, ev := range []string{"FioRuntimeFault", "BugReport"} {
+					if _, err := sch.LookupEventType(ev); err == nil {
+						events = append(events, ev)
+					}
+				}
+				spec["triggers"] = map[string]any{"events": map[string]any{"types": events}}
+			}
+			if err := save("Workflow", name, spec); err != nil {
+				return err
+			}
+		}
+	}
+	if _, err := sch.Lookup("ChatMode"); err != nil {
+		return nil
+	}
+	modes, err := db.List(ctx, "ChatMode", "global")
+	if err != nil {
+		return err
+	}
+	installed := map[string]string{}
+	for _, o := range modes {
+		var m sessionchat.Mode
+		if err := repository.DecodeObjectSpec(o.Content, &m); err != nil {
+			return err
+		}
+		installed[m.Name] = o.Name
+	}
+	route, err := (sessionchat.ModeAdapter{}).Resolve(ctx, "global")
+	if err != nil {
+		return err
+	}
+	titles := map[string]string{"talk": "问答", "direct": "直接交互", "task": "提交任务", "doc-edit": "改文档", "debug": "记忆调试", "install": "安装引导"}
+	for _, m := range route.Modes {
+		name := "chat-mode-" + m.Name
+		if key := installed[m.Name]; key != "" {
+			name = key
+		}
+		m.Title = titles[m.Name]
+		m.Route = "prompt"
+		switch m.Name {
+		case "talk":
+			m.Prompt += "排查故障时按服务核对采集、诊断、变更和复验回执，注明运行编号和来源。仅用变更后的错误样本判断复发，区分迁移验证与业务复测。缺少证据时说明缺口，未指定时区时标明北京时间。"
+		case "task":
+			m.Workflows = []string{sessionchat.DefaultTaskWorkflow}
+			m.Prompt = "核对任务目标、范围与验收条件。仅在用户明确要求派发时提交任务。"
+		case "doc-edit":
+			if sch.WorkflowInstalled("main-codex-development", true) {
+				m.Workflows = []string{"Workflow/global/main-codex-development"}
+			}
+		}
+		if err := save("ChatMode", name, m); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func seedObject(ctx context.Context, db *repository.SQLiteRepo, kind, scope, name string, raw []byte) error {
+	ref := strings.Join([]string{kind, scope, name}, "/")
+	if err := db.SeedBuiltin(ref, raw); err != nil {
+		return err
+	}
+	if _, err := db.Get(ctx, kind, scope, name); err == nil {
+		return nil
+	} else if !errors.Is(err, repository.ErrNotFound) {
+		return err
+	}
+	base, err := db.Builtin(ref, 1)
+	if err != nil {
+		return err
+	}
+	_, _, err = db.Write(ctx, &repository.Object{Kind: kind, Scope: scope, Name: name, Content: []byte(base.Content)}, "cored:initialize", ref)
+	if err != nil && !errors.Is(err, repository.ErrAlreadyExists) {
+		return fmt.Errorf("initialize %s: %w", ref, err)
+	}
+	return nil
+}

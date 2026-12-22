@@ -39,7 +39,7 @@ export async function render(el,ctx) {
   const route='agent-design';
   const filters={tab,cursor:state.cursor,ref:state.ref};
   const from=listRoute(route,filters);
-  const actions=link('chatlist?tab=chat','会话列表');
+  const actions=link('builtins','内置方案与版本')+link('chatlist?tab=chat','会话列表');
   el.innerHTML='<div class="view-inner workspace-page agent-design">' + screenHead(tr('Agent 设计'),'',actions) +
     '<nav class="settings-tabs">' + Array.from(tabs,([id,[label]]) => '<a class="btn btn-chip sm' + (tab===id ? ' active' : '') + '" href="#/agent-design?tab=' + id + '"' +
       (tab===id ? ' aria-current="page"' : '') + '>' + t(label) + '</a>').join('') + '</nav><div data-policy-view>' + t('读取中…') + '</div></div>';
@@ -76,10 +76,10 @@ export async function render(el,ctx) {
       const detail=objRoute(kind,scope,name);
       const start=tab==='agent'?'<button class="btn btn-primary sm" data-open-session="'+esc([kind,scope,name].join('/'))+'">'+t('开始 Session')+'</button>':'';
       return '<li class="workspace-list-row"><div><b>'+esc(name)+'</b><div class="small faint">'+esc(scope)+'</div></div><div class="workspace-row-actions">'+
-        link(listRoute(detail,{from}),'查看 Scheme')+link(listRoute(detail+'/edit',{from}),'编辑')+start+'</div></li>';
+        link(listRoute(detail,{from}),'查看 Scheme')+(tab==='chat'&&scope==='global'&&name.startsWith('chat-mode-')?link(listRoute('builtins',{ref:[kind,scope,name].join('/')}),'版本与还原'):'')+link(listRoute(detail+'/edit',{from}),'编辑')+start+'</div></li>';
     }).join('');
     host.innerHTML='<section class="workspace-surface scheme-design-section"><div class="scheme-toolbar"><b>' +
-      t(schemeTitle)+'</b>'+selector+tools+policyLink(docRef,tr('设计文档'))+'</div>'+preview+
+      t(schemeTitle)+'</b>'+selector+tools+(read?.data?.builtin?link(listRoute('builtins',{ref}),'版本与还原'):'')+policyLink(docRef,tr('设计文档'))+'</div>'+preview+
       (doc&&read?.data?.editable!==false?editor(doc,content,[...(memories?.data?.items||[]),...(rules?.data?.items||[])]):'')+'</section>' +
       '<section class="workspace-surface scheme-design-section"><h2>'+esc(kind)+'</h2>' +
       (response.ok ? items ? '<ul class="workspace-list">'+items+'</ul>'+listPagerHtml(route,filters,response.data)

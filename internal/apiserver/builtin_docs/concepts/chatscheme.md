@@ -13,7 +13,7 @@ apiVersion: core/v1
 kind: ChatScheme
 metadata: {scope: global, name: default}
 spec:
-  imports: [MemoryScheme/global/default]
+  imports: [MemoryScheme/global/full]
   modes: [talk, direct, task, doc-edit]
   designApply: confirm
   stages:

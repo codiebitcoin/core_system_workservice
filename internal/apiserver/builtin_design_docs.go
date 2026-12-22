@@ -14,7 +14,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/setup"
 )
 
-const builtinDesignRepo = "cored-builtin"
+const builtinDesignRepo = docrepo.BuiltinRepo
 const builtinSchemeDesignPath = "configuration/default-scheme.md"
 
 //go:embed builtin_docs
@@ -67,7 +67,7 @@ func (b bundledDesignDocs) List() ([]docrepo.File, error) {
 		if err != nil {
 			return err
 		}
-		out = append(out, docrepo.File{Repo: doc.Repo, Path: doc.Path, Sha: doc.Sha, Bytes: doc.Bytes})
+		out = append(out, docrepo.File{Repo: doc.Repo, Path: doc.Path, Sha: doc.Sha, Bytes: doc.Bytes, BuiltinEditable: doc.BuiltinEditable})
 		return nil
 	})
 	if err != nil {
@@ -104,6 +104,13 @@ func (b bundledDesignDocs) Read(repo, path string) (*docrepo.Doc, error) {
 	if err := docrepo.ValidateDocPath(path); err != nil {
 		return nil, err
 	}
+	if b.HasBuiltin(path) {
+		doc, err := b.DesignDocs.Read(repo, path)
+		if err == nil {
+			doc.BuiltinEditable = b.WriteEnabled()
+		}
+		return doc, err
+	}
 	content, err := builtinDesignFiles.ReadFile("builtin_docs/" + path)
 	if err != nil {
 		return nil, docrepo.ErrNotFound
@@ -126,7 +133,7 @@ func (b bundledDesignDocs) ReadSidecar(repo, path string) (*docrepo.Doc, error) 
 }
 
 func (b bundledDesignDocs) Apply(ctx context.Context, req docrepo.ApplyRequest) (*docrepo.Result, error) {
-	if strings.TrimSpace(req.Repo) == builtinDesignRepo {
+	if strings.TrimSpace(req.Repo) == builtinDesignRepo && !b.HasBuiltin(req.Path) {
 		return nil, docrepo.ErrForbidden
 	}
 	if b.DesignDocs == nil {
@@ -147,4 +154,31 @@ func (b bundledDesignDocs) ApplySidecar(ctx context.Context, req docrepo.ApplyRe
 		return writer.ApplySidecar(ctx, req)
 	}
 	return nil, docrepo.ErrNoRepo
+}
+
+func (b bundledDesignDocs) HasBuiltin(path string) bool {
+	store, ok := b.DesignDocs.(*docrepo.Set)
+	return ok && store.HasBuiltin(path)
+}
+
+func BuiltinFiles() (map[string][]byte, error) {
+	files := map[string][]byte{}
+	b := bundledDesignDocs{}
+	rows, err := b.List()
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range rows {
+		doc, err := b.Read(f.Repo, f.Path)
+		if err != nil {
+			return nil, err
+		}
+		files[f.Path] = doc.Content
+	}
+	return files, nil
+}
+
+func managedBuiltin(d DesignDocs, path string) bool {
+	b, ok := d.(interface{ HasBuiltin(string) bool })
+	return ok && b.HasBuiltin(path)
 }

@@ -38,10 +38,20 @@ func (boot *coredStartup) openDesignDocs() error {
 	// git HEAD 权威），写面引擎随 --allow-apply 装配（白名单→R-PUB-1 lint→乐观锁 baseSha 三检查
 	// +权限准入 + git commit 本地落盘不 push）。缺省不注册=面缺席 503（读/写同口径）。
 	var designDocs *docrepo.Set
-	if len(boot.flags.DesignRepos) > 0 {
+	db, stored := boot.stores.repo.(*repository.SQLiteRepo)
+	if len(boot.flags.DesignRepos) > 0 || stored {
 		designDocs, err = docrepo.NewSet(boot.flags.DesignRepos...)
 		if err != nil {
 			return err
+		}
+		if stored {
+			files, err := apiserver.BuiltinFiles()
+			if err != nil {
+				return err
+			}
+			if err = designDocs.MountBuiltins(db, files); err != nil {
+				return err
+			}
 		}
 		// 内部 DB 文档库（--design-docs-internal）跳过 R-PUB-1 lint：内网域名/IP/部署路径
 		// 是内部文档合法内容，无公开暴露面可保护（agent.inner/k8s/sybran 等实例）。

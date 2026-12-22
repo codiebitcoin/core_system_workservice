@@ -280,7 +280,7 @@ func setObjectDesign(entry map[string]any, doc *docrepo.Doc) {
 func designFacetDocument(doc *docrepo.Doc) map[string]any {
 	payload := map[string]any{"repo": doc.Repo, "path": doc.Path, "sha": doc.Sha, "content": doc.ContentStr}
 	if doc.Repo == builtinDesignRepo {
-		payload["source"], payload["readOnly"] = "builtin", true
+		payload["source"], payload["readOnly"] = "builtin", !doc.BuiltinEditable
 	}
 	return payload
 }

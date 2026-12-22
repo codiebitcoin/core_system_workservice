@@ -55,7 +55,7 @@ func designDocRepos(files []docrepo.File) ([]map[string]any, []map[string]any) {
 		}
 		row := map[string]any{"path": f.Path, "sha": f.Sha}
 		doc := map[string]any{"repo": f.Repo, "path": f.Path, "sha": f.Sha}
-		if f.Repo == builtinDesignRepo {
+		if f.Repo == builtinDesignRepo && !f.BuiltinEditable {
 			row["readOnly"], doc["readOnly"] = true, true
 		}
 		byRepo[f.Repo] = append(byRepo[f.Repo], row)
@@ -86,7 +86,7 @@ func writeDesignDocErr(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
 	case errors.Is(err, docrepo.ErrForbidden), errors.Is(err, docrepo.ErrDenied):
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": err.Error()})
-	case errors.Is(err, docrepo.ErrNoFieldManager), errors.Is(err, docrepo.ErrInvalid):
+	case errors.Is(err, docrepo.ErrConflictMarker), errors.Is(err, docrepo.ErrNoFieldManager), errors.Is(err, docrepo.ErrInvalid):
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 	case errors.Is(err, docrepo.ErrNoEngine):
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": err.Error()})
@@ -391,7 +391,8 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 			"title": desc.Title,
 		}
 		if d.Repo == builtinDesignRepo {
-			out["readOnly"] = true
+			out["source"] = "builtin"
+			out["readOnly"] = !d.BuiltinEditable
 		}
 		if d.Bytes == 0 { // #301 存量空文件检测形态：GET 显式标记，供清理
 			out["empty"] = "bytes:0 空文件——疑似 apply 落空稿，请补全 content 或删除清理"
@@ -503,7 +504,7 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "repo 与 path 必填"})
 			return
 		}
-		if strings.TrimSpace(req.Repo) == builtinDesignRepo {
+		if strings.TrimSpace(req.Repo) == builtinDesignRepo && !managedBuiltin(designDocs, req.Path) {
 			writeDesignDocErr(w, docrepo.ErrForbidden)
 			return
 		}
@@ -553,7 +554,7 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "设计文档面未装配（cored 缺 --design-repo）"})
 			return
 		}
-		if r.PathValue("repo") == builtinDesignRepo {
+		if r.PathValue("repo") == builtinDesignRepo && !managedBuiltin(designDocs, r.PathValue("path")) {
 			writeDesignDocErr(w, docrepo.ErrForbidden)
 			return
 		}
@@ -608,7 +609,7 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": fmt.Sprintf("请求体不可解析: %v", err)})
 			return
 		}
-		if strings.TrimSpace(req.Repo) == builtinDesignRepo {
+		if strings.TrimSpace(req.Repo) == builtinDesignRepo && !managedBuiltin(designDocs, req.Path) {
 			writeDesignDocErr(w, docrepo.ErrForbidden)
 			return
 		}

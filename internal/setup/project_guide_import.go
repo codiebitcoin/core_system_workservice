@@ -197,11 +197,11 @@ func (g *ProjectGuide) storeProject(ctx context.Context, s guideState, docs []gu
 			secretRefs[q.ID] = q.Value
 		}
 	}
-	spec := map[string]any{"goalRef": goal, "descRef": desc, "docs": refs, "guideRef": "Scheme/global/project-guide", "credentialRefs": secretRefs}
+	spec := map[string]any{"goalRef": goal, "descRef": desc, "docs": refs, "guideRef": "Scheme/builtin/project-guide", "credentialRefs": secretRefs}
 	if err := g.applyMap(ctx, "ServiceDesc", s.Name, spec); err != nil {
 		return nil, err
 	}
-	return append(refs, "ServiceDesc/global/"+s.Name, "Scheme/global/project-guide"), nil
+	return append(refs, "ServiceDesc/global/"+s.Name, "Scheme/builtin/project-guide"), nil
 }
 
 func (g *ProjectGuide) writeDoc(ctx context.Context, name, body, path string) (string, error) {

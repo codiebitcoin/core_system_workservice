@@ -119,7 +119,9 @@ func (r *RunLog) applyStartSpec(p *startPlan, rec TriggerRecord) string {
 		return "workflow-scope-changed"
 	}
 	p.spec = view
-	if (p.wf == "core-system-developer-loop" || p.wf == "builtin-devops-core") && view.MutableTopology &&
+	// Keep the guide and chat-specific entry sequences for their special events.
+	special := p.wf == "simple-shot" && rec.Type == ProjectGuideEvent && rec.Source == "manual" || p.wf == "default-task" && rec.Type == ChatTaskEvent
+	if IsBuiltin(p.wf) && !special && view.MutableTopology &&
 		len(view.Phases) > 0 && len(view.Transitions) > 0 {
 		p.source = SpecObject
 	}

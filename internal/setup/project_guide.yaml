@@ -2,10 +2,18 @@ apiVersion: core/v1
 kind: Scheme
 metadata:
   name: project-guide
-  scope: global
+  scope: builtin
 spec:
   version: core/v1
   aspect: guide
+  kinds:
+    - kind: Scheme
+      builtin: true
+      storage: core/schemes/<name>.yaml
+      spec: {version: "!string", runtime: "?map"}
+    - kind: GuideDocument
+      storage: global/guide-docs/<name>.yaml
+      spec: {markdown: "!string", sourcePath: "?string"}
   runtime:
     guide:
       mode: guide

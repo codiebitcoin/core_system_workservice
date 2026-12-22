@@ -57,6 +57,9 @@ func (boot *coredStartup) readCommittedScheme(ctx context.Context) error {
 		}
 	}
 
+	if err := boot.seedBuiltins(ctx); err != nil {
+		return err
+	}
 	if boot.stores.ctxIndex != nil {
 		if err := boot.stores.ctxIndex.Build(ctx); err != nil {
 			fmt.Fprintf(os.Stderr, "cored: context index build: %v\n", err)

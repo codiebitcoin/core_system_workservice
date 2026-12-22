@@ -1,0 +1,90 @@
+enabled: false
+triggers:
+  events:
+    types: []
+    minLevel: info
+  timer:
+    enabled: false
+    interval: 10m
+    resync: 10m
+approval:
+  mode: agent
+  autoCriteria: 单模块非破坏性代码或文档修改、验收条件（含设计图像认证）齐全且证据真实时自动批准；涉及删数据/权限/生产配置/高敏变更转人工
+  maxRiskLevel: low
+brakes:
+  cooldown: 2m
+  maxMutationsPerTick: 8
+  avoidRepeatFix: true
+trustGate:
+  enabled: true
+  mode: code
+  verifierRef: connectops-code-audit/verify-external
+  onReject: ask
+onFailed:
+  backoff: 30s*2^n
+  maxAttempts: 3
+  rollbackPolicy: by-step
+  escalate:
+    to: root
+    notify: bind-role
+title: 核心代码开发
+phases:
+  - name: event-bind
+    phase: Idle
+    unit: gate
+    title: 接收已判断的开发任务
+    entryEvents:
+      - sub:dev-plan
+  - name: approval-gate
+    phase: AwaitingApproval
+    unit: gate
+    title: 确认开发范围
+    op: approval-check
+  - name: developer-system
+    phase: Executing
+    unit: agent
+    title: 检出仓库、修复并提交
+    op: codex-exec
+    connector: connectops-codex
+    dispatch: cli
+    provider: openai-cli
+    agentRef: Agent/global/core-codex-developer
+    permissionRole: role/developer-system-ops
+    params:
+      checkoutRepository: friddle-self-recursive-agent/core_system_workservice
+      checkoutBase: main
+    contextPassing:
+      fields:
+        - trigger
+        - planItem
+    outputs:
+      - result
+    prompt: >-
+      按批准的范围在当前检出分支修复代码，核对设计与验收条件，运行测试并提交。报告文件、提交和验证结果，输出 [decision:advance]。缺少授权或依赖时说明阻塞原因，输出
+      [decision:blocked]。
+  - name: complete
+    phase: Reporting
+    unit: gate
+    title: 归档开发提交
+transitions:
+  - from: Idle
+    'on': advance
+    to: AwaitingApproval
+  - from: AwaitingApproval
+    'on': ApprovalGranted
+    to: Executing
+  - from: AwaitingApproval
+    'on': advance
+    to: Executing
+  - from: AwaitingApproval
+    'on': ApprovalRejected
+    to: Failed
+  - from: Executing
+    'on': advance
+    to: Reporting
+  - from: Executing
+    'on': blocked
+    to: Failed
+designRef: cored-builtin/workflows/main-codex-development-design.md
+immutableNodes: false
+undeletable: true

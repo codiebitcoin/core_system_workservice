@@ -56,7 +56,8 @@ function actions(row, from, index) {
     return editEntryHtml({ kind: 'Workflow', scope: row.scope, name: row.name }, '编辑', false);
   }
   const canDelete = wfDeleteGuardOf(row).deletable;
-  return editEntryHtml({ kind: 'Workflow', scope: row.scope, name: row.name }, '编辑', false) +
+  const versions = row.undeletable && row.scope === 'global' ? link('builtins?ref=' + encodeURIComponent('Workflow/global/' + row.name), '版本与还原') : '';
+  return versions + editEntryHtml({ kind: 'Workflow', scope: row.scope, name: row.name }, '编辑', false) +
     '<button type="button" class="btn btn-chip sm" data-wfm-action="toggle" data-wfm-index="' + index + '">' +
     esc(tr(row.enabled ? '停用' : '启用')) + '</button>' +
     (canDelete ? '<button type="button" class="btn btn-danger sm workspace-delete" data-wfm-action="delete" data-wfm-index="' +
@@ -259,7 +260,7 @@ async function renderDetail(el, host, ctx, scope, name) {
   }
   const raw = object?.data?.content || (registered?.spec ? dumpYaml({ spec: registered.spec }) : '');
   const declaration = loadYaml(raw);
-  const row = { ...registered, scope, name, title: declaration?.spec?.title || declaration?.metadata?.title || registered?.title || name,
+  const row = { ...registered, undeletable: object?.data?.undeletable || registered?.undeletable, scope, name, title: declaration?.spec?.title || declaration?.metadata?.title || registered?.title || name,
     resourceVersion: object?.data?.resourceVersion, stored: !!object?.ok, enabled: declaration?.spec?.enabled ?? registered?.enabled ?? true };
   // 内置判定：labels.core/origin=builtin（发行面 distTiers 五件——simple-shot/开发环两件/self-update/bug-report）。
   const builtin = (declaration?.metadata?.labels?.['core/origin'] ?? declaration?.spec?.labels?.['core/origin']) === 'builtin'
@@ -277,8 +278,8 @@ async function renderDetail(el, host, ctx, scope, name) {
       (needsGh ? '<div data-wfm-gh-check class="workspace-surface" class="kit-px-14 kit-py-10"><span class="small faint">' + esc(tr('GitHub 凭据检测中…')) + '</span></div>' : '') +
       '<section class="workspace-surface" data-wfm-document><div class="workspace-section-heading"><h2>' +
       esc(tr('设计文档')) + '</h2><div class="workspace-row-actions">' +
-      (builtin ? '<span class="chip tiny mute">' + esc(tr('内置 · 只读')) + '</span>' : '') +
-      (docRoute ? link(docRoute, '打开文档') + (!doc.readOnly && !builtin ? link(docRoute + '/edit', '编辑文档') : '') : '') +
+      (builtin && doc?.readOnly !== false ? '<span class="chip tiny mute">' + esc(tr('内置 · 只读')) + '</span>' : '') +
+      (docRoute ? link(docRoute, '打开文档') + (doc.readOnly === false && builtin ? link('builtins?ref=' + encodeURIComponent('DesignDoc/' + doc.repo + '/' + doc.path), '编辑文档与版本') : !doc.readOnly && !builtin ? link(docRoute + '/edit', '编辑文档') : '') : '') +
       '</div></div><div class="workspace-document">' + designPreviewHtml(doc) + '</div></section>' +
       '<section class="workspace-surface" data-wfm-scheme><div class="workspace-section-heading"><div class="workspace-row-line"><h2>Scheme</h2>' +
       stateChip(row) + '</div><div class="workspace-row-actions">' + actions(row, detailRoute(row), 0) +
