@@ -1,0 +1,82 @@
+enabled: false
+immutableNodes: false
+undeletable: true
+phases:
+  - name: event
+    phase: Idle
+    unit: gate
+    title: 接收事件
+  - name: judge
+    phase: Analyzing
+    unit: nodeExecute
+    title: 判断开发、运维或关闭
+    op: judge
+    nodeExecute: NodeExecuteOps/global/core-development-judge
+    contextPassing:
+      fields:
+        - trigger
+    outputs:
+      - result
+  - name: dev-flow
+    phase: Executing
+    unit: workflow
+    title: 进入代码开发
+    workflow: main-codex-development
+    entryNode: event-bind
+    requireChildSuccess: true
+    contextPassing:
+      fields:
+        - trigger
+  - name: ops-flow
+    phase: Upgrading
+    unit: workflow
+    title: 交给实例配置的运维流程
+    workflow: devops-respond
+    requireChildSuccess: true
+    contextPassing:
+      fields:
+        - trigger
+  - name: complete
+    phase: Reporting
+    unit: gate
+    title: 归档并关闭
+transitions:
+  - from: Idle
+    'on': advance
+    to: Analyzing
+  - from: Analyzing
+    'on': development
+    to: Executing
+  - from: Analyzing
+    'on': operations
+    to: Upgrading
+  - from: Analyzing
+    'on': close
+    to: Reporting
+  - from: Executing
+    'on': fanout-complete
+    to: Reporting
+  - from: Upgrading
+    'on': fanout-complete
+    to: Reporting
+onEscalate:
+  action: pause
+  notify: bind-role
+onFailed:
+  backoff: 30s*2^n
+  maxAttempts: 3
+  rollbackPolicy: by-step
+  escalate:
+    to: root
+    notify: bind-role
+trustGate:
+  enabled: true
+  mode: code
+  verifierRef: connectops-code-audit/verify-external
+  onReject: ask
+brakes:
+  cooldown: 2m
+  maxMutationsPerTick: 10
+  avoidRepeatFix: true
+title: 核心事件判断与处理
+designRef: cored-builtin/workflows/core-system-developer-loop-design.md

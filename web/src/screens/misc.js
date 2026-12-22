@@ -410,6 +410,10 @@ async function hydrateDesignDoc(el, ctx, repo, path) {
   const actions = el.querySelector('[data-dd-actions]');
   if (actions) {
     actions.innerHTML = designDocActionsHtml({ repo, path, readOnly: res.data?.readOnly });
+    if (repo === 'cored-builtin' && !res.data?.readOnly) {
+      actions.insertAdjacentHTML('afterbegin', '<a class="btn btn-chip sm" href="#/builtins?ref=' +
+        encodeURIComponent('DesignDoc/' + repo + '/' + path) + '">' + esc(tr('编辑、版本与还原')) + '</a> ');
+    }
     bindDesignDocChat(el, ctx, { repo, path });
   }
   const data = res.data && typeof res.data === 'object' ? res.data : {};

@@ -636,6 +636,10 @@ func readObjectHandler(d *deps) http.HandlerFunc {
 			"kind": o.Kind, "name": o.Name, "scope": o.Scope,
 			"resourceVersion": o.ResourceVersion, "content": string(o.Content),
 		}
+		if db, ok := objects.(*repository.SQLiteRepo); ok && db.IsBuiltin(o.Kind, o.Scope, o.Name) {
+			out["builtin"] = true
+			out["undeletable"] = true
+		}
 		if editor {
 			out["editable"] = objectEditable(d, r, o)
 			out["draftable"] = !repository.ScopedRuntimeObject(o.Kind, o.Scope)

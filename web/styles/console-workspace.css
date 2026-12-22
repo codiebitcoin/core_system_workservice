@@ -996,3 +996,23 @@
 .sys-state[data-status=insync] { color:var(--ok); }
 .sys-state[data-status=outofsync], .sys-state[data-status=predelete] { color:var(--danger); }
 .sys-state[data-status=syncing], .sys-state[data-status=design] { color:var(--ds-accent-text); }
+
+.cc-app .builtin-layout { display:grid; gap:16px; grid-template-columns:minmax(205px,26%) minmax(0,1fr); align-items:start; }
+.cc-app .builtin-layout [hidden] {display:none!important}
+.cc-app .builtin-index {max-height:calc(100dvh - 175px);overflow:auto; padding:12px}
+.cc-app .builtin-index summary {cursor:pointer;font-weight:600; padding:12px 4px 8px}
+.cc-app .builtin-index a {display:block; padding:7px 10px; border-radius:var(--rad-sm);color:var(--text-2);font-size:13px;overflow-wrap:anywhere}
+.cc-app .builtin-index a:hover,.cc-app .builtin-index a[aria-current] {color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,transparent)}
+.cc-app .builtin-panel {min-width:0; padding:18px;overflow-wrap:anywhere}
+.cc-app .builtin-line {display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-block:10px}
+.cc-app .builtin-line h2 {font-size:18px; margin:0}
+.cc-app .builtin-controls {border-top:1px solid var(--run-line);padding-top:14px}
+.cc-app .builtin-controls select {width:auto;max-width:100%;flex:1 1 145px}
+.cc-app .builtin-panel [data-version-body] {max-height:62dvh;overflow:auto}
+.cc-app .builtin-panel pre, .cc-app .builtin-panel textarea {margin:0; padding:14px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere; background:var(--panel-2);font-size:13px}
+.cc-app .builtin-panel textarea {width:100%;min-height:50dvh;resize:vertical}
+@media(max-width:760px){
+ .cc-app .builtin-layout {grid-template-columns:minmax(0,1fr)}
+ .cc-app .builtin-index {max-height:24dvh}
+ .cc-app .builtin-panel {padding:10px}
+}

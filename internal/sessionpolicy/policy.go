@@ -38,12 +38,12 @@ type Memory struct {
 	// 空 Mode 或 "basic"=既有配额装配（零翻转）；"full"=相关性排序装配——
 	// CtxCache 段按 Relevance Score(0–100) 排序取 TopK、过装配门槛，并随包装配
 	// docType 概念锚与规则文档锚（concepts/context.md RankScore 口径的召回侧落地）。
-	Mode          string `json:"mode,omitempty" yaml:"mode,omitempty"`
-	MaxDocs       int    `json:"maxDocs,omitempty" yaml:"maxDocs,omitempty"`       // full：CtxCache TopK（缺省 8；1–50）
-	MinRelevance  int    `json:"minRelevance,omitempty" yaml:"minRelevance,omitempty"` // full：装配门槛 0–100（缺省 0=不过滤）
-	InjectRules   bool   `json:"injectRules,omitempty" yaml:"injectRules,omitempty"`   // full：规则文档锚随包
-	InjectConcepts bool  `json:"injectConcepts,omitempty" yaml:"injectConcepts,omitempty"` // full：docType 概念锚随包
-	LessonsInChat bool   `json:"lessonsInChat,omitempty" yaml:"lessonsInChat,omitempty"`   // chat 会话声明消费经验回读（分区面仍按 scope/work/repo——chat 无分区=诚实缺席）
+	Mode           string `json:"mode,omitempty" yaml:"mode,omitempty"`
+	MaxDocs        int    `json:"maxDocs,omitempty" yaml:"maxDocs,omitempty"`               // full：CtxCache TopK（缺省 8；1–50）
+	MinRelevance   int    `json:"minRelevance,omitempty" yaml:"minRelevance,omitempty"`     // full：装配门槛 0–100（缺省 0=不过滤）
+	InjectRules    bool   `json:"injectRules,omitempty" yaml:"injectRules,omitempty"`       // full：规则文档锚随包
+	InjectConcepts bool   `json:"injectConcepts,omitempty" yaml:"injectConcepts,omitempty"` // full：docType 概念锚随包
+	LessonsInChat  bool   `json:"lessonsInChat,omitempty" yaml:"lessonsInChat,omitempty"`   // chat 会话声明消费经验回读（分区面仍按 scope/work/repo——chat 无分区=诚实缺席）
 }
 
 // Full 完全体判定（显式 mode=full；其余形态一律按既有 basic 配额装配——不猜）。
@@ -52,6 +52,7 @@ func (m Memory) Full() bool { return m.Enabled && m.Mode == "full" }
 func (m Memory) Uses(name string) bool { return m.Enabled && slices.Contains(m.Sources, name) }
 
 type Rule struct {
+	Enabled         *bool    `json:"enabled,omitempty" yaml:"enabled,omitempty"`
 	Type            string   `json:"type,omitempty" yaml:"type,omitempty"`
 	RefRules        []string `json:"refRules,omitempty" yaml:"refRules"`
 	RequiredInputs  []string `json:"requiredInputs,omitempty" yaml:"requiredInputs"`
@@ -59,6 +60,7 @@ type Rule struct {
 	DeniedTools     []string `json:"deniedTools,omitempty" yaml:"deniedTools"`
 }
 type Plan struct {
+	Enabled     *bool            `json:"enabled,omitempty" yaml:"enabled,omitempty"`
 	Type        string           `json:"type,omitempty" yaml:"type"`
 	Imports     []string         `json:"imports" yaml:"imports"`
 	Modes       []string         `json:"modes,omitempty" yaml:"modes"`
@@ -90,6 +92,9 @@ func Register(s *scheme.Scheme) {
 		"ChatScheme":   {"type": "?chat", "imports": "?[]ref", "modes": "[]string", "designApply": "!confirm|direct", "stages": "!object"},
 		"WorkScheme":   {"type": "!agentwork|agent", "imports": "?[]ref", "refDocs": "?[]ref", "refRules": "?[]ref", "refTags": "?[]string", "tagRules": "?[]string", "prompt": "!string", "tools": "?[]string", "stages": "!object"},
 	} {
+		if kind != "MemoryScheme" {
+			fields["enabled"] = "?bool"
+		}
 		if _, err := s.Lookup(kind); err != nil {
 			dir := strings.ToLower(kind) + "s/<name>.yaml"
 			s.RegisterRuntimeKind(scheme.Kind{Name: kind, Builtin: true, Storage: "global/" + dir + " | systems/<s>/" + dir + " | systems/<s>/instances/<i>/" + dir, Spec: fields, DesignRef: "concepts/" + strings.ToLower(kind) + ".md"})
@@ -185,7 +190,7 @@ func validatePlan(k string, p Plan) error {
 		for _, m := range p.Modes {
 			// debug=记忆/上下文装配调试模式（2026-12-17 用户令「chat-debug-mode scheme」）——
 			// 专用于 ChatScheme/global/debug 观测方案，不进日常判别枚举。
-			if !slices.Contains([]string{"talk", "direct", "doc-edit", "task", "debug"}, m) {
+			if !slices.Contains([]string{"talk", "direct", "doc-edit", "task", "debug", "install"}, m) {
 				return fmt.Errorf("未知模式 %q", m)
 			}
 		}
@@ -232,6 +237,9 @@ func Resolve(ctx context.Context, src Reader, scope, ref string, extra []string)
 	if err != nil {
 		return e, err
 	}
+	if e.Plan.Enabled != nil && !*e.Plan.Enabled {
+		return e, fmt.Errorf("方案 %s 已停用", ref)
+	}
 	if err = validatePlan(k, e.Plan); err != nil {
 		return e, err
 	}
@@ -268,6 +276,9 @@ func (e *Effective) resolveImports(ctx context.Context, src Reader, scope string
 		case "RuleScheme":
 			var r Rule
 			rv, err = Read(ctx, src, ref, &r)
+			if err == nil && r.Enabled != nil && !*r.Enabled {
+				return fmt.Errorf("规则方案 %s 已停用", ref)
+			}
 			e.Rules.RefRules = append(e.Rules.RefRules, r.RefRules...)
 			e.Rules.RequiredInputs = append(e.Rules.RequiredInputs, r.RequiredInputs...)
 			e.Rules.RequiredOutputs = append(e.Rules.RequiredOutputs, r.RequiredOutputs...)

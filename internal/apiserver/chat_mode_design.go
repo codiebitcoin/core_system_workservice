@@ -39,7 +39,10 @@ func readProjectGuideDesign(ctx context.Context, objects ObjectSource) *setup.Pr
 	if objects == nil {
 		return nil
 	}
-	scheme, err := objects.Get(ctx, "Scheme", "global", "project-guide")
+	scheme, err := objects.Get(ctx, "Scheme", "builtin", "project-guide")
+	if err != nil || scheme == nil {
+		scheme, err = objects.Get(ctx, "Scheme", "global", "project-guide")
+	}
 	if err != nil || scheme == nil || len(scheme.Content) == 0 {
 		return nil
 	}

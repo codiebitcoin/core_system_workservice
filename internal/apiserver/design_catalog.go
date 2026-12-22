@@ -58,7 +58,7 @@ func catalogDocBytes(doc *docrepo.Doc) []byte {
 func designCatalogueRow(file docrepo.File, content docrepo.CatalogContent) designCatalogRow {
 	desc := contextidx.DescribeDesignDoc(file.Path, content.Body)
 	row := designCatalogRow{File: file, Title: desc.Title, Summary: desc.Summary, Scope: desc.Scope,
-		System: desc.System, ReadOnly: file.Repo == builtinDesignRepo}
+		System: desc.System, ReadOnly: file.Repo == builtinDesignRepo && !file.BuiltinEditable}
 	parts := strings.Split(file.Path, "/")
 	if len(parts) > 2 && parts[0] == "systems" {
 		if row.System == "" {
@@ -82,7 +82,7 @@ func designCatalogueRow(file docrepo.File, content docrepo.CatalogContent) desig
 	}
 	if row.Scope == "" {
 		switch {
-		case row.ReadOnly:
+		case file.Repo == builtinDesignRepo:
 			row.Scope = "builtin"
 		case parts[0] == "concepts" || parts[0] == "rule" || parts[0] == "connector-design":
 			row.Scope = "global"

@@ -4,7 +4,7 @@ Workflow 声明触发条件、阶段、节点与状态转换。节点可以调�
 
 Workflow 是定义，Run 是一次执行。排查 Run 时，先看触发事件和分支决定，再查看节点输入、输出、会话和验证证据。配置层可在 Workflow 对象编辑器查看或更新。
 
-工作流可以通过 `spec.designRef` 关联自己的设计文档。现有工作流也可以通过 `workflow-design/<scope>/<name>.md` 关联说明。标准版内置工作流随 cored 携带只读说明。
+工作流可以通过 `spec.designRef` 关联自己的设计文档。现有工作流也可以通过 `workflow-design/<scope>/<name>.md` 关联说明。在[内置方案与版本](#/builtins)可以分别修改工作流和说明，查看变更并还原。
 
 ## Agent 节点双引用
 

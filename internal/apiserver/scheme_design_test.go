@@ -314,3 +314,13 @@ func TestDesignFacetConceptManuals(t *testing.T) {
 		}
 	}
 }
+
+func TestDesignRefWithDocumentKind(t *testing.T) {
+	files := []docrepo.File{{Repo: builtinDesignRepo, Path: "chat-modes/talk.md"}}
+	for _, ref := range []string{"DesignDoc/cored-builtin/chat-modes/talk.md", "cored-builtin/chat-modes/talk.md#scope"} {
+		repo, path := parseDesignRefWord(ref, files)
+		if repo != builtinDesignRepo || path != files[0].Path {
+			t.Errorf("wrong document for %s: %s/%s", ref, repo, path)
+		}
+	}
+}

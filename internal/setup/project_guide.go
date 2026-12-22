@@ -548,7 +548,20 @@ func (g *ProjectGuide) writeGuide(ctx context.Context) error {
 }
 
 func (g *ProjectGuide) applyObject(ctx context.Context, kind, name string, content []byte) error {
-	_, err := g.Setup.Applier.Apply(ctx, &repository.Object{Kind: kind, Scope: "global", Name: name, Content: content},
-		apply.Options{FieldManager: "project-guide", ReasonRef: "Scheme/global/project-guide"})
+	scope := "global"
+	if kind == "Scheme" {
+		scope = "builtin"
+	}
+	if name == "project-guide" || name == "project-guide-rules" {
+		if src, ok := g.Setup.Objects.(interface {
+			Get(context.Context, string, string, string) (*repository.Object, error)
+		}); ok {
+			if row, err := src.Get(ctx, kind, scope, name); err == nil && row != nil {
+				return nil
+			}
+		}
+	}
+	_, err := g.Setup.Applier.Apply(ctx, &repository.Object{Kind: kind, Scope: scope, Name: name, Content: content},
+		apply.Options{FieldManager: "project-guide", ReasonRef: "Scheme/builtin/project-guide"})
 	return err
 }

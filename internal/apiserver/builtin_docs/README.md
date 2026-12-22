@@ -1,6 +1,8 @@
 # cored 内置文档
 
-这些文档随 cored 二进制发布。新实例无需连接设计仓即可打开，文档库统一标记为只读。
+打开[内置方案与版本](#/builtins)查看初始化内容和当前配置。用文档数据库启动时，系统只补齐缺失项，保留已经修改的内容。开启写入后可以编辑、对比历史、停用和还原。还原会保留此前的修改记录。
+
+内置项不能删除。停用 Workflow 后，已有运行保留，新运行不再受理。Chat 通过 ChatScheme 的 imports 加载规则和记忆，通过 ChatMode 的 refDocs、refRules、workflows 选择上下文。改文档模式可读取核心代码开发模板，引用模板不会启动开发。
 
 - [概念目录](#/designdoc/cored-builtin/concepts%2FREADME.md)涵盖对象、运行、事件、执行、Agent 和规则。
 - [默认 Scheme](#/designdoc/cored-builtin/configuration%2Fdefault-scheme.md)展示本构建实际内置的完整 YAML。

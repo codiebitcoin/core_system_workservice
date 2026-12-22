@@ -71,6 +71,7 @@ const SCREEN_LOADERS = Object.freeze({
   secrets: () => loadWorkspaceScreen(import('./screens/secrets.js')),
   workTraces: () => loadWorkspaceScreen(import('./screens/work-traces.js')),
   workflowManagement: () => loadWorkspaceScreen(import('./screens/workflow-management.js')),
+  builtins: () => loadWorkspaceScreen(import('./screens/builtins.js')),
   schemeDesign: () => loadWorkspaceScreen(import('./screens/scheme-design.js')),
   /* #304：schemeTunable 独立屏退役——路由重定向到 Scheme 对象编辑器，不再作为懒加载屏；
    * screens/scheme-tunable.js 保留纯函数（白名单元信息表 tunable diff 等）供对象编辑器复用。 */
@@ -182,6 +183,7 @@ const NAV_TREE = [
       { label: 'Workflow', icon: '⤳', items: [
         ['workflows', 'Workflow 运行', '⟳'],
         ['workflow-design', 'Workflow 管理', '✎'],
+        ['builtins', '内置方案与版本', '▤'],
       ] },
       { label: 'Chat', icon: '◇', items: [
         ['agent-design', 'Agent 设计', '✎'],
@@ -1069,6 +1071,7 @@ export function mount(root, opts = {}) {
     .route('obj/:kind/:scope/:name/edit', lazyScreen('objects', 'renderEdit'))
     .route('secrets', lazyScreen('secrets'))
     .route('work-traces', lazyScreen('workTraces'))
+    .route('builtins', lazyScreen('builtins'))
     .route('agent-design', lazyScreen('schemeDesign'))
     .route('chat-design', lazyScreen('schemeDesign'))
     .route('workflow-design', lazyScreen('workflowManagement'))

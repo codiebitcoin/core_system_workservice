@@ -147,7 +147,8 @@ type File struct {
 	Sha   string `json:"sha"`
 	Bytes int    `json:"bytes"`
 
-	sidecarSHA string
+	BuiltinEditable bool `json:"-"`
+	sidecarSHA      string
 }
 
 // Commit 最近一次提交投影（任务书读面判据「打开显示正文与最近提交」）。
@@ -159,18 +160,21 @@ type Commit struct {
 
 // Doc 单文档读面（content=HEAD 正文——权威唯一，工作树未提交改动不进读面）。
 type Doc struct {
-	Repo       string  `json:"repo"`
-	Path       string  `json:"path"`
-	Sha        string  `json:"sha"`
-	Bytes      int     `json:"bytes"`
-	Content    []byte  `json:"-"`
-	ContentStr string  `json:"content"`
-	LastCommit *Commit `json:"lastCommit"`
+	Repo            string  `json:"repo"`
+	Path            string  `json:"path"`
+	Sha             string  `json:"sha"`
+	Bytes           int     `json:"bytes"`
+	Content         []byte  `json:"-"`
+	ContentStr      string  `json:"content"`
+	BuiltinEditable bool    `json:"-"`
+	LastCommit      *Commit `json:"lastCommit"`
 }
 
 // Set 设计文档仓集合（白名单权威：仅本集合注册仓的 .md 可读可写）。
 // Apply 走单互斥串行（git 工作树/索引操作非并发安全——写路径串行化与 repository 串行队列同口径）。
 type Set struct {
+	builtins   *repository.SQLiteRepo
+	bundle     map[string][]byte
 	mu         sync.Mutex
 	repos      []Repo
 	deps       *Engine
@@ -374,6 +378,9 @@ func (s *Set) List() ([]File, error) {
 
 // Read 单文档：HEAD 正文 + blob sha + 最近提交（任务书读面判据 1）。
 func (s *Set) Read(repoName, path string) (*Doc, error) {
+	if repoName == BuiltinRepo && s.builtins != nil {
+		return s.builtinDoc(path, "")
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	r, ok := s.repo(repoName)
@@ -390,6 +397,9 @@ func (s *Set) Read(repoName, path string) (*Doc, error) {
 func (s *Set) ReadVersion(repoName, path, prefix string) (*Doc, error) {
 	if len(prefix) < 12 || len(prefix) > 64 || strings.Trim(prefix, "0123456789abcdef") != "" {
 		return nil, fmt.Errorf("%w: 无效的设计文档修订", ErrNotFound)
+	}
+	if repoName == BuiltinRepo && s.builtins != nil {
+		return s.builtinDoc(path, prefix)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -557,7 +567,8 @@ func (s *Set) apply(ctx context.Context, req ApplyRequest, validate func(repo, p
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	r, ok := s.repo(req.Repo)
-	if !ok {
+	builtin := req.Repo == BuiltinRepo && s.builtins != nil
+	if !ok && !builtin {
 		return nil, ErrNoRepo
 	}
 	if err := validate(req.Repo, req.Path); err != nil {
@@ -578,6 +589,12 @@ func (s *Set) apply(ctx context.Context, req ApplyRequest, validate func(repo, p
 	if err := dep.Perm.Check(*req.Subject, domain, "write", permission.ByRole); err != nil {
 		s.audit(dep, req, 0, "denied", err.Error(), req.Subject)
 		return nil, fmt.Errorf("%w: %v", ErrDenied, err)
+	}
+	if markers := DetectConflictMarkers(req.Content); len(markers) > 0 {
+		return nil, &ConflictMarkerError{Repo: req.Repo, Path: req.Path, Markers: markers}
+	}
+	if builtin {
+		return s.applyBuiltin(req)
 	}
 	// 乐观锁基准：现 HEAD blob sha（""=HEAD 无此文件）。
 	curSha, curContent, err := s.headFile(r, req.Path)
@@ -644,7 +661,11 @@ func (s *Set) apply(ctx context.Context, req ApplyRequest, validate func(repo, p
 			commit = &Commit{Sha: parts[0], Subject: parts[1], At: at}
 		}
 	}
-	s.audit(dep, req, 0, "ok", "", req.Subject)
+	return s.committed(req, action, newSha, commit, 0)
+}
+func (s *Set) committed(req ApplyRequest, action, newSha string, commit *Commit, rv int64) (*Result, error) {
+	dep := s.deps
+	s.audit(dep, req, rv, "ok", "", req.Subject)
 	res := &Result{Action: action, Sha: newSha, Commit: commit}
 	// SystemChannel 必发（apply.md rule 1 同语义；事件主干零旁路——三段 involved=DesignDoc/<repo>/<path>）。
 	if dep.Bus != nil {

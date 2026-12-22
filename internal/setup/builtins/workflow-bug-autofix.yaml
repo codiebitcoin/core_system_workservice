@@ -1,0 +1,109 @@
+title: 工作流自修复 · 每小时复核一次，共三次，按证据提交 GitHub 缺陷
+enabled: false
+phases:
+  - name: event
+    phase: Idle
+    unit: gate
+    title: 接收已过滤的事件
+  - name: inspect
+    phase: Analyzing
+    unit: connectops
+    connector: connectops-workflow-control
+    op: diagnose
+    title: 核验失败或超时现场
+    dispatch: interface
+    outputs:
+      - result
+  - name: diagnose
+    phase: Executing
+    title: 根据最新状态选择安全恢复策略
+    unit: agent
+    provider: openai-cli
+    connector: connectops-codex
+    dispatch: cli
+    op: codex-exec
+    agentRef: Agent/global/stand-devops-agent
+    contextPassing:
+      fields:
+        - result
+    outputs:
+      - planItem
+    prompt: >-
+      只分析 result 中的结构化证据。不得运行命令、读取凭据、重放发布或绕过审批。仅当 Incident.RepairAllowed=true 且 Manual=false
+      时选择 repair-incident。只读操作 RetryAllowed=true 时可选 retry-read，已恢复选 observe，其余选 escalate。仅当
+      Context.Defect 非空且可独立解释 Expected 与 Observed 矛盾时选 workflow-bug 并保留 defect。返回 JSON，decision
+      为 advance，planItem 包含
+      target、action、class、defect、reason、mechanism、reproduce、acceptance。需三次复核后才能上报。
+    params:
+      agentQuestions: false
+  - name: repair
+    phase: Repairing
+    unit: connectops
+    connector: connectops-workflow-control
+    op: repair
+    title: 重新核对状态并执行允许的修复
+    dispatch: interface
+    outputs:
+      - result
+  - name: watch-1
+    phase: Watching1
+    unit: connectops
+    connector: connectops-workflow-control
+    op: watch
+    title: 等待一小时后核验原任务和服务，第 1 次
+    dispatch: interface
+    outputs:
+      - result
+  - name: watch-2
+    phase: Watching2
+    unit: connectops
+    connector: connectops-workflow-control
+    op: watch
+    title: 等待一小时后核验原任务和服务，第 2 次
+    dispatch: interface
+    outputs:
+      - result
+  - name: watch-3
+    phase: Watching3
+    unit: connectops
+    connector: connectops-workflow-control
+    op: watch
+    title: 等待一小时后核验原任务和服务，第 3 次
+    dispatch: interface
+    outputs:
+      - result
+  - name: report
+    phase: Reporting
+    unit: gate
+    title: 归档执行证据
+transitions:
+  - from: Idle
+    to: Analyzing
+    'on': advance
+  - from: Analyzing
+    to: Executing
+    'on': advance
+  - from: Executing
+    to: Repairing
+    'on': advance
+  - from: Executing
+    to: Repairing
+    'on': blocked
+  - from: Repairing
+    to: Watching1
+    'on': advance
+  - from: Watching1
+    to: Watching2
+    'on': advance
+  - from: Watching2
+    to: Watching3
+    'on': advance
+  - from: Watching3
+    to: Reporting
+    'on': advance
+  - from: Watching3
+    to: Failed
+    'on': unhealthy
+designRef: cored-builtin/workflows/workflow-bug-autofix-design.md
+immutableNodes: false
+undeletable: true

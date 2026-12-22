@@ -1,0 +1,76 @@
+title: cored 自动升级（定期判断，k8s 滚更）
+designRef: cored-builtin/workflows/cored-self-update-design.md
+enabled: false
+immutableNodes: false
+triggers:
+  timer:
+    enabled: false
+    interval: 1h
+phases:
+  - name: check
+    phase: Idle
+    title: 0. 入口（gate）
+    unit: gate
+  - name: judge
+    phase: Analyzing
+    title: 比较运行版本与发布基线
+    unit: nodeExecute
+    nodeExecute: NodeExecuteOps/global/core-development-judge
+    op: judge
+    params:
+      kind: self-update
+    outputs:
+      - result
+  - name: approval-gate
+    phase: AwaitingApproval
+    title: 2. 升级确认（生产实例=人工确认）
+    unit: gate
+    op: approval-check
+  - name: upgrade
+    phase: Executing
+    title: 3. 升级（k8s：新镜像构建→Deployment 乐观锁→rollout→健康探针）
+    unit: gate
+    op: approval-check
+  - name: verify
+    phase: Verifying
+    title: 4. 验证（/v1/version 一致+探针；失败=回滚上一镜像）
+    unit: gate
+    op: approval-check
+  - name: report
+    phase: Reporting
+    title: 5. 收尾留痕
+    unit: gate
+transitions:
+  - from: Idle
+    'on': advance
+    to: Analyzing
+  - from: Analyzing
+    'on': upgrade
+    to: AwaitingApproval
+  - from: Analyzing
+    'on': current
+    to: Reporting
+  - from: Analyzing
+    'on': close
+    to: Reporting
+  - from: AwaitingApproval
+    'on': advance
+    to: Executing
+  - from: AwaitingApproval
+    'on': ApprovalGranted
+    to: Executing
+  - from: AwaitingApproval
+    'on': ApprovalRejected
+    to: Reporting
+  - from: Executing
+    'on': advance
+    to: Verifying
+  - from: Verifying
+    'on': advance
+    to: Reporting
+  - from: Verifying
+    'on': rollback
+    to: Reporting
+approval:
+  mode: human
+undeletable: true

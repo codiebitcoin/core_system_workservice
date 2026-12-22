@@ -679,6 +679,14 @@ func (s *Scheme) WorkflowAliases() map[string]string {
 			out[k] = str
 		}
 	}
+	// A restored Scheme can contain a legacy alias for a now independent
+	// built-in. Keep the declared workflow's own topology and enable switch.
+	builtins, _ := wfMap["builtin"].([]any)
+	for _, value := range builtins {
+		if name, ok := value.(string); ok {
+			delete(out, name)
+		}
+	}
 	return out
 }
 

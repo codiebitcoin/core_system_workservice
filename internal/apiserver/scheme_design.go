@@ -162,7 +162,7 @@ func designRefWord(o *repository.Object) string {
 // 首段=注册仓形态（在册仓名）才按仓拆，否则整词=core_design 仓内路径。
 func parseDesignRefWord(ref string, files []docrepo.File) (string, string) {
 	ref = strings.TrimSpace(strings.SplitN(ref, "#", 2)[0])
-	repo, p := "core_design", ref
+	repo, p := "core_design", strings.TrimPrefix(ref, "DesignDoc/")
 	if i := strings.Index(p, "/"); i > 0 && isKnownRepoWord(p[:i], files) {
 		repo, p = p[:i], p[i+1:]
 	}
@@ -280,7 +280,7 @@ func setObjectDesign(entry map[string]any, doc *docrepo.Doc) {
 func designFacetDocument(doc *docrepo.Doc) map[string]any {
 	payload := map[string]any{"repo": doc.Repo, "path": doc.Path, "sha": doc.Sha, "content": doc.ContentStr}
 	if doc.Repo == builtinDesignRepo {
-		payload["source"], payload["readOnly"] = "builtin", true
+		payload["source"], payload["readOnly"] = "builtin", !doc.BuiltinEditable
 	}
 	return payload
 }

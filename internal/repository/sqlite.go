@@ -138,6 +138,9 @@ func sqliteDSN(path string) string {
 const sqliteReadPool = 4
 
 func (r *SQLiteRepo) migrate() error {
+	if err := r.InitBuiltins(); err != nil {
+		return err
+	}
 	if r.backend == sqlcompat.MariaDB {
 		return r.migrateMariaDB()
 	}
@@ -270,6 +273,15 @@ func (r *SQLiteRepo) applyDelete(req *writeReq) (int64, error) {
 	tx, terr := r.db.Begin()
 	if terr != nil {
 		return 0, fmt.Errorf("repository: docs DB 事务: %w", terr)
+	}
+	var protected int
+	if err := tx.QueryRow("SELECT count(*) FROM builtin_revision WHERE ref=? AND rev=1", d.kind+"/"+d.scope+"/"+d.name).Scan(&protected); err != nil {
+		_ = tx.Rollback()
+		return 0, err
+	}
+	if protected != 0 {
+		_ = tx.Rollback()
+		return 0, ErrBuiltin
 	}
 	if err := guardReferences(tx, d.kind, d.scope, d.name); err != nil {
 		_ = tx.Rollback()

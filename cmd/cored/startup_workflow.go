@@ -76,6 +76,15 @@ func (boot *coredStartup) configureRunOptions() {
 	// 运行（256 深度的环会被挤掉=证据查不到、needs-deploy 恒挂起）。512=双倍既有容量。
 	if repo != nil {
 		runOpts.SystemGuard = func(rec workflow.TriggerRecord, v workflow.SpecView, name string) string {
+			// A disabled built-in cannot be bypassed by a manual start. The
+			// onboarding guide uses its own synthetic phases and no template executor.
+			if rec.Source == "manual" && !(rec.Type == workflow.ProjectGuideEvent && name == "simple-shot") {
+				if db, ok := repo.(*repository.SQLiteRepo); ok && db.IsBuiltin("Workflow", "global", name) {
+					if enabled, found := workflowEnabledResolver(repo).Enabled(name); !found || !enabled {
+						return workflow.StartReasonDisabled
+					}
+				}
+			}
 			refs := append([]string{v.Scope, rec.ReplayWorkflowScope, rec.Owner, rec.Scope}, v.Services...)
 			if v.Scope == "" || v.Scope == "global" {
 				refs = append(refs, "Workflow/global/"+name)
