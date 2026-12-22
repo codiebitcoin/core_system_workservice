@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/providerhealth"
 	"net"
 	"net/http"
 	"os"
@@ -219,6 +220,9 @@ func (boot *coredStartup) configureChat() {
 	}
 	var questionsStore *agentquestions.Store
 	if questionsDir != "" {
+		if err := providerhealth.Current.Open(filepath.Join(filepath.Dir(questionsDir), "provider-health")); err != nil {
+			fmt.Fprintln(os.Stderr, "cored: Provider 状态目录不可写，本次运行仅在内存中记录健康状态")
+		}
 		questionsStore = agentquestions.New(questionsDir)
 		// 人机协同透传（human-collab.md §4 缺口收口——2026-12-17 用户令）：智能体提问挂起登记
 		// 自产 AgentQuestionAsked 进总线（route notification/*——声明面 registry 注册随行），
@@ -310,7 +314,7 @@ func (boot *coredStartup) bindChatServices() error {
 	return nil
 }
 
-func (boot *coredStartup) baseOptions(restart func(string) error) []apiserver.Option {
+func (boot *coredStartup) baseOptions(ctx context.Context, restart func(string) error) []apiserver.Option {
 	secrets := boot.stores.secrets
 	cliBridge := boot.bridges.cliBridge
 	connectorAuth := boot.http.connectorAuth
@@ -342,7 +346,7 @@ func (boot *coredStartup) baseOptions(restart func(string) error) []apiserver.Op
 		opts = append(opts, apiserver.WithCLILogin(cliBridge))
 	}
 	if cliBridge != nil && cliBridge.local != nil {
-		opts = append(opts, apiserver.WithAgentTerminal(cliBridge.local.openTerminal))
+		opts = append(opts, apiserver.WithAgentTerminal(cliBridge.local.openTerminal), apiserver.WithProviderProbe(ctx, cliBridge.local.probeProvider))
 	}
 
 	return opts
@@ -458,13 +462,14 @@ func (boot *coredStartup) serve(ctx context.Context) error {
 	tlsLn := boot.http.tlsLn
 
 	var gracefulRestartExit func(reason string) error
-	opts := boot.baseOptions(func(reason string) error {
+	opts := boot.baseOptions(ctx, func(reason string) error {
 		if gracefulRestartExit == nil {
 			return fmt.Errorf("重启通路未就绪（http server 尚未装配）——进程未退，请重试或手动重启")
 		}
 		return gracefulRestartExit(reason)
 
 	})
+	opts = append(opts, apiserver.WithProviderHealth(&providerhealth.Current))
 	opts = boot.userRunOptions(opts)
 	opts = boot.documentOptions(opts)
 	opts = boot.serviceOptions(opts)
