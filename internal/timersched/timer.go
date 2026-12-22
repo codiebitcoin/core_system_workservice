@@ -71,6 +71,7 @@ type TimerDecl struct {
 
 type timerDeclRaw struct {
 	Spec struct {
+		Enabled  *bool `yaml:"enabled"`
 		Triggers struct {
 			Timer struct {
 				Enabled  *bool  `yaml:"enabled"`
@@ -90,7 +91,7 @@ func ParseTimerDecl(raw []byte) (TimerDecl, bool) {
 		return TimerDecl{}, false
 	}
 	t := d.Spec.Triggers.Timer
-	if t.Enabled == nil || !*t.Enabled {
+	if (d.Spec.Enabled != nil && !*d.Spec.Enabled) || t.Enabled == nil || !*t.Enabled {
 		return TimerDecl{}, false
 	}
 	iv, err := time.ParseDuration(t.Interval)
@@ -439,7 +440,8 @@ func (s *Scheduler) tick(now time.Time) {
 		if age < e.decl.Interval {
 			continue
 		}
-		e.last = now
+		// Keep the original cadence across tick jitter. Coalesce missed slots.
+		e.last = e.last.Add(age / e.decl.Interval * e.decl.Interval)
 		e.overdueSent = false
 		due = append(due, e)
 	}
@@ -501,7 +503,8 @@ func (s *Scheduler) fire(e *timerEntry, now time.Time) {
 	s.mu.Lock()
 	decl := e.decl
 	scope, name := e.scope, e.name
-	s.persistEntryLocked(e, now, now.Add(decl.Interval))
+	nextDue := e.last.Add(decl.Interval)
+	s.persistEntryLocked(e, e.last, nextDue)
 	s.mu.Unlock()
 
 	rec := workflow.TriggerRecord{
@@ -556,7 +559,7 @@ func (s *Scheduler) fire(e *timerEntry, now time.Time) {
 	//（issue #263 timer×在途预备批互斥、v0.32 冷却门），措辞
 	// 与留痕互相矛盾。
 	s.logf("timer 调度源：到点投递 workflow=%s/%s interval=%s outcome=%s next=%s%s",
-		scope, name, decl.Interval, note, stamp(now.Add(decl.Interval)), extra)
+		scope, name, decl.Interval, note, stamp(nextDue), extra)
 }
 
 // State 调度条目查询快照（「下一次触发时间」可观测——#171 期望 3）。
