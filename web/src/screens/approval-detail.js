@@ -388,7 +388,7 @@ function showApprovalItem(el, ctx, it) {
     '<div class="small faint mt-1">' + esc(tr('深链：')) + esc('#/' + route) + '</div>' +
     '<div class="small faint mt-15" data-ap-detail-note ></div>' +
     '</div></div>' +
-    detailThreeBlocksHtml(it) +
+    (reviewForRun(it.run) ? '' : detailThreeBlocksHtml(it)) +
     itemHtml(ctx, it, 0, false, true) +
     '</div>';
   bindApprovalActions(ctx, el);

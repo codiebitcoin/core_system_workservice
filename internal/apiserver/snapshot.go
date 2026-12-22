@@ -184,14 +184,16 @@ func runsSummary(st workflow.RunState) map[string]any {
 	}
 	rows := make([]map[string]any, 0, len(recent))
 	for _, r := range recent {
-		rows = append(rows, map[string]any{
+		item := map[string]any{
 			"run": r.Run, "workflow": r.Workflow, "phase": r.Phase, "status": r.Status,
 			"eventId": r.EventID, "involved": r.Involved, "agent": r.Agent,
 			// #168：owner/suspendWhy 随行——审批卡锚（Workflow/<owner>/<wf>）与非闸挂起
 			// 过滤（fanout/service/self-approve）在快照窗口内与 /v1/workflows/runs 同口径。
 			"owner": r.Owner, "suspendWhy": r.SuspendWhy,
 			"startedAt": r.StartedAt.UTC().Format(time.RFC3339Nano),
-		})
+		}
+		projectApprovalReview(item, r)
+		rows = append(rows, item)
 	}
 	return map[string]any{
 		"started": st.Started, "dropped": st.Dropped, "advances": st.Advances,

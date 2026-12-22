@@ -789,9 +789,10 @@ export function itemHtml(ctx, it, idx, focused = false, selected = true) {
       adjudicatorHtml(applicantTextOf(applicantRowOf(it))) +
       applicantLineHtml(applicantRowOf(it)) +
       justificationLineHtml(applicantRowOf(it)) +
-      '<div class="small kit-divided">' + info + '</div>' +
-      '<div data-apverdict="' + esc(apVerdictKeyOf(r, a0)) +
-      '"><div class="small faint mt-2">' + esc(tr('判决文档（ops_core_inner_agent）现读中…')) + '</div></div>' +
+      (review?.complete && !infoRaw.judge && !infoRaw.docs?.length && !infoRaw.drafts?.length
+        ? '' : '<div class="small kit-divided">' + info + '</div>') +
+      '<div data-apverdict="' + esc(apVerdictKeyOf(r, a0)) + '">' +
+      (review?.complete ? '' : '<div class="small faint mt-2">' + esc(tr('判决文档（ops_core_inner_agent）现读中…')) + '</div>') + '</div>' +
       '<div class="mt-2 d-flex gap-2 flex-wrap">' +
       chipGo(tr('锚 ') + anchor, 'wf/' + encodeURIComponent(String(r.workflow || '')) + (no ? '/r/' + encodeURIComponent(no) : ''), 'acc', true, tr('运行详情——批闸锚')) +
       runLinkChipsHtml(r) +
@@ -1274,7 +1275,7 @@ async function hydrateVerdict(ctx, d, root = document) {
         '<div class="small faint mt-15">' + esc(tr('对象 DocumentDiff/global/')) + esc(hit.name) +
         (bodyHint ? ' <span class="chip tiny mute" title="' + esc(tr('正文含探针类表述——仅提示，来源结构字段为生产，判决照常显示')) + '">' +
           esc(tr('正文表述提示：') + bodyHint) + '</span>' : '') + '</div></div></div>';
-    } else {
+    } else if (!d.optionalVerdict) {
       // #288 P1：括号闭合 + 不再直出内部对象路径——改为人话说明缺席原因。
       vbox.innerHTML = '<div class="small faint mt-2">' + esc(tr('判决文档尚未生成——引擎人审挂起时会自动生成；现在还没到生成窗口，先如实留空（不编造）。')) + '</div>';
     }
@@ -1295,7 +1296,7 @@ export function hydrateApprovalDetail(ctx, it, root = document, onGone = null) {
     const a = verdictAnchorOf(it.run);
     hydrateVerdict(ctx, {
       kind: a.kind, scope: a.scope, name: a.name, run: it.run.run,
-      apVerdictKey: apVerdictKeyOf(it.run, a),
+      apVerdictKey: apVerdictKeyOf(it.run, a), optionalVerdict: reviewForRun(it.run)?.complete,
     }, root);
     /* #307：待批文稿全文注水（内联 Markdown——审批人不用跳转即可读到要批的东西）。 */
     const r = it.run;

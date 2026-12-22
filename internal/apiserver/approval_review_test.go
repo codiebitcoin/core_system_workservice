@@ -25,6 +25,18 @@ func TestApprovalReviewStoreAndLive(t *testing.T) {
 	source, _ := json.Marshal(r.NodeArtifacts)
 	spec, _ := json.Marshal(map[string]string{"nodeArtifacts": string(source)})
 	row.SpecJSON = string(spec)
+	// The console builds its approval cards from snapshot.runs.recent,
+	// including suspended runs older than the ten newest entries.
+	state := workflow.RunState{Runs: []workflow.RunRecord{r}}
+	for i := int64(1); i <= 12; i++ {
+		state.Runs = append(state.Runs, workflow.RunRecord{Run: r.Run + i, Status: workflow.RunConverged})
+	}
+	recent := runsSummary(state)["recent"].([]map[string]any)
+	item := recent[len(recent)-1]
+	v, ok := item["approvalReview"].(*workflow.ApprovalReview)
+	if !ok || !v.Complete || v.Run != r.Run || v.Advice != "Review error rate" || item["nodeArtifacts"] != nil || recent[0]["approvalReview"] != nil {
+		t.Fatalf("pending approval lost from console snapshot: %+v", item)
+	}
 	rows := []runtimestore.RunRow{row}
 	for _, payload := range []map[string]any{runsStorePayloadSlimWith(rows, nil, true), runsStorePayloadWith(rows, nil), runsStorePayloadBefore(rows, true, false, 0)} {
 		m := payload["runs"].([]map[string]any)[0]
