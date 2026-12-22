@@ -288,8 +288,11 @@ func (m *Materializer) Ensure(ctx context.Context, scope, name string, wfContent
 	// Built-in templates describe runtime nodes. Seeding them must not dispatch
 	// implementation jobs or generate connectors without an explicit binding.
 	var template wfDecl
-	if yaml.Unmarshal(wfContent, &template) == nil && template.Metadata.Labels["core/origin"] == "builtin" && template.Spec.Connector == "" {
-		return "skipped", nil
+	if yaml.Unmarshal(wfContent, &template) == nil && template.Spec.Connector == "" {
+		db, tracked := m.Repo.(*repository.SQLiteRepo)
+		if template.Metadata.Labels["core/origin"] == "builtin" || (tracked && db.IsBuiltin("Workflow", scope, name)) {
+			return "skipped", nil
+		}
 	}
 	existing, err := m.Repo.Get(ctx, "ConnectorOps", b.Scope, b.Connecto)
 	switch {

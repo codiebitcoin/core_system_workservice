@@ -3,9 +3,10 @@ package docrepo
 import (
 	"errors"
 	"fmt"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"strings"
 	"time"
+
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 )
 
 const BuiltinRepo = "cored-builtin"

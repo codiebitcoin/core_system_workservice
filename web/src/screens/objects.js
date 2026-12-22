@@ -2190,7 +2190,8 @@ export function objEditScreenHtml(ref, content, edit, session, relatedHtml, brie
     ? '<a class="btn btn-primary sm" data-of-direct href="#/' + esc(editHref) + '">' + esc(tr('编辑')) + '</a>'
     : editEntryHtml(o, 'AI 起草', false) +
       '<button type="button" class="btn btn-secondary sm" data-of-open>' + esc(tr('粘贴并应用')) + '</button>' + delBtnHtml;
-  const actions = (o.kind === 'Scheme' && o.scope === 'builtin' && o.name === 'default'
+  const actions = (viewing && o.builtin ? delBtnHtml : '') +
+    (o.kind === 'Scheme' && o.scope === 'builtin' && o.name === 'default'
     ? chipGo(tr('出厂 Scheme'), 'designdoc/cored-builtin/configuration%2Fdefault-scheme.md', 'acc', true) : '') +
     (edit.editable ? editActions : '');
   const body = (design ? designSection() : '') + (scheme

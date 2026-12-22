@@ -1,0 +1,88 @@
+package main
+
+import (
+	"bytes"
+	"errors"
+	"path/filepath"
+	"testing"
+
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionpolicy"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/setup"
+)
+
+func TestBuiltinInitializationAndProtection(t *testing.T) {
+	ctx := t.Context()
+	sch, err := scheme.Load(setup.DefaultScheme())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sch.EnableDocuments()
+	sessionpolicy.Register(sch)
+	db, err := repository.OpenSQLite(filepath.Join(t.TempDir(), "docs.db"), sch, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	boot := &coredStartup{scheme: sch, stores: &coredStores{repo: db}}
+	if err := boot.seedBuiltins(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"simple-shot", "core-system-developer-loop", "cored-self-update", "cored-bug-report", "workflow-bug-autofix", "main-codex-development"} {
+		obj, err := db.Get(ctx, "Workflow", "global", name)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		var spec struct {
+			Enabled   *bool
+			DesignRef string `yaml:"designRef"`
+		}
+		if err := repository.DecodeObjectSpec(obj.Content, &spec); err != nil || spec.Enabled == nil || *spec.Enabled || spec.DesignRef == "" {
+			t.Errorf("%s must start disabled with a design: %+v %v", name, spec, err)
+		}
+	}
+	mode, err := db.Get(ctx, "ChatMode", "global", "chat-mode-doc-edit")
+	if err != nil || !bytes.Contains(mode.Content, []byte("Workflow/global/main-codex-development")) {
+		t.Fatalf("missing Chat workflow: %v", err)
+	}
+	mode.Content = bytes.Replace(mode.Content, []byte("enable: true"), []byte("enable: false"), 1)
+	if _, _, err := db.Write(ctx, mode, "tester", "disable"); err != nil {
+		t.Fatal(err)
+	}
+	if err := boot.seedBuiltins(ctx); err != nil {
+		t.Fatal(err)
+	}
+	cur, err := db.Get(ctx, mode.Kind, mode.Scope, mode.Name)
+	if err != nil || cur.ResourceVersion != 2 || !bytes.Contains(cur.Content, []byte("enable: false")) {
+		t.Fatalf("lost override: %v", err)
+	}
+	initial, err := db.Builtin("ChatMode/global/chat-mode-doc-edit", 1)
+	if err != nil || !bytes.Contains([]byte(initial.Content), []byte("enable: true")) {
+		t.Fatalf("lost baseline: %v", err)
+	}
+	items, err := db.BuiltinHistory("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range items {
+		k, s, n, err := sessionpolicy.Split(row.Ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		obj, err := db.Get(ctx, k, s, n)
+		if err != nil {
+			t.Fatalf("%s: %v", row.Ref, err)
+		}
+		kind, err := sch.Lookup(k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := scheme.ValidateDoc(kind, []byte(row.Content)); err != nil {
+			t.Errorf("%s: %v", row.Ref, err)
+		}
+		if _, err := db.Delete(k, s, n, obj.ResourceVersion, "tester", "delete"); !errors.Is(err, repository.ErrBuiltin) {
+			t.Errorf("%s: %v", row.Ref, err)
+		}
+	}
+}
