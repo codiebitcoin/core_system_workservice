@@ -2,8 +2,14 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"net/url"
+	"os"
+	"os/exec"
+	"regexp"
 	"strings"
+	"time"
 )
 
 // selfUpdateKind 节点 params.kind 词形（工作流对象声明值——声明驱动，不另立词表）。
@@ -64,6 +70,13 @@ func selfUpgradeProbe372(repo, bin string) selfUpgradeProbeState {
 // judgeSelfUpdateBody 判定主体（params=节点声明面合并后的载荷；只读零副作用，
 // 留痕面=run history note 由引擎侧承担）。
 func judgeSelfUpdateBody(params map[string]any) json.RawMessage {
+	// The comparison channel is configured by the deployment only. Workflow
+	// input cannot choose a network destination, credentials or an executable.
+	if remote := os.Getenv("CORE_SYSTEM_UPDATE_CHECK_REMOTE"); remote != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		return compareChannel(ctx, remote, os.Getenv("CORE_SYSTEM_UPDATE_CHECK_REF"), os.Getenv("CORE_SYSTEM_UPDATE_CHECK_BASE"), readChannel)
+	}
 	state := opsSelfUpgradeState(params, nil)
 	decision, basis := "", ""
 	result := map[string]any{"repo": state.Repo, "bin": state.Bin, "target": state.Target}
@@ -92,4 +105,36 @@ func shortSha(sha string) string {
 		return sha[:7]
 	}
 	return sha
+}
+
+// A downstream build may not share the upstream commit id. Compare the
+// operator-reviewed baseline with the advertised ref without assuming ancestry.
+func compareChannel(ctx context.Context, remote, ref, base string, read func(context.Context, string, string) string) json.RawMessage {
+	decision, why, target := "unsupported", "未能核实上游或已审核的基线", ""
+	valid := regexp.MustCompile("^[0-9a-f]{40}$")
+	u, err := url.Parse(remote)
+	if err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.RawQuery == "" && u.Fragment == "" && strings.HasPrefix(ref, "refs/heads/") && valid.MatchString(base) {
+		target = read(ctx, remote, ref)
+		if valid.MatchString(target) {
+			decision, why = "current", "上游与已审核基线一致"
+			if target != base {
+				decision, why = "upgrade", "上游已变化，需要核对差异并审批"
+			}
+		} else {
+			target = ""
+		}
+	}
+	out, _ := json.Marshal(map[string]any{"decision": decision, "reason": why, "result": map[string]any{"checked": target != "", "target": target, "reason": why}})
+	return out
+}
+
+func readChannel(ctx context.Context, remote, ref string) string {
+	cmd := exec.CommandContext(ctx, "git", "-c", "http.followRedirects=false", "ls-remote", "--refs", "--exit-code", remote, ref)
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull}
+	out, err := cmd.Output()
+	fields := strings.Fields(string(out))
+	if err != nil || len(fields) != 2 || fields[1] != ref {
+		return ""
+	}
+	return fields[0]
 }
