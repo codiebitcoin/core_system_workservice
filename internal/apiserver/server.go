@@ -32,6 +32,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/objectmanager"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/permission"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/providerhealth"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/render"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/runtimestore"
@@ -257,8 +258,11 @@ type options struct {
 	version             VersionInfo                    // #107 构建注入版本/commit 读面（零值=未注入，诚实缺席）
 	usage               *usageplugin.Plugin            // #202 devops usage plugin 运行期门（nil=缺省关实例，零网络）
 	runStore            RunRecordStore                 // #182 run 持久投影读面（rt_run_records 分页全量—nil=面缺席只回内存）
-	manualRun           ManualRunFace                  // 人工触发 run（POST /v1/workflows/{name}/runs；nil=路由不注册）
-	runMemo             *workflow.RunMemo              // #278 run 上下文账（计划项编辑后 planItems 同轮覆写；nil=只落文档库）
+	health              *providerhealth.Registry
+	providerProbe       ProviderProbe
+	probeContext        context.Context
+	manualRun           ManualRunFace     // 人工触发 run（POST /v1/workflows/{name}/runs；nil=路由不注册）
+	runMemo             *workflow.RunMemo // #278 run 上下文账（计划项编辑后 planItems 同轮覆写；nil=只落文档库）
 	// #169 builtin-user-system 基础协议三面：Ledger=登录/绑定/偏好判定+会话账本；
 	// store=文档面入库（UserBinding/NotificationPreference/User.lastSeen + 事件发布）；
 	// refs=登录凭据期望集解析（User.auth.tokenRefs 现读）；me=主体投影（display/roles）。
@@ -636,6 +640,7 @@ func New(sch *scheme.Scheme, objects ObjectSource, applier Applier, drafts Draft
 	// ServeMux 按模式特异性匹配与注册顺序无关）。
 	registerObjectRoutes(d, mux) // objects / apply / secrets / drafts
 	registerProviderRoutes(d, mux)
+	registerProviderHealth(d, mux)
 	registerDocumentMediaRoutes(d, mux)
 	registerEventRoutes(d, mux) // events / attention / inbox / sessions
 	registerInnerDevOpsRoutes(d, mux)

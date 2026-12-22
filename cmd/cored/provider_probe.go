@@ -1,0 +1,104 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"strings"
+
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
+)
+
+// probeProvider supports connectors that opt into the agent echo protocol.
+// Construct a minimal runtime; never fetch or forward repository or cluster credentials.
+func (r *connectorAgentRuntime) probeProvider(ctx context.Context, ref string, rev int64, agent, connector, op string) string {
+	obj, err := r.repo.Get(ctx, "ConnectorOps", "global", connector)
+	if err != nil || obj == nil || r.ops == nil || r.ops.secrets == nil {
+		return "unsupported"
+	}
+	config, err := parseConnectorAuthConfig(obj)
+	if err != nil || config.cli == nil || config.value("healthProbeProtocol") != "agent-echo-v1" || config.value("healthProbeOp") != op || config.value("chrootImage") == "" {
+		return "unsupported"
+	}
+	authScheme := config.value("agentAuthScheme")
+	if authScheme == "" {
+		authScheme = "codex-auth-file"
+	}
+	p, err := r.provider(ctx, workflow.NodeView{AgentRef: agent, Connector: connector, Op: op}, authScheme)
+	if err != nil {
+		return "missing-binding"
+	}
+	if p.revision != rev || p.ref != ref {
+		return "changed"
+	}
+	val, err := r.ops.secrets.Resolve(p.Spec.Auth.Secret.Source)
+	if err != nil || val == "" {
+		return "missing-credential"
+	}
+	auth, err := agentRuntimeAuth(authScheme, p.Spec.Config.BaseURL, val)
+	if err != nil {
+		return "missing-credential"
+	}
+	if p.machine != "" {
+		config.Spec.Remote.Provider = p.machine
+	}
+	runtimeJSON, err := json.Marshal(map[string]any{"image": config.value("chrootImage"), "auth": auth, "proxy": p.proxy, "sessionTimeout": "120s"})
+	if err != nil {
+		return "unsupported"
+	}
+	nonce := "OK_" + rand.Text()
+	req := p.sessionRequest("Connection test. Do not call tools or execute commands. Reply with only the following string, exactly as written: "+nonce, "")
+	payload, err := json.Marshal(req)
+	if err != nil {
+		return "unsupported"
+	}
+	raw, err := invokeConnectorRuntime(ctx, r.repo, r.ops.secrets, config, op, payload, runtimeJSON)
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return "model-timeout"
+	}
+	if err != nil {
+		return "call-failed"
+	}
+	return modelProbeReason(raw, nonce)
+}
+
+func modelProbeReason(raw []byte, nonce string) string {
+	var result struct {
+		Status, SessionID, Summary string
+		SuccessfulCommands         *int
+		Messages                   []string
+		Steps                      []struct{ Type string }
+	}
+	if json.Unmarshal(raw, &result) != nil || nonce == "" {
+		return "model-invalid-response"
+	}
+	if result.Status != "completed" {
+		switch {
+		case strings.Contains(result.Summary, "model proxy HTTP 401"), strings.Contains(result.Summary, "model authorization was rejected"):
+			return "authorization-required"
+		case strings.Contains(result.Summary, "model proxy HTTP 5"), strings.Contains(result.Summary, "no model proxy upstream response"):
+			return "model-gateway"
+		case strings.Contains(result.Summary, "timed out"):
+			return "model-timeout"
+		default:
+			return "probe-failed"
+		}
+	}
+	if result.SessionID == "" || result.SuccessfulCommands == nil || *result.SuccessfulCommands != 0 {
+		return "model-invalid-response"
+	}
+	for _, step := range result.Steps {
+		if step.Type == "command_execution" || step.Type == "mcp_tool_call" || step.Type == "file_change" {
+			return "model-invalid-response"
+		}
+	}
+	reply := result.Summary
+	if len(result.Messages) > 0 {
+		reply = result.Messages[len(result.Messages)-1]
+	}
+	if strings.TrimSpace(reply) != nonce {
+		return "model-invalid-response"
+	}
+	return "model-confirmed"
+}

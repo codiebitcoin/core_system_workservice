@@ -1,3 +1,4 @@
+import { mountProviderHealth, mountConnectorHealth } from './provider-health.js';
 import { bindDocPaneToc } from './docs-pane.js';
 /* objects.js —— 通用对象工作台（R-UX-10 2026-11-28 内容优先：内容 → 相关任务与会话 →
  * 标签 / 适用规则 → 操作；scheme=按钮弹窗按需——人不主动看 scheme，需要修改时才看，修改主通路=对话）。
@@ -2218,7 +2219,10 @@ export function objEditScreenHtml(ref, content, edit, session, relatedHtml, brie
     ? agentOverviewHtml(o, content, actions, returnTo, restriction + body)
     : workspaceHeading(title, '<a class="btn btn-ghost sm" href="#/' + esc(returnTo) + '">' + esc(tr(backLabel)) +
       '</a>' + actions, [o.kind, o.scope, title === o.name ? '' : o.name, o.rv ? 'r' + o.rv : ''].filter(Boolean).join(' · ')) +
-      restriction + body;
+      restriction + (viewing && o.kind === 'Provider'
+        ? '<section class="workspace-surface" data-provider-health aria-live="polite"></section>' : '') +
+      (viewing && o.kind === 'ConnectorOps' && o.scope === 'global'
+        ? '<section class="workspace-stack" data-connector-health hidden></section>' : '') + body;
   return '<div class="view-inner workspace-page object-read-screen of-screen' + (agent ? ' agent-object-screen' : '') +
     '"><div class="doc-main">' + notice + summary + tracking + '</div></div>';
 }
@@ -2617,6 +2621,8 @@ function bindObjectFields(el, ctx, { st, display, edit, content }, viewing, revi
 }
 
 function bindObjectDetails(el, ctx, { ref, display, content }, viewing, current) {
+  if (viewing && ref.kind === 'Provider') void mountProviderHealth(el, ctx, ref);
+  if (viewing && ref.kind === 'ConnectorOps') void mountConnectorHealth(el, ctx, ref);
   bindDesignPreview(el, '[data-object-document] .md-code-block');
   bindDocPaneToc(el.querySelector('[data-object-document]'));
   if (viewing && ref.presentation === 'report') {

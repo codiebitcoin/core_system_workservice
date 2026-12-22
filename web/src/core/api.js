@@ -312,6 +312,10 @@ export function createApi(base = '', paths = {}) {
      * 写面口径（secretsProbe）判 401 与否。 */
     authTokenVerify: (tok) => request('v1/auth/status?token=' + enc(String(tok || ''))),
     providerTree: () => request('v1/provider-tree'),
+    connectorProviders: name => request('v1/connector-providers/' + encodeURIComponent(name)),
+    providerHealth: (scope, name, body) => request('v1/provider-health/' +
+      encodeURIComponent(scope) + '/' + encodeURIComponent(name),
+      body ? { method: 'POST', body } : {}),
     mihomoEnsure: body => request('v1/connectops-mihomo/ensure', { method: 'POST', body, timeout: 225000 }),
     secretsProbe: () => request('v1/secrets'),
     /* 同 workflow 首次授权记忆（T-SEC-01）：check/grant/revoke——rv 漂移自动 stale。 */

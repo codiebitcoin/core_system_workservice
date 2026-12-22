@@ -12,6 +12,7 @@ import (
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/apiserver"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventpub"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/providerhealth"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionpolicy"
@@ -266,6 +267,9 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 		snapshot.RequestedReasoningEffort = request.ReasoningEffort
 	}
 	reply, err := invokeConnectorRuntime(ctx, r.repo, r.ops.secrets, config, node.Op, params, privateConfig)
+	if err != nil && ctx.Err() == nil && provider.ref != "" {
+		_ = providerhealth.Current.Record(provider.ref, provider.revision, "call-failed")
+	}
 	var result connectorAgentReceipt
 	validReceipt := err == nil && len(reply) <= 512<<10 && json.Unmarshal(reply, &result) == nil && result.SessionID != ""
 	compact := reply
@@ -330,6 +334,9 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 	if result.Status != "completed" {
 		return "", "", fmt.Errorf("Codex 会话执行失败，详见节点会话回执")
 	}
+	if provider.ref != "" {
+		_ = providerhealth.Current.Record(provider.ref, provider.revision, "call-succeeded")
+	}
 	if len(node.Outputs) > 0 {
 		output, err := connectorAgentOutputs(node.Outputs, compact, response, result.Decision, bound)
 		if err == nil && bound {
@@ -379,11 +386,12 @@ func connectorAgentOutputs(outputs []string, receipt json.RawMessage, summary, d
 }
 
 type agentCLIProvider struct {
-	imports []string
-	ref     string
-	proxy   string
-	machine string
-	Spec    struct {
+	revision int64
+	imports  []string
+	ref      string
+	proxy    string
+	machine  string
+	Spec     struct {
 		Connector string `yaml:"connector"`
 		Auth      struct {
 			Scheme string `yaml:"scheme"`
@@ -433,6 +441,7 @@ func (r *connectorAgentRuntime) prepareRuntime(ctx context.Context, node workflo
 	}
 	value, err := r.ops.secrets.Resolve(provider.Spec.Auth.Secret.Source)
 	if err != nil || strings.TrimSpace(value) == "" {
+		_ = providerhealth.Current.Record(provider.ref, provider.revision, "missing-credential")
 		return provider, config, nil, nil, fmt.Errorf("Agent Provider 授权不可用")
 	}
 	auth, err := agentRuntimeAuth(authScheme, provider.Spec.Config.BaseURL, value)
@@ -530,6 +539,7 @@ func (r *connectorAgentRuntime) provider(ctx context.Context, node workflow.Node
 	provider.imports = agent.Spec.Startup.Imports
 	provider.machine = agent.Spec.Remote.Provider
 	provider.ref = "Provider/global/" + ref
+	provider.revision = obj.ResourceVersion
 	return provider, nil
 }
 
@@ -542,7 +552,8 @@ func nodeCheckoutBase(node workflow.NodeView) string {
 	return "main"
 }
 
-func globalProviderName(ref string) string {	ref = strings.TrimSpace(ref)
+func globalProviderName(ref string) string {
+	ref = strings.TrimSpace(ref)
 	if prefix, rest, ok := strings.Cut(ref, "/"); ok && strings.EqualFold(prefix, "provider") {
 		ref = strings.TrimPrefix(rest, "global/")
 	}

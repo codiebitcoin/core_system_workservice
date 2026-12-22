@@ -277,6 +277,16 @@ ConnectorOps 通道实现按「谁能内嵌进 cored」划一条线，语义按�
 | 新文档/对象类型 | 先改 `core_design/core/scheme.yaml`（声明），再在本仓消费 | 本仓不定义类型；`scheme.ValidateDoc` 即准入 |
 | 新前端页面 | `web/src/screens/<name>.js` + `web/src/main.js` 注册路由 | 人话形态（R-UX）；空态诚实；测试进 `web/test/` |
 
+### 6.2 Provider 连接测试
+
+详情页用 `GET /v1/provider-health/{scope}/{name}` 读取最近一次观察。全局管理员可以向同一路径提交 `action` 和 Provider 的 `revision`。手动标记使用 `ok` 或 `broken`，界面会标明来源。测试使用 `test`，并指定返回的 `agent` 和 `agentRevision`。只有点击测试才会请求模型，读取状态不消耗模型额度。
+
+测试提交后返回 HTTP 202 和 `probe.id`，同一实例对同一 Provider 同时只允许一次测试。前端每两秒查询一次状态，等 `observation.testId` 与本次编号一致后展示结果。请求断开不会取消后台测试。若服务重启或有更新的真实调用，页面不会把旧状态当成本次回执。
+
+支持该功能的 CLI 连接器在 `spec.config` 中设置 `healthProbeProtocol` 为 `agent-echo-v1`，将 `healthProbeOp` 指向 `spec.ops` 中声明的只读操作。操作必须禁止执行命令和修改文件，接受独立的新会话，并能返回会话 ID、完成状态、命令计数和模型回复。服务端通过选定 Agent 的执行机、代理、授权和默认模型请求随机校验码。测试不传入项目、启动指令或工具凭据。仅精确回显且无命令执行的有效回执能通过。未绑定或未声明的操作返回 HTTP 422，保留已有状态。
+
+观察值按 Provider 版本保存。模型测试结果仅适用于记录的 Agent 路径。后续真实调用或手动标记会更新最近状态，已过期或版本不匹配的结果不再显示为可用。
+
 ## 7. 阅读顺序（新人/agent）
 
 1. 本文件 §1–§2（系统位置与分层）→ `docs/code-index.md`（找入口）。
