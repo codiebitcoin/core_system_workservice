@@ -7,7 +7,7 @@
  * （baseSha 乐观锁 → diff → 人审 Apply），Apply 后左右两栏 HEAD 现读刷新。
  * 只读数据失败=诚实空态，不伪造相关性。 */
 import { esc, trunc } from '../core/format.js';
-import { bindDocumentSet, documentSetHtml } from './document-set.js';
+import { bindDocumentSet, documentSetHtml, showSavedDiff } from './document-set.js';
 import { openDocumentHistory } from '../render/document-history.js';
 import { chip, chipGo, emptyBox, screenHead, involvedRoute, objRoute } from '../render/chips.js';
 import { bindDesignLinks } from '../render/design-links.js';
@@ -353,6 +353,8 @@ export function render(el, ctx) {
       },
     });
     group.attach(chat);
+    const revisions = new URLSearchParams(stamp.split('?')[1]).get('revisions');
+    if (revisions) void showSavedDiff(ctx, repo, path, revisions);
     edit.disabled = !chat.previewManual;
     manual.querySelector('[data-dc-compare-source]').addEventListener('click', () => chat.previewManual(source.value, manual));
   }).catch(() => {

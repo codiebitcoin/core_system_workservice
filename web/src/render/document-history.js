@@ -9,15 +9,70 @@ import { renderMarkdown, rawDisclosure, splitFrontmatter } from './md.js';
 export function openDocumentHistory({ title, loadPage, readText, renderBody = (text) => renderMarkdown(splitFrontmatter(text).body) }) {
   const node = document.createElement('div');
   node.className = 'doc-history';
-  node.innerHTML = '<section class="doc-history-view" aria-live="polite"></section>' +
-    '<aside class="doc-history-list" aria-label="' + esc(tr('历史版本')) + '"></aside>';
-  const view = node.querySelector('section');
+  const panes = [
+    ['list', tr('版本历史'), '<aside class="doc-history-list"></aside>'],
+    ['diff', tr('版本差异'), '<div class="doc-history-diff" aria-live="polite"></div>'],
+    ['body', tr('历史原文'), '<article></article>'],
+  ];
+  node.innerHTML = '<div class="doc-history-controls">' +
+    panes.map(([id, label]) => '<button type="button" data-history-toggle="' + id +
+      '" aria-pressed="true">' + esc(label) + '</button>').join('') +
+    '<button type="button" data-history-reset hidden>' + esc(tr('还原布局')) + '</button></div>' +
+    '<div class="doc-history-view">' + panes.map(([id, label, content]) =>
+      '<section data-history-pane="' + id + '" aria-label="' + esc(label) + '">' +
+      '<header><strong>' + esc(label) + '</strong><span data-history-meta></span>' +
+      '<button type="button" data-history-expand="' + id + '"></button></header>' + content + '</section>'
+    ).join('') + '</div>';
+  const view = node.querySelector('.doc-history-diff');
   const list = node.querySelector('aside');
+  const article = node.querySelector('article');
+  const meta = id => node.querySelector('[data-history-pane="' + id + '"] [data-history-meta]');
+  const reset = node.querySelector('[data-history-reset]');
+  const all = panes.map(([id]) => id);
+  let visible = new Set(all), restore = null;
+  function layout() {
+    for (const [id, label] of panes) {
+      const shown = visible.has(id);
+      node.querySelector('[data-history-pane="' + id + '"]').hidden = !shown;
+      const toggle = node.querySelector('[data-history-toggle="' + id + '"]');
+      toggle.setAttribute('aria-pressed', String(shown));
+      toggle.title = (shown ? tr('隐藏') : tr('显示')) + ' ' + label;
+      toggle.disabled = shown && visible.size === 1;
+      const expand = node.querySelector('[data-history-expand="' + id + '"]');
+      const solo = visible.size === 1;
+      const corners = solo ? 'M3 8h5V3m8 0v5h5M3 16h5v5m8 0v-5h5' : 'M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5';
+      expand.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" ' +
+        'stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" aria-hidden="true"><path d="' + corners + '"/></svg>';
+      expand.title = solo ? tr('还原布局') : tr('展开') + ' ' + label;
+      expand.setAttribute('aria-label', expand.title);
+      expand.setAttribute('aria-pressed', String(shown && solo));
+    }
+    reset.hidden = visible.size === all.length;
+  }
+  for (const [id] of panes) {
+    node.querySelector('[data-history-toggle="' + id + '"]').addEventListener('click', () => {
+      restore = null;
+      if (visible.has(id)) visible.delete(id);
+      else visible.add(id);
+      layout();
+    });
+    node.querySelector('[data-history-expand="' + id + '"]').addEventListener('click', () => {
+      if (visible.size === 1) { visible = restore || new Set(all); restore = null; }
+      else { restore = visible; visible = new Set([id]); }
+      layout();
+    });
+  }
+  reset.addEventListener('click', () => { visible = new Set(all); restore = null; layout(); });
+  layout();
+  function status(message) {
+    view.textContent = article.textContent = message;
+    meta('diff').textContent = meta('body').textContent = '';
+  }
   const closed = htmlModal({ title, node, wide: true });
   const versions = [];
   const cache = new Map();
   let more = true, index = -1, page;
-  const fail = (err) => { view.textContent = err?.message || tr('历史版本暂不可用'); };
+  const fail = (err) => status(err?.message || tr('历史版本暂不可用'));
   const stamp = (row) => {
     const date = new Date(row.at);
     return Number.isFinite(date.getTime()) ? date.toLocaleString() : row.at || '';
@@ -42,6 +97,7 @@ export function openDocumentHistory({ title, loadPage, readText, renderBody = (t
         const n = versions.push(row) - 1;
         const button = document.createElement('button');
         button.type = 'button';
+        button.title = row.subject || tr('文档修订');
         button.dataset.historyIndex = String(n);
         button.innerHTML = '<strong>' + esc(stamp(row)) + '</strong><span>' + esc(row.subject || tr('文档修订')) +
           '</span><small class="mono">' + (n === 0 ? esc(tr('当前版本')) + ' · ' : '') + esc(row.sha.slice(0, 8)) + '</small>';
@@ -56,6 +112,7 @@ export function openDocumentHistory({ title, loadPage, readText, renderBody = (t
         next.addEventListener('click', () => appendPage().catch(fail));
         list.appendChild(next);
       }
+      meta('list').textContent = String(versions.length) + (more ? '+' : '');
       highlight();
     }).finally(() => { page = null; });
     return page;
@@ -63,7 +120,7 @@ export function openDocumentHistory({ title, loadPage, readText, renderBody = (t
   async function select(n) {
     index = n;
     highlight();
-    view.textContent = tr('正在读取版本…');
+    status(tr('正在读取版本…'));
     try {
       if (!versions[n + 1] && more) await appendPage();
       const row = versions[n], previous = versions[n + 1];
@@ -72,18 +129,19 @@ export function openDocumentHistory({ title, loadPage, readText, renderBody = (t
       const lines = diffLines(before, body);
       const stats = diffStats(lines);
       const label = previous ? previous.sha.slice(0, 8) + ' → ' + row.sha.slice(0, 8) : tr('初始版本');
-      view.innerHTML = '<header><strong>' + esc(tr('版本差异')) + '</strong> <span class="mono">' + esc(label) +
-        '</span> <span class="doc-history-add">+' + stats.add + '</span> <span class="doc-history-del">−' + stats.del + '</span></header>' +
-        '<div class="doc-history-diff">' + renderDiff(lines, lines.length, Infinity) + '</div>' +
-        '<header><strong>' + esc(tr('历史正文')) + '</strong> ' + esc(stamp(row)) + '</header>' +
-        '<article><div data-md-render="1">' + renderBody(body) + '</div>' + rawDisclosure(tr('原文（含 frontmatter）'), body) + '</article>';
-      view.scrollTop = 0;
+      meta('diff').innerHTML = '<span class="mono">' + esc(label) + '</span> ' +
+        '<span class="doc-history-add">+' + stats.add + '</span> <span class="doc-history-del">−' + stats.del + '</span>';
+      meta('body').textContent = stamp(row);
+      view.innerHTML = renderDiff(lines, Infinity, Infinity);
+      article.innerHTML = '<div data-md-render="1">' + renderBody(body) + '</div>' +
+        rawDisclosure(tr('原文（含 frontmatter）'), body);
+      view.scrollTop = article.scrollTop = 0;
     } catch (err) { if (index === n) fail(err); }
   }
-  view.textContent = tr('正在读取版本…');
+  status(tr('正在读取版本…'));
   appendPage().then(() => {
     if (versions.length) return select(0);
-    view.textContent = tr('暂无可读的历史版本');
+    status(tr('暂无可读的历史版本'));
   }).catch(fail);
   return closed;
 }

@@ -7,6 +7,7 @@
  * #279：通路改走 core-faces「宿主优先、core 兜底」——独立部署宿主面缺席不再恒「通路未注入」
  * （病根：旧直读 window.__CC.chatFaces 恒 null，设计文档编辑页 send 永不达会话面）；失败回执
  * （notice/error / turn/error）显式展示，不再静默无限转圈。 */
+import { documentProposalHtml } from './document-set.js';
 import { documentSessions } from './document-sessions.js';
 import { approveDesign,isApplyCommand } from './design-apply-policy.js';
 import { reviewDocument } from './doc-review.js';
@@ -146,8 +147,8 @@ export function rowsHtmlOf(rows) {
         : '';
       // #187 对象工作台右栏=标准 session：超长背景文本（ContextPack 原文倾倒）折叠——
       // 气泡里只留一句摘要形态 + 可展开全文，不再整屏大段无结构文字。
-      let body = '';
-      if (r.text) {
+      let body = r.documentSet ? documentProposalHtml(r.text) : '';
+      if (r.text && !body) {
         body = r.text.length > 600
           ? '<div class="dc-text">' + esc(trunc(r.text, 180)) +
             '<details class="chat-fold dc-fold"><summary><span class="ex-chev">▸</span>' + esc(tr('背景长文（点开看全文）')) + '</summary><div class="ex-body">' + esc(r.text) + '</div></details></div>'
@@ -471,6 +472,15 @@ export function openDocChat(opts) {
       return;
     }
     if (o.draftDoc) node.querySelector('[data-dc-diff]')?.replaceChildren();
+    if (o.group?.prepare && !o.group.many()) {
+      reviewing = true;
+      updateActions();
+      try {
+        const accepted = await o.group.prepare(intent);
+        if (!accepted || stopped || !node.isConnected || ta.value.trim() !== intent) return;
+      } catch (err) { msg.textContent = err.message; return; }
+      finally { reviewing = false; updateActions(); }
+    }
     sentSet = o.group?.many() ? {snapshot:o.group.snapshot(), after} : null;
     sending = true;
     updateActions();

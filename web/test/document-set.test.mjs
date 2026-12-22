@@ -33,3 +33,43 @@ test('dry-run all first, stop on conflict and report completed filenames only', 
     assert.equal(calls.length,fail || 6);
   }
 });
+
+import { relatedDocuments } from '../src/screens/document-scope.js';
+import { savedDocumentDiff, documentProposalHtml } from '../src/screens/document-set.js';
+
+test('linked names tolerate missing letters, deduplicate, and exclude self, unsafe paths and different repositories', () => {
+  const link = (path,repo='demo',label='Inventory') => ({
+    textContent:label, getAttribute:()=> '#/designdoc/'+repo+'/'+encodeURIComponent(path),
+  });
+  const links = [link('one.md'),link('two.md','demo','Inventory↗'),link('two.md','demo','Inventory↗'),link('three.md','other'),link('../secret.md')];
+  assert.deepEqual(relatedDocuments(links,'demo','one.md','update inventry boundaries'),[{path:'two.md', label:'Inventory'}]);
+  assert.deepEqual(relatedDocuments(links,'demo','one.md','update intro'),[]);
+});
+
+test('chat shows separate escaped per-file patches, without raw transport syntax', () => {
+  const html=documentProposalHtml(block([first,{path:'goal.md',find:'',replace:'<script>bad</script>'}]));
+  assert.equal((html.match(/<details>/g)||[]).length,2);
+  assert.match(html,/&lt;script&gt;/);
+  assert.doesNotMatch(html,/doc-edits|<script>/);
+  assert.equal(documentProposalHtml('plain text'),'');
+});
+
+test('saved comparison links are read only, repository scoped and require exact matching blob IDs', async () => {
+  const a='a'.repeat(40), b='b'.repeat(40);
+  const calls=[];
+  const ctx={api:{request:async (url,opts)=>{
+    assert.equal(opts.method,undefined);
+    calls.push(url);
+    return {ok:true,data:{sha:url.split('=')[1],content:url.endsWith(a)?'before':'after'}};
+  }}};
+  const raw=JSON.stringify([['one.md',a,b],['docs/two.md',a,b]]);
+  const rows=await savedDocumentDiff(ctx,'demo','one.md',raw);
+  assert.equal(calls.length,4);
+  assert.ok(calls.every(url=>url.startsWith('v1/design-docs/history/demo/')));
+  assert.equal(rows[1].next,'after');
+  for(const input of [raw.replace('one.md','other.md'),raw.replace('docs/','../'),raw.replace(a,'abc')])
+    await assert.rejects(savedDocumentDiff(ctx,'demo','one.md',input));
+  assert.equal(calls.length,4);
+  ctx.api.request=async()=>({ok:true,data:{sha:b,content:'wrong blob'}});
+  await assert.rejects(savedDocumentDiff(ctx,'demo','one.md',raw));
+});

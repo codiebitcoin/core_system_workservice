@@ -107,7 +107,7 @@ test('nested user messages are visible and non-user sources stay hidden', () => 
   ]),[{kind:'user',seq:1,text:'原话'}])
 })
 
-test('history viewer lists versions on the right, displays selected text and previous diff, and ignores a late selection', async (t) => {
+test('history viewer lists versions on the left, displays selected text and previous diff, and ignores a late selection', async (t) => {
   const { app } = consoleDom(t)
   let done
   const wait = new Promise((resolve) => { done = resolve })
@@ -119,10 +119,21 @@ test('history viewer lists versions on the right, displays selected text and pre
   await flush()
   assert.match(modal.querySelector('.diff-line.add').textContent,/new/)
   assert.match(modal.querySelector('.diff-line.del').textContent,/middle/)
+  const pane = key => modal.querySelector('[data-history-pane="'+key+'"]')
+  assert.deepEqual([...modal.querySelectorAll('[data-history-pane]')].map(p=>p.dataset.historyPane), ['list','diff','body'])
+  modal.querySelector('[data-history-toggle="body"]').click()
+  const expand = modal.querySelector('[data-history-expand="diff"]')
+  expand.click()
+  assert.ok(pane('body').hidden && pane('list').hidden)
+  expand.click()
+  assert.ok(pane('body').hidden && !pane('list').hidden)
   modal.querySelector('[data-history-index="1"]').click()
   modal.querySelector('[data-history-index="0"]').click()
   done('# first')
   await flush()
+  assert.equal(pane('body').hidden,true)
+  modal.querySelector('[data-history-reset]').click()
+  assert.equal(pane('body').hidden,false)
   assert.match(modal.querySelector('article').textContent,/new/)
   modal.querySelector('[data-history-index="2"]').click()
   await flush()
