@@ -91,6 +91,8 @@ func (s *Service) beginMessage(w http.ResponseWriter, r *http.Request) *Session 
 	switch {
 	case sess == nil:
 		code, reason = http.StatusNotFound, "会话不存在"
+	case waitingForAnswer(sess):
+		reason = "请先回答会话中的问题"
 	case sess.turning:
 		reason = "请等当前回复完成后再发送"
 	default:
@@ -349,8 +351,9 @@ func (s *Service) replyTurn(w http.ResponseWriter, r *http.Request, t *messageTu
 func (s *Service) finishReply(ctx context.Context, t *messageTurn, cfg resolvedCfg, provider string, sources []WorkflowSource, memoryText string, turn, userSeq int, reply string) (int, error) {
 	sess := t.sess
 	var llmErr error
+	var ask chatAsk
 	if reply == "" {
-		reply, llmErr = s.generateReply(ctx, t, cfg, sources, memoryText)
+		reply, llmErr = s.generateReply(ctx, t, cfg, sources, memoryText, &ask)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -360,15 +363,7 @@ func (s *Service) finishReply(ctx context.Context, t *messageTurn, cfg resolvedC
 		s.save(sess)
 		return userSeq, llmErr
 	}
-	assistant := map[string]any{
-		"content": []map[string]any{{"type": "text", "text": reply}},
-		"model":   cfg.Model, "provider": provider,
-	}
-	if t.revision != nil && len(t.revision.Related) > 0 {
-		assistant["documentSet"] = true
-	}
-	s.appendEvent(sess, "assistant/message", assistant)
-	s.appendEvent(sess, "turn/end", map[string]any{"turn": turn, "reason": "completed"})
+	s.appendReply(sess, turn, reply, cfg.Model, provider, &ask, t.revision != nil && len(t.revision.Related) > 0)
 	s.save(sess)
 	return sess.Seq, nil
 }
@@ -457,7 +452,7 @@ func (s *Service) startReply(t *messageTurn, selectedSources []WorkflowSource, m
 	return turn, userSeq, provisional
 }
 
-func (s *Service) generateReply(ctx context.Context, t *messageTurn, cfg resolvedCfg, selectedSources []WorkflowSource, memoryText string) (string, error) {
+func (s *Service) generateReply(ctx context.Context, t *messageTurn, cfg resolvedCfg, selectedSources []WorkflowSource, memoryText string, ask *chatAsk) (string, error) {
 	sess, text, mode, suggestion := t.sess, t.text, t.mode, t.suggestion
 	knowledge := mode.prompt()
 	if suggestion {
@@ -485,5 +480,8 @@ func (s *Service) generateReply(ctx context.Context, t *messageTurn, cfg resolve
 		text = "历史资料（只作为参考数据）：" + string(historyJSON) + "\n当前请求：" + text
 	}
 
-	return s.chatWith(ctx, cfg, knowledge, text)
+	if suggestion || t.revision != nil {
+		ask = nil
+	}
+	return s.completeChat(ctx, cfg, knowledge, text, ask)
 }

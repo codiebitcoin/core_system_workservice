@@ -1,3 +1,4 @@
+import { filterBar, filterSearch, filterSelect } from '../render/list-filters.js';
 /* tags.js —— 标签屏（#/tags，2026-11-29 #75/#76 两栏化；2026-11-30 #162 点开即清单）：
  *   #/tags            左栏 tagType（scheme metadata.tagTypes 词表）/右栏该类型的 tag（命中数）；
  *   #/tags?tag=<tag>  tag 详情页——该 tag 挂载的对象清单 + service/docType tab 过滤。
@@ -405,12 +406,6 @@ export function tagEmptyHtml(status, column = 'left') {
 
 /* ---------- 渲染 HTML（纯函数——node 单测直测） ---------- */
 
-function optHtml(list, current, allLabel) {
-  return '<option value="">' + esc(allLabel) + '</option>' + list.map((x) =>
-    '<option value="' + esc(x) + '"' + (String(current || '') === String(x) ? ' selected' : '') + '>' + esc(x) + '</option>'
-  ).join('');
-}
-
 /** 类型选择缺省：落计数最高的类型（#125——默认选中 0 计数会造首屏大空态）。
  * 全零（索引未读到/真空）仍取词表首项，保持既有诚实空态；UNGROUPED 恒殿后不抢默认。 */
 export function defaultTypeOf(types, totals) {
@@ -524,17 +519,11 @@ export function filterBarHtml(state = {}, opts = {}) {
   };
   const svcTabs = svcTab('', tr('全部归属')) +
     (opts.services || []).map(String).map((s) => svcTab(s, s)).join('');
-  const scopeSel = '<label class="small">' + esc(tr('作用域')) + ' <select class="inp" data-w4tags-filter="scope">' +
-    optHtml(opts.scopes || [], state.scope, tr('全部作用域')) + '</select></label>';
-  const search = '<label class="small">' + esc(tr('查找')) +
-    ' <input class="inp" data-w4tags-q value="' + esc(state.q || '') + '" placeholder="' + esc(tr('名称/标题')) + '" /></label>';
-  return '<section class="card mb-25"><div class="card-h"><span class="h-title">' + esc(tr('筛选')) + '</span></div><div class="card-b kx-display-flex kx-flex-direction-column kx-gap-8px">' +
-    '<div class="d-flex gap-2 flex-wrap align-items-center"><span class="small faint">' + esc(tr('docType')) +
-    '</span>' + docTabs + '</div>' +
-    '<div class="d-flex gap-2 flex-wrap align-items-center"><span class="small faint">' + esc(tr('service 归属')) +
-    '</span>' + svcTabs + '</div>' +
-    '<div class="d-flex gap-3 flex-wrap align-items-center">' + scopeSel + search + '</div>' +
-    '</div></section>';
+  return filterBar({},
+    filterSelect({ label: tr('作用域'), attrs: 'data-w4tags-filter="scope"', value: state.scope, options: opts.scopes, all: tr('全部作用域') }),
+    filterSearch({ label: tr('查找'), placeholder: tr('名称/标题'), attrs: 'data-w4tags-q', value: state.q }),
+    '<div class="list-filter-choices"><span>' + esc(tr('文档类型')) + '</span>' + docTabs + '</div>',
+    '<div class="list-filter-choices"><span>' + esc(tr('service 归属')) + '</span>' + svcTabs + '</div>');
 }
 
 /** 资源分区（按 kind）；每行显式来源（索引/对象/正文）与分类，链接走对象工作台权威路由。 */

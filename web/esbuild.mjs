@@ -126,6 +126,7 @@ const res = await build({
     css: '/*\n' + readFileSync(path.join(root, 'node_modules/bootstrap/LICENSE'), 'utf8') + '*/',
   },
   define: {
+    __FIO_TICKET_LOOP__: JSON.stringify(process.env.CC_TICKET_LOOP_URL || ''),
     __FIO_VERSION__: JSON.stringify(buildVersion),
     __FIO_COMMIT__: JSON.stringify(buildCommit),
     __FIO_DESCRIBE__: JSON.stringify(buildDescribe),

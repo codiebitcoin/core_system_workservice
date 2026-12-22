@@ -1,15 +1,25 @@
-/* Task list and detail views share the same status and navigation helpers. */
+import { collectionCard, collectionLayout, collectionLink } from '../library/collection.js';
+import { icon } from '../library/icons.js';
+import { workspaceHeading } from './workspace-heading.js';
+import { filterBar, filterSearch, filterSelect, bindListFilters } from '../render/list-filters.js';
+/* 任务中心与任务详情。任务状态由调度器写入（Task.status）：
+ *   ① 分组=确定性纯函数 groupTasks()（正在做/等人/卡住/完成/排队——人话形态固定）；
+ *   ② 读取失败时显示降级状态；
+ *   ③ #356 语义分账：会话（session）不是任务——不进任务状态列，本页单独「会话」
+ *      栏目（sessionsOf/sessionRowHtml，读 GET /v1/sessions 活性投影）；run 行主标题
+ *      取 run 任务名（r.title，runTitleOf——与 run-title.js 同一 #339 口径）。 */
 
 import { bindTaskPreview, loadTaskDetail } from './task-reads.js';
 import { listPagerHtml, listQuery, listRoute, listStateOf } from '../core/paged-list.js';
 import { inboxDetailRoute } from '../core/pending-counts.js';
 import { pendingCountOf } from '../core/pending-counts.js';
 import { esc, relAge, trunc, safeHref } from '../core/format.js';
-import { confirmModal, toast } from './modal.js';
 import { copyLinkBtn } from '../core/trace.js';
+import { confirmModal, toast } from './modal.js';
 import { chip, chipGo, kv, emptyBox, screenHead, involvedRoute, objRoute, objectBrowseRoute, sessionTargetOf, repoUrl } from '../render/chips.js';
 import { expandBlock } from '../render/refs.js';
 import { t as tr } from '../core/i18n.js';
+import { humanWord } from '../core/human-words.js';
 import { w7SplitLines, w7ResultNoteHtml } from '../core/i18n-en.js';
 
 /* ---------- 相位人话形态（禁 run #N/session id 当主标题——标题取 spec.title/name） ---------- */
@@ -488,21 +498,20 @@ export function taskRow(t, returnTo = '') {
   // `run<N> · <wf>` 机械形态退役，run 号由 id chip 与次行锚承担（只改形态不删锚）。
   const isRun = String(t && t.source || '') === 'run' || String(t && t.source || '') === 'approval';
   const title = isRun && runTitleOf(t) ? runTitleOf(t) : taskTitle(t);
-  return '<div class="task-row">' +
+  const error = String(s.lastError || '').trim();
+  return '<div class="task-row collection-row">' +
     '<a class="task-main lk" href="#/' + esc(listRoute(taskHref(t), { from: returnTo })) + '" data-task-open="' + esc(id) + '" title="' + esc(tr('进任务详情')) + '">' +
-    '<div class="task-title"><b>' + esc(title) + '</b>' + phaseChip(t) +
-    chip(id, 'mute') +
-    (depList.length ? depChips(depList.slice(0, 3), 'task') + (depList.length > 3 ? chip('+' + (depList.length - 3), 'mute') : '') : '') +
-    (agent ? chip(tr('负责 ') + agent, 'mute') : '') + '</div>' +
-    '<div class="task-sub small">' + esc(lastActionSummary(t)) +
-    (String(s.lastError || '').trim() ? ' ' + chip(trunc(String(s.lastError), 60), 'esc') : '') +
-    '</div>' +
-    (unknown ? '<div class="task-sub small faint">' + esc(tr('状态未知（可取消或进详情核查）')) + '</div>' : '') +
-    '</a>' +
-    '<div class="task-acts">' + (sess ? chipGo(tr('对话'), 'session/' + encodeURIComponent(sess), 'mute', true, tr('关联会话')) : '') +
-    copyLinkBtn(taskHref(t)) +
-    cancelBtnHtml(t) + '</div>' +
-    '</div>';
+      '<div class="collection-copy"><div class="task-title"><b title="' + esc(title) + '">' + esc(title) + '</b>' + phaseChip(t) + '</div>' +
+      '<p>' + esc(lastActionSummary(t)) + (error ? ' <span class="task-error">' + esc(trunc(error, 60)) + '</span>' : '') + '</p>' +
+      (unknown ? '<p>' + esc(tr('状态未知（可取消或进详情核查）')) + '</p>' : '') + '</div>' +
+      '<div class="task-owner">' + (agent ? '<span title="' + esc(agent) + '">' + esc(tr('负责 ') + agent) + '</span>' : '') +
+      '<span class="mono" title="' + esc(id) + '">' + esc(id) + '</span></div></a>' +
+    '<div class="task-acts">' +
+      (sess ? '<a class="btn btn-ghost sm" href="#/session/' + encodeURIComponent(sess) + '" aria-label="' + esc(tr('关联会话')) +
+        '">' + icon('chatlist') + '<span>' + esc(tr('对话')) + '</span></a>' : '') +
+      copyLinkBtn(taskHref(t), '') + cancelBtnHtml(t) + '</div>' +
+    (depList.length ? '<div class="task-deps">' + depChips(depList.slice(0, 3), 'task') +
+      (depList.length > 3 ? chip('+' + (depList.length - 3), 'mute') : '') + '</div>' : '') + '</div>';
 }
 
 /* ---------- #356 会话单独栏目（会话≠任务——不进任务状态列） ----------
@@ -555,16 +564,16 @@ export function sessionRowHtml(x) {
 
 /** #431 任务中心主面子卡骨架（纯函数）：标题+计数 chip+行区（rows=已装配 HTML 串）。
  *  空=显式空态形态（不装「无」也不空白）。 */
-export function taskDimCardHtml(opts) {
-  const o = opts || {};
-  const n = Number(o.count) || 0;
-  const rowsHtml = o.rows || '';
-  return '<div class="card"><div class="card-h"><span class="h-title">' + esc(String(o.label || '')) + '</span>' +
-    (o.count != null ? chip(String(n) + tr(' 项'), n ? 'acc' : 'mute') : '') +
-    (o.headExtra || '') + '</div>' +
-    (rowsHtml ? '<div class="card-b">' + rowsHtml + '</div>'
-      : '<div class="card-b small faint">' + esc(String(o.empty || tr('暂无。'))) + '</div>') +
-    '</div>';
+export function taskDimCardHtml({ label, count, rows, empty, headExtra, symbol } = {}) {
+  return collectionCard({
+    title: label, count: count == null ? null : Number(count) + tr(' 项'), actions: headExtra, symbol,
+    body: rows || '<p class="collection-empty">' + esc(empty || tr('暂无。')) + '</p>',
+  });
+}
+
+function taskStatusBadge(status, tone) {
+  if (!status) return '';
+  return chip(tr(humanWord(status === 'pending' ? 'Pending' : status)), tone, true, 'title="' + esc(status) + '"');
 }
 
 /** #431 提案行（与「常用→提案」同源投影 store.proposals()——只做摘要行不复制编辑面）：
@@ -577,7 +586,7 @@ export function proposalRow(p) {
   return '<div class="task-row">' +
     '<a class="task-main lk" href="#/' + route + '" title="' + esc(tr('进提案详情')) + '">' +
     '<div class="task-title"><b>' + esc(trunc(String(x.title || name || tr('未命名提案')), 48)) + '</b>' +
-    (status ? chip(status, 'mute') : '') + '</div>' +
+    taskStatusBadge(status, 'mute') + '</div>' +
     (String(x.summary || '').trim() ? '<div class="task-sub small">' + esc(trunc(String(x.summary), 90)) + '</div>' : '') +
     '</a></div>';
 }
@@ -591,9 +600,9 @@ export function approvalTodoRow(it) {
   const cls = String(x.class || '').trim();
   const main = route
     ? '<a class="task-main lk" href="#/' + esc(route) + '" title="' + esc(tr('进审批待办')) + '">' +
-      '<div class="task-title"><b>' + esc(trunc(label, 56)) + '</b>' + (cls ? chip(cls, 'warn') : '') + '</div></a>'
+      '<div class="task-title"><b>' + esc(trunc(label, 56)) + '</b>' + taskStatusBadge(cls, 'warn') + '</div></a>'
     : '<div class="task-main"><div class="task-title"><b>' + esc(trunc(label, 56)) + '</b>' +
-      (cls ? chip(cls, 'warn') : '') + '</div></div>';
+      taskStatusBadge(cls, 'warn') + '</div></div>';
   return '<div class="task-row">' + main + '</div>';
 }
 
@@ -604,22 +613,11 @@ export function domainSummaryCardsHtml(ctx) {
   const runs = (store && typeof store.runs === 'function' ? store.runs() : []) || [];
   const doing = runs.filter((r) => String((r && r.status) || '') === 'running').length;
   const sess = sessionsOf(store).length;
-  return '<div class="grid cols-2 mt-3">' +
-    taskDimCardHtml({
-      label: tr('流程运行'), count: runs.length,
-      rows: '<div class="task-row"><div class="task-main"><div class="task-title">' +
-        chipGo(tr('进行中 ') + doing + tr(' · 共 ') + runs.length + tr(' 次运行'), 'workflows', 'mute', true, tr('进流程运行域')) +
-        '</div></div></div>',
-      empty: tr('暂无运行记录'),
-    }) +
-    taskDimCardHtml({
-      label: tr('会话'), count: sess,
-      rows: '<div class="task-row"><div class="task-main"><div class="task-title">' +
-        chipGo(tr('查看会话清单'), 'chatlist', 'mute', true, tr('进会话域页')) +
-        '</div></div></div>',
-      empty: tr('暂无会话'),
-    }) +
-    '</div>';
+  return '<nav class="card task-shortcuts">' +
+    '<a href="#/workflows" data-go="workflows">' + icon('workflows') + esc(tr('流程运行')) +
+      '<small>' + esc(tr('进行中 ') + doing + tr(' · 共 ') + runs.length + tr(' 次运行')) + '</small>' + icon('next') + '</a>' +
+    '<a href="#/chatlist" data-go="chatlist">' + icon('chatlist') + esc(tr('会话')) +
+      '<small>' + esc(sess + tr(' 项')) + '</small>' + icon('next') + '</a></nav>';
 }
 
 /** 任务中心（分组固定形态——正在做/等人/卡住/完成/排队）。 */
@@ -632,8 +630,8 @@ async function tasksScreen(el, ctx) {
     tasksScreenPaint(el, ctx, null, filters);
     return;
   }
-  el.innerHTML = '<div class="view-inner workspace-page">' + screenHead(tr('任务中心'), '') +
-    '<p class="small faint" data-task-reading>' + esc(tr('正在读取任务…')) + '</p></div>';
+  el.innerHTML = '<div class="view-inner workspace-page">' + workspaceHeading(tr('任务中心')) +
+    '<p class="small faint" role="status" data-task-reading>' + esc(tr('正在读取任务…')) + '</p></div>';
   const mount = el.querySelector('[data-task-reading]');
   const result = await ctx.api.request(listQuery('v1/tasks', { source: 'task', ...filters }), { signal });
   if (signal?.aborted || globalThis.location?.hash !== hash || !mount?.isConnected) return;
@@ -665,7 +663,8 @@ function tasksScreenPaint(el, ctx, page, filters = {}) {
   const inboxAll = !filtered && (store && typeof store.inbox === 'function' ? store.inbox() : null);
   const apPending = pendingCountOf(inboxAll);
   const approvalWaitRow = apPending > 0
-    ? '<div class="task-row">' + chipGo(tr('审批等待 ') + apPending + tr(' 件 · 查看收件箱'), 'approvals', 'warn', true) + '</div>'
+    ? '<a class="task-row task-wait" href="#/approvals">' + icon('approvals') +
+      esc(tr('审批等待 ') + apPending + tr(' 件')) + icon('next') + '</a>'
     : '';
   const body = GROUPS.filter((grp) => g[grp.id]?.length || (grp.id === 'waiting' && apPending > 0)).map((grp) => {
     const rows = g[grp.id] || [];
@@ -687,46 +686,31 @@ function tasksScreenPaint(el, ctx, page, filters = {}) {
   // #431 提案维度（「常用→提案」同源 store.proposals()）与审批待办维度（「Agent 辅助」
   // 收件箱同源 store.inbox()）——待批的草稿/需求/派单在这一屏集中可见、可点入各自操作面。
   const props = (store && typeof store.proposals === 'function' ? store.proposals() : []) || [];
-  const inbox = (store && typeof store.inbox === 'function' ? store.inbox() : null);
-  const inboxItems = (inbox && Array.isArray(inbox.items)) ? inbox.items : [];
-  const dims = '<div class="grid cols-2 mt-3">' +
+  const inboxItems = Array.isArray(inboxAll?.items) ? inboxAll.items : [];
+  const more = route => '<a class="btn btn-ghost sm" href="#/' + route + '">' + esc(tr('查看全部')) + icon('next') + '</a>';
+  const aside = filtered ? '' : '<aside class="task-sidebar">' +
     taskDimCardHtml({
-      label: tr('提案'), count: props.length,
-      rows: props.slice(0, 8).map(proposalRow).join(''),
-      empty: tr('暂无提案——改进建议在「提案」页发起与管理。'),
+      label: tr('审批待办'), count: inboxItems.length, symbol: 'approvals', headExtra: more('approvals'),
+      rows: inboxItems.slice(0, 8).map(approvalTodoRow).join(''), empty: tr('暂无待办'),
     }) +
     taskDimCardHtml({
-      label: tr('审批待办'), count: inboxItems.length,
-      rows: inboxItems.slice(0, 8).map(approvalTodoRow).join(''),
-      empty: tr('零待办——收件箱为空（或收件箱投影未装配）。'),
-    }) +
-    '</div>';
-  el.innerHTML = '<div class="view-inner workspace-page">' +
-    screenHead(tr('任务中心'), tr('查看任务进度、等待原因和执行结果'), chipGo('Chat 导入项目', 'chat/guide', 'acc', true) + chipGo(tr('报告对象'), objectBrowseRoute({ format: 'report' }), 'mute', false)) +
-    '<form class="row gap" data-task-list-search><input class="inp" type="search" name="q" aria-label="' + esc(tr('搜索任务')) +
-    '" placeholder="' + esc(tr('搜索任务')) + '" value="' + esc(filters.q || '') + '"><select class="inp" name="phase" aria-label="' +
-    esc(tr('任务状态')) + '"><option value="">' + esc(tr('全部状态')) + '</option>' +
-    Object.entries(PHASE_VIEW).map(([key, value]) => '<option value="' + key + '"' + (key === filters.phase ? ' selected' : '') + '>' + esc(value.label) + '</option>').join('') +
-    '</select><button class="btn btn-chip" type="submit">' + esc(tr('筛选')) + '</button></form>' +
-    (filtered && body ? '<div class="filter-result">' + esc(tr('本页任务')) + ' ' + tasks.length + ' ' +
-      chipGo(tr('清除筛选'), 'tasks', 'mute') + '</div>' : '') +
-    (body ? '<div class="grid cols-2 task-groups">' + body + '</div>' : (filters.q || filters.phase
-      ? emptyBox(tr('没有匹配的任务'), '', chipGo(tr('清除筛选'), 'tasks', 'mute'))
-      : emptyBox(tr('暂无任务'), ''))) +
-    listPagerHtml('tasks', filters, page) +
-    (filtered ? '' : dims) +
-    // #431：workflow/会话退为域摘要卡（计数+域页链接——列表主体不再挤进任务中心）。
-    (filtered ? '' : domainSummaryCardsHtml(ctx)) +
-    '</div>';
-  el.querySelector('[data-task-list-search]')?.addEventListener('submit', (ev) => {
-    ev.preventDefault();
-    const form = new FormData(ev.currentTarget);
-    ctx.go(listRoute('tasks', { q: String(form.get('q') || '').trim(), phase: form.get('phase') }));
-  });
-
-  el.querySelector('[data-task-list-search] select')?.addEventListener('change', (ev) => {
-    ev.currentTarget.form.requestSubmit();
-  });
+      label: tr('提案'), count: props.length, symbol: 'proposals', headExtra: more('proposals'),
+      rows: props.slice(0, 8).map(proposalRow).join(''), empty: tr('暂无提案'),
+    }) + domainSummaryCardsHtml(ctx) + '</aside>';
+  const results = body || (filters.q || filters.phase
+    ? emptyBox(tr('没有匹配的任务'), '', '<a href="#/tasks">' + esc(tr('清除筛选')) + '</a>')
+    : emptyBox(tr('暂无任务'), ''));
+  el.innerHTML = '<div class="view-inner workspace-page task-center">' +
+    workspaceHeading(tr('任务中心'), collectionLink(objectBrowseRoute({ format: 'report' }), tr('报告对象'), 'report') +
+      collectionLink('chat/guide', tr('导入项目'), 'plus', true)) +
+    filterBar({ attrs: 'data-task-list-search', className: 'collection-filters', submit: tr('筛选'),
+      actions: filters.q || filters.phase ? '<a class="btn btn-ghost sm" href="#/tasks">' + esc(tr('重置')) + '</a>' : '' },
+      filterSearch({ label: tr('搜索任务'), value: filters.q }),
+      filterSelect({ label: tr('任务状态'), name: 'phase', value: filters.phase, all: tr('全部状态'),
+        options: Object.entries(PHASE_VIEW).map(([key, value]) => [key, value.label]) })) +
+    collectionLayout((filtered && body ? '<p class="filter-result">' + esc(tr('本页任务')) + ' ' + tasks.length + '</p>' : '') +
+      results + listPagerHtml('tasks', filters, page), aside) + '</div>';
+  bindListFilters(el, fields => ctx.go(listRoute('tasks', fields)));
 
   // Navigation stays on native links, with a separate cancellation button.
   const byId = new Map(tasks.map((x) => [taskIdOf(x), x]));

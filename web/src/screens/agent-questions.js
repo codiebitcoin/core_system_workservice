@@ -243,7 +243,7 @@ export async function loadPendingQuestions(faces, opts = {}) {
         failures += 1;
         return;
       }
-      const qs = pendingQuestionsFromTranscript(events);
+      const qs = pendingQuestionsFromTranscript(events.filter(e => e.type !== 'tool/call' || e.data?.channel !== 'chat'));
       if (!qs.length) return;
       for (const q of qs) {
         rows.push({
@@ -382,7 +382,8 @@ export async function submitQuestionAnswer(faces, row, answers) {
     try {
       const res = await src.answerQuestion(row.sessionId, row.callId, answers);
       if (!responseOk(res)) return { ok: false, error: String((res && (res.error || (res.data && res.data.error))) || tr('作答失败')) };
-      return { ok: true, resumed: true, error: '' };
+      const data = responseValue(res);
+      return { ok: true, resumed: data?.resumed !== false, error: String(data?.resumeError || '') };
     } catch (e) {
       return { ok: false, error: String((e && e.message) || e) };
     }

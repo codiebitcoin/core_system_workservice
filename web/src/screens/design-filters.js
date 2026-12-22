@@ -42,6 +42,8 @@ export function designFiltersHtml(data, filters) {
     </form>
     ${picker('scope', tr('作用域'), tr('搜索作用域'), data.scopeCounts, filters)}
     ${picker('system', tr('系统'), tr('搜索系统'), data.systemCounts, filters)}
+    ${filters.docType || Object.keys(data.docTypeCounts || {}).length
+      ? picker('docType', tr('文档类型'), tr('搜索文档类型'), data.docTypeCounts, filters) : ''}
     ${picker('tag', tr('标签'), tr('搜索标签'), data.tagCounts, filters)}
   </div>`;
 }

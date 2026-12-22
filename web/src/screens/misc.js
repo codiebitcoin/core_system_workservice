@@ -1,3 +1,4 @@
+import { designRelations, relationGroupsHtml } from './design-relations.js';
 import { editEntryHtml, wireChatEditEntry } from './settings-scheme-view.js';
 import { objlistScopeFacets } from './objects.js';
 import { workspaceHeading } from './workspace-heading.js';
@@ -428,9 +429,10 @@ async function hydrateDesignDoc(el, ctx, repo, path) {
   // R-UX-10：正文先行——frontmatter 不再占首屏（原文折叠可查）。
   // 元数据 header（2026-11-28 用户裁决）：metadatainfo 侧车展示公用组件（HEAD 文档账=sha 诚实）。
   box.removeAttribute('role');
+  const relations = relationGroupsHtml(designRelations(content, data), { repo }, designOrigin());
   box.innerHTML = '<div data-dd-bodywrap>' + designPreviewHtml({ ...data, content }, { showPath: false, reader: true }) +
     '<footer class="design-doc-footer"><details><summary>' + esc(tr('文档信息')) +
-    '</summary><div data-meta-header-slot></div></details>' + rawDisclosure(tr('查看 Markdown 原文'), content) + '</footer></div>';
+    '</summary><div data-meta-header-slot></div></details>' + relations + rawDisclosure(tr('查看 Markdown 原文'), content) + '</footer></div>';
   const article = box.querySelector('.design-doc-prose');
   const leading = article?.firstElementChild?.matches('h1') ? article.firstElementChild : null;
   const title = data.title || leading?.textContent.trim();
@@ -484,7 +486,7 @@ export function designCatalogueHtml(data, filters) {
     const title = file.title || file.path.split('/').at(-1).replace(/\.md$/i, '');
     const ref = withDesignOrigin(designDocRoute(file), filters);
     const scope = designScopeLabel(file.scope);
-    const meta = [...new Set([file.system, scope].filter(Boolean))].join(' · ');
+    const meta = [...new Set([file.system, scope, file.docType].filter(Boolean))].join(' · ');
     return '<li class="workspace-list-row" data-dd-file><div class="workspace-list-copy">' +
       '<a class="workspace-row-title" title="' + esc(file.path) + '" href="#/' + esc(ref) + '">' + esc(title) + '</a>' +
       (file.summary ? '<p>' + esc(file.summary) + '</p>' : '') +
@@ -493,7 +495,7 @@ export function designCatalogueHtml(data, filters) {
         '<a class="chip mute tiny" title="' + esc(tag) + '" href="#/' + esc(tagRouteFor(tag)) + '">' + esc(labelFor(tag)) + '</a>').join('') +
         '</div>' : '') + '</li>';
   }).join('');
-  const filtered = filters.q || filters.scope || filters.system || filters.tag;
+  const filtered = filters.q || filters.scope || filters.system || filters.tag || filters.docType;
   const reset = filtered
     ? '<a class="dd-reset" href="#/designdoc?all=1">' + esc(tr('清除筛选')) + '</a>' : '';
   return designFiltersHtml(data, filters) +

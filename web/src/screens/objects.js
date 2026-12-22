@@ -1,6 +1,7 @@
 import { mountProviderHealth, mountConnectorHealth } from './provider-health.js';
 import { documentRefRenderer } from '../render/document-refs.js';
 export { documentRefRenderer };
+import { filterBar, filterSearch, filterSelect } from '../render/list-filters.js';
 import { bindDocPaneToc } from './docs-pane.js';
 /* objects.js —— 通用对象工作台（R-UX-10 2026-11-28 内容优先：内容 → 相关任务与会话 →
  * 标签 / 适用规则 → 操作；scheme=按钮弹窗按需——人不主动看 scheme，需要修改时才看，修改主通路=对话）。
@@ -1694,11 +1695,6 @@ export function pageObjectRefs(rows, offset, pageSize, cap) {
     capped: all.length > limit };
 }
 
-function pickOptions(values, current, allLabel) {
-  return '<option value="">— ' + esc(allLabel) + ' —</option>' + values.map((v) =>
-    '<option value="' + esc(v) + '"' + (String(current || '') === String(v) ? ' selected' : '') + '>' + esc(v) + '</option>').join('');
-}
-
 /** 结果区（单独重绘——输入/选择不整屏重建，焦点保真）。 */
 function pickerResultsHtml(el, ctx, ref) {
   const objs = sortedObjectRefs(pickerObjectsOf(ctx), ctx.store.kinds());
@@ -1744,12 +1740,12 @@ function pickerHtml(el, ctx, ref) {
     esc(tr('切换对象（') + objs.length + tr(' 在册）')) + (pickerState.open ? ' ▴' : ' ▾') + '</button>' +
     '<span class="small faint ml-2">' + esc(tr('当前：') + (ref ? ref.kind + '/' + ref.name : tr('未选'))) + '</span>' +
     '<div class="mt-2" data-pk-body ' + (pickerState.open ? '' : ' hidden') + '>' +
-    '<div class="d-flex gap-2 flex-wrap align-items-center">' +
-    '<select class="inp" data-pk-kind>' + pickOptions(kinds, pickerState.kind, tr('全部类型')) + '</select>' +
-    '<select class="inp" data-pk-scope>' + pickOptions(scopes, pickerState.scope, tr('全部作用域')) + '</select>' +
-    '<select class="inp" data-pk-service>' + pickOptions(services, pickerState.service, tr('全部归属')) + '</select>' +
-    '<input class="inp kx-min-width-180px" data-pk-q value="' + esc(pickerState.q) + '" placeholder="' + esc(tr('搜名称或标题')) + '"  />' +
-    '</div><div class="small faint my-15">' +
+    filterBar({},
+      filterSelect({ label: tr('作用域'), attrs: 'data-pk-scope', value: pickerState.scope, options: scopes, all: tr('全部作用域') }),
+      filterSelect({ label: tr('类型'), attrs: 'data-pk-kind', value: pickerState.kind, options: kinds, all: tr('全部类型') }),
+      filterSelect({ label: tr('归属'), attrs: 'data-pk-service', value: pickerState.service, options: services, all: tr('全部归属') }),
+      filterSearch({ label: tr('搜名称或标题'), attrs: 'data-pk-q', value: pickerState.q })) +
+    '<div class="small faint my-15">' +
     esc(tr('归属取正文 ownerRefs（未载正文按作用域推）；结果按类型/名称排序，每页 ') + PICKER_PAGE + tr(' 条。')) +
     '</div><div data-pk-results>' + pickerResultsHtml(el, ctx, ref) + '</div></div></div>';
 }
@@ -2090,8 +2086,6 @@ export function objSessionModelOf(rows, current, active, saved = '', format = ''
 export function objlistScreenHtml(view, filters) {
   const f = filters || {};
   const v = view || { rows: [], total: 0, registered: 0, page: 1, pages: 1, pageSize: PICKER_PAGE };
-  const opt = (vals, cur, all) => '<option value="">— ' + esc(all) + ' —</option>' + (vals || []).map((x) =>
-    '<option value="' + esc(x) + '"' + (String(cur || '') === String(x) ? ' selected' : '') + '>' + esc(x) + '</option>').join('');
   const body = v.rows.map((r) => {
     const g = r.editable;
     // #123 R-UX-11 §4：徽章权重=信息价值——常态「可编辑」零噪音，只在受限/异常态出告警徽章。
@@ -2125,16 +2119,14 @@ export function objlistScreenHtml(view, filters) {
     browseLink('obj?scope=*', '可编辑', !browse) + browseLink(objectBrowseRoute(), '全部对象', browse && !format) +
     browseLink(objectBrowseRoute({ format: 'connection' }), '连接对象', browse && format === 'connection') +
     browseLink(objectBrowseRoute({ format: 'report' }), '报告对象', browse && format === 'report') + '</nav>';
-  return nav + '<div class="obj-filter-bar" data-objs-bar>' +
-    '<div class="objlist-tier" data-objs-tier="scope"><input type="search" class="inp objlist-search" data-objs-q value="' + esc(f.q || '') +
-    '" aria-label="' + esc(tr('搜索对象')) + '" placeholder="' + esc(tr('搜索对象')) + '">' +
-    '<select class="inp" data-objs-kind aria-label="' + esc(tr('类型')) + '">' + opt(kinds, f.kind, tr('全部类型')) + '</select>' +
-    '<select class="inp" data-objs-scope aria-label="' + esc(tr('作用域')) + '">' + opt(scopeVals, f.scope, tr('全部作用域')) + '</select></div>' +
-    '<div class="objlist-advanced" data-objs-tier="service">' +
-    '<select class="inp" data-objs-service aria-label="' + esc(tr('服务')) + '">' + opt(services, f.service, tr('全部服务')) + '</select>' +
-    (v.server ? '<input class="inp" data-objs-tag value="' + esc(f.tag || '') + '" aria-label="' + esc(tr('标签过滤')) +
-      '" placeholder="' + esc(tr('标签')) + '">' : '<select class="inp" data-objs-tag>' + opt((f.tagValues || []), f.tag, tr('全部标签')) + '</select>') +
-    '<button type="button" class="btn btn-chip sm" data-objs-filter>' + esc(tr('应用过滤')) + '</button></div></div>' +
+  return nav + filterBar({ className: 'obj-filter-bar', attrs: 'data-objs-bar' },
+    filterSelect({ label: tr('作用域'), attrs: 'data-objs-scope', value: f.scope, options: scopeVals, all: tr('全部作用域') }),
+    filterSelect({ label: tr('类型'), attrs: 'data-objs-kind', value: f.kind, options: kinds, all: tr('全部类型') }),
+    filterSelect({ label: tr('服务'), attrs: 'data-objs-service', value: f.service, options: services, all: tr('全部服务') }),
+    v.server ? filterSearch({ label: tr('标签过滤'), placeholder: tr('标签'), name: 'tag', attrs: 'data-objs-tag', value: f.tag })
+      : filterSelect({ label: tr('标签'), attrs: 'data-objs-tag', value: f.tag, options: f.tagValues, all: tr('全部标签') }),
+    filterSearch({ label: tr('搜索对象'), attrs: 'data-objs-q', value: f.q }),
+    '<button type="button" class="btn btn-chip sm" data-objs-filter>' + esc(tr('应用过滤')) + '</button>') +
     '<section class="card objlist-results" data-objs-results><div class="objlist-result objlist-result-head" aria-hidden="true">' +
     ['名称', '类型', '作用域', '版本'].map((label) => '<span>' + esc(tr(label)) + '</span>').join('') + '</div>' +
     body + '<div class="objlist-page">' + pager + '</div></section>';

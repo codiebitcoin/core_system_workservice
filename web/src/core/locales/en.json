@@ -1,5 +1,4 @@
 {
-  "草稿暂不可读": "The draft is unavailable.",
   "版本历史": "Version history",
   "版本差异": "Changes",
   "历史原文": "Historical document",
@@ -3055,6 +3054,7 @@
   "cored 内置文档": "cored built-in docs",
   "搜索名称、简述或标签": "Search name, summary, or tag",
   "搜索作用域": "Search scopes",
+  "搜索文档类型": "Search document types",
   "搜索系统": "Search systems",
   "搜索标签": "Search tags",
   "无匹配项": "No matches",
@@ -4495,5 +4495,18 @@
   "本页最多显示 ": "This page shows at most ",
   "在左侧 YAML 中编辑可修改的字段，应用后刷新。": "Current values and effective wording of whitelisted keys — edit in the YAML body on the left; hot refresh after Apply",
   "保存后从下一轮起生效，无需重启": "Consumers read live per tick/call — after Apply persists via Replace, changes take effect next tick with zero restart",
-  "旧版记录未保存 spec.refs，仅显示已有信息。": "Legacy records did not write spec.refs — only structured metadata fields are shown for now."
+  "旧版记录未保存 spec.refs，仅显示已有信息。": "Legacy records did not write spec.refs — only structured metadata fields are shown for now.",
+  "导入项目": "Import project",
+  "文档类型": "Document type",
+  "重置": "Reset",
+  "正文目录": "Contents",
+  "站内通知": "Personal notifications",
+  "站内通知暂不可用": "Notifications are temporarily unavailable",
+  "工单系统": "Ticket system",
+  "工单号": "Ticket ID",
+  "打开工单": "Open ticket",
+  "工单系统未配置": "No ticket system configured",
+  "工单号无效": "Invalid ticket ID",
+  "需要你确认": "Your input is needed",
+  "打开工单系统": "Open ticket system"
 }

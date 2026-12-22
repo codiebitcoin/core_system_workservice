@@ -85,6 +85,16 @@ export function schemeEditTargetOf(ref) {
   return m ? { kind: m[1], scope: m[2], name: m[3], path: m[3], label: String(ref) } : null;
 }
 
+// Both document readers use the same expandable groups and two-column layout.
+export function schemeGroupHtml(name, count, body, open = false) {
+  return '<details class="settings-scheme-group"' + (open ? ' open' : '') + '><summary>' + esc(name) +
+    ' <span class="faint">(' + esc(count) + ')</span></summary>' + body + '</details>';
+}
+
+export function schemeColumnsHtml(left, right) {
+  return '<div class="scheme-view-cols"><div class="scheme-view-left">' + left + '</div>' + right + '</div>';
+}
+
 /** 组件本体：左结构化（全折叠）/ 右 YAML 自适应 textarea + 编辑跳转。compare 模式=只列变更字段。 */
 export function schemeViewHtml({ ref, description, fields, document, route, routeLabel = '打开完整对象', compare = false, title } = {}) {
   const rows = compare ? fields.filter(({ value, next }) => JSON.stringify(value) !== JSON.stringify(next)) : fields;
@@ -96,16 +106,17 @@ export function schemeViewHtml({ ref, description, fields, document, route, rout
         esc(tr(hotReload ? '保存后自动生效' : '重启后生效')) + '</span>') + '</dd>' : '') + '</div>';
   const groups = groupFields(rows);
   // 左侧：分组 details 默认全部折叠——逐个点击才展开。
-  const layers = Array.from(groups, ([name, items]) => '<details class="settings-scheme-group"><summary>' +
-    esc(name) + ' <span class="faint">(' + items.length + ')</span></summary>' +
+  const layers = Array.from(groups, ([name, items]) => schemeGroupHtml(name, items.length,
     '<dl class="settings-scheme-fields' + (compare ? ' settings-scheme-compare' : '') + '">' +
-    items.map(rowHtml).join('') + '</dl></details>').join('');
-  // 右侧：文字版 YAML——自适应高度只读 textarea（mount 时按 scrollHeight 撑开）。
+    items.map(rowHtml).join('') + '</dl>')).join('');
+  // 弹窗和内嵌详情都可能在挂载前渲染。按全文行数兜底，换行后的高度由 CSS 计算。
   const yaml = document ? dumpYaml(document) : '';
+  const yamlLabel = esc(tr(compare ? '修改后 Scheme 全文' : 'Scheme 文字版'));
   const right = '<div class="scheme-view-right"><div class="scheme-yaml-head"><span class="small faint">' +
-    esc(tr(compare ? '修改后 Scheme 全文' : 'Scheme 文字版')) + '</span>' +
+    yamlLabel + '</span>' +
     '<button type="button" class="btn btn-ghost sm" data-scheme-copy>' + esc(tr('复制')) + '</button></div>' +
-    '<textarea class="scheme-yaml-text" readonly spellcheck="false" data-scheme-yaml>' + esc(yaml) + '</textarea></div>';
+    '<textarea class="scheme-yaml-text" readonly spellcheck="false" data-scheme-yaml aria-label="' + yamlLabel +
+    '" rows="' + yaml.split('\n').length + '">' + esc(yaml) + '</textarea></div>';
   const editTarget = schemeEditTargetOf(ref);
   const editBtn = editTarget && !compare
     ? '<button type="button" class="btn btn-secondary sm" data-scheme-edit=\'' + esc(JSON.stringify(editTarget)) + '\'>' +
@@ -118,21 +129,15 @@ export function schemeViewHtml({ ref, description, fields, document, route, rout
     '<div class="scheme-view-head"><p class="settings-scheme-ref"><code>' + esc(ref || '') + '</code></p>' +
     (description ? '<p class="scheme-view-desc">' + esc(description) + '</p>' : '') +
     '<div class="scheme-view-acts">' + editBtn + objectLink + '</div></div>' +
-    '<div class="scheme-view-cols">' +
-    '<div class="scheme-view-left">' +
-    (layers ? '<div class="settings-scheme-layers">' + layers + '</div>'
-      : '<p class="small faint">' + esc(tr(compare ? '当前没有待保存的变更。' : '本组暂无可显示的字段。')) + '</p>') + '</div>' +
-    right + '</div></div>';
+    schemeColumnsHtml(layers ? '<div class="settings-scheme-layers">' + layers + '</div>'
+      : '<p class="small faint">' + esc(tr(compare ? '当前没有待保存的变更。' : '本组暂无可显示的字段。')) + '</p>', right) +
+    '</div>';
+
 }
 
-/** mount 共用接线：textarea 自适应高度 + 复制 + ref 链接关弹窗 + 编辑跳 chat。 */
+/** mount 共用接线：复制 + ref 链接关弹窗 + 编辑跳 chat。 */
 function wireSchemeView(root) {
   const ta = root.querySelector('[data-scheme-yaml]');
-  if (ta) {
-    const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.max(ta.scrollHeight, 120) + 'px'; };
-    grow();
-    if (typeof window !== 'undefined') window.addEventListener('resize', grow, { passive: true });
-  }
   const copy = root.querySelector('[data-scheme-copy]');
   if (copy && ta) copy.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(ta.value); copy.textContent = tr('已复制'); setTimeout(() => { copy.textContent = tr('复制'); }, 1600); } catch { /* 剪贴板缺席=按钮态不变 */ }

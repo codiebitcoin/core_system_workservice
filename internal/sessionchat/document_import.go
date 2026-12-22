@@ -106,6 +106,11 @@ func (s *Service) handleDocumentTurn(w http.ResponseWriter, r *http.Request, tex
 			return true
 		}
 	}
+	if waitingForAnswer(sess) {
+		s.mu.Unlock()
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "请先回答会话中的问题"})
+		return true
+	}
 	if sess.turning {
 		s.mu.Unlock()
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "请等当前处理结束"})

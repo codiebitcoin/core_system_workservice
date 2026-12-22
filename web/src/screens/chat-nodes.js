@@ -1,3 +1,4 @@
+import { questionsOfToolCall } from './agent-questions.js';
 /* chat-nodes.js —— 转录映射纯函数 v5（2026-11-27 D 批：DeepSeek harness 展示类型对账）。
  * 上游权威=deepseek-ai/deepseek-harness：事件词表 @deepseek-ai/dsh-session types.d.ts
  * （SessionEventMap）；语义形态 @deepseek-ai/dsh-llm message.d.ts（MessageSourceMap +
@@ -464,6 +465,10 @@ export function mapTranscript(events) {
         const kind = String((src && src.kind) || '');
         if (kind === 'compact-checkpoint') continue; // 压缩检查点=替换面事件，不渲染
         const b = blocksOf(data.content);
+        if (kind === 'user-question-reply' && data.answerSummary) {
+          nodes.push({ kind: 'user', seq, time, injected: false, text: String(data.answerSummary).split('\n').slice(1).join('\n') });
+          continue;
+        }
         if (kind !== 'user') {
           const tg = triggerOf(src);
           const waking = lastBoundaryTurnStart && emittedSinceTurnStart === 0;
@@ -501,6 +506,11 @@ export function mapTranscript(events) {
         break;
       }
       case 'tool/call': {
+        if (data.channel === 'chat' && data.name === 'ask_user_question') {
+          const questions = questionsOfToolCall(ev)?.questions || [];
+          nodes.push({ kind: 'assistant', seq, time, text: questions.map(q => q.question).join('\n\n') });
+          continue;
+        }
         const id = String(data.callId || data.id || '');
         if (!tools.has(id)) tools.set(id, { seq, time, name: String(data.name || ''), args: typeof data.arguments === 'string' ? data.arguments : JSON.stringify(data.arguments ?? data.args ?? ''), result: '', error: null, meta: null });
         order.push(id);

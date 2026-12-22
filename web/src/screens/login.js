@@ -1,3 +1,4 @@
+import { mountNotices } from './personal-notices.js';
 /* login.js —— #254 控制台登录页（#/login）+ 顶栏登录态。
  *
  * 两条主体来源并存（issue 边界：单机自用不强制登录）：
@@ -122,6 +123,7 @@ export async function paintAuthControl(root, ctx) {
     slot.innerHTML = '<span class="topbar-user" data-auth-user title="' + esc(me.user) + '">' +
       esc(name) + '</span><button type="button" class="topbar-icon topbar-logout" data-auth-logout="1" title="' +
       esc(tr('退出登录')) + '" aria-label="' + esc(tr('退出登录')) + '">退出</button>';
+    mountNotices(slot, me.user);
     const btn = slot.querySelector('[data-auth-logout]');
     if (btn) btn.addEventListener('click', () => logout(ctx));
     return;

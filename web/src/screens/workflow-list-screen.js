@@ -1,3 +1,4 @@
+import { filterBar, filterSearch } from '../render/list-filters.js';
 /* workflow-list-screen.js —— 工作流列表屏（在册清单 + 运行记录 + 模板）与运行记录单条删除流。
  * 2026-12-02 R-ENG-7 拆分：workflows.js 已 959 行（>800 红线）——列表屏原样搬出，
  * 语义零变化（同函数名同行为，导出 listScreen / deleteRunFlow 供 workflows.js 入口调用）。
@@ -83,7 +84,7 @@ export function listScreen(el, ctx) {
       '<div class="wf-runs-split">' +
       '<div class="wf-runs-side">' + wfTabsHtml(wfNames, state.filter, runningOf, countOf, name => state.titles?.get(name) || workflowLabel({name}) || name) + '</div>' +
       '<div class="wf-runs-main">' +
-      '<div  class="kx-margin-0-0-6px kx-display-flex kx-gap-8px kx-align-items-center kx-flex-wrap-wrap">' +
+      filterBar({},
       // opt-46③：读失败时不能显示「0 条」——那会让用户以为数据没了。读失败就说读失败。
       (state.err
         ? chip(tr('运行记录读取失败'), 'warn')
@@ -95,10 +96,8 @@ export function listScreen(el, ctx) {
           esc(tr('仅判定运行=judge 判「不动手」即收敛的事件父运行')) + '">' +
           esc(state.showJudgeOnly ? tr('收起仅判定运行') : tr('显示仅判定运行（') + judgeHidden + tr(' 条）')) + '</button>'
         : '') +
-      '<input type="search" class="inp wf-run-search kx-max-width-260px kx-height-28px" data-wf-q value="' + esc(state.q) + '" placeholder="' + esc(tr('搜索运行：工作流 / 对象 / 状态')) +
-      '" aria-label="' + esc(tr('搜索运行')) + '"  />' +
-      (state.filter ? chipGo(tr('清除过滤：') + state.filter, 'workflows', 'warn', true, tr('清除过滤并回全表')) : '') +
-      '</div>' +
+      filterSearch({ label: tr('搜索运行'), attrs: 'data-wf-q', value: state.q, placeholder: tr('搜索运行：工作流 / 对象 / 状态') }) +
+      (state.filter ? chipGo(tr('清除过滤：') + state.filter, 'workflows', 'warn', true, tr('清除过滤并回全表')) : '')) +
       (state.err ? '<div class="small faint mb-15">' + esc(tr('运行记录暂不可读（')) + esc(state.err) + esc(tr('）——下表仅概览行。')) + '</div>' : '') +
       (shown.length
         ? '<div class="table-responsive wf-table-scroll" role="region" tabindex="0" aria-label="' + esc(tr('运行记录')) + '">' +

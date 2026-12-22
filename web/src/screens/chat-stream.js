@@ -3,6 +3,7 @@ import { loginActions, pollLogin } from './chat-login.js';
  * R-ENG-7 #84 零语义拆分）。依赖单向：state → stage/apply → dock → 本文件；不 import chat.js。
  * 所有函数体逐字保留 HEAD，仅补 export 关键字。 */
 
+import { syncQuestion, waiting } from './chat-ask.js';
 import { attachmentSubmission, canSendFiles, lockAttachmentComposer } from './chat-files.js';
 import { esc, trunc, relAge } from '../core/format.js';
 import { chip } from '../render/chips.js';
@@ -23,8 +24,6 @@ import { CHAT, isBuiltinSession } from './chat-state.js';
 import { hasHostFaces } from '../core/core-faces.js';
 import { loadRace, loadRetryHtml, isLoadTimeout, LOAD_TIMEOUT_MS } from '../core/load-guard.js';
 import { targetFromText, bindTarget, hydrateTarget, maybeAutoLand, paintTarget } from './chat-target.js';
-
-/* ---------- 纯函数（chat-nodes.js v5 权威——顶部 import+export 已兼容旧测试锚） ---------- */
 
 /** 增量分派（C-04）：nodeKey(seq+kind) 已渲染的不重出；返回真正的新节点尾片。
  * 全量分片形态（firstPaint=true 或 seq 回退）=整列重画（路由切换/重连兜底）。
@@ -50,8 +49,6 @@ export function dayGroupOf(updatedAt, nowMs) {
   const startOf = new Date(now); startOf.setHours(0, 0, 0, 0);
   return (now - t) < 24 * 3600 * 1000 && startOf.getTime() <= t ? 'today' : 'earlier';
 }
-/* ---------- 渲染（nodeHtml v5 权威=chat-views.js——import 已在文件头） ---------- */
-
 /** 待达回声 → 渲染节点（无 seq——气泡恒显示，入账即摘）。
  *  #234：发送失败行也随本轮转录现于会话（系统消息，含 HTTP/错误原因 + 重试）。 */
 export function pendingNodes() {
@@ -102,7 +99,7 @@ export function stateChipsHtml(st) {
   const running = st.running === true;
   const badge = '<span class="chat-status-badge ' + (running ? 'run' : 'idle') +
     '" data-cc-run-state="' + (running ? 'running' : 'idle') + '" role="status">' +
-    '<span class="chat-status-dot"></span>' + esc(running ? tr('运行中') : tr('空闲')) + '</span>';
+    '<span class="chat-status-dot"></span>' + esc(st.waitingForAnswer ? tr('等待回答') : running ? tr('运行中') : tr('空闲')) + '</span>';
   const qd = Number(st.queueDepth) || 0;
   const qdBadge = qd ? '<span class="chat-status-badge queue"><span class="chat-status-dot"></span>' +
     esc(tr('排队 {n}').replace('{n}', String(qd))) + '</span>' : '';
@@ -468,6 +465,7 @@ export const syncSendState = (el) => {
   const ta = el && el.querySelector ? el.querySelector('[data-cc-text]') : null;
   const btn = el && el.querySelector ? el.querySelector('[data-cc-send]') : null;
   if (!btn) return;
+  if (waiting(el)) { btn.disabled = true; return; }
   const sending = CHAT.sending === true;
   const readOnly = CHAT.readOnly === true;
   const ready = btn.getAttribute('data-ready') !== '0';
@@ -620,7 +618,8 @@ export async function refreshTranscript(el, f) {
   const nodes = mapTranscript(events);
   CHAT.lastNodes = nodes; // B1 引用抽取源随转录更新
   // #68 ④：真记录里出现「确认修改」才切确认视图（按 seq 销账，轮询不重入）
-  if (detectApplyIntent(nodes)) void openApplyView(el, CHAT.ctx, null);
+  if (!CHAT.readOnly) syncQuestion(el, f, events, sid, () => refreshTranscript(el, f));
+  if (!waiting(el) && detectApplyIntent(nodes)) void openApplyView(el, CHAT.ctx, null);
   // 未读 highwater：清单侧已见尾 seq（当前会话实时更新）
   const lastEvSeq = events.reduce((m, e) => Math.max(m, Number(e && e.seq) || 0), 0);
   if (lastEvSeq) CHAT.seenSeq.set(CHAT.sessionId, Math.max(CHAT.seenSeq.get(CHAT.sessionId) || 0, lastEvSeq));
@@ -628,11 +627,12 @@ export async function refreshTranscript(el, f) {
   refreshState(el, f);
   // #235：转录到账后已能取到最后一条 user 文本——带 q 再拉一次上下文候选（本函数不反向触发转录）。
   void refreshCtxChunks(el);
-  maybeAutoLand(el); // #232：意图预绑 auto——本轮正常结束（turn/end）后落一次草稿
+  if (!waiting(el)) maybeAutoLand(el); // #232：意图预绑 auto——本轮正常结束（turn/end）后落一次草稿
 }
 /* ---------- 发送与停止（C-01/C-02/C-05） ---------- */
 
 export async function doSend(el, f, textOverride, retryUpload) {
+  if (waiting(el)) return;
   // issue #67 ③：已归档会话只读——发送通路硬闸（即便 composer 被强行启用也不落投）。
   if (CHAT.readOnly) {
     const n = el.querySelector('[data-cc-note]');

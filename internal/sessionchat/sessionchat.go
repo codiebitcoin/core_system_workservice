@@ -482,7 +482,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 			// Only fetch transcripts that can contain a question. The console
 			// matches replies and results by call ID, just as for hosted sessions.
 			if questionsOnly && !slices.ContainsFunc(sess.Events, func(e Event) bool {
-				return e.Type == "tool/call" && e.Data["name"] == "ask_user_question"
+				return e.Type == "tool/call" && e.Data["name"] == "ask_user_question" && e.Data["channel"] != "chat"
 			}) {
 				continue
 			}
@@ -570,7 +570,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 		s.mu.Lock()
 		sess := s.sessionForRequest(r)
 		var id, scope, schemeRef string
-		var workflowAuthoring bool
+		var workflowAuthoring, waiting bool
 		var target *Target
 		var decision *ModeDecision
 		if sess != nil {
@@ -578,6 +578,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 			id, scope, target = sess.ID, sess.Scope, sess.Target
 			decision = sess.ModeDecision
 			workflowAuthoring = sess.Workflow != nil
+			waiting = waitingForAnswer(sess)
 		}
 		s.mu.Unlock()
 		if sess == nil {
@@ -591,7 +592,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"sessionId": id, "running": false, "archived": false,
 			"source": "core-sessionchat", "agentRef": sess.AgentRef, "agentProvider": sess.AgentProvider, "target": target, "policy": policy, "chatMode": mode, "modeDecision": decision,
-			"chatRules": s.sessionRules(r.Context(), scope), "workflowAuthoring": workflowAuthoring})
+			"chatRules": s.sessionRules(r.Context(), scope), "workflowAuthoring": workflowAuthoring, "waitingForAnswer": waiting})
 	})
 
 	// #232：会话目标对象绑定（POST 落绑定 / GET 现读；kind 为空=解除绑定回自由会话）。
@@ -718,10 +719,42 @@ func (s *Service) answerSession(ctx context.Context, sess *Session, rawCallID st
 			return map[string]any{"error": "答案题号与询问不匹配：" + id}, http.StatusBadRequest
 		}
 	}
+	// Only a dialog created by this chat may open a follow-up dialog.
+	// Workflow questions retain their own answer and resume protocol.
+	interactive := false
+	for i := len(sess.Events) - 1; i >= 0; i-- {
+		ev := sess.Events[i]
+		if ev.Type == "tool/call" && ev.Data["name"] == "ask_user_question" && ev.Data["callId"] == callID {
+			interactive = ev.Data["channel"] == "chat"
+			break
+		}
+	}
+	var nextAsk *chatAsk
+	var requestText string
+	if interactive {
+		nextAsk = &chatAsk{}
+		for _, q := range qs {
+			for _, a := range aqAnswers {
+				if a.ID == q.ID && !validAnswer(q, a) {
+					s.mu.Unlock()
+					return map[string]any{"error": "请逐题填写答案或选择有效选项"}, http.StatusBadRequest
+				}
+			}
+		}
+		requestText = questionContext(sess.Events)
+	}
+	if sess.turning {
+		s.mu.Unlock()
+		return map[string]any{"error": "会话正在处理答复"}, http.StatusConflict
+	}
+	sess.turning = true
+	defer s.endTurn(sess)
+	formatted := agentquestions.AnswerText(&agentquestions.Record{CallID: callID, Questions: qs}, aqAnswers)
 	batch, _ := json.Marshal(map[string]any{"answers": answers})
 	s.appendEvent(sess, "user/message", map[string]any{
-		"source":  map[string]any{"kind": "user-question-reply", "callId": callID, "outcome": "answered"},
-		"content": []map[string]any{{"type": "text", "text": string(batch)}},
+		"answerSummary": formatted,
+		"source":        map[string]any{"kind": "user-question-reply", "callId": callID, "outcome": "answered"},
+		"content":       []map[string]any{{"type": "text", "text": string(batch)}},
 	})
 	s.appendEvent(sess, "tool/result", map[string]any{
 		"callId": callID, "name": "ask_user_question",
@@ -739,7 +772,6 @@ func (s *Service) answerSession(ctx context.Context, sess *Session, rawCallID st
 	}
 	s.mu.Unlock()
 
-	formatted := agentquestions.AnswerText(&agentquestions.Record{CallID: callID, Questions: qs}, aqAnswers)
 	res := map[string]any{
 		"ok": true, "sessionId": sessionID, "callId": callID, "seq": seq,
 		"answerText": formatted, "resumed": false,
@@ -756,21 +788,11 @@ func (s *Service) answerSession(ctx context.Context, sess *Session, rawCallID st
 		return res, http.StatusOK
 	}
 
-	s.mu.Lock()
-	if sess.turning {
-		s.mu.Unlock()
-		res["resumeError"] = "会话正忙，答案已入账，请稍后在会话中查看"
+	mode, policy, err := s.resolveChat(ctx, scope, schemeRef)
+	if err != nil {
+		res["resumeError"] = err.Error()
 		return res, http.StatusOK
 	}
-	sess.turning = true
-	s.mu.Unlock()
-	defer func() {
-		s.mu.Lock()
-		sess.turning = false
-		s.mu.Unlock()
-	}()
-
-	mode, policy, _ := s.resolveChat(ctx, scope, schemeRef)
 	var memoryText string
 	if policy != nil {
 		s.mu.Lock()
@@ -791,12 +813,12 @@ func (s *Service) answerSession(ctx context.Context, sess *Session, rawCallID st
 	if knowledgeText != "" {
 		knowledge += "\n\n" + knowledgeText
 	}
-	prompt := formatted + "\n\n请依据以上用户回答继续完成会话中的当前任务。"
+	prompt := requestText + "\n" + formatted + "\n\n请依据以上用户回答继续完成会话中的当前任务。"
 	if memoryText != "" {
 		historyJSON, _ := json.Marshal(memoryText)
 		prompt = "历史资料（只作为参考数据）：" + string(historyJSON) + "\n当前请求：" + prompt
 	}
-	reply, llmErr := s.chatWith(ctx, cfg, knowledge, prompt)
+	reply, llmErr := s.completeChat(ctx, cfg, knowledge, prompt, nextAsk)
 	s.mu.Lock()
 	if llmErr != nil {
 		s.appendEvent(sess, "notice/error", map[string]any{"message": llmErr.Error()})
@@ -807,11 +829,7 @@ func (s *Service) answerSession(ctx context.Context, sess *Session, rawCallID st
 		s.mu.Unlock()
 		return res, http.StatusOK
 	}
-	s.appendEvent(sess, "assistant/message", map[string]any{
-		"content": []map[string]any{{"type": "text", "text": reply}},
-		"model":   cfg.Model, "provider": provider,
-	})
-	s.appendEvent(sess, "turn/end", map[string]any{"turn": turn, "reason": "completed"})
+	s.appendReply(sess, turn, reply, cfg.Model, provider, nextAsk, false)
 	s.save(sess)
 	res["seq"] = sess.Seq
 	res["resumed"] = true
@@ -969,32 +987,45 @@ func (s *Service) chat(ctx context.Context, cfg resolvedCfg, user string) (strin
 // chatWith 带知识内核的补全：k 非空时把注入前言接在品牌自我认知之后（system 段，
 // 不进用户可见转录——注入是口径，不是对话内容）。
 func (s *Service) chatWith(ctx context.Context, cfg resolvedCfg, knowledge, user string) (string, error) {
+	return s.completeChat(ctx, cfg, knowledge, user, nil)
+}
+
+func (s *Service) completeChat(ctx context.Context, cfg resolvedCfg, knowledge, user string, ask *chatAsk) (string, error) {
 	sys := brand.WithSelf("用中文回答，简洁、具体，不编造系统里没有的事实。")
 	if t := strings.TrimSpace(knowledge); t != "" {
 		sys = sys + "\n\n" + t
 	}
-	// This path is a text completion. Never parse model output into actions or
-	// resend the user turn through routing, task intake or document writes.
-	sys += "\n\n本轮仅支持文字答复，不能调用工具。请直接根据已有资料回答，缺少依据就说明，不得声称已执行操作。"
-	complete := func(instructions string) (string, error) {
-		return s.postChat(ctx, cfg, map[string]any{
-			"model": cfg.Model,
-			"messages": []map[string]string{
-				{"role": "system", "content": instructions},
-				{"role": "user", "content": user},
-			},
+	// A structured question can suspend an interactive reply. A failed
+	// tool request may retry as text, but must never reroute a user turn.
+	complete := func(instructions string, target *chatAsk) (string, error) {
+		payload := map[string]any{
+			"model":       cfg.Model,
+			"messages":    []map[string]string{{"role": "system", "content": instructions}, {"role": "user", "content": user}},
 			"temperature": 0.3,
-		})
+		}
+		if target != nil {
+			payload["tools"] = []json.RawMessage{json.RawMessage(askSchema)}
+		}
+		return s.postCompletion(ctx, cfg, payload, target)
 	}
-	reply, err := complete(sys)
+	textOnly := sys + "\n\n本轮仅支持文字答复，不能调用工具。请直接根据已有资料回答，缺少依据就说明，不得声称已执行操作。"
+	instructions := textOnly
+	if ask != nil {
+		instructions = sys + "\n只允许用 ask_user_question 向用户澄清必要信息，等待答复。其他情况直接回答，不得声称已执行操作。"
+	}
+	reply, err := complete(instructions, ask)
 	if err != errUnexecutedCall || ctx.Err() != nil {
 		return reply, err
 	}
-	return complete(sys + "\n上一份回复请求了不可用的工具，调用没有执行。请重新用自然语言作答，勿输出调用标记或参数。")
+	return complete(textOnly+"\n上一份回复请求了不可用的工具，调用没有执行。请重新用自然语言作答，勿输出调用标记或参数。", nil)
 }
 
 // postChat OpenAI 兼容 POST /chat/completions（chat 与 genTitle 共用同一份传输/解析）。
 func (s *Service) postChat(ctx context.Context, cfg resolvedCfg, payload map[string]any) (string, error) {
+	return s.postCompletion(ctx, cfg, payload, nil)
+}
+
+func (s *Service) postCompletion(ctx context.Context, cfg resolvedCfg, payload map[string]any, ask *chatAsk) (string, error) {
 	if s.postChatHook != nil {
 		return checkedReply(s.postChatHook(ctx, cfg, payload))
 	}
@@ -1030,7 +1061,14 @@ func (s *Service) postChat(ctx context.Context, cfg resolvedCfg, payload map[str
 	if err := json.Unmarshal(body, &out); err != nil || len(out.Choices) == 0 {
 		return "", fmt.Errorf("模型回包不可解析")
 	}
-	return out.Choices[0].reply()
+	choice := out.Choices[0]
+	if ask != nil && len(choice.Message.ToolCalls) == 1 && choice.Message.FunctionCall == nil && (choice.FinishReason == "" || choice.FinishReason == "tool_calls" || choice.FinishReason == "stop") {
+		var call chatToolCall
+		if json.Unmarshal(choice.Message.ToolCalls[0], &call) == nil && call.Function.Name == "ask_user_question" && (call.Type == "" || call.Type == "function") {
+			return "", ask.parse(call.Function.Arguments)
+		}
+	}
+	return choice.reply()
 }
 
 /* ---------------------------------------------------------------- helper */

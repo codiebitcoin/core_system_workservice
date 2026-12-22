@@ -52,7 +52,7 @@
 .cc-app .btn-secondary {
   --bs-btn-bg: var(--ds-btn-sec-bg);
   --bs-btn-border-color: var(--ds-border-navy);
-  --bs-btn-border-radius: var(--rad-pill);
+  --bs-btn-border-radius: var(--rad);
   --bs-btn-hover-bg: var(--panel);
   --bs-btn-hover-border-color: var(--ds-border-navy-hover);
 }
@@ -125,6 +125,51 @@
   box-shadow: var(--shadow);
   margin-bottom: var(--sp-4);
 }
+.cc-app .workspace-heading .btn, .cc-app .collection-filters > .btn { --bs-btn-border-radius: var(--rad); }
+.cc-app .ui-icon { flex: none; vertical-align: middle; }
+.cc-app :is(.collection-card, .task-shortcuts) {
+  --bs-card-border-radius: var(--ds-rad-card);
+  --bs-card-border-width: 1px;
+  --bs-card-border-color: var(--workspace-line, var(--border-2));
+  --bs-card-bg: var(--panel);
+  margin: 0;
+}
+.cc-app .collection-card .card-h { border-bottom: 1px solid var(--border); padding: var(--sp-3) var(--sp-4); }
+.cc-app .collection-card h2 { font-size: var(--fs-h2); line-height: 1.5; font-weight: 600; overflow-wrap: anywhere; }
+.cc-app .badge.collection-count { font-variant-numeric: tabular-nums; background: var(--panel-3); border: 0; }
+.cc-app .collection-card .collection-row {
+  align-items: center; gap: var(--sp-3); padding: var(--sp-4); min-width: 0;
+  font-size: var(--fs-small); overflow-wrap: anywhere;
+}
+.cc-app .collection-row:not(:last-child) { border-bottom: 1px solid var(--border); }
+.cc-app .collection-card .collection-row:last-child { border-radius: 0 0 var(--ds-rad-card) var(--ds-rad-card); }
+.cc-app .collection-card .collection-row:is(:hover, :focus-within) { background: var(--panel-2); }
+.cc-app .collection-card .chip { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.cc-app .collection-copy { min-width: 0; }
+.cc-app .collection-copy .collection-title, .cc-app .collection-copy b {
+  color: var(--text); font-size: var(--fs-body); font-weight: 600;
+}
+.cc-app .collection-row:hover .collection-title { color: var(--ds-link); text-decoration: none; }
+.cc-app .collection-copy p, .cc-app .collection-empty {
+  color: var(--text-2); font-size: var(--fs-small); line-height: 1.55; font-weight: 400;
+}
+.cc-app .collection-copy :is(.collection-title, b), .cc-app .collection-copy p {
+  min-width: 0; display: -webkit-box; -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; overflow: hidden;
+}
+.cc-app .collection-copy p { margin-top: var(--sp-1); }
+.cc-app .collection-card :is(.workspace-row-line, .h-right, .task-deps) .chip {
+  display: block; max-width: min(100%, 28ch); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.cc-app .collection-card .h-right { min-width: 0; max-width: 100%; }
+.cc-app .collection-empty { padding: var(--sp-4); }
+.cc-app .collection-card .chip:is(.warn, .ok, .acc, .esc) {
+  --bs-badge-color: color-mix(in srgb, var(--tone) 66%, var(--text));
+}
+.cc-app .collection-card .chip.warn { --tone: var(--warn); }
+.cc-app .collection-card .chip.ok { --tone: var(--ok); }
+.cc-app .collection-card .chip.acc { --tone: var(--accent); }
+.cc-app .collection-card .chip.esc { --tone: var(--esc); }
 .cc-app .card-h { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
 .cc-app .setup-card { padding: 24px; }
 

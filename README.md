@@ -78,6 +78,13 @@ internal/workflow/ Workflow 引擎（v0.8 吸收 Loop：触发规则+态机+刹�
 
 只读 K8s 节点可在 `NodeExecuteOps.spec.credentialFiles.kubeconfig` 声明 `provider:Provider/<scope>/<name>`。集群 Provider 的 `spec.config.kubeconfigRef` 指向同 scope 的加密 Secret，`spec.remote` 声明上游 machine Provider。cored 在 `inspect` 和 `verify` 时校验 Workflow 执行 Agent 对集群及上游机器的 system 与 scope 权限。
 
+## Chat 交互提问与可选控制台入口
+
+普通 Chat 可通过模型返回的结构化 `ask_user_question` 请求澄清。一个会话同时只接受一批问题。等待状态随会话保存，刷新或重启后可继续作答。文档修改、标题生成和 Workflow 的答复仍走各自的流程。仅支持文字补全的模型需要先确认其接口是否接受 `tools` 字段。
+
+- 运行时可用 `CORE_CONSOLE_NOTICE_DIR` 指向受信任的只读通知目录。通知生产者按登录用户名的 UTF-8 字节计算 SHA-256，以小写十六进制摘要加 `.json` 为文件名，原子替换该用户的 JSON 数组。按最新在前排列，每项包括 `id`、`user`、`title`、`text`、`at` 和可选的 HTTPS 链接 `url`。每个文件最多 512 KiB，接口按当前登录身份过滤并返回最多 100 条。未配置时不显示入口。
+- 构建控制台或容器时可设置 `CC_TICKET_LOOP_URL`。它接受 HTTPS 入口，也可在路径、查询或片段中放入 `{ticket}` 用于打开指定工单。未配置时隐藏导航入口。该值会进入公开的前端资源，请勿放入凭据。
+
 ## 命令行 corectl
 
 桌面（console）功能的同源 CLI：读面命令对应各屏，写命令只走既有 `POST /v1/apply` 与 `POST /v1/events`（同一权限/准入/事件链，无旁路）。

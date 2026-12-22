@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { Window } from 'happy-dom';
 import {
   schemeViewHtml, schemeEditTargetOf, mountSchemeView, schemeDetailsHtml,
 } from '../src/screens/settings-scheme-view.js';
@@ -26,7 +27,7 @@ test('#方案组件：结构化分组默认全折叠（无 open 属性），逐�
 
 test('#方案组件：右侧=自适应高度只读 textarea 落 YAML 全文', () => {
   const html = schemeViewHtml(OPTS);
-  assert.match(html, /<textarea class="scheme-yaml-text" readonly spellcheck="false" data-scheme-yaml>/, 'textarea 形态在场');
+  assert.match(html, /<textarea class="scheme-yaml-text" readonly spellcheck="false" data-scheme-yaml\b/, 'textarea 形态在场');
   assert.match(html, /spec:\n/, 'YAML 全文入 textarea');
   assert.doesNotMatch(html, /<pre class="md-pre"><code>/, '旧 pre 形态退役');
 });
@@ -58,23 +59,22 @@ test('#方案组件：schemeEditTargetOf——ref 形态才给目标，杂值=nu
   assert.equal(schemeEditTargetOf(null), null);
 });
 
-test('#方案组件：mountSchemeView 内嵌 mount——textarea 自适应高度已执行（inline height 样式）', () => {
-  const ta = { style: {}, scrollHeight: 260, value: 'spec: {}\n', addEventListener() {} };
-  const host = {
-    innerHTML: '',
-    firstChild: null,
-    querySelector(sel) {
-      if (sel === '[data-scheme-yaml]') return ta;
-      return null;
-    },
-    querySelectorAll() { return []; },
-    closest() { return null; },
-  };
-  host.innerHTML = schemeViewHtml(OPTS);
-  host.firstChild = { querySelectorAll() { return []; }, querySelector: host.querySelector, closest: host.closest };
-  const out = mountSchemeView(host, OPTS);
-  assert.ok(out, 'mount 返回节点');
-  assert.match(String(ta.style.height), /260px/, '自适应高度按 scrollHeight 撑开');
+test('Scheme 文字版在弹窗挂载前按全文行数预留高度，长短配置切换不锁定像素高度', async () => {
+  const window = new Window();
+  const host = window.document.createElement('div');
+  try {
+    const sources = Array.from({ length: 80 }, (_, i) => 'item-' + i);
+    for (const spec of [{ sources }, { enabled: false }]) {
+      const view = mountSchemeView(host, { ...OPTS, document: { spec } });
+      const ta = view.querySelector('[data-scheme-yaml]');
+      assert.equal(ta.isConnected, false);
+      assert.equal(ta.style.height, '');
+      assert.equal(Number(ta.rows), ta.value.split('\n').length);
+      assert.match(ta.value, spec.sources ? /item-79/ : /enabled: false/);
+    }
+  } finally {
+    await window.happyDOM.close();
+  }
 });
 
 test('#方案组件：back-compat——schemeDetailsHtml 仍输出同版型（旧调用面不断）', () => {

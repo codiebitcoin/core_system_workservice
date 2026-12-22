@@ -1,3 +1,4 @@
+import { filterBar, filterSearch, filterSelect } from '../render/list-filters.js';
 /* events.js —— 事件管控（#209 一级 tab：发事件 + 事件流）+ 事件详情。列表按归档游标分页，过滤候选补读已有快照；
  * 详情=GET /v1/events/{id} 全文现读 + involved 可点链路 + 关联 run/session/loop 链路条
  * + 「触发了」反查区（eventId/dedupKey/route/involved+history 命中才列，零命中不编造）。
@@ -347,21 +348,14 @@ export function eventWaterRowHtml(state = {}, counts = {}, scopeOptions = []) {
   if (st.level) chips.push('<button type="button" class="chip acc tiny click" data-act="ev-level" data-lv="" title="' + esc(tr('清除级别过滤')) + '">' + esc(tr('级别：') + st.level) + ' ×</button>');
   if (st.object) chips.push('<button type="button" class="chip acc tiny click" data-act="ev-object-clear" title="' + esc(tr('清除对象过滤')) + '">' + esc(tr('对象：') + trunc(st.object, 24)) + ' ×</button>');
   const scopes = (Array.isArray(scopeOptions) ? scopeOptions : []).filter(Boolean);
-  const scope = '<label class="small faint ev-water-scope">' + esc(tr('作用域')) + '<select class="inp" data-evsel="scope">' +
-    '<option value=""' + (!st.scope ? ' selected' : '') + '>' + esc(tr('全部作用域')) + '</option>' +
-    scopes.map((v) => '<option value="' + esc(v) + '"' + (st.scope === v ? ' selected' : '') + '>' + esc(v) + '</option>').join('') +
-    '</select></label>';
   const dirty = !!(st.type || st.source || st.level || st.scope || st.object || st.q || (st.sort && st.sort !== 'level'));
-  return '<div class="ev-water" data-ev-water>' +
-    '<input class="inp" id="ev-q" type="search" aria-label="' + esc(tr('搜索事件')) + '" placeholder="' + esc(tr('按类型/对象/摘要过滤…')) + '" value="' + esc(st.q) + '">' +
-    scope +
-    '<label class="small faint ev-water-sort">' + esc(tr('排序')) + '<select class="inp" data-evsel="sort">' +
-    EVENT_SORTS.map((v) => '<option value="' + v + '"' + (st.sort === v ? ' selected' : '') + '>' + esc(SORT_LABELS[v]()) + '</option>').join('') +
-    '</select></label>' +
+  return filterBar({ className: 'ev-water', attrs: 'data-ev-water' },
+    filterSelect({ label: tr('作用域'), attrs: 'data-evsel="scope"', value: st.scope, options: scopes, all: tr('全部作用域') }),
+    filterSelect({ label: tr('排序'), attrs: 'data-evsel="sort"', value: st.sort, options: EVENT_SORTS.map(v => [v, SORT_LABELS[v]()]) }),
+    filterSearch({ label: tr('按类型/对象/摘要过滤…'), attrs: 'id="ev-q"', value: st.q }),
     (counts.showCount === false ? '' : '<span class="small faint mono">' + esc(tr('显示 ') + n + tr(' / 共 ') + total) + '</span>') +
     (chips.length ? '<span class="ev-water-chips">' + chips.join(' ') + '</span>' : '') +
-    (dirty ? '<button type="button" class="chip acc tiny click" data-act="ev-clear" title="' + esc(tr('清空过滤')) + '">' + esc(tr('清空过滤')) + ' ×</button>' : '') +
-    '</div>';
+    (dirty ? '<button type="button" class="chip acc tiny click" data-act="ev-clear" title="' + esc(tr('清空过滤')) + '">' + esc(tr('清空过滤')) + ' ×</button>' : ''));
 }
 
 /** 发事件表单（R-UX-11 标准页面写动作位）：type=scheme.eventTypes 词表直出（声明序）；

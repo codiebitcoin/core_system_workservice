@@ -3,6 +3,7 @@
  * 纪律：拿不到的锚一律返回空/诚实空态，绝不编造看起来能点的假链接。 */
 
 import { esc } from './format.js';
+import { icon } from '../library/icons.js';
 import { t as tr } from './i18n.js';
 
 const enc = (s) => encodeURIComponent(String(s == null ? '' : s));
@@ -22,18 +23,11 @@ export function shareUrl(base, route) {
 export function copyLinkBtn(route, label = '复制链接', cls = 'btn btn-ghost sm copy-link') {
   const r = String(route == null ? '' : route).replace(/^#!?\/?/, '');
   if (!r) return '';
-  // 2026-12-01 用户令「提交 gh 一个复制 icon，一般是组件右上角，不要写什么复制详情链接」：
-  // 2026-12-01 用户令「提交 gh 一个复制 icon，一般是组件右上角，不要写什么复制详情链接」：
-  // label 缺省='' 时紧凑图标位（title/aria 承载语义）；仅当调用方显式传文字才带标签。
-  // #307 字形占位修正：原 ⧉（U+29C9）在部署机字体缺字=渲染成 tofu 方框占位——改用
-  // 纯文字形态「复制链接」（零缺字风险；compact 位以小号 padding 保持不占宽）。
   const text = label == null ? '' : String(label);
-  const onlyIcon = text === '' || text === '复制链接';
-  const title = onlyIcon ? '复制链接' : text;
-  const style = onlyIcon ? ' class="kit-chiplet"' : '';
-  return '<button type="button" class="' + esc(cls) + '" data-copy-link="' + esc(r) + '"' + style +
-    ' title="' + esc(title) + '" aria-label="' + esc(title) + '">' + esc(tr('复制链接')) +
-    (onlyIcon ? '' : ' ' + esc(text)) + '</button>';
+  const title = esc(text && text !== '复制链接' ? text : tr('复制链接'));
+  const content = (text ? '' : icon('link') + ' ') + esc(tr('复制链接')) + (text && text !== '复制链接' ? ' ' + esc(text) : '');
+  return '<button type="button" class="' + esc(cls) + '" data-copy-link="' + esc(r) +
+    '" title="' + title + '" aria-label="' + title + '">' + content + '</button>';
 }
 
 /** 短串编辑距离（>64 直接判远亲，路径候选不做长串比对）。 */

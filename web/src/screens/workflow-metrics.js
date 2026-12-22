@@ -1,3 +1,4 @@
+import { filterBar, filterSearch, filterSelect } from '../render/list-filters.js';
 import { esc } from '../core/format.js';
 import { t } from '../core/i18n.js';
 import { screenHead, skeletonRows } from '../render/chips.js';
@@ -140,28 +141,20 @@ function timeCell(stats, kind) {
     esc(numberTime(value)) + '</span>';
 }
 
-function optionsHtml(map, selected) {
-  return Object.entries(map).map(([key, label]) =>
-    '<option value="' + esc(key) + '"' + (key === selected ? ' selected' : '') + '>' + esc(t(label)) + '</option>').join('');
-}
-
 function header(options) {
+  const select = (label, name, choices) => filterSelect({ label: t(label), name, value: options[name],
+    options: Object.entries(choices).map(([key, text]) => [key, t(text)]) });
   return screenHead(t('指标'), '', '<span data-wm-updated class="small faint"></span> <button type="button" class="btn btn-secondary sm" data-wm-refresh>' + esc(t('刷新')) + '</button>') +
     devopsTabsHtml(route) +
-    '<form class="workflow-metrics-controls" data-wm-form>' +
-      '<label>' + esc(t('时间范围')) + '<select name="range">' + optionsHtml(ranges, options.range) + '</select></label>' +
-      (options.range === 'custom'
+    filterBar({ className: 'workflow-metrics-controls', attrs: 'data-wm-form', submit: t('查询') },
+      select('时间范围', 'range', ranges),
+      options.range === 'custom'
         ? '<label>' + esc(t('开始日期')) + '<input type="date" name="from" required value="' + esc(options.from) + '"></label>' +
           '<label>' + esc(t('结束日期')) + '<input type="date" name="to" required value="' + esc(options.to) + '"></label>'
-        : '') +
-      '<label>' + esc(t('时区')) + '<select name="tz">' +
-        optionsHtml(Object.fromEntries([...new Set([options.zone, ...zones])].map(zone => [zone, zone])), options.zone) + '</select></label>' +
-      '<label>' + esc(t('运行结果')) + '<select name="status">' + optionsHtml(results, options.status) + '</select></label>' +
-      '<label>' + esc(t('用量覆盖')) + '<select name="coverage">' + optionsHtml(coverageNames, options.coverage) + '</select></label>' +
-      '<label>' + esc(t('排序')) + '<select name="sort">' + optionsHtml(sorts, options.sort) + '</select></label>' +
-      '<label>' + esc(t('搜索工作流')) + '<input type="search" name="q" value="' + esc(options.search) + '"></label>' +
-      '<button type="submit" class="btn btn-secondary sm">' + esc(t('查询')) + '</button>' +
-    '</form>';
+        : '',
+      filterSelect({ label: t('时区'), name: 'tz', options: [...new Set([options.zone, ...zones])], value: options.zone }),
+      select('运行结果', 'status', results), select('用量覆盖', 'coverage', coverageNames), select('排序', 'sort', sorts),
+      filterSearch({ label: t('搜索工作流'), value: options.search }));
 }
 
 function statLine(summary) {
@@ -376,9 +369,9 @@ function go(ctx, values) {
 export function render(el, ctx) {
   const options = metricOptions(globalThis.location?.hash);
   const key = metricQuery(options);
-  el.innerHTML = '<div class="view-inner workspace-page workflow-metrics">' + header(options) +
+  el.innerHTML = '<main class="view-inner workspace-page workflow-metrics">' + header(options) +
     '<div data-wm-status role="status" class="small faint"></div><div data-wm-results>' + skeletonRows(4) + '</div>' +
-    '<div data-wm-run-detail></div></div>';
+    '<div data-wm-run-detail></div></main>';
   const view = el.querySelector('.workflow-metrics');
   const result = view.querySelector('[data-wm-results]');
   const detail = view.querySelector('[data-wm-run-detail]');

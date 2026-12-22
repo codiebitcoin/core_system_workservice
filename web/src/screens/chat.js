@@ -1,6 +1,7 @@
 import { enter, pendingLabel, settledLabel } from '../library/motion.js';
 import { takeOpeningDraft, openingMessage } from './home-opening.js';
 import { composerButton } from '../ui/kit.js';
+import { filterBar, filterSearch } from '../render/list-filters.js';
 /* Chat Session and Workflow Agent Session lists share a route. Session details use /session/:id. */
 
 import { esc, trunc, relAge } from '../core/format.js';
@@ -123,9 +124,8 @@ export function chatListShellHtml(agent, q = '', state = {}) {
     '<div class="dh-sub">' + esc(sub) +
     (a ? ' <button type="button" class="btn btn-chip sm" data-go="chatlist">' + esc(tr('全部会话')) + '</button>' : '') +
     '</div></div>' +
-    (workflow ? '' : '<form class="row gap" data-cc-list-search><input class="inp" name="q" value="' + esc(q) +
-    '" placeholder="' + esc(tr('搜索会话')) + '" aria-label="' + esc(tr('搜索会话')) + '">' +
-    '<button class="btn btn-chip sm" type="submit">' + esc(tr('搜索')) + '</button></form>' +
+    (workflow ? '' : filterBar({ attrs: 'data-cc-list-search', submit: tr('搜索') },
+      filterSearch({ label: tr('搜索会话'), value: q })) +
     '<div class="chat-top-actions"><a class="btn btn-chip sm" href="#/agent-design?tab=chat">' + esc(tr('Agent 设计')) + '</a>' +
     '<button class="btn btn-chip sm" data-cc-provider title="' + esc(tr('配置 OpenAIProvider（api-key 引用 / base 地址 / 模型分级）')) + '">Provider</button>' +
     '<button class="btn btn-primary sm" data-cc-new>' + esc(tr('新会话')) + '</button></div>') + '</div>' +
@@ -316,8 +316,7 @@ const applyComposerPolicy = (el) => {
 };
 function screenShell(can, readOnly, editTarget, sessionId) {
   const edit = !!editTarget;
-  /* #115：编辑会话屏与 session 屏同族两段式——原文（第一段）落在会话列顶部，
-   * 右栏仍是资源；不再单起第三栏。原文只展示不改写 Apply/草稿/事件链。 */
+  /* 编辑会话共用上下文和文档开关。 */
   const docBody = '<section class="chat-docbody" data-cc-docbody' + (edit ? '' : ' hidden') + '>' +
     '<div class="chat-docbody-head"><span class="h-title">' + esc(tr('原文')) + '</span>' +
     '<span class="mono small faint" data-cc-docbody-name>' + esc(editTarget ? editTarget.label : '') + '</span></div>' +
@@ -390,6 +389,11 @@ function mountContextRail(el) {
     (expanded ? close : toggle).focus({ preventScroll: true });
   };
   toggle.addEventListener('click', () => setExpanded(toggle.getAttribute('aria-expanded') !== 'true'));
+  detail.querySelector('[data-cc-provider]')?.addEventListener('click', () => {
+    toggle.parentElement.querySelector('details')?.removeAttribute('open');
+    setExpanded(true);
+    requestAnimationFrame(() => detail.querySelector('[data-provider-drawer]')?.scrollIntoView({ block: 'nearest' }));
+  });
   detail.querySelectorAll('[data-cc-context-close]').forEach((control) => {
     control.addEventListener('click', () => setExpanded(false));
   });
@@ -404,7 +408,7 @@ function mountContextRail(el) {
 /** ②/③/④ 统一事件委托（capture——先于 chat-refs / session-stages 的弹窗接管）。 */
 const WORK_WIRED = new WeakSet();
 function wireWorkspace(el, ctx) {
-  wireEditPanes(el); wireTerminalJump(el); // 三段式折叠 + 终端跳转（单源 chat-apply）
+  wireEditPanes(el); wireTerminalJump(el);
   if (!el || WORK_WIRED.has(el)) return;
   WORK_WIRED.add(el);
   el.addEventListener('click', (ev) => {

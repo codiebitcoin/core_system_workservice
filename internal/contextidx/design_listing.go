@@ -7,8 +7,8 @@ import (
 
 // DesignDescription holds the metadata displayed outside the document body.
 type DesignDescription struct {
-	Title, Summary, Scope, System string
-	Tags                          []Tag
+	Title, Summary, Scope, System, DocType string
+	Tags                                   []Tag
 }
 
 var designInlineLink = regexp.MustCompile(`!?\[([^\]]+)\]\([^\n)]*\)`)
@@ -22,6 +22,7 @@ func DescribeDesignDoc(path string, content []byte) DesignDescription {
 		desc.Title = scalarIn(meta, root, "title")
 		desc.Scope = scalarIn(meta, root, "scope")
 		desc.System = scalarIn(meta, root, "system")
+		desc.DocType = scalarIn(meta, root, "docType")
 		for _, key := range []string{"description", "summary", "digest"} {
 			if summary := scalarIn(meta, root, key); summary != "" {
 				desc.Summary = summary

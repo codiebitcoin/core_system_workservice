@@ -15,6 +15,7 @@ import (
 type designCatalogRow struct {
 	docrepo.File
 	Title    string   `json:"title"`
+	DocType  string   `json:"docType,omitempty"`
 	Summary  string   `json:"summary,omitempty"`
 	Scope    string   `json:"scope,omitempty"`
 	System   string   `json:"system,omitempty"`
@@ -57,7 +58,7 @@ func catalogDocBytes(doc *docrepo.Doc) []byte {
 
 func designCatalogueRow(file docrepo.File, content docrepo.CatalogContent) designCatalogRow {
 	desc := contextidx.DescribeDesignDoc(file.Path, content.Body)
-	row := designCatalogRow{File: file, Title: desc.Title, Summary: desc.Summary, Scope: desc.Scope,
+	row := designCatalogRow{File: file, Title: desc.Title, DocType: desc.DocType, Summary: desc.Summary, Scope: desc.Scope,
 		System: desc.System, ReadOnly: file.Repo == builtinDesignRepo && !file.BuiltinEditable}
 	parts := strings.Split(file.Path, "/")
 	if len(parts) > 2 && parts[0] == "systems" {
@@ -109,6 +110,7 @@ func serveDesignCatalogue(w http.ResponseWriter, r *http.Request, docs DesignDoc
 	}
 	contents := readDesignCatalogContents(r.Context(), docs, files)
 	rows := make([]designCatalogRow, 0, len(files))
+	types := map[string]int{}
 	scopes, systems, tags := map[string]int{}, map[string]int{}, map[string]int{}
 	for _, file := range files {
 		row := designCatalogueRow(file, contents[file])
@@ -121,7 +123,13 @@ func serveDesignCatalogue(w http.ResponseWriter, r *http.Request, docs DesignDoc
 		if (q.Get("repo") != "" && row.Repo != q.Get("repo")) ||
 			(q.Get("scope") != "" && row.Scope != q.Get("scope")) ||
 			(q.Get("system") != "" && row.System != q.Get("system")) ||
-			!pagination.Matches(q.Get("q"), row.Title, row.Summary, row.Path, row.Repo, strings.Join(row.Tags, " ")) {
+			!pagination.Matches(q.Get("q"), row.DocType, row.Title, row.Summary, row.Path, row.Repo, strings.Join(row.Tags, " ")) {
+			continue
+		}
+		if row.DocType != "" && (q.Get("tag") == "" || slices.Contains(row.Tags, q.Get("tag"))) {
+			types[row.DocType]++
+		}
+		if typ := q.Get("docType"); typ != "" && row.DocType != typ {
 			continue
 		}
 		for _, tag := range row.Tags {
@@ -133,7 +141,7 @@ func serveDesignCatalogue(w http.ResponseWriter, r *http.Request, docs DesignDoc
 	}
 	count := len(rows)
 	rows, next, more := pagination.Slice(rows, page, func(row designCatalogRow) string { return row.Repo + "\x00" + row.Path })
-	response := map[string]any{"count": count, "docs": rows, "scopeCounts": scopes, "systemCounts": systems, "tagCounts": tags}
+	response := map[string]any{"count": count, "docs": rows, "scopeCounts": scopes, "systemCounts": systems, "tagCounts": tags, "docTypeCounts": types}
 	page.Add(response, rows, next, more)
 	writeJSON(w, http.StatusOK, response)
 }

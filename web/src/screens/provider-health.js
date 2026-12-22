@@ -14,8 +14,8 @@ const reasons = {
   'authorized-and-verified': '授权已验证', 'read-write-verified': '读写已验证',
 };
 const nameOf = ref => String(ref || '').split('/').pop();
-const button = (action, text, style = 'btn-ghost', disabled = false) =>
-  '<button type="button" class="btn sm ' + style + '" data-health-action="' + action + '"' +
+const button = (action, text, buttonClass = 'btn-ghost', disabled = false) =>
+  '<button type="button" class="btn sm ' + buttonClass + '" data-health-action="' + action + '"' +
   (disabled ? ' disabled' : '') + '>' + esc(tr(text)) + '</button>';
 
 export function providerHealthHtml(data, selected = '') {

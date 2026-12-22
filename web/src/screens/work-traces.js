@@ -1,3 +1,4 @@
+import { filterBar, filterSelect } from '../render/list-filters.js';
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
 import { listPagerHtml, listQuery, listRoute, listStateOf } from '../core/paged-list.js';
@@ -43,9 +44,8 @@ export async function render(el, ctx) {
       .filter((d) => d.kind === 'DesignDoc').map((d) => ({ ...d, draft: true }))];
     const incomplete = !catalog?.ok || (draftResponse !== false && !draftResponse?.ok);
     const types = [...new Set(['DesignDoc', ...Object.keys(data.kindCounts || {}), kind].filter(Boolean))].sort();
-    host.innerHTML = '<label class="settings-field">' + esc(tr('类型')) + '<select class="inp" data-trace-kind>' +
-      '<option value="">' + esc(tr('全部类型')) + '</option>' + types.map((type) => '<option value="' + esc(type) + '"' +
-        (type === kind ? ' selected' : '') + '>' + esc(type) + '</option>').join('') + '</select></label>' +
+    host.innerHTML = filterBar({},
+      filterSelect({ label: tr('类型'), attrs: 'data-trace-kind', value: kind, options: types, all: tr('全部类型') })) +
       '<p class="small faint" data-trace-note role="status">' + esc(message) + '</p>' +
       '<section class="workspace-surface">' + (rows.length
         ? '<ul class="workspace-list">' + rows.map((row, index) => rowHtml(row, index, from)).join('') + '</ul>' + listPagerHtml(route, filters, data)

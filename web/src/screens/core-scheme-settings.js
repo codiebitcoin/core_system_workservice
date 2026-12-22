@@ -1,7 +1,8 @@
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
-import { listRoute } from '../core/paged-list.js';
+import { listRoute, listStateOf } from '../core/paged-list.js';
 import { objRoute } from '../render/chips.js';
+import { filterRail } from '../render/list-filters.js';
 import { CORE_SCHEME_REF, schemeButton, schemeValue, showSettingsScheme } from './settings-scheme-view.js';
 
 const groupsOfSettings = {
@@ -74,7 +75,12 @@ const fieldCopy = {
 };
 
 export function coreFieldsOf(data, group) {
-  return (data.fields || []).filter(({ path }) => path.startsWith(group + '.')).map((field) => {
+  // A path can appear in multiple server lists (e.g. pageAudit.evidenceDir) but has only one value.
+  const fields = new Map();
+  for (const field of data.fields || []) {
+    if (field.path.startsWith(group + '.')) fields.set(field.path, field);
+  }
+  return Array.from(fields.values(), (field) => {
     const [label, help] = fieldCopy[field.path] || [
       field.path.split('.').at(-1), String(field.desc || '').replace(/（兼容 (?:flag|env) [^）]+）/g, ''),
     ];
@@ -117,43 +123,63 @@ export async function mountCoreScheme(host, ctx, admin) {
   const objectRoute = scheme?.ok ? listRoute(route, { from: 'system/scheme' }) : '';
   const editRoute = editable && objectRoute ? listRoute(route + '/edit', { from: 'system/scheme' }) : '';
   const action = editRoute ? '<a class="btn btn-primary sm" href="#/' + esc(editRoute) + '">' + esc(tr('编辑核心 Scheme')) + '</a>' : '';
-  host.innerHTML = '<div class="workspace-section-heading"><div><h2>' + esc(tr('运行配置')) +
-    '</h2><code class="settings-ref small faint">' + esc(CORE_SCHEME_REF) + '</code></div>' +
-    '<div class="settings-core-actions">' + (groups.length ? schemeButton('查看本组 Scheme') : '') + action + '</div></div>' +
-    (groups.length
-      ? '<nav class="settings-tabs settings-subtabs" aria-label="' + esc(tr('运行模块')) + '">' +
-        groups.map((group, index) => '<button class="btn btn-chip sm" type="button" data-core-group="' + index +
-          '">' + esc(tr(groupsOfSettings[group]?.[0] || group)) + '</button>').join('') + '</nav><div data-core-fields></div>'
-      : '<p class="workspace-document small faint">' + esc(tr(tunable?.ok ? '暂无可调配置' : '运行配置暂不可读')) + '</p>');
-  const buttons = Array.from(host.querySelectorAll('[data-core-group]'));
+  const heading = '<div class="workspace-section-heading"><div class="workspace-row-line"><h2>' + esc(tr('运行配置')) +
+    '</h2><code class="settings-ref tiny faint">' + esc(CORE_SCHEME_REF) + '</code></div>' +
+    '<div class="settings-core-actions">' + (groups.length ? schemeButton('查看本组 Scheme') : '') + action + '</div></div>';
+  if (!groups.length) {
+    host.innerHTML = heading + '<p class="workspace-document small faint">' +
+      esc(tr(tunable?.ok ? '暂无可调配置' : '运行配置暂不可读')) + '</p>';
+    return;
+  }
+  const modules = groups.map(group => {
+    const [label, description] = Object.hasOwn(groupsOfSettings, group) ? groupsOfSettings[group] : [group, ''];
+    return { group, label: tr(label), description: tr(description), settings: coreFieldsOf(data, group) };
+  });
+  const { location, history } = host.ownerDocument.defaultView;
+  const query = { ...listStateOf(location.hash), ...ctx.query };
+  let active = Math.max(0, groups.indexOf(query.group));
+  const rail = filterRail({
+    name: 'group', label: tr('运行模块'), value: groups[active],
+    route: group => listRoute('system/scheme', { ...query, group }),
+    options: modules.map(({ group, label, settings }) => [group, label, settings.length]),
+  });
+  host.innerHTML = heading + '<div class="settings-core-layout">' + rail + '<div data-core-fields></div></div>';
+  const links = host.querySelectorAll('.list-filter-rail nav a');
+  const picker = host.querySelector('select[name="group"]');
   const fields = host.querySelector('[data-core-fields]');
-  if (!fields) return;
-  let active = 0;
-  function select(index) {
-    active = index;
-    buttons.forEach((button, i) => {
-      button.classList.toggle('active', i === index);
-      button.setAttribute('aria-pressed', String(i === index));
-    });
-    const group = groups[index];
-    const [label, description] = groupsOfSettings[group] || [group, ''];
-    fields.innerHTML = '<div class="settings-group-heading"><h3>' + esc(tr(label)) + '</h3>' +
-      (description ? '<p>' + esc(tr(description)) + '</p>' : '') + '</div><ul class="workspace-list">' +
-      coreFieldsOf(data, group).map((field) => '<li class="workspace-list-row"><div class="workspace-list-copy">' +
-        '<div class="workspace-row-title">' + esc(tr(field.label)) + '</div><code class="settings-ref small faint">' + esc(field.path) + '</code>' +
+  function renderFields() {
+    const { label, description, settings } = modules[active];
+    fields.innerHTML = '<div class="settings-group-heading"><h3>' + esc(label) + '</h3>' +
+      (description ? '<p>' + esc(description) + '</p>' : '') + '</div><ul class="workspace-list">' +
+      settings.map((field) => '<li class="workspace-list-row"><div class="workspace-list-copy">' +
+        '<div class="workspace-row-title">' + esc(tr(field.label)) + '</div><code class="settings-ref tiny faint">' + esc(field.path) + '</code>' +
         (field.help ? '<p>' + esc(field.help) + '</p>' : '') + '</div><div class="workspace-row-tags"><span>' +
         esc(schemeValue(field.value)) + '</span><span class="chip tiny ' + (field.hotReload ? 'ok' : 'warn') + '">' +
         esc(tr(field.hotReload ? '保存后自动生效' : '重启后生效')) + '</span></div></li>').join('') + '</ul>';
   }
+  // The response already includes every module. Switch in place and keep the deep link shareable.
+  function select(index) {
+    if (!modules[index] || index === active) return;
+    links[active].removeAttribute('aria-current');
+    active = index;
+    links[active].setAttribute('aria-current', 'page');
+    picker.value = groups[active];
+    renderFields();
+    history.replaceState(history.state, '', links[active].hash);
+    host.querySelector('.workspace-section-heading').scrollIntoView({ block: 'nearest' });
+  }
+  links.forEach((link, index) => link.addEventListener('click', event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    select(index);
+  }));
+  picker.addEventListener('change', () => select(picker.selectedIndex));
   host.querySelector('[data-settings-scheme]').addEventListener('click', () => {
-    const group = groups[active];
-    const [label, description] = groupsOfSettings[group] || [group, ''];
-    const settings = coreFieldsOf(data, group);
+    const { label, description, settings } = modules[active];
     void showSettingsScheme({
       title: tr(label) + ' Scheme', description: tr(description), ref: CORE_SCHEME_REF,
       fields: settings, document: runtimeProjection(settings), route: objectRoute, editable: false,
     });
   });
-  buttons.forEach((button, index) => button.addEventListener('click', () => select(index)));
-  select(Math.max(0, groups.indexOf(ctx.query?.group || new URLSearchParams(globalThis.location?.hash.split('?')[1]).get('group'))));
+  renderFields();
 }

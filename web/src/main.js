@@ -18,6 +18,7 @@ import '../styles/theme-dsh.css';
 import '../styles/motion.css';
 
 import { esc } from './core/format.js';
+import { icon as navIcon } from './library/icons.js';
 import { createStore } from './core/store.js';
 import { createApi, setSSOConfigured } from './core/api.js';
 import { createRouter } from './core/router.js';
@@ -76,6 +77,7 @@ const SCREEN_LOADERS = Object.freeze({
   /* #304：schemeTunable 独立屏退役——路由重定向到 Scheme 对象编辑器，不再作为懒加载屏；
    * screens/scheme-tunable.js 保留纯函数（白名单元信息表 tunable diff 等）供对象编辑器复用。 */
   /* 2026-12-03 用户令「provider 做 skill 缓存。按设计」——Provider 面（能力面+技能缓存只读展示）。 */
+  ticketLoop: () => loadWorkspaceScreen(import('./screens/ticket-loop.js')),
   tasks: () => loadWorkspaceScreen(import('./screens/tasks.js')),
   /* #432 系统页：调度并发面板 + 保存并重启 cored 一体按钮（admin-only）。 */
   concepts: () => loadWorkspaceScreen(loadStyledScreen(import('./screens/concepts.js'), import('./screens/design-reader-styles.js'))),
@@ -178,6 +180,7 @@ const NAV_TREE = [
       ['approvals', '人机协同', '✓'],
       /* #389：更名「工作与流程」→「任务中心」。 */
       ['tasks', '任务中心', '⊞'],
+      ...(typeof __FIO_TICKET_LOOP__ !== 'undefined' && __FIO_TICKET_LOOP__ ? [['ticket-loop', '工单系统', '⇄']] : []),
       /* #389：新增一级 tab「Workflow」——workflow 相关页签聚合（在册清单/新建/清理
        * job + run 视图入口，均在 #/workflows 页内）。 */
       { label: 'Workflow', icon: '⤳', items: [
@@ -428,7 +431,7 @@ function navItemHtml(route, label, icon, cls) {
   const current = activeNavRoute(route);
   return '<a class="nav-item ' + cls + (current ? ' active' : '') + '" href="#/' + esc(route) + '" aria-label="' + text + '" title="' + title +
     '" data-nav="' + esc(route.split('/')[0]) + '" data-go="' + esc(route) + '"' + (current ? ' aria-current="page"' : '') +
-    '><span class="nav-ico" aria-hidden="true">' + icon + '</span><span class="nav-text">' + text + '</span>' + badge + '</a>';
+    '><span class="nav-ico" aria-hidden="true">' + navIcon(route, icon) + '</span><span class="nav-text">' + text + '</span>' + badge + '</a>';
 }
 
 function navEntryHtml(entry) {
@@ -1087,6 +1090,7 @@ export function mount(root, opts = {}) {
     .route('event/:id', lazyScreen('events'))
     .route('workload/:kind/:namespace/:name', lazyScreen('workloadHistory'))
     .route('tasks', lazyScreen('tasks'))
+    .route('ticket-loop', lazyScreen('ticketLoop'))
     /* #432：系统页（调度并发 + 保存并重启）。 */
     .route('system', lazyScreen('system'))
     .route('system/:section', lazyScreen('system'))

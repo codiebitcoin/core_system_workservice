@@ -4,7 +4,7 @@
  * （缺哪补哪：missing+suggestedPath→designdoc 编辑器补齐起草）供 scheme-tunable 屏挂载。
  * 数据源=GET /v1/scheme/design-facets[/{kind}?name=N]（handler 体见 apiserver/scheme_design.go）。
  */
-import { renderMarkdown, yamlTextView, dumpYaml } from '../render/md.js';
+import { renderMarkdown, splitFrontmatter, yamlTextView, dumpYaml } from '../render/md.js';
 import { chip, chipGo } from '../render/chips.js';
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
@@ -28,16 +28,23 @@ function mdBlock(content, label) {
   const body = String(content || '').trim();
   if (!body) return '';
   return '<div class="mb-25"><div class="small faint">' + esc(label) + '</div>' +
-    '<div data-df-md="1">' + renderMarkdown(body) + '</div></div>';
+    '<div data-df-md="1">' + renderMarkdown(splitFrontmatter(body).body) + '</div></div>';
 }
 
 /** 设计态正文（纯函数）：设计文档正文 + template（KindReg 声明 yaml）+ 示例实例。 */
 export function designFaceHtml(payload) {
   const d = (payload && payload.design) || {};
   const parts = [];
-  const dd = d.designDoc || payload?.object?.designDoc;
+  const specific = payload?.object?.designDoc;
+  const dd = specific?.content ? specific : d.designDoc;
+  if (specific?.content && d.designDoc?.content && specific.path !== d.designDoc.path) {
+    parts.push('<details><summary>' + esc(tr('类型设计文档')) + '</summary>' +
+      mdBlock(d.designDoc.content, d.designDoc.path) + '</details>');
+  }
   if (dd && dd.content) {
-    parts.push('<div class="small faint">' + esc(String(dd.repo || '') + '/' + String(dd.path || '')) + '</div>' +
+    const link = dd.repo && dd.path ? '<a href="#/designdoc/' + enc(dd.repo) + '/' + enc(dd.path) + '">' +
+      esc(dd.repo + '/' + dd.path) + '</a>' : '';
+    parts.unshift(link +
       mdBlock(dd.content, tr('设计文档正文')));
   } else {
     parts.push('<div class="small faint">' + esc(tr('该 kind 设计文档缺席——按覆盖盘点建议路径补齐（见 scheme 可调屏「设计覆盖」）。')) + '</div>');
@@ -46,7 +53,7 @@ export function designFaceHtml(payload) {
   const decl = { storage: tpl.storage, spec: tpl.spec, fields: tpl.fields };
   try {
     const y = yamlTextView(safeDump(decl), tr('scheme template（KindReg 声明=默认模板：全部参数与取值形态）'));
-    parts.push(y);
+    parts.push('<details><summary>' + esc(tr('查看类型模板')) + '</summary>' + y + '</details>');
   } catch { /* dump 失败=跳过模板块 */ }
   const ex = d.example;
   if (ex && ex.content) {

@@ -17,7 +17,7 @@ func TestDesignCatalogueMetadataFiltersAndCursor(t *testing.T) {
 	const workflowPath = "workflow-design/systems/example/instances/stage/canary.md"
 	root := designDocRepo(t, map[string]string{
 		"concepts/untagged.md": "# General protocol\n\nDefault for every scope.\n",
-		scopedPath: "---\nmetadata:\n  title: Canary release\n  tags: [domain:release]\n---\n" +
+		scopedPath: "---\nmetadata:\n  title: Canary release\n  docType: Runbook\n  tags: [domain:release]\n---\n" +
 			"# Long heading with internal protocol details\n\nRoll out a [small batch](./batch.md) first.\n",
 		scopedPath + ".metadatainfo": "tags:\n  - stage:canary\n  - domain:release\nimportance: 60\n",
 		workflowPath:                 "# Canary Workflow\n\nCheck risk before rollout.\n",
@@ -37,6 +37,10 @@ func TestDesignCatalogueMetadataFiltersAndCursor(t *testing.T) {
 
 	const list = "/v1/design-docs?view=catalog&limit=1"
 	const criteria = "&scope=systems%2Fexample%2Finstances%2Fstage&system=example"
+	status, typed := get(t, server, list+criteria+"&docType=Runbook")
+	if status != http.StatusOK || typed["count"] != float64(1) || typed["docTypeCounts"].(map[string]any)["Runbook"] != float64(1) || typed["items"].([]any)[0].(map[string]any)["docType"] != "Runbook" {
+		t.Fatalf("document type before pagination: %v", typed)
+	}
 	status, first := get(t, server, list+criteria)
 	if status != http.StatusOK {
 		t.Fatalf("catalogue status %d: %v", status, first)

@@ -1,3 +1,4 @@
+import { filterBar, filterSearch, filterSelect } from '../render/list-filters.js';
 import { esc } from '../core/format.js';
 import { t } from '../core/i18n.js';
 import { dateText, table as userTable, cell, configPath } from './user-ui.js';
@@ -65,11 +66,10 @@ function paintAuthorizations(panel, data) {
     return;
   }
   const systems = [...new Set(grants.map((row) => systemText(row.system, row.scope)))].sort();
-  ledger.innerHTML = '<div class="user-access-filters"><label>' + tx('筛选工作流授权') +
-    '<input class="inp" type="search" data-user-grant-search placeholder="' + tx('工作流、Scope、动作或授权人') + '"></label>' +
-    '<label>System<select class="inp" data-user-grant-system><option value="">' + tx('全部') + '</option>' +
-    systems.map((system) => '<option value="' + esc(system) + '">' + esc(system) + '</option>').join('') +
-    '</select></label></div><div data-user-grant-results></div>';
+  ledger.innerHTML = filterBar({ className: 'user-access-filters' },
+    filterSelect({ label: t('系统'), attrs: 'data-user-grant-system', options: systems, all: t('全部') }),
+    filterSearch({ label: t('筛选工作流授权'), attrs: 'data-user-grant-search', placeholder: t('工作流、Scope、动作或授权人') })) +
+    '<div data-user-grant-results></div>';
   const search = ledger.querySelector('[data-user-grant-search]');
   const system = ledger.querySelector('[data-user-grant-system]');
   const results = ledger.querySelector('[data-user-grant-results]');

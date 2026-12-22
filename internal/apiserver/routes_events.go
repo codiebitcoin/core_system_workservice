@@ -107,6 +107,7 @@ func registerEventRoutes(d *deps, mux *http.ServeMux) {
 	// approveIdle}——真实形态（approveIdle=true=批准投影无挂起待决，非停摆）。
 	// #36 后端第一段：Accept-Language → context → digest 译词（zh 恒等；en 查 en.json，
 	// 缺译回退中文键本身）。机读分类词/深链/事件锚零变更——只碰展示用 digest。
+	mux.HandleFunc("GET /v1/inbox/notices", personalNotices)
 	mux.HandleFunc("GET /v1/inbox", func(w http.ResponseWriter, r *http.Request) {
 		if o.inbox == nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "通知中心收件箱面未接线（装配缺 flowbind 批准投影 sink）"})

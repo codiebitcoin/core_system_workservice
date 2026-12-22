@@ -5,13 +5,16 @@ import { loadYaml, renderMarkdown, splitFrontmatter } from '../render/md.js';
 export function designPreviewHtml(doc, { showPath = true, reader = false, resolveRef } = {}) {
   if (!doc?.content) return '<p class="small faint">' + esc(tr('设计文档暂不可读')) + '</p>';
   const { body, fm } = splitFrontmatter(doc.content);
-  const isRule = reader && (doc.docType || loadYaml(fm)?.docType) === 'Rule';
+  const meta = fm ? loadYaml(fm) : null;
+  const prose = body.trim() ? body : [meta?.body, meta?.content, meta?.spec?.body, meta?.spec?.content]
+    .find(value => typeof value === 'string' && value.trim()) || body;
+  const isRule = reader && (doc.docType || meta?.docType) === 'Rule';
   const label = [doc.readOnly || (doc.source === 'builtin' && doc.readOnly !== false) ? tr('随 cored 发布 · 只读') : '',
     [doc.repo, doc.path].filter(Boolean).join('/')].filter(Boolean).join(' · ');
   return '<article class="run-config-document' + (reader ? ' design-doc-prose markdown-body' : '') +
     (isRule ? ' design-rule-doc' : '') + '">' +
     (showPath && label ? '<div class="run-config-path">' + esc(label) + '</div>' : '') +
-    renderMarkdown(body, resolveRef, { codeBlocks: true }) + '</article>';
+    renderMarkdown(prose, resolveRef, { codeBlocks: true }) + '</article>';
 }
 
 async function copyCode(source) {

@@ -312,6 +312,11 @@ func (s *Service) handleFileMessage(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": "本会话附件上限为 256 个文件或合计 256 MiB"})
 		return
 	}
+	if waitingForAnswer(sess) {
+		s.mu.Unlock()
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "请先回答会话中的问题"})
+		return
+	}
 	if sess.turning {
 		s.mu.Unlock()
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "请等当前回复完成后再发送"})

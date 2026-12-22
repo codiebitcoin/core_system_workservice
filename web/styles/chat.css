@@ -1,3 +1,4 @@
+@import './chat-ask.css';
 /* chat.css —— 会话屏 v4（2026-11-26 C 批）：DeepSeek 对话版型 × style.md token。
  * 三段式全高布局（顶条 / 转录 flex:1 单滚动列 / composer 与引用条同列沉底）；转录列与输入区同宽；
  * 用户泡=右对齐 panel-2（rad-card 圆角）；助手=全宽无泡直接排（DeepSeek 式）；零 inline style

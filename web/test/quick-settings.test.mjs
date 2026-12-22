@@ -4,7 +4,7 @@ import { Window } from 'happy-dom';
 import { loadYaml } from '../src/render/md.js';
 import { mountQuickSettings } from '../src/screens/quick-settings.js';
 import { schemeDetailsHtml } from '../src/screens/settings-scheme-view.js';
-import { coreFieldsOf } from '../src/screens/core-scheme-settings.js';
+import { coreFieldsOf, mountCoreScheme } from '../src/screens/core-scheme-settings.js';
 
 test('model settings save the selected Provider revision with only the default model changed', async () => {
   const window = new Window();
@@ -101,4 +101,48 @@ test('Core Scheme separates field descriptions, actual values, and restart requi
   const html = schemeDetailsHtml({ ref: 'Scheme/builtin/default', fields });
   assert.match(html, /保存后自动生效/);
   assert.match(html, /重启后生效/);
+});
+
+test('Core Scheme keeps module links, counts, mobile selection and the URL in sync without reloading', async () => {
+  const window = new Window({ url: 'http://localhost/#/system/scheme?group=runGovernance' });
+  const host = window.document.body;
+  const data = {
+    values: { taskScheduler: { enabled: true }, runGovernance: { 'runRate.max': 0, 'sweep.apply': false } },
+    fields: [
+      { path: 'taskScheduler.enabled' }, { path: 'runGovernance.runRate.max' },
+      { path: 'runGovernance.sweep.apply' }, { path: 'runGovernance.sweep.apply' },
+    ],
+  };
+  let reads = 0;
+  const api = {
+    object: async () => ({ ok: true, data: {} }),
+    request: async () => { reads++; return { ok: true, data }; },
+  };
+  try {
+    await mountCoreScheme(host, { api }, false);
+    const picker = host.querySelector('select[name="group"]');
+    const links = host.querySelectorAll('nav a');
+    const current = () => host.querySelector('nav a[aria-current="page"]');
+    const paths = () => Array.from(host.querySelectorAll('[data-core-fields] code'), item => item.textContent);
+    assert.equal(links.length, 2);
+    assert.deepEqual(Array.from(links, link => link.querySelector('small').textContent), ['1', '2']);
+    assert.equal(current(), links[1]);
+    assert.equal(picker.value, 'runGovernance');
+    assert.equal(paths().length, 2);
+
+    links[0].click();
+    assert.equal(window.location.hash, '#/system/scheme?group=taskScheduler');
+    assert.equal(current(), links[0]);
+    assert.equal(picker.value, 'taskScheduler');
+    assert.deepEqual(paths(), ['spec.runtime.taskScheduler.enabled']);
+
+    picker.value = 'runGovernance';
+    picker.dispatchEvent(new window.Event('change'));
+    assert.equal(current(), links[1]);
+    assert.equal(window.location.hash, '#/system/scheme?group=runGovernance');
+    assert.deepEqual(paths(), ['spec.runtime.runGovernance.runRate.max', 'spec.runtime.runGovernance.sweep.apply']);
+    assert.equal(reads, 1);
+  } finally {
+    await window.happyDOM.close();
+  }
 });

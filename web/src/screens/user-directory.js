@@ -1,3 +1,4 @@
+import { filterBar, filterSearch, filterSelect } from '../render/list-filters.js';
 import { esc } from '../core/format.js';
 import { t } from '../core/i18n.js';
 import { objRoute } from '../render/chips.js';
@@ -77,9 +78,10 @@ export async function renderDirectory(el, ctx, config, kind, selected = '') {
     }
     const create = canEdit && kind !== 'Role';
     body.innerHTML = '<section class="user-access-panel user-directory-list"><div class="user-directory-tools">' +
-      '<div class="user-directory-filters">' + field(kind === 'User' ? '搜索账号或姓名' : '搜索名称', 'q', { type: 'search' }) +
-      (kind !== 'Role' ? select('来源', 'source', [['', t('全部来源')], ...[...new Set(rows.map((item) => item.source || 'unknown'))]
-        .map((source) => [source, sources[source] || t('来源未登记')])]) : '') + '</div>' +
+      filterBar({ className: 'user-directory-filters' },
+        kind !== 'Role' ? filterSelect({ label: t('来源'), name: 'source', all: t('全部来源'),
+          options: [...new Set(rows.map(item => item.source || 'unknown'))].map(source => [source, sources[source] || t('来源未登记')]) }) : '',
+        filterSearch({ label: t(kind === 'User' ? '搜索账号或姓名' : '搜索名称') })) +
       (create ? '<a class="btn btn-primary" href="#/' + routes[kind][0] + '/actions/new">' + tx(kind === 'User' ? '创建内置用户' : '创建本地组') + '</a>' : '') +
       '</div><div data-directory-results></div><footer data-directory-pages class="user-directory-pages"></footer></section>' +
       (canEdit && kind === 'User' && config.ldapOps?.some((op) => ['user-get', 'group-get', 'user-search'].includes(op))

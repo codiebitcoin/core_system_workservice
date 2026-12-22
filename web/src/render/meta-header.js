@@ -40,12 +40,14 @@ export function frontMetaOf(content, kindHint, scopeHint, nameHint) {
     const i = s.indexOf(':');
     return i > 0 ? { tag: s.slice(i + 1).trim(), type: s.slice(0, i).trim() } : { tag: s, type: '' };
   }).filter(Boolean);
+  const ownerScope = kind => /^(ServiceDesc|ServiceInstance)$/.test(kind)
+    ? String(pick(t.scope, meta.scope, spec.scope) || 'global') : 'global';
   const rawRefs = pick(t.ownerRefs, meta.ownerRefs, spec.ownerRefs) || [];
   const ownerRefs = (Array.isArray(rawRefs) ? rawRefs : []).map((r) => {
-    if (r && typeof r === 'object' && r.kind && r.name) return { kind: String(r.kind), name: String(r.name), scope: String(r.scope || 'global') };
+    if (r && typeof r === 'object' && r.kind && r.name) return { kind: String(r.kind), name: String(r.name), scope: String(r.scope || ownerScope(r.kind)) };
     const s = String(r || '').trim();
     const seg = s.split('/').filter(Boolean);
-    return seg.length >= 2 ? { kind: seg[0], name: seg.slice(1).join('/'), scope: 'global' } : null;
+    return seg.length >= 2 ? { kind: seg[0], name: seg.at(-1), scope: seg.slice(1, -1).join('/') || ownerScope(seg[0]) } : null;
   }).filter(Boolean);
   const impRaw = pick(meta.importance, t.importance, spec.importance);
   // #335 provenance 触发源三元组：兼容 YAML 对象/frontmatter metadata.labels 里的 core/trigger-* 键。

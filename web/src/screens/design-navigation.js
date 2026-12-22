@@ -4,7 +4,7 @@ import { t as tr } from '../core/i18n.js';
 import { listQuery, listRoute, listStateOf } from '../core/paged-list.js';
 
 const pages = new Map();
-const keys = ['q', 'cursor', 'scope', 'system', 'tag'];
+const keys = ['q', 'cursor', 'scope', 'system', 'tag', 'docType'];
 
 function storageKey() {
   const user = JSON.parse(explicitSubjectJson() || '{}').user || '';
@@ -12,7 +12,7 @@ function storageKey() {
 }
 
 function pick(params) {
-  return Object.fromEntries(keys.map(key => [key, typeof params?.[key] === 'string' ? params[key] : '']));
+  return Object.fromEntries(keys.filter(key => key !== 'docType' || params?.docType).map(key => [key, typeof params?.[key] === 'string' ? params[key] : '']));
 }
 
 export function designFilters(params = listStateOf()) {
