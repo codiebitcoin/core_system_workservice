@@ -191,7 +191,11 @@ export function openDocChat(opts) {
   if (node.classList && typeof node.classList.add === 'function') node.classList.add('doc-chat');
   else node.className = (node.className ? node.className + ' ' : '') + 'doc-chat';
   let timer = null;
-  const stop = () => { if (timer != null) clearInterval(timer); };
+  let composerObserver;
+  const stop = () => {
+    if (timer != null) clearInterval(timer);
+    composerObserver?.disconnect();
+  };
   const ctrl = { node, stop, sessionId: () => sessionId };
   if (!f || typeof f.send !== 'function' || typeof f.create !== 'function') {
     node.innerHTML = '<div class="ob-empty">' + esc(tr('对话通路未注入（chatfaces.js 缺席且 core 内置会话面缺席）——原地对话修改不可用；可在「原文」视图手编，或经会话屏对话。')) + '</div>';
@@ -211,6 +215,24 @@ export function openDocChat(opts) {
     samples: Array.isArray(o.samples) ? o.samples : [],
   };
   node.innerHTML = panelHtml(state);
+  const ta = node.querySelector('[data-dc-text]');
+  // 以 rows 为最小高度。scrollHeight 包含内边距，border-box 还需要计入边框。
+  const fitInput = () => {
+    ta.style.height = 'auto';
+    if (ta.value && ta.clientHeight) {
+      ta.style.height = (ta.scrollHeight + ta.offsetHeight - ta.clientHeight) + 'px';
+    }
+  };
+  ta.addEventListener('input', fitInput);
+  if (typeof ResizeObserver !== 'undefined') {
+    let width;
+    composerObserver = new ResizeObserver(([entry]) => {
+      if (width === entry.contentRect.width) return;
+      width = entry.contentRect.width;
+      fitInput();
+    });
+    composerObserver.observe(ta.parentElement);
+  }
   if (!mounted) {
     const park = document.createElement('div'); // 关闭后节点归位处（事件绑定随节点保真，重开零重绑）
     htmlModal({ title: o.title || tr('对话修改'), wide: true, node, holder: park }).then(stop);
@@ -221,9 +243,8 @@ export function openDocChat(opts) {
     const t = ev && ev.target;
     const sample = t && typeof t.closest === 'function' ? t.closest('[data-dc-sample]') : null;
     if (!sample) return;
-    const ta = node.querySelector('[data-dc-text]');
-    if (!ta) return;
     ta.value = String(sample.getAttribute('data-dc-sample') || sample.textContent || '');
+    fitInput();
     if (typeof ta.focus === 'function') ta.focus();
   });
 
@@ -276,21 +297,25 @@ export function openDocChat(opts) {
   };
 
   const send = async () => {
-    const ta = node.querySelector('[data-dc-text]');
-    const intent = String((ta && ta.value) || '').trim();
+    const intent = ta.value.trim();
     const msg = node.querySelector('[data-dc-msg]');
     if (!intent) { if (msg) msg.textContent = tr('请先写修改意图'); return; }
     if (running) { if (msg) msg.textContent = tr('上一轮仍在运行——可点停止'); return; }
     try {
       if(o.draftDoc && isApplyCommand(intent) && !node.querySelector('[data-dc-preview]').disabled){
-        ta.value='';showDiff();node.querySelector('[data-dc-apply]:not(:disabled)')?.click();return;
+        ta.value = '';
+        fitInput();
+        showDiff();
+        node.querySelector('[data-dc-apply]:not(:disabled)')?.click();
+        return;
       }
       const sid = await ensureSession();
       const first = !state.rows.length;
       const text = first ? (o.buildPrompt || buildEditPrompt)(o.ref, current, intent) : intent;
       const r = await f.send(sid, text, 'queue');
       if (r.status !== 200) { if (msg) msg.textContent = tr('发送失败：') + String((r.data && r.data.error) || r.status); return; }
-      if (ta) ta.value = '';
+      ta.value = '';
+      fitInput();
       await refresh();
     } catch (e) { if (msg) msg.textContent = String((e && e.message) || e); }
   };
@@ -430,7 +455,7 @@ export function openDocChat(opts) {
     if (sessionId && f && typeof f.stop === 'function') await f.stop(sessionId);
   });
   // 回车发送（Shift+Enter 换行）
-  node.querySelector('[data-dc-text]').addEventListener('keydown', (ev) => {
+  ta.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229) { ev.preventDefault(); send(); }
   });
   const source = node.querySelector('[data-dc-source]');

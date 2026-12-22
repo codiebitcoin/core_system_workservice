@@ -1,6 +1,6 @@
 /* designdoc-edit.js —— 「修改文档」详情页（2026-12-04 用户裁决：不再弹窗，
  * 走标准三栏 chat 界面）：左=原文件（HEAD 只读）· 中=对话 · 右=metadata / ref / 相关性。
- * 左右各有「展开」按钮：点一次该栏铺开、另一栏收起，再点还原；只切 CSS 类，
+ * 原文件和对话均可展开，展开时隐藏元信息，再点还原；只切 CSS 类，
  * 不重绘中栏 DOM（会话续跑与轮询不打断）。
  *
  * 对话管线复用 doc-chat.js 的 openDocChat({mount}) —— 写面仍是 /v1/design-docs/apply
@@ -16,19 +16,19 @@ import { openDocChat, buildDocEditPrompt, extractDocBlock } from './doc-chat.js'
 import { heatLevelOf } from './docs-pane.js';
 import { t as tr } from '../core/i18n.js';
 
-const view = { focus: '' }; // left | right | ''（视图态，非业务状态）
+const view = { focus: '' }; // left | chat | ''（视图态，非业务状态）
 const FOCUS_KEY = 'ddedit-focus';
 
 /** 焦点布局 class（纯函数，供单测直测）。 */
 export function focusClass(focus) {
-  return focus === 'left' || focus === 'right' ? 'focus-' + focus : '';
+  return focus === 'left' || focus === 'chat' ? 'focus-' + focus : '';
 }
 
 /** 上次展开侧（localStorage 记住；隐私模式/无 localStorage=空，不抛）。纯读。 */
 export function readFocus() {
   try {
     const v = globalThis.localStorage && globalThis.localStorage.getItem(FOCUS_KEY);
-    return v === 'left' || v === 'right' ? v : '';
+    return v === 'left' || v === 'chat' ? v : '';
   } catch {
     return '';
   }
@@ -38,7 +38,7 @@ export function readFocus() {
 export function writeFocus(focus) {
   try {
     if (!globalThis.localStorage) return;
-    if (focus === 'left' || focus === 'right') globalThis.localStorage.setItem(FOCUS_KEY, focus);
+    if (focus === 'left' || focus === 'chat') globalThis.localStorage.setItem(FOCUS_KEY, focus);
     else globalThis.localStorage.removeItem(FOCUS_KEY);
   } catch { /* 隐私模式：记不住也不影响布局 */ }
 }
@@ -141,13 +141,17 @@ export function sideHtml() {
       '<div class="small faint">' + esc(tr('正在检索上下文…')) + '</div></div></div>';
 }
 
+function expandTitle(side, on) {
+  if (on) return tr('还原三栏');
+  return side === 'left' ? tr('展开原文件（隐藏元信息）') : tr('展开对话（隐藏元信息）');
+}
+
 /** 整屏骨架（纯函数）。 */
 export function shellHtml(repo, path, focus) {
   const back = 'designdoc/' + encodeURIComponent(repo) + '/' + encodeURIComponent(path);
   const btn = (side) => {
     const on = focus === side;
-    const tip = on ? tr('还原三栏')
-      : tr(side === 'left' ? '展开原文件（另一栏收起）' : '展开元信息（另一栏收起）');
+    const tip = expandTitle(side, on);
     return '<button type="button" class="btn btn-ghost sm ddedit-expand" data-dde-expand="' + side +
       '" aria-label="' + esc(tip) + '" title="' + esc(tip) + '" aria-pressed="' + (on ? 'true' : 'false') + '">⤢</button>';
   };
@@ -161,10 +165,9 @@ export function shellHtml(repo, path, focus) {
           '<div class="small faint">' + esc(tr('正在读取原文…')) + '</div></div>' +
           '<span class="ddedit-left-fade" aria-hidden="true"></span></div></section>' +
       '<section class="ddedit-pane ddedit-mid"><header class="ddedit-pane-h"><b>' + esc(tr('对话')) + '</b>' +
-        '<span class="small faint">' + esc(tr('说明想改什么 → 对比 → 人审 Apply')) + '</span></header>' +
+        btn('chat') + '</header>' +
         '<div class="ddedit-body" data-dde-mid></div></section>' +
-      '<section class="ddedit-pane ddedit-right"><header class="ddedit-pane-h"><b>' + esc(tr('元信息 · 引用 · 相关性')) + '</b>' +
-        btn('right') + '</header>' +
+      '<section class="ddedit-pane ddedit-right"><header class="ddedit-pane-h"><b>' + esc(tr('元信息 · 引用 · 相关性')) + '</b></header>' +
         '<div class="ddedit-body">' + sideHtml() + '</div></section>' +
     '</div></div></div>';
 }
@@ -239,9 +242,9 @@ export function render(el, ctx) {
       const grid = el.querySelector('[data-dde-grid]');
       if (grid) grid.className = 'ddedit-grid ' + focusClass(view.focus);
       el.querySelectorAll('[data-dde-expand]').forEach((x) => {
-        const on = view.focus === x.getAttribute('data-dde-expand');
-        const tip = on ? tr('还原三栏')
-          : tr(x.getAttribute('data-dde-expand') === 'left' ? '展开原文件（另一栏收起）' : '展开元信息（另一栏收起）');
+        const target = x.getAttribute('data-dde-expand');
+        const on = view.focus === target;
+        const tip = expandTitle(target, on);
         x.setAttribute('aria-pressed', on ? 'true' : 'false');
         x.setAttribute('aria-label', tip);
         x.title = tip;
