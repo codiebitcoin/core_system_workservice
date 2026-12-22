@@ -161,3 +161,33 @@ func TestRunReplayOriginRoundTrip(t *testing.T) {
 		t.Fatalf("lost replay input after restore: replayOf=%d eventID=%q", got.ReplayOf, got.EventID)
 	}
 }
+
+func TestHistoricalWorkSchemeRetainsOnlyReferences(t *testing.T) {
+	const work = "WorkScheme/example/development"
+	const provider = "Provider/global/example"
+	run := RunRecord{Run: 42, Workflow: "example", Nodes: []NodeView{{
+		Name: "develop", AgentWorkRef: work,
+		SchemeVersions: map[string]int64{work: 3, provider: 5},
+		Imports:        []string{"RuleScheme/global/default"},
+		RefDocs:        []string{"DesignDoc/example/overview.md"},
+		RefRules:       []string{"DesignDoc/example/rules.md"},
+		Prompt:         "private-context", Params: map[string]any{"token": "private-token"},
+	}}}
+	row := runToRow(run)
+	if strings.Contains(row.SpecJSON, "private-") {
+		t.Fatal("private dispatch content archived")
+	}
+	history := runFromRow(row)
+	history.Nodes = []NodeView{{Name: "develop", AgentWorkRef: "WorkScheme/example/replacement"}}
+	again := runFromRow(runToRow(history))
+	if len(again.TraceNodes) != 1 || len(again.Nodes) != 0 {
+		t.Fatal("expected display-only historical node")
+	}
+	node := again.TraceNodes[0]
+	if node.AgentWorkRef != work || node.SchemeVersions[work] != 3 || node.SchemeVersions[provider] != 5 ||
+		len(node.RefDocs) != 1 || node.RefDocs[0] != "DesignDoc/example/overview.md" ||
+		len(node.RefRules) != 1 || node.RefRules[0] != "DesignDoc/example/rules.md" ||
+		len(node.Imports) != 1 || node.Imports[0] != "RuleScheme/global/default" {
+		t.Fatalf("dispatch references lost after restore: %+v", node)
+	}
+}

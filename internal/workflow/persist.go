@@ -144,6 +144,10 @@ func traceNodes(nodes []NodeView) []NodeView {
 		archived = append(archived, NodeView{
 			Name: node.Name, Title: node.Title, Phase: node.Phase, Unit: node.Unit, Op: node.Op, Params: approvalOutline(node),
 			Connector: node.Connector, Service: node.Service, AgentRef: node.AgentRef,
+			// Keep the dispatch-time references for audit after a restart. The
+			// archived outline must never contain the expanded work prompt.
+			AgentWorkRef: node.AgentWorkRef, SchemeVersions: node.SchemeVersions,
+			RefDocs: node.RefDocs, RefRules: node.RefRules, Imports: node.Imports,
 			NodeExecute: node.NodeExecute, PrerequisiteRef: node.PrerequisiteRef,
 			Workflow: node.Workflow, Outputs: node.Outputs, Fanout: node.Fanout, ContextFields: node.ContextFields, ContextPreviousRound: node.ContextPreviousRound,
 		})
