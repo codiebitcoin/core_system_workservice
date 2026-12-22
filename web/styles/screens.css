@@ -589,6 +589,10 @@
 .cc-app .ddedit-body { flex: 1 1 auto; min-height: 0; padding: 12px; overflow: auto; }
 .cc-app .ddedit-mid .ddedit-body { display: flex; flex-direction: column; overflow: hidden; }
 .cc-app .ddedit-mid .doc-chat { flex: 1 1 auto; min-height: 0; }
+.cc-app .doc-chat .dc-sessions {
+  display: flex; align-items: center; flex: 0 0 auto; gap: 8px; margin-bottom: 8px;
+}
+.cc-app .doc-chat .dc-sessions select { flex: 1 1 0; min-width: 0; text-overflow: ellipsis; }
 .cc-app .ddedit-mid .doc-chat .dc-transcript {
   flex: 1 1 auto; min-height: 120px; max-height: none; overflow: auto;
 }

@@ -7,6 +7,7 @@
  * #279：通路改走 core-faces「宿主优先、core 兜底」——独立部署宿主面缺席不再恒「通路未注入」
  * （病根：旧直读 window.__CC.chatFaces 恒 null，设计文档编辑页 send 永不达会话面）；失败回执
  * （notice/error / turn/error）显式展示，不再静默无限转圈。 */
+import { documentSessions } from './document-sessions.js';
 import { approveDesign,isApplyCommand } from './design-apply-policy.js';
 import { esc, trunc } from '../core/format.js';
 import { diffLines, renderDiff, hunksOf } from '../render/diff.js';
@@ -179,6 +180,9 @@ export function transcriptHtml(state) {
 export function panelHtml(state) {
   const s = state || {};
   return '<div class="dc-meta">' + (s.refLine || '') + '</div>' +
+    (s.sessionPicker ? '<div class="dc-sessions"><span class="small faint">' + esc(tr('本稿会话')) +
+      '</span><select class="inp" data-dc-sessions aria-label="' + esc(tr('切换文档会话')) + '"></select>' +
+      '<button type="button" class="btn btn-secondary sm" data-dc-new>' + esc(tr('新建会话')) + '</button></div>' : '') +
     '<div class="dc-transcript" data-dc-transcript>' + transcriptHtml(s) + '</div>' +
     '<div data-dc-diff></div>' +
     '<div class="dc-composer">' +
@@ -234,7 +238,7 @@ export function openDocChat(opts) {
   let current = String(o.current || '');
   let stagedSeq = 0; // #12 已落草稿的助手回复 seq（同一回复不重复落）
   const state = {
-    rows: [], refLine: o.refLine || '', note: '', placeholder: o.placeholder || '',
+    rows: [], sessionPicker: lookup, refLine: o.refLine || '', note: '', placeholder: o.placeholder || '',
     samples: Array.isArray(o.samples) ? o.samples : [],
   };
   node.innerHTML = panelHtml(state);
@@ -326,12 +330,15 @@ export function openDocChat(opts) {
     if (stamp !== generation || !node.isConnected) return;
     if (r.status === 404 || r.status === 403) {
       SESSIONS.delete(key);
-      sessionId = '';
-      cursor = 0;
+      const expired = sessionId;
+      resetTranscript();
+      node.querySelector('[data-dc-text]').value = '';
+      picker?.forget(expired);
       restoring = running = false;
       updateActions();
       return;
     }
+    if (r.status === 200 && r.data?.events === null) r.data.events = [];
     if (r.status !== 200 || !Array.isArray(r.data?.events)) {
       if (incremental) cursor = 0;
       return;
@@ -379,6 +386,8 @@ export function openDocChat(opts) {
     if (r.status === 200 && r.data && r.data.sessionId) {
       sessionId = String(r.data.sessionId);
       if (!lookup && key) SESSIONS.set(key, sessionId);
+      readOnlyHistory = false;
+      picker?.track({ sessionId, baseSha, title: pending?.text?.slice(0, 40) });
       return sessionId;
     }
     throw new Error(tr('新会话失败（') + String(r.status) + tr('）'));
@@ -389,7 +398,7 @@ export function openDocChat(opts) {
     const intent = String((ta && ta.value) || '').trim();
     const msg = node.querySelector('[data-dc-msg]');
     if (!intent) { if (msg) msg.textContent = tr('请先写修改意图'); return; }
-    if (running || sending || restoring || pending) return;
+    if (running || sending || restoring || pending || picker?.busy()) return;
     if (o.group?.saving()) { msg.textContent = tr('正在保存，请稍后再发'); return; }
     const after = state.rows.at(-1)?.seq || 0;
     if (o.group?.many() && isApplyCommand(intent)) {
@@ -596,7 +605,7 @@ export function openDocChat(opts) {
   node.querySelector('[data-dc-text]').addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229) { ev.preventDefault(); send(); }
   });
-  ctrl.busy = () => running || sending || restoring || !!pending;
+  ctrl.busy = () => running || sending || restoring || !!pending || !!picker?.busy();
   ctrl.updatePreview = updatePreviewState;
   ctrl.updateBase = (text, sha) => {
     baselineSeq = state.rows.at(-1)?.seq || 0;
@@ -617,18 +626,54 @@ export function openDocChat(opts) {
 
   timer = setInterval(() => {
     if (!node.isConnected) { stop(); return; } // 已切屏=停轮询（中栏 DOM 由新屏接管）
-    if (polling || !sessionId) return;
+    if (polling || !sessionId || picker?.busy()) return;
     polling = true;
     refresh().catch(() => {}).finally(() => { polling = false; });
   }, 1800);
-  if (lookup) {
-    f.documentSession(o.draftDoc).then((result) => {
-      if (result.status === 200 && result.data?.sessionId) {
-        sessionId = result.data.sessionId;
-        previousBase = result.data.baseSha || '';
-        return refresh();
+  const composer = node.querySelector('[data-dc-text]');
+  const drafts = new Map();
+  const report = text => { node.querySelector('[data-dc-msg]').textContent = text; };
+  function resetTranscript() {
+    generation++;
+    sessionId = '';
+    cursor = baselineSeq = stagedSeq = 0;
+    sentSet = pending = null;
+    state.rows = [];
+    commands.length = 0;
+    node.querySelector('[data-dc-diff]').replaceChildren();
+    node.querySelector('[data-dc-transcript]').innerHTML = transcriptHtml(state);
+    updatePreviewState();
+    report('');
+  }
+  const picker = lookup ? documentSessions({
+    root: node, doc: o.draftDoc, faces: f, current: () => sessionId, base: () => baseSha, report,
+    canSwitch: () => {
+      if (running || sending || restoring || pending || staging || o.group?.saving() || node.querySelector('[data-dc-apply]:disabled')) {
+        report(tr('请等待当前操作结束'));
+        return false;
       }
-    }).catch(() => {}).finally(() => {
+      if (o.group?.changed()) {
+        report(tr('请先保存原文件或关联文档的修改，再切换会话'));
+        return false;
+      }
+      return true;
+    },
+    change: async (row) => {
+      const prev = sessionId;
+      if (prev) drafts.set(prev, composer.value);
+      resetTranscript();
+      sessionId = row.sessionId;
+      if (prev) composer.value = drafts.get(sessionId) || '';
+      previousBase = row.baseSha || '';
+      readOnlyHistory = restoring = true;
+      updateActions();
+      try { await refresh(); }
+      finally { restoring = false; updateActions(); }
+    },
+  }) : null;
+  if (picker) {
+    picker.restore().finally(() => {
+      if (!sessionId) readOnlyHistory = false;
       restoring = false;
       updateActions();
     });

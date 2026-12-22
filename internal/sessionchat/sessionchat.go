@@ -363,16 +363,24 @@ func (s *Service) Register(mux *http.ServeMux) {
 		 * preassemble=true 时预装配 ContextPack 候选（workflows 清单摘要 + contract/
 		 * R-UX-16 refs + #415 词表）——「新建工作流」直接跳对话且备好目标与上下文。 */
 		var req struct {
-			Agent                 string `json:"agent"`
-			AgentRef              string `json:"agentRef"`
-			ChatSchemeRef         string `json:"chatSchemeRef"`
-			Scope                 string `json:"scope"`
-			PrefilledFirstMessage string `json:"prefilledFirstMessage"`
-			Preassemble           bool   `json:"preassemble"`
-			WorkflowCreation      bool   `json:"workflowCreation"`
+			Editor                *documentSessionRequest `json:"editor"`
+			Agent                 string                  `json:"agent"`
+			AgentRef              string                  `json:"agentRef"`
+			ChatSchemeRef         string                  `json:"chatSchemeRef"`
+			Scope                 string                  `json:"scope"`
+			PrefilledFirstMessage string                  `json:"prefilledFirstMessage"`
+			Preassemble           bool                    `json:"preassemble"`
+			WorkflowCreation      bool                    `json:"workflowCreation"`
 		}
-		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req)
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil && err != io.EOF {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "无效的会话参数"})
+			return
+		}
 		sess := &Session{ID: s.newID(), Creator: repository.DocumentActor(r.Context()), CreatedAt: s.now().UnixMilli(), UpdatedAt: s.now().UnixMilli(), Scope: strings.TrimSpace(req.Scope)}
+		if req.Editor != nil && (req.WorkflowCreation || !req.Editor.bind(sess)) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请提供有效文档路径和 1 至 80 字的会话名称"})
+			return
+		}
 		sess.ChatSchemeRef = strings.TrimSpace(req.ChatSchemeRef)
 		_, policy, policyErr := s.resolveChat(r.Context(), sess.Scope, sess.ChatSchemeRef)
 		if s.Schemes && policyErr != nil {
@@ -489,7 +497,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 			items = append(items, map[string]any{
 				"id": sess.ID, "sessionId": sess.ID, "title": sess.Title,
 				"createdAt": sess.CreatedAt, "updatedAt": sess.UpdatedAt,
-				"blank": len(sess.Events) == 0, "running": false, "agentAvailable": true,
+				"blank": len(sess.Events) == 0 && sess.EditorRef == "", "running": false, "agentAvailable": true,
 				"lastMessage": lastMessage, "source": "core-sessionchat",
 				"target": sess.Target, "agent": sess.Agent, "scope": sess.Scope,
 				"knowledge": knowledgeSummary(sess.Knowledge),

@@ -132,3 +132,43 @@ func TestDocumentSetOneIntentAndBoundPaths(t *testing.T) {
 	}
 	t.Fatal("missing document set marker")
 }
+
+func TestNamedDocumentSessionIsolation(t *testing.T) {
+	s := New(t.TempDir(), nil, nil)
+	mux := http.NewServeMux()
+	s.Register(mux)
+	body := `{"editor":{"repo":"docs","path":"a/b.md","baseSha":"abc","title":"  后端评审  "}}`
+	id := createSession(t, s, body)["sessionId"].(string)
+	if sess := s.sessions()[id]; sess.EditorRef != "DesignDoc/docs/a/b.md" || sess.Title != "后端评审" || sess.EditorBase != "abc" || len(sess.Events) != 0 {
+		t.Fatal("creation must bind without sending a message")
+	}
+	for _, bad := range []string{strings.Replace(body, "a/b.md", "../b.md", 1), strings.Replace(body, "后端评审", "", 1), strings.Replace(body, "后端评审", strings.Repeat("甲", 81), 1)} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/sessions", strings.NewReader(bad)))
+		if rec.Code != 400 || len(s.sessions()) != 1 {
+			t.Fatalf("invalid editor created a session: %d", rec.Code)
+		}
+	}
+	for _, row := range []*Session{
+		{ID: "other", Creator: "other", EditorRef: "DesignDoc/docs/a/b.md"},
+		{ID: "similar", EditorRef: "DesignDoc/docs/a/b.md.md"},
+		{ID: "older", EditorRef: "DesignDoc/docs/a/b.md", UpdatedAt: 1},
+	} {
+		s.sessions()[row.ID] = row
+	}
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest("GET", "/v1/chat/document-session?repo=docs&path=a%2Fb.md", nil))
+	var result struct {
+		SessionID string
+		Items     []editorSessionSummary
+	}
+	if json.Unmarshal(rec.Body.Bytes(), &result) != nil || len(result.Items) != 2 || result.SessionID != id || result.Items[0].Title != "后端评审" || result.Items[1].ID != "older" {
+		t.Fatal(rec.Body.String())
+	}
+	req := httptest.NewRequest("POST", "/v1/chat/sessions/"+id+"/document-revisions", strings.NewReader(`{"repo":"docs","path":"other.md","text":"test"}`))
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != 409 || len(s.sessions()[id].Events) != 0 {
+		t.Fatalf("wrong document accepted: %d", rec.Code)
+	}
+}

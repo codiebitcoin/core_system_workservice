@@ -151,3 +151,88 @@ test('opening an older editor extracts the original user sentence without stagin
   assert.equal(app.querySelector('[data-dc-preview]').disabled,true)
   ctrl.stop()
 })
+
+test('document sessions restore only an allowed id and keep drafts and late events in their originating chat', async t => {
+  const { app, window } = consoleDom(t)
+  let poll, finish, dirty = false
+  t.mock.method(globalThis, 'setInterval', fn => { poll = fn; return 0 })
+  const doc = {repo:'design',path:'a.md'}
+  const items = ['one','two'].map(sessionId=>({sessionId,baseSha:'base',title:sessionId}))
+  const requests = []
+  window.__CC = {chatFaces:{
+    documentSession:async ()=>({status:200,data:{items,sessionId:'one'}}),
+    create:async ()=>assert.fail(), reviseDocument:async ()=>assert.fail(),
+    transcript:async id=>{
+      requests.push(id)
+      return {status:200,data:{events:[user(1,id),assistant(2,'```md\n# '+id+'\n```')]}}
+    },
+    transcriptSince:async ()=>new Promise(resolve=>{finish=resolve}),
+    state:async ()=>({status:200,data:{running:false}})
+  }}
+  const open = () => openDocChat({mount:app,draftDoc:doc,baseSha:'base',current:'# x',extractApply:extractDocBlock,
+    group:{many:()=>false,saving:()=>false,changed:()=>dirty},ctx:{api:{request:async()=>assert.fail('no staging on restore')}}})
+  const key = 'doc-session:'+JSON.stringify(['design','a.md'])
+  window.sessionStorage.setItem(key,'somebody-else')
+  const ctrl=open()
+  await flush()
+  assert.deepEqual(requests,['one'])
+  const picker=app.querySelector('[data-dc-sessions]')
+  const text=app.querySelector('[data-dc-text]')
+  const select=async value=>{
+    picker.value=value
+    picker.dispatchEvent(new window.Event('change'))
+    await flush()
+  }
+  text.value='留在会话一'
+  dirty=true
+  await select('two')
+  assert.equal(ctrl.sessionId(),'one')
+  dirty=false
+  poll()
+  await select('two')
+  assert.equal(text.value,'')
+  assert.equal(ctrl.sessionId(),'two')
+  finish({status:200,data:{events:[user(3,'late')],transcriptSince:2}})
+  await flush()
+  assert.equal(app.querySelector('.dc-user').textContent,'two')
+  assert.doesNotMatch(app.querySelector('[data-dc-transcript]').textContent,/one|late/)
+  text.value='第二条'
+  await select('one')
+  assert.equal(text.value,'留在会话一')
+  await select('two')
+  assert.equal(text.value,'第二条')
+  ctrl.stop()
+  const reopened=open()
+  await flush()
+  assert.equal(reopened.sessionId(),'two')
+  reopened.stop()
+})
+
+test('a new named session is bound before messaging and survives a null transcript',async t=>{
+  const {app,window}=consoleDom(t)
+  t.mock.method(globalThis,'setInterval',()=>0)
+  const doc={repo:'design',path:'b.md'}
+  const mount=document.createElement('div')
+  app.append(mount)
+  let sent
+  window.__CC={chatFaces:{
+    documentSession:async ()=>({status:200,data:{items:[],sessionId:''}}),
+    create:async body=>{sent=body;return {status:200,data:{sessionId:'named'}}},
+    reviseDocument:async ()=>assert.fail(),
+    transcript:async ()=>({status:200,data:{events:null}}),
+    state:async ()=>({status:200,data:{running:false}})
+  }}
+  const chat=openDocChat({mount,draftDoc:doc,baseSha:'sha',current:'# a'})
+  await flush()
+  mount.querySelector('[data-dc-new]').click()
+  await flush()
+  await modalShown(app.querySelector('.modal'))
+  app.querySelector('input[id^="cc-prompt-input"]').value='发布范围'
+  app.querySelector('[data-cc-prompt-ok]').click()
+  await flush()
+  assert.deepEqual(sent,{editor:{...doc,baseSha:'sha',title:'发布范围'}})
+  assert.equal(chat.sessionId(),'named')
+  assert.equal(mount.querySelector('[data-dc-sessions]').value,'named')
+  assert.equal(mount.querySelector('[data-dc-send]').disabled,false)
+  chat.stop()
+})

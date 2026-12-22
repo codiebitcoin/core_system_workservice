@@ -3,7 +3,9 @@ package sessionchat
 import (
 	"encoding/json"
 	"net/http"
+	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docrepo"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
@@ -107,6 +109,33 @@ func legacyEditorSession(events []Event, anchor string) bool {
 	return false
 }
 
+// A named editor session can be created before the first message. Binding
+// records a location only. Sending and saving still use the normal checks.
+type documentSessionRequest struct {
+	Repo    string `json:"repo"`
+	Path    string `json:"path"`
+	BaseSha string `json:"baseSha"`
+	Title   string `json:"title"`
+}
+
+func (d *documentSessionRequest) bind(sess *Session) bool {
+	title := strings.TrimSpace(d.Title)
+	if title == "" || utf8.RuneCountInString(title) > 80 || strings.ContainsAny(title, "\r\n\x00") ||
+		strings.TrimSpace(d.Repo) == "" || strings.ContainsAny(d.Repo, "/\\\r\n\x00") ||
+		docrepo.ValidateDocPath(d.Path) != nil || len(d.BaseSha) > 128 {
+		return false
+	}
+	sess.Title, sess.EditorRef, sess.EditorBase = title, docrepo.ObjectKey(d.Repo, d.Path), d.BaseSha
+	return true
+}
+
+type editorSessionSummary struct {
+	ID      string `json:"sessionId"`
+	Base    string `json:"baseSha"`
+	Title   string `json:"title"`
+	Updated int64  `json:"updatedAt"`
+}
+
 func (s *Service) handleDocumentSession(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	doc := documentRevision{Repo: q.Get("repo"), Path: q.Get("path")}
@@ -116,18 +145,27 @@ func (s *Service) handleDocumentSession(w http.ResponseWriter, r *http.Request) 
 	}
 	actor := repository.DocumentActor(r.Context())
 	ref, anchor := doc.ref(), doc.Repo+"/"+doc.Path
-	var id, base string
-	var latest int64
+	items := make([]editorSessionSummary, 0)
 	s.mu.Lock()
 	for _, sess := range s.sessions() {
-		if sess.Creator != actor || !sessionVisible(r, sess) || sess.UpdatedAt < latest {
+		if sess.Creator != actor || !sessionVisible(r, sess) {
 			continue
 		}
 		if sess.EditorRef == ref || (sess.EditorRef == "" && legacyEditorSession(sess.Events, anchor)) {
-			id, base, latest = sess.ID, sess.EditorBase, sess.UpdatedAt
+			items = append(items, editorSessionSummary{sess.ID, sess.EditorBase, sess.Title, sess.UpdatedAt})
 		}
 	}
 	s.mu.Unlock()
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].Updated == items[j].Updated {
+			return items[i].ID > items[j].ID
+		}
+		return items[i].Updated > items[j].Updated
+	})
+	var latest editorSessionSummary
+	if len(items) != 0 {
+		latest = items[0]
+	}
 	w.Header().Set("Cache-Control", "private, no-store")
-	writeJSON(w, http.StatusOK, map[string]string{"sessionId": id, "baseSha": base})
+	writeJSON(w, http.StatusOK, map[string]any{"sessionId": latest.ID, "baseSha": latest.Base, "items": items})
 }
