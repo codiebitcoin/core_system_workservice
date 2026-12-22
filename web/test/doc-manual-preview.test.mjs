@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { consoleDom, modalShown } from './helpers/console-dom.mjs'
+import { consoleDom, modalShown, shownToast } from './helpers/console-dom.mjs'
 import { render } from '../src/screens/designdoc-edit.js'
 import { extractDocBlock, openDocChat, transcriptRows } from '../src/screens/doc-chat.js'
 import { openDocumentHistory } from '../src/render/document-history.js'
@@ -235,4 +235,62 @@ test('a new named session is bound before messaging and survives a null transcri
   assert.equal(mount.querySelector('[data-dc-sessions]').value,'named')
   assert.equal(mount.querySelector('[data-dc-send]').disabled,false)
   chat.stop()
+})
+
+test('doc-edit keeps the last draft over questions, explicit saves, and version changes', async t => {
+  const { app, window } = consoleDom(t)
+  t.mock.method(globalThis, 'setInterval', () => 0)
+  const events = [], inputs = [], stages = [], applied = []
+  const drafts = ['# Access', null, null, '# Access\n\nAudit', null, '# Saved\n\nSSO']
+  const doc = { repo: 'docs', path: 'admin.md' }
+  window.__CC = { chatFaces: {
+    create: async () => ({ status: 200, data: { sessionId: 'edits' } }),
+    reviseDocument: async (id, input) => {
+      assert.equal(id, 'edits')
+      const text = drafts[inputs.length]
+      inputs.push(input)
+      events.push(user(events.length + 1, input.text),
+        assistant(events.length + 2, text ? '```md\n' + text + '\n```' : '是否按刚才的定义继续？'))
+      return { status: 200 }
+    },
+    transcript: async () => ({ status: 200, data: { events } }),
+    state: async () => ({ status: 200, data: { running: false, policy: { plan: { designApply: 'direct' } } } }),
+  } }
+  const ctrl = openDocChat({mount: app, draftDoc: doc, baseSha: 'a', current: '# Start', extractApply: extractDocBlock,
+    ctx: { api: { request: async (_, {body}) => { stages.push(body.content); return {ok:true} } } },
+    applyModified: async text => { applied.push(text); return {ok:true, data:{sha:'b'}} },
+  })
+  t.after(() => ctrl.stop())
+  const preview = app.querySelector('[data-dc-preview]')
+  async function send(text) {
+    app.querySelector('[data-dc-text]').value = text
+    app.querySelector('[data-dc-send]').click()
+    await flush()
+  }
+  await send('add operations')
+  preview.click()
+  await send('add audit')
+  assert.equal(inputs[1].content, '# Access')
+  assert.equal(preview.disabled, false)
+  assert.equal(app.querySelector('[data-dc-apply]'), null)
+  preview.click()
+  assert.match(app.querySelector('[data-dc-diff]').textContent, /Access/)
+  await send('确认')
+  assert.equal(inputs[2].text, '确认')
+  assert.equal(inputs[2].content, '# Access')
+  assert.deepEqual(applied, [])
+  assert.deepEqual(stages, ['# Access'])
+  await send('system log')
+  assert.equal(inputs[3].content, '# Access')
+  assert.deepEqual(stages, ['# Access', '# Access\n\nAudit'])
+  await send('Apply')
+  await shownToast(app)
+  assert.deepEqual(applied, ['# Access\n\nAudit'])
+  assert.equal(preview.disabled, true)
+  ctrl.updateBase('# Saved', 'c')
+  await send('which client?')
+  assert.equal(preview.disabled, true)
+  await send('SSO')
+  assert.equal(inputs[5].content, '# Saved')
+  assert.equal(inputs[5].baseSha, 'c')
 })

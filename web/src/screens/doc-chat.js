@@ -258,11 +258,23 @@ export function openDocChat(opts) {
     if (typeof ta.focus === 'function') ta.focus();
   });
 
-  /** 对比按钮状态：最近助手回复里提得出「与当前不同」的全文才可点（无 diff=disabled）。 */
+  // A clarification has no document body. Keep the latest complete revision
+  // in this session, bounded by the last save and any multi-file response.
+  const latestReply = () => state.rows.findLast(row => row.kind === 'assistant' && row.text);
+  const editReply = () => {
+    if (!o.draftDoc) return latestReply();
+    for (let i = state.rows.length - 1; i >= 0; --i) {
+      const row = state.rows[i];
+      if (row.seq <= baselineSeq) break;
+      if (row.kind !== 'assistant') continue;
+      if (row.documentSet || extractDocBlock(row.text)) return row;
+    }
+    return undefined;
+  };
   const updatePreviewState = () => {
     const preview = node.querySelector('[data-dc-preview]');
     if (!preview) return;
-    const lastAssistant = [...state.rows].reverse().find((r) => r.kind === 'assistant' && r.text);
+    const lastAssistant = editReply();
     if (o.group?.many() || lastAssistant?.documentSet) {
       preview.disabled = !o.group?.many() || !o.group.changed();
       preview.title = tr('查看本页关联文档的修改');
@@ -408,7 +420,9 @@ export function openDocChat(opts) {
       await o.group.review();
       return;
     }
-    if (o.draftDoc && isApplyCommand(intent) && !node.querySelector('[data-dc-preview]').disabled) {
+    // A bare confirmation after a question answers it, even with direct Apply.
+    const answering = /^(确认|confirm)[。!！]?$/i.test(intent) && latestReply() !== editReply();
+    if (o.draftDoc && !answering && isApplyCommand(intent) && !node.querySelector('[data-dc-preview]').disabled) {
       commands.push({ kind: 'user', text: intent, seq: 'apply-' + commands.length, after });
       ta.value = '';
       paintRows();
@@ -416,6 +430,7 @@ export function openDocChat(opts) {
       node.querySelector('[data-dc-apply]:not(:disabled)')?.click();
       return;
     }
+    if (o.draftDoc) node.querySelector('[data-dc-diff]').replaceChildren();
     sentSet = o.group?.many() ? {snapshot:o.group.snapshot(), after} : null;
     sending = true;
     updateActions();
@@ -430,7 +445,7 @@ export function openDocChat(opts) {
         const [primary, ...related] = sentSet.snapshot;
         r = await f.reviseDocument(sid, { ...o.draftDoc, ...primary, text:intent, related });
       } else if (o.draftDoc) {
-        const previous = state.rows.findLast((row) => row.kind === 'assistant' && row.seq > baselineSeq);
+        const previous = editReply();
         const content = (previous && !previous.documentSet && extractDocBlock(previous.text)) || current;
         r = await f.reviseDocument(sid, { ...o.draftDoc, text: intent, content, ...(baseSha ? { baseSha } : {}) });
       } else {
@@ -467,7 +482,7 @@ export function openDocChat(opts) {
   const saveDraft = async (manual, panel) => {
     const draftDoc = o.draftDoc && typeof o.draftDoc === 'object' ? o.draftDoc : null;
     if (!draftDoc) return 'absent';
-    const lastAssistant = [...state.rows].reverse().find((r) => r.kind === 'assistant' && r.text);
+    const lastAssistant = editReply();
     let modified = manual;
     if (manual === undefined) {
       if (o.group?.many() || lastAssistant?.documentSet || !lastAssistant || (Number(lastAssistant.seq) || 0) <= stagedSeq) return 'skip';
@@ -518,7 +533,7 @@ export function openDocChat(opts) {
 
   const showDiff = (manual, panel = node) => {
     if (o.group?.many()) return o.group.review();
-    const lastAssistant = [...state.rows].reverse().find((r) => r.kind === 'assistant' && r.text);
+    const lastAssistant = editReply();
     if (manual === undefined && lastAssistant?.documentSet) return;
     let modified = '';
     try { modified = (o.extractApply || extractYamlBlock)(lastAssistant ? lastAssistant.text : '') || ''; } catch { modified = ''; }
