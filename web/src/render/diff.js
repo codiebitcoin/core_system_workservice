@@ -44,13 +44,13 @@ function compress(rows) {
 }
 
 /** diff 行 → HTML（±着色；maxLines 截断并标注总行数——形态诚实）。 */
-export function renderDiff(lines, maxLines = 200) {
+export function renderDiff(lines, maxLines = 200, maxChars = 500) {
   const cap = Number(maxLines) || 200;
   const html = lines.slice(0, cap).map((l) => {
     if (l.t === 'gap') return '<div class="diff-line ctx">   ⋯</div>';
     const sign = l.t === '+' ? '+' : l.t === '-' ? '-' : ' ';
     const cls = l.t === '+' ? 'add' : l.t === '-' ? 'del' : 'ctx';
-    return '<div class="diff-line ' + cls + '"><span class="d-sign">' + sign + '</span>' + esc(trunc(l.s, 500)) + '</div>';
+    return '<div class="diff-line ' + cls + '"><span class="d-sign">' + sign + '</span>' + esc(trunc(l.s, maxChars)) + '</div>';
   }).join('');
   const tail = lines.length > cap ? tr('<div class="diff-line ctx">… 共 ') + lines.length + tr(' 行差异</div>') : '';
   return '<div class="diff">' + html + tail + '</div>';

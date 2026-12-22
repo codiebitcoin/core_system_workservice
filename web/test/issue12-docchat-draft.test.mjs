@@ -31,7 +31,7 @@ test('#12 docEditDraftBody：设计文档锚+助手全文 → doc-edits 载荷�
 
 test('#12 预览计数=真实变更块数：hunksOf(...) || 0，旧 hunks.length（undefined 病根）清零', () => {
   assert.ok(!/hunks\.length/.test(docChatSrc), '不得再读数组 length（数字上读=undefined 漏进界面）');
-  assert.match(docChatSrc, /hunksOf\(diffLines\(current, modified\)\) \|\| 0/, '计数必须兜底为 0');
+  assert.match(docChatSrc, /hunksOf\(lines\) \|\| 0/, '计数必须兜底为 0');
   assert.match(docChatSrc, /applyDisabled/, '空差异=禁用词锚在场');
   assert.match(docChatSrc, /data-dc-apply' \+ \(applyDisabled \? ' disabled/, '空差异时 Apply 按钮 disabled');
 });

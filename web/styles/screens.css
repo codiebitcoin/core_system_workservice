@@ -332,6 +332,23 @@
 .cc-app .doc-chat { display: flex; flex-direction: column; gap: 10px; }
 .cc-app .doc-chat .dc-transcript { max-height: 320px; overflow: auto; display: flex; flex-direction: column; gap: 8px;
   padding: 10px; border: 1px solid rgba(0, 0, 0, 0.06); border-radius: 10px; background: var(--ds-bg-subtle, rgba(0, 0, 0, 0.02)); }
+.cc-app .doc-chat .dc-rows { display: contents; }
+.cc-app .doc-chat .dc-thinking:not([hidden]) {
+  display: flex; align-items: center; gap: 5px; min-height: 22px;
+  color: var(--text-2); font-size: var(--fs-small);
+}
+.cc-app .dc-transcript:has(.dc-thinking:not([hidden])) .dc-empty { display: none; }
+.cc-app .dc-thinking span { display: flex; gap: 3px; }
+.cc-app .dc-thinking i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+@media (prefers-reduced-motion: no-preference) {
+  .cc-app .dc-thinking i { animation: dc-thinking-pulse 1.2s ease-in-out infinite; }
+  .cc-app .dc-thinking i:nth-child(2) { animation-delay: .15s; }
+  .cc-app .dc-thinking i:nth-child(3) { animation-delay: .3s; }
+}
+@keyframes dc-thinking-pulse {
+  0%, 65%, 100% { opacity: .32; }
+  32% { opacity: 1; transform: translateY(-2px); }
+}
 .cc-app .doc-chat .dc-row.dc-user { display: flex; justify-content: flex-end; }
 .cc-app .doc-chat .dc-bubble { max-width: 78%; background: var(--ds-accent-dim, rgba(77, 107, 254, 0.08));
   border-radius: 12px; padding: 8px 12px; font-size: 13px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
@@ -589,7 +606,24 @@
   flex: 1 1 auto; min-height: 0; max-height: none; overflow: auto;
 }
 .cc-app .ddedit-mid .doc-chat .dc-composer { flex: 0 0 auto; margin-top: auto; }
-.cc-app .ddedit-mid .doc-chat [data-dc-diff] { flex: 0 1 auto; overflow: auto; }
+.cc-app .modal.dc-review[data-cc-dialog] {
+  --bs-modal-width: min(1440px, 94vw);
+  --bs-modal-margin: clamp(8px, 2vh, 24px);
+}
+.cc-app .dc-review .modal-content { max-height: 92dvh; }
+.cc-app .dc-review .modal-body { padding-top: var(--sp-2); }
+.cc-app .dc-review-path { margin-bottom: var(--sp-2); font: 12px/1.5 var(--mono); color: var(--text-2); }
+.cc-app .dc-review .dc-stats { display: flex; gap: 12px; font: 600 13px/1.5 var(--mono); }
+.cc-app .dc-review .dc-stats span:first-child { color: var(--ok); }
+.cc-app .dc-review .dc-stats span:last-child { color: var(--danger); }
+.cc-app .dc-review .diff { font-size: 13px; }
+.cc-app .dc-review .diff-line { white-space: pre-wrap; overflow-wrap: anywhere; padding-inline: 26px 10px; }
+.cc-app .dc-review .d-sign { margin-inline-start: -16px; width: 16px; user-select: none; }
+@media (max-width: 575px) {
+  .cc-app .modal.dc-review[data-cc-dialog] { --bs-modal-width: 100%; --bs-modal-padding: 10px; }
+  .cc-app .dc-review .modal-content { max-height: 100%; }
+  .cc-app .dc-review .modal-title { font-size: 16px; }
+}
 /* 左栏独立滚动 + 右缘渐隐：横滚是提示不是硬切，不再出现半词截断。 */
 .cc-app .ddedit-left-wrap { position: relative; padding: 0; overflow: hidden; }
 .cc-app .ddedit-left-scroll { height: 100%; overflow: auto; padding: 12px; }
