@@ -1,3 +1,4 @@
+import { reviewForRun, reviewHtml } from './approval-review.js';
 /* approvals.js —— 审批 + 收件箱。待审区=草稿缓存（store.drafts——DocReview 类同源）
  * ∪ ApprovalNeeded 归档事件行（已批的不出现）。批准=两步（dry-run 预检 → 确认 Apply，
  * fieldManager=console:approve）；驳回=本地忽略（弃稿通路待后端形态，显式注记不装假）。
@@ -182,6 +183,11 @@ function approvalSummary(it) {
       const name = String(r.title || '').trim() || AP_HUMAN_NAMES[r.workflow] || String(r.workflow || tr('工作流'));
       const no = r.run != null && String(r.run) !== '' ? ' #' + String(r.run) : '';
       const escalated = r.phase === 'Paused' && r.suspendWhy === 'escalate';
+      const review = reviewForRun(r);
+      if (review) return {
+        title: [review.action, review.target].filter(Boolean).join(' · ') + no,
+        label: tr('流程审批'), id: review.workflow + no,
+      };
       return {
         title: (escalated ? tr('升级停等 · ') : '') + name + no,
         label: escalated ? tr('升级停等') : label('Workflow'),
@@ -771,12 +777,14 @@ export function itemHtml(ctx, it, idx, focused = false, selected = true) {
     const info = (infoRaw.judge
       ? '<span class="small">' + esc(tr('判断：')) + esc(trunc(infoRaw.judge, 110)) + '</span> '
       : '') + runDocsSectionHtml(infoRaw, docsKey);
+    const review = reviewForRun(r);
     const decided = no && runGrantedInLedger(ctx.store, r); // #168(4) 已批 run 不重复发（按钮置灰）
     return '<div class="card ap-item"' + hl + '><div class="card-h">' +
       apTitleHtml(it, apHumanTitleOf(it)) +
       '<span class="h-right">' + chip(apKindLabelOf(it), 'mute') + ' ' + chip(String(r.phase || 'AwaitingApproval'), 'warn') + ' ' + approvalDetailLinkHtml(it) + '</span></div>' +
       '<div class="card-b">' + subId() +
-      '<div class="small">' + esc(trunc(String(r.involved || r.route || tr('工作流闸锚挂起——等待审批信号')), 160)) + '</div>' +
+      (review ? reviewHtml(review) :
+        '<div class="small">' + esc(trunc(String(r.involved || r.route || tr('工作流闸锚挂起——等待审批信号')), 160)) + '</div>') +
       // #454 规则 9：申请方→裁决方信息条 + 理由原文（挂起申请也是一次申请——谁挂起等批、谁在批）。
       adjudicatorHtml(applicantTextOf(applicantRowOf(it))) +
       applicantLineHtml(applicantRowOf(it)) +
@@ -790,12 +798,12 @@ export function itemHtml(ctx, it, idx, focused = false, selected = true) {
       copyLinkBtn('wf/' + encodeURIComponent(String(r.workflow || '')) + (no ? '/r/' + encodeURIComponent(no) : '')) +
       '</div>' +
       // opt-32：闸锚批准的后果与不可回滚性必须写清（驳回=进终态，没有后悔药）。
-      '<div class="small faint kit-divided-tight">' +
+      (review ? '' : '<div class="small faint kit-divided-tight">' +
         esc(tr('批准后：这条工作流会从当前等待点继续往下执行——可能派发任务、启动会话或触发下一轮。')) +
       '</div>' +
       '<div class="small faint">' +
         esc(tr('驳回后：这条运行会立即终止并标记为失败，不能恢复；要重来只能重新发起一次新的运行。')) +
-      '</div>' +
+      '</div>') +
       // #283 只读会话如实呈现：无写权不出可点击假按钮，改出明确提示（不再 403 静默失败）。
       (sessionReadonly() ? readonlyGateHtml() :
       '<div class="dh-actions mt-25">' +
@@ -1514,18 +1522,19 @@ async function pubGateDecision(ctx, btn, grant) {
     return !!rr && String(rr.phase || '') === 'Paused' && String(rr.suspendWhy || '') === 'escalate';
   })();
   const runNo = Number(btn.getAttribute('data-ap-run') || 0) || 0;
-  const item = grant ? pendingItems(ctx).find((entry) => entry?.key === key) : null;
+  const item = pendingItems(ctx).find((entry) => entry?.key === key);
+  const review = reviewForRun(item?.run);
   // #8 批注必填：判定确认弹窗带批注块（驳回恒必填、批准默认必填）+「LLM 生成」；
   // 空批注确认不关闭（内联提示），批注随判定载荷 note 上行落审批账。
   const confirmed = await remarkConfirmModal({
     title: grant ? (isEscRun ? tr('批准恢复') : tr('批准继续')) : tr('驳回终止'),
     decision: grant ? 'approve' : 'reject',
     contextText: anchor,
-    body: (grant
+    body: review ? reviewHtml(review) : (grant
       ? runApprovalTargetHtml(anchor, runNo, isEscRun, applicantRowOf(item))
       : esc(tr('确认驳回终止？')) + ' <b class="mono">' + esc(anchor) + '</b>' +
         esc(tr('：驳回后这条运行会立即终止并标记为失败，不能恢复。'))),
-    confirmText: grant ? tr('批准') : tr('驳回'),
+    confirmText: grant && review?.complete ? tr('批准') + ' · ' + review.action : (grant ? tr('批准') : tr('驳回')),
     danger: !grant,
   });
   if (!confirmed || !confirmed.ok) return;

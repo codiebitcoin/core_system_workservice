@@ -158,6 +158,7 @@ func registerRunTraceRoutes(d *deps, mux *http.ServeMux) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": fmt.Sprintf("run #%d 不在册", runID)})
 			return
 		}
+		review := workflow.ReviewForRun(rec)
 		if len(rec.TraceNodes) > 0 {
 			rec.Nodes = rec.TraceNodes
 		}
@@ -209,6 +210,9 @@ func registerRunTraceRoutes(d *deps, mux *http.ServeMux) {
 			"relations":      relations,
 			"nodeParams":     rec.NodeParams,   // #278 修改下一步入参覆盖（run 视图回显）
 			"nodeVerdicts":   rec.NodeVerdicts, // #353 节点终态判定结论（节点卡直接展示判定结论与原因）
+		}
+		if review != nil {
+			runItem["approvalReview"] = review
 		}
 		projectFailure(runItem, rec)
 		projectHung(runItem, rec, time.Now().UTC())

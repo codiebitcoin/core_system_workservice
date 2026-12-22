@@ -23,7 +23,7 @@ import (
 	"unicode"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/connectors"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/humanattention"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
 // MaxErrTail 出站失败时留存到错误文本里的子进程输出尾部上限（字节）——
@@ -132,38 +132,62 @@ func Tail(s string, n int) string {
 	return string(r)
 }
 
-// Render 人话渲染（issue #286 ④：消息体不再是调试 dump——一眼看清【什么事 · 涉及谁 ·
-// 要不要做 · 怎么做】）。subject=[cored] <类型>；body 四段：事由（一句话）/来源与责任人/
-// 行动指引（审批类带 /approve /reject 指令用法，id=dedupKey approval-needed 段——与
-// #287 飞书回复裁决同源形态）/溯源要点（事件 id、送达序号、受理时刻——可回指查询面）。
-// 幂等确定性：同投影渲染结果恒相同。
+// Render a generic notification. A deduplication key alone is never proof
+// that the recipient can authorize a workflow.
 func Render(env *connectors.OutboundEnvelope) {
-	RenderWithApproval(env, "")
+	RenderWithApproval(env, nil)
 }
 
-// RenderWithApproval uses only the trusted, bounded projection for this gate.
-func RenderWithApproval(env *connectors.OutboundEnvelope, summary string) {
+func RenderWithApproval(env *connectors.OutboundEnvelope, review *workflow.ApprovalReview) {
 	typ := strings.TrimSpace(env.Type)
 	env.Subject = "[cored] " + typ
 	var b strings.Builder
-	// 事由：事件类型本身是最高密度形态（ApprovalNeeded=需要你审批；Escalate=升级上报）。
-	purpose := "需要你知悉"
-	if _, ok := approvalNeededID(env); ok {
-		purpose = "需要你审批" // 审批类：一句话点明等待动作（issue #286 ④）
-	}
-	fmt.Fprintf(&b, "事由: cored 发生 %s（%s 级），%s", typ, levelWord(env.Level), purpose)
-	if env.Channel != "" {
-		fmt.Fprintf(&b, "，通道 %s", env.Channel)
-	}
-	b.WriteString("\n")
-	if id, ok := approvalNeededID(env); ok && typ == "ApprovalNeeded" && summary != "" {
-		env.Subject = "[cored] 待审批 #" + id
-		b.Reset()
-		b.WriteString(summary)
-		b.WriteByte('\n')
+	if typ == workflow.SignalSuspend {
+		id, ok := workflow.RunOfApprovalNeededDedup(env.DedupKey)
+		if review == nil || !ok || review.Run != id {
+			env.Subject = "[cored] 申请信息待核实"
+			b.WriteString("缺少可核对的审批对象或范围，请暂缓批准并查看审批中心。\n")
+		} else {
+			env.Subject = fmt.Sprintf("[cored] %s · %s #%d", review.Action, review.Target, id)
+			if !review.Complete {
+				env.Subject = fmt.Sprintf("[cored] 审批依据不足 #%d", id)
+			}
+			line := func(label, value string) {
+				if value != "" {
+					fmt.Fprintf(&b, "%s  %s\n", label, value)
+				}
+			}
+			line("本次申请", review.Action)
+			line("目标", review.Target)
+			line("判断依据", strings.Trim(strings.Join([]string{review.Trigger, review.Evidence}, " · "), " ·"))
+			line("处置建议", review.Advice)
+			line("风险", review.Risk)
+			line("权限范围", review.Scope)
+			line("审批事项", review.Gate)
+			line("批准后", review.After)
+			line("执行方", review.Executor)
+			line("驳回后", review.Rejected)
+			if review.Complete && strings.TrimSpace(env.Assignee) != "" {
+				line("建议批准", review.ApproveWhen)
+				line("建议驳回", review.RejectWhen)
+				fmt.Fprintf(&b, "回复 /approve %d 批准，/reject %d 驳回（仅绑定人有效）\n", id, id)
+			} else {
+				line("暂缓批准", "请先补齐目标、操作、风险、判断依据或责任人，再在审批中心核实。")
+			}
+			line("申请流程", fmt.Sprintf("%s  #%d", review.Workflow, id))
+			line("工单", review.Ticket)
+		}
+	} else {
+		fmt.Fprintf(&b, "事由: cored 发生 %s（%s 级），需要你知悉", typ, levelWord(env.Level))
+		if env.Channel != "" {
+			fmt.Fprintf(&b, "，通道 %s", env.Channel)
+		}
+		b.WriteString("\n")
 	}
 	// 来源：路由与 owner 留痕（人话短语，不再键值 dump）。
-	fmt.Fprintf(&b, "来源: 路由 %s，owner=%s，事件 %s\n", env.Route, firstNonEmptyStr(env.Owner, "未声明"), env.EventID)
+	if typ != workflow.SignalSuspend || review == nil {
+		fmt.Fprintf(&b, "来源: 路由 %s，owner=%s，事件 %s\n", env.Route, firstNonEmptyStr(env.Owner, "未声明"), env.EventID)
+	}
 	// 责任人：绑定到人=点名；未绑定=诚实缺席（不猜默认人）。
 	if strings.TrimSpace(env.Assignee) != "" {
 		basis := env.AssigneeBasis
@@ -174,21 +198,10 @@ func RenderWithApproval(env *connectors.OutboundEnvelope, summary string) {
 	} else {
 		b.WriteString("责任人: 未绑定（不猜默认人）\n")
 	}
-	// 行动指引：审批类事件带可操作指令（issue #287 最小闭环——通知即审批入口；
-	// id=dedupKey approval-needed 段，与飞书回复裁决形态同源）。
-	if id, ok := approvalNeededID(env); ok {
-		fmt.Fprintf(&b, "行动: 回复 /approve %s 批准，/reject %s 驳回（仅绑定人有效）\n", id, id)
-	}
 	// 溯源要点：机械可回指的锚收进尾部（查询面对账用，不抢正文）。
 	fmt.Fprintf(&b, "溯源: 送达 #%d（触发 seq=%d）· 受理 %s · dedup=%s\n",
 		env.Delivery, env.TriggerSeq, env.At, env.DedupKey)
 	env.Body = b.String()
-}
-
-// approvalNeededID 审批类事件 → 可回复的审批 id（dedupKey approval-needed:<id> 段；
-// 非该形态=非审批类，零指引不误伤）。
-func approvalNeededID(env *connectors.OutboundEnvelope) (string, bool) {
-	return humanattention.GateNumber(env.DedupKey)
 }
 
 // levelWord 等级 → 人话词（未知等级原样透出，不编造）。

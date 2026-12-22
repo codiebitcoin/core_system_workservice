@@ -285,6 +285,7 @@ func registerWorkflowRoutes(d *deps, mux *http.ServeMux) {
 					}
 				}
 				payload := runsStorePayloadBefore(rows, !full, hasMore, next)
+				enrichPendingReviews(payload, runs)
 				applyJudgeOnlyRows(payload, rows, judgeOnlyCollapse)
 				applyJudgeOnlyMeta(payload, judgeOnlyCollapse, judgeOnlyMode)
 				if recovery {
@@ -323,6 +324,7 @@ func registerWorkflowRoutes(d *deps, mux *http.ServeMux) {
 			// 延迟，推进中的 run 以环内形态为准（终态 run 运行环外挤出席，store 基线已覆盖）。
 			if defaultStore && before == 0 {
 				payload := runsStorePayloadSlimWith(rows, triggerAt, !full)
+				enrichPendingReviews(payload, runs)
 				applyJudgeOnlyRows(payload, rows, judgeOnlyCollapse)
 				mergeInflightRunItems(payload, runs, wfName, runFilter, statusFilter, triggerAt)
 				applyJudgeOnlyMeta(payload, judgeOnlyCollapse, judgeOnlyMode)
@@ -330,6 +332,7 @@ func registerWorkflowRoutes(d *deps, mux *http.ServeMux) {
 				return
 			}
 			payload := runsStorePayloadSlimWith(rows, triggerAt, !full)
+			enrichPendingReviews(payload, runs)
 			applyJudgeOnlyRows(payload, rows, judgeOnlyCollapse)
 			applyJudgeOnlyMeta(payload, judgeOnlyCollapse, judgeOnlyMode)
 			writeJSON(w, http.StatusOK, payload)
@@ -825,6 +828,7 @@ func runsPayloadWith(st workflow.RunState, triggerAt func(int64) (time.Time, boo
 		// 无作业通路等 Note 词）合成一句人话，相位图灰点不再谎称「还在分析」
 		//（键在才在——非失败轨迹零键，代际判别器口径）。
 		projectFailure(item, r)
+		projectApprovalReview(item, r)
 		// #31 时间轴投影（startedAt/history 时间戳聚合——UI 不再肉眼对 events）。
 		for k, v := range timing {
 			item[k] = v
@@ -1015,6 +1019,9 @@ func runsStorePayloadSlimWith(rows []runtimestore.RunRow, triggerAt func(int64) 
 		}
 		projectRunSpecSidecarSlim(item, r.SpecJSON) // #313：轻侧车字段照投影（重字段不投）
 		projectHung(item, rr, time.Now().UTC())
+		if r.Status == workflow.RunSuspended && r.Phase == string(workflow.AwaitingApproval) {
+			projectApprovalReview(item, workflow.RunRecordFromRow(r))
+		}
 		items = append(items, item)
 	}
 	var next int64
@@ -1225,6 +1232,9 @@ func runsStorePayloadBefore(rows []runtimestore.RunRow, slim bool, hasMore bool,
 			projectRunSpecSidecarSlim(item, r.SpecJSON)
 			item["slim"] = true
 		}
+		if r.Status == workflow.RunSuspended && r.Phase == string(workflow.AwaitingApproval) {
+			projectApprovalReview(item, workflow.RunRecordFromRow(r))
+		}
 		items = append(items, item)
 	}
 	return map[string]any{"count": len(items), "runs": items, "next": next, "hasMore": hasMore}
@@ -1284,6 +1294,9 @@ func runsStorePayloadWith(rows []runtimestore.RunRow, triggerAt func(int64) (tim
 		projectRunSpecSidecar(item, r.SpecJSON) // #276：持久面同步投影侧车字段（人工介入/产物/rawSessions/关联图/llmSnapshots/subRuns）
 		projectFailure(item, rr)                // #244：持久分页面同形态
 		projectHung(item, rr, time.Now().UTC())
+		if r.Status == workflow.RunSuspended && r.Phase == string(workflow.AwaitingApproval) {
+			projectApprovalReview(item, workflow.RunRecordFromRow(r))
+		}
 		items = append(items, item)
 	}
 	var next int64
@@ -1618,4 +1631,35 @@ func legacyRowMatchesQ(rr runtimestore.RunRow, qq string) bool {
 		}
 	}
 	return false
+}
+
+func projectApprovalReview(item map[string]any, r workflow.RunRecord) {
+	if v := workflow.ReviewForRun(r); v != nil {
+		item["approvalReview"] = v
+	}
+}
+
+// Existing gates can predate the persisted briefing. Enrich only the same
+// pending run, never a completed or unrelated record from the live ring.
+func enrichPendingReviews(payload map[string]any, runs RunFace) {
+	live, ok := runs.(interface {
+		RunOf(int64) (workflow.RunRecord, bool)
+	})
+	if !ok {
+		return
+	}
+	items, _ := payload["runs"].([]map[string]any)
+	for _, item := range items {
+		review, _ := item["approvalReview"].(*workflow.ApprovalReview)
+		if review == nil || review.Complete {
+			continue
+		}
+		r, found := live.RunOf(review.Run)
+		if !found || r.EventID != item["eventId"] || r.Workflow != item["workflow"] || r.Status != item["status"] || r.Phase != item["phase"] {
+			continue
+		}
+		if current := workflow.ReviewForRun(r); current != nil && current.Complete && current.Workflow == review.Workflow && current.Ticket == review.Ticket {
+			item["approvalReview"] = current
+		}
+	}
 }

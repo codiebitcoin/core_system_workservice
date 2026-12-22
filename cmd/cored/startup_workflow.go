@@ -366,7 +366,7 @@ func (boot *coredStartup) startDelivery() {
 	pushTypes := strings.Split(boot.core.notifyPushEvents, ",")
 	workflow.SetNotifyPushTypes(pushTypes)
 	fmt.Fprintf(os.Stderr, "cored: 用户推送白名单=%v（空=默认不推送任何事件；CORE_SYSTEM_NOTIFY_PUSH_EVENTS 显式开启）\n", workflow.NotifyPushTypes())
-	dlOpts.ApprovalSummary = func(rec workflow.TriggerRecord) string {
+	dlOpts.ApprovalSummary = func(rec workflow.TriggerRecord) *workflow.ApprovalReview {
 		return approvalSummary(rec, runs.RunOf)
 	}
 	dlOpts.PhaseGate = workflow.NotifyPhaseGate(runs)

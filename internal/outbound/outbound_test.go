@@ -160,17 +160,17 @@ func TestRender(t *testing.T) {
 	}
 }
 
-// TestRenderApprovalGuidance 审批类渲染（issue #286 ④/#287 联动）：dedupKey
-// approval-needed 段 → 行动指引带 /approve /reject + id。
 func TestRenderApprovalGuidance(t *testing.T) {
 	e := testEnvelope()
-	e.Type, e.DedupKey, e.Assignee = "ApprovalNeeded", "approval-needed:42", "friddle"
-	Render(&e)
-	for _, want := range []string{
-		"需要你审批", "回复 /approve 42 批准", "/reject 42 驳回", "责任人: friddle",
-	} {
-		if !strings.Contains(e.Body, want) {
-			t.Fatalf("审批类 body 应含 %q: %q", want, e.Body)
+	e.DedupKey = "approval-needed:42"
+	for _, typ := range []string{"ApprovalNeeded", "Escalate", "Incident"} {
+		e.Type = typ
+		Render(&e)
+		if strings.Contains(e.Body, "/approve") || strings.Contains(e.Body, "/reject") {
+			t.Fatal(e.Body)
+		}
+		if typ == "ApprovalNeeded" && !strings.Contains(e.Body, "暂缓批准") {
+			t.Fatal(e.Body)
 		}
 	}
 }

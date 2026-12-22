@@ -727,6 +727,10 @@ func inboxPayload(objects ObjectSource, drafts DraftStaging, face InboxFace, eve
 				EventID: gr.EventID, At: workflow.LastSuspendedAt(gr).UTC().Format(time.RFC3339Nano),
 				Link: "#/approvals",
 			}
+			if review := workflow.ReviewForRun(gr); review != nil && review.Complete {
+				row.Digest = fmt.Sprintf("%s · %s · #%d", review.Action, review.Target, gr.Run)
+				row.Link = fmt.Sprintf("#/approvals/%d", gr.Run)
+			}
 			// 审批绑定主体（req-approval-bind-user-feishu）：run 闸挂起同样落到具体用户。
 			if bf, ok := face.(interface {
 				ApprovalBinding(string) (string, string, string)

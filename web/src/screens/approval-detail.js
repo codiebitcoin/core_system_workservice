@@ -1,3 +1,4 @@
+import { reviewForRun, reviewSections } from './approval-review.js';
 /* approval-detail.js —— #160 审批详情页（#/approval/<id>）：
  * 待批项（草稿/挂起 run/提案/审批事件）整页展开——判据/diff/判决文档/批准驳回动作
  * 与审批中心卡片同源（复用 approvals.itemHtml + bindApprovalActions + hydrateApprovalDetail），
@@ -209,22 +210,31 @@ export function detailThreeBlocksHtml(it) {
     const wf = String(r.workflow || '');
     const no = String(r.run != null ? r.run : '');
     subject = wf + (no ? ' #' + no : '');
-    what.push(lineOf(tr('挂起运行'), '<span class="mono">' + esc('Workflow/' + scope + '/' + wf + (no ? ' #' + no : '')) + '</span>'));
-    what.push(lineOf(tr('当前状态'), esc(String(r.phase || r.status || tr('等待审批')))));
-    if (r.involved || r.route) what.push(lineOf(tr('触发对象'), '<span class="mono">' + esc(trunc(String(r.involved || r.route), 180)) + '</span>'));
-    if (r.suspendWhy) what.push(lineOf(tr('挂起原因'), esc(String(r.suspendWhy))));
-    what.push('<div class="small faint mt-1">' +
-      esc(tr('这里审的是这次运行卡在审批闸时「继续还是终止」：批准=从审批闸继续往下跑；驳回=本次 run 终态（可重新发起）。')) + '</div>');
-    talk.push('<div class="small">' + esc(tr('先问清：这次运行已经改了哪些文档、还差哪一步、继续跑会不会碰到高危动作。')) + '</div>');
-    talk.push('<div class="d-flex gap-2 flex-wrap mt-15">' +
-      chipGo(tr('看运行详情'), 'wf/' + encodeURIComponent(wf) + (no ? '/r/' + encodeURIComponent(no) : ''), 'acc', true, tr('本次运行的节点/文档/判据')) + ' ' +
-      runLinkChipsHtml(r) + ' ' +
-      chipGo(tr('去会话里问清'), 'chatlist', 'mute', true) + ' ' +
-      chipGo(tr('回审批清单'), 'approvals', 'mute', true) + '</div>');
-    decide.push('<div class="small">' + esc(tr('判据=下方「窗口内已更新文档 / 待审草稿 / 闸前判断摘要」+ 运行详情。')) + '</div>');
-    decide.push('<div class="small faint mt-1">' +
-      esc(tr('摘要或判据缺席就不批——「计划摘要缺席」本身就是该停下来补计划的信号。批准=让对应工作流从审批闸继续；驳回=终止本次运行；忽略=只从待办里去掉，不留审批结论。')) +
-      '<span class="mono">' + esc(tr('（事件名：ApprovalGranted / ApprovalRejected）')) + '</span></div>');
+    const review = reviewForRun(r);
+    if (review) {
+      const parts = reviewSections(review);
+      what.push(parts.what);
+      talk.push(parts.how);
+      decide.push(parts.decision);
+      decide.push(chipGo(tr('看运行详情'), 'wf/' + encodeURIComponent(wf) + '/r/' + encodeURIComponent(no), 'acc', true));
+    } else {
+      what.push(lineOf(tr('挂起运行'), '<span class="mono">' + esc('Workflow/' + scope + '/' + wf + (no ? ' #' + no : '')) + '</span>'));
+      what.push(lineOf(tr('当前状态'), esc(String(r.phase || r.status || tr('等待审批')))));
+      if (r.involved || r.route) what.push(lineOf(tr('触发对象'), '<span class="mono">' + esc(trunc(String(r.involved || r.route), 180)) + '</span>'));
+      if (r.suspendWhy) what.push(lineOf(tr('挂起原因'), esc(String(r.suspendWhy))));
+      what.push('<div class="small faint mt-1">' +
+        esc(tr('这里审的是这次运行卡在审批闸时「继续还是终止」：批准=从审批闸继续往下跑；驳回=本次 run 终态（可重新发起）。')) + '</div>');
+      talk.push('<div class="small">' + esc(tr('先问清：这次运行已经改了哪些文档、还差哪一步、继续跑会不会碰到高危动作。')) + '</div>');
+      talk.push('<div class="d-flex gap-2 flex-wrap mt-15">' +
+        chipGo(tr('看运行详情'), 'wf/' + encodeURIComponent(wf) + (no ? '/r/' + encodeURIComponent(no) : ''), 'acc', true, tr('本次运行的节点/文档/判据')) + ' ' +
+        runLinkChipsHtml(r) + ' ' +
+        chipGo(tr('去会话里问清'), 'chatlist', 'mute', true) + ' ' +
+        chipGo(tr('回审批清单'), 'approvals', 'mute', true) + '</div>');
+      decide.push('<div class="small">' + esc(tr('判据=下方「窗口内已更新文档 / 待审草稿 / 闸前判断摘要」+ 运行详情。')) + '</div>');
+      decide.push('<div class="small faint mt-1">' +
+        esc(tr('摘要或判据缺席就不批——「计划摘要缺席」本身就是该停下来补计划的信号。批准=让对应工作流从审批闸继续；驳回=终止本次运行；忽略=只从待办里去掉，不留审批结论。')) +
+        '<span class="mono">' + esc(tr('（事件名：ApprovalGranted / ApprovalRejected）')) + '</span></div>');
+    }
   } else if (kind === 'proposal') {
     const p = it.proposal || {};
     const scope = String(p.scope || 'global');
@@ -280,7 +290,8 @@ export function detailThreeBlocksHtml(it) {
     applicantLineHtml(applicantRowOf(it)) +
     justificationLineHtml(applicantRowOf(it)) +
     blockHeadOf('①', tr('审核什么'), tr('审什么：对象 + 改动/触发点')) + what.join('') +
-    blockHeadOf('②', tr('需要对话什么'), tr('对话什么：先问清 / 找谁')) + talk.join('') +
+    (reviewForRun(it.run) ? blockHeadOf('②', tr('处置建议与风险'), tr('建议步骤和权限范围')) :
+      blockHeadOf('②', tr('需要对话什么'), tr('对话什么：先问清 / 找谁'))) + talk.join('') +
     blockHeadOf('③', tr('怎么决定'), tr('判据 + 批准/驳回后果')) + decide.join('') +
     '</div></div>';
 }

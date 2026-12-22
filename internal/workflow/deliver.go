@@ -66,7 +66,7 @@ const (
 type DeliveryRecord struct {
 	// ApprovalSummary is populated only on the outgoing copy. Never persist
 	// prompts, run objects or incident payloads in the delivery ledger.
-	ApprovalSummary string `json:"-"`
+	ApprovalSummary *ApprovalReview `json:"-"`
 
 	Delivery      int64     // 送达序号（本 sink 进程内单调递增，1 起）
 	Channel       string    // 通道投影（notification/<通道> 的通道段；*=全部已绑通道）
@@ -121,7 +121,7 @@ type DeliverySink interface {
 
 // DeliveryOptions 送达投影环可调项（零值可用=无出站、无门，v0.16 语义）。
 type DeliveryOptions struct {
-	ApprovalSummary func(TriggerRecord) string
+	ApprovalSummary func(TriggerRecord) *ApprovalReview
 	// RingSize 送达环容量（缺省 256）：溢出丢最旧、dropped 计数可见。
 	RingSize int
 	// Outbound 真实出站执行器（nil=不注入，恒 accepted；注入后受理即异步出站）。
@@ -330,7 +330,7 @@ func (d *DeliveryLog) Deliver(rec TriggerRecord, b ExecutorBinding, origin strin
 	d.mu.Unlock()
 
 	if d.opts.Outbound != nil {
-		var summary string
+		var summary *ApprovalReview
 		if rec.Type == SignalSuspend && d.opts.ApprovalSummary != nil {
 			summary = d.opts.ApprovalSummary(rec)
 		}
