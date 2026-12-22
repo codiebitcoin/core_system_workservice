@@ -9,6 +9,11 @@ import { confirmModal } from './modal.js';
 const text = key => esc(tr(key));
 const route = ref => '#/' + listRoute('builtins', { ref });
 const groups = ['Chat', 'Workflow', '系统方案', '文档'];
+const modeNames = { talk: '问答', direct: '直接交互', task: '提交任务', 'doc-edit': '改文档', debug: '记忆调试', install: '安装引导' };
+function itemName(ref) {
+  const key = ref.replace(/^DesignDoc\/cored-builtin\/|^Workflow\/global\/|^ChatMode\/global\/chat-mode-/, '').replace('/global/',' / ');
+  return ref.startsWith('ChatMode/') && modeNames[key] ? tr(modeNames[key]) + ' · ' + key : key;
+}
 const group = ref => ref.startsWith('DesignDoc/') ? 3 : ref.startsWith('Workflow/') ? 1 :
   /^(ChatMode|ChatScheme|RuleScheme|MemoryScheme|WorkScheme)\//.test(ref) ? 0 : 2;
 const btn = (action, label, primary = false) => '<button type="button" class="btn sm ' +
@@ -40,13 +45,17 @@ function relatedLinks(ref, spec, keys) {
   const targets = new Set([...(spec?.imports || []), ...(spec?.workflows instanceof Array ? spec.workflows : []),
     ...(spec?.refRules || []), ...(spec?.refDocs || [])]);
   if (typeof spec?.designRef === 'string') targets.add(spec.designRef.replace(/^cored-builtin\//,'DesignDoc/cored-builtin/'));
+  if (kind === 'ChatScheme') {
+    for (const mode of spec?.modes || []) targets.add('ChatMode/global/chat-mode-' + mode);
+  }
+  if (kind === 'ChatMode') targets.add('ChatScheme/global/default');
   if (kind.endsWith('Scheme')) targets.add('DesignDoc/cored-builtin/concepts/' + kind.toLowerCase() + '.md');
   if (kind === 'DesignDoc' && name.startsWith('chat-modes/')) targets.add('ChatMode/global/chat-mode-' + name.slice(11,-3));
   if (kind === 'DesignDoc' && name.startsWith('workflows/')) targets.add('Workflow/global/' + name.slice(10,-10));
   const url = kind === 'DesignDoc' ? 'designdoc/' + scope + '/' + encodeURIComponent(name)
     : kind === 'Workflow' ? 'workflow-design/' + scope + '/' + encodeURIComponent(name) : objRoute(kind,scope,name);
   return link('#/' + url,kind === 'DesignDoc' ? '阅读文档' : '查看详情') + [...targets].filter(key => keys.includes(key))
-    .map(key => link(route(key),key.split('/').at(-1))).join('');
+    .map(key => link(route(key),key.startsWith('ChatMode/') ? itemName(key) : key.split('/').at(-1))).join('');
 }
 
 export async function render(el, ctx) {
@@ -72,12 +81,12 @@ export async function render(el, ctx) {
         const entries = keys.filter(key => group(key) === i);
         return '<details' + (group(ref) === i ? ' open' : '') + '><summary>' + text(label) + ' · ' + entries.length + '</summary>' +
           entries.map(key => '<a href="' + esc(route(key)) + '" data-ref="' + esc(key) + '"' + (ref === key ? ' aria-current="page"' : '') + '>' +
-          esc(key.replace(/^DesignDoc\/cored-builtin\/|^Workflow\/global\/|^ChatMode\/global\/chat-mode-/, '').replace('/global/',' / ')) + '</a>').join('') + '</details>';
+          esc(itemName(key)) + '</a>').join('') + '</details>';
       }).join('') + '</aside><section class="workspace-surface builtin-panel" aria-live="polite">' + text('读取中…') + '</section></div>';
     host.querySelector('input').oninput = event => {
       const q = event.target.value.trim().toLowerCase();
       for (const list of host.querySelectorAll('aside details')) {
-        for (const a of list.querySelectorAll('a')) a.hidden = !a.dataset.ref.toLowerCase().includes(q);
+        for (const a of list.querySelectorAll('a')) a.hidden = !(a.dataset.ref + ' ' + a.textContent).toLowerCase().includes(q);
         list.hidden = !list.querySelector('a:not([hidden])');
         list.open = !!q || !!list.querySelector('[aria-current]');
       }

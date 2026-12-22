@@ -2661,7 +2661,7 @@ function renderObjectEditor(el, ctx, model, { read, draftRead, current }) {
   const related = managedObjectStatusHtml(doc.runtime) + extras.drafts +
     '<div data-obj-trace></div><div data-obj-chain></div>' + extras.cards;
   el.innerHTML = viewing
-    ? objEditScreenHtml(ref, display, edit, session, related, brief, '', back, true, legacyRoute)
+    ? objEditScreenHtml(ref, display, edit, session, related, brief, ref.builtin ? objDeleteBtnHtml(ref, ctx) : '', back, true, legacyRoute)
     : objEditScreenHtml(ref, display, edit, session, related, brief,
       read.ok && edit.editable ? objDeleteBtnHtml(ref, ctx) : '', editBack);
   bindObjectFields(el, ctx, model, viewing, review, current);
