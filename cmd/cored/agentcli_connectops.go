@@ -38,15 +38,16 @@ var codexRuntimeModelLabel = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,
 const agentCLISessionTimeout = 6 * time.Hour
 
 type connectorAgentReceipt struct {
-	ResumeKey       string   `json:"resumeKey,omitempty"`
-	SessionID       string   `json:"sessionId"`
-	Status          string   `json:"status"`
-	Decision        string   `json:"decision"`
-	Summary         string   `json:"summary"`
-	Model           string   `json:"model"`
-	ReasoningEffort string   `json:"reasoningEffort"`
-	Messages        []string `json:"messages"`
-	MessagesOmitted int      `json:"messagesOmitted"`
+	Verification    *workflow.ConnectorVerification `json:"verification,omitempty"`
+	ResumeKey       string                          `json:"resumeKey,omitempty"`
+	SessionID       string                          `json:"sessionId"`
+	Status          string                          `json:"status"`
+	Decision        string                          `json:"decision"`
+	Summary         string                          `json:"summary"`
+	Model           string                          `json:"model"`
+	ReasoningEffort string                          `json:"reasoningEffort"`
+	Messages        []string                        `json:"messages"`
+	MessagesOmitted int                             `json:"messagesOmitted"`
 	Delivery        *struct {
 		Branch, Commit, Bundle string
 	} `json:"delivery,omitempty"`
@@ -352,6 +353,15 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 			return "", "", fmt.Errorf("Agent 会话结果无法编码")
 		}
 		if err := recordExecutionOutputs(r.ops.runs, run, node, output); err != nil {
+			return "", "", err
+		}
+	}
+	if op := config.value("verificationOperation"); op != "" && op == node.Op && result.Decision == "advance" {
+		// Model replies cannot attest deployment or business test results.
+		if !bound || result.Model != "" || request.Model != "" || config.Spec.Remote.Provider == "" {
+			return "", "", fmt.Errorf("需要独立的远程验证执行器")
+		}
+		if err := r.ops.runs.RecordConnectorVerification(run, node, result.Verification, config.value("requiredChecks")); err != nil {
 			return "", "", err
 		}
 	}
