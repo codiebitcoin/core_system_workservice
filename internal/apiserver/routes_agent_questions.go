@@ -162,7 +162,9 @@ func registerAgentQuestionRoutes(d *deps, mux *http.ServeMux) {
 			}
 		}
 		// 续行通路 ②：connector 来源 → 注入的 answerer（webhook reply / run 续行）。
-		if rec.Source == agentquestions.SourceConnector && d.o != nil && d.o.agentQuestionsAnswerer != nil {
+		if pollQuestion(rec) {
+			out["awaitingPickup"] = true
+		} else if rec.Source == agentquestions.SourceConnector && d.o != nil && d.o.agentQuestionsAnswerer != nil {
 			res, code := d.o.agentQuestionsAnswerer(r.Context(), settled, req.Answers, settled.AnswerText)
 			out["connectorResume"] = map[string]any{"code": code, "response": res}
 			if code >= 400 {
@@ -265,9 +267,18 @@ func registerAgentQuestionRoutes(d *deps, mux *http.ServeMux) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "callId 必填"})
 			return
 		}
-		if rec := s.Get(callID); rec != nil && rec.Settled() {
+		reply := func(rec *agentquestions.Record) {
+			if pollQuestion(rec) && !rec.Resumed {
+				if err := s.MarkResumed(callID, true, ""); err != nil {
+					writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "无法记录答案领取"})
+					return
+				}
+			}
 			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "settled": true,
 				"answers": rec.Answers, "answerText": rec.AnswerText})
+		}
+		if rec := s.Get(callID); rec != nil && rec.Settled() {
+			reply(rec)
 			return
 		}
 		if req.Wait {
@@ -279,8 +290,7 @@ func registerAgentQuestionRoutes(d *deps, mux *http.ServeMux) {
 			defer cancel()
 			rec, err := s.Wait(ctx, callID)
 			if err == nil {
-				writeJSON(w, http.StatusOK, map[string]any{"ok": true, "settled": true,
-					"answers": rec.Answers, "answerText": rec.AnswerText})
+				reply(rec)
 				return
 			}
 			writeJSON(w, http.StatusRequestTimeout, map[string]any{"ok": false, "error": err.Error()})
@@ -315,4 +325,10 @@ func cryptoSubtleEqual(a, b string) bool {
 func toString(v any) string {
 	s, _ := v.(string)
 	return s
+}
+
+// An exact per-call polling key opts a connector into pull delivery.
+// Recording the answer must not launch a second, push-based continuation.
+func pollQuestion(rec *agentquestions.Record) bool {
+	return rec.Source == agentquestions.SourceConnector && rec.CallID != "" && rec.ResumeKey == "poll:"+rec.CallID
 }

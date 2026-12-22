@@ -193,3 +193,27 @@ func TestAgentQuestionsSessionSinkWired(t *testing.T) {
 		t.Fatalf("sink not wired: session=%q call=%q", sink.lastSession, sink.lastCall)
 	}
 }
+
+func TestAgentQuestionsPollOnlyConnector(t *testing.T) {
+	h, store := newQuestionFixture(t, "")
+	post := func(path, body string) string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/v1/agent-questions/"+path, strings.NewReader(body)))
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s returned %d: %s", path, w.Code, w.Body.String())
+		}
+		return w.Body.String()
+	}
+	post("webhook", strings.Replace(sampleQuestionBody(), "abc123", "poll:call-w1", 1))
+	got := post("call-w1/answer", `{"answers":[{"id":"q1","selected":["staging"]}]}`)
+	if strings.Contains(got, "connectorResume") || !strings.Contains(got, `"awaitingPickup":true`) || store.Get("call-w1").Resumed {
+		t.Fatalf("premature push: %s", got)
+	}
+	for i := 0; i < 2; i++ {
+		got = post("webhook/reply", `{"callId":"call-w1"}`)
+		if !strings.Contains(got, "staging") || !store.Get("call-w1").Resumed {
+			t.Fatalf("missing pickup: %s", got)
+		}
+	}
+}
