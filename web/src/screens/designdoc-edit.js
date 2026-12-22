@@ -7,6 +7,7 @@
  * （baseSha 乐观锁 → diff → 人审 Apply），Apply 后左右两栏 HEAD 现读刷新。
  * 只读数据失败=诚实空态，不伪造相关性。 */
 import { esc, trunc } from '../core/format.js';
+import { openDocumentHistory } from '../render/document-history.js';
 import { chip, chipGo, emptyBox, screenHead, involvedRoute, objRoute } from '../render/chips.js';
 import { bindDesignLinks } from '../render/design-links.js';
 import { renderMarkdown, rawDisclosure, splitFrontmatter } from '../render/md.js';
@@ -127,7 +128,7 @@ export function originalHtml(content, sha) {
   if (!content) return '<div class="small faint">' + esc(tr('正文暂不可读——HEAD 现读失败')) + '</div>';
   const { body } = splitFrontmatter(content);
   return '<div class="small faint mb-2">' + esc(tr('HEAD ')) +
-    esc(sha ? String(sha).slice(0, 8) : tr('未知')) + tr(' · 只读原文（修改在中栏对话）') + '</div>' +
+    esc(sha ? String(sha).slice(0, 8) : tr('未知')) + tr(' · 只读原文') + '</div>' +
     '<div data-md-render="1">' + renderMarkdown(body) + '</div>' +
     rawDisclosure(tr('原文（含 frontmatter）'), content);
 }
@@ -156,9 +157,17 @@ export function shellHtml(repo, path, focus) {
       chipGo(tr('← 返回设计文档'), back, 'mute', false)) +
     '<div class="ddedit-bleed"><div class="ddedit-grid ' + esc(focusClass(focus)) + '" data-dde-grid>' +
       '<section class="ddedit-pane ddedit-left"><header class="ddedit-pane-h"><b>' + esc(tr('原文件')) + '</b>' +
-        btn('left') + '</header>' +
+        '<div class="ddedit-actions">' +
+        '<button type="button" class="btn btn-secondary sm" data-dde-edit disabled>' + esc(tr('手动修改')) + '</button>' +
+        '<button type="button" class="btn btn-ghost sm" data-dde-history disabled>' + esc(tr('查看历史')) + '</button>' +
+        btn('left') + '</div></header>' +
         '<div class="ddedit-body ddedit-left-wrap"><div class="ddedit-left-scroll" data-dde-left>' +
           '<div class="small faint">' + esc(tr('正在读取原文…')) + '</div></div>' +
+          '<div class="ddedit-manual" data-dde-manual hidden>' +
+          '<textarea class="inp mono" data-dc-source spellcheck="false" aria-label="' + esc(tr('设计文档全文')) + '"></textarea>' +
+          '<div data-dc-diff></div><div class="ddedit-actions">' +
+          '<button type="button" class="btn btn-secondary sm" data-dc-compare-source>' + esc(tr('预览手动修改')) + '</button>' +
+          '<span class="small faint" data-dc-msg role="status"></span></div></div>' +
           '<span class="ddedit-left-fade" aria-hidden="true"></span></div></section>' +
       '<section class="ddedit-pane ddedit-mid"><header class="ddedit-pane-h"><b>' + esc(tr('对话')) + '</b>' +
         '<span class="small faint">' + esc(tr('说明想改什么 → 对比 → 人审 Apply')) + '</span></header>' +
@@ -218,6 +227,20 @@ async function hydrateRelevance(el, ctx, path) {
   }
 }
 
+function showHistory(ctx, repo, path) {
+  const route = 'v1/design-docs/history/' + encodeURIComponent(repo) + '/' + encodeURIComponent(path);
+  const get = async (query) => {
+    const response = await ctx.api.request(route + '?' + query);
+    if (!response.ok) throw new Error(response.error || tr('历史版本暂不可用'));
+    return response.data;
+  };
+  return openDocumentHistory({
+    title: tr('文档历史') + ' · ' + path,
+    loadPage: (offset) => get('versions=1&offset=' + offset),
+    readText: async (row) => (await get('version=' + encodeURIComponent(row.sha))).content,
+  });
+}
+
 /** 屏入口（lazyScreen('designdocEdit').render）。 */
 export function render(el, ctx) {
   const p = ctx.params || {};
@@ -267,11 +290,30 @@ export function render(el, ctx) {
     let baseSha = String(data.sha || '');
     paintSides(el, ctx, repo, path, data);
     void hydrateRelevance(el, ctx, path);
-    if (!content) return;
-
+    const history = el.querySelector('[data-dde-history]');
+    history.disabled = false;
+    history.addEventListener('click', () => showHistory(ctx, repo, path));
+    const edit = el.querySelector('[data-dde-edit]');
+    const manual = el.querySelector('[data-dde-manual]');
+    const source = manual.querySelector('[data-dc-source]');
+    const left = el.querySelector('[data-dde-left]');
+    const toggleEditor = (editing) => {
+      manual.hidden = !editing;
+      left.hidden = editing;
+      edit.textContent = editing ? tr('查看原文') : tr('手动修改');
+      edit.setAttribute('aria-pressed', String(editing));
+      if (editing) source.focus();
+      else syncLeftOverflow(left);
+    };
+    source.value = content;
+    source.addEventListener('input', () => {
+      manual.querySelector('[data-dc-diff]').replaceChildren();
+      manual.querySelector('[data-dc-msg]').textContent = '';
+    });
+    edit.addEventListener('click', () => toggleEditor(manual.hidden));
     const mid = el.querySelector('[data-dde-mid]');
     if (!mid) return;
-    openDocChat({
+    const chat = openDocChat({
       mount: mid,
       title: tr('修改文档 · ') + repo + '/' + path,
       refKey: 'designdoc|' + repo + '|' + path,
@@ -279,7 +321,7 @@ export function render(el, ctx) {
       // #12 草稿锚：助手出稿自动落 Draft（doc-edits 通路，回退 design-docs/draft），
       // Apply 走 fromDraft——草稿人审闭环不再断裂（旧链路 LLM 出稿后草稿从未入库）。
       draftDoc: { repo, path },
-      current: content,
+      current: content, baseSha,
       ctx,
       buildPrompt: buildDocEditPrompt,
       extractApply: extractDocBlock,
@@ -294,12 +336,19 @@ export function render(el, ctx) {
         },
       }),
       onApplied: (modified, newSha) => {
+        if (source.value === content || source.value === modified) {
+          source.value = modified;
+          toggleEditor(false);
+        }
+        manual.querySelector('[data-dc-diff]').replaceChildren();
         content = String(modified || content);
         if (newSha) baseSha = String(newSha);
         paintSides(el, ctx, repo, path, { content, sha: baseSha, meta: data.meta });
         void hydrateRelevance(el, ctx, path);
       },
     });
+    edit.disabled = !chat.previewManual;
+    manual.querySelector('[data-dc-compare-source]').addEventListener('click', () => chat.previewManual(source.value, manual));
   }).catch(() => {
     const left = el.querySelector('[data-dde-left]');
     if (left && left.isConnected) left.innerHTML = '<div class="small faint">' + esc(tr('原文读取异常（稍后重试即可恢复）')) + '</div>';

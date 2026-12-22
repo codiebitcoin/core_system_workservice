@@ -1178,3 +1178,33 @@
 .cc-app .object-document-prose :last-child { margin-bottom: 0; }
 .cc-app .object-document-tracking { margin-top: 8px; }
 .cc-app .object-document-tracking > summary { cursor: pointer; padding: 8px 14px; color: var(--text-2); }
+
+/* Design document source editor and reusable revision viewer. */
+.cc-app .ddedit-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.cc-app .ddedit-manual:not([hidden]) { display: flex; flex-direction: column; gap: 10px; height: 100%; padding: 12px; }
+.cc-app .ddedit-manual textarea { flex: 1 1 auto; min-height: 120px; resize: none; width: 100%; font-size: 13px; line-height: 1.65; }
+.cc-app .ddedit-manual [data-dc-diff] { overflow: auto; max-height: 48%; }
+.cc-app .ddedit-left-wrap:has(.ddedit-manual:not([hidden])) .ddedit-left-fade { display: none; }
+.cc-app .doc-chat .dc-row { flex: none; }
+.cc-app .modal[data-cc-dialog="wide"]:has(.doc-history) { --bs-modal-width: 1080px; }
+.cc-app .doc-history { display: grid; grid-template-columns: minmax(0, 1fr) 254px; height: min(72vh, 820px); gap: 18px; }
+.cc-app .doc-history-view { display: flex; flex-direction: column; min-height: 0; overflow: auto; }
+.cc-app .doc-history-view header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 0 12px; font-size: 12px; color: var(--text-2); }
+.cc-app .doc-history-view strong { color: var(--text); font-size: 14px; }
+.cc-app .doc-history-add { color: var(--ds-ok, var(--palette-success)); }
+.cc-app .doc-history-del { color: var(--danger); }
+.cc-app .doc-history-diff { flex: 0 1 auto; max-height: 37%; overflow: auto; margin-bottom: 12px; }
+.cc-app .doc-history-diff .diff { margin: 0; }
+.cc-app .doc-history-diff .diff-line, .cc-app .ddedit-manual .diff-line { white-space: pre-wrap; overflow-wrap: anywhere; }
+.cc-app .doc-history-view article { flex: 1; overflow: auto; min-height: 110px; padding-right: 6px; overflow-wrap: anywhere; }
+.cc-app .doc-history-list { overflow: auto; border-left: 1px solid var(--border); padding-left: 12px; }
+.cc-app .doc-history-list button { width: 100%; font: inherit; color: inherit; font-size: 12px; line-height: 1.6; text-align: left; cursor: pointer; display: grid; gap: 4px; padding: 10px; margin-bottom: 6px; background: transparent; border: 1px solid transparent; border-radius: 8px; overflow-wrap: anywhere; }
+.cc-app .doc-history-list button:hover { background: var(--panel-2); }
+.cc-app .doc-history-list button[aria-pressed="true"] { background: var(--ds-accent-dim); border-color: var(--accent); }
+.cc-app .doc-history-list small { font-size: 11px; color: var(--text-2); }
+@media (max-width: 700px) {
+  .cc-app .doc-history { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 4px; height: 75vh; }
+  .cc-app .doc-history-list { grid-row: 1; display: flex; gap: 6px; padding: 0; border: none; max-height: 120px; }
+  .cc-app .doc-history-list button { flex: 0 0 184px; }
+  .cc-app .ddedit-manual:not([hidden]) { height: 60vh; }
+}

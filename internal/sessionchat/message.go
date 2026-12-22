@@ -20,6 +20,7 @@ type messageTurn struct {
 	policy     *sessionpolicy.Effective
 	decision   *ModeDecision
 	suggestion bool
+	revision   *documentRevision
 	async      bool
 }
 
@@ -305,7 +306,7 @@ func (s *Service) replyTurn(w http.ResponseWriter, r *http.Request, t *messageTu
 	sess, text, mode, suggestion := t.sess, t.text, t.mode, t.suggestion
 	var sources []WorkflowSource
 	reply := ""
-	if !suggestion && mode.allowsDocumentSuggestion() && mode.AllowsTool("", ToolContextFind) && s.ReferenceReply != nil {
+	if t.revision == nil && !suggestion && mode.allowsDocumentSuggestion() && mode.AllowsTool("", ToolContextFind) && s.ReferenceReply != nil {
 		reply = s.ReferenceReply(r.Context(), text)
 	}
 	fromReferences := reply != ""
@@ -440,6 +441,9 @@ func (s *Service) startReply(t *messageTurn, selectedSources []WorkflowSource, m
 		}
 		start["sources"] = refs
 	}
+	if t.revision != nil {
+		sess.EditorRef, sess.EditorBase = t.revision.ref(), t.revision.BaseSha
+	}
 	s.appendEvent(sess, "turn/start", start)
 
 	provisional := s.appendUserLocked(t)
@@ -463,6 +467,10 @@ func (s *Service) generateReply(ctx context.Context, t *messageTurn, cfg resolve
 	}
 	if sess.Knowledge != nil {
 		knowledge += "\n\n" + sess.Knowledge.Text
+	}
+	if t.revision != nil {
+		knowledge += revisionInstructions
+		text = t.revision.prompt()
 	}
 	if memoryText != "" {
 		historyJSON, _ := json.Marshal(memoryText)

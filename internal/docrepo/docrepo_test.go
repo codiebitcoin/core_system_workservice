@@ -473,3 +473,26 @@ func TestReadVersionChecksDocumentHistory(t *testing.T) {
 		t.Fatalf("unrelated blob resolved as the design: %v", err)
 	}
 }
+
+func TestVersionsRestrictsLiteralUnicodePath(t *testing.T) {
+	const path = "目录/文档 [1].md"
+	root := fixture(t, map[string]string{path: "# 第一版\n", "目录/文档 1.md": "# 别的文件\n"})
+	store, err := NewSet("docs=" + root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, path), []byte("# 第二版\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r0git(root, "commit", "-am", "更新"); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := store.Versions(context.Background(), "docs", path, 0, 50)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("versions: %+v %v", rows, err)
+	}
+	doc, err := store.ReadVersion("docs", path, rows[1].Sha)
+	if err != nil || doc.ContentStr != "# 第一版\n" {
+		t.Fatalf("version: %+v %v", doc, err)
+	}
+}

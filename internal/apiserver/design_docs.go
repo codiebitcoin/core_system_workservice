@@ -423,6 +423,10 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "设计文档面未装配（cored 缺 --design-repo）"})
 			return
 		}
+		if q := r.URL.Query(); q.Has("versions") || q.Has("version") {
+			serveDesignVersions(w, r, designDocs)
+			return
+		}
 		if applyLog == nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "应用史查询面未接线（装配缺 ops DB 口面）"})
 			return
