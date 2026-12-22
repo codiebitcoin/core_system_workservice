@@ -8,8 +8,7 @@
  * （病根：旧直读 window.__CC.chatFaces 恒 null，设计文档编辑页 send 永不达会话面）；失败回执
  * （notice/error / turn/error）显式展示，不再静默无限转圈。 */
 import { approveDesign,isApplyCommand } from './design-apply-policy.js';
-import { esc, trunc, relAge } from '../core/format.js';
-import { chip } from '../render/chips.js';
+import { esc, trunc } from '../core/format.js';
 import { diffLines, renderDiff, hunksOf } from '../render/diff.js';
 import { turnTailOf } from './chat-nodes.js';
 import { htmlModal, toast } from './modal.js';
@@ -17,8 +16,19 @@ import { t as tr } from '../core/i18n.js';
 import { chatFaces as resolveChatFaces } from '../core/core-faces.js';
 import { applyWithDraftSupersede } from '../core/draft-apply.js';
 
-/* 会话锚（内存态——同对象重开面板=同会话续跑；刷新页面重开=新会话，账在会话屏仍可查）。 */
 const SESSIONS = new Map();
+
+function legacyIntent(text, doc) {
+  const anchor = doc.repo + '/' + doc.path;
+  for (const prefix of [
+    '请修改设计文档 ' + anchor + '（当前全文为权威源，全文如下）。修改意图：',
+    'Please revise the design document ' + anchor + '(the current full text below is the authoritative source). Change intent:',
+  ]) {
+    const end = text.indexOf('\n\n```\n', prefix.length);
+    if (text.startsWith(prefix) && end > prefix.length) return text.slice(prefix.length, end);
+  }
+  return text;
+}
 
 function faces() {
   /* #279：不再直读 window.__CC.chatFaces 恒 null——宿主面在场（有 send+create 即可，本面板
@@ -60,9 +70,12 @@ export function buildDocEditPrompt(ref, current, intent) {
 
 /** #163 文档回复 → 最后一个非空代码块（设计文档全文，md/yaml/text 同形）。提取失败=空串诚实。纯函数。 */
 export function extractDocBlock(text) {
-  const blocks = [...String(text || '').matchAll(/```[^\n]*\n([\s\S]*?)```/g)].map((m) => m[1].trim());
-  for (let i = blocks.length - 1; i >= 0; i--) if (blocks[i]) return blocks[i];
-  return '';
+  // Markdown can contain its own code blocks. Only a matching outer
+  // fence closes the revision, including when an inner block is incomplete.
+  const blocks = String(text || '').matchAll(/^(`{3,}|~{3,})[^\n]*\n([\s\S]*?)^\1[ \t]*\r?$/gm);
+  let result = '';
+  for (const m of blocks) if (m[2].trim()) result = m[2].trim();
+  return result;
 }
 
 /** #12 落草稿请求体（纯函数）：DesignDoc 锚 + 助手全文 → POST /v1/sessions/{id}/doc-edits
@@ -84,9 +97,14 @@ export function transcriptRows(events) {
   (events || []).forEach((e) => {
     if (!e || !e.type) return;
     const d = e.data || {};
-    if (e.type === 'user/message' && d.source && d.source.kind === 'user') {
-      const text = (d.content || []).filter((b) => b && b.type === 'text').map((b) => b.text).join('\n');
-      rows.push({ kind: 'user', seq: e.seq, text });
+    if (e.type === 'user/message') {
+      const msg = d.message || d;
+      const source = msg.source || d.source;
+      if (source?.kind && source.kind !== 'user') return;
+      const text = Array.isArray(msg.content)
+        ? msg.content.filter((b) => b?.type === 'text').map((b) => b.text).join('\n')
+        : String(msg.text || msg.content || '');
+      if (text) rows.push({ kind: 'user', seq: e.seq, text });
     } else if (e.type === 'assistant/message') {
       const msg = d.message || d;
       const blocks = Array.isArray(msg.content) ? msg.content : [];
@@ -161,11 +179,6 @@ export function panelHtml(state) {
   const s = state || {};
   return '<div class="dc-meta">' + (s.refLine || '') + '</div>' +
     '<div class="dc-transcript" data-dc-transcript>' + transcriptHtml(s) + '</div>' +
-    (s.manualDoc != null ? '<details class="p-2"><summary>' + esc(tr('手动修订文档')) +
-      '</summary><textarea class="inp mono w-100" data-dc-source rows="10" spellcheck="false" aria-label="' +
-      esc(tr('设计文档全文')) + '">' + esc(s.manualDoc) + '</textarea>' +
-      '<button type="button" class="btn btn-secondary sm" data-dc-compare-source>' +
-      esc(tr('预览手动修改')) + '</button></details>' : '') +
     '<div data-dc-diff></div>' +
     '<div class="dc-composer">' +
     '<textarea class="inp" data-dc-text rows="2" placeholder="' + esc(s.placeholder || tr('修改意图（如：把 standard 模型换成 reasoning-tier）——发送后助手回修改后 YAML，对比确认即 Apply')) + '"></textarea>' +
@@ -183,7 +196,7 @@ export function panelHtml(state) {
  * buildDocEditPrompt/extractDocBlock/applyModified（写面 /v1/design-docs/apply，baseSha 乐观锁）。 */
 export function openDocChat(opts) {
   const o = opts || {};
-  const f = faces();
+  const f = o.draftDoc ? resolveChatFaces('create', 'reviseDocument', 'state', 'transcript') : faces();
   // mount=指定的容器（设计文档修改详情页中栏）——复用同一对话管线，不再套 modal。
   // 轮询随容器离树自停（切屏即收），调用方无需生命周期钩子。
   const mounted = !!(o.mount && typeof o.mount.querySelector === 'function');
@@ -191,9 +204,17 @@ export function openDocChat(opts) {
   if (node.classList && typeof node.classList.add === 'function') node.classList.add('doc-chat');
   else node.className = (node.className ? node.className + ' ' : '') + 'doc-chat';
   let timer = null;
-  const stop = () => { if (timer != null) clearInterval(timer); };
+  let generation = 0;
+  let cursor = 0;
+  let polling = false;
+  const stop = () => { generation++; if (timer != null) clearInterval(timer); };
+  const key = o.refKey || '';
+  const lookup = o.draftDoc && typeof f?.documentSession === 'function';
+  let sessionId = lookup ? '' : SESSIONS.get(key) || '';
+  let baseSha = o.baseSha || '';
+  let previousBase = baseSha;
   const ctrl = { node, stop, sessionId: () => sessionId };
-  if (!f || typeof f.send !== 'function' || typeof f.create !== 'function') {
+  if (!f || typeof (o.draftDoc ? f.reviseDocument : f.send) !== 'function' || typeof f.create !== 'function') {
     node.innerHTML = '<div class="ob-empty">' + esc(tr('对话通路未注入（chatfaces.js 缺席且 core 内置会话面缺席）——原地对话修改不可用；可在「原文」视图手编，或经会话屏对话。')) + '</div>';
     if (!mounted) {
       const park = document.createElement('div'); // 独立归位位（不挂 body——关闭后节点离树，零裸 DOM 残留；同下行正解）
@@ -201,12 +222,16 @@ export function openDocChat(opts) {
     }
     return ctrl;
   }
-  let sessionId = SESSIONS.get(o.refKey || '') || '';
+  let sending = false;
+  let pending = null;
+  let restoring = lookup || !!sessionId;
+  let readOnlyHistory = restoring;
+  let baselineSeq = 0;
+  const commands = [];
   let running = false;
   let current = String(o.current || '');
   let stagedSeq = 0; // #12 已落草稿的助手回复 seq（同一回复不重复落）
   const state = {
-    manualDoc: o.draftDoc && o.applyModified ? current : null,
     rows: [], refLine: o.refLine || '', note: '', placeholder: o.placeholder || '',
     samples: Array.isArray(o.samples) ? o.samples : [],
   };
@@ -236,40 +261,111 @@ export function openDocChat(opts) {
     try {
       modified = lastAssistant ? String((o.extractApply || extractYamlBlock)(lastAssistant.text) || '') : '';
     } catch { modified = ''; }
-    const has = !!modified && modified !== current;
+    const has = !!modified && modified !== current && (!baselineSeq || lastAssistant.seq > baselineSeq);
     preview.disabled = !has;
     preview.title = has ? tr('查看修改预览并挑选是否 Apply') : tr('还没有可对比的修改');
   };
 
+  // Reuse the DOM for unchanged messages. A poll can append a turn, slide
+  // the transcript window or update a reply in place while a reader is scrolling.
   const paintRows = () => {
     const box = node.querySelector('[data-dc-transcript]');
-    if (box) box.innerHTML = transcriptHtml(state);
-    box && (box.scrollTop = box.scrollHeight);
-    updatePreviewState();
+    const rows = state.rows.slice();
+    for (const command of commands) {
+      const index = rows.findIndex((r) => r.seq > command.after);
+      rows.splice(index < 0 ? rows.length : index, 0, command);
+    }
+    if (pending) rows.push(pending);
+    if (!box || !rows.length) return;
+    const follow = box.scrollHeight - box.clientHeight - box.scrollTop <= 24;
+    const existing = new Map(Array.from(box.children, (el) => [el.dataset.row, el]));
+    const keep = new Set();
+    rows.forEach((row, i) => {
+      const id = row.kind + ':' + (row.seq ?? i);
+      let el = existing.get(id);
+      const old = el?.dcRow;
+      if (!old || old.text !== row.text || old.reasoning !== row.reasoning ||
+          old.tail?.word !== row.tail?.word || old.tail?.cls !== row.tail?.cls) {
+        const wrapper = document.createElement('div');
+        wrapper.innerHTML = rowsHtmlOf([row]);
+        const fresh = wrapper.firstElementChild;
+        if (!fresh) return;
+        fresh.dataset.row = id;
+        fresh.dcRow = row;
+        if (el) {
+          for (const selector of [':scope > details', '.dc-text details']) {
+            if (el.querySelector(selector)?.open) fresh.querySelector(selector)?.setAttribute('open', '');
+          }
+          el.replaceWith(fresh);
+        }
+        el = fresh;
+      }
+      keep.add(el);
+      if (box.children[i] !== el) box.insertBefore(el, box.children[i] || null);
+    });
+    for (const el of existing.values()) if (!keep.has(el)) el.remove();
+    if (follow && !box.querySelector('details[open]')) box.scrollTop = box.scrollHeight;
   };
 
+  const updateActions = () => {
+    node.querySelector('[data-dc-send]').disabled = running || sending || restoring || !!pending;
+    node.querySelector('[data-dc-stop]').hidden = !running || typeof f.stop !== 'function';
+  };
   const refresh = async () => {
     if (!sessionId) return;
-    const r = await f.transcript(sessionId, 40);
-    if (r.status !== 200 || !Array.isArray(r.data && r.data.events)) return;
-    state.rows = transcriptRows(r.data.events);
-    paintRows();
+    const stamp = ++generation;
+    const incremental = o.draftDoc && cursor && typeof f.transcriptSince === 'function';
+    const r = incremental ? await f.transcriptSince(sessionId, cursor) : await f.transcript(sessionId, 40);
+    if (stamp !== generation || !node.isConnected) return;
+    if (r.status === 404 || r.status === 403) {
+      SESSIONS.delete(key);
+      sessionId = '';
+      cursor = 0;
+      restoring = running = false;
+      updateActions();
+      return;
+    }
+    if (r.status !== 200 || !Array.isArray(r.data?.events)) {
+      if (incremental) cursor = 0;
+      return;
+    }
+    const append = incremental && r.data.transcriptSince === cursor;
+    const rows = transcriptRows(r.data.events);
+    cursor = Number(r.data.sessionSeq ?? r.data.events.at(-1)?.seq) || 0;
+    if (append) state.rows.push(...rows);
+    else state.rows = rows;
+    if (!append && o.draftDoc) {
+      const first = state.rows.find((row) => row.kind === 'user');
+      if (first) first.text = legacyIntent(first.text, o.draftDoc);
+    }
+    if (readOnlyHistory) {
+      readOnlyHistory = restoring = false;
+      // Opening an existing transcript is a read, not a new draft write.
+      stagedSeq = Number(state.rows.findLast((row) => row.kind === 'assistant')?.seq) || 0;
+      if (previousBase !== baseSha) baselineSeq = stagedSeq;
+    }
+    if (pending && state.rows.some((row) => row.kind === 'user' && row.seq > pending.after)) pending = null;
+    if (!append || rows.length) {
+      paintRows();
+      updatePreviewState();
+      void stageDraft().catch(() => {});
+    }
+    updateActions();
     const st = await f.state(sessionId);
-    running = !!(st.status === 200 && st.data && st.data.running === true);
-    const send = node.querySelector('[data-dc-send]');
-    const stop = node.querySelector('[data-dc-stop]');
-    if (send) send.disabled = running;
-    if (stop) stop.hidden = !running;
-    updatePreviewState();
-    void stageDraft().catch(() => {}); // #12 新助手全文 → 自动落草稿（失败显式报错）
+    if (stamp !== generation || !node.isConnected) return;
+    running = st.status === 200 && st.data?.running === true;
+    const msg = node.querySelector('[data-dc-msg]');
+    if (!running && !sending && msg.textContent === tr('正在生成修改…')) msg.textContent = '';
+    updateActions();
   };
 
   const ensureSession = async () => {
     if (sessionId) return sessionId;
+    readOnlyHistory = false;
     const r = await f.create();
     if (r.status === 200 && r.data && r.data.sessionId) {
       sessionId = String(r.data.sessionId);
-      SESSIONS.set(o.refKey || '', sessionId);
+      if (!lookup && key) SESSIONS.set(key, sessionId);
       return sessionId;
     }
     throw new Error(tr('新会话失败（') + String(r.status) + tr('）'));
@@ -280,25 +376,61 @@ export function openDocChat(opts) {
     const intent = String((ta && ta.value) || '').trim();
     const msg = node.querySelector('[data-dc-msg]');
     if (!intent) { if (msg) msg.textContent = tr('请先写修改意图'); return; }
-    if (running) { if (msg) msg.textContent = tr('上一轮仍在运行——可点停止'); return; }
+    if (running || sending || restoring || pending) return;
+    const after = state.rows.at(-1)?.seq || 0;
+    if (o.draftDoc && isApplyCommand(intent) && !node.querySelector('[data-dc-preview]').disabled) {
+      commands.push({ kind: 'user', text: intent, seq: 'apply-' + commands.length, after });
+      ta.value = '';
+      paintRows();
+      showDiff();
+      node.querySelector('[data-dc-apply]:not(:disabled)')?.click();
+      return;
+    }
+    sending = true;
+    updateActions();
+    ta.value = '';
+    pending = { kind: 'user', text: intent, seq: 'sending', after };
+    paintRows();
+    msg.textContent = tr('正在生成修改…');
     try {
-      if(o.draftDoc && isApplyCommand(intent) && !node.querySelector('[data-dc-preview]').disabled){
-        ta.value='';showDiff();node.querySelector('[data-dc-apply]:not(:disabled)')?.click();return;
-      }
       const sid = await ensureSession();
-      const first = !state.rows.length;
-      const text = first ? (o.buildPrompt || buildEditPrompt)(o.ref, current, intent) : intent;
-      const r = await f.send(sid, text, 'queue');
-      if (r.status !== 200) { if (msg) msg.textContent = tr('发送失败：') + String((r.data && r.data.error) || r.status); return; }
-      if (ta) ta.value = '';
+      let r;
+      if (o.draftDoc) {
+        const previous = state.rows.findLast((row) => row.kind === 'assistant' && row.seq > baselineSeq);
+        const content = (previous && extractDocBlock(previous.text)) || current;
+        r = await f.reviseDocument(sid, { ...o.draftDoc, text: intent, content, ...(baseSha ? { baseSha } : {}) });
+      } else {
+        const text = !state.rows.length ? (o.buildPrompt || buildEditPrompt)(o.ref, current, intent) : intent;
+        r = await f.send(sid, text, 'queue');
+      }
+      if (r.status !== 200 && r.status !== 202) throw new Error(tr('发送失败：') + String(r.data?.error || r.status));
+      if (msg.textContent === tr('正在生成修改…') && !r.data?.pending) msg.textContent = '';
       await refresh();
-    } catch (e) { if (msg) msg.textContent = String((e && e.message) || e); }
+    } catch (e) {
+      msg.textContent = String(e?.message || e);
+      if (pending) {
+        if (!ta.value) ta.value = intent;
+        pending = null;
+        node.querySelector('[data-row="user:sending"]')?.remove();
+      }
+    } finally {
+      sending = false;
+      updateActions();
+    }
   };
 
   /** #12 助手出稿必落草稿（失败显式报错，不再静默）：
    * 通路=POST /v1/sessions/{id}/doc-edits（后端代落 Draft）→ 人审 Apply 走 fromDraft。
    * 会话面缺席/旧后端（404/405/503）回退 POST /v1/design-docs/draft；两路都失败=toast+行内报错。 */
-  const stageDraft = async (manual) => {
+  let staging;
+  const stageDraft = (manual, panel = node) => {
+    if (staging && manual === undefined) return staging.then((result) => result === 'error' ? result : stageDraft());
+    const job = saveDraft(manual, panel);
+    if (manual !== undefined) return job;
+    staging = job.finally(() => { staging = null; });
+    return staging;
+  };
+  const saveDraft = async (manual, panel) => {
     const draftDoc = o.draftDoc && typeof o.draftDoc === 'object' ? o.draftDoc : null;
     if (!draftDoc) return 'absent';
     const lastAssistant = [...state.rows].reverse().find((r) => r.kind === 'assistant' && r.text);
@@ -312,15 +444,17 @@ export function openDocChat(opts) {
     if (!body) return 'skip';
     const api = (o.ctx && o.ctx.api) || null;
     if (!api || typeof api.request !== 'function') return 'absent';
-    const msg = node.querySelector('[data-dc-msg]');
+    const msg = panel.querySelector('[data-dc-msg]');
+    const sid = manual === undefined ? sessionId : '';
+    if (!sid) body.summary = tr('手动修改') + ' · ' + body.repo + '/' + body.path;
     let r = null;
-    if (sessionId) {
-      try { r = await api.request('v1/sessions/' + encodeURIComponent(sessionId) + '/doc-edits', { method: 'POST', body }); }
+    if (sid) {
+      try { r = await api.request('v1/sessions/' + encodeURIComponent(sid) + '/doc-edits', { method: 'POST', body }); }
       catch { r = { ok: false, status: 0 }; }
     }
     if (!r || !r.ok) {
       const status = r ? Number(r.status) || 0 : 0;
-      if (sessionId && ![404, 405, 503].includes(status)) {
+      if (sid && ![404, 405, 503].includes(status)) {
         if (manual === undefined) stagedSeq = Number(lastAssistant.seq) || 0; // 同回复不无限重试
         const word = tr('落草稿失败：') + String((r && r.error) || status || tr('网络')) ;
         if (msg) msg.textContent = word;
@@ -331,7 +465,7 @@ export function openDocChat(opts) {
       try {
         r = await api.request('v1/design-docs/draft', { method: 'POST', body: {
           repo: body.repo, path: body.path, content: body.content,
-          fieldManager: 'console:doc-chat', sessionId, reasonRef: 'doc-chat:' + body.repo + '/' + body.path,
+          fieldManager: sid ? 'console:doc-chat' : 'console:editor', sessionId: sid, reasonRef: 'doc-chat:' + body.repo + '/' + body.path,
           summary: body.summary,
         } });
       } catch { r = { ok: false, status: 0 }; }
@@ -348,12 +482,12 @@ export function openDocChat(opts) {
     return 'ok';
   };
 
-  const showDiff = (manual) => {
+  const showDiff = (manual, panel = node) => {
     const lastAssistant = [...state.rows].reverse().find((r) => r.kind === 'assistant' && r.text);
     let modified = '';
     try { modified = (o.extractApply || extractYamlBlock)(lastAssistant ? lastAssistant.text : '') || ''; } catch { modified = ''; }
     if (typeof manual === 'string') modified = manual;
-    const diffBox = node.querySelector('[data-dc-diff]');
+    const diffBox = panel.querySelector('[data-dc-diff]');
     if (!modified) {
       const defaultHint = o.extractApply
         ? tr('最近回复未含可提取的完整代码块——请让助手给出修改后的完整全文。')
@@ -374,12 +508,13 @@ export function openDocChat(opts) {
     diffBox.querySelector('[data-dc-apply]').addEventListener('click', async (event) => {
       const button=event.currentTarget;
       button.disabled=true;
-      const msg = node.querySelector('[data-dc-msg]');
+      const msg = panel.querySelector('[data-dc-msg]');
       if (msg) msg.textContent = tr('正在 Apply…');
       try {
         // #12 设计文档面：apply 前确保草稿已落（doc-edits 通路）——fromDraft apply 以草稿缓存为准。
         if (typeof manual === 'string') {
-          if (await stageDraft(modified) !== 'ok') return;
+          if (staging) await staging;
+          if (await stageDraft(modified, panel) !== 'ok') return;
         } else {
           const staged = await stageDraft();
           if (staged === 'error') return;
@@ -388,10 +523,11 @@ export function openDocChat(opts) {
         // 写面 /v1/design-docs/apply——SystemChannel 由后端 apply 管线必发）。两屏同一 diff→人审→Apply 语言。
         let r;
         if (typeof o.applyModified === 'function') {
-          const state = o.draftDoc && sessionId && f?.state ? await f.state(sessionId).catch(()=>null) : null;
+          const sid = typeof manual === 'string' ? '' : sessionId;
+          const state = o.draftDoc && sid && f?.state ? await f.state(sid).catch(()=>null) : null;
           const confirmation=o.draftDoc?await approveDesign(o.ctx,[{path:o.draftDoc.repo+'/'+o.draftDoc.path,old:current,next:modified}],state?.data?.policy):{};
           if(!confirmation){if(msg)msg.textContent=tr('草稿已保留');return;}
-          r = await o.applyModified(modified,{...confirmation,sessionId});
+          r = await o.applyModified(modified, { ...confirmation, sessionId: sid });
         } else {
           const face = await o.ctx.api.object(o.ref.kind, o.ref.scope, o.ref.name);
           const rv = (face.ok && face.data && face.data.resourceVersion != null) ? Number(face.data.resourceVersion) : (o.ref.rv || 0);
@@ -406,8 +542,8 @@ export function openDocChat(opts) {
           });
         }
         if (r && r.ok) {
-          const source = node.querySelector('[data-dc-source]');
-          if (source && (source.value === current || source.value === modified)) source.value = modified;
+          baselineSeq = state.rows.at(-1)?.seq || 0;
+          if (r.data?.sha) baseSha = r.data.sha;
           current = modified;
           diffBox.innerHTML = '';
           updatePreviewState();
@@ -433,23 +569,34 @@ export function openDocChat(opts) {
   node.querySelector('[data-dc-text]').addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229) { ev.preventDefault(); send(); }
   });
-  const source = node.querySelector('[data-dc-source]');
-  if (source) {
-    source.addEventListener('input', () => { node.querySelector('[data-dc-diff]').innerHTML = ''; });
-    node.querySelector('[data-dc-compare-source]').addEventListener('click', () => {
-      if (running || !source.value.trim()) {
-        node.querySelector('[data-dc-msg]').textContent = tr(running ? '请等待当前回复结束' : '文档正文不能为空');
-        return;
-      }
-      showDiff(source.value);
-    });
-  }
+  ctrl.previewManual = (text, panel) => {
+    if (running || sending || !text.trim()) {
+      panel.querySelector('[data-dc-msg]').textContent = tr(running || sending ? '请等待当前回复结束' : '文档正文不能为空');
+      return;
+    }
+    panel.querySelector('[data-dc-msg]').textContent = '';
+    showDiff(text, panel);
+  };
+  updateActions();
   node.querySelector('[data-dc-preview]').addEventListener('click', () => showDiff());
 
   timer = setInterval(() => {
     if (!node.isConnected) { stop(); return; } // 已切屏=停轮询（中栏 DOM 由新屏接管）
-    refresh().catch(() => {});
+    if (polling || !sessionId) return;
+    polling = true;
+    refresh().catch(() => {}).finally(() => { polling = false; });
   }, 1800);
-  refresh().catch(() => {});
+  if (lookup) {
+    f.documentSession(o.draftDoc).then((result) => {
+      if (result.status === 200 && result.data?.sessionId) {
+        sessionId = result.data.sessionId;
+        previousBase = result.data.baseSha || '';
+        return refresh();
+      }
+    }).catch(() => {}).finally(() => {
+      restoring = false;
+      updateActions();
+    });
+  } else refresh().catch(() => {});
   return ctrl;
 }

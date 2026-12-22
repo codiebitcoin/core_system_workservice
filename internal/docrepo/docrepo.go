@@ -403,7 +403,7 @@ func (s *Set) ReadVersion(repoName, path, prefix string) (*Doc, error) {
 	if doc, err := s.read(r, path); err == nil && strings.HasPrefix(doc.Sha, prefix) {
 		return doc, nil
 	}
-	history, err := r0git(r.Root, "rev-list", "--objects", "HEAD", "--", path)
+	history, err := r0git(r.Root, "--literal-pathspecs", "rev-list", "--objects", "HEAD", "--", path)
 	if err != nil {
 		return nil, fmt.Errorf("%w: 读取设计文档历史失败 %s/%s", ErrGit, repoName, path)
 	}

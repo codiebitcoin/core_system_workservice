@@ -88,6 +88,8 @@ export function coreFaces() {
     send: (sid, text) => request('/v1/chat/sessions/' + enc(String(sid || '')) + '/messages', 'POST', { text: String(text || '') }),
     sendInteractive: (sid, text) => request('/v1/chat/sessions/' + enc(String(sid || '')) + '/messages?async=1', 'POST', { text: String(text || '') }),
     suggestDocument,
+    documentSession: ({ repo, path }) => request('/v1/chat/document-session?repo=' + enc(repo) + '&path=' + enc(path)),
+    reviseDocument: (sid, body) => request('/v1/chat/sessions/' + enc(String(sid || '')) + '/document-revisions', 'POST', body),
     sendFiles: (sid, text, files, requestId) => {
       const form = new FormData();
       form.set('text', String(text || ''));

@@ -1,10 +1,153 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { panelHtml } from '../src/screens/doc-chat.js'
-test('the explicit design document preview escapes source text and does not enable ordinary chat Apply', () => {
-  assert.doesNotMatch(panelHtml({}), /data-dc-source/)
-  const s = panelHtml({manualDoc: 'sample</textarea><script>bad</script>'})
-  assert.match(s, /data-dc-compare-source/)
-  assert.match(s, /data-dc-preview disabled/)
-  assert.doesNotMatch(s, /<script>bad/)
+import { consoleDom, modalShown } from './helpers/console-dom.mjs'
+import { render } from '../src/screens/designdoc-edit.js'
+import { extractDocBlock, openDocChat, transcriptRows } from '../src/screens/doc-chat.js'
+import { openDocumentHistory } from '../src/render/document-history.js'
+
+const flush = () => new Promise((resolve) => setImmediate(resolve))
+const assistant = (seq, text) => ({ seq, type: 'assistant/message', data: { content: [{ type: 'text', text }] } })
+const user = (seq, text) => ({ seq, type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text }] } })
+
+test('manual editing and preview stay inside the original document pane', async (t) => {
+  const { app } = consoleDom(t)
+  t.mock.method(globalThis, 'setInterval', () => 0)
+  const content = '# 旧标题\nsample</textarea><script>bad</script>'
+  const params = { repo: 'test', path: 'example.md' }
+  render(app, { params, api: { designDoc: async () => ({ ok: true, data: { ...params, content, sha: 'abcd' } }) } })
+  await flush()
+  const left = app.querySelector('.ddedit-left')
+  const chat = app.querySelector('.ddedit-mid')
+  const source = left.querySelector('[data-dc-source]')
+  const button = left.querySelector('[data-dde-edit]')
+  assert.equal(chat.querySelector('[data-dc-source]'), null)
+  assert.ok(left.querySelector('[data-dde-history]'))
+  assert.equal(source.value, content)
+  assert.equal(left.querySelector('script'), null)
+  button.click()
+  source.value = '# 新标题'
+  left.querySelector('[data-dc-compare-source]').click()
+  assert.match(left.querySelector('.diff').textContent, /新标题/)
+  assert.equal(chat.querySelector('.diff'), null)
+  assert.ok(chat.querySelector('[data-dc-preview]').disabled)
+  button.click()
+  button.click()
+  assert.equal(source.value, '# 新标题')
+  source.dispatchEvent(new Event('input'))
+  assert.equal(left.querySelector('[data-dc-apply]'), null)
+})
+
+test('editor renders the intent immediately, preserves expanded messages across polling and uses the last draft on follow-up', async (t) => {
+  const { app, window } = consoleDom(t)
+  const events = []
+  const calls = []
+  let poll, release, stages = 0
+  const pause = new Promise((resolve) => { release = resolve })
+  t.mock.method(globalThis, 'setInterval', (callback) => { poll = callback; return 0 })
+  const doc = { repo: 'docs', path: 'a/b.md' }
+  const body = '# 草稿\n' + '长文'.repeat(420) + '\n```go\nexample\n```'
+  const reply = '已修改。\n````md\n' + body + '\n````'
+  window.__CC = { chatFaces: {
+    create: async () => ({ status: 200, data: { sessionId: 's' } }),
+    send: () => assert.fail('should never use ordinary chat'),
+    reviseDocument: async (id, input) => {
+      calls.push(input)
+      await pause
+      events.push(user(events.length + 1, input.text), assistant(events.length + 2, reply))
+      return { status: 200 }
+    },
+    transcript: async () => ({ status: 200, data: { events } }),
+    state: async () => ({ status: 200, data: { running: false } }),
+  } }
+  const opts = { mount: app, draftDoc: doc, refKey: 'doc-history-test', current: '# 原文', extractApply: extractDocBlock,
+    ctx: { api: { request: async (route) => { assert.equal(route, 'v1/sessions/s/doc-edits'); stages++; return {ok:true} } } } }
+  const controller = openDocChat(opts)
+  const send = (text) => {
+    app.querySelector('[data-dc-text]').value = text
+    app.querySelector('[data-dc-send]').click()
+  }
+  send('我的一句话')
+  assert.equal(app.querySelector('.dc-user').textContent, '我的一句话')
+  assert.ok(app.querySelector('[data-dc-send]').disabled)
+  await flush()
+  assert.deepEqual(calls[0], { ...doc, text: '我的一句话', content: '# 原文' })
+  release()
+  await flush()
+  assert.equal(app.querySelectorAll('.dc-user').length, 1)
+  const details = app.querySelector('.dc-text details')
+  details.open = true
+  const box = app.querySelector('.dc-transcript')
+  box.scrollTop = 88
+  poll()
+  await flush()
+  events.push({seq:3,type:'turn/end',data:{reason:'completed'}})
+  poll()
+  await flush()
+  assert.equal(app.querySelector('.dc-text details'), details)
+  assert.ok(details.open)
+  assert.equal(box.scrollTop,88)
+  assert.equal(stages,1)
+  send('再改')
+  await flush()
+  assert.equal(calls[1].content,body)
+  assert.ok(details.open)
+  assert.equal(app.querySelectorAll('.dc-user').length,2)
+  controller.stop()
+  const reopened = openDocChat(opts) // mounting again reads the same conversation
+  await flush()
+  assert.equal(app.querySelectorAll('.dc-user').length,2)
+  assert.equal(stages,2)
+  reopened.stop()
+})
+
+test('nested user messages are visible and non-user sources stay hidden', () => {
+  assert.deepEqual(transcriptRows([
+    {seq: 1, type:'user/message',data:{message:{text:'原话'}}},
+    {seq: 2, type:'user/message',data:{source:{kind:'system'},text:'指令'}}
+  ]),[{kind:'user',seq:1,text:'原话'}])
+})
+
+test('history viewer lists versions on the right, displays selected text and previous diff, and ignores a late selection', async (t) => {
+  const { app } = consoleDom(t)
+  let done
+  const wait = new Promise((resolve) => { done = resolve })
+  const versions = ['new','middle','first'].map((sha) => ({ sha, subject:sha, at:'2026-02-03T10:00:00Z' }))
+  const closed = openDocumentHistory({ title:'文档历史', loadPage: async () => ({ versions, hasMore:false }),
+    readText: async ({sha}) => sha === 'first' ? wait : '# ' + sha })
+  const modal = app.querySelector('.modal')
+  await modalShown(modal)
+  await flush()
+  assert.match(modal.querySelector('.diff-line.add').textContent,/new/)
+  assert.match(modal.querySelector('.diff-line.del').textContent,/middle/)
+  modal.querySelector('[data-history-index="1"]').click()
+  modal.querySelector('[data-history-index="0"]').click()
+  done('# first')
+  await flush()
+  assert.match(modal.querySelector('article').textContent,/new/)
+  modal.querySelector('[data-history-index="2"]').click()
+  await flush()
+  assert.match(modal.querySelector('article').textContent,/first/)
+  assert.match(modal.querySelector('.doc-history-view').textContent,/初始版本/)
+  modal.querySelector('[data-cc-modal-x]').click()
+  await closed
+})
+
+test('opening an older editor extracts the original user sentence without staging its saved reply', async (t) => {
+  const { app, window } = consoleDom(t)
+  t.mock.method(globalThis, 'setInterval', () => 0)
+  const doc = { repo:'design',path:'example.md' }
+  const prompt = '请修改设计文档 design/example.md（当前全文为权威源，全文如下）。修改意图：只改这一句\n\n```\n# 旧文档\n```\n输出要求'
+  const events = [user(1,prompt),assistant(2,'```md\n# 旧草稿\n```')]
+  window.__CC = { chatFaces: {
+    documentSession:async (d) => {assert.deepEqual(d, doc);return {status:200,data:{sessionId:'old'}}},
+    create:async () => assert.fail(), reviseDocument:async () => assert.fail(),
+    transcript:async (sid) => {assert.equal(sid,'old');return {status:200,data:{events}}},
+    state:async () => ({status:200,data:{running:false}})
+  }}
+  const ctrl = openDocChat({mount:app,draftDoc:doc,baseSha:'new',current:'# 新文档',extractApply:extractDocBlock,
+    ctx:{api:{request:async()=>assert.fail('must not re-stage')}}})
+  await flush()
+  assert.equal(app.querySelector('.dc-user').textContent,'只改这一句')
+  assert.equal(app.querySelector('[data-dc-preview]').disabled,true)
+  ctrl.stop()
 })

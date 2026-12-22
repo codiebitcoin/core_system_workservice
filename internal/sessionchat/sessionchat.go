@@ -188,6 +188,8 @@ func questionListOf(args map[string]any) []map[string]any {
 
 // Session 一个会话（id/title/时间/事件序列/目标对象/知识内核）。
 type Session struct {
+	EditorRef     string         `json:"editorRef,omitempty"`
+	EditorBase    string         `json:"editorBase,omitempty"`
 	changed       chan struct{}  // lazily allocated under Service.mu for transcript watchers
 	ChatSchemeRef string         `json:"chatSchemeRef,omitempty"`
 	AgentRef      string         `json:"agentRef,omitempty"`
@@ -653,6 +655,8 @@ func (s *Service) Register(mux *http.ServeMux) {
 
 	mux.HandleFunc("POST /v1/chat/sessions/{id}/messages", s.handleMessage)
 	mux.HandleFunc(suggestionRoute, s.handleMessage)
+	mux.HandleFunc("POST /v1/chat/sessions/{id}/document-revisions", s.handleDocumentRevision)
+	mux.HandleFunc("GET /v1/chat/document-session", s.handleDocumentSession)
 }
 
 // AnswerQuestion 由外部（如 /v1/agent-questions/{callId}/answer）直接回灌答案到 core 会话并触发续行。
