@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Window } from 'happy-dom';
 import { bindDesignFilters } from '../src/screens/design-filters.js';
-import { designCatalogueHtml } from '../src/screens/misc.js';
+import { designCatalogueHtml, render } from '../src/screens/misc.js';
+import { bindDesignNavigation, designFilters, designListRoute, designOrigin,
+  rememberDesignPage, saveDesignFilters, withDesignOrigin } from '../src/screens/design-navigation.js';
+import { listStateOf } from '../src/core/paged-list.js';
 
 test('design catalogue shows the document title, summary, declared tag and independent filters', () => {
   const html = designCatalogueHtml({
@@ -74,5 +77,136 @@ test('a stale facet can be cleared, labels are escaped, Escape and outside focus
   assert.equal(calls.length, 0);
   box.querySelector('a[data-value=""]').click();
   assert.deepEqual(calls, ['designdoc?scope=global']);
-  assert.equal(root.querySelector('.dd-reset').getAttribute('href'), '#/designdoc');
+  assert.equal(root.querySelector('.dd-reset').getAttribute('href'), '#/designdoc?all=1');
+});
+
+const file = (repo, path = 'same/goal.md') => ({ repo, path });
+
+test('the catalogue remembers applied filters per user, with explicit URLs and clear taking priority', t => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const storage = new Map();
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true, value: {
+      getItem: k => storage.get(k) || null, setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k),
+    },
+  });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+    else delete globalThis.localStorage;
+  });
+  const criteria = { q: '目标', scope: 'global', system: 'demo', tag: 'beta', cursor: 'p2' };
+  saveDesignFilters(criteria);
+  assert.deepEqual(designFilters({}), criteria);
+  assert.equal(designFilters({ tag: 'release' }).q, '');
+  assert.equal(designOrigin({ section: 'anchor' }), null);
+  storage.set('cc.subject', JSON.stringify({ user: 'another' }));
+  assert.equal(designFilters({}).tag, '');
+  storage.delete('cc.subject');
+  const reset = listStateOf(designListRoute({ tag: '' }));
+  assert.equal(designFilters(reset).tag, '');
+  saveDesignFilters(designFilters(reset));
+  assert.equal(designFilters({}).tag, '');
+  assert.equal(storage.size, 0);
+});
+
+function reader(t, api) {
+  const win = new Window();
+  const nav = win.document.body.appendChild(win.document.createElement('nav'));
+  const routes = [];
+  const ctrl = new win.AbortController();
+  t.after(() => { ctrl.abort(); win.close(); });
+  return { nav, routes, ctrl, ctx: { api, signal: ctrl.signal, go: route => routes.push(route) } };
+}
+
+test('page order uses repo plus path, even for duplicates, and switches pages with the original filters', async t => {
+  const filters = designFilters({ tag: 'test-A', scope: 'systems/a', q: 'a & b' });
+  const data = { items: [file('x'), file('y')], count: 3, hasMore: true, nextCursor: 'p2' };
+  rememberDesignPage(filters, data);
+  const calls = [];
+  const { nav, routes, ctx } = reader(t, { request: async url => {
+    calls.push(url);
+    return { ok: true, data: { docs: [file('z')], count: 3 } };
+  } });
+  await bindDesignNavigation(nav, ctx, filters, file('y'));
+  assert.match(nav.textContent, /2 \/ 3/);
+  const before = nav.querySelector('a').getAttribute('href');
+  assert.match(before, /designdoc\/x\/same%2Fgoal.md/);
+  assert.deepEqual(designOrigin(listStateOf(before)), filters);
+  assert.equal(calls.length, 0);
+  nav.querySelector('button').click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls.length, 1);
+  assert.match(calls[0], /cursor=p2/);
+  assert.doesNotMatch(calls[0], /from=/);
+  const next = { ...filters, cursor: 'p2' };
+  assert.equal(routes[0], withDesignOrigin('designdoc/z/same%2Fgoal.md', next));
+  await bindDesignNavigation(nav, ctx, next, file('z'));
+  assert.match(nav.textContent, /3 \/ 3/);
+  assert.equal(nav.querySelector('[data-dd-step="1"]').disabled, true);
+  nav.querySelector('[data-dd-step="-1"]').click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(routes[1], withDesignOrigin('designdoc/y/same%2Fgoal.md', filters));
+  assert.equal(calls.length, 1);
+});
+
+test('opening a deep link reconstructs the current page and finds its predecessor only on request', async t => {
+  const filters = designOrigin({ cursor: 'p3', tag: 'test-B' });
+  const cursors = [];
+  const { nav, routes, ctx } = reader(t, { request: async url => {
+    const cursor = listStateOf(url).cursor || '';
+    cursors.push(cursor);
+    return { ok: true, data: {
+      items: [file('repo', cursor + '/first'), file('repo', cursor + '/last')],
+      hasMore: cursor !== 'p3', nextCursor: cursor === 'p2' ? 'p3' : 'p2',
+    } };
+  } });
+  await bindDesignNavigation(nav, ctx, filters, file('repo', 'p3/first'));
+  assert.match(nav.textContent, /本页 1 \/ 2/);
+  assert.deepEqual(cursors, ['p3']);
+  nav.querySelector('button').click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(cursors, ['p3', '', 'p2']);
+  assert.equal(routes[0], 'designdoc/repo/p2%2Flast?cursor=p2&tag=test-B&from=catalog');
+});
+
+test('standalone and single document views avoid unrelated neighbours and stale reads', async t => {
+  const { nav, ctx, ctrl } = reader(t, { request: async () => {
+    ctrl.abort();
+    return { ok: true, data: { items: [file('a'), file('b')] } };
+  } });
+  const filters = designFilters({ tag: 'test-C' });
+  rememberDesignPage(filters, { docs: [file('one')] });
+  await bindDesignNavigation(nav, ctx, filters, file('one'));
+  assert.equal(nav.childElementCount, 0);
+  await bindDesignNavigation(nav, ctx, { tag: 'unknown' }, file('a'));
+  assert.equal(nav.childElementCount, 0);
+});
+
+test('an expired saved position retries the first page once without losing the filters', async t => {
+  const win = new Window({ url: 'http://localhost/#/designdoc' });
+  const ctrl = new win.AbortController();
+  const store = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: win.localStorage });
+  t.after(() => {
+    ctrl.abort();
+    if (store) Object.defineProperty(globalThis, 'localStorage', store);
+    else delete globalThis.localStorage;
+    win.close();
+  });
+  saveDesignFilters({ tag: 'beta', cursor: 'expired' });
+  const reads = [];
+  render(win.document.body, { route: 'designdoc', signal: ctrl.signal, api: {
+    request: async url => {
+      reads.push(listStateOf(url));
+      return reads.length === 1 ? { ok: false, status: 400 } : { ok: true, data: { items: [file('docs')] } };
+    },
+  } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(reads.map(row => [row.cursor || '', row.tag]), [['expired', 'beta'], ['', 'beta']]);
+  assert.equal(designFilters({}).cursor, '');
+  assert.equal(designFilters({}).tag, 'beta');
+  const list = new Window();
+  list.document.body.innerHTML = designCatalogueHtml({ items: [file('docs')] }, { cursor: 'p2' });
+  assert.equal(list.document.querySelector('[data-list-previous]').getAttribute('href'), '#/designdoc?all=1');
+  list.close();
 });

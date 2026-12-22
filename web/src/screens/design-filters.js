@@ -1,6 +1,6 @@
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
-import { listRoute } from '../core/paged-list.js';
+import { designListRoute } from './design-navigation.js';
 
 export function designScopeLabel(scope) {
   if (scope === 'global') return tr('全局');
@@ -15,7 +15,7 @@ function picker(key, label, searchLabel, counts, filters) {
     counts[b] - counts[a] || name(a).localeCompare(name(b)));
   if (selected && !values.includes(selected)) values.unshift(selected);
   const option = (value) => {
-    const route = listRoute('designdoc', { ...filters, [key]: value, cursor: '' });
+    const route = designListRoute({ ...filters, [key]: value, cursor: '' });
     return `<a data-value="${esc(value)}" href="#/${esc(route)}"${value === selected ? ' aria-current="page"' : ''}>
       <span>${esc(value ? name(value) : tr('全部'))}</span>${value ? `<small>${Number(counts?.[value]) || 0}</small>` : ''}
     </a>`;
@@ -49,7 +49,7 @@ export function designFiltersHtml(data, filters) {
 export function bindDesignFilters(root, ctx, filters) {
   const form = root.querySelector('[data-dd-search]');
   const query = () => form.querySelector('[name=q]').value.trim();
-  const go = (change = {}) => ctx.go(listRoute('designdoc', { ...filters, q: query(), ...change, cursor: '' }));
+  const go = (change = {}) => ctx.go(designListRoute({ ...filters, q: query(), ...change, cursor: '' }));
   form.addEventListener('submit', (event) => { event.preventDefault(); go(); });
 
   const pickers = root.querySelectorAll('[data-dd-axis]');

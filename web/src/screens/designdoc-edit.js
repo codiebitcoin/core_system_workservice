@@ -15,6 +15,7 @@ import { frontmatterTags } from './tags.js';
 import { openDocChat, buildDocEditPrompt, extractDocBlock } from './doc-chat.js';
 import { heatLevelOf } from './docs-pane.js';
 import { t as tr } from '../core/i18n.js';
+import { withDesignOrigin } from './design-navigation.js';
 
 const view = { focus: '' }; // left | chat | ''（视图态，非业务状态）
 const FOCUS_KEY = 'ddedit-focus';
@@ -148,7 +149,7 @@ function expandTitle(side, on) {
 
 /** 整屏骨架（纯函数）。 */
 export function shellHtml(repo, path, focus) {
-  const back = 'designdoc/' + encodeURIComponent(repo) + '/' + encodeURIComponent(path);
+  const back = withDesignOrigin('designdoc/' + encodeURIComponent(repo) + '/' + encodeURIComponent(path));
   const btn = (side) => {
     const on = focus === side;
     const tip = expandTitle(side, on);
@@ -263,7 +264,7 @@ export function render(el, ctx) {
     }
     const data = (r && r.data && typeof r.data === 'object') ? r.data : {};
     if (data.readOnly) {
-      ctx.go('designdoc/' + encodeURIComponent(data.repo || repo) + '/' + encodeURIComponent(path));
+      ctx.go(withDesignOrigin('designdoc/' + encodeURIComponent(data.repo || repo) + '/' + encodeURIComponent(path)));
       return;
     }
     let content = String(data.content != null ? data.content : '');

@@ -13,8 +13,10 @@ import { humanWord } from '../core/human-words.js';
 import { landingAnchorOf } from '../core/trace.js';
 import { seedSharedScope, setSharedScope, SCOPE_ALL } from '../core/scope-state.js';
 import { tagHeatOf } from './docs-pane.js';
-import { listPagerHtml, listQuery, listRoute, listStateOf } from '../core/paged-list.js';
+import { listPagerHtml, listRoute } from '../core/paged-list.js';
 import { bindDesignFilters, designFiltersHtml, designScopeLabel } from './design-filters.js';
+import { designFilters, designListRoute, designOrigin, withDesignOrigin, designDocRoute,
+  designCatalogueQuery, saveDesignFilters, rememberDesignPage, bindDesignNavigation } from './design-navigation.js';
 import { bindDesignPreview, designPreviewHtml } from './design-preview.js';
 
 /* ---------- 视图态 ---------- */
@@ -374,7 +376,7 @@ export function designDocActionsHtml(sel) {
   /* #280：功能巡检写入入口（异常/优化/失效分 scope 核对）。 */
   return '<button type="button" class="btn btn-primary sm" data-dd-chatfix title="' +
     esc(tr('打开三栏修改页：左原文件 / 中对话 / 右元信息与相关性')) + '">' + esc(tr('修改文档')) + '</button> ' +
-    '<a class="btn btn-chip sm" href="#/designdoc-inspection/' + encodeURIComponent(sel.repo) + '/' + encodeURIComponent(sel.path) +
+    '<a class="btn btn-chip sm" href="#/' + esc(withDesignOrigin('designdoc-inspection/' + encodeURIComponent(sel.repo) + '/' + encodeURIComponent(sel.path))) +
     '" title="' + esc(tr('异常/优化/失效 分 scope 核对，结论以建议写入')) + '">' + esc(tr('功能巡检')) + '</a>';
 }
 
@@ -384,7 +386,7 @@ function bindDesignDocChat(el, ctx, sel) {
   const btn = el.querySelector('[data-dd-chatfix]');
   if (!btn || !sel || !sel.repo || !sel.path) return;
   btn.addEventListener('click', () => {
-    ctx.go('designdoc/' + encodeURIComponent(sel.repo) + '/' + encodeURIComponent(sel.path) + '/edit');
+    ctx.go(withDesignOrigin('designdoc/' + encodeURIComponent(sel.repo) + '/' + encodeURIComponent(sel.path) + '/edit'));
   });
 }
 
@@ -462,12 +464,8 @@ function designDocErrorHtml(title, result, action) {
   return emptyBox(title, reason, action) + detail;
 }
 
-function designDocRoute(file) {
-  return 'designdoc/' + [file.repo, file.path].map(encodeURIComponent).join('/');
-}
-
 export function designCatalogueHtml(data, filters) {
-  const tagRouteFor = (tag) => listRoute('designdoc', { ...filters, tag, cursor: '' });
+  const tagRouteFor = (tag) => designListRoute({ ...filters, tag, cursor: '' });
   const tags = new Map(Object.entries(data.tagCounts || {}));
   if (filters.tag && !tags.has(filters.tag)) tags.set(filters.tag, 0);
   const labelFor = (tag) => tag.includes(':') ? tag.slice(tag.indexOf(':') + 1) : tag;
@@ -480,7 +478,7 @@ export function designCatalogueHtml(data, filters) {
   const files = data.items || data.docs || [];
   const list = files.map((file) => {
     const title = file.title || file.path.split('/').at(-1).replace(/\.md$/i, '');
-    const ref = listRoute(designDocRoute(file), filters);
+    const ref = withDesignOrigin(designDocRoute(file), filters);
     const scope = designScopeLabel(file.scope);
     const meta = [...new Set([file.system, scope].filter(Boolean))].join(' · ');
     return '<li class="workspace-list-row" data-dd-file><div class="workspace-list-copy">' +
@@ -491,47 +489,64 @@ export function designCatalogueHtml(data, filters) {
         '<a class="chip mute tiny" title="' + esc(tag) + '" href="#/' + esc(tagRouteFor(tag)) + '">' + esc(labelFor(tag)) + '</a>').join('') +
         '</div>' : '') + '</li>';
   }).join('');
-  const reset = (filters.q || filters.scope || filters.system || filters.tag)
-    ? '<a class="dd-reset" href="#/designdoc">' + esc(tr('清除筛选')) + '</a>' : '';
+  const filtered = filters.q || filters.scope || filters.system || filters.tag;
+  const reset = filtered
+    ? '<a class="dd-reset" href="#/designdoc?all=1">' + esc(tr('清除筛选')) + '</a>' : '';
   return designFiltersHtml(data, filters) +
     '<div class="design-catalogue-grid">' + rail + '<section class="workspace-surface"><div class="workspace-section-heading"><h2>' + esc(tr('文档')) +
     '</h2><span class="small faint">' + esc(String(data.count ?? files.length)) + '</span>' + reset + '</div>' +
     (list ? '<ul class="workspace-list">' + list + '</ul>' : emptyBox(tr('没有匹配的设计文档'))) +
-    listPagerHtml('designdoc', filters, data) + '</section></div>';
+    listPagerHtml('designdoc', filtered ? filters : { ...filters, all: '1' }, data) + '</section></div>';
 }
 
 function designDocScreen(el, ctx) {
   const { repo, path } = ctx.params || {};
-  const { q = '', cursor = '', scope = '', system = '', tag = '' } = listStateOf();
-  const filters = { q, cursor, scope, system, tag };
   const signal = ctx.signal;
   if (repo && path) {
+    const origin = designOrigin();
+    const back = origin ? designListRoute(origin) : 'designdoc';
+    const source = origin && [origin.q && '“' + origin.q + '”', designScopeLabel(origin.scope), origin.system,
+      origin.tag && '#' + origin.tag].filter(Boolean).join(' · ');
     el.innerHTML = '<div class="view-inner workspace-page design-doc-reader"><div class="design-doc-toolbar">' +
-      '<a class="btn btn-ghost sm" href="#/' + esc(listRoute('designdoc', filters)) + '">' + esc(tr('← 设计文档')) +
+      '<a class="btn btn-ghost sm" href="#/' + esc(back) + '">' + esc(tr('← 设计文档')) +
       '</a><div data-dd-heading><h1>' + esc(path.split('/').at(-1).replace(/\.md$/i, '')) +
-      '</h1></div><span data-dd-actions></span></div>' +
-      '<div class="design-doc-ref small faint" data-dd-ref><code>' + esc(repo + '/' + path) + '</code></div>' +
+      '</h1></div>' +
+      (origin ? '<nav class="dd-neighbors" aria-label="' + esc(tr('文档导航')) + '"></nav>' : '') +
+      '<span data-dd-actions></span></div>' +
+      '<div class="design-doc-ref small faint" data-dd-ref><code>' + esc(repo + '/' + path) + '</code>' +
+      (source ? '<a class="dd-origin" href="#/' + esc(back) + '">' + esc(tr('来源') + ' · ' + source) + '</a>' : '') + '</div>' +
       '<section class="workspace-surface workspace-document" data-dd-body role="status">' + esc(tr('正在读取正文…')) + '</section></div>';
     void hydrateDesignDoc(el, ctx, repo, path);
+    if (origin) void bindDesignNavigation(el.querySelector('.dd-neighbors'), ctx, origin, { repo, path });
     return;
   }
+  const filters = designFilters();
   el.innerHTML = '<div class="view-inner workspace-page">' + workspaceHeading(tr('设计文档'),
     chipGo(tr('cored 内置文档'), designDocRoute({ repo: 'cored-builtin', path: 'README.md' }), 'mute')) +
     '<div data-dd-tree><p class="small faint" role="status">' + esc(tr('正在读取设计文档…')) + '</p></div></div>';
   const treeBox = el.querySelector('[data-dd-tree]');
-  const pathQuery = listQuery('v1/design-docs', { ...filters, view: 'catalog' });
   const showListError = (result) => {
     if (signal?.aborted || !treeBox?.isConnected) return;
     treeBox.innerHTML = designDocErrorHtml(tr('设计文档列表暂不可读'), result,
       '<button type="button" class="btn btn-chip sm" data-dd-list-retry>' + esc(tr('重试')) + '</button>');
     treeBox.querySelector('[data-dd-list-retry]')?.addEventListener('click', () => designDocScreen(el, ctx));
   };
-  ctx.api.request(pathQuery, { signal }).then((response) => {
+  const load = () => ctx.api.request(designCatalogueQuery(filters), { signal }).then((response) => {
     if (signal?.aborted || !treeBox?.isConnected) return;
+    // Catalogues can change between visits. Keep the criteria if the saved
+    // cursor expired or no longer has any results on its side of the boundary.
+    if (filters.cursor && (response?.status === 400 ||
+        (response?.ok && !(response.data?.items || response.data?.docs)?.length))) {
+      filters.cursor = '';
+      return load();
+    }
     if (!response?.ok) { showListError(response); return; }
+    saveDesignFilters(filters);
+    rememberDesignPage(filters, response.data || {});
     treeBox.innerHTML = designCatalogueHtml(response.data || {}, filters);
     bindDesignFilters(treeBox, ctx, filters);
-  }).catch(() => showListError(null));
+  });
+  load().catch(() => showListError(null));
 }
 
 /* ---------- 需求提案（#/proposals 与 #/prop/:name） ---------- */
