@@ -60,6 +60,7 @@ func (boot *coredStartup) configureRunOptions() {
 		diffAgentState = "on（ops_core_inner_agent：人审挂起即读稿+现值调 LLM 生成 DocumentDiff）"
 	}
 	runOpts := &workflow.RunOptions{
+		Scheme: sch,
 		ApprovalDefaults: func() workflow.ApprovalPolicy {
 			mode, risk, criteria := sch.ApprovalDefaults()
 			if mode == "auto" {

@@ -162,10 +162,13 @@ func RunGovernanceDefaults() RunGovernanceConfig {
 // 2026-12-17 用户令「没有 env 不读 env」：本域零 env 读点，env 形态作废）。
 func (s *Scheme) RunGovernance() RunGovernanceConfig {
 	c := RunGovernanceDefaults()
-	if s == nil || s.Spec.Runtime == nil {
+	if s == nil {
 		return c
 	}
+	// Replace publishes a new spec. Keep this read on one immutable runtime map.
+	s.mu.RLock()
 	rt, _ := s.Spec.Runtime["runGovernance"].(map[string]any)
+	s.mu.RUnlock()
 	if rt != nil {
 		if m, ok := rt["sweep"].(map[string]any); ok {
 			if v, ok := m["apply"]; ok {
