@@ -7,6 +7,7 @@
  * （baseSha 乐观锁 → diff → 人审 Apply），Apply 后左右两栏 HEAD 现读刷新。
  * 只读数据失败=诚实空态，不伪造相关性。 */
 import { esc, trunc } from '../core/format.js';
+import { bindDocumentSet, documentSetHtml } from './document-set.js';
 import { openDocumentHistory } from '../render/document-history.js';
 import { chip, chipGo, emptyBox, screenHead, involvedRoute, objRoute } from '../render/chips.js';
 import { bindDesignLinks } from '../render/design-links.js';
@@ -160,7 +161,7 @@ export function shellHtml(repo, path, focus) {
         '<div class="ddedit-actions">' +
         '<button type="button" class="btn btn-secondary sm" data-dde-edit disabled>' + esc(tr('手动修改')) + '</button>' +
         '<button type="button" class="btn btn-ghost sm" data-dde-history disabled>' + esc(tr('查看历史')) + '</button>' +
-        btn('left') + '</div></header>' +
+        btn('left') + '</div></header>' + documentSetHtml() +
         '<div class="ddedit-body ddedit-left-wrap"><div class="ddedit-left-scroll" data-dde-left>' +
           '<div class="small faint">' + esc(tr('正在读取原文…')) + '</div></div>' +
           '<div class="ddedit-manual" data-dde-manual hidden>' +
@@ -212,9 +213,10 @@ async function hydrateRelevance(el, ctx, path) {
   if (!box || !ctx.api || typeof ctx.api.contextFind !== 'function') return;
   const q = String(path || '').split('/').pop().replace(/\.md$/i, '');
   const stamp = typeof location !== 'undefined' ? location.hash : '';
+  box.dataset.path = path;
   try {
     const r = await ctx.api.contextFind(q, 6);
-    if (!box.isConnected || (typeof location !== 'undefined' ? location.hash : '') !== stamp) return;
+    if (!box.isConnected || box.dataset.path !== path || (typeof location !== 'undefined' ? location.hash : '') !== stamp) return;
     if (!r || !r.ok) {
       box.innerHTML = '<div class="small faint">' + esc(tr('相关性检索失败：')) +
         esc(String((r && r.error) || tr('读取无响应'))) + '</div>';
@@ -286,13 +288,13 @@ export function render(el, ctx) {
       ctx.go('designdoc/' + encodeURIComponent(data.repo || repo) + '/' + encodeURIComponent(path));
       return;
     }
-    let content = String(data.content != null ? data.content : '');
-    let baseSha = String(data.sha || '');
+    const content = String(data.content != null ? data.content : '');
+    const baseSha = String(data.sha || '');
     paintSides(el, ctx, repo, path, data);
     void hydrateRelevance(el, ctx, path);
     const history = el.querySelector('[data-dde-history]');
     history.disabled = false;
-    history.addEventListener('click', () => showHistory(ctx, repo, path));
+    history.addEventListener('click', () => showHistory(ctx, repo, group.active().path));
     const edit = el.querySelector('[data-dde-edit]');
     const manual = el.querySelector('[data-dde-manual]');
     const source = manual.querySelector('[data-dc-source]');
@@ -313,7 +315,12 @@ export function render(el, ctx) {
     edit.addEventListener('click', () => toggleEditor(manual.hidden));
     const mid = el.querySelector('[data-dde-mid]');
     if (!mid) return;
+    const group = bindDocumentSet(el, ctx, repo, path, data, file => {
+      paintSides(el, ctx, repo, file.path, file);
+      void hydrateRelevance(el, ctx, file.path);
+    });
     const chat = openDocChat({
+      group,
       mount: mid,
       title: tr('修改文档 · ') + repo + '/' + path,
       refKey: 'designdoc|' + repo + '|' + path,
@@ -331,22 +338,17 @@ export function render(el, ctx) {
       applyModified: (modified, confirmation) => ctx.api.request('v1/design-docs/apply', {
         method: 'POST',
         body: {
-          repo, path, baseSha, fromDraft: true, ...confirmation, expectedDraft:modified, fieldManager: 'console:doc-chat',
+          repo, path, baseSha: group.primary().sha, fromDraft: true, ...confirmation, expectedDraft:modified, fieldManager: 'console:doc-chat',
           reasonRef: 'doc-chat:' + repo + '/' + path,
         },
       }),
       onApplied: (modified, newSha) => {
-        if (source.value === content || source.value === modified) {
-          source.value = modified;
-          toggleEditor(false);
-        }
-        manual.querySelector('[data-dc-diff]').replaceChildren();
-        content = String(modified || content);
-        if (newSha) baseSha = String(newSha);
-        paintSides(el, ctx, repo, path, { content, sha: baseSha, meta: data.meta });
-        void hydrateRelevance(el, ctx, path);
+        const clean = source.value === group.primary().content || source.value === modified;
+        group.saved(modified, newSha);
+        if (clean && !group.many()) toggleEditor(false);
       },
     });
+    group.attach(chat);
     edit.disabled = !chat.previewManual;
     manual.querySelector('[data-dc-compare-source]').addEventListener('click', () => chat.previewManual(source.value, manual));
   }).catch(() => {

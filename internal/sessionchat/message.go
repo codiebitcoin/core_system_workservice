@@ -360,10 +360,14 @@ func (s *Service) finishReply(ctx context.Context, t *messageTurn, cfg resolvedC
 		s.save(sess)
 		return userSeq, llmErr
 	}
-	s.appendEvent(sess, "assistant/message", map[string]any{
+	assistant := map[string]any{
 		"content": []map[string]any{{"type": "text", "text": reply}},
 		"model":   cfg.Model, "provider": provider,
-	})
+	}
+	if t.revision != nil && len(t.revision.Related) > 0 {
+		assistant["documentSet"] = true
+	}
+	s.appendEvent(sess, "assistant/message", assistant)
 	s.appendEvent(sess, "turn/end", map[string]any{"turn": turn, "reason": "completed"})
 	s.save(sess)
 	return sess.Seq, nil
@@ -469,7 +473,11 @@ func (s *Service) generateReply(ctx context.Context, t *messageTurn, cfg resolve
 		knowledge += "\n\n" + sess.Knowledge.Text
 	}
 	if t.revision != nil {
-		knowledge += revisionInstructions
+		if len(t.revision.Related) > 0 {
+			knowledge += collectionInstructions
+		} else {
+			knowledge += revisionInstructions
+		}
 		text = t.revision.prompt()
 	}
 	if memoryText != "" {

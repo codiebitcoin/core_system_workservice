@@ -91,3 +91,44 @@ func TestDocumentSessionRestoresOnlyOwnExactEditor(t *testing.T) {
 	s.sessions()["new"] = &Session{ID: "new", EditorRef: "DesignDoc/docs/a/b.md", EditorBase: "abc", UpdatedAt: 2}
 	lookup("new", "abc")
 }
+
+func TestDocumentSetOneIntentAndBoundPaths(t *testing.T) {
+	s := New("", &policyObjects{}, fakeSecrets{val: "test"})
+	s.Schemes = true
+	id := createSession(t, s, "{}")["sessionId"].(string)
+	s.sessions()[id].Title = "editing"
+	mux := http.NewServeMux()
+	s.Register(mux)
+	s.postChatHook = func(_ context.Context, _ resolvedCfg, p map[string]any) (string, error) {
+		msg := p["messages"].([]map[string]string)
+		if !strings.Contains(msg[0]["content"], "doc-edits") || strings.Contains(msg[0]["content"], revisionInstructions) ||
+			!strings.Contains(msg[1]["content"], "goal.md") || !strings.Contains(msg[1]["content"], "goal base") {
+			t.Fatalf("bad prompt: %v", msg)
+		}
+		return "批量建议", nil
+	}
+	post := func(path string) int {
+		data, _ := json.Marshal(documentRevision{Repo: "design", Path: "design.md", Text: "同步修改", Content: "design base", Related: []relatedDocument{{Path: path, Content: "goal base"}}})
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/sessions/"+id+"/document-revisions", strings.NewReader(string(data))))
+		return rec.Code
+	}
+	for _, path := range []string{"design.md", "../goal.md", "a.yml"} {
+		if post(path) != 400 {
+			t.Fatalf("bad path allowed: %s", path)
+		}
+	}
+	if code := post("goal.md"); code != 200 {
+		t.Fatalf("status %d", code)
+	}
+	users := evTexts(getSession(t, s, id), "user/message")
+	if len(users) != 1 || users[0] != "同步修改" {
+		t.Fatalf("user: %v", users)
+	}
+	for _, e := range s.sessions()[id].Events {
+		if e.Type == "assistant/message" && e.Data["documentSet"] == true {
+			return
+		}
+	}
+	t.Fatal("missing document set marker")
+}

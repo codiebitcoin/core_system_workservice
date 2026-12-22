@@ -72,6 +72,7 @@ export function buildDocEditPrompt(ref, current, intent) {
 export function extractDocBlock(text) {
   // Markdown can contain its own code blocks. Only a matching outer
   // fence closes the revision, including when an inner block is incomplete.
+  if (/^(`{3,}|~{3,})doc-edits\b/m.test(String(text || ''))) return '';
   const blocks = String(text || '').matchAll(/^(`{3,}|~{3,})[^\n]*\n([\s\S]*?)^\1[ \t]*\r?$/gm);
   let result = '';
   for (const m of blocks) if (m[2].trim()) result = m[2].trim();
@@ -110,7 +111,7 @@ export function transcriptRows(events) {
       const blocks = Array.isArray(msg.content) ? msg.content : [];
       const reasoning = blocks.filter((b) => b.type === 'reasoning').map((b) => b.text).join('\n');
       const text = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
-      rows.push({ kind: 'assistant', seq: e.seq, text, reasoning });
+      rows.push({ kind: 'assistant', seq: e.seq, text, reasoning, ...(d.documentSet ? {documentSet:true} : {}) });
     } else if (e.type === 'turn/end') {
       rows.push({ kind: 'tail', seq: e.seq, tail: turnTailOf(d.reason, 0) });
     } else if (e.type === 'notice/error' || e.type === 'turn/error') {
@@ -229,6 +230,7 @@ export function openDocChat(opts) {
   let baselineSeq = 0;
   const commands = [];
   let running = false;
+  let sentSet = null;
   let current = String(o.current || '');
   let stagedSeq = 0; // #12 已落草稿的助手回复 seq（同一回复不重复落）
   const state = {
@@ -257,6 +259,11 @@ export function openDocChat(opts) {
     const preview = node.querySelector('[data-dc-preview]');
     if (!preview) return;
     const lastAssistant = [...state.rows].reverse().find((r) => r.kind === 'assistant' && r.text);
+    if (o.group?.many() || lastAssistant?.documentSet) {
+      preview.disabled = !o.group?.many() || !o.group.changed();
+      preview.title = tr('查看本页关联文档的修改');
+      return;
+    }
     let modified = '';
     try {
       modified = lastAssistant ? String((o.extractApply || extractYamlBlock)(lastAssistant.text) || '') : '';
@@ -345,6 +352,12 @@ export function openDocChat(opts) {
       if (previousBase !== baseSha) baselineSeq = stagedSeq;
     }
     if (pending && state.rows.some((row) => row.kind === 'user' && row.seq > pending.after)) pending = null;
+    const batch = sentSet && rows.find(row => row.documentSet && row.seq > sentSet.after);
+    if (batch) {
+      try { o.group.receive(sentSet.snapshot, batch.text, sessionId); }
+      catch (err) { node.querySelector('[data-dc-msg]').textContent = err.message; }
+      sentSet = null;
+    }
     if (!append || rows.length) {
       paintRows();
       updatePreviewState();
@@ -377,7 +390,15 @@ export function openDocChat(opts) {
     const msg = node.querySelector('[data-dc-msg]');
     if (!intent) { if (msg) msg.textContent = tr('请先写修改意图'); return; }
     if (running || sending || restoring || pending) return;
+    if (o.group?.saving()) { msg.textContent = tr('正在保存，请稍后再发'); return; }
     const after = state.rows.at(-1)?.seq || 0;
+    if (o.group?.many() && isApplyCommand(intent)) {
+      ta.value = '';
+      commands.push({ kind:'user', text:intent, seq:'apply-' + commands.length, after });
+      paintRows();
+      await o.group.review();
+      return;
+    }
     if (o.draftDoc && isApplyCommand(intent) && !node.querySelector('[data-dc-preview]').disabled) {
       commands.push({ kind: 'user', text: intent, seq: 'apply-' + commands.length, after });
       ta.value = '';
@@ -386,6 +407,7 @@ export function openDocChat(opts) {
       node.querySelector('[data-dc-apply]:not(:disabled)')?.click();
       return;
     }
+    sentSet = o.group?.many() ? {snapshot:o.group.snapshot(), after} : null;
     sending = true;
     updateActions();
     ta.value = '';
@@ -395,9 +417,12 @@ export function openDocChat(opts) {
     try {
       const sid = await ensureSession();
       let r;
-      if (o.draftDoc) {
+      if (sentSet) {
+        const [primary, ...related] = sentSet.snapshot;
+        r = await f.reviseDocument(sid, { ...o.draftDoc, ...primary, text:intent, related });
+      } else if (o.draftDoc) {
         const previous = state.rows.findLast((row) => row.kind === 'assistant' && row.seq > baselineSeq);
-        const content = (previous && extractDocBlock(previous.text)) || current;
+        const content = (previous && !previous.documentSet && extractDocBlock(previous.text)) || current;
         r = await f.reviseDocument(sid, { ...o.draftDoc, text: intent, content, ...(baseSha ? { baseSha } : {}) });
       } else {
         const text = !state.rows.length ? (o.buildPrompt || buildEditPrompt)(o.ref, current, intent) : intent;
@@ -436,7 +461,7 @@ export function openDocChat(opts) {
     const lastAssistant = [...state.rows].reverse().find((r) => r.kind === 'assistant' && r.text);
     let modified = manual;
     if (manual === undefined) {
-      if (!lastAssistant || (Number(lastAssistant.seq) || 0) <= stagedSeq) return 'skip';
+      if (o.group?.many() || lastAssistant?.documentSet || !lastAssistant || (Number(lastAssistant.seq) || 0) <= stagedSeq) return 'skip';
       try { modified = String((o.extractApply || extractYamlBlock)(lastAssistant.text) || ''); } catch { modified = ''; }
     }
     if (!modified || modified === current) return 'skip';
@@ -483,7 +508,9 @@ export function openDocChat(opts) {
   };
 
   const showDiff = (manual, panel = node) => {
+    if (o.group?.many()) return o.group.review();
     const lastAssistant = [...state.rows].reverse().find((r) => r.kind === 'assistant' && r.text);
+    if (manual === undefined && lastAssistant?.documentSet) return;
     let modified = '';
     try { modified = (o.extractApply || extractYamlBlock)(lastAssistant ? lastAssistant.text : '') || ''; } catch { modified = ''; }
     if (typeof manual === 'string') modified = manual;
@@ -569,6 +596,14 @@ export function openDocChat(opts) {
   node.querySelector('[data-dc-text]').addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.keyCode !== 229) { ev.preventDefault(); send(); }
   });
+  ctrl.busy = () => running || sending || restoring || !!pending;
+  ctrl.updatePreview = updatePreviewState;
+  ctrl.updateBase = (text, sha) => {
+    baselineSeq = state.rows.at(-1)?.seq || 0;
+    current = text;
+    baseSha = sha;
+    updatePreviewState();
+  };
   ctrl.previewManual = (text, panel) => {
     if (running || sending || !text.trim()) {
       panel.querySelector('[data-dc-msg]').textContent = tr(running || sending ? '请等待当前回复结束' : '文档正文不能为空');

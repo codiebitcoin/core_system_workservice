@@ -1208,3 +1208,14 @@
   .cc-app .doc-history-list button { flex: 0 0 184px; }
   .cc-app .ddedit-manual:not([hidden]) { height: 60vh; }
 }
+
+/* Linked design files share one preview and keep independent buffers. */
+.cc-app .ddedit-set { display: grid; gap: 6px; padding: 6px 12px; border-bottom: 1px solid var(--border); min-width: 0; overflow-wrap: anywhere; }
+.cc-app .ddedit-set [hidden] { display: none; }
+.cc-app .ddedit-set .ddedit-actions { min-width: 0; }
+.cc-app .ddedit-set .inp { flex: 1 1 90px; min-width: 0; font-size: 12px; }
+.cc-app .ddedit-set [data-set-bar] { justify-content: space-between; }
+.cc-app .ddedit-set [data-set-msg]:empty { display: none; }
+.cc-app .modal:has(.ddedit-review) { --bs-modal-width: 960px; }
+.cc-app .ddedit-review summary { font-size: 14px; font-weight: 600; cursor: pointer; margin: 12px 0; overflow-wrap: anywhere; }
+.cc-app .ddedit-review .diff-line { white-space: pre-wrap; overflow-wrap: anywhere; }
