@@ -9,12 +9,12 @@ const flush = () => new Promise((resolve) => setImmediate(resolve))
 const assistant = (seq, text) => ({ seq, type: 'assistant/message', data: { content: [{ type: 'text', text }] } })
 const user = (seq, text) => ({ seq, type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text }] } })
 
-test('manual editing and preview stay inside the original document pane', async (t) => {
+test('manual editing stays in the original pane and review opens in a separate dialog', async (t) => {
   const { app } = consoleDom(t)
   t.mock.method(globalThis, 'setInterval', () => 0)
   const content = '# 旧标题\nsample</textarea><script>bad</script>'
   const params = { repo: 'test', path: 'example.md' }
-  render(app, { params, api: { designDoc: async () => ({ ok: true, data: { ...params, content, sha: 'abcd' } }) } })
+  render(app, { params, api: { request: async path => { assert.equal(path,'v1/session-policy'); return {ok:true} }, designDoc: async () => ({ ok: true, data: { ...params, content, sha: 'abcd' } }) } })
   await flush()
   const left = app.querySelector('.ddedit-left')
   const chat = app.querySelector('.ddedit-mid')
@@ -27,7 +27,12 @@ test('manual editing and preview stay inside the original document pane', async 
   button.click()
   source.value = '# 新标题'
   left.querySelector('[data-dc-compare-source]').click()
-  assert.match(left.querySelector('.diff').textContent, /新标题/)
+  await flush()
+  const modal = app.querySelector('.dc-review')
+  await modalShown(modal)
+  assert.match(modal.querySelector('.diff').textContent, /新标题/)
+  modal.querySelector('[data-dc-dismiss]').click()
+  await flush()
   assert.equal(chat.querySelector('.diff'), null)
   assert.ok(chat.querySelector('[data-dc-preview]').disabled)
   button.click()
@@ -175,9 +180,9 @@ test('document sessions restore only an allowed id and keep drafts and late even
     create:async ()=>assert.fail(), reviseDocument:async ()=>assert.fail(),
     transcript:async id=>{
       requests.push(id)
-      return {status:200,data:{events:[user(1,id),assistant(2,'```md\n# '+id+'\n```')]}}
+      return {status:200,data:{sessionSeq:2,events:[user(1,id),assistant(2,'```md\n# '+id+'\n```')]}}
     },
-    transcriptSince:async ()=>new Promise(resolve=>{finish=resolve}),
+    transcriptSince:async (id, seq)=>seq ? new Promise(resolve=>{finish=resolve}) : window.__CC.chatFaces.transcript(id),
     state:async ()=>({status:200,data:{running:false}})
   }}
   const open = () => openDocChat({mount:app,draftDoc:doc,baseSha:'base',current:'# x',extractApply:extractDocBlock,
@@ -279,13 +284,21 @@ test('doc-edit keeps the last draft over questions, explicit saves, and version 
     await flush()
   }
   await send('add operations')
-  preview.click()
+  async function reviewThenCancel() {
+    preview.click()
+    await flush()
+    const modal = app.querySelector('.dc-review')
+    await modalShown(modal)
+    assert.match(modal.querySelector('.diff').textContent, /Access/)
+    modal.querySelector('[data-dc-dismiss]').click()
+    await flush()
+  }
+  await reviewThenCancel()
   await send('add audit')
   assert.equal(inputs[1].content, '# Access')
   assert.equal(preview.disabled, false)
   assert.equal(app.querySelector('[data-dc-apply]'), null)
-  preview.click()
-  assert.match(app.querySelector('[data-dc-diff]').textContent, /Access/)
+  await reviewThenCancel()
   await send('确认')
   assert.equal(inputs[2].text, '确认')
   assert.equal(inputs[2].content, '# Access')

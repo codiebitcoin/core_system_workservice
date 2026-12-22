@@ -62,9 +62,11 @@ test('async document edits show thinking until the terminal event and review all
   window.__CC = { chatFaces: {
     create: async () => ok({ sessionId: 'live-doc' }),
     send: () => assert.fail('must use asynchronous submission'),
-    sendInteractive: async (_id, text) => {
+    transcript: async () => ok({ events }),
+    reviseDocument: async (_id, input) => {
+      const { text } = input;
       sent++;
-      prompt = text;
+      prompt = input.content;
       event('turn/start', {});
       event('user/message', { content: content(text), source: { kind: 'user' } });
       return { status: 202, data: { accepted: true } };
@@ -153,7 +155,7 @@ test('empty manual diff disables Apply and an abort dismisses the review without
     } } }, applyModified: async () => { writes++; },
   });
   t.after(ctrl.stop);
-  mount.querySelector('[data-dc-compare-source]').click();
+  ctrl.previewManual('# same', mount);
   await flush();
   const modal = app.querySelector('.dc-review');
   await modalShown(modal);

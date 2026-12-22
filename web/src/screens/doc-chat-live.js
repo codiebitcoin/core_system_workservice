@@ -18,9 +18,13 @@ export function followDocChat(faces, sid, onUpdate, onError) {
       if (closed) return;
       const data = result.data;
       // Go encodes a nil slice as null when there are no events after the cursor.
-      const empty = data?.events === null && data.sessionSeq === data.transcriptSince;
+      const empty = data?.events === null;
       const events = empty ? [] : data?.events;
-      if (result.status !== 200 || !Array.isArray(events)) throw new Error(data?.error || String(result.status));
+      if (result.status !== 200 || !Array.isArray(events)) {
+        const error = new Error(data?.error || String(result.status));
+        error.status = result.status;
+        throw error;
+      }
       const incremental = Number.isSafeInteger(data.sessionSeq) && data.transcriptSince === cursor;
       const append = incremental && cursor > 0;
       // A stale cursor is answered with transcriptSince=0 and a full snapshot.
