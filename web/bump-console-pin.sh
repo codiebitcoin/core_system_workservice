@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# bump-console-pin.sh —— #258 插件仓子仓指针跟随 workservice main（publish 相位可调的一跳）。
+# bump-console-pin.sh —— #258 插件仓子仓指针跟随 workservice 默认分支（publish 相位可调的一跳）。
 #
-# 背景：workservice main 合并后，插件仓 `core_system` 子仓 pin 不会自己动。默认只 bump
+# 背景：workservice 默认分支 合并后，插件仓 `core_system` 子仓 pin 不会自己动。默认只 bump
 # 本地插件仓并提交（不 push）；`--push` 才推 origin/main。典型接线：
 #   workservice merge → bash web/bump-console-pin.sh --push → bash web/rebuild-console.sh
 #
@@ -9,7 +9,7 @@
 #   bash web/bump-console-pin.sh --dry-run     # 只打印 from→to
 #   bash web/bump-console-pin.sh               # 本地 bump + commit（不 push）
 #   bash web/bump-console-pin.sh --push        # bump + commit + push 插件仓 main
-#   bash web/bump-console-pin.sh --to <ref>    # 指定目标（默认 origin/main）
+#   bash web/bump-console-pin.sh --to <ref>    # 指定目标（默认 origin/HEAD）
 #
 # 环境变量：PLUGIN_DIR（默认 <workspace>/core_system_dsh_plugin）
 set -euo pipefail
@@ -28,7 +28,7 @@ if [ -z "$PLUGIN_DIR" ]; then
 fi
 SUBMODULE="${SUBMODULE:-core_system}"
 SUB_DIR="$PLUGIN_DIR/$SUBMODULE"
-TO="origin/main"
+TO="origin/HEAD"
 PUSH=0
 DRY_RUN=0
 
@@ -38,8 +38,8 @@ fail() { alert "$*"; exit 1; }
 
 usage() {
   printf '%s\n' \
-    'bump-console-pin.sh —— #258 插件子仓 pin 跟随 workservice main' \
-    '  --to <ref>    目标 commit（默认 origin/main）' \
+    'bump-console-pin.sh —— #258 插件子仓 pin 跟随 workservice 默认分支' \
+    '  --to <ref>    目标 commit（默认 origin/HEAD）' \
     '  --push        commit 后 push 插件仓 origin HEAD:main' \
     '  -n|--dry-run  只打印 from→to，不写盘' \
     '  -h|--help     本帮助'
@@ -62,13 +62,13 @@ TARGET="$(git -C "$ROOT" rev-parse --verify "$TO^{commit}" 2>/dev/null || true)"
 [ -n "$TARGET" ] || fail "目标 ref 解析失败：$TO"
 SHORT="${TARGET:0:7}"
 PIN="$(git -C "$PLUGIN_DIR" ls-tree HEAD "$SUBMODULE" | awk '/^160000 commit /{print $3; exit}')"
-[ -n "$PIN" ] || fail "插件仓 HEAD 没有 $SUBMODULE gitlink（#1：若 ls-tree 出 120000 symlink，修复路径：git rm --cached $SUBMODULE && rm $SUBMODULE && git submodule add --force <workservice-url> $SUBMODULE && git -C $SUBMODULE checkout origin/main，再跑本脚本）"
+[ -n "$PIN" ] || fail "插件仓 HEAD 没有 $SUBMODULE gitlink（#1：若 ls-tree 出 120000 symlink，修复路径：git rm --cached $SUBMODULE && rm $SUBMODULE && git submodule add --force <workservice-url> $SUBMODULE && git -C $SUBMODULE checkout origin/HEAD，再跑本脚本）"
 
 # 目标必须是 workservice 主线祖先/本身（防把未合并分支 pin 进去）。
-if [ "$TO" = "origin/main" ]; then
-  MAIN_SHA="$(git -C "$ROOT" rev-parse --verify 'origin/main^{commit}' 2>/dev/null || true)"
+if [ "$TO" = "origin/HEAD" ]; then
+  MAIN_SHA="$(git -C "$ROOT" rev-parse --verify 'origin/HEAD^{commit}' 2>/dev/null || true)"
   if [ -n "$MAIN_SHA" ] && ! git -C "$ROOT" merge-base --is-ancestor "$TARGET" "$MAIN_SHA"; then
-    fail "目标 $SHORT 不是 origin/main 的祖先；拒绝 bump 未合并分支"
+    fail "目标 $SHORT 不是 origin/HEAD 的祖先；拒绝 bump 未合并分支"
   fi
 fi
 
@@ -86,7 +86,7 @@ fi
 # 目标 commit 必须已在子仓对象库；缺则 fetch（不 fetch 整仓历史，按 sha 拉）。
 if ! git -C "$SUB_DIR" cat-file -e "$TARGET^{commit}" 2>/dev/null; then
   note "子仓缺目标 commit，尝试 fetch"
-  git -C "$SUB_DIR" fetch origin "$TARGET" 2>/dev/null || git -C "$SUB_DIR" fetch origin main || fail "fetch 目标 commit 失败：$SHORT"
+  git -C "$SUB_DIR" fetch origin "$TARGET" 2>/dev/null || git -C "$SUB_DIR" fetch origin HEAD || fail "fetch 目标 commit 失败：$SHORT"
   git -C "$SUB_DIR" cat-file -e "$TARGET^{commit}" 2>/dev/null || fail "子仓仍缺目标 commit：$SHORT"
 fi
 

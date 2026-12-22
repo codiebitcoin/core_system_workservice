@@ -24,6 +24,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/approvaldiff"
 	"os/exec"
 	"sort"
 	"strings"
@@ -35,7 +36,7 @@ import (
 
 const (
 	repoPushDefaultPrefix = "agent/"
-	repoPushDefaultBase   = "main"
+
 	// repoPushMaxRetryLoops 冲突 defer 后同批 retry-develop 回退上限（联动 #39
 	// maxRetryLoops）：超限不再发回退词，defer 下批由人工/下一批次处理。
 	repoPushMaxRetryLoops = 2
@@ -71,7 +72,7 @@ func (b *opsRunBridge) repoPushBatch(run workflow.RunRecord, node workflow.NodeV
 	}
 	base, _ := params["baseBranch"].(string)
 	if base == "" {
-		base = repoPushDefaultBase
+		base = strings.TrimPrefix(approvaldiff.OriginBase(nil, dir), "origin/")
 	}
 	branches := make([]string, 0, len(run.SubRuns))
 	for _, sr := range run.SubRuns {
@@ -237,6 +238,7 @@ func (b *opsRunBridge) repoPushOne(dir, base, branch, op string, params map[stri
 		p[k] = v
 	}
 	p["only"] = []string{branch}
+	p["baseBranch"] = base
 	raw, err := json.Marshal(p)
 	if err != nil {
 		res.Deferred = true

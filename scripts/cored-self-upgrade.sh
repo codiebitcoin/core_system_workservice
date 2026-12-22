@@ -30,7 +30,7 @@
 # 用法：
 #   bash cored-self-upgrade.sh --target <commit>    # dry-run：声明序列+留痕，不动现版
 #   SELFUPGRADE_APPLY=1 bash cored-self-upgrade.sh --target <commit>   # 真实替换部署+重启+校验
-#   （--target 缺席=取 <repo>/origin/main HEAD——repo-push 合并后自动派发的缺省目标）
+#   （--target 缺席=取 <repo>/origin/HEAD——repo-push 合并后自动派发的缺省目标）
 set -u
 
 TARGET=""
@@ -102,7 +102,7 @@ if [ -f "$STAMP" ]; then
   fi
 fi
 
-log "BEGIN apply=$APPLY target=${TARGET:-<origin/main HEAD>} repo=$REPO bin=$BIN"
+log "BEGIN apply=$APPLY target=${TARGET:-<origin/HEAD>} repo=$REPO bin=$BIN"
 
 # ── ① pull --ff-only（只快进；分叉=显式缺口不部署）──
 if git -C "$REPO" pull --ff-only -q >>"$LOG" 2>&1; then
@@ -111,10 +111,12 @@ else
   finish failed "pull --ff-only 失败（分叉需人工）——显式缺口不部署"
 fi
 
-# ── 目标 commit：--target 优先；缺席=origin/main HEAD ──
+# ── 目标 commit：--target 优先；缺席=origin/HEAD ──
 TARGET_SHA="$TARGET"
 if [ -z "$TARGET_SHA" ]; then
-  TARGET_SHA=$(git -C "$REPO" rev-parse --verify origin/main 2>/dev/null || echo "")
+  TARGET_SHA=$(git -C "$REPO" rev-parse --verify 'refs/remotes/origin/HEAD^{commit}' 2>/dev/null ||
+    git -C "$REPO" rev-parse --verify 'refs/remotes/origin/main^{commit}' 2>/dev/null ||
+    git -C "$REPO" rev-parse --verify 'refs/remotes/origin/master^{commit}' 2>/dev/null || echo "")
 fi
 case "$TARGET_SHA" in
   ''|*[!0-9a-fA-F]*) finish failed "目标 commit 不可解析（'${TARGET_SHA:-空}'）——不谎称升级目标" ;;

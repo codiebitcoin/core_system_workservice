@@ -349,7 +349,7 @@ func (b *opsRunBridge) issueFixCommitOnMain(repoName string, num int64) (string,
 	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 		return "", ""
 	}
-	out := gitOut(dir, "log", "origin/main", "--format=%h\x09%s", "--grep", fmt.Sprintf("#%d", num))
+	out := gitOut(dir, "log", approvaldiff.OriginBase(nil, dir), "--format=%h\x09%s", "--grep", fmt.Sprintf("#%d", num))
 	for _, line := range strings.Split(out, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
@@ -408,7 +408,7 @@ func (b *opsRunBridge) closeLandedAfterPush(ctx context.Context, dispatch string
 		}
 		sha, subj := b.issueFixCommitOnMain(repoBase, num)
 		if sha == "" {
-			logf("ops 桥 推送后关闭跳过（run=%d issue=%s#%d）：origin/main 无修复提交", run.Run, repoBase, num)
+			logf("ops 桥 推送后关闭跳过（run=%d issue=%s#%d）：远端默认分支 无修复提交", run.Run, repoBase, num)
 			continue
 		}
 		// #360 分型闸：运行时面修复且无 deploy 实证 → 回帖待办+打标签，保持 open。
@@ -492,7 +492,7 @@ func (b *opsRunBridge) closeIssuesAfterFeedback(ctx context.Context, dispatch st
 		// 落地 ≠ 交付：worktree 有 commit 但分支没并进基线（origin/main）也算没上——#222 回归族
 		// 实证（run 1038 关闭 #199 时 agent/issue-199 仍停在分支上，main 上零 commit）。
 		if !issueMergedToBase(repo, sha) {
-			logf("ops 桥 issue-close 跳过（run=%d issue=%s#%d commit=%s）：commit 未并入 origin/main——保持 open（未交付不关）", runNum, repo, num, sha)
+			logf("ops 桥 issue-close 跳过（run=%d issue=%s#%d commit=%s）：commit 未并入 远端默认分支——保持 open（未交付不关）", runNum, repo, num, sha)
 			continue
 		}
 		if _, err := b.invokeOp(ctx, dispatch, closer, p); err != nil {
@@ -521,7 +521,7 @@ func issueMergedToBase(repo, sha string) bool {
 	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 		return false
 	}
-	return strings.Contains(gitOut(dir, "branch", "-r", "--contains", sha), "origin/main")
+	return approvaldiff.ContainsBase(gitOut(dir, "branch", "-r", "--contains", sha), approvaldiff.OriginBase(nil, dir))
 }
 
 // run2Num 参数集里 number 的观测形态（日志用；缺键=0 不编造）。
@@ -813,7 +813,7 @@ func (b *opsRunBridge) recordDelivery(run workflow.RunRecord, res []byte, dir, b
 		return
 	}
 	if base == "" {
-		base = repoPushDefaultBase
+		base = strings.TrimPrefix(approvaldiff.OriginBase(nil, dir), "origin/")
 	}
 	if dir != "" && len(run.SubRuns) > 0 {
 		if status, verified := repoPushRunDeliveryStatus(context.Background(), dir, base, run); verified {

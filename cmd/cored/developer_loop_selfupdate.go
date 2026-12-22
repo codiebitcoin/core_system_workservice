@@ -10,6 +10,9 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/approvaldiff"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 )
 
 // selfUpdateKind 节点 params.kind 词形（工作流对象声明值——声明驱动，不另立词表）。
@@ -56,9 +59,9 @@ func selfUpgradeProbe372(repo, bin string) selfUpgradeProbeState {
 		out.Gap = "repo 缺席（CORE_SYSTEM_SELF_UPGRADE_REPO 未声明且检出映射未命中）——behind 判定缺席"
 		return out
 	}
-	target := gitHeadOf372(repo, "origin/main")
+	target := gitHeadOf372(repo, approvaldiff.OriginBase(nil, repo))
 	if target == "" {
-		out.Gap = "远端基线不可读（origin/main HEAD 解析缺席）——缺席不升级"
+		out.Gap = "远端基线不可读（远端默认分支 HEAD 解析缺席）——缺席不升级"
 		return out
 	}
 	out.Target = target
@@ -130,11 +133,29 @@ func compareChannel(ctx context.Context, remote, ref, base string, read func(con
 
 func readChannel(ctx context.Context, remote, ref string) string {
 	cmd := exec.CommandContext(ctx, "git", "-c", "http.followRedirects=false", "ls-remote", "--refs", "--exit-code", remote, ref)
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull}
+	env, ok := updateCheckEnvironment(os.Getenv("CORE_SYSTEM_UPDATE_CHECK_PROXY"))
+	if !ok {
+		return ""
+	}
+	cmd.Env = env
 	out, err := cmd.Output()
 	fields := strings.Fields(string(out))
 	if err != nil || len(fields) != 2 || fields[1] != ref {
 		return ""
 	}
 	return fields[0]
+}
+
+// Only the read-only HTTPS upstream check receives this deployment setting.
+// Never inherit the service's environment or fall back to a direct connection
+// on a malformed proxy configuration.
+func updateCheckEnvironment(proxy string) ([]string, bool) {
+	env := []string{"PATH=" + os.Getenv("PATH"), "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull}
+	if proxy != "" {
+		if scheme.ValidateProxyEndpoint(proxy) != nil {
+			return nil, false
+		}
+		env = append(env, "https_proxy="+proxy)
+	}
+	return env, true
 }

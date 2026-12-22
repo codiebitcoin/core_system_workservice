@@ -142,7 +142,7 @@ function crossRepoChecks(results) {
   }
 
   const pin = parseLsTreePin(gitText(plugin, ['ls-tree', 'HEAD', 'core_system']));
-  const baseRef = process.env.CONSOLE_PIN_BASE || 'origin/main';
+  const baseRef = process.env.CONSOLE_PIN_BASE || 'origin/HEAD';
   const base = gitText(repoRoot, ['rev-parse', '--verify', baseRef + '^{commit}']) || gitText(repoRoot, ['rev-parse', 'HEAD']);
   const maxBehind = Number(process.env.CONSOLE_MAX_BEHIND || 1);
   if (!pin) {

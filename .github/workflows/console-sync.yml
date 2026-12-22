@@ -1,7 +1,7 @@
 name: console-sync
 
-# #258：workservice main → 插件仓 core_system pin → web/dist 的跨仓同步闸。
-# 只在 main/手动/定时跑（PR 不因插件 pin 暂未 bump 而一律红）；pin 落后超限即红，
+# #258：workservice 默认分支 → 插件仓 core_system pin → web/dist 的跨仓同步闸。
+# 只在默认分支/手动/定时跑（PR 不因插件 pin 暂未 bump 而一律红）；pin 落后超限即红，
 # 把「源码合了、线上还是旧 UI」变成 CI 可见的失败，而不是静默。
 # 2026-12-04 用户令：**push 代码不触发 CI，只有打 tag 才触发**。
 # 因此这里去掉 push 触发，改为 tag + 手动 + 定时（定时兜住「源码合了、线上还是旧 UI」的漂移）。
@@ -46,12 +46,14 @@ jobs:
           token: ${{ secrets.CORE_SYNC_TOKEN || github.token }}
           fetch-depth: 1
 
-      - name: Pin must follow main (behind <= 1)
+      - name: Pin must follow the default branch (behind <= 1)
+        env:
+          BASE_REF: origin/${{ github.event.repository.default_branch }}
         run: |
           set -eux
           node web/check-console-pin.mjs \
             --plugin .plugin \
-            --base origin/main \
+            --base "$BASE_REF" \
             --max-behind 1 \
             --dist web/dist \
             --require-dist

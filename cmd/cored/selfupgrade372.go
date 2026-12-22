@@ -9,7 +9,7 @@
 //	   （deployKindForRunCommit 命中——#360 同一判据零分叉）时，同轮派发独立升级执行件
 //	   （scripts/cored-self-upgrade.sh，setsid 派生——鸡生蛋保险：cored 自我重启期间
 //	   脚本不随父死亡，start-cored.sh 启动新进程接续；#362 boot 重派兜底链恢复）；
-//	② 触发面 B（启动对账）：进程启动后延迟自检——线上 bin commit 落后 origin/main HEAD
+//	② 触发面 B（启动对账）：进程启动后延迟自检——线上 bin commit 落后 远端默认分支 HEAD
 //	   且本机版本可核对时才补派一次
 //	   （missed/failed 升级跨重启自愈）；最近一次升级结果 failed → Escalate 事件
 //	   （回滚已由执行件完成——升级失败绝不静默）。
@@ -263,7 +263,7 @@ func maybeDispatchSelfUpgradeAfterPush(b *opsRunBridge, run workflow.RunRecord) 
 
 // bootSelfUpgrade372 触发面 B：启动对账自检（延迟 bootDelay 执行——避让就绪竞速）。
 // 两段：① 最近一次执行件结果 failed → Escalate 事件（回滚已由执行件完成——升级失败
-// 绝不静默，R-ENG-15 同族）；② 线上 bin commit 落后 origin/main HEAD → 补派一次
+// 绝不静默，R-ENG-15 同族）；② 线上 bin commit 落后 远端默认分支 HEAD → 补派一次
 // （missed/failed 升级跨重启自愈——事件只在 repo-push 轮发，重启打断的升级走本面兜底）。
 func bootSelfUpgrade372(cfg selfUpgradeConfig372, bus *eventbus.Bus, sch *scheme.Scheme, logf func(string, ...any)) {
 	if logf == nil {
@@ -282,9 +282,9 @@ func bootSelfUpgrade372(cfg selfUpgradeConfig372, bus *eventbus.Bus, sch *scheme
 	if repo == "" {
 		return
 	}
-	target := gitHeadOf372(repo, "origin/main")
+	target := gitHeadOf372(repo, approvaldiff.OriginBase(nil, repo))
 	if target == "" {
-		logf("#372 启动对账跳过：origin/main HEAD 不可读（%s）——", repo)
+		logf("#372 启动对账跳过：远端默认分支 HEAD 不可读（%s）——", repo)
 		return
 	}
 	bin := cfg.Bin
@@ -297,10 +297,10 @@ func bootSelfUpgrade372(cfg selfUpgradeConfig372, bus *eventbus.Bus, sch *scheme
 		return
 	}
 	if !behind {
-		logf("#372 启动对账：版本已对齐（bin commit 与 origin/main 一致）——零动作")
+		logf("#372 启动对账：版本已对齐（bin commit 与 远端默认分支 一致）——零动作")
 		return
 	}
-	logf("#372 启动对账：线上 commit 落后 origin/main（目标=%s）——补派升级（触发面 B）", target[:7])
+	logf("#372 启动对账：线上 commit 落后 远端默认分支（目标=%s）——补派升级（触发面 B）", target[:7])
 	dispatchSelfUpgrade372(cfg, nil, nil, target, "启动对账版本落后补派（#372 触发面 B）", logf)
 }
 

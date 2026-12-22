@@ -15,7 +15,7 @@
 #   PLUGIN_DIR           插件仓根（默认 <workspace>/core_system_dsh_plugin）
 #   CORE_CONSOLE_WEB_DIST 部署面 dist（默认 <plugin>/core_system/web/dist；不同才复制）
 #   RELOAD_CMD           dsh 重载命令（默认 systemctl restart dsh-core-system）
-#   PIN_BASE             pin 对比主线（默认 origin/main）
+#   PIN_BASE             pin 对比主线（默认 origin/HEAD）
 #   MAX_BEHIND           pin 允许落后提交数（默认 1）
 #   SKIP_PIN_CHECK=1     跳过 pin 校验（仅限离线排障；不改变「产物 commit 必须自证」）
 #   SKIP_NPM_CI=1        跳过 npm ci（node_modules 已就绪时提速；不推荐首次）
@@ -39,7 +39,7 @@ if [ -z "$PLUGIN_DIR" ]; then
 fi
 SUBMODULE="${SUBMODULE:-core_system}"
 SUB_DIR="$PLUGIN_DIR/$SUBMODULE"
-PIN_BASE="${PIN_BASE:-origin/main}"
+PIN_BASE="${PIN_BASE:-origin/HEAD}"
 MAX_BEHIND="${MAX_BEHIND:-1}"
 RELOAD_CMD="${RELOAD_CMD:-systemctl restart dsh-core-system}"
 DRY_RUN=0

@@ -113,7 +113,49 @@ func gitBounded(ctx context.Context, dir string, args ...string) ([]byte, bool) 
 	return out, true
 }
 
-// commitLandState 判定 commit 是否已并入 origin/main：
+// OriginBase reads the remote default without contacting the network. Some
+// single-branch and test checkouts lack origin/HEAD. Keep the legacy fallback
+// for those, and handle repositories which publish only master.
+func OriginBase(ctx context.Context, dir string) string {
+	refs, ok := gitBounded(ctx, dir, "for-each-ref", "--format=%(refname) %(symref)", "refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master")
+	if ok {
+		const prefix = "refs/remotes/"
+		var main, master bool
+		for _, line := range strings.Split(string(refs), "\n") {
+			fields := strings.Fields(line)
+			if len(fields) == 0 {
+				continue
+			}
+			switch fields[0] {
+			case prefix + "origin/HEAD":
+				if len(fields) == 2 && strings.HasPrefix(fields[1], prefix+"origin/") {
+					return strings.TrimPrefix(fields[1], prefix)
+				}
+			case prefix + "origin/main":
+				main = true
+			case prefix + "origin/master":
+				master = true
+			}
+		}
+		if master && !main {
+			return "origin/master"
+		}
+	}
+	return "origin/main"
+}
+
+// ContainsBase compares complete branch names so that a maintenance branch
+// cannot be mistaken for the default branch.
+func ContainsBase(branches, base string) bool {
+	for _, line := range strings.Split(branches, "\n") {
+		if strings.TrimSpace(line) == base {
+			return true
+		}
+	}
+	return false
+}
+
+// commitLandState 判定 commit 是否已并入远端默认分支：
 // landed=true 已落地；checked=false 本机无法判定（无检出/git 错/超时）——调用方不得据此降级。
 // ctx 的 deadline 优先于 gitLandTimeout（调用方可给更短预算）。
 func commitLandState(ctx context.Context, repo, sha string) (landed, checked bool) {
@@ -129,7 +171,7 @@ func commitLandState(ctx context.Context, repo, sha string) (landed, checked boo
 	if !ok {
 		return false, false
 	}
-	return strings.Contains(string(out), "origin/main"), true
+	return ContainsBase(string(out), OriginBase(ctx, dir)), true
 }
 
 // MainIssueFixCommit 在 origin/main 上查锚定 issue 的修复提交（#259：judge 拣选前自查
@@ -151,7 +193,7 @@ func MainIssueFixCommit(ctx context.Context, repo, key string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	out, ok := gitBounded(ctx, dir, "log", "origin/main", "--format=%h%x09%s", "--grep", "#"+key)
+	out, ok := gitBounded(ctx, dir, "log", OriginBase(ctx, dir), "--format=%h%x09%s", "--grep", "#"+key)
 	if !ok {
 		return "", false
 	}

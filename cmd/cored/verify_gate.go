@@ -400,8 +400,8 @@ func extFixVerifyCommit(g *verifyGate) func(ctx context.Context, repo, sha strin
 		if out, ok2 := extFixGit(ctx, dir, "cat-file", "-t", sha); !ok2 || strings.TrimSpace(string(out)) != "commit" {
 			return false, "声明 commit 不在本机对象库（fetch 后仍不可查）——无法实证", true
 		}
-		if out, ok2 := extFixGit(ctx, dir, "branch", "-r", "--contains", sha); ok2 && strings.Contains(string(out), "origin/main") {
-			return true, fmt.Sprintf("commit 已落地 origin/main（git branch -r --contains %s）", sha[:min(len(sha), 12)]), true
+		if out, ok2 := extFixGit(ctx, dir, "branch", "-r", "--contains", sha); ok2 && approvaldiff.ContainsBase(string(out), approvaldiff.OriginBase(ctx, dir)) {
+			return true, fmt.Sprintf("commit 已落地 远端默认分支（git branch -r --contains %s）", sha[:min(len(sha), 12)]), true
 		}
 		// #349：同一份规则集换个被审目录重跑——commit 属于哪个仓就审哪个仓的检出。
 		// 连接池/模板/scheme 复用，仅覆盖 target 并卸掉本 run 的差异化文件集钩子

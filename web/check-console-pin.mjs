@@ -7,7 +7,7 @@
  *
  * 用法：
  *   node web/check-console-pin.mjs
- *   node web/check-console-pin.mjs --plugin ../core_system_dsh_plugin --base origin/main
+ *   node web/check-console-pin.mjs --plugin ../core_system_dsh_plugin --base origin/HEAD
  *   node web/check-console-pin.mjs --dist /path/to/web/dist --require-dist
  *   node web/check-console-pin.mjs --api http://127.0.0.1:PORT   # 部署自检：pin/dist 对 cored /v1/version
  *   CORE_CONSOLE_WEB_DIST=/path/to/dist node web/check-console-pin.mjs --json
@@ -30,7 +30,7 @@ function usage() {
     'check-console-pin.mjs —— #258 插件子仓 pin + 产物自证版本校验',
     '  --repo <dir>        workservice 仓（默认从本脚本向上找 go.mod）',
     '  --plugin <dir>      插件仓根（含 core_system 子仓；默认找同级 core_system_dsh_plugin）',
-    '  --base <ref>        主线 ref（默认 origin/main，回退 main/HEAD）',
+    '  --base <ref>        主线 ref（默认 origin/HEAD，回退 main/HEAD）',
     '  --max-behind <n>    pin 允许落后的提交数（默认 1）',
     '  --dist <dir>        产物 dist（默认 <plugin>/core_system/web/dist 或 CORE_CONSOLE_WEB_DIST）',
     '  --require-dist      dist 缺席也算失败（部署面自检用；CI 浅克隆可不加）',
@@ -41,7 +41,7 @@ function usage() {
 }
 
 function parseArgs(argv) {
-  const out = { base: process.env.CONSOLE_PIN_BASE || 'origin/main', maxBehind: DEFAULT_MAX_BEHIND };
+  const out = { base: process.env.CONSOLE_PIN_BASE || 'origin/HEAD', maxBehind: DEFAULT_MAX_BEHIND };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const next = () => {
@@ -105,7 +105,7 @@ function revParse(cwd, ref) {
 }
 
 function resolveBase(repo, wanted) {
-  const order = [wanted, 'origin/main', 'main', 'HEAD'].filter(Boolean);
+  const order = [wanted, 'origin/HEAD', 'origin/master', 'origin/main', 'master', 'main', 'HEAD'].filter(Boolean);
   for (const ref of order) {
     const sha = revParse(repo, ref);
     if (sha) return { ref, sha };
