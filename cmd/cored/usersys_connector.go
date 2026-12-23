@@ -62,8 +62,9 @@ type connectorAuthConfig struct {
 	cli    *connectors.CLIChannel
 	Config map[string]any `yaml:"config"`
 	Spec   struct {
-		Config map[string]any `yaml:"config"`
-		Remote struct {
+		Provider string         `yaml:"provider"`
+		Config   map[string]any `yaml:"config"`
+		Remote   struct {
 			Provider string `yaml:"provider"`
 		} `yaml:"remote"`
 	} `yaml:"spec"`

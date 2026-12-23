@@ -153,7 +153,7 @@ func (b *opsRunBridge) RunOp(run workflow.RunRecord, node workflow.NodeView) {
 	ctx = context.WithValue(ctx, monitorRunKey{}, run)
 	results := make([][]byte, 0, len(paramSets))
 	for _, p := range paramSets {
-		res, err := b.invokeOp(ctx, dispatch, node, p)
+		res, err := b.invokeWorkflowOp(ctx, run, dispatch, node, p)
 		if err != nil {
 			logf("ops 桥 %s/%s/%s 失败（workflow=%s run=%d number=%v）: %v", dispatch, node.Connector, node.Op, run.Workflow, run.Run, p["number"], err)
 			// issue #244 失败即证据：connector/op/dispatch/params 与原始错误一并随失败回执留账，
@@ -219,6 +219,15 @@ func (b *opsRunBridge) RunOp(run workflow.RunRecord, node workflow.NodeView) {
 // invokeOp 单次 op 调用（三通道分派 + ConnectorScheme 契约对账——RunOp 的单发/逐 issue
 // 回帖多发放共用；失败原样返回由调用方 done(false) 显式留挂起）。
 func (b *opsRunBridge) invokeOp(ctx context.Context, dispatch string, node workflow.NodeView, params map[string]any) ([]byte, error) {
+	return b.invokeWorkflowOp(ctx, workflow.RunRecord{}, dispatch, node, params)
+}
+
+func (b *opsRunBridge) invokeWorkflowOp(ctx context.Context, run workflow.RunRecord, dispatch string, node workflow.NodeView, params map[string]any) ([]byte, error) {
+	dnsWrite := (b.scheme.DNSMaintenanceConfigured() || node.Op == scheme.DNSRecordUpsert) && scheme.DNSWrite(node.Connector, node.Op)
+	if dnsWrite && (node.Op != scheme.DNSRecordUpsert || dispatch != connectors.DispatchCLI || b.managed == nil ||
+		!b.scheme.AllowsDNSRecord(run.WorkflowScope, run.Workflow, node.Connector, node.Provider, params)) {
+		return nil, fmt.Errorf("DNS 写入未获得当前系统 scheme 的授权")
+	}
 	contract := b.schemeFor(ctx, node)
 	raw, err := json.Marshal(params)
 	if err != nil {
@@ -252,6 +261,12 @@ func (b *opsRunBridge) invokeOp(ctx context.Context, dispatch string, node workf
 			value, loadErr := b.managed.Get(ctx, objectmanager.Key{Kind: "ConnectorOps", Name: node.Connector})
 			if loadErr != nil && !errors.Is(loadErr, repository.ErrNotFound) {
 				return nil, fmt.Errorf("连接器 %s 配置不可用: %w", node.Connector, loadErr)
+			}
+			if dnsWrite {
+				config, ok := value.(connectorAuthConfig)
+				if !ok || config.cli == nil || config.Spec.Provider != node.Provider {
+					return nil, fmt.Errorf("DNS connector 与授权的 Provider 不匹配")
+				}
 			}
 			if config, ok := value.(connectorAuthConfig); ok {
 				if dispatch == connectors.DispatchCLI && config.cli != nil &&
