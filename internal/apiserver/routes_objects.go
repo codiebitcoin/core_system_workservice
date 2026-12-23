@@ -881,6 +881,8 @@ func writeApplyErr(w http.ResponseWriter, err error) {
 // writeDraftErr 草稿面错误 → HTTP 状态码映射（cored-bridge.md §2.2）。
 func writeDraftErr(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, draft.ErrChanged):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
 	case errors.Is(err, draft.ErrNoDraft):
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
 	case errors.Is(err, draft.ErrAnchor):

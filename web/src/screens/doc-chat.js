@@ -498,7 +498,9 @@ export function openDocChat(opts) {
         r = await f.reviseDocument(sid, { ...o.draftDoc, ...primary, text:intent, related });
       } else if (o.draftDoc) {
         const previous = editReply();
-        const content = (previous && !previous.documentSet && extractDocBlock(previous.text)) || current;
+        const file = o.group?.primary?.();
+        const content = file?.draft && file.next !== file.content ? file.next :
+          (previous && !previous.documentSet && extractDocBlock(previous.text)) || current;
         r = await f.reviseDocument(sid, { ...o.draftDoc, text: intent, content, ...(baseSha ? { baseSha } : {}) });
       } else {
         const text = !state.rows.length ? (o.buildPrompt || buildEditPrompt)(o.ref, current, intent) : intent;
@@ -548,6 +550,18 @@ export function openDocChat(opts) {
     if (!api || typeof api.request !== 'function') return 'absent';
     const msg = panel.querySelector('[data-dc-msg]');
     const sid = manual === undefined ? sessionId : '';
+    const draft = o.group?.primary?.().draft;
+    if (draft && manual !== undefined) {
+      await draft.review(modified);
+      return 'ok';
+    }
+    if (draft) {
+      if (draft.pending()) {
+        if (msg) msg.textContent = tr('当前文档另有修改，请先核对草稿');
+        return 'error';
+      }
+      Object.assign(body, draft.fence());
+    }
     if (!sid) body.summary = tr('手动修改') + ' · ' + body.repo + '/' + body.path;
     let r = null;
     if (sid) {
@@ -568,7 +582,7 @@ export function openDocChat(opts) {
         r = await api.request('v1/design-docs/draft', { method: 'POST', body: {
           repo: body.repo, path: body.path, content: body.content,
           fieldManager: sid ? 'console:doc-chat' : 'console:editor', sessionId: sid, reasonRef: 'doc-chat:' + body.repo + '/' + body.path,
-          summary: body.summary,
+          summary: body.summary, ...(draft ? {expectedUpdatedAt: body.expectedUpdatedAt, baseSha:body.baseSha} : {}),
         } });
       } catch { r = { ok: false, status: 0 }; }
     }
@@ -580,6 +594,7 @@ export function openDocChat(opts) {
       return 'error';
     }
     if (manual === undefined) stagedSeq = Number(lastAssistant.seq) || 0;
+    if (draft) o.group.staged(modified, r.data?.updatedAt);
     if (msg) msg.textContent = tr('草稿已保存——「对比并 Apply」走草稿审。');
     return 'ok';
   };
@@ -630,6 +645,7 @@ export function openDocChat(opts) {
         } else {
           const staged = await stageDraft();
           if (staged === 'error') return;
+          if (o.group?.primary?.().draft) await o.group.primary().draft.review(modified);
         }
         if (msg) msg.textContent = tr('正在 Apply…');
         // 缺省对象面走 api.apply（rv 乐观锁）；#163 设计文档面注入 applyModified（baseSha 乐观锁，

@@ -1,3 +1,4 @@
+import { designDraft } from './design-draft.js';
 import { t as tr } from '../core/i18n.js';
 import { esc } from '../core/format.js';
 import { diffLines, renderDiff, diffStats } from '../render/diff.js';
@@ -51,10 +52,11 @@ export function patchDocuments(snapshot, reply) {
 // a conflict mid-batch never retries a successful file or drops unsaved edits.
 export async function applyDocumentSet(ctx, repo, changes, sessionId, saved) {
   for (const dryRun of [true, false]) {
-    for (const {path, baseSha, next} of changes) {
+    for (const {path, baseSha, next, expectedDraftAt} of changes) {
       if (ctx.signal?.aborted) throw new Error(tr('操作已取消'));
       const result = await ctx.api.request('v1/design-docs/apply', {method: 'POST', body: {
-        repo, path, baseSha, content: next, sessionId, dryRun, designConfirmed: !dryRun,
+        repo, path, baseSha, sessionId, dryRun, designConfirmed: !dryRun,
+        ...(expectedDraftAt ? {fromDraft:true, expectedDraft:next, expectedDraftAt} : {content:next}),
         fieldManager: 'console:doc-chat', reasonRef: 'doc-chat:' + repo + '/' + path,
       }});
       if (!result.ok || (!dryRun && !result.data?.sha)) {
@@ -76,6 +78,10 @@ export function documentSetHtml() {
     '<div class="ddedit-actions" data-set-bar hidden><span class="small faint" data-set-count></span>' +
     '<button class="btn btn-primary sm" data-set-review>' + esc(tr('查看全部修改')) + '</button></div>' +
     '<div class="ddedit-files" data-set-files hidden></div><a data-set-saved hidden>' + esc(tr('查看已保存的差异')) + '</a>' +
+    '<div class="ddedit-actions" data-set-draft hidden>' +
+    '<span role="status" class="small" data-set-progress></span>' +
+    '<button type="button" class="btn btn-secondary sm" data-set-save>' + esc(tr('保存草稿')) + '</button>' +
+    '<button type="button" class="btn btn-ghost sm" data-set-discard>' + esc(tr('丢弃草稿')) + '</button></div>' +
     '<div class="small" data-set-msg role="status"></div></div>';
 }
 
@@ -130,10 +136,36 @@ export function bindDocumentSet(el, ctx, repo, path, data, onSwitch) {
   const select = get('current'), input = get('path'), form = get('form'), msg = get('msg');
   const reviewButton = get('review');
   let active = main, saving = false, loading = false, chat, sessionId = '';
+  // Only path membership is tab-local. Reopening a set requires fresh
+  // read access and a surviving server-side draft for each related file.
+  const setKey = 'design-draft-set:' + JSON.stringify([repo, path]);
+  function rememberSet() {
+    if (!ctx.api?.designDraft || loading) return;
+    try {
+      const related = [...files.values()].filter(f => f !== main && f.next !== f.content).map(f => f.path);
+      if (related.length) globalThis.sessionStorage?.setItem(setKey, JSON.stringify(related));
+      else globalThis.sessionStorage?.removeItem(setKey);
+    } catch { /* Each draft is still available on its own document. */ }
+  }
+  function draftControls() {
+    const d = active.draft;
+    if (!d) return;
+    get('draft').hidden = false;
+    get('progress').textContent = d.status();
+    get('save').disabled = saving || loading || !d.pending();
+    get('discard').disabled = saving || loading || (!d.pending() && !d.revision());
+  }
+  async function restore(file) {
+    file.draft = designDraft(ctx, repo, file, draftControls);
+    if (!file.draft) return false;
+    return file.draft.restore();
+  }
   const many = () => files.size > 1;
   const changes = () => [...files.values()].filter(f => f.next !== f.content)
     .map(f => ({path: f.path, baseSha: f.sha, old: f.content, next: f.next}));
   function controls() {
+    draftControls();
+    rememberSet();
     select.innerHTML = [...files.values()].map(f => '<option value="' + esc(f.path) + '">' +
       (f.next !== f.content ? '● ' : '') + esc(f.path) + '</option>').join('');
     select.value = active.path;
@@ -171,6 +203,7 @@ export function bindDocumentSet(el, ctx, repo, path, data, onSwitch) {
   }
   source.addEventListener('input', () => {
     active.next = source.value;
+    active.draft?.edited();
     msg.textContent = '';
     controls();
   });
@@ -196,7 +229,11 @@ export function bindDocumentSet(el, ctx, repo, path, data, onSwitch) {
         return r.data;
       }));
       if (ctx.signal?.aborted || !el.isConnected) return false;
-      for (const file of related) files.set(file.path, {...file, next:file.content});
+      for (const file of related) {
+        const linked = {...file, next:file.content};
+        await restore(linked);
+        files.set(file.path, linked);
+      }
       return true;
     } finally { loading = false; controls(); }
   };
@@ -234,9 +271,11 @@ export function bindDocumentSet(el, ctx, repo, path, data, onSwitch) {
         return;
       }
       const file = r.ok ? r.data : {path:name, content:'', sha:''};
-      files.set(name, {...file, next:file.content});
+      const linked = {...file, next:file.content};
+      await restore(linked);
+      files.set(name, linked);
       input.value = '';
-      msg.textContent = tr('未保存的修改仅保留在当前页面');
+      msg.textContent = '';
       show(files.get(name));
       scopeChanged();
     } catch (e) { msg.textContent = e.message; }
@@ -245,7 +284,8 @@ export function bindDocumentSet(el, ctx, repo, path, data, onSwitch) {
   get('remove').addEventListener('click', async () => {
     const file = active;
     if (file === main || saving) return;
-    if (file.next !== file.content && !await confirmModal({title:tr('放弃本页对该文件的修改？'), body:esc(file.path), danger:true})) return;
+    if (file.draft && !await file.draft.flush()) return;
+    if (!file.draft && file.next !== file.content && !await confirmModal({title:tr('放弃本页对该文件的修改？'), body:esc(file.path), danger:true})) return;
     files.delete(file.path);
     show(main);
     scopeChanged();
@@ -264,13 +304,18 @@ export function bindDocumentSet(el, ctx, repo, path, data, onSwitch) {
     let count = 0;
     const saved = [];
     try {
-      const accepted = await confirmModal({title:tr('确认修改文档') + ' · ' + delta.length, confirmText:tr('保存全部修改'), body:reviewHtml(delta)});
+      const accepted = await confirmModal({title:tr('确认修改文档') + ' · ' + delta.length, confirmText:tr('Apply 全部修改'), body:reviewHtml(delta)});
       if (!accepted) return;
+      for (const change of delta) {
+        const draft = files.get(change.path).draft;
+        if (draft) change.expectedDraftAt = await draft.review(change.next);
+      }
       msg.textContent = tr('正在预检全部文件…');
       await applyDocumentSet(ctx, repo, delta, sessionId, (name, text, sha) => {
         const f = files.get(name);
         saved.push([name, f.sha, sha]);
         Object.assign(f, {content:text, next:text, sha});
+        f.draft?.reset();
         if (f === main) chat?.updateBase?.(text, sha);
         msg.textContent = tr('已保存 ') + (++count) + ' / ' + delta.length;
         controls();
@@ -292,15 +337,74 @@ export function bindDocumentSet(el, ctx, repo, path, data, onSwitch) {
     }
   };
   reviewButton.addEventListener('click', review);
+  get('save')?.addEventListener('click', () => active.draft?.flush());
+  get('discard')?.addEventListener('click', async () => {
+    if (!active.draft || saving || loading) return;
+    saving = true;
+    controls();
+    try {
+      if (!await confirmModal({title:tr('丢弃这份草稿？'),body:esc(active.path),danger:true})) return;
+      await active.draft.discard();
+      show(active);
+      msg.textContent = tr('草稿已丢弃，正式文档未改动');
+    } catch (err) { msg.textContent = err.message; }
+    finally { saving = false; controls(); }
+  });
+  const flush = () => { for (const file of files.values()) void file.draft?.flush(); };
+  if (ctx.api?.designDraft) {
+    globalThis.addEventListener?.('pagehide', flush);
+    ctx.signal?.addEventListener('abort', () => {
+      globalThis.removeEventListener?.('pagehide', flush);
+      flush();
+    }, {once:true});
+  }
+  async function restoreSet() {
+    let names = [];
+    try {
+      const list = JSON.parse(globalThis.sessionStorage?.getItem(setKey) || '[]');
+      if (Array.isArray(list)) names = list.filter(name => typeof name === 'string' && name !== path && validDocumentPath(name));
+    } catch { /* Optional tab state. */ }
+    const restored = await restore(main);
+    for (const name of names) {
+      if (ctx.signal?.aborted) break;
+      try {
+        const r = await ctx.api.designDoc(repo, name);
+        if (!r.ok && r.status !== 404) continue;
+        const file = r.ok ? {...r.data} : {repo, path:name, content:'', sha:''};
+        if (file.readOnly || file.repo !== repo || file.path !== name) continue;
+        file.next = file.content;
+        if (await restore(file)) files.set(name, file);
+      } catch { msg.textContent = tr('关联草稿暂不可读') + ' · ' + name; }
+    }
+    return restored;
+  }
+  const ready = ctx.api?.designDraft ? restoreSet() : null;
+  if (ready) {
+    loading = true;
+    void ready.then(() => {
+      loading = false;
+      source.value = main.next;
+      controls();
+    });
+  }
   controls();
   return {
+    ready,
     attach: c => { chat = c; },
+    staged(text, stamp) {
+      if (!main.draft || main.draft.pending()) return;
+      main.draft.accept(text,stamp);
+      main.next = text;
+      if (active === main) show(main);
+    },
     primary: () => main,
     active: () => active,
     many, review, prepare, changed: () => changes().length > 0, saving: () => saving || loading,
     saved(text, sha) {
       if (main.next === main.content || main.next === text) main.next = text;
       Object.assign(main, {content:text, sha});
+      main.draft?.reset();
+      if (main.next !== text) main.draft?.edited();
       if (active === main) show(main);
     },
     snapshot: () => [...files.values()].map(f => ({ path:f.path, baseSha:f.sha, content:f.next })),
@@ -312,8 +416,11 @@ export function bindDocumentSet(el, ctx, repo, path, data, onSwitch) {
         throw new Error(tr('文件或内容已变化，未覆盖手动修改，请重新生成'));
       }
       sessionId = sid;
-      for (const [name, content] of next) files.get(name).next = content;
-      msg.textContent = tr('修改已载入本页，请查看全部修改后保存');
+      for (const [name, content] of next) {
+        const file = files.get(name);
+        if (file.next !== content) { file.next = content; file.draft?.edited(); }
+      }
+      msg.textContent = tr('修改已载入，请查看全部差异后再 Apply');
       show(active);
     },
   };

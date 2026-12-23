@@ -85,6 +85,7 @@ CREATE TABLE IF NOT EXISTS draft (
 	reason_ref       VARCHAR(1024) NOT NULL,
 	summary          MEDIUMTEXT NOT NULL,
 	base_rv          BIGINT NOT NULL DEFAULT 0,
+	base_sha VARCHAR(128) NOT NULL DEFAULT '',
 	anchor           MEDIUMTEXT NOT NULL,
 	superseded_by    VARCHAR(255) NOT NULL,
 	superseded_at    VARCHAR(64) NOT NULL,
@@ -111,6 +112,9 @@ CREATE INDEX IF NOT EXISTS session_heartbeat_updated ON session_heartbeat(update
 `
 	if _, err := s.db.Exec(ddl + loginSessionDDL); err != nil {
 		return fmt.Errorf("opslog: 建表(mariadb): %w", err)
+	}
+	if _, err := s.db.Exec("ALTER TABLE draft ADD COLUMN base_sha VARCHAR(128) NOT NULL DEFAULT ''"); err != nil && !strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
+		return fmt.Errorf("opslog: draft base_sha: %w", err)
 	}
 	// #335 既有 MariaDB 库无损升列：apply_log 补 provenance 列（与 sqlite migrate 同口径幂等）。
 	if _, err := s.db.Exec(`ALTER TABLE apply_log ADD COLUMN provenance VARCHAR(1024) NOT NULL DEFAULT ''`); err != nil &&

@@ -3,7 +3,7 @@
 // （白名单 403 / R-PUB-1 lint 400 / 乐观锁 409）+ 权限准入（permission.md 机读）+ 审计
 // （apply_log 行 + SystemChannel 事件 involved=DesignDoc/<repo>/<path>）。草稿=与对象草稿同一
 // 缓存同一持久化面（kind=DesignDoc, scope=<repo>, name=<path>——baseSha 在 apply 请求随行，
-// 草稿缓存不承载 sha）。设计依据：core_system_instance/runtime/cored-bridge.md §2.4（v0.52）。
+// 草稿同时保留编辑时的原始版本）。设计依据：core_system_instance/runtime/cored-bridge.md §2.4（v0.52）。
 package apiserver
 
 import (
@@ -472,7 +472,7 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"kind": d.Kind, "repo": d.Scope, "path": d.Name,
+			"kind": d.Kind, "repo": d.Scope, "path": d.Name, "baseSha": d.BaseSHA,
 			"fieldManager": d.FieldManager, "reasonRef": d.ReasonRef,
 			"summary":   d.Summary, // LLM 中文小结（#51；缺席=空串，人可据此改稿再 apply）
 			"createdAt": d.CreatedAt.UTC().Format(time.RFC3339Nano),
@@ -487,14 +487,16 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 			return
 		}
 		var req struct {
-			Repo          string `json:"repo"`
-			Path          string `json:"path"`
-			Content       string `json:"content"`
-			FieldManager  string `json:"fieldManager"`
-			ReasonRef     string `json:"reasonRef"`
-			Summary       string `json:"summary,omitempty"`       // LLM 中文小结（#51；会话产稿必填）
-			SessionID     string `json:"sessionId,omitempty"`     // 会话锚（非空=chat 会话产稿，过先答后改闸）
-			PlanConfirmed bool   `json:"planConfirmed,omitempty"` // PLAN 已答并经用户确认（先答后改闸）
+			ExpectedUpdatedAt *string `json:"expectedUpdatedAt"`
+			BaseSHA           string  `json:"baseSha"`
+			Repo              string  `json:"repo"`
+			Path              string  `json:"path"`
+			Content           string  `json:"content"`
+			FieldManager      string  `json:"fieldManager"`
+			ReasonRef         string  `json:"reasonRef"`
+			Summary           string  `json:"summary,omitempty"`       // LLM 中文小结（#51；会话产稿必填）
+			SessionID         string  `json:"sessionId,omitempty"`     // 会话锚（非空=chat 会话产稿，过先答后改闸）
+			PlanConfirmed     bool    `json:"planConfirmed,omitempty"` // PLAN 已答并经用户确认（先答后改闸）
 			// 回答来源稿的 ref 冲突判定（session.md §4.1 / R-SESSION-1）：fromAnswer=true
 			// 时必须 checked=true 且 conflicts 为空——有冲突=409 拦下并给条款。
 			FromAnswer bool          `json:"fromAnswer,omitempty"`
@@ -542,14 +544,14 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 		d := &draft.Draft{
 			Kind: kind, Scope: scope, Name: name, Content: []byte(req.Content),
 			FieldManager: req.FieldManager, ReasonRef: req.ReasonRef, Summary: req.Summary,
-			BaseRV: 0, // baseSha 在 apply 请求随行（草稿缓存不承载 sha）
+			BaseSHA: req.BaseSHA,
 		}
-		if err := drafts.Put(d); err != nil {
+		if err := saveDesignDraft(drafts, d, req.ExpectedUpdatedAt); err != nil {
 			writeDraftErr(w, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"resource": docrepo.ObjectKey(req.Repo, req.Path), "action": "staged",
+			"resource": docrepo.ObjectKey(req.Repo, req.Path), "action": "staged", "updatedAt": d.UpdatedAt.UTC().Format(time.RFC3339Nano),
 		})
 	})
 	// 弃稿（写面门控；幂等 404）。
@@ -669,6 +671,10 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 			}
 			content = d.Content
 			acceptedDraft = d.UpdatedAt
+			if d.BaseSHA != "" && d.BaseSHA != req.BaseSha {
+				writeJSON(w, 409, map[string]string{"error": "草稿基于较旧版本，请对比最新原文后重新确认"})
+				return
+			}
 			if req.ExpectedDraft != "" && req.ExpectedDraft != string(content) {
 				writeJSON(w, 409, map[string]string{"error": "草稿已变化，请重新确认"})
 				return

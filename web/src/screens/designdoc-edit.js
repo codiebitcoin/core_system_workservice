@@ -342,7 +342,7 @@ export function render(el, ctx) {
       applyModified: (modified, confirmation) => ctx.api.request('v1/design-docs/apply', {
         method: 'POST',
         body: {
-          repo, path, baseSha: group.primary().sha, fromDraft: true, ...confirmation, expectedDraft:modified, fieldManager: 'console:doc-chat',
+          repo, path, baseSha: group.primary().sha, fromDraft: true, ...confirmation, expectedDraft:modified, expectedDraftAt:group.primary().draft?.revision(), fieldManager: 'console:doc-chat',
           reasonRef: 'doc-chat:' + repo + '/' + path,
         },
       }),
@@ -353,6 +353,9 @@ export function render(el, ctx) {
       },
     });
     group.attach(chat);
+    if (group.ready) void group.ready.then(restored => {
+      if (restored && el.isConnected && !ctx.signal?.aborted && manual.hidden) toggleEditor(true);
+    });
     const revisions = new URLSearchParams(stamp.split('?')[1]).get('revisions');
     if (revisions) void showSavedDiff(ctx, repo, path, revisions);
     edit.disabled = !chat.previewManual;

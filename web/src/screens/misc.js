@@ -387,6 +387,14 @@ export function designDocActionsHtml(sel) {
 function bindDesignDocChat(el, ctx, sel) {
   const btn = el.querySelector('[data-dd-chatfix]');
   if (!btn || !sel || !sel.repo || !sel.path) return;
+  if (ctx.api?.designDraft) {
+    void ctx.api.designDraft(sel.repo, sel.path).then(r => {
+      if (!btn.isConnected || ctx.signal?.aborted || !r.ok || r.data?.repo !== sel.repo ||
+          r.data?.path !== sel.path || !r.data.updatedAt) return;
+      btn.textContent = tr('继续编辑草稿');
+      btn.title = tr('此处显示正式版本。打开草稿查看尚未 Apply 的修改');
+    }).catch(() => {});
+  }
   btn.addEventListener('click', () => {
     ctx.go(withDesignOrigin('designdoc/' + encodeURIComponent(sel.repo) + '/' + encodeURIComponent(sel.path) + '/edit'));
   });

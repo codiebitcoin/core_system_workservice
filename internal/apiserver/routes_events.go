@@ -422,6 +422,9 @@ func sessionDocKeyParts(key, sessionID string) (repo, path, action, hash string,
 // sessionDocEditRequest POST /v1/sessions/{id}/doc-edits 载荷（dsh 插件 docface 桥注入）。
 // repo=设计仓注册名（core_design|core_system_instance）；空=工作区普通文档（只留痕不落草稿）。
 type sessionDocEditRequest struct {
+	ExpectedUpdatedAt *string `json:"expectedUpdatedAt"`
+	BaseSHA           string  `json:"baseSha"`
+
 	Repo     string          `json:"repo"`
 	Path     string          `json:"path"`
 	Tool     string          `json:"tool"`
@@ -522,11 +525,13 @@ func registerSessionDocEditRoutes(d *deps, mux *http.ServeMux) {
 				ReasonRef:    sessionDocEditReasonRef(sessionID, repo, path),
 				Summary:      strings.TrimSpace(req.Summary), BaseRV: 0,
 			}
-			if err := drafts.Put(nd); err != nil {
+			nd.BaseSHA = req.BaseSHA
+			if err := saveDesignDraft(drafts, nd, req.ExpectedUpdatedAt); err != nil {
 				writeDraftErr(w, err)
 				return
 			}
 			out["draft"] = true
+			out["updatedAt"] = nd.UpdatedAt.UTC().Format(time.RFC3339Nano)
 			out["resource"] = docrepo.ObjectKey(repo, path)
 		}
 		writeJSON(w, http.StatusOK, out)

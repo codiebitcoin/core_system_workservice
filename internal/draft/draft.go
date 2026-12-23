@@ -50,6 +50,7 @@ type Options struct {
 
 // Draft 一条待确认的代改稿（草稿不是文档面：入库前无 Revision 语义，BaseRV 只是依据版本）。
 type Draft struct {
+	BaseSHA      string // Git blob revision used to edit a design document.
 	Kind         string
 	Scope        string
 	Name         string
@@ -128,21 +129,29 @@ func NewStore(opts *Options) *Store {
 // Put 写入（upsert）：同对象键覆盖=最新代改稿。首次写入定格 CreatedAt，覆盖只动 UpdatedAt。
 // 持久化面在位时先写穿后落内存（持久化失败=写入失败、内存不动——可见即已持久）。
 func (s *Store) Put(d *Draft) error {
-	return s.put(d, false)
+	return s.put(d, false, time.Time{})
 }
 
 // PutIfAbsent stages an independent change without replacing an editor's draft.
 func (s *Store) PutIfAbsent(d *Draft) error {
-	return s.put(d, true)
+	return s.put(d, true, time.Time{})
 }
 
-func (s *Store) put(d *Draft, ifAbsent bool) error {
+// PutAt compares the revision and persists the draft under the same lock.
+// A zero timestamp means that the editor opened a document with no draft.
+func (s *Store) PutAt(d *Draft, expected time.Time) error {
+	return s.put(d, expected.IsZero(), expected)
+}
+func (s *Store) put(d *Draft, ifAbsent bool, expected time.Time) error {
 	if s == nil || d == nil || !d.valid() {
 		return ErrInvalid
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	old, exists := s.m[d.key()]
+	if !expected.IsZero() && (!exists || !old.UpdatedAt.Equal(expected) || old.Stale()) {
+		return ErrChanged
+	}
 	if exists && ifAbsent {
 		return ErrAlreadyStaged
 	}

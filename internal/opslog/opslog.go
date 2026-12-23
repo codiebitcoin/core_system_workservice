@@ -193,6 +193,7 @@ CREATE TABLE IF NOT EXISTS draft (
 	reason_ref    TEXT NOT NULL DEFAULT '',
 	summary       TEXT NOT NULL DEFAULT '',
 	base_rv       INTEGER NOT NULL DEFAULT 0,
+	base_sha TEXT NOT NULL DEFAULT '',
 	anchor          TEXT NOT NULL DEFAULT '',
 	superseded_by   TEXT NOT NULL DEFAULT '',
 	superseded_at   TEXT NOT NULL DEFAULT '',
@@ -265,6 +266,7 @@ CREATE INDEX IF NOT EXISTS session_heartbeat_updated ON session_heartbeat(update
 		{"anchor", "ALTER TABLE draft ADD COLUMN anchor TEXT NOT NULL DEFAULT ''"},
 		{"superseded_by", "ALTER TABLE draft ADD COLUMN superseded_by TEXT NOT NULL DEFAULT ''"},
 		{"superseded_at", "ALTER TABLE draft ADD COLUMN superseded_at TEXT NOT NULL DEFAULT ''"},
+		{"base_sha", "ALTER TABLE draft ADD COLUMN base_sha TEXT NOT NULL DEFAULT ''"},
 		{"supersede_reason", "ALTER TABLE draft ADD COLUMN supersede_reason TEXT NOT NULL DEFAULT ''"},
 		{"supersede_by", "ALTER TABLE draft ADD COLUMN supersede_by TEXT NOT NULL DEFAULT ''"},
 	} {

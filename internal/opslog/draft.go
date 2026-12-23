@@ -15,6 +15,7 @@ import (
 // 本包不 import draft 包（两叶解耦）：draft 包定义同名语义的 Persistence 消费方接口，
 // 字段映射由装配方（cmd/cored）完成。
 type DraftRow struct {
+	BaseSHA      string
 	Kind         string
 	Scope        string
 	Name         string
@@ -43,17 +44,17 @@ func (s *SQLiteStore) UpsertDraft(r DraftRow) error {
 	if r.FieldManager == "" || len(r.Content) == 0 {
 		return errors.New("opslog: draft 行需 field_manager 与非空 content")
 	}
-	const q = `INSERT INTO draft (kind, scope, name, content, field_manager, reason_ref, summary, base_rv,
+	const q = `INSERT INTO draft (kind, scope, name, content, field_manager, reason_ref, summary, base_rv, base_sha,
 	anchor, superseded_by, superseded_at, supersede_reason, supersede_by, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (kind, scope, name) DO UPDATE SET
 	content=excluded.content, field_manager=excluded.field_manager, reason_ref=excluded.reason_ref,
-	summary=excluded.summary, base_rv=excluded.base_rv,
+	summary=excluded.summary, base_rv=excluded.base_rv, base_sha=excluded.base_sha,
 	anchor=excluded.anchor, superseded_by=excluded.superseded_by, superseded_at=excluded.superseded_at,
 	supersede_reason=excluded.supersede_reason, supersede_by=excluded.supersede_by,
 	updated_at=excluded.updated_at` // created_at 不动——首次写入定格
 	_, err := s.db.Exec(q, r.Kind, r.Scope, r.Name, string(r.Content), r.FieldManager, r.ReasonRef,
-		r.Summary, r.BaseRV, r.Anchor, r.SupersededBy, stampOptional(r.SupersededAt),
+		r.Summary, r.BaseRV, r.BaseSHA, r.Anchor, r.SupersededBy, stampOptional(r.SupersededAt),
 		r.SupersedeReason, r.SupersedeBy, stamp(r.CreatedAt), stamp(r.UpdatedAt))
 	if err != nil {
 		return fmt.Errorf("opslog: 落 draft(%s/%s/%s): %w", r.Kind, r.Scope, r.Name, err)
@@ -71,7 +72,7 @@ func (s *SQLiteStore) DeleteDraft(kind, scope, name string) error {
 
 // ListDrafts 全量草稿行（按对象键排序——确定性恢复，机械对账可复现）。
 func (s *SQLiteStore) ListDrafts() ([]DraftRow, error) {
-	const q = `SELECT kind, scope, name, content, field_manager, reason_ref, summary, base_rv,
+	const q = `SELECT kind, scope, name, content, field_manager, reason_ref, summary, base_rv, base_sha,
 	anchor, superseded_by, superseded_at, supersede_reason, supersede_by, created_at, updated_at
 FROM draft ORDER BY kind, scope, name`
 	rows, err := s.db.Query(q)
@@ -84,7 +85,7 @@ FROM draft ORDER BY kind, scope, name`
 		var r DraftRow
 		var content, supersededAt, created, updated string
 		if err := rows.Scan(&r.Kind, &r.Scope, &r.Name, &content, &r.FieldManager,
-			&r.ReasonRef, &r.Summary, &r.BaseRV, &r.Anchor, &r.SupersededBy, &supersededAt,
+			&r.ReasonRef, &r.Summary, &r.BaseRV, &r.BaseSHA, &r.Anchor, &r.SupersededBy, &supersededAt,
 			&r.SupersedeReason, &r.SupersedeBy, &created, &updated); err != nil {
 			return nil, fmt.Errorf("opslog: 读 draft 行: %w", err)
 		}
