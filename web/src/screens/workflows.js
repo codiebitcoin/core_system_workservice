@@ -18,7 +18,7 @@ import { wfServiceSpawnAnchor } from './workflow-drawer.js';
 import { executionLocationHtml, executionSourceText, relatedRelease, repairFollowups, runSummaryHtml, workflowNodesHtml } from './workflow-run-detail.js';
 import { isTerminalRun, wfApiRows } from './workflow-parts.js';
 import { focusQuestionOrigin } from './question-origin.js';
-import { planReportHtml, readPlanRunReport } from './plan-run-report.js';
+import { planReportHtml, readPlanRunReport, reportHeading } from './plan-run-report.js';
 const hashOf = () => (typeof location !== 'undefined' ? location.hash : '');
 import { runGrantedInLedger } from './approvals-model.js';
 import { listScreen, deleteRunFlow } from './workflow-list-screen.js';
@@ -115,6 +115,20 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
           '<p>' + esc(tr('未找到与本次运行匹配的验收计划')) + '</p><button class="btn" data-run-refresh>' +
           esc(tr('重试')) + '</button>'));
       if (open.has('plan-checks')) shell.querySelector('[data-run-section="plan-checks"]')?.setAttribute('open', '');
+      const locate = shell.querySelector('[data-report-locate]');
+      if (locate) {
+        const dev = planReport.steps.find(s => s.kind === 'development');
+        const target = reportHeading(shell, dev?.run);
+        if (!target) locate.remove();
+        else {
+          locate.hidden = false;
+          locate.addEventListener('click', () => {
+            target.tabIndex = -1;
+            target.focus({ preventScroll: true });
+            target.scrollIntoView({ block: 'center' });
+          });
+        }
+      }
       return;
     }
     const duration = runDurationOf(run);
@@ -316,6 +330,7 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
       }
     } catch {
       if (current() && !run) showUnavailable(tr('运行留痕暂不可读'));
+      else if (current() && reportPage && !planReport) { planReport = null; paint(); }
     } finally {
       refreshing = false;
     }
@@ -505,9 +520,16 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
   if (run) paint();
   else showUnavailable(tr('正在读取运行留痕…'));
   void refreshFace();
+  let planTicks = 0;
   const timer = setInterval(() => {
-    if (!current() || (run && isTerminalRun(run.status))) clearInterval(timer);
-    else if (!document.hidden) void refreshFace();
+    if (!current()) return clearInterval(timer);
+    if (run && isTerminalRun(run.status)) {
+      if (refreshing) return;
+      if (!planReport || planReport.passed || planReport.failed ||
+          !planReport.steps.some(s => s.state === 'Running')) return clearInterval(timer);
+      if (++planTicks % 5 !== 0) return;
+    }
+    if (!document.hidden) void refreshFace();
   }, 3000);
 }
 

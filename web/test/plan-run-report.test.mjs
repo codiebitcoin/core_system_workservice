@@ -1,10 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readPlanRunReport, planReportHtml } from '../src/screens/plan-run-report.js';
+import { readPlanRunReport, planReportHtml, reportHeading } from '../src/screens/plan-run-report.js';
 
 const markdown = '# Acceptance\n\nEvidence <script>throw 1</script>\n';
 const digest = createHash('sha256').update(markdown).digest('hex');
+
+test('jump to the development section skips historical runs with the same prefix', () => {
+  const root = { querySelectorAll: () => [{ textContent: 'run 112' }, { textContent: '本轮（run 11）' }] };
+  assert.equal(reportHeading(root, 11)?.textContent, '本轮（run 11）');
+  assert.equal(reportHeading(root, 1), null);
+});
 
 function fixture() {
   const involved = 'ChangePlan/sample/ch-7';

@@ -53,6 +53,13 @@ async function readArchive(api, run, findings) {
   return { markdown: s.markdown, digest, synopsis: typeof s.synopsis === 'string' ? s.synopsis : '' };
 }
 
+export function reportHeading(root, run) {
+  if (!Number.isSafeInteger(run) || run <= 0) return null;
+  const pattern = new RegExp('(?:\\brun\\s*#?\\s*|#)' + run + '(?!\\d)', 'i');
+  return [...root.querySelectorAll('.plan-archive .chat-md :is(h1,h2,h3,h4,h5,h6)')]
+    .find(el => pattern.test(el.textContent)) || null;
+}
+
 // Resolve exactly the attempt recorded by this plan. Never pull the latest
 // successful verification of a workflow into a different change or unit.
 export async function readPlanRunReport(api, trace) {
@@ -114,7 +121,7 @@ export function planReportHtml(model, full = false) {
   const reason = failed ? narrative(failed.trace) || failed.trace?.run.failureReason : rejected && verdict?.note;
   const count = Number.isInteger(verdict?.passChecks) ? ' · ' + verdict.passChecks + ' ' + tr('项检查通过') : '';
   const head = '<section class="plan-result" data-plan-result><header><h2>' +
-    esc(tr(full ? '验收报告' : '汇总结果')) + '</h2>' + chip(tr(status) + count, passed ? 'ok' : rejected ? 'danger' : 'warn') +
+    esc(tr(full ? '验收报告' : '汇总结果')) + '</h2>' + chip(tr(passed && count ? '独立验收' : status) + count, passed ? 'ok' : rejected ? 'danger' : 'warn') +
     (full ? '' : '<a class="btn sm" href="' + esc(path(run)) + '?tab=acceptance">' + esc(tr('查看验收报告')) + '</a>') +
     '</header><ol>' + steps.map(stageHtml).join('') + '</ol>' +
     (reason ? '<p class="plan-failure">' + esc(reason) + '</p>' : '') +
@@ -126,7 +133,8 @@ export function planReportHtml(model, full = false) {
     '</summary><table><thead><tr><th>' + esc(tr('检查项')) + '</th><th>' + esc(tr('结果')) +
     '</th><th>' + esc(tr('回执')) + '</th></tr></thead><tbody>' + findings.map(checkHtml).join('') + '</tbody></table></details>' : '';
   const body = archive?.markdown ? '<article class="plan-archive" data-plan-archive><header><h2>' +
-    esc(tr('验收报告原文')) + ' · #' + verification.run + '</h2><button type="button" class="btn sm" data-report-download>' +
+    esc(tr('验收报告原文')) + ' · #' + verification.run + '</h2><button type="button" class="btn sm" data-report-locate hidden>' +
+    esc(tr('定位本轮')) + '</button><button type="button" class="btn sm" data-report-download>' +
     esc(tr('下载 Markdown')) + '</button></header><div class="chat-md">' + renderMarkdown(archive.markdown) + '</div></article>' :
     '<p class="small">' + esc(tr(archive?.mismatch ? '报告与本轮验收回执不一致，已隐藏原文' :
       archive?.unavailable ? '浏览器无法校验报告摘要' : '暂无可读取的验收报告原文')) + '</p>';
