@@ -62,6 +62,7 @@ func registerAgentQuestionRoutes(d *deps, mux *http.ServeMux) {
 		}
 		return map[string]any{
 			"callId": rec.CallID, "source": string(rec.Source),
+			"agentSessionId": rec.AgentSessionID, "preflight": rec.Preflight,
 			"sessionId": rec.SessionID, "sessionTitle": rec.SessionTitle,
 			"workspace": rec.Workspace, "agent": rec.Agent, "connector": rec.Connector,
 			"op": rec.Op, "resumeKey": rec.ResumeKey, "terminalRoute": rec.TerminalRoute,
@@ -135,6 +136,16 @@ func registerAgentQuestionRoutes(d *deps, mux *http.ServeMux) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "询问不在账"})
 			return
 		}
+		if rec.Source == agentquestions.SourceLifecycle {
+			if !(&systemLifecycle{deps: d}).admin(r) {
+				writeJSON(w, 403, map[string]any{"error": "需要系统生命周期管理权限"})
+				return
+			}
+			if recoveryChoice(rec, req.Answers) == "" {
+				writeJSON(w, 400, map[string]any{"error": "请选择一项恢复操作"})
+				return
+			}
+		}
 		if err := agentquestions.Validate(rec, req.Answers); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 			return
@@ -162,7 +173,7 @@ func registerAgentQuestionRoutes(d *deps, mux *http.ServeMux) {
 			}
 		}
 		// 续行通路 ②：connector 来源 → 注入的 answerer（webhook reply / run 续行）。
-		if pollQuestion(rec) {
+		if rec.Source == agentquestions.SourceLifecycle || pollQuestion(rec) {
 			out["awaitingPickup"] = true
 		} else if rec.Source == agentquestions.SourceConnector && d.o != nil && d.o.agentQuestionsAnswerer != nil {
 			res, code := d.o.agentQuestionsAnswerer(r.Context(), settled, req.Answers, settled.AnswerText)
@@ -190,24 +201,25 @@ func registerAgentQuestionRoutes(d *deps, mux *http.ServeMux) {
 			return
 		}
 		var req struct {
-			CallID    string                    `json:"callId"`
-			SessionID string                    `json:"sessionId"`
-			Agent     string                    `json:"agent"`
-			Connector string                    `json:"connector"`
-			Op        string                    `json:"op"`
-			ResumeKey string                    `json:"resumeKey"`
-			Run       int64                     `json:"run"`
-			Workflow  string                    `json:"workflow"`
-			Node      string                    `json:"node"`
-			Questions []agentquestions.Question `json:"questions"`
-			ExpiresIn int                       `json:"expiresInMinutes"`
+			CallID         string                    `json:"callId"`
+			AgentSessionID string                    `json:"agentSessionId"`
+			SessionID      string                    `json:"sessionId"`
+			Agent          string                    `json:"agent"`
+			Connector      string                    `json:"connector"`
+			Op             string                    `json:"op"`
+			ResumeKey      string                    `json:"resumeKey"`
+			Run            int64                     `json:"run"`
+			Workflow       string                    `json:"workflow"`
+			Node           string                    `json:"node"`
+			Questions      []agentquestions.Question `json:"questions"`
+			ExpiresIn      int                       `json:"expiresInMinutes"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&req); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "上报载荷不是合法 JSON"})
 			return
 		}
 		callID := strings.TrimSpace(req.CallID)
-		if callID == "" || len(req.Questions) == 0 {
+		if callID == "" || strings.HasPrefix(callID, recoveryPrefix) || len(req.Questions) == 0 {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "callId 与 questions 均必填"})
 			return
 		}
@@ -219,7 +231,8 @@ func registerAgentQuestionRoutes(d *deps, mux *http.ServeMux) {
 		}
 		rec := &agentquestions.Record{
 			CallID: callID, Source: agentquestions.SourceConnector,
-			SessionID: strings.TrimSpace(req.SessionID), Agent: strings.TrimSpace(req.Agent),
+			AgentSessionID: strings.TrimSpace(req.AgentSessionID),
+			SessionID:      strings.TrimSpace(req.SessionID), Agent: strings.TrimSpace(req.Agent),
 			Connector: strings.TrimSpace(req.Connector), Op: strings.TrimSpace(req.Op),
 			ResumeKey: strings.TrimSpace(req.ResumeKey), Run: req.Run,
 			Workflow: strings.TrimSpace(req.Workflow), Node: strings.TrimSpace(req.Node),

@@ -29,6 +29,7 @@ type SystemLoop struct {
 	Risk     string            `json:"maxRiskLevel,omitempty" yaml:"maxRiskLevel,omitempty"`
 	Actor    string            `json:"actor,omitempty"`
 	Pending  map[string]string `json:"pending,omitempty"`
+	ReworkOf int64             `json:"reworkOf,omitempty" yaml:"reworkOf,omitempty"`
 }
 
 func InitialStatus(s Map) SystemStatus {

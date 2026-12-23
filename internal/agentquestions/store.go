@@ -53,33 +53,36 @@ type Source string
 const (
 	SourceSession   Source = "session"
 	SourceConnector Source = "connector"
+	SourceLifecycle Source = "lifecycle"
 )
 
 // Record 一条提问账（一个 callId 一条；answers 入库即 settled）。
 type Record struct {
-	CallID        string       `json:"callId"`
-	Source        Source       `json:"source"`
-	SessionID     string       `json:"sessionId,omitempty"`     // session 来源=会话锚（点击跳转）
-	SessionTitle  string       `json:"sessionTitle,omitempty"`  // 会话/任务标题
-	Workspace     string       `json:"workspace,omitempty"`     // 工作区目录（展示用）
-	Agent         string       `json:"agent,omitempty"`         // connector 来源=AgentRef
-	Connector     string       `json:"connector,omitempty"`     // connector 名称（connectops-agent-*）
-	Op            string       `json:"op,omitempty"`            // 发起的 op（或 reply op 提示）
-	ResumeKey     string       `json:"resumeKey,omitempty"`     // CLI sessionId / 续行锚
-	TerminalRoute string       `json:"terminalRoute,omitempty"` // 终端续行入口（?agent-terminal=run/name）
-	OpenBrowser   bool         `json:"openBrowser,omitempty"`   // 是否默认允许/提示打开浏览器或终端续行
-	Run           int64        `json:"run,omitempty"`           // connector 来源=workflow run（续行锚）
-	Workflow      string       `json:"workflow,omitempty"`
-	Node          string       `json:"node,omitempty"`
-	Questions     []Question   `json:"questions"`
-	Answers       []AnswerItem `json:"answers,omitempty"` // 非空=settled
-	AnswerText    string       `json:"answerText,omitempty"`
-	AnsweredBy    string       `json:"answeredBy,omitempty"`
-	Resumed       bool         `json:"resumed,omitempty"`
-	ResumeError   string       `json:"resumeError,omitempty"`
-	AskAt         int64        `json:"askAt"`
-	AnswerAt      int64        `json:"answerAt,omitempty"`
-	ExpiresAt     int64        `json:"expiresAt,omitempty"` // 迟答窗口（0=不限）
+	AgentSessionID string       `json:"agentSessionId,omitempty"`
+	Preflight      bool         `json:"preflight,omitempty"`
+	CallID         string       `json:"callId"`
+	Source         Source       `json:"source"`
+	SessionID      string       `json:"sessionId,omitempty"`     // session 来源=会话锚（点击跳转）
+	SessionTitle   string       `json:"sessionTitle,omitempty"`  // 会话/任务标题
+	Workspace      string       `json:"workspace,omitempty"`     // 工作区目录（展示用）
+	Agent          string       `json:"agent,omitempty"`         // connector 来源=AgentRef
+	Connector      string       `json:"connector,omitempty"`     // connector 名称（connectops-agent-*）
+	Op             string       `json:"op,omitempty"`            // 发起的 op（或 reply op 提示）
+	ResumeKey      string       `json:"resumeKey,omitempty"`     // CLI sessionId / 续行锚
+	TerminalRoute  string       `json:"terminalRoute,omitempty"` // 终端续行入口（?agent-terminal=run/name）
+	OpenBrowser    bool         `json:"openBrowser,omitempty"`   // 是否默认允许/提示打开浏览器或终端续行
+	Run            int64        `json:"run,omitempty"`           // connector 来源=workflow run（续行锚）
+	Workflow       string       `json:"workflow,omitempty"`
+	Node           string       `json:"node,omitempty"`
+	Questions      []Question   `json:"questions"`
+	Answers        []AnswerItem `json:"answers,omitempty"` // 非空=settled
+	AnswerText     string       `json:"answerText,omitempty"`
+	AnsweredBy     string       `json:"answeredBy,omitempty"`
+	Resumed        bool         `json:"resumed,omitempty"`
+	ResumeError    string       `json:"resumeError,omitempty"`
+	AskAt          int64        `json:"askAt"`
+	AnswerAt       int64        `json:"answerAt,omitempty"`
+	ExpiresAt      int64        `json:"expiresAt,omitempty"` // 迟答窗口（0=不限）
 }
 
 // Settled 该提问是否已有答案批。
@@ -194,21 +197,27 @@ func (s *Store) Put(rec *Record) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.persist(rec); err != nil {
+		return err
+	}
 	s.all[rec.CallID] = rec
-	err := s.persist(rec)
 	// 挂起登记即透传（锁外语义无效——回调在持锁区间内同步执行：回调零重入 Store 即无死锁；
 	// 事件发布是可丢通知，失败不回滚记账）。
-	if err == nil && s.OnPending != nil && !rec.Settled() {
+	if s.OnPending != nil && !rec.Settled() {
 		s.OnPending(rec)
 	}
-	return err
+	return nil
 }
 
 // Get 读一条（缺席=nil）。settled/expired 记录保留在账（已决记录面可读）。
 func (s *Store) Get(callID string) *Record {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.all[callID]
+	if r := s.all[callID]; r != nil {
+		snapshot := *r
+		return &snapshot
+	}
+	return nil
 }
 
 // Settle 落答案批（未在账/已 settled=错误；已过期=拒绝迟答并返回记录供 closed 形态）。
@@ -233,11 +242,18 @@ func (s *Store) SettleBy(callID string, answers []AnswerItem, answeredBy string)
 		s.mu.Unlock()
 		return rec, fmt.Errorf("迟答窗口已过（callId=%s）", callID)
 	}
+	next := *rec
+	rec = &next
 	rec.Answers = answers
 	rec.AnswerText = AnswerText(rec, answers)
 	rec.AnsweredBy = strings.TrimSpace(answeredBy)
 	rec.AnswerAt = now.UnixMilli()
 	err := s.persist(rec)
+	if err != nil {
+		s.mu.Unlock()
+		return nil, err
+	}
+	s.all[callID] = rec
 	chans := s.waiters[callID]
 	delete(s.waiters, callID)
 	clone := *rec

@@ -17,6 +17,7 @@ import { llmPanelHtml, bindLLMPanel } from './llmpanel.js';
 import { wfServiceSpawnAnchor } from './workflow-drawer.js';
 import { executionSourceText, relatedRelease, repairFollowups, runSummaryHtml, workflowNodesHtml } from './workflow-run-detail.js';
 import { isTerminalRun, wfApiRows } from './workflow-parts.js';
+import { focusQuestionOrigin } from './question-origin.js';
 const hashOf = () => (typeof location !== 'undefined' ? location.hash : '');
 import { runGrantedInLedger } from './approvals-model.js';
 import { listScreen, deleteRunFlow } from './workflow-list-screen.js';
@@ -71,6 +72,7 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
   const fetchingChildren = new Set();
   const lazy = new Map();
   const nodeChoices = new Map();
+  let originFocused = false;
   const earlierEvents = new Map();
   let nextEventPage;
   const runNo = Number(no);
@@ -145,6 +147,7 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
         void hydrateSection(section);
       }
     }
+    if (runTrace && !originFocused) originFocused = focusQuestionOrigin(shell, stamp, hydrateSection);
     paintRunControlBox();
   }
 

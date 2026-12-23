@@ -13,6 +13,7 @@
  * 纯函数（questionsOfToolCall / questionResultOf / pendingQuestionsFromTranscript /
  * answerPayloadOf）零 DOM——node 单测机械直测；render/bind 只做投影与动作装配。 */
 
+import { questionOrigin, questionRunRoute } from './question-origin.js';
 import { esc, trunc, relAge } from '../core/format.js';
 import { chip, chipGo, emptyBox } from '../render/chips.js';
 import { t as tr } from '../core/i18n.js';
@@ -301,6 +302,9 @@ export function connectorRowsOf(data) {
       resumeKey: String(r.resumeKey || ''),
       terminalRoute: String(r.terminalRoute || ''),
       openBrowser: r.openBrowser === true,
+      questionSource: String(r.source || ''),
+      agentSessionId: String(r.agentSessionId || ''),
+      preflight: r.preflight === true,
       run: Number(r.run) || 0,
       workflow: String(r.workflow || ''),
       node: String(r.node || ''),
@@ -475,6 +479,8 @@ export function questionRowHtml(row, selected = false) {
   return '<button type="button" class="ap-row aq-row' + (selected ? ' active' : '') + '" data-aq-sel="' + esc(row.key) + '"' +
     (selected ? ' aria-current="true"' : '') + '>' +
     '<span class="ap-row-title">' + esc(trunc(title, 42)) + '</span>' +
+    (questionRunRoute(row) ? '<span class="small mono" data-go="' + esc(questionRunRoute(row, true)) + '">' +
+      esc('#' + row.run + ' · ' + (row.node || row.workflow) + (row.agentSessionId ? ' · ' + row.agentSessionId : '')) + '</span>' : '') +
     '<span class="ap-row-meta">' + chip(tr('询问 ') + n, row.state === 'continued' ? 'warn' : 'acc') +
     (row.running ? chip(tr('运行中'), 'ok') : '') +
     (row.updatedAt ? '<span class="small faint">' + esc(relAge(row.updatedAt)) + '</span>' : '') +
@@ -507,18 +513,18 @@ export function questionDetailHtml(row) {
     (row.running ? ' ' + chip(tr('会话运行中'), 'ok') : '') + srcChip + '</span></div>' +
     '<div class="card-b">' +
     '<div class="small faint mb-2">' +
-    sessionHtml +
+    questionOrigin(row, sessionHtml) +
     '<span class="mono"> · ' + esc(row.callId) + '</span></div>' +
     qs.map((q, i) => '<div class="aq-q" data-aq-qblock="' + esc(q.id) + '">' +
       '<div class="aq-q-h"><span class="aq-q-no">' + (i + 1) + '/' + qs.length + '</span> ' +
       (q.header ? '<b>' + esc(q.header) + '</b> ' : '') + '<span>' + esc(humanQuestionOf(q.question, { session: !!sessionRoute })) + '</span></div>' +
       (q.detail ? '<div class="small faint my-15">' + esc(q.detail) + '</div>' : '') +
       (q.options && q.options.length ? '<div class="aq-opts">' + optionRowsHtml(q) + '</div>' : '') +
-      '<input class="inp aq-custom" data-aq-custom="' + esc(q.id) + '" placeholder="' + esc(tr('也可补充自定义答案')) + '">' +
+      (['provider-check', 'recovery'].includes(q.id) ? '' : '<input class="inp aq-custom" data-aq-custom="' + esc(q.id) + '" placeholder="' + esc(tr('也可补充自定义答案')) + '">') +
       '</div>').join('') +
     '<div class="dh-actions mt-3">' +
     '<button type="button" class="btn btn-primary sm" data-aq-send="' + esc(row.key) + '">' + esc(tr('提交回答')) + '</button> ' +
-    (sessionRoute ? chipGo(tr('去会话'), sessionRoute, 'mute', true, tr('打开原会话查看上下文')) : chip(tr('会话未知'), 'mute')) +
+    (sessionRoute ? chipGo(tr('去会话'), sessionRoute, 'mute', true, tr('打开原会话查看上下文')) : questionRunRoute(row) ? chipGo(tr('查看执行节点'), questionRunRoute(row, true), 'mute', true) : chip(tr('会话未知'), 'mute')) +
     terminalHtml +
     '</div><div class="small faint mt-2" data-aq-result ></div></div></div>';
 }

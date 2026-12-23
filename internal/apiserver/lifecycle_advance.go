@@ -100,31 +100,49 @@ func (l *systemLifecycle) progress(ctx context.Context, sub *permission.Subject,
 		}
 	}
 	reason := ""
+	var decision stageDecision
 	if step.State == "Dispatching" {
 		reason = "上次派发中断，无法确认是否已执行，请核对运行记录再重试"
 	} else if step.State == "Running" {
 		reason = fmt.Sprintf("未找到运行 #%d，可能已中断，请核对后重试", step.Run)
-		if l.runs != nil {
-			for _, row := range l.runs.State().Runs {
-				if row.Run != step.Run {
-					continue
+		if row, found := findRunForTrace(l.runs, l.o.runStore, step.Run); found {
+			if row.Status == workflow.RunSuspended || row.Status == workflow.RunFailed {
+				decision, e = l.judge(p, q.Step, row)
+				if e != nil {
+					return nil, e
 				}
-				switch row.Status {
-				case workflow.RunConverged:
-					reason = ""
-					step.State = "Succeeded"
-					if p.Loop != nil && step.Kind == "verification" && (row.Verify == nil || !row.Verify.OK || row.Verify.PassChecks == 0) {
-						reason = fmt.Sprintf("运行 #%d 缺少通过的验证证据", step.Run)
-					}
-				case workflow.RunFailed:
-					reason = fmt.Sprintf("%s 阶段运行 #%d 失败或已被拒绝", step.Kind, step.Run)
-				default:
-					if sub == nil {
-						return nil, nil
-					}
-					return nil, errors.New("运行尚未返回终态")
+			}
+			switch {
+			case decision.action == "ask":
+				if p.Loop.Reason == decision.reason {
+					return nil, nil
 				}
-				break
+				reason = ""
+				p.Loop.Reason = decision.reason
+			case decision.action == retryStage:
+				reason = ""
+				step.State = "AwaitingApproval"
+				p.Loop.Reason = ""
+				p.Warnings = append(p.Warnings, decision.reason+"。"+decision.action)
+			case decision.action == replan:
+				reason = ""
+				step.State = "Failed"
+				p.Warnings = append(p.Warnings, decision.reason+"。"+decision.action)
+			case decision.action == stopPlan:
+				reason = decision.reason
+			case row.Status == workflow.RunConverged:
+				reason = ""
+				step.State = "Succeeded"
+				if p.Loop != nil && step.Kind == "verification" && (row.Verify == nil || !row.Verify.OK || row.Verify.PassChecks == 0) {
+					reason = fmt.Sprintf("运行 #%d 缺少通过的验证证据", step.Run)
+				}
+			case row.Status == workflow.RunFailed:
+				reason = fmt.Sprintf("%s 阶段运行 #%d 失败或已被拒绝", step.Kind, step.Run)
+			default:
+				if sub == nil {
+					return nil, nil
+				}
+				return nil, errors.New("运行尚未返回终态")
 			}
 		}
 	} else if p.Loop != nil && len(p.Loop.Pending) > 0 {
@@ -195,13 +213,16 @@ func (l *systemLifecycle) progress(ctx context.Context, sub *permission.Subject,
 		switch {
 		case reason != "":
 			p.MarkFailed(reason)
-		case len(a.Pending) > 0 && step.State != "Running":
+		case (len(a.Pending) > 0 || decision.action == replan) && step.State != "Running":
 			sys, _ := g.System(a.System)
 			var refs []string
 			for k, v := range a.Pending {
 				refs = append(refs, k+" @ "+v)
 			}
 			sort.Strings(refs)
+			if len(refs) == 0 {
+				refs = []string{sys.Root + " @ " + p.Receipt}
+			}
 			target := strings.SplitN(refs[0], " @ ", 2)[0]
 			for _, v := range refs[1:] {
 				if strings.SplitN(v, "/", 2)[0] != strings.SplitN(target, "/", 2)[0] {
@@ -212,6 +233,11 @@ func (l *systemLifecycle) progress(ctx context.Context, sub *permission.Subject,
 			next := g.RevisionPlan(sys, target, strings.Join(refs, "；"))
 			next.Ref = p.Receipt
 			next.Loop.Actor = "system-channel"
+			next.Loop.ReworkOf = a.ReworkOf
+			if decision.action == replan {
+				next.Loop.ReworkOf = step.Run
+				next.Warnings = append(next.Warnings, decision.reason+"。"+decision.action)
+			}
 			if len(next.Blockers) > 0 {
 				next.MarkFailed(strings.Join(next.Blockers, "；"))
 			}
@@ -227,6 +253,11 @@ func (l *systemLifecycle) progress(ctx context.Context, sub *permission.Subject,
 	rv, _, err := repo.Write(ctx, p.Record(obj.Scope, q.Revision), "lifecycle:"+actor, p.Digest)
 	if err != nil {
 		return nil, errors.New("阶段已处理，回执有冲突，请核查运行编号")
+	}
+	if decision.callID != "" {
+		if err := l.o.agentQuestions.MarkResumed(decision.callID, true, ""); err != nil {
+			return nil, err
+		}
 	}
 	if p.TaskRef != "" {
 		if t, e := repo.Get(ctx, "Task", obj.Scope, obj.Name); e == nil {
@@ -254,6 +285,9 @@ func (l *systemLifecycle) startStage(ctx context.Context, p *lc.Plan, index int,
 	rec := workflow.TriggerRecord{Type: "ManualRun", DedupKey: fmt.Sprintf("change:%s:%d:%d", p.Digest, index, s.Run), Source: "manual", Involved: p.Receipt, Level: "info", At: now, ReceivedAt: now, Route: "workflows/" + n.Name, For: "manual", Actor: actor, Note: fmt.Sprintf("%s %s %s → %s (%s)", s.System, s.Kind, p.Target, p.Replacement, p.Receipt)}
 	if p.Loop != nil {
 		rec.ChangeSystem = s.System
+		if p.Loop.ReworkOf > 0 {
+			rec.Note += fmt.Sprintf("。返工前读取运行 #%d 的节点失败回执，核对最新资料和已执行的副作用", p.Loop.ReworkOf)
+		}
 		rec.ChangeApproval = p.Loop.Mode
 		rec.ChangeRisk = p.Loop.Risk
 		if rec.ChangeApproval == "human" {

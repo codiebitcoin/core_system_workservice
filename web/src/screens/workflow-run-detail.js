@@ -432,7 +432,8 @@ function sessionPanel(raw, key, sid, receipt, node) {
         info(tr('原始会话正文未归档')) + '</div>') +
     (receipt ? '<details><summary>' + esc(tr('原始回执')) + '</summary>' + rawText(JSON.stringify(receipt, null, 2)) + '</details>' : '');
   const label = /-briefing$/.test(raw?.docName || '') ? tr('会话输入') : tr('Agent 会话');
-  return details(label, body, key, 'run-output');
+  const anchor = sid ? '<span hidden data-agent-session-id="' + esc(sid) + '"></span>' : '';
+  return details(label, anchor + body, key, 'run-output');
 }
 
 function eventPanel(event, key) {
