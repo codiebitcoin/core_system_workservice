@@ -1,3 +1,4 @@
+import { bindPDFExport } from './design-pdf.js';
 import { proposalReviewOf } from './proposal-review.js';
 import { designRelations, relationGroupsHtml } from './design-relations.js';
 import { editEntryHtml, wireChatEditEntry } from './settings-scheme-view.js';
@@ -375,7 +376,9 @@ function treeScreen(el, ctx) {
  * 纯函数无 DOM，供 node 单测直测。 */
 export function designDocActionsHtml(sel) {
   if (!sel || !sel.repo || !sel.path) return '';
-  const history = '<button type="button" class="btn btn-chip sm" data-dd-history>' + esc(tr('查看历史')) + '</button>';
+  const pdf = '<button type="button" class="btn btn-chip sm" data-dd-export-pdf>' + esc(tr('导出 PDF')) + '</button>' +
+    '<span class="small" role="status" data-dd-export-status></span>';
+  const history = '<button type="button" class="btn btn-chip sm" data-dd-history>' + esc(tr('查看历史')) + '</button>' + ' ' + pdf;
   if (sel.readOnly) return history;
   /* #280：功能巡检写入入口（异常/优化/失效分 scope 核对）。 */
   return '<button type="button" class="btn btn-primary sm" data-dd-chatfix title="' +
@@ -429,6 +432,7 @@ async function hydrateDesignDoc(el, ctx, repo, path) {
         encodeURIComponent('DesignDoc/' + repo + '/' + path) + '">' + esc(tr('编辑、版本与还原')) + '</a> ');
     }
     actions.querySelector('[data-dd-history]').addEventListener('click', () => showDesignDocumentHistory(ctx, repo, path));
+    bindPDFExport(actions, ctx, repo, path, res.data?.sha);
     bindDesignDocChat(el, ctx, { repo, path });
   }
   const data = res.data && typeof res.data === 'object' ? res.data : {};

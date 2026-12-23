@@ -131,6 +131,10 @@ export function createApi(base = '', paths = {}) {
         ...(opts.keepalive && new Blob([JSON.stringify(opts.body)]).size < 60000 ? {keepalive:true} : {}),
         signal: ctl ? ctl.signal : signal,
       });
+      if (opts.pdf && res.ok) {
+        if (res.headers.get('Content-Type')?.split(';')[0] !== 'application/pdf') return { ok: false, status: 502 };
+        return { ok: true, data: await res.blob() };
+      }
       const text = await res.text();
       let data = null;
       try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text }; }
@@ -371,6 +375,8 @@ export function createApi(base = '', paths = {}) {
       request('v1/gh/issues/' + enc(String(number == null ? '' : number)) + '/comments',
         { method: 'POST', body: { repo: String(repo || ''), body: String(body || ''), ...(subject ? { subject } : {}) } }),
     designDraft: (repo, path) => request('v1/design-docs/draft/' + enc(repo) + '/' + enc(path)),
+    designDocPDF: (repo, path, sha, signal) => request('v1/design-docs/' + enc(repo) + '/' + enc(path) +
+      '?format=pdf&sha=' + enc(sha || ''), { pdf: true, signal, timeout: 50000 }),
     designDocs: () => request('v1/design-docs'),
     designDoc: (repo, path) => request('v1/design-docs/' + enc(repo) + '/' + enc(path)),
     /* scheme 设计分面（issue #277——覆盖盘点缺哪补哪 + 单 kind 设计态/运行时态分面）。 */

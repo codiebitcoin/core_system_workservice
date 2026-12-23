@@ -84,3 +84,13 @@ func designListText(text string, limit int) string {
 	}
 	return string(words)
 }
+
+// DesignBody omits a leading YAML metadata block, leaving standalone YAML and Markdown intact.
+func DesignBody(content []byte) []byte {
+	if strings.HasPrefix(string(content), "---") {
+		if _, _, body, ok := splitFront(content); ok {
+			return body
+		}
+	}
+	return content
+}

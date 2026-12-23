@@ -87,6 +87,7 @@ type Browser struct {
 
 // LaunchOptions 启动参数（宽高缺省 1280×900——控制台设计基准；WAIT 由调用方控制）。
 type LaunchOptions struct {
+	Headless bool
 	ExecPath string
 	Width    int
 	Height   int
@@ -184,6 +185,9 @@ func Launch(ctx context.Context, o LaunchOptions) (*Browser, error) {
 		"--force-device-scale-factor=1",
 		fmt.Sprintf("--window-size=%d,%d", o.Width, o.Height),
 		"about:blank",
+	}
+	if o.Headless {
+		args = append([]string{"--headless", "--disable-background-networking"}, args...)
 	}
 	cmd := exec.CommandContext(ctx, execPath, args...)
 	// 独立进程组（issue #362 僵尸口）：chrome 的 renderer/utility 子进程随组一并可杀，
@@ -416,7 +420,7 @@ func (b *Browser) kill() {
 	if b.cmd.Process.Pid > 0 {
 		_ = syscall.Kill(-b.cmd.Process.Pid, syscall.SIGKILL) // 整组杀（含子进程）
 	}
-	_ = b.cmd.Process.Kill()  // 组头兜底（组杀失败的回退路径）
+	_ = b.cmd.Process.Kill()    // 组头兜底（组杀失败的回退路径）
 	_, _ = b.cmd.Process.Wait() // reap 组头——僵尸清理口
 }
 

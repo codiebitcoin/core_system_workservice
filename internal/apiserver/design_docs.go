@@ -386,6 +386,10 @@ func registerDesignDocRoutes(mux *http.ServeMux, designDocs DesignDocs, drafts D
 			return
 		}
 		desc := contextidx.DescribeDesignDoc(d.Path, catalogDocBytes(d))
+		if r.URL.Query().Get("format") == "pdf" {
+			serveDesignPDF(w, r, d, desc.Title)
+			return
+		}
 		out := map[string]any{
 			"repo": d.Repo, "path": d.Path, "sha": d.Sha, "bytes": d.Bytes, "content": d.ContentStr,
 			"title": desc.Title,
