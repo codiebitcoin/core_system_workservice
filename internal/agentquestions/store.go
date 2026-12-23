@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
@@ -58,6 +59,13 @@ const (
 
 // Record 一条提问账（一个 callId 一条；answers 入库即 settled）。
 type Record struct {
+	Plan           string       `json:"plan,omitempty"`
+	Stage          string       `json:"stage,omitempty"`
+	Attempt        string       `json:"attempt,omitempty"`
+	Executor       string       `json:"executor,omitempty"`
+	Pod            string       `json:"pod,omitempty"`
+	Target         string       `json:"target,omitempty"`
+	Action         string       `json:"action,omitempty"`
 	AgentSessionID string       `json:"agentSessionId,omitempty"`
 	Preflight      bool         `json:"preflight,omitempty"`
 	CallID         string       `json:"callId"`
@@ -197,6 +205,12 @@ func (s *Store) Put(rec *Record) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if prior := s.all[rec.CallID]; prior != nil && (prior.Attempt != "" || rec.Attempt != "") {
+		if prior.Source != rec.Source || prior.Plan != rec.Plan || prior.Run != rec.Run || prior.Node != rec.Node || prior.Attempt != rec.Attempt || prior.Target != rec.Target || prior.Action != rec.Action || !reflect.DeepEqual(prior.Questions, rec.Questions) {
+			return fmt.Errorf("callId 已属于另一请求")
+		}
+		return nil
+	}
 	if err := s.persist(rec); err != nil {
 		return err
 	}

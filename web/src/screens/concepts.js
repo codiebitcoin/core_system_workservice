@@ -109,6 +109,20 @@ function stateRows(data) {
   }).join('') + '</section>';
 }
 
+export function deliveryPreview(d) {
+  if (!d) return '';
+  return '<div class="cg-delivery"><h4>本轮交付</h4>' + (d.units || []).map(u =>
+    '<article><strong>' + esc(u.name) + '</strong>' + line('仓库', u.repo) + line('允许写入', u.writePaths.join('、')) +
+    u.acceptanceRefs.map(id => {
+      const a = d.acceptance[id];
+      return line(id, [a.owner, a.level, a.evidence.join('、'), (a.participants || []).join(' ↔ ')].filter(Boolean).join(' · '));
+    }).join('') + '</article>').join('') + Object.entries(d.bindings).map(([wf,b]) => line(wf, (b.operations || []).join('、') || '未声明外部操作')).join('') +
+    '<details><summary>固定版本与输入摘要</summary>' + line('摘要', d.digest) +
+    Object.entries(d.schemeVersions || {}).map(([k,v]) => line(k, 'r' + v)).join('') +
+    Object.values(d.bindings).map(b => Object.entries(b.versions || {}).map(([k,v]) => line(k, 'r' + v)).join('') +
+      Object.entries(b.documents || {}).map(([k,v]) => line(k,v)).join('')).join('') + '</details></div>';
+}
+
 function planHTML(p, logged = false) {
   const sync = p.sync;
   const list = values => (values || []).map(v => `<li>${esc(v)}</li>`).join('');
@@ -122,9 +136,10 @@ function planHTML(p, logged = false) {
     ${p.scheme ? line('ChangeScheme', p.scheme) : ''}
     ${p.ref?.startsWith('DocApply/') ? objectLink(p.ref) : '' }
     ${p.systemLoop ? line('系统', p.systemLoop.system + ' · ' + p.systemLoop.from + ' → ' + p.systemLoop.state) + (p.stages?.length ? line('Apply 审批', p.systemLoop.mode + ' · level ' + p.systemLoop.authLevel) : '') + (p.systemLoop.reason ? line('未对齐', p.systemLoop.reason) : '') + (p.systemLoop.pending ? line('待合并', Object.keys(p.systemLoop.pending).join(' · ')) : '') : ''}
+    ${deliveryPreview(p.delivery)}<ul>${list(p.systemLoop?.pendingDiff)}</ul>
     <ul class="cg-errors">${list(p.blockers)}</ul><ul>${list(p.warnings)}${p.operation === 'state' ? '' : list(p.changes)}</ul>
     <details><summary>影响 ${p.systems?.length || 0} 个系统 · ${p.impact?.length || 0} 个引用</summary><ul>${list(p.systems)}${list(p.impact)}</ul></details>
-    ${(p.stages || []).map((s, i) => `<div class="cg-step">${esc(s.system)} · ${esc(stages[s.kind] || s.kind)} · ${esc(s.workflow || s.state)} ${s.approvedBy ? esc("批准 · " + s.approvedBy) : ""} ${s.run ? `<a href="#/run/${Number(s.run)}">#${Number(s.run)}</a>` : ''}
+    ${(p.stages || []).map((s, i) => `<div class="cg-step">${esc(s.unit || s.system)} ${s.waitingFor ? esc("等待仓库 · " + s.waitingFor) : ""} · ${esc(stages[s.kind] || s.kind)} · ${esc(s.workflow || s.state)} ${s.approvedBy ? esc("批准 · " + s.approvedBy) : ""} ${s.run ? `<a href="#/run/${Number(s.run)}">#${Number(s.run)}</a>` : ''}
     ${logged && (!p.systemLoop || p.systemLoop.state === "syncing" && !p.systemLoop.pending) && i === next && !p.blockers?.length && !['AwaitingBinding', 'Blocked'].includes(s.state) ?
       `<button class="btn" data-step="${i}" data-ref="${esc(p.receipt)}" data-rev="${Number(p.revision)}" data-retry="${s.state === 'Failed'}">${s.state === 'Running' ? '核对运行结果' : s.state === 'Failed' ? '重试此阶段' : '批准执行此阶段'}</button>` : esc(s.state)}</div>`).join('')}
     </section>`;

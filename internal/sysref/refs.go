@@ -19,7 +19,7 @@ func Protected(k string) bool { return sensitive.MatchString(k) }
 func Valid(s string) bool     { return reference.MatchString(s) }
 func Historical(k string) bool {
 	switch k {
-	case "Task", "ChangePlan", "DocumentDiff", "BugDoc", "Proposal", "SessionLog", "PlanDoc", "Report", "Judge", "WorkflowPlan", "DriftReport", "Event", "User", "Role", "Secret", "AgentAuthReq":
+	case "Task", "DeliveryLease", "ChangePlan", "DocumentDiff", "BugDoc", "Proposal", "SessionLog", "PlanDoc", "Report", "Judge", "WorkflowPlan", "DriftReport", "Event", "User", "Role", "Secret", "AgentAuthReq":
 		return true
 	}
 	return false

@@ -256,6 +256,15 @@ func (b *nodeExecuteBridge) execute(ctx context.Context, run workflow.RunRecord,
 	if err != nil {
 		return nodeexecute.Result{Error: err.Error()}
 	}
+	if run.HasReviewedInputs() {
+		ref := "NodeExecuteOps/global/" + node.NodeExecute
+		if found {
+			ref = "NodeExecuteOps/" + spec.Scope + "/" + spec.ObjectName
+		}
+		if revision, pinned := node.SchemeVersions[ref]; !pinned || revision != spec.ResourceVersion {
+			return nodeexecute.Result{Error: "NodeExecuteOps 与计划固定版本不符"}
+		}
+	}
 	if found {
 		if spec.Implementation.Type == nodeexecute.ImplBootstrap {
 			return nodeexecute.Result{Error: "bootstrap 只能通过节点前置引用运行"}

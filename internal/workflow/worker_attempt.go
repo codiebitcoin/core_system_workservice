@@ -1,0 +1,107 @@
+package workflow
+
+import (
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+)
+
+// WorkerReport is a supervisor observation, never an agent's prose or the controller Pod.
+type WorkerReport struct {
+	WorkerID      string    `json:"workerId,omitempty"`
+	Run           int64     `json:"run"`
+	Plan          string    `json:"plan"`
+	Node          string    `json:"node"`
+	Attempt       string    `json:"attempt"`
+	Process       string    `json:"process"`
+	WorkspaceLock string    `json:"workspaceLock"`
+	Pod           string    `json:"pod,omitempty"`
+	Session       string    `json:"session,omitempty"`
+	ObservedAt    time.Time `json:"observedAt"`
+}
+
+func AttemptID(run RunRecord) string {
+	for i := len(run.History) - 1; i >= 0; i-- {
+		h := run.History[i]
+		if h.To != run.Phase {
+			break
+		}
+		if h.On == EdgeAgentCLISpawn || h.On == EdgeAgentCLIRetry || h.On == EdgePrerequisiteReady {
+			return h.At
+		}
+	}
+	return ""
+}
+func (w WorkerReport) matches(run RunRecord) bool {
+	return w.Run == run.Run && w.Plan == run.Involved && w.Attempt != "" && w.Attempt == AttemptID(run) && run.Phase != "" &&
+		(nodeInPhase(run.Nodes, run.Phase, w.Node) || nodeInPhase(run.TraceNodes, run.Phase, w.Node))
+}
+func nodeInPhase(nodes []NodeView, phase, node string) bool {
+	for _, n := range nodes {
+		if n.Phase == phase && n.Name == node {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *RunLog) ObserveWorker(w WorkerReport) error {
+	w.ObservedAt = w.ObservedAt.UTC()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	i := r.indexOfRunLocked(w.Run)
+	if i < 0 {
+		return errors.New("unknown run")
+	}
+	run := r.ring[i]
+	if !w.matches(run) {
+		return errors.New("worker attempt is no longer current")
+	}
+	if w.Process != "running" && w.Process != "exited" || w.WorkspaceLock != "held" && w.WorkspaceLock != "released" && w.WorkspaceLock != "unknown" || w.Pod == "" && w.Session == "" && w.WorkerID == "" || len(w.WorkerID) > 256 || len(w.Pod) > 256 || len(w.Session) > 256 || strings.ContainsAny(w.Pod+w.Session+w.WorkerID, "\r\n\x00") {
+		return errors.New("incomplete worker observation")
+	}
+	start, err := time.Parse(time.RFC3339Nano, w.Attempt)
+	if err != nil || w.ObservedAt.Before(start) || w.ObservedAt.After(time.Now().Add(5*time.Second)) {
+		return errors.New("invalid observation time")
+	}
+	if prev := run.Worker; prev != nil && prev.matches(run) {
+		if prev.ObservedAt.Equal(w.ObservedAt) && prev.Process == w.Process && prev.WorkspaceLock == w.WorkspaceLock && prev.Session == w.Session && prev.Pod == w.Pod && prev.WorkerID == w.WorkerID {
+			return nil
+		}
+		if !w.ObservedAt.After(prev.ObservedAt) || prev.Process == "exited" && w.Process != "exited" || prev.Process == "exited" && prev.WorkspaceLock == "released" && w.WorkspaceLock != "released" || prev.Session != "" && w.Session != prev.Session || prev.Pod != "" && w.Pod != prev.Pod || prev.WorkerID != "" && prev.WorkerID != w.WorkerID {
+			return errors.New("stale or conflicting worker observation")
+		}
+	}
+	run.Worker = &w
+	if r.opts.Store != nil {
+		if err := r.opts.Store.AppendRun(runToRow(run)); err != nil {
+			return err
+		}
+	}
+	r.ring[i] = run
+	return nil
+}
+
+// New reviewed plans require the supervisor's observation before redispatch.
+func (run RunRecord) HasReviewedInputs() bool {
+	return run.Delivery != nil || run.PlanInputs != nil
+}
+
+// A stopped process alone cannot prove the outcome or release a workspace.
+func RecoveryReady(run RunRecord) bool {
+	w := run.Worker
+	if w == nil || !w.matches(run) || w.Process != "exited" || w.WorkspaceLock != "released" {
+		return false
+	}
+	for _, a := range run.NodeArtifacts {
+		if a.Node != w.Node || a.Phase != run.Phase || a.Kind != "AgentSessionReceipt" {
+			continue
+		}
+		var receipt struct{ Attempt, SessionID, Status, Decision string }
+		if json.Unmarshal([]byte(a.Summary), &receipt) == nil && receipt.Attempt == w.Attempt && receipt.SessionID != "" && (w.Session == "" || w.Session == receipt.SessionID) && (receipt.Status == "failed" || receipt.Status == "completed" && receipt.Decision == "blocked") {
+			return true
+		}
+	}
+	return false
+}

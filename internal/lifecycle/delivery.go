@@ -1,0 +1,144 @@
+package lifecycle
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"slices"
+
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/delivery"
+)
+
+// Called for both explicit state transitions and queued SystemChannel revisions.
+func (g *Graph) configureDelivery(p *Plan, schemeRef string) {
+	spec := g.specs[schemeRef]
+	raw, present := spec["delivery"]
+	if !present && g.DeliveryBindings == nil {
+		return
+	}
+	snap := &delivery.Snapshot{Bindings: map[string]delivery.Bindings{}, SchemeVersions: map[string]int64{}}
+	if present {
+		encoded, err := json.Marshal(raw)
+		if err == nil {
+			d := json.NewDecoder(bytes.NewReader(encoded))
+			d.DisallowUnknownFields()
+			err = d.Decode(&snap.Config)
+		}
+		if err == nil {
+			err = snap.Config.Validate()
+		}
+		if err != nil {
+			p.Blockers = append(p.Blockers, "交付配置无效 · "+err.Error())
+			return
+		}
+	}
+	for _, ref := range []string{schemeRef, p.Scheme} {
+		if n := g.Index[ref]; n != nil {
+			snap.SchemeVersions[ref] = n.Revision
+		}
+	}
+	// With no explicit schemeRef the workflow policy combines the system's
+	// applicable schemes. Pin each contributing revision.
+	if len(p.Systems) == 1 {
+		sys, _ := g.System(p.Systems[0])
+		if text(g.specs[sys.Root]["schemeRef"]) == "" {
+			for _, n := range g.Manifest(sys.Name) {
+				if n.Kind == "SystemScheme" {
+					snap.SchemeVersions[n.ID] = n.Revision
+				}
+			}
+		}
+	}
+	base := p.Stages
+	previous := -1
+	for _, s := range base {
+		rank := slices.Index([]string{"document", "development", "deployment", "verification"}, s.Kind)
+		if present && rank <= previous {
+			p.Blockers = append(p.Blockers, "交付阶段应按文档、开发、部署、复验顺序各执行一次")
+			return
+		}
+		previous = rank
+	}
+	p.Stages = nil
+	for _, s := range base {
+		if !present || s.Kind == "document" {
+			p.Stages = append(p.Stages, s)
+		}
+		if s.Workflow == "" {
+			continue
+		}
+		if _, ok := snap.Bindings[s.Workflow]; ok {
+			continue
+		}
+		if g.DeliveryBindings == nil || g.objects[s.Workflow] == nil {
+			p.Blockers = append(p.Blockers, "无法解析工作流输入 "+s.Workflow)
+			continue
+		}
+		b, err := g.DeliveryBindings(g.objects[s.Workflow])
+		if err != nil {
+			p.Blockers = append(p.Blockers, s.Workflow+" · "+err.Error())
+			continue
+		}
+		snap.Bindings[s.Workflow] = b
+	}
+	for _, u := range snap.Units {
+		for _, s := range base {
+			if s.Kind != "document" {
+				s.Unit = u.Name
+				p.Stages = append(p.Stages, s)
+			}
+		}
+	}
+	if present && slices.ContainsFunc(base, func(s Stage) bool { return s.Kind != "document" }) && !slices.ContainsFunc(base, func(s Stage) bool { return s.Kind == "verification" }) {
+		p.Blockers = append(p.Blockers, "交付单元缺少复验阶段")
+	}
+	snap.Digest = Hash(snap)
+	p.Delivery = snap
+}
+
+func (p Plan) Assignment(index int) *delivery.Assignment {
+	s := p.Stages[index]
+	return p.Delivery.Assignment(s.Unit, s.Kind, s.Workflow)
+}
+
+// Pending differences retain the reviewed and proposed values independently.
+func (g *Graph) DeliveryChanges(p Plan, sys System) []string {
+	if p.Delivery == nil {
+		return nil
+	}
+	next := Plan{Operation: p.Operation, Target: p.Target, Event: p.Event, Scheme: p.Scheme, Systems: p.Systems}
+	g.configureLoop(&next, sys, "syncing")
+	if next.Delivery == nil {
+		return append([]string{"交付配置已移除或无效"}, next.Blockers...)
+	}
+	var changes []string
+	for _, s := range p.Delivery.Units {
+		i := slices.IndexFunc(next.Delivery.Units, func(u delivery.Unit) bool { return u.Name == s.Name })
+		if i < 0 {
+			changes = append(changes, "移除单元 "+s.Name)
+			continue
+		}
+		n := next.Delivery.Units[i]
+		if Hash(s) != Hash(n) {
+			a, _ := json.Marshal(s)
+			b, _ := json.Marshal(n)
+			changes = append(changes, fmt.Sprintf("%s · %s → %s", s.Name, a, b))
+		}
+	}
+	for _, n := range next.Delivery.Units {
+		if !slices.ContainsFunc(p.Delivery.Units, func(u delivery.Unit) bool { return u.Name == n.Name }) {
+			changes = append(changes, "新增单元 "+n.Name)
+		}
+	}
+	diff := func(label string, old, new any) {
+		a, _ := json.Marshal(old)
+		b, _ := json.Marshal(new)
+		if !bytes.Equal(a, b) {
+			changes = append(changes, fmt.Sprintf("%s · %s → %s", label, a, b))
+		}
+	}
+	diff("验收", p.Delivery.Acceptance, next.Delivery.Acceptance)
+	diff("执行输入", p.Delivery.Bindings, next.Delivery.Bindings)
+	diff("方案版本", p.Delivery.SchemeVersions, next.Delivery.SchemeVersions)
+	return changes
+}

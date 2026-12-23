@@ -40,6 +40,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/delivery"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventbus"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/runtimestore"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
@@ -93,6 +94,8 @@ type DispatchDecision struct {
 // TriggerRecord 一条收到留痕（订阅方视角；事件本体语义见 concepts/event.md——
 // 事件只触发不修改、可丢可重可乱序，留痕同样只是观测面）。
 type TriggerRecord struct {
+	PlanInputs *delivery.Bindings   `json:"-" yaml:"-"`
+	Delivery   *delivery.Assignment `json:"-" yaml:"-"`
 	// Process-local authority, deliberately excluded from event and replay input.
 	ChangeSystem   string    `json:"-" yaml:"-"`
 	ChangeApproval string    `json:"-" yaml:"-"`

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/permission"
 	"log"
 	"net/http"
 	"sort"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/apply"
 	lc "github.com/friddle-self-recursive-agent/core_system_workservice/internal/lifecycle"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/permission"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
@@ -78,12 +78,26 @@ func (l *systemLifecycle) progress(ctx context.Context, sub *permission.Subject,
 	} else if p.Loop == nil {
 		return nil, errors.New("历史计划不自动执行")
 	}
-	g, e := lc.Snapshot(ctx, l.objects, l.sch)
+	g, e := l.graph(ctx)
 	if e != nil {
 		return nil, errors.New("无法核查当前依赖")
 	}
 	if err := g.StageAllowed(p, *step); err != nil {
 		return nil, err
+	}
+	if p.Delivery != nil && p.Loop != nil && len(p.Loop.Pending) == 0 {
+		sys, _ := g.System(step.System)
+		if diff := g.DeliveryChanges(p, sys); len(diff) > 0 {
+			p.Loop.PendingDiff = diff
+			p.Loop.Pending = map[string]string{sys.Root: "delivery-" + lc.Hash(diff)}
+			// The running worker can outlive this poll, including on the final stage.
+			// Persist the new inputs before returning to wait for its receipt.
+			rv, _, err := repo.Write(ctx, p.Record(obj.Scope, q.Revision), "system-channel", p.Receipt)
+			if err != nil {
+				return nil, err
+			}
+			q.Revision = rv
+		}
 	}
 	if p.Loop != nil && step.State != "Running" && step.State != "Dispatching" && len(p.Loop.Pending) == 0 {
 		mode, level, _ := l.sch.PermissionModeAndAuthLevel()
@@ -101,11 +115,30 @@ func (l *systemLifecycle) progress(ctx context.Context, sub *permission.Subject,
 	}
 	reason := ""
 	var decision stageDecision
+	if p.Delivery != nil && step.State == "Dispatching" {
+		id, err := l.dispatchedStage(p, q.Step)
+		if err != nil {
+			return nil, err
+		}
+		if id == 0 {
+			if sub != nil {
+				return nil, errors.New("派发尚无匹配回执，保留仓库占用")
+			}
+			return nil, nil
+		}
+		step.Run = id
+		step.State = "Running"
+		rv, _, err := repo.Write(ctx, p.Record(obj.Scope, q.Revision), "system-channel", p.Receipt)
+		return lc.Map{"plan": p, "revision": rv}, err
+	}
 	if step.State == "Dispatching" {
+		step.Uncertain = step.Unit != ""
 		reason = "上次派发中断，无法确认是否已执行，请核对运行记录再重试"
 	} else if step.State == "Running" {
+		step.Uncertain = step.Unit != ""
 		reason = fmt.Sprintf("未找到运行 #%d，可能已中断，请核对后重试", step.Run)
 		if row, found := findRunForTrace(l.runs, l.o.runStore, step.Run); found {
+			step.Uncertain = step.Unit != "" && !workflow.RecoveryReady(row) && !(row.Status == workflow.RunConverged && verifiedDeliveryStage(row, p.Receipt, p.Assignment(q.Step)))
 			if row.Status == workflow.RunSuspended || row.Status == workflow.RunFailed {
 				decision, e = l.judge(p, q.Step, row)
 				if e != nil {
@@ -113,7 +146,7 @@ func (l *systemLifecycle) progress(ctx context.Context, sub *permission.Subject,
 				}
 			}
 			switch {
-			case decision.action == "ask":
+			case decision.action == "ask" || decision.action == "inspect":
 				if p.Loop.Reason == decision.reason {
 					return nil, nil
 				}
@@ -133,8 +166,25 @@ func (l *systemLifecycle) progress(ctx context.Context, sub *permission.Subject,
 			case row.Status == workflow.RunConverged:
 				reason = ""
 				step.State = "Succeeded"
+				if a := p.Assignment(q.Step); a != nil && !verifiedDeliveryStage(row, p.Receipt, a) {
+					reason = "运行缺少本交付单元的工作区回执"
+				}
 				if p.Loop != nil && step.Kind == "verification" && (row.Verify == nil || !row.Verify.OK || row.Verify.PassChecks == 0) {
 					reason = fmt.Sprintf("运行 #%d 缺少通过的验证证据", step.Run)
+				} else if a := p.Assignment(q.Step); a != nil && step.Kind == "verification" {
+					if row.Verify == nil || row.Verify.InputDigest != a.Digest {
+						reason = "复验缺少已固定输入的回执"
+					} else {
+						passed := map[string]bool{}
+						for _, f := range row.Verify.Findings {
+							if f.Severity == "pass" {
+								passed[f.Rule] = true
+							}
+						}
+						if err := a.Verify(row.Verify.Proofs, passed); err != nil {
+							reason = err.Error()
+						}
+					}
 				}
 			case row.Status == workflow.RunFailed:
 				reason = fmt.Sprintf("%s 阶段运行 #%d 失败或已被拒绝", step.Kind, step.Run)
@@ -174,12 +224,30 @@ func (l *systemLifecycle) progress(ctx context.Context, sub *permission.Subject,
 				step.State = "Succeeded"
 			}
 		} else {
+			if holder, err := l.reserveDelivery(ctx, repo, p, q.Step); err != nil {
+				return nil, err
+			} else if holder != "" {
+				if step.WaitingFor != holder {
+					step.WaitingFor = holder
+					if _, _, err := repo.Write(ctx, p.Record(obj.Scope, q.Revision), "system-channel", p.Receipt); err != nil {
+						return nil, err
+					}
+				}
+				if sub != nil {
+					return nil, fmt.Errorf("等待仓库释放 · %s", holder)
+				}
+				return nil, nil
+			}
+			step.WaitingFor = ""
 			// Persist the claim before the external call. A restart cannot blindly
 			// dispatch a second job when its first response went missing.
 			step.State = "Dispatching"
-			rv, _, e := repo.Write(ctx, p.Record(obj.Scope, q.Revision), "lifecycle:"+actor, p.Digest)
+			rv, action, e := repo.Write(ctx, p.Record(obj.Scope, q.Revision), "lifecycle:"+actor, p.Digest)
 			if e != nil {
 				return nil, errors.New("派发版本冲突")
+			}
+			if action == "noop" {
+				return nil, nil
 			}
 			q.Revision = rv
 			if err := l.startStage(ctx, &p, q.Step, g, actor); err != nil {
@@ -230,7 +298,7 @@ func (l *systemLifecycle) progress(ctx context.Context, sub *permission.Subject,
 					break
 				}
 			}
-			next := g.RevisionPlan(sys, target, strings.Join(refs, "；"))
+			next := g.RevisionPlan(sys, target, strings.Join(refs, "；"), p.Scheme)
 			next.Ref = p.Receipt
 			next.Loop.Actor = "system-channel"
 			next.Loop.ReworkOf = a.ReworkOf
@@ -284,6 +352,14 @@ func (l *systemLifecycle) startStage(ctx context.Context, p *lc.Plan, index int,
 	now := time.Now().UTC()
 	rec := workflow.TriggerRecord{Type: "ManualRun", DedupKey: fmt.Sprintf("change:%s:%d:%d", p.Digest, index, s.Run), Source: "manual", Involved: p.Receipt, Level: "info", At: now, ReceivedAt: now, Route: "workflows/" + n.Name, For: "manual", Actor: actor, Note: fmt.Sprintf("%s %s %s → %s (%s)", s.System, s.Kind, p.Target, p.Replacement, p.Receipt)}
 	if p.Loop != nil {
+		rec.Delivery = p.Assignment(index)
+		if p.Delivery != nil && rec.Delivery == nil {
+			b, ok := p.Delivery.Bindings[s.Workflow]
+			if !ok {
+				return errors.New("计划缺少固定的工作流输入")
+			}
+			rec.PlanInputs = &b
+		}
 		rec.ChangeSystem = s.System
 		if p.Loop.ReworkOf > 0 {
 			rec.Note += fmt.Sprintf("。返工前读取运行 #%d 的节点失败回执，核对最新资料和已执行的副作用", p.Loop.ReworkOf)
@@ -294,7 +370,7 @@ func (l *systemLifecycle) startStage(ctx context.Context, p *lc.Plan, index int,
 			rec.ChangeApproval = "auto"
 		} // this stage was approved by the operator
 	}
-	if n.Scope != "global" {
+	if n.Scope != "global" || rec.Delivery != nil || rec.PlanInputs != nil {
 		rec.ReplayWorkflowScope = n.Scope
 	}
 	out := l.o.manualRun.StartRunOutcome(rec, workflow.ExecutorBinding{Executor: workflow.ExecWorkflow, Target: n.Name})

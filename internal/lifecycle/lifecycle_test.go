@@ -210,7 +210,7 @@ func TestChangeSchemeDocumentMode(t *testing.T) {
 	put(t, ctx, r, initial("app"), Body("ChangeScheme", "app", "light", Map{"mode": "document", "triggers": []string{"SystemChannel"}}, nil, 0))
 	g := read()
 	sys, _ := g.System("app")
-	p := g.RevisionPlan(sys, "DesignDoc/app/readme", "1")
+	p := g.RevisionPlan(sys, "DesignDoc/app/readme", "1", "")
 	if p.Scheme != "ChangeScheme/app/light" || len(p.Stages) != 1 || p.Stages[0].Kind != "document" {
 		t.Fatal(p)
 	}

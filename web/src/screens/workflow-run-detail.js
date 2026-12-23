@@ -741,3 +741,14 @@ export function workflowNodesHtml(run, trace, definition, children, store, contr
     (other ? details(tr('本次运行的其他记录'), other, 'run-level', 'run-output') : '') +
     '</div></section>';
 }
+
+export function executionLocationHtml(loc) {
+  if (!loc) return '';
+  const states = { 'awaiting-receipt': '控制端等回执', running: 'Worker 运行中', exited: 'Worker 已退出', 'awaiting-authorization': '等待授权' };
+  const w = loc.worker;
+  const fields = [['计划', loc.plan], ['交付单元', loc.unit], ['阶段', loc.stage || loc.phase], ['执行尝试', loc.attempt],
+    ['执行器', loc.executor], ['执行节点', loc.node], ['Worker', w?.workerId], ['Pod', w?.pod], ['远程会话', w?.session],
+    ['工作区锁', w?.workspaceLock], ['最近观测', w?.observedAt]];
+  return '<section data-run-location><h3>' + esc(states[loc.state] || '执行位置') + '</h3>' +
+    fields.filter(([, value]) => value).map(([label, value]) => '<div>' + esc(label) + ' · ' + esc(value) + '</div>').join('') + '</section>';
+}

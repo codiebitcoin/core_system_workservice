@@ -5,6 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/apply"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventbus"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventpub"
@@ -12,10 +17,6 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/providerhealth"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
-	"net/http"
-	"strings"
-	"sync"
-	"time"
 )
 
 func WithLifecycleWorker(ctx context.Context) Option {
@@ -90,6 +91,21 @@ func registerLifecycle(d *deps, mux *http.ServeMux) {
 			}
 			var b strings.Builder
 			fmt.Fprintf(&b, "**%s · %s** · %s\n\n涉及 %d 个系统、%d 个上游引用。", p.Operation, p.Target, p.Phase, len(p.Systems), len(p.Impact))
+			if p.Delivery != nil {
+				for _, u := range p.Delivery.Units {
+					fmt.Fprintf(&b, "\n- %s · %s · 可写 %s", u.Name, u.Repo, strings.Join(u.WritePaths, "、"))
+					for _, ref := range u.AcceptanceRefs {
+						c := p.Delivery.Acceptance[ref]
+						fmt.Fprintf(&b, "\n  - %s · %s · %s", ref, c.Level, strings.Join(c.Evidence, "、"))
+					}
+				}
+				for _, s := range p.Stages {
+					if a := p.Delivery.Bindings[s.Workflow]; len(a.Operations) > 0 {
+						fmt.Fprintf(&b, "\n%s · %s", s.Kind, strings.Join(a.Operations, "、"))
+					}
+				}
+				fmt.Fprintf(&b, "\n输入摘要 %s", p.Delivery.Digest)
+			}
 			if p.Sync != nil {
 				fmt.Fprintf(&b, "新增 %d 页，更新 %d 页，未变 %d 页。", p.Sync.Create, p.Sync.Update, p.Sync.Same)
 			}
@@ -151,7 +167,7 @@ func (l *systemLifecycle) run(r *http.Request, q lc.Request) (lc.Plan, error) {
 		l.mu.Lock()
 		defer l.mu.Unlock()
 	}
-	g, err := lc.Snapshot(ctx, l.objects, l.sch)
+	g, err := l.graph(ctx)
 	if err != nil {
 		return zero, errors.New("对象读取失败，未执行")
 	}
@@ -280,7 +296,7 @@ func (l *systemLifecycle) run(r *http.Request, q lc.Request) (lc.Plan, error) {
 		}
 	}
 	if q.Operation == "update" && len(p.Objects()) > 0 {
-		graph, err := lc.Snapshot(ctx, l.objects, l.sch)
+		graph, err := l.graph(ctx)
 		if err != nil {
 			return fail(errors.New("更新后无法核查系统"))
 		}
@@ -342,7 +358,7 @@ func (l *systemLifecycle) channel(e eventbus.Event) string {
 	ctx = repository.WithDocumentAccess(ctx, "cored-change", func(_, a string) bool { return a == "read" })
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	g, err := lc.Snapshot(ctx, l.objects, l.sch)
+	g, err := l.graph(ctx)
 	if err != nil {
 		return "无法建立变更计划"
 	}
@@ -383,6 +399,7 @@ func (l *systemLifecycle) planInput(ctx context.Context, g *lc.Graph, e eventbus
 					a.Pending = map[string]string{}
 				}
 				a.Pending[e.Involved] = e.Ref
+				a.PendingDiff = g.DeliveryChanges(entry.Plan, sys)
 				if _, _, err := repo.Write(ctx, entry.Record(sys.Scope, entry.Revision), "system-channel", e.Ref); err != nil {
 					return "新版本排队失败"
 				}
@@ -392,7 +409,7 @@ func (l *systemLifecycle) planInput(ctx context.Context, g *lc.Graph, e eventbus
 				break
 			}
 		case "plan":
-			plan := g.RevisionPlan(sys, e.Involved, e.Action+" "+e.Revision)
+			plan := g.RevisionPlan(sys, e.Involved, e.Action+" "+e.Revision, "")
 			plan.Ref = e.Ref
 			plan.Loop.Actor = "system-channel"
 			if len(plan.Blockers) > 0 {

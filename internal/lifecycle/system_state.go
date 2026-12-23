@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 	"slices"
 	"strings"
+
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 )
 
 // The latest lifecycle receipt is the state authority. Historical responses
@@ -19,17 +20,18 @@ type SystemStatus struct {
 	Legacy   bool   `json:"legacy,omitempty"`
 }
 type SystemLoop struct {
-	System   string            `json:"system"`
-	From     string            `json:"from"`
-	State    string            `json:"state"`
-	Reason   string            `json:"reason,omitempty"`
-	Sequence int64             `json:"sequence"`
-	Mode     string            `json:"mode"`
-	Level    int               `json:"authLevel" yaml:"authLevel"`
-	Risk     string            `json:"maxRiskLevel,omitempty" yaml:"maxRiskLevel,omitempty"`
-	Actor    string            `json:"actor,omitempty"`
-	Pending  map[string]string `json:"pending,omitempty"`
-	ReworkOf int64             `json:"reworkOf,omitempty" yaml:"reworkOf,omitempty"`
+	System      string            `json:"system"`
+	From        string            `json:"from"`
+	State       string            `json:"state"`
+	Reason      string            `json:"reason,omitempty"`
+	Sequence    int64             `json:"sequence"`
+	Mode        string            `json:"mode"`
+	Level       int               `json:"authLevel" yaml:"authLevel"`
+	Risk        string            `json:"maxRiskLevel,omitempty" yaml:"maxRiskLevel,omitempty"`
+	Actor       string            `json:"actor,omitempty"`
+	PendingDiff []string          `json:"pendingDiff,omitempty" yaml:"pendingDiff,omitempty"`
+	Pending     map[string]string `json:"pending,omitempty"`
+	ReworkOf    int64             `json:"reworkOf,omitempty" yaml:"reworkOf,omitempty"`
 }
 
 func InitialStatus(s Map) SystemStatus {
@@ -91,6 +93,20 @@ func (g *Graph) configureLoop(p *Plan, sys System, to string) {
 	if !strings.Contains(id, "/") {
 		id = "SystemScheme/" + sys.Name + "/" + id
 	}
+	if text(g.specs[sys.Root]["schemeRef"]) == "" {
+		var candidates []string
+		for _, n := range g.Manifest(sys.Name) {
+			if n.Kind == "SystemScheme" && g.specs[n.ID]["delivery"] != nil {
+				candidates = append(candidates, n.ID)
+			}
+		}
+		if len(candidates) > 1 {
+			p.Blockers = append(p.Blockers, "请选择一个包含交付单元的 SystemScheme")
+		} else if len(candidates) == 1 {
+			id = candidates[0]
+		}
+	}
+	g.configureDelivery(p, id)
 	for _, ref := range []string{id, p.Scheme} {
 		v := mapping(g.specs[ref]["approval"])
 		if mode := text(v["mode"]); mode != "" {
@@ -148,8 +164,8 @@ func (g *Graph) transition(p *Plan, q Request, sys System) error {
 }
 
 // An incoming revision never bypasses planning, even in automatic mode.
-func (g *Graph) RevisionPlan(sys System, target, version string) Plan {
-	p := Plan{Operation: "update", Target: target, Event: "SystemChannel", Phase: "NeedsReview", Systems: []string{sys.Name}, Changes: []string{target + " @ " + version}, Impact: g.Impact(target)}
+func (g *Graph) RevisionPlan(sys System, target, version string, selectedScheme string) Plan {
+	p := Plan{Operation: "update", Scheme: selectedScheme, Target: target, Event: "SystemChannel", Phase: "NeedsReview", Systems: []string{sys.Name}, Changes: []string{target + " @ " + version}, Impact: g.Impact(target)}
 	g.configureLoop(&p, sys, "syncing")
 	p.Digest = Hash(p)
 	return p

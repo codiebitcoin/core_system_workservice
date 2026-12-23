@@ -214,6 +214,9 @@ func registerRunTraceRoutes(d *deps, mux *http.ServeMux) {
 		if review != nil {
 			runItem["approvalReview"] = review
 		}
+		if loc := runLocation(r.Context(), d, rec); loc != nil {
+			runItem["execution"] = loc
+		}
 		projectFailure(runItem, rec)
 		projectHung(runItem, rec, time.Now().UTC())
 
@@ -445,6 +448,9 @@ func runRecordFromStoreRow(r runtimestore.RunRow) workflow.RunRecord {
 	}
 	var spec map[string]string
 	if json.Unmarshal([]byte(r.SpecJSON), &spec) == nil {
+		_ = json.Unmarshal([]byte(spec["planInputs"]), &rec.PlanInputs)
+		_ = json.Unmarshal([]byte(spec["worker"]), &rec.Worker)
+		_ = json.Unmarshal([]byte(spec["delivery"]), &rec.Delivery)
 		rec.WorkflowScope = spec["workflowScope"]
 		rec.ApprovalMode = spec["approvalMode"]
 		rec.SuspendWhy = spec["suspendWhy"]

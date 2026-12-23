@@ -305,6 +305,7 @@ export function connectorRowsOf(data) {
       questionSource: String(r.source || ''),
       agentSessionId: String(r.agentSessionId || ''),
       preflight: r.preflight === true,
+      plan: r.plan, stage: r.stage, attempt: r.attempt, executor: r.executor, pod: r.pod, target: r.target, action: r.action,
       run: Number(r.run) || 0,
       workflow: String(r.workflow || ''),
       node: String(r.node || ''),
@@ -514,6 +515,7 @@ export function questionDetailHtml(row) {
     '<div class="card-b">' +
     '<div class="small faint mb-2">' +
     questionOrigin(row, sessionHtml) +
+    [['计划',row.plan],['阶段',row.stage],['执行尝试',row.attempt],['执行器',row.executor],['Pod',row.pod],['远程会话',row.agentSessionId],['操作',row.action],['目标',row.target]].filter(([,v])=>v).map(([k,v])=>'<div>'+esc(k)+' · '+esc(v)+'</div>').join('') +
     '<span class="mono"> · ' + esc(row.callId) + '</span></div>' +
     qs.map((q, i) => '<div class="aq-q" data-aq-qblock="' + esc(q.id) + '">' +
       '<div class="aq-q-h"><span class="aq-q-no">' + (i + 1) + '/' + qs.length + '</span> ' +

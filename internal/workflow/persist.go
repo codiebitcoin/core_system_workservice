@@ -13,6 +13,7 @@ import (
 	"log"
 	"time"
 
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/delivery"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/runtimestore"
 )
 
@@ -90,8 +91,8 @@ func runToRow(run RunRecord) runtimestore.RunRow {
 		PhasesJSON: mustJSON(run.Phases), TransitionsJSON: mustJSON(run.Transitions),
 		Phase: run.Phase, Status: run.Status, BrakesJSON: mustJSON(run.Brakes),
 		SpecJSON: mustJSON(map[string]string{
-			"workflowScope": run.WorkflowScope,
-			"approvalMode":  run.ApprovalMode, "suspendWhy": run.SuspendWhy,
+			"planInputs": mustJSON(run.PlanInputs), "worker": mustJSON(run.Worker), "delivery": mustJSON(run.Delivery), "workflowScope": run.WorkflowScope,
+			"approvalMode": run.ApprovalMode, "suspendWhy": run.SuspendWhy,
 			"autoCriteria": run.ApprovalPolicy.AutoCriteria, "maxRiskLevel": run.ApprovalPolicy.MaxRiskLevel,
 			"diffAgent": run.ApprovalPolicy.DiffAgent, "diffProvider": run.ApprovalPolicy.DiffProvider,
 			"parentRun": fmt.Sprint(run.ParentRun), "subRuns": mustJSON(run.SubRuns),
@@ -159,7 +160,10 @@ func traceNodes(nodes []NodeView) []NodeView {
 func runFromRow(r runtimestore.RunRow) RunRecord {
 	spec := specFromJSON(r.SpecJSON)
 	run := RunRecord{
-		Run: r.Run, Workflow: r.Workflow, WorkflowScope: spec["workflowScope"], SpecSource: r.SpecSource,
+		PlanInputs: parseJSONT[*delivery.Bindings](spec["planInputs"]),
+		Worker:     parseJSONT[*WorkerReport](spec["worker"]),
+		Delivery:   parseJSONT[*delivery.Assignment](spec["delivery"]),
+		Run:        r.Run, Workflow: r.Workflow, WorkflowScope: spec["workflowScope"], SpecSource: r.SpecSource,
 		Phase: r.Phase, Status: r.Status,
 		ApprovalMode: spec["approvalMode"],
 		SuspendWhy:   spec["suspendWhy"],

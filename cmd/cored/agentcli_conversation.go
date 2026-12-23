@@ -38,6 +38,9 @@ func phaseVisited(run workflow.RunRecord, phase string) bool {
 
 func workflowAgentInputs(run workflow.RunRecord, node workflow.NodeView, memo *workflow.RunMemo) map[string]any {
 	inputs := map[string]any{"run": run.Run, "workflow": run.Workflow, "node": node.Name}
+	if run.Delivery != nil {
+		inputs["delivery"] = run.Delivery
+	}
 	var missing []string
 	for _, key := range node.ContextFields {
 		// #544 直入路径结构性缺席键不进 missing（声明面与入口拓扑的矛盾如实收口——

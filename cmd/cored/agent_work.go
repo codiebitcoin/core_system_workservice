@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -27,6 +28,31 @@ type agentStartup struct {
 
 // Bind before creating the run. Persist concrete execution details and the
 // referenced object versions in the run, leaving the declaration untouched.
+func boundWorkflowObject(ctx context.Context, src repository.Repository, obj *repository.Object) workflow.SpecView {
+	docs := workflow.DocsSpecs{Lookup: func(string) ([]byte, bool) { return obj.Content, true }}
+	view := docs.ResolveSpec(obj.Name)
+	view.Scope = obj.Scope
+	view = bindWorkflow(ctx, src, view)
+	for i := range view.Nodes {
+		n := &view.Nodes[i]
+		if n.NodeExecute == "" {
+			continue
+		}
+		op, found, err := readNodeExecuteOps(ctx, src, n.NodeExecute)
+		if err != nil {
+			view.BindingError = err.Error()
+			return view
+		}
+		// A zero revision identifies a compiled, unqualified declaration.
+		ref := "NodeExecuteOps/global/" + n.NodeExecute
+		if found {
+			ref = "NodeExecuteOps/" + op.Scope + "/" + op.ObjectName
+		}
+		n.SchemeVersions = map[string]int64{ref: op.ResourceVersion}
+	}
+	return view
+}
+
 func bindWorkflow(ctx context.Context, src sessionpolicy.Reader, v workflow.SpecView) workflow.SpecView {
 	scope := v.Scope
 	if scope == "" {
@@ -226,6 +252,7 @@ func (r *connectorAgentRuntime) workerContext(ctx context.Context, run workflow.
 		}
 		ctx = r.access(ctx, agent)
 	}
+	frozen := run.ReviewedInputs()
 	budget := 96 << 10
 	for _, ref := range refs {
 		if _, ok := docs[ref]; ok {
@@ -249,6 +276,9 @@ func (r *connectorAgentRuntime) workerContext(ctx context.Context, run workflow.
 				return "", nil, err
 			}
 			text = string(obj.Content)
+		}
+		if frozen != nil && frozen.Documents[ref] != fmt.Sprintf("%x", sha256.Sum256([]byte(text))) {
+			return "", nil, fmt.Errorf("工作引用与确认的计划不符 %s", ref)
 		}
 		budget -= len(text)
 		if text == "" || budget < 0 {

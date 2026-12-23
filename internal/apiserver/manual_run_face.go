@@ -215,6 +215,10 @@ func registerManualRunRoute(d *deps, mux *http.ServeMux) {
 			rec.ReplayWorkflowScope = scope
 		}
 		if req.ReplayRun > 0 {
+			if original.Delivery != nil {
+				writeJSON(w, 409, map[string]string{"error": "请通过交付计划恢复或重新派发"})
+				return
+			}
 			rec.Type = defaultStr(original.Type, "ManualRun")
 			rec.EventID = original.EventID
 			rec.Involved = defaultStr(original.Involved, inv)

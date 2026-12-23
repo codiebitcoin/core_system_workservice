@@ -1,0 +1,47 @@
+"""Exercise the installed worker protocol with a real temporary Git checkout."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+WORKER = Path(__file__).with_name("delivery-worker.py")
+
+
+class DeliveryWorkerTest(unittest.TestCase):
+    def test_machine_write_set_and_failed_boundary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo = root / "repo"
+            subprocess.run(["git", "init", "-q", repo], check=True)
+            subprocess.run(["git", "-C", repo, "-c", "user.name=fixture", "-c", "user.email=fixture@localhost",
+                            "commit", "--allow-empty", "-qm", "base"], check=True)
+            program = root / "worker"
+            program.write_text("#!/bin/sh\ncat >/dev/null\nmkdir -p account\ntouch account/result\nprintf '%s' " +
+                               """'{"ok":true,"result":{"status":"completed","decision":"advance","sessionId":"s1"}}'\n""")
+            program.chmod(0o700)
+            config = root / "bindings.json"
+            config.write_text(json.dumps({"repos": {"platform": str(repo)}, "operations": {"develop": str(program)},
+                                          "lockDirectory": str(root)}))
+            packet = {"op": "develop", "payload": {"delivery": {"digest": "d", "unit": {"repo": "platform",
+                      "writePaths": ["account/"]}}, "execution": {"run": 1, "node": "build", "plan": "plan", "attempt": "first"}}}
+            def invoke():
+                run = subprocess.run([WORKER, "develop", "--payload-file", "-"], input=json.dumps(packet),
+                                     env={**os.environ, "CORED_DELIVERY_CONFIG": str(config),
+                                          "CORED_WORKER_REPORT_URL": ""}, capture_output=True, check=True, text=True)
+                return json.loads(run.stdout)["result"]
+
+            receipt = invoke()
+            self.assertEqual(receipt["writeSet"]["paths"], ["account/result"])
+            self.assertEqual(receipt["worker"]["workspaceLock"], "released")
+            self.assertEqual(receipt["worker"]["attempt"], "first")
+            (repo / "other-unit").touch()
+            receipt = invoke()
+            self.assertEqual(receipt["decision"], "blocked")
+            self.assertEqual(receipt["worker"]["process"], "exited")
+            self.assertNotIn("writeSet", receipt)
+
+
+if __name__ == "__main__":
+    unittest.main()

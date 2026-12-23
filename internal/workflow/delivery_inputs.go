@@ -1,0 +1,47 @@
+package workflow
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/delivery"
+)
+
+// Includes resolved node bindings. The same resolver runs at preview and dispatch.
+func ExecutionSpecDigest(view SpecView) string {
+	raw, _ := json.Marshal(view)
+	return fmt.Sprintf("%x", sha256.Sum256(raw))
+}
+
+func (run RunRecord) ReviewedInputs() *delivery.Bindings {
+	if run.Delivery != nil {
+		return &run.Delivery.Bindings
+	}
+	return run.PlanInputs
+}
+func (r *RunLog) restoreRunNodes(run *RunRecord) {
+	inputs := run.ReviewedInputs()
+	if inputs == nil {
+		run.Nodes = r.opts.Specs.ResolveSpec(run.Workflow).Nodes
+		return
+	}
+	var view SpecView
+	if r.opts.ReviewedSpec != nil {
+		view = r.opts.ReviewedSpec(run.WorkflowScope, run.Workflow)
+	} else {
+		view = r.opts.Specs.ResolveSpec(run.Workflow)
+	}
+	if ExecutionSpecDigest(view) == inputs.WorkflowDigest {
+		run.Nodes = view.Nodes
+		return
+	}
+	// The historical outline identifies the worker. It is insufficient to execute.
+	run.Nodes = run.TraceNodes
+	if run.Status == RunRunning || run.Status == RunSuspended {
+		run.Status, run.SuspendWhy = RunFailed, ""
+		histAppend(run, run.Phase, run.Phase, "plan-inputs-changed")
+		run.History[len(run.History)-1].Note = "恢复时工作流已偏离确认版本，请核对原执行记录并重新规划"
+		persistAppend("restore reviewed plan", r.opts.Store.AppendRun(runToRow(*run)))
+	}
+}

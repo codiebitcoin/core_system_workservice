@@ -111,7 +111,19 @@ func (r *RunLog) resolveStartPlan(rec TriggerRecord) (*startPlan, string) {
 }
 
 func (r *RunLog) applyStartSpec(p *startPlan, rec TriggerRecord) string {
-	view := r.opts.Specs.ResolveSpec(p.wf)
+	var view SpecView
+	inputs := rec.PlanInputs
+	if rec.Delivery != nil {
+		inputs = &rec.Delivery.Bindings
+	}
+	if inputs != nil && r.opts.ReviewedSpec != nil {
+		view = r.opts.ReviewedSpec(rec.ReplayWorkflowScope, p.wf)
+	} else {
+		view = r.opts.Specs.ResolveSpec(p.wf)
+	}
+	if inputs != nil && inputs.WorkflowDigest != ExecutionSpecDigest(view) {
+		return "交付计划工作流输入发生变化，请重新预览"
+	}
 	if view.BindingError != "" {
 		return view.BindingError
 	}
@@ -332,6 +344,7 @@ func (r *RunLog) newRunLocked(p *startPlan, rec TriggerRecord, b ExecutorBinding
 		}
 	}
 	nr := RunRecord{
+		Delivery: rec.Delivery, PlanInputs: rec.PlanInputs,
 		Run: r.seq, Workflow: wf, WorkflowScope: view.Scope, SpecSource: source, Phases: phases, Transitions: trans,
 		ApprovalMode: view.ApprovalMode, ApprovalPolicy: view.Approval, Nodes: view.Nodes,
 		Phase: phase, Status: status, Brakes: p.brakes, History: hist,

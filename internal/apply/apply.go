@@ -201,7 +201,7 @@ func (e *Engine) finishWithWarning(ctx context.Context, objKey string, rv int64,
 
 // Apply 执行写路径三步闸门。幂等：同内容重入 no-op，不产生提交、不发事件。
 func (e *Engine) Apply(ctx context.Context, o *repository.Object, opt Options) (*Result, error) {
-	if o != nil && o.Kind == "ChangePlan" {
+	if o != nil && (o.Kind == "DeliveryLease" || o.Kind == "ChangePlan") {
 		return nil, fmt.Errorf("ChangePlan 由内置变更引擎维护")
 	}
 	if opt.FieldManager == "" {
@@ -266,7 +266,7 @@ func (e *Engine) Apply(ctx context.Context, o *repository.Object, opt Options) (
 // 以草稿 BaseRV 为乐观锁期望值——文档面前移则 Conflict（草稿保留，后写者重读后重整草稿）；
 // 成功（create|update|noop）即清稿（rule 6「apply 后清空」）；无草稿 → draft.ErrNoDraft。
 func (e *Engine) ApplyDraft(ctx context.Context, kind, scope, name string, opt Options) (*Result, error) {
-	if kind == "ChangePlan" {
+	if kind == "DeliveryLease" || kind == "ChangePlan" {
 		return nil, fmt.Errorf("ChangePlan 由内置变更引擎维护")
 	}
 	if opt.FieldManager == "" {

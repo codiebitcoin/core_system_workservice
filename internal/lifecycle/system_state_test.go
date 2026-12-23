@@ -1,9 +1,10 @@
 package lifecycle
 
 import (
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 	"slices"
 	"testing"
+
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 )
 
 func TestSystemLifecycleMatrix(t *testing.T) {
@@ -40,11 +41,11 @@ func TestSystemInputPolicy(t *testing.T) {
 	put(t, ctx, r, Body("ServiceDesc", "app", "app", Map{"initialState": "design", "schemeRef": "default", "workflowScope": "app-wf"}, nil, 0), Body("SystemScheme", "app", "default", Map{"approval": Map{"mode": "human", "authLevel": 3}}, nil, 0), Body("ChangeScheme", "app", "docs", Map{"triggers": []string{"SystemChannel"}, "inputKinds": []string{"DesignDoc"}, "mode": "document"}, nil, 0))
 	g := read()
 	sys, _ := g.System("app")
-	p := g.RevisionPlan(sys, "DesignDoc/x/systems/app/docs/a.md", "1")
+	p := g.RevisionPlan(sys, "DesignDoc/x/systems/app/docs/a.md", "1", "")
 	if sys.State != "design" || p.Loop.Mode != "human" || p.Loop.Level != 3 || len(p.Stages) != 1 || p.Stages[0].Kind != "document" || len(p.Blockers) != 0 {
 		t.Fatal(p)
 	}
-	if other := g.RevisionPlan(sys, "Workflow/app/b", "1"); len(other.Stages) != 4 || len(other.Blockers) == 0 {
+	if other := g.RevisionPlan(sys, "Workflow/app/b", "1", ""); len(other.Stages) != 4 || len(other.Blockers) == 0 {
 		t.Fatal(other)
 	}
 	sch, _ := scheme.Load([]byte(root))

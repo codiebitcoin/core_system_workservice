@@ -299,7 +299,13 @@ func (r *RunLog) Advance() int {
 		// 其余无回执路径。OpenAICLISpawns 缺席=零翻转既有行为面（nil 闸不作用）。
 		waitingForCLI := run.Status == RunSuspended && run.SuspendWhy == SuspendAgentCLI
 		proxyFailure := waitingForCLI && agentCLIProxyRetryDue(run, time.Now())
-		if waitingForCLI && (proxyFailure || agentCLISuspendedTooLong(run.History, r.agentCLITimeoutOf())) {
+		retryDue := proxyFailure || waitingForCLI && agentCLISuspendedTooLong(run.History, r.agentCLITimeoutOf())
+		if waitingForCLI && run.HasReviewedInputs() {
+			// A missing acknowledgement can follow a successful external action.
+			// Only the known zero-command proxy failure is eligible for automatic retry.
+			retryDue = proxyFailure && RecoveryReady(*run)
+		}
+		if retryDue {
 			node, ok := agentCLINodeOf(run.Nodes, run.Phase)
 			if ok && agentCLIRetryCount(run.History) < agentCLIMaxRetries {
 				at := stampNano(time.Now())

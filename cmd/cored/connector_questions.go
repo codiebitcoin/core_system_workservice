@@ -105,7 +105,8 @@ func invokeConnectorQuestionReply(ctx context.Context, connector, op string, pay
 	var decl struct {
 		Spec struct {
 			Config struct {
-				Binary string `yaml:"binary"`
+				Binary           string `yaml:"binary"`
+				QuestionsWebhook string `yaml:"questionsWebhook"`
 			} `yaml:"config"`
 		} `yaml:"spec"`
 	}
@@ -116,7 +117,12 @@ func invokeConnectorQuestionReply(ctx context.Context, connector, op string, pay
 	if binary == "" {
 		return nil, fmt.Errorf("ConnectorOps 缺 spec.config.binary")
 	}
+	runtime, err := json.Marshal(map[string]string{"questionsWebhook": decl.Spec.Config.QuestionsWebhook})
+	if err != nil {
+		return nil, err
+	}
 	env, err := json.Marshal(map[string]json.RawMessage{
+		"runtime": runtime,
 		"op":      jsonRaw(op),
 		"payload": payload,
 	})

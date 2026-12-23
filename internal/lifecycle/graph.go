@@ -7,13 +7,15 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sysref"
 	"regexp"
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/delivery"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sysref"
 )
 
 type Object = repository.Object
@@ -43,22 +45,23 @@ type System struct {
 	Root   string `json:"root"`
 }
 type Graph struct {
-	Lifecycle  scheme.LifecycleRules `json:"lifecycle"`
-	Plans      []PlanEntry           `json:"plans,omitempty"`
-	Kinds      []scheme.Kind         `json:"kinds"`
-	DocTypes   []scheme.DocType      `json:"docTypes,omitempty"`
-	EventTypes []scheme.EventType    `json:"eventTypes,omitempty"`
-	Nodes      []*Node               `json:"nodes"`
-	Systems    []System              `json:"systems"`
-	Events     []string              `json:"events"`
-	Routes     []scheme.DispatchRule `json:"routes"`
-	Warnings   []string              `json:"warnings,omitempty"`
-	Index      map[string]*Node      `json:"-"`
-	Reverse    map[string][]string   `json:"-"`
-	bySystem   map[string]System
-	objects    map[string]*Object
-	specs      map[string]Map
-	managed    map[string]string
+	DeliveryBindings func(*Object) (delivery.Bindings, error) `json:"-"`
+	Lifecycle        scheme.LifecycleRules                    `json:"lifecycle"`
+	Plans            []PlanEntry                              `json:"plans,omitempty"`
+	Kinds            []scheme.Kind                            `json:"kinds"`
+	DocTypes         []scheme.DocType                         `json:"docTypes,omitempty"`
+	EventTypes       []scheme.EventType                       `json:"eventTypes,omitempty"`
+	Nodes            []*Node                                  `json:"nodes"`
+	Systems          []System                                 `json:"systems"`
+	Events           []string                                 `json:"events"`
+	Routes           []scheme.DispatchRule                    `json:"routes"`
+	Warnings         []string                                 `json:"warnings,omitempty"`
+	Index            map[string]*Node                         `json:"-"`
+	Reverse          map[string][]string                      `json:"-"`
+	bySystem         map[string]System
+	objects          map[string]*Object
+	specs            map[string]Map
+	managed          map[string]string
 }
 
 func ID(o *Object) string { return o.Kind + "/" + o.Scope + "/" + o.Name }

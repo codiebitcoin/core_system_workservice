@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/apiserver"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/delivery"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventpub"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/providerhealth"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
@@ -38,6 +39,8 @@ var codexRuntimeModelLabel = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,
 const agentCLISessionTimeout = 6 * time.Hour
 
 type connectorAgentReceipt struct {
+	Worker          *workflow.WorkerReport          `json:"worker,omitempty"`
+	WriteSet        *delivery.WriteSet              `json:"writeSet,omitempty"`
 	Verification    *workflow.ConnectorVerification `json:"verification,omitempty"`
 	ResumeKey       string                          `json:"resumeKey,omitempty"`
 	SessionID       string                          `json:"sessionId"`
@@ -61,6 +64,8 @@ type codexCheckout struct {
 }
 
 type connectorAgentRequest struct {
+	Execution       *workflow.WorkerReport     `json:"execution,omitempty"`
+	Delivery        *delivery.Assignment       `json:"delivery,omitempty"`
 	Prompt          string                     `json:"prompt"`
 	Startup         []workflow.AgentCapability `json:"startup,omitempty"`
 	Model           string                     `json:"model"`
@@ -159,6 +164,9 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 	if err != nil {
 		return "", "", err
 	}
+	if frozen := run.ReviewedInputs(); frozen != nil && frozen.Versions[config.ref] != config.revision {
+		return "", "", fmt.Errorf("Agent ConnectorOps 与计划固定版本不符")
+	}
 	inputs := workflowAgentInputs(run, node, r.ops.memo)
 	if !bound && len(provider.imports) > 0 {
 		scope := run.WorkflowScope
@@ -252,6 +260,10 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 		prompt += "\n\n" + text
 	}
 	request := provider.sessionRequest(prompt, node.Model)
+	request.Delivery = run.Delivery
+	if attempt := workflow.AttemptID(run); attempt != "" && strings.HasPrefix(run.Involved, "ChangePlan/") {
+		request.Execution = &workflow.WorkerReport{Run: run.Run, Plan: run.Involved, Node: node.Name, Attempt: attempt}
+	}
 	request.Checkout = checkout
 	request.Startup = node.Startup
 	params, err := json.Marshal(request)
@@ -321,12 +333,40 @@ func (r *connectorAgentRuntime) invokeContext(parent context.Context, run workfl
 		return "", "", fmt.Errorf("Codex ConnectorOps 缺少完成会话锚")
 	}
 
+	if request.Execution != nil {
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(compact, &fields); err != nil {
+			return "", "", err
+		}
+		fields["attempt"], _ = json.Marshal(request.Execution.Attempt)
+		compact, err = json.Marshal(fields)
+		if err != nil {
+			return "", "", err
+		}
+	}
 	// Archive a session receipt independently of the node's downstream output contract.
 	if r.ops.runs != nil && !r.ops.runs.RecordArtifact(run.Run, workflow.NodeArtifact{
 		Node: node.Name, Phase: node.Phase, Kind: "AgentSessionReceipt",
 		Name: node.Name + ":" + result.SessionID, Role: "session", Summary: workflow.RedactSecrets(string(compact)),
 	}) {
 		return "", "", fmt.Errorf("Agent 会话回执无法归档")
+	}
+	if result.Worker != nil && request.Execution != nil && r.ops.runs != nil {
+		w := result.Worker
+		if w.Run != run.Run || w.Plan != run.Involved || w.Attempt != request.Execution.Attempt || w.Node != node.Name || w.Session != "" && w.Session != result.SessionID {
+			return "", "", fmt.Errorf("worker observation belongs to another execution")
+		}
+		if err := r.ops.runs.ObserveWorker(*w); err != nil {
+			return "", "", err
+		}
+	}
+	if run.Delivery != nil && result.Status == "completed" && result.Decision != "blocked" {
+		if result.Worker == nil || request.Execution == nil || result.Worker.Process != "exited" || result.Worker.WorkspaceLock != "released" {
+			return "", "", fmt.Errorf("工作区尚无本次执行的退出与解锁回执")
+		}
+		if err := run.Delivery.ValidateWriteSet(result.WriteSet); err != nil {
+			return "", "", err
+		}
 	}
 	if checkout != nil && result.Decision == "advance" &&
 		(result.Delivery == nil || result.Delivery.Branch != checkout.Branch || result.Delivery.Commit == "" || result.Delivery.Bundle == "") {

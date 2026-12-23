@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/delivery"
 )
 
 func TestConnectorVerification(t *testing.T) {
@@ -46,5 +48,37 @@ func TestConnectorVerification(t *testing.T) {
 	}
 	if r.RecordConnectorVerification(record, node, &p, "tests") == nil {
 		t.Fatal("replayed receipt")
+	}
+}
+
+func TestDeliveryVerificationRequiresMatchingPlanSlice(t *testing.T) {
+	node := NodeView{Unit: "agent", Phase: "Verify", Name: "check", Provider: ProviderOpenAICLI, Op: "verify", Connector: "worker", AgentWorkRef: "WorkScheme/test/verify", SchemeVersions: map[string]int64{"ConnectorOps/global/worker": 1}}
+	a := &delivery.Assignment{Stage: "verification", Digest: "snapshot", Unit: delivery.Unit{Name: "buyer"}, Acceptance: map[string]delivery.Criterion{"buy": {Owner: "buyer", Level: "contract", Evidence: []string{"balance"}}}}
+	run := RunRecord{Run: 7, Phase: node.Phase, WorkflowScope: "global", SuspendWhy: SuspendAgentCLI, Status: RunSuspended, Involved: "ChangePlan/store/approved", Nodes: []NodeView{node}, Delivery: a}
+	run.History = []HistoryRow{{To: node.Phase, On: EdgeAgentCLISpawn, At: "2026-01-10T00:00:00Z"}}
+	var proof ConnectorVerification
+	err := json.Unmarshal([]byte(`{"run":7,"plan":"ChangePlan/store/approved","revision":"`+strings.Repeat("a", 64)+`","checks":[{"id":"balance","passed":true,"evidenceSha256":"`+strings.Repeat("b", 64)+`"}]}`), &proof)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof.InputDigest = a.Digest
+	proof.Proofs = []delivery.Proof{{Criterion: "buy", Owner: "seller", Level: "contract", Checks: []string{"balance"}}}
+	log := &RunLog{ring: []RunRecord{run}}
+	if err := log.RecordConnectorVerification(run, node, &proof, ""); err == nil {
+		t.Fatal("foreign owner passed")
+	}
+	proof.Proofs[0].Owner = "buyer"
+	stale := run
+	stale.History = []HistoryRow{{To: node.Phase, On: EdgeAgentCLISpawn, At: "2026-01-09T00:00:00Z"}}
+	if log.RecordConnectorVerification(stale, node, &proof, "") == nil {
+		t.Fatal("receipt from the preceding attempt passed")
+	}
+	log.ring[0].History = append(log.ring[0].History, HistoryRow{To: node.Phase, On: "agentcli-transcript", At: "2026-01-10T00:00:01Z"})
+	if err := log.RecordConnectorVerification(run, node, &proof, ""); err != nil {
+		t.Fatal(err)
+	}
+	v := runFromRow(runToRow(log.ring[0])).Verify
+	if v.InputDigest != a.Digest || len(v.Proofs) != 1 || v.Proofs[0].Owner != "buyer" {
+		t.Fatal(v)
 	}
 }

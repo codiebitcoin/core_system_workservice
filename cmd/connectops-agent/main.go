@@ -88,8 +88,7 @@ func run(ctx context.Context, op string, in io.Reader, out io.Writer) error {
 	}
 	// waiting-input / reply 是问询上报/回粮 op——不需要 runtime image，也不落任何容器。
 	if action == "waiting-input" || action == "reply" {
-		_, err = out.Write(bytes.TrimSpace(raw))
-		return err
+		return forwardQuestion(ctx, action, op, raw, out)
 	}
 	if !imageName.MatchString(request.Runtime.Image) {
 		return errors.New("agent ConnectOps runtime image is not configured")

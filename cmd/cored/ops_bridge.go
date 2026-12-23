@@ -263,6 +263,12 @@ func (b *opsRunBridge) invokeWorkflowOp(ctx context.Context, run workflow.RunRec
 			if loadErr != nil && !errors.Is(loadErr, repository.ErrNotFound) {
 				return nil, fmt.Errorf("连接器 %s 配置不可用: %w", node.Connector, loadErr)
 			}
+			if frozen := run.ReviewedInputs(); frozen != nil {
+				config, ok := value.(connectorAuthConfig)
+				if !ok || config.revision <= 0 || frozen.Versions[config.ref] != config.revision {
+					return nil, fmt.Errorf("ConnectorOps 与计划固定版本不符")
+				}
+			}
 			if dnsWrite {
 				config, ok := value.(connectorAuthConfig)
 				if !ok || config.cli == nil || config.Spec.Provider != node.Provider {

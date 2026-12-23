@@ -249,6 +249,14 @@ func (boot *coredStartup) configureWorkflowPolicy() {
 		runOpts.Specs = workflow.SpecFunc(func(name string) workflow.SpecView {
 			return bindWorkflow(context.Background(), repo, docsSpecs.ResolveSpec(name))
 		})
+		runOpts.ReviewedSpec = func(scope, name string) workflow.SpecView {
+			ctx := context.Background()
+			obj, err := repo.Get(ctx, "Workflow", scope, name)
+			if err != nil {
+				return workflow.SpecView{BindingError: "已确认的工作流不可读取"}
+			}
+			return boundWorkflowObject(ctx, repo, obj)
+		}
 		runOpts.PoolAgent = newPoolAgentBridge(repo, func(f string, a ...any) { // R17 节点池选（concepts/pool.md——unit=agent 节点 {pool, selector}）
 			fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
 		})

@@ -71,6 +71,9 @@ func (l *systemLifecycle) judge(p lc.Plan, index int, row workflow.RunRecord) (s
 	if !ok {
 		return none, nil
 	}
+	if row.HasReviewedInputs() && !workflow.RecoveryReady(row) {
+		return stageDecision{action: "inspect", reason: "等待本次执行的退出、工作区解锁和终态回执"}, nil
+	}
 	if row.Status == workflow.RunSuspended {
 		closer, ok := l.runs.(exitCloser)
 		if !ok {
@@ -120,11 +123,20 @@ func (l *systemLifecycle) judge(p lc.Plan, index int, row workflow.RunRecord) (s
 		q = &aq.Record{CallID: id, Source: aq.SourceLifecycle, Run: row.Run, Workflow: row.Workflow, Node: exit.Node, Agent: agent, AgentSessionID: exit.Session,
 			Questions: []aq.Question{{ID: "recovery", Header: "工作流执行失败", Question: fmt.Sprintf("%s #%d 的 %s 节点已退出。下一步如何处理？", row.Workflow, row.Run, exit.Node),
 				Detail: fmt.Sprintf("%s。排队变更 %d 项。请核对本节点的会话与交付回执。", exit.Reason, len(p.Loop.Pending)), Options: options}}}
+		q.Plan = p.Receipt
+		q.Stage = step.Kind
+		q.Attempt = exit.Attempt
+		q.Executor = agent
+		q.Target = step.Workflow
+		q.Action = "恢复工作流"
+		if w := row.Worker; w != nil && w.Attempt == exit.Attempt {
+			q.Pod = w.Pod
+		}
 		if err := store.Put(q); err != nil {
 			return none, err
 		}
 	}
-	if q.Source != aq.SourceLifecycle || q.Run != row.Run || q.Workflow != row.Workflow || q.Node != exit.Node {
+	if q.Attempt != "" && q.Attempt != exit.Attempt || q.Source != aq.SourceLifecycle || q.Run != row.Run || q.Workflow != row.Workflow || q.Node != exit.Node {
 		return none, errors.New("恢复询问与当前执行记录不匹配")
 	}
 	if !q.Settled() {

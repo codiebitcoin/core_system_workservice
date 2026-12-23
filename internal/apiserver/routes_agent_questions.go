@@ -50,6 +50,7 @@ func WithAgentQuestions(store *agentquestions.Store, webhookToken string, sink A
 }
 
 func registerAgentQuestionRoutes(d *deps, mux *http.ServeMux) {
+	registerWorkerReports(d, mux)
 	store := func() *agentquestions.Store {
 		if d.o == nil {
 			return nil
@@ -61,7 +62,14 @@ func registerAgentQuestionRoutes(d *deps, mux *http.ServeMux) {
 			return nil
 		}
 		return map[string]any{
-			"callId": rec.CallID, "source": string(rec.Source),
+			"plan":     rec.Plan,
+			"stage":    rec.Stage,
+			"attempt":  rec.Attempt,
+			"executor": rec.Executor,
+			"pod":      rec.Pod,
+			"target":   rec.Target,
+			"action":   rec.Action,
+			"callId":   rec.CallID, "source": string(rec.Source),
 			"agentSessionId": rec.AgentSessionID, "preflight": rec.Preflight,
 			"sessionId": rec.SessionID, "sessionTitle": rec.SessionTitle,
 			"workspace": rec.Workspace, "agent": rec.Agent, "connector": rec.Connector,
@@ -136,6 +144,10 @@ func registerAgentQuestionRoutes(d *deps, mux *http.ServeMux) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "询问不在账"})
 			return
 		}
+		if rec.Source == agentquestions.SourceConnector && rec.Attempt != "" && !bindQuestionOrigin(d, rec) {
+			writeJSON(w, 409, map[string]string{"error": "本次执行已结束或已被替换"})
+			return
+		}
 		if rec.Source == agentquestions.SourceLifecycle {
 			if !(&systemLifecycle{deps: d}).admin(r) {
 				writeJSON(w, 403, map[string]any{"error": "需要系统生命周期管理权限"})
@@ -201,18 +213,20 @@ func registerAgentQuestionRoutes(d *deps, mux *http.ServeMux) {
 			return
 		}
 		var req struct {
-			CallID         string                    `json:"callId"`
-			AgentSessionID string                    `json:"agentSessionId"`
-			SessionID      string                    `json:"sessionId"`
-			Agent          string                    `json:"agent"`
-			Connector      string                    `json:"connector"`
-			Op             string                    `json:"op"`
-			ResumeKey      string                    `json:"resumeKey"`
-			Run            int64                     `json:"run"`
-			Workflow       string                    `json:"workflow"`
-			Node           string                    `json:"node"`
-			Questions      []agentquestions.Question `json:"questions"`
-			ExpiresIn      int                       `json:"expiresInMinutes"`
+			Plan, Attempt, Pod, Target, Action string
+			Preflight                          bool
+			CallID                             string                    `json:"callId"`
+			AgentSessionID                     string                    `json:"agentSessionId"`
+			SessionID                          string                    `json:"sessionId"`
+			Agent                              string                    `json:"agent"`
+			Connector                          string                    `json:"connector"`
+			Op                                 string                    `json:"op"`
+			ResumeKey                          string                    `json:"resumeKey"`
+			Run                                int64                     `json:"run"`
+			Workflow                           string                    `json:"workflow"`
+			Node                               string                    `json:"node"`
+			Questions                          []agentquestions.Question `json:"questions"`
+			ExpiresIn                          int                       `json:"expiresInMinutes"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&req); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "上报载荷不是合法 JSON"})
@@ -230,6 +244,7 @@ func registerAgentQuestionRoutes(d *deps, mux *http.ServeMux) {
 			}
 		}
 		rec := &agentquestions.Record{
+			Plan: req.Plan, Attempt: req.Attempt, Pod: req.Pod, Target: req.Target, Action: req.Action, Preflight: req.Preflight,
 			CallID: callID, Source: agentquestions.SourceConnector,
 			AgentSessionID: strings.TrimSpace(req.AgentSessionID),
 			SessionID:      strings.TrimSpace(req.SessionID), Agent: strings.TrimSpace(req.Agent),
@@ -238,8 +253,16 @@ func registerAgentQuestionRoutes(d *deps, mux *http.ServeMux) {
 			Workflow: strings.TrimSpace(req.Workflow), Node: strings.TrimSpace(req.Node),
 			Questions: req.Questions, AskAt: time.Now().UnixMilli(),
 		}
+		if rec.Preflight && rec.Attempt != "" && (rec.Action == "" || rec.Target == "") {
+			writeJSON(w, 400, map[string]string{"error": "权限请求需要操作和目标"})
+			return
+		}
+		if !bindQuestionOrigin(d, rec) {
+			writeJSON(w, 409, map[string]string{"error": "询问与当前运行或执行尝试不符"})
+			return
+		}
 		// 来源机械分立：带 sessionId=core 会话链（sessionchat 续行）；否则=connector worker 链。
-		if rec.SessionID != "" {
+		if rec.SessionID != "" && rec.Attempt == "" {
 			rec.Source = agentquestions.SourceSession
 		}
 		if req.ExpiresIn > 0 {
@@ -281,6 +304,10 @@ func registerAgentQuestionRoutes(d *deps, mux *http.ServeMux) {
 			return
 		}
 		reply := func(rec *agentquestions.Record) {
+			if rec.Source == agentquestions.SourceConnector && rec.Attempt != "" && !bindQuestionOrigin(d, rec) {
+				writeJSON(w, 409, map[string]string{"error": "原执行尝试已结束"})
+				return
+			}
 			if pollQuestion(rec) && !rec.Resumed {
 				if err := s.MarkResumed(callID, true, ""); err != nil {
 					writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "无法记录答案领取"})

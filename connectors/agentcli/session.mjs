@@ -295,6 +295,8 @@ async function waitingInput({ payload, runtime }) {
       callId: payload.callId.trim(), sessionId: payload.sessionId || '', agent: payload.agent || '',
       connector: payload.connector || '', op: process.argv[2], resumeKey: payload.resumeKey || '',
       run: payload.run || 0, workflow: payload.workflow || '', node: payload.node || '',
+      agentSessionId: payload.agentSessionId, plan: payload.plan, attempt: payload.attempt,
+      pod: payload.pod, action: payload.action, target: payload.target, preflight: payload.preflight,
       questions, expiresInMinutes: payload.expiresInMinutes || 0,
     }),
   })

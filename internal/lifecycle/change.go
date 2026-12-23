@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
-	"gopkg.in/yaml.v3"
 	"slices"
 	"strings"
+
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/delivery"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
+	"gopkg.in/yaml.v3"
 )
 
 type Request struct {
@@ -24,6 +26,9 @@ type Request struct {
 	Confirm     string `json:"confirm,omitempty"`
 }
 type Stage struct {
+	Uncertain        bool   `json:"uncertain,omitempty" yaml:"uncertain,omitempty"`
+	WaitingFor       string `json:"waitingFor,omitempty" yaml:"waitingFor,omitempty"`
+	Unit             string `json:"unit,omitempty" yaml:"unit,omitempty"`
 	ApprovedBy       string `json:"approvedBy,omitempty" yaml:"approvedBy,omitempty"`
 	System           string `json:"system"`
 	Kind             string `json:"kind"`
@@ -33,27 +38,28 @@ type Stage struct {
 	State            string `json:"state"`
 }
 type Plan struct {
-	Ref           string      `json:"ref,omitempty"`
-	Loop          *SystemLoop `json:"systemLoop,omitempty"`
-	Documents     Map         `json:"documents,omitempty"`
-	BindingDigest string      `json:"bindingDigest,omitempty"`
-	Operation     string      `json:"operation"`
-	Target        string      `json:"target"`
-	Event         string      `json:"event"`
-	Replacement   string      `json:"replacement,omitempty"`
-	Scheme        string      `json:"scheme,omitempty"`
-	Digest        string      `json:"digest"`
-	Phase         string      `json:"phase"`
-	Impact        []string    `json:"impact"`
-	Systems       []string    `json:"systems"`
-	Changes       []string    `json:"changes,omitempty"`
-	Blockers      []string    `json:"blockers,omitempty"`
-	Warnings      []string    `json:"warnings,omitempty"`
-	Stages        []Stage     `json:"stages,omitempty"`
-	Sync          *SyncPlan   `json:"sync,omitempty"`
-	Git           *GitPlan    `json:"git,omitempty"`
-	Receipt       string      `json:"receipt,omitempty"`
-	TaskRef       string      `json:"taskRef,omitempty"`
+	Delivery      *delivery.Snapshot `json:"delivery,omitempty"`
+	Ref           string             `json:"ref,omitempty"`
+	Loop          *SystemLoop        `json:"systemLoop,omitempty"`
+	Documents     Map                `json:"documents,omitempty"`
+	BindingDigest string             `json:"bindingDigest,omitempty"`
+	Operation     string             `json:"operation"`
+	Target        string             `json:"target"`
+	Event         string             `json:"event"`
+	Replacement   string             `json:"replacement,omitempty"`
+	Scheme        string             `json:"scheme,omitempty"`
+	Digest        string             `json:"digest"`
+	Phase         string             `json:"phase"`
+	Impact        []string           `json:"impact"`
+	Systems       []string           `json:"systems"`
+	Changes       []string           `json:"changes,omitempty"`
+	Blockers      []string           `json:"blockers,omitempty"`
+	Warnings      []string           `json:"warnings,omitempty"`
+	Stages        []Stage            `json:"stages,omitempty"`
+	Sync          *SyncPlan          `json:"sync,omitempty"`
+	Git           *GitPlan           `json:"git,omitempty"`
+	Receipt       string             `json:"receipt,omitempty"`
+	TaskRef       string             `json:"taskRef,omitempty"`
 	objects       []*Object
 }
 
@@ -67,6 +73,9 @@ func Body(kind, scope, name string, spec, status any, rv int64) *Object {
 }
 func (p Plan) Record(scope string, rv int64) *Object {
 	spec := Map{"ref": p.Ref, "bindingDigest": p.BindingDigest, "operation": p.Operation, "target": p.Target, "digest": p.Digest, "impact": p.Impact, "event": p.Event, "systems": p.Systems, "changes": p.Changes, "replacement": p.Replacement}
+	if p.Delivery != nil {
+		spec["delivery"] = p.Delivery
+	}
 	if p.Scheme != "" {
 		spec["schemeRef"] = p.Scheme
 	}

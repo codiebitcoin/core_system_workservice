@@ -15,7 +15,7 @@ import { parseSessionTurns, sessionLogTurnsHtml } from './session-transcript.js'
 import { bindSessionTranscript } from './session-transcript-interactions.js';
 import { llmPanelHtml, bindLLMPanel } from './llmpanel.js';
 import { wfServiceSpawnAnchor } from './workflow-drawer.js';
-import { executionSourceText, relatedRelease, repairFollowups, runSummaryHtml, workflowNodesHtml } from './workflow-run-detail.js';
+import { executionLocationHtml, executionSourceText, relatedRelease, repairFollowups, runSummaryHtml, workflowNodesHtml } from './workflow-run-detail.js';
 import { isTerminalRun, wfApiRows } from './workflow-parts.js';
 import { focusQuestionOrigin } from './question-origin.js';
 const hashOf = () => (typeof location !== 'undefined' ? location.hash : '');
@@ -132,7 +132,7 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
       '<span>' + esc(duration.word) + '</span></div></div>' +
       '<div class="run-detail-status">' + chip(runStatusWord(run), run.status === 'failed' ? 'danger' : isTerminalRun(run.status) ? 'ok' : 'acc') +
       (fromArchive || run.archived ? chip(tr('归档'), 'mute') : '') + '</div></header>' +
-      runSummaryHtml(run, runTrace, children, releaseFollowup) +
+      executionLocationHtml(runTrace?.run?.execution || run.execution) + runSummaryHtml(run, runTrace, children, releaseFollowup) +
       runBugDocHtml(runTrace?.bugDoc) +
       workflowNodesHtml(run, runTrace && { ...runTrace,
         events: [...new Map([...(runTrace.events || []).map((e) => [e.eventId, e]), ...earlierEvents]).values()],

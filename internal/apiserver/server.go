@@ -12,7 +12,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/providerhealth"
 	"log"
 	"net/http"
 	"os"
@@ -33,6 +32,7 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/objectmanager"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/permission"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/providerhealth"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/render"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/runtimestore"
@@ -225,6 +225,7 @@ type SecretFace interface {
 type Option func(*options)
 
 type options struct {
+	deliveryWorkflow    func(context.Context, *repository.Object) workflow.SpecView
 	agentTerminal       AgentTerminal
 	documentMedia       *docmedia.Store
 	builtinRootSecret   usersys.SecretResolver

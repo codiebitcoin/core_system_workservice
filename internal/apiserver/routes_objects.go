@@ -7,9 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventbus"
-	lc "github.com/friddle-self-recursive-agent/core_system_workservice/internal/lifecycle"
-	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 	"log"
 	"net/http"
 	"strconv"
@@ -19,13 +16,16 @@ import (
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/apply"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/docrepo"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/draft"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventbus"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/eventpub"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/flowbind"
+	lc "github.com/friddle-self-recursive-agent/core_system_workservice/internal/lifecycle"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/objectmanager"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/opslog"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/pagination"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/permission"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/workflow"
 )
 
@@ -145,7 +145,7 @@ func registerObjectRoutes(d *deps, mux *http.ServeMux) {
 		if fm == "" {
 			fm = "console:delete"
 		}
-		if kind == "ChangePlan" {
+		if kind == "DeliveryLease" || kind == "ChangePlan" {
 			writeJSON(w, 403, map[string]string{"error": "不可手动删除变更回执"})
 			return
 		}

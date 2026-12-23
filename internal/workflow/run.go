@@ -54,6 +54,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/delivery"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/runtimestore"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/scheme"
 )
@@ -212,22 +213,25 @@ const ReconcileWorkflow = "core-workflow"
 // RunRecord 一条对账 run 投影（触发面→workflow 域的执行留痕；观测面非账本，
 // 账本=event_log 归档，ops-log.md §2）。
 type RunRecord struct {
-	Run            int64           // run 序号（本 sink 进程内单调递增，1 起）
-	Workflow       string          // workflow 锚（对账锚解析=core-workflow；直接引用=按名）
-	WorkflowScope  string          `json:"workflowScope,omitempty"` // 执行时解析的声明作用域
-	SpecSource     string          // 锚的声明来源（builtin=内置注册表命中；object=平台对象引用；空=未解析）
-	Phases         []string        // 声明相位序列（builtin 命中或 object 源声明 spec.phases 时投影；未声明=空）
-	Transitions    []TransitionRow // 声明迁移表投影（v0.25 显式迁移表首段：builtin=物化相邻行+审批边；v0.27/v0.28 对象自声明 spec 解析：object 源=文档库 spec.transitions 投影）
-	ApprovalMode   string          // 审批策略投影（2026-11-26「Agent 节点自动级别」："auto"=闸锚自动通过；空=human 缺省=闸锚挂起等人。新载荷键=代际判别器）
-	ApprovalPolicy ApprovalPolicy  // 审批策略全投影（autoCriteria/maxRiskLevel/approvalDiff——2026-11-28 自动审批实际判决消费；零值=未声明）
-	Phase          string          // 当前相位投影（v0.23 迁移判定首段：受理即沿声明序列前进一步=第二相位；v0.24 审批提升落闸锚/批准续行/驳回落终点锚；v0.25 判定器改查表；v0.28 object 源随声明 phases 参与同一查表判定）
-	Status         string          // run 状态（v0.24 词汇四值：triggered 受理/running 首步进行中/suspended 闸锚挂起/failed 驳回终态；相位未投影 run 恒 triggered）
-	Brakes         BrakeView       // 生效刹车值投影（v0.32 刹车首段：声明→留痕面——spec.brakes 钳定后的每锚生效值；新载荷键=代际判别器）
-	TriggerSeq     int64           // 来源触发留痕 seq（可回指 GET /v1/triggers records）
-	ReplayOf       int64           `json:"replayOf,omitempty"` // original failed run
-	EventID        string          // 与发布方回执同源（apply 响应 event.id / event_log.event_id）
-	Type           string          // 事件类型
-	DedupKey       string          // 与发布方回执同源
+	PlanInputs     *delivery.Bindings   `json:"-" yaml:"-"`
+	Worker         *WorkerReport        `json:"worker,omitempty"`
+	Delivery       *delivery.Assignment `json:"delivery,omitempty"`
+	Run            int64                // run 序号（本 sink 进程内单调递增，1 起）
+	Workflow       string               // workflow 锚（对账锚解析=core-workflow；直接引用=按名）
+	WorkflowScope  string               `json:"workflowScope,omitempty"` // 执行时解析的声明作用域
+	SpecSource     string               // 锚的声明来源（builtin=内置注册表命中；object=平台对象引用；空=未解析）
+	Phases         []string             // 声明相位序列（builtin 命中或 object 源声明 spec.phases 时投影；未声明=空）
+	Transitions    []TransitionRow      // 声明迁移表投影（v0.25 显式迁移表首段：builtin=物化相邻行+审批边；v0.27/v0.28 对象自声明 spec 解析：object 源=文档库 spec.transitions 投影）
+	ApprovalMode   string               // 审批策略投影（2026-11-26「Agent 节点自动级别」："auto"=闸锚自动通过；空=human 缺省=闸锚挂起等人。新载荷键=代际判别器）
+	ApprovalPolicy ApprovalPolicy       // 审批策略全投影（autoCriteria/maxRiskLevel/approvalDiff——2026-11-28 自动审批实际判决消费；零值=未声明）
+	Phase          string               // 当前相位投影（v0.23 迁移判定首段：受理即沿声明序列前进一步=第二相位；v0.24 审批提升落闸锚/批准续行/驳回落终点锚；v0.25 判定器改查表；v0.28 object 源随声明 phases 参与同一查表判定）
+	Status         string               // run 状态（v0.24 词汇四值：triggered 受理/running 首步进行中/suspended 闸锚挂起/failed 驳回终态；相位未投影 run 恒 triggered）
+	Brakes         BrakeView            // 生效刹车值投影（v0.32 刹车首段：声明→留痕面——spec.brakes 钳定后的每锚生效值；新载荷键=代际判别器）
+	TriggerSeq     int64                // 来源触发留痕 seq（可回指 GET /v1/triggers records）
+	ReplayOf       int64                `json:"replayOf,omitempty"` // original failed run
+	EventID        string               // 与发布方回执同源（apply 响应 event.id / event_log.event_id）
+	Type           string               // 事件类型
+	DedupKey       string               // 与发布方回执同源
 	// BatchFingerprint 批次指纹（issue #227——gh-issue-trigger 父 run 的 issue 集合 hash；
 	// judge 产出批后回填，双父时可一眼看出是否同批。空=非批式父 run/批尚未判定）。
 	BatchFingerprint string `json:"batchFingerprint,omitempty"`
@@ -427,7 +431,8 @@ type RunOptions struct {
 	// 的相位序列与声明表按对象 spec 投影（builtin 物化口径之外的第二声明来源——同一载荷
 	// 键）；相位投影即点亮既有表驱动判定（受理首步/审批信号/异步推进三路径自然生效，判定器
 	// 零改动）；未声明 phases 的对象=零投影既有口径不稀释。
-	Specs SpecResolver
+	Specs        SpecResolver
+	ReviewedSpec func(scope, name string) SpecView
 	// PoolAgent 节点池选执行者解析面（R17——可选能力，nil=零翻转：节点 pool 声明不被消费，
 	// run.Agent 仍取 workflow 级 spec.agent 投影）。注入后：unit=agent 节点声明 pool 时按
 	// Selector 规则从 Pool 成员选一个 agent，选中覆盖 run.Agent 锚 + history 留痕；解析失败
@@ -780,7 +785,7 @@ func NewRunLog(opts *RunOptions) *RunLog {
 			if r.opts.Specs != nil {
 				for i := range runs {
 					if len(runs[i].Nodes) == 0 { // docs 命中即回填（builtin 遮蔽同口径——StartRun 节点投影注）
-						runs[i].Nodes = r.opts.Specs.ResolveSpec(runs[i].Workflow).Nodes
+						r.restoreRunNodes(&runs[i])
 					}
 				}
 			}

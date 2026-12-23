@@ -59,9 +59,11 @@ func newConnectorAuthBridge(repo connectorOpsSource, secrets secretResolver) *co
 const connectorAuthTimeout = 15 * time.Second
 
 type connectorAuthConfig struct {
-	cli    *connectors.CLIChannel
-	Config map[string]any `yaml:"config"`
-	Spec   struct {
+	ref      string
+	revision int64
+	cli      *connectors.CLIChannel
+	Config   map[string]any `yaml:"config"`
+	Spec     struct {
 		Provider string         `yaml:"provider"`
 		Config   map[string]any `yaml:"config"`
 		Remote   struct {
@@ -110,7 +112,7 @@ func (b *connectorAuthBridge) config(ctx context.Context, name string) (connecto
 }
 
 func parseConnectorAuthConfig(obj *repository.Object) (connectorAuthConfig, error) {
-	var config connectorAuthConfig
+	config := connectorAuthConfig{ref: "ConnectorOps/" + obj.Scope + "/" + obj.Name, revision: obj.ResourceVersion}
 	if err := yaml.Unmarshal(obj.Content, &config); err != nil {
 		return config, fmt.Errorf("ConnectorOps %s 声明不可解析", obj.Name)
 	}

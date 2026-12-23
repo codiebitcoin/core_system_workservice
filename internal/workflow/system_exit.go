@@ -35,20 +35,17 @@ func PollSystemExit(run RunRecord, records []AgentCLISpawnRecord) (SystemExit, b
 	if run.Status == RunFailed && !closed && last.On != EdgeAgentCLIError {
 		return none, false
 	}
-	var start time.Time
 	for i := len(run.History) - 1; i >= 0; i-- {
 		h := run.History[i]
-		if h.To != run.Phase {
+		if h.To != run.Phase || h.On == EdgeAgentCLIResume && run.Status != RunFailed {
 			return none, false
 		}
-		if h.On == EdgeAgentCLIResume && run.Status != RunFailed {
-			return none, false
-		}
-		if h.On == EdgeAgentCLISpawn || h.On == EdgeAgentCLIRetry {
-			start, _ = time.Parse(time.RFC3339Nano, h.At)
+		if h.On == EdgeAgentCLISpawn || h.On == EdgeAgentCLIRetry || h.On == EdgePrerequisiteReady {
 			break
 		}
 	}
+	attempt := AttemptID(run)
+	start, _ := time.Parse(time.RFC3339Nano, attempt)
 	if start.IsZero() || start.After(time.Now()) {
 		return none, false
 	}
@@ -84,10 +81,10 @@ func PollSystemExit(run RunRecord, records []AgentCLISpawnRecord) (SystemExit, b
 			return none, false
 		}
 		var receipt struct {
-			Status, Decision, SessionID, Summary string
-			Delivery                             json.RawMessage
+			Status, Decision, SessionID, Summary, Attempt string
+			Delivery                                      json.RawMessage
 		}
-		if json.Unmarshal([]byte(a.Summary), &receipt) != nil || receipt.SessionID == "" ||
+		if json.Unmarshal([]byte(a.Summary), &receipt) != nil || receipt.SessionID == "" || run.HasReviewedInputs() && receipt.Attempt != attempt ||
 			(last.SessionID != "" && last.SessionID != receipt.SessionID) {
 			return none, false
 		}
