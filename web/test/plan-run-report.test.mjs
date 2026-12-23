@@ -1,0 +1,100 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readPlanRunReport, planReportHtml } from '../src/screens/plan-run-report.js';
+
+const markdown = '# Acceptance\n\nEvidence <script>throw 1</script>\n';
+const digest = createHash('sha256').update(markdown).digest('hex');
+
+function fixture() {
+  const involved = 'ChangePlan/sample/ch-7';
+  const stages = ['development', 'deployment', 'verification'].map((kind, i) => ({
+    system: 'sample', kind, run: i + 1, workflow: 'Workflow/sample/' + kind, state: 'Succeeded',
+  }));
+  const plan = { kind: 'ChangePlan', metadata: { scope: 'sample', name: 'ch-7' },
+    status: { stages }, spec: { target: 'DesignDoc/sample/<input>' } };
+  const traces = stages.map(s => ({ run: {
+    involved, run: s.run, status: 'converged', workflow: s.kind, workflowScope: 'sample',
+  } }));
+  traces[0].artifacts = [{ kind: 'NodeResult', summary: JSON.stringify({
+    summary: 'regression covered\n\n{"verdict":"advance"}\n[dec',
+  }) }];
+  traces[2].run.verify = { ok: true, passChecks: 1,
+    findings: [{ rule: 'cases', severity: 'pass', message: 'evidence sha256=' + digest }] };
+  const doc = { kind: 'AcceptanceDoc', spec: { plan: involved, run: 3, workflow: 'verification',
+    markdown, synopsis: 'fixed range' } };
+  const api = {
+    object: async (kind, scope, name) => {
+      const item = { 'ChangePlan/sample/ch-7': plan, 'AcceptanceDoc/global/acceptance-run3': doc }[[kind, scope, name].join('/')];
+      return { ok: !!item, data: { content: JSON.stringify(item) } };
+    },
+    workflowRunTrace: async id => ({ ok: !!traces[id - 1], data: traces[id - 1] }),
+  };
+  return { api, stages, traces, doc };
+}
+
+test('each stage links to a digest-checked report from the same change plan', async () => {
+  const { api, stages, traces } = fixture();
+  stages.push({ ...stages[2], unit: 'another', run: 5 });
+  for (const trace of traces) {
+    const model = await readPlanRunReport(api, trace);
+    assert.equal(model.passed, true);
+    assert.equal(model.archive.markdown, markdown);
+    const summary = planReportHtml(model);
+    assert.match(summary, /汇总结果/);
+    assert.match(summary, /fixed range/);
+    assert.match(summary, /verification\/r\/3/);
+    assert.ok(summary.includes('/r/' + trace.run.run + '?tab=acceptance'));
+    assert.doesNotMatch(summary, /<input>|data-plan-archive|\/r\/5/);
+    const full = planReportHtml(model, true);
+    assert.match(full, /data-report-download/);
+    assert.match(full, /Evidence/);
+    assert.doesNotMatch(full, /<script>/);
+  }
+});
+
+test('failed deployment and empty verification never become acceptance from developer summary', async () => {
+  const { api, stages, traces } = fixture();
+  stages[2].run = 0;
+  stages[2].state = 'AwaitingApproval';
+  traces[1].run.status = 'failed';
+  traces[1].artifacts = [{ kind: 'AgentSessionReceipt', summary: '{"summary":"release blocked"}' }];
+  const model = await readPlanRunReport(api, traces[0]);
+  const html = planReportHtml(model);
+  assert.match(html, /release blocked/);
+  assert.match(html, /regression covered/);
+  assert.doesNotMatch(html, /独立验收通过|verdict|fixed range/);
+});
+
+test('discard a different plan, workflow, unit or superseded stage', async () => {
+  const { api, traces, stages } = fixture();
+  traces[2].run.involved = 'ChangePlan/sample/another';
+  assert.equal((await readPlanRunReport(api, traces[0])).archive, null);
+  traces[2].run.involved = traces[0].run.involved;
+  traces[2].run.workflow = 'outside';
+  assert.equal((await readPlanRunReport(api, traces[0])).archive, null);
+  stages[0].run = 4;
+  assert.equal(await readPlanRunReport(api, traces[0]), null);
+  assert.equal(await readPlanRunReport(api, { run: { involved: 'Task/sample/item' } }), null);
+});
+
+test('independent verdicts require a matching terminal result and are distinct from archive availability', async () => {
+  const { api, doc, traces } = fixture();
+  for (const change of [{ markdown: 'altered' }, { run: 6 }, { plan: 'other' }, { workflow: 'other' }]) {
+    const original = doc.spec;
+    doc.spec = { ...original, ...change };
+    const html = planReportHtml(await readPlanRunReport(api, traces[0]), true);
+    assert.match(html, /不一致/);
+    assert.doesNotMatch(html, /fixed range|data-report-download/);
+    doc.spec = original;
+  }
+  traces[2].run.verify.ok = false;
+  assert.equal((await readPlanRunReport(api, traces[0])).passed, false);
+  traces[2].run.verify.ok = true;
+  traces[2].run.status = 'suspended';
+  assert.equal((await readPlanRunReport(api, traces[0])).passed, false);
+  api.workflowRunTrace = async () => { throw new Error('unreadable'); };
+  const model = await readPlanRunReport(api, traces[0]);
+  assert.match(planReportHtml(model), /暂不可读/);
+  assert.equal(model.archive, null);
+});

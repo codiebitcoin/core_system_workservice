@@ -18,6 +18,7 @@ import { wfServiceSpawnAnchor } from './workflow-drawer.js';
 import { executionLocationHtml, executionSourceText, relatedRelease, repairFollowups, runSummaryHtml, workflowNodesHtml } from './workflow-run-detail.js';
 import { isTerminalRun, wfApiRows } from './workflow-parts.js';
 import { focusQuestionOrigin } from './question-origin.js';
+import { planReportHtml, readPlanRunReport } from './plan-run-report.js';
 const hashOf = () => (typeof location !== 'undefined' ? location.hash : '');
 import { runGrantedInLedger } from './approvals-model.js';
 import { listScreen, deleteRunFlow } from './workflow-list-screen.js';
@@ -77,6 +78,8 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
   let nextEventPage;
   const runNo = Number(no);
   const stamp = hashOf();
+  const reportPage = new URLSearchParams(stamp.split('?')[1]).get('tab') === 'acceptance';
+  let planReport;
   el.innerHTML = '<div class="view-inner run-detail" data-run-detail></div>';
   const shell = el.querySelector('[data-run-detail]');
   const current = () => shell.isConnected && hashOf() === stamp;
@@ -104,6 +107,16 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
     const open = new Set([...shell.querySelectorAll('[data-run-section][open]')].map((row) => row.dataset.runSection));
     if (shell.querySelector('[data-wf-run-menu]')?.getAttribute('aria-expanded') === 'true') return;
     const wf = String(run.workflow || name);
+    if (reportPage && String(run.involved || '').startsWith('ChangePlan/')) {
+      const backRun = '#/wf/' + encodeURIComponent(wf) + '/r/' + runNo;
+      shell.innerHTML = '<div class="run-detail-toolbar"><a href="' + esc(backRun) + '">' +
+        esc(tr('返回运行')) + ' #' + runNo + '</a></div>' + (planReportHtml(planReport, true) ||
+        (planReport === undefined ? esc(tr('正在读取验收报告…')) :
+          '<p>' + esc(tr('未找到与本次运行匹配的验收计划')) + '</p><button class="btn" data-run-refresh>' +
+          esc(tr('重试')) + '</button>'));
+      if (open.has('plan-checks')) shell.querySelector('[data-run-section="plan-checks"]')?.setAttribute('open', '');
+      return;
+    }
     const duration = runDurationOf(run);
     const control = manualControlCardHtml(run, tr);
     const schemeTarget = { kind: 'Workflow', scope: run.workflowScope || 'global', name: wf };
@@ -132,7 +145,8 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
       '<span>' + esc(duration.word) + '</span></div></div>' +
       '<div class="run-detail-status">' + chip(runStatusWord(run), run.status === 'failed' ? 'danger' : isTerminalRun(run.status) ? 'ok' : 'acc') +
       (fromArchive || run.archived ? chip(tr('归档'), 'mute') : '') + '</div></header>' +
-      executionLocationHtml(runTrace?.run?.execution || run.execution) + runSummaryHtml(run, runTrace, children, releaseFollowup) +
+      executionLocationHtml(runTrace?.run?.execution || run.execution) +
+      (planReportHtml(planReport) || runSummaryHtml(run, runTrace, children, releaseFollowup)) +
       runBugDocHtml(runTrace?.bugDoc) +
       workflowNodesHtml(run, runTrace && { ...runTrace,
         events: [...new Map([...(runTrace.events || []).map((e) => [e.eventId, e]), ...earlierEvents]).values()],
@@ -265,6 +279,7 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
       const result = await ctx.api.workflowRunTrace(runNo);
       if (!current()) return;
       if (!result?.ok || !result.data?.run) {
+        if (reportPage && run) { planReport = null; paint(); }
         if (!run) showUnavailable(tr('运行留痕暂不可读'));
         return;
       }
@@ -277,6 +292,13 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
       });
       run = { ...run, ...runTrace.run };
       paint();
+      if (String(run.involved || '').startsWith('ChangePlan/')) {
+        const model = await readPlanRunReport(ctx.api, snapshot).catch(() => null);
+        if (!current() || snapshot !== runTrace) return;
+        planReport = model;
+        paint();
+        if (reportPage) return;
+      }
       readChildren();
       void readReleaseFollowup();
       if (!wfDecl) {
@@ -303,6 +325,14 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
     if (e.target.open && e.target.matches('[data-run-section]')) void hydrateSection(e.target);
   }, true);
   shell.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-report-download]') && planReport?.archive?.markdown) {
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([planReport.archive.markdown], { type: 'text/markdown;charset=utf-8' }));
+      link.download = 'ACCEPTANCE-' + planReport.verification.run + '.md';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      return;
+    }
     const summary = e.target.closest('.run-node-heading');
     if (summary) nodeChoices.set(summary.parentElement.dataset.runNodeToggle, !summary.parentElement.open);
     const config = e.target.closest('[data-run-config]');

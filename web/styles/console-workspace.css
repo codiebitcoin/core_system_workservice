@@ -1,4 +1,25 @@
 /* Workflow execution */
+.cc-app .plan-result, .cc-app .plan-checks, .cc-app .plan-archive {
+  min-width: 0; margin: 0 0 16px; padding: 14px 16px; border: 1px solid var(--run-line);
+  border-radius: 10px; background: var(--run-surface); overflow-wrap: anywhere;
+}
+.cc-app :is(.plan-result, .plan-archive) > header, .cc-app .plan-result > ol {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+}
+.cc-app :is(.plan-result, .plan-archive) > header > h2 { margin: 0; font-size: 16px; font-weight: 650; }
+.cc-app :is(.plan-result, .plan-archive) > header > .btn { margin-inline-start: auto; }
+.cc-app .plan-result > ol { list-style: none; margin: 12px 0; padding: 0; }
+.cc-app .plan-result li { display: flex; align-items: baseline; gap: 6px; }
+.cc-app .plan-result li span, .cc-app .plan-result small { font-size: var(--fs-small); color: var(--text-2); }
+.cc-app .plan-result > p { margin: 8px 0; line-height: 1.65; white-space: pre-wrap; }
+.cc-app .plan-result .plan-failure { color: var(--danger); }
+.cc-app .plan-checks > summary { cursor: pointer; font-weight: 600; }
+.cc-app .plan-checks table { width: 100%; margin-top: 8px; border-collapse: collapse; }
+.cc-app .plan-checks :is(th,td) { text-align: start; vertical-align: top; padding: 7px; border-top: 1px solid var(--run-line); }
+.cc-app .plan-checks code { white-space: normal; }
+.cc-app .plan-archive .chat-md { margin-top: 14px; max-width: 100%; overflow-x: auto; }
+.cc-app .plan-archive .chat-md :is(td,th) { min-width: 9em; white-space: normal; }
+.cc-app .plan-archive .chat-md :is(code,pre) { overflow-wrap: anywhere; white-space: pre-wrap; }
 .cc-app .run-detail {
   width: 100%;
   --run-line: color-mix(in srgb, var(--text) 11%, transparent);
