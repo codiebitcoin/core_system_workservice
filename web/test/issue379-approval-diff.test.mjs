@@ -126,7 +126,8 @@ test('#379 ④ hydrateProposalDiff：±对照/面 404=新增内容预览/稿缺�
     });
     await hydrateProposalDiff(ctx, propItem('p-a'), el);
     assert.match(el.box.innerHTML, /提案正文预览/, '稿缺席=正文预览形态');
-    assert.match(el.box.innerHTML, /title: x/, '正文内容可见（不空白）');
+    assert.match(el.box.innerHTML, /目标文档补全/, '显示摘要');
+    assert.doesNotMatch(el.box.innerHTML, /apiVersion|title: x/);
   }
 });
 
@@ -137,7 +138,8 @@ test('#379 ⑤ 卡面接线源码锚：提案卡强制 diff 区 + 详情页同�
   assert.match(src, /data-ap-pdiff-full/, '全文+diff 弹窗入口接线');
   assert.match(src, /proposalFullDiffModal/, '弹窗动作接线');
   const detail = read('screens/approval-detail.js');
-  assert.match(detail, /hydrateProposalDiff\(ctx, it, el\)/, '详情页同源注水');
+  assert.match(detail, /hydrateProposalReader\(ctx, el, item\)/, '详情页读取完整提案');
+  assert.match(src, /hydrateProposalDiff\(ctx, it, panel\)/, '读取成功后展示关联草稿差异');
   const dedup = read('screens/approvals-dedup380.js');
   assert.match(dedup, /data-ap-dup-diff/, '同类组条成员 chip=逐链 diff 入口');
   const bar = proposalDupBarHtml([{

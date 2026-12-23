@@ -14,11 +14,11 @@ import { copyLinkBtn } from '../core/trace.js';
 import { t as tr } from '../core/i18n.js';
 import { pendingItems, isProdDraft, ignored, draftKey } from './approvals-model.js';
 import {
-  itemHtml, bindApprovalActions, hydrateApprovalDetail, isDeadDraftResult,
+  itemHtml, bindApprovalActions, hydrateApprovalDetail, hydrateProposalReader, isDeadDraftResult,
   approvalDetailRouteOf, apHumanTitleOf, apKindLabelOf, apInternalIdOf, apAgeOf,
   runLinkChipsHtml,
 } from './approvals.js';
-import { hydrateProposalDiff, proposalFullDiffModal } from './approval-diff379.js';
+import { proposalRef } from './proposal-review.js';
 import {
   adjudicatorHtml, applicantRowOf, applicantTextOf, applicantLineHtml, justificationLineHtml,
 } from './approval-parties.js';
@@ -235,23 +235,6 @@ export function detailThreeBlocksHtml(it) {
         esc(tr('摘要或判据缺席就不批——「计划摘要缺席」本身就是该停下来补计划的信号。批准=让对应工作流从审批闸继续；驳回=终止本次运行；忽略=只从待办里去掉，不留审批结论。')) +
         '<span class="mono">' + esc(tr('（事件名：ApprovalGranted / ApprovalRejected）')) + '</span></div>');
     }
-  } else if (kind === 'proposal') {
-    const p = it.proposal || {};
-    const scope = String(p.scope || 'global');
-    subject = 'Proposal/' + scope + '/' + String(p.name || '');
-    what.push(lineOf(tr('待批提案'), '<span class="mono">' + esc(subject) + '</span>'));
-    what.push(lineOf(tr('标题'), esc(String(p.title || p.name || tr('（标题缺席）')))));
-    if (p.summary) what.push(summaryLineOf(tr('提案说明'), p.summary));
-    what.push('<div class="small faint mt-1">' +
-      esc(tr('这里审的是这份提案要不要落成：批准=Apply（提案内容生效/落成对象）；驳回=不生效（可改完再提）。')) + '</div>');
-    talk.push('<div class="small">' + esc(tr('先问清：提案解决什么问题、影响哪些对象、与现有规则/设计有没有冲突。')) + '</div>');
-    talk.push('<div class="d-flex gap-2 flex-wrap mt-15">' +
-      chipGo(tr('看提案详情'), 'prop/' + encodeURIComponent(String(p.name || '')), 'acc', true, tr('提案正文与讨论')) + ' ' +
-      chipGo(tr('去会话里问清'), 'chatlist', 'mute', true) + ' ' +
-      chipGo(tr('回审批清单'), 'approvals', 'mute', true) + '</div>');
-    decide.push('<div class="small">' + esc(tr('判据=提案正文 + 与现有规则/设计的冲突检查。')) + '</div>');
-    decide.push('<div class="small faint mt-1">' +
-      esc(tr('批准后果：走 Apply 落地；驳回后果：提案不生效（审批记录里留驳回结论）。有冲突先改提案，别硬批。')) + '</div>');
   } else if (kind === 'event') {
     const e = it.ev || {};
     const involved = String(e.involved || '');
@@ -315,6 +298,15 @@ export async function resolveDraftLink(ctx, id) {
 export function render(el, ctx) {
   const id = String((ctx && ctx.params && ctx.params.id) || '');
   const it = findApprovalItem(ctx, id);
+  const ref = proposalRef(id);
+  if (ref && ctx.api?.proposal) {
+    const item = it || { key: id, kind: 'proposal', proposal: ref };
+    el.innerHTML = '<div class="view-inner workspace-page approval-detail">' +
+      screenHead(tr('提案审批'), '', '<a href="#/approvals">' + esc(tr('回人机协同')) + '</a>') +
+      itemHtml(ctx, item, 0) + '</div>';
+    void hydrateProposalReader(ctx, el, item);
+    return;
+  }
   if (!it && id.startsWith('draft|') && typeof ctx.api?.draft === 'function') {
     el.innerHTML = screenHead(tr('审批详情'), tr('正在加载…'));
     resolveDraftLink(ctx, id).then(({ item, gone, unavailable }) => {
@@ -405,12 +397,4 @@ function showApprovalItem(el, ctx, it) {
     const note = el.querySelector('[data-ap-detail-note]');
     if (note) note.textContent = tr('待批项已失效（草稿不存在或来源核验未过）——返回人机协同查看最新清单。');
   });
-  // #379：提案详情页同源 diff 区注水 + 弹窗入口（审批中心卡片同链——详情页逐项 diff 不缺席）。
-  if (it.kind === 'proposal') {
-    hydrateProposalDiff(ctx, it, el);
-    el.querySelectorAll('[data-ap-pdiff-full]').forEach((x) => {
-      x.addEventListener('click', () => proposalFullDiffModal(ctx, it));
-    });
-  }
-
 }

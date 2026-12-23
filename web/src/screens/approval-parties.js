@@ -123,7 +123,7 @@ export function applicantRowOf(it) {
     }
     case 'proposal': {
       const p = it.proposal || {};
-      return { subject: p.subject || '', fieldManager: p.fieldManager || p.writer || '', source: p.source || '', summary: p.summary || '' };
+      return { subject: p.subject || p.proposer || '', fieldManager: p.fieldManager || p.writer || '', source: p.source || '', summary: p.summary || '' };
     }
     case 'event': {
       const e = it.ev || {};

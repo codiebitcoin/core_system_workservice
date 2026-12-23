@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { detailThreeBlocksHtml } from '../src/screens/approval-detail.js';
+import { proposalReviewHtml } from '../src/screens/proposal-review.js';
 import { setLocale } from '../src/core/i18n.js';
 
 setLocale('zh');
@@ -30,10 +31,7 @@ test('#364 审批详情草稿「改动说明」：段间 \\n\\n 保留 + pre-lin
 });
 
 test('#364 审批详情提案「提案说明」同口径：pre-line + 段间空行', () => {
-  const h = detailThreeBlocksHtml({
-    kind: 'proposal', key: 'proposal|global|p1',
-    proposal: { name: 'p1', scope: 'global', summary: SIX },
-  });
+  const h = proposalReviewHtml({ summary: SIX });
   assert.match(h, /pre-line/);
   assert.ok(h.includes('【结论】提议批准\n\n【改什么】'));
 });
@@ -44,10 +42,9 @@ test('#364 审批卡 diff 注脚（draft.summary 消费点）按换行保留渲�
     '复议/提案留痕注脚不得把 summary 的 \\n 折叠掉');
 });
 
-test('#364 摘要展示面源码锚：审批详情两处说明都走 summaryLineOf（pre-line）', () => {
+test('#364 摘要展示面源码锚：审批详情草稿说明走 summaryLineOf（pre-line）', () => {
   const d = src('src/screens/approval-detail.js');
   assert.match(d, /function summaryLineOf\(/, '多行人读摘要统一助手在册');
   assert.match(d, /pre-line/, '助手内 pre-line 保留段界');
   assert.match(d, /改动说明'\), d\.summary/, '草稿说明走多行助手（非 esc/trunc 单行）');
-  assert.match(d, /提案说明'\), p\.summary/, '提案说明走多行助手');
 });

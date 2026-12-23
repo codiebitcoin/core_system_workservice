@@ -50,7 +50,8 @@ import { proposalDupBarHtml, proposalDupDecision } from './approvals-dedup380.js
 import { remarkConfirmModal, approveReasonRefOf } from './approval-remark.js'; // #8 批注必填+LLM 生成
 /* #379 审批项逐项 diff 域（拆分件 approval-diff379.js——提案卡强制 diff 区/新增全文预览/
  * 全文+diff 弹窗；本屏消费同形态 re-export）。 */
-import { proposalDiffHtml, hydrateProposalDiff, proposalFullDiffModal } from './approval-diff379.js';
+import { proposalRef, proposalReviewOf, proposalReviewHtml } from './proposal-review.js';
+import { proposalDiffHtml, hydrateProposalDiff, proposalFullDiffModal, proposalDraftTargetsOf } from './approval-diff379.js';
 /* #454 申请方/裁决方/授权分面（permission.md 规则 9——申请方标注 + 规则 7 授权独立弹窗）。 */
 import {
   adjudicatorHtml, applicantRowOf, applicantTextOf, resolveApprovalApplicant,
@@ -695,6 +696,9 @@ export function apTitleHtml(it, title) {
  * #160：同一卡片渲染函数供审批详情屏复用——卡片语义两处同源，只有版面不同。 */
 export function itemHtml(ctx, it, idx, focused = false, selected = true) {
   // Never offer a decision until the matching document/run has loaded.
+  if (proposalRef(it.key) && !it.reviewLoaded && ctx.api?.proposal) {
+    return '<div class="card"><div class="card-b" data-proposal-reader role="status">' + esc(tr('正在读取提案…')) + '</div></div>';
+  }
   if (it.kind === 'attention') {
     const link = String(it.attention.link || '');
     const route = it.key.startsWith('draft|') ? approvalDetailRouteOf(it)
@@ -815,25 +819,10 @@ export function itemHtml(ctx, it, idx, focused = false, selected = true) {
       '</div>') + '</div></div></div>';
   }
   if (it.kind === 'proposal') {
-    // F-09 ②：待批 Proposal 行（批闸锚=Proposal/<scope>/<name>——批准/驳回=Apply
-    // console:approve|console:reject 判定串通路（apiserver 落 approval_log+随行发布
-    // ApprovalGranted/Rejected——ApprovalNeeded 按钮置灰死路收口）。
-    const p = Object.assign({}, it.proposal, proposalDetailCache.get(proposalDetailKey(it.proposal)) || {});
-    const anchor = 'Proposal/' + String(p.scope || 'global') + '/' + String(p.name);
-    // 2026-12-03 用户实证：#/obj/Proposal/global/prop-e52-b → 404。
-    // 待批 Proposal 本来**还不是对象**（批准=apply 才生效），所以「锚」不能恒渲染成对象深链。
-    // 只在对象真在册时才给可点深链；否则纯 chip + 未生效标记（别递给人一个必 404 的链接）。
-    let proposalExists = false;
-    try {
-      const objs = (ctx && ctx.store && typeof ctx.store.objects === 'function') ? (ctx.store.objects() || []) : [];
-      proposalExists = objs.some((o) => o.kind === 'Proposal' &&
-        (o.scope || 'global') === String(p.scope || 'global') && o.name === String(p.name));
-    } catch { proposalExists = false; }
-    const statusHuman = { submitted: '待审批', pending: '待审批', approved: '已批准', rejected: '已驳回', landed: '已生效' };
-    const stHuman = statusHuman[String(p.status || 'submitted')] || String(p.status || '待审批');
-    const anchorChip = proposalExists
-      ? chipGo(tr('查看对象'), 'obj/Proposal/' + encodeURIComponent(String(p.scope || 'global')) + '/' + encodeURIComponent(String(p.name)), 'mute', true, tr('对象页：') + anchor)
-      : chip(tr('尚未生效'), 'warn');
+    const p = it.proposal;
+    const anchor = 'Proposal/' + (p.scope || 'global') + '/' + p.name;
+    const status = { draft: '草稿', submitted: '待审批', pending: '待审批', approved: '已批准', rejected: '已驳回', landed: '已落地' };
+    const canDecide = p.status === 'submitted' && !ignored.has(it.key);
     // #380 同类 badge：同指纹待审成员数 >1 时随卡可见（N 张 identical 卡收敛为一张主卡
     // 后，同类规模仍在主卡一眼可见——点开组条明细可查各成员对象键与指纹）。
     const dupN = (function () {
@@ -843,61 +832,24 @@ export function itemHtml(ctx, it, idx, focused = false, selected = true) {
       return g ? g.items.length : 0;
     })();
     const dupBadge = dupN > 1 ? ' ' + chip(tr('同类 ') + dupN + tr(' 条'), 'warn') : '';
-    return '<div class="card ap-item"' + hl + '><div class="card-h">' +
-      apTitleHtml(it, apHumanTitleOf(it)) +
-      '<span class="h-right">' + chip(apKindLabelOf(it), 'mute') + ' ' + chip(stHuman, String(p.status || 'submitted') === 'submitted' ? 'warn' : 'mute') + dupBadge + ' ' + approvalDetailLinkHtml(it) + '</span></div>' +
-      '<div class="card-b">' + subId() +
-      '<div class="small pre-line">' + esc(trunc(stripHtml(String(p.summary || '')), 300) || tr('（正文还没有摘要——先看下面的验收与影响）')) + '</div>' +
-      // #454 规则 9：申请方→裁决方信息条 + 理由原文（提案正文摘要同时是申请理由——不重复占两行）。
-      adjudicatorHtml(applicantTextOf(applicantRowOf(it))) +
-      applicantLineHtml(applicantRowOf(it)) +
-      (Array.isArray(p.acceptance) && p.acceptance.length
-        ? '<div class="small faint mt-1">' + esc(tr('验收：')) + esc(p.acceptance.slice(0, 3).join('；')) + '</div>' : '') +
-      (p.impact ? '<div class="small faint mt-05">' + esc(tr('影响面：') + trunc(String(p.impact), 120)) + '</div>' : '') +
-      // #379 强制 diff 区（每张提案卡必有：改动前后对照/新增全文预览——「看不出区别」根因收口）。
-      // 骨架同步出（目标形态+点开全文+diff 入口），对照块由 hydrateProposalDiff 现读回填。
-      proposalDiffHtml(it) +
-      // opt-26（方案 A，保留 #89 的诚实占位）：缺项不逐条占位，卡片底部汇总一行。
-      (function () {
-        const miss = [];
-        if (!String(p.summary || '').trim()) miss.push(tr('摘要'));
-        if (!(Array.isArray(p.acceptance) && p.acceptance.length)) miss.push(tr('验收'));
-        if (!String(p.impact || '').trim()) miss.push(tr('影响面'));
-        if (!String(p.createdAt || p.decidedAt || p.approvedAt || '').trim()) miss.push(tr('时刻'));
-        // 「锚」也计入：提案还没成为对象时锚不可点（=缺锚），这是实打实的缺项。
-        if (!proposalExists) miss.push(tr('锚'));
-        if (!miss.length) return '';
-        return '<div class="small faint mt-1">' +
-          esc(tr('缺 ') + miss.length + tr(' 项：') + miss.join('、')) + '</div>';
-      })() +
-      // opt-32：批准前要能看到「后果」与「怎么退」——原来只有 digest，全凭猜。
-      '<div class="small faint kit-divided-tight">' +
-        esc(tr('批准后：这份提案的内容即生效（文档按提案更新）。')) +
-      '</div>' +
-      '<div class="small faint">' +
-        esc(tr('驳回：提案不生效，文档保持原样。要改主意可以重新发起提案。')) +
-      '</div>' +
-      '<div class="mt-2 d-flex gap-2 flex-wrap">' +
-      anchorChip +
-      (proposalExists && p && p.name ? copyLinkBtn('prop/' + encodeURIComponent(String(p.name))) : '') +
-      '</div>' +
-      // opt-45①：已决提案不再给操作按钮——否则会重复发布判定（实测批量批准后仍可再点）。
-      (function () {
-        const st = String(p.status || 'submitted');
-        if (st === 'submitted' || st === '') {
-          // #283 只读会话：不出假按钮（点击必 403 静默失败）——明确「只读会话无批准权」。
-          if (sessionReadonly()) return readonlyGateHtml();
-          return '<div class="dh-actions mt-25">' +
-            '<button class="' + approveCls + '" data-ap-prop="' + esc(it.key) + '" data-ap-prop-anchor="' + esc(anchor) + '" data-ap-prop-decision="approve">' + esc(tr('批准')) + '</button> ' +
-            '<button class="btn btn-ghost btn-danger sm" data-ap-prop="' + esc(it.key) + '" data-ap-prop-anchor="' + esc(anchor) + '" data-ap-prop-decision="reject">' + esc(tr('驳回')) + '</button>' +
-            '</div>';
-        }
-        const done = st === 'approved';
-        return '<div class="dh-actions mt-25">' +
-          chip(done ? tr('已批准（不再受理判定）') : tr('已驳回（不再受理判定）'), done ? 'ok' : 'esc') +
-          (proposalExists ? ' ' + chipGo(tr('查看对象'), 'obj/Proposal/' + encodeURIComponent(String(p.scope || 'global')) + '/' + encodeURIComponent(String(p.name)), 'mute', true, tr('对象工作台')) : '') +
-          '</div>';
-      })() + '</div></div></div>';
+    return '<article class="card ap-item text-break"><div class="card-h">' +
+      '<h2 class="h-title">' + apTitleHtml(it, p.title || p.name) + '</h2>' +
+      '<span class="h-right">' + chip(tr(status[p.status] || '状态未知'), canDecide ? 'warn' : 'mute') + dupBadge + ' ' + approvalDetailLinkHtml(it) + '</span></div>' +
+      '<div class="card-b">' +
+      '<div class="small faint mb-2">' + esc(tr('所属系统')) + ' ' + esc(p.scope || 'global') +
+      (p.proposer ? ' · ' + esc(tr('提案人')) + ' ' + esc(p.proposer) : '') + '</div>' +
+      (proposalReviewHtml(p) || '<p>' + esc(tr('提案缺少摘要、正文和验收要求。')) + '</p>') +
+      (proposalDraftTargetsOf(ctx, it).length ? proposalDiffHtml(it) : '') +
+      (canDecide ? adjudicatorHtml(applicantTextOf(applicantRowOf(it))) : '') +
+      (canDecide ? '<div class="kit-divided-tight">' +
+        esc(tr('批准会将提案标记为已批准，供后续流程受理。驳回会记录本次提案未通过。')) +
+        (sessionReadonly() ? readonlyGateHtml() :
+          '<div class="dh-actions mt-25"><button class="' + approveCls + '" data-ap-prop="' + esc(it.key) +
+          '" data-ap-prop-anchor="' + esc(anchor) + '" data-ap-prop-decision="approve">' + esc(tr('批准提案')) + '</button> ' +
+          '<button class="btn btn-ghost btn-danger sm" data-ap-prop="' + esc(it.key) +
+          '" data-ap-prop-anchor="' + esc(anchor) + '" data-ap-prop-decision="reject">' + esc(tr('驳回提案')) + '</button></div>') + '</div>' : '') +
+      '<div class="mt-2"><a href="#/prop/' + esc(encodeURIComponent(p.name)) + '?scope=' +
+      esc(encodeURIComponent(p.scope || 'global')) + '">' + esc(tr('查看提案记录')) + '</a></div></div></article>';
   }
   if (it.kind === 'event') {
     const e = it.ev;
@@ -1617,8 +1569,8 @@ async function proposalDecision(ctx, p, decision, btn) {
   const isApprove = decision === 'approve';
   const confirmed = await confirmModal({
     title: isApprove ? tr('批准提案') : tr('驳回提案'),
-    body: esc((isApprove ? tr('确认批准提案（Apply console:approve）') : tr('确认驳回提案（Apply console:reject）')) +
-      ' ' + String(p.name) + '？'),
+    body: esc(p.title || p.name) + ' · ' + esc(p.scope || 'global') + '<p>' +
+      esc(tr(isApprove ? '确认将这份提案标记为已批准？' : '确认将这份提案标记为已驳回？')) + '</p>',
     confirmText: isApprove ? tr('批准') : tr('驳回'),
     danger: !isApprove,
   });
@@ -2324,36 +2276,6 @@ let apTab = '';       // ''=未手选（按计数挑默认 tab）；用户点 ta
 let apQSel = '';      // 询问等待当前选中行 key
 let apQRequested = false;
 
-/* 审批项列表以摘要呈现，右栏只补充当前选中提案的详情。 */
-const proposalDetailCache = new Map();
-const proposalDetailPending = new Map();
-const proposalDetailKey = (proposal) => JSON.stringify([proposal?.scope || 'global', proposal?.name, proposal?.resourceVersion ?? proposal?.rv]);
-
-/** frontmatter 轻解析（与提案页同口径：spec 段顶格缩进键）。 */
-function approvalFieldsOf(content) {
-  const out = {};
-  const text = String(content || '');
-  const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
-  const head = m ? m[1] : text.slice(0, 3000);
-  for (const line of head.split(/\r?\n/)) {
-    const kv = /^\s{2}(title|summary|impact|proposer|priority|status):\s*(.+)$/.exec(line);
-    if (kv && !out[kv[1]]) out[kv[1]] = String(kv[2]).trim().replace(/^["']|["']$/g, '');
-  }
-  // acceptance 是多行列表：收集 "- xxx"
-  const acc = [];
-  let inAcc = false;
-  for (const line of head.split(/\r?\n/)) {
-    if (/^\s{2}acceptance:/.test(line)) { inAcc = true; continue; }
-    if (inAcc) {
-      const it = /^\s{4}-\s*(.+)$/.exec(line);
-      if (it) acc.push(String(it[1]).trim().replace(/^["']|["']$/g, ''));
-      else if (/^\s{2}\S/.test(line)) inAcc = false;
-    }
-  }
-  if (acc.length) out.acceptance = acc;
-  return out;
-}
-
 function hydrateApprovalApplicant(ctx, el, item) {
   if (!item) return;
   const banners = [...el.querySelectorAll('[data-ap-parties]')];
@@ -2367,28 +2289,50 @@ function hydrateApprovalApplicant(ctx, el, item) {
   }).catch(() => {});
 }
 
-function hydrateSelectedProposal(ctx, el, it) {
-  const p = it?.proposal;
-  if (typeof document === 'undefined' || it?.kind !== 'proposal' || !p?.name ||
-      String(p.summary || '').trim() || ctx.signal?.aborted || !(ctx.api?.proposal || ctx.api?.object)) return;
-  const key = proposalDetailKey(p);
-  const previous = proposalDetailPending.get(key);
-  if (proposalDetailCache.has(key) || (previous && !previous.signal?.aborted)) return;
-  const request = { signal: ctx.signal };
-  proposalDetailPending.set(key, request);
+// Repaints within the same view share a read. Switching scope, revision,
+// navigation signal or API session starts a new one.
+const proposalReads = new WeakMap();
+
+export async function hydrateProposalReader(ctx, root, item) {
+  const slot = root.querySelector('[data-proposal-reader]');
+  const ref = proposalRef(item?.key);
+  if (!slot || !ref || !ctx.api?.proposal) return;
+  const { api, signal } = ctx;
+  const revision = item.proposal?.resourceVersion ?? item.proposal?.rv;
   const hash = globalThis.location?.hash;
-  const load = ctx.api.proposal
-    ? ctx.api.proposal(p.name, p.scope || 'global', request)
-    : ctx.api.object('Proposal', p.scope || 'global', p.name);
-  Promise.resolve(load).then((res) => {
-    if (!res?.ok || !res.data || request.signal?.aborted) return;
-    if (proposalDetailCache.size >= 128) proposalDetailCache.delete(proposalDetailCache.keys().next().value);
-    const fields = res.data.spec || approvalFieldsOf(res.data.content);
-    proposalDetailCache.set(key, fields);
-    if (el.isConnected && globalThis.location?.hash === hash && apSelectedKey === it.key) approvalsScreen(el, ctx);
-  }).catch(() => {}).finally(() => {
-    if (proposalDetailPending.get(key) === request) proposalDetailPending.delete(key);
-  });
+  let read = proposalReads.get(root);
+  if (!read || read.key !== item.key || read.revision !== revision || read.api !== api || read.signal !== signal || read.hash !== hash) {
+    read = { key: item.key, revision, api, signal, hash,
+      result: Promise.resolve().then(() => api.proposal(ref.name, ref.scope, { signal })).catch(() => null) };
+    proposalReads.set(root, read);
+  }
+  const res = await read.result;
+  if (!slot.isConnected || signal?.aborted || globalThis.location?.hash !== hash || proposalReads.get(root) !== read) return;
+  const data = res?.data;
+  if (!res?.ok || data?.scope !== ref.scope || data?.name !== ref.name) {
+    slot.textContent = tr(res?.status === 404 ? '找不到这份提案。' : '暂时无法读取提案。');
+    const retry = slot.ownerDocument.createElement('button');
+    retry.className = 'btn btn-secondary sm';
+    retry.textContent = tr('重试');
+    retry.onclick = () => {
+      proposalReads.delete(root);
+      retry.disabled = true;
+      void hydrateProposalReader(ctx, root, item);
+    };
+    slot.append(' ', retry);
+    return;
+  }
+  const proposal = { ...item.proposal, ...proposalReviewOf(data) };
+  const it = { ...item, kind: 'proposal', proposal, reviewLoaded: true };
+  const card = slot.parentElement;
+  card.insertAdjacentHTML('afterend', itemHtml(ctx, it, 0));
+  const panel = card.nextElementSibling;
+  card.remove();
+  if (revision == null) proposalReads.delete(root);
+  bindApprovalActions(ctx, panel, proposal);
+  hydrateApprovalApplicant(ctx, panel, it);
+  hydrateProposalDiff(ctx, it, panel);
+  panel.querySelector('[data-ap-pdiff-full]')?.addEventListener('click', () => proposalFullDiffModal(ctx, it));
 }
 
 function approvalsScreen(el, ctx) {
@@ -2516,7 +2460,7 @@ function approvalsScreen(el, ctx) {
 
   // 判据注水只针对当前判读对象（右栏唯一容器——不点开就能读到判决/差异）。
   hydrateApprovalDetail(ctx, selIt, el);
-  if (tab === 'permission') hydrateSelectedProposal(ctx, el, selIt);
+  if (tab === 'permission' && selIt) void hydrateProposalReader(ctx, el, selIt);
   // #379：提案项强制 diff 区注水（右栏判读对象+左栏主卡都补——多个子流程各自 diff 可见；
   // 同类组收敛后左栏只出主卡，右栏判读对象即主卡，四链实证的「看不出区别」两面同补）。
   if (selIt && selIt.kind === 'proposal') hydrateProposalDiff(ctx, selIt, el);
@@ -2598,7 +2542,7 @@ function refreshQuestions(el, ctx, force) {
   }).catch(() => {});
 }
 /** #160 卡片动作装配（审批中心双栏与审批详情整页共用——批闸/Apply/忽略同一条链）。 */
-export function bindApprovalActions(ctx, root) {
+export function bindApprovalActions(ctx, root, reviewedProposal) {
   root.querySelectorAll('[data-ap-approve]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const d = ctx.store.drafts().find((x) => apKeyOf(x) === btn.dataset.apApprove);
@@ -2615,6 +2559,7 @@ export function bindApprovalActions(ctx, root) {
   const propById = new Map((ctx.store.proposals() || [])
     .filter((p) => p && p.name)
     .map((p) => ['proposal|' + String(p.scope || 'global') + '|' + String(p.name), p]));
+  if (reviewedProposal) propById.set('proposal|' + reviewedProposal.scope + '|' + reviewedProposal.name, reviewedProposal);
   root.querySelectorAll('[data-ap-prop]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const p = propById.get(btn.getAttribute('data-ap-prop') || '');

@@ -70,12 +70,12 @@ test('w6misc #89 ②-b：终态无时刻=诚实「时间未知」，不编造时
 
 test('w6misc #89 ③：submitted/pending 仍在册「去审批」并携带提案锚', () => {
   const html = htmlOf([{ name: 'p-sub', status: 'submitted' }, { name: 'p-pend', status: 'pending' }]);
-  assert.match(html, /data-go="approvals\/p-sub"/, 'submitted 有锚按钮');
-  assert.match(html, /data-go="approvals\/p-pend"/, 'pending 兼容别名有锚按钮');
+  assert.match(html, /data-go="approval\/proposal%7Cglobal%7Cp-sub"/, 'submitted 有锚按钮');
+  assert.match(html, /data-go="approval\/proposal%7Cglobal%7Cp-pend"/, 'pending 兼容别名有锚按钮');
   assert.equal((html.match(/去审批/g) || []).length, 2, '仅两条待审出按钮');
 
   const detail = htmlOf([{ name: 'p-sub', status: 'submitted' }], { name: 'p-sub' });
-  assert.match(detail, /data-go="approvals\/p-sub"/, '详情屏待审按钮仍在');
+  assert.match(detail, /data-go="approval\/proposal%7Cglobal%7Cp-sub"/, '详情屏待审按钮仍在');
 });
 
 test('w6misc #89 ④：状态缺席/空串/空白诚实零按钮，仍保留「未声明」', () => {

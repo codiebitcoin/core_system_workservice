@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { findApprovalItem, detailThreeBlocksHtml, render } from '../src/screens/approval-detail.js';
+import { itemHtml } from '../src/screens/approvals.js';
 import { inboxDetailHtml } from '../src/screens/approval-detail.js';
 import { setLocale } from '../src/core/i18n.js';
 
@@ -74,10 +75,10 @@ test('三块：run 讲清继续/终止，并带运行详情与运行/任务链�
 });
 
 test('三块：提案与事件各讲各自后果，不共用空话', () => {
-  const p = detailThreeBlocksHtml({ kind: 'proposal', key: 'proposal|global|p1', proposal });
-  assert.match(p, /批准=Apply/, '提案批准=Apply');
-  assert.match(p, /驳回=不生效/, '提案驳回=不生效');
-  assert.match(p, /data-go="prop\/p1"/, '提案详情入口');
+  const p = itemHtml(ctxOf(), { kind: 'proposal', key: 'proposal|global|p1', proposal }, 0);
+  assert.match(p, /提案标记为已批准/);
+  assert.match(p, /记录本次提案未通过/);
+  assert.match(p, /href="#\/prop\/p1\?scope=global"/);
   const e = detailThreeBlocksHtml({ kind: 'event', key: 'ev|1', ev: { type: 'ApprovalNeeded', id: '1', involved: 'Workflow/global/gh-issue-trigger', summary: '判断' } });
   assert.match(e, /ApprovalGranted/, '事件批准=对锚发 Granted');
   assert.match(e, /ApprovalRejected/, '事件驳回=对锚发 Rejected');

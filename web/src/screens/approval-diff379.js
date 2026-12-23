@@ -24,6 +24,7 @@ import { chip } from '../render/chips.js';
 import { diffLines, renderDiff, diffStats } from '../render/diff.js';
 import { renderMarkdown } from '../render/md.js';
 import { t as tr } from '../core/i18n.js';
+import { proposalReviewHtml } from './proposal-review.js';
 import { htmlModal } from './modal.js';
 
 /** 提案对象键（与 approvals.js itemHtml/判定链同形态——data-ap-pdiff/data-ap-prop 同域）。 */
@@ -140,7 +141,7 @@ export function proposalDiffHtml(it) {
     '<span class="lk small" data-ap-pdiff-full="' + esc(proposalKeyOf(p)) + '" role="button" tabindex="0" title="' +
     esc(tr('点开全文对照（弹窗）——不离开审批上下文')) + '">' + esc(tr('点开全文对照')) + '</span>' +
     '</div>' +
-    '<div class="small faint mt-1">' + esc(tr('diff 现读中…')) + '</div>' +
+    '<div data-ap-pdiff-content class="mt-1">' + esc(tr('diff 现读中…')) + '</div>' +
     '</div>';
 }
 
@@ -152,6 +153,7 @@ export async function hydrateProposalDiff(ctx, it, root = document) {
   const key = proposalKeyOf(p);
   const box = root && root.querySelector ? root.querySelector('[data-ap-pdiff="' + key + '"]') : null;
   if (!box) return;
+  const content = box.querySelector?.('[data-ap-pdiff-content]') || box;
   const stamp = typeof location !== 'undefined' ? location.hash : '';
   const drafts = proposalDraftTargetsOf(ctx, it);
   const parts = [];
@@ -175,18 +177,14 @@ export async function hydrateProposalDiff(ctx, it, root = document) {
     }
   }
   if (!parts.length) {
-    const rawBody = String(p.content || '').trim() || String(p.summary || '').trim();
-    const body = splitFrontmatterOf(rawBody).body.trim() || rawBody; // 正文预览不带 YAML 模板头
-    if (body) {
-      parts.push('<div class="small faint mb-1">' +
-        esc(tr('目标文档草稿暂不可读（清单行/已消费）——以下为提案正文预览：')) + '</div>' +
-        '<div class="ap-pdiff-new kit-scrollbox">' +
-        renderMarkdown(body) + '</div>');
+    const review = proposalReviewHtml(p);
+    if (review) {
+      parts.push('<div class="small faint mb-1">' + esc(tr('提案正文预览')) + '</div>' + review);
     } else {
       parts.push('<div class="small faint">' + esc(tr('改动面暂不可读（草稿与正文均缺席）——批准前请先复议补草稿，别盲批。')) + '</div>');
     }
   }
-  box.innerHTML = parts.map((x) => '<div class="mt-15">' + x + '</div>').join('');
+  content.innerHTML = parts.map((x) => '<div class="mt-15">' + x + '</div>').join('');
 }
 
 /** 全文对照弹窗（#371 htmlModal 同族——弹窗内 diff 块 + Markdown 全文）。
@@ -218,13 +216,9 @@ export function proposalFullDiffModal(ctx, it) {
         if (working.trim()) blocks.push(targetDiffHtml(anchor, working, base, faceOk));
       } catch { /* 单稿失败不挡整窗——卡内联区已有失败形态 */ }
     }
-    // 正文预览不带 YAML 模板头（2026-12-17 用户令「不要显示模板格式」）。
-    const rawBody = String(p.content || '').trim();
-    const body = splitFrontmatterOf(rawBody).body.trim() || rawBody;
-    const inner = (blocks.length
-      ? blocks.map((x) => '<div class="mb-25">' + x + '</div>').join('')
-      : '<div class="small faint mb-2">' + esc(tr('目标文档草稿暂不可读——以下为提案正文预览：')) + '</div>') +
-      (body ? '<div class="ap-doc-body kx-max-height-40vh kx-overflow-auto kx-border-1px-solid-var-border kx-border-radius-6px kx-padding-8px">' + renderMarkdown(body) + '</div>' : '');
+    const review = proposalReviewHtml(p);
+    const inner = blocks.map(x => '<div class="mb-25">' + x + '</div>').join('') +
+      (review || (!blocks.length ? esc(tr('这份提案未提供正文')) : ''));
     if (box.isConnected) box.innerHTML = inner;
   })().catch(() => {});
 }

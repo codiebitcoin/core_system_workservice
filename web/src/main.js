@@ -1138,6 +1138,7 @@ export function mount(root, opts = {}) {
     .route('proposals', lazyScreen('misc'))
     .route('proposals/:name', lazyScreen('misc'))
     .route('prop/:name', lazyScreen('misc'))
+    .route('proposal/:scope/:name', lazyScreen('misc'))
     .route('workflows', lazyScreen('workflows'))
     .route('wf/:name', lazyScreen('workflows'))
     .route('wf/:name/r/:n', lazyScreen('workflows'))

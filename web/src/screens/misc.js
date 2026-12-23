@@ -1,3 +1,4 @@
+import { proposalReviewOf } from './proposal-review.js';
 import { designRelations, relationGroupsHtml } from './design-relations.js';
 import { editEntryHtml, wireChatEditEntry } from './settings-scheme-view.js';
 import { objlistScopeFacets } from './objects.js';
@@ -6,7 +7,7 @@ import { esc, trunc, relAge, fmtAbs } from '../core/format.js';
 import { chip, chipGo, safeLink, kv, emptyBox, screenHead, kindBadge, objRoute, docRoute } from '../render/chips.js';
 import { bindDesignLinks } from '../render/design-links.js';
 import { formatRuleLists } from '../render/design-rules.js';
-import { renderMarkdown, rawDisclosure, splitFrontmatter } from '../render/md.js';
+import { renderMarkdown, rawDisclosure } from '../render/md.js';
 import { paintMetaHeader } from '../render/meta-header.js';
 import { frontmatterTags, schemeCategories, filterByCategory, categoryOfRef, loadSchemeProjection } from './tags.js';
 import { t as tr } from '../core/i18n.js';
@@ -654,7 +655,7 @@ export function proposalActionHtml(p) {
       ' ' + proposalTimeHtml(o) + '</span>' + landing;
   }
   if (PROPOSAL_PENDING_STATUS.has(st)) {
-    const route = hasText(o.name) ? 'approvals/' + encodeURIComponent(String(o.name)) : 'approvals';
+    const route = hasText(o.name) ? 'approval/' + encodeURIComponent(['proposal', o.scope || 'global', o.name].join('|')) : 'approvals';
     /* 2026-12-04 用户令「除了 approve 然后驳回，还有开启 session 走对话」：
      * 第三条动线=去对象工作台用「修改意图」对话修改（那里是会话草稿累积、人工确认后生效），
      * 改完再回来重新 apply。此处只给入口，不在这里改内容——
@@ -704,7 +705,7 @@ const proposalViews = new WeakMap();
 const proposalStatuses = ['draft', 'submitted', 'approved', 'rejected', 'landed'];
 
 function readProposalView(el, ctx, name, params, hash) {
-  const scope = params.get('scope') || '';
+  const scope = ctx.params?.scope || params.get('scope') || '';
   const list = !name && (ctx.api?.proposalsPage || ctx.api?.proposals);
   const detail = name && (ctx.api?.proposal || ctx.api?.request);
   if (!list && !detail) {
@@ -769,7 +770,7 @@ function proposalsScreen(el, ctx) {
     const metaParts = [];
     if (has(p.proposer)) metaParts.push(esc(tr('提案人：')) + esc(trunc(String(p.proposer), 30)));
     if (has(p.priority)) metaParts.push(esc(tr('优先级：')) + esc(trunc(String(p.priority), 20)));
-    if (has(p.impact)) metaParts.push(esc(tr('影响范围：')) + esc(trunc(String(p.impact), 60)));
+    if (has(p.impact)) metaParts.push(esc(tr('影响范围：')) + esc(open ? p.impact : trunc(String(p.impact), 60)));
     for (const [label, at] of [
       [p.submittedAt ? '提交' : '创建', p.submittedAt || p.createdAt], ['批准', p.approvedAt], ['落地', p.landedAt],
     ]) {
@@ -786,8 +787,7 @@ function proposalsScreen(el, ctx) {
     const detailParams = new URLSearchParams({ scope: p.scope || 'global' });
     if (!focusName && params.size) detailParams.set('from', params.toString());
     const propLink = p.name ? 'prop/' + encodeURIComponent(p.name) + '?' + detailParams : '';
-    const parts = splitFrontmatter(p.content);
-    const body = (parts.fm || !/^\s*(apiVersion|kind|metadata|spec):/.test(parts.body)) ? parts.body.trim() : '';
+    const body = open ? proposalReviewOf(p).body : '';
     const acceptance = Array.isArray(p.acceptance) ? p.acceptance : [];
     return '<div class="mini-row proposal-row" data-prop="' + esc(key) + '"' + (isFocus ? ' data-prop-focused="1" ' : '') + '>' +
       '<div class="mr-main"><div>' +
@@ -971,7 +971,7 @@ export function render(el, ctx) {
   const r = ctx.route;
   if (r === 'tree') treeScreen(el, ctx);
   else if (r === 'designdoc') designDocScreen(el, ctx);
-  else if (r === 'proposals' || r === 'prop') proposalsScreen(el, ctx);
+  else if (r === 'proposals' || r === 'prop' || r === 'proposal') proposalsScreen(el, ctx);
   else if (r === 's') systemScreen(el, ctx);
   else el.innerHTML = '<div class="view-inner workspace-page">' + emptyBox(tr('未知薄屏'), String(r)) + '</div>';
 }
