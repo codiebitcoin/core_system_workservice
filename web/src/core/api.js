@@ -1,3 +1,4 @@
+import { authGeneration, loginRoute } from './auth-navigation.js';
 /* api.js —— REST 读/写面 fetch 封装（base 可配——dsh 宿主代理转发 cored 同形路径）。
  * 判别联合返回：{ok:true, data} | {ok:false, status, error}——调用方按 ok 分支渲染，
  * 读失败=显式降级形态（零 4xx 假装成功、不缓存失败态——下一轮自动重读）。
@@ -72,8 +73,8 @@ export function handleUnauthorized(path) {
   if (typeof location === 'undefined') return;
   if (String(location.hash || '').startsWith('#/login')) return; // 已在登录页=不重复跳
   if (explicitSubjectJson()) return; // #307 凭据在账的 401=权限不足——不弹登录页（形态自证）
-  const here = String(location.hash || '#/home').replace(/^#!?\/?/, '/');
-  location.hash = '#/login?next=' + encodeURIComponent(here);
+  const here = String(location.hash || '').replace(/^#!?\/?/, '/');
+  location.replace('#/' + loginRoute(here));
 }
 
 export function createApi(base = '', paths = {}) {
@@ -96,6 +97,7 @@ export function createApi(base = '', paths = {}) {
 
   async function request(path, opts = {}) {
     /* `/`开头=绝对词位（部署注入的宿主路由，如 /core-console/apply）不拼 base；其余相对 B。 */
+    const generation = authGeneration();
     const p = String(path);
     const url = p.startsWith('/') ? p : B + '/' + p.replace(/^\/+/, '');
     /* 超时护栏（2026-11-27）：后端 contextidx/慢装配可能让 fetch 永久 pending,
@@ -138,7 +140,7 @@ export function createApi(base = '', paths = {}) {
          * 且非探测面自动跳登录页带 next（登录后回原视图）。 */
         if (res.status === 401 && !isAuthPath(p)) {
           const cred = !!explicitSubjectJson();
-          if (!cred) handleUnauthorized(p);
+          if (!cred && generation === authGeneration()) handleUnauthorized(p);
           return { ok: false, status: 401, unauthorized: true,
             error: unauthorizedWordOf(cred, err, String((data && data.hint) || '')), data };
         }
@@ -331,7 +333,7 @@ export function createApi(base = '', paths = {}) {
     authorizations: () => request('v1/authorizations'),
     authLoginUrl: (redirectAfter) =>
       request('v1/auth/login-url?format=json' + (redirectAfter ? '&redirectAfter=' + enc(String(redirectAfter)) : '')),
-    authLogout: () => request('v1/auth/logout', { method: 'POST' }),
+    authLogout: signal => request('v1/auth/logout', { method: 'POST', timeout: 2200, signal, keepalive: true }),
     inbox: () => request('v1/inbox'),
     proposals: (history = false) => request('v1/proposals' + (history ? '?history=true' : '')),
     proposalsPage: ({ limit = 25, cursor = '', q = '', status = '', scope = '' } = {}, opts) => {

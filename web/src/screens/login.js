@@ -12,7 +12,11 @@ import { mountNotices } from './personal-notices.js';
 
 import { esc } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
-import { toast } from './modal.js';
+import { loginNextFromHash, nextToHash, logout, signedIn, signedOut, pauseLogout, resumeLogout } from '../core/auth-navigation.js';
+export { loginNextFromHash, nextToHash, logout };
+
+let authGeneration = 0;
+let lastPortal;
 
 export const LOGIN_ROUTE = 'login';
 
@@ -24,25 +28,6 @@ export function loginErrorFromHash(hash) {
   try {
     return new URLSearchParams(raw.slice(q + 1)).get('error') || '';
   } catch { return ''; }
-}
-
-/** T-SEC-01：从 hash 取 next（登录成功后回原视图；须以 / 开头防外跳）。 */
-export function loginNextFromHash(hash) {
-  const raw = String(hash || '');
-  const q = raw.indexOf('?');
-  if (q < 0) return '';
-  try {
-    const n = new URLSearchParams(raw.slice(q + 1)).get('next') || '';
-    return n.startsWith('/') && !n.startsWith('//') ? n : '';
-  } catch { return ''; }
-}
-
-/** T-SEC-01：next 视图词 → hash 路由词（/xxx?y → #/xxx?y；根=回 home）。 */
-export function nextToHash(next) {
-  const n = String(next || '');
-  if (!n.startsWith('/') || n.startsWith('//')) return '#/home';
-  if (n === '/' || n === '') return '#/home';
-  return '#' + n;
 }
 
 /** /v1/users/me 回执 → 可入 X-Core-Subject 的主体（只挑权限判定字段）。 */
@@ -108,13 +93,15 @@ export function loginScreenHtml(errorText = '') {
 export async function paintAuthControl(root, ctx) {
   if (!root || !ctx || !ctx.api) return;
   const slot = root.querySelector('[data-auth-slot]');
-  if (!slot) return;
+  if (!slot || signedOut()) return;
+  const generation = ++authGeneration;
+  const stale = () => generation !== authGeneration || signedOut() || !slot.isConnected;
   let me = null;
   try {
     const r = await ctx.api.usersMe();
     if (r && r.ok && r.data && r.data.user) me = r.data;
   } catch { /* 读失败=未登录形态 */ }
-  if (!slot.isConnected) return;
+  if (stale()) return;
   /* #292：探测有果才亮槽位——首帧不再有「绿点在线 + 登录」并存的形态矛盾。 */
   slot.hidden = false;
   if (me) {
@@ -136,6 +123,8 @@ export async function paintAuthControl(root, ctx) {
     const r = await ctx.api.authStatus();
     if (r && r.ok && r.data) auth = r.data;
   } catch { /* 探测失败=按未登录形态 */ }
+  if (stale()) return;
+  if (auth) lastPortal = auth;
   if (auth && auth.configured === false && auth.tokenAuth !== true && auth.authGate !== true) {
     slot.innerHTML = '<span class="topbar-user" data-auth-user title="' + esc(tr('单机免鉴权部署——写面开放，无需登录')) + '">' +
       esc(tr('本地操作员')) + '</span><span class="chip mute tiny">' + esc(tr('免登录')) + '</span>';
@@ -146,31 +135,23 @@ export async function paintAuthControl(root, ctx) {
     esc(tr('登录')) + '</button>';
 }
 
-/** 退出：清本地主体 + POST /v1/auth/logout（服务端删会话票并给 end-session URL）。 */
-export async function logout(ctx) {
+// A successful login response already set the session cookie. Navigation
+// must not wait for profile data, permission refresh or optional UI chunks.
+function finishLogin(ctx, next) {
+  signedIn();
   forgetSubject();
-  let target = '/#/home';
-  try {
-    const r = await ctx.api.authLogout();
-    if (r && r.ok && r.data && r.data.logoutUrl) target = String(r.data.logoutUrl);
-  } catch { /* 网络失败=本地退出照常成立 */ }
-  if (typeof location !== 'undefined') location.href = target;
-}
-
-/** 登录成功统一收尾（#325：三路同词——顶栏刷新 + 审批探针重置 + toast + 回跳 next）。 */
-async function finishLogin(ctx, next) {
-  try {
-    const me2 = await ctx.api.usersMe();
-    if (me2 && me2.ok && me2.data && me2.data.user) rememberSubject(me2.data);
-  } catch { /* 记主体失败=服务端会话仍在（cookie 通道），不挡登录完成 */ }
-  try { await paintAuthControl(document, ctx); } catch { /* 顶栏刷新失败不挡登录 */ }
-  try { const ap = await import('./approvals.js'); if (ap && typeof ap.resetWriteCapProbe === 'function') ap.resetWriteCapProbe(); } catch { /* 审批屏缺席=跳过 */ }
-  toast(tr('已登录'), 'accent');
-  if (typeof location !== 'undefined' && next) {
-    location.hash = nextToHash(next); // 登录后回原视图（T-SEC-01 next 通路）
-    return;
-  }
-  if (ctx.router) ctx.router.go('home');
+  if (typeof location !== 'undefined') {
+    const url = new URL(location.href);
+    if (url.searchParams.has('redirect_url') || url.searchParams.has('next')) {
+      url.searchParams.delete('redirect_url');
+      url.searchParams.delete('next');
+      history.replaceState(history.state, '', url);
+    }
+    location.replace(nextToHash(next));
+  } else ctx.router?.go(nextToHash(next).slice(2));
+  void paintAuthControl(globalThis.document, ctx).catch(() => {});
+  void import('./approvals.js').then(ap => ap.resetWriteCapProbe?.()).catch(() => {});
+  void ctx.refreshVisibility?.();
 }
 
 /** 登录页渲染 + 交互接线。 */
@@ -180,15 +161,13 @@ export function render(el, ctx) {
   const ssoMsg = el.querySelector('[data-login-sso-msg]');
   const tokenMsg = el.querySelector('[data-login-token-msg]');
   const pwMsg = el.querySelector('[data-login-pw-msg]');
-  const next = loginNextFromHash(typeof location !== 'undefined' ? location.hash : '');
+  const next = loginNextFromHash(globalThis.location?.hash, globalThis.location?.search);
 
   const sso = el.querySelector('[data-sso-login]');
   if (sso) {
     sso.addEventListener('click', async () => {
       if (ssoMsg) ssoMsg.textContent = tr('正在获取 authentik 登录地址…');
-      const hash = typeof location !== 'undefined' ? String(location.hash || '') : '';
-      /* #325：SSO 回跳也要回 next——优先透传 next 视图词，缺席才回当前 hash。 */
-      const target = next ? '/#' + next : (hash ? (hash.startsWith('#') ? '/' + hash : hash) : '');
+      const target = next ? '/#' + next : '/#/home';
       const r = await ctx.api.authLoginUrl(target);
       if (!r.ok || !r.data || !r.data.url) {
         if (ssoMsg) ssoMsg.textContent = tr('SSO 登录不可用：') + String((r && r.error) || 'login-url 未返回');
@@ -207,9 +186,11 @@ export function render(el, ctx) {
       const submit = form.querySelector?.('[type="submit"]');
       if (submit) submit.disabled = true;
       form.setAttribute?.('aria-busy', 'true');
+      pauseLogout();
       try { await verify(); }
       catch { if (message) message.textContent = tr('登录请求失败，请稍后重试。'); }
       finally {
+        resumeLogout(ctx.api);
         checking = false;
         const field = form.querySelector?.('input[type="password"]');
         if (field) field.value = '';
@@ -252,7 +233,7 @@ export function render(el, ctx) {
         ok = true; // probe 放行=cookie 已生效（probe 自身 401 已由 api.js 豁免跳转——本页在 login）
       }
       if (!ok) { if (tokenMsg) tokenMsg.textContent = tr('登录失败：') + String(r.error || r.status); return; }
-      await finishLogin(ctx, next);
+      finishLogin(ctx, next);
     });
   }
 
@@ -269,7 +250,7 @@ export function render(el, ctx) {
       const r = await ctx.api.usersLogin(user, pw);
       const pwEl = el.querySelector('[data-login-pw]');
       if (pwEl) pwEl.value = ''; // 凭据受理即弃（页面零残留）
-      if (r.ok) { await finishLogin(ctx, next); return; }
+      if (r.ok) { finishLogin(ctx, next); return; }
       if (r.status === 503) {
         if (pwMsg) pwMsg.textContent = tr('未设置用户（密码凭据未初始化）——先用 token 登录');
         return;
@@ -278,25 +259,20 @@ export function render(el, ctx) {
     });
   }
 
-  /* T-SEC-01：SSO 未配置（/v1/auth/status configured:false）=隐藏 authentik 按钮——
-   * 单机 env-token 部署不给一个点了必失败的假入口。 */
-  (async () => {
-    try {
-      const st = await ctx.api.authStatus();
-      const type = st?.ok && st.data?.portalType;
-      if (type) {
-        const builtinPassword = type === 'builtin' && st.data.builtinRootPassword;
-        const password = builtinPassword || ['ldap', 'inner', 'other'].includes(type);
-        const ssoPanel = el.querySelector('.login-sso');
-        if (ssoPanel) ssoPanel.hidden = type !== 'sso';
-        if (form) form.hidden = type !== 'builtin' || Boolean(builtinPassword);
-        if (pwForm) pwForm.hidden = !password;
-        return;
-      }
-      if (st && st.ok && st.data && st.data.configured === false) {
-        const wrap = el.querySelector('.login-sso');
-        if (wrap) wrap.hidden = true;
-      }
-    } catch { /* 探测失败=按钮照显（点了给显式错误词） */ }
-  })();
+  // Reuse the last known portal when signing out offline. Never display a
+  // disabled token form just because the status endpoint is unreachable.
+  const showPortal = data => {
+    const type = data?.portalType;
+    const ssoPanel = el.querySelector('.login-sso');
+    if (type) {
+      const builtinPassword = type === 'builtin' && data.builtinRootPassword;
+      if (ssoPanel) ssoPanel.hidden = type !== 'sso';
+      if (form) form.hidden = type !== 'builtin' || Boolean(builtinPassword);
+      if (pwForm) pwForm.hidden = !(builtinPassword || ['ldap', 'inner', 'other'].includes(type));
+    } else if (ssoPanel && data?.configured === false) ssoPanel.hidden = true;
+  };
+  showPortal(lastPortal || ctx.portal);
+  void Promise.resolve().then(() => ctx.api.authStatus()).then(st => {
+    if (st?.ok && st.data) showPortal(lastPortal = st.data);
+  }).catch(() => {});
 }

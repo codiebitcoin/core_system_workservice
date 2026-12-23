@@ -1,3 +1,4 @@
+import { bindLogout } from './core/auth-navigation.js';
 /* main.js —— 入口：装配 store+ws+router，挂载 app。
  * 产物形态（#260）：ESM 入口 + 按屏 dynamic import 分块；仍挂 window.CoreConsoleWeb
  * （dsh plugin 面消费；避开宿主原生 app 的 CoreConsole 全局——四次裁决期黑屏定位）。
@@ -702,7 +703,10 @@ async function paintLogin(root) {
 async function bootstrapAuth(root, ctx) {
   try {
     const r = await api.authStatus();
-    if (r && r.ok && r.data) setSSOConfigured(r.data.configured === true);
+    if (r && r.ok && r.data) {
+      ctx.portal = r.data;
+      setSSOConfigured(r.data.configured === true);
+    }
   } catch { /* 读失败=保持单操作员缺省路径，不阻断页面 */ }
   await paintLogin(root);
 }
@@ -1185,6 +1189,7 @@ export function mount(root, opts = {}) {
     .route(DEV_ROUTE, lazyScreen('devOverview'))
     .route('s/:name', lazyScreen('misc'))
     .route('service/:name', lazyScreen('welcome', 'renderService'));
+  bindLogout(ctx, shellWindow);
   router.mount(view);
 
   /* issue #339 追加 UE 规则 2：run 任务名右键重命名（全局一次绑定——事件委托免逐屏挂）。 */
