@@ -122,6 +122,20 @@ func (b bundledDesignDocs) Read(repo, path string) (*docrepo.Doc, error) {
 		Bytes: len(content), Content: content, ContentStr: string(content)}, nil
 }
 
+// PreviousDesignDocument reads history from the same mounted store that serves
+// the current snapshot. Static bundles and stores without history report absence.
+func PreviousDesignDocument(ctx context.Context, store DesignDocs, doc *docrepo.Doc) (*docrepo.Doc, error) {
+	if bundle, ok := store.(bundledDesignDocs); ok {
+		store = bundle.DesignDocs
+	}
+	if history, ok := store.(interface {
+		Previous(context.Context, *docrepo.Doc) (*docrepo.Doc, error)
+	}); ok {
+		return history.Previous(ctx, doc)
+	}
+	return nil, docrepo.ErrNotFound
+}
+
 func (b bundledDesignDocs) ReadSidecar(repo, path string) (*docrepo.Doc, error) {
 	if repo == builtinDesignRepo {
 		return nil, docrepo.ErrNotFound

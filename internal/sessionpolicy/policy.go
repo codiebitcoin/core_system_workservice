@@ -52,13 +52,21 @@ func (m Memory) Full() bool { return m.Enabled && m.Mode == "full" }
 func (m Memory) Uses(name string) bool { return m.Enabled && slices.Contains(m.Sources, name) }
 
 type Rule struct {
-	Enabled         *bool    `json:"enabled,omitempty" yaml:"enabled,omitempty"`
-	Type            string   `json:"type,omitempty" yaml:"type,omitempty"`
-	RefRules        []string `json:"refRules,omitempty" yaml:"refRules"`
-	RequiredInputs  []string `json:"requiredInputs,omitempty" yaml:"requiredInputs"`
-	RequiredOutputs []string `json:"requiredOutputs,omitempty" yaml:"requiredOutputs"`
-	DeniedTools     []string `json:"deniedTools,omitempty" yaml:"deniedTools"`
+	DocumentDiffRefs     []string `json:"documentDiffRefs,omitempty" yaml:"documentDiffRefs,omitempty"`
+	IncludeDocumentDiffs *bool    `json:"includeDocumentDiffs,omitempty" yaml:"includeDocumentDiffs,omitempty"`
+	Enabled              *bool    `json:"enabled,omitempty" yaml:"enabled,omitempty"`
+	Type                 string   `json:"type,omitempty" yaml:"type,omitempty"`
+	RefRules             []string `json:"refRules,omitempty" yaml:"refRules"`
+	RequiredInputs       []string `json:"requiredInputs,omitempty" yaml:"requiredInputs"`
+	RequiredOutputs      []string `json:"requiredOutputs,omitempty" yaml:"requiredOutputs"`
+	DeniedTools          []string `json:"deniedTools,omitempty" yaml:"deniedTools"`
 }
+
+// DocumentDiffsEnabled also covers old schemes and workers without a rule import.
+func (r Rule) DocumentDiffsEnabled() bool {
+	return r.IncludeDocumentDiffs == nil || *r.IncludeDocumentDiffs
+}
+
 type Plan struct {
 	ProviderRefs []string         `json:"providerRefs,omitempty" yaml:"providerRefs"`
 	Enabled      *bool            `json:"enabled,omitempty" yaml:"enabled,omitempty"`
@@ -89,7 +97,7 @@ const DefaultMemory = "MemoryScheme/global/default"
 func Register(s *scheme.Scheme) {
 	for kind, fields := range map[string]map[string]any{
 		"MemoryScheme": {"type": "?memory", "enabled": "!bool", "sources": "[]string", "maxChars": "!int", "ttlMinutes": "!int", "maxLessons": "!int", "historyTurns": "!int", "writeback": "!bool", "mode": "?string", "maxDocs": "?int", "minRelevance": "?int", "injectRules": "?bool", "injectConcepts": "?bool", "lessonsInChat": "?bool"},
-		"RuleScheme":   {"type": "?rule", "requiredInputs": "?[]string", "requiredOutputs": "?[]string", "deniedTools": "?[]string", "refRules": "?[]ref"},
+		"RuleScheme":   {"type": "?rule", "includeDocumentDiffs": "?bool", "documentDiffRefs": "?[]ref", "requiredInputs": "?[]string", "requiredOutputs": "?[]string", "deniedTools": "?[]string", "refRules": "?[]ref"},
 		"ChatScheme":   {"type": "?chat", "imports": "?[]ref", "modes": "[]string", "designApply": "!confirm|direct", "stages": "!object"},
 		"WorkScheme":   {"type": "!agentwork|agent", "imports": "?[]ref", "providerRefs": "?[]ref", "refDocs": "?[]ref", "refRules": "?[]ref", "refTags": "?[]string", "tagRules": "?[]string", "prompt": "!string", "tools": "?[]string", "stages": "!object"},
 	} {
@@ -290,6 +298,14 @@ func (e *Effective) resolveImports(ctx context.Context, src Reader, scope string
 			if err == nil && r.Enabled != nil && !*r.Enabled {
 				return fmt.Errorf("规则方案 %s 已停用", ref)
 			}
+			if r.IncludeDocumentDiffs != nil && e.Rules.DocumentDiffsEnabled() {
+				e.Rules.IncludeDocumentDiffs = r.IncludeDocumentDiffs
+			}
+			for _, ref := range r.DocumentDiffRefs {
+				if !slices.Contains(e.Rules.DocumentDiffRefs, ref) {
+					e.Rules.DocumentDiffRefs = append(e.Rules.DocumentDiffRefs, ref)
+				}
+			}
 			e.Rules.RefRules = append(e.Rules.RefRules, r.RefRules...)
 			e.Rules.RequiredInputs = append(e.Rules.RequiredInputs, r.RequiredInputs...)
 			e.Rules.RequiredOutputs = append(e.Rules.RequiredOutputs, r.RequiredOutputs...)
@@ -349,7 +365,13 @@ func Validator(src Reader, kind string) func([]byte) error {
 					return fmt.Errorf("不支持的规则文档引用 %q", ref)
 				}
 			}
-			if len(v.RefRules)+len(v.DeniedTools)+len(v.RequiredInputs)+len(v.RequiredOutputs) == 0 {
+			for _, ref := range v.DocumentDiffRefs {
+				k, _, _, err := Split(ref)
+				if err != nil || k != "DesignDoc" && k != "Doc" {
+					return fmt.Errorf("无效的文档差异引用 %q", ref)
+				}
+			}
+			if v.IncludeDocumentDiffs == nil && len(v.DocumentDiffRefs)+len(v.RefRules)+len(v.DeniedTools)+len(v.RequiredInputs)+len(v.RequiredOutputs) == 0 {
 				return errors.New("规则不能为空")
 			}
 		case *Plan:

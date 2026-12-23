@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/apiserver"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/contextidx"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/repository"
 	"github.com/friddle-self-recursive-agent/core_system_workservice/internal/sessionpolicy"
@@ -218,6 +219,8 @@ func (r *connectorAgentRuntime) workerContext(ctx context.Context, run workflow.
 	}
 	refs := append(slices.Clone(n.RefDocs), n.RefRules...)
 	docs := map[string]string{}
+	diffs := make(map[string]workDocumentDiff)
+	diffBudget := 24 << 10
 	_, scope, name, _ := sessionpolicy.Split(n.AgentRef)
 	if r.access != nil {
 		agent, err := r.repo.Get(ctx, "Agent", scope, name)
@@ -227,21 +230,42 @@ func (r *connectorAgentRuntime) workerContext(ctx context.Context, run workflow.
 		ctx = r.access(ctx, agent)
 	}
 	budget := 96 << 10
-	for _, ref := range refs {
-		if _, ok := docs[ref]; ok {
+	deliveryRefs := refs
+	if e.Rules.DocumentDiffsEnabled() {
+		deliveryRefs = append(slices.Clone(e.Rules.DocumentDiffRefs), refs...)
+	}
+	for _, ref := range deliveryRefs {
+		_, full := docs[ref]
+		_, diff := diffs[ref]
+		if full || diff {
 			continue
 		}
 		var text string
+		fullReference := slices.Contains(refs, ref)
+		includeDiff := e.Rules.DocumentDiffsEnabled() && (slices.Contains(n.RefDocs, ref) || slices.Contains(e.Rules.DocumentDiffRefs, ref))
+		var change workDocumentDiff
 		if path, ok := strings.CutPrefix(ref, "DesignDoc/"); ok && r.workDocs != nil {
 			repo, path, _ := strings.Cut(path, "/")
-			doc, err := (*r.workDocs.Load()).Read(repo, path)
+			store := *r.workDocs.Load()
+			doc, err := store.Read(repo, path)
 			if err != nil {
 				return "", nil, fmt.Errorf("无法读取工作引用 %s", ref)
 			}
 			text = doc.ContentStr
+			if includeDiff && (!fullReference || len(text) <= budget) {
+				old, err := apiserver.PreviousDesignDocument(ctx, store, doc)
+				change = workDocumentDiff{After: doc.Sha, Status: "unavailable"}
+				if err == nil {
+					var base, previous string
+					if old != nil {
+						base, previous = old.Sha, old.ContentStr
+					}
+					change = documentDiff(ref, base, doc.Sha, previous, text, &diffBudget)
+				}
+			}
 		} else {
 			k, s, key, err := sessionpolicy.Split(ref)
-			if err != nil || k != "Rule" && k != "Doc" || s != "global" && s != run.WorkflowScope || k == "Doc" && !repository.DocumentAllowed(ctx, s, "read") {
+			if err != nil || !fullReference && k != "Doc" || k != "Rule" && k != "Doc" || s != "global" && s != run.WorkflowScope || k == "Doc" && !repository.DocumentAllowed(ctx, s, "read") {
 				return "", nil, fmt.Errorf("不可读取工作引用 %s", ref)
 			}
 			obj, err := r.repo.Get(ctx, k, s, key)
@@ -249,12 +273,20 @@ func (r *connectorAgentRuntime) workerContext(ctx context.Context, run workflow.
 				return "", nil, err
 			}
 			text = string(obj.Content)
+			if includeDiff && k == "Doc" && (!fullReference || len(text) <= budget) {
+				change = objectDocumentDiff(ctx, r.repo, obj, ref, text, &diffBudget)
+			}
 		}
-		budget -= len(text)
-		if text == "" || budget < 0 {
-			return "", nil, fmt.Errorf("工作引用为空或超过 96 KiB: %s", ref)
+		if fullReference {
+			budget -= len(text)
+			if text == "" || budget < 0 {
+				return "", nil, fmt.Errorf("工作引用为空或超过 96 KiB: %s", ref)
+			}
+			docs[ref] = workflow.RedactSecrets(text)
 		}
-		docs[ref] = workflow.RedactSecrets(text)
+		if change.Status != "" {
+			diffs[ref] = change
+		}
 	}
 	scope = run.WorkflowScope
 	if scope == "" {
@@ -280,7 +312,11 @@ func (r *connectorAgentRuntime) workerContext(ctx context.Context, run workflow.
 			providers[ref] = rev
 		}
 	}
-	inputs["work"] = map[string]any{"ref": work, "providers": providers, "refDocs": n.RefDocs, "refRules": n.RefRules, "references": docs, "refTags": n.RefTags, "tagRules": n.TagRules, "tools": n.Tools, "startup": n.Startup, "outputs": n.Outputs, "deniedTools": e.Rules.DeniedTools, "memory": recalled}
+	workInput := map[string]any{"ref": work, "providers": providers, "refDocs": n.RefDocs, "refRules": n.RefRules, "references": docs, "refTags": n.RefTags, "tagRules": n.TagRules, "tools": n.Tools, "startup": n.Startup, "outputs": n.Outputs, "deniedTools": e.Rules.DeniedTools, "memory": recalled}
+	if len(diffs) != 0 {
+		workInput["documentDiffs"] = diffs
+	}
+	inputs["work"] = workInput
 	return partition, map[string]any{"memory": usage, "versions": e.Versions}, nil
 }
 
