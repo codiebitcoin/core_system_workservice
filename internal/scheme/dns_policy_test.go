@@ -14,13 +14,15 @@ spec:
       dns:
         mode: scoped-edit
         scopes:
-          test-site: {mode: scoped-edit, workflow: publish-test, connector: dns-cli, provider: test-zone, record: "*.dev.example.com", address: 192.0.2.1}
+          test-site: {mode: scoped-edit, workflow: publish-test, connector: dns-cli, provider: test-zone, record: "*.dev.example.com", addressFrom: provider.config.address}
 `))
 	if err != nil {
 		t.Fatal(err)
 	}
 	p := map[string]any{"name": "*.dev.example.com", "type": "A", "content": "192.0.2.1", "proxied": false}
-	check := func(scope, w, c, provider string) bool { return s.AllowsDNSRecord(scope, w, c, provider, p) }
+	check := func(scope, w, c, provider string) bool {
+		return s.AllowsDNSRecord(scope, w, c, provider, "192.0.2.1", p)
+	}
 	if !check("test-site", "publish-test", "dns-cli", "test-zone") {
 		t.Fatal("explicit grant rejected")
 	}

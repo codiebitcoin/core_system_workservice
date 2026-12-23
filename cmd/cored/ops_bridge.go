@@ -42,6 +42,7 @@ import (
 // opsRunBridge connectops 节点 op 执行桥（workflow.ConnectOpsRunner 实现——cored 装配层注入
 // RunOptions.ConnectOpsRunner）。
 type opsRunBridge struct {
+	repo    repository.Repository
 	runs    *workflow.RunLog  // 回执续行面（构造后注入——runOpts 需桥、桥需 runs 的解环同款）
 	memo    *workflow.RunMemo // run 上下文账（op 结果全文入账——下游 judge/summary 的输入实体；nil=只续行）
 	bus     *eventbus.Bus     // release 完成上报面（GhReleaseEvent 自产——2026-11-28 用户裁定「有Release最新版本[Report的Event]→触发更新」的产源半边；nil=只续行不发布）
@@ -225,7 +226,7 @@ func (b *opsRunBridge) invokeOp(ctx context.Context, dispatch string, node workf
 func (b *opsRunBridge) invokeWorkflowOp(ctx context.Context, run workflow.RunRecord, dispatch string, node workflow.NodeView, params map[string]any) ([]byte, error) {
 	dnsWrite := (b.scheme.DNSMaintenanceConfigured() || node.Op == scheme.DNSRecordUpsert) && scheme.DNSWrite(node.Connector, node.Op)
 	if dnsWrite && (node.Op != scheme.DNSRecordUpsert || dispatch != connectors.DispatchCLI || b.managed == nil ||
-		!b.scheme.AllowsDNSRecord(run.WorkflowScope, run.Workflow, node.Connector, node.Provider, params)) {
+		!b.authorizesDNSRecord(ctx, run, node, params)) {
 		return nil, fmt.Errorf("DNS 写入未获得当前系统 scheme 的授权")
 	}
 	contract := b.schemeFor(ctx, node)

@@ -220,7 +220,7 @@ func (boot *coredStartup) configurePlanAndOpsBridges() {
 			fmt.Fprintf(os.Stderr, "cored: 通知出站=ConnectorOps/%s（Provider feishu 进程内 http 通道；按 User 飞书绑定发到本人——未绑定显式 failed，不回落默认收件人）\n", feishuconn.TypeName)
 		}
 		if boot.core.connectOpsRun == "on" { // #270 B5：runtime.connectops.run（env 兼容窗口兜底在 FacesOver 内）
-			opsBridge = &opsRunBridge{bus: boot.core.bus, memo: boot.workflow.runMemo, logf: func(f string, a ...any) {
+			opsBridge = &opsRunBridge{repo: repo, bus: boot.core.bus, memo: boot.workflow.runMemo, logf: func(f string, a ...any) {
 				fmt.Fprintf(os.Stderr, "cored: "+f+"\n", a...)
 			}}
 			// #544：agent-cli 会话预算热读面（runGovernance.agentCli.sessionTimeout——

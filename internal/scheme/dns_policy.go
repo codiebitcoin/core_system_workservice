@@ -31,7 +31,7 @@ func (s *Scheme) DNSMaintenanceConfigured() bool {
 
 // AllowsDNSRecord matches a single DNS-only IPv4 record against the running workflow's
 // trusted identity. Extra input (including transport overrides) fails closed.
-func (s *Scheme) AllowsDNSRecord(scope, workflow, connector, provider string, params map[string]any) bool {
+func (s *Scheme) AllowsDNSRecord(scope, workflow, connector, provider, providerAddress string, params map[string]any) bool {
 	if s == nil || scope == "" || workflow == "" || connector == "" || provider == "" || len(params) != 4 {
 		return false
 	}
@@ -50,7 +50,11 @@ func (s *Scheme) AllowsDNSRecord(scope, workflow, connector, provider string, pa
 	}
 	scopes, _ := dns["scopes"].(map[string]any)
 	grant, _ := scopes[scope].(map[string]any)
+	addressMatches := grant["address"] == address && grant["addressFrom"] == nil
+	if grant["addressFrom"] == "provider.config.address" && grant["address"] == nil {
+		addressMatches = address == providerAddress
+	}
 	return grant["mode"] == "scoped-edit" && grant["workflow"] == workflow &&
 		grant["connector"] == connector && grant["provider"] == provider &&
-		grant["record"] == name && grant["address"] == address
+		grant["record"] == name && addressMatches
 }

@@ -13,7 +13,7 @@ maintenanceRules:
         connector: dns-cli
         provider: test-zone
         record: "*.dev.example.com"
-        address: "192.0.2.1"
+        addressFrom: provider.config.address
 ```
 
-移除某个作用域的授权，或将该作用域的 mode 改为 `user-only`，会在下一次操作前生效。其他作用域、删除记录、代理模式和目标地址变更均保留人工处理。凭据通过连接器的 Secret 引用提供。
+移除某个作用域的授权，或将该作用域的 mode 改为 `user-only`，会在下一次操作前生效。其他作用域、删除记录、代理模式和目标地址变更均保留人工处理。记录地址从已登记 Provider 的 `spec.config.address` 读取。凭据通过连接器的 Secret 引用提供。
