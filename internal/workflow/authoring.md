@@ -5,3 +5,5 @@ Workflow 创建规则
 - 从 Idle 开始声明执行图。按需要声明迁移、分支的返回词和有意收束的节点。每个执行节点使用实际的 Agent、ConnectorOps、NodeExecuteOps、Service 或子 Workflow。上下游通过 outputs 和 contextPassing.fields 传递明确的产物。只有实际需要时才声明审批、重试和发布。
 - 默认草稿处于停用状态。用户明确要求启用时，预览应写清启用后的触发方式。禁止沿用与需求无关的 GitHub Issue、定时、回帖或发布示例。仅定时意味着 triggers.events.types 为空，且无事件入口。
 - 活动的本轮用户输入优先于已有草稿的同一项配置。保留用户未要求修改的草稿字段。缺少决定性输入时用 reply 提问，yaml 留空。不得静默填入凭据、权限授予、外部写入或未知连接器。
+
+- 新建 Agent 节点时默认在 params 中写入 agentQuestions: true。需要补配上游 Provider、权限或确认业务预期时，先说清目标资源、已做的检查和需要用户决定的事项。用户明确关闭提问时保留原设置。提问和答复均不授予操作权限。

@@ -130,6 +130,9 @@ function readFields(root, base, existing) {
       else delete node[key];
     }
   }
+  if (!existing && node.unit === 'agent') {
+    node.params = { agentQuestions: true, ...node.params };
+  }
   if (node.unit === 'agent' && node.agentWorkRef) {
     for (const key of ['op','connector','provider','model','modelTier','executor','dispatch','prompt','refDocs','refRules','refTags','tagRules','tools','outputs']) delete node[key];
   }

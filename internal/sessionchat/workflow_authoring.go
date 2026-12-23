@@ -271,6 +271,23 @@ func (d *WorkflowDraft) normalize(scope string) error {
 	if _, present := doc.Spec["enabled"]; !present {
 		doc.Spec["enabled"] = false
 	}
+	phases, _ := doc.Spec["phases"].([]any)
+	for _, phase := range phases {
+		n, _ := phase.(map[string]any)
+		if n["unit"] != "agent" {
+			continue
+		}
+		if n["params"] == nil {
+			n["params"] = map[string]any{}
+		}
+		params, ok := n["params"].(map[string]any)
+		if !ok {
+			return fmt.Errorf("Agent 节点的 params 必须是映射")
+		}
+		if _, set := params["agentQuestions"]; !set {
+			params["agentQuestions"] = true
+		}
+	}
 	doc.Metadata = map[string]any{"name": d.Name, "scope": d.Scope}
 	raw, err := yaml.Marshal(doc)
 	d.YAML = string(raw)

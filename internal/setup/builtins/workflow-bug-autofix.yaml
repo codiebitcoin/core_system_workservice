@@ -35,7 +35,7 @@ phases:
       为 advance，planItem 包含
       target、action、class、defect、reason、mechanism、reproduce、acceptance。需三次复核后才能上报。
     params:
-      agentQuestions: false
+      agentQuestions: true
   - name: repair
     phase: Repairing
     unit: connectops

@@ -141,3 +141,17 @@ test('a title edit does not persist display defaults and a no-op retains YAML co
     assert.deepEqual(doc().spec.phases, [{ ...node, title: 'Updated' }]);
   }
 });
+
+test('generated agent nodes enable questions and explicit opt-outs survive editing', () => {
+  const agents = defaultLoopSpec().phases.filter(n => n.unit === 'agent');
+  assert.ok(agents.length && agents.every(n => n.params?.agentQuestions === true));
+  const fresh = studio();
+  fresh.get('[data-node-edit]').click();
+  fresh.select('agent');
+  fresh.get('[data-nm-save]').click();
+  assert.equal(fresh.doc().spec.phases[0].params?.agentQuestions, true);
+  const existing = studio({ ...agents[0], params: { agentQuestions: false } });
+  existing.get('[data-node-edit]').click();
+  existing.get('[data-nm-save]').click();
+  assert.equal(existing.doc().spec.phases[0].params.agentQuestions, false);
+});

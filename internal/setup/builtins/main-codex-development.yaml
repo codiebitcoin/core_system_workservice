@@ -51,6 +51,7 @@ phases:
     agentRef: Agent/global/core-codex-developer
     permissionRole: role/developer-system-ops
     params:
+      agentQuestions: true
       checkoutRepository: friddle-self-recursive-agent/core_system_workservice
       checkoutBase: main
     contextPassing:
