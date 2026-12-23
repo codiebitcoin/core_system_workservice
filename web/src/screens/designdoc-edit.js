@@ -8,7 +8,7 @@
  * 只读数据失败=诚实空态，不伪造相关性。 */
 import { esc, trunc } from '../core/format.js';
 import { bindDocumentSet, documentSetHtml, showSavedDiff } from './document-set.js';
-import { openDocumentHistory } from '../render/document-history.js';
+import { showDesignDocumentHistory } from '../render/document-history.js';
 import { chip, chipGo, emptyBox, screenHead, involvedRoute, objRoute } from '../render/chips.js';
 import { bindDesignLinks } from '../render/design-links.js';
 import { renderMarkdown, rawDisclosure, splitFrontmatter } from '../render/md.js';
@@ -233,20 +233,6 @@ async function hydrateRelevance(el, ctx, path) {
   }
 }
 
-function showHistory(ctx, repo, path) {
-  const route = 'v1/design-docs/history/' + encodeURIComponent(repo) + '/' + encodeURIComponent(path);
-  const get = async (query) => {
-    const response = await ctx.api.request(route + '?' + query);
-    if (!response.ok) throw new Error(response.error || tr('历史版本暂不可用'));
-    return response.data;
-  };
-  return openDocumentHistory({
-    title: tr('文档历史') + ' · ' + path,
-    loadPage: (offset) => get('versions=1&offset=' + offset),
-    readText: async (row) => (await get('version=' + encodeURIComponent(row.sha))).content,
-  });
-}
-
 /** 屏入口（lazyScreen('designdocEdit').render）。 */
 export function render(el, ctx) {
   const p = ctx.params || {};
@@ -298,7 +284,7 @@ export function render(el, ctx) {
     void hydrateRelevance(el, ctx, path);
     const history = el.querySelector('[data-dde-history]');
     history.disabled = false;
-    history.addEventListener('click', () => showHistory(ctx, repo, group.active().path));
+    history.addEventListener('click', () => showDesignDocumentHistory(ctx, repo, group.active().path));
     const edit = el.querySelector('[data-dde-edit]');
     const manual = el.querySelector('[data-dde-manual]');
     const source = manual.querySelector('[data-dc-source]');

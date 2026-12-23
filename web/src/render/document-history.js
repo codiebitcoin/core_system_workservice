@@ -4,6 +4,20 @@ import { htmlModal } from '../library/dialog.js';
 import { diffLines, diffStats, renderDiff } from './diff.js';
 import { renderMarkdown, rawDisclosure, splitFrontmatter } from './md.js';
 
+export function showDesignDocumentHistory(ctx, repo, path) {
+  const route = 'v1/design-docs/history/' + encodeURIComponent(repo) + '/' + encodeURIComponent(path);
+  const get = async (query) => {
+    const response = await ctx.api.request(route + '?' + query);
+    if (!response.ok) throw new Error(response.error || tr('历史版本暂不可用'));
+    return response.data;
+  };
+  return openDocumentHistory({
+    title: tr('文档历史') + ' · ' + path,
+    loadPage: (offset) => get('versions=1&offset=' + offset),
+    readText: async (row) => (await get('version=' + encodeURIComponent(row.sha))).content,
+  });
+}
+
 // loadPage(offset) -> { versions: [{ sha, at, subject }], hasMore }, newest
 // first. readText(version) -> exact source. The viewer has no write actions.
 export function openDocumentHistory({ title, loadPage, readText, renderBody = (text) => renderMarkdown(splitFrontmatter(text).body) }) {

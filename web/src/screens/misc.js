@@ -5,6 +5,7 @@ import { objlistScopeFacets } from './objects.js';
 import { workspaceHeading } from './workspace-heading.js';
 import { esc, trunc, relAge, fmtAbs } from '../core/format.js';
 import { chip, chipGo, safeLink, kv, emptyBox, screenHead, kindBadge, objRoute, docRoute } from '../render/chips.js';
+import { showDesignDocumentHistory } from '../render/document-history.js';
 import { bindDesignLinks } from '../render/design-links.js';
 import { formatRuleLists } from '../render/design-rules.js';
 import { renderMarkdown, rawDisclosure } from '../render/md.js';
@@ -374,10 +375,11 @@ function treeScreen(el, ctx) {
  * 纯函数无 DOM，供 node 单测直测。 */
 export function designDocActionsHtml(sel) {
   if (!sel || !sel.repo || !sel.path) return '';
-  if (sel.readOnly) return '';
+  const history = '<button type="button" class="btn btn-chip sm" data-dd-history>' + esc(tr('查看历史')) + '</button>';
+  if (sel.readOnly) return history;
   /* #280：功能巡检写入入口（异常/优化/失效分 scope 核对）。 */
   return '<button type="button" class="btn btn-primary sm" data-dd-chatfix title="' +
-    esc(tr('打开三栏修改页：左原文件 / 中对话 / 右元信息与相关性')) + '">' + esc(tr('修改文档')) + '</button> ' +
+    esc(tr('打开三栏修改页：左原文件 / 中对话 / 右元信息与相关性')) + '">' + esc(tr('修改文档')) + '</button> ' + history + ' ' +
     '<a class="btn btn-chip sm" href="#/' + esc(withDesignOrigin('designdoc-inspection/' + encodeURIComponent(sel.repo) + '/' + encodeURIComponent(sel.path))) +
     '" title="' + esc(tr('异常/优化/失效 分 scope 核对，结论以建议写入')) + '">' + esc(tr('功能巡检')) + '</a>';
 }
@@ -426,6 +428,7 @@ async function hydrateDesignDoc(el, ctx, repo, path) {
       actions.insertAdjacentHTML('afterbegin', '<a class="btn btn-chip sm" href="#/builtins?ref=' +
         encodeURIComponent('DesignDoc/' + repo + '/' + path) + '">' + esc(tr('编辑、版本与还原')) + '</a> ');
     }
+    actions.querySelector('[data-dd-history]').addEventListener('click', () => showDesignDocumentHistory(ctx, repo, path));
     bindDesignDocChat(el, ctx, { repo, path });
   }
   const data = res.data && typeof res.data === 'object' ? res.data : {};
