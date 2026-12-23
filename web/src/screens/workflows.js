@@ -1,3 +1,4 @@
+import { runAcceptanceIndexHtml } from './run-acceptance-index.js';
 import { readRunBugDoc, runBugDocHtml } from './workflow-bug-doc.js';
 import { detailScreen } from './workflow-definition-screen.js';
 import { esc, trunc, relAge } from '../core/format.js';
@@ -64,6 +65,7 @@ export function involvedRefsHtml(involved, objKinds, tr) {
 function runScreen(el, ctx, name, no, exactRun, fromArchive) {
   let run = exactRun || ctx.store.runs().find((row) => String(row.workflow) === String(name) && String(row.run) === String(no));
   let runTrace = null;
+  let traceError = false;
   let wfDecl = null;
   let refreshing = false;
   let releaseFollowup = null;
@@ -77,6 +79,7 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
   let nextEventPage;
   const runNo = Number(no);
   const stamp = hashOf();
+  const showAcceptance = new URLSearchParams(stamp.split('?')[1]).get('tab') === 'acceptance';
   el.innerHTML = '<div class="view-inner run-detail" data-run-detail></div>';
   const shell = el.querySelector('[data-run-detail]');
   const current = () => shell.isConnected && hashOf() === stamp;
@@ -104,6 +107,13 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
     const open = new Set([...shell.querySelectorAll('[data-run-section][open]')].map((row) => row.dataset.runSection));
     if (shell.querySelector('[data-wf-run-menu]')?.getAttribute('aria-expanded') === 'true') return;
     const wf = String(run.workflow || name);
+    const runPath = 'wf/' + encodeURIComponent(wf) + '/r/' + runNo;
+    if (showAcceptance) {
+      shell.innerHTML = '<div class="run-detail-toolbar"><a href="#/' + esc(runPath) + '">' +
+        esc(tr('返回运行')) + ' #' + esc(runNo) + '</a></div><header><h1>' + esc(runDisplayTitle(run) || wf) +
+        '</h1></header>' + runAcceptanceIndexHtml(run, runTrace, traceError);
+      return;
+    }
     const duration = runDurationOf(run);
     const control = manualControlCardHtml(run, tr);
     const schemeTarget = { kind: 'Workflow', scope: run.workflowScope || 'global', name: wf };
@@ -119,6 +129,7 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
     const autoTitle = run.titleSource !== 'manual' && (rawTitle === wf || rawTitle.startsWith(wf + '@'));
     const heading = autoTitle ? wfDecl?.spec?.title || wfDecl?.title || tr('工作流运行') : rawTitle || tr('工作流运行');
     shell.innerHTML = '<div class="run-detail-toolbar">' + back + '<div class="run-detail-actions">' +
+      '<a class="btn btn-ghost sm" href="#/' + esc(runPath) + '?tab=acceptance">' + esc(tr('验收报告')) + '</a>' +
       (run.metrics || run.llmSnapshots?.length ? chipGo(tr('耗时与用量'), 'metrics/workflows?wf=' +
         encodeURIComponent(wf) + '&run=' + runNo, 'mute') : '') + menu +
       (run.status === 'failed' ? '<button type="button" class="btn btn-primary sm" data-run-replay' +
@@ -265,17 +276,24 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
       const result = await ctx.api.workflowRunTrace(runNo);
       if (!current()) return;
       if (!result?.ok || !result.data?.run) {
+        traceError = true;
         if (!run) showUnavailable(tr('运行留痕暂不可读'));
+        else paint();
         return;
       }
+      traceError = false;
       runTrace = { ...result.data, bugDoc: null };
+      run = { ...run, ...runTrace.run };
+      if (showAcceptance) {
+        paint();
+        return;
+      }
       const snapshot = runTrace;
       void readRunBugDoc(ctx.api, snapshot).then(doc => {
         if (!doc || !current() || snapshot !== runTrace) return;
         snapshot.bugDoc = doc;
         paint();
       });
-      run = { ...run, ...runTrace.run };
       paint();
       readChildren();
       void readReleaseFollowup();
@@ -293,7 +311,11 @@ function runScreen(el, ctx, name, no, exactRun, fromArchive) {
         paint();
       }
     } catch {
-      if (current() && !run) showUnavailable(tr('运行留痕暂不可读'));
+      if (current()) {
+        traceError = true;
+        if (!run) showUnavailable(tr('运行留痕暂不可读'));
+        else paint();
+      }
     } finally {
       refreshing = false;
     }
