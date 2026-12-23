@@ -66,11 +66,12 @@ var consoleAssetNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 // consoleManifest 是 dist/version.json 的最小读面（#258 版本自证 + #260 资产清单）。
 type consoleManifest struct {
 	Assets struct {
-		JS     string            `json:"js"`
-		Entry  string            `json:"entry"`
-		Boot   string            `json:"boot"`
-		CSS    string            `json:"css"`
-		Chunks map[string]string `json:"chunks"`
+		JS           string            `json:"js"`
+		Entry        string            `json:"entry"`
+		Boot         string            `json:"boot"`
+		CSS          string            `json:"css"`
+		Chunks       map[string]string `json:"chunks"`
+		ReaderStyles []string          `json:"readerStyles"`
 	} `json:"assets"`
 }
 

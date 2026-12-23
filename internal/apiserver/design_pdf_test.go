@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -26,6 +27,35 @@ func TestDesignPDFLayout(t *testing.T) {
 		t.Error("unsafe or duplicated document content")
 	}
 }
+
+func TestDesignPDFUsesReaderStyles(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("CORED_WEB_DIST", dir)
+	for name, content := range map[string]string{
+		"version.json":               `{"assets":{"readerStyles":["console.12345678.css","design-reader.AABBCCDD.css"]}}`,
+		"console.12345678.css":       ".cc-app { --text: black; }",
+		"design-reader.AABBCCDD.css": ".design-doc-prose { color: var(--text); }",
+		"design-reader.00000000.css": ".obsolete {}",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	doc := &docrepo.Doc{Repo: "example", Path: "docs/name.md", ContentStr: "# **Title**\n\n# Section\n"}
+	result, err := designPDFHTML(doc, "Title")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{".cc-app { --text: black; }\n.design-doc-prose", `class="view-inner workspace-page design-doc-reader"`, `class="run-config-document design-doc-prose markdown-body"`, "<code>example/docs/name.md</code>", "<h1>Title</h1>", "<h2>Section</h2>"} {
+		if !strings.Contains(result, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	if strings.Contains(result, ".obsolete") || strings.Count(result, "Title") != 2 {
+		t.Error("stale stylesheet or duplicate heading")
+	}
+}
+
 func TestDesignPDFReadAndVersion(t *testing.T) {
 	root := designDocRepo(t, map[string]string{"docs/a.md": "# First page\n\nInitial document\n"})
 	ds, err := docrepo.NewSet("docs=" + root)

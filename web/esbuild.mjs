@@ -237,12 +237,20 @@ writeFileSync(path.join(dist, bootName), bootBody);
 writeFileSync(path.join(dist, 'console.js'), bootBody);
 if (cssFile) copyFileSync(path.join(dist, cssFile), path.join(dist, 'console.css'));
 
+// Use the active reader assets for server-side PDF printing. Older hashed
+// files may coexist in dist while previously opened tabs are still in use.
+const readerStyles = ['console', 'screens', 'console-workspace', 'design-reader'].map(style => {
+  const file = Object.keys(outputs).map(fileOf).find(name => name.startsWith(style + '.') && /[.][A-Za-z0-9]{8}[.]css$/.test(name));
+  if (!file) throw new Error('Missing document stylesheet ' + style);
+  return file;
+});
 versionPayload.assets = {
   /* js=启动器（经典脚本兼容面）；entry=ESM 入口；boot 与 js 同文件。 */
   js: bootName,
   entry: entryFile,
   boot: bootName,
   css: cssFile,
+  readerStyles,
   chunks,
 };
 writeFileSync(path.join(dist, 'version.json'), JSON.stringify(versionPayload, null, 2) + '\n');
